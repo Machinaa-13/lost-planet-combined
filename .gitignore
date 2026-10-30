@@ -1,0 +1,24 @@
+# Capcom files and derived binaries: never commit
+source-files/
+ghidra-projects/
+ghirdra-projects/
+tools/
+*.exe
+*.dll
+*.arc
+*.pdb
+*.gpr
+*.rep/
+
+# Decompiled / disassembled output and Ghidra scratch: never commit
+decomp/
+decompiled/
+disasm/
+scratch/
+*.c
+*.h
+*.log
+
+# Control files
+STOP
+__pycache__/
