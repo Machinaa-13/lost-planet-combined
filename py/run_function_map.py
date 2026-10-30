@@ -58,6 +58,8 @@ STEPS = [
     ("classify", lambda: py("classify.py")),
     ("dti_names", lambda: py("dti_names.py")),
     ("apply_names", lambda: ghidra("ApplyNames.java", fm("names_to_apply.csv"), write=True)),
+    ("reexport", lambda: ghidra("ExportFunctions.java", fm("functions.csv"), fm("calls.csv"))),
+    ("reclassify", lambda: py("classify.py")),
     ("subsystems", lambda: py("subsystems.py")),
 ]
 
