@@ -1,0 +1,34 @@
+{
+  "steps": {
+    "emu_props": {
+      "status": "done",
+      "started": "2026-10-30T16:54:34",
+      "finished": "2026-10-30T16:55:05",
+      "seconds": 31.9
+    },
+    "fields": {
+      "status": "done",
+      "started": "2026-10-30T16:55:17",
+      "finished": "2026-10-30T16:55:18",
+      "seconds": 1.3
+    },
+    "rename_cp": {
+      "status": "done",
+      "started": "2026-10-30T16:57:31",
+      "finished": "2026-10-30T16:57:38",
+      "seconds": 6.5
+    },
+    "struct_plan": {
+      "status": "done",
+      "started": "2026-10-30T16:58:31",
+      "finished": "2026-10-30T16:58:32",
+      "seconds": 0.3
+    },
+    "apply_structs": {
+      "status": "done",
+      "started": "2026-10-30T16:58:32",
+      "finished": "2026-10-30T16:58:37",
+      "seconds": 5.1
+    }
+  }
+}

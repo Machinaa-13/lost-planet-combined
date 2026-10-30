@@ -1,0 +1,1 @@
+structs=3545 fields_ok=11685 fields_fail=0 parent_fail=0 thiscall_methods=18668

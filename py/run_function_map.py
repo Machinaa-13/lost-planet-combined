@@ -22,15 +22,15 @@ SCRIPTS = os.path.join(WORK, "ghidra-scripts")
 LOGS = os.path.join(WORK, "scratch", "logs")  # gitignored
 
 
-def ghidra(script, *args, write=False):
-    """Run one Ghidra script headless on the LP2 program."""
+def ghidra(script, *args, write=False, proj=PROJ, program=PROGRAM, log_name=None):
+    """Run one Ghidra script headless on a program (LP2 by default)."""
     os.makedirs(LOGS, exist_ok=True)
-    cmd = [HEADLESS, PROJ_DIR, PROJ, "-process", PROGRAM, "-noanalysis",
+    cmd = [HEADLESS, PROJ_DIR, proj, "-process", program, "-noanalysis",
            "-scriptPath", SCRIPTS, "-postScript", script, *args]
     if not write:
         cmd.insert(cmd.index("-noanalysis") + 1, "-readOnly")
     env = dict(os.environ, GHIDRA_HEADLESS_MAXMEM="16G")
-    log = os.path.join(LOGS, script.replace(".java", ".log"))
+    log = os.path.join(LOGS, log_name or script.replace(".java", ".log"))
     with open(log, "w", encoding="utf-8", errors="replace") as lf:
         p = subprocess.run(cmd, stdout=lf, stderr=subprocess.STDOUT, env=env)
     text = open(log, encoding="utf-8", errors="replace").read()

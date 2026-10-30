@@ -23,6 +23,8 @@ csv.field_size_limit(10**8)
 ROOT_DTI = "0x018503b4"
 BASE_DTI_VT = "0x016df930"  # shared MtDTI vtable used by abstract classes (newInstance returns null)
 STUB_MAX = 8
+# MtObject slots: 0 scalar deleting dtor, 3 createProperty(MtPropertyList*) (job 02), 4 getDTI
+SLOT_NAMES = {0: "dtor", 3: "createProperty", 4: "getDTI"}
 
 
 def rd(n):
@@ -148,7 +150,7 @@ def main():
         idx = {i for _, i in owners}
         if len(cls) == 1:
             c = next(iter(cls)); i = next(iter(idx))
-            nm = "dtor" if i == 0 else "getDTI" if i == 4 else "vfunc_%02d" % i
+            nm = SLOT_NAMES.get(i, "vfunc_%02d" % i)
             add(t, "function", c, nm, conf_of.get(c, "medium"), "vtable slot %d of %s" % (i, c), 5)
         else:
             a = lca(cls)
@@ -158,7 +160,7 @@ def main():
             shared += 1
             ii = sorted(idx)
             ev = "shared by %d classes (%s), slots %s" % (len(cls), ", ".join(sorted(cls)[:4]) + ("..." if len(cls) > 4 else ""), ",".join(map(str, ii[:6])))
-            add(t, "function", a or "MtObject", ("dtor" if ii == [0] else "vfunc_%02d" % ii[0]) if len(ii) == 1 else "shared_%s" % t[2:].lstrip("0"),
+            add(t, "function", a or "MtObject", SLOT_NAMES.get(ii[0], "vfunc_%02d" % ii[0]) if len(ii) == 1 else "shared_%s" % t[2:].lstrip("0"),
                 "medium", ev, 4)
 
     # only rename functions that still have Ghidra default names
