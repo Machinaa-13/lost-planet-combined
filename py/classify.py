@@ -170,9 +170,10 @@ def main():
     INIT_START = 0x012FC000  # compiler-generated static initializers (all libraries) start about here
     for a in by:
         if a not in bucket:
-            bucket[a] = "game"
-            evidence[a] = ("static initializer region, default" if int(a, 16) >= INIT_START
-                           else "default (no library evidence)")
+            if int(a, 16) >= INIT_START:
+                bucket[a], evidence[a] = "static_init", "static initializer region (compiler-generated, all libraries)"
+            else:
+                bucket[a], evidence[a] = "game", "default (no library evidence)"
 
     out = os.path.join(FM, "functions_classified.csv")
     cols = list(funcs[0].keys()) + ["bucket", "evidence"]

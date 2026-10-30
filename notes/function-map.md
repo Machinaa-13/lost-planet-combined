@@ -19,14 +19,15 @@ Backup of the project before any write: `D:\Lost Planet Combined\ghidra-backups\
 
 | Bucket | Functions | Code bytes | Main evidence |
 |---|---|---|---|
-| Game (Capcom + MT Framework) | 48,809 | 12.5 MB | 22,356 are proven MT class code (DTI / vtables); the rest have no library evidence |
+| Game (Capcom + MT Framework) | 41,001 | 12.3 MB | 22,356 are proven MT class code (DTI / vtables); the rest have no library evidence |
+| Static initializers | 7,808 | 0.21 MB | compiler-generated init stubs at `0x12FC000`+, for every library (own bucket since the job-02 review) |
 | Havok | 7,804 | 1.79 MB | RTTI vtables (1,865 hits), `hk` strings, address range `0x1040000`–`0x1130000` and `0x1240000`–`0x12F0000` |
 | Scaleform GFx | 3,041 | 0.61 MB | demangled `G*` namespaces, GFx strings, range `0x1140000`–`0x1200000` |
 | MSVC runtime | 860 | 0.16 MB | Function ID (522), demangled CRT names, range `0x1200000`–`0x1260000` |
 | DirectX / other middleware | 332 | 0.08 MB | import thunks (D3D11, DXGI, XInput, XLive, Winsock, AVI), a little zlib / libjpeg / vorbis / CRI |
 
 How sure: library assignments are direct evidence (3,623), callers (1,448), or address region / neighbourhood (6,966). The **region fill is the weakest part**. Library code is linked in contiguous blocks, so it's mostly right, but the borders are fuzzy by a few functions.
-7,808 "game" functions are compiler-generated static initializer stubs (`0x12FC000`+), which belong to every library. They're tagged `static initializer region` in the evidence.
+The 7,808 static initializer stubs (`0x12FC000`+) belong to every library, so they now have their own bucket, `static_init`.
 
 ## Functions with a real name
 
@@ -34,7 +35,7 @@ How sure: library assignments are direct evidence (3,623), callers (1,448), or a
 - ~22,300 from this job (MT class names, all in the game bucket), each with an `LPC MT DTI` bookmark in Ghidra recording confidence and evidence
 - 784 from Ghidra's analysis (Function ID, demangler), plus 4 imports
 
-Of the 48,809 game functions, 22,260 are named and 26,549 are still `FUN_…`.
+Of the 41,001 game functions, 22,260 are named and 18,741 are still `FUN_…`.
 Our names are structural: `sCamera::vfunc_08`, `sCamera::sCamera` (ctor), `uIdMainMenu::MyDTI::newInstance`. They say which class and slot a function belongs to, not what it does.
 
 ## Counts per subsystem (game functions)
@@ -54,7 +55,7 @@ Our names are structural: `sCamera::vfunc_08`, `sCamera::sCamera` (ctor), `uIdMa
 | Camera | 264 | 144 / 22 / 98 |
 | Input | 168 | 100 / 15 / 53 |
 | Save | 67 | 24 / 4 / 39 |
-| **Tagged total** | **22,143** of 48,809 | 2,529 of 3,545 classes tagged |
+| **Tagged total** | **22,041** of 41,001 (per-row counts above are from the first run, before static_init was split out; ~100 fewer now) | 2,529 of 3,545 classes tagged |
 
 Biggest untagged families: Vital Suits (`uVitalSuit`, `uVs00`…`uVsF0`, ~2,000 functions), `uCharacterBase` / `uFighter` / `uCharacter` (shared character code), `uOm*` (map objects: trains, ships, doors), MT core (`Mt*`, `sMain`, `sUnit`).
 These are used by players and enemies alike, so they don't fit one tag. A "Characters & Vital Suits" tag would be the obvious addition if WC wants one.
