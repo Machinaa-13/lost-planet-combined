@@ -1,0 +1,5 @@
+before: functions=40641 text_bytes=16109568 instruction_bytes=15118019 (93.8%) function_body_bytes=13893612
+round 1: seeds=34989 (dti 6987) disassembled=2472 functions_created=20078 skipped_mid_function=3329 rejected=146
+round 2: seeds=35239 (dti 6988) disassembled=0 functions_created=1 skipped_mid_function=3570 rejected=147
+round 3: seeds=35239 (dti 6988) disassembled=0 functions_created=0 skipped_mid_function=3570 rejected=147
+after: functions=60822 text_bytes=16109568 instruction_bytes=15266243 (94.8%) function_body_bytes=15153710

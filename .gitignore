@@ -19,6 +19,11 @@ scratch/
 *.h
 *.log
 
+# Large regenerable dumps (rebuild with py/run_function_map.py)
+function-map/calls.csv
+function-map/vtables_raw.csv
+function-map/dti_vtables.csv
+
 # Control files
 STOP
 __pycache__/

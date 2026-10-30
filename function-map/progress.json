@@ -1,0 +1,40 @@
+{
+  "steps": {
+    "discover": {
+      "status": "done",
+      "started": "2026-10-30T16:29:48",
+      "finished": "2026-10-30T16:30:23",
+      "seconds": 34.8
+    },
+    "split_merged": {
+      "status": "done",
+      "started": "2026-10-30T16:31:32",
+      "finished": "2026-10-30T16:31:39",
+      "seconds": 6.2
+    },
+    "export": {
+      "status": "done",
+      "started": "2026-10-30T16:31:51",
+      "finished": "2026-10-30T16:32:04",
+      "seconds": 12.6
+    },
+    "export_vtables": {
+      "status": "done",
+      "started": "2026-10-30T16:32:04",
+      "finished": "2026-10-30T16:32:10",
+      "seconds": 5.9
+    },
+    "dti_scan": {
+      "status": "done",
+      "started": "2026-10-30T16:32:58",
+      "finished": "2026-10-30T16:33:03",
+      "seconds": 5.3
+    },
+    "classify": {
+      "status": "done",
+      "started": "2026-10-30T16:33:03",
+      "finished": "2026-10-30T16:33:04",
+      "seconds": 1.2
+    }
+  }
+}
