@@ -55,7 +55,8 @@ static DWORD WINAPI LateThread(void*) {
     LogGameState();
     for (int i = 0; i < 360; i++) {  // 30 minutes of camera samples every 5 s (FOV / aspect handling)
         CameraSample();
-        Sleep(5000);
+        rb::LogCameraState();
+        Sleep(i < 360 ? 2000 : 5000);
     }
     return 0;
 }

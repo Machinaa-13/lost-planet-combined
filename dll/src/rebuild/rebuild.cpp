@@ -22,6 +22,20 @@ Info* Register(const Info& info) {
 static void* volatile g_camera;  // uCtrlCamera seen by the camera update this frame
 
 void NoteCamera(void* cam) { g_camera = cam; }
+void* Camera() { return g_camera; }
+
+// raw camera state for working out situations (logged by the camera sampler)
+void LogCameraState() {
+    auto cam = (uint8_t*)g_camera;
+    if (!cam) return;
+    __try {
+        auto model = *(uint8_t**)(cam + 0x200);
+        Log("ctrl camera: mode %u view %u side %u zoomLevel %u sniper %u zoomNow %.3f fovNow %.3f modelCat %02X modelId %08X",
+            *(uint32_t*)(cam + 0x234), *(uint32_t*)(cam + 0xA60 + 0x08), *(uint32_t*)(cam + 0xA60 + 0x14),
+            *(cam + 0xDA4 + 0x08), *(cam + 0xDA4 + 0x24), *(float*)(cam + 0xDA4 + 0x18), *(float*)(cam + 0xDA4 + 0x14),
+            model ? *(uint32_t*)(model + 0x1C) >> 24 : 0xFF, model ? *(uint32_t*)(model + 0x1C) : 0);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
 
 const char* Situation() {
     static char buf[32];
