@@ -170,14 +170,18 @@ class Sdl:
         cls = struct.unpack_from("<I", self.strings, off)[0]
         return cls, self.s(off + 4).decode("latin1")
 
-    def encode(self, recs=None, setref=None):
+    def encode(self, recs=None, setref=None, setval=None):
         """Rebuild with `recs` (list of original record indices to keep, Root first) and `setref`
-        {record index: (classID, path)} replacing resource values. Strings are re-pooled in first-use order the way
-        the tool lays them out (names of records in order, then resource refs)."""
+        {record index: (classID, path)} replacing resource values.
+        A `recs` item may also be a dict(src=<record to clone>, owner=<original object record>, val=<bytes>) to add a
+        field the template object doesn't have. `setval` {record index: bytes} replaces value blocks.
+        The original string table is kept as is (Capcom's tool shares suffixes and sometimes duplicates names, which
+        we can't reproduce in general); new resource paths are appended. Unchanged files rebuild byte for byte."""
         keep = list(range(self.n)) if recs is None else recs
         setref = setref or {}
-        newidx = {o: i for i, o in enumerate(keep)}
-        pool = bytearray()
+        setval = setval or {}
+        newidx = {o: i for i, o in enumerate(keep) if isinstance(o, int)}
+        pool = bytearray(self.strings)
         seen = {}
 
         def add(b):
@@ -185,28 +189,37 @@ class Sdl:
                 seen[b] = len(pool)
                 pool.extend(b + b"\0")
             return seen[b]
-        names = [add(self.s(self.recs[o][2])) for o in keep]
+        src = [o if isinstance(o, int) else o["src"] for o in keep]
         out_recs, data = [], bytearray()
         start = 0x18 + 0x18 * len(keep)
         for i, o in enumerate(keep):
-            r = list(self.recs[o])
-            r[2] = names[i]
+            r = list(self.recs[src[i]])
             if r[0] != 2 and r[0] != 1:
-                r[1] = newidx[r[1]]
+                r[1] = newidx[r[1] if isinstance(o, int) else o["owner"]]
+                # key block = keyCount x u32 (frame | interpolation << 24); the value block is 16-byte aligned, the
+                # gap is zero padding (what looked like 8/12/16-byte key blocks)
+                nkey = r[0] >> 16
                 ka = start + len(data) if r[4] else 0
-                data += self.blocks.get(r[4], b"")
+                data += self.blocks.get(r[4], b"")[:4 * nkey]
+                if r[5]:
+                    data += b"\0" * (-(start + len(data)) % 16)
                 va = start + len(data) if r[5] else 0
-                data += self.blocks.get(r[5], b"")
+                if isinstance(o, dict) and "val" in o:
+                    v = o["val"]
+                else:
+                    v = setval.get(o, self.blocks.get(r[5], b"")) if isinstance(o, int) else self.blocks.get(r[5], b"")
+                assert len(v) == len(self.blocks.get(r[5], b"")), "value size must not change"
+                data += v
                 r[4], r[5] = ka, va
             out_recs.append(r)
-        # resource strings go after the record names (as in Capcom's files); patch the value blocks
+        # changed resource references get new strings appended to the pool
         blob = bytearray(data)
         for i, o in enumerate(keep):
             r = out_recs[i]
-            if r[0] not in (1, 2) and (r[0] & 0xFF) == 0x0B:
-                cls, path = setref.get(o) or self.resref(self.recs[o])
-                key = struct.pack("<I", cls) + path.encode("latin1")
-                off = add(key)
+            o = src[i]
+            if r[0] not in (1, 2) and (r[0] & 0xFF) == 0x0B and o in setref and setref[o] != self.resref(self.recs[o]):
+                cls, path = setref[o]
+                off = add(struct.pack("<I", cls) + path.encode("latin1"))
                 struct.pack_into("<I", blob, r[5] - start, off)
         o_str = start + len(blob)
         hdr = b"SDL\0" + struct.pack("<HHIIII", 0x14, len(keep), self.hash, self.frames, self.r10, o_str)

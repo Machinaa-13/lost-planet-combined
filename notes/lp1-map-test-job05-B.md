@@ -376,7 +376,118 @@ The textures themselves (`lpc\scr\stage1\s112\*.tex`) are job 04's output and we
 6. Screenshots: save them outside git, as before (Capcom imagery).
 7. If nothing from LP1 appears and the log has no `rScheduler` line, use `Redirect=lpc\redirect_visible_min.txt` instead. That swaps only `a601_00`, so LP2's other terrain pieces stay visible next to LP1's.
 
-## 6. What's left (honest estimate)
+## 6. Sky, fog, lighting (2026-10-30)
+
+**Short answer.** LP1 Stage112's fog, sun, hemisphere ambient and shadow direction are now in LP2's own per-area schedulers. LP2's blizzard is turned off, and there is an optional variant without LP2's sky domes. Nothing new is needed in the DLL; these are three more scheduler redirects. Not checked in game yet.
+
+### Where each game keeps it
+
+**LP2** keeps it per area: SDL v20 schedulers in `arcXmlTmpPC\<area>.arc`, requested as `tool\scheduler\<kind>\<area>_<kind>_windows`. Values are keyframed. The key block is keyCount × u32 (frame:24 | interpolation:8), and the value block is 16-byte aligned.
+
+| Scheduler | Contents |
+|---|---|
+| Light (`aArea_1_08_Light_windows`) | `uInfiniteLight` OBJ_Light (the sun for characters and objects, group 0x2000); `uHemiSphereLight` (group 0x2000); `uInGameLightSpaceShadow` (shadow light direction, view distance); SceneBox2 ambient; `HM_Light` rigs (VS, humans) |
+| Filter (`…_Filter_windows`) | colour-correct tone curves, DOF, `uToneMapControl`, bloom, and **fog**: SceneBox2 Layout[0..2].mFogData (start, end, colour, distance curve, height fog). The area's `rSceneBox2` zones pick the layout. |
+| Effect (`…_Efc_360`) | weather: in 1-08, three `uPlanetEffectVFR` "fubuki" blizzard emitters |
+| Scr | the scenery, including the sky domes `a601_01` / `a601_04` |
+| global | frame lengths |
+
+Light directions point **toward** the light (a sun has y > 0).
+
+**LP1** keeps it per **mission and area** (stage & 0xFF0), so s112 uses s110's. These are two SDL v9 schedulers in the mission pack `ZZPack1\m50_s110.arc`, loaded by `cStageBase` (`FUN_009CA740`):
+
+| Scheduler | Contents |
+|---|---|
+| `toolPC\mission50\s110env` | `uToneMapFilter`, `uLevelCorrectFilter`, Camera fog (`mFogStart`, `mFogEnd`, `mFogColor`) |
+| `toolPC\mission50\s110envobj` | two `uHemiSphereLight`, `uInfiniteLight`, `uShadow` |
+
+LP1 light directions point **along** the light, so the converter negates them.
+
+**How LP1 picks the values.** The schedulers are paused on frame 60 × N:
+- The stage's `rAreaHitLayout` zones carry "FILETR SET1/SET2". Entering a zone sends `cEventExecChangeFilter`.
+- `cStageBase` stores the pair at +0x20/+0x24. `FUN_009C9370` moves both schedulers to frame SET2 × 60: one frame per update when SET1 ≠ SET2, or directly when they are equal.
+- s112's start zone sets 1/1, so the stage sits at **frame 60**. The zone at the upper exit (around 11000, 4500, 2500) moves it toward frame 120.
+
+**What else LP1 s112 has:**
+- **No sky model**, and no sky in the mission pack.
+- `tool\mission50\s112scr08`: one extra hemisphere light (group 0x100, grey 0.475).
+- `toolPC\mission50\s112obj`: point lights.
+- `rSceneBoxLayout`: 49 zones. All of them only set the particle "effect colour" and weather on/off: snow generator on in the outer zone, off in the cave zones. None sets fog or light.
+
+### LP1 values used (frame 60) and where they go
+
+| LP1 (m50_s110, frame 60) | Value | LP2 field (1-08 template) |
+|---|---|---|
+| Camera fog start / end | 4500 / 16000 | Filter: every Layout's `mFogStart` / `mFogEnd` (was −1500 / 5000 and 60000) |
+| fog colour | (0.078, 0.112, 0.156, 1.0), dark blue | `mFogColor`; also the rgb of `mHeightColor` (height ranges and alpha kept) |
+| sun `uInfiniteLight` colour | (1.56, 2.15, 1.96) | Light: OBJ_Light `mColor` (was 3.17, 3.53, 4.5) |
+| sun direction | (0.386, −0.280, −0.879) | OBJ_Light `mDir`, negated |
+| sun diffuse factor | 0.001 (no direct sun inside the cave) | OBJ_Light `mDiffuseFactor`, a field **added** by cloning it from the HM_Light `uInfiniteLight`, which has one |
+| hemisphere (scene) sky / ground | (0.424, 0.507, 0.499) / (0.286, 0.322, 0.328) | HemiSphereLight `mColor` / `mRevColor` (was 0.026… / 0.09…) |
+| shadow light direction, view distance | (0.062, −0.733, −0.678), 8000 | LightSpaceShadow `mLightDir` (negated), `mShadowViewDistance` (was 5000) |
+| weather (s112's cave zones: off) | – | Effect: the three blizzard emitters are removed; the RT demo emitter and the effect hemisphere light stay |
+| no sky model | – | optional: Scr scheduler without `a601_01` / `a601_04` (`redirect_env_nosky.txt`) |
+
+**Kept as LP2's** (the models are too different to copy numbers across):
+- tone mapping and bloom (LP1's middle grey is 0.18, LP2's is 0.35)
+- colour-correct curves. LP1's LevelCorrect lifts blacks (output black 30/255, gamma 0.6). That could become LP2 tone curves later.
+- DOF
+- the SceneBox2 ambient colour
+- the HM_Light rigs
+
+**Not converted yet:**
+- s112's point lights (`s112obj`)
+- the extra hemisphere light in `s112scr08` (group 0x100)
+- the zone-by-zone particle colours: these need an LP2 `rSceneBox2` 'SBL' v259 writer
+- LP1's own snow and steam effects (`sl_s112\s11200…04`): these need the effect converter
+
+### Tool and self-test
+
+`work\lp1-port\env_mod.py` reads LP1's SDL v9 and evaluates keys at a frame (linear, or step for ints). It patches copies of 1-08's Light, Filter and Effect schedulers through `stage_mod.Sdl`.
+
+`stage_mod.Sdl` now:
+- writes keys with the 16-byte value alignment;
+- keeps the original string table, because Capcom's tool shares suffixes ("Group" is the tail of "mGroup") and sometimes duplicates names;
+- can add a cloned field and replace values.
+
+**All 18 LP2 schedulers we have round-trip byte for byte:** 1-08's global, Light, Filter, Effect, Obj, Sound and Scr; 1-14's Scr; 1-01's Scr and grass; and 8 event timelines (d000, d020, rt_a901 ×6).
+
+Run: `python work\lp1-port\env_mod.py`. Options: `--frame 120` (the upper-exit state), `--light-scale` (if characters look too bright), `--keep-weather`. Re-run it after `build_stage.py`.
+
+### Staged files
+
+All are new files under `game\LP2\nativePC\lpc\`:
+
+| File | What |
+|---|---|
+| `s112\env\Light_aArea_1_08.sdl`, `Filter_aArea_1_08.sdl`, `Efc_aArea_1_08.sdl` | the patched schedulers |
+| `s112\Scr_aArea_1_08_windows_nosky.sdl` | the Scr scheduler without LP2's sky domes |
+| `redirect_env.txt` | the three scheduler lines only |
+| `redirect_env_nosky.txt` | the same plus the no-sky Scr line |
+| `redirect_env_full.txt` | **ready to use:** `redirect_walk_keep_notrig_hk_nav_visible.txt` + `redirect_env.txt` |
+| `redirect_env_full_nosky.txt` | the same with the no-sky line |
+| `s112\env\env_report.json` | the LP1 values and what was changed |
+
+**Combining with Permafrost's table:** append our lines after the walk/visible table. The DLL keeps the **last** line for a repeated key (`g_map[key] = …`), so the no-sky Scr line overrides the visible table's Scr line.
+
+**To enable:** `LPC.ini [LP1Test] Redirect=lpc\redirect_env_full.txt`, or `…_full_nosky.txt`.
+
+**To confirm the names are hit:** set `LogRequests=4000` and `LogFilter=scheduler`. The log should show `lp1: rScheduler tool\scheduler\Light\aArea_1_08_Light_windows -> lpc\s112\env\Light_aArea_1_08 ok`, and the same for Filter and `Efc_360`.
+
+### What Chris should see
+
+- **Inside the cave:** dark blue-grey fog that thickens with distance (from about 45 m, full at 160 m) instead of 1-08's bright white-blue haze. Far tunnel walls fade to dark blue.
+- **No blowing snow** inside the tunnels. With the LP2 blizzard emitters gone there is no snow anywhere; LP1 had light snow only at the openings.
+- Characters lit evenly by a cool blue-grey ambient, with almost no direct sun: LP1's cave lighting. Shadows still fall in LP1's direction.
+- The baked lightmaps on the walls look the same as before.
+- **With `_nosky`:** openings to the outside show fog and empty background instead of LP2's blue sky dome.
+- **Pass:** the fog colour and density change clearly, there is no blizzard, nothing crashes, and the log has the three `rScheduler … ok` lines.
+- **Tell me if:**
+  - characters look washed out or too bright (`--light-scale 0.5`)
+  - the fog looks wrong at the cave mouth (try `--frame 120`)
+  - the openings look better with or without the sky dome
+
+## 7. What's left (honest estimate)
 
 | Item | Estimate |
 |---|---|
@@ -390,7 +501,7 @@ The textures themselves (`lpc\scr\stage1\s112\*.tex`) are job 04's output and we
 
 **Scenery writer: done, apart from the in-game check. For all stages, about 2–3 weeks more** (survey, templates and per-stage checks), compared with the original 2–4 weeks for the whole job.
 
-## 7. Open questions
+## 8. Open questions
 
 1. **Does the area's scheduler go through `getResource` under the name `tool\scheduler\Scr\aArea_1_08_Scr_windows`?** (job 04 Q6). The log will tell. The fallback table covers the case where it doesn't.
 2. **Which UV LP1 uses for the `_AM` alpha mask** of its blended materials 5 and 12. Now LP1's uv2 slot (+24), which equals the base UV in s112. The first build used the lightmap UV. This only affects 3 small meshes.
