@@ -1,5 +1,9 @@
 # First DLL: our code running inside LP2 (job 03, track A)
 
+> **Update 18:00: offline missions work.** Campaign → **Connection Type** → switch "System Link" to **Offline** → **Create Game** (Episode/Chapter/Difficulty/AI players) → **Start Game** → "Begin the Mission?" **Yes**. Episode 1 Chapter 0 (prologue) loaded and played fine with our DLL: full 32:9 width, English subtitles. The gameplay camera hook fired: `camera: gameplay FOV blend, game default 45.000`. So the "blocker" below was wrong; the System Link message only appears because Create Game defaults to System Link. Gameplay testing is possible today.
+>
+> Also: "the game won't boot" (Chris, after the report) was a false alarm. Nothing had started it since the 17:50 reinstall (no `LPC.log` yet, no crash in Windows' event log). Started directly from `game\LP2\LP2DX11.exe`, it boots fine. A Steam shortcut or `Launcher.exe` starts the original Steam copy without our DLL.
+
 Date: 2026-10-30. Source: `work\dll\`. Commits: one per step (`0f8556a` … `1c3735b`). Track B (OSF) is in `notes\osf.md`.
 
 ## Summary
@@ -113,7 +117,7 @@ The DLL is installed in `game\LP2` now. Start `game\LP2\LP2DX11.exe` as usual (o
 
 **Step 5: FOV and 32:9**
 1. BENCHMARK TEST → Test A: the 3D scene fills the full width and looks wider, not stretched (round things stay round).
-2. FOV in gameplay can only be checked once we can get into a mission. When we can: set `FOV=55` in `LPC.ini`, start a mission, and the view should be wider than with `FOV=0`. `LPC.log` shows `camera: gameplay FOV blend, game default …`.
+2. FOV in a mission: quit the game, set `FOV=60` in `game\LP2\LPC.ini` (the game's default is 45). Start the game, then START → Campaign → **Connection Type: Offline** → Create Game → Start Game → Begin the Mission: **Yes**. Pick Chapter 1 or later to skip the prologue cutscene. Once you control your character, the view should be clearly wider than with `FOV=0`, and aiming/zoom still works. `LPC.log` shows `camera: gameplay FOV blend, game default 45.000 … LPC FOV 60.00`.
 
 **If anything crashes:** send WC the newest `.txt` from `game\LP2\crash\` and `LPC.log`.
 
@@ -127,7 +131,7 @@ Chris asked for **more than 4 players** in co-op, and said it should happen "whe
 
 ## What I'd do next
 
-1. **Local session without GFWL:** find the code path behind "Create Game" / System Link and offer an offline single-player campaign start. That unlocks gameplay testing (FOV, HUD, OSF edits) before Steamworks. It's probably a small hook in `sPlanetNetwork` / `sNetRuleMediator`, or forcing the session state.
+1. ~~Local session without GFWL~~ Not needed: Connection Type → Offline already gives a local campaign (see the update at the top). Next could be a `LPC.ini` option to default Connection Type to Offline, or a dev shortcut that jumps straight to a chapter through `sPlanetArea::requestArea` (0x0083B7A0).
 2. **FOV per mode:** read the ride state (`uCtrlCamera` parameters for VS) and apply `FOVVehicle`.
 3. **HUD at 32:9:** the Flash HUD is a centered 16:9 layer. Decide (with WC) between centered HUD, edge-anchored HUD, or our own HUD.
 4. **Track B follow-ups** (questions from the OSF teammate, need disassembly): how `rScrList` entry types 12/25/26 are handled (is 25 = easy-only?), and how `controlStatus`, `setSplit` and `setPS3` are used in `0x00FD8BF0`. They're listed in `notes\osf.md`.
