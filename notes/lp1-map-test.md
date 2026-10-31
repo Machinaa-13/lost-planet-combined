@@ -295,6 +295,12 @@ Teammates:
 
 **Partner AI: works.** Permafrost's LNV generator (`lp1-port\lp1_lnv.py`): 1-08's nav mesh round-trips byte-identical, and s112's mesh (2,332 polygons, 50° slope limit) is generated from the walk collision. Chris confirmed in game (2026-10-30 ~20:30) that the partner follows him. Table: `redirect_walk_keep_notrig_hk_nav_visible.txt`. Built in about 25 minutes against a 2–3 day estimate.
 
+**Sky, fog and lighting: work** (Whiteout, `lp1-port\env_mod.py`). Table: `redirect_env_full.txt`.
+- LP1 s112's fog, sun, hemisphere light and shadow direction (frame 60 of LP1's mission-50 env schedulers) are written into 1-08's Light/Filter schedulers, and the blizzard emitters are removed from Effect.
+- In game (20:45): all three `rScheduler … lpc\s112\env\… ok`, no crash.
+- The cave reads as LP1: dark blue fog, cool even light, no blowing snow. Characters are not washed out; `--light-scale` was not needed.
+- Not yet chosen: the no-sky variant (`redirect_env_full_nosky.txt`).
+
 **Open:**
 - **Nav mesh reach:** only the main cave route is linked. The upper and lower levels connect only through steeper triangles (60° would link more). Enemy route graph (mType 30) and cover data (mType 31) are still 1-08's.
 - **1-08's enemies and objects** still appear at LP2 positions. LP1's own enemies, objects and mission script are not converted yet.
