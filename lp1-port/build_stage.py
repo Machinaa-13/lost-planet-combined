@@ -295,6 +295,10 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
         ("keep_notrig_hk", "as 'keep_notrig', and the Havok world (15) -> our generated %s.hkx (LP1 bullet "
                            "collision as fixed Havok bodies, no MOPP), so grenades and physics props have a floor." % hk,
          dict(drop_types=(), swap=notrig_hk)),
+        ("keep_notrig_hk_nonav", "as 'keep_notrig_hk', and 1-08's navigation mesh list (29, rAINavigationMeshList, "
+                                 "at LP2 positions) removed: experiment, does partner AI follow by direct steering "
+                                 "when there is no nav mesh at all?",
+         dict(drop_types=(29,), swap=notrig_hk)),
     ]
     for tag, why, kw in variants:
         d = os.path.join(outdir, tag)

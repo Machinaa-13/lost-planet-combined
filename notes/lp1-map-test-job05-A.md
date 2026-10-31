@@ -271,4 +271,67 @@ Expected `LPC.log` lines:
 
 1. Meaning of the LP2 special attribute bits (`0x40000800` / `1000` / `2000` / `4000` / `80000`) and of the bullet surface numbers. Also the LP1 → LP2 surface (hit-effect) table: LP1 SBC1 has no surface field, so it is probably in LP1's `rHkMaterial`.
 2. Port `cBVHCollision`'s builder (`0x0074E700` …) only if byte-identical trees are ever wanted. They aren't needed.
-3. Havok for LP1 maps (physics props and debris): a Havok 6.6 packfile writer without MOPP, or no area Havok. It is not needed to walk.
+3. Havok for LP1 maps (physics props and debris): a Havok 6.6 packfile writer without MOPP, or no area Havok. It is not needed to walk. **Built since**; see §10.
+
+## 10. Follow-up after the first in-game runs (2026-10-30)
+
+**In game (main session):** `redirect_walk_keep_visible.txt` works. Chris spawns in s112's caves, walks on LP1 collision with LP1 scenery visible, and nothing crashes. He found three problems:
+- grenades fall through the floor
+- the AI partner doesn't follow him
+- walking into one of 1-08's trigger zones ended the area: `aCampaignResult` → `aArea_1_14` → `E_INVALIDARG: CreateInputLayout` (the last part is track B's)
+
+The throwaway LP2 Ghidra import was re-created for this, then deleted again.
+
+### 10.1 Trigger zones: `redirect_walk_keep_notrig(_visible).txt` (staged)
+
+- 1-08's `rAreaHitLayout` (`tool\AreaHit\aArea_1_08`, ScrList mType 13) has 4 zones. Each is a quad `p->mSetPos0..3` in x/z, between `p->mPosY` and `p->mPosY + p->mHeight`.
+- **Zone 0's success action is `SUCCESS AREA JUMP NO 14`, the jump to 1-14 that Chris hit.**
+- `build_stage.py` writes `lpc\s112\walk_aArea_1_08\AreaHit_off.ahl`: the same file with every zone moved +10 km in x/z and −10 km in y.
+- The variant's script list points mType 13 at that file. The table also redirects `tool\AreaHit\aArea_1_08` there, in case anything loads it by its own name.
+- The FSM and everything else of 1-08 still run; no zone can be entered.
+
+### 10.2 Grenades: they only collide with the area Havok world
+
+- **Grenades are Havok bodies.** `uShell01` (and its children) keep an `hkpRigidBody*` at +0xB50. Their update functions (`0x00DF91E0` and others) push to and read from Havok every frame through the `sHavok` wrappers `0x00808670` / `0x00808DC0` / `0x00808480` / `0x00808720`. `uShell01` has a `mHavokAngularDamp` field. The SBC is never queried for their flight, so there is no SBC fallback (option c is out).
+- **Where the Havok world comes from:** ScrList mType 15 → `sPlanetHavok` `0x0084BD60` → `0x00809E00`. That function:
+  - loads the packfile;
+  - creates the `hkpWorld` from the file's `hkpWorldCinfo` if there is no world yet;
+  - writes `0x0FFFFF00` into `rigidBodies[0]`'s collision filter info (+0x2C);
+  - adds `systems[0]` to the world with all its bodies.
+- **LP2's area files are tiny object graphs:** `hkRootLevelContainer` → `hkpPhysicsData` (`hkpWorldCinfo`, `hkpGroupFilter`) → one `hkpPhysicsSystem` → one fixed `hkpRigidBody` → `hkpMoppBvTreeShape` → `hkpMoppCode` + `hkpSimpleMeshShape`. hava601 has 17,220 triangles and 10,198 vertices, **in metres (game cm / 100)**. The world's broadphase is ±500 m.
+- **The game has no MOPP compiler.** The exe has the MOPP virtual machines (query side) but no `hkpMoppCompiler` / `hkpMoppUtility`. So option (b), building a MOPP tree at runtime through the game's own Havok code, isn't possible. Building a plain mesh at runtime would need Havok constructors found by hand: about 2–4 days, with no benefit over (a).
+
+**Option (a) is built:** `work\lp1-port\lp1_hkx.py`.
+- It splits the LP1 bullet collision (`tamas112`) into spatial chunks of at most 64 triangles. Each chunk becomes **one fixed `hkpRigidBody` with a plain `hkpSimpleMeshShape`**, with no MOPP. The broadphase culls the chunks; Havok's shape-collection agent tests the few triangles of the chunks a body overlaps.
+- Every object is a byte copy of hava601's (same class layouts), and its `__classnames__` / `__types__` sections are copied unchanged. Only counts, fixups (pointers) and mesh data are new. Each body gets filter info `0x0FFFFF00`, like body 0.
+- `lp1_hkx.py check` walks the object graph through the fixups. It reads Capcom's hava601 correctly (1 body, 17,220 triangles) and our file: 512 bodies, 29,376 triangles, all indices in range.
+- Output: `lpc\havokdata\havs112.hkx` (1.25 MB), written by `build_stage.py`.
+- **Not verified in game.**
+- Risks:
+  - Havok must have the shape-collection agent registered for convex vs. mesh (normally yes, through registerAllAgents).
+  - 512 fixed bodies in the broadphase is a lot more than 1, but normal for Havok.
+- If performance or registration is a problem, the next step is a MOPP encoder: decode the MOPP VM from the exe's `hkpMoppObbVirtualMachine` and test it against hava601's MOPP code. About 3–5 days.
+
+Table: **`redirect_walk_keep_notrig_hk(_visible).txt`**. It is `keep_notrig` with mType 15 pointing at `lpc\havokdata\havs112`, plus an identity line so the log shows `ok`.
+
+### 10.3 Partner AI: it needs a nav mesh
+
+- The AI partners are `cThinkPlHm*` (AI-driven player humans).
+- **Paths come from the nav mesh.** `cTraceManager::vfunc_05` (`0x00FB6D90`) creates `cAINavPathTrace` / `cAINavMultiPathTrace` "PATH" tracers. They search the nav mesh that ScrList **mType 29** (`rAINavigationMeshList`, LNV v9) hands to the AI singleton at `0x018528E0` (vfunc +0x24).
+- The waypoint graph (mType 30, `rAIWayPoint` WAY v16) feeds `cAIWayPathTrace` / `cAIWayGraphTrace`, which are enemy-side route tracers.
+- 1-08's nav mesh lies at LP2 positions, so path searches from inside s112 fail and the partner doesn't move.
+- **LP1 has nothing to convert.** s112 only has `rRouteNode`, sparse enemy routes; LP1 had no partner AI.
+- **The fix is generating LNV from the walk collision.**
+  - Format so far (loader `0x006E7840`): 'LNV\0', v9, u8 mesh count. Per mesh: two strings (path, name), u16, three u8, u8 n plus n bytes, u32 vertex count with vec3 vertices, then the mesh body (`0x00763230`).
+  - The mesh body: name, counts, vertices, then per polygon: index list, a flag, center, radius, neighbour list, and further lists.
+  - So a nav mesh is convex polygons with neighbour links. That can be built from the walkable LP1 triangles: upward-facing below a slope limit, with neighbours via shared edges.
+  - Estimate: **2–3 days**. Decode the rest of the body plus a byte-identical round trip on 1-08's LNV (like the SBC self-test), then the generator.
+- **Cheap experiment staged:** `redirect_walk_keep_notrig_hk_nonav(_visible).txt` drops mType 29 entirely. If the partner then steers straight at the player, that is a stopgap until the LNV generator exists. It could also crash, as the reduced list did.
+
+### 10.4 Run order for the main session
+
+1. `redirect_walk_keep_notrig_visible.txt`: walk around freely; trigger zones can't fire any more.
+2. `redirect_walk_keep_notrig_hk_visible.txt`: throw grenades. They should bounce and roll on the LP1 floor.
+3. `redirect_walk_keep_notrig_hk_nonav_visible.txt`: does the partner follow?
+
+No DLL changes are needed for any of them.
