@@ -11,7 +11,13 @@ game\\LP2\\nativePC\\lpc\\ (a new folder; no Capcom file in game\\LP2 is touched
                                       LP1 collision paths, no enemies / objects / mission FSM            [staged]
   lpc\\<stage>\\InitPos.ips            LP2 rInitPosSet with the LP1 start position                       [staged]
   lpc\\redirect_texture_test.txt      DLL redirect table: LP2 area textures -> LP1 textures (in-game test now)
-  lpc\\redirect_stage.txt             DLL redirect table for the full stage (enable once MOD/SBC exist)  [staged]
+  lpc\\redirect_stage.txt             DLL redirect table for the full stage on 1-01 (needs the MOD too)  [staged]
+  lpc\\<LP1 path>.sbc                 LP1 collision converted to LP2 SBC (lp1_sbc.py)
+  lpc\\<stage>\\walk_<area>\\          walk test on --walk-area (default aArea_1_08, the prologue's playable part):
+                                      ScrList.rsl (LP1 collision + start + spawn only), InitPos.ips (spawns on the
+                                      LP1 ground), Scr_empty.sdl (hides the area's scenery models)
+  lpc\\redirect_walk.txt              walk test table (job 05 track A); redirect_walk_min.txt = fallback;
+                                      redirect_walk_visible.txt = walk + track B's redirect_visible.txt
   lpc\\<stage>\\manifest.json          what was converted, what is still missing and why
 
 Resumable/idempotent: re-running rewrites the same outputs. Python 3 stdlib only.
@@ -60,16 +66,24 @@ def lp1_start(arc):
     return None, None
 
 
-def build_scrlist(template, stage, pos, ang, collisions):
+def build_scrlist(template, stage, pos, ang, collisions, initpos=None, keep=(23, 35, 26, 22), bounds_y=None):
+    """LP2 rScrList from an LP2 area's list. Handler: aAreaEpisodeBase::vfunc_06 0x00887840 -> 0x0087e290
+    (reads at most 256 entries; unknown / 0 types are skipped). mType 2 = collision: mPara1 = slot (0..),
+    mPara2 = 1 walk (atari) / 2 bullet (tama) / 3 both, mPara3 != 0 = start disabled. mType 24 = rInitPosSet,
+    which is where the players are placed. bounds_y: keep the template's 7/8 (min/max) entries with this y range."""
     j = xfs8.to_json(xfs8.XFS(template.data))
     # keep from the LP2 template: 23 global scheduler, 35 draw distances, 26 flag present in every area,
     # 22 SceneBox (weather / fog zones; LP1 positions fall outside them, so defaults apply).
     # Dropped: 12/25 ObjSet (enemies, objects), 13/14 AreaHit/AreaSet, 15 Havok, 16/19 effects, 29-31 AI,
     # 32 area FSM, 33/38 effect providers, 39 event list.
-    keep = {23, 35, 26, 22}
+    keep = set(keep)
     out = []
     for r in j["root"]["mpArray"]:
         if r and r.get("mType") in keep:
+            out.append(r)
+        if r and bounds_y and r.get("mType") in (7, 8):
+            r = dict(r)
+            r["mPara2"] = bounds_y[0] if r["mType"] == 7 else bounds_y[1]
             out.append(r)
     proto = next(r for r in j["root"]["mpArray"] if r)
 
@@ -81,7 +95,7 @@ def build_scrlist(template, stage, pos, ang, collisions):
         out.append(entry(2, name, para))
     out.append(entry(5, "", (pos[0], pos[1], pos[2], 0)))
     out.append(entry(6, "", (ang[0], ang[1], ang[2], 0) if ang else (0, 0, 0, 0)))
-    out.append(entry(24, "lpc\\%s\\InitPos" % stage))   # player spawn set (LP2 lists it here, type 24)
+    out.append(entry(24, initpos or "lpc\\%s\\InitPos" % stage))   # player spawn set (type 24)
     # keep the array length the template had (the loader may expect a fixed table); pad with empty rows
     n = len(j["root"]["mpArray"])
     out += [entry(0)] * (n - len(out))
@@ -91,7 +105,31 @@ def build_scrlist(template, stage, pos, ang, collisions):
     return xfs8.from_json(j)
 
 
-def build_initpos(template, pos):
+def ground_y(col, x, z, below):
+    """Height of the highest upward-facing LP1 collision face under (x, z) that is at or below `below`
+    (vertical ray through the LP1 walk collision); None if there is none."""
+    best = None
+    for a, b, c, _ in col.faces:
+        A, B, C = col.verts[a], col.verts[b], col.verts[c]
+        d = (B[2] - C[2]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[2] - C[2])
+        if abs(d) < 1e-9:
+            continue
+        l1 = ((B[2] - C[2]) * (x - C[0]) + (C[0] - B[0]) * (z - C[2])) / d
+        l2 = ((C[2] - A[2]) * (x - C[0]) + (A[0] - C[0]) * (z - C[2])) / d
+        l3 = 1 - l1 - l2
+        if min(l1, l2, l3) < 0:
+            continue
+        ny = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2])   # y of cross(B - A, C - A)
+        y = l1 * A[1] + l2 * B[1] + l3 * C[1]
+        if ny > 0 and y <= below and (best is None or y > best):
+            best = y
+    return best
+
+
+def build_initpos(template, pos, col=None):
+    """All spawn points of the template moved next to the LP1 start (150 cm apart). With the LP1 walk collision
+    `col`, each point is put 10 cm above the ground under it (the LP1 ground slopes, so a flat y would put some
+    players inside the hill)."""
     j = xfs8.to_json(xfs8.XFS(template.data))
     n = 0
 
@@ -100,7 +138,13 @@ def build_initpos(template, pos):
         if isinstance(o, dict):
             if "Pos" in o and isinstance(o["Pos"], list) and len(o["Pos"]) >= 3:
                 # spread the 4 players 150 cm apart around the LP1 start
-                o["Pos"] = [pos[0] + 150 * (n % 2), pos[1], pos[2] + 150 * (n // 2 % 2)] + list(o["Pos"][3:])
+                x, z = pos[0] + 150 * (n % 2), pos[2] + 150 * (n // 2 % 2)
+                y = pos[1]
+                if col is not None:
+                    g = ground_y(col, x, z, pos[1] + 200)
+                    if g is not None:
+                        y = round(g + 10, 1)
+                o["Pos"] = [x, y, z] + list(o["Pos"][3:])
                 n += 1
             for v in o.values():
                 walk(v)
@@ -111,10 +155,149 @@ def build_initpos(template, pos):
     return xfs8.from_json(j), n
 
 
+def edit_scrlist(template, pos, swap, drop_types=(), drop_names=(), initpos=None):
+    """The LP2 area's own script list with only these edits, everything else byte-for-byte the template's
+    entries in their original slots: mType 2 entries named in `swap` get the new path (same slot / kind),
+    entries whose mType is in drop_types or whose name is in drop_names become empty (mType 0) rows,
+    mType 5 (start) = pos, mType 24 (spawn set) -> initpos."""
+    j = xfs8.to_json(xfs8.XFS(template.data))
+    swap = {k.lower(): v for k, v in swap.items()}
+    drop_names = {n.lower() for n in drop_names}
+    for r in j["root"]["mpArray"]:
+        if not r or not r.get("mType"):
+            continue
+        t, name = r["mType"], (r.get("mListName") or "")
+        if t in drop_types or name.lower() in drop_names:
+            r.update(mType=0, mListName="", mPara1=0, mPara2=0, mPara3=0, mPara4=0)
+        elif t == 2 and name.lower() in swap:
+            r["mListName"] = swap[name.lower()]
+        elif t == 5:
+            r.update(mPara1=pos[0], mPara2=pos[1], mPara3=pos[2])
+        elif t == 24 and initpos:
+            r["mListName"] = initpos
+    return xfs8.from_json(j)
+
+
+def empty_scheduler():
+    """An LP2 rScheduler (SDL v0x14) with only the 'Root' track and nothing scheduled: the same 53-byte shape
+    as LP2's own empty schedulers (e.g. tool\\scheduler\\Obj\\aArea_1_08_Obj_windows). Used to stop the borrowed
+    area's Scr scheduler from placing its scenery models."""
+    out = bytearray(b"SDL\0")
+    out += struct.pack("<HHII", 0x14, 1, 0xE51C20F4, 1000)   # version, track count, type hash, frames
+    out += struct.pack("<III", 0, 0x30, 1)                    # ?, string table offset, root flags
+    out = out.ljust(0x30, b"\0")
+    out += b"Root\0"
+    return bytes(out)
+
+
+def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
+    """Walk test on the area a fresh profile reaches (prologue playable part aArea_1_08, map scr\\Area6\\a601).
+    Everything is in lpc\\<stage>\\walk_<area>\\ plus lpc\\redirect_walk.txt (and redirect_walk_min.txt)."""
+    sub = "lpc\\%s\\walk_%s" % (a.stage, area)
+    outdir = os.path.join(a.out, a.stage, "walk_" + area)
+    cols = [("lpc\\scr\\stage1\\%s\\atari%s" % (a.stage, a.stage), (0, 1, 0, 0)),
+            ("lpc\\scr\\stage1\\%s\\tama%s" % (a.stage, a.stage), (1, 2, 0, 0))]
+    # 26 (area flag) and 22 (SceneBox: fog / light zones) from the template; 7/8 (area min/max) with a y range
+    # that covers LP1 s112 (-4261 .. 12114; the template's is -10000 .. 10000).
+    rsl = build_scrlist(lp2_template(area, "rScrList"), a.stage, pos, ang, cols, initpos=sub + "\\InitPos",
+                        keep=(26, 22), bounds_y=(-30000, 30000))
+    write(os.path.join(outdir, "ScrList.rsl"), rsl)
+    walk_col = next(lp1_geo.Lp1Collision(e.data) for e in arc.entries
+                    if e.type == mtlib.lp1_type_id("rCollision") and "atari" in e.name.lower())
+    ips, nips = build_initpos(lp2_template(area, "rInitPosSet"), pos, walk_col)
+    write(os.path.join(outdir, "InitPos.ips"), ips)
+    write(os.path.join(outdir, "Scr_empty.sdl"), empty_scheduler())
+    man["staged"] += [dict(path=sub + "\\ScrList", kind="rsl", area=area),
+                      dict(path=sub + "\\InitPos", kind="ips", positions=nips),
+                      dict(path=sub + "\\Scr_empty", kind="sdl", why="hides the borrowed area's scenery models")]
+    lines = [
+        "# LP1 %s walk test on %s (prologue playable part; map scr\\Area6\\a601). Generated by build_stage.py." % (a.stage, area),
+        "# The script list is the only thing that registers the area's collision (mType 2 -> sPlanetCollision),",
+        "# Havok world (mType 15), objects and enemies (ObjSet), triggers and the area FSM. Ours lists only LP1's",
+        "# walk + bullet collision, the LP1 start and the spawn set, so LP2's a601 collision is never registered.",
+        "rScrList\tTool\\ScrList\\%s\t%s\\ScrList" % (area, sub),
+        "# Optional: hide a601's scenery models (they have no collision; walking ignores them). Remove to see them.",
+        "rScheduler\ttool\\scheduler\\Scr\\%s_Scr_windows\t%s\\Scr_empty" % (area, sub),
+        "# Identity lines: the files below are named by our script list; listing them here only makes LPC.log say",
+        "# 'lp1: ... ok' or 'FAILED (null)' for each one.",
+        "rCollision\t%s\t%s" % (cols[0][0], cols[0][0]),
+        "rCollision\t%s\t%s" % (cols[1][0], cols[1][0]),
+        "rInitPosSet\t%s\\InitPos\t%s\\InitPos" % (sub, sub),
+    ]
+    write(os.path.join(a.out, "redirect_walk.txt"), ("\r\n".join(lines) + "\r\n").encode())
+    # Fallback if the script-list redirect misbehaves: keep LP2's list, swap only what it loads.
+    # Objects / enemies / triggers of 1-08 stay (at LP2 positions), so this is not a clean test.
+    lines_min = [
+        "# FALLBACK walk test on %s: LP2's own script list, with its collision / spawn / Havok swapped." % area,
+        "# The Havok target doesn't exist: the loader (0x0084BD60) accepts null and registers no Havok world.",
+        "# Model\\Vs\\vscc\\vscc stays: it is the prologue VS's own collision (slot 15), moved with the VS.",
+        "rCollision\tscr\\Area6\\a601\\ataria601\t%s" % cols[0][0],
+        "rCollision\tscr\\area6\\a601\\tamaa601\t%s" % cols[1][0],
+        "rHkCollision\thavokdata\\hava601\tlpc\\none\\hava601",
+        "rInitPosSet\ttool\\InitPos\\%s\t%s\\InitPos" % (area, sub),
+        "rScheduler\ttool\\scheduler\\Scr\\%s_Scr_windows\t%s\\Scr_empty" % (area, sub),
+    ]
+    write(os.path.join(a.out, "redirect_walk_min.txt"), ("\r\n".join(lines_min) + "\r\n").encode())
+    vis = os.path.join(a.out, "redirect_visible.txt")
+    vlines = [l for l in open(vis, encoding="latin1").read().splitlines() if l and not l.startswith("#")] \
+        if os.path.exists(vis) else []
+    ident = [l for l in lines[7:] if not l.startswith("#")]
+    # Walk + visible: our script list plus track B's scenery table (its Scr scheduler replaces our empty one).
+    # NOTE (main session, 2026-10-30 20:02): this one crashed on 1-08's next vfunc_06 (free of a garbage pointer
+    # in MtObject::dtor). The reduced list is suspected; the 'keep' variants below keep 1-08's own entries.
+    if vlines:
+        both = ["# Walk + visible: LP1 collision / spawn (build_stage.py) + LP1 scenery (track B's redirect_visible.txt,",
+                "# copied when build_stage.py ran; re-run build_stage.py after stage_mod.py changes it).",
+                "# CRASHED in-game 2026-10-30 (reduced script list). Use redirect_walk_keep*_visible.txt.",
+                lines[4]] + ident + vlines
+        write(os.path.join(a.out, "redirect_walk_visible.txt"), ("\r\n".join(both) + "\r\n").encode())
+
+    # 'keep' variants: 1-08's own script list, entry for entry, with only the edits listed (see edit_scrlist).
+    # Ordered from closest-to-LP2 (most likely to run) to cleanest test; run them in this order.
+    tpl = lp2_template(area, "rScrList")
+    swap = {"scr\\Area6\\a601\\ataria601": cols[0][0], "scr\\area6\\a601\\tamaa601": cols[1][0]}
+    variants = [
+        ("keep", "a601 collision -> LP1 (same slots), Havok world (15) removed, start + spawn set -> LP1. "
+                 "Everything else of 1-08 stays: objects, enemies, VS, triggers, FSM, AI (at LP2 positions).",
+         dict(drop_types=(15,))),
+        ("keep_noobj", "as 'keep', and the two ObjSets (12 event objects, 25 difficulty pickups) removed: "
+                       "no LP2 objects / enemies / VS, so the only collision is LP1's.",
+         dict(drop_types=(15, 12, 25), drop_names=("Model\\Vs\\vscc\\vscc",))),
+    ]
+    for tag, why, kw in variants:
+        d = os.path.join(outdir, tag)
+        write(os.path.join(d, "ScrList.rsl"), edit_scrlist(tpl, pos, swap, initpos=sub + "\\InitPos", **kw))
+        man["staged"].append(dict(path="%s\\%s\\ScrList" % (sub, tag), kind="rsl", why=why))
+        head = ["# LP1 %s walk test on %s, variant '%s' (build_stage.py): %s" % (a.stage, area, tag, why),
+                "rScrList\tTool\\ScrList\\%s\t%s\\%s\\ScrList" % (area, sub, tag)] + ident
+        write(os.path.join(a.out, "redirect_walk_%s.txt" % tag),
+              ("\r\n".join(head + [lines[6]]) + "\r\n").encode())
+        if vlines:
+            write(os.path.join(a.out, "redirect_walk_%s_visible.txt" % tag),
+                  ("\r\n".join(head + ["# + track B's redirect_visible.txt (copied when build_stage.py ran)"] + vlines)
+                   + "\r\n").encode())
+
+
+def convert_collision(a, arc, man):
+    import lp1_sbc
+    for e in arc.entries:
+        if e.type != mtlib.lp1_type_id("rCollision"):
+            continue
+        kind = "tama" if "tama" in e.name.lower() else "atari"
+        s, info = lp1_sbc.from_lp1(e.data, kind)
+        out = s.write(keep_garbage=False)
+        probs = lp1_sbc.verify(lp1_sbc.Sbc.read(out))
+        if probs:
+            raise RuntimeError("%s: %s" % (e.name, probs[:3]))
+        write(os.path.join(a.out, e.name + ".sbc"), out)
+        man["converted"].append(dict(path="lpc\\" + e.name, kind="sbc", bytes=len(out), **info))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", default="s112")
     ap.add_argument("--template", default="aArea_1_01")
+    ap.add_argument("--walk-area", default="aArea_1_08", help="area for the walk test ('' = skip)")
     ap.add_argument("--out", default=GAME_LPC)
     a = ap.parse_args()
     arc = mtlib.Arc(os.path.join(SRC1, a.stage + ".arc"))
@@ -146,9 +329,6 @@ def main():
             c = lp1_geo.Lp1Collision(e.data)
             tama = "tama" in e.name.lower()
             cols.append(("lpc\\" + e.name, (1, 2, 0, 0) if tama else (0, 1, 0, 0)))
-            man["missing"].append(dict(path="lpc\\" + e.name + ".sbc", kind="sbc",
-                                       why="SBC1 -> LP2 SBC (BVHC tree) writer not built yet",
-                                       faces=c.nface, vertices=c.nvert))
         elif e.type == mtlib.lp1_type_id("rModel"):
             m = lp1_geo.Lp1Model(e.data)
             man["missing"].append(dict(path="lpc\\" + e.name + ".mod", kind="mod",
@@ -156,7 +336,9 @@ def main():
                                        meshes=m.nmesh, vertices=m.nvert, triangles=m.unk14))
         elif e.type == mtlib.lp1_type_id("rHkCollision"):
             man["missing"].append(dict(path="lpc\\" + e.name + ".hkx", kind="hkx",
-                                       why="Havok packfile v2 (LP1) vs Havok 6.6.0 (LP2); left out of the test, characters walk on SBC"))
+                                       why="Havok packfile v2 (LP1) vs Havok 6.6.0 (LP2); not needed to walk (characters "
+                                           "use sCollision / SBC via cScrAdj); only physics bodies use the area Havok world"))
+    convert_collision(a, arc, man)
     rsl = build_scrlist(lp2_template(a.template, "rScrList"), a.stage, pos, ang, cols)
     write(os.path.join(a.out, a.stage, "ScrList.rsl"), rsl)
     ips, nips = build_initpos(lp2_template(a.template, "rInitPosSet"), pos)
@@ -189,6 +371,8 @@ def main():
     write(os.path.join(a.out, "redirect_stage.txt"), ("\r\n".join(stage_lines) + "\r\n").encode())
     man["missing"].append(dict(path="lpc\\%s\\Scr_windows.sdl" % a.stage, kind="sdl",
                                why="LP2 Scr scheduler that places the converted model: patch the template's model paths once the .mod exists"))
+    if a.walk_area:
+        build_walk(a, arc, pos, ang, man, a.walk_area)
     write(os.path.join(a.out, a.stage, "manifest.json"), json.dumps(man, indent=1).encode())
     print("textures converted:", len(man["converted"]), "| staged:", [s["path"] for s in man["staged"]],
           "| missing:", [m["kind"] for m in man["missing"]], "| start", pos, ang,

@@ -1,0 +1,274 @@
+# Job 05 track A: LP1 collision in LP2, walk test
+
+Date: 2026-10-30. Track A of `notes\cc-prompt-05.md`. The main session merges this into `lp1-map-test.md`.
+
+**State:** the SBC writer is done and self-tested. LP1 Stage112's walk and bullet collision are converted. A walk test on the prologue area `aArea_1_08` is staged. No new DLL hook is needed: the existing redirect hook covers everything.
+
+**In-game result so far (main session, 2026-10-30 20:02):** `redirect_walk_visible.txt` crashed. That table uses the reduced script list from §5 plus track B's scenery.
+- LPC.log: every LP1 file loaded `ok` (script list, `ataris112`, `tamas112`, InitPos, track B's model).
+- About 0.1 s later: access violation in `MtHeapAllocator` free, called from `MtObject::dtor`, under `aArea_1_08::vfunc_06`.
+- Most likely cause: the base `aAreaEpisodeBase::vfunc_06` (`0x00887840`) starts by deleting the area's own objects (this+0x50 ×8, +0xB4 ×16, +0x118 ×8, +0x138) and releasing its resources (+0x30 ×8). One of them is garbage when 1-08 runs without the entries my reduced list dropped.
+- **Replacement tables** (§5, "keep variants"): 1-08's own list with only the minimum edits. They are queued for the main session to run.
+
+How LP2 code was read: the main session approved a throwaway LP2 Ghidra import for this job (`-noanalysis`, its own project in the user temp folder, never `ghirdra-projects\LP2`). I decompiled only the functions named below, then deleted the project. Decompiled text stays in `work\scratch\lp1port-A\ghidra\`, which git ignores. I copied three files from Steam with copy only, into `source-files\LP2`: `nativePC\arcLp2Xml\autoArc\aArea_1_08.arc`, `aArea_1_08_scr.arc`, and `arcXmlTmpPC\aArea_1_08.arc`.
+
+## 1. Q7 first: walking uses SBC only. Havok is not needed to walk.
+
+Players and enemies walk on the SBC collision (`sCollision` / `sPlanetCollision`). The area's Havok world (`rHkCollision`, ScrList mType 15) is only for physics bodies: ragdolls, debris, Havok props and vehicles. **No HKX converter is needed for walking.**
+
+Evidence:
+- **The character controller is `cScrAdj`.** It is a member of every `uCharacter` at +0xE00. Its fields include `mRadius`, `mHeight`, `mFloorMaterial`, `mCollisionAttr`, `mHitPlane` and wall-stop settings.
+  - Its ctor is at `0x00FAC890`. All its methods (`0x00FAA750` to `0x00FAF9F0`) call only `sCollision` code (`0x004ACE30`, `0x004B8E50`, `0x004C27C0`, `0x004C57B0`, `0x004C5D40`, `0x004B1900`, …). They make no Havok calls.
+  - `0x004C57B0` and `0x004C5D40` are `sCollision` query methods: they test `this+0xB39C`, which is `sCollision::mTotalMovingScrNum`.
+- **`sCollision` holds the ground and wall logic.** Its property list has a "Static Collision Detector" page (`mSlopeDegree`, `mWallDegree`, `ForceGroundAttr` / `ForceSlopeAttr` / `ForceWallAttr`) and "adjPos" settings (push-out against walls).
+- **The ground checks go to `sCollision`.** `uCharacterBase` functions such as `0x009C4910`, `0x009C4B10`, `0x009C62B0` (vfunc_240) and `0x009C6870` all call `0x004C27C0` / `0x004ACE30` / `0x004B8E50`.
+- **Characters touch Havok only to sync their own body.** `uCharacter` derives from `uHavokModel`. Its Havok calls go to the `sHavok` wrappers: `0x00808670` sets a body's position (calls through body+0xE0), `0x00808DC0` reads it back (body+0x1B0), and `0x00808260` removes a body. That keeps the character's Havok body in step with the character so physics objects bump into it. It is not how the character finds the ground.
+- **The exe has no Havok character controller.** Only the reflection name `hkpCharacterProxyCinfo` is present; there are no `hkpCharacterProxy` / state-manager class names.
+- **Load paths:**
+  - Area SBC: ScrList mType 2 → `0x00879800` → `sPlanetCollision` `0x0083F290`, which calls `getResource(rCollision, path, 1)` and registers the result with `0x004BC7E0`.
+  - Area Havok: ScrList mType 15 → `sPlanetHavok` `0x0084BD60`, which calls `getResource(rHkCollision, path)`. It accepts null.
+  - Object Havok: `0x0084B950`, called by uOm / uWp / uVs object classes.
+
+What LP1 maps lose without HKX: debris and ragdolls fall through the world, and Havok-only props have no floor. That is cosmetic for the walk test. It is a later job (Havok 6.6 packfile writer), or LP1 maps go without area Havok.
+
+## 2. LP2 SBC format, fully decoded
+
+Checked on 321 LP2 SBC files (181 distinct). Every file follows this layout exactly, with no exceptions. The rCollision property list confirms the header field names.
+
+| Offset | Content |
+|---|---|
+| 0x00 | `'SBC\xFF'`, u32 version **2009052600** (0x77BFB5B8) |
+| 0x08 | u16 PartsInfoNum, u16 MaterialNum, u32 PolygonNum, u32 VertexNum, u32 VertexColorNum (0), u32 PolygonColorNum (0), u32 0 |
+| 0x20 | BoundingAABB: f32 min[3], 0, max[3], 0 |
+| 0x40 | **parts**, 0x30 each: AABB (0x20), u32 tool pointer (leftover tool data), u32 first polygon, u32 first vertex, s32 part ID (-1 = none; otherwise a number game code uses to address the part) |
+| … | **polygons**, 0x20 each: f32 normal[3]; u16 v0, v1, v2 (**part-local** vertex numbers); u16 material index; 12 bytes 0 |
+| … | **vertices**, 0x10 each: f32 x, y, z, 0 |
+| … | **materials**, 0x20 each: u32 attribute; u32 0; u32 0; u32 surface (0xFF in walk collision; a hit-effect number in bullet collision); u32 0; 12 bytes leftover tool data |
+| … | **one BVHC block per part**, then **one BVHC block over the parts** (its leaves are part numbers) |
+
+**BVHC block** (version 2008120100). It is a 4-wide BVH: two levels of a binary tree folded into one node.
+
+| Offset | Content |
+|---|---|
+| 0x00 | `'BVHC'`, u32 2008120100, u32 1, u32 0 |
+| 0x10 | AABB of the block |
+| 0x30 | u32 **nodeCount**, u32 **leafCount** (= the part's polygon count), u32 0, u32 0. The job-04 counts 4764 / 9572 for `ataria101` are these two. |
+| 0x40 | u16 leaf[leafCount]: the leaf values in depth-first order. No padding, even when the count is odd (896 blocks have odd counts). |
+| then | nodes, 0x70 each, numbered in depth-first pre-order; node 0 is the root |
+
+Node layout:
+
+| Offset | Content |
+|---|---|
+| +00 | u8 mask, written 4 times (one copy per SIMD lane) |
+| +04 | u16 child[4]. For an inner slot: a node number. For a leaf slot: a **polygon number, part-local** (one polygon per leaf). |
+| +0C | u32 0 |
+| +10 | f32 minX[4], minY[4], minZ[4], maxX[4], maxY[4], maxZ[4] (structure of arrays, one lane per slot) |
+
+Mask bits:
+- bit i (0x01 << i): slot i is an inner node.
+- bit 4+i (0x10 << i): slot i is a leaf.
+- Neither bit: the slot is empty. Its value is 0 and its bounds are leftover data.
+
+Slots 0 and 1 hold the children of the left binary child; slots 2 and 3 hold those of the right one. When a binary child is itself a leaf, it takes slot 0 (or 2) and slot 1 (or 3) stays empty. Common masks: 0x50 (two leaves), 0x0F (four inner nodes), 0xF0 (four leaves), 0xD0, 0xA5.
+
+**Attributes.** The LP2 plain attributes look like collision-filter masks.
+
+| LP1 (face +0x1C) | LP2 material | Evidence |
+|---|---|---|
+| `0x3FFFFF00`, plain (all filter bits 8..29) | walk collision (atari): `0x19F8F6FF`, surface 0xFF<br>bullet collision (tama): `0x19F68BFF`, surface 0 | LP2's plain atari / tama values in every area |
+| `0x8000xxxx`, special | `0x4000xxxx`: the special flag moves from bit 31 to bit 30, the low bits are kept | LP2 uses `0x40001000`, `0x40002000`, `0x40004000`, `0x40080000`, `0x40000800`. LP1 `0x80001000` and LP2 `0x40001000` are both on vertical walls, and the other special bit values match too. |
+
+What each special bit means is not decoded. Walking only needs the plain attribute. Stage112 has 15 special walk faces (walls and a ceiling) and 151 special bullet faces.
+
+## 3. Writer and self-test
+
+`work\lp1-port\lp1_sbc.py` (Python stdlib only):
+- `Sbc.read` / `Sbc.write`
+- the BVH builder `build_bvh`
+- `from_lp1`: LP1 SBC1 → LP2 SBC
+- `verify`: the leaves are a permutation of the polygons, indices are in range, every leaf sits inside its slot bounds
+- `selftest`
+- automatic split into several parts when a stage has more than 65,535 polygons or vertices (tested by forcing 8 parts on tamas112)
+
+Commands:
+```
+python lp1_sbc.py selftest              # every LP2 SBC under source-files\LP2
+python lp1_sbc.py convert <lp1 sbc> <out.sbc> [--kind atari|tama]
+python lp1_sbc.py info <file>
+```
+
+**Self-test results:**
+- **Decode → encode is byte-identical on all 321 / 321 files.**
+- **Rebuild from geometry alone** (recompute AABBs, normals and BVH, and zero the leftover tool data), compared section by section with Capcom's files:
+
+| Section | Same as Capcom's file | Why not |
+|---|---|---|
+| vertices, materials (meaningful bytes) | 321 / 321 | — |
+| header | 320 / 321 | one file stores the AABB's unused 4th float as -0.0; we write +0.0 |
+| part records | 317 / 321 | the same -0.0 in 4 files |
+| polygon normals | **bit-identical in 99 files, including every a601 file** (`ataria601`, `tamaa601`, `vscc`) | Formula: cross(v1−v0, v2−v0) × (1/‖n‖), float32 at every step. The other files differ by 1–3 ulp (under 1e-6), presumably an older tool build that normalised differently. |
+| BVH | 0 identical; 321 / 321 valid | tree shape differs; details below |
+| tool pointers, material padding | not reproduced | leftover data in Capcom's files; we write 0 |
+
+BVH details:
+- The node and leaf encoding is identical. The tree shape is different: we split at the median along the longest axis. Capcom's tool built deeper, less balanced trees (binary depth 19 for 4,826 polygons). Its splits don't follow any simple centroid rule I tested.
+- The engine has a `cBVHCollision` class with a `cNodeOptimizeWork` helper (`0x0074E700`). That is probably the same builder; porting it would make the trees byte-identical too. That is optional, because any valid tree gives the same collision.
+- Empty-slot bounds in Capcom's files are leftover data. Only 96k of 988k empty slots equal the block AABB; we always write the block AABB.
+
+**Ray check:** 300 random vertical rays each through the converted `ataris112` and `tamas112`. A BVH traversal using the decoded mask rules gives exactly the same hits as checking every polygon, visiting about 17–19 of 5,461 / 18,453 nodes per ray.
+
+**Converted** (written by `build_stage.py`):
+
+| File | Polygons | Vertices | Parts | BVH nodes | Bytes | Materials |
+|---|---|---|---|---|---|---|
+| `game\LP2\nativePC\lpc\scr\stage1\s112\ataris112.sbc` | 11,827 | 5,958 | 1 | 5,461 | 1,109,528 | `19f8f6ff/ff`, `40080000/ff`, `40001000/ff` |
+| `…\tamas112.sbc` | 29,376 | 14,745 | 1 | 18,453 | 3,301,858 | `19f68bff/0`, `40000800/0` |
+
+LP1 uses the same winding as LP2: a ray at the start position (3286, −7898) hits ground at y = 136.2 with an upward normal. That matches the LP1 start height of y = 140.
+
+## 4. Q5 and Q6
+
+**Q6: what names the format strings receive.**
+- `"Tool\ScrList\%s"`: `aAreaEpisodeBase::vfunc_06` (`0x00887840`) prints `this->vfunc_10()`. That is `cArea` slot 10 (`0x004604D0`), which returns the class's DTI name, so the string becomes **`Tool\ScrList\aArea_1_08`**. The list is then loaded with `getResource(rScrList, path, 1)` inside `0x0087E290`.
+- `"tool\scheduler\%s\%s_%s_"`: built in `0x008B8C90`, called 6 times by `uGlobalScheduler::vfunc_05` (`0x008B91C0`).
+  - The name argument is the string at **`sGameManager+0xAC`**, the current area name. For the prologue that is `aArea_1_08`, which matches the file names in the archives.
+  - The three `%s` are: folder `Light` / `Filter` / `Scr` / `Effect` / `Obj` / `Sound`, then the area name, then the suffix `Light` / `Filter` / `Scr` / `Efc` / `Obj` / `Sound`. After that comes `windows` (`360` for Effect).
+  - The load is `getResource(rScheduler, …, 1)`.
+- So both redirect keys are right, for example `tool\scheduler\Scr\aArea_1_08_Scr_windows`. The DLL compares case-insensitively.
+- Episode 7 (online) uses `tool\scheduler\%s\%s_%s%d_` instead.
+
+**Q5: which ScrList mTypes an area needs.**
+- The handler is `0x0087E290`. It reads **at most 256 entries**: the loop stops at 0x100, or earlier when `rScrList::getEntry` (`0x00FE5510`) fails. Unknown types and type 0 are skipped. There is no fixed array length; we keep the template's 510.
+- None of the types is checked as mandatory. What matters for a walk test:
+  - **2 = collision.** `mPara1` = slot (0, 1, … 15). `mPara2` = 1 walk (atari) / 2 bullet (tama) / 3 both. `mPara3 ≠ 0` = registered disabled. A slot that is already taken is ignored.
+  - **24 = `rInitPosSet`.** This is where the players (and offline AI partners) are placed, from its `Pos`, `Dir` and `Kind`. Without it nobody spawns at our position.
+- Other types seen in the code:
+
+| Type | What it loads or does |
+|---|---|
+| 5 / 6 | start position / start angle (stored by the handler) |
+| 7 / 8 | area min / max (stored as floats) |
+| 12 / 25 | ObjSet: event / difficulty sets. In campaign these are loaded by other code, not by this loop. |
+| 13 / 14 | AreaHit / AreaSet |
+| 15 | Havok world |
+| 16 | effect |
+| 22 | `rSceneBox2` |
+| 23 | scheduler |
+| 26 | flag |
+| 28 | `rAreaBarrierEdit` |
+| 29 / 30 / 31 / 37 | AI navigation mesh / waypoints / AI box / `rScrCollisionArea` (handled by a first pass over the list) |
+| 32 | area FSM archive |
+| 33 / 38 | effect providers |
+| 34 | sound stream |
+| 35 | draw distances |
+| 36 / 39 | archives |
+
+- **The area runs without 32 (FSM), 13/14 (triggers) and 29–31 (AI).** `aArea_1_08`'s own code (vfunc_07 `0x00889360`) plays the prologue cutscenes by itself:
+  - state +0x288 = 0 → play an event in `aEvent`, set state 1; state 1 → set state 2.
+  - At state 2 it waits for a mission-complete flag (`0x14594 & 0x4000`, which the FSM sets) before cutscenes `rt_a901_b_01a…`.
+  - Without the FSM, the player simply stays in free play after the opening cutscenes.
+
+## 5. What is staged (`game\LP2\nativePC\lpc\`)
+
+All of it is generated by `python work\lp1-port\build_stage.py`; re-running it gives the same files.
+- `scr\stage1\s112\ataris112.sbc`, `tamas112.sbc`: the converted collision.
+- `s112\walk_aArea_1_08\ScrList.rsl`: built from 1-08's own list. It contains:
+  - 26 and 22 (SceneBox), kept from the template
+  - 7 / 8 (area min / max) with y widened to ±30000, because LP1 s112 reaches y = 12114 and the template stops at 10000
+  - **2 → `lpc\scr\stage1\s112\ataris112` (slot 0, walk)** and **2 → `tamas112` (slot 1, bullet)**
+  - 5 = (3286, 140, −7898), 6 = (0, 0, 0)
+  - 24 → `lpc\s112\walk_aArea_1_08\InitPos`
+  - Everything else is dropped: a601's collision, Havok (15), the VS collision `vscc`, ObjSets, triggers, AI, FSM and effects. **So the only collision registered is LP1's.**
+- `s112\walk_aArea_1_08\InitPos.ips`: 1-08's spawn set with all 5 points around the LP1 start, 150 cm apart. Each is set 10 cm above the LP1 ground under it (y = 146.2, 156.8, 175.0, 185.6), because the ground slopes there and a flat y = 140 would put three players inside the slope.
+- `s112\walk_aArea_1_08\Scr_empty.sdl`: an empty `rScheduler` with only a `Root` track (53 bytes, the same shape as LP2's own empty Obj and Sound schedulers). The redirect points 1-08's Scr scheduler at it, so the a601 scenery models aren't placed. **Those models have no collision**, because walking only queries the SBCs registered by the script list. Hiding them only avoids standing in mid-air next to LP2 rocks; the line can be removed to see them.
+- **`redirect_walk.txt` (main table):**
+  ```
+  rScrList    Tool\ScrList\aArea_1_08                    lpc\s112\walk_aArea_1_08\ScrList
+  rScheduler  tool\scheduler\Scr\aArea_1_08_Scr_windows  lpc\s112\walk_aArea_1_08\Scr_empty
+  ```
+  It also has identity lines for the two SBCs and the InitPos, so `LPC.log` says `ok` or `FAILED (null)` for each.
+- `redirect_walk_min.txt`: a fallback if the script-list redirect misbehaves. It keeps LP2's list and swaps only `ataria601` / `tamaa601` → LP1, `hava601` → a missing file (the loader accepts null) and InitPos. 1-08's objects and triggers stay, at LP2 positions, so it is not a clean test.
+- `redirect_walk_visible.txt`: walk plus track B's `redirect_visible.txt`. Their scenery scheduler replaces our empty one. It is copied when `build_stage.py` runs, so re-run it after `stage_mod.py` changes theirs.
+- **Keep variants (after the crash).** These use 1-08's own script list, entry for entry, built by `edit_scrlist` in `build_stage.py`. With no edits it reproduces the original list byte-for-byte, so only the listed changes differ.
+
+  | Table | What it changes |
+  |---|---|
+  | `redirect_walk_keep.txt` / `_keep_visible.txt` | The two a601 mType-2 entries point at `lpc\scr\stage1\s112\ataris112` / `tamas112` (same slots 0/1, kinds 1/2). Havok (15) is blanked. The start (5) is the LP1 start. The spawn set (24) is our InitPos. Everything else of 1-08 stays: FSM, triggers, AI, ObjSets and the VS collision `vscc`. LP2 objects and enemies therefore appear at LP2 positions, and AreaHit triggers at LP2 positions can fire. |
+  | `redirect_walk_keep_noobj.txt` / `_keep_noobj_visible.txt` | Same, plus the ObjSets (12, 25) and `vscc` blanked: no LP2 objects, enemies or VS, so the only collision is LP1's. |
+
+  Order to run: `keep` first, then `keep_noobj`. If `keep` runs and `keep_noobj` crashes, 1-08's code depends on its ObjSet objects. The `_visible` tables append track B's `redirect_visible.txt` (copied when `build_stage.py` runs).
+- `s112\manifest.json`: updated; the SBCs are now listed as converted.
+- The `lpc\s112\ScrList.rsl` / `InitPos.ips` / `redirect_stage.txt` for 1-01 from job 04 are unchanged.
+
+**No new DLL hook is needed:**
+- The spawn comes from InitPos (mType 24).
+- LP2's collision is never registered, because the script list no longer names it.
+- The area starts normally.
+- All redirected loads already use `getResource` flag 1; `LoadFlags()` keeps that.
+
+## 6. How to enable it
+
+`game\LP2\LPC.ini`, section `[LP1Test]`:
+```
+Redirect=lpc\redirect_walk_keep.txt
+;PatternPool=...      (keep the texture-test lines commented out)
+;PatternPrefix=...
+LogRequests=300
+LogFilter=lpc\
+```
+`LogRequests` / `LogFilter` are optional; the `lp1:` redirect lines are logged either way.
+
+Variants:
+- `_keep_visible` adds track B's scenery.
+- `_keep_noobj` / `_keep_noobj_visible` give the clean test with LP1 collision only.
+- `redirect_walk.txt` / `redirect_walk_visible.txt` use the reduced list, which crashed. Use them only for diagnosis.
+
+Expected `LPC.log` lines:
+- `lp1: N resource redirects from lpc\redirect_walk.txt`
+- `lp1: rScrList Tool\ScrList\aArea_1_08 -> lpc\s112\walk_aArea_1_08\ScrList ok`
+- the identity lines for `ataris112`, `tamas112` and `InitPos`, each `ok`
+- `lp1: rScheduler tool\scheduler\Scr\aArea_1_08_Scr_windows -> … ok`
+
+## 7. Checklist for Chris (walk test)
+
+1. Set `Redirect=lpc\redirect_walk_keep_noobj.txt` in `LPC.ini` as above. If that crashes, use `redirect_walk_keep.txt`: LP2 enemies and objects then appear, floating at LP2 positions, and that's expected.
+2. Start `game\LP2\LP2DX11.exe` → Campaign → Connection Type: Offline → Create Game → Episode 1, Chapter 0 (the prologue) → Start → Begin the Mission: Yes.
+3. Watch the opening cutscene(s); skipping is fine. Then you are in control.
+4. You should see: your character (and AI partners) standing in empty space under 1-08's sky and fog. There is no visible ground (invisible ground is expected), no enemies, no objectives.
+5. Try:
+   - **Walk** in all directions for 30 s. The character stays on an invisible surface that is gently uneven, without sinking or floating.
+   - **Jump** a few times. You land back at the same height.
+   - **Slopes.** Walk up and down. The start area is a round open basin with a corridor to the north, a loop to the south and a passage east (the shape from job 04's top-down picture). Height changes should feel like hills, not stairs or teleports.
+   - **Walls.** Walk into the basin edge. You are stopped by an invisible wall or slide along it.
+   - **Fall off an edge** if you find a drop. You fall and land lower, or fall for a long time. Note which.
+   - Shoot the ground. Hit sparks or decals on invisible surfaces mean the bullet collision (`tamas112`) works too.
+6. **Pass:** you can walk around the start area, jump and land, go up and down slopes, and get stopped by walls, for a minute without falling through.
+7. **Fail:**
+   - You fall forever straight from the start: the LP1 SBC isn't used.
+   - You walk on a different, flat or jungle-shaped surface: LP2's a601 collision is still there, so the redirect didn't apply.
+   - Crash or error box on load.
+
+   Send `LPC.log` and say what you saw. A crash report in `game\LP2\crash\` helps a lot.
+8. Put the `;` back in front of `Redirect=` afterwards.
+
+## 8. For the main session
+
+- **Integration:** none in `work\dll`. Just enable the table in `LPC.ini` and run the test.
+- **Run order:**
+  - `redirect_walk_keep(_visible).txt`, then `redirect_walk_keep_noobj(_visible).txt`.
+  - If both crash, try `redirect_walk_min.txt` (LP2's own list untouched; only resources swapped).
+  - If that crashes too, the cause is the LP1 SBC or the InitPos, not the list.
+  - To find which pointer is garbage in the reduced-list crash, look at what 1-08's first pass stores in `this+0x30` … `+0x138` (`0x00887840`, `0x00878E50`, `0x00879640`).
+- **Uncertain (no in-game check yet):**
+  - mTypes 7/8 are stored as area min/max. If they are actually a kill volume, falling off an edge ends at y = −30000.
+  - AI partners have no navigation mesh, so they may stand still.
+  - The prologue may put the player in a VS from ObjSet / area code. With no ObjSet, I expect on foot.
+- **Track B:** the walk table and their visible table both redirect the same Scr scheduler; `redirect_walk_visible.txt` is the merged one.
+  - `tool\Occluder\aArea_1_08_occ` (`rOccluder`, loaded after the script list, `0x0087E290`) stays LP2's. It may hide parts of the LP1 model in the visible test.
+
+## 9. Open questions
+
+1. Meaning of the LP2 special attribute bits (`0x40000800` / `1000` / `2000` / `4000` / `80000`) and of the bullet surface numbers. Also the LP1 → LP2 surface (hit-effect) table: LP1 SBC1 has no surface field, so it is probably in LP1's `rHkMaterial`.
+2. Port `cBVHCollision`'s builder (`0x0074E700` …) only if byte-identical trees are ever wanted. They aren't needed.
+3. Havok for LP1 maps (physics props and debris): a Havok 6.6 packfile writer without MOPP, or no area Havok. It is not needed to walk.
