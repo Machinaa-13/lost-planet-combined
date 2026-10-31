@@ -12,7 +12,7 @@ Date: 2026-10-30. Read-only analysis of `LP2DX11.exe` (unpacked) in the LP2 Ghid
 | Player limit in the network layer | **16.** The member table and member-index pool have 16 entries each (`NetworkSessionManagerLive` member stride 0xCC at +0x13CAC; reserve pool "\x01"×16 in `reserveMemberIndex` 0x00415570). `sGameManager::mpPlayer[16]`; `sNetRuleMediator` arrays are all [16]. |
 | What sets the campaign's 4 | **Not a network constant.** The host creates its session from `sNetRuleMediator::openSlot` (+0x70, u8) and `privateSlot` (+0x71, u8) (`FUN_01005180` → `FUN_01002de0` → session manager slot 16). The Create Game menu fills those. Campaign game logic (HUD, spawns, AI partners, Flash lobby cards) is where the remaining 4s live (see "4-player limits"). |
 | Recommended seam | **Replace the xlive layer, not the game code.** Write our own `xlive.dll`: network ordinals go to Steam; everything else forwards to the existing dummy (renamed). LP2's own session logic stays untouched (matchmaking, host migration, member protocol, voice routing). |
-| Steam AppID | **LP2's own: 45750** (confirmed from `appmanifest_45750.acf`; LP1 is 6510). Spacewar (480) only as a dev fallback. |
+| Steam AppID | **Spacewar (480)**, per the project decision in `CLAUDE.md`. Our lobbies carry a private tag, so only ours show up. (A first draft of this plan said LP2's own 45750; that was wrong because it ignored the decision. For reference: LP2 = 45750, LP1 = 6510, from the appmanifests.) |
 | Estimate | **~5–8 weeks** to working co-op with friends on Steam (4 players). **+2–4 weeks** for 5–16-player co-op, depending on what campaign code assumes 4. |
 
 ## 1. How LP2's network code is layered
@@ -100,10 +100,10 @@ From log strings and vtables (`work\scratch\trackC\net_funcs.csv`: 266 functions
   | XNADDR / XNKID / XNKEY (XNetXnAddrToInAddr 57, XNetInAddrToXnAddr, XNetRegisterKey 55...) | Encode the 64-bit SteamID inside the 36-byte XNADDR; give each peer a fake IN_ADDR |
   | XSocketCreate/Bind/SendTo/RecvFrom (3/11/24/20...) on VDP port 3074 | `ISteamNetworkingMessages` SendMessageToUser / ReceiveMessagesOnChannel (UDP-like, NAT punch + Valve relay included). Keep the VDP header (game data + voice) intact |
   | XSessionCreate/Modify/Delete/JoinLocal/JoinRemote/LeaveRemote/Start/End/MigrateHost (5300...) | `ISteamMatchmaking` lobby: create, set lobby data (session props + XNKID), join, leave, change owner |
-  | XSessionSearch(Ex)/SearchByID (5319/5320...) | `RequestLobbyList` with filters (game mode, episode, difficulty); results mapped to XSESSION_SEARCHRESULT |
+  | XSessionSearch(Ex)/SearchByID (5319/5320...) | `RequestLobbyList` filtered on our private tag + version, then game mode, episode, difficulty; results mapped to XSESSION_SEARCHRESULT |
   | XNetQosLookup/Listen/Release (70/69/72) | Fake QoS (latency from Steam ping location) |
   | XShowGameInviteUI / XInviteGetAcceptedInfo / XNotify invite accepted (5208/5315/651) | `ActivateGameOverlayInviteDialog`, `GameLobbyJoinRequested_t` callback → XN_LIVE_INVITE_ACCEPTED notification |
-  | Rich presence (XUserSetContext/Property 5277/5276) | `SetRichPresence` with "connect" + status text |
+  | Rich presence (XUserSetContext/Property 5277/5276) | `SetRichPresence` with "connect" (status text is limited under Spacewar) |
   | Ranking / stats / storage / achievements | Return "not available". Skipped per the job |
 - **Host authority:** unchanged. LP2's own model, where the session host is the game host and LP2's `migrateSessionHost` / `reselectSessionHost` handle migration, keeps running. The Steam lobby owner just follows the XSession host (`SetLobbyOwner` when LP2 migrates).
 - **Why A:**
@@ -125,9 +125,13 @@ From log strings and vtables (`work\scratch\trackC\net_funcs.csv`: 266 functions
 3. **What the dummy already fakes** (sign-in, XUID, privileges): our layer must agree with it, e.g. the same XUID for the same player. Check which ordinals the dummy really implements before forwarding.
 4. **Host migration and arbitration:** `moveMatchSession` waits for arbitration results (`XSessionArbitrationRegister`). That's for ranked; for co-op it must just return success with all members.
 5. **NAT/QoS:** LP2 refuses some joins by NAT type (`natType` is logged in `addMemberSelf`, from XOnlineGetNatType 5324). Report "open" NAT, since Steam relays.
-6. **Steam API in the process:** `steam_api.dll` must load into LP2's process with AppID 45750. LP2 is launched from Steam already, so `SteamAPI_Init` should just work. Our launcher sets `SteamAppId=45750` when it starts the exe.
-7. **More than 4 players:** campaign assumptions are unknown until tested (section 3).
-8. **Testing:** needs a second PC/account. Steam allows one instance per account. A Spacewar dev build plus a second account helps.
+6. **Steam API in the process:** our layer loads `steam_api.dll` itself and initializes as Spacewar (`SteamAppId=480` set by our launcher, or `steam_appid.txt` next to the exe), separate from the LP2 install.
+   - Friends must start the game before accepting an invite (as decided).
+   - Lobby search filters on our private tag plus a version key.
+   - Rich presence text is limited under Spacewar, but the "connect" key for join-from-friends-list still works.
+7. **"No GFWL anywhere" (CLAUDE.md):** option A keeps LP2's *calls* into `xlive.dll`, but the DLL that answers them is ours and never talks to Live; the network ordinals all go to Steam. If WC reads the rule as "the dummy must go too", the non-network ordinals (sign-in, profile, content, protected data) get our own small implementations instead of forwarding, which is about +1 week. If WC wants no xlive-shaped interface at all, that's option B.
+8. **More than 4 players:** campaign assumptions are unknown until tested (section 3).
+9. **Testing:** needs a second PC or a second Steam account (Steam allows one instance per account).
 
 ## 6. Estimate and order
 
