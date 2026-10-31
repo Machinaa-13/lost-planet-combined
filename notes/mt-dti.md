@@ -57,7 +57,8 @@ Abstract classes keep the base vtable `0x016DF930`, whose `newInstance` (`0x004A
 ## Class vtables
 
 - `getDTI()` is `mov eax, <static DTI>; ret` (6 bytes) and sits at **slot 4** in 3,526 of 3,527 vtables.
-- MtObject has 5 slots: `[0]` scalar deleting dtor, `[1]`–`[3]` base virtuals, `[4]` getDTI. `cSystem` (base of all `s*` managers) has 8, `cUnit` (base of all `u*` objects) 13.
+- MtObject has 5 slots: `[0]` scalar deleting dtor, `[1]`–`[2]` base virtuals, `[3]` **createProperty(MtPropertyList\*)** (registers every reflected field; see `notes\structure.md`), `[4]` getDTI.
+- The cArea family has a second DTI-returning virtual at slot 9 (cArea returns its own DTI, aEpisodeBase returns `&aGame::DTI`). The scan now requires getDTI at slot 4. `cSystem` (base of all `s*` managers) has 8, `cUnit` (base of all `u*` objects) 13.
 - `u*` game objects have big vtables: uCharacter 91, uCharacterBase 333, uFighter 427, uVitalSuit 755 slots.
 - How a class's vtable is found: locate the table that holds that class's `getDTI`. When several do (subclasses without their own DTI inherit `getDTI`), pick the one the class ctor stores (837 confirmed this way). Otherwise pick the one with the most code references, because base vtables get re-stored by every descendant's inlined ctor and dtor (25 classes, medium confidence).
 - `_purecall` is `0x01224E1D`. Abstract classes have it in their pure slots.

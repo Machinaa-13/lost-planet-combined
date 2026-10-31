@@ -139,8 +139,8 @@ For Steamworks, `sNetworkLibraryXbox` plus the `Network*Live` classes is the lay
 
 ## Caveats
 
-- Vtable lengths are approximate (see `notes\mt-dti.md`). A few vtables overrun into an unreferenced neighbour, e.g. `cArea` shows `getDTI` again at slot 9, so its real length is 9 slots, not 11.
-- 25 classes had their vtable picked by "most code references" (medium confidence). 18 classes have no vtable. `aEpisodeBase` and `aGame` resolve to the same vtable, so one of them is wrong.
+- Vtable lengths are approximate (see `notes\mt-dti.md`). A few vtables overrun into an unreferenced neighbour. (Job 02 correction: `cArea` really has 11 slots; slot 9 is a second DTI-returning virtual, not a second vtable.)
+- 25 classes had their vtable picked by "most code references" (medium confidence). 18 classes have no vtable. (Job 02: the `aEpisodeBase`/`aGame` conflict is fixed. getDTI must be at slot 4, which corrected 16 vtables; see `notes\structure.md`.)
 - 906 vtable entries point inside an existing function after a non-terminal instruction, so they were left alone. Some could be functions Ghidra merged.
 - Subsystem tags come from names, not behaviour. Mistakes are possible at the edges (see judgement calls above).
 
