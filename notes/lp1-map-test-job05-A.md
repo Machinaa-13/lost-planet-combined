@@ -335,3 +335,47 @@ Table: **`redirect_walk_keep_notrig_hk(_visible).txt`**. It is `keep_notrig` wit
 3. `redirect_walk_keep_notrig_hk_nonav_visible.txt`: does the partner follow?
 
 No DLL changes are needed for any of them.
+
+## 11. Partner-AI nav mesh generator (LNV)
+
+**`work\lp1-port\lp1_lnv.py`:** LNV v9 reader / writer and generator, Python stdlib only. The format is fully decoded; the layout is in the file's docstring.
+
+**Round trip:** decode → encode of 1-08's `tool\AI\NaviMesh\Area1_08\List_1_08` (439,131 bytes) is **byte-identical**. Rebuilding its quadtree from the polygons with our rule also gives the identical cells.
+
+**Format, in short.** After the header and names come vertices (game cm), then polygons:
+- u32 id
+- an attribute list (1-08: `[0]`; a few polygons have flag bits such as 0x40000 / 0x800)
+- a flag
+- a vec3 and an f32: in the file they are always (0,0,1) and 0, and the loader recomputes them
+- vertex numbers (1-08 uses only triangles)
+- edges: (neighbour polygon, 0, local edge e, distance). Edge e runs from v[e] to v[e+1]. The distance is the distance between the two polygons' centroids; checked on all 7,832 edges.
+
+After the polygons:
+- an area tree: `root` plus `area_aabb` nodes, each with a polygon range, an AABB, a parent, children and linked areas
+- totals: edge count, polygon count, vertex-reference count
+- a **quadtree** with 7 levels (64 × 64 leaves) over a box. Only the leaves are filled: a polygon goes into every leaf its x/z bounds touch. Leaves are numbered in Morton order with x in the low bit, and entries are sorted. This matches 1-08 on all 2,715 polygons.
+
+**Generator** (`lp1_lnv.build`), run by `build_stage.py`:
+- Input: the LP1 walk collision (`ataris112`). It keeps plain-attribute triangles with normal.y ≥ cos 50° and welds vertices at 0.1 cm.
+- Neighbours come from shared edges. Boundary edges that lie collinear (within 2 cm) and overlap by at least 10 cm are linked too, to cover T-junctions; in s112 that adds almost nothing.
+- Area tree: one `root` node plus one `area_aabb` node covering all polygons.
+- Names and header bytes are 1-08's (`Navi_1_08` / `Area_1_08`), in case anything looks the mesh up by name.
+- Quadtree box: vertex bounds widened by 1000 cm in y and slightly in x/z.
+
+**s112 result:** `lpc\s112\walk_aArea_1_08\Navi.lnv`: 2,332 polygons, 1,793 vertices, 384 KB.
+- It has 97 connected pieces. **The start position lies in the largest: 1,029 polygons covering the main cave route** (x −2816…9628, z −11229…9292, y −720…6603).
+- The other big pieces are separate levels: a lower floor at y ≈ −4250…−2980, ledges at y ≈ 5100…6100, a top at y ≈ 11100…12100. They touch the main piece only at single vertices, where a steeper triangle in between was excluded.
+- So the partner can follow anywhere on the main route. It can't path to the separate levels; nobody can walk there directly without a jump or a steep slope.
+- Raising the slope limit to 60° grows the main piece to 1,230 polygons. To try it, change the 50.0 in `build_stage.py`.
+
+**Table: `redirect_walk_keep_notrig_hk_nav(_visible).txt`.** It is `keep_notrig_hk` with mType 29 → `lpc\s112\walk_aArea_1_08\Navi`, plus an identity line, so the log should show `lp1: rAINavigationMeshList … Navi ok`.
+- Still at LP2 positions: the waypoint graph (mType 30, enemy routes) and the IntelligenceBox (mType 31, AI area / cover data).
+- If the partner paths but behaves oddly near cover, IBL is the next file to generate. Its format isn't decoded yet.
+
+**Checks for Chris with the nav table:**
+- The partner follows you along the main cave route, keeps up when you run, and goes around walls rather than into them.
+- No crash on load.
+
+Expected failure modes:
+- The partner still stands still: the nav mesh isn't used, or IBL / WAY is what it needs.
+- It walks into walls: the slope / connectivity choice is wrong.

@@ -282,6 +282,19 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
     notrig = dict(swap, **{ah_name: sub + "\\AreaHit_off"})
     hk = "lpc\\havokdata\\hav%s" % a.stage
     notrig_hk = dict(notrig, **{"havokdata\\hava601": hk})
+    # partner-AI navigation mesh from the LP1 walk collision (lp1_lnv.py), replacing 1-08's (ScrList mType 29)
+    import lp1_lnv
+    lnv_name, lnv_tpl = lp1_lnv.template()
+    walk_e = next(e for e in arc.entries if e.type == mtlib.lp1_type_id("rCollision") and "atari" in e.name.lower())
+    nv, nt = lp1_lnv.walkable(walk_e.data, 50.0)
+    nmesh = lp1_lnv.build(nv, nt, lp1_lnv.read(lnv_tpl)[0])
+    lnv = lp1_lnv.write([nmesh])
+    write(os.path.join(outdir, "Navi.lnv"), lnv)
+    comps = [len(c) for c in lp1_lnv.components(nmesh)]
+    man["staged"].append(dict(path=sub + "\\Navi", kind="lnv", polygons=len(nt), vertices=len(nv),
+                              components=len(comps), largest=comps[:5],
+                              why="nav mesh for partner AI from LP1 walk collision (slope <= 50 deg)"))
+    nav = dict(notrig_hk, **{lnv_name: sub + "\\Navi"})
     variants = [
         ("keep", "a601 collision -> LP1 (same slots), Havok world (15) removed, start + spawn set -> LP1. "
                  "Everything else of 1-08 stays: objects, enemies, VS, triggers, FSM, AI (at LP2 positions).",
@@ -299,6 +312,9 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
                                  "at LP2 positions) removed: experiment, does partner AI follow by direct steering "
                                  "when there is no nav mesh at all?",
          dict(drop_types=(29,), swap=notrig_hk)),
+        ("keep_notrig_hk_nav", "as 'keep_notrig_hk', and the navigation mesh list (29) -> our Navi.lnv, generated "
+                               "from the LP1 walk collision (walkable triangles, neighbours through shared edges)",
+         dict(drop_types=(), swap=nav)),
     ]
     for tag, why, kw in variants:
         d = os.path.join(outdir, tag)
@@ -306,9 +322,11 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
         write(os.path.join(d, "ScrList.rsl"), edit_scrlist(tpl, pos, sw, initpos=sub + "\\InitPos", **kw))
         extra = ["rAreaHitLayout\t%s\\AreaHit_off\t%s\\AreaHit_off" % (sub, sub),
                  "# in case anything else asks for 1-08's trigger zones by their own name:",
-                 "rAreaHitLayout\t%s\t%s\\AreaHit_off" % (ah_name, sub)] if sw in (notrig, notrig_hk) else []
-        if sw is notrig_hk:
+                 "rAreaHitLayout\t%s\t%s\\AreaHit_off" % (ah_name, sub)] if sw in (notrig, notrig_hk, nav) else []
+        if sw in (notrig_hk, nav):
             extra.append("rHkCollision\t%s\t%s" % (hk, hk))
+        if sw is nav:
+            extra.append("rAINavigationMeshList\t%s\\Navi\t%s\\Navi" % (sub, sub))
         man["staged"].append(dict(path="%s\\%s\\ScrList" % (sub, tag), kind="rsl", why=why))
         head = ["# LP1 %s walk test on %s, variant '%s' (build_stage.py): %s" % (a.stage, area, tag, why),
                 "rScrList\tTool\\ScrList\\%s\t%s\\%s\\ScrList" % (area, sub, tag)] + ident + extra
