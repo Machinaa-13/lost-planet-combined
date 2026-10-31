@@ -26,6 +26,8 @@
 #include <cstdio>
 #include <string>
 #include <unordered_map>
+#include <vector>
+#include <functional>
 
 namespace {
 
@@ -62,7 +64,48 @@ bool LoadTable(const std::wstring& file) {
     return true;
 }
 
+// getResource flags (0x0049FE10): bit 0x80 = only look in what is already loaded (archives); if the resource is not
+// cached it returns null without touching the disk. 0x01 = load from file now, 0x02 = load in the background.
+// Models request their textures with 0x80 (they expect them from an archive), so a redirect to one of our loose
+// files must clear 0x80 and set 0x01.
+uint32_t LoadFlags(uint32_t flags) { return (flags & ~0x80u) | 0x01u; }
+
+// [LP1Test] LogRequests=N: log the first N resource requests (class + path), to see what goes through here.
+int g_logRequests;
+std::string g_logFilter;  // [LP1Test] LogFilter: only log paths containing this (case-insensitive)
+// [LP1Test] PatternPrefix / PatternPool: every rTexture under the prefix whose name contains "_BM-" (colour map)
+// is swapped for one of the pool textures (picked by a hash of the path, so the same surface keeps its texture).
+std::string g_prefix;
+std::vector<std::string> g_pool;
+
+const char* PatternTarget(const char* cls, const char* path) {
+    if (g_pool.empty() || _stricmp(cls, "rTexture")) return nullptr;
+    std::string p = Lower(path);
+    if (p.compare(0, g_prefix.size(), g_prefix) || p.find("_bm-") == std::string::npos) return nullptr;
+    size_t h = std::hash<std::string>{}(p);
+    return g_pool[h % g_pool.size()].c_str();
+}
+
 void* __fastcall hkGetResource(void* self, void* edx, BYTE* dti, const char* path, uint32_t flags) {
+    if (path && g_logRequests > 0 && (g_logFilter.empty() || Lower(path).find(g_logFilter) != std::string::npos)) {
+        const char* cls = DtiName(dti);
+        EnterCriticalSection(&g_lock);
+        bool log = g_logRequests-- > 0;
+        LeaveCriticalSection(&g_lock);
+        if (log) Log("lp1 request: %s %s (flags 0x%X)", cls ? cls : "?", path, flags);
+    }
+    if (path && !g_pool.empty()) {
+        const char* cls = DtiName(dti);
+        if (const char* to = cls ? PatternTarget(cls, path) : nullptr) {
+            void* r = oGetResource(self, edx, dti, to, LoadFlags(flags));
+            EnterCriticalSection(&g_lock);
+            bool log = g_hits++ < 200;
+            LeaveCriticalSection(&g_lock);
+            if (log) Log("lp1: %s %s -> %s %s (pattern)", cls, path, to, r ? "ok" : "FAILED (null)");
+            if (r) return r;
+            return oGetResource(self, edx, dti, path, flags);  // fall back to the game's own texture
+        }
+    }
     if (path && !g_map.empty()) {
         const char* cls = DtiName(dti);
         if (cls) {
@@ -71,7 +114,7 @@ void* __fastcall hkGetResource(void* self, void* edx, BYTE* dti, const char* pat
                 EnterCriticalSection(&g_lock);
                 bool log = g_hits++ < 200;
                 LeaveCriticalSection(&g_lock);
-                void* r = oGetResource(self, edx, dti, it->second.c_str(), flags);
+                void* r = oGetResource(self, edx, dti, it->second.c_str(), LoadFlags(flags));
                 if (log) Log("lp1: %s %s -> %s %s", cls, path, it->second.c_str(), r ? "ok" : "FAILED (null)");
                 return r;
             }
@@ -83,15 +126,38 @@ void* __fastcall hkGetResource(void* self, void* edx, BYTE* dti, const char* pat
 }  // namespace
 
 void Lp1RedirectInstall() {
-    wchar_t rel[MAX_PATH] = {};
-    GetPrivateProfileStringW(L"LP1Test", L"Redirect", L"", rel, MAX_PATH, (g_gameDir + L"\\LPC.ini").c_str());
-    if (!rel[0]) return;
-    InitializeCriticalSection(&g_lock);
-    std::wstring file = g_gameDir + L"\\nativePC\\" + rel;
-    if (!LoadTable(file)) {
-        Log("lp1: redirect table not found: %ls", file.c_str());
-        return;
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    wchar_t rel[MAX_PATH] = {}, prefix[MAX_PATH] = {}, pool[4096] = {};
+    GetPrivateProfileStringW(L"LP1Test", L"Redirect", L"", rel, MAX_PATH, ini.c_str());
+    GetPrivateProfileStringW(L"LP1Test", L"PatternPrefix", L"", prefix, MAX_PATH, ini.c_str());
+    GetPrivateProfileStringW(L"LP1Test", L"PatternPool", L"", pool, 4096, ini.c_str());
+    g_logRequests = GetPrivateProfileIntW(L"LP1Test", L"LogRequests", 0, ini.c_str());
+    wchar_t filt[MAX_PATH] = {};
+    GetPrivateProfileStringW(L"LP1Test", L"LogFilter", L"", filt, MAX_PATH, ini.c_str());
+    if (filt[0]) {
+        char fb[MAX_PATH];
+        WideCharToMultiByte(CP_UTF8, 0, filt, -1, fb, sizeof(fb), nullptr, nullptr);
+        g_logFilter = Lower(fb);
     }
+    InitializeCriticalSection(&g_lock);
+    if (rel[0]) {
+        std::wstring file = g_gameDir + L"\\nativePC\\" + rel;
+        if (LoadTable(file)) Log("lp1: %zu resource redirects from %ls", g_map.size(), rel);
+        else Log("lp1: redirect table not found: %ls", file.c_str());
+    }
+    if (prefix[0] && pool[0]) {
+        char buf[4096];
+        WideCharToMultiByte(CP_UTF8, 0, prefix, -1, buf, sizeof(buf), nullptr, nullptr);
+        g_prefix = Lower(buf);
+        WideCharToMultiByte(CP_UTF8, 0, pool, -1, buf, sizeof(buf), nullptr, nullptr);
+        std::string s = buf;
+        for (size_t a = 0, b; a < s.size(); a = b + 1) {
+            b = s.find(';', a);
+            if (b == std::string::npos) b = s.size();
+            if (b > a) g_pool.push_back(s.substr(a, b - a));
+        }
+        Log("lp1: pattern redirect %s*_BM-* -> %zu LP1 textures", g_prefix.c_str(), g_pool.size());
+    }
+    if (g_map.empty() && g_pool.empty() && g_logRequests <= 0) return;
     HookCode((void*)0x0049FE10, (void*)hkGetResource, (void**)&oGetResource, "sResource::getResource 0x0049FE10");
-    Log("lp1: %zu resource redirects from %ls", g_map.size(), rel);
 }
