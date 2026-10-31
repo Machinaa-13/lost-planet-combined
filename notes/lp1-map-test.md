@@ -302,6 +302,8 @@ Teammates:
 - Not yet chosen: the no-sky variant (`redirect_env_full_nosky.txt`).
 
 **Open:**
+- **The 1-14 crash** (fatal `CreateInputLayout` after clearing 1-08) is unexplained. The global `a601_00` line is gone, but nothing redirected loaded in 1-14. Settle it with a three-way test: clear 1-08 with no redirect, with the walk-only table, and with the full table. Suspect: s112 resources leaked by the 0x80 → 0x01 load path.
+- **s112 lighting leftovers:** LP1's point lights (`s112obj`), the extra hemisphere light (`s112scr08`), the per-zone particle colours (needs a SceneBox writer), and LP1's snow/steam effects (needs an effect converter).
 - **Nav mesh reach:** only the main cave route is linked. The upper and lower levels connect only through steeper triangles (60° would link more). Enemy route graph (mType 30) and cover data (mType 31) are still 1-08's.
 - **1-08's enemies and objects** still appear at LP2 positions. LP1's own enemies, objects and mission script are not converted yet.
 - **Sky, fog and lighting setup** are still the prologue's.
