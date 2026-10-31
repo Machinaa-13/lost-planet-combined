@@ -12,6 +12,11 @@ Chris: "if the full rewrite is gone we might as well make this as seamless as po
 | GFWL dummy `xlive.dll` from the internet | **Our own `xlive.dll`, fully ours** (network ordinals on Steam; sign-in/profile/content handled by us), so there's no third-party dummy and no GFWL anything (matches the CLAUDE.md rule) |
 | Updates by hand | The launcher updates our files (we share builds privately within the group) |
 
+**Chris (2026-10-30): "the executable for Lost Planet Combined, it will just be that UI".**
+- `LostPlanetCombined.exe` has no launcher window of its own.
+- Starting it goes straight to our title screen: LP1/LP2 title video, logo at the correct aspect, blurred sides (see `menu-direction.md`).
+- First-run setup happens inside that same UI: finding both games, unwrapping the player's own exe, converting LP1 content with a progress bar. So do settings and updates.
+
 ## Steam: the one real decision
 
 "Seamless" changes the Spacewar trade-off:
