@@ -19,6 +19,14 @@ def st(n):
     return os.path.join(ST, n)
 
 
+LP1_DTI_CTOR = "0x0063f440"
+
+
+def lp1(script, *args, write=False):
+    os.makedirs(st("lp1"), exist_ok=True)
+    return ghidra(script, *args, write=write, proj="LP1", program="LostPlanetDX10.exe", log_name=script.replace(".java", "-LP1.log"))
+
+
 def py(module, *args):
     subprocess.run([sys.executable, os.path.join(WORK, "py", module), *args], check=True)
 
@@ -40,6 +48,10 @@ STEPS = [
     # step 4: reads the exe directly (no Ghidra); also maps source-files\LP2\aArea_1_01_v (read-only)
     ("type_ids", lambda: py("type_ids.py")),
     ("area_table", lambda: py("area_table.py")),
+    # step 6: LP1 first pass. Same scripts, LP1's MtDTI ctor (0x0063f440, found from the "sCamera" init).
+    ("lp1_discover", lambda: lp1("Discover.java", st("lp1/discover-report.txt"), LP1_DTI_CTOR, write=True)),
+    ("lp1_dti_scan", lambda: lp1("ScanDTI.java", st("lp1/dti.csv"), st("lp1/dti_vtables.csv"), LP1_DTI_CTOR)),
+    ("lp1_tables", lambda: (py("lp1_tables.py"), py("lp1_tables.py", "--decode"))),
 ]
 
 

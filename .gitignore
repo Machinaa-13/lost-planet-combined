@@ -28,3 +28,4 @@ function-map/dti_vtables.csv
 STOP
 __pycache__/
 structure/props_raw.csv
+structure/lp1/dti_vtables.csv

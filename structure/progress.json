@@ -65,6 +65,24 @@
       "started": "2026-10-30T17:14:59",
       "finished": "2026-10-30T17:14:59",
       "seconds": 0.1
+    },
+    "lp1_discover": {
+      "status": "done",
+      "started": "2026-10-30T17:15:41",
+      "finished": "2026-10-30T17:15:55",
+      "seconds": 14.2
+    },
+    "lp1_dti_scan": {
+      "status": "done",
+      "started": "2026-10-30T17:15:55",
+      "finished": "2026-10-30T17:15:59",
+      "seconds": 4.0
+    },
+    "lp1_tables": {
+      "status": "done",
+      "started": "2026-10-30T17:17:51",
+      "finished": "2026-10-30T17:17:51",
+      "seconds": 0.3
     }
   }
 }
