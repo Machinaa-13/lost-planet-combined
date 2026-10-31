@@ -87,6 +87,7 @@ static void Init() {
     WindowInstall();
     CameraInstall();
     FilesInstall();
+    IntroInstall();
     CloseHandle(CreateThread(nullptr, 0, LateThread, nullptr, 0, nullptr));
     Log("init done");
 }

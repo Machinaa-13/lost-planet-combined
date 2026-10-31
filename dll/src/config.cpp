@@ -11,6 +11,8 @@ static const char kDefaultIni[] =
     "; English, Japanese, German, French, Spanish, Italian, Korean, ChineseTraditional, ChineseHK, Portuguese,\r\n"
     "; Russian, Polish, Dutch, Finnish, Swedish, Danish, Norwegian, Czech, Hungarian, Slovak, or Auto (game decides)\r\n"
     "Language=English\r\n"
+    "; 1 = go straight from start-up to the title screen (no logos / caution screen), 0 = show them\r\n"
+    "SkipIntros=1\r\n"
     "\r\n"
     "[Display]\r\n"
     "; Borderless (borderless window at desktop size), Windowed, Fullscreen (the game's own exclusive mode)\r\n"

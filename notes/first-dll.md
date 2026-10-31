@@ -8,6 +8,10 @@
 >
 > New diagnostic (built, installed with the next install): the DLL logs every file the game fails to open (`file not found: …` in `LPC.log`), to catch any other missing data (Chris wondered whether some weather effects are missing).
 >
+> **Update 18:30: SkipIntros (Chris's request).** The startup scene chain is `aInit → aPowerOn → aLogo (17 s of logos) → aTitle`. Scenes switch through `sPlanetArea::vfunc_09` (`0x0083C6D0`, arg = next scene's MtDTI). Every switch is now logged (`scene: …`). With `LPC.ini [General] SkipIntros=1` (the default), `aLogo`/`aCaution` go straight to `aTitle` until the title has been reached once: the title is up about 1 s after launch, and START works. Side effect: the 32:9 side art ("LOST PLANET 2" panels) is loaded by `aLogo`, so with the skip the side areas show the title video instead. Cosmetic.
+>
+> **Chris's "tear when turning" = camera motion blur**, not tearing. Captured mid-turn: edge smear, strongest at the screen edges. `Config.ini` has `MotionBlurQuality=HIGH`, and the 32:9 view makes it stronger. Chris is fine with FOV 60 (≈128° horizontal at 32:9). Candidate `LPC.ini` option later: motion blur strength / off.
+>
 > Also: "the game won't boot" (Chris, after the report) was a false alarm. Nothing had started it since the 17:50 reinstall (no `LPC.log` yet, no crash in Windows' event log). Started directly from `game\LP2\LP2DX11.exe`, it boots fine. A Steam shortcut or `Launcher.exe` starts the original Steam copy without our DLL.
 
 Date: 2026-10-30. Source: `work\dll\`. Commits: one per step (`0f8556a` … `1c3735b`). Track B (OSF) is in `notes\osf.md`.
