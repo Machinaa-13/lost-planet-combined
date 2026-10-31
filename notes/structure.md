@@ -165,6 +165,8 @@ A teammate agent did this step by reading the exe directly; I spot-checked its C
 
 ## 6. LP1 first pass (`structure\lp1\`)
 
+> **Correction (job 05): LP1 type IDs are not CRC32.** LP1's MtDTI hash (`0x0063F5F0`) is MT19937-based (found in job 04 track A, `mtlib.lp1_type_id()`). Job 02's `lp1\dti.csv` had filled `type_id` with LP2's CRC for the 836 name-derived IDs. Those values were wrong; they are now recomputed (`py\lp1_fix_type_ids.py`, `id_source = lp1hash(name)`) and cross-checked 836/836 against `work\lp1-port\lp1_type_ids.csv`. The 631 explicit IDs were always right. Also: LP1's resource load is vtable slot 8 (LP2: slot 9), and its extension getter (slot 6) returns a pointer to the string.
+
 - **Same scheme.** MtDTI ctor `0x0063F440`, the same five-push init + DTI vtable store + `atexit` (`0x00ADB40B`), and `getDTI` at slot 4 for all 1,453 classes with a vtable. MtObject's DTI is built inline at `0x00B218F0` instead of through the ctor.
 - **Discovery:** 15,471 → **24,056** functions (+8,585), the same vtable-only blind spot as LP2.
 - **Classes: 1,467** (plus MtObject), 816 sharing a name with LP2. 631 use explicit IDs.
