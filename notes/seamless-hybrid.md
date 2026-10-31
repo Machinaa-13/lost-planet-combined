@@ -25,4 +25,6 @@ Chris: "if the full rewrite is gone we might as well make this as seamless as po
 | Lobby isolation | Private tag needed | Private tag + version key still used. Real LP2 players can't see our lobbies, because the untouched game doesn't use Steam lobbies |
 | Requirement | Everyone has Spacewar | Everyone owns LP2 (needed anyway for the files) |
 
-**Recommendation for seamless: LP2's own AppID with the launch-option trick.** Invites start the game, the Play button works, and friends see the right game. Spacewar stays as the developer fallback. This reverses the CLAUDE.md "Steam" decision, so it's Chris's/WC's call.
+Claude Code recommended LP2's own AppID with the launch-option trick (invites cold-start the game, the Play button works).
+
+**Chris's answer (2026-10-30): keep Spacewar.** The CLAUDE.md decision stands: Spacewar (480), a private lobby tag, and the rule to start the game before accepting invites. Everything else on this page still applies. The launcher can add itself to Steam as a non-Steam game shortcut so it starts from the library.
