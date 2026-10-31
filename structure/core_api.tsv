@@ -1,0 +1,33 @@
+# kind	address	namespace	name	signature-or-type	evidence
+F	0x0078f840	MtDTI	MtDTI	MtDTI * __thiscall(MtDTI * this, char * name, MtDTI * parent, uint size, uint id, uchar flag)	every class's static init calls it (3,545 sites); links the DTI into parent list and hash table
+F	0x0078f910	MtDTI	findByName	MtDTI * __cdecl(char * name, MtDTI * root)	walks root's children comparing names; used by area switch 0x0083b7a0
+F	0x00791410		mt_crc32	uint __cdecl(char * str, uint init)	table-driven CRC-32, table 0x016c2318, no final xor; DTI keeps low 31 bits
+F	0x006df060	MtDTI	dtor	MtDTI * __thiscall(MtDTI * this, uchar flags)	base MtDTI vtable slot 0, scalar deleting dtor
+F	0x004a5540	MtDTI	newInstance	void * __thiscall(MtDTI * this)	base MtDTI vtable slot 1; returns null (abstract classes keep the base vtable)
+F	0x01224e1d		_purecall	void __cdecl(void)	MSVC pure virtual stub, fills pure slots of abstract MT classes
+F	0x0053acd0		mt_nullsub_ret4	void __stdcall(void * arg)	"ret 4": shared empty virtual (e.g. createProperty of classes with no properties)
+F	0x0045aa80	MtPropertyList	add	void __thiscall(MtPropertyList * this, MtProperty * prop)	every createProperty calls it per field; copies into a pooled node, links at tail (+4)
+F	0x0078f6c0	MtProperty	allocFromPool	MtProperty * __cdecl(void)	free list 0x018d1f24, else static pool 0x018ea520; lock 0x018ea504
+F	0x00791580	MtProperty	MtPropertyCustomAccessor	MtProperty * __thiscall(MtProperty * this, void * owner, char * name, char * typeName, void * get, void * set, ushort attr, uint count, void * extra)	custom-type (0x80+) property with accessors; type looked up by name in 16 handlers at 0x018de328
+F	0x007914d0	MtProperty	MtPropertyCustom	MtProperty * __thiscall(MtProperty * this, void * owner, char * name, char * typeName, void * addr, ushort attr, uint count)	custom-type (0x80+) direct property
+F	0x0078dec0		mt_alloc	void * __cdecl(uint size)	[0x0184e3e0]->vtable[+0x14](size, 0x10)
+F	0x00f95be0	MtObject	MtObject	void __thiscall(MtObject * this)	stores MtObject::vftable
+F	0x0049fe10	sResource	getResource	cResource * __thiscall(sResource * this, MtDTI * type, char * path, uint flags)	sResource slot 11 (+0x2c); finds or creates the resource, refcount +0x44; called by cArea::vfunc_05, cResMan loaders
+F	0x0049e4a0	sResource	releaseResource	void __thiscall(sResource * this, cResource * res)	sResource slot 13 (+0x34); refcount -1, destroys at 0
+F	0x0049d2f0		mt_releaseResource	void __fastcall(cResource * res)	g_sResource->releaseResource(res)
+F	0x00f8e6d0	cResMan	cResMan	void __thiscall(cResMan * this)	stores cResMan::vftable, clears +4
+F	0x00f8e6f0	cResMan	loadModel	int __thiscall(cResMan * this, char * path)	getResource(&rModel::DTI, path, 1)
+F	0x00f8ed30	cResMan	loadSe	int __thiscall(cResMan * this, char * name, uint a, uint b)	"Sound\se\<name>" via getResource(&rSoundRequest::DTI ...)
+F	0x00f91710	cResMan	clear	void __thiscall(cResMan * this)	releases the held object at +4
+F	0x00463710		mt_sqrtf	float __cdecl(float x)	sqrt
+L	0x016df930	MtDTI	vftable	-	base MtDTI vtable: [0] dtor, [1] newInstance (null)
+D	0x018503b4		g_MtDTI_root	MtDTI	root of the type tree (parent of MtObject's DTI)
+D	0x018d1f28		g_MtDTI_hash	MtDTI *[256]	hash buckets, index = id & 0xff, chained through MtDTI::hashNext
+D	0x016c2318		g_mt_crc32_table	uint[256]	standard CRC-32 table
+D	0x0184fbd8		g_pObjectAllocator	MtAllocator *	used by every MyDTI::newInstance: vtable[+0x14](size, 0x10)
+D	0x0184e3e0		g_pDefaultAllocator	MtAllocator *	used by mt_alloc: vtable[+0x14](size, 0x10)
+D	0x018d1f24		g_MtProperty_freeList	MtProperty *	property node free list
+D	0x018ea504		g_MtProperty_lock	undefined1[24]	CRITICAL_SECTION guarding the property pool
+D	0x018ea520		g_MtProperty_pool	MtProperty[16]	static node pool (indexed by count at 0x018e0870; real length unknown)
+D	0x018e0870		g_MtProperty_poolUsed	uint	nodes taken from the static pool
+D	0x018de328		g_MtProperty_customTypes	void *[16]	custom property type handlers, matched by name

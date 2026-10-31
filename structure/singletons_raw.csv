@@ -1,0 +1,84 @@
+class,new_instance,status,steps,globals
+sNetwork,0x00401c50,ok_recovered,55,0x018de3ac
+sNetworkLibraryXbox,0x00429b80,left_text pc=0x20000000,56,
+sMain,0x0045ac10,step_limit,3000000,
+sApp,0x0045ccd0,left_text pc=0x00000000,348,0x018d0cc0
+sRender,0x00493480,step_limit,3000000,0x018d0cc8
+sResource,0x0049dbd0,step_limit,3000000,0x018d0ccc
+sUnit,0x004a0f50,left_text pc=0x00000000,3198,0x018d0cd0
+sArea,0x004a1bc0,ok_recovered,7767,0x018d0cd4
+sToolBase,0x004a6ae0,ok_recovered,1696,0x018d0cd8
+sCollision,0x004bc4f0,step_limit,3000000,0x018de7e4
+sCamera,0x0054ccd0,ok_recovered,317,0x018d0cdc
+sEffect,0x0054fba0,left_text pc=0x00000000,5728,0x018de7f0
+sPad,0x0056b8e0,step_limit,3000000,0x018de7f4
+sSound,0x00572d30,step_limit,3000000,
+sAI,0x00584820,step_limit,3000000,0x018de7fc
+sScene,0x00597010,step_limit,3000000,0x018d0ce0
+sBenchmark,0x0066cb70,ok_recovered,3935,0x018d0ce4
+sShader2,0x0066f790,step_limit,3000000,0x018de818
+sPrimitive,0x00672a60,left_text pc=0x00000000,589,
+sGpuParticle,0x0067a600,step_limit,3000000,0x018de820
+sMouse,0x00692db0,ok_recovered,137,0x018de828
+sKeyboard,0x006936d0,left_text pc=0x00000000,1674,0x018de82c
+sTool,0x00694290,ok_recovered,1702,0x018d0cd8
+sSyncPoint,0x00694350,ok_recovered,90,
+sGrass,0x006947c0,step_limit,3000000,
+sOccluder,0x00695810,ok_recovered,312,
+sCapture,0x006d6440,step_limit,3000000,0x018d0d7c
+sVibration,0x006d9800,ok_recovered,733,0x018de848
+sFlash,0x0077a920,step_limit,3000000,
+sArchiveManager,0x007d3f50,left_text pc=0x018ea504,24772,
+sAreaBarrier,0x007d6500,step_limit,3000000,
+sAreaHit,0x007d7d20,ok_recovered,328,
+sAreaSet,0x007d8640,ok_recovered,178,
+sAreaTerritory,0x007d92c0,ok_recovered,166,
+sBattle,0x007db130,ok_recovered,17307,0x01851f14
+sCaptureModel,0x007dc420,ok_recovered,51,
+sCullingBox,0x007dcbe0,ok_recovered,35,
+sCursor,0x007dcf80,left_text pc=0x00000000,76,0x01851fc0
+sDesktopTrace,0x007dd360,step_limit,3000000,
+sGameManager,0x00800ad0,left_text pc=0x00000000,8478,
+sGameNetwork,0x00804cd0,step_limit,3000000,
+sGuide,0x00805d60,left_text pc=0x00000000,63,
+sHavok,0x008080f0,step_limit,3000000,
+sInfoManager,0x00812dc0,left_text pc=0x00000000,19251,
+sItemManager,0x0081cc20,ok_recovered,88364,0x0185225c
+sMessage,0x0081cc60,ok_recovered,27,
+sMessage2,0x0081f370,ok_recovered,76,
+sNetRuleMediator,0x00829510,left_text pc=0x20000008,3052,
+sNvStereo,0x0082a480,ok_recovered,50,
+sPlanet2Sound,0x00833ce0,step_limit,3000000,
+sPlanetAI,0x0083b020,step_limit,3000000,0x018de7fc
+sPlanetArea,0x0083dc10,ok_recovered,9283,0x018d0cd4
+sPlanetBenchmark,0x0083e230,ok_recovered,37070,0x018d0ce4
+sPlanetCollision,0x0083fee0,step_limit,3000000,0x018de7e4
+sPlanetConfig,0x008413c0,step_limit,3000000,
+sPlanetEffectVFR,0x00847240,left_text pc=0x00000520,10,
+sPlanetFlash,0x0084a5c0,step_limit,3000000,
+sPlanetGuide,0x0084ad10,left_text pc=0x20000000,66,
+sPlanetHavok,0x0084bcb0,step_limit,3000000,
+sPlanetKeyboard,0x0084be20,left_text pc=0x00000000,1676,0x018de82c
+sPlanetMain,0x00856ac0,step_limit,3000000,
+sPlanetMouse,0x00856bb0,ok_recovered,143,0x018de828
+sPlanetNetwork,0x0085b550,step_limit,3000000,
+sPlanetPad,0x00861ef0,step_limit,3000000,0x018de7f4
+sPlanetRender,0x00862d20,step_limit,3000000,0x018d0cc8
+sPlanetResource,0x00863350,step_limit,3000000,0x018d0ccc
+sPlanetScene,0x00863d00,step_limit,3000000,0x018d0ce0
+sPlanetShader,0x008643d0,step_limit,3000000,0x018de818
+sPlanetStorage,0x008672c0,step_limit,3000000,
+sPlanetTool,0x008672f0,ok_recovered,1702,0x018d0cd8
+sPlanetUnit,0x00867c50,left_text pc=0x20000000,3204,0x018d0cd0
+sSaveLoadManager,0x00868d00,left_text pc=0x00000000,12489,
+sSceneBox2,0x0086d7f0,ok_recovered,2741,
+sScrEditData,0x00870880,ok_recovered,3027,
+sSectionList,0x00871610,step_limit,3000000,
+sShaderCacheCreator,0x008717c0,ok_recovered,61,
+sSlipDamageManager,0x00871d90,ok_recovered,35,
+sStorage,0x00872ad0,step_limit,3000000,
+sTutorealManager,0x00874460,ok_recovered,1111,
+sVibMgr,0x00877240,ok_recovered,760,0x01852fa4
+sprMapHead,0x00fea910,step_limit,3000000,
+sprMap,0x00feb480,step_limit,3000000,
+sprMot,0x00feb4b0,step_limit,3000000,

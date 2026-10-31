@@ -31,6 +31,12 @@ STEPS = [
     ("rename_cp", lambda: (py("dti_names.py"),
                            ghidra("ApplyNames.java", os.path.join(FM, "names_to_apply.csv"), write=True))),
     ("apply_structs", lambda: ghidra("ApplyStructs.java", st("struct_plan.tsv"), st("structs-report.txt"), write=True)),
+    ("emu_singletons", lambda: ghidra("EmuSingletons.java", os.path.join(FM, "dti.csv"), st("singletons_raw.csv"), "^s[A-Za-z0-9_]+$")),
+    ("static_singletons", lambda: ghidra("StaticSingletons.java", os.path.join(FM, "dti.csv"), st("singletons_static.csv"))),
+    ("singletons", lambda: py("singletons.py")),
+    # steps 2 + 3 applied together: singleton globals, MtDTI/MtProperty types, core API names and signatures
+    ("apply_globals", lambda: ghidra("ApplyGlobals.java", st("core_api.tsv"), st("singletons.csv"), os.path.join(FM, "dti.csv"),
+                                     st("globals-report.txt"), write=True)),
 ]
 
 

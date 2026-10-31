@@ -1,0 +1,56 @@
+global,name,type,owner,instance,storers,evidence,confidence,store_sites
+0x01851de0,g_sArchiveManager,sArchiveManager *,sArchiveManager,sArchiveManager,sArchiveManager,S,medium,0x007d3840
+0x01851e24,g_sAreaBarrier,sAreaBarrier *,sAreaBarrier,sAreaBarrier,sAreaBarrier,S,medium,0x007d63bd
+0x01851ea8,g_sAreaHit,sAreaHit *,sAreaHit,sAreaHit,sAreaHit,DS,high,0x007d781c 0x007d7d60
+0x01851ecc,g_sAreaSet,sAreaSet *,sAreaSet,sAreaSet,sAreaSet,S,medium,0x007d83dc
+0x01851ef0,g_sAreaTerritory,sAreaTerritory *,sAreaTerritory,sAreaTerritory,sAreaTerritory,DS,high,0x007d925e 0x007d93ac
+0x01851f14,g_sBattle,sBattle *,sBattle,sBattle,sBattle,DE,high,0x007d9a89
+0x01851f38,g_sCaptureModel,sCaptureModel *,sCaptureModel,sCaptureModel,sCaptureModel,S,medium,0x007db4e9
+0x01851fc0,g_sCursor,sCursor *,sCursor,sCursor,sCursor,ES,high,0x007dce76
+0x01851fe4,g_sDesktopTrace,sDesktopTrace *,sDesktopTrace,sDesktopTrace,sDesktopTrace,S,medium,0x007dd132
+0x018520c0,g_sGameManager,sGameManager *,sGameManager,sGameManager,sGameManager,S,medium,0x007ff9f3
+0x01852144,g_sPlanetNetwork,sPlanetNetwork *,sGameNetwork,sPlanetNetwork,sGameNetwork,HS,medium,0x00804c98
+0x01852168,g_sPlanetGuide,sPlanetGuide *,sGuide,sPlanetGuide,sGuide,HS,medium,0x008053a4
+0x01852190,g_sPlanetHavok,sPlanetHavok *,sHavok,sPlanetHavok,sHavok,HS,medium,0x0080806e
+0x01852238,g_sInfoManager,sInfoManager *,sInfoManager,sInfoManager,sInfoManager,S,medium,0x008118dc
+0x0185225c,g_sItemManager,sItemManager *,sItemManager,sItemManager,sItemManager,E,medium,
+0x01852300,g_sMessage,sMessage *,sMessage,sMessage,sMessage,D,low,0x0081cca9
+0x01852330,g_sMessage2,sMessage2 *,sMessage2,sMessage2,sMessage2,D,low,0x0081f3e4
+0x01852850,g_sNetRuleMediator,sNetRuleMediator *,sNetRuleMediator,sNetRuleMediator,sNetRuleMediator,D,low,0x00821d49
+0x01852874,g_sNvStereo,sNvStereo *,sNvStereo,sNvStereo,sNvStereo,DS,high,0x00829e8b 0x0082a4bb
+0x0185289c,g_sPlanet2Sound,sPlanet2Sound *,sPlanet2Sound,sPlanet2Sound,sPlanet2Sound,S,medium,0x0082d5ea
+0x018528e0,g_sPlanetAI,sPlanetAI *,sPlanetAI,sPlanetAI,sPlanetAI,S,medium,0x00837319
+0x018529e4,g_sPlanetConfig,sPlanetConfig *,sPlanetConfig,sPlanetConfig,sPlanetConfig,S,medium,0x00840914
+0x01852cd4,g_sSaveLoadManager,sSaveLoadManager *,sSaveLoadManager,sSaveLoadManager,sSaveLoadManager,DS,high,0x00867e2a 0x00868d39
+0x01852d38,g_sSceneBox2,sSceneBox2 *,sSceneBox2,sSceneBox2,sSceneBox2,S,medium,0x0086b749
+0x01852ddc,g_sScrEditData,sScrEditData *,sScrEditData,sScrEditData,sScrEditData,S,medium,0x008707bb
+0x01852e40,g_sSectionList,sSectionList *,sSectionList,sSectionList,sSectionList,S,medium,0x008713de
+0x01852e44,g_sSectionList_2e44,sSectionList *,sSectionList,sSectionList,sSectionList,S,medium,0x008713d8
+0x01852ee8,g_sShaderCacheCreator,sShaderCacheCreator *,sShaderCacheCreator,sShaderCacheCreator,sShaderCacheCreator,S,medium,0x00871728
+0x01852f50,g_sPlanetStorage,sPlanetStorage *,sStorage,sPlanetStorage,sStorage,HS,medium,0x008726b8
+0x01852f80,g_sTutorealManager,sTutorealManager *,sTutorealManager,sTutorealManager,sTutorealManager,DS,high,0x00872c57 0x00875040
+0x01852fa4,g_sVibMgr,sVibMgr *,sVibMgr,sVibMgr,sVibMgr,ES,high,0x00876fae
+0x018d08ac,g_sMain,sPlanetMain *,sMain,sPlanetMain,sMain,HS,medium,0x0045ac7c
+0x018d0cc0,g_sApp,sApp *,sApp,sApp,sApp,ES,high,0x0045ce6f
+0x018d0cc8,g_sPlanetRender,sPlanetRender *,sRender,sPlanetRender,sPlanetRender sRender,ES,high,0x00493bfa
+0x018d0ccc,g_sPlanetResource,sPlanetResource *,sResource,sPlanetResource,sPlanetResource sResource,ES,high,0x0049dc8e
+0x018d0cd0,g_sPlanetUnit,sPlanetUnit *,sUnit,sPlanetUnit,sPlanetUnit sUnit,ES,high,0x004a0fcb
+0x018d0cd4,g_sPlanetArea,sPlanetArea *,sArea,sPlanetArea,sArea sPlanetArea,ES,high,0x004a1c24
+0x018d0cd8,g_sPlanetTool,sPlanetTool *,sToolBase,sPlanetTool,sPlanetTool sTool sToolBase,DES,high,0x004a6b43 0x004a6bbd
+0x018d0cdc,g_sCamera,sCamera *,sCamera,sCamera,sCamera,ES,high,0x0054cd4f
+0x018d0ce0,g_sPlanetScene,sPlanetScene *,sScene,sPlanetScene,sPlanetScene sScene,ES,high,0x005970b1
+0x018d0ce4,g_sPlanetBenchmark,sPlanetBenchmark *,sBenchmark,sPlanetBenchmark,sBenchmark sPlanetBenchmark,ES,high,0x0066cc8b
+0x018d0d7c,g_sCapture,sCapture *,sCapture,sCapture,sCapture,ES,high,0x006d64ba
+0x018de3ac,g_sNetwork,sNetwork *,sNetwork,sNetwork,sNetwork,ES,high,0x00401cec
+0x018de7e4,g_sPlanetCollision,sPlanetCollision *,sCollision,sPlanetCollision,sCollision sPlanetCollision,ES,high,0x004bef2d
+0x018de7f0,g_sPlanetEffectVFR,sPlanetEffectVFR *,sEffect,sPlanetEffectVFR,sEffect,EHS,high,0x0054fc5c
+0x018de7f4,g_sPlanetPad,sPlanetPad *,sPad,sPlanetPad,sPad sPlanetPad,ES,high,0x0056b956
+0x018de7f8,g_sSound,sPlanet2Sound *,sSound,sPlanet2Sound,sSound,HS,medium,0x00572ef3
+0x018de7fc,g_sAI,sPlanetAI *,sAI,sPlanetAI,sAI sPlanetAI,ES,high,0x0058486e
+0x018de818,g_sPlanetShader,sPlanetShader *,sShader2,sPlanetShader,sPlanetShader sShader2,ES,high,0x0066f7ea
+0x018de820,g_sGpuParticle,sGpuParticle *,sGpuParticle,sGpuParticle,sGpuParticle,ES,high,0x0067a6eb
+0x018de828,g_sPlanetMouse,sPlanetMouse *,sMouse,sPlanetMouse,sMouse sPlanetMouse,ES,high,0x00692e0d
+0x018de82c,g_sPlanetKeyboard,sPlanetKeyboard *,sKeyboard,sPlanetKeyboard,sKeyboard sPlanetKeyboard,ES,high,0x0069374a
+0x018de848,g_sVibration,sVibration *,sVibration,sVibration,sVibration,ES,high,0x006d9896
+0x018e0860,g_sPlanetFlash,sPlanetFlash *,sFlash,sPlanetFlash,sFlash,HS,medium,0x0077a9ec
+0x018e086c,g_sPlanetMain,sPlanetMain *,sPlanetMain,sPlanetMain,sPlanetMain,S,medium,0x00855f98

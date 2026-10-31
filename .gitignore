@@ -27,3 +27,4 @@ function-map/dti_vtables.csv
 # Control files
 STOP
 __pycache__/
+structure/props_raw.csv
