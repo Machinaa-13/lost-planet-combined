@@ -117,7 +117,13 @@ All formats start with f32 position[3]. N and T are u8×4 stored as (b − 127) 
 | `0xA7D7D02F` | 20 | N, uv | shadow-caster mesh (`_shadow`) | 4 |
 | `0xA14E0035` | 28 | N, uv, (u8×4 or half2), C | rare, a101 only | 2 |
 
-LP1 uses a single stage vertex: stride 32, format 4 = P, N, T, uv, lightmap uv, C. A second 4-byte stream is mostly zero and is not used.
+LP1 uses a single stage vertex: stride 32, format 4 = P, N, T and three f16×2 UV slots. A second 4-byte stream is mostly zero and is not used.
+
+The meaning of the UV slots **depends on the material**:
+- **Normal-mapped materials:** +20 uv, +24 uv2 (equal to uv in s112), +28 lightmap uv.
+- **Materials without a normal map** (s112 material 0): +20 uv, +24 lightmap uv, +28 = ff ff ff ff.
+
+**Fix after the first in-game test (2026-10-30):** the first build took +24 as the lightmap UV everywhere. On normal-mapped materials that slot is a second copy of the tiling base UV, so the lightmap was sampled with the wrong coordinates. Chris saw this as faceted blue-grey rock with pink and brown patches, roughly one per polygon. `lp1_mod.lp2_vertex` now picks the slot per vertex. A top-down render of the baked lightmaps (`work\scratch\lp1port-B\s112_lm_old_vs_new.png`, outside git) shows per-triangle noise before the fix and smooth baked shadows after it.
 
 ### Material (0xA0)
 
@@ -212,7 +218,7 @@ There is **no transform**: models sit at their own world coordinates.
 |---|---|---|---|
 | 0x00084440 (lightmap + `_SM`), 10 materials | 0x80000043 / 0x00044440 | 0xB86DE023 | BM, NM, MM, LM, CM. `_SM` dropped (12 references): LP2 has no shader that uses slot 4. |
 | 0x00040040 (no normal/mask map), material 0 | same as above | 0xB86DE023 | adds `lpc_flat_NM` (flat normal) and `lpc_black_MM` (no specular) |
-| 0x00484440 (with `_AM`), materials 5 and 12 | 0x80004083 / 0x00444440 | 0x1255302B | + AM. uv2 = LP1's lightmap UV (open question 2). |
+| 0x00484440 (with `_AM`), materials 5 and 12 | 0x80004083 / 0x00444440 | 0x1255302B | + AM. uv2 = LP1's uv2 slot (+24) (open question 2). |
 
 Render-flag bits that were dropped:
 - 0x10000000 on every LP1 material
@@ -325,6 +331,30 @@ The textures themselves (`lpc\scr\stage1\s112\*.tex`) are job 04's output and we
 - LP1's stage covers x −2,884…14,228, y −4,261…12,942, z −11,528…9,664. Its east passage ends about 1,500 units west of that spawn.
 - So the LP1 geometry should be **right there, to the west**, overlapping LP2's (now invisible) terrain.
 
+### Area scope (after the 1-14 crash, 2026-10-30)
+
+**What happened.** Clearing 1-08 moved the game to 1-14, which stopped with `E_INVALIDARG … CreateInputLayout`. The scene order was `aCampaignResult`, then `aArea_1_14` 15 ms before the fatal message box.
+
+**What the log shows.** No redirected resource was requested after 1-08 (the hit log is far below its 200-line cap). So nothing from our tables was *loaded* in 1-14 before the crash.
+
+**Areas share the a601 models.**
+- 1-14's Scr scheduler (`tool\Scheduler\Scr\aArea_1_14_scr_windows`, in the same `aArea_1_08_scr.arc`) is byte-identical to 1-08's. It places the same `a601_00`…`a601_04`.
+- So the first build's fallback line `rModel scr\Area6\a601\a601_00 → s112` would also have fired in 1-14. In 1-08 that line was the first to load s112, before the scheduler line hit.
+- **Removed:** `redirect_visible.txt` now has only the scheduler line (keyed on 1-08's own scheduler name), plus identity lines for `lpc\…` paths that only our files reference. `build_stage.py` re-run, so the combined `redirect_walk*_visible.txt` tables no longer contain an `a601_00` line. `redirect_visible_min.txt` still has it, with a warning.
+
+**Vertex layouts per shader package.** Number of references to each layout hash in the package:
+
+| Package | `0xB86DE` | `0x12553` |
+|---|---|---|
+| Area_1_08 | 7 | 4 |
+| Area_1_14 | 16 | 8 |
+| Episode_1 | 3 | 1 |
+| CampaignResult | **0** | **0** |
+
+1-14 has both of s112's layouts. The CampaignResult package lacks them, but vanilla `a601_00` uses the same two layouts. So this only matters if s112 **outlives** `a601_00`.
+
+**Likely mechanism (not proven):** the DLL turns the model's cache-only (0x80) requests into loads (0x01). If the cache-only path adds no reference, or the caller doesn't release one it thinks it peeked, s112 and its textures stay alive after 1-08. Their materials would then be re-bound against the next scene's shaders, and the CampaignResult package can't build those input layouts.
+
 ## 5. Checklist for Chris (visible test)
 
 1. Main session: set `LPC.ini` as in §4. Then Campaign → Connection Type: Offline → Create Game → Start → Begin the Mission: Yes, and wait for the prologue cutscene to end.
@@ -363,7 +393,7 @@ The textures themselves (`lpc\scr\stage1\s112\*.tex`) are job 04's output and we
 ## 7. Open questions
 
 1. **Does the area's scheduler go through `getResource` under the name `tool\scheduler\Scr\aArea_1_08_Scr_windows`?** (job 04 Q6). The log will tell. The fallback table covers the case where it doesn't.
-2. **Which UV does LP1 use for the `_AM` alpha mask** of its blended materials 5 and 12? LP2's own blended meshes carry a separate uv2. I used LP1's lightmap UV; the other candidate is the base UV. This only affects 3 small meshes.
+2. **Which UV LP1 uses for the `_AM` alpha mask** of its blended materials 5 and 12. Now LP1's uv2 slot (+24), which equals the base UV in s112. The first build used the lightmap UV. This only affects 3 small meshes.
 3. **What do LP1's material bit 0x4000 (material 6) and 0x10000000 (every material) mean?** Dropped for now.
 4. **`FUN_00545BB0`** (the model's per-texture load): its exact getResource flags weren't in the decompile I received. Job 04 §9 showed 0x80, and the identity redirects cover that either way.
 5. The shader-constant layout inside the material (+0x40…+0x9C). Not needed for the first test.

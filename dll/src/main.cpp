@@ -91,6 +91,7 @@ static void Init() {
     FilesInstall();
     Lp1RedirectInstall();
     IntroInstall();
+    DevInstall();      // before rb::InstallAll, which hooks the camera update the dev tools run in
     rb::InstallAll();  // rebuilt game functions (LPC.ini [Rebuild])
     CloseHandle(CreateThread(nullptr, 0, LateThread, nullptr, 0, nullptr));
     Log("init done");

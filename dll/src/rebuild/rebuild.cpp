@@ -54,11 +54,13 @@ const char* Situation() {
     return buf;
 }
 
-// camera update (0x008EA630, __thiscall, this = uCtrlCamera): note the camera, then run the game's code
+// camera update (0x008EA630, __thiscall, this = uCtrlCamera): note the camera, run the dev tools (fly/speed),
+// then run the game's code
 using Update_t = void(__fastcall*)(void*, void*);
 static Update_t oUpdate;
 static void __fastcall hkUpdate(void* self, void* edx) {
     NoteCamera(self);
+    DevFrame(self);
     oUpdate(self, edx);
 }
 
@@ -189,7 +191,8 @@ void InstallAll() {
     InitializeCriticalSection(&g_lock);
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     bool verify = GetPrivateProfileIntW(L"Rebuild", L"Verify", 0, ini.c_str()) != 0;
-    if (verify) HookCode((void*)0x008EA630, (void*)hkUpdate, (void**)&oUpdate, "camera update 0x008EA630 (situations)");
+    if (verify || DevEnabled())
+        HookCode((void*)0x008EA630, (void*)hkUpdate, (void**)&oUpdate, "camera update 0x008EA630 (situations, dev tools)");
     int used = 0;
     for (Info* i : Registry()) {
         wchar_t group[64], name[96];

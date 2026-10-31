@@ -300,13 +300,22 @@ def ay_cross(a, b):
 
 
 def lp2_vertex(v, fmt):
-    """LP1 stage vertex (stride 32: P f32x3, N u8x4, T u8x4, uv f16x2, lmuv f16x2, colour u8x4) -> LP2 vertex."""
-    p, n, t, uv, lm = v[0:12], v[12:16], v[16:20], v[20:24], v[24:28]
+    """LP1 stage vertex (stride 32, format 4) -> LP2 vertex. LP1 layout: P f32x3, N u8x4, T u8x4, then three f16x2
+    slots whose meaning depends on the material:
+      normal-mapped materials (feature bit 0x4000): +20 uv, +24 uv2 (normal/mask/alpha-mask uv; equal to uv in s112),
+                                                    +28 lightmap uv
+      no normal map (s112 material 0):              +20 uv, +24 lightmap uv, +28 = ff ff ff ff
+    (job 05 first build took +24 as the lightmap uv everywhere -> lightmaps sampled with the tiling base uv.)"""
+    p, n, t, uv = v[0:12], v[12:16], v[16:20], v[20:24]
+    if v[28:32] == b"\xff\xff\xff\xff":
+        uv2, lm = uv, v[24:28]
+    else:
+        uv2, lm = v[24:28], v[28:32]
     t = _fix_tangent(n, t)
     if fmt == VF_LM:
         return p + n + t + uv + lm
     if fmt == VF_LM_AM:
-        return p + n + t + uv + lm + lm      # uv2 (alpha-mask layer) = LP1 lightmap UV (see notes, open question)
+        return p + n + t + uv + uv2 + lm     # LP2 0x1255302B: uv, uv2 (alpha-mask layer), lightmap uv
     raise ValueError(fmt)
 
 

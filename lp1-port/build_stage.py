@@ -169,13 +169,32 @@ def edit_scrlist(template, pos, swap, drop_types=(), drop_names=(), initpos=None
         t, name = r["mType"], (r.get("mListName") or "")
         if t in drop_types or name.lower() in drop_names:
             r.update(mType=0, mListName="", mPara1=0, mPara2=0, mPara3=0, mPara4=0)
-        elif t == 2 and name.lower() in swap:
+        elif name.lower() in swap:
             r["mListName"] = swap[name.lower()]
         elif t == 5:
             r.update(mPara1=pos[0], mPara2=pos[1], mPara3=pos[2])
         elif t == 24 and initpos:
             r["mListName"] = initpos
     return xfs8.from_json(j)
+
+
+def areahit_off(area):
+    """The area's own rAreaHitLayout (trigger zones: 'SUCCESS AREA JUMP NO' etc.; 1-08 zone 0 jumps to 1-14)
+    with every zone moved 10 km away horizontally and 10 km down, so the FSM keeps running but no zone can be
+    entered. Zones are a quad (mSetPos0..3, x/z) between mPosY and mPosY + mHeight."""
+    p = os.path.join(SRC2, area + "_v.arc")
+    e = next(e for e in mtlib.Arc(p).entries if e.type == mtlib.type_id("rAreaHitLayout"))
+    j = xfs8.to_json(xfs8.XFS(e.data))
+    n = 0
+    for z in j["root"]["mpLayoutInfoList"]:
+        if not z:
+            continue
+        n += 1
+        z["p->mPosY"] = z["p->mPosY"] - 1000000.0
+        for k in ("p->mSetPos0", "p->mSetPos1", "p->mSetPos2", "p->mSetPos3"):
+            v = z[k]
+            z[k] = [v[0] + 1000000.0, v[1] - 1000000.0, v[2] + 1000000.0] + list(v[3:])
+    return e.name, xfs8.from_json(j), n
 
 
 def empty_scheduler():
@@ -256,6 +275,13 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
     # Ordered from closest-to-LP2 (most likely to run) to cleanest test; run them in this order.
     tpl = lp2_template(area, "rScrList")
     swap = {"scr\\Area6\\a601\\ataria601": cols[0][0], "scr\\area6\\a601\\tamaa601": cols[1][0]}
+    ah_name, ah_data, ah_n = areahit_off(area)
+    write(os.path.join(outdir, "AreaHit_off.ahl"), ah_data)
+    man["staged"].append(dict(path=sub + "\\AreaHit_off", kind="ahl", zones=ah_n,
+                              why="1-08's trigger zones moved 10 km away (zone 0 = area jump to 1-14)"))
+    notrig = dict(swap, **{ah_name: sub + "\\AreaHit_off"})
+    hk = "lpc\\havokdata\\hav%s" % a.stage
+    notrig_hk = dict(notrig, **{"havokdata\\hava601": hk})
     variants = [
         ("keep", "a601 collision -> LP1 (same slots), Havok world (15) removed, start + spawn set -> LP1. "
                  "Everything else of 1-08 stays: objects, enemies, VS, triggers, FSM, AI (at LP2 positions).",
@@ -263,13 +289,25 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
         ("keep_noobj", "as 'keep', and the two ObjSets (12 event objects, 25 difficulty pickups) removed: "
                        "no LP2 objects / enemies / VS, so the only collision is LP1's.",
          dict(drop_types=(15, 12, 25), drop_names=("Model\\Vs\\vscc\\vscc",))),
+        ("keep_notrig", "as 'keep', and the trigger zones (13, rAreaHitLayout) replaced by AreaHit_off: the same "
+                        "zones moved 10 km away, so walking can't clear the area (1-08 zone 0 jumps to 1-14).",
+         dict(drop_types=(15,), swap=notrig)),
+        ("keep_notrig_hk", "as 'keep_notrig', and the Havok world (15) -> our generated %s.hkx (LP1 bullet "
+                           "collision as fixed Havok bodies, no MOPP), so grenades and physics props have a floor." % hk,
+         dict(drop_types=(), swap=notrig_hk)),
     ]
     for tag, why, kw in variants:
         d = os.path.join(outdir, tag)
-        write(os.path.join(d, "ScrList.rsl"), edit_scrlist(tpl, pos, swap, initpos=sub + "\\InitPos", **kw))
+        sw = kw.pop("swap", swap)
+        write(os.path.join(d, "ScrList.rsl"), edit_scrlist(tpl, pos, sw, initpos=sub + "\\InitPos", **kw))
+        extra = ["rAreaHitLayout\t%s\\AreaHit_off\t%s\\AreaHit_off" % (sub, sub),
+                 "# in case anything else asks for 1-08's trigger zones by their own name:",
+                 "rAreaHitLayout\t%s\t%s\\AreaHit_off" % (ah_name, sub)] if sw in (notrig, notrig_hk) else []
+        if sw is notrig_hk:
+            extra.append("rHkCollision\t%s\t%s" % (hk, hk))
         man["staged"].append(dict(path="%s\\%s\\ScrList" % (sub, tag), kind="rsl", why=why))
         head = ["# LP1 %s walk test on %s, variant '%s' (build_stage.py): %s" % (a.stage, area, tag, why),
-                "rScrList\tTool\\ScrList\\%s\t%s\\%s\\ScrList" % (area, sub, tag)] + ident
+                "rScrList\tTool\\ScrList\\%s\t%s\\%s\\ScrList" % (area, sub, tag)] + ident + extra
         write(os.path.join(a.out, "redirect_walk_%s.txt" % tag),
               ("\r\n".join(head + [lines[6]]) + "\r\n").encode())
         if vlines:
@@ -291,6 +329,17 @@ def convert_collision(a, arc, man):
             raise RuntimeError("%s: %s" % (e.name, probs[:3]))
         write(os.path.join(a.out, e.name + ".sbc"), out)
         man["converted"].append(dict(path="lpc\\" + e.name, kind="sbc", bytes=len(out), **info))
+        if kind == "tama":
+            # area Havok world for grenades / physics props, from the bullet collision (lp1_hkx.py)
+            import lp1_hkx
+            tris, verts = lp1_hkx.triangles_of(e.data)
+            hkx, st = lp1_hkx.build(tris, verts)
+            chk = lp1_hkx.check(hkx)
+            if chk["bad"]:
+                raise RuntimeError("hkx: %s" % chk["bad"][:3])
+            write(os.path.join(a.out, "havokdata", "hav%s.hkx" % a.stage), hkx)
+            man["converted"].append(dict(path="lpc\\havokdata\\hav%s" % a.stage, kind="hkx", bytes=len(hkx),
+                                         source="lpc\\" + e.name, **st))
 
 
 def main():
