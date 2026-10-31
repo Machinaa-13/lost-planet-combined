@@ -36,7 +36,8 @@ The video is 16:9. Options for 32:9: zoom-crop to fill the width, blurred extend
   - Like Halo 3.
 - **Approved layout (Chris: "okay I like that"):** `work\scratch\mock\menu_lp1_snow.png` / `menu_lp2.png`, made with `compose_menu.ps1`. It's a layout sketch; WC's mockup gives the final look.
   - background video at full width
-  - logo top left, with the menu list under it: Campaign – Lost Planet, Campaign – Lost Planet 2, Versus, Settings, Quit
+  - logo top left, with the menu list under it: **Campaign, Versus, Settings, Quit**
+  - **one Campaign item (Chris):** the host switches between Lost Planet and Lost Planet 2 in the lobby (`< LOST PLANET >`, with stage and difficulty), not in the main menu. The background video follows that choice.
   - selected item in orange, with a "Continue: <stage> – <difficulty>" line under the list
   - party roster (Steam lobby) top right, with an invite slot
   - key hints bottom left
