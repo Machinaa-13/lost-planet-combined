@@ -20,4 +20,11 @@ What that means for Lost Planet Combined (Claude Code's reading, from what these
 - It also fits the 16-member session the engine already supports.
 - It needs our own UI layer instead of Scaleform: the planned Scaleform replacement. LP2's Flash menus stay in place until then.
 
+**Title screen (Chris, 2026-10-30 evening):** keep LP2's existing title background video (`nativePC\movie\title_bg_ep01.wmv`, 98 MB), but:
+- full width at 32:9
+- without the video filter on top (to be identified; possibly a Flash overlay, or the effect particles `effect\efc_tex\ls00xx` that the title loads)
+- without the side panels showing the Lost Planet 2 logo (texture `flash\surround\SSBG_ID`, requested at start-up)
+
+The video is 16:9. Options for 32:9: zoom-crop to fill the width, blurred extended edges, or black sides. To decide with Chris.
+
 **Suggested placement:** after the Steamworks seam works with LP2's existing menus. The Halo-style hub becomes the front end of our launcher/menu work.
