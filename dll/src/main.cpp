@@ -52,6 +52,10 @@ static bool ExeMatches(DWORD* ts, DWORD* soi) {
 static DWORD WINAPI LateThread(void*) {
     Sleep(8000);  // systems exist by then; log what the game decided
     LogGameState();
+    for (int i = 0; i < 24; i++) {  // two minutes of camera samples (FOV / aspect handling)
+        CameraSample();
+        Sleep(5000);
+    }
     return 0;
 }
 
