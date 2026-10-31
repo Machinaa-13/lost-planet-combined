@@ -89,6 +89,7 @@ static void Init() {
     WindowInstall();
     CameraInstall();
     FilesInstall();
+    Lp1RedirectInstall();
     IntroInstall();
     rb::InstallAll();  // rebuilt game functions (LPC.ini [Rebuild])
     CloseHandle(CreateThread(nullptr, 0, LateThread, nullptr, 0, nullptr));
