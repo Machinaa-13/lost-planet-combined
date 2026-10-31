@@ -256,3 +256,47 @@ Not answered yet: Q1, Q3, Q5–Q7 (texture format word, BVHC layout, required rS
 2. Start the game → Campaign → Connection Type: Offline → Create Game → Start Game → Begin the Mission: Yes. Wait for the prologue cutscene to end.
 3. You should see: the ground and rock walls covered in LP1's snow/rock textures, striped and oddly scaled (expected).
 4. Put the `;` back afterwards; the game looks normal again.
+
+## 10. Job 05 result (2026-10-30, evening)
+
+**LP1 Stage112 is playable inside LP2.** You spawn at LP1's start point in LP1's ice caves, walk on LP1's collision, see LP1's scenery with LP1's baked lighting, and grenades bounce on LP1's floor. Chris played it: "holy shit it works".
+
+Teammates:
+- **Permafrost** (collision/world): track A. Details in `lp1-map-test-job05-A.md`.
+- **Whiteout** (scenery): track B. Details in `lp1-map-test-job05-B.md`.
+- Main session: track C (`steamworks-plan.md`), the dev tools, and the in-game tests.
+
+| Piece | Tool | Self-test | In game |
+|---|---|---|---|
+| Collision (SBC) | `lp1-port\lp1_sbc.py` | 321/321 LP2 files round-trip byte for byte | Walking, slopes and walls work on LP1 ground |
+| Scenery (MOD v0xC5) | `lp1-port\lp1_mod.py`, `stage_mod.py` | 47/47 LP2 scenery models round-trip | s112 renders. First build had patchy lighting (lightmap read with the base UV); fixed |
+| Havok area world | `lp1-port\lp1_hkx.py` | Checker reads Capcom's hava601; ours has no errors | Grenades collide (512 fixed mesh bodies, no MOPP) |
+| Area setup | `lp1-port\build_stage.py` | 1-08's ScrList rebuilds byte-identical | Spawn at LP1 start; 1-08 trigger zones moved out of reach |
+
+**Answers to the job-04 questions:**
+- **Q1 (texture format):** format word → DXGI table at `0x016DE488`. 19/25 → BC1, 23/31/32/42 → BC3, no sRGB. The top byte of +0x04 is a size shift (texture shipped at reduced size). Bit 0x1000 is ignored; write 0.
+- **Q5 (required ScrList types):** no type is mandatory in code (max 256 entries, unknown types skipped). But 1-08's area code crashes if its own entries go missing, so **keep the area's own list and swap entries** (mType 2 collision, 5 start, 13 trigger zones, 15 Havok, 24 spawn set).
+- **Q6:** both format strings take the area class name (`Tool\ScrList\aArea_1_08`, `tool\scheduler\Scr\aArea_1_08_Scr_windows`).
+- **Q7 (Havok):** walking uses SBC only (`cScrAdj` → `sCollision`). Physics bodies (grenades, debris, ragdolls) need the area Havok world.
+
+**Test history:**
+1. Scenery only: loads, no crash, but out of view from the 1-08 spawn.
+2. Reduced script list: crash in 1-08's area update (it frees objects it expects from its own list).
+3. 1-08's own list with LP1 entries swapped: works.
+4. Chris walked into 1-08's zone 0 ("area jump to 14"): aCampaignResult → aArea_1_14 → fatal `CreateInputLayout`. Fixed by moving the zones away (`AreaHit_off`). The global `a601_00` fallback redirect was removed, because 1-14 uses the same map.
+5. Havok world: grenades work.
+
+**Current table:** `LPC.ini [LP1Test] Redirect=lpc\redirect_walk_keep_notrig_hk_visible.txt`.
+
+**Dev tools:** `LPC.ini [Dev] Enabled=1`.
+- **F5:** fly (W/S along the view, A/D strafe, Space up, Ctrl down, Shift ×4).
+- **F6:** speed ×1/×2/×4/×8. Without fly, it scales walking.
+- Implemented in `dll\src\dev.cpp`, inside the camera update hook.
+
+**Open:**
+- **Partner AI** doesn't follow: no nav mesh for s112 (1-08's is at LP2 positions). Permafrost is building an LNV nav-mesh generator (2–3 days estimated).
+- **1-08's enemies and objects** still appear at LP2 positions. LP1's own enemies, objects and mission script are not converted yet.
+- **Sky, fog and lighting setup** are still the prologue's.
+- **Scene scope for redirects:** the DLL should apply LP1 tables only in the borrowed area (`RedirectScene=`). Also check whether the cache-only (0x80) → load path adds a reference without releasing it (Whiteout's leak theory).
+- **The other 36 stages:** Whiteout estimates 2–3 weeks (more material types and vertex formats).
+- **Repo fix:** our DLL headers (`lpc.h`, `rebuild.h`, `types.h`) were ignored by `*.h` and never committed. Now tracked.
