@@ -1,0 +1,7 @@
+LIBRARY dinput8
+EXPORTS
+    DirectInput8Create = LPC_DirectInput8Create
+    DllCanUnloadNow = LPC_DllCanUnloadNow PRIVATE
+    DllGetClassObject = LPC_DllGetClassObject PRIVATE
+    DllRegisterServer = LPC_DllRegisterServer PRIVATE
+    DllUnregisterServer = LPC_DllUnregisterServer PRIVATE

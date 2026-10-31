@@ -46,6 +46,7 @@ public class Probe extends GhidraScript {
                         case "decomp": decomp(addr(p[1])); break;
                         case "dword": { String[] q = p[1].split("\\s+"); dword(addr(q[0]), Integer.parseInt(q[1])); break; }
                         case "func": func(addr(p[1])); break;
+                        case "disp": { String[] q = p[1].split("\\s+"); disp(q[0], Long.parseLong(q[1].replace("0x", ""), 16)); break; }
                         default: w.println("?? unknown");
                     }
                 } catch (Exception e) { w.println("ERR " + e); }
@@ -147,6 +148,27 @@ public class Probe extends GhidraScript {
             }
             return sb.length() >= 3 ? sb.toString() : null;
         } catch (Exception e) { return null; }
+    }
+
+    // instructions with a memory operand [reg + disp] in functions whose namespace matches the regex
+    void disp(String nsRegex, long d) {
+        Pattern pat = Pattern.compile(nsRegex);
+        int n = 0;
+        for (Function f : currentProgram.getFunctionManager().getFunctions(true)) {
+            if (!pat.matcher(f.getParentNamespace().getName(true)).find()) continue;
+            for (Instruction ins : currentProgram.getListing().getInstructions(f.getBody(), true)) {
+                for (int op = 0; op < ins.getNumOperands(); op++) {
+                    for (Object o : ins.getOpObjects(op)) {
+                        if (o instanceof ghidra.program.model.scalar.Scalar && ((ghidra.program.model.scalar.Scalar) o).getUnsignedValue() == d
+                            && ins.toString().contains("[")) {
+                            w.println("  " + ins.getAddress() + " " + f.getName(true) + "  | " + ins);
+                            n++;
+                        }
+                    }
+                }
+            }
+        }
+        w.println("  count=" + n);
     }
 
     void func(Address a) {

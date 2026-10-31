@@ -1,0 +1,96 @@
+// Entry point and dinput8.dll proxy. The game imports DirectInput8Create from DINPUT8.dll, so this DLL is
+// loaded from the game folder before the exe starts. We forward the dinput8 exports to the real system DLL
+// and install our hooks, but only if the exe is the unwrapped 2010-08-03 LP2DX11.exe.
+#include "lpc.h"
+#include <unknwn.h>
+#include "MinHook.h"
+
+static HMODULE g_realDinput8;
+static FARPROC Real(const char* name) {
+    if (!g_realDinput8) {
+        wchar_t path[MAX_PATH];
+        GetSystemDirectoryW(path, MAX_PATH);  // a 32-bit process gets SysWOW64 through the redirector
+        wcscat_s(path, L"\\dinput8.dll");
+        g_realDinput8 = LoadLibraryW(path);
+        if (!g_realDinput8) Log("ERROR: could not load real dinput8.dll (%lu)", GetLastError());
+    }
+    return g_realDinput8 ? GetProcAddress(g_realDinput8, name) : nullptr;
+}
+
+extern "C" HRESULT WINAPI LPC_DirectInput8Create(HINSTANCE inst, DWORD ver, REFIID riid, LPVOID* out, LPUNKNOWN outer) {
+    using Fn = HRESULT(WINAPI*)(HINSTANCE, DWORD, REFIID, LPVOID*, LPUNKNOWN);
+    auto f = (Fn)Real("DirectInput8Create");
+    return f ? f(inst, ver, riid, out, outer) : E_FAIL;
+}
+extern "C" HRESULT WINAPI LPC_DllCanUnloadNow() {
+    auto f = (HRESULT(WINAPI*)())Real("DllCanUnloadNow");
+    return f ? f() : S_FALSE;
+}
+extern "C" HRESULT WINAPI LPC_DllGetClassObject(REFCLSID c, REFIID r, LPVOID* p) {
+    auto f = (HRESULT(WINAPI*)(REFCLSID, REFIID, LPVOID*))Real("DllGetClassObject");
+    return f ? f(c, r, p) : CLASS_E_CLASSNOTAVAILABLE;
+}
+extern "C" HRESULT WINAPI LPC_DllRegisterServer() { auto f = (HRESULT(WINAPI*)())Real("DllRegisterServer"); return f ? f() : E_FAIL; }
+extern "C" HRESULT WINAPI LPC_DllUnregisterServer() { auto f = (HRESULT(WINAPI*)())Real("DllUnregisterServer"); return f ? f() : E_FAIL; }
+
+static std::wstring ExeDir() {
+    wchar_t p[MAX_PATH];
+    GetModuleFileNameW(nullptr, p, MAX_PATH);
+    std::wstring s(p);
+    return s.substr(0, s.find_last_of(L"\\/"));
+}
+
+static bool ExeMatches(DWORD* ts, DWORD* soi) {
+    auto base = (BYTE*)GetModuleHandleW(nullptr);
+    auto dos = (IMAGE_DOS_HEADER*)base;
+    auto nt = (IMAGE_NT_HEADERS32*)(base + dos->e_lfanew);
+    *ts = nt->FileHeader.TimeDateStamp;
+    *soi = nt->OptionalHeader.SizeOfImage;
+    return *ts == kExeTimestamp && *soi == kExeSizeOfImage;
+}
+
+static DWORD WINAPI LateThread(void*) {
+    Sleep(8000);  // systems exist by then; log what the game decided
+    LogGameState();
+    return 0;
+}
+
+static void Init() {
+    g_gameDir = ExeDir();
+    LogOpen(g_gameDir);
+    ConfigLoad();
+    DWORD ts = 0, soi = 0;
+    bool ok = ExeMatches(&ts, &soi);
+    SYSTEMTIME st;
+    {
+        // exe build time from the PE timestamp
+        ULARGE_INTEGER u; u.QuadPart = (ULONGLONG)ts * 10000000ULL + 116444736000000000ULL;
+        FILETIME ft{u.LowPart, u.HighPart};
+        FileTimeToSystemTime(&ft, &st);
+    }
+    Log("Lost Planet Combined %s loaded. exe timestamp 0x%08lX (%04d-%02d-%02d %02d:%02d:%02d UTC), SizeOfImage 0x%08lX",
+        LPC_VERSION, ts, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, soi);
+    CrashInstall();  // crash logging is safe for any exe
+    if (!ok) {
+        Log("exe does not match the unwrapped LP2DX11.exe (expected timestamp 0x%08lX, SizeOfImage 0x%08lX): no game hooks installed",
+            kExeTimestamp, kExeSizeOfImage);
+        return;
+    }
+    SymbolsLoad(g_gameDir + L"\\LPC.sym");
+    if (MH_Initialize() != MH_OK) { Log("ERROR: MinHook init failed"); return; }
+    LanguageInstall();
+    WindowInstall();
+    CameraInstall();
+    CloseHandle(CreateThread(nullptr, 0, LateThread, nullptr, 0, nullptr));
+    Log("init done");
+}
+
+BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        DisableThreadLibraryCalls(inst);
+        Init();
+    } else if (reason == DLL_PROCESS_DETACH) {
+        Log("process exit");
+    }
+    return TRUE;
+}

@@ -29,3 +29,4 @@ STOP
 __pycache__/
 structure/props_raw.csv
 structure/lp1/dti_vtables.csv
+dll/build/
