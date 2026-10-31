@@ -1,0 +1,51 @@
+// Lost Planet Combined: shared declarations for the in-game DLL (dinput8.dll proxy).
+#pragma once
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <string>
+
+#define LPC_VERSION "0.1.0"
+
+// The only exe we hook: the Steamless-unwrapped LP2DX11.exe built 2010-08-03.
+constexpr DWORD kExeTimestamp = 0x4C57AB89;
+constexpr DWORD kExeSizeOfImage = 0x01623000;
+
+// ---- log.cpp
+void LogOpen(const std::wstring& dir);
+void Log(const char* fmt, ...);
+
+// ---- config.cpp
+enum class DisplayMode { Borderless, Windowed, Fullscreen };
+struct Config {
+    std::string language = "English";  // "Auto" = let the game decide
+    DisplayMode mode = DisplayMode::Borderless;
+    int resW = 0, resH = 0;            // 0 = desktop (borderless) or the game's own setting
+    bool resGame = false;              // Resolution=Game: don't override
+    float fov = 0.f;                   // 0 = game default
+    float fovVehicle = 0.f;            // reserved, not applied yet
+};
+extern Config g_cfg;
+extern std::wstring g_gameDir;
+void ConfigLoad();
+
+// ---- hooks.cpp
+bool HookIat(HMODULE mod, const char* dll, const char* func, void* replacement, void** original);
+bool HookCode(void* target, void* detour, void** original, const char* what);
+
+// ---- symbols.cpp
+void SymbolsLoad(const std::wstring& path);
+const char* SymbolNear(DWORD addr, DWORD* offset);
+
+// ---- feature modules
+void CrashInstall();
+void LanguageInstall();
+void WindowInstall();
+void CameraInstall();
+void CameraSample();
+void FilesInstall();
+void IntroInstall();
+void Lp1RedirectInstall();  // LPC.ini [LP1Test] Redirect=<table under nativePC>: LP1 map test
+void LogGameState();  // called a few seconds after start from a worker thread
+void DevInstall();    // LPC.ini [Dev] Enabled=1: F5 fly, F6 speed (dev.cpp)
+bool DevEnabled();
+void DevFrame(void* ctrlCamera);  // called from the camera update hook (rebuild.cpp)

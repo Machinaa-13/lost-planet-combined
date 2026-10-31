@@ -333,12 +333,14 @@ def main():
            "# file loads ((flags & ~0x80) | 0x01)."]
     common = ["rModel\t%s\t%s" % (model_path, model_path)]
     common += ["rTexture\t%s\t%s" % (t, t) for t in rep["textures"]]
+    # Only the area's own scheduler name is redirected, so nothing here fires in other areas. (The first build also
+    # redirected the shared terrain model a601_00 itself; 1-14 uses the same a601 models through its own, byte-
+    # identical scheduler, so that line would have put LP1's model into 1-14 as well. Removed 2026-10-30.)
     full = hdr + [
         "rScheduler\ttool\\scheduler\\Scr\\%s_Scr_windows\t%s" % (a.area, sdl_path),
-        "# fallback if the area fetches its scenery model without the scheduler above: LP2 terrain model -> LP1 model",
-        "rModel\t%s\t%s" % (lp2_models[0], model_path),
     ] + common
-    mini = hdr + ["# minimal: keep LP2's scheduler (all a601 models stay), swap only the main terrain model",
+    mini = hdr + ["# minimal: keep LP2's scheduler (all a601 models stay), swap only the main terrain model.",
+                  "# WARNING: a601 models are shared with other areas (1-14); this line applies there too.",
                   "rModel\t%s\t%s" % (lp2_models[0], model_path)] + common
     write(os.path.join(a.out, "redirect_visible.txt"), ("\r\n".join(full) + "\r\n").encode())
     write(os.path.join(a.out, "redirect_visible_min.txt"), ("\r\n".join(mini) + "\r\n").encode())

@@ -18,6 +18,8 @@ scratch/
 *.c
 *.h
 *.log
+# ...except our own DLL headers
+!dll/src/**/*.h
 
 # Large regenerable dumps (rebuild with py/run_function_map.py)
 function-map/calls.csv
