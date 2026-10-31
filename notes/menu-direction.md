@@ -30,6 +30,7 @@ The video is 16:9. Options for 32:9: zoom-crop to fill the width, blurred extend
 **Chris's follow-up:**
 - **The logo can stay**, at its correct aspect ratio rather than stretched into side panels.
 - **The title video swaps between LP1's and LP2's**, which matches the "main menu scene follows the campaign you're continuing" decision.
+- **Fill rule:** "if it doesn't fit then we blur". A video that matches the screen's aspect plays as is. Otherwise it plays centered at its own aspect, with blurred, stretched copies of itself filling the sides. No crop, no stretch.
 
 LP1's title videos are in the LP1 install: `nativePC\movie\titlemenu1.wmv` (134 MB), `titlemenu2.wmv` (181 MB), `titlemenu3.wmv` (145 MB), and `demoloop.wmv` (52 MB). They're the same WMV container as LP2's `title_bg_ep01.wmv`, so LP2's player should take them. Movies may be opened by file path rather than `getResource`; if so, the redirect goes in the file-open hook (`files.cpp`).
 
