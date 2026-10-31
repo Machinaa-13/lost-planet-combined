@@ -1,0 +1,527 @@
+"""LP1 rModel (MOD v0x99) -> LP2 rModel (MOD v0xC5), static scenery only. Python 3 stdlib only.
+
+  python lp1_mod.py selftest <LP2 .mod / dir / _scr.arc> ...   round-trip LP2 models (decode -> encode -> compare)
+  python lp1_mod.py dump <LP2 .mod>                            print header / materials / meshes
+  python lp1_mod.py convert <LP1 .mod> <out.mod> [--prefix lpc\\] [--mesh N,M,...]
+
+LP2 MOD v0xC5 layout (worked out from aArea_1_08_scr / aArea_1_01_scr; loader LP2DX11.exe 0x00545F20, decomp read
+by track B, notes\\lp1-map-test-job05-B.md has the full tables):
+
+  header 0x80
+    +00 'MOD\\0'  +04 u16 version 0xC5  +06 u16 boneCount  +08 u16 meshCount  +0A u16 materialCount
+    +0C u32 vertexCount (sum of mesh vertex counts)  +10 u32 indexCount  +14 u32 triangleCount (= indexCount / 3)
+    +18 u32 vertexBufferSize  +1C u32 textureCount  +20 u32 groupCount  +24 u32 boneOffset (0 for scenery)
+    +28 u32 groupOffset (0x80)  +2C u32 textureOffset  +30 u32 meshOffset  +34 u32 vertexOffset  +38 u32 indexOffset
+    +3C u32 0  +40 f32[4] bounding sphere (AABB centre, radius = farthest vertex)  +50 f32[4] AABB min  +60 f32[4] max
+    +70 u32[4] 1000, 3000, 0, 0 (LOD distances)
+  groups      0x20 each: u32 id, u32 0, u32 0xCDCDCDCD x2 (uninitialised in the tool), f32[4] sphere
+  textures    char[64] each (resource path, no extension), 1-based in materials
+  materials   0xA0 each, right after the textures:
+    +00 u32 render flags (0x80000043 opaque, 0x80004083 / 0x80000083 blended, 0x80000103 alpha test)
+    +04 u32 shader feature bits (nibbles: 0x4000 normal map, 0x400 spec mask, 0x40000 lightmap, 0x400000 alpha-mask
+            layer, 0x100000 vertex colour; same family as LP1's)
+    +0C..+2C texture slots 0-8 (1-based index, 0 = none): 0 base _BM, 1 normal _NM, 2 mask _MM, 3 lightmap _LM,
+            4 (unused in LP2; LP1's _SM), 5 alpha mask _AM, 6 cube _CM, 7, 8.  +74 +78 +7C +98 +9C are texture
+            slots too (the loader resolves them; always 0 in the samples).
+    +30 f32 1.0   +34/+38/+3C runtime fields (pointer garbage in the files)   +40.. shader constants
+            (+48 specular power 16, +50..+58 albedo scale rgb, ...)
+  meshes      0x30 each:
+    +00 u16 pass mask (0xFDF7 / 0xFCF3 / 0xFFFF; bit 0 = skinned, cleared for some formats)
+    +02 u16 vertexCount  +04 u32 group:12 | material:12 << 12 | lod:8 << 24 (0xFF = all)
+    +08 u8 1  +09 u8 draw order (0 opaque; 1..n blended)  +0A u8 stride  +0B u8 3 (triangle list)
+    +0C u32 first vertex (index of the mesh's first vertex in its stride run)  +10 u32 byte offset of the run
+    +14 u32 vertex format (top 20 bits = layout name hash; the loader looks it up in sShader2's global layout table
+            and rewrites the low 12 bits with the table index, so the stored low bits don't matter)
+    +18 u32 first index  +1C u32 index count  +20 u32 0  +24 u16 bbox count (1)  +26 u16 batch id (recomputed)
+    +28 u16 min index  +2A u16 max index  +2C u32 (runtime: pointer to the mesh's bbox, garbage in files)
+  bboxes      u32 count, then count x 0x90: u32 0xFF (joint), 12 bytes 0, f32[4] sphere, f32[4] AABB min, f32[4] max,
+              f32[16] OBB matrix (row-major, translation in row 3), f32[4] OBB half extents
+  vertices    runs of one stride each; a vertex is at vertexOffset + run offset + index * stride
+  indices     u16 triangle lists, values relative to the run (= absolute vertex numbers in the run)
+
+Vertex formats (stride; pos is f32x3 everywhere; N/T = u8x4 biased (b-127)/127, w 255; uv = f16x2; C = u8x4):
+  0x207D6030 24 P N uv C          unlit / sky (00140080)
+  0x49B4F022 28 P N T uv C        vertex-colour lit scenery (00144480)
+  0xB86DE023 28 P N T uv lmuv     lightmapped scenery (00044440)   <- LP1 stage meshes
+  0x1255302B 32 P N T uv uv2 lmuv lightmapped + alpha-mask layer (00444440)  <- LP1 _AM meshes
+  0x9399C02C 32 P N T uv uv2 C    vertex-colour + alpha-mask layer (00544480)
+  0xD1A47031 24 P N uv lmuv       distant scenery (enkei)
+  0xA7D7D02F 20 P N uv            shadow-caster mesh
+  0xA14E0035 28 P N uv uv2? C     (rare; a101 only)
+"""
+import collections, math, os, struct, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mtlib, lp1_geo
+
+VF_UNLIT = 0x207D6030
+VF_VCOL = 0x49B4F022
+VF_LM = 0xB86DE023
+VF_LM_AM = 0x1255302B
+STRIDES = {0x207D6030: 24, 0x49B4F022: 28, 0xB86DE023: 28, 0x1255302B: 32, 0x9399C02C: 32, 0xD1A47031: 24,
+           0xA7D7D02F: 20, 0xA14E0035: 28}
+
+_MESH = struct.Struct("<HHIBBBBIIIIIIHHHHI")   # 0x30
+assert _MESH.size == 0x30
+
+
+# ------------------------------------------------------------------ LP2 MOD v0xC5 reader / writer
+class Lp2Model:
+    MESH_FIELDS = ("mask", "vcount", "packed", "b8", "order", "stride", "prim", "vstart", "voff", "vfmt",
+                   "istart", "icount", "ibase", "nbox", "batch", "imin", "imax", "ptr")
+
+    def __init__(self, d=None):
+        self.version = 0xC5
+        self.groups, self.textures, self.materials, self.meshes, self.boxes = [], [], [], [], []
+        self.vb, self.indices = b"", []
+        self.sphere = (0.0,) * 4
+        self.bmin = self.bmax = (0.0,) * 4
+        self.lod = (1000, 3000, 0, 0)
+        self.hdr = {}
+        if d is not None:
+            self.load(d)
+
+    def load(self, d):
+        if d[:4] != b"MOD\0":
+            raise ValueError("not a MOD")
+        (self.version, nbone, nmesh, nmat, nvert, nidx, ntri, vbsize, ntex, ngroup, o_bone, o_group, o_tex, o_mesh,
+         o_vb, o_ib, r3c) = struct.unpack_from("<HHHHIIIIIIIIIIIII", d, 4)
+        if self.version != 0xC5:
+            raise ValueError("MOD version %x is not LP2's 0xC5" % self.version)
+        if nbone:
+            raise ValueError("skinned model (%d joints): not supported (scenery only)" % nbone)
+        self.hdr = dict(nvert=nvert, nidx=nidx, ntri=ntri, vbsize=vbsize, o_bone=o_bone, o_group=o_group, o_tex=o_tex,
+                        o_mesh=o_mesh, o_vb=o_vb, o_ib=o_ib, r3c=r3c, size=len(d))
+        self.sphere = struct.unpack_from("<4f", d, 0x40)
+        self.bmin = struct.unpack_from("<4f", d, 0x50)
+        self.bmax = struct.unpack_from("<4f", d, 0x60)
+        self.lod = struct.unpack_from("<4I", d, 0x70)
+        self.groups = [d[o_group + 32 * i:o_group + 32 * i + 32] for i in range(ngroup)]
+        self.textures = [d[o_tex + 64 * i:o_tex + 64 * i + 64].split(b"\0")[0].decode("latin1") for i in range(ntex)]
+        self.tex_raw = [d[o_tex + 64 * i:o_tex + 64 * i + 64] for i in range(ntex)]
+        o_mat = o_tex + 64 * ntex
+        self.materials = [list(struct.unpack_from("<40I", d, o_mat + 0xA0 * i)) for i in range(nmat)]
+        self.meshes = [dict(zip(self.MESH_FIELDS, _MESH.unpack_from(d, o_mesh + 0x30 * i))) for i in range(nmesh)]
+        ob = o_mesh + 0x30 * nmesh
+        nbox = struct.unpack_from("<I", d, ob)[0]
+        self.boxes = [d[ob + 4 + 0x90 * i:ob + 4 + 0x90 * (i + 1)] for i in range(nbox)]
+        self.vb = d[o_vb:o_vb + vbsize]
+        self.indices = list(struct.unpack_from("<%dH" % nidx, d, o_ib))
+        return self
+
+    def encode(self):
+        ngroup, ntex, nmat, nmesh = len(self.groups), len(self.textures), len(self.materials), len(self.meshes)
+        o_group = 0x80
+        o_tex = o_group + 32 * ngroup
+        o_mesh = o_tex + 64 * ntex + 0xA0 * nmat
+        o_vb = o_mesh + 0x30 * nmesh + 4 + 0x90 * len(self.boxes)
+        o_ib = o_vb + len(self.vb)
+        nvert = sum(m["vcount"] for m in self.meshes)
+        nidx = len(self.indices)
+        out = bytearray(b"MOD\0")
+        out += struct.pack("<HHHHIIIIIIIIIIIII", self.version, 0, nmesh, nmat, nvert, nidx, nidx // 3, len(self.vb),
+                           ntex, ngroup, 0, o_group, o_tex, o_mesh, o_vb, o_ib, 0)
+        out += struct.pack("<4f", *self.sphere) + struct.pack("<4f", *self.bmin) + struct.pack("<4f", *self.bmax)
+        out += struct.pack("<4I", *self.lod)
+        assert len(out) == 0x80
+        for g in self.groups:
+            out += g
+        for i, t in enumerate(self.textures):
+            raw = getattr(self, "tex_raw", None)
+            if raw and i < len(raw) and raw[i].split(b"\0")[0].decode("latin1") == t:
+                out += raw[i]          # keep the tool's bytes after the terminator (round-trip)
+            else:
+                b = t.encode("latin1")
+                assert len(b) < 64, t
+                out += b.ljust(64, b"\0")
+        for m in self.materials:
+            out += struct.pack("<40I", *m)
+        for m in self.meshes:
+            out += _MESH.pack(*[m[k] for k in self.MESH_FIELDS])
+        out += struct.pack("<I", len(self.boxes))
+        for b in self.boxes:
+            assert len(b) == 0x90
+            out += b
+        out += self.vb
+        out += struct.pack("<%dH" % nidx, *self.indices)
+        return bytes(out)
+
+    # -- derived data, recomputed the way the tool does (used by the self-test and the converter)
+    def mesh_positions(self, m):
+        idx = self.indices[m["istart"]:m["istart"] + m["icount"]]
+        used = sorted(set(idx))
+        base = m["voff"]
+        return used, [struct.unpack_from("<3f", self.vb, base + m["stride"] * k) for k in used]
+
+    def check(self):
+        """Compare stored counts / ranges / bounds with values recomputed from the geometry. Returns a list of
+        differences (empty = everything the converter generates matches what Capcom's tool wrote)."""
+        diffs = []
+        h = self.hdr
+        if h.get("nvert") != sum(m["vcount"] for m in self.meshes):
+            diffs.append("header vertexCount %d != sum %d" % (h.get("nvert"), sum(m["vcount"] for m in self.meshes)))
+        if h.get("ntri") != len(self.indices) // 3:
+            diffs.append("header triangleCount %d != indices/3" % h.get("ntri"))
+        if len(self.boxes) != sum(m["nbox"] for m in self.meshes):
+            diffs.append("bbox count %d != sum of mesh nbox" % len(self.boxes))
+        run_end = {}
+        allp = []
+        bi = 0
+        for n, m in enumerate(self.meshes):
+            used, P = self.mesh_positions(m)
+            allp += P
+            if (m["imin"], m["imax"]) != (used[0], used[-1]):
+                diffs.append("mesh %d min/max %d/%d != used %d/%d" % (n, m["imin"], m["imax"], used[0], used[-1]))
+            if m["vstart"] != used[0] or m["vcount"] != used[-1] - used[0] + 1:
+                diffs.append("mesh %d vstart/vcount %d/%d vs used %d..%d" % (n, m["vstart"], m["vcount"], used[0], used[-1]))
+            if STRIDES.get(m["vfmt"]) not in (None, m["stride"]):
+                diffs.append("mesh %d format %08x stride %d" % (n, m["vfmt"], m["stride"]))
+            run_end[m["voff"]] = max(run_end.get(m["voff"], 0), m["voff"] + m["stride"] * (m["vstart"] + m["vcount"]))
+            box = self.boxes[bi]
+            bi += m["nbox"]
+            want = bounds_record(P)
+            sw = struct.unpack_from("<12f", box, 0x10)
+            gw = struct.unpack_from("<12f", want, 0x10)
+            if any(abs(a - b) > 1e-3 * max(1.0, abs(a)) for a, b in zip(sw, gw)):
+                diffs.append("mesh %d bbox sphere/AABB differ: stored %s calc %s" % (n, [round(x, 2) for x in sw[:8]], [round(x, 2) for x in gw[:8]]))
+        # runs are packed back to back
+        offs = sorted(run_end)
+        for a, b in zip(offs, offs[1:]):
+            if run_end[a] != b:
+                diffs.append("vertex run at %x ends at %x, next starts at %x" % (a, run_end[a], b))
+        if offs and run_end[offs[-1]] != len(self.vb):
+            diffs.append("last vertex run ends at %x, buffer is %x" % (run_end[offs[-1]], len(self.vb)))
+        mn, mx, sph = model_bounds(allp)
+        if any(abs(a - b) > 1e-3 * max(1.0, abs(a)) for a, b in zip(self.bmin[:3] + self.bmax[:3], mn + mx)):
+            diffs.append("model AABB stored %s calc %s" % ([round(x) for x in self.bmin[:3] + self.bmax[:3]], [round(x) for x in mn + mx]))
+        if any(abs(a - b) > 1e-3 * max(1.0, abs(a)) for a, b in zip(self.sphere, sph)):
+            diffs.append("model sphere stored %s calc %s" % ([round(x, 1) for x in self.sphere], [round(x, 1) for x in sph]))
+        return diffs
+
+
+def model_bounds(P):
+    mn = tuple(min(p[a] for p in P) for a in range(3))
+    mx = tuple(max(p[a] for p in P) for a in range(3))
+    c = tuple((a + b) / 2 for a, b in zip(mn, mx))
+    r = max(math.dist(p, c) for p in P)
+    return mn, mx, c + (r,)
+
+
+def bounds_record(P):
+    """0x90-byte per-mesh bounds: joint 0xFF, sphere (AABB centre + farthest vertex), AABB, and an axis-aligned OBB
+    (identity rotation, AABB centre, half extents). Capcom's tool fits a rotated OBB; an axis-aligned one is a valid,
+    slightly looser box (the sphere and AABB match the tool exactly)."""
+    mn, mx, sph = model_bounds(P)
+    c = sph[:3]
+    ext = tuple((b - a) / 2 for a, b in zip(mn, mx))
+    out = struct.pack("<I12x", 0xFF) + struct.pack("<4f", *sph) + struct.pack("<4f", *(mn + (0.0,)))
+    out += struct.pack("<4f", *(mx + (0.0,)))
+    out += struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, c[0], c[1], c[2], 1)
+    out += struct.pack("<4f", *(ext + (0.0,)))
+    assert len(out) == 0x90
+    return out
+
+
+def tri_winding_score(P, N, tris):
+    """Fraction of triangles whose face normal (by winding) points the same way as the vertex normals."""
+    good = tot = 0
+    for a, b, c in tris:
+        pa, pb, pc = P[a], P[b], P[c]
+        u = [pb[i] - pa[i] for i in range(3)]
+        v = [pc[i] - pa[i] for i in range(3)]
+        f = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        n = [N[a][i] + N[b][i] + N[c][i] for i in range(3)]
+        dot = sum(f[i] * n[i] for i in range(3))
+        if abs(dot) > 1e-6:
+            tot += 1
+            good += dot > 0
+    return good / max(1, tot)
+
+
+def lp2_winding(model, mesh):
+    m = mesh
+    idx = model.indices[m["istart"]:m["istart"] + m["icount"]]
+    P, N = {}, {}
+    for k in set(idx):
+        o = m["voff"] + m["stride"] * k
+        P[k] = struct.unpack_from("<3f", model.vb, o)
+        N[k] = [(b - 127) / 127 for b in model.vb[o + 12:o + 15]]
+    return tri_winding_score(P, N, [tuple(idx[i:i + 3]) for i in range(0, len(idx) - 2, 3)])
+
+
+# ------------------------------------------------------------------ LP1 -> LP2 conversion
+# LP2 template materials (from scr\Area6\a601\a601_00, which the borrowed 1-08 area loads), texture slots cleared.
+# Only (flags, feature bits, vertex format) combinations that LP2's own scenery uses are emitted.
+# words +0x30..+0x9C of a601_00 material 0 (identical in material 2), verbatim:
+_TPL_TAIL = [0x3F800000, 0x7751AEC4, 0x04170000, 0x30203EF0, 0, 0, 0x41800000, 0x3F4CCCCD, 0x3F99999A, 0x3F99999A,
+             0x3F99999A, 0, 0x3F000000, 0x41200000, 0, 0x3F000000, 0x3F800000, 0, 0, 0, 0x3D23D70A, 0x3D23D70A,
+             0, 0x3E4CCCCD, 0, 8, 0, 0]
+assert len(_TPL_TAIL) == 28
+TEMPLATES = {
+    # name: (render flags, feature bits, vertex format, stride)
+    "lightmap": (0x80000043, 0x00044440, VF_LM, 28),          # a601_00 mat0/mat1: BM NM MM LM CM
+    "lightmap_am": (0x80004083, 0x00444440, VF_LM_AM, 32),    # a601_00 mat2: BM NM MM LM AM CM, blended
+}
+SLOT_BM, SLOT_NM, SLOT_MM, SLOT_LM, SLOT_SM, SLOT_AM, SLOT_CM = range(7)
+
+
+def lp1_materials(m):
+    """LP1 0xA0 materials: +00 flags (0x90000043 ...), +04 feature bits (0x00084440 ...), +18..+38 texture slots 0-8
+    (same slot order as LP2: BM NM MM LM SM AM CM), +48.. shader constants (+50..+58 albedo scale)."""
+    o = m.o_tex + 64 * m.ntex
+    out = []
+    for i in range(m.nmat):
+        w = struct.unpack_from("<40I", m.d, o + 0xA0 * i)
+        out.append(dict(flags=w[0], bits=w[1], slots=list(w[6:15]), albedo=w[20:23], raw=w))
+    return out
+
+
+def lp1_groups(m):
+    out = []
+    for i in range(m.ngroup):
+        gid = struct.unpack_from("<I", m.d, m.o_group + 32 * i)[0]
+        sph = struct.unpack_from("<4f", m.d, m.o_group + 32 * i + 16)
+        out.append((gid, sph))
+    return out
+
+
+def _fix_tangent(n, t):
+    """LP1 leaves tangents at ff ff ff ff on meshes without a normal map; give them one perpendicular to N."""
+    if t[:3] != b"\xff\xff\xff":
+        return t
+    nx, ny, nz = [(b - 127) / 127 for b in n[:3]]
+    ax = (0.0, 1.0, 0.0) if abs(ny) < 0.9 else (1.0, 0.0, 0.0)
+    tx, ty, tz = ay_cross(ax, (nx, ny, nz))
+    L = math.sqrt(tx * tx + ty * ty + tz * tz) or 1.0
+    return bytes(max(0, min(254, round(c / L * 127 + 127))) for c in (tx, ty, tz)) + b"\xff"
+
+
+def ay_cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def lp2_vertex(v, fmt):
+    """LP1 stage vertex (stride 32: P f32x3, N u8x4, T u8x4, uv f16x2, lmuv f16x2, colour u8x4) -> LP2 vertex."""
+    p, n, t, uv, lm = v[0:12], v[12:16], v[16:20], v[20:24], v[24:28]
+    t = _fix_tangent(n, t)
+    if fmt == VF_LM:
+        return p + n + t + uv + lm
+    if fmt == VF_LM_AM:
+        return p + n + t + uv + lm + lm      # uv2 (alpha-mask layer) = LP1 lightmap UV (see notes, open question)
+    raise ValueError(fmt)
+
+
+def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=None):
+    """LP1 MOD v0x99 bytes -> (LP2 MOD v0xC5 bytes, report dict). Texture paths get `prefix` in front of LP1's paths
+    (so they resolve to the converted loose .tex files). flat_nm / black_mm: paths of neutral textures used when an
+    LP1 material has no normal / mask map but the LP2 template expects one."""
+    m = lp1_geo.Lp1Model(lp1_data)
+    if m.bones:
+        raise ValueError("skinned LP1 model: not supported yet")
+    mats1 = lp1_materials(m)
+    out = Lp2Model()
+    rep = dict(meshes=[], materials=[], dropped=collections.Counter(), warnings=[])
+    tex_index = {}
+
+    def tex(path):
+        if path not in tex_index:
+            out.textures.append(path)
+            tex_index[path] = len(out.textures)
+        return tex_index[path]
+
+    # materials
+    mat_tpl = []
+    for i, lm in enumerate(mats1):
+        s = lm["slots"]
+        kind = "lightmap_am" if (lm["bits"] & 0x00400000) and s[SLOT_AM] else "lightmap"
+        flags, bits, vf, stride = TEMPLATES[kind]
+        w = [flags, bits, 0] + [0] * 9 + list(_TPL_TAIL)   # shader constants stay LP2's (tuned for its lighting)
+        names = [m.textures[k - 1] if k else None for k in s]
+        use = {SLOT_BM: names[SLOT_BM], SLOT_NM: names[SLOT_NM] or flat_nm, SLOT_MM: names[SLOT_MM] or black_mm,
+               SLOT_LM: names[SLOT_LM], SLOT_CM: names[SLOT_CM]}
+        if kind == "lightmap_am":
+            use[SLOT_AM] = names[SLOT_AM]
+        for slot, p in use.items():
+            if p:
+                w[3 + slot] = tex(p if p.startswith(prefix) or p in (flat_nm, black_mm) else prefix + p)
+        if names[SLOT_SM]:
+            rep["dropped"]["_SM texture (LP2 has no slot-4 user)"] += 1
+        if not names[SLOT_LM]:
+            rep["warnings"].append("material %d has no lightmap; LP2 lightmap template used anyway" % i)
+        if lm["flags"] & ~0x10000000 != flags:
+            rep["dropped"]["render flags %08x -> %08x" % (lm["flags"], flags)] += 1
+        if lm["bits"] not in (bits, 0x00084440, 0x00484440):
+            rep["dropped"]["feature bits %08x -> %08x" % (lm["bits"], bits)] += 1
+        out.materials.append(w)
+        mat_tpl.append((kind, vf, stride))
+        rep["materials"].append(dict(lp1=i, kind=kind, lp1_flags="%08x/%08x" % (lm["flags"], lm["bits"]),
+                                     textures=[n for n in names if n]))
+
+    # groups
+    for gid, sph in lp1_groups(m):
+        out.groups.append(struct.pack("<IIII4f", gid, 0, 0xCDCDCDCD, 0xCDCDCDCD, *sph))
+
+    # meshes: one vertex run per LP2 format; each mesh gets its own compact vertex range
+    runs = collections.OrderedDict()            # vf -> [stride, bytearray, count]
+    order = 0
+    plan = []
+    for n, me in enumerate(m.meshes):
+        if only_meshes is not None and n not in only_meshes:
+            continue
+        if me["stride"] != 32 or me["prim"] != 6:
+            rep["warnings"].append("LP1 mesh %d: stride %d prim %d not handled" % (n, me["stride"], me["prim"]))
+            continue
+        kind, vf, stride = mat_tpl[me["material"]]
+        tris = m.triangles(me)
+        if not tris:
+            continue
+        plan.append((n, me, kind, vf, stride, tris))
+    plan.sort(key=lambda x: x[3] != VF_LM)       # lightmapped (stride 28) run first, then the 32-byte run
+    tmp = []
+    for n, me, kind, vf, stride, tris in plan:
+        run = runs.setdefault(vf, [stride, bytearray(), 0])
+        used = sorted({k for t in tris for k in t})
+        remap = {}
+        P, N = {}, {}
+        for k in used:
+            v = m.d[m.o_vb + 32 * k:m.o_vb + 32 * k + 32]
+            remap[k] = run[2]
+            run[1] += lp2_vertex(v, vf)
+            P[run[2]] = struct.unpack_from("<3f", v, 0)
+            N[run[2]] = [(b - 127) / 127 for b in v[12:15]]
+            run[2] += 1
+        if run[2] > 0xFFFF:
+            raise ValueError("vertex run for %08x exceeds 65535 vertices; split needed" % vf)
+        ltris = [(remap[a], remap[b], remap[c]) for a, b, c in tris]
+        tmp.append((n, me, kind, vf, stride, ltris, P, N, remap[used[0]], len(used)))
+    # lay out runs
+    voffs, vb = {}, bytearray()
+    for vf, (stride, data, cnt) in runs.items():
+        voffs[vf] = len(vb)
+        vb += data
+    out.vb = bytes(vb)
+    allp = []
+    for n, me, kind, vf, stride, ltris, P, N, first, cnt in tmp:
+        idx = [k for t in ltris for k in t]
+        if kind == "lightmap_am":
+            order += 1
+        mat = me["material"]
+        out.meshes.append(dict(mask=0xFDF7, vcount=cnt, packed=(me["group"] & 0xFFF) | (mat << 12) | (0xFF << 24),
+                               b8=1, order=order if kind == "lightmap_am" else 0, stride=stride, prim=3,
+                               vstart=first, voff=voffs[vf], vfmt=vf, istart=len(out.indices), icount=len(idx),
+                               ibase=0, nbox=1, batch=0, imin=first, imax=first + cnt - 1, ptr=0))
+        out.indices += idx
+        pts = list(P.values())
+        allp += pts
+        out.boxes.append(bounds_record(pts))
+        rep["meshes"].append(dict(lp1=n, material=mat, kind=kind, vfmt="%08X" % vf, vertices=cnt,
+                                  triangles=len(ltris), winding=round(tri_winding_score(P, N, ltris), 3)))
+    mn, mx, sph = model_bounds(allp)
+    out.bmin, out.bmax, out.sphere = mn + (0.0,), mx + (0.0,), sph
+    out.lod = (1000, 3000, 0, 0)
+    rep["textures"] = list(out.textures)
+    rep["totals"] = dict(meshes=len(out.meshes), vertices=sum(x["vcount"] for x in out.meshes),
+                         triangles=len(out.indices) // 3, lp1_triangles=m.unk14, materials=len(out.materials),
+                         textures=len(out.textures))
+    return out.encode(), rep
+
+
+# ------------------------------------------------------------------ self-test
+def _iter_models(paths):
+    for p in paths:
+        if os.path.isdir(p):
+            for f in sorted(os.listdir(p)):
+                if f.endswith((".rModel", ".mod")):
+                    yield f, open(os.path.join(p, f), "rb").read()
+        elif p.lower().endswith(".arc"):
+            for e in mtlib.Arc(p).entries:
+                if e.type == mtlib.type_id("rModel"):
+                    yield e.name, e.data
+        else:
+            yield os.path.basename(p), open(p, "rb").read()
+
+
+def selftest(paths):
+    n_ok = n_diff = 0
+    derived = collections.Counter()
+    wind = []
+    for name, d in _iter_models(paths):
+        try:
+            mdl = Lp2Model(d)
+        except ValueError as ex:
+            print("skip", name, ex)
+            continue
+        enc = mdl.encode()
+        if enc == d:
+            n_ok += 1
+            status = "identical"
+        else:
+            n_diff += 1
+            first = next((i for i in range(min(len(d), len(enc))) if d[i] != enc[i]), min(len(d), len(enc)))
+            status = "DIFFERS at 0x%x (len %d vs %d)" % (first, len(enc), len(d))
+        diffs = mdl.check()
+        for x in diffs:
+            derived[x.split(" ")[0] + " " + x.split(" ")[2] if x.startswith("mesh") else x.split(" stored")[0]] += 1
+        w = [lp2_winding(mdl, me) for me in mdl.meshes[:4]]
+        wind += w
+        print("%-45s %-12s meshes %3d  derived-diffs %d" % (name[-45:], status, len(mdl.meshes), len(diffs)))
+        for x in diffs[:3]:
+            print("      ", x[:160])
+    print("\nround-trip: %d identical, %d differ" % (n_ok, n_diff))
+    print("derived-field differences by kind:", dict(derived))
+    if wind:
+        print("LP2 winding score (fraction of triangles whose winding agrees with the vertex normals): "
+              "mean %.3f min %.3f" % (sum(wind) / len(wind), min(wind)))
+    return n_diff == 0
+
+
+def dump(path):
+    mdl = Lp2Model(open(path, "rb").read())
+    print(mdl.hdr, "sphere", mdl.sphere, "min", mdl.bmin, "max", mdl.bmax, "lod", mdl.lod)
+    for i, t in enumerate(mdl.textures):
+        print(" tex %d %s" % (i + 1, t))
+    for i, w in enumerate(mdl.materials):
+        print(" mat %2d %08x %08x slots %s" % (i, w[0], w[1], w[3:12]))
+    for i, me in enumerate(mdl.meshes):
+        print(" mesh %2d" % i, {k: (hex(v) if k in ("mask", "packed", "vfmt", "voff", "ptr") else v) for k, v in me.items()})
+
+
+def to_obj(path, out):
+    """LP2 MOD -> OBJ (positions + first UV), one group per mesh; for visual checks with objview.py."""
+    mdl = Lp2Model(open(path, "rb").read())
+    with open(out, "w") as f:
+        base = 1
+        for n, me in enumerate(mdl.meshes):
+            idx = mdl.indices[me["istart"]:me["istart"] + me["icount"]]
+            lo, hi = min(idx), max(idx)
+            for k in range(lo, hi + 1):
+                o = me["voff"] + me["stride"] * k
+                f.write("v %.3f %.3f %.3f\n" % struct.unpack_from("<3f", mdl.vb, o))
+            f.write("g mesh%03d_mat%02d_%08x\n" % (n, (me["packed"] >> 12) & 0xFFF, me["vfmt"]))
+            for i in range(0, len(idx) - 2, 3):
+                f.write("f %d %d %d\n" % tuple(base + x - lo for x in idx[i:i + 3]))
+            base += hi - lo + 1
+
+
+def main():
+    cmd = sys.argv[1]
+    if cmd == "obj":
+        to_obj(sys.argv[2], sys.argv[3])
+    elif cmd == "selftest":
+        sys.exit(0 if selftest(sys.argv[2:]) else 1)
+    elif cmd == "dump":
+        dump(sys.argv[2])
+    elif cmd == "convert":
+        args = sys.argv[2:]
+        only = None
+        prefix = "lpc\\"
+        if "--mesh" in args:
+            only = {int(x) for x in args[args.index("--mesh") + 1].split(",")}
+        if "--prefix" in args:
+            prefix = args[args.index("--prefix") + 1]
+        data, rep = convert(open(args[0], "rb").read(), prefix, only)
+        open(args[1], "wb").write(data)
+        print(rep["totals"], dict(rep["dropped"]), rep["warnings"])
+
+
+if __name__ == "__main__":
+    main()

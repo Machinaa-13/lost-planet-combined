@@ -1,0 +1,354 @@
+"""Stage the visible part of an LP1 stage in LP2 (track B, job 05): converted scenery model, a patched Scr scheduler
+that places it in the borrowed LP2 area, neutral helper textures, and DLL redirect tables. Python 3 stdlib only.
+
+python stage_mod.py [--stage s112] [--area aArea_1_08] [--out <game>\\nativePC\\lpc] [--keep-lp2] [--selftest]
+
+Reads (never writes) source-files\\LP1\\<stage>.arc and the LP2 area's scenery archive copy
+source-files\\LP2\\nativePC\\arcLp2Xml\\autoArc\\<area>_scr.arc. Writes only new files under game\\LP2\\nativePC\\lpc\\:
+
+  lpc\\scr\\stage1\\<stage>\\<stage>.mod        LP1 scenery model as LP2 MOD v0xC5 (lp1_mod.convert)
+  lpc\\scr\\stage1\\<stage>\\lpc_flat_NM.tex    flat normal map  (for LP1 materials without one; LP2's template wants it)
+  lpc\\scr\\stage1\\<stage>\\lpc_black_MM.tex   black mask map   (no specular)
+  lpc\\scr\\stage1\\<stage>\\*_LM*_lpcbake.tex  LP1 HDR lightmaps (rgb * alpha * range) baked to LP2 DXT1 lightmaps
+                                              (cached; --raw-lightmaps uses the plain converted ones instead)
+  lpc\\<stage>\\Scr_<area>_windows.sdl         the area's Scr scheduler with the LP2 terrain models replaced by the LP1
+                                              model (sky domes kept; --keep-lp2 keeps every LP2 model as well)
+  lpc\\redirect_visible.txt                   scheduler + model + texture redirects (format: class<TAB>LP2 path<TAB>new)
+  lpc\\redirect_visible_min.txt               fallback: no scheduler swap, only a601_00 -> LP1 model + textures
+  lpc\\<stage>\\manifest_mod.json              conversion report
+
+Idempotent; re-running rewrites the same outputs. The texture .tex files themselves come from build_stage.py (track A
+/ job 04) and must already exist under lpc\\scr\\stage1\\<stage>\\.
+"""
+import argparse, json, os, struct, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import mtlib, lp1_mod
+
+SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
+SRC2 = os.path.join(mtlib.ROOT, "source-files", "LP2")
+GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)
+
+
+# ------------------------------------------------------------------ neutral textures (LP2 TEX v0x87)
+def tex_solid(fmt, group, block, size=32):
+    """One-mip size x size LP2 texture filled with one DXT block (header layout: lp1_tex.py)."""
+    n = (size // 4) * (size // 4)
+    hdr = b"TEX\0" + struct.pack("<I", 0x87 | (group << 24))
+    hdr += struct.pack("<I", 2 | (1 << 4) | (1 << 9) | (size << 17)) + struct.pack("<I", size | (1 << 13))
+    hdr += struct.pack("<I", fmt)
+    return hdr + struct.pack("<I", len(hdr) + 4) + block * n
+
+
+def flat_normal_tex():
+    # LP2 normal maps: format 31 (BC3), X in alpha, Y in green, R = B = 1. Flat = (0.5, 0.5).
+    alpha = bytes([128, 128, 0, 0, 0, 0, 0, 0])
+    c = (31 << 11) | (32 << 5) | 31
+    return tex_solid(31, 1, alpha + struct.pack("<HHI", c, c, 0))
+
+
+def black_mask_tex():
+    # format 25 (BC1, masks), group 2 like LP2's _MM: all black = no specular
+    return tex_solid(25, 2, struct.pack("<HHI", 0, 0, 0))
+
+
+# ------------------------------------------------------------------ LP1 HDR lightmaps -> LP2 DXT1 lightmaps
+# LP1 lightmaps (_LM, _LM_HQ) are DXT5 with near-white RGB and the intensity in alpha, plus a per-texture range in the
+# LP1 header's colour scale (0.83 .. 1.96, w = 0): light = rgb * alpha * scale. LP2 lightmaps are plain DXT1 colour
+# (format 19). Ignoring alpha would light every LP1 surface fully (no baked shadows), so we bake rgb * a * scale into
+# DXT1, clamped to 1.
+
+def _c565(c):
+    return ((c >> 11) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31)
+
+
+def _dxt5_block(b):
+    a0, a1 = b[0], b[1]
+    if a0 > a1:
+        al = [a0, a1] + [((7 - i) * a0 + i * a1) // 7 for i in range(1, 7)]
+    else:
+        al = [a0, a1] + [((5 - i) * a0 + i * a1) // 5 for i in range(1, 5)] + [0, 255]
+    abits = int.from_bytes(b[2:8], "little")
+    c0, c1, cb = struct.unpack_from("<HHI", b, 8)
+    p0, p1 = _c565(c0), _c565(c1)
+    pal = [p0, p1, tuple((2 * x + y) // 3 for x, y in zip(p0, p1)), tuple((x + 2 * y) // 3 for x, y in zip(p0, p1))]
+    return [(pal[(cb >> (2 * i)) & 3], al[(abits >> (3 * i)) & 7]) for i in range(16)]
+
+
+def _to565(r, g, b):
+    return ((r * 31 + 127) // 255) << 11 | ((g * 63 + 127) // 255) << 5 | ((b * 31 + 127) // 255)
+
+
+def _dxt1_encode(px):
+    lum = [r * 3 + g * 6 + b for r, g, b in px]
+    lo, hi = px[lum.index(min(lum))], px[lum.index(max(lum))]
+    c0, c1 = _to565(*hi), _to565(*lo)
+    if c0 == c1:
+        return struct.pack("<HHI", c0, c1, 0)
+    if c0 < c1:
+        c0, c1 = c1, c0
+    p0, p1 = _c565(c0), _c565(c1)
+    pal = [p0, p1, tuple((2 * x + y) // 3 for x, y in zip(p0, p1)), tuple((x + 2 * y) // 3 for x, y in zip(p0, p1))]
+    bits = 0
+    for i, (r, g, b) in enumerate(px):
+        best = min(range(4), key=lambda k: (pal[k][0] - r) ** 2 + (pal[k][1] - g) ** 2 + (pal[k][2] - b) ** 2)
+        bits |= best << (2 * i)
+    return struct.pack("<HHI", c0, c1, bits)
+
+
+def bake_lightmap(lp2_tex, scale):
+    """Converted LP1 lightmap (LP2 TEX, format 32 = BC3) -> LP2 DXT1 lightmap (format 19) with rgb * a * scale baked."""
+    a, b, c, fmt = struct.unpack_from("<IIII", lp2_tex, 4)
+    mips, faces, w, h = (b >> 4) & 31, (b >> 9) & 0xFF, (b >> 17) & 0x1FFF, c & 0x1FFF
+    assert fmt == 32 and (b & 15) == 2 and faces == 1, "not a 2D BC3 lightmap"
+    offs = struct.unpack_from("<%dI" % mips, lp2_tex, 0x14)
+    out_levels = []
+    for m in range(mips):
+        mw, mh = max(1, w >> m), max(1, h >> m)
+        nb = max(1, (mw + 3) // 4) * max(1, (mh + 3) // 4)
+        o = offs[m]
+        lvl = bytearray()
+        for k in range(nb):
+            px = []
+            for (r, g, bb), al in _dxt5_block(lp2_tex[o + 16 * k:o + 16 * k + 16]):
+                f = al * scale / 255.0
+                px.append((min(255, int(r * f)), min(255, int(g * f)), min(255, int(bb * f))))
+            lvl += _dxt1_encode(px)
+        out_levels.append(bytes(lvl))
+    hdr = bytearray(lp2_tex[:0x14])
+    struct.pack_into("<I", hdr, 0x10, 19)
+    start = 0x14 + 4 * mips
+    table, body = bytearray(), bytearray()
+    for lv in out_levels:
+        table += struct.pack("<I", start + len(body))
+        body += lv
+    return bytes(hdr + table + body)
+
+
+def lp1_tex_scale(lp1_tex):
+    return struct.unpack_from("<f", lp1_tex, 24)[0]
+
+
+# ------------------------------------------------------------------ SDL v20 (rScheduler), the subset Scr uses
+class Sdl:
+    """'SDL\\0' u16 0x14, u16 recordCount, u32 hash, u32 frames, u32 0, u32 stringOffset, records 0x18 each from 0x18
+    (record 0 = Root), data blocks, string table (resource refs = u32 class ID + path).
+    Record: u32 kind, u32 owner (field records: object record index), u32 nameOff, u32 classHash, u32 keyOff, u32 valOff.
+    Object records (kind 2) have keyOff = valOff = 0; field kind 0x0001800B = resource ref (value = string offset),
+    0x00010606 = int."""
+
+    def __init__(self, d):
+        if d[:4] != b"SDL\0" or struct.unpack_from("<H", d, 4)[0] != 0x14:
+            raise ValueError("not an LP2 SDL v20")
+        self.n = struct.unpack_from("<H", d, 6)[0]
+        self.hash, self.frames, self.r10, self.o_str = struct.unpack_from("<IIII", d, 8)
+        self.recs = [list(struct.unpack_from("<6I", d, 0x18 + 0x18 * i)) for i in range(self.n)]
+        self.data_start = 0x18 + 0x18 * self.n
+        offs = sorted({o for r in self.recs for o in r[4:6] if o} | {self.o_str})
+        self.blocks = {o: d[o:offs[i + 1]] for i, o in enumerate(offs[:-1])}
+        assert min(self.blocks) == self.data_start if self.blocks else True
+        self.strings = d[self.o_str:]
+
+    def s(self, off):
+        e = self.strings.index(b"\0", off)
+        return self.strings[off:e]
+
+    def name(self, r):
+        return self.s(r[2]).decode("latin1")
+
+    def resref(self, r):
+        """(class ID, path) of a resource-ref field (its value block holds the string-table offset)."""
+        off = struct.unpack_from("<I", self.blocks[r[5]], 0)[0]
+        cls = struct.unpack_from("<I", self.strings, off)[0]
+        return cls, self.s(off + 4).decode("latin1")
+
+    def encode(self, recs=None, setref=None):
+        """Rebuild with `recs` (list of original record indices to keep, Root first) and `setref`
+        {record index: (classID, path)} replacing resource values. Strings are re-pooled in first-use order the way
+        the tool lays them out (names of records in order, then resource refs)."""
+        keep = list(range(self.n)) if recs is None else recs
+        setref = setref or {}
+        newidx = {o: i for i, o in enumerate(keep)}
+        pool = bytearray()
+        seen = {}
+
+        def add(b):
+            if b not in seen:
+                seen[b] = len(pool)
+                pool.extend(b + b"\0")
+            return seen[b]
+        names = [add(self.s(self.recs[o][2])) for o in keep]
+        out_recs, data = [], bytearray()
+        start = 0x18 + 0x18 * len(keep)
+        for i, o in enumerate(keep):
+            r = list(self.recs[o])
+            r[2] = names[i]
+            if r[0] != 2 and r[0] != 1:
+                r[1] = newidx[r[1]]
+                ka = start + len(data) if r[4] else 0
+                data += self.blocks.get(r[4], b"")
+                va = start + len(data) if r[5] else 0
+                data += self.blocks.get(r[5], b"")
+                r[4], r[5] = ka, va
+            out_recs.append(r)
+        # resource strings go after the record names (as in Capcom's files); patch the value blocks
+        blob = bytearray(data)
+        for i, o in enumerate(keep):
+            r = out_recs[i]
+            if r[0] not in (1, 2) and (r[0] & 0xFF) == 0x0B:
+                cls, path = setref.get(o) or self.resref(self.recs[o])
+                key = struct.pack("<I", cls) + path.encode("latin1")
+                off = add(key)
+                struct.pack_into("<I", blob, r[5] - start, off)
+        o_str = start + len(blob)
+        hdr = b"SDL\0" + struct.pack("<HHIIII", 0x14, len(keep), self.hash, self.frames, self.r10, o_str)
+        body = b"".join(struct.pack("<6I", *r) for r in out_recs)
+        return hdr + body + bytes(blob) + bytes(pool)
+
+    def objects(self):
+        """[(object record index, name, [field record indices])]"""
+        out = []
+        for i, r in enumerate(self.recs):
+            if r[0] == 2:
+                out.append((i, self.name(r), [j for j, f in enumerate(self.recs) if f[0] not in (1, 2) and f[1] == i]))
+        return out
+
+
+def patch_scr(template, model_path, keep_lp2=False, keep_names=("_01", "_04")):
+    """Scr scheduler: object 0's model -> model_path; other objects kept only if their model name ends with one of
+    keep_names (a601_01 / a601_04 are the sky domes) unless keep_lp2."""
+    s = Sdl(template)
+    rm = mtlib.type_id("rModel")
+    keep, setref, info = [0], {}, []
+    objs = s.objects()
+    for k, (oi, name, fields) in enumerate(objs):
+        ref = next((f for f in fields if (s.recs[f][0] & 0xFF) == 0x0B), None)
+        cls, path = s.resref(s.recs[ref]) if ref is not None else (None, None)
+        if k == 0:
+            setref[ref] = (rm, model_path)
+            info.append(dict(object=name, lp2=path, now=model_path))
+        elif keep_lp2 or (path and path.endswith(keep_names)):
+            info.append(dict(object=name, lp2=path, now=path))
+        else:
+            info.append(dict(object=name, lp2=path, now=None))
+            continue
+        keep += [oi] + fields
+    return s.encode(keep, setref), info
+
+
+def sdl_selftest(d):
+    s = Sdl(d)
+    return s.encode() == d
+
+
+# ------------------------------------------------------------------ main
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--stage", default="s112")
+    ap.add_argument("--area", default="aArea_1_08")
+    ap.add_argument("--out", default=GAME_LPC)
+    ap.add_argument("--keep-lp2", action="store_true")
+    ap.add_argument("--raw-lightmaps", action="store_true", help="use LP1's lightmaps as converted (alpha ignored)")
+    ap.add_argument("--lm-gain", type=float, default=1.0,
+                    help="extra factor on baked lightmaps (1.0: LP1 range as is; baked averages then match LP2's)")
+    ap.add_argument("--selftest", action="store_true", help="also round-trip every LP2 model / SDL of the area")
+    a = ap.parse_args()
+
+    arc1 = mtlib.Arc(os.path.join(SRC1, a.stage + ".arc"))
+    scr2 = mtlib.Arc(os.path.join(SRC2, "nativePC", "arcLp2Xml", "autoArc", a.area + "_scr.arc"))
+    man = dict(stage=a.stage, area=a.area, files=[], redirects={})
+
+    if a.selftest:
+        ok = lp1_mod.selftest([os.path.join(SRC2, "nativePC", "arcLp2Xml", "autoArc", a.area + "_scr.arc")])
+        for e in scr2.entries:
+            if e.type == mtlib.type_id("rScheduler"):
+                print("SDL round-trip", e.name, "identical" if sdl_selftest(e.data) else "DIFFERS")
+        man["selftest_models_identical"] = ok
+
+    # 1. model
+    lp1m = next(e for e in arc1.entries if e.type == mtlib.lp1_type_id("rModel"))
+    stage_dir = "lpc\\" + lp1m.name.rsplit("\\", 1)[0]                      # lpc\scr\stage1\s112
+    model_path = "lpc\\" + lp1m.name                                         # lpc\scr\stage1\s112\s112
+    flat_nm, black_mm = stage_dir + "\\lpc_flat_NM", stage_dir + "\\lpc_black_MM"
+    data, rep = lp1_mod.convert(lp1m.data, "lpc\\", flat_nm=flat_nm, black_mm=black_mm)
+    root = os.path.dirname(a.out)                                            # ...\nativePC
+    if not a.raw_lightmaps:
+        # bake LP1's HDR lightmaps (rgb * alpha * range) into LP2-style DXT1 lightmaps; cached per file
+        lp1_tex = {"lpc\\" + e.name: e.data for e in arc1.entries if e.type == mtlib.lp1_type_id("rTexture")}
+        mdl = lp1_mod.Lp2Model(data)
+        baked = {}
+        for t in mdl.textures:
+            if "_LM" not in t.upper() or t not in lp1_tex:
+                continue
+            src = os.path.join(root, t + ".tex")
+            dst_rel = t + "_lpcbake"
+            dst = os.path.join(root, dst_rel + ".tex")
+            if a.lm_gain != 1.0 or not (os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src)):
+                if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
+                    sys.exit("work\\STOP present: stopped before baking %s (re-run to resume)" % t)
+                print("baking", t, "scale %.3f" % lp1_tex_scale(lp1_tex[t]))
+                write(dst, bake_lightmap(open(src, "rb").read(), lp1_tex_scale(lp1_tex[t]) * a.lm_gain))
+            baked[t] = dst_rel
+            man["files"].append(dst_rel + ".tex")
+        mdl.textures = [baked.get(t, t) for t in mdl.textures]
+        mdl.tex_raw = None
+        data = mdl.encode()
+        rep["textures"] = list(mdl.textures)
+        man["baked_lightmaps"] = baked
+    chk = lp1_mod.Lp2Model(data)
+    assert chk.encode() == data and not chk.check(), chk.check()
+    write(os.path.join(root, model_path + ".mod"), data)
+    write(os.path.join(root, flat_nm + ".tex"), flat_normal_tex())
+    write(os.path.join(root, black_mm + ".tex"), black_mask_tex())
+    man["files"] += [model_path + ".mod", flat_nm + ".tex", black_mm + ".tex"]
+    man["model"] = dict(totals=rep["totals"], dropped=dict(rep["dropped"]), warnings=rep["warnings"],
+                        materials=rep["materials"], meshes=rep["meshes"])
+    missing = [t for t in rep["textures"] if not os.path.exists(os.path.join(root, t + ".tex"))]
+    man["missing_textures"] = missing
+
+    # 2. Scr scheduler
+    tpl = next(e for e in scr2.entries if e.type == mtlib.type_id("rScheduler")
+               and e.name.lower() == ("tool\\scheduler\\scr\\%s_scr_windows" % a.area).lower())
+    sdl, info = patch_scr(tpl.data, model_path, a.keep_lp2)
+    sdl_path = "lpc\\%s\\Scr_%s_windows" % (a.stage, a.area)
+    write(os.path.join(root, sdl_path + ".sdl"), sdl)
+    man["files"].append(sdl_path + ".sdl")
+    man["scheduler"] = dict(template=tpl.name, objects=info)
+    s = Sdl(sdl)  # parse back
+    man["scheduler"]["check"] = [(n, s.resref(s.recs[f[0]])[1]) for _, n, f in s.objects()]
+
+    # 3. redirect tables
+    lp2_models = [o["lp2"] for o in info if o["lp2"]]
+    hdr = ["# LPC resource redirects (track B, job 05): LP1 %s scenery in %s. class<TAB>LP2 path<TAB>new path." % (a.stage, a.area),
+           "# Generated by work\\lp1-port\\stage_mod.py. Identity lines (same path twice) force a load from the loose file:",
+           "# the model asks for its textures cache-only (getResource flag 0x80); the DLL turns redirected requests into",
+           "# file loads ((flags & ~0x80) | 0x01)."]
+    common = ["rModel\t%s\t%s" % (model_path, model_path)]
+    common += ["rTexture\t%s\t%s" % (t, t) for t in rep["textures"]]
+    full = hdr + [
+        "rScheduler\ttool\\scheduler\\Scr\\%s_Scr_windows\t%s" % (a.area, sdl_path),
+        "# fallback if the area fetches its scenery model without the scheduler above: LP2 terrain model -> LP1 model",
+        "rModel\t%s\t%s" % (lp2_models[0], model_path),
+    ] + common
+    mini = hdr + ["# minimal: keep LP2's scheduler (all a601 models stay), swap only the main terrain model",
+                  "rModel\t%s\t%s" % (lp2_models[0], model_path)] + common
+    write(os.path.join(a.out, "redirect_visible.txt"), ("\r\n".join(full) + "\r\n").encode())
+    write(os.path.join(a.out, "redirect_visible_min.txt"), ("\r\n".join(mini) + "\r\n").encode())
+    man["redirects"] = {"redirect_visible.txt": len([l for l in full if not l.startswith("#")]),
+                        "redirect_visible_min.txt": len([l for l in mini if not l.startswith("#")])}
+    write(os.path.join(a.out, a.stage, "manifest_mod.json"), json.dumps(man, indent=1).encode())
+    print("model", rep["totals"], "| dropped", dict(rep["dropped"]), "| missing textures", missing)
+    print("scheduler", man["scheduler"]["check"])
+    print("redirects", man["redirects"])
+
+
+if __name__ == "__main__":
+    main()
