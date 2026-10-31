@@ -2,6 +2,12 @@
 
 > **Update 18:00: offline missions work.** Campaign → **Connection Type** → switch "System Link" to **Offline** → **Create Game** (Episode/Chapter/Difficulty/AI players) → **Start Game** → "Begin the Mission?" **Yes**. Episode 1 Chapter 0 (prologue) loaded and played fine with our DLL: full 32:9 width, English subtitles. The gameplay camera hook fired: `camera: gameplay FOV blend, game default 45.000`. So the "blocker" below was wrong; the System Link message only appears because Create Game defaults to System Link. Gameplay testing is possible today.
 >
+> **Update 18:15: FOV verified in gameplay.** Prologue gameplay with `FOV=60`: the gameplay camera (`uPlanetCamera`, vtable `0x0138DAD8`) runs at `fov 60.000` (game default 45) with `aspect 3.5556`. Cutscene cameras (`uEventMotionCamera`) keep their own FOV, as intended. The HUD stays in the centered 16:9 area.
+>
+> **Update 18:10: "benchmarks don't work" / Chapter 1 crash = a missing game file, not the DLL.** The game stopped with `Fatal error. Failed open file. …\nativePC\arcXmlTmpPC\variable\aArea_1_01_v.arc 2` (2 = file not found). **`aArea_1_01_v.arc` is missing from both `game\LP2` and the Steam install.** Recon-02 took it from Steam, apparently moving rather than copying it; the only copy was in `source-files\LP2\` (valid ARC v8, original timestamp). `game\LP2` was copied from Steam after that, so it lacked the file too. I restored it into `game\LP2` from `source-files` (hash-identical). After that, benchmark Test B and the prologue → Chapter 1 handover run without errors. **The Steam install itself still lacks the file.** We don't touch `D:\Steam`, so Chris should run Steam → Lost Planet 2 → Properties → Installed Files → *Verify integrity of game files*. Other area names without a `_v.arc` (ST_1–8, BLOODY_00–02, ONLINE_13/14, TUTOREAL_76) don't ship one at all, so they aren't a problem.
+>
+> New diagnostic (built, installed with the next install): the DLL logs every file the game fails to open (`file not found: …` in `LPC.log`), to catch any other missing data (Chris wondered whether some weather effects are missing).
+>
 > Also: "the game won't boot" (Chris, after the report) was a false alarm. Nothing had started it since the 17:50 reinstall (no `LPC.log` yet, no crash in Windows' event log). Started directly from `game\LP2\LP2DX11.exe`, it boots fine. A Steam shortcut or `Launcher.exe` starts the original Steam copy without our DLL.
 
 Date: 2026-10-30. Source: `work\dll\`. Commits: one per step (`0f8556a` … `1c3735b`). Track B (OSF) is in `notes\osf.md`.

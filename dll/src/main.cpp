@@ -52,7 +52,7 @@ static bool ExeMatches(DWORD* ts, DWORD* soi) {
 static DWORD WINAPI LateThread(void*) {
     Sleep(8000);  // systems exist by then; log what the game decided
     LogGameState();
-    for (int i = 0; i < 24; i++) {  // two minutes of camera samples (FOV / aspect handling)
+    for (int i = 0; i < 360; i++) {  // 30 minutes of camera samples every 5 s (FOV / aspect handling)
         CameraSample();
         Sleep(5000);
     }
@@ -86,6 +86,7 @@ static void Init() {
     LanguageInstall();
     WindowInstall();
     CameraInstall();
+    FilesInstall();
     CloseHandle(CreateThread(nullptr, 0, LateThread, nullptr, 0, nullptr));
     Log("init done");
 }
