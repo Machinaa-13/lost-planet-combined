@@ -236,3 +236,23 @@ The stage tables list **37 stage entries** (Mission00–11), each with its own `
 - The LP2 Ghidra project was not opened, and the game was not started. Only the LP1 Ghidra project was used, read-only through `probe_lp1.py`.
 - Scratch is in `work\scratch\lp1port\`.
 - `work\structure\lp1\dti.csv` was left untouched. Its `type_id` column should be regenerated with `mtlib.lp1_type_id` (or replaced by `lp1-port\lp1_type_ids.csv`), and `structure.md` §6 "same MtDTI scheme" needs the hash caveat.
+
+## 9. In-game result (main session, 2026-10-30 19:18)
+
+**LP1 textures render on LP2 surfaces.** All 40 colour textures of the playable prologue map were replaced with converted LP1 Stage112 textures; the game loaded every one (`lp1: … ok`), with no crash and no error box. Screenshot (Capcom imagery, kept outside git): `notes\lp1-texture-test.png`. The surfaces look striped and mis-scaled, as expected: LP1 textures on LP2 geometry with LP2's texture coordinates. This proves the TEX conversion and the runtime redirect route; it says nothing yet about geometry.
+
+What it took (answers to §8):
+- **Q2, do models fetch textures through `getResource`?** Yes. Every scenery texture arrives as `rTexture scr\AreaN\…` through `0x0049FE10`, requested by the model as it loads.
+- **Q4, are loose files picked up?** Not by default. `getResource` flag **0x80 = look only in what is already loaded** (archives); if the resource isn't cached, it returns null without touching the disk. 0x01 = load from file now, 0x02 = load in the background (code at the end of `0x0049FE10`). Models ask for textures with 0x80, so the first test failed 40/40. **Redirects must clear 0x80 and set 0x01** (`LoadFlags()` in `work\dll\src\lp1_redirect.cpp`); after that the loose `nativePC\lpc\…\*.tex` files load.
+- **The prologue's playable part is `aArea_1_08`, and it is built on the Episode 6 map `scr\Area6\a601`**, not 1-01. `redirect_texture_test.txt` (a101) was right for 1-01 but never reached in the prologue. For testing on a fresh profile, target `a601`.
+- New `LPC.ini [LP1Test]` keys for testing: `LogRequests=N` + `LogFilter=<substring>` (logs what goes through `getResource`), `PatternPrefix` + `PatternPool` (swap every `_BM-` texture under a prefix for a pool of LP1 textures). All are off by default (commented out in Chris's `LPC.ini`).
+
+Not answered yet: Q1, Q3, Q5–Q7 (texture format word, BVHC layout, required rScrList types, path parameters, SBC vs Havok for walking). They are next for the MOD/SBC writer work.
+
+**Correction for WC:** LP1 type IDs are not CRC32 (MT19937-based, see the teammate's finding). `work\structure\lp1\dti.csv` `type_id` is wrong for name-derived IDs; use `work\lp1-port\lp1_type_ids.csv`. `notes\structure.md` §6 should be read with that in mind.
+
+### Checklist for Chris (texture test)
+1. In `game\LP2\LPC.ini` under `[LP1Test]`, remove the `;` in front of `PatternPrefix=` and `PatternPool=`.
+2. Start the game → Campaign → Connection Type: Offline → Create Game → Start Game → Begin the Mission: Yes. Wait for the prologue cutscene to end.
+3. You should see: the ground and rock walls covered in LP1's snow/rock textures, striped and oddly scaled (expected).
+4. Put the `;` back afterwards; the game looks normal again.

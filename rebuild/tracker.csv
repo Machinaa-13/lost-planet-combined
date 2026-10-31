@@ -3,14 +3,14 @@ uCtrlCamera,0x008dcd50,FUN_008dcd50,43,24,0,logic,todo,,
 uCtrlCamera,0x008dcea0,uCtrlCamera::Quake::getDTI,6,0,0,trivial,skip,,
 uCtrlCamera,0x008dceb0,FUN_008dceb0,72,2,2,logic,todo,,
 uCtrlCamera,0x008dcf00,uCtrlCamera::QuakeControl::getDTI,6,0,0,trivial,skip,,
-uCtrlCamera,0x008dcf10,FUN_008dcf10,150,1,0,logic,todo,,
+uCtrlCamera,0x008dcf10,FUN_008dcf10,150,1,0,logic,rebuilt,dll/src/game/ctrl_camera.cpp,rebuilt as MotionCameraControl::GetParentMatrix; 0 samples so far (not called in the recorded play); needs a session where it runs
 uCtrlCamera,0x008dd0b0,uCtrlCamera::Quake::dtor,45,0,2,trivial,skip,,
 uCtrlCamera,0x008dd0e0,uCtrlCamera::QuakeControl::dtor,30,0,2,trivial,skip,,
-uCtrlCamera,0x008dd100,FUN_008dd100,27,5,0,logic,todo,,
-uCtrlCamera,0x008dd170,FUN_008dd170,128,4,0,logic,rebuilt,dll/src/game/ctrl_camera.cpp,"1 samples, 0 mismatches; needs a 2nd situation (have: none)"
+uCtrlCamera,0x008dd100,FUN_008dd100,27,5,0,logic,rebuilt,dll/src/game/ctrl_camera.cpp,rebuilt as IsHumanSubtype010D; 0 samples so far (not called in the recorded play); needs a session where it runs
+uCtrlCamera,0x008dd170,FUN_008dd170,128,4,0,logic,rebuilt,dll/src/game/ctrl_camera.cpp,"rebuilt as ChangePos::Start; 1 samples, 0 mismatches; needs a 2nd situation (have: none)"
 uCtrlCamera,0x008dd1f0,FUN_008dd1f0,239,5,0,logic,todo,,
-uCtrlCamera,0x008dd2e0,FUN_008dd2e0,101,2,0,logic,rebuilt,dll/src/game/ctrl_camera.cpp,"2 samples, 0 mismatches; needs a 2nd situation (have: none)"
-uCtrlCamera,0x008dd400,FUN_008dd400,96,3,0,logic,verified,dll/src/game/ctrl_camera.cpp,"7371 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
+uCtrlCamera,0x008dd2e0,FUN_008dd2e0,101,2,0,logic,rebuilt,dll/src/game/ctrl_camera.cpp,"rebuilt as QuakeControl::Reset; 2 samples, 0 mismatches; needs a 2nd situation (have: none)"
+uCtrlCamera,0x008dd400,FUN_008dd400,96,3,0,logic,verified,dll/src/game/ctrl_camera.cpp,"rebuilt as QuakeControl::AnyActive; 7371 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
 uCtrlCamera,0x008dd500,FUN_008dd500,307,1,0,logic,todo,,
 uCtrlCamera,0x008dd640,uCtrlCamera::CenterAdjust::getDTI,6,0,0,trivial,skip,,
 uCtrlCamera,0x008dd650,FUN_008dd650,324,1,2,logic,todo,,
@@ -20,26 +20,26 @@ uCtrlCamera,0x008dd930,uCtrlCamera::CenterAdjust::CenterAdjust,366,2,1,logic,tod
 uCtrlCamera,0x008ddaa0,uCtrlCamera::SightControl::getDTI,6,0,0,trivial,skip,,
 uCtrlCamera,0x008ddab0,FUN_008ddab0,987,2,2,logic,todo,,
 uCtrlCamera,0x008de010,FUN_008de010,185,1,0,logic,todo,,
-uCtrlCamera,0x008de0d0,FUN_008de0d0,58,1,0,logic,verified,dll/src/game/ctrl_camera.cpp,"7186 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
+uCtrlCamera,0x008de0d0,FUN_008de0d0,58,1,0,logic,verified,dll/src/game/ctrl_camera.cpp,"rebuilt as Blend::Set; 7186 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
 uCtrlCamera,0x008de150,FUN_008de150,216,1,0,logic,todo,,
-uCtrlCamera,0x008de350,FUN_008de350,46,4,0,logic,verified,dll/src/game/ctrl_camera.cpp,"21471 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
-uCtrlCamera,0x008de380,FUN_008de380,45,2,0,logic,verified,dll/src/game/ctrl_camera.cpp,"12661 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
+uCtrlCamera,0x008de350,FUN_008de350,46,4,0,logic,verified,dll/src/game/ctrl_camera.cpp,"rebuilt as GetControlledModel; 21471 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
+uCtrlCamera,0x008de380,FUN_008de380,45,2,0,logic,verified,dll/src/game/ctrl_camera.cpp,"rebuilt as IsHumanGroup3Special; 12661 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
 uCtrlCamera,0x008de410,FUN_008de410,735,1,3,logic,todo,,
 uCtrlCamera,0x008de740,FUN_008de740,498,1,2,logic,todo,,
 uCtrlCamera,0x008dea50,FUN_008dea50,53,1,0,logic,todo,,
-uCtrlCamera,0x008dea90,FUN_008dea90,183,1,0,logic,verified,dll/src/game/ctrl_camera.cpp,"7371 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
-uCtrlCamera,0x008deb50,FUN_008deb50,225,15,0,logic,verified,dll/src/game/ctrl_camera.cpp,"21661 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
-uCtrlCamera,0x008dec90,FUN_008dec90,109,4,0,logic,rebuilt,dll/src/game/ctrl_camera.cpp,"1021 samples, 0 mismatches; needs a 2nd situation (have: vs-m14)"
+uCtrlCamera,0x008dea90,FUN_008dea90,183,1,0,logic,verified,dll/src/game/ctrl_camera.cpp,"rebuilt as VsCameraTimer; 7371 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
+uCtrlCamera,0x008deb50,FUN_008deb50,225,15,0,logic,verified,dll/src/game/ctrl_camera.cpp,"rebuilt as SetCameraLook; 21661 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
+uCtrlCamera,0x008dec90,FUN_008dec90,109,4,0,logic,rebuilt,dll/src/game/ctrl_camera.cpp,"rebuilt as GetModelJoint; 1021 samples, 0 mismatches; needs a 2nd situation (have: vs-m14)"
 uCtrlCamera,0x008ded00,uCtrlCamera::MotionCameraControl::getDTI,6,0,0,trivial,skip,,
 uCtrlCamera,0x008dedb0,FUN_008dedb0,163,2,1,logic,todo,,
 uCtrlCamera,0x008dee80,uCtrlCamera::ChangePos::ChangePos,222,1,0,logic,todo,,
 uCtrlCamera,0x008def60,uCtrlCamera::ChangePos::getDTI,6,0,0,trivial,skip,,
 uCtrlCamera,0x008def70,uCtrlCamera::QuakeControl::QuakeControl,160,2,3,logic,todo,,
-uCtrlCamera,0x008df040,FUN_008df040,96,2,0,logic,verified,dll/src/game/ctrl_camera.cpp,"7378 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
-uCtrlCamera,0x008df0a0,FUN_008df0a0,93,3,0,logic,rebuilt,dll/src/game/ctrl_camera.cpp,"14 samples, 0 mismatches; needs a 2nd situation (have: foot-m1)"
-uCtrlCamera,0x008df100,FUN_008df100,93,3,0,logic,verified,dll/src/game/ctrl_camera.cpp,"7386 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
-uCtrlCamera,0x008df160,FUN_008df160,93,3,0,logic,rebuilt,dll/src/game/ctrl_camera.cpp,"32 samples, 0 mismatches; needs a 2nd situation (have: foot-m1)"
-uCtrlCamera,0x008df1c0,FUN_008df1c0,93,6,0,logic,verified,dll/src/game/ctrl_camera.cpp,"11359 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14"
+uCtrlCamera,0x008df040,FUN_008df040,96,2,0,logic,verified,dll/src/game/ctrl_camera.cpp,"rebuilt as Param::Get56; 7378 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
+uCtrlCamera,0x008df0a0,FUN_008df0a0,93,3,0,logic,rebuilt,dll/src/game/ctrl_camera.cpp,"rebuilt as Param::Get58; 14 samples, 0 mismatches; needs a 2nd situation (have: foot-m1)"
+uCtrlCamera,0x008df100,FUN_008df100,93,3,0,logic,verified,dll/src/game/ctrl_camera.cpp,"rebuilt as Param::Get38; 7386 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
+uCtrlCamera,0x008df160,FUN_008df160,93,3,0,logic,rebuilt,dll/src/game/ctrl_camera.cpp,"rebuilt as Param::Get40; 32 samples, 0 mismatches; needs a 2nd situation (have: foot-m1)"
+uCtrlCamera,0x008df1c0,FUN_008df1c0,93,6,0,logic,verified,dll/src/game/ctrl_camera.cpp,"rebuilt as Param::Get44; 11359 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14"
 uCtrlCamera,0x008df280,uCtrlCamera::ChangePos::MyDTI::newInstance,24,0,2,trivial,skip,,
 uCtrlCamera,0x008df2a0,uCtrlCamera::Quake::MyDTI::newInstance,126,0,2,trivial,skip,,
 uCtrlCamera,0x008df320,uCtrlCamera::QuakeControl::MyDTI::newInstance,27,0,2,trivial,skip,,
@@ -82,7 +82,7 @@ uCtrlCamera,0x008e57a0,uCtrlCamera::getDTI,6,0,0,trivial,skip,,
 uCtrlCamera,0x008e57b0,uCtrlCamera::vfunc_13,172,0,1,logic,todo,,
 uCtrlCamera,0x008e5860,uCtrlCamera::vfunc_05,192,0,2,logic,todo,,
 uCtrlCamera,0x008e5920,uCtrlCamera::vfunc_08,180,0,3,logic,todo,,
-uCtrlCamera,0x008e5df0,FUN_008e5df0,61,2,0,logic,verified,dll/src/game/ctrl_camera.cpp,"7372 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
+uCtrlCamera,0x008e5df0,FUN_008e5df0,61,2,0,logic,verified,dll/src/game/ctrl_camera.cpp,"rebuilt as IsModelGroup20; 7372 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16"
 uCtrlCamera,0x008e6680,FUN_008e6680,171,4,0,logic,todo,,
 uCtrlCamera,0x008e6730,FUN_008e6730,717,1,1,logic,todo,,
 uCtrlCamera,0x008e6a00,FUN_008e6a00,666,2,2,logic,todo,,
