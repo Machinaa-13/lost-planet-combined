@@ -37,6 +37,8 @@ STEPS = [
     # steps 2 + 3 applied together: singleton globals, MtDTI/MtProperty types, core API names and signatures
     ("apply_globals", lambda: ghidra("ApplyGlobals.java", st("core_api.tsv"), st("singletons.csv"), os.path.join(FM, "dti.csv"),
                                      st("globals-report.txt"), write=True)),
+    # step 4: reads the exe directly (no Ghidra); also maps source-files\LP2\aArea_1_01_v (read-only)
+    ("type_ids", lambda: py("type_ids.py")),
 ]
 
 
