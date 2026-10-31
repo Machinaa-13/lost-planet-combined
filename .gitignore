@@ -2,7 +2,7 @@
 source-files/
 ghidra-projects/
 ghirdra-projects/
-tools/
+/tools/
 *.exe
 *.dll
 *.arc
