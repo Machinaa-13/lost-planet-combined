@@ -308,10 +308,10 @@ address,kind,namespace,name,confidence,evidence
 0x004a4c00,function,rAIWayPointGraph,vfunc_09,high,vtable slot 9 of rAIWayPointGraph
 0x004a5470,function,rAIWayPointGraph,createProperty,high,vtable slot 3 of rAIWayPointGraph
 0x004a5530,function,cArea,getDTI,high,"mov eax, &cArea::DTI; ret"
-0x004a5580,function,cArea,dtor,medium,vtable slot 0 of cArea
-0x004a5610,function,cArea,vfunc_08,medium,vtable slot 8 of cArea
-0x004a5640,function,cArea,vfunc_05,medium,vtable slot 5 of cArea
-0x004a5770,function,cArea,createProperty,medium,vtable slot 3 of cArea
+0x004a5580,function,cArea,dtor,high,vtable slot 0 of cArea
+0x004a5610,function,cArea,vfunc_08,high,vtable slot 8 of cArea
+0x004a5640,function,cArea,vfunc_05,high,vtable slot 5 of cArea
+0x004a5770,function,cArea,createProperty,high,vtable slot 3 of cArea
 0x004a5920,function,rArchive,getDTI,high,"mov eax, &rArchive::DTI; ret"
 0x004a5930,function,rArchive,vfunc_06,high,vtable slot 6 of rArchive
 0x004a5950,function,rArchive::CompressStream,getDTI,high,"mov eax, &rArchive::CompressStream::DTI; ret"
@@ -1911,7 +1911,7 @@ address,kind,namespace,name,confidence,evidence
 0x00736f20,function,cAINavPathTrace,dtor,high,vtable slot 0 of cAINavPathTrace
 0x00736f50,function,cAINavMultiPathTrace,getDTI,high,"mov eax, &cAINavMultiPathTrace::DTI; ret"
 0x00736f70,function,cAINavMultiPathTrace::PathList,getDTI,high,"mov eax, &cAINavMultiPathTrace::PathList::DTI; ret"
-0x00736f80,function,cAINavMultiPathTrace::PathList,dtor,medium,vtable slot 0 of cAINavMultiPathTrace::PathList
+0x00736f80,function,cAINavMultiPathTrace::PathList,dtor,high,vtable slot 0 of cAINavMultiPathTrace::PathList
 0x00736fc0,function,cAIWayPathTrace,getDTI,high,"mov eax, &cAIWayPathTrace::DTI; ret"
 0x00736fd0,function,cAIPathTrace,shared_736fd0,medium,"shared by 2 classes (cAINavMultiPathTrace, cAIPathTrace), slots 7,8"
 0x00736fe0,function,cAIWayPathTrace,dtor,high,vtable slot 0 of cAIWayPathTrace
@@ -3336,24 +3336,24 @@ address,kind,namespace,name,confidence,evidence
 0x00877020,function,sVibMgr,dtor,high,vtable slot 0 of sVibMgr
 0x00877050,function,sVibMgr,vfunc_06,high,vtable slot 6 of sVibMgr
 0x00877240,function,sVibMgr::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x00878170,function,aLost2,vfunc_05,medium,vtable slot 5 of aLost2
+0x00878170,function,aLost2,vfunc_05,high,vtable slot 5 of aLost2
 0x008781a0,function,cArea,createProperty,medium,"shared by 3 classes (aColorBar, aGrid, aLost2), slots 3"
-0x008781b0,function,aMenu,vfunc_05,medium,vtable slot 5 of aMenu
-0x008781e0,function,aFlow,vfunc_05,medium,vtable slot 5 of aFlow
+0x008781b0,function,aMenu,vfunc_05,high,vtable slot 5 of aMenu
+0x008781e0,function,aFlow,vfunc_05,high,vtable slot 5 of aFlow
 0x00878210,function,cArea,vfunc_07,medium,"shared by 2 classes (aFlow, aMenu), slots 7"
 0x00878500,function,aLost2::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00878560,function,aMenu::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008785a0,function,aFlow::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x008785e0,function,aLost2,dtor,medium,vtable slot 0 of aLost2
-0x00878750,function,aMenu,dtor,medium,vtable slot 0 of aMenu
-0x00878790,function,aMenu,vfunc_06,medium,vtable slot 6 of aMenu
-0x008787d0,function,aFlow,dtor,medium,vtable slot 0 of aFlow
-0x00878810,function,aFlow,vfunc_06,medium,vtable slot 6 of aFlow
-0x00878870,function,cArea,vfunc_08,medium,"shared by 2 classes (aFlow, aMenu), slots 8"
-0x008788a0,function,aLost2,vfunc_08,medium,vtable slot 8 of aLost2
-0x00878fa0,function,cArea,vfunc_11,medium,"shared by 14 classes (aAreaEpisodeBase, aEpisode_1, aEpisode_2, aEpisode_3...), slots 11"
-0x00879860,function,cArea,vfunc_14,medium,"shared by 14 classes (aAreaEpisodeBase, aEpisode_1, aEpisode_2, aEpisode_3...), slots 14"
-0x00879fc0,function,cArea,vfunc_13,medium,"shared by 2 classes (aArea_TUTOREAL_01, aEpisode_TUTOREAL), slots 13"
+0x008785e0,function,aLost2,dtor,high,vtable slot 0 of aLost2
+0x00878750,function,aMenu,dtor,high,vtable slot 0 of aMenu
+0x00878790,function,aMenu,vfunc_06,high,vtable slot 6 of aMenu
+0x008787d0,function,aFlow,dtor,high,vtable slot 0 of aFlow
+0x00878810,function,aFlow,vfunc_06,high,vtable slot 6 of aFlow
+0x00878870,function,cArea,vfunc_08,medium,"shared by 3 classes (aFlow, aLobby, aMenu), slots 8"
+0x008788a0,function,aLost2,vfunc_08,high,vtable slot 8 of aLost2
+0x00878fa0,function,aAreaEpisodeBase,vfunc_11,high,vtable slot 11 of aAreaEpisodeBase
+0x00879860,function,aAreaEpisodeBase,vfunc_14,high,vtable slot 14 of aAreaEpisodeBase
+0x00879fc0,function,aArea_TUTOREAL_01,vfunc_13,high,vtable slot 13 of aArea_TUTOREAL_01
 0x00879fd0,function,aArea_TUTOREAL_02,vfunc_13,high,vtable slot 13 of aArea_TUTOREAL_02
 0x00879fe0,function,aArea_TUTOREAL_03,vfunc_13,high,vtable slot 13 of aArea_TUTOREAL_03
 0x00879ff0,function,aArea_TUTOREAL_04,vfunc_13,high,vtable slot 13 of aArea_TUTOREAL_04
@@ -3428,7 +3428,7 @@ address,kind,namespace,name,confidence,evidence
 0x0087a440,function,aArea_TUTOREAL_73,vfunc_13,high,vtable slot 13 of aArea_TUTOREAL_73
 0x0087a450,function,aArea_TUTOREAL_74,vfunc_13,high,vtable slot 13 of aArea_TUTOREAL_74
 0x0087a460,function,aArea_TUTOREAL_75,vfunc_13,high,vtable slot 13 of aArea_TUTOREAL_75
-0x0087a470,function,cArea,vfunc_13,medium,"shared by 2 classes (aArea_1_00PROLOGUE, aEpisode_1), slots 13"
+0x0087a470,function,aArea_1_00PROLOGUE,vfunc_13,high,vtable slot 13 of aArea_1_00PROLOGUE
 0x0087a480,function,aArea_1_01,vfunc_13,high,vtable slot 13 of aArea_1_01
 0x0087a490,function,aArea_1_02,vfunc_13,high,vtable slot 13 of aArea_1_02
 0x0087a4a0,function,aArea_1_03,vfunc_13,high,vtable slot 13 of aArea_1_03
@@ -3441,9 +3441,9 @@ address,kind,namespace,name,confidence,evidence
 0x0087a510,function,aArea_1_10,vfunc_13,high,vtable slot 13 of aArea_1_10
 0x0087a520,function,aArea_1_11,vfunc_13,high,vtable slot 13 of aArea_1_11
 0x0087a530,function,aArea_1_12,vfunc_13,high,vtable slot 13 of aArea_1_12
-0x0087a540,function,cArea,vfunc_13,medium,"shared by 3 classes (aArea_1_14, aArea_BE_1, aEpisode_BE), slots 13"
+0x0087a540,function,aAreaEpisodeBase,vfunc_13,medium,"shared by 2 classes (aArea_1_14, aArea_BE_1), slots 13"
 0x0087a550,function,aArea_1_99EPILOGUE,vfunc_13,high,vtable slot 13 of aArea_1_99EPILOGUE
-0x0087a560,function,cArea,vfunc_13,medium,"shared by 2 classes (aArea_2_00PROLOGUE, aEpisode_2), slots 13"
+0x0087a560,function,aArea_2_00PROLOGUE,vfunc_13,high,vtable slot 13 of aArea_2_00PROLOGUE
 0x0087a570,function,aArea_2_01,vfunc_13,high,vtable slot 13 of aArea_2_01
 0x0087a580,function,aArea_2_02,vfunc_13,high,vtable slot 13 of aArea_2_02
 0x0087a590,function,aArea_2_03,vfunc_13,high,vtable slot 13 of aArea_2_03
@@ -3455,14 +3455,14 @@ address,kind,namespace,name,confidence,evidence
 0x0087a5f0,function,aArea_2_14,vfunc_13,high,vtable slot 13 of aArea_2_14
 0x0087a600,function,aArea_2_18,vfunc_13,high,vtable slot 13 of aArea_2_18
 0x0087a610,function,aArea_2_99EPILOGUE,vfunc_13,high,vtable slot 13 of aArea_2_99EPILOGUE
-0x0087a620,function,cArea,vfunc_13,medium,"shared by 2 classes (aArea_3_00PROLOGUE, aEpisode_3), slots 13"
+0x0087a620,function,aArea_3_00PROLOGUE,vfunc_13,high,vtable slot 13 of aArea_3_00PROLOGUE
 0x0087a630,function,aArea_3_01,vfunc_13,high,vtable slot 13 of aArea_3_01
 0x0087a640,function,aArea_3_02,vfunc_13,high,vtable slot 13 of aArea_3_02
 0x0087a650,function,aArea_3_03,vfunc_13,high,vtable slot 13 of aArea_3_03
 0x0087a660,function,aArea_3_04,vfunc_13,high,vtable slot 13 of aArea_3_04
 0x0087a670,function,aArea_3_05,vfunc_13,high,vtable slot 13 of aArea_3_05
 0x0087a680,function,aArea_3_99EPILOGUE,vfunc_13,high,vtable slot 13 of aArea_3_99EPILOGUE
-0x0087a690,function,cArea,vfunc_13,medium,"shared by 2 classes (aArea_4_00PROLOGUE, aEpisode_4), slots 13"
+0x0087a690,function,aArea_4_00PROLOGUE,vfunc_13,high,vtable slot 13 of aArea_4_00PROLOGUE
 0x0087a6a0,function,aArea_4_01,vfunc_13,high,vtable slot 13 of aArea_4_01
 0x0087a6b0,function,aArea_4_02,vfunc_13,high,vtable slot 13 of aArea_4_02
 0x0087a6c0,function,aArea_4_03,vfunc_13,high,vtable slot 13 of aArea_4_03
@@ -3476,14 +3476,14 @@ address,kind,namespace,name,confidence,evidence
 0x0087a740,function,aArea_4_12,vfunc_13,high,vtable slot 13 of aArea_4_12
 0x0087a750,function,aArea_4_13,vfunc_13,high,vtable slot 13 of aArea_4_13
 0x0087a760,function,aArea_4_99EPILOGUE,vfunc_13,high,vtable slot 13 of aArea_4_99EPILOGUE
-0x0087a770,function,cArea,vfunc_13,medium,"shared by 2 classes (aArea_5_00PROLOGUE, aEpisode_5), slots 13"
+0x0087a770,function,aArea_5_00PROLOGUE,vfunc_13,high,vtable slot 13 of aArea_5_00PROLOGUE
 0x0087a780,function,aArea_5_01,vfunc_13,high,vtable slot 13 of aArea_5_01
 0x0087a790,function,aArea_5_02,vfunc_13,high,vtable slot 13 of aArea_5_02
 0x0087a7a0,function,aArea_5_03,vfunc_13,high,vtable slot 13 of aArea_5_03
 0x0087a7b0,function,aArea_5_05,vfunc_13,high,vtable slot 13 of aArea_5_05
 0x0087a7c0,function,aAreaEpisodeBase,vfunc_13,medium,"shared by 2 classes (aArea_5_04, aArea_5_06), slots 13"
 0x0087a7d0,function,aArea_5_99EPILOGUE,vfunc_13,high,vtable slot 13 of aArea_5_99EPILOGUE
-0x0087a7e0,function,cArea,vfunc_13,medium,"shared by 2 classes (aArea_6_00PROLOGUE, aEpisode_6), slots 13"
+0x0087a7e0,function,aArea_6_00PROLOGUE,vfunc_13,high,vtable slot 13 of aArea_6_00PROLOGUE
 0x0087a7f0,function,aArea_6_01,vfunc_13,high,vtable slot 13 of aArea_6_01
 0x0087a800,function,aArea_6_02,vfunc_13,high,vtable slot 13 of aArea_6_02
 0x0087a810,function,aArea_6_03,vfunc_13,high,vtable slot 13 of aArea_6_03
@@ -3513,8 +3513,8 @@ address,kind,namespace,name,confidence,evidence
 0x0087a990,function,aArea_6_27,vfunc_13,high,vtable slot 13 of aArea_6_27
 0x0087a9a0,function,aArea_6_28,vfunc_13,high,vtable slot 13 of aArea_6_28
 0x0087a9b0,function,aArea_6_99EPILOGUE,vfunc_13,high,vtable slot 13 of aArea_6_99EPILOGUE
-0x0087a9c0,function,cArea,vfunc_13,medium,"shared by 2 classes (aArea_OP_1, aEpisode_OP), slots 13"
-0x0087a9d0,function,cArea,vfunc_13,medium,"shared by 2 classes (aArea_ST_1, aEpisode_ST), slots 13"
+0x0087a9c0,function,aArea_OP_1,vfunc_13,high,vtable slot 13 of aArea_OP_1
+0x0087a9d0,function,aArea_ST_1,vfunc_13,high,vtable slot 13 of aArea_ST_1
 0x0087a9e0,function,aArea_ST_2,vfunc_13,high,vtable slot 13 of aArea_ST_2
 0x0087a9f0,function,aArea_ST_3,vfunc_13,high,vtable slot 13 of aArea_ST_3
 0x0087aa00,function,aArea_ST_4,vfunc_13,high,vtable slot 13 of aArea_ST_4
@@ -3522,8 +3522,8 @@ address,kind,namespace,name,confidence,evidence
 0x0087aa20,function,aArea_ST_6,vfunc_13,high,vtable slot 13 of aArea_ST_6
 0x0087aa30,function,aArea_ST_7,vfunc_13,high,vtable slot 13 of aArea_ST_7
 0x0087aa40,function,aArea_ST_8,vfunc_13,high,vtable slot 13 of aArea_ST_8
-0x0087aa50,function,cArea,vfunc_13,medium,"shared by 3 classes (aArea_EN_1, aArea_ST_9, aEpisode_EN), slots 13"
-0x0087aa60,function,cArea,vfunc_13,medium,"shared by 2 classes (aArea_ONLINE_00, aEpisode_ONLINE), slots 13"
+0x0087aa50,function,aAreaEpisodeBase,vfunc_13,medium,"shared by 2 classes (aArea_EN_1, aArea_ST_9), slots 13"
+0x0087aa60,function,aArea_ONLINE_00,vfunc_13,high,vtable slot 13 of aArea_ONLINE_00
 0x0087aa70,function,aArea_ONLINE_01,vfunc_13,high,vtable slot 13 of aArea_ONLINE_01
 0x0087aa80,function,aArea_ONLINE_02,vfunc_13,high,vtable slot 13 of aArea_ONLINE_02
 0x0087aa90,function,aAreaEpisodeBase,vfunc_13,medium,"shared by 2 classes (aArea_ONLINE_03, aArea_ONLINE_04), slots 13"
@@ -3539,17 +3539,17 @@ address,kind,namespace,name,confidence,evidence
 0x0087ab30,function,aArea_ONLINE_17,vfunc_13,high,vtable slot 13 of aArea_ONLINE_17
 0x0087ab40,function,aArea_ONLINE_18,vfunc_13,high,vtable slot 13 of aArea_ONLINE_18
 0x0087ab50,function,aArea_ONLINE_19,vfunc_13,high,vtable slot 13 of aArea_ONLINE_19
-0x0087ab60,function,cArea,vfunc_13,medium,"shared by 2 classes (aArea_BLOODY_00, aEpisode_BLOODY), slots 13"
+0x0087ab60,function,aArea_BLOODY_00,vfunc_13,high,vtable slot 13 of aArea_BLOODY_00
 0x0087ab70,function,aArea_BLOODY_01,vfunc_13,high,vtable slot 13 of aArea_BLOODY_01
 0x0087ab80,function,aArea_BLOODY_02,vfunc_13,high,vtable slot 13 of aArea_BLOODY_02
 0x0087ab90,function,aArea_BLOODY_03,vfunc_13,high,vtable slot 13 of aArea_BLOODY_03
 0x0087aba0,function,aArea_BLOODY_04,vfunc_13,high,vtable slot 13 of aArea_BLOODY_04
 0x0087abb0,function,aArea_BLOODY_05,vfunc_13,high,vtable slot 13 of aArea_BLOODY_05
 0x0087abc0,function,aAreaEpisodeBase,aAreaEpisodeBase,high,called by newInstance with this=new block
-0x0087b580,function,cArea,vfunc_05,medium,"shared by 14 classes (aAreaEpisodeBase, aEpisode_1, aEpisode_2, aEpisode_3...), slots 5"
+0x0087b580,function,aAreaEpisodeBase,vfunc_05,high,vtable slot 5 of aAreaEpisodeBase
 0x0087b8c0,function,aAreaEpisodeBase,vfunc_07,high,vtable slot 7 of aAreaEpisodeBase
 0x0087c340,function,aAreaEpisodeBase,vfunc_08,high,vtable slot 8 of aAreaEpisodeBase
-0x0087ce50,function,cArea,createProperty,medium,"shared by 14 classes (aAreaEpisodeBase, aEpisode_1, aEpisode_2, aEpisode_3...), slots 3"
+0x0087ce50,function,aAreaEpisodeBase,createProperty,high,vtable slot 3 of aAreaEpisodeBase
 0x0087cf10,function,aArea_TUTOREAL_01,getDTI,high,"mov eax, &aArea_TUTOREAL_01::DTI; ret"
 0x0087cf20,function,aArea_TUTOREAL_02,getDTI,high,"mov eax, &aArea_TUTOREAL_02::DTI; ret"
 0x0087cf30,function,aArea_TUTOREAL_03,getDTI,high,"mov eax, &aArea_TUTOREAL_03::DTI; ret"
@@ -3661,7 +3661,7 @@ address,kind,namespace,name,confidence,evidence
 0x0087d5d0,function,aArea_2_15,getDTI,high,"mov eax, &aArea_2_15::DTI; ret"
 0x0087d5e0,function,aArea_2_16,getDTI,high,"mov eax, &aArea_2_16::DTI; ret"
 0x0087d5f0,function,aArea_2_17,getDTI,high,"mov eax, &aArea_2_17::DTI; ret"
-0x0087d600,function,cArea,vfunc_07,medium,"shared by 36 classes (aArea_1_13, aArea_2_03, aArea_2_05, aArea_2_06...), slots 7"
+0x0087d600,function,aAreaEpisodeBase,vfunc_07,medium,"shared by 35 classes (aArea_1_13, aArea_2_03, aArea_2_05, aArea_2_06...), slots 7"
 0x0087d610,function,aArea_2_18,getDTI,high,"mov eax, &aArea_2_18::DTI; ret"
 0x0087d620,function,aArea_2_99EPILOGUE,getDTI,high,"mov eax, &aArea_2_99EPILOGUE::DTI; ret"
 0x0087d630,function,aArea_3_00PROLOGUE,getDTI,high,"mov eax, &aArea_3_00PROLOGUE::DTI; ret"
@@ -3772,9 +3772,9 @@ address,kind,namespace,name,confidence,evidence
 0x0087dcd0,function,aArea_BE_1,getDTI,high,"mov eax, &aArea_BE_1::DTI; ret"
 0x0087dce0,function,aAreaEpisodeBase::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x0087dd10,function,aAreaEpisodeBase,dtor,high,vtable slot 0 of aAreaEpisodeBase
-0x0087dd40,function,cArea,vfunc_12,medium,"shared by 14 classes (aAreaEpisodeBase, aEpisode_1, aEpisode_2, aEpisode_3...), slots 12"
+0x0087dd40,function,aAreaEpisodeBase,vfunc_12,high,vtable slot 12 of aAreaEpisodeBase
 0x00882860,function,aArea_TUTOREAL_01::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x00882890,function,cArea,dtor,medium,"shared by 2 classes (aArea_TUTOREAL_01, aEpisode_TUTOREAL), slots 0"
+0x00882890,function,aArea_TUTOREAL_01,dtor,high,vtable slot 0 of aArea_TUTOREAL_01
 0x008828c0,function,aArea_TUTOREAL_02::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008828f0,function,aArea_TUTOREAL_02,dtor,high,vtable slot 0 of aArea_TUTOREAL_02
 0x00882920,function,aArea_TUTOREAL_03::MyDTI,newInstance,high,MyDTI vtable slot 1
@@ -3924,7 +3924,7 @@ address,kind,namespace,name,confidence,evidence
 0x00884420,function,aArea_TUTOREAL_75::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00884450,function,aArea_TUTOREAL_75,dtor,high,vtable slot 0 of aArea_TUTOREAL_75
 0x00884480,function,aArea_1_00PROLOGUE::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x008844b0,function,cArea,dtor,medium,"shared by 2 classes (aArea_1_00PROLOGUE, aEpisode_1), slots 0"
+0x008844b0,function,aArea_1_00PROLOGUE,dtor,high,vtable slot 0 of aArea_1_00PROLOGUE
 0x008844e0,function,aArea_1_01::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00884510,function,aArea_1_01,dtor,high,vtable slot 0 of aArea_1_01
 0x00884540,function,aArea_1_02::MyDTI,newInstance,high,MyDTI vtable slot 1
@@ -3956,7 +3956,7 @@ address,kind,namespace,name,confidence,evidence
 0x00884a20,function,aArea_1_99EPILOGUE::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00884a50,function,aArea_1_99EPILOGUE,dtor,high,vtable slot 0 of aArea_1_99EPILOGUE
 0x00884a80,function,aArea_2_00PROLOGUE::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x00884ab0,function,cArea,dtor,medium,"shared by 2 classes (aArea_2_00PROLOGUE, aEpisode_2), slots 0"
+0x00884ab0,function,aArea_2_00PROLOGUE,dtor,high,vtable slot 0 of aArea_2_00PROLOGUE
 0x00884ae0,function,aArea_2_01::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00884b10,function,aArea_2_01,dtor,high,vtable slot 0 of aArea_2_01
 0x00884b40,function,aArea_2_02::MyDTI,newInstance,high,MyDTI vtable slot 1
@@ -3996,7 +3996,7 @@ address,kind,namespace,name,confidence,evidence
 0x008851a0,function,aArea_2_99EPILOGUE::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008851d0,function,aArea_2_99EPILOGUE,dtor,high,vtable slot 0 of aArea_2_99EPILOGUE
 0x00885200,function,aArea_3_00PROLOGUE::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x00885230,function,cArea,dtor,medium,"shared by 2 classes (aArea_3_00PROLOGUE, aEpisode_3), slots 0"
+0x00885230,function,aArea_3_00PROLOGUE,dtor,high,vtable slot 0 of aArea_3_00PROLOGUE
 0x00885260,function,aArea_3_01::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00885290,function,aArea_3_01,dtor,high,vtable slot 0 of aArea_3_01
 0x008852c0,function,aArea_3_02::MyDTI,newInstance,high,MyDTI vtable slot 1
@@ -4014,7 +4014,7 @@ address,kind,namespace,name,confidence,evidence
 0x00885500,function,aArea_3_99EPILOGUE::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00885530,function,aArea_3_99EPILOGUE,dtor,high,vtable slot 0 of aArea_3_99EPILOGUE
 0x00885560,function,aArea_4_00PROLOGUE::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x00885590,function,cArea,dtor,medium,"shared by 2 classes (aArea_4_00PROLOGUE, aEpisode_4), slots 0"
+0x00885590,function,aArea_4_00PROLOGUE,dtor,high,vtable slot 0 of aArea_4_00PROLOGUE
 0x008855c0,function,aArea_4_01::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008855f0,function,aArea_4_01,dtor,high,vtable slot 0 of aArea_4_01
 0x00885620,function,aArea_4_02::MyDTI,newInstance,high,MyDTI vtable slot 1
@@ -4048,7 +4048,7 @@ address,kind,namespace,name,confidence,evidence
 0x00885b60,function,aArea_4_99EPILOGUE::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00885b90,function,aArea_4_99EPILOGUE,dtor,high,vtable slot 0 of aArea_4_99EPILOGUE
 0x00885bc0,function,aArea_5_00PROLOGUE::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x00885bf0,function,cArea,dtor,medium,"shared by 2 classes (aArea_5_00PROLOGUE, aEpisode_5), slots 0"
+0x00885bf0,function,aArea_5_00PROLOGUE,dtor,high,vtable slot 0 of aArea_5_00PROLOGUE
 0x00885c20,function,aArea_5_01::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00885c50,function,aArea_5_01,dtor,high,vtable slot 0 of aArea_5_01
 0x00885c80,function,aArea_5_02::MyDTI,newInstance,high,MyDTI vtable slot 1
@@ -4064,7 +4064,7 @@ address,kind,namespace,name,confidence,evidence
 0x00885e60,function,aArea_5_99EPILOGUE::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00885e90,function,aArea_5_99EPILOGUE,dtor,high,vtable slot 0 of aArea_5_99EPILOGUE
 0x00885ec0,function,aArea_6_00PROLOGUE::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x00885ef0,function,cArea,dtor,medium,"shared by 2 classes (aArea_6_00PROLOGUE, aEpisode_6), slots 0"
+0x00885ef0,function,aArea_6_00PROLOGUE,dtor,high,vtable slot 0 of aArea_6_00PROLOGUE
 0x00885f20,function,aArea_6_01::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00885f50,function,aArea_6_01,dtor,high,vtable slot 0 of aArea_6_01
 0x00885f80,function,aArea_6_02::MyDTI,newInstance,high,MyDTI vtable slot 1
@@ -4124,11 +4124,11 @@ address,kind,namespace,name,confidence,evidence
 0x008869a0,function,aArea_6_99EPILOGUE::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008869d0,function,aArea_6_99EPILOGUE,dtor,high,vtable slot 0 of aArea_6_99EPILOGUE
 0x00886a00,function,aArea_OP_1::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x00886a30,function,cArea,dtor,medium,"shared by 2 classes (aArea_OP_1, aEpisode_OP), slots 0"
+0x00886a30,function,aArea_OP_1,dtor,high,vtable slot 0 of aArea_OP_1
 0x00886a60,function,aArea_EN_1::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x00886a90,function,cArea,dtor,medium,"shared by 2 classes (aArea_EN_1, aEpisode_EN), slots 0"
+0x00886a90,function,aArea_EN_1,dtor,high,vtable slot 0 of aArea_EN_1
 0x00886ac0,function,aArea_ST_1::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x00886af0,function,cArea,dtor,medium,"shared by 2 classes (aArea_ST_1, aEpisode_ST), slots 0"
+0x00886af0,function,aArea_ST_1,dtor,high,vtable slot 0 of aArea_ST_1
 0x00886b20,function,aArea_ST_2::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00886b50,function,aArea_ST_2,dtor,high,vtable slot 0 of aArea_ST_2
 0x00886b80,function,aArea_ST_3::MyDTI,newInstance,high,MyDTI vtable slot 1
@@ -4146,7 +4146,7 @@ address,kind,namespace,name,confidence,evidence
 0x00886dc0,function,aArea_ST_9::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00886df0,function,aArea_ST_9,dtor,high,vtable slot 0 of aArea_ST_9
 0x00886e20,function,aArea_ONLINE_00::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x00886e50,function,cArea,dtor,medium,"shared by 2 classes (aArea_ONLINE_00, aEpisode_ONLINE), slots 0"
+0x00886e50,function,aArea_ONLINE_00,dtor,high,vtable slot 0 of aArea_ONLINE_00
 0x00886e80,function,aArea_ONLINE_01::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00886eb0,function,aArea_ONLINE_01,dtor,high,vtable slot 0 of aArea_ONLINE_01
 0x00886ee0,function,aArea_ONLINE_02::MyDTI,newInstance,high,MyDTI vtable slot 1
@@ -4184,7 +4184,7 @@ address,kind,namespace,name,confidence,evidence
 0x00887540,function,aArea_ONLINE_19::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00887570,function,aArea_ONLINE_19,dtor,high,vtable slot 0 of aArea_ONLINE_19
 0x008875a0,function,aArea_BLOODY_00::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x008875d0,function,cArea,dtor,medium,"shared by 2 classes (aArea_BLOODY_00, aEpisode_BLOODY), slots 0"
+0x008875d0,function,aArea_BLOODY_00,dtor,high,vtable slot 0 of aArea_BLOODY_00
 0x00887600,function,aArea_BLOODY_01::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x00887630,function,aArea_BLOODY_01,dtor,high,vtable slot 0 of aArea_BLOODY_01
 0x00887660,function,aArea_BLOODY_02::MyDTI,newInstance,high,MyDTI vtable slot 1
@@ -4196,12 +4196,12 @@ address,kind,namespace,name,confidence,evidence
 0x00887780,function,aArea_BLOODY_05::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008877b0,function,aArea_BLOODY_05,dtor,high,vtable slot 0 of aArea_BLOODY_05
 0x008877e0,function,aArea_BE_1::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x00887810,function,cArea,dtor,medium,"shared by 2 classes (aArea_BE_1, aEpisode_BE), slots 0"
+0x00887810,function,aArea_BE_1,dtor,high,vtable slot 0 of aArea_BE_1
 0x00887840,function,aAreaEpisodeBase,vfunc_06,high,vtable slot 6 of aAreaEpisodeBase
 0x00888870,function,aArea_3_07,vfunc_06,high,vtable slot 6 of aArea_3_07
-0x00888a50,function,cArea,vfunc_06,medium,"shared by 2 classes (aArea_1_00PROLOGUE, aEpisode_1), slots 6"
-0x00888ad0,function,cArea,vfunc_07,medium,"shared by 2 classes (aArea_1_00PROLOGUE, aEpisode_1), slots 7"
-0x00888b60,function,cArea,vfunc_08,medium,"shared by 2 classes (aArea_1_00PROLOGUE, aEpisode_1), slots 8"
+0x00888a50,function,aArea_1_00PROLOGUE,vfunc_06,high,vtable slot 6 of aArea_1_00PROLOGUE
+0x00888ad0,function,aArea_1_00PROLOGUE,vfunc_07,high,vtable slot 7 of aArea_1_00PROLOGUE
+0x00888b60,function,aArea_1_00PROLOGUE,vfunc_08,high,vtable slot 8 of aArea_1_00PROLOGUE
 0x00888b80,function,aArea_1_01,vfunc_07,high,vtable slot 7 of aArea_1_01
 0x00888d30,function,aArea_1_02,vfunc_07,high,vtable slot 7 of aArea_1_02
 0x00888e50,function,aArea_1_03,vfunc_06,high,vtable slot 6 of aArea_1_03
@@ -4222,7 +4222,7 @@ address,kind,namespace,name,confidence,evidence
 0x0088ad20,function,aArea_1_11,vfunc_07,high,vtable slot 7 of aArea_1_11
 0x0088ae50,function,aArea_1_12,vfunc_07,high,vtable slot 7 of aArea_1_12
 0x0088b100,function,aArea_1_01,vfunc_06,high,vtable slot 6 of aArea_1_01
-0x0088b2a0,function,cArea,vfunc_07,medium,"shared by 2 classes (aArea_2_00PROLOGUE, aEpisode_2), slots 7"
+0x0088b2a0,function,aArea_2_00PROLOGUE,vfunc_07,high,vtable slot 7 of aArea_2_00PROLOGUE
 0x0088b330,function,aArea_2_01,vfunc_06,high,vtable slot 6 of aArea_2_01
 0x0088b370,function,aArea_2_01,vfunc_07,high,vtable slot 7 of aArea_2_01
 0x0088b410,function,aArea_2_01,vfunc_08,high,vtable slot 8 of aArea_2_01
@@ -4237,8 +4237,8 @@ address,kind,namespace,name,confidence,evidence
 0x0088bc70,function,aArea_2_99EPILOGUE,vfunc_07,high,vtable slot 7 of aArea_2_99EPILOGUE
 0x0088bd20,function,aArea_2_04,vfunc_07,high,vtable slot 7 of aArea_2_04
 0x0088c090,function,aArea_2_13,vfunc_07,high,vtable slot 7 of aArea_2_13
-0x0088c3d0,function,cArea,vfunc_06,medium,"shared by 2 classes (aArea_3_00PROLOGUE, aEpisode_3), slots 6"
-0x0088c460,function,cArea,vfunc_07,medium,"shared by 2 classes (aArea_3_00PROLOGUE, aEpisode_3), slots 7"
+0x0088c3d0,function,aArea_3_00PROLOGUE,vfunc_06,high,vtable slot 6 of aArea_3_00PROLOGUE
+0x0088c460,function,aArea_3_00PROLOGUE,vfunc_07,high,vtable slot 7 of aArea_3_00PROLOGUE
 0x0088c4f0,function,aArea_3_01,vfunc_06,high,vtable slot 6 of aArea_3_01
 0x0088c5e0,function,aArea_3_01,vfunc_07,high,vtable slot 7 of aArea_3_01
 0x0088c870,function,aArea_3_02,vfunc_06,high,vtable slot 6 of aArea_3_02
@@ -4250,8 +4250,8 @@ address,kind,namespace,name,confidence,evidence
 0x0088cc50,function,aArea_3_05,vfunc_07,high,vtable slot 7 of aArea_3_05
 0x0088cd30,function,aArea_3_99EPILOGUE,vfunc_07,high,vtable slot 7 of aArea_3_99EPILOGUE
 0x0088cde0,function,aArea_3_04,vfunc_07,high,vtable slot 7 of aArea_3_04
-0x0088d3b0,function,cArea,vfunc_06,medium,"shared by 2 classes (aArea_4_00PROLOGUE, aEpisode_4), slots 6"
-0x0088d410,function,cArea,vfunc_07,medium,"shared by 2 classes (aArea_4_00PROLOGUE, aEpisode_4), slots 7"
+0x0088d3b0,function,aArea_4_00PROLOGUE,vfunc_06,high,vtable slot 6 of aArea_4_00PROLOGUE
+0x0088d410,function,aArea_4_00PROLOGUE,vfunc_07,high,vtable slot 7 of aArea_4_00PROLOGUE
 0x0088d530,function,aArea_4_01,vfunc_07,high,vtable slot 7 of aArea_4_01
 0x0088d710,function,aAreaEpisodeBase,vfunc_06,medium,"shared by 3 classes (aArea_2_02, aArea_4_02, aArea_4_03), slots 6"
 0x0088d730,function,aArea_4_02,vfunc_07,high,vtable slot 7 of aArea_4_02
@@ -4270,8 +4270,8 @@ address,kind,namespace,name,confidence,evidence
 0x0088e290,function,aArea_4_99EPILOGUE,vfunc_07,high,vtable slot 7 of aArea_4_99EPILOGUE
 0x0088e340,function,aArea_4_07,vfunc_07,high,vtable slot 7 of aArea_4_07
 0x0088e5d0,function,aArea_4_12,vfunc_07,high,vtable slot 7 of aArea_4_12
-0x0088e920,function,cArea,vfunc_06,medium,"shared by 5 classes (aArea_2_00PROLOGUE, aArea_5_00PROLOGUE, aArea_6_25, aEpisode_2...), slots 6"
-0x0088e970,function,cArea,vfunc_07,medium,"shared by 2 classes (aArea_5_00PROLOGUE, aEpisode_5), slots 7"
+0x0088e920,function,aAreaEpisodeBase,vfunc_06,medium,"shared by 3 classes (aArea_2_00PROLOGUE, aArea_5_00PROLOGUE, aArea_6_25), slots 6"
+0x0088e970,function,aArea_5_00PROLOGUE,vfunc_07,high,vtable slot 7 of aArea_5_00PROLOGUE
 0x0088ea00,function,aArea_5_01,vfunc_06,high,vtable slot 6 of aArea_5_01
 0x0088eaf0,function,aAreaEpisodeBase,vfunc_06,medium,"shared by 2 classes (aArea_5_02, aArea_5_03), slots 6"
 0x0088eb80,function,aArea_5_04,vfunc_06,high,vtable slot 6 of aArea_5_04
@@ -4284,8 +4284,8 @@ address,kind,namespace,name,confidence,evidence
 0x0088fd30,function,aArea_5_03,vfunc_07,high,vtable slot 7 of aArea_5_03
 0x00890270,function,aArea_5_04,vfunc_07,high,vtable slot 7 of aArea_5_04
 0x008908f0,function,aArea_5_05,vfunc_07,high,vtable slot 7 of aArea_5_05
-0x00891620,function,cArea,vfunc_06,medium,"shared by 2 classes (aArea_6_00PROLOGUE, aEpisode_6), slots 6"
-0x00891670,function,cArea,vfunc_07,medium,"shared by 2 classes (aArea_6_00PROLOGUE, aEpisode_6), slots 7"
+0x00891620,function,aArea_6_00PROLOGUE,vfunc_06,high,vtable slot 6 of aArea_6_00PROLOGUE
+0x00891670,function,aArea_6_00PROLOGUE,vfunc_07,high,vtable slot 7 of aArea_6_00PROLOGUE
 0x00891700,function,aArea_6_01,vfunc_06,high,vtable slot 6 of aArea_6_01
 0x00891730,function,aArea_6_01,vfunc_08,high,vtable slot 8 of aArea_6_01
 0x00891750,function,aArea_6_02,vfunc_06,high,vtable slot 6 of aArea_6_02
@@ -4326,7 +4326,7 @@ address,kind,namespace,name,confidence,evidence
 0x00894060,function,aArea_6_23,vfunc_07,high,vtable slot 7 of aArea_6_23
 0x008940f0,function,aArea_6_24,vfunc_06,high,vtable slot 6 of aArea_6_24
 0x00894140,function,aArea_6_24,vfunc_07,high,vtable slot 7 of aArea_6_24
-0x008941d0,function,cArea,vfunc_08,medium,"shared by 141 classes (aArea_1_01, aArea_1_02, aArea_1_03, aArea_1_04...), slots 8"
+0x008941d0,function,aAreaEpisodeBase,vfunc_08,medium,"shared by 132 classes (aArea_1_01, aArea_1_02, aArea_1_03, aArea_1_04...), slots 8"
 0x008941e0,function,aArea_6_25,vfunc_07,high,vtable slot 7 of aArea_6_25
 0x00894270,function,aArea_6_26,vfunc_06,high,vtable slot 6 of aArea_6_26
 0x008942c0,function,aArea_6_26,vfunc_07,high,vtable slot 7 of aArea_6_26
@@ -4337,15 +4337,15 @@ address,kind,namespace,name,confidence,evidence
 0x00894650,function,aArea_6_01,vfunc_07,high,vtable slot 7 of aArea_6_01
 0x00894830,function,aArea_6_04,vfunc_06,high,vtable slot 6 of aArea_6_04
 0x00894860,function,aArea_6_07,vfunc_06,high,vtable slot 6 of aArea_6_07
-0x008948f0,function,cArea,vfunc_06,medium,"shared by 2 classes (aArea_BE_1, aEpisode_BE), slots 6"
-0x00894940,function,cArea,vfunc_07,medium,"shared by 2 classes (aArea_BE_1, aEpisode_BE), slots 7"
-0x008949b0,function,cArea,vfunc_08,medium,"shared by 2 classes (aArea_BE_1, aEpisode_BE), slots 8"
-0x008949f0,function,cArea,vfunc_06,medium,"shared by 2 classes (aArea_BLOODY_00, aEpisode_BLOODY), slots 6"
-0x00894a40,function,cArea,vfunc_07,medium,"shared by 2 classes (aArea_BLOODY_00, aEpisode_BLOODY), slots 7"
-0x00894af0,function,cArea,vfunc_06,medium,"shared by 2 classes (aArea_EN_1, aEpisode_EN), slots 6"
-0x00894ba0,function,cArea,vfunc_07,medium,"shared by 2 classes (aArea_EN_1, aEpisode_EN), slots 7"
-0x00894c30,function,cArea,vfunc_08,medium,"shared by 2 classes (aArea_EN_1, aEpisode_EN), slots 8"
-0x00895100,function,cArea,vfunc_07,medium,"shared by 2 classes (aArea_ONLINE_00, aEpisode_ONLINE), slots 7"
+0x008948f0,function,aArea_BE_1,vfunc_06,high,vtable slot 6 of aArea_BE_1
+0x00894940,function,aArea_BE_1,vfunc_07,high,vtable slot 7 of aArea_BE_1
+0x008949b0,function,aArea_BE_1,vfunc_08,high,vtable slot 8 of aArea_BE_1
+0x008949f0,function,aArea_BLOODY_00,vfunc_06,high,vtable slot 6 of aArea_BLOODY_00
+0x00894a40,function,aArea_BLOODY_00,vfunc_07,high,vtable slot 7 of aArea_BLOODY_00
+0x00894af0,function,aArea_EN_1,vfunc_06,high,vtable slot 6 of aArea_EN_1
+0x00894ba0,function,aArea_EN_1,vfunc_07,high,vtable slot 7 of aArea_EN_1
+0x00894c30,function,aArea_EN_1,vfunc_08,high,vtable slot 8 of aArea_EN_1
+0x00895100,function,aArea_ONLINE_00,vfunc_07,high,vtable slot 7 of aArea_ONLINE_00
 0x008951f0,function,aArea_ONLINE_01,vfunc_07,high,vtable slot 7 of aArea_ONLINE_01
 0x008952e0,function,aArea_ONLINE_02,vfunc_07,high,vtable slot 7 of aArea_ONLINE_02
 0x008953d0,function,aArea_ONLINE_03,vfunc_07,high,vtable slot 7 of aArea_ONLINE_03
@@ -4362,15 +4362,15 @@ address,kind,namespace,name,confidence,evidence
 0x00896030,function,aArea_ONLINE_12,vfunc_06,high,vtable slot 6 of aArea_ONLINE_12
 0x008962f0,function,aArea_ONLINE_12,vfunc_07,high,vtable slot 7 of aArea_ONLINE_12
 0x00897370,function,aArea_ONLINE_06,vfunc_06,high,vtable slot 6 of aArea_ONLINE_06
-0x00897950,function,cArea,vfunc_07,medium,"shared by 2 classes (aArea_OP_1, aEpisode_OP), slots 7"
+0x00897950,function,aArea_OP_1,vfunc_07,high,vtable slot 7 of aArea_OP_1
 0x00897a80,function,aArea_ST_9,vfunc_06,high,vtable slot 6 of aArea_ST_9
 0x008984d0,function,aArea_ST_9,vfunc_07,high,vtable slot 7 of aArea_ST_9
 0x00899100,function,aArea_ST_9,vfunc_08,high,vtable slot 8 of aArea_ST_9
 0x008992d0,function,aArea_ST_9,createProperty,high,vtable slot 3 of aArea_ST_9
-0x00899420,function,cArea,vfunc_07,medium,"shared by 68 classes (aArea_TUTOREAL_01, aArea_TUTOREAL_02, aArea_TUTOREAL_03, aArea_TUTOREAL_04...), slots 7"
-0x00899440,function,cArea,vfunc_06,medium,"shared by 27 classes (aArea_TUTOREAL_01, aArea_TUTOREAL_02, aArea_TUTOREAL_03, aArea_TUTOREAL_04...), slots 6"
+0x00899420,function,aAreaEpisodeBase,vfunc_07,medium,"shared by 67 classes (aArea_TUTOREAL_01, aArea_TUTOREAL_02, aArea_TUTOREAL_03, aArea_TUTOREAL_04...), slots 7"
+0x00899440,function,aAreaEpisodeBase,vfunc_06,medium,"shared by 26 classes (aArea_TUTOREAL_01, aArea_TUTOREAL_02, aArea_TUTOREAL_03, aArea_TUTOREAL_04...), slots 6"
 0x00899460,function,aAreaEpisodeBase,vfunc_07,medium,"shared by 3 classes (aArea_TUTOREAL_18, aArea_TUTOREAL_19, aArea_TUTOREAL_20), slots 7"
-0x008994c0,function,cArea,vfunc_08,medium,"shared by 28 classes (aArea_TUTOREAL_01, aArea_TUTOREAL_02, aArea_TUTOREAL_03, aArea_TUTOREAL_04...), slots 8"
+0x008994c0,function,aAreaEpisodeBase,vfunc_08,medium,"shared by 27 classes (aArea_TUTOREAL_01, aArea_TUTOREAL_02, aArea_TUTOREAL_03, aArea_TUTOREAL_04...), slots 8"
 0x008994e0,function,aAreaEpisodeBase,vfunc_06,medium,"shared by 2 classes (aArea_TUTOREAL_27, aArea_TUTOREAL_28), slots 6"
 0x00899550,function,aAreaEpisodeBase,vfunc_08,medium,"shared by 2 classes (aArea_TUTOREAL_27, aArea_TUTOREAL_28), slots 8"
 0x008995c0,function,aArea_TUTOREAL_29,vfunc_06,high,vtable slot 6 of aArea_TUTOREAL_29
@@ -4385,7 +4385,7 @@ address,kind,namespace,name,confidence,evidence
 0x00899800,function,aArea_TUTOREAL_46,vfunc_07,high,vtable slot 7 of aArea_TUTOREAL_46
 0x00899870,function,aAreaEpisodeBase,vfunc_06,medium,"shared by 8 classes (aArea_TUTOREAL_32, aArea_TUTOREAL_33, aArea_TUTOREAL_37, aArea_TUTOREAL_38...), slots 6"
 0x008998d0,function,aAreaEpisodeBase,vfunc_08,medium,"shared by 8 classes (aArea_TUTOREAL_32, aArea_TUTOREAL_33, aArea_TUTOREAL_37, aArea_TUTOREAL_38...), slots 8"
-0x00899930,function,cArea,vfunc_06,medium,"shared by 71 classes (aArea_1_02, aArea_1_04, aArea_1_05, aArea_1_06...), slots 6"
+0x00899930,function,aAreaEpisodeBase,vfunc_06,medium,"shared by 68 classes (aArea_1_02, aArea_1_04, aArea_1_05, aArea_1_06...), slots 6"
 0x00899940,function,aAreaEpisodeBase,vfunc_08,medium,"shared by 33 classes (aArea_TUTOREAL_31, aArea_TUTOREAL_34, aArea_TUTOREAL_36, aArea_TUTOREAL_39...), slots 8"
 0x00899960,function,aAreaEpisodeBase,vfunc_06,medium,"shared by 25 classes (aArea_TUTOREAL_51, aArea_TUTOREAL_52, aArea_TUTOREAL_53, aArea_TUTOREAL_54...), slots 6"
 0x00899ba0,function,aBattle,getDTI,high,"mov eax, &aBattle::DTI; ret"
@@ -4396,11 +4396,11 @@ address,kind,namespace,name,confidence,evidence
 0x00899f40,function,aBattle,vfunc_06,high,vtable slot 6 of aBattle
 0x0089a0c0,function,aBattleInfluenceLobby,getDTI,high,"mov eax, &aBattleInfluenceLobby::DTI; ret"
 0x0089a0d0,function,aLobby,getDTI,high,"mov eax, &aLobby::DTI; ret"
-0x0089a150,function,cArea,vfunc_05,medium,"shared by 2 classes (aBattleInfluenceLobby, aLobby), slots 5"
-0x0089a180,function,cArea,vfunc_06,medium,"shared by 2 classes (aBattleInfluenceLobby, aLobby), slots 6"
+0x0089a150,function,aBattleInfluenceLobby,vfunc_05,high,vtable slot 5 of aBattleInfluenceLobby
+0x0089a180,function,aBattleInfluenceLobby,vfunc_06,high,vtable slot 6 of aBattleInfluenceLobby
 0x0089a430,function,aBattleInfluenceLobby::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x0089a490,function,cArea,dtor,medium,"shared by 2 classes (aBattleInfluenceLobby, aLobby), slots 0"
-0x0089a4c0,function,cArea,vfunc_07,medium,"shared by 2 classes (aBattleInfluenceLobby, aLobby), slots 7"
+0x0089a490,function,aBattleInfluenceLobby,dtor,high,vtable slot 0 of aBattleInfluenceLobby
+0x0089a4c0,function,aBattleInfluenceLobby,vfunc_07,high,vtable slot 7 of aBattleInfluenceLobby
 0x0089a640,function,aBattleInfluenceMatch,getDTI,high,"mov eax, &aBattleInfluenceMatch::DTI; ret"
 0x0089a650,function,aBattleInfluenceMatch,vfunc_05,high,vtable slot 5 of aBattleInfluenceMatch
 0x0089a680,function,aBattleInfluenceMatch,vfunc_06,high,vtable slot 6 of aBattleInfluenceMatch
@@ -4524,7 +4524,7 @@ address,kind,namespace,name,confidence,evidence
 0x008a0a40,function,aDownload,dtor,high,vtable slot 0 of aDownload
 0x008a0a80,function,aDownload,vfunc_07,high,vtable slot 7 of aDownload
 0x008a0c00,function,aEpisodeBase,getDTI,high,"mov eax, &aEpisodeBase::DTI; ret"
-0x008a0c10,function,cArea,vfunc_05,medium,"shared by 2 classes (aEpisodeBase, aGame), slots 5"
+0x008a0c10,function,aEpisodeBase,vfunc_05,high,vtable slot 5 of aEpisodeBase
 0x008a1230,function,aEpisode_2,getDTI,high,"mov eax, &aEpisode_2::DTI; ret"
 0x008a1240,function,aEpisode_5,getDTI,high,"mov eax, &aEpisode_5::DTI; ret"
 0x008a1250,function,aEpisode_BLOODY,getDTI,high,"mov eax, &aEpisode_BLOODY::DTI; ret"
@@ -4534,30 +4534,31 @@ address,kind,namespace,name,confidence,evidence
 0x008a1290,function,aGame,getDTI,high,"mov eax, &aGame::DTI; ret"
 0x008a12a0,function,aEpisode_BE,getDTI,high,"mov eax, &aEpisode_BE::DTI; ret"
 0x008a1350,function,aEpisodeBase::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x008a13a0,function,cArea,vfunc_06,medium,"shared by 2 classes (aEpisodeBase, aGame), slots 6"
-0x008a14e0,function,cArea,vfunc_08,medium,"shared by 2 classes (aEpisodeBase, aGame), slots 8"
+0x008a13a0,function,aEpisodeBase,vfunc_06,high,vtable slot 6 of aEpisodeBase
+0x008a14e0,function,aEpisodeBase,vfunc_08,high,vtable slot 8 of aEpisodeBase
 0x008a1690,function,aEpisode_TUTOREAL::MyDTI,newInstance,high,MyDTI vtable slot 1
+0x008a16f0,function,aEpisode_TUTOREAL,vfunc_07,high,vtable slot 7 of aEpisode_TUTOREAL
 0x008a1710,function,aEpisode_1::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008a1770,function,aEpisode_2::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008a17d0,function,aEpisode_3::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008a1830,function,aEpisode_4::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008a1890,function,aEpisode_5::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x008a18f0,function,cArea,dtor,medium,"shared by 2 classes (aEpisodeBase, aGame), slots 0"
+0x008a18f0,function,aEpisodeBase,dtor,high,vtable slot 0 of aEpisodeBase
 0x008a1920,function,aEpisode_6::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008a1980,function,aEpisode_ONLINE::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008a19e0,function,aEpisode_BLOODY::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x008a1a40,function,aEpisode_TEST,vfunc_08,high,vtable slot 8 of aEpisode_TEST
+0x008a1a40,function,aEpisodeBase,vfunc_08,medium,"shared by 14 classes (aEpisode_1, aEpisode_2, aEpisode_3, aEpisode_4...), slots 8"
 0x008a1a50,function,aEpisode_TEST::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008a1ab0,function,aEpisode_OP::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008a1b10,function,aEpisode_EN::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008a1b70,function,aEpisode_ST::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x008a1bd0,function,aEpisode_TEST,vfunc_06,high,vtable slot 6 of aEpisode_TEST
+0x008a1bd0,function,aEpisodeBase,vfunc_06,medium,"shared by 14 classes (aEpisode_1, aEpisode_2, aEpisode_3, aEpisode_4...), slots 6"
 0x008a1be0,function,aEpisode_BE::MyDTI,newInstance,high,MyDTI vtable slot 1
-0x008a1c40,function,cArea,vfunc_07,medium,"shared by 2 classes (aEpisodeBase, aGame), slots 7"
+0x008a1c40,function,aEpisodeBase,vfunc_07,high,vtable slot 7 of aEpisodeBase
 0x008a1d50,function,aError,getDTI,high,"mov eax, &aError::DTI; ret"
 0x008a1d60,function,aError,vfunc_05,high,vtable slot 5 of aError
 0x008a1d90,function,aError,vfunc_06,high,vtable slot 6 of aError
-0x008a1fa0,function,cArea,vfunc_08,medium,"shared by 12 classes (aBattle, aBattleInfluenceLobby, aBattleRankLobby, aDemo...), slots 8"
+0x008a1fa0,function,cArea,vfunc_08,medium,"shared by 11 classes (aBattle, aBattleInfluenceLobby, aBattleRankLobby, aDemo...), slots 8"
 0x008a2000,function,aError::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008a2050,function,aError,dtor,high,vtable slot 0 of aError
 0x008a2090,function,aError,vfunc_07,high,vtable slot 7 of aError
@@ -4569,7 +4570,12 @@ address,kind,namespace,name,confidence,evidence
 0x008a91f0,function,aEvent,dtor,high,vtable slot 0 of aEvent
 0x008a9220,function,aEvent,vfunc_06,high,vtable slot 6 of aEvent
 0x008aa240,function,aEvent,vfunc_07,high,vtable slot 7 of aEvent
+0x008aaa30,function,aGame,vfunc_05,high,vtable slot 5 of aGame
+0x008aabc0,function,aGame,vfunc_06,high,vtable slot 6 of aGame
+0x008aac10,function,aGame,vfunc_07,high,vtable slot 7 of aGame
+0x008aac30,function,aGame,vfunc_08,high,vtable slot 8 of aGame
 0x008aac60,function,aGame::MyDTI,newInstance,high,MyDTI vtable slot 1
+0x008aacb0,function,aGame,dtor,high,vtable slot 0 of aGame
 0x008aaf30,function,aGameOver,getDTI,high,"mov eax, &aGameOver::DTI; ret"
 0x008aaf40,function,aGameOver,vfunc_05,high,vtable slot 5 of aGameOver
 0x008ab210,function,aGameOver,vfunc_08,high,vtable slot 8 of aGameOver
@@ -4597,7 +4603,11 @@ address,kind,namespace,name,confidence,evidence
 0x008ac5c0,function,aInit,vfunc_07,high,vtable slot 7 of aInit
 0x008ac620,function,aInit::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x008ac640,function,aInit,dtor,high,vtable slot 0 of aInit
+0x008ac680,function,aLobby,vfunc_05,high,vtable slot 5 of aLobby
+0x008ac6b0,function,aLobby,vfunc_06,high,vtable slot 6 of aLobby
 0x008ac950,function,aLobby::MyDTI,newInstance,high,MyDTI vtable slot 1
+0x008ac990,function,aLobby,dtor,high,vtable slot 0 of aLobby
+0x008ac9d0,function,aLobby,vfunc_07,high,vtable slot 7 of aLobby
 0x008ac9e0,function,aLogo,getDTI,high,"mov eax, &aLogo::DTI; ret"
 0x008ac9f0,function,aLogo,vfunc_06,high,vtable slot 6 of aLogo
 0x008ace70,function,aLogo,vfunc_08,high,vtable slot 8 of aLogo
@@ -21847,6 +21857,25 @@ address,kind,namespace,name,confidence,evidence
 0x00fffed0,function,cNetActAk,vfunc_07,high,vtable slot 7 of cNetActAk
 0x00ffff00,function,cNetActHm,getDTI,high,"mov eax, &cNetActHm::DTI; ret"
 0x00ffff10,function,cNetActHm::MyDTI,newInstance,high,MyDTI vtable slot 1
+0x00ffff40,function,cNetActHm,vfunc_10,high,vtable slot 10 of cNetActHm
+0x01000860,function,cNetActHm,vfunc_45,high,vtable slot 45 of cNetActHm
+0x010008c0,function,cNetActHm,vfunc_54,high,vtable slot 54 of cNetActHm
+0x01000940,function,cNetActHm,vfunc_46,high,vtable slot 46 of cNetActHm
+0x01000be0,function,cNetActHm,vfunc_55,high,vtable slot 55 of cNetActHm
+0x01000dd0,function,cNetActHm,vfunc_47,high,vtable slot 47 of cNetActHm
+0x01000e60,function,cNetActHm,vfunc_56,high,vtable slot 56 of cNetActHm
+0x01000f00,function,cNetActHm,vfunc_48,high,vtable slot 48 of cNetActHm
+0x01000f60,function,cNetActHm,vfunc_57,high,vtable slot 57 of cNetActHm
+0x01000fd0,function,cNetActHm,vfunc_49,high,vtable slot 49 of cNetActHm
+0x01001060,function,cNetActHm,vfunc_58,high,vtable slot 58 of cNetActHm
+0x01001190,function,cNetActHm,vfunc_50,high,vtable slot 50 of cNetActHm
+0x010012f0,function,cNetActHm,vfunc_59,high,vtable slot 59 of cNetActHm
+0x010014b0,function,cNetActHm,vfunc_52,high,vtable slot 52 of cNetActHm
+0x010014e0,function,cNetActHm,vfunc_61,high,vtable slot 61 of cNetActHm
+0x01001520,function,cNetActHm,vfunc_53,high,vtable slot 53 of cNetActHm
+0x01001640,function,cNetActHm,vfunc_62,high,vtable slot 62 of cNetActHm
+0x010016d0,function,cNetActHm,vfunc_05,high,vtable slot 5 of cNetActHm
+0x010017c0,function,cNetActHm,vfunc_07,high,vtable slot 7 of cNetActHm
 0x010017f0,function,cNetActVs,getDTI,high,"mov eax, &cNetActVs::DTI; ret"
 0x01001800,function,cNetActVs::MyDTI,newInstance,high,MyDTI vtable slot 1
 0x01001830,function,cNetActVs,vfunc_10,high,vtable slot 10 of cNetActVs
@@ -21859,7 +21888,7 @@ address,kind,namespace,name,confidence,evidence
 0x01001960,function,cNetActVs,vfunc_65,high,vtable slot 65 of cNetActVs
 0x01001980,function,cNetActVs,vfunc_66,high,vtable slot 66 of cNetActVs
 0x010019a0,function,cNetActVs,vfunc_67,high,vtable slot 67 of cNetActVs
-0x010019c0,function,cNetAct,shared_10019c0,medium,"shared by 2 classes (cNetAct, cNetActVs), slots 18,49,50,51"
+0x010019c0,function,cNetAct,shared_10019c0,medium,"shared by 3 classes (cNetAct, cNetActHm, cNetActVs), slots 18,49,50,51"
 0x010019d0,function,cNetActVs,vfunc_68,high,vtable slot 68 of cNetActVs
 0x01001a70,function,cNetActVs,vfunc_69,high,vtable slot 69 of cNetActVs
 0x01001a90,function,cNetActVs,vfunc_70,high,vtable slot 70 of cNetActVs
@@ -22559,9 +22588,9 @@ address,kind,namespace,name,confidence,evidence
 0x0137bfa0,label,aLost2::MyDTI,vftable,high,per-class MtDTI vtable
 0x0137bfa8,label,aMenu::MyDTI,vftable,high,per-class MtDTI vtable
 0x0137bfb0,label,aFlow::MyDTI,vftable,high,per-class MtDTI vtable
-0x0137bfb8,label,aLost2,vftable,medium,"class vtable, getDTI at slot 4 (most-refs-of-5)"
-0x0137bfe4,label,aMenu,vftable,medium,"class vtable, getDTI at slot 4 (most-refs-of-15)"
-0x0137c010,label,aFlow,vftable,medium,"class vtable, getDTI at slot 4 (most-refs-of-10)"
+0x0137bfb8,label,aLost2,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x0137bfe4,label,aMenu,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x0137c010,label,aFlow,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x0137c05c,label,aAreaEpisodeBase::MyDTI,vftable,high,per-class MtDTI vtable
 0x0137c064,label,aArea_TUTOREAL_01::MyDTI,vftable,high,per-class MtDTI vtable
 0x0137c06c,label,aArea_TUTOREAL_02::MyDTI,vftable,high,per-class MtDTI vtable
@@ -23045,13 +23074,27 @@ address,kind,namespace,name,confidence,evidence
 0x013855b0,label,aEpisode_EN::MyDTI,vftable,high,per-class MtDTI vtable
 0x013855b8,label,aEpisode_ST::MyDTI,vftable,high,per-class MtDTI vtable
 0x013855c0,label,aEpisode_BE::MyDTI,vftable,high,per-class MtDTI vtable
-0x013855c8,label,aEpisodeBase,vftable,medium,"class vtable, getDTI at slot 4 (most-refs-of-5)"
+0x013855c8,label,aEpisodeBase,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x013855f4,label,aEpisode_TUTOREAL,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x01385620,label,aEpisode_1,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x0138564c,label,aEpisode_2,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x01385678,label,aEpisode_3,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x013856a4,label,aEpisode_4,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x013856d0,label,aEpisode_5,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x013856fc,label,aEpisode_6,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x01385728,label,aEpisode_ONLINE,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x01385754,label,aEpisode_BLOODY,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x01385780,label,aEpisode_TEST,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x013857ac,label,aEpisode_OP,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x013857d8,label,aEpisode_EN,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x01385804,label,aEpisode_ST,vftable,high,"class vtable, getDTI at slot 4 (unique)"
+0x01385830,label,aEpisode_BE,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x01385934,label,aError::MyDTI,vftable,high,per-class MtDTI vtable
 0x0138593c,label,aError,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x01385988,label,aEvent::MyDTI,vftable,high,per-class MtDTI vtable
 0x013859a4,label,aEvent,vftable,high,"class vtable, getDTI at slot 4 (ctor-confirmed)"
 0x013867c4,label,aGame::MyDTI,vftable,high,per-class MtDTI vtable
+0x013867cc,label,aGame,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x01386820,label,aGameOver::MyDTI,vftable,high,per-class MtDTI vtable
 0x01386828,label,aGameOver,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x01386874,label,aGrid::MyDTI,vftable,high,per-class MtDTI vtable
@@ -23061,6 +23104,7 @@ address,kind,namespace,name,confidence,evidence
 0x01386924,label,aInit::MyDTI,vftable,high,per-class MtDTI vtable
 0x0138692c,label,aInit,vftable,high,"class vtable, getDTI at slot 4 (ctor-confirmed)"
 0x01386998,label,aLobby::MyDTI,vftable,high,per-class MtDTI vtable
+0x013869a0,label,aLobby,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x013869ec,label,aLogo::MyDTI,vftable,high,per-class MtDTI vtable
 0x013869f4,label,aLogo,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x01386aa4,label,aMainMenu::MyDTI,vftable,high,per-class MtDTI vtable
@@ -28141,6 +28185,7 @@ address,kind,namespace,name,confidence,evidence
 0x0164db2c,label,cNetActAk::MyDTI,vftable,high,per-class MtDTI vtable
 0x0164db38,label,cNetActAk,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x0164dc18,label,cNetActHm::MyDTI,vftable,high,per-class MtDTI vtable
+0x0164dc20,label,cNetActHm,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x0164dd48,label,cNetActVs::MyDTI,vftable,high,per-class MtDTI vtable
 0x0164dd50,label,cNetActVs,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x0164dedc,label,cNetConnect::MyDTI,vftable,high,per-class MtDTI vtable
@@ -28456,7 +28501,7 @@ address,kind,namespace,name,confidence,evidence
 0x016e15e4,label,rAIWayPointGraph::Node::MyDTI,vftable,high,per-class MtDTI vtable
 0x016e15ec,label,rAIWayPointGraph::Link::MyDTI,vftable,high,per-class MtDTI vtable
 0x016e15f4,label,rAIWayPointGraph::NodeGraph::MyDTI,vftable,high,per-class MtDTI vtable
-0x016e162c,label,cArea,vftable,medium,"class vtable, getDTI at slot 4 (most-refs-of-5)"
+0x016e162c,label,cArea,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x016e1708,label,rArchive,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x016e1740,label,rArchive::MyDTI,vftable,high,per-class MtDTI vtable
 0x016e1748,label,rArchive::CompressStream,vftable,high,"class vtable, getDTI at slot 4 (unique)"
@@ -28982,7 +29027,7 @@ address,kind,namespace,name,confidence,evidence
 0x016ee000,label,cAINavMultiPathTrace,vftable,high,"class vtable, getDTI at slot 4 (ctor-confirmed)"
 0x016ee050,label,cAINavMultiPathTrace::MyDTI,vftable,high,per-class MtDTI vtable
 0x016ee06c,label,cAINavMultiPathTrace::TracePointEx::MyDTI,vftable,high,per-class MtDTI vtable
-0x016ee074,label,cAINavMultiPathTrace::PathList,vftable,medium,"class vtable, getDTI at slot 4 (most-refs-of-2)"
+0x016ee074,label,cAINavMultiPathTrace::PathList,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x016ee088,label,cAINavMultiPathTrace::PathList::MyDTI,vftable,high,per-class MtDTI vtable
 0x016ee090,label,cAIWayPathTrace,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x016ee0dc,label,cAIWayPathTrace::MyDTI,vftable,high,per-class MtDTI vtable
@@ -29315,7 +29360,6 @@ address,kind,namespace,name,confidence,evidence
 0x016f7ae4,label,MtGeomMinkowskiDiff::MyDTI,vftable,high,per-class MtDTI vtable
 0x016f7af0,label,MtGeomMinkowskiDiffLiner,vftable,high,"class vtable, getDTI at slot 4 (unique)"
 0x016f7bb4,label,MtGeomMinkowskiDiffLiner::MyDTI,vftable,high,per-class MtDTI vtable
-0x018505e4,label,cNetActHm,vftable,medium,"class vtable, getDTI at slot 0 (most-refs-of-2)"
 0x01851c60,label,cShaderArea,DTI,high,MtDTI static object (ctor call at 0x01303c65)
 0x01851c80,label,cShaderParam,DTI,high,MtDTI static object (ctor call at 0x01303c98)
 0x01851ca0,label,cShaderObject,DTI,high,MtDTI static object (ctor call at 0x01303c35)

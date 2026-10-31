@@ -104,6 +104,11 @@ public class ScanDTI extends GhidraScript {
                 if (st > 0) tables.add(new long[] { st, loc });
             }
             if (tables.isEmpty()) { d.vtNote = "no code-referenced start"; continue; }
+            // getDTI belongs at slot 4. A table holding it elsewhere is another class's vtable with a
+            // DTI-returning virtual (cArea family slot 9: aEpisodeBase returns &aGame::DTI there).
+            List<long[]> slot4 = new ArrayList<>();
+            for (long[] t : tables) if (t[1] - t[0] == 16) slot4.add(t);
+            if (!slot4.isEmpty()) tables = slot4;
             long[] pick = null;
             // 1) the table the class ctor stores
             Set<Long> ctorStores = d.ctor != 0 ? storedImms(d.ctor) : Collections.emptySet();

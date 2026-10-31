@@ -58,7 +58,43 @@ public class ApplyNames extends GhidraScript {
                 if (failed < 20) println("fail " + c.get(0) + " " + ns + "::" + name + " " + e.getMessage());
             }
         }
-        println("LPC_DONE functions=" + fn + " labels=" + lab + " created=" + created + " skipped=" + skipped + " failed=" + failed);
+        // prune names from earlier runs that the current list no longer contains
+        Set<Address> listed = new HashSet<>();
+        Set<String> listedLabels = new HashSet<>();
+        for (int i = 1; i < lines.size(); i++) {
+            List<String> c = parse(lines.get(i));
+            if (c.size() < 6) continue;
+            Address a = toAddr(Long.decode(c.get(0)));
+            listed.add(a);
+            if (c.get(1).equals("label")) listedLabels.add(a + "|" + c.get(2) + "::" + c.get(3));
+        }
+        int prunedF = 0, prunedL = 0;
+        List<Bookmark> stale = new ArrayList<>();
+        Iterator<Bookmark> it = bm.getBookmarksIterator("Info");
+        while (it.hasNext()) {
+            Bookmark b = it.next();
+            if (b.getCategory().equals("LPC MT DTI") && !listed.contains(b.getAddress())) stale.add(b);
+        }
+        for (Bookmark b : stale) {
+            Address a = b.getAddress();
+            Function f = fm.getFunctionAt(a);
+            if (f != null && f.getSymbol().getSource() == SourceType.USER_DEFINED) {
+                f.setParentNamespace(currentProgram.getGlobalNamespace());
+                f.setName(null, SourceType.DEFAULT);
+                prunedF++;
+            }
+            bm.removeBookmark(b);
+        }
+        // stale vtable/DTI labels: our label names at an address the list now gives to another class
+        for (Address a : listed) {
+            for (Symbol s : st.getSymbols(a)) {
+                if (s.getSymbolType() != SymbolType.LABEL || s.getSource() != SourceType.USER_DEFINED) continue;
+                if (!(s.getName().equals("vftable") || s.getName().equals("DTI"))) continue;
+                if (!listedLabels.contains(a + "|" + s.getName(true))) { s.delete(); prunedL++; }
+            }
+        }
+        println("LPC_DONE functions=" + fn + " labels=" + lab + " created=" + created + " skipped=" + skipped + " failed=" + failed
+            + " pruned_functions=" + prunedF + " pruned_labels=" + prunedL);
     }
 
     boolean isOurs(BookmarkManager bm, Address a) {

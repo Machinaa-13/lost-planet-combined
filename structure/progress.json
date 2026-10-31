@@ -50,15 +50,21 @@
     },
     "apply_globals": {
       "status": "done",
-      "started": "2026-10-30T17:10:29",
-      "finished": "2026-10-30T17:10:34",
-      "seconds": 5.4
+      "started": "2026-10-30T17:14:23",
+      "finished": "2026-10-30T17:14:29",
+      "seconds": 6.0
     },
     "type_ids": {
       "status": "done",
       "started": "2026-10-30T17:11:04",
       "finished": "2026-10-30T17:11:05",
       "seconds": 0.9
+    },
+    "area_table": {
+      "status": "done",
+      "started": "2026-10-30T17:14:59",
+      "finished": "2026-10-30T17:14:59",
+      "seconds": 0.1
     }
   }
 }

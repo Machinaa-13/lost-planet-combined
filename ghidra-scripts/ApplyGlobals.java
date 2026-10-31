@@ -206,6 +206,17 @@ public class ApplyGlobals extends GhidraScript {
         pl.add(prP, "tail", "last added property");
         mt.put("MtPropertyList", dtm.resolve(pl, DataTypeConflictHandler.REPLACE_HANDLER));
 
+        DataType ub = UnsignedCharDataType.dataType;
+        StructureDataType ae = new StructureDataType(new CategoryPath("/LP2"), "AreaEntry", 0, dtm);
+        ae.add(ub, "flags", "0x80 part start, 0x40 prologue (inferred), 0x20 epilogue, low 4 bits position in part");
+        ae.add(ub, "episode", "0 tutorial, 1-6 campaign, 7 online, 8 bloody, 9 OP, 10 EN, 11 ST, 14 BE, 0xFF default");
+        ae.add(ub, "part", "part (chapter group) within the episode");
+        ae.add(ub, "chapter", "chapter number as in aArea_<ep>_<ch>; 0 prologue, 99 epilogue");
+        ae.add(new ArrayDataType(ub, 4, 1), "link", "inferred: part, has-previous, next position (0xFF last), flag");
+        ae.add(new ArrayDataType(ub, 4, 1), "info", "unknown; byte 3 = 1 on cutscene-only areas");
+        ae.add(new PointerDataType(CharDataType.dataType), "areaName", "aArea_* class name, resolved with MtDTI::findByName");
+        mt.put("AreaEntry", dtm.resolve(ae, DataTypeConflictHandler.REPLACE_HANDLER));
+
         StructureDataType al = new StructureDataType(MT, "MtAllocator", 0, dtm);
         al.add(new PointerDataType(vp), "vftable", "slot 5 (+0x14): void* alloc(uint size, uint align)");
         mt.put("MtAllocator", dtm.resolve(al, DataTypeConflictHandler.REPLACE_HANDLER));

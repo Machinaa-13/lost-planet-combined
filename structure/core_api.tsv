@@ -31,3 +31,13 @@ D	0x018ea504		g_MtProperty_lock	undefined1[24]	CRITICAL_SECTION guarding the pro
 D	0x018ea520		g_MtProperty_pool	MtProperty[16]	static node pool (indexed by count at 0x018e0870; real length unknown)
 D	0x018e0870		g_MtProperty_poolUsed	uint	nodes taken from the static pool
 D	0x018de328		g_MtProperty_customTypes	void *[16]	custom property type handlers, matched by name
+D	0x017465f8		g_areaTable	AreaEntry[194]	area table: 194 entries (count 0xC2 set at sPlanetArea+0x3864 by its ctor); [0] "err", [193] all-0xFF default -> aArea_1_01
+F	0x0083b7a0	sPlanetArea	requestArea	void __thiscall(sPlanetArea * this, uint episode, uint chapter)	finds (episode, chapter), records progress for ep 1-6, MtDTI::findByName(area) then vtable +0x24; fallback aArea_1_01
+F	0x0083b8d0	sPlanetArea	findAreaIndex	uint __thiscall(sPlanetArea * this, uint episode, uint chapter)	index of the entry with episode (+1) and chapter (+3), else 0
+F	0x0083ba20	sPlanetArea	getEpisodeChapter	bool __thiscall(sPlanetArea * this, uint index, uint * episode, uint * chapter)	reads +1 / +3 of entry index
+F	0x0083bac0	sPlanetArea	getPosInPart	uint __thiscall(sPlanetArea * this, uint index)	flags & 0x0F
+F	0x0083bae0	sPlanetArea	findPartStart	uint __thiscall(sPlanetArea * this, uint index)	walks back to the entry with flags & 0x80
+F	0x0083bb20	sPlanetArea	findPartEnd	uint __thiscall(sPlanetArea * this, uint index)	walks forward until the next entry with flags & 0x80
+F	0x0083bb50	sPlanetArea	isCurrentPartStart	bool __thiscall(sPlanetArea * this)	current (g_sGameManager->mEpisodeNo, mAreaNo) is a part start
+F	0x0083bc80	sPlanetArea	findEpilogue	uint __thiscall(sPlanetArea * this, uint episode)	first entry of the episode with flags & 0x20
+F	0x0083bc10	sPlanetArea	findByEpisodePart	bool __thiscall(sPlanetArea * this, uint episodePart, uint * episode, uint * chapter)	key = episode << 8 | part (+1, +2)

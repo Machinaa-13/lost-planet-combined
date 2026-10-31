@@ -53,4 +53,4 @@ refs 0x018de82c g_sPlanetKeyboard 29
 refs 0x018de848 g_sVibration 10
 refs 0x018e0860 g_sPlanetFlash 1813
 refs 0x018e086c g_sPlanetMain 4
-core_ok=32 singletons=55 dti_typed=3545 fail=0
+core_ok=42 singletons=55 dti_typed=3545 fail=0

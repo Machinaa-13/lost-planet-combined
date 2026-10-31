@@ -26,9 +26,9 @@
     },
     "dti_scan": {
       "status": "done",
-      "started": "2026-10-30T16:38:40",
-      "finished": "2026-10-30T16:38:46",
-      "seconds": 6.1
+      "started": "2026-10-30T17:13:20",
+      "finished": "2026-10-30T17:13:27",
+      "seconds": 6.5
     },
     "classify": {
       "status": "done",
@@ -37,16 +37,14 @@
       "seconds": 1.2
     },
     "dti_names": {
-      "status": "done",
-      "started": "2026-10-30T16:38:55",
-      "finished": "2026-10-30T16:38:56",
-      "seconds": 1.2
+      "status": "running",
+      "started": "2026-10-30T17:13:50"
     },
     "apply_names": {
       "status": "done",
-      "started": "2026-10-30T16:37:05",
-      "finished": "2026-10-30T16:37:11",
-      "seconds": 6.4
+      "started": "2026-10-30T17:13:52",
+      "finished": "2026-10-30T17:13:58",
+      "seconds": 6.5
     },
     "reexport": {
       "status": "done",

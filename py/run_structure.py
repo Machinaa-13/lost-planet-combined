@@ -39,6 +39,7 @@ STEPS = [
                                      st("globals-report.txt"), write=True)),
     # step 4: reads the exe directly (no Ghidra); also maps source-files\LP2\aArea_1_01_v (read-only)
     ("type_ids", lambda: py("type_ids.py")),
+    ("area_table", lambda: py("area_table.py")),
 ]
 
 
