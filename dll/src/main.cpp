@@ -77,7 +77,8 @@ static void Init() {
         return;
     }
     SymbolsLoad(g_gameDir + L"\\LPC.sym");
-    if (MH_Initialize() != MH_OK) { Log("ERROR: MinHook init failed"); return; }
+    MH_STATUS mh = MH_Initialize();  // CrashInstall may already have done it
+    if (mh != MH_OK && mh != MH_ERROR_ALREADY_INITIALIZED) { Log("ERROR: MinHook init failed"); return; }
     LanguageInstall();
     WindowInstall();
     CameraInstall();
