@@ -34,6 +34,12 @@ The video is 16:9. Options for 32:9: zoom-crop to fill the width, blurred extend
   - The game opens straight into the main menu, with the video background and logo behind it.
   - There's no "PRESS ENTER" step; the "PRESS ENTER" line in the mockups is replaced by the menu itself.
   - Like Halo 3.
+- **Approved layout (Chris: "okay I like that"):** `work\scratch\mock\menu_lp1_snow.png` / `menu_lp2.png`, made with `compose_menu.ps1`. It's a layout sketch; WC's mockup gives the final look.
+  - background video at full width
+  - logo top left, with the menu list under it: Campaign – Lost Planet, Campaign – Lost Planet 2, Versus, Settings, Quit
+  - selected item in orange, with a "Continue: <stage> – <difficulty>" line under the list
+  - party roster (Steam lobby) top right, with an invite slot
+  - key hints bottom left
 - **Logo:** smaller, **top left** of the screen (Chris changed it from right to left), with the orange accent line under it and the menu list below it (from the mockups in `work\scratch\mock\`, made from real title-video frames with `utils\mfgrab`).
 - **Fill rule:** "if it doesn't fit then we blur". A video that matches the screen's aspect plays as is. Otherwise it plays centered at its own aspect, with blurred, stretched copies of itself filling the sides. No crop, no stretch.
 
