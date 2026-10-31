@@ -293,8 +293,10 @@ Teammates:
 - **F6:** speed ×1/×2/×4/×8. Without fly, it scales walking.
 - Implemented in `dll\src\dev.cpp`, inside the camera update hook.
 
+**Partner AI: works.** Permafrost's LNV generator (`lp1-port\lp1_lnv.py`): 1-08's nav mesh round-trips byte-identical, and s112's mesh (2,332 polygons, 50° slope limit) is generated from the walk collision. Chris confirmed in game (2026-10-30 ~20:30) that the partner follows him. Table: `redirect_walk_keep_notrig_hk_nav_visible.txt`. Built in about 25 minutes against a 2–3 day estimate.
+
 **Open:**
-- **Partner AI** doesn't follow: no nav mesh for s112 (1-08's is at LP2 positions). Permafrost is building an LNV nav-mesh generator (2–3 days estimated).
+- **Nav mesh reach:** only the main cave route is linked. The upper and lower levels connect only through steeper triangles (60° would link more). Enemy route graph (mType 30) and cover data (mType 31) are still 1-08's.
 - **1-08's enemies and objects** still appear at LP2 positions. LP1's own enemies, objects and mission script are not converted yet.
 - **Sky, fog and lighting setup** are still the prologue's.
 - **Scene scope for redirects:** the DLL should apply LP1 tables only in the borrowed area (`RedirectScene=`). Also check whether the cache-only (0x80) → load path adds a reference without releasing it (Whiteout's leak theory).
