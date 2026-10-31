@@ -34,7 +34,7 @@ The video is 16:9. Options for 32:9: zoom-crop to fill the width, blurred extend
   - The game opens straight into the main menu, with the video background and logo behind it.
   - There's no "PRESS ENTER" step; the "PRESS ENTER" line in the mockups is replaced by the menu itself.
   - Like Halo 3.
-- **Logo:** smaller, top right of the screen, with the orange accent line under it (from the mockups in `work\scratch\mock\`, made from real title-video frames with `utils\mfgrab`).
+- **Logo:** smaller, **top left** of the screen (Chris changed it from right to left), with the orange accent line under it and the menu list below it (from the mockups in `work\scratch\mock\`, made from real title-video frames with `utils\mfgrab`).
 - **Fill rule:** "if it doesn't fit then we blur". A video that matches the screen's aspect plays as is. Otherwise it plays centered at its own aspect, with blurred, stretched copies of itself filling the sides. No crop, no stretch.
 
 LP1's title videos are in the LP1 install: `nativePC\movie\titlemenu1.wmv` (134 MB), `titlemenu2.wmv` (181 MB), `titlemenu3.wmv` (145 MB), and `demoloop.wmv` (52 MB). They're the same WMV container as LP2's `title_bg_ep01.wmv`, so LP2's player should take them. Movies may be opened by file path rather than `getResource`; if so, the redirect goes in the file-open hook (`files.cpp`).
