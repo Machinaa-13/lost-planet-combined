@@ -23,6 +23,10 @@ What he wants, in his own earlier words: "rewrite it so that both games can run 
 
 **Chris: "okay fine hybrid".** V1 stays the hybrid (play with friends first). After V1, keep owning systems until the game is fully standalone. Full rewrite is the long-term destination, not a replacement for V1.
 
+## Update, same day: rewrite dropped
+
+After hearing how the hybrid works (a launcher starts his own LP2 exe with our DLL, and our code replaces systems one by one), **Chris: "screw the rewrite, I guess WC was right"**. The plan is now **"own what we change"**, the way WC proposed it. The full standalone rewrite is no longer a goal. We keep owning systems where we need to change them (LP1 maps and cutscenes, networking, UI, camera, input) and leave the rest running as Capcom's code. Writing new code cleanly (own data structures, clean interfaces) still applies, because it's cheaper to maintain.
+
 ## What this changes right now
 
 Nothing in job 05: the SBC/MOD writers and the Steamworks plan are needed on either path. Possible additions for WC to schedule:
