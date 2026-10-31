@@ -30,6 +30,10 @@ The video is 16:9. Options for 32:9: zoom-crop to fill the width, blurred extend
 **Chris's follow-up:**
 - **The logo can stay**, at its correct aspect ratio rather than stretched into side panels.
 - **The title video swaps between LP1's and LP2's**, which matches the "main menu scene follows the campaign you're continuing" decision.
+- **No "press start" title screen (Chris, 2026-10-30):**
+  - The game opens straight into the main menu, with the video background and logo behind it.
+  - There's no "PRESS ENTER" step; the "PRESS ENTER" line in the mockups is replaced by the menu itself.
+  - Like Halo 3.
 - **Logo:** smaller, top right of the screen, with the orange accent line under it (from the mockups in `work\scratch\mock\`, made from real title-video frames with `utils\mfgrab`).
 - **Fill rule:** "if it doesn't fit then we blur". A video that matches the screen's aspect plays as is. Otherwise it plays centered at its own aspect, with blurred, stretched copies of itself filling the sides. No crop, no stretch.
 
