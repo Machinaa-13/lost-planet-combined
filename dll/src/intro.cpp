@@ -1,34 +1,40 @@
 // Scene switches and intro skip.
-// sPlanetArea::vfunc_09 (0x0083C6D0, __thiscall, arg = MtDTI* of the next scene) is the scene switch:
-// aPowerOn, aTitle, aDemo and aReset all switch to aLogo (the logo/intro sequence) through it.
-// Every switch is logged. LPC.ini [General] SkipIntros=1 sends the startup logo / caution scenes straight to
-// aTitle, only until the title has been reached once (the title's own idle demo loop is left alone).
+// sPlanetArea::vfunc_09 (0x0083C6D0, __thiscall, arg = MtDTI* of the next scene) is the scene switch; every
+// switch is logged.
+// The logos are the aLogo scene, a small state machine in aLogo::vfunc_07 (0x008ACFB0, per-frame update) on
+// cArea::mRno (+0x04): steps 1-5 show the Capcom / MT Framework / Dolby / NVIDIA / Intel logos, step 6 does the
+// real start-up work (Flash/menu setup, game manager state) and then switches to aTitle. Bypassing aLogo
+// leaves the main menu black, so LPC.ini [General] SkipIntros=1 does what the game's own benchmark mode does:
+// jump from the logo steps straight to step 6.
 #include "lpc.h"
-
-constexpr DWORD kDtiLogo = 0x01855110, kDtiCaution = 0x01854D90, kDtiTitle = 0x01855294;
 
 using ChangeScene_t = void(__fastcall*)(void* self, void* edx, BYTE* dti);
 static ChangeScene_t oChangeScene;
-static bool g_skip, g_reachedTitle;
+using LogoUpdate_t = void(__fastcall*)(BYTE* self, void* edx);
+static LogoUpdate_t oLogoUpdate;
+static bool g_skip, g_logged;
 
 static const char* DtiName(BYTE* dti) {
     __try { return dti ? *(const char**)(dti + 4) : "(null)"; } __except (EXCEPTION_EXECUTE_HANDLER) { return "?"; }
 }
 
 static void __fastcall hkChangeScene(void* self, void* edx, BYTE* dti) {
-    BYTE* next = dti;
-    if (g_skip && !g_reachedTitle && ((DWORD)dti == kDtiLogo || (DWORD)dti == kDtiCaution)) {
-        next = (BYTE*)kDtiTitle;
-        Log("scene: %s requested, skipping intros -> aTitle", DtiName(dti));
-    } else {
-        Log("scene: %s", DtiName(dti));
+    Log("scene: %s", DtiName(dti));
+    oChangeScene(self, edx, dti);
+}
+
+static void __fastcall hkLogoUpdate(BYTE* self, void* edx) {
+    BYTE& step = *(self + 0x04);  // cArea::mRno, low byte = state machine step
+    if (g_skip && step >= 1 && step <= 5) {
+        if (!g_logged) { Log("intros: logo step %u -> 6 (skip logos, keep start-up work)", step); g_logged = true; }
+        step = 6;
     }
-    if ((DWORD)next == kDtiTitle) g_reachedTitle = true;
-    oChangeScene(self, edx, next);
+    oLogoUpdate(self, edx);
 }
 
 void IntroInstall() {
     g_skip = GetPrivateProfileIntW(L"General", L"SkipIntros", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     HookCode((void*)0x0083C6D0, (void*)hkChangeScene, (void**)&oChangeScene, "scene switch 0x0083C6D0");
+    HookCode((void*)0x008ACFB0, (void*)hkLogoUpdate, (void**)&oLogoUpdate, "aLogo update 0x008ACFB0");
     Log("intros: %s", g_skip ? "skipped (SkipIntros=1)" : "shown");
 }

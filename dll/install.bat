@@ -11,14 +11,23 @@ if exist "%GAME%\dinput8.dll" if not exist "%GAME%\LPC.installed" (
   exit /b 1
 )
 if not exist build\LPC.sym (python tools\gen_symbols.py || exit /b 1)
-copy /y build\dinput8.dll "%GAME%\dinput8.dll" >nul || exit /b 1
+copy /y build\dinput8.dll "%GAME%\dinput8.dll" >nul 2>&1
+if errorlevel 1 (
+  rem the old DLL is still loaded (e.g. by a crash snapshot): a loaded DLL can be renamed, then replaced
+  if exist "%GAME%\dinput8.dll.old" del /f /q "%GAME%\dinput8.dll.old" 2>nul
+  ren "%GAME%\dinput8.dll" dinput8.dll.old || (echo dinput8.dll is locked and cannot be renamed & exit /b 1)
+  copy /y build\dinput8.dll "%GAME%\dinput8.dll" >nul || exit /b 1
+  echo note: previous dinput8.dll was in use, renamed to dinput8.dll.old
+)
 copy /y build\LPC.sym "%GAME%\LPC.sym" >nul || exit /b 1
 rem files we add, plus files the DLL creates at runtime (LPC.ini, LPC.log, crash\)
 (
   echo dinput8.dll
+  echo dinput8.dll.old
   echo LPC.sym
   echo LPC.ini
   echo LPC.log
+  echo rebuild-verify.csv
   echo crash\
 ) > "%GAME%\LPC.installed"
 echo installed into %GAME%

@@ -1,0 +1,195 @@
+// Rebuild framework implementation: registry, LPC.ini switches, shadow verification, situations, results file.
+#include "rebuild.h"
+#include "MinHook.h"
+#include <cstdio>
+#include <map>
+#include <string>
+
+namespace rb {
+
+static std::vector<Info*>& Registry() {
+    static std::vector<Info*> r;  // function-local: registrations run during static init of other files
+    return r;
+}
+
+Info* Register(const Info& info) {
+    Info* p = new Info(info);
+    Registry().push_back(p);
+    return p;
+}
+
+// ---------------------------------------------------------------- situations
+static void* volatile g_camera;  // uCtrlCamera seen by the camera update this frame
+
+void NoteCamera(void* cam) { g_camera = cam; }
+
+const char* Situation() {
+    static char buf[32];
+    auto cam = (uint8_t*)g_camera;
+    if (!cam) return "menu";
+    __try {
+        auto model = *(uint8_t**)(cam + 0x200);                          // uCtrlCamera::mpModel
+        bool vs = model && (*(uint32_t*)(model + 0x1C) >> 24) == 0x02;   // unit type id category 02 = Vital Suit
+        uint8_t zoom = *(cam + 0xDA4 + 0x08);                             // mZoomCtrl.mZoomLevel
+        bool sniper = *(cam + 0xDA4 + 0x24) != 0;                         // mZoomCtrl.mIsSniperMode
+        uint32_t mode = *(uint32_t*)(cam + 0x234);                        // uCtrlCamera::mMode
+        _snprintf_s(buf, _TRUNCATE, "%s-m%u", vs ? "vs" : (zoom || sniper) ? "aim" : "foot", mode);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return "unknown";
+    }
+    return buf;
+}
+
+// camera update (0x008EA630, __thiscall, this = uCtrlCamera): note the camera, then run the game's code
+using Update_t = void(__fastcall*)(void*, void*);
+static Update_t oUpdate;
+static void __fastcall hkUpdate(void* self, void* edx) {
+    NoteCamera(self);
+    oUpdate(self, edx);
+}
+
+// ---------------------------------------------------------------- results
+struct Stat { unsigned samples = 0, mismatches = 0; std::string first; };
+static CRITICAL_SECTION g_lock;
+static std::map<std::pair<std::string, std::string>, Stat> g_stats;  // (function, situation)
+static unsigned g_mismatchLogs;
+
+static void WriteResults() {
+    std::wstring path = g_gameDir + L"\\rebuild-verify.csv";
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path.c_str(), L"w") || !f) return;
+    fprintf(f, "function,address,situation,samples,mismatches,first_mismatch\n");
+    EnterCriticalSection(&g_lock);
+    for (auto& [k, s] : g_stats) {
+        DWORD addr = 0;
+        for (auto* i : Registry()) if (k.first == i->name) addr = i->address;
+        fprintf(f, "%s,0x%08lx,%s,%u,%u,\"%s\"\n", k.first.c_str(), addr, k.second.c_str(), s.samples, s.mismatches, s.first.c_str());
+    }
+    LeaveCriticalSection(&g_lock);
+    fclose(f);
+}
+
+static DWORD WINAPI ResultsThread(void*) {
+    for (;;) {
+        Sleep(15000);
+        WriteResults();
+    }
+}
+
+// ---------------------------------------------------------------- shadow verification
+Shadow::Shadow(Info* info, void* self, const std::vector<void*>& argPtrs) : m_info(info), m_self(self) {
+    auto add = [&](void* live, int size, int kind, int which) {
+        if (!live || size <= 0) return;
+        m_regions.push_back(Region{(uint8_t*)live, size, kind, which});
+        m_before.emplace_back((uint8_t*)live, (uint8_t*)live + size);
+    };
+    if (info->thisSize && self) add(self, info->thisSize, 0, 0);
+    for (auto& pa : info->args)
+        if (pa.index < (int)argPtrs.size()) add(argPtrs[pa.index], pa.size, 1, pa.index);
+    for (auto& in : info->inner)
+        if (self) add(*(void**)((uint8_t*)self + in.thisOffset), in.size, 2, in.thisOffset);
+}
+
+void Shadow::After() {
+    for (size_t i = 0; i < m_regions.size(); i++) {
+        auto& r = m_regions[i];
+        m_after.emplace_back(r.live, r.live + r.size);
+        m_scratch.push_back(m_before[i]);
+    }
+    // inside the scratch copy of *this, point stored pointers at their scratch copies
+    for (size_t i = 0; i < m_regions.size(); i++) {
+        if (m_regions[i].kind != 2 || m_regions.empty() || m_regions[0].kind != 0) continue;
+        *(void**)(m_scratch[0].data() + m_regions[i].which) = m_scratch[i].data();
+    }
+}
+
+void* Shadow::ScratchArg(int index, void* live) {
+    for (size_t i = 0; i < m_regions.size(); i++)
+        if (m_regions[i].kind == 1 && m_regions[i].which == index) return m_scratch[i].data();
+    return live;
+}
+
+bool Shadow::Translate(uint32_t v, uint32_t* live) {
+    for (size_t i = 0; i < m_regions.size(); i++) {
+        auto base = (uint32_t)(uintptr_t)m_scratch[i].data();
+        if (v >= base && v < base + (uint32_t)m_regions[i].size) {
+            *live = (uint32_t)(uintptr_t)m_regions[i].live + (v - base);
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool SameFloatBits(uint32_t a, uint32_t b) {
+    float fa, fb;
+    memcpy(&fa, &a, 4);
+    memcpy(&fb, &b, 4);
+    if (!std::isfinite(fa) || !std::isfinite(fb)) return false;
+    float scale = std::fabs(fa) > 1.f ? std::fabs(fa) : 1.f;
+    return std::fabs(fa - fb) <= 1e-4f * scale;
+}
+
+void Shadow::Finish(bool retEqual, const char* retDesc) {
+    std::string first = retEqual ? "" : retDesc;
+    bool same = retEqual;
+    static const char* kinds[] = {"this", "arg", "inner"};
+    for (size_t i = 0; i < m_regions.size() && same; i++) {
+        auto& game = m_after[i];
+        auto& ours = m_scratch[i];
+        int n = m_regions[i].size;
+        for (int off = 0; off + 4 <= n; off += 4) {
+            uint32_t g, o;
+            memcpy(&g, game.data() + off, 4);
+            memcpy(&o, ours.data() + off, 4);
+            if (g == o) continue;
+            uint32_t live;
+            if (Translate(o, &live) && live == g) continue;      // pointer into a region we copied
+            if (m_regions[i].kind == 2 && off == 0) {}           // (no special case)
+            if (SameFloatBits(g, o)) continue;
+            char d[160];
+            _snprintf_s(d, _TRUNCATE, "%s%s+0x%x: game %08X ours %08X", kinds[m_regions[i].kind],
+                        m_regions[i].kind == 1 ? std::to_string(m_regions[i].which).c_str() : "", off, g, o);
+            first = d;
+            same = false;
+            break;
+        }
+        for (int off = n & ~3; off < n && same; off++)
+            if (game[off] != ours[off]) { same = false; first = "trailing byte differs"; }
+    }
+    std::string sit = Situation();
+    EnterCriticalSection(&g_lock);
+    Stat& s = g_stats[{m_info->name, sit}];
+    s.samples++;
+    if (!same) {
+        s.mismatches++;
+        if (s.first.empty()) s.first = first;
+    }
+    bool logIt = !same && g_mismatchLogs < 200;
+    if (logIt) g_mismatchLogs++;
+    LeaveCriticalSection(&g_lock);
+    if (logIt) Log("rebuild MISMATCH %s [%s]: %s", m_info->name, sit.c_str(), first.c_str());
+}
+
+// ---------------------------------------------------------------- install
+void InstallAll() {
+    InitializeCriticalSection(&g_lock);
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    bool verify = GetPrivateProfileIntW(L"Rebuild", L"Verify", 0, ini.c_str()) != 0;
+    if (verify) HookCode((void*)0x008EA630, (void*)hkUpdate, (void**)&oUpdate, "camera update 0x008EA630 (situations)");
+    int used = 0;
+    for (Info* i : Registry()) {
+        wchar_t group[64], name[96];
+        MultiByteToWideChar(CP_UTF8, 0, i->group, -1, group, 64);
+        MultiByteToWideChar(CP_UTF8, 0, i->name, -1, name, 96);
+        int g = GetPrivateProfileIntW(L"Rebuild", group, 0, ini.c_str());
+        i->use = GetPrivateProfileIntW(L"Rebuild", name, g, ini.c_str()) != 0;  // per-function key overrides the group
+        i->verify = verify;
+        if (!i->use && !i->verify) continue;  // not hooked at all: zero cost, the original runs untouched
+        if (HookCode((void*)i->address, i->hook, &i->original, i->name)) used++;
+    }
+    Log("rebuild: %u functions registered, %d hooked (%s)", (unsigned)Registry().size(), used,
+        verify ? "verify mode: originals run, ours shadow-checked" : "use mode where enabled");
+    if (verify) CloseHandle(CreateThread(nullptr, 0, ResultsThread, nullptr, 0, nullptr));
+}
+
+}  // namespace rb

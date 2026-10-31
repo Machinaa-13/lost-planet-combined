@@ -2,6 +2,7 @@
 // loaded from the game folder before the exe starts. We forward the dinput8 exports to the real system DLL
 // and install our hooks, but only if the exe is the unwrapped 2010-08-03 LP2DX11.exe.
 #include "lpc.h"
+#include "rebuild/rebuild.h"
 #include <unknwn.h>
 #include "MinHook.h"
 
@@ -88,6 +89,7 @@ static void Init() {
     CameraInstall();
     FilesInstall();
     IntroInstall();
+    rb::InstallAll();  // rebuilt game functions (LPC.ini [Rebuild])
     CloseHandle(CreateThread(nullptr, 0, LateThread, nullptr, 0, nullptr));
     Log("init done");
 }
