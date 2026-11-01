@@ -20,6 +20,11 @@ if errorlevel 1 (
   echo note: previous dinput8.dll was in use, renamed to dinput8.dll.old
 )
 copy /y build\LPC.sym "%GAME%\LPC.sym" >nul || exit /b 1
+rem Large Address Aware flag on our copy of the exe (4 GB of address space instead of 2 GB); undone by uninstall.bat
+if not exist "%GAME%\LPC.laa" (
+  python tools\laa.py "%GAME%\LP2DX11.exe" on || exit /b 1
+  echo LP2DX11.exe> "%GAME%\LPC.laa"
+)
 rem files we add, plus files the DLL creates at runtime (LPC.ini, LPC.log, crash\)
 (
   echo dinput8.dll

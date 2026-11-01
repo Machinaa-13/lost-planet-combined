@@ -146,3 +146,23 @@ Chris asked for **more than 4 players** in co-op, and said it should happen "whe
 3. **HUD at 32:9:** the Flash HUD is a centered 16:9 layer. Decide (with WC) between centered HUD, edge-anchored HUD, or our own HUD.
 4. **Track B follow-ups** (questions from the OSF teammate, need disassembly): how `rScrList` entry types 12/25/26 are handled (is 25 = easy-only?), and how `controlStatus`, `setSplit` and `setPS3` are used in `0x00FD8BF0`. They're listed in `notes\osf.md`.
 5. Fix the leftovers from job 02 that WC queued (typed `mp*` pointers, big managers, EmuProps re-run).
+
+## Job 06 Track C: memory ceiling (2026-10-31)
+
+**Large Address Aware: was off, now on for our copy.**
+- `game\LP2\LP2DX11.exe` (unwrapped) had Characteristics 0x0103 (no LAA). The Steam original is the same.
+- `work\dll\tools\laa.py` sets or clears the flag (0x0020) and fixes the PE checksum. Timestamp and SizeOfImage are unchanged, so our DLL's exe check still matches.
+- `install.bat` sets it once (records `LPC.laa`), and `uninstall.bat` clears it again. Steam's copy is never touched.
+- Verified: the game starts and plays with the flag (0x0123).
+
+**Peak memory** (address space = the number the 2 GB / 4 GB limit applies to; sampled every second with `work\scratch\memwatch.ps1`):
+
+| Run | Peak virtual | Peak private | Peak working set | vs 2 GB | vs 4 GB |
+|---|---|---|---|---|---|
+| LP2 prologue 1-08, vanilla, no LAA | 1,443 MB | 733 MB | 533 MB | 70% | — |
+| LP1 Stage112, full table (`redirect_env_full`), no LAA | 1,446 MB | 729 MB | 527 MB | 71% | — |
+| LP2 1-08 → clear → 1-14 load, LAA on | 1,446 MB | 737 MB | 540 MB | 71% | 35% |
+| s112 walk / full tables through the 1-08 → result transition (crashed there; see `lp1-map-test.md`), LAA on | 1,679–1,710 MB | 946–948 MB | 766 MB | 82–83% | 41–42% |
+
+- Chapter 1-01 isn't reachable on this save (only Episode 1 Chapter 0 is unlocked), so the prologue is the LP2 baseline.
+- **Headroom:** about 600 MB under 2 GB in normal play, but area transitions peak near 1.7 GB with LP1 content. Without LAA that would have been close to the limit. With LAA we have 2.3+ GB of headroom: enough for more LP1 stages, but not for unbounded growth. The 64-bit question stays with the rewrite track.
