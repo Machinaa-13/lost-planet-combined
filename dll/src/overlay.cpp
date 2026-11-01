@@ -184,6 +184,56 @@ static void UnitsPanel() {
     }
 }
 
+// Campaign unlocks: sGameManager::mCampaignProgressNo (+0xF4) is the furthest area table index reached, and every
+// chapter up to it can be picked. sPlanetArea::requestArea (0x0083B7A0) raises it through the setter 0x007DDEB0 and
+// copies it to the player's lobby record (sNetRuleMediator g 0x01852850, u16 at +0x1A8 + slot * 0x7C; slot from
+// 0x008029C0 on g 0x01852144). 161 = aArea_6_05, the last campaign entry before the Episode 6 epilogue.
+constexpr unsigned kLastCampaignArea = 161;
+
+static const char* AreaName(unsigned index) {  // area table 0x017465F8, 16-byte entries, class name pointer at +12
+    if (index >= 0xC2) return "?";
+    const char* nm = *(const char**)(0x017465F8 + index * 16 + 12);
+    return nm ? nm : "?";
+}
+
+static bool CampaignProgress(unsigned* out) {
+    __try {
+        BYTE* gm = *(BYTE**)0x018520C0;
+        if (!gm) return false;
+        *out = *(unsigned*)(gm + 0xF4);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+static void SetCampaignProgress(unsigned index) {
+    __try {
+        BYTE* gm = *(BYTE**)0x018520C0;
+        if (!gm) return;
+        ((void(__thiscall*)(void*, unsigned))0x007DDEB0)(gm, index);
+        BYTE* rule = *(BYTE**)0x01852850;
+        void* net = *(void**)0x01852144;
+        if (rule && net) {
+            unsigned slot = ((unsigned(__fastcall*)(void*))0x008029C0)(net);
+            if (slot < 16) *(WORD*)(rule + 0x1A8 + slot * 0x7C) = (WORD)index;
+        }
+        Log("dev: campaign progress set to %u (%s)", index, AreaName(index));
+    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("dev: campaign progress write failed"); }
+}
+
+static void CampaignPanel() {
+    ImGui::SeparatorText("Campaign");
+    unsigned p;
+    if (!CampaignProgress(&p)) { ImGui::TextDisabled("(game not ready)"); return; }
+    ImGui::Text("Furthest chapter reached: %s (area %u)", AreaName(p), p);
+    if (p < kLastCampaignArea) {
+        if (ImGui::Button("Unlock all chapters")) SetCampaignProgress(kLastCampaignArea);
+        ImGui::SameLine();
+        ImGui::TextDisabled("saved with your next save; reopen Create Game to see it");
+    } else {
+        ImGui::TextDisabled("all chapters unlocked");
+    }
+}
+
 static void Panel() {
     ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_FirstUseEver);
@@ -220,6 +270,7 @@ static void Panel() {
     }
 
     QuickStartPanel();
+    CampaignPanel();
 
     // raw table picker for developers: closed by default, the Quick start stage picker is the normal way
     if (!ImGui::CollapsingHeader("Advanced: raw LP1 table file (applies on restart)")) { ImGui::End(); return; }

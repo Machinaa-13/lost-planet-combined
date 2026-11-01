@@ -9,6 +9,8 @@ Our first UI layer: a Dear ImGui panel drawn by our DLL on top of LP2, in `IDXGI
 | Info | fps, current scene (class name), player position (x, y, z; "not in gameplay" in menus and cutscenes) |
 | Movement | Fly toggle (same as F5), speed ×1/×2/×4/×8 (same as F6) |
 | Camera | FOV slider (live; 0 = game default), "Save FOV to LPC.ini" |
+| Players and partners | every `sGameManager mpPlayer[16]` entry: slot, class, position, distance to you |
+| Campaign | furthest chapter reached; **Unlock all chapters** button (2026-10-31) |
 | LP1 test table | Picks any `nativePC\lpc\redirect_*.txt`, or off; written to `LPC.ini [LP1Test] Redirect`; applies on restart |
 
 **How it works:**
@@ -25,3 +27,12 @@ Our first UI layer: a Dear ImGui panel drawn by our DLL on top of LP2, in `IDXGI
 - the cursor moves and clicks register (speed radio)
 
 **This is the foundation for our own menus** (`menu-direction.md`): drawing our own UI over LP2's renderer and taking the game's input both work.
+
+
+## Campaign unlocks (2026-10-31)
+
+- **What decides which chapters you can pick:** `sGameManager::mCampaignProgressNo` (+0xF4) = the furthest area table index reached. Every chapter up to it is selectable. Chris's save: 78 = `aArea_1_08` (the prologue).
+- **Where it's set:** `sPlanetArea::requestArea` (0x0083B7A0) raises it through the setter 0x007DDEB0 when a chapter starts, and copies it to the player's lobby record (`sNetRuleMediator` g 0x01852850, u16 at +0x1A8 + slot × 0x7C; slot from 0x008029C0 on g 0x01852144). `sPlanetArea::vfunc_09` (0x0083C6D0) restores it when the save loads. `+0xFC` is the current area index (setter 0x007DDF00).
+- **The button** writes 161 (`aArea_6_05`, the last campaign entry before the Episode 6 epilogue) through the same setter and into the lobby record. It's in memory only, but the game writes it into the save at its next save, so the unlock sticks. Backup taken first: `D:\Lost Planet Combined\save-backups\Lostplanet2Save-2026-10-31-before-unlock`.
+- **Save file:** `Documents\CAPCOM\LOST PLANET 2\Player1\Lostplanet2.Lostplanet2Save-capcom`, 0x20-byte header (hash, version 2, 0x1000), then 0x5000 bytes XORed with 0x73. In memory the decoded body sits at `sSaveLoadManager` (g 0x01852CD4) +0x5024; the save/load state machines use +0x24 (0x5000 bytes). We don't write the file.
+- Not yet tested in game (Chris was playing when it was built).
