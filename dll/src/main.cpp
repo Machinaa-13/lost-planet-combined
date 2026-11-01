@@ -3,6 +3,7 @@
 // and install our hooks, but only if the exe is the unwrapped 2010-08-03 LP2DX11.exe.
 #include "lpc.h"
 #include "rebuild/rebuild.h"
+#include "feel/feel.h"
 #include <unknwn.h>
 #include "MinHook.h"
 
@@ -94,6 +95,7 @@ static void Init() {
     Lp1RedirectInstall();
     Lp1HavokInstall();
     IntroInstall();
+    FeelInstall();     // mouse/camera feel: raw mouse, locked reticle, blur off, quick-turn (src/feel)
     DevInstall();      // before rb::InstallAll, which hooks the camera update the dev tools run in
     rb::InstallAll();  // rebuilt game functions (LPC.ini [Rebuild])
     CloseHandle(CreateThread(nullptr, 0, LateThread, nullptr, 0, nullptr));

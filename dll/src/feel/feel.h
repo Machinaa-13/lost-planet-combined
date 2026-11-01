@@ -1,0 +1,93 @@
+// Mouse / camera feel (job 06 track B): raw mouse to the camera, locked-centre reticle, motion blur off,
+// quick-turn binding and timing. Entry point FeelInstall(); settings in LPC.ini [Mouse] and [Feel].
+// Findings and addresses: notes\mouse-camera-feel.md.
+#pragma once
+#include "../lpc.h"
+#include <cstdint>
+
+void FeelInstall();  // call once from Init() after MH_Initialize (main.cpp)
+
+namespace feel {
+
+struct Settings {
+    // [Mouse]
+    bool rawMouse = true;          // RawMouse: mouse counts straight into the camera (no stick conversion)
+    float sensFoot = 0.05f;        // Sensitivity: degrees per mouse count, on foot
+    float sensAim = 0.035f;        // AimSensitivity: degrees per count while aiming / zoomed
+    float sensVS = 0.05f;          // VSSensitivity: degrees per count in a Vital Suit (incl. its gunner seats)
+    bool aimScaleWithZoom = true;  // AimScaleWithZoom: divide aim sensitivity by the zoom factor
+    float yScale = 1.0f;           // VerticalScale: vertical / horizontal ratio
+    bool invertY = false;          // InvertY: on top of the game's own invert option
+    // [Feel]
+    bool lockedReticle = true;     // Reticle=Locked (camera turns the moment the mouse moves) | Free (original)
+    bool blurOff = true;           // MotionBlur=0 off everywhere incl. cutscenes, 1 = the game's own setting
+    bool quickTurnMK = false;      // QuickTurnMouseKeyboard
+    bool quickTurnPad = true;      // QuickTurnController
+    float quickTurnTime = 0.f;     // QuickTurnTime: seconds per quick turn, 0 = the game's (5 game frames)
+    bool diagnostics = true;       // Diagnostics: time base, sight parameters, measured feel in LPC.log
+};
+extern Settings g_set;
+void LoadSettings();
+
+void MouseInstall();      // mouse.cpp
+void QuickTurnInstall();  // quickturn.cpp
+void BlurInstall();       // blur.cpp
+
+// ---- game addresses (LP2DX11.exe 2010-08-03, unwrapped)
+constexpr uintptr_t kSightUpdate = 0x008ED960;     // uCtrlCamera::SightControl update, __thiscall, 7 args, RET 0x1C
+constexpr uintptr_t kQuickTurnCheck = 0x008FD230;  // uCtrlPlayer: quick-turn input -> start, __thiscall, 1 arg, RET 4
+constexpr uintptr_t kQuickTurnStart = 0x008F0F30;  // uCtrlCamera: start turn (camera mode 2), __thiscall, 3 args, RET 0xC
+constexpr uintptr_t kQuickTurnStep = 0x008F1990;   // uCtrlCamera: mode 2 per-frame step, __thiscall, no args, RET
+constexpr uintptr_t kMotionBlurDraw = 0x0046E1C0;  // uMotionBlurFilter::vfunc_09 (draw), __thiscall, 1 arg, RET 4
+
+// ---- game globals and the fields we touch (offsets from work\structure\class_fields.csv and the code)
+inline uint8_t* Main() { return *(uint8_t**)0x018D08AC; }         // g_sMain (sPlanetMain)
+inline uint8_t* PlanetPad() { return *(uint8_t**)0x018DE7F4; }    // g_sPlanetPad
+inline uint8_t* PlanetMouse() { return *(uint8_t**)0x018DE828; }  // g_sPlanetMouse
+
+// sMain time base: mDeltaTime = real elapsed time x mFps (so 1.0 = one frame at mFps), from QPC
+inline float MainFps() { return *(float*)(Main() + 0x38); }        // sMain::mFps (time unit)
+inline float MainMaxFps() { return *(float*)(Main() + 0x3C); }     // sMain::mMaxFps (frame limiter)
+inline float MainDelta() { return *(float*)(Main() + 0x68); }      // sMain::mDeltaTime (x mGlobalSpeed)
+inline float MainTrueDelta() { return *(float*)(Main() + 0x14810); }  // sPlanetMain::mTrueDeltaTime
+
+// sPlanetPad +0xB2C: the last input came from keyboard/mouse (kept by the game's 0x0085F090)
+inline bool LastInputWasPc() { uint8_t* p = PlanetPad(); return p && p[0xB2C] != 0; }
+
+// sMouse (g_sPlanetMouse): +0x2C / +0x30 = this frame's DirectInput lX / lY times +0x9C (scale)
+bool MouseCounts(float* dx, float* dy);
+
+// uCtrlCamera::SightControl (at uCtrlCamera + 0xCF0); only the fields we use
+struct SightControl {
+    uint8_t pad00[0x3C];
+    float pcMargin;        // +0x3C dead zone for mouse-as-stick, = (31 - mouse sensitivity option) x 400 stick units
+    uint8_t pad40[0x1C];
+    float margin;          // +0x5C mMargin: free-reticle margin (= ViewControl mParamNow.SightMargin)
+    float marginScale;     // +0x60 mMarginScale
+    uint8_t pad64[0x10];
+    uint32_t reversePad;   // +0x74 mReversePad: bit 0 = invert Y, bit 1 = invert X
+    int32_t padX, padY;    // +0x78 / +0x7C mPadX / mPadY: right stick this frame (+-32767)
+    uint8_t pad80[0x08];
+    float gunYawDeg;       // +0x88 gunner-seat yaw (camera mode 0x0B), degrees
+    float gunPitchDeg;     // +0x8C gunner-seat pitch, degrees
+    uint8_t accelFlag;     // +0x90 mAccelFlag
+    uint8_t padMoveFlag;   // +0x91 mPadMoveFlag: the player is turning the camera this frame
+    uint8_t tgtLimitMove;  // +0x92 mIsTgtLimitMove
+    uint8_t forceAxisY;    // +0x93 mIsForceAxisY: yaw about uCtrlCamera::mCameraUp
+};
+static_assert(sizeof(SightControl) == 0x94, "SightControl layout");
+
+// uCtrlCamera fields used here (see also game\types.h CtrlCamera)
+constexpr int kCamMode = 0x234;        // uCtrlCamera::mMode (1 normal, 2 quick turn, 0x0B gunner seat, ...)
+constexpr int kCamModel = 0x200;       // mpModel: followed unit (+0x1F = type category, 02 = Vital Suit)
+constexpr int kCamUp = 0x160;          // mCameraUp
+constexpr int kCamSight = 0xCF0;       // mSightCtrl
+constexpr int kZoomLevel = 0xDA4 + 0x08;   // mZoomCtrl.mZoomLevel (u8)
+constexpr int kZoomNow = 0xDA4 + 0x18;     // mZoomCtrl.mZoomNow (f32, 1 = no zoom)
+constexpr int kZoomSniper = 0xDA4 + 0x24;  // mZoomCtrl.mIsSniperMode
+constexpr int kRotRate = 0x2C0;        // mRot.Rad: quick-turn angular rate (rad per game frame)
+constexpr int kRotTime = 0x2C4;        // mRot.Time: quick-turn time left (game frames)
+
+double Now();  // seconds (QPC)
+
+}  // namespace feel
