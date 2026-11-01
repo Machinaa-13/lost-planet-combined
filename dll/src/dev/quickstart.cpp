@@ -1,4 +1,4 @@
-﻿// Quick start: from the title screen straight into a playable area, offline, cutscenes skipped.
+// Quick start: from the title screen straight into a playable area, offline, cutscenes skipped.
 //
 // How: a key script fed into the game's own DirectInput keyboard reads (QuickStartKeyboard, called from the
 // overlay's GetDeviceState hook for the keyboard device), so the game runs its normal menu flow:
@@ -19,6 +19,7 @@
 // (0x0089CD80) only then calls requestArea(g_sGameManager mEpisodeNo, mAreaNo). Calling requestArea from the
 // title skips that set-up. See notes\quick-start.md for the direct path and what is still unknown.
 #include "quickstart.h"
+#include "warp.h"  // Warp: the stage picker (WarpPanel)
 #include "../lpc.h"
 #include "imgui.h"
 #include <cstdarg>
@@ -206,6 +207,14 @@ void RunScript(double now) {
 
 bool QuickStartActive() { return g_phase == Phase::Script || g_phase == Phase::Reach; }
 
+// LPC UI (src\ui\ui_game.cpp): start / stop requests and the status line, for our main menu
+void QuickStartRequest(bool start) { InterlockedExchange(start ? &g_startRequest : &g_stopRequest, 1); }
+void QuickStartStatusText(char* out, size_t size) {
+    EnterCriticalSection(&g_lock);
+    strncpy_s(out, size, g_status, _TRUNCATE);
+    LeaveCriticalSection(&g_lock);
+}
+
 void QuickStartKeyboard(BYTE* keys, DWORD size) {
     if (!keys || size < 256) return;
     double now = Now();
@@ -229,7 +238,7 @@ void QuickStartKeyboard(BYTE* keys, DWORD size) {
     bool active = QuickStartActive();
     if (OverlayOpen()) {  // the overlay owns the keyboard: pause, don't count its keys as "you took over"
         memcpy(g_realPrev, keys, 256);
-        if (active) SetStatus("paused: close the overlay (F1) to continue");
+        if (active) SetStatus("paused: close the overlay (F11) to continue");
         return;
     }
     if (active) {
@@ -283,6 +292,10 @@ static void Restart(const wchar_t* redirect) {
     TerminateProcess(GetCurrentProcess(), 0);
 }
 
+// Warp (dev\warp.cpp): "Restart into it" and the macro's finish, for the shared stage picker
+void QuickStartRestartInto(const wchar_t* redirect) { Restart(redirect); }
+bool QuickStartFinished() { return g_phase == Phase::Done; }
+
 void QuickStartInstall() {
     InitializeCriticalSection(&g_lock);
     std::wstring ini = Ini();
@@ -314,98 +327,8 @@ void QuickStartPanel() {
     ImGui::SameLine();
     if (QuickStartActive() && ImGui::Button("Stop")) InterlockedExchange(&g_stopRequest, 1);
 
-    // stage picker: readable names for the playable stages; raw test tables only behind "Show test tables".
-    // Every LP1 stage borrows the prologue area (LPC.ini [LP1Test] RedirectScene=aArea_1_08).
-    struct Stage { std::string label, file, what; };
-    static const Stage kKnown[] = {
-        {"LP2  -  Prologue (no LP1 content)", "", "LP2's own first mission, unchanged."},
-        {"LP1  -  Mission 5, part 1  -  Snowfield (s211)", "redirect_env_full_s211.txt",
-         "Open snowfield with LP1's sky. Walk, scenery, grenades, partner, LP1 fog and light."},
-        {"LP1  -  Mission 5, part 2  -  Ice caves (s112)", "redirect_env_full.txt",
-         "The ice caves from the first LP1 test. Walk, scenery, grenades, partner, LP1 fog and light."},
-        {"LP1  -  Mission 5, part 3  -  Ice cave (s113)", "redirect_env_full_s113.txt",
-         "Second ice cave. Walk, scenery, grenades, partner, LP1 fog and light."},
-    };
-    static std::vector<Stage> stages;
-    static std::vector<std::string> allFiles;
-    static bool showTests = false, built = false, lastShowTests = false;
-    static int pick = -1;
-    char dir[MAX_PATH];
-    WideCharToMultiByte(CP_UTF8, 0, (g_gameDir + L"\\nativePC\\lpc\\").c_str(), -1, dir, MAX_PATH, nullptr, nullptr);
-    if (!built || showTests != lastShowTests) {
-        stages.clear();
-        allFiles.clear();
-        WIN32_FIND_DATAA fd;
-        HANDLE h = FindFirstFileA((std::string(dir) + "redirect_*.txt").c_str(), &fd);
-        if (h != INVALID_HANDLE_VALUE) {
-            do allFiles.push_back(fd.cFileName); while (FindNextFileA(h, &fd));
-            FindClose(h);
-        }
-        auto exists = [&](const std::string& f) {
-            for (auto& a : allFiles) if (!_stricmp(a.c_str(), f.c_str())) return true;
-            return false;
-        };
-        // nativePC\lpc\stages.txt (written by the LP1 converters): "label <TAB> table file <TAB> description" per line,
-        // in campaign order; an empty table file = plain LP2. Without it, the built-in list below is used.
-        std::vector<Stage> listed;
-        if (FILE* f = fopen((std::string(dir) + "stages.txt").c_str(), "rb")) {
-            char line[1024];
-            while (fgets(line, sizeof(line), f)) {
-                std::string s(line);
-                while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
-                if (s.empty() || s[0] == '#') continue;
-                size_t t1 = s.find('\t'), t2 = t1 == std::string::npos ? t1 : s.find('\t', t1 + 1);
-                Stage st;
-                st.label = s.substr(0, t1);
-                st.file = t1 == std::string::npos ? "" : s.substr(t1 + 1, t2 == std::string::npos ? std::string::npos : t2 - t1 - 1);
-                st.what = t2 == std::string::npos ? "" : s.substr(t2 + 1);
-                // the table may be given with its folder ("lpc\redirect_x.txt"); keep only the file name
-                size_t slash = st.file.find_last_of("\\/");
-                if (slash != std::string::npos) st.file = st.file.substr(slash + 1);
-                if (st.file.empty() || exists(st.file)) listed.push_back(st);
-            }
-            fclose(f);
-        }
-        if (!listed.empty()) stages = listed;
-        else for (auto& k : kKnown) if (k.file.empty() || exists(k.file)) stages.push_back(k);
-        if (showTests)
-            for (auto& f : allFiles) {
-                bool known = false;
-                for (size_t j = 0; j < stages.size() && !known; j++) known = !_stricmp(stages[j].file.c_str(), f.c_str());
-                if (!known) stages.push_back({"test: " + f, f, "Developer test table (see notes\\lp1-map-test*.md)."});
-            }
-        built = true;
-        lastShowTests = showTests;
-        pick = -1;
-    }
-    if (pick < 0) {  // preselect the current table
-        wchar_t w[MAX_PATH];
-        GetPrivateProfileStringW(L"LP1Test", L"Redirect", L"", w, MAX_PATH, ini.c_str());
-        char cur[MAX_PATH];
-        WideCharToMultiByte(CP_UTF8, 0, w, -1, cur, MAX_PATH, nullptr, nullptr);
-        const char* base = strrchr(cur, '\\') ? strrchr(cur, '\\') + 1 : cur;
-        pick = 0;
-        for (int i = 0; i < (int)stages.size(); i++) if (!_stricmp(stages[i].file.c_str(), base)) pick = i;
-    }
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 24);
-    if (ImGui::BeginCombo("Stage", stages[pick].label.c_str())) {
-        for (int i = 0; i < (int)stages.size(); i++) {
-            if (ImGui::Selectable(stages[i].label.c_str(), i == pick)) pick = i;
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", stages[i].what.c_str());
-        }
-        ImGui::EndCombo();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Restart into it")) {
-        std::wstring red;
-        if (!stages[pick].file.empty()) {
-            wchar_t w[MAX_PATH];
-            MultiByteToWideChar(CP_UTF8, 0, stages[pick].file.c_str(), -1, w, MAX_PATH);
-            red = std::wstring(L"lpc\\") + w;
-        }
-        Restart(red.c_str());
-    }
-    ImGui::TextWrapped("%s", stages[pick].what.c_str());
-    ImGui::Checkbox("Show test tables", &showTests);
+    // Warp (dev\warp.cpp): the stage picker moved there (LP1 stages and LP2 chapters, "Load now", "Restart into it",
+    // the F11 picker shares it). The old picker read the same nativePC\lpc\stages.txt.
+    WarpPanel();
     ImGui::TextDisabled("LP1 stages load in the prologue area. No save is written.");
 }

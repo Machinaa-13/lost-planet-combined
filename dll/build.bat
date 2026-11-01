@@ -8,12 +8,12 @@ cd /d "%~dp0"
 if not exist build mkdir build
 set MH=third_party\minhook
 set IG=third_party\imgui
-set SRC=src\*.cpp src\rebuild\*.cpp src\game\*.cpp src\feel\*.cpp src\dev\*.cpp %MH%\src\buffer.c %MH%\src\hook.c %MH%\src\trampoline.c %MH%\src\hde\hde32.c ^
+set SRC=src\*.cpp src\rebuild\*.cpp src\game\*.cpp src\feel\*.cpp src\dev\*.cpp src\ui\*.cpp %MH%\src\buffer.c %MH%\src\hook.c %MH%\src\trampoline.c %MH%\src\hde\hde32.c ^
     %IG%\imgui.cpp %IG%\imgui_draw.cpp %IG%\imgui_tables.cpp %IG%\imgui_widgets.cpp %IG%\imgui_impl_dx11.cpp
 rem /EHa: a crash inside a shadow-verified rebuilt function is caught (catch(...)) instead of killing the game
 cl /nologo /O2 /MT /Zi /EHa /std:c++17 /W3 /DNDEBUG /D_CRT_SECURE_NO_WARNINGS /I src /I %MH%\include /I %IG% ^
    /Fo:build\ /Fd:build\vc.pdb %SRC% ^
    /link /DLL /DEF:src\dinput8.def /OUT:build\dinput8.dll /PDB:build\dinput8.pdb /DEBUG /OPT:REF /OPT:ICF ^
-   user32.lib kernel32.lib dbghelp.lib dxgi.lib d3d11.lib d3dcompiler.lib dxguid.lib ole32.lib windowscodecs.lib
+   user32.lib kernel32.lib dbghelp.lib dxgi.lib d3d11.lib d3dcompiler.lib dxguid.lib ole32.lib windowscodecs.lib advapi32.lib
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 echo built build\dinput8.dll

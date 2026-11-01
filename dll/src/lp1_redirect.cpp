@@ -16,6 +16,15 @@
 //   5. LogScope=N: log the first N redirects skipped because the scene didn't match (default 20).
 // Unchanged: the getResource hook, LoadFlags(), LogRequests / LogFilter.
 //
+// Runtime table switch (2026-11-01, Warp, src\dev\warp.cpp): Lp1SetTable("lpc\\a.txt;...") swaps the loaded tables
+// while the game runs (the map is swapped under an SRW lock; the hook copies its target before calling the game), so a
+// stage can be changed without a restart. The getResource hook is now always installed (it returns at once when no
+// table / pattern pool / request log is active). The new table applies to every request from then on; Warp then
+// reloads aArea_1_08 so the area asks for all its resources again (notes\warp.md: why nothing stale survives).
+// [LP1Test] ExtraRedirect=<tables, ';'-separated> (2026-11-01): appended after every LP1 table set that loads (at
+// start and on every Lp1SetTable), never on its own (no stage table = plain LP2 = no extras). Stage lines come first,
+// so on a shared key the stage table wins. First user: lpc\redirect_lp1_objmasks.txt (Thermal, LP1 object masks).
+//
 // Reference counting (job 06 D.1c, checked in 0x0049FE10 / 0x004A0230 / 0x0049E4A0): every successful
 // getResource returns the caller exactly one reference (+0x44): a cache hit increments it (any flags, 0x80 or not),
 // a fresh load creates the resource with 1 (cResource ctor 0x0049CEF0) and registers it, or, if another thread
@@ -43,7 +52,12 @@ struct Target {
     std::vector<std::string> scenes;  // lower-case; empty = default scope (RedirectScene)
     bool all = false;                 // '*' given explicitly: every scene, ignoring RedirectScene
 };
-std::unordered_map<std::string, std::vector<Target>> g_map;  // "rtexture|scr\area1\a101\a101_bm-12" -> targets
+using Map = std::unordered_map<std::string, std::vector<Target>>;
+Map g_map;  // "rtexture|scr\area1\a101\a101_bm-12" -> targets
+SRWLOCK g_mapLock = SRWLOCK_INIT;   // Warp: g_map is swapped at runtime (Lp1SetTable); readers take it shared
+volatile LONG g_mapSize;            // keys in g_map (read without the lock)
+std::string g_tableNames;           // the Redirect value the map came from (under g_mapLock), without the extras
+std::string g_extraTables;          // [LP1Test] ExtraRedirect, appended to every non-empty table set
 std::vector<std::string> g_defaultScenes;                     // RedirectScene, lower-case; empty = every scene
 CRITICAL_SECTION g_lock;
 int g_hits, g_scopeLog;
@@ -72,7 +86,7 @@ const char* DtiName(BYTE* dti) {
     __try { return dti ? *(const char**)(dti + 4) : nullptr; } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
 }
 
-bool LoadTable(const std::wstring& file) {
+bool LoadTable(const std::wstring& file, Map& map) {
     FILE* f = _wfopen(file.c_str(), L"rb");
     if (!f) return false;
     char line[1024];
@@ -88,7 +102,7 @@ bool LoadTable(const std::wstring& file) {
             if (col[3] == "*") t.all = true;
             else for (auto& sc : SplitList(col[3], ',')) t.scenes.push_back(Lower(sc));
         }
-        g_map[Lower(col[0]) + "|" + Lower(col[1])].push_back(t);
+        map[Lower(col[0]) + "|" + Lower(col[1])].push_back(t);
         g_lines++;
     }
     fclose(f);
@@ -149,7 +163,7 @@ void* __fastcall hkGetResource(void* self, void* edx, BYTE* dti, const char* pat
         LeaveCriticalSection(&g_lock);
         if (log) Log("lp1 request: %s %s (flags 0x%X, scene %s)", cls ? cls : "?", path, flags, CurrentScene());
     }
-    if (path && (!g_pool.empty() || !g_map.empty())) {
+    if (path && (!g_pool.empty() || g_mapSize)) {
         const char* cls = DtiName(dti);
         if (cls) {
             std::string scene = SceneNow();
@@ -161,14 +175,26 @@ void* __fastcall hkGetResource(void* self, void* edx, BYTE* dti, const char* pat
                     return oGetResource(self, edx, dti, path, flags);  // fall back to the game's own texture
                 }
             }
-            auto it = g_map.empty() ? g_map.end() : g_map.find(Lower(cls) + "|" + Lower(path));
-            if (it != g_map.end()) {
-                for (const Target& t : it->second) {
-                    if (!InScope(t, scene)) continue;
-                    void* r = oGetResource(self, edx, dti, t.to.c_str(), LoadFlags(flags));
-                    LogHit("lp1: %s %s -> %s %s", cls, path, t.to.c_str(), r ? "ok" : "FAILED (null)");
-                    return r;
+            // Warp: look up under the shared lock and copy the target, so Lp1SetTable can swap the map meanwhile and
+            // the game's getResource (which may call back in here for dependencies) runs without the lock held
+            bool found = false, matched = false;
+            std::string to;
+            if (g_mapSize) {
+                AcquireSRWLockShared(&g_mapLock);
+                auto it = g_map.find(Lower(cls) + "|" + Lower(path));
+                if (it != g_map.end()) {
+                    found = true;
+                    for (const Target& t : it->second)
+                        if (InScope(t, scene)) { to = t.to; matched = true; break; }
                 }
+                ReleaseSRWLockShared(&g_mapLock);
+            }
+            if (matched) {
+                void* r = oGetResource(self, edx, dti, to.c_str(), LoadFlags(flags));
+                LogHit("lp1: %s %s -> %s %s", cls, path, to.c_str(), r ? "ok" : "FAILED (null)");
+                return r;
+            }
+            if (found) {
                 EnterCriticalSection(&g_lock);
                 bool log = g_scopeLog-- > 0;
                 LeaveCriticalSection(&g_lock);
@@ -187,12 +213,50 @@ std::string Narrow(const wchar_t* w) {
 
 }  // namespace
 
-bool Lp1TablesLoaded() { return !g_map.empty(); }  // used by lp1_area_script.cpp
+bool Lp1TablesLoaded() { return g_mapSize != 0; }  // used by lp1_area_script.cpp, dev\warp.cpp
+
+// Warp (src\dev\warp.cpp): use these tables instead of the current ones, from the next resource request on.
+// `tables` = the [LP1Test] Redirect format ("lpc\\a.txt;lpc\\b.txt", relative to nativePC); "" = no LP1 tables
+// (plain LP2). Returns false and keeps the old tables if a named table is missing. RedirectScene is unchanged.
+bool Lp1SetTable(const std::string& tables) {
+    Map fresh;
+    for (auto& t : SplitList(tables, ';')) {
+        std::wstring wt(t.begin(), t.end());
+        std::wstring file = g_gameDir + L"\\nativePC\\" + wt;
+        if (!LoadTable(file, fresh)) { Log("lp1: Lp1SetTable: table not found: %ls (tables unchanged)", file.c_str()); return false; }
+    }
+    if (!fresh.empty())  // ExtraRedirect: after the stage's own lines, only with an LP1 stage
+        for (auto& t : SplitList(g_extraTables, ';')) {
+            std::wstring wt(t.begin(), t.end());
+            size_t keys = fresh.size();
+            if (LoadTable(g_gameDir + L"\\nativePC\\" + wt, fresh)) Log("lp1: extra table %s (+%zu keys)", t.c_str(), fresh.size() - keys);
+            else Log("lp1: extra table not found: %s", t.c_str());
+        }
+    AcquireSRWLockExclusive(&g_mapLock);
+    g_map.swap(fresh);
+    g_tableNames = tables;
+    InterlockedExchange(&g_mapSize, (LONG)g_map.size());
+    ReleaseSRWLockExclusive(&g_mapLock);
+    EnterCriticalSection(&g_lock);
+    g_hits = 0;  // log the new table's first redirects too
+    LeaveCriticalSection(&g_lock);
+    Log("lp1: tables switched at runtime to '%s' (%ld keys)", tables.empty() ? "(none)" : tables.c_str(), g_mapSize);
+    return true;  // the old map (now in `fresh`) is freed here, outside the lock
+}
+
+std::string Lp1CurrentTable() {
+    AcquireSRWLockShared(&g_mapLock);
+    std::string s = g_tableNames;
+    ReleaseSRWLockShared(&g_mapLock);
+    return s;
+}
 
 void Lp1RedirectInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
-    wchar_t rel[4096] = {}, prefix[MAX_PATH] = {}, pool[4096] = {}, scope[1024] = {}, filt[MAX_PATH] = {};
+    wchar_t rel[4096] = {}, prefix[MAX_PATH] = {}, pool[4096] = {}, scope[1024] = {}, filt[MAX_PATH] = {}, extra[4096] = {};
     GetPrivateProfileStringW(L"LP1Test", L"Redirect", L"", rel, 4096, ini.c_str());
+    GetPrivateProfileStringW(L"LP1Test", L"ExtraRedirect", L"", extra, 4096, ini.c_str());
+    g_extraTables = Narrow(extra);
     GetPrivateProfileStringW(L"LP1Test", L"PatternPrefix", L"", prefix, MAX_PATH, ini.c_str());
     GetPrivateProfileStringW(L"LP1Test", L"PatternPool", L"", pool, 4096, ini.c_str());
     GetPrivateProfileStringW(L"LP1Test", L"RedirectScene", L"", scope, 1024, ini.c_str());
@@ -206,9 +270,18 @@ void Lp1RedirectInstall() {
         std::wstring wt(t.begin(), t.end());
         std::wstring file = g_gameDir + L"\\nativePC\\" + wt;
         size_t before = g_lines;
-        if (LoadTable(file)) Log("lp1: %zu resource redirects from %s", g_lines - before, t.c_str());
+        if (LoadTable(file, g_map)) Log("lp1: %zu resource redirects from %s", g_lines - before, t.c_str());
         else Log("lp1: redirect table not found: %ls", file.c_str());
     }
+    if (!g_map.empty())  // ExtraRedirect: after the stage's own lines, only with an LP1 stage
+        for (auto& t : SplitList(g_extraTables, ';')) {
+            std::wstring wt(t.begin(), t.end());
+            size_t before = g_lines;
+            if (LoadTable(g_gameDir + L"\\nativePC\\" + wt, g_map)) Log("lp1: %zu resource redirects from %s (extra)", g_lines - before, t.c_str());
+            else Log("lp1: extra table not found: %s", t.c_str());
+        }
+    g_tableNames = Narrow(rel);  // Warp
+    InterlockedExchange(&g_mapSize, (LONG)g_map.size());
     if (!g_map.empty())
         Log("lp1: default scene scope: %s", g_defaultScenes.empty() ? "every scene" : Narrow(scope).c_str());
     if (prefix[0] && pool[0]) {
@@ -216,6 +289,6 @@ void Lp1RedirectInstall() {
         for (auto& p : SplitList(Narrow(pool), ';')) g_pool.push_back(p);
         Log("lp1: pattern redirect %s*_BM-* -> %zu LP1 textures", g_prefix.c_str(), g_pool.size());
     }
-    if (g_map.empty() && g_pool.empty() && g_logRequests <= 0) return;
+    // Warp: always hooked now, so tables can be switched at runtime (Lp1SetTable); with nothing active it only returns
     HookCode((void*)0x0049FE10, (void*)hkGetResource, (void**)&oGetResource, "sResource::getResource 0x0049FE10");
 }

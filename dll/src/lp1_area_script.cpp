@@ -24,6 +24,9 @@
 //   LPC.ini [LP1Test] AreaScript=1   ; 1 = skip 1-08's own script (no opening cutscene, no partner VS step, no
 //                                    ;     timed end); 2 = keep it but never end; 0 = unchanged (vanilla behaviour)
 // Only acts when a redirect table is loaded (vanilla 1-08 without LP1Test is untouched).
+// Warp (2026-11-01): mode 1's hook is now always installed and decides per area instance (Lp1TablesLoaded() at the
+// instance's first update), because dev\warp.cpp switches tables at runtime (Lp1SetTable). Mode 2 still decides once
+// at start-up.
 //
 #include "lpc.h"
 #include <cstdint>
@@ -38,8 +41,19 @@ const Update_t BaseUpdate = (Update_t)0x0087B8C0;  // aAreaEpisodeBase::vfunc_07
 int g_mode;
 bool g_logged;
 
+// Warp: tables can change at runtime, and the switch happens while the old 1-08 is still running for a frame or two.
+// The old instance must keep its decision (else its script starts the opening event, which replaces the pending area
+// reload), so the decision is taken once per instance: again only after an area has exited (AreaExitCount, warp.cpp).
+unsigned g_decidedAt = ~0u;
+bool g_skip;
+
 void __fastcall hkUpdate(BYTE* self, void* edx) {
-    if (g_mode == 1) {
+    if (g_decidedAt != AreaExitCount()) {
+        g_decidedAt = AreaExitCount();
+        g_skip = Lp1TablesLoaded();
+        g_logged = false;
+    }
+    if (g_mode == 1 && g_skip) {
         if (!g_logged) { Log("lp1 area: aArea_1_08 script skipped (base update only)"); g_logged = true; }
         BaseUpdate(self, edx);
         return;
@@ -52,8 +66,9 @@ void __fastcall hkUpdate(BYTE* self, void* edx) {
 void Lp1AreaScriptInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_mode = GetPrivateProfileIntW(L"LP1Test", L"AreaScript", 1, ini.c_str());
-    if (g_mode == 0 || !Lp1TablesLoaded()) return;
+    if (g_mode == 0) return;
     if (g_mode == 2) {
+        if (!Lp1TablesLoaded()) return;  // mode 2 is a one-time patch: only when a table is loaded at start-up
         float* timer = (float*)0x01380328;  // 6540.0f, only read by aArea_1_08::vfunc_07 (0x008898EB)
         DWORD old;
         if (VirtualProtect(timer, 4, PAGE_READWRITE, &old)) {

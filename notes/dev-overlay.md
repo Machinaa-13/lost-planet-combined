@@ -2,7 +2,7 @@
 
 Our first UI layer: a Dear ImGui panel drawn by our DLL on top of LP2, in `IDXGISwapChain::Present`. Code: `work\dll\src\overlay.cpp`. Library: Dear ImGui v1.91.9 (MIT), in `work\dll\third_party\imgui` (core plus the DX11 backend).
 
-**Use:** **F1** opens and closes it (`LPC.ini [Dev] Overlay=1`, default on; needs `[Dev] Enabled=1` for the movement tools). While it's open, the game gets no keyboard or mouse input, and the mouse moves the overlay's own cursor.
+**Use:** **F11** opens and closes it (F1 until 2026-11-01; key: `[Dev] OverlayKey`, a virtual-key code, default `0x7A`; `LPC.ini [Dev] Overlay=1`, default on; needs `[Dev] Enabled=1` for the movement tools). While it's open, the game gets no keyboard or mouse input, and the mouse moves the overlay's own cursor.
 
 | Section | What |
 |---|---|
@@ -11,7 +11,8 @@ Our first UI layer: a Dear ImGui panel drawn by our DLL on top of LP2, in `IDXGI
 | Camera | FOV slider (live; 0 = game default), "Save FOV to LPC.ini" |
 | Players and partners | every `sGameManager mpPlayer[16]` entry: slot, class, position, distance to you |
 | Campaign | furthest chapter reached; **Unlock all chapters** button (2026-10-31) |
-| LP1 test table | Picks any `nativePC\lpc\redirect_*.txt`, or off; written to `LPC.ini [LP1Test] Redirect`; applies on restart |
+| Quick start → Load a level (2026-11-01) | LP1 stages and LP2 chapters: **Load now** (1–2 s from gameplay, macro from the title), **Reload level**, Restart into it (`notes\warp.md`) |
+| LP1 test table | Picks any `nativePC\lpc\redirect_*.txt`, or off; written to `LPC.ini [LP1Test] Redirect`; applies on restart (collapsed "Advanced" section) |
 
 **How it works:**
 - **Drawing:** Present is hooked once the game's swap chain exists (`window.cpp` → `OverlayAttach`). Each frame the overlay makes a render-target view of the back buffer, draws ImGui, and restores the game's render targets. No state is kept across ResizeBuffers.
@@ -47,3 +48,8 @@ Our first UI layer: a Dear ImGui panel drawn by our DLL on top of LP2, in `IDXGI
 - infinite thermal energy
 - all weapons
 - spawning Vital Suits and enemies
+
+## F11 and level loading (2026-11-01, Warp)
+
+- Chris: the whole dev menu on **F11**. The toggle is `[Dev] OverlayKey` (default `0x7A`). F1 is free; F5 fly, F6 speed and F12 screenshot are unchanged.
+- Quick start → **Load a level** loads any LP1 stage or LP2 chapter without a restart. **Load now** closes the overlay. Details, the API for the new main menu and the test runs are in `notes\warp.md`.

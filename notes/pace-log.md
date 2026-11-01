@@ -123,3 +123,14 @@ Chris asked to see how estimates hold up. Times are wall-clock from go-ahead to 
 | In-game test (15-min slot) and fixes: dark sides, XInput by ordinal, WM_CLOSE quit, test-script key bug | 1 h | ~15 min | Start → s104 through Warp works end to end |
 | Notes (`notes\new-ui.md`) | 30 min | ~5 min | |
 | **Total** | **~7 h** | **~70 min** (10:05 → ~11:15) | game time: 1 slot of ~15 min |
+
+## Warp: load a level now (F11 overlay, direct load, API), 2026-11-01
+
+| Work | Estimate | Actual | Notes |
+|---|---|---|---|
+| Read notes/code, Ghidra (6 headless runs on a private copy: requestArea, scene switch, sArea switch/reload, aCampaignResult, area exit) | 1.5 h | ~20 min | the same-area reload and the area-exit path were the key findings |
+| warp.cpp/.h, runtime table switch (SRW-locked map), area-script per instance, overlay/quickstart wiring, API to main | 2 h | ~25 min | |
+| Waiting for the game slot | | ~10 min | Chris, then Facade |
+| Game test (4 launches, 10 loads, 1 bug found and fixed: old 1-08 instance's script replaced the reload), F1 → F11 change, ExtraRedirect | 1 h | ~17 min (10:39 → 10:56) | |
+| Notes (`warp.md`, `dev-overlay.md`) | 30 min | ~5 min | |
+| **Total** | **~5 h** | **~50 min** (~10:08 → ~10:58, waiting included) | |

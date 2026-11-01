@@ -48,6 +48,9 @@ void Lp1RedirectInstall();  // LPC.ini [LP1Test] Redirect=<table under nativePC>
 void Lp1HavokInstall();     // removes the extra bodies of our generated Havok floors on area unload
 void Lp1AreaScriptInstall();  // [LP1Test] AreaScript: aArea_1_08's own script (end timer, partner VS) off for LP1 stages
 bool Lp1TablesLoaded();       // lp1_redirect.cpp: an LP1 redirect table is loaded
+bool Lp1SetTable(const std::string& tables);  // Warp: switch the LP1 tables at runtime ("lpc\a.txt;..." or "" = none)
+std::string Lp1CurrentTable();                // Warp: the tables now loaded (Redirect format)
+unsigned AreaExitCount();                     // dev\warp.cpp: campaign areas exited so far (aAreaEpisodeBase::vfunc_08)
 void LogGameState();  // called a few seconds after start from a worker thread
 void DevInstall();    // LPC.ini [Dev] Enabled=1: F5 fly, F6 speed (dev.cpp)
 bool DevEnabled();
@@ -68,5 +71,6 @@ struct IDXGISwapChain;
 void OverlayAttach(IDXGISwapChain* sc);  // overlay.cpp: F1 developer overlay, hooked on Present
 void OverlayWrapDirectInput(void* di);   // overlay.cpp: learns the game's mouse/keyboard devices
 bool OverlayOpen();
+void OverlaySetOpen(bool on);            // Warp: close the overlay after "Load now"
 void ShotInstall();                        // shot.cpp: [Dev] ShotKey (F12) screenshot to game\LP2\shots\ + LPC.log
 void ShotPresent(IDXGISwapChain* sc);      // called from the overlay's Present hook, before the overlay draws

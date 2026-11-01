@@ -1,4 +1,5 @@
-// Developer overlay (Dear ImGui), drawn on top of everything in IDXGISwapChain::Present. F1 opens / closes it.
+// Developer overlay (Dear ImGui), drawn on top of everything in IDXGISwapChain::Present. F11 opens / closes it
+// ([Dev] OverlayKey, a virtual-key code; F1 until 2026-11-01).
 // Input: LP2 reads keyboard and mouse through DirectInput 8 (we are its dinput8.dll proxy), so the overlay takes
 // the mouse from there too: IDirectInput8::CreateDevice is hooked to learn which device is the mouse and which the
 // keyboard, and IDirectInputDevice8::GetDeviceState / GetDeviceData are hooked on their vtables. While the overlay
@@ -17,12 +18,15 @@
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 #include "dev/quickstart.h"
+#include "ui/ui.h"  // LPC UI: our front-end menus draw in this frame and read input from these hooks
 
 static std::atomic<bool> g_open;
+static int g_overlayKey = VK_F11;  // [Dev] OverlayKey (Chris, 2026-11-01: the whole dev menu on F11)
 static std::atomic<long> g_mouseDx, g_mouseDy, g_wheel;   // DirectInput deltas since the last overlay frame
 static std::atomic<unsigned> g_buttons;                    // DirectInput buttons (bit 0 = left, 1 = right)
 
 bool OverlayOpen() { return g_open.load(); }
+void OverlaySetOpen(bool on) { g_open = on; }  // Warp: "Load now" closes the overlay so the level starts with input
 
 // ---------------------------------------------------------------- DirectInput
 static void* g_mouseDev;     // IDirectInputDevice8 the game created for GUID_SysMouse
@@ -37,6 +41,10 @@ static CreateDevice_t oCreateDevice;
 
 static HRESULT STDMETHODCALLTYPE hkGetDeviceState(void* dev, DWORD size, LPVOID data) {
     HRESULT hr = oGetDeviceState(dev, size, data);
+    if (SUCCEEDED(hr) && data && !g_open) {  // LPC UI: our menus read first and keep the input from the game while up
+        bool eat = dev == g_keyboardDev ? UiKeyboardState((BYTE*)data, size) : dev == g_mouseDev ? UiMouseState(data, size) : false;
+        if (eat) memset(data, 0, size);
+    }
     if (SUCCEEDED(hr) && data && dev == g_keyboardDev) QuickStartKeyboard((BYTE*)data, size);
     if (FAILED(hr) || !data || !g_open) return hr;
     if (dev == g_mouseDev && (size == sizeof(DIMOUSESTATE) || size == sizeof(DIMOUSESTATE2))) {
@@ -50,6 +58,16 @@ static HRESULT STDMETHODCALLTYPE hkGetDeviceState(void* dev, DWORD size, LPVOID 
 
 static HRESULT STDMETHODCALLTYPE hkGetDeviceData(void* dev, DWORD size, LPDIDEVICEOBJECTDATA od, LPDWORD inout, DWORD flags) {
     HRESULT hr = oGetDeviceData(dev, size, od, inout, flags);
+    if (SUCCEEDED(hr) && inout && !g_open && UiCapturing()) {  // LPC UI: buffered input goes to our menus
+        if (od && (dev == g_mouseDev || dev == g_keyboardDev))
+            for (DWORD i = 0; i < *inout; i++) {
+                auto* e = (DIDEVICEOBJECTDATA*)((BYTE*)od + i * size);
+                if (dev == g_mouseDev) UiMouseEvent(e->dwOfs, e->dwData);
+                else UiKeyEvent(e->dwOfs, (e->dwData & 0x80) != 0);
+            }
+        *inout = 0;
+        return hr;
+    }
     if (FAILED(hr) || !inout || !g_open) return hr;
     if (dev == g_mouseDev && od) {
         for (DWORD i = 0; i < *inout; i++) {
@@ -103,6 +121,7 @@ static ID3D11Device* g_dev;
 static ID3D11DeviceContext* g_ctx;
 static bool g_ready;
 static bool g_f1Was;
+static bool g_overlayAllowed = true;  // [Dev] Overlay (LPC UI: Present is also hooked for our menus when it is 0)
 static float g_cursor[2];
 static LARGE_INTEGER g_freq, g_last;
 
@@ -214,7 +233,7 @@ static void Panel() {
     ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(560, 0), ImGuiCond_FirstUseEver);
-    ImGui::Begin("Lost Planet Combined - developer (F1)");
+    ImGui::Begin("Lost Planet Combined - developer (F11)");
 
     float pos[3];
     ImGui::Text("%.0f fps   scene: %s", io.Framerate, CurrentScene());
@@ -295,6 +314,7 @@ static void Frame(IDXGISwapChain* sc) {
         ImFontConfig fc;
         fc.SizePixels = 15.f * scale;
         io.Fonts->AddFontDefault(&fc);
+        UiAddFonts((float)d.BufferDesc.Height);  // LPC UI
         ImGui::StyleColorsDark();
         ImGui::GetStyle().ScaleAllSizes(scale);
         ImVec4* c = ImGui::GetStyle().Colors;  // Lost Planet colours: thermal-energy orange accents on dark steel
@@ -316,7 +336,7 @@ static void Frame(IDXGISwapChain* sc) {
         Log("overlay: ready (%ux%u, UI scale %.2f)", d.BufferDesc.Width, d.BufferDesc.Height, scale);
     }
 
-    bool f1 = GameFocused() && (GetAsyncKeyState(VK_F1) & 0x8000);
+    bool f1 = g_overlayAllowed && g_overlayKey && GameFocused() && (GetAsyncKeyState(g_overlayKey) & 0x8000);  // [Dev] OverlayKey
     if (f1 && !g_f1Was) {
         g_open = !g_open;
         g_mouseDx = g_mouseDy = g_wheel = 0;
@@ -324,7 +344,8 @@ static void Frame(IDXGISwapChain* sc) {
         Log("overlay: %s", g_open ? "open" : "closed");
     }
     g_f1Was = f1;
-    if (!g_open) return;
+    bool ui = UiVisible();  // LPC UI: our menus draw with the overlay closed too
+    if (!g_open && !ui) return;
 
     ImGuiIO& io = ImGui::GetIO();
     DXGI_SWAP_CHAIN_DESC d;
@@ -336,6 +357,7 @@ static void Frame(IDXGISwapChain* sc) {
     if (io.DeltaTime <= 0.f) io.DeltaTime = 1.f / 60.f;
     g_last = now;
 
+    if (g_open) {  // the overlay's own cursor (LPC UI keeps its own in ui\ui_input.cpp)
     g_cursor[0] += (float)g_mouseDx.exchange(0);
     g_cursor[1] += (float)g_mouseDy.exchange(0);
     if (g_cursor[0] < 0) g_cursor[0] = 0;
@@ -348,11 +370,13 @@ static void Frame(IDXGISwapChain* sc) {
     io.AddMouseButtonEvent(1, (b & 2) != 0);
     long w = g_wheel.exchange(0);
     if (w) io.AddMouseWheelEvent(0.f, w / 120.f);
-    io.MouseDrawCursor = true;
+    }
+    io.MouseDrawCursor = g_open;
 
     ImGui_ImplDX11_NewFrame();
     ImGui::NewFrame();
-    Panel();
+    if (ui) UiDraw(sc);  // LPC UI
+    if (g_open) Panel();
     ImGui::Render();
 
     ID3D11Texture2D* back = nullptr;
@@ -384,7 +408,9 @@ static HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* sc, UINT sync, UINT f
 
 void OverlayAttach(IDXGISwapChain* sc) {  // called once the game's swap chain exists (window.cpp)
     std::wstring ini = g_gameDir + L"\\LPC.ini";
-    if (!GetPrivateProfileIntW(L"Dev", L"Overlay", 1, ini.c_str())) return;
+    g_overlayAllowed = GetPrivateProfileIntW(L"Dev", L"Overlay", 1, ini.c_str()) != 0;
+    g_overlayKey = GetPrivateProfileIntW(L"Dev", L"OverlayKey", VK_F11, ini.c_str());
+    if (!g_overlayAllowed && !UiEnabled()) return;  // LPC UI: our menus need the Present hook too
     void** vt = *(void***)sc;
     HookCode(vt[8], (void*)hkPresent, (void**)&oPresent, "IDXGISwapChain::Present (overlay)");
 }

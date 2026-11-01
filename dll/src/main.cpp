@@ -5,6 +5,8 @@
 #include "rebuild/rebuild.h"
 #include "feel/feel.h"
 #include "dev/quickstart.h"
+#include "dev/warp.h"  // Warp
+#include "ui/ui.h"  // LPC UI
 #include <unknwn.h>
 #include "MinHook.h"
 
@@ -98,10 +100,12 @@ static void Init() {
     Lp1AreaScriptInstall();
     IntroInstall();
     QuickStartInstall();  // LPC.ini [Dev] QuickStart: play the menu path into a level (src/dev)
+    WarpInstall();        // Warp: load a level now (F11 picker, overlay "Load now", API for the main menu) (src/dev)
     FeelInstall();     // mouse/camera feel: raw mouse, locked reticle, blur off, quick-turn (src/feel)
     DevInstall();      // before rb::InstallAll, which hooks the camera update the dev tools run in
     PartyInstall();    // same camera update
     ShotInstall();     // F12 screenshot (drawn from the overlay's Present hook)
+    UiInstall();       // LPC UI: our front-end menus over the title scene, [UI] NewMenus (src/ui)
     rb::InstallAll();  // rebuilt game functions (LPC.ini [Rebuild])
     CloseHandle(CreateThread(nullptr, 0, LateThread, nullptr, 0, nullptr));
     Log("init done");
