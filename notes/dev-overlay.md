@@ -36,3 +36,14 @@ Our first UI layer: a Dear ImGui panel drawn by our DLL on top of LP2, in `IDXGI
 - **The button** writes 161 (`aArea_6_05`, the last campaign entry before the Episode 6 epilogue) through the same setter and into the lobby record. It's in memory only, but the game writes it into the save at its next save, so the unlock sticks. Backup taken first: `D:\Lost Planet Combined\save-backups\Lostplanet2Save-2026-10-31-before-unlock`.
 - **Save file:** `Documents\CAPCOM\LOST PLANET 2\Player1\Lostplanet2.Lostplanet2Save-capcom`, 0x20-byte header (hash, version 2, 0x1000), then 0x5000 bytes XORed with 0x73. In memory the decoded body sits at `sSaveLoadManager` (g 0x01852CD4) +0x5024; the save/load state machines use +0x24 (0x5000 bytes). We don't write the file.
 - Not yet tested in game (Chris was playing when it was built).
+
+## Screenshot key (2026-11-01)
+
+**F12** (`[Dev] ShotKey`, a virtual-key code) saves the game frame at full resolution, without the overlay, to `game\LP2\shots\<date-time>_<stage>_<scene>.png`. It also logs `shot: ... | stage | scene | position` to `LPC.log`, so "look at my last screenshot" is enough. Code: `work\dll\src\shot.cpp`. The PNG is written with WIC on a worker thread.
+
+## Chris's wishlist for the dev tools (2026-11-01, "not now")
+
+- god mode (no damage)
+- infinite thermal energy
+- all weapons
+- spawning Vital Suits and enemies

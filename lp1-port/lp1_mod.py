@@ -404,7 +404,8 @@ def lp1_sky_materials(m, mats1):
     return big - small
 
 
-def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=None, black_cm=None):
+def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=None, black_cm=None, lp1_consts=False,
+            lm_scale_mult=1.0):
     """LP1 MOD v0x99 bytes -> (LP2 MOD v0xC5 bytes, report dict). Texture paths get `prefix` in front of LP1's paths
     (so they resolve to the converted loose .tex files). flat_nm / black_mm: paths of neutral textures used when an
     LP1 material has no normal / mask map but the LP2 template expects one."""
@@ -442,6 +443,13 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
         # one-sided snow sheets that are seen from behind (s104 uwamono8 mesh 18), so it reads as "no culling".
         flags = (flags & ~RENDER_STATE_BITS) | (lm["flags"] & RENDER_STATE_BITS)
         w = [flags, bits, 0] + [0] * 9 + list(tail)   # shader constants stay LP2's (tuned for its lighting)
+        if kind != "unlit" and (lp1_consts or lm_scale_mult != 1.0):
+            # job 06 (Lumen, notes\lp1-look.md §3): +0x50..+0x58 is LP1's gXfLightMapScale per material (mostly 1.0;
+            # s104 1.35, s201 0.49-0.6, s132/s151 up to 4.96); the a601 tail has 1.2 for every material.
+            sc = [struct.unpack("<f", struct.pack("<I", lm["raw"][20 + c]))[0] for c in range(3)] if lp1_consts else \
+                [struct.unpack("<f", struct.pack("<I", w[20 + c]))[0] for c in range(3)]
+            for c in range(3):
+                w[20 + c] = struct.unpack("<I", struct.pack("<f", sc[c] * lm_scale_mult))[0]
         if kind == "unlit":
             use = {SLOT_BM: names[SLOT_BM]}
         else:

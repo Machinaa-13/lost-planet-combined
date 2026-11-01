@@ -1,5 +1,40 @@
 # LP1 stages: why they look brighter and flatter than LP1 (Lumen, 2026-10-31)
 
+## Status 2026-11-01: parked, Chris chose no filters
+
+Chris decided the look himself: **all LP2 post filters off for LP1 stages**, no grade substituted, and `_OM` and LP1 material constants off. Whiteout is building that. The tuning iteration below is stopped. The sections after this one are the 2026-10-31 analysis, kept for reference: they explain the cause, but their fix proposals are not the plan.
+
+**What the A/B captures showed** (main's read; `work\scratch\lumen\shots\s104_*`, grid `work\scratch\lumen\grid_s104.png`; tonal bands from `bands.py` against Chris's Colonies footage in `work\scratch\lumen\ref_yt\`):
+
+| Region | LP1 snow frames (yt 2, 3, 4, 6, 7) | Our `base` |
+|---|---|---|
+| Darkest 15 % | about (5–24, 11–42, 22–56) | (16, 29, 52): lifted |
+| Middle 40–60 % | about (90–117, 110–151, 130–188) | (86, 130, 181): more saturated blue |
+| Brightest 15 % | about (225–240, 242–251, 247–254) | (212, 235, 248): a bit dark |
+
+- So LP1 is high-key and contrasty: near-white lit snow, blue mostly in the shadows, very dark darks.
+- `lp1lv_mg` was closest: highlights white (but 20 % clipped), mids too bright and cyan.
+- **The captures are not fully comparable.** `lp1lv` and `om` spawned at a different spot, and the batch has no fixed camera. A real iteration needs fixed views: a dev teleport/look-at feature, or live editing of the post-filter fields.
+
+**`_OM`, re-checked in LP1's shader** (`bfxdis.py` over `shader10.arc` XfMaterialStandard; listing `work\scratch\lumen\ms_all.txt`):
+- Every lightmap pixel-shader variant that uses the AmbientOcc map computes `light = LM.rgb·LM.a·gXfLightMapScale·lerp(1, AO.r·v1.w, gXfDetailFactor.w) + dynamicLights·AO.r·v1.w`. The AO is sampled with the lightmap UV.
+- `v1.w` comes from every one of the 155 vertex shaders as `mov o1.w, v2.w`, where `v2` = **TANGENT**. In s104 the tangent's 4th byte is 0xE0–0xFF on every sampled vertex, so `v1.w` ≈ 1 (if the format is UNORM).
+- So the darkening is real in LP1's shader: the lightmap times `1 − w·(1 − OM)`, with w = 0.9 typical.
+- Still not proven: that the `_OM` in material slot 8 is the texture bound to that sampler. The scenery path `FUN_00636A70` binds AmbientOcc from a runtime field (+0xF0), not traced back to the file slot.
+- Likely reason the `om` variants turned cliffs near-black while LP1 doesn't show black cliffs: LP1 brightens dark scenes afterwards with Reinhard auto-exposure (key = middleGray / average luminance, limits 0.12–1.25), and LP2's tone mapping doesn't do the same. That is a hypothesis; it wasn't tested.
+- Correct to drop it for now, as Chris decided.
+
+**Green characters in `lp1lv_mg`: not fixed, cause not confirmed.**
+- The partners look partly translucent or ghostly in every capture, including `base`, `nograde` and `om`. That looks like LP2's spawn or respawn shimmer at quick-start time (the captures are 15 s after the quick start).
+- `lp1lv_mg` raised middle grey from 0.35 to 0.5–0.6, about 1.7× exposure, and applied LP1's levels curves (R^2, G^1.67, B^1.54). Together these would saturate that additive shimmer and shift it to green-cyan, because red is crushed most.
+- To test: the same table captured 40 s after start (shimmer gone?), or middle grey alone without the curves.
+- Not relevant once all filters are off. If it still shows with filters off, it's the shimmer effect itself.
+
+**Still worth keeping from the analysis**, even with filters off:
+- the lightmap bake clamp at 1.0 (§2): flat white sunlit surfaces;
+- the a601 template's lightmap/albedo scale of 1.2 against LP1's per-material values (§3);
+- 1-08's stray `rt_a901` cutscene effect in every LP1 stage's Efc scheduler (§6).
+
 For Whiteout (scenery and environment converters). The causes below are ranked by how much each one hurts the look. The evidence for each comes from LP1's own shaders and code, LP1's data, and pixel statistics.
 
 **In-game A/B status:** every A/B table is built and ready, but none has been captured yet. The game was busy (Chris, then main's weapon-swap test) for the whole session. I never started the game and never changed `LPC.ini`. The tables are listed in §8 with a one-command batch, so the captures take about 10 minutes of game time.

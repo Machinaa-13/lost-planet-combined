@@ -374,6 +374,7 @@ static void Frame(IDXGISwapChain* sc) {
 
 static HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* sc, UINT sync, UINT flags) {
     static bool failed;
+    if (!(flags & DXGI_PRESENT_TEST)) ShotPresent(sc);  // before the overlay draws, so it isn't in the picture
     if (!failed && !(flags & DXGI_PRESENT_TEST)) {
         __try { Frame(sc); }
         __except (EXCEPTION_EXECUTE_HANDLER) { failed = true; g_open = false; Log("overlay: disabled after an exception"); }

@@ -114,9 +114,31 @@ def _dxt1_encode(px):
     return struct.pack("<HHI", c0, c1, bits)
 
 
-def bake_lightmap(lp2_tex, scale):
+def decode_grey(lp2_tex):
+    """Top mip of an LP2 BC1/BC3 texture -> (w, h, red channel 0-255 row by row). For LP1's _OM occlusion maps."""
+    a, b, c, fmt = struct.unpack_from("<IIII", lp2_tex, 4)
+    w, h = (b >> 17) & 0x1FFF, c & 0x1FFF
+    off = struct.unpack_from("<I", lp2_tex, 0x14)[0]
+    bc1 = fmt in (19, 20, 25, 26, 30, 41)
+    bs = 8 if bc1 else 16
+    bw = max(1, (w + 3) // 4)
+    out = [255] * (w * h)
+    for k in range(bw * max(1, (h + 3) // 4)):
+        blk = (_dxt1_block if bc1 else _dxt5_block)(lp2_tex[off + bs * k:off + bs * k + bs])
+        bx, by = (k % bw) * 4, (k // bw) * 4
+        for i, ((r, g, bb), al) in enumerate(blk):
+            x, y = bx + i % 4, by + i // 4
+            if x < w and y < h:
+                out[y * w + x] = r
+    return w, h, out
+
+
+def bake_lightmap(lp2_tex, scale, om=None, om_blend=0.9):
     """Converted LP1 lightmap (LP2 TEX, format 32 = BC3) -> LP2 DXT1 lightmap (format 19) with rgb * a * scale baked.
-    Job 06: some LP1 lightmaps are DXT1 (s106: LP2 format 19/25, no alpha); those get rgb * scale."""
+    Job 06: some LP1 lightmaps are DXT1 (s106: LP2 format 19/25, no alpha); those get rgb * scale.
+    om = (w, h, grey) of the paired LP1 _OM occlusion map (material slot 8): LP1's XfMaterialStandard multiplies the
+    lightmap by lerp(1, OM.r, material +0x6C) (Lumen, notes\\lp1-look.md §1); it is applied here, before the clamp,
+    sampled nearest at each mip's texel position (the _OM normally has the lightmap's size)."""
     a, b, c, fmt = struct.unpack_from("<IIII", lp2_tex, 4)
     mips, faces, w, h = (b >> 4) & 31, (b >> 9) & 0xFF, (b >> 17) & 0x1FFF, c & 0x1FFF
     assert fmt in (32, 19, 25) and (b & 15) == 2 and faces == 1, "not a 2D BC3/BC1 lightmap (format %d)" % fmt
@@ -128,12 +150,19 @@ def bake_lightmap(lp2_tex, scale):
         nb = max(1, (mw + 3) // 4) * max(1, (mh + 3) // 4)
         o = offs[m]
         lvl = bytearray()
+        bwm = max(1, (mw + 3) // 4)
         for k in range(nb):
             px = []
             blk = (_dxt1_block(lp2_tex[o + 8 * k:o + 8 * k + 8]) if bc1 else
                    _dxt5_block(lp2_tex[o + 16 * k:o + 16 * k + 16]))
-            for (r, g, bb), al in blk:
+            for i, ((r, g, bb), al) in enumerate(blk):
                 f = al * scale / 255.0
+                if om:
+                    ow, oh, og = om
+                    x = min(mw - 1, (k % bwm) * 4 + i % 4)
+                    y = min(mh - 1, (k // bwm) * 4 + i // 4)
+                    occ = og[min(oh - 1, y * oh // mh) * ow + min(ow - 1, x * ow // mw)] / 255.0
+                    f *= 1.0 + om_blend * (occ - 1.0)
                 px.append((min(255, int(r * f)), min(255, int(g * f)), min(255, int(bb * f))))
             lvl += _dxt1_encode(px)
         out_levels.append(bytes(lvl))
@@ -481,10 +510,44 @@ def convert_textures(arc1, root, man):
     man["textures_converted"] = n
 
 
+_OM_PAIRS = {}
+
+
+def lightmap_om_pairs(arc1):
+    """{lpc\\<LP1 lightmap>: (lpc\\<its _OM>, blend)} from every LP1 material of the stage: slot 8 = _OM, material
+    +0x6C = blend; when several materials share a lightmap, the most common (OM, blend) wins (Lumen's rule)."""
+    import collections
+    key = id(arc1)
+    if key in _OM_PAIRS:
+        return _OM_PAIRS[key]
+    pairs = collections.defaultdict(collections.Counter)
+    for e in arc1.entries:
+        if e.type != mtlib.lp1_type_id("rModel"):
+            continue
+        try:
+            m = lp1_mod.lp1_geo.Lp1Model(e.data)
+        except Exception:
+            continue
+        for mt in lp1_mod.lp1_materials(m):
+            names = [m.textures[k - 1] if k else None for k in mt["slots"]]
+            lm = lp1_mod.fix_slots(names)[3]
+            om = names[8] if len(names) > 8 else None
+            if lm and om and "_OM" in om.upper():
+                blend = struct.unpack("<f", struct.pack("<I", mt["raw"][0x6C // 4]))[0]
+                pairs["lpc\\" + lm][("lpc\\" + om, round(blend, 3))] += 1
+    _OM_PAIRS[key] = {lm: c.most_common(1)[0][0] for lm, c in pairs.items()}
+    return _OM_PAIRS[key]
+
+
 def bake_all(arc1, root, textures, a, man):
-    """Bake LP1's HDR lightmaps (rgb * alpha * range) into LP2-style DXT1 lightmaps; cached per file.
+    """Bake LP1's HDR lightmaps (rgb * alpha * range) into LP2-style DXT1 lightmaps; cached per file and settings.
+    Job 06 (Lumen): with --om (default) the paired _OM occlusion is multiplied in before the clamp; with
+    --lm-headroom the bake is halved (the material's lightmap scale is doubled in lp1_mod instead).
     Returns {LP1 lightmap path: baked path}."""
     lp1_tex = {"lpc\\" + e.name: e.data for e in arc1.entries if e.type == mtlib.lp1_type_id("rTexture")}
+    pairs = lightmap_om_pairs(arc1) if a.om else {}
+    cache_p = os.path.join(mtlib.WORK, "scratch", "lp1port-B", "bake_cache.json")
+    cache = json.load(open(cache_p)) if os.path.exists(cache_p) else {}
     baked = {}
     for t in textures:
         if "_LM" not in t.upper() or t not in lp1_tex or t in baked:
@@ -492,11 +555,22 @@ def bake_all(arc1, root, textures, a, man):
         src = os.path.join(root, t + ".tex")
         dst_rel = t + "_lpcbake"
         dst = os.path.join(root, dst_rel + ".tex")
-        if a.lm_gain != 1.0 or not (os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src)):
+        om, blend = pairs.get(t, (None, None))
+        omp = os.path.join(root, om + ".tex") if om else None
+        if omp and not os.path.exists(omp):
+            om = omp = None
+        scale = lp1_tex_scale(lp1_tex[t]) * a.lm_gain * (0.5 if a.lm_headroom else 1.0)
+        key = "%s|%s|%s|%.4f|%s" % (dst, om, blend, scale, os.path.getmtime(src))
+        if not (os.path.exists(dst) and cache.get(dst) == key):
             if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
                 sys.exit("work\\STOP present: stopped before baking %s (re-run to resume)" % t)
-            print("baking", t, "scale %.3f" % lp1_tex_scale(lp1_tex[t]))
-            write(dst, bake_lightmap(open(src, "rb").read(), lp1_tex_scale(lp1_tex[t]) * a.lm_gain))
+            print("baking", t, "scale %.3f" % scale, "OM %s blend %s" % (om.split("\\")[-1], blend) if om else "")
+            write(dst, bake_lightmap(open(src, "rb").read(), scale,
+                                     decode_grey(open(omp, "rb").read()) if om else None, blend or 0.0))
+            cache[dst] = key
+            json.dump(cache, open(cache_p, "w"), indent=0)
+        if om:
+            man.setdefault("om_baked", {})[t] = [om, blend]
         baked[t] = dst_rel
         man["files"].append(dst_rel + ".tex")
     return baked
@@ -515,6 +589,16 @@ def main():
     ap.add_argument("--lm-gain", type=float, default=1.0,
                     help="extra factor on baked lightmaps (1.0: LP1 range as is; baked averages then match LP2's)")
     ap.add_argument("--selftest", action="store_true", help="also round-trip every LP2 model / SDL of the area")
+    # job 06 look fixes (Lumen, notes\lp1-look.md); each can be switched off
+    # Chris's A/B (2026-11-01): the _OM bake turned s104's cliff nearly black, so it and LP1's material constants
+    # (only tested together with it) are off by default
+    ap.add_argument("--om", action="store_true",
+                    help="multiply LP1's _OM occlusion (material slot 8) into the baked lightmaps (unproven: A/B too dark)")
+    ap.add_argument("--lp1-consts", action="store_true",
+                    help="LP1's per-material lightmap scale +0x50..+0x58 instead of a601's 1.2 (unproven)")
+    ap.add_argument("--lm-headroom", action="store_true",
+                    help="bake lightmaps at half scale and double the material's lightmap scale (needs LP2's +0x50 to "
+                         "multiply the lightmap; off until an in-game A/B shows it)")
     a = ap.parse_args()
 
     arc1 = mtlib.Arc(os.path.join(SRC1, a.stage + ".arc"))
@@ -558,7 +642,8 @@ def main():
     for wn in wanted:
         e = by_name[wn.lower()]
         path = "lpc\\" + e.name
-        data, rep = lp1_mod.convert(e.data, "lpc\\", flat_nm=flat_nm, black_mm=black_mm, black_cm=black_cm)
+        data, rep = lp1_mod.convert(e.data, "lpc\\", flat_nm=flat_nm, black_mm=black_mm, black_cm=black_cm,
+                                    lp1_consts=a.lp1_consts, lm_scale_mult=2.0 if a.lm_headroom else 1.0)
         mdl = lp1_mod.Lp2Model(data)
         if not a.raw_lightmaps:
             baked = bake_all(arc1, root, mdl.textures, a, man)

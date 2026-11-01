@@ -9,6 +9,7 @@
 // Keyboard only for now: a controller's left stick isn't read here yet.
 #include "feel.h"
 #include <cmath>
+#include <intrin.h>
 
 namespace feel {
 
@@ -124,7 +125,34 @@ static void __fastcall hkDraw(BYTE* s, void* edx) {
     }
 }
 
+// Diagnostics ([Feel] Diagnostics=1): log who requests actions for your character, with the caller's address, to
+// find the cThink code that drives the swap sequence. uCharacter::vfunc_58/59 (0x009A9D70 / 0x009A9DB0) store
+// (mode, step) in mActReqNo; __thiscall, 2 byte args (RET 8).
+using SetAct_t = void(__fastcall*)(BYTE* self, void* edx, int mode, int step);
+static SetAct_t oSetAct58, oSetAct59;
+static void LogAct(const char* which, BYTE* s, int mode, int step, void* ret) {
+    if (s != g_model) return;
+    uint8_t m = mode & 0xFF, st = step & 0xFF;
+    if (m == 2 || (m == 0 && s[0x19] == 2)) {  // into an action, or back to moving from one
+        DWORD off = 0;
+        const char* sym = SymbolNear((DWORD)(uintptr_t)ret, &off);
+        Log("feel: %s(%u, %#x) from %p %s+%#lx (now %02X%02X)", which, m, st, ret, sym ? sym : "?", off, s[0x1A], s[0x19]);
+    }
+}
+static void __fastcall hkSetAct58(BYTE* s, void* edx, int mode, int step) {
+    LogAct("setAct58", s, mode, step, _ReturnAddress());
+    oSetAct58(s, edx, mode, step);
+}
+static void __fastcall hkSetAct59(BYTE* s, void* edx, int mode, int step) {
+    LogAct("setAct59", s, mode, step, _ReturnAddress());
+    oSetAct59(s, edx, mode, step);
+}
+
 void SwapMoveInstall() {
+    if (g_set.diagnostics) {
+        HookCode((void*)0x009A9D70, (void*)hkSetAct58, (void**)&oSetAct58, "uCharacter::vfunc_58 set action 0x009A9D70");
+        HookCode((void*)0x009A9DB0, (void*)hkSetAct59, (void**)&oSetAct59, "uCharacter::vfunc_59 set action 0x009A9DB0");
+    }
     g_on = g_set.swapWhileMoving;
     Log("feel: SwapWhileMoving=%d (momentum carry), SwapUpperBody=%d (experimental)", g_on, g_set.swapUpperBody);
     // Upper-body swap, off by default (2026-10-31): the steps run on layer 4 fine, but the character still stops.

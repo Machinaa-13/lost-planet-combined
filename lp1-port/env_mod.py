@@ -202,7 +202,15 @@ def lp1_env(stage, frame=None):
         out["shadow"] = dict(dir=[-d[0], -d[1], -d[2], 0.0], view_distance=5000.0)
     E = env.objects()
     tm = E.get("ToneMapFilter", {})
-    out["tonemap"] = {k: env.value(tm[k], frame)[0] for k in ("mMiddleGray", "mMinLimit", "mMaxLimit") if k in tm}
+    out["tonemap"] = {k: env.value(tm[k], frame)[0] for k in ("mMiddleGray", "mMinLimit", "mMaxLimit", "mBloomThreshold",
+                                                              "BloomScale") if k in tm}
+    if "mBloomColor" in tm:
+        out["tonemap"]["mBloomColor"] = list(env.value(tm["mBloomColor"], frame)[:3])
+    # LP1's colour grade (Lumen, notes\lp1-look.md §4): uLevelCorrectFilter, 0-255 units, per channel
+    lc = E.get("LevelCorrectFilter")
+    if lc and all(k in lc for k in ("mInputBlack", "mInputGamma", "mInputWhite", "mOutputBlack", "mOutputWhite")):
+        out["levels"] = {k: list(env.value(lc[k], frame)[:3]) for k in
+                         ("mInputBlack", "mInputGamma", "mInputWhite", "mOutputBlack", "mOutputWhite")}
     return out
 
 
@@ -339,9 +347,79 @@ def patch_light(d, env, scale, points=()):
     return s.encode(keep, setval=setval), log
 
 
-def patch_filter(d, env):
+def lp1_level_curve(lv, c, n=8):
+    """LP1 uLevelCorrectFilter for channel c (XfFilter ps: saturate((x - inB) / (inW - inB) * (outW - outB) + outB)
+    ^ (1 / gamma), 0-255 units) sampled at n points x = i / (n - 1) -> (xs, ys) in 0-1."""
+    inB, inW = lv["mInputBlack"][c] / 255.0, lv["mInputWhite"][c] / 255.0
+    outB, outW, g = lv["mOutputBlack"][c] / 255.0, lv["mOutputWhite"][c] / 255.0, lv["mInputGamma"][c] or 1.0
+    xs = [i / (n - 1) for i in range(n)]
+    ys = []
+    for x in xs:
+        y = (x - inB) / max(1e-6, inW - inB) * (outW - outB) + outB
+        ys.append(max(0.0, min(1.0, y)) ** (1.0 / g))
+    return xs, ys
+
+
+def curve_val(xs, ys):
+    """MtHermiteCurve value: x[8] then y[8] (unused points padded with 1.0, as LP2's own curves)."""
+    xs = list(xs) + [1.0] * (8 - len(xs))
+    ys = list(ys) + [1.0] * (8 - len(ys))
+    return struct.pack("<16f", *(xs + ys))
+
+
+IDENTITY_CURVE = curve_val([0.0, 1 / 3, 2 / 3, 1.0], [0.0, 1 / 3, 2 / 3, 1.0])
+
+
+def patch_filter(d, env, filters="off"):
+    """Fog (all SceneBox layouts) plus the post filters. filters: "off" (Chris, 2026-11-01: "just remove filters"):
+    every filter in 1-08's Filter scheduler neutral: colour correctors' mEnable 0, tone curves and tone-map adjust
+    curve identity, bloom threshold 1000, depth-of-field blur limits 0; the tone-mapping operator itself stays (LP2
+    renders in HDR and needs it for exposure). "lp2": 1-08's filters as they are. "lp1grade": Lumen's LP1 levels in the
+    tone curves, adjust curve identity, correctors off, LP1 bloom colour (notes\\lp1-look.md §4/§5)."""
     s = stage_mod.Sdl(d)
     setval, log = {}, []
+    lp1_grade = white_bloom = filters == "lp1grade"
+    if filters == "off":
+        names = []
+        for i, r in enumerate(s.recs):
+            nm = s.name(r)
+            if nm == "mEnable":
+                setval[i] = struct.pack("<I", 0)
+            elif nm in ("mToneCurveR", "mToneCurveG", "mToneCurveB", "mAdjustCurve"):
+                setval[i] = IDENTITY_CURVE
+            elif nm == "mBloomThrethold":
+                setval[i] = struct.pack("<%df" % (r[0] >> 16), *([1000.0] * (r[0] >> 16)))
+            elif nm in ("mNearBlurLimit", "mFarBlurLimit"):
+                setval[i] = struct.pack("<%df" % (r[0] >> 16), *([0.0] * (r[0] >> 16)))
+            else:
+                continue
+            names.append(nm)
+        log.append("post filters off: %s (tone-mapping operator kept)" % ", ".join(sorted(set(names))))
+    # job 06 look fixes (Lumen): LP1's levels filter into LP2's per-channel tone curves, LP2 1-08's own grade (adjust
+    # curve, contrast and saturation correctors) off; bloom colour LP1's (white x BloomScale, at most 1.2) instead
+    # of 1-08's blue (0.73, 0.86, 0.98)
+    lv = env.get("levels")
+    if lp1_grade and lv:
+        for i, r in enumerate(s.recs):
+            nm = s.name(r)
+            if nm in ("mToneCurveR", "mToneCurveG", "mToneCurveB"):
+                setval[i] = curve_val(*lp1_level_curve(lv, "RGB".index(nm[-1])))
+            elif nm == "mAdjustCurve":
+                setval[i] = IDENTITY_CURVE
+            elif nm == "mEnable" and s.name(s.recs[r[1]]) == "mCorrector":
+                setval[i] = struct.pack("<I", 0)
+        log.append("grade: LP1 levels %s -> tone curves R %s; adjust curve identity; correctors off" % (
+            {k: v for k, v in lv.items()}, [round(y, 3) for y in lp1_level_curve(lv, 0)[1]]))
+    elif lp1_grade:
+        log.append("grade: no LP1 LevelCorrectFilter in this pack; LP2 1-08's grade kept")
+    if white_bloom:
+        tm = env.get("tonemap", {})
+        k = min(1.2, tm.get("BloomScale", 1.0))
+        bc = [x * k for x in tm.get("mBloomColor", [1.0, 1.0, 1.0])]
+        i = next((i for i, r in enumerate(s.recs) if s.name(r) == "mBloomColor"), None)
+        if i is not None:
+            setval[i] = f4(*bc, 0.0)
+            log.append("bloom colour %s (LP1 colour x BloomScale %.2f, capped at 1.2)" % ([round(x, 3) for x in bc], k))
     fc = env["fog"]["color"]
     n = 0
     for i, r in enumerate(s.recs):
@@ -362,7 +440,7 @@ def patch_filter(d, env):
     return s.encode(setval=setval), log
 
 
-def patch_effect(d, drop_weather=True, effect_hemi=None):
+def patch_effect(d, drop_weather=True, effect_hemi=None, drop_rt_demo=True):
     """Drop the weather emitters (uPlanetEffectVFR objects that play effect\\efl_SCR\\...), keep the rest. With
     effect_hemi (LP1's sNNNscr08 hemisphere, group 0x100), set the effect hemisphere light's colours (job 06)."""
     s = stage_mod.Sdl(d)
@@ -375,6 +453,10 @@ def patch_effect(d, drop_weather=True, effect_hemi=None):
         if drop_weather and cls.get(s.recs[oi][3], {}).get("name") == "uPlanetEffectVFR" and any("efl_SCR" in p for p in refs):
             drop |= {oi, *fields}
             log.append("weather emitter %s (%s) removed" % (name, refs[0]))
+        elif drop_rt_demo and any("efl_RT_DEMO" in p for p in refs):
+            # 1-08's story effect (effect\efl_RT_DEMO\rt_a901\..., object 000_00): LP2 cutscene content in every LP1 stage
+            drop |= {oi, *fields}
+            log.append("LP2 cutscene effect %s (%s) removed" % (name, refs[0]))
     if effect_hemi:
         h = find(s, None, "uHemiSphereLight")
         setval[find(s, None, "uHemiSphereLight", "mColor")] = f4(*effect_hemi["color"][:3], 0.0)
@@ -477,6 +559,12 @@ def main():
     # light-pick fix and keeps every stage under LP2's own 1-08 object light (sun 3.2-4.5)
     ap.add_argument("--light-scale", type=float, default=1.5)
     ap.add_argument("--no-point-lights", action="store_true", help="leave LP1's point lights out (job 06 adds them)")
+    # job 06 look fixes (Lumen, notes\lp1-look.md §4-§6)
+    ap.add_argument("--filters", choices=("off", "lp2", "lp1grade"), default="off",
+                    help="post filters of LP1 stages: off (default, Chris 2026-11-01), lp2 (1-08's grade, bloom, DOF as "
+                         "they are), lp1grade (LP1 levels in the tone curves, LP1 bloom colour)")
+    ap.add_argument("--keep-rt-demo", dest="drop_rt_demo", action="store_false",
+                    help="keep 1-08's rt_a901 cutscene effect object")
     ap.add_argument("--weather", choices=("auto", "keep", "off"), default="auto",
                     help="LP2's weather emitters: auto = as LP1's scene-box zone at the start position")
     ap.add_argument("--keep-weather", action="store_true", help="(job 05 spelling of --weather keep)")
@@ -511,10 +599,10 @@ def main():
     data, log = patch_light(lt.data, env, a.light_scale, [] if a.no_point_lights else sl["points"])
     outs.append((lt.name, "lpc\\%s\\env\\Light_%s" % (a.stage, a.area), data)); rep["log"] += log
     ft = tpl("Filter", "Filter_windows")
-    data, log = patch_filter(ft.data, env)
+    data, log = patch_filter(ft.data, env, filters=a.filters)
     outs.append((ft.name, "lpc\\%s\\env\\Filter_%s" % (a.stage, a.area), data)); rep["log"] += log
     et = tpl("Effect", "Efc_360")
-    data, log = patch_effect(et.data, drop_weather=not weather, effect_hemi=sl["effect_hemi"])
+    data, log = patch_effect(et.data, drop_weather=not weather, effect_hemi=sl["effect_hemi"], drop_rt_demo=a.drop_rt_demo)
     outs.append((et.name, "lpc\\%s\\env\\Efc_%s" % (a.stage, a.area), data)); rep["log"] += log
     if weather:
         rep["log"].append("weather: LP2's emitters kept")

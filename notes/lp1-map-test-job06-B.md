@@ -379,9 +379,33 @@ The 12 titles, in file order:
 
 **LP2's prologue name:** not searched. LP2's menu text sits in its Flash/GFx data, not in a message file like LP1's. The label stays "LP2 - Prologue".
 
-### `_SM` / `_OM` bake: not done (not cheap)
+### `_OM` bake and the other look fixes (2026-11-01, from Lumen's `notes\lp1-look.md`)
 
-What `_SM` (paired with `_LM_HQ`) and slot-8 `_OM` do lives in LP1's shaders (BFX in `system\shader10.arc`), not in the exe. A blind multiply could darken whole stages, so the baked lightmaps stay as they are. Estimate: 0.5 day, starting with decoding LP1's lightmap shader.
+The earlier note here ("`_SM`/`_OM` bake not done") had the roles wrong. Lumen decoded LP1's scenery shader: `_OM` (slot 8) is ambient occlusion that multiplies the lightmap, and `_SM` only masks the cube reflection. All five of Lumen's fixes are now in the converters. Each is a general rule with its own switch:
+
+| # | Fix | Where | Default | Switch |
+|---|---|---|---|---|
+| 1 | Multiply the paired `_OM` into the baked lightmap, before the clamp: `LM × lerp(1, OM.r, w)`, w = material +0x6C. When several materials share a lightmap, the most common (OM, w) wins. Nearest sample per mip. | `stage_mod.bake_all` / `bake_lightmap` / `lightmap_om_pairs` | on | `--no-om` |
+| 2 | Lightmap headroom: bake at half scale, double the material's lightmap scale | `stage_mod` + `lp1_mod.convert(lm_scale_mult)` | **off** | `--lm-headroom` |
+| 3 | LP1's per-material lightmap scale (+0x50..+0x58) instead of a601's 1.2. Unlit (sky) materials keep the template. | `lp1_mod.convert(lp1_consts)` | on | `--no-lp1-consts` |
+| 4 | LP1's `uLevelCorrectFilter` (levels + per-channel gamma, at the stage's env frame) written into LP2's tone curves R/G/B, 8 points. 1-08's `mAdjustCurve` set to identity; the two correctors (contrast, saturation) `mEnable` = 0. Only the corrector `mEnable`s are touched, not other filters. Packs without a LevelCorrectFilter keep LP2's grade (logged). | `env_mod.patch_filter` | on | `--no-lp1-grade` |
+| 5a | Bloom colour = LP1's `mBloomColor` × `BloomScale`, capped at 1.2, instead of 1-08's (0.73, 0.86, 0.98). The threshold stays LP2's. | `env_mod.patch_filter` | on | `--no-white-bloom` |
+| 5b | 1-08's story effect `000_00` (`effect\efl_RT_DEMO\rt_a901\...`) removed from every LP1 stage's Efc scheduler | `env_mod.patch_effect` | on | `--keep-rt-demo` |
+
+Why #2 is off: it only works if LP2's +0x50 really multiplies the lightmap, which nobody has shown yet (Lumen's `alb` A/B), and #1 alone brings most clipped texels under 1.0.
+
+Other changes in this round:
+- Bakes are now cached in `work\scratch\lp1port-B\bake_cache.json`, keyed by OM, blend, scale and source mtime, so a changed setting re-bakes.
+- `lp1_env` now also reports LP1's levels and bloom values in `env_report.json`.
+
+Test build (scratch only, `work\scratch\lp1port-B\testout\nativePC\lpc`, s104):
+- 57 lightmaps baked. The `_OM` paths resolve: tenzyou_OM, the `s104-0x_LOD0_OM` maps, and others.
+- Mean baked lightmap is ×0.77 overall. The warehouse lightmaps go from 74/47 to 24/21.
+- uwamono8 lightmap scales are now 0.68 / 1.0 / 1.5 (LP1's) instead of 1.2.
+- Grade (s100 environment): R curve 0, 0.03, 0.12, 0.26, 0.47, 0.74, 1, 1. Bloom (1.2, 1.2, 1.2). `rt_a901` removed.
+- Live game files are not rebuilt yet. That waits for main's pick from Lumen's in-game A/B.
+
+Still to re-tune after the A/B: `--light-scale` 1.5 (it was tuned against the over-bright scenery) and s106's `--lm-gain`.
 
 ## Stage queue (shared: Permafrost = walk side, Whiteout = visible + environment)
 

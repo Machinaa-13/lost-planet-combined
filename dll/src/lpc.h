@@ -68,3 +68,5 @@ struct IDXGISwapChain;
 void OverlayAttach(IDXGISwapChain* sc);  // overlay.cpp: F1 developer overlay, hooked on Present
 void OverlayWrapDirectInput(void* di);   // overlay.cpp: learns the game's mouse/keyboard devices
 bool OverlayOpen();
+void ShotInstall();                        // shot.cpp: [Dev] ShotKey (F12) screenshot to game\LP2\shots\ + LPC.log
+void ShotPresent(IDXGISwapChain* sc);      // called from the overlay's Present hook, before the overlay draws

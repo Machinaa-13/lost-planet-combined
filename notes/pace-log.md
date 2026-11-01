@@ -60,3 +60,46 @@ Chris asked to see how estimates hold up. Times are wall-clock from go-ahead to 
 | LP1 material shader: lightmap x `_OM` occlusion x LightMapScale; constant offsets | 1-2 h | ~40 min | confirms the bake job06-B deferred, with the roles of `_SM`/`_OM` sorted out |
 | A/B variants (Filter, materials, `_OM` re-bake for s104/s102, Efc) + batch scripts | 1 h | ~40 min | in-game captures not done: game busy all session |
 | `notes\lp1-look.md` | 30 min | ~20 min | |
+
+## Full-rewrite sizing: rendering (Prism), 2026-11-01
+
+| Work | Estimate | Actual | Notes |
+|---|---|---|---|
+| Read existing notes, render sizing from function map / calls / layouts (family attribution) | 1.5 h | ~5 min | `scratch\rewrite\prism\size.py`, `attrib.py` |
+| Shader census: 315 SPK packages, 66,228 unique DXBC, MFX string table, resource census LP2/LP1 | 1.5 h | ~5 min | read-only on `game\LP2\nativePC` |
+| 59 decompiles (device, executor, shader runtime, materials, filters, shadows, effects) + reading | 3 h | ~7 min | private Ghidra copy, read-only |
+| `notes\rewrite\render.md` | 1 h | ~5 min | |
+| **Total** | **7 h** | **~20 min** (09:03 → 09:23) | the estimate in the note itself (1,230 / 1,940 / 3,030 h) is code + QA, not analysis |
+
+## Rewrite sizing, engine core and platform (Atlas), 2026-11-01
+
+| Work | Estimate | Actual | Notes |
+|---|---|---|---|
+| Size + sample (~85 functions read, 270 loaders scanned) + formats inventory + `notes\rewrite\core.md` | 4–6 h | ~20 min (≈09:00 → 09:21) | `py\rewrite_size_core.py`; result: 306 / 526 / 877 h for the area (246 / 421 / 707 h without the overlap items) |
+
+## Full-rewrite sizing: middleware, UI, networking (Weave), 2026-11-01
+
+| Work | Estimate | Actual | Notes |
+|---|---|---|---|
+| Read existing notes/data | 30 min | ~5 min | |
+| Arc / .gfx / sound / movie scans (2,988 arcs, 278 .gfx parsed in memory) | 1.5 h | ~5 min | `scratch\rewrite\weave\arcscan.py`, `gfxscan.py`, `gfxas.py` |
+| Ghidra sampling (4 headless runs, 33 decompiles, offset scan) | 1.5 h | ~6 min | private copy `ghidra-copies\weave`, read-only |
+| Sizing scripts (subsystems, serializer users, UI ownership) | 1 h | ~4 min | |
+| `notes\rewrite\middleware.md` | 1 h | ~5 min | |
+| **Total** | **5.5 h** | **~25 min** (~08:57 → 09:22) | result: 306 / 433 / 614 h for middleware + UI + networking + audio/video |
+
+## Full-rewrite sizing: gameplay (Gauntlet), 2026-11-01
+
+| Work | Estimate | Actual | Notes |
+|---|---|---|---|
+| Gameplay census (classes, partition of all game functions, untagged split, work kinds, clones), data census (2,951 archives, 722 ObjSets), LP1 export + census + per-stage tables, ~60 decompiles, estimate, `notes\rewrite\gameplay.md` | ~8 h | ~20 min (09:06 → ~09:26) | read-only Ghidra (private LP2 copy, LP1 main project); scripts and outputs in `work\scratch\rewrite\gauntlet\`. Result: gameplay rewrite ~2,600 / ~5,550 / ~10,000 h + ~40–75 play sessions; the branchy-code pace (1–1.5 KB/h) is the unmeasured driver |
+
+## Full-rewrite combined answer (Keystone), 2026-11-01
+
+| Work | Estimate | Actual | Notes |
+|---|---|---|---|
+| Read the four sizing notes + decision history + pace log + rebuild-loop (~150 KB) | 1 h | ~3 min | |
+| De-dup and coverage check: Atlas `core_buckets.csv` × Gauntlet `partition.csv` × tracker subsystems | 1.5 h | ~4 min | byte overlap core/gameplay only ~0.1 MB; **~1.9 MB (15 %) of game code in nobody's area**, ~1–1.3 MB of it unpriced (animation/IK/collision + unnamed helpers); camera also unpriced |
+| Combined total, calendar, milestones, calibration thresholds, write-up | 2 h | ~5 min | total ~4,700 / ~9,000 / ~15,300 h + ~60–110 sessions; `notes\rewrite\summary.md` write was refused for the teammate (harness rule), content handed back to the main session |
+| **Total** | **~4.5 h** | **~12 min** (09:23 → ~09:35) | analysis only, no code; game not started |
+| 2026-11-01: A/B read-out (tonal bands vs Colonies footage), _OM re-check (all lightmap variants + VS: v1.w = tangent.w ~ 1), green-character hypothesis, parked note | 1 h | ~25 min | parked: Chris chose no filters |

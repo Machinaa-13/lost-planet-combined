@@ -14,6 +14,6 @@ rem /EHa: a crash inside a shadow-verified rebuilt function is caught (catch(...
 cl /nologo /O2 /MT /Zi /EHa /std:c++17 /W3 /DNDEBUG /D_CRT_SECURE_NO_WARNINGS /I src /I %MH%\include /I %IG% ^
    /Fo:build\ /Fd:build\vc.pdb %SRC% ^
    /link /DLL /DEF:src\dinput8.def /OUT:build\dinput8.dll /PDB:build\dinput8.pdb /DEBUG /OPT:REF /OPT:ICF ^
-   user32.lib kernel32.lib dbghelp.lib dxgi.lib d3d11.lib d3dcompiler.lib dxguid.lib
+   user32.lib kernel32.lib dbghelp.lib dxgi.lib d3d11.lib d3dcompiler.lib dxguid.lib ole32.lib windowscodecs.lib
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 echo built build\dinput8.dll
