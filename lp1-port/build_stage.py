@@ -43,6 +43,23 @@ def lp2_template(area, cls):
     raise FileNotFoundError("%s not in %s" % (cls, p))
 
 
+def T(a, name):
+    """Redirect-table file name for this stage: s112 keeps the job-05 names (redirect_walk_keep.txt ...), other
+    stages get the stage after 'redirect_' (redirect_s211_walk_keep.txt ...)."""
+    return name if a.stage == "s112" else name.replace("redirect_", "redirect_%s_" % a.stage, 1)
+
+
+def other_table(a, base):
+    """A table written by another tool for this stage (track B): s112 -> redirect_<base>.txt, other stages ->
+    redirect_<stage>_<base>.txt or redirect_<base>_<stage>.txt, whichever exists. None if missing."""
+    names = ["redirect_%s.txt" % base] if a.stage == "s112" else \
+        ["redirect_%s_%s.txt" % (a.stage, base), "redirect_%s_%s.txt" % (base, a.stage)]
+    for n in names:
+        if os.path.exists(os.path.join(a.out, n)):
+            return os.path.join(a.out, n)
+    return None
+
+
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -155,7 +172,7 @@ def build_initpos(template, pos, col=None):
     return xfs8.from_json(j), n
 
 
-def edit_scrlist(template, pos, swap, drop_types=(), drop_names=(), initpos=None):
+def edit_scrlist(template, pos, swap, drop_types=(), drop_names=(), initpos=None, need_y=None):
     """The LP2 area's own script list with only these edits, everything else byte-for-byte the template's
     entries in their original slots: mType 2 entries named in `swap` get the new path (same slot / kind),
     entries whose mType is in drop_types or whose name is in drop_names become empty (mType 0) rows,
@@ -175,6 +192,12 @@ def edit_scrlist(template, pos, swap, drop_types=(), drop_names=(), initpos=None
             r.update(mPara1=pos[0], mPara2=pos[1], mPara3=pos[2])
         elif t == 24 and initpos:
             r["mListName"] = initpos
+        elif t in (7, 8) and need_y:
+            # area min (7) / max (8); only widened, so s112's tables stay byte-identical
+            if t == 7 and r["mPara2"] > need_y[0]:
+                r["mPara2"] = int(need_y[0]) - 5000
+            if t == 8 and r["mPara2"] < need_y[1]:
+                r["mPara2"] = int(need_y[1]) + 5000
     return xfs8.from_json(j)
 
 
@@ -197,6 +220,32 @@ def areahit_off(area):
     return e.name, xfs8.from_json(j), n
 
 
+def areahit_clear(area):
+    """Test helper (job 06 D.1a): the area's rAreaHitLayout with zone 0 (1-08: 'area jump to 14', the one that
+    clears 1-08) blown up to cover the whole world (x/z +-10 km, y -10 km .. +10 km) and its flag condition removed,
+    so the area clears the moment the player is in control. Every other zone is moved out of reach."""
+    p = os.path.join(SRC2, area + "_v.arc")
+    e = next(e for e in mtlib.Arc(p).entries if e.type == mtlib.type_id("rAreaHitLayout"))
+    j = xfs8.to_json(xfs8.XFS(e.data))
+    zones = [z for z in j["root"]["mpLayoutInfoList"] if z]
+    big = 1000000.0
+    for i, z in enumerate(zones):
+        if i == 0:
+            z["p->mPosY"] = -big
+            z["p->mHeight"] = 2 * big
+            for k, (x, zz) in zip(("p->mSetPos0", "p->mSetPos1", "p->mSetPos2", "p->mSetPos3"),
+                                  ((-big, -big), (-big, big), (big, big), (big, -big))):
+                z[k] = [x, -big, zz] + list(z[k][3:])
+            z["CHECK FLAG1 CTRL"] = 0
+            z["CHECK FLAG1 KIND"] = 0
+        else:
+            z["p->mPosY"] = z["p->mPosY"] - big
+            for k in ("p->mSetPos0", "p->mSetPos1", "p->mSetPos2", "p->mSetPos3"):
+                v = z[k]
+                z[k] = [v[0] + big, v[1] - big, v[2] + big] + list(v[3:])
+    return e.name, xfs8.from_json(j), zones[0].get("SUCCESS AREA JUMP NO")
+
+
 def empty_scheduler():
     """An LP2 rScheduler (SDL v0x14) with only the 'Root' track and nothing scheduled: the same 53-byte shape
     as LP2's own empty schedulers (e.g. tool\\scheduler\\Obj\\aArea_1_08_Obj_windows). Used to stop the borrowed
@@ -214,8 +263,11 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
     Everything is in lpc\\<stage>\\walk_<area>\\ plus lpc\\redirect_walk.txt (and redirect_walk_min.txt)."""
     sub = "lpc\\%s\\walk_%s" % (a.stage, area)
     outdir = os.path.join(a.out, a.stage, "walk_" + area)
-    cols = [("lpc\\scr\\stage1\\%s\\atari%s" % (a.stage, a.stage), (0, 1, 0, 0)),
-            ("lpc\\scr\\stage1\\%s\\tama%s" % (a.stage, a.stage), (1, 2, 0, 0))]
+    names = {("tama" if "tama" in e.name.lower() else "atari"): "lpc\\" + e.name for e in arc.entries
+             if e.type == mtlib.lp1_type_id("rCollision")}
+    cols = [(names["atari"], (0, 1, 0, 0)), (names["tama"], (1, 2, 0, 0))]
+    walk_bbox = next(lp1_geo.Lp1Collision(e.data).bbox for e in arc.entries
+                     if e.type == mtlib.lp1_type_id("rCollision") and "atari" in e.name.lower())
     # 26 (area flag) and 22 (SceneBox: fog / light zones) from the template; 7/8 (area min/max) with a y range
     # that covers LP1 s112 (-4261 .. 12114; the template's is -10000 .. 10000).
     rsl = build_scrlist(lp2_template(area, "rScrList"), a.stage, pos, ang, cols, initpos=sub + "\\InitPos",
@@ -243,7 +295,7 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
         "rCollision\t%s\t%s" % (cols[1][0], cols[1][0]),
         "rInitPosSet\t%s\\InitPos\t%s\\InitPos" % (sub, sub),
     ]
-    write(os.path.join(a.out, "redirect_walk.txt"), ("\r\n".join(lines) + "\r\n").encode())
+    write(os.path.join(a.out, T(a, "redirect_walk.txt")), ("\r\n".join(lines) + "\r\n").encode())
     # Fallback if the script-list redirect misbehaves: keep LP2's list, swap only what it loads.
     # Objects / enemies / triggers of 1-08 stay (at LP2 positions), so this is not a clean test.
     lines_min = [
@@ -256,10 +308,10 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
         "rInitPosSet\ttool\\InitPos\\%s\t%s\\InitPos" % (area, sub),
         "rScheduler\ttool\\scheduler\\Scr\\%s_Scr_windows\t%s\\Scr_empty" % (area, sub),
     ]
-    write(os.path.join(a.out, "redirect_walk_min.txt"), ("\r\n".join(lines_min) + "\r\n").encode())
-    vis = os.path.join(a.out, "redirect_visible.txt")
+    write(os.path.join(a.out, T(a, "redirect_walk_min.txt")), ("\r\n".join(lines_min) + "\r\n").encode())
+    vis = other_table(a, "visible")
     vlines = [l for l in open(vis, encoding="latin1").read().splitlines() if l and not l.startswith("#")] \
-        if os.path.exists(vis) else []
+        if vis else []
     ident = [l for l in lines[7:] if not l.startswith("#")]
     # Walk + visible: our script list plus track B's scenery table (its Scr scheduler replaces our empty one).
     # NOTE (main session, 2026-10-30 20:02): this one crashed on 1-08's next vfunc_06 (free of a garbage pointer
@@ -269,7 +321,7 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
                 "# copied when build_stage.py ran; re-run build_stage.py after stage_mod.py changes it).",
                 "# CRASHED in-game 2026-10-30 (reduced script list). Use redirect_walk_keep*_visible.txt.",
                 lines[4]] + ident + vlines
-        write(os.path.join(a.out, "redirect_walk_visible.txt"), ("\r\n".join(both) + "\r\n").encode())
+        write(os.path.join(a.out, T(a, "redirect_walk_visible.txt")), ("\r\n".join(both) + "\r\n").encode())
 
     # 'keep' variants: 1-08's own script list, entry for entry, with only the edits listed (see edit_scrlist).
     # Ordered from closest-to-LP2 (most likely to run) to cleanest test; run them in this order.
@@ -319,7 +371,8 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
     for tag, why, kw in variants:
         d = os.path.join(outdir, tag)
         sw = kw.pop("swap", swap)
-        write(os.path.join(d, "ScrList.rsl"), edit_scrlist(tpl, pos, sw, initpos=sub + "\\InitPos", **kw))
+        write(os.path.join(d, "ScrList.rsl"), edit_scrlist(tpl, pos, sw, initpos=sub + "\\InitPos",
+                                                           need_y=None if a.stage == "s112" else (walk_bbox[1], walk_bbox[4]), **kw))
         extra = ["rAreaHitLayout\t%s\\AreaHit_off\t%s\\AreaHit_off" % (sub, sub),
                  "# in case anything else asks for 1-08's trigger zones by their own name:",
                  "rAreaHitLayout\t%s\t%s\\AreaHit_off" % (ah_name, sub)] if sw in (notrig, notrig_hk, nav) else []
@@ -330,12 +383,38 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
         man["staged"].append(dict(path="%s\\%s\\ScrList" % (sub, tag), kind="rsl", why=why))
         head = ["# LP1 %s walk test on %s, variant '%s' (build_stage.py): %s" % (a.stage, area, tag, why),
                 "rScrList\tTool\\ScrList\\%s\t%s\\%s\\ScrList" % (area, sub, tag)] + ident + extra
-        write(os.path.join(a.out, "redirect_walk_%s.txt" % tag),
+        write(os.path.join(a.out, T(a, "redirect_walk_%s.txt" % tag)),
               ("\r\n".join(head + [lines[6]]) + "\r\n").encode())
         if vlines:
-            write(os.path.join(a.out, "redirect_walk_%s_visible.txt" % tag),
+            write(os.path.join(a.out, T(a, "redirect_walk_%s_visible.txt" % tag)),
                   ("\r\n".join(head + ["# + track B's redirect_visible.txt (copied when build_stage.py ran)"] + vlines)
                    + "\r\n").encode())
+
+    # Job 06 D.1a: three-way test of the 1-14 CreateInputLayout crash. Each table makes 1-08 clear at once (zone 0 =
+    # area jump to 1-14 covers the world), with (1) no LP1 content, (2) the LP1 walk side only, (3) the full table.
+    cname, cdata, jump = areahit_clear(area)
+    write(os.path.join(outdir, "AreaHit_clear.ahl"), cdata)
+    clear = sub + "\\AreaHit_clear"
+    hdr = ("# Job 06 D.1a three-way test: 1-08 clears as soon as you are in control (zone 0 = area jump to %s, "
+           "made to cover the whole world)." % jump)
+    t1 = [hdr, "# (1) vanilla 1-08: no LP1 content at all, only the trigger zone change.",
+          "rAreaHitLayout\t%s\t%s" % (cname, clear)]
+    write(os.path.join(a.out, T(a, "redirect_clear_vanilla.txt")), ("\r\n".join(t1) + "\r\n").encode())
+    def to_clear(l):
+        # keep the requested name (our script list asks for ...\AreaHit_off), send it to the clearing zones
+        c = l.split("\t")
+        return "\t".join(c[:2] + [clear]) if len(c) == 3 and c[0] == "rAreaHitLayout" else l
+    walk = open(os.path.join(a.out, T(a, "redirect_walk_keep_notrig_hk_nav.txt")), encoding="latin1").read().splitlines()
+    walk = [l for l in walk if l and not l.startswith("#") and not l.lower().startswith("rscheduler\t")]
+    t2 = [hdr, "# (2) LP1 walk side only: s112 collision, spawn, Havok floor, nav mesh; LP2 scenery, sky and lights."]
+    t2 += [to_clear(l) for l in walk]
+    write(os.path.join(a.out, T(a, "redirect_clear_walk.txt")), ("\r\n".join(t2) + "\r\n").encode())
+    env = other_table(a, "env_full")
+    if env:
+        full = [l for l in open(env, encoding="latin1").read().splitlines() if l and not l.startswith("#")]
+        t3 = [hdr, "# (3) the full table (redirect_env_full.txt as it was when build_stage.py ran): walk + scenery + env."]
+        t3 += [to_clear(l) for l in full]
+        write(os.path.join(a.out, T(a, "redirect_clear_full.txt")), ("\r\n".join(t3) + "\r\n").encode())
 
 
 def convert_collision(a, arc, man):
@@ -355,7 +434,7 @@ def convert_collision(a, arc, man):
             # area Havok world for grenades / physics props, from the bullet collision (lp1_hkx.py)
             import lp1_hkx
             tris, verts = lp1_hkx.triangles_of(e.data)
-            hkx, st = lp1_hkx.build(tris, verts)
+            hkx, st = lp1_hkx.build(tris, verts, broadphase_for=verts)
             chk = lp1_hkx.check(hkx)
             if chk["bad"]:
                 raise RuntimeError("hkx: %s" % chk["bad"][:3])
@@ -431,7 +510,7 @@ def main():
                 tex_lines.append("rTexture\t%s\t%s" % (e.name, lp1_bm[bm_i % len(lp1_bm)])); bm_i += 1
             elif "_NM-" in n and lp1_nm:
                 tex_lines.append("rTexture\t%s\t%s" % (e.name, lp1_nm[nm_i % len(lp1_nm)])); nm_i += 1
-    write(os.path.join(a.out, "redirect_texture_test.txt"), ("\r\n".join(tex_lines) + "\r\n").encode())
+    write(os.path.join(a.out, T(a, "redirect_texture_test.txt")), ("\r\n".join(tex_lines) + "\r\n").encode())
     num = int(a.template.split("_")[1]), int(a.template.split("_")[2])
     stage_lines = [
         "# Full-stage redirect for %s -> LP1 %s. Enable only when lpc\\...\\%s.mod and the .sbc files exist." % (a.template, a.stage, a.stage),
@@ -439,7 +518,7 @@ def main():
         "rScheduler\ttool\\scheduler\\Scr\\%s_Scr_windows\tlpc\\%s\\Scr_windows" % (a.template, a.stage),
         "# (Light / Filter / Effect / Obj / Sound schedulers stay LP2's for the first test)",
     ]
-    write(os.path.join(a.out, "redirect_stage.txt"), ("\r\n".join(stage_lines) + "\r\n").encode())
+    write(os.path.join(a.out, T(a, "redirect_stage.txt")), ("\r\n".join(stage_lines) + "\r\n").encode())
     man["missing"].append(dict(path="lpc\\%s\\Scr_windows.sdl" % a.stage, kind="sdl",
                                why="LP2 Scr scheduler that places the converted model: patch the template's model paths once the .mod exists"))
     if a.walk_area:

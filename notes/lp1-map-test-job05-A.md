@@ -379,3 +379,101 @@ After the polygons:
 Expected failure modes:
 - The partner still stands still: the nav mesh isn't used, or IBL / WAY is what it needs.
 - It walks into walls: the slope / connectivity choice is wrong.
+
+## 12. Job 06, Track D, Permafrost's part (2026-10-31)
+
+### 12.1 D.1a: three-way test for the 1-14 `CreateInputLayout` crash (staged, waiting on in-game runs)
+
+Clearing 1-08 by hand is slow, so each test table makes 1-08 clear by itself.
+- `AreaHit_clear.ahl` is 1-08's own `rAreaHitLayout` with zone 0 (`SUCCESS AREA JUMP NO 14`, the zone Chris hit) stretched to the whole world: x/z ±10 km, y −10 km to +10 km.
+- Its flag check (`CHECK FLAG1 CTRL/KIND`) is removed, and the other three zones are moved away.
+- The clear (aCampaignResult → aArea_1_14) should come as soon as the player has control after the opening cutscenes.
+
+| Table | Contents |
+|---|---|
+| `redirect_clear_vanilla.txt` | 1 line: `tool\AreaHit\aArea_1_08` → the clearing zones. No LP1 content. |
+| `redirect_clear_walk.txt` | LP1 s112 walk side (collision, spawn, Havok floor, nav mesh); no scheduler lines, so LP2 scenery, sky and lights |
+| `redirect_clear_full.txt` | `redirect_env_full.txt` with its AreaHit target switched to the clearing zones |
+
+How to read the result:
+- Crash in all three: it is LP2's own 1-14, or the test setup itself.
+- Crash only with walk or full: the LP1 walk side (walk) or the scenery/env side (full) is to blame.
+
+### 12.2 D.1c: does the 0x80 → 0x01 load path leak a reference? No.
+
+From `sResource::getResource` `0x0049FE10`, the loader `0x004A0230`, `releaseResource` `0x0049E4A0` and the `cResource` ctor `0x0049CEF0`:
+- **Cache hit:** the key is a hash of (type, path); the lookup is `0x0049FFF0`, a 4096 × 4 table probed with up to 24 shifts. On a hit, the refcount at +0x44 goes up by 1, whatever the flags. A `_stricmp` of the stored path follows; its result is unused.
+- **Miss with 0x80:** returns null and loads nothing. 0x80 means only "don't load on a miss".
+- **Miss with 0x01:** creates the resource (refcount = 1 from the ctor) and loads it.
+  - If another thread registered the same key meanwhile, it increments that one and deletes its own copy.
+  - Otherwise it registers the new resource (`0x004A0500`; if the bucket is full it silently stays unregistered, which is harmless).
+- **0x02** is the background load; **0x200** / **0x100** are other modes.
+- **Release:** −1; at 0 it unregisters (`0x004A0560`) and deletes.
+
+So every successful call hands the caller exactly one reference, and the caller's release balances it. Forcing `(flags & ~0x80) | 0x01` on a redirect adds nothing extra. The redirected resource is cached under the LP1 path, so a later request for the LP2 path (for example in 1-14) gets LP2's own resource.
+
+**No fix needed.** "Try the original flags first" brings nothing either: getResource looks in the cache before it checks the flags. If the 1-14 crash does depend on LP1 content (see 12.1), the cause is something else, for example an object that 1-08 created from an LP1 resource surviving into 1-14. Scene scoping (12.3) stops all redirects outside 1-08 either way.
+
+### 12.3 D.1b: scene-scoped redirects (DLL draft, compile-checked)
+
+Draft: `work\lp1-port\dll\lp1_redirect.cpp`, a complete replacement for `work\dll\src\lp1_redirect.cpp`. It compiles with the project's flags (object file built in my scratchpad only; `work\dll` untouched).
+
+**Decision: both a per-line scene column and a global default.**
+- **Table line:** `class <TAB> LP2 path <TAB> new path [<TAB> scene[,scene...]]`. `*` means every scene. The same LP2 path can appear on several lines with different scenes; the first line whose scope matches wins.
+- **`LPC.ini [LP1Test] RedirectScene=aArea_1_08`:** the scope for lines without a 4th column. Empty or missing = every scene, which is today's behaviour.
+- **`Redirect=`** accepts several tables separated by `;`.
+- **`LogScope=N`** (default 20) logs skipped redirects.
+- The texture pattern pool follows `RedirectScene` too.
+
+Why both:
+- The global default fixes today's tables with one ini line: `RedirectScene=aArea_1_08`. That stops every LP1 redirect in aEvent cutscenes, aCampaignResult and 1-14.
+- Per-line scenes are what several stages need, each borrowing its own area, especially once stages share an LP2 path (1-08 and 1-14 share map a601).
+
+How scope is decided:
+- The scene is `CurrentScene()` (intro.cpp). It is set when the switch `0x0083C6D0` is requested, i.e. before the new area loads its script list, schedulers and models. So a table scoped to aArea_1_08 also covers 1-08's own loading.
+- The scope check uses a copy of the scene name. Background-load threads may read it while it changes; worst case one request near a scene switch uses the old scene.
+
+**Don't add 4th columns to the tables until the draft is integrated.** Today's DLL would read `path<TAB>scene` as the target path. Until then, use `RedirectScene=` (which needs the draft too) or nothing.
+
+### 12.4 D.2: walkable side for s211 and s113 (staged, not tested in game)
+
+All three Mission05 stages borrow **aArea_1_08**:
+- A fresh profile only reaches 1-08.
+- Its shader package already renders LP1 materials.
+- Whiteout's `redirect_visible_s211.txt` / `_s113.txt` target 1-08 too.
+
+One stage per run; chaining s211 → s112 → s113 needs an area jump or our own area entries, which is later.
+
+`build_stage.py` is now stage-generic: `python build_stage.py --stage s211` (or `s113`).
+- **s112 outputs are unchanged:** the SBCs, the hkx, the `redirect_walk_*.txt` tables and the ScrLists are byte-identical before and after (checked).
+- **Table names:** other stages get `redirect_<stage>_...` (for example `redirect_s211_walk_keep_notrig_hk_nav_visible.txt`). Track B's tables are found as `redirect_visible_<stage>.txt` / `redirect_env_full_<stage>.txt`.
+- **Collision paths** come from the LP1 archive (s211 lives in `scr\stage2\`).
+- **Area min/max (mType 7/8):** widened (only ever widened) when the stage leaves 1-08's y −10000…10000. s211's ground is at y 17756…26455, so mType 8 becomes 31455. Kept unchanged for s112, whose tested tables stay as they were.
+- **Havok broadphase:** `lp1_hkx.build(..., broadphase_for=...)` widens hava601's ±500 m world when needed. s211 reaches x = −603 m, so it gets ±702 m.
+  - Caveat: the game builds the hkpWorld from the first area Havok file of the session (`0x00809E00`). If anything loaded a Havok world before 1-08, the old ±500 m box stays, and grenades thrown in s211 fall through.
+  - Fallback if that happens: shift s211's coordinates in every converter, which needs Whiteout too.
+- **Special attributes:**
+  - LP1 specials whose LP2 counterpart never occurs in LP2's 181 SBC files now fall back to the plain attribute. That covers s211's bullet-collision 0x80000100 (1,195 faces) and 0x80000200 (771). The known list is `lp1_sbc.LP2_SPECIALS`.
+  - s211 walk 0x80000400 → 0x40000400 and s113 0x80080000 → 0x40080000 are kept.
+
+| Stage | Start (LP1) | Walk SBC | Bullet SBC | Havok floor | Nav mesh (slope ≤ 50°) | Notes |
+|---|---|---|---|---|---|---|
+| s211 | (−48932, 18246, −51554) | 7,820 faces | 19,759 | 512 bodies, ±702 m | 2,820 polygons, 179 pieces, largest 1,077 | high snowfield: y 17k–27k, x down to −603 m |
+| s113 | (14764, 3933, 189) | 10,218 | 36,965 | 1,024 bodies | 8,273 polygons, 20 pieces, largest 4,836 + 3,238 | |
+| s112 | (3286, 140, −7898) | 11,827 | 29,376 | 512 | 2,332 / 97 / 1,029 | unchanged |
+
+The spawns are snapped to the ground under each point: s211 y 18196–18236, s113 y 3937–3942.
+
+**Tables to test** (same set as s112, with the stage in the name):
+- `redirect_s211_walk_keep_notrig_hk_nav_visible.txt` (walk + Whiteout's scenery)
+- `redirect_s113_walk_keep_notrig_hk_nav_visible.txt`
+- without `_visible`: walk only, LP2 scenery hidden
+
+Checklist per stage, the same as s112's: walk, jump, slopes, walls, grenades bounce, partner follows on the main route, no crash.
+
+### 12.5 Open
+
+- The 1-14 crash result (12.1 runs).
+- Integration of the scene-scoping draft; after that, per-line scenes in the generated tables.
+- The s211 Havok broadphase caveat (12.4).
+- LP1 enemies, objects and mission script are still not converted; 1-08's still appear at LP2 positions.

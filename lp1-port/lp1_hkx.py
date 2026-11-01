@@ -99,14 +99,25 @@ def chunks(tris, verts, limit):
     return [[tris[i] for i in c] for c in out]
 
 
-def build(tris, verts, template=TEMPLATE, per_body=64):
-    """tris: list of (a, b, c) into verts (game cm). Returns the .hkx bytes."""
+def build(tris, verts, template=TEMPLATE, per_body=64, broadphase_for=None):
+    """tris: list of (a, b, c) into verts (game cm). Returns the .hkx bytes.
+    broadphase_for: vertices (cm) the world must contain. hava601's hkpWorldCinfo has a +-500 m broadphase
+    (data +0xB0 min, +0xC0 max); bodies outside it don't collide. If the vertices leave it (LP1 s211 reaches
+    x = -603 m), the box is widened to +-(max |coordinate| + 100 m). Note: the game builds the hkpWorld from the
+    first area Havok file of the session (0x00809E00), so this only takes effect when ours is that file."""
     t = Packfile(open(template, "rb").read())
     td = t.data()
     vclass = {t.classname(off): off for off in t.virt().values()}
     parts = chunks(tris, verts, per_body)
     n = len(parts)
     data = bytearray(td[:T_PSYS + 0x50])          # root, physics data, world cinfo, group filter, system header
+    if broadphase_for:
+        lo, hi = struct.unpack_from("<3f", data, T_WCINFO + 0x30), struct.unpack_from("<3f", data, T_WCINFO + 0x40)
+        m = max(abs(c) * SCALE for v in broadphase_for for c in v)
+        if m > min(min(-x for x in lo), min(hi)) - 10.0:
+            r = float(int(m) + 100)
+            struct.pack_into("<3f", data, T_WCINFO + 0x30, -r, -r, -r)
+            struct.pack_into("<3f", data, T_WCINFO + 0x40, r, r, r)
     struct.pack_into("<II", data, T_PSYS + 0x0C, n, 0xC0000000 | n)   # m_rigidBodies size / capacity
     local = [(0x00, 0x10), (0x10, 0x20), (0x14, 0x40), (0x5C, 0x70)]
     # root variant -> physics data / its hkClass in __types__; physics data -> world cinfo, systems[0];

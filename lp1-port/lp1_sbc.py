@@ -323,11 +323,24 @@ def normal(a, b, c):
 LP2_PLAIN = {"atari": (0x19F8F6FF, 0xFF), "tama": (0x19F68BFF, 0x00)}
 
 
+# Every special attribute that occurs in LP2's 181 distinct SBC files. A mapped LP1 special that LP2 never uses
+# (LP1 s211's bullet-collision 0x80000100 / 0x80000200) falls back to the plain attribute rather than inventing
+# an LP2 value nothing was designed for.
+LP2_SPECIALS = {0x40000000, 0x40000400, 0x40000800, 0x40001000, 0x40002000, 0x40004000, 0x40004400, 0x40010000,
+                0x40010800, 0x40020000, 0x40030000, 0x40040000, 0x40040100, 0x40040200, 0x40040800, 0x40040900,
+                0x40060000, 0x40060800, 0x40080000, 0x40082000, 0x40086000, 0x40100000, 0x40102000, 0x40105000,
+                0x44000000, 0x44080000, 0xE0000000, 0xE0002000}
+UNMAPPED = collections.Counter()   # LP1 specials that fell back to plain (reported by from_lp1)
+
+
 def map_attr(a, kind):
     if a == 0x3FFFFF00:
         return LP2_PLAIN[kind]
     if a & 0x80000000:
-        return (0x40000000 | (a & 0x3FFFFFFF), 0xFF if kind == "atari" else 0x00)
+        v = 0x40000000 | (a & 0x3FFFFFFF)
+        if v in LP2_SPECIALS:
+            return (v, 0xFF if kind == "atari" else 0x00)
+        UNMAPPED["%08x" % a] += 1
     return LP2_PLAIN[kind]
 
 
@@ -352,6 +365,7 @@ def from_lp1(d, kind="atari", limit=PART_LIMIT):
     c = lp1_geo.Lp1Collision(d)
     s = Sbc()
     mats = {}
+    UNMAPPED.clear()
     faces = [f for f in c.faces if f[0] != f[1] and f[1] != f[2] and f[0] != f[2]]
     for chunk in _split(faces, c.verts, limit):
         p = Part()
@@ -375,7 +389,8 @@ def from_lp1(d, kind="atari", limit=PART_LIMIT):
     return s, dict(lp1_faces=c.nface, polys=len(s.polys), verts=len(s.verts), parts=len(s.parts),
                    dropped_degenerate=c.nface - len(faces),
                    materials=["%08x/%x" % (m.attr, m.surface) for m in s.materials],
-                   attrs=dict(collections.Counter("%08x" % f[3] for f in c.faces)))
+                   attrs=dict(collections.Counter("%08x" % f[3] for f in c.faces)),
+                   unmapped_specials=dict(UNMAPPED))
 
 
 # ---------------------------------------------------------------------- checks
