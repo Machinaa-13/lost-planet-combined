@@ -32,6 +32,7 @@ FILTER_INFO = 0x0FFFFF00   # what the loader writes into rigidBodies[0] (+0x2C);
 # template object offsets inside __data__ (hava601)
 T_ROOT, T_PDATA, T_WCINFO, T_FILTER, T_PSYS, T_BODY, T_MESH = 0x0, 0x50, 0x80, 0x160, 0x260, 0x2E0, 0x31B60
 BODY_SIZE, MESH_HDR = 0x220, 0x50
+BODY_STRIDE = BODY_SIZE + 0x10   # body + its 16-byte name; bodies are consecutive in __data__
 
 
 class Packfile:
@@ -139,10 +140,17 @@ def build(tris, verts, template=TEMPLATE, per_body=64, broadphase_for=None):
         bodies.append(b)
         body = bytearray(td[T_BODY:T_BODY + BODY_SIZE + 0x10])   # body + its name "hav"
         struct.pack_into("<I", body, 0x2C, FILTER_INFO)
+        if i == 0:
+            # Marker for the DLL (work\lp1-port\dll\lp1_havok_unload.cpp): on area unload the game removes only
+            # rigidBodies[0] from the world (sPlanetHavok 0x0084BA40 / 0x0084B8E0 -> 0x00808260) and then frees
+            # the packfile, so bodies 1..n-1 would be left in the world pointing at freed memory (the crash on
+            # leaving 1-08). Body 0's name "lpc<n>" tells the hook how many bodies follow, BODY_STRIDE apart.
+            struct.pack_into("16s", body, BODY_SIZE, (b"lpc%d" % n).ljust(16, b"\0"))
         data += body
         glob.append((ptrs + 4 * i, 2, b))
         local.append((b + 0x74, b + BODY_SIZE))
         virt.append((b, "hkpRigidBody"))
+    assert all(b == bodies[0] + k * BODY_STRIDE for k, b in enumerate(bodies)), "bodies must be consecutive"
     stats = dict(bodies=n, triangles=0, vertices=0)
     for i, ch in enumerate(parts):
         m = len(data)

@@ -477,3 +477,40 @@ Checklist per stage, the same as s112's: walk, jump, slopes, walls, grenades bou
 - Integration of the scene-scoping draft; after that, per-line scenes in the generated tables.
 - The s211 Havok broadphase caveat (12.4).
 - LP1 enemies, objects and mission script are still not converted; 1-08's still appear at LP2 positions.
+
+## 13. D.1a results and the Havok unload crash (2026-10-31)
+
+**Runs (main session):**
+- **Vanilla:** zone 0 fires; aCampaignResult → aArea_1_14 → aEvent → aArea_1_14 loads with no crash.
+- **Walk and full:** the identical crash, about 5 s after the clear, in aCampaignResult (1-08 teardown), before 1-14 loads. Access violation in Havok: `0x01254170` ← `0x0108C5B0` ← `0x010685F0` ← `0x01069760`.
+
+**Cause: the game frees our Havok floor while 511 of its bodies are still in the world.**
+- `0x01254170` is the 3-axis-sweep broadphase removal. `0x010685F0` removes one phantom. `0x01069760` is the hkpWorld teardown (removes phantoms, then entities).
+- The broadphase write goes through an object's broadphase-handle back-pointer, which lives inside a rigid body. Ours point into memory that has already been freed.
+- How the game handles area Havok files (`sPlanetHavok`, all __thiscall, ret 4):
+  - Load (`0x0084BD60` / `0x0084B950` → `0x00809E00`): adds `physicsData->systems[0]` to the world with all its bodies, but remembers only `rigidBodies[0]`. Slot layout: `this + 0x64 + 16·i`: +4 body, +8 resource, +0xC second resource.
+  - Unload of one slot (`0x0084BA40`) or of all 0x100 slots (`0x0084B8E0`, called from aAreaEpisodeBase::vfunc_08 `0x0087C340`): removes only that body (`0x00808260`), then releases the rHkCollision resource, which frees the packfile memory the bodies live in.
+  - LP2's own area files have exactly one body (one MOPP mesh), so that is enough for them.
+  - Ours have one fixed body per 64-triangle chunk (512 for s112), because the game has no MOPP compiler. Bodies 1..n−1 dangle, and the next broadphase change crashes.
+- Not the object headers: ours are byte copies of hava601's (memSizeAndFlags / refcount 0, arrays flagged don't-deallocate).
+
+**Fix (two parts):**
+1. `lp1_hkx.py`: body 0 of our files is now named `lpc<n>`, and bodies are guaranteed consecutive, 0x230 apart. The build asserts it, and the checker confirms it for s112 / s211 / s113 (512 / 512 / 1,024 bodies).
+2. **DLL draft `work\lp1-port\dll\lp1_havok_unload.cpp`** (new file, compile-checked):
+   - Hooks `0x0084BA40` and `0x0084B8E0`.
+   - Before the game unloads a slot whose body 0 carries the marker, it removes bodies 1..n−1 through the game's own `0x00808260` (world remove under the sHavok lock).
+   - Each candidate body is checked for the same vtable and the name "hav". Capcom's files have no marker and are untouched.
+   - Integration: `void Lp1HavokInstall();` in lpc.h, called from main.cpp.
+
+**Until that hook is in the DLL, every table that uses our Havok floor crashes on leaving the area.** That includes `redirect_env_full.txt` and all `*_hk*` tables. Within 1-08 they play fine, which is why the earlier tests passed.
+
+A data-only alternative (one body, so no hook) needs either a MOPP encoder (decode the MOPP VM from the exe) or an hkpListShape/hkpBvShape tree (class signatures plus layouts not in hava601). It is not needed now.
+
+**Tables:**
+
+| Table | Contents | Needs the hook |
+|---|---|---|
+| `redirect_clear_walk_nohk.txt` (new) | walk side with no area Havok at all (script list variant `keep_notrig_nav`, mType 15 removed); separates Chris's original 1-14 `CreateInputLayout` crash from the Havok one | no |
+| `redirect_clear_walk.txt` | re-staged with the marked `havs112.hkx` | yes |
+| `redirect_clear_full.txt` | re-staged with the marked `havs112.hkx` | yes |
+| `redirect_walk_keep_notrig_nav(_visible).txt` | normal-play version without Havok, also for s211/s113 | no |

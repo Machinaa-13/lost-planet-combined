@@ -31,3 +31,4 @@ Chris asked to see how estimates hold up. Times are wall-clock from go-ahead to 
 | D.1c `getResource` reference question (0x80 → 0x01) | 1–2 h | ~20 min | answered from the code: no extra reference |
 | D.1b scene-scoped redirects (DLL draft) | 1 h | ~25 min | compile-checked in scratch; not integrated yet |
 | D.2 walkable side for s211 + s113 (SBC, Havok floor, nav mesh, spawn, tables) | 3–4 h | ~50 min | most of it was making `build_stage.py` stage-generic; not tested in game |
+| D.1a follow-up: Havok floor crash on area unload (cause + DLL fix draft + marker + nohk table) | 1-2 h | ~35 min | cause: game removes only rigidBodies[0], then frees the packfile |

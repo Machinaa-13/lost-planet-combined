@@ -347,6 +347,7 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
                               components=len(comps), largest=comps[:5],
                               why="nav mesh for partner AI from LP1 walk collision (slope <= 50 deg)"))
     nav = dict(notrig_hk, **{lnv_name: sub + "\\Navi"})
+    nav_nohk = dict(notrig, **{lnv_name: sub + "\\Navi"})
     variants = [
         ("keep", "a601 collision -> LP1 (same slots), Havok world (15) removed, start + spawn set -> LP1. "
                  "Everything else of 1-08 stays: objects, enemies, VS, triggers, FSM, AI (at LP2 positions).",
@@ -367,6 +368,9 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
         ("keep_notrig_hk_nav", "as 'keep_notrig_hk', and the navigation mesh list (29) -> our Navi.lnv, generated "
                                "from the LP1 walk collision (walkable triangles, neighbours through shared edges)",
          dict(drop_types=(), swap=nav)),
+        ("keep_notrig_nav", "as 'keep_notrig_hk_nav' without any area Havok world (15 removed): test variant "
+                            "(job 06 D.1a) to separate Havok problems from the rest of the LP1 walk side",
+         dict(drop_types=(15,), swap=nav_nohk)),
     ]
     for tag, why, kw in variants:
         d = os.path.join(outdir, tag)
@@ -375,10 +379,10 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
                                                            need_y=None if a.stage == "s112" else (walk_bbox[1], walk_bbox[4]), **kw))
         extra = ["rAreaHitLayout\t%s\\AreaHit_off\t%s\\AreaHit_off" % (sub, sub),
                  "# in case anything else asks for 1-08's trigger zones by their own name:",
-                 "rAreaHitLayout\t%s\t%s\\AreaHit_off" % (ah_name, sub)] if sw in (notrig, notrig_hk, nav) else []
+                 "rAreaHitLayout\t%s\t%s\\AreaHit_off" % (ah_name, sub)] if sw in (notrig, notrig_hk, nav, nav_nohk) else []
         if sw in (notrig_hk, nav):
             extra.append("rHkCollision\t%s\t%s" % (hk, hk))
-        if sw is nav:
+        if sw in (nav, nav_nohk):
             extra.append("rAINavigationMeshList\t%s\\Navi\t%s\\Navi" % (sub, sub))
         man["staged"].append(dict(path="%s\\%s\\ScrList" % (sub, tag), kind="rsl", why=why))
         head = ["# LP1 %s walk test on %s, variant '%s' (build_stage.py): %s" % (a.stage, area, tag, why),
@@ -409,6 +413,11 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
     t2 = [hdr, "# (2) LP1 walk side only: s112 collision, spawn, Havok floor, nav mesh; LP2 scenery, sky and lights."]
     t2 += [to_clear(l) for l in walk]
     write(os.path.join(a.out, T(a, "redirect_clear_walk.txt")), ("\r\n".join(t2) + "\r\n").encode())
+    walk = open(os.path.join(a.out, T(a, "redirect_walk_keep_notrig_nav.txt")), encoding="latin1").read().splitlines()
+    walk = [l for l in walk if l and not l.startswith("#") and not l.lower().startswith("rscheduler\t")]
+    t4 = [hdr, "# (2b) as (2) without any area Havok world: s112 collision, spawn, nav mesh; LP2 scenery, sky and lights."]
+    t4 += [to_clear(l) for l in walk]
+    write(os.path.join(a.out, T(a, "redirect_clear_walk_nohk.txt")), ("\r\n".join(t4) + "\r\n").encode())
     env = other_table(a, "env_full")
     if env:
         full = [l for l in open(env, encoding="latin1").read().splitlines() if l and not l.startswith("#")]

@@ -92,6 +92,7 @@ static void Init() {
     CameraInstall();
     FilesInstall();
     Lp1RedirectInstall();
+    Lp1HavokInstall();
     IntroInstall();
     DevInstall();      // before rb::InstallAll, which hooks the camera update the dev tools run in
     rb::InstallAll();  // rebuilt game functions (LPC.ini [Rebuild])
