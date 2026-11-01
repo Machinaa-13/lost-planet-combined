@@ -33,3 +33,12 @@ Chris asked to see how estimates hold up. Times are wall-clock from go-ahead to 
 | D.2 walkable side for s211 + s113 (SBC, Havok floor, nav mesh, spawn, tables) | 3–4 h | ~50 min | most of it was making `build_stage.py` stage-generic; not tested in game |
 | D.1a follow-up: Havok floor crash on area unload (cause + DLL fix draft + marker + nohk table) | 1-2 h | ~35 min | cause: game removes only rigidBodies[0], then frees the packfile |
 | Walk side for all 37 LP1 stages (survey, multi-part + multi-file collision fixes, nav step links, checks, shared queue) | (Whiteout: 2-3 weeks for all stages, both sides) | ~1.5 h walk side; 4-8 s build per stage | details per stage in work\scratch\lp1port-A\walk_all.log |
+
+## LP1 visual / content QA (Thermal), 2026-10-31
+
+| Work | Estimate | Actual | Notes |
+|---|---|---|---|
+| Reference frames from LP1's movies (exact-time grabber, 206 frames) | 1 h | ~15 min | `mfgrab` snaps to keyframes; new `scratch\thermal\tools\mfseq` |
+| "What's missing" inventory for all 37 stages (LP1 OSF layout, pack→stage assignment, AreaHit bits) | 3–4 h | ~40 min | `lp1-port\qa_inventory.py` |
+| Placing frames (floor maps + scenery-model renderer) | 2 h | ~1.5 h | titlemenu3's tower not found |
+| Ranking + capture list + `notes\lp1-visual-qa.md` | 1 h | ~30 min | |
