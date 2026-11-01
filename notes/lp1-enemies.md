@@ -369,3 +369,47 @@ My software renderer can't draw the skinned car models (different vertex formats
    - **Remap uOm8607 → uOm865c** (same car, no-snow texture; one table line in `REMAP`, re-stage ~5 min). This only helps if the cause is the texture binding. Under (a) the half-res rust will be painted white too.
    - **Ship LP1's own mask:** convert LP1 `om8607_MM-00` with `lp1_tex`, plus one texture redirect line for `model\om\om8607\om8607_MM-00` in the stage table. That's about 30 min. If (a) is right, snow then only sits where LP1's mask is white (the top edges), which is LP1's look.
    - **Ship LP1's whole car model through `lp1_units.arc`: not recommended.** It needs a skinned-model MOD converter (Whiteout's converter handles static scenery only), which is days of work, and the texture is the same anyway.
+
+## 16. Follow-up 6: LP1's real object masks (option 2), staged as a separate table
+
+**Tool:** `work\lp1-port\qa_objmask.py` (new). It finds LP2 mask textures (`_MM`) that are flat-white 8×8 placeholders, for every unit class we place (units and held weapons, all 37 stages), and swaps in LP1's real mask when it fits:
+1. LP1 has a mask of the same name that is real: more than 512 bytes and not one repeated block. LP1's 112–244-byte masks are placeholders too.
+2. The model is LP1's: every LP2 colour texture (`_BM`) in that model folder exists in LP1 under the same name and size, so LP1's mask fits the UVs. This excludes LP2's remodelled units.
+
+Those masks are converted with `lp1_tex.convert` (BC1, LP2 format 25, the same format as LP2's placeholder) to `lpc\objmask\<LP2 path>.tex`, and the redirect lines go to **`lpc\redirect_lp1_objmasks.txt`**.
+
+**How many classes this affects:**
+
+| Step | Count |
+|---|---|
+| Classes we place | 96 |
+| LP2 mask textures checked | 354 |
+| Classes with a flat-white placeholder | 96 placeholders |
+| Classes with a real LP1 mask on the same model | **14 classes, 15 textures** |
+
+The 14 classes:
+- Akrid: uAk09, uAk89 (share ak09's mask), uAk21
+- Objects: **uOm8607** (and uOm865c, which uses the same `om8607_MM-00` path), uOm8639
+- VS: uVs34
+- Weapons: uWp42, uWp43 (3 masks), uWp44, uWp45, uWp46, uWp47, uWp4E, uWp50
+
+The other placeholders have no usable LP1 mask (LP1's is a placeholder too, or LP2 remodelled the unit). They stay as they are.
+
+**Staging is a pure table addition.** Nothing else changed: no ObjSet, archive or manifest. Use it in every LP1 stage by appending it to the redirect list:
+```
+[LP1Test]
+Redirect=lpc\redirect_env_full_s104.txt;lpc\redirect_lp1_objmasks.txt
+```
+The scope is `RedirectScene=aArea_1_08`, like the other tables. For other stages, swap the first table only; the mask table is the same.
+
+**Limits:**
+- **The swap only applies to models loaded while an LP1 stage loads.** That covers everything from area preload lists and our `lp1_units.arc`, including uOm8607, which is on 1-08's own list.
+- **The always-resident classes are loaded at boot,** before any LP1 scope: uOm8639, uWp43 and uWp44 keep LP2's placeholder. The other 11 classes get LP1's mask.
+- **If the car still looks white with LP1's mask,** the mask isn't what drives it. The fallbacks are the uOm865c remap (one `REMAP` line, not applied) and your A/B with the lp2obj table.
+
+**Update (Warp's test, LPC.log 2026-11-01 10:55):**
+- **The scene-scoped masks work.** `om8607_MM-00` and `ak09_MM-00` are requested again in aArea_1_08 and redirect `ok`, so the car gets LP1's mask with the normal scope.
+- **The five masks of the always-resident classes are only requested at boot** (scene aLogo, "out of scope"): `wp43_MM-00/01/02`, `wp44_MM-00`, `om8639-00_MM`.
+- **Fix:** only those 5 lines now carry the every-scene column `*`. The other 10 stay scoped to aArea_1_08.
+- **Consequence:** the `*` lines also apply in LP2's own maps. uWp43, uWp44 and uOm8639 then show LP1's mask there too. That's fine, because the rule only swaps masks where the model is LP1's own.
+- The table takes effect at the next game start, since these are boot loads.
