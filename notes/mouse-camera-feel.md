@@ -177,3 +177,7 @@ Estimates were set per step at the start using the pace rule. Actuals are approx
 - First session: confirm the yaw/pitch signs, the aiming detection, and `mFps` (29.97 vs 60) from the log.
 - If Chris wants it: per-situation FOV for VS (`FOVVehicle`) can use the same VS detection.
 - Camera options (distance, height, shoulder swap) live in `ViewControl` `mParamNow` (CheckDist, PosDist, TgtDist, CenterOfsX/Y, Fov at `uCtrlCamera +0xAC0…+0xAD8`). They're set every frame by `0x008E8A60`, so the same hook pattern works there.
+
+## Chris's test (2026-10-31, evening)
+
+Chris played LP1 s211 with the defaults (raw mouse, locked reticle, motion blur off, quick-turn off on M/K): **"it all works as intended"**. So: no dead zone, no turn shake, vertical direction correct (`InvertY=0`), and the speed is fine at `Sensitivity=0.05`. Not yet covered: aiming and Vital Suit sensitivity, and quick-turn on a controller.
