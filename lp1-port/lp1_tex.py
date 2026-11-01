@@ -28,11 +28,15 @@ FMT_DXT5_COLOUR = 23   # *_BM with alpha
 FMT_DXT1_LINEAR = 25   # *_MM / *_AM / *_SM masks
 FMT_DXT5_NORMAL = 31   # *_NM, DXT5 with X in alpha, Y in green (R = B = 1 in both games)
 FMT_DXT5_LIGHT = 32    # *_LM lightmaps and *_CM cube maps
+FMT_BGRA8 = 39         # uncompressed D3DFMT_A8R8G8B8 (FourCC field = 21), e.g. s211's sky; DXGI B8G8R8A8 (job 06)
+D3DFMT_A8R8G8B8 = struct.pack("<I", 21)
 
 
 def lp2_format(fourcc, attr, name):
     kind = attr >> 4
     n = name.upper()
+    if fourcc == D3DFMT_A8R8G8B8:
+        return FMT_BGRA8
     if fourcc == b"DXT1":
         return FMT_DXT1_COLOUR if kind == 2 else FMT_DXT1_LINEAR
     if fourcc == b"DXT5":
@@ -54,6 +58,8 @@ def group_for(name, w, h):
 
 
 def block_bytes(fourcc):
+    if fourcc == D3DFMT_A8R8G8B8:
+        return 64          # a 4x4 "block" of 4-byte pixels, so mip_size gives w * h * 4
     return 8 if fourcc == b"DXT1" else 16
 
 
@@ -87,7 +93,7 @@ def convert(d, name=""):
             o = offs[f * mips + m]
             chunks.append(d[o:o + mip_size(max(1, w >> m), max(1, h >> m), bb)])
     hdr = bytearray(b"TEX\0")
-    hdr += struct.pack("<I", 0x87 | ((0 if cube else group_for(name, w, h)) << 24))  # LP2 cube maps use group 0
+    hdr += struct.pack("<I", 0x87 | ((0 if cube or want == 1 else group_for(name, w, h)) << 24))  # LP2 cube maps and one-mip (NOMIP) textures use size shift 0
     hdr += struct.pack("<I", (6 if cube else 2) | (want << 4) | (faces << 9) | (w << 17))
     hdr += struct.pack("<I", h | (max(1, depth) << 13))
     hdr += struct.pack("<I", fmt)
@@ -97,7 +103,7 @@ def convert(d, name=""):
     for c in chunks:
         table += struct.pack("<I", data_start + len(body))
         body += c
-    info = dict(w=w, h=h, mips_in=mips, mips_out=want, faces=faces, fourcc=fourcc.decode(), attr="%02x" % attr,
+    info = dict(w=w, h=h, mips_in=mips, mips_out=want, faces=faces, fourcc=fourcc.decode("latin1") if fourcc[:3].isalnum() else "A8R8G8B8", attr="%02x" % attr,
                 lp2_format=fmt, scale=[round(s, 4) for s in scale], scale_lost=scale[:3] != (1.0, 1.0, 1.0))
     return bytes(hdr + table + body), info
 

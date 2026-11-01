@@ -91,46 +91,111 @@ class Sdl9:
                 return tuple(x + (y - x) * a for x, y in zip(vals[i], vals[i + 1]))
 
 
-def lp1_env(stage, frame):
-    """Environment values of an LP1 stage at a given env-scheduler frame."""
+def stage_mission(stage):
+    """Mission number of an LP1 stage from the campaign tables (work\\structure\\lp1\\mission_tables.csv):
+    'Stage112' in 'stages:Mission05' -> 5 (pack m50_s110, scheduler folders mission50)."""
+    import csv
+    p = os.path.join(mtlib.WORK, "structure", "lp1", "mission_tables.csv")
+    for r in csv.DictReader(open(p, encoding="utf-8")):
+        if r["table"].startswith("stages:") and r["name"].lower() == "stage" + stage[1:].lower():
+            return int(r["table"].split("Mission")[1][:2])
+    raise KeyError(stage)
+
+
+def lp1_start_frame(arc, stage):
+    """Env frame LP1 parks the env schedulers on at the stage start: 60 x FILETR SET2 of the rAreaHitLayout
+    filter zone (SUCCESS & 0x100) that contains the start position (rScrList mType 5); 0 if there is none."""
+    sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
+    import xfs8
+    start = None
+    for e in arc.entries:
+        if e.type == mtlib.lp1_type_id("rScrList"):
+            for r in xfs8.XFS(e.data).root["mpArray"]:
+                if r and r.get("mType") == 5:
+                    start = (r["mPara1"], r["mPara2"], r["mPara3"])
+    if start is None:
+        return 0, None
+    def inside(poly, x, z):
+        c = False
+        for i in range(len(poly)):
+            (x1, z1), (x2, z2) = poly[i], poly[(i + 1) % len(poly)]
+            if (z1 > z) != (z2 > z) and x < (x2 - x1) * (z - z1) / (z2 - z1) + x1:
+                c = not c
+        return c
+    for e in arc.entries:
+        if e.type == mtlib.lp1_type_id("rAreaHitLayout"):
+            for o in xfs8.XFS(e.data).root["mpLayoutInfoList"]:
+                if not o or not (o["SUCCESS"] & 0x100):
+                    continue
+                poly = [(o["p->mSetPos%d" % k][0], o["p->mSetPos%d" % k][2]) for k in range(4)]
+                y0 = o["p->mPosY"]
+                if inside(poly, start[0], start[2]) and y0 - 1 <= start[1] <= y0 + o["p->mHeight"]:
+                    return 60 * o["FILETR SET2"], dict(start=start, set1=o["FILETR SET1"], set2=o["FILETR SET2"])
+    return 0, dict(start=start, zone=None)
+
+
+def lp1_env(stage, frame=None):
+    """Environment values of an LP1 stage at its env-scheduler frame (auto: the start zone's filter set).
+    Fog: m<mission>0_s<area>.arc toolPC\\mission<m>0\\s<area>env (Camera). Lights: ...s<area>envobj, or, when that is
+    empty (s210envobj, outdoor stages), the stage's own toolPC\\mission<m>0\\s<stage>obj."""
     st = int(stage[1:], 16)
     area = st & 0xFF0
-    # mission number: the stage tables put s112 in Mission05 -> pack m50_s110 (mission%x0)
-    pack = os.path.join(SRC1, "m50_s%03x.arc" % area)
+    mis = stage_mission(stage)
+    pack = os.path.join(SRC1, "m%x0_s%03x.arc" % (mis, area))
+    arc = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    zone = None
+    if frame is None:
+        frame, zone = lp1_start_frame(arc, stage)
     env = envobj = None
     for e in mtlib.Arc(pack).entries:
         if e.name.lower().endswith("s%03xenv" % area):
             env = Sdl9(e.data)
         elif e.name.lower().endswith("s%03xenvobj" % area):
             envobj = Sdl9(e.data)
-    E, O = env.objects(), envobj.objects()
-    cam = E.get("Camera") or {}
-    out = dict(source=os.path.basename(pack), frame=frame)
-    # Camera fog lives under the 'Camera' group record in env
+    lights, lights_src = envobj, "%s s%03xenvobj" % (os.path.basename(pack), area)
+    if not lights or not any(k.startswith("InfiniteLight") for k in lights.objects()):
+        for e in arc.entries:
+            if e.name.lower().endswith("mission%x0\\s%03xobj" % (mis, st)) and e.type == mtlib.lp1_type_id("rScheduler"):
+                lights, lights_src = Sdl9(e.data), "%s.arc %s" % (stage, e.name)
+    out = dict(source=os.path.basename(pack), lights_source=lights_src, frame=frame, start_zone=zone)
     fog = {}
     for r in env.recs:
         nm = env.name(r)
         if nm in ("mFogStart", "mFogEnd", "mFogColor"):
             fog[nm] = env.value(r, frame)
     out["fog"] = dict(start=fog["mFogStart"][0], end=fog["mFogEnd"][0], color=list(fog["mFogColor"]))
+    O = lights.objects()
+    val = lambda r: lights.value(r, frame)
     hemis = [O[k] for k in O if k.startswith("HemiSphereLight")]
-    sky = next(h for h in hemis if envobj.value(h["mGroup"], frame)[0] != 0x4000)   # the scene hemisphere, not the 1.5 one
-    out["hemi"] = dict(color=list(envobj.value(sky["mColor"], frame)), rev=list(envobj.value(sky["mRevColor"], frame)),
-                       dir=list(envobj.value(sky["mDir"], frame)), group=envobj.value(sky["mGroup"], frame)[0])
-    sun = O["InfiniteLight"]
-    out["sun"] = dict(color=list(envobj.value(sun["mColor"], frame)), dir=list(envobj.value(sun["mDir"], frame)),
-                      diffuse=envobj.value(sun["mDiffuseFactor"], frame)[0], group=envobj.value(sun["mGroup"], frame)[0])
-    sh = O["Shadow"]
-    out["shadow"] = dict(dir=list(envobj.value(sh["mInfiniteLightDir"], frame)),
-                         view_distance=envobj.value(sh["mShadowViewDistance"], frame)[0])
+    sky = next((h for h in hemis if val(h["mGroup"])[0] & 2), hemis[0])        # the scene hemisphere (group 2)
+    out["hemi"] = dict(color=list(val(sky["mColor"])), rev=list(val(sky["mRevColor"])), dir=list(val(sky["mDir"])),
+                       group=val(sky["mGroup"])[0])
+    suns = [O[k] for k in O if k.startswith("InfiniteLight")]
+    sun = next((s for s in suns if val(s["mGroup"])[0] & 0x2000), suns[0])       # the object/character sun
+    out["sun"] = dict(color=list(val(sun["mColor"])), dir=list(val(sun["mDir"])),
+                      diffuse=val(sun["mDiffuseFactor"])[0] if "mDiffuseFactor" in sun else 1.0,
+                      group=val(sun["mGroup"])[0])
+    sh = O.get("Shadow")
+    if sh:
+        out["shadow"] = dict(dir=list(val(sh["mInfiniteLightDir"])), view_distance=val(sh["mShadowViewDistance"])[0])
+    else:   # no uShadow: the shadow light travels opposite to the sun direction
+        d = out["sun"]["dir"]
+        out["shadow"] = dict(dir=[-d[0], -d[1], -d[2], 0.0], view_distance=5000.0)
+    E = env.objects()
     tm = E.get("ToneMapFilter", {})
-    out["tonemap"] = {k: envobj and env.value(tm[k], frame)[0] for k in ("mMiddleGray", "mMinLimit", "mMaxLimit") if k in tm}
+    out["tonemap"] = {k: env.value(tm[k], frame)[0] for k in ("mMiddleGray", "mMinLimit", "mMaxLimit") if k in tm}
     return out
 
 
 # ------------------------------------------------------------------ LP2 scheduler patching
 def f4(*v):
     return struct.pack("<4f", *v)
+
+
+def unit(d):
+    x, y, z = d[:3]
+    L = (x * x + y * y + z * z) ** 0.5 or 1.0
+    return (x / L, y / L, z / L, 0.0)
 
 
 def neg_dir(d):
@@ -153,20 +218,89 @@ def find(s, obj_name=None, obj_class=None, field=None, nth=0):
     return next(f for f in fields if s.name(s.recs[f]) == field)
 
 
-def patch_light(d, env, scale):
+def lp1_stage_lights(stage, frame=0):
+    """LP1 per-stage lights (job 06):
+      point lights: uPointLight objects of toolPC\\mission<m>0\\s<stage>obj (mGroup, mColor, mPos, mStart, mEnd);
+      effect hemisphere: the uHemiSphereLight of tool\\mission<m>0\\s<stage>scr08 (group 0x100, lights particles).
+    Capsule / point *shadow* lights and spot lights are not converted."""
+    mis = stage_mission(stage)
+    arc = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    out = dict(points=[], effect_hemi=None)
+    for e in arc.entries:
+        if e.type != mtlib.lp1_type_id("rScheduler"):
+            continue
+        nm = e.name.lower()
+        if nm.endswith("mission%x0\\%sobj" % (mis, stage)):
+            s9 = Sdl9(e.data)
+            cur = None
+            for r in s9.recs:
+                if r[0] == 2:
+                    cur = {} if r[3] == mtlib.lp1_type_id("uPointLight") else None
+                    if cur is not None:
+                        out["points"].append(cur)
+                elif cur is not None and r[0] not in (1, 3):
+                    v = s9.value(r, frame)
+                    if v is not None:
+                        cur[s9.name(r)] = v
+        elif nm.endswith("mission%x0\\%sscr08" % (mis, stage)):
+            s9 = Sdl9(e.data)
+            O = s9.objects()
+            h = next((O[k] for k in O if k.startswith("HemiSphereLight")), None)
+            if h:
+                out["effect_hemi"] = dict(color=list(s9.value(h["mColor"], frame)), rev=list(s9.value(h["mRevColor"], frame)),
+                                          group=s9.value(h["mGroup"], frame)[0])
+    out["points"] = [p for p in out["points"] if "mPos" in p and "mColor" in p]
+    return out
+
+
+def point_light_template():
+    """A complete LP2 uPointLight (all ten fields) from aArea_4_10's Light scheduler, which has 56 of them."""
+    arc = mtlib.Arc(os.path.join(SRC2, "arcXmlTmpPC", "aArea_4_10.arc"))
+    e = next(e for e in arc.entries if e.name.lower() == "tool\\scheduler\\light\\aarea_4_10_light_windows")
+    s = stage_mod.Sdl(e.data)
+    cls = mtlib.lp2_classes()
+    best = max(((oi, f) for oi, n, f in s.objects() if cls.get(s.recs[oi][3], {}).get("name") == "uPointLight"),
+               key=lambda x: len(x[1]))
+    return s, best[0], best[1]
+
+
+def point_light_items(points, pos_base):
+    """Records (Sdl.encode 'foreign' items) for LP1 point lights, appended at output position pos_base."""
+    tpl, oi, fields = point_light_template()
+    items = []
+    for p in points:
+        pos = pos_base + len(items)
+        items.append(dict(foreign=(tpl, oi)))
+        for f in fields:
+            nm = tpl.name(tpl.recs[f])
+            it = dict(foreign=(tpl, f), owner_pos=pos)
+            if nm == "mGroup" and "mGroup" in p:
+                it["val"] = struct.pack("<I", int(p["mGroup"][0]) & 0xFFFFFFFF)
+            elif nm == "mColor":
+                it["val"] = f4(p["mColor"][0], p["mColor"][1], p["mColor"][2], 0.0)
+            elif nm == "mPos":
+                it["val"] = f4(p["mPos"][0], p["mPos"][1], p["mPos"][2], 0.0)
+            elif nm in ("mStart", "mEnd") and nm in p:
+                it["val"] = struct.pack("<f", p[nm][0])
+            items.append(it)
+    return items
+
+
+def patch_light(d, env, scale, points=()):
     s = stage_mod.Sdl(d)
     setval, log = {}, []
     sun = find(s, "OBJ_Light", "uInfiniteLight")
     c = [x * scale for x in env["sun"]["color"][:3]]
     setval[find(s, "OBJ_Light", "uInfiniteLight", "mColor")] = f4(*c, 0.0)
-    setval[find(s, "OBJ_Light", "uInfiniteLight", "mDir")] = f4(*neg_dir(env["sun"]["dir"]))
-    log.append("sun OBJ_Light: colour %s dir %s (LP1 dir negated) diffuse %.3f" % (
-        [round(x, 3) for x in c], [round(x, 3) for x in neg_dir(env["sun"]["dir"])], env["sun"]["diffuse"]))
+    setval[find(s, "OBJ_Light", "uInfiniteLight", "mDir")] = f4(*unit(env["sun"]["dir"]))
+    log.append("sun OBJ_Light: colour %s dir %s (toward the light, as LP1's) diffuse %.3f" % (
+        [round(x, 3) for x in c], [round(x, 3) for x in unit(env["sun"]["dir"])], env["sun"]["diffuse"]))
     hemi_c = [x * scale for x in env["hemi"]["color"][:3]]
     hemi_r = [x * scale for x in env["hemi"]["rev"][:3]]
     setval[find(s, "HemiSphereLight", "uHemiSphereLight", "mColor")] = f4(*hemi_c, 0.0)
     setval[find(s, "HemiSphereLight", "uHemiSphereLight", "mRevColor")] = f4(*hemi_r, 0.0)
-    log.append("hemisphere: sky %s ground %s" % ([round(x, 3) for x in hemi_c], [round(x, 3) for x in hemi_r]))
+    setval[find(s, "HemiSphereLight", "uHemiSphereLight", "mDir")] = f4(*unit(env["hemi"]["dir"]))  # job 06: s211's points down
+    log.append("hemisphere: colour %s reverse %s dir %s" % ([round(x, 3) for x in hemi_c], [round(x, 3) for x in hemi_r], [round(x, 3) for x in env["hemi"]["dir"][:3]]))
     sd = neg_dir(env["shadow"]["dir"])
     setval[find(s, "LightSpaceShadow", "uInGameLightSpaceShadow", "mLightDir")] = f4(*sd)
     setval[find(s, "LightSpaceShadow", "uInGameLightSpaceShadow", "mShadowViewDistance")] = struct.pack("<f", env["shadow"]["view_distance"])
@@ -180,6 +314,9 @@ def patch_light(d, env, scale):
         keep.append(i)
         if i == sun_fields[-1]:
             keep.append(dict(src=src, owner=sun, val=struct.pack("<f", env["sun"]["diffuse"])))
+    if points:
+        keep += point_light_items(points, len(keep))
+        log.append("point lights: %d from LP1 (uPointLight objects copied from 4-10's Light scheduler)" % len(points))
     return s.encode(keep, setval=setval), log
 
 
@@ -204,19 +341,86 @@ def patch_filter(d, env):
     return s.encode(setval=setval), log
 
 
-def patch_effect(d):
-    """Drop the weather emitters (uPlanetEffectVFR objects that play effect\\efl_SCR\\...), keep the rest."""
+def patch_effect(d, drop_weather=True, effect_hemi=None):
+    """Drop the weather emitters (uPlanetEffectVFR objects that play effect\\efl_SCR\\...), keep the rest. With
+    effect_hemi (LP1's sNNNscr08 hemisphere, group 0x100), set the effect hemisphere light's colours (job 06)."""
     s = stage_mod.Sdl(d)
+    setval = {}
     cls = mtlib.lp2_classes()
     drop = set()
     log = []
     for oi, name, fields in s.objects():
         refs = [s.resref(s.recs[f])[1] for f in fields if (s.recs[f][0] & 0xFF) == 0x0B]
-        if cls.get(s.recs[oi][3], {}).get("name") == "uPlanetEffectVFR" and any("efl_SCR" in p for p in refs):
+        if drop_weather and cls.get(s.recs[oi][3], {}).get("name") == "uPlanetEffectVFR" and any("efl_SCR" in p for p in refs):
             drop |= {oi, *fields}
             log.append("weather emitter %s (%s) removed" % (name, refs[0]))
+    if effect_hemi:
+        h = find(s, None, "uHemiSphereLight")
+        setval[find(s, None, "uHemiSphereLight", "mColor")] = f4(*effect_hemi["color"][:3], 0.0)
+        setval[find(s, None, "uHemiSphereLight", "mRevColor")] = f4(*effect_hemi["rev"][:3], 0.0)
+        log.append("effect hemisphere light (particles): colour %s reverse %s (LP1 scr08)" % (
+            [round(x, 3) for x in effect_hemi["color"][:3]], [round(x, 3) for x in effect_hemi["rev"][:3]]))
     keep = [i for i in range(s.n) if i not in drop]
-    return s.encode(keep), log
+    return s.encode(keep, setval=setval), log
+
+
+def lp1_weather(stage):
+    """Weather (snow emitters) on or off for an LP1 stage, from its rSceneBoxLayout zones: for a sample of the walk
+    collision's floor faces, the most specific zone (lowest PRIORITY number: s112's caves are 64/48 inside the 112 'world'
+    zone) decides; weather is on if most of the walkable ground has SUCCESS WEATHER TYPE GENERATOR / SCROLL set.
+    Returns (on, fraction, at_start). The SBL uses XFS types 15 (u8x4 colour) and 21 (f32x4 colour) that xfs8
+    doesn't know; they are read as raw bytes here."""
+    sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
+    import xfs8
+    import lp1_geo
+
+    class X(xfs8.XFS):
+        def _val(self, pr):
+            if pr["type"] in (15, 21):
+                v = self.d[self.pos:self.pos + pr["size"]]
+                self.pos += pr["size"]
+                return v
+            return xfs8.XFS._val(self, pr)
+    arc = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    _, info = lp1_start_frame(arc, stage)
+    start = (info or {}).get("start")
+    zones = []
+    for e in arc.entries:
+        if e.type == mtlib.lp1_type_id("rSceneBoxLayout"):
+            for o in X(e.data).root["mpLayoutInfoList"]:
+                if o:
+                    xs = [o["p->mSetPos%d" % k][0] for k in range(4)]
+                    zs = [o["p->mSetPos%d" % k][2] for k in range(4)]
+                    zones.append((o["PRIORITY"], min(xs), max(xs), min(zs), max(zs), o["p->mPosY"], o["p->mPosY"] + o["p->mHeight"],
+                                  bool(o["SUCCESS WEATHER TYPE GENERATOR"] or o["SUCCESS WEATHER TYPE SCROLL"])))
+
+    def at(p):
+        best = None
+        for z in zones:
+            if z[1] <= p[0] <= z[2] and z[3] <= p[2] <= z[4] and z[5] - 1 <= p[1] <= z[6]:
+                if best is None or z[0] < best[0]:
+                    best = z
+        return None if best is None else best[7]
+    if not zones:
+        return False, 0.0, None
+    # sample walkable ground: centroids of the upward-facing faces of the walk collision (atari*), so a cave's
+    # outer shell and roof don't count
+    pts = []
+    for e in arc.entries:
+        if e.type == mtlib.lp1_type_id("rCollision") and "atari" in e.name.lower():
+            c = lp1_geo.Lp1Collision(e.data)
+            step = max(1, len(c.faces) // 3000)
+            for a_, b_, c_, attr in c.faces[::step]:
+                A, B, C = c.verts[a_], c.verts[b_], c.verts[c_]
+                u = [B[i] - A[i] for i in range(3)]; v = [C[i] - A[i] for i in range(3)]
+                ny = u[2] * v[0] - u[0] * v[2]
+                L = sum(x * x for x in (u[1] * v[2] - u[2] * v[1], ny, u[0] * v[1] - u[1] * v[0])) ** 0.5 or 1
+                if abs(ny) / L > 0.5:
+                    pts.append(tuple((A[i] + B[i] + C[i]) / 3 + (60 if i == 1 else 0) for i in range(3)))
+    vals = [at(p) for p in pts]
+    vals = [v for v in vals if v is not None]
+    frac = sum(vals) / len(vals) if vals else 0.0
+    return frac > 0.5, frac, (at(start) if start else None)
 
 
 def main():
@@ -224,63 +428,103 @@ def main():
     ap.add_argument("--stage", default="s112")
     ap.add_argument("--area", default="aArea_1_08")
     ap.add_argument("--out", default=GAME_LPC)
-    ap.add_argument("--frame", type=int, default=60, help="LP1 env frame (60 x FILETR SET2 of the start zone)")
+    ap.add_argument("--frame", type=int, default=None, help="LP1 env frame (default: 60 x FILETR SET2 of the start zone)")
     ap.add_argument("--light-scale", type=float, default=1.0)
-    ap.add_argument("--keep-weather", action="store_true")
-    ap.add_argument("--walk-table", default="redirect_walk_keep_notrig_hk_nav_visible.txt",
-                    help="track A's walk+visible table to prepend in redirect_env_full*.txt")
+    ap.add_argument("--no-point-lights", action="store_true", help="leave LP1's point lights out (job 06 adds them)")
+    ap.add_argument("--weather", choices=("auto", "keep", "off"), default="auto",
+                    help="LP2's weather emitters: auto = as LP1's scene-box zone at the start position")
+    ap.add_argument("--keep-weather", action="store_true", help="(job 05 spelling of --weather keep)")
+    ap.add_argument("--walk-table", default=None,
+                    help="walk+visible table to prepend in redirect_env_full*.txt (default: s112's job-05 table, or the "
+                         "newest lpc\\redirect_walk*<stage>*visible*.txt)")
     a = ap.parse_args()
+    import glob
     env = lp1_env(a.stage, a.frame)
+    sfx = "" if a.stage == "s112" else "_" + a.stage
     root = os.path.dirname(a.out)
+    man_p = os.path.join(a.out, a.stage, "manifest_mod.json")
+    man = json.load(open(man_p)) if os.path.exists(man_p) else {}
+    models = [m["lp2"] for m in man.get("models", [])] or ["lpc\\scr\\stage1\\%s\\%s" % (a.stage, a.stage)]
+    has_lp1_sky = len(models) > 1 and any(o.get("now") == models[1] for o in man.get("scheduler", {}).get("objects", []))
+    weather = {"keep": True, "off": False}.get("keep" if a.keep_weather else a.weather)
+    wx = lp1_weather(a.stage)
+    if weather is None:      # auto: what LP1 shows at the start position (LP2's emitters can't follow LP1's zones)
+        weather = bool(wx[2])
     area_arc = mtlib.Arc(os.path.join(SRC2, "arcXmlTmpPC", a.area + ".arc"))
     sch = {e.name.lower(): e for e in area_arc.entries if e.type == mtlib.type_id("rScheduler")}
 
     def tpl(kind, suffix):
         return sch["tool\\scheduler\\%s\\%s_%s" % (kind.lower(), a.area.lower(), suffix.lower())]
-    rep = dict(lp1=env, files=[], log=[])
-    lines = ["# LPC resource redirects (track B, job 05): LP1 %s environment (fog, sun, ambient, shadow direction, weather)" % a.stage,
+    rep = dict(lp1=env, weather=weather, weather_lp1=dict(on=wx[0], fraction=round(wx[1], 3), at_start=wx[2]), files=[], log=[])
+    lines = ["# LPC resource redirects (track B, jobs 05/06): LP1 %s environment (fog, sun, ambient, shadow direction, weather)" % a.stage,
              "# in %s. Generated by work\\lp1-port\\env_mod.py. Append after redirect_visible / the walk table." % a.area]
     outs = []
     lt = tpl("Light", "Light_windows")
-    data, log = patch_light(lt.data, env, a.light_scale)
+    sl = lp1_stage_lights(a.stage, env["frame"])
+    rep["lp1_stage_lights"] = dict(points=len(sl["points"]), effect_hemi=sl["effect_hemi"])
+    data, log = patch_light(lt.data, env, a.light_scale, [] if a.no_point_lights else sl["points"])
     outs.append((lt.name, "lpc\\%s\\env\\Light_%s" % (a.stage, a.area), data)); rep["log"] += log
     ft = tpl("Filter", "Filter_windows")
     data, log = patch_filter(ft.data, env)
     outs.append((ft.name, "lpc\\%s\\env\\Filter_%s" % (a.stage, a.area), data)); rep["log"] += log
-    if not a.keep_weather:
-        et = tpl("Effect", "Efc_360")
-        data, log = patch_effect(et.data)
-        outs.append((et.name, "lpc\\%s\\env\\Efc_%s" % (a.stage, a.area), data)); rep["log"] += log
+    et = tpl("Effect", "Efc_360")
+    data, log = patch_effect(et.data, drop_weather=not weather, effect_hemi=sl["effect_hemi"])
+    outs.append((et.name, "lpc\\%s\\env\\Efc_%s" % (a.stage, a.area), data)); rep["log"] += log
+    if weather:
+        rep["log"].append("weather: LP2's emitters kept")
+    rep["log"].append("LP1 weather: at the start %s, over %d%% of the walkable floor" % (wx[2], round(100 * wx[1])))
     for lp2_name, rel, data in outs:
         stage_mod.Sdl(data)                     # parses back
         stage_mod.write(os.path.join(root, rel + ".sdl"), data)
         lines.append("rScheduler\t%s\t%s" % (lp2_name, rel))
         rep["files"].append(rel + ".sdl")
-    stage_mod.write(os.path.join(a.out, "redirect_env.txt"), ("\r\n".join(lines) + "\r\n").encode())
-    # no-sky variant: the Scr scheduler without LP2's sky domes (LP1 s112 has no sky model)
-    scr = mtlib.Arc(os.path.join(SRC2, "nativePC", "arcLp2Xml", "autoArc", a.area + "_scr.arc"))
-    st = next(e for e in scr.entries if e.name.lower() == ("tool\\scheduler\\scr\\%s_scr_windows" % a.area).lower())
-    sdl, info = stage_mod.patch_scr(st.data, "lpc\\scr\\stage1\\%s\\%s" % (a.stage, a.stage), keep_names=("\0",))
-    nosky = "lpc\\%s\\Scr_%s_windows_nosky" % (a.stage, a.area)
-    stage_mod.write(os.path.join(root, nosky + ".sdl"), sdl)
-    rep["files"].append(nosky + ".sdl")
-    stage_mod.write(os.path.join(a.out, "redirect_env_nosky.txt"), ("\r\n".join(
-        lines + ["# no LP2 sky domes (LP1 s112 has none): overrides redirect_visible's Scr line, so append this LAST",
-                 "rScheduler\t%s\t%s" % (st.name, nosky)]) + "\r\n").encode())
-    # ready-made combined tables: the walk + visible table (build_stage.py) followed by ours (the DLL keeps the LAST
-    # line for a repeated key, so the env lines and the no-sky Scr line win)
-    walk = os.path.join(a.out, a.walk_table)
-    if os.path.exists(walk):
-        base = open(walk, "rb").read().decode("latin1").rstrip("\r\n").split("\r\n")
-        env_lines = open(os.path.join(a.out, "redirect_env.txt"), "rb").read().decode("latin1").rstrip("\r\n").split("\r\n")
-        nosky_lines = open(os.path.join(a.out, "redirect_env_nosky.txt"), "rb").read().decode("latin1").rstrip("\r\n").split("\r\n")
-        for name, extra in (("redirect_env_full.txt", env_lines), ("redirect_env_full_nosky.txt", nosky_lines)):
-            stage_mod.write(os.path.join(a.out, name), ("\r\n".join(
-                ["# = %s + %s (generated by env_mod.py; re-run it after build_stage.py)" % (a.walk_table, name.replace("_full", ""))]
+    stage_mod.write(os.path.join(a.out, "redirect_env%s.txt" % sfx), ("\r\n".join(lines) + "\r\n").encode())
+    variants = [("redirect_env%s.txt" % sfx, lines)]
+    if not has_lp1_sky:
+        # no-sky variant: the Scr scheduler without LP2's sky domes (for LP1 stages without a sky model)
+        scr = mtlib.Arc(os.path.join(SRC2, "nativePC", "arcLp2Xml", "autoArc", a.area + "_scr.arc"))
+        st = next(e for e in scr.entries if e.name.lower() == ("tool\\scheduler\\scr\\%s_scr_windows" % a.area).lower())
+        sdl, info = stage_mod.patch_scr(st.data, models[0], keep_names=("\0",))
+        nosky = "lpc\\%s\\Scr_%s_windows_nosky" % (a.stage, a.area)
+        stage_mod.write(os.path.join(root, nosky + ".sdl"), sdl)
+        rep["files"].append(nosky + ".sdl")
+        nl = lines + ["# no LP2 sky domes (LP1 %s has none): overrides redirect_visible's Scr line, so append this LAST" % a.stage,
+                      "rScheduler\t%s\t%s" % (st.name, nosky)]
+        stage_mod.write(os.path.join(a.out, "redirect_env_nosky%s.txt" % sfx), ("\r\n".join(nl) + "\r\n").encode())
+        variants.append(("redirect_env_nosky%s.txt" % sfx, nl))
+    # visible + env without a walk table (fly in with F5; the player stands on 1-08's own ground)
+    vis = os.path.join(a.out, "redirect_visible%s.txt" % sfx)
+    if os.path.exists(vis):
+        vl = open(vis, "rb").read().decode("latin1").rstrip("\r\n").split("\r\n")
+        head = "# = redirect_visible%s.txt + redirect_env%s.txt (no walk table: LP1 scenery + environment only)" % (sfx, sfx)
+        stage_mod.write(os.path.join(a.out, "redirect_env_vis%s.txt" % sfx), ("\r\n".join([head] + vl + lines) + "\r\n").encode())
+        rep["files"].append("lpc\\redirect_env_vis%s.txt" % sfx)
+    # ready-made combined tables: the walk + visible table followed by ours (the DLL keeps the LAST line for a
+    # repeated key, so the env lines and the no-sky Scr line win)
+    wt = a.walk_table
+    if wt is None:
+        if a.stage == "s112":
+            wt = "redirect_walk_keep_notrig_hk_nav_visible.txt"
+        else:
+            # Permafrost's job-06 naming: redirect_<stage>_walk_keep_notrig_hk_nav_visible.txt (the s112 recipe)
+            pref = "redirect_%s_walk_keep_notrig_hk_nav_visible.txt" % a.stage
+            if os.path.exists(os.path.join(a.out, pref)):
+                wt = pref
+            else:
+                cands = sorted(glob.glob(os.path.join(a.out, "redirect*%s*walk*visible*.txt" % a.stage)) +
+                               glob.glob(os.path.join(a.out, "redirect_walk*%s*visible*.txt" % a.stage)), key=os.path.getmtime)
+                wt = os.path.basename(cands[-1]) if cands else None
+    rep["walk_table"] = wt
+    if wt and os.path.exists(os.path.join(a.out, wt)):
+        base = open(os.path.join(a.out, wt), "rb").read().decode("latin1").rstrip("\r\n").split("\r\n")
+        for name, extra in variants:
+            full = name.replace("redirect_env", "redirect_env_full")
+            stage_mod.write(os.path.join(a.out, full), ("\r\n".join(
+                ["# = %s + %s (generated by env_mod.py; re-run it after build_stage.py)" % (wt, name)]
                 + base + extra) + "\r\n").encode())
-            rep["files"].append("lpc\\" + name)
+            rep["files"].append("lpc\\" + full)
     stage_mod.write(os.path.join(a.out, a.stage, "env", "env_report.json"), json.dumps(rep, indent=1).encode())
-    print(json.dumps(env, indent=1))
+    print(json.dumps({k: v for k, v in env.items() if k != "tonemap"}))
     print("\n".join(rep["log"]))
     print("files", rep["files"])
 

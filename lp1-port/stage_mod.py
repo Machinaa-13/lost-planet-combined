@@ -189,10 +189,32 @@ class Sdl:
                 seen[b] = len(pool)
                 pool.extend(b + b"\0")
             return seen[b]
-        src = [o if isinstance(o, int) else o["src"] for o in keep]
+        src = [o if isinstance(o, int) else o.get("src") for o in keep]
         out_recs, data = [], bytearray()
         start = 0x18 + 0x18 * len(keep)
         for i, o in enumerate(keep):
+            if isinstance(o, dict) and "foreign" in o:
+                # a record copied from another scheduler (job 06: uPointLight objects from 4-10's Light scheduler):
+                # its name goes to the end of our string pool; a field's owner is given as an output position
+                other, ri = o["foreign"]
+                r = list(other.recs[ri])
+                r[2] = add(other.s(r[2]))
+                if r[0] not in (1, 2):
+                    r[1] = o["owner_pos"]
+                    nkey = r[0] >> 16
+                    ka = start + len(data) if r[4] else 0
+                    data += other.blocks.get(r[4], b"")[:4 * nkey]
+                    if r[5]:
+                        data += b"\0" * (-(start + len(data)) % 16)
+                    va = start + len(data) if r[5] else 0
+                    v = o.get("val", other.blocks.get(r[5], b""))
+                    if "ref" in o:          # a resource reference: (class ID, path) -> new string, offset as value
+                        v = struct.pack("<I", add(struct.pack("<I", o["ref"][0]) + o["ref"][1].encode("latin1")))
+                    assert len(v) == len(other.blocks.get(r[5], b"")), "value size must not change"
+                    data += v
+                    r[4], r[5] = ka, va
+                out_recs.append(r)
+                continue
             r = list(self.recs[src[i]])
             if r[0] != 2 and r[0] != 1:
                 r[1] = newidx[r[1] if isinstance(o, int) else o["owner"]]
@@ -217,6 +239,8 @@ class Sdl:
         for i, o in enumerate(keep):
             r = out_recs[i]
             o = src[i]
+            if o is None:
+                continue
             if r[0] not in (1, 2) and (r[0] & 0xFF) == 0x0B and o in setref and setref[o] != self.resref(self.recs[o]):
                 cls, path = setref[o]
                 off = add(struct.pack("<I", cls) + path.encode("latin1"))
@@ -235,31 +259,136 @@ class Sdl:
         return out
 
 
-def patch_scr(template, model_path, keep_lp2=False, keep_names=("_01", "_04")):
+def patch_scr(template, model_path, keep_lp2=False, keep_names=("_01", "_04"), sky_path=None, extra_models=()):
     """Scr scheduler: object 0's model -> model_path; other objects kept only if their model name ends with one of
-    keep_names (a601_01 / a601_04 are the sky domes) unless keep_lp2."""
+    keep_names (a601_01 / a601_04 are the sky domes) unless keep_lp2. With sky_path (an LP1 sky model, job 06), the
+    first sky-dome object shows the LP1 sky instead and the other LP2 domes are dropped. extra_models (job 06, stages
+    made of several models): each gets a copy of object 0 (uScr: mpModel + mLightGroup) pointing at it."""
     s = Sdl(template)
     rm = mtlib.type_id("rModel")
     keep, setref, info = [0], {}, []
     objs = s.objects()
+    sky_used = False
     for k, (oi, name, fields) in enumerate(objs):
         ref = next((f for f in fields if (s.recs[f][0] & 0xFF) == 0x0B), None)
         cls, path = s.resref(s.recs[ref]) if ref is not None else (None, None)
         if k == 0:
             setref[ref] = (rm, model_path)
             info.append(dict(object=name, lp2=path, now=model_path))
+        elif sky_path and path and path.endswith(keep_names):
+            if sky_used:
+                info.append(dict(object=name, lp2=path, now=None))
+                continue
+            setref[ref] = (rm, sky_path)
+            sky_used = True
+            info.append(dict(object=name, lp2=path, now=sky_path))
         elif keep_lp2 or (path and path.endswith(keep_names)):
             info.append(dict(object=name, lp2=path, now=path))
         else:
             info.append(dict(object=name, lp2=path, now=None))
             continue
         keep += [oi] + fields
+    oi0, name0, fields0 = objs[0]
+    for mp in extra_models:
+        pos = len(keep)
+        keep.append(dict(foreign=(s, oi0)))
+        for f in fields0:
+            item = dict(foreign=(s, f), owner_pos=pos)
+            if (s.recs[f][0] & 0xFF) == 0x0B:
+                item["ref"] = (rm, mp)
+            keep.append(item)
+        info.append(dict(object=name0 + " (copy)", lp2=None, now=mp))
     return s.encode(keep, setref), info
+
+
+def lp1_scenery(arc, stage):
+    """Which models an LP1 stage shows as scenery: rScrList mType 1 (static models), the uModelSky of its scr
+    schedulers (sky), and plain uModel objects in its own tool\\missionXX\\sNNNscr* schedulers (lava, lights, signs;
+    LP1 animates some of them, we place them static). Objects (om_set), event actors and effect models are not
+    scenery. Returns (static [names], sky name or None, animated [names])."""
+    sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
+    import xfs8
+    static, sky, anim = [], None, []
+    for e in arc.entries:
+        if e.type == mtlib.lp1_type_id("rScrList"):
+            for r in xfs8.XFS(e.data).root["mpArray"]:
+                if r and r.get("mType") == 1 and r["mListName"] not in static:
+                    static.append(r["mListName"])
+    ids = {}
+    for e in arc.entries:
+        if e.type != mtlib.lp1_type_id("rScheduler") or ("%sscr" % stage) not in e.name.lower():
+            continue
+        d = e.data
+        n = struct.unpack_from("<H", d, 6)[0]
+        so = struct.unpack_from("<I", d, 0x10)[0]
+        strs = d[so:]
+        recs = [struct.unpack_from("<6I", d, 0x14 + 0x18 * i) for i in range(n)]
+        cur = None
+        for r in recs:
+            nm = strs[r[2]:strs.index(b"\0", r[2])]
+            if r[0] == 2:
+                cur = r[3]
+            elif nm == b"mpModel" and (r[0] & 0xFF) == 0x0B and r[0] >> 16:
+                o = struct.unpack_from("<I", d, r[5])[0]
+                path = strs[o + 4:strs.index(b"\0", o + 4)].decode("latin1")
+                if cur == mtlib.lp1_type_id("uModelSky"):
+                    sky = sky or path
+                elif cur == mtlib.lp1_type_id("uModel") and path not in static and path not in anim:
+                    anim.append(path)
+    return static, sky, anim
 
 
 def sdl_selftest(d):
     s = Sdl(d)
     return s.encode() == d
+
+
+def black_cube_tex(size=8):
+    """Neutral cube map for LP1 materials without _CM (LP2's scenery template has an environment-map slot):
+    LP2 TEX v0x87 type 6, 6 faces, one mip, format 32 (BC3) all black, size shift 0, zero SH block."""
+    n = (size // 4) * (size // 4)
+    block = bytes(8) + struct.pack("<HHI", 0, 0, 0)
+    hdr = b"TEX\0" + struct.pack("<I", 0x87) + struct.pack("<I", 6 | (1 << 4) | (6 << 9) | (size << 17))
+    hdr += struct.pack("<I", size | (1 << 13)) + struct.pack("<I", 32) + b"\0" * 0x6C
+    face = block * n
+    start = len(hdr) + 4 * 6
+    return hdr + b"".join(struct.pack("<I", start + len(face) * i) for i in range(6)) + face * 6
+
+
+def convert_textures(arc1, root, man):
+    """Every LP1 texture of the stage -> lpc\\<path>.tex (lp1_tex.convert; the same files build_stage.py writes)."""
+    import lp1_tex
+    n = 0
+    for e in arc1.entries:
+        if e.type != mtlib.lp1_type_id("rTexture"):
+            continue
+        out, info = lp1_tex.convert(e.data, e.name)
+        dst = os.path.join(root, "lpc", e.name + ".tex")
+        if not (os.path.exists(dst) and open(dst, "rb").read() == out):
+            write(dst, out)
+        n += 1
+    man["textures_converted"] = n
+
+
+def bake_all(arc1, root, textures, a, man):
+    """Bake LP1's HDR lightmaps (rgb * alpha * range) into LP2-style DXT1 lightmaps; cached per file.
+    Returns {LP1 lightmap path: baked path}."""
+    lp1_tex = {"lpc\\" + e.name: e.data for e in arc1.entries if e.type == mtlib.lp1_type_id("rTexture")}
+    baked = {}
+    for t in textures:
+        if "_LM" not in t.upper() or t not in lp1_tex or t in baked:
+            continue
+        src = os.path.join(root, t + ".tex")
+        dst_rel = t + "_lpcbake"
+        dst = os.path.join(root, dst_rel + ".tex")
+        if a.lm_gain != 1.0 or not (os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src)):
+            if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
+                sys.exit("work\\STOP present: stopped before baking %s (re-run to resume)" % t)
+            print("baking", t, "scale %.3f" % lp1_tex_scale(lp1_tex[t]))
+            write(dst, bake_lightmap(open(src, "rb").read(), lp1_tex_scale(lp1_tex[t]) * a.lm_gain))
+        baked[t] = dst_rel
+        man["files"].append(dst_rel + ".tex")
+    return baked
 
 
 # ------------------------------------------------------------------ main
@@ -277,7 +406,8 @@ def main():
 
     arc1 = mtlib.Arc(os.path.join(SRC1, a.stage + ".arc"))
     scr2 = mtlib.Arc(os.path.join(SRC2, "nativePC", "arcLp2Xml", "autoArc", a.area + "_scr.arc"))
-    man = dict(stage=a.stage, area=a.area, files=[], redirects={})
+    man = dict(stage=a.stage, area=a.area, files=[], redirects={}, models=[])
+    root = os.path.dirname(a.out)                                            # ...\nativePC
 
     if a.selftest:
         ok = lp1_mod.selftest([os.path.join(SRC2, "nativePC", "arcLp2Xml", "autoArc", a.area + "_scr.arc")])
@@ -286,51 +416,54 @@ def main():
                 print("SDL round-trip", e.name, "identical" if sdl_selftest(e.data) else "DIFFERS")
         man["selftest_models_identical"] = ok
 
-    # 1. model
-    lp1m = next(e for e in arc1.entries if e.type == mtlib.lp1_type_id("rModel"))
-    stage_dir = "lpc\\" + lp1m.name.rsplit("\\", 1)[0]                      # lpc\scr\stage1\s112
-    model_path = "lpc\\" + lp1m.name                                         # lpc\scr\stage1\s112\s112
-    flat_nm, black_mm = stage_dir + "\\lpc_flat_NM", stage_dir + "\\lpc_black_MM"
-    data, rep = lp1_mod.convert(lp1m.data, "lpc\\", flat_nm=flat_nm, black_mm=black_mm)
-    root = os.path.dirname(a.out)                                            # ...\nativePC
-    if not a.raw_lightmaps:
-        # bake LP1's HDR lightmaps (rgb * alpha * range) into LP2-style DXT1 lightmaps; cached per file
-        lp1_tex = {"lpc\\" + e.name: e.data for e in arc1.entries if e.type == mtlib.lp1_type_id("rTexture")}
-        mdl = lp1_mod.Lp2Model(data)
-        baked = {}
-        for t in mdl.textures:
-            if "_LM" not in t.upper() or t not in lp1_tex:
-                continue
-            src = os.path.join(root, t + ".tex")
-            dst_rel = t + "_lpcbake"
-            dst = os.path.join(root, dst_rel + ".tex")
-            if a.lm_gain != 1.0 or not (os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src)):
-                if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
-                    sys.exit("work\\STOP present: stopped before baking %s (re-run to resume)" % t)
-                print("baking", t, "scale %.3f" % lp1_tex_scale(lp1_tex[t]))
-                write(dst, bake_lightmap(open(src, "rb").read(), lp1_tex_scale(lp1_tex[t]) * a.lm_gain))
-            baked[t] = dst_rel
-            man["files"].append(dst_rel + ".tex")
-        mdl.textures = [baked.get(t, t) for t in mdl.textures]
-        mdl.tex_raw = None
-        data = mdl.encode()
-        rep["textures"] = list(mdl.textures)
-        man["baked_lightmaps"] = baked
-    chk = lp1_mod.Lp2Model(data)
-    assert chk.encode() == data and not chk.check(), chk.check()
-    write(os.path.join(root, model_path + ".mod"), data)
+    # 0. textures (job 06: the stage's own; job 05 relied on build_stage.py)
+    convert_textures(arc1, root, man)
+
+    # 1. models: what LP1 shows as scenery (rScrList mType 1, the scr schedulers' uModelSky and uModel)
+    by_name = {e.name.lower(): e for e in arc1.entries if e.type == mtlib.lp1_type_id("rModel")}
+    static, sky, anim = lp1_scenery(arc1, a.stage)
+    wanted = [n for n in static + ([sky] if sky else []) + anim if n.lower() in by_name]
+    man["lp1_scenery"] = dict(static=static, sky=sky, animated_placed_static=anim,
+                              missing=[n for n in static + ([sky] if sky else []) + anim if n.lower() not in by_name])
+    main_m = by_name[wanted[0].lower()]
+    stage_dir = "lpc\\" + main_m.name.rsplit("\\", 1)[0]                    # lpc\scr\stage1\s112
+    flat_nm, black_mm, black_cm = stage_dir + "\\lpc_flat_NM", stage_dir + "\\lpc_black_MM", stage_dir + "\\lpc_black_CM"
     write(os.path.join(root, flat_nm + ".tex"), flat_normal_tex())
     write(os.path.join(root, black_mm + ".tex"), black_mask_tex())
-    man["files"] += [model_path + ".mod", flat_nm + ".tex", black_mm + ".tex"]
-    man["model"] = dict(totals=rep["totals"], dropped=dict(rep["dropped"]), warnings=rep["warnings"],
-                        materials=rep["materials"], meshes=rep["meshes"])
-    missing = [t for t in rep["textures"] if not os.path.exists(os.path.join(root, t + ".tex"))]
+    write(os.path.join(root, black_cm + ".tex"), black_cube_tex())
+    man["files"] += [flat_nm + ".tex", black_mm + ".tex", black_cm + ".tex"]
+    all_tex, model_paths, sky_path = [], [], None
+    for wn in wanted:
+        e = by_name[wn.lower()]
+        path = "lpc\\" + e.name
+        data, rep = lp1_mod.convert(e.data, "lpc\\", flat_nm=flat_nm, black_mm=black_mm, black_cm=black_cm)
+        mdl = lp1_mod.Lp2Model(data)
+        if not a.raw_lightmaps:
+            baked = bake_all(arc1, root, mdl.textures, a, man)
+            mdl.textures = [baked.get(t, t) for t in mdl.textures]
+            mdl.tex_raw = None
+            data = mdl.encode()
+        rep["textures"] = list(mdl.textures)
+        chk = lp1_mod.Lp2Model(data)
+        assert chk.encode() == data and not chk.check(), chk.check()
+        write(os.path.join(root, path + ".mod"), data)
+        man["files"].append(path + ".mod")
+        kinds = {x["kind"] for x in rep["materials"]}
+        if sky and e.name.lower() == sky.lower():
+            sky_path = path
+        model_paths.append(path)
+        all_tex += [t for t in rep["textures"] if t not in all_tex]
+        man["models"].append(dict(lp1=e.name, lp2=path, totals=rep["totals"], dropped=dict(rep["dropped"]),
+                                  warnings=rep["warnings"], materials=rep["materials"], meshes=rep["meshes"]))
+        print("model", path, rep["totals"], "| dropped", dict(rep["dropped"]), "| kinds", sorted(kinds))
+    missing = [t for t in all_tex if not os.path.exists(os.path.join(root, t + ".tex"))]
     man["missing_textures"] = missing
 
     # 2. Scr scheduler
     tpl = next(e for e in scr2.entries if e.type == mtlib.type_id("rScheduler")
                and e.name.lower() == ("tool\\scheduler\\scr\\%s_scr_windows" % a.area).lower())
-    sdl, info = patch_scr(tpl.data, model_path, a.keep_lp2)
+    sdl, info = patch_scr(tpl.data, model_paths[0], a.keep_lp2, sky_path=sky_path,
+                          extra_models=[mp for mp in model_paths[1:] if mp != sky_path])
     sdl_path = "lpc\\%s\\Scr_%s_windows" % (a.stage, a.area)
     write(os.path.join(root, sdl_path + ".sdl"), sdl)
     man["files"].append(sdl_path + ".sdl")
@@ -338,29 +471,28 @@ def main():
     s = Sdl(sdl)  # parse back
     man["scheduler"]["check"] = [(n, s.resref(s.recs[f[0]])[1]) for _, n, f in s.objects()]
 
-    # 3. redirect tables
+    # 3. redirect tables (s112 keeps its job-05 names; other stages get _<stage>)
     lp2_models = [o["lp2"] for o in info if o["lp2"]]
-    hdr = ["# LPC resource redirects (track B, job 05): LP1 %s scenery in %s. class<TAB>LP2 path<TAB>new path." % (a.stage, a.area),
+    hdr = ["# LPC resource redirects (track B, jobs 05/06): LP1 %s scenery in %s. class<TAB>LP2 path<TAB>new path." % (a.stage, a.area),
            "# Generated by work\\lp1-port\\stage_mod.py. Identity lines (same path twice) force a load from the loose file:",
            "# the model asks for its textures cache-only (getResource flag 0x80); the DLL turns redirected requests into",
            "# file loads ((flags & ~0x80) | 0x01)."]
-    common = ["rModel\t%s\t%s" % (model_path, model_path)]
-    common += ["rTexture\t%s\t%s" % (t, t) for t in rep["textures"]]
+    common = ["rModel\t%s\t%s" % (p, p) for p in model_paths]
+    common += ["rTexture\t%s\t%s" % (t, t) for t in all_tex]
     # Only the area's own scheduler name is redirected, so nothing here fires in other areas. (The first build also
     # redirected the shared terrain model a601_00 itself; 1-14 uses the same a601 models through its own, byte-
     # identical scheduler, so that line would have put LP1's model into 1-14 as well. Removed 2026-10-30.)
-    full = hdr + [
-        "rScheduler\ttool\\scheduler\\Scr\\%s_Scr_windows\t%s" % (a.area, sdl_path),
-    ] + common
+    full = hdr + ["rScheduler\ttool\\scheduler\\Scr\\%s_Scr_windows\t%s" % (a.area, sdl_path)] + common
     mini = hdr + ["# minimal: keep LP2's scheduler (all a601 models stay), swap only the main terrain model.",
                   "# WARNING: a601 models are shared with other areas (1-14); this line applies there too.",
-                  "rModel\t%s\t%s" % (lp2_models[0], model_path)] + common
-    write(os.path.join(a.out, "redirect_visible.txt"), ("\r\n".join(full) + "\r\n").encode())
-    write(os.path.join(a.out, "redirect_visible_min.txt"), ("\r\n".join(mini) + "\r\n").encode())
-    man["redirects"] = {"redirect_visible.txt": len([l for l in full if not l.startswith("#")]),
-                        "redirect_visible_min.txt": len([l for l in mini if not l.startswith("#")])}
+                  "rModel\t%s\t%s" % (lp2_models[0], model_paths[0])] + common
+    sfx = "" if a.stage == "s112" else "_" + a.stage
+    write(os.path.join(a.out, "redirect_visible%s.txt" % sfx), ("\r\n".join(full) + "\r\n").encode())
+    write(os.path.join(a.out, "redirect_visible_min%s.txt" % sfx), ("\r\n".join(mini) + "\r\n").encode())
+    man["redirects"] = {"redirect_visible%s.txt" % sfx: len([l for l in full if not l.startswith("#")]),
+                        "redirect_visible_min%s.txt" % sfx: len([l for l in mini if not l.startswith("#")])}
     write(os.path.join(a.out, a.stage, "manifest_mod.json"), json.dumps(man, indent=1).encode())
-    print("model", rep["totals"], "| dropped", dict(rep["dropped"]), "| missing textures", missing)
+    print("textures converted", man["textures_converted"], "| missing", missing)
     print("scheduler", man["scheduler"]["check"])
     print("redirects", man["redirects"])
 

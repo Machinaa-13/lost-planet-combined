@@ -256,10 +256,19 @@ _TPL_TAIL = [0x3F800000, 0x7751AEC4, 0x04170000, 0x30203EF0, 0, 0, 0x41800000, 0
              0x3F99999A, 0, 0x3F000000, 0x41200000, 0, 0x3F000000, 0x3F800000, 0, 0, 0, 0x3D23D70A, 0x3D23D70A,
              0, 0x3E4CCCCD, 0, 8, 0, 0]
 assert len(_TPL_TAIL) == 28
+# a601_03 material 9 (alpha test, _NUKI texture) and a601_01 material 0 (sky dome), words +0x30..+0x9C verbatim:
+_TPL_TAIL_TEST = [0x3F800000, 0x0000005C, 0x7752C098, 0x30FE8D10, 0, 0, 0x41800000, 0x3F800000, 0x3F99999A,
+                  0x3F99999A, 0x3F99999A, 0, 0x3F000000, 0x41200000, 0, 0x3F000000, 0x3F800000, 0, 0, 0, 0x3D23D70A,
+                  0x3D23D70A, 0, 0x3E4CCCCD, 0, 8, 0, 0]
+_TPL_TAIL_UNLIT = [0x3F800000, 0x7751AEC4, 0x04170000, 0x30206E38, 0, 0, 0x41800000, 0x3F800000, 0x3F800000,
+                   0x3F800000, 0x3F800000, 0, 0x3F000000, 0x41200000, 0, 0x3F000000, 0x3F800000, 0, 0, 0, 0x3D23D70A,
+                   0x3D23D70A, 0, 0x3E4CCCCD, 0, 8, 0, 0]
 TEMPLATES = {
-    # name: (render flags, feature bits, vertex format, stride)
-    "lightmap": (0x80000043, 0x00044440, VF_LM, 28),          # a601_00 mat0/mat1: BM NM MM LM CM
-    "lightmap_am": (0x80004083, 0x00444440, VF_LM_AM, 32),    # a601_00 mat2: BM NM MM LM AM CM, blended
+    # name: (render flags, feature bits, vertex format, stride, shader-constant tail)
+    "lightmap": (0x80000043, 0x00044440, VF_LM, 28, _TPL_TAIL),          # a601_00 mat0/mat1: BM NM MM LM CM
+    "lightmap_am": (0x80004083, 0x00444440, VF_LM_AM, 32, _TPL_TAIL),    # a601_00 mat2: BM NM MM LM AM CM, blended
+    "lightmap_test": (0x80000103, 0x00044440, VF_LM, 28, _TPL_TAIL_TEST),  # a601_03 mat9: alpha test (job 06, s113)
+    "unlit": (0x80000043, 0x00140080, VF_UNLIT, 24, _TPL_TAIL_UNLIT),    # a601_01 mat0: sky dome, BM only (job 06)
 }
 SLOT_BM, SLOT_NM, SLOT_MM, SLOT_LM, SLOT_SM, SLOT_AM, SLOT_CM = range(7)
 
@@ -316,10 +325,26 @@ def lp2_vertex(v, fmt):
         return p + n + t + uv + lm
     if fmt == VF_LM_AM:
         return p + n + t + uv + uv2 + lm     # LP2 0x1255302B: uv, uv2 (alpha-mask layer), lightmap uv
+    if fmt == VF_UNLIT:
+        return p + n + uv + bytes((0x7F, 0x7F, 0x7F, 0xFF))  # LP2 0x207D6030: P N uv C (LP2's sky domes carry 7f7f7fff)
     raise ValueError(fmt)
 
 
-def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=None):
+def material_kind(lm, names):
+    """LP2 template for an LP1 material (job 06 rules):
+    no lightmap and no lightmap bits (s211 sky, bits 0x00000080) -> unlit; alpha-mask layer -> lightmap_am (blended,
+    also for LP1 alpha-test + _AM, which LP2's scenery never combines); alpha test (render flag 0x100) -> lightmap_test;
+    everything else -> lightmap."""
+    if not names[SLOT_LM] and not (lm["bits"] & 0x000F0000):
+        return "unlit"
+    if (lm["bits"] & 0x00400000) and names[SLOT_AM]:
+        return "lightmap_am"
+    if lm["flags"] & 0x100:
+        return "lightmap_test"
+    return "lightmap"
+
+
+def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=None, black_cm=None):
     """LP1 MOD v0x99 bytes -> (LP2 MOD v0xC5 bytes, report dict). Texture paths get `prefix` in front of LP1's paths
     (so they resolve to the converted loose .tex files). flat_nm / black_mm: paths of neutral textures used when an
     LP1 material has no normal / mask map but the LP2 template expects one."""
@@ -341,24 +366,31 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
     mat_tpl = []
     for i, lm in enumerate(mats1):
         s = lm["slots"]
-        kind = "lightmap_am" if (lm["bits"] & 0x00400000) and s[SLOT_AM] else "lightmap"
-        flags, bits, vf, stride = TEMPLATES[kind]
-        w = [flags, bits, 0] + [0] * 9 + list(_TPL_TAIL)   # shader constants stay LP2's (tuned for its lighting)
         names = [m.textures[k - 1] if k else None for k in s]
-        use = {SLOT_BM: names[SLOT_BM], SLOT_NM: names[SLOT_NM] or flat_nm, SLOT_MM: names[SLOT_MM] or black_mm,
-               SLOT_LM: names[SLOT_LM], SLOT_CM: names[SLOT_CM]}
+        kind = material_kind(lm, names)
+        flags, bits, vf, stride, tail = TEMPLATES[kind]
+        w = [flags, bits, 0] + [0] * 9 + list(tail)   # shader constants stay LP2's (tuned for its lighting)
+        if kind == "unlit":
+            use = {SLOT_BM: names[SLOT_BM]}
+        else:
+            use = {SLOT_BM: names[SLOT_BM], SLOT_NM: names[SLOT_NM] or flat_nm, SLOT_MM: names[SLOT_MM] or black_mm,
+                   SLOT_LM: names[SLOT_LM], SLOT_CM: names[SLOT_CM] or black_cm}
+            if not names[SLOT_CM] and black_cm:
+                rep["dropped"]["no _CM in LP1: neutral black cube map"] += 1
         if kind == "lightmap_am":
             use[SLOT_AM] = names[SLOT_AM]
         for slot, p in use.items():
             if p:
-                w[3 + slot] = tex(p if p.startswith(prefix) or p in (flat_nm, black_mm) else prefix + p)
+                w[3 + slot] = tex(p if p.startswith(prefix) or p in (flat_nm, black_mm, black_cm) else prefix + p)
         if names[SLOT_SM]:
             rep["dropped"]["_SM texture (LP2 has no slot-4 user)"] += 1
-        if not names[SLOT_LM]:
+        if len(names) > 8 and names[8]:
+            rep["dropped"]["slot-8 texture (%s-style _OM; LP2 has no user)" % names[8].split("\\")[-1][:4]] += 1
+        if not names[SLOT_LM] and kind != "unlit":
             rep["warnings"].append("material %d has no lightmap; LP2 lightmap template used anyway" % i)
-        if lm["flags"] & ~0x10000000 != flags:
+        if lm["flags"] & 0xFFFF != flags & 0xFFFF or lm["flags"] & 0x0FFF0000:
             rep["dropped"]["render flags %08x -> %08x" % (lm["flags"], flags)] += 1
-        if lm["bits"] not in (bits, 0x00084440, 0x00484440):
+        if lm["bits"] not in (bits, 0x00084440, 0x00484440, 0x00000080):
             rep["dropped"]["feature bits %08x -> %08x" % (lm["bits"], bits)] += 1
         out.materials.append(w)
         mat_tpl.append((kind, vf, stride))
@@ -370,7 +402,7 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
         out.groups.append(struct.pack("<IIII4f", gid, 0, 0xCDCDCDCD, 0xCDCDCDCD, *sph))
 
     # meshes: one vertex run per LP2 format; each mesh gets its own compact vertex range
-    runs = collections.OrderedDict()            # vf -> [stride, bytearray, count]
+    runs = collections.OrderedDict()            # (vf, run number) -> [stride, bytearray, count]
     order = 0
     plan = []
     for n, me in enumerate(m.meshes):
@@ -384,39 +416,53 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
         if not tris:
             continue
         plan.append((n, me, kind, vf, stride, tris))
-    plan.sort(key=lambda x: x[3] != VF_LM)       # lightmapped (stride 28) run first, then the 32-byte run
+    run_order = [VF_LM, VF_LM_AM, VF_UNLIT]
+    plan.sort(key=lambda x: run_order.index(x[3]))   # one vertex run per format: lightmapped, alpha-mask, unlit
     tmp = []
+    cur = {}                                    # vf -> key of the run being filled
     for n, me, kind, vf, stride, tris in plan:
-        run = runs.setdefault(vf, [stride, bytearray(), 0])
+        # LP1 mesh +0x14 = byte offset of the mesh's vertex block in the vertex buffer (+0x18 = the same for the
+        # 4-byte second stream); indices are relative to it. 0 in s112; big stages (s204, s412...) use it to get
+        # past the 65536-vertex limit of u16 indices (job 06 fix: those meshes came out garbled).
+        # LP1 mesh +0x24 = base vertex added to every index (s411, s412, s602...: the other way past 65536)
+        vbase = (m.o_vb + struct.unpack_from("<I", m.d, m.o_mesh + 0x34 * n + 0x14)[0]
+                 + 32 * struct.unpack_from("<I", m.d, m.o_mesh + 0x34 * n + 0x24)[0])
         used = sorted({k for t in tris for k in t})
+        # u16 indices are relative to the run, so a run holds at most 65536 vertices; start another run of the same
+        # format when the next mesh wouldn't fit (job 06: s102 and others have >65535 lightmapped vertices)
+        key = cur.setdefault(vf, (vf, 0))
+        if runs.get(key) and runs[key][2] + len(used) > 0x10000:
+            key = cur[vf] = (vf, key[1] + 1)
+        run = runs.setdefault(key, [stride, bytearray(), 0])
         remap = {}
         P, N = {}, {}
         for k in used:
-            v = m.d[m.o_vb + 32 * k:m.o_vb + 32 * k + 32]
+            v = m.d[vbase + 32 * k:vbase + 32 * k + 32]
             remap[k] = run[2]
             run[1] += lp2_vertex(v, vf)
             P[run[2]] = struct.unpack_from("<3f", v, 0)
             N[run[2]] = [(b - 127) / 127 for b in v[12:15]]
             run[2] += 1
-        if run[2] > 0xFFFF:
-            raise ValueError("vertex run for %08x exceeds 65535 vertices; split needed" % vf)
+        if run[2] > 0x10000:
+            raise ValueError("one LP1 mesh has more than 65536 vertices (%d); mesh split needed" % len(used))
         ltris = [(remap[a], remap[b], remap[c]) for a, b, c in tris]
-        tmp.append((n, me, kind, vf, stride, ltris, P, N, remap[used[0]], len(used)))
+        tmp.append((n, me, kind, key, stride, ltris, P, N, remap[used[0]], len(used)))
     # lay out runs
     voffs, vb = {}, bytearray()
-    for vf, (stride, data, cnt) in runs.items():
-        voffs[vf] = len(vb)
+    for key, (stride, data, cnt) in runs.items():
+        voffs[key] = len(vb)
         vb += data
     out.vb = bytes(vb)
     allp = []
-    for n, me, kind, vf, stride, ltris, P, N, first, cnt in tmp:
+    for n, me, kind, key, stride, ltris, P, N, first, cnt in tmp:
+        vf = key[0]
         idx = [k for t in ltris for k in t]
         if kind == "lightmap_am":
             order += 1
         mat = me["material"]
         out.meshes.append(dict(mask=0xFDF7, vcount=cnt, packed=(me["group"] & 0xFFF) | (mat << 12) | (0xFF << 24),
                                b8=1, order=order if kind == "lightmap_am" else 0, stride=stride, prim=3,
-                               vstart=first, voff=voffs[vf], vfmt=vf, istart=len(out.indices), icount=len(idx),
+                               vstart=first, voff=voffs[key], vfmt=vf, istart=len(out.indices), icount=len(idx),
                                ibase=0, nbox=1, batch=0, imin=first, imax=first + cnt - 1, ptr=0))
         out.indices += idx
         pts = list(P.values())
