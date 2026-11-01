@@ -422,6 +422,34 @@ Still to re-tune after the A/B: `--light-scale` 1.5 (it was tuned against the ov
 - Check before the rebuild:
   - A scratch build of s104 against the live files: 366 of 369 files byte-identical (models, textures, baked lightmaps, cube, Scr scheduler, Light scheduler, sky modes, redirect tables). Only `Filter_aArea_1_08.sdl`, `Efc_aArea_1_08.sdl` (rt_a901) and the text `env_report.json` differ. So the lighting is exactly the live build's.
   - Tool: `j6\difflive.py`.
+- Middle grey (2026-11-01, Chris: "the grey doesn't look right"; Lumen's fix #1 in `lp1-look.md`):
+  - New switch `env_mod --midgray`. It defaults to 0.45 when `--filters off` is used; `0` keeps 1-08's 0.35 / 0.38 / 0.385. It sets all keys of `uToneMapControl.mMidGray`.
+  - Don't go above 0.5: Lumen's 0.5–0.6 variant clipped 20 % of the image.
+  - Applied to **s104 only** so far, for Chris's check. Diffed against the previous s104 Filter scheduler: only `mMidGray` changed. The other 36 stages wait for his OK.
+- **s104's missing "pit / void" (Chris, 2026-11-01). Cause: LP1's sea plane is not converted.**
+  - LP1 has no pit geometry. North of the cliff edge (z > 14.6k) s104 has no scenery at all except the distant-view model `enkei`, the field of ice blocks Chris sees, which LP1 shows too.
+  - What fills the void in LP1 is the `OceanWater` object of the mission pack's env scheduler (`m10_s100.arc` `s100env`). It is a 400k × 400k water plane at y −21000, about 35 m below the edge, drawn by an NVIDIA-style ocean shader:
+    - deep colour (0.16, 0.36, 0.23), shallow (0.03, 0.02, 0.035);
+    - reflection colour (0.67, 0.69, 0.73) × 0.3, HDR multiplier 5, Fresnel power 10.
+    - From the edge it reads as a dark green-black sea fading into the fog.
+  - Our build has no water. The view down hits the bottom cap of the sky dome (`sora`, down to y −43k, grey cloud texture) behind s104's fog (alpha 0.7), so it reads as flat grey.
+  - The same object exists in:
+    - `m20_s100` (s102, s105, s106): black water, white reflection × 0.4, y −18000;
+    - `m30_s130` (s131): y −21000;
+    - `m70_s140` (s141): y −17700, 80 million units wide.
+    - No other pack has one.
+  - Not the cause: AreaHit zones (no zone covers the edge, so no per-zone filter set) and the Camera fog keys.
+  - **Fix: `stage_mod` adds the plane as a generated scenery model** (`lpc\scr\...\<stage>\lpc_ocean`, `env_mod.lp1_ocean` + `lp1_mod.make_plane_model`). Switch: `--no-ocean`.
+    - It uses the lightmap template, so it is fogged like the rest of the scenery: an 8 × 8 grid facing up, one flat colour (`lpc_ocean_BM`), a white lightmap, lightmap scale 1.0.
+    - The colour approximates LP1's shader seen about 30° down: lerp(deep, shallow, 0.5) × water amount + reflection colour × amount × HDR × 0.1 × 0.5. That gives s104 (0.15, 0.24, 0.19), s102/s105/s106 0.06 grey, s131 0.11, s141 0.10.
+    - The plane is clipped to ±500k, for s141.
+    - No waves, reflection or depth transparency yet. LP2 has its own `uWater` class, but wiring it means cloning a uWater object from another LP2 area's scheduler.
+  - Test build of s104 (scratch): the only differences from live are the new `lpc_ocean.mod` and its two textures, plus the Scr scheduler and `redirect_visible_s104.txt`, which now list the extra model.
+  - **Live rebuild of all 37** (Chris's go, 2026-11-01, 10:15:42–10:20:38, no failures): filters off, middle grey 0.45, ocean plane in s102/s104/s105/s106/s131/s141, lighting otherwise unchanged. Log: `j6\batch_ocean.log`.
+  - During that window another process (not our batch: different timing, campaign order 10:17:18–10:20:36) rewrote all `ObjSet_lp1.osf` files. Reported to main; presumably Thermal's re-staging.
+- Transparent car on s104 (Chris, 2026-11-01): not ours.
+  - The scenery near (-5558, -17573, 8660) is only s104's terrain model zimen2, all opaque lightmap materials.
+  - The cars are uOm8607 objects from Thermal's `ObjSet_lp1`, using LP2's own skinned `autoArc\uOm8607.arc` (13 joints, 12 link-collision parts). They were routed to Thermal via main.
 
 ## Stage queue (shared: Permafrost = walk side, Whiteout = visible + environment)
 

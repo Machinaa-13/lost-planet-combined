@@ -281,3 +281,65 @@ The ScrList paths are unchanged; only `ObjSet_lp1.osf` and `lp1_units.arc` were 
 |---|---|
 | uWp05 hang analysis, dependency closure for 155 classes, remap | ~45 min |
 | Data post cause (userData[15] / respawn index / respawn point), mound analysis, kind table, re-stage | ~40 min |
+
+## 13. Follow-up 3: see-through car in s104 (uOm8607); buried props
+
+**Finding: it's not a broken / parts-hidden state; the car is buried.**
+- **Our records match LP2's own uOm8607 placements exactly:** kind 1, controlStatus 5, `cThinkOm8607`, userData `[5,0,…]`, no parent. LP2 places 23 of these, and 9 of them also have setPS3 0.
+- **The model is the same car.** LP1's om8607 and LP2's autoArc om8607 have the same bounding box. LP2's version is a lighter port: 81 meshes and 13 bones against LP1's 99 meshes and 25 bones, and one fewer material.
+- **LP1 placed the two s104 cars 0.9 m and 1.5 m below the snow, tilted 16° and 14–18°.** The walkable surface there is −17592 / −17544, and the visible snow mesh −17568 / −17505. Only the roof pillars and window frames stick out: exactly the "dark edges and window frames" in the shot.
+- **It's systematic across LP1.** Of 50 uOm8607 placements, 35 sit more than 50 cm under the walkable surface (median 94 cm). Others like it:
+
+  | Class | Median depth | Placements under (of total) |
+  |---|---|---|
+  | uOm860c | 71 cm | 39 of 72 |
+  | uOm863a | 94 cm | 18 of 29 |
+  | uOm8649 | 67 cm | 16 of 29 |
+  | uOm862f | — | 22 of 93 |
+  | uOm8658 / 8659 / 8657 / 865a | ~1 m | — |
+
+  Either LP1 drops these physics props onto the ground at spawn, or LP1's version carries snow that hides the burial. Either way they look wrong in LP2. Table: `work\scratch\thermal\osf\buried.json`.
+
+**General rule added to `lp1_osf.py` (`lp2_fixups`, "lift"):**
+- **When a placement is lifted:** it's an Om, Vs or Wp record, there is nothing walkable within 50 cm below its origin, and there is a walkable surface (LP1 up-facing collision) 30–250 cm above. It is then lifted onto that surface; its tilt is kept.
+- **Exception:** models that reach more than 30 cm below their origin (hanging or lying parts such as uOm8601, 862e, 863c, 8635, 8644) are never lifted.
+- **Result over all 37 stages:** 250 placements lifted, mostly uOm862f 45, uOm8607 44, uOm860c 42, uOm863a 19, uOm7003 16, uOm8643/8636 10 each. That includes 6 weapon pickups that could not have been picked up from under the snow, and 1 data post.
+
+**Other shared object classes checked for a "drawn broken / hidden" symptom:**
+- **None had record fields that differ from LP2's own placements.** Kind and userData[15] were already aligned (§11).
+- **LP2 ships lighter or different models for 12 classes:** uOm7100, 8607, 865c, 860e, 860f, 8614, 8636, 8639, 863a, 8643, 8645, 8646. Fewer meshes, bones or materials; e.g. uOm860e has 38 meshes in LP1 vs 4 in LP2, uOm8639 88 vs 2. So these will look simpler than in LP1, but they are complete LP2 models, not hidden parts. The comparison is in `work\scratch\thermal\osf\modcmp.json`.
+
+**"The pit is missing" (s104):** waiting for the screenshot. Possibly an LP1 object we skip (uOm8200 ×5 and uOm8653 ×2 are the only skipped classes in s104), or LP1 effects/scenery.
+
+**Test:** re-staged all 37 stages; only `ObjSet_lp1.osf` changed, no table rebuild needed. In s104 from (−5558, −17573, 8660) looking W/SW, the two cars should now sit on the snow, tilted, with their bodies visible.
+
+| Work | Actual |
+|---|---|
+| Car analysis, burial survey (37 stages), lift rule, model comparison, re-stage | ~35 min |
+
+## 14. Follow-up 4: `--lift` switch (not re-staged)
+
+- **"The pit"** is LP1's OceanWater plane (s100env). Whiteout is adding it as scenery; nothing to change here.
+- **Buried cars are probably LP1's intended look** (half-buried wrecks). So `lp1_osf.py` now has `--lift interactive|all|none`:
+  - **interactive (new default):** lifts only what the player has to reach: weapon pickups (Wp), VS, and data posts (uOm7100). Props and wrecks stay where LP1 put them.
+  - **all:** the §13 behaviour (every Om/Vs/Wp record).
+  - **none:** no lifting.
+- **The staged files are still from the §13 run (= `all`).** Re-stage after Chris decides:
+  ```
+  python work\lp1-port\lp1_osf.py --lift interactive --probe all
+  ```
+  That's about 5 min for all 37 stages, and only `ObjSet_lp1.osf` changes.
+- **Dry run, `--lift interactive`:**
+  - s104: nothing lifted (its 4 cars and 10 uOm862f stay buried, as in LP1)
+  - s102: 1 data post, 2 uWp01, 1 uWp08, 2 uWp31
+- **Note:** the program prints only the first 10 log lines per stage; the full list is in each stage's `objset_manifest.json` → `report.log`.
+
+**Re-staged 2026-11-01 with `--lift interactive` (Chris's decision).**
+- **New `--osf-only` flag**, used for this run: it rewrites only `lpc\<stage>\ObjSet_lp1.osf`. All 37 were rewritten and re-read byte for byte through `osf.py`. The AreaSet, unit archive, manifest and probe files are untouched; the other files that changed during the run are Whiteout's parallel env/Scr rebuild.
+- **12 placements lifted in total:**
+  - weapon pickups: uWp01 ×6, uWp08 ×2, uWp31 ×2, uWp04 ×1
+  - 1 data post (s102)
+  - no VS
+
+  Cars and props stay where LP1 put them.
+- **Correction to §13:** the 250 "lifted" figure was summed from the program's console output, which shows only 10 log lines per stage, so it undercounts the `all` mode.

@@ -304,6 +304,86 @@ def lp1_continue_points(stage):
     return pts
 
 
+_ground = {}
+
+
+def ground_grid(stage, cell=500.0):
+    """Up-facing LP1 collision faces of a stage in a 2D grid (for burial checks)."""
+    if stage not in _ground:
+        import qa_render
+        g = collections.defaultdict(list)
+        for t in qa_render.floor_tris(stage, 1):
+            xs = [q[0] for q in t]; zs = [q[2] for q in t]
+            for gx in range(int(min(xs) // cell), int(max(xs) // cell) + 1):
+                for gz in range(int(min(zs) // cell), int(max(zs) // cell) + 1):
+                    g[(gx, gz)].append(t)
+        _ground[stage] = (cell, g)
+    return _ground[stage]
+
+
+def surfaces_at(stage, x, z):
+    cell, g = ground_grid(stage)
+    out = []
+    for A, B, C in g.get((int(x // cell), int(z // cell)), []):
+        d = (B[2] - C[2]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[2] - C[2])
+        if abs(d) < 1e-9:
+            continue
+        l1 = ((B[2] - C[2]) * (x - C[0]) + (C[0] - B[0]) * (z - C[2])) / d
+        l2 = ((C[2] - A[2]) * (x - C[0]) + (A[0] - C[0]) * (z - C[2])) / d
+        l3 = 1 - l1 - l2
+        if min(l1, l2, l3) < -1e-4:
+            continue
+        out.append(l1 * A[1] + l2 * B[1] + l3 * C[1])
+    return out
+
+
+# Lift rule (job 07 follow-up 3): LP1 places many props 0.3-2.5 m *below* the walkable surface (uOm8607 cars: median
+# 94 cm, 35 of 50; uOm860c 71 cm; uOm863a 94 cm; uOm8649 67 cm ...). In LP2 they then show only their roof frames
+# through the snow (Chris, s104, 2026-11-01). Placements with nothing to stand on within 50 cm below and a walkable
+# surface 30-250 cm above are lifted onto that surface (tilt kept). Om, Vs and Wp records only.
+LIFT_MIN, LIFT_MAX, REST_TOL = 30.0, 250.0, 50.0
+# --lift (job 07 follow-up 4): 'interactive' (default) lifts only what the player must reach: weapon pickups (Wp),
+# VS and data posts (uOm7100). Props and wrecks stay where LP1 put them (half-buried cars are probably LP1's intended
+# look). 'all' = every Om/Vs/Wp record (the follow-up 3 behaviour); 'none' = no lifting.
+LIFT_MODE = "interactive"
+LIFT_INTERACTIVE_OM = {"uOm7100"}
+OSF_ONLY = False
+
+
+def lift_candidate(kind, cls_name):
+    if LIFT_MODE == "none":
+        return False
+    if LIFT_MODE == "all":
+        return True
+    return kind in ("Wp", "Vs") or cls_name in LIFT_INTERACTIVE_OM
+_bbox = None
+
+
+def lp1_model_bboxes():
+    """LP1 object / VS / weapon model bounding boxes by model name (from the mission packs), cached. Models that
+    reach more than 30 cm below their origin (hanging signs, lying poles: uOm8601, 862e, 863c ...) are not lifted."""
+    global _bbox
+    if _bbox is None:
+        import glob, lp1_geo
+        cp = os.path.join(CACHE, "lp1_model_bbox.json")
+        if os.path.exists(cp):
+            _bbox = json.load(open(cp, encoding="utf-8"))
+        else:
+            _bbox = {}
+            for f in sorted(glob.glob(os.path.join(SRC1, "m*.arc"))):
+                for e in mtlib.Arc(f).entries:
+                    if e.type == mtlib.lp1_type_id("rModel") and e.name.lower().startswith(("model" + B + "om", "model" + B + "vs", "model" + B + "wp")):
+                        n = e.name.lower().split(B)[-1]
+                        if n not in _bbox:
+                            try:
+                                _bbox[n] = [round(v) for v in lp1_geo.Lp1Model(e.data).bbox]
+                            except Exception:
+                                pass
+            os.makedirs(CACHE, exist_ok=True)
+            json.dump(_bbox, open(cp, "w", encoding="utf-8"))
+    return _bbox
+
+
 def lp2_fixups(stage, j, log):
     """Fields whose meaning differs between LP1 and LP2 although the class name is the same.
       userData[15]: LP2 reads it as 'appear later' for data posts (uOm7100::vfunc_52 0x00CFFF50: mUserWork_15 != 0
@@ -349,6 +429,25 @@ def lp2_fixups(stage, j, log):
                 r["userPos"] = [list(best)] + [[0.0, 0.0, 0.0]] * 4
                 out["uOm7100 numbered / respawn point set"] += 1
                 pi += 1
+    lifted = []
+    for k in ("Om", "Vs", "Wp"):
+        for r in j["sets"][k]:
+            if not lift_candidate(k, name_of(osf.id_from_json(r["unit"]["class"]))):
+                continue
+            x, y, z = [float(v) for v in r["position"][:3]]
+            bb = lp1_model_bboxes().get(name_of(osf.id_from_json(r["unit"]["class"]))[1:].lower())
+            if bb and bb[1] < -30:
+                continue                       # model hangs below its origin: placed by its top
+            hs = surfaces_at(stage, x, z)
+            if any(y - REST_TOL <= h <= y + LIFT_MIN for h in hs):
+                continue                       # resting on something (or nearly)
+            above = [h for h in hs if y + LIFT_MIN < h <= y + LIFT_MAX]
+            if above:
+                h = min(above)
+                r["position"] = [x, round(h, 1), z]
+                lifted.append((name_of(osf.id_from_json(r["unit"]["class"])), round(h - y)))
+    for c, n in collections.Counter(c for c, _ in lifted).most_common():
+        out["lifted onto LP1 ground: %s" % c] += n
     for key, n in sorted(out.items()):
         log.append("fixup: %s x%d" % (key, n))
     return dict(out)
@@ -599,6 +698,10 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
     rep["log"] = log
     sub = "lpc\\%s" % stage
     files = []
+    if OSF_ONLY and not dry:
+        # --osf-only: rewrite ObjSet_lp1.osf and nothing else (AreaSet, unit archive, manifest, probes untouched)
+        qa_write(os.path.join(out_root, stage, "ObjSet_lp1.osf"), data)
+        return rep, data
     if not dry:
         d = os.path.join(out_root, stage)
         os.makedirs(d, exist_ok=True)
@@ -644,12 +747,18 @@ def main():
     ap.add_argument("--dry", action="store_true", help="convert and check in memory, write nothing")
     ap.add_argument("--no-arc", action="store_true", help="skip the unit archive")
     ap.add_argument("--keep-lp1-only", action="store_true", help="keep classes LP2 can't load (for experiments)")
+    ap.add_argument("--osf-only", action="store_true", help="write only lpc/<stage>/ObjSet_lp1.osf (no AreaSet, archive, manifest, probes)")
+    ap.add_argument("--lift", choices=("interactive", "all", "none"), default="interactive",
+                    help="lift buried placements onto LP1 ground: interactive = pickups, VS, data posts (default)")
     ap.add_argument("--probe", help="also write one OSF per class to lpc/<stage>/probe/ (comma list of classes, or all)")
     ap.add_argument("--remap", action="append", default=[], metavar="FROM=TO",
                     help="unit class remap, replaces the default table (uWp05=uWp31) when given, e.g. --remap uWp05=uWp31 --remap uWp02=uWp32")
     a = ap.parse_args()
     stages = a.stages or [s for s, _ in qa_inventory.stage_list()]
     summary = {}
+    global LIFT_MODE, OSF_ONLY
+    LIFT_MODE = a.lift
+    OSF_ONLY = a.osf_only
     for s in stages:
         if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
             print("STOP file found; stopping before", s)

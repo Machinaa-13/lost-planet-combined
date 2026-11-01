@@ -1,5 +1,56 @@
 # LP1 stages: why they look brighter and flatter than LP1 (Lumen, 2026-10-31)
 
+## Filters off, first look (2026-11-01)
+
+**Shots compared:** Chris's s104 shots `game\LP2\shots\20261101-0955{30,32,33,46}_s104_aArea_1_08.png` and `…-0958{01,09}…`. Positions are in `LPC.log` ("shot:"); the shots run from about (−7980, −17655, 3835) to (−5560, −17575, 8660). Preview: `work\scratch\shots\chris_nofilter.png`.
+
+**References:** the Colonies footage `work\scratch\lumen\ref_yt\yt_lp1_360_{2,3,4,6,7}.png` (the snow frames) and the s104 trailer frames `work\scratch\thermal\ref\demo\demo_00{2502,5005,7507}.bmp`.
+
+**Tool:** `work\scratch\lumen\bands.py` (central 16:9, 640×360; the BMPs are in `work\scratch\lumen\bmp3\`).
+
+| | p5 | p95 | darkest 15 % RGB | middle 40–60 % RGB | brightest 15 % RGB | clipped |
+|---|---|---|---|---|---|---|
+| Filters off, s104 (5 snow shots) | 27–35 | 180–210 | (30–41, 31–46, 32–51) | (120–132, 132–148, 147–166) | (157–195, 181–212, 194–226) | 0 % |
+| Filters off, 095809 (hazy) | 35 | 116 | (49, 51, 53) | (96, 111, 119) | (116, 126, 127) | 0 % |
+| LP1 Colonies, snow frames | 7–30 | 245–253 | (5–24, 11–42, 22–56) | (87–117, 110–151, 132–188) | (224–240, 242–251, 247–254) | 1–8 % |
+| LP1 trailer, s104 | 42–47 | 120–219 | (28–38, 47–55, 68–92) | (66–98, 86–147, 113–207) | (100–185, 122–227, 127–227) | 0 % |
+| Before (`chris_look4`, LP2 grade) | 26 | 253 | (18, 28, 42) | (48, 72, 100) | (230, 246, 250) | 6 % |
+
+**Main's read is right.** The image is compressed at both ends:
+- whites stop at about 190–210 where LP1 reaches 245–253;
+- blacks sit at about 30–50, neutral grey, where LP1 is at 5–24 and blue;
+- the blue is weak: B−R in the mids is about 34, LP1's about 76.
+
+The mid levels themselves are close to LP1's.
+
+**Why:** LP1's own look *is* its post chain.
+- **Reinhard tone mapping** compresses the whites below 1.
+- **`uLevelCorrectFilter`** then re-expands them and crushes the darks. For s100/s104 that is gain 1.17–1.2 (whites clip from 0.83–0.86 up) followed by x^2.0 / 1.67 / 1.54 per channel. The per-channel exponents are also where most of the blue in the shadows comes from: red is crushed hardest.
+- With filters off we keep LP2's tone mapping (its whites stay compressed) and nothing re-expands. Hence the flat grey.
+
+**Smallest changes, ranked:**
+
+1. **Tone-map exposure, `uToneMapControl` `mMidGray`.** Doesn't change lighting.
+   - Today it is 1-08's 0.35 → 0.38. Try **0.45** (about ×1.3).
+   - Expected: lit snow from about 190 to about 235–245, mids from about 145 to about 170 (slightly above LP1), darks only +5–10.
+   - Bound: `lp1lv_mg` (0.5–0.6, plus curves) clipped 20 %, so stay at or below 0.5.
+   - One value in `env_mod.patch_filter`. It doesn't fix contrast or blue.
+2. **Black point / contrast through the tone mapper's own `mAdjustCurve`** (identity today).
+   - Proposal: an S-curve that only puts back LP1's level-correct shape, e.g. 0→0, 0.15→0.05, 0.5→0.42, 0.85→1.
+   - Expected: darks from about 30–50 to about 10–20, whites to clip like LP1; together with 1 this is about the Colonies look.
+   - **Needs Chris's OK:** it is a grade in all but name.
+   - Caveat: `lp1lv` put LP1's curve into the colour-correct curves and the whites came out at about 150. LP2 seems to apply those curves in a different (pre-exposure) range. So set this curve by eye in one fixed-view session, not from the formula.
+3. **Blue shadows.** The blue that's left without a grade comes from the lighting.
+   - LP1's lightmaps are already blue-tinted (e.g. `zimen2_LM` average R 205, G 230, B 254).
+   - The neutral 30–50 floor looks like an additive, neutral fill on top: the **SH ambient** our scenery still gets from 1-08's cube block (`lpc_area_CM` keeps the SH; LP1's lightmapped pixel shaders have no SH term) and/or the 30 % grey fog (LP1 has the same fog, so it is shared).
+   - Zeroing that SH block for LP1 scenery would drop the floor and let the lightmaps' blue show.
+   - **This changes lighting, so it needs Chris's OK.** Check it first with one A/B in a fixed view.
+   - Fog colour and the sky won't help: LP1's s104 fog colour is near-neutral (0.70, 0.72, 0.74), and the sky only fills the background.
+
+**Not the cause:** the sky, the fog colour, and the lighting values (byte-identical to before).
+
+**Partners pinkish / see-through (0955xx shot 2):** the same partly see-through look was in every A/B capture before the change (quick-start partners). It looks like LP2's spawn/respawn shimmer and hasn't been checked in game. If it stays pink long after spawning, the next suspect is the character shader losing 1-08's colour correction it was tuned with.
+
 ## Status 2026-11-01: parked, Chris chose no filters
 
 Chris decided the look himself: **all LP2 post filters off for LP1 stages**, no grade substituted, and `_OM` and LP1 material constants off. Whiteout is building that. The tuning iteration below is stopped. The sections after this one are the 2026-10-31 analysis, kept for reference: they explain the cause, but their fix proposals are not the plan.
