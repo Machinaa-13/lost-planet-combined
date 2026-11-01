@@ -345,11 +345,30 @@ void QuickStartPanel() {
             for (auto& a : allFiles) if (!_stricmp(a.c_str(), f.c_str())) return true;
             return false;
         };
-        for (auto& k : kKnown) if (k.file.empty() || exists(k.file)) stages.push_back(k);
+        // nativePC\lpc\stages.txt (written by the LP1 converters): "label <TAB> table file <TAB> description" per line,
+        // in campaign order; an empty table file = plain LP2. Without it, the built-in list below is used.
+        std::vector<Stage> listed;
+        if (FILE* f = fopen((std::string(dir) + "stages.txt").c_str(), "rb")) {
+            char line[1024];
+            while (fgets(line, sizeof(line), f)) {
+                std::string s(line);
+                while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
+                if (s.empty() || s[0] == '#') continue;
+                size_t t1 = s.find('\t'), t2 = t1 == std::string::npos ? t1 : s.find('\t', t1 + 1);
+                Stage st;
+                st.label = s.substr(0, t1);
+                st.file = t1 == std::string::npos ? "" : s.substr(t1 + 1, t2 == std::string::npos ? std::string::npos : t2 - t1 - 1);
+                st.what = t2 == std::string::npos ? "" : s.substr(t2 + 1);
+                if (st.file.empty() || exists(st.file)) listed.push_back(st);
+            }
+            fclose(f);
+        }
+        if (!listed.empty()) stages = listed;
+        else for (auto& k : kKnown) if (k.file.empty() || exists(k.file)) stages.push_back(k);
         if (showTests)
             for (auto& f : allFiles) {
                 bool known = false;
-                for (auto& k : kKnown) if (!_stricmp(k.file.c_str(), f.c_str())) known = true;
+                for (size_t j = 0; j < stages.size() && !known; j++) known = !_stricmp(stages[j].file.c_str(), f.c_str());
                 if (!known) stages.push_back({"test: " + f, f, "Developer test table (see notes\\lp1-map-test*.md)."});
             }
         built = true;
