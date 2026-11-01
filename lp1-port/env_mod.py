@@ -334,9 +334,11 @@ def patch_filter(d, env):
         elif nm == "mFogColor":
             setval[i] = f4(fc[0], fc[1], fc[2], min(1.0, fc[3]))
         elif nm == "mHeightColor":
-            old = struct.unpack("<4f", s.blocks[r[5]])
-            setval[i] = f4(fc[0], fc[1], fc[2], old[3])
-    log.append("fog (all %d SceneBox layouts): start %g end %g colour %s; height-fog colour = fog colour" % (
+            # LP1 has no height fog. 1-08's layout 2 has height fog below y = -1000 (full at -10000, density 0.8);
+            # most LP1 stages lie far lower (s102 at y = -15700), so they sat in thick pale haze (job 06, in game).
+            # Density 0 switches it off.
+            setval[i] = f4(fc[0], fc[1], fc[2], 0.0)
+    log.append("fog (all %d SceneBox layouts): start %g end %g colour %s; height fog off (density 0)" % (
         n, env["fog"]["start"], env["fog"]["end"], [round(x, 3) for x in fc]))
     return s.encode(setval=setval), log
 

@@ -263,6 +263,18 @@ Issues found by the batch:
 - **Stages whose start zone has weather on** (s106, s121, s205, s222, s401, s621, s622): LP2's blizzard is kept.
 - **Animated scenery placed static**: s401, s402, s413 (yogan = lava), s501, s502 (lava, neon, propeller, lights).
 
+In-game spot-check (main session, 2026-10-31): s223, s104, s102, s106 and s124 all load, are lit, and have no garbage triangles. Two problems:
+- **s102 washed out by pale haze. Fixed.**
+  - Cause: 1-08's Filter layout 2 has *height fog* below y = −1000, full at −10000 with density 0.8. Most LP1 stages lie far lower (s102 at y ≈ −15,700), so they sat inside full height fog.
+  - LP1 has no height fog, so `env_mod` now sets the height-fog density to 0 in all layouts.
+  - All 37 stages regenerated (21:15).
+- **s106 overexposed band on a wall. Open.**
+  - s106 is an outdoor stage. Many of its baked lightmaps saturate: p90 = 255, with LP1 ranges up to 2.1.
+  - 1-08's own lightmaps peak around 170; 1-01's do reach 255.
+  - LP1's lightmaps are copied at LP1's brightness (gain 1.0), the value s112 was judged right with.
+  - Whether outdoor stages need a lower gain or a soft knee is best decided against Thermal's LP1 reference frames.
+  - A/B test: `python work\lp1-port\stage_mod.py --stage s106 --lm-gain 0.6`, then `env_mod.py --stage s106`. The table names don't change.
+
 ### Stage list for the dev overlay (`lpc\stages.txt`)
 
 Format: `label <TAB> table <TAB> description`, one line per stage.
