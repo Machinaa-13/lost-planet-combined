@@ -134,6 +134,34 @@ def lp1_start_frame(arc, stage):
     return 0, dict(start=start, zone=None)
 
 
+def lp1_ocean(stage):
+    """LP1's OceanWater object of the stage's mission pack (s<area>env), or None. Job 06: s104's "pit" is LP1's dark
+    sea plane at y -21000 (m10_s100), also in m20_s100 (s102, s105, s106), m30_s130 (s131), m70_s140 (s141).
+    Returns the rectangle (mPos = corner, mSize_X/Z), height and one flat colour approximating LP1's NVIDIA-style
+    ocean shader seen ~30 degrees down: lerp(deep, shallow, 0.5) * waterAmount + reflectionColour * amount *
+    hdrMultiplier * fresnel(~0.1) * sky(~0.5)."""
+    st = int(stage[1:], 16)
+    area = st & 0xFF0
+    pack = os.path.join(SRC1, "m%x0_s%03x.arc" % (stage_mission(stage), area))
+    if not os.path.exists(pack):
+        return None
+    for e in mtlib.Arc(pack).entries:
+        if not e.name.lower().endswith("s%03xenv" % area):
+            continue
+        env = Sdl9(e.data)
+        o = env.objects().get("OceanWater")
+        if not o:
+            return None
+        g = lambda k, d=None: list(env.value(o[k], 0)) if k in o else d
+        pos, sx, sz = g("mPos"), g("mSize_X")[0], g("mSize_Z")[0]
+        deep, shallow, refl = g("mDeepColor"), g("mShallowColor"), g("mReflectionColor")
+        wa, ra, hdr = g("mWaterAmount", [1.0])[0], g("mReflectionAmount", [0.0])[0], g("mHdrMultiplier", [1.0])[0]
+        col = [(deep[c] + shallow[c]) / 2 * wa + refl[c] * ra * hdr * 0.1 * 0.5 for c in range(3)]
+        return dict(x0=pos[0], z0=pos[2], x1=pos[0] + sx, z1=pos[2] + sz, y=pos[1], colour=[min(1.0, c) for c in col],
+                    deep=deep[:3], shallow=shallow[:3], reflection=refl[:3], amounts=[wa, ra, hdr], pack=os.path.basename(pack))
+    return None
+
+
 def lp1_env(stage, frame=None):
     """Environment values of an LP1 stage at its env-scheduler frame (auto: the start zone's filter set).
     Fog: m<mission>0_s<area>.arc toolPC\\mission<m>0\\s<area>env (Camera). Lights: ...s<area>envobj, or, when that is
@@ -370,7 +398,7 @@ def curve_val(xs, ys):
 IDENTITY_CURVE = curve_val([0.0, 1 / 3, 2 / 3, 1.0], [0.0, 1 / 3, 2 / 3, 1.0])
 
 
-def patch_filter(d, env, filters="off"):
+def patch_filter(d, env, filters="off", midgray=None):
     """Fog (all SceneBox layouts) plus the post filters. filters: "off" (Chris, 2026-11-01: "just remove filters"):
     every filter in 1-08's Filter scheduler neutral: colour correctors' mEnable 0, tone curves and tone-map adjust
     curve identity, bloom threshold 1000, depth-of-field blur limits 0; the tone-mapping operator itself stays (LP2
@@ -395,6 +423,13 @@ def patch_filter(d, env, filters="off"):
                 continue
             names.append(nm)
         log.append("post filters off: %s (tone-mapping operator kept)" % ", ".join(sorted(set(names))))
+    if midgray:
+        # Chris/Lumen 2026-11-01 ("the grey doesn't look right"): with the filters off, lit snow topped out near 190/255;
+        # the tone map's middle grey (1-08: 0.35 / 0.38 / 0.385 keyed) goes to one value. 0.5-0.6 clipped 20 % of the image.
+        for i, r in enumerate(s.recs):
+            if s.name(r) == "mMidGray":
+                setval[i] = struct.pack("<%df" % (r[0] >> 16), *([midgray] * (r[0] >> 16)))
+                log.append("tone-map middle grey %.3f (all %d keys)" % (midgray, r[0] >> 16))
     # job 06 look fixes (Lumen): LP1's levels filter into LP2's per-channel tone curves, LP2 1-08's own grade (adjust
     # curve, contrast and saturation correctors) off; bloom colour LP1's (white x BloomScale, at most 1.2) instead
     # of 1-08's blue (0.73, 0.86, 0.98)
@@ -560,6 +595,9 @@ def main():
     ap.add_argument("--light-scale", type=float, default=1.5)
     ap.add_argument("--no-point-lights", action="store_true", help="leave LP1's point lights out (job 06 adds them)")
     # job 06 look fixes (Lumen, notes\lp1-look.md §4-§6)
+    ap.add_argument("--midgray", type=float, default=None,
+                    help="tone-map middle grey (default 0.45 with --filters off, else 1-08's; 0 = keep 1-08's; "
+                         "don't go above 0.5)")
     ap.add_argument("--filters", choices=("off", "lp2", "lp1grade"), default="off",
                     help="post filters of LP1 stages: off (default, Chris 2026-11-01), lp2 (1-08's grade, bloom, DOF as "
                          "they are), lp1grade (LP1 levels in the tone curves, LP1 bloom colour)")
@@ -599,7 +637,8 @@ def main():
     data, log = patch_light(lt.data, env, a.light_scale, [] if a.no_point_lights else sl["points"])
     outs.append((lt.name, "lpc\\%s\\env\\Light_%s" % (a.stage, a.area), data)); rep["log"] += log
     ft = tpl("Filter", "Filter_windows")
-    data, log = patch_filter(ft.data, env, filters=a.filters)
+    midgray = a.midgray if a.midgray is not None else (0.45 if a.filters == "off" else 0.0)
+    data, log = patch_filter(ft.data, env, filters=a.filters, midgray=midgray)
     outs.append((ft.name, "lpc\\%s\\env\\Filter_%s" % (a.stage, a.area), data)); rep["log"] += log
     et = tpl("Effect", "Efc_360")
     data, log = patch_effect(et.data, drop_weather=not weather, effect_hemi=sl["effect_hemi"], drop_rt_demo=a.drop_rt_demo)

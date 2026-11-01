@@ -79,7 +79,20 @@ static void AttachStowed(BYTE* s) {
     if (w) ((void(__thiscall*)(BYTE*))(*(void***)w)[0x5B0 / 4])(w);  // as case 5 does after attaching
 }
 
+static double g_swapEnd;     // when our last swap finished
+static double g_swapLogT;    // last diagnostic line during a swap
+
 static unsigned __fastcall hkStartSwap(BYTE* think, void* edx, BYTE* u, unsigned slot, unsigned from) {
+    // The brain calls this again on the next frame (first test, 2026-11-01: our swap started, then 9 ms later the
+    // original ran and put the body into the full-body swap anyway). While ours runs, and briefly after, swallow
+    // repeats for the same character instead of letting the original start a second swap.
+    if (u == g_swapUnit && g_swapPhase && (slot & 0xFF) == 0) return 1;
+    if (u == g_model && (slot & 0xFF) == 0 && Now() - g_swapEnd < 0.15) {
+        DWORD off = 0;
+        const char* sym = SymbolNear((DWORD)(uintptr_t)_ReturnAddress(), &off);
+        Log("feel: repeat swap start swallowed (from %s+%#lx)", sym ? sym : "?", off);
+        return 1;
+    }
     bool mine = g_set.swapUpperBody && u == g_model && g_carryReady && g_swapPhase == 0 && (slot & 0xFF) == 0 &&
                 (from & 0xFF) == 7 && Wp(u, 7);
     if (mine) {
@@ -91,8 +104,12 @@ static unsigned __fastcall hkStartSwap(BYTE* think, void* edx, BYTE* u, unsigned
     g_swapUnit = u;
     g_swapPhase = 1;
     g_swapStart = Now();
-    LayerMotion(u, 4, SwapMotion(u), 0.f, 0);
-    Log("feel: swap on the upper body (motion %#x, from slot %u)", SwapMotion(u), from & 0xFF);
+    g_swapLogT = -1.0;
+    if (g_set.swapUpperAnim) LayerMotion(u, 4, SwapMotion(u), 0.f, 0);
+    DWORD off = 0;
+    const char* sym = SymbolNear((DWORD)(uintptr_t)_ReturnAddress(), &off);
+    Log("feel: swap on the upper body (motion %#x, from slot %u, started by %s+%#lx)", SwapMotion(u), from & 0xFF,
+        sym ? sym : "?", off);
     return 1;
 }
 
@@ -100,6 +117,21 @@ static void SwapUpperFrame(BYTE* m) {  // camera update, main thread
     if (g_swapPhase == 0) return;
     if (m != g_swapUnit) { g_swapPhase = 0; g_swapUnit = nullptr; return; }  // character changed (death, VS, area)
     double t = Now() - g_swapStart;
+    if (g_set.diagnostics && t - g_swapLogT >= 0.1) {  // what stops you: action, speed, layers 0 and 4
+        g_swapLogT = t;
+        float* spd = (float*)(m + 0xC30);
+        Log("feel: swap t %.2f phase %d act %02X%02X spd %.1f %.1f %.1f L0 mot %u f %.1f L4 mot %u f %.1f fl %02X",
+            t, g_swapPhase, m[0xB79], m[0xB78], spd[0], spd[1], spd[2], *(uint16_t*)(Layer(m, 0) + 4),
+            *(float*)(Layer(m, 0) + 0x18), *(uint16_t*)(Layer(m, 4) + 4), *(float*)(Layer(m, 4) + 0x18), Layer(m, 4)[8]);
+    }
+    if (!g_set.swapUpperAnim) {  // experiment: instant change, no animation
+        AttachStowed(m);
+        Log("feel: swap without animation (instant), t %.2f", t);
+        g_swapEnd = Now();
+        g_swapPhase = 0;
+        g_swapUnit = nullptr;
+        return;
+    }
     if (g_swapPhase == 1) {
         if (*(float*)(Layer(m, 4) + 0x18) >= kHalf || t > 0.6) {
             AttachStowed(m);
@@ -111,6 +143,7 @@ static void SwapUpperFrame(BYTE* m) {  // camera update, main thread
     } else if ((*(Layer(m, 4) + 8) & 1) || t > 2.0) {
         LayerMotion(m, 4, 0xFFFF, 0.f, 0);
         Log("feel: swap on the upper body done in %.2f s", t);
+        g_swapEnd = Now();
         g_swapPhase = 0;
         g_swapUnit = nullptr;
     }

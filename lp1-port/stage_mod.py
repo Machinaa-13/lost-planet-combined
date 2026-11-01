@@ -596,6 +596,8 @@ def main():
                     help="multiply LP1's _OM occlusion (material slot 8) into the baked lightmaps (unproven: A/B too dark)")
     ap.add_argument("--lp1-consts", action="store_true",
                     help="LP1's per-material lightmap scale +0x50..+0x58 instead of a601's 1.2 (unproven)")
+    ap.add_argument("--no-ocean", dest="ocean", action="store_false",
+                    help="leave out LP1's OceanWater sea plane (s104/s102/s105/s106/s131/s141)")
     ap.add_argument("--lm-headroom", action="store_true",
                     help="bake lightmaps at half scale and double the material's lightmap scale (needs LP2's +0x50 to "
                          "multiply the lightmap; off until an in-game A/B shows it)")
@@ -691,6 +693,28 @@ def main():
         print("model", path, rep["totals"], "| dropped", dict(rep["dropped"]), "| kinds", sorted(kinds))
     missing = [t for t in all_tex if not os.path.exists(os.path.join(root, t + ".tex"))]
     man["missing_textures"] = missing
+
+    # 1b. LP1's OceanWater (job 06, s104's "pit"): a flat sea plane from the pack's env scheduler, as one more model
+    if a.ocean:
+        import env_mod
+        oc = env_mod.lp1_ocean(a.stage)
+        if oc:
+            ocean_bm, ocean_lm = stage_dir + "\\lpc_ocean_BM", stage_dir + "\\lpc_white_LM"
+            write(os.path.join(root, ocean_bm + ".tex"), fog_sky_tex(oc["colour"]))
+            write(os.path.join(root, ocean_lm + ".tex"), tex_solid(19, 1, struct.pack("<HHI", 0xFFFF, 0xFFFF, 0)))
+            path = stage_dir + "\\lpc_ocean"
+            # s141's is 80 million units wide: clip to +-500k (well past the far plane and every LP1 stage)
+            cl = lambda v: max(-500000.0, min(500000.0, v))
+            data = lp1_mod.make_plane_model(cl(oc["x0"]), cl(oc["z0"]), cl(oc["x1"]), cl(oc["z1"]), oc["y"], ocean_bm, flat_nm,
+                                            black_mm, ocean_lm, black_cm)
+            chk = lp1_mod.Lp2Model(data)
+            assert chk.encode() == data and not chk.check(), chk.check()
+            write(os.path.join(root, path + ".mod"), data)
+            man["files"] += [path + ".mod", ocean_bm + ".tex", ocean_lm + ".tex"]
+            model_paths.append(path)
+            all_tex += [t for t in (ocean_bm, ocean_lm) if t not in all_tex]
+            man["ocean"] = oc
+            print("ocean", path, oc)
 
     # 2. Scr scheduler
     tpl = next(e for e in scr2.entries if e.type == mtlib.type_id("rScheduler")

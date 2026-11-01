@@ -575,6 +575,51 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
     return out.encode(), rep
 
 
+def make_plane_model(x0, z0, x1, z1, y, bm, nm, mm, lm, cm, div=8):
+    """A flat, upward-facing LP2 scenery model (lightmap template) covering x0..x1 / z0..z1 at height y, div x div
+    cells. Job 06: LP1's OceanWater surface (s104's "pit" is a dark sea 35 m below the cliff edge). Texture slots get
+    the given paths (BM / NM / MM / LM / CM); the lightmap UV is the centre of lm, so a plain white lm and a plain
+    colour bm give one flat colour, lit like the other scenery (fogged)."""
+    flags, bits, vf, stride, tail = TEMPLATES["lightmap"]
+    out = Lp2Model()
+    out.textures = [bm, nm, mm, lm, cm]
+    w = [flags, bits, 0] + [0] * 9 + list(tail)
+    for slot, ti in ((SLOT_BM, 1), (SLOT_NM, 2), (SLOT_MM, 3), (SLOT_LM, 4), (SLOT_CM, 5)):
+        w[3 + slot] = ti
+    for c in range(3):                                  # lightmap scale 1.0 (the template's 1.2 would brighten it)
+        w[20 + c] = struct.unpack("<I", struct.pack("<f", 1.0))[0]
+    out.materials = [w]
+    half = lambda f: struct.pack("<e", f)
+    vb, P = bytearray(), []
+    for j in range(div + 1):
+        for i in range(div + 1):
+            x, z = x0 + (x1 - x0) * i / div, z0 + (z1 - z0) * j / div
+            v = struct.pack("<3f", x, y, z) + bytes((127, 254, 127, 0)) + bytes((254, 127, 127, 0))
+            v += half(i * 8.0) + half(j * 8.0) + half(0.5) + half(0.5) + half(0.5) + half(0.5)
+            vb += lp2_vertex(v, vf)
+            P.append((x, y, z))
+    idx = []
+    for j in range(div):
+        for i in range(div):
+            a, b, c, d = j * (div + 1) + i, j * (div + 1) + i + 1, (j + 1) * (div + 1) + i, (j + 1) * (div + 1) + i + 1
+            idx += [a, c, b, b, c, d]                    # counter-clockwise seen from above (normal +y)
+    if tri_winding_score({k: p for k, p in enumerate(P)}, {k: (0.0, 1.0, 0.0) for k in range(len(P))},
+                         [tuple(idx[k:k + 3]) for k in range(0, len(idx), 3)]) < 0.5:
+        idx = [v for k in range(0, len(idx), 3) for v in (idx[k], idx[k + 2], idx[k + 1])]
+    mn, mx, sph = model_bounds(P)
+    out.groups = [struct.pack("<IIII4f", 0, 0, 0xCDCDCDCD, 0xCDCDCDCD, *sph)]
+    out.vb = bytes(vb)
+    n = len(P)
+    out.meshes = [dict(mask=0xFDF7, vcount=n, packed=0 | (0 << 12) | (0xFF << 24), b8=1, order=0, stride=stride,
+                       prim=3, vstart=0, voff=0, vfmt=vf, istart=0, icount=len(idx), ibase=0, nbox=1, batch=0,
+                       imin=0, imax=n - 1, ptr=0)]
+    out.indices = idx
+    out.boxes = [bounds_record(P)]
+    out.bmin, out.bmax, out.sphere = mn + (0.0,), mx + (0.0,), sph
+    out.lod = (1000, 3000, 0, 0)
+    return out.encode()
+
+
 # ------------------------------------------------------------------ self-test
 def _iter_models(paths):
     for p in paths:
