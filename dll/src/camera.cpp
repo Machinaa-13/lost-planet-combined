@@ -4,21 +4,37 @@
 //     bool blend(uCamera* cam, float defaultFov)  -> writes the blended FOV to cam->mFov (+0x30) and keeps
 //     defaultFov / current as the zoom ratio.
 // LPC.ini [Camera] FOV > 0 scales the blended result by FOV / defaultFov, so zoom and aim transitions still work.
+// The blend reads cam->mFov back as its starting point during aim transitions, so the scaled value must never reach
+// it: we hand it the game's own unscaled FOV first (2026-10-31: without this, aiming compounded x65/45 per frame
+// to inf, then NaN, and the screen went black).
 // The VS (Vital Suit) camera goes through the same uCtrlCamera; a separate VS value needs the ride state (later).
 #include "lpc.h"
+#include <cmath>
 
 using Blend_t = int(__fastcall*)(void* self, void* edx, BYTE* cam, float defaultFov);
 static Blend_t oBlend;
 static volatile LONG g_loggedOnce;
+static BYTE* g_lastCam;
+static float g_raw, g_scaled;  // the game's FOV and what we wrote over it, last frame
 
 static int __fastcall hkBlend(void* self, void* edx, BYTE* cam, float def) {
+    float* fov = cam ? (float*)(cam + 0x30) : nullptr;
+    if (fov && cam == g_lastCam && *fov == g_scaled) *fov = g_raw;  // our write is still there: undo it
     int r = oBlend(self, edx, cam, def);
-    if (r && cam) {
-        float* fov = (float*)(cam + 0x30);
+    if (r && fov) {
         float* aspect = (float*)(cam + 0x2C);
         if (InterlockedExchange(&g_loggedOnce, 1) == 0)
             Log("camera: gameplay FOV blend, game default %.3f, current %.3f, aspect %.4f; LPC FOV %.2f", def, *fov, *aspect, g_cfg.fov);
-        if (g_cfg.fov > 0.f && def > 0.001f) *fov *= g_cfg.fov / def;
+        float raw = *fov;
+        if (g_cfg.fov > 0.f && def > 0.001f && std::isfinite(raw) && raw > 0.f) {
+            float s = raw * (g_cfg.fov / def);
+            if (std::isfinite(s) && s < 170.f) {
+                *fov = s;
+                g_lastCam = cam; g_raw = raw; g_scaled = s;
+                return r;
+            }
+        }
+        g_lastCam = nullptr;
     }
     return r;
 }
