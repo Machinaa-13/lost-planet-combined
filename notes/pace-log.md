@@ -50,3 +50,13 @@ Chris asked to see how estimates hold up. Times are wall-clock from go-ahead to 
 | Work | Estimate | Actual | Notes |
 |---|---|---|---|
 | LP1 OSF → LP2 OSF writer, AreaSet, unit archive, manifest; all 37 stages | writer 0.5 day + resource loading 0.5 day | ~25 min | `lp1-port\lp1_osf.py`; not tested in game yet; route nodes not done |
+
+## LP1 look / brightness QA (Lumen), 2026-10-31
+
+| Work | Estimate | Actual | Notes |
+|---|---|---|---|
+| Shots vs LP1 frames: crops, pixel stats | 30 min | ~15 min | `scratch\lumen\stats.py` |
+| LP1 post chain decoded (LevelCorrect, ToneMap, bloom shaders + CPU) and LP2 1-08 Filter (colour-correct matrices, curves) | 2 h | ~45 min | DXBC disassembly of LP1 `shader10.arc` in place; Ghidra LP1/LP2 read-only |
+| LP1 material shader: lightmap x `_OM` occlusion x LightMapScale; constant offsets | 1-2 h | ~40 min | confirms the bake job06-B deferred, with the roles of `_SM`/`_OM` sorted out |
+| A/B variants (Filter, materials, `_OM` re-bake for s104/s102, Efc) + batch scripts | 1 h | ~40 min | in-game captures not done: game busy all session |
+| `notes\lp1-look.md` | 30 min | ~20 min | |

@@ -24,6 +24,8 @@ struct Settings {
     bool quickTurnMK = false;      // QuickTurnMouseKeyboard
     bool quickTurnPad = true;      // QuickTurnController
     float quickTurnTime = 0.f;     // QuickTurnTime: seconds per quick turn, 0 = the game's (5 game frames)
+    bool swapWhileMoving = true;   // SwapWhileMoving: keep your momentum through weapon / T-ENG swaps (swapmove.cpp)
+    bool swapUpperBody = false;    // SwapUpperBody: experimental gun swap on the upper body (not working yet)
     bool diagnostics = true;       // Diagnostics: time base, sight parameters, measured feel in LPC.log
 };
 extern Settings g_set;
@@ -32,6 +34,7 @@ void LoadSettings();
 void MouseInstall();      // mouse.cpp
 void QuickTurnInstall();  // quickturn.cpp
 void BlurInstall();       // blur.cpp
+void SwapMoveInstall();   // swapmove.cpp (per-frame part: SwapMoveFrame in lpc.h)
 
 // ---- game addresses (LP2DX11.exe 2010-08-03, unwrapped)
 constexpr uintptr_t kSightUpdate = 0x008ED960;     // uCtrlCamera::SightControl update, __thiscall, 7 args, RET 0x1C

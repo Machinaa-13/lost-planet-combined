@@ -61,6 +61,7 @@ struct PartyMember { char name[32]; float pos[3]; bool you; };
 void PartyInstall();              // party.cpp: [Coop] PartnerCatchUp
 void PartyFrame(void* ctrlCamera);  // called from the camera update hook (rebuild.cpp)
 int PartyRead(PartyMember* out, int max);  // you and the AI partners (sPlanetUnit line PL_CHAR)
+void SwapMoveFrame(void* ctrlCamera);  // feel\swapmove.cpp: keep momentum through weapon swaps (camera update)
 const char* CurrentScene();       // intro.cpp: class name of the current scene
 const char* CurrentArea();        // intro.cpp: same, but aEvent cutscenes keep the scene they play in
 struct IDXGISwapChain;

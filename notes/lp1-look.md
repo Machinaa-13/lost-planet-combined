@@ -1,0 +1,198 @@
+# LP1 stages: why they look brighter and flatter than LP1 (Lumen, 2026-10-31)
+
+For Whiteout (scenery and environment converters). The causes below are ranked by how much each one hurts the look. The evidence for each comes from LP1's own shaders and code, LP1's data, and pixel statistics.
+
+**In-game A/B status:** every A/B table is built and ready, but none has been captured yet. The game was busy (Chris, then main's weapon-swap test) for the whole session. I never started the game and never changed `LPC.ini`. The tables are listed in §8 with a one-command batch, so the captures take about 10 minutes of game time.
+
+Scripts are in `work\scratch\lumen\` (see `README.txt` there). Decompiled snippets stay in scratch only.
+
+## Short answer
+
+Our LP1 stages are brighter than LP1 for three stacked reasons:
+
+1. **A whole multiply of LP1's lighting is missing.** LP1 multiplies every lightmap by an ambient-occlusion map, the `_OM` in material slot 8. We drop it. In the town stages (s102, s104, s105) it makes LP1 2–3× darker than ours on most surfaces.
+2. **The lightmap bake clips at 1.0.** About 11 % of the s102/s104 lightmap texels clip, so sunlit snow and walls come out as flat white.
+3. **We keep LP2 1-08's own colour grade and drop LP1's.** LP2's grade lifts the midtones (and its bloom is tinted blue). LP1's grade is a levels filter with gamma 0.5–0.65 that crushes the midtones toward a dark, blue, contrasty look.
+
+On top of these, the a601 material template adds about 20 % (lightmap scale 1.2 against LP1's per-material 1.0).
+
+## Evidence files
+
+| What | Our shot | LP1 reference |
+|---|---|---|
+| s102: flat white slab above the arch, blue glow cloud | `work\scratch\shots\chris_bright_full.png`, crop `work\scratch\lumen\c_slab.png`, `c_bright_mid.png` | `work\scratch\thermal\ref\demo\demo_010010.bmp`–`demo_015015.bmp` (Mission 2 city, low confidence on the exact place) |
+| s104: blown-out snow, hard blue shadows | `chris_look4_full.png`, `chris_look3_full.png` | `ref\demo\demo_002502.bmp`, `demo_005005.bmp`, `demo_007507.bmp` (s104) |
+| snow plains / cliffs | `chris_look5_full.png`, `chris_look6_full.png` | `ref\tm2\*` (s131), sheets `ref\sheets\tm2_0*.png` |
+
+Pixel statistics are in `work\scratch\lumen\stats_ref_vs_chris.txt`: the central 16:9 of our shots against LP1 frames, all at 640×360.
+- **Our bright shots:** p5 = 2–9, p95 = 251–253, 5–6 % of pixels clipped (`chris_bright`, `chris_look4`).
+- **LP1 s104 / city frames:** p5 = 40–58 (lifted, hazy blacks), p95 = 120–219, about 0.1 % clipped.
+- **LP1 is bluer in s104:** B−R = 78–83 there against our 44–57.
+- LP1's snow plains (tm2/tm3) do clip in sky glare. The global numbers depend on the scene, so the in-game same-view A/B is still needed to confirm the size of each fix.
+
+## 1. LP1's lightmap occlusion map (`_OM`) is dropped: the biggest single cause
+
+**What LP1 does** (LP1 `shader10.arc` → `XfMaterialStandard`, read in place; disassembly with `bfxdis.py`, blobs `0x1a297c` and `0x1fc68c`):
+
+```
+light = LM.rgb * LM.a * gXfLightMapScale * lerp(1, AO.r * v.w, gXfDetailFactor.w)   // AO sampled with the LIGHTMAP uv
+color = albedo * gXfBaseMapScale * light + cube * mask * fresnel * AO * ShadowMap ; fog ; * 0.5 (HDR encode)
+```
+
+**Where the constants come from** (LP1 `FUN_00459110`, material = the 0xA0 file record; handle globals in brackets):
+- `gXfDetailFactor` [`0x00D47F10`] = mat +0x60. Its `.w` is mat **+0x6C**: 0.9 typical, 0.5 / 0.75 / 1.0 on some materials.
+- `gXfLightMapScale` [`0x00D47DA4`] = mat **+0x50..+0x58**.
+- `gXfFresnelFactor` [`0x00D47D6C`] = mat +0x40.
+
+**Which texture is which:**
+- Slot 3 → `XfSamplerLightMap` [`0x00D47E78`].
+- Slot 4 (`_SM`) → `XfSamplerShadowMap` [`0x00D47D64`]. The shader uses it only to mask the cube reflection, so dropping it is harmless now that the cube is black.
+- The AmbientOcc sampler [`0x00D47DAC`] is bound in the scenery draw path `FUN_00636A70` from a runtime field (+0xF0), with a white default when there is none.
+
+**`_OM` = AO is inferred, not traced field by field**, from three things:
+- every `_OM` has exactly the size of its paired `_LM` (e.g. `s104-25_LM` / `s104-25_LOD0_OM`, both 1024²);
+- the `LOD0_OM` naming;
+- the stages that have **no** `_OM` (s112, s113) are exactly the ones that were judged right at lightmap gain 1.0.
+
+**How much darker LP1 is because of it** (`work\scratch\lumen\omstages.txt`; material-weighted mean of lerp(1, mean(OM), w)):
+
+| Factor | Stages |
+|---|---|
+| 0.46–0.51 | s501, s502, s622 |
+| 0.56–0.63 | s104, s105, s121, s141, s223, s611, s621 |
+| 0.69–0.79 | s102, s106, s123, s124, s401, s402, s411, s412, s413, s601, s602, s603, s612 |
+| 0.86–0.92 | s111, s131, s201, s202, s204, s205, s211 |
+| 1.00 (no `_OM`) | s112, s113, s132, s151, s222, s224 |
+
+Single surfaces drop to 0.13–0.35. For example, s104's warehouse `Ukouzyou_00/01` lightmaps get ×0.35 and `zimen2` ×0.75.
+
+**Fix (Whiteout, `stage_mod.bake_all` / `bake_lightmap`):** bake the occlusion into the lightmap.
+- Formula: `LM' = LM.rgb × LM.a × range × (1 + w × (OM.r − 1))`, with `w` = material +0x6C. When several materials share a lightmap, use the most common `w`.
+- Apply it **before** the clamp.
+- Resample the `_OM` when its size differs (rare).
+- Prototype: `work\scratch\lumen\bake_om.py`, already run for s104 (37 lightmaps) and s102 (62 lightmaps). Output: `lpc\lumen\<stage>\lm\`.
+- This replaces the deferred "`_SM`/`_OM` bake" in job06-B. That note had the roles backwards: `_OM` darkens the lightmap; `_SM` only masks reflections.
+- It likely also covers s106's open "overexposed band" (s106 factor 0.78, minimum 0.13).
+
+## 2. The lightmap bake clips at 1.0: flat white snow and walls
+
+`work\scratch\lumen\clipstat.py` (inline run, numbers below):
+
+| Stage | Lightmap texels > 1.0 | Light lost to the clamp |
+|---|---|---|
+| s104 | 10.8 % (p99 1.43) | 5.2 % |
+| s102 | 11.2 % | 5.8 % |
+| s106 | 7.4 % (p99 1.51) | 5.6 % |
+| s131 | 5.5 % | 1.2 % |
+
+Those are exactly the sunlit tops and walls, which come out as uniform 255 and then go through ×1.2 (template) and LP2's grade. That gives the "flat white slab" look: `c_slab.png` is an icy wall with almost no texture contrast left.
+
+**Fix:**
+- §1 alone brings most of these texels under 1.0.
+- For the rest, bake at half scale and double the material's lightmap scale (§3), so DXT1 keeps headroom up to 2.0. This needs one in-game check that LP2's +0x50 really multiplies the lightmap (A/B `alb` in §8).
+
+## 3. Material constants come from a601, not from LP1
+
+`work\scratch\lumen\lp1matconst.py`: from +0x48 on, the LP1 and LP2 0xA0 material records line up word for word (16.0, x, s, s, s, 0, 0.5, 10.0, 0, y, 1.0…). `lp1_mod` writes `_TPL_TAIL` for every material.
+
+| Offset | LP2 template | LP1 | LP1 meaning |
+|---|---|---|---|
+| +0x50..+0x58 | 1.2, 1.2, 1.2 | per material: mostly 1.0; s104 1.35 ×13; s102 1.15 / 0.89; s201 0.49–0.6; s602 1.4; s612 1.3; s132/s151 1.99 / 4.96 | `gXfLightMapScale` |
+| +0x4C | 0.8 | 1.0–1.25 | env-map factor (`gXfFresnelFactor.w`) |
+| +0x6C | 0.5 | 0.9 | AO blend (§1) |
+
+So every converted surface gets about +20 % over LP1, and LP1's per-material balance is lost. In s201 we are about 2× too bright on 46 of 51 materials. In s132/s151 a few emissive-like materials are 2–4× too dark.
+
+**Fix (`lp1_mod.convert`):** copy LP1's +0x50..+0x58 into the LP2 material instead of `_TPL_TAIL`'s 1.2. Also copy +0x6C, only if §1's bake is not done.
+- **Caveat:** whether LP2's shader reads +0x50 as lightmap scale or as albedo scale isn't proven. Either way it multiplies the lit colour, so copying LP1's value is right.
+- Prototype: `work\scratch\lumen\matpatch.py` patches converted `.mod` copies (`alb` = +0x50..58; `lp1c` = +0x4C..+0x6C) for s104 and s102.
+
+## 4. Colour grade: LP2 1-08's grade is kept, LP1's levels filter is not converted
+
+**LP1** (per mission pack, `s<area>env`; `work\scratch\lumen\lp1post.txt`, every pack):
+- `uLevelCorrectFilter` shader (XfFilter blob `0x3edb4`): `out = saturate((c−inB)/(inW−inB) × (outW−outB) + outB) ^ (1/gamma)`, in 0–255 units.
+- The CPU side (`0x00582CF0`) passes 1/gamma.
+- s100 (Mission 2: s102, s105, s106): gamma 0.5 / 0.6 / 0.65, in white 120, out white 140. That is a gain of 1.17, then x^2.0 (R), x^1.67 (G), x^1.54 (B): a mid-grey of 0.5 becomes (0.34, 0.41, 0.44). Darker, contrastier and bluer.
+- Other packs: gamma 0.43–0.7 everywhere except s610 (1.0 → 0.83). Several lift the blacks (out black 20–40), which matches the hazy p5 = 40–58 of the LP1 frames.
+- `env_mod` reads only `ToneMapFilter`, and only for the report.
+
+**What we keep instead** (LP2 `aArea_1_08_Filter_windows`, dumped with `sdldump.py`):
+- `uPlanetColorCorrectFilter` hermite tone curves (`MtHermiteCurve` x[8], y[8]; `uColorCorrectFilter::vfunc_09` `0x00479800` loads 8 points). They pull red down and push blue up.
+- Corrector type 2: contrast ×1.1 around 0.5 (`0x00472340`, factor × 2).
+- Corrector type 4: saturation ×0.83–0.86.
+- `uToneMapControl` `mAdjustCurve` lifts the midtones (0.22→0.30, 0.68→0.86).
+- Net: LP2 lifts where LP1 crushes.
+
+**Fix (`env_mod.patch_filter`):**
+- Write LP1's levels into the colour-correct tone curves R/G/B: 8 points, x = i/7, y = the LP1 formula at the stage's env frame.
+- Set `mAdjustCurve` to identity and the two correctors' `mEnable` to 0.
+- Prototype: `work\scratch\lumen\mkvariants.py` (`lp1lv`; the curve values are printed in its output).
+- **Open point:** whether LP2 applies the tone curves before or after its own tone mapping in display space. The A/B shows it. If the result is too dark, drop the gamma part and keep only the gain.
+- Per-zone filter changes (AreaHit "FILETR" frames) come with the mission-flow work.
+
+## 5. Bloom is blue-tinted and on LP2's thresholds
+
+- **LP2 1-08 `uBloomFilter`:** `mBloomColor` (0.73, 0.86, 0.98), threshold 1.5 → 2.0 (keyed), dispersion 8.
+- **LP1:** bloom colour white, `BloomScale` 1–1.2 (5 on some keys), threshold 0.8 (s100) to 2.
+- Every bright thing therefore gets a cyan halo in our build. That fits the "very bright blue glow cloud" in `chris_bright_full.png` (`c_bright_mid.png`).
+- **Fix (`env_mod`):** `mBloomColor` = (1, 1, 1) × LP1 `BloomScale` (clamped to about 1.2). Keep LP2's threshold until the A/B (`nobloom`) shows how much of the cloud is bloom.
+
+## 6. The blue glow cloud (s102): candidates, not confirmed
+
+It sits mid-street at ground level, with small orange objects next to it (`c_bright_mid.png`). Candidates:
+
+| # | Candidate | Test |
+|---|---|---|
+| a | An LP1 object or enemy effect from Thermal's new `ObjSet_lp1` (Akrid / uOm86xx debris), drawn with LP2 effect intensity under the effect hemisphere | — |
+| b | (a) amplified by the blue bloom (§5) | `nobloom` |
+| c | 1-08's Efc object `000_00` = `effect\efl_RT_DEMO\rt_a901\rt_a901_b_000_00`, an LP2 cutscene effect with no position fields that every LP1 stage still carries (`env_mod.patch_effect` drops only the `efl_SCR` weather) | `nort` |
+
+**Fix (`env_mod.patch_effect`):** drop `000_00` regardless of the A/B result. It is 1-08 story content.
+
+## 7. Smaller items
+
+- **Exposure:** LP1 is Reinhard with key = middleGray / avgLum (`mMiddleGray` 0.2–0.6, limits 0.12–1.25; XfFilter blobs `0x473f4`, `0x50b44`). LP2 is type 1 with its own curve, middle grey 0.35–0.385. They aren't directly comparable; the `lp1lv_mg` A/B tests LP1's middle grey literally. If the result is still off after §1–§4, it needs a DLL look at `uToneMapControl::vfunc_06` (`0x0047D640`) / `vfunc_14` (`0x0047DCD0`).
+- **Sky-in-scenery rule:** checked, not the slab. s102 has only one unlit-sky material (`s102_2` mat 0, `K_BM-05`, the 389k dome). `skymats.py`.
+- **Object lighting `--light-scale 1.5`:** revisit after §1–§4. It was tuned against the over-bright scenery.
+
+## 8. Ready A/B tables (in-game step still to do)
+
+All tables are under `game\LP2\nativePC\lpc\lumen\`. Each one puts its overrides first, then the stage's `redirect_env_full_<stage>.txt` (first match wins).
+
+| Variant | s104 | s102 | s131 / s111 | What it changes |
+|---|---|---|---|---|
+| `base` | ✓ | ✓ | ✓ | today's build |
+| `nobloom` | ✓ | ✓ | ✓ | bloom threshold 1000 |
+| `nograde` | ✓ | ✓ | ✓ | LP2 tone curves, correctors and adjust curve off |
+| `lp1lv` | ✓ | ✓ | ✓ | LP1 levels in the tone curves (§4) |
+| `lp1lv_nobloom` | ✓ | ✓ | ✓ | `lp1lv` + bloom off |
+| `lp1lv_mg` | ✓ | ✓ | ✓ | `lp1lv` + LP1 middle grey |
+| `om` | ✓ | ✓ | | lightmaps with `_OM` baked (§1) |
+| `alb` / `lp1c` | ✓ | ✓ | | LP1 material constants (§3) |
+| `om_alb`, `om_lv`, `om_alb_lv` | ✓ | ✓ | | combinations |
+| `nort` | ✓ | ✓ | | no `rt_a901` effect (§6) |
+
+**Run, only after main says the game is free** (resumable; leaves the game closed and Redirect restored to `lpc\redirect_env_full_s104.txt`):
+
+```
+powershell -ExecutionPolicy Bypass -File work\scratch\lumen\batch.ps1 -stage s104 -variants base,nobloom,nograde,lp1lv,om,om_alb,om_alb_lv,lp1lv_mg
+```
+
+Then the same for s102 with `base,nobloom,nort,om_alb_lv`. Compare with:
+
+```
+work\scratch\lumen\sbs.ps1 -out <png> -cols 2 <shots>
+work\scratch\lumen\tobmp.ps1 + stats.py
+```
+
+against `demo_00*` (s104). For a same-view match, s104 capture #6 in `lp1-visual-qa.md` §5 can be flown with F5 from the spawn (1849, −17440, 7402); there is no teleport helper, and I made no DLL change.
+
+## 9. Proposed order for Whiteout
+
+1. Bake `_OM` into the lightmaps, before the clamp (§1).
+2. Copy LP1's +0x50..58 into the material (§3).
+3. LP1 levels into the colour-correct tone curves; LP2's adjust curve and correctors off (§4).
+4. White bloom colour; drop 1-08's `rt_a901` effect (§5, §6).
+5. Re-tune `--light-scale` and s106's `--lm-gain` only after 1–4.
+
+The DLL is needed only if the exposure stays off after 1–4 (§7).

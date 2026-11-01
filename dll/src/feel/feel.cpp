@@ -44,6 +44,8 @@ void LoadSettings() {
     s.quickTurnPad = Flag(L"Feel", L"QuickTurnController", s.quickTurnPad);
     s.quickTurnTime = Num(L"Feel", L"QuickTurnTime", s.quickTurnTime);
     s.diagnostics = Flag(L"Feel", L"Diagnostics", s.diagnostics);
+    s.swapWhileMoving = Flag(L"Feel", L"SwapWhileMoving", s.swapWhileMoving);
+    s.swapUpperBody = Flag(L"Feel", L"SwapUpperBody", s.swapUpperBody);
     if (s.sensFoot <= 0.f) s.sensFoot = 0.05f;
     if (s.sensAim <= 0.f) s.sensAim = s.sensFoot;
     if (s.sensVS <= 0.f) s.sensVS = s.sensFoot;
@@ -79,4 +81,5 @@ void FeelInstall() {
     feel::MouseInstall();
     feel::QuickTurnInstall();
     feel::BlurInstall();
+    feel::SwapMoveInstall();
 }
