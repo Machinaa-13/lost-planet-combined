@@ -27,6 +27,26 @@ What he wants, in his own earlier words: "rewrite it so that both games can run 
 
 After hearing how the hybrid works (a launcher starts his own LP2 exe with our DLL, and our code replaces systems one by one), **Chris: "screw the rewrite, I guess WC was right"**. The plan is now **"own what we change"**, the way WC proposed it. The full standalone rewrite is no longer a goal. We keep owning systems where we need to change them (LP1 maps and cutscenes, networking, UI, camera, input) and leave the rest running as Capcom's code. Writing new code cleanly (own data structures, clean interfaces) still applies, because it's cheaper to maintain.
 
+## Update, 2026-10-31: rewrite track (from Chris's chat with WC)
+
+After hearing about Jolt as a Havok replacement, Chris was back on board ("oh fuck ya then"). WC put a **rewrite track** into the design doc:
+- It runs in the background, next to the feature work.
+- **Once Steam co-op works, one measured overnight run decides** whether to go all the way: native 64-bit, the new renderer, **Jolt instead of Havok**, and our own UI instead of Scaleform.
+- V1 stays hybrid until then.
+
+**Facts from job 05 that WC asked to confirm** (`lp1-map-test.md` §10, `lp1-map-test-job05-A.md`):
+- **Walking does not use Havok.** The character controller is `cScrAdj` (`uCharacter` +0xE00), and it queries only LP2's own SBC collision (`sCollision`). Characters just push their own Havok body into the world, so physics objects bump into them.
+- **Havok handles:** projectiles like grenades (`uShell01`: `hkpRigidBody` at +0xB50, no SBC fallback), ragdolls, debris and props. All of these collide only with the area Havok world from ScrList mType 15.
+- **Not yet checked:** how Vital Suits move. Havok vehicle classes exist in the exe; whether VS locomotion uses them or `cScrAdj` is a question for the rewrite-track sizing.
+- So a Jolt swap is contained (projectiles, ragdolls, debris, props, maybe VS), not core character movement.
+
+**Job 06 as WC described it to Chris** (prompt not written yet):
+- Steam networking (main track)
+- mouse and camera feel: raw input, blur off, the turn shake, the quick-turn fix, the reticle setting
+- the 4 GB memory flag check
+- more LP1 stages (side track)
+- the start of the rewrite track
+
 ## What this changes right now
 
 Nothing in job 05: the SBC/MOD writers and the Steamworks plan are needed on either path. Possible additions for WC to schedule:
