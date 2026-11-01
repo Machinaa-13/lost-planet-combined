@@ -55,6 +55,7 @@ int DevSpeedLevel();
 void DevSetSpeedLevel(int level);
 bool DevPosition(float out[3]);   // player position from the last camera update; false outside gameplay
 const char* CurrentScene();       // intro.cpp: class name of the current scene
+const char* CurrentArea();        // intro.cpp: same, but aEvent cutscenes keep the scene they play in
 struct IDXGISwapChain;
 void OverlayAttach(IDXGISwapChain* sc);  // overlay.cpp: F1 developer overlay, hooked on Present
 void OverlayWrapDirectInput(void* di);   // overlay.cpp: learns the game's mouse/keyboard devices

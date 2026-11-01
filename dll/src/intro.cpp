@@ -19,11 +19,16 @@ static const char* DtiName(BYTE* dti) {
 }
 
 static char g_scene[64] = "(start-up)";
+static char g_area[64] = "(start-up)";  // like g_scene, but an aEvent cutscene keeps the area it plays in
 const char* CurrentScene() { return g_scene; }
+const char* CurrentArea() { return g_area; }
 
 static void __fastcall hkChangeScene(void* self, void* edx, BYTE* dti) {
     Log("scene: %s", DtiName(dti));
-    if (const char* n = DtiName(dti)) strncpy_s(g_scene, n, _TRUNCATE);
+    if (const char* n = DtiName(dti)) {
+        strncpy_s(g_scene, n, _TRUNCATE);
+        if (strcmp(n, "aEvent") != 0) strncpy_s(g_area, n, _TRUNCATE);  // the area loads its schedulers during aEvent
+    }
     oChangeScene(self, edx, dti);
 }
 
