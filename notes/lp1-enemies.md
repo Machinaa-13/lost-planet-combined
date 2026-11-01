@@ -343,3 +343,29 @@ The ScrList paths are unchanged; only `ObjSet_lp1.osf` and `lp1_units.arc` were 
 
   Cars and props stay where LP1 put them.
 - **Correction to §13:** the 250 "lifted" figure was summed from the program's console output, which shows only 10 log lines per stage, so it undercounts the `all` mode.
+
+## 15. Follow-up 5: the s104 car still looks "transparent" (snow-white body)
+
+Comparison image: `work\scratch\thermal\car\car_compare.png` (single textures in the same folder; decoder `work\lp1-port\qa_tex_png.py`).
+- top left: LP1 `om8607_BM-00` (s104's pack)
+- top right: LP2 autoArc `om8607_BM-00`
+- middle left: LP1 `om8607_BM-01` (only in the volcano pack m80_s400)
+- middle right: LP2 `om865c_BM-00`
+- bottom: LP1 `om8607_MM-00`
+
+My software renderer can't draw the skinned car models (different vertex formats), so the comparison is texture by texture.
+
+1. **LP2 has no snowy-vs-rusty kind for this car.** All 23 of LP2's own uOm8607 placements are kind 1, and the class has a single texture. Its areas are 1-01, 1-03, 1-05, 1-06, **1-08 (4 in its own event set)**, 1-09, 1-10, 1-14, 2-01, 4-03 and 4-10. The only variant is the separate class **uOm865c**: the same mesh with its own half-resolution texture that has no snow strips. LP2 places it once, in 2-13.
+2. **LP1's s104 car uses the same texture LP2 uses.** It's rusty olive panels with snow only on the top edges (top-left vs top-right in the image: identical). LP1's second variant `BM-01` (no snow edges = LP2's om865c) only exists in the volcano pack.
+   - **So the white body doesn't come from texture choice.** The mesh is the same car too (identical bounding box).
+   - **Difference 1, the mask (`_MM`).** LP1 ships a real 256×128 mask for the car (bottom of the image). LP2 ships a flat-white 8×8 placeholder, as it does for 610 of its 833 object masks.
+   - **Difference 2, the model.** LP2's model has 13 bones and 2 materials; LP1's has 25 bones and 3 materials.
+3. **What makes it white is still unknown.** Not the snow-area flag: `sGameManager.mIsSnowArea` (+0x2EE) is only read for footstep/effect variants (`0x00C6D7A0`, `0x009B8690`) and character setup, not rendering. Two candidates remain:
+   - (a) LP2's object shader paints up-facing surfaces with snow wherever the mask allows, and LP2's flat-white mask allows it everywhere;
+   - (b) the body texture isn't bound and a white default is drawn.
+
+   **One test separates them** (no data change): load s104 with `redirect_s104_walk_keep_notrig_hk_nav_lp2obj_visible.txt`. That recipe keeps 1-08's own four uOm8607 cars (LP2's records, LP2 positions). If they also look white under LP1's environment, it's (a), a shader/environment effect. If they look rusty, it's something about our records or placement.
+4. **Options, cheapest first** (none applied; nothing re-staged):
+   - **Remap uOm8607 → uOm865c** (same car, no-snow texture; one table line in `REMAP`, re-stage ~5 min). This only helps if the cause is the texture binding. Under (a) the half-res rust will be painted white too.
+   - **Ship LP1's own mask:** convert LP1 `om8607_MM-00` with `lp1_tex`, plus one texture redirect line for `model\om\om8607\om8607_MM-00` in the stage table. That's about 30 min. If (a) is right, snow then only sits where LP1's mask is white (the top edges), which is LP1's look.
+   - **Ship LP1's whole car model through `lp1_units.arc`: not recommended.** It needs a skinned-model MOD converter (Whiteout's converter handles static scenery only), which is days of work, and the texture is the same anyway.

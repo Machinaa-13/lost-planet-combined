@@ -103,3 +103,13 @@ Chris asked to see how estimates hold up. Times are wall-clock from go-ahead to 
 | Combined total, calendar, milestones, calibration thresholds, write-up | 2 h | ~5 min | total ~4,700 / ~9,000 / ~15,300 h + ~60–110 sessions; `notes\rewrite\summary.md` write was refused for the teammate (harness rule), content handed back to the main session |
 | **Total** | **~4.5 h** | **~12 min** (09:23 → ~09:35) | analysis only, no code; game not started |
 | 2026-11-01: A/B read-out (tonal bands vs Colonies footage), _OM re-check (all lightmap variants + VS: v1.w = tangent.w ~ 1), green-character hypothesis, parked note | 1 h | ~25 min | parked: Chris chose no filters |
+
+## LMT reader/writer + upper-body swap motions (Kinesis), 2026-11-01
+
+| Work | Estimate | Actual | Notes |
+|---|---|---|---|
+| Find the player's motion files, bank scheme, layer/blend mechanism (~30 decompiles, private Ghidra copy) | 2 h | ~12 min | hypothesis confirmed; Capcom's own upper-body swap 0x99C found (vfunc_567/568) |
+| LMT v0x38 reader/writer (`work\motion\lmt.py`), byte round trip of all 12 hmf8 banks + 2,689 game LMTs | 3 h | ~10 min | 2,673/2,689 exact; 16 carry unreferenced dead blocks |
+| Generator (`work\motion\upper_body.py`), 4 new motions 0x1F6-0x1F9 + redirect table | 1 h | ~5 min | |
+| Speed question (30 fps frames, cancel window at frame 20), T-ENG step slots, `notes\motion.md` | 1 h | ~8 min | |
+| **Total** | **~7 h** | **~35 min** (~10:05 → ~10:40) | game not started |

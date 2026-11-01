@@ -69,7 +69,13 @@ static double g_swapStart;
 static void LayerMotion(BYTE* s, int layer, int motion, float start, int flags) {
     ((LayerMot_t)(*(void***)s)[0x390 / 4])(s, layer, motion, kBlend, start, *(float*)(s + kBaseMotSpd), flags);
 }
-static int SwapMotion(BYTE* s) { return (*(uint32_t*)(s + kStatus) & 0x200) ? 0x1E4 : 0x146; }
+// Capcom's own upper-body gun swap: motion 0x99C (bank 9 of motion\hm\hmf8, bones 8-21 only, the same pose as the
+// full-body 0x146 within 0.16 degrees), played by uHuman::vfunc_567/568 on layer 4 when mUCharFlag2 & 0x10000.
+// The full-body 0x146 pinned the legs and root on layer 4 (it has leg and root tracks; Kinesis, notes\motion.md).
+// The game ends its swap at frame 20 (0x146's cancel events start there; 0x99C has none), i.e. 0.67 s.
+constexpr int kSwapUpper = 0x99C;
+constexpr float kSwapEnd = 20.f;
+static int SwapMotion(BYTE*) { return kSwapUpper; }
 static BYTE* Layer(BYTE* s, int l) { return s + kMotion + l * 0x100; }
 static BYTE* Wp(BYTE* s, unsigned slot) { return *(BYTE**)(s + kWp0 + (slot & 0xFF) * 4); }
 
@@ -105,7 +111,7 @@ static unsigned __fastcall hkStartSwap(BYTE* think, void* edx, BYTE* u, unsigned
     g_swapPhase = 1;
     g_swapStart = Now();
     g_swapLogT = -1.0;
-    if (g_set.swapUpperAnim) LayerMotion(u, 4, SwapMotion(u), 0.f, 0);
+    if (g_set.swapUpperAnim) LayerMotion(u, 4, SwapMotion(u), 0.f, 4);  // attr 4: play once
     DWORD off = 0;
     const char* sym = SymbolNear((DWORD)(uintptr_t)_ReturnAddress(), &off);
     Log("feel: swap on the upper body (motion %#x, from slot %u, started by %s+%#lx)", SwapMotion(u), from & 0xFF,
@@ -133,14 +139,11 @@ static void SwapUpperFrame(BYTE* m) {  // camera update, main thread
         return;
     }
     if (g_swapPhase == 1) {
-        if (*(float*)(Layer(m, 4) + 0x18) >= kHalf || t > 0.6) {
+        if (*(float*)(Layer(m, 4) + 0x18) >= kHalf || t > 0.3) {  // put away: attach the stowed gun, keep playing
             AttachStowed(m);
-            LayerMotion(m, 4, SwapMotion(m), kHalf, 4);
             g_swapPhase = 2;
         }
-    } else if (g_swapPhase == 2) {
-        g_swapPhase = 3;  // layer 4's "finished" flag still belongs to the put-away this update
-    } else if ((*(Layer(m, 4) + 8) & 1) || t > 2.0) {
+    } else if (*(float*)(Layer(m, 4) + 0x18) >= kSwapEnd || (*(Layer(m, 4) + 8) & 1) || t > 1.0) {
         LayerMotion(m, 4, 0xFFFF, 0.f, 0);
         Log("feel: swap on the upper body done in %.2f s", t);
         g_swapEnd = Now();

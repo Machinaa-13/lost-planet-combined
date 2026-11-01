@@ -492,6 +492,42 @@ def fog_sky_tex(colour):
     return tex_solid(19, 1, struct.pack("<HHI", c, c, 0))
 
 
+def alpha_profile(lp2_tex):
+    """(soft, opaque) shares of an LP2 BC3 texture's top-mip alpha (soft = 16..239); None for BC1."""
+    import lp1_tex
+    h = lp1_tex.parse_lp2(lp2_tex)
+    if h["format"] in (19, 20, 25, 26, 30, 41):
+        return None
+    off = struct.unpack_from("<I", lp2_tex, 0x14)[0]
+    n = max(1, h["w"] // 4) * max(1, h["h"] // 4)
+    soft = opaque = tot = 0
+    for k in range(0, n, max(1, n // 3000)):
+        for _, a in _dxt5_block(lp2_tex[off + 16 * k: off + 16 * k + 16]):
+            tot += 1
+            soft += 16 <= a < 240
+            opaque += a >= 240
+    return soft / tot, opaque / tot
+
+
+def alpha_am_tex(lp2_tex):
+    """BC3 base map -> LP2 alpha-mask layer texture (format 25 BC1, group 1 like LP2's _AM): grey = base map alpha."""
+    import lp1_tex
+    h = lp1_tex.parse_lp2(lp2_tex)
+    w, hh = h["w"], h["h"]
+    off = struct.unpack_from("<I", lp2_tex, 0x14)[0]
+    bw = max(1, w // 4)
+    body = bytearray()
+    for k in range(bw * max(1, hh // 4)):
+        px = [(a, a, a) for _, a in _dxt5_block(lp2_tex[off + 16 * k: off + 16 * k + 16])]
+        body += _dxt1_encode(px)
+    hdr = b"TEX\0" + struct.pack("<I", 0x87 | (1 << 24))
+    hdr += struct.pack("<I", 2 | (1 << 4) | (1 << 9) | (w << 17)) + struct.pack("<I", hh | (1 << 13)) + struct.pack("<I", 25)
+    return hdr + struct.pack("<I", len(hdr) + 4) + bytes(body)
+
+
+ALT_STATE_SUFFIXES = ("_koware",)
+
+
 def convert_textures(arc1, root, man):
     """Every LP1 texture of the stage -> lpc\\<path>.tex (lp1_tex.convert; the same files build_stage.py writes)."""
     import lp1_tex
@@ -596,6 +632,10 @@ def main():
                     help="multiply LP1's _OM occlusion (material slot 8) into the baked lightmaps (unproven: A/B too dark)")
     ap.add_argument("--lp1-consts", action="store_true",
                     help="LP1's per-material lightmap scale +0x50..+0x58 instead of a601's 1.2 (unproven)")
+    ap.add_argument("--no-alpha-blend", dest="alpha_blend", action="store_false",
+                    help="keep LP1's soft-alpha flag-0x100 materials alpha tested instead of blended")
+    ap.add_argument("--keep-alt-states", action="store_true",
+                    help="also place alternate-state models (s104 tenzyou_koware, the broken warehouse roof)")
     ap.add_argument("--no-ocean", dest="ocean", action="store_false",
                     help="leave out LP1's OceanWater sea plane (s104/s102/s105/s106/s131/s141)")
     ap.add_argument("--lm-headroom", action="store_true",
@@ -622,6 +662,13 @@ def main():
     by_name = {e.name.lower(): e for e in arc1.entries if e.type == mtlib.lp1_type_id("rModel")}
     static, sky, anim = lp1_scenery(arc1, a.stage)
     wanted = [n for n in static + ([sky] if sky else []) + anim if n.lower() in by_name]
+    # job 06 (s104's hanging beams): LP1 lists the broken version of a model next to the intact one (tenzyou /
+    # tenzyou_koware, the warehouse roof) and swaps them on a mission event we don't run; the start state is intact
+    if not a.keep_alt_states:
+        alt = [n for n in wanted if n.lower().endswith(ALT_STATE_SUFFIXES)
+               and any(n.lower() == o.lower() + sfx for o in wanted for sfx in ALT_STATE_SUFFIXES)]
+        wanted = [n for n in wanted if n not in alt]
+        man["alternate_states_left_out"] = alt
     man["lp1_scenery"] = dict(static=static, sky=sky, animated_placed_static=anim,
                               missing=[n for n in static + ([sky] if sky else []) + anim if n.lower() not in by_name])
     main_m = by_name[wanted[0].lower()]
@@ -641,11 +688,33 @@ def main():
     man["neutral_cube_from"] = cube_src
     man["files"] += [flat_nm + ".tex", black_mm + ".tex", black_cm + ".tex"]
     all_tex, model_paths, sky_path, scenery_sky = [], [], None, []
+    # job 06 (s104's warehouse roof): soft-alpha base maps of LP1 flag-0x100 materials -> blended layer with an AM
+    # made from the alpha; lit materials without a lightmap get a white one (LP1's NullWhite)
+    soft_alpha = {}
+    white_lm = stage_dir + "\\lpc_white_LM"
+    write(os.path.join(root, white_lm + ".tex"), tex_solid(19, 1, struct.pack("<HHI", 0xFFFF, 0xFFFF, 0)))
+    man["files"].append(white_lm + ".tex")
+    if a.alpha_blend:
+        for wn in wanted:
+            m1 = lp1_mod.lp1_geo.Lp1Model(by_name[wn.lower()].data)
+            for mt in lp1_mod.lp1_materials(m1):
+                bm = m1.textures[mt["slots"][0] - 1] if mt["flags"] & 0x100 and mt["slots"][0] else None
+                if not bm or bm in soft_alpha:
+                    continue
+                src = os.path.join(root, "lpc", bm + ".tex")
+                prof = alpha_profile(open(src, "rb").read()) if os.path.exists(src) else None
+                if prof and prof[0] > 0.3:
+                    am = "lpc\\" + bm + "_lpcalpha_AM"
+                    write(os.path.join(root, am + ".tex"), alpha_am_tex(open(src, "rb").read()))
+                    man["files"].append(am + ".tex")
+                    soft_alpha[bm] = am
+        man["soft_alpha"] = soft_alpha
     for wn in wanted:
         e = by_name[wn.lower()]
         path = "lpc\\" + e.name
         data, rep = lp1_mod.convert(e.data, "lpc\\", flat_nm=flat_nm, black_mm=black_mm, black_cm=black_cm,
-                                    lp1_consts=a.lp1_consts, lm_scale_mult=2.0 if a.lm_headroom else 1.0)
+                                    lp1_consts=a.lp1_consts, lm_scale_mult=2.0 if a.lm_headroom else 1.0,
+                                    soft_alpha=soft_alpha, white_lm=white_lm)
         mdl = lp1_mod.Lp2Model(data)
         if not a.raw_lightmaps:
             baked = bake_all(arc1, root, mdl.textures, a, man)

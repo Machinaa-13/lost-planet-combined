@@ -447,6 +447,37 @@ Still to re-tune after the A/B: `--light-scale` 1.5 (it was tuned against the ov
   - Test build of s104 (scratch): the only differences from live are the new `lpc_ocean.mod` and its two textures, plus the Scr scheduler and `redirect_visible_s104.txt`, which now list the extra model.
   - **Live rebuild of all 37** (Chris's go, 2026-11-01, 10:15:42–10:20:38, no failures): filters off, middle grey 0.45, ocean plane in s102/s104/s105/s106/s131/s141, lighting otherwise unchanged. Log: `j6\batch_ocean.log`.
   - During that window another process (not our batch: different timing, campaign order 10:17:18–10:20:36) rewrote all `ObjSet_lp1.osf` files. Reported to main; presumably Thermal's re-staging.
+- **s104 warehouse with the glass roof (Chris, 2026-11-01; shots `…-102713`, `…-102723`). Both problems are ours.**
+  - **See-through roof glass.** The panes (`tenzyou` mat 1, `souko_naka` mat 11, `tenzyou_koware` mat 1) use `Ukouzyou-16_BM`: white frost whose alpha is a soft coverage mask (p10 0, p50 38, p90 151).
+    - Their LP1 flags are 0x90000103 / 0x90004103. LP1's 0x100 is *not* an alpha test: `XfMaterialStandard` has no discard and there is no alpha-reference constant in `shader10.arc`, so LP1 blends these.
+    - We mapped 0x100 to LP2's alpha-test template, which drops everything under its threshold, so only a few specks of frost remained.
+    - They also have no lightmap; LP1 binds its NullWhite texture there.
+  - **Hanging brown beams.** s104's ScrList places both `tenzyou` (the intact roof frame, ScrList index 0) and `tenzyou_koware` (the broken roof: bent beams and glass shards in mid-air, index 1), with identical bounding boxes.
+    - LP1 swaps them on a mission event we don't run. The s104 scr schedulers are empty, so the toggle lives in the mission flow.
+    - We drew both, so the debris hung under the intact roof.
+  - **Fixes** (general rules, each with a switch):
+    1. LP1 flag-0x100 materials whose base-map alpha is soft (more than 30 % of texels between 16 and 239) become a new kind, `alpha_blend`.
+       - They use LP2's blended layer material (the `lightmap_am` template, vertex format 0x1255302B), with a generated `<BM>_lpcalpha_AM` (base-map alpha as grey, BC1 format 25) as the layer mask, sampled with the base UV.
+       - Binary-alpha materials (railings, trusses, grates: 96) stay alpha tested.
+       - Switch: `--no-alpha-blend`.
+    2. Lit materials without a lightmap get `lpc_white_LM` (LP1's NullWhite). In all 37 stages that is only s104's roof glass.
+    3. A model named `<other model>_koware` in the same stage is an alternate (broken) state and is left out, because the start state is intact (`man["alternate_states_left_out"]`). Switch: `--keep-alt-states`.
+       - Survey: `_koware` exists only in s104.
+       - The only other same-bounding-box pair is s501 / s501_F: one identical 12-triangle mesh each, harmless, left as is.
+  - **Survey of soft-alpha flag-0x100 materials** (`j6\alphasurvey.py`): 36 materials in 15 stages get the blended path. Besides s104's glass:
+    - s102 / s105: Fyuki05 snow drifts;
+    - s106: s106_BM-024 / -027;
+    - s111: s111_s;
+    - s113, s201/s202 (s202_BM-33), s221, s401;
+    - s412: boss;
+    - s501/s502: lava alpha `yogan_alpha`, neon signs, circle top;
+    - s601.
+  - Untested in game: whether LP2's layer shader blends a stand-alone layer (no base surface under it) as expected. If the glass now looks wrong, `--no-alpha-blend` restores the old path.
+  - Test build of s104 (scratch) against live:
+    - changed: `tenzyou.mod` and `souko_naka.mod` (the glass material), the Scr scheduler and the `redirect_visible` tables (no `tenzyou_koware`), and the manifest;
+    - new: the AM texture;
+    - unchanged: everything else.
+    - Not rebuilt live yet.
 - Transparent car on s104 (Chris, 2026-11-01): not ours.
   - The scenery near (-5558, -17573, 8660) is only s104's terrain model zimen2, all opaque lightmap materials.
   - The cars are uOm8607 objects from Thermal's `ObjSet_lp1`, using LP2's own skinned `autoArc\uOm8607.arc` (13 joints, 12 link-collision parts). They were routed to Thermal via main.

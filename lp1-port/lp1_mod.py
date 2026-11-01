@@ -405,7 +405,7 @@ def lp1_sky_materials(m, mats1):
 
 
 def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=None, black_cm=None, lp1_consts=False,
-            lm_scale_mult=1.0):
+            lm_scale_mult=1.0, soft_alpha=None, white_lm=None):
     """LP1 MOD v0x99 bytes -> (LP2 MOD v0xC5 bytes, report dict). Texture paths get `prefix` in front of LP1's paths
     (so they resolve to the converted loose .tex files). flat_nm / black_mm: paths of neutral textures used when an
     LP1 material has no normal / mask map but the LP2 template expects one."""
@@ -435,9 +435,15 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
                 "%s<-%s" % (SLOT_NAMES[k], (names[k] or "-").split("\\")[-1]) for k in range(5) if fixed[k] != names[k])] += 1
             names = fixed
         kind = "unlit" if i in sky_mats else material_kind(lm, names)
+        # job 06 (s104's warehouse roof): LP1's flag-0x100 materials are blended, not alpha tested (XfMaterialStandard
+        # has no discard). With a soft alpha (frosted glass, lava/neon glow, snow drifts) LP2's alpha test cut most of
+        # it away; they become LP2's blended layer material with the base map's alpha as the layer mask.
+        if kind == "lightmap_test" and soft_alpha and names[SLOT_BM] in soft_alpha:
+            kind = "alpha_blend"
+            rep["dropped"]["soft-alpha LP1 material (flag 0x100) -> blended layer, alpha as AM"] += 1
         if i in sky_mats:
             rep["dropped"]["LP1 sky dome inside a scenery model -> unlit sky (lightmap dropped)"] += 1
-        flags, bits, vf, stride, tail = TEMPLATES[kind]
+        flags, bits, vf, stride, tail = TEMPLATES["lightmap_am" if kind == "alpha_blend" else kind]
         # job 06 (s104's see-through snow slab): LP1's render-state bits 0x0003F000 are the same field LP2's scenery
         # uses (LP2 has 0x4000...0x3C000 in the same combinations); they were dropped before. 0x20000 is set on LP1's
         # one-sided snow sheets that are seen from behind (s104 uwamono8 mesh 18), so it reads as "no culling".
@@ -454,26 +460,31 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
             use = {SLOT_BM: names[SLOT_BM]}
         else:
             use = {SLOT_BM: names[SLOT_BM], SLOT_NM: names[SLOT_NM] or flat_nm, SLOT_MM: names[SLOT_MM] or black_mm,
-                   SLOT_LM: names[SLOT_LM], SLOT_CM: names[SLOT_CM] or black_cm}
+                   SLOT_LM: names[SLOT_LM] or white_lm, SLOT_CM: names[SLOT_CM] or black_cm}
+            if not names[SLOT_LM] and white_lm:
+                # LP1 binds its NullWhite texture when a material has no lightmap (s104's roof glass)
+                rep["dropped"]["no lightmap in LP1 -> white lightmap (LP1's NullWhite)"] += 1
             if not names[SLOT_CM] and black_cm:
                 rep["dropped"]["no _CM in LP1: the borrowed area's cube map (ambient SH)"] += 1
         if kind == "lightmap_am":
             use[SLOT_AM] = names[SLOT_AM]
+        if kind == "alpha_blend":
+            use[SLOT_AM] = soft_alpha[names[SLOT_BM]]
         for slot, p in use.items():
             if p:
-                w[3 + slot] = tex(p if p.startswith(prefix) or p in (flat_nm, black_mm, black_cm) else prefix + p)
+                w[3 + slot] = tex(p if p.startswith(prefix) or p in (flat_nm, black_mm, black_cm, white_lm) else prefix + p)
         if names[SLOT_SM]:
             rep["dropped"]["_SM texture (LP2 has no slot-4 user)"] += 1
         if len(names) > 8 and names[8]:
             rep["dropped"]["slot-8 texture (%s-style _OM; LP2 has no user)" % names[8].split("\\")[-1][:4]] += 1
-        if not names[SLOT_LM] and kind != "unlit":
+        if not names[SLOT_LM] and kind != "unlit" and not white_lm:
             rep["warnings"].append("material %d has no lightmap; LP2 lightmap template used anyway" % i)
         if lm["flags"] & 0xFFFF != flags & 0xFFFF or lm["flags"] & 0x0FFC0000:
             rep["dropped"]["render flags %08x -> %08x" % (lm["flags"], flags)] += 1
         if lm["bits"] not in (bits, 0x00084440, 0x00484440, 0x00000080):
             rep["dropped"]["feature bits %08x -> %08x" % (lm["bits"], bits)] += 1
         out.materials.append(w)
-        mat_tpl.append((kind, vf, stride))
+        mat_tpl.append((kind, vf, stride))   # alpha_blend: lightmap_am's format
         rep["materials"].append(dict(lp1=i, kind=kind, lp1_flags="%08x/%08x" % (lm["flags"], lm["bits"]),
                                      textures=[n for n in names if n]))
 
@@ -519,7 +530,10 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
         for k in used:
             v = m.d[vbase + 32 * k:vbase + 32 * k + 32]
             remap[k] = run[2]
-            run[1] += lp2_vertex(v, vf)
+            lv = lp2_vertex(v, vf)
+            if kind == "alpha_blend":
+                lv = lv[:24] + lv[20:24] + lv[28:]      # the layer mask (base map alpha) uses the base uv
+            run[1] += lv
             P[run[2]] = struct.unpack_from("<3f", v, 0)
             N[run[2]] = [(b - 127) / 127 for b in v[12:15]]
             run[2] += 1
@@ -543,7 +557,7 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
     for n, me, kind, key, stride, ltris, P, N, first, cnt in tmp:
         vf = key[0]
         idx = [k for t in ltris for k in t]
-        if kind == "lightmap_am":
+        if kind in ("lightmap_am", "alpha_blend"):
             order += 1
         mat = me["material"]
         # pass mask: LP2's terrain uses 0xFDF7; its sky domes (a601_01/_04) use 0xFCE3 (bits 0x0114 off). Job 06:
@@ -556,7 +570,7 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
         # could vanish 10 m away. Both versions drawn = what job 05/06 shipped and Chris has seen.
         lod = {0x01: 0x01, 0xFE: 0x0E}.get(lod1, 0xFF) if USE_LP1_LOD else 0xFF
         out.meshes.append(dict(mask=mask, vcount=cnt, packed=(me["group"] & 0xFFF) | (mat << 12) | (lod << 24),
-                               b8=1, order=order if kind == "lightmap_am" else 0, stride=stride, prim=3,
+                               b8=1, order=order if kind in ("lightmap_am", "alpha_blend") else 0, stride=stride, prim=3,
                                vstart=first, voff=voffs[key], vfmt=vf, istart=len(out.indices), icount=len(idx),
                                ibase=0, nbox=1, batch=0, imin=first, imax=first + cnt - 1, ptr=0))
         out.indices += idx
