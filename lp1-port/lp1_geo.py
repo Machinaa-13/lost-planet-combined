@@ -102,12 +102,32 @@ class Lp1Collision:
         self.nface, _, self.npart, self.nvert = h[11:15]
         self.bbox = h[15:21]
         self.verts = [struct.unpack_from("<3f", d, self.o_vert + 16 * i) for i in range(self.nvert)]
+        # Parts (job 06): npart records of 6 x u32 at o_part: (0, firstFace, ?, firstVertex, index, partId);
+        # record 0's third field is the number of further parts. Face vertex numbers are part-local, so they are
+        # made global here (self.faces always holds global vertex numbers). partId -1 = static; other ids are
+        # LP1's movable pieces (lifts, doors), whose geometry is in their own frame (see self.parts).
+        self.parts = []
+        for k in range(self.npart):
+            r = struct.unpack_from("<6i", d, self.o_part + 24 * k)
+            first_face = 0 if k == 0 else r[1]
+            first_vert = 0 if k == 0 else r[3]
+            self.parts.append(dict(first_face=first_face, first_vert=first_vert, part_id=r[5]))
+        bounds = [p["first_face"] for p in self.parts] + [self.nface]
+        ok = all(bounds[k] <= bounds[k + 1] for k in range(len(bounds) - 1)) and \
+            all(0 <= p["first_vert"] <= self.nvert for p in self.parts)
+        if not ok:  # unexpected layout: fall back to one part (old behaviour)
+            self.parts = [dict(first_face=0, first_vert=0, part_id=-1)]
+            bounds = [0, self.nface]
+        self.face_part = []
         self.faces = []
-        for i in range(self.nface):
-            o = self.o_face + 0x30 * i
-            a, b, c = struct.unpack_from("<3H", d, o + 0x10)
-            attr = struct.unpack_from("<I", d, o + 0x1C)[0]
-            self.faces.append((a, b, c, attr))
+        for k, p in enumerate(self.parts):
+            vs = p["first_vert"]
+            for i in range(bounds[k], bounds[k + 1]):
+                o = self.o_face + 0x30 * i
+                a, b, c = struct.unpack_from("<3H", d, o + 0x10)
+                attr = struct.unpack_from("<I", d, o + 0x1C)[0]
+                self.faces.append((a + vs, b + vs, c + vs, attr))
+                self.face_part.append(k)
 
     def summary(self):
         return dict(faces=self.nface, vertices=self.nvert, parts=self.npart, bbox=[round(x) for x in self.bbox],

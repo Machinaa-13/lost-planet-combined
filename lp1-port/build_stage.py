@@ -172,7 +172,7 @@ def build_initpos(template, pos, col=None):
     return xfs8.from_json(j), n
 
 
-def edit_scrlist(template, pos, swap, drop_types=(), drop_names=(), initpos=None, need_y=None):
+def edit_scrlist(template, pos, swap, drop_types=(), drop_names=(), initpos=None, need_y=None, add=()):
     """The LP2 area's own script list with only these edits, everything else byte-for-byte the template's
     entries in their original slots: mType 2 entries named in `swap` get the new path (same slot / kind),
     entries whose mType is in drop_types or whose name is in drop_names become empty (mType 0) rows,
@@ -198,6 +198,11 @@ def edit_scrlist(template, pos, swap, drop_types=(), drop_names=(), initpos=None
                 r["mPara2"] = int(need_y[0]) - 5000
             if t == 8 and r["mPara2"] < need_y[1]:
                 r["mPara2"] = int(need_y[1]) + 5000
+    # extra entries (more LP1 collision files) go into the first empty rows; the handler reads rows 0..255
+    rows = j["root"]["mpArray"]
+    for x in add:
+        k = next(i for i, r in enumerate(rows[:256]) if r and not r.get("mType"))
+        rows[k].update(x)
     return xfs8.from_json(j)
 
 
@@ -258,23 +263,56 @@ def empty_scheduler():
     return bytes(out)
 
 
+class MergedCollision:
+    """Several LP1 collision files as one (faces with global vertex numbers, verts, bbox)."""
+
+    def __init__(self, cols):
+        self.faces, self.verts = [], []
+        for c in cols:
+            base = len(self.verts)
+            self.verts += c.verts
+            self.faces += [(x + base, y + base, z + base, at) for x, y, z, at in c.faces]
+        self.bbox = tuple(min(c.bbox[k] for c in cols) for k in range(3)) + \
+            tuple(max(c.bbox[k + 3] for c in cols) for k in range(3))
+
+
+def lp1_collisions(arc):
+    """[(our path, LP1 slot, kind 1 walk / 2 bullet, entry)] from the stage's own rScrList (mType 2), in list order;
+    falls back to the names (atari* = walk, tama* = bullet) when the list doesn't name a collision."""
+    by = {e.name.lower(): e for e in arc.entries if e.type == mtlib.lp1_type_id("rCollision")}
+    out = []
+    for e in arc.entries:
+        if e.type == mtlib.lp1_type_id("rScrList"):
+            for r in xfs8.XFS(e.data).root["mpArray"]:
+                if r and r.get("mType") == 2 and (r.get("mListName") or "").lower() in by:
+                    out.append(("lpc\\" + by[r["mListName"].lower()].name, r["mPara1"], r["mPara2"],
+                                by[r["mListName"].lower()]))
+    if not out:
+        for i, e in enumerate(by.values()):
+            out.append(("lpc\\" + e.name, i, 2 if "tama" in e.name.lower() else 1, e))
+    return out
+
+
 def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
     """Walk test on the area a fresh profile reaches (prologue playable part aArea_1_08, map scr\\Area6\\a601).
     Everything is in lpc\\<stage>\\walk_<area>\\ plus lpc\\redirect_walk.txt (and redirect_walk_min.txt)."""
     sub = "lpc\\%s\\walk_%s" % (a.stage, area)
     outdir = os.path.join(a.out, a.stage, "walk_" + area)
-    names = {("tama" if "tama" in e.name.lower() else "atari"): "lpc\\" + e.name for e in arc.entries
-             if e.type == mtlib.lp1_type_id("rCollision")}
-    cols = [(names["atari"], (0, 1, 0, 0)), (names["tama"], (1, 2, 0, 0))]
-    walk_bbox = next(lp1_geo.Lp1Collision(e.data).bbox for e in arc.entries
-                     if e.type == mtlib.lp1_type_id("rCollision") and "atari" in e.name.lower())
+    lc = lp1_collisions(arc)
+    walk_e = [e for _, _, kind, e in lc if kind == 1]
+    bullet_e = [e for _, _, kind, e in lc if kind == 2]
+    prim = [next(x for x in lc if x[2] == 1), next(x for x in lc if x[2] == 2)]
+    # 1-08 uses slots 0 (walk), 1 (bullet) and 15 (the VS); extra LP1 collisions get 2, 3, ... (never 15)
+    free = iter(s for s in range(2, 15))
+    extra_cols = [(path, (next(free), kind, 0, 0)) for path, slot, kind, e in lc if (path, slot, kind, e) not in prim]
+    cols = [(prim[0][0], (0, 1, 0, 0)), (prim[1][0], (1, 2, 0, 0))] + extra_cols
+    walk_col = MergedCollision([lp1_geo.Lp1Collision(e.data) for e in walk_e])
+    walk_bbox = walk_col.bbox
     # 26 (area flag) and 22 (SceneBox: fog / light zones) from the template; 7/8 (area min/max) with a y range
     # that covers LP1 s112 (-4261 .. 12114; the template's is -10000 .. 10000).
     rsl = build_scrlist(lp2_template(area, "rScrList"), a.stage, pos, ang, cols, initpos=sub + "\\InitPos",
                         keep=(26, 22), bounds_y=(-30000, 30000))
     write(os.path.join(outdir, "ScrList.rsl"), rsl)
-    walk_col = next(lp1_geo.Lp1Collision(e.data) for e in arc.entries
-                    if e.type == mtlib.lp1_type_id("rCollision") and "atari" in e.name.lower())
     ips, nips = build_initpos(lp2_template(area, "rInitPosSet"), pos, walk_col)
     write(os.path.join(outdir, "InitPos.ips"), ips)
     write(os.path.join(outdir, "Scr_empty.sdl"), empty_scheduler())
@@ -291,8 +329,7 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
         "rScheduler\ttool\\scheduler\\Scr\\%s_Scr_windows\t%s\\Scr_empty" % (area, sub),
         "# Identity lines: the files below are named by our script list; listing them here only makes LPC.log say",
         "# 'lp1: ... ok' or 'FAILED (null)' for each one.",
-        "rCollision\t%s\t%s" % (cols[0][0], cols[0][0]),
-        "rCollision\t%s\t%s" % (cols[1][0], cols[1][0]),
+    ] + ["rCollision\t%s\t%s" % (c[0], c[0]) for c in cols] + [
         "rInitPosSet\t%s\\InitPos\t%s\\InitPos" % (sub, sub),
     ]
     write(os.path.join(a.out, T(a, "redirect_walk.txt")), ("\r\n".join(lines) + "\r\n").encode())
@@ -327,6 +364,7 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
     # Ordered from closest-to-LP2 (most likely to run) to cleanest test; run them in this order.
     tpl = lp2_template(area, "rScrList")
     swap = {"scr\\Area6\\a601\\ataria601": cols[0][0], "scr\\area6\\a601\\tamaa601": cols[1][0]}
+    add_rows = [dict(mType=2, mListName=path, mPara1=pp[0], mPara2=pp[1], mPara3=0, mPara4=0) for path, pp in extra_cols]
     ah_name, ah_data, ah_n = areahit_off(area)
     write(os.path.join(outdir, "AreaHit_off.ahl"), ah_data)
     man["staged"].append(dict(path=sub + "\\AreaHit_off", kind="ahl", zones=ah_n,
@@ -337,9 +375,8 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
     # partner-AI navigation mesh from the LP1 walk collision (lp1_lnv.py), replacing 1-08's (ScrList mType 29)
     import lp1_lnv
     lnv_name, lnv_tpl = lp1_lnv.template()
-    walk_e = next(e for e in arc.entries if e.type == mtlib.lp1_type_id("rCollision") and "atari" in e.name.lower())
-    nv, nt = lp1_lnv.walkable(walk_e.data, 50.0)
-    nmesh = lp1_lnv.build(nv, nt, lp1_lnv.read(lnv_tpl)[0])
+    nv, nt = lp1_lnv.walkable([e.data for e in walk_e], 50.0)
+    nmesh = lp1_lnv.build(nv, nt, lp1_lnv.read(lnv_tpl)[0], steps=a.stage != "s112")  # s112: tested mesh kept
     lnv = lp1_lnv.write([nmesh])
     write(os.path.join(outdir, "Navi.lnv"), lnv)
     comps = [len(c) for c in lp1_lnv.components(nmesh)]
@@ -375,7 +412,7 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
     for tag, why, kw in variants:
         d = os.path.join(outdir, tag)
         sw = kw.pop("swap", swap)
-        write(os.path.join(d, "ScrList.rsl"), edit_scrlist(tpl, pos, sw, initpos=sub + "\\InitPos",
+        write(os.path.join(d, "ScrList.rsl"), edit_scrlist(tpl, pos, sw, initpos=sub + "\\InitPos", add=add_rows,
                                                            need_y=None if a.stage == "s112" else (walk_bbox[1], walk_bbox[4]), **kw))
         extra = ["rAreaHitLayout\t%s\\AreaHit_off\t%s\\AreaHit_off" % (sub, sub),
                  "# in case anything else asks for 1-08's trigger zones by their own name:",
@@ -428,6 +465,8 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
 
 def convert_collision(a, arc, man):
     import lp1_sbc
+    tamas = [x for x in arc.entries if x.type == mtlib.lp1_type_id("rCollision") and "tama" in x.name.lower()]
+    tama_last = tamas[-1] if tamas else None
     for e in arc.entries:
         if e.type != mtlib.lp1_type_id("rCollision"):
             continue
@@ -439,10 +478,10 @@ def convert_collision(a, arc, man):
             raise RuntimeError("%s: %s" % (e.name, probs[:3]))
         write(os.path.join(a.out, e.name + ".sbc"), out)
         man["converted"].append(dict(path="lpc\\" + e.name, kind="sbc", bytes=len(out), **info))
-        if kind == "tama":
-            # area Havok world for grenades / physics props, from the bullet collision (lp1_hkx.py)
+        if kind == "tama" and e is tama_last:
+            # area Havok world for grenades / physics props, from all bullet collision files (lp1_hkx.py)
             import lp1_hkx
-            tris, verts = lp1_hkx.triangles_of(e.data)
+            tris, verts = lp1_hkx.triangles_of([x.data for x in tamas])
             hkx, st = lp1_hkx.build(tris, verts, broadphase_for=verts)
             chk = lp1_hkx.check(hkx)
             if chk["bad"]:

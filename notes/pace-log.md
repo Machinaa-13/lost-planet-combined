@@ -32,3 +32,4 @@ Chris asked to see how estimates hold up. Times are wall-clock from go-ahead to 
 | D.1b scene-scoped redirects (DLL draft) | 1 h | ~25 min | compile-checked in scratch; not integrated yet |
 | D.2 walkable side for s211 + s113 (SBC, Havok floor, nav mesh, spawn, tables) | 3–4 h | ~50 min | most of it was making `build_stage.py` stage-generic; not tested in game |
 | D.1a follow-up: Havok floor crash on area unload (cause + DLL fix draft + marker + nohk table) | 1-2 h | ~35 min | cause: game removes only rigidBodies[0], then frees the packfile |
+| Walk side for all 37 LP1 stages (survey, multi-part + multi-file collision fixes, nav step links, checks, shared queue) | (Whiteout: 2-3 weeks for all stages, both sides) | ~1.5 h walk side; 4-8 s build per stage | details per stage in work\scratch\lp1port-A\walk_all.log |

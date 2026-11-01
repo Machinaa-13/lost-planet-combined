@@ -216,6 +216,25 @@ def quadtree(polys, verts, qbox, levels):
 
 
 def walkable(src, slope_deg=50.0):
+    """src: one SBC (bytes) or a list of them (merged)."""
+    if isinstance(src, (list, tuple)):
+        verts, tris = [], []
+        weld = {}
+        for s in src:
+            v, t = walkable_one(s, slope_deg)
+            ids = []
+            for p in v:
+                key = tuple(round(x * 10) for x in p)
+                if key not in weld:
+                    weld[key] = len(verts)
+                    verts.append(p)
+                ids.append(weld[key])
+            tris += [tuple(ids[i] for i in tri) for tri in t]
+        return verts, [t for t in tris if len(set(t)) == 3]
+    return walkable_one(src, slope_deg)
+
+
+def walkable_one(src, slope_deg=50.0):
     """Upward-facing plain-attribute triangles (normal.y >= cos(slope)) of an LP1 SBC1 or LP2 SBC, with
     vertices welded at 0.1 cm. Returns (verts, triangles)."""
     import lp1_sbc
@@ -298,14 +317,70 @@ def tjunction_links(verts, tris, edges, tol=2.0, min_overlap=10.0):
     return out
 
 
-def build(verts, tris, tpl_mesh):
-    """A one-mesh LNV in the template's shape: same names / header bytes, one 'root' + one 'area_aabb' node."""
+def step_links(verts, tris, edges, h_tol=25.0, v_max=50.0, min_overlap=30.0):
+    """Job 06: LP1 walk collision is full of small steps (kerbs, pads, plates): walkable surfaces whose boundary
+    edges run side by side in plan view (within h_tol cm) but at different heights (up to v_max cm), so the nav
+    mesh breaks into islands; many stage starts sit on a 10-polygon pad. Link such boundary edges (overlap in plan
+    view >= min_overlap cm). Returns {(poly, local edge): [neighbour polys]} like tjunction_links."""
+    bnd = [(pi, e) for pi, t in enumerate(tris) for e in range(3)
+           if len(edges[frozenset((t[e], t[(e + 1) % 3]))]) == 1]
+    cell = 200.0
+    grid = collections.defaultdict(list)
+    seg = {}
+    for pi, e in bnd:
+        a, b = verts[tris[pi][e]], verts[tris[pi][(e + 1) % 3]]
+        seg[(pi, e)] = (a, b)
+        for k in {(int(a[0] // cell), int(a[2] // cell)), (int(b[0] // cell), int(b[2] // cell)),
+                  (int((a[0] + b[0]) / 2 // cell), int((a[2] + b[2]) / 2 // cell))}:
+            grid[k].append((pi, e))
+    out = collections.defaultdict(list)
+    for key, lst in grid.items():
+        near = [x for dx in (-1, 0, 1) for dz in (-1, 0, 1) for x in grid.get((key[0] + dx, key[1] + dz), ())]
+        for s1 in lst:
+            a, b = seg[s1]
+            dx, dz = b[0] - a[0], b[2] - a[2]
+            L = math.hypot(dx, dz)
+            if L < 1e-3:
+                continue
+            ux, uz = dx / L, dz / L
+            for s2 in near:
+                if s2[0] == s1[0] or s2[0] in out[s1]:
+                    continue
+                c, d = seg[s2]
+                ts, ok = [], True
+                for p in (c, d):
+                    wx, wz = p[0] - a[0], p[2] - a[2]
+                    t = wx * ux + wz * uz
+                    if abs(wx * uz - wz * ux) > h_tol:
+                        ok = False
+                        break
+                    ts.append(t)
+                if not ok:
+                    continue
+                lo, hi = max(0.0, min(ts)), min(L, max(ts))
+                if hi - lo < min_overlap:
+                    continue
+                tm = (lo + hi) * 0.5
+                y1 = a[1] + (b[1] - a[1]) * (tm / L)
+                t0, t1 = ts
+                y2 = c[1] + (d[1] - c[1]) * ((tm - t0) / (t1 - t0)) if abs(t1 - t0) > 1e-6 else c[1]
+                if abs(y1 - y2) <= v_max:
+                    out[s1].append(s2[0])
+    return out
+
+
+def build(verts, tris, tpl_mesh, steps=False):
+    """A one-mesh LNV in the template's shape: same names / header bytes, one 'root' + one 'area_aabb' node.
+    steps: also link walkable surfaces across small steps (step_links); s112's tested mesh is built without."""
     cen = [tuple(f32(sum(verts[i][k] for i in t) / 3.0) for k in range(3)) for t in tris]
     edges = collections.defaultdict(list)
     for pi, t in enumerate(tris):
         for e in range(3):
             edges[frozenset((t[e], t[(e + 1) % 3]))].append((pi, e))
     extra = tjunction_links(verts, tris, edges)
+    if steps:
+        for k, v in step_links(verts, tris, edges).items():
+            extra[k] = list(dict.fromkeys(extra.get(k, []) + v))
     polys = []
     nedge = 0
     for pi, t in enumerate(tris):

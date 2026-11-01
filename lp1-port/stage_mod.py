@@ -83,6 +83,16 @@ def _dxt5_block(b):
     return [(pal[(cb >> (2 * i)) & 3], al[(abits >> (3 * i)) & 7]) for i in range(16)]
 
 
+def _dxt1_block(b):
+    c0, c1, cb = struct.unpack_from("<HHI", b, 0)
+    p0, p1 = _c565(c0), _c565(c1)
+    if c0 > c1:
+        pal = [p0, p1, tuple((2 * x + y) // 3 for x, y in zip(p0, p1)), tuple((x + 2 * y) // 3 for x, y in zip(p0, p1))]
+    else:
+        pal = [p0, p1, tuple((x + y) // 2 for x, y in zip(p0, p1)), (0, 0, 0)]
+    return [(pal[(cb >> (2 * i)) & 3], 255) for i in range(16)]
+
+
 def _to565(r, g, b):
     return ((r * 31 + 127) // 255) << 11 | ((g * 63 + 127) // 255) << 5 | ((b * 31 + 127) // 255)
 
@@ -105,10 +115,12 @@ def _dxt1_encode(px):
 
 
 def bake_lightmap(lp2_tex, scale):
-    """Converted LP1 lightmap (LP2 TEX, format 32 = BC3) -> LP2 DXT1 lightmap (format 19) with rgb * a * scale baked."""
+    """Converted LP1 lightmap (LP2 TEX, format 32 = BC3) -> LP2 DXT1 lightmap (format 19) with rgb * a * scale baked.
+    Job 06: some LP1 lightmaps are DXT1 (s106: LP2 format 19/25, no alpha); those get rgb * scale."""
     a, b, c, fmt = struct.unpack_from("<IIII", lp2_tex, 4)
     mips, faces, w, h = (b >> 4) & 31, (b >> 9) & 0xFF, (b >> 17) & 0x1FFF, c & 0x1FFF
-    assert fmt == 32 and (b & 15) == 2 and faces == 1, "not a 2D BC3 lightmap"
+    assert fmt in (32, 19, 25) and (b & 15) == 2 and faces == 1, "not a 2D BC3/BC1 lightmap (format %d)" % fmt
+    bc1 = fmt != 32
     offs = struct.unpack_from("<%dI" % mips, lp2_tex, 0x14)
     out_levels = []
     for m in range(mips):
@@ -118,7 +130,9 @@ def bake_lightmap(lp2_tex, scale):
         lvl = bytearray()
         for k in range(nb):
             px = []
-            for (r, g, bb), al in _dxt5_block(lp2_tex[o + 16 * k:o + 16 * k + 16]):
+            blk = (_dxt1_block(lp2_tex[o + 8 * k:o + 8 * k + 8]) if bc1 else
+                   _dxt5_block(lp2_tex[o + 16 * k:o + 16 * k + 16]))
+            for (r, g, bb), al in blk:
                 f = al * scale / 255.0
                 px.append((min(255, int(r * f)), min(255, int(g * f)), min(255, int(bb * f))))
             lvl += _dxt1_encode(px)

@@ -514,3 +514,51 @@ A data-only alternative (one body, so no hook) needs either a MOPP encoder (deco
 | `redirect_clear_walk.txt` | re-staged with the marked `havs112.hkx` | yes |
 | `redirect_clear_full.txt` | re-staged with the marked `havs112.hkx` | yes |
 | `redirect_walk_keep_notrig_nav(_visible).txt` | normal-play version without Havok, also for s211/s113 | no |
+
+## 14. Walk side for all 37 LP1 stages (job 06, 2026-10-31)
+
+**Done for every stage, in LP1 campaign order:** SBC walk + bullet collision, Havok floor, nav mesh, ground-snapped spawn, AreaHit_off, and `redirect_<stage>_walk_keep_notrig_hk_nav.txt`. Where Whiteout's visible table existed when the build ran, there is also a `_visible` table.
+- All stages borrow aArea_1_08. Only s112, s211 and s113 are tested in game.
+- The status per stage is in the shared **Stage queue** at the end of `notes\lp1-map-test-job06-B.md`. It is generated from the files by `work\scratch\lp1port-A\make_queue.py`.
+
+**How to run it:**
+- `python work\lp1-port\build_all_walk.py [stage ...]`: all 37 by default, a few seconds each. It is resumable: a stage is skipped while its manifest is newer than the tools, and it stops before the next stage if `work\STOP` exists. The log is in `work\scratch\lp1port-A\walk_all.log`.
+- `python work\lp1-port\check_walk.py <stages>` checks each stage:
+  - the spawn is on the ground;
+  - which nav piece the spawn is on, and how big it is;
+  - the Havok box;
+  - the area y range (mType 7/8);
+  - the collision count;
+  - which tables exist.
+
+**General fixes found on the way** (s112's outputs are byte-identical before and after, regression-checked; s211/s113 identical too):
+1. **Multi-part LP1 collision.** SBC1 stores face vertex numbers per part. The part table is npart × 6 u32: (0, first face, ?, first vertex, index, part id); record 0's third field = number of further parts.
+   - `lp1_geo.Lp1Collision` now makes them global. Before, multi-part files (s104 tama: 61 parts, s222, s224, s201 …) were scrambled; s222 had no ground under its start.
+   - Movable parts (part id ≠ −1: lifts, doors) are already in world coordinates and stay as static collision at their start position.
+2. **Several collision files per stage** (s131: 4, s224: 3). They are taken from the stage's own LP1 script list (mType 2, slot, kind).
+   - The main walk/bullet pair goes into 1-08's slots 0/1; the others go into free rows with slots 2+ (never 15, the VS).
+   - Havok floor, nav mesh and spawn snapping use all of them.
+3. **Nav-mesh step links** (`lp1_lnv.step_links`; all stages except s112, whose tested mesh is kept). Many LP1 walkable surfaces are separated by small steps: kerbs, pads, plates.
+   - Boundary edges that run side by side in plan view (≤ 25 cm apart, ≥ 30 cm overlap) with a height step of ≤ 50 cm are linked.
+   - Nav piece at the spawn, before → after: s121 2 → 1,033, s204 10 → 249, s402 33 → 283, s106 444 → 1,620, s202 367 → 680, s501 213 → 885.
+4. **Unknown LP1 specials** fall back to plain. That is 0x80000100 / 0x80000200 on bullet collision in most stages (LP1 surface types, probably for hit effects), plus s123's 0x80008000 (71 walk faces).
+
+**Havok box, answered from the code.** `0x0080A560` (end of the area unload `0x0084B8E0`) releases the hkpWorld. The next area creates a new one from the first area Havok file it loads, which is ours (1-08's own Havok entry is swapped out). So the widened broadphase applies, and **no coordinate shift is needed**. 20 stages exceed 1-08's ±500 m. The largest boxes:
+- s201 / s202: ±2457 m (their collision includes geometry up to 2.3 km high)
+- s502: ±2270 m
+- s131: ±2188 m
+- s151: ±2011 m
+- s132: ±2006 m
+- s141: ±1939 m
+
+Even ±2.5 km leaves about 7.5 cm broadphase resolution. Grenade test still wanted in one far stage.
+
+**Remaining weak spots (walk side), also in the queue notes:**
+- **The start isn't on solid LP1 ground** in s621 (46 m up), s622 (105 m up) and s105 (14 m up). These are Mission 11 starts on the orbital elevator, so the player probably starts on an LP1 object (the lift car) that isn't converted. The spawn is snapped to the ground below; s621 has no nav mesh there.
+- **Small nav piece at the spawn** (< 100 polygons): s223 (20), s141 (10), s502 (16), s603 (21), s222 (42), s411 (60), s412 (84), s622 (95). The start sits on a raised pad or platform more than 50 cm above its surroundings. The partner can't path off it, but the player can.
+- **Enemy route graph and cover data** (mType 30/31) are still 1-08's. LP1's own enemies and mission script are not converted.
+
+**Pace:**
+- About 1.5 h for all 37 stages: survey, two general fixes, step links, checks, queue.
+- Builds take 4–8 s per stage.
+- Per stage is in `work\scratch\lp1port-A\walk_all.log`.

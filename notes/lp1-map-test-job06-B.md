@@ -197,3 +197,162 @@ Approximations that are still open (fidelity, not blockers):
 | Radar map analysis (no implementation) | "if quick" | ~10 min; implementation estimated at 0.5–1 day |
 
 Total from go-ahead to all three Mission05 stages staged plus the all-stage survey: **about 1.5 h**.
+
+| Work (all 37 stages, go-ahead about 20:05) | Estimate (§4) | Actual |
+|---|---|---|
+| Batch script, stage list, LP1 mission titles from the message file | – | ~25 min |
+| Visible + environment for the remaining 34 stages | 1–2 h machine + 1–2 h fixes | ~15 min machine; 1 fix (DXT1 lightmaps), ~5 min |
+| Per-stage in-game check | ~15 min per stage | pending (23 stages ready) |
+
+## 6. All 37 stages: stage queue (Whiteout and Permafrost both update this)
+
+How a stage gets done:
+1. **Whiteout** runs `work\lp1-port\batch_mod.py`. Per stage, in campaign order, it runs `stage_mod.py` and `env_mod.py` on aArea_1_08. It writes `lpc\redirect_visible_<stage>.txt` and `lpc\redirect_env_<stage>.txt`; progress goes to `work\scratch\lp1port-B\batch_progress.json`.
+2. **Permafrost** runs `build_stage.py --stage <stage>` for the walk side and writes `lpc\redirect_<stage>_walk_keep_notrig_hk_nav_visible.txt`. Permafrost marks the walk column below when done.
+3. **Whiteout** re-runs `batch_mod.py`. For every stage whose walk table now exists, it builds `lpc\redirect_env_full_<stage>.txt` (first-wins merge) and rewrites `lpc\stages.txt`.
+
+Main session: a stage is ready for an in-game check once its full table exists and it is listed in `stages.txt`.
+
+Campaign order is LP1's flow table, `0x00B57D58`, via `structure\lp1\mission_tables.csv`. **All 37 stages are in the flow table, so there are no "extra" stages.** The earlier figure of 30 was wrong.
+
+| # | Stage | Mission | Scenery (Whiteout) | Environment (Whiteout) | Batch time | Walk (Permafrost) | Full table |
+|---|---|---|---|---|---|---|---|
+| 1 | s223 | Mission 0, part 1 | 5 models, 207k tris; lightmap 123, lightmap_test 3 | fog -5000-9830, frame 0, lights stage obj, 33 point lights, weather off | 39 s | done | **yes** |
+| 2 | s104 | Mission 1, part 1 | 16 models, 240k tris; lightmap 110, lightmap_am 29, lightmap_test 21, unlit 1; LP1 sky | fog 2500-17500, frame 0, lights envobj, 0 point lights, weather off | 30 s | done | **yes** |
+| 3 | s111 | Mission 1, part 2 | 3 models, 74k tris; lightmap 22, lightmap_am 8, lightmap_test 8 | fog 8000-30000, frame 60, lights stage obj, 3 point lights, weather off | 10 s | done | **yes** |
+| 4 | s102 | Mission 2, part 1 | 9 models, 202k tris; lightmap 188, lightmap_am 61, lightmap_test 18, unlit 1 | fog 2500-17500, frame 0, lights envobj, 0 point lights, weather off | 15 s | done | **yes** |
+| 5 | s105 | Mission 2, part 2 | 6 models, 164k tris; lightmap 137, lightmap_am 48 | fog 2500-17500, frame 0, lights envobj, 0 point lights, weather off | 31 s | done | **yes** |
+| 6 | s106 | Mission 2, part 3 | 5 models, 200k tris; lightmap 212, lightmap_am 18, lightmap_test 11 | fog 2000-10000, frame 120, lights envobj, 0 point lights, weather on | 42 s | done | **yes** |
+| 7 | s121 | Mission 2, part 4 | 2 models, 236k tris; lightmap 73, lightmap_am 8 | fog 4000-17000, frame 0, lights envobj, 33 point lights, weather on | 25 s | done | **yes** |
+| 8 | s124 | Mission 2, part 5 | 6 models, 137k tris; lightmap 172, lightmap_am 23, lightmap_test 4, unlit 1; LP1 sky | fog 2500-17500, frame 60, lights envobj, 0 point lights, weather off | 36 s | done | **yes** |
+| 9 | s123 | Mission 2, part 6 | 1 models, 76k tris; lightmap 49, lightmap_am 17 | fog 2500-17500, frame 120, lights envobj, 0 point lights, weather off | 12 s | done | **yes** |
+| 10 | s131 | Mission 3, part 1 | 10 models, 244k tris; lightmap 120, lightmap_am 30, lightmap_test 5 | fog 3000-15000, frame 0, lights stage obj, 1 point lights, weather off | 34 s | done | **yes** |
+| 11 | s201 | Mission 4, part 1 | 1 models, 66k tris; lightmap 43, lightmap_am 6, lightmap_test 1, unlit 1 | fog 3000-50000, frame 0, lights envobj, 0 point lights, weather off | 13 s | done | **yes** |
+| 12 | s202 | Mission 4, part 2 | 1 models, 56k tris; lightmap 53, lightmap_am 6, lightmap_test 2 | fog 1000-30000, frame 60, lights envobj, 10 point lights, weather off | 17 s | done | **yes** |
+| 13 | s204 | Mission 4, part 3 | 4 models, 43k tris; lightmap 54, lightmap_am 3, lightmap_test 1, unlit 1 | fog 3000-30000, frame 120, lights envobj, 2 point lights, weather off | 10 s | done | **yes** |
+| 14 | s205 | Mission 4, part 4 | 2 models, 68k tris; lightmap 19, lightmap_am 2, unlit 1; LP1 sky | fog 3000-30000, frame 240, lights envobj, 2 point lights, weather on | 12 s | done | **yes** |
+| 15 | s211 | Mission 5, part 1 | 2 models, 40k tris; lightmap 20, lightmap_am 7, unlit 1; LP1 sky | fog 3000-30000, frame 0, lights stage obj, 0 point lights, weather off | 6 s | done | **yes** |
+| 16 | s112 | Mission 5, part 2 | 1 models, 44k tris; lightmap 11, lightmap_am 2 | fog 4500-16000, frame 60, lights envobj, 14 point lights, weather off | 13 s | done | **yes** |
+| 17 | s113 | Mission 5, part 3 | 1 models, 61k tris; lightmap 17, lightmap_am 4, lightmap_test 1 | fog 6250-23000, frame 120, lights envobj, 13 point lights, weather off | 3 s | done | **yes** |
+| 18 | s221 | Mission 6 A, part 1 | 9 models, 190k tris; lightmap 141, lightmap_am 5, lightmap_test 4; LP1 sky | fog 1500-17000, frame 0, lights envobj, 1 point lights, weather off | 31 s | done | **yes** |
+| 19 | s222 | Mission 6 B, part 1 | 6 models, 50k tris; lightmap 125, lightmap_am 3, lightmap_test 4 | fog 1500-10000, frame 120, lights envobj, 7 point lights, weather on | 10 s | done | **yes** |
+| 20 | s224 | Mission 6 B, part 2 | 4 models, 192k tris; lightmap 170, lightmap_test 3 | fog -5000-9966, frame 180, lights envobj, 28 point lights, weather off | 20 s | done | **yes** |
+| 21 | s132 | Mission 7 A, part 1 | 10 models, 234k tris; lightmap 112, lightmap_am 28, lightmap_test 5 | fog 5000-30000, frame 0, lights stage obj, 10 point lights, weather off | 24 s | done | **yes** |
+| 22 | s151 | Mission 7 B, part 1 | 10 models, 234k tris; lightmap 112, lightmap_am 28, lightmap_test 5 | fog 5000-30000, frame 0, lights stage obj, 1 point lights, weather off | 15 s | done | **yes** |
+| 23 | s141 | Mission 7 B, part 2 | 4 models, 234k tris; lightmap 77, lightmap_am 10 | fog 1000-30000, frame 0, lights stage obj, 35 point lights, weather off | 47 s | done | **yes** |
+| 24 | s401 | Mission 8 A, part 1 | 7 models, 251k tris; lightmap 94, lightmap_am 7, lightmap_test 2, unlit 2 | fog 5000-60000, frame 0, lights envobj, 32 point lights, weather on | 50 s | done |  |
+| 25 | s402 | Mission 8 A, part 2 | 5 models, 195k tris; lightmap 67, lightmap_am 1, lightmap_test 2 | fog 5000-60000, frame 60, lights envobj, 6 point lights, weather off | 24 s | done |  |
+| 26 | s501 | Mission 8 B, part 1 | 14 models, 213k tris; lightmap 87, lightmap_test 5 | fog 5000-40000, frame 0, lights envobj, 48 point lights, weather off | 22 s | done |  |
+| 27 | s502 | Mission 8 B, part 2 | 18 models, 215k tris; lightmap 98, lightmap_test 8 | fog 5000-40000, frame 0, lights envobj, 48 point lights, weather off | 18 s | done |  |
+| 28 | s413 | Mission 9, part 1 | 5 models, 197k tris; lightmap 68, lightmap_am 1, lightmap_test 2 | fog 5000-60000, frame 120, lights envobj, 6 point lights, weather off | 38 s | done |  |
+| 29 | s411 | Mission 9, part 2 | 3 models, 163k tris; lightmap 103, lightmap_am 10, lightmap_test 1 | fog 1500-7000, frame 0, lights envobj, 55 point lights, weather off | 48 s | done |  |
+| 30 | s412 | Mission 9, part 3 | 6 models, 302k tris; lightmap 369, lightmap_am 4, lightmap_test 8 | fog 3000-30000, frame 60, lights envobj, 44 point lights, weather off | 29 s | done |  |
+| 31 | s601 | Mission 10 A, part 1 | 1 models, 114k tris; lightmap 109, lightmap_am 5, lightmap_test 2 | fog 5000-20000, frame 0, lights envobj, 4 point lights, weather off | 35 s | done |  |
+| 32 | s602 | Mission 10 A, part 2 | 1 models, 158k tris; lightmap 89, lightmap_am 2, lightmap_test 1 | fog 5000-20000, frame 60, lights envobj, 1 point lights, weather off | 22 s | done |  |
+| 33 | s603 | Mission 10 A, part 3 | 3 models, 129k tris; lightmap 84, lightmap_am 2, lightmap_test 1 | fog 5000-20000, frame 120, lights envobj, 1 point lights, weather off | 24 s | done |  |
+| 34 | s611 | Mission 10 B, part 1 | 2 models, 103k tris; lightmap 95, lightmap_test 3 | fog 1000-10000, frame 180, lights envobj, 46 point lights, weather off | 20 s | done |  |
+| 35 | s612 | Mission 10 B, part 2 | 2 models, 214k tris; lightmap 211, lightmap_test 6, unlit 2 | fog 2000-20000, frame 240, lights envobj, 29 point lights, weather off | 21 s | done |  |
+| 36 | s621 | Mission 11 A, part 1 | 5 models, 259k tris; lightmap 84, unlit 1 | fog 500-10000, frame 0, lights stage obj, 11 point lights, weather on | 39 s |  |  |
+| 37 | s622 | Mission 11 B, part 1 | 12 models, 100k tris; lightmap 56, lightmap_am 1, unlit 1 | fog 10000-100000, frame 60, lights stage obj, 8 point lights, weather on | 46 s |  |  |
+
+Status 2026-10-31: visible + environment done for **all 37** (batch about 15 min machine time). Full tables exist for **23** (all stages whose walk table Permafrost has built so far); `batch_mod.py` picks up new walk tables on every run and rewrites `stages.txt`. In game OK so far: s211, s112, s113.
+
+Issues found by the batch:
+- **LP1 lightmaps stored as DXT1** (s106, s124: LP2 format 19/25 instead of LP1's DXT5 HDR): the bake now also takes BC1 (rgb x the header's range).
+- **Negative LP1 fog start** (s223, s224: -5000): copied as is; 1-08 also uses one (-1500).
+- **Stages whose start zone has weather on** (s106, s121, s205, s222, s401, s621, s622): LP2's blizzard is kept.
+- **Animated scenery placed static**: s401, s402, s413 (yogan = lava), s501, s502 (lava, neon, propeller, lights).
+
+### Stage list for the dev overlay (`lpc\stages.txt`)
+
+Format: `label <TAB> table <TAB> description`, one line per stage.
+- The first line is `LP2 - Prologue (no LP1 content)` with an empty table.
+- Only stages whose full table exists are listed. `batch_mod.py` rewrites the file every run (`--list-only` to rewrite only the list).
+- Label example: `LP1 - Mission 5: End of the Road - part 1 - Snowfield (s211)`.
+
+**Mission titles are LP1's own text.** They come from the "Mission Objectives" PDA screen in `nativePC\message\mes_usa\msg_eng_00.msg`, copied to `source-files\LP1\message\mes_usa\`.
+
+How to read the file (format MSG1):
+- The header is 0x40 bytes.
+- A glyph table follows: header +0x1C = count; each entry is 12 bytes (u16 char, u16 glyph, u16 width, …).
+- Then the text: 6-byte records (u16 char, u16 glyph, u16 width). Record char 3 ends a string.
+- The block after "Mission Objectives / Destination / Data Posts / Other", at offset 0x60E2, holds objective text, title and hint per mission.
+
+The 12 titles, in file order:
+
+| Order in file | Title | Assigned to |
+|---|---|---|
+| 1 | Akrid Hive | Mission 1 |
+| 2 | Pirate Fortress | Mission 2 |
+| 3 | On the Snow Plains | Mission 3 |
+| 4 | Mountain Peak | Mission 4 |
+| 5 | End of the Road | Mission 5 |
+| 6 | Inside the Dome | Mission 6 |
+| 7 | Behind the Fortress | Mission 7 |
+| 8 | Volcano Dome Approach | Mission 8 |
+| 9 | Canyon Depths | Mission 9 |
+| 10 | Elevator Prep Facility | Mission 10 |
+| 11 | Orbital Elevator | Mission 11 |
+| 12 | NEVEC Research Facility | Mission 0 (not confirmed) |
+
+**How the titles were assigned to missions:**
+- The game's own results screen says "Mission 01"…"Mission 11", so LP1 numbers 11 missions. The flow table's Mission00 has no number in the game.
+- Titles 1–11 map to flow-table Missions 01–11 by content:
+  - "Pirate Fortress" ↔ s124's `s122_toride` (toride = fort) in Mission 2
+  - "End of the Road" (second mountain route, then a tunnel) ↔ the s211 mountain snowfield, then the s112 and s113 caves in Mission 5
+  - lava ↔ Missions 8 and 9
+  - orbital elevator ↔ Missions 10 and 11
+- The 12th title comes last in the file. It is assigned to Mission 0 (s223, a metal facility), marked "(?)" in the label because this is **not confirmed**. Confirming it needs the message IDs plus the LP1 code that picks the objective per mission.
+
+**Place names are given only where the stage's own data says what it is**; otherwise there is none in the label. The sources are model and texture names (romaji: souko = warehouse, toride = fort, yogan = lava, gareki = rubble…) and Chris's in-game view for s211, s112 and s113.
+
+**LP2's prologue name:** not searched. LP2's menu text sits in its Flash/GFx data, not in a message file like LP1's. The label stays "LP2 - Prologue".
+
+### `_SM` / `_OM` bake: not done (not cheap)
+
+What `_SM` (paired with `_LM_HQ`) and slot-8 `_OM` do lives in LP1's shaders (BFX in `system\shader10.arc`), not in the exe. A blind multiply could darken whole stages, so the baked lightmaps stay as they are. Estimate: 0.5 day, starting with decoding LP1's lightmap shader.
+
+## Stage queue (shared: Permafrost = walk side, Whiteout = visible + environment)
+
+Both of us update this table (Permafrost regenerates it from the files with `work\scratch\lp1port-A\make_queue.py`; Whiteout may edit it by hand, the status columns come from the files). All stages borrow **aArea_1_08**. Walk = `redirect_<stage>_walk_keep_notrig_hk_nav.txt` (s112: `redirect_walk_...`); visible = `redirect_visible_<stage>.txt`; full = `redirect_env_full_<stage>.txt`. The three status columns are read from the files, so they stay true whoever runs the script; a note written by hand in the last column is kept unless the walk side has its own remark for that stage.
+
+| # | Mission | Stage | Walk (Permafrost) | Visible (Whiteout) | Full table (Whiteout) | Notes |
+|---|---|---|---|---|---|---|
+| 1 | Mission00 | s223 | done | done | done | nav piece at spawn only 20 polys (partner may not follow); Havok box ±755 m |
+| 2 | Mission01 | s104 | done | done | done | LP1 specials with no LP2 match → plain: 80000100×10021, 80000200×8458 |
+| 3 | Mission01 | s111 | done | done | done |  |
+| 4 | Mission02 | s102 | done | done | done | Havok box ±699 m; LP1 specials with no LP2 match → plain: 80000100×7945, 80000200×7917 |
+| 5 | Mission02 | s105 | done | done | done | LP1 start 14 m above the ground, spawn snapped down; LP1 specials with no LP2 match → plain: 80000100×10404, 80000200×10373 |
+| 6 | Mission02 | s106 | done | done | done | Havok box ±731 m; LP1 specials with no LP2 match → plain: 80000100×5672, 80000200×1793 |
+| 7 | Mission02 | s121 | done | done | done | Havok box ±889 m |
+| 8 | Mission02 | s124 | done | done | done | Havok box ±1183 m; LP1 specials with no LP2 match → plain: 80000100×5835, 80000200×5246 |
+| 9 | Mission02 | s123 | done | done | done | Havok box ±1183 m; LP1 specials with no LP2 match → plain: 80000100×7720, 80000200×7703, 80008000×71 |
+| 10 | Mission03 | s131 | done | done | done | Havok box ±2188 m; 4 collision files; LP1 specials with no LP2 match → plain: 80000100×25657, 80000200×10501 |
+| 11 | Mission04 | s201 | done | done | done | Havok box ±2457 m; LP1 specials with no LP2 match → plain: 80000100×8333, 80000200×8333 |
+| 12 | Mission04 | s202 | done | done | done | Havok box ±2457 m; LP1 specials with no LP2 match → plain: 80000100×853, 80000200×853 |
+| 13 | Mission04 | s204 | done | done | done | LP1 specials with no LP2 match → plain: 80000100×1697, 80000200×1697 |
+| 14 | Mission04 | s205 | done | done | done | Havok box ±686 m; LP1 specials with no LP2 match → plain: 80000100×3833, 80000200×3833 |
+| 15 | Mission05 | s211 | done | done | done | walk tested in game; Havok box ±702 m; LP1 specials with no LP2 match → plain: 80000100×1195, 80000200×771 |
+| 16 | Mission05 | s112 | done | done | done | tested in game |
+| 17 | Mission05 | s113 | done | done | done | walk tested in game |
+| 18 | Mission06 | s221 | done | done | done | Havok box ±1410 m; LP1 specials with no LP2 match → plain: 80000100×5479, 80000200×5512 |
+| 19 | Mission06 | s222 | done | done | done | nav piece at spawn only 42 polys (partner may not follow); Havok box ±612 m |
+| 20 | Mission06 | s224 | done | done | done | Havok box ±604 m; 3 collision files |
+| 21 | Mission07 | s132 | done | done | done | Havok box ±2006 m; LP1 specials with no LP2 match → plain: 80000100×11817, 80000200×10744 |
+| 22 | Mission07 | s151 | done | done | done | Havok box ±2011 m; LP1 specials with no LP2 match → plain: 80000100×23862, 80000200×8474 |
+| 23 | Mission07 | s141 | done | done | done | nav piece at spawn only 10 polys (partner may not follow); Havok box ±1939 m; LP1 specials with no LP2 match → plain: 80000100×19099, 80000200×4013 |
+| 24 | Mission08 | s401 | done | done |  |  |
+| 25 | Mission08 | s402 | done | done |  | Havok box ±939 m |
+| 26 | Mission08 | s501 | done | done |  | Havok box ±1278 m |
+| 27 | Mission08 | s502 | done | done |  | nav piece at spawn only 16 polys (partner may not follow); Havok box ±2270 m |
+| 28 | Mission09 | s413 | done | done |  | Havok box ±939 m |
+| 29 | Mission09 | s411 | done | done |  | nav piece at spawn only 60 polys (partner may not follow) |
+| 30 | Mission09 | s412 | done | done |  | nav piece at spawn only 84 polys (partner may not follow) |
+| 31 | Mission10 | s601 | done | done |  |  |
+| 32 | Mission10 | s602 | done | done |  |  |
+| 33 | Mission10 | s603 | done | done |  | nav piece at spawn only 21 polys (partner may not follow) |
+| 34 | Mission10 | s611 | done | done |  | Havok box ±615 m |
+| 35 | Mission10 | s612 | done | done |  | Havok box ±616 m |
+| 36 | Mission11 | s621 | done | done |  | LP1 start 46 m above the ground, spawn snapped down; no nav mesh under the spawn |
+| 37 | Mission11 | s622 | done | done |  | LP1 start 105 m above the ground, spawn snapped down; nav piece at spawn only 95 polys (partner may not follow); Havok box ±1531 m |
+

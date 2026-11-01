@@ -248,7 +248,15 @@ def main():
 
 
 def triangles_of(src):
-    """(triangles, vertices in game cm) from an LP1 SBC1 or an LP2 SBC."""
+    """(triangles, vertices in game cm) from an LP1 SBC1 or an LP2 SBC, or a list of them (merged)."""
+    if isinstance(src, (list, tuple)):
+        tris, verts = [], []
+        for s in src:
+            t, v = triangles_of(s)
+            base = len(verts)
+            verts += list(v)
+            tris += [(a + base, b + base, c + base) for a, b, c in t]
+        return tris, verts
     if src[:4] == b"SBC1":
         import lp1_geo
         c = lp1_geo.Lp1Collision(src)
