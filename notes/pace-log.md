@@ -134,3 +134,15 @@ Chris asked to see how estimates hold up. Times are wall-clock from go-ahead to 
 | Game test (4 launches, 10 loads, 1 bug found and fixed: old 1-08 instance's script replaced the reload), F1 → F11 change, ExtraRedirect | 1 h | ~17 min (10:39 → 10:56) | |
 | Notes (`warp.md`, `dev-overlay.md`) | 30 min | ~5 min | |
 | **Total** | **~5 h** | **~50 min** (~10:08 → ~10:58, waiting included) | |
+
+## LP1 stage sound (Echo), 2026-11-01
+
+| Work | Estimate | Actual | Notes |
+|---|---|---|---|
+| Inventory LP1/LP2 sound, Ghidra on a private copy (13 headless runs: STRQ/SPAC/SREQ/SEG loaders, area loader, stream command processor, stop/level commands) | 2 h | ~15 min | |
+| STRQ v22 reader/writer (151/151 exact), music builder, all 37 stages | 2 h | ~10 min | |
+| In-game music test (s104) + WASAPI loopback recorder | 30 min | ~10 min | -60 dB → -45 dB |
+| FWSE decoder (found by trying variants), MS-ADPCM encoder, SPAC/SREQ/SEG writers (259/239/335 exact), ambience bake, seg zone conversion, all 37 stages | 1 day | ~30 min | |
+| In-game ambience test (s102, 3 boots) | 30 min | ~5 min | -60 / -47 / -38 dB |
+| Notes | 30 min | ~5 min | |
+| **Total** | **~2 days** | **~1 h 10 min** (~10:15 → ~11:25, waiting for the game included) | 2 game slots, ~15 min |

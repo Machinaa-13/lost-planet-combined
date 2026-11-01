@@ -155,17 +155,83 @@ def stop_section(tpl, req, nxt):
     return Strq.sec_put(w)
 
 
-def build_music(stage, out, man):
+def level_section(tpl, req, k, vol127, ms):
+    """LP1 command 7 -> LP2 command 7: fade track k (group 'L1', this stream request) to vol127/127 over ms.
+    LP1 v16 keeps the target level 0..127 at +0x26 and the time at +0x64; LP2 sets three levels (dB at +0x28 main,
+    +0x30, +0x34) over +0x68 ms (FUN_0057B680)."""
+    import math
+    db = -96.0 if vol127 <= 0 else max(-96.0, 20 * math.log10(vol127 / 127.0))
+    w = list(tpl)
+    w[0] = req
+    w[1] = 1
+    w[2] = 7
+    w[5] = GROUP << 16                # +0x14 mode 0 (same stream request), +0x16 group 'L1'
+    w[6] = s16pair(k, 0)              # +0x18 track, +0x1A 0 (as in play_section)
+    w[9] = s16pair(-1, -1)
+    w[10] = f32(db)                   # +0x28 main level
+    w[12] = f32(max(-96.0, db - 2.0)) # +0x30 the template's second level is 2 dB under the main one
+    w[13] = f32(-96.0)                # +0x34
+    w[26] = ms                        # +0x68 time
+    w[38] = 0xFFFFFFFF                # no stream
+    w[40] = w[41] = 0
+    return Strq.sec_put(w)
+
+
+FADE_BASE = 900     # request BASE*(k+1) + 900 + seconds = fade track k out over that many seconds and stop
+
+
+def fade_section(tpl, req, k, ms):
+    w = list(tpl)
+    w[0] = req
+    w[1] = 1
+    w[2] = 6                          # command 6 = fade out over +0x68 ms, then stop (FUN_0057B680)
+    w[5] = GROUP << 16
+    w[6] = s16pair(k, 0)
+    w[9] = s16pair(-1, -1)
+    w[26] = ms
+    w[38] = 0xFFFFFFFF
+    w[40] = w[41] = 0
+    return Strq.sec_put(w)
+
+
+def lp1_seg(stage):
+    """LP1 seg zones of the stage (rSoundSeg, XFS v4 -> v8): list of dicts with the LP1 field names."""
+    for e in lp1_arc(stage).entries:
+        if e.name.lower().startswith("soundn\\seg\\"):
+            d, _ = lp1_xfs.convert(e.data)
+            return [r for r in xfs8.XFS(d).root["mpLayoutInfoList"] if r]
+    return []
+
+
+def bgm_name(file_no):
+    """LP1 seg 'SUCCESS STREAM FILE NO' -> music name: BGM number + 1 (checked on all 37 stages: BGM00002 = 3,
+    BGM00005 = 6, BGM00052 = 53, BGM00053 = 54 ...)."""
+    return "BGM%05d" % (file_no - 1)
+
+
+def build_music(stage, out, man, zones):
     arc = lp1_arc(stage)
     rows = scr9(arc)
-    names = [r[1] for r in rows if r[2] == 10]
+    own = [r[1] for r in rows if r[2] == 10]
+    started = set()                       # tracks some zone starts with LP1 request 0
+    fades = {}                            # track -> fade-out times (frames) zones ask for
+    names = list(own)
+    for z in zones:
+        if z["SUCCESS"] & 2 and z["SUCCESS STREAM FILE NO"]:
+            nm = bgm_name(z["SUCCESS STREAM FILE NO"])
+            if nm not in names:
+                names.append(nm)
+            if z["SUCCESS TEMP2"] == 0:   # zone kind: 0 start (TEMP1 = fade-in frames), 1 fade out, 2 request TEMP1
+                started.add(nm)
+            if z["SUCCESS TEMP2"] == 1:
+                fades.setdefault(nm, set()).add(z["SUCCESS TEMP1"])
     play_t, stop_t = templates()
     s = Strq()
     s.version = 22
     secs = []
     tracks = []
     for k, nm in enumerate(names):
-        e, where = find_lp1(LP1_STRQ, "SoundN\\BGM\\" + nm)
+        e, where = find_lp1(LP1_STRQ, "SoundN\\BGM\\" + nm, stage)
         if e is None:
             man["missing"].append(dict(what="music stream request", name=nm))
             continue
@@ -182,35 +248,48 @@ def build_music(stage, out, man):
         write(os.path.join(out, base + ".sngw"), me.data)
         si = len(s.streams)
         s.streams.append([rel, len(me.data), samples, ch, ls, le])
-        plays = []
+        plays, levels = [], []
         for sec in q.sections:
             w = struct.unpack("<40I", sec)
             if w[2] == 1:                 # LP1 'play' request (the only kind besides 7)
                 req = BASE * (k + 1) + (w[0] & 0xFFFF)
                 secs.append(play_section(play_t, req, si, k))
                 plays.append(req)
+            elif w[2] == 7:               # LP1 level change
+                req = BASE * (k + 1) + (w[0] & 0xFFFF)
+                secs.append(level_section(play_t, req, k, (w[9] >> 16) & 0xFFFF, w[25]))
+                levels.append(req)
+        for fr in sorted(fades.get(nm, ())):  # zone 'fade out and stop over fr frames' -> LP2 command 6
+            req = BASE * (k + 1) + FADE_BASE + fr // 30
+            secs.append(fade_section(play_t, req, k, int(fr * 1000 / 30)))
+            levels.append(req)
         if not plays:                     # every stream needs one section that names it (the loader assumes it)
             req = BASE * (k + 1)
             secs.append(play_section(play_t, req, si, k))
             plays.append(req)
         tracks.append(dict(file=nm, stream=rel, from_arc=where, seconds=round(samples / 48000.0, 1), channels=ch,
-                           loop=[ls, le], requests=plays,
-                           not_converted=sum(1 for sec in q.sections if struct.unpack_from("<I", sec, 8)[0] != 1)))
+                           loop=[ls, le], requests=plays, own=nm in own, zone_start=nm in started,
+                           levels=len(levels),
+                           not_converted=sum(1 for sec in q.sections if struct.unpack_from("<I", sec, 8)[0] not in (1, 7))))
     if not tracks:
-        return None
-    main = tracks[0]["requests"][0]
-    secs.insert(0, stop_section(stop_t, 2, main))
+        return None, {}
+    # autostart at spawn only where no seg zone starts music (s104, s102 ...): where zones start tracks, LP1 relies
+    # on them, and starting another track at spawn as well would play two at once
+    auto = None if started else next((t for t in tracks if t["own"]), None)
+    secs.insert(0, stop_section(stop_t, 2, auto["requests"][0] if auto else -1))
     s.sections = secs
     data = s.save()
     assert Strq(data).save() == data
     write(os.path.join(out, "bgm.stq"), data)
-    man["music"] = dict(strq="lpc\\%s\\sound\\bgm" % stage, replaces=AREA_STRQ, main=tracks[0]["file"],
+    man["music"] = dict(strq="lpc\\%s\\sound\\bgm" % stage, replaces=AREA_STRQ, autostart=auto and auto["file"],
                         start_request=2, tracks=tracks,
                         why="LP2's area loader calls request 2 on every load of %s; it stops LP1 music left from a "
-                            "warp and starts the stage's first LP1 track (LP1 request 0, fade-in 1.5 s, LP1 loop "
-                            "points). LP1's other requests (command 7, 26 per file: level changes made by seg zones) "
-                            "are not converted yet." % AREA)
-    return ["rSoundStreamRequest\t%s\tlpc\\%s\\sound\\bgm" % (AREA_STRQ, stage)]
+                            "warp and, in stages where no seg zone starts music, starts the stage's first LP1 track (LP1 request 0, "
+                            "fade-in 1.5 s, LP1 loop points). Tracks a zone starts play when you enter that zone "
+                            "(BGM seg). LP1's level-change requests (command 7) become LP2 command 7 requests at the "
+                            "same numbers, used by the BGM seg zones." % AREA)
+    reqs = {t["file"]: t["requests"][0] for t in tracks}   # start request; level requests = start + LP1 number
+    return ["rSoundStreamRequest\t%s\tlpc\\%s\\sound\\bgm" % (AREA_STRQ, stage)], reqs
 
 
 def stages_all():
@@ -222,9 +301,17 @@ def build(stage):
     man = dict(stage=stage, built=time.strftime("%Y-%m-%d %H:%M:%S"), missing=[], notes=[])
     lines = ["# LP1 %s sound (lp1_sound.py, Echo). Load after the stage's table: "
              "Redirect=lpc\\redirect_env_full_%s.txt;lpc\\redirect_sound_%s.txt" % (stage, stage, stage)]
-    ml = build_music(stage, out, man)
+    import lp1_sound_amb as A
+    zones = lp1_seg(stage)
+    ml, music_req = build_music(stage, out, man, zones)
     if ml:
         lines += ["# music: LP1 streams in an LP2 stream request (request 2 at area load starts the main track)"] + ml
+    al, amb_req = A.build_ambience(stage, out, man, zones)
+    if al:
+        lines += ["# ambience: LP1 BGS loops (SPAC/SREQ), started by the SE seg zones below"] + al
+    sl = A.build_segs(stage, out, man, zones, amb_req, music_req or {})
+    if sl:
+        lines += ["# LP1 seg zones -> 1-08's SE / BGM seg generators"] + sl
     write(os.path.join(out, "manifest_sound.json"), json.dumps(man, indent=1).encode())
     write(os.path.join(LPC, "redirect_sound_%s.txt" % stage), ("\r\n".join(lines) + "\r\n").encode())
     return man
@@ -237,7 +324,7 @@ def main():
     prog = {}
     if os.path.exists(PROGRESS):
         prog = json.load(open(PROGRESS))
-    tools = max(os.path.getmtime(os.path.join(HERE, f)) for f in ("lp1_sound.py", "lp1_sound_strq.py"))
+    tools = max(os.path.getmtime(os.path.join(HERE, f)) for f in ("lp1_sound.py", "lp1_sound_strq.py", "lp1_sound_fmt.py", "lp1_sound_amb.py"))
     for st in stages:
         if os.path.exists(STOP):
             print("STOP file found, stopping before", st)
@@ -248,7 +335,7 @@ def main():
         t = time.time()
         man = build(st)
         prog[st] = dict(done=time.strftime("%H:%M:%S"), seconds=round(time.time() - t, 1),
-                        music=(man.get("music") or {}).get("main"), missing=len(man["missing"]))
+                        music=(man.get("music") or {}).get("autostart"), amb=[a["seq"] for a in (man.get("ambience") or {}).get("loops", [])], zones=man.get("zones"), missing=len(man["missing"]))
         os.makedirs(os.path.dirname(PROGRESS), exist_ok=True)
         json.dump(prog, open(PROGRESS, "w"), indent=1)
         print(st, prog[st])
