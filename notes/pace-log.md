@@ -113,3 +113,13 @@ Chris asked to see how estimates hold up. Times are wall-clock from go-ahead to 
 | Generator (`work\motion\upper_body.py`), 4 new motions 0x1F6-0x1F9 + redirect table | 1 h | ~5 min | |
 | Speed question (30 fps frames, cancel window at frame 20), T-ENG step slots, `notes\motion.md` | 1 h | ~8 min | |
 | **Total** | **~7 h** | **~35 min** (~10:05 → ~10:40) | game not started |
+
+## New UI phase 1: main menu (Facade), 2026-11-01
+
+| Work | Estimate | Actual | Notes |
+|---|---|---|---|
+| Read the design, the DLL, quick start; decompile aTitle, uFlash / uPlanetFlash / uMovie draws, aCampaignLobby (private Ghidra copy `ghidra-copies\facade`) | 1 h | ~15 min | Flash draw = `uFlash::vfunc_09` 0x0077B770; the title video is a uMovie, not Flash |
+| `src\ui\` module: style and fonts, input, video blur backdrop, screens (main, campaign, settings, quit, starting), hooks, shared-file edits | 4–6 h | ~35 min | ~1,300 lines; switched the start to Warp's API mid-way |
+| In-game test (15-min slot) and fixes: dark sides, XInput by ordinal, WM_CLOSE quit, test-script key bug | 1 h | ~15 min | Start → s104 through Warp works end to end |
+| Notes (`notes\new-ui.md`) | 30 min | ~5 min | |
+| **Total** | **~7 h** | **~70 min** (10:05 → ~11:15) | game time: 1 slot of ~15 min |

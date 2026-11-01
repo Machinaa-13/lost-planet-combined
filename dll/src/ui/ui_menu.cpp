@@ -1,0 +1,675 @@
+// Screens of the phase 1 front end (approved layout, notes\menu-direction.md):
+//   Main      logo top left with the orange accent line, list Campaign / Versus / Settings / Quit, the
+//             "Continue: <stage> - <difficulty>" line, party roster top right (placeholder), key hints bottom left
+//   Campaign  our first lobby: game switch < LOST PLANET >, stage, difficulty, Start (+ stage list)
+//   Settings  what LPC.ini already owns (FOV, mouse, reticle, motion blur, swap while moving, partner catch-up)
+//   Quit      confirm, then a normal window close
+// On a screen wider than 16:9 everything docks to the side bands, so the middle 16:9 stays clear.
+// Keyboard, mouse and controller all drive the same selection (ui_input.cpp).
+#include "ui_internal.h"
+#include "../feel/feel.h"
+#include <cmath>
+#include <cstdio>
+
+namespace ui {
+
+namespace {
+
+enum class Screen { Main, Campaign, Settings };
+Screen g_screen = Screen::Main;
+float g_screenT;        // 0 -> 1 after a screen switch (slide + fade)
+float g_appear;         // whole UI fade-in
+int g_mainSel, g_campSel = 3, g_setSel;
+float g_barY = -1.f;
+bool g_quitAsk;
+int g_quitSel = 1;
+float g_quitT;
+std::string g_toast;
+float g_toastT;
+
+// campaign
+std::vector<StageEntry> g_lp1, g_lp2;
+bool g_listsBuilt;
+int g_game = 2, g_stage[3], g_diff = 1;
+bool g_listOpen;
+int g_listSel;
+float g_listTop;
+std::string g_campMsg;
+const char* kDiff[] = {"Easy", "Normal", "Hard", "Extreme"};
+
+// layout, recomputed every frame
+struct Layout {
+    float W, H, lx, band, panelW, rowH, rx, rw;
+} L;
+
+void ComputeLayout(float W, float H) {
+    L.W = W; L.H = H;
+    float center = H * 16.f / 9.f;
+    L.band = W > center + 2.f ? (W - center) * 0.5f : 0.f;   // width of each side band (0 on 16:9 and narrower)
+    L.lx = H * 0.09f;
+    L.panelW = H * 0.62f;
+    if (L.band > 0.f) L.panelW = fminf(L.panelW, fmaxf(L.band - L.lx - H * 0.03f, H * 0.5f));
+    L.rowH = H * 0.075f;
+    L.rw = H * 0.56f;
+    L.rx = W - L.rw - H * 0.07f;
+}
+
+std::vector<StageEntry>& List(int game) { return game == 1 ? g_lp1 : g_lp2; }
+StageEntry* CurStage() {
+    auto& l = List(g_game);
+    if (l.empty()) return nullptr;
+    int& i = g_stage[g_game];
+    if (i < 0 || i >= (int)l.size()) i = 0;
+    return &l[i];
+}
+
+void Toast(const std::string& s) { g_toast = s; g_toastT = 4.f; }
+
+bool Inside(const InputFrame& in, ImVec2 a, ImVec2 b) {
+    return in.showCursor && in.mouseX >= a.x && in.mouseX < b.x && in.mouseY >= a.y && in.mouseY < b.y;
+}
+
+void Open(Screen s) {
+    g_screen = s;
+    g_screenT = 0.f;
+    g_barY = -1.f;
+    g_listOpen = false;
+    g_campMsg.clear();
+    InputReset();
+}
+
+// ---------------------------------------------------------------- pieces
+void LeftShade(ImDrawList* dl, float a) {
+    float w = L.band > 0.f ? L.band : L.W * 0.45f;
+    dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(w, L.H), IM_COL32(6, 10, 15, (int)(175 * a)),
+                                IM_COL32(6, 10, 15, 0), IM_COL32(6, 10, 15, 0), IM_COL32(6, 10, 15, (int)(175 * a)));
+}
+
+void Logo(ImDrawList* dl, float a) {
+    float y = L.H * 0.075f;
+    float tr = FontSize(Font::Title) * 0.06f;
+    Text(dl, Font::Title, ImVec2(L.lx, y), Alpha(col::Ice, a), "LOST PLANET", tr);
+    float w = TextWidth(Font::Title, "LOST PLANET ", tr);
+    Text(dl, Font::Title, ImVec2(L.lx + w, y), Alpha(col::OrangeText, a), "COMBINED", tr);
+    AccentLine(dl, ImVec2(L.lx, y + FontSize(Font::Title) * 1.32f), L.H * 0.22f, a);
+}
+
+// one entry of a big list; returns true when clicked
+bool ListItem(ImDrawList* dl, const InputFrame& in, float x, float y, float w, const char* text, bool sel, float a,
+              bool* hovered, bool enabled = true) {
+    ImVec2 p0(x - L.H * 0.014f, y - L.H * 0.008f), p1(x + w, y + L.H * 0.05f);
+    bool hov = Inside(in, p0, p1);
+    if (hovered) *hovered = hov;
+    ImU32 c = !enabled ? Alpha(col::Muted, a) : sel ? Alpha(col::OrangeText, a) : Alpha(col::Ice, a * 0.92f);
+    Text(dl, Font::Item, ImVec2(x, y), c, text, FontSize(Font::Item) * 0.04f);
+    return hov && in.click;
+}
+
+void SelectionBar(ImDrawList* dl, float x, float y, float w, float a, float dt) {
+    if (g_barY < 0.f) g_barY = y;
+    g_barY = Approach(g_barY, y, 22.f, dt);
+    float y0 = g_barY - L.H * 0.008f, h = L.H * 0.05f;
+    dl->AddRectFilled(ImVec2(x - L.H * 0.014f, y0), ImVec2(x + w, y0 + h), Alpha(IM_COL32(255, 122, 26, 60), a));
+    dl->AddRectFilledMultiColor(ImVec2(x + w * 0.55f, y0), ImVec2(x + w, y0 + h), Alpha(IM_COL32(255, 122, 26, 0), a),
+                                Alpha(IM_COL32(255, 122, 26, 40), a), Alpha(IM_COL32(255, 122, 26, 40), a),
+                                Alpha(IM_COL32(255, 122, 26, 0), a));
+    dl->AddRectFilled(ImVec2(x - L.H * 0.02f, y0), ImVec2(x - L.H * 0.014f, y0 + h), Alpha(col::Orange, a));
+}
+
+std::string PlayerName() {
+    std::string n = IniStr(L"UI", L"PlayerName", "");
+    if (!n.empty()) return n;
+    char buf[64];
+    DWORD sz = sizeof(buf);
+    return GetUserNameA(buf, &sz) ? std::string(buf) : std::string("You");
+}
+
+void Roster(ImDrawList* dl, const InputFrame& in, float a) {
+    static std::string name = PlayerName();
+    float x = L.rx, y = L.H * 0.08f, h = L.H * 0.30f;
+    Panel(dl, ImVec2(x - L.H * 0.02f, y), ImVec2(x + L.rw, y + h), a);
+    Text(dl, Font::Body, ImVec2(x, y + L.H * 0.022f), Alpha(col::Ice, a), "PARTY  1 / 4", FontSize(Font::Body) * 0.06f);
+    AccentLine(dl, ImVec2(x, y + L.H * 0.06f), L.H * 0.12f, a);
+    float ry = y + L.H * 0.085f;
+    dl->AddCircleFilled(ImVec2(x + L.H * 0.008f, ry + FontSize(Font::Body) * 0.55f), L.H * 0.006f, Alpha(col::Orange, a));
+    Text(dl, Font::Body, ImVec2(x + L.H * 0.025f, ry), Alpha(col::Ice, a), (name + "   -   Host").c_str());
+    ry += L.H * 0.06f;
+    bool hov = Inside(in, ImVec2(x, ry), ImVec2(x + L.rw, ry + L.H * 0.04f));
+    Text(dl, Font::Body, ImVec2(x + L.H * 0.025f, ry), Alpha(hov ? col::IceDim : col::Muted, a), "Invite a friend...");
+    if (hov && in.click) Toast("Steam invites come with co-op (the Steam lobby is being built).");
+    Text(dl, Font::Small, ImVec2(x, y + h - L.H * 0.05f), Alpha(col::Muted, a), "Steam lobby: coming with co-op");
+}
+
+struct Hint { const char* key; const char* label; unsigned nav; };
+
+// key hints bottom left; clicking one acts like the key
+unsigned KeyHints(ImDrawList* dl, const InputFrame& in, const Hint* hints, int n, float a) {
+    float x = L.lx, y = L.H * 0.915f;
+    float pad = L.H * 0.006f, fs = FontSize(Font::Small);
+    unsigned nav = 0;
+    for (int i = 0; i < n; i++) {
+        const char* key = hints[i].key;
+        float kw = TextWidth(Font::Small, key) + pad * 2.f;
+        ImVec2 k0(x, y - pad * 0.5f), k1(x + kw, y + fs + pad * 0.5f);
+        float lw = TextWidth(Font::Small, hints[i].label);
+        bool hov = hints[i].nav && Inside(in, k0, ImVec2(k1.x + pad * 2.f + lw, k1.y));
+        dl->AddRect(k0, k1, Alpha(hov ? col::Orange : col::IceDim, a * 0.8f), L.H * 0.003f);
+        Text(dl, Font::Small, ImVec2(x + pad, y), Alpha(col::Ice, a), key);
+        Text(dl, Font::Small, ImVec2(k1.x + pad * 1.5f, y), Alpha(hov ? col::OrangeText : col::IceDim, a), hints[i].label);
+        if (hov && in.click) nav |= hints[i].nav;
+        x = k1.x + pad * 1.5f + lw + L.H * 0.035f;
+    }
+    return nav;
+}
+
+unsigned StandardHints(ImDrawList* dl, const InputFrame& in, float a, bool back) {
+    Hint kb[] = {{"ENTER", "Select", NavAccept}, {"ESC", "Back", NavBack}, {"ARROWS", "Move", 0}};
+    Hint pad[] = {{"A", "Select", NavAccept}, {"B", "Back", NavBack}, {"D-PAD", "Move", 0}};
+    Hint* h = in.pad ? pad : kb;
+    if (!back) { h[1] = h[2]; return KeyHints(dl, in, h, 2, a); }
+    return KeyHints(dl, in, h, 3, a);
+}
+
+void BuildLists();
+std::string ContinueLine() {
+    std::string stage = IniStr(L"UI", L"LastStage", "");
+    int game = IniInt(L"UI", L"LastGame", 0), diff = IniInt(L"UI", L"LastDifficulty", 1);
+    if (diff < 0 || diff > 3) diff = 1;
+    if (stage.empty()) {
+        unsigned p = CampaignProgress();
+        if (p >= 78 && p < 0xC2) {
+            const char* nm = *(const char**)(0x017465F8 + p * 16 + 12);
+            const BYTE* b = (const BYTE*)(0x017465F8 + p * 16);
+            char buf[96];
+            if (b[2] == 0) sprintf_s(buf, "Episode %d  -  Prologue", b[1]);
+            else sprintf_s(buf, "Episode %d  -  Chapter %d", b[1], b[2]);
+            (void)nm;
+            stage = buf;
+            game = 2;
+        }
+    }
+    if (stage.empty() && !LoadedLp1Table().empty()) {  // the LP1 stage this launch has loaded
+        BuildLists();
+        for (auto& e : g_lp1) if (e.lp1Table == LoadedLp1Table()) { stage = e.label; game = 1; }
+    }
+    if (stage.empty()) return "";
+    return std::string("Continue:  ") + (game == 1 ? "Lost Planet  -  " : "Lost Planet 2  -  ") + stage + "  -  " + kDiff[diff];
+}
+
+// ---------------------------------------------------------------- campaign screen
+void BuildLists() {
+    if (g_listsBuilt) return;
+    BuildStageLists(&g_lp1, &g_lp2);
+    g_listsBuilt = true;
+    // defaults: the last stage started from this menu, the LP1 stage this launch has loaded, the furthest LP2 chapter
+    std::string last = IniStr(L"UI", L"LastStage", "");
+    int lastGame = IniInt(L"UI", L"LastGame", 0);
+    g_diff = IniInt(L"UI", L"LastDifficulty", 1);
+    if (g_diff < 0 || g_diff > 3) g_diff = 1;
+    unsigned prog = CampaignProgress();
+    for (int i = 0; i < (int)g_lp2.size(); i++) {
+        if (g_lp2[i].tableIndex <= (int)prog) g_stage[2] = i;
+        if (lastGame == 2 && g_lp2[i].label == last) { g_stage[2] = i; break; }
+    }
+    for (int i = 0; i < (int)g_lp1.size(); i++)
+        if (g_lp1[i].lp1Table == LoadedLp1Table()) g_stage[1] = i;
+    g_game = lastGame == 1 || (lastGame == 0 && !LoadedLp1Table().empty()) ? 1 : 2;
+    if (g_lp1.empty()) g_game = 2;
+    Log("ui: %zu LP1 stages, %zu LP2 chapters (progress %u, LP1 table loaded: %s)", g_lp1.size(), g_lp2.size(), prog,
+        LoadedLp1Table().empty() ? "none" : LoadedLp1Table().c_str());
+}
+
+const char* StageState(const StageEntry& e) {
+    if (e.locked) return "LOCKED";
+    return "";
+}
+
+void DetailPanel(ImDrawList* dl, float a) {
+    StageEntry* st = CurStage();
+    float x = L.rx, y = L.H * 0.42f, w = L.rw, h = L.H * 0.36f;
+    Panel(dl, ImVec2(x - L.H * 0.02f, y), ImVec2(x + w, y + h), a);
+    float ty = y + L.H * 0.022f;
+    Text(dl, Font::Small, ImVec2(x, ty), Alpha(col::IceDim, a), g_game == 1 ? "LOST PLANET" : "LOST PLANET 2",
+         FontSize(Font::Small) * 0.1f);
+    ty += L.H * 0.04f;
+    if (!st) {
+        Text(dl, Font::Body, ImVec2(x, ty), Alpha(col::Muted, a), "No stages found.");
+        return;
+    }
+    float wrap = w - L.H * 0.03f;
+    dl->AddText(GetFont(Font::Body), FontSize(Font::Body), ImVec2(x, ty), Alpha(col::Ice, a), st->label.c_str(), nullptr, wrap);
+    ty += GetFont(Font::Body)->CalcTextSizeA(FontSize(Font::Body), FLT_MAX, wrap, st->label.c_str()).y + L.H * 0.015f;
+    dl->AddText(GetFont(Font::Small), FontSize(Font::Small), ImVec2(x, ty), Alpha(col::IceDim, a), st->detail.c_str(), nullptr, wrap);
+    ty += GetFont(Font::Small)->CalcTextSizeA(FontSize(Font::Small), FLT_MAX, wrap, st->detail.c_str()).y + L.H * 0.015f;
+    const char* note = st->locked ? "Not reached yet in your campaign."
+                     : st->game == 1 ? "Loads in LP2's prologue area for now (LP1's own enemies and missions come later)."
+                     : "Ready.";
+    dl->AddText(GetFont(Font::Small), FontSize(Font::Small), ImVec2(x, ty), Alpha(col::Muted, a), note, nullptr, wrap);
+    ty += L.H * 0.05f;
+    if (!g_campMsg.empty())
+        dl->AddText(GetFont(Font::Small), FontSize(Font::Small), ImVec2(x, ty), Alpha(col::OrangeText, a), g_campMsg.c_str(), nullptr, wrap);
+}
+
+void StageList(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, float dt, float px) {
+    auto& l = List(g_game);
+    float x = px, y0 = L.H * 0.30f;
+    Text(dl, Font::Body, ImVec2(x, L.H * 0.235f), Alpha(col::IceDim, a), g_game == 1 ? "SELECT STAGE  -  LOST PLANET" : "SELECT CHAPTER  -  LOST PLANET 2",
+         FontSize(Font::Body) * 0.05f);
+    if (l.empty()) { g_listOpen = false; return; }
+    float rowH = L.H * 0.048f;
+    int visible = (int)((L.H * 0.86f - y0) / rowH);
+    int n = (int)l.size();
+    if (nav & NavUp) g_listSel = (g_listSel + n - 1) % n;
+    if (nav & NavDown) g_listSel = (g_listSel + 1) % n;
+    if (in.wheel != 0.f) g_listSel = (std::max)(0, (std::min)(n - 1, g_listSel - (int)in.wheel * 3));
+    int top = (int)g_listTop;
+    if (g_listSel < top) top = g_listSel;
+    if (g_listSel >= top + visible) top = g_listSel - visible + 1;
+    g_listTop = (float)top;
+    float w = L.panelW;
+    bool choose = (nav & NavAccept) != 0;
+    for (int i = top; i < n && i < top + visible; i++) {
+        float y = y0 + (i - top) * rowH;
+        ImVec2 p0(x - L.H * 0.014f, y - L.H * 0.006f), p1(x + w, y + rowH - L.H * 0.008f);
+        bool hov = Inside(in, p0, p1);
+        if (hov && in.mouseMoved) g_listSel = i;
+        if (hov && in.click) { g_listSel = i; choose = true; }
+        bool sel = i == g_listSel;
+        if (sel) {
+            dl->AddRectFilled(p0, p1, Alpha(IM_COL32(255, 122, 26, 60), a));
+            dl->AddRectFilled(ImVec2(p0.x - L.H * 0.006f, p0.y), ImVec2(p0.x, p1.y), Alpha(col::Orange, a));
+        }
+        const char* tag = StageState(l[i]);
+        float tagW = *tag ? TextWidth(Font::Small, tag) + L.H * 0.02f : 0.f;
+        // fit the label: cut with "..." if it runs into the tag
+        std::string s = l[i].label;
+        float maxW = w - tagW - L.H * 0.02f;
+        if (TextWidth(Font::Body, s.c_str()) > maxW) {
+            while (s.size() > 4 && TextWidth(Font::Body, (s + "...").c_str()) > maxW) s.pop_back();
+            s += "...";
+        }
+        ImU32 c = l[i].locked ? col::Muted : sel ? col::OrangeText : col::Ice;
+        Text(dl, Font::Body, ImVec2(x, y), Alpha(c, a), s.c_str());
+        if (*tag) Text(dl, Font::Small, ImVec2(x + w - tagW, y + L.H * 0.004f), Alpha(!strcmp(tag, "LOADED") ? col::Orange : col::Muted, a), tag);
+    }
+    if (n > visible) {  // scroll bar
+        float bx = x + w + L.H * 0.012f, h = visible * rowH;
+        dl->AddRectFilled(ImVec2(bx, y0), ImVec2(bx + L.H * 0.003f, y0 + h), Alpha(col::SteelEdge, a));
+        float t0 = y0 + h * top / n, t1 = y0 + h * (top + visible) / n;
+        dl->AddRectFilled(ImVec2(bx - L.H * 0.001f, t0), ImVec2(bx + L.H * 0.004f, t1), Alpha(col::Orange, a));
+    }
+    (void)dt;
+    if (choose) { g_stage[g_game] = g_listSel; g_listOpen = false; g_campMsg.clear(); InputReset(); }
+    if (nav & NavBack) { g_listOpen = false; InputReset(); }
+}
+
+void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, float dt) {
+    BuildLists();
+    float px = L.lx - (1.f - g_screenT) * L.H * 0.04f;
+    Text(dl, Font::Title, ImVec2(px, L.H * 0.145f), Alpha(col::Ice, a), "CAMPAIGN", FontSize(Font::Title) * 0.08f);
+    if (g_listOpen) {
+        StageList(dl, in, nav, a, dt, px);
+        DetailPanel(dl, a);
+        return;
+    }
+    StageEntry* st = CurStage();
+    const int rows = 4;
+    if (nav & NavUp) g_campSel = (g_campSel + rows - 1) % rows;
+    if (nav & NavDown) g_campSel = (g_campSel + 1) % rows;
+    int delta = (nav & NavLeft) ? -1 : (nav & NavRight) ? 1 : 0;
+    bool accept = (nav & NavAccept) != 0;
+    float y0 = L.H * 0.30f, w = L.panelW;
+    char val[3][160];
+    sprintf_s(val[0], "%s", g_game == 1 ? "LOST PLANET" : "LOST PLANET 2");
+    sprintf_s(val[1], "%s", st ? st->label.c_str() : "(none)");
+    sprintf_s(val[2], "%s", kDiff[g_diff]);
+    const char* labels[] = {"GAME", "STAGE", "DIFFICULTY", "START"};
+    float rowY[rows];
+    for (int i = 0; i < rows; i++) rowY[i] = y0 + i * L.rowH + (i == 3 ? L.rowH * 0.4f : 0.f);
+    std::string cannot;
+    bool can = CanStart(&cannot) && st && !st->locked;  // Start is gated on Warp (title screen or gameplay only)
+    if (st && st->locked && cannot.empty()) cannot = "Not unlocked yet: reach this chapter in the campaign first.";
+    SelectionBar(dl, px, rowY[g_campSel], w, a, dt);
+    for (int i = 0; i < rows; i++) {
+        bool hov = false;
+        bool click = ListItem(dl, in, px, rowY[i], w, labels[i], i == g_campSel, a, &hov, i != 3 || can);
+        if (hov && in.mouseMoved) g_campSel = i;
+        if (i < 3) {
+            // value, right-aligned in the row, with < > arrows on the selected row (clickable)
+            std::string s = val[i];
+            float maxW = w * 0.62f;
+            if (TextWidth(Font::Body, s.c_str()) > maxW) {
+                while (s.size() > 4 && TextWidth(Font::Body, (s + "...").c_str()) > maxW) s.pop_back();
+                s += "...";
+            }
+            float aw = TextWidth(Font::Body, ">");
+            float vw = TextWidth(Font::Body, s.c_str());
+            float vx = px + w - L.H * 0.03f - vw - aw * 2.f;
+            float vy = rowY[i] + (FontSize(Font::Item) - FontSize(Font::Body)) * 0.6f;
+            bool sel = i == g_campSel;
+            ImU32 vc = sel ? col::Ice : col::IceDim;
+            Text(dl, Font::Body, ImVec2(vx, vy), Alpha(vc, a), s.c_str());
+            if (sel) {
+                ImVec2 l0(vx - aw * 2.f, vy), r0(px + w - L.H * 0.03f - aw, vy);
+                Text(dl, Font::Body, l0, Alpha(col::Orange, a), "<");
+                Text(dl, Font::Body, r0, Alpha(col::Orange, a), ">");
+                float fh = FontSize(Font::Body);
+                if (in.click && Inside(in, ImVec2(l0.x - aw, l0.y), ImVec2(l0.x + aw * 2.f, l0.y + fh))) { delta = -1; click = false; }
+                if (in.click && Inside(in, ImVec2(r0.x - aw, r0.y), ImVec2(r0.x + aw * 2.f, r0.y + fh))) { delta = 1; click = false; }
+            }
+        }
+        if (click) { g_campSel = i; accept = true; }
+    }
+    if (delta || (accept && g_campSel != 3)) {
+        g_campMsg.clear();
+        if (g_campSel == 0) {
+            if (!g_lp1.empty()) g_game = g_game == 1 ? 2 : 1;
+        } else if (g_campSel == 1) {
+            auto& l = List(g_game);
+            if (accept && !delta) { g_listOpen = true; g_listSel = g_stage[g_game]; g_listTop = 0; InputReset(); }
+            else if (!l.empty()) g_stage[g_game] = (g_stage[g_game] + delta + (int)l.size()) % (int)l.size();
+        } else if (g_campSel == 2) {
+            g_diff = (g_diff + (delta ? delta : 1) + 4) % 4;
+        }
+    } else if (accept && g_campSel == 3) {
+        std::string why;
+        if (!st) g_campMsg = "No stage selected.";
+        else if (!can) g_campMsg = cannot;
+        else if (!StartCampaign(*st, g_diff, &why)) g_campMsg = why;
+        else g_campMsg.clear();
+    }
+    if (!can && !cannot.empty())
+        dl->AddText(GetFont(Font::Small), FontSize(Font::Small), ImVec2(px, rowY[3] + L.rowH * 0.85f), Alpha(col::OrangeText, a),
+                    cannot.c_str(), nullptr, w);
+    Text(dl, Font::Small, ImVec2(px, rowY[3] + L.rowH * 1.6f), Alpha(col::Muted, a),
+         "Solo for now. Difficulty is remembered but not applied yet (LP2 uses the lobby default).");
+    DetailPanel(dl, a);
+    if (nav & NavBack) Open(Screen::Main);
+}
+
+// ---------------------------------------------------------------- settings screen
+bool g_blurHooked;  // the motion-blur hook only exists if the game started with blur off
+
+struct SetRow { const char* label; const char* help; bool live; };
+const SetRow kSet[] = {
+    {"FIELD OF VIEW", "Field of view on foot, in degrees. Game default is 45. Cutscenes keep their framing.", true},
+    {"MOUSE SENSITIVITY", "Camera turn per mouse count on foot, as a multiple of our default (0.05 degrees per count). "
+                          "Raw input: no acceleration, no dead zone.", true},
+    {"AIM SENSITIVITY", "The same while aiming or zoomed (default 0.035 degrees per count, divided by the zoom).", true},
+    {"INVERT MOUSE Y", "Push the mouse forward to look down.", true},
+    {"RETICLE", "Locked: the camera turns the moment the mouse moves, reticle stays centered. "
+                "Free: LP2's original drifting reticle.", true},
+    {"MOTION BLUR", "Camera motion blur, everywhere including cutscenes.", true},
+    {"SWAP WHILE MOVING", "Keep your momentum through weapon and thermal-energy swaps.", false},
+    {"PARTNER CATCH-UP", "AI partners left far behind are moved up to you.", false},
+    {"NEW MENUS", "Off brings LP2's original title and main menu back.", false},
+    {"BACK", "", true},
+};
+constexpr int kSetRows = sizeof(kSet) / sizeof(kSet[0]);
+
+void WriteFloat(const wchar_t* sec, const wchar_t* key, float v) {
+    char b[32];
+    sprintf_s(b, "%.4g", v);
+    IniWrite(sec, key, b);
+}
+
+int g_catchUp = -1, g_swap = -1, g_newMenus = -1;
+
+void SettingValue(int i, char* out, size_t n) {
+    auto& s = feel::g_set;
+    switch (i) {
+        case 0: if (g_cfg.fov <= 0.f) sprintf_s(out, n, "Game default"); else sprintf_s(out, n, "%.0f", g_cfg.fov); break;
+        case 1: sprintf_s(out, n, "%.2fx", s.sensFoot / 0.05f); break;
+        case 2: sprintf_s(out, n, "%.2fx", s.sensAim / 0.035f); break;
+        case 3: sprintf_s(out, n, "%s", s.invertY ? "On" : "Off"); break;
+        case 4: sprintf_s(out, n, "%s", s.lockedReticle ? "Locked" : "Free"); break;
+        case 5: sprintf_s(out, n, "%s", s.blurOff ? "Off" : "On"); break;
+        case 6: sprintf_s(out, n, "%s", g_swap ? "On" : "Off"); break;
+        case 7: sprintf_s(out, n, "%s", g_catchUp ? "On" : "Off"); break;
+        case 8: sprintf_s(out, n, "%s", g_newMenus ? "On" : "Off"); break;
+        default: out[0] = 0;
+    }
+}
+
+void SettingChange(int i, int d) {
+    auto& s = feel::g_set;
+    switch (i) {
+        case 0: {
+            float f = g_cfg.fov;
+            if (f <= 0.f) f = d > 0 ? 46.f : 0.f;
+            else { f += d; if (f < 30.f) f = 0.f; if (f > 110.f) f = 110.f; }
+            g_cfg.fov = f;
+            WriteFloat(L"Camera", L"FOV", f);
+            break;
+        }
+        case 1: s.sensFoot = fmaxf(0.005f, fminf(0.25f, roundf((s.sensFoot + d * 0.0025f) / 0.0025f) * 0.0025f));
+                WriteFloat(L"Mouse", L"Sensitivity", s.sensFoot); break;
+        case 2: s.sensAim = fmaxf(0.005f, fminf(0.25f, roundf((s.sensAim + d * 0.0025f) / 0.0025f) * 0.0025f));
+                WriteFloat(L"Mouse", L"AimSensitivity", s.sensAim); break;
+        case 3: s.invertY = !s.invertY; IniWrite(L"Mouse", L"InvertY", s.invertY ? "1" : "0"); break;
+        case 4: s.lockedReticle = !s.lockedReticle; IniWrite(L"Feel", L"Reticle", s.lockedReticle ? "Locked" : "Free"); break;
+        case 5: s.blurOff = !s.blurOff; IniWrite(L"Feel", L"MotionBlur", s.blurOff ? "0" : "1"); break;
+        case 6: g_swap = !g_swap; IniWrite(L"Feel", L"SwapWhileMoving", g_swap ? "1" : "0"); break;
+        case 7: g_catchUp = !g_catchUp; IniWrite(L"Coop", L"PartnerCatchUp", g_catchUp ? "1" : "0"); break;
+        case 8: g_newMenus = !g_newMenus; IniWrite(L"UI", L"NewMenus", g_newMenus ? "1" : "0"); break;
+    }
+}
+
+void SettingsScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, float dt) {
+    if (g_catchUp < 0) {
+        g_catchUp = IniInt(L"Coop", L"PartnerCatchUp", 1) != 0;
+        g_swap = feel::g_set.swapWhileMoving;
+        g_newMenus = 1;
+    }
+    float px = L.lx - (1.f - g_screenT) * L.H * 0.04f;
+    Text(dl, Font::Title, ImVec2(px, L.H * 0.145f), Alpha(col::Ice, a), "SETTINGS", FontSize(Font::Title) * 0.08f);
+    float y0 = L.H * 0.26f, rowH = L.H * 0.06f, w = L.panelW;
+    if (nav & NavUp) g_setSel = (g_setSel + kSetRows - 1) % kSetRows;
+    if (nav & NavDown) g_setSel = (g_setSel + 1) % kSetRows;
+    int delta = (nav & NavLeft) ? -1 : (nav & NavRight) ? 1 : 0;
+    bool accept = (nav & NavAccept) != 0;
+    float yb = y0 + g_setSel * rowH + (g_setSel == kSetRows - 1 ? rowH * 0.3f : 0.f);
+    SelectionBar(dl, px, yb, w, a, dt);
+    for (int i = 0; i < kSetRows; i++) {
+        float y = y0 + i * rowH + (i == kSetRows - 1 ? rowH * 0.3f : 0.f);
+        bool sel = i == g_setSel;
+        ImVec2 p0(px - L.H * 0.014f, y - L.H * 0.008f), p1(px + w, y + L.H * 0.05f);
+        bool hov = Inside(in, p0, p1);
+        if (hov && in.mouseMoved) g_setSel = i;
+        if (hov && in.wheel != 0.f && i < kSetRows - 1) { g_setSel = i; delta = in.wheel > 0 ? 1 : -1; }
+        Text(dl, Font::Body, ImVec2(px, y + L.H * 0.004f), Alpha(sel ? col::OrangeText : col::Ice, a), kSet[i].label,
+             FontSize(Font::Body) * 0.05f);
+        char v[64];
+        SettingValue(i, v, sizeof(v));
+        if (v[0]) {
+            float aw = TextWidth(Font::Body, ">");
+            float vw = TextWidth(Font::Body, v);
+            float right = px + w - L.H * 0.03f;
+            float vx = right - aw * 2.f - vw;
+            Text(dl, Font::Body, ImVec2(vx, y + L.H * 0.004f), Alpha(sel ? col::Ice : col::IceDim, a), v);
+            if (sel) {
+                float fh = FontSize(Font::Body);
+                ImVec2 l0(vx - aw * 2.f, y + L.H * 0.004f), r0(right - aw, y + L.H * 0.004f);
+                Text(dl, Font::Body, l0, Alpha(col::Orange, a), "<");
+                Text(dl, Font::Body, r0, Alpha(col::Orange, a), ">");
+                if (in.click && Inside(in, ImVec2(l0.x - aw, l0.y), ImVec2(l0.x + aw * 2.f, l0.y + fh))) { delta = -1; hov = false; }
+                if (in.click && Inside(in, ImVec2(r0.x - aw, r0.y), ImVec2(r0.x + aw * 2.f, r0.y + fh))) { delta = 1; hov = false; }
+            }
+        }
+        if (hov && in.click) { g_setSel = i; accept = true; }
+    }
+    if (g_setSel == kSetRows - 1 && accept) { Open(Screen::Main); return; }
+    if (delta) SettingChange(g_setSel, delta);
+    else if (accept && g_setSel >= 3) SettingChange(g_setSel, 1);  // on/off rows toggle on Enter / click
+    // help panel on the right
+    const SetRow& r = kSet[g_setSel];
+    if (r.help[0]) {
+        float x = L.rx, y = L.H * 0.42f, pw = L.rw, ph = L.H * 0.26f;
+        Panel(dl, ImVec2(x - L.H * 0.02f, y), ImVec2(x + pw, y + ph), a);
+        Text(dl, Font::Body, ImVec2(x, y + L.H * 0.022f), Alpha(col::Ice, a), r.label, FontSize(Font::Body) * 0.05f);
+        float wrap = pw - L.H * 0.03f;
+        dl->AddText(GetFont(Font::Small), FontSize(Font::Small), ImVec2(x, y + L.H * 0.075f), Alpha(col::IceDim, a), r.help, nullptr, wrap);
+        const char* when = r.live ? "Applies now. Saved to LPC.ini." : "Applies the next time the game starts. Saved to LPC.ini.";
+        if (g_setSel == 5 && !g_blurHooked && feel::g_set.blurOff) when = "Off takes effect the next time the game starts (it started with blur on).";
+        Text(dl, Font::Small, ImVec2(x, y + ph - L.H * 0.05f), Alpha(col::Muted, a), when);
+    }
+    if (nav & NavBack) Open(Screen::Main);
+}
+
+// ---------------------------------------------------------------- main screen
+void QuitGame() {
+    // WM_CLOSE doesn't end LP2 at the title (2026-11-01 test: still running 8 s later; LP2 likely answers it with a
+    // Flash confirm that is hidden under our menu). Nothing is unsaved at the title, so end the process directly,
+    // the way quick start's restart does.
+    Log("ui: quit from the main menu");
+    TerminateProcess(GetCurrentProcess(), 0);
+}
+void MainScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, float dt) {
+    const char* items[] = {"CAMPAIGN", "VERSUS", "SETTINGS", "QUIT"};
+    const int n = 4;
+    float px = L.lx - (1.f - g_screenT) * L.H * 0.04f;
+    float y0 = L.H * 0.30f, w = L.panelW * 0.8f;
+    bool accept = false;
+    if (g_quitAsk) {
+        g_quitT = Approach(g_quitT, 1.f, 14.f, dt);
+        if (nav & (NavLeft | NavRight | NavUp | NavDown)) g_quitSel ^= 1;
+        if (nav & NavBack) { g_quitAsk = false; InputReset(); }
+        if (nav & NavAccept) { if (g_quitSel == 0) QuitGame(); g_quitAsk = false; }
+        nav = 0;
+    }
+    if (nav & NavUp) g_mainSel = (g_mainSel + n - 1) % n;
+    if (nav & NavDown) g_mainSel = (g_mainSel + 1) % n;
+    if (nav & NavAccept) accept = true;
+    SelectionBar(dl, px, y0 + g_mainSel * L.rowH, w, a * (g_quitAsk ? 0.5f : 1.f), dt);
+    for (int i = 0; i < n; i++) {
+        bool hov = false;
+        bool click = ListItem(dl, in, px, y0 + i * L.rowH, w, items[i], i == g_mainSel, a * (g_quitAsk ? 0.5f : 1.f), &hov);
+        if (g_quitAsk) continue;
+        if (hov && in.mouseMoved) g_mainSel = i;
+        if (click) { g_mainSel = i; accept = true; }
+    }
+    float cy = y0 + n * L.rowH + L.H * 0.04f;
+    std::string cont = ContinueLine();
+    if (!cont.empty()) Text(dl, Font::Body, ImVec2(px, cy), Alpha(col::IceDim, a), cont.c_str());
+    if (accept && !g_quitAsk) {
+        switch (g_mainSel) {
+            case 0: Open(Screen::Campaign); return;
+            case 1: Toast("Versus is coming later."); break;
+            case 2: Open(Screen::Settings); return;
+            case 3: g_quitAsk = true; g_quitSel = 1; g_quitT = 0.f; InputReset(); break;
+        }
+    }
+    if (g_quitAsk) {  // confirm panel next to the list
+        float qa = a * g_quitT;
+        float x = px, y = cy + L.H * 0.06f, pw = L.panelW, ph = L.H * 0.15f;
+        Panel(dl, ImVec2(x - L.H * 0.02f, y), ImVec2(x + pw, y + ph), qa);
+        Text(dl, Font::Body, ImVec2(x, y + L.H * 0.025f), Alpha(col::Ice, qa), "QUIT TO DESKTOP?", FontSize(Font::Body) * 0.06f);
+        const char* opts[] = {"QUIT", "CANCEL"};
+        float bx = x;
+        for (int i = 0; i < 2; i++) {
+            float bw = L.H * 0.16f, by = y + L.H * 0.075f, bh = L.H * 0.05f;
+            ImVec2 b0(bx, by), b1(bx + bw, by + bh);
+            bool hov = Inside(in, b0, b1);
+            if (hov && in.mouseMoved) g_quitSel = i;
+            bool sel = g_quitSel == i;
+            dl->AddRectFilled(b0, b1, Alpha(sel ? IM_COL32(255, 122, 26, 70) : IM_COL32(20, 28, 38, 200), qa));
+            dl->AddRect(b0, b1, Alpha(sel ? col::Orange : col::SteelEdge, qa));
+            float tw = TextWidth(Font::Body, opts[i]);
+            Text(dl, Font::Body, ImVec2(bx + (bw - tw) * 0.5f, by + (bh - FontSize(Font::Body)) * 0.5f),
+                 Alpha(sel ? col::OrangeText : col::Ice, qa), opts[i]);
+            if (hov && in.click) { if (i == 0) QuitGame(); g_quitAsk = false; }
+            bx += bw + L.H * 0.02f;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- starting overlay
+void StartingScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, float t) {
+    std::string status;
+    StartStatus(&status);
+    float x = L.lx, y = L.H * 0.30f, w = L.panelW, h = L.H * 0.30f;
+    Panel(dl, ImVec2(x - L.H * 0.02f, y), ImVec2(x + w, y + h), a);
+    Text(dl, Font::Item, ImVec2(x, y + L.H * 0.025f), Alpha(col::Ice, a), "STARTING", FontSize(Font::Item) * 0.08f);
+    StageEntry* st = CurStage();
+    std::string line = std::string(g_game == 1 ? "Lost Planet  -  " : "Lost Planet 2  -  ") + (st ? st->label : "");
+    float wrap = w - L.H * 0.03f;
+    dl->AddText(GetFont(Font::Body), FontSize(Font::Body), ImVec2(x, y + L.H * 0.085f), Alpha(col::OrangeText, a), line.c_str(), nullptr, wrap);
+    dl->AddText(GetFont(Font::Small), FontSize(Font::Small), ImVec2(x, y + h - L.H * 0.10f), Alpha(col::IceDim, a),
+                status.c_str(), nullptr, wrap);
+    // moving bar
+    float by = y + h - L.H * 0.035f, bw = w - L.H * 0.03f;
+    dl->AddRectFilled(ImVec2(x, by), ImVec2(x + bw, by + L.H * 0.004f), Alpha(col::SteelEdge, a));
+    float p = fmodf(t * 0.6f, 1.f);
+    float s0 = x + bw * fmaxf(0.f, p - 0.25f), s1 = x + bw * p;
+    dl->AddRectFilled(ImVec2(s0, by - L.H * 0.001f), ImVec2(s1, by + L.H * 0.005f), Alpha(col::Orange, a));
+    Hint kb[] = {{"ESC", "Cancel", NavBack}};
+    Hint pad[] = {{"B", "Cancel", NavBack}};
+    nav |= KeyHints(dl, in, in.pad ? pad : kb, 1, a);
+    if (nav & NavBack) StartCancel();
+}
+
+void Cursor(ImDrawList* dl, const InputFrame& in) {
+    if (!in.showCursor) return;
+    float s = L.H * 0.022f, x = in.mouseX, y = in.mouseY;
+    ImVec2 p[3] = {ImVec2(x, y), ImVec2(x, y + s), ImVec2(x + s * 0.68f, y + s * 0.68f)};
+    dl->AddTriangleFilled(p[0], p[1], p[2], col::Ice);
+    dl->AddTriangle(p[0], p[1], p[2], IM_COL32(10, 14, 20, 230), L.H * 0.0015f);
+}
+
+float g_time;
+unsigned g_hintNav;
+
+}  // namespace
+
+bool MenuWantsFrame() { return g_toastT > 0.f; }
+
+void MenuFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in) {
+    ComputeLayout(W, H);
+    g_time += dt;
+    g_appear = Approach(g_appear, 1.f, 5.f, dt);
+    g_screenT = Approach(g_screenT, 1.f, 12.f, dt);
+    float a = g_appear;
+    unsigned nav = in.nav | g_hintNav;
+    g_hintNav = 0;
+    if (in.rclick) nav |= NavBack;
+
+    bool starting = StartStatus(nullptr) == StartState::Running;
+    bool title = InTitle();
+    if (title || starting) {
+        BackdropDraw(dl, W, H, starting ? 0.15f : 0.f);
+        LeftShade(dl, a);
+        Logo(dl, a);
+        if (starting) {
+            StartingScreen(dl, in, nav, a, g_time);
+        } else {
+            float sa = a * g_screenT;
+            switch (g_screen) {
+                case Screen::Main: Roster(dl, in, sa); MainScreen(dl, in, nav, sa, dt); break;
+                case Screen::Campaign: Roster(dl, in, sa); CampaignScreen(dl, in, nav, sa, dt); break;
+                case Screen::Settings: SettingsScreen(dl, in, nav, sa, dt); break;
+            }
+            g_hintNav = StandardHints(dl, in, a, g_screen != Screen::Main);  // a clicked key hint acts next frame
+            Text(dl, Font::Small, ImVec2(W - L.H * 0.07f - TextWidth(Font::Small, "Lost Planet Combined " LPC_VERSION),
+                                         H * 0.93f), Alpha(col::Muted, a * 0.8f), "Lost Planet Combined " LPC_VERSION);
+        }
+    }
+    // failed / cancelled start, Versus etc.: a toast, shown in any scene
+    StartState ss = StartStatus(nullptr);
+    static StartState lastSs = StartState::Idle;
+    if (ss != lastSs && ss == StartState::Failed) { std::string t; StartStatus(&t); Toast(t); }
+    if (ss != lastSs && ss == StartState::Running) Open(Screen::Main);  // come back to the main menu next time
+    lastSs = ss;
+    if (g_toastT > 0.f) {
+        g_toastT -= dt;
+        float ta = fminf(1.f, g_toastT * 3.f) * fminf(1.f, (4.f - g_toastT) * 6.f);
+        float tw = TextWidth(Font::Body, g_toast.c_str()) + H * 0.05f;
+        float x = L.lx - H * 0.02f, y = H * 0.80f;
+        Panel(dl, ImVec2(x, y), ImVec2(x + tw, y + H * 0.06f), ta);
+        Text(dl, Font::Body, ImVec2(x + H * 0.025f, y + (H * 0.06f - FontSize(Font::Body)) * 0.5f), Alpha(col::Ice, ta), g_toast.c_str());
+    }
+    if (title || starting) Cursor(dl, in);
+}
+
+void MenuSetBlurHooked(bool on) { g_blurHooked = on; }
+
+}  // namespace ui

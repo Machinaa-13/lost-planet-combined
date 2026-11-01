@@ -1,0 +1,104 @@
+// Internal declarations of the ui\ module (see ui.h for what the rest of the DLL sees).
+#pragma once
+#include "ui.h"
+#include "../lpc.h"
+#include "imgui.h"
+#include <string>
+#include <vector>
+
+struct ID3D11Device;
+struct ID3D11DeviceContext;
+
+namespace ui {
+
+// ---------------------------------------------------------------- style (ui_style.cpp)
+// Lost Planet colours: thermal-energy orange highlight, dark steel panels, ice-white text.
+namespace col {
+constexpr ImU32 Orange = IM_COL32(255, 122, 26, 255);
+constexpr ImU32 OrangeText = IM_COL32(255, 176, 112, 255);
+constexpr ImU32 Ice = IM_COL32(232, 240, 248, 255);
+constexpr ImU32 IceDim = IM_COL32(176, 192, 206, 255);
+constexpr ImU32 Muted = IM_COL32(120, 136, 150, 255);
+constexpr ImU32 Steel = IM_COL32(9, 13, 19, 200);
+constexpr ImU32 SteelEdge = IM_COL32(70, 86, 102, 120);
+}  // namespace col
+
+ImU32 Alpha(ImU32 c, float a);  // multiply a colour's alpha
+enum class Font { Title, Item, Body, Small };
+ImFont* GetFont(Font f);
+float FontSize(Font f);
+// text helpers on a draw list; return the advance width
+float Text(ImDrawList* dl, Font f, ImVec2 pos, ImU32 c, const char* s, float tracking = 0.f);
+float TextWidth(Font f, const char* s, float tracking = 0.f);
+void Panel(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha);           // floating steel panel
+void AccentLine(ImDrawList* dl, ImVec2 a, float w, float alpha);        // orange line under headings
+float Approach(float cur, float target, float speed, float dt);         // exponential ease for transitions
+
+// ---------------------------------------------------------------- input (ui_input.cpp)
+enum Nav : unsigned {
+    NavUp = 1, NavDown = 2, NavLeft = 4, NavRight = 8, NavAccept = 16, NavBack = 32, NavTab = 64,
+};
+struct InputFrame {
+    unsigned nav = 0;          // pressed this frame (with key repeat for the arrows)
+    float mouseX = 0, mouseY = 0;
+    bool mouseMoved = false;   // the cursor moved this frame
+    bool click = false;        // left button went down
+    bool rclick = false;       // right button went down (= back)
+    float wheel = 0.f;         // notches, + = up
+    bool pad = false;          // the last input came from a controller (for key hints)
+    bool showCursor = false;
+};
+void InputInstall();                       // XInput hook
+void InputBegin(float w, float h, float dt, InputFrame* out);  // gather everything since the last frame
+void InputReset();                         // forget held keys (on screen switches)
+void SetCapture(bool on);                  // keep keyboard / mouse / pad away from the game
+
+// ---------------------------------------------------------------- video backdrop (ui_backdrop.cpp)
+// Copies the title video from the back buffer each frame and draws it with the fill rule: same aspect = as is,
+// otherwise centered at 16:9 with blurred, stretched copies of itself filling the sides.
+void BackdropCapture(IDXGISwapChain* sc, bool update);
+void BackdropDraw(ImDrawList* dl, float w, float h, float dim);
+bool BackdropReady();
+
+// ---------------------------------------------------------------- game side (ui_game.cpp)
+void GameInstall();                        // Flash draw hook, title timer hook
+void GameInit();                           // reads which LP1 table this launch loaded
+void SetHideFlash(bool on);                // hide every Flash screen (uFlash draw) while ours are up
+bool InTitle();                            // the current scene is aTitle
+void GameKeyboardPoll();                   // game thread, once per keyboard poll
+
+struct StageEntry {
+    std::string label;     // shown in the list
+    std::string detail;    // description line
+    int game = 2;          // 1 = Lost Planet (LP1 stage in LP2), 2 = Lost Planet 2
+    int episode = 1, area = 8;  // LP2 area to load (LP1 stages: the area they borrow)
+    int tableIndex = -1;   // LP2: area table index (for the unlock check)
+    std::string lp1Table;  // LP1: redirect table file name under nativePC\lpc ("" for LP2)
+    bool locked = false;
+};
+void BuildStageLists(std::vector<StageEntry>* lp1, std::vector<StageEntry>* lp2);
+const std::string& LoadedLp1Table();       // the LP1 table this launch runs with ("" = none)
+unsigned CampaignProgress();               // sGameManager mCampaignProgressNo (furthest area index), 0 if unknown
+
+// The single "start this stage" call (phase 1: LP2's own menus driven by the quick-start key macro; to be
+// swapped for Warp's direct load). Returns false with a reason when it can't start that stage now.
+bool StartCampaign(const StageEntry& st, int difficulty, std::string* why);
+enum class StartState { Idle, Running, Done, Failed };
+StartState StartStatus(std::string* text);
+void StartCancel();
+bool CanStart(std::string* why);           // Warp would take a start now (title screen or gameplay); else why not
+
+// ---------------------------------------------------------------- settings (ui_settings.cpp)
+std::wstring Ini();
+int IniInt(const wchar_t* sec, const wchar_t* key, int def);
+std::string IniStr(const wchar_t* sec, const wchar_t* key, const char* def);
+void IniWrite(const wchar_t* sec, const wchar_t* key, const char* value);
+
+// ---------------------------------------------------------------- screens (ui_menu.cpp)
+void MenuFrame(ImDrawList* dl, float w, float h, float dt, const InputFrame& in);
+bool MenuWantsFrame();
+void MenuSetBlurHooked(bool on);           // the motion-blur hook exists (the game started with blur off)
+
+extern bool g_enabled;  // [UI] NewMenus
+
+}  // namespace ui

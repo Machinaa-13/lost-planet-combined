@@ -1,0 +1,25 @@
+// Lost Planet Combined front-end UI (phase 1: main menu over LP2's title scene). Notes: notes\new-ui.md.
+// Drawn by our DLL with Dear ImGui draw lists in the overlay's IDXGISwapChain::Present hook; LP2's Flash screens are
+// hidden underneath while ours are up. LPC.ini [UI] NewMenus=1 (default) turns it on, 0 gives LP2's menus back.
+//
+// Entry points used by shared files (each call site is marked "LPC UI" there):
+//   main.cpp     UiInstall()
+//   overlay.cpp  UiAddFonts, UiVisible, UiDraw, UiCapturing, UiKeyboardState, UiMouseState, UiMouseEvent
+#pragma once
+#include <windows.h>
+
+struct IDXGISwapChain;
+
+void UiInstall();                       // main.cpp Init(), after QuickStartInstall(): reads [UI], installs hooks
+bool UiEnabled();                       // [UI] NewMenus
+void UiAddFonts(float screenH);         // overlay.cpp, right after the overlay's default font (before the atlas builds)
+bool UiVisible();                       // overlay.cpp: our UI wants a frame even with the F1 overlay closed
+void UiDraw(IDXGISwapChain* sc);        // overlay.cpp: inside the ImGui frame, before the developer panel
+
+// Input (overlay.cpp's DirectInput hooks, game thread). Each returns true when the game must not see the input
+// (the caller clears it). Not called while the F1 overlay is open: the overlay owns the input then.
+bool UiCapturing();
+bool UiKeyboardState(BYTE* keys, DWORD size);  // 256-byte DIK state
+bool UiMouseState(void* state, DWORD size);    // DIMOUSESTATE / DIMOUSESTATE2
+void UiMouseEvent(DWORD ofs, DWORD data);      // one buffered DIDEVICEOBJECTDATA (GetDeviceData), when capturing
+void UiKeyEvent(DWORD dik, bool down);         // same for the keyboard
