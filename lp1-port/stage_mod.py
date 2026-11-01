@@ -416,6 +416,53 @@ def area_cube_tex(scr2):
     return black_cube_tex(), None
 
 
+def noreflect_cube_tex(cube):
+    """Job 06 (s102's white windows): the area cube with black faces and its SH block untouched. LP1 materials
+    without a _CM have no environment reflection; with the borrowed area's cube, glass and other high-_MM texels
+    (s102's windows: _MM ~210 against ~65 on the walls) reflected 1-08's sky at full strength. The SH block is the
+    scenery ambient and stays (an all-zero cube rendered s211 black)."""
+    import lp1_tex
+    h = lp1_tex.parse_lp2(cube)
+    tbl = 0x14 + (0x6C if h["type"] == 6 else 0)
+    first = struct.unpack_from("<I", cube, tbl)[0]
+    bc1 = h["format"] in (19, 20, 25, 26, 30, 41)
+    blk = bytes(8) if bc1 else b"\xff\xff" + bytes(14)
+    n = (len(cube) - first) // len(blk)
+    return cube[:first] + blk * n + cube[first + n * len(blk):]
+
+
+def sky_extent(mdl):
+    """Largest extent of a model's sky-pass (unlit, mask 0xFCE3) meshes, 0 if it has none."""
+    best = 0.0
+    for me in mdl.meshes:
+        if me["mask"] != 0xFCE3:
+            continue
+        idx = mdl.indices[me["istart"]:me["istart"] + me["icount"]]
+        P = [struct.unpack_from("<3f", mdl.vb, me["voff"] + me["stride"] * k) for k in set(idx)]
+        if P:
+            best = max(best, max(max(p[i] for p in P) - min(p[i] for p in P) for i in range(3)))
+    return best
+
+
+def lp2_model_textures(scr2, model_path):
+    """Texture paths of one of the borrowed area's own models (a601_01: its two sky textures)."""
+    for e in scr2.entries:
+        if e.type == mtlib.type_id("rModel") and e.name.lower() == model_path.lower():
+            return list(lp1_mod.Lp2Model(e.data).textures)
+    return []
+
+
+def fog_sky_tex(colour):
+    """Plain BC1 colour map (format 19; the "_BM" in its name makes LP2 read it as a colour texture) in LP1's fog
+    colour, sRGB-encoded, for the sky domes of stages without an LP1 sky."""
+    def enc(x):
+        x = max(0.0, min(1.0, x))
+        return 12.92 * x if x <= 0.0031308 else 1.055 * x ** (1 / 2.4) - 0.055
+    r, g, b = [round(255 * enc(c)) for c in colour[:3]]
+    c = ((r * 31 + 127) // 255 << 11) | ((g * 63 + 127) // 255 << 5) | ((b * 31 + 127) // 255)
+    return tex_solid(19, 1, struct.pack("<HHI", c, c, 0))
+
+
 def convert_textures(arc1, root, man):
     """Every LP1 texture of the stage -> lpc\\<path>.tex (lp1_tex.convert; the same files build_stage.py writes)."""
     import lp1_tex
@@ -463,6 +510,8 @@ def main():
     ap.add_argument("--out", default=GAME_LPC)
     ap.add_argument("--keep-lp2", action="store_true")
     ap.add_argument("--raw-lightmaps", action="store_true", help="use LP1's lightmaps as converted (alpha ignored)")
+    ap.add_argument("--cube-reflect", action="store_true",
+                    help="keep the borrowed area's cube faces (environment reflection) for materials without an LP1 _CM")
     ap.add_argument("--lm-gain", type=float, default=1.0,
                     help="extra factor on baked lightmaps (1.0: LP1 range as is; baked averages then match LP2's)")
     ap.add_argument("--selftest", action="store_true", help="also round-trip every LP2 model / SDL of the area")
@@ -495,10 +544,13 @@ def main():
     write(os.path.join(root, flat_nm + ".tex"), flat_normal_tex())
     write(os.path.join(root, black_mm + ".tex"), black_mask_tex())
     cube, cube_src = area_cube_tex(scr2)
+    if not a.cube_reflect:
+        cube = noreflect_cube_tex(cube)
+        cube_src = (cube_src or "") + " (faces black, SH kept: no environment reflection, as LP1 without _CM)"
     write(os.path.join(root, black_cm + ".tex"), cube)
     man["neutral_cube_from"] = cube_src
     man["files"] += [flat_nm + ".tex", black_mm + ".tex", black_cm + ".tex"]
-    all_tex, model_paths, sky_path = [], [], None
+    all_tex, model_paths, sky_path, scenery_sky = [], [], None, []
     for wn in wanted:
         e = by_name[wn.lower()]
         path = "lpc\\" + e.name
@@ -542,6 +594,8 @@ def main():
         if sky and e.name.lower() == sky.lower():
             sky_path = path
         model_paths.append(path)
+        if sky_extent(mdl) >= lp1_mod.SKY_EXTENT:
+            scenery_sky.append(path)
         all_tex += [t for t in rep["textures"] if t not in all_tex]
         man["models"].append(dict(lp1=e.name, lp2=path, totals=rep["totals"], dropped=dict(rep["dropped"]),
                                   warnings=rep["warnings"], materials=rep["materials"], meshes=rep["meshes"]))
@@ -552,8 +606,27 @@ def main():
     # 2. Scr scheduler
     tpl = next(e for e in scr2.entries if e.type == mtlib.type_id("rScheduler")
                and e.name.lower() == ("tool\\scheduler\\scr\\%s_scr_windows" % a.area).lower())
-    sdl, info = patch_scr(tpl.data, model_paths[0], a.keep_lp2, sky_path=sky_path,
+    # Sky (job 06, s102's zenith): an LP1 uModelSky takes the first LP2 dome's place (as before); an LP1 sky dome
+    # inside a scenery model (now unlit) makes LP2's domes redundant, so they go; with no LP1 sky at all, LP2's
+    # domes stay but their two textures are redirected to one plain texture in LP1's fog colour (a601_01's pole cap
+    # drew the dark disc and wedge at the zenith; 1-08's own dense fog normally hides it).
+    sky_mode = "lp1_sky_model" if sky_path else "lp1_sky_in_scenery" if scenery_sky else "fog_dome"
+    keep_names = ("\0",) if sky_mode == "lp1_sky_in_scenery" else ("_01", "_04")
+    sdl, info = patch_scr(tpl.data, model_paths[0], a.keep_lp2, keep_names=keep_names, sky_path=sky_path,
                           extra_models=[mp for mp in model_paths[1:] if mp != sky_path])
+    sky_lines = []
+    if sky_mode == "fog_dome" and not a.keep_lp2:
+        import env_mod
+        fc = env_mod.lp1_env(a.stage)["fog"]["color"]
+        fog_tex = stage_dir + "\\lpc_fogsky_BM"
+        write(os.path.join(root, fog_tex + ".tex"), fog_sky_tex(fc))
+        man["files"].append(fog_tex + ".tex")
+        for o in info:
+            if o["now"] and o["lp2"] and o["now"] == o["lp2"]:
+                for t in lp2_model_textures(scr2, o["lp2"]):
+                    sky_lines.append("rTexture\t%s\t%s" % (t, fog_tex))
+        man["fog_sky"] = dict(texture=fog_tex, lp1_fog_colour=fc, replaced=[l.split("\t")[1] for l in sky_lines])
+    man["sky_mode"] = dict(mode=sky_mode, uModelSky=sky_path, in_scenery=scenery_sky)
     sdl_path = "lpc\\%s\\Scr_%s_windows" % (a.stage, a.area)
     write(os.path.join(root, sdl_path + ".sdl"), sdl)
     man["files"].append(sdl_path + ".sdl")
@@ -569,6 +642,8 @@ def main():
            "# file loads ((flags & ~0x80) | 0x01)."]
     common = ["rModel\t%s\t%s" % (p, p) for p in model_paths]
     common += ["rTexture\t%s\t%s" % (t, t) for t in all_tex]
+    if sky_lines:
+        common += ["# no LP1 sky: LP2's sky domes stay, both their textures -> one plain texture in LP1's fog colour"] + sky_lines
     # Only the area's own scheduler name is redirected, so nothing here fires in other areas. (The first build also
     # redirected the shared terrain model a601_00 itself; 1-14 uses the same a601 models through its own, byte-
     # identical scheduler, so that line would have put LP1's model into 1-14 as well. Removed 2026-10-30.)

@@ -562,3 +562,60 @@ Even ±2.5 km leaves about 7.5 cm broadphase resolution. Grenade test still want
 - About 1.5 h for all 37 stages: survey, two general fixes, step links, checks, queue.
 - Builds take 4–8 s per stage.
 - Per stage is in `work\scratch\lp1port-A\walk_all.log`.
+
+## 15. Why 1-08 ends by itself, and the missing partners (job 06, 2026-10-31)
+
+**It is a timer in 1-08's area code, not data.** No trigger zone, FSM or object is involved. Chris's run: 1-08 playable at 21:16:28, aCampaignResult at 21:20:12 (224 s).
+
+What `aArea_1_08::vfunc_07` (`0x00889360`, the per-frame update) does on top of the base `aAreaEpisodeBase::vfunc_07` (`0x0087B8C0`):
+- **State this+0x288:**
+  - 0: play the opening event (switch to aEvent)
+  - 1: next state
+  - 2: wait for bit `0x4000` of `[0x018D08AC]+0x14594`
+- **Who sets that bit:** only `aEvent::vfunc_08` (`0x008A33F0` → `0x007E59D0`, at `0x007E5B1F`). That is the end of an event, so it is set right after the opening cutscene. I scanned the whole exe for writes of 0x4000 to +0x14594; that is the only one.
+- **Then the timer:** this+0x26C is loaded from the float **6540.0** at `0x01380328`, which is read only by this function (`0x008898EB`). It counts down by the frame time (`[0x018D08AC]+0x68`, 30 units/s). At < 0 it calls `0x0084DBC0(0)`, which clears the area: aCampaignResult → aArea_1_14.
+- **The numbers match:** 6540 / 30 = **218 s**. The AreaHit zones are not involved, which is why AreaHit_off didn't help, and no data file holds the timer. A `keep_notrig_noend` table variant can't fix it, so I didn't make one.
+
+**Partners.**
+- The same function also handles the AI partners: for **players 1 and 3** (2 in another mode), when they ride a VS, it moves that VS to positions from a runtime table (`0x01873480`) and switches it to scripted driving (+0x5F0 = 4). 1-08's VS FSM (e001: nine `cFSMVS::MovePositionParameter` steps) then drives toward the LP2 pickup.
+- That is why only one partner (player 2) stays with Chris in LP1 stages: the other two are taken away to LP2 positions.
+- Their spawn points are fine. Our InitPos moves all 5 of 1-08's points (in 1-08, points 1 and 3 sit at z ≈ 1,000,000, the scripted-scene area) next to the LP1 start, on the ground.
+- The partners' area FSMs (`ea001`–`ea003`, from `tool\FSM\aArea_1_08\areafsm`) only set area/sync flags and make one call request. They hold no movement goals.
+
+**Fix: DLL draft `work\lp1-port\dll\lp1_area_script.cpp`** (compile-checked). While an LP1 redirect table is loaded, `[LP1Test] AreaScript=`:
+- **1 (default):** hook `0x00889360` and run only the base update. No opening cutscene, no partner/VS step, no timed end. All three partners stay on follow behaviour where they spawned.
+- **2:** keep 1-08's script, but patch the 6540.0 constant to 3.4e38, so the countdown never ends. The cutscene and the partner/VS step still run.
+- **0:** unchanged.
+
+It does nothing without an LP1 table. Integration:
+- In `lp1_redirect.cpp`, add `bool Lp1TablesLoaded() { return !g_map.empty(); }` (outside the anonymous namespace) and declare it in `lpc.h`.
+- Add `void Lp1AreaScriptInstall();` to `lpc.h` and call it in `main.cpp` after `Lp1RedirectInstall()`.
+
+**Test:** idle 6 minutes in any LP1 stage with `AreaScript=1`.
+- The log should say `lp1 area: aArea_1_08 script skipped`.
+- There should be no opening cutscene, no aCampaignResult, and three partners around the player.
+- If `AreaScript=1` causes a problem (it skips the opening cutscene), use `AreaScript=2`.
+
+## 16. LP1 stages without 1-08's enemies; hook for Thermal's LP1 objects (job 06, 2026-10-31)
+
+**The main recipe `redirect_<stage>_walk_keep_notrig_hk_nav(_visible).txt` changed for all 37 stages.** s112's `redirect_walk_keep_notrig_hk_nav*.txt` changed too.
+- 1-08's ObjSets are removed: mType 12 `aArea_1_08_event` (6 humans, 7 VS, 151 Akrid, 27 objects, 3 weapons) and 25 `aArea_1_08_em_easy` (pickups). So is the VS collision `Model\Vs\vscc\vscc`.
+- Everything else of 1-08's list stays. The reduced list that crashed in job 05 also dropped the FSM, triggers, AI and effects.
+- The previous recipe stays available as **`..._keep_notrig_hk_nav_lp2obj(_visible).txt`** (1-08's objects at LP2 positions) as a fallback.
+- Whiteout's `env_mod.py` builds the full tables from the `_visible` walk table, so **the `redirect_env_full_<stage>.txt` tables need a re-run of env_mod** to pick this up.
+
+**LP1 objects from Thermal (`lp1_osf.py`).** When `lpc\<stage>\objset_manifest.json` exists, `build_stage.py` reads it:
+- **`files` / `scrlist`:** `[{path or mListName, mType, mPara1..4, class, replace}]`. Entries go into free rows of the script list (rows below 256). `replace: true` (or the `replace` map `{mType: path}`) swaps 1-08's entry of that mType instead; for example LP1 route nodes for mType 30 in place of 1-08's `Way_1_08`.
+- **`resources`:** `[{class, path}]`.
+- Every listed file also gets an identity line in the table, so `LPC.log` shows `ok` / `FAILED` for it.
+- Default classes: 12/25 rObjSet, 30 rAIWayPoint, 31 rIntelligenceBox, 36/39 rArchive.
+- Parsing is unit-tested with a sample manifest. No real manifest exists yet; once Thermal's appear, re-run `build_all_walk.py`. Its freshness check doesn't look at manifests, so delete the stage's `manifest.json` first or pass the stages explicitly.
+- 1-08's route graph (30) and cover data (31) stay unless the manifest replaces them. Nothing that uses them is left: 1-08's enemies are gone, and the partners use the nav mesh.
+
+**Partners and the auto-end** (§15): the `AreaScript` DLL draft. All five InitPos points, three partners included, are already next to the LP1 start on the ground.
+
+**First test stages:** s104, s111, s102 with `redirect_<stage>_walk_keep_notrig_hk_nav_visible.txt`, plus the AreaScript hook.
+Expected:
+- no prologue enemies or VS
+- three partners near the player (F1 "Players and partners")
+- no area end after about 3 m 45 s

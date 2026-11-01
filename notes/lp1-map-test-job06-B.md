@@ -275,6 +275,35 @@ In-game spot-check (main session, 2026-10-31): s223, s104, s102, s106 and s124 a
   - Whether outdoor stages need a lower gain or a soft knee is best decided against Thermal's LP1 reference frames.
   - A/B test: `python work\lp1-port\stage_mod.py --stage s106 --lm-gain 0.6`, then `env_mod.py --stage s106`. The table names don't change.
 
+Second look at s102 (Chris's screenshots `work\scratch\shots\chris_sky.png`, `chris_look2.png`, `chris_look3.png`). Three problems; all fixes are general and all 37 stages were rebuilt (2026-10-31, late evening):
+- **Zenith: dark blurred disc with a wedge, flat pale sky. Fixed (not yet seen in game).**
+  - Cause: s102 has no uModelSky, so the converter kept LP2's domes. But LP1 *does* have a sky for s102: a 389k-wide dome inside the scenery model `s102_2` (`K_BM-05` plus a 16×16 lightmap). It went through LP2's lit scenery shader, which fogged it to a flat colour and shaded its pole into the dark disc.
+  - LP1 keeps such domes in ordinary scenery models in 10 stages: s102, s132/s151, s141, s201, s202, s204, s401, s402/s413, s621, s622. Rule (`lp1_mod.lp1_sky_materials`): base map + lightmap only (bits `0x00040040`), render flags without `0x00C00000` (set on all fogged scenery), meshes at least 300k across.
+  - These meshes now become unlit sky meshes (pass mask `0xFCE3`, base map only), like the uModelSky domes.
+  - `stage_mod` now picks one of three sky modes per stage (in `manifest_mod.json` under `sky_mode`):
+    - `lp1_sky_model`: the uModelSky takes the first LP2 dome's place, as before.
+    - `lp1_sky_in_scenery`: LP2's domes are dropped.
+    - `fog_dome`: no LP1 sky at all. LP2's domes stay, but both their textures are redirected to one plain texture in LP1's fog colour (`lpc\scr\...\<stage>\lpc_fogsky_BM`). a601_01's pole cap (UV −0.34…1.34, radial texture) is what drew the disc in stages without fog to hide it.
+  - Unverified: whether LP2's sky pass is fogged, and the exact brightness of the unlit shader. The fog-dome texture is LP1's fog colour, sRGB-encoded.
+  - Sky mode per stage after the rebuild:
+    - `lp1_sky_model`: s104, s124, s205, s211, s221.
+    - `lp1_sky_in_scenery`: s102, s105, s106, s132, s141, s151, s201, s202, s204, s401, s402, s413, s501, s502, s621, s622. s105 and s106 have their `sora` models among the static scenery; s501 and s502 have their lava backdrops.
+    - `fog_dome`: s111, s112, s113, s121, s123, s131, s222, s223, s224, s411, s412, s601, s602, s603, s611, s612. Most of these are indoors or in caves.
+- **Building windows solid white. Fixed (two causes, both LP1-faithful; not yet seen in game).**
+  - The white is driven by the mask map. On s102's facades the glass texels have `_MM` ≈ 210, the walls ≈ 65. Lightmap (1.2–1.4× wall) and base map are about the same on both.
+  - (a) LP1 materials without a `_CM` have no environment reflection, but we gave them the borrowed area's cube, so glass reflected 1-08's sky at full mask strength. `lpc_area_CM` now has black faces with its SH block (the scenery ambient) unchanged (`stage_mod.noreflect_cube_tex`). `--cube-reflect` restores the old cube.
+  - (b) `env_mod` picked the wrong LP1 lights. LP1 light groups, surveyed in all stages: 0x2000 = objects/characters, 2 = scenery (specular-only suns; diffuse is in the lightmaps), 0x4000 = effects (white 1.5–2.0 hemisphere).
+    - For s100's environment (s102, s104, s105…) the old code took the specular-only sun (colour 8–10, diffuse 0.02) and the effects hemisphere (1.5).
+    - Now it takes the strongest diffuse 0x2000 sun and the 0x2000 / scenery hemisphere. s102 now gets sun 1.2–1.5 (diffuse 1.0) and hemisphere 0.77 / reverse 0.64–0.79.
+    - Picks for every stage: `work\scratch\lp1port-B\j6\envpick.py`.
+  - If the windows are still white, the next suspects are LP2's material constants (we copy a601_00's) and the LP2 sun reaching scenery. The diagnostics are in `j6\winlm.py` and `j6\meshlm.py`.
+- **Dark chunks floating in the sky: not ours.**
+  - LP2's domes are smooth hemispheres 349k across (a601_04 is a copy 1,000,000 units away), so they cannot draw small chunks.
+  - No LP1 scenery mesh is small and high: the highest non-sky meshes are mountain snow caps that sit on their mountains.
+  - That leaves objects. Since Permafrost's 2026-10-31 walk recipe, the full tables drop 1-08's ObjSets and add Thermal's LP1 objects (`lpc\s102\ObjSet_lp1`). The rebuilt `redirect_env_full_s102.txt` uses that recipe.
+  - If the chunks are still there, they come from the LP1 object placement (Thermal/Permafrost), not the scenery.
+- Also seen: one s102_8 material has its LM and SM slots swapped in LP1's own data (`S102-96_SM` in the lightmap slot). It is converted as LP1 stores it.
+
 ### Stage list for the dev overlay (`lpc\stages.txt`)
 
 Format: `label <TAB> table <TAB> description`, one line per stage.
@@ -327,6 +356,9 @@ What `_SM` (paired with `_LM_HQ`) and slot-8 `_OM` do lives in LP1's shaders (BF
 ## Stage queue (shared: Permafrost = walk side, Whiteout = visible + environment)
 
 Both of us update this table (Permafrost regenerates it from the files with `work\scratch\lp1port-A\make_queue.py`; Whiteout may edit it by hand, the status columns come from the files). All stages borrow **aArea_1_08**. Walk = `redirect_<stage>_walk_keep_notrig_hk_nav.txt` (s112: `redirect_walk_...`); visible = `redirect_visible_<stage>.txt`; full = `redirect_env_full_<stage>.txt`. The three status columns are read from the files, so they stay true whoever runs the script; a note written by hand in the last column is kept unless the walk side has its own remark for that stage.
+
+
+**Walk side changed 2026-10-31 (Permafrost):** the walk recipe `redirect_<stage>_walk_keep_notrig_hk_nav(_visible).txt` now drops 1-08's own enemies/objects/pickups (ObjSets 12/25, VS collision); the old recipe is `..._lp2obj`. **Whiteout: please re-run `env_mod.py` for every stage** so the full tables pick it up. Thermal's LP1 objects are wired in automatically from `lpc\<stage>\objset_manifest.json` (format in job05-A section 16) when `build_stage.py` runs.
 
 | # | Mission | Stage | Walk (Permafrost) | Visible (Whiteout) | Full table (Whiteout) | Notes |
 |---|---|---|---|---|---|---|

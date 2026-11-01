@@ -42,3 +42,11 @@ Chris asked to see how estimates hold up. Times are wall-clock from go-ahead to 
 | "What's missing" inventory for all 37 stages (LP1 OSF layout, pack→stage assignment, AreaHit bits) | 3–4 h | ~40 min | `lp1-port\qa_inventory.py` |
 | Placing frames (floor maps + scenery-model renderer) | 2 h | ~1.5 h | titlemenu3's tower not found |
 | Ranking + capture list + `notes\lp1-visual-qa.md` | 1 h | ~30 min | |
+| 1-08 auto-end + missing partners: cause (area-code timer 6540/30 s; partner VS step) + DLL draft | not estimated | ~40 min | data side cannot fix it; AreaScript=1/2 hook |
+| LP1 recipe without 1-08 enemies/objects + objset_manifest hook (Thermal) | not estimated | ~25 min | all 37 rebuilt; full tables need env_mod re-run |
+
+## LP1 enemies / objects (Thermal, job 07), 2026-10-31
+
+| Work | Estimate | Actual | Notes |
+|---|---|---|---|
+| LP1 OSF → LP2 OSF writer, AreaSet, unit archive, manifest; all 37 stages | writer 0.5 day + resource loading 0.5 day | ~25 min | `lp1-port\lp1_osf.py`; not tested in game yet; route nodes not done |

@@ -344,6 +344,28 @@ def material_kind(lm, names):
     return "lightmap"
 
 
+SKY_EXTENT = 300000.0
+
+
+def lp1_sky_materials(m, mats1):
+    """Job 06 (s102's zenith): LP1 also keeps sky domes inside ordinary scenery models (s102_2 'K_BM-05', s132_8,
+    s141_1, s201, s204_1, s401_s2, s402_02, s621_05, s622): a lightmapped material with only a base map and a
+    lightmap (feature bits 0x00040040), render flags without 0x00C00000 (set on all fogged scenery), on meshes at
+    least SKY_EXTENT across. LP2's lightmap shader fogs them away and shades the pole (the dark disc at the zenith);
+    they become unlit sky meshes like the uModelSky domes. Returns the set of such material indices."""
+    big, small = set(), set()
+    for n, me in enumerate(m.meshes):
+        mt = mats1[me["material"]]
+        if mt["bits"] != 0x00040040 or mt["flags"] & 0x00C00000:
+            continue
+        vbase = (m.o_vb + struct.unpack_from("<I", m.d, m.o_mesh + 0x34 * n + 0x14)[0]
+                 + 32 * struct.unpack_from("<I", m.d, m.o_mesh + 0x34 * n + 0x24)[0])
+        P = [struct.unpack_from("<3f", m.d, vbase + 32 * k) for k in range(me["vstart"], me["vstart"] + me["vcount"])]
+        ext = max(max(p[i] for p in P) - min(p[i] for p in P) for i in range(3)) if P else 0
+        (big if ext >= SKY_EXTENT else small).add(me["material"])
+    return big - small
+
+
 def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=None, black_cm=None):
     """LP1 MOD v0x99 bytes -> (LP2 MOD v0xC5 bytes, report dict). Texture paths get `prefix` in front of LP1's paths
     (so they resolve to the converted loose .tex files). flat_nm / black_mm: paths of neutral textures used when an
@@ -364,10 +386,13 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
 
     # materials
     mat_tpl = []
+    sky_mats = lp1_sky_materials(m, mats1)
     for i, lm in enumerate(mats1):
         s = lm["slots"]
         names = [m.textures[k - 1] if k else None for k in s]
-        kind = material_kind(lm, names)
+        kind = "unlit" if i in sky_mats else material_kind(lm, names)
+        if i in sky_mats:
+            rep["dropped"]["LP1 sky dome inside a scenery model -> unlit sky (lightmap dropped)"] += 1
         flags, bits, vf, stride, tail = TEMPLATES[kind]
         w = [flags, bits, 0] + [0] * 9 + list(tail)   # shader constants stay LP2's (tuned for its lighting)
         if kind == "unlit":

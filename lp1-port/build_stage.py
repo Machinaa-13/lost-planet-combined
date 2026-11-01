@@ -293,6 +293,46 @@ def lp1_collisions(arc):
     return out
 
 
+CLASS_FOR_MTYPE = {12: "rObjSet", 25: "rObjSet", 30: "rAIWayPoint", 31: "rIntelligenceBox", 29: "rAINavigationMeshList",
+                   36: "rArchive", 39: "rArchive", 13: "rAreaHitLayout", 14: "rAreaSetLayout"}
+
+
+def objset_manifest(a):
+    """Thermal's LP1 objects for this stage (lpc\\<stage>\\objset_manifest.json, written by lp1_osf.py), as
+    (script-list rows to add, area entries to replace {mType: path}, extra redirect lines). Accepted keys:
+      "files" / "scrlist": [{"path" or "mListName", "mType", "mPara1".."mPara4", "class"}]
+      "replace": {"<mType>": "<path>"}   e.g. LP1 route nodes for 30 instead of 1-08's
+      "resources": [{"class", "path"}]   other things to make loadable (identity redirect lines)
+    Missing file -> ([], {}, [])."""
+    f = os.path.join(a.out, a.stage, "objset_manifest.json")
+    if not os.path.exists(f):
+        return [], {}, [], None
+    m = json.load(open(f, encoding="utf-8"))
+    rows, repl, lines = [], {}, []
+    for e in (m.get("files") or []) + (m.get("scrlist") or []):
+        path = e.get("mListName") or e.get("path")
+        mt = int(e.get("mType", 0))
+        if not path or not mt:
+            continue
+        if e.get("replace"):
+            repl[mt] = path
+        else:
+            rows.append(dict(mType=mt, mListName=path, mPara1=e.get("mPara1", 0), mPara2=e.get("mPara2", 0),
+                             mPara3=e.get("mPara3", 0), mPara4=e.get("mPara4", 0)))
+        cls = e.get("class") or CLASS_FOR_MTYPE.get(mt)
+        if cls:
+            lines.append("%s\t%s\t%s" % (cls, path, path))
+    for k, v in (m.get("replace") or {}).items():
+        repl[int(k)] = v
+        cls = CLASS_FOR_MTYPE.get(int(k))
+        if cls:
+            lines.append("%s\t%s\t%s" % (cls, v, v))
+    for r in m.get("resources") or []:
+        if r.get("class") and r.get("path"):
+            lines.append("%s\t%s\t%s" % (r["class"], r["path"], r["path"]))
+    return rows, repl, lines, f
+
+
 def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
     """Walk test on the area a fresh profile reaches (prologue playable part aArea_1_08, map scr\\Area6\\a601).
     Everything is in lpc\\<stage>\\walk_<area>\\ plus lpc\\redirect_walk.txt (and redirect_walk_min.txt)."""
@@ -385,6 +425,16 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
                               why="nav mesh for partner AI from LP1 walk collision (slope <= 50 deg)"))
     nav = dict(notrig_hk, **{lnv_name: sub + "\\Navi"})
     nav_nohk = dict(notrig, **{lnv_name: sub + "\\Navi"})
+    # job 06: LP1 stages lose 1-08's own enemies, objects, VS and pickups (ObjSets 12/25 and the VS collision), and
+    # get Thermal's LP1 objects instead when lpc\\<stage>\\objset_manifest.json exists
+    mrows, mrepl, mlines, mfile = objset_manifest(a)
+    tplr = xfs8.XFS(tpl.data).root["mpArray"]
+    for mt, path in mrepl.items():
+        for r in tplr:
+            if r and r.get("mType") == mt and r.get("mListName"):
+                nav[r["mListName"]] = path
+    if mfile:
+        man["staged"].append(dict(path=mfile, kind="objset", rows=len(mrows), replaced=sorted(mrepl)))
     variants = [
         ("keep", "a601 collision -> LP1 (same slots), Havok world (15) removed, start + spawn set -> LP1. "
                  "Everything else of 1-08 stays: objects, enemies, VS, triggers, FSM, AI (at LP2 positions).",
@@ -402,9 +452,13 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
                                  "at LP2 positions) removed: experiment, does partner AI follow by direct steering "
                                  "when there is no nav mesh at all?",
          dict(drop_types=(29,), swap=notrig_hk)),
-        ("keep_notrig_hk_nav", "as 'keep_notrig_hk', and the navigation mesh list (29) -> our Navi.lnv, generated "
-                               "from the LP1 walk collision (walkable triangles, neighbours through shared edges)",
-         dict(drop_types=(), swap=nav)),
+        ("keep_notrig_hk_nav_lp2obj", "as 'keep_notrig_hk', and the navigation mesh list (29) -> our Navi.lnv "
+                                      "(the job-05 s112 recipe; 1-08's own enemies/objects stay, at LP2 positions)",
+         dict(drop_types=(), swap=dict(nav))),
+        ("keep_notrig_hk_nav", "LP1 recipe (job 06): as 'keep_notrig_hk_nav_lp2obj' without 1-08's enemies, objects, "
+                               "VS and pickups (ObjSets 12/25, VS collision); plus the LP1 objects from "
+                               "objset_manifest.json when it exists",
+         dict(drop_types=(12, 25), drop_names=("Model\\Vs\\vscc\\vscc",), swap=nav, more=mrows)),
         ("keep_notrig_nav", "as 'keep_notrig_hk_nav' without any area Havok world (15 removed): test variant "
                             "(job 06 D.1a) to separate Havok problems from the rest of the LP1 walk side",
          dict(drop_types=(15,), swap=nav_nohk)),
@@ -412,15 +466,18 @@ def build_walk(a, arc, pos, ang, man, area="aArea_1_08"):
     for tag, why, kw in variants:
         d = os.path.join(outdir, tag)
         sw = kw.pop("swap", swap)
-        write(os.path.join(d, "ScrList.rsl"), edit_scrlist(tpl, pos, sw, initpos=sub + "\\InitPos", add=add_rows,
+        more = kw.pop("more", [])
+        write(os.path.join(d, "ScrList.rsl"), edit_scrlist(tpl, pos, sw, initpos=sub + "\\InitPos", add=add_rows + more,
                                                            need_y=None if a.stage == "s112" else (walk_bbox[1], walk_bbox[4]), **kw))
         extra = ["rAreaHitLayout\t%s\\AreaHit_off\t%s\\AreaHit_off" % (sub, sub),
                  "# in case anything else asks for 1-08's trigger zones by their own name:",
-                 "rAreaHitLayout\t%s\t%s\\AreaHit_off" % (ah_name, sub)] if sw in (notrig, notrig_hk, nav, nav_nohk) else []
-        if sw in (notrig_hk, nav):
+                 "rAreaHitLayout\t%s\t%s\\AreaHit_off" % (ah_name, sub)] if "notrig" in tag else []
+        if "_hk" in tag:
             extra.append("rHkCollision\t%s\t%s" % (hk, hk))
-        if sw in (nav, nav_nohk):
+        if tag.endswith("_nav") or tag.endswith("_nav_lp2obj"):
             extra.append("rAINavigationMeshList\t%s\\Navi\t%s\\Navi" % (sub, sub))
+        if more:
+            extra += ["# LP1 objects (Thermal's lp1_osf.py, objset_manifest.json):"] + mlines
         man["staged"].append(dict(path="%s\\%s\\ScrList" % (sub, tag), kind="rsl", why=why))
         head = ["# LP1 %s walk test on %s, variant '%s' (build_stage.py): %s" % (a.stage, area, tag, why),
                 "rScrList\tTool\\ScrList\\%s\t%s\\%s\\ScrList" % (area, sub, tag)] + ident + extra

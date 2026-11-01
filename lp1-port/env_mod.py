@@ -166,12 +166,27 @@ def lp1_env(stage, frame=None):
     out["fog"] = dict(start=fog["mFogStart"][0], end=fog["mFogEnd"][0], color=list(fog["mFogColor"]))
     O = lights.objects()
     val = lambda r: lights.value(r, frame)
+    # LP1 light groups (all 37 stages surveyed, job 06): 0x2000 = objects and characters (what LP2's OBJ_Light and
+    # HemiSphereLight, both group 0x2000, light), 2 = scenery (its diffuse is in the lightmaps; its suns are
+    # specular-only, mDiffuseFactor ~0), 0x4000 = effects (a white 1.5-2.0 hemisphere for particles), 0x8000 = rare.
+    # Job 06 fix (s102): the old picks took the effects hemisphere (1.5, when no group-2 one exists) and the first
+    # 0x2000 sun, which in m20_s100 is the specular-only one (colour 8-10, diffuse 0.02) instead of the 1.2-1.5 diffuse
+    # sun next to it.
+    def pick(objs, score, masks=(0x2000, 2)):
+        for mask in masks:
+            c = [o for o in objs if val(o["mGroup"])[0] & mask and score(o) > 0.1]
+            if c:
+                return max(c, key=score)
+        c = [o for o in objs if not val(o["mGroup"])[0] & 0x4000]
+        return max(c or objs, key=score)
+    lum = lambda o: sum(val(o["mColor"])[:3])
     hemis = [O[k] for k in O if k.startswith("HemiSphereLight")]
-    sky = next((h for h in hemis if val(h["mGroup"])[0] & 2), hemis[0])        # the scene hemisphere (group 2)
+    sky = pick(hemis, lambda h: lum(h) + sum(val(h["mRevColor"])[:3]))
     out["hemi"] = dict(color=list(val(sky["mColor"])), rev=list(val(sky["mRevColor"])), dir=list(val(sky["mDir"])),
                        group=val(sky["mGroup"])[0])
     suns = [O[k] for k in O if k.startswith("InfiniteLight")]
-    sun = next((s for s in suns if val(s["mGroup"])[0] & 0x2000), suns[0])       # the object/character sun
+    dif = lambda s: val(s["mDiffuseFactor"])[0] if "mDiffuseFactor" in s else 1.0
+    sun = pick(suns, lambda s: lum(s) * dif(s), masks=(0x2000,))                # the strongest diffuse object sun
     out["sun"] = dict(color=list(val(sun["mColor"])), dir=list(val(sun["mDir"])),
                       diffuse=val(sun["mDiffuseFactor"])[0] if "mDiffuseFactor" in sun else 1.0,
                       group=val(sun["mGroup"])[0])
