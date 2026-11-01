@@ -32,3 +32,6 @@ __pycache__/
 structure/props_raw.csv
 structure/lp1/dti_vtables.csv
 dll/build/
+
+# Steamworks SDK (Valve; downloaded by Chris, not ours to commit)
+third_party/steamworks_sdk/

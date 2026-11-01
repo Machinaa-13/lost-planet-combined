@@ -376,7 +376,7 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
             use = {SLOT_BM: names[SLOT_BM], SLOT_NM: names[SLOT_NM] or flat_nm, SLOT_MM: names[SLOT_MM] or black_mm,
                    SLOT_LM: names[SLOT_LM], SLOT_CM: names[SLOT_CM] or black_cm}
             if not names[SLOT_CM] and black_cm:
-                rep["dropped"]["no _CM in LP1: neutral black cube map"] += 1
+                rep["dropped"]["no _CM in LP1: the borrowed area's cube map (ambient SH)"] += 1
         if kind == "lightmap_am":
             use[SLOT_AM] = names[SLOT_AM]
         for slot, p in use.items():
@@ -460,7 +460,10 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
         if kind == "lightmap_am":
             order += 1
         mat = me["material"]
-        out.meshes.append(dict(mask=0xFDF7, vcount=cnt, packed=(me["group"] & 0xFFF) | (mat << 12) | (0xFF << 24),
+        # pass mask: LP2's terrain uses 0xFDF7; its sky domes (a601_01/_04) use 0xFCE3 (bits 0x0114 off). Job 06:
+        # s211's LP1 sky with 0xFDF7 drew black in game, so unlit (sky) meshes take the sky domes' mask.
+        mask = 0xFCE3 if kind == "unlit" else 0xFDF7
+        out.meshes.append(dict(mask=mask, vcount=cnt, packed=(me["group"] & 0xFFF) | (mat << 12) | (0xFF << 24),
                                b8=1, order=order if kind == "lightmap_am" else 0, stride=stride, prim=3,
                                vstart=first, voff=voffs[key], vfmt=vf, istart=len(out.indices), icount=len(idx),
                                ibase=0, nbox=1, batch=0, imin=first, imax=first + cnt - 1, ptr=0))

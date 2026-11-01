@@ -64,7 +64,9 @@ Both take `--area`. They are idempotent and cached. The textures are now convert
 | s113, s211 and 137 materials overall | alpha test (LP1 render flag 0x100) | new kind **lightmap_test** = LP2 0x80000103 / 0x00044440 (a601_03's `_NUKI` material) |
 | s211 | alpha test **and** an `_AM` layer (0x9100c103) | mapped to the blended `_AM` kind. LP2's scenery never combines the two |
 | s211 and ~2,400 materials | slot 8 = an `_OM` texture | dropped (LP2 has no user of slot 8). Probably an occlusion map; could be baked into the lightmap later |
-| s211 and 4,220 materials | no `_CM` cube map | neutral black cube `lpc_black_CM.tex` (LP2's template has an environment-map slot) |
+| s211 and 4,220 materials | no `_CM` cube map | the **borrowed area's own cube** (a601 `field_CM-00`, copied as `lpc_area_CM.tex`). Its SH block is the scenery shader's ambient light. **First build used a black cube with zero SH, and s211 rendered pure black in game** (2026-10-31); fixed, re-test pending |
+| s211 sky | uncompressed sky texture | written as BC1 (format 19, one mip), like LP2's own sky textures |
+| s211 sky, second in-game pass: the terrain was fixed, the sky was still black | (1) LP1's sky shows the `uModelSky.mpBaseMap` of the stage's scr scheduler (`s211sky`, bright 2048×512), not its material's `_BM` (`S211_BM-16`, a dark one; mLerp 0 means base map only). (2) Our sky mesh had the terrain pass mask 0xFDF7; LP2's sky domes use **0xFCE3**. (3) The texture name had no `_BM`, so LP2's loader didn't treat it as a colour map | the sky material now uses `mpBaseMap`, copied as `s211sky_BM.tex`; unlit (sky) meshes use mask 0xFCE3. Which of the three made it black isn't known; all three are fixed. Re-test pending |
 | s211 and others | LP1 vertex format 0 (besides 4) | same 32-byte layout; the UV-slot rule from job 05 applies |
 | render flags | 0x00c00000, 0x01000000, 0x00010000… (3,742 materials) | not in LP2's combinations: the template's flags are used, and the dropped bits are listed in each stage's `manifest_mod.json` |
 | s104, s124, s501… | **stages made of several models** (`rScrList` mType 1 lists up to 15) plus `uModel` objects in the scr schedulers (lava, lights, signs; LP1 animates some) | all placed: each extra model gets a copy of the Scr scheduler's `uScr` object. Animated ones are static for now |
@@ -93,6 +95,23 @@ Both take `--area`. They are idempotent and cached. The textures are now convert
 - **s112 re-check:** small lights in the caves light characters near them, and particles are a bit darker grey.
   - If anything looks worse than yesterday: `env_mod.py --stage s112 --no-point-lights`.
 - **Log:** `lp1: … ok` for the Scr/Light/Filter/Efc schedulers, the models and all textures; no FAILED.
+
+### In-game results (main session, 2026-10-31)
+
+- **s113:** looks right. LP1 ice cave, textures and lightmaps good, the partner AI follows, no crash. Screenshot (outside git): `work\scratch\shots\s113_c.png`.
+- **s211, first build:** everything was pure black: terrain and sky; only the characters and the HUD were drawn. All redirects reported ok.
+  - **Cause (most likely):** the black cube map (zero ambient), see the table above.
+  - **Fix staged** in `lpc\redirect_env_full_s211.txt`.
+  - **Isolation tables** if it is still black:
+    - `lpc\redirect_env_test_s211_noenv.txt` (no env lines)
+    - `lpc\redirect_env_test_s211_lp2sky.txt` (1-08's sky domes instead of LP1's sky)
+    - `lpc\redirect_env_test_s211_noenv_lp2sky.txt` (both)
+- **Full tables list every key once (first line wins).** The scene-scoping DLL (integrated 2026-10-31) takes the first line whose scope matches. `env_mod.merge_tables` writes the lines in priority order:
+  1. our env lines (and the no-sky Scr line);
+  2. the current `redirect_visible_<stage>.txt`;
+  3. Permafrost's walk table, which embeds an older copy of the visible lines.
+  Overridden lines are dropped and counted in the `# ---` headers. The s211 test variants are built the same way.
+- **If you combine tables by hand,** put `redirect_env_<stage>.txt` / `redirect_env_nosky*.txt` **before** the visible and walk tables.
 
 ## 2. D.3: radar map (analysis only, parked)
 

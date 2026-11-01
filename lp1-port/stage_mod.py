@@ -335,7 +335,15 @@ def lp1_scenery(arc, stage):
                     sky = sky or path
                 elif cur == mtlib.lp1_type_id("uModel") and path not in static and path not in anim:
                     anim.append(path)
+            elif nm == b"mpBaseMap" and cur == mtlib.lp1_type_id("uModelSky") and (r[0] & 0xFF) == 0x0B and r[0] >> 16:
+                o = struct.unpack_from("<I", d, r[5])[0]
+                SKY_BASEMAP[stage.lower()] = strs[o + 4:strs.index(b"\0", o + 4)].decode("latin1")
     return static, sky, anim
+
+
+# LP1 uModelSky.mpBaseMap per stage (filled by lp1_scenery). LP1's sky shows this texture (s211: the bright
+# 2048x512 s211sky), not its material's _BM (S211_BM-16, a dark one); mLerp 0 = base map only.
+SKY_BASEMAP = {}
 
 
 def sdl_selftest(d):
@@ -355,6 +363,45 @@ def black_cube_tex(size=8):
     return hdr + b"".join(struct.pack("<I", start + len(face) * i) for i in range(6)) + face * 6
 
 
+def bgra_to_bc1(tex):
+    """LP2 TEX format 39 (B8G8R8A8, from LP1 A8R8G8B8) -> format 19 (BC1), every mip, same header otherwise."""
+    a, b, c, fmt = struct.unpack_from("<IIII", tex, 4)
+    mips, faces, w, h = (b >> 4) & 31, (b >> 9) & 0xFF, (b >> 17) & 0x1FFF, c & 0x1FFF
+    assert fmt == 39 and faces == 1 and (b & 15) == 2
+    offs = struct.unpack_from("<%dI" % mips, tex, 0x14)
+    levels = []
+    for m in range(mips):
+        mw, mh = max(1, w >> m), max(1, h >> m)
+        o = offs[m]
+        lvl = bytearray()
+        for by in range(0, mh, 4):
+            for bx in range(0, mw, 4):
+                px = []
+                for y in range(by, by + 4):
+                    for x in range(bx, bx + 4):
+                        q = o + 4 * (min(y, mh - 1) * mw + min(x, mw - 1))
+                        px.append((tex[q + 2], tex[q + 1], tex[q]))       # B G R A in memory
+                lvl += _dxt1_encode(px)
+        levels.append(bytes(lvl))
+    hdr = bytearray(tex[:0x14])
+    struct.pack_into("<I", hdr, 0x10, 19)
+    start = 0x14 + 4 * mips
+    table, body = bytearray(), bytearray()
+    for lv in levels:
+        table += struct.pack("<I", start + len(body))
+        body += lv
+    return bytes(hdr + table + body)
+
+
+def area_cube_tex(scr2):
+    """The borrowed area's own environment cube (1-08: scr\\Area6\\a601\\field_CM-00), copied as is. Its SH block is
+    the scenery shader's ambient light: job 06's black cube (SH all zero) rendered s211 black."""
+    for e in scr2.entries:
+        if e.type == mtlib.type_id("rTexture") and e.name.upper().endswith(("_CM-00", "_CM")):
+            return e.data, e.name
+    return black_cube_tex(), None
+
+
 def convert_textures(arc1, root, man):
     """Every LP1 texture of the stage -> lpc\\<path>.tex (lp1_tex.convert; the same files build_stage.py writes)."""
     import lp1_tex
@@ -363,6 +410,9 @@ def convert_textures(arc1, root, man):
         if e.type != mtlib.lp1_type_id("rTexture"):
             continue
         out, info = lp1_tex.convert(e.data, e.name)
+        if info["lp2_format"] == lp1_tex.FMT_BGRA8:
+            out = bgra_to_bc1(out)          # job 06: s211's sky; LP2's sky textures are BC1 (format 19)
+            man.setdefault("bc1_from_bgra8", []).append(e.name)
         dst = os.path.join(root, "lpc", e.name + ".tex")
         if not (os.path.exists(dst) and open(dst, "rb").read() == out):
             write(dst, out)
@@ -427,10 +477,12 @@ def main():
                               missing=[n for n in static + ([sky] if sky else []) + anim if n.lower() not in by_name])
     main_m = by_name[wanted[0].lower()]
     stage_dir = "lpc\\" + main_m.name.rsplit("\\", 1)[0]                    # lpc\scr\stage1\s112
-    flat_nm, black_mm, black_cm = stage_dir + "\\lpc_flat_NM", stage_dir + "\\lpc_black_MM", stage_dir + "\\lpc_black_CM"
+    flat_nm, black_mm, black_cm = stage_dir + "\\lpc_flat_NM", stage_dir + "\\lpc_black_MM", stage_dir + "\\lpc_area_CM"
     write(os.path.join(root, flat_nm + ".tex"), flat_normal_tex())
     write(os.path.join(root, black_mm + ".tex"), black_mask_tex())
-    write(os.path.join(root, black_cm + ".tex"), black_cube_tex())
+    cube, cube_src = area_cube_tex(scr2)
+    write(os.path.join(root, black_cm + ".tex"), cube)
+    man["neutral_cube_from"] = cube_src
     man["files"] += [flat_nm + ".tex", black_mm + ".tex", black_cm + ".tex"]
     all_tex, model_paths, sky_path = [], [], None
     for wn in wanted:
@@ -443,6 +495,30 @@ def main():
             mdl.textures = [baked.get(t, t) for t in mdl.textures]
             mdl.tex_raw = None
             data = mdl.encode()
+        # LP2's texture loader treats a path containing "_BM" as a colour map (format 19 -> its colour twin 20).
+        # LP1 sky textures are named after the model (s211sky): give the sky material's base map a "_BM" copy.
+        if sky and e.name.lower() == sky.lower() and SKY_BASEMAP.get(a.stage.lower()):
+            bm = "lpc\\" + SKY_BASEMAP[a.stage.lower()]
+            for w in mdl.materials:              # the sky material's base map -> the scheduler's mpBaseMap
+                if w[3]:
+                    mdl.textures[w[3] - 1] = bm
+            mdl.tex_raw = None
+            data = mdl.encode()
+            man["sky_basemap"] = bm
+        if any(x["kind"] == "unlit" for x in rep["materials"]):
+            ren = {}
+            for w in mdl.materials:
+                t = mdl.textures[w[3] - 1] if w[3] else None
+                if t and "_BM" not in t.upper() and t not in ren:
+                    src = os.path.join(root, t + ".tex")
+                    if os.path.exists(src):
+                        write(os.path.join(root, t + "_BM.tex"), open(src, "rb").read())
+                        ren[t] = t + "_BM"
+                        man["files"].append(t + "_BM.tex")
+            if ren:
+                mdl.textures = [ren.get(t, t) for t in mdl.textures]
+                mdl.tex_raw = None
+                data = mdl.encode()
         rep["textures"] = list(mdl.textures)
         chk = lp1_mod.Lp2Model(data)
         assert chk.encode() == data and not chk.check(), chk.check()
