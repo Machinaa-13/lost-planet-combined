@@ -25,6 +25,21 @@ There are no missing-file log lines. The area most likely waits forever for uWp0
 
 uWp05 is removed from `ObjSet_lp1.osf` in s104 (5 records), s111 (1) and s102 (6). The originals are kept as `ObjSet_lp1.thermal.osf`, and the tables are rebuilt. s104 now loads normally: LP1 ObjSet, AreaSet and units archive all `ok`, all four players on the ground, LP1 VS at the start. The real fix (why uWp05 hangs; fix or remap it for all 37 stages; check other classes for the same problem) is with Thermal.
 
+## Chris's s104 play session (22:35–23:00)
+
+Works: Akrid fights (Akrid bursting out of the cliff), three partners fighting and collecting thermal energy, LP1 VS, fences with shadows, buildings, snow slopes.
+
+Open, all routed:
+| Issue | Owner | Lead |
+|---|---|---|
+| Data post spawns as a small canister and can't be activated | Thermal | LP1 `kind` kept as-is; LP2's kind for uOm7100 likely means a different variant. Check kind and userData for every shared class |
+| Snow mound shows "Q Dig" but digging does nothing | Thermal | Same kind/userData question, or the area script (`AreaScript=2` test) |
+| See-through ice wall, plus a black untextured surface, at x -7343 y -17761 z 2402 | Whiteout | Culling (LP1 two-sided) or alpha mode; lightmaps |
+| Canyons much too dark; snow mounds dark blue-grey | Whiteout | The black area cube may darken objects too; tonight's light picks |
+| Floating dark block in the sky; rocks hanging over a slope (maybe debris in flight) | Thermal | Objects that LP1's mission script sets falling or attaches |
+| Partners get stranded far away | me | Partner catch-up teleport (`[Coop] PartnerCatchUp`) after finding character positions (the overlay's player table reads per-player records, not characters) |
+| Radar empty | later | Radar image for LP1 maps |
+
 ## Also this session
 
 - **FOV hook bug** (independent of the above): aiming compounded our FOV scale every frame until it overflowed to infinity and then NaN. Fixed in `camera.cpp` (commit 248f954).
