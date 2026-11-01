@@ -359,6 +359,9 @@ void QuickStartPanel() {
                 st.label = s.substr(0, t1);
                 st.file = t1 == std::string::npos ? "" : s.substr(t1 + 1, t2 == std::string::npos ? std::string::npos : t2 - t1 - 1);
                 st.what = t2 == std::string::npos ? "" : s.substr(t2 + 1);
+                // the table may be given with its folder ("lpc\redirect_x.txt"); keep only the file name
+                size_t slash = st.file.find_last_of("\\/");
+                if (slash != std::string::npos) st.file = st.file.substr(slash + 1);
                 if (st.file.empty() || exists(st.file)) listed.push_back(st);
             }
             fclose(f);
