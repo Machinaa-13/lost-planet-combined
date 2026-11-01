@@ -1,0 +1,78 @@
+havok_function,size,sites,callers,what
+0x0104da60,182,29,13,hkReferencedObject::removeReference ?
+0x0104e410,98,25,14,hkThreadMemory::allocate ?
+0x0106ff40,286,8,8,hkpRigidBodyCinfo::hkpRigidBodyCinfo
+0x0104e480,120,7,5,hkThreadMemory::deallocate ?
+0x01066ad0,111,7,7,hkpEntity::activate ?
+0x0106f710,488,4,2,hkpRigidBody::getCinfo ?
+0x0104ff70,242,3,3,
+0x0104df80,195,3,3,
+0x0106fa20,38,3,3,hkpRigidBody::setRotation
+0x010704c0,140,3,3,hkpConstraintInstance::hkpConstraintInstance; writes vtable hkpConstraintInstance
+0x0106e470,249,3,3,hkpWorld::addConstraint
+0x01053230,152,3,1,
+0x0104e140,660,2,2,writes vtable hkThreadMemory
+0x0104dec0,16,2,2,
+0x01068510,224,2,2,hkpWorld::removeEntity
+0x0106f9f0,38,2,2,hkpRigidBody::setPosition
+0x010690e0,191,2,2,hkpWorld::castRay; writes vtable hkpWorldRayCaster
+0x01054280,131,2,1,
+0x0104d9c0,155,2,2,hkReferencedObject::addReference ?
+0x0106ae90,4116,2,2,"hkpWorld::hkpWorld(cinfo); writes vtable hkpBroadPhaseBorderListener,hkpBroadPhaseListener,hkpDefaultConvexListFilter,hkpNullCollisionFilter..."
+0x010c4190,91,2,2,
+0x0106f4c0,587,2,2,hkpRigidBody::hkpRigidBody(cinfo); writes vtable hkpRigidBody
+0x010683c0,328,2,2,hkpWorld::addEntity
+0x010c5110,37,2,2,hkpSphereShape ctor; writes vtable hkpSphereShape
+0x010c67c0,130,2,2,hkpBoxShape ctor; writes vtable hkpBoxShape
+0x010c7380,101,2,2,hkpCapsuleShape ctor; writes vtable hkpCapsuleShape
+0x010c8b20,156,2,2,hkpCylinderShape ctor; writes vtable hkpCylinderShape
+0x01066a40,83,1,1,
+0x0104e920,21,1,1,
+0x0104e940,13,1,1,
+0x0104e980,81,1,1,
+0x01069d50,70,1,1,
+0x01066e10,99,1,1,hkpEntity::addEntityListener ?
+0x01067100,213,1,1,hkpEntity::addCollisionListener ?
+0x0104e760,10,1,1,
+0x0104ed40,213,1,1,
+0x01052120,742,1,1,writes vtable hkPoolMemory
+0x0104eb20,322,1,1,writes vtable hkNativeFileSystem
+0x01051050,48,1,1,
+0x01051080,451,1,1,writes vtable hkCpuJobThreadPool
+0x01067e10,30,1,1,hkpWorld::setGravity
+0x0106f140,56,1,1,hkpRigidBody vector op (cm->m) ?
+0x0106ef70,129,1,1,hkpRigidBody::setMotionType
+0x010535e0,104,1,1,
+0x010714a0,501,1,1,hkpRagdollConstraintData ctor; writes vtable hkpRagdollConstraintData
+0x01070700,911,1,1,
+0x01070b20,13,1,1,
+0x01071ed0,311,1,1,hkpLimitedHingeConstraintData ctor; writes vtable hkpLimitedHingeConstraintData
+0x01071bf0,661,1,1,
+0x01072270,104,1,1,hkpBallAndSocketConstraintData ctor; writes vtable hkpBallAndSocketConstraintData
+0x01072140,41,1,1,
+0x01046700,107,1,1,hkBinaryPackfileReader ctor ?; writes vtable hkBinaryPackfileReader
+0x01044430,28,1,1,
+0x01042e30,120,1,1,
+0x0103fff0,150,1,1,
+0x0106e6d0,315,1,1,hkpWorld::addPhysicsSystem
+0x011230f0,246,1,1,mass properties (inertia tensor computer) ?
+0x01074090,101,1,1,hkpGenericConstraintData ctor; writes vtable hkpGenericConstraintData
+0x010722e0,63,1,1,
+0x01072790,273,1,1,
+0x010728b0,273,1,1,
+0x01072db0,197,1,1,
+0x010735a0,48,1,1,
+0x0106e570,85,1,1,hkpWorld::createAndAddConstraintInstance
+0x010a54f0,112,1,1,
+0x010caa00,436,1,1,hkpConvexVerticesShape ctor; writes vtable hkpConvexVerticesShape
+0x010c4410,70,1,1,"writes vtable hkpConvexTransformShapeBase,hkpSingleShapeContainer"
+0x01055210,273,1,1,
+0x010ccf00,52,1,1,writes vtable hkpConvexTransformShape
+0x010ccd60,155,1,1,hkpListShape ctor ?; writes vtable hkpListShape
+0x01074dc0,462,1,1,writes vtable hkpWorldCinfo
+0x01074ca0,242,1,1,
+0x01074f90,61,1,1,
+0x0104f770,50,1,1,
+0x0104dee0,140,1,1,
+0x0104fe20,323,1,1,
+0x01067e90,214,1,1,

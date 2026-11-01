@@ -1,0 +1,766 @@
+layer,group,caller,caller_name,caller_class,class_from,subsystem,site,kind,target,target_what,feature
+direct,core glue (sHavok + body factory),0x00806060,FUN_00806060,HavokInfo,neighbour,Physics (Havok glue),0x00806069,call,0x01066a40,,
+direct,core glue (sHavok + body factory),0x008061f0,FUN_008061f0,HavokInfo,neighbour,Physics (Havok glue),0x00806217,call,0x0104e140,writes vtable hkThreadMemory,
+direct,core glue (sHavok + body factory),0x008061f0,FUN_008061f0,HavokInfo,neighbour,Physics (Havok glue),0x00806223,call,0x0104e920,,
+direct,core glue (sHavok + body factory),0x008061f0,FUN_008061f0,HavokInfo,neighbour,Physics (Havok glue),0x0080624a,call,0x0104dec0,,
+direct,core glue (sHavok + body factory),0x00806260,FUN_00806260,cHavokJobThreadMediator::MyDTI,neighbour,Physics (Havok glue),0x0080626f,call,0x0104e940,,
+direct,core glue (sHavok + body factory),0x00806260,FUN_00806260,cHavokJobThreadMediator::MyDTI,neighbour,Physics (Havok glue),0x00806296,call,0x0104e980,,
+direct,core glue (sHavok + body factory),0x00806740,sHavok::vfunc_06,sHavok,class,Physics (Havok glue),0x008067cd,call,0x01069d50,,
+direct,core glue (sHavok + body factory),0x008067f0,FUN_008067f0,sHavok,neighbour,Physics (Havok glue),0x008067f3,call,0x0104ff70,,
+direct,core glue (sHavok + body factory),0x008067f0,FUN_008067f0,sHavok,neighbour,Physics (Havok glue),0x00806821,call,0x0104df80,,
+direct,core glue (sHavok + body factory),0x00806850,FUN_00806850,sHavok,neighbour,Physics (Havok glue),0x00806893,call,0x01066e10,hkpEntity::addEntityListener ?,
+direct,core glue (sHavok + body factory),0x00806850,FUN_00806850,sHavok,neighbour,Physics (Havok glue),0x0080689b,call,0x01067100,hkpEntity::addCollisionListener ?,
+direct,core glue (sHavok + body factory),0x008068f0,FUN_008068f0,sHavok,neighbour,Physics (Havok glue),0x00806984,call,0x0106ff40,hkpRigidBodyCinfo::hkpRigidBodyCinfo,
+direct,core glue (sHavok + body factory),0x008068f0,FUN_008068f0,sHavok,neighbour,Physics (Havok glue),0x008069c9,call,0x0106f710,hkpRigidBody::getCinfo ?,
+direct,core glue (sHavok + body factory),0x008068f0,FUN_008068f0,sHavok,neighbour,Physics (Havok glue),0x00806aaf,call,0x0106f710,hkpRigidBody::getCinfo ?,
+direct,core glue (sHavok + body factory),0x00806d70,FUN_00806d70,sHavok,neighbour,Physics (Havok glue),0x00806e00,call,0x0106ff40,hkpRigidBodyCinfo::hkpRigidBodyCinfo,
+direct,core glue (sHavok + body factory),0x00806d70,FUN_00806d70,sHavok,neighbour,Physics (Havok glue),0x00806e22,call,0x0106f710,hkpRigidBody::getCinfo ?,
+direct,core glue (sHavok + body factory),0x00806d70,FUN_00806d70,sHavok,neighbour,Physics (Havok glue),0x00806ef5,call,0x0106f710,hkpRigidBody::getCinfo ?,
+direct,core glue (sHavok + body factory),0x008071c0,FUN_008071c0,sHavok,neighbour,Physics (Havok glue),0x00807217,call,0x0104e760,,
+direct,core glue (sHavok + body factory),0x00807300,FUN_00807300,sHavok,neighbour,Physics (Havok glue),0x0080738f,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x00807300,FUN_00807300,sHavok,neighbour,Physics (Havok glue),0x008073a0,call,0x0104ff70,,
+direct,core glue (sHavok + body factory),0x00807300,FUN_00807300,sHavok,neighbour,Physics (Havok glue),0x008073c3,call,0x0104df80,,
+direct,core glue (sHavok + body factory),0x00807300,FUN_00807300,sHavok,neighbour,Physics (Havok glue),0x008073e5,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x00807300,FUN_00807300,sHavok,neighbour,Physics (Havok glue),0x0080745a,call,0x0104ed40,,
+direct,core glue (sHavok + body factory),0x008075d0,FUN_008075d0,sHavok,neighbour,Physics (Havok glue),0x00807e14,call,0x01052120,writes vtable hkPoolMemory,
+direct,core glue (sHavok + body factory),0x008075d0,FUN_008075d0,sHavok,neighbour,Physics (Havok glue),0x00807e36,call,0x0104e140,writes vtable hkThreadMemory,
+direct,core glue (sHavok + body factory),0x008075d0,FUN_008075d0,sHavok,neighbour,Physics (Havok glue),0x00807e56,call,0x0104eb20,writes vtable hkNativeFileSystem,
+direct,core glue (sHavok + body factory),0x008075d0,FUN_008075d0,sHavok,neighbour,Physics (Havok glue),0x00807e66,call,0x0104dec0,,
+direct,core glue (sHavok + body factory),0x008075d0,FUN_008075d0,sHavok,neighbour,Physics (Havok glue),0x00807eff,call,0x01051050,,
+direct,core glue (sHavok + body factory),0x008075d0,FUN_008075d0,sHavok,neighbour,Physics (Havok glue),0x00807f25,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x008075d0,FUN_008075d0,sHavok,neighbour,Physics (Havok glue),0x00807f3a,call,0x01051080,writes vtable hkCpuJobThreadPool,
+direct,core glue (sHavok + body factory),0x008075d0,FUN_008075d0,sHavok,neighbour,Physics (Havok glue),0x00807f82,call,0x0104e480,hkThreadMemory::deallocate ?,
+direct,core glue (sHavok + body factory),0x008081a0,FUN_008081a0,sHavok::MyDTI,neighbour,Physics (Havok glue),0x0080822f,call,0x01067e10,hkpWorld::setGravity,
+direct,core glue (sHavok + body factory),0x00808260,FUN_00808260,sHavok::MyDTI,neighbour,Physics (Havok glue),0x0080829e,call,0x01068510,hkpWorld::removeEntity,
+direct,core glue (sHavok + body factory),0x008082e0,FUN_008082e0,sHavok::MyDTI,neighbour,Physics (Havok glue),0x0080839e,call,0x0106fa20,hkpRigidBody::setRotation,
+direct,core glue (sHavok + body factory),0x008083d0,FUN_008083d0,sHavok::MyDTI,neighbour,Physics (Havok glue),0x0080844f,call,0x0106f9f0,hkpRigidBody::setPosition,
+direct,core glue (sHavok + body factory),0x00808480,FUN_00808480,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00808578,call,0x0106f9f0,hkpRigidBody::setPosition,
+direct,core glue (sHavok + body factory),0x00808480,FUN_00808480,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00808584,call,0x0106fa20,hkpRigidBody::setRotation,
+direct,core glue (sHavok + body factory),0x008085c0,FUN_008085c0,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00808626,call,0x01066ad0,hkpEntity::activate ?,
+direct,core glue (sHavok + body factory),0x00808670,FUN_00808670,sHavok::MyDTI,neighbour,Physics (Havok glue),0x008086d6,call,0x01066ad0,hkpEntity::activate ?,
+direct,core glue (sHavok + body factory),0x00808720,FUN_00808720,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00808786,call,0x01066ad0,hkpEntity::activate ?,
+direct,core glue (sHavok + body factory),0x008087d0,FUN_008087d0,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00808836,call,0x01066ad0,hkpEntity::activate ?,
+direct,core glue (sHavok + body factory),0x00808880,FUN_00808880,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00808923,call,0x01066ad0,hkpEntity::activate ?,
+direct,core glue (sHavok + body factory),0x008089e0,FUN_008089e0,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00808a5f,call,0x0106f140,hkpRigidBody vector op (cm->m) ?,
+direct,core glue (sHavok + body factory),0x00808a90,FUN_00808a90,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00808ae6,call,0x0106ef70,hkpRigidBody::setMotionType,
+direct,core glue (sHavok + body factory),0x00808e50,FUN_00808e50,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00808f52,call,0x010690e0,hkpWorld::castRay; writes vtable hkpWorldRayCaster,
+direct,core glue (sHavok + body factory),0x00808f90,FUN_00808f90,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809098,call,0x010690e0,hkpWorld::castRay; writes vtable hkpWorldRayCaster,
+direct,core glue (sHavok + body factory),0x00809170,FUN_00809170,sHavok::MyDTI,neighbour,Physics (Havok glue),0x008091b3,call,0x01054280,,
+direct,core glue (sHavok + body factory),0x00809170,FUN_00809170,sHavok::MyDTI,neighbour,Physics (Havok glue),0x008095a1,call,0x01054280,,
+direct,core glue (sHavok + body factory),0x00809170,FUN_00809170,sHavok::MyDTI,neighbour,Physics (Havok glue),0x008099d8,call,0x010535e0,,
+direct,core glue (sHavok + body factory),0x00809170,FUN_00809170,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809b56,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x00809170,FUN_00809170,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809b66,call,0x010714a0,hkpRagdollConstraintData ctor; writes vtable hkpRagdollConstraintData,
+direct,core glue (sHavok + body factory),0x00809170,FUN_00809170,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809b9e,call,0x01070700,,
+direct,core glue (sHavok + body factory),0x00809170,FUN_00809170,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809bde,call,0x01070b20,,
+direct,core glue (sHavok + body factory),0x00809170,FUN_00809170,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809bf6,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x00809170,FUN_00809170,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809c0e,call,0x010704c0,hkpConstraintInstance::hkpConstraintInstance; writes vtable hkpConstraintInstance,
+direct,core glue (sHavok + body factory),0x00809170,FUN_00809170,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809c21,call,0x0106e470,hkpWorld::addConstraint,
+direct,core glue (sHavok + body factory),0x00809170,FUN_00809170,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809c28,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x00809170,FUN_00809170,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809c2f,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x00809c40,FUN_00809c40,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809c82,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x00809c40,FUN_00809c40,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809c92,call,0x01071ed0,hkpLimitedHingeConstraintData ctor; writes vtable hkpLimitedHingeConstraintData,
+direct,core glue (sHavok + body factory),0x00809c40,FUN_00809c40,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809cd1,call,0x01071bf0,,
+direct,core glue (sHavok + body factory),0x00809c40,FUN_00809c40,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809ce9,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x00809c40,FUN_00809c40,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809cfe,call,0x010704c0,hkpConstraintInstance::hkpConstraintInstance; writes vtable hkpConstraintInstance,
+direct,core glue (sHavok + body factory),0x00809c40,FUN_00809c40,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809d11,call,0x0106e470,hkpWorld::addConstraint,
+direct,core glue (sHavok + body factory),0x00809c40,FUN_00809c40,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809d18,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x00809c40,FUN_00809c40,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809d1f,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x00809d30,FUN_00809d30,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809d70,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x00809d30,FUN_00809d30,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809d80,call,0x01072270,hkpBallAndSocketConstraintData ctor; writes vtable hkpBallAndSocketConstraintData,
+direct,core glue (sHavok + body factory),0x00809d30,FUN_00809d30,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809da0,call,0x01072140,,
+direct,core glue (sHavok + body factory),0x00809d30,FUN_00809d30,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809db4,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x00809d30,FUN_00809d30,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809dc9,call,0x010704c0,hkpConstraintInstance::hkpConstraintInstance; writes vtable hkpConstraintInstance,
+direct,core glue (sHavok + body factory),0x00809d30,FUN_00809d30,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809ddc,call,0x0106e470,hkpWorld::addConstraint,
+direct,core glue (sHavok + body factory),0x00809d30,FUN_00809d30,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809de3,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x00809d30,FUN_00809d30,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809dea,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x00809e00,FUN_00809e00,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809e38,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x00809e00,FUN_00809e00,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809e48,call,0x01046700,hkBinaryPackfileReader ctor ?; writes vtable hkBinaryPackfileReader,
+direct,core glue (sHavok + body factory),0x00809e00,FUN_00809e00,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809e79,call,0x0104d9c0,hkReferencedObject::addReference ?,
+direct,core glue (sHavok + body factory),0x00809e00,FUN_00809e00,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809e80,call,0x01044430,,
+direct,core glue (sHavok + body factory),0x00809e00,FUN_00809e00,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809e90,call,0x01042e30,,
+direct,core glue (sHavok + body factory),0x00809e00,FUN_00809e00,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809ed5,call,0x0103fff0,,
+direct,core glue (sHavok + body factory),0x00809e00,FUN_00809e00,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809f0d,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x00809e00,FUN_00809e00,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809f23,call,0x0106ae90,"hkpWorld::hkpWorld(cinfo); writes vtable hkpBroadPhaseBorderListener,hkpBroadPhaseListener,hkpDefaultConvexListFilter,hkpNullCollisionFilter...",
+direct,core glue (sHavok + body factory),0x00809e00,FUN_00809e00,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809f33,call,0x010c4190,,
+direct,core glue (sHavok + body factory),0x00809e00,FUN_00809e00,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00809f62,call,0x0106e6d0,hkpWorld::addPhysicsSystem,
+direct,core glue (sHavok + body factory),0x0080a1d0,FUN_0080a1d0,,none,Physics (Havok glue),0x0080a1e3,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080a1d0,FUN_0080a1d0,,none,Physics (Havok glue),0x0080a1f2,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080a1d0,FUN_0080a1d0,,none,Physics (Havok glue),0x0080a201,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080a560,FUN_0080a560,,none,Physics (Havok glue),0x0080a579,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080a560,FUN_0080a560,,none,Physics (Havok glue),0x0080a58e,call,0x0104ff70,,
+direct,core glue (sHavok + body factory),0x0080a560,FUN_0080a560,,none,Physics (Havok glue),0x0080a5b2,call,0x0104df80,,
+direct,core glue (sHavok + body factory),0x0080a5e0,FUN_0080a5e0,,none,Physics (Havok glue),0x0080a605,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080a5e0,FUN_0080a5e0,,none,Physics (Havok glue),0x0080a61a,call,0x0106f4c0,hkpRigidBody::hkpRigidBody(cinfo); writes vtable hkpRigidBody,
+direct,core glue (sHavok + body factory),0x0080a5e0,FUN_0080a5e0,,none,Physics (Havok glue),0x0080a632,call,0x010683c0,hkpWorld::addEntity,
+direct,core glue (sHavok + body factory),0x0080a640,FUN_0080a640,,none,Physics (Havok glue),0x0080aa27,call,0x011230f0,mass properties (inertia tensor computer) ?,
+direct,core glue (sHavok + body factory),0x0080aa40,FUN_0080aa40,,none,Physics (Havok glue),0x0080aa6a,call,0x0106ff40,hkpRigidBodyCinfo::hkpRigidBodyCinfo,
+direct,core glue (sHavok + body factory),0x0080aa40,FUN_0080aa40,,none,Physics (Havok glue),0x0080aac2,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080aa40,FUN_0080aa40,,none,Physics (Havok glue),0x0080aae5,call,0x010c5110,hkpSphereShape ctor; writes vtable hkpSphereShape,
+direct,core glue (sHavok + body factory),0x0080aa40,FUN_0080aa40,,none,Physics (Havok glue),0x0080ab55,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080aa40,FUN_0080aa40,,none,Physics (Havok glue),0x0080ab5c,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080ab70,FUN_0080ab70,,none,Physics (Havok glue),0x0080ab9a,call,0x0106ff40,hkpRigidBodyCinfo::hkpRigidBodyCinfo,
+direct,core glue (sHavok + body factory),0x0080ab70,FUN_0080ab70,,none,Physics (Havok glue),0x0080ac27,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080ab70,FUN_0080ab70,,none,Physics (Havok glue),0x0080ac46,call,0x010c67c0,hkpBoxShape ctor; writes vtable hkpBoxShape,
+direct,core glue (sHavok + body factory),0x0080ab70,FUN_0080ab70,,none,Physics (Havok glue),0x0080ac84,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080ab70,FUN_0080ab70,,none,Physics (Havok glue),0x0080ac8b,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080aca0,FUN_0080aca0,,none,Physics (Havok glue),0x0080acca,call,0x0106ff40,hkpRigidBodyCinfo::hkpRigidBodyCinfo,
+direct,core glue (sHavok + body factory),0x0080aca0,FUN_0080aca0,,none,Physics (Havok glue),0x0080ad8c,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080aca0,FUN_0080aca0,,none,Physics (Havok glue),0x0080adb9,call,0x010c7380,hkpCapsuleShape ctor; writes vtable hkpCapsuleShape,
+direct,core glue (sHavok + body factory),0x0080aca0,FUN_0080aca0,,none,Physics (Havok glue),0x0080ae0d,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080aca0,FUN_0080aca0,,none,Physics (Havok glue),0x0080ae14,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080ae30,FUN_0080ae30,,none,Physics (Havok glue),0x0080ae5a,call,0x0106ff40,hkpRigidBodyCinfo::hkpRigidBodyCinfo,
+direct,core glue (sHavok + body factory),0x0080ae30,FUN_0080ae30,,none,Physics (Havok glue),0x0080af1c,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080ae30,FUN_0080ae30,,none,Physics (Havok glue),0x0080af55,call,0x010c8b20,hkpCylinderShape ctor; writes vtable hkpCylinderShape,
+direct,core glue (sHavok + body factory),0x0080ae30,FUN_0080ae30,,none,Physics (Havok glue),0x0080afa9,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080ae30,FUN_0080ae30,,none,Physics (Havok glue),0x0080afb0,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080afc0,FUN_0080afc0,,none,Physics (Havok glue),0x0080b013,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080afc0,FUN_0080afc0,,none,Physics (Havok glue),0x0080b023,call,0x01074090,hkpGenericConstraintData ctor; writes vtable hkpGenericConstraintData,
+direct,core glue (sHavok + body factory),0x0080afc0,FUN_0080afc0,,none,Physics (Havok glue),0x0080b032,call,0x010722e0,,
+direct,core glue (sHavok + body factory),0x0080afc0,FUN_0080afc0,,none,Physics (Havok glue),0x0080b0ea,call,0x01072790,,
+direct,core glue (sHavok + body factory),0x0080afc0,FUN_0080afc0,,none,Physics (Havok glue),0x0080b0fd,call,0x010728b0,,
+direct,core glue (sHavok + body factory),0x0080afc0,FUN_0080afc0,,none,Physics (Havok glue),0x0080b123,call,0x01072db0,,
+direct,core glue (sHavok + body factory),0x0080afc0,FUN_0080afc0,,none,Physics (Havok glue),0x0080b12c,call,0x010735a0,,
+direct,core glue (sHavok + body factory),0x0080afc0,FUN_0080afc0,,none,Physics (Havok glue),0x0080b141,call,0x0106e570,hkpWorld::createAndAddConstraintInstance,
+direct,core glue (sHavok + body factory),0x0080b1c0,FUN_0080b1c0,,none,Physics (Havok glue),0x0080bf72,call,0x01068510,hkpWorld::removeEntity,
+direct,core glue (sHavok + body factory),0x0080b1c0,FUN_0080b1c0,,none,Physics (Havok glue),0x0080c96b,call,0x0106fa20,hkpRigidBody::setRotation,
+direct,core glue (sHavok + body factory),0x0080cf30,FUN_0080cf30,,none,Physics (Havok glue),0x0080cf61,call,0x0104e480,hkThreadMemory::deallocate ?,
+direct,core glue (sHavok + body factory),0x0080cf30,FUN_0080cf30,,none,Physics (Havok glue),0x0080cf86,call,0x0104e480,hkThreadMemory::deallocate ?,
+direct,core glue (sHavok + body factory),0x0080cf90,FUN_0080cf90,,none,Physics (Havok glue),0x0080d039,call,0x0106ff40,hkpRigidBodyCinfo::hkpRigidBodyCinfo,
+direct,core glue (sHavok + body factory),0x0080cf90,FUN_0080cf90,,none,Physics (Havok glue),0x0080d0cf,call,0x010a54f0,,
+direct,core glue (sHavok + body factory),0x0080cf90,FUN_0080cf90,,none,Physics (Havok glue),0x0080d0fd,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080cf90,FUN_0080cf90,,none,Physics (Havok glue),0x0080d121,call,0x010caa00,hkpConvexVerticesShape ctor; writes vtable hkpConvexVerticesShape,
+direct,core glue (sHavok + body factory),0x0080cf90,FUN_0080cf90,,none,Physics (Havok glue),0x0080d177,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080cf90,FUN_0080cf90,,none,Physics (Havok glue),0x0080d17e,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080cf90,FUN_0080cf90,,none,Physics (Havok glue),0x0080d1b4,call,0x0104e480,hkThreadMemory::deallocate ?,
+direct,core glue (sHavok + body factory),0x0080d1d0,FUN_0080d1d0,,none,Physics (Havok glue),0x0080d213,call,0x0104e480,hkThreadMemory::deallocate ?,
+direct,core glue (sHavok + body factory),0x0080d1d0,FUN_0080d1d0,,none,Physics (Havok glue),0x0080d24e,call,0x0104e480,hkThreadMemory::deallocate ?,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080d4e0,call,0x0106ff40,hkpRigidBodyCinfo::hkpRigidBodyCinfo,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080d61c,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080d640,call,0x010c5110,hkpSphereShape ctor; writes vtable hkpSphereShape,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080d6da,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080d70e,call,0x010c7380,hkpCapsuleShape ctor; writes vtable hkpCapsuleShape,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080d7a9,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080d7e9,call,0x010c8b20,hkpCylinderShape ctor; writes vtable hkpCylinderShape,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080d879,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080d89b,call,0x010c67c0,hkpBoxShape ctor; writes vtable hkpBoxShape,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080d918,call,0x0104d9c0,hkReferencedObject::addReference ?,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080d939,call,0x01053230,,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080da19,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080da3e,call,0x010c4410,"writes vtable hkpConvexTransformShapeBase,hkpSingleShapeContainer",
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080da95,call,0x01053230,,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080deab,call,0x01055210,,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080dec2,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080dee4,call,0x010ccf00,writes vtable hkpConvexTransformShape,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080df08,call,0x01053230,,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080df46,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080df61,call,0x010ccd60,hkpListShape ctor ?; writes vtable hkpListShape,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080df83,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080df8f,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080dfea,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080e002,call,0x0106f4c0,hkpRigidBody::hkpRigidBody(cinfo); writes vtable hkpRigidBody,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080e016,call,0x010683c0,hkpWorld::addEntity,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080e025,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080e02e,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080e063,call,0x0104e480,hkThreadMemory::deallocate ?,
+direct,core glue (sHavok + body factory),0x0080e190,FUN_0080e190,,none,Physics (Havok glue),0x0080e1b7,call,0x01074dc0,writes vtable hkpWorldCinfo,
+direct,core glue (sHavok + body factory),0x0080e190,FUN_0080e190,,none,Physics (Havok glue),0x0080e1c2,call,0x01074ca0,,
+direct,core glue (sHavok + body factory),0x0080e190,FUN_0080e190,,none,Physics (Havok glue),0x0080e1d5,call,0x01074f90,,
+direct,core glue (sHavok + body factory),0x0080e190,FUN_0080e190,,none,Physics (Havok glue),0x0080e24d,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,core glue (sHavok + body factory),0x0080e190,FUN_0080e190,,none,Physics (Havok glue),0x0080e267,call,0x0106ae90,"hkpWorld::hkpWorld(cinfo); writes vtable hkpBroadPhaseBorderListener,hkpBroadPhaseListener,hkpDefaultConvexListFilter,hkpNullCollisionFilter...",
+direct,core glue (sHavok + body factory),0x0080e190,FUN_0080e190,,none,Physics (Havok glue),0x0080e289,call,0x0104f770,,
+direct,core glue (sHavok + body factory),0x0080e190,FUN_0080e190,,none,Physics (Havok glue),0x0080e2bf,call,0x0104dee0,,
+direct,core glue (sHavok + body factory),0x0080e190,FUN_0080e190,,none,Physics (Havok glue),0x0080e2cf,call,0x0104fe20,,
+direct,core glue (sHavok + body factory),0x0080e190,FUN_0080e190,,none,Physics (Havok glue),0x0080e2e2,call,0x010c4190,,
+direct,core glue (sHavok + body factory),0x0080e190,FUN_0080e190,,none,Physics (Havok glue),0x0080e2eb,call,0x01067e90,,
+direct,core glue (sHavok + body factory),0x0084ba90,FUN_0084ba90,sPlanetHavok,neighbour,untagged,0x0084bb35,call,0x01066ad0,hkpEntity::activate ?,
+direct,core glue (sHavok + body factory),0x0084bba0,FUN_0084bba0,sPlanetHavok::MyDTI,neighbour,untagged,0x0084bc45,call,0x01066ad0,hkpEntity::activate ?,
+direct,library-internal,0x0113d7b0,FUN_0113d7b0,,none,untagged,0x0113d7ed,call,0x0113ab00,,
+direct,library-internal,0x0113d7b0,FUN_0113d7b0,,none,untagged,0x0113d806,call,0x010541f0,,
+direct,library-internal,0x0113d7b0,FUN_0113d7b0,,none,untagged,0x0113d820,call,0x010541f0,,
+direct,library-internal,0x0113d7b0,FUN_0113d7b0,,none,untagged,0x0113d82f,call,0x0113a7c0,,
+direct,library-internal,0x0113d7b0,FUN_0113d7b0,,none,untagged,0x0113d83e,call,0x0113a750,,
+direct,library-internal,0x0113d7b0,FUN_0113d7b0,,none,untagged,0x0113d856,call,0x01054310,,
+direct,library-internal,0x0113d7b0,FUN_0113d7b0,,none,untagged,0x0113d86e,call,0x01054310,,
+direct,library-internal,0x0113d7b0,FUN_0113d7b0,,none,untagged,0x0113d998,call,0x012e1c00,,
+direct,library-internal,0x0113d7b0,FUN_0113d7b0,,none,untagged,0x0113d9c7,call,0x01054310,,
+direct,library-internal,0x0113d7b0,FUN_0113d7b0,,none,untagged,0x0113dad2,call,0x012e1c00,,
+direct,library-internal,0x0113d7b0,FUN_0113d7b0,,none,untagged,0x0113db6a,call,0x011145b0,,
+direct,library-internal,0x0113d7b0,FUN_0113d7b0,,none,untagged,0x0113db8a,call,0x010531b0,,
+direct,library-internal,0x0113d7b0,FUN_0113d7b0,,none,untagged,0x0113dbf1,call,0x0104e480,hkThreadMemory::deallocate ?,
+direct,library-internal,0x0113d7b0,FUN_0113d7b0,,none,untagged,0x0113dcad,call,0x01054310,,
+direct,library-internal,0x0113ddc0,FUN_0113ddc0,WS2_32.DLL,neighbour,untagged,0x0113ddfa,call,0x0113ab00,,
+direct,library-internal,0x0113ddc0,FUN_0113ddc0,WS2_32.DLL,neighbour,untagged,0x0113de13,call,0x010541f0,,
+direct,library-internal,0x0113ddc0,FUN_0113ddc0,WS2_32.DLL,neighbour,untagged,0x0113de2b,call,0x010541f0,,
+direct,library-internal,0x0113ddc0,FUN_0113ddc0,WS2_32.DLL,neighbour,untagged,0x0113de3a,call,0x0113a7c0,,
+direct,library-internal,0x0113ddc0,FUN_0113ddc0,WS2_32.DLL,neighbour,untagged,0x0113de49,call,0x0113a750,,
+direct,library-internal,0x0113ddc0,FUN_0113ddc0,WS2_32.DLL,neighbour,untagged,0x0113de7c,call,0x01054310,,
+direct,library-internal,0x0113ddc0,FUN_0113ddc0,WS2_32.DLL,neighbour,untagged,0x0113df80,call,0x012e1c00,,
+direct,library-internal,0x0113dfb0,FUN_0113dfb0,WS2_32.DLL,neighbour,untagged,0x0113dfe9,call,0x0113ab00,,
+direct,library-internal,0x0113dfb0,FUN_0113dfb0,WS2_32.DLL,neighbour,untagged,0x0113dffe,call,0x010541f0,,
+direct,library-internal,0x0113dfb0,FUN_0113dfb0,WS2_32.DLL,neighbour,untagged,0x0113e013,call,0x010541f0,,
+direct,library-internal,0x0113dfb0,FUN_0113dfb0,WS2_32.DLL,neighbour,untagged,0x0113e022,call,0x0113a750,,
+direct,library-internal,0x0113dfb0,FUN_0113dfb0,WS2_32.DLL,neighbour,untagged,0x0113e02e,call,0x0113a7c0,,
+direct,library-internal,0x0113e2f0,FUN_0113e2f0,WS2_32.DLL,neighbour,untagged,0x0113e366,call,0x011355b0,,
+direct,library-internal,0x01248c90,FUN_01248c90,_com_error,neighbour,untagged,0x01248cc3,call,0x0104e410,hkThreadMemory::allocate ?,
+direct,library-internal,0x01248c90,FUN_01248c90,_com_error,neighbour,untagged,0x01248cde,call,0x01053230,,
+direct,library-internal,0x01248e60,FUN_01248e60,_com_error,neighbour,untagged,0x01248eb5,call,0x01053230,,
+direct,library-internal,0x01248e60,FUN_01248e60,_com_error,neighbour,untagged,0x01248ee3,call,0x01053230,,
+direct,library-internal,0x01248e60,FUN_01248e60,_com_error,neighbour,untagged,0x01248f38,call,0x01061ef0,,
+direct,library-internal,0x01248fe0,FUN_01248fe0,_com_error,neighbour,untagged,0x01249109,call,0x0104e480,hkThreadMemory::deallocate ?,
+direct,library-internal,0x01248fe0,FUN_01248fe0,_com_error,neighbour,untagged,0x01249152,call,0x010532d0,,
+direct,library-internal,0x01248fe0,FUN_01248fe0,_com_error,neighbour,untagged,0x0124916e,call,0x010532d0,,
+direct,library-internal,0x01249270,FUN_01249270,_com_error,neighbour,untagged,0x012493f3,call,0x01053450,,
+direct,library-internal,0x01249270,FUN_01249270,_com_error,neighbour,untagged,0x01249407,call,0x01053450,,
+direct,library-internal,0x01249520,FUN_01249520,_com_error,neighbour,untagged,0x01249733,call,0x01061ef0,,
+direct,library-internal,0x01249520,FUN_01249520,_com_error,neighbour,untagged,0x01249914,call,0x01061ef0,,
+direct,library-internal,0x01249520,FUN_01249520,_com_error,neighbour,untagged,0x0124996e,call,0x012dcf40,,
+direct,library-internal,0x01249520,FUN_01249520,_com_error,neighbour,untagged,0x01249994,call,0x012dcf40,,
+direct,library-internal,0x01249520,FUN_01249520,_com_error,neighbour,untagged,0x01249a39,call,0x01061ef0,,
+direct,library-internal,0x01249b30,FUN_01249b30,_com_error,neighbour,untagged,0x01249c26,call,0x010532d0,,
+direct,library-internal,0x01249d80,FUN_01249d80,_com_error,neighbour,untagged,0x01249def,call,0x0104e480,hkThreadMemory::deallocate ?,
+direct,library-internal,0x01249d80,FUN_01249d80,_com_error,neighbour,untagged,0x01249e47,call,0x010532d0,,
+direct,library-internal,0x01249d80,FUN_01249d80,_com_error,neighbour,untagged,0x01249e71,call,0x012e1b60,,
+direct,library-internal,0x01249ed0,FUN_01249ed0,_com_error,neighbour,untagged,0x0124a0e4,call,0x01061ef0,,
+direct,library-internal,0x01249ed0,FUN_01249ed0,_com_error,neighbour,untagged,0x0124a2c3,call,0x01061ef0,,
+direct,library-internal,0x01249ed0,FUN_01249ed0,_com_error,neighbour,untagged,0x0124a31d,call,0x012dcf40,,
+direct,library-internal,0x01249ed0,FUN_01249ed0,_com_error,neighbour,untagged,0x0124a343,call,0x012dcf40,,
+direct,library-internal,0x01249ed0,FUN_01249ed0,_com_error,neighbour,untagged,0x0124a3e8,call,0x01061ef0,,
+direct,library-internal,0x012e99d0,FUN_012e99d0,KERNEL32.DLL,neighbour,untagged,0x012e9a0e,call,0x012e7f50,,
+direct,library-internal,0x012e99d0,FUN_012e99d0,KERNEL32.DLL,neighbour,untagged,0x012e9a44,call,0x0104e480,hkThreadMemory::deallocate ?,
+direct,library-internal,0x012e99d0,FUN_012e99d0,KERNEL32.DLL,neighbour,untagged,0x012e9a71,call,0x0104e480,hkThreadMemory::deallocate ?,
+direct,vehicles (hkpVehicle*),0x009e5710,FUN_009e5710,uHavokToolVehicle,neighbour,untagged,0x009e575c,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,vehicles (hkpVehicle*),0x009e5710,FUN_009e5710,uHavokToolVehicle,neighbour,untagged,0x009e576b,call,0x0104da60,hkReferencedObject::removeReference ?,
+direct,vehicles (hkpVehicle*),0x009e5710,FUN_009e5710,uHavokToolVehicle,neighbour,untagged,0x009e577a,call,0x0104da60,hkReferencedObject::removeReference ?,
+user,Havok dev tool units,0x009e0320,FUN_009e0320,uHavokToolLinkCollision,neighbour,untagged,0x009e0347,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,Havok dev tool units,0x009e0530,FUN_009e0530,uHavokUnit,neighbour,untagged,0x009e05a0,call,0x0080e0a0,locked: convex hull body,shapes: convex hull
+user,Havok dev tool units,0x009e0e60,FUN_009e0e60,uHavokToolConstraint,neighbour,untagged,0x009e0e87,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,Havok dev tool units,0x009e1940,FUN_009e1940,uHavokToolConstraint,neighbour,untagged,0x009e198e,call,0x00808b10,get body rotation,body state read
+user,Havok dev tool units,0x009e1940,FUN_009e1940,uHavokToolConstraint,neighbour,untagged,0x009e19a4,call,0x00808bb0,get body position (m -> cm),body state read
+user,Havok dev tool units,0x009e1940,FUN_009e1940,uHavokToolConstraint,neighbour,untagged,0x009e1c37,call,0x00808b10,get body rotation,body state read
+user,Havok dev tool units,0x009e7e40,FUN_009e7e40,uHavokToolConstraint::MyDTI,neighbour,untagged,0x009e7e61,call,0x00808c50,get body position + rotation,body state read
+user,Havok dev tool units,0x009e7e40,FUN_009e7e40,uHavokToolConstraint::MyDTI,neighbour,untagged,0x009e7fd9,call,0x00808480,set body position + rotation,body state write
+user,Vital Suits,0x00977470,cThinkEmVs03::vfunc_30,cThinkEmVs03,class,Enemy,0x00977809,call,0x00808e50,ray cast against the Havok world: hit yes/no,ray casts
+user,Vital Suits,0x0097d090,FUN_0097d090,cThinkEmVs32,neighbour,Enemy,0x0097d278,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,Vital Suits,0x00982170,FUN_00982170,cThinkEmVsC6,neighbour,Enemy,0x00982358,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,Vital Suits,0x00985ad0,FUN_00985ad0,cThinkEmVsCE,neighbour,Enemy,0x00985b77,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,Vital Suits,0x00b23a80,uVitalSuit::vfunc_680,uVitalSuit,class,Vital Suits,0x00b23a97,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,Vital Suits,0x00b36980,uVitalSuit::vfunc_651,uVitalSuit,class,Vital Suits,0x00b36ba7,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,Vital Suits,0x00b36980,uVitalSuit::vfunc_651,uVitalSuit,class,Vital Suits,0x00b36bf1,call,0x008085c0,motion vslot 0x44 (set angular velocity ?),velocity / impulse
+user,Vital Suits,0x00b63000,uVs03::vfunc_673,uVs03,class,Vital Suits,0x00b6320d,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,Vital Suits,0x00b92800,FUN_00b92800,uVs33,neighbour,untagged,0x00b9292b,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,Vital Suits,0x00b92800,FUN_00b92800,uVs33,neighbour,untagged,0x00b92a52,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,Vital Suits,0x00baf4d0,uVsC1::vfunc_06,uVsC1,class,Vital Suits,0x00baf54e,call,0x008083d0,set body position (cm -> m),body state write
+user,Vital Suits,0x00baf4d0,uVsC1::vfunc_06,uVsC1,class,Vital Suits,0x00baf55e,call,0x008082e0,set body rotation (quaternion),body state write
+user,Vital Suits,0x00bfe430,uVsB9::vfunc_06,uVsB9,class,Vital Suits,0x00bfe59d,call,0x008083d0,set body position (cm -> m),body state write
+user,Vital Suits,0x00bfe430,uVsB9::vfunc_06,uVsB9,class,Vital Suits,0x00bfe5aa,call,0x008082e0,set body rotation (quaternion),body state write
+user,area world / setup,0x007e1750,FUN_007e1750,sGameManager,neighbour,untagged,0x007e1780,call,0x008081a0,set world gravity,world
+user,area world / setup,0x00878620,FUN_00878620,aLost2,neighbour,untagged,0x00878626,call,0x008075d0,"Havok init: memory, thread pool, job queue",world
+user,area world / setup,0x008786d0,FUN_008786d0,aMenu,neighbour,untagged,0x00878703,call,0x00807300,tear down the world and all bodies,world
+user,area world / setup,0x00887840,aAreaEpisodeBase::vfunc_06,aAreaEpisodeBase,class,Mission logic (FSM),0x00887949,call,0x0080e190,create the hkpWorld (gravity from sGameManager::mHavokGravity),world
+user,area world / setup,0x008908f0,aArea_5_05::vfunc_07,aArea_5_05,class,untagged,0x00890a5e,call,0x008083d0,set body position (cm -> m),body state write
+user,area world / setup,0x008908f0,aArea_5_05::vfunc_07,aArea_5_05,class,untagged,0x00890a6f,call,0x008082e0,set body rotation (quaternion),body state write
+user,area world / setup,0x00893c90,aArea_6_20::vfunc_07,aArea_6_20,class,Area loading,0x00893df4,call,0x008083d0,set body position (cm -> m),body state write
+user,area world / setup,0x00893c90,aArea_6_20::vfunc_07,aArea_6_20,class,Area loading,0x00893e05,call,0x008082e0,set body rotation (quaternion),body state write
+user,characters,0x00913c10,cThink::vfunc_30,cThink,class,AI,0x0091447f,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,characters,0x00913c10,cThink::vfunc_30,cThink,class,AI,0x009149e8,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,characters,0x00913c10,cThink::vfunc_30,cThink,class,AI,0x0091500e,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,characters,0x00913c10,cThink::vfunc_30,cThink,class,AI,0x0091547d,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,characters,0x00913c10,cThink::vfunc_30,cThink,class,AI,0x00915c77,call,0x00808e50,ray cast against the Havok world: hit yes/no,ray casts
+user,characters,0x00982fc0,FUN_00982fc0,cThinkEnemy,neighbour,Enemy,0x00983063,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,characters,0x009ab1f0,uCharacter::uCharacter,uCharacter,class,Characters (shared),0x009ab1f5,call,0x009dce90,uHavokModel::uHavokModel,
+user,characters,0x009aba40,uCharacter::vfunc_03,uCharacter,class,Area loading,0x009aba96,call,0x009dd0f0,uHavokModel::vfunc_03,
+user,characters,0x009ae270,uCharacter::vfunc_47,uCharacter,class,Characters (shared),0x009ae903,call,0x00808dc0,get linear velocity,body state read
+user,characters,0x009ae270,uCharacter::vfunc_47,uCharacter,class,Characters (shared),0x009ae972,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,characters,0x009bec40,uCharacterBase::vfunc_54,uCharacterBase,class,Characters (shared),0x009bed35,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,characters,0x009dcf10,FUN_009dcf10,uHavokModel,neighbour,untagged,0x009dcf26,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,characters,0x009dd020,FUN_009dd020,uHavokModel,neighbour,untagged,0x009dd035,call,0x00808c50,get body position + rotation,body state read
+user,characters,0x009dd040,FUN_009dd040,uHavokModel::MyDTI,neighbour,AI,0x009dd055,call,0x00808480,set body position + rotation,body state write
+user,characters,0x009dd2d0,FUN_009dd2d0,uHavokModel,neighbour,untagged,0x009dd321,call,0x00808c50,get body position + rotation,body state read
+user,characters,0x009dd2d0,FUN_009dd2d0,uHavokModel,neighbour,untagged,0x009dd5bb,call,0x00808b10,get body rotation,body state read
+user,characters,0x00a0e840,FUN_00a0e840,uAk02,neighbour,Enemy,0x00a0edb8,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,characters,0x00a100a0,FUN_00a100a0,uAk02,neighbour,untagged,0x00a10103,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,characters,0x00a19680,FUN_00a19680,uAk08,neighbour,untagged,0x00a196fa,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,characters,0x00a19ad0,FUN_00a19ad0,uAk08::WingFlap,neighbour,Enemy,0x00a19b86,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,characters,0x00a545a0,uAk11::vfunc_339,uAk11,class,Enemy,0x00a54b49,call,0x00808e50,ray cast against the Havok world: hit yes/no,ray casts
+user,characters,0x00a55970,FUN_00a55970,uAk11,neighbour,Enemy,0x00a56190,call,0x00808e50,ray cast against the Havok world: hit yes/no,ray casts
+user,characters,0x00a56430,FUN_00a56430,uAk11,neighbour,Enemy,0x00a56c02,call,0x00808e50,ray cast against the Havok world: hit yes/no,ray casts
+user,characters,0x00a58150,FUN_00a58150,uAk12,neighbour,untagged,0x00a581d0,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,characters,0x00a58900,FUN_00a58900,uAk12,neighbour,untagged,0x00a58988,call,0x00808e50,ray cast against the Havok world: hit yes/no,ray casts
+user,characters,0x00a6ec30,uAk15::vfunc_88,uAk15,class,Enemy,0x00a6ef54,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,characters,0x00a6ec30,uAk15::vfunc_88,uAk15,class,Enemy,0x00a6f101,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,characters,0x00a88710,FUN_00a88710,uAkrid,neighbour,Enemy,0x00a88766,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,characters,0x00a8c940,FUN_00a8c940,uAk6A,neighbour,Enemy,0x00a8c964,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,characters,0x00a8c940,FUN_00a8c940,uAk6A,neighbour,Enemy,0x00a8c9d0,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,characters,0x00a8c940,FUN_00a8c940,uAk6A,neighbour,Enemy,0x00a8cab6,call,0x008082e0,set body rotation (quaternion),body state write
+user,characters,0x00a8c940,FUN_00a8c940,uAk6A,neighbour,Enemy,0x00a8cad7,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,characters,0x00a8d1a0,FUN_00a8d1a0,uAk6A,neighbour,Enemy,0x00a8d1eb,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,characters,0x00a8d1a0,FUN_00a8d1a0,uAk6A,neighbour,Enemy,0x00a8d2cd,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,characters,0x00adf910,uAkC1::vfunc_52,uAkC1,class,Enemy,0x00adfd05,call,0x008083d0,set body position (cm -> m),body state write
+user,characters,0x00c536a0,uHuman::vfunc_648,uHuman,class,Player,0x00c538da,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,characters,0x00c536a0,uHuman::vfunc_648,uHuman,class,Player,0x00c53924,call,0x008085c0,motion vslot 0x44 (set angular velocity ?),velocity / impulse
+user,characters,0x00c55460,uHuman::vfunc_678,uHuman,class,Player,0x00c55477,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,characters,0x00c5c4c0,uHuman::vfunc_373,uHuman,class,Player,0x00c5dc9a,call,0x00808e50,ray cast against the Havok world: hit yes/no,ray casts
+user,characters,0x00c6bf40,uHuman::vfunc_656,uHuman,class,Player,0x00c6c049,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,characters,0x00c6c410,FUN_00c6c410,uHuman,neighbour,untagged,0x00c6c67f,call,0x0084ba90,set velocity (vslot 0x40) on a list of bodies,velocity / impulse
+user,characters,0x00c6c410,FUN_00c6c410,uHuman,neighbour,untagged,0x00c6c6aa,call,0x0084bba0,apply impulse (vslot 0x54) to a list of bodies,velocity / impulse
+user,characters,0x00c6da70,FUN_00c6da70,uHuman,neighbour,untagged,0x00c6de62,call,0x0084ba90,set velocity (vslot 0x40) on a list of bodies,velocity / impulse
+user,characters,0x00c6da70,FUN_00c6da70,uHuman,neighbour,untagged,0x00c6de90,call,0x0084bba0,apply impulse (vslot 0x54) to a list of bodies,velocity / impulse
+user,core glue (sHavok + body factory),0x008068b0,FUN_008068b0,sHavok,neighbour,Physics (Havok glue),0x008068b3,jmp,0x008068c0,FUN_008068c0,
+user,core glue (sHavok + body factory),0x00807230,FUN_00807230,sHavok,neighbour,Physics (Havok glue),0x00807253,call,0x008071c0,FUN_008071c0,
+user,core glue (sHavok + body factory),0x008074a0,FUN_008074a0,sHavok,neighbour,Physics (Havok glue),0x008074a9,call,0x00807300,tear down the world and all bodies,world
+user,core glue (sHavok + body factory),0x00807530,FUN_00807530,sHavok,neighbour,Physics (Havok glue),0x00807562,call,0x00806260,FUN_00806260,
+user,core glue (sHavok + body factory),0x0084b8e0,FUN_0084b8e0,sPlanetHavok,neighbour,untagged,0x0084b8fd,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,core glue (sHavok + body factory),0x0084b8e0,FUN_0084b8e0,sPlanetHavok,neighbour,untagged,0x0084b938,call,0x0080a560,FUN_0080a560,
+user,core glue (sHavok + body factory),0x0084b950,FUN_0084b950,sPlanetHavok,neighbour,untagged,0x0084b9fe,call,0x00809e00,load rHkCollision packfile; create hkpWorld from its cinfo if none; add its physics system,static mesh world (MOPP)
+user,core glue (sHavok + body factory),0x0084ba40,FUN_0084ba40,sPlanetHavok,neighbour,untagged,0x0084ba57,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,core glue (sHavok + body factory),0x0084bd60,FUN_0084bd60,sPlanetHavok,neighbour,Sound,0x0084bd97,call,0x00809e00,load rHkCollision packfile; create hkpWorld from its cinfo if none; add its physics system,static mesh world (MOPP)
+user,debris / props / map objects,0x00c808f0,FUN_00c808f0,uWeapon,neighbour,untagged,0x00c80d4c,call,0x00808f90,ray cast against the Havok world: hit point,ray casts
+user,debris / props / map objects,0x00ce80f0,FUN_00ce80f0,uOmKamaBreakParts,neighbour,untagged,0x00ce8117,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00ce9390,uOmKamaBreakParts::vfunc_52,uOmKamaBreakParts,class,Map objects,0x00ce94ac,call,0x008085c0,motion vslot 0x44 (set angular velocity ?),velocity / impulse
+user,debris / props / map objects,0x00ce9390,uOmKamaBreakParts::vfunc_52,uOmKamaBreakParts,class,Map objects,0x00ce9500,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,debris / props / map objects,0x00ce9390,uOmKamaBreakParts::vfunc_52,uOmKamaBreakParts,class,Map objects,0x00ce9557,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,debris / props / map objects,0x00cea120,FUN_00cea120,uOm4012,neighbour,untagged,0x00cea147,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00cea220,FUN_00cea220,uOm4012::MyDTI,neighbour,untagged,0x00cea247,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00ceac90,uOm4012::vfunc_52,uOm4012,class,Map objects,0x00ceae90,call,0x0080e0a0,locked: convex hull body,shapes: convex hull
+user,debris / props / map objects,0x00ceac90,uOm4012::vfunc_52,uOm4012,class,Map objects,0x00ceaea9,call,0x008085c0,motion vslot 0x44 (set angular velocity ?),velocity / impulse
+user,debris / props / map objects,0x00ceac90,uOm4012::vfunc_52,uOm4012,class,Map objects,0x00ceaefc,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,debris / props / map objects,0x00cebc50,FUN_00cebc50,cThinkOm4021::MyDTI,neighbour,untagged,0x00cebc77,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00cedfb0,uOmKamaIceBreak::vfunc_92,uOmKamaIceBreak,class,Map objects,0x00cee332,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00cedfb0,uOmKamaIceBreak::vfunc_92,uOmKamaIceBreak,class,Map objects,0x00cee478,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00ceea90,FUN_00ceea90,uOm4019,neighbour,untagged,0x00ceeab7,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00cef900,FUN_00cef900,uOmBossDieIce,neighbour,Enemy,0x00cef930,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00cf2490,uOmBossDieIce::vfunc_92,uOmBossDieIce,class,Enemy,0x00cf28df,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00cf2490,uOmBossDieIce::vfunc_92,uOmBossDieIce,class,Enemy,0x00cf29f0,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,debris / props / map objects,0x00cf2490,uOmBossDieIce::vfunc_92,uOmBossDieIce,class,Enemy,0x00cf2ca5,call,0x008085c0,motion vslot 0x44 (set angular velocity ?),velocity / impulse
+user,debris / props / map objects,0x00cf2490,uOmBossDieIce::vfunc_92,uOmBossDieIce,class,Enemy,0x00cf2db2,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00cf37c0,uOm4031::vfunc_52,uOm4031,class,Map objects,0x00cf3949,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00cf37c0,uOm4031::vfunc_52,uOm4031,class,Map objects,0x00cf3959,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00cf4d30,uOm4030::vfunc_92,uOm4030,class,Map objects,0x00cf4e14,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00cf4d30,uOm4030::vfunc_92,uOm4030,class,Map objects,0x00cf4e2d,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,debris / props / map objects,0x00cf4d30,uOm4030::vfunc_92,uOm4030,class,Map objects,0x00cf4ed3,call,0x008085c0,motion vslot 0x44 (set angular velocity ?),velocity / impulse
+user,debris / props / map objects,0x00cf5300,uOm004C::vfunc_92,uOm004C,class,Map objects,0x00cf53e4,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00cf5300,uOm004C::vfunc_92,uOm004C,class,Map objects,0x00cf53fd,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,debris / props / map objects,0x00cf5300,uOm004C::vfunc_92,uOm004C,class,Map objects,0x00cf5471,call,0x008085c0,motion vslot 0x44 (set angular velocity ?),velocity / impulse
+user,debris / props / map objects,0x00cf55e0,FUN_00cf55e0,uOm4030::MyDTI,neighbour,untagged,0x00cf5600,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00cf56a0,FUN_00cf56a0,uOm004C::MyDTI,neighbour,untagged,0x00cf56c0,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d107a0,uOm8354::vfunc_52,uOm8354,class,Map objects,0x00d107d7,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d107a0,uOm8354::vfunc_52,uOm8354,class,Map objects,0x00d107e7,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d12af0,uOm8352::vfunc_52,uOm8352,class,Map objects,0x00d12b9e,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d12af0,uOm8352::vfunc_52,uOm8352,class,Map objects,0x00d12bae,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d12df0,uOm8353::vfunc_52,uOm8353,class,Map objects,0x00d12e9e,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d12df0,uOm8353::vfunc_52,uOm8353,class,Map objects,0x00d12eae,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d135a0,FUN_00d135a0,uOm004d,neighbour,untagged,0x00d135c2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d13620,FUN_00d13620,uOm004d,neighbour,untagged,0x00d13741,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d13620,FUN_00d13620,uOm004d,neighbour,untagged,0x00d137e4,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d13810,FUN_00d13810,uOm86d2,neighbour,untagged,0x00d13882,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d15fc0,uOm86c9::vfunc_52,uOm86c9,class,Map objects,0x00d15ff5,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d15fc0,uOm86c9::vfunc_52,uOm86c9,class,Map objects,0x00d16005,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d161b0,uOm8247::vfunc_52,uOm8247,class,Map objects,0x00d161e5,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d161b0,uOm8247::vfunc_52,uOm8247,class,Map objects,0x00d161f5,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d162a0,uOm8247::vfunc_53,uOm8247,class,Map objects,0x00d16331,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d162a0,uOm8247::vfunc_53,uOm8247,class,Map objects,0x00d16341,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d18cd0,uOm832f::vfunc_52,uOm832f,class,Map objects,0x00d18d0f,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d18cd0,uOm832f::vfunc_52,uOm832f,class,Map objects,0x00d18d1f,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d1bf40,uOm832a::vfunc_52,uOm832a,class,Map objects,0x00d1c009,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d1bf40,uOm832a::vfunc_52,uOm832a,class,Map objects,0x00d1c019,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d1c550,uOm832b::vfunc_52,uOm832b,class,Map objects,0x00d1c5a4,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d1c550,uOm832b::vfunc_52,uOm832b,class,Map objects,0x00d1c5b4,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d1cb90,uOm86da::vfunc_52,uOm86da,class,Map objects,0x00d1ccd1,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d1cb90,uOm86da::vfunc_52,uOm86da,class,Map objects,0x00d1cce1,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d1d760,uOm832a::vfunc_53,uOm832a,class,Map objects,0x00d1d836,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d1d760,uOm832a::vfunc_53,uOm832a,class,Map objects,0x00d1d84b,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d1ef20,uOm8384::vfunc_52,uOm8384,class,Map objects,0x00d1efbd,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d1ef20,uOm8384::vfunc_52,uOm8384,class,Map objects,0x00d1efcd,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d21e30,uOm8373::vfunc_52,uOm8373,class,Map objects,0x00d22046,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d21e30,uOm8373::vfunc_52,uOm8373,class,Map objects,0x00d22056,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d23cc0,uOm825b::vfunc_52,uOm825b,class,Map objects,0x00d23d4d,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d23cc0,uOm825b::vfunc_52,uOm825b,class,Map objects,0x00d23d5a,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d24020,uOmStadiumCubu::vfunc_52,uOmStadiumCubu,class,Map objects,0x00d24045,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d24020,uOmStadiumCubu::vfunc_52,uOmStadiumCubu,class,Map objects,0x00d24055,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d24410,uOm8364::vfunc_52,uOm8364,class,Map objects,0x00d24435,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d24410,uOm8364::vfunc_52,uOm8364,class,Map objects,0x00d24445,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d26f70,uOm833b::vfunc_52,uOm833b,class,Map objects,0x00d26f9c,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d26f70,uOm833b::vfunc_52,uOm833b,class,Map objects,0x00d26fac,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d292e0,uOm834b::vfunc_53,uOm834b,class,Map objects,0x00d2945e,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d292e0,uOm834b::vfunc_53,uOm834b,class,Map objects,0x00d2946e,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d2cc60,FUN_00d2cc60,uOm8601::MyDTI,neighbour,untagged,0x00d2cc82,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d2cce0,uOm8601::vfunc_95,uOm8601,class,Map objects,0x00d2cdf9,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d2cce0,uOm8601::vfunc_95,uOm8601,class,Map objects,0x00d2e526,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d2cce0,uOm8601::vfunc_95,uOm8601,class,Map objects,0x00d2e542,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d2f4c0,FUN_00d2f4c0,uOm8602::MyDTI,neighbour,untagged,0x00d2f4e2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d30a10,FUN_00d30a10,uOm8602,neighbour,untagged,0x00d30a4a,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d31000,uOm8602::vfunc_96,uOm8602,class,Map objects,0x00d31339,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d31000,uOm8602::vfunc_96,uOm8602,class,Map objects,0x00d3135d,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d31000,uOm8602::vfunc_96,uOm8602,class,Map objects,0x00d31428,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d315f0,FUN_00d315f0,uOm8613,neighbour,untagged,0x00d31612,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d32d80,uOm8613::vfunc_96,uOm8613,class,Map objects,0x00d330a4,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d32d80,uOm8613::vfunc_96,uOm8613,class,Map objects,0x00d330c8,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d32d80,uOm8613::vfunc_96,uOm8613,class,Map objects,0x00d33193,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d33280,FUN_00d33280,uOm8614,neighbour,untagged,0x00d332a2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d35c60,FUN_00d35c60,uOm8615,neighbour,untagged,0x00d35c9a,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d36060,FUN_00d36060,uOm8615,neighbour,untagged,0x00d36082,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d36310,uOm8615::vfunc_96,uOm8615,class,Map objects,0x00d36687,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d36310,uOm8615::vfunc_96,uOm8615,class,Map objects,0x00d366ab,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d36310,uOm8615::vfunc_96,uOm8615,class,Map objects,0x00d36776,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d36900,FUN_00d36900,uOm8644,neighbour,untagged,0x00d36922,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d36b10,uOm8644::vfunc_96,uOm8644,class,Map objects,0x00d36dbf,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d36b10,uOm8644::vfunc_96,uOm8644,class,Map objects,0x00d36de3,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d36b10,uOm8644::vfunc_96,uOm8644,class,Map objects,0x00d36ec5,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d37060,uOm8614::vfunc_96,uOm8614,class,Map objects,0x00d371ed,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d37060,uOm8614::vfunc_96,uOm8614,class,Map objects,0x00d3720f,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d37060,uOm8614::vfunc_96,uOm8614,class,Map objects,0x00d372d3,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d38330,FUN_00d38330,uOm8607::MyDTI,neighbour,untagged,0x00d38352,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d39ac0,uOm8607::vfunc_96,uOm8607,class,Map objects,0x00d39b1b,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d39ac0,uOm8607::vfunc_96,uOm8607,class,Map objects,0x00d39f40,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d39ac0,uOm8607::vfunc_96,uOm8607,class,Map objects,0x00d39f57,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d39ac0,uOm8607::vfunc_96,uOm8607,class,Map objects,0x00d39f79,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d3a1d0,FUN_00d3a1d0,uOm8636,neighbour,untagged,0x00d3a1f2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d3b710,uOm8636::vfunc_96,uOm8636,class,Map objects,0x00d3b76b,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d3b710,uOm8636::vfunc_96,uOm8636,class,Map objects,0x00d3bb88,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d3b710,uOm8636::vfunc_96,uOm8636,class,Map objects,0x00d3bbae,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d3be30,FUN_00d3be30,uOm8645,neighbour,untagged,0x00d3be52,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d3d380,uOm8645::vfunc_96,uOm8645,class,Map objects,0x00d3d3db,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d3d380,uOm8645::vfunc_96,uOm8645,class,Map objects,0x00d3d821,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d3d380,uOm8645::vfunc_96,uOm8645,class,Map objects,0x00d3d843,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d3d380,uOm8645::vfunc_96,uOm8645,class,Map objects,0x00d3d90a,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d3db40,FUN_00d3db40,uOm865c,neighbour,untagged,0x00d3db62,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d3e060,FUN_00d3e060,uOm860e,neighbour,untagged,0x00d3e0ca,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d3e060,FUN_00d3e060,uOm860e,neighbour,untagged,0x00d3e0f7,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d3e220,uOm860e::vfunc_95,uOm860e,class,Map objects,0x00d3e3a7,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d3f5f0,uOm864d::vfunc_95,uOm864d,class,Map objects,0x00d3f6ca,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d3f5f0,uOm864d::vfunc_95,uOm864d,class,Map objects,0x00d3f6fb,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d3f5f0,uOm864d::vfunc_95,uOm864d,class,Map objects,0x00d3f7ca,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d3fad0,uOm864e::vfunc_95,uOm864e,class,Map objects,0x00d3fbaa,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d3fad0,uOm864e::vfunc_95,uOm864e,class,Map objects,0x00d3fbdb,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d3fad0,uOm864e::vfunc_95,uOm864e,class,Map objects,0x00d3fcaa,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d400d0,FUN_00d400d0,uOm860e::MyDTI,neighbour,untagged,0x00d400f0,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d401a0,uOm860e::vfunc_96,uOm860e,class,Map objects,0x00d419bb,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d41bf0,FUN_00d41bf0,uOm8639::MyDTI,neighbour,untagged,0x00d41c10,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d41e90,uOm8639::vfunc_96,uOm8639,class,Map objects,0x00d41f34,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d42080,FUN_00d42080,uOm863a::MyDTI,neighbour,untagged,0x00d420a2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d435d0,uOm863a::vfunc_96,uOm863a,class,Map objects,0x00d43627,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d435d0,uOm863a::vfunc_96,uOm863a,class,Map objects,0x00d43bc1,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d435d0,uOm863a::vfunc_96,uOm863a,class,Map objects,0x00d43bdd,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d435d0,uOm863a::vfunc_96,uOm863a,class,Map objects,0x00d43bff,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d44030,FUN_00d44030,uOm8643::MyDTI,neighbour,untagged,0x00d44052,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d45590,uOm8643::vfunc_96,uOm8643,class,Map objects,0x00d455e7,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d45590,uOm8643::vfunc_96,uOm8643,class,Map objects,0x00d45bbe,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d45590,uOm8643::vfunc_96,uOm8643,class,Map objects,0x00d45be9,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d46010,FUN_00d46010,uOm8649::MyDTI,neighbour,untagged,0x00d46032,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d475a0,uOm8649::vfunc_96,uOm8649,class,Map objects,0x00d475ff,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d475a0,uOm8649::vfunc_96,uOm8649,class,Map objects,0x00d47997,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d475a0,uOm8649::vfunc_96,uOm8649,class,Map objects,0x00d479bd,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d475a0,uOm8649::vfunc_96,uOm8649,class,Map objects,0x00d479e3,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d47c00,FUN_00d47c00,uOm864d::MyDTI,neighbour,untagged,0x00d47c20,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d47f30,FUN_00d47f30,uOm864e::MyDTI,neighbour,untagged,0x00d47f50,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d48390,FUN_00d48390,uOm86d5::MyDTI,neighbour,untagged,0x00d483b2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d485d0,FUN_00d485d0,uOm86d5,neighbour,untagged,0x00d486d8,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d485d0,FUN_00d485d0,uOm86d5,neighbour,untagged,0x00d48805,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d49a70,FUN_00d49a70,uOm7003::MyDTI,neighbour,untagged,0x00d49a90,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d49e90,uOm7003::vfunc_96,uOm7003,class,Map objects,0x00d49f86,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d49e90,uOm7003::vfunc_96,uOm7003,class,Map objects,0x00d49fb7,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d49e90,uOm7003::vfunc_96,uOm7003,class,Map objects,0x00d4a058,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d4a5d0,uOm861a::vfunc_52,uOm861a,class,Map objects,0x00d4a60f,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d4a5d0,uOm861a::vfunc_52,uOm861a,class,Map objects,0x00d4a61f,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d4b050,FUN_00d4b050,uOm863c::MyDTI,neighbour,untagged,0x00d4b072,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d4ccf0,uOm863c::vfunc_96,uOm863c,class,Map objects,0x00d4cd49,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d4ccf0,uOm863c::vfunc_96,uOm863c,class,Map objects,0x00d4d12b,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d4ccf0,uOm863c::vfunc_96,uOm863c,class,Map objects,0x00d4d1fa,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d4d8d0,FUN_00d4d8d0,uOm8646::MyDTI,neighbour,untagged,0x00d4d8f0,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d4dad0,uOm8646::vfunc_96,uOm8646,class,Map objects,0x00d4dc69,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d4dad0,uOm8646::vfunc_96,uOm8646,class,Map objects,0x00d4dc9b,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d4dad0,uOm8646::vfunc_96,uOm8646,class,Map objects,0x00d4ddbb,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d4f170,FUN_00d4f170,uOm8657::MyDTI,neighbour,untagged,0x00d4f192,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d507b0,uOm8657::vfunc_96,uOm8657,class,Map objects,0x00d50813,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d507b0,uOm8657::vfunc_96,uOm8657,class,Map objects,0x00d50d6b,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d507b0,uOm8657::vfunc_96,uOm8657,class,Map objects,0x00d50d8d,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d507b0,uOm8657::vfunc_96,uOm8657,class,Map objects,0x00d50e5c,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d53760,FUN_00d53760,uOm860c,neighbour,untagged,0x00d53782,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d54d10,uOm860c::vfunc_96,uOm860c,class,Map objects,0x00d54d69,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d54d10,uOm860c::vfunc_96,uOm860c,class,Map objects,0x00d55162,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d54d10,uOm860c::vfunc_96,uOm860c,class,Map objects,0x00d5524a,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d553f0,FUN_00d553f0,uOm862f,neighbour,untagged,0x00d55410,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d55490,uOm862f::vfunc_96,uOm862f,class,Map objects,0x00d555ea,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d55490,uOm862f::vfunc_96,uOm862f,class,Map objects,0x00d5561e,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d55490,uOm862f::vfunc_96,uOm862f,class,Map objects,0x00d556df,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,debris / props / map objects,0x00d55490,uOm862f::vfunc_96,uOm862f,class,Map objects,0x00d55719,call,0x008089e0,"rigid body vector op, cm -> m",velocity / impulse
+user,debris / props / map objects,0x00d558d0,FUN_00d558d0,uOm8635,neighbour,untagged,0x00d558f0,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d55970,uOm8635::vfunc_96,uOm8635,class,Map objects,0x00d55b27,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d55970,uOm8635::vfunc_96,uOm8635,class,Map objects,0x00d55bf2,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d562d0,uOm862e::vfunc_92,uOm862e,class,Map objects,0x00d56354,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d562d0,uOm862e::vfunc_92,uOm862e,class,Map objects,0x00d56381,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d562d0,uOm862e::vfunc_92,uOm862e,class,Map objects,0x00d563c4,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,debris / props / map objects,0x00d569a0,FUN_00d569a0,uOm862e::MyDTI,neighbour,untagged,0x00d569c0,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d56a50,uOm862e::vfunc_52,uOm862e,class,Map objects,0x00d56e8e,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d56a50,uOm862e::vfunc_52,uOm862e,class,Map objects,0x00d57207,call,0x0080ce00,locked: capsule body with HavokInfo defaults,shapes: primitives
+user,debris / props / map objects,0x00d56a50,uOm862e::vfunc_52,uOm862e,class,Map objects,0x00d574d2,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d56a50,uOm862e::vfunc_52,uOm862e,class,Map objects,0x00d57591,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,debris / props / map objects,0x00d56a50,uOm862e::vfunc_52,uOm862e,class,Map objects,0x00d575aa,call,0x008085c0,motion vslot 0x44 (set angular velocity ?),velocity / impulse
+user,debris / props / map objects,0x00d57b90,uOm862e::vfunc_96,uOm862e,class,Map objects,0x00d57c29,call,0x00808dc0,get linear velocity,body state read
+user,debris / props / map objects,0x00d57b90,uOm862e::vfunc_96,uOm862e,class,Map objects,0x00d57c42,call,0x00808d30,get angular velocity,body state read
+user,debris / props / map objects,0x00d57b90,uOm862e::vfunc_96,uOm862e,class,Map objects,0x00d582dc,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d58da0,FUN_00d58da0,uOm8654::MyDTI,neighbour,untagged,0x00d58dc2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d58e20,uOm8654::vfunc_95,uOm8654,class,Map objects,0x00d59396,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00d58e20,uOm8654::vfunc_95,uOm8654,class,Map objects,0x00d5941a,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d58e20,uOm8654::vfunc_95,uOm8654,class,Map objects,0x00d5942d,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d594b0,FUN_00d594b0,uOm8654,neighbour,untagged,0x00d59543,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d5ab80,uOm8654::vfunc_92,uOm8654,class,Map objects,0x00d5ac3c,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d5b550,FUN_00d5b550,uOm8655::MyDTI,neighbour,untagged,0x00d5b572,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d5b5d0,uOm8655::vfunc_95,uOm8655,class,Map objects,0x00d5ba69,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00d5b5d0,uOm8655::vfunc_95,uOm8655,class,Map objects,0x00d5bb04,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d5b5d0,uOm8655::vfunc_95,uOm8655,class,Map objects,0x00d5bb1c,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d5bb90,FUN_00d5bb90,uOm8655,neighbour,untagged,0x00d5bc3f,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d5e270,uOm8655::vfunc_92,uOm8655,class,Map objects,0x00d5e35b,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d5ea30,FUN_00d5ea30,uOm866b::MyDTI,neighbour,untagged,0x00d5ea52,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d5ecc0,FUN_00d5ecc0,uOm866b,neighbour,untagged,0x00d5ed19,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d5ee80,FUN_00d5ee80,uOm866b,neighbour,untagged,0x00d5ef21,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d61a70,FUN_00d61a70,uOm866b,neighbour,untagged,0x00d61c89,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00d61d00,FUN_00d61d00,uOm866b,neighbour,untagged,0x00d61dd6,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d61d00,FUN_00d61d00,uOm866b,neighbour,untagged,0x00d62226,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d62280,uOm866b::vfunc_53,uOm866b,class,Map objects,0x00d622c8,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d62280,uOm866b::vfunc_53,uOm866b,class,Map objects,0x00d622e0,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d62280,uOm866b::vfunc_53,uOm866b,class,Map objects,0x00d62475,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d62280,uOm866b::vfunc_53,uOm866b,class,Map objects,0x00d6249a,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d62280,uOm866b::vfunc_53,uOm866b,class,Map objects,0x00d62509,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d62280,uOm866b::vfunc_53,uOm866b,class,Map objects,0x00d62533,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d62280,uOm866b::vfunc_53,uOm866b,class,Map objects,0x00d62556,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d62280,uOm866b::vfunc_53,uOm866b,class,Map objects,0x00d625f9,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d62280,uOm866b::vfunc_53,uOm866b,class,Map objects,0x00d6268b,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d63b90,FUN_00d63b90,uOm8682::MyDTI,neighbour,untagged,0x00d63be1,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d63c00,uOm8682::vfunc_337,uOm8682,class,Map objects,0x00d64301,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00d63c00,uOm8682::vfunc_337,uOm8682,class,Map objects,0x00d64318,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d63c00,uOm8682::vfunc_337,uOm8682,class,Map objects,0x00d64377,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d63c00,uOm8682::vfunc_337,uOm8682,class,Map objects,0x00d643a5,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d63c00,uOm8682::vfunc_337,uOm8682,class,Map objects,0x00d64442,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d659e0,FUN_00d659e0,uOm8683,neighbour,untagged,0x00d65a31,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d65ac0,FUN_00d65ac0,uOm8684,neighbour,untagged,0x00d65b11,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d65ba0,FUN_00d65ba0,uOm8685,neighbour,untagged,0x00d65bf1,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d65c80,FUN_00d65c80,uOm8686,neighbour,untagged,0x00d65cd1,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d65d60,FUN_00d65d60,uOm8687,neighbour,untagged,0x00d65db1,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d66490,FUN_00d66490,uOm8688::MyDTI,neighbour,untagged,0x00d664b2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d67cd0,FUN_00d67cd0,uOm8688,neighbour,untagged,0x00d67f15,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00d67cd0,FUN_00d67cd0,uOm8688,neighbour,untagged,0x00d67f45,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d67cd0,FUN_00d67cd0,uOm8688,neighbour,untagged,0x00d67ff8,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d67cd0,FUN_00d67cd0,uOm8688,neighbour,untagged,0x00d68054,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d68080,FUN_00d68080,uOm8688,neighbour,untagged,0x00d6811e,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d682e0,FUN_00d682e0,uOm8688,neighbour,untagged,0x00d68443,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d68ae0,FUN_00d68ae0,uOm868a::MyDTI,neighbour,untagged,0x00d68b02,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d6a120,FUN_00d6a120,uOm868a,neighbour,untagged,0x00d6a380,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00d6a120,FUN_00d6a120,uOm868a,neighbour,untagged,0x00d6a3b0,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d6a120,FUN_00d6a120,uOm868a,neighbour,untagged,0x00d6a458,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d6a120,FUN_00d6a120,uOm868a,neighbour,untagged,0x00d6a4b9,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d6a120,FUN_00d6a120,uOm868a,neighbour,untagged,0x00d6a55c,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d6a120,FUN_00d6a120,uOm868a,neighbour,untagged,0x00d6a583,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d6a6b0,FUN_00d6a6b0,uOm868a,neighbour,untagged,0x00d6a74e,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d6a910,FUN_00d6a910,uOm868a,neighbour,untagged,0x00d6acd6,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d6b080,FUN_00d6b080,uOm868c::MyDTI,neighbour,untagged,0x00d6b0a2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d6c870,FUN_00d6c870,uOm868c,neighbour,untagged,0x00d6ca69,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00d6c870,FUN_00d6c870,uOm868c,neighbour,untagged,0x00d6ca79,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d6cab0,FUN_00d6cab0,uOm868c,neighbour,untagged,0x00d6cb21,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d6ce60,FUN_00d6ce60,uOm868c,neighbour,untagged,0x00d6cf01,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d6ce60,FUN_00d6ce60,uOm868c,neighbour,untagged,0x00d6cf61,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d6ce60,FUN_00d6ce60,uOm868c,neighbour,untagged,0x00d6d1d7,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d6ce60,FUN_00d6ce60,uOm868c,neighbour,untagged,0x00d6d2d1,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d6ce60,FUN_00d6ce60,uOm868c,neighbour,untagged,0x00d6d2fa,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d6ce60,FUN_00d6ce60,uOm868c,neighbour,untagged,0x00d6d32c,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d6ce60,FUN_00d6ce60,uOm868c,neighbour,untagged,0x00d6d34b,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d6ce60,FUN_00d6ce60,uOm868c,neighbour,untagged,0x00d6d44c,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d6d750,FUN_00d6d750,uOm868d::MyDTI,neighbour,untagged,0x00d6d7a3,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d70960,FUN_00d70960,uOm868d,neighbour,untagged,0x00d70b9e,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00d70960,FUN_00d70960,uOm868d,neighbour,untagged,0x00d70bce,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d70960,FUN_00d70960,uOm868d,neighbour,untagged,0x00d70c7b,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00d70960,FUN_00d70960,uOm868d,neighbour,untagged,0x00d70cdc,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d70cf0,FUN_00d70cf0,uOm868d,neighbour,untagged,0x00d70efb,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00d70cf0,FUN_00d70cf0,uOm868d,neighbour,untagged,0x00d70f9a,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d70fc0,FUN_00d70fc0,uOm868d,neighbour,untagged,0x00d71043,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d70fc0,FUN_00d70fc0,uOm868d,neighbour,untagged,0x00d71226,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d71530,uOm868d::vfunc_53,uOm868d,class,Map objects,0x00d71745,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d71840,uOm868d::vfunc_96,uOm868d,class,Map objects,0x00d718eb,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d71eb0,FUN_00d71eb0,uOm868e::MyDTI,neighbour,untagged,0x00d71f03,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d71f30,FUN_00d71f30,uOm868e::MyDTI,neighbour,untagged,0x00d7213c,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00d71f30,FUN_00d71f30,uOm868e::MyDTI,neighbour,untagged,0x00d7220e,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d736f0,FUN_00d736f0,uOm868e,neighbour,untagged,0x00d73762,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d73fd0,uOm8691::vfunc_52,uOm8691,class,Map objects,0x00d7403d,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d73fd0,uOm8691::vfunc_52,uOm8691,class,Map objects,0x00d7404d,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d74c40,FUN_00d74c40,uOm8692::MyDTI,neighbour,untagged,0x00d74c62,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d761d0,uOm8692::vfunc_96,uOm8692,class,Map objects,0x00d76227,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d761d0,uOm8692::vfunc_96,uOm8692,class,Map objects,0x00d765f4,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d761d0,uOm8692::vfunc_96,uOm8692,class,Map objects,0x00d766d4,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d76b90,FUN_00d76b90,uOm8698::MyDTI,neighbour,untagged,0x00d76bb2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d78210,uOm8698::vfunc_96,uOm8698,class,Map objects,0x00d78267,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d78210,uOm8698::vfunc_96,uOm8698,class,Map objects,0x00d785b1,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d78210,uOm8698::vfunc_96,uOm8698,class,Map objects,0x00d78682,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d7c740,uOm86a1::vfunc_52,uOm86a1,class,Map objects,0x00d7c9c6,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d7c740,uOm86a1::vfunc_52,uOm86a1,class,Map objects,0x00d7c9d6,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d81640,uOm8663::vfunc_52,uOm8663,class,Map objects,0x00d8167e,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d81640,uOm8663::vfunc_52,uOm8663,class,Map objects,0x00d8168e,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d818a0,uOm8664::vfunc_52,uOm8664,class,Map objects,0x00d818de,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d818a0,uOm8664::vfunc_52,uOm8664,class,Map objects,0x00d818ee,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d82010,uOm825a::vfunc_52,uOm825a,class,Map objects,0x00d820a7,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d82010,uOm825a::vfunc_52,uOm825a,class,Map objects,0x00d820b7,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d82430,FUN_00d82430,uOm8663::MyDTI,neighbour,untagged,0x00d824a0,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d82500,FUN_00d82500,uOm8663::MyDTI,neighbour,untagged,0x00d82619,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d82500,FUN_00d82500,uOm8663::MyDTI,neighbour,untagged,0x00d826d0,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d82700,FUN_00d82700,uOm8663,neighbour,untagged,0x00d82770,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d83fe0,FUN_00d83fe0,uOm8664,neighbour,untagged,0x00d84022,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d85ee0,FUN_00d85ee0,uOm8350::MyDTI,neighbour,untagged,0x00d85f02,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d860a0,FUN_00d860a0,uOm86a2,neighbour,untagged,0x00d861bb,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d860a0,FUN_00d860a0,uOm86a2,neighbour,untagged,0x00d8624f,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d86280,FUN_00d86280,uOm86a2,neighbour,untagged,0x00d862da,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d87b20,FUN_00d87b20,uOm86a3,neighbour,untagged,0x00d87b42,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d87ba0,FUN_00d87ba0,uOm86a3,neighbour,untagged,0x00d87cbb,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d87ba0,FUN_00d87ba0,uOm86a3,neighbour,untagged,0x00d87d4f,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d87d80,FUN_00d87d80,uOm86a3,neighbour,untagged,0x00d87dda,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d8d010,FUN_00d8d010,uOm8689::MyDTI,neighbour,untagged,0x00d8d032,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d8d0b0,FUN_00d8d0b0,uOm8689::MyDTI,neighbour,untagged,0x00d8d293,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d8d0b0,FUN_00d8d0b0,uOm8689::MyDTI,neighbour,untagged,0x00d8d32f,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d8d360,FUN_00d8d360,uOm8689,neighbour,untagged,0x00d8d3c6,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d92460,uOm86db::vfunc_52,uOm86db,class,Map objects,0x00d924f5,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00d92460,uOm86db::vfunc_52,uOm86db,class,Map objects,0x00d92505,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00d92780,FUN_00d92780,uOm86b9,neighbour,untagged,0x00d927a2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d92800,FUN_00d92800,uOm86b9,neighbour,untagged,0x00d928e7,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d92800,FUN_00d92800,uOm86b9,neighbour,untagged,0x00d9299b,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d929c0,FUN_00d929c0,uOm86c8,neighbour,untagged,0x00d92a1b,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d94640,FUN_00d94640,uOm86db,neighbour,untagged,0x00d94680,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d94860,FUN_00d94860,uOm86db,neighbour,untagged,0x00d94968,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d94860,FUN_00d94860,uOm86db,neighbour,untagged,0x00d94a66,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d94a80,FUN_00d94a80,uOm86db,neighbour,untagged,0x00d94ae4,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d96dc0,FUN_00d96dc0,uOm86c6::MyDTI,neighbour,untagged,0x00d96de2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d98f00,FUN_00d98f00,uOm86c6,neighbour,untagged,0x00d98fe7,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d98f00,FUN_00d98f00,uOm86c6,neighbour,untagged,0x00d99059,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d99080,FUN_00d99080,uOm86c6,neighbour,untagged,0x00d990db,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d9bf00,FUN_00d9bf00,uOm86cb::MyDTI,neighbour,untagged,0x00d9bf22,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d9bf80,FUN_00d9bf80,uOm86cb::MyDTI,neighbour,untagged,0x00d9c088,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d9bf80,FUN_00d9bf80,uOm86cb::MyDTI,neighbour,untagged,0x00d9c0c2,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00d9bf80,FUN_00d9bf80,uOm86cb::MyDTI,neighbour,untagged,0x00d9c191,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00d9c1a0,FUN_00d9c1a0,uOm86XX,neighbour,untagged,0x00d9c204,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00d9eac0,FUN_00d9eac0,uOm86ce::MyDTI,neighbour,untagged,0x00d9eae2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00d9eb40,FUN_00d9eb40,uOm86ce::MyDTI,neighbour,untagged,0x00d9ec26,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00d9eb40,FUN_00d9eb40,uOm86ce::MyDTI,neighbour,untagged,0x00d9ecc9,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00da1ac0,uOm8358::vfunc_52,uOm8358,class,Map objects,0x00da1b87,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00da1ac0,uOm8358::vfunc_52,uOm8358,class,Map objects,0x00da1b97,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00da2190,uOmc030::vfunc_52,uOmc030,class,Map objects,0x00da21b5,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00da2190,uOmc030::vfunc_52,uOmc030,class,Map objects,0x00da21c5,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00da2380,uOm8256::vfunc_52,uOm8256,class,Map objects,0x00da2414,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00da2380,uOm8256::vfunc_52,uOm8256,class,Map objects,0x00da2424,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00da25a0,FUN_00da25a0,uOm86d3::MyDTI,neighbour,untagged,0x00da25c0,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00da26c0,FUN_00da26c0,uOm86d3,neighbour,untagged,0x00da27c3,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00da26c0,FUN_00da26c0,uOm86d3,neighbour,untagged,0x00da2879,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00da28a0,FUN_00da28a0,uOm86d3,neighbour,untagged,0x00da2901,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00dac390,uOm866a::vfunc_96,uOm866a,class,Map objects,0x00dac473,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00dac390,uOm866a::vfunc_96,uOm866a,class,Map objects,0x00dac4a0,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,debris / props / map objects,0x00dac890,FUN_00dac890,uOm866a::MyDTI,neighbour,untagged,0x00dac8b0,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00dad160,uOm8696::vfunc_52,uOm8696,class,Map objects,0x00dad21b,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00dad160,uOm8696::vfunc_52,uOm8696,class,Map objects,0x00dad22b,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00dadf80,uOm8696::vfunc_53,uOm8696,class,Map objects,0x00dae105,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00dadf80,uOm8696::vfunc_53,uOm8696,class,Map objects,0x00dae115,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00db3d60,uOmGroundShipParts::vfunc_52,uOmGroundShipParts,class,Map objects,0x00db3dbb,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00db3d60,uOmGroundShipParts::vfunc_52,uOmGroundShipParts,class,Map objects,0x00db3dcc,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00dbbab0,FUN_00dbbab0,uOm868b::MyDTI,neighbour,untagged,0x00dbbad2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00dbea10,FUN_00dbea10,uOm868b,neighbour,untagged,0x00dbeac5,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00dbea10,FUN_00dbea10,uOm868b,neighbour,untagged,0x00dbedd5,call,0x00808dc0,get linear velocity,body state read
+user,debris / props / map objects,0x00dbea10,FUN_00dbea10,uOm868b,neighbour,untagged,0x00dbedf4,call,0x00808d30,get angular velocity,body state read
+user,debris / props / map objects,0x00dbea10,FUN_00dbea10,uOm868b,neighbour,untagged,0x00dbee07,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00dbea10,FUN_00dbea10,uOm868b,neighbour,untagged,0x00dbf106,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,debris / props / map objects,0x00dbea10,FUN_00dbea10,uOm868b,neighbour,untagged,0x00dbf126,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00dbea10,FUN_00dbea10,uOm868b,neighbour,untagged,0x00dbf164,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,debris / props / map objects,0x00dbea10,FUN_00dbea10,uOm868b,neighbour,untagged,0x00dbf1ba,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,debris / props / map objects,0x00dbea10,FUN_00dbea10,uOm868b,neighbour,untagged,0x00dbf1e0,call,0x008085c0,motion vslot 0x44 (set angular velocity ?),velocity / impulse
+user,debris / props / map objects,0x00dc7c40,uOmba::vfunc_52,uOmba,class,Map objects,0x00dc7cca,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00dc7c40,uOmba::vfunc_52,uOmba,class,Map objects,0x00dc7cda,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00dc7d20,uOmba::vfunc_06,uOmba,class,Map objects,0x00dc7dad,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00dc7d20,uOmba::vfunc_06,uOmba,class,Map objects,0x00dc7dbd,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00dc7ed0,uOmbc::vfunc_52,uOmbc,class,Map objects,0x00dc8028,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00dc7ed0,uOmbc::vfunc_52,uOmbc,class,Map objects,0x00dc8038,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00dc8050,uOmbc::vfunc_06,uOmbc,class,Map objects,0x00dc8075,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00dc8050,uOmbc::vfunc_06,uOmbc,class,Map objects,0x00dc8085,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00dc82c0,uOmBD::vfunc_06,uOmBD,class,Map objects,0x00dc830f,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00dc82c0,uOmBD::vfunc_06,uOmBD,class,Map objects,0x00dc831f,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00dc8810,uOmC0::vfunc_06,uOmC0,class,Map objects,0x00dc885f,call,0x008083d0,set body position (cm -> m),body state write
+user,debris / props / map objects,0x00dc8810,uOmC0::vfunc_06,uOmC0,class,Map objects,0x00dc886f,call,0x008082e0,set body rotation (quaternion),body state write
+user,debris / props / map objects,0x00dc9c90,FUN_00dc9c90,cThinkOmTree,neighbour,untagged,0x00dc9cb2,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,debris / props / map objects,0x00dcab40,uOmTree::vfunc_338,uOmTree,class,Map objects,0x00dcae22,call,0x0080e400,locked: compound body (shape list),shapes: compound
+user,debris / props / map objects,0x00dcab40,uOmTree::vfunc_338,uOmTree,class,Map objects,0x00dcae5f,call,0x00808a90,set motion type: dynamic / keyframed / fixed,body state write
+user,debris / props / map objects,0x00dcab40,uOmTree::vfunc_338,uOmTree,class,Map objects,0x00dcaed1,call,0x00808880,motion vslot 0x58 (apply impulse at point ?),velocity / impulse
+user,debris / props / map objects,0x00dcc360,uOmTree::vfunc_339,uOmTree,class,Map objects,0x00dcc3d5,call,0x00808c50,get body position + rotation,body state read
+user,debris / props / map objects,0x00ee3170,FUN_00ee3170,uIdCustomize,neighbour,UI/Flash,0x00ee3186,call,0x0080e190,create the hkpWorld (gravity from sGameManager::mHavokGravity),world
+user,debris / props / map objects,0x00ee3170,FUN_00ee3170,uIdCustomize,neighbour,UI/Flash,0x00ee3217,call,0x0080cd00,locked: box body with HavokInfo defaults,shapes: primitives
+user,debris / props / map objects,0x00ee3170,FUN_00ee3170,uIdCustomize,neighbour,UI/Flash,0x00ee32a8,call,0x0080cd00,locked: box body with HavokInfo defaults,shapes: primitives
+user,debris / props / map objects,0x00ee3170,FUN_00ee3170,uIdCustomize,neighbour,UI/Flash,0x00ee3339,call,0x0080cd00,locked: box body with HavokInfo defaults,shapes: primitives
+user,debris / props / map objects,0x00ee3170,FUN_00ee3170,uIdCustomize,neighbour,UI/Flash,0x00ee33ca,call,0x0080cd00,locked: box body with HavokInfo defaults,shapes: primitives
+user,debris / props / map objects,0x00ee3170,FUN_00ee3170,uIdCustomize,neighbour,UI/Flash,0x00ee345b,call,0x0080cd00,locked: box body with HavokInfo defaults,shapes: primitives
+user,other,0x0084b890,FUN_0084b890,sPlanetGuide,neighbour,Rendering,0x0084b893,call,0x00807f90,sHavok::sHavok,
+user,projectiles,0x00defcc0,FUN_00defcc0,uShell01,neighbour,Weapons,0x00defd6f,call,0x008087d0,motion vslot 0x54 (apply angular impulse ?),velocity / impulse
+user,projectiles,0x00defcc0,FUN_00defcc0,uShell01,neighbour,Weapons,0x00defd94,call,0x00808980,set body field +0x198,body state write
+user,projectiles,0x00df08d0,FUN_00df08d0,uShell01::MyDTI,neighbour,untagged,0x00df0912,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df1321,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df133e,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df1357,call,0x00808720,motion vslot 0x4C (apply linear impulse ?),velocity / impulse
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df14bf,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df14d8,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df14f1,call,0x00808720,motion vslot 0x4C (apply linear impulse ?),velocity / impulse
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df1720,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df173d,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df1756,call,0x00808720,motion vslot 0x4C (apply linear impulse ?),velocity / impulse
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df190d,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df1970,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df1987,call,0x00808720,motion vslot 0x4C (apply linear impulse ?),velocity / impulse
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df1ae1,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df1b44,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,projectiles,0x00df11a0,uShell01::vfunc_52,uShell01,class,Weapons,0x00df1b5b,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,projectiles,0x00df2130,uShell01::vfunc_53,uShell01,class,Weapons,0x00df22f3,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,projectiles,0x00df3bb0,FUN_00df3bb0,uShell01,neighbour,Weapons,0x00df41e2,call,0x008082e0,set body rotation (quaternion),body state write
+user,projectiles,0x00df3bb0,FUN_00df3bb0,uShell01,neighbour,Weapons,0x00df433d,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,projectiles,0x00df52c0,uShell01::vfunc_35,uShell01,class,Weapons,0x00df5384,call,0x00808980,set body field +0x198,body state write
+user,projectiles,0x00df91e0,uShell01::vfunc_70,uShell01,class,Weapons,0x00df947d,call,0x00808480,set body position + rotation,body state write
+user,projectiles,0x00df91e0,uShell01::vfunc_70,uShell01,class,Weapons,0x00df97cb,call,0x00808dc0,get linear velocity,body state read
+user,projectiles,0x00df91e0,uShell01::vfunc_70,uShell01,class,Weapons,0x00df9c19,call,0x00808d30,get angular velocity,body state read
+user,projectiles,0x00df91e0,uShell01::vfunc_70,uShell01,class,Weapons,0x00df9c68,call,0x008085c0,motion vslot 0x44 (set angular velocity ?),velocity / impulse
+user,projectiles,0x00df91e0,uShell01::vfunc_70,uShell01,class,Weapons,0x00df9c7b,call,0x008083d0,set body position (cm -> m),body state write
+user,projectiles,0x00df91e0,uShell01::vfunc_70,uShell01,class,Weapons,0x00df9c92,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,projectiles,0x00df91e0,uShell01::vfunc_70,uShell01,class,Weapons,0x00df9cdf,call,0x00808dc0,get linear velocity,body state read
+user,projectiles,0x00df91e0,uShell01::vfunc_70,uShell01,class,Weapons,0x00dfa1dc,call,0x00808480,set body position + rotation,body state write
+user,projectiles,0x00df91e0,uShell01::vfunc_70,uShell01,class,Weapons,0x00dfa1f3,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,projectiles,0x00df91e0,uShell01::vfunc_70,uShell01,class,Weapons,0x00dfa23a,call,0x00808dc0,get linear velocity,body state read
+user,projectiles,0x00df91e0,uShell01::vfunc_70,uShell01,class,Weapons,0x00dfa7ba,call,0x00808480,set body position + rotation,body state write
+user,projectiles,0x00df91e0,uShell01::vfunc_70,uShell01,class,Weapons,0x00dfa7d1,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,projectiles,0x00e0a110,uShell0B::vfunc_52,uShell0B,class,Weapons,0x00e0a22c,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,projectiles,0x00e0a110,uShell0B::vfunc_52,uShell0B,class,Weapons,0x00e0a247,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,projectiles,0x00e0a110,uShell0B::vfunc_52,uShell0B,class,Weapons,0x00e0a260,call,0x00808720,motion vslot 0x4C (apply linear impulse ?),velocity / impulse
+user,projectiles,0x00e0a310,uShell0B::vfunc_53,uShell0B,class,Weapons,0x00e0a3f0,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,projectiles,0x00e0c9e0,FUN_00e0c9e0,uShell0B,neighbour,untagged,0x00e0d204,call,0x00808dc0,get linear velocity,body state read
+user,projectiles,0x00e0c9e0,FUN_00e0c9e0,uShell0B,neighbour,untagged,0x00e0d6ce,call,0x00808480,set body position + rotation,body state write
+user,projectiles,0x00e0c9e0,FUN_00e0c9e0,uShell0B,neighbour,untagged,0x00e0d6e5,call,0x00808670,motion vslot 0x40 (set linear velocity ?),velocity / impulse
+user,projectiles,0x00e18ea0,uShell19::vfunc_52,uShell19,class,Weapons,0x00e18f17,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,projectiles,0x00e18ea0,uShell19::vfunc_52,uShell19,class,Weapons,0x00e18f36,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,projectiles,0x00e18ea0,uShell19::vfunc_52,uShell19,class,Weapons,0x00e18f4f,call,0x00808720,motion vslot 0x4C (apply linear impulse ?),velocity / impulse
+user,projectiles,0x00e19080,uShell19::vfunc_53,uShell19,class,Weapons,0x00e19149,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,projectiles,0x00e34760,FUN_00e34760,uShellA9,neighbour,Weapons,0x00e347cc,call,0x00808e50,ray cast against the Havok world: hit yes/no,ray casts
+user,projectiles,0x00e4a630,uShellBase::vfunc_54,uShellBase,class,Weapons,0x00e4a691,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,projectiles,0x00e57fd0,uShellC7::vfunc_52,uShellC7,class,Weapons,0x00e58067,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,projectiles,0x00e57fd0,uShellC7::vfunc_52,uShellC7,class,Weapons,0x00e580cd,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,projectiles,0x00e57fd0,uShellC7::vfunc_52,uShellC7,class,Weapons,0x00e580e4,call,0x00808720,motion vslot 0x4C (apply linear impulse ?),velocity / impulse
+user,projectiles,0x00e58190,uShellC7::vfunc_53,uShellC7,class,Weapons,0x00e5826b,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,projectiles,0x00e5a0e0,uShellC8::vfunc_52,uShellC8,class,Weapons,0x00e5a1a0,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,projectiles,0x00e5a0e0,uShellC8::vfunc_52,uShellC8,class,Weapons,0x00e5a206,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,projectiles,0x00e5a0e0,uShellC8::vfunc_52,uShellC8,class,Weapons,0x00e5a21d,call,0x00808720,motion vslot 0x4C (apply linear impulse ?),velocity / impulse
+user,projectiles,0x00e5a870,uShellC8::vfunc_53,uShellC8,class,Weapons,0x00e5a941,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,projectiles,0x00e5cbb0,uShellC9::vfunc_53,uShellC9,class,Weapons,0x00e5cc8b,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,projectiles,0x00e613a0,uShellD0::vfunc_52,uShellD0,class,Weapons,0x00e61451,call,0x0080e310,locked: compound body (shape list) with HavokInfo defaults,shapes: compound
+user,projectiles,0x00e613a0,uShellD0::vfunc_52,uShellD0,class,Weapons,0x00e614b7,call,0x00807280,attach entity + collision listener to a body (contact callbacks),contact callbacks
+user,projectiles,0x00e613a0,uShellD0::vfunc_52,uShellD0,class,Weapons,0x00e614ce,call,0x00808720,motion vslot 0x4C (apply linear impulse ?),velocity / impulse
+user,projectiles,0x00e615a0,uShellD0::vfunc_53,uShellD0,class,Weapons,0x00e6166f,call,0x00808260,remove a body from the world and release it,body lifecycle
+user,ragdolls / constraint rigs,0x009e0530,FUN_009e0530,uHavokUnit,neighbour,untagged,0x009e05e8,call,0x0080afc0,generic constraint (constraint kit) + add to world,constraints
+user,ragdolls / constraint rigs,0x00b36980,uVitalSuit::vfunc_651,uVitalSuit,class,Vital Suits,0x00b36abd,call,0x0080b1c0,"build a rig from rHavokConstraintLayout: one body per joint (sphere/capsule/cylinder/box) at the joint matrix, joined by ragdoll / hinge / ball-socket constraints",constraint rigs
+user,ragdolls / constraint rigs,0x00c536a0,uHuman::vfunc_648,uHuman,class,Player,0x00c53850,call,0x0080b1c0,"build a rig from rHavokConstraintLayout: one body per joint (sphere/capsule/cylinder/box) at the joint matrix, joined by ragdoll / hinge / ball-socket constraints",constraint rigs
+user,ragdolls / constraint rigs,0x00c6da70,FUN_00c6da70,uHuman,neighbour,untagged,0x00c6da93,call,0x0080b1c0,"build a rig from rHavokConstraintLayout: one body per joint (sphere/capsule/cylinder/box) at the joint matrix, joined by ragdoll / hinge / ball-socket constraints",constraint rigs
+user,ragdolls / constraint rigs,0x00ce9390,uOmKamaBreakParts::vfunc_52,uOmKamaBreakParts,class,Map objects,0x00ce9497,call,0x0080b1c0,"build a rig from rHavokConstraintLayout: one body per joint (sphere/capsule/cylinder/box) at the joint matrix, joined by ragdoll / hinge / ball-socket constraints",constraint rigs
+user,ragdolls / constraint rigs,0x00ceac90,uOm4012::vfunc_52,uOm4012,class,Map objects,0x00ceae1c,call,0x0080b1c0,"build a rig from rHavokConstraintLayout: one body per joint (sphere/capsule/cylinder/box) at the joint matrix, joined by ragdoll / hinge / ball-socket constraints",constraint rigs
+user,ragdolls / constraint rigs,0x00ceeb80,uOm4019::vfunc_52,uOm4019,class,Map objects,0x00ceed90,call,0x0080b1c0,"build a rig from rHavokConstraintLayout: one body per joint (sphere/capsule/cylinder/box) at the joint matrix, joined by ragdoll / hinge / ball-socket constraints",constraint rigs
+vtable,core glue (sHavok + body factory),0x00806850,FUN_00806850,sHavok,neighbour,Physics (Havok glue),0x0080686a,imm,,Havok object hkpEntityListener,
+vtable,core glue (sHavok + body factory),0x008068c0,FUN_008068c0,sHavok,neighbour,Physics (Havok glue),0x008068cb,imm,,Havok object hkpEntityListener,
+vtable,core glue (sHavok + body factory),0x008068c0,FUN_008068c0,sHavok,neighbour,Physics (Havok glue),0x008068d1,imm,,Havok object hkpCollisionListener,
+vtable,core glue (sHavok + body factory),0x00808e50,FUN_00808e50,sHavok::MyDTI,neighbour,Physics (Havok glue),0x00808f26,imm,,Havok object hkpClosestRayHitCollector,
+vtable,core glue (sHavok + body factory),0x00808f90,FUN_00808f90,sHavok::MyDTI,neighbour,Physics (Havok glue),0x0080906c,imm,,Havok object hkpClosestRayHitCollector,
+vtable,core glue (sHavok + body factory),0x0080a1d0,FUN_0080a1d0,,none,Physics (Havok glue),0x0080a1d6,imm,,Havok object hkpWorldCinfo,
+vtable,core glue (sHavok + body factory),0x0080d260,FUN_0080d260,,none,Physics (Havok glue),0x0080da4b,imm,,Havok object hkpConvexTranslateShape,

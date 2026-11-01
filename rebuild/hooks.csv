@@ -1,0 +1,15 @@
+address,target,file,effect,what
+0x0084d900,sPlanetMain language decision: __thiscall int(int hint),dll/src/language.cpp,replace,LPC.ini [General] Language decides the language; the game's registry lookup still runs but its result is discarded (Language=Auto keeps the game's)
+0x008de150,"uCtrlCamera FOV blend: bool(uCamera*, float defaultFov)",dll/src/camera.cpp,patch,the blend runs as Capcom wrote it; we scale its output by LPC FOV / default FOV
+0x008acfb0,aLogo::vfunc_07 (logo scene update),dll/src/intro.cpp,patch,SkipIntros: logo steps 1-5 jump to step 6 before the original runs
+0x0049fe10,"sResource::getResource(type, path, flags)",dll/src/lp1_redirect.cpp,patch,LP1 redirect table rewrites path/flags for listed resources; everything else forwards unchanged
+0x0083c6d0,sPlanetArea::vfunc_09 (scene switch),dll/src/intro.cpp,observe,logs every scene switch; forwards unchanged
+0x008ea630,uCtrlCamera update,dll/src/rebuild/rebuild.cpp + dll/src/dev.cpp,observe,notes the camera situation for shadow verification; dev tools (off by default) move the player before the original runs
+,USER32 CreateWindowExW / SetWindowLongA / SetWindowPos (import table),dll/src/window.cpp,api,"window title, borderless window style and placement"
+,KERNEL32 GetPrivateProfileStringA / WritePrivateProfileStringA (import table),dll/src/window.cpp,api,Config.ini FullScreen / Resolution overridden for borderless; never written back
+,d3d11 D3D11CreateDeviceAndSwapChain (import table),dll/src/window.cpp,api,swapchain stays windowed in borderless; alt-enter off
+,IDXGISwapChain SetFullscreenState / ResizeBuffers / ResizeTarget (vtable),dll/src/window.cpp,api,borderless and the 48 Hz ResizeTarget crash fix
+,IDXGISwapChain::Present (vtable),dll/src/overlay.cpp,api,developer overlay (ImGui) drawn on top
+,IDirectInput8::CreateDevice + IDirectInputDevice8 GetDeviceState / GetDeviceData (vtable),dll/src/overlay.cpp,api,overlay takes mouse and keyboard while open; game input otherwise unchanged
+,KERNEL32 CreateFileA / CreateFileW (import table),dll/src/files.cpp,api,missing-file logging; forwards unchanged
+,KERNEL32 SetUnhandledExceptionFilter / ExitProcess + USER32 MessageBoxA / MessageBoxW,dll/src/crash.cpp,api,crash reports with function names; forwards unchanged

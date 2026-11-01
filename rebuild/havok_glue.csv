@@ -1,0 +1,135 @@
+address,size,name,why_glue,havok_calls,user_sites,feature,what
+0x00805ec0,6,cHavokJobThreadMediator::getDTI,glue class,0,0,,
+0x00805ed0,128,sHavok::vfunc_05,glue class,0,0,,
+0x00805fa0,192,FUN_00805fa0,sHavok lock,0,0,contact callbacks,"record a contact pair (callback buffer, max 127)"
+0x00806060,33,FUN_00806060,calls Havok,1,0,,
+0x00806140,6,HavokInfo::getDTI,glue class,0,0,,
+0x008061f0,102,FUN_008061f0,calls Havok,3,0,,
+0x00806260,115,FUN_00806260,calls Havok,2,1,,
+0x008062e0,24,cHavokJobThreadMediator::MyDTI::newInstance,glue class,0,0,,
+0x008063c0,185,HavokInfo::MyDTI::newInstance,glue class,0,0,,
+0x00806480,694,sHavok::vfunc_03,glue class,0,0,,
+0x00806740,163,sHavok::vfunc_06,calls Havok+glue class,1,0,,
+0x008067f0,86,FUN_008067f0,calls Havok,2,0,,
+0x00806850,88,FUN_00806850,calls Havok+Havok vtable,2,0,,
+0x008068c0,43,FUN_008068c0,Havok vtable,0,1,,
+0x008068f0,1147,FUN_008068f0,calls Havok,3,0,,
+0x00806d70,1103,FUN_00806d70,calls Havok,3,0,,
+0x008071c0,101,FUN_008071c0,calls Havok,1,1,,
+0x00807280,121,FUN_00807280,sHavok lock,0,35,contact callbacks,attach entity + collision listener to a body (contact callbacks)
+0x00807300,399,FUN_00807300,calls Havok,5,2,world,tear down the world and all bodies
+0x00807520,6,sHavok::getDTI,glue class,0,0,,
+0x008075a0,35,sHavok::dtor,glue class,0,0,,
+0x008075d0,2489,FUN_008075d0,calls Havok,8,1,world,"Havok init: memory, thread pool, job queue"
+0x00807f90,341,sHavok::sHavok,glue class,0,1,,
+0x008080f0,34,sHavok::MyDTI::newInstance,glue class,0,0,,
+0x008081a0,187,FUN_008081a0,calls Havok+sHavok lock,1,1,world,set world gravity
+0x00808260,110,FUN_00808260,calls Havok+sHavok lock,1,104,body lifecycle,remove a body from the world and release it
+0x008082e0,235,FUN_008082e0,calls Havok+sHavok lock,1,46,body state write,set body rotation (quaternion)
+0x008083d0,172,FUN_008083d0,calls Havok+sHavok lock,1,44,body state write,set body position (cm -> m)
+0x00808480,305,FUN_00808480,calls Havok+sHavok lock,2,6,body state write,set body position + rotation
+0x008085c0,169,FUN_008085c0,calls Havok+sHavok lock,1,10,velocity / impulse,motion vslot 0x44 (set angular velocity ?)
+0x00808670,169,FUN_00808670,calls Havok+sHavok lock,1,20,velocity / impulse,motion vslot 0x40 (set linear velocity ?)
+0x00808720,169,FUN_00808720,calls Havok+sHavok lock,1,9,velocity / impulse,motion vslot 0x4C (apply linear impulse ?)
+0x008087d0,169,FUN_008087d0,calls Havok+sHavok lock,1,1,velocity / impulse,motion vslot 0x54 (apply angular impulse ?)
+0x00808880,242,FUN_00808880,calls Havok+sHavok lock,1,49,velocity / impulse,motion vslot 0x58 (apply impulse at point ?)
+0x00808980,88,FUN_00808980,sHavok lock,0,2,body state write,set body field +0x198
+0x008089e0,172,FUN_008089e0,calls Havok+sHavok lock,1,1,velocity / impulse,"rigid body vector op, cm -> m"
+0x00808a90,128,FUN_00808a90,calls Havok+sHavok lock,1,16,body state write,set motion type: dynamic / keyframed / fixed
+0x00808b10,146,FUN_00808b10,sHavok lock,0,3,body state read,get body rotation
+0x00808bb0,153,FUN_00808bb0,sHavok lock,0,1,body state read,get body position (m -> cm)
+0x00808c50,211,FUN_00808c50,sHavok lock,0,42,body state read,get body position + rotation
+0x00808d30,133,FUN_00808d30,sHavok lock,0,3,body state read,get angular velocity
+0x00808dc0,133,FUN_00808dc0,sHavok lock,0,7,body state read,get linear velocity
+0x00808e50,316,FUN_00808e50,calls Havok+Havok vtable+sHavok lock,1,8,ray casts,ray cast against the Havok world: hit yes/no
+0x00808f90,471,FUN_00808f90,calls Havok+Havok vtable+sHavok lock,1,19,ray casts,ray cast against the Havok world: hit point
+0x00809170,2765,FUN_00809170,calls Havok,12,0,constraints,ragdoll constraint between two bodies
+0x00809c40,236,FUN_00809c40,calls Havok,8,0,constraints,limited-hinge constraint between two bodies
+0x00809d30,199,FUN_00809d30,calls Havok,8,0,constraints,ball-and-socket constraint between two bodies
+0x00809e00,367,FUN_00809e00,calls Havok,10,2,static mesh world (MOPP),load rHkCollision packfile; create hkpWorld from its cinfo if none; add its physics system
+0x0080a1d0,66,FUN_0080a1d0,calls Havok+Havok vtable,3,0,,
+0x0080a560,127,FUN_0080a560,calls Havok,3,1,,
+0x0080a5e0,94,FUN_0080a5e0,calls Havok,3,0,body lifecycle,create hkpRigidBody from cinfo and add it to the world
+0x0080a640,1016,FUN_0080a640,calls Havok,1,0,body lifecycle,"fill body cinfo: transform, motion type (dynamic / keyframed / fixed), quality, mass"
+0x0080aa40,300,FUN_0080aa40,calls Havok,5,0,shapes: primitives,sphere body
+0x0080ab70,299,FUN_0080ab70,calls Havok,5,0,shapes: primitives,box body
+0x0080aca0,388,FUN_0080aca0,calls Havok,5,0,shapes: primitives,capsule body
+0x0080ae30,400,FUN_0080ae30,calls Havok,5,0,shapes: primitives,cylinder body
+0x0080afc0,437,FUN_0080afc0,calls Havok+sHavok lock,8,1,constraints,generic constraint (constraint kit) + add to world
+0x0080b1c0,6950,FUN_0080b1c0,calls Havok+sHavok lock,2,6,constraint rigs,"build a rig from rHavokConstraintLayout: one body per joint (sphere/capsule/cylinder/box) at the joint matrix, joined by ragdoll / hinge / ball-socket constraints"
+0x0080cd00,256,FUN_0080cd00,sHavok lock,0,5,shapes: primitives,locked: box body with HavokInfo defaults
+0x0080ce00,267,FUN_0080ce00,sHavok lock,0,1,shapes: primitives,locked: capsule body with HavokInfo defaults
+0x0080cf30,95,FUN_0080cf30,calls Havok,2,0,,
+0x0080cf90,566,FUN_0080cf90,calls Havok,7,0,shapes: convex hull,convex hull body from points
+0x0080d1d0,135,FUN_0080d1d0,calls Havok,2,0,,
+0x0080d260,3605,FUN_0080d260,calls Havok+Havok vtable,28,0,shapes: compound,compound body from a shape list (sphere/capsule/cylinder/box/transform/convex -> list shape)
+0x0080e0a0,231,FUN_0080e0a0,sHavok lock,0,2,shapes: convex hull,locked: convex hull body
+0x0080e190,379,FUN_0080e190,calls Havok,10,2,world,create the hkpWorld (gravity from sGameManager::mHavokGravity)
+0x0080e310,231,FUN_0080e310,sHavok lock,0,51,shapes: compound,locked: compound body (shape list) with HavokInfo defaults
+0x0080e400,99,FUN_0080e400,sHavok lock,0,15,shapes: compound,locked: compound body (shape list)
+0x0084b8b0,6,sPlanetHavok::getDTI,glue class,0,0,,
+0x0084ba90,258,FUN_0084ba90,calls Havok+sHavok lock,1,2,velocity / impulse,set velocity (vslot 0x40) on a list of bodies
+0x0084bba0,258,FUN_0084bba0,calls Havok+sHavok lock,1,2,velocity / impulse,apply impulse (vslot 0x54) to a list of bodies
+0x0084bcb0,68,sPlanetHavok::MyDTI::newInstance,glue class,0,0,,
+0x0084bd00,83,sPlanetHavok::dtor,glue class,0,0,,
+0x008cd180,17,uHavokModel::vfunc_29,glue class,0,0,,
+0x008cd1a0,17,uHavokModel::vfunc_30,glue class,0,0,,
+0x008cd1c0,17,uHavokModel::vfunc_31,glue class,0,0,,
+0x008cd1e0,17,uHavokModel::vfunc_32,glue class,0,0,,
+0x008cd200,17,uHavokModel::vfunc_33,glue class,0,0,,
+0x008cd220,17,uHavokModel::vfunc_34,glue class,0,0,,
+0x009dce90,106,uHavokModel::uHavokModel,glue class,0,1,,
+0x009dcf00,6,uHavokModel::getDTI,glue class,0,0,,
+0x009dd010,3,uHavokModel::vfunc_28,glue class,0,0,,
+0x009dd060,34,uHavokModel::MyDTI::newInstance,glue class,0,0,,
+0x009dd090,86,uHavokModel::dtor,glue class,0,0,,
+0x009dd0f0,465,uHavokModel::vfunc_03,glue class,0,1,,
+0x009dfef0,348,uHavokUnit::uHavokUnit,glue class,0,0,,
+0x009e0050,6,uHavokUnit::getDTI,glue class,0,0,,
+0x009e0060,96,uHavokUnit::vfunc_06,glue class,0,0,,
+0x009e00d0,31,uHavokUnit::vfunc_54,glue class,0,0,,
+0x009e03a0,170,uHavokToolLinkCollision::vfunc_41,glue class,0,0,,
+0x009e0450,5,uHavokUnit::vfunc_52,glue class,0,0,,
+0x009e0460,164,uHavokToolVertex::vfunc_41,glue class,0,0,,
+0x009e0510,19,uHavokUnit::vfunc_54,glue class,0,0,,
+0x009e0610,28,uHavokToolVehicle::vfunc_27,glue class,0,0,,
+0x009e0630,23,uHavokToolVehicle::vfunc_52,glue class,0,0,,
+0x009e0840,34,uHavokUnit::MyDTI::newInstance,glue class,0,0,,
+0x009e0870,41,uHavokUnit::dtor,glue class,0,0,,
+0x009e08a0,1272,uHavokUnit::vfunc_03,glue class,0,0,,
+0x009e0da0,173,uHavokToolConstraint::uHavokToolConstraint,glue class,0,0,,
+0x009e0e50,6,uHavokToolConstraint::getDTI,glue class,0,0,,
+0x009e0f10,116,uHavokToolConstraint::vfunc_41,glue class,0,0,,
+0x009e0f90,5,uHavokUnit::vfunc_03,glue class,0,0,,
+0x009e0fa0,60,uHavokToolConstraint::vfunc_52,glue class,0,0,,
+0x009e0fe0,1894,uHavokToolConstraint::vfunc_53,glue class,0,0,,
+0x009e45a0,97,uHavokToolLinkCollision::uHavokToolLinkCollision,glue class,0,0,,
+0x009e4610,6,uHavokToolLinkCollision::getDTI,glue class,0,0,,
+0x009e4690,1891,uHavokToolLinkCollision::vfunc_53,glue class,0,0,,
+0x009e4e00,115,uHavokToolVertex::uHavokToolVertex,glue class,0,0,,
+0x009e4e80,6,uHavokToolVertex::getDTI,glue class,0,0,,
+0x009e4f00,1909,uHavokToolVertex::vfunc_53,glue class,0,0,,
+0x009e5680,118,uHavokToolVehicle::uHavokToolVehicle,glue class,0,0,,
+0x009e5700,6,uHavokToolVehicle::getDTI,glue class,0,0,,
+0x009e5710,167,FUN_009e5710,calls Havok,3,0,,
+0x009e57c0,146,uHavokToolVehicle::vfunc_41,glue class,0,0,,
+0x009e5860,9690,uHavokToolVehicle::vfunc_03,glue class,0,0,,
+0x009e8010,34,uHavokToolConstraint::MyDTI::newInstance,glue class,0,0,,
+0x009e8040,35,uHavokToolConstraint::dtor,glue class,0,0,,
+0x009e8070,491,uHavokToolConstraint::vfunc_27,glue class,0,0,,
+0x009e80b0,34,uHavokToolLinkCollision::MyDTI::newInstance,glue class,0,0,,
+0x009e80e0,35,uHavokToolLinkCollision::dtor,glue class,0,0,,
+0x009e8110,34,uHavokToolVertex::MyDTI::newInstance,glue class,0,0,,
+0x009e8140,35,uHavokToolVertex::dtor,glue class,0,0,,
+0x009e8170,34,uHavokToolVehicle::MyDTI::newInstance,glue class,0,0,,
+0x009e81a0,35,uHavokToolVehicle::dtor,glue class,0,0,,
+0x009e81d0,94,uHavokToolVehicle::vfunc_53,glue class,0,0,,
+0x00fd0040,6,rHkCollision::getDTI,glue class,0,0,,
+0x00fd0050,6,rHkCollision::vfunc_06,glue class,0,0,,
+0x00fd0060,6,rHkCollision::vfunc_14,glue class,0,0,,
+0x00fd00d0,6,rHkMaterial::getDTI,glue class,0,0,,
+0x00fd00e0,6,rHkMaterial::vfunc_06,glue class,0,0,,
+0x00fd01f0,59,rHkCollision::MyDTI::newInstance,glue class,0,0,,
+0x00fd0230,71,rHkCollision::dtor,glue class,0,0,,
+0x00fd0280,59,rHkMaterial::MyDTI::newInstance,glue class,0,0,,
+0x00fd02c0,71,rHkMaterial::dtor,glue class,0,0,,
