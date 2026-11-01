@@ -95,6 +95,7 @@ static void Init() {
     FilesInstall();
     Lp1RedirectInstall();
     Lp1HavokInstall();
+    Lp1AreaScriptInstall();
     IntroInstall();
     QuickStartInstall();  // LPC.ini [Dev] QuickStart: play the menu path into a level (src/dev)
     FeelInstall();     // mouse/camera feel: raw mouse, locked reticle, blur off, quick-turn (src/feel)

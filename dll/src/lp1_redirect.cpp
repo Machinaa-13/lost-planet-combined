@@ -187,6 +187,8 @@ std::string Narrow(const wchar_t* w) {
 
 }  // namespace
 
+bool Lp1TablesLoaded() { return !g_map.empty(); }  // used by lp1_area_script.cpp
+
 void Lp1RedirectInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     wchar_t rel[4096] = {}, prefix[MAX_PATH] = {}, pool[4096] = {}, scope[1024] = {}, filt[MAX_PATH] = {};

@@ -46,6 +46,8 @@ void FilesInstall();
 void IntroInstall();
 void Lp1RedirectInstall();  // LPC.ini [LP1Test] Redirect=<table under nativePC>: LP1 map test
 void Lp1HavokInstall();     // removes the extra bodies of our generated Havok floors on area unload
+void Lp1AreaScriptInstall();  // [LP1Test] AreaScript: aArea_1_08's own script (end timer, partner VS) off for LP1 stages
+bool Lp1TablesLoaded();       // lp1_redirect.cpp: an LP1 redirect table is loaded
 void LogGameState();  // called a few seconds after start from a worker thread
 void DevInstall();    // LPC.ini [Dev] Enabled=1: F5 fly, F6 speed (dev.cpp)
 bool DevEnabled();
