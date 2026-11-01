@@ -302,7 +302,37 @@ Second look at s102 (Chris's screenshots `work\scratch\shots\chris_sky.png`, `ch
   - No LP1 scenery mesh is small and high: the highest non-sky meshes are mountain snow caps that sit on their mountains.
   - That leaves objects. Since Permafrost's 2026-10-31 walk recipe, the full tables drop 1-08's ObjSets and add Thermal's LP1 objects (`lpc\s102\ObjSet_lp1`). The rebuilt `redirect_env_full_s102.txt` uses that recipe.
   - If the chunks are still there, they come from the LP1 object placement (Thermal/Permafrost), not the scenery.
-- Also seen: one s102_8 material has its LM and SM slots swapped in LP1's own data (`S102-96_SM` in the lightmap slot). It is converted as LP1 stores it.
+- Also seen: one s102_8 material has its LM and SM slots swapped in LP1's own data (`S102-96_SM` in the lightmap slot). Since the s104 round below, `fix_slots` re-sorts it.
+
+First look at s104 after those changes (Chris at x −7343, y −17761, z 2402; `chris_look2.png`, `chris_look3_full.png`, `chris_look4_full.png`). Diagnostics: `j6\nearmesh.py`, `j6\backface.py`, `j6\slotsurvey.py`, `j6\flagsurvey.py`, `j6\cullbit.py`, `j6\dryconv.py`.
+- **(1) Culling / winding.**
+  - Winding: every converted mesh in all 37 stages agrees with its vertex normals (manifest `winding` = 1.0). The only exception is s124 `s122_bilding` mesh 107: 36 triangles, fully reversed, left as is. So no mesh has reversed winding.
+  - Culling: LP1's low render bits are only 0x043 (opaque), 0x083 (alpha-mask blend) and 0x103 (alpha test), in all stages, the same values as LP2's templates.
+  - LP1's render-state bits 0x0003F000 were dropped by the converter until now. LP2's scenery uses the same field in the same combinations (0x4000…0x3C000). They are now copied (`RENDER_STATE_BITS`).
+  - At Chris's spot, the snow sheets of s104 `uwamono8` (meshes 18, 27, 30; Fyuki01 snow, flags 0x90c28043 / 0x90c28083) are one-sided. *All* their wall triangles face away from his position, so from there they are culled and you see through them. These are the only LP1 materials with bit 0x20000 near him.
+  - What 0x20000 means is not proven: a geometry test (`cullbit.py`) doesn't separate it from the other meshes. So `lp1_mod` now adds explicit back faces for LP1 materials with bit 0x20000 (`TWO_SIDED_BIT`). This does not depend on how LP2 reads the bit. In the 23 rebuilt stages this hit 1–28 materials per stage, in 15 of them.
+  - LOD: LP1 meshes carry a LOD mask at mesh +5 (0x01 near, 0xFE far, 0xFF both). LP2 uses 0x01 / 0x0E / 0xFF. We still draw both (0xFF), as shipped. Mapping them (`USE_LP1_LOD`) is ready but off, because LP2's switch distances (1000/3000, a601's) are not LP1's.
+- **(2) Material kind at the spot.** Everything is opaque lightmap. The only alpha-test meshes there are flat floor decals at y −17776 (`s104-05_BM`, alpha 255 everywhere, so effectively opaque). The icicles (`turara`, `s104-04_BM` with cut-outs) are 7k+ away. Alpha blending is used only by the Fyuki01 `_AM` snow overlays.
+- **(3) Lightmaps.** All canyon pieces have lightmaps. The values at the spot are dark in LP1's own data: 40–65 of 255, the canyon walls `s104-17` around 50–80.
+- **The solid black surface** (right half of `chris_look3_full.png`): s104 `uwamono8` meshes 5 and 39 form an 8247 × 4100 plate through Chris's position. Their LP1 material has scrambled slots: shadow mask `s104-25_SM` (average 41/255) in the lightmap slot, the lightmap in the shadow slot, and the base map in the mask slot.
+  - LP2 reads slots by position, so the plate was lit by the shadow mask.
+  - Survey of all stages (`slotsurvey.py`):
+    - LM/SM swapped: s102_8, s104 uwamono8.
+    - NM/MM swapped: s621, 13 materials.
+    - Mask map in the normal slot: s105, s106.
+    - NOICON placeholders: s131.
+  - `lp1_mod.fix_slots` now re-sorts slots 1–4 by name tag (`_NM _MM _LM _SM`, also `-NM-` and `…MM`). A texture whose tag doesn't fit any slot leaves its slot empty, and the neutral texture is used. The base map slot is never changed.
+- **Dark objects** (snow mounds uOm86xx, `chris_look4_full.png`).
+  - Cause: not the cube. `lpc_area_CM` is only referenced by our converted scenery; LP2's objects never load it.
+  - It is the light pick. LP1 lights objects with *every* 0x2000 sun. s104 has a 10.0 × 0.05 one and a 0.33–0.68 one. The fix above took the second alone, plus the 0.33 object hemisphere, where the old pick had a white 1.5 hemisphere.
+  - Now: LP2's object sun = the **sum** of the diffuse parts of LP1's 0x2000 suns, direction from the strongest. `--light-scale` (sun + hemisphere) defaults to **1.5**. That puts s104's objects at about their old brightness and keeps every stage under LP2's own 1-08 object sun (3.2–4.5).
+- **Dark canyon.** The lightmaps are dark in LP1's data, and the cube change removed the environment reflection that brightened the ice before.
+  - LP1 itself had no reflection on materials without a `_CM`.
+  - To compare, every stage now also gets `redirect_env_full_cubereflect_<stage>.txt`: the full table plus one line that maps the scenery cube back to the borrowed area's faces (`lpc_area_CM_reflect`).
+- **Rebuilds.**
+  - s104 and the other stage1 stages (s102, s105, s106, s111, s112, s113, s121, s123, s124, s131, s132, s141, s151) are **not** rebuilt yet: Chris is in s104, and their files share `lpc\scr\stage1`.
+  - The 23 stages in stage2/4/5/6 were rebuilt with all of the above.
+  - Command for the rest: `python work\lp1-port\batch_mod.py --redo --stages s102,s104,s105,s106,s111,s112,s113,s121,s123,s124,s131,s132,s141,s151`.
 
 ### Stage list for the dev overlay (`lpc\stages.txt`)
 

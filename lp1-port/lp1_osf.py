@@ -1,0 +1,672 @@
+"""LP1 enemy / object placement (rObjSet 'OSF' v0x20060626) -> LP2 (OSF v0x20090728), per LP1 stage (Thermal, job 07).
+
+python lp1_osf.py [stage ...] [--out <game>\\nativePC\\lpc] [--dry] [--no-arc] [--keep-lp1-only]
+
+Per stage it writes (all new files under game\\LP2\\nativePC\\lpc\\<stage>\\, nothing of Capcom's is touched):
+  ObjSet_lp1.osf        LP2 rObjSet: the LP1 records placed in this stage whose unit class LP2 can load
+  AreaSet_lp1.asl       LP2 rAreaSetLayout: LP1's spawn zones of this stage (rAreaSetLayout + the obj-set zones of
+                        its rAreaHitLayout), built on aArea_1_08's own AreaSet as the template
+  lp1_units.arc         ARC v8 with LP2's OWN resources for those units: every entry of
+                        Steam LP2 nativePC\\arcLp2Xml\\autoArc\\<unit class>.arc (read in place, never written) plus
+                        1-08's event_lp2\\arcList\\aArea_1_08 (the ScrList mType 39 entry it replaces)
+  objset_manifest.json  for Permafrost's build_stage.py (schema in its objset_manifest()): which ScrList rows to
+                        add / replace, plus a report (kept, skipped and why, groups, resources)
+Self-check: every OSF is parsed back with tools\\osf\\osf.py and rebuilt byte for byte; the ASL round-trips through xfs8.
+
+What LP1's OSF is (decoded for this job; see notes\\lp1-enemies.md):
+  header 0x30 like LP2's (u16 counts Hm/Vs/Ak/Om/Wp, u16 poolWords, u16 unitCount), records Hm 0xA0, Vs 0xB0,
+  Ak/Om/Wp 0x90, then the group table and the unit list. A record is LP2's in a shorter form:
+    +00 kind  +04 group  +08 controlStatus  +0C ctrl enable, ctrl kind  +10 think (explicit ID, same IDs as LP2)
+    +14 boss  +18 unit enable, class (3 bytes)  +1C variant  +20 pos (vec4, w = garbage)  +30 angle (deg, vec4)
+    +40 userData[16] (same meaning as LP2's: uOm7100 [1000,..], uOm860f [50,..], uAk0D [0,8,8,..])  +80 id (slot)
+    +84..8F unused (stale editor memory)
+    Hm +90: rightArm, leftArm, reserve (5 bytes each), crossNo  = LP2 Hm +120..12F exactly
+    Vs +90: rightArm, leftArm, rightShoulder, leftShoulder, +A4 riderParam (index into the file's Hm list: the
+            pilot template, an Hm at the origin in group 98/99), +A8.. unused  = LP2 Vs +120..13B (akRider = -1)
+  No parent / outline / scale / userPos in LP1: written as LP2's neutral values (off, 1,1,1, zero).
+
+How LP2 loads unit resources (LP2DX11 0x007D4420, called for aAreaEpisodeBase from 0x007D50D0):
+  a hard-coded per-area table at 0x01730FE0 (ep, ch -> list of names) is walked and each name is loaded as
+  arcLp2Xml\\autoArc\\<name>.arc, except the 55 classes of the global list at 0x017315B8 (uOm7100, uWp41/43/44,
+  uOm860e, uOm8639, uWp08 ...: their resources are always resident, from arcXmlTmpPC\\aPowerOn). The OSF unit list
+  is NOT used for loading. So a borrowed 1-08 only has 1-08's units; we load ours through ScrList mType 39
+  (handler 0x0087E290 case 0x27: getResource(rArchive, path, 1), held by the area until it unloads).
+"""
+import argparse, collections, copy, hashlib, json, os, struct, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import mtlib, qa_inventory
+sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "osf"))
+sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
+import osf, xfs8
+
+SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
+SRC2 = os.path.join(mtlib.ROOT, "source-files", "LP2")
+STEAM2 = r"D:\Steam\steamapps\common\Lost Planet 2\nativePC"          # read only
+EXE2 = os.path.join(SRC2, "LP2DX11.exe.unpacked.exe")
+GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
+CACHE = os.path.join(mtlib.WORK, "scratch", "thermal", "osf_cache")
+KINDS = osf.KINDS
+B = chr(92)
+LP1_RSIZE = {"Hm": 0xA0, "Vs": 0xB0, "Ak": 0x90, "Om": 0x90, "Wp": 0x90}
+AREA = "aArea_1_08"
+# global (always resident) unit classes that LP2 itself never places anywhere: no resources to be had
+NO_RESOURCES = {"uak31"}   # lower case
+# Unit classes LP2 has (with resources) but that must not be placed as they are, mapped to LP2's own equivalent.
+# uWp05 (LP1 shotgun): as a pickup the area never finishes loading (tested in game on s104, 2026-10-31: 5 records
+# alone hang it, with or without lp1_units.arc). LP2 never places uWp05 anywhere; all its resources are present
+# and held (see notes\lp1-enemies.md section 10). LP2's shotgun uWp31 is global (always resident), placed 241x as a
+# pickup in LP2's own sets, and its effect provider carries LP1's wp05 muzzle effect: it is LP2's version of it.
+REMAP = {"uWp05": "uWp31"}
+REMAP_USERDATA_ZERO = {"uWp31"}   # LP2's uWp31 pickups use userData 0
+
+
+# ------------------------------------------------------------------ LP1 OSF
+def read_lp1_osf(d):
+    if d[:4] != b"OSF\0" or struct.unpack_from("<I", d, 4)[0] != 0x20060626:
+        raise ValueError("not an LP1 OSF")
+    counts = struct.unpack_from("<5H", d, 8)
+    o, out = 0x30, {k: [] for k in KINDS}
+    for ki, k in enumerate(KINDS):
+        for i in range(counts[ki]):
+            r = d[o:o + LP1_RSIZE[k]]
+            o += LP1_RSIZE[k]
+            if struct.unpack_from("<I", r, 0)[0] != ki:
+                raise ValueError("%s[%d]: kind field %d" % (k, i, struct.unpack_from("<I", r, 0)[0]))
+            rec = dict(kind=k, index=i, raw=r,
+                       group=struct.unpack_from("<i", r, 4)[0],
+                       controlStatus=struct.unpack_from("<I", r, 8)[0],
+                       ctrl_enable=r[0x0C], ctrl=r[0x0D],
+                       think=struct.unpack_from("<I", r, 0x10)[0],
+                       boss=r[0x14],
+                       unit_enable=r[0x18], cls=(r[0x19] << 24) | (r[0x1A] << 16) | (r[0x1B] << 8), variant=r[0x1C],
+                       pos=list(struct.unpack_from("<3f", r, 0x20)), angle=list(struct.unpack_from("<3f", r, 0x30)),
+                       userData=list(struct.unpack_from("<16I", r, 0x40)),
+                       id=struct.unpack_from("<I", r, 0x80)[0])
+            if k in ("Hm", "Vs"):
+                n = 3 if k == "Hm" else 4
+                rec["arms"] = [(r[0x90 + 5 * j], (r[0x91 + 5 * j] << 24) | (r[0x92 + 5 * j] << 16) | (r[0x93 + 5 * j] << 8),
+                                r[0x94 + 5 * j]) for j in range(n)]
+                if k == "Hm":
+                    rec["crossNo"] = r[0x9F]
+                else:
+                    rec["riderParam"] = struct.unpack_from("<i", r, 0xA4)[0]
+            out[k].append(rec)
+    return out
+
+
+def name_of(cid):
+    n = qa_inventory.class_names().get(cid)
+    if n is None:
+        n = osf._ID2NAME.get(cid, "0x%08X" % cid)     # LP2-only classes (remap targets such as uWp31)
+    return n
+
+
+# ------------------------------------------------------------------ what LP2 can load
+_avail = None
+
+
+def lp2_availability():
+    """{class name lower: ('autoArc', path) | ('global', None)} for unit classes LP2 can load, from the Steam LP2
+    install (autoArc folder listing) and the exe's global list at 0x017315B8."""
+    global _avail
+    if _avail is not None:
+        return _avail
+    _avail = {}
+    pe = mtlib.PE(EXE2)
+    glob_list = {pe.cstr(pe.u32(0x017315B8 + 4 * i)).lower() for i in range(0xDC // 4)}
+    d = os.path.join(STEAM2, "arcLp2Xml", "autoArc")
+    for f in os.listdir(d):
+        n = f[:-4].lower()
+        if not (n.startswith("u") and f.lower().endswith(".arc")) or n in NO_RESOURCES:
+            continue
+        p = os.path.join(d, f)
+        if os.path.getsize(p) > 8:
+            _avail[n] = ("autoArc", p)
+        elif n in glob_list:            # empty placeholder archive: resources are global (aPowerOn)
+            _avail[n] = ("global", None)
+    for n in glob_list - NO_RESOURCES:
+        _avail.setdefault(n, ("global", None))
+    return _avail
+
+
+_defaults = None
+
+
+def lp2_defaults():
+    """Most common (think, ctrl) per unit class in LP2's own 243 campaign OSFs (source-files/LP2), as class ID ->
+    dict(think, ctrl). Used only when LP1's think ID doesn't exist in LP2."""
+    global _defaults
+    if _defaults is None:
+        import glob
+        cnt = collections.defaultdict(collections.Counter)
+        for f in glob.glob(os.path.join(SRC2, "**", "*.711BD05E"), recursive=True):
+            p = osf.parse(open(f, "rb").read())
+            for k in KINDS:
+                for r in p["sets"][k]:
+                    c = r.get("control", {})
+                    if c.get("enable"):
+                        cnt[osf.id_from_json(r["unit"]["class"])][(osf.id_from_json(c["think"]), c["ctrl"])] += 1
+        _defaults = {}
+        for cid, c in cnt.items():
+            (th, ctrl), n = c.most_common(1)[0]
+            _defaults[cid] = dict(think=th, ctrl=(osf.id_from_json(ctrl) >> 16) & 0xFF if not isinstance(ctrl, int) else ctrl)
+    return _defaults
+
+
+def lp2_known(cid):
+    """Class ID exists in LP2's exe (explicit-ID table used by osf.py)."""
+    return cid in osf._ID2NAME
+
+
+def area_table_units(area_ep=1, area_ch=8):
+    """LP2's own preload list for an area (exe table 0x01730FE0), for the report."""
+    pe = mtlib.PE(EXE2)
+    va = 0x01730FE0
+    while pe.u32(va):
+        ep, ch = pe.raw(va + 4, 2)
+        if (ep, ch) == (area_ep, area_ch):
+            q, out = pe.u32(va), []
+            while pe.u32(q):
+                out.append(pe.cstr(pe.u32(q)))
+                q += 8
+            return out
+        va += 8
+    return []
+
+
+# ------------------------------------------------------------------ stage assignment
+def footprints(stages):
+    os.makedirs(CACHE, exist_ok=True)
+    out = {}
+    for s in stages:
+        cp = os.path.join(CACHE, "fp_%s.json" % s)
+        inv = os.path.join(mtlib.WORK, "scratch", "thermal", "inv_cache", s + ".json")
+        f = qa_inventory.Footprint.__new__(qa_inventory.Footprint)
+        f.cell = 400.0
+        if os.path.exists(inv):
+            cells = json.load(open(inv, encoding="utf-8"))["footprint"]
+        elif os.path.exists(cp):
+            cells = json.load(open(cp, encoding="utf-8"))
+        else:
+            fp = qa_inventory.Footprint(mtlib.Arc(os.path.join(SRC1, s + ".arc")))
+            cells = {"%d,%d" % k: v for k, v in fp.cells.items()}
+            json.dump(cells, open(cp, "w", encoding="utf-8"))
+        f.cells = {tuple(int(x) for x in k.split(",")): tuple(v) for k, v in cells.items()}
+        out[s] = f
+    return out
+
+
+def pack_stages(pack):
+    return [s for s, _ in qa_inventory.stage_list() if qa_inventory.pack_names(s)[0] == pack]
+
+
+def is_template(rec):
+    """LP1 pilot templates: Hm at the origin in a group no zone uses (98/99), referenced by VS riderParam."""
+    return rec["kind"] == "Hm" and rec["pos"] == [0.0, 0.0, 0.0] and rec["group"] >= 90
+
+
+def assign(stage, items, posf, fps, slack=3000.0):
+    """Items whose position falls in `stage`'s collision footprint (best of the pack's stages)."""
+    mine = []
+    for it in items:
+        p = posf(it)
+        sc = {s: f.score(p) for s, f in fps.items()}
+        best = min(sc, key=sc.get)
+        if best == stage and (len(fps) == 1 or sc[best] <= slack):
+            mine.append(it)
+        elif best == stage:
+            it["_far"] = round(sc[best])
+            mine.append(it)
+    return mine
+
+
+# ------------------------------------------------------------------ LP2 records
+def lp2_record(rec, rider_index=None, avail=None, log=None):
+    k = rec["kind"]
+    g = rec["group"]
+    if not 0 <= g < 128:          # LP1 has 255 (and other values) on a few records; LP2 allows 0..127
+        log.append("%s[%d] %s: group %d -> 127 (never triggered)" % (k, rec["index"], name_of(rec["cls"]), g))
+        g = 127
+    r = {
+        "group": g,
+        "controlStatus": rec["controlStatus"],
+        "control": {"enable": rec["ctrl_enable"], "ctrl": rec["ctrl"], "think": rec["think"], "boss": rec["boss"]},
+        "unit": {"enable": rec["unit_enable"], "class": rec["cls"], "kind": rec["variant"]},
+        "parent": {"enable": 0, "objSetId": 0, "setNo": 0, "jntNo": -1},
+        "outline": {"enable": 0, "setType": 0, "setCkNum": 0, "clrType": 0, "clrCkNum": 0},
+        "position": [float(x) for x in rec["pos"]],
+        "angle": [float(x) for x in rec["angle"]],
+        "scale": [1.0, 1.0, 1.0],
+        "setSplit": 0, "setPS3": 0,
+        "userData": rec["userData"],
+        "userPos": [[0.0, 0.0, 0.0]] * 5,
+        "id": rec["id"],
+    }
+    if not lp2_known(rec["think"]) and rec["think"]:
+        d = lp2_defaults().get(rec["cls"])
+        if d and d["think"]:
+            log.append("%s[%d] %s: think 0x%08X unknown to LP2 -> LP2's own %s" % (
+                k, rec["index"], name_of(rec["cls"]), rec["think"], name_of(d["think"])))
+            r["control"].update(think=d["think"], ctrl=d["ctrl"], enable=1)
+        else:
+            log.append("%s[%d] %s: think 0x%08X unknown to LP2 -> controller off" % (k, rec["index"], name_of(rec["cls"]), rec["think"]))
+            r["control"].update(enable=0, think=0)
+    if k in ("Hm", "Vs"):
+        names = ["rightArm", "leftArm", "reserve"] if k == "Hm" else ["rightArm", "leftArm", "rightShoulder", "leftShoulder"]
+        for nm, (en, cid, kind) in zip(names, rec["arms"]):
+            if en and cid and avail is not None and name_of(cid).lower() not in avail:
+                log.append("%s[%d] %s: %s %s has no LP2 resources -> disabled" % (k, rec["index"], name_of(rec["cls"]), nm, name_of(cid)))
+                en = 0
+            r[nm] = {"enable": en, "class": cid, "kind": kind}
+        if k == "Hm":
+            r["crossNo"] = rec["crossNo"]
+        else:
+            r["riderParam"] = -1 if rider_index is None else rider_index
+            r["akRiderParam"] = 0xFFFFFFFF
+    return r
+
+
+def arm_classes(rec):
+    return [cid for en, cid, kind in rec.get("arms", []) if cid]
+
+
+# ------------------------------------------------------------------ LP2 meaning of shared fields (job 07 follow-up)
+_lp2_kinds = None
+
+
+def lp2_kinds():
+    """unit.kind values LP2's own 243 OSFs use per unit class (class ID -> Counter)."""
+    global _lp2_kinds
+    if _lp2_kinds is None:
+        import glob
+        _lp2_kinds = collections.defaultdict(collections.Counter)
+        for f in glob.glob(os.path.join(SRC2, "**", "*.711BD05E"), recursive=True):
+            p = osf.parse(open(f, "rb").read())
+            for k in KINDS:
+                for r in p["sets"][k]:
+                    _lp2_kinds[osf.id_from_json(r["unit"]["class"])][r["unit"]["kind"]] += 1
+    return _lp2_kinds
+
+
+def lp1_continue_points(stage):
+    """LP1 respawn points of a stage: AreaHit CONTINUE POS (bit 0x200) and the start position."""
+    arc = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    pts = []
+    for z in lp1_zones(arc, "rAreaHitLayout"):
+        if z["SUCCESS"] & 0x200 and any(z.get("CONTINUE POS  ", [0, 0, 0])[:3]):
+            pts.append([float(x) for x in z["CONTINUE POS  "][:3]])
+    for e in arc.entries:
+        if e.type == mtlib.lp1_type_id("rScrList"):
+            for r in xfs8.XFS(e.data).root["mpArray"]:
+                if r and r.get("mType") == 5:
+                    pts.append([float(r["mPara1"]), float(r["mPara2"]), float(r["mPara3"])])
+    return pts
+
+
+def lp2_fixups(stage, j, log):
+    """Fields whose meaning differs between LP1 and LP2 although the class name is the same.
+      userData[15]: LP2 reads it as 'appear later' for data posts (uOm7100::vfunc_52 0x00CFFF50: mUserWork_15 != 0
+        -> button action asleep, model scaled down to a small canister until a script raises it) and leaves it 0
+        on every other record of its 243 sets. LP1 uses it for other things (7 on 73 of its 79 posts; 1/2/4/8 on
+        uOm7003; 3..12 on Akrid and VS). Cleared everywhere.
+      uOm7100 (data post): userData[1] post number, [2] respawn index (mRespornIdx, indexes the respawn table via
+        0x007E2130), [7] = [2] in LP2's sets; numbered 0..n-1 per stage (LP1 has e.g. 34 there). userPos[0] =
+        where players respawn after taking the post: the nearest LP1 continue point (AreaHit 0x200) or start.
+      unit.kind: kept when LP2 uses that kind for the class; else LP2's most common kind for the class. Classes LP2
+        never places keep LP1's kind (no LP2 reference), except Hm kinds >= 16 (LP1 bit flags) -> kind & 0x0F."""
+    out = collections.Counter()
+    kinds = lp2_kinds()
+    posts = j["sets"]["Om"]
+    pts = None
+    pi = 0
+    for k in KINDS:
+        for r in j["sets"][k]:
+            cid = osf.id_from_json(r["unit"]["class"])
+            name = name_of(cid)
+            if r["userData"][15]:
+                r["userData"] = list(r["userData"])
+                r["userData"][15] = 0
+                out["userData[15] cleared"] += 1
+            kd = r["unit"]["kind"]
+            lk = kinds.get(cid)
+            if lk:
+                if kd not in lk:
+                    new = lk.most_common(1)[0][0]
+                    out["%s kind %d -> %d" % (name, kd, new)] += 1
+                    r["unit"] = dict(r["unit"], kind=new)
+            elif k == "Hm" and kd >= 16:
+                out["%s kind %d -> %d" % (name, kd, kd & 0x0F)] += 1
+                r["unit"] = dict(r["unit"], kind=kd & 0x0F)
+            if name == "uOm7100":
+                if pts is None:
+                    pts = lp1_continue_points(stage)
+                ud = list(r["userData"])
+                ud[1], ud[2], ud[7] = pi, pi, pi
+                r["userData"] = ud
+                pos = r["position"][:3]
+                best = min(pts, key=lambda q: sum((a - b) ** 2 for a, b in zip(q, pos))) if pts else pos
+                r["userPos"] = [list(best)] + [[0.0, 0.0, 0.0]] * 4
+                out["uOm7100 numbered / respawn point set"] += 1
+                pi += 1
+    for key, n in sorted(out.items()):
+        log.append("fixup: %s x%d" % (key, n))
+    return dict(out)
+
+
+# ------------------------------------------------------------------ AreaSet
+_asl_tpl = None
+
+
+def lp2_asl_template():
+    global _asl_tpl
+    if _asl_tpl is None:
+        a = mtlib.Arc(os.path.join(SRC2, "arcXmlTmpPC", AREA + ".arc"))
+        e = next(e for e in a.entries if e.type == mtlib.type_id("rAreaSetLayout"))
+        _asl_tpl = (xfs8.to_json(xfs8.XFS(e.data)), e.data)
+    return _asl_tpl
+
+
+def lp1_zones(arc, cls):
+    out = []
+    for e in arc.entries:
+        if e.type == mtlib.lp1_type_id(cls):
+            for o in qa_inventory.X(e.data).root["mpLayoutInfoList"]:
+                if o:
+                    out.append(o)
+    return out
+
+
+def build_asl(zones):
+    """LP2 rAreaSetLayout from LP1 zones (AreaSet + AreaHit obj-set zones). Only the spawn part is kept: SUCCESS
+    = 0x80 (obj set), LP1's flag checks are cleared (LP1 mission flags mean nothing to LP2), shape / angles /
+    height / corners / OBJ SET NO.. are copied."""
+    j, raw = lp2_asl_template()
+    j = copy.deepcopy(j)
+    lst = j["root"]["mpLayoutInfoList"]
+    tpl = next(z for z in lst if z)
+    out = []
+    for i, z in enumerate(zones):
+        n = copy.deepcopy(tpl)
+        for key in n:
+            if key.startswith("_"):
+                continue
+            v = n[key]
+            if isinstance(v, list):
+                n[key] = [0.0] * len(v)
+            elif isinstance(v, float):
+                n[key] = 0.0
+            elif isinstance(v, int):
+                n[key] = 0
+        for key in ("SHAPE", "CHECK TARGET ANGLE", "CHECK RANGE  ANGLE", "p->mPosY", "p->mHeight", "p->mRadius",
+                    "p->mSetPos0", "p->mSetPos1", "p->mSetPos2", "p->mSetPos3", "OBJ SET NO", "OBJ SET CTRL"):
+            if key in z:
+                n[key] = z[key]
+        for key in ("OBJ SET NO2", "OBJ SET NO3", "OBJ SET NO4"):
+            n[key] = z.get(key, -1)
+        n["SUCCESS"] = 0x80
+        n["CHECK"] = 0
+        n["_inst"] = i + 1
+        out.append(n)
+    j["root"]["mpLayoutInfoList"] = out
+    data = xfs8.from_json(j)
+    back = xfs8.XFS(data).root["mpLayoutInfoList"]
+    assert len(back) == len(out)
+    return data
+
+
+# ------------------------------------------------------------------ unit archive
+def build_units_arc(classes, avail, report):
+    arc = mtlib.Arc()
+    arc.version = 8
+    seen = set()
+    total = 0
+    # 1-08's own mType 39 archive first (we replace that ScrList entry)
+    a108 = mtlib.Arc(os.path.join(SRC2, "arcXmlTmpPC", AREA + ".arc"))
+    e39 = next(e for e in a108.entries if e.name.lower() == ("event_lp2\\arclist\\" + AREA).lower())
+    # it is an 'ARCS' reference list (u16 8, u16 n, n x (path hash, type)) that keeps 1-08's event resources
+    # resident; it goes in as an entry of its own, so loading our ARC still creates it
+    arc.add(e39.name, e39.type, e39.data, e39.flags)
+    seen.add((e39.name.lower(), e39.type))
+    report["arcList_from_1_08"] = "%s (ARCS, %d refs) kept as an entry" % (e39.name, struct.unpack_from("<H", e39.data, 6)[0])
+    per = {}
+    for c in sorted(classes, key=str.lower):
+        src = avail.get(c.lower())
+        if not src or src[0] != "autoArc":
+            continue
+        a = mtlib.Arc(src[1])
+        n = 0
+        for e in a.entries:
+            key = (e.name.lower(), e.type)
+            if key in seen:
+                continue
+            seen.add(key)
+            arc.add(e.name, e.type, e.data, e.flags)
+            n += 1
+            total += len(e.data)
+        per[c] = dict(entries=len(a.entries), added=n)
+    report["unit_archives"] = per
+    report["units_arc_entries"] = len(arc.entries)
+    report["units_arc_uncompressed_mb"] = round(total / 1048576, 1)
+    return arc
+
+
+# ------------------------------------------------------------------ one stage
+def qa_inventory_id(name):
+    """Explicit class ID from a class name (LP2's table, same IDs as LP1)."""
+    return osf.id_from_json(name)
+
+
+def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False, remap_extra=None, probe=None):
+    avail = lp2_availability()
+    rep = dict(stage=stage, area=AREA, packs=qa_inventory.pack_names(stage))
+    log = []
+    # LP1 placement of the whole mission area (boss packs repeat it byte for byte)
+    osfs, seen = [], set()
+    for p in rep["packs"]:
+        for e in mtlib.Arc(os.path.join(SRC1, p + ".arc")).entries:
+            if e.type == mtlib.lp1_type_id("rObjSet"):
+                h = hashlib.md5(e.data).hexdigest()
+                if h not in seen:
+                    seen.add(h)
+                    osfs.append((p, e.name, read_lp1_osf(e.data)))
+    if len(osfs) != 1:
+        raise ValueError("%s: %d distinct ObjSets in its packs" % (stage, len(osfs)))
+    pack, osf_name, lp1 = osfs[0]
+    rep["lp1_objset"] = "%s.arc %s" % (pack, osf_name)
+    stages = pack_stages(rep["packs"][0])
+    fps = footprints(stages)
+    rep["pack_stages"] = stages
+    # records of this stage
+    picked = {}
+    for k in KINDS:
+        recs = [r for r in lp1[k] if not is_template(r)]
+        picked[k] = assign(stage, recs, lambda r: r["pos"], fps)
+    # remaps (unit class and the weapons Hm/VS hold)
+    remap = {qa_inventory_id(a): qa_inventory_id(b) for a, b in (remap_extra or REMAP).items()}
+    remapped = collections.Counter()
+    for k in KINDS:
+        for r in picked[k] + (lp1["Hm"] if k == "Hm" else []):
+            if r.get("_remapped"):
+                continue
+            r["_remapped"] = True
+            if r["cls"] in remap:
+                remapped["%s -> %s" % (name_of(r["cls"]), name_of(remap[r["cls"]]))] += 1
+                r["cls"] = remap[r["cls"]]
+                if name_of(r["cls"]) in REMAP_USERDATA_ZERO:
+                    r["userData"] = [0] * 16
+            if "arms" in r:
+                arms = []
+                for en, cid, kind in r["arms"]:
+                    if cid in remap:
+                        remapped["%s -> %s (held)" % (name_of(cid), name_of(remap[cid]))] += 1
+                        cid = remap[cid]
+                    arms.append((en, cid, kind))
+                r["arms"] = arms
+    rep["remapped"] = dict(remapped)
+    # availability filter
+    kept, skipped = {k: [] for k in KINDS}, collections.Counter()
+    for k in KINDS:
+        for r in picked[k]:
+            nm = name_of(r["cls"])
+            ok = lp2_known(r["cls"]) and nm.lower() in avail
+            if ok or keep_lp1_only:
+                kept[k].append(r)
+            else:
+                skipped[nm] += 1
+    # pilot templates referenced by kept VS
+    templates = {}
+    for r in kept["Vs"]:
+        rp = r["riderParam"]
+        if 0 <= rp < len(lp1["Hm"]):
+            t = lp1["Hm"][rp]
+            nm = name_of(t["cls"])
+            if lp2_known(t["cls"]) and nm.lower() in avail:
+                templates[rp] = t
+            else:
+                skipped[nm + " (pilot)"] += 1
+    hm = sorted(kept["Hm"] + [t for i, t in templates.items() if t not in kept["Hm"]], key=lambda r: r["index"])
+    hm_index = {r["index"]: i for i, r in enumerate(hm)}
+    j = {"version": "0x20090728", "sets": {}}
+    for k in KINDS:
+        lst = hm if k == "Hm" else kept[k]
+        rows = []
+        for r in lst:
+            ri = hm_index.get(r.get("riderParam", -1)) if k == "Vs" else None
+            rows.append(lp2_record(r, ri, avail, log))
+        j["sets"][k] = rows
+    rep["fixups"] = lp2_fixups(stage, j, log)
+    data = osf.build(j)
+    if probe and not dry:
+        # bisect helpers: one OSF per class (no pilots: VS riderParam -1), lpc/<stage>/probe/ObjSet_<class>.osf
+        pdir = os.path.join(out_root, stage, "probe")
+        made = []
+        classes = sorted({str(osf.id_to_json(osf.id_from_json(r["unit"]["class"]))) for k in KINDS for r in j["sets"][k]})
+        for c in classes:
+            if probe != "all" and c.lower() not in probe:
+                continue
+            pj = {"version": j["version"], "sets": {}}
+            for k in KINDS:
+                rows = [dict(r) for r in j["sets"][k] if str(osf.id_to_json(osf.id_from_json(r["unit"]["class"]))) == c]
+                if k == "Vs":
+                    for r in rows:
+                        r["riderParam"] = -1
+                pj["sets"][k] = rows
+            if sum(len(v) for v in pj["sets"].values()):
+                qa_write(os.path.join(pdir, "ObjSet_%s.osf" % c), osf.build(pj))
+                made.append(c)
+        rep["probe_files"] = [B.join(("lpc", stage, "probe", "ObjSet_" + c)) for c in made]
+    # self-check: osf.py reads it back and rebuilds it byte for byte
+    back = osf.to_json(data)
+    assert osf.from_json(back) == data
+    # spawn zones of this stage: LP1 AreaSet zones + AreaHit zones with the obj-set bit
+    arc1 = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    pz = []
+    for p in rep["packs"][:1]:
+        pz = lp1_zones(mtlib.Arc(os.path.join(SRC1, p + ".arc")), "rAreaSetLayout")
+    centre = lambda z: (sum(z["p->mSetPos%d" % i][0] for i in range(4)) / 4, z["p->mPosY"] + 50,
+                        sum(z["p->mSetPos%d" % i][2] for i in range(4)) / 4)
+    zs = assign(stage, pz, centre, fps)
+    hit = [z for z in lp1_zones(arc1, "rAreaHitLayout") if z["SUCCESS"] & 0x80]
+    zones = [z for z in zs if z["SUCCESS"] & 0x80] + hit
+    asl = build_asl(zones)
+    # groups: which spawn at start (0), which by a zone, which by nothing we carry (LP1 code / events)
+    groups = collections.Counter(r["group"] for k in KINDS for r in kept[k] if r["ctrl_enable"] or k in ("Om", "Wp", "Vs"))
+    zgroups = set()
+    for z in zones:
+        for key in ("OBJ SET NO", "OBJ SET NO2", "OBJ SET NO3", "OBJ SET NO4"):
+            if z.get(key, -1) >= 0:
+                zgroups.add(z[key])
+    rep["groups"] = dict(at_start=groups.get(0, 0),
+                         by_zone={str(g): n for g, n in sorted(groups.items()) if g and g in zgroups},
+                         never=({str(g): n for g, n in sorted(groups.items()) if g and g not in zgroups}))
+    rep["zones"] = dict(areaset=len(zs), areaset_spawning=len([z for z in zs if z["SUCCESS"] & 0x80]), areahit_objset=len(hit))
+    # unit classes (and weapons they hold) to load
+    need = set()
+    for k in KINDS:
+        for r in (hm if k == "Hm" else kept[k]):
+            need.add(name_of(r["cls"]))
+            for cid in arm_classes(r):
+                if name_of(cid).lower() in avail:
+                    need.add(name_of(cid))
+    rep["classes"] = {c: avail.get(c.lower(), ("missing",))[0] for c in sorted(need, key=str.lower)}
+    rep["already_preloaded_by_1_08"] = sorted(c for c in need if c.lower() in {u.lower() for u in area_table_units()})
+    rep["counts"] = {k: len(j["sets"][k]) for k in KINDS}
+    rep["counts_by_class"] = {k: dict(collections.Counter(name_of(r["cls"]) for r in (hm if k == "Hm" else kept[k]))) for k in KINDS}
+    rep["pilot_templates"] = len(templates)
+    rep["skipped"] = dict(skipped)
+    rep["far_records"] = sum(1 for k in KINDS for r in kept[k] if "_far" in r)
+    rep["log"] = log
+    sub = "lpc\\%s" % stage
+    files = []
+    if not dry:
+        d = os.path.join(out_root, stage)
+        os.makedirs(d, exist_ok=True)
+        qa_write(os.path.join(d, "ObjSet_lp1.osf"), data)
+        qa_write(os.path.join(d, "AreaSet_lp1.asl"), asl)
+        files.append(dict(path=sub + "\\ObjSet_lp1", mType=12, **{"class": "rObjSet"}))
+        manifest = dict(
+            generated_by="work\\lp1-port\\lp1_osf.py (Thermal)",
+            stage=stage, area=AREA,
+            files=files,
+            replace={"14": sub + "\\AreaSet_lp1"},
+            resources=[],
+            report=rep)
+        if not no_arc:
+            arc = build_units_arc(need, avail, rep)
+            arcp = os.path.join(d, "lp1_units.arc")
+            arc.save(arcp + ".tmp", version=8)
+            os.replace(arcp + ".tmp", arcp)
+            rep["units_arc_mb"] = round(os.path.getsize(arcp) / 1048576, 1)
+            manifest["replace"]["39"] = sub + "\\lp1_units"
+        manifest["notes"] = [
+            "files: add as ScrList mType 12 (1-08's own 12/25 ObjSets are dropped by the keep_notrig_hk_nav recipe).",
+            "replace 14: 1-08's AreaSet would spawn our LP1 group numbers at 1-08's zone positions; ours has LP1's zones.",
+            "replace 39: 1-08's event_lp2\\arcList archive -> ours = its entries + LP2's own autoArc unit archives "
+            "for the classes placed here (LP2 preloads units from a per-area exe table, not from the OSF).",
+            "mType 30 (waypoints) / 31 (area AI) stay 1-08's; LP1 route nodes are not converted yet.",
+        ]
+        qa_write(os.path.join(d, "objset_manifest.json"), json.dumps(manifest, indent=1).encode())
+    return rep, data
+
+
+def qa_write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "wb") as f:
+        f.write(data)
+    os.replace(path + ".tmp", path)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("stages", nargs="*")
+    ap.add_argument("--out", default=GAME_LPC)
+    ap.add_argument("--dry", action="store_true", help="convert and check in memory, write nothing")
+    ap.add_argument("--no-arc", action="store_true", help="skip the unit archive")
+    ap.add_argument("--keep-lp1-only", action="store_true", help="keep classes LP2 can't load (for experiments)")
+    ap.add_argument("--probe", help="also write one OSF per class to lpc/<stage>/probe/ (comma list of classes, or all)")
+    ap.add_argument("--remap", action="append", default=[], metavar="FROM=TO",
+                    help="unit class remap, replaces the default table (uWp05=uWp31) when given, e.g. --remap uWp05=uWp31 --remap uWp02=uWp32")
+    a = ap.parse_args()
+    stages = a.stages or [s for s, _ in qa_inventory.stage_list()]
+    summary = {}
+    for s in stages:
+        if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
+            print("STOP file found; stopping before", s)
+            break
+        rep, data = convert_stage(s, a.out, a.dry, a.no_arc, a.keep_lp1_only, dict(x.split('=') for x in a.remap) or None,
+                                 ("all" if a.probe == "all" else {c.strip().lower() for c in a.probe.split(',')}) if a.probe else None)
+        summary[s] = {k: rep[k] for k in ("counts", "skipped", "groups", "zones", "pilot_templates", "far_records")}
+        summary[s]["units_arc_mb"] = rep.get("units_arc_mb")
+        print("%s: remapped %s" % (s, rep["remapped"]))
+        print("%s: %s skipped %s | start %d, by zone %s, never %s | zones %s | arc %s MB" % (
+            s, rep["counts"], rep["skipped"], rep["groups"]["at_start"], sum(rep["groups"]["by_zone"].values()),
+            rep["groups"]["never"], rep["zones"], rep.get("units_arc_mb")))
+        for line in rep["log"][:10]:
+            print("   ", line)
+    os.makedirs(CACHE, exist_ok=True)
+    json.dump(summary, open(os.path.join(CACHE, "summary%s.json" % ("_dry" if a.dry else "")), "w"), indent=1)
+
+
+if __name__ == "__main__":
+    main()

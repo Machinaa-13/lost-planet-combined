@@ -1,0 +1,283 @@
+# LP1 enemies and objects in LP2 (Thermal, job 07, 2026-10-31)
+
+LP1's placement data (Akrid, humans, VS, weapon pickups, data posts, props) is converted to LP2's format for all 37 stages. For each stage, LP2's own resources for those units are packed into one archive the borrowed area loads. **Nothing is tested in game yet.** No game start, no git, no edits to `work\dll`, `LPC.ini`, `xlive`, or Whiteout's and Permafrost's converters. One read-only LP2 Ghidra probe ran (two command files, one after the other).
+
+Tool: `work\lp1-port\lp1_osf.py [stage ...] [--dry] [--no-arc]`. It is resumable and idempotent, stops between stages on `work\STOP`, and takes ~5 s per stage (~4 min for all 37).
+
+## Short answer
+
+- **Staged for all 37 stages** in `game\LP2\nativePC\lpc\<stage>\`:
+  - `ObjSet_lp1.osf`
+  - `AreaSet_lp1.asl`
+  - `lp1_units.arc`
+  - `objset_manifest.json`
+
+  Totals: **3,615 records** (Akrid 464, humans 386 incl. pilot templates, VS 275, objects 1,886, weapons 604). **320 skipped** (§3).
+- **The manifest matches Permafrost's §16 format.** I checked it with `build_stage.objset_manifest()`:
+  - `files`: `ObjSet_lp1` as mType 12
+  - `replace`: `{"14": AreaSet_lp1, "39": lp1_units}`
+- **No DLL change is needed**, as long as rArchive redirects load like every other class (they go through the same `getResource` hook; LPC.log already shows rArchive requests there).
+- **To pick it up:**
+  1. Run `python work\lp1-port\build_all_walk.py s104 s111 s102` (Permafrost's tool, not run by me). Delete the stages' `manifest.json` first or pass them explicitly.
+  2. Re-run `env_mod.py --stage <s>` for the full tables.
+  3. Test with `redirect_<stage>_walk_keep_notrig_hk_nav_visible.txt`.
+- **Biggest caveat: some LP2 classes look different from LP1.** The class names are the same, but LP2 draws some units with its own model: `uAk0D` / `uAk0E` → `ak65`, `uAk40` (the s111 boss) → `ak15`, `uHm42` → `hmba`, `uHm43` → `hma0`. They behave as those LP2 units do. The VS, weapons and most props are LP1's own models (LP2 ships them).
+
+## 1. LP1 OSF format (decoded)
+
+`OSF\0`, version `0x20060626`. The header is the same as LP2's (0x30 bytes: u16 counts Hm/Vs/Ak/Om/Wp, u16 poolWords, u16 unitCount). Then the records, the group table and the unit list, both as in LP2.
+
+Record sizes are **Hm 0xA0, Vs 0xB0, Ak/Om/Wp 0x90**. They were solved from all 21 packs with no remainder, and every record's kind field matches its array.
+
+| LP1 off | Field | LP2 off | Evidence |
+|---|---|---|---|
+| +00 | kind | +00 | always the array index |
+| +04 | group | +04 | 0..127. Two records have 255; written as 127 (never triggered) |
+| +08 | controlStatus | +08 | 3 Hm/Ak, 5 Om, 0 Wp: same as LP2 |
+| +0C / +0D | ctrl enable / ctrl (08 uCtrlEnemy, 20 uCtrlOm) | +0C / +0D | same values |
+| +10 | think (explicit ID) | +10 | all but 2 resolve in LP2's table (`cThinkEmAk0D` …) |
+| +14 | boss (byte) | +14 | |
+| +18..1C | unit enable, class (3 bytes), variant | +18..1C | same explicit-ID scheme (`uAk0D` = 0x030D0000) |
+| +20 | position (vec4; w is stale memory) | +40 | |
+| +30 | angle, degrees (vec4) | +50 | |
+| +40 | userData[16] | +74 | **same meaning as LP2**: uOm7100 `[1000,…]`, uOm860f `[50,…]`, uAk0D `[0,8,8,…]` in both games |
+| +80 | id (editor slot) | +110 | rising within each kind in all 21 files |
+| +84..8F | unused (stale memory) | — | |
+| Hm +90..9F | rightArm, leftArm, reserve (5 bytes each), crossNo | +120..12F | byte patterns identical to LP2's |
+| Vs +90..A3 | rightArm, leftArm, rightShoulder, leftShoulder | +120..133 | identical |
+| Vs +A4 | riderParam: index into the file's Hm list | +134 | points at a **pilot template**: an Hm at the origin, group 98/99, id 250/251/255/511 |
+
+LP1 has no parent, outline, scale or userPos fields. They are written as LP2's neutral values (off, 1/1/1, zero). akRiderParam is −1.
+
+**Spawning.** Group 0 is spawned at area start. The other groups are spawned by AreaSet or AreaHit zones with SUCCESS 0x80 and `OBJ SET NO`. This is the same in LP2: in all twelve LP2 areas checked, group 0 is the only group never named by a zone. Pilot templates sit in groups no zone names, so they never spawn on their own.
+
+## 2. How LP2 loads unit resources (found in the exe)
+
+- Area load (`0x007D50D0` → `0x007D4420` for aAreaEpisodeBase) walks a **hard-coded per-area list** in the exe:
+  - table at `0x01730FE0`: 186 entries of (list pointer, episode, chapter)
+  - each list holds names; each name is loaded as `arcLp2Xml\autoArc\<name>.arc`
+  - names with flag 1 load as `arcXmlTmpPC\customParts\<name>`
+- 55 classes on a **global list** at `0x017315B8` are skipped. Examples: `uOm7100` data post, `uWp41/43/44`, `uOm860e`, `uOm8639`, `uWp08`, `uAk31`. Their autoArc files are 8-byte empty archives, and their models live in `arcXmlTmpPC\aPowerOn`, which is always resident.
+- **The OSF unit list is not used for loading.** So a borrowed 1-08 has only 1-08's units: `uAk0E`, `uAk0B`, `uAk01`, `uHmDa`, `uVsA2` …
+- **Our fix is data only.** ScrList mType 39 (handler `0x0087E290` case 0x27) does `getResource(rArchive, path, 1)` and keeps the archive referenced until the area unloads.
+  - Our `lp1_units.arc` (ARC v8) holds every entry of LP2's `autoArc\<class>.arc` for each unit and arm-weapon class placed in the stage, de-duplicated.
+  - It also holds 1-08's own mType 39 resource, `event_lp2\arcList\aArea_1_08`, an `ARCS` reference list that keeps 1-08's event resources resident. It goes in as an entry, so nothing of 1-08's is lost.
+  - Size: 1–51 MB per stage, 973 MB for all 37 (game folder only).
+- **If the archive doesn't take** (LPC.log shows no `ok` for `lpc\<s>\lp1_units`, or units are invisible or crash on spawn), the fallback is a DLL patch. While an LP1 stage is active, point 1-08's entry at `0x01731028` (list pointer) at our own name list. About 1 h.
+
+## 3. What was skipped (320 records)
+
+A record is kept when its class exists in LP2's exe and LP2 has resources for it (non-empty autoArc, or the global list).
+
+| Skipped | Records | Why |
+|---|---|---|
+| `uAk31` | 56 (s151 41, s102, s131, s141, s211, s603) | on LP2's global list, but LP2 never places it and ships no resources |
+| LP1-only doors / lifts / gimmicks (83xx) | 85 (`uOm830e` 34 in s501, `uOm8305` 27 in s112/s113, `uOm8304` 6, `uOm8300` 8 …) | no LP2 class |
+| LP1-only debris and props (82xx, 86xx) | 170 (`uOm8668` 20, `uOm8604` 19, `uOm8200` 16, `uOm8620` 15, `uOm864a` 15 …) | no LP2 class |
+| `uAk10` (s224 boss + 3 in s223), `uVs08` (s223), `uHm04` (s223) | 6 | no LP2 resources |
+| pilot templates `uHm05` / `uHm08` / `uHm09` | 4 | their VS keep riderParam −1 (no pilot) |
+
+Other adjustments:
+- Two think IDs unknown to LP2:
+  - `uOm865a` gets LP2's own `cThinkOm865a`.
+  - `uOm8220` gets controller off.
+- Arms whose weapon class has no LP2 resources are disabled. None occurred in the first three stages.
+
+## 4. Spawn zones and what will not spawn yet
+
+- `AreaSet_lp1.asl` is LP2's own 1-08 AreaSet (template header) with LP1's zones of the stage.
+  - Kept from LP1: shape, angles, height, corners, OBJ SET NO 1–4 and ctrl.
+  - SUCCESS = 0x80. CHECK and the flag checks are cleared, because LP1's mission flags mean nothing to LP2: a zone fires when you walk in.
+  - **It replaces 1-08's AreaSet (mType 14).** Otherwise 1-08's zones would spawn our LP1 group numbers at 1-08's positions.
+- LP1 AreaHit zones with the obj-set bit would be added too, but **no stage has any**.
+- **306 records sit in groups no zone names.** LP1's `cStage` code or events spawn them, so they won't appear until mission flow is ported. Biggest cases:
+
+  | Stage | Groups never spawned |
+  |---|---|
+  | s124 | group 40: 109 records |
+  | s413 | group 80: 84 |
+  | s123 | groups 20, 50, 60: 63 (no AreaSet at all; the fortress boss arena) |
+  | s105 | group 50: 9 |
+
+- First test stages: **s104 and s111 have no such groups.** In s102 only 9 records are affected.
+
+## 5. Not done (listed)
+
+- **Enemy routes (mType 30).** LP1 `rRouteNode` is an XFS list of boxes with links and costs. LP2 `rAIWayPoint` is a binary `WAY` v0x10 format, not decoded yet. Estimate 0.5–1 day. Many LP1 stages carry only a dummy route: s111 has 1 node, s104 12, s102 128. 1-08's `Way_1_08` stays in the meantime. If LP2 Akrid or soldiers path badly, this is why.
+- **Area AI (mType 31, rIntelligenceBox)** stays 1-08's.
+- **Mission flow** (objectives, stage changes, checkpoints, the 306 code-spawned records): the cStage port (QA note §4 #2).
+- **Partners riding VS:** unchanged (AreaScript hook).
+
+## 6. Per stage
+
+`start` = records spawned at area start (group 0); `zone` = spawned by our zones; `never` = in groups nothing we carry triggers.
+
+| Stage | Mission | Kept | start | zone | never | Skipped | units.arc MB |
+|---|---|---|---|---|---|---|---|
+| s223 | Mission00 | Hm 13 Vs 2 Ak 5 Om 10 | 10 | 20 | 0 | uAk10 3, uHm04 2, uOm8318 1, uOm8604 12, uOm8637 2, uOm863f 1, uVs08 1 | 20.2 |
+| s104 | Mission01 | Vs 3 Ak 24 Om 90 Wp 19 | 108 | 28 | 0 | uOm8200 5, uOm8653 2 | 22.2 |
+| s111 | Mission01 | Vs 6 Ak 21 Om 53 Wp 9 | 68 | 21 | 0 | uOm8300 2 | 17.5 |
+| s102 | Mission02 | Hm 28 Vs 7 Ak 18 Om 161 Wp 32 | 199 | 37 | 9 | uAk31 4, uOm8200 4, uOm8300 2, uOm861b 2, uOm861c 2, uOm861d 2, uOm861e 2, uOm8620 14, uOm8621 1, uOm8623 1, uOm8624 2, uOm8625 1, uOm8626 1, uOm8627 1, uOm8628 3, uOm8629 1 | 40.5 |
+| s105 | Mission02 | Hm 22 Vs 2 Ak 6 Om 41 Wp 5 | 45 | 20 | 10 | uOm8620 1, uOm8622 1 | 32.9 |
+| s106 | Mission02 | Hm 9 Vs 2 Om 19 Wp 2 | 22 | 4 | 5 | - | 12.8 |
+| s121 | Mission02 | Hm 30 Vs 1 Om 66 Wp 5 | 66 | 36 | 0 | - | 14.9 |
+| s124 | Mission02 | Hm 49 Vs 6 Om 96 Wp 19 | 20 | 40 | 109 | uOm8303 1, uOm864a 15, uOm864b 7, uOm864c 4 | 21.0 |
+| s123 | Mission02 | Hm 17 Vs 10 Om 32 Wp 11 | 5 | 0 | 63 | uOm8207 2 | 19.6 |
+| s131 | Mission03 | Vs 18 Ak 13 Om 61 Wp 66 | 146 | 12 | 0 | uAk31 2, uHm05 (pilot) 1 | 22.8 |
+| s201 | Mission04 | Hm 2 Ak 27 Om 33 Wp 16 | 43 | 32 | 3 | uOm8200 3, uOm8312 1 | 19.2 |
+| s202 | Mission04 | Hm 21 Vs 1 Ak 3 Om 35 Wp 7 | 42 | 24 | 0 | - | 20.9 |
+| s204 | Mission04 | Hm 9 Vs 3 Ak 21 Om 31 Wp 17 | 49 | 28 | 3 | uOm8306 1, uOm831d 4 | 31.0 |
+| s205 | Mission04 | Vs 2 Ak 5 Om 3 Wp 11 | 16 | 4 | 1 | - | 15.9 |
+| s211 | Mission05 | Ak 15 Om 48 Wp 10 | 43 | 30 | 0 | uAk31 3 | 8.9 |
+| s112 | Mission05 | Vs 4 Ak 31 Om 78 Wp 16 | 98 | 31 | 0 | uOm8305 21 | 20.8 |
+| s113 | Mission05 | Vs 4 Ak 4 Om 54 Wp 17 | 75 | 2 | 2 | uOm8200 4, uOm8300 1, uOm8304 6, uOm8305 6 | 32.1 |
+| s221 | Mission06_0 | Hm 26 Vs 7 Om 54 Wp 8 | 59 | 35 | 0 | uOm8222 1, uOm8642 1 | 34.8 |
+| s222 | Mission06_1 | Ak 4 Om 5 Wp 2 | 8 | 0 | 3 | uOm8219 1 | 7.6 |
+| s224 | Mission06_1 | Om 4 Wp 8 | 12 | 0 | 0 | uAk10 1, uOm821c 1, uOm8604 7, uOm8642 1 | 1.1 |
+| s132 | Mission07_0 | Hm 27 Vs 30 Om 73 Wp 29 | 150 | 8 | 0 | - | 30.2 |
+| s151 | Mission07_1 | Hm 3 Vs 22 Om 90 Wp 39 | 148 | 4 | 1 | uAk31 41, uOm8216 4 | 34.6 |
+| s141 | Mission07_1 | Hm 18 Vs 6 Ak 34 Om 32 Wp 25 | 60 | 54 | 0 | uAk31 4, uOm820b 3, uOm820c 3, uOm830c 1 | 28.3 |
+| s401 | Mission08_0 | Vs 2 Ak 24 Om 102 Wp 19 | 123 | 23 | 1 | uOm8211 2, uOm8668 1 | 31.4 |
+| s402 | Mission08_0 | Vs 6 Ak 29 Om 68 Wp 33 | 107 | 28 | 1 | uOm8668 3 | 48.5 |
+| s501 | Mission08_1 | Hm 29 Vs 19 Ak 7 Om 88 Wp 31 | 128 | 45 | 0 | uOm830e 34, uOm863b 6, uOm8668 7 | 43.5 |
+| s502 | Mission08_1 | Hm 2 Vs 14 Om 31 Wp 19 | 53 | 10 | 1 | uOm830d 1, uOm8319 1 | 34.5 |
+| s413 | Mission09 | Hm 51 Vs 16 Ak 12 Om 97 Wp 16 | 28 | 79 | 84 | uOm8221 4, uOm8668 5 | 33.4 |
+| s411 | Mission09 | Vs 5 Ak 39 Om 66 Wp 18 | 89 | 38 | 1 | uOm8212 1, uOm8221 3, uOm8300 1, uOm865e 6 | 41.8 |
+| s412 | Mission09 | Vs 4 Ak 15 Om 47 Wp 12 | 49 | 29 | 0 | uOm8300 2 | 31.4 |
+| s601 | Mission10_0 | Vs 2 Ak 31 Om 39 Wp 17 | 57 | 31 | 1 | uOm8632 6 | 26.4 |
+| s602 | Mission10_0 | Vs 3 Ak 26 Om 34 Wp 15 | 53 | 24 | 1 | - | 35.2 |
+| s603 | Mission10_0 | Vs 3 Ak 3 Wp 12 | 15 | 0 | 3 | uAk31 2, uOm821b 1 | 18.2 |
+| s611 | Mission10_1 | Hm 24 Vs 7 Ak 14 Om 67 Wp 15 | 38 | 88 | 0 | uHm08 (pilot) 1, uOm8668 2 | 44.5 |
+| s612 | Mission10_1 | Hm 5 Vs 46 Ak 4 Om 48 Wp 24 | 23 | 100 | 3 | uHm08 (pilot) 1, uOm8668 2 | 50.8 |
+| s621 | Mission11_0 | Hm 1 Vs 11 Ak 29 Om 26 | 26 | 40 | 0 | - | 21.0 |
+| s622 | Mission11_1 | Vs 1 Om 4 | 4 | 0 | 1 | uHm09 (pilot) 1 | 2.2 |
+
+## 7. For Permafrost (relay via main)
+
+- `lpc\<stage>\objset_manifest.json` exists for all 37 stages, in your §16 format:
+  - `files`: `[{path: lpc\<s>\ObjSet_lp1, mType: 12, class: rObjSet}]`
+  - `replace`: `{"14": lpc\<s>\AreaSet_lp1, "39": lpc\<s>\lp1_units}` (classes from your `CLASS_FOR_MTYPE`: rAreaSetLayout, rArchive)
+  - `resources`: `[]`
+  - Extra keys `report` and `notes` are informational; your reader ignores them.
+- Please re-run `build_all_walk.py` for the stages (first: s104, s111, s102), then Whiteout's `env_mod.py` for the full tables.
+- **Row order:** our mType 12 row is appended, while the replaced 39 row sits at the end of 1-08's list. The ScrList handler only loads the rObjSet at that point. Units are created later, at area start, so the order shouldn't matter. If units come up without models, move the 39 row before the 12 row.
+- mType 30/31 stay 1-08's (no LP1 route converter yet). The manifest will add `"30": …` once there is one.
+
+## 8. What to check in game (s104, s111, s102)
+
+- **LPC.log:**
+  - `lp1: rObjSet lpc\<s>\ObjSet_lp1 ok`
+  - `rAreaSetLayout … AreaSet_lp1 ok`
+  - `rArchive … lp1_units ok`
+  - no FAILED
+- **s104** (Mission 1 part 1, snow town):
+  - Akrid near the start: uAk0E ×10, uAk09 ×6, uAk00 / 0B ×3 each, uAk0D ×2
+  - 3 empty VS, 19 weapon pickups, 2 data posts
+- **s111** (hive caves):
+  - 21 Akrid
+  - boss `uAk40` (flagged boss; LP2 model ak15) in the hive chamber at (−222, 3134, −30680)
+  - 6 empty VS, 2 data posts
+- **s102** (Mission 2 city): 28 humans (uHm43 pirates with uWp01 machine guns) and VS with pilots.
+- **Crash on spawn or invisible units:** check the 39 archive first (§2 fallback).
+
+## 9. Pace log
+
+| Work | Estimate | Actual |
+|---|---|---|
+| LP1 OSF layout (fields, sizes, riders, userData match) | 2–3 h | ~5 min |
+| How LP2 preloads units (exe table, global list, mType 39 path): 1 Ghidra probe pair | 2–4 h | ~8 min |
+| `lp1_osf.py` (OSF writer via osf.py, AreaSet, unit archive, manifest, checks) | 0.5 day | ~8 min |
+| All 37 stages staged | — | ~6 min machine |
+
+Total about 25 min of wall clock (21:20 → 21:45, notes included) against "writer 0.5 day + loading 0.5 day" in the QA note; the per-row times above are rough splits.
+
+## 10. Follow-up 1: uWp05 pickups hang the area (in game, s104)
+
+**Symptom (main session):** the area never finishes loading, and players and partners hang under the ground. Five uWp05 pickups alone cause it, with or without `lp1_units.arc`, and no missing-file lines are logged.
+
+**What I checked (LP2 Ghidra, read only):**
+- **The resources are complete.** The uWp05 class readiness check (`uWp05::vfunc_41` `0x00C8E970` → `0x00C8E870`) asks for:
+  - model, motion, hit and button-action files: in `lp1_units.arc`
+  - vibration `Vibration\wp\wp_Shortrange`
+  - sound `WP\WP_11\WP_11`
+  - weapon base
+  - shell groups 9 / 0x0F / 0x15 → `effect\prov\sh\sh31\sh31` + `SH_COMMON`
+  - its effect provider
+
+  Everything outside the archive sits in `aPowerOn` and is kept loaded by LP2's own global shotgun **uWp31**. uWp31 needs exactly WP_11 and wp_Shortrange, and its effect provider even carries LP1's `sht_wp05_ikd_shotgun_muzl`.
+- **A check across the board finds no gap.** I collected the readiness dependencies for all 155 classes (ours, 1-08's list, the global list) to 3 call levels: no placed class needs a resource that is neither in its own archive nor held by a global or 1-08 class. So the "resources not in the preload lists" theory doesn't explain it.
+- **LP2 never places uWp05.** It isn't in any of LP2's 243 sets, not as a pickup and not as an arm. It only appears on area 6_06's preload list. Same for uWp01–06 as pickups. uWp05 is the only one of those with the slot set 360–365 / 375 / 400 / 420 apart from uWp02. The hang is in code I didn't trace further.
+
+**Fix in `lp1_osf.py`:** `REMAP = {"uWp05": "uWp31"}`, applied to pickups and to weapons carried by humans and VS (`--remap` replaces the table for experiments).
+- uWp31 is LP2's shotgun. It is global (always resident) and LP2 places it as a pickup 241 times.
+- userData is set to 0, which matches LP2's uWp31 pickups.
+- Affected: 36 pickups and 24 held weapons in 23 stages.
+
+**Same situation elsewhere (task 3):**
+- **By the criterion asked about, no class:** every kept class is either global or carried by `lp1_units.arc` (by construction).
+- **By the real risk, 42 placed classes are never placed by LP2 itself.** Of those, 8 already stood fine in s104: uAk00, uOm7003, uOm8601, uOm8602, uOm8613, uOm862e, uVsE3, uWp04.
+- **Closest relatives of uWp05:** **uWp02** (29 placements in 12 stages) and **uWp06** (80 in 12 stages). Both are LP1 hand weapons LP2 never places, with their own effect providers. uWp03 is placed by LP2 only as a VS arm.
+- The full list is in `work\scratch\thermal\osf\proven.json`.
+
+**Probe files for bisecting.** `lpc\<stage>\probe\ObjSet_<class>.osf` holds one file per class per stage, with only that class (VS without pilots). To test a single class, point the table's `rObjSet lpc\<s>\ObjSet_lp1` line at `lpc\<s>\probe\ObjSet_<class>` (keep `.osf` off the path).
+
+## 11. Follow-up 2: data posts can't be activated; snow mounds ("Q Dig") do nothing
+
+**Data posts: found, fixed.** The cause is **`userData[15]`**, not the kind:
+- **Kind is not the cause.** LP2's own posts are kind 1 (165 of 178), the same as ours.
+- **How LP2 reads `userData[15]`.** `uOm7100::vfunc_52` (`0x00CFFF50`) reads it as `mUserWork_15`, "appear later":
+  - when non-zero, it sets `mBtnAct.mSleep = true` (no activation) and `mUserWork_8 = 1`
+  - `mAppearlateScaleY` is set to a small value, so the post is drawn squashed: **the knee-high canister in Chris's shot** (`work\scratch\shots\chris_look5_full.png`)
+  - LP2 raises such posts later from a script
+- **LP1 sets it to 7 on 73 of its 79 posts** (LP1 meaning unknown). LP2 leaves it 0 on every record of its 243 sets, except 5 posts that appear late on purpose.
+
+Changes in `lp1_osf.py` (`lp2_fixups()`, all 37 stages re-staged):
+1. **`userData[15]` is cleared on every record** (35 stages). LP1 also uses it on Akrid/VS (3–12) and uOm7003 (1/2/4/8). LP2 never uses it there, so clearing is the safe reading.
+2. **Data posts are numbered like LP2's.** `userData[1]`, `[2]` and `[7]` = 0..n−1 per stage:
+   - LP2 uses [1] as the post number and [2] as `mRespornIdx`, the index into the respawn table (`0x007E2130`).
+   - LP1 had e.g. 34 there, which would index outside the table.
+3. **`userPos[0]`** = the respawn point after capturing a post. LP2 posts carry one 14–170 m away; LP1 has none. I use the **nearest LP1 continue point** (AreaHit CONTINUE POS) or the stage start.
+
+- **Activation doesn't depend on 1-08's script.** The post reads only its own fields (`mNowOccupiesLevel`, `mExecFlag` from `vfunc_27`) and the game mode. AreaScript=2 is not needed for posts.
+
+**Snow mounds: not pinned yet.** No class in s104 has a button-action resource except the data post, so the "Q Dig" prompt comes from code. The best candidate is **uOm7003** (13 in s104, 286 overall), LP1's buried pickup:
+- LP2 never places uOm7003.
+- `uOm7003::vfunc_96` (`0x00D49E90`) runs a timer, then calls `0x00D48E20(userData[1])`. That only sets bit `userData[1]` in a 16-bit mask of a game manager, then removes the object. LP1's userData[1] is 1–4.
+- So in LP2 "digging" one probably reveals nothing visible. LP2 has no item-drop path for this class (LP2's other 70xx pickups use other classes).
+- The other s104 candidate is uOm860e. Its action is gated by a bit `0x80000000 >> userData[2]` in `g_sMain+0x14648`, a global progress mask, and LP2's own 860e records also have [2] = 0.
+- **Next step:** identify the class with the probe files (`probe\ObjSet_uOm7003` vs `ObjSet_uOm860e` vs `ObjSet_uOm8601`). If it's uOm7003, the clean fix is a remap to an LP2 pickup that drops T-ENG, or a small DLL hook on `0x00D48E20` that spawns LP1's item. I'll do that once the class is confirmed.
+
+**Kind check for every shared class.** `unit.kind` is kept when LP2 uses that value for the class; otherwise it becomes LP2's most common kind for the class. Changes over all 37 stages:
+- uWp08 0→1 (12 stages)
+- uVs32 0/3/4/5→1
+- uHm43 3/4/16/32/48/64→5
+- uAk09 3→2
+- uAk18 1/2/8→10
+- uOm860e 1→0
+- uOm8220 1→0
+- uVs00/01/03/05 2→0
+- uAk05 1→0
+- uAk11 3/16→0
+- uOm860f/862f/8636 0→1
+- uOm8643/8645 1→0
+
+For classes LP2 never places there is no reference, so LP1's kind stays. The exception is humans with kind ≥ 16 (LP1 bit flags), which become `kind & 0x0F`. The per-class table (ours vs LP2, kind and userData[15]) is in `work\scratch\thermal\osf\kinds.json`.
+
+## 12. What to test (no table rebuild needed)
+
+The ScrList paths are unchanged; only `ObjSet_lp1.osf` and `lp1_units.arc` were rewritten for all 37 stages. **This overwrote the uWp05-stripped `ObjSet_lp1.osf` in s104/s111/s102.** Your copies `ObjSet_lp1.thermal.osf` are untouched.
+
+1. **s104, normal table, AreaScript=1.**
+   - The area loads (uWp05 is now uWp31 shotgun pickups).
+   - The **2 data posts stand full height and activate**. After capturing, a respawn should put you at the nearest LP1 continue point.
+2. **s102:** loads with uWp02 pickups (first test of uWp02).
+3. **Snow mounds:** in s104, load `probe\ObjSet_uOm7003` alone, then `probe\ObjSet_uOm860e`, then `probe\ObjSet_uOm8601`. Note which shows "Q Dig", and what digging does (object disappears? anything on screen?).
+4. **uWp06** first appears in s132/s141/s151 (Mission 7). Test with `probe\ObjSet_uWp06` there when convenient.
+5. If anything hangs, bisect with the per-class probe files.
+
+**Pace (follow-ups):**
+
+| Work | Actual |
+|---|---|
+| uWp05 hang analysis, dependency closure for 155 classes, remap | ~45 min |
+| Data post cause (userData[15] / respawn index / respawn point), mound analysis, kind table, re-stage | ~40 min |

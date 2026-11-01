@@ -330,6 +330,44 @@ def lp2_vertex(v, fmt):
     raise ValueError(fmt)
 
 
+SLOT_NAMES = ["BM", "NM", "MM", "LM", "SM", "AM", "CM"]
+RENDER_STATE_BITS = 0x0003F000
+USE_LP1_LOD = False
+TWO_SIDED_BIT = 0x00020000
+
+
+def slot_tag(path):
+    """Which slot a texture belongs in, by its name: 0 BM, 1 NM, 2 MM, 3 LM, 4 SM; None = no tag; -1 = placeholder."""
+    n = path.split("\\")[-1].upper()
+    if n == "NOICON":
+        return -1
+    for tag, slot in (("_LM", 3), ("_SM", 4), ("_NM", 1), ("-NM-", 1), ("_MM", 2), ("-MM-", 2), ("_BM", 0), ("-BM-", 0)):
+        if tag in n:
+            return slot
+    if n.endswith("MM"):
+        return 2
+    return None
+
+
+def fix_slots(names):
+    """Job 06 (s104's black floor): some LP1 materials have their textures in the wrong slots (s104 uwamono8: shadow
+    mask in the lightmap slot, lightmap in the shadow slot, base map in the mask slot; s621: normal and mask maps
+    swapped; s105/s106: a mask map in the normal slot; s131: NOICON placeholders; s102_8: LM/SM swapped). LP2 reads
+    slots by position, so the shadow mask (avg 41/255) became s104's lightmap. Slots 0-4 are re-sorted by the name tag
+    (_BM _NM _MM _LM _SM); a texture with a different tag than its slot and no replacement leaves the slot empty (the
+    neutral texture is used); untagged names stay where they are, and the base map is never emptied."""
+    names = list(names)
+    tags = {k: slot_tag(names[k]) for k in range(1, min(5, len(names))) if names[k]}
+    out = list(names)
+    for slot in range(1, min(5, len(names))):
+        own = [names[k] for k in sorted(tags, key=lambda k: k != slot) if tags[k] == slot]
+        if own:
+            out[slot] = own[0]
+        elif names[slot] and tags.get(slot) is not None and (tags[slot] != slot) and slot != 0:
+            out[slot] = None
+    return out
+
+
 def material_kind(lm, names):
     """LP2 template for an LP1 material (job 06 rules):
     no lightmap and no lightmap bits (s211 sky, bits 0x00000080) -> unlit; alpha-mask layer -> lightmap_am (blended,
@@ -390,10 +428,19 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
     for i, lm in enumerate(mats1):
         s = lm["slots"]
         names = [m.textures[k - 1] if k else None for k in s]
+        fixed = fix_slots(names)
+        if fixed != names:
+            rep["dropped"]["LP1 texture slots re-sorted by name (%s)" % ", ".join(
+                "%s<-%s" % (SLOT_NAMES[k], (names[k] or "-").split("\\")[-1]) for k in range(5) if fixed[k] != names[k])] += 1
+            names = fixed
         kind = "unlit" if i in sky_mats else material_kind(lm, names)
         if i in sky_mats:
             rep["dropped"]["LP1 sky dome inside a scenery model -> unlit sky (lightmap dropped)"] += 1
         flags, bits, vf, stride, tail = TEMPLATES[kind]
+        # job 06 (s104's see-through snow slab): LP1's render-state bits 0x0003F000 are the same field LP2's scenery
+        # uses (LP2 has 0x4000...0x3C000 in the same combinations); they were dropped before. 0x20000 is set on LP1's
+        # one-sided snow sheets that are seen from behind (s104 uwamono8 mesh 18), so it reads as "no culling".
+        flags = (flags & ~RENDER_STATE_BITS) | (lm["flags"] & RENDER_STATE_BITS)
         w = [flags, bits, 0] + [0] * 9 + list(tail)   # shader constants stay LP2's (tuned for its lighting)
         if kind == "unlit":
             use = {SLOT_BM: names[SLOT_BM]}
@@ -413,7 +460,7 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
             rep["dropped"]["slot-8 texture (%s-style _OM; LP2 has no user)" % names[8].split("\\")[-1][:4]] += 1
         if not names[SLOT_LM] and kind != "unlit":
             rep["warnings"].append("material %d has no lightmap; LP2 lightmap template used anyway" % i)
-        if lm["flags"] & 0xFFFF != flags & 0xFFFF or lm["flags"] & 0x0FFF0000:
+        if lm["flags"] & 0xFFFF != flags & 0xFFFF or lm["flags"] & 0x0FFC0000:
             rep["dropped"]["render flags %08x -> %08x" % (lm["flags"], flags)] += 1
         if lm["bits"] not in (bits, 0x00084440, 0x00484440, 0x00000080):
             rep["dropped"]["feature bits %08x -> %08x" % (lm["bits"], bits)] += 1
@@ -471,6 +518,12 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
         if run[2] > 0x10000:
             raise ValueError("one LP1 mesh has more than 65536 vertices (%d); mesh split needed" % len(used))
         ltris = [(remap[a], remap[b], remap[c]) for a, b, c in tris]
+        if TWO_SIDED_BIT and mats1[me["material"]]["flags"] & TWO_SIDED_BIT:
+            # job 06 (s104's see-through snow sheet): LP1 materials with render bit 0x20000 are one-sided sheets that the
+            # player can stand behind (s104 uwamono8 mesh 18: all 112 wall triangles face away from Chris's spot). We
+            # don't know for sure that LP2 reads that bit as "no culling", so the back faces are added explicitly.
+            ltris += [(a, c, b) for a, b, c in ltris]
+            rep["dropped"]["render bit 0x20000 -> back faces added (two-sided)"] += 1
         tmp.append((n, me, kind, key, stride, ltris, P, N, remap[used[0]], len(used)))
     # lay out runs
     voffs, vb = {}, bytearray()
@@ -488,7 +541,13 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
         # pass mask: LP2's terrain uses 0xFDF7; its sky domes (a601_01/_04) use 0xFCE3 (bits 0x0114 off). Job 06:
         # s211's LP1 sky with 0xFDF7 drew black in game, so unlit (sky) meshes take the sky domes' mask.
         mask = 0xFCE3 if kind == "unlit" else 0xFDF7
-        out.meshes.append(dict(mask=mask, vcount=cnt, packed=(me["group"] & 0xFFF) | (mat << 12) | (0xFF << 24),
+        # LOD mask (job 06): LP1 mesh +5 = 0x01 near detail, 0xFE the far versions, 0xFF both; LP2 uses 0x01, 0x0E
+        # and 0xFF. Before, every mesh was 0xFF, so near and far versions of the same wall were drawn on top of each other.
+        lod1 = m.d[m.o_mesh + 0x34 * n + 5]
+        # Off by default: LP2's switch distances (header +0x70: 1000/3000, a601's) are not LP1's, so near detail
+        # could vanish 10 m away. Both versions drawn = what job 05/06 shipped and Chris has seen.
+        lod = {0x01: 0x01, 0xFE: 0x0E}.get(lod1, 0xFF) if USE_LP1_LOD else 0xFF
+        out.meshes.append(dict(mask=mask, vcount=cnt, packed=(me["group"] & 0xFFF) | (mat << 12) | (lod << 24),
                                b8=1, order=order if kind == "lightmap_am" else 0, stride=stride, prim=3,
                                vstart=first, voff=voffs[key], vfmt=vf, istart=len(out.indices), icount=len(idx),
                                ibase=0, nbox=1, batch=0, imin=first, imax=first + cnt - 1, ptr=0))

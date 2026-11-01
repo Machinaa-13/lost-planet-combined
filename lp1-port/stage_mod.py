@@ -548,6 +548,10 @@ def main():
         cube = noreflect_cube_tex(cube)
         cube_src = (cube_src or "") + " (faces black, SH kept: no environment reflection, as LP1 without _CM)"
     write(os.path.join(root, black_cm + ".tex"), cube)
+    # A/B (job 06): the borrowed area's cube as it is, for redirect_env_full_cubereflect_<stage>.txt (env_mod.py)
+    write(os.path.join(root, black_cm + "_reflect.tex"), area_cube_tex(scr2)[0])
+    man["cube"] = black_cm
+    man["files"].append(black_cm + "_reflect.tex")
     man["neutral_cube_from"] = cube_src
     man["files"] += [flat_nm + ".tex", black_mm + ".tex", black_cm + ".tex"]
     all_tex, model_paths, sky_path, scenery_sky = [], [], None, []

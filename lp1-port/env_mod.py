@@ -1,7 +1,7 @@
 """LP1 stage environment (fog, sun, ambient, shadow direction, weather) -> LP2 area schedulers (track B, job 05).
 Python 3 stdlib only.
 
-python env_mod.py [--stage s112] [--area aArea_1_08] [--out <game>\\nativePC\\lpc] [--light-scale 1.0] [--keep-weather]
+python env_mod.py [--stage s112] [--area aArea_1_08] [--out <game>\\nativePC\\lpc] [--light-scale 1.5] [--keep-weather]
 
 Where the settings live
   LP1 (LostPlanetDX10.exe, cStageBase): per mission and *area* (stage & 0xFF0, so s112 uses s110's) two SDL v9
@@ -187,9 +187,13 @@ def lp1_env(stage, frame=None):
     suns = [O[k] for k in O if k.startswith("InfiniteLight")]
     dif = lambda s: val(s["mDiffuseFactor"])[0] if "mDiffuseFactor" in s else 1.0
     sun = pick(suns, lambda s: lum(s) * dif(s), masks=(0x2000,))                # the strongest diffuse object sun
-    out["sun"] = dict(color=list(val(sun["mColor"])), dir=list(val(sun["mDir"])),
-                      diffuse=val(sun["mDiffuseFactor"])[0] if "mDiffuseFactor" in sun else 1.0,
-                      group=val(sun["mGroup"])[0])
+    # LP2 has one object sun; LP1 lights objects with every 0x2000 sun (s104: a 10.0 x 0.05 one plus a 0.33-0.68 x 1.0
+    # one). Its colour = the sum of their diffuse parts (colour x mDiffuseFactor), direction from the strongest,
+    # diffuse factor 1. (Second s104 look, job 06: the strongest one alone left LP2's objects too dark.)
+    objs = [s for s in suns if val(s["mGroup"])[0] & 0x2000] or [sun]
+    tot = [sum(val(s["mColor"])[i] * dif(s) for s in objs) for i in range(3)]
+    out["sun"] = dict(color=tot + [0.0], dir=list(val(sun["mDir"])), diffuse=1.0, group=val(sun["mGroup"])[0],
+                      summed=len(objs))
     sh = O.get("Shadow")
     if sh:
         out["shadow"] = dict(dir=list(val(sh["mInfiniteLightDir"])), view_distance=val(sh["mShadowViewDistance"])[0])
@@ -469,7 +473,9 @@ def main():
     ap.add_argument("--area", default="aArea_1_08")
     ap.add_argument("--out", default=GAME_LPC)
     ap.add_argument("--frame", type=int, default=None, help="LP1 env frame (default: 60 x FILETR SET2 of the start zone)")
-    ap.add_argument("--light-scale", type=float, default=1.0)
+    # object light gain (sun + hemisphere; job 06): 1.5 puts s104's objects back at the brightness they had before the
+    # light-pick fix and keeps every stage under LP2's own 1-08 object light (sun 3.2-4.5)
+    ap.add_argument("--light-scale", type=float, default=1.5)
     ap.add_argument("--no-point-lights", action="store_true", help="leave LP1's point lights out (job 06 adds them)")
     ap.add_argument("--weather", choices=("auto", "keep", "off"), default="auto",
                     help="LP2's weather emitters: auto = as LP1's scene-box zone at the start position")
@@ -539,6 +545,14 @@ def main():
         head = "# = redirect_visible%s.txt + redirect_env%s.txt (no walk table: LP1 scenery + environment only)" % (sfx, sfx)
         stage_mod.write(os.path.join(a.out, "redirect_env_vis%s.txt" % sfx), ("\r\n".join([head] + vl + lines) + "\r\n").encode())
         rep["files"].append("lpc\\redirect_env_vis%s.txt" % sfx)
+    # A/B variant (job 06): the scenery's cube with the borrowed area's faces (environment reflection back on)
+    man_p = os.path.join(a.out, a.stage, "manifest_mod.json")
+    cube = json.load(open(man_p)).get("cube") if os.path.exists(man_p) else None
+    if cube and os.path.exists(os.path.join(os.path.dirname(a.out), cube + "_reflect.tex")):
+        cl = lines + ["# A/B: scenery cube with the borrowed area's faces (environment reflection on, as before job 06's fix)",
+                      "rTexture\t%s\t%s_reflect" % (cube, cube)]
+        stage_mod.write(os.path.join(a.out, "redirect_env_cubereflect%s.txt" % sfx), ("\r\n".join(cl) + "\r\n").encode())
+        variants.append(("redirect_env_cubereflect%s.txt" % sfx, cl))
     # ready-made combined tables. The scene-scoping DLL (job 06) uses the FIRST line whose scope matches a key, so
     # every key is written once, highest priority first: our env lines (and the no-sky Scr line), then the current
     # redirect_visible_<stage>.txt, then the walk table (which embeds an older copy of redirect_visible).
