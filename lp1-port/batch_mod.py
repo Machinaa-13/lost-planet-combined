@@ -64,6 +64,16 @@ def full_table(stage):
     return "redirect_env_full.txt" if stage == "s112" else "redirect_env_full_%s.txt" % stage
 
 
+def stage_tables(st):
+    """The table column of a stage's stages.txt line: the full table, plus Echo's LP1 sound table
+    (lpc\\redirect_sound_<stage>.txt, LP1 music) when it exists, separated by ';' (job 06)."""
+    tabs = ["lpc\\" + full_table(st)]
+    snd = "redirect_sound_%s.txt" % st
+    if os.path.exists(os.path.join(LPC, snd)):
+        tabs.append("lpc\\" + snd)
+    return ";".join(tabs)
+
+
 def write_stage_list():
     lines = ["LP2 - Prologue (no LP1 content)\t\tLP2's own prologue, no redirects"]
     seen = set()
@@ -76,11 +86,11 @@ def write_stage_list():
             title = MISSION_TITLES.get(mnum)
             label = "LP1 - %s%s - part %d%s (%s)" % (mis, ": " + title if title else "", part,
                                                       " - " + PLACES[st] if st in PLACES else "", st)
-            lines.append("%s\tlpc\\%s\tLP1 %s on LP2's aArea_1_08: walk + scenery + environment" % (label, full_table(st), st))
+            lines.append("%s\t%s\tLP1 %s on LP2's aArea_1_08: walk + scenery + environment" % (label, stage_tables(st), st))
     extra = sorted(os.path.basename(p)[:-4] for p in __import__("glob").glob(os.path.join(SRC1, "s[0-9]*.arc")))
     for st in extra:
         if st not in seen and os.path.exists(os.path.join(LPC, full_table(st))):
-            lines.append("LP1 - extra - %s (%s)\tlpc\\%s\tnot in the campaign flow table" % (PLACES.get(st, "stage"), st, full_table(st)))
+            lines.append("LP1 - extra - %s (%s)\t%s\tnot in the campaign flow table" % (PLACES.get(st, "stage"), st, stage_tables(st)))
     tmp = os.path.join(LPC, "stages.txt.tmp")
     with open(tmp, "wb") as f:
         f.write(("\r\n".join(lines) + "\r\n").encode("utf-8"))

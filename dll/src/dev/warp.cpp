@@ -156,9 +156,10 @@ bool CallRequestArea(BYTE* planetArea, int ep, int ch) {
 // ---------------------------------------------------------------- game thread
 // Point the LP1 redirect at the level's tables (LP2 targets: none) and remember it in LPC.ini, so a restart and the
 // screenshot names (shot.cpp) agree with what is loaded.
+bool SameTables(const std::string& x, const std::string& y);  // below: same table set, file names compared
 bool ApplyTables(const WarpLevel& l) {
     std::string want = IsLp1Area(l) ? l.table : std::string();
-    if (Lp1CurrentTable() != want && !Lp1SetTable(want)) return false;
+    if (!SameTables(Lp1CurrentTable(), want) && !Lp1SetTable(want)) return false;  // every ";"-separated table, extras added by lp1_redirect
     WritePrivateProfileStringW(L"LP1Test", L"Redirect", Wide(want).c_str(), (g_gameDir + L"\\LPC.ini").c_str());
     return true;
 }
@@ -320,6 +321,27 @@ std::string FileOf(const std::string& t) {
     return s == std::string::npos ? t : t.substr(s + 1);
 }
 
+// A table set as in stages.txt / [LP1Test] Redirect ("lpc\\a.txt;lpc\\b.txt": since 2026-11-01 a stage can carry its
+// scenery table plus its LP1 sound table) as lower-case file names, in order.
+std::vector<std::string> Files(const std::string& tables) {
+    std::vector<std::string> out;
+    for (size_t a = 0; a <= tables.size();) {
+        size_t b = tables.find(';', a);
+        if (b == std::string::npos) b = tables.size();
+        std::string t = tables.substr(a, b - a);
+        while (!t.empty() && (t.back() == ' ' || t.back() == '\t')) t.pop_back();
+        while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.erase(t.begin());
+        if (!t.empty()) {
+            t = FileOf(t);
+            for (auto& c : t) c = (char)tolower((unsigned char)c);
+            out.push_back(t);
+        }
+        a = b + 1;
+    }
+    return out;
+}
+bool SameTables(const std::string& x, const std::string& y) { return Files(x) == Files(y); }
+
 int StageFrom(const std::string& label, const std::string& file) {  // "(s104)" in the label, else "_s104.txt"
     size_t p = label.find("(s");
     if (p != std::string::npos && p + 5 < label.size() && isdigit((unsigned char)label[p + 2])) return atoi(label.c_str() + p + 2);
@@ -351,13 +373,16 @@ void Build() {
             size_t t1 = s.find('\t'), t2 = t1 == std::string::npos ? t1 : s.find('\t', t1 + 1);
             WarpLevel l;
             l.label = s.substr(0, t1);
-            std::string file = t1 == std::string::npos ? "" : FileOf(s.substr(t1 + 1, t2 == std::string::npos ? std::string::npos : t2 - t1 - 1));
+            // the table column may hold several tables ("lpc\a.txt;lpc\b.txt"): keep them all, in order (first match wins)
+            std::vector<std::string> set = Files(t1 == std::string::npos ? "" : s.substr(t1 + 1, t2 == std::string::npos ? std::string::npos : t2 - t1 - 1));
             l.what = t2 == std::string::npos ? "" : s.substr(t2 + 1);
-            if (!file.empty()) {
-                if (!exists(file)) continue;
-                l.table = "lpc\\" + file;
-                l.lp1Stage = StageFrom(l.label, file);
+            bool missing = false;
+            for (auto& f : set) {
+                if (!exists(f)) { missing = true; Log("warp: stages.txt: %s: table %s not found, row skipped", l.label.c_str(), f.c_str()); }
+                l.table += (l.table.empty() ? "lpc\\" : ";lpc\\") + f;
             }
+            if (missing) continue;
+            if (!set.empty()) l.lp1Stage = StageFrom(l.label, set[0]);
             g_levels.push_back(l);
         }
         fclose(f);
@@ -390,7 +415,8 @@ void Build() {
     g_levelsTests = g_levels;
     for (auto& f : files) {
         bool known = false;
-        for (auto& l : g_levels) known |= !_stricmp(FileOf(l.table).c_str(), f.c_str());
+        for (auto& l : g_levels)
+            for (auto& x : Files(l.table)) known |= !_stricmp(x.c_str(), f.c_str());
         if (known) continue;
         WarpLevel l;
         l.label = "test: " + f;
@@ -420,9 +446,9 @@ void Preselect(const std::vector<WarpLevel>& list) {
     bool haveLast = g_haveLast;
     WarpLevel last = g_last;
     LeaveCriticalSection(&g_lock);
-    std::string cur = Lower(FileOf(Lp1CurrentTable()));
+    std::string cur = Lp1CurrentTable();
     for (int i = 0; i < (int)list.size(); i++) {
-        if (haveLast ? (list[i].label == last.label) : (!cur.empty() && Lower(FileOf(list[i].table)) == cur)) { g_pick = i; break; }
+        if (haveLast ? (list[i].label == last.label) : (!cur.empty() && SameTables(list[i].table, cur))) { g_pick = i; break; }
     }
 }
 
@@ -497,9 +523,16 @@ bool WarpToLp1(int stage, std::string* why) {
 }
 
 bool WarpToLp1Table(const std::string& table, std::string* why) {
-    std::string f = Lower(FileOf(table));
+    // a whole set ("lpc\a.txt;lpc\b.txt", e.g. Lp1CurrentTable()) matches the level with exactly that set; a single
+    // file also matches the level whose set contains it (e.g. the scenery table of a stage that also has a sound table)
+    std::vector<std::string> want = Files(table);
+    if (want.empty()) { if (why) *why = "no table given"; return false; }
     for (auto& l : WarpLevels(true))
-        if (!l.table.empty() && Lower(FileOf(l.table)) == f) return WarpTo(l, why);
+        if (!l.table.empty() && Files(l.table) == want) return WarpTo(l, why);
+    if (want.size() == 1)
+        for (auto& l : WarpLevels(true))
+            for (auto& x : Files(l.table))
+                if (x == want[0]) return WarpTo(l, why);
     if (why) *why = "table not found under nativePC\\lpc: " + table;
     return false;
 }

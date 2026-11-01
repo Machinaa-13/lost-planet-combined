@@ -153,3 +153,18 @@ const std::vector<WarpLevel>& WarpLevels(bool withTests = false);
 - **Other menus:** loading from menus other than the title isn't supported. From the title it's the macro (~45 s) until the menus' session set-up is understood.
 - **Cross-episode loads** keep the current session (difficulty, loadout). The area sets up the episode's characters.
 - **Object masks:** the objmask textures are first requested during aLogo (outside `RedirectScene`). Thermal should check that 1-08 requests them again.
+
+## Fix 2026-11-01: multi-table stages
+
+`stages.txt` rows can now carry several tables. Whiteout adds each stage's LP1 sound table, e.g. `lpc\redirect_env_full_s104.txt;lpc\redirect_sound_s104.txt`.
+
+**The bug:** the list builder kept only the last file of the column. So Load now, Reload and the `[LP1Test] Redirect` write-back used the sound table alone, and the scenery was dropped.
+
+**The fix (`warp.cpp`):**
+- A level's `table` is now the whole set, in order: every file must exist, or the row is skipped and logged.
+- That full set goes to `Lp1SetTable`, which already loaded every `;` entry, and to the ini.
+- Table sets are compared by their file-name list (`SameTables`): for preselecting the current level, skipping a needless switch, and in `WarpToLp1Table`.
+- `WarpToLp1Table` takes a whole set (e.g. `Lp1CurrentTable()`), or a single file that is part of a set.
+- `ExtraRedirect` stays separate: `lp1_redirect.cpp` appends it, and it is never written to `Redirect`.
+
+Built, not yet run in game.
