@@ -25,7 +25,7 @@ struct Settings {
     bool quickTurnPad = true;      // QuickTurnController
     float quickTurnTime = 0.f;     // QuickTurnTime: seconds per quick turn, 0 = the game's (5 game frames)
     bool swapWhileMoving = true;   // SwapWhileMoving: keep your momentum through weapon / T-ENG swaps (swapmove.cpp)
-    bool swapUpperBody = false;    // SwapUpperBody: experimental gun swap on the upper body (not working yet)
+    bool swapUpperBody = true;     // SwapUpperBody: gun swap on the upper body while moving (swapmove.cpp v3)
     bool diagnostics = true;       // Diagnostics: time base, sight parameters, measured feel in LPC.log
 };
 extern Settings g_set;

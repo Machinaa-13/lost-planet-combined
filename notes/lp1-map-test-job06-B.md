@@ -407,6 +407,22 @@ Test build (scratch only, `work\scratch\lp1port-B\testout\nativePC\lpc`, s104):
 
 Still to re-tune after the A/B: `--light-scale` 1.5 (it was tuned against the over-bright scenery) and s106's `--lm-gain`.
 
+**Chris's decision after Lumen's A/B (2026-11-01): "just remove filters", lighting unchanged.** Defaults now:
+- `env_mod --filters off|lp2|lp1grade`, default **off**. Every filter in 1-08's Filter scheduler is made neutral:
+  - colour correctors: `mEnable` 0;
+  - tone curves R/G/B and the tone-map adjust curve: identity;
+  - bloom threshold: 1000;
+  - depth of field: blur limits 0.
+  - The tone-mapping operator itself (`uToneMapControl`) stays, because LP2 renders in HDR and needs it for exposure. No LP1 levels are written.
+  - Background: the filter classes have no enable flag of their own (`uFilter` has only `mPass` and `mPriority`), so "off" means neutral values.
+  - `lp2` keeps 1-08's filters as they are; `lp1grade` is the earlier LP1-levels version.
+- `_OM` bake: **off** (`--om` to enable). In the A/B the `om` variants turned s104's cliff nearly black, which LP1 never does.
+- LP1 material constants: **off** (`--lp1-consts`). They were only tested together with `_OM`.
+- Lightmap headroom stays off. The `rt_a901` removal stays on.
+- Check before the rebuild:
+  - A scratch build of s104 against the live files: 366 of 369 files byte-identical (models, textures, baked lightmaps, cube, Scr scheduler, Light scheduler, sky modes, redirect tables). Only `Filter_aArea_1_08.sdl`, `Efc_aArea_1_08.sdl` (rt_a901) and the text `env_report.json` differ. So the lighting is exactly the live build's.
+  - Tool: `j6\difflive.py`.
+
 ## Stage queue (shared: Permafrost = walk side, Whiteout = visible + environment)
 
 Both of us update this table (Permafrost regenerates it from the files with `work\scratch\lp1port-A\make_queue.py`; Whiteout may edit it by hand, the status columns come from the files). All stages borrow **aArea_1_08**. Walk = `redirect_<stage>_walk_keep_notrig_hk_nav.txt` (s112: `redirect_walk_...`); visible = `redirect_visible_<stage>.txt`; full = `redirect_env_full_<stage>.txt`. The three status columns are read from the files, so they stay true whoever runs the script; a note written by hand in the last column is kept unless the walk side has its own remark for that stage.
