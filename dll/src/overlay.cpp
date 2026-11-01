@@ -128,48 +128,24 @@ static std::vector<std::string> RedirectTables() {  // nativePC\lpc\redirect_*.t
     return r;
 }
 
-// Players and AI partners: sGameManager (g 0x018520C0) keeps mpPlayer[16] at +0x28. Each entry's class name comes
-// from its getDTI (vtable slot 4; MtDTI name pointer at +4); its position is uCoord::mPos (+0x30).
-struct UnitRow { char name[48]; float pos[3]; };
-
-static int ReadUnits(UnitRow* rows, int* slots) {
-    int n = 0;
-    __try {
-        BYTE* gm = *(BYTE**)0x018520C0;
-        if (!gm) return 0;
-        for (int i = 0; i < 16; i++) {
-            BYTE* u = *(BYTE**)(gm + 0x28 + 4 * i);
-            if (!u) continue;
-            using GetDTI_t = BYTE*(__fastcall*)(void*, void*);
-            BYTE* dti = ((GetDTI_t)(*(void***)u)[4])(u, nullptr);
-            const char* nm = dti ? *(const char**)(dti + 4) : nullptr;
-            strncpy_s(rows[n].name, nm ? nm : "?", _TRUNCATE);
-            float* p = (float*)(u + 0x30);
-            rows[n].pos[0] = p[0]; rows[n].pos[1] = p[1]; rows[n].pos[2] = p[2];
-            slots[n] = i;
-            n++;
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {}
-    return n;
-}
-
+// Players and AI partners: the party's characters from party.cpp (sPlanetUnit move line PL_CHAR).
+// (sGameManager mpPlayer[16] at +0x28 are per-player records, not characters: wrong source before 2026-10-31.)
 static void UnitsPanel() {
     if (!ImGui::CollapsingHeader("Players and partners", ImGuiTreeNodeFlags_DefaultOpen)) return;
-    UnitRow rows[16];
-    int slots[16];
-    int n = ReadUnits(rows, slots);
+    PartyMember rows[16];
+    int n = PartyRead(rows, 16);
     if (!n) { ImGui::TextDisabled("(none: not in gameplay)"); return; }
     float me[3];
     bool haveMe = DevPosition(me);
     if (ImGui::BeginTable("units", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
-        ImGui::TableSetupColumn("Slot");
+        ImGui::TableSetupColumn("Who");
         ImGui::TableSetupColumn("Unit");
         ImGui::TableSetupColumn("Position (x, y, z)");
         ImGui::TableSetupColumn("Distance");
         ImGui::TableHeadersRow();
         for (int i = 0; i < n; i++) {
             ImGui::TableNextRow();
-            ImGui::TableNextColumn(); ImGui::Text("%d", slots[i]);
+            ImGui::TableNextColumn(); ImGui::TextUnformatted(rows[i].you ? "you" : "partner");
             ImGui::TableNextColumn(); ImGui::TextUnformatted(rows[i].name);
             ImGui::TableNextColumn(); ImGui::Text("%.0f, %.0f, %.0f", rows[i].pos[0], rows[i].pos[1], rows[i].pos[2]);
             ImGui::TableNextColumn();

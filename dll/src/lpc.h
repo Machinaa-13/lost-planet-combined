@@ -57,6 +57,10 @@ void DevSetFly(bool on);
 int DevSpeedLevel();
 void DevSetSpeedLevel(int level);
 bool DevPosition(float out[3]);   // player position from the last camera update; false outside gameplay
+struct PartyMember { char name[32]; float pos[3]; bool you; };
+void PartyInstall();              // party.cpp: [Coop] PartnerCatchUp
+void PartyFrame(void* ctrlCamera);  // called from the camera update hook (rebuild.cpp)
+int PartyRead(PartyMember* out, int max);  // you and the AI partners (sPlanetUnit line PL_CHAR)
 const char* CurrentScene();       // intro.cpp: class name of the current scene
 const char* CurrentArea();        // intro.cpp: same, but aEvent cutscenes keep the scene they play in
 struct IDXGISwapChain;

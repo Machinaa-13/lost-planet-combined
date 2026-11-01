@@ -61,6 +61,7 @@ static Update_t oUpdate;
 static void __fastcall hkUpdate(void* self, void* edx) {
     NoteCamera(self);
     DevFrame(self);
+    PartyFrame(self);
     oUpdate(self, edx);
 }
 
