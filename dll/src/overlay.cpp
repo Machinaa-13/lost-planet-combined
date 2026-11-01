@@ -160,7 +160,10 @@ static void Panel() {
         WritePrivateProfileStringW(L"Camera", L"FOV", v, (g_gameDir + L"\\LPC.ini").c_str());
     }
 
-    ImGui::SeparatorText("LP1 test table (applies on restart)");
+    QuickStartPanel();
+
+    // raw table picker for developers: closed by default, the Quick start stage picker is the normal way
+    if (!ImGui::CollapsingHeader("Advanced: raw LP1 table file (applies on restart)")) { ImGui::End(); return; }
     static std::vector<std::string> tables;
     static char current[MAX_PATH];
     static bool loaded;
@@ -188,7 +191,6 @@ static void Panel() {
         }
         ImGui::EndCombo();
     }
-    QuickStartPanel();
     ImGui::End();
 }
 

@@ -314,19 +314,47 @@ void QuickStartPanel() {
     ImGui::SameLine();
     if (QuickStartActive() && ImGui::Button("Stop")) InterlockedExchange(&g_stopRequest, 1);
 
-    // stage picker: LP1 redirect table (nativePC\lpc\redirect_*.txt) or plain LP2, then restart straight into it
-    static std::vector<std::string> tables;
+    // stage picker: readable names for the playable stages; raw test tables only behind "Show test tables".
+    // Every LP1 stage borrows the prologue area (LPC.ini [LP1Test] RedirectScene=aArea_1_08).
+    struct Stage { std::string label, file, what; };
+    static const Stage kKnown[] = {
+        {"LP2  -  Prologue (no LP1 content)", "", "LP2's own first mission, unchanged."},
+        {"LP1  -  Mission 5, part 1  -  Snowfield (s211)", "redirect_env_full_s211.txt",
+         "Open snowfield with LP1's sky. Walk, scenery, grenades, partner, LP1 fog and light."},
+        {"LP1  -  Mission 5, part 2  -  Ice caves (s112)", "redirect_env_full.txt",
+         "The ice caves from the first LP1 test. Walk, scenery, grenades, partner, LP1 fog and light."},
+        {"LP1  -  Mission 5, part 3  -  Ice cave (s113)", "redirect_env_full_s113.txt",
+         "Second ice cave. Walk, scenery, grenades, partner, LP1 fog and light."},
+    };
+    static std::vector<Stage> stages;
+    static std::vector<std::string> allFiles;
+    static bool showTests = false, built = false, lastShowTests = false;
     static int pick = -1;
-    if (tables.empty()) {
-        tables.push_back("(LP2 only, no LP1 table)");
-        char dir[MAX_PATH];
-        WideCharToMultiByte(CP_UTF8, 0, (g_gameDir + L"\\nativePC\\lpc\\").c_str(), -1, dir, MAX_PATH, nullptr, nullptr);
+    char dir[MAX_PATH];
+    WideCharToMultiByte(CP_UTF8, 0, (g_gameDir + L"\\nativePC\\lpc\\").c_str(), -1, dir, MAX_PATH, nullptr, nullptr);
+    if (!built || showTests != lastShowTests) {
+        stages.clear();
+        allFiles.clear();
         WIN32_FIND_DATAA fd;
         HANDLE h = FindFirstFileA((std::string(dir) + "redirect_*.txt").c_str(), &fd);
         if (h != INVALID_HANDLE_VALUE) {
-            do tables.push_back(fd.cFileName); while (FindNextFileA(h, &fd));
+            do allFiles.push_back(fd.cFileName); while (FindNextFileA(h, &fd));
             FindClose(h);
         }
+        auto exists = [&](const std::string& f) {
+            for (auto& a : allFiles) if (!_stricmp(a.c_str(), f.c_str())) return true;
+            return false;
+        };
+        for (auto& k : kKnown) if (k.file.empty() || exists(k.file)) stages.push_back(k);
+        if (showTests)
+            for (auto& f : allFiles) {
+                bool known = false;
+                for (auto& k : kKnown) if (!_stricmp(k.file.c_str(), f.c_str())) known = true;
+                if (!known) stages.push_back({"test: " + f, f, "Developer test table (see notes\\lp1-map-test*.md)."});
+            }
+        built = true;
+        lastShowTests = showTests;
+        pick = -1;
     }
     if (pick < 0) {  // preselect the current table
         wchar_t w[MAX_PATH];
@@ -335,23 +363,27 @@ void QuickStartPanel() {
         WideCharToMultiByte(CP_UTF8, 0, w, -1, cur, MAX_PATH, nullptr, nullptr);
         const char* base = strrchr(cur, '\\') ? strrchr(cur, '\\') + 1 : cur;
         pick = 0;
-        for (int i = 1; i < (int)tables.size(); i++) if (!_stricmp(tables[i].c_str(), base)) pick = i;
+        for (int i = 0; i < (int)stages.size(); i++) if (!_stricmp(stages[i].file.c_str(), base)) pick = i;
     }
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18);
-    if (ImGui::BeginCombo("Stage", tables[pick].c_str())) {
-        for (int i = 0; i < (int)tables.size(); i++)
-            if (ImGui::Selectable(tables[i].c_str(), i == pick)) pick = i;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 24);
+    if (ImGui::BeginCombo("Stage", stages[pick].label.c_str())) {
+        for (int i = 0; i < (int)stages.size(); i++) {
+            if (ImGui::Selectable(stages[i].label.c_str(), i == pick)) pick = i;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", stages[i].what.c_str());
+        }
         ImGui::EndCombo();
     }
     ImGui::SameLine();
     if (ImGui::Button("Restart into it")) {
         std::wstring red;
-        if (pick > 0) {
+        if (!stages[pick].file.empty()) {
             wchar_t w[MAX_PATH];
-            MultiByteToWideChar(CP_UTF8, 0, tables[pick].c_str(), -1, w, MAX_PATH);
+            MultiByteToWideChar(CP_UTF8, 0, stages[pick].file.c_str(), -1, w, MAX_PATH);
             red = std::wstring(L"lpc\\") + w;
         }
         Restart(red.c_str());
     }
-    ImGui::TextDisabled("LP1 tables load in the prologue area (LPC.ini [LP1Test] RedirectScene). No save is written.");
+    ImGui::TextWrapped("%s", stages[pick].what.c_str());
+    ImGui::Checkbox("Show test tables", &showTests);
+    ImGui::TextDisabled("LP1 stages load in the prologue area. No save is written.");
 }
