@@ -19,6 +19,20 @@ static bool g_keyWas[256];
 
 bool DevEnabled() { return g_enabled; }
 
+// state for the overlay (overlay.cpp); fly requests are applied in DevFrame on the game thread
+static volatile LONG g_flyRequest = -1;  // -1 none, 0 off, 1 on
+static volatile bool g_havePos;
+bool DevFly() { return g_fly; }
+void DevSetFly(bool on) { InterlockedExchange(&g_flyRequest, on ? 1 : 0); }
+int DevSpeedLevel() { return g_speedLevel; }
+void DevSetSpeedLevel(int level) { g_speedLevel = level & 3; }
+bool DevPosition(float out[3]) {
+    if (!g_havePos) return false;
+    if (g_lastPos[0] == 0.f && g_lastPos[1] == 0.f && g_lastPos[2] == 0.f) return false;  // cutscene: no player
+    out[0] = g_lastPos[0]; out[1] = g_lastPos[1]; out[2] = g_lastPos[2];
+    return true;
+}
+
 void DevInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_enabled = GetPrivateProfileIntW(L"Dev", L"Enabled", 0, ini.c_str()) != 0;
@@ -41,13 +55,13 @@ static bool Pressed(int vk) {  // edge: went down since the last frame
 }
 
 void DevFrame(void* ctrlCamera) {
-    if (!g_enabled || !ctrlCamera) return;
+    if (!g_enabled || !ctrlCamera) { g_havePos = false; return; }
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     float dt = g_lastTick.QuadPart ? float(now.QuadPart - g_lastTick.QuadPart) / float(g_freq.QuadPart) : 0.f;
     g_lastTick = now;
     if (dt > 0.1f) dt = 0.1f;
-    bool focus = GameFocused();
+    bool focus = GameFocused() && !OverlayOpen();  // keys belong to the overlay while it is open
     __try {
         auto cam = (BYTE*)ctrlCamera;
         auto model = *(BYTE**)(cam + 0x200);
@@ -55,7 +69,9 @@ void DevFrame(void* ctrlCamera) {
         if (!model) return;
         float* pos = (float*)(model + 0x30);
         float mult = float(1 << g_speedLevel);
-        if (focus && Pressed(VK_F5)) {
+        LONG req = InterlockedExchange(&g_flyRequest, -1);
+        bool toggle = (focus && Pressed(VK_F5)) || (req != -1 && (req == 1) != g_fly);
+        if (toggle) {
             g_fly = !g_fly;
             if (g_fly) { g_flyPos[0] = pos[0]; g_flyPos[1] = pos[1]; g_flyPos[2] = pos[2]; }
             Log("dev: fly %s at (%.0f, %.0f, %.0f)", g_fly ? "on" : "off", pos[0], pos[1], pos[2]);
@@ -99,6 +115,7 @@ void DevFrame(void* ctrlCamera) {
             }
         }
         g_lastModel = model;
+        g_havePos = true;
         g_lastPos[0] = pos[0]; g_lastPos[1] = pos[1]; g_lastPos[2] = pos[2];
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         g_fly = false;

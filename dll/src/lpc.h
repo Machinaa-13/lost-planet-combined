@@ -49,3 +49,13 @@ void LogGameState();  // called a few seconds after start from a worker thread
 void DevInstall();    // LPC.ini [Dev] Enabled=1: F5 fly, F6 speed (dev.cpp)
 bool DevEnabled();
 void DevFrame(void* ctrlCamera);  // called from the camera update hook (rebuild.cpp)
+bool DevFly();
+void DevSetFly(bool on);
+int DevSpeedLevel();
+void DevSetSpeedLevel(int level);
+bool DevPosition(float out[3]);   // player position from the last camera update; false outside gameplay
+const char* CurrentScene();       // intro.cpp: class name of the current scene
+struct IDXGISwapChain;
+void OverlayAttach(IDXGISwapChain* sc);  // overlay.cpp: F1 developer overlay, hooked on Present
+void OverlayWrapDirectInput(void* di);   // overlay.cpp: learns the game's mouse/keyboard devices
+bool OverlayOpen();

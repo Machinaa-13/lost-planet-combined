@@ -184,6 +184,7 @@ static HRESULT WINAPI hkD3D11CreateDeviceAndSwapChain(IDXGIAdapter* ad, D3D_DRIV
     Log("D3D11CreateDeviceAndSwapChain -> 0x%08lX feature level 0x%X", hr, got ? (int)*got : 0);
     if (SUCCEEDED(hr) && sc && *sc) {
         HookSwapChain(*sc);
+        OverlayAttach(*sc);
         IDXGIFactory* f = nullptr;
         if (SUCCEEDED((*sc)->GetParent(__uuidof(IDXGIFactory), (void**)&f)) && f) {
             if (g_cfg.mode != DisplayMode::Fullscreen)

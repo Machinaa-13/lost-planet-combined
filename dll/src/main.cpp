@@ -21,7 +21,9 @@ static FARPROC Real(const char* name) {
 extern "C" HRESULT WINAPI LPC_DirectInput8Create(HINSTANCE inst, DWORD ver, REFIID riid, LPVOID* out, LPUNKNOWN outer) {
     using Fn = HRESULT(WINAPI*)(HINSTANCE, DWORD, REFIID, LPVOID*, LPUNKNOWN);
     auto f = (Fn)Real("DirectInput8Create");
-    return f ? f(inst, ver, riid, out, outer) : E_FAIL;
+    HRESULT hr = f ? f(inst, ver, riid, out, outer) : E_FAIL;
+    if (SUCCEEDED(hr) && out && *out) OverlayWrapDirectInput(*out);
+    return hr;
 }
 extern "C" HRESULT WINAPI LPC_DllCanUnloadNow() {
     auto f = (HRESULT(WINAPI*)())Real("DllCanUnloadNow");

@@ -18,8 +18,12 @@ static const char* DtiName(BYTE* dti) {
     __try { return dti ? *(const char**)(dti + 4) : "(null)"; } __except (EXCEPTION_EXECUTE_HANDLER) { return "?"; }
 }
 
+static char g_scene[64] = "(start-up)";
+const char* CurrentScene() { return g_scene; }
+
 static void __fastcall hkChangeScene(void* self, void* edx, BYTE* dti) {
     Log("scene: %s", DtiName(dti));
+    if (const char* n = DtiName(dti)) strncpy_s(g_scene, n, _TRUNCATE);
     oChangeScene(self, edx, dti);
 }
 

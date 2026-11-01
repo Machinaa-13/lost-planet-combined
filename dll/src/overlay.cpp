@@ -1,0 +1,298 @@
+// Developer overlay (Dear ImGui), drawn on top of everything in IDXGISwapChain::Present. F1 opens / closes it.
+// Input: LP2 reads keyboard and mouse through DirectInput 8 (we are its dinput8.dll proxy), so the overlay takes
+// the mouse from there too: IDirectInput8::CreateDevice is hooked to learn which device is the mouse and which the
+// keyboard, and IDirectInputDevice8::GetDeviceState / GetDeviceData are hooked on their vtables. While the overlay
+// is open the game gets empty input (no movement, no buttons, no keys) and the mouse moves our own cursor instead.
+// No Win32 window-message input: Present may run on another thread than the window, and ImGui is single-threaded,
+// so everything ImGui sees is gathered in atomics here and handed over at the start of each overlay frame.
+#include "lpc.h"
+#define DIRECTINPUT_VERSION 0x0800
+#include <dinput.h>
+#include <d3d11.h>
+#include <dxgi.h>
+#include <atomic>
+#include <string>
+#include <vector>
+#include "imgui.h"
+#include "imgui_impl_dx11.h"
+
+static std::atomic<bool> g_open;
+static std::atomic<long> g_mouseDx, g_mouseDy, g_wheel;   // DirectInput deltas since the last overlay frame
+static std::atomic<unsigned> g_buttons;                    // DirectInput buttons (bit 0 = left, 1 = right)
+
+bool OverlayOpen() { return g_open.load(); }
+
+// ---------------------------------------------------------------- DirectInput
+static void* g_mouseDev;     // IDirectInputDevice8 the game created for GUID_SysMouse
+static void* g_keyboardDev;  // and for GUID_SysKeyboard
+
+using GetDeviceState_t = HRESULT(STDMETHODCALLTYPE*)(void*, DWORD, LPVOID);
+using GetDeviceData_t = HRESULT(STDMETHODCALLTYPE*)(void*, DWORD, LPDIDEVICEOBJECTDATA, LPDWORD, DWORD);
+using CreateDevice_t = HRESULT(STDMETHODCALLTYPE*)(void*, REFGUID, void**, LPUNKNOWN);
+static GetDeviceState_t oGetDeviceState;
+static GetDeviceData_t oGetDeviceData;
+static CreateDevice_t oCreateDevice;
+
+static HRESULT STDMETHODCALLTYPE hkGetDeviceState(void* dev, DWORD size, LPVOID data) {
+    HRESULT hr = oGetDeviceState(dev, size, data);
+    if (FAILED(hr) || !data || !g_open) return hr;
+    if (dev == g_mouseDev && (size == sizeof(DIMOUSESTATE) || size == sizeof(DIMOUSESTATE2))) {
+        auto* m = (DIMOUSESTATE*)data;
+        g_mouseDx += m->lX; g_mouseDy += m->lY; g_wheel += m->lZ;
+        g_buttons = (m->rgbButtons[0] & 0x80 ? 1u : 0u) | (m->rgbButtons[1] & 0x80 ? 2u : 0u);
+    }
+    memset(data, 0, size);  // the game sees no input while the overlay is open
+    return hr;
+}
+
+static HRESULT STDMETHODCALLTYPE hkGetDeviceData(void* dev, DWORD size, LPDIDEVICEOBJECTDATA od, LPDWORD inout, DWORD flags) {
+    HRESULT hr = oGetDeviceData(dev, size, od, inout, flags);
+    if (FAILED(hr) || !inout || !g_open) return hr;
+    if (dev == g_mouseDev && od) {
+        for (DWORD i = 0; i < *inout; i++) {
+            auto* e = (DIDEVICEOBJECTDATA*)((BYTE*)od + i * size);
+            switch (e->dwOfs) {
+                case DIMOFS_X: g_mouseDx += (LONG)e->dwData; break;
+                case DIMOFS_Y: g_mouseDy += (LONG)e->dwData; break;
+                case DIMOFS_Z: g_wheel += (LONG)e->dwData; break;
+                case DIMOFS_BUTTON0: g_buttons = (g_buttons & ~1u) | (e->dwData & 0x80 ? 1u : 0u); break;
+                case DIMOFS_BUTTON1: g_buttons = (g_buttons & ~2u) | (e->dwData & 0x80 ? 2u : 0u); break;
+            }
+        }
+    }
+    *inout = 0;  // events are consumed by the overlay, the game gets none
+    return hr;
+}
+
+static void HookDeviceVtable(void* dev) {
+    void** vt = *(void***)dev;
+    static void* hooked[4];  // ANSI and wide device vtables may differ
+    for (void* h : hooked) if (h == vt) return;
+    for (auto& h : hooked) if (!h) { h = vt; break; }
+    if (!oGetDeviceState) {
+        HookCode(vt[9], (void*)hkGetDeviceState, (void**)&oGetDeviceState, "IDirectInputDevice8::GetDeviceState");
+        HookCode(vt[10], (void*)hkGetDeviceData, (void**)&oGetDeviceData, "IDirectInputDevice8::GetDeviceData");
+    }
+}
+
+static HRESULT STDMETHODCALLTYPE hkCreateDevice(void* di, REFGUID g, void** out, LPUNKNOWN outer) {
+    HRESULT hr = oCreateDevice(di, g, out, outer);
+    if (SUCCEEDED(hr) && out && *out) {
+        if (IsEqualGUID(g, GUID_SysMouse)) g_mouseDev = *out;
+        else if (IsEqualGUID(g, GUID_SysKeyboard)) g_keyboardDev = *out;
+        else return hr;
+        Log("overlay: DirectInput %s device %p", g_mouseDev == *out ? "mouse" : "keyboard", *out);
+        HookDeviceVtable(*out);
+    }
+    return hr;
+}
+
+void OverlayWrapDirectInput(void* di) {  // called by our DirectInput8Create export with the new IDirectInput8
+    if (!di || oCreateDevice) return;
+    void** vt = *(void***)di;
+    HookCode(vt[3], (void*)hkCreateDevice, (void**)&oCreateDevice, "IDirectInput8::CreateDevice");
+}
+
+// ---------------------------------------------------------------- Present
+using Present_t = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
+static Present_t oPresent;
+static ID3D11Device* g_dev;
+static ID3D11DeviceContext* g_ctx;
+static bool g_ready;
+static bool g_f1Was;
+static float g_cursor[2];
+static LARGE_INTEGER g_freq, g_last;
+
+static bool GameFocused() {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    return pid == GetCurrentProcessId();
+}
+
+static std::vector<std::string> RedirectTables() {  // nativePC\lpc\redirect_*.txt
+    std::vector<std::string> r;
+    WIN32_FIND_DATAA fd;
+    std::string dir;
+    {
+        char buf[MAX_PATH];
+        WideCharToMultiByte(CP_UTF8, 0, g_gameDir.c_str(), -1, buf, MAX_PATH, nullptr, nullptr);
+        dir = std::string(buf) + "\\nativePC\\lpc\\";
+    }
+    HANDLE h = FindFirstFileA((dir + "redirect_*.txt").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return r;
+    do r.push_back(fd.cFileName); while (FindNextFileA(h, &fd));
+    FindClose(h);
+    return r;
+}
+
+static void Panel() {
+    ImGuiIO& io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(ImVec2(40, 40), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(560, 0), ImGuiCond_FirstUseEver);
+    ImGui::Begin("Lost Planet Combined - developer (F1)");
+
+    float pos[3];
+    ImGui::Text("%.0f fps   scene: %s", io.Framerate, CurrentScene());
+    if (DevPosition(pos)) ImGui::Text("position  x %.0f   y %.0f   z %.0f", pos[0], pos[1], pos[2]);
+    else ImGui::TextDisabled("position  (not in gameplay)");
+
+    ImGui::SeparatorText("Movement");
+    bool fly = DevFly();
+    if (ImGui::Checkbox("Fly (F5)", &fly)) DevSetFly(fly);
+    ImGui::SameLine();
+    ImGui::TextDisabled("W/S/A/D, Space up, Ctrl down, Shift x4");
+    int level = DevSpeedLevel();
+    ImGui::Text("Speed (F6)");
+    for (int i = 0; i < 4; i++) {
+        ImGui::SameLine();
+        char label[8];
+        sprintf_s(label, "x%d", 1 << i);
+        if (ImGui::RadioButton(label, level == i)) DevSetSpeedLevel(i);
+    }
+
+    ImGui::SeparatorText("Camera");
+    ImGui::SliderFloat("FOV", &g_cfg.fov, 0.f, 110.f, g_cfg.fov <= 0.f ? "game default" : "%.0f");
+    if (ImGui::Button("Save FOV to LPC.ini")) {
+        wchar_t v[32];
+        swprintf_s(v, L"%.0f", g_cfg.fov);
+        WritePrivateProfileStringW(L"Camera", L"FOV", v, (g_gameDir + L"\\LPC.ini").c_str());
+    }
+
+    ImGui::SeparatorText("LP1 test table (applies on restart)");
+    static std::vector<std::string> tables;
+    static char current[MAX_PATH];
+    static bool loaded;
+    if (!loaded) {
+        tables = RedirectTables();
+        wchar_t w[MAX_PATH];
+        GetPrivateProfileStringW(L"LP1Test", L"Redirect", L"", w, MAX_PATH, (g_gameDir + L"\\LPC.ini").c_str());
+        WideCharToMultiByte(CP_UTF8, 0, w, -1, current, MAX_PATH, nullptr, nullptr);
+        loaded = true;
+    }
+    const char* shown = strrchr(current, '\\') ? strrchr(current, '\\') + 1 : (current[0] ? current : "(off)");
+    if (ImGui::BeginCombo("Redirect", shown)) {
+        if (ImGui::Selectable("(off)", !current[0])) {
+            current[0] = 0;
+            WritePrivateProfileStringW(L"LP1Test", L"Redirect", L"", (g_gameDir + L"\\LPC.ini").c_str());
+        }
+        for (auto& t : tables) {
+            if (ImGui::Selectable(t.c_str(), t == shown)) {
+                sprintf_s(current, "lpc\\%s", t.c_str());
+                wchar_t w[MAX_PATH];
+                MultiByteToWideChar(CP_UTF8, 0, current, -1, w, MAX_PATH);
+                WritePrivateProfileStringW(L"LP1Test", L"Redirect", w, (g_gameDir + L"\\LPC.ini").c_str());
+                Log("overlay: LP1 table set to %s (restart to apply)", current);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::End();
+}
+
+static void Frame(IDXGISwapChain* sc) {
+    if (!g_ready) {
+        if (FAILED(sc->GetDevice(__uuidof(ID3D11Device), (void**)&g_dev)) || !g_dev) return;
+        g_dev->GetImmediateContext(&g_ctx);
+        IMGUI_CHECKVERSION();
+        ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;  // window positions are not saved
+        io.BackendFlags |= ImGuiBackendFlags_HasMouseCursors;
+        DXGI_SWAP_CHAIN_DESC d;
+        sc->GetDesc(&d);
+        float scale = d.BufferDesc.Height >= 1080 ? d.BufferDesc.Height / 1080.f : 1.f;
+        ImFontConfig fc;
+        fc.SizePixels = 15.f * scale;
+        io.Fonts->AddFontDefault(&fc);
+        ImGui::StyleColorsDark();
+        ImGui::GetStyle().ScaleAllSizes(scale);
+        ImVec4* c = ImGui::GetStyle().Colors;  // Lost Planet colours: thermal-energy orange accents on dark steel
+        ImVec4 orange(1.0f, 0.48f, 0.10f, 1.0f), orangeDim(1.0f, 0.48f, 0.10f, 0.55f);
+        c[ImGuiCol_WindowBg] = ImVec4(0.06f, 0.08f, 0.10f, 0.92f);
+        c[ImGuiCol_TitleBgActive] = c[ImGuiCol_TitleBg] = ImVec4(0.10f, 0.13f, 0.16f, 1.0f);
+        c[ImGuiCol_CheckMark] = c[ImGuiCol_SliderGrabActive] = orange;
+        c[ImGuiCol_SliderGrab] = orangeDim;
+        c[ImGuiCol_Button] = c[ImGuiCol_Header] = c[ImGuiCol_FrameBgActive] = ImVec4(1.0f, 0.48f, 0.10f, 0.25f);
+        c[ImGuiCol_ButtonHovered] = c[ImGuiCol_HeaderHovered] = orangeDim;
+        c[ImGuiCol_ButtonActive] = c[ImGuiCol_HeaderActive] = orange;
+        c[ImGuiCol_SeparatorHovered] = c[ImGuiCol_SeparatorActive] = orange;
+        ImGui_ImplDX11_Init(g_dev, g_ctx);
+        g_cursor[0] = d.BufferDesc.Width / 2.f;
+        g_cursor[1] = d.BufferDesc.Height / 2.f;
+        QueryPerformanceFrequency(&g_freq);
+        QueryPerformanceCounter(&g_last);
+        g_ready = true;
+        Log("overlay: ready (%ux%u, UI scale %.2f)", d.BufferDesc.Width, d.BufferDesc.Height, scale);
+    }
+
+    bool f1 = GameFocused() && (GetAsyncKeyState(VK_F1) & 0x8000);
+    if (f1 && !g_f1Was) {
+        g_open = !g_open;
+        g_mouseDx = g_mouseDy = g_wheel = 0;
+        g_buttons = 0;
+        Log("overlay: %s", g_open ? "open" : "closed");
+    }
+    g_f1Was = f1;
+    if (!g_open) return;
+
+    ImGuiIO& io = ImGui::GetIO();
+    DXGI_SWAP_CHAIN_DESC d;
+    sc->GetDesc(&d);
+    io.DisplaySize = ImVec2((float)d.BufferDesc.Width, (float)d.BufferDesc.Height);
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    io.DeltaTime = (float)(now.QuadPart - g_last.QuadPart) / g_freq.QuadPart;
+    if (io.DeltaTime <= 0.f) io.DeltaTime = 1.f / 60.f;
+    g_last = now;
+
+    g_cursor[0] += (float)g_mouseDx.exchange(0);
+    g_cursor[1] += (float)g_mouseDy.exchange(0);
+    if (g_cursor[0] < 0) g_cursor[0] = 0;
+    if (g_cursor[1] < 0) g_cursor[1] = 0;
+    if (g_cursor[0] > io.DisplaySize.x - 1) g_cursor[0] = io.DisplaySize.x - 1;
+    if (g_cursor[1] > io.DisplaySize.y - 1) g_cursor[1] = io.DisplaySize.y - 1;
+    io.AddMousePosEvent(g_cursor[0], g_cursor[1]);
+    unsigned b = g_buttons;
+    io.AddMouseButtonEvent(0, (b & 1) != 0);
+    io.AddMouseButtonEvent(1, (b & 2) != 0);
+    long w = g_wheel.exchange(0);
+    if (w) io.AddMouseWheelEvent(0.f, w / 120.f);
+    io.MouseDrawCursor = true;
+
+    ImGui_ImplDX11_NewFrame();
+    ImGui::NewFrame();
+    Panel();
+    ImGui::Render();
+
+    ID3D11Texture2D* back = nullptr;
+    if (FAILED(sc->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&back)) || !back) return;
+    ID3D11RenderTargetView* rtv = nullptr;
+    g_dev->CreateRenderTargetView(back, nullptr, &rtv);
+    back->Release();
+    if (!rtv) return;
+    ID3D11RenderTargetView* oldRtv[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
+    ID3D11DepthStencilView* oldDsv = nullptr;
+    g_ctx->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, oldRtv, &oldDsv);
+    g_ctx->OMSetRenderTargets(1, &rtv, nullptr);
+    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+    g_ctx->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, oldRtv, oldDsv);
+    for (auto* r : oldRtv) if (r) r->Release();
+    if (oldDsv) oldDsv->Release();
+    rtv->Release();
+}
+
+static HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* sc, UINT sync, UINT flags) {
+    static bool failed;
+    if (!failed && !(flags & DXGI_PRESENT_TEST)) {
+        __try { Frame(sc); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { failed = true; g_open = false; Log("overlay: disabled after an exception"); }
+    }
+    return oPresent(sc, sync, flags);
+}
+
+void OverlayAttach(IDXGISwapChain* sc) {  // called once the game's swap chain exists (window.cpp)
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    if (!GetPrivateProfileIntW(L"Dev", L"Overlay", 1, ini.c_str())) return;
+    void** vt = *(void***)sc;
+    HookCode(vt[8], (void*)hkPresent, (void**)&oPresent, "IDXGISwapChain::Present (overlay)");
+}
