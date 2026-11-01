@@ -15,6 +15,7 @@
 #include <vector>
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
+#include "dev/quickstart.h"
 
 static std::atomic<bool> g_open;
 static std::atomic<long> g_mouseDx, g_mouseDy, g_wheel;   // DirectInput deltas since the last overlay frame
@@ -35,6 +36,7 @@ static CreateDevice_t oCreateDevice;
 
 static HRESULT STDMETHODCALLTYPE hkGetDeviceState(void* dev, DWORD size, LPVOID data) {
     HRESULT hr = oGetDeviceState(dev, size, data);
+    if (SUCCEEDED(hr) && data && dev == g_keyboardDev) QuickStartKeyboard((BYTE*)data, size);
     if (FAILED(hr) || !data || !g_open) return hr;
     if (dev == g_mouseDev && (size == sizeof(DIMOUSESTATE) || size == sizeof(DIMOUSESTATE2))) {
         auto* m = (DIMOUSESTATE*)data;
@@ -186,6 +188,7 @@ static void Panel() {
         }
         ImGui::EndCombo();
     }
+    QuickStartPanel();
     ImGui::End();
 }
 

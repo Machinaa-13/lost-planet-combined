@@ -4,6 +4,7 @@
 #include "lpc.h"
 #include "rebuild/rebuild.h"
 #include "feel/feel.h"
+#include "dev/quickstart.h"
 #include <unknwn.h>
 #include "MinHook.h"
 
@@ -95,6 +96,7 @@ static void Init() {
     Lp1RedirectInstall();
     Lp1HavokInstall();
     IntroInstall();
+    QuickStartInstall();  // LPC.ini [Dev] QuickStart: play the menu path into a level (src/dev)
     FeelInstall();     // mouse/camera feel: raw mouse, locked reticle, blur off, quick-turn (src/feel)
     DevInstall();      // before rb::InstallAll, which hooks the camera update the dev tools run in
     rb::InstallAll();  // rebuilt game functions (LPC.ini [Rebuild])
