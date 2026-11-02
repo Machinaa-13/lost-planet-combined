@@ -15,6 +15,9 @@
 // LPC.ini [Audio] MenuMusic = Random (default: the menu pool of both games) | LP1 | LP2 | All | <track key or name>
 //   | Off (no menu music) | Game (LP2's own title music as before, nothing of ours). Re-read every 2 s at the title.
 // [Audio] MenuMusicToast = 1: "Now playing" corner notice (UiNotify) when a track starts.
+// Safe by default: tracks whose .stq / .sngw is missing are left out (LP2 makes a missing file fatal); LP2's BGM is
+// only dropped while our pool has a playable track; if our first track isn't in a voice within 2 s, FallBack()
+// gives LP2's own menu music back for the session.
 // Entry points: UiInstall -> MusicInstall (ui_main.cpp), MusicGameThread (dev\warp.cpp hkAreaMove).
 #include "ui_internal.h"
 #include <algorithm>
