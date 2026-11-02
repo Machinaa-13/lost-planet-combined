@@ -71,6 +71,7 @@ static StartSwap_t oStartSwap;
 // Not replicated from the brain (both cases): the 0x40010009 notification after attaching (FUN_01002d70; maybe HUD or
 // network sync of the hand weapon: check in co-op) and case 5's think vfunc +0x19C on the old gun.
 static BYTE* g_swapUnit;
+static BYTE* g_think;         // your character's cThink, cached from the brain's calls (hanging swap below)
 static int g_swapPhase;      // 0 none, 1 putting away, 2 drawing
 static bool g_swapTeng;      // the running swap is a T-ENG swap (slot 1)
 static bool g_inAir;         // set while hkActGate lets a swap through without the "free to act" bit (mid-jump)
@@ -117,6 +118,7 @@ static double g_swapEnd;     // when our last swap finished
 static double g_swapLogT;    // last diagnostic line during a swap
 
 static unsigned __fastcall hkStartSwap(BYTE* think, void* edx, BYTE* u, unsigned slot, unsigned from) {
+    if (u == g_model && think) g_think = think;
     // The brain calls this again on the next frame (first test, 2026-11-01: our swap started, then 9 ms later the
     // original ran and put the body into the full-body swap anyway). While ours runs, and briefly after, swallow
     // repeats for the same character instead of letting the original start a second swap.
@@ -253,7 +255,7 @@ static double g_gateLogT;
 
 static double g_gateSeenT;  // last time the brain ran its action step for your character (diagnostics)
 static int __fastcall hkActGate(void* self, void* edx, void* a1, BYTE* think, BYTE* u) {
-    if (u == g_model) g_gateSeenT = Now();
+    if (u == g_model) { g_gateSeenT = Now(); g_think = think; }
     if (!g_set.swapInAir || u != g_model || !think || g_swapPhase) return oActGate(self, edx, a1, think, u);
     uint32_t* ev = (uint32_t*)(u + 0x370);
     if (*ev & kFreeToAct) return oActGate(self, edx, a1, think, u);
@@ -278,6 +280,34 @@ static int __fastcall hkActGate(void* self, void* edx, void* a1, BYTE* think, BY
     g_inAir = false;
     *ev &= ~kFreeToAct;  // the motion system rewrites it next frame anyway
     return r;
+}
+
+// ---- swap while hanging from the grapple (v6, 2026-11-02, Chris: "hanging and swap didn't work")
+// Hanging is action (mode 0, step 0x42). In that state the brain never calls the swap starter (LPC.log: no swap
+// start at all while hanging), so we watch the swap buttons ourselves through the brain's own "pressed" checks
+// (think vfunc +0xD8 gun / +0xDC T-ENG, the same calls FUN_00921f20 makes) and start our upper-body swap. The left
+// arm holds the wire; the swap motions drive the upper body, so the look may need a right-arm-only variant later.
+constexpr uint8_t kHangStep = 0x42;
+static void HangSwapFrame(BYTE* m) {
+    static bool gunWas, tengWas;
+    if (!g_set.swapInAir || !g_think || g_swapPhase || m != g_model || m[0xB78] != 0 || m[0xB79] != kHangStep) {
+        gunWas = tengWas = false;
+        return;
+    }
+    bool gun = false, teng = false;
+    __try {
+        void** vt = *(void***)g_think;
+        gun = ((Pressed_t)vt[0xD8 / 4])(g_think, m) != 0;
+        teng = ((Pressed_t)vt[0xDC / 4])(g_think, m) != 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g_think = nullptr; return; }
+    bool gunEdge = gun && !gunWas, tengEdge = teng && !tengWas;
+    gunWas = gun; tengWas = teng;
+    if (!gunEdge && !tengEdge) return;
+    Log("feel: %s swap pressed while hanging: upper body", tengEdge ? "T-ENG" : "gun");
+    g_inAir = true;
+    if (tengEdge) hkStartSwap(g_think, nullptr, m, 1, 5);
+    else hkStartSwap(g_think, nullptr, m, 0, 7);
+    g_inAir = false;
 }
 
 void SwapMoveInstall() {
@@ -316,6 +346,7 @@ void SwapMoveFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main thr
         if (dt > 0.1f) dt = 0.f;  // hitch or pause: don't extrapolate
         bool swapping = SwapStep(mode, step);
         SwapUpperFrame(m);
+        HangSwapFrame(m);
         if (false && g_set.diagnostics && g_set.swapInAir) {  // which states skip the brain's action step (done: found the hang case)
             static uint16_t lastAct = 0xFFFF;
             uint16_t act = (uint16_t)(mode | step << 8);
