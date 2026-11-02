@@ -245,7 +245,9 @@ using Pressed_t = char(__thiscall*)(BYTE* think, BYTE* unit);
 constexpr uint32_t kFreeToAct = 0x20000000;
 static double g_gateLogT;
 
+static double g_gateSeenT;  // last time the brain ran its action step for your character (diagnostics)
 static int __fastcall hkActGate(void* self, void* edx, void* a1, BYTE* think, BYTE* u) {
+    if (u == g_model) g_gateSeenT = Now();
     if (!g_set.swapInAir || u != g_model || !think || g_swapPhase) return oActGate(self, edx, a1, think, u);
     uint32_t* ev = (uint32_t*)(u + 0x370);
     if (*ev & kFreeToAct) return oActGate(self, edx, a1, think, u);
@@ -258,8 +260,11 @@ static int __fastcall hkActGate(void* self, void* edx, void* a1, BYTE* think, BY
     if (!gun && !teng) return oActGate(self, edx, a1, think, u);
     if (g_set.diagnostics && Now() - g_gateLogT > 0.2) {
         g_gateLogT = Now();
-        Log("feel: %s swap pressed outside the free-to-act window (act %02X%02X, base motion %u f %.1f): upper body",
-            teng && !gun ? "T-ENG" : "gun", u[0xB79], u[0xB78], *(uint16_t*)(Layer(u, 0) + 4), *(float*)(Layer(u, 0) + 0x18));
+        // status words the original checks before the swap calls (any set bit there returns early): +0xCC0 & 0x400080,
+        // +0xCC4 & 0x80, +0xD7C bit 25 (diagnostics for "swap while hanging", 2026-11-02)
+        Log("feel: %s swap pressed outside the free-to-act window (act %02X%02X, base motion %u f %.1f, st %08X %08X %08X):"
+            " upper body", teng && !gun ? "T-ENG" : "gun", u[0xB79], u[0xB78], *(uint16_t*)(Layer(u, 0) + 4),
+            *(float*)(Layer(u, 0) + 0x18), *(uint32_t*)(u + 0xCC0), *(uint32_t*)(u + 0xCC4), *(uint32_t*)(u + 0xD7C));
     }
     *ev |= kFreeToAct;
     g_inAir = true;
@@ -305,6 +310,17 @@ void SwapMoveFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main thr
         if (dt > 0.1f) dt = 0.f;  // hitch or pause: don't extrapolate
         bool swapping = SwapStep(mode, step);
         SwapUpperFrame(m);
+        if (g_set.diagnostics && g_set.swapInAir) {  // which states skip the brain's action step (swaps impossible there)
+            static uint16_t lastAct = 0xFFFF;
+            uint16_t act = (uint16_t)(mode | step << 8);
+            if (t - g_gateSeenT > 0.3 && act != lastAct) {
+                lastAct = act;
+                Log("feel: action step not running for you (act %02X%02X, base motion %u, st %08X): swaps can't start here",
+                    step, mode, *(uint16_t*)(Layer(m, 0) + 4), *(uint32_t*)(m + 0xCC0));
+            } else if (t - g_gateSeenT <= 0.3) {
+                lastAct = 0xFFFF;
+            }
+        }
         if (g_swapPhase && dt > 0.f) {  // our upper-body swap: measure how far you actually go meanwhile
             float dx = p[0] - g_lastPos[0], dz = p[2] - g_lastPos[2];
             g_swapDist += sqrtf(dx * dx + dz * dz);
