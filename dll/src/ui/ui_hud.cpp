@@ -49,7 +49,8 @@ struct HudSettings {
     bool damage = true;       // HudDamage: hit direction arcs
     bool vignette = true;     // HudVignette: red screen edges at low health
     bool colorBlind = false;  // HudColorBlind: Okabe-Ito reticle colours (orange enemy, sky-blue friend, yellow grapple)
-    float idle = 0.35f;       // HudIdleAlpha: strength of an element that has nothing new to say
+    float idle = 0.6f;        // HudIdlePercent: strength of an element that has nothing new to say
+    float opacity = 0.95f;    // HudOpacity 0.5..1: everything the HUD draws
     unsigned keep = 0;        // HudKeep: LP2 movies still drawn (bit per Movie)
     bool debug = false;       // HudDebug: hud-tap.log of every Invoke into the cockpit movies
     bool dropNotices = true;  // HudNotices=0: LP2's notice banners ("Equipped ...") are dropped
@@ -464,8 +465,9 @@ int ReadPartners(const State& st, Partner* out, int max) {
 
 // ---------------------------------------------------------------- drawing helpers
 constexpr ImU32 kRed = IM_COL32(255, 74, 58, 255);
-constexpr ImU32 kShadow = IM_COL32(0, 0, 0, 170);
-constexpr ImU32 kTrack = IM_COL32(232, 240, 248, 46);
+constexpr ImU32 kShadow = IM_COL32(0, 0, 0, 200);
+// bar background: dark, so the filled part reads over bright snow and the track still shows in dark caves
+constexpr ImU32 kTrack = IM_COL32(8, 12, 18, 150);
 
 struct Frame { ImDrawList* dl; float W, H, s, x0, x1, y0, y1, m, t; } F;
 
@@ -475,15 +477,15 @@ float HTextW(const char* txt) { return TextWidth(Font::Small, txt, Px(1.f)); }
 void HText(Font f, ImVec2 p, ImU32 c, const char* txt, float tracking = 0.f, float align = 0.f) {
     float w = TextWidth(f, txt, tracking);
     p.x -= w * align;
-    if (S.contrast || true) {  // soft shadow always (snow is bright); thicker outline in high contrast
+    {  // a dark 1 px outline on every side + a drop shadow: readable over bright snow and in dark caves alike
+       // (HudContrast: 2 px)
         ImU32 sh = Alpha(kShadow, ((c >> IM_COL32_A_SHIFT) & 0xFF) / 255.f);
         float o = S.contrast ? 2.f : 1.f;
-        Text(F.dl, f, ImVec2(p.x + o, p.y + o), sh, txt, tracking);
-        if (S.contrast) {
-            Text(F.dl, f, ImVec2(p.x - o, p.y), sh, txt, tracking);
-            Text(F.dl, f, ImVec2(p.x, p.y - o), sh, txt, tracking);
-            Text(F.dl, f, ImVec2(p.x + o, p.y), sh, txt, tracking);
-        }
+        Text(F.dl, f, ImVec2(p.x - o, p.y), sh, txt, tracking);
+        Text(F.dl, f, ImVec2(p.x + o, p.y), sh, txt, tracking);
+        Text(F.dl, f, ImVec2(p.x, p.y - o), sh, txt, tracking);
+        Text(F.dl, f, ImVec2(p.x, p.y + o), sh, txt, tracking);
+        Text(F.dl, f, ImVec2(p.x + o + 1.f, p.y + o + 1.f), sh, txt, tracking);
     }
     Text(F.dl, f, p, c, txt, tracking);
 }
@@ -572,7 +574,7 @@ void DrawVitals(const State& s, float dt) {
     float hy = ny - Px(10) - hh;
     ImU32 hc = low ? kRed : col::Ice;
     Bar(ImVec2(base.x, hy), w, hh, frac, M.lifeGhost, hc, col::Orange, av * (low ? Pulse(1.5f) : 1.f), s.vs ? 12 : 10);
-    HText(Font::Small, ImVec2(base.x, hy - FontSize(Font::Small) - Px(4)), Alpha(low ? kRed : col::IceDim, av),
+    HText(Font::Small, ImVec2(base.x, hy - FontSize(Font::Small) - Px(4)), Alpha(low ? kRed : col::Ice, av),
           s.vs ? "VITAL SUIT" : "HEALTH", Px(1.5f));
 }
 
@@ -611,7 +613,7 @@ void DrawWeapons(const State& s, float dt) {
             bool low = sl.color == 2;
             HText(Font::Title, ImVec2(x, by - FontSize(Font::Title)), Alpha(low ? kRed : col::Ice, a), num, 0, 1.f);
             HText(Font::Small, ImVec2(x, by - FontSize(Font::Title) - FontSize(Font::Small) - Px(2)),
-                  Alpha(col::IceDim, a), lab[i], Px(1.5f), 1.f);
+                  Alpha(col::Ice, a), lab[i], Px(1.5f), 1.f);
         }
         return;
     }
@@ -645,7 +647,7 @@ void DrawWeapons(const State& s, float dt) {
     const Slot& st = s.right[1];
     if (st.has && st.unit) {
         if (st.count >= 0) sprintf_s(line, "%s  %d", st.name, st.count); else sprintf_s(line, "%s", st.name);
-        HText(Font::Small, ImVec2(rx, ly), Alpha(col::IceDim, a * 0.85f), line, Px(1.f), 1.f);
+        HText(Font::Small, ImVec2(rx, ly), Alpha(col::Ice, a * 0.9f), line, Px(1.f), 1.f);
         ly += FontSize(Font::Small) + Px(2);
     }
     // equipment (LP2's left slots: 1 = the one in use, then the others): grenades, the T-ENG Supplier (shown as
@@ -661,7 +663,7 @@ void DrawWeapons(const State& s, float dt) {
         else sprintf_s(line, "%s", nm);
         bool cur = i == 0;
         ImU32 c = !supplier && g.count == 0 ? kRed : cur ? col::OrangeText : col::IceDim;
-        HText(Font::Small, ImVec2(rx - Px(230), ey), Alpha(c, a * (cur ? 1.f : 0.7f)), line, Px(1.f), 1.f);
+        HText(Font::Small, ImVec2(rx - Px(230), ey), Alpha(c, a * (cur ? 1.f : 0.9f)), line, Px(1.f), 1.f);
         if (cur) F.dl->AddRectFilled(ImVec2(rx - Px(226), ey + Px(3)), ImVec2(rx - Px(223), ey + FontSize(Font::Small) - Px(2)), Alpha(col::Orange, a));
         ey -= FontSize(Font::Small) + Px(3);
     }
@@ -731,7 +733,7 @@ void DrawReticle(const State& s, float dt) {
         } else if (aim == 4) {
             int y = cy + 1 + gap + len + 4;
             box(cx - len - grow, y - grow, cx + 1 + len + grow, y + t + grow, col);
-        } else if (aim == 3) {
+        } else if (aim == 3 && S.colorBlind) {  // grapple: colour alone, the hook mark only for colour-blind play
             int x = cx + gap + 3, y = cy + gap + 3, hl = len + 2;
             box(x - grow, y - grow, x + t + grow, y + hl + grow, col);                 // shank
             box(x - k - grow, y + hl - t - grow, x + t + grow, y + hl + grow, col);    // hook foot
@@ -860,7 +862,7 @@ void DrawPartners(const State& s, float dt, float top) {
         if (p[i].dist < 2000.f) sprintf_s(d, "%.0f m", p[i].dist);
         else strcpy_s(d, "--");  // parked off the map (e.g. riding a scripted transport)
         HText(Font::Small, ImVec2(x, y), Alpha(col::Ice, a), p[i].name, Px(1.f));
-        HText(Font::Small, ImVec2(x + bw, y), Alpha(col::IceDim, a), d, 0, 1.f);
+        HText(Font::Small, ImVec2(x + bw, y), Alpha(col::Ice, a), d, 0, 1.f);
         if (p[i].help) {
             float pa = Pulse(1.5f);
             HText(Font::Small, ImVec2(x + bw + Px(12), y), Alpha(col::Orange, a * pa), p[i].life <= 0 ? "DOWN" : "HELP", Px(1.5f));
@@ -1220,7 +1222,7 @@ void DrawBoss() {
         float v = TapNum(g.val, 0, 100.f) / 100.f;
         float w = Px(620), h = Px(10);
         float x = (F.x0 + F.x1) * 0.5f - w * 0.5f;
-        HText(Font::Small, ImVec2(x, y), col::IceDim, g.label, Px(2.f));
+        HText(Font::Small, ImVec2(x, y), col::Ice, g.label, Px(2.f));
         Bar(ImVec2(x, y + FontSize(Font::Small) + Px(4)), w, h, v, v, col::Orange, col::Orange, 1.f, 20);
         y += FontSize(Font::Small) + h + Px(16);
     }
@@ -1244,7 +1246,9 @@ void HudInstall() {
     S.damage = IniInt(L"UI", L"HudDamage", 1) != 0;
     S.vignette = IniInt(L"UI", L"HudVignette", 1) != 0;
     S.colorBlind = IniInt(L"UI", L"HudColorBlind", 0) != 0;
-    S.idle = IniInt(L"UI", L"HudIdlePercent", 35) / 100.f;
+    S.idle = IniInt(L"UI", L"HudIdlePercent", 60) / 100.f;
+    S.opacity = (float)atof(IniStr(L"UI", L"HudOpacity", "0.95").c_str());
+    if (S.opacity < 0.5f || S.opacity > 1.f) S.opacity = S.opacity < 0.5f ? 0.5f : 1.f;
     S.prompts = IniInt(L"UI", L"HudPrompts", 1) != 0;
     std::string keep = IniStr(L"UI", L"HudKeep", S.prompts ? "radar,online,area3_1,scope,scope2,trainscope,trainradar,goal"
                                                           : "radar,other,online,area3_1,scope,scope2,trainscope,trainradar,goal");
@@ -1311,6 +1315,18 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
     F.y0 = 0.f; F.y1 = H;
     F.m = Px(44);
     F.t += dt;
+    int vtx0 = dl->VtxBuffer.Size;  // HudOpacity: scales the alpha of everything drawn below (see the end)
+    struct OpacityScope {
+        ImDrawList* dl; int from;
+        ~OpacityScope() {
+            if (S.opacity >= 0.999f) return;
+            for (int i = from; i < dl->VtxBuffer.Size; i++) {
+                ImU32& col = dl->VtxBuffer[i].col;
+                ImU32 a = (ImU32)(((col >> IM_COL32_A_SHIFT) & 0xFF) * S.opacity);
+                col = (col & ~IM_COL32_A_MASK) | (a << IM_COL32_A_SHIFT);
+            }
+        }
+    } opacityScope{dl, vtx0};
     DrawSubtitles(dt);  // also in cutscenes, where the player HUD is off
     State s = Read();
     if (!s.valid) return;
