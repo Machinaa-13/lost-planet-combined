@@ -73,6 +73,7 @@ static StartSwap_t oStartSwap;
 static BYTE* g_swapUnit;
 static int g_swapPhase;      // 0 none, 1 putting away, 2 drawing
 static bool g_swapTeng;      // the running swap is a T-ENG swap (slot 1)
+static bool g_inAir;         // set while hkActGate lets a swap through without the "free to act" bit (mid-jump)
 static double g_swapStart;
 
 static void LayerMotion(BYTE* s, int layer, int motion, float start, int flags) {
@@ -127,7 +128,7 @@ static unsigned __fastcall hkStartSwap(BYTE* think, void* edx, BYTE* u, unsigned
         return 1;
     }
     bool teng = slot == 1;  // the original compares the whole argument
-    bool mine = u == g_model && g_carryReady && g_swapPhase == 0 &&
+    bool mine = u == g_model && (g_carryReady || g_inAir) && g_swapPhase == 0 &&
                 (teng ? g_set.swapUpperTeng && (from & 0xFF) == 5 && Wp(u, 5) && !(u[0xD86] & 1) && TengMotionReady()
                       : g_set.swapUpperBody && (slot & 0xFF) == 0 && (from & 0xFF) == 7 && Wp(u, 7));
     if (teng && u == g_model && g_set.diagnostics)
@@ -230,6 +231,44 @@ static void __fastcall hkReq0C0(BYTE* t, void* edx, BYTE* u, int mode, int step)
     oReq0C0(t, edx, u, mode, step);
 }
 
+// ---- swap mid-jump (v5, 2026-11-02, Chris: "could you make swap work mid jump?")
+// FUN_00921f20 (__thiscall, 3 args: ?, the cThink, the unit; RET 0xC) is the brain's "what may I start now" step;
+// it calls the swap starter FUN_0090CA60 (gun: think vfunc +0xD8(unit) pressed -> (0, 7); T-ENG: +0xDC(unit) ->
+// (1, 5)). Before that it returns early unless the base layer's current event bits (unit +0x370 = mMotion[0]+0xD0)
+// hold 0x20000000, the motion's "free to act" window. A jump's motion doesn't, so a swap pressed mid-jump is dropped.
+// For your own character with a swap button pressed, we set that bit for the duration of the call (restored after),
+// and g_inAir lets hkStartSwap take its upper-body path although you're not running. Other actions in the same step
+// (grenade, pick-up, VS entry...) only see the bit when a swap button is pressed in that same frame.
+using ActGate_t = int(__fastcall*)(void* self, void* edx, void* a1, BYTE* think, BYTE* unit);
+static ActGate_t oActGate;
+using Pressed_t = char(__thiscall*)(BYTE* think, BYTE* unit);
+constexpr uint32_t kFreeToAct = 0x20000000;
+static double g_gateLogT;
+
+static int __fastcall hkActGate(void* self, void* edx, void* a1, BYTE* think, BYTE* u) {
+    if (!g_set.swapInAir || u != g_model || !think || g_swapPhase) return oActGate(self, edx, a1, think, u);
+    uint32_t* ev = (uint32_t*)(u + 0x370);
+    if (*ev & kFreeToAct) return oActGate(self, edx, a1, think, u);
+    bool gun = false, teng = false;
+    __try {
+        void** vt = *(void***)think;
+        gun = ((Pressed_t)vt[0xD8 / 4])(think, u) != 0;
+        teng = ((Pressed_t)vt[0xDC / 4])(think, u) != 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return oActGate(self, edx, a1, think, u); }
+    if (!gun && !teng) return oActGate(self, edx, a1, think, u);
+    if (g_set.diagnostics && Now() - g_gateLogT > 0.2) {
+        g_gateLogT = Now();
+        Log("feel: %s swap pressed outside the free-to-act window (act %02X%02X, base motion %u f %.1f): upper body",
+            teng && !gun ? "T-ENG" : "gun", u[0xB79], u[0xB78], *(uint16_t*)(Layer(u, 0) + 4), *(float*)(Layer(u, 0) + 0x18));
+    }
+    *ev |= kFreeToAct;
+    g_inAir = true;
+    int r = oActGate(self, edx, a1, think, u);
+    g_inAir = false;
+    *ev &= ~kFreeToAct;  // the motion system rewrites it next frame anyway
+    return r;
+}
+
 void SwapMoveInstall() {
     if (g_set.diagnostics) {
         HookCode((void*)0x00901C60, (void*)hkReq60, (void**)&oReq60, "cThink request action 0x00901C60");
@@ -246,6 +285,8 @@ void SwapMoveInstall() {
     // Next: take over that cThink sequence for your own character (notes\swap-while-moving.md).
     if (!g_on) return;
     HookCode((void*)0x0090CA60, (void*)hkStartSwap, (void**)&oStartSwap, "cThink start weapon swap 0x0090CA60");
+    if (g_set.swapInAir)
+        HookCode((void*)0x00921F20, (void*)hkActGate, (void**)&oActGate, "cThink action gate 0x00921F20 (swap mid-jump)");
 }
 
 }  // namespace feel

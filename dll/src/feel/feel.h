@@ -28,6 +28,7 @@ struct Settings {
     bool swapUpperAnim = true;     // SwapUpperAnim: play the swap motion on layer 4 (0 = instant change, an experiment)
     bool swapUpperBody = true;     // SwapUpperBody: gun swap on the upper body while moving (swapmove.cpp v3)
     bool swapUpperTeng = true;     // SwapUpperTeng: T-ENG swap on the upper body too (needs [Redirect] Always=lpc\redirect_motion.txt)
+    bool swapInAir = true;         // SwapInAir: swap mid-jump (and in other moves without the "free to act" bit), upper body
     bool diagnostics = true;       // Diagnostics: time base, sight parameters, measured feel in LPC.log
 };
 extern Settings g_set;
