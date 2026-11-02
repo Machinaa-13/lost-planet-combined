@@ -1,0 +1,69 @@
+address,kind,namespace,name,confidence,evidence
+0x00D47AE4,label,,g_sPlanetMain,high,LP1 singleton pointer; flag words +0x103B0..+0x104DC (createProperty 0x006821D0)
+0x00CD3C50,label,,g_curStageWord,high,"bits 8..19 stage code (0x104), 20..23 mission, 24..29 campaign flow row; read via 0x00657D80"
+0x00656E00,function,sAreaHit,update,high,"vtable slot 6; per-frame zone loop, fire-once bits mAreaHitFlag[slot]"
+0x00656980,function,sAreaHit,checkZone,high,"SHAPE 1 quad prism / 2 sphere; CHECK 2 button, 4/8 flags, 0x10 in VS"
+0x00656C60,function,sAreaHit,executeZone,high,"SUCCESS bits in fixed order (0x40,0x100,0x200,0x2 stops,8,0x10,1,4,0x400)"
+0x00654CE0,function,sAreaHit,actAreaJump,high,SUCCESS 2: queues cEventExecChangeStage or requests the stage load
+0x00655B00,function,sAreaHit,actFilterSet,high,SUCCESS 0x100: FILETR SET1/2 once per mFilterSetFlag bit
+0x006566C0,function,sAreaHit,actContinuePoint,high,SUCCESS 0x200: continue pos/angle (x scale) + stage data
+0x00655000,function,sAreaHit,actRealEvent,high,SUCCESS 8: EVENT NO = kind<<8,no; script tables 0x00C6904C..; uRealEventCtrl
+0x00655130,function,sAreaHit,actPuppetDemo,high,SUCCESS 0x10: name table 0x00C6901C (event\dXXxXX)
+0x00656630,function,sAreaHit,actMessage,high,"SUCCESS 1: cEventExecMessage(kind,no,flag)"
+0x00654F10,function,sAreaHit,actStagePreload,high,SUCCESS 4: preload STAGE NO; part ends 221>222 132>151 402>501 621>622 advance the flow
+0x00656750,function,sAreaHit,actStageSpecial,high,SUCCESS 0x400: s412 / s603 / s612 boss arena hooks
+0x006551B0,function,,lp1_flagOp,high,"ctrl 0 clear / 1 set / 2 toggle; kind 0-7 global, 8-15 mission[0-7], 0x18-0x1B system/status/stop, 0x23 data box"
+0x006549D0,function,,lp1_flagTest,high,"ctrl 1 = set, 0 = clear; bit = 0x80000000 >> no"
+0x006939B0,function,,lp1_flagTest2,high,as lp1_flagTest plus kind 0x23
+0x00654330,function,sPlanetMain,setMissionFlag,high,"thiscall (mask, word 0..15) on +0x10414"
+0x00654380,function,sPlanetMain,clearMissionFlag,high,
+0x006543D0,function,sPlanetMain,toggleMissionFlag,high,
+0x00654420,function,sPlanetMain,setAreaHitFlag,high,+0x10474[slot]
+0x00654470,function,sPlanetMain,setBulletSetFlag,high,+0x10494 (one-shot real events)
+0x0065AE30,function,sPlanetMain,setEnemySetFlag,high,+0x10454 (ObjSet group spawned)
+0x00654820,function,,areaHitSlotOfStage,high,stage code -> mAreaHitFlag word 0..5
+0x0065BB40,function,sAreaSet,update,high,vtable slot 6
+0x0065B950,function,sAreaSet,checkZone,high,
+0x0065BAF0,function,sAreaSet,executeZone,high,"0x40 flag op, 0x80 ObjSet"
+0x0065B980,function,sAreaSet,actObjSet,high,"up to 4 groups; CTRL 0 spawn once, 1 kill, 2 kill + allow respawn"
+0x009A2220,function,cEventExecute,request,high,queues a cEventExec* by class name; 32 slots
+0x009A24A0,function,cEventExecute,update,high,vtable slot 5
+0x009A0B20,function,cEventExecChangeStage,jumpInMission,high,
+0x009A0C00,function,cEventExecChangeStage,changeStage,high,
+0x009A0CA0,function,cEventExecChangeFilter,exec,high,
+0x009A0E00,function,cEventExecMessage,exec,high,
+0x009A0F50,function,cEventExecObjSet,exec,high,
+0x009CF8F0,function,cMissionBase,start,high,vtable slot 5
+0x009CFE90,function,cMissionBase,update,high,vtable slot 6; result codes +0x10
+0x009CE6C0,function,cMissionBase,play,high,"death -> 2, mission clear bit [7]&1 -> 3/7/8, timed radio per mission"
+0x009CF800,function,cMissionBase,createStage,high,cStage%03X / cStage8xx
+0x009CDBB0,function,cMissionBase,radioMessage,high,"(condBit, doneBit, msgNo, delay) on mission flag word 8"
+0x009CF0A0,function,cMissionBase,requestJump,high,
+0x009CCD80,function,cChapterBase,update,medium,mission result switch: next mission / continue / quit
+0x0065EB50,function,,lp1_flowAdvance,high,campaign flow row +n: Mission / demo / StaffRoll
+0x0065E750,function,,lp1_stagePreload,high,ZZPack1\s%03x streaming request
+0x0065D8D0,function,,lp1_isStageLoaded,medium,
+0x009CAAF0,function,cStageBase,createScr,high,cScr%03X
+0x009CB620,function,cStageBase,changeScr,high,
+0x009C8F60,function,cStageBase,initObjSet,high,"spawns start groups, marks mEnemySetFlag"
+0x009C8C70,function,sPlanetMain,clearStageFlags,high,"enemy-set, area-hit, bullet-set words"
+0x009C9350,function,cStageBase,setFilter,high,
+0x009C9510,function,cScr,update,high,cScr vtable slot 6 (default)
+0x009CC020,function,cScr,load,high,cScr vtable slot 5 (default)
+0x009A3630,function,cInfoGame,saveContinue,medium,snapshot of flag words at a continue point
+0x009A3940,function,cInfoGame,loadContinue,medium,restore on continue
+0x006AB310,function,sPlanetMain,requestMissionClear,high,++cInfoGame +0xC2; called by boss deaths
+0x009A42E0,function,cInfoGame,checkMissionClear,medium,sets [7] bit 0x1 once
+0x009A2DB0,function,,lp1_setMissionClearFlag,high,mMissionEventFlag[7] ,= 1
+0x006A8ED0,function,uRealEventCtrl,start,high,script pointer (4-dword commands)
+0x006A9710,function,uRealEventCtrl,update,medium,
+0x006CA540,function,cThink,eventCommand,high,slot 22; commands 0x6000002A-2E set mission/system flags
+0x0070A7D0,function,uAk00,vfunc_54_die,medium,boss flag (+0xBEC bit 28) -> requestMissionClear
+0x00862D80,function,uOm,vfunc_53_destroy,medium,userData[9] -> mission flag word 2
+0x0079E9D0,function,uAk40,vfunc_52,medium,s111: sets mission[5] 0x2000000
+0x008839A0,function,uOm8300,vfunc_59,medium,door: opens on mission[5] 0x2000000 in s111
+0x009C4C70,function,cScr104,update,high,toggles two scenery groups on mission[5] bit 0 (also cScr107)
+0x009C52D0,function,cScr131,update,high,swaps havs131_2 collision after mission[7] bit 0
+0x009C6190,function,cScr223,update,high,prologue tutorial timers and flags
+0x009C6B20,function,cScr412,update,high,"boss arena effects, s412"
+0x009C7840,function,cScr603,update,high,"boss arena effects, s603"

@@ -28,3 +28,7 @@ Add a field only when its offset **and** type are certain: reflected in `structu
 ## Rebuilt functions
 
 `rebuild\tracker.csv` status/source/notes are written by `py\rebuild_merge.py` from shadow-mode results; register rebuilt code with `REBUILD_THISCALL` (see `notes\rebuild-loop.md`).
+
+## LP1
+
+LP1 (`LostPlanetDX10.exe`) names go in `lp1_names.csv` (same columns, LP1 addresses); `add_names.py` is LP2 only.
