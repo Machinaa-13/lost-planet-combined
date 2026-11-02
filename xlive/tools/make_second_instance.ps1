@@ -29,7 +29,8 @@ Get-ChildItem $Src -Recurse -File | ForEach-Object {
 # our install into LP2b too: build\xlive.dll + steam_api.dll (when built with the SDK), recorded in LP2b's LPCNet.installed
 & cmd /c "`"$PSScriptRoot\..\install.bat`" `"$Dst`""
 if ($LASTEXITCODE) { throw "install.bat into $Dst failed" }
-$copy += 'steam_api.dll'
+# steam_api.dll is per instance only when it's ours (listed in LPCNet.installed); LP2's own copy stays a hard link
+if ((Test-Path "$Dst\LPCNet.installed") -and (Select-String "$Dst\LPCNet.installed" -Pattern '^steam_api\.dll$' -Quiet)) { $copy += 'steam_api.dll' }
 # every file that must differ per instance is a real copy (link count 1), never a hard link
 foreach ($f in $copy) {
     $p = Join-Path $Dst $f
