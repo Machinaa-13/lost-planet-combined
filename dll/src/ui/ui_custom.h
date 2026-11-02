@@ -11,6 +11,7 @@
 //   ui_internal.h / ui_input.cpp  NavPrev / NavNext (Q / E, Page Up / Down, LB / RB) for the tab strip
 #pragma once
 #include "imgui.h"
+#include <string>
 
 namespace ui { struct InputFrame; }
 
@@ -20,6 +21,18 @@ bool CustomInRoom();           // ... and LP2's customize room (live soldier) is
 void CustomRoomFrame(ImDrawList* dl, float W, float H, float dt, const ui::InputFrame& in);
 void CustomFrame(ImDrawList* dl, float W, float H, float dt, const ui::InputFrame& in, unsigned nav);
 void CustomGameThread();       // dev\warp.cpp hkAreaMove: names, commits, the save request
+
+// emote wheel (ui_emote.cpp; Tailor 2026-11-02): [UI] EmoteWheel, [Controls] EmoteWheelKey / EmoteWheelPad / LastEmote
+namespace ui {
+void EmoteInit();              // ui_main.cpp UiInstall
+bool EmoteEnabled();
+bool EmoteWheelVisible();      // the wheel is up: input is ours
+void EmoteFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in);  // ui_main.cpp, gameplay frames
+void EmoteGameThread();        // CustomGameThread: plays the requested emote
+bool EmoteDoorPlay(int slot);  // door custom.emote 0..7 (works with the wheel off too)
+bool EmoteDoorWheel(bool on);  // door custom.wheel 1/0: as if the emote key were held / released
+void CustomEmoteNames(std::string out[8]);  // names of the 8 equipped emotes (LP2's text; "" until loaded)
+}
 
 // door (game thread at the safe point for writes; reads from any thread)
 bool CustomDoorGet(const char* what, double* v);

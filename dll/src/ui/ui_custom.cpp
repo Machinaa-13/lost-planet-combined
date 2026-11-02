@@ -695,6 +695,15 @@ void CustomOpen() {
 }
 
 bool CustomActive() { return g_active; }
+
+void ui::CustomEmoteNames(std::string out[8]) {
+    std::lock_guard<std::mutex> lk(g_mx);
+    if (!g_names.ok) { g_needNames = true; for (int i = 0; i < 8; i++) out[i].clear(); return; }
+    uint8_t r[8] = {};
+    BYTE* g = GM();
+    if (!g || !RawRead(g + oReact, r, 8)) return;
+    for (int i = 0; i < 8; i++) out[i] = r[i] < 120 ? g_names.react[r[i]] : std::string("-");
+}
 bool CustomInRoom() { return g_active && !strcmp(CurrentScene(), "aCustomize"); }
 
 void CustomRoomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in) {
@@ -709,7 +718,8 @@ void CustomRoomFrame(ImDrawList* dl, float W, float H, float dt, const InputFram
 }
 
 void CustomGameThread() {
-    if (!g_active && g_save == SaveState::Idle && !g_commit && !g_roomSession && !g_roomWant) return;
+    EmoteGameThread();  // the emote wheel's request (ui_emote.cpp)
+    if (!g_active && g_save == SaveState::Idle && !g_commit && !g_roomSession && !g_roomWant && !g_needNames) return;
     // the room: in on open, back to the title (our main menu) on close
     if (g_roomWant == 1) {
         g_roomWant = 0;
@@ -1034,11 +1044,15 @@ bool CustomDoorGet(const char* w, double* v) {
     else if (is("names")) *v = g_names.ok ? 1 : 0;
     else if (is("dirty")) *v = g_dirty ? 1 : 0;
     else if (is("entries")) *v = (double)g_entries.size();
+    else if (is("emote")) *v = -1;
+    else if (is("wheel")) *v = ui::EmoteWheelVisible() ? 1 : 0;
     else return false;
     return true;
 }
 
 bool CustomDoorSet(const char* w, double v) {
+    if (!strcmp(w, "emote")) return ui::EmoteDoorPlay((int)v);
+    if (!strcmp(w, "wheel")) return ui::EmoteDoorWheel(v != 0);  // gameplay: play emote slot 0..7 (the wheel's action)
     if (!strcmp(w, "open")) {
         if (v != 0) { if (!InTitle()) return false; CustomOpen(); return g_active; }
         std::lock_guard<std::mutex> lk(g_mx);

@@ -84,7 +84,7 @@ bool NoSet(double) { return false; }
 CUSTOMF(open) CUSTOMF(tab) CUSTOMF(row) CUSTOMF(pick) CUSTOMF(colour) CUSTOMF(char) CUSTOMF(look)
 CUSTOMF(part0) CUSTOMF(part1) CUSTOMF(part2) CUSTOMF(part3) CUSTOMF(wset0) CUSTOMF(gren0) CUSTOMF(react0)
 CUSTOMF(abil0) CUSTOMF(abil1) CUSTOMF(nick) CUSTOMF(nickShow) CUSTOMF(campaign) CUSTOMF(save) CUSTOMF(saveState)
-CUSTOMF(storageBusy) CUSTOMF(names) CUSTOMF(dirty) CUSTOMF(entries)
+CUSTOMF(storageBusy) CUSTOMF(names) CUSTOMF(dirty) CUSTOMF(entries) CUSTOMF(emote) CUSTOMF(wheel)
 #undef CUSTOMF
 bool GetSpeed(double* v) { *v = DevSpeedLevel(); return true; }
 bool SetSpeed(double v) { DevSetSpeedLevel((int)v); return true; }
@@ -177,6 +177,8 @@ const Field kFields[] = {
     {"custom.names", nullptr, 0, T::Fn, 0, 0, false, "custom", "LP2's item names are loaded", GetCu_names, NoSet},
     {"custom.dirty", nullptr, 0, T::Fn, 0, 0, false, "custom", "unsaved changes", GetCu_dirty, NoSet},
     {"custom.entries", nullptr, 0, T::Fn, 0, 0, false, "custom", "choices in the highlighted row's list", GetCu_entries, NoSet},
+    {"custom.emote", nullptr, 0, T::Fn, 0, 7, true, "player", "gameplay: play emote slot 0..7 (LP2's appeal action, as the emote wheel does)", GetCu_emote, SetCu_emote},
+    {"custom.wheel", nullptr, 0, T::Fn, 0, 1, true, "player", "emote wheel as if the key were held (1) / released (0: plays the selection)", GetCu_wheel, SetCu_wheel},
 };
 #undef FEEL
 #undef CFG

@@ -33732,3 +33732,25 @@ address,kind,namespace,name,confidence,evidence
 0x01852080,label,,g_playerRecords,high,"16 per-player records (+10 index, +0x480 uCtrlPlayer); co-op panel and our partners panel"
 0x016f7c08,label,,g_teamGaugeToPercent,high,Battle Gauge value x this = percent
 0x01632b8c,label,,g_energyDisplayMax,high,"9999.0, T-ENG display clamp"
+0x00ee44e0,function,uIdCustomize,commitToSave,high,notes/customization.md (writes sGameManager fields from the screen)
+0x00ee9b60,function,uIdCustomize,commitAndRequestSave,high,notes/customization.md
+0x00ef0790,function,uIdCustomize,loadFromSave,high,notes/customization.md
+0x00ef03a0,function,uIdCustomize,enterTab,medium,notes/customization.md
+0x00ef37e0,function,uIdCustomize,reactionTabUpdate,high,notes/customization.md
+0x00ee4cc0,function,uIdCustomize,nicknameId,high,notes/customization.md (cat sub index -> title id)
+0x00f5c860,function,,modelCodeToPartId,medium,notes/customization.md
+0x007de7c0,function,sGameManager,grantPart,high,notes/customization.md
+0x007e66f0,function,sGameManager,setOwnCharacterInCampaign,high,notes/customization.md
+0x007e6700,function,sGameManager,clearOwnCharacterInCampaign,high,notes/customization.md
+0x00c3db30,function,uHmCustom,setPart,high,notes/customization.md (slot code 1; ret 0xC; tested live)
+0x00c3b2d0,function,uHmCustom,setWeaponModel,medium,notes/customization.md
+0x00c56950,function,,reactionMotion,high,notes/customization.md (table 0x015234D0)
+0x00f0d8d0,function,,grantPartSetByHead,medium,notes/customization.md
+0x00f180a0,function,,customizeListBuild,medium,notes/customization.md
+0x00f88a30,function,,storyCharacterPartCode,high,notes/customization.md
+0x00849730,function,sPlanetFlash,replaceKeyTag,medium,notes/engine/input.md
+0x0163a5c8,label,,g_keyConfigActionTags,medium,notes/engine/input.md (27 actions incl. ACT_APL1..8)
+0x015234d0,label,,g_reactionMotionTable,high,notes/customization.md (8 bytes per reaction id; u16 motion)
+0x017fbd00,label,,g_weaponChoiceNameTable,high,notes/customization.md
+0x016336f8,label,,g_abilityListOrder,high,notes/customization.md
+0x017fbcd4,label,,g_abilitySlotCost,high,notes/customization.md

@@ -26,6 +26,7 @@ void UiInstall() {
     }
     GameInit();
     GameInstall();
+    EmoteInit();  // Tailor 2026-11-02: emote wheel ([UI] EmoteWheel)
     HudInstall();  // Vista 2026-11-02: in-game HUD ([UI] NewHud)
     IngameInstall();  // Atrium 2026-11-02: in-game pause menu ([UI] NewPause)
     MusicInstall();   // Chorus 2026-11-02: menu music ([Audio] MenuMusic, ui_music.cpp)
@@ -80,9 +81,10 @@ bool UiVisible() {
     bool on = InTitle() || StartStatus(nullptr) == StartState::Running || CustomInRoom();  // Tailor 2026-11-02: + the customize room
     bool ig = IngameVisible();  // Atrium 2026-11-02: our in-game pause menu (ui_ingame.cpp)
     SetHideFlash(on || ig);
-    SetCapture(on || ig);
+    bool ew = EmoteWheelVisible();  // Tailor 2026-11-02: the emote wheel takes the mouse while it is up
+    SetCapture(on || ig || ew);
     SystemCursorHidden(on || ig || OverlayOpen());
-    return on || ig || IngameHintVisible() || MenuWantsFrame() || HudWantsFrame();  // Vista 2026-11-02: + the in-game HUD; Atrium: + hint cards
+    return on || ig || EmoteEnabled() || IngameHintVisible() || MenuWantsFrame() || HudWantsFrame();  // Vista 2026-11-02: + the in-game HUD; Atrium: + hint cards
 }
 
 void UiDraw(IDXGISwapChain* sc) {
@@ -120,6 +122,11 @@ void UiDraw(IDXGISwapChain* sc) {
     if (!InTitle() && !starting) {  // Vista 2026-11-02: the in-game HUD; a HUD-only frame takes no menu input
         HudFrame(ImGui::GetBackgroundDrawList(), W, H, dt);
         IngameHintFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Atrium 2026-11-02: hint cards (message posts)
+        {  // Tailor 2026-11-02: emote wheel (tap / hold the emote key)
+            InputFrame ein;
+            if (EmoteWheelVisible() && !OverlayOpen()) InputBegin(W, H, dt, &ein);
+            EmoteFrame(ImGui::GetBackgroundDrawList(), W, H, dt, ein);
+        }
         if (!MenuWantsFrame()) return;
     }
     if (InTitleScene() && !starting) BackdropCapture(sc, true);  // the title video, fresh every frame
