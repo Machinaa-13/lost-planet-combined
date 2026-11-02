@@ -1,0 +1,22 @@
+# Installs a DLL build (dinput8.dll + LPC.sym from a build folder) into one game copy. If the copy's game is running,
+# its loaded dinput8.dll can't be overwritten: it's renamed to dinput8.dll.oldN first (recorded in LPC.installed),
+# and the new build takes effect at that copy's next start.
+# Example: install_build.ps1 -Build work\scratch\keel\build -Copy LP2c
+param([Parameter(Mandatory)][string]$Build, [ValidatePattern('^LP2[a-z]?$')][string]$Copy = 'LP2')
+$ErrorActionPreference = "Stop"
+$root = (Resolve-Path "$PSScriptRoot\..\..").Path
+if (-not [IO.Path]::IsPathRooted($Build)) { $Build = Join-Path $root $Build }
+$g = Join-Path $root "game\$Copy"
+if (-not (Test-Path "$Build\dinput8.dll")) { throw "$Build\dinput8.dll not found" }
+if (-not (Test-Path "$g\LP2DX11.exe")) { throw "game\$Copy not found" }
+try { Copy-Item "$Build\dinput8.dll" "$g\dinput8.dll" -ErrorAction Stop; $how = "copied" }
+catch {
+    $n = 1; while (Test-Path "$g\dinput8.dll.old$n") { $n++ }
+    Rename-Item "$g\dinput8.dll" "dinput8.dll.old$n"
+    Copy-Item "$Build\dinput8.dll" "$g\dinput8.dll"
+    Add-Content "$g\LPC.installed" "dinput8.dll.old$n" -Encoding ascii
+    $how = "previous one in use, renamed to dinput8.dll.old$n"
+}
+if (Test-Path "$Build\LPC.sym") { Copy-Item "$Build\LPC.sym" "$g\LPC.sym" -ErrorAction SilentlyContinue }
+foreach ($m in Get-ChildItem "$Build\lpc_*.dll" -ErrorAction SilentlyContinue) { Copy-Item $m.FullName (Join-Path $g $m.Name) -ErrorAction SilentlyContinue }
+"installed $Build into game\$Copy ($how)"
