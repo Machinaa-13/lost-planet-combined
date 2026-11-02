@@ -128,11 +128,17 @@ static unsigned __fastcall hkStartSwap(BYTE* think, void* edx, BYTE* u, unsigned
         return 1;
     }
     bool teng = slot == 1;  // the original compares the whole argument
-    bool mine = u == g_model && (g_carryReady || g_inAir) && g_swapPhase == 0 &&
+    // also in any action that isn't plain movement (mode != 0), e.g. hanging from the grapple (Chris 2026-11-02:
+    // the brain does start the swap there, but the full-body original can't play on the wire)
+    bool busy = u[0xB78] != 0 && g_set.swapInAir;
+    bool mine = u == g_model && (g_carryReady || g_inAir || busy) && g_swapPhase == 0 &&
                 (teng ? g_set.swapUpperTeng && (from & 0xFF) == 5 && Wp(u, 5) && !(u[0xD86] & 1) && TengMotionReady()
                       : g_set.swapUpperBody && (slot & 0xFF) == 0 && (from & 0xFF) == 7 && Wp(u, 7));
     if (teng && u == g_model && g_set.diagnostics)
-        Log("feel: T-ENG swap start (from slot %u, moving %d): %s", from & 0xFF, g_carryReady, mine ? "upper body" : "original");
+        Log("feel: T-ENG swap start (from slot %u, moving %d, act %02X%02X): %s", from & 0xFF, g_carryReady, u[0xB79],
+            u[0xB78], mine ? "upper body" : "original");
+    if (!teng && u == g_model && g_set.diagnostics && !mine)
+        Log("feel: gun swap start (from slot %u, act %02X%02X): original", from & 0xFF, u[0xB79], u[0xB78]);
     if (mine) {
         BYTE* cur = Wp(u, 0);  // the original's special case (a carried part, flag at +0x2184) stays original
         BYTE* part = cur ? *(BYTE**)(cur + 0x2184) : nullptr;
