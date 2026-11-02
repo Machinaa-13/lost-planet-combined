@@ -13,3 +13,22 @@ address,target,file,effect,what
 ,IDirectInput8::CreateDevice + IDirectInputDevice8 GetDeviceState / GetDeviceData (vtable),dll/src/overlay.cpp,api,overlay takes mouse and keyboard while open; game input otherwise unchanged
 ,KERNEL32 CreateFileA / CreateFileW (import table),dll/src/files.cpp,api,missing-file logging; forwards unchanged
 ,KERNEL32 SetUnhandledExceptionFilter / ExitProcess + USER32 MessageBoxA / MessageBoxW,dll/src/crash.cpp,api,crash reports with function names; forwards unchanged
+0x008ed960,"uCtrlCamera::SightControl::update (thiscall, 7 args, ret 0x1C)",dll/src/feel/mouse.cpp,patch,raw mouse rotates the sight and zeroes mPadX/Y; locked reticle sets mMargin 0; the original then runs
+0x008fd230,"uCtrlPlayer quick-turn input check (thiscall, ret 4)",dll/src/feel/quickturn.cpp,patch,returns no turn for M/K or pad per [Feel] QuickTurn* keys
+0x008f0f30,"uCtrlCamera quick-turn start (thiscall, ret 0xC)",dll/src/feel/quickturn.cpp,patch,QuickTurnTime>0 sets the duration in real seconds
+0x008f1990,"uCtrlCamera quick-turn step (thiscall, plain ret)",dll/src/feel/quickturn.cpp,observe,logs each turn duration (Diagnostics)
+0x0046e1c0,"uMotionBlurFilter::vfunc_09 draw (thiscall, ret 4)",dll/src/feel/blur.cpp,patch,skipped when [Feel] MotionBlur=0 (the game's own NONE path)
+0x0090ca60,cThink start weapon swap,dll/src/feel/swapmove.cpp,patch,SwapWhileMoving momentum carry / experimental upper-body swap
+0x00901c60,"cThink request action (thiscall, ret 0xC)",dll/src/feel/swapmove.cpp,observe,Diagnostics only: logs callers
+0x00901cc0,"cThink request action 2 (thiscall, ret 0xC)",dll/src/feel/swapmove.cpp,observe,Diagnostics only: logs callers
+0x009a9d70,"uCharacter::vfunc_58 set action request (thiscall, ret 8)",dll/src/feel/swapmove.cpp,observe,Diagnostics only
+0x009a9db0,"uCharacter::vfunc_59 set action request (thiscall, ret 8)",dll/src/feel/swapmove.cpp,observe,Diagnostics only
+0x0083c610,"sPlanetArea update (thiscall, plain ret)",dll/src/dev/warp.cpp,patch,"runs queued Warp level requests (requestArea) on the game thread, then the original"
+0x0087c340,"aAreaEpisodeBase::vfunc_08 area exit (thiscall, plain ret)",dll/src/dev/warp.cpp,observe,"counts area exits (Warp done detection, area script per instance)"
+0x00889360,"aArea_1_08::vfunc_07 update (thiscall, plain ret)",dll/src/lp1_area_script.cpp,patch,"LP1 stages: AreaScript=1 runs only the base update (no opening, partner VS, 218 s timer)"
+0x0084ba40,"sPlanetHavok::unloadSlot (thiscall, ret 4)",dll/src/lp1_havok.cpp,patch,removes bodies 1..n-1 of our marked Havok floors first
+0x0084b8e0,"sPlanetHavok::unloadAll (thiscall, ret 4)",dll/src/lp1_havok.cpp,patch,"same, for all slots"
+0x0077b770,"uFlash::vfunc_09 movie draw (thiscall, ret 4)",dll/src/ui/ui_game.cpp,patch,skipped while our menu is up
+0x008af5a0,aTitle::vfunc_07 title update (thiscall),dll/src/ui/ui_game.cpp,patch,keeps the attract timer full while our menu is up
+0x009b6fa0,"uCharacterBase mLife setter (thiscall, float, ret 4)",dll/src/dev/cheats.cpp,patch,"god mode: your character's life never goes down (dev, off by default)"
+,xinput1_3 XInputGetState (MinHook on the function),dll/src/ui/ui_input.cpp,api,pad 0 read by our UI and zeroed for the game while captured

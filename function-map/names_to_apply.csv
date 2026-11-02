@@ -32905,3 +32905,668 @@ address,kind,namespace,name,confidence,evidence
 0x0194eab0,label,MtGeomMinkowskiDiffLiner,DTI,high,MtDTI static object (ctor call at 0x01303c05)
 0x0194ead0,label,MtGeomMinkowskiDiffBase,DTI,high,MtDTI static object (ctor call at 0x01303b95)
 0x0194eaf0,label,MtGeomMinkowskiDiff,DTI,high,MtDTI static object (ctor call at 0x01303bc8)
+0x0084d900,function,sPlanetMain,decideLanguage,high,language.cpp / first-dll.md
+0x0084dac0,function,sPlanetMain,init,medium,first-dll.md (calls decideLanguage)
+0x008de150,function,uCtrlCamera,blendFov,high,camera.cpp
+0x008acfb0,function,aLogo,vfunc_07_update,high,intro.cpp
+0x0083c6d0,function,sPlanetArea,vfunc_09_changeScene,high,intro.cpp / warp.md
+0x008ea630,function,uCtrlCamera,update,high,rebuild.cpp
+0x008f82e0,function,uCtrlCamera,vfunc_06_frameUpdate,medium,mouse-camera-feel.md
+0x008ed960,function,uCtrlCamera::SightControl,update,high,feel/feel.h
+0x008fd230,function,uCtrlPlayer,checkQuickTurn,high,feel/feel.h
+0x008f0f30,function,uCtrlCamera,startQuickTurn,high,feel/feel.h
+0x008f1990,function,uCtrlCamera,stepQuickTurn,high,feel/feel.h
+0x0046e1c0,function,uMotionBlurFilter,vfunc_09_draw,high,feel/blur.cpp
+0x008bde40,function,uInGameMotionBlurFilter,vfunc_06_update,medium,feel/blur.cpp
+0x008f6dd0,function,uCtrlCamera,modeNormal,medium,mouse-camera-feel.md
+0x008f4e30,function,uCtrlCamera,setSightParams,medium,mouse-camera-feel.md
+0x008e8a60,function,uCtrlCamera,applyViewParams,medium,mouse-camera-feel.md (sets mMargin from ViewControl)
+0x008e48c0,function,uCtrlCamera::SightControl,deadZone,medium,mouse-camera-feel.md
+0x008de010,function,uCtrlCamera::SightControl,responseCurve,medium,mouse-camera-feel.md
+0x008e3e60,function,uCtrlCamera::SightControl,limitPitch,medium,mouse-camera-feel.md
+0x008f3e30,function,uCtrlCamera,placeTarget,medium,mouse-camera-feel.md
+0x008e8ed0,function,uCtrlCamera,snapTurnToEnemy,medium,mouse-camera-feel.md
+0x008e6ca0,function,uCtrlCamera,smoothCameraUp,medium,mouse-camera-feel.md
+0x008de350,function,uCtrlCamera,GetControlledModel,high,game/ctrl_camera.cpp (verified)
+0x008dd100,function,Unit,IsHumanSubtype010D,high,game/ctrl_camera.cpp
+0x008de380,function,Unit,IsHumanGroup3Special,high,game/ctrl_camera.cpp (verified)
+0x008dec90,function,uCtrlCamera,GetModelJoint,high,game/ctrl_camera.cpp
+0x008deb50,function,uCtrlCamera,SetCameraLook,high,game/ctrl_camera.cpp (verified)
+0x008dd170,function,uCtrlCamera::ChangePos,Start,high,game/ctrl_camera.cpp
+0x008de0d0,function,uCtrlCamera::Blend,Set,high,game/ctrl_camera.cpp (verified)
+0x008df040,function,uCtrlCamera::Param,Get56,high,game/ctrl_camera.cpp (verified)
+0x008df0a0,function,uCtrlCamera::Param,Get58,high,game/ctrl_camera.cpp
+0x008df100,function,uCtrlCamera::Param,Get38,high,game/ctrl_camera.cpp (verified)
+0x008df160,function,uCtrlCamera::Param,Get40,high,game/ctrl_camera.cpp
+0x008df1c0,function,uCtrlCamera::Param,Get44,high,game/ctrl_camera.cpp (verified)
+0x008dd400,function,uCtrlCamera::QuakeControl,AnyActive,high,game/ctrl_camera.cpp (verified)
+0x008dd2e0,function,uCtrlCamera::QuakeControl,Reset,high,game/ctrl_camera.cpp
+0x008e5df0,function,uCtrlCamera,IsModelGroup20,high,game/ctrl_camera.cpp (verified)
+0x008dcf10,function,uCtrlCamera::MotionCameraControl,GetParentMatrix,high,game/ctrl_camera.cpp
+0x008dea90,function,uCtrlCamera,VsCameraTimer,high,game/ctrl_camera.cpp (verified)
+0x00693320,function,sMouse,vfunc_06_update,high,feel/mouse.cpp
+0x00693110,function,sMouse,readDirectInput,medium,mouse-camera-feel.md
+0x00860c60,function,sPlanetPad,mouseToStick,high,feel/mouse.cpp
+0x00861f20,function,sPlanetPad,vfunc_06_update,high,mouse-camera-feel.md
+0x0085f090,function,sPlanetPad,trackInputSource,medium,feel/feel.h (+0xB2C)
+0x00860860,function,sPlanetPad,keyboardToPad,medium,quick-start.md
+0x00693ea0,function,sKeyboard,vfunc_06_update,high,quick-start.md
+0x00693d10,function,sKeyboard,readDirectInput,medium,quick-start.md
+0x008fe790,function,uCtrlPlayer,copyStickToCamera,medium,feel/mouse.cpp
+0x00877050,function,sVibMgr,vfunc_06_update,medium,mouse-camera-feel.md
+0x0077b770,function,uFlash,vfunc_09_draw,high,ui/ui_game.cpp
+0x00f49ed0,function,uPlanetFlash,vfunc_09_draw,high,ui/ui_game.cpp
+0x008af5a0,function,aTitle,vfunc_07_update,high,ui/ui_game.cpp
+0x00554460,function,uMovie,vfunc_09_updateTexture,medium,ui/ui_game.cpp / rewrite/render.md
+0x00efa8e0,function,,flash_messageWindow,medium,function-map.md (popup helper; 49 callers)
+0x0084a430,function,,loadFlashMessageTables,medium,function-map.md
+0x00780230,function,rFlashMessage,vfunc_09_load,medium,rewrite/middleware.md
+0x00ee09d0,function,uIdCockpitGFx,vfunc_06_update,medium,rewrite/middleware.md
+0x004a1f10,function,sArea,vfunc_06_update,high,warp.md
+0x004a20a0,function,sArea,switchStack,high,warp.md
+0x004a2230,function,sArea,vfunc_09_setPendingArea,high,warp.md
+0x0083c610,function,sPlanetArea,vfunc_06_update,high,dev/warp.cpp
+0x0087c340,function,aAreaEpisodeBase,vfunc_08_exitArea,high,dev/warp.cpp
+0x0087b8c0,function,aAreaEpisodeBase,vfunc_07_update,high,lp1_area_script.cpp
+0x00887840,function,aAreaEpisodeBase,vfunc_06_loadArea,high,lp1-map-test-job05-A.md
+0x0087e290,function,aAreaEpisodeBase,processScrList,medium,lp1-map-test-job05-A.md (ScrList dispatcher)
+0x0089ff30,function,aCampaignResult,vfunc_07_update,high,warp.md
+0x0084dbc0,function,,clearArea,medium,lp1-map-test-job05-A.md s15
+0x007ddeb0,function,sGameManager,setCampaignProgressNo,high,dev-overlay.md / warp.cpp
+0x007ddf00,function,sGameManager,setCurrentAreaIndex,medium,dev-overlay.md
+0x007e1ea0,function,sGameManager,setEpisodeAreaFromName,medium,warp.md
+0x004a5640,function,cArea,vfunc_05_requestShaderPackage,medium,function-map.md
+0x008aa240,function,aEvent,vfunc_07_update,medium,quick-start.md
+0x008a33f0,function,aEvent,vfunc_08_exitEvent,medium,lp1-map-test-job05-A.md s15
+0x007e59d0,function,,setEventEndFlag,medium,lp1-map-test-job05-A.md s15
+0x008b8c90,function,uGlobalScheduler,buildSchedulerPath,medium,lp1-map-test-job05-A.md s4
+0x008b91c0,function,uGlobalScheduler,vfunc_05_loadSchedulers,medium,lp1-map-test-job05-A.md s4
+0x007d50d0,function,sArchiveManager,preloadArea,medium,lp1-enemies.md s2
+0x007d4420,function,sArchiveManager,preloadAreaList,medium,lp1-enemies.md s2
+0x008abf50,function,aGuide,vfunc_07_update,medium,quick-start.md
+0x008ad370,function,aMainMenu,vfunc_07_update,medium,quick-start.md
+0x0089c560,function,aCampaign,vfunc_07_update,medium,quick-start.md
+0x0089cd80,function,aCampaignLobby,vfunc_07_update,medium,quick-start.md
+0x00889360,function,aArea_1_08,vfunc_07_update,high,lp1_area_script.cpp
+0x00888b80,function,aArea_1_01,vfunc_07_update,medium,rewrite/core.md
+0x00fe5510,function,rScrList,getEntry,medium,lp1-map-test-job05-A.md
+0x004604d0,function,MtObject,shared_4604d0_getName,medium,lp1-map-test-job05-A.md (returns the DTI name)
+0x00879800,function,,scrList_loadCollision,medium,lp1-map-test-job05-A.md s1
+0x0083f290,function,sPlanetCollision,loadCollisionSlot,medium,lp1-map-test-job05-A.md s1
+0x004bc7e0,function,sCollision,registerCollision,medium,lp1-map-test-job05-A.md s1
+0x0049fff0,function,sResource,findCached,high,lp1-map-test-job05-A.md s12.2
+0x004a0500,function,sResource,registerResource,high,lp1-map-test-job05-A.md s12.2
+0x004a0560,function,sResource,unregisterResource,high,lp1-map-test-job05-A.md s12.2
+0x0049fc40,function,sResource,vfunc_10_createResource,medium,rewrite/core.md
+0x004a0230,function,sResource,loadSync,medium,rewrite/core.md
+0x004a0060,function,sResource,loadAsync,medium,rewrite/core.md
+0x0049f7a0,function,sResource,vfunc_12_pathToType,medium,rewrite/core.md
+0x0049cef0,function,cResource,cResource,high,lp1_redirect.cpp
+0x0078ed60,function,MtFile,vfunc_05_open,medium,rewrite/core.md
+0x007bcbc0,function,,xfs_read,medium,rewrite/core.md
+0x004a63b0,function,rArchive,vfunc_09_load,high,lp1-map-test.md loader table
+0x00544870,function,rTexture,vfunc_09_load,high,lp1-map-test.md loader table
+0x00545f20,function,rModel,vfunc_09_load,high,lp1-map-test.md loader table
+0x0066e730,function,rCollision,vfunc_09_load,high,lp1-map-test.md loader table
+0x00fd00f0,function,cResource,vfunc_09_load,high,lp1-map-test.md loader table
+0x00556bf0,function,rScheduler,vfunc_09_load,high,lp1-map-test.md loader table
+0x007154e0,function,rMotionList,vfunc_09_load,high,lp1-map-test.md loader table
+0x00699200,function,rCameraList,vfunc_09_load,high,lp1-map-test.md loader table
+0x006dd9e0,function,rShaderPackage,vfunc_09_load,high,lp1-map-test.md loader table
+0x00fd9300,function,rObjSet,vfunc_09_load,high,osf.md
+0x00fd8bf0,function,rObjSet,setupRuntime,medium,osf.md
+0x00fd9380,function,rObjSetXml,vfunc_14_exportOsf,high,osf.md
+0x00fd8e50,function,rObjSetXml,writeRecordBase,high,osf.md
+0x00fd9080,function,rObjSetXml,writeRecordHm,high,osf.md
+0x00fd91a0,function,rObjSetXml,writeRecordVs,high,osf.md
+0x00fe54b0,function,rScrList,vfunc_09_load,high,lp1-map-test.md loader table
+0x006e7840,function,rAINavigationMeshList,vfunc_09_load,medium,lp1-map-test-job05-A.md s10.3
+0x00f8e940,function,cResMan,registerMotionBank,medium,motion.md
+0x004a1520,function,sUnit,vfunc_08_moveLine,high,rewrite/core.md
+0x004a10a0,function,sUnit,vfunc_14_drawLine,medium,rewrite/core.md
+0x004a1900,function,sUnit,addUnitToLine,medium,rewrite/core.md
+0x009a9d70,function,uCharacter,vfunc_58_setActionRequest,high,feel/swapmove.cpp
+0x009a9db0,function,uCharacter,vfunc_59_setActionRequest2,high,feel/swapmove.cpp
+0x009b5570,function,uCharacterBase,vfunc_57_modeDispatch,high,swap-while-moving.md
+0x00c594e0,function,uHuman,vfunc_92_mode0Steps,medium,rewrite/gameplay.md
+0x00c613f0,function,uHuman,vfunc_94_mode2Steps,high,motion.md
+0x00c4d0d0,function,uHuman,vfunc_565_stepGunPutAway,high,motion.md
+0x00c4d1c0,function,uHuman,vfunc_566_stepGunDraw,high,motion.md
+0x00c4d5b0,function,uHuman,vfunc_569_stepTengPutAway,high,motion.md
+0x00c4d6a0,function,uHuman,vfunc_570_stepTengDraw,high,motion.md
+0x00c61ba0,function,uHuman,vfunc_594_stepJumpLandSequence,medium,motion.md
+0x009d3970,function,uCharacterBase,vfunc_49_adjustPosition,high,rewrite-track.md s3
+0x009be990,function,uCharacterBase,vfunc_08_update,medium,rewrite-track.md s3
+0x009d9910,function,uFighter,vfunc_08_update,medium,rewrite-track.md s3
+0x009d4210,function,uCharacterBase,vfunc_151_damageStateCore,medium,rewrite/gameplay.md
+0x004f29b0,function,uModel,playMotion,high,motion.md
+0x004f11a0,function,uModel,resetLayerBindings,medium,motion.md
+0x004f1850,function,uModel,bindMotionTracks,medium,motion.md
+0x004f2c40,function,uModel,evaluateLayers,medium,motion.md
+0x004f6420,function,uModel,advanceLayer,medium,motion.md
+0x00522330,function,uModel,getMotionListForNo,medium,motion.md
+0x00c58390,function,uHuman,vfunc_41_registerMotionBanks,medium,motion.md
+0x009b6f80,function,uCharacterBase,getLife,high,dev/cheats.cpp
+0x009b6fa0,function,uCharacterBase,setLife,high,dev/cheats.cpp
+0x00901c60,function,cThink,requestAction,high,feel/swapmove.cpp
+0x00901cc0,function,cThink,requestAction2,high,feel/swapmove.cpp
+0x0090ca60,function,cThink,startWeaponSwap,high,feel/swapmove.cpp
+0x009d3f80,function,,attachWeaponToSlot,medium,feel/swapmove.cpp
+0x00927b20,function,cThink,movementControl,medium,motion.md
+0x0093b830,function,cThinkPlayer,vfunc_07_update,medium,rewrite/gameplay.md
+0x0098afe0,function,cThinkEnemy,vfunc_07_tick,medium,rewrite/gameplay.md
+0x0091dfc0,function,cThinkPlanAI,vfunc_09_plan,medium,rewrite/gameplay.md
+0x009323a0,function,cThinkNetPuppet,vfunc_07_applyState,medium,rewrite/middleware.md
+0x00fb6d90,function,cTraceManager,vfunc_05_createTracers,medium,lp1-map-test-job05-A.md s10.3
+0x007b18b0,function,,mt_rand_xorshift128,medium,rewrite/core.md
+0x00809e00,function,sHavok,addPackfileWorld,high,lp1_havok.cpp
+0x0084bd60,function,sPlanetHavok,loadAreaSlot,high,lp1_havok.cpp
+0x0084b950,function,sPlanetHavok,loadObjectSlot,high,lp1_havok.cpp
+0x0084ba40,function,sPlanetHavok,unloadSlot,high,lp1_havok.cpp
+0x0084b8e0,function,sPlanetHavok,unloadAll,high,lp1_havok.cpp
+0x0080a560,function,sHavok,releaseWorld,medium,lp1-map-test-job05-A.md s14
+0x00808260,function,sHavok,removeBody,high,lp1_havok.cpp
+0x00808670,function,sHavok,setBodyPosition,medium,lp1-map-test-job05-A.md s1
+0x00808dc0,function,sHavok,getBodyPosition,medium,lp1-map-test-job05-A.md s1
+0x00808a90,function,sHavok,setMotionType,medium,rewrite-track.md s2
+0x00808e50,function,sHavok,castRay,medium,rewrite-track.md s2
+0x00808f90,function,sHavok,castRayHit,medium,rewrite-track.md s2
+0x00805fa0,function,sHavok,contactBuffer,medium,rewrite/middleware.md
+0x00807280,function,sHavok,attachListeners,medium,rewrite-track.md s2
+0x0080a640,function,sHavok,fillBodyCinfo,medium,rewrite/middleware.md
+0x0080d260,function,sHavok,createShape,medium,rewrite-track.md s4
+0x0080b1c0,function,sHavok,buildConstraintRig,medium,rewrite-track.md s4
+0x0080e190,function,sHavok,createWorld,medium,rewrite-track.md s2
+0x008075d0,function,sHavok,init,medium,rewrite-track.md s2
+0x00fad9a0,function,cScrAdj,update,medium,rewrite-track.md s3
+0x00fadbf0,function,cScrAdj,adjust,medium,rewrite-track.md s3
+0x00fadac0,function,cScrAdj,adjustGround,medium,rewrite-track.md s3
+0x00493550,function,sRender,initDevice,medium,rewrite/render.md
+0x0049a5b0,function,sRender,vfunc_06_buildFrame,medium,rewrite/render.md
+0x0049a010,function,sRender,renderThread,medium,rewrite/render.md
+0x00499660,function,sRender,executeImmediate,medium,rewrite/render.md
+0x00498b10,function,sRender,executeDeferred,medium,rewrite/render.md
+0x00494fe0,function,sRender,resetContext,medium,rewrite/render.md
+0x006722b0,function,sShader2,createInputLayout,medium,rewrite/render.md
+0x0066fe70,function,sShader2,vfunc_06_loadAreaPackages,medium,rewrite/render.md
+0x0053f930,function,cMaterialStandard,vfunc_06_setupDraw,medium,rewrite/render.md
+0x0048e8f0,function,,setupView,medium,rewrite/render.md
+0x0055ca40,function,uLightSpaceShadow,vfunc_18_cascades,medium,rewrite/render.md
+0x0047b9d0,function,uBloomFilter,vfunc_09_draw,medium,rewrite/render.md
+0x0047d640,function,uToneMapControl,vfunc_06_update,medium,rewrite/render.md
+0x00472340,function,,colorCorrector,medium,rewrite/render.md
+0x00464910,function,uDOFFilter,vfunc_09_draw,medium,rewrite/render.md
+0x006b5da0,function,uModelSky,vfunc_09_draw,medium,rewrite/render.md
+0x00701b30,function,uSimSoftBody,vfunc_07_update,medium,mouse-camera-feel.md
+0x005b1e20,function,uEffect,vfunc_09_updateElements,medium,rewrite/render.md
+0x005b62a0,function,uEffect,vfunc_44_setupFromEfl,medium,rewrite/render.md
+0x0054ff60,function,sEffect,vfunc_05_tick,medium,rewrite/render.md
+0x0056d490,function,sSound,initXAudio2,medium,rewrite/core.md
+0x0057fea0,function,sSound,createMasteringVoice,medium,rewrite/middleware.md
+0x00573990,function,sSound,vfunc_06_update,medium,rewrite/core.md
+0x008304c0,function,sPlanet2Sound,update,medium,rewrite/core.md
+0x00f4dbd0,function,uSoundSe,vfunc_06_update,medium,rewrite/core.md
+0x006de9a0,function,rSoundSourceOggVorbis,vfunc_15_openVorbis,medium,rewrite/core.md
+0x00429e40,function,sNetworkLibraryXbox,vfunc_17_startup,high,steamworks-plan.md (log strings)
+0x0042a950,function,sNetworkLibraryXbox,setSystemLinkPort,high,steamworks-plan.md (log strings)
+0x0042aa20,function,sNetworkLibraryXbox,updateSystemLinkPort,high,steamworks-plan.md (log strings)
+0x0042a470,function,sNetworkLibraryXbox,updateIpStatus,high,steamworks-plan.md (log strings)
+0x004020c0,function,,getSessionManager,medium,steamworks-plan.md
+0x00402cf0,function,NetworkSessionManager,move,high,steamworks-plan.md
+0x00406ff0,function,NetworkSessionManagerLive,moveCreateSession,high,steamworks-plan.md
+0x00423940,function,NetworkSessionManagerBroadcast,moveCreateSession,high,steamworks-plan.md
+0x00424c80,function,NetworkSessionManagerBroadcast,moveInquireSession,high,steamworks-plan.md
+0x00409030,function,NetworkSessionManagerLive,moveMatchSession,high,steamworks-plan.md
+0x00409b50,function,NetworkSessionManagerLive,moveInquireSession,medium,steam-coop.md
+0x00415570,function,NetworkSessionManagerLive,reserveMemberIndex,high,steamworks-plan.md
+0x0040f040,function,NetworkSessionManagerLive,joinMember,medium,steamworks-plan.md
+0x0041f270,function,NetworkXboxSession,_create,high,steamworks-plan.md
+0x00405d20,function,NetworkXboxMediator,checkMultiplayer,high,steamworks-plan.md
+0x00425e40,function,NetworkSessionManagerBroadcast,putManagementMessageSearch,high,steamworks-plan.md
+0x004291f0,function,NetworkSessionManagerBroadcast,connectMember,high,steamworks-plan.md
+0x0040c100,function,,onSearchAnswer,medium,steam-coop.md
+0x004178a0,function,NetworkCommunityLive,moveGetAccountSelfLanguage,high,first-dll.md
+0x0045d630,function,,checkSingleInstance,medium,steam-coop.md
+0x01005180,function,,startHostSession,medium,steamworks-plan.md
+0x01002de0,function,,createHostSession,medium,steamworks-plan.md
+0x00872bf0,function,sNetRuleMediator,setGameRule,medium,steamworks-plan.md
+0x008029c0,function,sPlanetNetwork,getLocalMemberSlot,medium,dev-overlay.md
+0x0085c280,function,sPlanetNetwork,vfunc_13_buildSessionInfo,medium,rewrite/middleware.md
+0x0085c0e0,function,sPlanetNetwork,vfunc_31_updatePacketRTT,medium,rewrite/middleware.md
+0x00ffd710,function,cNetAct,vfunc_15_pack,medium,rewrite/middleware.md
+0x00ffdb10,function,cNetAct,vfunc_30_unpack,medium,rewrite/middleware.md
+0x01017d00,function,cNetWep,vfunc_16_unpackLoadout,medium,rewrite/middleware.md
+0x0100e1a0,function,cNetGameManager,vfunc_06_update,medium,rewrite/middleware.md
+0x00eb20d0,function,,buildCampaignSessionProps,medium,steamworks-plan.md
+0x00867f00,function,sSaveLoadManager,buildSave,medium,rewrite/core.md
+0x007b37a0,function,,saveHashSha1,medium,rewrite/core.md
+0x007b3cd0,function,,saveCipher,medium,rewrite/core.md
+0x00867010,function,sPlanetStorage,vfunc_06_update,medium,rewrite/core.md
+0x008647f0,function,sPlanetStorage,init,medium,rewrite/core.md
+0x00854720,function,sPlanetMain,vfunc_06_frame,high,rewrite/core.md
+0x0084e630,function,sPlanetMain,vfunc_05_resetSystems,medium,rewrite/core.md
+0x0045bd50,function,sMain,vfunc_06_frameTimer,medium,rewrite/core.md
+0x008535e0,function,sPlanetMain,updateTrueDeltaTime,medium,mouse-camera-feel.md
+0x0045c990,function,,createWorkerPool,medium,rewrite/core.md
+0x0045dec0,function,,windowProc,medium,rewrite/core.md
+0x004a8540,function,,devSysMenu,medium,rewrite/core.md
+0x007dd700,function,,gameRandom,medium,rewrite/gameplay.md
+0x00c8e970,function,uWp05,vfunc_41_classReadyCheck,medium,lp1-enemies.md s10
+0x00cfff50,function,uOm7100,vfunc_52_setup,medium,lp1-enemies.md s11
+0x00d49e90,function,uOm7003,vfunc_96_digTimer,medium,lp1-enemies.md s11
+0x00a48510,function,uAk0E,vfunc_52_setup,medium,rewrite/gameplay.md
+0x00b3d980,function,uVitalSuit,vfunc_53_update,medium,rewrite/gameplay.md
+0x00b2a830,function,uVitalSuit,vfunc_337_typeSwitch,medium,rewrite/gameplay.md
+0x009447c0,function,cThinkPlVs,vfunc_185_vsControl,medium,rewrite/gameplay.md
+0x01748f00,label,,g_lcidTable,high,language.cpp (22 LCIDs)
+0x01730fe0,label,,g_areaPreloadTable,high,lp1-enemies.md s2 (186 entries)
+0x017315b8,label,,g_globalUnitList,high,lp1-enemies.md s2 (55 resident classes)
+0x017e3b00,label,,g_radarMapTable,high,lp1-map-test-job06-B.md s2 (0x18 per entry)
+0x016de488,label,,g_texFormatToDxgi,high,lp1-map-test-job05-B.md s3 (45 entries)
+0x01873480,label,,g_area108PartnerVsTable,medium,lp1-map-test-job05-A.md s15
+0x01380328,label,,g_area108EndTimer,high,lp1_area_script.cpp (6540.0f)
+0x018e08d0,label,,g_zeroVector,high,game/ctrl_camera.cpp
+0x016f7d78,label,,g_fltEpsilon,high,game/types.h
+0x01852080,label,,g_playerList,medium,mouse-camera-feel.md (cPlayer*[16])
+0x0078f840,function,MtDTI,MtDTI,high,"core_api.tsv: every class's static init calls it (3,545 sites); links the DTI into parent list"
+0x0078f910,function,MtDTI,findByName,high,core_api.tsv: walks root's children comparing names; used by area switch 0x0083b7a0
+0x00791410,function,,mt_crc32,high,"core_api.tsv: table-driven CRC-32, table 0x016c2318, no final xor; DTI keeps low 31 bits"
+0x006df060,function,MtDTI,dtor,high,"core_api.tsv: base MtDTI vtable slot 0, scalar deleting dtor"
+0x004a5540,function,MtDTI,newInstance,high,core_api.tsv: base MtDTI vtable slot 1; returns null (abstract classes keep the base vtable)
+0x0053acd0,function,,mt_nullsub_ret4,high,"core_api.tsv: ""ret 4"": shared empty virtual (e.g. createProperty of classes with no properties"
+0x0045aa80,function,MtPropertyList,add,high,"core_api.tsv: every createProperty calls it per field; copies into a pooled node, links at tai"
+0x0078f6c0,function,MtProperty,allocFromPool,high,"core_api.tsv: free list 0x018d1f24, else static pool 0x018ea520; lock 0x018ea504"
+0x00791580,function,MtProperty,MtPropertyCustomAccessor,high,core_api.tsv: custom-type (0x80+) property with accessors; type looked up by name in 16 handle
+0x007914d0,function,MtProperty,MtPropertyCustom,high,core_api.tsv: custom-type (0x80+) direct property
+0x0078dec0,function,,mt_alloc,high,"core_api.tsv: [0x0184e3e0]->vtable[+0x14](size, 0x10)"
+0x00f95be0,function,MtObject,MtObject,high,core_api.tsv: stores MtObject::vftable
+0x0049fe10,function,sResource,vfunc_11_getResource,high,"core_api.tsv: sResource slot 11 (+0x2c); finds or creates the resource, refcount +0x44; called"
+0x0049e4a0,function,sResource,vfunc_13_releaseResource,high,"core_api.tsv: sResource slot 13 (+0x34); refcount -1, destroys at 0"
+0x0049d2f0,function,,mt_releaseResource,high,core_api.tsv: g_sResource->releaseResource(res)
+0x00f8e6d0,function,cResMan,cResMan,high,"core_api.tsv: stores cResMan::vftable, clears +4"
+0x00f8e6f0,function,cResMan,loadModel,high,"core_api.tsv: getResource(&rModel::DTI, path, 1)"
+0x00f8ed30,function,cResMan,loadSe,high,"core_api.tsv: ""Sound\se\<name>"" via getResource(&rSoundRequest::DTI ...)"
+0x00f91710,function,cResMan,clear,high,core_api.tsv: releases the held object at +4
+0x00463710,function,,mt_sqrtf,high,core_api.tsv: sqrt
+0x016df930,label,MtDTI,vftable,high,"core_api.tsv: base MtDTI vtable: [0] dtor, [1] newInstance (null)"
+0x018503b4,label,,g_MtDTI_root,high,core_api.tsv: root of the type tree (parent of MtObject's DTI)
+0x018d1f28,label,,g_MtDTI_hash,high,"core_api.tsv: hash buckets, index = id & 0xff, chained through MtDTI::hashNext"
+0x016c2318,label,,g_mt_crc32_table,high,core_api.tsv: standard CRC-32 table
+0x0184fbd8,label,,g_pObjectAllocator,high,"core_api.tsv: used by every MyDTI::newInstance: vtable[+0x14](size, 0x10)"
+0x0184e3e0,label,,g_pDefaultAllocator,high,"core_api.tsv: used by mt_alloc: vtable[+0x14](size, 0x10)"
+0x018d1f24,label,,g_MtProperty_freeList,high,core_api.tsv: property node free list
+0x018ea504,label,,g_MtProperty_lock,high,core_api.tsv: CRITICAL_SECTION guarding the property pool
+0x018ea520,label,,g_MtProperty_pool,high,core_api.tsv: static node pool (indexed by count at 0x018e0870; real length unknown)
+0x018e0870,label,,g_MtProperty_poolUsed,high,core_api.tsv: nodes taken from the static pool
+0x018de328,label,,g_MtProperty_customTypes,high,"core_api.tsv: custom property type handlers, matched by name"
+0x017465f8,label,,g_areaTable,high,core_api.tsv: area table: 194 entries (count 0xC2 set at sPlanetArea+0x3864 by its ctor); [0] 
+0x0083b7a0,function,sPlanetArea,requestArea,high,"core_api.tsv: finds (episode, chapter), records progress for ep 1-6, MtDTI::findByName(area) t"
+0x0083b8d0,function,sPlanetArea,findAreaIndex,high,"core_api.tsv: index of the entry with episode (+1) and chapter (+3), else 0"
+0x0083ba20,function,sPlanetArea,getEpisodeChapter,high,core_api.tsv: reads +1 / +3 of entry index
+0x0083bac0,function,sPlanetArea,getPosInPart,high,core_api.tsv: flags & 0x0F
+0x0083bae0,function,sPlanetArea,findPartStart,high,core_api.tsv: walks back to the entry with flags & 0x80
+0x0083bb20,function,sPlanetArea,findPartEnd,high,core_api.tsv: walks forward until the next entry with flags & 0x80
+0x0083bb50,function,sPlanetArea,isCurrentPartStart,high,"core_api.tsv: current (g_sGameManager->mEpisodeNo, mAreaNo) is a part start"
+0x0083bc80,function,sPlanetArea,findEpilogue,high,core_api.tsv: first entry of the episode with flags & 0x20
+0x0083bc10,function,sPlanetArea,findByEpisodePart,high,"core_api.tsv: key = episode << 8 | part (+1, +2)"
+0x01851de0,label,,g_sArchiveManager,medium,singletons.csv (S)
+0x01851e24,label,,g_sAreaBarrier,medium,singletons.csv (S)
+0x01851ea8,label,,g_sAreaHit,high,singletons.csv (DS)
+0x01851ecc,label,,g_sAreaSet,medium,singletons.csv (S)
+0x01851ef0,label,,g_sAreaTerritory,high,singletons.csv (DS)
+0x01851f14,label,,g_sBattle,high,singletons.csv (DE)
+0x01851f38,label,,g_sCaptureModel,medium,singletons.csv (S)
+0x01851fc0,label,,g_sCursor,high,singletons.csv (ES)
+0x01851fe4,label,,g_sDesktopTrace,medium,singletons.csv (S)
+0x018520c0,label,,g_sGameManager,medium,singletons.csv (S)
+0x01852144,label,,g_sPlanetNetwork,medium,singletons.csv (HS)
+0x01852168,label,,g_sPlanetGuide,medium,singletons.csv (HS)
+0x01852190,label,,g_sPlanetHavok,medium,singletons.csv (HS)
+0x01852238,label,,g_sInfoManager,medium,singletons.csv (S)
+0x0185225c,label,,g_sItemManager,medium,singletons.csv (E)
+0x01852300,label,,g_sMessage,medium,singletons.csv (D)
+0x01852330,label,,g_sMessage2,medium,singletons.csv (D)
+0x01852850,label,,g_sNetRuleMediator,medium,singletons.csv (D)
+0x01852874,label,,g_sNvStereo,high,singletons.csv (DS)
+0x0185289c,label,,g_sPlanet2Sound,medium,singletons.csv (S)
+0x018528e0,label,,g_sPlanetAI,medium,singletons.csv (S)
+0x018529e4,label,,g_sPlanetConfig,medium,singletons.csv (S)
+0x01852cd4,label,,g_sSaveLoadManager,high,singletons.csv (DS)
+0x01852d38,label,,g_sSceneBox2,medium,singletons.csv (S)
+0x01852ddc,label,,g_sScrEditData,medium,singletons.csv (S)
+0x01852e40,label,,g_sSectionList,medium,singletons.csv (S)
+0x01852e44,label,,g_sSectionList_2e44,medium,singletons.csv (S)
+0x01852ee8,label,,g_sShaderCacheCreator,medium,singletons.csv (S)
+0x01852f50,label,,g_sPlanetStorage,medium,singletons.csv (HS)
+0x01852f80,label,,g_sTutorealManager,high,singletons.csv (DS)
+0x01852fa4,label,,g_sVibMgr,high,singletons.csv (ES)
+0x018d08ac,label,,g_sMain,medium,singletons.csv (HS)
+0x018d0cc0,label,,g_sApp,high,singletons.csv (ES)
+0x018d0cc8,label,,g_sPlanetRender,high,singletons.csv (ES)
+0x018d0ccc,label,,g_sPlanetResource,high,singletons.csv (ES)
+0x018d0cd0,label,,g_sPlanetUnit,high,singletons.csv (ES)
+0x018d0cd4,label,,g_sPlanetArea,high,singletons.csv (ES)
+0x018d0cd8,label,,g_sPlanetTool,high,singletons.csv (DES)
+0x018d0cdc,label,,g_sCamera,high,singletons.csv (ES)
+0x018d0ce0,label,,g_sPlanetScene,high,singletons.csv (ES)
+0x018d0ce4,label,,g_sPlanetBenchmark,high,singletons.csv (ES)
+0x018d0d7c,label,,g_sCapture,high,singletons.csv (ES)
+0x018de3ac,label,,g_sNetwork,high,singletons.csv (ES)
+0x018de7e4,label,,g_sPlanetCollision,high,singletons.csv (ES)
+0x018de7f0,label,,g_sPlanetEffectVFR,high,singletons.csv (EHS)
+0x018de7f4,label,,g_sPlanetPad,high,singletons.csv (ES)
+0x018de7f8,label,,g_sSound,medium,singletons.csv (HS)
+0x018de7fc,label,,g_sAI,high,singletons.csv (ES)
+0x018de818,label,,g_sPlanetShader,high,singletons.csv (ES)
+0x018de820,label,,g_sGpuParticle,high,singletons.csv (ES)
+0x018de828,label,,g_sPlanetMouse,high,singletons.csv (ES)
+0x018de82c,label,,g_sPlanetKeyboard,high,singletons.csv (ES)
+0x018de848,label,,g_sVibration,high,singletons.csv (ES)
+0x018e0860,label,,g_sPlanetFlash,medium,singletons.csv (HS)
+0x018e086c,label,,g_sPlanetMain,medium,singletons.csv (S)
+0x0045bc60,function,sMain,set_mFrameWait,high,createProperty setter of sMain::mFrameWait (class_fields.csv)
+0x004603e0,function,cUnit,get_Move,high,createProperty getter of cUnit::Move (class_fields.csv)
+0x00467330,function,uDOFFilter,set_mNear,high,createProperty setter of uDOFFilter::mNear (class_fields.csv)
+0x004673d0,function,uDOFFilter,get_mFocal,high,createProperty getter of uDOFFilter::mFocal (class_fields.csv)
+0x004673e0,function,uDOFFilter,set_mFocal,high,createProperty setter of uDOFFilter::mFocal (class_fields.csv)
+0x0046de90,function,uRadialBlurFilter,set_MaskTexture,high,createProperty setter of uRadialBlurFilter::MaskTexture (class_fields.csv)
+0x00471e90,function,uBlurFilter,set_MaskTexture,high,createProperty setter of uBlurFilter::MaskTexture (class_fields.csv)
+0x00482080,function,uOutlineFilter,set_mOutlineType,high,createProperty setter of uOutlineFilter::mOutlineType (class_fields.csv)
+0x00497580,function,sRender,get_RenderFps,high,createProperty getter of sRender::RenderFps (class_fields.csv)
+0x0049a550,function,sRender,set_SceneAttribute,high,createProperty setter of sRender::SceneAttribute (class_fields.csv)
+0x004a0bd0,function,sUnit,vfunc_15_get_BenchmarkInfo,high,createProperty getter of sBenchmark::BenchmarkInfo (class_fields.csv)
+0x004a3610,function,rAIWayPointGraph::Node,set_mpGeometry,high,createProperty setter of rAIWayPointGraph::Node::mpGeometry (class_fields.csv)
+0x004ad2a0,function,sCollision::cSbcMoveMatrix,get_Matrix_Move,high,createProperty getter of sCollision::cSbcMoveMatrix::Matrix Move (class_fields.csv)
+0x004adb50,function,cAIConditionTree::VariableWorkNode,vfunc_08_get_Reset,high,createProperty getter of sCollision::Sbc::Parts::Reset (class_fields.csv)
+0x004adbc0,function,sCollision,set_mSlopeDegree,high,createProperty setter of sCollision::mSlopeDegree (class_fields.csv)
+0x004adc20,function,sCollision,set_mWallDegree,high,createProperty setter of sCollision::mWallDegree (class_fields.csv)
+0x004adca0,function,sCollision,get_ThresholdRayLength,high,createProperty getter of sCollision::ThresholdRayLength (class_fields.csv)
+0x004adf40,function,sCollision::Sbc,set_HeightField,high,createProperty setter of sCollision::Sbc::HeightField (class_fields.csv)
+0x004b0c20,function,sCollision::Collider,set_Tree_Level,high,createProperty setter of sCollision::Collider::Tree Level (class_fields.csv)
+0x004b1940,function,uMovie,get_Movie,high,createProperty getter of uMovie::Movie (class_fields.csv)
+0x004b6fe0,function,sCollision::Sbc,set_PartsNum,high,createProperty setter of sCollision::Sbc::PartsNum (class_fields.csv)
+0x004b7a60,function,sCollision::cColArray,set_mLength,high,createProperty setter of sCollision::cColArray::mLength (class_fields.csv)
+0x004bc520,function,sCollision,get_SbcNum,high,createProperty getter of sCollision::SbcNum (class_fields.csv)
+0x004e84d0,function,cAIConditionTree::VariableWorkNode,vfunc_10_get_mFrame,high,createProperty getter of uModel::Motion::mFrame (class_fields.csv)
+0x004e8510,function,uModel::Joint,get_WorldMat,high,createProperty getter of uModel::Joint::WorldMat (class_fields.csv)
+0x004e8590,function,uModel::Joint,set_WorldMat,high,createProperty setter of uModel::Joint::WorldMat (class_fields.csv)
+0x005223e0,function,uModel,set_mBlendNum,high,createProperty setter of uModel::mBlendNum (class_fields.csv)
+0x00531200,function,uLight,get_mLightMask,high,createProperty getter of uLight::mLightMask (class_fields.csv)
+0x005316d0,function,uLight,set_mAttr,high,createProperty setter of uLight::mAttr (class_fields.csv)
+0x00536f90,function,uCubeMapLight,set_mpCubeMap,high,createProperty setter of uCubeMapLight::mpCubeMap (class_fields.csv)
+0x0053a570,function,uCuboidCubeMapLight,set_mAngle,high,createProperty setter of uCuboidCubeMapLight::mAngle (class_fields.csv)
+0x0053a8c0,function,uCuboidCubeMapLight,get_mAngle,high,createProperty getter of uCuboidCubeMapLight::mAngle (class_fields.csv)
+0x0053b450,function,uBaseModel,set_mpPartsModel,high,createProperty setter of uBaseModel::mpPartsModel (class_fields.csv)
+0x0053c410,function,uBaseModel,get_mpMaterials,high,createProperty getter of uBaseModel::mpMaterials (class_fields.csv)
+0x0053c4a0,function,uBaseModel,set_mpMaterials,high,createProperty setter of uBaseModel::mpMaterials (class_fields.csv)
+0x0053f270,function,cMaterialStandard,get_EnvMapBias,high,createProperty getter of cMaterialStandard::EnvMapBias (class_fields.csv)
+0x0053f4d0,function,sNetworkLibraryXbox,vfunc_33_get_LightBlendMap,high,createProperty getter of cMaterialStandard::LightBlendMap (class_fields.csv)
+0x00540eb0,function,cMaterialStandard,set_UVOffset0,high,createProperty setter of cMaterialStandard::UVOffset0 (class_fields.csv)
+0x00540f90,function,cMaterialStandard,set_UVOffset1,high,createProperty setter of cMaterialStandard::UVOffset1 (class_fields.csv)
+0x00541070,function,cMaterialStandard,set_UVOffset2,high,createProperty setter of cMaterialStandard::UVOffset2 (class_fields.csv)
+0x00541460,function,cMaterialStandard,set_EnvMapBias,high,createProperty setter of cMaterialStandard::EnvMapBias (class_fields.csv)
+0x00541f30,function,cMaterialStandard,set_NormalMap,high,createProperty setter of cMaterialStandard::NormalMap (class_fields.csv)
+0x00541f80,function,cMaterialStandard,set_MaskMap,high,createProperty setter of cMaterialStandard::MaskMap (class_fields.csv)
+0x00541fd0,function,cMaterialStandard,set_EnvMap,high,createProperty setter of cMaterialStandard::EnvMap (class_fields.csv)
+0x00542020,function,cMaterialStandard,set_LightMap,high,createProperty setter of cMaterialStandard::LightMap (class_fields.csv)
+0x005420c0,function,cMaterialStandard,set_LightBlendMap,high,createProperty setter of cMaterialStandard::LightBlendMap (class_fields.csv)
+0x00542160,function,cMaterialStandard,set_DetailMap,high,createProperty setter of cMaterialStandard::DetailMap (class_fields.csv)
+0x005421b0,function,cMaterialStandard,set_OcclusionMap,high,createProperty setter of cMaterialStandard::OcclusionMap (class_fields.csv)
+0x00542200,function,cMaterialStandard,set_HeightMap,high,createProperty setter of cMaterialStandard::HeightMap (class_fields.csv)
+0x00542250,function,cMaterialStandard,set_GlossMap,high,createProperty setter of cMaterialStandard::GlossMap (class_fields.csv)
+0x005422a0,function,cMaterialStandard,set_AdditionalMap,high,createProperty setter of cMaterialStandard::AdditionalMap (class_fields.csv)
+0x005422f0,function,cMaterialStandard,set_Additional2Map,high,createProperty setter of cMaterialStandard::Additional2Map (class_fields.csv)
+0x00542810,function,cMaterial,set_Blend,high,createProperty setter of cMaterial::Blend (class_fields.csv)
+0x00542940,function,cMaterial,set_CullMode,high,createProperty setter of cMaterial::CullMode (class_fields.csv)
+0x005429a0,function,cMaterial,set_ZWrite,high,createProperty setter of cMaterial::ZWrite (class_fields.csv)
+0x00543d60,function,cMaterial,set_SkinType,high,createProperty setter of cMaterial::SkinType (class_fields.csv)
+0x00544540,function,cMaterial,set_DisplacementMap,high,createProperty setter of cMaterial::DisplacementMap (class_fields.csv)
+0x00544580,function,cMaterial,set_BaseMap,high,createProperty setter of cMaterial::BaseMap (class_fields.csv)
+0x0054f800,function,sEffect,vfunc_27_get_mParaboloidMapSize,high,createProperty getter of uDPEnvMap::mParaboloidMapSize (class_fields.csv)
+0x00550e30,function,sEffect,set_mForceVec,high,createProperty setter of sEffect::mForceVec (class_fields.csv)
+0x00550ef0,function,sEffect,set_mForceDir,high,createProperty setter of sEffect::mForceDir (class_fields.csv)
+0x00550f50,function,sEffect,set_mForcePower,high,createProperty setter of sEffect::mForcePower (class_fields.csv)
+0x00551080,function,sEffect,set_mpTessellation,high,createProperty setter of sEffect::mpTessellation (class_fields.csv)
+0x005514a0,function,uScheduler,set_Frame,high,createProperty setter of uScheduler::Frame (class_fields.csv)
+0x005514c0,function,uScheduler,get_Frame,high,createProperty getter of uScheduler::Frame (class_fields.csv)
+0x00551800,function,uScheduler,set_mpScheduler,high,createProperty setter of uScheduler::mpScheduler (class_fields.csv)
+0x00552cd0,function,uScheduler,get_mMarkerNo,high,createProperty getter of uScheduler::mMarkerNo (class_fields.csv)
+0x00553310,function,uScheduler,get_mpUnitList,high,createProperty getter of uScheduler::mpUnitList (class_fields.csv)
+0x00554340,function,uMovie,set_Movie,high,createProperty setter of uMovie::Movie (class_fields.csv)
+0x00554380,function,uMovie,set_mpRenderTarget,high,createProperty setter of uMovie::mpRenderTarget (class_fields.csv)
+0x005543c0,function,uMovie,set_Volume,high,createProperty setter of uMovie::Volume (class_fields.csv)
+0x005543e0,function,uMovie,set_Category,high,createProperty setter of uMovie::Category (class_fields.csv)
+0x00556e90,function,uMovie,set_DelaySound,high,createProperty setter of uMovie::DelaySound (class_fields.csv)
+0x0056da30,function,sSound,get_ListeningMatrix_0_,high,createProperty getter of sSound::ListeningMatrix[0] (class_fields.csv)
+0x0056da50,function,sSound,get_ListeningMatrix_1_,high,createProperty getter of sSound::ListeningMatrix[1] (class_fields.csv)
+0x0056da70,function,sSound,get_ListeningMatrix_2_,high,createProperty getter of sSound::ListeningMatrix[2] (class_fields.csv)
+0x0056da90,function,sSound,get_ListeningMatrix_3_,high,createProperty getter of sSound::ListeningMatrix[3] (class_fields.csv)
+0x0056dbb0,function,sSound,set_TotalMasterVol,high,createProperty setter of sSound::TotalMasterVol (class_fields.csv)
+0x0056dc30,function,sSound,get_TotalMasterVol,high,createProperty getter of sSound::TotalMasterVol (class_fields.csv)
+0x0056dc90,function,sSound,set_SeMasterVol,high,createProperty setter of sSound::SeMasterVol (class_fields.csv)
+0x0056dd10,function,sSound,get_SeMasterVol,high,createProperty getter of sSound::SeMasterVol (class_fields.csv)
+0x0056dd70,function,sSound,set_BgmMasterVol,high,createProperty setter of sSound::BgmMasterVol (class_fields.csv)
+0x0056ddf0,function,sSound,get_BgmMasterVol,high,createProperty getter of sSound::BgmMasterVol (class_fields.csv)
+0x0056de50,function,sSound,set_EnvMasterVol,high,createProperty setter of sSound::EnvMasterVol (class_fields.csv)
+0x0056ded0,function,sSound,get_EnvMasterVol,high,createProperty getter of sSound::EnvMasterVol (class_fields.csv)
+0x0056df30,function,sSound,set_VoiceMasterVol,high,createProperty setter of sSound::VoiceMasterVol (class_fields.csv)
+0x0056dfb0,function,sSound,get_VoiceMasterVol,high,createProperty getter of sSound::VoiceMasterVol (class_fields.csv)
+0x0056e010,function,sSound,set_SystemMasterVol,high,createProperty setter of sSound::SystemMasterVol (class_fields.csv)
+0x0056e090,function,sSound,get_SystemMasterVol,high,createProperty getter of sSound::SystemMasterVol (class_fields.csv)
+0x0056e0f0,function,sSound,set_EventMasterVol,high,createProperty setter of sSound::EventMasterVol (class_fields.csv)
+0x0056e170,function,sSound,get_EventMasterVol,high,createProperty getter of sSound::EventMasterVol (class_fields.csv)
+0x00576b20,function,sSound,set_CenterGain,high,createProperty setter of sSound::CenterGain (class_fields.csv)
+0x00576b70,function,sSound,set_LFEGain,high,createProperty setter of sSound::LFEGain (class_fields.csv)
+0x00576bc0,function,sSound,set_LsGain,high,createProperty setter of sSound::LsGain (class_fields.csv)
+0x00576c10,function,sSound,set_RsGain,high,createProperty setter of sSound::RsGain (class_fields.csv)
+0x00576c70,function,sSound,get_CenterGain,high,createProperty getter of sSound::CenterGain (class_fields.csv)
+0x00576cd0,function,sSound,get_LFEGain,high,createProperty getter of sSound::LFEGain (class_fields.csv)
+0x00576d30,function,sSound,get_LsGain,high,createProperty getter of sSound::LsGain (class_fields.csv)
+0x00576d90,function,sSound,get_RsGain,high,createProperty getter of sSound::RsGain (class_fields.csv)
+0x00576e40,function,sSound,set_mpSoundCurveSet,high,createProperty setter of sSound::mpSoundCurveSet (class_fields.csv)
+0x00576e90,function,sSound,set_mpSoundDirectionalSet,high,createProperty setter of sSound::mpSoundDirectionalSet (class_fields.csv)
+0x00577880,function,sSound,get_SeVoiceNum,high,createProperty getter of sSound::SeVoiceNum (class_fields.csv)
+0x00577890,function,sSound,set_SeVoiceNum,high,createProperty setter of sSound::SeVoiceNum (class_fields.csv)
+0x00577ed0,function,sSound,get_StreamVoiceNum,high,createProperty getter of sSound::StreamVoiceNum (class_fields.csv)
+0x00577ee0,function,sSound,set_StreamVoiceNum,high,createProperty setter of sSound::StreamVoiceNum (class_fields.csv)
+0x00584800,function,sCollision::Sbc,get_HeightField,high,createProperty getter of sCollision::Sbc::HeightField (class_fields.csv)
+0x0058c9d0,function,cAIPositionEvaluationFunc,get_mEvaluationList,high,createProperty getter of cAIPositionEvaluationFunc::mEvaluationList (class_fields.csv)
+0x00592af0,function,rGrass::cSetting,set_mpAlbedoMap,high,createProperty setter of rGrass::cSetting::mpAlbedoMap (class_fields.csv)
+0x00592b40,function,rGrass::cSetting,set_mpMaskMap,high,createProperty setter of rGrass::cSetting::mpMaskMap (class_fields.csv)
+0x00592b90,function,rGrass::cSetting,set_mpNormalMap,high,createProperty setter of rGrass::cSetting::mpNormalMap (class_fields.csv)
+0x005a0710,function,uSwingModel,get_mpSwing,high,createProperty getter of uSwingModel::mpSwing (class_fields.csv)
+0x005a0720,function,uSwingModel,set_mpSwing,high,createProperty setter of uSwingModel::mpSwing (class_fields.csv)
+0x005a0780,function,uSwingModel,set_mpAfterSwing,high,createProperty setter of uSwingModel::mpAfterSwing (class_fields.csv)
+0x005a5410,function,uEffect,set_mDir,high,createProperty setter of uEffect::mDir (class_fields.csv)
+0x005a7c40,function,uEffect,set_mParticleVolume,high,createProperty setter of uEffect::mParticleVolume (class_fields.csv)
+0x005a9f10,function,uGrassWind,set_mpResource,high,createProperty setter of uGrassWind::mpResource (class_fields.csv)
+0x005ab8d0,function,uCoord,set_mAngle,high,createProperty setter of uCoord::mAngle (class_fields.csv)
+0x005ad510,function,uEffect,set_mOfs,high,createProperty setter of uEffect::mOfs (class_fields.csv)
+0x005adc90,function,uEffect,set_mParticle3DScale,high,createProperty setter of uEffect::mParticle3DScale (class_fields.csv)
+0x005adcd0,function,uEffect,set_mLifeFrame,high,createProperty setter of uEffect::mLifeFrame (class_fields.csv)
+0x005b3c70,function,uEffect,set_ConstUpdateMode,high,createProperty setter of uEffect::ConstUpdateMode (class_fields.csv)
+0x00666560,function,uGrass,set_mpDetailNormalMap,high,createProperty setter of uGrass::mpDetailNormalMap (class_fields.csv)
+0x006665a0,function,uGrass,set_mpGrass,high,createProperty setter of uGrass::mpGrass (class_fields.csv)
+0x0066b350,function,uGrass,set_mShaderMode,high,createProperty setter of uGrass::mShaderMode (class_fields.csv)
+0x00678610,function,uCoord,get_mAngle,high,createProperty getter of uCoord::mAngle (class_fields.csv)
+0x00682bc0,function,uEffect2D,set_mpEffect2D,high,createProperty setter of uEffect2D::mpEffect2D (class_fields.csv)
+0x0069a2e0,function,uSoftBody,set_mpSimSoftBody,high,createProperty setter of uSoftBody::mpSimSoftBody (class_fields.csv)
+0x0069ae70,function,uScreenSpace,set_mpRenderTarget,high,createProperty setter of uScreenSpace::mpRenderTarget (class_fields.csv)
+0x0069ce30,function,uCnsIK::JointInfo,set_mJntNo,high,createProperty setter of uCnsIK::JointInfo::mJntNo (class_fields.csv)
+0x006ac120,function,uMotionCamera,set_mpCameraList,high,createProperty setter of uMotionCamera::mpCameraList (class_fields.csv)
+0x006b17c0,function,sNetworkLibraryXbox,vfunc_28_get_mDrawDist,high,createProperty getter of uMirror::mDrawDist (class_fields.csv)
+0x006b28c0,function,uMirror,get_mAngle,high,createProperty getter of uMirror::mAngle (class_fields.csv)
+0x006b2ac0,function,uMirror,set_mpRTTex,high,createProperty setter of uMirror::mpRTTex (class_fields.csv)
+0x006b61b0,function,uModelPlaneClip,get_mPlaneNormal,high,createProperty getter of uModelPlaneClip::mPlaneNormal (class_fields.csv)
+0x006b61f0,function,uModelPlaneClip,set_mPlaneNormal,high,createProperty setter of uModelPlaneClip::mPlaneNormal (class_fields.csv)
+0x006b6300,function,uModelPlaneClip,set_mPlaneOffset,high,createProperty setter of uModelPlaneClip::mPlaneOffset (class_fields.csv)
+0x006b6970,function,cMaterialStandard,set_FresnelFactor,high,createProperty setter of cMaterialStandard::FresnelFactor (class_fields.csv)
+0x006b7870,function,uEnvMap,set_mpCubeMap,high,createProperty setter of uEnvMap::mpCubeMap (class_fields.csv)
+0x006b7af0,function,uEnvMap,set_mUpdateInterval,high,createProperty setter of uEnvMap::mUpdateInterval (class_fields.csv)
+0x006b8f60,function,uDPEnvMap,set_mParaboloidMapSize,high,createProperty setter of uDPEnvMap::mParaboloidMapSize (class_fields.csv)
+0x006b8f80,function,uDPEnvMap,set_mpCubeMap,high,createProperty setter of uDPEnvMap::mpCubeMap (class_fields.csv)
+0x006bac20,function,uMaterialControl::Controller,set_FresnelFactor,high,createProperty setter of uMaterialControl::Controller::FresnelFactor (class_fields.csv)
+0x006baca0,function,uMaterialControl::Controller,set_FresnelBias,high,createProperty setter of uMaterialControl::Controller::FresnelBias (class_fields.csv)
+0x006bad20,function,uMaterialControl::Controller,set_AmbientOccBias,high,createProperty setter of uMaterialControl::Controller::AmbientOccBias (class_fields.csv)
+0x006badc0,function,uMaterialControl::Controller,set_EnvMapBias,high,createProperty setter of uMaterialControl::Controller::EnvMapBias (class_fields.csv)
+0x006bae60,function,uMaterialControl::Controller,set_EnvMapPower,high,createProperty setter of uMaterialControl::Controller::EnvMapPower (class_fields.csv)
+0x006baee0,function,uMaterialControl::Controller,set_DetailWrap,high,createProperty setter of uMaterialControl::Controller::DetailWrap (class_fields.csv)
+0x006baf60,function,uMaterialControl::Controller,set_DetailPower,high,createProperty setter of uMaterialControl::Controller::DetailPower (class_fields.csv)
+0x006bafe0,function,uMaterialControl::Controller,set_SpecularPow,high,createProperty setter of uMaterialControl::Controller::SpecularPow (class_fields.csv)
+0x006bb040,function,uMaterialControl::Controller,get_LightMapFactor,high,createProperty getter of uMaterialControl::Controller::LightMapFactor (class_fields.csv)
+0x006bb0b0,function,uMaterialControl::Controller,set_LightMapFactor,high,createProperty setter of uMaterialControl::Controller::LightMapFactor (class_fields.csv)
+0x006bb140,function,uMaterialControl::Controller,set_LightMapBlendRate,high,createProperty setter of uMaterialControl::Controller::LightMapBlendRate (class_fields.csv)
+0x006bb1c0,function,uMaterialControl::Controller,set_HeightMapOcc,high,createProperty setter of uMaterialControl::Controller::HeightMapOcc (class_fields.csv)
+0x006bb300,function,uMaterialControl::Controller,set_BaseBlendFactor,high,createProperty setter of uMaterialControl::Controller::BaseBlendFactor (class_fields.csv)
+0x006bb3b0,function,uMaterialControl::Controller,set_UVOffset0,high,createProperty setter of uMaterialControl::Controller::UVOffset0 (class_fields.csv)
+0x006bb460,function,uMaterialControl::Controller,set_UVOffset1,high,createProperty setter of uMaterialControl::Controller::UVOffset1 (class_fields.csv)
+0x006bb510,function,uMaterialControl::Controller,set_UVOffset2,high,createProperty setter of uMaterialControl::Controller::UVOffset2 (class_fields.csv)
+0x006bbe30,function,uMaterialControl::Controller,set_MorphWeight,high,createProperty setter of uMaterialControl::Controller::MorphWeight (class_fields.csv)
+0x006c0610,function,uWater,set_mShadowReceiveEnable,high,createProperty setter of uWater::mShadowReceiveEnable (class_fields.csv)
+0x006c8630,function,uWater,set_mDynamicReflection,high,createProperty setter of uWater::mDynamicReflection (class_fields.csv)
+0x006c8830,function,uWater,set_mDynamicRefraction,high,createProperty setter of uWater::mDynamicRefraction (class_fields.csv)
+0x006c8a40,function,uWater,set_mRippleEnable,high,createProperty setter of uWater::mRippleEnable (class_fields.csv)
+0x006c8b00,function,uWater,set_mResolution,high,createProperty setter of uWater::mResolution (class_fields.csv)
+0x006c8dd0,function,uWater,set_mRippleProjectionMode,high,createProperty setter of uWater::mRippleProjectionMode (class_fields.csv)
+0x006c9ad0,function,uWater,set_mpModel,high,createProperty setter of uWater::mpModel (class_fields.csv)
+0x006c9b60,function,uWater,set_mMeshDivX,high,createProperty setter of uWater::mMeshDivX (class_fields.csv)
+0x006c9b90,function,uWater,set_mMeshDivZ,high,createProperty setter of uWater::mMeshDivZ (class_fields.csv)
+0x006cfe20,function,uCuboidShadowRegion,set_mAngle,high,createProperty setter of uCuboidShadowRegion::mAngle (class_fields.csv)
+0x006d0170,function,uCuboidShadowRegion,get_mAngle,high,createProperty getter of uCuboidShadowRegion::mAngle (class_fields.csv)
+0x006d1970,function,uFacial,set_mpPattern,high,createProperty setter of uFacial::mpPattern (class_fields.csv)
+0x006d1e70,function,uFacial,set_mFrame,high,createProperty setter of uFacial::mFrame (class_fields.csv)
+0x006d2df0,function,uProjectionEffect,set_mpRTTexture,high,createProperty setter of uProjectionEffect::mpRTTexture (class_fields.csv)
+0x006d2f70,function,uProjectionEffect,set_mViewDir,high,createProperty setter of uProjectionEffect::mViewDir (class_fields.csv)
+0x006da870,function,sVibration,set_mpVibration,high,createProperty setter of sVibration::mpVibration (class_fields.csv)
+0x006e51d0,function,rAIWayPoint::Node,set_mpGeometry,high,createProperty setter of rAIWayPoint::Node::mpGeometry (class_fields.csv)
+0x006e8c10,function,uChain,set_mpChain,high,createProperty setter of uChain::mpChain (class_fields.csv)
+0x006e8e90,function,uChain,set_mpCollision,high,createProperty setter of uChain::mpCollision (class_fields.csv)
+0x006fea30,function,uSimSoftBody,set_mpResWeightMap,high,createProperty setter of uSimSoftBody::mpResWeightMap (class_fields.csv)
+0x0070d5c0,function,cAIBoid::cTerritoryOBB,get_mShape,high,createProperty getter of cAIBoid::cTerritoryOBB::mShape (class_fields.csv)
+0x0070e680,function,cAIBoid,set_ElementNum,high,createProperty setter of cAIBoid::ElementNum (class_fields.csv)
+0x0070e700,function,cAIBoid,set_MaxVelocity,high,createProperty setter of cAIBoid::MaxVelocity (class_fields.csv)
+0x00715e90,function,uDynamicSbc,set_mpStaticData,high,createProperty setter of uDynamicSbc::mpStaticData (class_fields.csv)
+0x0071f070,function,uScrollCollisionGeometry::cGeometryInfo,set_Type,high,createProperty setter of uScrollCollisionGeometry::cGeometryInfo::Type (class_fields.csv)
+0x0071f3f0,function,uScrollCollisionGeometry::cGeometryInfo,set_Geometry,high,createProperty setter of uScrollCollisionGeometry::cGeometryInfo::Geometry (class_fields.csv)
+0x00723d30,function,cWaveParticle,set_mpBoundary,high,createProperty setter of cWaveParticle::mpBoundary (class_fields.csv)
+0x00728a30,function,uSimpleEffect,set_mListNo,high,createProperty setter of uSimpleEffect::mListNo (class_fields.csv)
+0x00728aa0,function,uSimpleEffect,set_mpVertices,high,createProperty setter of uSimpleEffect::mpVertices (class_fields.csv)
+0x007366b0,function,cAIFSMCluster,get_mpNodeList,high,createProperty getter of cAIFSMCluster::mpNodeList (class_fields.csv)
+0x0074b120,function,cAIFSM,get_mCoreList,high,createProperty getter of cAIFSM::mCoreList (class_fields.csv)
+0x00754d00,function,cWind,get_mWindDir,high,createProperty getter of cWind::mWindDir (class_fields.csv)
+0x00764dc0,function,rAIConditionTree::ConstF32Node,vfunc_08_get_mRange,high,createProperty getter of cAISvDynamicPathFinding::GroupManagement::mRange (class_fields.csv)
+0x00768ee0,function,uWind::WindGenerator,set_mLocalPlane_normal,high,createProperty setter of uWind::WindGenerator::mLocalPlane.normal (class_fields.csv)
+0x00768f60,function,uWind::WindGenerator,set_mLocalSphere_pos,high,createProperty setter of uWind::WindGenerator::mLocalSphere.pos (class_fields.csv)
+0x00777ba0,function,cMaterialStandard,get_AmbientOccBias,high,createProperty getter of cMaterialStandard::AmbientOccBias (class_fields.csv)
+0x00779c90,function,rMovieOnMemory,vfunc_17_get_ResourceNum,high,createProperty getter of rArchive::ResourceNum (class_fields.csv)
+0x0077c980,function,uFlash,set_EdgeAA,high,createProperty setter of uFlash::EdgeAA (class_fields.csv)
+0x0077ca10,function,uFlash,set_Stroke,high,createProperty setter of uFlash::Stroke (class_fields.csv)
+0x0077ca90,function,uFlash,set_MaxCurvePixelError,high,createProperty setter of uFlash::MaxCurvePixelError (class_fields.csv)
+0x0077cb80,function,uFlash,set_BGColor,high,createProperty setter of uFlash::BGColor (class_fields.csv)
+0x0077cc20,function,uFlash,set_WorldDepth,high,createProperty setter of uFlash::WorldDepth (class_fields.csv)
+0x00794350,function,sCollision::cColArray,vfunc_05_set_mpArray,high,createProperty setter of MtArray::mpArray (class_fields.csv)
+0x007d64c0,function,sAreaBarrier,set_mpBarrierEdit,high,createProperty setter of sAreaBarrier::mpBarrierEdit (class_fields.csv)
+0x0082adc0,function,sPlanet2Sound,set_Area_Reverb,high,createProperty setter of sPlanet2Sound::Area Reverb (class_fields.csv)
+0x0082ae30,function,sPlanet2Sound,set_Bgm_Reverb,high,createProperty setter of sPlanet2Sound::Bgm Reverb (class_fields.csv)
+0x0082aea0,function,sPlanet2Sound,set_Common_Reverb,high,createProperty setter of sPlanet2Sound::Common Reverb (class_fields.csv)
+0x0083b380,function,rAreaBarrierEdit::Work,set_mTriangle1Pos2,high,createProperty setter of rAreaBarrierEdit::Work::mTriangle1Pos2 (class_fields.csv)
+0x0083ff20,function,sSectionList::uSectionListUpdator,set_mSectionType,high,createProperty setter of sSectionList::uSectionListUpdator::mSectionType (class_fields.csv)
+0x0083ff80,function,cAIBlackBoardMessageLP2Standerd,vfunc_08_get_mMaterialFlag,high,createProperty getter of rEffectProvider::EffectParam::mMaterialFlag (class_fields.csv)
+0x008415a0,function,uPlanetEffectVFR,set_mFixHoldFlag,high,createProperty setter of uPlanetEffectVFR::mFixHoldFlag (class_fields.csv)
+0x008415e0,function,uPlanetEffectVFR,set_GeneralColor,high,createProperty setter of uPlanetEffectVFR::GeneralColor (class_fields.csv)
+0x00841710,function,uPlanetEffectVFR,set_mPartsBreakHalfCheck,high,createProperty setter of uPlanetEffectVFR::mPartsBreakHalfCheck (class_fields.csv)
+0x008417d0,function,uPlanetEffectVFR,set_m619ItemBoxVisibleOff,high,createProperty setter of uPlanetEffectVFR::m619ItemBoxVisibleOff (class_fields.csv)
+0x00863f30,function,sPlanetShader,set_mpMaterialSkipList,high,createProperty setter of sPlanetShader::mpMaterialSkipList (class_fields.csv)
+0x00869fa0,function,sSceneBox2,set_mFogContentsActive,high,createProperty setter of sSceneBox2::mFogContentsActive (class_fields.csv)
+0x008e6290,function,uCtrlCamera,set_mRotLimit,high,createProperty setter of uCtrlCamera::mRotLimit (class_fields.csv)
+0x00916d00,function,rAreaBarrierEdit::Work,get_mTriangle0Pos1,high,createProperty getter of rAreaBarrierEdit::Work::mTriangle0Pos1 (class_fields.csv)
+0x00918080,function,cThinkPlanAI,get_mActHistory,high,createProperty getter of cThinkPlanAI::mActHistory (class_fields.csv)
+0x00918230,function,cThinkPlanAI,get_mDestHistory,high,createProperty getter of cThinkPlanAI::mDestHistory (class_fields.csv)
+0x00941ba0,function,rAreaBarrierEdit::Work,set_mTriangle1Pos0,high,createProperty setter of rAreaBarrierEdit::Work::mTriangle1Pos0 (class_fields.csv)
+0x00ca70a0,function,uWp40,set_mpOya,high,createProperty setter of uWp40::mpOya (class_fields.csv)
+0x00dd38f0,function,uRTTextureCleaner,get_mpRTMaskMap,high,createProperty getter of uRTTextureCleaner::mpRTMaskMap (class_fields.csv)
+0x00ddd7e0,function,uPlanetEffectVFR,set_mColorCheckJntNo,high,createProperty setter of uPlanetEffectVFR::mColorCheckJntNo (class_fields.csv)
+0x00e28630,function,uShellA0,set_mTargetPos,high,createProperty setter of uShellA0::mTargetPos (class_fields.csv)
+0x00eafa80,function,uIdBriefing,set_MessageResource,high,createProperty setter of uIdBriefing::MessageResource (class_fields.csv)
+0x00ec5eb0,function,uIdCinesco,set_MessageResource,high,createProperty setter of uIdCinesco::MessageResource (class_fields.csv)
+0x00f528b0,function,rThinkPlanAI,vfunc_17_get_,high,createProperty getter of uSoundSubMixer:: (class_fields.csv)
+0x00f528c0,function,uSoundSubMixer,get_SubMixerReset_Res,high,createProperty getter of uSoundSubMixer::SubMixerReset Res (class_fields.csv)
+0x00f529d0,function,uSoundSubMixer,set_SubMixerReset_Res,high,createProperty setter of uSoundSubMixer::SubMixerReset Res (class_fields.csv)
+0x00f536d0,function,uSoundSubMixer,set_SubMixerBase_Res,high,createProperty setter of uSoundSubMixer::SubMixerBase Res (class_fields.csv)
+0x00f551e0,function,cChain::Joint,set_mRot,high,createProperty setter of cChain::Joint::mRot (class_fields.csv)
+0x00f5c820,function,cCustomParts,get_CustomParts,high,createProperty getter of cCustomParts::CustomParts (class_fields.csv)
+0x00f86140,function,cPlanetWind,get_mWindDir,high,createProperty getter of cPlanetWind::mWindDir (class_fields.csv)
+0x00f92860,function,cSlopeAdj,set_mRadMax,high,createProperty setter of cSlopeAdj::mRadMax (class_fields.csv)
+0x00f96190,function,cBtnAct,get_mppNode,high,createProperty getter of cBtnAct::mppNode (class_fields.csv)
+0x00f96200,function,cBtnAct,set_mppNode,high,createProperty setter of cBtnAct::mppNode (class_fields.csv)
+0x00f99100,function,cHit,get_mppNode,high,createProperty getter of cHit::mppNode (class_fields.csv)
+0x00f9d120,function,cHit,set_mNum,high,createProperty setter of cHit::mNum (class_fields.csv)
+0x00fa0a50,function,cObjAdj,get_mppNode,high,createProperty getter of cObjAdj::mppNode (class_fields.csv)
+0x00fa0aa0,function,cObjAdj,set_mNum,high,createProperty setter of cObjAdj::mNum (class_fields.csv)
+0x00fc0f00,function,cLP2Material,set_mShaderMode,high,createProperty setter of cLP2Material::mShaderMode (class_fields.csv)
+0x00fc1af0,function,cLP2Material,set_mModelType,high,createProperty setter of cLP2Material::mModelType (class_fields.csv)
+0x00fc21c0,function,rAreaBarrierEdit::Work,set_mCountMax,high,createProperty setter of rAreaBarrierEdit::Work::mCountMax (class_fields.csv)
+0x00fc2210,function,rAreaBarrierEdit::Work,set_mRapidHitInterval,high,createProperty setter of rAreaBarrierEdit::Work::mRapidHitInterval (class_fields.csv)
+0x00fc2730,function,rAreaBarrierEdit::Work,set_mpCoverEfcS,high,createProperty setter of rAreaBarrierEdit::Work::mpCoverEfcS (class_fields.csv)
+0x00fc2790,function,rAreaBarrierEdit::Work,set_mpCoverEfcM,high,createProperty setter of rAreaBarrierEdit::Work::mpCoverEfcM (class_fields.csv)
+0x00fc27f0,function,rAreaBarrierEdit::Work,set_mpCoverEfcL,high,createProperty setter of rAreaBarrierEdit::Work::mpCoverEfcL (class_fields.csv)
+0x00fc3440,function,rAreaHitLayout,get_mpLayoutInfoList,high,createProperty getter of rAreaHitLayout::mpLayoutInfoList (class_fields.csv)
+0x00fc5e90,function,rAreaTerritoryLayout,get_mpLayoutInfoList,high,createProperty getter of rAreaTerritoryLayout::mpLayoutInfoList (class_fields.csv)
+0x00fc7730,function,rEffectProvider::EffectSet,set_mpEffectList,high,createProperty setter of rEffectProvider::EffectSet::mpEffectList (class_fields.csv)
+0x00fc77a0,function,rEffectProvider::EffectSet,set_mpEffectList_PC,high,createProperty setter of rEffectProvider::EffectSet::mpEffectList_PC (class_fields.csv)
+0x00fc98a0,function,rFieldSet::FieldSetWork,set_mpEffect,high,createProperty setter of rFieldSet::FieldSetWork::mpEffect (class_fields.csv)
+0x00fc98f0,function,rFieldSet::E2DSetWork,set_mpEffect2D,high,createProperty setter of rFieldSet::E2DSetWork::mpEffect2D (class_fields.csv)
+0x00fcc200,function,rHavokLinkCollisionLayout,get_mpLayoutInfoList,high,createProperty getter of rHavokLinkCollisionLayout::mpLayoutInfoList (class_fields.csv)
+0x00fced00,function,rHavokVertexLayout,get_mpLayoutInfoList,high,createProperty getter of rHavokVertexLayout::mpLayoutInfoList (class_fields.csv)
+0x00fd3760,function,rIntelligenceBox::SHAPE_DATA,set_mType,high,createProperty setter of rIntelligenceBox::SHAPE_DATA::mType (class_fields.csv)
+0x00fd9170,function,cVsSetData,get_mAkRiderParam,high,createProperty getter of cVsSetData::mAkRiderParam (class_fields.csv)
+0x00fdd910,function,rPlanetTree,get_mppNode,high,createProperty getter of rPlanetTree::mppNode (class_fields.csv)
+0x00fde1e0,function,rPlanetTree,set_mNodeNum,high,createProperty setter of rPlanetTree::mNodeNum (class_fields.csv)
+0x00fdf650,function,rSceneBox2::GlobalData,set_mpFieldSet,high,createProperty setter of rSceneBox2::GlobalData::mpFieldSet (class_fields.csv)
+0x00fe00e0,function,rSceneBox2::SHAPE_DATA,set_mType,high,createProperty setter of rSceneBox2::SHAPE_DATA::mType (class_fields.csv)
+0x00fe4830,function,rScrEditData,get_mpLayoutInfoList,high,createProperty getter of rScrEditData::mpLayoutInfoList (class_fields.csv)
+0x00fe6790,function,rSoundMotionSe::cSoundMotionSeData,set_SoundRequest,high,createProperty setter of rSoundMotionSe::cSoundMotionSeData::SoundRequest (class_fields.csv)
+0x00fe7d40,function,rSoundSeGenerator::LayoutInfo,set_SE_Resource,high,createProperty setter of rSoundSeGenerator::LayoutInfo::SE Resource (class_fields.csv)
+0x00fe7d90,function,rSoundSeGenerator::LayoutInfo,set_SEOut_Resource,high,createProperty setter of rSoundSeGenerator::LayoutInfo::SEOut Resource (class_fields.csv)
+0x00fe7de0,function,rSoundSeGenerator::LayoutInfo,set_Stream_Resource,high,createProperty setter of rSoundSeGenerator::LayoutInfo::Stream Resource (class_fields.csv)
+0x00fe7e30,function,rSoundSeGenerator::LayoutInfo,set_Stream_Resource_Out,high,createProperty setter of rSoundSeGenerator::LayoutInfo::Stream Resource Out (class_fields.csv)
+0x00fe7e80,function,rSoundSeGenerator::LayoutInfo,set_SoundCurve_Resource,high,createProperty setter of rSoundSeGenerator::LayoutInfo::SoundCurve Resource (class_fields.csv)
+0x00fe7f10,function,rSoundSeGenerator::LayoutInfo,set_SequenceSe_Resource,high,createProperty setter of rSoundSeGenerator::LayoutInfo::SequenceSe Resource (class_fields.csv)
+0x00fe7f60,function,rSoundSeGenerator::LayoutInfo,set_SubMixer_Resource,high,createProperty setter of rSoundSeGenerator::LayoutInfo::SubMixer Resource (class_fields.csv)
+0x00fe7fb0,function,rSoundSeGenerator::LayoutInfo,set_SubMixerOut_Resource,high,createProperty setter of rSoundSeGenerator::LayoutInfo::SubMixerOut Resource (class_fields.csv)
+0x00feaa50,function,rSprLayout,get_mpSprMap,high,createProperty getter of rSprLayout::mpSprMap (class_fields.csv)
+0x00febbc0,function,rTexDetailEdit::DetailParam,set_mPath,high,createProperty setter of rTexDetailEdit::DetailParam::mPath (class_fields.csv)
+0x00fec500,function,rThinkPlanAI::cItemPlanInfo,vfunc_16_get_SubMixerBase_Res,high,createProperty getter of uSoundSubMixer::SubMixerBase Res (class_fields.csv)
+0x00ff6cd0,function,cTarget::Node,vfunc_07_set_mGroupFlag,high,createProperty setter of rFieldSet::E2DSetWork::mGroupFlag (class_fields.csv)
+0x0101a720,function,cFSMCharacterBase::MotionParameter,set_Chara_List_No,high,createProperty setter of cFSMCharacterBase::MotionParameter::Chara List No (class_fields.csv)
+0x0101a790,function,cFSMCharacterBase::MotionParameter,set_Chara_List_Joint_No,high,createProperty setter of cFSMCharacterBase::MotionParameter::Chara List Joint No (class_fields.csv)
+0x0101a7f0,function,cFSMCharacterBase::MotionParameter,set_Target_Position,high,createProperty setter of cFSMCharacterBase::MotionParameter::Target Position (class_fields.csv)
+0x0101a860,function,cFSMCharacterBase::MotionParameter,set_Target_Offset,high,createProperty setter of cFSMCharacterBase::MotionParameter::Target Offset (class_fields.csv)
+0x0101b1f0,function,cFSMCharacterBase::CharListParentOfsParameter,set_Offset,high,createProperty setter of cFSMCharacterBase::CharListParentOfsParameter::Offset (class_fields.csv)
+0x0101b260,function,cFSMCharacterBase::CharListParentOfsParameter,set_Position,high,createProperty setter of cFSMCharacterBase::CharListParentOfsParameter::Position (class_fields.csv)
+0x0101fc10,function,cFSMCharacterBase,get_Player_Length,high,createProperty getter of cFSMCharacterBase::Player Length (class_fields.csv)
+0x0101fd30,function,cFSMCharacterBase,get_Target_Length,high,createProperty getter of cFSMCharacterBase::Target Length (class_fields.csv)
+0x0101fdf0,function,cFSMCharacterBase,get_Check_Pos_Length,high,createProperty getter of cFSMCharacterBase::Check Pos Length (class_fields.csv)
+0x0101fea0,function,cFSMCharacterBase,get_Motion_End__flag_,high,createProperty getter of cFSMCharacterBase::Motion End (flag) (class_fields.csv)
+0x01020020,function,cFSMCharacterBase,get_Is_Jump__flag_,high,createProperty getter of cFSMCharacterBase::Is Jump (flag) (class_fields.csv)
+0x01028e20,function,cFSMFighter,get_UserPos_is_ZERO__flag_,high,createProperty getter of cFSMFighter::UserPos is ZERO (flag) (class_fields.csv)
+0x0102abe0,function,cFSMHM::MovePositionParameter,set_Chara_List_No,high,createProperty setter of cFSMHM::MovePositionParameter::Chara List No (class_fields.csv)
+0x0102ac40,function,cFSMHM::MovePositionParameter,set_Chara_List_Joint_No,high,createProperty setter of cFSMHM::MovePositionParameter::Chara List Joint No (class_fields.csv)
+0x0102aca0,function,cFSMHM::MovePositionParameter,set_Move_Position,high,createProperty setter of cFSMHM::MovePositionParameter::Move Position (class_fields.csv)
+0x0102ad10,function,cFSMHM::MovePositionParameter,set_mOffset,high,createProperty setter of cFSMHM::MovePositionParameter::mOffset (class_fields.csv)
+0x0102e040,function,cFSMOrder::PosAngleParameter,set_Position,high,createProperty setter of cFSMOrder::PosAngleParameter::Position (class_fields.csv)
+0x0102e080,function,cFSMOrder::PosAngleParameter,set_Angle,high,createProperty setter of cFSMOrder::PosAngleParameter::Angle (class_fields.csv)
+0x0102e3e0,function,cFSMOrder::PosAngleParameter,get_Angle,high,createProperty getter of cFSMOrder::PosAngleParameter::Angle (class_fields.csv)
+0x0102f5d0,function,cFSMOrder::AreaHitSetParameter,set_Ofs_0,high,createProperty setter of cFSMOrder::AreaHitSetParameter::Ofs 0 (class_fields.csv)
+0x0102f630,function,cFSMOrder::AreaHitSetParameter,set_Ofs_1,high,createProperty setter of cFSMOrder::AreaHitSetParameter::Ofs 1 (class_fields.csv)
+0x0102f690,function,cFSMOrder::AreaHitSetParameter,set_Ofs_2,high,createProperty setter of cFSMOrder::AreaHitSetParameter::Ofs 2 (class_fields.csv)
+0x0102f6f0,function,cFSMOrder::AreaHitSetParameter,set_Ofs_3,high,createProperty setter of cFSMOrder::AreaHitSetParameter::Ofs 3 (class_fields.csv)
+0x0102f850,function,cFSMOrder::AreaHitSetParameter,set_Pos_0,high,createProperty setter of cFSMOrder::AreaHitSetParameter::Pos 0 (class_fields.csv)
+0x0102f8b0,function,cFSMOrder::AreaHitSetParameter,set_Pos_1,high,createProperty setter of cFSMOrder::AreaHitSetParameter::Pos 1 (class_fields.csv)
+0x0102f910,function,cFSMOrder::AreaHitSetParameter,set_Pos_2,high,createProperty setter of cFSMOrder::AreaHitSetParameter::Pos 2 (class_fields.csv)
+0x0102f970,function,cFSMOrder::AreaHitSetParameter,set_Pos_3,high,createProperty setter of cFSMOrder::AreaHitSetParameter::Pos 3 (class_fields.csv)
+0x0102fa00,function,cFSMOrder::AreaHitSetParameter,set_Pos_Y,high,createProperty setter of cFSMOrder::AreaHitSetParameter::Pos Y (class_fields.csv)
+0x010325f0,function,cFSMOrder,get_Chara_List_Length,high,createProperty getter of cFSMOrder::Chara List Length (class_fields.csv)
+0x0104d240,function,rThinkPlanAI::cItemPlanInfo,vfunc_18_get_mCountMax,high,createProperty getter of rAreaBarrierEdit::Work::mCountMax (class_fields.csv)
+0x01176600,function,rAreaBarrierEdit::Work,get_mRapidHitInterval,high,createProperty getter of rAreaBarrierEdit::Work::mRapidHitInterval (class_fields.csv)
+0x01183bb0,function,cAIBlackBoardMessageLP2Standerd,vfunc_07_get_mGroupFlag,high,createProperty getter of rEffectProvider::EffectParam::mGroupFlag (class_fields.csv)
