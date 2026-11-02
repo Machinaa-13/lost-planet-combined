@@ -1,5 +1,6 @@
 // LPC.log in the game folder. Truncated at each start; every line is flushed (we want it after a crash).
 #include "lpc.h"
+#include "door/door.h"
 #include <cstdio>
 #include <cstdarg>
 
@@ -30,4 +31,6 @@ void Log(const char* fmt, ...) {
     WriteFile(g_log, buf, n, &w, nullptr);
     FlushFileBuffers(g_log);
     LeaveCriticalSection(&g_logLock);
+    buf[n - 2] = 0;
+    DoorNoteLog(buf);  // dev door: ERROR / MISMATCH lines feed the rollback watch
 }

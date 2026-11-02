@@ -1,0 +1,579 @@
+// Dev door: named fields (read / write with type and range checks), raw memory reads, LPC.ini values, composite reads
+// (scene, player, camera, fps, party, status) and the per-frame sanity check the rollback watch uses.
+// Offsets come from our structs (game\types.h, feel\feel.h) and the notes they cite; add new ones to kFields.
+#include "door_internal.h"
+#include "../feel/feel.h"
+#include "../game/types.h"
+#include "../rebuild/rebuild.h"
+#include "../dev/warp.h"
+#include "../dev/cheats.h"
+#include <cmath>
+#include <cstddef>
+
+namespace door {
+
+namespace {
+
+enum class T { F32, I32, U32, U8, B8, Vec3, Fn };
+
+// base pointers; null = not available right now (e.g. not in gameplay)
+uint8_t* Base(const char* b) {
+    __try {
+        if (!strcmp(b, "ctrlcam")) return (uint8_t*)CtrlCamera();
+        if (!strcmp(b, "ucam")) { auto c = (uint8_t*)CtrlCamera(); return c ? *(uint8_t**)(c + 0x50) : nullptr; }
+        if (!strcmp(b, "player")) return (uint8_t*)PlayerUnit();
+        if (!strcmp(b, "main")) return *(uint8_t**)0x018D08AC;     // g_sMain (sPlanetMain)
+        if (!strcmp(b, "pad")) return *(uint8_t**)0x018DE7F4;      // g_sPlanetPad
+        if (!strcmp(b, "gm")) return *(uint8_t**)0x018520C0;       // g_sGameManager
+        if (!strcmp(b, "area")) return *(uint8_t**)0x018D0CD4;     // g_sPlanetArea
+        if (!strcmp(b, "camera")) return *(uint8_t**)0x018D0CDC;   // g_sCamera
+        if (!strcmp(b, "unit")) return *(uint8_t**)0x018D0CD0;     // g_sPlanetUnit
+        if (!strcmp(b, "mouse")) return *(uint8_t**)0x018DE828;    // g_sPlanetMouse
+        if (!strcmp(b, "cfg")) return (uint8_t*)&g_cfg;
+        if (!strcmp(b, "feel")) return (uint8_t*)&feel::g_set;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return nullptr;
+}
+
+struct Field {
+    const char* name;
+    const char* base;
+    int offset;
+    T type;
+    double lo, hi;      // write range
+    bool writable;
+    const char* area;   // claim area
+    const char* what;
+    bool (*get)(double*);       // T::Fn
+    bool (*set)(double);
+};
+
+bool GetFly(double* v) { *v = DevFly() ? 1 : 0; return true; }
+bool SetFly(double v) { DevSetFly(v != 0); return true; }
+// cheats (dev\cheats.cpp, lead 2026-11-02): false when the dev tools are off
+bool GetGod(double* v) { *v = CheatGet("god") ? 1 : 0; return CheatsAvailable(); }
+bool SetGod(double v) { return CheatSet("god", v != 0); }
+bool GetEnergy(double* v) { *v = CheatGet("energy") ? 1 : 0; return CheatsAvailable(); }
+bool SetEnergy(double v) { return CheatSet("energy", v != 0); }
+bool GetSpeed(double* v) { *v = DevSpeedLevel(); return true; }
+bool SetSpeed(double v) { DevSetSpeedLevel((int)v); return true; }
+
+#define FEEL(f) (int)offsetof(feel::Settings, f)
+#define CFG(f) (int)offsetof(Config, f)
+const Field kFields[] = {
+    // player (the unit the camera follows; cUnit / uCoord)
+    {"player.pos", "player", 0x30, T::Vec3, -1e6, 1e6, true, "player", "uCoord::mPos, centimetres (write = teleport)"},
+    {"player.typeId", "player", 0x1C, T::U32, 0, 0, false, "player", "explicit type id; top byte = category (01 human, 02 VS, 03 Akrid)"},
+    // gameplay camera (uCtrlCamera, game\types.h CtrlCamera; feel\feel.h)
+    {"camera.mode", "ctrlcam", 0x234, T::U32, 0, 0, false, "camera", "uCtrlCamera::mMode (1 normal, 2 quick turn, 0x0B gunner seat, ...)"},
+    {"camera.defaultFov", "ctrlcam", 0x22C, T::F32, 0, 0, false, "camera", "uCtrlCamera::mDefaultFov (game units)"},
+    {"camera.zoomLevel", "ctrlcam", 0xDA4 + 0x08, T::U8, 0, 0, false, "camera", "mZoomCtrl.mZoomLevel"},
+    {"camera.zoomNow", "ctrlcam", 0xDA4 + 0x18, T::F32, 0, 0, false, "camera", "mZoomCtrl.mZoomNow (1 = no zoom)"},
+    {"camera.fov", "ucam", (int)offsetof(lp2::Camera, fov), T::F32, 0, 0, false, "camera", "uCamera::mFov this frame (the game blends it every frame: write cfg.fov instead)"},
+    {"camera.aspect", "ucam", (int)offsetof(lp2::Camera, aspect), T::F32, 0, 0, false, "camera", "uCamera::mAspect"},
+    {"camera.near", "ucam", (int)offsetof(lp2::Camera, nearPlane), T::F32, 0, 0, false, "camera", "uCamera::mNearPlane"},
+    {"camera.far", "ucam", (int)offsetof(lp2::Camera, farPlane), T::F32, 0, 0, false, "camera", "uCamera::mFarPlane"},
+    {"camera.pos", "ucam", (int)offsetof(lp2::Camera, pos), T::Vec3, 0, 0, false, "camera", "uCamera::mCameraPos"},
+    {"camera.target", "ucam", (int)offsetof(lp2::Camera, target), T::Vec3, 0, 0, false, "camera", "uCamera::mTargetPos"},
+    // time base (sMain; feel\feel.h)
+    {"main.fps", "main", 0x38, T::F32, 0, 0, false, "main", "sMain::mFps: the time unit (1.0 delta = one frame at this rate)"},
+    {"main.maxFps", "main", 0x3C, T::F32, 0, 0, false, "main", "sMain::mMaxFps: frame limiter (the game rewrites it every frame: a write doesn't stick)"},
+    {"main.delta", "main", 0x68, T::F32, 0, 0, false, "main", "sMain::mDeltaTime (x mGlobalSpeed)"},
+    {"main.trueDelta", "main", 0x14810, T::F32, 0, 0, false, "main", "sPlanetMain::mTrueDeltaTime"},
+    {"pad.lastInputPc", "pad", 0xB2C, T::U8, 0, 0, false, "input", "sPlanetPad: the last input came from keyboard / mouse"},
+    {"game.progress", "gm", 0xF4, T::U32, 0, 0, false, "level", "sGameManager mCampaignProgressNo (furthest chapter index)"},
+    // our live settings (LPC.ini values in memory; not saved: write ini:Section.Key to keep them)
+    {"cfg.fov", "cfg", CFG(fov), T::F32, 0, 170, true, "camera", "[Camera] FOV in memory (0 = game default); applies next frame"},
+    {"feel.rawMouse", "feel", FEEL(rawMouse), T::B8, 0, 1, true, "feel", "[Mouse] RawMouse"},
+    {"feel.sensFoot", "feel", FEEL(sensFoot), T::F32, 0.001, 5, true, "feel", "[Mouse] Sensitivity, degrees per count"},
+    {"feel.sensAim", "feel", FEEL(sensAim), T::F32, 0.001, 5, true, "feel", "[Mouse] AimSensitivity"},
+    {"feel.sensVS", "feel", FEEL(sensVS), T::F32, 0.001, 5, true, "feel", "[Mouse] VSSensitivity"},
+    {"feel.aimScaleWithZoom", "feel", FEEL(aimScaleWithZoom), T::B8, 0, 1, true, "feel", "[Mouse] AimScaleWithZoom"},
+    {"feel.yScale", "feel", FEEL(yScale), T::F32, 0.1, 10, true, "feel", "[Mouse] VerticalScale"},
+    {"feel.invertY", "feel", FEEL(invertY), T::B8, 0, 1, true, "feel", "[Mouse] InvertY"},
+    {"feel.lockedReticle", "feel", FEEL(lockedReticle), T::B8, 0, 1, true, "feel", "[Feel] Reticle=Locked (1) / Free (0)"},
+    {"feel.blurOff", "feel", FEEL(blurOff), T::B8, 0, 1, true, "feel", "[Feel] MotionBlur=0 (1 = blur off; needs the blur hook from start-up)"},
+    {"feel.quickTurnMK", "feel", FEEL(quickTurnMK), T::B8, 0, 1, true, "feel", "[Feel] QuickTurnMouseKeyboard"},
+    {"feel.quickTurnPad", "feel", FEEL(quickTurnPad), T::B8, 0, 1, true, "feel", "[Feel] QuickTurnController"},
+    {"feel.quickTurnTime", "feel", FEEL(quickTurnTime), T::F32, 0, 5, true, "feel", "[Feel] QuickTurnTime, seconds (0 = game's)"},
+    {"feel.swapWhileMoving", "feel", FEEL(swapWhileMoving), T::B8, 0, 1, true, "feel", "[Feel] SwapWhileMoving"},
+    {"feel.swapUpperBody", "feel", FEEL(swapUpperBody), T::B8, 0, 1, true, "feel", "[Feel] SwapUpperBody"},
+    {"feel.swapUpperAnim", "feel", FEEL(swapUpperAnim), T::B8, 0, 1, true, "feel", "[Feel] SwapUpperAnim"},
+    {"feel.diagnostics", "feel", FEEL(diagnostics), T::B8, 0, 1, true, "feel", "[Feel] Diagnostics"},
+    // dev tools (dev.cpp)
+    {"dev.fly", nullptr, 0, T::Fn, 0, 1, true, "player", "F5 fly on/off", GetFly, SetFly},
+    {"dev.speed", nullptr, 0, T::Fn, 0, 3, true, "player", "F6 speed level 0..3 = x1/x2/x4/x8", GetSpeed, SetSpeed},
+    {"cheat.god", nullptr, 0, T::Fn, 0, 1, true, "player", "god mode: your life never goes down", GetGod, SetGod},
+    {"cheat.energy", nullptr, 0, T::Fn, 0, 1, true, "player", "infinite T-ENG: mEnergy kept at mEnergyMax", GetEnergy, SetEnergy},
+};
+#undef FEEL
+#undef CFG
+
+const Field* Find(const std::string& name) {
+    for (auto& f : kFields) if (!_stricmp(f.name, name.c_str())) return &f;
+    return nullptr;
+}
+
+const char* TypeName(T t) {
+    switch (t) {
+    case T::F32: return "f32";
+    case T::I32: return "i32";
+    case T::U32: return "u32";
+    case T::U8: return "u8";
+    case T::B8: return "bool";
+    case T::Vec3: return "vec3";
+    case T::Fn: return "number";
+    }
+    return "?";
+}
+int TypeSize(T t) {
+    switch (t) {
+    case T::F32: case T::I32: case T::U32: return 4;
+    case T::U8: case T::B8: return 1;
+    case T::Vec3: return 12;
+    default: return 0;
+    }
+}
+bool ParseType(const std::string& s, T* t) {
+    std::string l = Lower(s);
+    if (l == "f32" || l == "float") *t = T::F32;
+    else if (l == "i32" || l == "int") *t = T::I32;
+    else if (l == "u32" || l == "hex") *t = T::U32;
+    else if (l == "u8" || l == "byte") *t = T::U8;
+    else if (l == "bool" || l == "b8") *t = T::B8;
+    else if (l == "vec3") *t = T::Vec3;
+    else return false;
+    return true;
+}
+
+bool ReadBytes(const void* p, void* out, int n) {
+    __try { memcpy(out, p, n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool WriteBytes(void* p, const void* in, int n) {
+    __try { memcpy(p, in, n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+Json ValueJson(T t, const uint8_t* b) {
+    switch (t) {
+    case T::F32: return Json((double)*(const float*)b);
+    case T::I32: return Json(*(const int32_t*)b);
+    case T::U32: return Json((unsigned long)*(const uint32_t*)b);
+    case T::U8: return Json((unsigned)b[0]);
+    case T::B8: return Json(b[0] != 0);
+    case T::Vec3: {
+        Json a = Json::Array();
+        for (int i = 0; i < 3; i++) a.push(Json((double)((const float*)b)[i]));
+        return a;
+    }
+    default: return Json();
+    }
+}
+std::string ValueText(T t, const uint8_t* b) {
+    char s[96];
+    switch (t) {
+    case T::F32: _snprintf_s(s, _TRUNCATE, "%g", *(const float*)b); break;
+    case T::I32: _snprintf_s(s, _TRUNCATE, "%d", *(const int32_t*)b); break;
+    case T::U32: _snprintf_s(s, _TRUNCATE, "0x%08X", *(const uint32_t*)b); break;
+    case T::U8: _snprintf_s(s, _TRUNCATE, "%u", b[0]); break;
+    case T::B8: _snprintf_s(s, _TRUNCATE, "%d", b[0] != 0); break;
+    case T::Vec3: _snprintf_s(s, _TRUNCATE, "%g,%g,%g", ((const float*)b)[0], ((const float*)b)[1], ((const float*)b)[2]); break;
+    default: s[0] = 0;
+    }
+    return s;
+}
+
+// text -> bytes; range check unless unsafe
+bool ParseValue(T t, const std::string& text, double lo, double hi, bool check, uint8_t* out, std::string* why) {
+    auto num = [&](const std::string& s, double* v) {
+        if (s.empty()) return false;
+        std::string l = Lower(s);
+        if (l == "true" || l == "on" || l == "yes") { *v = 1; return true; }
+        if (l == "false" || l == "off" || l == "no") { *v = 0; return true; }
+        if (l == "nan") { *v = NAN; return true; }
+        char* end = nullptr;
+        *v = (l.size() > 2 && l[0] == '0' && l[1] == 'x') ? (double)strtoul(l.c_str(), &end, 16) : strtod(l.c_str(), &end);
+        return end && *end == 0;
+    };
+    auto inRange = [&](double v) {
+        if (!check) return true;
+        if (!std::isfinite(v)) { *why = "value is not a finite number"; return false; }
+        if (v < lo || v > hi) {
+            char b[128];
+            _snprintf_s(b, _TRUNCATE, "value %g is outside the allowed range %g .. %g", v, lo, hi);
+            *why = b;
+            return false;
+        }
+        return true;
+    };
+    if (t == T::Vec3) {
+        std::string s = text;
+        for (auto& c : s) if (c == ',' || c == ';') c = ' ';
+        std::vector<std::string> parts = Split(s);
+        if (parts.size() != 3) { *why = "vec3 needs three numbers: x,y,z"; return false; }
+        for (int i = 0; i < 3; i++) {
+            double v;
+            if (!num(parts[i], &v)) { *why = "not a number: " + parts[i]; return false; }
+            if (!inRange(v)) return false;
+            ((float*)out)[i] = (float)v;
+        }
+        return true;
+    }
+    double v;
+    if (!num(text, &v)) { *why = "not a number: " + text; return false; }
+    if (!inRange(v)) return false;
+    switch (t) {
+    case T::F32: *(float*)out = (float)v; break;
+    case T::I32: *(int32_t*)out = (int32_t)v; break;
+    case T::U32: *(uint32_t*)out = (uint32_t)(int64_t)v; break;
+    case T::U8: out[0] = (uint8_t)v; break;
+    case T::B8: out[0] = v != 0; break;
+    default: break;
+    }
+    return true;
+}
+
+// "@main+0x38:f32", "@0x018D08AC:u32", "@ctrlcam+0x234" (u32 default)
+bool ParseRaw(const std::string& spec, uint8_t** addr, T* t, std::string* why) {
+    std::string s = spec.substr(1);
+    *t = T::U32;
+    size_t colon = s.find(':');
+    if (colon != std::string::npos) {
+        if (!ParseType(s.substr(colon + 1), t)) { *why = "unknown type " + s.substr(colon + 1) + " (f32 i32 u32 u8 bool vec3)"; return false; }
+        s = s.substr(0, colon);
+    }
+    size_t plus = s.find('+');
+    std::string base = plus == std::string::npos ? s : s.substr(0, plus);
+    long long off = plus == std::string::npos ? 0 : strtoll(s.substr(plus + 1).c_str(), nullptr, 0);
+    if (!base.empty() && (isdigit((unsigned char)base[0]))) {
+        *addr = (uint8_t*)(uintptr_t)strtoull(base.c_str(), nullptr, 0) + off;
+        return true;
+    }
+    uint8_t* b = Base(base.c_str());
+    if (!b) { *why = "base '" + base + "' not available now (bases: ctrlcam ucam player main pad gm area camera unit mouse cfg feel, or an address)"; return false; }
+    *addr = b + off;
+    return true;
+}
+
+const char* ClassName(uint8_t* obj) {  // getDTI = vtable slot 4; MtDTI name at +4
+    __try {
+        using GetDTI_t = uint8_t*(__fastcall*)(void*, void*);
+        uint8_t* dti = ((GetDTI_t)(*(void***)obj)[4])(obj, nullptr);
+        return dti ? *(const char**)(dti + 4) : "?";
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return "?"; }
+}
+
+}  // namespace
+
+// ================================================================ bases
+void* CtrlCamera() { return rb::CameraIfFresh(); }
+void* PlayerUnit() {
+    auto c = (uint8_t*)CtrlCamera();
+    if (!c) return nullptr;
+    __try { return *(void**)(c + 0x200); } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+
+Json FieldsList() {
+    Json list = Json::Array();
+    for (auto& f : kFields) {
+        Json j = Json::Object();
+        j["name"] = f.name;
+        j["type"] = TypeName(f.type);
+        j["writable"] = f.writable;
+        if (f.writable) { Json r = Json::Array(); r.push(f.lo); r.push(f.hi); j["range"] = r; }
+        j["area"] = f.area;
+        j["what"] = f.what;
+        list.push(j);
+    }
+    return list;
+}
+
+std::string FieldArea(const std::string& name) {
+    if (const Field* f = Find(name)) return f->area;
+    if (!name.empty() && name[0] == '@') return "memory";
+    return "";
+}
+
+bool FieldRead(const std::string& name, Json& out, std::string* why) {
+    if (!name.empty() && name[0] == '@') {
+        uint8_t* p;
+        T t;
+        if (!ParseRaw(name, &p, &t, why)) return false;
+        uint8_t b[16];
+        if (!ReadBytes(p, b, TypeSize(t))) { *why = "address not readable"; return false; }
+        out = ValueJson(t, b);
+        return true;
+    }
+    const Field* f = Find(name);
+    if (!f) { *why = "unknown field '" + name + "' (door fields lists them; raw: @base+0xOFF:type)"; return false; }
+    if (f->type == T::Fn) {
+        double v;
+        if (!f->get(&v)) { *why = "not available now"; return false; }
+        out = Json(v);
+        return true;
+    }
+    uint8_t* b = Base(f->base);
+    if (!b) { *why = std::string("not available now (needs ") + f->base + "; e.g. only in gameplay)"; return false; }
+    uint8_t v[16];
+    if (!ReadBytes(b + f->offset, v, TypeSize(f->type))) { *why = "not readable now"; return false; }
+    out = ValueJson(f->type, v);
+    return true;
+}
+
+bool FieldWriteJob(const std::string& name, const std::string& value, bool unsafe, Job& job, std::string* why) {
+    T t;
+    std::string baseName;
+    int offset = 0;
+    double lo = 0, hi = 0;
+    bool check = !unsafe;
+    const Field* f = nullptr;
+    if (!name.empty() && name[0] == '@') {
+        if (!unsafe) { *why = "raw memory writes need --unsafe (no range is known)"; return false; }
+        uint8_t* p;
+        if (!ParseRaw(name, &p, &t, why)) return false;
+        offset = (int)(intptr_t)p;  // absolute, resolved now
+        baseName = "";
+        check = false;
+    } else {
+        f = Find(name);
+        if (!f) { *why = "unknown field '" + name + "' (door fields lists them)"; return false; }
+        if (!f->writable && !unsafe) { *why = std::string("field ") + f->name + " is read-only (" + f->what + ")"; return false; }
+        t = f->type;
+        baseName = f->base ? f->base : "";
+        offset = f->offset;
+        lo = f->lo;
+        hi = f->hi;
+    }
+    if (t == T::Fn) {
+        double v;
+        char* end = nullptr;
+        std::string l = Lower(value);
+        v = l == "on" || l == "true" ? 1 : l == "off" || l == "false" ? 0 : strtod(value.c_str(), &end);
+        if (!(l == "on" || l == "off" || l == "true" || l == "false") && (!end || *end)) { *why = "not a number: " + value; return false; }
+        if (v < lo || v > hi) { *why = "out of range"; return false; }
+        job.kind = "write";
+        job.target = f->name;
+        job.area = f->area;
+        job.apply = [f, v](Applied& a, std::string* why) -> Step {
+            double old = 0;
+            f->get(&old);
+            if (!f->set(v)) { *why = "set failed"; return Step::Failed; }
+            char b[32];
+            _snprintf_s(b, _TRUNCATE, "%g", old); a.oldv = b;
+            _snprintf_s(b, _TRUNCATE, "%g", v); a.newv = b;
+            a.undo = [f, old](std::string*) { return f->set(old); };
+            return Step::Done;
+        };
+        return true;
+    }
+    uint8_t nv[16] = {};
+    if (!ParseValue(t, value, lo, hi, check, nv, why)) return false;
+    int size = TypeSize(t);
+    std::string fieldName = name;
+    bool isPos = f && !strcmp(f->name, "player.pos");
+    job.kind = "write";
+    job.target = fieldName;
+    job.area = f ? f->area : "memory";
+    std::vector<uint8_t> newBytes(nv, nv + size);
+    job.apply = [baseName, offset, t, size, newBytes, isPos](Applied& a, std::string* why) -> Step {
+        uint8_t* base = baseName.empty() ? nullptr : Base(baseName.c_str());
+        uint8_t* p = baseName.empty() ? (uint8_t*)(intptr_t)offset : (base ? base + offset : nullptr);
+        if (!p) { *why = "not available now (" + baseName + ")"; return Step::Failed; }
+        std::vector<uint8_t> old(size);
+        if (!ReadBytes(p, old.data(), size)) { *why = "not readable"; return Step::Failed; }
+        if (!WriteBytes(p, newBytes.data(), size)) { *why = "not writable"; return Step::Failed; }
+        if (isPos) DevTeleported((const float*)newBytes.data());
+        a.oldv = ValueText(t, old.data());
+        a.newv = ValueText(t, newBytes.data());
+        a.undo = [baseName, offset, base, old, size, isPos](std::string* why) -> bool {
+            uint8_t* b2 = baseName.empty() ? nullptr : Base(baseName.c_str());
+            if (!baseName.empty() && b2 != base) { *why = "the object changed since (area reloaded?): not restored"; return false; }
+            uint8_t* p = baseName.empty() ? (uint8_t*)(intptr_t)offset : b2 + offset;
+            if (!WriteBytes(p, old.data(), size)) { *why = "not writable"; return false; }
+            if (isPos) DevTeleported((const float*)old.data());
+            return true;
+        };
+        return Step::Done;
+    };
+    return true;
+}
+
+// ================================================================ ini
+std::string IniArea(const std::string& section) {
+    std::string s = Lower(section);
+    if (s == "camera") return "camera";
+    if (s == "mouse" || s == "feel") return "feel";
+    if (s == "lp1test" || s == "redirect") return "lp1";
+    return s;
+}
+
+static bool SplitKey(const std::string& sk, std::wstring* sec, std::wstring* key, std::string* why) {
+    std::string s = sk;
+    if (s.rfind("ini:", 0) == 0) s = s.substr(4);
+    size_t dot = s.find('.');
+    if (dot == std::string::npos || dot == 0 || dot + 1 >= s.size()) { *why = "use Section.Key, e.g. Camera.FOV"; return false; }
+    *sec = std::wstring(s.begin(), s.begin() + dot);
+    *key = std::wstring(s.begin() + dot + 1, s.end());
+    return true;
+}
+
+static std::string IniGet(const std::wstring& sec, const std::wstring& key, bool* present) {
+    wchar_t w[1024];
+    DWORD n = GetPrivateProfileStringW(sec.c_str(), key.c_str(), L"\x01", w, 1024, (g_gameDir + L"\\LPC.ini").c_str());
+    if (n == 1 && w[0] == 1) { *present = false; return ""; }
+    *present = true;
+    char a[2048];
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, a, sizeof(a), nullptr, nullptr);
+    return a;
+}
+
+bool IniRead(const std::string& sk, Json& out, std::string* why) {
+    std::wstring sec, key;
+    if (!SplitKey(sk, &sec, &key, why)) return false;
+    bool present;
+    std::string v = IniGet(sec, key, &present);
+    out = present ? Json(v) : Json();
+    return true;
+}
+
+// apply a value that was just written to LPC.ini; returns how it applies
+static const char* IniApplyLive(const std::wstring& sec, const std::wstring& key, const std::string& value, bool removed = false) {
+    if (!_wcsicmp(sec.c_str(), L"Camera") && !_wcsicmp(key.c_str(), L"FOV")) { g_cfg.fov = (float)atof(value.c_str()); return "live"; }
+    if (!_wcsicmp(sec.c_str(), L"Camera") && !_wcsicmp(key.c_str(), L"FOVVehicle")) { g_cfg.fovVehicle = (float)atof(value.c_str()); return "live (not used yet)"; }
+    if (!_wcsicmp(sec.c_str(), L"Mouse") || !_wcsicmp(sec.c_str(), L"Feel")) {
+        if (removed) feel::g_set = feel::Settings();  // a removed key (undo) goes back to its default (live tweaks of other keys are lost then)
+        feel::LoadSettings();
+        if (!_wcsicmp(key.c_str(), L"MotionBlur")) return "live if the blur hook was installed at start-up";
+        return "live";
+    }
+    if (!_wcsicmp(sec.c_str(), L"Rebuild")) return "next start or module reload (use 'door rebuild' to switch live)";
+    if (!_wcsicmp(sec.c_str(), L"LP1Test") && !_wcsicmp(key.c_str(), L"Redirect")) return "next level load (use 'door warp table')";
+    return "next start";
+}
+
+bool IniWriteJob(const std::string& sk, const std::string& value, Job& job, std::string* why) {
+    std::wstring sec, key;
+    if (!SplitKey(sk, &sec, &key, why)) return false;
+    std::string secA(sec.begin(), sec.end()), keyA(key.begin(), key.end());
+    job.kind = "ini";
+    job.target = secA + "." + keyA;
+    job.area = IniArea(secA);
+    job.apply = [sec, key, value](Applied& a, std::string* why) -> Step {
+        bool present;
+        std::string old = IniGet(sec, key, &present);
+        std::wstring ini = g_gameDir + L"\\LPC.ini";
+        wchar_t wv[1024];
+        MultiByteToWideChar(CP_UTF8, 0, value.c_str(), -1, wv, 1024);
+        if (!WritePrivateProfileStringW(sec.c_str(), key.c_str(), wv, ini.c_str())) { *why = "LPC.ini not writable"; return Step::Failed; }
+        const char* how = IniApplyLive(sec, key, value);
+        a.oldv = present ? old : "(none)";
+        a.newv = value;
+        a.extra["applies"] = how;
+        a.undo = [sec, key, old, present](std::string*) -> bool {
+            std::wstring ini = g_gameDir + L"\\LPC.ini";
+            wchar_t wv[1024];
+            MultiByteToWideChar(CP_UTF8, 0, old.c_str(), -1, wv, 1024);
+            WritePrivateProfileStringW(sec.c_str(), key.c_str(), present ? wv : nullptr, ini.c_str());
+            IniApplyLive(sec, key, old, !present);
+            return true;
+        };
+        return Step::Done;
+    };
+    return true;
+}
+
+// ================================================================ composite reads
+static Json Vec(const float* p) {
+    Json a = Json::Array();
+    for (int i = 0; i < 3; i++) a.push(Json((double)p[i]));
+    return a;
+}
+
+Json ReadComposite(const std::string& what, bool* found) {
+    *found = true;
+    Json j = Json::Object();
+    if (what == "scene") {
+        j["scene"] = CurrentScene();
+        j["area"] = CurrentArea();
+        std::string t;
+        WarpStatus(&t);
+        j["warp"] = t;
+        j["lp1_tables"] = Lp1CurrentTable();
+        return j;
+    }
+    if (what == "player") {
+        uint8_t* u = (uint8_t*)PlayerUnit();
+        if (!u) { j["available"] = false; j["why"] = "not in gameplay (no gameplay camera this frame)"; return j; }
+        j["available"] = true;
+        j["class"] = ClassName(u);
+        float p[3];
+        uint32_t id = 0;
+        if (ReadBytes(u + 0x30, p, 12)) j["pos"] = Vec(p);
+        if (ReadBytes(u + 0x1C, &id, 4)) { char b[16]; _snprintf_s(b, _TRUNCATE, "0x%08X", id); j["typeId"] = b; j["category"] = (int)(id >> 24); }
+        j["fly"] = DevFly();
+        j["speed_level"] = DevSpeedLevel();
+        return j;
+    }
+    if (what == "camera") {
+        uint8_t* c = (uint8_t*)CtrlCamera();
+        if (!c) { j["available"] = false; j["why"] = "not in gameplay"; return j; }
+        j["available"] = true;
+        for (auto& f : kFields) {
+            if (strncmp(f.name, "camera.", 7)) continue;
+            Json v;
+            std::string why;
+            if (FieldRead(f.name, v, &why)) j[f.name + 7] = v;
+        }
+        j["cfg_fov"] = (double)g_cfg.fov;
+        return j;
+    }
+    if (what == "fps") {
+        j["render_fps"] = PresentRate();
+        j["game_updates_per_s"] = SafePointRate();
+        Json v;
+        std::string why;
+        if (FieldRead("main.fps", v, &why)) j["time_unit_fps"] = v;
+        if (FieldRead("main.maxFps", v, &why)) j["max_fps"] = v;
+        if (FieldRead("main.trueDelta", v, &why)) j["true_delta"] = v;
+        return j;
+    }
+    if (what == "party") {
+        PartyMember m[16];
+        int n = PartyRead(m, 16);
+        Json list = Json::Array();
+        for (int i = 0; i < n; i++) {
+            Json e = Json::Object();
+            e["class"] = m[i].name;
+            e["pos"] = Vec(m[i].pos);
+            e["you"] = m[i].you;
+            list.push(e);
+        }
+        j["party"] = list;
+        return j;
+    }
+    *found = false;
+    return j;
+}
+
+bool SanityCheck(std::string* what) {
+    if (!std::isfinite(g_cfg.fov)) { *what = "cfg.fov is not finite"; return false; }
+    uint8_t* c = (uint8_t*)CtrlCamera();
+    if (!c) return true;
+    __try {
+        uint8_t* u = *(uint8_t**)(c + 0x50);
+        if (u) {
+            float fov = *(float*)(u + 0x30);
+            if (!std::isfinite(fov) || fov <= 0.f || fov >= 180.f) { *what = "camera fov out of range"; return false; }
+            float* cp = (float*)(u + 0x40);
+            for (int i = 0; i < 3; i++) if (!std::isfinite(cp[i])) { *what = "camera position not finite"; return false; }
+        }
+        uint8_t* p = *(uint8_t**)(c + 0x200);
+        if (p) {
+            float* pos = (float*)(p + 0x30);
+            for (int i = 0; i < 3; i++)
+                if (!std::isfinite(pos[i]) || std::fabs(pos[i]) > 1e7f) { *what = "player position not finite"; return false; }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return true;
+}
+
+}  // namespace door

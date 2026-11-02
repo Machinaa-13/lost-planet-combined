@@ -26,6 +26,9 @@ bool DevFly() { return g_fly; }
 void DevSetFly(bool on) { InterlockedExchange(&g_flyRequest, on ? 1 : 0); }
 int DevSpeedLevel() { return g_speedLevel; }
 void DevSetSpeedLevel(int level) { g_speedLevel = level & 3; }
+void DevTeleported(const float p[3]) {  // dev door teleport (game thread): fly continues from there, no speed jump
+    for (int i = 0; i < 3; i++) g_flyPos[i] = g_lastPos[i] = p[i];
+}
 bool DevPosition(float out[3]) {
     if (!g_havePos) return false;
     if (g_lastPos[0] == 0.f && g_lastPos[1] == 0.f && g_lastPos[2] == 0.f) return false;  // cutscene: no player

@@ -15,6 +15,7 @@
 #include "warp.h"
 #include "quickstart.h"
 #include "../lpc.h"
+#include "../door/door.h"
 #include "imgui.h"
 #include <cctype>
 #include <cstdio>
@@ -268,6 +269,12 @@ void PollCommandFile() {
     char line[256] = {};
     if (FILE* f = _wfopen(path.c_str(), L"rb")) { fgets(line, sizeof(line), f); fclose(f); }
     DeleteFileW(path.c_str());
+    if (DoorEnabled() && _strnicmp(line, "direct", 6)) {  // dev door on ("direct" stays here: an experiment): the line goes through the door's queue (logged, claim-checked, one at a time)
+        std::string l(line), why;
+        while (!l.empty() && (l.back() == '\n' || l.back() == '\r' || l.back() == ' ')) l.pop_back();
+        if (!l.empty() && !DoorSubmitText("warp " + l, "LPC.warp", &why)) Log("warp: LPC.warp '%s' refused: %s", l.c_str(), why.c_str());
+        return;
+    }
     char cmd[32] = {}, arg[200] = {};
     int a = 0, b = 0;
     sscanf_s(line, "%31s", cmd, (unsigned)sizeof(cmd));
@@ -300,6 +307,7 @@ void __fastcall hkAreaExit(BYTE* self, void* edx) {
 }
 
 void __fastcall hkAreaMove(BYTE* self, void* edx) {
+    DoorSafePoint();  // dev door: queued changes are applied here, one per frame, before the area update
     PollCommandFile();
     Tick(self);
     oAreaMove(self, edx);
@@ -533,8 +541,20 @@ bool WarpToLp1Table(const std::string& table, std::string* why) {
         for (auto& l : WarpLevels(true))
             for (auto& x : Files(l.table))
                 if (x == want[0]) return WarpTo(l, why);
-    if (why) *why = "table not found under nativePC\\lpc: " + table;
-    return false;
+    // Tester 2026-11-02: any other set whose files all exist under nativePC\lpc loads as an ad-hoc LP1 level
+    // (e.g. "table redirect_x.txt;redirect_env_full_s131.txt;redirect_sound_s131.txt" from LPC.warp)
+    WarpLevel l;
+    for (auto& f : want) {
+        if (GetFileAttributesW((g_gameDir + L"\\nativePC\\lpc\\" + Wide(f)).c_str()) == INVALID_FILE_ATTRIBUTES) {
+            if (why) *why = "table not found under nativePC\\lpc: " + f;
+            return false;
+        }
+        l.table += (l.table.empty() ? "lpc\\" : ";lpc\\") + f;
+    }
+    l.label = "LP1 tables " + l.table;
+    l.lp1Stage = StageFrom(l.label, want[0]);
+    l.test = true;
+    return WarpTo(l, why);
 }
 
 bool WarpReload(std::string* why) {

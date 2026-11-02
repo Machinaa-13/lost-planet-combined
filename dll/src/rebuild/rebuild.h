@@ -39,7 +39,14 @@ void InstallAll();                  // after MinHook init: read LPC.ini, hook ev
 const char* Situation();            // "foot", "aim", "vs" (+ camera mode), "menu"
 void NoteCamera(void* uCtrlCamera); // the update hook records the active gameplay camera
 void* Camera();
+void* CameraIfFresh();              // Camera() if the camera update ran in the last 0.5 s (else null: not in gameplay)
 void LogCameraState();
+
+// dev door (src\door): list and switch rebuilt functions live (call on the game thread at the safe point)
+struct SwitchInfo { const char* name; DWORD address; const char* group; bool use, verify, hooked; };
+std::vector<SwitchInfo> Switches();
+bool Switch(const char* nameOrGroup, bool use, std::string* before, std::string* why);  // before = "name=1,name=0"
+void Shutdown();                    // lpc_game.dll unload: stop the results thread
 
 // ---- one verification: snapshots before/after the original, scratch copies for our version
 class Shadow {

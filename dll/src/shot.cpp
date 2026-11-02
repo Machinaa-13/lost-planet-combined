@@ -4,6 +4,7 @@
 // The back buffer is copied to a CPU-readable texture on the render thread; the PNG is encoded with WIC on a
 // worker thread.
 #include "lpc.h"
+#include "door/door.h"
 #include <d3d11.h>
 #include <dxgi.h>
 #include <wincodec.h>
@@ -54,7 +55,9 @@ static std::string StageName() {  // "s104" from [LP1Test] Redirect=lpc\redirect
     return "lp2";
 }
 
+static std::wstring g_lastName;  // file name of the last capture (dev door "shot")
 static void Capture(IDXGISwapChain* sc) {
+    g_lastName.clear();
     ID3D11Device* dev = nullptr;
     ID3D11DeviceContext* ctx = nullptr;
     ID3D11Texture2D *back = nullptr, *src = nullptr, *staging = nullptr;
@@ -129,6 +132,7 @@ static void Capture(IDXGISwapChain* sc) {
                     swprintf_s(name, L"%04u%02u%02u-%02u%02u%02u_%hs_%hs.png", t.wYear, t.wMonth, t.wDay, t.wHour,
                                t.wMinute, t.wSecond, stage.c_str(), scene ? scene : "none");
                     job->path = g_gameDir + L"\\shots\\" + name;
+                    g_lastName = name;
                     float p[3];
                     if (DevPosition(p))
                         Log("shot: shots\\%ls | stage %s | scene %s | position %.0f, %.0f, %.0f", name, stage.c_str(),
@@ -149,12 +153,31 @@ static void Capture(IDXGISwapChain* sc) {
     dev->Release();
 }
 
+// dev door (door.cpp "shot"): capture at the next Present; *path gets the file name under shots\, then done is set
+static void* volatile g_doorDone;
+static std::string* g_doorPath;
+void ShotRequest(std::string* path, HANDLE done) {
+    g_doorPath = path;
+    InterlockedExchangePointer((void**)&g_doorDone, done);
+}
+bool ShotCancel() {  // true: the request was withdrawn before Present took it
+    return InterlockedExchangePointer((void**)&g_doorDone, nullptr) != nullptr;
+}
+
 void ShotInstall() {
     g_key = GetPrivateProfileIntW(L"Dev", L"ShotKey", VK_F12, (g_gameDir + L"\\LPC.ini").c_str());
     Log("shot: screenshot key %#x -> shots\\", g_key);
 }
 
 void ShotPresent(IDXGISwapChain* sc) {  // overlay.cpp's Present hook, before the overlay draws
+    DoorNotePresent();  // dev door: render fps
+    if (HANDLE done = (HANDLE)InterlockedExchangePointer((void**)&g_doorDone, nullptr)) {  // dev door "shot"
+        __try { Capture(sc); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("shot: capture failed (exception)"); }
+        char a[200] = "";
+        WideCharToMultiByte(CP_UTF8, 0, g_lastName.c_str(), -1, a, sizeof(a), nullptr, nullptr);
+        *g_doorPath = a;
+        SetEvent(done);
+    }
     DWORD pid = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);
     bool down = pid == GetCurrentProcessId() && (GetAsyncKeyState(g_key) & 0x8000);

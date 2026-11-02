@@ -1,0 +1,469 @@
+// Dev door: the pipe server and the commands. One request per line (JSON object, or a plain text command line),
+// one JSON answer per line. Reads are answered at once from the pipe thread (guarded memory reads); everything that
+// changes the game is a Job for the gatekeeper (gate.cpp), applied on the game thread at the safe point.
+// Commands: notes\door.md (and "help").
+#include "door_internal.h"
+#include "../dev/warp.h"
+#include "../rebuild/rebuild.h"
+#include <sddl.h>
+#include <cctype>
+
+void ShotRequest(std::string* path, HANDLE done);  // shot.cpp: take a screenshot at the next Present
+bool ShotCancel();
+
+namespace door {
+
+namespace {
+
+bool g_on;
+std::string g_instance = "LP2";
+std::wstring g_pipeName;
+
+const char* kHelp =
+    "read <field|@base+0xOFF:type|ini:Sec.Key|scene|player|camera|fps|party|status|fields|errors>; "
+    "write <field|ini:Sec.Key|@addr> <value> [--unsafe]; teleport x y z; fly on|off; speed 0-3; cheat god|energy on|off; "
+    "warp lp1 <stage> | lp2 <ep> <ch> | table <file> | reload | cancel | status | levels; shot; "
+    "rebuild list | rebuild <name|group> on|off; watch <addr|name> <seconds> [args=N] [this=BYTES] [max=N]; watches; watch-stop <id>; "
+    "claim <area> [seconds]; release <area|all>; claims; log [n] [agent]; undo <id>; undo-last [agent]; "
+    "reload-module [path]; module; errors; status; ping";
+
+Json Ok() { Json j = Json::Object(); j["ok"] = true; return j; }
+Json Err(const std::string& e) { Json j = Json::Object(); j["ok"] = false; j["error"] = e; return j; }
+
+std::string Narrow(const std::wstring& w) {
+    char b[1024];
+    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, b, sizeof(b), nullptr, nullptr);
+    return b;
+}
+
+Json Status() {
+    Json j = Ok();
+    j["instance"] = g_instance;
+    j["version"] = LPC_VERSION;
+    j["pid"] = (unsigned long)GetCurrentProcessId();
+    j["game_dir"] = Narrow(g_gameDir);
+    bool f;
+    Json s = ReadComposite("scene", &f);
+    j["scene"] = s.str("scene");
+    j["area"] = s.str("area");
+    j["warp"] = s.str("warp");
+    j["render_fps"] = PresentRate();
+    j["game_updates_per_s"] = SafePointRate();
+    j["last_safe_point_s"] = LastSafePointAge();
+    Json pos;
+    std::string why;
+    if (FieldRead("player.pos", pos, &why)) j["player_pos"] = pos;
+    j["module"] = ModuleStatus();
+    j["claims"] = Claims()["claims"];
+    Json e = ErrorsJson();
+    j["errors_last_60s"] = e["last_60s"];
+    return j;
+}
+
+// ---------------------------------------------------------------- one request
+Json Handle(const Json& req) {
+    std::string cmd = Lower(req.str("cmd"));
+    std::string agent = req.str("agent", "anon");
+    std::vector<std::string> args;
+    if (const Json* a = req.get("args"))
+        for (auto& v : a->a) args.push_back(v.type == Json::Str ? v.s : v.dump());
+    bool unsafe = req.flag("unsafe");
+    std::string areaOverride = req.str("area");
+    auto arg = [&](size_t i) { return i < args.size() ? args[i] : std::string(); };
+    auto joinFrom = [&](size_t i) {
+        std::string s;
+        for (size_t k = i; k < args.size(); k++) { if (k > i) s += " "; s += args[k]; }
+        return s;
+    };
+    auto submit = [&](Job j) {
+        j.agent = agent;
+        if (!areaOverride.empty() && areaOverride != j.area) {
+            // --area narrows a change to a finer area (lp1:s211); it never gets around a claim on the change's own area
+            std::string holder;
+            if (ClaimConflict(j.area, agent, &holder)) return Err("area '" + j.area + "' is claimed: " + holder);
+            j.area = areaOverride;
+        }
+        return Submit(j);
+    };
+
+    if (cmd == "ping") { Json j = Ok(); j["instance"] = g_instance; return j; }
+    if (cmd == "help") { Json j = Ok(); j["commands"] = kHelp; j["notes"] = "notes\\door.md"; return j; }
+    if (cmd == "status") return Status();
+    if (cmd == "errors") { Json j = ErrorsJson(); j["ok"] = true; return j; }
+    if (cmd == "fields") { Json j = Ok(); j["fields"] = FieldsList(); return j; }
+
+    if (cmd == "read" || cmd == "get") {
+        std::string what = arg(0);
+        if (what.empty()) return Err("read what? (door help)");
+        if (what == "status") return Status();
+        if (what == "fields") { Json j = Ok(); j["fields"] = FieldsList(); return j; }
+        if (what == "errors") { Json j = ErrorsJson(); j["ok"] = true; return j; }
+        if (what == "claims") return Claims();
+        if (what == "module") { Json j = ModuleStatus(); j["ok"] = true; return j; }
+        bool found;
+        Json c = ReadComposite(Lower(what), &found);
+        if (found) { c["ok"] = true; return c; }
+        Json v;
+        std::string why;
+        bool ok = (what.rfind("ini:", 0) == 0) ? IniRead(what, v, &why) : FieldRead(what, v, &why);
+        if (!ok) return Err(why);
+        Json j = Ok();
+        j["name"] = what;
+        j["value"] = v;
+        return j;
+    }
+
+    if (cmd == "write" || cmd == "set") {
+        std::string name = arg(0), value = joinFrom(1);
+        if (name.empty() || value.empty()) return Err("write <field> <value>");
+        Job j;
+        std::string why;
+        bool ok = (name.rfind("ini:", 0) == 0) ? IniWriteJob(name, value, j, &why) : FieldWriteJob(name, value, unsafe, j, &why);
+        if (!ok) return Err(why);
+        if (unsafe) j.desc = "unsafe";
+        return submit(j);
+    }
+
+    if (cmd == "teleport" || cmd == "tp") {
+        if (args.size() < 3) return Err("teleport x y z (centimetres; read player for the current position)");
+        Job j;
+        std::string why;
+        if (!FieldWriteJob("player.pos", arg(0) + "," + arg(1) + "," + arg(2), unsafe, j, &why)) return Err(why);
+        j.kind = "teleport";
+        return submit(j);
+    }
+    if (cmd == "fly" || cmd == "speed") {
+        Job j;
+        std::string why;
+        if (!FieldWriteJob(cmd == "fly" ? "dev.fly" : "dev.speed", arg(0), false, j, &why)) return Err(why);
+        return submit(j);
+    }
+    if (cmd == "cheat") {  // cheat god|energy on|off (dev\cheats.cpp)
+        if (arg(0) != "god" && arg(0) != "energy") return Err("cheat god|energy on|off");
+        Job j;
+        std::string why;
+        if (!FieldWriteJob("cheat." + arg(0), arg(1), false, j, &why)) return Err(why);
+        return submit(j);
+    }
+
+    if (cmd == "warp") {
+        std::string sub = Lower(arg(0));
+        if (sub == "status" || sub.empty()) {
+            std::string t;
+            WarpState s = WarpStatus(&t);
+            static const char* names[] = {"idle", "menus", "loading", "done", "failed"};
+            Json j = Ok();
+            j["state"] = names[(int)s];
+            j["text"] = t;
+            j["scene"] = CurrentScene();
+            return j;
+        }
+        if (sub == "levels") {
+            Json list = Json::Array();
+            for (auto& l : WarpLevels(req.flag("tests"))) {
+                Json e = Json::Object();
+                e["label"] = l.label;
+                if (l.lp1Stage) e["lp1"] = l.lp1Stage; else { e["episode"] = l.episode; e["chapter"] = l.chapter; }
+                if (!l.table.empty()) e["table"] = l.table;
+                list.push(e);
+            }
+            Json j = Ok();
+            j["levels"] = list;
+            return j;
+        }
+        Job j;
+        j.kind = "warp";
+        j.area = "level";
+        j.target = joinFrom(0);
+        std::vector<std::string> a = args;
+        j.apply = [a](Applied& ap, std::string* why) -> Step {
+            std::string sub = Lower(a.size() ? a[0] : "");
+            std::string before;
+            WarpStatus(&before);
+            ap.oldv = std::string(CurrentArea()) + (Lp1CurrentTable().empty() ? "" : " " + Lp1CurrentTable());
+            ap.watchSeconds = 0;  // a level load logs plenty; the warp's own state says if it worked
+            bool ok = false;
+            if (sub == "lp1" && a.size() >= 2) ok = WarpToLp1(atoi(a[1].c_str()), why);
+            else if (sub == "lp2" && a.size() >= 3) ok = WarpToLp2(atoi(a[1].c_str()), atoi(a[2].c_str()), why);
+            else if (sub == "table" && a.size() >= 2) ok = WarpToLp1Table(a[1], why);
+            else if (sub == "reload") ok = WarpReload(why);
+            else if (sub == "cancel") { WarpCancel(); ok = true; }
+            else *why = "warp lp1 <stage> | lp2 <ep> <ch> | table <file> | reload | cancel | status | levels";
+            if (!ok) return Step::Failed;
+            ap.newv = "requested (door warp status)";
+            return Step::Done;
+        };
+        return submit(j);
+    }
+
+    if (cmd == "shot" || cmd == "screenshot") {
+        std::string path;
+        HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        ShotRequest(&path, done);
+        DWORD w = WaitForSingleObject(done, 10000);
+        if (w != WAIT_OBJECT_0 && !ShotCancel()) w = WaitForSingleObject(done, INFINITE);  // Present has it: let it finish
+        CloseHandle(done);
+        if (w != WAIT_OBJECT_0) return Err("no Present within 10 s (minimised? overlay hook not installed?)");
+        if (path.empty()) return Err("capture failed (LPC.log has the reason)");
+        Json j = Ok();
+        j["file"] = Narrow(g_gameDir) + "\\shots\\" + path;
+        j["note"] = "PNG is written by a worker thread; it is complete about 0.5 s after this answer";
+        return j;
+    }
+
+    if (cmd == "rebuild") {
+        std::string sub = arg(0);
+        if (sub.empty() || Lower(sub) == "list") {
+            Json j = Ok();
+            Json list = Json::Array();
+            std::vector<rb::SwitchInfo> v = rb::Switches();
+            for (auto& s : v) {
+                Json e = Json::Object();
+                e["name"] = s.name;
+                char b[16];
+                _snprintf_s(b, _TRUNCATE, "0x%08lX", s.address);
+                e["address"] = b;
+                e["group"] = s.group;
+                e["use"] = s.use;
+                e["verify"] = s.verify;
+                e["hooked"] = s.hooked;
+                list.push(e);
+            }
+            j["functions"] = list;
+            if (v.empty()) j["note"] = "no rebuilt functions registered (split build: is lpc_game.dll loaded?)";
+            return j;
+        }
+        std::string state = Lower(arg(1));
+        if (state != "on" && state != "off" && state != "1" && state != "0") return Err("rebuild <name|group> on|off");
+        bool use = state == "on" || state == "1";
+        Job j;
+        j.kind = "rebuild";
+        j.target = sub;
+        j.area = "rebuild:" + sub;
+        j.apply = [sub, use](Applied& a, std::string* why) -> Step {
+            std::string before;
+            if (!rb::Switch(sub.c_str(), use, &before, why)) return Step::Failed;
+            a.oldv = before;
+            a.newv = use ? "on" : "off";
+            a.watchSeconds = 8.0;
+            a.undo = [sub, before](std::string* why) {
+                std::string ignored;
+                bool any = false;
+                // restore each function's previous state ("name=1,name=0")
+                size_t p = 0;
+                while (p < before.size()) {
+                    size_t c = before.find(',', p);
+                    if (c == std::string::npos) c = before.size();
+                    std::string item = before.substr(p, c - p);
+                    size_t eq = item.find('=');
+                    if (eq != std::string::npos) any |= rb::Switch(item.substr(0, eq).c_str(), item[eq + 1] == '1', &ignored, why);
+                    p = c + 1;
+                }
+                return any || before.empty();
+            };
+            return Step::Done;
+        };
+        return submit(j);
+    }
+
+    if (cmd == "watch") {
+        std::string why;
+        Json r = WatchStart(agent, req, &why);
+        if (!why.empty()) return Err(why);
+        return r;
+    }
+    if (cmd == "watches") { Json j = Ok(); j["watches"] = WatchList(); return j; }
+    if (cmd == "watch-stop") return WatchStop(atoi(arg(0).c_str()));
+
+    if (cmd == "claim") return Claim(agent, arg(0), args.size() > 1 ? atof(arg(1).c_str()) : 600);
+    if (cmd == "release") return Release(agent, arg(0).empty() ? "all" : arg(0));
+    if (cmd == "claims") return Claims();
+    if (cmd == "log") return LogTail(args.size() ? atoi(arg(0).c_str()) : 20, arg(1));
+    if (cmd == "undo") {
+        if (arg(0).empty()) return Err("undo <id> (door log shows the ids)");
+        return Undo(atoi(arg(0).c_str()), agent, req.flag("force"));
+    }
+    if (cmd == "undo-last") return UndoLast(agent, arg(0).empty() ? agent : arg(0));
+
+    if (cmd == "reload-module") {
+        std::string why;
+        Json r = ModuleReload(agent, arg(0), &why);
+        if (!why.empty() && !r.get("ok")) return Err(why);
+        return r;
+    }
+    if (cmd == "module") { Json j = ModuleStatus(); j["ok"] = true; return j; }
+
+    return Err("unknown command '" + cmd + "' (door help)");
+}
+
+// "warp lp1 104" -> {"cmd":"warp","args":["lp1","104"]}; "--agent x", "--unsafe", "--area a" understood
+Json FromText(const std::string& line, const std::string& defaultAgent) {
+    Json j = Json::Object();
+    std::vector<std::string> w = Split(line);
+    Json args = Json::Array();
+    j["agent"] = defaultAgent;
+    for (size_t i = 0; i < w.size(); i++) {
+        if (i == 0) { j["cmd"] = w[0]; continue; }
+        if (w[i] == "--unsafe") { j["unsafe"] = true; continue; }
+        if (w[i] == "--force") { j["force"] = true; continue; }
+        if ((w[i] == "--agent" || w[i] == "--area") && i + 1 < w.size()) { j[w[i].substr(2)] = w[i + 1]; i++; continue; }
+        size_t eq = w[i].find('=');
+        if (w[i].rfind("--", 0) == 0 && eq != std::string::npos) { j[w[i].substr(2, eq - 2)] = w[i].substr(eq + 1); continue; }
+        args.push(w[i]);
+    }
+    j["args"] = args;
+    return j;
+}
+
+std::string HandleLine(const std::string& line) {
+    Json req;
+    std::string l = line;
+    while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back();
+    if (l.empty()) return "";
+    if (l[0] == '{') {
+        if (!Json::parse(l, req)) return Err("bad JSON").dump();
+    } else {
+        req = FromText(l, "anon");
+    }
+    Json r;
+    try {  // /EHa: an access violation in a command answers instead of taking the game down
+        r = Handle(req);
+    } catch (...) {
+        r = Err("the door raised an exception handling this command");
+        NoteErrorInternal("door", req.str("cmd").c_str());
+    }
+    return r.dump();
+}
+
+// ---------------------------------------------------------------- pipe
+DWORD WINAPI ClientThread(void* h) {
+    HANDLE pipe = (HANDLE)h;
+    std::string buf;
+    char chunk[4096];
+    for (;;) {
+        DWORD n = 0;
+        if (!ReadFile(pipe, chunk, sizeof(chunk), &n, nullptr) || n == 0) break;
+        buf.append(chunk, n);
+        size_t nl;
+        while ((nl = buf.find('\n')) != std::string::npos) {
+            std::string line = buf.substr(0, nl);
+            buf.erase(0, nl + 1);
+            std::string out = HandleLine(line);
+            if (out.empty()) continue;
+            out += "\n";
+            DWORD w;
+            if (!WriteFile(pipe, out.data(), (DWORD)out.size(), &w, nullptr)) { buf.clear(); goto done; }
+            FlushFileBuffers(pipe);
+        }
+        if (buf.size() > (1 << 20)) break;  // no newline in 1 MB: not a door client
+    }
+done:
+    DisconnectNamedPipe(pipe);
+    CloseHandle(pipe);
+    return 0;
+}
+
+DWORD WINAPI ServerThread(void*) {
+    // owner (this user) and SYSTEM only; remote clients rejected: nothing on the network
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;GA;;;OW)(A;;GA;;;SY)", SDDL_REVISION_1, &sd, nullptr);
+    SECURITY_ATTRIBUTES sa{sizeof(sa), sd, FALSE};
+    for (;;) {
+        HANDLE pipe = CreateNamedPipeW(g_pipeName.c_str(), PIPE_ACCESS_DUPLEX,
+                                       PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                                       PIPE_UNLIMITED_INSTANCES, 1 << 16, 1 << 16, 0, sd ? &sa : nullptr);
+        if (pipe == INVALID_HANDLE_VALUE) {
+            Log("door: ERROR creating the pipe (%lu); retrying in 5 s", GetLastError());
+            Sleep(5000);
+            continue;
+        }
+        BOOL ok = ConnectNamedPipe(pipe, nullptr) ? TRUE : (GetLastError() == ERROR_PIPE_CONNECTED);
+        if (!ok) { CloseHandle(pipe); continue; }
+        HANDLE t = CreateThread(nullptr, 0, ClientThread, pipe, 0, nullptr);
+        if (t) CloseHandle(t); else { DisconnectNamedPipe(pipe); CloseHandle(pipe); }
+    }
+}
+
+}  // namespace
+
+// ================================================================ helpers
+std::string Lower(std::string s) {
+    for (auto& c : s) c = (char)tolower((unsigned char)c);
+    return s;
+}
+
+std::vector<std::string> Split(const std::string& line) {
+    std::vector<std::string> out;
+    size_t i = 0;
+    while (i < line.size()) {
+        while (i < line.size() && isspace((unsigned char)line[i])) i++;
+        if (i >= line.size()) break;
+        std::string w;
+        if (line[i] == '"') {
+            i++;
+            while (i < line.size() && line[i] != '"') w += line[i++];
+            i++;
+        } else {
+            while (i < line.size() && !isspace((unsigned char)line[i])) w += line[i++];
+        }
+        out.push_back(w);
+    }
+    return out;
+}
+
+}  // namespace door
+
+// ================================================================ public API
+bool DoorEnabled() { return door::g_on; }
+const char* DoorInstance() { return door::g_instance.c_str(); }
+
+void DoorInstall() {
+#ifdef LPC_NO_DOOR
+    Log("door: not in this build");
+    return;
+#else
+    if (!GetPrivateProfileIntW(L"Dev", L"Door", 0, (g_gameDir + L"\\LPC.ini").c_str())) { Log("door: off ([Dev] Door=0)"); return; }
+    size_t s = g_gameDir.find_last_of(L"\\/");
+    std::wstring inst = s == std::wstring::npos ? g_gameDir : g_gameDir.substr(s + 1);
+    door::g_instance = door::Narrow(inst);
+    door::g_pipeName = L"\\\\.\\pipe\\lpc-door-" + inst;
+    door::GateInit();
+    door::g_on = true;
+    CloseHandle(CreateThread(nullptr, 0, door::ServerThread, nullptr, 0, nullptr));
+    Log("door: open on \\\\.\\pipe\\lpc-door-%s (local only; work\\door\\door.py)", door::g_instance.c_str());
+#endif
+}
+
+void DoorSafePoint() {
+    if (!door::g_on) return;
+    door::GateSafePoint();
+}
+void DoorNotePresent() { if (door::g_on) door::NotePresentInternal(); }
+void DoorNoteError(const char* source, const char* what) { if (door::g_on) door::NoteErrorInternal(source, what); }
+void DoorNoteLog(const char* line) {
+    if (!door::g_on || !line) return;
+    if (strstr(line, "door: ")) return;  // our own lines
+    if (strstr(line, "ERROR") || strstr(line, "MISMATCH") || strstr(line, "crash report"))
+        door::NoteErrorInternal("log", line);
+}
+std::string DoorCrashSummary() { return door::g_on ? door::CrashSummaryInternal() : std::string(); }
+
+bool DoorSubmitText(const std::string& line, const std::string& agent, std::string* why) {
+    if (!door::g_on) { if (why) *why = "door off"; return false; }
+    door::Json req = door::FromText(line, agent);
+    std::string cmd = door::Lower(req.str("cmd"));
+    if (cmd != "warp") { if (why) *why = "only warp commands can be queued without waiting"; return false; }
+    // run it like a pipe request, but on a worker thread so the caller (game thread) never waits for itself
+    struct Ctx { door::Json req; };
+    auto* c = new Ctx{req};
+    HANDLE t = CreateThread(nullptr, 0, [](void* p) -> DWORD {
+        auto* c = (Ctx*)p;
+        door::Json r = door::Handle(c->req);
+        Log("door: LPC.warp '%s': %s", c->req.dump().c_str(), r.dump().c_str());
+        delete c;
+        return 0;
+    }, c, 0, nullptr);
+    if (!t) { delete c; if (why) *why = "no thread"; return false; }
+    CloseHandle(t);
+    return true;
+}

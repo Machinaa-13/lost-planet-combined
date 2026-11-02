@@ -6,6 +6,8 @@
 #include "feel/feel.h"
 #include "dev/quickstart.h"
 #include "dev/warp.h"  // Warp
+#include "dev/cheats.h"  // god mode, infinite T-ENG (lead, job 08)
+#include "door/door.h"   // dev door (Keel, job 08)
 #include "ui/ui.h"  // LPC UI
 #include <unknwn.h>
 #include "MinHook.h"
@@ -100,9 +102,11 @@ static void Init() {
     Lp1AreaScriptInstall();
     IntroInstall();
     QuickStartInstall();  // LPC.ini [Dev] QuickStart: play the menu path into a level (src/dev)
+    DoorInstall();     // dev door ([Dev] Door=1): local control pipe for agents (src/door, notes\door.md)  (before the hooks that ask DoorEnabled)
     WarpInstall();        // Warp: load a level now (F11 picker, overlay "Load now", API for the main menu) (src/dev)
     FeelInstall();     // mouse/camera feel: raw mouse, locked reticle, blur off, quick-turn (src/feel)
     DevInstall();      // before rb::InstallAll, which hooks the camera update the dev tools run in
+    CheatsInstall();   // [Dev] God / InfiniteEnergy, same camera update (src/dev/cheats.cpp)
     PartyInstall();    // same camera update
     ShotInstall();     // F12 screenshot (drawn from the overlay's Present hook)
     UiInstall();       // LPC UI: our front-end menus over the title scene, [UI] NewMenus (src/ui)

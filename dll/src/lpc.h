@@ -50,6 +50,7 @@ void Lp1AreaScriptInstall();  // [LP1Test] AreaScript: aArea_1_08's own script (
 bool Lp1TablesLoaded();       // lp1_redirect.cpp: an LP1 redirect table is loaded
 bool Lp1SetTable(const std::string& tables);  // Warp: switch the LP1 tables at runtime ("lpc\a.txt;..." or "" = none)
 std::string Lp1CurrentTable();                // Warp: the tables now loaded (Redirect format)
+bool RedirectAlways(const char* cls, const char* path);  // lp1_redirect.cpp: [Redirect] Always has a line for this resource
 unsigned AreaExitCount();                     // dev\warp.cpp: campaign areas exited so far (aAreaEpisodeBase::vfunc_08)
 void LogGameState();  // called a few seconds after start from a worker thread
 void DevInstall();    // LPC.ini [Dev] Enabled=1: F5 fly, F6 speed (dev.cpp)
@@ -60,6 +61,7 @@ void DevSetFly(bool on);
 int DevSpeedLevel();
 void DevSetSpeedLevel(int level);
 bool DevPosition(float out[3]);   // player position from the last camera update; false outside gameplay
+void DevTeleported(const float pos[3]);  // dev door: the player was moved (keeps fly mode at the new spot)
 struct PartyMember { char name[32]; float pos[3]; bool you; };
 void PartyInstall();              // party.cpp: [Coop] PartnerCatchUp
 void PartyFrame(void* ctrlCamera);  // called from the camera update hook (rebuild.cpp)

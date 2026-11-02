@@ -24,6 +24,9 @@
 // [LP1Test] ExtraRedirect=<tables, ';'-separated> (2026-11-01): appended after every LP1 table set that loads (at
 // start and on every Lp1SetTable), never on its own (no stage table = plain LP2 = no extras). Stage lines come first,
 // so on a shared key the stage table wins. First user: lpc\redirect_lp1_objmasks.txt (Thermal, LP1 object masks).
+// [Redirect] Always=<tables, ';'-separated> (2026-11-02): loaded once at start and applied in every area, LP1 stage
+// or not, after the stage tables (stage lines win on a shared key). Not switched by Warp, and doesn't count as "an
+// LP1 stage is loaded" (Lp1TablesLoaded). First user: lpc\redirect_motion.txt (upper-body swap motions, swapmove.cpp).
 //
 // Reference counting (job 06 D.1c, checked in 0x0049FE10 / 0x004A0230 / 0x0049E4A0): every successful
 // getResource returns the caller exactly one reference (+0x44): a cache hit increments it (any flags, 0x80 or not),
@@ -34,6 +37,7 @@
 // the LP1 path, so a later non-redirected request for the LP2 path gets LP2's own resource. No change needed.
 //
 #include "lpc.h"
+#include "shell/fileuse.h"  // Hearth (job 08 B): file-use log for the shell
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -58,6 +62,7 @@ SRWLOCK g_mapLock = SRWLOCK_INIT;   // Warp: g_map is swapped at runtime (Lp1Set
 volatile LONG g_mapSize;            // keys in g_map (read without the lock)
 std::string g_tableNames;           // the Redirect value the map came from (under g_mapLock), without the extras
 std::string g_extraTables;          // [LP1Test] ExtraRedirect, appended to every non-empty table set
+Map g_always;                       // [Redirect] Always: every area, fixed after install (read without a lock)
 std::vector<std::string> g_defaultScenes;                     // RedirectScene, lower-case; empty = every scene
 CRITICAL_SECTION g_lock;
 int g_hits, g_scopeLog;
@@ -156,6 +161,7 @@ void LogHit(const char* fmt, const char* cls, const char* path, const char* to, 
 }
 
 void* __fastcall hkGetResource(void* self, void* edx, BYTE* dti, const char* path, uint32_t flags) {
+    if (path && FileUseOn()) FileUseResource(DtiName(dti), path, false);  // Hearth (job 08 B): file-use log
     if (path && g_logRequests > 0 && (g_logFilter.empty() || Lower(path).find(g_logFilter) != std::string::npos)) {
         const char* cls = DtiName(dti);
         EnterCriticalSection(&g_lock);
@@ -163,12 +169,13 @@ void* __fastcall hkGetResource(void* self, void* edx, BYTE* dti, const char* pat
         LeaveCriticalSection(&g_lock);
         if (log) Log("lp1 request: %s %s (flags 0x%X, scene %s)", cls ? cls : "?", path, flags, CurrentScene());
     }
-    if (path && (!g_pool.empty() || g_mapSize)) {
+    if (path && (!g_pool.empty() || g_mapSize || !g_always.empty())) {
         const char* cls = DtiName(dti);
         if (cls) {
             std::string scene = SceneNow();
             if (!g_pool.empty() && (g_defaultScenes.empty() || InList(g_defaultScenes, scene))) {
                 if (const char* to = PatternTarget(cls, path)) {
+                    if (FileUseOn()) FileUseResource(cls, to, true);  // Hearth (job 08 B): file-use log
                     void* r = oGetResource(self, edx, dti, to, LoadFlags(flags));
                     LogHit("lp1: %s %s -> %s %s (pattern)", cls, path, to, r ? "ok" : "FAILED (null)");
                     if (r) return r;
@@ -189,7 +196,14 @@ void* __fastcall hkGetResource(void* self, void* edx, BYTE* dti, const char* pat
                 }
                 ReleaseSRWLockShared(&g_mapLock);
             }
+            if (!matched && !g_always.empty()) {
+                auto it = g_always.find(Lower(cls) + "|" + Lower(path));
+                if (it != g_always.end())
+                    for (const Target& t : it->second)
+                        if (InScope(t, scene)) { to = t.to; matched = true; break; }
+            }
             if (matched) {
+                if (FileUseOn()) FileUseResource(cls, to.c_str(), true);  // Hearth (job 08 B): file-use log
                 void* r = oGetResource(self, edx, dti, to.c_str(), LoadFlags(flags));
                 LogHit("lp1: %s %s -> %s %s", cls, path, to.c_str(), r ? "ok" : "FAILED (null)");
                 return r;
@@ -244,6 +258,10 @@ bool Lp1SetTable(const std::string& tables) {
     return true;  // the old map (now in `fresh`) is freed here, outside the lock
 }
 
+bool RedirectAlways(const char* cls, const char* path) {  // g_always is fixed after install: no lock
+    return g_always.count(Lower(cls) + "|" + Lower(path)) != 0;
+}
+
 std::string Lp1CurrentTable() {
     AcquireSRWLockShared(&g_mapLock);
     std::string s = g_tableNames;
@@ -280,6 +298,14 @@ void Lp1RedirectInstall() {
             if (LoadTable(g_gameDir + L"\\nativePC\\" + wt, g_map)) Log("lp1: %zu resource redirects from %s (extra)", g_lines - before, t.c_str());
             else Log("lp1: extra table not found: %s", t.c_str());
         }
+    wchar_t always[4096] = {};
+    GetPrivateProfileStringW(L"Redirect", L"Always", L"", always, 4096, ini.c_str());
+    for (auto& t : SplitList(Narrow(always), ';')) {
+        std::wstring wt(t.begin(), t.end());
+        size_t before = g_lines;
+        if (LoadTable(g_gameDir + L"\\nativePC\\" + wt, g_always)) Log("lp1: %zu resource redirects from %s (always)", g_lines - before, t.c_str());
+        else Log("lp1: always table not found: %s", t.c_str());
+    }
     g_tableNames = Narrow(rel);  // Warp
     InterlockedExchange(&g_mapSize, (LONG)g_map.size());
     if (!g_map.empty())

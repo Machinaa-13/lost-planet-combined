@@ -1,5 +1,7 @@
 // Rebuild framework implementation: registry, LPC.ini switches, shadow verification, situations, results file.
 #include "rebuild.h"
+#include "../dev/cheats.h"
+#include "../door/door.h"  // DoorEnabled (Keel, job 08)
 #include "MinHook.h"
 #include <cstdio>
 #include <map>
@@ -21,8 +23,10 @@ Info* Register(const Info& info) {
 // ---------------------------------------------------------------- situations
 static void* volatile g_camera;  // uCtrlCamera seen by the camera update this frame
 
-void NoteCamera(void* cam) { g_camera = cam; }
+static volatile DWORD g_cameraTick;  // GetTickCount of the last camera update (dev door: is g_camera still live?)
+void NoteCamera(void* cam) { g_camera = cam; g_cameraTick = GetTickCount(); }
 void* Camera() { return g_camera; }
+void* CameraIfFresh() { return g_camera && GetTickCount() - g_cameraTick < 500 ? g_camera : nullptr; }
 
 // raw camera state for working out situations (logged by the camera sampler)
 void LogCameraState() {
@@ -63,6 +67,7 @@ static void __fastcall hkUpdate(void* self, void* edx) {
     DevFrame(self);
     PartyFrame(self);
     SwapMoveFrame(self);
+    CheatsFrame(self);
     oUpdate(self, edx);
 }
 
@@ -87,11 +92,12 @@ static void WriteResults() {
     fclose(f);
 }
 
+static HANDLE g_stop;      // set by Shutdown (lpc_game.dll unload): the results thread writes once more and ends
+static HANDLE g_results;
 static DWORD WINAPI ResultsThread(void*) {
-    for (;;) {
-        Sleep(15000);
-        WriteResults();
-    }
+    while (WaitForSingleObject(g_stop, 15000) == WAIT_TIMEOUT) WriteResults();
+    WriteResults();
+    return 0;
 }
 
 // ---------------------------------------------------------------- shadow verification
@@ -193,7 +199,8 @@ void InstallAll() {
     InitializeCriticalSection(&g_lock);
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     bool verify = GetPrivateProfileIntW(L"Rebuild", L"Verify", 0, ini.c_str()) != 0;
-    if (verify || DevEnabled())
+    g_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (verify || DevEnabled() || DoorEnabled())  // the dev door reads the camera / player through it
         HookCode((void*)0x008EA630, (void*)hkUpdate, (void**)&oUpdate, "camera update 0x008EA630 (situations, dev tools)");
     int used = 0;
     for (Info* i : Registry()) {
@@ -208,7 +215,38 @@ void InstallAll() {
     }
     Log("rebuild: %u functions registered, %d hooked (%s)", (unsigned)Registry().size(), used,
         verify ? "verify mode: originals run, ours shadow-checked" : "use mode where enabled");
-    if (verify) CloseHandle(CreateThread(nullptr, 0, ResultsThread, nullptr, 0, nullptr));
+    if (verify) g_results = CreateThread(nullptr, 0, ResultsThread, nullptr, 0, nullptr);
+}
+
+// ---------------------------------------------------------------- dev door: live switches (game thread, safe point)
+std::vector<SwitchInfo> Switches() {
+    std::vector<SwitchInfo> v;
+    for (Info* i : Registry()) v.push_back(SwitchInfo{i->name, i->address, i->group, i->use, i->verify, i->original != nullptr});
+    return v;
+}
+
+bool Switch(const char* nameOrGroup, bool use, std::string* before, std::string* why) {
+    int n = 0;
+    before->clear();
+    for (Info* i : Registry()) {
+        if (_stricmp(i->name, nameOrGroup) && _stricmp(i->group, nameOrGroup)) continue;
+        if (!before->empty()) *before += ",";
+        *before += std::string(i->name) + "=" + (i->use ? "1" : "0");
+        if (use && !i->original && !HookCode((void*)i->address, i->hook, &i->original, i->name)) {
+            *why = std::string("hooking ") + i->name + " failed";
+            return false;
+        }
+        i->use = use;  // hooked but off: the hook runs the original (zero behaviour change)
+        n++;
+    }
+    if (!n) { *why = std::string("no rebuilt function or group named ") + nameOrGroup + " (door rebuild list)"; return false; }
+    Log("rebuild: %s -> %s (%d functions, dev door)", nameOrGroup, use ? "ours" : "game's", n);
+    return true;
+}
+
+void Shutdown() {
+    if (g_stop) SetEvent(g_stop);
+    if (g_results) { WaitForSingleObject(g_results, 5000); CloseHandle(g_results); g_results = nullptr; }
 }
 
 }  // namespace rb

@@ -62,8 +62,17 @@ static StartSwap_t oStartSwap;
 // brain keeps running your movement) and do the three parts ourselves: the put-away on overlay layer 4 (as a reload
 // while running does), the attach at frame 4, the draw from frame 4 to the end. Everyone else, standing swaps and
 // T-ENG use the original.
+// v4 (2026-11-02): T-ENG too (FUN_0090CA60 with target slot exactly 1: brain task 0x0E, steps 0x28 / 0x29 on the base
+// layer through uHuman::vfunc_569/570, motion 0x1F4 or 0x1F5 when mStatus & 0x200; cThinkHuman::vfunc_05 case 6
+// attaches mpWp[5] to slot 1 when the put-away ends at frame 10). Ours plays our generated upper-body copy 0x1F8 /
+// 0x1F9 (work\motion\upper_body.py, notes\motion.md) on layer 4, attaches mpWp[5] to slot 1 at frame 10 and ends when
+// the motion finishes (27 frames, 0.9 s). Needs the motion bank redirect in every area ([Redirect] Always=
+// lpc\redirect_motion.txt); without it the T-ENG swap stays the game's own.
+// Not replicated from the brain (both cases): the 0x40010009 notification after attaching (FUN_01002d70; maybe HUD or
+// network sync of the hand weapon: check in co-op) and case 5's think vfunc +0x19C on the old gun.
 static BYTE* g_swapUnit;
-static int g_swapPhase;      // 0 none, 1 putting away, 2 draw started (skip one update), 3 drawing
+static int g_swapPhase;      // 0 none, 1 putting away, 2 drawing
+static bool g_swapTeng;      // the running swap is a T-ENG swap (slot 1)
 static double g_swapStart;
 
 static void LayerMotion(BYTE* s, int layer, int motion, float start, int flags) {
@@ -75,7 +84,12 @@ static void LayerMotion(BYTE* s, int layer, int motion, float start, int flags) 
 // The game ends its swap at frame 20 (0x146's cancel events start there; 0x99C has none), i.e. 0.67 s.
 constexpr int kSwapUpper = 0x99C;
 constexpr float kSwapEnd = 20.f;
-static int SwapMotion(BYTE*) { return kSwapUpper; }
+constexpr int kTengUpper = 0x1F8, kTengUpperB = 0x1F9;  // generated: upper(0x1F4), upper(0x1F5)
+constexpr float kTengHalf = 10.f;  // DAT_0136EDE8: T-ENG put-away ends / draw starts
+static int SwapMotion(BYTE* s) {
+    if (!g_swapTeng) return kSwapUpper;
+    return (*(uint32_t*)(s + kStatus) & 0x200) ? kTengUpperB : kTengUpper;
+}
 static BYTE* Layer(BYTE* s, int l) { return s + kMotion + l * 0x100; }
 static BYTE* Wp(BYTE* s, unsigned slot) { return *(BYTE**)(s + kWp0 + (slot & 0xFF) * 4); }
 
@@ -85,6 +99,19 @@ static void AttachStowed(BYTE* s) {
     if (w) ((void(__thiscall*)(BYTE*))(*(void***)w)[0x5B0 / 4])(w);  // as case 5 does after attaching
 }
 
+static void AttachTeng(BYTE* s) {  // as cThinkHuman::vfunc_05 case 6
+    ((Attach_t)0x009D3F80)(s, Wp(s, 5), 1, 0);
+}
+
+static bool TengMotionReady() {  // our 0x1F8 / 0x1F9 exist only through the bank-1 redirect
+    static int ready = -1;
+    if (ready < 0) {
+        ready = RedirectAlways("rMotionList", "motion\\hm\\hmf8\\hmf8_1000\\hmf8_1000") ? 1 : 0;
+        if (!ready) Log("feel: T-ENG swap stays full-body: [Redirect] Always lacks lpc\\redirect_motion.txt");
+    }
+    return ready == 1;
+}
+
 static double g_swapEnd;     // when our last swap finished
 static double g_swapLogT;    // last diagnostic line during a swap
 
@@ -92,15 +119,19 @@ static unsigned __fastcall hkStartSwap(BYTE* think, void* edx, BYTE* u, unsigned
     // The brain calls this again on the next frame (first test, 2026-11-01: our swap started, then 9 ms later the
     // original ran and put the body into the full-body swap anyway). While ours runs, and briefly after, swallow
     // repeats for the same character instead of letting the original start a second swap.
-    if (u == g_swapUnit && g_swapPhase && (slot & 0xFF) == 0) return 1;
-    if (u == g_model && (slot & 0xFF) == 0 && Now() - g_swapEnd < 0.15) {
+    if (u == g_swapUnit && g_swapPhase && ((slot & 0xFF) == 0 || slot == 1)) return 1;
+    if (u == g_model && ((slot & 0xFF) == 0 || slot == 1) && Now() - g_swapEnd < 0.15) {
         DWORD off = 0;
         const char* sym = SymbolNear((DWORD)(uintptr_t)_ReturnAddress(), &off);
         Log("feel: repeat swap start swallowed (from %s+%#lx)", sym ? sym : "?", off);
         return 1;
     }
-    bool mine = g_set.swapUpperBody && u == g_model && g_carryReady && g_swapPhase == 0 && (slot & 0xFF) == 0 &&
-                (from & 0xFF) == 7 && Wp(u, 7);
+    bool teng = slot == 1;  // the original compares the whole argument
+    bool mine = u == g_model && g_carryReady && g_swapPhase == 0 &&
+                (teng ? g_set.swapUpperTeng && (from & 0xFF) == 5 && Wp(u, 5) && !(u[0xD86] & 1) && TengMotionReady()
+                      : g_set.swapUpperBody && (slot & 0xFF) == 0 && (from & 0xFF) == 7 && Wp(u, 7));
+    if (teng && u == g_model && g_set.diagnostics)
+        Log("feel: T-ENG swap start (from slot %u, moving %d): %s", from & 0xFF, g_carryReady, mine ? "upper body" : "original");
     if (mine) {
         BYTE* cur = Wp(u, 0);  // the original's special case (a carried part, flag at +0x2184) stays original
         BYTE* part = cur ? *(BYTE**)(cur + 0x2184) : nullptr;
@@ -108,14 +139,15 @@ static unsigned __fastcall hkStartSwap(BYTE* think, void* edx, BYTE* u, unsigned
     }
     if (!mine) return oStartSwap(think, edx, u, slot, from);
     g_swapUnit = u;
+    g_swapTeng = teng;
     g_swapPhase = 1;
     g_swapStart = Now();
     g_swapLogT = -1.0;
     if (g_set.swapUpperAnim) LayerMotion(u, 4, SwapMotion(u), 0.f, 4);  // attr 4: play once
     DWORD off = 0;
     const char* sym = SymbolNear((DWORD)(uintptr_t)_ReturnAddress(), &off);
-    Log("feel: swap on the upper body (motion %#x, from slot %u, started by %s+%#lx)", SwapMotion(u), from & 0xFF,
-        sym ? sym : "?", off);
+    Log("feel: %s swap on the upper body (motion %#x, from slot %u, started by %s+%#lx)", teng ? "T-ENG" : "gun",
+        SwapMotion(u), from & 0xFF, sym ? sym : "?", off);
     return 1;
 }
 
@@ -131,21 +163,23 @@ static void SwapUpperFrame(BYTE* m) {  // camera update, main thread
             *(float*)(Layer(m, 0) + 0x18), *(uint16_t*)(Layer(m, 4) + 4), *(float*)(Layer(m, 4) + 0x18), Layer(m, 4)[8]);
     }
     if (!g_set.swapUpperAnim) {  // experiment: instant change, no animation
-        AttachStowed(m);
+        if (g_swapTeng) AttachTeng(m); else AttachStowed(m);
         Log("feel: swap without animation (instant), t %.2f", t);
         g_swapEnd = Now();
         g_swapPhase = 0;
         g_swapUnit = nullptr;
         return;
     }
+    float frame = *(float*)(Layer(m, 4) + 0x18);
+    bool finished = *(Layer(m, 4) + 8) & 1;
     if (g_swapPhase == 1) {
-        if (*(float*)(Layer(m, 4) + 0x18) >= kHalf || t > 0.3) {  // put away: attach the stowed gun, keep playing
-            AttachStowed(m);
+        if (g_swapTeng ? frame >= kTengHalf || t > 0.5 : frame >= kHalf || t > 0.3) {  // put away: attach, keep playing
+            if (g_swapTeng) AttachTeng(m); else AttachStowed(m);
             g_swapPhase = 2;
         }
-    } else if (*(float*)(Layer(m, 4) + 0x18) >= kSwapEnd || (*(Layer(m, 4) + 8) & 1) || t > 1.0) {
+    } else if (g_swapTeng ? finished || t > 1.2 : frame >= kSwapEnd || finished || t > 1.0) {
         LayerMotion(m, 4, 0xFFFF, 0.f, 0);
-        Log("feel: swap on the upper body done in %.2f s", t);
+        Log("feel: %s swap on the upper body done in %.2f s", g_swapTeng ? "T-ENG" : "gun", t);
         g_swapEnd = Now();
         g_swapPhase = 0;
         g_swapUnit = nullptr;
@@ -204,7 +238,8 @@ void SwapMoveInstall() {
         HookCode((void*)0x009A9DB0, (void*)hkSetAct59, (void**)&oSetAct59, "uCharacter::vfunc_59 set action 0x009A9DB0");
     }
     g_on = g_set.swapWhileMoving;
-    Log("feel: SwapWhileMoving=%d (momentum carry), SwapUpperBody=%d (experimental)", g_on, g_set.swapUpperBody);
+    Log("feel: SwapWhileMoving=%d (momentum carry), SwapUpperBody=%d, SwapUpperTeng=%d", g_on, g_set.swapUpperBody,
+        g_set.swapUpperTeng);
     // Upper-body swap, off by default (2026-10-31): the steps run on layer 4 fine, but the character still stops.
     // The swap sequence (put away -> attach -> draw) is driven by the character's cThink, which also withholds the
     // movement input from the body while it runs, so running the mode-0 move step inside mode 2 moves nothing.

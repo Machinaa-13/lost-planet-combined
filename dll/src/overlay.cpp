@@ -15,6 +15,7 @@
 #include <cmath>
 #include <string>
 #include <vector>
+#include "dev/cheats.h"
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 #include "dev/quickstart.h"
@@ -254,6 +255,14 @@ static void Panel() {
         char label[8];
         sprintf_s(label, "x%d", 1 << i);
         if (ImGui::RadioButton(label, level == i)) DevSetSpeedLevel(i);
+    }
+
+    if (CheatsAvailable()) {  // dev\cheats.cpp: your own character only
+        ImGui::SeparatorText("Cheats");
+        bool god = CheatGet("god"), energy = CheatGet("energy");
+        if (ImGui::Checkbox("God mode", &god)) CheatSet("god", god);
+        ImGui::SameLine();
+        if (ImGui::Checkbox("Infinite T-ENG", &energy)) CheatSet("energy", energy);
     }
 
     ImGui::SeparatorText("Camera");

@@ -12,7 +12,8 @@ if not "%~1"=="" set OUT=%~1
 if not exist "%OUT%" mkdir "%OUT%"
 set MH=third_party\minhook
 set IG=third_party\imgui
-set SRC=src\*.cpp src\rebuild\*.cpp src\game\*.cpp src\feel\*.cpp src\dev\*.cpp src\ui\*.cpp %MH%\src\buffer.c %MH%\src\hook.c %MH%\src\trampoline.c %MH%\src\hde\hde32.c ^
+rem src\shell\*.cpp: Hearth (job 08 B), file-use log for the shell
+set SRC=src\*.cpp src\rebuild\*.cpp src\game\*.cpp src\feel\*.cpp src\dev\*.cpp src\ui\*.cpp src\shell\*.cpp src\door\*.cpp %MH%\src\buffer.c %MH%\src\hook.c %MH%\src\trampoline.c %MH%\src\hde\hde32.c ^
     %IG%\imgui.cpp %IG%\imgui_draw.cpp %IG%\imgui_tables.cpp %IG%\imgui_widgets.cpp %IG%\imgui_impl_dx11.cpp
 rem /EHa: a crash inside a shadow-verified rebuilt function is caught (catch(...)) instead of killing the game
 cl /nologo /O2 /MT /Zi /EHa /std:c++17 /W3 /DNDEBUG /D_CRT_SECURE_NO_WARNINGS /I src /I %MH%\include /I %IG% ^

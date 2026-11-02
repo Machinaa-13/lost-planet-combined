@@ -47,6 +47,7 @@ void LoadSettings() {
     s.swapWhileMoving = Flag(L"Feel", L"SwapWhileMoving", s.swapWhileMoving);
     s.swapUpperBody = Flag(L"Feel", L"SwapUpperBody", s.swapUpperBody);
     s.swapUpperAnim = Flag(L"Feel", L"SwapUpperAnim", s.swapUpperAnim);
+    s.swapUpperTeng = Flag(L"Feel", L"SwapUpperTeng", s.swapUpperTeng);
     if (s.sensFoot <= 0.f) s.sensFoot = 0.05f;
     if (s.sensAim <= 0.f) s.sensAim = s.sensFoot;
     if (s.sensVS <= 0.f) s.sensVS = s.sensFoot;

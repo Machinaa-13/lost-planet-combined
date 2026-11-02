@@ -3,6 +3,8 @@
 // Triggers: unhandled exceptions (our filter stays installed even if the game/CRT sets its own; we chain to
 // theirs), error message boxes (the "fatal error" box comes from one), and ExitProcess (logged with a stack).
 #include "lpc.h"
+#include "door/door.h"
+bool ModuleFaultRecover(EXCEPTION_POINTERS* ep);  // module\modhost.cpp (split host) / module\nomodule.cpp (single DLL)
 #include "MinHook.h"
 #include <intrin.h>
 #include <dbghelp.h>
@@ -103,6 +105,7 @@ static void WriteReport(const char* reason, const char* detail, EXCEPTION_POINTE
         r += line;
     }
     }
+    r += DoorCrashSummary();  // dev door: the last changes and which agents made them
     HANDLE f = CreateFileW((base + L".txt").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (f != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(f, r.data(), (DWORD)r.size(), &w, nullptr); CloseHandle(f); }
 
@@ -122,6 +125,12 @@ static void WriteReport(const char* reason, const char* detail, EXCEPTION_POINTE
 }
 
 static LONG WINAPI OurFilter(EXCEPTION_POINTERS* ep) {
+    // split build: a fault inside lpc_game.dll code resumes in the game's original function instead (module host)
+    static volatile LONG reports;
+    if (ModuleFaultRecover(ep)) {
+        if (InterlockedIncrement(&reports) <= 3) WriteReport("modulefault", "recovered: the game's original function ran instead", ep, nullptr);
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
     if (InterlockedExchange(&g_inCrash, 1) == 0) WriteReport("exception", nullptr, ep, nullptr);
     return g_chained ? g_chained(ep) : EXCEPTION_CONTINUE_SEARCH;
 }
