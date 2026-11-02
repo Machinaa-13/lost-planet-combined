@@ -6,7 +6,9 @@
 
 namespace feel {
 
+#ifndef LPC_MODULE  // lpc_game.dll uses the host's copy (feel.h)
 Settings g_set;
+#endif
 
 static std::wstring IniPath() { return g_gameDir + L"\\LPC.ini"; }
 

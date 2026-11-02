@@ -31,7 +31,12 @@ struct Settings {
     bool swapInAir = true;         // SwapInAir: swap mid-jump (and in other moves without the "free to act" bit), upper body
     bool diagnostics = true;       // Diagnostics: time base, sight parameters, measured feel in LPC.log
 };
+#ifdef LPC_MODULE  // Keel (job 08): in lpc_game.dll the settings live in the host, so the menus and the module share them
+Settings& SharedSettings();
+#define g_set SharedSettings()
+#else
 extern Settings g_set;
+#endif
 void LoadSettings();
 
 void MouseInstall();      // mouse.cpp

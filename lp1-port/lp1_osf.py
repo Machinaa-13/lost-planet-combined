@@ -58,7 +58,20 @@ NO_RESOURCES = {"uak31"}   # lower case
 # and held (see notes\lp1-enemies.md section 10). LP2's shotgun uWp31 is global (always resident), placed 241x as a
 # pickup in LP2's own sets, and its effect provider carries LP1's wp05 muzzle effect: it is LP2's version of it.
 REMAP = {"uWp05": "uWp31"}
-REMAP_USERDATA_ZERO = {"uWp31"}   # LP2's uWp31 pickups use userData 0
+# LP1 hand-weapon PICKUPS (Wp records only; Armory, 2026-11-02). LP2's Wp spawner (0x00F82BD0) rewrites old model
+# numbers 1..0xF in place to its uWp10..uWp14 classes (1/9->10, 2/7->12, 3/6->14, 4/0xE->13, 5/0xD/0xF->11). Those are
+# not resident (only areas that list them load their autoArc), so in a borrowed 1-08 the pickup never appears
+# (uWp11 even hangs the load: that was the uWp05 hang). LP2's resident hand weapons uWp30..uWp34 are the same guns
+# (model wp30\wp10, wp31\wp11, wp32\wp12, wp33\wp13, wp34\wp14, same sounds). Weapons that Hm/VS HOLD are not
+# remapped here: LP2's Hm spawner (0x00F81980) already maps held 1/3->uWp30, 2/6->uWp32, 4->uWp33, 5->uWp31.
+# LP1 names from LP1's HM_WP debug list: 01 Machine Gun, 02 Rifle, 03 Energy Gun, 04 Rocket Launcher, 05 Shotgun,
+# 06 Plasma Gun. See notes\engine\weapons.md "LP1 weapons in LP2".
+PICKUP_REMAP = {"uWp01": "uWp30",   # Machine Gun -> LP2 machine gun: same weapon
+                "uWp02": "uWp32",   # Rifle -> LP2 rifle: same weapon
+                "uWp03": "uWp34",   # Energy Gun -> LP2 plasma gun: stand-in (LP2 has no energy gun), needs a port
+                "uWp04": "uWp33",   # Rocket Launcher -> LP2 rocket launcher: same weapon
+                "uWp06": "uWp34"}   # Plasma Gun -> LP2 plasma gun: same weapon
+REMAP_USERDATA_ZERO = {"uWp30", "uWp31", "uWp32", "uWp33", "uWp34"}   # LP2's own pickups of these use userData 0
 
 
 # ------------------------------------------------------------------ LP1 OSF
@@ -620,15 +633,17 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
         picked[k] = assign(stage, recs, lambda r: r["pos"], fps)
     # remaps (unit class and the weapons Hm/VS hold)
     remap = {qa_inventory_id(a): qa_inventory_id(b) for a, b in (remap_extra or REMAP).items()}
+    pickup_remap = {} if remap_extra else {qa_inventory_id(a): qa_inventory_id(b) for a, b in PICKUP_REMAP.items()}
     remapped = collections.Counter()
     for k in KINDS:
         for r in picked[k] + (lp1["Hm"] if k == "Hm" else []):
             if r.get("_remapped"):
                 continue
             r["_remapped"] = True
-            if r["cls"] in remap:
-                remapped["%s -> %s" % (name_of(r["cls"]), name_of(remap[r["cls"]]))] += 1
-                r["cls"] = remap[r["cls"]]
+            rm = {**remap, **pickup_remap} if k == "Wp" else remap
+            if r["cls"] in rm:
+                remapped["%s -> %s" % (name_of(r["cls"]), name_of(rm[r["cls"]]))] += 1
+                r["cls"] = rm[r["cls"]]
                 if name_of(r["cls"]) in REMAP_USERDATA_ZERO:
                     r["userData"] = [0] * 16
             if "arms" in r:

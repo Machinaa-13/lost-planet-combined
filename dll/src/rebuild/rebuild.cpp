@@ -1,6 +1,8 @@
 // Rebuild framework implementation: registry, LPC.ini switches, shadow verification, situations, results file.
 #include "rebuild.h"
 #include "../dev/cheats.h"
+#include "../dev/shotcam.h"  // chapter-shot helpers (Lens, 2026-11-02)
+#include "../dev/freecam.h"  // free camera / photo-mode core (Lens, 2026-11-02)
 #include "../door/door.h"  // DoorEnabled (Keel, job 08)
 #include "MinHook.h"
 #include <cstdio>
@@ -60,15 +62,20 @@ const char* Situation() {
 
 // camera update (0x008EA630, __thiscall, this = uCtrlCamera): note the camera, run the dev tools (fly/speed),
 // then run the game's code
-using Update_t = void(__fastcall*)(void*, void*);
+// Lens 2026-11-02: the update ends in RET 4 (one stack argument, checked in the exe: three `ret 4` exits); the old
+// (self, edx) signature only worked because the compiler made oUpdate a tail jump. Any code after the call needs it.
+using Update_t = void(__fastcall*)(void*, void*, void*);
 static Update_t oUpdate;
-static void __fastcall hkUpdate(void* self, void* edx) {
+static void __fastcall hkUpdate(void* self, void* edx, void* arg) {
     NoteCamera(self);
     DevFrame(self);
     PartyFrame(self);
     SwapMoveFrame(self);
     CheatsFrame(self);
-    oUpdate(self, edx);
+    FreeCamBefore(self);  // Lens 2026-11-02: puts the game's FOV back before its code reads it
+    oUpdate(self, edx, arg);
+    FreeCamAfter(self);   // Lens 2026-11-02: free camera pose written over the game's result
+    ShotCamFrame(self);   // Lens 2026-11-02: door shot.hideParty
 }
 
 // ---------------------------------------------------------------- results

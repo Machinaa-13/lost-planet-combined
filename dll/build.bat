@@ -2,7 +2,10 @@
 rem Builds build\dinput8.dll (32-bit) with VS 2022 Build Tools. MinHook and Dear ImGui are compiled in from third_party.
 rem Optional first argument: an output folder (absolute, or relative to work\dll), so several agents can build at once
 rem without overwriting each other, e.g. build.bat ..\scratch\keel\build
-setlocal
+rem Optional second argument (Keel, job 08): split = the host dinput8.dll + the hot-swappable lpc_game.dll
+rem (notes\door.md "Hot-swappable module"); module = only lpc_game.dll (then: door reload-module); bad = a deliberately
+rem faulting lpc_game.dll for the rollback test. Without it: the single dinput8.dll, as before.
+setlocal EnableDelayedExpansion
 set VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars32.bat
 if not exist "%VCVARS%" (echo VS 2022 Build Tools not found & exit /b 1)
 call "%VCVARS%" >nul || exit /b 1
@@ -12,14 +15,49 @@ if not "%~1"=="" set OUT=%~1
 if not exist "%OUT%" mkdir "%OUT%"
 set MH=third_party\minhook
 set IG=third_party\imgui
-rem src\shell\*.cpp: Hearth (job 08 B), file-use log for the shell
-set SRC=src\*.cpp src\rebuild\*.cpp src\game\*.cpp src\feel\*.cpp src\dev\*.cpp src\ui\*.cpp src\shell\*.cpp src\door\*.cpp %MH%\src\buffer.c %MH%\src\hook.c %MH%\src\trampoline.c %MH%\src\hde\hde32.c ^
-    %IG%\imgui.cpp %IG%\imgui_draw.cpp %IG%\imgui_tables.cpp %IG%\imgui_widgets.cpp %IG%\imgui_impl_dx11.cpp
+set MHSRC=%MH%\src\buffer.c %MH%\src\hook.c %MH%\src\trampoline.c %MH%\src\hde\hde32.c
+set IGSRC=%IG%\imgui.cpp %IG%\imgui_draw.cpp %IG%\imgui_tables.cpp %IG%\imgui_widgets.cpp %IG%\imgui_impl_dx11.cpp
 rem /EHa: a crash inside a shadow-verified rebuilt function is caught (catch(...)) instead of killing the game
-cl /nologo /O2 /MT /Zi /EHa /std:c++17 /W3 /DNDEBUG /D_CRT_SECURE_NO_WARNINGS /I src /I %MH%\include /I %IG% ^
-   /Fo:"%OUT%"\ /Fd:"%OUT%\vc.pdb" %SRC% ^
-   /link /DLL /DEF:src\dinput8.def /OUT:"%OUT%\dinput8.dll" /PDB:"%OUT%\dinput8.pdb" /DEBUG /OPT:REF /OPT:ICF ^
-   user32.lib kernel32.lib dbghelp.lib dxgi.lib d3d11.lib d3dcompiler.lib dxguid.lib ole32.lib windowscodecs.lib advapi32.lib
+set CFLAGS=/nologo /O2 /MT /Zi /EHa /std:c++17 /W3 /DNDEBUG /D_CRT_SECURE_NO_WARNINGS /I src /I %MH%\include /I %IG%
+set LIBS=user32.lib kernel32.lib dbghelp.lib dxgi.lib d3d11.lib d3dcompiler.lib dxguid.lib ole32.lib windowscodecs.lib advapi32.lib
+if /i "%~2"=="split" goto split
+if /i "%~2"=="module" goto module
+if /i "%~2"=="bad" goto module
+
+rem src\shell\*.cpp: Hearth (job 08 B), file-use log for the shell
+set SRC=src\*.cpp src\rebuild\*.cpp src\game\*.cpp src\feel\*.cpp src\dev\*.cpp src\ui\*.cpp src\shell\*.cpp src\door\*.cpp %MHSRC% %IGSRC%
+cl %CFLAGS% /Fo:"%OUT%"\ /Fd:"%OUT%\vc.pdb" %SRC% ^
+   /link /DLL /DEF:src\dinput8.def /OUT:"%OUT%\dinput8.dll" /PDB:"%OUT%\dinput8.pdb" /DEBUG /OPT:REF /OPT:ICF %LIBS%
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 if not exist "%OUT%\LPC.sym" if exist build\LPC.sym copy /y build\LPC.sym "%OUT%\LPC.sym" >nul
 echo built %OUT%\dinput8.dll
+exit /b 0
+
+rem ---------------------------------------------------------------- split build
+rem Module = what agents iterate on live: rebuilt functions, feel hooks, dev fly/speed, party. Everything else is host.
+rem A file moves between the two by moving it between MODSRC and the exclusions below (and adding its cross calls to
+rem module\module_shim.cpp / module\host_forward.cpp; the linker names them).
+:split
+set HOSTSRC=
+for %%f in (src\*.cpp) do if /i not "%%~nxf"=="dev.cpp" if /i not "%%~nxf"=="party.cpp" set "HOSTSRC=!HOSTSRC! %%f"
+set HOSTSRC=%HOSTSRC% src\feel\feel.cpp src\dev\*.cpp src\ui\*.cpp src\shell\*.cpp src\door\*.cpp src\module\modhost.cpp src\module\host_forward.cpp
+if not exist "%OUT%\host" mkdir "%OUT%\host"
+cl %CFLAGS% /DLPC_SPLIT_HOST /Fo:"%OUT%\host"\ /Fd:"%OUT%\host\vc.pdb" %HOSTSRC% %MHSRC% %IGSRC% ^
+   /link /DLL /DEF:src\dinput8.def /OUT:"%OUT%\dinput8.dll" /PDB:"%OUT%\dinput8.pdb" /DEBUG /OPT:REF /OPT:ICF %LIBS%
+if errorlevel 1 (echo HOST BUILD FAILED & exit /b 1)
+if not exist "%OUT%\LPC.sym" if exist build\LPC.sym copy /y build\LPC.sym "%OUT%\LPC.sym" >nul
+echo built %OUT%\dinput8.dll (host)
+
+:module
+set MODSRC=src\rebuild\*.cpp src\game\*.cpp src\feel\*.cpp src\dev.cpp src\party.cpp src\module\module_main.cpp src\module\module_shim.cpp
+set MODDEF=/DLPC_MODULE
+set MODNAME=lpc_game.dll
+if /i "%~2"=="bad" (set MODDEF=/DLPC_MODULE /DLPC_BAD_MODULE& set MODNAME=lpc_game_bad.dll)
+if not exist "%OUT%\mod" mkdir "%OUT%\mod"
+rem a unique PDB name per build: the loaded copy keeps its PDB open, so the next build can't overwrite a shared one
+for /f %%t in ('powershell -NoProfile -Command "Get-Date -Format HHmmss"') do set STAMP=%%t
+cl %CFLAGS% %MODDEF% /Fo:"%OUT%\mod"\ /Fd:"%OUT%\mod\vc.pdb" %MODSRC% ^
+   /link /DLL /OUT:"%OUT%\%MODNAME%" /PDB:"%OUT%\mod\lpc_game_%STAMP%.pdb" /DEBUG /OPT:REF /OPT:ICF %LIBS%
+if errorlevel 1 (echo MODULE BUILD FAILED & exit /b 1)
+echo built %OUT%\%MODNAME%
+exit /b 0

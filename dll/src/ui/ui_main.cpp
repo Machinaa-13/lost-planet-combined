@@ -1,6 +1,7 @@
 // UI module entry points (see ui.h).
 #include "ui_internal.h"
 #include "../feel/feel.h"
+#include "../door/door.h"  // DoorEnabled (Lens 2026-11-02)
 #include <dxgi.h>
 #include <d3d11.h>
 
@@ -15,7 +16,10 @@ void UiInstall() {
     if (IniStr(L"UI", L"NewMenus", "").empty()) IniWrite(L"UI", L"NewMenus", "1");  // make the switch visible in LPC.ini
     g_enabled = IniInt(L"UI", L"NewMenus", 1) != 0;
     Log("ui: new menus %s ([UI] NewMenus)", g_enabled ? "on" : "off");
-    if (!g_enabled) return;
+    if (!g_enabled) {
+        if (DoorEnabled()) GameInstall();  // Lens 2026-11-02: the Flash-draw hook for door shot.hideHud (title hook checks g_enabled)
+        return;
+    }
     GameInit();
     GameInstall();
     InputInstall();

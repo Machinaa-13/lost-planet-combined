@@ -54,6 +54,7 @@ double LastSafePointAge();  // seconds since the last safe point
 std::string CrashSummaryInternal();
 void NoteErrorInternal(const char* source, const char* what);
 bool ModuleSwapAllowed(std::string* why);  // one swap at a time + stability wait
+void ModuleSwapAbort();                    // the allowed swap never ran
 
 // ---------------------------------------------------------------- named fields (fields.cpp)
 Json FieldsList();

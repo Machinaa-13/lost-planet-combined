@@ -35,6 +35,7 @@ bool HookCode(void* target, void* detour, void** original, const char* what);
 // ---- symbols.cpp
 void SymbolsLoad(const std::wstring& path);
 const char* SymbolNear(DWORD addr, DWORD* offset);
+DWORD SymbolFind(const char* name);  // address of a function by its LPC.sym name (0 = not found); dev door watch
 
 // ---- feature modules
 void CrashInstall();

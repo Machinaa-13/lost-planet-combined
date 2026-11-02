@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 #include "dev/cheats.h"
+#include "dev/spawn.h"  // Armory 2026-11-02
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 #include "dev/quickstart.h"
@@ -263,6 +264,7 @@ static void Panel() {
         if (ImGui::Checkbox("God mode", &god)) CheatSet("god", god);
         ImGui::SameLine();
         if (ImGui::Checkbox("Infinite T-ENG", &energy)) CheatSet("energy", energy);
+        SpawnPanel();  // Armory 2026-11-02: give weapon / spawn VS or enemy (dev\spawn.cpp)
     }
 
     ImGui::SeparatorText("Camera");

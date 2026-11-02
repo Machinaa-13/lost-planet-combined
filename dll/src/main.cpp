@@ -7,7 +7,9 @@
 #include "dev/quickstart.h"
 #include "dev/warp.h"  // Warp
 #include "dev/cheats.h"  // god mode, infinite T-ENG (lead, job 08)
+#include "dev/spawn.h"  // Armory 2026-11-02: spawn weapons / VS / enemies
 #include "door/door.h"   // dev door (Keel, job 08)
+void ModuleHostInit();   // module\modhost.cpp (split build)
 #include "ui/ui.h"  // LPC UI
 #include <unknwn.h>
 #include "MinHook.h"
@@ -104,13 +106,22 @@ static void Init() {
     QuickStartInstall();  // LPC.ini [Dev] QuickStart: play the menu path into a level (src/dev)
     DoorInstall();     // dev door ([Dev] Door=1): local control pipe for agents (src/door, notes\door.md)  (before the hooks that ask DoorEnabled)
     WarpInstall();        // Warp: load a level now (F11 picker, overlay "Load now", API for the main menu) (src/dev)
+#ifdef LPC_SPLIT_HOST
+    ModuleHostInit();  // split build: lpc_game.dll (feel hooks, dev fly/speed, party, rebuilt functions) from a versioned copy (src/module)
+#else
     FeelInstall();     // mouse/camera feel: raw mouse, locked reticle, blur off, quick-turn (src/feel)
     DevInstall();      // before rb::InstallAll, which hooks the camera update the dev tools run in
+#endif
+    SpawnInstall();    // Armory 2026-11-02: [Dev] spawn weapons / VS / enemies (src/dev/spawn.cpp)
     CheatsInstall();   // [Dev] God / InfiniteEnergy, same camera update (src/dev/cheats.cpp)
+#ifndef LPC_SPLIT_HOST
     PartyInstall();    // same camera update
+#endif
     ShotInstall();     // F12 screenshot (drawn from the overlay's Present hook)
     UiInstall();       // LPC UI: our front-end menus over the title scene, [UI] NewMenus (src/ui)
+#ifndef LPC_SPLIT_HOST
     rb::InstallAll();  // rebuilt game functions (LPC.ini [Rebuild])
+#endif
     CloseHandle(CreateThread(nullptr, 0, LateThread, nullptr, 0, nullptr));
     Log("init done");
 }

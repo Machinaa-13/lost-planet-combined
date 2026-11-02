@@ -13,6 +13,7 @@
 //   sNetRuleMediator 0x01852850 +0x76 difficulty (not applied yet).
 #include "ui_internal.h"
 #include "../dev/warp.h"
+#include "../dev/shotcam.h"  // Lens 2026-11-02: door shot.hideHud
 #include <atomic>
 #include <cstdio>
 
@@ -25,7 +26,7 @@ void SetHideFlash(bool on) { g_hideFlash = on; }
 using FlashDraw_t = void(__fastcall*)(void* self, void* edx, void* arg);
 static FlashDraw_t oFlashDraw;
 static void __fastcall hkFlashDraw(void* self, void* edx, void* arg) {
-    if (g_hideFlash) return;
+    if (g_hideFlash || ShotHideHud()) return;  // Lens 2026-11-02: door shot.hideHud
     oFlashDraw(self, edx, arg);
 }
 

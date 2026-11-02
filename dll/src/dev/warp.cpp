@@ -16,6 +16,7 @@
 #include "quickstart.h"
 #include "../lpc.h"
 #include "../door/door.h"
+#include "spawn.h"  // Armory 2026-11-02
 #include "imgui.h"
 #include <cctype>
 #include <cstdio>
@@ -307,6 +308,7 @@ void __fastcall hkAreaExit(BYTE* self, void* edx) {
 }
 
 void __fastcall hkAreaMove(BYTE* self, void* edx) {
+    SpawnFrame();     // Armory 2026-11-02: queued spawn / give-weapon requests (dev\spawn.cpp)
     DoorSafePoint();  // dev door: queued changes are applied here, one per frame, before the area update
     PollCommandFile();
     Tick(self);

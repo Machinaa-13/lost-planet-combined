@@ -4,6 +4,10 @@
 // Commands: notes\door.md (and "help").
 #include "door_internal.h"
 #include "../dev/warp.h"
+#include "../dev/freecam.h"  // Lens 2026-11-02
+#include "../dev/shotcam.h"  // Lens 2026-11-02
+#include "../dev/spawn.h"    // Armory 2026-11-02
+#include <cmath>
 #include "../rebuild/rebuild.h"
 #include <sddl.h>
 #include <cctype>
@@ -21,7 +25,7 @@ std::wstring g_pipeName;
 
 const char* kHelp =
     "read <field|@base+0xOFF:type|ini:Sec.Key|scene|player|camera|fps|party|status|fields|errors>; "
-    "write <field|ini:Sec.Key|@addr> <value> [--unsafe]; teleport x y z; fly on|off; speed 0-3; cheat god|energy on|off; "
+    "write <field|ini:Sec.Key|@addr> <value> [--unsafe]; teleport x y z; fly on|off; speed 0-3; cheat god|energy on|off; give <class|nick> [hand|ground]; spawn <class> [x y z] [manned] | list; freecam on|off|seed|pose px py pz tx ty tz [fov]|far N|read; "
     "warp lp1 <stage> | lp2 <ep> <ch> | table <file> | reload | cancel | status | levels; shot; "
     "rebuild list | rebuild <name|group> on|off; watch <addr|name> <seconds> [args=N] [this=BYTES] [max=N]; watches; watch-stop <id>; "
     "claim <area> [seconds]; release <area|all>; claims; log [n] [agent]; undo <id>; undo-last [agent]; "
@@ -143,6 +147,120 @@ Json Handle(const Json& req) {
         Job j;
         std::string why;
         if (!FieldWriteJob("cheat." + arg(0), arg(1), false, j, &why)) return Err(why);
+        return submit(j);
+    }
+
+    // Armory 2026-11-02 (dev\spawn.cpp, notes\engine\weapons.md / vital-suits.md): give <class|nick> [hand|ground];
+    // spawn <class> [x y z] [manned] (default 6 m ahead of you, facing you); spawn list. Undo kills the unit.
+    if (cmd == "give" || cmd == "spawn") {
+        if (cmd == "spawn" && Lower(arg(0)) == "list") {
+            Json j = Ok(), l = Json::Array();
+            for (auto& c : SpawnChoices()) {
+                Json e = Json::Object();
+                e["class"] = c.cls; e["kind"] = std::string(1, c.kind); e["templates"] = c.templates; e["resident"] = c.resident;
+                l.push(e);
+            }
+            j["choices"] = l;
+            j["note"] = "kind H human, V VS, A Akrid/generator, O object, W weapon; list refreshes when the area changes";
+            return j;
+        }
+        std::string cls = arg(0);
+        if (cls.empty()) return Err("give <class|mg|shotgun|rifle|rocket|plasma|grenade> [hand|ground]; spawn <class> [x y z] [manned]; spawn list");
+        bool give = cmd == "give", toHand = Lower(arg(1)) != "ground", manned = false, at = false;
+        float xyz[3] = {};
+        if (!give) {
+            for (size_t i = 1; i < args.size(); i++) if (Lower(args[i]) == "manned") manned = true;
+            if (args.size() >= 4 && Lower(arg(1)) != "manned") {
+                for (int i = 0; i < 3; i++) xyz[i] = (float)atof(arg(1 + i).c_str());
+                at = true;
+            }
+        }
+        Job j;
+        j.kind = cmd;
+        j.area = give ? "player" : "spawn";
+        j.target = cls;
+        j.apply = [=](Applied& ap, std::string* why) -> Step {
+            void *unit = nullptr, *ctrl = nullptr;
+            std::string what;
+            bool ok;
+            if (give) ok = SpawnGiveNow(cls.c_str(), toHand, why, &unit, &what);
+            else {
+                float p[3] = {xyz[0], xyz[1], xyz[2]}, yaw = 0.f, ahead[3];
+                if (SpawnAheadPos(at ? 0.f : 6.f, ahead, &yaw) && !at) memcpy(p, ahead, sizeof(p));
+                ok = SpawnUnitNow(cls.c_str(), p[0], p[1], p[2], yaw + 180.f, manned ? kSpawnManned : 0, why, &unit, &ctrl, &what);
+            }
+            if (!ok) return Step::Failed;
+            ap.oldv = "-";
+            ap.newv = what;
+            char b[64];
+            _snprintf_s(b, _TRUNCATE, "%p", unit);
+            ap.extra["unit"] = std::string(b);
+            if (!give || !toHand)  // a weapon in your hands stays (drop it in game); everything else: undo = kill
+                ap.undo = [unit, ctrl](std::string* w) { return SpawnKillNow(unit, ctrl, w); };
+            return Step::Done;
+        };
+        return submit(j);
+    }
+
+    if (cmd == "units") { Json j = Ok(); j["units"] = ShotListUnits(); return j; }  // Lens 2026-11-02 (read-only)
+    if (cmd == "hideclass") {  // Lens 2026-11-02: hideclass <MtClassName> on|off (skips its draw, vtable slot 9)
+        std::string cls = arg(0), onoff = Lower(arg(1));
+        if (cls.empty() || (onoff != "on" && onoff != "off")) return Err("hideclass <class> on|off");
+        Job j;
+        j.kind = "hideclass";
+        j.area = "shot";
+        j.target = cls;
+        bool on = onoff == "on";
+        j.apply = [cls, on](Applied& ap, std::string* why) -> Step {
+            ap.oldv = on ? "drawn" : "hidden";
+            if (!ShotHideClass(cls.c_str(), on, why)) return Step::Failed;
+            ap.newv = on ? "hidden" : "drawn";
+            ap.undo = [cls, on](std::string* w) { return ShotHideClass(cls.c_str(), !on, w); };
+            return Step::Done;
+        };
+        return submit(j);
+    }
+    if (cmd == "freecam") {  // Lens 2026-11-02: devreecam.h (photo-mode core)
+        std::string sub = Lower(arg(0));
+        if (sub == "read" || sub.empty()) {
+            FreeCamPose p = FreeCamGetPose();
+            Json j = Ok();
+            j["on"] = FreeCamOn();
+            Json a = Json::Array(), b = Json::Array();
+            for (int i = 0; i < 3; i++) { a.push(Json((double)p.pos[i])); b.push(Json((double)p.target[i])); }
+            j["pos"] = a; j["target"] = b; j["fov"] = (double)p.fov;
+            return j;
+        }
+        std::vector<float> v;
+        for (size_t i = 1; i < args.size(); i++) v.push_back((float)atof(args[i].c_str()));
+        if (sub == "pose" && v.size() < 6) return Err("freecam pose px py pz tx ty tz [fov]");
+        if (sub == "far" && v.empty()) return Err("freecam far N (0 = the game's)");
+        if (sub != "on" && sub != "off" && sub != "pose" && sub != "far" && sub != "seed")
+            return Err("freecam on|off|seed|pose px py pz tx ty tz [fov]|far N|read");
+        for (float x : v) if (!std::isfinite(x) || fabsf(x) > 1e7f) return Err("value out of range");
+        Job j;
+        j.kind = "freecam";
+        j.area = "camera";
+        j.target = joinFrom(0);
+        j.apply = [sub, v](Applied& ap, std::string* why) -> Step {
+            bool wasOn = FreeCamOn();
+            FreeCamPose old = FreeCamGetPose();
+            char b[160];
+            _snprintf_s(b, _TRUNCATE, "%s %g,%g,%g -> %g,%g,%g fov %g", wasOn ? "on" : "off", old.pos[0], old.pos[1],
+                        old.pos[2], old.target[0], old.target[1], old.target[2], old.fov);
+            ap.oldv = b;
+            if (sub == "on") { if (!wasOn) FreeCamSeedFromGame(); FreeCamSet(true); }
+            else if (sub == "off") FreeCamSet(false);
+            else if (sub == "seed") { if (!FreeCamSeedFromGame()) { *why = "no gameplay camera"; return Step::Failed; } }
+            else if (sub == "far") FreeCamSetFar(v[0]);
+            else FreeCamSetPose(&v[0], &v[3], v.size() > 6 ? v[6] : old.fov);
+            FreeCamPose nw = FreeCamGetPose();
+            _snprintf_s(b, _TRUNCATE, "%s %g,%g,%g -> %g,%g,%g fov %g", FreeCamOn() ? "on" : "off", nw.pos[0], nw.pos[1],
+                        nw.pos[2], nw.target[0], nw.target[1], nw.target[2], nw.fov);
+            ap.newv = b;
+            ap.undo = [wasOn, old](std::string*) { FreeCamSetPose(old.pos, old.target, old.fov); FreeCamSet(wasOn); return true; };
+            return Step::Done;
+        };
         return submit(j);
     }
 

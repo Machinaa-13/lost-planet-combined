@@ -7,6 +7,7 @@
 #include "../rebuild/rebuild.h"
 #include "../dev/warp.h"
 #include "../dev/cheats.h"
+#include "../dev/shotcam.h"  // Lens 2026-11-02
 #include <cmath>
 #include <cstddef>
 
@@ -31,6 +32,7 @@ uint8_t* Base(const char* b) {
         if (!strcmp(b, "mouse")) return *(uint8_t**)0x018DE828;    // g_sPlanetMouse
         if (!strcmp(b, "cfg")) return (uint8_t*)&g_cfg;
         if (!strcmp(b, "feel")) return (uint8_t*)&feel::g_set;
+        if (!strcmp(b, "shot")) return (uint8_t*)&g_shotCam;  // Lens 2026-11-02
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return nullptr;
 }
@@ -55,6 +57,9 @@ bool GetGod(double* v) { *v = CheatGet("god") ? 1 : 0; return CheatsAvailable();
 bool SetGod(double v) { return CheatSet("god", v != 0); }
 bool GetEnergy(double* v) { *v = CheatGet("energy") ? 1 : 0; return CheatsAvailable(); }
 bool SetEnergy(double v) { return CheatSet("energy", v != 0); }
+// weather draw (dev\shotcam.cpp, Lens 2026-11-02): 1 = drawn (game default), 0 = the blizzard / snowfall is not drawn
+bool GetWeather(double* v) { *v = ShotClassHidden("uPlanetEffectVFRWeather") ? 0 : 1; return true; }
+bool SetWeather(double v) { std::string why; return ShotHideClass("uPlanetEffectVFRWeather", v == 0, &why); }
 bool GetSpeed(double* v) { *v = DevSpeedLevel(); return true; }
 bool SetSpeed(double v) { DevSetSpeedLevel((int)v); return true; }
 
@@ -105,6 +110,10 @@ const Field kFields[] = {
     {"dev.speed", nullptr, 0, T::Fn, 0, 3, true, "player", "F6 speed level 0..3 = x1/x2/x4/x8", GetSpeed, SetSpeed},
     {"cheat.god", nullptr, 0, T::Fn, 0, 1, true, "player", "god mode: your life never goes down", GetGod, SetGod},
     {"cheat.energy", nullptr, 0, T::Fn, 0, 1, true, "player", "infinite T-ENG: mEnergy kept at mEnergyMax", GetEnergy, SetEnergy},
+    // chapter shots (dev\shotcam.cpp, Lens 2026-11-02)
+    {"shot.hideHud", "shot", (int)offsetof(ShotCam, hideHud), T::B8, 0, 1, true, "shot", "skip every Flash draw (HUD, reticle, subtitles, menus)"},
+    {"fx.weather", nullptr, 0, T::Fn, 0, 1, true, "fx", "weather effect drawn (1) or skipped (0): uPlanetEffectVFRWeather draw, vtable slot 9", GetWeather, SetWeather},
+    {"shot.hideParty", "shot", (int)offsetof(ShotCam, hideParty), T::B8, 0, 1, true, "shot", "partners are put on your character every frame"},
 };
 #undef FEEL
 #undef CFG

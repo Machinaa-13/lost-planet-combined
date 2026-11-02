@@ -572,6 +572,12 @@ bool ModuleSwapAllowed(std::string* why) {
     return ok;
 }
 
+void ModuleSwapAbort() {  // a swap that ModuleSwapAllowed let through never ran (refused, timed out before start)
+    EnterCriticalSection(&g_lock);
+    g_swapRunning = false;
+    LeaveCriticalSection(&g_lock);
+}
+
 std::string CrashSummaryInternal() {
     if (!g_init) return "";
     std::string s;

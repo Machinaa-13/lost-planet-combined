@@ -32,6 +32,11 @@ void SymbolsLoad(const std::wstring& path) {
     Log("loaded %u symbols", (unsigned)g_syms.size());
 }
 
+DWORD SymbolFind(const char* name) {
+    for (auto& s : g_syms) if (!_stricmp(s.name.c_str(), name)) return s.addr;
+    return 0;
+}
+
 const char* SymbolNear(DWORD addr, DWORD* offset) {
     if (g_syms.empty()) return nullptr;
     auto it = std::upper_bound(g_syms.begin(), g_syms.end(), addr, [](DWORD a, const Sym& s) { return a < s.addr; });
