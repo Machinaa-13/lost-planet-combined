@@ -10,6 +10,7 @@
 #include "dev/photo.h"   // photo mode (lead, 2026-11-02)
 #include "dev/spawn.h"  // Armory 2026-11-02: spawn weapons / VS / enemies
 #include "door/door.h"   // dev door (Keel, job 08)
+#include "lp1/mission.h" // Forge 2026-11-02: LP1 mission runtime
 void ModuleHostInit();   // module\modhost.cpp (split build)
 #include "ui/ui.h"  // LPC UI
 #include <unknwn.h>
@@ -97,13 +98,14 @@ static void Init() {
     MH_STATUS mh = MH_Initialize();  // CrashInstall may already have done it
     if (mh != MH_OK && mh != MH_ERROR_ALREADY_INITIALIZED) { Log("ERROR: MinHook init failed"); return; }
     LanguageInstall();
-    SaveBackupInstall();
+    SaveBackupInstall();  // before the game touches its save (savebak.cpp)
     WindowInstall();
     CameraInstall();
     FilesInstall();
     Lp1RedirectInstall();
     Lp1HavokInstall();
     Lp1AreaScriptInstall();
+    Lp1MissionInstall();  // Forge 2026-11-02: LP1 mission runtime, [LP1Test] Mission=1 (src/lp1, notes\lp1-missions.md)
     IntroInstall();
     QuickStartInstall();  // LPC.ini [Dev] QuickStart: play the menu path into a level (src/dev)
     DoorInstall();     // dev door ([Dev] Door=1): local control pipe for agents (src/door, notes\door.md)  (before the hooks that ask DoorEnabled)

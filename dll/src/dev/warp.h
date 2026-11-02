@@ -3,8 +3,9 @@
 // LP2 chapters: sPlanetArea::requestArea(episode, chapter) (0x0083B7A0) on the game thread, the same call the game's
 // own pause-menu restart and aCampaignResult make. LP1 stages: switch the LP1 redirect table at runtime
 // (lp1_redirect.cpp Lp1SetTable) and (re)load aArea_1_08, which every LP1 stage borrows.
-// From the title screen: the quick-start menu macro (dev\quickstart.cpp) with the new table already active, then a
-// direct warp if the target isn't the area the macro lands in. From other menus: refused (false + reason).
+// From the title screen (Relay 2026-11-02): direct by default (WarpStartOptions): LP2's own title START is played by
+// setting the title screen's result, aGuide loads the save, then requestArea from aMainMenu / aColorBar, no menu keys.
+// The quick-start menu macro (dev\quickstart.cpp) stays as the fallback. From other menus: refused (false + reason).
 //
 // Every call is safe from any thread (the UI calls it from the Present hook): it only queues a request, which the
 // game thread runs at the start of the next sPlanetArea update (0x0083C610). Campaign progress
@@ -33,6 +34,36 @@ enum class WarpState { Idle, Menus, Loading, Done, Failed };  // Menus = quick-s
 WarpState WarpStatus(std::string* text = nullptr);
 void WarpCancel();                                 // drops a queued request / stops the menu macro
 const std::vector<WarpLevel>& WarpLevels(bool withTests = false);  // stages.txt (LP2 prologue + LP1) then LP2 chapters
+
+// ---- start options (Relay 2026-11-02): applied to the next request made from the title screen
+// difficulty: LP2's own value (3 Easy, 0 Normal, 1 Hard, 2 Extreme; -1 = leave as is). It goes to the three places the
+//   game keeps it (sNetRuleMediator +0x76, sGameManager +0x25C, cInfoGame mDifficulty = sInfoManager +0x5E0, the one
+//   gameplay reads), so LP2's own lobby DIFF row follows it too.
+// pad: who plays (0 = controller, 1 = keyboard + mouse; -1 = keyboard + mouse). The title's START normally decides it.
+// direct: start without LP2's menus (title -> aGuide loads the save -> requestArea); false = the old menu macro.
+//   A direct start that can't go on falls back to the macro by itself (WarpProgress().fallback).
+// friendlyFire: LP2's own FF rule (sNetRuleMediator attackTarget +0x64 / sGameManager +0x25D, setter 0x007DDFA0):
+//   2 Blowback (LP2's default), 0 Lethal, 1 Off; -1 = leave. character: 0 = the chapter's story character, 1 = your own
+//   (sGameManager +0x50870 bit 3, read by 0x007E66E0); -1 = as the save has it.
+struct WarpStartOptions { int difficulty = -1; int pad = -1; bool direct = true; int friendlyFire = -1; int character = -1; };
+void WarpSetStartOptions(const WarpStartOptions& o);
+int WarpDifficultyFromMenu(int menuIndex);  // our menus' Easy/Normal/Hard/Extreme (0..3) -> LP2's value
+struct WarpProgressInfo {
+    WarpState state = WarpState::Idle;
+    int step = 0, steps = 3;   // 1 session set-up (title, save), 2 loading the area, 3 in the level
+    std::string stepText;      // what is happening now, in words ("Loading your save", "Loading aArea_1_08", ...)
+    std::string scene;         // LP2's scene right now
+    double seconds = 0;        // since the start was taken
+    bool direct = false;       // the direct path (false = the menu macro)
+    bool fallback = false;     // the direct path gave up and the macro took over
+};
+WarpProgressInfo WarpProgress();
+// The profile (save) load at the title, done once while our title menu shows (aGuide's sign-in + load, no dialogs).
+enum class WarpProfile { None, Loading, Loaded, Failed };
+void WarpProfileLoad();              // ask for it (the UI calls this when the title first shows)
+WarpProfile WarpProfileState();
+bool WarpQuiet();                    // our set-up is driving hidden LP2 scenes, or LP2's alert box shows a notice we
+                                     // turned into a toast: hide LP2's alert box (uIdAlert00) and its sounds
 
 // ---- wiring
 void WarpInstall();       // main.cpp Init(): hooks the sPlanetArea update

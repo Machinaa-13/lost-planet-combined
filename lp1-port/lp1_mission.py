@@ -1,0 +1,393 @@
+"""LP1 mission logic -> per-stage mission.json for our DLL mission runtime (Forge, 2026-11-02).
+
+python lp1_mission.py [stage ...] [--out <game>\\nativePC\\lpc] [--dry]      (no stage = all 37)
+
+Reads source-files\\LP1 (read only). Writes only NEW files (never Capcom's, never other teammates' generated files):
+  lpc\\<stage>\\mission.json              zones, spawn zones, bosses, continue points, jumps, messages, radio list
+  lpc\\<stage>\\mission\\AreaSet_none.asl  an LP2 rAreaSetLayout with one inert zone (SUCCESS 0, far below the map)
+  lpc\\redirect_mission_<stage>.txt        one line: our stage AreaSet -> AreaSet_none. The DLL puts this table in
+                                         FRONT of the stage's normal tables only when [LP1Test] Mission=1, so LP2's
+                                         sAreaSet stops waking groups by itself and our runtime does it with LP1's
+                                         rules (flag gates, despawn). Normal Warp tables (stages.txt) are unchanged.
+
+What LP1 does (notes\\lp1-missions.md, notes\\engine\\lp1.md "Mission logic"):
+  rAreaHitLayout  tool\\mission<m>0\\s<stage>  in s<stage>.arc       trigger zones
+  rAreaSetLayout  tool\\mission<m>0\\s<area>   in m<m>0_s<area>.arc  spawn / despawn zones (assigned to stages of a
+                                                                   shared pack by collision footprint, like lp1_osf.py)
+  rObjSet         same pack                                       boss byte (+0x14), destroy flag (Om userData[9])
+Coordinates: LP1 world units are used as they are (lp1_osf.py / build_stage.py place LP1 records and scenery at LP1's
+own coordinates in aArea_1_08), so every position here is already in LP2 space.
+
+Messages: LP1 MSG1 files (source-files\\LP1\\message\\mes_usa\\msg_eng_0N.msg). Layout (decoded here, see
+notes\\engine\\lp1.md "Messages"): 0x40-byte header ("MSG1", header size, file size, ...), then 6-byte cells
+(u16 char code, u16 glyph index, u16 width); a cell whose third word is 0x0400 is a control code (code, param):
+1 = end of message, 3 = new line, 5 = new page, 9/0x109 = wait (param = frames at 30/s), 2 = close window,
+0x2B/0x12B = radio window / speaker portrait (param). Messages are numbered in file order. Zone message kinds 2 and
+33 (and the per-mission radio lists) index msg_eng_02 (in-game radio), checked against the zones' places (s104
+"use that VS" at the start, s111 "very large heat signature" before the hive).
+"""
+import argparse, collections, csv, json, os, struct, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import mtlib, qa_inventory, lp1_osf
+sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
+import xfs8
+
+SRC1 = lp1_osf.SRC1
+GAME_LPC = lp1_osf.GAME_LPC
+MSGDIR = os.path.join(SRC1, "message", "mes_usa")
+B = chr(92)
+
+# Per-mission timed radio lists, transcribed from LP1 cMissionBase::play 0x009CE6C0 (radioMessage 0x009CDBB0:
+# (doneBit, requestBit, message, delayFrames); a message shows when mission[8] has the request bit and not the done
+# bit, after the delay (LP1 frame units, 30/s); showing sets the done bit; the list stops at the first one shown).
+# Delays: 0x00C5D220 = 280.0, 0x00C5CDD0 = 100.0. Only Mission 1 is filled in (the other missions' delay constants
+# are not read yet).
+RADIO = {
+    1: [dict(done=1, req=0, msg=0x2A, delay=0.0),
+        dict(done=3, req=2, msg=0x32, delay=280.0),
+        dict(done=5, req=4, msg=0x3C, delay=100.0)],
+}
+# Zone messages that LP1 does not show at once but turns into a radio request (FUN_00655D80, called by the AreaHit
+# message action 0x00656630): mission -> {message: (requestBit, doneBit)}. The request is only made while the done bit
+# is clear. Mission 1 from the decompile; the others are listed there too but not transcribed yet.
+DEFERRED = {
+    1: {0x32: (2, 3), 0x3C: (4, 5)},
+}
+MSG_FILE_FOR_KIND = {2: 2, 33: 2}
+
+
+# ------------------------------------------------------------------ messages
+_msgs = {}
+
+
+def msg_file(n):
+    if n not in _msgs:
+        d = open(os.path.join(MSGDIR, "msg_eng_%02d.msg" % n), "rb").read()
+        if d[:4] != b"MSG1":
+            raise ValueError("not MSG1")
+        hdr = struct.unpack_from("<I", d, 4)[0]
+        out, cur = [], []
+        for o in range(hdr, len(d) - 5, 6):
+            c, g, w = struct.unpack_from("<3H", d, o)
+            if w == 0x0400:
+                if c == 1:
+                    out.append(cur)
+                    cur = []
+                else:
+                    cur.append((c, g))
+            else:
+                cur.append(chr(c))
+        _msgs[n] = out
+    return _msgs[n]
+
+
+def message(kind, no):
+    """{'pages': [{'text', 'seconds'}], 'speaker': n} or None."""
+    f = MSG_FILE_FOR_KIND.get(kind)
+    if f is None:
+        return None
+    lst = msg_file(f)
+    if not 0 <= no < len(lst):
+        return None
+    pages, text, secs, speaker = [], "", 0.0, -1
+    for c in lst[no]:
+        if isinstance(c, str):
+            text += c
+            continue
+        code, p = c
+        if code == 3:
+            text += "\n"
+        elif code == 0x12B:
+            speaker = p
+        elif code == 0x109:
+            secs = p / 30.0
+        elif code == 5:
+            pages.append(dict(text=text.strip(), seconds=round(secs or 6.0, 2)))
+            text, secs = "", 0.0
+    if text.strip():
+        pages.append(dict(text=text.strip(), seconds=round(secs or 6.0, 2)))
+    if not pages:
+        return None
+    return dict(file=f, index=no, speaker=speaker, pages=pages)
+
+
+# ------------------------------------------------------------------ zones
+def fget(z, name, default=0):
+    """XFS field by name, ignoring LP1's trailing / double spaces."""
+    for k, v in z.items():
+        if " ".join(k.split()) == name:
+            return v
+    return default
+
+
+def geometry(z):
+    pts = [[round(float(v), 2) for v in fget(z, "p->mSetPos%d" % i, [0, 0, 0, 0])[:3]] for i in range(4)]
+    return dict(shape=fget(z, "SHAPE"), posY=round(float(fget(z, "p->mPosY")), 2), height=round(float(fget(z, "p->mHeight")), 2),
+                radius=round(float(fget(z, "p->mRadius")), 2), pts=pts,
+                centre=[round(sum(p[0] for p in pts) / 4, 1), round(float(fget(z, "p->mPosY")) + 50, 1),
+                        round(sum(p[2] for p in pts) / 4, 1)])
+
+
+def stand_point(stage, zj):
+    """A place to stand inside the zone (for door tests and markers): LP1 floor under the zone's centre (or under
+    points between the centre and each corner) between mPosY - 2 m and the top. None if no floor is found."""
+    c = zj["centre"]
+    lo, hi = zj["posY"], zj["posY"] + zj["height"]
+    tries = [(c[0], c[2])] + [((c[0] * (4 - k) + p[0] * k) / 4, (c[2] * (4 - k) + p[2] * k) / 4)
+                              for k in (1, 2, 3) for p in zj["pts"]]
+    for x, z in tries:
+        ys = [y for y in lp1_osf.surfaces_at(stage, x, z) if lo <= y <= hi]
+        if ys:
+            return [round(x, 1), round(min(ys) + 30.0, 1), round(z, 1)]
+    # thin slabs on slopes (s104 h5: 110 cm high): the floor is inside the slab only along a band; search a grid
+    xs = [p[0] for p in zj["pts"]]; zs = [p[2] for p in zj["pts"]]
+    best = None
+    for i in range(1, 24):
+        for k in range(1, 24):
+            x = min(xs) + (max(xs) - min(xs)) * i / 24.0
+            z = min(zs) + (max(zs) - min(zs)) * k / 24.0
+            if not in_quad(zj["pts"], x, z):
+                continue
+            for y in lp1_osf.surfaces_at(stage, x, z):
+                if zj["posY"] <= y <= zj["posY"] + zj["height"]:
+                    d = (x - c[0]) ** 2 + (z - c[2]) ** 2
+                    if best is None or d < best[0]:
+                        best = (d, [round(x, 1), round(y + 30.0, 1), round(z, 1)])
+    return best[1] if best else None
+
+
+def in_quad(pts, x, z):
+    inside = False
+    for i in range(4):
+        (xi, _, zi), (xj, _, zj) = pts[i], pts[i - 1]
+        if (zi > z) != (zj > z) and x < (xj - xi) * (z - zi) / (zj - zi) + xi:
+            inside = not inside
+    return inside
+
+
+def flag(z, pre):
+    return dict(ctrl=fget(z, pre + " CTRL"), kind=fget(z, pre + " KIND"), no=fget(z, pre + " NO"))
+
+
+def zone_json(i, z, src):
+    S, C = fget(z, "SUCCESS"), fget(z, "CHECK")
+    out = dict(index=i, src=src, check=C, success=S, **geometry(z))
+    if C & 4:
+        out["flag1"] = flag(z, "CHECK FLAG1")
+    if C & 8:
+        out["flag2"] = flag(z, "CHECK FLAG2")
+    if C & 2:
+        out["trigger"] = fget(z, "CHECK TRIGGER")
+    if S & 0x40:
+        out["flagop"] = flag(z, "SUCCESS FLAG1")
+    if S & 0x100:
+        out["filter"] = [fget(z, "FILETR SET1"), fget(z, "FILETR SET2")]
+    if S & 0x200:
+        out["cont"] = dict(pos=[float(v) for v in fget(z, "CONTINUE POS", [0, 0, 0])[:3]],
+                           angle=float(fget(z, "CONTINUE ANGLE", [0, 0, 0])[1]))
+    if S & 2:
+        st = fget(z, "SUCCESS AREA JUMP NO")
+        out["jump"] = dict(stage="s%03x" % st, code=st, set=fget(z, "SUCCESS AREA JUMP SET"),
+                           pos=[float(v) for v in fget(z, "SUCCESS AREA JUMP POS", [0, 0, 0])[:3]],
+                           angle=float(fget(z, "SUCCESS AREA JUMP ANGLE", [0, 0, 0])[1]))
+    if S & 8:
+        e = fget(z, "SUCCESS EVENT NO")
+        out["event"] = dict(no=e, kind=e >> 8, index=e & 0xFF)
+    if S & 0x10:
+        out["puppet"] = fget(z, "SUCCESS PUPPET NO")
+    if S & 1:
+        out["msg"] = dict(kind=fget(z, "SUCCESS MESSAGE KIND"), no=fget(z, "SUCCESS MESSAGE NO"), flag=fget(z, "SUCCESS MESSAGE FLAG"))
+    if S & 4:
+        st = fget(z, "SUCCESS STAGE NO")
+        out["preload"] = dict(stage="s%03x" % st, code=st)
+    if S & 0x80:
+        out["objset"] = dict(groups=[g for g in (fget(z, "OBJ SET NO", -1), fget(z, "OBJ SET NO2", -1),
+                                                fget(z, "OBJ SET NO3", -1), fget(z, "OBJ SET NO4", -1)) if g >= 0],
+                             ctrl=fget(z, "OBJ SET CTRL"))
+    return out
+
+
+# ------------------------------------------------------------------ AreaSet replacement
+def empty_asl():
+    """LP2 rAreaSetLayout with one inert zone (SUCCESS 0, CHECK 0, far below every LP1 map), built on 1-08's own
+    AreaSet like lp1_osf.build_asl, so the file has exactly the layout LP2 expects."""
+    z = {"SHAPE": 1, "p->mPosY": -900000.0, "p->mHeight": 1.0, "p->mRadius": 1.0,
+         "p->mSetPos0": [0.0, -900000.0, 0.0, 0.0], "p->mSetPos1": [1.0, -900000.0, 0.0, 0.0],
+         "p->mSetPos2": [1.0, -900000.0, 1.0, 0.0], "p->mSetPos3": [0.0, -900000.0, 1.0, 0.0],
+         "OBJ SET NO": 0, "OBJ SET NO2": -1, "OBJ SET NO3": -1, "OBJ SET NO4": -1, "OBJ SET CTRL": 0}
+    data = lp1_osf.build_asl([z])
+    j = xfs8.to_json(xfs8.XFS(data))
+    for n in j["root"]["mpLayoutInfoList"]:
+        if n:
+            n["SUCCESS"] = 0
+    data = xfs8.from_json(j)
+    back = xfs8.XFS(data).root["mpLayoutInfoList"]
+    assert len([b for b in back if b]) == 1 and all(b["SUCCESS"] == 0 for b in back if b)
+    return data
+
+
+# ------------------------------------------------------------------ one stage
+def stage_order():
+    return qa_inventory.stage_list()   # [(stage, 'Mission01'), ...] in campaign order
+
+
+def mission_no(name):
+    return int(name.split("Mission")[1][:2])
+
+
+def next_mission_stage(stage):
+    rows = stage_order()
+    mine = dict(rows)[stage]
+    seen = False
+    for s, m in rows:
+        if m == mine:
+            seen = True
+        elif seen and mission_no(m) != mission_no(mine):
+            return s, m
+    return None, None
+
+
+def start_pos(stage):
+    arc = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    for e in arc.entries:
+        if e.type == mtlib.lp1_type_id("rScrList"):
+            for r in xfs8.XFS(e.data).root["mpArray"]:
+                if r and r.get("mType") == 5:
+                    return [float(r["mPara1"]), float(r["mPara2"]), float(r["mPara3"])]
+    return None
+
+
+def convert(stage):
+    rows = dict(stage_order())
+    mname = rows[stage]
+    mno = mission_no(mname)
+    packs = qa_inventory.pack_names(stage)
+    pack = packs[0]
+    first_of_mission = [st for st, m in stage_order() if m == mname][0] == stage
+    rep = dict(stage=stage, code=int(stage[1:], 16), mission=mno, mission_name=mname, pack=pack,
+               first_stage_of_mission=first_of_mission,
+               generated_by="work\\lp1-port\\lp1_mission.py (Forge)",
+               note="LP1 coordinates = LP2 coordinates (as lp1_osf.py / build_stage.py place them). "
+                    "Flags: (KIND, NO), bit 0x80000000 >> NO; KIND 0..7 global words, 8..15 mission words [0..7].")
+    # AreaHit zones of the stage
+    arc = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    hit = lp1_osf.lp1_zones(arc, "rAreaHitLayout")
+    rep["hit"] = [zone_json(i, z, "hit") for i, z in enumerate(hit)]
+    # AreaSet zones of the pack, assigned to this stage by footprint (shared packs), plus AreaHit obj-set zones
+    stages = lp1_osf.pack_stages(pack)
+    fps = lp1_osf.footprints(stages)
+    pz = lp1_zones_pack(pack)
+    centre = lambda z: (sum(fget(z, "p->mSetPos%d" % i)[0] for i in range(4)) / 4, fget(z, "p->mPosY") + 50,
+                        sum(fget(z, "p->mSetPos%d" % i)[2] for i in range(4)) / 4)
+    idx = {id(z): i for i, z in enumerate(pz)}
+    mine = lp1_osf.assign(stage, list(pz), centre, fps)
+    rep["set"] = [zone_json(idx[id(z)], z, "set") for z in mine]
+    rep["set_pack_zones"] = len(pz)
+    for zj in rep["hit"] + rep["set"]:
+        zj["stand"] = stand_point(stage, zj)
+    # ObjSet: bosses, destroy-flag objects, groups
+    lp1 = {}
+    for e in mtlib.Arc(os.path.join(SRC1, pack + ".arc")).entries:
+        if e.type == mtlib.lp1_type_id("rObjSet"):
+            lp1 = lp1_osf.read_lp1_osf(e.data)
+            break
+    bosses, destroy, groups = [], [], collections.Counter()
+    recs = [r for k in lp1 for r in lp1[k] if not lp1_osf.is_template(r)]
+    mine_recs = lp1_osf.assign(stage, recs, lambda r: r["pos"], fps)
+    for r in mine_recs:
+        cid = lp1_osf.REMAP.get(lp1_osf.name_of(r["cls"]))
+        cid = lp1_osf.qa_inventory_id(cid) if cid else r["cls"]
+        groups[r["group"]] += 1
+        if r["boss"]:
+            bosses.append(dict(cls=lp1_osf.name_of(cid), id="0x%08X" % cid, group=r["group"], kind=r["kind"],
+                               index=r["index"], pos=[round(v, 1) for v in r["pos"]]))
+        if r["kind"] == "Om" and r["userData"][9]:
+            destroy.append(dict(cls=lp1_osf.name_of(cid), group=r["group"], bit=r["userData"][9], index=r["index"],
+                                pos=[round(v, 1) for v in r["pos"]]))
+    for b in bosses:
+        # where a stand-in is put down (the DLL's broken-boss fallback): the floor point of the zone that wakes the
+        # boss's group. Not under the boss itself: LP1's s111 boss hangs 17 m up over a pit (floor there: y -1683).
+        wake = [z for z in rep["set"] + rep["hit"] if "objset" in z and z["objset"]["ctrl"] == 0 and b["group"] in z["objset"]["groups"]]
+        b["stand_in_at"] = wake[0]["stand"] if wake and wake[0].get("stand") else None
+    rep["bosses"] = bosses
+    rep["destroy"] = destroy
+    rep["groups"] = {str(g): n for g, n in sorted(groups.items())}
+    # start, continue points, messages, radio
+    rep["start"] = start_pos(stage)
+    rep["continues"] = [dict(zone=z["index"], **z["cont"]) for z in rep["hit"] if "cont" in z]
+    msgs = {}
+    for z in rep["hit"] + rep["set"]:
+        if "msg" in z:
+            m = message(z["msg"]["kind"], z["msg"]["no"])
+            msgs["%d:%d" % (z["msg"]["kind"], z["msg"]["no"])] = m
+    radio = RADIO.get(mno, [])
+    for r in radio:
+        msgs["33:%d" % r["msg"]] = message(33, r["msg"])
+    rep["messages"] = msgs
+    rep["radio"] = radio
+    rep["deferred"] = {str(k): dict(req=v[0], done=v[1]) for k, v in DEFERRED.get(mno, {}).items()}
+    ns, nm = next_mission_stage(stage)
+    last_of_mission = [s for s, m in stage_order() if m == mname][-1] == stage
+    rep["next"] = dict(stage=ns, mission=nm) if ns else None
+    rep["last_stage_of_mission"] = last_of_mission
+    # what the runtime does not do yet, so a reader of the JSON sees it
+    todo = []
+    for z in rep["hit"] + rep["set"]:
+        if "event" in z:
+            todo.append("zone %s%d: real-time event %d (kind %d) not run (flags it sets are not known)" % (z["src"], z["index"], z["event"]["no"], z["event"]["kind"]))
+        if "puppet" in z:
+            todo.append("zone %s%d: puppet demo %d not played" % (z["src"], z["index"], z["puppet"]))
+        if z["success"] & 0x400:
+            todo.append("zone %s%d: stage special (boss arena) not done" % (z["src"], z["index"]))
+        if "msg" in z and msgs.get("%d:%d" % (z["msg"]["kind"], z["msg"]["no"])) is None:
+            todo.append("zone %s%d: message kind %d not decoded" % (z["src"], z["index"], z["msg"]["kind"]))
+    if destroy:
+        todo.append("%d destroy-flag objects: the runtime doesn't watch them yet" % len(destroy))
+    if mno not in RADIO:
+        todo.append("mission %d radio list not transcribed" % mno)
+    rep["todo"] = todo
+    return rep
+
+
+def lp1_zones_pack(pack):
+    p = os.path.join(SRC1, pack + ".arc")
+    return lp1_osf.lp1_zones(mtlib.Arc(p), "rAreaSetLayout") if os.path.exists(p) else []
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "wb") as f:
+        f.write(data)
+    os.replace(path + ".tmp", path)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("stages", nargs="*")
+    ap.add_argument("--out", default=GAME_LPC)
+    ap.add_argument("--dry", action="store_true")
+    a = ap.parse_args()
+    stages = a.stages or [s for s, _ in stage_order()]
+    asl = empty_asl()
+    for s in stages:
+        if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
+            print("STOP file found; stopping before", s)
+            break
+        rep = convert(s)
+        print("%s: mission %d, %d trigger zones, %d spawn zones, bosses %s, continues %d, messages %d, todo %d" % (
+            s, rep["mission"], len(rep["hit"]), len(rep["set"]), [b["cls"] + " g%d" % b["group"] for b in rep["bosses"]],
+            len(rep["continues"]), len([m for m in rep["messages"].values() if m]), len(rep["todo"])))
+        if a.dry:
+            continue
+        write(os.path.join(a.out, s, "mission.json"), json.dumps(rep, indent=1, ensure_ascii=False).encode("utf-8"))
+        write(os.path.join(a.out, s, "mission", "AreaSet_none.asl"), asl)
+        table = ("# LP1 mission mode (Forge, lp1_mission.py): loaded IN FRONT of the stage's tables only when\n"
+                 "# [LP1Test] Mission=1. LP2's sAreaSet gets an inert layout; the DLL mission runtime wakes / deletes\n"
+                 "# the ObjSet groups itself with LP1's rules (lpc\\%s\\mission.json).\n"
+                 "rAreaSetLayout\tlpc\\%s\\AreaSet_lp1\tlpc\\%s\\mission\\AreaSet_none\n") % (s, s, s)
+        write(os.path.join(a.out, "redirect_mission_%s.txt" % s), table.encode("utf-8"))
+
+
+if __name__ == "__main__":
+    main()

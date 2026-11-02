@@ -33643,3 +33643,27 @@ address,kind,namespace,name,confidence,evidence
 0x00efcd80,function,sGameManager,spendGachaPoints,high,notes/old-menus.md E: +0x50d1c -= price
 0x00eff5a0,function,uIdGachaGacha,rollPrize,medium,notes/old-menus.md E: 5 prize kinds
 0x00efcdf0,function,uIdGachaGacha,codeEntry,medium,"notes/old-menus.md E: sscanf %d, code table 0x01635b20"
+0x007f3060,function,sGameManager,requestGameOver,medium,"thiscall (1): called by aAreaEpisodeBase::vfunc_12 when the Battle Gauge (sInfoManager +0x1080) is <= 0; a door write of 0 went to aGameOver (Forge, notesngine\game-state.md)"
+0x00861a20,function,sPlanetPad,assignPadFromStart,high,Relay notes\engine\input.md Who plays (decompiled; writes +0x7E4/+0x7E8)
+0x00861920,function,sPlanetPad,copyPadToSlot,medium,"Relay input.md (slot, pad) copies a pad record and maps it"
+0x007ddf50,function,sGameManager,setDifficulty,high,Relay game-state.md (+0x25C; lobby 0x00EBFC20)
+0x007ddfa0,function,sGameManager,setFriendlyFire,high,Relay game-state.md (+0x25D attackTarget)
+0x00eb9710,function,sInfoManager,setSingleDifficulty,high,Relay game-state.md (+0x5E0 cInfoGame mDifficulty)
+0x007e8000,function,sInfoManager,isEasy,high,Relay game-state.md (+0x5E0 == 3; called from damage/weapon code)
+0x0084a6c0,function,sGameManager,setRuleNo,high,Relay game-state.md (+0x8174)
+0x00872b50,function,sGameManager,setGameMode,high,Relay game-state.md (+0x256)
+0x00872b00,function,sPlanetNetwork,setMode1136DB,medium,Relay network.md
+0x008a0c40,function,aEpisodeBase,setupSessionPlayers,medium,"Relay areas-and-loading.md (member records, AI partners for rule 13/14)"
+0x00864dc0,function,sPlanetStorage,resetSaveData,high,Relay save.md (memset + sGameManager defaults 0x007FB500)
+0x007fb500,function,sGameManager,resetSaveDefaults,high,"Relay save.md (progress 77, difficulty 0, attackTarget 2)"
+0x008646c0,function,sPlanetStorage,request,medium,"Relay save.md (4,2 = load in aGuide)"
+0x0084a910,function,sPlanetGuide,showSigninAndWait,medium,"Relay areas-and-loading.md (XShowSigninUI, waits +0x38 bit 2)"
+0x008abea0,function,aGuide,signInStep,medium,Relay areas-and-loading.md
+0x008abc70,function,aGuide,signInPrompt,medium,Relay areas-and-loading.md
+0x0080eae0,function,sInfoManager,raiseAlert,high,Relay hud-flash.md The alert box
+0x0084a750,function,sInfoManager,closeAlert,high,Relay hud-flash.md (+0x9F41)
+0x00e79d00,function,sInfoManager,setPressAnswer,high,Relay hud-flash.md (+0x9F3C)
+0x00e7a910,function,uIdAlert00,updateBox,high,Relay hud-flash.md
+0x00e79f10,function,uIdAlert00,readAnswerInput,high,"Relay hud-flash.md (1 decide, 2 cancel)"
+0x0089d0e0,function,aCampaignLobbySplit,vfunc_07_update,high,"Relay areas-and-loading.md (rule 13/14, requestArea)"
+0x00ebfc20,function,uIdCampaignLobbySplit,enterState,high,Relay areas-and-loading.md (copies rule difficulty/FF to gm/info)

@@ -1,0 +1,65 @@
+// In-game Start / pause menu (Atrium, 2026-11-02). Notes: notes\ingame-menu.md.
+// Halo 3 style: Esc / Start in gameplay opens our panel over the (paused) live scene, with tabs OBJECTIVES,
+// CHALLENGES, STATS, SCOREBOARD, SETTINGS and the actions RESUME / RESTART CHECKPOINT / RESTART MISSION / QUIT TO MENU.
+// It replaces LP2's PDA pause pages (uIdPdaGFx): the same Start press, the same pause call, LP2's screen never opens.
+// Switch: LPC.ini [UI] NewPause=1 (default 0 until Chris approves; needs [UI] NewMenus=1 for the fonts and input).
+//
+// Wiring (each call site is marked "Atrium" there):
+//   ui_main.cpp   IngameInstall (UiInstall), IngameVisible / IngameCapturing (UiVisible), IngameFrame (UiDraw)
+//   dev\warp.cpp  IngameGameThread() in hkAreaMove (game thread, the door's safe point): pause / unpause, restarts,
+//                 quit, and the stats scan (ui_stats.cpp)
+//   door\fields.cpp  ui.pause, ui.tab, ui.action, ui.kills, ui.deaths, ui.partnerKills
+#pragma once
+#include <string>
+#include <vector>
+
+void IngameInstall();          // UiInstall: reads [UI] NewPause, hooks the PDA opener 0x008F9620
+bool IngameEnabled();          // [UI] NewPause
+bool IngameVisible();          // our pause menu is up (or closing: input still held)
+void IngameGameThread();       // dev\warp.cpp hkAreaMove (game thread)
+bool IngameHintVisible();      // a hint card is on screen (LP2's message posts, [UI] NewHints)
+struct ImDrawList;
+void IngameHintFrame(ImDrawList* dl, float w, float h, float dt);  // ui_main.cpp UiDraw (no input capture)
+
+// door (game thread at the safe point, or any thread for reads)
+bool IngameDoorGet(const char* what, double* v);
+bool IngameDoorSet(const char* what, double v);
+
+// ---------------------------------------------------------------- stats (ui_stats.cpp)
+struct StatLine {              // one counter set (this chapter, or lifetime)
+    int kills = 0, killsHm = 0, killsAk = 0, killsVs = 0, killsInVs = 0, deaths = 0, posts = 0;
+    float vsSeconds = 0.f, seconds = 0.f, tengCollected = 0.f;
+};
+struct PartyRow {              // scoreboard row (you, AI partners)
+    std::string name;
+    bool you = false, present = false;
+    int kills = 0, deaths = 0, score = 0;
+};
+struct Lp2Own {                // LP2's own chapter numbers (cInfoGame mSingleWork, sInfoManager +0x3E0)
+    bool ok = false;
+    float missionTimer = 0.f, getEnergy = 0.f, gjPoint = 0.f;
+    int killAkS = 0, killAkM = 0, killHm = 0, killVs = 0, retry = 0;
+};
+struct StatsSnapshot {
+    StatLine chapter, lifetime;
+    std::vector<PartyRow> party;
+    Lp2Own lp2;
+    std::string chapterKey;    // "lp2 2-1" (episode-part) or "lp1 s104"
+    std::string player;        // whose stats (LPC.ini [UI] PlayerName or the Windows user)
+};
+void StatsTick(bool paused);   // game thread, every frame (IngameGameThread)
+StatsSnapshot StatsNow();      // any thread
+void StatsChapterReset(const char* why);   // restart mission: this chapter starts again
+void StatsSave();              // lifetime + challenges to LPCStats.ini (throttled by the caller)
+std::string StatsPlayer();
+
+struct Challenge {
+    std::string id, name, text, type;  // type: nodeaths | time | vskills | kills | posts | akkills | hmkills
+    int value = 0;                     // target (minutes for time)
+    int progress = 0, target = 0;      // live (this chapter)
+    bool doneNow = false;              // reached in this chapter
+    int timesDone = 0;                 // lifetime, from LPCStats.ini
+    bool failed = false;               // can't be reached this chapter any more (a death for nodeaths, time over)
+};
+std::vector<Challenge> ChallengesNow();     // any thread
+void ChallengesChapterEnd(const char* how); // game thread: chapter finished (records the chapter-end challenges)

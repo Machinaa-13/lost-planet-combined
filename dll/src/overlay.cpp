@@ -22,6 +22,7 @@
 #include "imgui_impl_dx11.h"
 #include "dev/quickstart.h"
 #include "ui/ui.h"  // LPC UI: our front-end menus draw in this frame and read input from these hooks
+#include "lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime (radio subtitles, clear panel, F11 section)
 
 static std::atomic<bool> g_open;
 static int g_overlayKey = VK_F11;  // [Dev] OverlayKey (Chris, 2026-11-01: the whole dev menu on F11)
@@ -284,6 +285,7 @@ static void Panel() {
     }
 
     QuickStartPanel();
+    Lp1MissionPanel();  // Forge 2026-11-02: LP1 mission runtime
     CampaignPanel();
 
     // raw table picker for developers: closed by default, the Quick start stage picker is the normal way
@@ -363,12 +365,13 @@ static void Frame(IDXGISwapChain* sc) {
         Log("overlay: %s", g_open ? "open" : "closed");
     }
     g_f1Was = f1;
-    PhotoPresent();
-    static HWND clipWnd;
+    PhotoPresent();  // photo mode: free-camera flight (dev\photo.cpp)
+    static HWND clipWnd;  // mouseclip.cpp: keep the mouse inside the game window while it is in front
     if (!clipWnd) { DXGI_SWAP_CHAIN_DESC cd; if (SUCCEEDED(sc->GetDesc(&cd))) clipWnd = cd.OutputWindow; }
-    MouseClipFrame(clipWnd);  // photo mode: free-camera flight (dev\photo.cpp)
+    MouseClipFrame(clipWnd);
     bool ui = UiVisible();  // LPC UI: our menus draw with the overlay closed too
-    if (!g_open && !ui) return;
+    bool mission = Lp1MissionOverlayWanted();  // Forge 2026-11-02: LP1 radio subtitle / mission complete panel
+    if (!g_open && !ui && !mission) return;
 
     ImGuiIO& io = ImGui::GetIO();
     DXGI_SWAP_CHAIN_DESC d;
@@ -399,6 +402,7 @@ static void Frame(IDXGISwapChain* sc) {
     ImGui_ImplDX11_NewFrame();
     ImGui::NewFrame();
     if (ui) UiDraw(sc);  // LPC UI
+    if (mission) Lp1MissionDraw();  // Forge 2026-11-02 (src\lp1\mission.cpp)
     if (g_open) Panel();
     ImGui::Render();
 
@@ -426,6 +430,7 @@ static HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* sc, UINT sync, UINT f
         __try { Frame(sc); }
         __except (EXCEPTION_EXECUTE_HANDLER) { failed = true; g_open = false; Log("overlay: disabled after an exception"); }
     }
+    if (!(flags & DXGI_PRESENT_TEST)) ShotAfterOverlay(sc);  // Vista 2026-11-02: LPC.shotui = screenshot with our UI
     return oPresent(sc, sync, flags);
 }
 

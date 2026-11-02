@@ -45,9 +45,9 @@ void CameraInstall();
 void CameraSample();
 void FilesInstall();
 void IntroInstall();
-void MouseClipFrame(HWND w);
-void MouseClipRelease();
-void SaveBackupInstall();
+void MouseClipFrame(HWND w);   // mouseclip.cpp: confine the mouse to the game window while it is in front ([Display] ClipCursor)
+void MouseClipRelease();       // crash handler
+void SaveBackupInstall();   // savebak.cpp: rolling backups of Documents\CAPCOM\LOST PLANET 2 at start ([General] SaveBackups=10)
 void Lp1RedirectInstall();  // LPC.ini [LP1Test] Redirect=<table under nativePC>: LP1 map test
 void Lp1HavokInstall();     // removes the extra bodies of our generated Havok floors on area unload
 void Lp1AreaScriptInstall();  // [LP1Test] AreaScript: aArea_1_08's own script (end timer, partner VS) off for LP1 stages
@@ -80,3 +80,4 @@ bool OverlayOpen();
 void OverlaySetOpen(bool on);            // Warp: close the overlay after "Load now"
 void ShotInstall();                        // shot.cpp: [Dev] ShotKey (F12) screenshot to game\LP2\shots\ + LPC.log
 void ShotPresent(IDXGISwapChain* sc);      // called from the overlay's Present hook, before the overlay draws
+void ShotAfterOverlay(IDXGISwapChain* sc); // Vista 2026-11-02: after it drew; LPC.shotui request = shot with our UI

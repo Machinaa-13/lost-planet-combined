@@ -39,6 +39,7 @@ float Approach(float cur, float target, float speed, float dt);         // expon
 // ---------------------------------------------------------------- input (ui_input.cpp)
 enum Nav : unsigned {
     NavUp = 1, NavDown = 2, NavLeft = 4, NavRight = 8, NavAccept = 16, NavBack = 32, NavTab = 64,
+    NavPrev = 128, NavNext = 256,  // Tailor 2026-11-02: previous / next tab (Q / E, Page Up / Down, LB / RB)
 };
 struct InputFrame {
     unsigned nav = 0;          // pressed this frame (with key repeat for the arrows)
@@ -67,7 +68,9 @@ bool BackdropReady();
 void GameInstall();                        // Flash draw hook, title timer hook
 void GameInit();                           // reads which LP1 table this launch loaded
 void SetHideFlash(bool on);                // hide every Flash screen (uFlash draw) while ours are up
-bool InTitle();                            // the current scene is aTitle
+bool InTitle();                            // the current scene is aTitle (or the profile is loading there, Relay)
+bool InTitleScene();                       // the current scene is aTitle itself
+bool ProfileLoading();                     // the profile (save) load at the title is running (Relay)
 void GameKeyboardPoll();                   // game thread, once per keyboard poll
 
 struct StageEntry {
@@ -87,9 +90,18 @@ float PictureAspect(::ID3D11ShaderResourceView* pic);  // width / height (16:9 i
 const std::string& LoadedLp1Table();       // the LP1 table this launch runs with ("" = none)
 unsigned CampaignProgress();               // sGameManager mCampaignProgressNo (furthest area index), 0 if unknown
 
-// The single "start this stage" call (phase 1: LP2's own menus driven by the quick-start key macro; to be
-// swapped for Warp's direct load). Returns false with a reason when it can't start that stage now.
-bool StartCampaign(const StageEntry& st, int difficulty, std::string* why);
+// The single "start this stage" call (Warp: direct from the title, LP2's menus by macro as the fallback).
+// difficulty = our menu's index (0 Easy .. 3 Extreme); pad = the player uses a controller (else keyboard + mouse).
+// Returns false with a reason when it can't start that stage now.
+bool StartCampaign(const StageEntry& st, int difficulty, bool pad, std::string* why);
+struct StartProgress {     // Relay 2026-11-02: what the loading panel shows
+    int step = 0, steps = 3;   // 1 session set-up, 2 loading the area, 3 ready
+    std::string text, scene;
+    float seconds = 0.f;
+    bool direct = false, fallback = false;
+};
+StartProgress StartProgressNow();
+void StartLoadProfile();                   // load the profile (save) at the title, no dialogs (Warp)
 enum class StartState { Idle, Running, Done, Failed };
 StartState StartStatus(std::string* text);
 void StartCancel();
@@ -105,6 +117,23 @@ void IniWrite(const wchar_t* sec, const wchar_t* key, const char* value);
 void MenuFrame(ImDrawList* dl, float w, float h, float dt, const InputFrame& in);
 bool MenuWantsFrame();
 void MenuSetBlurHooked(bool on);           // the motion-blur hook exists (the game started with blur off)
+// Atrium 2026-11-02: the settings rows, shared with the in-game pause menu (ui_ingame.cpp)
+int SettingsRows();
+const char* SettingsLabel(int i);
+const char* SettingsHelp(int i);
+bool SettingsLive(int i);
+bool SettingsIsToggle(int i);              // Enter / click toggles it
+void SettingsValue(int i, char* out, size_t n);
+void SettingsStep(int i, int d);
+// Atrium 2026-11-02: in-game pause menu (ui_ingame.cpp; public part in ui_ingame.h)
+void IngameFrame(ImDrawList* dl, float w, float h, float dt, const InputFrame& in);
+bool IngameCapturing();
+
+// ---------------------------------------------------------------- in-game HUD (ui_hud.cpp, Vista 2026-11-02)
+void HudInstall();                         // UiInstall: reads [UI] NewHud / Hud*, hooks the cockpit
+bool HudFlashDraw(void* movie);            // ui_game.cpp Flash draw hook: true = skip (a cockpit movie we replace)
+bool HudWantsFrame();                      // gameplay with our HUD on
+void HudFrame(ImDrawList* dl, float W, float H, float dt);
 
 extern bool g_enabled;  // [UI] NewMenus
 

@@ -17,6 +17,8 @@ bool ShotCancel();
 
 namespace door {
 
+Json MissionCommand(const std::vector<std::string>& args, const std::string& agent);  // Forge 2026-11-02: src\lp1\mission_door.cpp
+
 namespace {
 
 bool g_on;
@@ -29,7 +31,8 @@ const char* kHelp =
     "warp lp1 <stage> | lp2 <ep> <ch> | table <file> | reload | cancel | status | levels; shot; "
     "rebuild list | rebuild <name|group> on|off; watch <addr|name> <seconds> [args=N] [this=BYTES] [max=N]; watches; watch-stop <id>; "
     "claim <area> [seconds]; release <area|all>; claims; log [n] [agent]; undo <id>; undo-last [agent]; "
-    "reload-module [path]; module; errors; status; ping";
+    "reload-module [path]; module; errors; status; ping; "
+    "mission status|flags|zones|fire <h3|s5>|flag <kind> <no> <0|1|2>|clear|reload|on|off|die|restart|next|close|say <kind> <no>";  // Forge 2026-11-02
 
 Json Ok() { Json j = Json::Object(); j["ok"] = true; return j; }
 Json Err(const std::string& e) { Json j = Json::Object(); j["ok"] = false; j["error"] = e; return j; }
@@ -202,6 +205,7 @@ Json Handle(const Json& req) {
         return submit(j);
     }
 
+    if (cmd == "mission") return MissionCommand(args, agent);  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission_door.cpp)
     if (cmd == "units") { Json j = Ok(); j["units"] = ShotListUnits(); return j; }  // Lens 2026-11-02 (read-only)
     if (cmd == "hideclass") {  // Lens 2026-11-02: hideclass <MtClassName> on|off (skips its draw, vtable slot 9)
         std::string cls = arg(0), onoff = Lower(arg(1));

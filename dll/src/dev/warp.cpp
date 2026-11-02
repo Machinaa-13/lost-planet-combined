@@ -17,8 +17,13 @@
 #include "../lpc.h"
 #include "../door/door.h"
 #include "spawn.h"  // Armory 2026-11-02
+#include "../lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime
+#include "../ui/ui_ingame.h"  // Atrium 2026-11-02: in-game pause menu
+#include "../ui/ui_custom.h"  // Tailor 2026-11-02: loadout screen (CustomGameThread)
 #include "imgui.h"
+#include "../ui/ui.h"  // Relay 2026-11-02: UiNotify (corner toasts for the profile load and saves)
 #include <cctype>
+#include <intrin.h>  // _ReturnAddress
 #include <cstdio>
 #include <cstring>
 
@@ -67,6 +72,23 @@ std::string g_text = "idle";
 double g_since, g_sceneSince;
 bool g_sawMacro;
 std::string g_lastScene;
+
+// Relay 2026-11-02: direct start from the title (no menu macro) and the start options
+enum class TitleMode { None, Direct, Macro };
+TitleMode g_titleMode = TitleMode::None;
+WarpStartOptions g_opts;       // set by WarpSetStartOptions, taken by the next request
+WarpStartOptions g_runOpts;    // the options of the start in progress
+bool g_fallback;               // the direct start gave up and the macro took over
+bool g_backToTitle;            // cancelled during the direct set-up: go back to the title when LP2's menu comes up
+double g_startedAt;            // when the current request was taken (for WarpProgress)
+bool g_skipGuide;              // this start goes straight from aTitle (the profile was loaded at the title already)
+// Profile (save) load at the title (Chris 2026-11-02: no dialogs ever): at boot, while our title menu shows, aGuide's
+// sign-in + save load runs once (title START by its result, then back to aTitle from aMainMenu), quietly.
+WarpProfile g_profile = WarpProfile::None;
+bool g_profileWanted;
+double g_profileSince;
+volatile bool g_quiet;         // LP2's menu sounds and its alert box are suppressed (our set-up drives hidden scenes)
+volatile bool g_hideAlert;     // the alert box is showing a notice we turned into a toast
 
 double Now() {
     static LARGE_INTEGER f;
@@ -155,6 +177,302 @@ bool CallRequestArea(BYTE* planetArea, int ep, int ch) {
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
+// ---------------------------------------------------------------- direct start from the title (Relay 2026-11-02)
+// What LP2's own title -> lobby path sets up, and how we do it without the menus (notes\engine\areas-and-loading.md
+// "Direct start from the title", network.md, input.md, game-state.md):
+//  - Who plays: the title's START press (aTitle state 1 calls 0x00861A20 every frame) stores the pad that pressed it
+//    in sPlanetPad +0x7E4 (player 1) and the other one in +0x7E8; sPlanetPad::vfunc_06 copies that pad into the
+//    player's slot each frame. Pad 0 = XInput controller, pad 1 = the keyboard/mouse virtual pad. The ctor's default is
+//    0 / 1, so a requestArea from the title alone gave the keyboard nothing to drive (warp.md "no control").
+//  - The save: aGuide (after START) resets the game data (0x00864DC0) and loads the save through sPlanetStorage
+//    (0x008646C0(4,2), then (1,0)), sets the default customisation (0x008652C0) and goes to aMainMenu or aColorBar.
+//    At aTitle the save is NOT loaded yet (mCampaignProgressNo = the reset value 77). So we let aGuide run.
+//  - The session: offline campaign = sGameManager mGameMode (+0x256) 0 (setter 0x00872B50, set by uIdCampaign) and
+//    mRuleNo (+0x8174) 13 (setter 0x0084A6C0, set by aCampaignLobbySplit before its requestArea); 14 = split screen.
+//    The partners (sNetRuleMediator aiSlot +0x72, default 3) and the member records are built by the area itself
+//    (aEpisodeBase::vfunc_06 -> 0x008A0C40 for rule 13/14). Both are already 0 / 13 at the title.
+//  - Difficulty: see ApplyDifficulty.
+// So: press START by setting the title screen's result (uIdTitle +0x190 = 3 "decided", +0x194 = 0 "start"), with the
+// pad chosen; aTitle state 2 then does its own START work and switches to aGuide; when aMainMenu / aColorBar comes up we
+// set the session and difficulty and call requestArea, exactly like the lobby's Start does.
+BYTE** const g_ppSNetRule = (BYTE**)0x01852850;   // sNetRuleMediator
+BYTE** const g_ppInfo = (BYTE**)0x01852238;       // sInfoManager (cInfoGame at +0x3E0)
+BYTE** const g_ppPad = (BYTE**)0x018DE7F4;        // sPlanetPad
+constexpr DWORD kTitleDti = 0x01855294;           // aTitle::DTI
+
+int MenuPad(int pad) { return pad == 0 ? 0 : 1; }  // -1 (unknown) = keyboard + mouse
+
+bool ApplyPad(int pad) {
+    __try {
+        BYTE* p = *g_ppPad;
+        if (!p) return false;
+        int first = MenuPad(pad);
+        *(int*)(p + 0x7E4) = first;      // player 1's pad (what 0x00861A20 stores for the pad that pressed START)
+        *(int*)(p + 0x7E8) = 1 - first;  // the other one
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+// Difficulty lives in three places; LP2's value: 3 Easy, 0 Normal (the reset default), 1 Hard, 2 Extreme
+// (uIdCampaign's tables 0x017EA712 / 0x017EA717 put 3 first in the menu; the score table 0x007FD2A0 ranks 2 > 1 > 0).
+//  - sNetRuleMediator.difficulty +0x76: the host rule; the lobby shows it (DIFF row, table 0x017EAD6C) and on entry
+//    copies it to the two below (uIdCampaignLobbySplit 0x00EBFC20 state 2)
+//  - sGameManager +0x25C (setter 0x007DDF50): points per kill (0x007FD2A0), the save record (0x007DFF90)
+//  - cInfoGame mSingleWork.mDifficulty = sInfoManager +0x5E0 (setter 0x00EB9710): what gameplay reads.
+//    0x007E8000 "is Easy" (== 3) is called from uCharacterBase::vfunc_151 (damage), uWeapon, several Akrid.
+bool ApplyDifficulty(int d) {
+    if (d < 0 || d > 3) return false;
+    __try {
+        BYTE* rule = *g_ppSNetRule;
+        BYTE* gm = *g_ppGameManager;
+        BYTE* info = *g_ppInfo;
+        if (!rule || !gm || !info) return false;
+        rule[0x76] = (BYTE)d;
+        ((void(__thiscall*)(void*, unsigned))0x007DDF50)(gm, (unsigned)d);    // sGameManager +0x25C, ret 4
+        ((void(__thiscall*)(void*, unsigned))0x00EB9710)(info, (unsigned)d);  // sInfoManager +0x5E0, ret 4
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+bool ApplyRules(const WarpStartOptions& o) {  // friendly fire and own / story character (warp.h)
+    __try {
+        BYTE* gm = *g_ppGameManager;
+        BYTE* rule = *g_ppSNetRule;
+        if (!gm || !rule) return false;
+        if (o.friendlyFire >= 0 && o.friendlyFire <= 2) {
+            *(unsigned*)(rule + 0x64) = (unsigned)o.friendlyFire;                                   // the lobby's FF row
+            ((void(__thiscall*)(void*, unsigned))0x007DDFA0)(gm, (unsigned)o.friendlyFire);       // sGameManager +0x25D
+        }
+        if (o.character == 0) gm[0x50870] &= ~0x08;
+        else if (o.character == 1) gm[0x50870] |= 0x08;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+bool ApplySession(const WarpLevel& l) {  // offline solo campaign, as uIdCampaign + aCampaignLobbySplit leave it
+    __try {
+        BYTE* gm = *g_ppGameManager;
+        BYTE* rule = *g_ppSNetRule;
+        if (!gm || !rule) return false;
+        ((void(__thiscall*)(void*, unsigned))0x00872B50)(gm, 0);     // mGameMode 0 = campaign (uIdCampaign entry)
+        ((void(__thiscall*)(void*, unsigned))0x0084A6C0)(gm, 0xD);   // mRuleNo 13 = offline campaign (lobby split Start)
+        rule[0x78] = (BYTE)l.episode;                                 // rule episodeNo / areaNo, as the lobby shows them
+        rule[0x79] = (BYTE)l.chapter;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+BYTE* TopOfStack(BYTE* pa, const char* want) {  // the scene on top of sPlanetArea's stack if it is `want`
+    __try {
+        unsigned n = *(unsigned*)(pa + 0x3824);
+        if (n == 0 || n > 8) return nullptr;
+        BYTE* top = *(BYTE**)(pa + 0x382C + (n - 1) * 4);
+        if (!top) return nullptr;
+        BYTE* dti = ((BYTE*(__thiscall*)(void*))(*(void***)top)[4])(top);
+        const char* name = dti ? *(const char**)(dti + 4) : nullptr;
+        return name && !strcmp(name, want) ? top : nullptr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+
+// aTitle +0x44 = its uIdTitle. +0x190 = the screen's state (3 = decided), +0x194 = the choice (0 = start the game,
+// 1 = benchmark, 2 = PC settings, 3 = quit). aTitle::vfunc_07 (0x008AF5A0) state 1 / sub-state 2 reads them.
+bool SetTitleResult(BYTE* pa, bool start) {
+    BYTE* title = TopOfStack(pa, "aTitle");
+    if (!title) return false;
+    __try {
+        BYTE* ui = *(BYTE**)(title + 0x44);
+        if (!ui) return false;
+        *(int*)(ui + 0x194) = 0;
+        *(int*)(ui + 0x190) = start ? 3 : 0;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+void SceneSwitch(BYTE* pa, DWORD dti) {  // sPlanetArea vtable +0x24 = 0x0083C6D0 (thiscall, the scene's MtDTI)
+    __try { ((void(__thiscall*)(void*, void*))0x0083C6D0)(pa, (void*)dti); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+void LogSession(const char* when) {  // the fields a direct start sets, for the log and the evidence in the notes
+    __try {
+        BYTE* gm = *g_ppGameManager; BYTE* rule = *g_ppSNetRule; BYTE* info = *g_ppInfo; BYTE* pad = *g_ppPad;
+        if (!gm || !rule || !info || !pad) return;
+        Log("warp: session %s: pad %d/%d, gameMode %u, ruleNo %d, playerNum %u, difficulty rule %u gm %u info %u, aiSlot %u, "
+            "FF rule %u gm %u, own character %u, progress %u", when, *(int*)(pad + 0x7E4), *(int*)(pad + 0x7E8), gm[0x256],
+            *(int*)(gm + 0x8174), gm[0x254], rule[0x76], gm[0x25C], info[0x5E0], rule[0x72], *(unsigned*)(rule + 0x64),
+            gm[0x25D], (gm[0x50870] >> 3) & 1, *(unsigned*)(gm + 0xF4));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+// aGuide's progress, logged when it changes: its state bytes (+4 state, +5 / +6 sub-states), an alert waiting for an
+// answer (sInfoManager mAlertData.isReq +0x9F40), sPlanetStorage busy (+0x5A14), sPlanetGuide +0x2C / +0x2D
+void LogGuide(BYTE* pa) {
+    static unsigned last = 0xFFFFFFFF;
+    BYTE* g = TopOfStack(pa, "aGuide");
+    if (!g) return;
+    __try {
+        BYTE* info = *g_ppInfo;
+        BYTE* storage = *(BYTE**)0x01852F50;
+        BYTE* guide = *(BYTE**)0x01852168;
+        unsigned v = g[4] | g[5] << 8 | g[6] << 16 | (info && info[0x9F40] ? 1u << 24 : 0) |
+                     (storage && *(int*)(storage + 0x5A14) ? 1u << 25 : 0) | (guide && guide[0x2C] ? 1u << 26 : 0) |
+                     (guide && guide[0x2D] ? 1u << 27 : 0);
+        if (v == last) return;
+        last = v;
+        Log("warp: aGuide state %u/%u/%u, alert %u, storage busy %u, guide 2c %u 2d %u", g[4], g[5], g[6], (v >> 24) & 1,
+            (v >> 25) & 1, (v >> 26) & 1, (v >> 27) & 1);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+// LP2's alert box (sInfoManager: id +0x9F30, button type +0x9F34, isReq +0x9F40, answer pressAnswer +0x9F3C; raised by
+// 0x0080EAE0, shown by the alert screen 0x00E7A910, whose input check 0x00E79F10 answers 1 = decide, 2 = cancel).
+// Type 2 has only an OK button. While aGuide loads the save, sPlanetStorage raises such an OK-only notice (id 0x11)
+// and stays busy until it is acknowledged; the title macro's Enter did that. During a direct start we acknowledge
+// OK-only notices the way a press does: the pad's decide trigger bit (sPlanetPad +0x7B8 bit 0x10000000, which the
+// alert screen reads) for one frame. Questions (other types) are never answered: the 20 s fallback handles them.
+void AnswerOkAlert(double now) {
+    static double upSince;
+    static int lastId = -2;
+    __try {
+        BYTE* info = *g_ppInfo;
+        BYTE* pad = *g_ppPad;
+        if (!info || !pad) return;
+        int id = *(int*)(info + 0x9F30), type = *(int*)(info + 0x9F34);
+        if (!info[0x9F40]) { lastId = -2; return; }
+        if (id != lastId) { lastId = id; upSince = now; Log("warp: aGuide alert id 0x%X type %d", id, type); return; }
+        if (type != 2 || now - upSince < 0.3) return;
+        *(unsigned*)(pad + 0x7B8) |= 0x10000000;
+        static double lastLog;
+        if (now - lastLog > 1.0) { lastLog = now; Log("warp: acknowledged OK-only alert id 0x%X (decide pressed for it)", id); }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+// LP2's save / load notices outside our set-up (chapter-end saves, customisation): with [UI] QuietSaveDialogs=1
+// (default) the "please wait" box (type 4, closed by the game itself) becomes a corner toast "Saving..." -> "Saved",
+// and OK-only notices whose id is in [UI] QuietAlertIds (hex, default 11 = "Load successful") are toasted and
+// acknowledged. Every alert seen is logged (id, type, scene) so more ids can be added once seen. Questions (yes / no)
+// always stay LP2's own box.
+struct AlertNow { bool ok, up; int id, type; };
+AlertNow ReadAlert() {  // __try only here: no C++ objects (C2712)
+    AlertNow r = {};
+    __try {
+        BYTE* info = *g_ppInfo;
+        if (!info) return r;
+        r.up = info[0x9F40] != 0;
+        r.id = *(int*)(info + 0x9F30);
+        r.type = *(int*)(info + 0x9F34);
+        r.ok = true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { r.ok = false; }
+    return r;
+}
+void PressDecide() {  // the pad's decide trigger for this frame (what the alert screen reads)
+    __try {
+        BYTE* pad = *g_ppPad;
+        if (pad) *(unsigned*)(pad + 0x7B8) |= 0x10000000;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+void AlertWatch(double now, const std::string& scene) {
+    static int quietAlerts = -1;
+    static std::vector<int> okIds;
+    if (quietAlerts < 0) {
+        wchar_t buf[256];
+        quietAlerts = GetPrivateProfileIntW(L"UI", L"QuietSaveDialogs", 1, (g_gameDir + L"\\LPC.ini").c_str());
+        GetPrivateProfileStringW(L"UI", L"QuietAlertIds", L"11", buf, 256, (g_gameDir + L"\\LPC.ini").c_str());
+        for (wchar_t* t = buf; *t;) {
+            wchar_t* e;
+            long v = wcstol(t, &e, 16);
+            if (e == t) { t++; continue; }
+            okIds.push_back((int)v);
+            t = e;
+        }
+    }
+    static int lastId = -2, lastType;
+    static double since;
+    static bool busyToast;
+    AlertNow al = ReadAlert();
+    if (!al.ok) return;
+    if (!al.up) {
+        if (lastId != -2 && busyToast) UiNotify(g_profile == WarpProfile::Loading ? "Profile loaded" : "Saved", UiNotifyKind::Done);
+        lastId = -2;
+        busyToast = false;
+        g_hideAlert = false;
+        return;
+    }
+    if (al.id != lastId || al.type != lastType) {
+        lastId = al.id;
+        lastType = al.type;
+        since = now;
+        Log("warp: LP2 alert id 0x%X type %d in %s%s", al.id, al.type, scene.c_str(), g_quiet ? " (during our set-up)" : "");
+        bool known = false;
+        for (int k : okIds) known |= k == al.id;
+        g_hideAlert = g_quiet || (quietAlerts && (al.type == 4 || (al.type == 2 && known)));
+        if (g_hideAlert && al.type == 4 && !g_quiet) {
+            busyToast = true;
+            UiNotify(scene == "aTitle" || scene == "aGuide" ? "Loading profile..." : "Saving...", UiNotifyKind::Busy);
+        }
+        if (g_hideAlert && al.type == 2 && !g_quiet && al.id == 0x11) UiNotify("Profile loaded", UiNotifyKind::Done);
+    }
+    if (g_hideAlert && al.type == 2 && now - since > 0.3) PressDecide();  // acknowledge, as a press would
+}
+
+// SE requests (0x00832F00, __thiscall, 4 stack args, RET 0x10; the Flash screens' cursor / decide / alert sounds and
+// many game sounds go through it): dropped while our set-up drives LP2's hidden menu scenes (g_quiet).
+using PlaySe_t = int(__fastcall*)(void* self, void* edx, int a, int b, int c, int d);
+PlaySe_t oPlaySe;
+int __fastcall hkPlaySe(void* self, void* edx, int a, int b, int c, int d) {
+    if (g_quiet) return 0;
+    return oPlaySe(self, edx, a, b, c, d);
+}
+
+// aTitle::vfunc_06 (0x008AF260, the title's set-up) resets the save data in memory: it calls 0x00864DC0 (sPlanetStorage
+// data cleared, sGameManager back to defaults via 0x007FB500: progress 77, difficulty 0 ...), the "signed out" state.
+// So after our quiet profile load we return to the title without that reset: only the call from aTitle (return
+// address 0x008AF2B6) is skipped, and only once a profile is loaded. aGuide's own reset before a load still runs.
+using StorageReset_t = void(__fastcall*)(void* self, void* edx);
+StorageReset_t oStorageReset;
+void __fastcall hkStorageReset(void* self, void* edx) {
+    if (_ReturnAddress() == (void*)0x008AF2B6 && g_profile == WarpProfile::Loaded) {
+        Log("warp: title set-up: kept the loaded profile (skipped the save-data reset 0x00864DC0)");
+        return;
+    }
+    oStorageReset(self, edx);
+}
+
+void ProfileTick(BYTE* pa, double now, const std::string& scene) {  // under g_lock
+    if (g_profile == WarpProfile::None && g_profileWanted && g_state != WarpState::Menus && g_state != WarpState::Loading) {
+        if (scene != "aTitle") return;
+        ApplyPad(0);  // aGuide signs in and loads for user 0 (see the title start below)
+        if (!SetTitleResult(pa, true)) return;  // the title screen isn't up yet: next frame
+        g_profileWanted = false;
+        g_profile = WarpProfile::Loading;
+        g_profileSince = now;
+        g_quiet = true;
+        Log("warp: loading the profile at the title (title START, aGuide, back to aTitle)");
+        UiNotify("Loading profile...", UiNotifyKind::Busy);
+        return;
+    }
+    if (g_profile != WarpProfile::Loading) return;
+    auto finish = [&](bool ok, const char* why) {
+        g_profile = ok ? WarpProfile::Loaded : WarpProfile::Failed;
+        g_quiet = false;
+        unsigned prog = 0;
+        ReadProgress(&prog);
+        Log("warp: profile %s (%s, %.1f s, campaign progress %u)", ok ? "loaded" : "NOT loaded", why, now - g_profileSince, prog);
+        UiNotify(ok ? "Profile loaded" : "Profile not loaded (starting will load it)", ok ? UiNotifyKind::Done : UiNotifyKind::Error);
+    };
+    if (scene == "aTitle") {
+        if (now - g_profileSince > 6.0) { SetTitleResult(pa, false); finish(false, "the title didn't take START"); }
+    } else if (scene == "aGuide") {
+        LogGuide(pa);
+        AnswerOkAlert(now);
+        if (now - g_sceneSince > 20.0) { SceneSwitch(pa, kTitleDti); finish(false, "aGuide waited for an answer"); }
+    } else if (scene == "aMainMenu" || scene == "aColorBar") {
+        SceneSwitch(pa, kTitleDti);  // the game's own way back (aMainMenu result 6)
+        finish(true, scene.c_str());
+    } else {
+        finish(false, ("went to " + scene).c_str());
+    }
+}
+
 // ---------------------------------------------------------------- game thread
 // Point the LP1 redirect at the level's tables (LP2 targets: none) and remember it in LPC.ini, so a restart and the
 // screenshot names (shot.cpp) agree with what is loaded.
@@ -196,15 +514,23 @@ void Tick(BYTE* planetArea) {
     std::string scene = CurrentScene();
     if (scene != g_lastScene) { g_lastScene = scene; g_sceneSince = now; }
     EnterCriticalSection(&g_lock);
+    ProfileTick(planetArea, now, scene);  // Relay 2026-11-02
+    AlertWatch(now, scene);
     if (g_have) {
         g_have = false;
         WarpLevel l = g_req;
         bool force = g_force;
         g_force = false;
         if (InCampaign() || force) {
+            g_opts = WarpStartOptions();  // Relay: start options are for title starts only
             Direct(planetArea, l);
         } else if (scene == "aTitle") {
-            // the menus do the session set-up (offline, rule, partners): the macro plays them, with the new table on
+            // Relay 2026-11-02: direct (title START by its result, aGuide loads the save, then requestArea) unless the
+            // options ask for the menu macro, which plays LP2's menus with the new table on
+            g_runOpts = g_opts;
+            g_opts = WarpStartOptions();
+            g_fallback = g_backToTitle = false;
+            g_startedAt = now;
             if (!ApplyTables(l)) {
                 SetState(WarpState::Failed, "failed: LP1 table not found: " + l.table);
             } else {
@@ -213,14 +539,81 @@ void Tick(BYTE* planetArea) {
                 g_haveLast = true;
                 g_since = now;
                 g_sawMacro = false;
-                QuickStartRequest(true);
-                SetState(WarpState::Menus, "starting from the title: " + l.label);
+                // aGuide signs in and loads the save for the GFWL user = player 1's pad index (sPlanetGuide +0x20, set
+                // by 0x00805470 from sPlanetPad +0x7E4). Only user 0 is signed in (xlive: "Player1", the save folder);
+                // with user 1 aGuide opens the sign-in UI and waits for a notification that never comes in the
+                // background (tested). So aGuide runs with pad 0; the chosen device is set right before requestArea.
+                g_skipGuide = g_runOpts.direct && g_profile == WarpProfile::Loaded;
+                if (!g_skipGuide) ApplyPad(0);
+                if (g_skipGuide) {  // the profile is loaded already: straight from aTitle (below)
+                    g_titleMode = TitleMode::Direct;
+                    g_quiet = true;
+                    SetState(WarpState::Menus, "direct start from the title: " + l.label);
+                } else if (g_runOpts.direct && SetTitleResult(planetArea, true)) {
+                    g_quiet = true;
+                    g_titleMode = TitleMode::Direct;
+                    LogSession("at the title");
+                    SetState(WarpState::Menus, "direct start from the title: " + l.label + " (title START, then aGuide loads the save)");
+                } else {
+                    if (g_runOpts.direct) { g_fallback = true; Log("warp: direct start: no aTitle / uIdTitle on the scene stack, using the menu macro"); }
+                    g_titleMode = TitleMode::Macro;
+                    QuickStartRequest(true);
+                    SetState(WarpState::Menus, "starting from the title: " + l.label);
+                }
             }
         } else {
             SetState(WarpState::Failed, "failed: not in gameplay or on the title screen (scene " + scene + ")");
         }
     }
-    if (g_state == WarpState::Menus) {
+    if (g_state == WarpState::Idle && g_backToTitle && (scene == "aMainMenu" || scene == "aColorBar")) {
+        g_backToTitle = false;  // a direct start cancelled during its set-up: back to the title, where our menu is
+        Log("warp: cancelled direct start: %s -> aTitle", scene.c_str());
+        SceneSwitch(planetArea, kTitleDti);
+    } else if (g_backToTitle && now - g_since > 30.0) g_backToTitle = false;
+    if (g_state == WarpState::Menus && g_titleMode == TitleMode::Direct) {
+        double inScene = now - g_sceneSince;
+        auto proceed = [&](const char* how) {
+            ApplyPad(g_runOpts.pad);
+            ApplyDifficulty(g_runOpts.difficulty);
+            ApplyRules(g_runOpts);
+            ApplySession(g_target);
+            LogSession(how);
+            g_titleMode = TitleMode::None;
+            g_quiet = false;
+            Direct(planetArea, g_target);
+        };
+        if (scene == "aTitle" && g_skipGuide) {
+            proceed("from aTitle (profile loaded at the title)");
+        } else if (scene == "aTitle") {
+            if (now - g_since > 6.0) {
+                g_quiet = false;  // the title didn't take the START result: undo it, let the macro play the menus
+                SetTitleResult(planetArea, false);
+                g_fallback = true;
+                g_titleMode = TitleMode::Macro;
+                g_since = now;
+                g_sawMacro = false;
+                QuickStartRequest(true);
+                SetState(WarpState::Menus, "direct start: the title didn't move on in 6 s; playing LP2's menus instead");
+            }
+        } else if (scene == "aGuide") {
+            LogGuide(planetArea);
+            AnswerOkAlert(now);
+            if (inScene > 20.0) {  // a save prompt or sign-in alert waits for input we don't give: go on without it
+                Log("warp: direct start: aGuide still busy after 20 s (a prompt?), loading the level from aGuide");
+                proceed("from aGuide (save step not finished)");
+            }
+        } else if (scene == "aMainMenu" || scene == "aColorBar") {
+            proceed(scene == "aMainMenu" ? "from aMainMenu" : "from aColorBar");
+        } else {
+            g_titleMode = TitleMode::None;
+            g_quiet = false;
+            SetState(WarpState::Failed, "failed: direct start went to " + scene + " instead of aGuide / aMainMenu");
+        }
+    } else if (g_state == WarpState::Menus) {
+        // Relay 2026-11-02: the macro path: our difficulty on LP2's campaign screens, before Create Game and the
+        // lobby read it (the lobby's DIFF row then shows it)
+        if (g_runOpts.difficulty >= 0 && (scene == "aCampaign" || scene == "aCampaignLobby" || scene == "aCampaignLobbySplit"))
+            ApplyDifficulty(g_runOpts.difficulty), ApplyRules(g_runOpts);
         if (QuickStartActive()) g_sawMacro = true;
         if (g_sawMacro && QuickStartFinished()) {
             const char* want = AreaName(FindArea(g_target.episode, g_target.chapter));
@@ -249,6 +642,7 @@ void Tick(BYTE* planetArea) {
             char buf[200];
             sprintf_s(buf, "in %s after %.1f s", g_target.label.c_str(), now - g_since);
             SetState(WarpState::Done, buf);
+            LogSession("in the level");
         } else if (now - g_since > 300.0) {  // long enough for an unskipped opening cutscene
             SetState(WarpState::Failed, "failed: the area didn't load within 300 s (scene " + scene + ")");
         }
@@ -310,6 +704,9 @@ void __fastcall hkAreaExit(BYTE* self, void* edx) {
 void __fastcall hkAreaMove(BYTE* self, void* edx) {
     SpawnFrame();     // Armory 2026-11-02: queued spawn / give-weapon requests (dev\spawn.cpp)
     DoorSafePoint();  // dev door: queued changes are applied here, one per frame, before the area update
+    Lp1MissionFrame();  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission.cpp), [LP1Test] Mission=1
+    CustomGameThread();  // Tailor 2026-11-02: loadout screen commits + LP2 save request (ui\ui_custom.cpp)
+    IngameGameThread();  // Atrium 2026-11-02: in-game pause menu: pause/unpause, restarts, quit, stats (ui\ui_ingame.cpp)
     PollCommandFile();
     Tick(self);
     oAreaMove(self, edx);
@@ -488,6 +885,7 @@ const std::vector<WarpLevel>& WarpLevels(bool withTests) {
 
 bool WarpCanStart(std::string* why) {
     std::string scene = CurrentScene();
+    if (g_profile == WarpProfile::Loading) { if (why) *why = "loading your profile (a second)"; return false; }  // Relay
     if (InCampaign() || scene == "aTitle") {
         if (scene == "aTitle" && QuickStartActive()) { if (why) *why = "the menu macro is already running"; return false; }
         return true;
@@ -583,16 +981,69 @@ WarpState WarpStatus(std::string* text) {
 void WarpCancel() {
     EnterCriticalSection(&g_lock);
     g_have = false;
-    if (g_state == WarpState::Menus) QuickStartRequest(false);
+    if (g_state == WarpState::Menus && g_titleMode == TitleMode::Direct) g_backToTitle = true;  // Relay: see Tick
+    else if (g_state == WarpState::Menus) QuickStartRequest(false);
+    g_titleMode = TitleMode::None;
+    g_quiet = false;
     if (g_state == WarpState::Menus || g_state == WarpState::Loading) SetState(WarpState::Idle, "cancelled");
     LeaveCriticalSection(&g_lock);
 }
+
+void WarpSetStartOptions(const WarpStartOptions& o) {  // Relay 2026-11-02
+    EnterCriticalSection(&g_lock);
+    g_opts = o;
+    LeaveCriticalSection(&g_lock);
+}
+
+int WarpDifficultyFromMenu(int i) {  // Easy, Normal, Hard, Extreme -> LP2's 3, 0, 1, 2
+    static const int k[] = {3, 0, 1, 2};
+    return i >= 0 && i < 4 ? k[i] : -1;
+}
+
+WarpProgressInfo WarpProgress() {
+    WarpProgressInfo p;
+    EnterCriticalSection(&g_lock);
+    p.state = g_state;
+    p.scene = CurrentScene();
+    p.seconds = g_startedAt > 0 ? Now() - g_startedAt : 0;
+    p.direct = g_titleMode == TitleMode::Direct || (g_runOpts.direct && !g_fallback);
+    p.fallback = g_fallback;
+    const char* area = AreaName(FindArea(g_target.episode, g_target.chapter));
+    if (g_state == WarpState::Menus && g_titleMode == TitleMode::Direct) {
+        p.step = 1;
+        p.stepText = p.scene == "aTitle" ? "Starting from the title" : p.scene == "aGuide" ? "Loading your save" : "Setting up the session";
+    } else if (g_state == WarpState::Menus) {
+        p.step = 1;
+        p.stepText = std::string(g_fallback ? "Going through LP2's menus (fallback): " : "Going through LP2's menus: ") + p.scene;
+    } else if (g_state == WarpState::Loading) {
+        p.step = 2;
+        p.stepText = std::string("Loading ") + (area ? area : "the level");
+        if (p.scene == "aEvent") p.stepText += " (cutscene)";
+    } else if (g_state == WarpState::Done) {
+        p.step = 3;
+        p.stepText = "Ready";
+    } else {
+        p.stepText = g_text;
+    }
+    LeaveCriticalSection(&g_lock);
+    return p;
+}
+
+void WarpProfileLoad() {  // Relay 2026-11-02
+    EnterCriticalSection(&g_lock);
+    if (g_profile == WarpProfile::None) g_profileWanted = true;
+    LeaveCriticalSection(&g_lock);
+}
+WarpProfile WarpProfileState() { return g_profile; }
+bool WarpQuiet() { return g_quiet || g_hideAlert; }
 
 void WarpInstall() {
     InitializeCriticalSection(&g_lock);
     InitializeCriticalSection(&g_listLock);
     HookCode((void*)0x0083C610, (void*)hkAreaMove, (void**)&oAreaMove, "sPlanetArea update 0x0083C610 (warp)");
     HookCode((void*)0x0087C340, (void*)hkAreaExit, (void**)&oAreaExit, "aAreaEpisodeBase exit 0x0087C340 (warp)");
+    HookCode((void*)0x00864DC0, (void*)hkStorageReset, (void**)&oStorageReset, "save-data reset 0x00864DC0 (warp: keep the profile at the title)");  // Relay
+    HookCode((void*)0x00832F00, (void*)hkPlaySe, (void**)&oPlaySe, "SE request 0x00832F00 (warp: quiet set-up)");  // Relay
     Log("warp: installed");
 }
 

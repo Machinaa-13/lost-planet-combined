@@ -8,6 +8,8 @@
 #include "../dev/warp.h"
 #include "../dev/cheats.h"
 #include "../dev/shotcam.h"  // Lens 2026-11-02
+#include "../ui/ui_ingame.h"  // Atrium 2026-11-02
+#include "../ui/ui_custom.h"  // Tailor 2026-11-02: loadout screen fields (custom.*)
 #include <cmath>
 #include <cstddef>
 
@@ -60,6 +62,30 @@ bool SetEnergy(double v) { return CheatSet("energy", v != 0); }
 // weather draw (dev\shotcam.cpp, Lens 2026-11-02): 1 = drawn (game default), 0 = the blizzard / snowfall is not drawn
 bool GetWeather(double* v) { *v = ShotClassHidden("uPlanetEffectVFRWeather") ? 0 : 1; return true; }
 bool SetWeather(double v) { std::string why; return ShotHideClass("uPlanetEffectVFRWeather", v == 0, &why); }
+// in-game pause menu (ui\ui_ingame.cpp, Atrium 2026-11-02); writes need [UI] NewPause=1 and gameplay
+bool GetUiPause(double* v) { return IngameDoorGet("pause", v); }
+bool SetUiPause(double v) { return IngameDoorSet("pause", v); }
+bool GetUiTab(double* v) { return IngameDoorGet("tab", v); }
+bool SetUiTab(double v) { return IngameDoorSet("tab", v); }
+bool GetUiAction(double* v) { return IngameDoorGet("action", v); }
+bool SetUiAction(double v) { return IngameDoorSet("action", v); }
+bool GetUiPaused(double* v) { return IngameDoorGet("paused", v); }
+bool GetUiKills(double* v) { return IngameDoorGet("kills", v); }
+bool GetUiDeaths(double* v) { return IngameDoorGet("deaths", v); }
+bool GetUiPartnerKills(double* v) { return IngameDoorGet("partnerKills", v); }
+bool GetUiHint(double* v) { return IngameDoorGet("hint", v); }
+bool SetUiHint(double v) { return IngameDoorSet("hint", v); }
+bool GetUiFailed(double* v) { return IngameDoorGet("failed", v); }
+bool SetUiFailTest(double v) { return IngameDoorSet("failtest", v); }
+bool SetUiFailSel(double v) { return IngameDoorSet("failsel", v); }
+bool NoSet(double) { return false; }
+// loadout & customization screen (ui_custom.cpp, Tailor 2026-11-02)
+#define CUSTOMF(n) bool GetCu_##n(double* v) { return CustomDoorGet(#n, v); } bool SetCu_##n(double v) { return CustomDoorSet(#n, v); }
+CUSTOMF(open) CUSTOMF(tab) CUSTOMF(row) CUSTOMF(pick) CUSTOMF(colour) CUSTOMF(char) CUSTOMF(look)
+CUSTOMF(part0) CUSTOMF(part1) CUSTOMF(part2) CUSTOMF(part3) CUSTOMF(wset0) CUSTOMF(gren0) CUSTOMF(react0)
+CUSTOMF(abil0) CUSTOMF(abil1) CUSTOMF(nick) CUSTOMF(nickShow) CUSTOMF(campaign) CUSTOMF(save) CUSTOMF(saveState)
+CUSTOMF(storageBusy) CUSTOMF(names) CUSTOMF(dirty) CUSTOMF(entries)
+#undef CUSTOMF
 bool GetSpeed(double* v) { *v = DevSpeedLevel(); return true; }
 bool SetSpeed(double v) { DevSetSpeedLevel((int)v); return true; }
 
@@ -114,6 +140,43 @@ const Field kFields[] = {
     {"shot.hideHud", "shot", (int)offsetof(ShotCam, hideHud), T::B8, 0, 1, true, "shot", "skip every Flash draw (HUD, reticle, subtitles, menus)"},
     {"fx.weather", nullptr, 0, T::Fn, 0, 1, true, "fx", "weather effect drawn (1) or skipped (0): uPlanetEffectVFRWeather draw, vtable slot 9", GetWeather, SetWeather},
     {"shot.hideParty", "shot", (int)offsetof(ShotCam, hideParty), T::B8, 0, 1, true, "shot", "partners are put on your character every frame"},
+    // in-game pause menu (ui\ui_ingame.cpp, Atrium 2026-11-02; needs [UI] NewPause=1)
+    {"ui.pause", nullptr, 0, T::Fn, 0, 1, true, "ui", "our in-game pause menu open (1) / closed (0); opening pauses the game (solo)", GetUiPause, SetUiPause},
+    {"ui.tab", nullptr, 0, T::Fn, 0, 9, true, "ui", "pause menu row: 0 resume 1 objectives 2 challenges 3 stats 4 scoreboard 5 hints 6 settings 7 restart checkpoint 8 restart mission 9 quit", GetUiTab, SetUiTab},
+    {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
+    {"ui.failed", nullptr, 0, T::Fn, 0, 1, true, "level", "read: our mission-failed screen is up; write 1 = LP2's own game-over request (test)", GetUiFailed, SetUiFailTest},
+    {"ui.failsel", nullptr, 0, T::Fn, 0, 2, true, "level", "mission-failed screen pick: 0 restart checkpoint, 1 restart mission, 2 quit to menu", GetUiFailed, SetUiFailSel},
+    {"ui.action", nullptr, 0, T::Fn, 1, 4, true, "level", "pause menu action without the confirm: 1 resume 2 restart checkpoint 3 restart mission 4 quit to menu", GetUiAction, SetUiAction},
+    {"ui.paused", nullptr, 0, T::Fn, 0, 0, false, "ui", "the game is paused by our menu (LP2's pause 0x00F29700 called)", GetUiPaused, NoSet},
+    {"ui.kills", nullptr, 0, T::Fn, 0, 0, false, "ui", "your kills this chapter (our counter)", GetUiKills, NoSet},
+    {"ui.deaths", nullptr, 0, T::Fn, 0, 0, false, "ui", "your deaths this chapter (our counter)", GetUiDeaths, NoSet},
+    {"ui.partnerKills", nullptr, 0, T::Fn, 0, 0, false, "ui", "AI partners' kills this chapter (our counter)", GetUiPartnerKills, NoSet},
+    // Tailor 2026-11-02: loadout & customization (writes need the screen open: custom.open 1 at the title)
+    {"custom.open", nullptr, 0, T::Fn, 0, 1, true, "custom", "our loadout screen open (title only); 0 closes without saving", GetCu_open, SetCu_open},
+    {"custom.tab", nullptr, 0, T::Fn, 0, 5, true, "custom", "tab: 0 parts 1 weapons 2 emotes 3 abilities 4 title 5 presets", GetCu_tab, SetCu_tab},
+    {"custom.row", nullptr, 0, T::Fn, 0, 9, true, "custom", "highlighted row of the tab", GetCu_row, SetCu_row},
+    {"custom.pick", nullptr, 0, T::Fn, 0, 600, true, "custom", "pick choice n of the highlighted row (as a click; locked = refused)", GetCu_pick, SetCu_pick},
+    {"custom.colour", nullptr, 0, T::Fn, -1, 1, true, "custom", "parts row: next (+1) / previous (-1) owned colour", GetCu_colour, SetCu_colour},
+    {"custom.char", nullptr, 0, T::Fn, 0, 4, true, "custom", "sGameManager +0x50790 current soldier", GetCu_char, SetCu_char},
+    {"custom.look", nullptr, 0, T::Fn, 0, 1, true, "custom", "+0x507E4[soldier] which of its 2 looks", GetCu_look, SetCu_look},
+    {"custom.part0", nullptr, 0, T::Fn, 0, 255, true, "custom", "head part id of the current look (+0x50794 record byte 0)", GetCu_part0, SetCu_part0},
+    {"custom.part1", nullptr, 0, T::Fn, 0, 255, true, "custom", "torso part id (record byte 1)", GetCu_part1, SetCu_part1},
+    {"custom.part2", nullptr, 0, T::Fn, 0, 255, true, "custom", "backpack part id (record byte 2)", GetCu_part2, SetCu_part2},
+    {"custom.part3", nullptr, 0, T::Fn, 0, 255, true, "custom", "legs part id (record byte 3)", GetCu_part3, SetCu_part3},
+    {"custom.wset0", nullptr, 0, T::Fn, 0, 6, true, "custom", "+0x501E0[0] Standard set weapon choice (others: custom.tab/row/pick)", GetCu_wset0, SetCu_wset0},
+    {"custom.gren0", nullptr, 0, T::Fn, 0, 4, true, "custom", "+0x501E5[0] Normal grenade choice", GetCu_gren0, SetCu_gren0},
+    {"custom.react0", nullptr, 0, T::Fn, 0, 119, true, "custom", "+0x501D8[0] emote slot 1 (reaction id)", GetCu_react0, SetCu_react0},
+    {"custom.abil0", nullptr, 0, T::Fn, -1, 41, true, "custom", "+0x501F4[0] ability id (-1 none)", GetCu_abil0, SetCu_abil0},
+    {"custom.abil1", nullptr, 0, T::Fn, -1, 41, true, "custom", "+0x501F4[1] ability id (-1 none)", GetCu_abil1, SetCu_abil1},
+    {"custom.nick", nullptr, 0, T::Fn, 0x30, 0x224, true, "custom", "+0x5086C title id (MsgNickname)", GetCu_nick, SetCu_nick},
+    {"custom.nickShow", nullptr, 0, T::Fn, 0, 1, true, "custom", "+0x5086C bit 15: title shown", GetCu_nickShow, SetCu_nickShow},
+    {"custom.campaign", nullptr, 0, T::Fn, 0, 1, true, "custom", "+0x50870 bit 3: your soldier in the campaign (else the story character)", GetCu_campaign, SetCu_campaign},
+    {"custom.save", nullptr, 0, T::Fn, 1, 1, true, "custom", "1 = write the fields and ask LP2's save (sPlanetStorage 0x008646C0(3, 0))", GetCu_save, SetCu_save},
+    {"custom.saveState", nullptr, 0, T::Fn, 0, 0, false, "custom", "0 idle 1 requested 2 waiting for LP2 3 done 4 failed", GetCu_saveState, NoSet},
+    {"custom.storageBusy", nullptr, 0, T::Fn, 0, 0, false, "custom", "sPlanetStorage +0x5A08 (0 = no save/load running)", GetCu_storageBusy, NoSet},
+    {"custom.names", nullptr, 0, T::Fn, 0, 0, false, "custom", "LP2's item names are loaded", GetCu_names, NoSet},
+    {"custom.dirty", nullptr, 0, T::Fn, 0, 0, false, "custom", "unsaved changes", GetCu_dirty, NoSet},
+    {"custom.entries", nullptr, 0, T::Fn, 0, 0, false, "custom", "choices in the highlighted row's list", GetCu_entries, NoSet},
 };
 #undef FEEL
 #undef CFG

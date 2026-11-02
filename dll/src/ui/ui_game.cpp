@@ -10,7 +10,7 @@
 //               the timer full while our menu is up.
 //   The title video is a uMovie (vfunc_09 0x00554460) drawn by the renderer, not by Flash, so it stays.
 //   g_sGameManager 0x018520C0 +0xF4 mCampaignProgressNo (furthest area table index): which chapters are unlocked.
-//   sNetRuleMediator 0x01852850 +0x76 difficulty (not applied yet).
+//   Difficulty and the direct start from the title: dev\warp.cpp (WarpStartOptions; Relay 2026-11-02).
 #include "ui_internal.h"
 #include "../dev/warp.h"
 #include "../dev/shotcam.h"  // Lens 2026-11-02: door shot.hideHud
@@ -26,11 +26,18 @@ void SetHideFlash(bool on) { g_hideFlash = on; }
 using FlashDraw_t = void(__fastcall*)(void* self, void* edx, void* arg);
 static FlashDraw_t oFlashDraw;
 static void __fastcall hkFlashDraw(void* self, void* edx, void* arg) {
+    if (HudFlashDraw(self)) return;  // Vista 2026-11-02: a cockpit movie our HUD replaces (ui_hud.cpp)
     if (g_hideFlash || ShotHideHud()) return;  // Lens 2026-11-02: door shot.hideHud
+    // Relay 2026-11-02: LP2's alert box (uIdAlert00, vtable 0x0162A720) while our set-up drives hidden scenes or when
+    // it shows a save / load notice we turned into a corner toast (dev\warp.cpp AlertWatch)
+    __try { if (*(DWORD*)self == 0x0162A720 && WarpQuiet()) return; } __except (EXCEPTION_EXECUTE_HANDLER) {}
     oFlashDraw(self, edx, arg);
 }
 
-bool InTitle() { return strcmp(CurrentScene(), "aTitle") == 0; }
+bool InTitleScene() { return strcmp(CurrentScene(), "aTitle") == 0; }
+// Relay 2026-11-02: while the profile loads at the title (aGuide runs hidden, then back to aTitle) our title menu stays
+bool InTitle() { return InTitleScene() || WarpProfileState() == WarpProfile::Loading; }
+bool ProfileLoading() { return WarpProfileState() == WarpProfile::Loading; }
 
 using TitleUpdate_t = void(__fastcall*)(BYTE* self, void* edx);
 static TitleUpdate_t oTitleUpdate;
@@ -126,16 +133,27 @@ void BuildStageLists(std::vector<StageEntry>* lp1, std::vector<StageEntry>* lp2)
 }
 
 // ---------------------------------------------------------------- start
-// The one start call. Warp (dev\warp.cpp, a teammate's module) does the loading: from the title it drives LP2's menus
-// with the quick-start macro, switches the LP1 redirect table at run time, and warps to the exact chapter.
+// The one start call. Warp (dev\warp.cpp) does the loading: from the title it starts directly (title START by its
+// result, aGuide loads the save, then requestArea; no menu keys, works in the background), with the menu macro as its
+// fallback; it switches the LP1 redirect table at run time and applies the difficulty and who plays (pad / keyboard).
 static std::atomic<int> g_state{(int)StartState::Idle};
 static bool g_seen;        // Warp has picked our request up (its state was Menus or Loading at least once)
 static ULONGLONG g_startTick;
 
-bool StartCampaign(const StageEntry& st, int difficulty, std::string* why) {
+bool StartCampaign(const StageEntry& st, int difficulty, bool pad, std::string* why) {
     if (st.locked) { *why = "Not unlocked yet: reach this chapter in the campaign first."; return false; }
+    WarpStartOptions o;  // Relay 2026-11-02
+    o.difficulty = WarpDifficultyFromMenu(difficulty);
+    o.pad = pad ? 0 : 1;
+    o.direct = IniInt(L"UI", L"DirectStart", 1) != 0;  // 0 = always play LP2's menus with the macro (old way)
+    std::string ff = IniStr(L"Rules", L"FriendlyFire", "Blowback");  // the modifiers screen ([Rules])
+    o.friendlyFire = ff == "Lethal" ? 0 : ff == "Off" ? 1 : 2;       // LP2's values: 2 Blowback (its default), 0 Lethal, 1 Off
+    std::string ch = IniStr(L"UI", L"Character", "Save");  // Save = as the save has it
+    o.character = ch == "Own" ? 1 : ch == "Story" ? 0 : -1;
+    WarpSetStartOptions(o);
     bool ok = st.game == 1 ? WarpToLp1Table(st.lp1Table, why) : WarpToLp2(st.episode, st.area, why);
     if (!ok) {
+        WarpSetStartOptions(WarpStartOptions());
         if (why->empty()) *why = "Can't start that right now.";
         else (*why)[0] = (char)toupper((unsigned char)(*why)[0]);
         Log("ui: start %s refused: %s", st.label.c_str(), why->c_str());
@@ -149,8 +167,9 @@ bool StartCampaign(const StageEntry& st, int difficulty, std::string* why) {
     IniWrite(L"UI", L"LastGame", st.game == 1 ? "1" : "2");
     IniWrite(L"UI", L"LastStage", st.label.c_str());
     IniWrite(L"UI", L"LastDifficulty", d);
-    Log("ui: start %s (game %d, episode %d, area %d, table %s, difficulty %d not applied yet) through Warp",
-        st.label.c_str(), st.game, st.episode, st.area, st.lp1Table.empty() ? "-" : st.lp1Table.c_str(), difficulty);
+    Log("ui: start %s (game %d, episode %d, area %d, table %s, difficulty %d = LP2 %d, %s, %s) through Warp",
+        st.label.c_str(), st.game, st.episode, st.area, st.lp1Table.empty() ? "-" : st.lp1Table.c_str(), difficulty,
+        o.difficulty, pad ? "controller" : "keyboard + mouse", o.direct ? "direct" : "menu macro");
     return true;
 }
 
@@ -182,6 +201,20 @@ StartState StartStatus(std::string* text) {
     }
     if (text) *text = g_state == (int)StartState::Failed ? "Could not start: " + t : t;
     return (StartState)g_state.load();
+}
+void StartLoadProfile() { WarpProfileLoad(); }  // Relay 2026-11-02: the save, quietly, while the title shows
+
+StartProgress StartProgressNow() {  // Relay 2026-11-02: for the loading panel
+    WarpProgressInfo w = WarpProgress();
+    StartProgress p;
+    p.step = w.step;
+    p.steps = w.steps;
+    p.text = w.stepText;
+    p.scene = w.scene;
+    p.seconds = (float)w.seconds;
+    p.direct = w.direct;
+    p.fallback = w.fallback;
+    return p;
 }
 void GameKeyboardPoll() {}  // game thread, every keyboard poll (nothing to do since the Warp switch)
 void GameInit() {

@@ -51,6 +51,8 @@ static DWORD WINAPI hkXInputGetState(DWORD idx, XINPUT_STATE* s) {
         if (g.wButtons & (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_START)) n |= NavAccept;
         if (g.wButtons & XINPUT_GAMEPAD_B) n |= NavBack;
         if (g.wButtons & XINPUT_GAMEPAD_BACK) n |= NavTab;
+        if (g.wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER) n |= NavPrev;   // Tailor 2026-11-02: LB / RB = tabs
+        if (g.wButtons & XINPUT_GAMEPAD_RIGHT_SHOULDER) n |= NavNext;
         if (n && n != g_padHeld) g_lastPad = true;
         g_padHeld = n;
     }
@@ -100,6 +102,8 @@ static unsigned VkNav() {
     if (d(VK_RETURN) || d(VK_SPACE)) n |= NavAccept;
     if (d(VK_ESCAPE) || d(VK_BACK)) n |= NavBack;
     if (d(VK_TAB)) n |= NavTab;
+    if (d('Q') || d(VK_PRIOR)) n |= NavPrev;  // Tailor 2026-11-02: tab strip of the loadout screen
+    if (d('E') || d(VK_NEXT)) n |= NavNext;
     return n;
 }
 static unsigned g_vkPrev;

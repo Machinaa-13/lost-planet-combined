@@ -169,6 +169,26 @@ void ShotInstall() {
     Log("shot: screenshot key %#x -> shots\\", g_key);
 }
 
+// Vista 2026-11-02: a screenshot *with* our UI (HUD, menus), for agents checking what they drew: write the file
+// LPC.shotui in the game folder; after the overlay / UI drew, the frame is saved like F12 and the file name is
+// written to LPC.shotui.done. Checked 10 times a second.
+static void CaptureGuarded(IDXGISwapChain* sc) {
+    __try { Capture(sc); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("shot: capture failed (exception)"); }
+}
+void ShotAfterOverlay(IDXGISwapChain* sc) {
+    static ULONGLONG next;
+    if (GetTickCount64() < next) return;
+    next = GetTickCount64() + 100;
+    std::wstring req = g_gameDir + L"\\LPC.shotui";
+    if (GetFileAttributesW(req.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    DeleteFileW(req.c_str());
+    CaptureGuarded(sc);
+    if (FILE* f = _wfopen((req + L".done").c_str(), L"w")) {
+        fputws(g_lastName.c_str(), f);
+        fclose(f);
+    }
+}
+
 void ShotPresent(IDXGISwapChain* sc) {  // overlay.cpp's Present hook, before the overlay draws
     DoorNotePresent();  // dev door: render fps
     if (HANDLE done = (HANDLE)InterlockedExchangePointer((void**)&g_doorDone, nullptr)) {  // dev door "shot"

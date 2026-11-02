@@ -18,6 +18,12 @@ void UiDraw(IDXGISwapChain* sc);        // overlay.cpp: inside the ImGui frame, 
 
 // Input (overlay.cpp's DirectInput hooks, game thread). Each returns true when the game must not see the input
 // (the caller clears it). Not called while the F1 overlay is open: the overlay owns the input then.
+// Corner notifications (Relay 2026-11-02; Chris: "no dialogs ever"), any thread, any scene: a small panel bottom right.
+// Busy shows a spinner and stays until the next notice (or 30 s); Info / Done / Error fade after ~3 s.
+// e.g. UiNotify("Saving...", UiNotifyKind::Busy) ... UiNotify("Saved", UiNotifyKind::Done)
+enum class UiNotifyKind { Info, Busy, Done, Error };
+void UiNotify(const char* text, UiNotifyKind kind = UiNotifyKind::Info);
+
 bool UiCapturing();
 bool UiKeyboardState(BYTE* keys, DWORD size);  // 256-byte DIK state
 bool UiMouseState(void* state, DWORD size);    // DIMOUSESTATE / DIMOUSESTATE2

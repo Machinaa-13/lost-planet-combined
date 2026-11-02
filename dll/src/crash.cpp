@@ -131,7 +131,7 @@ static LONG WINAPI OurFilter(EXCEPTION_POINTERS* ep) {
         if (InterlockedIncrement(&reports) <= 3) WriteReport("modulefault", "recovered: the game's original function ran instead", ep, nullptr);
         return EXCEPTION_CONTINUE_EXECUTION;
     }
-    MouseClipRelease();
+    MouseClipRelease();  // never leave the desktop mouse trapped in a dead window
     if (InterlockedExchange(&g_inCrash, 1) == 0) WriteReport("exception", nullptr, ep, nullptr);
     return g_chained ? g_chained(ep) : EXCEPTION_CONTINUE_SEARCH;
 }

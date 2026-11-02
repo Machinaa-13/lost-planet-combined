@@ -32,3 +32,5 @@ address,target,file,effect,what
 0x008af5a0,aTitle::vfunc_07 title update (thiscall),dll/src/ui/ui_game.cpp,patch,keeps the attract timer full while our menu is up
 0x009b6fa0,"uCharacterBase mLife setter (thiscall, float, ret 4)",dll/src/dev/cheats.cpp,patch,"god mode: your character's life never goes down (dev, off by default)"
 ,xinput1_3 XInputGetState (MinHook on the function),dll/src/ui/ui_input.cpp,api,pad 0 read by our UI and zeroed for the game while captured
+0x00832f00,"SE request: __thiscall int(int sndObj, int id, int unit, int flag), RET 0x10",dll/src/dev/warp.cpp,patch,Relay 2026-11-02: dropped while Warp drives hidden LP2 menu scenes (profile load / direct start); otherwise passes through
+0x00864dc0,"sPlanetStorage::resetSaveData: __thiscall void(), plain RET",dll/src/dev/warp.cpp,patch,Relay 2026-11-02: skipped only when called from aTitle::vfunc_06 (ret 0x008AF2B6) after our profile load at the title

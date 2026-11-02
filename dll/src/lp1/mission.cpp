@@ -1,0 +1,1266 @@
+// LP1 mission runtime (Forge, 2026-11-02). Header: mission.h. Notes: notes\lp1-missions.md "Mission 1 build".
+//
+// LP1 rules we follow (LP1 exe, notes\engine\lp1.md "Mission logic"):
+//   * flag bank: 8 global words (KIND 0..7) and 16 mission words (KIND 8..15 = mission [0..7]; [8] = radio bits);
+//     a flag is (KIND, NO), bit 0x80000000 >> NO. Mission [7] bit 0x1 (KIND 15 NO 31) = mission clear.
+//   * AreaHit zone (sAreaHit 0x00656980 / 0x00656C60): SHAPE 1 quad prism (4 points, mPosY .. mPosY + mHeight),
+//     SHAPE 2 sphere; CHECK 2 action button, 4 / 8 flag tests (CTRL 1 set, 0 clear), 0x10 in a VS. SUCCESS in LP1's
+//     order 0x40 flag op, 0x100 filter, 0x200 continue, 0x2 jump (ends the list for this frame), 0x8 event, 0x10
+//     puppet, 0x1 message, 0x4 preload, 0x400 stage special; continue and message zones fire once (message zones
+//     with CHECK 2 repeat). AreaSet zone (sAreaSet 0x0065BB40): 0x40 flag op, 0x80 ObjSet groups (CTRL 0 spawn once,
+//     1 kill, 2 kill + re-arm).
+//   * zone messages 0x32 / 0x3C in mission 1 become radio requests (FUN_00655D80); cMissionBase::play 0x009CE6C0
+//     runs the per-mission radio list (radioMessage 0x009CDBB0: done bit, request bit, message, delay in 1/30 s).
+//   * a boss-flagged unit's death sets mission [7] bit 0x1 (requestMissionClear 0x006AB310 -> 0x009A42E0).
+//
+// LP2 side (found for this job, notes\engine\lp1.md "LP2 group wake / delete"):
+//   * every ObjSet group is CREATED at area load (scrList_loadObjSet 0x008798F0 calls spawnGroup 0x00F84180 for all
+//     128 groups) and sleeps until LP2 sets its mEnemySetFlag bit. LP2's own AreaSet obj-set action is
+//     0x007D8F50 (thiscall-like: ecx = sAreaSet, one stack arg = LayoutInfo, RET 4): per group of +0xD4/D6/D8/DA,
+//     CTRL (+0xDC) 0: if sPlanetMain (g 0x018D08AC) mEnemySetFlag (+0x14680) bit clear -> sGameManager 0x007E1210
+//     (group wake request) + sPlanetMain 0x007D6830 (set the bit); else if mEnemyDeleteFlag (+0x146A0) bit clear ->
+//     0x007D8EA0 (delete the group's units, set the bit). We call 0x007D8F50 with a LayoutInfo of our own, so a
+//     wake / delete is exactly LP2's.
+#include "../lpc.h"
+#include "../rebuild/rebuild.h"
+#include "../dev/warp.h"
+#include "../dev/spawn.h"  // SpawnUnitNow: stand-in for broken boss classes
+#include "../door/json.h"
+#include "mission.h"
+#include "imgui.h"
+#include "../ui/ui_internal.h"  // the LPC UI fonts (ui::GetFont), when [UI] NewMenus loaded them
+#include <cfloat>
+#include <cmath>
+#include <cstdio>
+#include <deque>
+#include <map>
+#include <mutex>
+#include <set>
+
+using door::Json;
+
+namespace {
+
+typedef unsigned char u8;
+
+// ---------------------------------------------------------------- game addresses (LP2)
+constexpr DWORD kAreaSetGlobal = 0x01851ECC;   // g_sAreaSet
+constexpr DWORD kPlanetMain = 0x018D08AC;      // g_sMain (sPlanetMain)
+constexpr DWORD kPlanetUnit = 0x018D0CD0;      // sPlanetUnit (move lines)
+constexpr DWORD kGameManager = 0x018520C0;
+constexpr int kEnemySetFlag = 0x14680, kEnemyDeleteFlag = 0x146A0;  // sPlanetMain, 4 words each (128 groups)
+using GroupAction_t = void(__fastcall*)(void* areaSet, void* edx, u8* info);   // 0x007D8F50, RET 4
+using SpawnGroup_t = char(__fastcall*)(void* ctrl, void* edx, unsigned group, int offset, unsigned count, int onlyStart);  // 0x00F84180, RET 0x10
+using GetLife_t = float(__thiscall*)(u8*);     // uCharacterBase mLife getter 0x009B6F80
+using SetLife_t = void(__fastcall*)(u8*, void*, float);  // setter 0x009B6FA0 (RET 4; dev\cheats.cpp hooks it)
+const GroupAction_t GroupAction = (GroupAction_t)0x007D8F50;
+const SpawnGroup_t SpawnGroup = (SpawnGroup_t)0x00F84180;
+const GetLife_t GetLife = (GetLife_t)0x009B6F80;
+const SetLife_t SetLife = (SetLife_t)0x009B6FA0;
+
+// ---------------------------------------------------------------- guarded memory
+template <class T> bool Rd(const void* p, T* out) {
+    __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+u8* Ptr(DWORD a) { u8* p = nullptr; Rd((void*)a, &p); return p; }
+bool WrVec(u8* p, const float v[3]) {
+    __try { memcpy(p, v, 12); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool WrQuat(u8* p, const float q[4]) {
+    __try { memcpy(p, q, 16); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool SafeGroupAction(u8* info) {
+    __try { GroupAction(Ptr(kAreaSetGlobal), nullptr, info); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool SafeSpawnGroup(void* ctrl, unsigned g, char* res) {
+    __try { *res = SpawnGroup(ctrl, nullptr, g, 0, 0, 0); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool SafeLife(u8* u, float* out) {
+    __try { *out = GetLife(u); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool SafeSetLife(u8* u, float v) {
+    __try { SetLife(u, nullptr, v); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool SafeWriteInt(u8* p, int v) {
+    __try { *(int*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool SafeOrWord(u8* p, unsigned clearMask) {  // p &= ~clearMask
+    __try { *(unsigned*)p &= ~clearMask; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+double Now() {
+    static LARGE_INTEGER f;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    LARGE_INTEGER c;
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / (double)f.QuadPart;
+}
+
+// ---------------------------------------------------------------- data
+struct FlagRef { int ctrl = 0, kind = 0, no = 0; };
+struct Zone {
+    char src = 'h';          // 'h' AreaHit (stage), 's' AreaSet (mission pack)
+    int index = 0, shape = 1, check = 0, success = 0;
+    float posY = 0, height = 0, radius = 0, pts[4][3] = {}, centre[3] = {};
+    bool hasF1 = false, hasF2 = false, hasOp = false;
+    FlagRef f1, f2, op;
+    int msgKind = -1, msgNo = -1;
+    bool hasJump = false; std::string jumpStage; int jumpCode = 0; float jumpPos[3] = {}, jumpAngle = 0;
+    bool hasCont = false; float contPos[3] = {}, contAngle = 0;
+    int preload = -1, eventNo = -1, puppet = -1, filter[2] = {0, 0};
+    std::vector<int> groups; int objCtrl = 0;
+    // runtime
+    bool inside = false, passed = false, fired = false, warnedButton = false;
+    int fires = 0;
+    std::string Name() const { char b[16]; _snprintf_s(b, _TRUNCATE, "%c%d", src, index); return b; }
+};
+struct Page { std::string text; float seconds = 6.f; };
+struct Msg { int speaker = -1; std::vector<Page> pages; };
+struct Boss {
+    std::string cls; DWORD id = 0; int group = 0; float pos[3] = {}, standAt[3] = {}; bool hasStandAt = false;
+    bool seenAlive = false, down = false; double goneSince = 0; int alive = 0;
+    u8* standIn = nullptr; std::string standInCls;   // broken boss classes: an LP2 unit stands in (see Spawn)
+};
+struct Radio { int done = 0, req = 0, msg = 0; float delay = 0; };
+struct StageData {
+    std::string name, missionName, nextStage, nextMission;
+    int code = 0, mission = -1;
+    bool lastOfMission = false, firstOfMission = false, hasStart = false;
+    float start[3] = {};
+    std::vector<Zone> hit, set;
+    std::vector<Boss> bosses;
+    std::map<std::string, Msg> msgs;
+    std::vector<Radio> radio;
+    std::map<int, std::pair<int, int>> deferred;  // message -> (request bit, done bit)
+    std::vector<std::string> todo;
+};
+struct Flags {
+    unsigned global[8] = {}, mission[16] = {};
+    std::map<int, unsigned> other;   // KIND 0x18.. (system, status, stop, data box): ours only, nothing reads them yet
+};
+struct Checkpoint { bool valid = false; std::string stage, from; float pos[3] = {}, angle = 0; Flags flags; };
+struct Subtitle { std::string text; int speaker = -1; float seconds = 0; std::string key; };
+
+std::mutex g_lock;
+bool g_on, g_inited;
+bool g_autoRespawnTp = true;     // [LP1Test] MissionRespawnAtCheckpoint
+std::string g_brokenBosses = ",uak40,";  // [LP1Test] MissionBrokenBosses: boss classes that crash LP2 when woken
+std::string g_standIn = "uAk09";
+// Battle Gauge (LP2's shared team respawn pool, "B-GAUGE"): a host rule, [Rules] BattleGauge=0/1 (lobby UI later).
+// LP1 stages default to 0 = LP1 style: deaths cost nothing and never fail the mission (we hold the gauge); 1 = LP2's.
+// The gauge is sInfoManager (g 0x01852238) +0x1080 = cInfoGame (mGame, +0x3E0) +0xCA0, int; at <= 0
+// aAreaEpisodeBase::vfunc_12 (0x0087DD9C) calls sGameManager 0x007F3060(1) = mission failed (Forge, 2026-11-02).
+constexpr DWORD kInfoManager = 0x01852238;
+constexpr int kBattleGauge = 0x1080;
+bool g_gaugeOn = false;
+int g_gaugeHold = 0;            // value held while the gauge is off (0 = take it at the next stage load)
+int g_gaugeHolds;               // how many times we put it back (status)
+int g_gaugeStart;               // gauge when the mission started: a checkpoint restart refills an empty gauge to it         // [LP1Test] MissionBossStandIn: the LP2 unit that stands in for them
+StageData g_st;                  // the loaded stage's mission data
+bool g_loaded;                   // g_st is the stage now playing
+std::string g_stageName;         // stage the tables say is loaded
+unsigned g_loadExits = ~0u;
+double g_loadedAt;
+int g_missionNo = -1;
+Flags g_flags;
+std::set<int> g_spawned, g_deleted, g_rearm;
+Checkpoint g_cp;
+struct Jump { bool active = false; std::string stage; float pos[3] = {}, angle = 0; bool hasPos = false; double at = 0; std::string why; } g_jump;
+double g_teleportAt;             // pending teleport (after a load / respawn) to g_tpPos
+double g_settleAt;               // check that the teleport held (LP2's respawn drop keeps its fall speed)
+int g_settleTries;
+float g_tpPos[3], g_tpAngle;
+bool g_tpHasAngle;
+bool g_dead;
+u8* g_lastMe;
+int g_deaths, g_respawns;
+std::deque<Subtitle> g_subs;
+Subtitle g_cur;
+double g_curUntil;
+struct { int msg = 0, done = 0; float timer = 0; } g_radioPend;
+bool g_cleared, g_panel;
+std::string g_panelText;
+double g_clearedAt;
+std::string g_lastEvent;         // last thing that happened (for the panel / status)
+std::deque<std::string> g_events;
+double g_lastFrame;
+bool g_prefixUsed;               // the mission AreaSet table is in front for the stage now loaded
+std::string g_prefixStage;
+
+void Event(const char* fmt, ...) {  // under g_lock: log + keep the last 30 for the panel / door
+    char b[512];
+    va_list a;
+    va_start(a, fmt);
+    _vsnprintf_s(b, _TRUNCATE, fmt, a);
+    va_end(a);
+    Log("lp1 mission: %s", b);
+    g_lastEvent = b;
+    g_events.push_back(b);
+    while (g_events.size() > 30) g_events.pop_front();
+}
+
+std::wstring Wide(const std::string& s) {
+    wchar_t w[1024];
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, w, 1024);
+    return w;
+}
+
+// "lpc\redirect_env_full_s104.txt;lpc\redirect_sound_s104.txt" -> "s104" (first "_sNNN" in the table names)
+std::string StageFromTables(const std::string& t) {
+    for (size_t i = 0; i + 4 < t.size(); i++)
+        if (t[i] == '_' && (t[i + 1] == 's' || t[i + 1] == 'S') && isxdigit((u8)t[i + 2]) && isxdigit((u8)t[i + 3]) &&
+            isxdigit((u8)t[i + 4]) && (i + 5 >= t.size() || !isalnum((u8)t[i + 5])))
+            return "s" + std::string(1, (char)tolower(t[i + 2])) + (char)tolower(t[i + 3]) + (char)tolower(t[i + 4]);
+    return "";
+}
+
+void InitOnce() {
+    if (g_inited) return;
+    g_inited = true;
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    g_on = GetPrivateProfileIntW(L"LP1Test", L"Mission", 0, ini.c_str()) != 0;
+    g_autoRespawnTp = GetPrivateProfileIntW(L"LP1Test", L"MissionRespawnAtCheckpoint", 1, ini.c_str()) != 0;
+    wchar_t w[256] = {};
+    GetPrivateProfileStringW(L"LP1Test", L"MissionBrokenBosses", L"uAk40", w, 256, ini.c_str());
+    char a[256] = {};
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, a, 256, nullptr, nullptr);
+    g_brokenBosses = ",";
+    for (char* c = a; *c; c++) if (*c != ' ') g_brokenBosses += (char)tolower((u8)*c);
+    g_brokenBosses += ",";
+    GetPrivateProfileStringW(L"LP1Test", L"MissionBossStandIn", L"uAk09", w, 256, ini.c_str());
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, a, 256, nullptr, nullptr);
+    g_standIn = a;
+    g_gaugeOn = GetPrivateProfileIntW(L"Rules", L"BattleGauge", 0, ini.c_str()) != 0;
+}
+
+// ---------------------------------------------------------------- JSON -> data
+void Vec3(const Json* j, float out[3]) {
+    for (int i = 0; i < 3; i++) out[i] = (j && j->type == Json::Arr && (int)j->a.size() > i) ? (float)j->a[i].n : 0.f;
+}
+FlagRef FlagOf(const Json* j) {
+    FlagRef f;
+    if (j) { f.ctrl = (int)j->num("ctrl"); f.kind = (int)j->num("kind"); f.no = (int)j->num("no"); }
+    return f;
+}
+Zone ZoneOf(const Json& z) {
+    Zone o;
+    o.src = z.str("src") == "set" ? 's' : 'h';
+    o.index = (int)z.num("index");
+    o.shape = (int)z.num("shape", 1);
+    o.check = (int)z.num("check");
+    o.success = (int)z.num("success");
+    o.posY = (float)z.num("posY");
+    o.height = (float)z.num("height");
+    o.radius = (float)z.num("radius");
+    if (const Json* p = z.get("pts"))
+        for (int i = 0; i < 4 && i < (int)p->a.size(); i++) Vec3(&p->a[i], o.pts[i]);
+    Vec3(z.get("centre"), o.centre);
+    if (const Json* f = z.get("flag1")) { o.hasF1 = true; o.f1 = FlagOf(f); }
+    if (const Json* f = z.get("flag2")) { o.hasF2 = true; o.f2 = FlagOf(f); }
+    if (const Json* f = z.get("flagop")) { o.hasOp = true; o.op = FlagOf(f); }
+    if (const Json* m = z.get("msg")) { o.msgKind = (int)m->num("kind"); o.msgNo = (int)m->num("no"); }
+    if (const Json* j = z.get("jump")) {
+        o.hasJump = true; o.jumpStage = j->str("stage"); o.jumpCode = (int)j->num("code");
+        Vec3(j->get("pos"), o.jumpPos); o.jumpAngle = (float)j->num("angle");
+    }
+    if (const Json* c = z.get("cont")) { o.hasCont = true; Vec3(c->get("pos"), o.contPos); o.contAngle = (float)c->num("angle"); }
+    if (const Json* p = z.get("preload")) o.preload = (int)p->num("code");
+    if (const Json* e = z.get("event")) o.eventNo = (int)e->num("no");
+    if (const Json* p = z.get("puppet")) o.puppet = (int)p->n;
+    if (const Json* f = z.get("filter")) for (int i = 0; i < 2 && i < (int)f->a.size(); i++) o.filter[i] = (int)f->a[i].n;
+    if (const Json* s = z.get("objset")) {
+        if (const Json* g = s->get("groups")) for (auto& v : g->a) o.groups.push_back((int)v.n);
+        o.objCtrl = (int)s->num("ctrl");
+    }
+    return o;
+}
+
+bool LoadStage(const std::string& stage, StageData* out, std::string* why) {
+    std::wstring path = g_gameDir + L"\\nativePC\\lpc\\" + Wide(stage) + L"\\mission.json";
+    FILE* f = _wfopen(path.c_str(), L"rb");
+    if (!f) { *why = "no lpc\\" + stage + "\\mission.json (run work\\lp1-port\\lp1_mission.py " + stage + ")"; return false; }
+    std::string text;
+    char buf[65536];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) text.append(buf, n);
+    fclose(f);
+    Json j;
+    if (!Json::parse(text, j)) { *why = stage + "\\mission.json: bad JSON"; return false; }
+    StageData s;
+    s.name = stage;
+    s.code = (int)j.num("code");
+    s.mission = (int)j.num("mission", -1);
+    s.missionName = j.str("mission_name");
+    s.lastOfMission = j.flag("last_stage_of_mission");
+    s.firstOfMission = j.flag("first_stage_of_mission");
+    if (const Json* st = j.get("start"); st && st->type == Json::Arr) { s.hasStart = true; Vec3(st, s.start); }
+    if (const Json* nx = j.get("next"); nx && nx->type == Json::Obj) { s.nextStage = nx->str("stage"); s.nextMission = nx->str("mission"); }
+    if (const Json* h = j.get("hit")) for (auto& z : h->a) s.hit.push_back(ZoneOf(z));
+    if (const Json* h = j.get("set")) for (auto& z : h->a) s.set.push_back(ZoneOf(z));
+    if (const Json* b = j.get("bosses"))
+        for (auto& r : b->a) { Boss x; x.cls = r.str("cls"); x.id = strtoul(r.str("id").c_str(), nullptr, 16); x.group = (int)r.num("group"); Vec3(r.get("pos"), x.pos);
+            if (const Json* a = r.get("stand_in_at"); a && a->type == Json::Arr) { x.hasStandAt = true; Vec3(a, x.standAt); }
+            s.bosses.push_back(x); }
+    if (const Json* m = j.get("messages"))
+        for (auto& kv : m->o) {
+            if (kv.second.type != Json::Obj) continue;
+            Msg msg;
+            msg.speaker = (int)kv.second.num("speaker", -1);
+            if (const Json* p = kv.second.get("pages"))
+                for (auto& pg : p->a) { Page x; x.text = pg.str("text"); x.seconds = (float)pg.num("seconds", 6); msg.pages.push_back(x); }
+            s.msgs[kv.first] = msg;
+        }
+    if (const Json* r = j.get("radio"))
+        for (auto& e : r->a) { Radio x; x.done = (int)e.num("done"); x.req = (int)e.num("req"); x.msg = (int)e.num("msg"); x.delay = (float)e.num("delay"); s.radio.push_back(x); }
+    if (const Json* d = j.get("deferred"))
+        for (auto& kv : d->o) s.deferred[atoi(kv.first.c_str())] = {(int)kv.second.num("req"), (int)kv.second.num("done")};
+    if (const Json* t = j.get("todo")) for (auto& e : t->a) s.todo.push_back(e.s);
+    *out = s;
+    return true;
+}
+
+// ---------------------------------------------------------------- flags
+unsigned* Word(int kind) {
+    if (kind >= 0 && kind < 8) return &g_flags.global[kind];
+    if (kind >= 8 && kind < 24) return &g_flags.mission[kind - 8];   // 16..23 = mission [8..15] (radio bits etc.)
+    return &g_flags.other[kind];
+}
+unsigned Bit(int no) { return 0x80000000u >> (no & 31); }
+bool Test(const FlagRef& f) { return (*Word(f.kind) & Bit(f.no)) != 0; }
+void FlagOp(const FlagRef& f, const char* who) {
+    unsigned* w = Word(f.kind);
+    unsigned old = *w;
+    if (f.ctrl == 0) *w &= ~Bit(f.no);
+    else if (f.ctrl == 1) *w |= Bit(f.no);
+    else *w ^= Bit(f.no);
+    Event("%s: flag kind %d no %d %s (word 0x%08X -> 0x%08X)", who, f.kind, f.no, f.ctrl == 0 ? "clear" : f.ctrl == 1 ? "set" : "toggle", old, *w);
+}
+// mission [7] bit 0x1 = KIND 15 NO 31
+bool ClearBit() { return (g_flags.mission[7] & 1u) != 0; }
+
+// ---------------------------------------------------------------- player
+u8* Me() {
+    u8* cam = (u8*)rb::CameraIfFresh();
+    u8* m = nullptr;
+    if (cam) Rd(cam + 0x200, &m);
+    return m;
+}
+bool MePos(u8* me, float p[3]) {
+    return me && Rd(me + 0x30, &p[0]) && Rd(me + 0x34, &p[1]) && Rd(me + 0x38, &p[2]);
+}
+int MeCategory(u8* me) { u8 c = 0; Rd(me + 0x1F, &c); return c; }
+
+bool Teleport(const float pos[3], bool hasAngle, float angleDeg) {
+    u8* me = Me();
+    if (!me) return false;
+    if (!WrVec(me + 0x30, pos)) return false;
+    DevTeleported(pos);
+    if (hasAngle && MeCategory(me) == 1) {   // facing: yaw-only quaternion (uCoord +0x40), same form spawn.cpp reads
+        float a = angleDeg * 3.14159265f / 180.f;
+        float q[4] = {0.f, sinf(a * 0.5f), 0.f, cosf(a * 0.5f)};
+        WrQuat(me + 0x40, q);
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------- units (sPlanetUnit move lines)
+template <class F> void EachUnit(F f) {
+    u8* su = Ptr(kPlanetUnit);
+    if (!su) return;
+    for (int line = 0; line < 48; line++) {
+        u8* u = nullptr;
+        Rd(su + 0x20 + line * 0x18 + 0xC, &u);
+        for (int n = 0; u && n < 8192; n++) {
+            f(u, line);
+            u8* next = nullptr;
+            if (!Rd(u + 0xC, &next)) break;
+            u = next;
+        }
+    }
+}
+bool Alive(u8* u) { DWORD fl = 0; return Rd(u + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2); }
+int UnitGroup(u8* u) {  // createFromRecord: group -> unit +0xCD1 (byte); uCharacter mEnemySetFlagNo +0x1160 (u16)
+    u8 g = 0xFF;
+    Rd(u + 0xCD1, &g);
+    return g;
+}
+
+// ---------------------------------------------------------------- LP2 group wake / delete
+bool LpSetBit(int off, int g) {
+    u8* pm = Ptr(kPlanetMain);
+    unsigned w = 0;
+    return pm && Rd(pm + off + (g >> 5) * 4, &w) && (w & Bit(g)) != 0;
+}
+bool GroupAct(int g, int ctrl, std::string* why) {
+    if (g < 0 || g > 127) { *why = "group out of 0..127"; return false; }
+    if (!Ptr(kPlanetMain)) { *why = "no sPlanetMain"; return false; }
+    __declspec(align(16)) u8 info[0x100] = {};
+    *(unsigned short*)(info + 0xD4) = (unsigned short)g;
+    *(short*)(info + 0xD6) = -1;
+    *(short*)(info + 0xD8) = -1;
+    *(short*)(info + 0xDA) = -1;
+    *(short*)(info + 0xDC) = (short)(ctrl ? 1 : 0);
+    if (!SafeGroupAction(info)) { *why = "LP2's group action 0x007D8F50 faulted (caught)"; return false; }
+    return true;
+}
+int RecreateGroup(int g) {  // CTRL 2 re-arm: the deleted units are gone, so create the group's records again
+    u8* gm = Ptr(kGameManager);
+    if (!gm) return 0;
+    unsigned oldGroup = 0;
+    Rd(gm + 0x2B0, &oldGroup);
+    int n = 0;
+    for (int i = 0; i < 8; i++) {
+        void* ctrl = nullptr;
+        Rd(gm + 0x68 + i * 4, &ctrl);
+        char r = 0;
+        if (ctrl && SafeSpawnGroup(ctrl, (unsigned)g, &r) && r) n++;
+    }
+    __try { *(unsigned*)(gm + 0x2B0) = oldGroup; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return n;
+}
+void ClearLpBits(int g) {
+    u8* pm = Ptr(kPlanetMain);
+    if (!pm) return;
+    SafeOrWord(pm + kEnemySetFlag + (g >> 5) * 4, Bit(g));
+    SafeOrWord(pm + kEnemyDeleteFlag + (g >> 5) * 4, Bit(g));
+}
+
+bool HardKill(u8* u) {  // vtable slot 12 = kill (state 3; its line deletes it), as dev\spawn.cpp SpawnKillNow
+    __try { ((void(__fastcall*)(u8*, void*))(*(void***)u)[12])(u, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool Broken(const std::string& cls) {
+    std::string k = "," + cls + ",";
+    for (auto& c : k) c = (char)tolower((u8)c);
+    return g_brokenBosses.find(k) != std::string::npos;
+}
+
+// floorY: the waking zone's floor (mPosY), where a stand-in is put down (LP1's s111 boss hangs 17 m above it)
+void Spawn(int g, const char* who, float floorY = NAN) {
+    if (g_spawned.count(g)) return;
+    std::string why;
+    if (g_rearm.count(g)) {
+        ClearLpBits(g);
+        int n = RecreateGroup(g);
+        g_rearm.erase(g);
+        g_deleted.erase(g);
+        Event("%s: group %d re-armed: created again by %d ObjSet control(s)", who, g, n);
+    }
+    // Bosses whose LP2 class crashes when woken (uAk40: never placed by LP2 itself; its Havok part update calls through
+    // a non-body pointer ~1 s after the wake, EIP 0 from sHavok::setBodyPosition 0x00808670; Forge 2026-11-02):
+    // remove the sleeping unit first, wake the rest of the group, and put an LP2 unit in its place as the boss.
+    std::vector<Boss*> standIns;
+    for (auto& b : g_st.bosses) {
+        if (b.group != g || !Broken(b.cls) || b.down) continue;
+        int n = 0;
+        std::vector<u8*> v;
+        EachUnit([&](u8* u, int) { DWORD t = 0; if (Rd(u + 0x1C, &t) && (t & 0xFFFFFF00) == b.id && UnitGroup(u) == g && Alive(u)) v.push_back(u); });
+        for (u8* u : v) if (HardKill(u)) n++;
+        Event("%s: boss %s is on the broken list ([LP1Test] MissionBrokenBosses): %d sleeping unit(s) removed before the wake", who, b.cls.c_str(), n);
+        standIns.push_back(&b);
+    }
+    bool already = LpSetBit(kEnemySetFlag, g);
+    if (!GroupAct(g, 0, &why)) { Event("%s: group %d wake FAILED: %s", who, g, why.c_str()); return; }
+    g_spawned.insert(g);
+    Event("%s: group %d %s", who, g, already ? "already awake in LP2 (bit set)" : "woken (LP2 group wake 0x007E1210)");
+    for (Boss* b : standIns) {
+        void *unit = nullptr, *ctrl = nullptr;
+        std::string what;
+        // where: the waking zone's floor point from the converter (stand_in_at), else the boss's spot at the zone floor
+        float at[3] = {b->pos[0], std::isnan(floorY) ? b->pos[1] : floorY + 100.f, b->pos[2]};
+        if (b->hasStandAt) { memcpy(at, b->standAt, 12); at[1] += 40.f; }
+        if (SpawnUnitNow(g_standIn.c_str(), at[0], at[1], at[2], 180.f, 0, &why, &unit, &ctrl, &what)) {
+            b->standIn = (u8*)unit;
+            b->standInCls = g_standIn;
+            Event("%s: stand-in boss for %s: %s", who, b->cls.c_str(), what.c_str());
+        } else {
+            Event("%s: stand-in boss for %s FAILED (%s): finish with door 'mission clear'", who, b->cls.c_str(), why.c_str());
+        }
+    }
+}
+void Despawn(int g, int ctrl, const char* who) {
+    std::string why;
+    bool already = LpSetBit(kEnemyDeleteFlag, g);
+    if (!already && !GroupAct(g, 1, &why)) { Event("%s: group %d delete FAILED: %s", who, g, why.c_str()); return; }
+    if (!already) Event("%s: group %d deleted (LP2 0x007D8EA0)%s", who, g, ctrl == 2 ? ", re-armed" : "");
+    g_deleted.insert(g);
+    if (ctrl == 2) { g_spawned.erase(g); g_rearm.insert(g); }
+}
+
+// ---------------------------------------------------------------- messages
+void Show(int kind, int no, const char* who) {
+    char key[24];
+    _snprintf_s(key, _TRUNCATE, "%d:%d", kind, no);
+    auto it = g_st.msgs.find(key);
+    if (it == g_st.msgs.end() || it->second.pages.empty()) { Event("%s: message %s (text not converted)", who, key); return; }
+    for (auto& p : it->second.pages) g_subs.push_back({p.text, it->second.speaker, p.seconds, key});
+    std::string first = it->second.pages[0].text;
+    for (auto& c : first) if (c == '\n') c = ' ';
+    Event("%s: radio %s \"%s\"", who, key, first.c_str());
+}
+void ZoneMessage(const Zone& z) {
+    // mission-specific deferral (LP1 FUN_00655D80): this message becomes a radio request instead
+    auto d = g_st.deferred.find(z.msgNo);
+    if (d != g_st.deferred.end()) {
+        unsigned& w = g_flags.mission[8];
+        if (!(w & Bit(d->second.second))) {
+            w |= Bit(d->second.first);
+            Event("%s: message %d deferred: radio request bit %d", z.Name().c_str(), z.msgNo, d->second.first);
+        }
+        return;
+    }
+    Show(z.msgKind, z.msgNo, z.Name().c_str());
+}
+bool RadioStep(const Radio& r, float dt) {  // LP1 radioMessage 0x009CDBB0
+    unsigned& w = g_flags.mission[8];
+    if ((w & Bit(r.done)) || !(w & Bit(r.req))) return false;
+    int doneBit = r.done, msg = r.msg;
+    if (r.delay > 0.f) {
+        if (!g_radioPend.msg) { g_radioPend.msg = r.msg; g_radioPend.done = r.done; g_radioPend.timer = r.delay; return false; }
+        if (g_radioPend.timer > 0.f) {
+            if (g_radioPend.msg == r.msg) { g_radioPend.timer -= dt * 30.f; return false; }
+            doneBit = g_radioPend.done; msg = g_radioPend.msg;   // another one waited: it goes first
+            g_radioPend.msg = r.msg; g_radioPend.done = r.done; g_radioPend.timer = r.delay;
+        } else {
+            g_radioPend.msg = 0; g_radioPend.done = 0; g_radioPend.timer = 0;
+        }
+    }
+    w |= Bit(doneBit);
+    Show(33, msg, "radio list");
+    return true;
+}
+
+// ---------------------------------------------------------------- checkpoints
+void SetCheckpoint(const float pos[3], float angle, const std::string& from) {
+    g_cp.valid = true;
+    g_cp.stage = g_st.name;
+    memcpy(g_cp.pos, pos, 12);
+    g_cp.angle = angle;
+    g_cp.flags = g_flags;
+    g_cp.from = from;
+    Event("checkpoint %s at %.0f %.0f %.0f (%.0f deg), flags saved", from.c_str(), pos[0], pos[1], pos[2], angle);
+}
+
+// ---------------------------------------------------------------- zones
+bool InQuad(const Zone& z, const float p[3]) {
+    if (p[1] < z.posY || p[1] > z.posY + z.height) return false;
+    bool in = false;
+    for (int i = 0, j = 3; i < 4; j = i++) {
+        float xi = z.pts[i][0], zi = z.pts[i][2], xj = z.pts[j][0], zj = z.pts[j][2];
+        if (((zi > p[2]) != (zj > p[2])) && (p[0] < (xj - xi) * (p[2] - zi) / (zj - zi) + xi)) in = !in;
+    }
+    return in;
+}
+bool Inside(const Zone& z, const float p[3]) {
+    if (z.shape == 2) {
+        float dx = p[0] - z.pts[0][0], dy = p[1] - z.pts[0][1], dz = p[2] - z.pts[0][2];
+        return dx * dx + dy * dy + dz * dz <= z.radius * z.radius;
+    }
+    return InQuad(z, p);
+}
+bool ChecksPass(Zone& z, u8* me) {
+    if ((z.check & 4) && Test(z.f1) != (z.f1.ctrl == 1)) return false;
+    if ((z.check & 8) && Test(z.f2) != (z.f2.ctrl == 1)) return false;
+    if ((z.check & 0x10) && MeCategory(me) != 2) return false;
+    if (z.check & 2) {  // the action button: not read yet; the door's "mission fire" stands in
+        if (!z.warnedButton) { z.warnedButton = true; Event("%s: needs the action button (not read yet): door 'mission fire %s'", z.Name().c_str(), z.Name().c_str()); }
+        return false;
+    }
+    return true;
+}
+
+// returns false when the zone list must stop for this frame (an area jump)
+bool Execute(Zone& z, const char* how) {
+    z.fires++;
+    if (z.src == 's' && !(z.success & 0x40) && (!how || !*how)) {   // a spawn zone whose groups are all done: say nothing
+        bool change = false;
+        for (int g : z.groups) change |= z.objCtrl == 0 ? !g_spawned.count(g) : !g_deleted.count(g);
+        if (!change) return true;
+    }
+    std::string n = z.Name() + (how && *how ? std::string(" (") + how + ")" : "");
+    Event("zone %s fired: SUCCESS 0x%X", n.c_str(), z.success);
+    const char* who = n.c_str();
+    int S = z.success;
+    if (S & 0x40) FlagOp(z.op, who);
+    if (z.src == 's') {   // AreaSet zone: flag op, then the ObjSet groups
+        if (S & 0x80) for (int g : z.groups) { if (z.objCtrl == 0) Spawn(g, who, z.posY); else Despawn(g, z.objCtrl, who); }
+        return true;
+    }
+    if (S & 0x100) Event("%s: filter frames %d / %d (visual, not applied yet)", who, z.filter[0], z.filter[1]);
+    if (S & 0x200) SetCheckpoint(z.contPos, z.contAngle, z.Name());
+    if (S & 0x2) {
+        g_jump.active = true;
+        g_jump.stage = z.jumpStage;
+        memcpy(g_jump.pos, z.jumpPos, 12);
+        g_jump.angle = z.jumpAngle;
+        g_jump.hasPos = true;
+        g_jump.at = Now();
+        g_jump.why = z.Name();
+        std::string why;
+        int code = z.jumpCode ? z.jumpCode : (int)strtol(z.jumpStage.c_str() + 1, nullptr, 16);
+        int dec = (code >> 8) * 100 + ((code >> 4) & 0xF) * 10 + (code & 0xF);  // 0x111 -> 111 (WarpToLp1 takes the name's digits)
+        if (WarpToLp1(dec, &why)) Event("%s: stage jump to %s at %.0f %.0f %.0f (%.0f deg): warp requested", who, z.jumpStage.c_str(), z.jumpPos[0], z.jumpPos[1], z.jumpPos[2], z.jumpAngle);
+        else { Event("%s: stage jump to %s FAILED: %s", who, z.jumpStage.c_str(), why.c_str()); g_jump.active = false; }
+        return false;
+    }
+    if (S & 0x8) Event("%s: real-time event %d (kind %d) not run (stub)", who, z.eventNo, z.eventNo >> 8);
+    if (S & 0x10) Event("%s: puppet demo %d not played", who, z.puppet);
+    if (S & 0x1) ZoneMessage(z);
+    if (S & 0x4) Event("%s: preload s%03x (nothing to do: Warp loads in 1-2 s)", who, z.preload);
+    if (S & 0x400) Event("%s: stage special not done (boss arena code)", who);
+    if (S & 0x80) for (int g : z.groups) { if (z.objCtrl == 0) Spawn(g, who, z.posY); else Despawn(g, z.objCtrl, who); }
+    // fire once: continue-point and message zones (LP1 0x00656630 / 0x006566C0); message zones with CHECK 2 repeat
+    if ((S & 0x200) || ((S & 0x1) && !(z.check & 2))) z.fired = true;
+    return true;
+}
+
+void CheckZones(std::vector<Zone>& list, u8* me, const float p[3], bool* stop) {
+    for (auto& z : list) {
+        if (*stop) return;
+        bool in = Inside(z, p);
+        if (in != z.inside) z.inside = in;
+        bool pass = in && !z.fired && ChecksPass(z, me);
+        if (pass && !z.passed) {
+            z.passed = true;
+            if (!Execute(z, "")) { *stop = true; return; }
+        } else if (!pass) {
+            z.passed = false;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- bosses
+void WatchBosses(double now) {
+    for (auto& b : g_st.bosses) {
+        if (b.down || !g_spawned.count(b.group)) continue;
+        int alive = 0;
+        if (b.standIn) EachUnit([&](u8* u, int) { if (u == b.standIn && Alive(u)) alive++; });
+        else if (Broken(b.cls)) continue;   // stand-in failed: nothing to watch (door 'mission clear')
+        else EachUnit([&](u8* u, int) {
+            DWORD t = 0;
+            if (Rd(u + 0x1C, &t) && (t & 0xFFFFFF00) == b.id && UnitGroup(u) == b.group && Alive(u)) alive++;
+        });
+        if (alive && !b.seenAlive) Event("boss %s (group %d): %d alive", b.cls.c_str(), b.group, alive);
+        b.alive = alive;
+        if (alive) { b.seenAlive = true; b.goneSince = 0; continue; }
+        if (!b.seenAlive) continue;
+        if (!b.goneSince) b.goneSince = now;
+        if (now - b.goneSince > 1.0) {
+            b.down = true;
+            Event("boss %s (group %d) is down: mission [7] bit 0x1 (requestMissionClear)", b.cls.c_str(), b.group);
+            g_flags.mission[7] |= 1u;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- stage load
+void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
+    // the same stage loaded again without our jump: LP2's own retry (Battle Gauge on: gauge 0 -> mission failed ->
+    // retry), a pause-menu restart or a warp reload -> LP1 style: back to the checkpoint with its flag snapshot
+    bool retry = g_loaded && stage == g_stageName && !(g_jump.active && g_jump.stage == stage) && g_cp.valid && g_cp.stage == stage;
+    if (retry) {
+        g_flags = g_cp.flags;
+        g_jump.active = true;
+        g_jump.stage = stage;
+        memcpy(g_jump.pos, g_cp.pos, 12);
+        g_jump.angle = g_cp.angle;
+        g_jump.why = "reload of " + stage + " (retry): checkpoint " + g_cp.from;
+        Event("%s reloaded without a jump: back to checkpoint %s, flags restored", stage.c_str(), g_cp.from.c_str());
+    }
+    g_gaugeHold = 0;   // Battle Gauge off: take the held value again in this stage
+    if (g_jump.active && g_jump.stage == stage && g_jump.why.find("restart") != std::string::npos) retry = true;
+    if (retry) {   // LP2's own retry refills the gauge; ours must too, or gauge 0 fails the mission again at once
+        u8* im = Ptr(kInfoManager);
+        int gauge = 0;
+        if (im && Rd(im + kBattleGauge, &gauge) && gauge <= 0 && g_gaugeStart > 0) {
+            SafeWriteInt(im + kBattleGauge, g_gaugeStart);
+            Event("battle gauge was %d: refilled to %d for the restart", gauge, g_gaugeStart);
+        }
+    }
+    g_stageName = stage;
+    g_loadExits = exits;
+    g_loaded = false;
+    StageData s;
+    std::string why;
+    if (stage.empty()) return;
+    if (!LoadStage(stage, &s, &why)) { Event("%s", why.c_str()); return; }
+    bool arriving = g_jump.active && g_jump.stage == stage;   // a stage jump or a checkpoint restart carries the flags
+    if (s.mission != g_missionNo || (s.firstOfMission && !arriving)) {
+        g_missionNo = s.mission;
+        for (auto& w : g_flags.mission) w = 0;
+        g_flags.other.clear();
+        g_radioPend = {};
+        g_cleared = g_panel = false;
+        g_cp = Checkpoint();
+        Event("mission %d (%s) started in %s", s.mission, s.missionName.c_str(), stage.c_str());
+        u8* im = Ptr(kInfoManager);
+        int gauge = 0;
+        g_gaugeStart = (im && Rd(im + kBattleGauge, &gauge) && gauge > 0) ? gauge : 2500;
+    }
+    g_st = s;
+    g_loaded = true;
+    g_loadedAt = now;
+    g_spawned.clear();
+    g_deleted.clear();
+    g_rearm.clear();
+    g_spawned.insert(0);   // LP2 wakes group 0 when the ObjSet loads (0x008798F0); LP1's start groups = group 0
+    g_dead = false;
+    g_lastMe = nullptr;
+    g_prefixUsed = g_prefixStage == stage;
+    Event("stage %s loaded: %zu trigger zones, %zu spawn zones, %zu bosses, %zu messages; AreaSet %s", stage.c_str(), g_st.hit.size(),
+          g_st.set.size(), g_st.bosses.size(), g_st.msgs.size(), g_prefixUsed ? "ours (LP2's inert)" : "LP2's ALSO ACTIVE (mission table not in front: warp reload)");
+    for (auto& t : g_st.todo) Event("  not done here: %s", t.c_str());
+    // where you stand: the jump target, else LP1's stage start
+    if (g_jump.active && g_jump.stage == stage) {
+        memcpy(g_tpPos, g_jump.pos, 12);
+        g_tpAngle = g_jump.angle;
+        g_tpHasAngle = true;
+        g_teleportAt = now + 0.5;
+        g_settleTries = 0;
+        SetCheckpoint(g_jump.pos, g_jump.angle, "arrival from " + g_jump.why);
+        g_jump.active = false;
+    } else if (g_st.hasStart && (!g_cp.valid || g_cp.stage != stage)) {
+        SetCheckpoint(g_st.start, 0.f, "stage start");
+    }
+}
+
+void EnterClear(double now) {
+    g_cleared = true;
+    g_clearedAt = now;
+    if (g_st.lastOfMission) {
+        char b[256];
+        if (!g_st.nextStage.empty())
+            _snprintf_s(b, _TRUNCATE, "MISSION %d COMPLETE|Enter: on to %s (%s)    Backspace: stay here", g_st.mission,
+                        g_st.nextMission.c_str(), g_st.nextStage.c_str());
+        else _snprintf_s(b, _TRUNCATE, "MISSION %d COMPLETE|Backspace: close", g_st.mission);
+        g_panelText = b;
+        g_panel = true;
+        Event("MISSION %d COMPLETE (%s)", g_st.mission, g_st.missionName.c_str());
+    } else {
+        Event("mission part done in %s (mission [7] bit 0x1); LP1 advances the flow here", g_st.name.c_str());
+    }
+}
+
+}  // namespace
+
+// ================================================================ API
+void Lp1MissionInstall() {
+    std::lock_guard<std::mutex> l(g_lock);
+    InitOnce();
+    Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);
+}
+
+bool Lp1MissionGauge() { std::lock_guard<std::mutex> l(g_lock); InitOnce(); return g_gaugeOn; }
+void Lp1MissionSetGauge(bool on) {   // [Rules] BattleGauge, live (door "mission gauge on|off")
+    std::lock_guard<std::mutex> l(g_lock);
+    InitOnce();
+    g_gaugeOn = on;
+    g_gaugeHold = 0;
+    Event("battle gauge %s", on ? "ON (LP2 rules: deaths cost points, 0 = mission failed)" : "OFF (held)");
+}
+bool Lp1MissionOn() { std::lock_guard<std::mutex> l(g_lock); InitOnce(); return g_on; }
+void Lp1MissionSetOn(bool on) {
+    std::lock_guard<std::mutex> l(g_lock);
+    InitOnce();
+    g_on = on;
+    g_loadExits = ~0u;   // re-read the stage on the next frame
+    Log("lp1 mission: switched %s (the mission AreaSet table applies from the next warp)", on ? "on" : "off");
+}
+
+std::string Lp1MissionPrefix(const std::string& tables) {
+    std::lock_guard<std::mutex> l(g_lock);
+    InitOnce();
+    std::string st = StageFromTables(tables);
+    g_prefixStage.clear();
+    if (!g_on || st.empty()) return "";
+    std::string rel = "lpc\\redirect_mission_" + st + ".txt";
+    if (GetFileAttributesW((g_gameDir + L"\\nativePC\\" + Wide(rel)).c_str()) == INVALID_FILE_ATTRIBUTES) {
+        Log("lp1 mission: no %s (run lp1_mission.py %s): LP2's AreaSet stays active", rel.c_str(), st.c_str());
+        return "";
+    }
+    g_prefixStage = st;
+    Log("lp1 mission: %s goes in front of the %s tables", rel.c_str(), st.c_str());
+    return rel;
+}
+
+void Lp1MissionFrame() {
+    double now = Now();
+    std::lock_guard<std::mutex> l(g_lock);
+    InitOnce();
+    float dt = g_lastFrame ? (float)(now - g_lastFrame) : 0.f;
+    if (dt > 0.1f) dt = 0.1f;
+    g_lastFrame = now;
+    // subtitles run on wall time while the game updates
+    if (g_curUntil && now >= g_curUntil) { g_cur = Subtitle(); g_curUntil = 0; }
+    if (!g_curUntil && !g_subs.empty()) { g_cur = g_subs.front(); g_subs.pop_front(); g_curUntil = now + g_cur.seconds; }
+    if (!g_on) return;
+    if (strcmp(CurrentScene(), "aArea_1_08") != 0) return;
+    std::string ws;
+    if (WarpStatus(&ws) == WarpState::Loading) return;
+    u8* me = Me();
+    if (!me) return;
+    std::string stage = StageFromTables(Lp1CurrentTable());
+    unsigned exits = AreaExitCount();
+    if (stage != g_stageName || exits != g_loadExits) OnStageLoaded(stage, exits, now);
+    if (!g_loaded) return;
+    float p[3];
+    if (!MePos(me, p)) return;
+
+    // death -> respawn at the last continue point (LP2 respawns you at its start / data post; we move you after)
+    if (MeCategory(me) == 1) {
+        float life = 1.f;
+        if (SafeLife(me, &life)) {
+            if (!g_dead && life <= 0.f) { g_dead = true; g_deaths++; Event("you died at %.0f %.0f %.0f", p[0], p[1], p[2]); }
+            else if (g_dead && life > 0.f) {
+                g_dead = false;
+                g_respawns++;
+                if (g_autoRespawnTp && g_cp.valid && g_cp.stage == g_st.name) {
+                    memcpy(g_tpPos, g_cp.pos, 12);
+                    g_tpAngle = g_cp.angle;
+                    g_tpHasAngle = true;
+                    g_teleportAt = now + 2.0;
+                    g_settleTries = 0;
+                    Event("respawned (LP2) at %.0f %.0f %.0f: moving you to checkpoint %s in 2 s", p[0], p[1], p[2], g_cp.from.c_str());
+                } else Event("respawned (LP2) at %.0f %.0f %.0f", p[0], p[1], p[2]);
+            }
+        }
+    }
+    g_lastMe = me;
+    if (g_teleportAt && now >= g_teleportAt) {
+        g_teleportAt = 0;
+        if (Teleport(g_tpPos, g_tpHasAngle, g_tpAngle)) {
+            Event("teleported to %.0f %.0f %.0f", g_tpPos[0], g_tpPos[1], g_tpPos[2]);
+            MePos(me, p);
+            g_settleAt = now + 1.5;
+        }
+        return;   // zones from the next frame, at the new place
+    }
+    if (g_settleAt && now >= g_settleAt) {   // LP2's respawn drop can carry you off a ledge: put you back (twice at most)
+        g_settleAt = 0;
+        float dx = p[0] - g_tpPos[0], dy = p[1] - g_tpPos[1], dz = p[2] - g_tpPos[2];
+        if ((dx * dx + dz * dz > 300.f * 300.f || fabsf(dy) > 250.f) && g_settleTries++ < 2) {
+            Event("you moved %.0f cm from the checkpoint after the teleport: again", sqrtf(dx * dx + dy * dy + dz * dz));
+            g_teleportAt = now + 0.5;
+        }
+    }
+    if (!g_gaugeOn) {   // Battle Gauge off: LP1-style deaths, the gauge never drops (nor reaches 0 = mission failed)
+        u8* im = Ptr(kInfoManager);
+        int gauge = 0;
+        if (im && Rd(im + kBattleGauge, &gauge)) {
+            if (!g_gaugeHold) { g_gaugeHold = gauge < 1500 ? 1500 : gauge; Event("battle gauge off ([Rules] BattleGauge=0): held at %d", g_gaugeHold); }
+            if (gauge < g_gaugeHold) {
+                SafeWriteInt(im + kBattleGauge, g_gaugeHold);
+                g_gaugeHolds++;
+                Event("battle gauge %d -> %d (held: gauge off)", gauge, g_gaugeHold);
+            }
+        }
+    }
+    if (g_dead || g_jump.active || g_panel) return;
+    if (now - g_loadedAt < 0.5) return;
+
+    bool stop = false;
+    CheckZones(g_st.hit, me, p, &stop);
+    if (!stop) CheckZones(g_st.set, me, p, &stop);
+    if (stop) return;
+    for (auto& r : g_st.radio) if (RadioStep(r, dt)) break;
+    WatchBosses(now);
+    if (ClearBit() && !g_cleared) EnterClear(now);
+}
+
+// ---------------------------------------------------------------- door
+static Json Words(const unsigned* w, int n) {
+    Json a = Json::Array();
+    for (int i = 0; i < n; i++) { char b[16]; _snprintf_s(b, _TRUNCATE, "0x%08X", w[i]); a.push(Json(b)); }
+    return a;
+}
+static Json ZoneJson(const Zone& z) {
+    Json e = Json::Object();
+    e["zone"] = z.Name();
+    char b[16];
+    _snprintf_s(b, _TRUNCATE, "0x%X", z.success); e["success"] = b;
+    _snprintf_s(b, _TRUNCATE, "0x%X", z.check); e["check"] = b;
+    Json c = Json::Array();
+    for (int i = 0; i < 3; i++) c.push(Json((double)z.centre[i]));
+    e["centre"] = c;
+    e["inside"] = z.inside;
+    e["fired"] = z.fired;
+    e["fires"] = z.fires;
+    if (z.msgNo >= 0) { _snprintf_s(b, _TRUNCATE, "%d:%d", z.msgKind, z.msgNo); e["msg"] = b; }
+    if (z.hasJump) e["jump"] = z.jumpStage;
+    if (z.hasCont) e["continue"] = true;
+    if (!z.groups.empty()) {
+        Json g = Json::Array();
+        for (int x : z.groups) g.push(Json(x));
+        e["groups"] = g;
+        e["objctrl"] = z.objCtrl;
+    }
+    if (z.hasOp) { _snprintf_s(b, _TRUNCATE, "%d/%d/%d", z.op.ctrl, z.op.kind, z.op.no); e["flagop"] = b; }
+    if (z.check & 0xC) e["gated"] = true;
+    return e;
+}
+
+Json Lp1MissionJson(const std::string& what) {
+    std::lock_guard<std::mutex> l(g_lock);
+    InitOnce();
+    Json j = Json::Object();
+    j["ok"] = true;
+    j["on"] = g_on;
+    if (what == "flags") {
+        j["global"] = Words(g_flags.global, 8);
+        j["mission"] = Words(g_flags.mission, 16);
+        Json o = Json::Object();
+        for (auto& kv : g_flags.other) { char k[8], v[16]; _snprintf_s(k, _TRUNCATE, "%d", kv.first); _snprintf_s(v, _TRUNCATE, "0x%08X", kv.second); o[k] = v; }
+        j["other"] = o;
+        j["clear_bit"] = ClearBit();
+        return j;
+    }
+    if (what == "zones") {
+        Json a = Json::Array();
+        for (auto& z : g_st.hit) a.push(ZoneJson(z));
+        for (auto& z : g_st.set) a.push(ZoneJson(z));
+        j["stage"] = g_st.name;
+        j["zones"] = a;
+        return j;
+    }
+    j["stage"] = g_loaded ? g_st.name : std::string("(none)");
+    j["mission"] = g_missionNo;
+    j["mission_name"] = g_st.missionName;
+    j["areaset"] = g_prefixUsed ? "ours (LP2's inert)" : "LP2's (mission table not in front)";
+    j["cleared"] = g_cleared;
+    j["panel"] = g_panel;
+    Json sp = Json::Array();
+    for (int g : g_spawned) sp.push(Json(g));
+    j["groups_awake"] = sp;
+    Json dl = Json::Array();
+    for (int g : g_deleted) dl.push(Json(g));
+    j["groups_deleted"] = dl;
+    Json cp = Json::Object();
+    cp["valid"] = g_cp.valid;
+    if (g_cp.valid) {
+        cp["stage"] = g_cp.stage;
+        cp["from"] = g_cp.from;
+        Json p = Json::Array();
+        for (int i = 0; i < 3; i++) p.push(Json((double)g_cp.pos[i]));
+        cp["pos"] = p;
+        cp["angle"] = (double)g_cp.angle;
+    }
+    j["checkpoint"] = cp;
+    Json bs = Json::Array();
+    for (auto& b : g_st.bosses) {
+        Json e = Json::Object();
+        e["class"] = b.cls; e["group"] = b.group; e["awake"] = g_spawned.count(b.group) != 0;
+        e["seen_alive"] = b.seenAlive; e["alive"] = b.alive; e["down"] = b.down;
+        if (b.standIn) {
+            e["stand_in"] = b.standInCls;
+            float p[3] = {}, life = -1.f;
+            if (Rd(b.standIn + 0x30, &p[0]) && Rd(b.standIn + 0x34, &p[1]) && Rd(b.standIn + 0x38, &p[2])) {
+                Json pj = Json::Array();
+                for (int i = 0; i < 3; i++) pj.push(Json((double)p[i]));
+                e["stand_in_pos"] = pj;
+            }
+            if (!b.down && SafeLife(b.standIn, &life)) e["stand_in_life"] = (double)life;
+        }
+        bs.push(e);
+    }
+    j["bosses"] = bs;
+    // live units per group the zones name (sPlanetUnit lines, unit +0xCD1): count + up to 3 positions / state bytes
+    std::set<int> gs = g_spawned;
+    for (auto& z : g_st.set) for (int g : z.groups) gs.insert(g);
+    for (auto& z : g_st.hit) for (int g : z.groups) gs.insert(g);
+    Json gu = Json::Object();
+    std::map<int, Json> per;
+    std::map<int, int> cnt;
+    EachUnit([&](u8* u, int line) {
+        int g = UnitGroup(u);
+        if (!gs.count(g) || !Alive(u)) return;
+        if (cnt[g]++ >= 3) return;
+        float p[3] = {};
+        Rd(u + 0x30, &p[0]); Rd(u + 0x34, &p[1]); Rd(u + 0x38, &p[2]);
+        DWORD t = 0, fl = 0;
+        Rd(u + 0x1C, &t); Rd(u + 4, &fl);
+        char b[96];
+        _snprintf_s(b, _TRUNCATE, "%08X line %d st %X at %.0f %.0f %.0f", t, line, fl & 0xFF, p[0], p[1], p[2]);
+        per[g].push(Json(b));
+    });
+    for (int g : gs) {
+        char k[8];
+        _snprintf_s(k, _TRUNCATE, "%d", g);
+        Json e = Json::Object();
+        e["alive"] = cnt[g];
+        e["sample"] = per[g].type == Json::Arr ? per[g] : Json::Array();
+        gu[k] = e;
+    }
+    j["group_units"] = gu;
+    j["battle_gauge"] = g_gaugeOn ? "on (LP2 rules)" : "off (held)";
+    {
+        u8* im = Ptr(kInfoManager);
+        int gauge = 0;
+        if (im && Rd(im + kBattleGauge, &gauge)) j["battle_gauge_value"] = gauge;
+        j["battle_gauge_holds"] = g_gaugeHolds;
+    }
+    j["deaths"] = g_deaths;
+    j["respawns"] = g_respawns;
+    j["dead"] = g_dead;
+    j["jump_pending"] = g_jump.active ? g_jump.stage : std::string();
+    j["subtitle"] = g_curUntil ? g_cur.text : std::string();
+    j["subtitle_key"] = g_curUntil ? g_cur.key : std::string();
+    j["queued_subtitles"] = (int)g_subs.size();
+    char b[16];
+    _snprintf_s(b, _TRUNCATE, "0x%08X", g_flags.mission[8]);
+    j["radio_bits"] = b;
+    j["radio_pending"] = g_radioPend.msg;
+    Json ev = Json::Array();
+    for (auto& e : g_events) ev.push(Json(e));
+    j["events"] = ev;
+    return j;
+}
+
+bool Lp1MissionFireNow(const std::string& zone, std::string* what, std::string* why) {
+    std::lock_guard<std::mutex> l(g_lock);
+    if (!g_loaded) { *why = "no mission stage loaded"; return false; }
+    if (zone.size() < 2 || (zone[0] != 'h' && zone[0] != 's')) { *why = "zone name: h<index> (trigger zone) or s<index> (spawn zone); door 'mission zones'"; return false; }
+    int idx = atoi(zone.c_str() + 1);
+    auto& list = zone[0] == 'h' ? g_st.hit : g_st.set;
+    for (auto& z : list)
+        if (z.index == idx) {
+            Execute(z, "door");
+            *what = z.Name() + " fired (SUCCESS 0x" + [&] { char b[16]; _snprintf_s(b, _TRUNCATE, "%X", z.success); return std::string(b); }() + "): " + g_lastEvent;
+            return true;
+        }
+    *why = "no zone " + zone + " in " + g_st.name;
+    return false;
+}
+
+bool Lp1MissionFlagNow(int kind, int no, int ctrl, unsigned* oldWord, unsigned* newWord, std::string* why) {
+    std::lock_guard<std::mutex> l(g_lock);
+    if (no < 0 || no > 31 || ctrl < 0 || ctrl > 2) { *why = "flag <kind> <no 0..31> <0 clear|1 set|2 toggle>"; return false; }
+    *oldWord = *Word(kind);
+    FlagRef f; f.kind = kind; f.no = no; f.ctrl = ctrl;
+    FlagOp(f, "door");
+    *newWord = *Word(kind);
+    return true;
+}
+
+bool Lp1MissionWordNow(int kind, unsigned value, unsigned* oldWord, std::string* why) {
+    std::lock_guard<std::mutex> l(g_lock);
+    (void)why;
+    *oldWord = *Word(kind);
+    *Word(kind) = value;
+    Event("door: flag word kind %d = 0x%08X (was 0x%08X)", kind, value, *oldWord);
+    return true;
+}
+
+bool Lp1MissionReloadNow(std::string* what, std::string* why) {
+    std::lock_guard<std::mutex> l(g_lock);
+    if (g_stageName.empty()) { *why = "no LP1 stage"; return false; }
+    StageData s;
+    if (!LoadStage(g_stageName, &s, why)) return false;
+    // keep the zones' runtime state by name
+    auto keep = [](std::vector<Zone>& nw, const std::vector<Zone>& old) {
+        for (auto& z : nw) for (auto& o : old) if (o.index == z.index) { z.fired = o.fired; z.fires = o.fires; z.passed = o.passed; z.inside = o.inside; }
+    };
+    keep(s.hit, g_st.hit);
+    keep(s.set, g_st.set);
+    for (auto& b : s.bosses) for (auto& o : g_st.bosses) if (o.group == b.group && o.id == b.id) b = o;
+    g_st = s;
+    g_loaded = true;
+    *what = "reloaded lpc\\" + g_stageName + "\\mission.json (flags and zone state kept)";
+    Event("%s", what->c_str());
+    return true;
+}
+
+bool Lp1MissionDieNow(std::string* why) {
+    u8* me = Me();
+    if (!me) { *why = "not in gameplay"; return false; }
+    if (MeCategory(me) != 1) { *why = "only on foot (the followed unit is not a human)"; return false; }
+    if (!SafeSetLife(me, 0.f)) { *why = "setter faulted (caught)"; return false; }
+    float life = 1.f;
+    SafeLife(me, &life);
+    if (life > 0.f) { *why = "life is still above 0 (god mode on? door 'cheat god off')"; return false; }
+    Log("lp1 mission: door: your life set to 0");
+    return true;
+}
+
+// Warp is called OUTSIDE g_lock here (these can run on the Present / pipe thread, and Warp's game-thread tick calls
+// Lp1MissionPrefix while it holds Warp's lock: same lock order everywhere = no deadlock).
+static int StageDec(const std::string& stage) {  // "s111" -> 111 (WarpToLp1 takes the name's digits)
+    int code = (int)strtol(stage.c_str() + 1, nullptr, 16);
+    return (code >> 8) * 100 + ((code >> 4) & 0xF) * 10 + (code & 0xF);
+}
+
+// test kills: every live unit of a group (or the bosses' groups, g = -1) gets life 0 through the game's setter (a real
+// death: the setter calls the unit's vfunc +0x230); hard = vtable slot 12 kill instead (state 3, no death sequence)
+static bool SafeKill12(u8* u) {
+    __try { ((void(__fastcall*)(u8*, void*))(*(void***)u)[12])(u, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool Lp1MissionKillGroupNow(int g, bool hard, std::string* what, std::string* why) {
+    std::lock_guard<std::mutex> l(g_lock);
+    std::set<int> groups;
+    if (g >= 0) groups.insert(g);
+    else for (auto& b : g_st.bosses) groups.insert(b.group);
+    if (groups.empty()) { *why = "no boss in this stage"; return false; }
+    u8* me = Me();
+    int n = 0, failed = 0;
+    std::vector<u8*> victims;
+    std::set<u8*> standIns;
+    if (g < 0) for (auto& b : g_st.bosses) if (b.standIn) standIns.insert(b.standIn);
+    EachUnit([&](u8* u, int line) {
+        if (standIns.count(u) && Alive(u)) { victims.push_back(u); return; }
+        if (u == me || line == 13 || !groups.count(UnitGroup(u)) || !Alive(u)) return;
+        u8 cat = 0;
+        Rd(u + 0x1F, &cat);
+        if (cat < 1 || cat > 3) return;   // humans, VS, Akrid only
+        victims.push_back(u);
+    });
+    for (u8* u : victims) {
+        bool ok = hard ? SafeKill12(u) : SafeSetLife(u, 0.f);
+        if (ok) n++; else failed++;
+    }
+    char b[128];
+    _snprintf_s(b, _TRUNCATE, "%d unit(s) of group(s)%s %s%s", n, [&] { std::string s; for (int x : groups) s += " " + std::to_string(x); return s; }().c_str(),
+                hard ? "killed (slot 12)" : "life 0", failed ? " (some faulted)" : "");
+    *what = b;
+    Event("door: %s", b);
+    return n > 0;
+}
+
+bool Lp1MissionRestartNow(std::string* why) {
+    std::string stage;
+    Checkpoint cp;
+    {
+        std::lock_guard<std::mutex> l(g_lock);
+        if (!g_cp.valid) { *why = "no checkpoint yet"; return false; }
+        cp = g_cp;
+        u8* im = Ptr(kInfoManager);   // an empty Battle Gauge would fail the reloaded area at once: refill it first
+        int gauge = 0;
+        if (im && Rd(im + kBattleGauge, &gauge) && gauge <= 0 && g_gaugeStart > 0) {
+            SafeWriteInt(im + kBattleGauge, g_gaugeStart);
+            Event("battle gauge was %d: refilled to %d for the restart", gauge, g_gaugeStart);
+        }
+    }
+    if (!WarpToLp1(StageDec(cp.stage), why)) return false;
+    std::lock_guard<std::mutex> l(g_lock);
+    g_flags = cp.flags;
+    g_cleared = g_panel = false;
+    g_jump.active = true;
+    g_jump.stage = cp.stage;
+    memcpy(g_jump.pos, cp.pos, 12);
+    g_jump.angle = cp.angle;
+    g_jump.hasPos = true;
+    g_jump.at = Now();
+    g_jump.why = "restart from " + cp.from;
+    g_loadExits = ~0u;   // the same stage reloads: treat it as a fresh load
+    Event("restart from checkpoint %s (%s): flags restored, reloading", cp.from.c_str(), cp.stage.c_str());
+    return true;
+}
+
+bool Lp1MissionNextNow(std::string* why) {
+    std::string next, mission;
+    {
+        std::lock_guard<std::mutex> l(g_lock);
+        if (!g_cleared) { *why = "the mission isn't cleared"; return false; }
+        if (g_st.nextStage.empty()) { *why = "no next mission"; return false; }
+        next = g_st.nextStage;
+        mission = g_st.nextMission;
+    }
+    if (!WarpToLp1(StageDec(next), why)) return false;
+    std::lock_guard<std::mutex> l(g_lock);
+    g_panel = false;
+    Event("on to %s (%s)", mission.c_str(), next.c_str());
+    return true;
+}
+
+void Lp1MissionClosePanel() {
+    std::lock_guard<std::mutex> l(g_lock);
+    if (g_panel) Event("clear panel closed (staying in %s)", g_st.name.c_str());
+    g_panel = false;
+}
+
+bool Lp1MissionSayNow(int kind, int no, std::string* why) {
+    std::lock_guard<std::mutex> l(g_lock);
+    char key[24];
+    _snprintf_s(key, _TRUNCATE, "%d:%d", kind, no);
+    if (!g_st.msgs.count(key)) { *why = std::string("message ") + key + " is not in this stage's mission.json"; return false; }
+    Show(kind, no, "door");
+    return true;
+}
+
+// ================================================================ drawing (Present thread)
+static bool Focused() {
+    HWND w = GetForegroundWindow();
+    DWORD pid = 0;
+    if (w) GetWindowThreadProcessId(w, &pid);
+    return pid == GetCurrentProcessId();
+}
+
+bool Lp1MissionOverlayWanted() {
+    std::lock_guard<std::mutex> l(g_lock);
+    return g_on && (g_curUntil != 0 || g_panel);
+}
+
+void Lp1MissionDraw() {
+    std::string text, panel;
+    bool showPanel;
+    {
+        std::lock_guard<std::mutex> l(g_lock);
+        if (!g_on) return;
+        if (g_curUntil) text = g_cur.text;
+        showPanel = g_panel;
+        panel = g_panelText;
+    }
+    ImGuiIO& io = ImGui::GetIO();
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImFont* font = ImGui::GetFont();
+    float W = io.DisplaySize.x, H = io.DisplaySize.y;
+    float scale = H / 1080.f;
+    const ImU32 orange = IM_COL32(255, 122, 26, 255), ice = IM_COL32(232, 242, 250, 255), steel = IM_COL32(14, 18, 24, 200);
+    if (!text.empty()) {
+        ImFont* body = ui::GetFont(ui::Font::Body);
+        ImFont* small = ui::GetFont(ui::Font::Small);
+        float fs = body == font ? 26.f * scale : ui::FontSize(ui::Font::Body);
+        ImVec2 ts = body->CalcTextSizeA(fs, W * 0.6f, 0.f, text.c_str());
+        float pad = 14.f * scale, label = 18.f * scale;
+        float bw = (ts.x > 360.f * scale ? ts.x : 360.f * scale) + pad * 2, bh = ts.y + pad * 2 + label + 4.f * scale;
+        ImVec2 a(W * 0.5f - bw * 0.5f, H * 0.80f - bh * 0.5f), b(a.x + bw, a.y + bh);
+        dl->AddRectFilled(a, b, steel, 6.f * scale);
+        dl->AddRectFilled(a, ImVec2(a.x + 4.f * scale, b.y), orange, 2.f);
+        dl->AddText(small, label, ImVec2(a.x + pad, a.y + pad * 0.6f), orange, "RADIO");
+        dl->AddText(body, fs, ImVec2(a.x + pad, a.y + pad + label), ice, text.c_str(), nullptr, W * 0.6f);
+    }
+    if (showPanel) {
+        std::string title = panel, hint;
+        size_t bar = panel.find('|');
+        if (bar != std::string::npos) { title = panel.substr(0, bar); hint = panel.substr(bar + 1); }
+        ImFont* tf = ui::GetFont(ui::Font::Title);
+        ImFont* hf = ui::GetFont(ui::Font::Body);
+        float fs = tf == font ? 56.f * scale : ui::FontSize(ui::Font::Title), hs = hf == font ? 22.f * scale : ui::FontSize(ui::Font::Body);
+        ImVec2 tsz = tf->CalcTextSizeA(fs, FLT_MAX, 0.f, title.c_str());
+        ImVec2 hsz = hf->CalcTextSizeA(hs, FLT_MAX, 0.f, hint.c_str());
+        float bw = (tsz.x > hsz.x ? tsz.x : hsz.x) + 80.f * scale, bh = tsz.y + hsz.y + 70.f * scale;
+        ImVec2 a(W * 0.5f - bw * 0.5f, H * 0.38f - bh * 0.5f), b(a.x + bw, a.y + bh);
+        dl->AddRectFilled(a, b, IM_COL32(10, 13, 17, 225), 8.f * scale);
+        dl->AddRect(a, b, orange, 8.f * scale, 0, 2.f * scale);
+        dl->AddText(tf, fs, ImVec2(W * 0.5f - tsz.x * 0.5f, a.y + 22.f * scale), orange, title.c_str());
+        dl->AddText(hf, hs, ImVec2(W * 0.5f - hsz.x * 0.5f, a.y + 34.f * scale + tsz.y), ice, hint.c_str());
+        // keys (game window in front): Enter = next mission, Backspace = stay
+        static bool enterWas, backWas;
+        bool enter = Focused() && (GetAsyncKeyState(VK_RETURN) & 0x8000), back = Focused() && (GetAsyncKeyState(VK_BACK) & 0x8000);
+        if (enter && !enterWas) { std::string why; if (!Lp1MissionNextNow(&why)) Log("lp1 mission: next mission: %s", why.c_str()); }
+        if (back && !backWas) Lp1MissionClosePanel();
+        enterWas = enter; backWas = back;
+    }
+}
+
+void Lp1MissionPanel() {
+    if (!ImGui::CollapsingHeader("LP1 mission (Forge)")) return;
+    Json s = Lp1MissionJson("status");
+    bool on = s.flag("on");
+    if (ImGui::Checkbox("Mission logic ([LP1Test] Mission; applies from the next warp)", &on)) Lp1MissionSetOn(on);
+    ImGui::Text("stage %s   mission %s   AreaSet: %s", s.str("stage").c_str(), s.str("mission").c_str(), s.str("areaset").c_str());
+    if (const Json* cp = s.get("checkpoint"); cp && cp->flag("valid")) ImGui::Text("checkpoint: %s (%s)", cp->str("from").c_str(), cp->str("stage").c_str());
+    ImGui::Text("deaths %s  respawns %s  cleared %s", s.str("deaths").c_str(), s.str("respawns").c_str(), s.flag("cleared") ? "yes" : "no");
+    if (ImGui::Button("Restart from checkpoint")) { std::string why; if (!Lp1MissionRestartNow(&why)) Log("lp1 mission: restart: %s", why.c_str()); }
+    ImGui::SameLine();
+    if (ImGui::Button("Clear mission (test)")) { std::lock_guard<std::mutex> l(g_lock); g_flags.mission[7] |= 1u; Event("F11: mission clear bit set"); }
+    if (const Json* ev = s.get("events"))
+        for (size_t i = ev->a.size() > 8 ? ev->a.size() - 8 : 0; i < ev->a.size(); i++) ImGui::TextDisabled("%s", ev->a[i].s.c_str());
+}

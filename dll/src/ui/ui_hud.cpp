@@ -1,0 +1,1256 @@
+// Our in-game HUD (Vista, 2026-11-02). Replaces LP2's Flash HUD movies with our own draw list, in the UI style
+// (Lost Planet colours, Bahnschrift). Design spec: notes\hud.md. Engine side: notes\engine\hud-flash.md "The cockpit".
+// LPC.ini [UI] NewHud=1 turns it on (default 0 until Chris approves); needs [UI] NewMenus=1 (the UI layer).
+//
+// Where the data comes from (all read on the Present thread under __try; nothing is written into the game):
+//   uIdCockpitGFx (LP2's HUD controller, one per local player). We learn its address from its update
+//     (vfunc_06 0x00EE09D0, __thiscall, no args, plain RET) and read the values it already computed for its movies:
+//       +0x2C player record (+0x480 uCtrlPlayer: +0x40 the controlled unit (human or VS), +0x4C the second unit)
+//       +0x38.. +0x68 its Flash movies (uPlanetFlash): Life, Weapon, Target, Scope, Scope2, Rader, Other, Campaign,
+//                Online, Area3_1, TrainScope, TrainRader, Goal
+//       +0x80 gauge is human (else VS)   +0x84 life shown   +0x88 T-ENG shown (int)   +0x8C T-ENG state 0/1 low/2 gain
+//       right weapon slots 1-3: +0x97 colour state, +0x9A icon id, +0xA0 count (s32 each, -1 = none)
+//       left slots 1-3:         +0xAC colour state, +0xAF icon id, +0xB4 count
+//       reticle: +0xE8/+0xEC sight position (Flash units), +0x100 magazine shown, +0x104 magazine type, +0x10C
+//                magazine % (0..100), +0x114 magazine colour; +0x1C5A low-health warning on
+//   The movies' own Invoke calls (uPlanetFlash 0x00F4A390, __thiscall(0, path, GFx::Value* args, n), RET 0x10):
+//     every value LP2 pushes into a cockpit movie lands in a small table (boss gauges, target type, co-op flags...).
+//   The damage-direction unit (uIdCockpitDamage, a 3D model): its "add hit" 0x00EC79A0 (__thiscall(?, float*
+//     attacker pos, attacker id, flag), RET 0x10) gives the attacker position of each hit on you.
+//   Characters: mLife getter 0x009B6F80, mLifeMax +0x18D4, mEnergy +0x18E4, mEnergyMax +0x18E0 (dev\cheats.cpp);
+//     weapons uHuman mpWp[] +0x1688 (0 hand, 1 left, 5 T-ENG, 7 stowed), weapon model byte +0x1E, ammo +0x20FE (s16).
+//   Partners: sPlanetUnit move line 13 PL_CHAR (party.cpp), no 4-player limit.
+// Which elements show: an element is drawn only while LP2 itself would draw the movie it replaces (our Flash draw
+// hook notes each draw), so cutscenes, events, pause and result screens hide it exactly like LP2's HUD.
+// LP2's movies stay running (input, state machines); we only skip their draw ([UI] HudKeep lists the ones kept).
+#include "ui_internal.h"
+#include "../rebuild/rebuild.h"
+#include "../feel/feel.h"
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <mutex>
+#include <share.h>
+
+namespace ui {
+
+namespace {
+
+// ---------------------------------------------------------------- settings
+struct HudSettings {
+    bool on = false;          // [UI] NewHud
+    float scale = 1.f;        // HudScale
+    bool edge = false;        // HudLayout=Edge (else Center: the middle 16:9)
+    bool contrast = false;    // HudContrast: dark outlines behind everything
+    int reticle = 0;          // HudReticle: 0 Cross, 1 Dot, 2 Circle, 3 Off (LP2's own reticle kept)
+    bool calm = false;        // HudReduceFlashing: no pulsing / blinking
+    bool always = false;      // HudAlways: every element at full strength (no context fading)
+    bool damage = true;       // HudDamage: hit direction arcs
+    bool vignette = true;     // HudVignette: red screen edges at low health
+    bool colorBlind = false;  // HudColorBlind: Okabe-Ito reticle colours (orange enemy, sky-blue friend, yellow grapple)
+    float idle = 0.35f;       // HudIdleAlpha: strength of an element that has nothing new to say
+    unsigned keep = 0;        // HudKeep: LP2 movies still drawn (bit per Movie)
+    bool debug = false;       // HudDebug: hud-tap.log of every Invoke into the cockpit movies
+    bool dropNotices = true;  // HudNotices=0: LP2's notice banners ("Equipped ...") are dropped
+    bool prompts = true;      // HudPrompts: our world-anchored action prompts + data posts (LP2's "other" movie hidden)
+    bool subs = true;         // HudSubtitles: our dialog / cutscene subtitle lines (LP2's call window hidden)
+    float subSize = 1.f;      // HudSubtitleSize
+    std::string hide;         // HudHide: other Flash movie classes our HUD replaces (",uBattleMessage,..." form)
+} S;
+
+enum Movie { MLife, MWeapon, MTarget, MScope, MScope2, MRader, MOther, MCampaign, MOnline, MArea3_1, MTrainScope,
+             MTrainRader, MGoal, MCount };
+const char* kMovieName[MCount] = {"life", "weapon", "target", "scope", "scope2", "radar", "other", "campaign",
+                                  "online", "area3_1", "trainscope", "trainradar", "goal"};
+const int kMovieOff[MCount] = {0x38, 0x3C, 0x40, 0x44, 0x48, 0x4C, 0x50, 0x54, 0x58, 0x5C, 0x60, 0x64, 0x68};
+// replaced by us in v1: life, weapon, target (reticle), campaign (co-op panel + boss / ship gauges)
+const unsigned kReplaced = (1u << MLife) | (1u << MWeapon) | (1u << MTarget) | (1u << MCampaign);
+
+// ---------------------------------------------------------------- game side: hooks
+std::atomic<BYTE*> g_cockpit;
+std::atomic<ULONGLONG> g_noticeTick;  // a dropped LP2 notice (the weapon panel lights up instead)
+std::atomic<ULONGLONG> g_cockpitTick;
+ULONGLONG g_drawTick[MCount];  // last time LP2 drew (or asked to draw) each cockpit movie
+
+ULONGLONG Now() { return GetTickCount64(); }
+
+using Update_t = void(__fastcall*)(BYTE* self, void* edx);
+Update_t oCockpitUpdate;
+void __fastcall hkCockpitUpdate(BYTE* self, void* edx) {
+    g_cockpit = self;
+    g_cockpitTick = Now();
+    oCockpitUpdate(self, edx);
+}
+
+int MovieIndex(void* movie) {
+    BYTE* c = g_cockpit;
+    if (!c || !movie || Now() - g_cockpitTick > 1000) return -1;
+    __try {
+        for (int i = 0; i < MCount; i++)
+            if (*(void**)(c + kMovieOff[i]) == movie) return i;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return -1;
+}
+
+// GFx::Value as LP2 builds it on the stack: +4 type (2 bool, 3 number, 4 string), +8 value
+struct GVal { uint32_t pad; uint32_t type; union { float f; const char* s; uint8_t b; }; };
+
+struct Tap {
+    float num[8] = {};
+    char str[96] = "";
+    char str2[96] = "";       // a second string argument (setActText: label, then the button tags)
+    int n = 0;
+    ULONGLONG tick = 0;
+    int movie = -1;
+};
+SRWLOCK g_tapLock = SRWLOCK_INIT;
+std::map<std::string, Tap> g_tap;
+FILE* g_tapLog;
+
+std::string TapKey(const char* path, const GVal* a, int n) {
+    if (!strncmp(path, "_level0.", 8)) path += 8;
+    else if (!strncmp(path, "_root.", 6)) path += 6;
+    std::string k(path);
+    // methods whose first argument is a slot index: one entry per slot
+    static const char* kIndexed[] = {"mc_Coop.setPl", "mc_Coop.visiblePl", "mc_Data.setPost", "mc_Data.visiblePost",
+                                     "mc_actText.", "setLockOn", "mc_Target.setTargetType", "mc_Target.setMagazine"};
+    if (n >= 2 && a[0].type == 3)
+        for (auto* p : kIndexed)
+            if (k.find(p) != std::string::npos) {
+                char b[16];
+                sprintf_s(b, "#%d", (int)a[0].f);
+                k += b;
+                break;
+            }
+    return k;
+}
+
+// copy what the game passes (plain C under __try: the arguments live on the caller's stack)
+bool TapCopy(const char* path, const GVal* args, int n, Tap* t, char* key, GVal* first) {
+    __try {
+        strncpy_s(key, 128, path, _TRUNCATE);
+        t->n = n > 8 ? 8 : n < 0 ? 0 : n;
+        for (int i = 0; i < t->n && args; i++) {
+            if (i < 2) first[i] = args[i];
+            if (args[i].type == 3) t->num[i] = args[i].f;
+            else if (args[i].type == 2) t->num[i] = args[i].b ? 1.f : 0.f;
+            else if (args[i].type == 4 && args[i].s) {
+                if (!t->str[0]) strncpy_s(t->str, args[i].s, _TRUNCATE);
+                else strncpy_s(t->str2, args[i].s, _TRUNCATE);
+            }
+        }
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+// class name of any Flash movie (getDTI = vtable slot 4; MtDTI name at +4), cached per pointer
+struct SeenMovie { void* p; char cls[40]; ULONGLONG drawTick; };
+SeenMovie g_seen[96];
+SRWLOCK g_seenLock = SRWLOCK_INIT;
+bool DtiName(void* obj, char* out, int n) {
+    __try {
+        using GetDTI_t = BYTE*(__fastcall*)(void*, void*);
+        BYTE* dti = ((GetDTI_t)(*(void***)obj)[4])(obj, nullptr);
+        const char* s = dti ? *(const char**)(dti + 4) : nullptr;
+        if (!s) return false;
+        strncpy_s(out, n, s, _TRUNCATE);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+SeenMovie* Seen(void* movie, bool draw) {  // the entry for a movie (added on first sight)
+    AcquireSRWLockExclusive(&g_seenLock);
+    SeenMovie* e = nullptr;
+    for (auto& s : g_seen) if (s.p == movie) { e = &s; break; }
+    if (!e) {
+        SeenMovie* old = &g_seen[0];
+        for (auto& s : g_seen) if (s.drawTick < old->drawTick) old = &s;  // reuse the least recently drawn slot
+        e = old;
+        e->p = movie;
+        e->drawTick = 0;
+        if (!DtiName(movie, e->cls, sizeof(e->cls))) strcpy_s(e->cls, "?");
+        if (g_tapLog) fprintf(g_tapLog, "%llu MOVIE %s %p\n", Now(), e->cls, movie);
+    }
+    if (draw) e->drawTick = Now();
+    ReleaseSRWLockExclusive(&g_seenLock);
+    return e;
+}
+
+void TapRecord(int mi, const char* path, const GVal* first, Tap& t, const char* cls = nullptr) {
+    std::string k = TapKey(path, first, t.n);
+    if (cls) k = std::string(cls) + ":" + k;  // a movie outside the cockpit: "uIdCall:mc_xxx.method"
+    t.movie = mi;
+    t.tick = Now();
+    AcquireSRWLockExclusive(&g_tapLock);
+    Tap& old = g_tap[k];
+    bool changed = old.n != t.n || memcmp(old.num, t.num, sizeof(t.num)) || strcmp(old.str, t.str) || strcmp(old.str2, t.str2);
+    old = t;
+    ReleaseSRWLockExclusive(&g_tapLock);
+    if (g_tapLog && changed) {
+        fprintf(g_tapLog, "%llu %-9s %s", t.tick, mi >= 0 ? kMovieName[mi] : "-", k.c_str());
+        for (int i = 0; i < t.n; i++) fprintf(g_tapLog, " %g", t.num[i]);
+        if (t.str[0]) fprintf(g_tapLog, " \"%s\"", t.str);
+        if (t.str2[0]) fprintf(g_tapLog, " \"%s\"", t.str2);
+        fputc('\n', g_tapLog);
+    }
+}
+
+using Invoke_t = char(__fastcall*)(BYTE* movie, void* edx, int zero, const char* path, const GVal* args, int n);
+Invoke_t oInvoke;
+char __fastcall hkInvoke(BYTE* movie, void* edx, int zero, const char* path, const GVal* args, int n) {
+    if (path) {
+        int mi = MovieIndex(movie);
+        Tap t;
+        char key[128];
+        GVal first[2] = {};
+        if (mi >= 0) { if (TapCopy(path, args, n, &t, key, first)) TapRecord(mi, key, first, t); }
+        else if (g_cockpit && TapCopy(path, args, n, &t, key, first)) {
+            const char* cls = Seen(movie, false)->cls;
+            // LP2's notice banners ("Equipped / Rifle", item obtained ...): uMessage2 createMessage with style 259
+            // (world name tags and arrows use 771). Dropped with the new HUD: the weapon panel shows the change.
+            if (S.on && S.dropNotices && !strcmp(cls, "uMessage2") && !strcmp(key, "createMessage") && t.n >= 6 &&
+                first[0].type == 3 && (int)t.num[5] == 259) {
+                g_noticeTick = Now();
+                if (g_tapLog) fprintf(g_tapLog, "%llu DROPPED notice \"%s\"\n", Now(), t.str);
+                return 1;
+            }
+            TapRecord(-1, key, first, t, cls);
+        }
+    }
+    return oInvoke(movie, edx, zero, path, args, n);
+}
+
+// uPlanetFlash SetVariable 0x00F4A550 (__thiscall(path, GFx::Value*), RET 8): texts and _visible flags
+using SetVar_t = char(__fastcall*)(BYTE* movie, void* edx, const char* path, const GVal* v);
+SetVar_t oSetVar;
+char __fastcall hkSetVar(BYTE* movie, void* edx, const char* path, const GVal* v) {
+    if (path && g_cockpit) {
+        int mi = MovieIndex(movie);
+        Tap t;
+        char key[128];
+        GVal first[2] = {};
+        if (TapCopy(path, v, 1, &t, key, first)) TapRecord(mi, key, first, t, mi >= 0 ? nullptr : Seen(movie, false)->cls);
+    }
+    return oSetVar(movie, edx, path, v);
+}
+
+bool TapGet(const char* key, Tap* out, ULONGLONG maxAge = 0) {
+    AcquireSRWLockShared(&g_tapLock);
+    auto it = g_tap.find(key);
+    bool ok = it != g_tap.end() && (!maxAge || Now() - it->second.tick <= maxAge);
+    if (ok) *out = it->second;
+    ReleaseSRWLockShared(&g_tapLock);
+    return ok;
+}
+float TapNum(const char* key, int i, float def) {
+    Tap t;
+    return TapGet(key, &t) && i < t.n ? t.num[i] : def;
+}
+
+// hits on you: attacker positions (uIdCockpitDamage "add hit" 0x00EC79A0)
+struct Hit { float pos[3]; ULONGLONG tick; };
+Hit g_hits[8];
+std::atomic<int> g_hitHead;
+using AddHit_t = void(__fastcall*)(BYTE* self, void* edx, int a, float* pos, int id, char flag);
+AddHit_t oAddHit;
+void __fastcall hkAddHit(BYTE* self, void* edx, int a, float* pos, int id, char flag) {
+    __try {
+        BYTE* c = g_cockpit;
+        // the damage unit belongs to a player record (+0x1458); only hits on the player this HUD shows
+        if (pos && c && *(BYTE**)(self + 0x1458) == *(BYTE**)(c + 0x2C)) {
+            int i = g_hitHead.fetch_add(1) & 7;
+            g_hits[i].pos[0] = pos[0]; g_hits[i].pos[1] = pos[1]; g_hits[i].pos[2] = pos[2];
+            g_hits[i].tick = Now();
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    oAddHit(self, edx, a, pos, id, flag);
+}
+
+// LP2's own hit-direction model (uIdCockpitDamage::vfunc_09, draw, __thiscall 1 arg, RET 4): hidden while ours shows
+using Draw_t = void(__fastcall*)(BYTE* self, void* edx, int arg);
+Draw_t oDamageDraw;
+void __fastcall hkDamageDraw(BYTE* self, void* edx, int arg) {
+    if (S.on && S.damage) return;
+    oDamageDraw(self, edx, arg);
+}
+
+// ---------------------------------------------------------------- reading the game
+using GetLife_t = float(__thiscall*)(BYTE*);
+const GetLife_t GetLife = (GetLife_t)0x009B6F80;
+
+bool IsUnit(BYTE* u) { return u && ((*(uint32_t*)(u + 4) & 7) == 1 || (*(uint32_t*)(u + 4) & 7) == 2); }
+
+const char* WeaponName(BYTE* w) {
+    if (!w) return "";
+    switch (w[0x1E]) {
+        case 0x10: case 0x30: case 0x01: return "MACHINE GUN";
+        case 0x11: case 0x31: return "SHOTGUN";
+        case 0x12: case 0x32: return "RIFLE";
+        case 0x13: case 0x33: return "ROCKET LAUNCHER";
+        case 0x14: case 0x34: return "PLASMA GUN";
+        case 0x0A: return "T-ENG";
+        default: break;
+    }
+    if (w[0x1E] >= 0x15 && w[0x1E] <= 0x23) return "GRENADE";
+    return "WEAPON";
+}
+
+struct Slot { bool has = false; int count = -1; int color = 0; int icon = 0; char name[32] = ""; BYTE* unit = nullptr; };
+
+struct State {
+    bool valid = false;
+    BYTE* ch = nullptr;       // the unit you control (human or VS)
+    bool vs = false;          // category 02
+    float life = 0, lifeMax = 1;
+    float energy = 0, energyMax = 9999;
+    int energyState = 0;      // 0 normal, 1 low, 2 gaining
+    bool lowWarn = false;     // LP2's own low-health warning (+0x1C5A)
+    Slot right[3], left[3];
+    bool magShown = false;
+    int magPct = 100, magColor = 0;
+    int sightX = 0, sightY = 0;
+    float act[3] = {};        // the interaction target the game picked (uFighter button-action pointers), world pos
+    bool hasAct = false;
+    const char* actKind = ""; // which pointer it came from
+    int aim = 1;              // LP2's reticle state (+0xF4, = setTargetStateHM): 1 neutral, 2 enemy in range,
+                              // 3 grapple point / usable object in range, 4 friendly, 5 T-ENG in hand
+    int aimType = 1;          // +0xF8 weapon reticle type (= setTargetTypeHM; 0 none)
+    bool teamShown = false;   // Battle Gauge (team pool): LP2 shows it (+0x94)
+    int team = 0;             // its value (+0x90; from sInfoManager mGame +0xCA0)
+    float teamPct = 0.f;      // value x 0x016F7C08 (LP2's own scale), 0..100
+    float pos[3] = {};
+    bool drawn[MCount] = {};  // LP2 would draw this movie now
+};
+
+State Read() {
+    State s;
+    BYTE* c = g_cockpit;
+    if (!c || Now() - g_cockpitTick > 500) return s;
+    __try {
+        BYTE* rec = *(BYTE**)(c + 0x2C);
+        BYTE* ctrl = rec ? *(BYTE**)(rec + 0x480) : nullptr;
+        if (!IsUnit(ctrl)) return s;
+        BYTE* ch = *(BYTE**)(ctrl + 0x40);
+        if (!IsUnit(ch)) return s;
+        s.ch = ch;
+        s.vs = ch[0x1F] == 2;
+        s.lifeMax = *(float*)(ch + 0x18D4);
+        if (s.lifeMax <= 0.f) s.lifeMax = 1.f;
+        s.life = GetLife(ch);
+        s.energy = (float)*(int*)(c + 0x88);
+        s.energyState = c[0x8C];
+        s.lowWarn = c[0x1C5A] != 0;
+        for (int i = 0; i < 3; i++) {
+            Slot& r = s.right[i];
+            r.color = c[0x97 + i];
+            r.icon = c[0x9A + i];
+            r.count = *(int*)(c + 0xA0 + 4 * i);
+            Slot& l = s.left[i];
+            l.color = c[0xAC + i];
+            l.icon = c[0xAF + i];
+            l.count = *(int*)(c + 0xB4 + 4 * i);
+        }
+        // the units behind the slots (the same picks as LP2's weapon panel 0x00ED51D0)
+        BYTE* hand = *(BYTE**)(ch + 0x1688);
+        BYTE* stow = *(BYTE**)(ch + 0x16A4);
+        BYTE* l1 = *(BYTE**)(ch + 0x168C);
+        BYTE* teng = *(BYTE**)(ch + 0x169C);
+        BYTE* units[2][3] = {{hand, stow, nullptr}, {l1, teng, nullptr}};
+        if (l1 && l1[0x1E] == 0x0A) { units[1][0] = teng; units[1][1] = l1; }
+        for (int i = 0; i < 3; i++) {
+            Slot* sl[2] = {&s.right[i], &s.left[i]};
+            for (int k = 0; k < 2; k++) {
+                BYTE* w = units[k][i];
+                if (w && !IsUnit(w)) w = nullptr;
+                sl[k]->unit = w;
+                sl[k]->has = w != nullptr || (sl[k]->count >= 0 && sl[k]->icon != 0);
+                strncpy_s(sl[k]->name, WeaponName(w), _TRUNCATE);
+            }
+        }
+        s.magShown = *(int*)(c + 0x100) != 0;
+        s.magPct = *(int*)(c + 0x10C);
+        s.magColor = *(int*)(c + 0x114);
+        // the object a button press would act on: uFighter mpBtnAct* (+0x1FA8 ..), in LP2's own priority order
+        static const struct { int off; const char* kind; } kAct[] = {
+            {0x1FA8, "weapon"}, {0x1FAC, "ride"}, {0x1FC0, "post"}, {0x1FB4, "repair"}, {0x1FB8, "mount"},
+            {0x1FBC, "dismount"}, {0x1FD4, "sign"}, {0x1FC8, "ladder"}, {0x1FCC, "dock"}, {0x1FD0, "catapult"},
+            {0x1FC4, "dig"}, {0x1FDC, "gps"}, {0x1FD8, "event"}, {0x1FB0, "cantride"}};
+        if (ch[0x1F] == 1 || ch[0x1F] == 2)
+            for (auto& k : kAct) {
+                BYTE* u = *(BYTE**)(ch + k.off);
+                if (u && IsUnit(u)) { memcpy(s.act, u + 0xD0, sizeof(s.act)); s.hasAct = true; s.actKind = k.kind; break; }
+            }
+        s.aim = *(int*)(c + 0xF4);
+        s.aimType = *(int*)(c + 0xF8);
+        s.sightX = *(int*)(c + 0xE8);
+        s.sightY = *(int*)(c + 0xEC);
+        memcpy(s.pos, ch + 0xD0, sizeof(s.pos));  // world matrix translation (see ReadPartners)
+        s.teamShown = c[0x94] != 0;
+        s.team = *(int*)(c + 0x90);
+        s.teamPct = s.team * *(float*)0x016F7C08;
+        s.teamPct = s.teamPct < 0 ? 0 : s.teamPct > 100 ? 100 : s.teamPct;
+        ULONGLONG now = Now();
+        for (int i = 0; i < MCount; i++) s.drawn[i] = now - g_drawTick[i] < 150;
+        s.valid = true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { s.valid = false; }
+    return s;
+}
+
+struct Partner { char name[32]; float life, lifeMax; bool vs, help; float dist; };
+
+// Partners = the other player records (sGameManager's 16 at 0x01852080; +10 player index, +0x480 uCtrlPlayer,
+// whose +0x40 is the unit that player controls: the human, or the VS they drive). No 4-player limit.
+// Names: sNetRuleMediator (g 0x01852850) member records, 0x7C each from +0x148, name at +0x2C (= +0x174 + i*0x7C):
+// gamertags online, LP2's generated names for AI partners ("Death Summer"); read the same way LP2's score list does.
+int ReadPartners(const State& st, Partner* out, int max) {
+    int n = 0;
+    __try {
+        BYTE* mine = g_cockpit ? *(BYTE**)(g_cockpit.load() + 0x2C) : nullptr;
+        BYTE* nr = *(BYTE**)0x01852850;
+        for (int r = 0; r < 16 && n < max; r++) {
+            BYTE* rec = ((BYTE**)0x01852080)[r];
+            if (!rec || rec == mine) continue;
+            BYTE* ctrl = *(BYTE**)(rec + 0x480);
+            if (!IsUnit(ctrl)) continue;
+            BYTE* body = *(BYTE**)(ctrl + 0x40);
+            if (!IsUnit(body) || body == st.ch || (body[0x1F] != 1 && body[0x1F] != 2)) continue;
+            Partner& p = out[n];
+            int idx = (signed char)rec[10];
+            const char* nm = nr && idx >= 0 && idx < 16 ? (const char*)(nr + 0x174 + idx * 0x7C) : nullptr;
+            if (nm && nm[0]) strncpy_s(p.name, nm, _TRUNCATE);
+            else sprintf_s(p.name, "P%d", idx + 1);
+            p.vs = body[0x1F] == 2;
+            p.lifeMax = *(float*)(body + 0x18D4);
+            if (p.lifeMax <= 0.f) p.lifeMax = 1.f;
+            p.life = GetLife(body);
+            // world position = the translation of the unit's world matrix (+0xD0; mPos +0x30 is local to the parent
+            // for riders: LP2's own reticle code reads +0xD0 too)
+            float* q = (float*)(body + 0xD0);
+            float dx = q[0] - st.pos[0], dy = q[1] - st.pos[1], dz = q[2] - st.pos[2];
+            p.dist = sqrtf(dx * dx + dy * dy + dz * dz) / 100.f;
+            // "needs help" (LP2's co-op panel test 0x00EDC0F0): damage mode 3 with steps 0x0B..0x0D (held), 0x0E, 0x1F
+            uint8_t mode = body[0x19], step = body[0x1A];
+            bool held = ((*(uint32_t*)(body + 0xD84) >> 21) & 1) && body[0x18] == 1 && mode == 3 && step >= 0x0B && step <= 0x0D;
+            p.help = held || (mode == 3 && (step == 0x0E || step == 0x1F)) || p.life <= 0.f;
+            n++;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return n;
+}
+
+// ---------------------------------------------------------------- drawing helpers
+constexpr ImU32 kRed = IM_COL32(255, 74, 58, 255);
+constexpr ImU32 kShadow = IM_COL32(0, 0, 0, 170);
+constexpr ImU32 kTrack = IM_COL32(232, 240, 248, 46);
+
+struct Frame { ImDrawList* dl; float W, H, s, x0, x1, y0, y1, m, t; } F;
+
+float Px(float v) { return floorf(v * F.s + 0.5f); }
+
+void HText(Font f, ImVec2 p, ImU32 c, const char* txt, float tracking = 0.f, float align = 0.f) {
+    float w = TextWidth(f, txt, tracking);
+    p.x -= w * align;
+    if (S.contrast || true) {  // soft shadow always (snow is bright); thicker outline in high contrast
+        ImU32 sh = Alpha(kShadow, ((c >> IM_COL32_A_SHIFT) & 0xFF) / 255.f);
+        float o = S.contrast ? 2.f : 1.f;
+        Text(F.dl, f, ImVec2(p.x + o, p.y + o), sh, txt, tracking);
+        if (S.contrast) {
+            Text(F.dl, f, ImVec2(p.x - o, p.y), sh, txt, tracking);
+            Text(F.dl, f, ImVec2(p.x, p.y - o), sh, txt, tracking);
+            Text(F.dl, f, ImVec2(p.x + o, p.y), sh, txt, tracking);
+        }
+    }
+    Text(F.dl, f, p, c, txt, tracking);
+}
+
+// a bar of n segments, filled to frac (0..1), with an optional "just lost" ghost part up to ghost
+void Bar(ImVec2 a, float w, float h, float frac, float ghost, ImU32 fill, ImU32 ghostCol, float alpha, int segs) {
+    frac = frac < 0 ? 0 : frac > 1 ? 1 : frac;
+    ghost = ghost < frac ? frac : ghost > 1 ? 1 : ghost;
+    float gap = segs > 1 ? fmaxf(1.f, Px(2.f)) : 0.f;
+    float sw = (w - gap * (segs - 1)) / segs;
+    if (S.contrast) F.dl->AddRectFilled(ImVec2(a.x - 2, a.y - 2), ImVec2(a.x + w + 2, a.y + h + 2), Alpha(kShadow, alpha));
+    for (int i = 0; i < segs; i++) {
+        float x = a.x + i * (sw + gap);
+        float s0 = (float)i / segs, s1 = (float)(i + 1) / segs;
+        F.dl->AddRectFilled(ImVec2(x, a.y), ImVec2(x + sw, a.y + h), Alpha(kTrack, alpha));
+        auto part = [&](float upto, ImU32 col) {
+            if (upto <= s0) return;
+            float f = upto >= s1 ? 1.f : (upto - s0) / (s1 - s0);
+            F.dl->AddRectFilled(ImVec2(x, a.y), ImVec2(x + sw * f, a.y + h), Alpha(col, alpha));
+        };
+        part(ghost, ghostCol);
+        part(frac, fill);
+    }
+}
+
+// context fade: 1 for `hold` seconds after the element had news, then down to the idle strength
+struct Fade {
+    float since = 99.f, a = 0.f;
+    void Poke() { since = 0.f; }
+    float Step(float dt, float idle, float hold = 4.f) {
+        since += dt;
+        float target = S.always || since < hold ? 1.f : idle;
+        a = Approach(a, target, since < hold ? 14.f : 2.5f, dt);
+        return a;
+    }
+};
+
+float Pulse(float hz) { return S.calm ? 1.f : 0.65f + 0.35f * sinf(F.t * 6.2831853f * hz); }
+
+// ---------------------------------------------------------------- elements
+struct Memory {  // what the last frames showed (for change detection and the health "ghost")
+    float life = -1, lifeGhost = 1, ghostHold = 0;
+    float energy = -1;
+    int handCount = -1, handIcon = -1, magPct = -1, leftCount = -1;
+    BYTE* hand = nullptr;
+    bool vs = false;
+    Fade vit, eng, wpn, ret, party;
+    float swapT = 99.f;
+} M;
+
+void DrawVitals(const State& s, float dt) {
+    float frac = s.life / s.lifeMax;
+    if (M.life < 0) M.life = frac, M.lifeGhost = frac;
+    if (fabsf(frac - M.life) > 0.001f) M.vit.Poke();
+    if (frac < M.life) M.ghostHold = 0.6f;  // the lost part stays visible a moment, then drains
+    M.ghostHold -= dt;
+    if (M.ghostHold <= 0.f) M.lifeGhost = Approach(M.lifeGhost, frac, 3.f, dt);
+    if (M.lifeGhost < frac) M.lifeGhost = frac;
+    M.life = frac;
+    if (fabsf(s.energy - M.energy) > 0.5f) M.eng.Poke();
+    M.energy = s.energy;
+    if (s.vs != M.vs) { M.vit.Poke(); M.eng.Poke(); M.vs = s.vs; }
+
+    bool low = s.lowWarn || frac < 0.3f;
+    float idleV = frac >= 0.999f ? 0.f : S.idle;
+    if (low) M.vit.Poke();
+    float av = M.vit.Step(dt, idleV);
+    if (s.energyState == 1) M.eng.Poke();
+    float ae = M.eng.Step(dt, S.idle);
+    if (av < ae * 0.6f) av = ae * 0.6f;  // keep the pair readable together
+
+    float w = Px(360), hh = Px(s.vs ? 14 : 10), he = Px(6);
+    ImVec2 base(F.x0 + F.m, F.y1 - F.m);
+    // T-ENG: bar + number, at the bottom
+    float eFrac = s.energyMax > 0 ? s.energy / s.energyMax : 0.f;
+    ImU32 ec = s.energyState == 1 ? kRed : col::Orange;
+    float ep = s.energyState == 1 ? Pulse(1.2f) : 1.f;
+    Bar(ImVec2(base.x, base.y - he), w, he, eFrac, eFrac, ec, ec, ae * ep, 1);
+    char et[48];
+    sprintf_s(et, "%d", (int)s.energy);
+    float ny = base.y - he - FontSize(Font::Item) - Px(6);
+    HText(Font::Small, ImVec2(base.x, ny + FontSize(Font::Item) - FontSize(Font::Small) - Px(2)),
+          Alpha(s.energyState == 1 ? kRed : col::OrangeText, ae), s.energyState == 1 ? "T-ENG LOW" : "T-ENG", Px(1.5f));
+    HText(Font::Item, ImVec2(base.x + w, ny), Alpha(s.energyState == 2 ? col::Ice : col::OrangeText, ae), et, 0, 1.f);
+    // health
+    float hy = ny - Px(10) - hh;
+    ImU32 hc = low ? kRed : col::Ice;
+    Bar(ImVec2(base.x, hy), w, hh, frac, M.lifeGhost, hc, col::Orange, av * (low ? Pulse(1.5f) : 1.f), s.vs ? 12 : 10);
+    HText(Font::Small, ImVec2(base.x, hy - FontSize(Font::Small) - Px(4)), Alpha(low ? kRed : col::IceDim, av),
+          s.vs ? "VITAL SUIT" : "HEALTH", Px(1.5f));
+}
+
+void DrawWeapons(const State& s, float dt) {
+    const Slot& h = s.right[0];
+    if (h.count != M.handCount || h.icon != M.handIcon || h.unit != M.hand) {
+        if (h.icon != M.handIcon || h.unit != M.hand) M.swapT = 0.f;
+        M.wpn.Poke();
+    }
+    if (s.magShown && s.magPct != M.magPct) M.wpn.Poke();
+    if (s.left[0].count != M.leftCount) M.wpn.Poke();
+    M.handCount = h.count; M.handIcon = h.icon; M.hand = h.unit; M.magPct = s.magPct; M.leftCount = s.left[0].count;
+    M.swapT += dt;
+    if (Now() - g_noticeTick < 300) { M.wpn.Poke(); M.swapT = 0.f; }  // LP2's dropped "Equipped ..." notice
+    bool lowAmmo = h.color == 2 || (s.magShown && s.magColor >= 2);
+    if (lowAmmo) M.wpn.Poke();
+    float a = M.wpn.Step(dt, S.idle);
+    if (a <= 0.01f) return;
+
+    float rx = F.x1 - F.m, by = F.y1 - F.m;
+    char num[16];
+    if (s.vs) {
+        // Vital Suit: both arms (right = slot 1 of each side), each with its count
+        const Slot* arms[2] = {&s.left[0], &s.right[0]};
+        const char* lab[2] = {"L ARM", "R ARM"};
+        float colW = Px(150);
+        for (int i = 0; i < 2; i++) {
+            float x = rx - (1 - i) * colW;
+            const Slot& sl = *arms[i];
+            if (!sl.has) continue;
+            if (sl.count < 0) strcpy_s(num, "--"); else sprintf_s(num, "%d", sl.count);
+            bool low = sl.color == 2;
+            HText(Font::Title, ImVec2(x, by - FontSize(Font::Title)), Alpha(low ? kRed : col::Ice, a), num, 0, 1.f);
+            HText(Font::Small, ImVec2(x, by - FontSize(Font::Title) - FontSize(Font::Small) - Px(2)),
+                  Alpha(col::IceDim, a), lab[i], Px(1.5f), 1.f);
+        }
+        return;
+    }
+    // hand weapon: big count, name above, magazine bar under the name
+    float ty = by - FontSize(Font::Title);
+    if (h.has) {
+        if (h.count < 0) strcpy_s(num, "--"); else sprintf_s(num, "%d", h.count);
+        ImU32 cc = h.count == 0 ? kRed : lowAmmo ? Alpha(kRed, Pulse(1.2f)) : col::Ice;
+        if (h.color == 6) {  // LP2's "unlimited" state (e.g. the 1-08 machine gun): an infinity sign
+            float r = FontSize(Font::Title) * 0.22f, cy = ty + FontSize(Font::Title) * 0.55f, th = fmaxf(1.f, Px(3));
+            for (int k = 0; k < 2; k++) {
+                ImVec2 cc2(rx - r - k * 2 * r, cy);
+                F.dl->AddCircle(ImVec2(cc2.x + 1, cc2.y + 1), r, Alpha(kShadow, a), 24, th);
+                F.dl->AddCircle(cc2, r, Alpha(col::Ice, a), 24, th);
+            }
+        } else
+        HText(Font::Title, ImVec2(rx, ty), Alpha(cc, a), num, 0, 1.f);
+        float sw = M.swapT < 0.35f ? M.swapT / 0.35f : 1.f;  // name slides in after a swap
+        float ny = ty - FontSize(Font::Item) - Px(8);
+        HText(Font::Item, ImVec2(rx + (1.f - sw) * Px(30), ny), Alpha(col::Ice, a * sw), h.name, Px(1.f), 1.f);
+        if (s.magShown) {
+            float bw = Px(180), bh = Px(4);
+            float frac = s.magPct / 100.f;
+            ImU32 mc = s.magColor >= 2 ? kRed : col::Orange;
+            Bar(ImVec2(rx - bw, ny + FontSize(Font::Item) + Px(1)), bw, bh, frac, frac, mc, mc, a, 1);
+        }
+    }
+    // stowed weapon and grenades: one small line under the count
+    float ly = by + Px(6);
+    char line[96] = "";
+    const Slot& st = s.right[1];
+    if (st.has && st.unit) {
+        if (st.count >= 0) sprintf_s(line, "%s  %d", st.name, st.count); else sprintf_s(line, "%s", st.name);
+        HText(Font::Small, ImVec2(rx, ly), Alpha(col::IceDim, a * 0.85f), line, Px(1.f), 1.f);
+        ly += FontSize(Font::Small) + Px(2);
+    }
+    const Slot& g = s.left[0];
+    if (g.has) {
+        if (g.count >= 0) sprintf_s(line, "%s  x%d", g.unit ? g.name : "GRENADE", g.count);
+        else sprintf_s(line, "%s", g.unit ? g.name : "GRENADE");
+        HText(Font::Small, ImVec2(rx - Px(230), by - FontSize(Font::Small)), Alpha(g.count == 0 ? kRed : col::OrangeText, a),
+              line, Px(1.f), 1.f);
+    }
+}
+
+void DrawReticle(const State& s, float dt) {
+    if (S.reticle >= 3) return;
+    // Pixel-exact (Chris: "the reticle is not straight"): the centre is one real pixel (cx, cy) = the true screen
+    // centre (floor(W/2), floor(H/2)) with the locked reticle, or LP2's sight position (+0xE8/+0xEC, back-buffer
+    // pixels, 800,450 at 1600x900) with Reticle=Free. Everything is axis-aligned filled rectangles on whole pixels
+    // (no lines, no anti-aliasing), thickness odd, arms the same length on all four sides.
+    int cx = (int)(F.W * 0.5f), cy = (int)(F.H * 0.5f);
+    if (!feel::g_set.lockedReticle && s.sightX > 0 && s.sightY > 0 && s.sightX < F.W && s.sightY < F.H) {
+        cx = s.sightX;
+        cy = s.sightY;
+    }
+    // colour AND shape by what LP2 says the sight is on (never colour alone)
+    static const ImU32 kAimCol[2][6] = {
+        {col::Ice, col::Ice, kRed, IM_COL32(60, 224, 208, 255), IM_COL32(74, 168, 255, 255), col::Orange},
+        {col::Ice, col::Ice, IM_COL32(230, 159, 0, 255), IM_COL32(240, 228, 66, 255), IM_COL32(86, 180, 233, 255), col::Orange}};
+    int aim = s.aim >= 1 && s.aim <= 5 ? s.aim : 1;
+    ImU32 c = kAimCol[S.colorBlind ? 1 : 0][aim];
+    float a = 0.95f;
+    int t = (int)lroundf(1.6f * F.s);                 // arm thickness, odd: 1 px at 1080p and below, 3 px at 4K
+    if (t < 1) t = 1;
+    if (!(t & 1)) t += 1;
+    int ht = (t - 1) / 2;                             // pixels on each side of the centre row / column
+    int gap = (int)lroundf(7.f * F.s), len = (int)lroundf(8.f * F.s);
+    if (gap < 3) gap = 3;
+    if (len < 4) len = 4;
+    // a rectangle of whole pixels [x0, x1) x [y0, y1)
+    auto box = [&](int x0, int y0, int x1, int y1, ImU32 col) {
+        F.dl->AddRectFilled(ImVec2((float)x0, (float)y0), ImVec2((float)x1, (float)y1), col);
+    };
+    auto shape = [&](int grow, ImU32 col) {  // grow = outline width (high contrast), drawn first in the dark colour
+        if (S.reticle == 0) {
+            box(cx - gap - len - grow, cy - ht - grow, cx - gap + grow, cy + ht + 1 + grow, col);            // left
+            box(cx + 1 + gap - grow, cy - ht - grow, cx + 1 + gap + len + grow, cy + ht + 1 + grow, col);    // right
+            box(cx - ht - grow, cy - gap - len - grow, cx + ht + 1 + grow, cy - gap + grow, col);            // top
+            box(cx - ht - grow, cy + 1 + gap - grow, cx + ht + 1 + grow, cy + 1 + gap + len + grow, col);    // bottom
+            box(cx - ht - grow, cy - ht - grow, cx + ht + 1 + grow, cy + ht + 1 + grow, col);                // centre
+        } else if (S.reticle == 1) {
+            int d = ht + 1;  // a 3x3 (5x5 ...) square dot
+            box(cx - d - grow, cy - d - grow, cx + d + 1 + grow, cy + d + 1 + grow, col);
+        } else {
+            // circle: drawn without anti-aliasing so it stays crisp and symmetric about the centre pixel
+            ImDrawListFlags fl = F.dl->Flags;
+            F.dl->Flags &= ~(ImDrawListFlags_AntiAliasedLines | ImDrawListFlags_AntiAliasedLinesUseTex | ImDrawListFlags_AntiAliasedFill);
+            float R = (float)(gap + len / 2);
+            F.dl->AddCircle(ImVec2(cx + 0.5f, cy + 0.5f), R, col, 64, (float)(t + 2 * grow));
+            F.dl->Flags = fl;
+            box(cx - ht - grow, cy - ht - grow, cx + ht + 1 + grow, cy + ht + 1 + grow, col);
+        }
+    };
+    // the extra mark per state: enemy = four corner brackets, friendly = a "hold fire" bar under the sight,
+    // grapple / use = a small hook under-right, T-ENG = a dot ring
+    auto mark = [&](int grow, ImU32 col) {
+        int o = gap + len + 3, k = len / 2 + 1;
+        if (aim == 2) {
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2) {
+                    int x = sx < 0 ? cx - o : cx + 1 + o - t, y = sy < 0 ? cy - o : cy + 1 + o - t;
+                    int hx0 = sx < 0 ? x : x + t - k, vy0 = sy < 0 ? y : y + t - k;
+                    box(hx0 - grow, y - grow, hx0 + k + grow, y + t + grow, col);
+                    box(x - grow, vy0 - grow, x + t + grow, vy0 + k + grow, col);
+                }
+        } else if (aim == 4) {
+            int y = cy + 1 + gap + len + 4;
+            box(cx - len - grow, y - grow, cx + 1 + len + grow, y + t + grow, col);
+        } else if (aim == 3) {
+            int x = cx + gap + 3, y = cy + gap + 3, hl = len + 2;
+            box(x - grow, y - grow, x + t + grow, y + hl + grow, col);                 // shank
+            box(x - k - grow, y + hl - t - grow, x + t + grow, y + hl + grow, col);    // hook foot
+            box(x - k - grow, y + hl - k - grow, x - k + t + grow, y + hl + grow, col); // barb
+        }
+    };
+    if (S.contrast) { shape(1, Alpha(kShadow, a)); mark(1, Alpha(kShadow, a)); }
+    shape(0, Alpha(c, a));
+    mark(0, Alpha(c, a));
+    // magazine arc: the clip, on the right of the sight, while it matters
+    if (s.magShown && !s.vs) {
+        static Fade arc;
+        static int last = -1;
+        if (s.magPct != last) arc.Poke();
+        last = s.magPct;
+        float aa = arc.Step(dt, 0.f, 1.5f) * 0.85f;
+        if (s.magColor >= 2 || s.magPct <= 25) aa = 0.85f;
+        if (aa > 0.01f) {
+            float R = Px(30), a0 = -1.0f, a1 = 1.0f;  // radians, centred on the right
+            F.dl->PathArcTo(ImVec2(cx + 0.5f, cy + 0.5f), R, a0, a1, 24);
+            F.dl->PathStroke(Alpha(kTrack, aa), 0, fmaxf(1.f, Px(3)));
+            float fr = s.magPct / 100.f;
+            F.dl->PathArcTo(ImVec2(cx + 0.5f, cy + 0.5f), R, a1 - (a1 - a0) * fr, a1, 24);
+            F.dl->PathStroke(Alpha(s.magColor >= 2 ? kRed : col::Orange, aa), 0, fmaxf(1.f, Px(3)));
+        }
+    }
+}
+
+void DrawDamage(const State& s) {
+    if (!S.damage) return;
+    void* cc = rb::CameraIfFresh();
+    if (!cc) return;
+    float fwd[2];
+    __try {
+        BYTE* cam = *(BYTE**)((BYTE*)cc + 0x50);
+        if (!cam) return;
+        float* p = (float*)(cam + 0x40);
+        float* t = (float*)(cam + 0x60);
+        fwd[0] = t[0] - p[0]; fwd[1] = t[2] - p[2];
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    float camYaw = atan2f(fwd[0], fwd[1]);
+    ULONGLONG now = Now();
+    float cx = F.W * 0.5f, cy = F.H * 0.5f, R = Px(170);
+    for (auto& h : g_hits) {
+        if (!h.tick || now - h.tick > 1600) continue;
+        float age = (now - h.tick) / 1600.f;
+        float dx = h.pos[0] - s.pos[0], dz = h.pos[2] - s.pos[2];
+        float yaw = atan2f(dx, dz) - camYaw;  // 0 = straight ahead (top of the screen), + = to the right
+        float ang = yaw - 1.5707963f;         // ImGui angles: 0 = right, + = clockwise (y down)
+        float a = (1.f - age) * (S.calm ? 0.8f : 1.f);
+        float half = 0.32f;
+        if (S.contrast) {
+            F.dl->PathArcTo(ImVec2(cx, cy), R, ang - half, ang + half, 20);
+            F.dl->PathStroke(Alpha(kShadow, a), 0, Px(10));
+        }
+        F.dl->PathArcTo(ImVec2(cx, cy), R, ang - half, ang + half, 20);
+        F.dl->PathStroke(Alpha(kRed, a * 0.9f), 0, Px(6));
+        F.dl->PathArcTo(ImVec2(cx, cy), R - Px(8), ang - half * 0.5f, ang + half * 0.5f, 12);
+        F.dl->PathStroke(Alpha(kRed, a * 0.5f), 0, Px(3));
+    }
+}
+
+void DrawVignette(const State& s) {
+    if (!S.vignette) return;
+    float frac = s.life / s.lifeMax;
+    if (!(s.lowWarn || frac < 0.3f) || s.life <= 0.f) return;
+    float a = (S.calm ? 0.5f : 0.35f + 0.25f * Pulse(0.9f)) * (frac < 0.15f ? 1.f : 0.7f);
+    float e = F.H * 0.22f;
+    ImU32 r = Alpha(IM_COL32(170, 20, 10, 255), a), z = IM_COL32(170, 20, 10, 0);
+    F.dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(F.W, e), r, r, z, z);
+    F.dl->AddRectFilledMultiColor(ImVec2(0, F.H - e), ImVec2(F.W, F.H), z, z, r, r);
+    F.dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(e, F.H), r, z, z, r);
+    F.dl->AddRectFilledMultiColor(ImVec2(F.W - e, 0), ImVec2(F.W, F.H), z, r, r, z);
+}
+
+// Battle Gauge (Chris 2026-11-02: a lobby modifier, [Rules] BattleGauge=0/1, default off in LP1 stages, on in LP2):
+// the team's shared pool. Shown only while the rule is on and LP2 itself has the gauge up; flashes when it drops,
+// turns red when low. Returns the height used (the partner rows go under it).
+bool BattleGaugeRule() {
+    static ULONGLONG next;
+    static bool on = true;
+    if (Now() >= next) {  // the host can change it mid-game: re-read once a second
+        next = Now() + 1000;
+        std::string v = IniStr(L"Rules", L"BattleGauge", "");
+        on = v.empty() ? Lp1CurrentTable().empty() : atoi(v.c_str()) != 0;
+    }
+    return on;
+}
+
+float DrawBattleGauge(const State& s, float dt) {
+    static float dropT = 99.f, lastPct = -1.f;
+    if (!s.teamShown || !BattleGaugeRule()) { lastPct = -1.f; return 0.f; }
+    if (lastPct >= 0.f && s.teamPct < lastPct - 0.01f) dropT = 0.f;
+    lastPct = s.teamPct;
+    dropT += dt;
+    bool low = s.teamPct <= 25.f;
+    float x = F.x0 + F.m, y = F.y0 + F.m;
+    float w = Px(260), h = Px(8);
+    float flash = dropT < 1.2f ? (S.calm ? 1.f : 0.5f + 0.5f * cosf(dropT * 6.2831853f * 2.5f)) : 0.f;
+    ImU32 c = low ? kRed : col::Orange;
+    HText(Font::Small, ImVec2(x, y), low ? kRed : col::OrangeText, low ? "BATTLE GAUGE LOW" : "BATTLE GAUGE", Px(1.5f));
+    char v[16];
+    sprintf_s(v, "%d", s.team);
+    HText(Font::Small, ImVec2(x + w, y), col::Ice, v, 0, 1.f);
+    float by = y + FontSize(Font::Small) + Px(4);
+    Bar(ImVec2(x, by), w, h, s.teamPct / 100.f, s.teamPct / 100.f, c, c, low ? Pulse(1.f) : 1.f, 1);
+    if (flash > 0.f) F.dl->AddRect(ImVec2(x - Px(3), by - Px(3)), ImVec2(x + w + Px(3), by + h + Px(3)), Alpha(col::Ice, flash), 0, 0, Px(2));
+    return FontSize(Font::Small) + h + Px(22);
+}
+
+void DrawPartners(const State& s, float dt, float top) {
+    Partner p[16];
+    int n = ReadPartners(s, p, 16);
+    if (!n) return;
+    static float alpha[16];
+    float x = F.x0 + F.m, y = F.y0 + F.m + top;
+    float bw = Px(220), bh = Px(5), row = FontSize(Font::Small) + bh + Px(12);
+    for (int i = 0; i < n; i++) {
+        float frac = p[i].life / p[i].lifeMax;
+        bool news = p[i].help || frac < 0.6f || (p[i].dist > 30.f && p[i].dist < 2000.f);
+        float target = S.always || news ? 1.f : 0.f;
+        alpha[i] = Approach(alpha[i], target, news ? 10.f : 2.f, dt);
+        float a = alpha[i];
+        if (a < 0.01f) continue;
+        char d[32];
+        if (p[i].dist < 2000.f) sprintf_s(d, "%.0f m", p[i].dist);
+        else strcpy_s(d, "--");  // parked off the map (e.g. riding a scripted transport)
+        HText(Font::Small, ImVec2(x, y), Alpha(col::Ice, a), p[i].name, Px(1.f));
+        HText(Font::Small, ImVec2(x + bw, y), Alpha(col::IceDim, a), d, 0, 1.f);
+        if (p[i].help) {
+            float pa = Pulse(1.5f);
+            HText(Font::Small, ImVec2(x + bw + Px(12), y), Alpha(col::Orange, a * pa), p[i].life <= 0 ? "DOWN" : "HELP", Px(1.5f));
+        }
+        ImU32 c = frac < 0.3f ? kRed : p[i].vs ? col::OrangeText : col::Ice;
+        Bar(ImVec2(x, y + FontSize(Font::Small) + Px(3)), bw, bh, frac, frac, c, c, a, 5);
+        y += row;
+    }
+}
+
+std::string PlainText(const char* s);
+// world (cm) -> screen pixels with the live gameplay camera (uCamera pos +0x40, target +0x60, vertical FOV +0x30 deg)
+bool Project(const float w[3], float* sx, float* sy) {
+    void* cc = rb::CameraIfFresh();
+    if (!cc) return false;
+    float p[3], t[3], fov;
+    __try {
+        BYTE* cam = *(BYTE**)((BYTE*)cc + 0x50);
+        if (!cam) return false;
+        memcpy(p, cam + 0x40, 12);
+        memcpy(t, cam + 0x60, 12);
+        fov = *(float*)(cam + 0x30);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    float f[3] = {t[0] - p[0], t[1] - p[1], t[2] - p[2]};
+    float fl = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    if (fl < 1e-3f || fov <= 1.f || fov >= 170.f) return false;
+    for (float& v : f) v /= fl;
+    // right = up x forward (y up); MT is left-handed like D3D: looking down +z, +x is right
+    float r[3] = {f[2], 0.f, -f[0]};
+    float rl = sqrtf(r[0] * r[0] + r[2] * r[2]);
+    if (rl < 1e-4f) return false;
+    r[0] /= rl; r[2] /= rl;
+    float u[3] = {f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]};
+    float d[3] = {w[0] - p[0], w[1] - p[1], w[2] - p[2]};
+    float z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+    if (z < 10.f) return false;  // behind the camera
+    float x = d[0] * r[0] + d[1] * r[1] + d[2] * r[2];
+    float y = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
+    float th = tanf(fov * 0.5f * 3.14159265f / 180.f);
+    float aspect = F.W / F.H;
+    *sx = F.W * 0.5f * (1.f + x / (z * th * aspect));
+    *sy = F.H * 0.5f * (1.f - y / (z * th));
+    return true;
+}
+
+// the key / button for an LP2 action tag ("<ACT_YACT>"): LP2's own input icon table (sPlanetFlash +0x4A0, +0x24 ->
+// entries: +4 tag name, +0xC keyboard icon frame: 67.. = A..Z, 132.. = mouse); controller: the pad button names
+int IconFrame(const char* tag, bool* pc) {  // plain C under __try
+    int frame = -1;
+    *pc = true;
+    __try {
+        BYTE* spf = *(BYTE**)0x018E0860;  // g_sPlanetFlash
+        *pc = spf && *(int*)(spf + 0x484) == 1;
+        BYTE** tbl = spf ? *(BYTE***)(spf + 0x4A0 + 0x24) : nullptr;
+        for (int i = 0; tbl && i < 48; i++) {
+            BYTE* e = tbl[i];
+            if (!e) continue;
+            const char* nm = *(const char**)(e + 4);
+            if (nm && !strcmp(nm, tag)) { frame = *(int*)(e + 0xC); break; }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return frame;
+}
+std::string KeyFor(const std::string& tag, bool* isPad) {
+    bool pc = true;
+    int frame = IconFrame(tag.c_str(), &pc);
+    *isPad = !pc;
+    if (!pc) {
+        static const struct { const char* t; const char* b; } pad[] = {
+            {"<ACT_YACT>", "Y"}, {"<ACT_BACT>", "B"}, {"<ACT_XACT>", "X"}, {"<ACT_JUMP>", "A"}, {"<ACT_SHOT>", "RT"},
+            {"<ACT_GRENADE>", "LT"}, {"<ACT_CHWP_R>", "RB"}, {"<ACT_CHWP_L>", "LB"}, {"<ACT_ANCHOR>", "LB"},
+            {"<ACT_RELOAD>", "X"}, {"<ACT_EVCAM>", "BACK"}, {"<ACT_PDA>", "BACK"}};
+        for (auto& p : pad) if (tag == p.t) return p.b;
+        return "";
+    }
+    if (frame >= 67 && frame <= 92) return std::string(1, (char)('A' + frame - 67));
+    switch (frame) {
+        case 132: return "LMB";
+        case 133: return "RMB";
+        case 134: return "MMB";
+        case 135: return "WHEEL UP";
+        case 136: return "WHEEL DN";
+        case 46: return "SPACE";
+        default: break;
+    }
+    return "";
+}
+
+struct PromptText { std::string label, key; bool hold = false, pad = false; };
+PromptText ParsePrompt(const char* a, const char* b) {
+    PromptText p;
+    std::string all = std::string(a) + " " + b;
+    std::string label;
+    for (size_t i = 0; i < all.size();) {
+        if (all[i] == '<') {
+            size_t e = all.find('>', i);
+            std::string tag = all.substr(i, e == std::string::npos ? std::string::npos : e - i + 1);
+            if (e == std::string::npos) tag += ">";  // LP2 leaves "<ACT_YACT" unterminated at the end
+            if (tag == "<ACT_HOLD>") p.hold = true;
+            else if (!tag.compare(0, 5, "<ACT_") && p.key.empty()) p.key = KeyFor(tag, &p.pad);
+            i = e == std::string::npos ? all.size() : e + 1;
+            continue;
+        }
+        label += all[i++];
+    }
+    p.label = PlainText(label.c_str());
+    return p;
+}
+
+// one small prompt: [key] verb, a hold ring around the key; anchored on the object, clamped on screen
+void DrawPromptAt(float x, float y, const PromptText& p, float a, float hold) {
+    float kh = FontSize(Font::Small) + Px(8);
+    std::string key = p.key.empty() ? (p.pad ? "Y" : "E") : p.key;
+    float kw = fmaxf(kh, TextWidth(Font::Small, key.c_str()) + Px(12));
+    std::string verb = p.label;
+    for (auto& ch : verb) ch = (char)toupper((unsigned char)ch);
+    float vw = TextWidth(Font::Small, verb.c_str(), Px(1.f));
+    float total = kw + Px(8) + vw;
+    float x0 = x - total * 0.5f, y0 = y - kh * 0.5f;
+    // clamp inside the HUD area, and never into the subtitle band (lower centre)
+    x0 = fmaxf(F.x0 + F.m, fminf(x0, F.x1 - F.m - total));
+    y0 = fmaxf(F.y0 + F.m, fminf(y0, F.y1 - F.H * 0.30f));
+    F.dl->AddRectFilled(ImVec2(x0 - Px(6), y0 - Px(4)), ImVec2(x0 + total + Px(8), y0 + kh + Px(4)), Alpha(IM_COL32(6, 10, 16, 140), a), Px(3));
+    ImVec2 k0(floorf(x0), floorf(y0)), k1(floorf(x0 + kw), floorf(y0 + kh));
+    if (p.pad) F.dl->AddCircle(ImVec2((k0.x + k1.x) * 0.5f, (k0.y + k1.y) * 0.5f), kh * 0.5f, Alpha(col::Ice, a), 24, fmaxf(1.f, Px(1.5f)));
+    else F.dl->AddRect(k0, k1, Alpha(col::Ice, a), Px(2), 0, fmaxf(1.f, Px(1.5f)));
+    HText(Font::Small, ImVec2((k0.x + k1.x) * 0.5f, k0.y + (kh - FontSize(Font::Small)) * 0.5f), Alpha(col::Ice, a), key.c_str(), 0, 0.5f);
+    if (p.hold) {  // ring around the key: how far the hold is
+        float R = kh * 0.5f + Px(5);
+        ImVec2 cc((k0.x + k1.x) * 0.5f, (k0.y + k1.y) * 0.5f);
+        F.dl->AddCircle(cc, R, Alpha(kTrack, a), 32, fmaxf(1.f, Px(2)));
+        if (hold > 0.f) {
+            F.dl->PathArcTo(cc, R, -1.5707963f, -1.5707963f + 6.2831853f * fminf(hold, 1.f), 32);
+            F.dl->PathStroke(Alpha(col::Orange, a), 0, fmaxf(1.f, Px(2.5f)));
+        }
+    }
+    HText(Font::Small, ImVec2(k1.x + Px(8), k0.y + (kh - FontSize(Font::Small)) * 0.5f), Alpha(p.hold ? col::OrangeText : col::Ice, a),
+          verb.c_str(), Px(1.f));
+}
+
+// LP2's action prompts (the "other" movie: mc_actText slots 0..2 + mc_actEVENT), drawn on the object instead
+void DrawPrompts(const State& s, float dt) {
+    static float alpha;
+    Tap all, t;
+    bool any = TapGet("mc_actText.visibleActTextAll", &all) && all.n && all.num[0] > 0.5f;
+    PromptText best;
+    bool have = false;
+    for (int i = 0; any && i < 3 && !have; i++) {
+        char k[48];
+        sprintf_s(k, "mc_actText.visibleActText#%d", i);
+        Tap v;
+        if (!TapGet(k, &v) || v.n < 2 || v.num[1] < 0.5f) continue;
+        sprintf_s(k, "mc_actText.setActText#%d", i);
+        if (!TapGet(k, &t)) continue;
+        best = ParsePrompt(t.str, t.str2);
+        have = !best.label.empty() || !best.key.empty();
+    }
+    alpha = Approach(alpha, have ? 1.f : 0.f, have ? 14.f : 8.f, dt);
+    static PromptText last;
+    if (have) last = best;
+    if (alpha < 0.01f) return;
+    float hold = 0.f;
+    if (TapNum("mc_actEVENT.visibleActRepairGauge", 0, 0.f) > 0.5f) hold = TapNum("mc_actEVENT.setActRepairGauge", 0, 0.f) / 100.f;
+    float x, y;
+    if (s.hasAct) {
+        float w[3] = {s.act[0], s.act[1] + 120.f, s.act[2]};  // a little above the object's origin
+        if (Project(w, &x, &y)) {
+            // fade with distance from you (full within 3 m, faint by 15 m)
+            float dx = s.act[0] - s.pos[0], dy = s.act[1] - s.pos[1], dz = s.act[2] - s.pos[2];
+            float dist = sqrtf(dx * dx + dy * dy + dz * dz) / 100.f;
+            float fa = dist < 3.f ? 1.f : dist > 15.f ? 0.35f : 1.f - (dist - 3.f) / 12.f * 0.65f;
+            DrawPromptAt(x, y, last, alpha * fa, hold);
+            return;
+        }
+    }
+    // fallback: small, just under-right of the reticle (never over the subtitles)
+    DrawPromptAt(F.W * 0.5f + Px(120), F.H * 0.5f + Px(60), last, alpha, hold);
+}
+
+// data posts (mc_Data, "other" movie): one row of small squares top centre while LP2 shows them; state 1 = yours,
+// 2 = enemy / neutral pending (LP2's colours: 1 blue, 2 red, else grey)
+void DrawDataPosts() {
+    if (TapNum("mc_Data.visiblePostAll", 0, 0.f) < 0.5f) return;
+    int ids[16], st[16], n = 0;
+    for (int i = 0; i < 16; i++) {
+        char k[48];
+        sprintf_s(k, "mc_Data.visiblePost#%d", i);
+        Tap v;
+        if (!TapGet(k, &v) || v.n < 2 || v.num[1] < 0.5f) continue;
+        sprintf_s(k, "mc_Data.setPostState#%d", i);
+        st[n] = (int)TapNum(k, 1, 0.f);
+        sprintf_s(k, "mc_Data.setPostNo#%d", i);
+        ids[n] = (int)TapNum(k, 1, (float)(i + 1));
+        n++;
+    }
+    if (!n) return;
+    float sz = Px(22), gap = Px(8), w = n * sz + (n - 1) * gap;
+    float x = (F.x0 + F.x1) * 0.5f - w * 0.5f, y = F.y0 + F.m;
+    for (int i = 0; i < n; i++) {
+        ImU32 c = st[i] == 1 ? IM_COL32(74, 168, 255, 255) : st[i] == 2 ? kRed : col::IceDim;
+        ImVec2 a(floorf(x + i * (sz + gap)), floorf(y)), b(a.x + sz, a.y + sz);
+        F.dl->AddRectFilled(a, b, Alpha(IM_COL32(6, 10, 16, 150), 1.f));
+        F.dl->AddRect(a, b, c, 0, 0, fmaxf(1.f, Px(2)));
+        char t[8];
+        sprintf_s(t, "%d", ids[i]);
+        HText(Font::Small, ImVec2((a.x + b.x) * 0.5f, a.y + (sz - FontSize(Font::Small)) * 0.5f), c, t, 0, 0.5f);
+    }
+}
+
+bool ClassDrawn(const char* cls, ULONGLONG within = 250) {  // LP2 drew (or asked to draw) a movie of this class
+    bool on = false;
+    ULONGLONG now = Now();
+    AcquireSRWLockShared(&g_seenLock);
+    for (auto& s : g_seen)
+        if (s.p && now - s.drawTick < within && !strcmp(s.cls, cls)) { on = true; break; }
+    ReleaseSRWLockShared(&g_seenLock);
+    return on;
+}
+
+std::string PlainText(const char* s) {  // Flash HTML -> plain text (tags dropped, entities decoded)
+    std::string o;
+    for (const char* p = s; *p; p++) {
+        if (*p == '<') { while (*p && *p != '>') p++; if (!*p) break; continue; }
+        if (*p == '&') {
+            static const struct { const char* e; char c; } ents[] = {{"&lt;", '<'}, {"&gt;", '>'}, {"&amp;", '&'}, {"&quot;", '"'}, {"&apos;", '\''}};
+            bool done = false;
+            for (auto& e : ents) if (!strncmp(p, e.e, strlen(e.e))) { o += e.c; p += strlen(e.e) - 1; done = true; break; }
+            if (done) continue;
+        }
+        o += *p == '\r' ? '\n' : *p;
+    }
+    while (!o.empty() && (o.back() == ' ' || o.back() == '\n')) o.pop_back();
+    while (!o.empty() && (o[0] == ' ' || o[0] == '\n')) o.erase(0, 1);
+    return o;
+}
+
+// Dialog (radio calls: uIdCall "start" text + "mc_main.npcName.htmlText" speaker) and cutscene subtitles
+// (uIdCinesco "set_subtitle"): one or two clean lines low centre, speaker in orange, dark backing, fade in/out.
+void DrawSubtitles(float dt) {
+    static std::string shown, speaker;
+    static float a;
+    std::string text, who;
+    Tap t;
+    if (S.subs && ClassDrawn("uIdCall")) {
+        if (TapGet("uIdCall:start", &t)) text = PlainText(t.str);
+        if (TapGet("uIdCall:mc_main.npcName.htmlText", &t)) who = PlainText(t.str);
+    } else if (S.subs && ClassDrawn("uIdCinesco")) {
+        if (TapGet("uIdCinesco:set_subtitle", &t)) text = PlainText(t.str);
+    }
+    if (!text.empty()) { shown = text; speaker = who; }
+    a = Approach(a, text.empty() ? 0.f : 1.f, text.empty() ? 6.f : 12.f, dt);
+    if (a < 0.01f || shown.empty()) return;
+    ImFont* font = GetFont(Font::Body);
+    float size = FontSize(Font::Body) * S.subSize;
+    float maxW = fminf(F.x1 - F.x0 - 2 * F.m, F.H * 1.25f);
+    // word wrap into centred lines
+    std::vector<std::string> lines;
+    std::string cur, word;
+    auto width = [&](const std::string& s) { return font->CalcTextSizeA(size, FLT_MAX, 0.f, s.c_str()).x; };
+    auto flushWord = [&]() {
+        if (word.empty()) return;
+        std::string tryLine = cur.empty() ? word : cur + " " + word;
+        if (!cur.empty() && width(tryLine) > maxW) { lines.push_back(cur); cur = word; }
+        else cur = tryLine;
+        word.clear();
+    };
+    for (char ch : shown) {
+        if (ch == ' ') flushWord();
+        else if (ch == '\n') { flushWord(); if (!cur.empty()) lines.push_back(cur); cur.clear(); }
+        else word += ch;
+    }
+    flushWord();
+    if (!cur.empty()) lines.push_back(cur);
+    float lh = size * 1.2f;
+    float blockW = 0;
+    for (auto& l : lines) blockW = fmaxf(blockW, width(l));
+    float sh = speaker.empty() ? 0.f : FontSize(Font::Small) + Px(4);
+    float blockH = sh + lh * lines.size();
+    float cx = (F.x0 + F.x1) * 0.5f;
+    float y = F.y1 - F.H * 0.17f - blockH;  // above the prompt line and the bottom HUD corners
+    float pad = Px(14);
+    F.dl->AddRectFilled(ImVec2(cx - blockW * 0.5f - pad, y - pad * 0.6f), ImVec2(cx + blockW * 0.5f + pad, y + blockH + pad * 0.6f),
+                        Alpha(IM_COL32(6, 10, 16, 150), a), Px(3));
+    if (!speaker.empty()) {
+        HText(Font::Small, ImVec2(cx, y), Alpha(col::Orange, a), speaker.c_str(), Px(1.5f), 0.5f);
+        y += sh;
+    }
+    for (auto& l : lines) {
+        float w = width(l);
+        ImVec2 p(floorf(cx - w * 0.5f), floorf(y));
+        F.dl->AddText(font, size, ImVec2(p.x + 1, p.y + 1), Alpha(kShadow, a), l.c_str());
+        F.dl->AddText(font, size, p, Alpha(col::Ice, a), l.c_str());
+        y += lh;
+    }
+}
+
+void DrawBoss() {
+    struct G { const char* vis; const char* val; const char* label; } gs[] = {
+        {"mc_BOSS.visibleBossGauge", "mc_BOSS.setBossGauge", "TARGET"},
+        {"mc_LastBoss.visibleLastBossGauge", "mc_LastBoss.setLastBossGauge", "TARGET"},
+        {"mc_SHIP.visibleShipGauge", "mc_SHIP.setShipGauge", "SHIP"},
+    };
+    float y = F.y0 + F.m;
+    for (auto& g : gs) {
+        if (TapNum(g.vis, 0, 0.f) < 0.5f) continue;
+        float v = TapNum(g.val, 0, 100.f) / 100.f;
+        float w = Px(620), h = Px(10);
+        float x = (F.x0 + F.x1) * 0.5f - w * 0.5f;
+        HText(Font::Small, ImVec2(x, y), col::IceDim, g.label, Px(2.f));
+        Bar(ImVec2(x, y + FontSize(Font::Small) + Px(4)), w, h, v, v, col::Orange, col::Orange, 1.f, 20);
+        y += FontSize(Font::Small) + h + Px(16);
+    }
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- entry points
+void HudInstall() {
+    S.on = IniInt(L"UI", L"NewHud", 0) != 0;
+    S.debug = IniInt(L"UI", L"HudDebug", 0) != 0;
+    if (IniStr(L"UI", L"NewHud", "").empty()) IniWrite(L"UI", L"NewHud", "0");  // make the switch visible in LPC.ini
+    S.scale = (float)atof(IniStr(L"UI", L"HudScale", "1.0").c_str());
+    if (S.scale < 0.5f || S.scale > 2.5f) S.scale = 1.f;
+    S.edge = !_stricmp(IniStr(L"UI", L"HudLayout", "Center").c_str(), "Edge");
+    S.contrast = IniInt(L"UI", L"HudContrast", 0) != 0;
+    std::string r = IniStr(L"UI", L"HudReticle", "Cross");
+    S.reticle = !_stricmp(r.c_str(), "Dot") ? 1 : !_stricmp(r.c_str(), "Circle") ? 2 : !_stricmp(r.c_str(), "Off") ? 3 : 0;
+    S.calm = IniInt(L"UI", L"HudReduceFlashing", 0) != 0;
+    S.always = IniInt(L"UI", L"HudAlways", 0) != 0;
+    S.damage = IniInt(L"UI", L"HudDamage", 1) != 0;
+    S.vignette = IniInt(L"UI", L"HudVignette", 1) != 0;
+    S.colorBlind = IniInt(L"UI", L"HudColorBlind", 0) != 0;
+    S.idle = IniInt(L"UI", L"HudIdlePercent", 35) / 100.f;
+    S.prompts = IniInt(L"UI", L"HudPrompts", 1) != 0;
+    std::string keep = IniStr(L"UI", L"HudKeep", S.prompts ? "radar,online,area3_1,scope,scope2,trainscope,trainradar,goal"
+                                                          : "radar,other,online,area3_1,scope,scope2,trainscope,trainradar,goal");
+    for (auto& c : keep) c = (char)tolower((unsigned char)c);
+    S.keep = 0;
+    for (int i = 0; i < MCount; i++) {
+        size_t p = keep.find(kMovieName[i]);
+        while (p != std::string::npos) {
+            size_t e = p + strlen(kMovieName[i]);
+            bool startOk = p == 0 || keep[p - 1] == ',' || keep[p - 1] == ' ';
+            bool endOk = e == keep.size() || keep[e] == ',' || keep[e] == ' ';
+            if (startOk && endOk) { S.keep |= 1u << i; break; }
+            p = keep.find(kMovieName[i], p + 1);
+        }
+    }
+    if (S.reticle >= 3) S.keep |= 1u << MTarget;  // no reticle of ours: keep LP2's
+    S.dropNotices = IniInt(L"UI", L"HudNotices", 0) == 0;
+    S.subs = IniInt(L"UI", L"HudSubtitles", 1) != 0;
+    S.subSize = (float)atof(IniStr(L"UI", L"HudSubtitleSize", "1.0").c_str());
+    if (S.subSize < 0.6f || S.subSize > 2.f) S.subSize = 1.f;
+    S.hide = "," + IniStr(L"UI", L"HudHide", S.subs ? "uIdCall,uIdCinesco" : "") + ",";
+    for (size_t p; (p = S.hide.find(' ')) != std::string::npos;) S.hide.erase(p, 1);
+    Log("ui: new HUD %s ([UI] NewHud), scale %.2f, %s, reticle %d, keep LP2 movies 0x%X%s", S.on ? "on" : "off", S.scale,
+        S.edge ? "edge" : "center", S.reticle, S.keep, S.debug ? ", tap log on" : "");
+    if (!S.on && !S.debug) return;
+    if (S.debug) {
+        g_tapLog = _wfsopen((g_gameDir + L"\\hud-tap.log").c_str(), L"w", _SH_DENYNO);  // readable while the game runs
+        if (g_tapLog) setvbuf(g_tapLog, nullptr, _IOLBF, 4096);
+    }
+    HookCode((void*)0x00EE09D0, (void*)hkCockpitUpdate, (void**)&oCockpitUpdate, "uIdCockpitGFx::vfunc_06 0x00EE09D0 (hud)");
+    HookCode((void*)0x00F4A390, (void*)hkInvoke, (void**)&oInvoke, "uPlanetFlash invoke 0x00F4A390 (hud)");
+    HookCode((void*)0x00F4A550, (void*)hkSetVar, (void**)&oSetVar, "uPlanetFlash set variable 0x00F4A550 (hud)");
+    HookCode((void*)0x00EC79A0, (void*)hkAddHit, (void**)&oAddHit, "uIdCockpitDamage add hit 0x00EC79A0 (hud)");
+    if (S.on) HookCode((void*)0x00EC6EA0, (void*)hkDamageDraw, (void**)&oDamageDraw, "uIdCockpitDamage::vfunc_09 0x00EC6EA0 (hud)");
+}
+
+bool HudFlashDraw(void* movie) {  // ui_game.cpp's Flash draw hook: true = skip this movie's draw
+    int i = MovieIndex(movie);
+    if (i < 0) {  // another movie: note it (class, last draw); hide the ones our HUD replaces ([UI] HudHide)
+        SeenMovie* e = Seen(movie, true);
+        if (!S.on || S.hide.empty()) return false;
+        char name[44];
+        sprintf_s(name, ",%s,", e->cls);
+        return S.hide.find(name) != std::string::npos;
+    }
+    g_drawTick[i] = Now();
+    unsigned replaced = kReplaced | (S.prompts ? 1u << MOther : 0u);
+    return S.on && (replaced & (1u << i)) && !(S.keep & (1u << i));
+}
+
+bool HudWantsFrame() {
+    return S.on && ((g_cockpit && Now() - g_cockpitTick < 500) || (S.subs && (ClassDrawn("uIdCall") || ClassDrawn("uIdCinesco"))));
+}
+
+void HudFrame(ImDrawList* dl, float W, float H, float dt) {
+    if (!HudWantsFrame()) return;
+    F.dl = dl;
+    F.W = W; F.H = H;
+    F.s = S.scale * H / 1080.f;
+    float center = H * 16.f / 9.f;
+    bool wide = W > center + 2.f;
+    F.x0 = !S.edge && wide ? (W - center) * 0.5f : 0.f;
+    F.x1 = !S.edge && wide ? F.x0 + center : W;
+    F.y0 = 0.f; F.y1 = H;
+    F.m = Px(44);
+    F.t += dt;
+    DrawSubtitles(dt);  // also in cutscenes, where the player HUD is off
+    State s = Read();
+    if (!s.valid) return;
+    static ULONGLONG nextDump;
+    if (g_tapLog && Now() >= nextDump) {  // HudDebug: what we read, every 2 s
+        nextDump = Now() + 2000;
+        fprintf(g_tapLog, "%llu STATE ch %p cat %d model %02X life %.0f/%.0f T-ENG %.0f st %d low %d team %d (%d, %.0f%%) "
+                "R %d/%d/%d icon %d/%d/%d col %d/%d/%d  L %d/%d/%d icon %d/%d/%d col %d/%d/%d  mag %d %d%% c%d sight %d,%d "
+                "drawn %d%d%d%d%d%d%d%d%d%d%d%d%d\n", Now(), s.ch, s.ch ? s.ch[0x1F] : 0, s.ch ? s.ch[0x1E] : 0, s.life,
+                s.lifeMax, s.energy, s.energyState, s.lowWarn, s.team, s.teamShown, s.teamPct, s.right[0].count,
+                s.right[1].count, s.right[2].count, s.right[0].icon, s.right[1].icon, s.right[2].icon, s.right[0].color,
+                s.right[1].color, s.right[2].color, s.left[0].count, s.left[1].count, s.left[2].count, s.left[0].icon,
+                s.left[1].icon, s.left[2].icon, s.left[0].color, s.left[1].color, s.left[2].color, s.magShown, s.magPct,
+                s.magColor, s.sightX, s.sightY, s.drawn[0], s.drawn[1], s.drawn[2], s.drawn[3], s.drawn[4], s.drawn[5],
+                s.drawn[6], s.drawn[7], s.drawn[8], s.drawn[9], s.drawn[10], s.drawn[11], s.drawn[12]);
+        float w[3] = {s.pos[0], s.pos[1] + 100.f, s.pos[2]}, px = -1, py = -1;
+        bool ok = Project(w, &px, &py);
+        fprintf(g_tapLog, "%llu PROJ you (1 m up) -> %d %.0f,%.0f  act %d %s\n", Now(), ok, px, py, s.hasAct, s.actKind);
+    }
+    bool life = s.drawn[MLife], weapon = s.drawn[MWeapon], target = s.drawn[MTarget], camp = s.drawn[MCampaign];
+    bool scope = s.drawn[MScope] || s.drawn[MScope2] || s.drawn[MTrainScope];
+    if (life) DrawVignette(s);
+    if (target && !scope && !(S.keep & (1u << MTarget))) DrawReticle(s, dt);
+    if (life && s.life > 0.f) DrawDamage(s);
+    if (life) DrawVitals(s, dt);
+    if (weapon) DrawWeapons(s, dt);
+    float top = life ? DrawBattleGauge(s, dt) : 0.f;
+    if (camp || life) DrawPartners(s, dt, top);
+    if (camp) DrawBoss();
+    if (S.prompts && s.drawn[MOther] && !(S.keep & (1u << MOther))) { DrawDataPosts(); DrawPrompts(s, dt); }
+}
+
+}  // namespace ui

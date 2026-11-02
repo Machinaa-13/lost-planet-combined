@@ -25,7 +25,8 @@ if /i "%~2"=="module" goto module
 if /i "%~2"=="bad" goto module
 
 rem src\shell\*.cpp: Hearth (job 08 B), file-use log for the shell
-set SRC=src\*.cpp src\rebuild\*.cpp src\game\*.cpp src\feel\*.cpp src\dev\*.cpp src\ui\*.cpp src\shell\*.cpp src\door\*.cpp %MHSRC% %IGSRC%
+rem src\lp1\*.cpp: Forge 2026-11-02, LP1 mission runtime (host side in the split build)
+set SRC=src\*.cpp src\rebuild\*.cpp src\game\*.cpp src\feel\*.cpp src\dev\*.cpp src\ui\*.cpp src\shell\*.cpp src\door\*.cpp src\lp1\*.cpp %MHSRC% %IGSRC%
 cl %CFLAGS% /Fo:"%OUT%"\ /Fd:"%OUT%\vc.pdb" %SRC% ^
    /link /DLL /DEF:src\dinput8.def /OUT:"%OUT%\dinput8.dll" /PDB:"%OUT%\dinput8.pdb" /DEBUG /OPT:REF /OPT:ICF %LIBS%
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
@@ -40,7 +41,8 @@ rem module\module_shim.cpp / module\host_forward.cpp; the linker names them).
 :split
 set HOSTSRC=
 for %%f in (src\*.cpp) do if /i not "%%~nxf"=="dev.cpp" if /i not "%%~nxf"=="party.cpp" set "HOSTSRC=!HOSTSRC! %%f"
-set HOSTSRC=%HOSTSRC% src\feel\feel.cpp src\dev\*.cpp src\ui\*.cpp src\shell\*.cpp src\door\*.cpp src\module\modhost.cpp src\module\host_forward.cpp
+set HOSTSRC=%HOSTSRC% src\feel\feel.cpp src\dev\*.cpp src\ui\*.cpp src\shell\*.cpp src\door\*.cpp src\lp1\*.cpp src\module\modhost.cpp src\module\host_forward.cpp
+rem    (src\lp1\*.cpp added by Forge 2026-11-02: LP1 mission runtime, host side)
 if not exist "%OUT%\host" mkdir "%OUT%\host"
 cl %CFLAGS% /DLPC_SPLIT_HOST /Fo:"%OUT%\host"\ /Fd:"%OUT%\host\vc.pdb" %HOSTSRC% %MHSRC% %IGSRC% ^
    /link /DLL /DEF:src\dinput8.def /OUT:"%OUT%\dinput8.dll" /PDB:"%OUT%\dinput8.pdb" /DEBUG /OPT:REF /OPT:ICF %LIBS%

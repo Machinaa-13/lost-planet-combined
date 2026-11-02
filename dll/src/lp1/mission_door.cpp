@@ -1,0 +1,138 @@
+// Door commands for the LP1 mission runtime (Forge, 2026-11-02): "mission ..." (notes\door.md, notes\lp1-missions.md).
+// Reads answer at once; changes are gatekeeper jobs in area "lp1:mission" (claimable, logged, flag changes undoable).
+//   mission [status] | flags | zones          read
+//   mission fire <h3|s5>                      run a zone's actions now (h = trigger zone, s = spawn zone)
+//   mission flag <kind> <no> <0|1|2>          clear / set / toggle one flag (KIND 8..15 = mission [0..7], 16 = [8] radio)
+//   mission flag <kind> 0x<word>              set a whole flag word
+//   mission clear                             mission [7] bit 0x1 (the clear flag)
+//   mission reload                            re-read lpc\<stage>\mission.json (flags and zone state kept)
+//   mission on | off                          the [LP1Test] Mission switch, live (the AreaSet table from the next warp)
+//   mission die                               your character's life to 0 (death / respawn tests; god mode off)
+//   mission restart                           back to the last checkpoint (flag snapshot + warp + teleport)
+//   mission next | close                      the clear panel: on to the next mission / stay
+//   mission say <kind> <no>                   show a radio message (test)
+//   mission gauge on|off                      Battle Gauge host rule ([Rules] BattleGauge), live
+//   mission kill <group|boss> [hard]          test kills: life 0 through the game setter (hard: vtable slot 12)
+#include "../door/door_internal.h"
+#include "mission.h"
+
+namespace door {
+
+Json MissionCommand(const std::vector<std::string>& args, const std::string& agent) {
+    auto arg = [&](size_t i) { return i < args.size() ? args[i] : std::string(); };
+    std::string sub = Lower(arg(0));
+    if (sub.empty() || sub == "status" || sub == "flags" || sub == "zones") return Lp1MissionJson(sub.empty() ? "status" : sub);
+
+    Job j;
+    j.agent = agent;
+    j.area = "lp1:mission";
+    j.kind = "mission";
+    for (size_t i = 0; i < args.size(); i++) { if (i) j.target += " "; j.target += args[i]; }
+
+    if (sub == "fire") {
+        std::string zone = Lower(arg(1));
+        if (zone.empty()) { Json e = Json::Object(); e["ok"] = false; e["error"] = "mission fire <h3|s5> (door 'mission zones')"; return e; }
+        j.apply = [zone](Applied& a, std::string* why) -> Step {
+            std::string what;
+            if (!Lp1MissionFireNow(zone, &what, why)) return Step::Failed;
+            a.oldv = "-";
+            a.newv = what;
+            return Step::Done;
+        };
+    } else if (sub == "flag") {
+        int kind = atoi(arg(1).c_str());
+        std::string a2 = arg(2);
+        if (args.size() < 3) { Json e = Json::Object(); e["ok"] = false; e["error"] = "mission flag <kind> <no> <0|1|2>  or  mission flag <kind> 0x<word>"; return e; }
+        bool word = a2.rfind("0x", 0) == 0 || a2.rfind("0X", 0) == 0;
+        unsigned value = (unsigned)strtoul(a2.c_str(), nullptr, 16);
+        int no = atoi(a2.c_str()), ctrl = args.size() > 3 ? atoi(arg(3).c_str()) : 1;
+        j.apply = [=](Applied& a, std::string* why) -> Step {
+            unsigned oldw = 0, neww = 0;
+            bool ok = word ? Lp1MissionWordNow(kind, value, &oldw, why) : Lp1MissionFlagNow(kind, no, ctrl, &oldw, &neww, why);
+            if (!ok) return Step::Failed;
+            if (word) neww = value;
+            char b[64];
+            _snprintf_s(b, _TRUNCATE, "kind %d 0x%08X", kind, oldw); a.oldv = b;
+            _snprintf_s(b, _TRUNCATE, "kind %d 0x%08X", kind, neww); a.newv = b;
+            a.undo = [kind, oldw](std::string* w) { unsigned x; return Lp1MissionWordNow(kind, oldw, &x, w); };
+            return Step::Done;
+        };
+    } else if (sub == "clear") {
+        j.apply = [](Applied& a, std::string* why) -> Step {
+            unsigned o = 0, n = 0;
+            if (!Lp1MissionFlagNow(15, 31, 1, &o, &n, why)) return Step::Failed;
+            char b[32];
+            _snprintf_s(b, _TRUNCATE, "0x%08X", o); a.oldv = b;
+            _snprintf_s(b, _TRUNCATE, "0x%08X", n); a.newv = b;
+            return Step::Done;
+        };
+    } else if (sub == "reload") {
+        j.apply = [](Applied& a, std::string* why) -> Step {
+            std::string what;
+            if (!Lp1MissionReloadNow(&what, why)) return Step::Failed;
+            a.oldv = "-"; a.newv = what;
+            return Step::Done;
+        };
+    } else if (sub == "on" || sub == "off") {
+        bool on = sub == "on";
+        j.apply = [on](Applied& a, std::string*) -> Step {
+            bool was = Lp1MissionOn();
+            Lp1MissionSetOn(on);
+            a.oldv = was ? "on" : "off"; a.newv = on ? "on" : "off";
+            a.undo = [was](std::string*) { Lp1MissionSetOn(was); return true; };
+            return Step::Done;
+        };
+    } else if (sub == "gauge") {   // mission gauge on|off: [Rules] BattleGauge live
+        bool on = Lower(arg(1)) == "on" || arg(1) == "1";
+        j.apply = [on](Applied& a, std::string*) -> Step {
+            bool was = Lp1MissionGauge();
+            Lp1MissionSetGauge(on);
+            a.oldv = was ? "on" : "off"; a.newv = on ? "on" : "off";
+            a.undo = [was](std::string*) { Lp1MissionSetGauge(was); return true; };
+            return Step::Done;
+        };
+    } else if (sub == "die") {
+        j.area = "player";
+        j.apply = [](Applied& a, std::string* why) -> Step {
+            if (!Lp1MissionDieNow(why)) return Step::Failed;
+            a.oldv = "alive"; a.newv = "life 0";
+            a.watchSeconds = 0;
+            return Step::Done;
+        };
+    } else if (sub == "restart" || sub == "next") {
+        bool restart = sub == "restart";
+        j.area = "level";
+        j.apply = [restart](Applied& a, std::string* why) -> Step {
+            if (!(restart ? Lp1MissionRestartNow(why) : Lp1MissionNextNow(why))) return Step::Failed;
+            a.oldv = "-"; a.newv = restart ? "restart from checkpoint requested" : "next mission requested";
+            a.watchSeconds = 0;
+            return Step::Done;
+        };
+    } else if (sub == "kill") {   // mission kill <group|boss> [hard]: test kills (life 0 through the game's setter)
+        int g = Lower(arg(1)) == "boss" ? -1 : atoi(arg(1).c_str());
+        bool hard = Lower(arg(2)) == "hard";
+        j.apply = [g, hard](Applied& a, std::string* why) -> Step {
+            std::string what;
+            if (!Lp1MissionKillGroupNow(g, hard, &what, why)) { if (why->empty()) *why = "no live unit in that group"; return Step::Failed; }
+            a.oldv = "-"; a.newv = what;
+            return Step::Done;
+        };
+    } else if (sub == "close") {
+        j.apply = [](Applied& a, std::string*) -> Step { Lp1MissionClosePanel(); a.oldv = "-"; a.newv = "panel closed"; return Step::Done; };
+    } else if (sub == "say") {
+        int kind = atoi(arg(1).c_str()), no = atoi(arg(2).c_str());
+        j.apply = [kind, no](Applied& a, std::string* why) -> Step {
+            if (!Lp1MissionSayNow(kind, no, why)) return Step::Failed;
+            a.oldv = "-"; a.newv = "shown";
+            return Step::Done;
+        };
+    } else {
+        Json e = Json::Object();
+        e["ok"] = false;
+        e["error"] = "mission status|flags|zones|fire <h3|s5>|flag <kind> <no> <0|1|2>|flag <kind> 0x<word>|clear|reload|on|off|die|restart|next|close|say <kind> <no>|kill <group|boss> [hard]|gauge on|off";
+        return e;
+    }
+    return Submit(j);
+}
+
+}  // namespace door

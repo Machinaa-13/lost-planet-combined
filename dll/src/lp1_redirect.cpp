@@ -38,6 +38,7 @@
 //
 #include "lpc.h"
 #include "shell/fileuse.h"  // Hearth (job 08 B): file-use log for the shell
+#include "lp1/mission.h"    // Forge 2026-11-02: Lp1MissionPrefix (LP1 mission mode)
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -234,7 +235,10 @@ bool Lp1TablesLoaded() { return g_mapSize != 0; }  // used by lp1_area_script.cp
 // (plain LP2). Returns false and keeps the old tables if a named table is missing. RedirectScene is unchanged.
 bool Lp1SetTable(const std::string& tables) {
     Map fresh;
-    for (auto& t : SplitList(tables, ';')) {
+    // Forge 2026-11-02: LP1 mission mode ([LP1Test] Mission=1) loads lpc\redirect_mission_<stage>.txt FIRST (its lines
+    // win), i.e. an inert AreaSet so src\lp1\mission.cpp wakes the groups. g_tableNames keeps the plain set.
+    std::string pre = Lp1MissionPrefix(tables);
+    for (auto& t : SplitList(pre.empty() ? tables : pre + ";" + tables, ';')) {
         std::wstring wt(t.begin(), t.end());
         std::wstring file = g_gameDir + L"\\nativePC\\" + wt;
         if (!LoadTable(file, fresh)) { Log("lp1: Lp1SetTable: table not found: %ls (tables unchanged)", file.c_str()); return false; }
@@ -284,7 +288,8 @@ void Lp1RedirectInstall() {
     if (filt[0]) g_logFilter = Lower(Narrow(filt));
     for (auto& s : SplitList(Narrow(scope), ',')) g_defaultScenes.push_back(Lower(s));
     InitializeCriticalSection(&g_lock);
-    for (auto& t : SplitList(Narrow(rel), ';')) {
+    std::string pre = Lp1MissionPrefix(Narrow(rel));  // Forge 2026-11-02: mission mode table first (see Lp1SetTable)
+    for (auto& t : SplitList(pre.empty() ? Narrow(rel) : pre + ";" + Narrow(rel), ';')) {
         std::wstring wt(t.begin(), t.end());
         std::wstring file = g_gameDir + L"\\nativePC\\" + wt;
         size_t before = g_lines;

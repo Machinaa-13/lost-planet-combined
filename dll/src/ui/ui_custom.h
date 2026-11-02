@@ -1,0 +1,24 @@
+// Loadout & Customization screen (Tailor, 2026-11-02). Notes: notes\customization.md.
+// Our own Halo-style screen replacing LP2's aCustomize / uIdCustomize (mypage\id410). Every choice is a save field in
+// sGameManager (+0x501D8 .. +0x50D24); this screen reads them when it opens, writes them back on the game thread as
+// you pick, and on leaving asks LP2's own save routine to persist them (sPlanetStorage 0x008646C0(3, 0), the same
+// call the old screen makes). It never writes the save file itself.
+//
+// Wiring (each call site is marked "Tailor" there):
+//   ui_menu.cpp      main menu entry LOADOUT (CustomOpen), MenuFrame draws CustomFrame while CustomActive()
+//   dev\warp.cpp     CustomGameThread() in hkAreaMove (game thread, the door's safe point)
+//   door\fields.cpp  custom.* fields (open the screen, pick items, read back, save)
+//   ui_internal.h / ui_input.cpp  NavPrev / NavNext (Q / E, Page Up / Down, LB / RB) for the tab strip
+#pragma once
+#include "imgui.h"
+
+namespace ui { struct InputFrame; }
+
+void CustomOpen();             // main menu: open the screen (reads the save fields)
+bool CustomActive();           // the screen is up (MenuFrame draws it instead of the main menu)
+void CustomFrame(ImDrawList* dl, float W, float H, float dt, const ui::InputFrame& in, unsigned nav);
+void CustomGameThread();       // dev\warp.cpp hkAreaMove: names, commits, the save request
+
+// door (game thread at the safe point for writes; reads from any thread)
+bool CustomDoorGet(const char* what, double* v);
+bool CustomDoorSet(const char* what, double v);

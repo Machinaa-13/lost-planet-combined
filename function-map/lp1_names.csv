@@ -37,7 +37,7 @@ address,kind,namespace,name,confidence,evidence
 0x009CFE90,function,cMissionBase,update,high,vtable slot 6; result codes +0x10
 0x009CE6C0,function,cMissionBase,play,high,"death -> 2, mission clear bit [7]&1 -> 3/7/8, timed radio per mission"
 0x009CF800,function,cMissionBase,createStage,high,cStage%03X / cStage8xx
-0x009CDBB0,function,cMissionBase,radioMessage,high,"(condBit, doneBit, msgNo, delay) on mission flag word 8"
+0x009CDBB0,function,cMissionBase,radioMessage,high,"thiscall (doneBit, requestBit, msgNo, delay): shows when mission[8] has requestBit and not doneBit (Forge: order checked in the decompile, first arg = done)"
 0x009CF0A0,function,cMissionBase,requestJump,high,
 0x009CCD80,function,cChapterBase,update,medium,mission result switch: next mission / continue / quit
 0x0065EB50,function,,lp1_flowAdvance,high,campaign flow row +n: Mission / demo / StaffRoll
@@ -67,3 +67,6 @@ address,kind,namespace,name,confidence,evidence
 0x009C6190,function,cScr223,update,high,prologue tutorial timers and flags
 0x009C6B20,function,cScr412,update,high,"boss arena effects, s412"
 0x009C7840,function,cScr603,update,high,"boss arena effects, s603"
+0x009CE2E0,function,cMissionBase,requestRadio,high,"thiscall (bit, mission, reset): mission[8] |= 0x80000000 >> bit if mission == current (Forge)"
+0x00655D80,function,sAreaHit,deferMessage,high,"per-mission: some zone messages become radio requests instead of showing (mission 1: 0x32 -> bit 2, 0x3C -> bit 4); returns 0 then (Forge)"
+0x009CDD80,function,cMissionBase,globalHints,medium,"hint messages on global event flags 1..8 (FUN_009CDD20 chain), before the radio list (Forge)"

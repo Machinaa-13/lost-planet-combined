@@ -2,6 +2,7 @@
 #include "ui_internal.h"
 #include "../feel/feel.h"
 #include "../door/door.h"  // DoorEnabled (Lens 2026-11-02)
+#include "ui_ingame.h"     // Atrium 2026-11-02
 #include <dxgi.h>
 #include <d3d11.h>
 
@@ -24,6 +25,8 @@ void UiInstall() {
     }
     GameInit();
     GameInstall();
+    HudInstall();  // Vista 2026-11-02: in-game HUD ([UI] NewHud)
+    IngameInstall();  // Atrium 2026-11-02: in-game pause menu ([UI] NewPause)
     InputInstall();
     CursorHooksInstall();  // the game's own SetCursor / ShowCursor calls (see SystemCursorHidden)
     MenuSetBlurHooked(feel::g_set.blurOff);  // FeelInstall ran before us
@@ -73,10 +76,11 @@ static void SystemCursorHidden(bool hide) {
 bool UiVisible() {
     if (!g_enabled) return false;
     bool on = InTitle() || StartStatus(nullptr) == StartState::Running;
-    SetHideFlash(on);
-    SetCapture(on);
-    SystemCursorHidden(on || OverlayOpen());
-    return on || MenuWantsFrame();
+    bool ig = IngameVisible();  // Atrium 2026-11-02: our in-game pause menu (ui_ingame.cpp)
+    SetHideFlash(on || ig);
+    SetCapture(on || ig);
+    SystemCursorHidden(on || ig || OverlayOpen());
+    return on || ig || IngameHintVisible() || MenuWantsFrame() || HudWantsFrame();  // Vista 2026-11-02: + the in-game HUD; Atrium: + hint cards
 }
 
 void UiDraw(IDXGISwapChain* sc) {
@@ -98,8 +102,20 @@ void UiDraw(IDXGISwapChain* sc) {
     }
     float W = (float)d.BufferDesc.Width, H = (float)d.BufferDesc.Height;
     bool starting = StartStatus(nullptr) == StartState::Running;
-    if (InTitle() && !starting) BackdropCapture(sc, true);  // the title video, fresh every frame
-    else if (starting) BackdropCapture(sc, false);          // keep the last title frame behind the loading panel
+    if (!InTitle() && !starting && IngameVisible()) {  // Atrium 2026-11-02: in-game pause menu (no HUD under it)
+        InputFrame in;
+        if (!OverlayOpen()) InputBegin(W, H, dt, &in);
+        IngameFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
+        if (MenuWantsFrame()) MenuFrame(ImGui::GetBackgroundDrawList(), W, H, dt, InputFrame());  // toasts
+        return;
+    }
+    if (!InTitle() && !starting) {  // Vista 2026-11-02: the in-game HUD; a HUD-only frame takes no menu input
+        HudFrame(ImGui::GetBackgroundDrawList(), W, H, dt);
+        if (!MenuWantsFrame()) return;
+    }
+    if (InTitleScene() && !starting) BackdropCapture(sc, true);  // the title video, fresh every frame
+    else if (starting || InTitle()) BackdropCapture(sc, false);  // keep the last title frame behind the loading panel
+                                                                 // (Relay: and while the profile loads at the title)
     InputFrame in;
     if (!OverlayOpen()) InputBegin(W, H, dt, &in);
     MenuFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
