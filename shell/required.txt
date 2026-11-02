@@ -1,0 +1,16 @@
+# Written by build_manifest.py from the file-use manifest. Folders the game used in the sample sessions;
+# the shell checks they exist. "lp1 " = only needed for Lost Planet 1 content.
+dir nativePC
+dir nativePC\arcLp2Xml
+dir nativePC\arcXmlTmpPC
+dir nativePC\effect
+dir nativePC\etc
+dir nativePC\flash
+dir nativePC\KazShader11
+dir nativePC\movie
+dir nativePC\sa
+dir nativePC\sound
+dir nativePC\system
+dir nativePC\tool
+lp1 dir nativePC\lpc
+lp1 file nativePC\lpc\stages.txt

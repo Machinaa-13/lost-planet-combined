@@ -35,3 +35,7 @@ dll/build/
 
 # Steamworks SDK (Valve; downloaded by Chris, not ours to commit)
 third_party/steamworks_sdk/
+
+# shell build output and per-PC settings (job 08 B)
+shell/obj/
+shell/LostPlanetCombined.ini

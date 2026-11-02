@@ -1,0 +1,45 @@
+Sessions merged: 13688 rows from game\LP2c, game\LP2d, game\LP2e, game\LP2f
+Stages seen: front, lp1:s104, lp2:aArea_2_01, lp2:aArea_OP_1
+
+LP2 nativePC (without lpc)   files    209 /   3406 (  6.1%)   bytes   571.8 / 11991.6 MB (  4.8%)
+lpc (our LP1 content)        files    232 /  14272 (  1.6%)   bytes    86.1 /  3855.4 MB (  2.2%)
+
+LP2 nativePC by folder (used files / all files, used MB / all MB):
+  arcLp2Xml                    46 /   1197      233.4 /   7139.2 MB
+  arcXmlTmpPC                 104 /   1106      168.1 /   2923.4 MB
+  sound                         5 /    381       35.3 /   1127.8 MB
+  sa                           21 /    648       36.5 /    681.6 MB
+  movie                         2 /      3       93.9 /    100.4 MB
+  Model                         0 /      1        0.0 /      7.9 MB
+  etc                           5 /     26        1.1 /      5.4 MB
+  flash                         3 /     11        1.3 /      2.1 MB
+  system                        8 /     11        0.8 /      1.3 MB
+  KazShader11                   1 /      1        0.8 /      0.8 MB
+  KazShader                     0 /      1        0.0 /      0.8 MB
+  (nativePC root files)        10 /     13        0.5 /      0.6 MB
+  tool                          3 /      5        0.1 /      0.2 MB
+  effect                        1 /      1        0.0 /      0.0 MB
+  detail                        0 /      1        0.0 /      0.0 MB
+
+Used but missing on disk: 0
+
+Resource requests not mapped to a loose file (inside archives, or no known extension), by class:
+  rTexture                     6855
+  rEffectList                  1420
+  rModel                       603
+  rFlash                       314
+  rSoundPackage                313
+  rSoundRequest                308
+  rEffectProvider              293
+  rMotionList                  279
+  rFlashMessage                156
+  rSoundRandom                 152
+  rHavokLinkCollisionLayout    140
+  rFlashDef                    136
+  rArchive                     108
+  rHit                         107
+  rEffectAnim                  103
+
+Outside the game folder:
+  %USERPROFILE%\Documents\capcom\LOST PLANET 2\Config.ini (probe)
+  %USERPROFILE%\Documents\CAPCOM\LOST PLANET 2\Player1\Lostplanet2.Lostplanet2Save-capcom (probe)
