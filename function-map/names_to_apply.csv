@@ -33570,3 +33570,31 @@ address,kind,namespace,name,confidence,evidence
 0x0104d240,function,rThinkPlanAI::cItemPlanInfo,vfunc_18_get_mCountMax,high,createProperty getter of rAreaBarrierEdit::Work::mCountMax (class_fields.csv)
 0x01176600,function,rAreaBarrierEdit::Work,get_mRapidHitInterval,high,createProperty getter of rAreaBarrierEdit::Work::mRapidHitInterval (class_fields.csv)
 0x01183bb0,function,cAIBlackBoardMessageLP2Standerd,vfunc_07_get_mGroupFlag,high,createProperty getter of rEffectProvider::EffectParam::mGroupFlag (class_fields.csv)
+0x009ab870,function,,createUnitById,high,"cdecl (cat, model, sub, sub2, kind, register, netIdx, 0): DTI by id 0x0078F970, newInstance, uCharacter check, type id at +0x1C, net index; not on a line yet. notes\engine\weapons.md Spawning (Armory)"
+0x0078f970,function,MtDTI,findById,high,"hash 0x018D1F28[id & 0xFF], +0x14 next, +0x1C id (decompiled, Armory)"
+0x00f81550,function,cObjSetControl,createFromRecord,high,"cdecl (record, register, netIdx, kind): createUnitById from record class bytes, pos/angle/userData, move line by controlStatus, +0x1170 objset id (Armory)"
+0x00f825c0,function,cObjSetControl,spawnHm,high,"cdecl (rec, &unit, &ctrl, -1, -1): controller + human + arms (Armory, tested via door)"
+0x00f81980,function,cObjSetControl,createHmWithArms,high,"cdecl (rec, ctrl, netIdx, ...): human + held weapons (held LP1 ids remapped 1/3->0x30, 2/6->0x32, 4->0x33, 5->0x31) (Armory)"
+0x00f83db0,function,cObjSetControl,spawnVs,high,"cdecl (rec, hmRecords, &unit, &ctrl): VS + arms; control enable 0 = parked VS, no controller (Armory, tested)"
+0x00f81fd0,function,cObjSetControl,createVsWithArms,high,cdecl (rec): VS + 4 weapon slots (Armory)
+0x00f83880,function,cObjSetControl,createVsRiderByCode,medium,rider codes >= 1000 (Armory)
+0x00f82730,function,cObjSetControl,spawnAk,high,"cdecl (rec, &unit, &ctrl, -1, -1) (Armory, tested)"
+0x00f82970,function,cObjSetControl,spawnOm,high,"cdecl (rec, &unit, &ctrl) (Armory)"
+0x00f82bd0,function,cObjSetControl,spawnWp,high,"cdecl (rec, &unit): rewrites model 1..0xF to 0x10..0x14 in place, then spawnWpPickup (Armory, tested)"
+0x00f82580,function,cObjSetControl,spawnWpPickup,high,cdecl (rec): createFromRecord + pickup list (Armory)
+0x00f81f40,function,cObjSetControl,createAk,medium,(Armory)
+0x00f82420,function,cObjSetControl,createOm,medium,(Armory)
+0x00f84180,function,cObjSetControl,spawnGroup,high,"thiscall (group, offset, count, onlyIfStart): walks the group table, per kind spawner, links parents (Armory)"
+0x00f812a0,function,cObjSetControl,ruleAllowsVs,medium,versus setVitalSuits rule (Armory)
+0x00f812e0,function,cObjSetControl,ruleAllowsGrenade,medium,versus setGrenade rule (Armory)
+0x00f81320,function,cObjSetControl,ruleAllowsWeapon,medium,versus setWeapon rule (Armory)
+0x00f81280,function,cObjSetControl,cObjSetControl,high,ctor (rObjSet at +4) (Armory)
+0x008798f0,function,,scrList_loadObjSet,high,"ScrList mType 12: getResource(rObjSet), sGameManager +0x88[i] / +0x68[i] (Armory)"
+0x008789e0,function,sGameManager,setObjSet,high,+0x88 + i*4 (Armory)
+0x00878990,function,sGameManager,setObjSetControl,high,+0x68 + i*4 (Armory)
+0x009d21e0,function,uCharacterBase,equipWeapon,high,"thiscall (weapon, slot): mpWp[slot] +0x1688, owner, EQUIP_WEAPON line 0x27 (Armory)"
+0x009c1550,function,uCharacterBase,dropWeapon,high,"thiscall (slot, flag): weapon back to the WEAPON line 0x26 at your feet (Armory)"
+0x004a19d0,function,sUnit,removeUnitFromLine,high,"thiscall (unit): unlink, line bits = 0x7F (Armory)"
+0x00460480,function,cUnit,cUnit,high,ctor: line bits 0x7F (none) (Armory)
+0x0081b0d0,function,,netObjectRegister,medium,"thiscall on [0x0185225c]? (unit, ...): network object slot; 2 = refused (Armory)"
+0x017315b8,label,,g_residentUnitClasses,high,const char*[55] always-resident classes (Armory)
