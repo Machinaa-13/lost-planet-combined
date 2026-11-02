@@ -72,6 +72,8 @@ const unsigned kReplaced = (1u << MLife) | (1u << MWeapon) | (1u << MTarget) | (
 std::atomic<BYTE*> g_cockpit;
 std::atomic<ULONGLONG> g_noticeTick;  // a dropped LP2 notice (the weapon panel lights up instead)
 char g_noticeName[32];               // its weapon name line (learned as that weapon's display name)
+char g_noticeText[128];              // the whole notice (shown as a short line when it isn't a weapon change)
+ULONGLONG g_noticeClaimed;           // the notice tick a weapon change took
 std::string PlainText(const char* s);
 std::atomic<ULONGLONG> g_cockpitTick;
 ULONGLONG g_drawTick[MCount];  // last time LP2 drew (or asked to draw) each cockpit movie
@@ -216,6 +218,9 @@ char __fastcall hkInvoke(BYTE* movie, void* edx, int zero, const char* path, con
                 g_noticeTick = Now();
                 {  // "Equipped\r\nRifle" -> remember "RIFLE" for the hand weapon (DrawWeapons stores it by model)
                     std::string pt = PlainText(t.str);
+                    std::string flat = pt;
+                    for (auto& ch : flat) if (ch == '\n') ch = ' ';
+                    strncpy_s(g_noticeText, flat.c_str(), _TRUNCATE);
                     size_t nl = pt.find('\n');
                     std::string nm = nl == std::string::npos ? std::string() : pt.substr(nl + 1);
                     for (auto& ch : nm) ch = (char)toupper((unsigned char)ch);
@@ -534,6 +539,8 @@ struct Memory {  // what the last frames showed (for change detection and the he
     bool vs = false;
     Fade vit, eng, wpn, ret, party;
     float swapT = 99.f;
+    ULONGLONG handChange = 0;  // when the gun in the main spot last changed
+    bool equipInHand = false;
 } M;
 
 void DrawVitals(const State& s, float dt) {
@@ -557,7 +564,8 @@ void DrawVitals(const State& s, float dt) {
     float ae = M.eng.Step(dt, S.idle);
     if (av < ae * 0.6f) av = ae * 0.6f;  // keep the pair readable together
 
-    float w = Px(360), hh = Px(s.vs ? 14 : 10), he = Px(6);
+    float w = Px(360), hh = Px(s.vs ? 14 : 10), he = Px(s.vs ? 10 : 6);  // in a VS the suit runs on T-ENG: thicker
+    if (s.vs) ae = fmaxf(ae, 0.9f);
     ImVec2 base(F.x0 + F.m, F.y1 - F.m);
     // T-ENG: bar + number, at the bottom
     float eFrac = s.energyMax > 0 ? s.energy / s.energyMax : 0.f;
@@ -578,22 +586,57 @@ void DrawVitals(const State& s, float dt) {
           s.vs ? "VITAL SUIT" : "HEALTH", Px(1.5f));
 }
 
+void LearnName(BYTE* unit) {  // plain C under __try
+    __try { strncpy_s(g_learned[unit[0x1E]], g_noticeName, _TRUNCATE); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+void ArmAmmo(BYTE* w, int* count, bool* inf) {  // plain C under __try
+    __try {
+        *count = *(short*)(w + 0x20FE);
+        BYTE* prm = *(BYTE**)(w + 0x2184);
+        *inf = (prm && *(short*)(prm + 0x34) == -1) || *count < 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { *count = 0; *inf = false; }
+}
+
+bool IsEquipment(const Slot& sl) {  // grenades (models 0x15..0x23) and the T-ENG Supplier (0x0A / icon 0x2C)
+    if (sl.icon == 0x2C) return true;
+    if (!sl.unit) return false;
+    BYTE m = sl.unit[0x1E];
+    return m == 0x0A || (m >= 0x15 && m <= 0x23);
+}
+
+// Weapon panel: only real guns, in a fixed place; equipment has its own fixed list (Chris: "equipment takes over the
+// main weapon spot"). With equipment in your hand the gun you'll go back to stays in the main spot.
 void DrawWeapons(const State& s, float dt) {
-    const Slot& h = s.right[0];
+    static Slot lastGun;  // the gun shown last (kept while equipment is in hand)
+    bool equipInHand = IsEquipment(s.right[0]) || s.aim == 5;
+    const Slot* gunP = nullptr;
+    const Slot* stowP = nullptr;
+    if (!equipInHand) { gunP = &s.right[0]; if (s.right[1].has && !IsEquipment(s.right[1])) stowP = &s.right[1]; }
+    else if (s.right[1].has && !IsEquipment(s.right[1])) gunP = &s.right[1];
+    if (gunP && gunP->has) lastGun = *gunP;
+    const Slot& h = gunP && gunP->has ? *gunP : lastGun;
     if (h.count != M.handCount || h.icon != M.handIcon || h.unit != M.hand) {
-        if (h.icon != M.handIcon || h.unit != M.hand) M.swapT = 0.f;
+        if (h.unit != M.hand) { M.swapT = 0.f; M.handChange = Now(); }
         M.wpn.Poke();
     }
-    if (s.magShown && s.magPct != M.magPct) M.wpn.Poke();
+    bool magOk = !equipInHand && s.magShown;  // LP2's magazine follows the item in hand
+    if (magOk && s.magPct != M.magPct) M.wpn.Poke();
     if (s.left[0].count != M.leftCount) M.wpn.Poke();
+    if (equipInHand != M.equipInHand) { M.wpn.Poke(); M.equipInHand = equipInHand; }
     M.handCount = h.count; M.handIcon = h.icon; M.hand = h.unit; M.magPct = s.magPct; M.leftCount = s.left[0].count;
     M.swapT += dt;
-    if (Now() - g_noticeTick < 300) { M.wpn.Poke(); M.swapT = 0.f; }  // LP2's dropped "Equipped ..." notice
-    if (g_noticeName[0] && Now() - g_noticeTick > 200 && Now() - g_noticeTick < 1500 && h.unit) {
-        __try { strncpy_s(g_learned[h.unit[0x1E]], g_noticeName, _TRUNCATE); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    // LP2's dropped notice: a real weapon change ("Equipped / Rifle") lights the panel and teaches us the gun's name;
+    // anything else (data post, respawn ...) is shown as a short line by DrawToast, never as a weapon name
+    ULONGLONG nt = g_noticeTick;
+    bool equipNotice = nt && M.handChange && (M.handChange > nt ? M.handChange - nt : nt - M.handChange) < 1500;
+    if (equipNotice && Now() - nt < 300) { M.wpn.Poke(); M.swapT = 0.f; }
+    if (g_noticeName[0] && equipNotice && h.unit && !IsEquipment(h)) {
+        LearnName(h.unit);
         g_noticeName[0] = 0;
+        g_noticeClaimed = nt;
     }
-    bool lowAmmo = h.color == 2 || (s.magShown && s.magColor >= 2);
+    bool lowAmmo = h.color == 2 || (magOk && s.magColor >= 2);
     if (lowAmmo) M.wpn.Poke();
     float a = M.wpn.Step(dt, S.idle);
     if (a <= 0.01f) return;
@@ -601,25 +644,57 @@ void DrawWeapons(const State& s, float dt) {
     float rx = F.x1 - F.m, by = F.y1 - F.m;
     char num[16];
     if (s.vs) {
-        // Vital Suit: both arms (right = slot 1 of each side), each with its count
+        // Vital Suit: both arms, read from each arm weapon itself (the VS's own slots: right +0x1688, left +0x168C):
+        // ammo +0x20FE live, unlimited when its parameter block (+0x2184) has -1 at +0x34 (LP2's own test,
+        // 0x00C7A820) -> "∞"; the arm gauge (heat / charge / magazine, 0..100) and its colour are what LP2 sends to
+        // its VS reticle (mc_Target.setMagazineValueVSL/VSR, setMagazineColorVSL/VSR). The suit's T-ENG is the big
+        // bar on the left (DrawVitals makes it prominent in a VS).
         const Slot* arms[2] = {&s.left[0], &s.right[0]};
-        const char* lab[2] = {"L ARM", "R ARM"};
-        float colW = Px(150);
+        const char* side[2] = {"L", "R"};
+        const char* gaugeKey[2] = {"mc_Target.setMagazineValueVSL", "mc_Target.setMagazineValueVSR"};
+        const char* colorKey[2] = {"mc_Target.setMagazineColorVSL", "mc_Target.setMagazineColorVSR"};
+        float colW = Px(190);
         for (int i = 0; i < 2; i++) {
             float x = rx - (1 - i) * colW;
             const Slot& sl = *arms[i];
-            if (!sl.has) continue;
-            if (sl.count < 0) strcpy_s(num, "--"); else sprintf_s(num, "%d", sl.count);
-            bool low = sl.color == 2;
-            HText(Font::Title, ImVec2(x, by - FontSize(Font::Title)), Alpha(low ? kRed : col::Ice, a), num, 0, 1.f);
-            HText(Font::Small, ImVec2(x, by - FontSize(Font::Title) - FontSize(Font::Small) - Px(2)),
-                  Alpha(col::Ice, a), lab[i], Px(1.5f), 1.f);
+            if (!sl.unit) continue;
+            int count = 0;
+            bool inf = false;
+            ArmAmmo(sl.unit, &count, &inf);
+            // LP2's own 'unlimited' state for this slot (colour 6): e.g. 1-08 / 1-14 make the machine gun (0x30) and the
+            // VS gatling (0x41) unlimited, the 400 rounds at +0x20FE then never drop (Chris saw a frozen "400")
+            if (sl.color == 6) inf = true;
+            float ty2 = by - FontSize(Font::Title);
+            if (inf) {
+                float r = FontSize(Font::Title) * 0.22f, cy = ty2 + FontSize(Font::Title) * 0.55f, th = fmaxf(1.f, Px(3));
+                for (int k = 0; k < 2; k++) {
+                    ImVec2 c2(x - r - k * 2 * r, cy);
+                    F.dl->AddCircle(ImVec2(c2.x + 1, c2.y + 1), r, Alpha(kShadow, a), 24, th);
+                    F.dl->AddCircle(c2, r, Alpha(col::Ice, a), 24, th);
+                }
+            } else {
+                sprintf_s(num, "%d", count);
+                HText(Font::Title, ImVec2(x, ty2), Alpha(count == 0 ? kRed : col::Ice, a), num, 0, 1.f);
+            }
+            char lab[48];
+            sprintf_s(lab, "%s  %s", side[i], sl.name);
+            float ny = ty2 - FontSize(Font::Small) - Px(10);
+            HText(Font::Small, ImVec2(x, ny), Alpha(col::Ice, a), lab, Px(1.f), 1.f);
+            Tap g, gc;
+            if (TapGet(gaugeKey[i], &g) && g.n) {
+                float fr = g.num[0] / 100.f;
+                bool hot = TapGet(colorKey[i], &gc) && gc.n && (((int)gc.num[0] >> 16) & 0xFF) > 200 && (((int)gc.num[0] >> 8) & 0xFF) < 120;
+                float bw = Px(150);
+                ImU32 bc = hot ? kRed : col::Orange;
+                Bar(ImVec2(x - bw, ny + FontSize(Font::Small) + Px(2)), bw, Px(4), fr, fr, bc, bc, a, 1);
+            }
         }
         return;
     }
-    // hand weapon: big count, name above, magazine bar under the name
+    float ga = equipInHand ? a * 0.75f : a;  // the gun waits while you hold equipment    // hand weapon: big count, name above, magazine bar under the name
     float ty = by - FontSize(Font::Title);
     if (h.has) {
+        float a = ga;
         if (h.count < 0) strcpy_s(num, "--"); else sprintf_s(num, "%d", h.count);
         ImU32 cc = h.count == 0 ? kRed : lowAmmo ? Alpha(kRed, Pulse(1.2f)) : col::Ice;
         if (h.color == 6) {  // LP2's "unlimited" state (e.g. the 1-08 machine gun): an infinity sign
@@ -634,7 +709,7 @@ void DrawWeapons(const State& s, float dt) {
         float sw = M.swapT < 0.35f ? M.swapT / 0.35f : 1.f;  // name slides in after a swap
         float ny = ty - FontSize(Font::Item) - Px(8);
         HText(Font::Item, ImVec2(rx + (1.f - sw) * Px(30), ny), Alpha(col::Ice, a * sw), h.name, Px(1.f), 1.f);
-        if (s.magShown) {
+        if (magOk) {
             float bw = Px(180), bh = Px(4);
             float frac = s.magPct / 100.f;
             ImU32 mc = s.magColor >= 2 ? kRed : col::Orange;
@@ -644,8 +719,8 @@ void DrawWeapons(const State& s, float dt) {
     // stowed weapon and grenades: one small line under the count
     float ly = by + Px(6);
     char line[96] = "";
-    const Slot& st = s.right[1];
-    if (st.has && st.unit) {
+    if (stowP && stowP->unit) {
+        const Slot& st = *stowP;
         if (st.count >= 0) sprintf_s(line, "%s  %d", st.name, st.count); else sprintf_s(line, "%s", st.name);
         HText(Font::Small, ImVec2(rx, ly), Alpha(col::Ice, a * 0.9f), line, Px(1.f), 1.f);
         ly += FontSize(Font::Small) + Px(2);
@@ -661,7 +736,7 @@ void DrawWeapons(const State& s, float dt) {
         const char* nm = supplier ? "ENERGY SUPPLIER" : g.unit && strcmp(g.name, "WEAPON") ? g.name : "GRENADE";
         if (g.count > 0 || (!supplier && g.count == 0)) sprintf_s(line, "%s  x%d", nm, g.count);
         else sprintf_s(line, "%s", nm);
-        bool cur = i == 0;
+        bool cur = equipInHand ? (g.unit && g.unit == s.right[0].unit) || (s.aim == 5 && g.icon == 0x2C) : i == 0;
         ImU32 c = !supplier && g.count == 0 ? kRed : cur ? col::OrangeText : col::IceDim;
         HText(Font::Small, ImVec2(rx - Px(230), ey), Alpha(c, a * (cur ? 1.f : 0.9f)), line, Px(1.f), 1.f);
         if (cur) F.dl->AddRectFilled(ImVec2(rx - Px(226), ey + Px(3)), ImVec2(rx - Px(223), ey + FontSize(Font::Small) - Px(2)), Alpha(col::Orange, a));
@@ -940,21 +1015,21 @@ std::string KeyFor(const std::string& tag, bool* isPad) {
         return "";
     }
     if (frame >= 67 && frame <= 92) return std::string(1, (char)('A' + frame - 67));
+    if (frame >= 57 && frame <= 66) return std::string(1, (char)('0' + frame - 57));
+    // LP2's keyboard icon sheet follows the Windows virtual-key order: ... Ctrl 41 (Chris: the Harmonizer key),
+    // Alt, Pause, Caps, Esc, Space 46 (jump), PgUp, PgDn, End, Home, the arrows 51..54 (LP2's own PD_LL/LU/LR/LD),
+    // Ins, Del, the digits 57..66, the letters 67..92 (W/A/S/D, R, Q, F agree with the defaults), mouse 132..136
+    static const char* kVk[] = {"CTRL", "ALT", "PAUSE", "CAPS", "ESC", "SPACE", "PG UP", "PG DN", "END", "HOME",
+                                "LEFT", "UP", "RIGHT", "DOWN", "INS", "DEL"};
+    if (frame >= 41 && frame <= 56) return kVk[frame - 41];
     switch (frame) {
         case 132: return "LMB";
         case 133: return "RMB";
         case 134: return "MMB";
         case 135: return "WHEEL UP";
         case 136: return "WHEEL DN";
-        case 46: return "SPACE";  // <ACT_JUMP>
-        case 36: return "ESC";    // <PD_CANCEL>
-        case 38: return "ENTER";  // <PD_DECIDE>
-        case 51: return "LEFT";   // <PD_LL> .. <PD_LD>: the arrow keys
-        case 52: return "UP";
-        case 53: return "RIGHT";
-        case 54: return "DOWN";
-        // not mapped yet (frames 39 41 45 50 58-63 139: crouch, harmonizer, PDA, nightvision ...): "?" until the
-        // frame -> key list is read from LP2's key icon movie or its key config (notes\hud.md "Open")
+        // frames 36..40 (before Ctrl: Backspace / Tab / Enter / Shift in some order) and 93..131, 137..141 are not
+        // pinned down yet: "?" rather than a guess (notes\hud.md "Open")
         default: break;
     }
     return "";
@@ -1158,7 +1233,8 @@ void DrawSubtitles(float dt) {
     std::string text, who;
     Tap t;
     if (S.subs && ClassDrawn("uIdCall")) {
-        if (TapGet("uIdCall:start", &t)) text = PlainText(t.str);
+        // start(.., "RECEIVING...", line): the first string is the call header, the second the spoken line
+        if (TapGet("uIdCall:start", &t)) text = PlainText(t.str2[0] ? t.str2 : t.str);
         if (TapGet("uIdCall:mc_main.npcName.htmlText", &t)) who = PlainText(t.str);
     } else if (S.subs && ClassDrawn("uIdCinesco")) {
         if (TapGet("uIdCinesco:set_subtitle", &t)) text = PlainText(t.str);
@@ -1208,6 +1284,21 @@ void DrawSubtitles(float dt) {
         F.dl->AddText(font, size, p, Alpha(col::Ice, a), l.c_str());
         y += lh;
     }
+}
+
+// LP2's notices that are not a weapon change (data post activated, respawn ...): one short line top centre, 3 s
+void DrawToast() {
+    ULONGLONG nt = g_noticeTick;
+    if (!nt || g_noticeClaimed == nt || !g_noticeText[0]) return;
+    ULONGLONG age = Now() - nt;
+    if (age < 600 || age > 3600) return;  // wait: a weapon change may still claim it
+    float a = age > 3000 ? (3600 - age) / 600.f : 1.f;
+    float y = F.y0 + F.m + Px(40);
+    float w = TextWidth(Font::Small, g_noticeText, Px(1.f));
+    float cx = (F.x0 + F.x1) * 0.5f;
+    F.dl->AddRectFilled(ImVec2(cx - w * 0.5f - Px(10), y - Px(4)), ImVec2(cx + w * 0.5f + Px(10), y + FontSize(Font::Small) + Px(4)),
+                        Alpha(IM_COL32(6, 10, 16, 150), a), Px(3));
+    HText(Font::Small, ImVec2(cx, y), Alpha(col::Ice, a), g_noticeText, Px(1.f), 0.5f);
 }
 
 void DrawBoss() {
@@ -1356,6 +1447,7 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
     float top = life ? DrawBattleGauge(s, dt) : 0.f;
     if (camp || life) DrawPartners(s, dt, top);
     if (camp) DrawBoss();
+    if (life) DrawToast();
     if (S.prompts && s.drawn[MOther] && !(S.keep & (1u << MOther))) { DrawDataPosts(); DrawPrompts(s, dt); }
 }
 

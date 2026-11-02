@@ -316,7 +316,7 @@ void SwapMoveFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main thr
         if (dt > 0.1f) dt = 0.f;  // hitch or pause: don't extrapolate
         bool swapping = SwapStep(mode, step);
         SwapUpperFrame(m);
-        if (g_set.diagnostics && g_set.swapInAir) {  // which states skip the brain's action step (swaps impossible there)
+        if (false && g_set.diagnostics && g_set.swapInAir) {  // which states skip the brain's action step (done: found the hang case)
             static uint16_t lastAct = 0xFFFF;
             uint16_t act = (uint16_t)(mode | step << 8);
             if (t - g_gateSeenT > 0.3 && act != lastAct) {
