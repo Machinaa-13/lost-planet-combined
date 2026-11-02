@@ -634,6 +634,53 @@ def make_plane_model(x0, z0, x1, z1, y, bm, nm, mm, lm, cm, div=8):
     return out.encode()
 
 
+BACKDROP_RADIUS = 3000000.0   # cm; LP2's camera far plane in our LP1 stages is 4,000,000 (read in game, 2026-11-02)
+
+
+def make_backdrop_model(centre, radius, bm, seg=48, rings=24):
+    """Horizon (2026-11-02, edges and voids): a closed sphere around the stage, drawn in LP2's sky pass (unlit
+    template, mask 0xFCE3, base map only), both windings so it shows from inside whatever the cull mode. With a plain
+    texture in the stage's fog colour it fills every direction that no LP1 sky dome or scenery covers: below the
+    domes' rims (LP1's domes are static open hemispheres; a camera above the rim saw LP2's black clear colour), past
+    the edges of LP1's backdrop models and, in stages far from the origin, outside LP2's own 349k domes. LP1's
+    viewport clears to a colour of its own (sCamera::Viewport mClearColor at +0x90, next to mFogColor at +0x1D0);
+    LP2 clears to black."""
+    flags, bits, vf, stride, tail = TEMPLATES["unlit"]
+    out = Lp2Model()
+    out.textures = [bm]
+    w = [flags, bits, 0] + [0] * 9 + list(tail)
+    w[3 + SLOT_BM] = 1
+    out.materials = [w]
+    half = lambda f: struct.pack("<e", f)
+    vb, P = bytearray(), []
+    for j in range(rings + 1):
+        th = math.pi * j / rings                         # 0 = top
+        for i in range(seg + 1):
+            ph = 2 * math.pi * i / seg
+            d = (math.sin(th) * math.cos(ph), math.cos(th), math.sin(th) * math.sin(ph))
+            p = tuple(centre[k] + radius * d[k] for k in range(3))
+            n = bytes(max(0, min(254, int(round(127 - 127 * d[k])))) for k in range(3)) + b"\0"   # inward
+            vb += struct.pack("<3f", *p) + n + half(i / seg) + half(j / rings) + bytes((0x7F, 0x7F, 0x7F, 0xFF))
+            P.append(p)
+    idx = []
+    for j in range(rings):
+        for i in range(seg):
+            a, b, c, d = j * (seg + 1) + i, j * (seg + 1) + i + 1, (j + 1) * (seg + 1) + i, (j + 1) * (seg + 1) + i + 1
+            idx += [a, c, b, b, c, d, a, b, c, b, d, c]   # both windings
+    mn, mx, sph = model_bounds(P)
+    out.groups = [struct.pack("<IIII4f", 0, 0, 0xCDCDCDCD, 0xCDCDCDCD, *sph)]
+    out.vb = bytes(vb)
+    n = len(P)
+    out.meshes = [dict(mask=0xFCE3, vcount=n, packed=0 | (0 << 12) | (0xFF << 24), b8=1, order=0, stride=stride,
+                       prim=3, vstart=0, voff=0, vfmt=vf, istart=0, icount=len(idx), ibase=0, nbox=1, batch=0,
+                       imin=0, imax=n - 1, ptr=0)]
+    out.indices = idx
+    out.boxes = [bounds_record(P)]
+    out.bmin, out.bmax, out.sphere = mn + (0.0,), mx + (0.0,), sph
+    out.lod = (1000, 3000, 0, 0)
+    return out.encode()
+
+
 # ------------------------------------------------------------------ self-test
 def _iter_models(paths):
     for p in paths:

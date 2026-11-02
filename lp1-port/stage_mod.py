@@ -176,6 +176,102 @@ def bake_lightmap(lp2_tex, scale, om=None, om_blend=0.9):
     return bytes(hdr + table + body)
 
 
+def max_alpha(lp2_tex):
+    """Largest decoded alpha of a BC3 LP2 texture's top mip (Horizon: HQ sky normalisation)."""
+    b = struct.unpack_from("<I", lp2_tex, 8)[0]
+    c = struct.unpack_from("<I", lp2_tex, 12)[0]
+    w, h = (b >> 17) & 0x1FFF, c & 0x1FFF
+    o = struct.unpack_from("<I", lp2_tex, 0x14)[0]
+    best = 0
+    for k in range(max(1, w // 4) * max(1, h // 4)):
+        best = max(best, max(al for _, al in _dxt5_block(lp2_tex[o + 16 * k:o + 16 * k + 16])))
+        if best == 255:
+            break
+    return best
+
+
+def texel(lp2_tex, u, v):
+    """sRGB-byte (r, g, b) of an LP2 texture's top mip at uv (nearest, wrapped). BC1/BC3/B8G8R8A8."""
+    a, b, c, fmt = struct.unpack_from("<IIII", lp2_tex, 4)
+    w, h = (b >> 17) & 0x1FFF, c & 0x1FFF
+    o = struct.unpack_from("<I", lp2_tex, 0x14)[0]
+    x, y = int((u % 1.0) * w) % w, int((v % 1.0) * h) % h
+    if fmt == 39:
+        q = o + 4 * (y * w + x)
+        return lp2_tex[q + 2], lp2_tex[q + 1], lp2_tex[q]
+    bc1 = fmt in (19, 20, 25, 26, 30, 41)
+    bs = 8 if bc1 else 16
+    k = (y // 4) * max(1, w // 4) + x // 4
+    blk = lp2_tex[o + bs * k:o + bs * k + bs]
+    px = _dxt1_block(blk) if bc1 else _dxt5_block(blk)
+    return px[(y % 4) * 4 + x % 4][0]
+
+
+def sky_rim_colours(root, mdl, frac=0.04):
+    """Horizon: for each unlit (sky) mesh of a model: (rim height, width, mean colour in sRGB bytes) along its lowest
+    rim (vertices in the bottom `frac` of its height), sampled from its base map. Meshes whose texture can't be read
+    are left out."""
+    out = []
+    for me in mdl.meshes:
+        if me["mask"] != 0xFCE3 or me["stride"] != 24 or not me["icount"]:
+            continue
+        idx = set(mdl.indices[me["istart"]:me["istart"] + me["icount"]])
+        ys = [struct.unpack_from("<f", mdl.vb, me["voff"] + 24 * k + 4)[0] for k in idx]
+        xs = [struct.unpack_from("<f", mdl.vb, me["voff"] + 24 * k)[0] for k in idx]
+        y0, hgt, width = min(ys), max(ys) - min(ys), max(xs) - min(xs)
+        mi = (me["packed"] >> 12) & 0xFFF
+        w = mdl.materials[mi] if mi < len(mdl.materials) else mdl.materials[0]
+        t = mdl.textures[w[3] - 1] if w[3] else None
+        src = os.path.join(root, t + ".tex") if t else None
+        if not src or not os.path.exists(src):
+            continue
+        tex = open(src, "rb").read()
+        acc, n = [0.0, 0.0, 0.0], 0
+        for k in idx:
+            base = me["voff"] + 24 * k
+            if struct.unpack_from("<f", mdl.vb, base + 4)[0] > y0 + frac * hgt:
+                continue
+            u, v = struct.unpack_from("<2e", mdl.vb, base + 16)
+            c = texel(tex, u, v)
+            for i in range(3):
+                acc[i] += (c[i] / 255.0) ** 2.2
+            n += 1
+        if n:
+            out.append((y0, width, tuple(round(255 * (acc[i] / n) ** (1 / 2.2)) for i in range(3))))
+    return out
+
+
+def solid_bm_tex(rgb):
+    """Plain BC1 colour map from sRGB bytes (like fog_sky_tex, which takes linear colour)."""
+    r, g, b = rgb
+    c = ((r * 31 + 127) // 255 << 11) | ((g * 63 + 127) // 255 << 5) | ((b * 31 + 127) // 255)
+    return tex_solid(19, 1, struct.pack("<HHI", c, c, 0))
+
+
+def srgb_bytes(colour):
+    """Linear RGB (LP1 fog colour, may exceed 1) -> clamped sRGB bytes."""
+    def enc(x):
+        x = max(0.0, min(1.0, x))
+        return 12.92 * x if x <= 0.0031308 else 1.055 * x ** (1 / 2.4) - 0.055
+    return tuple(round(255 * enc(c)) for c in colour[:3])
+
+
+def backdrop_tex(top, bottom, rows=64, fade=0.15):
+    """Horizon: 4 x rows BC1 colour map for make_backdrop_model (v = 0 top pole, 0.5 horizon, 1 bottom pole): `top`
+    (sRGB bytes) down to the horizon, then a blend to `bottom` over `fade` of v (27 degrees) below it."""
+    hdr = b"TEX\0" + struct.pack("<I", 0x87)
+    hdr += struct.pack("<I", 2 | (1 << 4) | (1 << 9) | (4 << 17)) + struct.pack("<I", rows | (1 << 13))
+    hdr += struct.pack("<I", 19) + struct.pack("<I", 0x18)
+    body = bytearray()
+    for r in range(rows // 4):
+        v = (r * 4 + 2) / rows
+        t = max(0.0, min(1.0, (v - 0.5) / fade))
+        c = tuple(round(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
+        c565 = ((c[0] * 31 + 127) // 255 << 11) | ((c[1] * 63 + 127) // 255 << 5) | ((c[2] * 31 + 127) // 255)
+        body += struct.pack("<HHI", c565, c565, 0)
+    return hdr + bytes(body)
+
+
 def lp1_tex_scale(lp1_tex):
     return struct.unpack_from("<f", lp1_tex, 24)[0]
 
@@ -387,6 +483,9 @@ def lp1_scenery(arc, stage):
 # LP1 uModelSky.mpBaseMap per stage (filled by lp1_scenery). LP1's sky shows this texture (s211: the bright
 # 2048x512 s211sky), not its material's _BM (S211_BM-16, a dark one); mLerp 0 = base map only.
 SKY_BASEMAP = {}
+
+# Horizon: colour of the fog domes / backdrop where LP1's stage fog is off (density 0), linear RGB
+NO_FOG_COLOUR = (0.015, 0.015, 0.018, 0.0)
 
 
 def sdl_selftest(d):
@@ -641,6 +740,10 @@ def main():
     ap.add_argument("--lm-headroom", action="store_true",
                     help="bake lightmaps at half scale and double the material's lightmap scale (needs LP2's +0x50 to "
                          "multiply the lightmap; off until an in-game A/B shows it)")
+    ap.add_argument("--no-backdrop", action="store_true",
+                    help="leave out the fog-coloured backdrop sphere (Horizon: fills the voids past LP1's domes/edges)")
+    ap.add_argument("--raw-hq-sky", action="store_true",
+                    help="keep LP1 _HQ sky textures as plain colour maps (s621/s622: green) instead of baking rgb*a")
     a = ap.parse_args()
 
     arc1 = mtlib.Arc(os.path.join(SRC1, a.stage + ".arc"))
@@ -731,6 +834,33 @@ def main():
             mdl.tex_raw = None
             data = mdl.encode()
             man["sky_basemap"] = bm
+        if any(x["kind"] == "unlit" for x in rep["materials"]) and not a.raw_hq_sky:
+            # Horizon (2026-11-02): LP1 "_HQ" colour maps (s621/s622's sky s621_BM_HQ-28 = s622_BM_HQ-17) are HDR
+            # like LP1's lightmaps: hue in rgb (max channel ~255), intensity in alpha, header scale 0.439. Read as a
+            # plain colour map the rgb alone is a saturated green-cyan (s621's green sky, s622's bright green band).
+            # Baked to BC1 as rgb * alpha / max(alpha): LP1's shape and hue, brightest texel at full range (LP1's
+            # absolute sky brightness after its own tone mapping is not known; the 0.439 scale alone made it dim).
+            hq = {}
+            for w, mr in zip(mdl.materials, rep["materials"]):
+                # sky (unlit) materials only: lit materials with _HQ base maps (s201/s202 s202_BM_HQ-*) are left as
+                # they were until LP1's base-map scale for them is checked (rgb*a*0.439 vs normalised differ 2.3x)
+                t = mdl.textures[w[3] - 1] if w[3] and mr["kind"] == "unlit" else None
+                if t and "_HQ" in t.upper() and "_LM" not in t.upper() and t not in hq:
+                    src = os.path.join(root, t + ".tex")
+                    raw = open(src, "rb").read() if os.path.exists(src) else b""
+                    if raw and struct.unpack_from("<I", raw, 0x10)[0] in (23, 32):
+                        amax = max_alpha(raw)
+                        dst = t + "_lpchdr"
+                        # bake_lightmap reads format 32 as BC3; 23 (BC3 colour) has the same block layout
+                        bc3 = raw[:0x10] + struct.pack("<I", 32) + raw[0x14:]
+                        write(os.path.join(root, dst + ".tex"), bake_lightmap(bc3, 255.0 / max(1, amax)))
+                        hq[t] = dst
+                        man["files"].append(dst + ".tex")
+                        man.setdefault("hq_sky_baked", {})[t] = dict(to=dst, alpha_max=amax)
+            if hq:
+                mdl.textures = [hq.get(t, t) for t in mdl.textures]
+                mdl.tex_raw = None
+                data = mdl.encode()
         if any(x["kind"] == "unlit" for x in rep["materials"]):
             ren = {}
             for w in mdl.materials:
@@ -772,8 +902,10 @@ def main():
             write(os.path.join(root, ocean_bm + ".tex"), fog_sky_tex(oc["colour"]))
             write(os.path.join(root, ocean_lm + ".tex"), tex_solid(19, 1, struct.pack("<HHI", 0xFFFF, 0xFFFF, 0)))
             path = stage_dir + "\\lpc_ocean"
-            # s141's is 80 million units wide: clip to +-500k (well past the far plane and every LP1 stage)
-            cl = lambda v: max(-500000.0, min(500000.0, v))
+            # s141's is 80 million units wide: clip it (job 06: +-500k)
+            # Horizon: clip at +-2.5 M (inside the 3 M backdrop) instead of +-500k, so the sea's edge sits at the
+            # horizon instead of a visible straight line under it (s141)
+            cl = lambda v: max(-2500000.0, min(2500000.0, v))
             data = lp1_mod.make_plane_model(cl(oc["x0"]), cl(oc["z0"]), cl(oc["x1"]), cl(oc["z1"]), oc["y"], ocean_bm, flat_nm,
                                             black_mm, ocean_lm, black_cm)
             chk = lp1_mod.Lp2Model(data)
@@ -784,6 +916,60 @@ def main():
             all_tex += [t for t in (ocean_bm, ocean_lm) if t not in all_tex]
             man["ocean"] = oc
             print("ocean", path, oc)
+
+    # 1c. Horizon (2026-11-02, edges and voids): a closed sphere in LP1's fog colour behind everything (sky pass,
+    # radius 30 km, inside LP2's 40 km far plane). LP1's sky domes are open hemispheres placed in the world, not around
+    # the camera; above their rim, past the edge of the backdrop models, or outside LP2's 349k domes (stages far from
+    # the origin) LP2 showed its black clear colour where LP1 shows its own (sCamera::Viewport mClearColor).
+    if not a.no_backdrop:
+        import env_mod
+        fc = env_mod.lp1_env(a.stage)["fog"]["color"]
+        # colour: with an LP1 sky, the mean colour along the sky dome's lowest rim (the void then continues the
+        # horizon instead of cutting it with a band); without one, LP1's fog colour (LP2's fog-coloured domes);
+        # with LP1's fog off (density 0: s601-s603, s611), near-black instead of a meaningless fog colour (s611's
+        # pale 0.81/0.87/0.73 drew the white block seen through the hangar's gaps).
+        rims = [r for sp in ([sky_path] if sky_path else []) + scenery_sky
+                for r in sky_rim_colours(root, lp1_mod.Lp2Model(open(os.path.join(root, sp + ".mod"), "rb").read()))]
+        # the dome whose rim borders the void: among the big ones (>= 1 km wide), the rim nearest the stage's start
+        # height (s204: the sunset band, not the high cloud cap or the cloud sea far below)
+        wm0 = os.path.join(a.out, a.stage, "manifest.json")
+        y_start = json.load(open(wm0)).get("lp1_start", {}).get("pos", [0, 0, 0])[1] if os.path.exists(wm0) else 0.0
+        big = [r for r in rims if r[1] >= 100000.0] or rims
+        rim = min(big, key=lambda r: abs(r[0] - y_start))[2] if big else None
+        if rim and max(rim) < 40:
+            # a near-black rim keeps only its brightness (s622: the HQ sky's dark rim is green-tinted, (0, 21, 0))
+            l = round(0.299 * rim[0] + 0.587 * rim[1] + 0.114 * rim[2])
+            rim = (l, l, l)
+        bd_bm = stage_dir + "\\lpc_backdrop_BM"
+        # below the horizon it blends into LP1's fog colour (when LP1's fog is on), so voids under the horizon read
+        # as distant haze
+        fog_b = srgb_bytes(fc) if fc[3] > 0 else srgb_bytes(NO_FOG_COLOUR)
+        top = rim or fog_b
+        if rim and fc[3] > 0 and max(fog_b) < 24:
+            # black LP1 fog (s141) under a lit sky: a black lower half reads as a hole; use the rim colour, darker
+            fog_b = tuple(round(c * 0.6) for c in rim)
+            below_how = "LP1 fog is black: rim colour x0.6"
+        else:
+            below_how = "fog colour" if fc[3] > 0 else "no LP1 fog: near-black"
+        bd_tex = backdrop_tex(top, fog_b)
+        bd_how = "top %s (%s), below the horizon %s (%s)" % (top, "LP1 sky rim" if rim else "fog colour" if fc[3] > 0 else
+                                                             "no LP1 fog: near-black", fog_b, below_how)
+        write(os.path.join(root, bd_bm + ".tex"), bd_tex)
+        wm = os.path.join(a.out, a.stage, "manifest.json")
+        centre = (0.0, 0.0, 0.0)
+        if os.path.exists(wm):
+            centre = tuple(float(x) for x in json.load(open(wm)).get("lp1_start", {}).get("pos", centre))
+        path = stage_dir + "\\lpc_backdrop"
+        data = lp1_mod.make_backdrop_model(centre, lp1_mod.BACKDROP_RADIUS, bd_bm)
+        chk = lp1_mod.Lp2Model(data)
+        assert chk.encode() == data and not chk.check(), chk.check()
+        write(os.path.join(root, path + ".mod"), data)
+        man["files"] += [path + ".mod", bd_bm + ".tex"]
+        model_paths.append(path)
+        all_tex += [bd_bm] if bd_bm not in all_tex else []
+        man["backdrop"] = dict(model=path, texture=bd_bm, centre=centre, radius=lp1_mod.BACKDROP_RADIUS, fog_colour=fc,
+                               colour=bd_how)
+        print("backdrop", path, centre, bd_how)
 
     # 2. Scr scheduler
     tpl = next(e for e in scr2.entries if e.type == mtlib.type_id("rScheduler")
@@ -801,7 +987,8 @@ def main():
         import env_mod
         fc = env_mod.lp1_env(a.stage)["fog"]["color"]
         fog_tex = stage_dir + "\\lpc_fogsky_BM"
-        write(os.path.join(root, fog_tex + ".tex"), fog_sky_tex(fc))
+        # Horizon: LP1 fog off (density 0) -> near-black, not the unused fog colour (s611's white block)
+        write(os.path.join(root, fog_tex + ".tex"), fog_sky_tex(fc if fc[3] > 0 else NO_FOG_COLOUR))
         man["files"].append(fog_tex + ".tex")
         for o in info:
             if o["now"] and o["lp2"] and o["now"] == o["lp2"]:
