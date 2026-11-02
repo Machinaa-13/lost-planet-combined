@@ -7,6 +7,7 @@
 #include "dev/quickstart.h"
 #include "dev/warp.h"  // Warp
 #include "dev/cheats.h"  // god mode, infinite T-ENG (lead, job 08)
+#include "dev/photo.h"   // photo mode (lead, 2026-11-02)
 #include "dev/spawn.h"  // Armory 2026-11-02: spawn weapons / VS / enemies
 #include "door/door.h"   // dev door (Keel, job 08)
 void ModuleHostInit();   // module\modhost.cpp (split build)
@@ -114,6 +115,7 @@ static void Init() {
 #endif
     SpawnInstall();    // Armory 2026-11-02: [Dev] spawn weapons / VS / enemies (src/dev/spawn.cpp)
     CheatsInstall();   // [Dev] God / InfiniteEnergy, same camera update (src/dev/cheats.cpp)
+    PhotoInstall();    // F11 Photo / [Dev] PhotoKey: free camera, hide HUD / weather / squad (src/dev/photo.cpp)
 #ifndef LPC_SPLIT_HOST
     PartyInstall();    // same camera update
 #endif

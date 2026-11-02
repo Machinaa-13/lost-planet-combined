@@ -13,6 +13,7 @@
 // last human you were on foot as, so the pilot is covered inside a Vital Suit too.
 #include "lpc.h"
 #include "cheats.h"
+#include "photo.h"
 
 namespace {
 
@@ -68,6 +69,7 @@ void CheatsInstall() {
 
 void CheatsFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main thread
     if (!oSetLife || !ctrlCamera) return;
+    PhotoGameFrame();  // photo mode switches that must run on the game thread
     __try {
         BYTE* m = *(BYTE**)((BYTE*)ctrlCamera + kCamModel);
         // g_human is only compared in the setter hook, never written through: it may be gone after leaving a VS

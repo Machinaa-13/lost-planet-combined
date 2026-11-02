@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 #include "dev/cheats.h"
+#include "dev/photo.h"  // photo mode (lead 2026-11-02)
 #include "dev/spawn.h"  // Armory 2026-11-02
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
@@ -48,6 +49,11 @@ static HRESULT STDMETHODCALLTYPE hkGetDeviceState(void* dev, DWORD size, LPVOID 
         if (eat) memset(data, 0, size);
     }
     if (SUCCEEDED(hr) && data && dev == g_keyboardDev) QuickStartKeyboard((BYTE*)data, size);
+    if (SUCCEEDED(hr) && data && !g_open && PhotoCapturing() && (dev == g_mouseDev || dev == g_keyboardDev)) {  // photo mode: input flies the camera
+        if (dev == g_mouseDev && size >= sizeof(DIMOUSESTATE)) { auto* m = (DIMOUSESTATE*)data; PhotoMouse(m->lX, m->lY, m->lZ); }
+        memset(data, 0, size);
+        return hr;
+    }
     if (FAILED(hr) || !data || !g_open) return hr;
     if (dev == g_mouseDev && (size == sizeof(DIMOUSESTATE) || size == sizeof(DIMOUSESTATE2))) {
         auto* m = (DIMOUSESTATE*)data;
@@ -70,6 +76,7 @@ static HRESULT STDMETHODCALLTYPE hkGetDeviceData(void* dev, DWORD size, LPDIDEVI
         *inout = 0;
         return hr;
     }
+    if (SUCCEEDED(hr) && inout && !g_open && PhotoCapturing() && (dev == g_mouseDev || dev == g_keyboardDev)) { *inout = 0; return hr; }  // photo mode
     if (FAILED(hr) || !inout || !g_open) return hr;
     if (dev == g_mouseDev && od) {
         for (DWORD i = 0; i < *inout; i++) {
@@ -266,6 +273,7 @@ static void Panel() {
         if (ImGui::Checkbox("Infinite T-ENG", &energy)) CheatSet("energy", energy);
         SpawnPanel();  // Armory 2026-11-02: give weapon / spawn VS or enemy (dev\spawn.cpp)
     }
+    PhotoPanel();  // dev\photo.cpp
 
     ImGui::SeparatorText("Camera");
     ImGui::SliderFloat("FOV", &g_cfg.fov, 0.f, 110.f, g_cfg.fov <= 0.f ? "game default" : "%.0f");
@@ -355,6 +363,7 @@ static void Frame(IDXGISwapChain* sc) {
         Log("overlay: %s", g_open ? "open" : "closed");
     }
     g_f1Was = f1;
+    PhotoPresent();  // photo mode: free-camera flight (dev\photo.cpp)
     bool ui = UiVisible();  // LPC UI: our menus draw with the overlay closed too
     if (!g_open && !ui) return;
 
