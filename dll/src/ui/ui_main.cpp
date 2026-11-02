@@ -12,6 +12,8 @@ using namespace ui;
 
 bool UiEnabled() { return g_enabled; }
 
+static void CursorHooksInstall();
+
 void UiInstall() {
     if (IniStr(L"UI", L"NewMenus", "").empty()) IniWrite(L"UI", L"NewMenus", "1");  // make the switch visible in LPC.ini
     g_enabled = IniInt(L"UI", L"NewMenus", 1) != 0;
@@ -23,24 +25,47 @@ void UiInstall() {
     GameInit();
     GameInstall();
     InputInstall();
+    CursorHooksInstall();  // the game's own SetCursor / ShowCursor calls (see SystemCursorHidden)
     MenuSetBlurHooked(feel::g_set.blurOff);  // FeelInstall ran before us
 }
 
 // Windows' own cursor over the game window (Chris, 2026-11-02: "two mouses" in our menu: ours is drawn from raw
-// mouse movement, the system arrow moved on its own). While our menu or the F11 overlay is up, the window class gets
-// no cursor, so Windows draws none over the window; restored afterwards. Takes effect on the next mouse move.
+// mouse movement, the system arrow moved on its own). While our menu or the F11 overlay is up: the window class gets
+// no cursor (so DefWindowProc draws none), and the game's own SetCursor / ShowCursor calls are overridden (it sets
+// the arrow and shows the cursor itself; v1 with only the class cursor still showed two). Restored afterwards.
 static HWND g_wnd;
+static volatile bool g_cursorHidden;
+using SetCursor_t = HCURSOR(WINAPI*)(HCURSOR);
+using ShowCursor_t = int(WINAPI*)(BOOL);
+static SetCursor_t oSetCursor = SetCursor;
+static ShowCursor_t oShowCursor = ShowCursor;
+static HCURSOR WINAPI hkSetCursor(HCURSOR c) { return oSetCursor(g_cursorHidden ? nullptr : c); }
+static int WINAPI hkShowCursor(BOOL show) {
+    if (g_cursorHidden && show) return -1;  // the game asks for the cursor while our menu is up: keep it hidden
+    return oShowCursor(show);
+}
+static void CursorHooksInstall() {
+    HMODULE exe = GetModuleHandleW(nullptr);
+    HookIat(exe, "USER32.dll", "SetCursor", (void*)hkSetCursor, (void**)&oSetCursor);
+    HookIat(exe, "USER32.dll", "ShowCursor", (void*)hkShowCursor, (void**)&oShowCursor);
+}
 static void SystemCursorHidden(bool hide) {
     static bool hidden;
     static LONG_PTR saved;
+    static int shows;  // how many ShowCursor(FALSE) we needed, to give back
     if (hide == hidden || !g_wnd) return;
     if (hide) {
         saved = GetClassLongPtrW(g_wnd, GCLP_HCURSOR);
         SetClassLongPtrW(g_wnd, GCLP_HCURSOR, 0);
-        SetCursor(nullptr);
+        g_cursorHidden = true;
+        oSetCursor(nullptr);
+        for (shows = 0; shows < 16 && oShowCursor(FALSE) >= 0; ) shows++;
+        shows++;
     } else {
+        g_cursorHidden = false;
         SetClassLongPtrW(g_wnd, GCLP_HCURSOR, saved);
-        SetCursor((HCURSOR)saved);
+        while (shows-- > 0) oShowCursor(TRUE);
+        oSetCursor((HCURSOR)saved);
     }
     hidden = hide;
 }
