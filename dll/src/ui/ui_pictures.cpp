@@ -12,6 +12,12 @@ namespace ui {
 
 static ID3D11Device* g_dev;
 static std::map<std::string, ID3D11ShaderResourceView*> g_cache;
+static std::map<ID3D11ShaderResourceView*, float> g_aspect;  // width / height
+
+float PictureAspect(ID3D11ShaderResourceView* srv) {
+    auto it = g_aspect.find(srv);
+    return it == g_aspect.end() ? 16.f / 9.f : it->second;
+}
 
 void PicturesSetDevice(ID3D11Device* dev) { g_dev = dev; }
 
@@ -41,7 +47,7 @@ static ID3D11ShaderResourceView* LoadPng(const std::wstring& file) {
             D3D11_SUBRESOURCE_DATA init = {px.data(), w * 4, 0};
             ID3D11Texture2D* tex = nullptr;
             if (SUCCEEDED(g_dev->CreateTexture2D(&d, &init, &tex))) {
-                g_dev->CreateShaderResourceView(tex, nullptr, &srv);
+                if (SUCCEEDED(g_dev->CreateShaderResourceView(tex, nullptr, &srv))) g_aspect[srv] = (float)w / (float)h;
                 tex->Release();
             }
         }

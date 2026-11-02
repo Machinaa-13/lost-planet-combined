@@ -237,7 +237,16 @@ void DetailPanel(ImDrawList* dl, float a, StageEntry* st) {
         static float fade = 1.f;
         if (shown != st) { shown = st; fade = 0.f; }
         fade = fminf(1.f, fade + ImGui::GetIO().DeltaTime * 5.f);
-        dl->AddImage((ImTextureID)pic, i0, i1, ImVec2(0, 0), ImVec2(1, 1), Alpha(IM_COL32_WHITE, a * fade));
+        float pa = PictureAspect(pic), ba = (i1.x - i0.x) / (i1.y - i0.y);
+        if (fabsf(pa - ba) < 0.05f) {
+            dl->AddImage((ImTextureID)pic, i0, i1, ImVec2(0, 0), ImVec2(1, 1), Alpha(IM_COL32_WHITE, a * fade));
+        } else {  // another shape (LP2's round menu pictures): a dimmed cover-crop behind, the whole picture centred
+            float v = 0.5f * (1.f - pa / ba);  // crop top/bottom so the copy fills the frame's width
+            dl->AddImage((ImTextureID)pic, i0, i1, ImVec2(0.f, v), ImVec2(1.f, 1.f - v), Alpha(IM_COL32(70, 80, 90, 255), a * fade));
+            float fw = (i1.y - i0.y) * pa, cx = (i0.x + i1.x) * 0.5f;
+            dl->AddImage((ImTextureID)pic, ImVec2(cx - fw * 0.5f, i0.y), ImVec2(cx + fw * 0.5f, i1.y), ImVec2(0, 0), ImVec2(1, 1),
+                         Alpha(IM_COL32_WHITE, a * fade));
+        }
     } else {
         dl->AddRectFilled(i0, i1, Alpha(col::SteelEdge, a * 0.5f));
         const char* t = "NO PICTURE YET";

@@ -83,6 +83,7 @@ void BuildStageLists(std::vector<StageEntry>* lp1, std::vector<StageEntry>* lp2)
 // ui_pictures.cpp: chapter preview pictures (lpc\ui\chapters\<key>.png), null when there is none
 void PicturesSetDevice(::ID3D11Device* dev);
 ::ID3D11ShaderResourceView* ChapterPicture(const StageEntry& st);
+float PictureAspect(::ID3D11ShaderResourceView* pic);  // width / height (16:9 if unknown)
 const std::string& LoadedLp1Table();       // the LP1 table this launch runs with ("" = none)
 unsigned CampaignProgress();               // sGameManager mCampaignProgressNo (furthest area index), 0 if unknown
 
