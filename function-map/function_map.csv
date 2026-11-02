@@ -7287,8 +7287,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0077d280,35,dtor,cGFxPlayer,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable cGFxPlayer slot 0,UI/Flash,class cGFxPlayer
 0x0077d2b0,77,FUN_0077d2b0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x0077d300,77,FUN_0077d300,,DEFAULT,0,1,2,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x0077d360,51,FUN_0077d360,,DEFAULT,0,75,0,0,,,game,default (no library evidence),,
-0x0077d3b0,24,FUN_0077d3b0,,DEFAULT,0,38,1,0,,,game,default (no library evidence),,
+0x0077d360,51,callbackArgType,uFlash,USER_DEFINED,0,75,0,0,,,game,default (no library evidence),,
+0x0077d3b0,24,callbackArgInt,uFlash,USER_DEFINED,0,38,1,0,,,game,default (no library evidence),,
 0x0077d3d0,22,FUN_0077d3d0,,DEFAULT,0,4,1,0,,,game,default (no library evidence),,
 0x0077d3f0,71,FUN_0077d3f0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
 0x0077d440,48,FUN_0077d440,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
@@ -8425,11 +8425,11 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007d3e00,336,FUN_007d3e00,,DEFAULT,0,4,4,0,,,game,default (no library evidence),,
 0x007d3f50,34,newInstance,sArchiveManager::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI sArchiveManager new_instance,,
 0x007d3f80,70,vfunc_05,sArchiveManager,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable sArchiveManager slot 5,,
-0x007d3fd0,454,FUN_007d3fd0,,DEFAULT,0,3,5,0,,CustomParts\%s%02x%02x%02x | arcXmlTmpPC | CustomParts\%s%02x%02x,game,default (no library evidence),Area loading,string 'arcXmlTmp'
+0x007d3fd0,454,loadCustomPart,sArchiveManager,USER_DEFINED,0,3,5,0,,CustomParts\%s%02x%02x%02x | arcXmlTmpPC | CustomParts\%s%02x%02x,game,default (no library evidence),Area loading,string 'arcXmlTmp'
 0x007d41a0,68,FUN_007d41a0,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x007d41f0,109,FUN_007d41f0,,DEFAULT,0,3,3,0,,,game,default (no library evidence),,
-0x007d4260,228,FUN_007d4260,,DEFAULT,0,2,2,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
-0x007d4350,197,FUN_007d4350,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
+0x007d4260,228,preloadPlayerCustomParts,sArchiveManager,USER_DEFINED,0,2,2,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
+0x007d4350,197,preloadPresetCustomParts,sArchiveManager,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x007d4420,2583,preloadAreaList,sArchiveManager,USER_DEFINED,0,1,9,0,,ArcOnMemoryBGM\aArea_%d_%02d | arcLp2Xml | ArcPLVoice\EP%d | autoArc\uOm8360 | autoArc\uOm8361 | autoArc\uOm8362 | autoArc\uOm8363 | autoArc\uOm8364 | autoArc\uOm8365 | autoArc\uOm8366 | autoArc\uOm8367 | autoArc\uOm8368 | autoArc\uOm8369 | autoArc\uOm836a | autoArc\uOm836b | autoArc\uOm836c | autoArc\uOm836d | autoArc\uOm836e | autoArc\uOm836f | autoArc\uOm8377 | autoArc\uOm8378 | autoArc\uOm8379 | autoArc\uOm837a | autoArc\uOm837b,game,default (no library evidence),Sound,string 'BGM'
 0x007d4f20,249,FUN_007d4f20,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x007d5020,166,FUN_007d5020,,DEFAULT,0,1,1,0,,ON_DESTRUCTION | EMPTY,game,default (no library evidence),,
@@ -8463,7 +8463,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007d6550,567,vfunc_03,sAreaBarrier,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,System | mSystemActive | Resource | resource | mpBarrierEdit | mEnableWorkList | mBarrierParamExList,game,MT vtable sAreaBarrier slot 3,Area loading,class sAreaBarrier
 0x007d6790,79,FUN_007d6790,,DEFAULT,0,70,2,0,,,game,default (no library evidence),,
 0x007d67e0,79,FUN_007d67e0,,DEFAULT,0,27,2,0,,,game,default (no library evidence),,
-0x007d6830,80,FUN_007d6830,,DEFAULT,0,9,2,0,,,game,default (no library evidence),,
+0x007d6830,80,setEnemySetFlag,sPlanetMain,USER_DEFINED,0,9,2,0,,,game,default (no library evidence),,
 0x007d6880,80,FUN_007d6880,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
 0x007d68d0,4,FUN_007d68d0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x007d68e0,34,FUN_007d68e0,,DEFAULT,0,162,0,0,,,game,default (no library evidence),,
@@ -8519,9 +8519,9 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007d89e0,557,FUN_007d89e0,,DEFAULT,0,2,11,0,,,game,default (no library evidence),,
 0x007d8c10,132,vfunc_03,sAreaSet,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,resource | mpLayout | mDebugDispIdx,game,MT vtable sAreaSet slot 3,Area loading,class sAreaSet
 0x007d8ca0,35,dtor,sAreaSet,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sAreaSet slot 0,Area loading,class sAreaSet
-0x007d8cd0,461,FUN_007d8cd0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
-0x007d8ea0,166,FUN_007d8ea0,,DEFAULT,0,2,4,0,,,game,default (no library evidence),Area loading,all 2 callers are Area loading
-0x007d8f50,223,FUN_007d8f50,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
+0x007d8cd0,461,checkZone,sAreaSet,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
+0x007d8ea0,166,deleteGroup,sAreaSet,USER_DEFINED,0,2,4,0,,,game,default (no library evidence),Area loading,all 2 callers are Area loading
+0x007d8f50,223,objSetAction,sAreaSet,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
 0x007d9040,460,vfunc_06,sAreaSet,USER_DEFINED,0,0,6,1,Info:LPC MT DTI,,game,MT vtable sAreaSet slot 6,Area loading,class sAreaSet
 0x007d9210,90,sAreaTerritory,sAreaTerritory,USER_DEFINED,0,2,1,0,Info:LPC MT DTI,,game,MT DTI sAreaTerritory ctor,Area loading,class sAreaTerritory
 0x007d9280,6,getDTI,sAreaTerritory,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI sAreaTerritory getdti,Area loading,class sAreaTerritory
@@ -8649,16 +8649,16 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007de500,77,FUN_007de500,,DEFAULT,0,1,3,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x007de550,77,FUN_007de550,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
 0x007de5a0,77,FUN_007de5a0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
-0x007de750,25,FUN_007de750,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x007de770,25,FUN_007de770,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x007de750,25,setWeaponChoice2R,sGameManager,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x007de770,25,setWeaponChoice2L,sGameManager,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x007de790,46,FUN_007de790,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x007de7c0,146,FUN_007de7c0,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
 0x007de870,34,FUN_007de870,,DEFAULT,0,14,0,0,,,game,default (no library evidence),,
 0x007de8a0,67,FUN_007de8a0,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
-0x007de8f0,44,FUN_007de8f0,,DEFAULT,0,3,0,0,,,game,default (no library evidence),UI/Flash,all 3 callers are UI/Flash
-0x007de920,51,FUN_007de920,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
+0x007de8f0,44,hasWeapon,sGameManager,USER_DEFINED,0,3,0,0,,,game,default (no library evidence),UI/Flash,all 3 callers are UI/Flash
+0x007de920,51,hasWeapon2,sGameManager,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x007de960,38,FUN_007de960,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x007de990,46,FUN_007de990,,DEFAULT,0,3,0,0,,,game,default (no library evidence),UI/Flash,all 3 callers are UI/Flash
+0x007de990,46,hasReaction,sGameManager,USER_DEFINED,0,3,0,0,,,game,default (no library evidence),UI/Flash,all 3 callers are UI/Flash
 0x007de9c0,26,FUN_007de9c0,,DEFAULT,0,3,0,0,,,game,default (no library evidence),UI/Flash,all 3 callers are UI/Flash
 0x007de9e0,72,FUN_007de9e0,,DEFAULT,0,34,0,0,,,game,default (no library evidence),,
 0x007dea30,67,FUN_007dea30,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
@@ -8710,7 +8710,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007e10f0,98,FUN_007e10f0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
 0x007e1160,100,FUN_007e1160,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
 0x007e11d0,59,FUN_007e11d0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x007e1210,117,FUN_007e1210,,DEFAULT,0,11,2,0,,,game,default (no library evidence),,
+0x007e1210,117,requestEnemySet,sGameManager,USER_DEFINED,0,11,2,0,,,game,default (no library evidence),,
 0x007e1290,95,FUN_007e1290,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x007e12f0,45,FUN_007e12f0,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
 0x007e1320,117,FUN_007e1320,,DEFAULT,0,2,2,0,,,game,default (no library evidence),Area loading,all 2 callers are Area loading
@@ -8877,7 +8877,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007e66b0,9,FUN_007e66b0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
 0x007e66c0,11,FUN_007e66c0,,DEFAULT,0,8,0,0,,,game,default (no library evidence),,
 0x007e66d0,9,FUN_007e66d0,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
-0x007e66e0,12,FUN_007e66e0,,DEFAULT,0,11,0,0,,,game,default (no library evidence),,
+0x007e66e0,12,isOwnCharacterInCampaign,sGameManager,USER_DEFINED,0,11,0,0,,,game,default (no library evidence),,
 0x007e66f0,9,FUN_007e66f0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x007e6700,13,FUN_007e6700,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x007e6710,12,FUN_007e6710,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
@@ -8899,20 +8899,20 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007e6ca0,145,FUN_007e6ca0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x007e6d50,70,FUN_007e6d50,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x007e6db0,81,FUN_007e6db0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x007e6e20,37,FUN_007e6e20,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x007e6e20,37,setNicknameBits,sGameManager,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x007e6e50,34,FUN_007e6e50,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x007e6e80,14,FUN_007e6e80,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x007e6e90,18,FUN_007e6e90,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x007e6eb0,35,FUN_007e6eb0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
+0x007e6eb0,35,markWeaponSeen,sGameManager,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x007e6ee0,24,FUN_007e6ee0,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
 0x007e6f00,23,FUN_007e6f00,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x007e6f20,42,FUN_007e6f20,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
+0x007e6f20,42,markWeapon2Seen,sGameManager,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x007e6f50,24,FUN_007e6f50,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
 0x007e6f70,23,FUN_007e6f70,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x007e6f90,38,FUN_007e6f90,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
+0x007e6f90,38,markReactionSeen,sGameManager,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x007e6fc0,24,FUN_007e6fc0,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
 0x007e6fe0,23,FUN_007e6fe0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x007e7000,38,FUN_007e7000,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
+0x007e7000,38,markAbilitySeen,sGameManager,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x007e7030,24,FUN_007e7030,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
 0x007e7050,23,FUN_007e7050,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x007e7070,58,FUN_007e7070,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
@@ -8925,7 +8925,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007e7230,32,FUN_007e7230,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x007e7250,22,FUN_007e7250,,DEFAULT,0,5,0,0,,,game,default (no library evidence),UI/Flash,all 5 callers are UI/Flash
 0x007e7270,22,FUN_007e7270,,DEFAULT,0,5,0,0,,,game,default (no library evidence),,
-0x007e7290,27,FUN_007e7290,,DEFAULT,0,6,0,0,,,game,default (no library evidence),,
+0x007e7290,27,setMessageSeenBit,sGameManager,USER_DEFINED,0,6,0,0,,,game,default (no library evidence),,
 0x007e72b0,35,FUN_007e72b0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x007e72e0,93,FUN_007e72e0,,DEFAULT,0,0,1,0,,,game,default (no library evidence),,
 0x007e7340,81,FUN_007e7340,,DEFAULT,0,2,1,0,,,game,default (no library evidence),Enemy,all 2 callers are Enemy
@@ -9177,7 +9177,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007fe750,527,FUN_007fe750,,DEFAULT,0,1,6,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x007fe960,411,FUN_007fe960,,DEFAULT,0,2,43,0,,,game,default (no library evidence),,
 0x007feb00,240,FUN_007feb00,,DEFAULT,0,2,34,0,,,game,default (no library evidence),,
-0x007febf0,237,FUN_007febf0,,DEFAULT,0,3,27,0,,,game,default (no library evidence),UI/Flash,all 3 callers are UI/Flash
+0x007febf0,237,checkNicknameUnlocks,sGameManager,USER_DEFINED,0,3,27,0,,,game,default (no library evidence),UI/Flash,all 3 callers are UI/Flash
 0x007fece0,1862,FUN_007fece0,,DEFAULT,0,2,6,0,,,game,default (no library evidence),,
 0x007ff430,498,FUN_007ff430,,DEFAULT,0,4,11,0,,,game,default (no library evidence),,
 0x007ff630,56,FUN_007ff630,,DEFAULT,0,1,5,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
@@ -9612,7 +9612,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0081f510,75,FUN_0081f510,,DEFAULT,0,3,2,0,,,game,default (no library evidence),,
 0x0081f560,67,FUN_0081f560,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
 0x0081f5b0,75,FUN_0081f5b0,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
-0x0081f600,110,FUN_0081f600,,DEFAULT,0,9,1,0,,,game,default (no library evidence),,
+0x0081f600,110,getPresetPartCode,sGameManager,USER_DEFINED,0,9,1,0,,,game,default (no library evidence),,
 0x0081f670,6,getDTI,sNetRuleMediator,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI sNetRuleMediator getdti,Network,class sNetRuleMediator
 0x0081f680,254,FUN_0081f680,,DEFAULT,0,5,3,0,,,game,default (no library evidence),,
 0x0081f780,130,FUN_0081f780,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
@@ -9627,7 +9627,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0081ff20,444,FUN_0081ff20,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
 0x008200e0,246,FUN_008200e0,,DEFAULT,0,4,3,0,,,game,default (no library evidence),,
 0x00820210,207,FUN_00820210,,DEFAULT,0,5,3,0,,,game,default (no library evidence),,
-0x008202e0,1670,FUN_008202e0,,DEFAULT,0,4,15,0,,MsgInGameCommon,game,default (no library evidence),,
+0x008202e0,1670,buildLocalPersonalInfo,sNetRuleMediator,USER_DEFINED,0,4,15,0,,MsgInGameCommon,game,default (no library evidence),,
 0x00820980,535,FUN_00820980,,DEFAULT,0,1,6,0,,MsgInGameCommon,game,default (no library evidence),Area loading,all 1 callers are Area loading
 0x00820ba0,87,FUN_00820ba0,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
 0x00820c20,192,FUN_00820c20,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Network,all 1 callers are Network
@@ -9813,7 +9813,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00832dd0,94,FUN_00832dd0,,DEFAULT,0,42,3,0,,,game,default (no library evidence),,
 0x00832e30,94,FUN_00832e30,,DEFAULT,0,6,3,0,,,game,default (no library evidence),,
 0x00832e90,97,FUN_00832e90,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
-0x00832f00,103,FUN_00832f00,,DEFAULT,0,262,4,0,,,game,default (no library evidence),,
+0x00832f00,103,playMenuSe,,USER_DEFINED,0,262,4,0,,,game,default (no library evidence),,
 0x00832f70,138,FUN_00832f70,,DEFAULT,0,9,3,0,,Sound\se | %s\%s,game,default (no library evidence),Sound,string 'Sound'
 0x00833000,273,FUN_00833000,,DEFAULT,0,5,2,0,,,game,default (no library evidence),,
 0x00833120,150,FUN_00833120,,DEFAULT,0,1,5,0,,Sound\BGM | %s\%s,game,default (no library evidence),Sound,string 'Sound'
@@ -10317,7 +10317,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0084f4b0,16506,FUN_0084f4b0,,DEFAULT,0,2,1,0,,SYSTEM FLAG | mSystemFlag | STATUS FLAG | mStatusFlag | GAME INFO FLAG | mGameInfoFlag | REQUEST FLAG | mRequestFlag | NG FLAG | mNGFlag | STOP MOVE FLAG | mStopMoveFlag[STP_L_MIX][0] | mStopMoveFlag[STP_L_MIX][1] | Debug | mStopMoveFlag[STP_L_DEBUG][0] | mStopMoveFlag[STP_L_DEBUG][1] | System | mStopMoveFlag[STP_L_SYS][0] | mStopMoveFlag[STP_L_SYS][1] | Message | mStopMoveFlag[STP_L_PAUSE][0] | mStopMoveFlag[STP_L_PAUSE][1] | Event | mStopMoveFlag[STP_L_EVENT][0],havok,all 2 callers are havok,,
 0x00853530,163,FUN_00853530,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x008535e0,323,updateTrueDeltaTime,sPlanetMain,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),,
-0x00853730,2342,FUN_00853730,,DEFAULT,0,2,46,0,,,game,default (no library evidence),Area loading,all 2 callers are Area loading
+0x00853730,2342,flagOp,sPlanetMain,USER_DEFINED,0,2,46,0,,,game,default (no library evidence),Area loading,all 2 callers are Area loading
 0x00854280,507,FUN_00854280,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00854480,8,FUN_00854480,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
 0x00854490,69,FUN_00854490,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
@@ -10563,8 +10563,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00864370,92,FUN_00864370,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x008643d0,37,newInstance,sPlanetShader::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI sPlanetShader new_instance,Rendering,class sPlanetShader::MyDTI
 0x00864400,35,dtor,sPlanetShader,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sPlanetShader slot 0,Rendering,class sPlanetShader
-0x00864430,25,FUN_00864430,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00864450,25,FUN_00864450,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00864430,25,setWeaponChoiceR,sGameManager,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00864450,25,setWeaponChoiceL,sGameManager,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00864470,154,FUN_00864470,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00864520,67,FUN_00864520,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
 0x00864570,67,FUN_00864570,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
@@ -10584,7 +10584,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00865290,7,FUN_00865290,,DEFAULT,0,5,0,0,,,game,default (no library evidence),UI/Flash,all 5 callers are UI/Flash
 0x008652a0,13,FUN_008652a0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
 0x008652b0,7,FUN_008652b0,,DEFAULT,0,6,0,0,,,game,default (no library evidence),UI/Flash,all 6 callers are UI/Flash
-0x008652c0,469,FUN_008652c0,,DEFAULT,0,3,6,0,,,game,default (no library evidence),,
+0x008652c0,469,validateCustomPresets,,USER_DEFINED,0,3,6,0,,,game,default (no library evidence),,
 0x008654a0,132,FUN_008654a0,,DEFAULT,0,4,1,0,,,game,default (no library evidence),,
 0x00865540,71,FUN_00865540,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x00865590,108,FUN_00865590,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Save,all 1 callers are Save
@@ -25445,7 +25445,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c3e7a0,35,dtor,uHmCustom,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uHmCustom slot 0,,
 0x00c3e7d0,284,FUN_00c3e7d0,,DEFAULT,0,5,4,0,,,game,default (no library evidence),,
 0x00c3e8f0,1200,FUN_00c3e8f0,,DEFAULT,0,1,7,0,,,game,default (no library evidence),,
-0x00c3e9c0,692,FUN_00c3e9c0,,DEFAULT,0,1,6,0,,,game,default (no library evidence),,
+0x00c3e9c0,692,loadParts,uHmCustom,USER_DEFINED,0,1,6,0,,,game,default (no library evidence),,
 0x00c3ec80,77,FUN_00c3ec80,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
 0x00c3ecd0,694,vfunc_05,uHmCustom,USER_DEFINED,0,0,10,1,Info:LPC MT DTI,,game,MT vtable uHmCustom slot 5,,
 0x00c3ef90,1083,vfunc_06,uHmCustom,USER_DEFINED,0,0,7,1,Info:LPC MT DTI,,game,MT vtable uHmCustom slot 6,,
@@ -35410,7 +35410,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00eedd30,257,FUN_00eedd30,,DEFAULT,0,2,8,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x00eede40,1036,FUN_00eede40,,DEFAULT,0,1,14,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00eeea40,158,FUN_00eeea40,,DEFAULT,0,1,3,0,,changeMode,game,default (no library evidence),,
-0x00eeeb00,5967,vfunc_16,uIdCustomize,USER_DEFINED,0,0,78,1,Info:LPC MT DTI,MsgMyPage | Parts.setCategoryName | Parts.setPartsName | Parts.unselectAll | <ACT_APL1> | <PD_ST><PC_PLUS><PD_LU> | ACT_APL1> | MsgNickname,game,MT vtable uIdCustomize slot 16,UI/Flash,class uIdCustomize
+0x00eeeb00,5967,vfunc_16_onFlashCallback,uIdCustomize,USER_DEFINED,0,0,78,1,Info:LPC MT DTI,MsgMyPage | Parts.setCategoryName | Parts.setPartsName | Parts.unselectAll | <ACT_APL1> | <PD_ST><PC_PLUS><PD_LU> | ACT_APL1> | MsgNickname,game,MT vtable uIdCustomize slot 16,UI/Flash,class uIdCustomize
 0x00ef0290,257,vfunc_29,uIdCustomize,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uIdCustomize slot 29,UI/Flash,class uIdCustomize
 0x00ef03a0,715,FUN_00ef03a0,,DEFAULT,0,7,9,0,,Reaction.closePopup,game,default (no library evidence),,
 0x00ef0670,236,FUN_00ef0670,,DEFAULT,0,3,8,0,,,game,default (no library evidence),,
@@ -35560,10 +35560,10 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00efcca0,104,vfunc_03,uIdEventOp,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,mPlay,game,MT vtable uIdEventOp slot 3,UI/Flash,class uIdEventOp
 0x00efcd10,34,newInstance,uIdEventOp::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI uIdEventOp new_instance,UI/Flash,class uIdEventOp::MyDTI
 0x00efcd40,53,dtor,uIdEventOp,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uIdEventOp slot 0,UI/Flash,class uIdEventOp
-0x00efcd80,32,FUN_00efcd80,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00efcd80,32,spendGachaPoints,sGameManager,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00efcda0,28,FUN_00efcda0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00efcdc0,40,vfunc_18,uIdGachaGacha,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,flash\gachagacha\id402,game,MT vtable uIdGachaGacha slot 18,UI/Flash,class uIdGachaGacha
-0x00efcdf0,570,FUN_00efcdf0,,DEFAULT,0,1,10,0,,MsgMyPage,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00efcdf0,570,codeEntry,uIdGachaGacha,USER_DEFINED,0,1,10,0,,MsgMyPage,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00efd030,30,FUN_00efd030,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00efd050,38,vfunc_12,uIdGachaGacha,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uIdGachaGacha slot 12,UI/Flash,class uIdGachaGacha
 0x00efd080,352,FUN_00efd080,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
@@ -35591,7 +35591,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00eff460,157,vfunc_23,uIdGachaGacha,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uIdGachaGacha slot 23,UI/Flash,class uIdGachaGacha
 0x00eff530,34,newInstance,uIdGachaGacha::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI uIdGachaGacha new_instance,UI/Flash,class uIdGachaGacha::MyDTI
 0x00eff560,53,dtor,uIdGachaGacha,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uIdGachaGacha slot 0,UI/Flash,class uIdGachaGacha
-0x00eff5a0,583,FUN_00eff5a0,,DEFAULT,0,1,17,0,,_root.mc_main.setSLOT | MsgMyPage,game,default (no library evidence),UI/Flash,string '_root.'
+0x00eff5a0,583,rollPrize,uIdGachaGacha,USER_DEFINED,0,1,17,0,,_root.mc_main.setSLOT | MsgMyPage,game,default (no library evidence),UI/Flash,string '_root.'
 0x00eff830,419,FUN_00eff830,,DEFAULT,0,1,9,0,,_root.mc_main.CLOSEWINDOW,game,default (no library evidence),UI/Flash,string '_root.'
 0x00eff9e0,158,vfunc_06,uIdGachaGacha,USER_DEFINED,0,0,8,1,Info:LPC MT DTI,,game,MT vtable uIdGachaGacha slot 6,UI/Flash,class uIdGachaGacha
 0x00effab0,76,vfunc_05,uIdGameClose,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uIdGameClose slot 5,UI/Flash,class uIdGameClose
@@ -35612,7 +35612,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f001e0,89,FUN_00f001e0,,DEFAULT,0,3,4,0,,MsgCinesco | flash\etc\id714 | tool\Scheduler\ID\result_filter,game,default (no library evidence),UI/Flash,string 'flash\'
 0x00f00240,11,vfunc_18,uIdGameOver,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uIdGameOver slot 18,UI/Flash,class uIdGameOver
 0x00f00250,206,vfunc_06,uIdGameOver,USER_DEFINED,0,0,4,1,Info:LPC MT DTI,_root.mc_main.itemMainMenu._index,game,MT vtable uIdGameOver slot 6,UI/Flash,class uIdGameOver
-0x00f00350,131,vfunc_23,uIdGameOver,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uIdGameOver slot 23,UI/Flash,class uIdGameOver
+0x00f00350,131,vfunc_23_onFlashCallback,uIdGameOver,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uIdGameOver slot 23,UI/Flash,class uIdGameOver
 0x00f003f0,28,vfunc_28,uIdGameOver,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uIdGameOver slot 28,UI/Flash,class uIdGameOver
 0x00f00410,349,FUN_00f00410,,DEFAULT,0,2,6,0,,MsgCinesco | <#time> | %s %d %s | countTime,game,default (no library evidence),,
 0x00f00580,397,vfunc_39,uIdGameOver,USER_DEFINED,0,0,6,1,Info:LPC MT DTI,mc_main._x | mc_main.rendererString | DEPTH | mc_main.rendererFloat | mc_CINESCO._x | mc_CINESCO.rendererString | mc_CINESCO.rendererFloat | mc_BACKGROUND.rendererString | PASS_SOLID,game,MT vtable uIdGameOver slot 39,UI/Flash,class uIdGameOver
@@ -35935,7 +35935,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f24f80,142,vfunc_24,uIdOption,USER_DEFINED,0,0,4,1,Info:LPC MT DTI,,game,MT vtable uIdOption slot 24,UI/Flash,class uIdOption
 0x00f25010,52,FUN_00f25010,,DEFAULT,0,1,2,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00f25050,39,FUN_00f25050,,DEFAULT,0,1,2,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00f25080,97,vfunc_28,uIdOption,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uIdOption slot 28,UI/Flash,class uIdOption
+0x00f25080,97,vfunc_28_acceptsInput,uIdOption,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uIdOption slot 28,UI/Flash,class uIdOption
 0x00f250f0,1365,vfunc_39,uIdOption,USER_DEFINED,0,0,6,1,Info:LPC MT DTI,mc_main._x | DEPTH | mc_main.rendererString | mc_main.rendererFloat | mc_main.instance1._x | mc_main.instance1.rendererString | mc_main.instance1.rendererFloat | mc_main.mc_SCOPE._x | mc_main.mc_SCOPE.rendererString | mc_main.mc_SCOPE.rendererFloat | mc_main.mc_mainMenu._x | mc_main.mc_mainMenu.rendererString | mc_main.mc_mainMenu.rendererFloat | mc_main.mc_subMenu1._x | mc_main.mc_subMenu1.rendererString | mc_main.mc_subMenu1.rendererFloat | mc_main.mc_subMenu2._x | mc_main.mc_subMenu2.rendererString | mc_main.mc_subMenu2.rendererFloat | mc_main.mc_subMenu3._x | mc_main.mc_subMenu3.rendererString | mc_main.mc_subMenu3.rendererFloat | mc_main.mc_subWindow._x | mc_main.mc_subWindow.rendererString,game,MT vtable uIdOption slot 39,UI/Flash,class uIdOption
 0x00f25650,111,FUN_00f25650,,DEFAULT,0,2,2,0,,mc_main.changeScreen,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x00f256c0,1159,vfunc_43,uIdOption,USER_DEFINED,0,0,8,1,Info:LPC MT DTI,<ACT_SHOT> | ----- /  | - /  | MsgOption | mc_main.mc_subWin3.mc_keyboard.padIcon%d.verticalAlign | center | mc_main.vssetKey | mc_main.mc_subWin3.mc_keyboard.padIcon%d.html | &nbsp;-&nbsp; | nbsp; | &lt; | &gt; | &nbsp; | mc_main.mc_subWin3.mc_keyboard.padIcon%d.htmlText,game,MT vtable uIdOption slot 43,UI/Flash,class uIdOption
@@ -35957,7 +35957,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f26c30,270,vfunc_05,uIdOption,USER_DEFINED,0,0,10,1,Info:LPC MT DTI,,game,MT vtable uIdOption slot 5,UI/Flash,class uIdOption
 0x00f26d40,280,FUN_00f26d40,,DEFAULT,0,1,16,0,,mc_main.SubData1,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00f26e60,596,FUN_00f26e60,,DEFAULT,0,1,17,0,,mc_main.SubData2,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00f270c0,124,vfunc_23,uIdOption,USER_DEFINED,0,0,7,1,Info:LPC MT DTI,,game,MT vtable uIdOption slot 23,UI/Flash,class uIdOption
+0x00f270c0,124,vfunc_23_onFlashCallback,uIdOption,USER_DEFINED,0,0,7,1,Info:LPC MT DTI,,game,MT vtable uIdOption slot 23,UI/Flash,class uIdOption
 0x00f27170,418,vfunc_40,uIdOption,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uIdOption slot 40,UI/Flash,class uIdOption
 0x00f27320,446,vfunc_06,uIdOption,USER_DEFINED,0,0,13,1,Info:LPC MT DTI,,game,MT vtable uIdOption slot 6,UI/Flash,class uIdOption
 0x00f27510,36,FUN_00f27510,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
@@ -35977,7 +35977,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f27a80,134,FUN_00f27a80,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
 0x00f27b10,509,FUN_00f27b10,,DEFAULT,0,1,2,0,,_root.mc_CINESCO.setBUTTON,game,default (no library evidence),UI/Flash,string '_root.'
 0x00f27d10,64,vfunc_18,uIdPcSetting,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,flash\option\id502 | MsgPc,game,MT vtable uIdPcSetting slot 18,UI/Flash,class uIdPcSetting
-0x00f27d50,83,vfunc_28,uIdPcSetting,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uIdPcSetting slot 28,UI/Flash,class uIdPcSetting
+0x00f27d50,83,vfunc_28_acceptsInput,uIdPcSetting,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uIdPcSetting slot 28,UI/Flash,class uIdPcSetting
 0x00f27dd0,578,vfunc_39,uIdPcSetting,USER_DEFINED,0,0,6,1,Info:LPC MT DTI,mc_main._x | DEPTH | mc_main.rendererString | mc_main.rendererFloat | mc_main.instance1._x | mc_main.instance1.rendererString | mc_main.instance1.rendererFloat | mc_main.mc_ArrowUD._x | mc_main.mc_ArrowUD.rendererString | mc_main.mc_ArrowUD.rendererFloat | mc_CINESCO._x | mc_CINESCO.rendererString | mc_CINESCO.rendererFloat,game,MT vtable uIdPcSetting slot 39,UI/Flash,class uIdPcSetting
 0x00f28020,178,FUN_00f28020,,DEFAULT,0,2,5,0,,,game,default (no library evidence),,
 0x00f280e0,270,FUN_00f280e0,,DEFAULT,0,2,6,0,,mc_CINESCO.cinescoMsg | MsgPC | %s  ,game,default (no library evidence),,
@@ -36086,7 +36086,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f2eb00,27,FUN_00f2eb00,,DEFAULT,0,2,2,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x00f2eb20,1094,vfunc_44,uIdPdaGFx,USER_DEFINED,0,0,6,1,Info:LPC MT DTI,<PD_RT> | <PD_LT> | MsgPC | MsgOption | %s %s | <ACT_SHOT> | <ACT_GRENADE> | hmsetPad2 | setArrowUD,game,MT vtable uIdPdaGFx slot 44,UI/Flash,class uIdPdaGFx
 0x00f2ef70,1779,vfunc_43,uIdPdaGFx,USER_DEFINED,0,0,7,1,Info:LPC MT DTI,<PD_LT> | ----- /  | - /  | MsgOption | %s %s | <ACT_SHOT> | <PD_LSD><PC_PLUS><PD_LT><PD_RT> | <PD_LSD><PC_PLUS><PD_RR> | <ACT_SIT><PC_PLUS><ACT_SHOT><ACT_GRENADE> | vssetPad2 | setArrowUD,game,MT vtable uIdPdaGFx slot 43,UI/Flash,class uIdPdaGFx
-0x00f2f690,141,vfunc_28,uIdPdaGFx,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uIdPdaGFx slot 28,UI/Flash,class uIdPdaGFx
+0x00f2f690,141,vfunc_28_acceptsInput,uIdPdaGFx,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uIdPdaGFx slot 28,UI/Flash,class uIdPdaGFx
 0x00f2f740,45,FUN_00f2f740,,DEFAULT,0,8,1,0,,,game,default (no library evidence),UI/Flash,all 8 callers are UI/Flash
 0x00f2f770,279,FUN_00f2f770,,DEFAULT,0,3,3,0,,,game,default (no library evidence),UI/Flash,all 3 callers are UI/Flash
 0x00f2f890,212,FUN_00f2f890,,DEFAULT,0,3,5,0,,_root.mc_main.mc_pc.unSelectList,game,default (no library evidence),UI/Flash,string '_root.'
@@ -36114,7 +36114,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f31e90,613,FUN_00f31e90,,DEFAULT,0,5,18,0,,MsgPDA | offCoTxt.%d.txt_subItem.textColor | offCoTxt.%d.txt_subMenu.textColor | _root.mc_main.mc_pc.unSelectAll,game,default (no library evidence),UI/Flash,string 'Menu'
 0x00f32110,50,FUN_00f32110,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00f32160,1434,FUN_00f32160,,DEFAULT,0,1,18,0,,MsgPC | _root.mc_main.mc_pc.moveArrowR | _root.mc_main.mc_pc.moveArrowL | _root.mc_main.mc_pc.selectList,game,default (no library evidence),UI/Flash,string '_root.'
-0x00f32710,145,vfunc_23,uIdPdaGFx,USER_DEFINED,0,0,6,1,Info:LPC MT DTI,,game,MT vtable uIdPdaGFx slot 23,UI/Flash,class uIdPdaGFx
+0x00f32710,145,vfunc_23_onFlashCallback,uIdPdaGFx,USER_DEFINED,0,0,6,1,Info:LPC MT DTI,,game,MT vtable uIdPdaGFx slot 23,UI/Flash,class uIdPdaGFx
 0x00f327d0,534,FUN_00f327d0,,DEFAULT,0,1,14,0,,_root.mc_main.mc_pc.unSelectAll | MsgPDA,game,default (no library evidence),UI/Flash,string '_root.'
 0x00f329f0,721,FUN_00f329f0,,DEFAULT,0,1,15,0,,_root.mc_main.mc_pc.unSelectAll | MsgPDA,game,default (no library evidence),UI/Flash,string '_root.'
 0x00f32cd0,834,FUN_00f32cd0,,DEFAULT,0,1,11,0,,MsgPDA | _root.mc_main.mc_pc.unSelectAll,game,default (no library evidence),UI/Flash,string '_root.'
@@ -36299,7 +36299,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f3ea40,64,vfunc_18,uIdSoundMenu,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,flash\mainmenu\id020 | MsgMenu,game,MT vtable uIdSoundMenu slot 18,UI/Flash,class uIdSoundMenu
 0x00f3ea80,246,vfunc_05,uIdSoundMenu,USER_DEFINED,0,0,6,1,Info:LPC MT DTI,MsgMenu,game,MT vtable uIdSoundMenu slot 5,UI/Flash,class uIdSoundMenu
 0x00f3eb80,5,vfunc_06,uPlanetFlash,USER_DEFINED,1,2,0,3,Info:LPC MT DTI,,game,MT vtable uIdSoundMenu slot 6,UI/Flash,class uPlanetFlash
-0x00f3eb90,576,vfunc_23,uIdSoundMenu,USER_DEFINED,0,0,10,1,Info:LPC MT DTI,,game,MT vtable uIdSoundMenu slot 23,UI/Flash,class uIdSoundMenu
+0x00f3eb90,576,vfunc_23_onFlashCallback,uIdSoundMenu,USER_DEFINED,0,0,10,1,Info:LPC MT DTI,,game,MT vtable uIdSoundMenu slot 23,UI/Flash,class uIdSoundMenu
 0x00f3ee00,50,vfunc_28,uIdSoundMenu,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uIdSoundMenu slot 28,UI/Flash,class uIdSoundMenu
 0x00f3ee40,626,FUN_00f3ee40,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00f3f0c0,201,uIdSoundMenu,uIdSoundMenu,USER_DEFINED,0,2,4,0,Info:LPC MT DTI,flash\mainmenu\id020 | MsgMenu,game,MT DTI uIdSoundMenu ctor,UI/Flash,class uIdSoundMenu
@@ -36325,7 +36325,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f3f650,6313,vfunc_09,uIdSurroundSideBack,USER_DEFINED,0,0,8,1,Info:LPC MT DTI,,game,MT vtable uIdSurroundSideBack slot 9,UI/Flash,class uIdSurroundSideBack
 0x00f40f00,61,vfunc_18,uIdTitle,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,flash\title\id001,game,MT vtable uIdTitle slot 18,UI/Flash,class uIdTitle
 0x00f40f40,213,vfunc_29,uIdTitle,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uIdTitle slot 29,UI/Flash,class uIdTitle
-0x00f41030,175,vfunc_23,uIdTitle,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uIdTitle slot 23,UI/Flash,class uIdTitle
+0x00f41030,175,vfunc_23_onFlashCallback,uIdTitle,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uIdTitle slot 23,UI/Flash,class uIdTitle
 0x00f41110,28,vfunc_28,uIdTitle,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uIdTitle slot 28,UI/Flash,class uIdTitle
 0x00f41130,1973,vfunc_39,uIdTitle,USER_DEFINED,0,0,6,1,Info:LPC MT DTI,mc_main._x | DEPTH | mc_main.rendererString | mc_main.rendererFloat | mc_main.mc_LOGO._x | mc_main.mc_LOGO.rendererString | mc_main.mc_LOGO.rendererFloat | mc_main.mc_Cursor._x | mc_main.mc_Cursor.rendererString | mc_main.mc_Cursor.rendererFloat | mc_main.copyright._x | mc_main.copyright.rendererString | mc_main.copyright.rendererFloat | mc_main.mc_point._x | mc_main.mc_point.rendererString | mc_main.mc_point.rendererFloat | mc_main._currentframe | mc_main.mc_Start._x | mc_main.mc_Start.rendererString | mc_main.mc_Start.rendererFloat | mc_main.mc_PTest._x | mc_main.mc_PTest.rendererString | mc_main.mc_PTest.rendererFloat | mc_main.mc_PCSet._x,game,MT vtable uIdTitle slot 39,UI/Flash,class uIdTitle
 0x00f41900,85,uIdTitle,uIdTitle,USER_DEFINED,0,1,4,0,Info:LPC MT DTI,flash\title\id001,game,MT DTI uIdTitle ctor,UI/Flash,class uIdTitle
@@ -36509,7 +36509,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f4a590,17,FUN_00f4a590,,DEFAULT,0,10,1,0,,,game,default (no library evidence),UI/Flash,all 10 callers are UI/Flash
 0x00f4a5b0,26,FUN_00f4a5b0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00f4a5d0,1146,vfunc_22,uPlanetFlash,USER_DEFINED,0,0,9,72,Info:LPC MT DTI,MsgNickname | MsgCommon | ---  | _root.mc_main.mc_charData.updateInfo,game,MT vtable uBattleMessage slot 22,UI/Flash,class uPlanetFlash
-0x00f4aa50,159,vfunc_39,uPlanetFlash,USER_DEFINED,0,0,2,43,Info:LPC MT DTI,,game,MT vtable uBattleMessage slot 39,UI/Flash,class uPlanetFlash
+0x00f4aa50,159,vfunc_39_stereoDepth,uPlanetFlash,USER_DEFINED,0,0,2,43,Info:LPC MT DTI,,game,MT vtable uBattleMessage slot 39,UI/Flash,class uPlanetFlash
 0x00f4aaf0,71,vfunc_09,uPlanetSplitFlash,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uPlanetSplitFlash slot 9,UI/Flash,class uPlanetSplitFlash
 0x00f4ab40,48,FUN_00f4ab40,,DEFAULT,0,68,2,0,,,game,default (no library evidence),,
 0x00f4ab70,1141,vfunc_03,uPlanetFlash,USER_DEFINED,0,36,2,27,Info:LPC MT DTI,mDepth3DBase | uPlanetFlash | mGFxKind | mIsFlashMove | mIsFlashDraw | Mouse Info | mMouseSelectId | mMouseWheelDelta | mMouseTrigger | mMouseOn | mMouseRelease | mMouseRollOver | mUseMouse,scaleform,string: GFx,,
@@ -36840,7 +36840,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f5c840,21,FUN_00f5c840,,DEFAULT,0,6,0,0,,,game,default (no library evidence),,
 0x00f5c860,252,FUN_00f5c860,,DEFAULT,0,14,0,0,,,game,default (no library evidence),,
 0x00f5c9a0,268,FUN_00f5c9a0,,DEFAULT,0,6,0,0,,,game,default (no library evidence),,
-0x00f5cae0,102,FUN_00f5cae0,,DEFAULT,0,31,0,0,,,game,default (no library evidence),,
+0x00f5cae0,102,customPartModelCode,,USER_DEFINED,0,31,0,0,,,game,default (no library evidence),,
 0x00f5cb60,221,FUN_00f5cb60,,DEFAULT,0,6,0,0,,,game,default (no library evidence),,
 0x00f5cc70,158,FUN_00f5cc70,,DEFAULT,0,28,3,0,,,game,default (no library evidence),,
 0x00f5cd10,25,FUN_00f5cd10,,DEFAULT,0,6,0,0,,,game,default (no library evidence),,

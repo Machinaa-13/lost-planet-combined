@@ -33598,3 +33598,48 @@ address,kind,namespace,name,confidence,evidence
 0x00460480,function,cUnit,cUnit,high,ctor: line bits 0x7F (none) (Armory)
 0x0081b0d0,function,,netObjectRegister,medium,"thiscall on [0x0185225c]? (unit, ...): network object slot; 2 = refused (Armory)"
 0x017315b8,label,,g_residentUnitClasses,high,const char*[55] always-resident classes (Armory)
+0x007d8f50,function,sAreaSet,objSetAction,high,"ecx = sAreaSet, 1 stack arg LayoutInfo, RET 4: per group (+0xD4 u16, +0xD6/D8/DA s16, -1 = none) CTRL +0xDC 0 = wake (requestEnemySet + setEnemySetFlag) if mEnemySetFlag bit clear, else deleteGroup if mEnemyDeleteFlag bit clear; called by our LP1 mission runtime (Forge, notes\engine\lp1.md)"
+0x007e1210,function,sGameManager,requestEnemySet,high,"thiscall (group 0..127), RET 4: sets bit group in the +0x5D84 request bitfield, +0x5D7C |= 1; wakes the sleeping ObjSet group (Forge)"
+0x007d6830,function,sPlanetMain,setEnemySetFlag,high,"thiscall (bit, word), RET 8: mEnemySetFlag[word] (+0x14680) |= bit (Forge)"
+0x007d8ea0,function,sAreaSet,deleteGroup,high,"(group, group & 31, group >> 5), callee-pops 0xC: gm delete request 0x007E1320, mEnemyDeleteFlag (+0x146A0) bit, kills lines 22/23/24/26/27 of the group (Forge)"
+0x007d8cd0,function,sAreaSet,checkZone,medium,"thiscall (LayoutInfo, zone index): players inside (+0xDE: 0 any, 1 all, 2 all but one) -> 2 = fire (Forge)"
+0x00853730,function,sPlanetMain,flagOp,medium,"(ctrl 0 clear / 1 set / 2 toggle, kind, no): LP2's AreaSet SUCCESS 0x40 flag op; kinds 0..7 / 8..15 / 0x1F.. like LP1's (Forge)"
+0x00f4aa50,function,uPlanetFlash,vfunc_39_stereoDepth,high,"notes/old-menus.md: per-clip DEPTH layout, NvStereo depth 0x008299c0"
+0x00f41030,function,uIdTitle,vfunc_23_onFlashCallback,high,notes/old-menus.md A: cmd 100-102 arg 0-3 -> +0x194
+0x00f00350,function,uIdGameOver,vfunc_23_onFlashCallback,high,notes/old-menus.md G: cmd 100 arg 0-1 -> +0x194
+0x00f270c0,function,uIdOption,vfunc_23_onFlashCallback,high,notes/old-menus.md D: dispatch on page +0x1b88
+0x00f32710,function,uIdPdaGFx,vfunc_23_onFlashCallback,high,notes/old-menus.md F: dispatch on page +0x1b98
+0x00f3eb90,function,uIdSoundMenu,vfunc_23_onFlashCallback,high,notes/old-menus.md B: sound test commands 0x65-0x68
+0x00eeeb00,function,uIdCustomize,vfunc_16_onFlashCallback,high,notes/old-menus.md E: customize tabs callback
+0x00f25080,function,uIdOption,vfunc_28_acceptsInput,high,notes/engine/hud-flash.md: bool on input code
+0x00f27d50,function,uIdPcSetting,vfunc_28_acceptsInput,high,notes/engine/hud-flash.md: bool on input code
+0x00f2f690,function,uIdPdaGFx,vfunc_28_acceptsInput,high,notes/engine/hud-flash.md: bool on input code
+0x0077d360,function,uFlash,callbackArgType,medium,notes/engine/hud-flash.md: type of next callback arg (3 = number)
+0x0077d3b0,function,uFlash,callbackArgInt,medium,notes/engine/hud-flash.md: next callback arg as int
+0x00832f00,function,,playMenuSe,medium,"notes/engine/hud-flash.md: (handle,id,unit,0), handles g_sPlanetFlash +0x78/+0x7c"
+0x00864430,function,sGameManager,setWeaponChoiceR,high,"notes/old-menus.md E: writes +0x501e0[i], i<5"
+0x00864450,function,sGameManager,setWeaponChoiceL,high,"notes/old-menus.md E: writes +0x501e5[i], i<5"
+0x007de750,function,sGameManager,setWeaponChoice2R,medium,"notes/old-menus.md E: writes +0x501ea[i], meaning unread"
+0x007de770,function,sGameManager,setWeaponChoice2L,medium,"notes/old-menus.md E: writes +0x501ef[i], meaning unread"
+0x007de8f0,function,sGameManager,hasWeapon,high,"notes/old-menus.md E: bit test +0x5088c, id<40"
+0x007de920,function,sGameManager,hasWeapon2,medium,"notes/old-menus.md E: bit test +0x50891, 5x5"
+0x007de990,function,sGameManager,hasReaction,high,"notes/old-menus.md E: bit test +0x509c8, id<120"
+0x007e6eb0,function,sGameManager,markWeaponSeen,medium,notes/old-menus.md E: sets +0x50998 bit
+0x007e6f20,function,sGameManager,markWeapon2Seen,medium,notes/old-menus.md E: sets +0x5099d bit
+0x007e6f90,function,sGameManager,markReactionSeen,medium,notes/old-menus.md E: sets +0x509ac bit
+0x007e7000,function,sGameManager,markAbilitySeen,medium,"notes/old-menus.md E: sets +0x509a4 bit, id<42"
+0x007e6e20,function,sGameManager,setNicknameBits,medium,notes/old-menus.md E: 2-bit table from id 0x30
+0x007e7290,function,sGameManager,setMessageSeenBit,medium,notes/old-menus.md E: +0x50888 bit
+0x007e66e0,function,sGameManager,isOwnCharacterInCampaign,medium,notes/old-menus.md E: +0x50870 bit 3
+0x007febf0,function,sGameManager,checkNicknameUnlocks,medium,notes/old-menus.md E: play-stat checks for titles
+0x0081f600,function,sGameManager,getPresetPartCode,high,notes/old-menus.md E: preset record +0x50794 -> 0x00f5cae0
+0x00f5cae0,function,,customPartModelCode,high,notes/old-menus.md E: part id + slot -> model code tables
+0x008202e0,function,sNetRuleMediator,buildLocalPersonalInfo,high,notes/old-menus.md E: save -> lobby record +0x148+slot*0x7c
+0x008652c0,function,,validateCustomPresets,medium,notes/old-menus.md E: DLC parts grant + preset reset
+0x007d3fd0,function,sArchiveManager,loadCustomPart,medium,notes/old-menus.md E: arcXmlTmpPC\CustomParts\ path
+0x007d4260,function,sArchiveManager,preloadPlayerCustomParts,medium,notes/old-menus.md E: campaign players 0-3
+0x007d4350,function,sArchiveManager,preloadPresetCustomParts,medium,notes/old-menus.md E: 5 characters' presets
+0x00c3e9c0,function,uHmCustom,loadParts,medium,notes/old-menus.md E: 4 slots via 0x007d41f0 / 0x007d29b0
+0x00efcd80,function,sGameManager,spendGachaPoints,high,notes/old-menus.md E: +0x50d1c -= price
+0x00eff5a0,function,uIdGachaGacha,rollPrize,medium,notes/old-menus.md E: 5 prize kinds
+0x00efcdf0,function,uIdGachaGacha,codeEntry,medium,"notes/old-menus.md E: sscanf %d, code table 0x01635b20"
