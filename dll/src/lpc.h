@@ -45,6 +45,9 @@ void CameraInstall();
 void CameraSample();
 void FilesInstall();
 void IntroInstall();
+void MouseClipFrame(HWND w);
+void MouseClipRelease();
+void SaveBackupInstall();
 void Lp1RedirectInstall();  // LPC.ini [LP1Test] Redirect=<table under nativePC>: LP1 map test
 void Lp1HavokInstall();     // removes the extra bodies of our generated Havok floors on area unload
 void Lp1AreaScriptInstall();  // [LP1Test] AreaScript: aArea_1_08's own script (end timer, partner VS) off for LP1 stages

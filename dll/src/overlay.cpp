@@ -363,7 +363,10 @@ static void Frame(IDXGISwapChain* sc) {
         Log("overlay: %s", g_open ? "open" : "closed");
     }
     g_f1Was = f1;
-    PhotoPresent();  // photo mode: free-camera flight (dev\photo.cpp)
+    PhotoPresent();
+    static HWND clipWnd;
+    if (!clipWnd) { DXGI_SWAP_CHAIN_DESC cd; if (SUCCEEDED(sc->GetDesc(&cd))) clipWnd = cd.OutputWindow; }
+    MouseClipFrame(clipWnd);  // photo mode: free-camera flight (dev\photo.cpp)
     bool ui = UiVisible();  // LPC UI: our menus draw with the overlay closed too
     if (!g_open && !ui) return;
 

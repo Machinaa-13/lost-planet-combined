@@ -19,7 +19,7 @@ set MHSRC=%MH%\src\buffer.c %MH%\src\hook.c %MH%\src\trampoline.c %MH%\src\hde\h
 set IGSRC=%IG%\imgui.cpp %IG%\imgui_draw.cpp %IG%\imgui_tables.cpp %IG%\imgui_widgets.cpp %IG%\imgui_impl_dx11.cpp
 rem /EHa: a crash inside a shadow-verified rebuilt function is caught (catch(...)) instead of killing the game
 set CFLAGS=/nologo /O2 /MT /Zi /EHa /std:c++17 /W3 /DNDEBUG /D_CRT_SECURE_NO_WARNINGS /I src /I %MH%\include /I %IG%
-set LIBS=user32.lib kernel32.lib dbghelp.lib dxgi.lib d3d11.lib d3dcompiler.lib dxguid.lib ole32.lib windowscodecs.lib advapi32.lib
+set LIBS=user32.lib kernel32.lib dbghelp.lib dxgi.lib d3d11.lib d3dcompiler.lib dxguid.lib ole32.lib windowscodecs.lib advapi32.lib shell32.lib
 if /i "%~2"=="split" goto split
 if /i "%~2"=="module" goto module
 if /i "%~2"=="bad" goto module

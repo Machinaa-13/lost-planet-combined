@@ -97,6 +97,7 @@ static void Init() {
     MH_STATUS mh = MH_Initialize();  // CrashInstall may already have done it
     if (mh != MH_OK && mh != MH_ERROR_ALREADY_INITIALIZED) { Log("ERROR: MinHook init failed"); return; }
     LanguageInstall();
+    SaveBackupInstall();
     WindowInstall();
     CameraInstall();
     FilesInstall();
