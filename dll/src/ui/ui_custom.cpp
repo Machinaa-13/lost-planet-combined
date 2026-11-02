@@ -94,7 +94,7 @@ int RawStorageBusy() {  // sPlanetStorage +0x5A08: the request in progress (0 = 
 constexpr DWORD kCustomizeDti = 0x01854DD0;     // aCustomize::DTI
 constexpr DWORD kTitleDti = 0x01855294;         // aTitle::DTI
 constexpr uintptr_t kChangeScene = 0x0083C6D0;  // sPlanetArea vtable +0x24: void __thiscall (pa, MtDTI*)
-constexpr uintptr_t kSetPart = 0x00C3DB30;      // uHmCustom: void __thiscall (hm, slot 0..3 | 4 = status symbol, code)
+constexpr uintptr_t kSetPart = 0x00C3DB30;      // uHmCustom: void __thiscall (hm, slot 0..3 | 4 = status symbol, code, 1), ret 0xC
 bool RawChangeScene(DWORD dti) {
     __try {
         void* pa = *(void**)0x018D0CD4;
@@ -123,7 +123,7 @@ BYTE* RawRoomModel() {
     } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
 }
 bool RawSetPart(BYTE* hm, int slot, uint32_t code) {
-    __try { ((void(__thiscall*)(void*, int, uint32_t))kSetPart)(hm, slot, code); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __try { ((void(__thiscall*)(void*, int, uint32_t, int))kSetPart)(hm, slot, code, 1); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 bool RawTurn(BYTE* hm, float angle) {  // uCoord::mQuat (+0x40): a turn around the vertical axis
     __try {
@@ -613,6 +613,7 @@ void Layout(float W, float H) {
         Y.lw = fminf(Y.lw, fmaxf(Y.band - Y.lx - H * 0.03f, H * 0.5f));
         Y.rw = fminf(Y.rw, fmaxf(Y.band - H * 0.10f, H * 0.5f));
     }
+    if (g_roomSession && Y.band <= 0.f) Y.rw = H * 0.46f;  // room at 16:9: keep the soldier in the middle visible
     Y.rx = W - Y.rw - H * 0.07f;
     Y.top = H * 0.185f;  // under the LOST PLANET COMBINED logo
     Y.rowH = H * 0.056f;
@@ -687,7 +688,7 @@ void CustomOpen() {
     g_closeAfterSave = false;
     if (!g_names.ok) g_needNames = true;
     // live soldier: LP2's customize room under our panels ([UI] CustomRoom, default on)
-    g_roomWant = (InTitle() && IniInt(L"UI", L"CustomRoom", 0)) ? 1 : 0;  // default off until the room is safe
+    g_roomWant = (InTitle() && IniInt(L"UI", L"CustomRoom", 1)) ? 1 : 0;
     for (auto& c : g_shownCode) c = 0xFFFFFFFF;
     Log("custom: opened (soldier %u, look %u, credits %u)", s.character, s.preset[s.character], s.credits);
     InputReset();

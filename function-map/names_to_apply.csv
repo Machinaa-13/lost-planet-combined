@@ -33689,3 +33689,46 @@ address,kind,namespace,name,confidence,evidence
 0x00f01c10,function,uIdGoal,showGoal,medium,goal movie frame by id (+0x194 queue)
 0x0163e020,label,,g_signboardMsgIds,high,21 MsgSignboard ids (post -> title id; +1 body
 0x01852078,label,,g_localPlayerChar,high,local player character (PDA at +0x6C0); 0x01852080[16] by player index
+0x00f4a390,function,uPlanetFlash,invoke,high,"thiscall(0, path, GFx::Value*, n) RET 0x10; forwards to the movie view (+0x24); hooked ui_hud.cpp"
+0x00f4a550,function,uPlanetFlash,setVariable,high,"thiscall(path, GFx::Value*) RET 8; hooked ui_hud.cpp"
+0x00ec79a0,function,uIdCockpitDamage,addHit,high,"thiscall(?, float* attackerPos, attackerId, flag) RET 0x10; from uCharacterBase::vfunc_191; hooked ui_hud.cpp"
+0x00ec6ea0,function,uIdCockpitDamage,vfunc_09_draw,high,vtable slot 9 (RET 4); skipped with the new HUD
+0x00ec8b70,function,uIdCockpitGFx,loadResources,medium,checks MsgInGameCommon + flash\cockpit\id750..id757 + RaderIcon
+0x00ed3d00,function,uIdCockpitGFx,vfunc_14_createMovies,high,"vfunc_14: creates the Life/Weapon/Target/Rader/Scope/Scope2/Other movies (+0x38..), damage/friend-grenade units, Campaign/Area3_1/Train movies"
+0x00ec85b0,function,uIdCockpitGFx,setMoviesVisible,high,writes +0x74 of every cockpit movie
+0x00ec8530,function,uIdCockpitGFx,setMoviesDraw,high,writes +0x75 (mIsFlashDraw) of every cockpit movie
+0x00eca170,function,uIdCockpitGFx,setHmGauge,high,mc_cockpitLife.setHmGauge(Pinch) 0..100
+0x00eca1f0,function,uIdCockpitGFx,setVsGauge,high,mc_cockpitLife.setVsGauge(Pinch) 0..100
+0x00eca2c0,function,uIdCockpitGFx,setEnergyValue,high,mc_cockpitLife.setEN_value digits of +0x88
+0x00eca3e0,function,uIdCockpitGFx,setTeamGaugeVisible,high,mc_cockpitLife.visibleTeamGauge (+0x94)
+0x00eca430,function,uIdCockpitGFx,setTeamValue,high,"mc_cockpitLife.setTeam_value: Battle Gauge +0x90, percent = value x 0x016F7C08"
+0x00eca930,function,uIdCockpitGFx,setWeaponR,high,"setWPR%d / setWPR%dCounter; caches +0x97 colour, +0x9A icon, +0xA0 count"
+0x00ecac50,function,uIdCockpitGFx,setWeaponL,high,"setWPL%d / setWPL%dCounter; caches +0xAC colour, +0xAF icon, +0xB4 count"
+0x00ed05e0,function,uIdCockpitGFx,setCoopLife,high,mc_Coop.setPlHmLife/VsLife(Pinch); hard 3 slots
+0x00ed06d0,function,uIdCockpitGFx,setCoopEnergy,high,mc_Coop.setPlEnergy
+0x00ed1770,function,uIdCockpitGFx,setActText,high,"mc_actText.setActText(slot, text, tags, spacing) from +0x1C64[slot] message ids"
+0x00ed1470,function,uIdCockpitGFx,setActEvent,high,mc_actEVENT.setActEvent (+0x1C60) + PC button icons from sPlanetFlash +0x4A0
+0x00ecde40,function,uIdCockpitGFx,setBossGauge,high,_level0.mc_BOSS.setBossGauge (Campaign movie)
+0x00ece7d0,function,uIdCockpitGFx,setPostState,high,mc_Data.setPostNoState/setPostState from +0x1DB8[7]
+0x00ed4760,function,uIdCockpitGFx,updateLife,high,"life of the controlled unit -> +0x84, Hm/VS gauge (+0x80)"
+0x00ed48e0,function,uIdCockpitGFx,updateEnergy,high,"T-ENG -> +0x88 (clamp 9999), state +0x8C 0/1 low/2 gaining"
+0x00ed49d0,function,uIdCockpitGFx,updateSIcon,medium,+0x96 -> setS_icon (versus rules)
+0x00ed4a30,function,uIdCockpitGFx,updateTeamGauge,high,Battle Gauge: campaign = sInfoManager mGame +0xCA0 -> +0x90; +0x94 shown
+0x00ed51d0,function,uIdCockpitGFx,updateWeapons,high,"right slots hand +0x1688 / stowed +0x16A4 / +0x17B4, left +0x168C / +0x169C / +0x17B0"
+0x00ed69a0,function,uIdCockpitGFx,updateTarget,high,"reticle: +0xE8/+0xEC sight px, +0xF4 aim state (1 neutral 2 enemy 3 grapple/use 4 friend 5 T-ENG), +0xF8 type, magazine +0x100..+0x114"
+0x00edc0f0,function,uIdCockpitGFx,updateCoop,high,"co-op panel: player records 0x01852080, member records in sNetRuleMediator; 3 slots"
+0x00edc6f0,function,uIdCockpitGFx,updateActions,high,act prompts: builds via 0x00ED08A0 then pushes changes
+0x00ed08a0,function,uIdCockpitGFx,buildActions,high,reads uFighter mpBtnAct* (+0x1FA4..) -> +0x1C54..+0x1C70
+0x00ed1e00,function,uIdCockpitGFx,weaponIcon,high,weapon unit -> icon id (tables 0x0162FF80 / 0x01630208)
+0x00ecb800,function,uIdCockpitGFx,setTargetPos,high,"_level0.mc_Target.setTargetPos(+0xE8, +0xEC)"
+0x00ed9b10,function,uIdCockpitGFx,updateBodyWarning,medium,setBodyWarning
+0x00edd730,function,uIdCockpitGFx,updateRadar,medium,"radar map, rader_map_* names"
+0x00ec9060,function,uIdCockpitGFx,updateTimers,medium,MsgTraining / time formats
+0x00f89000,function,,playerEnergy,high,player record: T-ENG of ctrl+0x40 + ctrl+0x4C units
+0x00f89080,function,,playerEnergyGain,high,same for +0x18E8
+0x00c7a820,function,uWeapon,getAmmo,high,returns s16 +0x20FE (0xFFFF = unlimited when param +0x34 == -1)
+0x00ec8200,function,,isDamageStep0E,medium,mode 3 step 0x0E (co-op help check)
+0x00ec8220,function,,isDamageStep1F,medium,mode 3 step 0x1F (co-op help check)
+0x01852080,label,,g_playerRecords,high,"16 per-player records (+10 index, +0x480 uCtrlPlayer); co-op panel and our partners panel"
+0x016f7c08,label,,g_teamGaugeToPercent,high,Battle Gauge value x this = percent
+0x01632b8c,label,,g_energyDisplayMax,high,"9999.0, T-ENG display clamp"

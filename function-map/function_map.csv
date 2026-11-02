@@ -25980,7 +25980,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c7a7e0,7,vfunc_416,uWeapon,USER_DEFINED,0,0,0,72,Info:LPC MT DTI,,game,MT vtable uWp6E slot 416,Weapons,class uWeapon
 0x00c7a7f0,7,vfunc_417,uWeapon,USER_DEFINED,0,0,0,72,Info:LPC MT DTI,,game,MT vtable uWp6E slot 417,Weapons,class uWeapon
 0x00c7a800,29,FUN_00c7a800,,DEFAULT,0,31,0,0,,,game,default (no library evidence),,
-0x00c7a820,40,FUN_00c7a820,,DEFAULT,0,35,0,0,,,game,default (no library evidence),,
+0x00c7a820,40,getAmmo,uWeapon,USER_DEFINED,0,35,0,0,,,game,default (no library evidence),,
 0x00c7a850,18,vfunc_381,uWeapon,USER_DEFINED,0,0,0,56,Info:LPC MT DTI,,game,MT vtable uWp6E slot 381,Weapons,class uWeapon
 0x00c7a870,22,vfunc_382,uWeapon,USER_DEFINED,0,0,0,56,Info:LPC MT DTI,,game,MT vtable uWp6E slot 382,Weapons,class uWeapon
 0x00c7a890,21,FUN_00c7a890,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
@@ -34909,14 +34909,14 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ec6c20,53,dtor,uIdCockpitBench,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uIdCockpitBench slot 0,UI/Flash,class uIdCockpitBench
 0x00ec6c60,42,vfunc_40,uIdCockpitBench,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uIdCockpitBench slot 40,UI/Flash,class uIdCockpitBench
 0x00ec6c90,516,vfunc_05,uIdCockpitDamage,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uIdCockpitDamage slot 5,UI/Flash,class uIdCockpitDamage
-0x00ec6ea0,56,vfunc_09,uIdCockpitDamage,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uIdCockpitDamage slot 9,UI/Flash,class uIdCockpitDamage
+0x00ec6ea0,56,vfunc_09_draw,uIdCockpitDamage,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uIdCockpitDamage slot 9,UI/Flash,class uIdCockpitDamage
 0x00ec6ee0,5,vfunc_03,uIdCockpitFriendGrenade,ANALYSIS,1,0,1,1,Info:LPC MT DTI,,game,MT vtable uIdCockpitFriendGrenade slot 3,UI/Flash,class uIdCockpitFriendGrenade
 0x00ec6ef0,59,vfunc_05,uIdCockpitFriendGrenade,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uIdCockpitFriendGrenade slot 5,UI/Flash,class uIdCockpitFriendGrenade
 0x00ec6f30,44,vfunc_09,uIdCockpitFriendGrenade,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uIdCockpitFriendGrenade slot 9,UI/Flash,class uIdCockpitFriendGrenade
 0x00ec6f60,222,uIdCockpitDamage,uIdCockpitDamage,USER_DEFINED,0,2,5,0,Info:LPC MT DTI,model\om\omfe02\omfe02,game,MT DTI uIdCockpitDamage ctor,UI/Flash,class uIdCockpitDamage
 0x00ec7040,6,getDTI,uIdCockpitDamage,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uIdCockpitDamage getdti,UI/Flash,class uIdCockpitDamage
 0x00ec7050,2374,vfunc_06,uIdCockpitDamage,USER_DEFINED,0,0,8,1,Info:LPC MT DTI,,game,MT vtable uIdCockpitDamage slot 6,UI/Flash,class uIdCockpitDamage
-0x00ec79a0,776,FUN_00ec79a0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
+0x00ec79a0,776,addHit,uIdCockpitDamage,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),,
 0x00ec7cb0,89,uIdCockpitFriendGrenade,uIdCockpitFriendGrenade,USER_DEFINED,0,3,5,0,Info:LPC MT DTI,model\om\omfe04\omfe04,game,MT DTI uIdCockpitFriendGrenade ctor,UI/Flash,class uIdCockpitFriendGrenade
 0x00ec7d10,6,getDTI,uIdCockpitFriendGrenade,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uIdCockpitFriendGrenade getdti,UI/Flash,class uIdCockpitFriendGrenade
 0x00ec7d20,414,vfunc_06,uIdCockpitFriendGrenade,USER_DEFINED,0,0,4,1,Info:LPC MT DTI,,game,MT vtable uIdCockpitFriendGrenade slot 6,UI/Flash,class uIdCockpitFriendGrenade
@@ -34928,8 +34928,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ec8170,44,FUN_00ec8170,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ec81a0,50,FUN_00ec81a0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x00ec81e0,23,FUN_00ec81e0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00ec8200,18,FUN_00ec8200,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x00ec8220,18,FUN_00ec8220,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
+0x00ec8200,18,isDamageStep0E,,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),,
+0x00ec8220,18,isDamageStep1F,,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),,
 0x00ec8240,24,FUN_00ec8240,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00ec8260,145,FUN_00ec8260,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ec8300,145,FUN_00ec8300,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
@@ -34939,24 +34939,24 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ec8470,64,vfunc_18,uIdCockpitArea3_1,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,flash\cockpit\id763,game,MT vtable uIdCockpitArea3_1 slot 18,UI/Flash,class uIdCockpitArea3_1
 0x00ec84b0,64,vfunc_18,uIdCockpitSplitCampaign,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,flash\cockpit_sp\id784,game,MT vtable uIdCockpitSplitCampaign slot 18,UI/Flash,class uIdCockpitSplitCampaign
 0x00ec84f0,64,vfunc_18,uIdCockpitSplitArea3_1,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,flash\cockpit_sp\id785,game,MT vtable uIdCockpitSplitArea3_1 slot 18,UI/Flash,class uIdCockpitSplitArea3_1
-0x00ec8530,127,FUN_00ec8530,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
-0x00ec85b0,127,FUN_00ec85b0,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
+0x00ec8530,127,setMoviesDraw,uIdCockpitGFx,USER_DEFINED,0,3,0,0,,,game,default (no library evidence),,
+0x00ec85b0,127,setMoviesVisible,uIdCockpitGFx,USER_DEFINED,0,3,0,0,,,game,default (no library evidence),,
 0x00ec8630,471,FUN_00ec8630,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ec8810,463,vfunc_13,uIdCockpitGFx,USER_DEFINED,0,0,0,2,Info:LPC MT DTI,,game,MT vtable uIdCockpitGFx slot 13,UI/Flash,class uIdCockpitGFx
 0x00ec89e0,396,FUN_00ec89e0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
-0x00ec8b70,504,FUN_00ec8b70,,DEFAULT,0,1,7,0,,MsgInGameCommon | flash\cockpit\id752 | flash\cockpit\id753_PC | flash\cockpit\id756 | flash\cockpit\id757 | flash\cockpit\id750 | flash\cockpit\id751_PC | flash\cockpit\id755_PC | DYNAMICS\Resporn_SubMixer | flash\cockpit\RaderIcon_ID_HQ,scaleform,all 1 callers are scaleform,,
+0x00ec8b70,504,loadResources,uIdCockpitGFx,USER_DEFINED,0,1,7,0,,MsgInGameCommon | flash\cockpit\id752 | flash\cockpit\id753_PC | flash\cockpit\id756 | flash\cockpit\id757 | flash\cockpit\id750 | flash\cockpit\id751_PC | flash\cockpit\id755_PC | DYNAMICS\Resporn_SubMixer | flash\cockpit\RaderIcon_ID_HQ,scaleform,all 1 callers are scaleform,,
 0x00ec8d70,121,vfunc_05,uIdCockpitGFx,USER_DEFINED,0,0,4,1,Info:LPC MT DTI,,game,MT vtable uIdCockpitGFx slot 5,UI/Flash,class uIdCockpitGFx
 0x00ec8df0,621,FUN_00ec8df0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00ec9060,3849,FUN_00ec9060,,DEFAULT,0,1,17,0,,"MsgInGameCommon | <EVCAM>:%s |  - :%s | %02d'%02d"" | %02d"" | MsgTraining | %s : %02d'%02d""%03d | %s : --'--""--- | %s : %06lld | %s : ------ | %s : %06d | %s%01d %02d'%02d""%03d | %s%01d : --'--""--- |      %02d""%03d(%s %02d""%03d) |      %02d""%03d(%s %02d'%02d""%03d) | %02d'%02d""%03d(%s %02d""%03d) | %02d'%02d""%03d(%s %02d'%02d""%03d)",game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00ec9060,3849,updateTimers,uIdCockpitGFx,USER_DEFINED,0,1,17,0,,"MsgInGameCommon | <EVCAM>:%s |  - :%s | %02d'%02d"" | %02d"" | MsgTraining | %s : %02d'%02d""%03d | %s : --'--""--- | %s : %06lld | %s : ------ | %s : %06d | %s%01d %02d'%02d""%03d | %s%01d : --'--""--- |      %02d""%03d(%s %02d""%03d) |      %02d""%03d(%s %02d'%02d""%03d) | %02d'%02d""%03d(%s %02d""%03d) | %02d'%02d""%03d(%s %02d'%02d""%03d)",game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ec9f70,203,FUN_00ec9f70,,DEFAULT,0,1,6,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00eca040,194,FUN_00eca040,,DEFAULT,0,1,4,0,,mc_cockpitLife._yscale | mc_cockpitLife._y | mc_cockpitLife.mc_FoxGauge._y,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00eca120,77,FUN_00eca120,,DEFAULT,0,1,2,0,,mc_cockpitLife.setGaugeType,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00eca170,123,FUN_00eca170,,DEFAULT,0,1,2,0,,mc_cockpitLife.setHmGaugePinch | mc_cockpitLife.setHmGauge,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00eca1f0,123,FUN_00eca1f0,,DEFAULT,0,1,2,0,,mc_cockpitLife.setVsGaugePinch | mc_cockpitLife.setVsGauge,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00eca170,123,setHmGauge,uIdCockpitGFx,USER_DEFINED,0,1,2,0,,mc_cockpitLife.setHmGaugePinch | mc_cockpitLife.setHmGauge,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00eca1f0,123,setVsGauge,uIdCockpitGFx,USER_DEFINED,0,1,2,0,,mc_cockpitLife.setVsGaugePinch | mc_cockpitLife.setVsGauge,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00eca270,73,FUN_00eca270,,DEFAULT,0,1,2,0,,mc_cockpitLife.setEN_state,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00eca2c0,279,FUN_00eca2c0,,DEFAULT,0,2,2,0,,mc_cockpitLife.setEN_value,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
-0x00eca3e0,77,FUN_00eca3e0,,DEFAULT,0,1,2,0,,mc_cockpitLife.visibleTeamGauge,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00eca430,363,FUN_00eca430,,DEFAULT,0,2,2,0,,mc_cockpitLife.setTeam_value,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
+0x00eca2c0,279,setEnergyValue,uIdCockpitGFx,USER_DEFINED,0,2,2,0,,mc_cockpitLife.setEN_value,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
+0x00eca3e0,77,setTeamGaugeVisible,uIdCockpitGFx,USER_DEFINED,0,1,2,0,,mc_cockpitLife.visibleTeamGauge,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00eca430,363,setTeamValue,uIdCockpitGFx,USER_DEFINED,0,2,2,0,,mc_cockpitLife.setTeam_value,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x00eca5a0,77,FUN_00eca5a0,,DEFAULT,0,1,2,0,,mc_cockpitLife.visibleFoxGauge,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00eca5f0,363,FUN_00eca5f0,,DEFAULT,0,2,2,0,,mc_cockpitLife.setFox_value,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x00eca760,73,FUN_00eca760,,DEFAULT,0,1,2,0,,mc_cockpitLife.setS_icon,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
@@ -34966,9 +34966,9 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00eca850,36,FUN_00eca850,,DEFAULT,0,1,1,0,,changeWPR,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00eca880,36,FUN_00eca880,,DEFAULT,0,1,1,0,,changeWPL,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00eca8b0,120,FUN_00eca8b0,,DEFAULT,0,1,3,0,,setWPR%dInjectionColor,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00eca930,628,FUN_00eca930,,DEFAULT,0,1,4,0,,setWPR%dCounter | setWPR%d,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00eca930,628,setWeaponR,uIdCockpitGFx,USER_DEFINED,0,1,4,0,,setWPR%dCounter | setWPR%d,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ecabb0,130,FUN_00ecabb0,,DEFAULT,0,1,3,0,,mc_WPL._currentframe,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00ecac50,758,FUN_00ecac50,,DEFAULT,0,1,7,0,,mc_WPL.WPL%d.WPL_counter_set.TENG_PC.text | <ACT_CHWP_L> | setWPL%dCounter | setWPL%d,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00ecac50,758,setWeaponL,uIdCockpitGFx,USER_DEFINED,0,1,7,0,,mc_WPL.WPL%d.WPL_counter_set.TENG_PC.text | <ACT_CHWP_L> | setWPL%dCounter | setWPL%d,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ecaf50,77,FUN_00ecaf50,,DEFAULT,0,1,2,0,,_level0.mc_TEAM.visibleTeamGauge,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ecafa0,539,FUN_00ecafa0,,DEFAULT,0,2,2,0,,_level0.mc_TEAM.setTeamGauge,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x00ecb1c0,533,FUN_00ecb1c0,,DEFAULT,0,2,2,0,,_level0.mc_TEAM.setFirstResult,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
@@ -34979,7 +34979,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ecb710,169,FUN_00ecb710,,DEFAULT,0,1,2,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ecb7c0,24,FUN_00ecb7c0,,DEFAULT,0,1,1,0,,_level0.mc_Target.shotStartHM,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ecb7e0,24,FUN_00ecb7e0,,DEFAULT,0,1,1,0,,_level0.mc_Target.shotEndHM,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00ecb800,171,FUN_00ecb800,,DEFAULT,0,1,2,0,,_level0.mc_Target.setTargetPos,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00ecb800,171,setTargetPos,uIdCockpitGFx,USER_DEFINED,0,1,2,0,,_level0.mc_Target.setTargetPos,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ecb8b0,129,FUN_00ecb8b0,,DEFAULT,0,1,3,0,,_level0.mc_Target.setTargetTypeVSR | _level0.mc_Target.setTargetTypeVSL,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ecb940,128,FUN_00ecb940,,DEFAULT,0,1,3,0,,_level0.mc_Target.setMagazineTypeVSR | _level0.mc_Target.setMagazineTypeVSL,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ecb9c0,137,FUN_00ecb9c0,,DEFAULT,0,1,3,0,,_level0.mc_Target.setMagazineValueVSR | _level0.mc_Target.setMagazineValueVSL,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
@@ -35016,7 +35016,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ecdd10,180,FUN_00ecdd10,,DEFAULT,0,1,1,0,,,scaleform,address region between scaleform functions 0x00ecd130 and 0x00ece620,,
 0x00ecddd0,30,FUN_00ecddd0,,DEFAULT,0,1,0,0,,,scaleform,address region between scaleform functions 0x00ecd130 and 0x00ece620,,
 0x00ecddf0,66,FUN_00ecddf0,,DEFAULT,0,1,2,0,,_level0.mc_BOSS.visibleBossGauge,scaleform,address region between scaleform functions 0x00ecd130 and 0x00ece620,,
-0x00ecde40,103,FUN_00ecde40,,DEFAULT,0,2,2,0,,_level0.mc_BOSS.setBossGauge,scaleform,address region between scaleform functions 0x00ecd130 and 0x00ece620,,
+0x00ecde40,103,setBossGauge,uIdCockpitGFx,USER_DEFINED,0,2,2,0,,_level0.mc_BOSS.setBossGauge,scaleform,address region between scaleform functions 0x00ecd130 and 0x00ece620,,
 0x00ecdeb0,214,FUN_00ecdeb0,,DEFAULT,0,1,4,0,,mc_BOSS.baseX | mc_BOSS._x | mc_BOSS.baseY | mc_BOSS._y | _level0.mc_BOSS.setBossVib,scaleform,address region between scaleform functions 0x00ecd130 and 0x00ece620,,
 0x00ecdf90,154,FUN_00ecdf90,,DEFAULT,0,1,5,0,,setActionState,scaleform,address region between scaleform functions 0x00ecd130 and 0x00ece620,,
 0x00ece030,136,FUN_00ece030,,DEFAULT,0,1,4,0,,setTimerAlpha,scaleform,address region between scaleform functions 0x00ecd130 and 0x00ece620,,
@@ -35032,7 +35032,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ece5b0,109,FUN_00ece5b0,,DEFAULT,0,1,2,0,,_level0.mc_SHIP.setShipVib,scaleform,address region between scaleform functions 0x00ecd130 and 0x00ece620,,
 0x00ece620,296,FUN_00ece620,,DEFAULT,0,1,3,0,,mc_Data.Data_%d.%s | mc_Data.No_%d.%s | mc_Data.FirstData_%d.%s,scaleform,all 1 callers are scaleform,,
 0x00ece750,127,FUN_00ece750,,DEFAULT,0,2,3,0,,_level0.mc_Data.visiblePost,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
-0x00ece7d0,245,FUN_00ece7d0,,DEFAULT,0,2,3,0,,_level0.mc_Data.setPostNoState | _level0.mc_Data.setPostState,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
+0x00ece7d0,245,setPostState,uIdCockpitGFx,USER_DEFINED,0,2,3,0,,_level0.mc_Data.setPostNoState | _level0.mc_Data.setPostState,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ece8e0,127,FUN_00ece8e0,,DEFAULT,0,2,3,0,,_level0.mc_Data.visibleFirstPost,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ece960,45,FUN_00ece960,,DEFAULT,0,1,1,0,,,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ece990,66,FUN_00ece990,,DEFAULT,0,1,2,0,,_level0.mc_CounterPost.setVisibleAll,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
@@ -35071,20 +35071,20 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ed0460,128,FUN_00ed0460,,DEFAULT,0,1,3,0,,_level0.mc_Coop.setPlIcon,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ed04e0,127,FUN_00ed04e0,,DEFAULT,0,1,3,0,,_level0.mc_Coop.setPlHelp,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ed0560,128,FUN_00ed0560,,DEFAULT,0,1,3,0,,_level0.mc_Coop.setPlLifeType,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
-0x00ed05e0,225,FUN_00ed05e0,,DEFAULT,0,1,3,0,,_level0.mc_Coop.setPlVsLifePinch | _level0.mc_Coop.setPlVsLife | _level0.mc_Coop.setPlHmLifePinch | _level0.mc_Coop.setPlHmLife,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
-0x00ed06d0,282,FUN_00ed06d0,,DEFAULT,0,1,3,0,,_level0.mc_Coop.setPlEnergy,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
+0x00ed05e0,225,setCoopLife,uIdCockpitGFx,USER_DEFINED,0,1,3,0,,_level0.mc_Coop.setPlVsLifePinch | _level0.mc_Coop.setPlVsLife | _level0.mc_Coop.setPlHmLifePinch | _level0.mc_Coop.setPlHmLife,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
+0x00ed06d0,282,setCoopEnergy,uIdCockpitGFx,USER_DEFINED,0,1,3,0,,_level0.mc_Coop.setPlEnergy,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ed07f0,174,FUN_00ed07f0,,DEFAULT,0,1,2,0,,mc_actEVENT.mc_btnB._y | mc_actEVENT.mc_btnB_PC._y,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
-0x00ed08a0,2840,FUN_00ed08a0,,DEFAULT,0,1,16,0,,,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
+0x00ed08a0,2840,buildActions,uIdCockpitGFx,USER_DEFINED,0,1,16,0,,,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ed13e0,130,FUN_00ed13e0,,DEFAULT,0,2,3,0,,_level0.mc_actText.visibleActText,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
-0x00ed1470,767,FUN_00ed1470,,DEFAULT,0,1,4,0,,_level0.mc_actEVENT.setActEvent | mc_actEVENT.mc_btnB_PC.mc_Button_PC._visible | mc_actEVENT.mc_btnB_PC.mc_Button_PC.gotoAndStop | mc_actEVENT.mc_btnX_PC.mc_Button_PC._visible | mc_actEVENT.mc_btnX_PC.mc_Button_PC.gotoAndStop | mc_actEVENT.mc_LS_PC.mc_Buttn_PC_R._visible | mc_actEVENT.mc_LS_PC.mc_Buttn_PC_R.gotoAndStop | mc_actEVENT.mc_LS_PC.mc_Buttn_PC_L._visible | mc_actEVENT.mc_LS_PC.mc_Buttn_PC_L.gotoAndStop,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
-0x00ed1770,912,FUN_00ed1770,,DEFAULT,0,2,9,0,,MsgInGameCommon | <ACT_SHOT>%s | <ACT_HOLD><ACT_YACT | <ACT_CHWP_R>%s | _level0.mc_actText.setActText,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
+0x00ed1470,767,setActEvent,uIdCockpitGFx,USER_DEFINED,0,1,4,0,,_level0.mc_actEVENT.setActEvent | mc_actEVENT.mc_btnB_PC.mc_Button_PC._visible | mc_actEVENT.mc_btnB_PC.mc_Button_PC.gotoAndStop | mc_actEVENT.mc_btnX_PC.mc_Button_PC._visible | mc_actEVENT.mc_btnX_PC.mc_Button_PC.gotoAndStop | mc_actEVENT.mc_LS_PC.mc_Buttn_PC_R._visible | mc_actEVENT.mc_LS_PC.mc_Buttn_PC_R.gotoAndStop | mc_actEVENT.mc_LS_PC.mc_Buttn_PC_L._visible | mc_actEVENT.mc_LS_PC.mc_Buttn_PC_L.gotoAndStop,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
+0x00ed1770,912,setActText,uIdCockpitGFx,USER_DEFINED,0,2,9,0,,MsgInGameCommon | <ACT_SHOT>%s | <ACT_HOLD><ACT_YACT | <ACT_CHWP_R>%s | _level0.mc_actText.setActText,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ed1b80,76,FUN_00ed1b80,,DEFAULT,0,1,0,0,,,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ed1bd0,66,FUN_00ed1bd0,,DEFAULT,0,1,2,0,,mc_SkyVS.visibleEnergyGauge,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ed1c20,256,FUN_00ed1c20,,DEFAULT,0,2,2,0,,mc_SkyVS.setEnergyGauge | mc_SkyVS.setEnergyCount,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ed1d20,81,FUN_00ed1d20,,DEFAULT,0,1,2,0,,mc_SkyVS._alpha,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ed1d80,93,FUN_00ed1d80,,DEFAULT,0,1,3,0,,MsgInGameCommon | mc_SkyVS.setEnergyMsg,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ed1de0,19,FUN_00ed1de0,,DEFAULT,0,2,0,0,,,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
-0x00ed1e00,516,FUN_00ed1e00,,DEFAULT,0,1,0,0,,,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
+0x00ed1e00,516,weaponIcon,uIdCockpitGFx,USER_DEFINED,0,1,0,0,,,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ed2080,151,FUN_00ed2080,,DEFAULT,0,2,2,0,,,scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ed2120,1046,FUN_00ed2120,,DEFAULT,0,1,5,0,,"%02d'%02d"" | %02d""",scaleform,address region between scaleform functions 0x00ece620 and 0x00ed2540,,
 0x00ed2540,434,FUN_00ed2540,,DEFAULT,0,1,5,0,,MsgInGameCommon | flash\cockpit\id752 | flash\cockpit\id753 | flash\cockpit\id756 | flash\cockpit\id757 | flash\cockpit_sp\id780 | flash\cockpit_sp\id781_360 | flash\cockpit_sp\id783_360 | flash\cockpit\RaderIcon_ID_HQ,scaleform,all 1 callers are scaleform,,
@@ -35116,24 +35116,24 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ed35d0,69,dtor,uIdCockpitSplitArea3_1,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uIdCockpitSplitArea3_1 slot 0,UI/Flash,class uIdCockpitSplitArea3_1
 0x00ed3620,34,newInstance,uIdCockpitSplitArea3_1::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI uIdCockpitSplitArea3_1 new_instance,UI/Flash,class uIdCockpitSplitArea3_1::MyDTI
 0x00ed3650,1699,vfunc_03,uIdCockpitGFx,USER_DEFINED,0,0,2,2,Info:LPC MT DTI,Y_HOLD_LETTER_SPACE | AREA_CHANGE_COLOR_TIMER | AREA_CHANGE_COLOR_RED | AREA_CHANGE_COLOR_GREEN | AREA_CHANGE_COLOR_BLUE | DEPTH3D_COCKPIT_TARGET | mpIdLife | mpIdTarget | mpIdWeapon | mpIdRader | mpIdOther | mpIdScope | mpIdScope2 | mpIdGoal | mpIdTrainScope | mpIdTrainRader | mpIdCampaign | mpIdOnline | mpIdArea3_1 | mpFrGrenadeDir | mpBoss | mpRaderTexture | mRaderNoiseAlpha,game,MT vtable uIdCockpitGFx slot 3,UI/Flash,class uIdCockpitGFx
-0x00ed3d00,1405,vfunc_14,uIdCockpitGFx,USER_DEFINED,0,1,22,1,Info:LPC MT DTI,_global.noInvisibleAdvance | MsgInGameCommon | mcRader.mc_NWSE.setNWSE,scaleform,string: _global.,,
+0x00ed3d00,1405,vfunc_14_createMovies,uIdCockpitGFx,USER_DEFINED,0,1,22,1,Info:LPC MT DTI,_global.noInvisibleAdvance | MsgInGameCommon | mcRader.mc_NWSE.setNWSE,scaleform,string: _global.,,
 0x00ed4280,347,vfunc_07,uIdCockpitGFx,USER_DEFINED,0,0,6,2,Info:LPC MT DTI,mc_WPR.WPR%d._currentframe | mc_WPR.WPR%d.Injection_grade._currentframe,game,MT vtable uIdCockpitGFx slot 7,UI/Flash,class uIdCockpitGFx
 0x00ed4410,15,vfunc_08,uIdCockpitGFx,USER_DEFINED,0,0,1,2,Info:LPC MT DTI,,game,MT vtable uIdCockpitGFx slot 8,UI/Flash,class uIdCockpitGFx
 0x00ed4420,115,vfunc_12,uIdCockpitGFx,USER_DEFINED,0,0,2,2,Info:LPC MT DTI,,game,MT vtable uIdCockpitGFx slot 12,UI/Flash,class uIdCockpitGFx
 0x00ed44a0,690,FUN_00ed44a0,,DEFAULT,0,2,6,0,,,game,default (no library evidence),,
-0x00ed4760,384,FUN_00ed4760,,DEFAULT,0,1,10,0,,mc_cockpitLife.Damage_HM.dmgNow | mc_cockpitLife.Damage_HM.dmgNext,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00ed48e0,229,FUN_00ed48e0,,DEFAULT,0,1,4,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00ed49d0,89,FUN_00ed49d0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00ed4a30,464,FUN_00ed4a30,,DEFAULT,0,1,9,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00ed4760,384,updateLife,uIdCockpitGFx,USER_DEFINED,0,1,10,0,,mc_cockpitLife.Damage_HM.dmgNow | mc_cockpitLife.Damage_HM.dmgNext,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00ed48e0,229,updateEnergy,uIdCockpitGFx,USER_DEFINED,0,1,4,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00ed49d0,89,updateSIcon,uIdCockpitGFx,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00ed4a30,464,updateTeamGauge,uIdCockpitGFx,USER_DEFINED,0,1,9,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ed4c00,1278,FUN_00ed4c00,,DEFAULT,0,1,8,0,,%02d | ----- | %03d/----- | %03d/%03d,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ed5130,149,FUN_00ed5130,,DEFAULT,0,1,2,0,,setPenaltyWPL | setPenaltyWPR,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00ed51d0,3453,FUN_00ed51d0,,DEFAULT,0,1,16,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00ed51d0,3453,updateWeapons,uIdCockpitGFx,USER_DEFINED,0,1,16,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ed6100,217,FUN_00ed6100,,DEFAULT,0,1,5,0,,_level0.mc_TEAM.visibleTeamGauge | _level0.mc_TEAM.visibleFirstResult,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ed61e0,801,FUN_00ed61e0,,DEFAULT,0,1,9,0,,mc_TEAM.gotoAndStop | mc_TEAM._visible | _level0.mc_TEAM.visibleFirstResult,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ed6510,125,FUN_00ed6510,,DEFAULT,0,1,4,0,,_level0.mc_Destroy.visibleGauge,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ed6590,663,FUN_00ed6590,,DEFAULT,0,1,7,0,,_level0.mc_Destroy.visibleGauge,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ed6830,361,FUN_00ed6830,,DEFAULT,0,1,2,0,,_level0.mc_Target.setTargetVisible | _level0.mc_Target.setNoShotVisible,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00ed69a0,6455,FUN_00ed69a0,,DEFAULT,0,1,38,0,,_level0.mc_Target.setTargetVisible | _level0.mc_Target.setTargetTypeHM | _level0.mc_Target.setTargetStateHM | _level0.mc_Target.setTargetStateVS | _level0.mc_Target.setNoShotVisible | _level0.mc_Target.setMagazineVisible | _level0.mc_Target.setMagazineTypeHM | _level0.mc_Target.setMagazineValueHM | _level0.mc_Target.setMagazineColorHM,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00ed69a0,6455,updateTarget,uIdCockpitGFx,USER_DEFINED,0,1,38,0,,_level0.mc_Target.setTargetVisible | _level0.mc_Target.setTargetTypeHM | _level0.mc_Target.setTargetStateHM | _level0.mc_Target.setTargetStateVS | _level0.mc_Target.setNoShotVisible | _level0.mc_Target.setMagazineVisible | _level0.mc_Target.setMagazineTypeHM | _level0.mc_Target.setMagazineValueHM | _level0.mc_Target.setMagazineColorHM,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ed8400,263,FUN_00ed8400,,DEFAULT,0,1,3,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ed8510,1424,FUN_00ed8510,,DEFAULT,0,1,11,0,,rader_map_6_01 | rader_map_1_01 | flash\cockpit\radermap\%s | radermap\%s.swf | mcRader.loadMapMovie | _root.mcRader.raderMap.area._xscale | _root.mcRader.raderMap.area._yscale | mcRader.setMapAlpha | mcRader.setNoise | mcRader.setNoiseAlpha | _root.mcRader.setGameMode,scaleform,string: .swf,,
 0x00ed8aa0,1289,FUN_00ed8aa0,,DEFAULT,0,2,5,0,,,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
@@ -35143,7 +35143,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ed98e0,117,FUN_00ed98e0,,DEFAULT,0,1,1,0,,,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
 0x00ed9960,261,FUN_00ed9960,,DEFAULT,0,1,3,0,,_level0.mc_BOSS.setBossPosOffset,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
 0x00ed9a70,136,FUN_00ed9a70,,DEFAULT,0,1,1,0,,,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
-0x00ed9b10,2487,FUN_00ed9b10,,DEFAULT,0,1,30,0,,setBodyWarning,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
+0x00ed9b10,2487,updateBodyWarning,uIdCockpitGFx,USER_DEFINED,0,1,30,0,,setBodyWarning,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
 0x00eda4f0,131,FUN_00eda4f0,,DEFAULT,0,1,3,0,,_level0.mc_SHIP.visibleShipGauge,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
 0x00eda580,502,FUN_00eda580,,DEFAULT,0,1,3,0,,,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
 0x00eda780,462,FUN_00eda780,,DEFAULT,0,1,5,0,,_level0.mc_Data.visiblePostAll | _level0.mc_Data.visibleFirstPostAll | _level0.mc_Data.setPostNo | _level0.mc_Data.setFirstPostState,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
@@ -35158,9 +35158,9 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00edbd40,304,FUN_00edbd40,,DEFAULT,0,1,7,0,,_level0.mc_Point.setState | _level0.mc_Point.setVisibleAll | _level0.mc_Point.setVisibleFirst,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
 0x00edbe70,433,FUN_00edbe70,,DEFAULT,0,1,7,0,,,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
 0x00edc030,177,FUN_00edc030,,DEFAULT,0,1,3,0,,_level0.mc_Coop.visibleCoop,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
-0x00edc0f0,1155,FUN_00edc0f0,,DEFAULT,0,1,25,0,,,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
+0x00edc0f0,1155,updateCoop,uIdCockpitGFx,USER_DEFINED,0,1,25,0,,,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
 0x00edc580,353,FUN_00edc580,,DEFAULT,0,1,3,0,,_level0.mc_actEVENT.visibleActEvent | _level0.mc_actEVENT.visibleActRepairGauge | _level0.mc_actText.visibleActTextAll,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
-0x00edc6f0,772,FUN_00edc6f0,,DEFAULT,0,1,7,0,,_level0.mc_actEVENT.visibleActEvent | _level0.mc_actEVENT.visibleActRepairGauge | _level0.mc_actEVENT.setActRepairGauge | _level0.mc_actText.visibleActTextAll,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
+0x00edc6f0,772,updateActions,uIdCockpitGFx,USER_DEFINED,0,1,7,0,,_level0.mc_actEVENT.visibleActEvent | _level0.mc_actEVENT.visibleActRepairGauge | _level0.mc_actEVENT.setActRepairGauge | _level0.mc_actText.visibleActTextAll,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
 0x00edca10,195,FUN_00edca10,,DEFAULT,0,1,5,0,,mc_SkyVS.visibleEnergyGauge | mc_SkyVS.gauge_message._x,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
 0x00edcae0,689,FUN_00edcae0,,DEFAULT,0,1,8,0,,_root.sdScale | mc_SkyVS.__org_xscale__ | mc_SkyVS.__org_yscale__ | StageEx.xscale | mc_SkyVS._xscale | mc_SkyVS._yscale | mc_SkyVS.__org_xpos__ | mc_SkyVS.__org_ypos__ | mc_SkyVS._x | mc_SkyVS._y,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
 0x00edcdb0,1069,vfunc_14,uIdCockpitSplitGFx,USER_DEFINED,0,2,15,1,Info:LPC MT DTI,_global.noInvisibleAdvance,scaleform,string: _global.,,
@@ -35171,7 +35171,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00edd370,125,FUN_00edd370,,DEFAULT,0,2,5,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x00edd3f0,555,FUN_00edd3f0,,DEFAULT,0,1,25,0,,mc_cockpitLife.visibleTeamGauge | mc_cockpitLife.visibleFoxGauge,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00edd620,259,FUN_00edd620,,DEFAULT,0,2,5,0,,,game,default (no library evidence),,
-0x00edd730,6498,FUN_00edd730,,DEFAULT,0,1,29,0,,_root.mcRader._xscale | _root.mcRader._x | _root.mcRader._y | rader_map_6_01 | rader_map_7_10 | der_map_7_10 | ader_map_7_10 | er_map_7_10,game,default (no library evidence),UI/Flash,string '_root.'
+0x00edd730,6498,updateRadar,uIdCockpitGFx,USER_DEFINED,0,1,29,0,,_root.mcRader._xscale | _root.mcRader._x | _root.mcRader._y | rader_map_6_01 | rader_map_7_10 | der_map_7_10 | ader_map_7_10 | er_map_7_10,game,default (no library evidence),UI/Flash,string '_root.'
 0x00edf130,1693,FUN_00edf130,,DEFAULT,0,1,16,0,,rader_map_6_01,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00edf7e0,636,FUN_00edf7e0,,DEFAULT,0,1,7,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00edfa60,844,FUN_00edfa60,,DEFAULT,0,1,8,0,,_level0.mc_BOSS.setBossPosBase,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
@@ -36500,11 +36500,11 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f4a350,28,FUN_00f4a350,,DEFAULT,0,50,1,0,,,game,default (no library evidence),,
 0x00f4a370,11,FUN_00f4a370,,DEFAULT,0,3,1,0,,,game,default (no library evidence),UI/Flash,all 3 callers are UI/Flash
 0x00f4a380,11,FUN_00f4a380,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00f4a390,17,FUN_00f4a390,,DEFAULT,0,715,1,0,,,game,default (no library evidence),,
+0x00f4a390,17,invoke,uPlanetFlash,USER_DEFINED,0,715,1,0,,,game,default (no library evidence),,
 0x00f4a3b0,146,FUN_00f4a3b0,,DEFAULT,0,3,1,0,,ImageReplacerPC.updateInputIconImage | IconImageReplacerPC.updateInputIconImage | SquareIconReplacerPC.updateInputIconImage | OmboardReplacerPC.updateInputIconImage,game,default (no library evidence),,
 0x00f4a450,157,FUN_00f4a450,,DEFAULT,0,7,2,0,,IGame.setCinescoButton,game,default (no library evidence),,
 0x00f4a4f0,95,FUN_00f4a4f0,,DEFAULT,0,5,2,0,,_root._alpha,game,default (no library evidence),UI/Flash,string '_root.'
-0x00f4a550,17,FUN_00f4a550,,DEFAULT,0,133,1,0,,,game,default (no library evidence),,
+0x00f4a550,17,setVariable,uPlanetFlash,USER_DEFINED,0,133,1,0,,,game,default (no library evidence),,
 0x00f4a570,17,FUN_00f4a570,,DEFAULT,0,61,1,0,,,game,default (no library evidence),,
 0x00f4a590,17,FUN_00f4a590,,DEFAULT,0,10,1,0,,,game,default (no library evidence),UI/Flash,all 10 callers are UI/Flash
 0x00f4a5b0,26,FUN_00f4a5b0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
@@ -37317,8 +37317,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f88950,45,vfunc_13,cPlayer,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable cPlayer slot 13,Player,class cPlayer
 0x00f88980,165,FUN_00f88980,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00f88a30,1418,FUN_00f88a30,,DEFAULT,0,14,2,0,,,game,default (no library evidence),,
-0x00f89000,116,FUN_00f89000,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
-0x00f89080,116,FUN_00f89080,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00f89000,116,playerEnergy,,USER_DEFINED,0,4,0,0,,,game,default (no library evidence),,
+0x00f89080,116,playerEnergyGain,,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00f89100,19,FUN_00f89100,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Player,all 1 callers are Player
 0x00f89120,68,FUN_00f89120,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
 0x00f89170,71,FUN_00f89170,,DEFAULT,0,5,0,0,,,game,default (no library evidence),,

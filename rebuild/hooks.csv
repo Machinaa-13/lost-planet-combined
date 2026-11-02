@@ -37,3 +37,8 @@ address,target,file,effect,what
 0x008F9620,"uCtrlPlayer::requestPdaOpen (__fastcall ecx, RET)",dll/src/ui/ui_ingame.cpp,patch,"[UI] NewPause: the Start/Esc PDA request is taken back and our pause menu opens"
 0x00F3E330,"uIdSignBoard::openPost (__thiscall, 2 args, RET 8)",dll/src/ui/ui_ingame.cpp,replace,"[UI] NewHints: message posts become our hint card; LP2 panel and its pause never happen"
 0x0077B280,"sPlanetFlash::getMessage (__thiscall, 3 args, RET 0xC)",dll/src/ui/ui_ingame.cpp,observe,"[UI] MsgLog=1 only: logs every distinct (table, id, text)"
+0x00ee09d0,uIdCockpitGFx::vfunc_06 update: __thiscall void() plain RET,dll/src/ui/ui_hud.cpp,observe,records the cockpit address for the new HUD ([UI] NewHud / HudDebug)
+0x00f4a390,"uPlanetFlash invoke: __thiscall char(int 0, const char* path, GFx::Value* args, int n) RET 0x10",dll/src/ui/ui_hud.cpp,observe,"copies what LP2 pushes into its Flash movies (HUD data table); with [UI] NewHud drops uMessage2 notice banners (style 259)"
+0x00f4a550,"uPlanetFlash setVariable: __thiscall char(const char* path, GFx::Value*) RET 8",dll/src/ui/ui_hud.cpp,observe,texts set by variable (call window speaker name)
+0x00ec79a0,"uIdCockpitDamage add hit: __thiscall void(int, float* attackerPos, int id, char flag) RET 0x10",dll/src/ui/ui_hud.cpp,observe,attacker positions for our hit-direction arcs
+0x00ec6ea0,"uIdCockpitDamage::vfunc_09 draw: __thiscall void(int) RET 4",dll/src/ui/ui_hud.cpp,patch,LP2 hit-direction model not drawn while our HUD draws its own ([UI] NewHud=1 HudDamage=1)
