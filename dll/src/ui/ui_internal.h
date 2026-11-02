@@ -5,6 +5,8 @@
 #include "imgui.h"
 #include <string>
 #include <vector>
+struct ID3D11Device;
+struct ID3D11ShaderResourceView;
 
 struct ID3D11Device;
 struct ID3D11DeviceContext;
@@ -40,6 +42,7 @@ enum Nav : unsigned {
 };
 struct InputFrame {
     unsigned nav = 0;          // pressed this frame (with key repeat for the arrows)
+    unsigned held = 0;         // held now (keyboard or controller), for hold-to-confirm
     float mouseX = 0, mouseY = 0;
     bool mouseMoved = false;   // the cursor moved this frame
     bool click = false;        // left button went down
@@ -77,6 +80,9 @@ struct StageEntry {
     bool locked = false;
 };
 void BuildStageLists(std::vector<StageEntry>* lp1, std::vector<StageEntry>* lp2);
+// ui_pictures.cpp: chapter preview pictures (lpc\ui\chapters\<key>.png), null when there is none
+void PicturesSetDevice(::ID3D11Device* dev);
+::ID3D11ShaderResourceView* ChapterPicture(const StageEntry& st);
 const std::string& LoadedLp1Table();       // the LP1 table this launch runs with ("" = none)
 unsigned CampaignProgress();               // sGameManager mCampaignProgressNo (furthest area index), 0 if unknown
 

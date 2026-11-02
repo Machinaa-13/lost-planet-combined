@@ -224,11 +224,28 @@ const char* StageState(const StageEntry& e) {
     return "";
 }
 
-void DetailPanel(ImDrawList* dl, float a) {
-    StageEntry* st = CurStage();
-    float x = L.rx, y = L.H * 0.42f, w = L.rw, h = L.H * 0.36f;
+// Right side, Halo-style: a big 16:9 picture of the stage, then its name and description underneath.
+void DetailPanel(ImDrawList* dl, float a, StageEntry* st) {
+    float x = L.rx, y = L.H * 0.40f, w = L.rw;
+    float ih = fminf(w * 9.f / 16.f, L.H * 0.30f), iw = ih * 16.f / 9.f;
+    float h = ih + L.H * 0.22f;
     Panel(dl, ImVec2(x - L.H * 0.02f, y), ImVec2(x + w, y + h), a);
-    float ty = y + L.H * 0.022f;
+    ImVec2 i0(x - L.H * 0.02f + (w + L.H * 0.02f - iw) * 0.5f, y), i1(i0.x + iw, y + ih);
+    if (ID3D11ShaderResourceView* pic = st ? ChapterPicture(*st) : nullptr) {
+        // crossfade when the stage changes
+        static const StageEntry* shown;
+        static float fade = 1.f;
+        if (shown != st) { shown = st; fade = 0.f; }
+        fade = fminf(1.f, fade + ImGui::GetIO().DeltaTime * 5.f);
+        dl->AddImage((ImTextureID)pic, i0, i1, ImVec2(0, 0), ImVec2(1, 1), Alpha(IM_COL32_WHITE, a * fade));
+    } else {
+        dl->AddRectFilled(i0, i1, Alpha(col::SteelEdge, a * 0.5f));
+        const char* t = "NO PICTURE YET";
+        Text(dl, Font::Small, ImVec2((i0.x + i1.x - TextWidth(Font::Small, t)) * 0.5f, (i0.y + i1.y) * 0.5f - FontSize(Font::Small) * 0.5f),
+             Alpha(col::Muted, a), t, FontSize(Font::Small) * 0.1f);
+    }
+    dl->AddRectFilled(ImVec2(i0.x, i1.y - L.H * 0.003f), ImVec2(i1.x, i1.y), Alpha(col::Orange, a));  // orange rule
+    float ty = y + ih + L.H * 0.018f;
     Text(dl, Font::Small, ImVec2(x, ty), Alpha(col::IceDim, a), g_game == 1 ? "LOST PLANET" : "LOST PLANET 2",
          FontSize(Font::Small) * 0.1f);
     ty += L.H * 0.04f;
@@ -309,7 +326,8 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
     Text(dl, Font::Title, ImVec2(px, L.H * 0.145f), Alpha(col::Ice, a), "CAMPAIGN", FontSize(Font::Title) * 0.08f);
     if (g_listOpen) {
         StageList(dl, in, nav, a, dt, px);
-        DetailPanel(dl, a);
+        auto& l = List(g_game);  // the picture follows the highlighted row while you browse
+        DetailPanel(dl, a, g_listSel >= 0 && g_listSel < (int)l.size() ? &l[g_listSel] : CurStage());
         return;
     }
     StageEntry* st = CurStage();
@@ -383,7 +401,7 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
                     cannot.c_str(), nullptr, w);
     Text(dl, Font::Small, ImVec2(px, rowY[3] + L.rowH * 1.6f), Alpha(col::Muted, a),
          "Solo for now. Difficulty is remembered but not applied yet (LP2 uses the lobby default).");
-    DetailPanel(dl, a);
+    DetailPanel(dl, a, st);
     if (nav & NavBack) Open(Screen::Main);
 }
 
@@ -602,10 +620,22 @@ void StartingScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
     float p = fmodf(t * 0.6f, 1.f);
     float s0 = x + bw * fmaxf(0.f, p - 0.25f), s1 = x + bw * p;
     dl->AddRectFilled(ImVec2(s0, by - L.H * 0.001f), ImVec2(s1, by + L.H * 0.005f), Alpha(col::Orange, a));
-    Hint kb[] = {{"ESC", "Cancel", NavBack}};
-    Hint pad[] = {{"B", "Cancel", NavBack}};
-    nav |= KeyHints(dl, in, in.pad ? pad : kb, 1, a);
-    if (nav & NavBack) StartCancel();
+    // Cancel only by holding Back for 1 s (Chris, 2026-11-02: a stray Esc / click on the hint cancelled a start
+    // half-way, which leaves you in LP2's own menus). The hint fills while you hold.
+    static float hold;
+    hold = (in.held & NavBack) ? hold + ImGui::GetIO().DeltaTime : 0.f;
+    Hint kb[] = {{"HOLD ESC", "Cancel", 0}};
+    Hint pad[] = {{"HOLD B", "Cancel", 0}};
+    KeyHints(dl, in, in.pad ? pad : kb, 1, a);
+    if (hold > 0.f) {
+        float hx = L.lx, hy = L.H * 0.955f, hw = L.H * 0.16f;
+        dl->AddRectFilled(ImVec2(hx, hy), ImVec2(hx + hw * fminf(hold, 1.f), hy + L.H * 0.004f), Alpha(col::Orange, a));
+    }
+    if (hold >= 1.f) {
+        hold = 0.f;
+        Log("ui: start cancelled by holding %s", in.pad ? "B" : "Esc/Backspace");
+        StartCancel();
+    }
 }
 
 void Cursor(ImDrawList* dl, const InputFrame& in) {
@@ -635,6 +665,16 @@ void MenuFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in)
 
     bool starting = StartStatus(nullptr) == StartState::Running;
     bool title = InTitle();
+    static int debugScreen = -1;  // dev: [UI] DebugScreen=Campaign|CampaignList opens it once at the title (screenshots)
+    if (debugScreen < 0) {
+        std::string s = IniStr(L"UI", L"DebugScreen", "");
+        debugScreen = s == "Campaign" ? 1 : s == "CampaignList" ? 2 : 0;
+    }
+    if (title && debugScreen > 0) {
+        Open(Screen::Campaign);
+        if (debugScreen == 2) { BuildLists(); g_listOpen = true; g_listSel = g_stage[g_game]; g_listTop = 0; }
+        debugScreen = 0;
+    }
     if (title || starting) {
         BackdropDraw(dl, W, H, starting ? 0.15f : 0.f);
         LeftShade(dl, a);

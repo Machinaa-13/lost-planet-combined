@@ -129,6 +129,7 @@ void InputBegin(float w, float h, float dt, InputFrame* out) {
     }
     g_heldPrev = held;
     f.nav = pressed;
+    f.held = held;
 
     long dx = g_dx.exchange(0), dy = g_dy.exchange(0), wh = g_wheel.exchange(0);
     unsigned clicks = g_mouseClicks.exchange(0);
