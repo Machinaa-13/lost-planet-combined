@@ -18,10 +18,10 @@
 #include <xinput.h>
 
 namespace ui {
+bool g_emoteOn = false;   // [UI] EmoteWheel
+int g_emoteKey = VK_F1;   // [Controls] EmoteWheelKey (VK)
 namespace {
 
-bool g_on = false;
-int g_key = VK_F1;
 int g_padButton = 0;
 int g_last = 0;
 std::atomic<int> g_playReq{-1};   // slot to play (game thread)
@@ -53,7 +53,7 @@ bool KeyHeld() {
     DWORD pid = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);
     if (pid != GetCurrentProcessId()) return false;
-    return g_key && (GetAsyncKeyState(g_key) & 0x8000) != 0;
+    return g_emoteKey && (GetAsyncKeyState(g_emoteKey) & 0x8000) != 0;
 }
 
 // the player's human unit in gameplay (null otherwise)
@@ -67,13 +67,20 @@ BYTE* PlayerHuman() {
     } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
 }
 
-bool RawRequestAppeal(BYTE* u, int slot) {
+bool IsAppealStep(BYTE step) { for (BYTE s : kStep) if (s == step) return true; return false; }
+
+// 0 = refused (busy with something else), 1 = requested, 2 = ours is playing
+int RawRequestAppeal(BYTE* u, int slot) {
     __try {
-        if (u[0xB78] != 0) return false;  // only from mode 0 (standing / walking / running); not mid-roll, mid-swap, in a VS
+        BYTE mode = u[0xB78], step = u[0xB79];
+        if (mode == 2 && step == kStep[slot]) return 2;
+        // from mode 0 (standing / walking / running), or over an emote that is already playing (LP2's own emote key,
+        // or our previous pick): the request replaces it. Not mid-roll, mid-swap, in a VS.
+        if (mode != 0 && !(mode == 2 && IsAppealStep(step))) return 0;
         void** vt = *(void***)u;
         ((void(__thiscall*)(void*, BYTE, BYTE))vt[0xE8 / 4])(u, 2, kStep[slot]);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 
 void Play(int slot) {
@@ -88,33 +95,47 @@ void Play(int slot) {
 }  // namespace
 
 void EmoteInit() {
-    g_on = IniInt(L"UI", L"EmoteWheel", 0) != 0;
+    g_emoteOn = IniInt(L"UI", L"EmoteWheel", 0) != 0;
     if (IniStr(L"Controls", L"EmoteWheelKey", "").empty()) IniWrite(L"Controls", L"EmoteWheelKey", "F1");
-    g_key = ParseKey(IniStr(L"Controls", L"EmoteWheelKey", "F1"), VK_F1);
+    g_emoteKey = ParseKey(IniStr(L"Controls", L"EmoteWheelKey", "F1"), VK_F1);
     g_padButton = IniInt(L"Controls", L"EmoteWheelPad", 0);
     g_last = IniInt(L"Controls", L"LastEmote", 0) & 7;
-    Log("emote wheel: %s, key VK 0x%02X, pad 0x%04X, last emote slot %d", g_on ? "on" : "off ([UI] EmoteWheel)", g_key, g_padButton, g_last + 1);
+    Log("emote wheel: %s, key VK 0x%02X (hidden from the game: DIK 0x%02X), pad 0x%04X, last emote slot %d", g_emoteOn ? "on" : "off ([UI] EmoteWheel)",
+        g_emoteKey, EmoteGameKey(), g_padButton, g_last + 1);
 }
 
-bool EmoteWheelVisible() { return g_on && g_wheel; }
-bool EmoteEnabled() { return g_on; }
+bool EmoteWheelVisible() { return g_emoteOn && g_wheel; }
+bool EmoteEnabled() { return g_emoteOn; }
 bool g_force;  // door custom.wheel: hold the key without a key (screenshots)
-bool EmoteDoorWheel(bool on) { g_force = on; return g_on; }
+bool EmoteDoorWheel(bool on) { g_force = on; return g_emoteOn; }
 bool EmoteDoorPlay(int slot) { if (slot < 0 || slot > 7) return false; g_playReq = slot; return true; }  // door custom.emote (tests)
 
 // game thread (CustomGameThread): the requested emote
+// A pick stays pending until LP2 runs it: requested again each frame (an emote already playing is replaced; if LP2
+// keeps its own running, ours follows as soon as it ends), for up to 4 s.
 void EmoteGameThread() {
+    static int pending = -1, frames = 0;
+    static bool logged;
     int s = g_playReq.exchange(-1);
-    if (s < 0) return;
+    if (s >= 0) { pending = s; frames = 0; logged = false; }
+    if (pending < 0) return;
     BYTE* u = PlayerHuman();
-    bool ok = u && RawRequestAppeal(u, s);
-    if (ok) Log("emote wheel: slot %d requested (action mode 2 step 0x%02X)", s + 1, kStep[s]);
-    else Log("emote wheel: slot %d not possible now (not on foot, or busy)", s + 1);
+    int r = u ? RawRequestAppeal(u, pending) : 0;
+    if (r == 2) {
+        Log("emote wheel: slot %d playing (action mode 2 step 0x%02X) after %d frame(s)", pending + 1, kStep[pending], frames);
+        pending = -1;
+        return;
+    }
+    if (r == 1 && !logged) { Log("emote wheel: slot %d requested (action mode 2 step 0x%02X)", pending + 1, kStep[pending]); logged = true; }
+    if (++frames > 480) {
+        Log("emote wheel: slot %d not possible now (not on foot, or busy)", pending + 1);
+        pending = -1;
+    }
 }
 
 // UI thread, every frame in gameplay (ui_main.cpp)
 void EmoteFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in) {
-    if (!g_on) return;
+    if (!g_emoteOn) return;
     bool hadInput = g_wheel;  // ui_main called InputBegin for this frame only if the wheel was already up
     bool gameplay = rb::CameraIfFresh() != nullptr && !InTitle();
     bool held = gameplay && (KeyHeld() || g_force);
@@ -174,3 +195,17 @@ void EmoteFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in
 }
 
 }  // namespace ui
+
+// overlay.cpp's DirectInput hooks (Lead / Chris 2026-11-02: LP2 binds F1 to one of its own emote keys ACT_APL1..8 and
+// started that emote first): while the wheel is on, the game never sees the wheel key. DIK = the key's scan code.
+int EmoteGameKey() {
+    using namespace ui;
+    if (!g_emoteOn || !g_emoteKey || g_emoteKey == VK_XBUTTON1 || g_emoteKey == VK_XBUTTON2) return 0;
+    UINT sc = MapVirtualKeyW((UINT)g_emoteKey, MAPVK_VK_TO_VSC);
+    return sc > 0 && sc < 256 ? (int)sc : 0;
+}
+int EmoteGameMouseButton() {  // DirectInput mouse button index for Mouse4 / Mouse5 (-1 = none)
+    using namespace ui;
+    if (!g_emoteOn) return -1;
+    return g_emoteKey == VK_XBUTTON1 ? 3 : g_emoteKey == VK_XBUTTON2 ? 4 : -1;
+}

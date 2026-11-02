@@ -50,6 +50,12 @@ static HRESULT STDMETHODCALLTYPE hkGetDeviceState(void* dev, DWORD size, LPVOID 
         if (eat) memset(data, 0, size);
     }
     if (SUCCEEDED(hr) && data && dev == g_keyboardDev) QuickStartKeyboard((BYTE*)data, size);
+    if (SUCCEEDED(hr) && data) {  // Tailor 2026-11-02: the emote-wheel key is ours (LP2 binds F1 to one of its emotes)
+        int dik = dev == g_keyboardDev ? EmoteGameKey() : 0, mb = dev == g_mouseDev ? EmoteGameMouseButton() : -1;
+        if (dik > 0 && (DWORD)dik < size) ((BYTE*)data)[dik] = 0;
+        if (mb >= 0 && size == sizeof(DIMOUSESTATE2)) ((DIMOUSESTATE2*)data)->rgbButtons[mb] = 0;
+        else if (mb >= 0 && mb < 4 && size == sizeof(DIMOUSESTATE)) ((DIMOUSESTATE*)data)->rgbButtons[mb] = 0;
+    }
     if (SUCCEEDED(hr) && data && !g_open && PhotoCapturing() && (dev == g_mouseDev || dev == g_keyboardDev)) {  // photo mode: input flies the camera
         if (dev == g_mouseDev && size >= sizeof(DIMOUSESTATE)) { auto* m = (DIMOUSESTATE*)data; PhotoMouse(m->lX, m->lY, m->lZ); }
         memset(data, 0, size);
@@ -78,6 +84,21 @@ static HRESULT STDMETHODCALLTYPE hkGetDeviceData(void* dev, DWORD size, LPDIDEVI
         return hr;
     }
     if (SUCCEEDED(hr) && inout && !g_open && PhotoCapturing() && (dev == g_mouseDev || dev == g_keyboardDev)) { *inout = 0; return hr; }  // photo mode
+    if (SUCCEEDED(hr) && inout && od && (dev == g_keyboardDev || dev == g_mouseDev)) {  // Tailor 2026-11-02: drop the emote-wheel key's events
+        DWORD ofs = 0xFFFFFFFF;
+        if (dev == g_keyboardDev && EmoteGameKey() > 0) ofs = (DWORD)EmoteGameKey();
+        if (dev == g_mouseDev && EmoteGameMouseButton() >= 0) ofs = DIMOFS_BUTTON0 + (DWORD)EmoteGameMouseButton();
+        if (ofs != 0xFFFFFFFF) {
+            DWORD n = 0;
+            for (DWORD i = 0; i < *inout; i++) {
+                auto* e = (DIDEVICEOBJECTDATA*)((BYTE*)od + i * size);
+                if (e->dwOfs == ofs) continue;
+                if (n != i) memcpy((BYTE*)od + n * size, e, size);
+                n++;
+            }
+            *inout = n;
+        }
+    }
     if (FAILED(hr) || !inout || !g_open) return hr;
     if (dev == g_mouseDev && od) {
         for (DWORD i = 0; i < *inout; i++) {

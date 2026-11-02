@@ -35,3 +35,5 @@ bool UiKeyboardState(BYTE* keys, DWORD size);  // 256-byte DIK state
 bool UiMouseState(void* state, DWORD size);    // DIMOUSESTATE / DIMOUSESTATE2
 void UiMouseEvent(DWORD ofs, DWORD data);      // one buffered DIDEVICEOBJECTDATA (GetDeviceData), when capturing
 void UiKeyEvent(DWORD dik, bool down);         // same for the keyboard
+int EmoteGameKey();            // Tailor 2026-11-02: DIK of the emote-wheel key, hidden from the game (0 = none)
+int EmoteGameMouseButton();    // ... or the mouse button index (3 / 4) when it is Mouse4 / Mouse5 (-1 = none)
