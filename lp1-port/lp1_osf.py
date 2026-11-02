@@ -202,8 +202,26 @@ def pack_stages(pack):
 
 
 def is_template(rec):
-    """LP1 pilot templates: Hm at the origin in a group no zone uses (98/99), referenced by VS riderParam."""
-    return rec["kind"] == "Hm" and rec["pos"] == [0.0, 0.0, 0.0] and rec["group"] >= 90
+    """LP1 pilot templates: Hm at the origin, referenced by VS riderParam. Usually in a group no zone uses (98/99),
+    but s223's (uHm41, id 15) is in group 0, so the group is not checked (Drift 2026-11-02); lp2_record moves
+    templates to group 127 so they never spawn on their own."""
+    return rec["kind"] == "Hm" and rec["pos"] == [0.0, 0.0, 0.0]
+
+
+_CTRL_NPC = None
+
+
+def npc_without_think(rec):
+    """LP1 friendly NPCs (ctrl uCtrlNpc) whose think LP2 doesn't have (s223's 13 uHm41, Wayne's squad: think
+    0x19014100) and LP2 has no default for. With the controller off they crash LP2 at spawn
+    (uTeamAI::vfunc_15+0x1C6, null read; Drift 2026-11-02, LP2i), so they are skipped."""
+    global _CTRL_NPC
+    if _CTRL_NPC is None:
+        _CTRL_NPC = (osf.id_from_json("uCtrlNpc") >> 16) & 0xFF
+    if rec["kind"] != "Hm" or rec["ctrl"] != _CTRL_NPC or not rec["think"] or lp2_known(rec["think"]):
+        return False
+    d = lp2_defaults().get(rec["cls"])
+    return not (d and d["think"])
 
 
 def assign(stage, items, posf, fps, slack=3000.0):
@@ -227,6 +245,9 @@ def lp2_record(rec, rider_index=None, avail=None, log=None):
     g = rec["group"]
     if not 0 <= g < 128:          # LP1 has 255 (and other values) on a few records; LP2 allows 0..127
         log.append("%s[%d] %s: group %d -> 127 (never triggered)" % (k, rec["index"], name_of(rec["cls"]), g))
+        g = 127
+    elif is_template(rec) and g < 90:   # a pilot template must never spawn on its own (s223's is in group 0)
+        log.append("%s[%d] %s: pilot template group %d -> 127" % (k, rec["index"], name_of(rec["cls"]), g))
         g = 127
     r = {
         "group": g,
@@ -408,6 +429,22 @@ def lp2_fixups(stage, j, log):
                 r["userData"] = list(r["userData"])
                 r["userData"][15] = 0
                 out["userData[15] cleared"] += 1
+            if k == "Wp" and (r["userData"][2] or r["userData"][3]):
+                # Drift 2026-11-02: LP2 buries a weapon record whose userData[2]/[3] are set: a snow mound
+                # uOm8100 ("Q Dig") appears on the spot (LP2's own: uWp30/31/32 [2,3] = 1..2/8..20, uWp33/41/44
+                # [3,5] = 4..5/13..25). LP1 has no digging; its [3] = 2..5 on 9 records in 5 stages (s104 uWp04
+                # #11 = Chris's mound; s131's 7 mounds = its 7 records with [3]) means something else. Cleared, so
+                # the weapon lies on the ground as in LP1. [0] (ammo) and the rest stay as they are.
+                r["userData"] = list(r["userData"])
+                r["userData"][2] = r["userData"][3] = 0
+                out["Wp userData[2,3] cleared (no LP2 burial mound)"] += 1
+            if k == "Vs" and r["userData"][3]:
+                # same for VS: [3] buries it under a uOm8100 mound (LP2's own uVsA5 has [3] = 6; LP1's s151 uVs00 10,
+                # uVs32 2/3 and s204 uVs01 6 gave the 4 mounds seen in LP2i). [2] stays: both games use it on VS
+                # for something else (LP2 1200..6000, LP1 2000..20000).
+                r["userData"] = list(r["userData"])
+                r["userData"][3] = 0
+                out["Vs userData[3] cleared (no LP2 burial mound)"] += 1
             kd = r["unit"]["kind"]
             lk = kinds.get(cid)
             if lk:
@@ -609,6 +646,9 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
         for r in picked[k]:
             nm = name_of(r["cls"])
             ok = lp2_known(r["cls"]) and nm.lower() in avail
+            if npc_without_think(r) and not keep_lp1_only:
+                skipped[nm + " (NPC, no LP2 think)"] += 1
+                continue
             if ok or keep_lp1_only:
                 kept[k].append(r)
             else:
@@ -620,7 +660,7 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
         if 0 <= rp < len(lp1["Hm"]):
             t = lp1["Hm"][rp]
             nm = name_of(t["cls"])
-            if lp2_known(t["cls"]) and nm.lower() in avail:
+            if lp2_known(t["cls"]) and nm.lower() in avail and not npc_without_think(t):
                 templates[rp] = t
             else:
                 skipped[nm + " (pilot)"] += 1

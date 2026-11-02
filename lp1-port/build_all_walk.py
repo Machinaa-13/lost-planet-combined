@@ -2,8 +2,11 @@
 logs time and the key numbers per stage to work\\scratch\\lp1port-A\\walk_all.log (+ .json).
 
 python build_all_walk.py [stage ...]      default: all 37 in campaign order; stops cleanly if work\\STOP exists
-Resumable: a stage whose lpc\\<stage>\\manifest.json is newer than build_stage.py and every converter it uses is
-skipped (delete the manifest to force it)."""
+Resumable: a stage whose lpc\\<stage>\\manifest.json is newer than build_stage.py, every converter it uses and the
+stage's objset_manifest.json (lp1_osf.py's LP1 objects) is skipped (delete the manifest to force it).
+After each rebuilt stage: env_mod.py --merge-only, so redirect_env_full*_<stage>.txt (the table Warp loads through
+lpc\\stages.txt) carries the new walk table, incl. the LP1 object lines (Drift, 2026-11-02: 34 stages had been built
+before their objset_manifest.json existed and loaded no LP1 objects)."""
 import json, os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.dirname(HERE)
@@ -20,6 +23,9 @@ def fresh(st):
     if not os.path.exists(m):
         return False
     t = os.path.getmtime(m)
+    om = os.path.join(LPC, st, "objset_manifest.json")
+    if os.path.exists(om) and os.path.getmtime(om) >= t:
+        return False
     return all(os.path.getmtime(os.path.join(HERE, x)) < t for x in TOOLS)
 
 
@@ -60,6 +66,9 @@ def main():
                      seconds=round(dt))
         else:
             r = dict(summary(st), seconds=round(dt))
+            q = subprocess.run([sys.executable, os.path.join(HERE, "env_mod.py"), "--stage", st, "--merge-only"],
+                               capture_output=True, text=True)
+            r["env_full"] = "merged" if q.returncode == 0 else (q.stderr or q.stdout).strip().splitlines()[-1]
         results.append(r)
         line = json.dumps(r)
         print(line)

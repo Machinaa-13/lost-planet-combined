@@ -566,8 +566,15 @@ def main():
         out, info = lp1_tex.convert(e.data, e.name)
         chk = lp1_tex.parse_lp2(out)
         assert (chk["w"], chk["h"], chk["mips"]) == (info["w"], info["h"], info["mips_out"]), e.name
+        if info["lp2_format"] == lp1_tex.FMT_BGRA8:
+            # same as stage_mod.py (job 06): BGRA8 -> BC1. stage_mod writes these same paths; without this a later
+            # build_stage.py run put the BGRA8 version back (s211's sky, the LP1 system\filter textures). Drift 11-02.
+            import stage_mod
+            out = stage_mod.bgra_to_bc1(out)
         rel = "lpc\\" + e.name
-        write(os.path.join(a.out, e.name + ".tex"), out)
+        dst = os.path.join(a.out, e.name + ".tex")
+        if not (os.path.exists(dst) and open(dst, "rb").read() == out):
+            write(dst, out)
         man["converted"].append(dict(path=rel, kind="tex", **{k: info[k] for k in ("w", "h", "fourcc", "lp2_format", "mips_out", "scale_lost")}))
         base = e.name.split("\\")[-1].upper()
         if base.startswith(("S1", "S2")) and "_BM" in base and info["w"] >= 256:
