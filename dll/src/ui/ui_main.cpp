@@ -3,6 +3,7 @@
 #include "../feel/feel.h"
 #include "../door/door.h"  // DoorEnabled (Lens 2026-11-02)
 #include "ui_ingame.h"     // Atrium 2026-11-02
+#include "ui_custom.h"     // Tailor 2026-11-02: loadout screen over the customize room
 #include <dxgi.h>
 #include <d3d11.h>
 
@@ -27,6 +28,7 @@ void UiInstall() {
     GameInstall();
     HudInstall();  // Vista 2026-11-02: in-game HUD ([UI] NewHud)
     IngameInstall();  // Atrium 2026-11-02: in-game pause menu ([UI] NewPause)
+    MusicInstall();   // Chorus 2026-11-02: menu music ([Audio] MenuMusic, ui_music.cpp)
     InputInstall();
     CursorHooksInstall();  // the game's own SetCursor / ShowCursor calls (see SystemCursorHidden)
     MenuSetBlurHooked(feel::g_set.blurOff);  // FeelInstall ran before us
@@ -75,7 +77,7 @@ static void SystemCursorHidden(bool hide) {
 
 bool UiVisible() {
     if (!g_enabled) return false;
-    bool on = InTitle() || StartStatus(nullptr) == StartState::Running;
+    bool on = InTitle() || StartStatus(nullptr) == StartState::Running || CustomInRoom();  // Tailor 2026-11-02: + the customize room
     bool ig = IngameVisible();  // Atrium 2026-11-02: our in-game pause menu (ui_ingame.cpp)
     SetHideFlash(on || ig);
     SetCapture(on || ig);
@@ -102,6 +104,12 @@ void UiDraw(IDXGISwapChain* sc) {
     }
     float W = (float)d.BufferDesc.Width, H = (float)d.BufferDesc.Height;
     bool starting = StartStatus(nullptr) == StartState::Running;
+    if (CustomInRoom()) {  // Tailor 2026-11-02: our loadout screen over LP2's customize room (the live soldier)
+        InputFrame in;
+        if (!OverlayOpen()) InputBegin(W, H, dt, &in);
+        CustomRoomFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
+        return;
+    }
     if (!InTitle() && !starting && IngameVisible()) {  // Atrium 2026-11-02: in-game pause menu (no HUD under it)
         InputFrame in;
         if (!OverlayOpen()) InputBegin(W, H, dt, &in);
@@ -111,6 +119,7 @@ void UiDraw(IDXGISwapChain* sc) {
     }
     if (!InTitle() && !starting) {  // Vista 2026-11-02: the in-game HUD; a HUD-only frame takes no menu input
         HudFrame(ImGui::GetBackgroundDrawList(), W, H, dt);
+        IngameHintFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Atrium 2026-11-02: hint cards (message posts)
         if (!MenuWantsFrame()) return;
     }
     if (InTitleScene() && !starting) BackdropCapture(sc, true);  // the title video, fresh every frame

@@ -34,3 +34,6 @@ address,target,file,effect,what
 ,xinput1_3 XInputGetState (MinHook on the function),dll/src/ui/ui_input.cpp,api,pad 0 read by our UI and zeroed for the game while captured
 0x00832f00,"SE request: __thiscall int(int sndObj, int id, int unit, int flag), RET 0x10",dll/src/dev/warp.cpp,patch,Relay 2026-11-02: dropped while Warp drives hidden LP2 menu scenes (profile load / direct start); otherwise passes through
 0x00864dc0,"sPlanetStorage::resetSaveData: __thiscall void(), plain RET",dll/src/dev/warp.cpp,patch,Relay 2026-11-02: skipped only when called from aTitle::vfunc_06 (ret 0x008AF2B6) after our profile load at the title
+0x008F9620,"uCtrlPlayer::requestPdaOpen (__fastcall ecx, RET)",dll/src/ui/ui_ingame.cpp,patch,"[UI] NewPause: the Start/Esc PDA request is taken back and our pause menu opens"
+0x00F3E330,"uIdSignBoard::openPost (__thiscall, 2 args, RET 8)",dll/src/ui/ui_ingame.cpp,replace,"[UI] NewHints: message posts become our hint card; LP2 panel and its pause never happen"
+0x0077B280,"sPlanetFlash::getMessage (__thiscall, 3 args, RET 0xC)",dll/src/ui/ui_ingame.cpp,observe,"[UI] MsgLog=1 only: logs every distinct (table, id, text)"

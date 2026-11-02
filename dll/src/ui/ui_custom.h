@@ -16,6 +16,8 @@ namespace ui { struct InputFrame; }
 
 void CustomOpen();             // main menu: open the screen (reads the save fields)
 bool CustomActive();           // the screen is up (MenuFrame draws it instead of the main menu)
+bool CustomInRoom();           // ... and LP2's customize room (live soldier) is the scene: ui_main.cpp draws us there
+void CustomRoomFrame(ImDrawList* dl, float W, float H, float dt, const ui::InputFrame& in);
 void CustomFrame(ImDrawList* dl, float W, float H, float dt, const ui::InputFrame& in, unsigned nav);
 void CustomGameThread();       // dev\warp.cpp hkAreaMove: names, commits, the save request
 

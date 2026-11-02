@@ -257,16 +257,37 @@ void ReplaceAll(std::string& s, const char* from, const char* to) {
     size_t p = 0, n = strlen(from);
     while ((p = s.find(from, p)) != std::string::npos) { s.replace(p, n, to); p += strlen(to); }
 }
-std::string RewriteHint(std::string s) {  // texts that point at LP2's old screens -> ours
-    ReplaceAll(s, "\r", "");
-    ReplaceAll(s, "\n", " ");
+std::string RewriteText(std::string s) {  // plain text (no tags): LP2's old screens -> ours
+    ReplaceAll(s, "Your PDA is a versatile piece of equipment that can also be used to change other game settings.",
+               "Mouse, camera and other settings are there too, under SETTINGS.");
     ReplaceAll(s, "to bring up your PDA", "to open the Start menu");
     ReplaceAll(s, "bring up the PDA", "open the Start menu");
+    ReplaceAll(s, "located in Options", "in the Start menu under SETTINGS");
     ReplaceAll(s, "your PDA", "the Start menu");
     ReplaceAll(s, "the PDA", "the Start menu");
     ReplaceAll(s, "PDA", "Start menu");
-    while (s.find("  ") != std::string::npos) ReplaceAll(s, "  ", " ");
+    ReplaceAll(s, "\xE3\x83\xBB", " - ");  // Japanese middle-dot bullets (not in our font)
     return s;
+}
+std::string RewriteHint(std::string s) {  // rewrite outside <TAGS> only, tidy the spacing around tags
+    ReplaceAll(s, "\r", "");
+    ReplaceAll(s, "\n", " ");
+    std::string out, plain;
+    for (size_t i = 0; i < s.size();) {
+        size_t e = s[i] == '<' ? s.find('>', i) : std::string::npos;
+        if (e != std::string::npos) {
+            out += RewriteText(plain);
+            plain.clear();
+            if (!out.empty() && out.back() != ' ') out += ' ';
+            out += s.substr(i, e - i + 1);
+            i = e + 1;
+            if (i < s.size() && s[i] != ' ' && s[i] != '.' && s[i] != ',' && s[i] != '+') out += ' ';
+        } else plain += s[i++];
+    }
+    out += RewriteText(plain);
+    while (out.find("  ") != std::string::npos) ReplaceAll(out, "  ", " ");
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
 }
 
 bool HintSeen(int idx) {
@@ -330,6 +351,10 @@ const Glyph kGlyphs[] = {
     {"ACT_GRENADE", "GRENADE", "LB"}, {"ACT_LR", "< >", "< >"}, {"ACT_LEFT", "<", "<"}, {"ACT_RIGHT", ">", ">"},
     {"ACT_MOVE", "WASD", "LS"}, {"ACT_HOLD", "HOLD", "HOLD"}, {"KEY_HOLD", "HOLD", "HOLD"}, {"PAD_HOLD", "HOLD", "HOLD"},
     {"PC_PLUS", "+", "+"}, {"ESC", "ESC", "START"}, {"BS", "BACKSPACE", "BACK"},
+    // LP2 action tags (the bound key / button is LP2's key config; shown by action name until we read the bindings)
+    {"ACT_BACT", "ACTION", "ACTION"}, {"ACT_YACT", "PICK UP", "PICK UP"}, {"ACT_HARMO", "HEAL", "HEAL"},
+    {"ACT_ANCHOR", "ANCHOR", "ANCHOR"}, {"ACT_CHWP_L", "SWITCH WEAPON", "SWITCH WEAPON"}, {"ACT_DASH", "DASH", "DASH"},
+    {"ACT_AIM", "MOUSE", "RS"}, {"ACT_SIT", "CROUCH", "CROUCH"}, {"ACT_JUMP", "JUMP", "JUMP"},
 };
 std::string GlyphLabel(const std::string& tag, bool kb) {
     for (auto& g : kGlyphs) if (tag == g.tag) return kb ? g.kb : g.pad;

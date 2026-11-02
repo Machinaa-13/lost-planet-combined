@@ -24,6 +24,12 @@ void UiDraw(IDXGISwapChain* sc);        // overlay.cpp: inside the ImGui frame, 
 enum class UiNotifyKind { Info, Busy, Done, Error };
 void UiNotify(const char* text, UiNotifyKind kind = UiNotifyKind::Info);
 
+// Menu music (Chorus 2026-11-02, ui_music.cpp; notes\menu-music.md): random LP1/LP2 menu themes at our title menu,
+// LP2's own title BGM dropped. [Audio] MenuMusic. MusicInstall from UiInstall; MusicGameThread from dev\warp.cpp
+// hkAreaMove (game thread, the door's safe point).
+void MusicInstall();
+void MusicGameThread();
+
 bool UiCapturing();
 bool UiKeyboardState(BYTE* keys, DWORD size);  // 256-byte DIK state
 bool UiMouseState(void* state, DWORD size);    // DIMOUSESTATE / DIMOUSESTATE2

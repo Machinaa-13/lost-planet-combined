@@ -707,6 +707,7 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     Lp1MissionFrame();  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission.cpp), [LP1Test] Mission=1
     CustomGameThread();  // Tailor 2026-11-02: loadout screen commits + LP2 save request (ui\ui_custom.cpp)
     IngameGameThread();  // Atrium 2026-11-02: in-game pause menu: pause/unpause, restarts, quit, stats (ui\ui_ingame.cpp)
+    MusicGameThread();   // Chorus 2026-11-02: menu music (ui\ui_music.cpp)
     PollCommandFile();
     Tick(self);
     oAreaMove(self, edx);

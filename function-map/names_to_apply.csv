@@ -33667,3 +33667,25 @@ address,kind,namespace,name,confidence,evidence
 0x00e79f10,function,uIdAlert00,readAnswerInput,high,"Relay hud-flash.md (1 decide, 2 cancel)"
 0x0089d0e0,function,aCampaignLobbySplit,vfunc_07_update,high,"Relay areas-and-loading.md (rule 13/14, requestArea)"
 0x00ebfc20,function,uIdCampaignLobbySplit,enterState,high,Relay areas-and-loading.md (copies rule difficulty/FF to gm/info)
+0x008f9620,function,uCtrlPlayer,requestPdaOpen,high,notes/engine/hud-flash.md Pause (Atrium): Start trigger -> PDA +0x1B8C; hooked by ui_ingame.cpp
+0x00f29700,function,uIdPdaGFx,pauseGame,high,notes/engine/game-state.md Pause: STP_L_PAUSE lines + STA_PAUSE_NOW; called by our pause menu (tested LP2p)
+0x00f299d0,function,uIdPdaGFx,unpauseGame,high,notes/engine/game-state.md Pause: clears STP_L_PAUSE and STA_PAUSE_NOW (tested LP2p)
+0x00f347b0,function,uIdPdaGFx,open,medium,notes/engine/hud-flash.md: PDA open (pause + PL_KEY_OFF + pages)
+0x00f30230,function,uIdPdaGFx,close,medium,notes/engine/hud-flash.md: PDA close
+0x00f30330,function,uIdPdaGFx,quitConfirmUpdate,medium,notes/engine/hud-flash.md: quit answer -> aCampaign
+0x00f8c680,function,,isLocalPdaOpen,high,reads *(0x01852078)+0x6C0 -> +0x1B8C
+0x0084c5f0,function,sPlanetMain,setStopMoveFlag,high,notes/engine/game-state.md: bit line of level (0x1459C + (line>>5 + level*2)*4)
+0x00854280,function,sPlanetMain,applyStopFlags,high,ORs stop levels into MIX and the move-line flags each frame
+0x008545e0,function,sPlanetMain,clearAllFlags,medium,zeroes system/status/request/stop flags
+0x007dd460,function,sPlanetMain,setStatusFlag,high,+0x14594 |= 0x80000000>>bit
+0x007dd500,function,sPlanetMain,setFlag1460C,medium,+0x1460C |= 0x80000000>>bit
+0x00f3e330,function,uIdSignBoard,openPost,high,message post index 0..20 -> STA_VIEW_SIGNBOARD; hooked for hint cards (Atrium)
+0x00f3e380,function,uIdSignBoard,setText,high,MsgSignboard ids from 0x0163E020
+0x00f3e5f0,function,uIdSignBoard,show,medium,gotoAndPlay start
+0x00f3e6a0,function,uIdSignBoard,hide,medium,
+0x00900bd0,function,,openSignboardPost,medium,calls uIdSignBoard::openPost when +0x8460 holds the board
+0x0077b280,function,sPlanetFlash,getMessage,high,(table name
+0x008483b0,function,sPlanetFlash,getMessageForInput,medium,message with PC/pad tag variants
+0x00f01c10,function,uIdGoal,showGoal,medium,goal movie frame by id (+0x194 queue)
+0x0163e020,label,,g_signboardMsgIds,high,21 MsgSignboard ids (post -> title id; +1 body
+0x01852078,label,,g_localPlayerChar,high,local player character (PDA at +0x6C0); 0x01852080[16] by player index

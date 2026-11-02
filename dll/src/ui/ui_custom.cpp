@@ -90,6 +90,49 @@ int RawStorageBusy() {  // sPlanetStorage +0x5A08: the request in progress (0 = 
     } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
 }
 
+// ---- the live soldier: LP2's customize room (scene aCustomize: room s080, camera uCustomCamera, model uHmCustom)
+constexpr DWORD kCustomizeDti = 0x01854DD0;     // aCustomize::DTI
+constexpr DWORD kTitleDti = 0x01855294;         // aTitle::DTI
+constexpr uintptr_t kChangeScene = 0x0083C6D0;  // sPlanetArea vtable +0x24: void __thiscall (pa, MtDTI*)
+constexpr uintptr_t kSetPart = 0x00C3DB30;      // uHmCustom: void __thiscall (hm, slot 0..3 | 4 = status symbol, code)
+bool RawChangeScene(DWORD dti) {
+    __try {
+        void* pa = *(void**)0x018D0CD4;
+        if (!pa) return false;
+        ((void(__thiscall*)(void*, void*))kChangeScene)(pa, (void*)dti);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+// the uHmCustom of the running aCustomize scene (top of sPlanetArea's scene stack +0x34 = uIdCustomize, +0x344 = model)
+BYTE* RawRoomModel() {
+    __try {
+        BYTE* pa = *(BYTE**)0x018D0CD4;
+        if (!pa) return nullptr;
+        unsigned n = *(unsigned*)(pa + 0x3824);
+        if (n == 0 || n > 8) return nullptr;
+        BYTE* top = *(BYTE**)(pa + 0x382C + (n - 1) * 4);
+        if (!top) return nullptr;
+        BYTE* dti = ((BYTE*(__thiscall*)(void*))(*(void***)top)[4])(top);
+        const char* name = dti ? *(const char**)(dti + 4) : nullptr;
+        if (!name || strcmp(name, "aCustomize")) return nullptr;
+        BYTE* ui = *(BYTE**)(top + 0x34);
+        if (!ui) return nullptr;
+        BYTE* hm = *(BYTE**)(ui + 0x344);
+        if (!hm || (*(uint32_t*)(hm + 4) & 7) == 0) return nullptr;
+        return hm;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+bool RawSetPart(BYTE* hm, int slot, uint32_t code) {
+    __try { ((void(__thiscall*)(void*, int, uint32_t))kSetPart)(hm, slot, code); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool RawTurn(BYTE* hm, float angle) {  // uCoord::mQuat (+0x40): a turn around the vertical axis
+    __try {
+        float* q = (float*)(hm + 0x40);
+        q[0] = 0.f; q[1] = sinf(angle * 0.5f); q[2] = 0.f; q[3] = cosf(angle * 0.5f);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
 // the customization fields (a copy of sGameManager's)
 struct Save {
     bool ok;
@@ -282,6 +325,12 @@ void BuildNames() {
 std::mutex g_mx;
 Save g_m;                    // the screen's copy
 bool g_active, g_needNames, g_commit, g_dirty;
+int g_roomWant;              // 1 = switch to the customize room (game thread)
+bool g_roomSession;          // we took the player into the room: bring them back to the title on close
+uint32_t g_shownCode[5] = {0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF};
+float g_turn;                // model angle (radians), game frames
+int g_roomFrames;            // game frames in the room (the model is left alone for the first seconds while it loads)
+bool g_turnOn = true;
 enum class SaveState { Idle, Requested, Waiting, Done, Failed };
 SaveState g_save = SaveState::Idle;
 float g_saveT;               // seconds since the request (UI clock)
@@ -637,19 +686,57 @@ void CustomOpen() {
     g_save = SaveState::Idle;
     g_closeAfterSave = false;
     if (!g_names.ok) g_needNames = true;
+    // live soldier: LP2's customize room under our panels ([UI] CustomRoom, default on)
+    g_roomWant = (InTitle() && IniInt(L"UI", L"CustomRoom", 0)) ? 1 : 0;  // default off until the room is safe
+    for (auto& c : g_shownCode) c = 0xFFFFFFFF;
     Log("custom: opened (soldier %u, look %u, credits %u)", s.character, s.preset[s.character], s.credits);
     InputReset();
 }
 
 bool CustomActive() { return g_active; }
+bool CustomInRoom() { return g_active && !strcmp(CurrentScene(), "aCustomize"); }
+
+void CustomRoomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in) {
+    unsigned nav = in.nav | (in.rclick ? NavBack : 0);
+    CustomFrame(dl, W, H, dt, in, nav);
+    if (in.showCursor) {  // our cursor (the system one is hidden while we capture)
+        float s = H * 0.022f, x = in.mouseX, y = in.mouseY;
+        ImVec2 p[3] = {ImVec2(x, y), ImVec2(x, y + s), ImVec2(x + s * 0.68f, y + s * 0.68f)};
+        dl->AddTriangleFilled(p[0], p[1], p[2], col::Ice);
+        dl->AddTriangle(p[0], p[1], p[2], IM_COL32(10, 14, 20, 230), H * 0.0015f);
+    }
+}
 
 void CustomGameThread() {
-    if (!g_active && g_save == SaveState::Idle && !g_commit) return;
+    if (!g_active && g_save == SaveState::Idle && !g_commit && !g_roomSession && !g_roomWant) return;
+    // the room: in on open, back to the title (our main menu) on close
+    if (g_roomWant == 1) {
+        g_roomWant = 0;
+        if (g_active && InTitle() && RawChangeScene(kCustomizeDti)) { g_roomSession = true; g_roomFrames = 0; Log("custom: entering LP2's customize room (aCustomize) for the live soldier"); }
+    }
+    if (g_roomSession && !g_active && g_save != SaveState::Requested && g_save != SaveState::Waiting && !g_commit) {
+        g_roomSession = false;
+        if (!InTitle()) { RawChangeScene(kTitleDti); Log("custom: back to the title"); }
+    }
     if (g_needNames && !g_names.ok) { BuildNames(); if (g_names.ok) g_needNames = false; }
     std::lock_guard<std::mutex> lk(g_mx);
     if (g_commit) {
         g_commit = false;
         if (!CommitSave(g_m)) Log("custom: commit FAILED (sGameManager not writable)");
+    }
+    if (g_active && g_roomSession && g_names.ok && !strcmp(CurrentScene(), "aCustomize")) {  // dress + turn the room's soldier
+        BYTE* hm = ++g_roomFrames > 240 ? RawRoomModel() : nullptr;
+        if (g_roomFrames == 241 && hm) { RawRead(hm + 0x2084, g_shownCode, 20); Log("custom: room model ready, parts %08X %08X %08X %08X", g_shownCode[0], g_shownCode[1], g_shownCode[2], g_shownCode[3]); }
+        if (hm) {
+            const uint8_t* r = g_m.rec[CurLook(g_m)];
+            for (int s = 0; s < 4; s++) {
+                uint32_t code = (r[s] < kPartCount[s] ? g_gt.partCode[s][r[s]] : 0) | 0x20;
+                if (code != g_shownCode[s] && RawSetPart(hm, s, code)) { g_shownCode[s] = code; Log("custom: room model slot %d -> %08X", s, code); }
+            }
+            uint32_t sym = (g_m.symUnlocked && g_m.symShow) ? 1 : 0;
+            if (sym != g_shownCode[4] && RawSetPart(hm, 4, sym)) g_shownCode[4] = sym;
+            if (g_turnOn) { g_turn += 0.006f; RawTurn(hm, g_turn); }
+        }
     }
     if (g_save == SaveState::Requested) {
         int before = RawStorageBusy();
@@ -679,7 +766,7 @@ void CustomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     Layout(W, H);
     g_t += dt;
     float a = 1.f;
-    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, 110));  // calmer backdrop behind both panels
+    if (!g_roomSession) dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, 110));  // calmer title video behind both panels
     Panel(dl, ImVec2(Y.lx - H * 0.02f, Y.top - H * 0.02f), ImVec2(Y.lx + Y.lw, Y.top + H * 0.148f), a);  // header + tabs
     // header
     float tr = FontSize(Font::Item) * 0.08f;

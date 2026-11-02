@@ -70,6 +70,8 @@ const unsigned kReplaced = (1u << MLife) | (1u << MWeapon) | (1u << MTarget) | (
 // ---------------------------------------------------------------- game side: hooks
 std::atomic<BYTE*> g_cockpit;
 std::atomic<ULONGLONG> g_noticeTick;  // a dropped LP2 notice (the weapon panel lights up instead)
+char g_noticeName[32];               // its weapon name line (learned as that weapon's display name)
+std::string PlainText(const char* s);
 std::atomic<ULONGLONG> g_cockpitTick;
 ULONGLONG g_drawTick[MCount];  // last time LP2 drew (or asked to draw) each cockpit movie
 
@@ -211,6 +213,13 @@ char __fastcall hkInvoke(BYTE* movie, void* edx, int zero, const char* path, con
             if (S.on && S.dropNotices && !strcmp(cls, "uMessage2") && !strcmp(key, "createMessage") && t.n >= 6 &&
                 first[0].type == 3 && (int)t.num[5] == 259) {
                 g_noticeTick = Now();
+                {  // "Equipped\r\nRifle" -> remember "RIFLE" for the hand weapon (DrawWeapons stores it by model)
+                    std::string pt = PlainText(t.str);
+                    size_t nl = pt.find('\n');
+                    std::string nm = nl == std::string::npos ? std::string() : pt.substr(nl + 1);
+                    for (auto& ch : nm) ch = (char)toupper((unsigned char)ch);
+                    strncpy_s(g_noticeName, nm.c_str(), _TRUNCATE);
+                }
                 if (g_tapLog) fprintf(g_tapLog, "%llu DROPPED notice \"%s\"\n", Now(), t.str);
                 return 1;
             }
@@ -280,9 +289,13 @@ const GetLife_t GetLife = (GetLife_t)0x009B6F80;
 
 bool IsUnit(BYTE* u) { return u && ((*(uint32_t*)(u + 4) & 7) == 1 || (*(uint32_t*)(u + 4) & 7) == 2); }
 
+// display names LP2 itself used: learned from its "Equipped / <name>" notices (model byte -> name)
+char g_learned[256][32];
 const char* WeaponName(BYTE* w) {
     if (!w) return "";
+    if (g_learned[w[0x1E]][0]) return g_learned[w[0x1E]];
     switch (w[0x1E]) {
+        case 0x41: return "VS GATLING GUN";
         case 0x10: case 0x30: case 0x01: return "MACHINE GUN";
         case 0x11: case 0x31: return "SHOTGUN";
         case 0x12: case 0x32: return "RIFLE";
@@ -311,6 +324,10 @@ struct State {
     int sightX = 0, sightY = 0;
     float act[3] = {};        // the interaction target the game picked (uFighter button-action pointers), world pos
     bool hasAct = false;
+    float actWep[3] = {};     // the weapon target alone (mpBtnActWep +0x1FA8: Y-action rows, "Remove" / "Pick up")
+    bool hasWep = false;
+    float actB[3] = {};       // the first other target (ride / post / sign ...: B-action rows, "Enter" / "Read")
+    bool hasB = false;
     const char* actKind = ""; // which pointer it came from
     int aim = 1;              // LP2's reticle state (+0xF4, = setTargetStateHM): 1 neutral, 2 enemy in range,
                               // 3 grapple point / usable object in range, 4 friendly, 5 T-ENG in hand
@@ -355,8 +372,12 @@ State Read() {
         BYTE* stow = *(BYTE**)(ch + 0x16A4);
         BYTE* l1 = *(BYTE**)(ch + 0x168C);
         BYTE* teng = *(BYTE**)(ch + 0x169C);
-        BYTE* units[2][3] = {{hand, stow, nullptr}, {l1, teng, nullptr}};
-        if (l1 && l1[0x1E] == 0x0A) { units[1][0] = teng; units[1][1] = l1; }
+        // slot 3 on each side = what LP2's panel shows as "you could take this" (+0x17B4 right, +0x17B0 left)
+        BYTE* r3 = *(BYTE**)(ch + 0x17B4);
+        BYTE* l3 = *(BYTE**)(ch + 0x17B0);
+        if (r3 && (!IsUnit(r3) || r3[0x1F] != 4 || r3 == hand || r3 == stow)) r3 = nullptr;
+        if (l3 && (!IsUnit(l3) || l3[0x1F] != 4)) l3 = nullptr;
+        BYTE* units[2][3] = {{hand, stow, r3}, {l1, teng, l3}};
         for (int i = 0; i < 3; i++) {
             Slot* sl[2] = {&s.right[i], &s.left[i]};
             for (int k = 0; k < 2; k++) {
@@ -378,7 +399,10 @@ State Read() {
         if (ch[0x1F] == 1 || ch[0x1F] == 2)
             for (auto& k : kAct) {
                 BYTE* u = *(BYTE**)(ch + k.off);
-                if (u && IsUnit(u)) { memcpy(s.act, u + 0xD0, sizeof(s.act)); s.hasAct = true; s.actKind = k.kind; break; }
+                if (!u || !IsUnit(u)) continue;
+                if (!s.hasAct) { memcpy(s.act, u + 0xD0, sizeof(s.act)); s.hasAct = true; s.actKind = k.kind; }
+                if (k.off == 0x1FA8) { memcpy(s.actWep, u + 0xD0, 12); s.hasWep = true; }
+                else if (!s.hasB) { memcpy(s.actB, u + 0xD0, 12); s.hasB = true; }
             }
         s.aim = *(int*)(c + 0xF4);
         s.aimType = *(int*)(c + 0xF8);
@@ -447,6 +471,7 @@ struct Frame { ImDrawList* dl; float W, H, s, x0, x1, y0, y1, m, t; } F;
 
 float Px(float v) { return floorf(v * F.s + 0.5f); }
 
+float HTextW(const char* txt) { return TextWidth(Font::Small, txt, Px(1.f)); }
 void HText(Font f, ImVec2 p, ImU32 c, const char* txt, float tracking = 0.f, float align = 0.f) {
     float w = TextWidth(f, txt, tracking);
     p.x -= w * align;
@@ -562,6 +587,10 @@ void DrawWeapons(const State& s, float dt) {
     M.handCount = h.count; M.handIcon = h.icon; M.hand = h.unit; M.magPct = s.magPct; M.leftCount = s.left[0].count;
     M.swapT += dt;
     if (Now() - g_noticeTick < 300) { M.wpn.Poke(); M.swapT = 0.f; }  // LP2's dropped "Equipped ..." notice
+    if (g_noticeName[0] && Now() - g_noticeTick > 200 && Now() - g_noticeTick < 1500 && h.unit) {
+        __try { strncpy_s(g_learned[h.unit[0x1E]], g_noticeName, _TRUNCATE); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        g_noticeName[0] = 0;
+    }
     bool lowAmmo = h.color == 2 || (s.magShown && s.magColor >= 2);
     if (lowAmmo) M.wpn.Poke();
     float a = M.wpn.Step(dt, S.idle);
@@ -619,12 +648,22 @@ void DrawWeapons(const State& s, float dt) {
         HText(Font::Small, ImVec2(rx, ly), Alpha(col::IceDim, a * 0.85f), line, Px(1.f), 1.f);
         ly += FontSize(Font::Small) + Px(2);
     }
-    const Slot& g = s.left[0];
-    if (g.has) {
-        if (g.count >= 0) sprintf_s(line, "%s  x%d", g.unit ? g.name : "GRENADE", g.count);
-        else sprintf_s(line, "%s", g.unit ? g.name : "GRENADE");
-        HText(Font::Small, ImVec2(rx - Px(230), by - FontSize(Font::Small)), Alpha(g.count == 0 ? kRed : col::OrangeText, a),
-              line, Px(1.f), 1.f);
+    // equipment (LP2's left slots: 1 = the one in use, then the others): grenades, the T-ENG Supplier (shown as
+    // "ENERGY SUPPLIER", Chris's name; icon 0x2C / weapon model 0x0A), ... Every item you hold, the current one
+    // highlighted, stacked upwards left of the ammo count.
+    float ey = by - FontSize(Font::Small);
+    for (int i = 0; i < 3; i++) {
+        const Slot& g = s.left[i];
+        if (!g.has) continue;
+        bool supplier = g.icon == 0x2C || (g.unit && g.unit[0x1E] == 0x0A);
+        const char* nm = supplier ? "ENERGY SUPPLIER" : g.unit && strcmp(g.name, "WEAPON") ? g.name : "GRENADE";
+        if (g.count > 0 || (!supplier && g.count == 0)) sprintf_s(line, "%s  x%d", nm, g.count);
+        else sprintf_s(line, "%s", nm);
+        bool cur = i == 0;
+        ImU32 c = !supplier && g.count == 0 ? kRed : cur ? col::OrangeText : col::IceDim;
+        HText(Font::Small, ImVec2(rx - Px(230), ey), Alpha(c, a * (cur ? 1.f : 0.7f)), line, Px(1.f), 1.f);
+        if (cur) F.dl->AddRectFilled(ImVec2(rx - Px(226), ey + Px(3)), ImVec2(rx - Px(223), ey + FontSize(Font::Small) - Px(2)), Alpha(col::Orange, a));
+        ey -= FontSize(Font::Small) + Px(3);
     }
 }
 
@@ -849,8 +888,9 @@ bool Project(const float w[3], float* sx, float* sy) {
     float fl = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
     if (fl < 1e-3f || fov <= 1.f || fov >= 170.f) return false;
     for (float& v : f) v /= fl;
-    // right = up x forward (y up); MT is left-handed like D3D: looking down +z, +x is right
-    float r[3] = {f[2], 0.f, -f[0]};
+    // screen right = forward x up (checked live: the player 1 m up lands on the drawn character, left of centre
+    // with the shoulder camera)
+    float r[3] = {-f[2], 0.f, f[0]};
     float rl = sqrtf(r[0] * r[0] + r[2] * r[2]);
     if (rl < 1e-4f) return false;
     r[0] /= rl; r[2] /= rl;
@@ -910,7 +950,7 @@ std::string KeyFor(const std::string& tag, bool* isPad) {
     return "";
 }
 
-struct PromptText { std::string label, key; bool hold = false, pad = false; };
+struct PromptText { std::string label, key, tag; bool hold = false, pad = false; };
 PromptText ParsePrompt(const char* a, const char* b) {
     PromptText p;
     std::string all = std::string(a) + " " + b;
@@ -921,7 +961,7 @@ PromptText ParsePrompt(const char* a, const char* b) {
             std::string tag = all.substr(i, e == std::string::npos ? std::string::npos : e - i + 1);
             if (e == std::string::npos) tag += ">";  // LP2 leaves "<ACT_YACT" unterminated at the end
             if (tag == "<ACT_HOLD>") p.hold = true;
-            else if (!tag.compare(0, 5, "<ACT_") && p.key.empty()) p.key = KeyFor(tag, &p.pad);
+            else if (!tag.compare(0, 5, "<ACT_") && p.key.empty()) { p.key = KeyFor(tag, &p.pad); p.tag = tag; }
             i = e == std::string::npos ? all.size() : e + 1;
             continue;
         }
@@ -931,76 +971,118 @@ PromptText ParsePrompt(const char* a, const char* b) {
     return p;
 }
 
-// one small prompt: [key] verb, a hold ring around the key; anchored on the object, clamped on screen
-void DrawPromptAt(float x, float y, const PromptText& p, float a, float hold) {
-    float kh = FontSize(Font::Small) + Px(8);
-    std::string key = p.key.empty() ? (p.pad ? "Y" : "E") : p.key;
-    float kw = fmaxf(kh, TextWidth(Font::Small, key.c_str()) + Px(12));
-    std::string verb = p.label;
-    for (auto& ch : verb) ch = (char)toupper((unsigned char)ch);
-    float vw = TextWidth(Font::Small, verb.c_str(), Px(1.f));
-    float total = kw + Px(8) + vw;
-    float x0 = x - total * 0.5f, y0 = y - kh * 0.5f;
-    // clamp inside the HUD area, and never into the subtitle band (lower centre)
-    x0 = fmaxf(F.x0 + F.m, fminf(x0, F.x1 - F.m - total));
-    y0 = fmaxf(F.y0 + F.m, fminf(y0, F.y1 - F.H * 0.30f));
-    F.dl->AddRectFilled(ImVec2(x0 - Px(6), y0 - Px(4)), ImVec2(x0 + total + Px(8), y0 + kh + Px(4)), Alpha(IM_COL32(6, 10, 16, 140), a), Px(3));
-    ImVec2 k0(floorf(x0), floorf(y0)), k1(floorf(x0 + kw), floorf(y0 + kh));
-    if (p.pad) F.dl->AddCircle(ImVec2((k0.x + k1.x) * 0.5f, (k0.y + k1.y) * 0.5f), kh * 0.5f, Alpha(col::Ice, a), 24, fmaxf(1.f, Px(1.5f)));
-    else F.dl->AddRect(k0, k1, Alpha(col::Ice, a), Px(2), 0, fmaxf(1.f, Px(1.5f)));
-    HText(Font::Small, ImVec2((k0.x + k1.x) * 0.5f, k0.y + (kh - FontSize(Font::Small)) * 0.5f), Alpha(col::Ice, a), key.c_str(), 0, 0.5f);
-    if (p.hold) {  // ring around the key: how far the hold is
-        float R = kh * 0.5f + Px(5);
-        ImVec2 cc((k0.x + k1.x) * 0.5f, (k0.y + k1.y) * 0.5f);
-        F.dl->AddCircle(cc, R, Alpha(kTrack, a), 32, fmaxf(1.f, Px(2)));
-        if (hold > 0.f) {
-            F.dl->PathArcTo(cc, R, -1.5707963f, -1.5707963f + 6.2831853f * fminf(hold, 1.f), 32);
-            F.dl->PathStroke(Alpha(col::Orange, a), 0, fmaxf(1.f, Px(2.5f)));
-        }
+// One prompt card on the object: every action LP2 offers right now (its mc_actText slots 0..2: e.g. a VS gives
+// "Enter" and the arm weapons to take), stacked, each with its own key / button glyph and a hold ring; the first
+// (LP2's primary slot) is marked as the selected one. Anchored on the object, clamped on screen, out of the
+// subtitle band.
+void DrawCard(float x, float y, const std::vector<PromptText>& rows, float a, float hold, const Slot* gets = nullptr) {
+    if (rows.empty()) return;
+    std::string head;
+    if (gets && gets->has && gets->unit) {
+        char b[64];
+        if (gets->color == 6 || gets->count < 0) sprintf_s(b, "%s", gets->name);  // unlimited: the sign is drawn
+        else sprintf_s(b, "%s  %d", gets->name, gets->count);
+        head = b;
     }
-    HText(Font::Small, ImVec2(k1.x + Px(8), k0.y + (kh - FontSize(Font::Small)) * 0.5f), Alpha(p.hold ? col::OrangeText : col::Ice, a),
-          verb.c_str(), Px(1.f));
+    float kh = FontSize(Font::Small) + Px(8), rowH = kh + Px(6);
+    std::vector<std::string> keys, verbs;
+    float kwMax = kh, vwMax = 0;
+    for (auto& p : rows) {
+        std::string key = p.key.empty() ? "?" : p.key, verb = p.label;
+        for (auto& ch : verb) ch = (char)toupper((unsigned char)ch);
+        if (p.hold) verb = "HOLD  " + verb;
+        kwMax = fmaxf(kwMax, TextWidth(Font::Small, key.c_str()) + Px(12));
+        vwMax = fmaxf(vwMax, TextWidth(Font::Small, verb.c_str(), Px(1.f)));
+        keys.push_back(key);
+        verbs.push_back(verb);
+    }
+    float headH = head.empty() ? 0.f : FontSize(Font::Small) + Px(10);
+    float headW = head.empty() ? 0.f : TextWidth(Font::Small, head.c_str(), Px(1.f)) + (gets->color == 6 ? Px(34) : 0.f);
+    float pad = Px(8), w = pad + fmaxf(kwMax + Px(10) + vwMax, headW) + pad, h = pad + headH + rowH * rows.size() - Px(6) + pad;
+    float x0 = x + Px(70), y0 = y - h * 0.5f;  // beside the anchor, so the object's centre stays visible
+    if (x0 + w > F.x1 - F.m) x0 = x - Px(70) - w;  // no room on the right: the left side
+    x0 = fmaxf(F.x0 + F.m, fminf(x0, F.x1 - F.m - w));
+    y0 = fmaxf(F.y0 + F.m, fminf(y0, F.y1 - F.H * 0.30f - h));  // never into the subtitle band
+    x0 = floorf(x0); y0 = floorf(y0);
+    F.dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), Alpha(IM_COL32(6, 10, 16, 150), a), Px(3));
+    if (!head.empty()) {  // the weapon this object gives you
+        float tw = HTextW(head.c_str());
+        HText(Font::Small, ImVec2(x0 + pad, y0 + pad), Alpha(col::OrangeText, a), head.c_str(), Px(1.f));
+        if (gets->color == 6) {  // infinity sign after the name
+            float r = FontSize(Font::Small) * 0.22f, cy = y0 + pad + FontSize(Font::Small) * 0.55f;
+            for (int k = 0; k < 2; k++)
+                F.dl->AddCircle(ImVec2(x0 + pad + tw + Px(12) + r + k * 2 * r, cy), r, Alpha(col::OrangeText, a), 20, fmaxf(1.f, Px(1.5f)));
+        }
+        F.dl->AddRectFilled(ImVec2(x0 + pad, y0 + pad + FontSize(Font::Small) + Px(4)), ImVec2(x0 + w - pad, y0 + pad + FontSize(Font::Small) + Px(5)),
+                            Alpha(col::SteelEdge, a));
+    }
+    for (size_t i = 0; i < rows.size(); i++) {
+        float ry = y0 + pad + headH + rowH * i;
+        if (i == 0 && rows.size() > 1)  // the selected action
+            F.dl->AddRectFilled(ImVec2(x0, ry - Px(2)), ImVec2(x0 + Px(3), ry + kh + Px(2)), Alpha(col::Orange, a));
+        ImVec2 k0(floorf(x0 + pad), floorf(ry)), k1(floorf(x0 + pad + kwMax), floorf(ry + kh));
+        ImVec2 cc((k0.x + k1.x) * 0.5f, (k0.y + k1.y) * 0.5f);
+        ImU32 kc = Alpha(i == 0 ? col::Ice : col::IceDim, a);
+        if (rows[i].pad) F.dl->AddCircle(cc, kh * 0.5f, kc, 24, fmaxf(1.f, Px(1.5f)));
+        else F.dl->AddRect(k0, k1, kc, Px(2), 0, fmaxf(1.f, Px(1.5f)));
+        HText(Font::Small, ImVec2(cc.x, k0.y + (kh - FontSize(Font::Small)) * 0.5f), kc, keys[i].c_str(), 0, 0.5f);
+        if (rows[i].hold && i == 0 && hold > 0.001f) {  // only while the button is actually being held
+            // progress as a bar along the key box's bottom edge (inside the card; no floating ring)
+            float fr = fminf(hold, 1.f);
+            F.dl->AddRectFilled(ImVec2(k0.x, k1.y + Px(1)), ImVec2(k1.x, k1.y + Px(3)), Alpha(kTrack, a));
+            F.dl->AddRectFilled(ImVec2(k0.x, k1.y + Px(1)), ImVec2(k0.x + (k1.x - k0.x) * fr, k1.y + Px(3)), Alpha(col::Orange, a));
+        }
+        HText(Font::Small, ImVec2(k1.x + Px(10), k0.y + (kh - FontSize(Font::Small)) * 0.5f),
+              Alpha(i == 0 ? (rows[i].hold ? col::OrangeText : col::Ice) : col::IceDim, a), verbs[i].c_str(), Px(1.f));
+    }
 }
 
 // LP2's action prompts (the "other" movie: mc_actText slots 0..2 + mc_actEVENT), drawn on the object instead
 void DrawPrompts(const State& s, float dt) {
     static float alpha;
+    static std::vector<PromptText> last;
     Tap all, t;
     bool any = TapGet("mc_actText.visibleActTextAll", &all) && all.n && all.num[0] > 0.5f;
-    PromptText best;
-    bool have = false;
-    for (int i = 0; any && i < 3 && !have; i++) {
+    std::vector<PromptText> rows;
+    for (int i = 0; any && i < 3; i++) {
         char k[48];
         sprintf_s(k, "mc_actText.visibleActText#%d", i);
         Tap v;
         if (!TapGet(k, &v) || v.n < 2 || v.num[1] < 0.5f) continue;
         sprintf_s(k, "mc_actText.setActText#%d", i);
         if (!TapGet(k, &t)) continue;
-        best = ParsePrompt(t.str, t.str2);
-        have = !best.label.empty() || !best.key.empty();
+        PromptText p = ParsePrompt(t.str, t.str2);
+        if (!p.label.empty() || !p.key.empty()) rows.push_back(p);
     }
+    bool have = !rows.empty();
     alpha = Approach(alpha, have ? 1.f : 0.f, have ? 14.f : 8.f, dt);
-    static PromptText last;
-    if (have) last = best;
+    if (have) last = rows;
     if (alpha < 0.01f) return;
     float hold = 0.f;
     if (TapNum("mc_actEVENT.visibleActRepairGauge", 0, 0.f) > 0.5f) hold = TapNum("mc_actEVENT.setActRepairGauge", 0, 0.f) / 100.f;
-    float x, y;
-    if (s.hasAct) {
-        float w[3] = {s.act[0], s.act[1] + 120.f, s.act[2]};  // a little above the object's origin
-        if (Project(w, &x, &y)) {
-            // fade with distance from you (full within 3 m, faint by 15 m)
-            float dx = s.act[0] - s.pos[0], dy = s.act[1] - s.pos[1], dz = s.act[2] - s.pos[2];
-            float dist = sqrtf(dx * dx + dy * dy + dz * dz) / 100.f;
-            float fa = dist < 3.f ? 1.f : dist > 15.f ? 0.35f : 1.f - (dist - 3.f) / 12.f * 0.65f;
-            DrawPromptAt(x, y, last, alpha * fa, hold);
-            return;
+    // one card per object: Y-action rows belong to the weapon target, the rest to the ride / post / sign target
+    std::vector<PromptText> wepRows, bRows;
+    for (auto& p : last) (p.tag == "<ACT_YACT>" && s.hasWep ? wepRows : bRows).push_back(p);
+    auto place = [&](const float* at, bool has, const std::vector<PromptText>& rows, const Slot* gets, float fy) {
+        if (rows.empty()) return;
+        float x, y;
+        if (has) {
+            float w[3] = {at[0], at[1] + 120.f, at[2]};  // a little above the object's origin
+            if (Project(w, &x, &y)) {
+                // fade with distance from you (full within 3 m, faint by 15 m)
+                float dx = at[0] - s.pos[0], dy = at[1] - s.pos[1], dz = at[2] - s.pos[2];
+                float dist = sqrtf(dx * dx + dy * dy + dz * dz) / 100.f;
+                float fa = dist < 3.f ? 1.f : dist > 15.f ? 0.35f : 1.f - (dist - 3.f) / 12.f * 0.65f;
+                DrawCard(x, y, rows, alpha * fa, hold, gets);
+                return;
+            }
         }
-    }
-    // fallback: small, just under-right of the reticle (never over the subtitles)
-    DrawPromptAt(F.W * 0.5f + Px(120), F.H * 0.5f + Px(60), last, alpha, hold);
+        // fallback: small, beside the reticle (never over the subtitles)
+        DrawCard(F.W * 0.5f + Px(70), F.H * 0.5f + fy, rows, alpha, hold, gets);
+    };
+    place(s.actWep, s.hasWep, wepRows, &s.right[2], Px(110));
+    place(s.hasB ? s.actB : s.act, s.hasB || s.hasAct, bRows, nullptr, Px(190));
 }
-
 // data posts (mc_Data, "other" movie): one row of small squares top centre while LP2 shows them; state 1 = yours,
 // 2 = enemy / neutral pending (LP2's colours: 1 blue, 2 red, else grey)
 void DrawDataPosts() {

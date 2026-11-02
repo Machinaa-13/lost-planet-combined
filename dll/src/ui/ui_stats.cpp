@@ -276,9 +276,13 @@ void StatsTick(bool paused) {
     std::lock_guard<std::mutex> l(g_lock);
     LoadLifetime();
     LoadChallenges();
+    static ULONGLONG lastGameplay;
+    if (gameplay) lastGameplay = GetTickCount64();
     if (scene && !strcmp(scene, "aCampaignResult")) {  // LP2 chapter end (results flow)
         static std::string endedKey;
-        if (!g_key.empty() && endedKey != g_key) {
+        // only straight out of gameplay (Warp / menu paths that pass a results scene don't count)
+        if (!g_key.empty() && endedKey != g_key && GetTickCount64() - lastGameplay < 15000) {
+            Log("stats: chapter %s finished (results screen, %.0f s, %d deaths)", g_key.c_str(), g_ch.seconds, g_ch.deaths);
             endedKey = g_key;
             for (auto& c : g_chal) {
                 if (c.doneNow) continue;

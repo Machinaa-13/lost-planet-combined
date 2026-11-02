@@ -22,7 +22,7 @@ enum class Screen { Main, Campaign, Settings };
 Screen g_screen = Screen::Main;
 float g_screenT;        // 0 -> 1 after a screen switch (slide + fade)
 float g_appear;         // whole UI fade-in
-int g_mainSel, g_campSel = 5, g_setSel;  // Relay: START is row 5 now
+int g_mainSel, g_campSel = 6, g_setSel;  // Relay: START is row 5 now; Tailor 2026-11-02: row 6 (+ LOADOUT)
 float g_barY = -1.f;
 bool g_quitAsk;
 int g_quitSel = 1;
@@ -489,20 +489,21 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
         g_char = c == "Own" ? 2 : c == "Story" ? 1 : 0;
     }
     StageEntry* st = CurStage();
-    const int rows = 6, kStart = 5;  // Relay 2026-11-02: + CHARACTER, MODIFIERS
+    const int rows = 7, kStart = 6;  // Relay 2026-11-02: + CHARACTER, MODIFIERS; Tailor 2026-11-02: + LOADOUT
     if (nav & NavUp) g_campSel = (g_campSel + rows - 1) % rows;
     if (nav & NavDown) g_campSel = (g_campSel + 1) % rows;
     int delta = (nav & NavLeft) ? -1 : (nav & NavRight) ? 1 : 0;
     bool accept = (nav & NavAccept) != 0;
     float y0 = L.H * 0.30f, w = L.panelW;
-    char val[5][160];
+    char val[6][160];
     sprintf_s(val[0], "%s", g_game == 1 ? "LOST PLANET" : "LOST PLANET 2");
     sprintf_s(val[1], "%s", st ? st->label.c_str() : "(none)");
     sprintf_s(val[2], "%s", kDiff[g_diff]);
     sprintf_s(val[3], "%s", kChar[g_char]);
     int changed = RulesChanged();
     if (changed) sprintf_s(val[4], "%d changed", changed); else sprintf_s(val[4], "Default");
-    const char* labels[] = {"GAME", "STAGE", "DIFFICULTY", "CHARACTER", "MODIFIERS", "START"};
+    sprintf_s(val[5], "%s", IniInt(L"UI", L"NewCustom", 0) ? "Soldier, weapons, emotes" : "Coming soon");  // Tailor 2026-11-02
+    const char* labels[] = {"GAME", "STAGE", "DIFFICULTY", "CHARACTER", "MODIFIERS", "LOADOUT", "START"};
     float rowY[rows];
     for (int i = 0; i < rows; i++) rowY[i] = y0 + i * L.rowH + (i == kStart ? L.rowH * 0.4f : 0.f);
     std::string cannot;
@@ -557,6 +558,9 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
             g_modOpen = true;
             g_modSel = 0;
             InputReset();
+        } else if (g_campSel == 5 && accept && !delta) {  // Tailor 2026-11-02: our loadout screen; Back returns here
+            if (IniInt(L"UI", L"NewCustom", 0)) { CustomOpen(); return; }
+            Toast("Loadout & customization is coming soon.");
         }
     } else if (accept && g_campSel == kStart) {
         std::string why;

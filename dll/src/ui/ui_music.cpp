@@ -23,6 +23,8 @@
 #include <cstring>
 #include <random>
 
+using namespace ui;
+
 namespace {
 
 // ---------------------------------------------------------------- game side
@@ -82,9 +84,11 @@ BYTE* LoadStrq(const char* path) {
     __try {
         BYTE* sr = *kPlanetResource;
         if (!sr) return nullptr;
-        GetResource_t f = (GetResource_t)(*(void***)sr)[11];  // sResource::getResource (0x0049FE10)
-        return f(sr, nullptr, kStrqDti, path, 1);              // 1 = load from file (nativePC\<path>.stq)
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+        // sResource::getResource itself, not sPlanetResource's slot 11: that one adds 0x80 (archives only), which
+        // makes a loose file a miss (seen: "flags 0x81"). 1 = load from file (nativePC\<path>.stq) now.
+        GetResource_t f = (GetResource_t)0x0049FE10;
+        return f(sr, nullptr, kStrqDti, path, 1);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("music: getResource fault %08X", GetExceptionCode()); return nullptr; }
 }
 
 void Request(BYTE* res, int req) {
@@ -93,7 +97,7 @@ void Request(BYTE* res, int req) {
 }
 
 // ---------------------------------------------------------------- pool
-struct Track { std::string key, name; int game = 2; bool menu = false; float play = 90.f, len = 90.f; bool bad = false; };
+struct Track { std::string key, name; int game = 2; bool menu = false; float play = 90.f, len = 90.f; bool bad = false; int fails = 0; };
 std::vector<Track> g_tracks;
 std::vector<int> g_pool, g_bag;
 std::string g_mode = "random";
@@ -200,9 +204,13 @@ bool Start(int idx, int req) {
     std::string path = "lpc\\menu\\music\\" + t.key;
     BYTE* res = LoadStrq(path.c_str());
     if (!res) {
-        Log("music: can't load %s.stq: track left out", path.c_str());
-        t.bad = true;
-        BuildPool();
+        if (++t.fails >= 2) {
+            Log("music: can't load %s.stq (twice): track left out", path.c_str());
+            t.bad = true;
+            BuildPool();
+        } else {
+            Log("music: can't load %s.stq", path.c_str());
+        }
         return false;
     }
     Request(res, req);
@@ -258,12 +266,44 @@ void __fastcall hkStreamRequest(BYTE* snd, void* edx, BYTE* res, int req, int ow
     oStreamRequest(snd, edx, res, req, owner, a, b);
 }
 
+// sPlanet2Sound "fade every stream voice" step: void __thiscall (sPlanet2Sound*, float level 0..1), ret 4. Run by
+// the title scene's start (aTitle::vfunc_06 via 0x00832CE0: also when the profile load returns to aTitle) and by
+// the area loader, then every frame of its fade timer (+0x42ACC, 0x00833D80). While our menu music is up it would
+// cut our track when the profile finishes loading, and coming back from a level it would cut ours while fading the
+// level's music out. So while our track plays it is protected the game's own way: the function spares the voices of
+// up to 5 "kept" stream requests (+0x41B54 + 4*i, i = 0..4) whose bit i is set in the mask at +0x42AD4. For the call
+// we put ours into a free kept slot with its bit set, then restore slot and mask; every other voice fades as before.
+// (A mask of 0 would take the "stop everything" branch; with our bit set it walks the voices instead: same result
+// for the others.) A level start stops ours first (g_curRes = null), so area loads fade everything as before.
+using FadeAll_t = void(__fastcall*)(BYTE* self, void* edx, float level);
+FadeAll_t oFadeAll;
+constexpr uintptr_t kFadeAll = 0x00832830;
+constexpr uint32_t kKept = 0x41B54, kKeptMask = 0x42AD4;
+BYTE* volatile g_curRes;  // the track we play now (game thread writes; the sound update reads)
+void __fastcall hkFadeAll(BYTE* self, void* edx, float level) {
+    BYTE* ours = g_curRes;
+    int slot = -1;
+    if (ours && self)
+        for (int i = 4; i >= 0 && slot < 0; i--)
+            if (*(BYTE**)(self + kKept + 4 * i) == nullptr) slot = i;
+    if (slot < 0) { oFadeAll(self, edx, level); return; }
+    uint32_t& mask = *(uint32_t*)(self + kKeptMask);
+    BYTE*& kept = *(BYTE**)(self + kKept + 4 * slot);
+    uint32_t oldMask = mask;
+    kept = ours;
+    mask = oldMask | (1u << slot);
+    oFadeAll(self, edx, level);
+    kept = nullptr;
+    mask = oldMask;
+    static int logged;
+    if (logged++ < 5) Log("music: our track kept through LP2's fade-all-streams (level %.2f, kept slot %d)", level, slot);
+}
+
 bool g_installed;
 
 }  // namespace
 
-namespace ui {
-
+// ---------------------------------------------------------------- entry points (ui.h)
 void MusicInstall() {
     g_rng.seed((unsigned)(Now() * 1000003.0));
     LoadTracks();
@@ -272,10 +312,18 @@ void MusicInstall() {
     if (g_tracks.empty()) return;
     g_installed = HookCode((void*)kStreamRequest, (void*)hkStreamRequest, (void**)&oStreamRequest,
                            "sSound stream request 0x005778F0 (menu music)");
+    if (g_installed)
+        HookCode((void*)kFadeAll, (void*)hkFadeAll, (void**)&oFadeAll, "sPlanet2Sound fade-all-streams 0x00832830 (menu music)");
 }
 
+static void Tick();
 void MusicGameThread() {
     if (!g_installed) return;
+    Tick();
+    g_curRes = g_cur.res;
+}
+
+static void Tick() {
     double now = Now();
     for (size_t i = 0; i < g_fading.size();)  // our reference on faded-out tracks
         if (now >= g_fading[i].until) { mtRelease(g_fading[i].res); g_fading.erase(g_fading.begin() + i); }
@@ -294,7 +342,12 @@ void MusicGameThread() {
         if (now - lastCheck > 1.0) { lastCheck = now; if (menu) LogVoices(); }
         return;
     }
-    if (!g_cur.res) { StartNext(4); lastCheck = now; return; }
+    static double retryAt;
+    if (!g_cur.res) {
+        if (now >= retryAt && !StartNext(4)) retryAt = now + 3.0;  // nothing loaded: try again in a few seconds
+        lastCheck = now;
+        return;
+    }
     const Track& t = g_tracks[g_cur.idx];
     double el = now - g_cur.start;
     bool switchNow = !InPool(g_cur.idx);  // the setting changed under it
@@ -320,5 +373,3 @@ void MusicGameThread() {
         }
     }
 }
-
-}  // namespace ui
