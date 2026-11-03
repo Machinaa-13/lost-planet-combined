@@ -144,7 +144,9 @@ struct Subtitle { std::string text; int speaker = -1; float seconds = 0; std::st
 std::mutex g_lock;
 bool g_on, g_inited;
 bool g_autoRespawnTp = true;     // [LP1Test] MissionRespawnAtCheckpoint
-std::string g_brokenBosses = ",uak40,";  // [LP1Test] MissionBrokenBosses: boss classes that crash LP2 when woken
+std::string g_brokenBosses = ",uak40,";  // [LP1Test] MissionBrokenBosses: boss classes replaced by a stand-in.
+    // uAk40 stays on the list by default: with lp1_guards.cpp the real boss wakes and fights (MissionBrokenBosses= empty),
+    // but its uOm862e link objects still crash Havok's removeBody when they go (boss death / area exit), 2026-11-02.
 std::string g_standIn = "uAk09";
 // Battle Gauge (LP2's shared team respawn pool, "B-GAUGE"): a host rule, [Rules] BattleGauge=0/1 (lobby UI later).
 // LP1 stages default to 0 = LP1 style: deaths cost nothing and never fail the mission (we hold the gauge); 1 = LP2's.
@@ -643,7 +645,14 @@ void WatchBosses(double now) {
         else if (Broken(b.cls)) continue;   // stand-in failed: nothing to watch (door 'mission clear')
         else EachUnit([&](u8* u, int) {
             DWORD t = 0;
-            if (Rd(u + 0x1C, &t) && (t & 0xFFFFFF00) == b.id && UnitGroup(u) == b.group && Alive(u)) { alive++; if (!liveUnit) liveUnit = u; }
+            if (Rd(u + 0x1C, &t) && (t & 0xFFFFFF00) == b.id && UnitGroup(u) == b.group && Alive(u)) {
+                // LP2's uAk40 at life 0 drops from the ceiling and lies there with its state still "alive" (its LP1
+                // death sequence isn't in LP2): life <= 0 counts as down
+                float life = 1.f;
+                if (SafeLife(u, &life) && life <= 0.f) return;
+                alive++;
+                if (!liveUnit) liveUnit = u;
+            }
         });
         if (liveUnit && nb < 4) { strncpy_s(g_bossName[nb], b.cls.c_str(), _TRUNCATE); g_bossUnit[nb++] = liveUnit; }  // Vista
         if (alive && !b.seenAlive) Event("boss %s (group %d): %d alive", b.cls.c_str(), b.group, alive);
@@ -752,7 +761,9 @@ void EnterClear(double now) {
 }  // namespace
 
 // ================================================================ API
+void Lp1GuardsInstall();   // lp1_guards.cpp
 void Lp1MissionInstall() {
+    Lp1GuardsInstall();    // Havok body guard for LP1 classes (uAk40)
     std::lock_guard<std::mutex> l(g_lock);
     InitOnce();
     Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);
@@ -968,6 +979,21 @@ Json Lp1MissionJson(const std::string& what) {
                 e["stand_in_pos"] = pj;
             }
             if (!b.down && SafeLife(b.standIn, &life)) e["stand_in_life"] = (double)life;
+        } else if (!b.down) {   // the real boss: position, life, state of the first live unit
+            u8* bu = nullptr;
+            EachUnit([&](u8* u, int) { DWORD t = 0; if (!bu && Rd(u + 0x1C, &t) && (t & 0xFFFFFF00) == b.id && UnitGroup(u) == b.group && Alive(u)) bu = u; });
+            if (bu) {
+                float p[3] = {}, life = -1.f, lmax = 0.f;
+                DWORD fl = 0;
+                Rd(bu + 0x30, &p[0]); Rd(bu + 0x34, &p[1]); Rd(bu + 0x38, &p[2]); Rd(bu + 4, &fl); Rd(bu + 0x18D4, &lmax);
+                Json pj = Json::Array();
+                for (int i = 0; i < 3; i++) pj.push(Json((double)p[i]));
+                e["pos"] = pj;
+                if (SafeLife(bu, &life)) e["life"] = (double)life;
+                e["life_max"] = (double)lmax;
+                char hb[16]; _snprintf_s(hb, _TRUNCATE, "0x%X", fl & 0xFF); e["state"] = hb;
+                char pb[16]; _snprintf_s(pb, _TRUNCATE, "%p", bu); e["unit"] = pb;
+            }
         }
         bs.push(e);
     }
