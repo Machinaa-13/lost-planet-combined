@@ -386,7 +386,71 @@ def main():
                  "# [LP1Test] Mission=1. LP2's sAreaSet gets an inert layout; the DLL mission runtime wakes / deletes\n"
                  "# the ObjSet groups itself with LP1's rules (lpc\\%s\\mission.json).\n"
                  "rAreaSetLayout\tlpc\\%s\\AreaSet_lp1\tlpc\\%s\\mission\\AreaSet_none\n") % (s, s, s)
+        walls = solid_walls(s, a.out)
+        keys = collision_keys(s, a.out)
+        for name, n in walls:
+            key = keys.get(name.lower(), "lpc\\scr\\stage1\\%s\\%s" % (s, name))
+            table += ("# LP1 0x80080000 walls (%d faces) made solid for players (see solid_walls)\n"
+                      "rCollision\t%s\tlpc\\%s\\mission\\%s\n") % (n, key, s, name)
+        if walls:
+            print("   solid walls:", walls)
         write(os.path.join(a.out, "redirect_mission_%s.txt" % s), table.encode("utf-8"))
+
+
+# LP1 walk collision (ataris*) carries "special" wall faces with attribute 0x80080000 (236 in s104, in 20 stages). The
+# SBC converter (lp1_sbc.map_attr) keeps them as LP2 0x40080000, which LP2's player does NOT collide with, so they let
+# you walk through places LP1 closes off: s104's snow drift at (-6700, -17900, 1800) sits on such a wall (10 faces from
+# (-6335, 1023) to (-7008, 2794), 12 m tall) and Chris walked through it (2026-11-02). In mission mode we load a copy
+# of the walk collision where these faces get LP2's plain walk attribute (solid for everyone). New files only:
+# lpc\<stage>\mission\<ataris name>.sbc, redirected by redirect_mission_<stage>.txt in front of the stage's tables.
+SOLID_ATTRS = {0x80080000}
+
+
+def collision_keys(stage, out_root):
+    """basename (lower) -> the LP2 path the stage's own tables redirect rCollision from (s151 uses s131's files)."""
+    keys = {}
+    for line in open(os.path.join(out_root, "stages.txt"), encoding="utf-8", errors="replace"):
+        col = line.rstrip("\r\n").split("\t")
+        if len(col) < 2 or "(" + stage + ")" not in col[0]:
+            continue
+        for t in col[1].split(";"):
+            p = os.path.join(os.path.dirname(out_root), t.strip())
+            if not os.path.exists(p):
+                continue
+            for l in open(p, encoding="utf-8", errors="replace"):
+                c = l.rstrip("\r\n").split("\t")
+                if len(c) >= 3 and c[0] == "rCollision":
+                    keys.setdefault(c[1].split(B)[-1].lower(), c[1])
+    return keys
+
+
+def solid_walls(stage, out_root):
+    import lp1_sbc
+    a1 = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    done = []
+    orig = lp1_sbc.map_attr
+    def patched(attr, kind):
+        return lp1_sbc.LP2_PLAIN[kind] if attr in SOLID_ATTRS else orig(attr, kind)
+    for e in a1.entries:
+        name = e.name.split(B)[-1]
+        if e.type != mtlib.lp1_type_id("rCollision") or not name.lower().startswith("atari"):
+            continue
+        import lp1_geo
+        n = sum(1 for f in lp1_geo.Lp1Collision(e.data).faces if f[3] in SOLID_ATTRS)
+        if not n:
+            continue
+        lp1_sbc.map_attr = patched
+        try:
+            sbc, info = lp1_sbc.from_lp1(e.data, "atari")
+        finally:
+            lp1_sbc.map_attr = orig
+        data = sbc.write(keep_garbage=False)
+        probs = lp1_sbc.verify(lp1_sbc.Sbc.read(data))
+        if probs:
+            raise ValueError("%s %s: SBC check: %s" % (stage, name, probs[:3]))
+        write(os.path.join(out_root, stage, "mission", name + ".sbc"), data)
+        done.append((name, n))
+    return done
 
 
 if __name__ == "__main__":
