@@ -55,6 +55,8 @@ bool Lp1TablesLoaded();       // lp1_redirect.cpp: an LP1 redirect table is load
 bool Lp1SetTable(const std::string& tables);  // Warp: switch the LP1 tables at runtime ("lpc\a.txt;..." or "" = none)
 std::string Lp1CurrentTable();                // Warp: the tables now loaded (Redirect format)
 void Lp1WeatherFrame();  // lp1_weather.cpp (Horizon): LP1 per-zone weather on/off, game thread (dev\warp.cpp hkAreaMove)
+void Lp1SceneryFrame();  // lp1_scenery.cpp (Horizon): LP1 scripted scenery (Draw flag by mission flag / position), game thread
+void Lp1SceneryMissionWords(const unsigned* words, int n);  // lp1_scenery.cpp: src\lp1\mission.cpp hands over its 16 mission words
 bool RedirectAlways(const char* cls, const char* path);  // lp1_redirect.cpp: [Redirect] Always has a line for this resource
 unsigned AreaExitCount();                     // dev\warp.cpp: campaign areas exited so far (aAreaEpisodeBase::vfunc_08)
 void LogGameState();  // called a few seconds after start from a worker thread
@@ -75,8 +77,6 @@ float PartyEngageGet();           // [Coop] PartnerEngageRange multiplier (party
 bool PartyEngageSet(float m);     // 0.25..5, applied to the partners on the next frame
 void SwapMoveFrame(void* ctrlCamera);  // feel\swapmove.cpp: keep momentum through weapon swaps (camera update)
 void SprintFrame(void* ctrlCamera);    // feel\sprint.cpp: sprint input and state (camera update; Stride 2026-11-02)
-void SprintCamBefore(void* ctrlCamera);  // feel\sprint.cpp: takes our sprint camera lift off before the game's update
-void SprintCamAfter(void* ctrlCamera);   // feel\sprint.cpp: camera a little higher while sprinting (after the update)
 const char* CurrentScene();       // intro.cpp: class name of the current scene
 const char* CurrentArea();        // intro.cpp: same, but aEvent cutscenes keep the scene they play in
 struct IDXGISwapChain;

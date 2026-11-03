@@ -811,6 +811,7 @@ void Lp1MissionFrame() {
     unsigned exits = AreaExitCount();
     if (stage != g_stageName || exits != g_loadExits) OnStageLoaded(stage, exits, now);
     if (!g_loaded) return;
+    Lp1SceneryMissionWords(g_flags.mission, 16);  // Horizon 2026-11-02: LP1 scripted scenery reads the mission words (src\lp1_scenery.cpp)
     float p[3];
     if (!MePos(me, p)) return;
 

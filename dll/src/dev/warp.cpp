@@ -706,6 +706,7 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     DoorSafePoint();  // dev door: queued changes are applied here, one per frame, before the area update
     Lp1MissionFrame();  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission.cpp), [LP1Test] Mission=1
     Lp1WeatherFrame();  // Horizon 2026-11-02: LP1 per-zone weather (src\lp1_weather.cpp), [LP1Test] Weather=1
+    Lp1SceneryFrame();  // Horizon 2026-11-02: LP1 scripted scenery (src\lp1_scenery.cpp), [LP1Test] SceneryRules=1
     CustomGameThread();  // Tailor 2026-11-02: loadout screen commits + LP2 save request (ui\ui_custom.cpp)
     IngameGameThread();  // Atrium 2026-11-02: in-game pause menu: pause/unpause, restarts, quit, stats (ui\ui_ingame.cpp)
     MusicGameThread();   // Chorus 2026-11-02: menu music (ui\ui_music.cpp)

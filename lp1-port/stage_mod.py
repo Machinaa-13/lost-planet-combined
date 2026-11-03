@@ -694,6 +694,44 @@ def alpha_am_tex(lp2_tex):
 
 ALT_STATE_SUFFIXES = ("_koware",)
 
+# Horizon (2026-11-02): LP1's scripted scenery switches (per-stage cScr update code, Forge's list in
+# notes\lp1-missions.md; decompiled in LP1's exe). LP1 sets / clears unit flag 0x800 (= Draw: LP2 cUnit Draw setter
+# 0x00460360 does the same) on its script-list rows. Cases are tried in order, the first that matches applies:
+#   ("flag", k, mask, {model: draw})   mission word [k] & mask != 0   (LP1 +0x10414 + 4k; Forge's g_flags.mission[k])
+#   ("x>", v, {..}) / ("y>", v, {..})   the player's position (LP1: the controlled unit's +0x30 / +0x34)
+#   ("else", {..})
+# Written as lpc\<stage>\scr_rules.txt for work\dll\src\lp1_scenery.cpp.
+SCR_RULES = {
+    # cScr104 0x009C4C70: bit clear (the start) -> row 0 tenzyou drawn, row 1 tenzyou_koware hidden; set -> swapped
+    "s104": [("flag", 5, 0x80000000, {"tenzyou": 0, "tenzyou_koware": 1}),
+             ("else", {"tenzyou": 1, "tenzyou_koware": 0})],
+    # cScr204 0x009C5C50: x > -21130 -> row 1 on, rows 2 and 4 off; else y > 7300 -> row 1 off, 2 and 4 on;
+    # else rows 1 and 2 on, row 4 off (thresholds [0x00C23664] / [0x00C23660])
+    "s204": [("x>", -21130.0, {"s204_1": 1, "s204_2": 0, "s204sky_2": 0}),
+             ("y>", 7300.0, {"s204_1": 0, "s204_2": 1, "s204sky_2": 1}),
+             ("else", {"s204_1": 1, "s204_2": 1, "s204sky_2": 0})],
+}
+
+
+def write_scr_rules(path, stage, model_paths):
+    """lpc\\<stage>\\scr_rules.txt: 'case <cond> | <model path>=<0|1> ...' lines (cond: 'flag K MASK', 'x> V',
+    'y> V', 'else'), model names resolved to our converted paths. Returns the number of cases (0 = no file)."""
+    rules = SCR_RULES.get(stage.lower())
+    if not rules:
+        if os.path.exists(path):
+            os.remove(path)
+        return 0
+    byname = {p.split("\\")[-1].lower(): p for p in model_paths}
+    lines = ["# LP1 %s scripted scenery (stage_mod.SCR_RULES): first matching case sets each model's Draw flag" % stage]
+    for case in rules:
+        kind, sets = case[0], case[-1]
+        cond = {"flag": lambda c: "flag %d 0x%08X" % (c[1], c[2]), "x>": lambda c: "x> %.1f" % c[1],
+                "y>": lambda c: "y> %.1f" % c[1], "else": lambda c: "else"}[kind](case)
+        parts = ["%s=%d" % (byname[m.lower()], v) for m, v in sets.items() if m.lower() in byname]
+        lines.append("case %s | %s" % (cond, " ".join(parts)))
+    write(path, ("\r\n".join(lines) + "\r\n").encode())
+    return len(rules)
+
 
 def convert_textures(arc1, root, man):
     """Every LP1 texture of the stage -> lpc\\<path>.tex (lp1_tex.convert; the same files build_stage.py writes)."""
@@ -905,9 +943,12 @@ def main():
     wanted = [n for n in static + ([sky] if sky else []) + anim if n.lower() in by_name]
     # job 06 (s104's hanging beams): LP1 lists the broken version of a model next to the intact one (tenzyou /
     # tenzyou_koware, the warehouse roof) and swaps them on a mission event we don't run; the start state is intact
+    # Horizon (2026-11-02): models a scenery rule switches (SCR_RULES) are always kept; the DLL shows the right one
+    ruled = {m.lower() for case in SCR_RULES.get(a.stage.lower(), []) for m in case[-1]}
     if not a.keep_alt_states:
         alt = [n for n in wanted if n.lower().endswith(ALT_STATE_SUFFIXES)
-               and any(n.lower() == o.lower() + sfx for o in wanted for sfx in ALT_STATE_SUFFIXES)]
+               and any(n.lower() == o.lower() + sfx for o in wanted for sfx in ALT_STATE_SUFFIXES)
+               and n.split("\\")[-1].lower() not in ruled]
         wanted = [n for n in wanted if n not in alt]
         man["alternate_states_left_out"] = alt
     man["lp1_scenery"] = dict(static=static, sky=sky, animated_placed_static=anim,
@@ -1165,6 +1206,7 @@ def main():
     write(os.path.join(a.out, "redirect_visible_min%s.txt" % sfx), ("\r\n".join(mini) + "\r\n").encode())
     man["redirects"] = {"redirect_visible%s.txt" % sfx: len([l for l in full if not l.startswith("#")]),
                         "redirect_visible_min%s.txt" % sfx: len([l for l in mini if not l.startswith("#")])}
+    man["scr_rules"] = write_scr_rules(os.path.join(a.out, a.stage, "scr_rules.txt"), a.stage, model_paths)
     write(os.path.join(a.out, a.stage, "manifest_mod.json"), json.dumps(man, indent=1).encode())
     print("textures converted", man["textures_converted"], "| missing", missing)
     print("scheduler", man["scheduler"]["check"])
