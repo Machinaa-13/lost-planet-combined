@@ -265,7 +265,10 @@ void ReportFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     { std::lock_guard<std::mutex> l(g_lock); r = g_rep; }
     g_t += dt;
     float a = fminf(1.f, g_t * 4.f);
-    unsigned nav = g_t < 0.4f ? 0u : in.nav;
+    // lead 2026-11-02: an LP1 clear opens the report in the middle of the fight (Space = jump and the mouse button =
+    // fire are also accept here): no input for its first 1.5 s, so a press meant for the game can't pick NEXT LEVEL
+    bool armed = g_t >= (g_lp1 ? 1.5f : 0.4f);
+    unsigned nav = armed ? in.nav : 0u;
     dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, (int)(205 * a)));  // LP2's results soldier stays faint
     float center = H * 16.f / 9.f, band = W > center + 2.f ? (W - center) * 0.5f : 0.f;
     bool wide = band >= H * 0.62f;
@@ -378,7 +381,7 @@ void ReportFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         ImVec2 b0(x0, by), b1(x0 + bw, by + bh);
         bool hov = !busy && Inside(in, b0, b1);
         if (hov && in.mouseMoved) g_sel = i;
-        if (hov && in.click) { g_sel = i; accept = true; }
+        if (hov && in.click && armed) { g_sel = i; accept = true; }  // lead 2026-11-02: armed
         bool sel = g_sel == i;
         dl->AddRectFilled(b0, b1, Alpha(sel ? IM_COL32(255, 122, 26, 75) : IM_COL32(14, 20, 28, 220), a));
         dl->AddRect(b0, b1, Alpha(sel ? col::Orange : col::SteelEdge, a));

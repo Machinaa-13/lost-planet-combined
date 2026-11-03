@@ -144,6 +144,7 @@ struct Subtitle { std::string text; int speaker = -1; float seconds = 0; std::st
 std::recursive_mutex g_lock;   // recursive: stage hooks (Lp1StageHook) call the API from inside Lp1MissionFrame
 bool g_on, g_inited;
 bool g_autoRespawnTp = true;     // [LP1Test] MissionRespawnAtCheckpoint
+float g_respawnDelay = 0.15f;    // [LP1Test] MissionRespawnDelayMs (lead 2026-11-02): LP2 respawn -> checkpoint move
 std::string g_brokenBosses = ",uak40,";  // [LP1Test] MissionBrokenBosses: boss classes replaced by a stand-in.
     // uAk40 stays on the list by default: with lp1_guards.cpp the real boss wakes and fights (MissionBrokenBosses= empty),
     // but its uOm862e link objects still crash Havok's removeBody when they go (boss death / area exit), 2026-11-02.
@@ -226,6 +227,7 @@ void InitOnce() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"Mission", 1, ini.c_str()) != 0;
     g_autoRespawnTp = GetPrivateProfileIntW(L"LP1Test", L"MissionRespawnAtCheckpoint", 1, ini.c_str()) != 0;
+    g_respawnDelay = GetPrivateProfileIntW(L"LP1Test", L"MissionRespawnDelayMs", 150, ini.c_str()) / 1000.f;
     wchar_t w[256] = {};
     GetPrivateProfileStringW(L"LP1Test", L"MissionBrokenBosses", L"uAk40", w, 256, ini.c_str());
     char a[256] = {};
@@ -678,6 +680,33 @@ void WatchBosses(double now) {
     g_bossCount = nb;
 }
 
+// ---------------------------------------------------------------- data posts (lead 2026-11-02)
+// LP1: capturing a data post sets mission [5] 0x10 (KIND 13 NO 27) in single player and requests radio bit 0 (mission
+// [8] 0x80000000), which Mission 1's radio list answers with message 42 ("You've activated the data post..."). LP2's
+// posts: sGameManager +0x52A0 mpDatapost[16], +0x52E0 count; uOm7100 +0x20AC owning group (-1 neutral; in the
+// campaign any group >= 0 is the players' side), category byte +0x1F = 6 (as Vista's HUD reads them, ui_hud.cpp).
+std::map<u8*, int> g_postGroup;   // post -> owning group last frame (filled at the first look after a stage load)
+bool g_postsSeen;
+void WatchPosts() {
+    u8* gm = Ptr(kGameManager);
+    int cnt = 0;
+    if (!gm || !Rd(gm + 0x52E0, &cnt)) return;
+    for (int i = 0; i < cnt && i < 16; i++) {
+        u8* u = nullptr; u8 cat = 0; int grp = -1;
+        if (!Rd(gm + 0x52A0 + 4 * i, &u) || !u || !Rd(u + 0x1F, &cat) || cat != 6 || !Rd(u + 0x20AC, &grp)) continue;
+        auto it = g_postGroup.find(u);
+        int was = it == g_postGroup.end() ? (g_postsSeen ? -1 : grp) : it->second;
+        g_postGroup[u] = grp;
+        if (grp >= 0 && was < 0) {
+            g_flags.mission[5] |= Bit(27);
+            unsigned& w = g_flags.mission[8];
+            if (!(w & Bit(0))) { w |= Bit(0); Event("data post %d captured: mission [5] 0x10, radio request bit 0", i + 1); }
+            else Event("data post %d captured: mission [5] 0x10", i + 1);
+        }
+    }
+    g_postsSeen = true;
+}
+
 // ---------------------------------------------------------------- stage load
 void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
     // the same stage loaded again without our jump: LP2's own retry (Battle Gauge on: gauge 0 -> mission failed ->
@@ -729,6 +758,8 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
     g_spawned.clear();
     g_deleted.clear();
     g_rearm.clear();
+    g_postGroup.clear();   // lead 2026-11-02: data posts (WatchPosts)
+    g_postsSeen = false;
     g_spawned.insert(0);   // LP2 wakes group 0 when the ObjSet loads (0x008798F0); LP1's start groups = group 0
     g_dead = false;
     g_lastMe = nullptr;
@@ -751,10 +782,20 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
     EachHook(stage, [&](const Lp1StageHook* h) { if (h->onLoad) h->onLoad(stage.c_str()); });
 }
 
+// lead 2026-11-02: with our menus' Action Report on ([UI] NewMenus, NewPause, ActionReport; ui_report.cpp opens it on
+// the status "cleared"), the report takes the clear: our own panel (and its Enter = next mission) never shows
+bool ReportTakesClear() {
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    return GetPrivateProfileIntW(L"UI", L"NewMenus", 1, ini.c_str()) && GetPrivateProfileIntW(L"UI", L"NewPause", 1, ini.c_str()) &&
+           GetPrivateProfileIntW(L"UI", L"ActionReport", 1, ini.c_str());
+}
+
 void EnterClear(double now) {
     g_cleared = true;
     g_clearedAt = now;
-    if (g_st.lastOfMission) {
+    if (g_st.lastOfMission && ReportTakesClear()) {
+        Event("MISSION %d COMPLETE (%s): the Action Report takes it", g_st.mission, g_st.missionName.c_str());
+    } else if (g_st.lastOfMission) {
         char b[256];
         if (!g_st.nextStage.empty())
             _snprintf_s(b, _TRUNCATE, "MISSION %d COMPLETE|Enter: on to %s (%s)    Backspace: stay here", g_st.mission,
@@ -848,9 +889,9 @@ void Lp1MissionFrame() {
                     memcpy(g_tpPos, g_cp.pos, 12);
                     g_tpAngle = g_cp.angle;
                     g_tpHasAngle = true;
-                    g_teleportAt = now + 2.0;
+                    g_teleportAt = now + g_respawnDelay;   // lead 2026-11-02: was 2 s at LP2's respawn point
                     g_settleTries = 0;
-                    Event("respawned (LP2) at %.0f %.0f %.0f: moving you to checkpoint %s in 2 s", p[0], p[1], p[2], g_cp.from.c_str());
+                    Event("respawned (LP2) at %.0f %.0f %.0f: moving you to checkpoint %s in %.2f s", p[0], p[1], p[2], g_cp.from.c_str(), g_respawnDelay);
                 } else Event("respawned (LP2) at %.0f %.0f %.0f", p[0], p[1], p[2]);
             }
         }
@@ -892,6 +933,7 @@ void Lp1MissionFrame() {
     CheckZones(g_st.hit, me, p, &stop);
     if (!stop) CheckZones(g_st.set, me, p, &stop);
     if (stop) return;
+    WatchPosts();   // lead 2026-11-02: data post capture -> LP1's radio request (Mission 1: message 42)
     for (auto& r : g_st.radio) if (RadioStep(r, dt)) break;
     EachHook(g_st.name, [&](const Lp1StageHook* h) { if (h->onFrame) h->onFrame(g_st.name.c_str(), now, dt); });
     WatchBosses(now);
@@ -1246,13 +1288,14 @@ bool Lp1MissionOverlayWanted() {
 
 void Lp1MissionDraw() {
     std::string text, panel;
-    bool showPanel;
+    bool showPanel, armed = false;
     {
         std::lock_guard<std::recursive_mutex> l(g_lock);
         if (!g_on) return;
         if (g_curUntil) text = g_cur.text;
         showPanel = g_panel;
         panel = g_panelText;
+        armed = Now() - g_clearedAt > 1.0;   // lead 2026-11-02: no Enter in the panel's first second
     }
     ImGuiIO& io = ImGui::GetIO();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
@@ -1289,8 +1332,11 @@ void Lp1MissionDraw() {
         dl->AddText(tf, fs, ImVec2(W * 0.5f - tsz.x * 0.5f, a.y + 22.f * scale), orange, title.c_str());
         dl->AddText(hf, hs, ImVec2(W * 0.5f - hsz.x * 0.5f, a.y + 34.f * scale + tsz.y), ice, hint.c_str());
         // keys (game window in front): Enter = next mission, Backspace = stay
+        // lead 2026-11-02: a key already held when the panel opens (or pressed in its first second) does nothing: a
+        // fresh press after that is needed, so Enter can't skip ahead by accident
         static bool enterWas, backWas;
         bool enter = Focused() && (GetAsyncKeyState(VK_RETURN) & 0x8000), back = Focused() && (GetAsyncKeyState(VK_BACK) & 0x8000);
+        if (!armed) { enter = back = true; }
         if (enter && !enterWas) { std::string why; if (!Lp1MissionNextNow(&why)) Log("lp1 mission: next mission: %s", why.c_str()); }
         if (back && !backWas) Lp1MissionClosePanel();
         enterWas = enter; backWas = back;
