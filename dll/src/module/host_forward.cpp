@@ -43,6 +43,8 @@ int DevSpeedLevel() FWD(int, 0, "DevSpeedLevel", (), ())
 void DevSetSpeedLevel(int level) FWDV("DevSetSpeedLevel", (int), (level))
 void DevTeleported(const float p[3]) FWDV("DevTeleported", (const float*), (p))
 int PartyRead(PartyMember* out, int max) FWD(int, 0, "PartyRead", (PartyMember*, int), (out, max))
+float PartyEngageGet() FWD(float, 1.f, "PartyEngageGet", (), ())                 // Squad 2026-11-02: door coop.engage
+bool PartyEngageSet(float m) FWD(bool, false, "PartyEngageSet", (float), (m))
 
 bool DevEnabled() {  // Warp's LPC.warp poll asks this every frame: answer from LPC.ini when no module runs
     {

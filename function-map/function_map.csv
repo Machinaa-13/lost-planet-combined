@@ -13664,7 +13664,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00905300,148,FUN_00905300,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x009053a0,365,FUN_009053a0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),AI,all 2 callers are AI
 0x00905510,76,FUN_00905510,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
-0x00905560,131,FUN_00905560,,DEFAULT,0,54,0,0,,,game,default (no library evidence),,
+0x00905560,131,getTarget,cThink,USER_DEFINED,0,54,0,0,,,game,default (no library evidence),,
 0x009055f0,74,FUN_009055f0,,DEFAULT,0,48,1,0,,,game,default (no library evidence),,
 0x00905640,115,FUN_00905640,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
 0x009056c0,93,FUN_009056c0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
@@ -13693,7 +13693,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00908a30,811,FUN_00908a30,,DEFAULT,0,6,4,0,,,game,default (no library evidence),,
 0x00908d60,19,vfunc_15,cThink,USER_DEFINED,0,0,1,808,Info:LPC MT DTI,,game,MT vtable cThink slot 15,AI,class cThink
 0x00908d80,2044,vfunc_16,cThink,USER_DEFINED,0,0,21,815,Info:LPC MT DTI,,game,MT vtable cThink slot 16,AI,class cThink
-0x009098a0,567,vfunc_34,cThink,USER_DEFINED,0,1,10,934,Info:LPC MT DTI,,game,MT vtable cThink slot 34,AI,class cThink
+0x009098a0,567,vfunc_34_searchTargets,cThink,USER_DEFINED,0,1,10,934,Info:LPC MT DTI,,game,MT vtable cThink slot 34,AI,class cThink
 0x00909b30,262,FUN_00909b30,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x00909c40,507,FUN_00909c40,,DEFAULT,0,14,4,0,,,game,default (no library evidence),,
 0x00909e40,3984,FUN_00909e40,,DEFAULT,0,4,10,0,,,game,default (no library evidence),,
@@ -13733,7 +13733,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0090ed70,1898,FUN_0090ed70,,DEFAULT,0,1,6,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x0090f6d0,464,FUN_0090f6d0,,DEFAULT,0,2,3,0,,,game,default (no library evidence),AI,all 2 callers are AI
 0x0090f8a0,144,FUN_0090f8a0,,DEFAULT,0,3,3,0,,,game,default (no library evidence),,
-0x0090f930,855,vfunc_33,cThink,USER_DEFINED,0,7,6,998,Info:LPC MT DTI,,game,MT vtable cThink slot 33,AI,class cThink
+0x0090f930,855,vfunc_33_applyTargetToUnit,cThink,USER_DEFINED,0,7,6,998,Info:LPC MT DTI,,game,MT vtable cThink slot 33,AI,class cThink
 0x0090fc90,278,FUN_0090fc90,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x0090fdb0,190,FUN_0090fdb0,,DEFAULT,0,4,2,0,,,game,default (no library evidence),,
 0x0090fe70,303,FUN_0090fe70,,DEFAULT,0,1,2,0,,,game,default (no library evidence),AI,all 1 callers are AI
@@ -17533,7 +17533,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009a8bd0,85,vfunc_08,uCharacter,USER_DEFINED,0,2,1,2,Info:LPC MT DTI,,game,MT vtable uCharacter slot 8,,
 0x009a8c30,62,FUN_009a8c30,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x009a8c70,239,FUN_009a8c70,,DEFAULT,0,7,4,0,,,game,default (no library evidence),,
-0x009a8d60,383,FUN_009a8d60,,DEFAULT,0,3,2,0,,,game,default (no library evidence),,
+0x009a8d60,383,findNearestOtherSide,,USER_DEFINED,0,3,2,0,,,game,default (no library evidence),,
 0x009a8ee0,405,FUN_009a8ee0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x009a9080,483,FUN_009a9080,,DEFAULT,0,3,3,0,,,game,default (no library evidence),,
 0x009a9330,67,FUN_009a9330,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
@@ -17611,15 +17611,15 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009b1860,1253,vfunc_52,uCharacter,USER_DEFINED,0,2,3,4,Info:LPC MT DTI,,game,MT vtable uCharacter slot 52,,
 0x009b1f00,1535,vfunc_09,uCharacter,USER_DEFINED,0,4,12,766,Info:LPC MT DTI,,game,MT vtable uEventModel2 slot 9,,
 0x009b25b0,882,FUN_009b25b0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
-0x009b2930,864,FUN_009b2930,,DEFAULT,0,1,6,0,,,game,default (no library evidence),,
-0x009b2ca0,1286,FUN_009b2ca0,,DEFAULT,0,2,6,0,,,game,default (no library evidence),,
+0x009b2930,864,findNearestHuman,,USER_DEFINED,0,1,6,0,,,game,default (no library evidence),,
+0x009b2ca0,1286,findNearestAkrid,,USER_DEFINED,0,2,6,0,,,game,default (no library evidence),,
 0x009b31b0,645,FUN_009b31b0,,DEFAULT,0,2,4,0,,,game,default (no library evidence),,
 0x009b3440,418,FUN_009b3440,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
 0x009b35f0,155,FUN_009b35f0,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
 0x009b3690,527,vfunc_05,uCharacter,USER_DEFINED,0,2,3,2,Info:LPC MT DTI,,game,MT vtable uCharacter slot 5,,
 0x009b38c0,179,vfunc_06,uCharacter,USER_DEFINED,0,1,6,1,Info:LPC MT DTI,,game,MT vtable uCharacter slot 6,Weapons,all 1 callers are Weapons
 0x009b3980,622,vfunc_07,uCharacter,USER_DEFINED,0,1,6,98,Info:LPC MT DTI,,game,MT vtable uCharacter slot 7,,
-0x009b3bf0,31,FUN_009b3bf0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
+0x009b3bf0,31,findNearestEnemyHuman,,USER_DEFINED,0,2,1,0,,,game,default (no library evidence),,
 0x009b3c10,42,FUN_009b3c10,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x009b3c40,34,FUN_009b3c40,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x009b3c70,40,FUN_009b3c70,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
@@ -17939,8 +17939,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009c4280,100,FUN_009c4280,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x009c42f0,311,FUN_009c42f0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x009c4430,94,FUN_009c4430,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
-0x009c4490,729,FUN_009c4490,,DEFAULT,0,1,4,0,,,game,default (no library evidence),,
-0x009c4790,378,FUN_009c4790,,DEFAULT,0,11,2,0,,,game,default (no library evidence),,
+0x009c4490,729,canSeePos,uCharacterBase,USER_DEFINED,0,1,4,0,,,game,default (no library evidence),,
+0x009c4790,378,canSee,uCharacterBase,USER_DEFINED,0,11,2,0,,,game,default (no library evidence),,
 0x009c4910,512,FUN_009c4910,,DEFAULT,0,22,4,0,,,game,default (no library evidence),,
 0x009c4b10,1222,FUN_009c4b10,,DEFAULT,0,6,4,0,,,game,default (no library evidence),,
 0x009c4fe0,504,FUN_009c4fe0,,DEFAULT,0,1,4,0,,,game,default (no library evidence),,
@@ -25762,7 +25762,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c57ad0,59,FUN_00c57ad0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Player,all 1 callers are Player
 0x00c57b10,59,FUN_00c57b10,,DEFAULT,0,2,0,0,,,game,default (no library evidence),Player,all 2 callers are Player
 0x00c57b50,194,FUN_00c57b50,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Player,all 1 callers are Player
-0x00c57c20,1647,FUN_00c57c20,,DEFAULT,0,41,9,0,,,game,default (no library evidence),,
+0x00c57c20,1647,uHuman,uHuman,USER_DEFINED,0,41,9,0,,,game,default (no library evidence),,
 0x00c582a0,6,getDTI,uHuman,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uHuman getdti,Player,class uHuman
 0x00c582b0,222,FUN_00c582b0,,DEFAULT,0,104,11,0,,,game,default (no library evidence),,
 0x00c58390,417,vfunc_41_registerMotionBanks,uHuman,USER_DEFINED,0,102,8,1,Info:LPC MT DTI,,game,MT vtable uHuman slot 41,Player,class uHuman
@@ -36797,10 +36797,10 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f59640,80,FUN_00f59640,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00f59690,27,newInstance,cCharParam::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI cCharParam new_instance,,
 0x00f596b0,3437,vfunc_03,cCharParam,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,mWeight | mAnchorReaction | mDestructionLevel | mEnemyCommuType | mShrinkPoint | mShrinkPointMax | mShrinkPointRecover | mBlownPoint | mBlownPointMax | mBlownPointRecover | mElectricPoint | mElectricPointMax | mElectricPointRecover | mIsPartsBreak | mPartsLife | mPartsLifeMax | mEnergyDecTimer | mEnergyNmlDec | mEnergyNmlDecTimerMax | mEnergyColdDec | mEnergyColdDecTimerMax | mLifeDecTimer | mLifeNmlDec | mLifeNmlDecTimerMax,game,MT vtable cCharParam slot 3,,
-0x00f5a420,568,FUN_00f5a420,,DEFAULT,0,2,5,0,,,game,default (no library evidence),,
-0x00f5a660,273,FUN_00f5a660,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
+0x00f5a420,568,inViewRange,cCharParam,USER_DEFINED,0,2,5,0,,,game,default (no library evidence),,
+0x00f5a660,273,inDetectionRange,cCharParam,USER_DEFINED,0,2,1,0,,,game,default (no library evidence),,
 0x00f5a780,187,FUN_00f5a780,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
-0x00f5a840,305,FUN_00f5a840,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
+0x00f5a840,305,canSee,cCharParam,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),,
 0x00f5a980,144,ClothSimVertex,cClothSim::ClothSimVertex,USER_DEFINED,0,1,0,0,Analysis:Found Code;Info:LPC MT DTI,,game,MT DTI cClothSim::ClothSimVertex ctor,,
 0x00f5aa10,6,getDTI,cClothSim::ClothSimVertex,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI cClothSim::ClothSimVertex getdti,,
 0x00f5aa20,31,newInstance,cClothSim::ClothSimVertex::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI cClothSim::ClothSimVertex new_instance,,

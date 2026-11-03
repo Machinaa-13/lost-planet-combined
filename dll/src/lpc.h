@@ -75,6 +75,8 @@ float PartyEngageGet();           // [Coop] PartnerEngageRange multiplier (party
 bool PartyEngageSet(float m);     // 0.25..5, applied to the partners on the next frame
 void SwapMoveFrame(void* ctrlCamera);  // feel\swapmove.cpp: keep momentum through weapon swaps (camera update)
 void SprintFrame(void* ctrlCamera);    // feel\sprint.cpp: sprint input and state (camera update; Stride 2026-11-02)
+void SprintCamBefore(void* ctrlCamera);  // feel\sprint.cpp: takes our sprint camera lift off before the game's update
+void SprintCamAfter(void* ctrlCamera);   // feel\sprint.cpp: camera a little higher while sprinting (after the update)
 const char* CurrentScene();       // intro.cpp: class name of the current scene
 const char* CurrentArea();        // intro.cpp: same, but aEvent cutscenes keep the scene they play in
 struct IDXGISwapChain;

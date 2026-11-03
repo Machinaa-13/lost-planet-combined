@@ -33789,3 +33789,16 @@ address,kind,namespace,name,confidence,evidence
 0x01851780,label,,g_AbilityDashTimeUp2,high,notes\sprint.md: f32 AbilityDashTimeUp2_DashActLoopUpNum = 300
 0x015234c4,label,,g_PlayerDashMotSpd,high,"notes\sprint.md: f32 1.2, dash loop motion speed factor for player-controlled humans"
 0x017e3d10,label,,g_radarMapTable,high,0x18/entry: area id
+0x009098a0,function,cThink,vfunc_34_searchTargets,high,"notes\party.md Engage range: per-kind searches into mTargetDist/mTargetCharCtrlID, timer mSearchTimer = rand%10+15"
+0x0090f930,function,cThink,vfunc_33_applyTargetToUnit,high,notes\party.md Engage range: writes uCharacterBase::mpTarget +0x1194 and target pos from mTargetCtrlID
+0x009b2ca0,function,,findNearestAkrid,high,notes\party.md Engage range: nearest visible Akrid (sees = 0x009C4790)
+0x009b2930,function,,findNearestHuman,high,notes\party.md Engage range: human search; 0x009B3BF0 wraps it
+0x009b3bf0,function,,findNearestEnemyHuman,medium,"notes\party.md Engage range: findNearestHuman(..., 0)"
+0x009a8d60,function,,findNearestOtherSide,medium,"notes\party.md Engage range: NP search, result at cThink+0x104"
+0x009c4790,function,uCharacterBase,canSee,high,"notes\party.md Engage range: thiscall(searcher; target, flag, mode) RET 0xC; scale x1 (x7 0x016F813C special)"
+0x009c4490,function,uCharacterBase,canSeePos,high,notes\party.md Engage range: reads mpCharParam +0x17F0 -> cCharParam::canSee
+0x00f5a840,function,cCharParam,canSee,high,"notes\party.md Engage range: mTerritory gate, then view check or detection check"
+0x00f5a420,function,cCharParam,inViewRange,high,"notes\party.md Engage range: mViewAngle +0x174 (0x1000 = all round), mViewRange +0x170, line-of-sight ray 0x0083F7A0"
+0x00f5a660,function,cCharParam,inDetectionRange,high,"notes\party.md Engage range: mDetectionRange +0x178 x scale, no ray; areas 3-5/5-5/6-11 special"
+0x00905560,function,cThink,getTarget,high,"notes\party.md Engage range: +0xB0, then +0x104, then mTargetCtrlID[i] via sGameManager CtrlPtr"
+0x00c57c20,function,uHuman,uHuman,high,"notes\party.md Engage range: ctor; cCharParam embedded at +0x2280, mpCharParam set to it, cAIParam at +0x2428"

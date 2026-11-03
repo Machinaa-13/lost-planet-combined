@@ -157,6 +157,9 @@ const Field kFields[] = {
     {"feel.sprintKey", "feel", FEEL(sprintKey), T::I32, 0, 255, true, "feel", "[Controls] SprintKey as a VK code (0xA0 LShift)"},
     {"dev.sprint", "feel", FEEL(sprintForce), T::U8, 0, 3, true, "player",
      "sprint test input: 0 off, 1 sprint input forced, 2 left stick forward (walk), 3 both (needs [Dev] Enabled)"},
+    {"feel.sprintCamHeight", "feel", FEEL(sprintCamHeight), T::F32, 0, 200, true, "feel", "[Feel] SprintCamHeight: camera lift while sprinting, cm (0 = off)"},
+    {"feel.crouchToggle", "feel", FEEL(crouchToggle), T::B8, 0, 1, true, "feel", "[Controls] CrouchToggle: 1 press = crouch on/off, 0 hold"},
+    {"dev.crouch", "feel", FEEL(crouchForce), T::U8, 0, 1, true, "player", "test input: 1 = one press of the crouch key (moving = roll, else toggle)"},
     // dev tools (dev.cpp)
     {"dev.fly", nullptr, 0, T::Fn, 0, 1, true, "player", "F5 fly on/off", GetFly, SetFly},
     {"dev.speed", nullptr, 0, T::Fn, 0, 3, true, "player", "F6 speed level 0..3 = x1/x2/x4/x8", GetSpeed, SetSpeed},

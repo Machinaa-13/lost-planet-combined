@@ -46,6 +46,8 @@ static const Sym kSyms[] = {
     {"DevSetSpeedLevel", (void*)&DevSetSpeedLevel},
     {"DevTeleported", (void*)&DevTeleported},
     {"PartyRead", (void*)&PartyRead},
+    {"PartyEngageGet", (void*)&PartyEngageGet},   // Squad 2026-11-02
+    {"PartyEngageSet", (void*)&PartyEngageSet},
     {"rb::CameraIfFresh", (void*)&CameraIfFresh},
     {"rb::Camera", (void*)&CameraAny},
     {"rb::LogCameraState", (void*)&LogCameraState},

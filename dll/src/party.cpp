@@ -10,12 +10,24 @@
 // your view and not moved in the last 5 s goes to a spot you stood on a few seconds ago (a trail of positions
 // sampled while you were on the ground, so it is walkable). Offline only: in an online session the AI belongs to
 // the host and we don't know yet which characters are remote humans.
+//
+// Engage range (LPC.ini [Coop] PartnerEngageRange=1.6, Squad 2026-11-02): partners notice enemies further away.
+// A brain's target search (cThink::vfunc_34 0x009098A0 -> per-kind searches 0x009B2CA0 Akrid / 0x009B2930 human /
+// 0x009B31B0 VS / 0x009AF120 player) keeps a candidate only if 0x009C4790 "can see" passes, and that reads the
+// searcher's own cCharParam (uCharacterBase::mpCharParam +0x17F0; embedded in uHuman at +0x2280): mViewRange +0x170
+// (with a line-of-sight ray, inside mViewAngle +0x174) or mDetectionRange +0x178 (all round, no ray), both cm.
+// We scale those two on each partner's own cCharParam (never enemies': they have their own copies), keeping the
+// game's value so 1.0 restores it. Following is untouched: the HumanBotCp plan (rThinkPlanAI) still weighs the
+// distance to you. Notes: notes\party.md "Engage range".
 #include "lpc.h"
 #include <cmath>
 
 static bool g_catchUp;
 static float g_catchUpDist = 4000.f;
-static BYTE* g_me;                           // your character, from the last camera update
+static BYTE* g_me;
+static float g_engage = 1.6f;              // [Coop] PartnerEngageRange
+static float g_iniEngage = 1.6f;           // the value LPC.ini had when we last read it
+static void EngageFrame(double t);                           // your character, from the last camera update
 
 struct Crumb { float p[3]; double t; };
 static Crumb g_trail[64];
@@ -64,6 +76,11 @@ void PartyInstall() {
     g_catchUp = GetPrivateProfileIntW(L"Coop", L"PartnerCatchUp", 1, ini.c_str()) != 0;
     g_catchUpDist = 100.f * GetPrivateProfileIntW(L"Coop", L"CatchUpDistance", 40, ini.c_str());
     Log("party: partner catch-up %s (%.0f m)", g_catchUp ? "on" : "off", g_catchUpDist / 100.f);
+    wchar_t buf[32];
+    GetPrivateProfileStringW(L"Coop", L"PartnerEngageRange", L"1.6", buf, 32, ini.c_str());
+    PartyEngageSet((float)_wtof(buf));
+    g_iniEngage = g_engage;
+    Log("party: partner engage range x%.2f", g_engage);
 }
 
 static bool Online() {
@@ -114,6 +131,7 @@ void PartyFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main thread
     __try {
         BYTE* cam = (BYTE*)ctrlCamera;
         g_me = cam ? *(BYTE**)(cam + 0x200) : nullptr;
+        if (g_me) EngageFrame(Now());
         if (!g_catchUp || !g_me || DevFly()) return;
         float* me = (float*)(g_me + 0x30);
         if (me[0] == 0.f && me[1] == 0.f && me[2] == 0.f) return;  // cutscene
@@ -151,4 +169,66 @@ void PartyFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main thread
                 before[0], before[1], before[2], p[0], p[1], p[2]);
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+// ---------------------------------------------------------------- engage range
+// Each partner's cCharParam keeps the game's own values (base) and what we last wrote (applied). If the game
+// rewrites a value (a new unit at the same address, a respawn, an FSM "Char Param Set"), the new one becomes the base.
+struct EngageSlot { BYTE* unit; BYTE* cp; int base[2]; int applied[2]; };
+static EngageSlot g_eng[16];
+static const int kEngOff[2] = {0x170, 0x178};   // mViewRange, mDetectionRange (s32, cm)
+static FILETIME g_iniTime;
+static double g_iniCheck;
+
+float PartyEngageGet() { return g_engage; }
+bool PartyEngageSet(float m) {
+    if (!(m >= 0.25f && m <= 5.f)) return false;
+    g_engage = m;
+    return true;
+}
+
+static void EngageIniPoll(double t) {  // `write ini:Coop.PartnerEngageRange` (door / menu) applies within ~1 s
+    if (t - g_iniCheck < 1.0) return;
+    g_iniCheck = t;
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (!GetFileAttributesExW(ini.c_str(), GetFileExInfoStandard, &fa)) return;
+    if (!CompareFileTime(&fa.ftLastWriteTime, &g_iniTime)) return;
+    bool first = !g_iniTime.dwLowDateTime && !g_iniTime.dwHighDateTime;
+    g_iniTime = fa.ftLastWriteTime;
+    if (first) return;  // PartyInstall already read it
+    wchar_t buf[32];
+    GetPrivateProfileStringW(L"Coop", L"PartnerEngageRange", L"1.6", buf, 32, ini.c_str());
+    float m = (float)_wtof(buf);
+    // only a changed ini value counts (the game and our menus rewrite LPC.ini for other keys; a door write of
+    // coop.engage must survive that)
+    if (m == g_iniEngage) return;
+    g_iniEngage = m;
+    if (PartyEngageSet(m)) Log("party: engage range x%.2f (LPC.ini)", g_engage);
+}
+
+static void EngageFrame(double t) {
+    EngageIniPoll(t);
+    int slot = 0;
+    for (BYTE* u = LineFirst(13); u && slot < 16; u = *(BYTE**)(u + 0xC), slot++) {
+        EngageSlot& e = g_eng[slot];
+        if (u == g_me) { e.unit = nullptr; continue; }   // never you (your own brain uses the same search)
+        BYTE* cp = *(BYTE**)(u + 0x17F0);
+        if (!cp) continue;
+        bool fresh = e.unit != u || e.cp != cp;
+        for (int i = 0; i < 2; i++) {
+            int* v = (int*)(cp + kEngOff[i]);
+            if (fresh || *v != e.applied[i]) e.base[i] = *v;   // the game's value (first sight or rewritten)
+            // negative = "no limit" in LP2's checks; keep it as it is
+            int want = e.base[i] < 0 ? e.base[i] : (int)lroundf((float)e.base[i] * g_engage);
+            if (*v != want) *v = want;
+            e.applied[i] = want;
+        }
+        if (fresh) {
+            e.unit = u; e.cp = cp;
+            Log("party: engage %s %p: view %d cm (angle 0x%X), detect %d cm, territory %d -> view %d, detect %d (x%.2f)",
+                ClassName(u), u, e.base[0], *(unsigned short*)(cp + 0x174), e.base[1], *(int*)(cp + 0x18C),
+                e.applied[0], e.applied[1], g_engage);
+        }
+    }
 }
