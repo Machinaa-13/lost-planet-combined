@@ -55,24 +55,36 @@ static void CursorHooksInstall() {
     HookIat(exe, "USER32.dll", "SetCursor", (void*)hkSetCursor, (void**)&oSetCursor);
     HookIat(exe, "USER32.dll", "ShowCursor", (void*)hkShowCursor, (void**)&oShowCursor);
 }
+// v3 (Chris still saw the Windows arrow): cursor visibility belongs to the thread that owns the window, and our
+// calls above run on the render thread. So the window is subclassed: WM_SETCURSOR over the client area answers
+// "no cursor" while hidden, and the ShowCursor counting runs on the window's thread through a posted message.
+static WNDPROC g_oldProc;
+static const UINT kCursorMsg = WM_APP + 0x4C7;
+static LRESULT CALLBACK CursorWndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    static int shows;  // how many ShowCursor(FALSE) we needed, to give back (window thread only)
+    if (msg == WM_SETCURSOR && g_cursorHidden && LOWORD(lp) == HTCLIENT) { oSetCursor(nullptr); return TRUE; }
+    if (msg == kCursorMsg) {
+        if (wp) { for (shows = 0; shows < 16 && oShowCursor(FALSE) >= 0;) shows++; shows++; oSetCursor(nullptr); }
+        else while (shows > 0) { oShowCursor(TRUE); shows--; }
+        return 0;
+    }
+    return CallWindowProcW(g_oldProc, h, msg, wp, lp);
+}
 static void SystemCursorHidden(bool hide) {
     static bool hidden;
     static LONG_PTR saved;
-    static int shows;  // how many ShowCursor(FALSE) we needed, to give back
-    if (hide == hidden || !g_wnd) return;
+    if (!g_wnd) return;
+    if (!g_oldProc) g_oldProc = (WNDPROC)SetWindowLongPtrW(g_wnd, GWLP_WNDPROC, (LONG_PTR)CursorWndProc);
+    if (hide == hidden) return;
     if (hide) {
         saved = GetClassLongPtrW(g_wnd, GCLP_HCURSOR);
         SetClassLongPtrW(g_wnd, GCLP_HCURSOR, 0);
         g_cursorHidden = true;
-        oSetCursor(nullptr);
-        for (shows = 0; shows < 16 && oShowCursor(FALSE) >= 0; ) shows++;
-        shows++;
     } else {
         g_cursorHidden = false;
         SetClassLongPtrW(g_wnd, GCLP_HCURSOR, saved);
-        while (shows-- > 0) oShowCursor(TRUE);
-        oSetCursor((HCURSOR)saved);
     }
+    PostMessageW(g_wnd, kCursorMsg, hide ? 1 : 0, 0);
     hidden = hide;
 }
 
@@ -80,11 +92,12 @@ bool UiVisible() {
     if (!g_enabled) return false;
     bool on = InTitle() || StartStatus(nullptr) == StartState::Running || CustomInRoom();  // Tailor 2026-11-02: + the customize room
     bool ig = IngameVisible();  // Atrium 2026-11-02: our in-game pause menu (ui_ingame.cpp)
-    SetHideFlash(on || ig);
+    bool tab = TabVisible();    // Atrium 2026-11-02: hold-Tab scoreboard + map (ui_tab.cpp; no input capture)
+    SetHideFlash(on || ig || tab);
     bool ew = EmoteWheelVisible();  // Tailor 2026-11-02: the emote wheel takes the mouse while it is up
     SetCapture(on || ig || ew);
     SystemCursorHidden(on || ig || OverlayOpen());
-    return on || ig || EmoteEnabled() || IngameHintVisible() || MenuWantsFrame() || HudWantsFrame();  // Vista 2026-11-02: + the in-game HUD; Atrium: + hint cards
+    return on || ig || tab || EmoteEnabled() || IngameHintVisible() || MenuWantsFrame() || HudWantsFrame();  // Vista 2026-11-02: + the in-game HUD; Atrium: + hint cards
 }
 
 void UiDraw(IDXGISwapChain* sc) {
@@ -120,7 +133,8 @@ void UiDraw(IDXGISwapChain* sc) {
         return;
     }
     if (!InTitle() && !starting) {  // Vista 2026-11-02: the in-game HUD; a HUD-only frame takes no menu input
-        HudFrame(ImGui::GetBackgroundDrawList(), W, H, dt);
+        if (TabVisible()) TabFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Atrium 2026-11-02: Tab overlay instead of the HUD
+        else HudFrame(ImGui::GetBackgroundDrawList(), W, H, dt);
         IngameHintFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Atrium 2026-11-02: hint cards (message posts)
         {  // Tailor 2026-11-02: emote wheel (tap / hold the emote key)
             InputFrame ein;
