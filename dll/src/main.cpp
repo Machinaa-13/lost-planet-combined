@@ -105,6 +105,7 @@ static void Init() {
     Lp1RedirectInstall();
     Lp1HavokInstall();
     Lp1AreaScriptInstall();
+    Lp1CharsInstall();  // Kin 2026-11-02: LP1 characters, [LP1Test] Characters=1 (src/lp1/lp1_chars.cpp, notes\lp1-characters.md)
     Lp1MissionInstall();  // Forge 2026-11-02: LP1 mission runtime, [LP1Test] Mission=1 (src/lp1, notes\lp1-missions.md)
     IntroInstall();
     QuickStartInstall();  // LPC.ini [Dev] QuickStart: play the menu path into a level (src/dev)
