@@ -115,6 +115,7 @@ bool MouseCounts(float* dx, float* dy) {
     if (!(scale > 0.f)) scale = 1.f;
     *dx = (float)*(int32_t*)(m + 0x2C) / scale;
     *dy = (float)*(int32_t*)(m + 0x30) / scale;
+    if (g_set.devMouseDx != 0.f) { *dx += g_set.devMouseDx; g_set.devMouseDx = 0.f; }  // Stride: dev door dev.turn
     return true;
 }
 

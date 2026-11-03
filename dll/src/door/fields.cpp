@@ -84,6 +84,7 @@ bool GetUiAlert(double* v) { *v = IngameAlertVisible() ? 1 : 0; return true; }
 bool SetUiAlert(double v) { return IngameAlertDoor("alert", v); }
 bool SetUiAlertTest(double v) { return IngameAlertDoor("alerttest", v); }
 bool SetUiAlertDump(double v) { return IngameAlertDoor("alertdump", v); }
+bool SetUiPostTest(double v) { return TabPostTest(v); }
 bool NoSet(double) { return false; }
 // partner engage range (party.cpp, Squad 2026-11-02)
 bool GetEngage(double* v) { *v = PartyEngageGet(); return true; }
@@ -159,6 +160,7 @@ const Field kFields[] = {
      "sprint test input: 0 off, 1 sprint input forced, 2 left stick forward (walk), 3 both (needs [Dev] Enabled)"},
     {"feel.crouchToggle", "feel", FEEL(crouchToggle), T::B8, 0, 1, true, "feel", "[Controls] CrouchToggle: 1 press = crouch on/off, 0 hold"},
     {"dev.sprintTrace", "feel", FEEL(sprintTrace), T::U8, 0, 3, true, "player", "1 = record the camera every frame into game\\<copy>\\sprint_camera.csv until written (back to 0); 2 / 3 = 4 s write watchpoint on ViewControl mParamNext / mZoomNow (LPC.log)"},
+    {"dev.turn", "feel", FEEL(devTurn), T::F32, -2000, 2000, true, "player", "test input: fake mouse turn, degrees per second (written into sPlanetMouse lX before the camera update)"},
     {"dev.crouch", "feel", FEEL(crouchForce), T::U8, 0, 1, true, "player", "test input: 1 = one press of the crouch key (moving = roll, else toggle)"},
     // dev tools (dev.cpp)
     {"dev.fly", nullptr, 0, T::Fn, 0, 1, true, "player", "F5 fly on/off", GetFly, SetFly},
@@ -177,6 +179,7 @@ const Field kFields[] = {
     {"ui.alert", nullptr, 0, T::Fn, 1, 2, true, "ui", "our alert box: read = up; write 1 = YES / OK, 2 = NO (LP2's own input check takes it)", GetUiAlert, SetUiAlert},
     {"ui.alerttest", nullptr, 0, T::Fn, 0, 65535, true, "ui", "raise LP2's own alert box with MsgAlert id N, two choices (test)", GetUiAlert, SetUiAlertTest},
     {"ui.alertdump", nullptr, 0, T::Fn, 1, 1, true, "ui", "log MsgAlert 0..255 (find ids)", GetUiAlert, SetUiAlertDump},
+    {"ui.posttest", nullptr, 0, T::Fn, 0, 15, true, "level", "tap data post N (local player) once per frame until captured, through the post's own handler (test)", GetUiTabMap, SetUiPostTest},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
     {"ui.failed", nullptr, 0, T::Fn, 0, 1, true, "level", "read: our mission-failed screen is up; write 1 = LP2's own game-over request (test)", GetUiFailed, SetUiFailTest},
     {"ui.failsel", nullptr, 0, T::Fn, 0, 2, true, "level", "mission-failed screen pick: 0 restart checkpoint, 1 restart mission, 2 quit to menu", GetUiFailed, SetUiFailSel},

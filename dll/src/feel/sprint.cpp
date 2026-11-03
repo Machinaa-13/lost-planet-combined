@@ -180,8 +180,14 @@ using Turn_t = int(__thiscall*)(BYTE* unit, float* yaw, const float* target, int
 using SetEuler_t = void(__thiscall*)(BYTE* unit, const float* euler);
 using GetEuler_t = float*(__thiscall*)(BYTE* unit, float* out);
 
+static volatile LONG g_steerN;          // trace: steer calls so far
+static volatile float g_steerTarget;    // trace: last target yaw
+static BYTE* volatile g_steerThink;
 static void Steer(BYTE* u, BYTE* think, BYTE* pl) {
+    g_steerThink = think;
     if (!pl || *(uint32_t*)(pl + kPlStick) < 12000) return;
+    InterlockedIncrement(&g_steerN);
+    g_steerTarget = *(float*)(think + kThinkPadDir);
     float dt = *(float*)(u + kDelta);
     if (!(dt > 0.f) || dt > 4.f) return;
     float eul[4];
@@ -194,12 +200,21 @@ static void Steer(BYTE* u, BYTE* think, BYTE* pl) {
     // other), so it follows the mouse or right stick every brain update. We close the gap exponentially with a
     // 0.05 s time constant of game time (unit dt is in 1/30 s frames): ~95 % of a turn in 0.15 s at any frame rate,
     // instead of LP2's dash (about 0.5 degree per loop) or the running turn limit (2048 units / frame).
+    // Round 3 (Chris: "mouse turning for sprint is trying to work"): per-frame trace while turning the camera at
+    // 90 deg/s showed the exponential follow lagging mPadDir by ~5 degrees, then LP2's own re-aim at each dash loop
+    // restart snapping the rest in one frame (a 5 degree jerk every 0.47 s). Now the facing is set to mPadDir every
+    // brain update (as LP2's normal running does within a frame); only big direction changes (> 60 degrees, e.g.
+    // pressing A / D) are eased in with a 0.03 s time constant, so nothing is left for LP2's re-aim to correct.
     const float kPi = 3.14159265f;
     float diff = target - eul[1];
     while (diff > kPi) diff -= 2.f * kPi;
     while (diff < -kPi) diff += 2.f * kPi;
-    float k = 1.f - expf(-dt / (0.05f * 30.f));
-    eul[1] += diff * k;
+    if (fabsf(diff) <= 60.f * kPi / 180.f) {
+        eul[1] = target;
+    } else {
+        float k = 1.f - expf(-dt / (0.03f * 30.f));
+        eul[1] += diff * k;
+    }
     ((SetEuler_t)kSetEuler)(u, eul);
 }
 
@@ -255,7 +270,7 @@ static char __fastcall hkHumanThink(BYTE* self, void* edx, BYTE* think, void* a2
         uint32_t* ton = (uint32_t*)(think + kThinkOn);
         if (on) { on[0] &= ~addLo; on[1] &= ~addHi; on[0] |= delLo; on[1] |= delHi; }
         ton[0] &= ~tLo; ton[1] &= ~tHi;
-        if (want && u[kAct] == 0 && u[kAct + 1] == 0x1D) Steer(u, think, pl);
+        if (want && InDash(u)) Steer(u, think, pl);  // start (0x1C) and loop (0x1D)
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (stop) g_active = false;
     return r;
@@ -492,7 +507,9 @@ static void ArmWatch(uintptr_t addr) {
 
 // dev door dev.sprintTrace: one row per camera update (the values the last frame rendered) while it is 1, written to
 // game\<copy>\sprint_camera.csv when it goes back to 0. For checking that a sprint never moves the camera.
-struct CamRow { double t; uint16_t act; uint16_t mot; float dist, fov, eyeY, now0, next0, zoom, viewTimer; uint32_t mode, rno, param, cache; bool held; };
+struct CamRow { double t; uint16_t act; uint16_t mot; float dist, fov, eyeY, now0, next0, zoom, viewTimer; uint32_t mode, rno, param, cache; bool held;
+                float camYaw, charYaw, padDir, steerTarget; long steerN; };
+static float YawDeg(float x, float z) { return atan2f(x, z) * 57.2957795f; }
 static CamRow g_trace[4000];
 static int g_traceN;
 static bool g_traceWas;
@@ -516,6 +533,14 @@ static void Trace(BYTE* cam, BYTE* m, double t) {
         r.now0 = *(float*)(cam + 0xAC0); r.next0 = *(float*)(cam + 0xAF8); r.zoom = *(float*)(cam + 0xDBC);
         r.viewTimer = *(float*)(cam + 0xA70); r.mode = *(uint32_t*)(cam + 0x234); r.rno = *(uint32_t*)(cam + 0xA64);
         r.param = *(uint32_t*)(m + 0x1788); r.cache = *(uint32_t*)(cam + 0x19C0); r.held = g_camSkips > 0;
+        r.camYaw = YawDeg(tgt[0] - pos[0], tgt[2] - pos[2]);
+        float eul[4] = {};
+        float* e = ((GetEuler_t)(*(void***)m)[0xA0 / 4])(m, eul);
+        r.charYaw = (e ? e[1] : 0.f) * 57.2957795f;
+        BYTE* th = g_steerThink;
+        r.padDir = th ? *(float*)(th + kThinkPadDir) * 57.2957795f : 0.f;
+        r.steerTarget = g_steerTarget * 57.2957795f;
+        r.steerN = g_steerN;
         return;
     }
     if (!g_traceWas) return;
@@ -523,11 +548,12 @@ static void Trace(BYTE* cam, BYTE* m, double t) {
     std::wstring path = g_gameDir + L"\\sprint_camera.csv";
     FILE* f = _wfopen(path.c_str(), L"w");
     if (f) {
-        fprintf(f, "t,act,motion,dist,fov,eyeAboveFeet,paramNowCheckDist,paramNextCheckDist,zoomNow,viewTimer,camMode,viewRno,modelCamParam,camParamCache,held\n");
+        fprintf(f, "t,act,motion,dist,fov,eyeAboveFeet,paramNowCheckDist,paramNextCheckDist,zoomNow,viewTimer,camMode,viewRno,modelCamParam,camParamCache,held,camYaw,charYaw,padDir,steerTarget,steerN\n");
         for (int i = 0; i < g_traceN; i++) {
             CamRow& r = g_trace[i];
-            fprintf(f, "%.4f,%04X,%#x,%.2f,%.3f,%.2f,%.2f,%.2f,%.4f,%.3f,%u,%u,%08X,%08X,%d\n", r.t - g_trace[0].t, r.act,
-                    r.mot, r.dist, r.fov, r.eyeY, r.now0, r.next0, r.zoom, r.viewTimer, r.mode, r.rno, r.param, r.cache, r.held);
+            fprintf(f, "%.4f,%04X,%#x,%.2f,%.3f,%.2f,%.2f,%.2f,%.4f,%.3f,%u,%u,%08X,%08X,%d,%.2f,%.2f,%.2f,%.2f,%ld\n", r.t - g_trace[0].t, r.act,
+                    r.mot, r.dist, r.fov, r.eyeY, r.now0, r.next0, r.zoom, r.viewTimer, r.mode, r.rno, r.param, r.cache, r.held,
+                    r.camYaw, r.charYaw, r.padDir, r.steerTarget, r.steerN);
         }
         fclose(f);
     }
@@ -589,6 +615,15 @@ void SprintFrame(void* ctrlCamera) {
             Segment(m, t);
         }
         if (want && InDash(m) && *(float*)(m + kDashTimer) < kTimerKeep) *(float*)(m + kDashTimer) = kTimerKeep;
+        {  // dev.turn: fake mouse yaw (deg/s) for tests in a copy that isn't in front; read by feel\mouse.cpp this frame
+            static double lastT;
+            static float carry;
+            float dts = lastT ? (float)(t - lastT) : 0.f;
+            lastT = t;
+            (void)carry;
+            if (g_set.devTurn != 0.f && dts > 0.f && dts < 0.25f && g_set.sensFoot > 0.f)
+                g_set.devMouseDx = g_set.devTurn * dts / g_set.sensFoot;  // counts, consumed by MouseCounts (feel.cpp)
+        }
         Trace(cam, m, t);  // what the game made of the last frame
         CamRestore(cam);
         CrouchInput(m);
