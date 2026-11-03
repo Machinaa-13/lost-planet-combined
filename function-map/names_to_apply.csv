@@ -33754,3 +33754,15 @@ address,kind,namespace,name,confidence,evidence
 0x017fbd00,label,,g_weaponChoiceNameTable,high,notes/customization.md
 0x016336f8,label,,g_abilityListOrder,high,notes/customization.md
 0x017fbcd4,label,,g_abilitySlotCost,high,notes/customization.md
+0x00c83a00,function,uWeapon,vfunc_05_setupFromUserData,high,"vfunc_05: userData[3] -> mItemDigCnt, non-zero spawns dig mound uOm81XX (variant [2] 0/1/2 = 8100/8103/8104, life [3], sink [4] cm, y-scale [5]*0.1); [1] attached Om; [7] hidden until flag (notes/engine/weapons.md Buried pickups, Cache)"
+0x00b3d3e0,function,uVitalSuit,vfunc_05_setupFromUserData,high,"vfunc_05: userData[3] -> mItemDigCnt, non-zero spawns dig mound (variant from [2] only when controlStatus 0); [6] attached Om (Cache)"
+0x00d0a940,function,uOm8100,vfunc_52_initMound,high,"vfunc_52: mLifeMax = mUserWork_3 (digs); scale by buried item's category (+0x1F: 2 VS 1.0, 4/6 0.3) (Cache)"
+0x00d0b220,function,uOm8100,vfunc_53_lifeChanged,high,"vfunc_53: if mUCharFlag0 bit 3: send life to peers unless remote (+0x2064), routine +0x19 = 3 (dug) or 4 (bit 2: dug out) (Cache)"
+0x00d0b2c0,function,uOm8100,vfunc_95_digShrink,high,"vfunc_95 (routine 3): scale = life/lifeMax*0.02+0.98 (x0.3 for weapons), back to routine 0 (Cache)"
+0x00d0ab10,function,uOm8100,vfunc_96_dugOut,high,"vfunc_96 (routine 4): buried item mItemDigCnt (+0x1796) = 0, controls asleep, sink 90 frames then remove (Cache)"
+0x00d0b1a0,function,uOm8100,vfunc_336_setLifeRemote,high,"vfunc_336 (__thiscall int life, RET 4): life = min(current, life), flag bit 3 (+ bit 2 at 0), +0x2064 = 1 (no re-broadcast); called by net msg 0x01015D10 case 2; door dig uses it (Cache)"
+0x00d0b0a0,function,,netSendMoundLife,high,"builds net message 0x4200000C (unit id, life) for uOm8100::lifeChanged (Cache)"
+0x00d0a720,function,uOm8100,loadResources,high,model/collision om8100 (Cache)
+0x009a9cf0,function,,findPickupNear,medium,nearest weapon pickup in range; skips weapons with mItemDigCnt != 0 (still buried) (Cache)
+0x01015d10,function,cNetRule,recvGameMessage,medium,"switch on message kind: 2 = dig mound life (uOm8100 vfunc_336), 3 uOm86b8, 4 uWp64, 6 VS F0 life, 7 train life, 8 last boss life ... (Cache)"
+0x0081a780,function,,setItemDigCntById,medium,"unit by net id -> its weapon/VS +0x1796 = value, under the unit lock (Cache)"

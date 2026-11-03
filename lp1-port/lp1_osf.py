@@ -382,6 +382,18 @@ LIFT_MIN, LIFT_MAX, REST_TOL = 30.0, 250.0, 50.0
 LIFT_MODE = "interactive"
 LIFT_INTERACTIVE_OM = {"uOm7100"}
 OSF_ONLY = False
+# --dig-piles (Cache, 2026-11-02): LP1's buried pickups become LP2 dig piles again. Both games read userData[3] as
+# mItemDigCnt (LP2 uWeapon::vfunc_05 0x00C83A00 / uVitalSuit::vfunc_05 0x00B3D3E0; LP1 0x00842D80 / 0x007BC880, the
+# same code): non-zero = the item starts buried and a snow mound uOm81XX (class 6/0x81, variant from userData[2]:
+# 0 uOm8100, 1 uOm8103, 2 uOm8104; VS only with controlStatus 0) is spawned on it with life = [3] (number of digs).
+# Weapon only: [4] lowers the mound (cm), [5] its y scale (x0.1, 0 = 1.0), [7] keeps it hidden until a flag.
+# 'on' (default): Wp and Vs records keep LP1's [3] (and a valid [2]); 'weapons': only Wp; 'off': cleared (Drift's
+# behaviour: everything lies on the ground). notes\lp1-enemies.md "Dig piles (Cache, 2026-11-02)".
+DIG_PILES = "on"
+
+
+def dig_kinds():
+    return {"on": ("Wp", "Vs"), "weapons": ("Wp",), "off": ()}[DIG_PILES]
 
 
 def lift_candidate(kind, cls_name):
@@ -443,21 +455,38 @@ def lp2_fixups(stage, j, log):
                 r["userData"][15] = 0
                 out["userData[15] cleared"] += 1
             if k == "Wp" and (r["userData"][2] or r["userData"][3]):
-                # Drift 2026-11-02: LP2 buries a weapon record whose userData[2]/[3] are set: a snow mound
-                # uOm8100 ("Q Dig") appears on the spot (LP2's own: uWp30/31/32 [2,3] = 1..2/8..20, uWp33/41/44
-                # [3,5] = 4..5/13..25). LP1 has no digging; its [3] = 2..5 on 9 records in 5 stages (s104 uWp04
-                # #11 = Chris's mound; s131's 7 mounds = its 7 records with [3]) means something else. Cleared, so
-                # the weapon lies on the ground as in LP1. [0] (ammo) and the rest stay as they are.
+                # userData[3] = mItemDigCnt, [2] = mound variant (see DIG_PILES). LP2's own buried pickups:
+                # uWp30/31/32 [2,3] = 1..2 / 8..20 (big mounds uOm8103/8104), uWp33/41..46/19/22/63 [2] 0, [3] 3..5,
+                # [5] 0 or 13..25; [0] [1] [4] [6] [7] always 0. LP1's: 11 Wp records, [2] 0, [3] 2..5 (s104 uWp04 #11
+                # = Chris's mound, s131 7, s102 1, s201 1, s205 1): the same feature (LP1 has the same code).
                 r["userData"] = list(r["userData"])
-                r["userData"][2] = r["userData"][3] = 0
-                out["Wp userData[2,3] cleared (no LP2 burial mound)"] += 1
+                if "Wp" in dig_kinds() and r["userData"][3]:
+                    if r["userData"][2] not in (0, 1, 2):
+                        r["userData"][2] = 0
+                        out["Wp dig pile: invalid mound variant -> 0"] += 1
+                    out["Wp dig pile (buried, %d digs)" % r["userData"][3]] += 1
+                else:
+                    # Drift 2026-11-02 (--dig-piles off): cleared, the weapon lies on the ground.
+                    r["userData"][2] = r["userData"][3] = 0
+                    out["Wp userData[2,3] cleared (no LP2 burial mound)"] += 1
+            if name == "uOm8613" and r["userData"][1]:
+                # Drift 2026-11-02: LP1's Akrid nest (LP2 never places uOm8613). Nests with userData[1] = 1 (s104's 4 by
+                # the warehouse) spawn uAk0B with kind 1 (type 030B0001); a dead kind-1 uAk0B renders as a flat white
+                # silhouette in LP2 (Chris's "white floating soldier", shot 20261102-155145; reproduced in LP2i by
+                # spawning a kind-1 uAk0B and killing it: white; kind 0: normal corpse). Cleared -> kind 0.
+                r["userData"] = list(r["userData"])
+                r["userData"][1] = 0
+                out["uOm8613 userData[1] cleared (kind-1 uAk0B dies white)"] += 1
             if k == "Vs" and r["userData"][3]:
-                # same for VS: [3] buries it under a uOm8100 mound (LP2's own uVsA5 has [3] = 6; LP1's s151 uVs00 10,
-                # uVs32 2/3 and s204 uVs01 6 gave the 4 mounds seen in LP2i). [2] stays: both games use it on VS
-                # for something else (LP2 1200..6000, LP1 2000..20000).
+                # VS: [3] buries it the same way (LP2's own uVsA5 [3] = 6, x3; LP1's s151 uVs00 10, uVs32 2/3, s204
+                # uVs01 6). The mound variant comes from [2] only when controlStatus is 0; LP1/LP2 use [2] on VS for
+                # something else (LP2 1200..6000, LP1 2000..20000), which gives variant 0 (uOm8100). [2] stays.
                 r["userData"] = list(r["userData"])
-                r["userData"][3] = 0
-                out["Vs userData[3] cleared (no LP2 burial mound)"] += 1
+                if "Vs" in dig_kinds():
+                    out["Vs dig pile (buried, %d digs)" % r["userData"][3]] += 1
+                else:
+                    r["userData"][3] = 0
+                    out["Vs userData[3] cleared (no LP2 burial mound)"] += 1
             kd = r["unit"]["kind"]
             lk = kinds.get(cid)
             if lk:
@@ -645,7 +674,10 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
                 remapped["%s -> %s" % (name_of(r["cls"]), name_of(rm[r["cls"]]))] += 1
                 r["cls"] = rm[r["cls"]]
                 if name_of(r["cls"]) in REMAP_USERDATA_ZERO:
+                    dig = r["userData"][2:4]
                     r["userData"] = [0] * 16
+                    if k in dig_kinds() and dig[1]:
+                        r["userData"][2:4] = dig    # Cache: a buried pickup stays buried (dig piles)
             if "arms" in r:
                 arms = []
                 for en, cid, kind in r["arms"]:
@@ -690,6 +722,11 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
             rows.append(lp2_record(r, ri, avail, log))
         j["sets"][k] = rows
     rep["fixups"] = lp2_fixups(stage, j, log)
+    # Cache 2026-11-02: where the dig piles are (for notes / for-chris and the door's `dig list`)
+    rep["dig_piles"] = [dict(kind=k, index=i, cls=str(osf.id_to_json(osf.id_from_json(r["unit"]["class"]))),
+                             digs=r["userData"][3], variant=r["userData"][2] if k == "Wp" else 0,
+                             pos=[round(float(v)) for v in r["position"][:3]], group=r["group"])
+                        for k in ("Wp", "Vs") for i, r in enumerate(j["sets"][k]) if r["userData"][3]]
     data = osf.build(j)
     if probe and not dry:
         # bisect helpers: one OSF per class (no pilots: VS riderParam -1), lpc/<stage>/probe/ObjSet_<class>.osf
@@ -808,11 +845,15 @@ def main():
     ap.add_argument("--probe", help="also write one OSF per class to lpc/<stage>/probe/ (comma list of classes, or all)")
     ap.add_argument("--remap", action="append", default=[], metavar="FROM=TO",
                     help="unit class remap, replaces the default table (uWp05=uWp31) when given, e.g. --remap uWp05=uWp31 --remap uWp02=uWp32")
+    ap.add_argument("--dig-piles", choices=("on", "weapons", "off"), default="on",
+                    help="LP1's buried pickups (userData[3] = dig count) become LP2 snow mounds to dig: on = weapons and "
+                         "VS (default), weapons = weapons only, off = they lie on the ground")
     a = ap.parse_args()
     stages = a.stages or [s for s, _ in qa_inventory.stage_list()]
     summary = {}
-    global LIFT_MODE, OSF_ONLY
+    global LIFT_MODE, OSF_ONLY, DIG_PILES
     LIFT_MODE = a.lift
+    DIG_PILES = a.dig_piles
     OSF_ONLY = a.osf_only
     for s in stages:
         if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
@@ -822,6 +863,9 @@ def main():
                                  ("all" if a.probe == "all" else {c.strip().lower() for c in a.probe.split(',')}) if a.probe else None)
         summary[s] = {k: rep[k] for k in ("counts", "skipped", "groups", "zones", "pilot_templates", "far_records")}
         summary[s]["units_arc_mb"] = rep.get("units_arc_mb")
+        summary[s]["dig_piles"] = rep.get("dig_piles", [])
+        if rep.get("dig_piles"):
+            print("%s: dig piles %s" % (s, ["%s %d digs at %s" % (d["cls"], d["digs"], d["pos"]) for d in rep["dig_piles"]]))
         print("%s: remapped %s" % (s, rep["remapped"]))
         print("%s: %s skipped %s | start %d, by zone %s, never %s | zones %s | arc %s MB" % (
             s, rep["counts"], rep["skipped"], rep["groups"]["at_start"], sum(rep["groups"]["by_zone"].values()),

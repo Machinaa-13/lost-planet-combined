@@ -7,6 +7,7 @@
 #include "../dev/freecam.h"  // Lens 2026-11-02
 #include "../dev/shotcam.h"  // Lens 2026-11-02
 #include "../dev/spawn.h"    // Armory 2026-11-02
+#include "../dev/dig.h"      // Cache 2026-11-02: dig piles
 #include <cmath>
 #include "../rebuild/rebuild.h"
 #include <sddl.h>
@@ -32,7 +33,8 @@ const char* kHelp =
     "rebuild list | rebuild <name|group> on|off; watch <addr|name> <seconds> [args=N] [this=BYTES] [max=N]; watches; watch-stop <id>; "
     "claim <area> [seconds]; release <area|all>; claims; log [n] [agent]; undo <id>; undo-last [agent]; "
     "reload-module [path]; module; errors; status; ping; "
-    "mission status|flags|zones|fire <h3|s5>|flag <kind> <no> <0|1|2>|clear|reload|on|off|die|restart|next|close|say <kind> <no>";  // Forge 2026-11-02
+    "mission status|flags|zones|fire <h3|s5>|flag <kind> <no> <0|1|2>|clear|reload|on|off|die|restart|next|close|say <kind> <no>; "  // Forge 2026-11-02
+    "dig [list] | dig once|out [range_cm]";  // Cache 2026-11-02
 
 Json Ok() { Json j = Json::Object(); j["ok"] = true; return j; }
 Json Err(const std::string& e) { Json j = Json::Object(); j["ok"] = false; j["error"] = e; return j; }
@@ -205,6 +207,52 @@ Json Handle(const Json& req) {
         return submit(j);
     }
 
+    // Cache 2026-11-02 (dev\dig.cpp, notes\engine\weapons.md "Buried pickups / dig piles"): dig [list] = the snow
+    // mounds, nearest first; dig once|out [range_cm] = dig the nearest one once / until the item is free (default
+    // range 400 cm from your character; 0 = any distance). Not undoable (a dug-out mound is gone).
+    if (cmd == "dig") {
+        std::string sub = Lower(arg(0));
+        float from[3] = {}, *pf = nullptr;
+        if (DigUnitPos(PlayerUnit(), from)) pf = from;
+        if (sub.empty() || sub == "list") {
+            Json j = Ok(), l = Json::Array();
+            for (auto& m : DigList(pf)) {
+                Json e = Json::Object(), p = Json::Array();
+                char b[32];
+                _snprintf_s(b, _TRUNCATE, "%p", m.unit);
+                e["unit"] = std::string(b);
+                e["class"] = m.cls;
+                for (int i = 0; i < 3; i++) p.push(Json((double)m.pos[i]));
+                e["pos"] = p;
+                e["life"] = (double)m.life;
+                e["lifeMax"] = (double)m.lifeMax;
+                e["rno"] = m.rno;
+                e["item"] = m.itemCls;
+                e["itemDigCnt"] = m.itemDigCnt;
+                if (pf) e["dist"] = (double)m.dist;
+                l.push(e);
+            }
+            j["mounds"] = l;
+            return j;
+        }
+        if (sub != "once" && sub != "out") return Err("dig [list] | dig once|out [range_cm]");
+        if (!pf) return Err("no player (not in gameplay)");
+        bool all = sub == "out";
+        float range = args.size() > 1 ? (float)atof(arg(1).c_str()) : 400.f;
+        Job j;
+        j.kind = "dig";
+        j.area = "player";
+        j.target = sub;
+        j.apply = [=](Applied& ap, std::string* why) -> Step {
+            float p[3] = {from[0], from[1], from[2]};
+            std::string what;
+            if (!DigNow(p, all, range, why, &what)) return Step::Failed;
+            ap.oldv = "-";
+            ap.newv = what;
+            return Step::Done;
+        };
+        return submit(j);
+    }
     if (cmd == "mission") return MissionCommand(args, agent);  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission_door.cpp)
     if (cmd == "units") { Json j = Ok(); j["units"] = ShotListUnits(); return j; }  // Lens 2026-11-02 (read-only)
     if (cmd == "hideclass") {  // Lens 2026-11-02: hideclass <MtClassName> on|off (skips its draw, vtable slot 9)

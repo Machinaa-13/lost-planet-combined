@@ -70,3 +70,5 @@ address,kind,namespace,name,confidence,evidence
 0x009CE2E0,function,cMissionBase,requestRadio,high,"thiscall (bit, mission, reset): mission[8] |= 0x80000000 >> bit if mission == current (Forge)"
 0x00655D80,function,sAreaHit,deferMessage,high,"per-mission: some zone messages become radio requests instead of showing (mission 1: 0x32 -> bit 2, 0x3C -> bit 4); returns 0 then (Forge)"
 0x009CDD80,function,cMissionBase,globalHints,medium,"hint messages on global event flags 1..8 (FUN_009CDD20 chain), before the radio list (Forge)"
+0x00842D80,function,uWeapon,setupFromUserData,high,"vfunc_05 (uWeapon/uWp00/uWp01...): mItemDigCnt (+0xEBA) = userData[3] (+0xBB0); non-zero spawns the dig mound uOm81XX (6/0x81) with life = digs; same as LP2 0x00C83A00 (Cache)"
+0x007BC880,function,uVitalSuit,setupFromUserData,high,"vfunc_05 of every LP1 VS: same burial as LP2 uVitalSuit 0x00B3D3E0 (mItemDigCnt = userData[3], mound 6/0x81, variant 1 in area code 0x905) (Cache)"

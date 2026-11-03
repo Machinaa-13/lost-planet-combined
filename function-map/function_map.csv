@@ -9530,7 +9530,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0081a370,409,FUN_0081a370,,DEFAULT,0,1,7,0,,,game,default (no library evidence),Network,all 1 callers are Network
 0x0081a510,386,FUN_0081a510,,DEFAULT,0,1,8,0,,,game,default (no library evidence),Network,all 1 callers are Network
 0x0081a6a0,210,FUN_0081a6a0,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Network,all 1 callers are Network
-0x0081a780,167,FUN_0081a780,,DEFAULT,0,1,4,0,,,game,default (no library evidence),Network,all 1 callers are Network
+0x0081a780,167,setItemDigCntById,,USER_DEFINED,0,1,4,0,,,game,default (no library evidence),Network,all 1 callers are Network
 0x0081a830,100,FUN_0081a830,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x0081a8a0,377,FUN_0081a8a0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Network,all 1 callers are Network
 0x0081aa20,79,FUN_0081aa20,,DEFAULT,0,7,1,0,,,game,default (no library evidence),,
@@ -17545,7 +17545,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009a9820,55,FUN_009a9820,,DEFAULT,0,22,1,0,,,game,default (no library evidence),,
 0x009a9860,644,FUN_009a9860,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
 0x009a9af0,505,FUN_009a9af0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),AI,all 1 callers are AI
-0x009a9cf0,86,FUN_009a9cf0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
+0x009a9cf0,86,findPickupNear,,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),,
 0x009a9d50,23,FUN_009a9d50,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x009a9d70,49,vfunc_58_setActionRequest,uCharacter,USER_DEFINED,0,3,0,985,Info:LPC MT DTI,,game,MT vtable uEventModel slot 58,,
 0x009a9db0,59,vfunc_59_setActionRequest2,uCharacter,USER_DEFINED,0,1,0,985,Info:LPC MT DTI,,game,MT vtable uEventModel slot 59,,
@@ -21515,7 +21515,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00b3c920,1994,FUN_00b3c920,,DEFAULT,0,1,8,0,,,game,default (no library evidence),,
 0x00b3d1d0,469,FUN_00b3d1d0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
 0x00b3d3b0,35,dtor,uVitalSuit,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uVitalSuit slot 0,,
-0x00b3d3e0,629,vfunc_05,uVitalSuit,USER_DEFINED,0,9,8,97,Info:LPC MT DTI,,game,MT vtable uVitalSuit slot 5,,
+0x00b3d3e0,629,vfunc_05_setupFromUserData,uVitalSuit,USER_DEFINED,0,9,8,97,Info:LPC MT DTI,,game,MT vtable uVitalSuit slot 5,,
 0x00b3d680,685,vfunc_52,uVitalSuit,USER_DEFINED,0,27,12,1,Info:LPC MT DTI,,game,MT vtable uVitalSuit slot 52,,
 0x00b3d980,4187,vfunc_53_update,uVitalSuit,USER_DEFINED,0,21,32,5,Info:LPC MT DTI,,game,MT vtable uVitalSuit slot 53,,
 0x00b3ec40,65,FUN_00b3ec40,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
@@ -26020,7 +26020,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c83890,172,FUN_00c83890,,DEFAULT,0,2,0,0,,,game,default (no library evidence),Weapons,all 2 callers are Weapons
 0x00c83940,86,FUN_00c83940,,DEFAULT,0,3,1,0,,,game,default (no library evidence),,
 0x00c839d0,35,dtor,uWeapon,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uWeapon slot 0,Weapons,class uWeapon
-0x00c83a00,882,vfunc_05,uWeapon,USER_DEFINED,0,0,5,72,Info:LPC MT DTI,,game,MT vtable uWp6E slot 5,Weapons,class uWeapon
+0x00c83a00,882,vfunc_05_setupFromUserData,uWeapon,USER_DEFINED,0,0,5,72,Info:LPC MT DTI,,game,MT vtable uWp6E slot 5,Weapons,class uWeapon
 0x00c83d80,842,vfunc_52,uWeapon,USER_DEFINED,0,33,3,1,Info:LPC MT DTI,,game,MT vtable uWeapon slot 52,Weapons,class uWeapon
 0x00c84100,53,vfunc_07,uWeapon,USER_DEFINED,0,0,2,72,Info:LPC MT DTI,,game,MT vtable uWp6E slot 7,Weapons,class uWeapon
 0x00c84140,1546,vfunc_333,uWeapon,USER_DEFINED,0,1,19,67,Info:LPC MT DTI,,game,MT vtable uWp6E slot 333,Weapons,class uWeapon
@@ -28501,15 +28501,15 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00d0a660,6,getDTI,uOm8102Sb,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uOm8102Sb getdti,,
 0x00d0a670,147,uOm8100,uOm8100,USER_DEFINED,0,3,3,0,Info:LPC MT DTI,,game,MT DTI uOm8100 ctor,,
 0x00d0a710,6,getDTI,uOm8100,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uOm8100 getdti,,
-0x00d0a720,97,FUN_00d0a720,,DEFAULT,0,2,5,0,,model\om\om8100\om8100 | collision\om\om8100\om8100,game,default (no library evidence),,
+0x00d0a720,97,loadResources,uOm8100,USER_DEFINED,0,2,5,0,,model\om\om8100\om8100 | collision\om\om8100\om8100,game,default (no library evidence),,
 0x00d0a790,10,FUN_00d0a790,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
 0x00d0a7a0,79,vfunc_41,uOm8100,USER_DEFINED,0,0,5,1,Info:LPC MT DTI,,game,MT vtable uOm8100 slot 41,,
 0x00d0a7f0,102,FUN_00d0a7f0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x00d0a860,102,FUN_00d0a860,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x00d0a8d0,102,FUN_00d0a8d0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
-0x00d0a940,404,vfunc_52,uOm8100,USER_DEFINED,0,0,8,3,Info:LPC MT DTI,,game,MT vtable uOm8100 slot 52,,
+0x00d0a940,404,vfunc_52_initMound,uOm8100,USER_DEFINED,0,0,8,3,Info:LPC MT DTI,,game,MT vtable uOm8100 slot 52,,
 0x00d0aae0,43,vfunc_91,uOm8100,USER_DEFINED,0,0,0,3,Info:LPC MT DTI,,game,MT vtable uOm8100 slot 91,,
-0x00d0ab10,192,vfunc_96,uOm8100,USER_DEFINED,0,0,1,3,Info:LPC MT DTI,fff?,game,MT vtable uOm8100 slot 96,,
+0x00d0ab10,192,vfunc_96_dugOut,uOm8100,USER_DEFINED,0,0,1,3,Info:LPC MT DTI,fff?,game,MT vtable uOm8100 slot 96,,
 0x00d0abd0,127,vfunc_24,uOm8100,USER_DEFINED,0,0,1,3,Info:LPC MT DTI,,game,MT vtable uOm8100 slot 24,,
 0x00d0ac50,112,uOm8102,uOm8102,USER_DEFINED,0,1,2,0,Info:LPC MT DTI,,game,MT DTI uOm8102 ctor,,
 0x00d0acc0,6,getDTI,uOm8102,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uOm8102 getdti,,
@@ -28525,11 +28525,11 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00d0afd0,97,FUN_00d0afd0,,DEFAULT,0,2,5,0,,model\om\om8104\om8104 | collision\om\om8100\om8100,game,default (no library evidence),,
 0x00d0b040,10,FUN_00d0b040,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
 0x00d0b050,79,vfunc_41,uOm8104,USER_DEFINED,0,0,5,1,Info:LPC MT DTI,,game,MT vtable uOm8104 slot 41,,
-0x00d0b0a0,194,FUN_00d0b0a0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
+0x00d0b0a0,194,netSendMoundLife,,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),,
 0x00d0b170,34,newInstance,uOm8100::MyDTI,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT DTI uOm8100 new_instance,,
-0x00d0b1a0,114,vfunc_336,uOm8100,USER_DEFINED,0,0,2,3,Info:LPC MT DTI,,game,MT vtable uOm8100 slot 336,,
-0x00d0b220,151,vfunc_53,uOm8100,USER_DEFINED,0,0,3,3,Info:LPC MT DTI,,game,MT vtable uOm8100 slot 53,,
-0x00d0b2c0,344,vfunc_95,uOm8100,USER_DEFINED,0,0,2,3,Info:LPC MT DTI,,game,MT vtable uOm8100 slot 95,,
+0x00d0b1a0,114,vfunc_336_setLifeRemote,uOm8100,USER_DEFINED,0,0,2,3,Info:LPC MT DTI,,game,MT vtable uOm8100 slot 336,,
+0x00d0b220,151,vfunc_53_lifeChanged,uOm8100,USER_DEFINED,0,0,3,3,Info:LPC MT DTI,,game,MT vtable uOm8100 slot 53,,
+0x00d0b2c0,344,vfunc_95_digShrink,uOm8100,USER_DEFINED,0,0,2,3,Info:LPC MT DTI,,game,MT vtable uOm8100 slot 95,,
 0x00d0b420,34,newInstance,uOm8102::MyDTI,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT DTI uOm8102 new_instance,,
 0x00d0b450,6,getDTI,uOm8103,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uOm8103 getdti,,
 0x00d0b460,127,FUN_00d0b460,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
@@ -39639,7 +39639,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x010152e0,917,FUN_010152e0,,DEFAULT,0,2,11,0,,,game,default (no library evidence),Network,all 2 callers are Network
 0x010156b0,197,FUN_010156b0,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Network,all 1 callers are Network
 0x01015780,1369,FUN_01015780,,DEFAULT,0,1,8,0,,,game,default (no library evidence),Network,all 1 callers are Network
-0x01015d10,1689,FUN_01015d10,,DEFAULT,0,1,35,0,,,game,default (no library evidence),Network,all 1 callers are Network
+0x01015d10,1689,recvGameMessage,cNetRule,USER_DEFINED,0,1,35,0,,,game,default (no library evidence),Network,all 1 callers are Network
 0x01016410,363,vfunc_06,cNetRule,USER_DEFINED,0,0,19,1,Info:LPC MT DTI,,game,MT vtable cNetRule slot 6,Network,class cNetRule
 0x010165d0,99,FUN_010165d0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
 0x01016640,6,getDTI,cNetStorage,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI cNetStorage getdti,Save,class cNetStorage
