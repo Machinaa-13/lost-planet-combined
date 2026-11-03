@@ -37,6 +37,9 @@ float g_t;
 int g_lastGauge = -1;              // Battle Gauge % last seen in gameplay
 ULONGLONG g_pressTick, g_busyTick;
 bool g_wasCleared;
+std::atomic<bool> g_release;       // the player picked: let LP2's results flow leave the scene
+std::atomic<bool> g_holding;       // we are holding it at its exit
+bool g_holdOk;                     // the hold hook is in (else today's behaviour: LP2 moves on by itself)
 bool g_test;                       // opened by the door in gameplay (look only)
 bool g_gaveBack;                   // this results scene is LP2's own (our presses didn't move it on): don't reopen
 
@@ -98,6 +101,8 @@ void Open(bool lp1) {
     g_busy = 0;
     g_up = true;
     g_test = false;
+    g_release = false;
+    g_holding = false;
     InputReset();
     Log("report: action report up (%s, %s): %d players, %zu challenges", lp1 ? "LP1 mission" : "LP2 chapter", k.c_str(),
         (int)r.s.party.size(), r.ch.size());
@@ -115,8 +120,26 @@ void __fastcall hkSideDraw(void* self, void* edx, int vp) {
     oSideDraw(self, edx, vp);
 }
 
+// Hold (Chris: the report waits for the player, Halo style). aCampaignResult::vfunc_07 0x0089FF30 (__thiscall, no args,
+// plain RET; state byte +4, sub-state +5): state 1 runs the result screens, LP2's own timers and the saves (inner state
+// +0x34: 5 / 8 call the storage save 0x008646C0(2, 0), 6 / 9 wait for it); states 2, 3, 4 are the exits (2 =
+// requestArea(next chapter), 3 / 4 = another scene through sPlanetArea vtable +0x24). We let everything in state 1 run
+// (screens, timers, saves) and skip the update only once it has reached an exit state, until the player picks.
+using ResultUpd_t = void(__fastcall*)(u8*, void*);
+ResultUpd_t oResultUpd;
+void __fastcall hkResultUpd(u8* self, void* edx) {
+    u8 st = 0;
+    if (g_on && g_up && !g_release && Rd(self + 4, &st) && st >= 2 && st <= 4) {
+        if (!g_holding) { g_holding = true; Log("report: holding LP2's results flow at its exit (state %u) until a pick", st); }
+        return;
+    }
+    oResultUpd(self, edx);
+}
+
 void ReportInstall() {  // [UI] ActionReport (default 1): 0 = LP2's own results flow untouched
     g_on = IniInt(L"UI", L"ActionReport", 1) != 0;
+    if (g_on) g_holdOk = HookCode((void*)0x0089FF30, (void*)hkResultUpd, (void**)&oResultUpd, "aCampaignResult::vfunc_07 0x0089FF30 (report hold)");
+    if (g_on && !g_holdOk) Log("report: the hold hook failed: LP2's results flow will move on by itself (as before)");
     if (g_on) HookCode((void*)0x00F3F650, (void*)hkSideDraw, (void**)&oSideDraw, "uIdSurroundSideBack draw 0x00F3F650 (side art off under our panels)");
     Log("report: action report %s ([UI] ActionReport)", g_on ? "on" : "off (LP2's results screens)");
 }
@@ -144,6 +167,7 @@ void ReportGameThread() {  // dev\warp.cpp hkAreaMove via IngameGameThread
     int req = g_req.exchange(0);
     if (req && g_busy) req = 0;  // one action at a time
     if (req) {
+        if (req == 1 || req == 2) g_release = true;  // LP2's flow may leave now (restart keeps it held: Warp loads over it)
         g_busy = req;
         g_busyTick = now;
         std::string why;
