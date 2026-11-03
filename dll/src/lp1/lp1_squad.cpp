@@ -54,6 +54,7 @@ int g_side = 0;            // SquadSide: 0 = LP2's uCtrlNpc side (+0xCD0 = 2) wi
 int g_defaultMode = kLp1SquadHold;   // SquadMode: hold (at LP1's spot; the default) / free / follow
 int g_drive = 1;           // SquadDrive: 1 = moves run on the body with the brain paused; 0 = slide (position only)
 float g_followFar = 900.f, g_followNear = 400.f, g_holdSlack = 400.f, g_arrive = 90.f, g_catchUp = 3000.f;
+int g_anchor = 1;          // SquadGrapple: blocked below a higher goal -> LP2's anchor shot (then the teleport if it fails)
 int g_stuckTp = 1;         // SquadStuckTeleport: a scripted move that can't get through finishes by moving the unit
 volatile LONG g_subs;      // brains handed out
 
@@ -75,6 +76,25 @@ bool SafeEuler(u8* u, float yawRad) {
 }
 bool SafeKill(u8* u) {
     __try { ((Kill_t)(*(void***)u)[12])(u, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+// LP2's scripted grapple: uHuman::vfunc_502 (vtable +0x7D8, thiscall, no args; the FSM command "Event Anchor Shoot"
+// 0x01029410) fires the anchor weapon in hand slot 6 (uWp00, every human has one) at uCharacterBase::mShootTargetPos
+// (+0x1600) and sets mStatus 0x400000; uHuman 0x00C5F790 ("Event Anchor Return", 0x01029460) takes it back.
+using Anchor_t = void(__fastcall*)(u8* self, void* edx);
+using ClearStatus_t = void(__fastcall*)(u8* self, void* edx, DWORD lo, DWORD hi);   // uCharacter::vfunc_69 0x008CD260, RET 8
+bool SafeAnchorShoot(u8* u, const float tgt[3]) {
+    __try {
+        float* st = (float*)(u + 0x1600);
+        st[0] = tgt[0]; st[1] = tgt[1]; st[2] = tgt[2]; st[3] = 0.f;
+        ((Anchor_t)(*(void***)u)[0x7D8 / 4])(u, nullptr);
+        // vfunc_502 also sets mStatus 0x400000: with it the wire only swings (the FSM's scripted swing); without it
+        // LP2 reels the human up to the anchor like the player's grapple. Clear it (vtable +0x114 = clear status bits)
+        ((ClearStatus_t)(*(void***)u)[0x114 / 4])(u, nullptr, 0x400000, 0);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool SafeAnchorReturn(u8* u) {
+    __try { ((Anchor_t)0x00C5F790)(u, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 const char* Sym(DWORD a) { DWORD off = 0; const char* s = SymbolNear(a, &off); return s && off == 0 ? s : nullptr; }
 
@@ -132,6 +152,14 @@ struct Member {
     bool sided = false, logged = false;
     double lastProgress = 0, busyUntil = 0, lastCatchUp = 0;
     int stuckCount = 0, slot = 0;
+    bool anchoring = false;    // our grapple in progress (AnchorStep)
+    double anchorAt = 0;
+    float anchorTgt[3] = {}, anchorFrom[3] = {}, anchorLand[3] = {};
+    double lastAnchor = 0, anchorRiseAt = 0, upGoalUntil = 0;
+    float upGoal[3] = {};
+    float anchorMaxY = 0.f;
+    int anchorMode = 0;        // the mode to go on with afterwards
+    unsigned anchorSeen = 0;   // steps seen (bits: 1 fire 0x25, 2 pull 0x26-28, 4 hang 0x41-44, 8 climb 0x38-3B)
     float lastDist = 0.f;
     float progPos[3] = {};
 };
@@ -291,7 +319,8 @@ int DriveStep(Member& m, float dt, double now) {
     float p[3];
     if (!Pos(m.unit, p)) return 0;
     float d = Dist2(p, m.goal);
-    if (d <= g_arrive) return 1;
+    if (m.goal[1] - p[1] > 250.f) { if (d <= 300.f) return 2; }   // within 3 m of a goal on a higher floor: blocked (grapple)
+    else if (d <= g_arrive) return 1;
     float yaw = atan2f(m.goal[0] - p[0], m.goal[2] - p[2]) * 180.f / kPi;
     if (!g_drive) {   // slide: move the position, keep the brain
         float sp = (m.run ? 376.f : 150.f) * dt, f = sp < d ? sp / d : 1.f;
@@ -317,6 +346,86 @@ bool Teleport(Member& m, const float to[3], float yawDeg) {
     SafeEuler(m.unit, yawDeg * kPi / 180.f);
     m.lastProgress = 0;
     return ok;
+}
+
+// ---------------------------------------------------------------- grapple (LP2's scripted anchor shot)
+// A goal on a higher level than the member can walk to: LP2's own anchor (grapple). The wire is fired at the goal
+// (a little above it: the shot sticks on the ledge / wall it meets first), LP2 reels the human up to where it stuck, and
+// once it hangs there (mStatus 0x800000 without 0x400000, within 3.5 m of the hit) we put it on the ledge at `land`
+// (LP2's own climb-over step 0x49 needs the player brain's ledge data and left it stuck in LP1 geometry), take the wire
+// back and give the brain back. If the shot doesn't stick within reach, AnchorStep says so and the caller teleports.
+bool StartAnchor(Member& m, const float aim[3], const float land[3], double now) {
+    if (!g_anchor || !Present(m) || m.vs) return false;
+    PauseBrain(m);
+    if (!SafeAnchorShoot(m.unit, aim)) { ResumeBrain(m); return false; }
+    m.anchoring = true;
+    m.anchorAt = now;
+    m.anchorSeen = 0;
+    memcpy(m.anchorTgt, aim, sizeof(m.anchorTgt));
+    memcpy(m.anchorLand, land, sizeof(m.anchorLand));
+    Pos(m.unit, m.anchorFrom);
+    m.anchorMaxY = m.anchorFrom[1];
+    m.anchorRiseAt = now;
+    Event("member #%d grapples: anchor at %.0f %.0f %.0f from %.0f %.0f %.0f", m.recordId, aim[0], aim[1], aim[2],
+          m.anchorFrom[0], m.anchorFrom[1], m.anchorFrom[2]);
+    return true;
+}
+bool AnchorHit(Member& m, float hit[3]) {
+    u8* w = nullptr;
+    return Rd(m.unit + 0x1688 + 6 * 4, &w) && w && Rd(w + 0x2210, &hit[0]) && Rd(w + 0x2214, &hit[1]) && Rd(w + 0x2218, &hit[2]);
+}
+float Dist3(const float a[3], const float b[3]) { float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2]; return sqrtf(dx * dx + dy * dy + dz * dz); }
+// 0 still going, 1 on the ledge, 2 failed (the caller falls back to a teleport to anchorLand)
+int AnchorStep(Member& m, double now) {
+    DWORD st = 0;
+    Rd(m.unit + 0xCC0, &st);
+    float p[3] = {}, hit[3] = {};
+    Pos(m.unit, p);
+    bool stuck = (st & 0x800000) != 0, reeling = (st & 0x400000) != 0;
+    if (stuck) m.anchorSeen |= 1;
+    double age = now - m.anchorAt;
+    int result = 0;
+    const char* why = "";
+    if (p[1] > m.anchorMaxY + 5.f) { m.anchorMaxY = p[1]; m.anchorRiseAt = now; }
+    float need = m.anchorLand[1] - m.anchorFrom[1], rose = m.anchorMaxY - m.anchorFrom[1];
+    AnchorHit(m, hit);
+    if (stuck && age > 0.3 && now - m.anchorRiseAt > 0.25 && rose > 120.f) {   // reeled up as far as it goes
+        if (rose >= 0.5f * need) result = 1;
+        else { result = 2; why = "the wire stuck too low"; }
+    } else if (age > 4.0) { result = 2; why = stuck ? "still not up after 4 s" : "the wire didn't stick"; }
+    else if (age > 1.5 && !stuck) { result = 2; why = "the wire didn't stick"; }
+    if (!result) return 0;
+    if (st & 0xC00000) SafeAnchorReturn(m.unit);
+    m.anchoring = false;
+    if (result == 1) {
+        float yaw = atan2f(m.anchorLand[0] - p[0], m.anchorLand[2] - p[2]) * 180.f / kPi;
+        float to[3] = {m.anchorLand[0], m.anchorLand[1] + 20.f, m.anchorLand[2]};
+        Teleport(m, to, yaw);
+        SafeReq(m.unit, 0, 0);
+        Event("member #%d grappled up in %.1f s (wire at %.0f %.0f %.0f) -> on the ledge at %.0f %.0f %.0f", m.recordId, age,
+              hit[0], hit[1], hit[2], to[0], to[1], to[2]);
+    } else {
+        Event("member #%d grapple failed after %.1f s (%s) at %.0f %.0f %.0f", m.recordId, age, why, p[0], p[1], p[2]);
+    }
+    ResumeBrain(m);
+    m.lastProgress = 0;
+    return result;
+}
+// should a blocked member grapple to `goal` instead of giving up? (goal higher than it can walk, within the wire's reach)
+bool WantsAnchor(Member& m, const float p[3], const float goal[3], double now) {
+    return g_anchor && !m.vs && goal[1] - p[1] > 250.f && Dist3(p, goal) < 2200.f && now - m.lastAnchor > 3.0;
+}
+bool TryAnchor(Member& m, const float goal[3], double now) {
+    // aim above the ledge, a little ahead of us towards the goal (we're blocked by its wall): the wire sticks on the wall
+    // near its top, or at the aim point in the air above the ledge, and LP2 reels us up to it
+    float p[3];
+    if (!Pos(m.unit, p)) return false;
+    float dx = goal[0] - p[0], dz = goal[2] - p[2], l = sqrtf(dx * dx + dz * dz);
+    if (l < 50.f) { float y = YawOf(m.unit) * kPi / 180.f; dx = sinf(y); dz = cosf(y); l = 1.f; }
+    float ahead = l < 250.f ? (l < 120.f ? 120.f : l) : 250.f;
+    float aim[3] = {p[0] + dx / l * ahead, goal[1] + 60.f, p[2] + dz / l * ahead};
+    m.lastAnchor = now;
+    return StartAnchor(m, aim, goal, now);
 }
 
 // ---------------------------------------------------------------- your trail (walkable, connected): following
@@ -365,7 +474,7 @@ bool CatchUpSpot(const float mp[3], double now, int skip, float out[3]) {
     for (int k = 0; k < g_trailCount; k++) {
         const Crumb* c = CrumbAt(k);
         float d = Dist2(c->p, mp);
-        if (now - c->t < 1.0 || d < 500.f || d > 2500.f) continue;
+        if (now - c->t < 1.0 || d < 500.f || d > 2500.f || fabsf(c->p[1] - mp[1]) > 250.f) continue;   // on your level
         if (skip-- > 0) continue;
         out[0] = c->p[0]; out[1] = c->p[1] + 20.f; out[2] = c->p[2];
         return true;
@@ -415,11 +524,26 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     float life = 1.f;
     if (LifeOf(m, &life) && life <= 0.f) { ResumeBrain(m); return; }
     if (!Awake(m) || m.vs) return;   // the squad's VS: its brain drives it
+    if (m.anchoring) {
+        int r = AnchorStep(m, now);
+        if (r == 2 && (m.mode == kLp1SquadMove || m.mode == kLp1SquadHold) && g_stuckTp) {   // fallback: put it there
+            Teleport(m, m.anchorLand, YawOf(m.unit));
+            Event("member #%d moved to %.0f %.0f %.0f instead", m.recordId, m.anchorLand[0], m.anchorLand[1], m.anchorLand[2]);
+        }
+        if (r && m.mode == kLp1SquadMove) {
+            m.mode = kLp1SquadHold;
+            Event("member #%d arrived at %.0f %.0f %.0f (hold)", m.recordId, m.goal[0], m.goal[1], m.goal[2]);
+        }
+        if (r == 2 && m.mode == kLp1SquadFollow) m.stuckCount = 2;   // -> catch-up next frame
+        m.upGoalUntil = 0;
+        return;
+    }
     float p[3];
     Pos(m.unit, p);
     switch (m.mode) {
     case kLp1SquadMove: {
         int r = DriveStep(m, dt, now);
+        if (r == 2 && WantsAnchor(m, p, m.goal, now) && TryAnchor(m, m.goal, now)) break;
         if (r == 2 && g_stuckTp) {
             Event("member #%d stuck %.0f cm short of its goal: moved there", m.recordId, Dist2(p, m.goal));
             Teleport(m, m.goal, YawOf(m.unit));
@@ -442,6 +566,7 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
         if (tgt) m.busyUntil = now + 2.0;   // fighting: let the brain place itself
         if (m.driving) {
             int r = DriveStep(m, dt, now);
+            if (r == 2 && WantsAnchor(m, p, m.goal, now) && TryAnchor(m, m.goal, now)) break;
             if (r == 2 && g_stuckTp) { Teleport(m, m.goal, YawOf(m.unit)); r = 1; }
             if (r) ResumeBrain(m);
         } else if (now > m.busyUntil && Dist2(p, m.goal) > g_holdSlack) {
@@ -474,15 +599,24 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
         }
         if (m.driving) {
             // along your trail: the crumb nearest to us, or the next newer one once we're on it; else straight at you
-            int k = NewestCrumbNear(p, 800.f);   // a trail that doubles back: the newer pass leads to you
-            if (k < 0) k = NearestCrumb(p, 1500.f);
-            const Crumb* c = CrumbAt(k);
-            if (c && Dist2(c->p, p) < 250.f) c = k > 0 ? CrumbAt(k - 1) : nullptr;
-            if (c && Dist2(c->p, mp) > nearD * 0.5f) memcpy(m.goal, c->p, sizeof(m.goal));
-            else memcpy(m.goal, mp, sizeof(m.goal));
+            if (now < m.upGoalUntil) memcpy(m.goal, m.upGoal, sizeof(m.goal));   // heading for a higher floor: keep it
+            else {
+                int k = NewestCrumbNear(p, 800.f);   // a trail that doubles back: the newer pass leads to you
+                if (k < 0) k = NearestCrumb(p, 1500.f);
+                const Crumb* c = CrumbAt(k);
+                if (c && Dist2(c->p, p) < 250.f) c = k > 0 ? CrumbAt(k - 1) : nullptr;
+                if (c && Dist2(c->p, mp) > nearD * 0.5f) memcpy(m.goal, c->p, sizeof(m.goal));
+                else memcpy(m.goal, mp, sizeof(m.goal));
+                if (mp[1] - p[1] > 250.f && Dist3(p, mp) < 2200.f) {   // you're up there: go for (next to) you
+                    float ang = (float)(m.slot % 8) * kPi / 4.f;
+                    m.goal[0] = mp[0] + 120.f * sinf(ang); m.goal[1] = mp[1]; m.goal[2] = mp[2] + 120.f * cosf(ang);
+                }
+                if (m.goal[1] - p[1] > 250.f) { memcpy(m.upGoal, m.goal, sizeof(m.upGoal)); m.upGoalUntil = now + 8.0; }
+            }
             if (d < nearD) { ResumeBrain(m); m.stuckCount = 0; }   // close enough: the brain again
             else if (DriveStep(m, dt, now) == 2) {   // (a reached crumb: the next one next frame)
-                if (d < g_followFar) { ResumeBrain(m); m.stuckCount = 0; }   // near enough and can't get closer: stay
+                if (WantsAnchor(m, p, m.goal, now) && TryAnchor(m, m.goal, now)) {}   // the spot is above us: grapple up
+                else if (d < g_followFar) { ResumeBrain(m); m.stuckCount = 0; }   // near enough and can't get closer: stay
                 else { m.stuckCount++; m.lastProgress = 0; }
             }
         } else if (d > g_followFar + 60.f * (float)(m.slot % 4)) {
@@ -513,6 +647,7 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
     g_side = GetPrivateProfileIntW(L"LP1Test", L"SquadSide", g_side, ini.c_str());
     g_drive = GetPrivateProfileIntW(L"LP1Test", L"SquadDrive", g_drive, ini.c_str());
     g_stuckTp = GetPrivateProfileIntW(L"LP1Test", L"SquadStuckTeleport", g_stuckTp, ini.c_str());
+    g_anchor = GetPrivateProfileIntW(L"LP1Test", L"SquadGrapple", g_anchor, ini.c_str());
     GetPrivateProfileStringW(L"LP1Test", L"SquadMode", L"hold", b, 32, ini.c_str());
     g_defaultMode = !_wcsicmp(b, L"free") ? kLp1SquadFree : !_wcsicmp(b, L"follow") ? kLp1SquadFollow : kLp1SquadHold;
 }
@@ -705,7 +840,7 @@ Json Lp1SquadJson() {
         Json r = Json::Object();
         r["h"] = i; r["id"] = m.recordId;
         if (m.vs) { r["vs"] = true; r["pilotId"] = m.pilotId; char pb[24]; _snprintf_s(pb, _TRUNCATE, "%p", m.pilot); r["pilot"] = pb; } r["group"] = m.group; r["member"] = m.member; r["leader"] = m.leader;
-        r["present"] = Present(m); r["awake"] = Awake(m); r["mode"] = ModeName(m.mode); r["driving"] = m.driving;
+        r["present"] = Present(m); r["awake"] = Awake(m); r["mode"] = ModeName(m.mode); r["driving"] = m.driving; r["anchoring"] = m.anchoring;
         if (Present(m)) {
             float p[3] = {}, life = 0.f, lifeMax = 0.f;
             Pos(m.unit, p);
@@ -720,6 +855,8 @@ Json Lp1SquadJson() {
             _snprintf_s(b, _TRUNCATE, "%02X %02X %02X %02X", rno[0], rno[1], rno[2], rno[3]); r["rno"] = b;
             unsigned short act = 0; Rd(m.unit + 0xB78, &act);
             _snprintf_s(b, _TRUNCATE, "0x%04X", act); r["actNo"] = b;
+            DWORD st0 = 0, st1 = 0; Rd(m.unit + 0xCC0, &st0); Rd(m.unit + 0xCC4, &st1);
+            _snprintf_s(b, _TRUNCATE, "%08X %08X", st1, st0); r["status"] = b;
             u8* tgt = nullptr; Rd(m.unit + 0x1194, &tgt);
             if (tgt) { DWORD t = 0; Rd(tgt + 0x1C, &t); _snprintf_s(b, _TRUNCATE, "0x%08X", t); r["target"] = b; }
             void* th = m.driving ? m.pausedThink : ThinkOf(m);
@@ -742,7 +879,7 @@ Json Lp1SquadJson() {
 }
 
 // "move <who> x y z [walk]" | "face <who> yaw" | "mode <who> free|hold|follow" | "tp <who> x y z [yaw]" |
-// "despawn <who>" | "wake <who>";  who = h3 (handle) | #5 (record id) | m2 (LP1 member no., any group) | all
+// "despawn <who>" | "wake <who>" | "anchor <who> x y z" | "anchorret <who>";  who = h3 (handle) | #5 (record id) | m2 (LP1 member no., any group) | all
 bool Lp1SquadCommandNow(const std::string& line, std::string* what, std::string* why) {
     std::vector<std::string> a;
     {
@@ -784,6 +921,15 @@ bool Lp1SquadCommandNow(const std::string& line, std::string* what, std::string*
         } else if (a[0] == "tp") { float p[3] = {f(2), f(3), f(4)}; r = Lp1SquadTeleport(h, p, f(5), "door"); }
         else if (a[0] == "despawn") r = Lp1SquadDespawn(h, "door");
         else if (a[0] == "wake") r = Lp1SquadWake(h, "door");
+        else if (a[0] == "anchor" || a[0] == "anchorret") {   // test: grapple to x y z (lands there) / take the wire back
+            std::lock_guard<std::recursive_mutex> l(g_lock);
+            Member* m = At(h);
+            if (m && Present(*m)) {
+                float p[3] = {f(2), f(3), f(4)};
+                r = a[0] == "anchor" ? StartAnchor(*m, p, p, Now()) : SafeAnchorReturn(m->unit);
+                Event("door: member #%d %s %.0f %.0f %.0f", m->recordId, a[0].c_str(), p[0], p[1], p[2]);
+            }
+        }
         else { *why = "unknown squad command '" + a[0] + "'"; return false; }
         if (r) ok++;
     }
