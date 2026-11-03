@@ -35172,7 +35172,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00edd3f0,555,FUN_00edd3f0,,DEFAULT,0,1,25,0,,mc_cockpitLife.visibleTeamGauge | mc_cockpitLife.visibleFoxGauge,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00edd620,259,FUN_00edd620,,DEFAULT,0,2,5,0,,,game,default (no library evidence),,
 0x00edd730,6498,updateRadar,uIdCockpitGFx,USER_DEFINED,0,1,29,0,,_root.mcRader._xscale | _root.mcRader._x | _root.mcRader._y | rader_map_6_01 | rader_map_7_10 | der_map_7_10 | ader_map_7_10 | er_map_7_10,game,default (no library evidence),UI/Flash,string '_root.'
-0x00edf130,1693,FUN_00edf130,,DEFAULT,0,1,16,0,,rader_map_6_01,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00edf130,1693,drawRadarIcons,uIdCockpitGFx,USER_DEFINED,0,1,16,0,,rader_map_6_01,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00edf7e0,636,FUN_00edf7e0,,DEFAULT,0,1,7,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00edfa60,844,FUN_00edfa60,,DEFAULT,0,1,8,0,,_level0.mc_BOSS.setBossPosBase,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00edfdb0,313,vfunc_29,uIdCockpitGFx,USER_DEFINED,0,0,0,2,Info:LPC MT DTI,,game,MT vtable uIdCockpitGFx slot 29,UI/Flash,class uIdCockpitGFx
@@ -35180,7 +35180,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00edff20,6,getDTI,uIdCockpitSplitGFx,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uIdCockpitSplitGFx getdti,UI/Flash,class uIdCockpitSplitGFx
 0x00edff30,39,newInstance,uIdCockpitGFx::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI uIdCockpitGFx new_instance,UI/Flash,class uIdCockpitGFx::MyDTI
 0x00edff60,35,dtor,uIdCockpitGFx,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uIdCockpitGFx slot 0,UI/Flash,class uIdCockpitGFx
-0x00edff90,584,vfunc_09,uIdCockpitGFx,USER_DEFINED,0,0,2,2,Info:LPC MT DTI,,game,MT vtable uIdCockpitGFx slot 9,UI/Flash,class uIdCockpitGFx
+0x00edff90,584,vfunc_09_draw,uIdCockpitGFx,USER_DEFINED,0,0,2,2,Info:LPC MT DTI,,game,MT vtable uIdCockpitGFx slot 9,UI/Flash,class uIdCockpitGFx
 0x00ee01e0,1886,FUN_00ee01e0,,DEFAULT,0,1,19,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ee0940,66,newInstance,uIdCockpitSplitGFx::MyDTI,USER_DEFINED,0,0,3,0,Info:LPC MT DTI,,game,MT DTI uIdCockpitSplitGFx new_instance,UI/Flash,class uIdCockpitSplitGFx::MyDTI
 0x00ee0990,53,dtor,uIdCockpitSplitGFx,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uIdCockpitSplitGFx slot 0,UI/Flash,class uIdCockpitSplitGFx

@@ -287,6 +287,17 @@ void __fastcall hkAddHit(BYTE* self, void* edx, int a, float* pos, int id, char 
     oAddHit(self, edx, a, pos, id, flag);
 }
 
+// LP2's radar icons (partner circles, your arrow + view cone, post / objective markers, the frame strip) are not a
+// Flash movie: the cockpit's own draw (vfunc_09 0x00EDFF90) calls 0x00EDF130 (__thiscall(int), RET 4), which draws
+// them whenever the radar movie's mIsFlashDraw (+0x75) is set: our Flash-draw skip doesn't clear that flag (Chris:
+// "radar still active", LP1 s104). Skipped while the compass replaces the radar.
+using RadarIcons_t = void(__fastcall*)(BYTE* self, void* edx, int arg);
+RadarIcons_t oRadarIcons;
+void __fastcall hkRadarIcons(BYTE* self, void* edx, int arg) {
+    if (S.on && S.compass && !(S.keep & (1u << MRader))) return;
+    oRadarIcons(self, edx, arg);
+}
+
 // LP2's own hit-direction model (uIdCockpitDamage::vfunc_09, draw, __thiscall 1 arg, RET 4): hidden while ours shows
 using Draw_t = void(__fastcall*)(BYTE* self, void* edx, int arg);
 Draw_t oDamageDraw;
@@ -1694,6 +1705,7 @@ void HudInstall() {
     HookCode((void*)0x00F4A390, (void*)hkInvoke, (void**)&oInvoke, "uPlanetFlash invoke 0x00F4A390 (hud)");
     HookCode((void*)0x00F4A550, (void*)hkSetVar, (void**)&oSetVar, "uPlanetFlash set variable 0x00F4A550 (hud)");
     HookCode((void*)0x00EC79A0, (void*)hkAddHit, (void**)&oAddHit, "uIdCockpitDamage add hit 0x00EC79A0 (hud)");
+    if (S.on) HookCode((void*)0x00EDF130, (void*)hkRadarIcons, (void**)&oRadarIcons, "uIdCockpitGFx radar icons 0x00EDF130 (hud)");
     if (S.on) HookCode((void*)0x00EC6EA0, (void*)hkDamageDraw, (void**)&oDamageDraw, "uIdCockpitDamage::vfunc_09 0x00EC6EA0 (hud)");
 }
 

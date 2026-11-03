@@ -33881,3 +33881,5 @@ address,kind,namespace,name,confidence,evidence
 0x01636d88,label,,g_keyConfigVsRows,high,"input.md: 9 x {name index, config index} (VS list)"
 0x01636dd0,label,,g_keyConfigNameIds,high,input.md: MsgPC message ids by name index
 0x01747d30,label,,g_actTagTable,high,"input.md: 46 x {<ACT_*> tag, ?, default icon}; index = config entry"
+0x00edf130,function,uIdCockpitGFx,drawRadarIcons,high,thiscall(int) RET 4; called by vfunc_09 0x00EDFF90; draws radar markers while the radar movie +0x75 is set; skipped by ui_hud.cpp with the compass
+0x00edff90,function,uIdCockpitGFx,vfunc_09_draw,high,"vfunc_09: unit flags 0x800 per movie, then radar icons 0x00EDF130 and scope extras 0x00ED2B60"
