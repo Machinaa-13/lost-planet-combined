@@ -91,8 +91,6 @@ const PRow kControls[] = {
      V { Put(o, n, feel::g_set.crouchKey == 0 ? "LP2's own (hold)" : feel::g_set.crouchToggle ? "Toggle" : "Hold"); },
      S { (void)d; auto& s = feel::g_set; if (!s.crouchKey) return; s.crouchToggle = !s.crouchToggle; IniWrite(L"Controls", L"CrouchToggle", s.crouchToggle ? "1" : "0"); },
      [] { return feel::g_set.crouchKey == 0; }},
-    {"SPRINT", "Hold the sprint key while moving forward (the host's SPRINT rule must be on). A toggle mode comes later.", 2,
-     V { Put(o, n, "Hold"); }, nullptr, nullptr},
     {"QUICK TURN (MOUSE / KEYBOARD)", "LP2's quarter-turn keys on mouse and keyboard (QUICK TURN LEFT / RIGHT on the "
                                       "KEYBINDS page). Off by default: the mouse turns.", 0, V { OnOff(o, n, feel::g_set.quickTurnMK); },
      S { (void)d; auto& s = feel::g_set; s.quickTurnMK = !s.quickTurnMK; IniWrite(L"Feel", L"QuickTurnMouseKeyboard", s.quickTurnMK ? "1" : "0"); }, nullptr},
