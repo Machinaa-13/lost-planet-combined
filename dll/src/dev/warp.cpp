@@ -20,6 +20,7 @@
 #include "../lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime
 #include "../ui/ui_ingame.h"  // Atrium 2026-11-02: in-game pause menu
 #include "../ui/ui_custom.h"  // Tailor 2026-11-02: loadout screen (CustomGameThread)
+#include "../ui/ui_keys.h"    // Keys 2026-11-02: KeysGameThread
 #include "imgui.h"
 #include "../ui/ui.h"  // Relay 2026-11-02: UiNotify (corner toasts for the profile load and saves)
 #include <cctype>
@@ -707,9 +708,11 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     Lp1MissionFrame();  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission.cpp), [LP1Test] Mission=1
     Lp1WeatherFrame();  // Horizon 2026-11-02: LP1 per-zone weather (src\lp1_weather.cpp), [LP1Test] Weather=1
     Lp1SceneryFrame();  // Horizon 2026-11-02: LP1 scripted scenery (src\lp1_scenery.cpp), [LP1Test] SceneryRules=1
+    Lp1SnowMoundFrame();  // Cache 2026-11-02: snow-coloured dig mounds in LP1 stages (src\lp1_snowmound.cpp), [LP1Test] SnowMounds=1
     CustomGameThread();  // Tailor 2026-11-02: loadout screen commits + LP2 save request (ui\ui_custom.cpp)
     IngameGameThread();  // Atrium 2026-11-02: in-game pause menu: pause/unpause, restarts, quit, stats (ui\ui_ingame.cpp)
     MusicGameThread();   // Chorus 2026-11-02: menu music (ui\ui_music.cpp)
+    ui::KeysGameThread();  // Keys 2026-11-02: LP2 key binds -> LP2's config, live map and save (ui\ui_keys.cpp)
     PollCommandFile();
     Tick(self);
     oAreaMove(self, edx);
