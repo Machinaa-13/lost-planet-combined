@@ -15,6 +15,8 @@
 //   mission kill <group|boss> [hard]          test kills: life 0 through the game setter (hard: vtable slot 12)
 #include "../door/door_internal.h"
 #include "mission.h"
+#include "lp1_squad.h"   // Squad1 2026-11-02: mission squad ...
+#include "lp1_events.h"  // Script 2026-11-02: mission events / event / npc / tut
 
 namespace door {
 
@@ -124,6 +126,19 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
         j.apply = [kind, no](Applied& a, std::string* why) -> Step {
             if (!Lp1MissionSayNow(kind, no, why)) return Step::Failed;
             a.oldv = "-"; a.newv = "shown";
+            return Step::Done;
+        };
+    } else if (sub == "events" || sub == "event" || sub == "npc" || sub == "tut") {   // Script 2026-11-02: lp1_events.cpp
+        return EventsCommand(args, agent);
+    } else if (sub == "squad") {   // Squad1 2026-11-02: mission squad [move|face|mode|tp|despawn|wake <h3|#id|m2|all> ...] (lp1_squad.cpp)
+        if (args.size() < 2) return Lp1SquadJson();
+        std::string line;
+        for (size_t i = 1; i < args.size(); i++) { if (i > 1) line += " "; line += args[i]; }
+        j.area = "lp1:squad";
+        j.apply = [line](Applied& a, std::string* why) -> Step {
+            std::string what;
+            if (!Lp1SquadCommandNow(line, &what, why)) return Step::Failed;
+            a.oldv = "-"; a.newv = what;
             return Step::Done;
         };
     } else {

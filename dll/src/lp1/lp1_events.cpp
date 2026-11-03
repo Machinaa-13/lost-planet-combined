@@ -1,0 +1,879 @@
+// LP1 real-time event interpreter + s223 NPC think-script runner (Script, 2026-11-02). Header: lp1_events.h.
+// Notes: notes\lp1-missions.md "Mission scripting (Script, 2026-11-02)", notes\engine\lp1.md "Real-time events and
+// NPC scripts". Data: lpc\lp1_events.json (work\lp1-port\lp1_events.py, decoded from LP1's exe).
+//
+// LP1 facts this file follows (LP1 addresses):
+//   uRealEventCtrl (create 0x006A7B80, start 0x006A8ED0, update 0x006A9710, dispatcher 0x006A9450): 4 contexts of
+//   0x2C bytes at +0x18 (+0 start, +4 pc, +8 frame counter, +0xC timer, +0x10 op, +0x18 call stack[4], +0x28 sp,
+//   +0x29 state: 1 run, 2 paused, 0x20 timer wait, 0x40 wait while system flag 0x8000000 (demo), 0x80 frame wait,
+//   +0x2A condition byte). Each update: every context not paused counts its wait down and, when runnable, runs ops
+//   until one yields. op 0 ends the WHOLE controller (vtable +0x30 kill). Kind 1 events fire once (sPlanetMain
+//   mBulletSetFlag +0x10494, FUN_00655000).
+//   cThinkScript (0xF94 bytes; step 0x006CFBD0, fetch 0x006CF670, cond 0x006CF580): structured bytecode with
+//   IF/IFNOT/ELSE/ENDIF, WHILE/UNTIL/WEND, REPEAT, SWITCH/CASE/DEFAULT, TIMELOOP, CALL/RET, 16 float registers
+//   (+0xF48), conditions < 0x70000000 asked of the think class (cThinkNpcHm41 / Hm04 slot 21 0x006E0C90) and commands
+//   sent to it (slot 22: Hm41 0x006E1410 -> cThinkNpc 0x006E0660 -> cThink 0x006CA540).
+#include "../lpc.h"
+#include "../door/door_internal.h"
+#include "mission.h"
+#include "lp1_events.h"
+#include "lp1_squad.h"
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <deque>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <set>
+
+using door::Json;
+
+namespace {
+
+typedef unsigned char u8;
+constexpr DWORD kPlanetMain = 0x018D08AC;      // LP2 g_sMain (sPlanetMain)
+constexpr int kEnemySetFlag = 0x14680;         // LP2 sPlanetMain mEnemySetFlag[4] (group woken)
+
+template <class T> bool Rd(const void* p, T* out) {
+    __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool WrVec(u8* p, const float v[3]) { __try { memcpy(p, v, 12); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+bool WrQuat(u8* p, const float q[4]) { __try { memcpy(p, q, 16); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+
+double Now() {
+    static LARGE_INTEGER f;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    LARGE_INTEGER c;
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / (double)f.QuadPart;
+}
+unsigned Hex(const std::string& s) { return (unsigned)strtoul(s.c_str(), nullptr, 16); }
+std::string HexS(unsigned a) { char b[16]; _snprintf_s(b, _TRUNCATE, "0x%08X", a); return b; }
+unsigned Bit(int no) { return 0x80000000u >> (no & 31); }
+
+// ---------------------------------------------------------------- settings
+bool g_inited, g_evOn = true, g_npcOn = true;
+std::recursive_mutex g_ev;   // our state (door reads come from the pipe thread)
+
+// ---------------------------------------------------------------- data (lp1_events.json)
+struct RtIns { int op = -1; unsigned a[6] = {}; int n = 0; unsigned next = 0; };
+struct NpcIns { int op = 0; unsigned a[3] = {}; int n = 0; int end = -1; unsigned addr = 0; };
+struct NpcFunc { std::vector<NpcIns> ins; };
+struct UnitDef { int record = 0, index = 0, group = 0, member = 0; std::string script, cls; float pos[3] = {}; };
+struct Data {
+    bool ok = false;
+    std::string why;
+    std::map<unsigned, RtIns> rt;
+    std::vector<unsigned> table[5];
+    std::map<std::string, std::vector<unsigned>> stageStart;
+    std::vector<std::string> demos;
+    std::map<unsigned, NpcFunc> funcs;
+    std::map<std::string, unsigned> roots;
+    std::map<std::string, std::vector<std::vector<float>>> tables;
+    std::map<std::string, std::vector<UnitDef>> units;
+} g_d;
+
+const char* kRtName[] = {"end", "waitFrames", "puppetDemo", "bindRecord", "bindHm", "bindVs", "bindAk", "bindWp", "bindOm",
+    "bindPlayerVs", "flagOp", "jump", "call", "ret", "nop", "startCtx", "stopCtx", "pauseCtx", "resumeCtx", "setThink",
+    "flagTest", "branch", "vibration", "shakeAt", "effect", "teleportPlayer", "playerVsOp", "quake", "sound",
+    "killGroup", "playerOutOfVs", "waitDemo", "testPlayerVs", "waitTime"};
+const char* RtName(int op) { return op >= 0 && op <= 0x21 ? kRtName[op] : "?"; }
+
+bool LoadData(std::string* why) {
+    std::wstring path = g_gameDir + L"\\nativePC\\lpc\\lp1_events.json";
+    FILE* f = _wfopen(path.c_str(), L"rb");
+    if (!f) { *why = "no lpc\\lp1_events.json (run work\\lp1-port\\lp1_events.py, then relink the copy)"; return false; }
+    std::string text;
+    char buf[65536];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) text.append(buf, n);
+    fclose(f);
+    Json j;
+    if (!Json::parse(text, j)) { *why = "lp1_events.json: bad JSON"; return false; }
+    Data d;
+    if (const Json* rt = j.get("rt")) {
+        if (const Json* c = rt->get("code"))
+            for (auto& kv : c->o) {
+                RtIns x;
+                x.op = (int)kv.second.num("op", -1);
+                if (const Json* a = kv.second.get("args"))
+                    for (size_t i = 0; i < a->a.size() && i < 6; i++) x.a[x.n++] = (unsigned)(long long)a->a[i].n;
+                x.next = Hex(kv.second.str("next"));
+                d.rt[Hex(kv.first)] = x;
+            }
+        if (const Json* t = rt->get("tables"))
+            for (auto& kv : t->o) {
+                int k = atoi(kv.first.c_str());
+                if (k < 0 || k > 4) continue;
+                for (auto& v : kv.second.a) d.table[k].push_back(Hex(v.s));
+            }
+        if (const Json* s = rt->get("stage_start"))
+            for (auto& kv : s->o) for (auto& v : kv.second.a) d.stageStart[kv.first].push_back(Hex(v.s));
+        if (const Json* s = rt->get("demos")) for (auto& v : s->a) d.demos.push_back(v.type == Json::Str ? v.s : "");
+    }
+    if (const Json* np = j.get("npc")) {
+        if (const Json* fs = np->get("funcs"))
+            for (auto& kv : fs->o) {
+                NpcFunc fn;
+                for (auto& e : kv.second.a) {
+                    NpcIns x;
+                    x.op = (int)e.num("op");
+                    x.end = (int)e.num("end", -1);
+                    x.addr = Hex(e.str("a"));
+                    if (const Json* a = e.get("args"))
+                        for (size_t i = 0; i < a->a.size() && i < 3; i++) x.a[x.n++] = (unsigned)(long long)a->a[i].n;
+                    fn.ins.push_back(x);
+                }
+                d.funcs[Hex(kv.first)] = fn;
+            }
+        if (const Json* r = np->get("roots")) for (auto& kv : r->o) d.roots[kv.first] = Hex(kv.second.s);
+        if (const Json* t = np->get("tables"))
+            for (auto& kv : t->o)
+                for (auto& row : kv.second.a) {
+                    std::vector<float> v;
+                    for (auto& x : row.a) v.push_back((float)x.n);
+                    d.tables[kv.first].push_back(v);
+                }
+    }
+    if (const Json* u = j.get("units"))
+        for (auto& kv : u->o)
+            for (auto& r : kv.second.a) {
+                UnitDef x;
+                x.record = (int)r.num("record"); x.index = (int)r.num("index"); x.group = (int)r.num("group");
+                x.member = (int)r.num("member"); x.script = r.str("script"); x.cls = r.str("cls");
+                if (const Json* p = r.get("pos")) for (int i = 0; i < 3 && i < (int)p->a.size(); i++) x.pos[i] = (float)p->a[i].n;
+                d.units[kv.first].push_back(x);
+            }
+    d.ok = true;
+    g_d = std::move(d);
+    return true;
+}
+
+// ---------------------------------------------------------------- game helpers
+bool LpGroupAwake(int g) {
+    u8* pm = nullptr;
+    unsigned w = 0;
+    return g >= 0 && g < 128 && Rd((void*)kPlanetMain, &pm) && pm && Rd(pm + kEnemySetFlag + (g >> 5) * 4, &w) && (w & Bit(g));
+}
+bool LpGroupDeleted(int g) {   // LP2 sPlanetMain mEnemyDeleteFlag[4] (+0x146A0)
+    u8* pm = nullptr;
+    unsigned w = 0;
+    return g > 0 && g < 128 && Rd((void*)kPlanetMain, &pm) && pm && Rd(pm + 0x146A0 + (g >> 5) * 4, &w) && (w & Bit(g));
+}
+bool PlayerPos(float p[3]) {
+    u8* me = (u8*)Lp1MissionPlayer();
+    return me && Rd(me + 0x30, &p[0]) && Rd(me + 0x34, &p[1]) && Rd(me + 0x38, &p[2]);
+}
+bool PlayerInVs() {
+    u8* me = (u8*)Lp1MissionPlayer();
+    u8 c = 0;
+    return me && Rd(me + 0x1F, &c) && c == 2;
+}
+bool TeleportPlayer(const float pos[3], float angleDeg) {
+    u8* me = (u8*)Lp1MissionPlayer();
+    if (!me || !WrVec(me + 0x30, pos)) return false;
+    DevTeleported(pos);
+    u8 c = 0;
+    if (Rd(me + 0x1F, &c) && c == 1) {   // yaw-only quaternion (uCoord +0x40), as mission.cpp's Teleport
+        float a = angleDeg * 3.14159265f / 180.f;
+        float q[4] = {0.f, sinf(a * 0.5f), 0.f, cosf(a * 0.5f)};
+        WrQuat(me + 0x40, q);
+    }
+    return true;
+}
+float Dist(const float a[3], const float b[3]) {
+    float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+    return sqrtf(dx * dx + dy * dy + dz * dz);
+}
+
+// ---------------------------------------------------------------- event log (door "mission events")
+std::deque<std::string> g_log;
+void Note(const char* fmt, ...) {
+    char b[512];
+    va_list a;
+    va_start(a, fmt);
+    _vsnprintf_s(b, _TRUNCATE, fmt, a);
+    va_end(a);
+    Lp1MissionLog("%s", b);
+    g_log.push_back(b);
+    while (g_log.size() > 40) g_log.pop_front();
+}
+
+// ================================================================ uRealEventCtrl
+struct Ctx { unsigned pc = 0; int counter = 0; float timer = 0; u8 state = 0; bool cond = false; unsigned stack[4] = {}; int sp = 0; };
+struct Ctrl { int id = 0; std::string name; unsigned entry = 0; Ctx ctx[4]; bool dead = false; double started = 0; int ops = 0; };
+std::vector<std::unique_ptr<Ctrl>> g_ctrls;
+int g_nextId = 1;
+std::set<int> g_oneShot;      // kind 1 numbers fired this mission (LP1 mBulletSetFlag)
+int g_oneShotMission = -2;
+
+void StartCtrl(unsigned addr, const std::string& name) {
+    auto c = std::make_unique<Ctrl>();
+    c->id = g_nextId++;
+    c->name = name;
+    c->entry = addr;
+    c->ctx[0].pc = addr;
+    c->ctx[0].state = 1;
+    c->started = Now();
+    Note("event %s started (controller %d, script %s)", name.c_str(), c->id, HexS(addr).c_str());
+    g_ctrls.push_back(std::move(c));
+}
+
+// runs one context until a command yields (LP1 FUN_006A9450). Returns false when the controller ended.
+bool RunCtx(Ctrl& c, int ci) {
+    Ctx& x = c.ctx[ci];
+    char who[64];
+    _snprintf_s(who, _TRUNCATE, "event %s", c.name.c_str());
+    for (int guard = 0; guard < 512; guard++) {
+        auto it = g_d.rt.find(x.pc);
+        if (it == g_d.rt.end()) { Note("%s ctx %d: no code at %s (LP1 BSS / not decoded): controller stopped", who, ci, HexS(x.pc).c_str()); return false; }
+        const RtIns& in = it->second;
+        const unsigned* a = in.a;
+        c.ops++;
+        switch (in.op) {
+        case 0: Note("%s: end (controller %d, %d ops)", who, c.id, c.ops); return false;
+        case 1: x.counter = (int)a[0]; x.state = 0x80; x.pc = in.next; return true;
+        case 2: {
+            std::string nm = a[0] < g_d.demos.size() ? g_d.demos[a[0]] : "?";
+            Note("%s: puppet demo %u (%s) skipped (LP1 cut-scenes are not in our build)", who, a[0], nm.c_str());
+            x.pc = in.next; break;
+        }
+        case 3: Note("%s: bind slot %u to ObjSet record kind %u id %u, think script %s (logged)", who, a[0], a[1], a[2], HexS(a[3]).c_str()); x.pc = in.next; break;
+        case 4: case 5: case 6: case 7: case 8: case 9:
+            Note("%s: %s slot %u (logged)", who, RtName(in.op), a[0]); x.pc = in.next; break;
+        case 0xA: Lp1MissionFlag((int)a[1], (int)a[2] & 31, (int)(a[0] & 0xFF), who); x.pc = in.next; break;
+        case 0xB: x.pc = a[0]; break;
+        case 0xC:
+            if (x.sp >= 4) { Note("%s: call stack full at %s", who, HexS(x.pc).c_str()); return false; }
+            x.stack[x.sp++] = in.next; x.pc = a[0]; break;
+        case 0xD:
+            if (x.sp <= 0) { Note("%s: ret with an empty stack: controller stopped", who); return false; }
+            x.pc = x.stack[--x.sp]; break;
+        case 0xE: x.pc = in.next; break;
+        case 0xF:
+            if (a[0] < 4) { Ctx& y = c.ctx[a[0]]; y = Ctx(); y.pc = a[1]; y.state = 1; }
+            x.pc = in.next; break;
+        case 0x10: if (a[0] < 4) c.ctx[a[0]].state = 0; x.pc = in.next; break;
+        case 0x11: if (a[0] < 4) c.ctx[a[0]].state |= 2; x.pc = in.next; break;
+        case 0x12: if (a[0] < 4) c.ctx[a[0]].state &= ~2; x.pc = in.next; break;
+        case 0x13: Note("%s: think script %s for slot %u (logged)", who, HexS(a[1]).c_str(), a[0]); x.pc = in.next; break;
+        case 0x14: {
+            bool t = Lp1MissionTest((int)a[1], (int)a[2] & 31);
+            if (a[0] == 0) x.cond = t; else if (a[0] == 1) x.cond = x.cond && t; else if (a[0] == 2) x.cond = x.cond || t;
+            x.pc = in.next; break;
+        }
+        case 0x15:
+            if ((u8)x.cond == (u8)a[0]) {
+                if (a[1] == 0) { x.pc = a[2]; break; }
+                if (a[1] == 1) { x.pc = x.pc + (int)a[2] * 4; break; }
+            }
+            x.pc = in.next; break;
+        case 0x16: Note("%s: pad vibration %u/%u/%u (logged)", who, a[1], a[2], a[3]); x.pc = in.next; break;
+        case 0x17: Note("%s: camera shake at %d %d %d (logged)", who, (int)a[0], (int)a[1], (int)a[2]); x.pc = in.next; break;
+        case 0x18: Note("%s: effect %u (logged)", who, a[0]); x.pc = in.next; break;
+        case 0x19: {
+            float p[3] = {(float)(int)a[0], (float)(int)a[1], (float)(int)a[2]};
+            bool ok = TeleportPlayer(p, (float)(int)a[3]);
+            Note("%s: teleport you to %.0f %.0f %.0f (%d deg): %s", who, p[0], p[1], p[2], (int)a[3], ok ? "done" : "FAILED (no player)");
+            x.pc = in.next; break;
+        }
+        case 0x1A: Note("%s: player VS op %u (logged)", who, a[0]); x.pc = in.next; break;
+        case 0x1B: Note("%s: quake effect (logged)", who); x.pc = in.next; break;
+        case 0x1C: Note("%s: sound %u/%u (logged)", who, a[0], a[1]); x.pc = in.next; break;
+        case 0x1D: Note("%s: kill group %u", who, a[0]); Lp1MissionDelete((int)a[0], 1, who); x.pc = in.next; break;
+        case 0x1E: x.pc = in.next; if (PlayerInVs()) Note("%s: get out of the VS (not done: no API)", who); break;
+        case 0x1F: x.state = 0x40; x.pc = in.next; return true;   // wait for the demo: none plays here
+        case 0x20: x.cond = PlayerInVs(); x.pc = in.next; break;
+        case 0x21: x.timer = (float)(int)a[0]; x.state = 0x20; x.pc = in.next; return true;
+        default: Note("%s: unknown op %d at %s: controller stopped", who, in.op, HexS(x.pc).c_str()); return false;
+        }
+    }
+    Note("%s ctx %d: 512 ops without a wait: yielding", who, ci);
+    return true;
+}
+
+void UpdateCtrls(float dt30) {
+    for (auto& cp : g_ctrls) {
+        Ctrl& c = *cp;
+        for (int i = 0; i < 4 && !c.dead; i++) {
+            Ctx& x = c.ctx[i];
+            if (x.state & 2) continue;
+            if ((x.state & 0x80) && x.counter > 0) { if (--x.counter < 1) x.state = 1; }
+            if ((x.state & 0x20) && x.timer > 0.f) { x.timer -= dt30; if (x.timer <= 0.f) x.state = 1; }
+            if (x.state & 0x40) x.state = 1;   // system flag 0x8000000 (demo playing) is never set in our build
+            if ((x.state & 1) && !RunCtx(c, i)) c.dead = true;
+        }
+    }
+    for (size_t i = 0; i < g_ctrls.size();) {
+        if (g_ctrls[i]->dead) g_ctrls.erase(g_ctrls.begin() + i); else i++;
+    }
+}
+
+bool StartEvent(int kind, int no, const char* who) {
+    if (!g_d.ok) { Note("%s: real-time event %d:%d not run: %s", who, kind, no, g_d.why.c_str()); return false; }
+    if (kind < 0 || kind > 4 || no < 0 || no >= (int)g_d.table[kind].size()) { Note("%s: real-time event %d:%d out of LP1's tables", who, kind, no); return false; }
+    if (kind == 1) {
+        if (g_oneShot.count(no)) { Note("%s: event 1:%d already fired this mission (one-shot)", who, no); return true; }
+        g_oneShot.insert(no);
+    }
+    unsigned a = g_d.table[kind][no];
+    if (!a) { Note("%s: event %d:%d has no script", who, kind, no); return false; }
+    char nm[32];
+    _snprintf_s(nm, _TRUNCATE, "%d:%d", kind, no);
+    StartCtrl(a, std::string(nm) + " (" + who + ")");
+    return true;
+}
+
+// ================================================================ NPC think scripts (cThinkScript)
+struct Block { int kind = 0; int head = 0; int end = 0; int count = 0; double t0 = 0; float dur = 0; };   // 1 loop 2 repeat 3 switch 4 timeloop
+struct Frame { unsigned func = 0; int pc = 0; std::vector<Block> blocks; };
+struct Npc {
+    UnitDef def;
+    bool leader = false, started = false, virt = true, stopped = false;
+    unsigned root = 0;
+    std::vector<Frame> calls;
+    float regs[16] = {};
+    int waitKind = 0;            // 0 none, 1 time, 2 move
+    double waitUntil = 0;
+    float target[3] = {}, vpos[3] = {}, vgoal[3] = {}, vspeed = 0;
+    bool vmoving = false;
+    int handle = -1;
+    std::string where = "asleep";
+    int ops = 0;
+};
+std::vector<Npc> g_npcs;
+std::string g_npcStage;
+
+const NpcFunc* Func(unsigned a) { auto it = g_d.funcs.find(a); return it == g_d.funcs.end() ? nullptr : &it->second; }
+const std::vector<float>* Tab(const char* name, unsigned i) {
+    auto it = g_d.tables.find(name);
+    if (it == g_d.tables.end() || i >= it->second.size()) return nullptr;
+    return &it->second[i];
+}
+
+bool NpcPos(Npc& n, float p[3]) {
+    if (!n.virt) {
+        Lp1SquadMember m;
+        if (n.handle >= 0 && Lp1SquadGet(n.handle, &m) && m.present) { memcpy(p, m.pos, 12); return true; }
+    }
+    memcpy(p, n.vpos, 12);
+    return true;
+}
+
+void NpcName(const Npc& n, char* b, size_t sz) {
+    _snprintf_s(b, sz, _TRUNCATE, "npc %s r%d g%d m%d", n.leader ? "leader" : "hm41", n.def.record, n.def.group, n.def.member);
+}
+
+bool NpcCond(Npc& n, unsigned c, unsigned b, unsigned v) {
+    if (c >= 0x70000000) {
+        if (c == 0x70000001) return true;
+        if (c == 0x70000002) { unsigned den = b & 0xFFFF; return den && (unsigned)(rand() & 0xFFFF) % den < (b >> 16); }
+        if (c >= 0x70000003 && c <= 0x70000008) {
+            if (b >= 16) return false;
+            float f = n.regs[b];
+            unsigned r = (unsigned)(long long)floorf(f + 0.5f);
+            switch (c) {
+            case 0x70000003: return r == v;
+            case 0x70000004: return r != v;
+            case 0x70000005: return r > v;
+            case 0x70000006: return r >= v;
+            case 0x70000007: return r < v;
+            default: return r <= v;
+            }
+        }
+        return false;
+    }
+    float p[3], me[3];
+    switch (c) {
+    case 0: NpcPos(n, p); return Dist(p, n.target) < (float)b;                    // near its move target
+    case 1: NpcPos(n, p); return PlayerPos(me) && Dist(p, me) < (float)b;         // near your character
+    case 2: return (unsigned)n.def.member == b;                                   // unit +0x11DC slot
+    case 4: return Lp1MissionTest(13, (int)b & 31);                               // mission [5]
+    case 5: return Lp1MissionTest(14, (int)b & 31);                               // mission [6]
+    case 7: return Lp1MissionTest(0x23, (int)b & 31);                             // data box word
+    default: return false;   // line of sight, enemy tests, area boxes, cThink 0x6000xxxx: not ported (false)
+    }
+}
+
+void NpcMoveTo(Npc& n, bool run) {
+    char nm[64];
+    NpcName(n, nm, sizeof(nm));
+    float p[3];
+    NpcPos(n, p);
+    float d = Dist(p, n.target);
+    if (!n.virt && n.handle >= 0 && Lp1SquadMoveTo(n.handle, n.target, run, nm)) {
+        n.waitKind = 2;
+        n.waitUntil = Now() + d / (run ? 300.f : 150.f) + 8.0;
+        Note("%s: %s to %.0f %.0f %.0f (%.0f cm, squad)", nm, run ? "run" : "walk", n.target[0], n.target[1], n.target[2], d);
+        return;
+    }
+    memcpy(n.vgoal, n.target, 12);
+    n.vspeed = run ? 450.f : 220.f;
+    n.vmoving = true;
+    n.waitKind = 2;
+    n.waitUntil = Now() + d / n.vspeed + 1.0;
+    Note("%s: %s to %.0f %.0f %.0f (%.0f cm, virtual: no squad unit)", nm, run ? "run" : "walk", n.target[0], n.target[1], n.target[2], d);
+}
+
+void NpcWarp(Npc& n, const float pos[3], float yaw) {
+    char nm[64];
+    NpcName(n, nm, sizeof(nm));
+    memcpy(n.vpos, pos, 12);
+    if (!n.virt && n.handle >= 0) Lp1SquadTeleport(n.handle, pos, yaw, nm);
+    Note("%s: warp to %.0f %.0f %.0f (%.0f deg)%s", nm, pos[0], pos[1], pos[2], yaw, n.virt ? " (virtual)" : "");
+}
+
+// LP1 eventCommand: Hm41 0x006E1410 (0x80..0x86) -> cThinkNpc 0x006E0660 (0..0x13) -> cThink 0x006CA540
+bool NpcCmd(Npc& n, unsigned cmd, unsigned b) {
+    char nm[64];
+    NpcName(n, nm, sizeof(nm));
+    const std::vector<float>* t = nullptr;
+    if (!n.leader && cmd >= 0x80 && cmd <= 0x86) {
+        switch (cmd) {
+        case 0x80: if ((t = Tab("hm41_warp", b)) && t->size() >= 5) { float p[3] = {(*t)[0], (*t)[1], (*t)[2]}; NpcWarp(n, p, (*t)[4]); } return false;
+        case 0x81: if ((t = Tab("hm41_move", b))) memcpy(n.target, t->data(), 12); return false;
+        default: return false;   // look targets, flags of the body
+        }
+    }
+    switch (cmd) {
+    case 0: if ((t = Tab("npc_warp", b))) NpcWarp(n, t->data(), 0.f); return false;
+    case 1: if ((t = Tab("npc_move", b))) memcpy(n.target, t->data(), 12); return false;
+    case 9: case 0xB: return true;   // weapon / action requests (LP1 returns 1: yield)
+    case 0xF: Lp1MissionFlag(13, (int)b & 31, 1, nm); return false;
+    case 0x10: Lp1MissionFlag(14, (int)b & 31, 1, nm); return false;
+    case 0x6000002A: Lp1MissionFlag(11, (int)b & 31, 1, nm); return false;
+    case 0x6000002B: Lp1MissionFlag(13, (int)b & 31, 1, nm); return false;
+    case 0x6000002C: Lp1MissionFlag(14, (int)b & 31, 1, nm); return false;
+    case 0x6000002D: Lp1MissionFlag(0x18, (int)b & 31, 1, nm); return false;
+    case 0x6000002E: Lp1MissionFlag(0x18, (int)b & 31, 0, nm); return false;
+    default: return false;   // looks, aims, voice, weapon sets, combat: LP2's brain does its own
+    }
+}
+
+void NpcRestartRoot(Npc& n) {
+    n.calls.clear();
+    Frame f;
+    f.func = n.root;
+    n.calls.push_back(f);
+}
+
+// one think update: run until a yield (LP1 0x006CFBD0 returns 1)
+void NpcStep(Npc& n, float dt30) {
+    char nm[64];
+    NpcName(n, nm, sizeof(nm));
+    double now = Now();
+    if (n.waitKind == 1) { if (now < n.waitUntil) return; n.waitKind = 0; }
+    if (n.waitKind == 2) {
+        bool arrived = false;
+        if (n.vmoving) {
+            float d = Dist(n.vpos, n.vgoal), step = n.vspeed * dt30 / 30.f;
+            if (d <= step || d < 1.f) { memcpy(n.vpos, n.vgoal, 12); n.vmoving = false; arrived = true; }
+            else for (int i = 0; i < 3; i++) n.vpos[i] += (n.vgoal[i] - n.vpos[i]) * step / d;
+        } else {
+            Lp1SquadMember m;
+            arrived = !(n.handle >= 0 && Lp1SquadGet(n.handle, &m) && m.present && m.alive && m.mode == kLp1SquadMove);
+            if (n.handle >= 0 && Lp1SquadGet(n.handle, &m)) memcpy(n.vpos, m.pos, 12);
+        }
+        if (!arrived && now < n.waitUntil) return;
+        if (!arrived) Note("%s: move timed out, going on", nm);
+        n.vmoving = false;
+        n.waitKind = 0;
+    }
+    for (int guard = 0; guard < 400; guard++) {
+        if (n.calls.empty()) NpcRestartRoot(n);
+        Frame& fr = n.calls.back();
+        const NpcFunc* fn = Func(fr.func);
+        if (!fn || fr.pc < 0 || fr.pc >= (int)fn->ins.size()) {
+            Note("%s: script %s pc %d out of range: stopped", nm, HexS(fr.func).c_str(), fr.pc);
+            n.stopped = true;
+            return;
+        }
+        const NpcIns& in = fn->ins[fr.pc];
+        const unsigned* a = in.a;
+        n.ops++;
+        auto popTo = [&](int kinds) -> Block* {   // pop blocks until one of `kinds` (bitmask of 1 << kind); returns it popped (copy kept)
+            static Block last;
+            while (!fr.blocks.empty()) {
+                last = fr.blocks.back();
+                fr.blocks.pop_back();
+                if (kinds & (1 << last.kind)) return &last;
+            }
+            return nullptr;
+        };
+        switch (in.op) {
+        case 0:    // END: restart this function (LP1 FUN_006CE940(+0xDD0))
+            fr.pc = 0; fr.blocks.clear(); return;
+        case 1: case 2: {   // IF / IFNOT
+            bool t = NpcCond(n, a[0], in.n > 1 ? a[1] : 0, in.n > 2 ? a[2] : 0);
+            if (in.op == 2) t = !t;
+            if (t || in.end < 0) fr.pc++;
+            else fr.pc = in.end + 1;
+            break;
+        }
+        case 3: fr.pc = in.end >= 0 ? in.end + 1 : fr.pc + 1; break;   // ELSE reached from the true branch
+        case 4: fr.pc++; break;                                        // ENDIF
+        case 5: case 6: {   // WHILE / UNTIL
+            bool t = NpcCond(n, a[0], in.n > 1 ? a[1] : 0, in.n > 2 ? a[2] : 0);
+            bool enter = in.op == 5 ? t : !t;
+            if (enter && in.end > 0) { Block b; b.kind = 1; b.head = fr.pc; b.end = in.end; fr.blocks.push_back(b); fr.pc++; }
+            else fr.pc = in.end >= 0 ? in.end + 1 : fr.pc + 1;
+            break;
+        }
+        case 7: {   // WEND: back to the loop head (it tests again)
+            Block* b = popTo(1 << 1);
+            fr.pc = b ? b->head : fr.pc + 1;
+            break;
+        }
+        case 8: case 0x13:   // WAITF n frames
+            fr.pc++;
+            if (a[0]) { n.waitKind = 1; n.waitUntil = now + a[0] / 30.0 - 0.001; }
+            return;
+        case 9:                             // ACT (action request; one update). 0x25xx: the leader's climb / run to
+            fr.pc++;                        // its move target (0x00C71938 ACT 2500/2600/2800): a blocking move here
+            if ((a[0] & 0xFF) == 0 && ((a[0] >> 8) & 0xFF) == 0x25) NpcMoveTo(n, true);
+            return;
+        case 0xA: {                         // ACTW: action and wait; 0x13xx / 0x14xx = walk / run to the move target
+            fr.pc++;
+            unsigned hi = (a[0] >> 8) & 0xFF;
+            if ((a[0] & 0xFF) == 0 && (hi == 0x13 || hi == 0x14)) NpcMoveTo(n, hi == 0x14);
+            else { n.waitKind = 1; n.waitUntil = now + 1.0; }
+            return;
+        }
+        case 0xB: fr.pc++; if (NpcCmd(n, a[0], a[1])) return; break;
+        case 0xC: case 0x1D: fr.pc++; break;
+        case 0xD: {   // CALL
+            fr.pc++;
+            if (n.calls.size() >= 10 || !Func(a[0])) { Note("%s: call %s refused (depth / not decoded)", nm, HexS(a[0]).c_str()); break; }
+            Frame f;
+            f.func = a[0];
+            n.calls.push_back(f);
+            break;
+        }
+        case 0xE:   // RET
+            n.calls.pop_back();
+            if (n.calls.empty()) { NpcRestartRoot(n); return; }
+            break;
+        case 0xF: NpcRestartRoot(n); return;                   // RESET to the base script (registers kept)
+        case 0x10: {   // REPEAT n
+            if (!a[0]) { fr.pc = in.end >= 0 ? in.end + 1 : fr.pc + 1; break; }
+            Block b; b.kind = 2; b.head = fr.pc; b.end = in.end; b.count = (int)a[0]; fr.blocks.push_back(b); fr.pc++;
+            break;
+        }
+        case 0x11: {   // ENDREP
+            if (!fr.blocks.empty() && fr.blocks.back().kind == 2) {
+                Block& b = fr.blocks.back();
+                if (--b.count > 0) { fr.pc = b.head + 1; break; }
+                fr.blocks.pop_back();
+            }
+            fr.pc++;
+            break;
+        }
+        case 0x12: {   // BREAK: innermost loop / repeat / switch / timeloop
+            Block* b = popTo((1 << 1) | (1 << 2) | (1 << 3) | (1 << 4));
+            if (!b) { Note("%s: break outside a block: script restarted", nm); fr.pc = 0; fr.blocks.clear(); return; }
+            fr.pc = b->end + 1;
+            break;
+        }
+        case 0x14: fr.pc = 0; fr.blocks.clear(); return;     // RESTART this function
+        case 0x15: if (a[0] < 16) n.regs[a[0]] = (float)(int)a[1]; fr.pc++; break;
+        case 0x16: if (a[0] < 16) n.regs[a[0]] = (float)((rand() % ((a[1] >> 16) + 1)) + (a[1] & 0xFFFF)); fr.pc++; break;
+        case 0x17: if (a[0] < 16) n.regs[a[0]] += (float)(int)a[1]; fr.pc++; break;
+        case 0x18: if (a[0] < 16) { n.regs[a[0]] -= (float)(int)a[1]; if (n.regs[a[0]] < 0) n.regs[a[0]] = 0; } fr.pc++; break;
+        case 0x21: if (a[0] < 16) n.regs[a[0]] += (float)(int)a[1] * dt30; fr.pc++; break;
+        case 0x22: if (a[0] < 16) { n.regs[a[0]] -= (float)(int)a[1] * dt30; if (n.regs[a[0]] < 0) n.regs[a[0]] = 0; } fr.pc++; break;
+        case 0x19: {   // SWITCH reg
+            int v = a[0] < 16 ? (int)floorf(n.regs[a[0]] + 0.5f) : 0;
+            int target = -1, def = -1;
+            for (int i = fr.pc + 1; i > fr.pc && i < (int)fn->ins.size() && (in.end < 0 || i < in.end);) {
+                const NpcIns& c = fn->ins[i];
+                if (c.op == 0x1B && (int)c.a[0] == v && target < 0) target = i + 1;
+                if (c.op == 0x1C && def < 0) def = i + 1;
+                if (c.op != 0x1B && c.op != 0x1C) break;
+                if (c.end <= i) break;
+                i = c.end;
+            }
+            if (target < 0) target = def;
+            if (target < 0) { fr.pc = in.end >= 0 ? in.end + 1 : fr.pc + 1; break; }
+            Block b; b.kind = 3; b.head = fr.pc; b.end = in.end; fr.blocks.push_back(b);
+            fr.pc = target;
+            break;
+        }
+        case 0x1B: {   // CASE reached from the case above: the switch ends
+            Block* b = popTo(1 << 3);
+            fr.pc = b ? b->end + 1 : fr.pc + 1;
+            break;
+        }
+        case 0x1C: fr.pc++; break;                     // DEFAULT reached: go on
+        case 0x1A: popTo(1 << 3); fr.pc++; break;      // ENDSW
+        case 0x1E: {   // CONTINUE: next round of the innermost loop
+            Block* b = popTo((1 << 1) | (1 << 2) | (1 << 4));
+            if (!b) { fr.pc++; break; }
+            if (b->kind == 1) fr.pc = b->head;
+            else { fr.blocks.push_back(*b); fr.pc = b->end; }
+            break;
+        }
+        case 0x1F: case 0x20:   // WAITT n (1/30 s)
+            fr.pc++;
+            if ((int)a[0] > 0) { n.waitKind = 1; n.waitUntil = now + (int)a[0] / 30.0; }
+            return;
+        case 0x23: {   // TIMELOOP n: run the body until n/30 s passed (checked at ENDTL)
+            if ((int)a[0] <= 0 || in.end < 0) { fr.pc = in.end >= 0 ? in.end + 1 : fr.pc + 1; break; }
+            Block b; b.kind = 4; b.head = fr.pc; b.end = in.end; b.t0 = now; b.dur = (int)a[0] / 30.f; fr.blocks.push_back(b);
+            fr.pc++;
+            break;
+        }
+        case 0x24: {   // ENDTL
+            if (!fr.blocks.empty() && fr.blocks.back().kind == 4) {
+                Block& b = fr.blocks.back();
+                if (now - b.t0 < b.dur) { fr.pc = b.head + 1; return; }
+                fr.blocks.pop_back();
+            }
+            fr.pc++;
+            break;
+        }
+        default:
+            Note("%s: unknown op %X: stopped", nm, in.op);
+            n.stopped = true;
+            return;
+        }
+    }
+}
+
+void NpcLoad(const std::string& stage) {
+    g_npcs.clear();
+    g_npcStage = stage;
+    auto it = g_d.units.find(stage);
+    if (!g_npcOn || it == g_d.units.end()) return;
+    for (auto& u : it->second) {
+        auto r = g_d.roots.find(u.script);
+        if (r == g_d.roots.end() || !Func(r->second)) { Note("npc r%d: no script %s", u.record, u.script.c_str()); continue; }
+        Npc n;
+        n.def = u;
+        n.leader = u.script == "leader";
+        n.root = r->second;
+        memcpy(n.vpos, u.pos, 12);
+        memcpy(n.target, u.pos, 12);
+        g_npcs.push_back(n);
+    }
+    Note("npc scripts: %zu squad brains for %s (%s)", g_npcs.size(), stage.c_str(), Lp1SquadCount() ? "Squad1's units" : "virtual: no squad units");
+}
+
+void NpcFrame(float dt30) {
+    for (auto& n : g_npcs) {
+        if (n.stopped) continue;
+        if (!n.started) {
+            if (!LpGroupAwake(n.def.group)) continue;
+            n.started = true;
+            n.handle = Lp1SquadFindRecord(n.def.record);
+            Lp1SquadMember m;
+            n.virt = !(n.handle >= 0 && Lp1SquadGet(n.handle, &m) && m.present);
+            if (!n.virt) memcpy(n.vpos, m.pos, 12);
+            NpcRestartRoot(n);
+            char nm[64];
+            NpcName(n, nm, sizeof(nm));
+            Note("%s: brain %s started (%s)", nm, n.def.script.c_str(), n.virt ? "virtual" : "squad unit");
+        }
+        if (LpGroupDeleted(n.def.group)) {   // LP1's event killGroup / AreaSet delete: the unit and its brain go
+            char nm[64];
+            NpcName(n, nm, sizeof(nm));
+            Note("%s: group %d deleted: brain stopped", nm, n.def.group);
+            n.stopped = true;
+            continue;
+        }
+        if (!n.virt) {
+            Lp1SquadMember m;
+            if (n.handle >= 0 && Lp1SquadGet(n.handle, &m) && m.present && !m.alive) {
+                char nm[64];
+                NpcName(n, nm, sizeof(nm));
+                Note("%s: died: brain stopped", nm);
+                n.stopped = true;
+                continue;
+            }
+        }
+        NpcStep(n, dt30);
+        n.where = n.waitKind == 2 ? "moving" : n.waitKind == 1 ? "waiting" : "running";
+    }
+}
+
+// ================================================================ mission hooks
+int g_lastMission = -2;
+void OnLoad(const char* stage) {
+    std::lock_guard<std::recursive_mutex> l(g_ev);
+    g_ctrls.clear();
+    int m = Lp1MissionNumber();
+    bool fresh = true;
+    for (int k = 8; k < 24; k++) if (Lp1MissionWord(k)) fresh = false;
+    if (m != g_oneShotMission || fresh) { g_oneShot.clear(); g_oneShotMission = m; }
+    if (!g_evOn) return;
+    if (!g_d.ok && !LoadData(&g_d.why)) { Note("events: %s", g_d.why.c_str()); return; }
+    auto it = g_d.stageStart.find(stage);
+    if (it != g_d.stageStart.end())
+        for (unsigned a : it->second) StartCtrl(a, std::string(stage) + " load (cScr load)");
+    NpcLoad(stage);
+}
+void OnFrame(const char*, double, float dt) {
+    std::lock_guard<std::recursive_mutex> l(g_ev);
+    if (!g_evOn) return;
+    float dt30 = dt * 30.f;
+    UpdateCtrls(dt30);
+    NpcFrame(dt30);
+}
+bool OnEvent(int eventNo, const char* who) {
+    std::lock_guard<std::recursive_mutex> l(g_ev);
+    if (!g_evOn) return false;
+    if (!g_d.ok && !LoadData(&g_d.why)) { Note("events: %s", g_d.why.c_str()); return false; }
+    StartEvent(eventNo >> 8, eventNo & 0xFF, who);
+    return true;
+}
+void OnUnload(const char* stage) {
+    std::lock_guard<std::recursive_mutex> l(g_ev);
+    if (!g_ctrls.empty()) Note("%s unloading: %zu event controller(s) stopped", stage, g_ctrls.size());
+    g_ctrls.clear();
+    g_npcs.clear();
+}
+const Lp1StageHook kHook = {"events", nullptr, OnLoad, OnFrame, OnEvent, OnUnload};
+
+}  // namespace
+
+// ================================================================ API
+void Lp1EventsInstall() {
+    std::lock_guard<std::recursive_mutex> l(g_ev);
+    if (g_inited) return;
+    g_inited = true;
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    g_evOn = GetPrivateProfileIntW(L"LP1Test", L"Events", 1, ini.c_str()) != 0;
+    g_npcOn = GetPrivateProfileIntW(L"LP1Test", L"NpcScripts", 1, ini.c_str()) != 0;
+    srand(GetTickCount());
+    Lp1MissionAddHook(&kHook);
+    Log("lp1 events: interpreter %s, npc scripts %s ([LP1Test] Events / NpcScripts; lpc\\lp1_events.json)", g_evOn ? "on" : "off", g_npcOn ? "on" : "off");
+    Lp1S223Install();
+}
+
+bool Lp1EventsStart(int kind, int no, const char* who) {
+    std::lock_guard<std::recursive_mutex> l(g_ev);
+    if (!g_d.ok && !LoadData(&g_d.why)) return false;
+    return StartEvent(kind, no, who && *who ? who : "door");
+}
+bool Lp1EventsStartAt(unsigned addr, const char* who) {
+    std::lock_guard<std::recursive_mutex> l(g_ev);
+    if (!g_d.ok && !LoadData(&g_d.why)) return false;
+    if (!g_d.rt.count(addr)) return false;
+    StartCtrl(addr, std::string("at ") + HexS(addr) + " (" + (who ? who : "door") + ")");
+    return true;
+}
+int Lp1EventsRunning() { std::lock_guard<std::recursive_mutex> l(g_ev); return (int)g_ctrls.size(); }
+
+int Lp1NpcList(Lp1NpcInfo* out, int max) {
+    std::lock_guard<std::recursive_mutex> l(g_ev);
+    int k = 0;
+    for (auto& n : g_npcs) {
+        if (k >= max) break;
+        Lp1NpcInfo& i = out[k++];
+        i.record = n.def.record; i.group = n.def.group; i.member = n.def.member; i.leader = n.leader;
+        i.running = n.started && !n.stopped; i.virt = n.virt; i.script = n.def.script;
+        i.where = n.started ? n.where : "asleep";
+        memcpy(i.pos, n.vpos, 12);
+    }
+    return k;
+}
+
+namespace door {
+Json EventsCommand(const std::vector<std::string>& args, const std::string& agent) {
+    auto arg = [&](size_t i) { return i < args.size() ? args[i] : std::string(); };
+    std::string sub = Lower(arg(0));
+    if (sub == "events" || sub == "npc") {   // read
+        std::lock_guard<std::recursive_mutex> l(g_ev);
+        Json j = Json::Object();
+        j["ok"] = true;
+        j["events_on"] = g_evOn;
+        j["npc_on"] = g_npcOn;
+        j["data"] = g_d.ok ? std::string("lpc\\lp1_events.json") : g_d.why.empty() ? std::string("not loaded yet") : g_d.why;
+        Json cs = Json::Array();
+        for (auto& c : g_ctrls) {
+            Json e = Json::Object();
+            e["id"] = c->id; e["name"] = c->name; e["entry"] = HexS(c->entry); e["ops"] = c->ops;
+            e["age_s"] = Now() - c->started;
+            Json xs = Json::Array();
+            for (int i = 0; i < 4; i++) {
+                if (!c->ctx[i].state && !c->ctx[i].pc) continue;
+                Json x = Json::Object();
+                char b[32];
+                _snprintf_s(b, _TRUNCATE, "0x%02X", c->ctx[i].state);
+                x["ctx"] = i; x["pc"] = HexS(c->ctx[i].pc); x["state"] = b; x["timer"] = c->ctx[i].timer;
+                x["counter"] = c->ctx[i].counter; x["cond"] = c->ctx[i].cond;
+                auto it = g_d.rt.find(c->ctx[i].pc);
+                if (it != g_d.rt.end()) x["op"] = RtName(it->second.op);
+                xs.push(x);
+            }
+            e["contexts"] = xs;
+            cs.push(e);
+        }
+        j["controllers"] = cs;
+        Json ones = Json::Array();
+        for (int n : g_oneShot) ones.push(Json(n));
+        j["oneshot_fired_kind1"] = ones;
+        Json ns = Json::Array();
+        for (auto& n : g_npcs) {
+            Json e = Json::Object();
+            char nm[64];
+            NpcName(n, nm, sizeof(nm));
+            e["npc"] = nm; e["script"] = n.def.script; e["started"] = n.started; e["stopped"] = n.stopped;
+            e["virtual"] = n.virt; e["handle"] = n.handle;
+            e["state"] = n.stopped ? std::string("stopped") : n.started ? n.where : std::string("asleep");
+            Json p = Json::Array();
+            for (int i = 0; i < 3; i++) p.push(Json((double)n.vpos[i]));
+            e["pos"] = p;
+            if (!n.calls.empty()) {
+                const NpcFunc* fn = Func(n.calls.back().func);
+                int pc = n.calls.back().pc;
+                e["at"] = fn && pc >= 0 && pc < (int)fn->ins.size() ? HexS(fn->ins[pc].addr) : HexS(n.calls.back().func);
+                e["depth"] = (int)n.calls.size();
+            }
+            Json r = Json::Array();
+            for (int i = 0; i < 6; i++) r.push(Json((double)n.regs[i]));
+            e["regs0_5"] = r;
+            ns.push(e);
+        }
+        j["npcs"] = ns;
+        j["s223"] = Lp1S223Status();
+        Json lg = Json::Array();
+        for (auto& s : g_log) lg.push(Json(s));
+        j["log"] = lg;
+        return j;
+    }
+    Job job;
+    job.agent = agent;
+    job.area = "lp1:mission";
+    job.kind = "mission";
+    for (size_t i = 0; i < args.size(); i++) { if (i) job.target += " "; job.target += args[i]; }
+    if (sub == "event") {   // mission event <kind>:<no> | <EVENT NO> | 0x<script address>
+        std::string s = arg(1);
+        if (s.empty()) { Json e = Json::Object(); e["ok"] = false; e["error"] = "mission event <kind>:<no> | <EVENT NO (kind<<8|no)> | 0x<LP1 script address>"; return e; }
+        job.apply = [s](Applied& a, std::string* why) -> Step {
+            bool ok;
+            size_t c = s.find(':');
+            if (c != std::string::npos) ok = Lp1EventsStart(atoi(s.c_str()), atoi(s.c_str() + c + 1), "door");
+            else if (s.rfind("0x", 0) == 0 && s.size() > 5) ok = Lp1EventsStartAt((unsigned)strtoul(s.c_str(), nullptr, 16), "door");
+            else { int no = (int)strtol(s.c_str(), nullptr, 0); ok = Lp1EventsStart(no >> 8, no & 0xFF, "door"); }
+            if (!ok) { *why = "not started (door 'mission events' log)"; return Step::Failed; }
+            a.oldv = "-"; a.newv = "event " + s + " started";
+            return Step::Done;
+        };
+    } else if (sub == "tut") {   // mission tut <input> <0|1>  (stage_s223.cpp tutorial inputs)
+        std::string name = Lower(arg(1));
+        int v = args.size() > 2 ? atoi(arg(2).c_str()) : 1;
+        job.apply = [name, v](Applied& a, std::string* why) -> Step {
+            if (!Lp1S223Input(name, v, why)) return Step::Failed;
+            a.oldv = "-"; a.newv = name + "=" + std::to_string(v);
+            return Step::Done;
+        };
+    } else {
+        Json e = Json::Object();
+        e["ok"] = false;
+        e["error"] = "mission events | npc | event <kind>:<no>|<no>|0x<addr> | tut <input> <0|1>";
+        return e;
+    }
+    return Submit(job);
+}
+}  // namespace door

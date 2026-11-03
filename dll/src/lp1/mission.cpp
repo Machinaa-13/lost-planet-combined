@@ -813,8 +813,13 @@ void EnterClear(double now) {
 
 // ================================================================ API
 void Lp1GuardsInstall();   // lp1_guards.cpp
+void Lp1SquadInstall();    // Squad1 2026-11-02: lp1_squad.cpp
+std::string Lp1SquadPrefix(const std::string& stage);   // Squad1 2026-11-02: lp1_squad.cpp
+void Lp1EventsInstall();   // lp1_events.cpp (Script 2026-11-02)
 void Lp1MissionInstall() {
     Lp1GuardsInstall();    // Havok body guard for LP1 classes (uAk40)
+    Lp1SquadInstall();     // Squad1 2026-11-02: Wayne's squad, LP1 friendly NPCs (lp1_squad.cpp)
+    Lp1EventsInstall();    // Script 2026-11-02: LP1 real-time events, s223 squad scripts, cScr223 (lp1_events.cpp)
     std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);
@@ -850,6 +855,7 @@ std::string Lp1MissionPrefix(const std::string& tables) {
     }
     g_prefixStage = st;
     Log("lp1 mission: %s goes in front of the %s tables", rel.c_str(), st.c_str());
+    { std::string sq = Lp1SquadPrefix(st); if (!sq.empty()) return sq + ";" + rel; }   // Squad1 2026-11-02: squad ObjSet table first
     return rel;
 }
 
