@@ -39,6 +39,7 @@ struct Settings {
     int crouchKey = 'C';           // [Controls] CrouchKey: VK code (0 = LP2's own crouch: hold Left Shift)
     bool crouchToggle = true;      // [Controls] CrouchToggle: press = crouch on/off (0 = hold); pressed while moving = roll
     uint8_t crouchForce = 0;       // dev door dev.crouch (not in LPC.ini): 1 = a crouch-key press (one shot)
+    uint8_t sprintTrace = 0;       // dev door dev.sprintTrace: 1 = record the camera every frame (sprint_camera.csv)
     // Snap 2026-11-02: reload canceling, grapple mid-air, active reload (reloadcancel.cpp, notes\swap-while-moving.md)
     bool reloadCancel = true;      // [Feel] ReloadCancel: swap / T-ENG / melee / roll / grapple cancel a reload at once
     float reloadCancelPoint = 0.6f;  // [Feel] ReloadCancelPoint: share of the reload motion after which a cancel keeps the new magazine
@@ -57,7 +58,7 @@ struct Settings {
     float arGoodA = 0.f, arGoodB = 0.f, arPerfA = 0.f, arPerfB = 0.f;  // zones 0..1
     float arFlash = 0.f;           // seconds since the result (for the flash)
     float arBonusLeft = 0.f;       // perfect-reload damage bonus: seconds left (0 = none)
-    float arEnergy = 100.f;        // [Rules] ActiveReloadEnergy: T-ENG a perfect reload gives (0 = off; read at each reload)
+    float arEnergy = 50.f;       // [Rules] ActiveReloadEnergy: T-ENG a perfect reload gives (0 = off; read at each reload)
     float arEnergyGain = 0.f;      // T-ENG the last perfect reload actually gave (the bar's "+N T-ENG" label)
 };
 #ifdef LPC_MODULE  // Keel (job 08): in lpc_game.dll the settings live in the host, so the menus and the module share them

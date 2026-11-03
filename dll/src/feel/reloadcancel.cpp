@@ -322,16 +322,17 @@ static void __fastcall hkUpper501(BYTE* u, void* edx) {
 }
 
 // ---- 5. active reload (Gears style; [Rules] ActiveReload=1, host rule). Chris 2026-11-02: press reload again during
-// the reload. Sweet spot = perfect (the reload finishes almost at once and the rest of that magazine, at most 6 s,
-// does 15 % more damage), the wider zone = fast (the rest of the motion at double speed), a miss = nothing (the
+// the reload. Sweet spot = perfect (the rest of the motion at double speed, the gun ready at once, the rest of that
+// magazine (at most 6 s) does 15 % more damage, + T-ENG), the wider zone = fast (1.5x), a miss = nothing (the
 // normal reload finishes at normal speed; the bar's marker just dims). Not for charging energy weapons (plasma
 // uWp14 / uWp34, LP1's energy gun uWp03) or VS weapons (model >= 0x40), and only on foot (a human: category 01).
 // The bar runs over the reload motion (layer 4 frame / frame count); zones are shares of it. Chris 2026-11-02: the
-// sweet spot sits halfway through the reload (perfect 46-54 %, fast zone 40-60 % around it); the perfect speed (6x)
-// is "the perfect speed", keep it. The magazine is LP2's (full from the start), so the zones don't touch the
-// cancel rule.
-constexpr float kGoodA = 0.40f, kGoodB = 0.60f, kPerfA = 0.46f, kPerfB = 0.54f;
-constexpr float kPerfectSpeed = 6.f, kGoodSpeed = 2.f, kBonus = 1.15f, kBonusTime = 6.f;
+// sweet spot sits halfway through the reload. After his play test (v3): narrower zones (perfect 47.5-52.5 %, fast
+// 43-57 %), the perfect reload at the old fast speed (2x for the rest: MG ~1.08 s in all) because 6x looked too
+// fast, the fast reload between that and normal (1.5x: ~1.2 s). The magazine is LP2's (full from the start), so the
+// zones don't touch the cancel rule.
+constexpr float kGoodA = 0.43f, kGoodB = 0.57f, kPerfA = 0.475f, kPerfB = 0.525f;
+constexpr float kPerfectSpeed = 2.f, kGoodSpeed = 1.5f, kBonus = 1.15f, kBonusTime = 6.f;
 struct Active {
     bool on = false;      // a bar is running for this reload
     int result = 0;       // 0 pending, 1 perfect, 2 good, 3 miss
@@ -355,9 +356,9 @@ static void ActiveStart(BYTE* u, BYTE* w) {
         wchar_t v[16];
         GetPrivateProfileStringW(L"Rules", L"ActiveReload", L"1", v, 16, (g_gameDir + L"\\LPC.ini").c_str());
         g_set.activeReload = !(_wcsicmp(v, L"Off") == 0 || wcscmp(v, L"0") == 0);
-        // Chris 2026-11-02: a perfect reload also gives a little thermal energy. 100 by default (his HUD showed
-        // 585 / 1500: 100 is a visible ~7 % of a full gauge; 2 % = 30 would hardly show). 0 = off.
-        GetPrivateProfileStringW(L"Rules", L"ActiveReloadEnergy", L"100", v, 16, (g_gameDir + L"\\LPC.ini").c_str());
+        // Chris 2026-11-02: a perfect reload also gives a little thermal energy; 50 by default (his call after
+        // playing; 100 at first). 0 = off.
+        GetPrivateProfileStringW(L"Rules", L"ActiveReloadEnergy", L"50", v, 16, (g_gameDir + L"\\LPC.ini").c_str());
         float e = (float)_wtof(v);
         g_set.arEnergy = e < 0.f ? 0.f : e > 10000.f ? 10000.f : e;
     }
@@ -394,7 +395,7 @@ static void ActivePress(BYTE* u) {  // the reload input went down during the rel
         Log("feel: perfect reload: T-ENG %.0f -> %.0f (max %.0f, +%.0f)", before, after, max, g_set.arEnergyGain);
     }
     static const char* kRes[] = {"", "PERFECT", "good", "miss"};
-    Log("feel: active reload %s at %.0f%% (zones good %.0f-%.0f%%, perfect %.0f-%.0f%%)", kRes[g_ar.result], p * 100.f,
+    Log("feel: active reload %s at %.1f%% (zones good %.1f-%.1f%%, perfect %.1f-%.1f%%)", kRes[g_ar.result], p * 100.f,
         kGoodA * 100.f, kGoodB * 100.f, kPerfA * 100.f, kPerfB * 100.f);
 }
 static void ActiveFrame(BYTE* u) {  // camera update

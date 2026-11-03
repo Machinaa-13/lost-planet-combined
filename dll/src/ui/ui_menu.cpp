@@ -72,10 +72,11 @@ const RuleDef kRules[] = {
     {L"EnemyScaling", "ENEMY SCALING", {"Auto", "Off"}, 2, false, "Co-op: more enemies for more players."},
     {L"ThermalEnergy", "THERMAL ENERGY", {"Normal", "LP1 drain", "Infinite"}, 3, false,
      "Normal: LP2's rules. LP1 drain: T-ENG runs down over time as in LP1. Infinite: never runs out."},
-    // Snap 2026-11-02 (Chris: on by default); read at every reload start by feeleloadcancel.cpp
+    // Snap 2026-11-02 (Chris: on by default); read at every reload start by feel/reloadcancel.cpp
     {L"ActiveReload", "ACTIVE RELOAD", {"On", "Off"}, 2, true,
-     "Gears-style: press reload again while reloading. Sweet spot: instant reload and 15% more damage for that "
-     "magazine (6 s). Wider zone: faster reload. Miss: the normal reload. Not for charging energy guns or VS weapons.",
+     "Gears-style: press reload again halfway through the reload. Sweet spot: quick reload, 15% more damage for "
+     "that magazine (6 s) and a little T-ENG. Wider zone: a bit faster. Miss: the normal reload. Not for charging "
+     "energy guns or VS weapons.",
      {"1", "0"}},
 };
 constexpr int kRuleN = sizeof(kRules) / sizeof(kRules[0]);
