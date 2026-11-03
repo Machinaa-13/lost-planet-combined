@@ -33,6 +33,7 @@ MODELS = ("om8100",)
 # ground in sun and in shade; the first try, 168..238, was blown out)
 SNOW_DARK = (118, 130, 150)
 SNOW_LIGHT = (185, 198, 215)
+SHADOW_PASS = 0x0008   # rModel mesh pass-mask bit of the shadow-caster pass (LP2 terrain 0xFDF7 has it off)
 MIN_SPAN = 80.0   # luminance span mapped onto SNOW_DARK..SNOW_LIGHT at least
 
 
@@ -110,9 +111,20 @@ def main():
             lines.append("%s\t%s" % (e.name, rel))
             if not a.dry:
                 write(os.path.join(a.out, "snowmound", "%s_%s.tex" % (m, suffix)), data)
+        # no shadow: the mound's hard, near-black cast shadow on LP1 ground read as a dark plate along its edge (Chris).
+        # Mesh pass-mask bit 0x0008 = the shadow-caster pass (tested: clearing it removes only the shadow); the DLL
+        # clears it in LP1 stages. The line carries the first mesh's mask / vertex count so the DLL finds the table.
+        mid = mtlib.type_id("rModel")
+        e = next((e for e in arc.entries if e.type == mid and e.name.lower() == ("model\\om\\%s\\%s" % (m, m)).lower()), None)
+        if e is not None:
+            nmesh, = struct.unpack_from("<H", e.data, 8)
+            moff, = struct.unpack_from("<I", e.data, 0x30)
+            mask, verts = struct.unpack_from("<HH", e.data, moff)
+            lines.append("meshmask\t%s\t%04x\t%d\t%d\t%04x" % (e.name, mask, verts, nmesh, SHADOW_PASS))
+            print(e.name, "meshes", nmesh, "first mask %04X verts %d -> clear %04X" % (mask, verts, SHADOW_PASS))
     if not a.dry:
         write(os.path.join(a.out, "snowmound", "swap.txt"), ("\r\n".join(lines) + "\r\n").encode("ascii"))
-    print("%d colour maps %s" % (len(lines) - 1, "checked (dry)" if a.dry else "written + snowmound\\swap.txt"))
+    print("%d lines %s" % (len(lines) - 1, "checked (dry)" if a.dry else "written + snowmound\\swap.txt"))
 
 
 if __name__ == "__main__":

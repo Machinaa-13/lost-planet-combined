@@ -16,6 +16,11 @@
 //    comes out tan, ~40-50 % of the ground's brightness). In LP1 stages each mound is moved to group 0x2000 (the
 //    sun group characters get; measured in game: lit side like sunlit snow, shaded side like the snow in shade).
 //    Mounds are per-area units, so nothing needs restoring.
+// 3. The shadow (Chris, after the first version: "a hard near-black band along the lower right edge"). It is the
+//    mound's cast shadow on LP1 ground, which receives LP2's sun shadow at full strength (the fence shadows are just
+//    as black). rModel +0x70 = the mesh table (0x30 per mesh, +00 u16 pass mask); pass bit 0x0008 is the
+//    shadow-caster pass (LP2's terrain mask 0xFDF7 has it off; clearing it on the mound removes only its shadow,
+//    tested bit by bit through the door). Cleared in LP1 stages ("meshmask" line in swap.txt), restored elsewhere.
 // What did NOT work (tested, LP2x): a white _MM mask, editing the resident model's material constants (+0x40..; the
 // constants are taken per instance at creation, uBaseModel::mpMaterials), copying a whole material from a modified
 // model copy. The light group is what makes them dark.
