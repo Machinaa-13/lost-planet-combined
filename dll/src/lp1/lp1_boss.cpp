@@ -181,14 +181,15 @@ double NowS() {
 void BossDeathCheck(BYTE* self) {
     if (!g_deathFix || !Lp1StageUp()) return;
     float life = 1.f;
-    BYTE act = 0, rno = 0, state = 0;
+    BYTE act = 0, rno = 0, state = 0, grp = 0;
     DWORD vt = 0;
     __try {
         vt = *(DWORD*)self;
         life = GetLife(self);
-        state = self[0x18]; act = self[0x1A]; rno = self[0x1B];
+        state = self[0x18]; grp = self[0x19]; act = self[0x1A]; rno = self[0x1B];
     } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     if (vt != kAk40Vtable) return;
+    bool dying = grp == 4 && act == 'A';   // (1, 'A') is one of uAk15's ground acts, not the death
     AcquireSRWLockExclusive(&g_deadLock);
     DeadBoss* e = nullptr;
     DeadBoss* free = nullptr;
@@ -206,7 +207,7 @@ void BossDeathCheck(BYTE* self) {
         free->unit = self; free->since = now; free->requested = false; e = free;
         InterlockedExchange(&g_flagWanted, 1);
     }
-    bool go = e && !e->requested && act != 'A' && now - e->since >= g_deathDelay;
+    bool go = e && !e->requested && !dying && now - e->since >= g_deathDelay;
     if (go) e->requested = true;
     ReleaseSRWLockExclusive(&g_deadLock);
     if (!go) return;
@@ -215,11 +216,69 @@ void BossDeathCheck(BYTE* self) {
         req(self, nullptr, 4, 'A');
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 boss: uAk40 %p death request faulted", self); return; }
     InterlockedIncrement(&g_deathsForced);
-    Log("lp1 boss: uAk40 %p at life %.0f for %.1f s, act 0x%02X step %u -> LP2's death act (4, 'A'): carcass, then removal",
-        self, life, g_deathDelay, act, rno);
+    Log("lp1 boss: uAk40 %p at life %.0f for %.1f s, act (%u, 0x%02X) step %u -> LP2's death act (4, 'A'): carcass, then removal",
+        self, life, g_deathDelay, grp, act, rno);
 }
 
-void __fastcall hkAk40Act94(BYTE* self, void* edx) { BossDeathCheck(self); oAk40Act94(self, edx); }
+// ---- the ceiling phase (Hive 2026-11-03, from Chris's play: "it keeps rolling along the ceiling")
+// uAk40's act (2, '@') is uAk40::vfunc_94 -> 0x00A718E0 (LP1's 0x0079EB00, the same code): step 0 turns it upright
+// and starts the crawl motion 0x3F, step 1 a timer, step 2 crawls on the ceiling (vfunc_484 ray casts, the rock rain
+// every 30 s) and only drops onto the nearest player when unit +0xEB8 bit 0 is set (LP1: +0xFF8 bit 0). Steps 3..6:
+// move over the target, drop (motion 0x45), land (0x46), stand, then vfunc_69(0x100, 0). On LP2 that bit never
+// comes from gunfire, so the boss crawled for the whole fight. Drop assist: in step 2, a life loss (any hit) or
+// BossDropEvery seconds of crawling (default 12) sets bit 0 for that one call, so LP2's own drop runs.
+bool g_dropAssist = true;
+float g_dropEvery = 12.f;
+struct Crawl { BYTE* unit; double since; float life; BYTE rno; };
+Crawl g_crawl[4];
+volatile LONG g_drops;
+
+bool WantDrop(BYTE* self, const char** why) {
+    if (!g_dropAssist || !Lp1StageUp()) return false;
+    DWORD vt = 0; float life = 0.f; BYTE grp = 0, act = 0, rno = 0;
+    __try {
+        vt = *(DWORD*)self;
+        if (vt != kAk40Vtable) return false;
+        grp = self[0x19]; act = self[0x1A]; rno = self[0x1B];
+        life = GetLife(self);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    if (grp != 2 || act != '@' || !(life > 0.f)) return false;
+    double now = NowS();
+    bool go = false;
+    AcquireSRWLockExclusive(&g_deadLock);
+    Crawl* e = nullptr;
+    for (auto& c : g_crawl) if (c.unit == self) { e = &c; break; }
+    if (!e) for (auto& c : g_crawl) if (!c.unit) { e = &c; e->unit = self; e->rno = 0xFF; break; }
+    if (e) {
+        if (rno == 2 && e->rno != 2) { e->since = now; e->life = life; }   // a new crawl
+        if (rno == 2) {
+            if (life < e->life - 0.5f) { go = true; *why = "hit"; }
+            else if (now - e->since >= g_dropEvery) { go = true; *why = "timer"; }
+            e->life = life;
+        }
+        e->rno = rno;
+    }
+    ReleaseSRWLockExclusive(&g_deadLock);
+    return go;
+}
+
+void __fastcall hkAk40Act94(BYTE* self, void* edx) {
+    BossDeathCheck(self);
+    const char* why = nullptr;
+    bool forced = false, had = false;
+    if (WantDrop(self, &why)) {
+        __try { had = (self[0xEB8] & 1) != 0; self[0xEB8] |= 1; forced = true; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    oAk40Act94(self, edx);
+    if (forced) {
+        __try { if (!had) self[0xEB8] &= (BYTE)~1; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        BYTE rno = 0;
+        __try { rno = self[0x1B]; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        LONG k = InterlockedIncrement(&g_drops);
+        if (k <= 20 || k % 50 == 0)
+            Log("lp1 boss: uAk40 %p drop attack (%s), step now %u, %ld so far", self, why, rno, k);
+    }
+}
 void __fastcall hkAk40Act96(BYTE* self, void* edx) { BossDeathCheck(self); oAk40Act96(self, edx); }
 
 // game thread (mission frame): LP1's uAk40 death flag
@@ -258,12 +317,16 @@ void Lp1BossInstall() {
     GetPrivateProfileStringW(L"LP1Test", L"BossDeathDelay", L"3", w, 32, ini.c_str());
     g_deathDelay = (float)_wtof(w);
     if (!(g_deathDelay >= 0.f && g_deathDelay < 120.f)) g_deathDelay = 3.f;
-    if (g_deathFix) {
+    g_dropAssist = GetPrivateProfileIntW(L"LP1Test", L"BossDropAssist", 1, ini.c_str()) != 0;
+    GetPrivateProfileStringW(L"LP1Test", L"BossDropEvery", L"12", w, 32, ini.c_str());
+    g_dropEvery = (float)_wtof(w);
+    if (!(g_dropEvery > 0.f && g_dropEvery < 600.f)) g_dropEvery = 12.f;
+    if (g_deathFix || g_dropAssist) {
         HookCode((void*)0x00A747B0, (void*)hkAk40Act94, (void**)&oAk40Act94, "uAk40::vfunc_94 0x00A747B0 (LP1 boss death)");
         HookCode((void*)0x00A747C0, (void*)hkAk40Act96, (void**)&oAk40Act96, "uAk40::vfunc_96 0x00A747C0 (LP1 boss death)");
         Lp1MissionAddHook(&kBossHook);
     } else {
-        Log("lp1 boss: death fix off ([LP1Test] BossDeath=0)");
+        Log("lp1 boss: death fix and drop assist off ([LP1Test] BossDeath=0, BossDropAssist=0)");
     }
     if (g_diag) {
         HookCode((void*)0x0080E310, (void*)hkCompound, (void**)&oCompound, "sHavok compound body 0x0080E310 (LP1 boss diag)");
