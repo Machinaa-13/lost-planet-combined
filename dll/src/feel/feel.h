@@ -57,6 +57,8 @@ struct Settings {
     float arGoodA = 0.f, arGoodB = 0.f, arPerfA = 0.f, arPerfB = 0.f;  // zones 0..1
     float arFlash = 0.f;           // seconds since the result (for the flash)
     float arBonusLeft = 0.f;       // perfect-reload damage bonus: seconds left (0 = none)
+    float arEnergy = 100.f;        // [Rules] ActiveReloadEnergy: T-ENG a perfect reload gives (0 = off; read at each reload)
+    float arEnergyGain = 0.f;      // T-ENG the last perfect reload actually gave (the bar's "+N T-ENG" label)
 };
 #ifdef LPC_MODULE  // Keel (job 08): in lpc_game.dll the settings live in the host, so the menus and the module share them
 Settings& SharedSettings();

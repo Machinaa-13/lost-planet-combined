@@ -6,6 +6,7 @@
 #include "ui_internal.h"
 #include "../feel/feel.h"
 #include <cmath>
+#include <cstdio>
 
 namespace ui {
 
@@ -43,6 +44,13 @@ void ReloadBarFrame(ImDrawList* dl, float W, float H, float dt) {
     float ma = res == 3 ? 0.35f : 1.f;
     dl->AddRectFilled(ImVec2(mx - floorf(1.f * u) - 1.f, y0 - floorf(4.f * u)), ImVec2(mx + floorf(1.f * u) + 1.f, y0 + h + floorf(4.f * u)),
                       Alpha(col::Ice, alpha * ma));
+    if (res == 1 && s.arEnergyGain > 0.f) {  // Chris 2026-11-02: the perfect reload's T-ENG, right of the bar
+        char t[32];
+        sprintf_s(t, "+%.0f T-ENG", s.arEnergyGain);
+        float th = FontSize(Font::Small);
+        Text(dl, Font::Small, ImVec2(x0 + w + floorf(10.f * u), floorf(y0 + h * 0.5f - th * 0.5f)),
+             Alpha(col::Orange, alpha * (0.7f + 0.3f * pulse)), t, 1.f);
+    }
     if (res == 1 || res == 2) {  // a short label under the bar
         const char* t = res == 1 ? "PERFECT" : "FAST";
         float tw = TextWidth(Font::Small, t, 1.f);

@@ -355,6 +355,11 @@ static void ActiveStart(BYTE* u, BYTE* w) {
         wchar_t v[16];
         GetPrivateProfileStringW(L"Rules", L"ActiveReload", L"1", v, 16, (g_gameDir + L"\\LPC.ini").c_str());
         g_set.activeReload = !(_wcsicmp(v, L"Off") == 0 || wcscmp(v, L"0") == 0);
+        // Chris 2026-11-02: a perfect reload also gives a little thermal energy. 100 by default (his HUD showed
+        // 585 / 1500: 100 is a visible ~7 % of a full gauge; 2 % = 30 would hardly show). 0 = off.
+        GetPrivateProfileStringW(L"Rules", L"ActiveReloadEnergy", L"100", v, 16, (g_gameDir + L"\\LPC.ini").c_str());
+        float e = (float)_wtof(v);
+        g_set.arEnergy = e < 0.f ? 0.f : e > 10000.f ? 10000.f : e;
     }
     g_ar = Active();
     g_ar.on = ActiveEligible(u, w);
@@ -376,6 +381,18 @@ static void ActivePress(BYTE* u) {  // the reload input went down during the rel
     if (g_ar.result == 1 && w) {
         g_bonusWp = w; g_bonusEnd = Now() + kBonusTime; g_bonusMag = *(short*)(w + kMag);
     }
+    g_set.arEnergyGain = 0.f;
+    if (g_ar.result == 1 && g_set.arEnergy > 0.f) {  // T-ENG: uCharacterBase mEnergy +0x18E4, mEnergyMax +0x18E0
+        float* en = (float*)(u + 0x18E4);
+        float max = *(float*)(u + 0x18E0);
+        float before = *en, after = before + g_set.arEnergy;
+        if (max > 0.f && after > max) after = max;
+        if (after > before) {
+            *en = after;
+            g_set.arEnergyGain = after - before;
+        }
+        Log("feel: perfect reload: T-ENG %.0f -> %.0f (max %.0f, +%.0f)", before, after, max, g_set.arEnergyGain);
+    }
     static const char* kRes[] = {"", "PERFECT", "good", "miss"};
     Log("feel: active reload %s at %.0f%% (zones good %.0f-%.0f%%, perfect %.0f-%.0f%%)", kRes[g_ar.result], p * 100.f,
         kGoodA * 100.f, kGoodB * 100.f, kPerfA * 100.f, kPerfB * 100.f);
@@ -387,7 +404,8 @@ static void ActiveFrame(BYTE* u) {  // camera update
         if (*(uint16_t*)(L4 + 4) == g_r.motion) *(float*)(L4 + 0x28) = *(float*)(u + kBaseMotSpd) * g_ar.speed;
     }
     float p = rel ? Progress(u) : -1.f;
-    bool show = g_ar.on && (rel || (g_ar.result && Now() - g_ar.resT < 0.5));
+    double hold = g_ar.result == 1 && g_set.arEnergyGain > 0.f ? 1.0 : 0.5;  // the "+N T-ENG" label stays longer
+    bool show = g_ar.on && (rel || (g_ar.result && Now() - g_ar.resT < hold));
     g_set.arShow = show ? 1 : 0;
     if (p >= 0.f) g_set.arPos = p;
     g_set.arFlash = g_ar.result ? (float)(Now() - g_ar.resT) : 0.f;
