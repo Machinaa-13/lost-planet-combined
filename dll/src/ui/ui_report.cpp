@@ -105,8 +105,19 @@ void Open(bool lp1) {
 
 }  // namespace
 
+// LP2's 32:9 side art (uIdSurroundSideBack, a plain cUnit, not a Flash movie, so the Flash hide misses it: its own draw
+// vfunc_09 0x00F3F650, __thiscall (viewport), RET 4). It frames LP2's menus and results in the side bands; Chris saw its
+// teal lines behind the report. Skipped while one of our full-screen panels is up (report, pause menu, alert box).
+using SideDraw_t = void(__fastcall*)(void*, void*, int);
+SideDraw_t oSideDraw;
+void __fastcall hkSideDraw(void* self, void* edx, int vp) {
+    if (g_up || IngameVisible() || IngameAlertVisible()) return;
+    oSideDraw(self, edx, vp);
+}
+
 void ReportInstall() {  // [UI] ActionReport (default 1): 0 = LP2's own results flow untouched
     g_on = IniInt(L"UI", L"ActionReport", 1) != 0;
+    if (g_on) HookCode((void*)0x00F3F650, (void*)hkSideDraw, (void**)&oSideDraw, "uIdSurroundSideBack draw 0x00F3F650 (side art off under our panels)");
     Log("report: action report %s ([UI] ActionReport)", g_on ? "on" : "off (LP2's results screens)");
 }
 bool ReportVisible() { return g_on && g_enabled && g_up; }
@@ -222,7 +233,7 @@ void ReportFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     g_t += dt;
     float a = fminf(1.f, g_t * 4.f);
     unsigned nav = g_t < 0.4f ? 0u : in.nav;
-    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, (int)(175 * a)));
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, (int)(205 * a)));  // LP2's results soldier stays faint
     float center = H * 16.f / 9.f, band = W > center + 2.f ? (W - center) * 0.5f : 0.f;
     bool wide = band >= H * 0.62f;
     float lx, lw, rx, rw, top = H * 0.17f, bottom = H * 0.80f;
