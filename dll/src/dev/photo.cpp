@@ -68,6 +68,7 @@ void PhotoInstall() {
     QueryPerformanceFrequency(&g_freq);
     Log("photo: ready (free camera key %#x, F11 Photo section)", g_key);
 }
+void PhotoSetKey(int vk) { g_key = vk; }  // Keys 2026-11-02: settings KEYBINDS page (live)
 
 bool PhotoCapturing() { return g_fly && !OverlayOpen(); }
 

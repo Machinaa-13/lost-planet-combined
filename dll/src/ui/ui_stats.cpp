@@ -30,7 +30,9 @@ StatLine g_ch, g_life;
 bool g_lifeLoaded, g_dirty;
 std::string g_key, g_player;
 
-struct Slot { int kills = 0, deaths = 0; bool present = false; };
+struct Slot { int kills = 0, deaths = 0; float damage = 0.f; bool present = false; };
+u8* g_slotUnit[16];          // unit each slot controls now (0 = you: your character or the VS the camera follows)
+u8* g_slotCam;
 Slot g_slots[16];          // 0 = you, 1.. = partners in PL_CHAR order (this chapter); 15 = the AI partners' Vital Suits
 std::string g_slotName[16];  // LP2's names for the partners ("Death Summer"), from sNetRuleMediator
 bool g_vsRow;              // slot 15 has been used this chapter (a VS that isn't yours got a kill; pilot not resolved)
@@ -190,6 +192,7 @@ void LoadLifetime() {
     g_life.killsInVs = IniI(sec, L"KillsInVitalSuit", f); g_life.deaths = IniI(sec, L"Deaths", f);
     g_life.posts = IniI(sec, L"DataPosts", f); g_life.vsSeconds = IniF(sec, L"VitalSuitSeconds", f);
     g_life.seconds = IniF(sec, L"Seconds", f); g_life.tengCollected = IniF(sec, L"TEngCollected", f);
+    g_life.damage = IniF(sec, L"Damage", f);
 }
 
 // ---------------------------------------------------------------- challenges (data: LPCChallenges.ini)
@@ -378,6 +381,10 @@ void StatsTick(bool paused) {
     };
     for (auto& s : g_slots) s.present = false;
     g_slots[0].present = true;
+    for (auto& u : g_slotUnit) u = nullptr;
+    g_slotUnit[0] = me;
+    g_slotCam = cam;
+    for (int i = 0, k = 1; i < nrec; i++) if (!recs[i].local && k < 15) g_slotUnit[k++] = recs[i].unit;
     for (int i = 0, k = 1; i < nrec; i++) {
         if (recs[i].local || k >= 15) continue;
         g_slots[k].present = true;
@@ -446,6 +453,7 @@ void StatsSave() {
     IniW(sec, L"KillsInVitalSuit", g_life.killsInVs, f); IniW(sec, L"Deaths", g_life.deaths, f);
     IniW(sec, L"DataPosts", g_life.posts, f); IniW(sec, L"VitalSuitSeconds", g_life.vsSeconds, f);
     IniW(sec, L"Seconds", g_life.seconds, f); IniW(sec, L"TEngCollected", g_life.tengCollected, f);
+    IniW(sec, L"Damage", (double)(long long)g_life.damage, f);
 }
 
 StatsSnapshot StatsNow() {
@@ -469,7 +477,8 @@ StatsSnapshot StatsNow() {
             else { sprintf_s(n, "AI partner %d", ++partner); r.name = n; }
             r.kills = g_slots[i].kills;
             r.deaths = g_slots[i].deaths;
-            r.score = r.kills * 100 - r.deaths * 50 + (r.you ? g_ch.posts * 300 : 0);
+            r.damage = (int)g_slots[i].damage;
+            r.score = r.kills * 100 + r.damage / 10 - r.deaths * 50 + (r.you ? g_ch.posts * 300 : 0);
             if (r.score < 0) r.score = 0;
             s.party.push_back(r);
         }
@@ -500,4 +509,26 @@ void ChallengesChapterEnd(const char* how) {
     }
     g_dirty = true;
     Log("stats: chapter end (%s)", how);
+}
+
+
+// Damage dealt (Chris: per player on the scoreboard): every life drop of an enemy (category 1..3, not in the squad),
+// from LP2's life setter 0x009B6FA0 (dev\cheats.cpp hkSetLife calls us with the life before and after), credited to
+// the unit's last hitter (uCharacterBase +0x18D0) like the kills. Overkill is cut at 0. Any thread.
+void StatsLifeChanged(void* unit, float before, float after) {
+    u8* u = (u8*)unit;
+    if (!u || !(before > 0.f) || !(after < before)) return;
+    u8 cat = 0;
+    u8* by = nullptr;
+    if (!Rd(u + 0x1F, &cat) || cat < 1 || cat > 3 || !Rd(u + 0x18D0, &by) || !by) return;
+    float dmg = before - (after < 0.f ? 0.f : after);
+    if (!(dmg > 0.f) || dmg > 1e7f) return;
+    std::lock_guard<std::mutex> l(g_lock);
+    for (int i = 0; i < 16; i++) if (g_slotUnit[i] == u || (i == 0 && u == g_slotCam)) return;  // the squad's own units
+    int s = -1;
+    if (by == g_slotUnit[0] || by == g_slotCam) s = 0;
+    else for (int i = 1; i < 15; i++) if (g_slotUnit[i] && g_slotUnit[i] == by) { s = i; break; }
+    if (s < 0) return;
+    g_slots[s].damage += dmg;
+    if (s == 0) { g_ch.damage += dmg; g_life.damage += dmg; g_dirty = true; }
 }

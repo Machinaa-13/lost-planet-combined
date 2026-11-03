@@ -14,6 +14,7 @@
 #include "lpc.h"
 #include "cheats.h"
 #include "photo.h"
+#include "../ui/ui_ingame.h"  // Atrium 2026-11-02: StatsLifeChanged
 #include "../ui/ui.h"  // Vista 2026-11-02: UiHudLifeChanged (HUD damage numbers)
 
 namespace {
@@ -33,11 +34,12 @@ BYTE* g_human;  // the last on-foot character (category byte +0x1F != 2)
 bool Mine(BYTE* s) { return s && (s == g_cam || s == g_human); }
 
 volatile bool g_dev;       // dev tools on (cheats usable); the hook may also be installed for the HUD alone
+volatile bool g_statsLife; // Atrium 2026-11-02: [UI] NewPause: damage dealt per player (ui_stats.cpp)
 volatile bool g_hudLife;   // Vista 2026-11-02: [UI] NewHud + DamageNumbers: tell the HUD about life changes
 
 void __fastcall hkSetLife(BYTE* s, void* edx, float v) {
     float before = -1.f;
-    if ((g_god && Mine(s)) || g_hudLife) {
+    if ((g_god && Mine(s)) || g_hudLife || g_statsLife) {
         __try {
             float cur = GetLife(s);
             before = cur;
@@ -46,6 +48,7 @@ void __fastcall hkSetLife(BYTE* s, void* edx, float v) {
     }
     oSetLife(s, edx, v);
     if (g_hudLife && before >= 0.f && v < before) UiHudLifeChanged(s, before, v);  // Vista: damage numbers
+    if (g_statsLife && before >= 0.f && v < before) StatsLifeChanged(s, before, v);  // Atrium: damage per player
 }
 
 void Refill(BYTE* s) {
@@ -71,8 +74,9 @@ void CheatsInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_hudLife = GetPrivateProfileIntW(L"UI", L"NewHud", 1, ini.c_str()) != 0 &&
                 GetPrivateProfileIntW(L"UI", L"DamageNumbers", 1, ini.c_str()) != 0;
+    g_statsLife = GetPrivateProfileIntW(L"UI", L"NewPause", 0, ini.c_str()) != 0;  // Atrium 2026-11-02
     g_dev = DevEnabled();
-    if (!g_dev && !g_hudLife) return;
+    if (!g_dev && !g_hudLife && !g_statsLife) return;
     if (g_dev) {
         g_god = Flag(L"God");
         g_energy = Flag(L"InfiniteEnergy");

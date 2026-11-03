@@ -46,12 +46,12 @@ bool IngameDoorSet(const char* what, double v);
 // ---------------------------------------------------------------- stats (ui_stats.cpp)
 struct StatLine {              // one counter set (this chapter, or lifetime)
     int kills = 0, killsHm = 0, killsAk = 0, killsVs = 0, killsInVs = 0, deaths = 0, posts = 0;
-    float vsSeconds = 0.f, seconds = 0.f, tengCollected = 0.f;
+    float vsSeconds = 0.f, seconds = 0.f, tengCollected = 0.f, damage = 0.f;
 };
 struct PartyRow {              // scoreboard row (you, AI partners)
     std::string name;
     bool you = false, present = false;
-    int kills = 0, deaths = 0, score = 0;
+    int kills = 0, deaths = 0, score = 0, damage = 0;
 };
 struct Lp2Own {                // LP2's own chapter numbers (cInfoGame mSingleWork, sInfoManager +0x3E0)
     bool ok = false;
@@ -65,6 +65,7 @@ struct StatsSnapshot {
     std::string chapterKey;    // "lp2 2-1" (episode-part) or "lp1 s104"
     std::string player;        // whose stats (LPC.ini [UI] PlayerName or the Windows user)
 };
+void StatsLifeChanged(void* unit, float before, float after);  // dev\cheats.cpp life setter hook (damage)
 void StatsTick(bool paused);   // game thread, every frame (IngameGameThread)
 StatsSnapshot StatsNow();      // any thread
 void StatsChapterReset(const char* why);   // restart mission: this chapter starts again

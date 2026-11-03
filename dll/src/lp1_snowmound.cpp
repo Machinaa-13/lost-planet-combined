@@ -42,6 +42,20 @@ struct Pair {
 };
 // nativePC\lpc\snowmound\swap.txt (written by snow_mound.py): "<resident texture path><TAB><our texture path>" per line
 std::vector<Pair> g_pairs;
+// "meshmask<TAB><resident model><TAB><first mesh pass mask hex><TAB><first mesh vertex count><TAB><mesh count><TAB><bits
+// to clear hex>": the rModel's mesh table (0x30 per mesh, +00 u16 pass mask, +02 u16 vertex count; found behind one of
+// the rModel's pointers by the first mesh's mask / vertex count) gets those pass bits cleared in LP1 stages, restored
+// elsewhere. Used to stop the mound casting its hard black shadow onto LP1 ground.
+struct MeshMask {
+    std::string model;
+    uint32_t sigMask = 0, sigVerts = 0, clear = 0;
+    int count = 0;
+    BYTE* meshes = nullptr;
+    std::vector<uint16_t> saved;
+    bool failed = false;
+};
+std::vector<MeshMask> g_masks;
+BYTE* const kModelDti = (BYTE*)0x018E16D0;            // rModel::DTI
 bool g_loaded;
 int g_enabled = -1;
 bool g_swapped;
@@ -56,6 +70,16 @@ void LoadPairs() {
     char line[600];
     while (fgets(line, sizeof(line), f)) {
         char a[300] = {}, b[300] = {};
+        char m[300] = {};
+        unsigned sm = 0, sv = 0, cl = 0;
+        int cnt = 0;
+        if (!strncmp(line, "meshmask\t", 9) &&
+            sscanf_s(line + 9, "%299[^\t]\t%x\t%u\t%d\t%x", m, (unsigned)sizeof(m), &sm, &sv, &cnt, &cl) == 5) {
+            MeshMask mm;
+            mm.model = m; mm.sigMask = sm; mm.sigVerts = sv; mm.count = cnt; mm.clear = cl;
+            g_masks.push_back(mm);
+            continue;
+        }
         if (line[0] == '#' || sscanf_s(line, "%299[^\t\r\n]\t%299[^\t\r\n]", a, (unsigned)sizeof(a), b, (unsigned)sizeof(b)) != 2) continue;
         Pair p;
         p.lp2 = a;
@@ -63,7 +87,7 @@ void LoadPairs() {
         g_pairs.push_back(p);
     }
     fclose(f);
-    Log("lp1 snow mounds: %zu textures to swap in LP1 stages", g_pairs.size());
+    Log("lp1 snow mounds: %zu textures to swap, %zu mesh pass masks in LP1 stages", g_pairs.size(), g_masks.size());
 }
 
 BYTE* Get(const char* path, uint32_t flags) {
@@ -72,6 +96,46 @@ BYTE* Get(const char* path, uint32_t flags) {
         if (!sr) return nullptr;
         return (BYTE*)((GetResource_t)0x0049FE10)(sr, nullptr, kTextureDti, path, flags);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+
+BYTE* GetModel(const char* path) {
+    __try {
+        BYTE* sr = *kPlanetResource;
+        if (!sr) return nullptr;
+        return (BYTE*)((GetResource_t)0x0049FE10)(sr, nullptr, kModelDti, path, 0x80);  // resident: cache only
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+BYTE* FindMeshes(BYTE* mdl, uint32_t mask, uint32_t verts, int* where) {
+    for (int i = 0; i < 0x220; i += 4) {
+        __try {
+            BYTE* blk = *(BYTE**)(mdl + i);
+            if ((uintptr_t)blk < 0x10000 || ((uintptr_t)blk & 3)) continue;
+            if (*(uint16_t*)blk == mask && *(uint16_t*)(blk + 2) == verts) { *where = i; return blk; }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    return nullptr;
+}
+bool SetU16(BYTE* p, uint16_t v) { __try { *(volatile uint16_t*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+uint16_t GetU16(BYTE* p) { __try { return *(uint16_t*)p; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+
+void Masks(bool on) {
+    for (MeshMask& m : g_masks) {
+        if (m.failed) continue;
+        if (on) {
+            if (!m.meshes) {
+                BYTE* mdl = GetModel(m.model.c_str());
+                int where = 0;
+                m.meshes = mdl ? FindMeshes(mdl, m.sigMask, m.sigVerts, &where) : nullptr;
+                if (!m.meshes || m.count <= 0 || m.count > 64) { Log("lp1 snow mounds: %s mesh table not found (model %p)", m.model.c_str(), mdl); m.failed = true; continue; }
+                m.saved.resize(m.count);
+                for (int i = 0; i < m.count; i++) m.saved[i] = GetU16(m.meshes + 0x30 * i);
+                Log("lp1 snow mounds: %s meshes @%p (rModel+0x%X), pass mask %04X: clearing %04X", m.model.c_str(), m.meshes, where, m.saved[0], m.clear);
+            }
+            for (int i = 0; i < m.count; i++) SetU16(m.meshes + 0x30 * i, (uint16_t)(m.saved[i] & ~m.clear));
+        } else if (m.meshes) {
+            for (int i = 0; i < m.count; i++) SetU16(m.meshes + 0x30 * i, m.saved[i]);
+        }
+    }
 }
 
 bool FileThere(const char* rel) {
@@ -158,6 +222,7 @@ void Lp1SnowMoundFrame() {
     bool want = Lp1TablesLoaded() && area && !_stricmp(area, "aArea_1_08");
     if (want != g_swapped) {
         Swap(want);
+        Masks(want);
         g_swapped = want;
     }
     if (want) RelightMounds();  // mounds appear with their items (area load, later spawn groups): walk every 8 frames

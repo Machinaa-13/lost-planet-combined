@@ -10,6 +10,7 @@
 // Keyboard, mouse and controller all drive the same selection (ui_input.cpp).
 #include "ui_internal.h"
 #include "ui_custom.h"  // Tailor 2026-11-02: LOADOUT & CUSTOMIZATION screen
+#include "ui_setpages.h"  // Keys 2026-11-02: settings pages + keybinds
 #include "../feel/feel.h"
 #include <cmath>
 #include <cstdio>
@@ -663,66 +664,14 @@ void SettingChange(int i, int d) {
     }
 }
 
+// Keys 2026-11-02 (Chris: "keybinds should have their own page in the settings"): the settings screen is the pages
+// of ui_setpages.cpp (tabs CONTROLS .. DISPLAY, shared with the in-game Start menu); its rows replace the old single list.
 void SettingsScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, float dt) {
-    if (g_catchUp < 0) {
-        g_catchUp = IniInt(L"Coop", L"PartnerCatchUp", 1) != 0;
-        g_swap = feel::g_set.swapWhileMoving;
-        g_newMenus = 1;
-    }
     float px = L.lx - (1.f - g_screenT) * L.H * 0.04f;
     Text(dl, Font::Title, ImVec2(px, L.H * 0.145f), Alpha(col::Ice, a), "SETTINGS", FontSize(Font::Title) * 0.08f);
-    float y0 = L.H * 0.26f, rowH = L.H * 0.06f, w = L.panelW;
-    if (nav & NavUp) g_setSel = (g_setSel + kSetRows - 1) % kSetRows;
-    if (nav & NavDown) g_setSel = (g_setSel + 1) % kSetRows;
-    int delta = (nav & NavLeft) ? -1 : (nav & NavRight) ? 1 : 0;
-    bool accept = (nav & NavAccept) != 0;
-    float yb = y0 + g_setSel * rowH + (g_setSel == kSetRows - 1 ? rowH * 0.3f : 0.f);
-    SelectionBar(dl, px, yb, w, a, dt);
-    for (int i = 0; i < kSetRows; i++) {
-        float y = y0 + i * rowH + (i == kSetRows - 1 ? rowH * 0.3f : 0.f);
-        bool sel = i == g_setSel;
-        ImVec2 p0(px - L.H * 0.014f, y - L.H * 0.008f), p1(px + w, y + L.H * 0.05f);
-        bool hov = Inside(in, p0, p1);
-        if (hov && in.mouseMoved) g_setSel = i;
-        if (hov && in.wheel != 0.f && i < kSetRows - 1) { g_setSel = i; delta = in.wheel > 0 ? 1 : -1; }
-        Text(dl, Font::Body, ImVec2(px, y + L.H * 0.004f), Alpha(sel ? col::OrangeText : col::Ice, a), kSet[i].label,
-             FontSize(Font::Body) * 0.05f);
-        char v[64];
-        SettingValue(i, v, sizeof(v));
-        if (v[0]) {
-            float aw = TextWidth(Font::Body, ">");
-            float vw = TextWidth(Font::Body, v);
-            float right = px + w - L.H * 0.03f;
-            float vx = right - aw * 2.f - vw;
-            Text(dl, Font::Body, ImVec2(vx, y + L.H * 0.004f), Alpha(sel ? col::Ice : col::IceDim, a), v);
-            if (sel) {
-                float fh = FontSize(Font::Body);
-                ImVec2 l0(vx - aw * 2.f, y + L.H * 0.004f), r0(right - aw, y + L.H * 0.004f);
-                Text(dl, Font::Body, l0, Alpha(col::Orange, a), "<");
-                Text(dl, Font::Body, r0, Alpha(col::Orange, a), ">");
-                if (in.click && Inside(in, ImVec2(l0.x - aw, l0.y), ImVec2(l0.x + aw * 2.f, l0.y + fh))) { delta = -1; hov = false; }
-                if (in.click && Inside(in, ImVec2(r0.x - aw, r0.y), ImVec2(r0.x + aw * 2.f, r0.y + fh))) { delta = 1; hov = false; }
-            }
-        }
-        if (hov && in.click) { g_setSel = i; accept = true; }
-    }
-    if (g_setSel == kSetRows - 1 && accept) { Open(Screen::Main); return; }
-    if (delta) SettingChange(g_setSel, delta);
-    else if (accept && g_setSel >= 3) SettingChange(g_setSel, 1);  // on/off rows toggle on Enter / click
-    // help panel on the right
-    const SetRow& r = kSet[g_setSel];
-    if (r.help[0]) {
-        float x = L.rx, y = L.H * 0.42f, pw = L.rw, ph = L.H * 0.26f;
-        Panel(dl, ImVec2(x - L.H * 0.02f, y), ImVec2(x + pw, y + ph), a);
-        float wrap = pw - L.H * 0.03f;
-        Text(dl, Font::Body, ImVec2(x, y + L.H * 0.022f), Alpha(col::Ice, a), Fit(Font::Body, r.label, wrap, FontSize(Font::Body) * 0.05f).c_str(),
-             FontSize(Font::Body) * 0.05f);
-        dl->AddText(GetFont(Font::Small), FontSize(Font::Small), ImVec2(x, y + L.H * 0.075f), Alpha(col::IceDim, a), r.help, nullptr, wrap);
-        const char* when = r.live ? "Applies now. Saved to LPC.ini." : "Applies the next time the game starts. Saved to LPC.ini.";
-        if (g_setSel == 5 && !g_blurHooked && feel::g_set.blurOff) when = "Off takes effect the next time the game starts (it started with blur on).";
-        Wrapped(dl, Font::Small, ImVec2(x, y + ph - L.H * 0.065f), Alpha(col::Muted, a), when, wrap);
-    }
-    if (nav & NavBack) Open(Screen::Main);
+    bool busy = SettingsPagesBusy();
+    SettingsPagesFrame(dl, in, &nav, a, dt, L.H, px, L.H * 0.235f, L.panelW, L.H * 0.875f, L.rx, L.H * 0.30f, L.rw, true);
+    if (!busy && !SettingsPagesBusy() && (nav & NavBack)) Open(Screen::Main);
 }
 
 // ---------------------------------------------------------------- main screen
@@ -739,11 +688,9 @@ void MainScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, flo
     float px = L.lx - (1.f - g_screenT) * L.H * 0.04f;
     float y0 = L.H * 0.30f, w = L.panelW * 0.8f;
     bool accept = false;
+    unsigned quitNav = nav;  // Atrium 2026-11-02: the quit question is the shared centred box (ConfirmBox, ui_ingame.cpp)
     if (g_quitAsk) {
-        g_quitT = Approach(g_quitT, 1.f, 14.f, dt);
-        if (nav & (NavLeft | NavRight | NavUp | NavDown)) g_quitSel ^= 1;
-        if (nav & NavBack) { g_quitAsk = false; InputReset(); }
-        if (nav & NavAccept) { if (g_quitSel == 0) QuitGame(); g_quitAsk = false; }
+        g_quitT += dt;
         nav = 0;
     }
     if (nav & NavUp) g_mainSel = (g_mainSel + n - 1) % n;
@@ -772,27 +719,10 @@ void MainScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, flo
             case 4: g_quitAsk = true; g_quitSel = 1; g_quitT = 0.f; InputReset(); break;
         }
     }
-    if (g_quitAsk) {  // confirm panel next to the list
-        float qa = a * g_quitT;
-        float x = px, y = cy + L.H * 0.06f, pw = L.panelW, ph = L.H * 0.15f;
-        Panel(dl, ImVec2(x - L.H * 0.02f, y), ImVec2(x + pw, y + ph), qa);
-        Text(dl, Font::Body, ImVec2(x, y + L.H * 0.025f), Alpha(col::Ice, qa), "QUIT TO DESKTOP?", FontSize(Font::Body) * 0.06f);
-        const char* opts[] = {"QUIT", "CANCEL"};
-        float bx = x;
-        for (int i = 0; i < 2; i++) {
-            float bw = L.H * 0.16f, by = y + L.H * 0.075f, bh = L.H * 0.05f;
-            ImVec2 b0(bx, by), b1(bx + bw, by + bh);
-            bool hov = Inside(in, b0, b1);
-            if (hov && in.mouseMoved) g_quitSel = i;
-            bool sel = g_quitSel == i;
-            dl->AddRectFilled(b0, b1, Alpha(sel ? IM_COL32(255, 122, 26, 70) : IM_COL32(20, 28, 38, 200), qa));
-            dl->AddRect(b0, b1, Alpha(sel ? col::Orange : col::SteelEdge, qa));
-            float tw = TextWidth(Font::Body, opts[i]);
-            Text(dl, Font::Body, ImVec2(bx + (bw - tw) * 0.5f, by + (bh - FontSize(Font::Body)) * 0.5f),
-                 Alpha(sel ? col::OrangeText : col::Ice, qa), opts[i]);
-            if (hov && in.click) { if (i == 0) QuitGame(); g_quitAsk = false; }
-            bx += bw + L.H * 0.02f;
-        }
+    if (g_quitAsk) {  // Atrium 2026-11-02: the same box as LP2's quit question in game (centred, never over the hints)
+        int ans = ConfirmBox(dl, L.W, L.H, fminf(1.f, g_quitT * 5.f), g_quitT, "Do you want to quit the game?", 1, &g_quitSel, in, quitNav);
+        if (ans == 1) QuitGame();
+        if (ans) { g_quitAsk = false; InputReset(); }
     }
 }
 
@@ -973,6 +903,10 @@ void MenuFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in)
     if (debugScreen < 0) {
         std::string s = IniStr(L"UI", L"DebugScreen", "");
         debugScreen = s == "Campaign" ? 1 : s == "CampaignList" ? 2 : s == "Settings" ? 3 : s == "Countdown" ? 4 : s == "Modifiers" ? 5 : 0;
+        // Keys 2026-11-02: Settings.<Page> (Settings.Keybinds, Settings.Hud, ...) opens that settings page
+        static const char* pages[] = {"Controls", "Keybinds", "Camera", "Gameplay", "Hud", "Audio", "Display"};
+        for (int p = 0; p < 7; p++)
+            if (!_stricmp(s.c_str(), (std::string("Settings.") + pages[p]).c_str())) { debugScreen = 3; SettingsPagesOpen(p); }
     }
     if (title && debugScreen > 0) {
         Open(debugScreen == 3 ? Screen::Settings : debugScreen == 0 ? Screen::Main : Screen::Campaign);
@@ -1031,6 +965,7 @@ void MenuFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in)
 }
 
 void MenuSetBlurHooked(bool on) { g_blurHooked = on; }
+bool MenuBlurHooked() { return g_blurHooked; }  // Keys 2026-11-02: settings pages (MOTION BLUR note)
 
 }  // namespace ui
 

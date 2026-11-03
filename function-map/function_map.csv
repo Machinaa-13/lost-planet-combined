@@ -10165,7 +10165,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00848090,31,FUN_00848090,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x008480b0,52,FUN_008480b0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x008480f0,30,FUN_008480f0,,DEFAULT,0,1,0,0,,<PD_SL>,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00848110,415,FUN_00848110,,DEFAULT,0,3,2,0,,,game,default (no library evidence),,
+0x00848110,415,refreshKeyIcons,sPlanetFlash,USER_DEFINED,0,3,2,0,,,game,default (no library evidence),,
 0x008482e0,201,FUN_008482e0,,DEFAULT,0,2,3,0,,<PD_LS> | <PD_LL><PD_LR> | %s%s%s,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x008483b0,563,getMessageForInput,sPlanetFlash,USER_DEFINED,0,2,3,0,,<ACT_MOVE> | %s%s%s%s%s%s | <ACT_LR> | <ACT_LEFT><ACT_RIGHT> | %s%s%s | <ACT_HOLD> | <PAD_HOLD> | <KEY_HOLD>,game,default (no library evidence),,
 0x00848620,6,getDTI,cPlanetGFxPad::PadInfo,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI cPlanetGFxPad::PadInfo getdti,UI/Flash,class cPlanetGFxPad::PadInfo
@@ -10486,15 +10486,15 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0085f020,92,FUN_0085f020,,DEFAULT,0,1,4,0,,,game,default (no library evidence),Input,all 1 callers are Input
 0x0085f080,6,getDTI,sPlanetPad,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI sPlanetPad getdti,Input,class sPlanetPad
 0x0085f090,259,trackInputSource,sPlanetPad,USER_DEFINED,0,55,0,0,,,game,default (no library evidence),,
-0x0085f200,79,FUN_0085f200,,DEFAULT,0,5,3,0,,,game,default (no library evidence),,
+0x0085f200,79,applyKeyConfig,sPlanetPad,USER_DEFINED,0,5,3,0,,,game,default (no library evidence),,
 0x0085f250,5518,FUN_0085f250,,DEFAULT,0,1,0,0,,nkEmVs2f,game,default (no library evidence),,
 0x00860800,88,vfunc_08,sPlanetPad,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable sPlanetPad slot 8,Input,class sPlanetPad
 0x00860860,968,keyboardToPad,sPlanetPad,USER_DEFINED,0,3,0,0,,,game,default (no library evidence),,
 0x00860c30,42,FUN_00860c30,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00860c60,774,mouseToStick,sPlanetPad,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),,
-0x00860f70,260,FUN_00860f70,,DEFAULT,0,6,0,0,,,game,default (no library evidence),,
+0x00860f70,260,isMouseButton,sPlanetPad,USER_DEFINED,0,6,0,0,,,game,default (no library evidence),,
 0x008610d0,37,keyHeld,sPlanetPad,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),Input,all 2 callers are Input
-0x00861100,37,FUN_00861100,,DEFAULT,0,11,0,0,,,game,default (no library evidence),,
+0x00861100,37,isKeyTrg,sPlanetPad,USER_DEFINED,0,11,0,0,,,game,default (no library evidence),,
 0x00861130,35,dtor,sPlanetPad,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sPlanetPad slot 0,Input,class sPlanetPad
 0x00861160,1976,vfunc_03,sPlanetPad,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,mNetPadId | mIsNowPadInput | mIsPcInput | mIsNowPcInput | mIsNowKeyBoardInput | mIsNowMouseInput | mStopPcConv | mIsMouse2StickNative | Key Board | mKeyBoardInput | Key Board Old | mKeyBoardInputOld | Key Board Tri | mKeyBoardInputTri | mMousePos | mMousePosOld | mMouseMove | mMouseButton | mMouseButtonOld | mMouseButtonTri | mMouseWheel | mMouseWheelOld | mpCommandCk,game,MT vtable sPlanetPad slot 3,Input,class sPlanetPad
 0x00861920,241,copyPadToSlot,sPlanetPad,USER_DEFINED,0,2,1,0,,,game,default (no library evidence),,
@@ -10589,11 +10589,11 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00865540,71,FUN_00865540,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x00865590,108,FUN_00865590,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Save,all 1 callers are Save
 0x00865600,6,getDTI,sPlanetStorage,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI sPlanetStorage getdti,Save,class sPlanetStorage
-0x00865610,217,FUN_00865610,,DEFAULT,0,1,6,0,,,game,default (no library evidence),,
+0x00865610,217,readConfigSection,sPlanetStorage,USER_DEFINED,0,1,6,0,,,game,default (no library evidence),,
 0x008656f0,2407,FUN_008656f0,,DEFAULT,0,2,25,0,,,game,default (no library evidence),,
 0x00866080,35,dtor,sPlanetStorage,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sPlanetStorage slot 0,Save,class sPlanetStorage
 0x00867010,3857,vfunc_06_update,sPlanetStorage,USER_DEFINED,0,0,26,1,Info:LPC MT DTI,,game,MT vtable sPlanetStorage slot 6,Save,class sPlanetStorage
-0x008670b0,177,FUN_008670b0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
+0x008670b0,177,writeConfigSection,sPlanetStorage,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),,
 0x00867170,318,sPlanetStorage,sPlanetStorage,USER_DEFINED,0,2,3,0,Info:LPC MT DTI,LOST PLANET 2,game,MT DTI sPlanetStorage ctor,Save,class sPlanetStorage
 0x008672c0,34,newInstance,sPlanetStorage::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI sPlanetStorage new_instance,Save,class sPlanetStorage::MyDTI
 0x008672f0,48,newInstance,sPlanetTool::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI sPlanetTool new_instance,,
@@ -35688,11 +35688,11 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f04930,182,vfunc_05,uIdKeyboardConfig,USER_DEFINED,0,0,6,1,Info:LPC MT DTI,center | mc_main.mc_subMenu1.mc_txtSubMenu%d.mc_txtSubItem.txt_subItem.verticalAlign,game,MT vtable uIdKeyboardConfig slot 5,Input,class uIdKeyboardConfig
 0x00f049f0,87,vfunc_28,uIdKeyboardConfig,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uIdKeyboardConfig slot 28,Input,class uIdKeyboardConfig
 0x00f04a60,39,vfunc_37,uIdKeyboardConfig,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uIdKeyboardConfig slot 37,Input,class uIdKeyboardConfig
-0x00f04a90,89,FUN_00f04a90,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
+0x00f04a90,89,markDuplicates,uIdKeyboardConfig,USER_DEFINED,0,3,0,0,,,game,default (no library evidence),,
 0x00f04af0,103,FUN_00f04af0,,DEFAULT,0,4,0,0,,,game,default (no library evidence),UI/Flash,all 4 callers are UI/Flash
 0x00f04b60,100,FUN_00f04b60,,DEFAULT,0,3,0,0,,<KEY_TAB>,game,default (no library evidence),,
 0x00f04bd0,70,FUN_00f04bd0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00f04c20,80,FUN_00f04c20,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
+0x00f04c20,80,keysChanged,uIdKeyboardConfig,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x00f04c70,82,FUN_00f04c70,,DEFAULT,0,2,1,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x00f04cd0,187,FUN_00f04cd0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x00f04d90,119,FUN_00f04d90,,DEFAULT,0,2,2,0,,_root.mc_main.setList,game,default (no library evidence),UI/Flash,string '_root.'
@@ -35710,10 +35710,10 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f05580,197,uIdKeyboardConfig,uIdKeyboardConfig,USER_DEFINED,0,2,6,0,Info:LPC MT DTI,MsgPC | flash\option\id501,game,MT DTI uIdKeyboardConfig ctor,Input,class uIdKeyboardConfig
 0x00f05650,6,getDTI,uIdKeyboardConfig,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uIdKeyboardConfig getdti,Input,class uIdKeyboardConfig
 0x00f05660,57,FUN_00f05660,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Input,all 1 callers are Input
-0x00f056a0,236,FUN_00f056a0,,DEFAULT,0,7,6,0,,MsgPC,game,default (no library evidence),UI/Flash,all 7 callers are UI/Flash
-0x00f05790,144,FUN_00f05790,,DEFAULT,0,6,5,0,,MsgPC,game,default (no library evidence),UI/Flash,all 6 callers are UI/Flash
+0x00f056a0,236,drawFootList,uIdKeyboardConfig,USER_DEFINED,0,7,6,0,,MsgPC,game,default (no library evidence),UI/Flash,all 7 callers are UI/Flash
+0x00f05790,144,drawVsList,uIdKeyboardConfig,USER_DEFINED,0,6,5,0,,MsgPC,game,default (no library evidence),UI/Flash,all 6 callers are UI/Flash
 0x00f05820,93,FUN_00f05820,,DEFAULT,0,3,3,0,,_root.mc_main.unSelectList,game,default (no library evidence),UI/Flash,string '_root.'
-0x00f05880,491,FUN_00f05880,,DEFAULT,0,2,4,0,,,game,default (no library evidence),Input,all 2 callers are Input
+0x00f05880,491,captureKey,uIdKeyboardConfig,USER_DEFINED,0,2,4,0,,,game,default (no library evidence),Input,all 2 callers are Input
 0x00f05a70,115,FUN_00f05a70,,DEFAULT,0,2,1,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x00f05af0,96,FUN_00f05af0,,DEFAULT,0,3,1,0,,,game,default (no library evidence),,
 0x00f05b50,186,FUN_00f05b50,,DEFAULT,0,3,4,0,,MsgPC | <ESC>%s | <BS> | %s%s,game,default (no library evidence),,
@@ -35728,13 +35728,13 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f06240,63,vfunc_40,uIdKeyboardConfig,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uIdKeyboardConfig slot 40,Input,class uIdKeyboardConfig
 0x00f06280,476,FUN_00f06280,,DEFAULT,0,4,10,0,,_root.mc_main.unSelectMain | MsgPC | _root.mc_main.selectMain | _root.mc_main.setMainCursor | _root.mc_CINESCO.cinescoMsg,game,default (no library evidence),UI/Flash,string '_root.'
 0x00f06480,153,FUN_00f06480,,DEFAULT,0,1,7,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00f06540,990,FUN_00f06540,,DEFAULT,0,1,15,0,,MsgPC | _root.mc_CINESCO.cinescoMsg | _root.mc_main.setMainCursor | _root.mc_main.unSelectMain | _root.mc_main.selectMain,game,default (no library evidence),UI/Flash,string '_root.'
-0x00f06940,173,FUN_00f06940,,DEFAULT,0,1,7,0,,,game,default (no library evidence),Input,all 1 callers are Input
-0x00f069f0,1117,FUN_00f069f0,,DEFAULT,0,1,18,0,,_root.mc_main.selectList | _root.mc_main.setCursor,game,default (no library evidence),UI/Flash,string '_root.'
-0x00f06e70,183,FUN_00f06e70,,DEFAULT,0,1,7,0,,,game,default (no library evidence),Input,all 1 callers are Input
+0x00f06540,990,stateTop,uIdKeyboardConfig,USER_DEFINED,0,1,15,0,,MsgPC | _root.mc_CINESCO.cinescoMsg | _root.mc_main.setMainCursor | _root.mc_main.unSelectMain | _root.mc_main.selectMain,game,default (no library evidence),UI/Flash,string '_root.'
+0x00f06940,173,stateFootCapture,uIdKeyboardConfig,USER_DEFINED,0,1,7,0,,,game,default (no library evidence),Input,all 1 callers are Input
+0x00f069f0,1117,stateFootList,uIdKeyboardConfig,USER_DEFINED,0,1,18,0,,_root.mc_main.selectList | _root.mc_main.setCursor,game,default (no library evidence),UI/Flash,string '_root.'
+0x00f06e70,183,stateVsCapture,uIdKeyboardConfig,USER_DEFINED,0,1,7,0,,,game,default (no library evidence),Input,all 1 callers are Input
 0x00f06f30,924,FUN_00f06f30,,DEFAULT,0,2,15,0,,_root.mc_main.selectList | _root.mc_main.setCursor,game,default (no library evidence),UI/Flash,string '_root.'
 0x00f072f0,69,FUN_00f072f0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00f07340,364,FUN_00f07340,,DEFAULT,0,1,6,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00f07340,364,commitKeys,uIdKeyboardConfig,USER_DEFINED,0,1,6,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00f074b0,134,FUN_00f074b0,,DEFAULT,0,1,5,0,,MsgPC | _root.mc_CINESCO.cinescoMsg,game,default (no library evidence),UI/Flash,string '_root.'
 0x00f07540,127,FUN_00f07540,,DEFAULT,0,1,4,0,,MsgPC | _root.mc_CINESCO.cinescoMsg,game,default (no library evidence),UI/Flash,string '_root.'
 0x00f075c0,92,vfunc_06,uIdKeyboardConfig,USER_DEFINED,0,0,7,1,Info:LPC MT DTI,,game,MT vtable uIdKeyboardConfig slot 6,Input,class uIdKeyboardConfig
@@ -37359,13 +37359,13 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f8ded0,34,newInstance,cPlayer::PlInfo::MyDTI,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT DTI cPlayer::PlInfo new_instance,Player,class cPlayer::PlInfo::MyDTI
 0x00f8df00,34,newInstance,cPlayer::MyDTI,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT DTI cPlayer new_instance,Player,class cPlayer::MyDTI
 0x00f8df30,145,cPlayerCommandPC,cPlayerCommandPC,USER_DEFINED,0,2,0,0,Info:LPC MT DTI,,game,MT DTI cPlayerCommandPC ctor,Player,class cPlayerCommandPC
-0x00f8dfd0,75,FUN_00f8dfd0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Input,all 1 callers are Input
+0x00f8dfd0,75,clearBits,cPlayerCommandPC,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),Input,all 1 callers are Input
 0x00f8e020,282,keyboardMoveStick,,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),Input,all 1 callers are Input
-0x00f8e150,36,FUN_00f8e150,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x00f8e180,36,FUN_00f8e180,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
+0x00f8e150,36,setEntry,cPlayerCommandPC,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),,
+0x00f8e180,36,keyDefaultEntry,,USER_DEFINED,0,3,0,0,,,game,default (no library evidence),,
 0x00f8e1b0,9,FUN_00f8e1b0,,DEFAULT,0,6,0,0,,,game,default (no library evidence),,
-0x00f8e1c0,23,FUN_00f8e1c0,,DEFAULT,0,5,0,0,,,game,default (no library evidence),,
-0x00f8e1e0,74,FUN_00f8e1e0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
+0x00f8e1c0,23,keyCfgSet,,USER_DEFINED,0,5,0,0,,,game,default (no library evidence),,
+0x00f8e1e0,74,keyCfgToEntry,,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),,
 0x00f8e230,14,FUN_00f8e230,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Input,all 1 callers are Input
 0x00f8e240,6,getDTI,cPlayerCommandPC,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI cPlayerCommandPC getdti,Player,class cPlayerCommandPC
 0x00f8e250,98,keyboardActionBits,,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),Input,all 1 callers are Input

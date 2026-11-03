@@ -132,6 +132,8 @@ bool IngameCapturing();
 void IngameAlertFrame(ImDrawList* dl, float w, float h, float dt, const ui::InputFrame& in);  // Atrium 2026-11-02
 namespace ui {
 ::ID3D11ShaderResourceView* UiPicture(const std::string& rel);  // Atrium 2026-11-02: lpc\ui\<rel>.png, cached (ui_pictures.cpp)
+int ConfirmBox(ImDrawList* dl, float W, float H, float a, float t, const std::string& text, int type, int* sel,
+               const InputFrame& in, unsigned nav);  // Atrium 2026-11-02: the shared quit / alert box (ui_ingame.cpp)
 bool PadBackHeld();                        // Atrium 2026-11-02: controller Back held now (ui_input.cpp; the Tab overlay)
 
 // ---------------------------------------------------------------- in-game HUD (ui_hud.cpp, Vista 2026-11-02)

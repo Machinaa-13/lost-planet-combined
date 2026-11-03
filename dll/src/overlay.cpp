@@ -458,6 +458,8 @@ static HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* sc, UINT sync, UINT f
     return oPresent(sc, sync, flags);
 }
 
+void OverlaySetKey(int vk) { g_overlayKey = vk; }  // Keys 2026-11-02: settings KEYBINDS page (live)
+
 void OverlayAttach(IDXGISwapChain* sc) {  // called once the game's swap chain exists (window.cpp)
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_overlayAllowed = GetPrivateProfileIntW(L"Dev", L"Overlay", 1, ini.c_str()) != 0;

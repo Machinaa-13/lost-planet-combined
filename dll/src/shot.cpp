@@ -168,6 +168,7 @@ void ShotInstall() {
     g_key = GetPrivateProfileIntW(L"Dev", L"ShotKey", VK_F12, (g_gameDir + L"\\LPC.ini").c_str());
     Log("shot: screenshot key %#x -> shots\\", g_key);
 }
+void ShotSetKey(int vk) { g_key = vk; }  // Keys 2026-11-02: settings KEYBINDS page (live)
 
 // Vista 2026-11-02: a screenshot *with* our UI (HUD, menus), for agents checking what they drew: write the file
 // LPC.shotui in the game folder; after the overlay / UI drew, the frame is saved like F12 and the file name is

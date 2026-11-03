@@ -33854,3 +33854,30 @@ address,kind,namespace,name,confidence,evidence
 0x00f8e250,function,,keyboardActionBits,high,notes\engine\input.md: 40 action entries
 0x00f8e020,function,,keyboardMoveStick,high,"notes\engine\input.md: WASD -> stick (32000, 16000 walking)"
 0x008610d0,function,sPlanetPad,keyHeld,high,sPlanetPad +0x82C[VK]
+0x0085f200,function,sPlanetPad,applyKeyConfig,high,"notes\engine\input.md 'How LP2 stores and saves key bindings': 45 config dwords (sInfoManager +0x68) -> cPlayerCommandPC entries at +0xF58, then sPlanetFlash 0x00848110; thiscall, RET; verified live (Keys)"
+0x00848110,function,sPlanetFlash,refreshKeyIcons,high,"input.md key bindings: icon table +0x4C4 entry +0xC = 36 + index in VK table 0x01372D78, mouse 0x84..0x88; door read after a rebind (Keys)"
+0x00861100,function,sPlanetPad,isKeyTrg,medium,input.md: +0xA2C[vk] (pressed this frame); uIdKeyboardConfig capture uses it
+0x00860f70,function,sPlanetPad,isMouseButton,high,"input.md: LP2 mouse ids 0-2 edge, 3-5 held, 6-8 not held, 0xC / 0xD wheel up / down, 0x12-0x15 clicks (+0xBE8 / +0xBF0)"
+0x00f8e150,function,cPlayerCommandPC,setEntry,high,"input.md: entry i at this + 8 + 16 i (lo bits, hi bits, key, mouse); thiscall, RET 8"
+0x00f8e1c0,function,,keyCfgSet,high,"input.md: config dword = value | 0x80000000 if mouse; thiscall (dword*; value, isMouse) RET 8"
+0x00f8e1e0,function,,keyCfgToEntry,high,"input.md: config dword i -> entry {bits from 0x01645040[i], key or -1, mouse or -1}; thiscall RET 8"
+0x00f8e180,function,,keyDefaultEntry,medium,input.md: copies default table 0x01645040[i] (16 bytes)
+0x00f8dfd0,function,cPlayerCommandPC,clearBits,high,input.md
+0x008670b0,function,sPlanetStorage,writeConfigSection,high,"engine\save.md: save section 7: cInfoConfig mTmpData[0] (0x3A dwords incl. keys) -> mConfig +0x1D4 -> body, with sInfoManager mGame +0x4CA0 (0x2E50); magic 0x74000"
+0x00865610,function,sPlanetStorage,readConfigSection,high,"engine\save.md: loads the same block, copies to mTmpData[0], calls applyKeyConfig"
+0x00f07340,function,uIdKeyboardConfig,commitKeys,high,"input.md: screen copy (+0x1E0, 45 dwords) -> sInfoManager +0x68, mouse speed / sensitivity, applyKeyConfig when changed"
+0x00f06540,function,uIdKeyboardConfig,stateTop,medium,"input.md: state 1 (page choice on foot / VS, back / confirm)"
+0x00f069f0,function,uIdKeyboardConfig,stateFootList,medium,"input.md: state 6 list (rows 0x01636C70, mouse speed / sensitivity rows 0x2E / 0x2F)"
+0x00f06940,function,uIdKeyboardConfig,stateFootCapture,medium,input.md: state 4: waits for a key (captureKey)
+0x00f06e70,function,uIdKeyboardConfig,stateVsCapture,medium,input.md: state 5
+0x00f05880,function,uIdKeyboardConfig,captureKey,high,"input.md: Backspace = none; VK 9..0xBA in the icon lists except Esc / Alt / Shift / Ctrl; mouse ids 3, 4, 5, 0xC, 0xD"
+0x00f04a90,function,uIdKeyboardConfig,markDuplicates,high,"input.md: flags (+0x294) entries sharing a key, entry 44 (Enter) excepted"
+0x00f04c20,function,uIdKeyboardConfig,keysChanged,high,input.md: compares the screen copy with mConfig +0x208 (the saved copy)
+0x00f056a0,function,uIdKeyboardConfig,drawFootList,medium,input.md: names MsgPC id 0x01636DD0[name index]
+0x00f05790,function,uIdKeyboardConfig,drawVsList,medium,input.md
+0x01645040,label,,g_keyCommandDefaults,high,"input.md: 45 x 16 bytes: pad bits low, high, default VK, default mouse id"
+0x01372d78,label,,g_keyIconVkTable,high,input.md: 96 VK codes; keyboard icon frame = 36 + index
+0x01636c70,label,,g_keyConfigFootRows,high,"input.md: 35 x {name index, config index} (LP2's on-foot key list)"
+0x01636d88,label,,g_keyConfigVsRows,high,"input.md: 9 x {name index, config index} (VS list)"
+0x01636dd0,label,,g_keyConfigNameIds,high,input.md: MsgPC message ids by name index
+0x01747d30,label,,g_actTagTable,high,"input.md: 46 x {<ACT_*> tag, ?, default icon}; index = config entry"

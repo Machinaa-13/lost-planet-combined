@@ -1,0 +1,539 @@
+// Settings pages (Keys, 2026-11-02): see ui_setpages.h. One table per page; every row reads its value live from
+// where its module keeps it (feel::g_set, g_cfg, LPC.ini) and writes LPC.ini at once.
+// Chris 2026-11-02: "crouch should be toggle by default (it is: [Controls] CrouchToggle=1), also that should be in the
+// settings; keybinds should have their own page in the settings."
+#include "ui_setpages.h"
+#include "ui_keys.h"
+#include "../feel/feel.h"
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+void TabReloadKeys();   // ui_tab.cpp: re-read [Controls] ScoreboardKey / ScoreboardPad
+
+namespace ui {
+extern bool g_emoteOn;  // ui_emote.cpp: [UI] EmoteWheel
+bool MenuBlurHooked();  // ui_menu.cpp: the motion-blur hook exists (the game started with blur off)
+
+namespace {
+
+// ---------------------------------------------------------------- helpers
+bool Inside(const InputFrame& in, ImVec2 a, ImVec2 b) {
+    return in.showCursor && in.mouseX >= a.x && in.mouseX < b.x && in.mouseY >= a.y && in.mouseY < b.y;
+}
+float Wrapped(ImDrawList* dl, Font f, ImVec2 pos, ImU32 c, const char* s, float wrap) {
+    dl->AddText(GetFont(f), FontSize(f), pos, c, s, nullptr, wrap);
+    return GetFont(f)->CalcTextSizeA(FontSize(f), FLT_MAX, wrap, s).y;
+}
+std::string Fit(Font f, std::string s, float maxW, float tracking = 0.f) {
+    if (maxW <= 0.f || TextWidth(f, s.c_str(), tracking) <= maxW) return s;
+    while (s.size() > 1 && TextWidth(f, (s + "...").c_str(), tracking) > maxW) s.pop_back();
+    while (!s.empty() && s.back() == ' ') s.pop_back();
+    return s + "...";
+}
+void Put(char* o, size_t n, const char* s) { sprintf_s(o, n, "%s", s); }
+void OnOff(char* o, size_t n, bool v) { Put(o, n, v ? "On" : "Off"); }
+void WriteF(const wchar_t* sec, const wchar_t* key, float v) { char b[32]; sprintf_s(b, "%.4g", v); IniWrite(sec, key, b); }
+void WriteI(const wchar_t* sec, const wchar_t* key, int v) { char b[16]; sprintf_s(b, "%d", v); IniWrite(sec, key, b); }
+float Step(float v, int d, float st, float lo, float hi) { return fmaxf(lo, fminf(hi, roundf((v + d * st) / st) * st)); }
+float IniF(const wchar_t* sec, const wchar_t* key, const char* def) { return (float)atof(IniStr(sec, key, def).c_str()); }
+int Cycle(int cur, int d, int n) { return ((cur + (d ? d : 1)) % n + n) % n; }
+int Pick(const std::string& v, const char* const* opts, int n) {
+    for (int i = 0; i < n; i++) if (!_stricmp(v.c_str(), opts[i])) return i;
+    return 0;
+}
+void Hud(const wchar_t* key, const char* v) { IniWrite(L"UI", key, v); HudReloadSettings(); }
+void HudFlag(const wchar_t* key, int def, int d) { (void)d; Hud(key, IniInt(L"UI", key, def) ? "0" : "1"); }
+
+struct PRow {
+    const char* label;
+    const char* help;
+    int applies;                      // 0 now, 1 next start, 2 coming later, -1 = section header
+    void (*value)(char*, size_t);
+    void (*step)(int);
+    bool (*grey)();                   // null = never
+};
+#define V [](char* o, size_t n)
+#define S [](int d)
+#define HEADER(t) {t, "", -1, nullptr, nullptr, nullptr}
+#define LATER(t, h) {t, h, 2, V { Put(o, n, "-"); }, nullptr, nullptr}
+
+// ---------------------------------------------------------------- CONTROLS
+const PRow kControls[] = {
+    HEADER("MOUSE"),
+    {"MOUSE SENSITIVITY", "Camera turn per mouse count on foot, as a multiple of our default (0.05 degrees per count). "
+                          "Raw input: no acceleration, no dead zone.", 0,
+     V { sprintf_s(o, n, "%.2fx", feel::g_set.sensFoot / 0.05f); },
+     S { auto& s = feel::g_set; s.sensFoot = Step(s.sensFoot, d, 0.0025f, 0.005f, 0.25f); WriteF(L"Mouse", L"Sensitivity", s.sensFoot); }, nullptr},
+    {"AIM SENSITIVITY", "The same while aiming or zoomed (default 0.035 degrees per count, divided by the zoom).", 0,
+     V { sprintf_s(o, n, "%.2fx", feel::g_set.sensAim / 0.035f); },
+     S { auto& s = feel::g_set; s.sensAim = Step(s.sensAim, d, 0.0025f, 0.005f, 0.25f); WriteF(L"Mouse", L"AimSensitivity", s.sensAim); }, nullptr},
+    {"VITAL SUIT SENSITIVITY", "Camera turn in a Vital Suit and its gunner seats (default 0.05 degrees per count).", 0,
+     V { sprintf_s(o, n, "%.2fx", feel::g_set.sensVS / 0.05f); },
+     S { auto& s = feel::g_set; s.sensVS = Step(s.sensVS, d, 0.0025f, 0.005f, 0.25f); WriteF(L"Mouse", L"VSSensitivity", s.sensVS); }, nullptr},
+    {"VERTICAL SENSITIVITY", "Up / down turn speed as a share of left / right.", 0,
+     V { sprintf_s(o, n, "%.2fx", feel::g_set.yScale); },
+     S { auto& s = feel::g_set; s.yScale = Step(s.yScale, d, 0.05f, 0.25f, 4.f); WriteF(L"Mouse", L"VerticalScale", s.yScale); }, nullptr},
+    {"INVERT MOUSE Y", "Push the mouse forward to look down.", 0, V { OnOff(o, n, feel::g_set.invertY); },
+     S { (void)d; auto& s = feel::g_set; s.invertY = !s.invertY; IniWrite(L"Mouse", L"InvertY", s.invertY ? "1" : "0"); }, nullptr},
+    {"AIM SLOWS WITH ZOOM", "While zoomed, the aim sensitivity is divided by the zoom, so the reticle moves the same "
+                            "distance on screen at every zoom.", 0, V { OnOff(o, n, feel::g_set.aimScaleWithZoom); },
+     S { (void)d; auto& s = feel::g_set; s.aimScaleWithZoom = !s.aimScaleWithZoom; IniWrite(L"Mouse", L"AimScaleWithZoom", s.aimScaleWithZoom ? "1" : "0"); }, nullptr},
+    {"RAW MOUSE INPUT", "On: mouse counts go straight to the camera, the same at any frame rate. Off: LP2's original "
+                        "mouse-as-stick (frame-rate dependent, with a dead zone).", 0, V { OnOff(o, n, feel::g_set.rawMouse); },
+     S { (void)d; auto& s = feel::g_set; s.rawMouse = !s.rawMouse; IniWrite(L"Mouse", L"RawMouse", s.rawMouse ? "1" : "0"); }, nullptr},
+    {"RETICLE", "Locked: the camera turns the moment the mouse moves, reticle stays centered. "
+                "Free: LP2's original drifting reticle.", 0, V { Put(o, n, feel::g_set.lockedReticle ? "Locked" : "Free"); },
+     S { (void)d; auto& s = feel::g_set; s.lockedReticle = !s.lockedReticle; IniWrite(L"Feel", L"Reticle", s.lockedReticle ? "Locked" : "Free"); }, nullptr},
+    HEADER("MOVEMENT"),
+    {"CROUCH", "Toggle: press the crouch key to crouch, press again to stand. Hold: crouch while the key is held. "
+               "Pressed while moving it rolls. The key itself is on the KEYBINDS page.", 0,
+     V { Put(o, n, feel::g_set.crouchKey == 0 ? "LP2's own (hold)" : feel::g_set.crouchToggle ? "Toggle" : "Hold"); },
+     S { (void)d; auto& s = feel::g_set; if (!s.crouchKey) return; s.crouchToggle = !s.crouchToggle; IniWrite(L"Controls", L"CrouchToggle", s.crouchToggle ? "1" : "0"); },
+     [] { return feel::g_set.crouchKey == 0; }},
+    {"SPRINT", "Hold the sprint key while moving forward (the host's SPRINT rule must be on). A toggle mode comes later.", 2,
+     V { Put(o, n, "Hold"); }, nullptr, nullptr},
+    {"QUICK TURN (MOUSE / KEYBOARD)", "LP2's quarter-turn keys on mouse and keyboard (QUICK TURN LEFT / RIGHT on the "
+                                      "KEYBINDS page). Off by default: the mouse turns.", 0, V { OnOff(o, n, feel::g_set.quickTurnMK); },
+     S { (void)d; auto& s = feel::g_set; s.quickTurnMK = !s.quickTurnMK; IniWrite(L"Feel", L"QuickTurnMouseKeyboard", s.quickTurnMK ? "1" : "0"); }, nullptr},
+    {"EMOTE WHEEL", "Ours: tap the emote key for your last emote, hold it for the wheel (key on the KEYBINDS page). Off: "
+                    "the key goes to LP2 (its emote 1).", 0, V { OnOff(o, n, g_emoteOn); },
+     S { (void)d; g_emoteOn = !g_emoteOn; IniWrite(L"UI", L"EmoteWheel", g_emoteOn ? "1" : "0"); }, nullptr},
+    HEADER("CONTROLLER"),
+    {"SPRINT ON STICK CLICK", "Hold the left stick in while moving forward to sprint.", 0, V { OnOff(o, n, feel::g_set.sprintPad); },
+     S { (void)d; auto& s = feel::g_set; s.sprintPad = !s.sprintPad; IniWrite(L"Controls", L"SprintPad", s.sprintPad ? "1" : "0"); }, nullptr},
+    {"QUICK TURN (CONTROLLER)", "LP2's quick turn on the controller.", 0, V { OnOff(o, n, feel::g_set.quickTurnPad); },
+     S { (void)d; auto& s = feel::g_set; s.quickTurnPad = !s.quickTurnPad; IniWrite(L"Feel", L"QuickTurnController", s.quickTurnPad ? "1" : "0"); }, nullptr},
+    {"SCOREBOARD ON BACK", "Hold the controller's Back for the scoreboard and map in gameplay (the new pause menu). Off: "
+                           "Back goes to LP2.", 0,
+     V { std::string p = IniStr(L"Controls", L"ScoreboardPad", "Back"); OnOff(o, n, !_stricmp(p.c_str(), "Back") || !_stricmp(p.c_str(), "View")); },
+     S { (void)d; std::string p = IniStr(L"Controls", L"ScoreboardPad", "Back");
+         bool on = !_stricmp(p.c_str(), "Back") || !_stricmp(p.c_str(), "View"); IniWrite(L"Controls", L"ScoreboardPad", on ? "None" : "Back"); TabReloadKeys(); }, nullptr},
+    LATER("CONTROLLER BUTTON LAYOUT", "Remapping the controller's buttons (LP2's own control types) comes later."),
+};
+
+// ---------------------------------------------------------------- CAMERA
+const PRow kCamera[] = {
+    {"FIELD OF VIEW", "Field of view on foot, in degrees. Game default is 45. Cutscenes keep their framing.", 0,
+     V { if (g_cfg.fov <= 0.f) Put(o, n, "Game default"); else sprintf_s(o, n, "%.0f", g_cfg.fov); },
+     S { float f = g_cfg.fov; if (f <= 0.f) f = d > 0 ? 46.f : 0.f; else { f += d; if (f < 30.f) f = 0.f; if (f > 110.f) f = 110.f; }
+         g_cfg.fov = f; WriteF(L"Camera", L"FOV", f); }, nullptr},
+    LATER("FIELD OF VIEW IN A VITAL SUIT", "A separate field of view in Vital Suits ([Camera] FOVVehicle is read, not used yet)."),
+    {"MOTION BLUR", "Camera motion blur, everywhere including cutscenes.", 0, V { OnOff(o, n, !feel::g_set.blurOff); },
+     S { (void)d; auto& s = feel::g_set; s.blurOff = !s.blurOff; IniWrite(L"Feel", L"MotionBlur", s.blurOff ? "0" : "1"); }, nullptr},
+    {"QUICK TURN SPEED", "Seconds per quick turn. LP2's own is 5 game frames.", 0,
+     V { if (feel::g_set.quickTurnTime <= 0.f) Put(o, n, "LP2's"); else sprintf_s(o, n, "%.2f s", feel::g_set.quickTurnTime); },
+     S { auto& s = feel::g_set; s.quickTurnTime = Step(s.quickTurnTime, d, 0.05f, 0.f, 1.f); WriteF(L"Feel", L"QuickTurnTime", s.quickTurnTime); }, nullptr},
+    LATER("CAMERA DISTANCE", "How far the camera sits behind your character."),
+    LATER("CAMERA HEIGHT", "How high the camera sits."),
+    LATER("SHOULDER SWAP", "Camera over the left or right shoulder."),
+    LATER("CAMERA SHAKE", "Shake from explosions, landings and Vital Suit steps."),
+    LATER("AUTO-CENTER", "The camera swings back behind you while you move."),
+};
+
+// ---------------------------------------------------------------- GAMEPLAY (personal feel; host rules are MODIFIERS)
+const PRow kGameplay[] = {
+    HEADER("FEEL"),
+    {"SWAP WHILE MOVING", "Keep your momentum through weapon and thermal-energy swaps.", 1,
+     V { OnOff(o, n, IniInt(L"Feel", L"SwapWhileMoving", 1) != 0); },
+     S { (void)d; IniWrite(L"Feel", L"SwapWhileMoving", IniInt(L"Feel", L"SwapWhileMoving", 1) ? "0" : "1"); }, nullptr},
+    {"SWAP IN THE AIR", "Swap weapons mid-jump (and in other moves), on the upper body.", 0, V { OnOff(o, n, feel::g_set.swapInAir); },
+     S { (void)d; auto& s = feel::g_set; s.swapInAir = !s.swapInAir; IniWrite(L"Feel", L"SwapInAir", s.swapInAir ? "1" : "0"); }, nullptr},
+    {"RELOAD CANCELING", "A swap, T-ENG, melee, roll or grapple cancels a reload at once; past 60% of the reload you keep "
+                         "the new magazine.", 0, V { OnOff(o, n, feel::g_set.reloadCancel); },
+     S { (void)d; auto& s = feel::g_set; s.reloadCancel = !s.reloadCancel; IniWrite(L"Feel", L"ReloadCancel", s.reloadCancel ? "1" : "0"); }, nullptr},
+    {"RELOAD THROUGH A JUMP", "A jump doesn't stop the reload: the upper body keeps reloading.", 0, V { OnOff(o, n, feel::g_set.reloadThroughJump); },
+     S { (void)d; auto& s = feel::g_set; s.reloadThroughJump = !s.reloadThroughJump; IniWrite(L"Feel", L"ReloadThroughJump", s.reloadThroughJump ? "1" : "0"); }, nullptr},
+    {"GRAPPLE IN THE AIR", "Fire the grapple mid-jump when the reticle is on a grapple point.", 0, V { OnOff(o, n, feel::g_set.grappleInAir); },
+     S { (void)d; auto& s = feel::g_set; s.grappleInAir = !s.grappleInAir; IniWrite(L"Feel", L"GrappleInAir", s.grappleInAir ? "1" : "0"); }, nullptr},
+    HEADER("PARTNERS AND HINTS"),
+    {"PARTNER CATCH-UP", "AI partners left far behind are moved up to you (offline).", 1,
+     V { OnOff(o, n, IniInt(L"Coop", L"PartnerCatchUp", 1) != 0); },
+     S { (void)d; IniWrite(L"Coop", L"PartnerCatchUp", IniInt(L"Coop", L"PartnerCatchUp", 1) ? "0" : "1"); }, nullptr},
+    {"TUTORIAL HINTS", "LP2's message posts as a small card at the side; the game keeps running. Only new ones: posts you "
+                       "have read before stay quiet. Every hint is kept under HINTS in the pause menu.", 0,
+     V { IngameHintsRowValue(o, n); }, S { IngameHintsRowStep(d); }, [] { return !IngameHintsRowAvailable(); }},
+    {"START COUNTDOWN", "Seconds of the Halo-style countdown before a campaign start (tap Esc / B to cancel).", 0,
+     V { int c = IniInt(L"UI", L"Countdown", 5); if (c <= 0) Put(o, n, "Off"); else sprintf_s(o, n, "%d s", c); },
+     S { int c = IniInt(L"UI", L"Countdown", 5) + d; if (c < 0) c = 0; if (c > 10) c = 10; WriteI(L"UI", L"Countdown", c); }, nullptr},
+};
+
+// ---------------------------------------------------------------- HUD ([UI] Hud*, read live by ui_hud.cpp)
+const char* kRet[] = {"Cross", "Dot", "Circle", "Off"};
+const PRow kHud[] = {
+    {"NEW HUD", "Our HUD in place of LP2's cockpit HUD. The options below are for it.", 1,
+     V { OnOff(o, n, IniInt(L"UI", L"NewHud", 0) != 0); },
+     S { (void)d; IniWrite(L"UI", L"NewHud", IniInt(L"UI", L"NewHud", 0) ? "0" : "1"); }, nullptr},
+    HEADER("LAYOUT"),
+    {"HUD SCALE", "Size of the whole HUD.", 0, V { sprintf_s(o, n, "%.2fx", IniF(L"UI", L"HudScale", "1.0")); },
+     S { char b[16]; sprintf_s(b, "%.2f", Step(IniF(L"UI", L"HudScale", "1.0"), d, 0.05f, 0.5f, 2.5f)); Hud(L"HudScale", b); }, nullptr},
+    {"HUD OPACITY", "How solid the HUD is.", 0, V { sprintf_s(o, n, "%.0f%%", IniF(L"UI", L"HudOpacity", "0.95") * 100.f); },
+     S { char b[16]; sprintf_s(b, "%.2f", Step(IniF(L"UI", L"HudOpacity", "0.95"), d, 0.05f, 0.5f, 1.f)); Hud(L"HudOpacity", b); }, nullptr},
+    {"HUD LAYOUT", "Center: inside the middle 16:9 at any aspect. Edge: out to the screen's corners on wide screens.", 0,
+     V { Put(o, n, _stricmp(IniStr(L"UI", L"HudLayout", "Center").c_str(), "Edge") ? "Center" : "Edge"); },
+     S { (void)d; Hud(L"HudLayout", _stricmp(IniStr(L"UI", L"HudLayout", "Center").c_str(), "Edge") ? "Edge" : "Center"); }, nullptr},
+    {"ALWAYS SHOW", "Off: the HUD fades while nothing happens. On: always full.", 0, V { OnOff(o, n, IniInt(L"UI", L"HudAlways", 0) != 0); },
+     S { HudFlag(L"HudAlways", 0, d); }, nullptr},
+    {"FADED OPACITY", "How visible the faded HUD stays.", 0, V { sprintf_s(o, n, "%d%%", IniInt(L"UI", L"HudIdlePercent", 60)); },
+     S { int v = IniInt(L"UI", L"HudIdlePercent", 60) + d * 10; v = v < 0 ? 0 : v > 100 ? 100 : v; char b[8]; sprintf_s(b, "%d", v); Hud(L"HudIdlePercent", b); }, nullptr},
+    HEADER("ELEMENTS"),
+    {"RETICLE STYLE", "Our reticle. Off: LP2's own.", 0,
+     V { Put(o, n, kRet[Pick(IniStr(L"UI", L"HudReticle", "Cross"), kRet, 4)]); },
+     S { Hud(L"HudReticle", kRet[Cycle(Pick(IniStr(L"UI", L"HudReticle", "Cross"), kRet, 4), d, 4)]); }, nullptr},
+    {"DAMAGE NUMBERS", "Numbers over enemies you hit.", 0, V { OnOff(o, n, IniInt(L"UI", L"DamageNumbers", 0) != 0); },
+     S { HudFlag(L"DamageNumbers", 0, d); }, nullptr},
+    {"DAMAGE DIRECTION", "Marks on the screen's edge toward whoever hits you.", 0, V { OnOff(o, n, IniInt(L"UI", L"HudDamage", 1) != 0); },
+     S { HudFlag(L"HudDamage", 1, d); }, nullptr},
+    {"LOW HEALTH VIGNETTE", "The screen's edges darken at low health.", 0, V { OnOff(o, n, IniInt(L"UI", L"HudVignette", 1) != 0); },
+     S { HudFlag(L"HudVignette", 1, d); }, nullptr},
+    {"COMPASS", "Compass strip with objectives and data posts. Off: LP2's radar.", 0, V { OnOff(o, n, IniInt(L"UI", L"HudCompass", 1) != 0); },
+     S { HudFlag(L"HudCompass", 1, d); }, nullptr},
+    {"BUTTON PROMPTS", "Our prompt cards on objects (with your keys). Off: LP2's.", 0, V { OnOff(o, n, IniInt(L"UI", L"HudPrompts", 1) != 0); },
+     S { HudFlag(L"HudPrompts", 1, d); }, nullptr},
+    HEADER("TEXT AND ACCESSIBILITY"),
+    {"SUBTITLES", "Radio and cutscene lines as our subtitles.", 0, V { OnOff(o, n, IniInt(L"UI", L"HudSubtitles", 1) != 0); },
+     S { HudFlag(L"HudSubtitles", 1, d); }, nullptr},
+    {"SUBTITLE SIZE", "Size of the subtitles.", 0, V { sprintf_s(o, n, "%.1fx", IniF(L"UI", L"HudSubtitleSize", "1.0")); },
+     S { char b[16]; sprintf_s(b, "%.1f", Step(IniF(L"UI", L"HudSubtitleSize", "1.0"), d, 0.1f, 0.6f, 2.f)); Hud(L"HudSubtitleSize", b); }, nullptr},
+    {"COLOUR-BLIND MODE", "Colours that stay apart for red / green colour blindness.", 0, V { OnOff(o, n, IniInt(L"UI", L"HudColorBlind", 0) != 0); },
+     S { HudFlag(L"HudColorBlind", 0, d); }, nullptr},
+    {"HIGH CONTRAST", "Dark outlines behind HUD text and marks.", 0, V { OnOff(o, n, IniInt(L"UI", L"HudContrast", 0) != 0); },
+     S { HudFlag(L"HudContrast", 0, d); }, nullptr},
+    {"REDUCE FLASHING", "No blinking or flashing HUD warnings.", 0, V { OnOff(o, n, IniInt(L"UI", L"HudReduceFlashing", 0) != 0); },
+     S { HudFlag(L"HudReduceFlashing", 0, d); }, nullptr},
+};
+
+// ---------------------------------------------------------------- AUDIO
+const char* kMusic[] = {"Random", "LP1", "LP2", "All"};
+const PRow kAudio[] = {
+    {"MENU MUSIC", "Our title menu's music. Random: the menu themes of both games. LP1 / LP2: one game's. All: every "
+                   "track we know.", 0,
+     V { Put(o, n, kMusic[Pick(IniStr(L"Audio", L"MenuMusic", "Random"), kMusic, 4)]); },
+     S { IniWrite(L"Audio", L"MenuMusic", kMusic[Cycle(Pick(IniStr(L"Audio", L"MenuMusic", "Random"), kMusic, 4), d, 4)]); }, nullptr},
+    {"NOW PLAYING NOTICE", "A small corner notice with the track's name when one starts.", 0,
+     V { OnOff(o, n, IniInt(L"Audio", L"MenuMusicToast", 1) != 0); },
+     S { (void)d; IniWrite(L"Audio", L"MenuMusicToast", IniInt(L"Audio", L"MenuMusicToast", 1) ? "0" : "1"); }, nullptr},
+    LATER("MUSIC VOLUME", "LP2's own music volume (its options menu has it; ours comes later)."),
+    LATER("EFFECTS VOLUME", "LP2's own sound effects volume."),
+    LATER("SOUND CAPTIONS", "Captions for important sounds (accessibility)."),
+};
+
+// ---------------------------------------------------------------- DISPLAY
+const char* kMode[] = {"Borderless", "Windowed", "Fullscreen"};
+const char* kRes[] = {"Desktop", "1280x720", "1600x900", "1920x1080", "2560x1080", "2560x1440", "3440x1440", "3840x1080",
+                      "3840x2160", "5120x1440", "Game"};
+constexpr int kResN = sizeof(kRes) / sizeof(kRes[0]);
+const PRow kDisplay[] = {
+    {"DISPLAY MODE", "Borderless (recommended: alt-tab safe), a window, or LP2's exclusive fullscreen.", 1,
+     V { Put(o, n, kMode[Pick(IniStr(L"Display", L"Mode", "Borderless"), kMode, 3)]); },
+     S { IniWrite(L"Display", L"Mode", kMode[Cycle(Pick(IniStr(L"Display", L"Mode", "Borderless"), kMode, 3), d, 3)]); }, nullptr},
+    {"RESOLUTION", "Desktop: your screen's own. Game: LP2's Config.ini. Any aspect works, 32:9 included.", 1,
+     V { std::string r = IniStr(L"Display", L"Resolution", "Desktop"); Put(o, n, r.c_str()); },
+     S { std::string r = IniStr(L"Display", L"Resolution", "Desktop"); int i = 0;
+         for (int k = 0; k < kResN; k++) if (!_stricmp(r.c_str(), kRes[k])) i = k;
+         IniWrite(L"Display", L"Resolution", kRes[Cycle(i, d, kResN)]); }, nullptr},
+    {"NEW MENUS", "Off brings LP2's original title and main menu back.", 1, V { OnOff(o, n, IniInt(L"UI", L"NewMenus", 1) != 0); },
+     S { (void)d; IniWrite(L"UI", L"NewMenus", IniInt(L"UI", L"NewMenus", 1) ? "0" : "1"); }, nullptr},
+    {"NEW PAUSE MENU", "Our Start / pause menu in gameplay in place of LP2's PDA pages.", 1,
+     V { OnOff(o, n, IniInt(L"UI", L"NewPause", 0) != 0); },
+     S { (void)d; IniWrite(L"UI", L"NewPause", IniInt(L"UI", L"NewPause", 0) ? "0" : "1"); }, nullptr},
+    {"SKIP INTROS", "Straight to the title (no logos).", 1, V { OnOff(o, n, IniInt(L"General", L"SkipIntros", 1) != 0); },
+     S { (void)d; IniWrite(L"General", L"SkipIntros", IniInt(L"General", L"SkipIntros", 1) ? "0" : "1"); }, nullptr},
+    LATER("GRAPHICS QUALITY", "LP2's own PC settings (shadows, anti-aliasing, effects, frame rate) in this menu."),
+    LATER("VSYNC", "Vertical sync."),
+};
+#undef V
+#undef S
+#undef HEADER
+#undef LATER
+
+struct PageDef { const char* name; const PRow* rows; int n; };
+const PageDef kPages[PCount] = {
+    {"CONTROLS", kControls, (int)(sizeof(kControls) / sizeof(PRow))},
+    {"KEYBINDS", nullptr, 0},
+    {"CAMERA", kCamera, (int)(sizeof(kCamera) / sizeof(PRow))},
+    {"GAMEPLAY", kGameplay, (int)(sizeof(kGameplay) / sizeof(PRow))},
+    {"HUD", kHud, (int)(sizeof(kHud) / sizeof(PRow))},
+    {"AUDIO", kAudio, (int)(sizeof(kAudio) / sizeof(PRow))},
+    {"DISPLAY", kDisplay, (int)(sizeof(kDisplay) / sizeof(PRow))},
+};
+
+int g_page = 0;
+int g_sel[PCount] = {1, 1, 0, 1, 0, 0, 0};
+int g_top[PCount];
+bool g_swallow;     // a rebind just ended: no navigation until every key is let go
+int g_lastPage = -1;
+
+int RowCount(int p) { return p == PKeybinds ? KeysRowCount() : kPages[p].n; }
+void View(int p, int i, SetRowView* v) {
+    if (p == PKeybinds) { KeysRowView(i, v); return; }
+    const PRow& r = kPages[p].rows[i];
+    v->label = r.label;
+    v->help = r.help;
+    if (r.applies < 0) { v->header = true; return; }
+    v->applies = r.applies;
+    char b[96] = "";
+    if (r.value) r.value(b, sizeof(b));
+    v->value = b;
+    v->grey = r.applies == 2 || (r.grey && r.grey());
+    v->arrows = r.step && !v->grey;
+    if (p == PCamera && i == 2 && !MenuBlurHooked() && feel::g_set.blurOff)
+        v->note = "Off takes effect the next time the game starts (it started with blur on).";
+    if (p == PHud && i > 0 && !IniInt(L"UI", L"NewHud", 0)) v->note = "NEW HUD is off: these apply once it's on.";
+}
+bool Selectable(int p, int i) {
+    SetRowView v;
+    View(p, i, &v);
+    return !v.header;
+}
+void DoStep(int p, int i, int d) {
+    if (p == PKeybinds) return;
+    const PRow& r = kPages[p].rows[i];
+    if (!r.step || r.applies == 2 || (r.grey && r.grey())) return;
+    r.step(d);
+    char b[96] = "";
+    if (r.value) r.value(b, sizeof(b));
+    Log("settings: %s = %s", r.label, b);
+}
+void DoAccept(int p, int i) {
+    if (p == PKeybinds) { KeysAccept(i); return; }
+    DoStep(p, i, 1);
+}
+void FixSel(int p, int dir) {
+    int n = RowCount(p);
+    if (n <= 0) return;
+    int& s = g_sel[p];
+    if (s < 0) s = 0;
+    if (s >= n) s = n - 1;
+    for (int k = 0; k < n && !Selectable(p, s); k++) s = ((s + (dir ? dir : 1)) % n + n) % n;
+}
+
+}  // namespace
+
+void SettingsPagesOpen(int page) {
+    if (page >= 0 && page < PCount) g_page = page;
+    g_lastPage = -1;
+    g_swallow = false;
+}
+int SettingsPagesPage() { return g_page; }
+bool SettingsPagesBusy() { return KeysCapturing(); }
+
+bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, float a, float dt, float H, float x, float y,
+                        float w, float bottom, float helpX, float helpY, float helpW, bool active) {
+    (void)dt;
+    bool used = false;
+    bool capturing = KeysCapturing();
+    if (capturing) { KeysCaptureFrame(in); *nav = 0; g_swallow = true; }
+    else if (g_swallow) { if (in.held || in.click) *nav = 0; else g_swallow = false; }
+    unsigned nv = *nav;
+    if (!capturing) {
+        if (nv & NavPrev) { g_page = (g_page + PCount - 1) % PCount; *nav &= ~NavPrev; }
+        if (nv & NavNext) { g_page = (g_page + 1) % PCount; *nav &= ~NavNext; }
+    }
+    if (g_page != g_lastPage) {
+        g_lastPage = g_page;
+        if (g_page == PKeybinds) KeysPageOpened();
+        FixSel(g_page, 1);
+    }
+    bool compact = helpX < 0.f;
+    Font rf = compact || g_page == PKeybinds ? Font::Small : Font::Body;
+    float fs = FontSize(rf);
+
+    // ---- tab strip: [Q] CONTROLS  KEYBINDS ... [E]
+    const char* capL = in.pad ? "LB" : "Q";
+    const char* capR = in.pad ? "RB" : "E";
+    float pad = H * 0.006f;
+    float capW = fmaxf(TextWidth(Font::Small, capL), TextWidth(Font::Small, capR)) + pad * 2.f;
+    Font tf = Font::Body;
+    float tr = FontSize(Font::Body) * 0.05f, gap = H * 0.024f;
+    float avail = w - 2.f * (capW + H * 0.015f);
+    auto stripW = [&](Font f, float t) { float s = 0; for (auto& p : kPages) s += TextWidth(f, p.name, t) + gap; return s - gap; };
+    if (stripW(tf, tr) > avail) { tf = Font::Small; tr = FontSize(Font::Small) * 0.05f; gap = H * 0.018f; }
+    float th = FontSize(tf);
+    float ty = y, lineH = th * 1.6f;
+    // the caps (clickable)
+    auto cap = [&](float cx, const char* t, unsigned bit) {
+        ImVec2 c0(cx, ty + (th - FontSize(Font::Small)) * 0.5f - pad * 0.5f), c1(cx + capW, c0.y + FontSize(Font::Small) + pad);
+        bool hov = Inside(in, c0, c1);
+        dl->AddRect(c0, c1, Alpha(hov ? col::Orange : col::IceDim, a * 0.8f), H * 0.003f);
+        Text(dl, Font::Small, ImVec2(cx + (capW - TextWidth(Font::Small, t)) * 0.5f, c0.y + pad * 0.5f), Alpha(col::Ice, a), t);
+        if (hov && in.click && !capturing) { g_page = bit == NavPrev ? (g_page + PCount - 1) % PCount : (g_page + 1) % PCount; used = true; }
+    };
+    cap(x, capL, NavPrev);
+    cap(x + w - capW, capR, NavNext);
+    // one line; when the names don't fit (narrow panels, 32:9 side bands) the strip scrolls to keep the page in view,
+    // faded at the cut edges
+    float s0 = x + capW + H * 0.015f, s1 = x + w - capW - H * 0.015f;
+    float total = stripW(tf, tr), off = 0.f;
+    if (total > s1 - s0) {
+        float before = 0.f;
+        for (int p = 0; p < g_page; p++) before += TextWidth(tf, kPages[p].name, tr) + gap;
+        float mid = before + TextWidth(tf, kPages[g_page].name, tr) * 0.5f;
+        off = fminf(fmaxf(mid - (s1 - s0) * 0.5f, 0.f), total - (s1 - s0));
+    }
+    dl->PushClipRect(ImVec2(s0 - pad, ty - pad), ImVec2(s1 + pad, ty + lineH), true);
+    float tx = s0 - off;
+    for (int p = 0; p < PCount; p++) {
+        float tw = TextWidth(tf, kPages[p].name, tr);
+        ImVec2 p0(fmaxf(tx - pad, s0), ty - pad), p1(fminf(tx + tw + pad, s1), ty + th * 1.25f);
+        bool hov = p1.x > p0.x && Inside(in, p0, p1), sel = p == g_page;
+        float vis = tw > 0.f ? fmaxf(0.f, fminf(tx + tw, s1) - fmaxf(tx, s0)) / tw : 1.f;  // cut at an end: fainter
+        float ta = a * (vis >= 0.999f ? 1.f : 0.35f * vis);
+        Text(dl, tf, ImVec2(tx, ty), Alpha(sel ? col::OrangeText : hov ? col::Ice : col::IceDim, ta), kPages[p].name, tr);
+        if (sel) dl->AddRectFilled(ImVec2(tx, ty + th * 1.25f), ImVec2(tx + tw, ty + th * 1.25f + H * 0.003f), Alpha(col::Orange, a));
+        if (hov && in.click && !capturing && !sel) { g_page = p; used = true; }
+        tx += tw + gap;
+    }
+    dl->PopClipRect();
+    float stripBottom = ty + lineH;
+    dl->AddRectFilled(ImVec2(x, stripBottom), ImVec2(x + w, stripBottom + H * 0.0015f), Alpha(col::SteelEdge, a));
+    if (g_page != g_lastPage) {  // a click on a tab or a cap: the page shows next frame with its own selection
+        g_lastPage = g_page;
+        if (g_page == PKeybinds) KeysPageOpened();
+        FixSel(g_page, 1);
+    }
+
+    // ---- the list
+    int page = g_page, n = RowCount(page);
+    float helpH = compact ? H * 0.17f : 0.f;
+    float y0 = stripBottom + (page == PKeybinds ? H * 0.045f : H * 0.02f), listBottom = bottom - helpH;
+    float rowH = compact || page == PKeybinds ? H * 0.043f : H * 0.054f;
+    int visible = (int)((listBottom - y0) / rowH);
+    if (visible < 3) visible = 3;
+    int& sel = g_sel[page];
+    int& top = g_top[page];
+    int delta = 0;
+    bool accept = false;
+    if (active && !capturing && n > 0) {
+        if (nv & NavUp) { int s = sel; for (int k = 0; k < n; k++) { s = (s + n - 1) % n; if (Selectable(page, s)) break; } sel = s; }
+        if (nv & NavDown) { int s = sel; for (int k = 0; k < n; k++) { s = (s + 1) % n; if (Selectable(page, s)) break; } sel = s; }
+        delta = (nv & NavLeft) ? -1 : (nv & NavRight) ? 1 : 0;
+        accept = (nv & NavAccept) != 0;
+        *nav &= ~(NavUp | NavDown | NavLeft | NavRight | NavAccept);
+    }
+    bool overList = Inside(in, ImVec2(x - H * 0.02f, y0), ImVec2(x + w, listBottom));
+    if (n > visible && overList && in.wheel != 0.f && !capturing) top -= (int)(in.wheel * 3.f);
+    else if (active && !capturing && (nv & (NavUp | NavDown))) {
+        if (sel < top + 1) top = sel - 1;
+        if (sel >= top + visible - 1) top = sel - visible + 2;
+    }
+    if (top > n - visible) top = n - visible;
+    if (top < 0) top = 0;
+    float right = x + w - H * 0.02f;
+    float col2 = page == PKeybinds ? H * 0.15f : 0.f;  // controller column
+    SetRowView selView;
+    for (int i = top; i < n && i < top + visible; i++) {
+        SetRowView v;
+        View(page, i, &v);
+        float ry = y0 + (i - top) * rowH;
+        if (v.header) {
+            Text(dl, Font::Small, ImVec2(x, ry + rowH - FontSize(Font::Small) * 1.35f), Alpha(col::Muted, a), v.label.c_str(), FontSize(Font::Small) * 0.12f);
+            dl->AddRectFilled(ImVec2(x, ry + rowH - H * 0.006f), ImVec2(x + w * 0.35f, ry + rowH - H * 0.0045f), Alpha(col::SteelEdge, a));
+            continue;
+        }
+        ImVec2 p0(x - H * 0.012f, ry - H * 0.004f), p1(x + w, ry + rowH - H * 0.006f);
+        bool hov = !capturing && Inside(in, p0, p1);
+        if (hov && (in.mouseMoved || in.click || in.wheel != 0.f)) { sel = i; used = true; }
+        bool isSel = (active || used) && i == sel;
+        if (isSel) {
+            selView = v;
+            dl->AddRectFilled(p0, p1, Alpha(IM_COL32(255, 122, 26, 55), a));
+            dl->AddRectFilled(ImVec2(p0.x - H * 0.005f, p0.y), ImVec2(p0.x, p1.y), Alpha(col::Orange, a));
+        }
+        float ty2 = ry + (rowH - H * 0.006f - fs) * 0.5f - H * 0.002f;
+        ImU32 lc = v.grey ? col::Muted : isSel ? col::OrangeText : col::Ice;
+        float aw = TextWidth(rf, ">");
+        // value (and controller column)
+        float vRight = right - col2;
+        std::string val = v.value;
+        float vmax = (w - col2) * 0.48f;
+        val = TextWidth(rf, val.c_str()) > vmax ? val.substr(0, 14) + "..." : val;
+        float vw = TextWidth(rf, val.c_str());
+        float vx = v.keycaps ? vRight - vw - pad * 2.f : vRight - (v.arrows ? aw * 2.f : 0.f) - vw;
+        if (v.keycaps) {
+            bool blinkOn = !v.blink || fmodf((float)ImGui::GetTime(), 0.8f) < 0.5f;
+            if (val != "-" && !v.blink) {
+                ImVec2 k0(vx, ty2 - pad * 0.6f), k1(vx + vw + pad * 2.f, ty2 + fs + pad * 0.6f);
+                dl->AddRectFilled(k0, k1, Alpha(IM_COL32(20, 28, 38, 200), a), H * 0.003f);
+                dl->AddRect(k0, k1, Alpha(v.warn ? col::Orange : isSel ? col::IceDim : col::SteelEdge, a), H * 0.003f);
+            }
+            if (blinkOn) Text(dl, rf, ImVec2(vx + pad, ty2), Alpha(v.blink ? col::Orange : v.grey ? col::Muted : v.warn ? col::OrangeText : col::Ice, a), val.c_str());
+            if (!v.value2.empty()) {
+                float w2 = TextWidth(Font::Small, v.value2.c_str());
+                Text(dl, Font::Small, ImVec2(right - w2, ty2 + (fs - FontSize(Font::Small)) * 0.5f), Alpha(v.grey ? col::Muted : col::IceDim, a), v.value2.c_str());
+            }
+        } else if (!val.empty()) {
+            Text(dl, rf, ImVec2(vx, ty2), Alpha(v.grey ? col::Muted : isSel ? col::Ice : v.warn ? col::OrangeText : col::IceDim, a), val.c_str());
+            if (isSel && v.arrows) {
+                ImVec2 l0(vx - aw * 2.f, ty2), r0(vRight - aw, ty2);
+                Text(dl, rf, l0, Alpha(col::Orange, a), "<");
+                Text(dl, rf, r0, Alpha(col::Orange, a), ">");
+                if (in.click && Inside(in, ImVec2(l0.x - aw, l0.y), ImVec2(l0.x + aw * 2.f, l0.y + fs))) { delta = -1; hov = false; }
+                if (in.click && Inside(in, ImVec2(r0.x - aw, r0.y), ImVec2(r0.x + aw * 2.f, r0.y + fs))) { delta = 1; hov = false; }
+            }
+        }
+        float lmax = vx - x - H * 0.02f - (v.arrows && isSel ? aw * 2.f : 0.f);
+        std::string lab = v.label;
+        while (lab.size() > 3 && TextWidth(rf, lab.c_str(), fs * 0.04f) > lmax) lab.pop_back();
+        if (lab.size() < v.label.size()) lab += "...";
+        Text(dl, rf, ImVec2(x, ty2), Alpha(lc, a), lab.c_str(), fs * 0.04f);
+        if (hov && in.click) { sel = i; accept = true; }
+        if (hov && in.wheel != 0.f && n <= visible && v.arrows) delta = in.wheel > 0 ? 1 : -1;
+    }
+    if (page == PKeybinds && n > 0) {  // column titles over the keybinds
+        float hy = stripBottom + H * 0.018f;
+        const char* t1 = "KEY";
+        const char* t2 = "CONTROLLER";
+        Text(dl, Font::Small, ImVec2(right - col2 - TextWidth(Font::Small, t1) - pad, hy - FontSize(Font::Small) * 0.4f), Alpha(col::Muted, a), t1);
+        Text(dl, Font::Small, ImVec2(right - TextWidth(Font::Small, t2), hy - FontSize(Font::Small) * 0.4f), Alpha(col::Muted, a), t2);
+    }
+    if (n > visible) {  // scroll bar
+        float bx = x + w + H * 0.008f, hgt = visible * rowH;
+        dl->AddRectFilled(ImVec2(bx, y0), ImVec2(bx + H * 0.003f, y0 + hgt), Alpha(col::SteelEdge, a));
+        float t0 = y0 + hgt * top / n, t1 = y0 + hgt * (top + visible) / n;
+        dl->AddRectFilled(ImVec2(bx - H * 0.001f, t0), ImVec2(bx + H * 0.004f, t1), Alpha(col::Orange, a));
+    }
+    if (!capturing && n > 0 && sel >= 0 && sel < n) {
+        if (delta) DoStep(page, sel, delta);
+        else if (accept) DoAccept(page, sel);
+    }
+    if (selView.label.empty() && sel >= 0 && sel < n) View(page, sel, &selView);
+
+    // ---- help
+    if (!active && !used && compact) {
+        Wrapped(dl, Font::Small, ImVec2(x, listBottom + H * 0.02f), Alpha(col::Muted, a),
+                "Press ENTER / A or click a row to change settings. Q / E (LB / RB): pages.", w);
+        return used;
+    }
+    float hx = compact ? x : helpX, hy = compact ? listBottom + H * 0.015f : helpY, hw = compact ? w : helpW;
+    if (!compact) {
+        Panel(dl, ImVec2(hx - H * 0.02f, hy), ImVec2(hx + hw, hy + H * 0.34f), a);
+        hy += H * 0.022f;
+        hw -= H * 0.03f;
+        Text(dl, Font::Body, ImVec2(hx, hy), Alpha(col::Ice, a), Fit(Font::Body, selView.label, hw, FontSize(Font::Body) * 0.05f).c_str(),
+             FontSize(Font::Body) * 0.05f);
+        hy += H * 0.05f;
+    }
+    if (selView.help && selView.help[0]) hy += Wrapped(dl, Font::Small, ImVec2(hx, hy), Alpha(col::IceDim, a), selView.help, hw) + H * 0.008f;
+    if (!selView.note.empty())
+        hy += Wrapped(dl, Font::Small, ImVec2(hx, hy), Alpha(selView.warn ? col::OrangeText : col::IceDim, a), selView.note.c_str(), hw) + H * 0.008f;
+    const char* when = "";
+    if (page == PKeybinds) {
+        if (capturing) when = "Press the new key or mouse button.  ESC cancels, BACKSPACE unbinds.";
+        else if (selView.keycaps) {
+            bool ours = selView.help && (!strncmp(selView.help, "Ours", 4) || !strncmp(selView.help, "Developer", 9));
+            when = ours ? "ENTER to change. Applies now. Saved to LPC.ini."
+                        : "ENTER to change. Applies now; kept in LP2's save, like LP2's own key config.";
+        }
+        std::string st = KeysStatus();
+        if (!st.empty()) hy += Wrapped(dl, Font::Small, ImVec2(hx, hy), Alpha(col::OrangeText, a), st.c_str(), hw) + H * 0.008f;
+    } else {
+        when = selView.applies == 0 ? "Applies now. Saved to LPC.ini."
+             : selView.applies == 1 ? "Applies the next time the game starts. Saved to LPC.ini."
+             : selView.applies == 2 ? "Coming later: shown so the plan is visible; it has no effect yet." : "";
+    }
+    if (when[0]) Wrapped(dl, Font::Small, ImVec2(hx, hy), Alpha(capturing ? col::Orange : col::Muted, a), when, hw);
+    return used;
+}
+
+}  // namespace ui

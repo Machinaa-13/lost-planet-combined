@@ -45,7 +45,7 @@ bool g_postGroupInit;
 int g_postTaps;
 std::atomic<bool> g_visible;
 
-struct Marker { float x, z; int kind; float fx, fz; std::string name; int post = -1; };  // kind 0 you, 1 partner, 2 enemy, 3 VS, 4 post, 5 post taken
+struct Marker { float x, z; int kind; float fx, fz; std::string name; int post = -1, no = 0; };  // no = LP2's post number  // kind 0 you, 1 partner, 2 enemy, 3 VS, 4 post, 5 post taken
 struct Snap {
     bool valid = false;
     std::string movie;     // radar movie (map key); "" = none (LP1 stage, area without radar)
@@ -128,7 +128,7 @@ int LineUnits(int line, u8** out, int max) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return n;
 }
-struct Post { float x, z; int level, group; };
+struct Post { float x, z; int level, group, no; };  // no = LP2's own number (mUserWork[1] + 1)
 int Posts(Post* out, int max) {  // sGameManager +0x52A0 mpDatapost[16], +0x52E0 DatapostNum; uOm7100 +0x207C / +0x20AC
     int n = 0;
     __try {
@@ -142,6 +142,7 @@ int Posts(Post* out, int max) {  // sGameManager +0x52A0 mpDatapost[16], +0x52E0
             if (!WorldPos(p, &out[n].x, &out[n].z, &fx, &fz)) continue;
             out[n].level = *(int*)(p + 0x207C);
             out[n].group = *(int*)(p + 0x20AC);
+            out[n].no = *(int*)(p + 0xB8C) + 1;  // uCharacter mUserWork[1]: the number LP2's notice shows ("Data Post 3")
             n++;
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -288,7 +289,7 @@ void TabGameThread() {  // game thread, every frame; gathers while the overlay o
                     if (g_postGroup[i] == -1 && g[i] == 0 && g_cardSecs > 0.f) {
                         g_cardPost = i;
                         g_cardT = g_cardSecs;
-                        Log("tab: data post %d captured -> map card (%.0f s)", i + 1, g_cardSecs);
+                        Log("tab: data post index %d captured -> map card (%.0f s)", i, g_cardSecs);
                     }
             memcpy(g_postGroup, g, sizeof(int) * n);
             g_postGroupInit = true;
@@ -337,6 +338,7 @@ void TabGameThread() {  // game thread, every frame; gathers while the overlay o
         m.x = posts[i].x; m.z = posts[i].z; m.fx = 0; m.fz = 1;
         m.kind = posts[i].level > 0 ? 5 : 4;
         m.post = i;
+        m.no = posts[i].no;
         s.m.push_back(m);
     }
     static ULONGLONG lastLog;
@@ -391,10 +393,11 @@ void ScoreColumn(ImDrawList* dl, float x, float y, float w, float bottom, float 
         Text(dl, Font::Small, ImVec2(ox, y), Alpha(col::Ice, a), Fit(Font::Small, obj, x + w - ox).c_str());
         y += H * 0.045f;
     }
-    float cK = x + w * 0.60f, cD = x + w * 0.78f, cS = x + w;
+    float cK = x + w * 0.50f, cD = x + w * 0.64f, cM = x + w * 0.82f, cS = x + w;
     Text(dl, Font::Small, ImVec2(x, y), Alpha(col::OrangeText, a), "PLAYER");
     RText(dl, Font::Small, cK, y, Alpha(col::OrangeText, a), "KILLS");
     RText(dl, Font::Small, cD, y, Alpha(col::OrangeText, a), "DEATHS");
+    RText(dl, Font::Small, cM, y, Alpha(col::OrangeText, a), "DAMAGE");
     RText(dl, Font::Small, cS, y, Alpha(col::OrangeText, a), "SCORE");
     y += H * 0.035f;
     auto rows = s.party;
@@ -405,10 +408,11 @@ void ScoreColumn(ImDrawList* dl, float x, float y, float w, float bottom, float 
         ImVec2 p0(x - H * 0.008f, y - H * 0.006f), p1(x + w, y + rh - H * 0.012f);
         dl->AddRectFilled(p0, p1, Alpha(r.you ? IM_COL32(255, 122, 26, 55) : IM_COL32(20, 28, 38, 170), a));
         if (r.you) dl->AddRectFilled(ImVec2(p0.x - H * 0.004f, p0.y), ImVec2(p0.x, p1.y), Alpha(col::Orange, a));
-        Text(dl, Font::Body, ImVec2(x, y), Alpha(r.you ? col::OrangeText : col::Ice, a), Fit(Font::Body, r.name, cK - x - w * 0.14f).c_str());
+        Text(dl, Font::Body, ImVec2(x, y), Alpha(r.you ? col::OrangeText : col::Ice, a), Fit(Font::Body, r.name, cK - x - w * 0.10f).c_str());
         char b[16];
         sprintf_s(b, "%d", r.kills); RText(dl, Font::Body, cK, y, Alpha(col::Ice, a), b);
         sprintf_s(b, "%d", r.deaths); RText(dl, Font::Body, cD, y, Alpha(col::Ice, a), b);
+        sprintf_s(b, "%d", r.damage); RText(dl, Font::Body, cM, y, Alpha(col::Ice, a), b);
         sprintf_s(b, "%d", r.score); RText(dl, Font::Body, cS - H * 0.008f, y, Alpha(col::Ice, a), b);
         y += rh;
     }
@@ -472,11 +476,16 @@ void MapColumn(ImDrawList* dl, float x, float y, float w, float bottom, float H,
                 ImVec2 q[4] = {ImVec2(p.x, p.y - ms * 1.4f), ImVec2(p.x + ms * 1.4f, p.y), ImVec2(p.x, p.y + ms * 1.4f), ImVec2(p.x - ms * 1.4f, p.y)};
                 if (m.kind == 5) dl->AddConvexPolyFilled(q, 4, Alpha(c, a));
                 else dl->AddPolyline(q, 4, Alpha(c, a), ImDrawFlags_Closed, H * 0.0025f);
+                if (m.no > 0 && m.post != hiPost) {
+                    char nb[8];
+                    sprintf_s(nb, "%d", m.no);
+                    Text(dl, Font::Small, ImVec2(p.x + ms * 1.6f, p.y - FontSize(Font::Small) * 0.55f), Alpha(col::IceDim, a), nb);
+                }
                 if (m.post >= 0 && m.post == hiPost) {  // the post just captured: a pulsing ring and its number
                     float t = (float)fmod(GetTickCount64() / 1000.0, 1.0);
                     dl->AddCircle(p, ms * (2.2f + 2.5f * t), Alpha(col::Orange, a * (1.f - t)), 24, H * 0.003f);
                     char nb[8];
-                    sprintf_s(nb, "%d", m.post + 1);
+                    sprintf_s(nb, "%d", m.no);
                     Text(dl, Font::Small, ImVec2(p.x + ms * 1.8f, p.y - FontSize(Font::Small) * 0.55f), Alpha(col::OrangeText, a), nb);
                 }
             } else if (pass == 1 && (m.kind == 2 || m.kind == 3)) {
@@ -567,7 +576,9 @@ void TabCardFrame(ImDrawList* dl, float W, float H, float dt) {
     float top = H * 0.24f, bottom = top + H * 0.56f, pad = H * 0.022f;
     Panel(dl, ImVec2(x - pad, top - pad), ImVec2(x + w + pad, bottom + pad * 0.5f), a);
     char title[48];
-    sprintf_s(title, "DATA POST %d ACTIVATED", g_cardPost.load() + 1);
+    int no = g_cardPost.load() + 1;
+    for (auto& m : sn.m) if (m.post == g_cardPost) no = m.no;  // LP2's own number, as its notice shows
+    sprintf_s(title, "DATA POST %d ACTIVATED", no);
     // the map column draws the heading; a line under it says what the post gave
     MapColumn(dl, x, top, w, bottom, H, a, sn, g_cardPost, title);
     std::string obj = IngameObjectiveLine();
