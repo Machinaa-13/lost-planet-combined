@@ -10,6 +10,7 @@
 #include "../dev/shotcam.h"  // Lens 2026-11-02
 #include "../ui/ui_ingame.h"  // Atrium 2026-11-02
 #include "../ui/ui_custom.h"  // Tailor 2026-11-02: loadout screen fields (custom.*)
+#include "../ui/ui_keys.h"    // Keys 2026-11-02: settings pages / keybinds fields (keys.*)
 #include <cmath>
 #include <cstddef>
 
@@ -85,6 +86,8 @@ bool SetUiAlert(double v) { return IngameAlertDoor("alert", v); }
 bool SetUiAlertTest(double v) { return IngameAlertDoor("alerttest", v); }
 bool SetUiAlertDump(double v) { return IngameAlertDoor("alertdump", v); }
 bool SetUiPostTest(double v) { return TabPostTest(v); }
+bool GetUiPostCard(double* v) { *v = TabCardVisible() ? 1 : 0; return true; }
+bool SetUiPostCard(double v) { return TabCardTest(v); }
 bool NoSet(double) { return false; }
 // partner engage range (party.cpp, Squad 2026-11-02)
 bool GetEngage(double* v) { *v = PartyEngageGet(); return true; }
@@ -96,6 +99,10 @@ CUSTOMF(part0) CUSTOMF(part1) CUSTOMF(part2) CUSTOMF(part3) CUSTOMF(wset0) CUSTO
 CUSTOMF(abil0) CUSTOMF(abil1) CUSTOMF(nick) CUSTOMF(nickShow) CUSTOMF(campaign) CUSTOMF(save) CUSTOMF(saveState)
 CUSTOMF(storageBusy) CUSTOMF(names) CUSTOMF(dirty) CUSTOMF(entries) CUSTOMF(emote) CUSTOMF(wheel)
 #undef CUSTOMF
+// settings pages / keybinds (ui\ui_keys.cpp, Keys 2026-11-02)
+#define KEYSF(n) bool GetKy_##n(double* v) { return ui::KeysDoorGet(#n, v); } bool SetKy_##n(double v) { return ui::KeysDoorSet(#n, v); }
+KEYSF(page) KEYSF(idx) KEYSF(row) KEYSF(next) KEYSF(cfg) KEYSF(live) KEYSF(ed) KEYSF(save) KEYSF(reset) KEYSF(dump)
+#undef KEYSF
 bool GetSpeed(double* v) { *v = DevSpeedLevel(); return true; }
 bool SetSpeed(double v) { DevSetSpeedLevel((int)v); return true; }
 
@@ -161,6 +168,8 @@ const Field kFields[] = {
     {"feel.crouchToggle", "feel", FEEL(crouchToggle), T::B8, 0, 1, true, "feel", "[Controls] CrouchToggle: 1 press = crouch on/off, 0 hold"},
     {"dev.sprintTrace", "feel", FEEL(sprintTrace), T::U8, 0, 3, true, "player", "1 = record the camera every frame into game\\<copy>\\sprint_camera.csv until written (back to 0); 2 / 3 = 4 s write watchpoint on ViewControl mParamNext / mZoomNow (LPC.log)"},
     {"dev.turn", "feel", FEEL(devTurn), T::F32, -2000, 2000, true, "player", "test input: fake mouse turn, degrees per second (written into sPlanetMouse lX before the camera update)"},
+    {"feel.sprintSpeed", "feel", FEEL(sprintSpeed), T::F32, 0.5, 2, true, "feel", "[Feel] SprintSpeed: dash loop motion speed multiplier (1.0 = LP2's dash)"},
+    {"dev.keys", "feel", FEEL(devKeys), T::U8, 0, 63, true, "player", "test input: keys held as LP2's key map sees them (sPlanetPad key test 0x008610D0): 1 W, 2 LShift, 4 A, 8 D, 16 C; +32 = the sprint's camera fix off (A/B)"},
     {"dev.crouch", "feel", FEEL(crouchForce), T::U8, 0, 1, true, "player", "test input: 1 = one press of the crouch key (moving = roll, else toggle)"},
     // dev tools (dev.cpp)
     {"dev.fly", nullptr, 0, T::Fn, 0, 1, true, "player", "F5 fly on/off", GetFly, SetFly},
@@ -180,6 +189,7 @@ const Field kFields[] = {
     {"ui.alerttest", nullptr, 0, T::Fn, 0, 65535, true, "ui", "raise LP2's own alert box with MsgAlert id N, two choices (test)", GetUiAlert, SetUiAlertTest},
     {"ui.alertdump", nullptr, 0, T::Fn, 1, 1, true, "ui", "log MsgAlert 0..255 (find ids)", GetUiAlert, SetUiAlertDump},
     {"ui.posttest", nullptr, 0, T::Fn, 0, 15, true, "level", "tap data post N (local player) once per frame until captured, through the post's own handler (test)", GetUiTabMap, SetUiPostTest},
+    {"ui.postcard", nullptr, 0, T::Fn, 0, 15, true, "ui", "show the data-post-activated map card for post N (read = up)", GetUiPostCard, SetUiPostCard},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
     {"ui.failed", nullptr, 0, T::Fn, 0, 1, true, "level", "read: our mission-failed screen is up; write 1 = LP2's own game-over request (test)", GetUiFailed, SetUiFailTest},
     {"ui.failsel", nullptr, 0, T::Fn, 0, 2, true, "level", "mission-failed screen pick: 0 restart checkpoint, 1 restart mission, 2 quit to menu", GetUiFailed, SetUiFailSel},
@@ -216,6 +226,18 @@ const Field kFields[] = {
     {"custom.entries", nullptr, 0, T::Fn, 0, 0, false, "custom", "choices in the highlighted row's list", GetCu_entries, NoSet},
     {"custom.emote", nullptr, 0, T::Fn, 0, 7, true, "player", "gameplay: play emote slot 0..7 (LP2's appeal action, as the emote wheel does)", GetCu_emote, SetCu_emote},
     {"custom.wheel", nullptr, 0, T::Fn, 0, 1, true, "player", "emote wheel as if the key were held (1) / released (0: plays the selection)", GetCu_wheel, SetCu_wheel},
+    // Keys 2026-11-02: settings pages + KEYBINDS (ui\ui_keys.cpp). Key ids: VK code, 1 / 2 / 4 = left / right / middle
+    // mouse, 5 / 6 = Mouse 4 / 5, 256 / 257 = wheel up / down, 0 = none
+    {"keys.page", nullptr, 0, T::Fn, 0, 6, true, "ui", "settings page: 0 controls 1 keybinds 2 camera 3 gameplay 4 hud 5 audio 6 display", GetKy_page, SetKy_page},
+    {"keys.idx", nullptr, 0, T::Fn, 0, 106, true, "ui", "action for keys.row / keys.cfg / keys.live / keys.ed: LP2 config entry 0..44, or 100 + ours (0 sprint 1 crouch 2 emote wheel 3 scoreboard 4 screenshot 5 photo 6 dev menu)", GetKy_idx, SetKy_idx},
+    {"keys.row", nullptr, 0, T::Fn, 1, 1, true, "ui", "write 1 = start rebinding the keys.idx action (KEYBINDS page showing); read = row being rebound (-1 none)", GetKy_row, SetKy_row},
+    {"keys.next", nullptr, 0, T::Fn, 1, 257, true, "ui", "test input during a rebind: the next key pressed (key id; 27 = Esc cancels, 8 = Backspace unbinds)", GetKy_row, SetKy_next},
+    {"keys.cfg", nullptr, 0, T::Fn, 0, 0, false, "ui", "LP2's key config for keys.idx (sInfoManager +0x68 + 4 idx), as a key id", GetKy_cfg, NoSet},
+    {"keys.live", nullptr, 0, T::Fn, 0, 0, false, "ui", "LP2's live key map for keys.idx (sPlanetPad +0xF58 + 16 idx), as a key id", GetKy_live, NoSet},
+    {"keys.ed", nullptr, 0, T::Fn, 0, 0, false, "ui", "what the KEYBINDS page shows for keys.idx", GetKy_ed, NoSet},
+    {"keys.save", nullptr, 0, T::Fn, 0, 0, false, "ui", "LP2 key save: 0 idle 1 wanted 2 waiting 3 done 4 failed 5 deferred (profile not loaded)", GetKy_save, NoSet},
+    {"keys.reset", nullptr, 0, T::Fn, 1, 1, true, "ui", "1 = every key back to the defaults (LP2's and ours)", GetKy_save, SetKy_reset},
+    {"keys.dump", nullptr, 0, T::Fn, 1, 1, true, "ui", "1 = log LP2's 45 key entries (config, live map, LP2's names) and ours to LPC.log", GetKy_save, SetKy_dump},
 };
 #undef FEEL
 #undef CFG

@@ -36,11 +36,13 @@ struct Settings {
     bool sprintPad = true;         // [Controls] SprintPad: hold the left stick click on the controller
     uint8_t sprintForce = 0;       // dev door dev.sprint (not in LPC.ini): 1 sprint input forced, 2 left stick
                                    // forward, 3 both
+    float sprintSpeed = 1.12f;     // [Feel] SprintSpeed: dash loop motion speed x this (1.0 = LP2's dash, 5.7 m/s)
     int crouchKey = 'C';           // [Controls] CrouchKey: VK code (0 = LP2's own crouch: hold Left Shift)
     bool crouchToggle = true;      // [Controls] CrouchToggle: press = crouch on/off (0 = hold); pressed while moving = roll
     uint8_t crouchForce = 0;       // dev door dev.crouch (not in LPC.ini): 1 = a crouch-key press (one shot)
     float devTurn = 0.f;           // dev door dev.turn: fake mouse yaw in degrees per second (tests; sprint.cpp)
     float devMouseDx = 0.f;        // fake mouse counts for the next MouseCounts() (sprint.cpp fills it from devTurn)
+    uint8_t devKeys = 0;           // dev door dev.keys: keys held for LP2's own key map (1 W, 2 LShift, 4 A, 8 D, 16 C)
     uint8_t sprintTrace = 0;       // dev door dev.sprintTrace: 1 = record the camera every frame (sprint_camera.csv)
     // Snap 2026-11-02: reload canceling, grapple mid-air, active reload (reloadcancel.cpp, notes\swap-while-moving.md)
     bool reloadCancel = true;      // [Feel] ReloadCancel: swap / T-ENG / melee / roll / grapple cancel a reload at once

@@ -218,6 +218,18 @@ static void Steer(BYTE* u, BYTE* think, BYTE* pl) {
     ((SetEuler_t)kSetEuler)(u, eul);
 }
 
+// Round 4 (Chris: "slightly faster"): [Feel] SprintSpeed (default 1.12) multiplies the dash loop motion's playback
+// speed (layer 0 +0x28; LP2 plays 0xAC at mBaseMotSpd +0xD4C x 1.2 (0x015234C4) for a player). The root motion
+// moves you by the frames the layer advances (frame += speed x unit dt), so the legs and the distance speed up
+// together (no sliding) and it stays frame-rate independent. Set on every brain step and camera update while ours.
+static void SprintMotionSpeed(BYTE* u) {
+    if (!g_active || u[kAct] != 0 || u[kAct + 1] != 0x1D) return;
+    BYTE* l0 = Layer(u, 0);
+    if (*(uint16_t*)(l0 + 4) != 0xAC) return;
+    float want = *(float*)(u + 0xD4C) * *(float*)0x015234C4 * g_set.sprintSpeed;
+    if (std::isfinite(want) && want > 0.f && want < 4.f) *(float*)(l0 + 0x28) = want;
+}
+
 static char __fastcall hkHumanThink(BYTE* self, void* edx, BYTE* think, void* a2, BYTE* u) {
     if (!u || u != g_model || !think || think[kThinkTask] != kTaskDash) {
         if (u && u == g_model && think) g_active = false;  // the dash task ended
@@ -259,6 +271,11 @@ static char __fastcall hkHumanThink(BYTE* self, void* edx, BYTE* think, void* a2
         if (want) {
             g_active = true;
             if (on) { addLo = kHeldLo & ~on[0]; addHi = kHeldHi & ~on[1]; on[0] |= addLo; on[1] |= addHi; }
+            // Round 4 (Chris: "still jittery, barely turns with the mouse"): the dash task turns the CAMERA behind
+            // the character (FUN_008F6390 -> the quick-turn start 0x008F0F30: camera mode 2 for 0.167 s, mouse
+            // ignored) whenever mOn low 0x20 is held, which on the keyboard is LP2's crouch key = Left Shift = our
+            // sprint key: a quick turn every 0.19 s for as long as you sprint (his LPC.log). Hidden for the call.
+            if (on && (on[0] & 0x20) && !(g_set.devKeys & 32)) { delLo |= 0x20; on[0] &= ~0x20u; }  // dev.keys +32 = old behaviour (A/B)
             tLo = kHeldLo & ~ton[0]; tHi = kHeldHi & ~ton[1]; ton[0] |= tLo; ton[1] |= tHi;
         } else if (stop) {  // ours, and now blocked (aim, fire, reload, released): take the held bits away
             if (on) { delLo = kHeldLo & on[0]; delHi = kHeldHi & on[1]; on[0] &= ~delLo; on[1] &= ~delHi; }
@@ -271,6 +288,7 @@ static char __fastcall hkHumanThink(BYTE* self, void* edx, BYTE* think, void* a2
         if (on) { on[0] &= ~addLo; on[1] &= ~addHi; on[0] |= delLo; on[1] |= delHi; }
         ton[0] &= ~tLo; ton[1] &= ~tHi;
         if (want && InDash(u)) Steer(u, think, pl);  // start (0x1C) and loop (0x1D)
+        if (want) SprintMotionSpeed(u);
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (stop) g_active = false;
     return r;
@@ -344,8 +362,25 @@ static void __fastcall hkCrouchStep(void* ctx, void* edx, BYTE* think, BYTE* u) 
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
+// dev door dev.keys: keys "held" as LP2's own key map sees them, through the sPlanetPad key test 0x008610D0
+// (__thiscall(VK u16), RET 4; reads +0x82C[VK]). That reproduces a keyboard player (W, Left Shift... through LP2's
+// bindings, so the bits LP2 derives from them too) in a copy that isn't in front.
+using KeyHeld_t = char(__fastcall*)(BYTE* pad, void* edx, uint32_t vk);
+static KeyHeld_t oKeyHeld;
+static char __fastcall hkKeyHeld(BYTE* pad, void* edx, uint32_t vk) {
+    uint8_t k = g_set.devKeys;
+    if (k) {
+        uint16_t v = (uint16_t)vk;
+        if (((k & 1) && v == 'W') || ((k & 2) && v == VK_LSHIFT) || ((k & 4) && v == 'A') || ((k & 8) && v == 'D') ||
+            ((k & 16) && v == 'C'))
+            return 1;
+    }
+    return oKeyHeld(pad, edx, vk);
+}
+
 void SprintInstall() {
     g_on = true;
+    HookCode((void*)0x008610D0, (void*)hkKeyHeld, (void**)&oKeyHeld, "sPlanetPad key test 0x008610D0 (dev.keys)");
     HookCode((void*)kCrouchStep, (void*)hkCrouchStep, (void**)&oCrouchStep, "crouch step 0x009203D0 (crouch toggle)");
     Log("feel: Sprint=%s SprintKey=%#x SprintPad=%d (sprint.cpp: LP2's dash, unlimited, on the sprint input)",
         g_set.sprint ? "On" : "Off", g_set.sprintKey, g_set.sprintPad);
@@ -615,6 +650,7 @@ void SprintFrame(void* ctrlCamera) {
             Segment(m, t);
         }
         if (want && InDash(m) && *(float*)(m + kDashTimer) < kTimerKeep) *(float*)(m + kDashTimer) = kTimerKeep;
+        if (want) SprintMotionSpeed(m);
         {  // dev.turn: fake mouse yaw (deg/s) for tests in a copy that isn't in front; read by feel\mouse.cpp this frame
             static double lastT;
             static float carry;

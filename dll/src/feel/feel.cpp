@@ -57,6 +57,8 @@ void LoadSettings() {
         s.sprint = !(_stricmp(r.c_str(), "Off") == 0 || r == "0");
         s.sprintKey = ParseKeyName(Str(L"Controls", L"SprintKey", L"LShift"), 0xA0);
         s.sprintPad = Flag(L"Controls", L"SprintPad", s.sprintPad);
+        s.sprintSpeed = Num(L"Feel", L"SprintSpeed", s.sprintSpeed);
+        if (!(s.sprintSpeed >= 0.5f && s.sprintSpeed <= 2.f)) s.sprintSpeed = 1.12f;
         s.crouchKey = ParseKeyName(Str(L"Controls", L"CrouchKey", L"C"), 'C');
         s.crouchToggle = Flag(L"Controls", L"CrouchToggle", s.crouchToggle);
     }
