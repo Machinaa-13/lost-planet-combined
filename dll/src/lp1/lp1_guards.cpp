@@ -12,7 +12,11 @@
 // (it points at hkpMoppCode-side data: slot +0x40 is 0, slot +0x44 is string bytes): EIP 0 / EIP garbage about 1 s
 // after the boss wakes (crashes 20261102-134703 and -183418, LP2m). The guard skips a call whose slot isn't code in the
 // exe, logs the first few, and lets everything else run as before. [LP1Test] HavokBodyGuard=0 turns it off.
+// Hive 2026-11-02: the cause was LP2's uAk15 rock rain (NaN rotations -> bodies freed inside addEntity), fixed in
+// lp1_boss.cpp. The guard stays as a safety net and now acts on LP1 stages only (LP2's own content runs untouched).
 #include "../lpc.h"
+
+bool Lp1BossStageUp();   // lp1_boss.cpp (Hive 2026-11-02): an LP1 stage is up
 
 namespace {
 
@@ -27,6 +31,7 @@ volatile LONG g_skipped;
 bool InExeCode(DWORD a) { return a >= 0x00401000 && a < 0x0135E000; }  // LP2DX11 .text (imports start at 0x0135E1E8)
 
 bool BodyOk(BYTE* body, int slot) {
+    if (!Lp1BossStageUp()) return true;   // Hive 2026-11-02: LP1 stages only
     __try {
         if (!body) return true;   // the originals check null themselves
         DWORD* vt = *(DWORD**)(body + 0xE0);
@@ -56,6 +61,19 @@ void __fastcall hk58(void* self, void* edx, const float* v, const float* w, int 
 }
 
 void __fastcall hkRemove(void* self, void* edx, BYTE** pBody) {
+    // Hive 2026-11-02: without a world (sHavok +0x38) removeBody does nothing; at an area exit the world goes first
+    // and takes its bodies with it, so the objects' later removeBody calls hold freed pointers: let the original no-op.
+    DWORD world = 0;
+    __try { world = *(DWORD*)((BYTE*)self + 0x38); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (!world) {
+        static volatile LONG quiet;
+        BYTE* b = nullptr;
+        __try { b = pBody ? *pBody : nullptr; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        if (b && !BodyOk(b, 0x40) && InterlockedIncrement(&quiet) <= 3)
+            Log("lp1 guard: removeBody of a freed body %p after the world is gone (the original does nothing)", b);
+        oRemove(self, edx, pBody);
+        return;
+    }
     BYTE* body = nullptr;
     __try { body = pBody ? *pBody : nullptr; } __except (EXCEPTION_EXECUTE_HANDLER) { body = nullptr; }
     if (body && !BodyOk(body, 0x40)) {   // never added to the world as an entity: just forget it, as removeBody does

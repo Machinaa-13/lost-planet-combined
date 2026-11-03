@@ -145,9 +145,9 @@ std::recursive_mutex g_lock;   // recursive: stage hooks (Lp1StageHook) call the
 bool g_on, g_inited;
 bool g_autoRespawnTp = true;     // [LP1Test] MissionRespawnAtCheckpoint
 float g_respawnDelay = 0.15f;    // [LP1Test] MissionRespawnDelayMs (lead 2026-11-02): LP2 respawn -> checkpoint move
-std::string g_brokenBosses = ",uak40,";  // [LP1Test] MissionBrokenBosses: boss classes replaced by a stand-in.
-    // uAk40 stays on the list by default: with lp1_guards.cpp the real boss wakes and fights (MissionBrokenBosses= empty),
-    // but its uOm862e link objects still crash Havok's removeBody when they go (boss death / area exit), 2026-11-02.
+std::string g_brokenBosses = ",,";  // [LP1Test] MissionBrokenBosses: boss classes replaced by a stand-in.
+    // Hive 2026-11-02: default empty = the real uAk40 (its rock-rain crash is fixed in lp1_boss.cpp; tested in LP2m:
+    // wake, fight, death, clear, 3+ min, next stage). MissionBrokenBosses=uAk40 brings the stand-in back.
 std::string g_standIn = "uAk09";
 // Battle Gauge (LP2's shared team respawn pool, "B-GAUGE"): a host rule, [Rules] BattleGauge=0/1 (lobby UI later).
 // LP1 stages default to 0 = LP1 style: deaths cost nothing and never fail the mission (we hold the gauge); 1 = LP2's.
@@ -229,7 +229,7 @@ void InitOnce() {
     g_autoRespawnTp = GetPrivateProfileIntW(L"LP1Test", L"MissionRespawnAtCheckpoint", 1, ini.c_str()) != 0;
     g_respawnDelay = GetPrivateProfileIntW(L"LP1Test", L"MissionRespawnDelayMs", 150, ini.c_str()) / 1000.f;
     wchar_t w[256] = {};
-    GetPrivateProfileStringW(L"LP1Test", L"MissionBrokenBosses", L"uAk40", w, 256, ini.c_str());
+    GetPrivateProfileStringW(L"LP1Test", L"MissionBrokenBosses", L"", w, 256, ini.c_str());   // Hive 2026-11-02: was L"uAk40"
     char a[256] = {};
     WideCharToMultiByte(CP_UTF8, 0, w, -1, a, 256, nullptr, nullptr);
     g_brokenBosses = ",";
@@ -817,8 +817,10 @@ void Lp1SquadInstall();    // Squad1 2026-11-02: lp1_squad.cpp
 std::string Lp1SquadPrefix(const std::string& stage);   // Squad1 2026-11-02: lp1_squad.cpp
 void Lp1EventsInstall();   // lp1_events.cpp (Script 2026-11-02)
 void Lp1DoorsInstall();    // lp1_doors.cpp (Hatch 2026-11-02)
+void Lp1BossInstall();     // lp1_boss.cpp (Hive 2026-11-02)
 void Lp1MissionInstall() {
     Lp1GuardsInstall();    // Havok body guard for LP1 classes (uAk40)
+    Lp1BossInstall();      // Hive 2026-11-02: the real uAk40 (lp1_boss.cpp)
     Lp1SquadInstall();     // Squad1 2026-11-02: Wayne's squad, LP1 friendly NPCs (lp1_squad.cpp)
     Lp1DoorsInstall();     // Hatch 2026-11-02: LP1 doors uOm83xx + uOm8317 flag mirror (lp1_doors.cpp)
     Lp1EventsInstall();    // Script 2026-11-02: LP1 real-time events, s223 squad scripts, cScr223 (lp1_events.cpp)
