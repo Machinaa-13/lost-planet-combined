@@ -53,8 +53,8 @@ struct Door {
     int n = 0;
     std::string kind, cls, rec, model, ud;
     float pos[3] = {}, ang[3] = {}, bmin[3] = {}, bmax[3] = {};
-    int flagKind = -1, flagNo = -1, setKind = -1, setNo = -1;
-    bool bossdown = false, clear = false;
+    int flagKind = -1, flagNo = -1, setKind = -1, setNo = -1, loadKind = -1, loadNo = -1;
+    bool clear = false;
     float rise = 0, speed = 0, delay = 0, range = 600;
     // runtime
     u8* unit = nullptr;
@@ -76,7 +76,6 @@ std::vector<Door> g_doors;
 struct Mirror { int kind, no; unsigned lastLp2 = 2; int writes = 0; std::string why; };
 std::vector<Mirror> g_mirror;
 int g_on = -1, g_mirrorOn = 1, g_pushOn = 1;
-bool g_bossSeen = false;
 int g_frames = 0;
 double g_now = 0;   // the mission runtime's clock (onFrame)
 std::vector<std::string> g_events;
@@ -112,7 +111,6 @@ bool KindNo(const std::string& s, int* k, int* no) { return sscanf_s(s.c_str(), 
 void LoadTable(const std::string& stage) {
     g_doors.clear();
     g_mirror.clear();
-    g_bossSeen = false;
     std::wstring file = g_gameDir + L"\\nativePC\\lpc\\" + std::wstring(stage.begin(), stage.end()) + L"\\doors.txt";
     FILE* f = _wfopen(file.c_str(), L"rb");
     if (!f) return;
@@ -157,7 +155,7 @@ void LoadTable(const std::string& stage) {
             }
             else if (k == "flag") KindNo(v, &d.flagKind, &d.flagNo);
             else if (k == "setflag") KindNo(v, &d.setKind, &d.setNo);
-            else if (k == "bossdown") d.bossdown = atoi(v.c_str()) != 0;
+            else if (k == "setonload") KindNo(v, &d.loadKind, &d.loadNo);
             else if (k == "clear") d.clear = atoi(v.c_str()) != 0;
             else if (k == "rise") d.rise = (float)atof(v.c_str());
             else if (k == "speed") d.speed = (float)atof(v.c_str());
@@ -361,15 +359,12 @@ void StepDoor(Door& d, double now, float dt) {
     if (d.force >= 0) {
         wantOpen = d.force == 1;
     } else if (d.kind == "flag") {
-        if (d.bossdown && !d.flagSet) {
-            void* units[4]; const char* names[4];
-            int nb = Lp1MissionBosses(units, names, 4);
-            if (nb > 0) g_bossSeen = true;
-            bool down = (g_bossSeen && nb == 0) || Lp1MissionTest(15, 31);
-            if (down && !Lp1MissionTest(d.flagKind, d.flagNo)) {
-                Lp1MissionFlag(d.flagKind, d.flagNo, 1, "doors: boss down (LP1's uAk40 death sets mission [5] 0x2000000)");
-                d.flagSet = true;
-            }
+        // s111: LP1's uAk40 sets mission [5] 0x2000000 in its set-up (slot 52 0x0079E9D0), i.e. when the stage's units
+        // are created at load; the door (the hive's entrance) opens on it. We set it once per stage load.
+        if (d.loadKind >= 0 && !d.flagSet) {
+            d.flagSet = true;
+            if (!Lp1MissionTest(d.loadKind, d.loadNo))
+                Lp1MissionFlag(d.loadKind, d.loadNo, 1, "doors: LP1's uAk40 set-up 0x0079E9D0 sets it at stage load (s111)");
         }
         wantOpen = d.flagKind >= 0 && Lp1MissionTest(d.flagKind, d.flagNo);
     } else if (d.kind == "vsgate") {
@@ -474,7 +469,6 @@ Json Lp1DoorsJson() {
     j["on"] = g_on > 0;
     j["stage"] = g_stage;
     j["push"] = g_pushOn > 0;
-    j["boss_seen"] = g_bossSeen;
     Json a = Json::Array();
     static const char* st[] = {"closed", "triggered", "opening", "open"};
     for (auto& d : g_doors) {

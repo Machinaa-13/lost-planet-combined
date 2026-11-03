@@ -170,7 +170,16 @@ void ReportGameThread() {  // dev\warp.cpp hkAreaMove via IngameGameThread
         lastLp1 = now;
         door::Json j = Lp1MissionJson("status");
         bool cleared = j.flag("cleared");
-        if (cleared && !g_wasCleared) { Lp1MissionClosePanel(); Open(true); }
+        // lead 2026-11-03 (Chris: "the game ends abruptly"): the report opens [UI] ReportDelay seconds (default 10)
+        // after the LP1 clear, so the boss's death / the gate rising / the music play out first
+        static ULONGLONG clearTick;
+        if (cleared && !g_wasCleared) { clearTick = now; Log("report: LP1 mission cleared: report in %d s", IniInt(L"UI", L"ReportDelay", 10)); }
+        if (cleared && clearTick && now - clearTick >= (ULONGLONG)IniInt(L"UI", L"ReportDelay", 10) * 1000) {
+            clearTick = 0;
+            Lp1MissionClosePanel();
+            Open(true);
+        }
+        if (!cleared) clearTick = 0;
         g_wasCleared = cleared;
     }
     int req = g_req.exchange(0);

@@ -14,7 +14,8 @@ Nothing of Capcom's is touched; LP1 files are read from source-files\\LP1 (read 
 What the doors are in LP1 (LostPlanetDX10.exe; notes\\lp1-missions.md "LP1 doors (Hatch, 2026-11-02)"):
   uOm8300 (vtable 0x00BCF9E8): a 7.6 m x 9.5 m shutter (25-bone model + motion 0; OBJA box -380..380 x 0..950 x
     -30..30). userData[1] (vfunc +0x14C(1)) = 1 a working door, 2 broken (always open, sparks), 3 another variant.
-    Update (slot 59 0x008839A0): s111 opens only when mission [5] 0x2000000 is set (uAk40's death) and never closes;
+    Update (slot 59 0x008839A0): s111 opens only when mission [5] 0x2000000 is set (uAk40's set-up at stage load, so
+    it is open by the time you arrive: it is the hive's entrance) and never closes;
     other stages: opens when you are within 6 m in front, closes when you are behind it (s112/s113/s412).
     "Open" = motion 0 played back from its last frame (closed) to 0 + the push collision (+0xF40) and the hit
     collision (+0x10FC) switched off; closed = both on.
@@ -46,9 +47,12 @@ def door_rule(stage, cls, rec):
         if ud[1] == 2:
             return None, "broken door (userData[1] 2): always open in LP1, no collision; not drawn (its open pose needs LP1's motion 0)"
         if stage == "s111":
-            # LP1 0x008839A0: in s111 the door opens on mission [5] 0x2000000 (KIND 13 NO 6), set by uAk40's death
-            # (0x0079E9D0); it never closes again
-            return "flag", dict(flag="13:6", bossdown=1)
+            # LP1 0x008839A0: in s111 the door opens on mission [5] 0x2000000 (KIND 13 NO 6) and never closes again.
+            # That bit is set by uAk40's SET-UP (slot 52, 0x0079E9D0: "if stage == 0x111: setMissionFlag(0x2000000, 5)"),
+            # which runs when the stage's ObjSet units are created at load, not by its death (Hatch's first version and
+            # the earlier notes had it as the death; Chris got stuck in front of the closed door, 2026-11-02). This
+            # door is the hive's ENTRANCE: LP1's walk collision has no other way to the hive zones (h2, s0).
+            return "flag", dict(flag="13:6", setonload="13:6")
         return "near", dict(range=600)   # proximity door (s112/s113/s412); runtime: opens in front within 6 m
     if cls == "uOm8318":
         if ud[0] == 1:

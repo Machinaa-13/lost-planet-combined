@@ -7,8 +7,9 @@
 // the LP1 record's position / angle. While a door is closed the runtime keeps you (and the AI partners) out of its
 // box; "open" = hidden and no collision (a scenery uScr can't be moved, so no opening motion).
 // Kinds (LP1 behaviour):
-//   flag    s111 uOm8300: opens when mission [5] 0x2000000 (KIND 13 NO 6) is set; bossdown=1: when the stage's LP1
-//           boss is down we set that bit ourselves, as LP1's uAk40 death (0x0079E9D0) does. Never closes.
+//   flag    s111 uOm8300 (the hive's ENTRANCE): opens when mission [5] 0x2000000 (KIND 13 NO 6) is set; setonload:
+//           LP1's uAk40 sets it in its set-up (slot 52 0x0079E9D0) when the stage's units are created, so we set it
+//           at stage load and the door is open when you arrive. Never closes.
 //   vsgate  s223 uOm8318 mode 1: when your controlled unit is a VS: Lp1MissionRequestClear("uOm8318") (LP1's flow
 //           advance 0x0065EB50), 1.5 s later it opens (LP1: rises 5 m), then mission [5] 0x800000 (KIND 13 NO 8).
 //   lift / sink / near: uOm8318 modes 0 / 2 and uOm8300's proximity door (other stages; not used in Missions 0/1).
