@@ -33802,3 +33802,42 @@ address,kind,namespace,name,confidence,evidence
 0x00f5a660,function,cCharParam,inDetectionRange,high,"notes\party.md Engage range: mDetectionRange +0x178 x scale, no ray; areas 3-5/5-5/6-11 special"
 0x00905560,function,cThink,getTarget,high,"notes\party.md Engage range: +0xB0, then +0x104, then mTargetCtrlID[i] via sGameManager CtrlPtr"
 0x00c57c20,function,uHuman,uHuman,high,"notes\party.md Engage range: ctor; cCharParam embedded at +0x2280, mpCharParam set to it, cAIParam at +0x2428"
+0x00b194d0,function,uWeapon,fillMagazine,high,"__fastcall(weapon): mBulletNum = min(param+0x32 magazine size, mBulletMax); called at reload start by uHuman::vfunc_111; measured 10->50 at the reload request (notes\swap-while-moving.md Reload canceling)"
+0x00c7aa20,function,uWeapon,addBullets,high,"__thiscall(short n): n<0 spends from magazine and carried, n>0 adds to both (pick-up); decomp"
+0x00c77bd0,function,uWeapon,clampMagazine,medium,"mBulletNum = min(vfunc+0x600(-1), mBulletMax); decomp"
+0x00c7ac90,function,uWeapon,canShoot,high,mReloadTimer <= 0 && param && magazine > 0; decomp
+0x00c7af90,function,uWeapon,reloadWaitDone,high,"timer -= mTrueDeltaTime; done when the weapon's reload motion finished and timer <= 0 (FUN_0091F640), plays the idle motion; then phase 0x0C (-> 1); decomp"
+0x0091f640,function,uWeapon,reloadMotionDone,medium,"weapon layer 0 holds vfunc+0x624 motion and finished, timer <= 0; decomp"
+0x008f90d0,function,uWeapon,hasReload,medium,param +5 & 4; decomp
+0x00c46c10,function,uHuman,vfunc_111_passRequests,high,mReloadReq/mChargeReq/mShotReq -> hand weapon; reload also fills the magazine (0x00B194D0); decomp
+0x00c73f60,function,uHuman,vfunc_381_upperBody,high,reload (mStatus 0x1000) / shot (0x400) upper-body driver; ends both when base event bits lack 0x10000000; picks the reload function by stance; hooked reloadcancel.cpp
+0x00c5f5d0,function,uHuman,vfunc_501_upperBody2,high,same 0x10000000 end rule (+0x80 status); ended the reload on every jump take-off frame (measured); hooked reloadcancel.cpp
+0x00c47ec0,function,uHuman,reloadOnFoot,high,"reload motion on layer 4 by weapon model and step (0x14E/0x150/0x155/0x185/0x187/0x625/0x86E/0x874), end = +0x1642 0, vtable+0x114(0x1000,0), layers 4..7 cleared; decomp + measured"
+0x00c48510,function,uHuman,reloadVariantB,medium,reload when mUCharFlag2 & 0x10000 or mStatus 0x2000 (0x155/0x150/0x625/0x14E); decomp
+0x00c48720,function,uHuman,reloadVariantC,medium,reload when FUN_008DD120 (0x53C..0x8EC); decomp
+0x00c482f0,function,uHuman,reloadMounted,medium,"reload while riding (FUN_009B60B0, mUCharFlag0 bit 29), motions 0x76..; decomp"
+0x00c60730,function,uHuman,vfunc_532_aimMoving,medium,"0x176 on layer 4 + 0x17B/0x17C on layer 5 (aim up/down blend), sets mStatus 0x100; was thought to be the running reload; decomp"
+0x00c49d80,function,uHuman,vfunc_533_shootMoving,medium,"same motions, mStatus 0x400 (shooting); decomp"
+0x008cd260,function,uCharacter,vfunc_69_endStatus,high,"vtable +0x114, __thiscall(lo, hi) RET 8: clears mStatus bits with their side effects; watched with the door"
+0x00921f20,function,cThink,actionStep,high,"brain action step (gun / T-ENG swap, pick-up, grenade, VS entry); returns early on mStatus 0x1000 / 0x80 / 0x400080, +0xCC4 & 0x80, +0xD7C bit 25, base event 0x20000000 missing; hooked swapmove.cpp"
+0x00928de0,function,cThink,onFootStep,high,"__thiscall(ctx; ?, think, unit) RET 0xC: fall (0,0x0A), action step, grapple / shot attempts (0x00923AF0), crouch, jump/roll, movement; hooked reloadcancel.cpp (grapple mid-air)"
+0x00929ef0,function,cThink,humanStep,medium,dispatches FUN_00928DE0 / grapple states FUN_00928780 (mStatus 0x800000) / hang FUN_00928960 / riding; decomp
+0x00928780,function,cThink,grappleStart,medium,"task 0x1C, requests (0,0x25) while the anchor flies (mStatus 0x800000); decomp + log"
+0x00928960,function,cThink,grappleHang,medium,"hang states (0,0x41..0x44); log"
+0x00923af0,function,cThink,shootSlot,high,"(think, unit, slot, ?) RET 0x10, > 0 = fired; slot 6 = the grapple; hooked reloadcancel.cpp"
+0x009203d0,function,cThink,crouch,high,pad bit 0x20 toggles mStatus 0x200 (crouched); decomp
+0x00902220,function,cThink,pickUpWeapon,high,"mpBtnActWep (+0x1FA8), requests (2,3), ends 0x400/0x1000 itself; decomp + log"
+0x0090c880,function,cThink,throwGrenade,medium,"(…, 4): mpWp[4], requests (2,5), ends 0x400/0x1000; decomp"
+0x00920710,function,cThink,meleeA,high,"requests (1,0x10); measured with the door (rc.press 3)"
+0x009207f0,function,cThink,meleeB,medium,"requests (1,0x12); decomp"
+0x00920740,function,cThink,meleeC,medium,"requests (1,0x14) with a lock target; decomp"
+0x00937ad0,function,cThinkPlayer,vfunc_38_shootOrReload,high,"one weapon slot: shot / charge / reload request (mReloadReq |= 1 << slot, +0x1642 = 0); returns 0 on mStatus 0x1000; decomp"
+0x009386f0,function,cThinkPlayer,vfunc_51_actionPressed,high,command 0x18 (pick-up / action key); decomp + door test
+0x00938730,function,cThinkPlayer,vfunc_54_gunSwapPressed,high,command 0x19; decomp + door test
+0x009387a0,function,cThinkPlayer,vfunc_55_tengSwapPressed,high,"PC +0x3C4 & 0x40000, pad held 8 + pressed 0x200; decomp + door test"
+0x00938a90,function,cThinkPlayer,vfunc_56_meleePressed,high,"command 0x16 unless held 0x80; door test (rc.press 3 -> (1,0x10))"
+0x00938b40,function,cThinkPlayer,vfunc_57_melee2Pressed,medium,command 0x17; decomp
+0x00938bc0,function,cThinkPlayer,vfunc_59_jumpPressed,high,"command 0, also sets mPadDir; door test"
+0x0093ab60,function,cThinkPlayer,vfunc_74_rollPressed,high,"PC +0x3C4 & 0x8000000, or jump while crouched; door test"
+0x0093f080,function,cThinkPlayer,vfunc_62_reloadPressed,high,__thiscall(slot) RET 4: pressed bit 0x400 (slot 0) / 0x800 (slot 1) by control scheme; used for the active reload
+0x01852080,label,,g_playerRecord,high,"[16] per-player records: +0x3B8 held, +0x3C0 pressed this frame, +0x3C4 PC-only pressed, +0x430 stick, +0x484 aim info (+0x204 target, +0x23C hit flags, +0x140 hit pos)"

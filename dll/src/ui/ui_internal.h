@@ -140,6 +140,8 @@ bool HudFlashDraw(void* movie);            // ui_game.cpp Flash draw hook: true 
 bool HudWantsFrame();                      // gameplay with our HUD on
 void HudLifeChanged(BYTE* unit, float before, float after);  // damage numbers (UiHudLifeChanged)
 void HudFrame(ImDrawList* dl, float W, float H, float dt);
+void ReloadBarFrame(ImDrawList* dl, float W, float H, float dt);  // ui_reload.cpp (Snap 2026-11-02): active reload bar
+bool ReloadBarWanted();
 
 extern bool g_enabled;  // [UI] NewMenus
 

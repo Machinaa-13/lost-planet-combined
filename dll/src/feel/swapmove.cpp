@@ -224,7 +224,8 @@ static void __fastcall hkSetAct59(BYTE* s, void* edx, int mode, int step) {
 using Req_t = void(__fastcall*)(BYTE* think, void* edx, BYTE* unit, int mode, int step);
 static Req_t oReq60, oReq0C0;
 static void LogReq(const char* which, BYTE* think, BYTE* unit, int mode, int step, void* ret) {
-    if (unit != g_model) return;
+    RcNoteRequest(unit, mode, step);  // Snap 2026-11-02: reload canceling watches what the brain starts
+    if (unit != g_model || !g_set.diagnostics) return;
     DWORD off = 0;
     const char* sym = SymbolNear((DWORD)(uintptr_t)ret, &off);
     Log("feel: %s(unit, %d, %#x) think %p task %02X from %p %s+%#lx", which, mode & 0xFF, step & 0xFF, think,
@@ -254,7 +255,17 @@ constexpr uint32_t kFreeToAct = 0x20000000;
 static double g_gateLogT;
 
 static double g_gateSeenT;  // last time the brain ran its action step for your character (diagnostics)
+static int ActGate(void* self, void* edx, void* a1, BYTE* think, BYTE* u);
+// Snap 2026-11-02: during a reload the action step returns at once (mStatus 0x1000); reloadcancel.cpp hides the
+// reload for the call and, if an action started (incl. our upper-body swap), ends the reload (feel.h RcGate*)
 static int __fastcall hkActGate(void* self, void* edx, void* a1, BYTE* think, BYTE* u) {
+    bool rc = u == g_model && think && RcGateBegin(u);
+    int phase = g_swapPhase;
+    int r = ActGate(self, edx, a1, think, u);
+    if (rc) RcGateEnd(u, r, phase == 0 && g_swapPhase != 0);
+    return r;
+}
+static int ActGate(void* self, void* edx, void* a1, BYTE* think, BYTE* u) {
     if (u == g_model) { g_gateSeenT = Now(); g_think = think; }
     if (!g_set.swapInAir || u != g_model || !think || g_swapPhase) return oActGate(self, edx, a1, think, u);
     uint32_t* ev = (uint32_t*)(u + 0x370);
@@ -311,9 +322,11 @@ static void HangSwapFrame(BYTE* m) {
 }
 
 void SwapMoveInstall() {
-    if (g_set.diagnostics) {
+    if (g_set.diagnostics || g_set.reloadCancel) {  // Snap 2026-11-02: reload canceling needs the request helpers too
         HookCode((void*)0x00901C60, (void*)hkReq60, (void**)&oReq60, "cThink request action 0x00901C60");
         HookCode((void*)0x00901CC0, (void*)hkReq0C0, (void**)&oReq0C0, "cThink request action 2 0x00901CC0");
+    }
+    if (g_set.diagnostics) {
         HookCode((void*)0x009A9D70, (void*)hkSetAct58, (void**)&oSetAct58, "uCharacter::vfunc_58 set action 0x009A9D70");
         HookCode((void*)0x009A9DB0, (void*)hkSetAct59, (void**)&oSetAct59, "uCharacter::vfunc_59 set action 0x009A9DB0");
     }
@@ -324,9 +337,14 @@ void SwapMoveInstall() {
     // The swap sequence (put away -> attach -> draw) is driven by the character's cThink, which also withholds the
     // movement input from the body while it runs, so running the mode-0 move step inside mode 2 moves nothing.
     // Next: take over that cThink sequence for your own character (notes\swap-while-moving.md).
-    if (!g_on) return;
+    ReloadCancelInstall();  // Snap 2026-11-02 (reloadcancel.cpp)
+    if (!g_on) {
+        if (g_set.reloadCancel)
+            HookCode((void*)0x00921F20, (void*)hkActGate, (void**)&oActGate, "cThink action gate 0x00921F20 (reload cancel)");
+        return;
+    }
     HookCode((void*)0x0090CA60, (void*)hkStartSwap, (void**)&oStartSwap, "cThink start weapon swap 0x0090CA60");
-    if (g_set.swapInAir)
+    if (g_set.swapInAir || g_set.reloadCancel)
         HookCode((void*)0x00921F20, (void*)hkActGate, (void**)&oActGate, "cThink action gate 0x00921F20 (swap mid-jump)");
 }
 
@@ -334,9 +352,11 @@ void SwapMoveInstall() {
 
 void SwapMoveFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main thread
     using namespace feel;
-    if (!g_on || !ctrlCamera) return;
+    if (!ctrlCamera) return;
     __try {
         BYTE* m = *(BYTE**)((BYTE*)ctrlCamera + kCamModel);
+        ReloadCancelFrame(m);  // Snap 2026-11-02
+        if (!g_on) return;
         double t = Now();
         if (!m || m != g_model) { g_model = m; g_lastT = 0; g_vel[0] = g_vel[1] = 0; g_carrying = false; }
         if (!m) return;

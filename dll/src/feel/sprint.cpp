@@ -57,6 +57,13 @@ constexpr int kDelta = 0x14;         // cUnit::mDeltaTime
 constexpr int kDashTimer = 0x21F0;   // f32 dash time left (game frames), set by step 0x1C, counted down by 0x1D
 constexpr int kLayer0 = 0x2A0;       // uModel::mMotion[8], 0x100 each (+4 motion, +8 state, +0x18 frame)
 constexpr float kTimerKeep = 15.f;   // what we keep the timer at while sprinting (0.5 s of margin)
+// Round 2 (Chris: "the sprint zooms the camera in"): LP2's dash steps set the move type uCharacterBase +0x13C8 to
+// 0x10 (setter 0x009BBA90), and the follow camera then blends to its dash view (measured: eye-target 645 -> 509 cm,
+// eye 198 -> 135 cm above the feet, FOV 70 -> 91; ViewControl mParamNow CheckDist/PosDist 365/345 -> 237/207).
+// For our sprint we keep the run's move type 9 (written after the brain step and before every camera update), so
+// the camera stays exactly as when running.
+constexpr int kMoveType = 0x13C8;
+constexpr uint8_t kMoveRun = 9;
 
 static bool g_on;
 static BYTE* g_model;               // your human (the camera's model, category 01), main thread
@@ -190,6 +197,31 @@ static char __fastcall hkHumanThink(BYTE* self, void* edx, BYTE* think, void* a2
         if (u && u == g_model && think) g_active = false;  // the dash task ended
         return oHumanThink(self, edx, think, a2, u);
     }
+    // Round 2: jump / roll mid-sprint. While the brain runs a task, cThinkPlHm::vfunc_07 (0x0093FA70) skips its
+    // on-foot step FUN_00929ef0 (crouch, jump / roll / dash gate FUN_009228d0), and the dash motions 0xAB / 0xAC / 0xAD
+    // carry no event windows, so the gate would refuse anyway. When you press jump (think +0xEC) or roll (+0x128)
+    // during our sprint, we end the brain task (cThink::vfunc_97 0x009021F0 via +0x184, as LP2's own dash end does),
+    // show the gate its 0x40000000 window for this frame (unit +0x370 = layer 0 event bits; the motion system writes
+    // them again next frame) and return 0, so the on-foot step runs in this same update with the press still live.
+    // The gate checks roll, then jump, before the dash; with the sprint input still held the dash starts again
+    // after landing / the roll (back in running, whose motion has the window).
+    if (g_active) {
+        bool jump = false, roll = false;
+        __try {
+            void** vt = *(void***)think;
+            roll = ((char(__thiscall*)(BYTE*))vt[0x128 / 4])(think) != 0;
+            if (!roll) jump = ((char(__thiscall*)(BYTE*))vt[0xEC / 4])(think) != 0;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        if (jump || roll) {
+            __try {
+                ((void(__thiscall*)(BYTE*))(*(void***)think)[0x184 / 4])(think);  // end the dash task
+                *(uint32_t*)(u + 0x370) |= 0x40000000;
+            } __except (EXCEPTION_EXECUTE_HANDLER) { return oHumanThink(self, edx, think, a2, u); }
+            g_active = false;
+            if (g_set.diagnostics) Log("feel: sprint: %s pressed mid-sprint: dash task ended for the on-foot step", roll ? "roll" : "jump");
+            return 0;
+        }
+    }
     BYTE* pl = nullptr;
     uint32_t addLo = 0, addHi = 0, delLo = 0, delHi = 0, tLo = 0, tHi = 0;
     bool want = g_want, stop = g_active && !want;
@@ -213,6 +245,7 @@ static char __fastcall hkHumanThink(BYTE* self, void* edx, BYTE* think, void* a2
         if (on) { on[0] &= ~addLo; on[1] &= ~addHi; on[0] |= delLo; on[1] |= delHi; }
         ton[0] &= ~tLo; ton[1] &= ~tHi;
         if (want && u[kAct] == 0 && u[kAct + 1] == 0x1D) Steer(u, think, pl);
+        if (want && InDash(u)) u[kMoveType] = kMoveRun;
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (stop) g_active = false;
     return r;
@@ -241,8 +274,54 @@ static void __fastcall hkStickVec(BYTE* pl, void* edx, float* out) {
     oStickVec(pl, edx, out);
 }
 
+// ---- crouch toggle and roll on the crouch key (round 2)
+// LP2's keyboard map (sPlanetPad +0xF50, VK codes; notes\engine\input.md): crouch = HOLD Left Shift (mOn low 0x20),
+// roll = C (pressed, mTrg high 0x8000000, PC only), dash = V (mOn high 0x10000000), jump = Space (low 2).
+// LP2's crouch step FUN_009203d0 (__thiscall(ctx; think, unit), RET 8) runs in the on-foot step right before the
+// jump / roll gate: inside the base motion's 0x80000000 window, with the held bit (or think +0x113 for AI) it sets
+// mStatus 0x200 (crouched; requests (0, 0) when it changes), without it it clears 0x200.
+// Ours, for your character while the last input was the keyboard / mouse: for that one call the held bit is our
+// crouch state (CrouchToggle=1: on / off by press; 0: the crouch key held), so Left Shift is free for the sprint.
+// A crouch-key press while moving is a roll: we raise LP2's PC roll bit (cPlayer +0x3C4 & 0x8000000, read by
+// cThinkPlayer::vfunc_74 0x0093AB60 when the keyboard was the last input) for the gate that runs right after.
+constexpr uintptr_t kCrouchStep = 0x009203D0;
+constexpr int kPlTrgHi = 0x3C4;
+constexpr uint32_t kCrouchHeld = 0x20, kRollTrg = 0x8000000;
+static volatile bool g_crouchOn;      // toggle state (or the key held, CrouchToggle=0)
+static volatile bool g_rollReq;       // a crouch-key press while moving: roll in the next on-foot step
+static volatile bool g_crouchKeyUsed; // our crouch key is configured and the keyboard is the input
+using CrouchStep_t = void(__fastcall*)(void* ctx, void* edx, BYTE* think, BYTE* unit);
+static CrouchStep_t oCrouchStep;
+static void __fastcall hkCrouchStep(void* ctx, void* edx, BYTE* think, BYTE* u) {
+    if (!u || u != g_model || !think || !g_crouchKeyUsed) return oCrouchStep(ctx, edx, think, u);
+    BYTE* pl = nullptr;
+    uint32_t oldLo = 0;
+    __try {
+        pl = ThinkPlayer(think);
+        if (PlUnit(pl) != u) pl = nullptr;
+        if (pl) {
+            uint32_t* lo = (uint32_t*)(pl + kPlOnLo);
+            oldLo = *lo;
+            *lo = g_crouchOn ? (oldLo | kCrouchHeld) : (oldLo & ~kCrouchHeld);  // Left Shift no longer crouches
+            if (g_rollReq) {
+                g_rollReq = false;
+                *(uint32_t*)(pl + kPlTrgHi) |= kRollTrg;  // the gate (next) sees LP2's own roll press
+                if (g_set.diagnostics) Log("feel: crouch key pressed while moving: roll");
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { pl = nullptr; }
+    oCrouchStep(ctx, edx, think, u);
+    __try {
+        if (pl) {  // the held bit back as the pad record had it (other readers see LP2's own input)
+            uint32_t* lo = (uint32_t*)(pl + kPlOnLo);
+            *lo = (*lo & ~kCrouchHeld) | (oldLo & kCrouchHeld);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
 void SprintInstall() {
     g_on = true;
+    HookCode((void*)kCrouchStep, (void*)hkCrouchStep, (void**)&oCrouchStep, "crouch step 0x009203D0 (crouch toggle)");
     Log("feel: Sprint=%s SprintKey=%#x SprintPad=%d (sprint.cpp: LP2's dash, unlimited, on the sprint input)",
         g_set.sprint ? "On" : "Off", g_set.sprintKey, g_set.sprintPad);
     HookCode((void*)kDashPressed, (void*)hkDashPressed, (void**)&oDashPressed, "cThinkPlayer::vfunc_60 dash pressed 0x00938E20");
@@ -276,6 +355,10 @@ static void RulesLive() {  // [Rules] Sprint / [Controls] keys, re-read when LPC
     if (on != g_set.sprint || vk != g_set.sprintKey || pad != g_set.sprintPad)
         Log("feel: sprint settings now Sprint=%s SprintKey=%#x SprintPad=%d", on ? "On" : "Off", vk, pad);
     g_set.sprint = on; g_set.sprintKey = vk; g_set.sprintPad = pad;
+    GetPrivateProfileStringW(L"Controls", L"CrouchKey", L"C", w, 64, ini.c_str());  // round 2
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, a8, sizeof(a8), nullptr, nullptr);
+    g_set.crouchKey = ParseKeyName(a8, 'C');
+    g_set.crouchToggle = GetPrivateProfileIntW(L"Controls", L"CrouchToggle", 1, ini.c_str()) != 0;
 }
 
 // diagnostics: speed per contiguous action, so a run and a sprint can be compared in LPC.log
@@ -308,6 +391,37 @@ static void Segment(BYTE* m, double t) {
     g_segLastT = t;
 }
 
+// crouch key (main thread): press edge -> toggle, or a roll when moving; CrouchToggle=0 -> held = crouched
+static bool g_crouchKeyPrev;
+static void CrouchInput(BYTE* m) {
+    bool pcInput = LastInputWasPc();
+    g_crouchKeyUsed = g_set.crouchKey != 0 && pcInput && m[0x1F] == 0x01;
+    if (!g_crouchKeyUsed) { g_crouchOn = false; g_crouchKeyPrev = false; return; }
+    bool focus = Focused();
+    bool down = (focus && Key(g_set.crouchKey)) || g_set.crouchForce != 0;
+    bool moving = (focus && (Key('W') || Key('A') || Key('S') || Key('D'))) || g_set.sprintForce >= 2;
+    if (g_set.crouchForce) g_set.crouchForce = 0;  // dev door: one press
+    bool edge = down && !g_crouchKeyPrev;
+    g_crouchKeyPrev = down && focus;  // a door press releases on its own next frame
+    if (!g_set.crouchToggle) {  // hold to crouch; a press while moving rolls instead
+        if (edge && moving) g_rollReq = true;
+        g_crouchOn = down && !(edge && moving);
+        return;
+    }
+    if (edge) {
+        if (moving && m[kAct] == 0) {
+            g_rollReq = true;  // the roll; the crouch state stays as it was (LP2 rolls from crouch too)
+        } else {
+            g_crouchOn = !g_crouchOn;
+            if (g_set.diagnostics) Log("feel: crouch %s (toggle)", g_crouchOn ? "on" : "off");
+        }
+    }
+    if (InDash(m) && g_active && g_crouchOn) {  // sprinting stands you up
+        g_crouchOn = false;
+        if (g_set.diagnostics) Log("feel: crouch off (sprint)");
+    }
+}
+
 }  // namespace feel
 
 void SprintFrame(void* ctrlCamera) {
@@ -317,7 +431,7 @@ void SprintFrame(void* ctrlCamera) {
         RulesLive();
         BYTE* cam = (BYTE*)ctrlCamera;
         BYTE* m = *(BYTE**)(cam + kCamModel);
-        if (m != g_model) { g_model = m; g_active = false; g_segAct = 0xFFFF; }
+        if (m != g_model) { g_model = m; g_active = false; g_segAct = 0xFFFF; g_crouchOn = false; g_rollReq = false; }
         if (!m) { g_want = false; return; }
         bool want = Wanted(m, cam);
         g_want = want;
@@ -331,5 +445,7 @@ void SprintFrame(void* ctrlCamera) {
             Segment(m, t);
         }
         if (want && InDash(m) && *(float*)(m + kDashTimer) < kTimerKeep) *(float*)(m + kDashTimer) = kTimerKeep;
+        if (g_active && InDash(m)) m[kMoveType] = kMoveRun;  // normal camera (see kMoveType)
+        CrouchInput(m);
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }

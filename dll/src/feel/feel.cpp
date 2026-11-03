@@ -57,6 +57,8 @@ void LoadSettings() {
         s.sprint = !(_stricmp(r.c_str(), "Off") == 0 || r == "0");
         s.sprintKey = ParseKeyName(Str(L"Controls", L"SprintKey", L"LShift"), 0xA0);
         s.sprintPad = Flag(L"Controls", L"SprintPad", s.sprintPad);
+        s.crouchKey = ParseKeyName(Str(L"Controls", L"CrouchKey", L"C"), 'C');
+        s.crouchToggle = Flag(L"Controls", L"CrouchToggle", s.crouchToggle);
     }
     {  // Snap 2026-11-02: reload canceling / grapple mid-air (reloadcancel.cpp); [Rules] ActiveReload is a host rule
         s.reloadCancel = Flag(L"Feel", L"ReloadCancel", s.reloadCancel);

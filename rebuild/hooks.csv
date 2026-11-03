@@ -45,3 +45,14 @@ address,target,file,effect,what
 0x00938e20,"cThinkPlayer::dashPressed (thiscall, no args, RET; AL)",dll/src/feel/sprint.cpp,patch,[Rules] Sprint: also 'pressed' while the sprint input is wanted for your character
 0x00924460,"cThinkHuman::taskStep (thiscall cThink, ?, unit; RET 0xC)",dll/src/feel/sprint.cpp,patch,dash task 0x21: held bits added/removed for that call; your character turned toward the stick
 0x0091f810,"cPlayer::getStickVec (thiscall vec4* out; RET 4)",dll/src/feel/sprint.cpp,patch,dev door dev.sprint 2/3 only: left stick forward for background tests
+0x00b194d0,uWeapon fillMagazine: __fastcall(weapon) RET,dll/src/feel/reloadcancel.cpp,observe,records the magazine before the reload fill (reload canceling: no refill before ReloadCancelPoint)
+0x009228d0,cThink jump/roll/melee starter: __thiscall(ctx; think unit) RET 8,dll/src/feel/reloadcancel.cpp,patch,runs with the reload bits hidden for your character; a jump keeps the reload; roll / melee end it
+0x00923af0,cThink shoot slot: (think unit slot ?) RET 0x10,dll/src/feel/reloadcancel.cpp,patch,slot 6 (grapple) runs with the reload bits hidden; a fired grapple ends the reload
+0x00928de0,cThink on-foot step: __thiscall(ctx; ? think unit) RET 0xC,dll/src/feel/reloadcancel.cpp,patch,GrappleInAir: fires the grapple mid-jump when pressed and a grapple point is in range
+0x00c73f60,uHuman::vfunc_381 upper body: __thiscall() RET,dll/src/feel/reloadcancel.cpp,patch,ReloadThroughJump: event bit 0x10000000 shown during a jump with a reload running
+0x00c5f5d0,uHuman::vfunc_501 upper body 2: __thiscall() RET,dll/src/feel/reloadcancel.cpp,patch,ReloadThroughJump: same
+0x0093b830,cThinkPlayer::vfunc_07 update: __thiscall(? unit) RET 8,dll/src/feel/reloadcancel.cpp,observe,active reload second press (vfunc_62); door rc.press test input
+0x0093ab60,cThinkPlayer::vfunc_74 roll pressed: __thiscall() RET,dll/src/feel/reloadcancel.cpp,observe,door rc.press 4 only
+0x009d4210,uCharacterBase::vfunc_151 damage: __thiscall(a hit b c) RET 0x10,dll/src/feel/reloadcancel.cpp,patch,perfect active reload: +15 % damage from your bonus gun
+0x008cd260,uCharacter::vfunc_69 end status: __thiscall(lo hi) RET 8,dll/src/feel/reloadcancel.cpp,observe,[Feel] Diagnostics: logs who ends a reload
+0x00901c60,cThink request action: __thiscall(unit mode step) RET 0xC,dll/src/feel/swapmove.cpp,observe,reload canceling sees what the brain starts (was diagnostics only)

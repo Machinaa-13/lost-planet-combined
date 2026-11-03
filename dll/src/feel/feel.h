@@ -34,8 +34,11 @@ struct Settings {
     bool sprint = true;            // [Rules] Sprint: hold the sprint input while moving forward = LP2's own dash, unlimited
     int sprintKey = 0xA0;          // [Controls] SprintKey: VK code (default LShift = VK_LSHIFT)
     bool sprintPad = true;         // [Controls] SprintPad: hold the left stick click on the controller
-    uint8_t sprintForce = 0;       // dev door dev.sprint (not in LPC.ini): 1 sprint input forced, 2 fake controller
-                                   // stick forward (ui_input.cpp), 3 the same + left stick click
+    uint8_t sprintForce = 0;       // dev door dev.sprint (not in LPC.ini): 1 sprint input forced, 2 left stick
+                                   // forward, 3 both
+    int crouchKey = 'C';           // [Controls] CrouchKey: VK code (0 = LP2's own crouch: hold Left Shift)
+    bool crouchToggle = true;      // [Controls] CrouchToggle: press = crouch on/off (0 = hold); pressed while moving = roll
+    uint8_t crouchForce = 0;       // dev door dev.crouch (not in LPC.ini): 1 = a crouch-key press (one shot)
     // Snap 2026-11-02: reload canceling, grapple mid-air, active reload (reloadcancel.cpp, notes\swap-while-moving.md)
     bool reloadCancel = true;      // [Feel] ReloadCancel: swap / T-ENG / melee / roll / grapple cancel a reload at once
     float reloadCancelPoint = 0.6f;  // [Feel] ReloadCancelPoint: share of the reload motion after which a cancel keeps the new magazine
