@@ -141,7 +141,7 @@ struct Flags {
 struct Checkpoint { bool valid = false; std::string stage, from; float pos[3] = {}, angle = 0; Flags flags; };
 struct Subtitle { std::string text; int speaker = -1; float seconds = 0; std::string key; };
 
-std::mutex g_lock;
+std::recursive_mutex g_lock;   // recursive: stage hooks (Lp1StageHook) call the API from inside Lp1MissionFrame
 bool g_on, g_inited;
 bool g_autoRespawnTp = true;     // [LP1Test] MissionRespawnAtCheckpoint
 std::string g_brokenBosses = ",uak40,";  // [LP1Test] MissionBrokenBosses: boss classes replaced by a stand-in.
@@ -188,6 +188,10 @@ std::deque<std::string> g_events;
 double g_lastFrame;
 bool g_prefixUsed;               // the mission AreaSet table is in front for the stage now loaded
 std::string g_prefixStage;
+std::vector<const Lp1StageHook*> g_hooks;   // lead 2026-11-02: per-stage hooks (mission.h "extension API")
+template <class F> void EachHook(const std::string& stage, F f) {
+    for (auto* h : g_hooks) if (!h->stage || stage == h->stage) f(h);
+}
 
 void Event(const char* fmt, ...) {  // under g_lock: log + keep the last 30 for the panel / door
     char b[512];
@@ -604,7 +608,11 @@ bool Execute(Zone& z, const char* how) {
         else { Event("%s: stage jump to %s FAILED: %s", who, z.jumpStage.c_str(), why.c_str()); g_jump.active = false; }
         return false;
     }
-    if (S & 0x8) Event("%s: real-time event %d (kind %d) not run (stub)", who, z.eventNo, z.eventNo >> 8);
+    if (S & 0x8) {   // lead 2026-11-02: the event interpreter / stage hooks run it (mission.h Lp1StageHook::onEvent)
+        bool ran = false;
+        EachHook(g_st.name, [&](const Lp1StageHook* h) { if (!ran && h->onEvent && h->onEvent(z.eventNo, who)) ran = true; });
+        if (!ran) Event("%s: real-time event %d (kind %d) not run (stub)", who, z.eventNo, z.eventNo >> 8);
+    }
     if (S & 0x10) Event("%s: puppet demo %d not played", who, z.puppet);
     if (S & 0x1) ZoneMessage(z);
     if (S & 0x4) Event("%s: preload s%03x (nothing to do: Warp loads in 1-2 s)", who, z.preload);
@@ -694,6 +702,7 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
             Event("battle gauge was %d: refilled to %d for the restart", gauge, g_gaugeStart);
         }
     }
+    if (g_loaded) EachHook(g_st.name, [&](const Lp1StageHook* h) { if (h->onUnload) h->onUnload(g_st.name.c_str()); });
     g_stageName = stage;
     g_loadExits = exits;
     g_loaded = false;
@@ -739,6 +748,7 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
     } else if (g_st.hasStart && (!g_cp.valid || g_cp.stage != stage)) {
         SetCheckpoint(g_st.start, 0.f, "stage start");
     }
+    EachHook(stage, [&](const Lp1StageHook* h) { if (h->onLoad) h->onLoad(stage.c_str()); });
 }
 
 void EnterClear(double now) {
@@ -764,22 +774,22 @@ void EnterClear(double now) {
 void Lp1GuardsInstall();   // lp1_guards.cpp
 void Lp1MissionInstall() {
     Lp1GuardsInstall();    // Havok body guard for LP1 classes (uAk40)
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);
 }
 
-bool Lp1MissionGauge() { std::lock_guard<std::mutex> l(g_lock); InitOnce(); return g_gaugeOn; }
+bool Lp1MissionGauge() { std::lock_guard<std::recursive_mutex> l(g_lock); InitOnce(); return g_gaugeOn; }
 void Lp1MissionSetGauge(bool on) {   // [Rules] BattleGauge, live (door "mission gauge on|off")
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     g_gaugeOn = on;
     g_gaugeHold = 0;
     Event("battle gauge %s", on ? "ON (LP2 rules: deaths cost points, 0 = mission failed)" : "OFF (held)");
 }
-bool Lp1MissionOn() { std::lock_guard<std::mutex> l(g_lock); InitOnce(); return g_on; }
+bool Lp1MissionOn() { std::lock_guard<std::recursive_mutex> l(g_lock); InitOnce(); return g_on; }
 void Lp1MissionSetOn(bool on) {
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     g_on = on;
     g_loadExits = ~0u;   // re-read the stage on the next frame
@@ -787,7 +797,7 @@ void Lp1MissionSetOn(bool on) {
 }
 
 std::string Lp1MissionPrefix(const std::string& tables) {
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     std::string st = StageFromTables(tables);
     g_prefixStage.clear();
@@ -804,7 +814,7 @@ std::string Lp1MissionPrefix(const std::string& tables) {
 
 void Lp1MissionFrame() {
     double now = Now();
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     float dt = g_lastFrame ? (float)(now - g_lastFrame) : 0.f;
     if (dt > 0.1f) dt = 0.1f;
@@ -883,6 +893,7 @@ void Lp1MissionFrame() {
     if (!stop) CheckZones(g_st.set, me, p, &stop);
     if (stop) return;
     for (auto& r : g_st.radio) if (RadioStep(r, dt)) break;
+    EachHook(g_st.name, [&](const Lp1StageHook* h) { if (h->onFrame) h->onFrame(g_st.name.c_str(), now, dt); });
     WatchBosses(now);
     if (ClearBit() && !g_cleared) EnterClear(now);
 }
@@ -920,7 +931,7 @@ static Json ZoneJson(const Zone& z) {
 }
 
 Json Lp1MissionJson(const std::string& what) {
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     Json j = Json::Object();
     j["ok"] = true;
@@ -1051,7 +1062,7 @@ Json Lp1MissionJson(const std::string& what) {
 }
 
 bool Lp1MissionFireNow(const std::string& zone, std::string* what, std::string* why) {
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     if (!g_loaded) { *why = "no mission stage loaded"; return false; }
     if (zone.size() < 2 || (zone[0] != 'h' && zone[0] != 's')) { *why = "zone name: h<index> (trigger zone) or s<index> (spawn zone); door 'mission zones'"; return false; }
     int idx = atoi(zone.c_str() + 1);
@@ -1067,7 +1078,7 @@ bool Lp1MissionFireNow(const std::string& zone, std::string* what, std::string* 
 }
 
 bool Lp1MissionFlagNow(int kind, int no, int ctrl, unsigned* oldWord, unsigned* newWord, std::string* why) {
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     if (no < 0 || no > 31 || ctrl < 0 || ctrl > 2) { *why = "flag <kind> <no 0..31> <0 clear|1 set|2 toggle>"; return false; }
     *oldWord = *Word(kind);
     FlagRef f; f.kind = kind; f.no = no; f.ctrl = ctrl;
@@ -1077,7 +1088,7 @@ bool Lp1MissionFlagNow(int kind, int no, int ctrl, unsigned* oldWord, unsigned* 
 }
 
 bool Lp1MissionWordNow(int kind, unsigned value, unsigned* oldWord, std::string* why) {
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     (void)why;
     *oldWord = *Word(kind);
     *Word(kind) = value;
@@ -1086,7 +1097,7 @@ bool Lp1MissionWordNow(int kind, unsigned value, unsigned* oldWord, std::string*
 }
 
 bool Lp1MissionReloadNow(std::string* what, std::string* why) {
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     if (g_stageName.empty()) { *why = "no LP1 stage"; return false; }
     StageData s;
     if (!LoadStage(g_stageName, &s, why)) return false;
@@ -1129,7 +1140,7 @@ static bool SafeKill12(u8* u) {
     __try { ((void(__fastcall*)(u8*, void*))(*(void***)u)[12])(u, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 bool Lp1MissionKillGroupNow(int g, bool hard, std::string* what, std::string* why) {
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     std::set<int> groups;
     if (g >= 0) groups.insert(g);
     else for (auto& b : g_st.bosses) groups.insert(b.group);
@@ -1163,7 +1174,7 @@ bool Lp1MissionRestartNow(std::string* why) {
     std::string stage;
     Checkpoint cp;
     {
-        std::lock_guard<std::mutex> l(g_lock);
+        std::lock_guard<std::recursive_mutex> l(g_lock);
         if (!g_cp.valid) { *why = "no checkpoint yet"; return false; }
         cp = g_cp;
         u8* im = Ptr(kInfoManager);   // an empty Battle Gauge would fail the reloaded area at once: refill it first
@@ -1174,7 +1185,7 @@ bool Lp1MissionRestartNow(std::string* why) {
         }
     }
     if (!WarpToLp1(StageDec(cp.stage), why)) return false;
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     g_flags = cp.flags;
     g_cleared = g_panel = false;
     g_jump.active = true;
@@ -1192,27 +1203,27 @@ bool Lp1MissionRestartNow(std::string* why) {
 bool Lp1MissionNextNow(std::string* why) {
     std::string next, mission;
     {
-        std::lock_guard<std::mutex> l(g_lock);
+        std::lock_guard<std::recursive_mutex> l(g_lock);
         if (!g_cleared) { *why = "the mission isn't cleared"; return false; }
         if (g_st.nextStage.empty()) { *why = "no next mission"; return false; }
         next = g_st.nextStage;
         mission = g_st.nextMission;
     }
     if (!WarpToLp1(StageDec(next), why)) return false;
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     g_panel = false;
     Event("on to %s (%s)", mission.c_str(), next.c_str());
     return true;
 }
 
 void Lp1MissionClosePanel() {
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     if (g_panel) Event("clear panel closed (staying in %s)", g_st.name.c_str());
     g_panel = false;
 }
 
 bool Lp1MissionSayNow(int kind, int no, std::string* why) {
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     char key[24];
     _snprintf_s(key, _TRUNCATE, "%d:%d", kind, no);
     if (!g_st.msgs.count(key)) { *why = std::string("message ") + key + " is not in this stage's mission.json"; return false; }
@@ -1229,7 +1240,7 @@ static bool Focused() {
 }
 
 bool Lp1MissionOverlayWanted() {
-    std::lock_guard<std::mutex> l(g_lock);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     return g_on && (g_curUntil != 0 || g_panel);
 }
 
@@ -1237,7 +1248,7 @@ void Lp1MissionDraw() {
     std::string text, panel;
     bool showPanel;
     {
-        std::lock_guard<std::mutex> l(g_lock);
+        std::lock_guard<std::recursive_mutex> l(g_lock);
         if (!g_on) return;
         if (g_curUntil) text = g_cur.text;
         showPanel = g_panel;
@@ -1296,7 +1307,7 @@ void Lp1MissionPanel() {
     ImGui::Text("deaths %s  respawns %s  cleared %s", s.str("deaths").c_str(), s.str("respawns").c_str(), s.flag("cleared") ? "yes" : "no");
     if (ImGui::Button("Restart from checkpoint")) { std::string why; if (!Lp1MissionRestartNow(&why)) Log("lp1 mission: restart: %s", why.c_str()); }
     ImGui::SameLine();
-    if (ImGui::Button("Clear mission (test)")) { std::lock_guard<std::mutex> l(g_lock); g_flags.mission[7] |= 1u; Event("F11: mission clear bit set"); }
+    if (ImGui::Button("Clear mission (test)")) { std::lock_guard<std::recursive_mutex> l(g_lock); g_flags.mission[7] |= 1u; Event("F11: mission clear bit set"); }
     if (const Json* ev = s.get("events"))
         for (size_t i = ev->a.size() > 8 ? ev->a.size() - 8 : 0; i < ev->a.size(); i++) ImGui::TextDisabled("%s", ev->a[i].s.c_str());
 }
@@ -1310,3 +1321,40 @@ int Lp1MissionBosses(void** units, const char** names, int max) {
     for (int i = 0; i < n && i < 4 && k < max; i++) if (g_bossUnit[i]) { units[k] = g_bossUnit[i]; names[k] = g_bossName[i]; k++; }
     return k;
 }
+// ================================================================ extension API (lead, 2026-11-02; mission.h)
+void Lp1MissionAddHook(const Lp1StageHook* hook) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    for (auto* h : g_hooks) if (h == hook) return;
+    g_hooks.push_back(hook);
+    Log("lp1 mission: hook '%s' (%s)", hook->name, hook->stage ? hook->stage : "every stage");
+}
+unsigned Lp1MissionWord(int kind) { std::lock_guard<std::recursive_mutex> l(g_lock); return *Word(kind); }
+bool Lp1MissionTest(int kind, int no) { std::lock_guard<std::recursive_mutex> l(g_lock); return (*Word(kind) & Bit(no)) != 0; }
+void Lp1MissionFlag(int kind, int no, int ctrl, const char* who) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    FlagRef f; f.kind = kind; f.no = no; f.ctrl = ctrl;
+    unsigned before = *Word(kind);
+    unsigned after = ctrl == 0 ? before & ~Bit(no) : ctrl == 1 ? before | Bit(no) : before ^ Bit(no);
+    if (after != before) FlagOp(f, who && *who ? who : "hook");   // no log line for a no-op (hooks set flags every frame)
+}
+void Lp1MissionLog(const char* fmt, ...) {
+    char b[480];
+    va_list a;
+    va_start(a, fmt);
+    _vsnprintf_s(b, _TRUNCATE, fmt, a);
+    va_end(a);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Event("%s", b);
+}
+void Lp1MissionWake(int group, const char* who) { std::lock_guard<std::recursive_mutex> l(g_lock); if (g_loaded) Spawn(group, who && *who ? who : "hook"); }
+void Lp1MissionDelete(int group, int ctrl, const char* who) { std::lock_guard<std::recursive_mutex> l(g_lock); if (g_loaded) Despawn(group, ctrl ? ctrl : 1, who && *who ? who : "hook"); }
+void Lp1MissionShowMessage(int kind, int no, const char* who) { std::lock_guard<std::recursive_mutex> l(g_lock); Show(kind, no, who && *who ? who : "hook"); }
+void Lp1MissionRequestClear(const char* who) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (g_flags.mission[7] & 1u) return;
+    g_flags.mission[7] |= 1u;
+    Event("%s: mission [7] bit 0x1 (requestMissionClear)", who && *who ? who : "hook");
+}
+std::string Lp1MissionStage() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded ? g_st.name : std::string(); }
+int Lp1MissionNumber() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded ? g_st.mission : -1; }
+void* Lp1MissionPlayer() { return Me(); }

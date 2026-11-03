@@ -43,3 +43,29 @@ void Lp1MissionClosePanel();
 bool Lp1MissionSayNow(int kind, int no, std::string* why);  // show a radio message (test)
 bool Lp1MissionKillGroupNow(int group, bool hard, std::string* what, std::string* why);  // -1 = the bosses' groups (test)
 int Lp1MissionBosses(void** units, const char** names, int max);  // Vista 2026-11-02: live LP1 bosses (HUD boss bar)
+
+// ---- extension API (lead, 2026-11-02, Missions 0/1 job): per-stage hooks, the real-time event interpreter, LP1 doors,
+// the squad, bosses. Each feature lives in its own file under src\lp1\ and registers a hook from its install function
+// (called from Lp1MissionInstall). Hooks run on the game thread inside Lp1MissionFrame with the mission lock held (it is
+// recursive, so the calls below are fine from a hook, a door job or the game thread; never from another thread).
+struct Lp1StageHook {
+    const char* name;                                        // for the log ("s223 tutorial", "events", "doors" ...)
+    const char* stage;                                       // "s223" = only that stage; nullptr = every LP1 stage
+    void (*onLoad)(const char* stage);                       // stage data loaded (flags already reset / carried / restored)
+    void (*onFrame)(const char* stage, double now, float dt);// every mission frame after the zone checks (not while
+                                                             // dead, jumping, teleporting or with the clear panel up)
+    bool (*onEvent)(int eventNo, const char* who);           // zone SUCCESS 0x8 (EVENT NO = kind << 8 | no): true = ran
+    void (*onUnload)(const char* stage);                     // the stage is going away (another stage / scene loaded)
+};
+void Lp1MissionAddHook(const Lp1StageHook* hook);            // static storage; call once from an install function
+unsigned Lp1MissionWord(int kind);                           // flag word: KIND 0..7 global, 8..23 mission [0..15], others
+bool Lp1MissionTest(int kind, int no);                       // bit 0x80000000 >> no
+void Lp1MissionFlag(int kind, int no, int ctrl, const char* who);   // ctrl 0 clear / 1 set / 2 toggle (logged)
+void Lp1MissionLog(const char* fmt, ...);                    // the mission event log (LPC.log + door status "events")
+void Lp1MissionWake(int group, const char* who);             // AreaSet CTRL 0 (once; LP1 flag gates are the caller's job)
+void Lp1MissionDelete(int group, int ctrl, const char* who); // AreaSet CTRL 1 kill / 2 kill + re-arm
+void Lp1MissionShowMessage(int kind, int no, const char* who);   // a radio line from the stage's converted messages
+void Lp1MissionRequestClear(const char* who);                // mission [7] bit 0x1 (requestMissionClear / flow advance)
+std::string Lp1MissionStage();                               // "s223" while a stage's mission data is loaded, else ""
+int Lp1MissionNumber();                                      // LP1 mission number of the loaded stage (-1 = none)
+void* Lp1MissionPlayer();                                    // the unit the camera follows (your character), or nullptr
