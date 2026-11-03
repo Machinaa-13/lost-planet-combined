@@ -24,6 +24,8 @@
 // hook notes each draw), so cutscenes, events, pause and result screens hide it exactly like LP2's HUD.
 // LP2's movies stay running (input, state machines); we only skip their draw ([UI] HudKeep lists the ones kept).
 #include "ui_internal.h"
+#include "ui_keys.h"     // Keys 2026-11-02: key icon frame names (KeyFor)
+#include "ui_setpages.h" // Keys 2026-11-02: HudReloadSettings
 #include "../rebuild/rebuild.h"
 #include "../feel/feel.h"
 #include "../lp1/mission.h"  // Lp1MissionBosses (LP1 boss bars)
@@ -64,12 +66,13 @@ struct HudSettings {
 } S;
 
 enum Movie { MLife, MWeapon, MTarget, MScope, MScope2, MRader, MOther, MCampaign, MOnline, MArea3_1, MTrainScope,
-             MTrainRader, MGoal, MCount };
+             MTrainRader, MGoal, MRaderTex, MCount };
 const char* kMovieName[MCount] = {"life", "weapon", "target", "scope", "scope2", "radar", "other", "campaign",
-                                  "online", "area3_1", "trainscope", "trainradar", "goal"};
-const int kMovieOff[MCount] = {0x38, 0x3C, 0x40, 0x44, 0x48, 0x4C, 0x50, 0x54, 0x58, 0x5C, 0x60, 0x64, 0x68};
+                                  "online", "area3_1", "trainscope", "trainradar", "goal", "radartex"};
+const int kMovieOff[MCount] = {0x38, 0x3C, 0x40, 0x44, 0x48, 0x4C, 0x50, 0x54, 0x58, 0x5C, 0x60, 0x64, 0x68, 0x70};
 // replaced by us in v1: life, weapon, target (reticle), campaign (co-op panel + boss / ship gauges)
-const unsigned kReplaced = (1u << MLife) | (1u << MWeapon) | (1u << MTarget) | (1u << MCampaign) | (1u << MRader);
+// +0x70 mpRaderTexture: the radar's area-map layer (it fades in after a data-post capture: "the old UI map")
+const unsigned kReplaced = (1u << MLife) | (1u << MWeapon) | (1u << MTarget) | (1u << MCampaign) | (1u << MRader) | (1u << MRaderTex);
 
 // ---------------------------------------------------------------- game side: hooks
 std::atomic<BYTE*> g_cockpit;
@@ -545,6 +548,9 @@ struct Memory {  // what the last frames showed (for change detection and the he
     Fade vit, eng, wpn, ret, party;
     float swapT = 99.f;
     ULONGLONG handChange = 0;  // when the gun in the main spot last changed
+    ULONGLONG equipChange = 0; // when the current equipment (left slot 1) changed or equipment was drawn / put away
+    BYTE* equip = nullptr;
+    bool equipInHandSeen = false;
     bool equipInHand = false;
 } M;
 
@@ -617,10 +623,12 @@ void DrawWeapons(const State& s, float dt) {
     bool equipInHand = IsEquipment(s.right[0]) || s.aim == 5;
     const Slot* gunP = nullptr;
     const Slot* stowP = nullptr;
+    // the gun in the main spot: the hand weapon, or with equipment drawn the last gun you held (never the stowed one:
+    // that swap made the panel's gun change and LP2's "Equipped / T-ENG Supplier" notice got learned as its name)
     if (!equipInHand) { gunP = &s.right[0]; if (s.right[1].has && !IsEquipment(s.right[1])) stowP = &s.right[1]; }
-    else if (s.right[1].has && !IsEquipment(s.right[1])) gunP = &s.right[1];
     if (gunP && gunP->has) lastGun = *gunP;
     const Slot& h = gunP && gunP->has ? *gunP : lastGun;
+    if (equipInHand && s.right[1].has && !IsEquipment(s.right[1]) && s.right[1].unit != lastGun.unit) stowP = &s.right[1];
     if (h.count != M.handCount || h.icon != M.handIcon || h.unit != M.hand) {
         if (h.unit != M.hand) { M.swapT = 0.f; M.handChange = Now(); }
         M.wpn.Poke();
@@ -634,7 +642,10 @@ void DrawWeapons(const State& s, float dt) {
     // LP2's dropped notice: a real weapon change ("Equipped / Rifle") lights the panel and teaches us the gun's name;
     // anything else (data post, respawn ...) is shown as a short line by DrawToast, never as a weapon name
     ULONGLONG nt = g_noticeTick;
-    bool equipNotice = nt && M.handChange && (M.handChange > nt ? M.handChange - nt : nt - M.handChange) < 1500;
+    if (s.left[0].unit != M.equip || equipInHand != M.equipInHandSeen) { M.equipChange = Now(); M.equip = s.left[0].unit; M.equipInHandSeen = equipInHand; }
+    auto closeTo = [&](ULONGLONG t) { return t && nt && (t > nt ? t - nt : nt - t) < 1500; };
+    // a weapon notice = the real hand gun changed around it and no equipment switch / draw happened around it
+    bool equipNotice = closeTo(M.handChange) && !closeTo(M.equipChange) && !equipInHand && gunP == &s.right[0];
     if (equipNotice && Now() - nt < 300) { M.wpn.Poke(); M.swapT = 0.f; }
     if (g_noticeName[0] && equipNotice && h.unit && !IsEquipment(h)) {
         LearnName(h.unit);
@@ -734,14 +745,26 @@ void DrawWeapons(const State& s, float dt) {
     // "ENERGY SUPPLIER", Chris's name; icon 0x2C / weapon model 0x0A), ... Every item you hold, the current one
     // highlighted, stacked upwards left of the ammo count.
     float ey = by - FontSize(Font::Small);
-    for (int i = 0; i < 3; i++) {
-        const Slot& g = s.left[i];
-        if (!g.has) continue;
+    Slot list[4];
+    int nl = 0;
+    bool handListed = false;
+    for (int i = 0; i < 3; i++) {  // equipment only (a gun never shows in this list)
+        if (!s.left[i].has || !IsEquipment(s.left[i])) continue;
+        list[nl++] = s.left[i];
+        if (equipInHand && s.left[i].unit == s.right[0].unit) handListed = true;
+    }
+    if (equipInHand && !handListed && s.right[0].unit && IsEquipment(s.right[0])) {  // drawn item not in a slot: on top
+        for (int k = nl; k > 0; k--) list[k] = list[k - 1];
+        list[0] = s.right[0];
+        nl++;
+    }
+    for (int i = 0; i < nl; i++) {
+        const Slot& g = list[i];
         bool supplier = g.icon == 0x2C || (g.unit && g.unit[0x1E] == 0x0A);
         const char* nm = supplier ? "ENERGY SUPPLIER" : g.unit && strcmp(g.name, "WEAPON") ? g.name : "GRENADE";
         if (g.count > 0 || (!supplier && g.count == 0)) sprintf_s(line, "%s  x%d", nm, g.count);
         else sprintf_s(line, "%s", nm);
-        bool cur = equipInHand ? (g.unit && g.unit == s.right[0].unit) || (s.aim == 5 && g.icon == 0x2C) : i == 0;
+        bool cur = equipInHand ? (g.unit && g.unit == s.right[0].unit) || (s.aim == 5 && g.icon == 0x2C) : g.unit == s.left[0].unit;
         ImU32 c = !supplier && g.count == 0 ? kRed : cur ? col::OrangeText : col::IceDim;
         HText(Font::Small, ImVec2(rx - Px(230), ey), Alpha(c, a * (cur ? 1.f : 0.9f)), line, Px(1.f), 1.f);
         if (cur) F.dl->AddRectFilled(ImVec2(rx - Px(226), ey + Px(3)), ImVec2(rx - Px(223), ey + FontSize(Font::Small) - Px(2)), Alpha(col::Orange, a));
@@ -1019,25 +1042,11 @@ std::string KeyFor(const std::string& tag, bool* isPad) {
         for (auto& p : pad) if (tag == p.t) return p.b;
         return "";
     }
-    if (frame >= 67 && frame <= 92) return std::string(1, (char)('A' + frame - 67));
-    if (frame >= 57 && frame <= 66) return std::string(1, (char)('0' + frame - 57));
-    // LP2's keyboard icon sheet follows the Windows virtual-key order: ... Ctrl 41 (Chris: the Harmonizer key),
-    // Alt, Pause, Caps, Esc, Space 46 (jump), PgUp, PgDn, End, Home, the arrows 51..54 (LP2's own PD_LL/LU/LR/LD),
-    // Ins, Del, the digits 57..66, the letters 67..92 (W/A/S/D, R, Q, F agree with the defaults), mouse 132..136
-    static const char* kVk[] = {"CTRL", "ALT", "PAUSE", "CAPS", "ESC", "SPACE", "PG UP", "PG DN", "END", "HOME",
-                                "LEFT", "UP", "RIGHT", "DOWN", "INS", "DEL"};
-    if (frame >= 41 && frame <= 56) return kVk[frame - 41];
-    switch (frame) {
-        case 132: return "LMB";
-        case 133: return "RMB";
-        case 134: return "MMB";
-        case 135: return "WHEEL UP";
-        case 136: return "WHEEL DN";
-        // frames 36..40 (before Ctrl: Backspace / Tab / Enter / Shift in some order) and 93..131, 137..141 are not
-        // pinned down yet: "?" rather than a guess (notes\hud.md "Open")
-        default: break;
-    }
-    return "";
+    // Keys 2026-11-02: LP2's keyboard icon frame = 36 + the key's index in LP2's VK table 0x01372D78 (Backspace, Tab,
+    // Enter, L/R Shift, L/R Ctrl, L/R Alt, Esc, Space, PgUp .. Del, 0-9, A-Z, numpad, F1-F12, OEM keys), mouse
+    // 132..136 = left, right, middle, wheel up, wheel down (0x00848110). It follows rebinds (LP2's 0x0085F200 redoes
+    // the icons), so the prompts show the player's own keys.
+    return KeysIconFrameName(frame);
 }
 
 struct PromptText { std::string label, key, tag; bool hold = false, pad = false; };
@@ -1349,6 +1358,34 @@ int ScanEnemies(const State& s, Pip* out, int max) {  // CHARACTER line 23: Akri
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return n;
 }
+// data posts (Atrium's Tab map: sGameManager +0x52A0 mpDatapost[16], +0x52E0 count; uOm7100 +0x207C capture level
+// now, +0x2084 level it's heading to, +0x20AC owning group: -1 neutral, 1 = the players' side in campaign)
+struct Post { float yaw, dist; int group; float now, dest; };
+bool GameModeCampaign() {  // sGameManager +0x256 mGameMode: 0 = campaign
+    __try { BYTE* gm = *(BYTE**)0x018520C0; return !gm || gm[0x256] == 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return true; }
+}
+int ReadPosts(const State& s, Post* out, int max) {
+    int n = 0;
+    __try {
+        BYTE* gm = *(BYTE**)0x018520C0;
+        if (!gm) return 0;
+        int cnt = *(int*)(gm + 0x52E0);
+        for (int i = 0; i < cnt && i < 16 && n < max; i++) {
+            BYTE* u = ((BYTE**)(gm + 0x52A0))[i];
+            if (!u || u[0x1F] != 6) continue;  // a data post object (category 06; its unit kind bits are 0, not 1/2)
+            float* q = (float*)(u + 0xD0);
+            float dx = q[0] - s.pos[0], dz = q[2] - s.pos[2];
+            out[n].yaw = atan2f(dx, dz);
+            out[n].dist = sqrtf(dx * dx + dz * dz) / 100.f;
+            out[n].group = *(int*)(u + 0x20AC);
+            out[n].now = (float)*(int*)(u + 0x207C);
+            out[n].dest = (float)*(int*)(u + 0x2084);
+            n++;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return n;
+}
+
 float DrawCompass(const State& s) {
     float camYaw;
     if (!CamYaw(&camYaw)) return 0.f;
@@ -1399,6 +1436,39 @@ float DrawCompass(const State& s) {
             char d[16];
             sprintf_s(d, "%.0f", p[i].dist);
             HText(Font::Small, ImVec2(x, y + Px(32)), col::Ice, d, 0, 0.5f);
+        }
+    }
+    // data posts: a square (grey neutral, blue ours, red enemy-held), its distance, a ring while it is being taken
+    Post posts[16];
+    int npo = ReadPosts(s, posts, 16);
+    bool campaign = GameModeCampaign();
+    for (int i = 0; i < npo; i++) {
+        float r = rel(posts[i].yaw);
+        bool pinned = fabsf(r) > span;
+        if (pinned) r = r > 0 ? span : -span;
+        float x = floorf(xOf(r)), sz = Px(5), yy = y + Px(26);
+        // campaign: any owner is the squad (1-01 uses group 0, 1-08 group 1); versus: group 1 = ours (open: real team)
+        bool ours = posts[i].group >= 0 && (campaign || posts[i].group == 1);
+        ImU32 c = posts[i].group < 0 ? col::Ice : ours ? IM_COL32(74, 168, 255, 255) : kRed;
+        F.dl->AddRectFilled(ImVec2(x - sz - 1, yy - sz - 1), ImVec2(x + sz + 1, yy + sz + 1), Alpha(kShadow, 0.8f));
+        F.dl->AddRect(ImVec2(x - sz, yy - sz), ImVec2(x + sz, yy + sz), Alpha(c, pinned ? 0.6f : 1.f), 0, 0, fmaxf(1.f, Px(2)));
+        if (posts[i].group >= 0) F.dl->AddRectFilled(ImVec2(x - sz + Px(2), yy - sz + Px(2)), ImVec2(x + sz - Px(2), yy + sz - Px(2)), Alpha(c, 0.8f));
+        if (posts[i].dest > posts[i].now + 0.5f || (posts[i].now > 0.f && posts[i].now < posts[i].dest)) {  // being taken
+            float fr = posts[i].dest > 0.f ? posts[i].now / posts[i].dest : 0.f;
+            F.dl->PathArcTo(ImVec2(x, yy), sz + Px(4), -1.5707963f, -1.5707963f + 6.2831853f * fr, 20);
+            F.dl->PathStroke(col::Orange, 0, fmaxf(1.f, Px(2)));
+        }
+        if (posts[i].dist >= 10.f) {
+            char d[16];
+            sprintf_s(d, "%.0f", posts[i].dist);
+            float tw = TextWidth(Font::Small, d);
+            bool free = true;
+            for (int k = 0; k < i; k++) {  // skip a label that would overlap an earlier post's
+                float r2 = rel(posts[k].yaw);
+                if (fabsf(r2) > span) r2 = r2 > 0 ? span : -span;
+                if (posts[k].dist >= 10.f && fabsf(floorf(xOf(r2)) - x) < tw + Px(6)) { free = false; break; }
+            }
+            if (free) HText(Font::Small, ImVec2(x, yy + sz + Px(3)), Alpha(col::Ice, pinned ? 0.6f : 1.f), d, 0, 0.5f);
         }
     }
     Pip en[48];
@@ -1563,10 +1633,9 @@ void DrawDamageNumbers() {
 }  // namespace
 
 // ---------------------------------------------------------------- entry points
-void HudInstall() {
-    S.on = IniInt(L"UI", L"NewHud", 1) != 0;
-    S.debug = IniInt(L"UI", L"HudDebug", 0) != 0;
-    if (IniStr(L"UI", L"NewHud", "").empty()) IniWrite(L"UI", L"NewHud", "1");  // make the switch visible in LPC.ini
+// Keys 2026-11-02: the [UI] Hud* options, also re-read live by the settings pages (HUD page); NewHud / HudDebug
+// stay start-up switches (HudInstall)
+void HudReloadSettings() {
     S.scale = (float)atof(IniStr(L"UI", L"HudScale", "1.0").c_str());
     if (S.scale < 0.5f || S.scale > 2.5f) S.scale = 1.f;
     S.edge = !_stricmp(IniStr(L"UI", L"HudLayout", "Center").c_str(), "Edge");
@@ -1578,7 +1647,7 @@ void HudInstall() {
     S.damage = IniInt(L"UI", L"HudDamage", 1) != 0;
     S.vignette = IniInt(L"UI", L"HudVignette", 1) != 0;
     S.colorBlind = IniInt(L"UI", L"HudColorBlind", 0) != 0;
-    S.dmgNums = IniInt(L"UI", L"DamageNumbers", 1) != 0;  // the life hook is installed by dev\cheats.cpp
+    S.dmgNums = IniInt(L"UI", L"DamageNumbers", 0) != 0;  // the life hook is installed by dev\cheats.cpp
     S.idle = IniInt(L"UI", L"HudIdlePercent", 60) / 100.f;
     S.opacity = (float)atof(IniStr(L"UI", L"HudOpacity", "0.95").c_str());
     if (S.opacity < 0.5f || S.opacity > 1.f) S.opacity = S.opacity < 0.5f ? 0.5f : 1.f;
@@ -1599,12 +1668,21 @@ void HudInstall() {
         }
     }
     if (S.reticle >= 3) S.keep |= 1u << MTarget;  // no reticle of ours: keep LP2's
+    if (S.keep & (1u << MRader)) S.keep |= 1u << MRaderTex;  // LP2's radar kept: with its map layer
     S.dropNotices = IniInt(L"UI", L"HudNotices", 0) == 0;
     S.subs = IniInt(L"UI", L"HudSubtitles", 1) != 0;
     S.subSize = (float)atof(IniStr(L"UI", L"HudSubtitleSize", "1.0").c_str());
     if (S.subSize < 0.6f || S.subSize > 2.f) S.subSize = 1.f;
-    S.hide = "," + IniStr(L"UI", L"HudHide", S.subs ? "uIdCall,uIdCinesco" : "") + ",";
-    for (size_t p; (p = S.hide.find(' ')) != std::string::npos;) S.hide.erase(p, 1);
+    std::string hide = "," + IniStr(L"UI", L"HudHide", S.subs ? "uIdCall,uIdCinesco" : "") + ",";
+    for (size_t p; (p = hide.find(' ')) != std::string::npos;) hide.erase(p, 1);
+    if (hide != S.hide) S.hide = hide;
+}
+
+void HudInstall() {
+    S.on = IniInt(L"UI", L"NewHud", 0) != 0;
+    S.debug = IniInt(L"UI", L"HudDebug", 0) != 0;
+    if (IniStr(L"UI", L"NewHud", "").empty()) IniWrite(L"UI", L"NewHud", "0");  // make the switch visible in LPC.ini
+    HudReloadSettings();
     Log("ui: new HUD %s ([UI] NewHud), scale %.2f, %s, reticle %d, keep LP2 movies 0x%X%s", S.on ? "on" : "off", S.scale,
         S.edge ? "edge" : "center", S.reticle, S.keep, S.debug ? ", tap log on" : "");
     if (!S.on && !S.debug) return;
@@ -1695,7 +1773,11 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
                 int got = fscanf_s(fp, "%x %f %d", &addr, &dmg, &kill);
                 fclose(fp);
                 DeleteFileW(p.c_str());
-                if (got >= 2 && addr && dmg < 0) g_testBoss = (BYTE*)(uintptr_t)addr;  // "<unit> -1": show it as the boss
+                if (got >= 2 && addr == 0xFFFFFFFF) {  // "ffffffff <n>": a fake LP2 notice "Equipped / TEST <n>"
+                    sprintf_s(g_noticeName, "TEST %d", (int)dmg);
+                    sprintf_s(g_noticeText, "Equipped TEST %d", (int)dmg);
+                    g_noticeTick = Now();
+                } else if (got >= 2 && addr && dmg < 0) g_testBoss = (BYTE*)(uintptr_t)addr;  // "<unit> -1": show it as the boss
                 else if (got >= 2 && addr) HudLifeChanged((BYTE*)(uintptr_t)addr, 1000.f, kill ? 0.f : 1000.f - dmg);
             }
         }
