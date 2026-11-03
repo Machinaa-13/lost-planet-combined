@@ -133,7 +133,67 @@ def decode_grey(lp2_tex):
     return w, h, out
 
 
-def bake_lightmap(lp2_tex, scale, om=None, om_blend=0.9):
+POINT_LIGHT_FALLOFF = 2.0   # (1 - (d - start) / (end - start)) ** this; LP1's own curve isn't traced (1.0 washed s111 out)
+
+
+def point_light_adds(lm_size, tris, lights, dilate=2):
+    """Horizon (2026-11-02, s111's hive core): LP1's point lights as a lightmap add. LP1's XfMaterialStandard adds
+    the dynamic lights to the lightmap term (lp1-look.md §1: light = LM... + dynamicLights * AO); LP2's lightmapped
+    scenery shader takes no point lights (an in-game test with every mGroup changed nothing), so they are baked.
+    tris = [((P0, P1, P2), (N0, N1, N2), (uv0, uv1, uv2))] in lightmap uv; lights = [(pos, colour rgb, start, end)];
+    per texel: sum colour * max(0, N.L) * linear falloff start..end. Returns {texel index: [r, g, b]} for the top mip
+    (dilated by `dilate` texels so bilinear filtering doesn't pull unlit texels in at triangle edges)."""
+    w, h = lm_size
+    add = {}
+    for P, N, UV in tris:
+        lo = [min(p[i] for p in P) for i in range(3)]
+        hi = [max(p[i] for p in P) for i in range(3)]
+        near = [L for L in lights if all(lo[i] - L[3] <= L[0][i] <= hi[i] + L[3] for i in range(3))]
+        if not near:
+            continue
+        xs = [uv[0] * w - 0.5 for uv in UV]
+        ys = [uv[1] * h - 0.5 for uv in UV]
+        x0, x1 = max(0, int(min(xs))), min(w - 1, int(max(xs)) + 1)
+        y0, y1 = max(0, int(min(ys))), min(h - 1, int(max(ys)) + 1)
+        den = (ys[1] - ys[2]) * (xs[0] - xs[2]) + (xs[2] - xs[1]) * (ys[0] - ys[2])
+        if abs(den) < 1e-9 or (x1 - x0 + 1) * (y1 - y0 + 1) > 4000000:
+            continue
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                b0 = ((ys[1] - ys[2]) * (x - xs[2]) + (xs[2] - xs[1]) * (y - ys[2])) / den
+                b1 = ((ys[2] - ys[0]) * (x - xs[2]) + (xs[0] - xs[2]) * (y - ys[2])) / den
+                b2 = 1.0 - b0 - b1
+                if b0 < -0.02 or b1 < -0.02 or b2 < -0.02:
+                    continue
+                p = [b0 * P[0][i] + b1 * P[1][i] + b2 * P[2][i] for i in range(3)]
+                n = [b0 * N[0][i] + b1 * N[1][i] + b2 * N[2][i] for i in range(3)]
+                nl = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) ** 0.5 or 1.0
+                acc = [0.0, 0.0, 0.0]
+                for lp, col, st, en in near:
+                    dv = [lp[i] - p[i] for i in range(3)]
+                    d = (dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]) ** 0.5
+                    if d >= en or d < 1e-3:
+                        continue
+                    att = 1.0 if d <= st else ((en - d) / (en - st)) ** POINT_LIGHT_FALLOFF
+                    ndl = (n[0] * dv[0] + n[1] * dv[1] + n[2] * dv[2]) / (nl * d)
+                    if ndl > 0:
+                        for i in range(3):
+                            acc[i] += col[i] * ndl * att
+                if acc[0] or acc[1] or acc[2]:
+                    add[y * w + x] = acc
+    for _ in range(dilate):
+        grow = {}
+        for k, v in add.items():
+            x, y = k % w, k // w
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                xx, yy = x + dx, y + dy
+                if 0 <= xx < w and 0 <= yy < h and (yy * w + xx) not in add and (yy * w + xx) not in grow:
+                    grow[yy * w + xx] = v
+        add.update(grow)
+    return add
+
+
+def bake_lightmap(lp2_tex, scale, om=None, om_blend=0.9, add=None):
     """Converted LP1 lightmap (LP2 TEX, format 32 = BC3) -> LP2 DXT1 lightmap (format 19) with rgb * a * scale baked.
     Job 06: some LP1 lightmaps are DXT1 (s106: LP2 format 19/25, no alpha); those get rgb * scale.
     om = (w, h, grey) of the paired LP1 _OM occlusion map (material slot 8): LP1's XfMaterialStandard multiplies the
@@ -157,12 +217,20 @@ def bake_lightmap(lp2_tex, scale, om=None, om_blend=0.9):
                    _dxt5_block(lp2_tex[o + 16 * k:o + 16 * k + 16]))
             for i, ((r, g, bb), al) in enumerate(blk):
                 f = al * scale / 255.0
+                x = min(mw - 1, (k % bwm) * 4 + i % 4)
+                y = min(mh - 1, (k // bwm) * 4 + i // 4)
+                occf = 1.0
                 if om:
                     ow, oh, og = om
-                    x = min(mw - 1, (k % bwm) * 4 + i % 4)
-                    y = min(mh - 1, (k // bwm) * 4 + i // 4)
                     occ = og[min(oh - 1, y * oh // mh) * ow + min(ow - 1, x * ow // mw)] / 255.0
-                    f *= 1.0 + om_blend * (occ - 1.0)
+                    occf = 1.0 + om_blend * (occ - 1.0)
+                f *= occf
+                if add:
+                    # Horizon: LP1 point lights (light units, 1.0 = white), sampled at the top-mip texel, times AO
+                    ad = add.get(min(h - 1, y << m) * w + min(w - 1, x << m))
+                    if ad:
+                        px.append(tuple(min(255, int(c * f + 255.0 * ad[j] * occf)) for j, c in enumerate((r, g, bb))))
+                        continue
                 px.append((min(255, int(r * f)), min(255, int(g * f)), min(255, int(bb * f))))
             lvl += _dxt1_encode(px)
         out_levels.append(bytes(lvl))
@@ -674,6 +742,72 @@ def lightmap_om_pairs(arc1):
     return _OM_PAIRS[key]
 
 
+BAKE_INFO = {}   # baked lightmap path -> how it was baked (Horizon: the point-light pass re-bakes with an add)
+
+
+def bake_point_lights(a, root, model_paths, man):
+    """Horizon (2026-11-02): add the stage's LP1 scenery point lights (env_mod.lp1_stage_lights: uPointLight objects of
+    the stage's obj scheduler at the start frame, groups with bit 2 = scenery) into every baked lightmap they reach
+    (point_light_adds). Re-bakes those lightmaps from their source with the add; the cache key gets '|pl:<hash>'."""
+    import env_mod, hashlib
+    pts = env_mod.lp1_stage_lights(a.stage, env_mod.lp1_env(a.stage)["frame"])["points"]
+    lights = [(tuple(p["mPos"][:3]), tuple(p["mColor"][:3]), float(p.get("mStart", (0.0,))[0]), float(p.get("mEnd", (0.0,))[0]))
+              for p in pts if int(p.get("mGroup", (2,))[0]) & 2]
+    lights = [L for L in lights if L[3] > L[2] >= 0 and max(L[1]) > 0]
+    man["point_lights_baked"] = dict(lights=len(lights), of=len(pts), lightmaps={})
+    if not lights:
+        return
+    tag = hashlib.md5((repr(lights) + repr(POINT_LIGHT_FALLOFF)).encode()).hexdigest()[:10]
+    cache_p = os.path.join(mtlib.WORK, "scratch", "lp1port-B", "bake_cache.json")
+    cache = json.load(open(cache_p)) if os.path.exists(cache_p) else {}
+    by_lm = {}
+    for mp in model_paths:
+        f = os.path.join(root, mp + ".mod")
+        if not os.path.exists(f):
+            continue
+        mdl = lp1_mod.Lp2Model(open(f, "rb").read())
+        for me in mdl.meshes:
+            if me["vfmt"] not in (lp1_mod.VF_LM, lp1_mod.VF_LM_AM):
+                continue
+            w = mdl.materials[(me["packed"] >> 12) & 0xFFF]
+            lm = mdl.textures[w[3 + lp1_mod.SLOT_LM] - 1] if w[3 + lp1_mod.SLOT_LM] else None
+            if lm not in BAKE_INFO:
+                continue
+            lmo = 24 if me["vfmt"] == lp1_mod.VF_LM else 28
+            idx = mdl.indices[me["istart"]:me["istart"] + me["icount"]]
+            V = {}
+            for k in set(idx):
+                o = me["voff"] + me["stride"] * k
+                P = struct.unpack_from("<3f", mdl.vb, o)
+                N = tuple((b - 127) / 127.0 for b in mdl.vb[o + 12:o + 15])
+                UV = struct.unpack_from("<2e", mdl.vb, o + lmo)
+                V[k] = (P, N, UV)
+            tris = by_lm.setdefault(lm, [])
+            for t in range(0, len(idx) - 2, 3):
+                A, B, C = V[idx[t]], V[idx[t + 1]], V[idx[t + 2]]
+                tris.append(((A[0], B[0], C[0]), (A[1], B[1], C[1]), (A[2], B[2], C[2])))
+    for lm, tris in sorted(by_lm.items()):
+        info = BAKE_INFO[lm]
+        src = open(info["src"], "rb").read()
+        b, c = struct.unpack_from("<II", src, 8)
+        size = ((b >> 17) & 0x1FFF, c & 0x1FFF)
+        key = info["key"] + "|pl:" + tag
+        if cache.get(info["dst"]) == key and os.path.exists(info["dst"]):
+            man["point_lights_baked"]["lightmaps"][lm] = "cached"
+            continue
+        if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
+            sys.exit("work\\STOP present: stopped before the point-light pass of %s (re-run to resume)" % lm)
+        add = point_light_adds(size, tris, lights)
+        if not add:
+            continue
+        om = decode_grey(open(info["omp"], "rb").read()) if info["omp"] else None
+        write(info["dst"], bake_lightmap(src, info["scale"], om, info["blend"], add=add))
+        cache[info["dst"]] = key
+        json.dump(cache, open(cache_p, "w"), indent=0)
+        man["point_lights_baked"]["lightmaps"][lm] = len(add)
+        print("point lights baked into", lm, len(add), "texels")
+
+
 def bake_all(arc1, root, textures, a, man):
     """Bake LP1's HDR lightmaps (rgb * alpha * range) into LP2-style DXT1 lightmaps; cached per file and settings.
     Job 06 (Lumen): with --om (default) the paired _OM occlusion is multiplied in before the clamp; with
@@ -696,7 +830,8 @@ def bake_all(arc1, root, textures, a, man):
             om = omp = None
         scale = lp1_tex_scale(lp1_tex[t]) * a.lm_gain * (0.5 if a.lm_headroom else 1.0)
         key = "%s|%s|%s|%.4f|%s" % (dst, om, blend, scale, os.path.getmtime(src))
-        if not (os.path.exists(dst) and cache.get(dst) == key):
+        cached = cache.get(dst) == key or (not a.no_point_lights and str(cache.get(dst, "")).startswith(key + "|pl:"))
+        if not (os.path.exists(dst) and cached):
             if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
                 sys.exit("work\\STOP present: stopped before baking %s (re-run to resume)" % t)
             print("baking", t, "scale %.3f" % scale, "OM %s blend %s" % (om.split("\\")[-1], blend) if om else "")
@@ -706,6 +841,7 @@ def bake_all(arc1, root, textures, a, man):
             json.dump(cache, open(cache_p, "w"), indent=0)
         if om:
             man.setdefault("om_baked", {})[t] = [om, blend]
+        BAKE_INFO[dst_rel] = dict(src=src, dst=dst, scale=scale, omp=omp, blend=blend or 0.0, key=key, lp1=t)
         baked[t] = dst_rel
         man["files"].append(dst_rel + ".tex")
     return baked
@@ -740,6 +876,8 @@ def main():
     ap.add_argument("--lm-headroom", action="store_true",
                     help="bake lightmaps at half scale and double the material's lightmap scale (needs LP2's +0x50 to "
                          "multiply the lightmap; off until an in-game A/B shows it)")
+    ap.add_argument("--no-point-lights", action="store_true",
+                    help="don't bake LP1's scenery point lights into the lightmaps (Horizon: LP2's scenery shader has none)")
     ap.add_argument("--no-backdrop", action="store_true",
                     help="leave out the fog-coloured backdrop sphere (Horizon: fills the voids past LP1's domes/edges)")
     ap.add_argument("--raw-hq-sky", action="store_true",
@@ -890,6 +1028,8 @@ def main():
         man["models"].append(dict(lp1=e.name, lp2=path, totals=rep["totals"], dropped=dict(rep["dropped"]),
                                   warnings=rep["warnings"], materials=rep["materials"], meshes=rep["meshes"]))
         print("model", path, rep["totals"], "| dropped", dict(rep["dropped"]), "| kinds", sorted(kinds))
+    if not a.no_point_lights and not a.raw_lightmaps:
+        bake_point_lights(a, root, [p for p in model_paths if p != sky_path], man)
     missing = [t for t in all_tex if not os.path.exists(os.path.join(root, t + ".tex"))]
     man["missing_textures"] = missing
 

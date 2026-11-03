@@ -16,4 +16,5 @@ bool ShotHideHud();
 std::string ShotListUnits();                                      // "line: Class count ..." per sPlanetUnit move line
 bool ShotHideClass(const char* cls, bool hide, std::string* why);  // game thread: skip vtable slot 9 (draw) of a class
 bool ShotClassHidden(const char* cls);
+bool ShotAutoHideClass(const char* cls, bool hide, std::string* why);  // Horizon: automatic hide (LP1 weather zones)
 // weather (blizzard / snowfall) = class uPlanetEffectVFRWeather (sPlanetUnit line 48): door field fx.weather

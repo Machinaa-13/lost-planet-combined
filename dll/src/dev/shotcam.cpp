@@ -72,7 +72,7 @@ std::string ShotListUnits() {
     return out;
 }
 
-struct Hidden { void** vtable; void* original; bool hidden; char name[64]; };
+struct Hidden { void** vtable; void* original; bool hidden; bool autoHidden; char name[64]; };  // autoHidden: Horizon (lp1_weather.cpp)
 static Hidden g_hidden[16];
 static int g_hiddenCount;
 
@@ -81,15 +81,15 @@ static void __fastcall hkClassDraw(void* self, void* edx, void* arg) {
     void** vt = *(void***)self;
     for (int i = 0; i < g_hiddenCount; i++)
         if (g_hidden[i].vtable == vt) {
-            if (!g_hidden[i].hidden) ((Draw_t)g_hidden[i].original)(self, edx, arg);
+            if (!g_hidden[i].hidden && !g_hidden[i].autoHidden) ((Draw_t)g_hidden[i].original)(self, edx, arg);
             return;
         }
 }
 
 // game thread (door job). Finds a live unit of that class to get its vtable; false + why if none
-bool ShotHideClass(const char* cls, bool hide, std::string* why) {
+static bool HideClass(const char* cls, bool hide, bool automatic, std::string* why) {
     for (int i = 0; i < g_hiddenCount; i++)
-        if (!_stricmp(g_hidden[i].name, cls)) { g_hidden[i].hidden = hide; return true; }
+        if (!_stricmp(g_hidden[i].name, cls)) { (automatic ? g_hidden[i].autoHidden : g_hidden[i].hidden) = hide; return true; }
     if (!hide) return true;
     if (g_hiddenCount >= 16) { *why = "too many classes"; return false; }
     void** vt = nullptr;
@@ -100,7 +100,8 @@ bool ShotHideClass(const char* cls, bool hide, std::string* why) {
     Hidden& h = g_hidden[g_hiddenCount];
     h.vtable = vt;
     h.original = vt[9];
-    h.hidden = true;
+    h.hidden = !automatic;
+    h.autoHidden = automatic;
     strncpy_s(h.name, cls, _TRUNCATE);
     DWORD old;
     if (!VirtualProtect(&vt[9], 4, PAGE_READWRITE, &old)) { *why = "VirtualProtect failed"; return false; }
@@ -110,6 +111,11 @@ bool ShotHideClass(const char* cls, bool hide, std::string* why) {
     Log("shot: draw of %s (vtable %p, slot 9 %p) now switchable", cls, vt, h.original);
     return true;
 }
+
+bool ShotHideClass(const char* cls, bool hide, std::string* why) { return HideClass(cls, hide, false, why); }
+// Horizon 2026-11-02: a second, independent hide flag for automatic switches (LP1 stage weather zones, lp1_weather.cpp);
+// the draw is skipped while either flag is set, so the door / photo mode switch (the user's) still wins
+bool ShotAutoHideClass(const char* cls, bool hide, std::string* why) { return HideClass(cls, hide, true, why); }
 
 bool ShotClassHidden(const char* cls) {
     for (int i = 0; i < g_hiddenCount; i++)
