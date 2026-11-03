@@ -97,7 +97,9 @@ bool UiVisible() {
     SetHideFlash(on || ig || tab || al);
     bool ew = EmoteWheelVisible();  // Tailor 2026-11-02: the emote wheel takes the mouse while it is up
     SetCapture(on || ig || ew || al);
-    SystemCursorHidden(on || ig || OverlayOpen());
+    // with the new menus nothing needs the Windows arrow over the game window: our menus draw their own cursor (Chris
+    // still saw it "in the back of the game" during gameplay, where LP2's sCursor re-shows it every frame)
+    SystemCursorHidden(true);
     return on || ig || tab || al || TabCardVisible() || EmoteEnabled() || IngameHintVisible() || MenuWantsFrame() || HudWantsFrame() || ReloadBarWanted();  // Snap: + active reload bar; Vista 2026-11-02: + the in-game HUD; Atrium: + hint cards
 }
 
