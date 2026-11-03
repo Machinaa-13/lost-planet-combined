@@ -326,6 +326,7 @@ std::mutex g_mx;
 Save g_m;                    // the screen's copy
 bool g_active, g_needNames, g_commit, g_dirty;
 int g_roomWant;              // 1 = switch to the customize room (game thread)
+bool g_fromTitle;            // opened from our title menu (menu music, the room); from the action report / a level the level's music and scene stay
 bool g_roomSession;          // we took the player into the room: bring them back to the title on close
 uint32_t g_shownCode[5] = {0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF};
 float g_turn;                // model angle (radians), game frames
@@ -688,7 +689,8 @@ void CustomOpen() {
     g_closeAfterSave = false;
     if (!g_names.ok) g_needNames = true;
     // live soldier: LP2's customize room under our panels ([UI] CustomRoom, default on)
-    g_roomWant = (InTitle() && IniInt(L"UI", L"CustomRoom", 1)) ? 1 : 0;
+    g_fromTitle = InTitle();
+    g_roomWant = (g_fromTitle && IniInt(L"UI", L"CustomRoom", 1)) ? 1 : 0;
     for (auto& c : g_shownCode) c = 0xFFFFFFFF;
     Log("custom: opened (soldier %u, look %u, credits %u)", s.character, s.preset[s.character], s.credits);
     InputReset();
@@ -704,10 +706,25 @@ void ui::CustomEmoteNames(std::string out[8]) {
     if (!g || !RawRead(g + oReact, r, 8)) return;
     for (int i = 0; i < 8; i++) out[i] = r[i] < 120 ? g_names.react[r[i]] : std::string("-");
 }
+bool CustomMenuUp() { return (g_active && g_fromTitle) || g_roomSession || g_roomWant; }
 bool CustomInRoom() { return g_active && !strcmp(CurrentScene(), "aCustomize"); }
 
 void CustomRoomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in) {
     unsigned nav = in.nav | (in.rclick ? NavBack : 0);
+    {  // the same frame as our title menu (ui_menu.cpp LeftShade / Logo / version), so the room reads as our menu
+        float center = H * 16.f / 9.f, band = W > center + 2.f ? (W - center) * 0.5f : 0.f;
+        float sw = band > 0.f ? band : W * 0.45f;
+        dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(sw, H), IM_COL32(6, 10, 15, 175), IM_COL32(6, 10, 15, 0),
+                                    IM_COL32(6, 10, 15, 0), IM_COL32(6, 10, 15, 175));
+        dl->AddRectFilledMultiColor(ImVec2(W - sw, 0), ImVec2(W, H), IM_COL32(6, 10, 15, 0), IM_COL32(6, 10, 15, 175),
+                                    IM_COL32(6, 10, 15, 175), IM_COL32(6, 10, 15, 0));
+        float lx = H * 0.09f, y = H * 0.075f, tr = FontSize(Font::Title) * 0.06f;
+        Text(dl, Font::Title, ImVec2(lx, y), col::Ice, "LOST PLANET", tr);
+        Text(dl, Font::Title, ImVec2(lx + TextWidth(Font::Title, "LOST PLANET ", tr), y), col::OrangeText, "COMBINED", tr);
+        AccentLine(dl, ImVec2(lx, y + FontSize(Font::Title) * 1.32f), H * 0.22f, 1.f);
+        const char* ver = "Lost Planet Combined " LPC_VERSION;
+        Text(dl, Font::Small, ImVec2(W - H * 0.07f - TextWidth(Font::Small, ver), H * 0.93f), Alpha(col::Muted, 0.8f), ver);
+    }
     CustomFrame(dl, W, H, dt, in, nav);
     if (in.showCursor) {  // our cursor (the system one is hidden while we capture)
         float s = H * 0.022f, x = in.mouseX, y = in.mouseY;
@@ -1054,7 +1071,7 @@ bool CustomDoorSet(const char* w, double v) {
     if (!strcmp(w, "emote")) return ui::EmoteDoorPlay((int)v);
     if (!strcmp(w, "wheel")) return ui::EmoteDoorWheel(v != 0);  // gameplay: play emote slot 0..7 (the wheel's action)
     if (!strcmp(w, "open")) {
-        if (v != 0) { if (!InTitle()) return false; CustomOpen(); return g_active; }
+        if (v != 0) { CustomOpen(); return g_active; }  // title: our menu + the room; elsewhere (action report test) drawn by its host
         std::lock_guard<std::mutex> lk(g_mx);
         g_active = false;
         return true;

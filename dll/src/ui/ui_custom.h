@@ -17,6 +17,8 @@ namespace ui { struct InputFrame; }
 
 void CustomOpen();             // main menu: open the screen (reads the save fields)
 bool CustomActive();           // the screen is up (MenuFrame draws it instead of the main menu)
+void SideArtInstall();         // ui_report.cpp: hide LP2's 32:9 side art under our panels (UiInstall calls it)
+bool CustomMenuUp();           // the screen is up or its room scene is coming / going (menu music, side art)
 bool CustomInRoom();           // ... and LP2's customize room (live soldier) is the scene: ui_main.cpp draws us there
 void CustomRoomFrame(ImDrawList* dl, float W, float H, float dt, const ui::InputFrame& in);
 void CustomFrame(ImDrawList* dl, float W, float H, float dt, const ui::InputFrame& in, unsigned nav);

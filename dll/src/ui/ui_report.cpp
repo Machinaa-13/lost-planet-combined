@@ -116,7 +116,7 @@ void Open(bool lp1) {
 using SideDraw_t = void(__fastcall*)(void*, void*, int);
 SideDraw_t oSideDraw;
 void __fastcall hkSideDraw(void* self, void* edx, int vp) {
-    if (g_up || IngameVisible() || IngameAlertVisible()) return;
+    if (g_up || IngameVisible() || IngameAlertVisible() || CustomMenuUp()) return;  // Tailor 2026-11-02: + the loadout room
     oSideDraw(self, edx, vp);
 }
 
@@ -136,11 +136,20 @@ void __fastcall hkResultUpd(u8* self, void* edx) {
     oResultUpd(self, edx);
 }
 
+// Tailor 2026-11-02: one install for every user of the side-art skip (the report, and the loadout room, which runs
+// without [UI] NewPause too)
+void SideArtInstall() {
+    static bool done;
+    if (done) return;
+    done = true;
+    HookCode((void*)0x00F3F650, (void*)hkSideDraw, (void**)&oSideDraw, "uIdSurroundSideBack draw 0x00F3F650 (side art off under our panels)");
+}
+
 void ReportInstall() {  // [UI] ActionReport (default 1): 0 = LP2's own results flow untouched
     g_on = IniInt(L"UI", L"ActionReport", 1) != 0;
     if (g_on) g_holdOk = HookCode((void*)0x0089FF30, (void*)hkResultUpd, (void**)&oResultUpd, "aCampaignResult::vfunc_07 0x0089FF30 (report hold)");
     if (g_on && !g_holdOk) Log("report: the hold hook failed: LP2's results flow will move on by itself (as before)");
-    if (g_on) HookCode((void*)0x00F3F650, (void*)hkSideDraw, (void**)&oSideDraw, "uIdSurroundSideBack draw 0x00F3F650 (side art off under our panels)");
+    if (g_on) SideArtInstall();
     Log("report: action report %s ([UI] ActionReport)", g_on ? "on" : "off (LP2's results screens)");
 }
 bool ReportVisible() { return g_on && g_enabled && g_up; }

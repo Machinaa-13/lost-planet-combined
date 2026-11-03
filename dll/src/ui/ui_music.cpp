@@ -20,6 +20,7 @@
 // gives LP2's own menu music back for the session.
 // Entry points: UiInstall -> MusicInstall (ui_main.cpp), MusicGameThread (dev\warp.cpp hkAreaMove).
 #include "ui_internal.h"
+#include "ui_custom.h"  // Tailor 2026-11-02: the loadout screen (and its room scene) is part of the menu
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -374,7 +375,7 @@ static void Tick() {
         if (now >= g_fading[i].until) { mtRelease(g_fading[i].res); g_fading.erase(g_fading.begin() + i); }
         else i++;
     bool starting = StartStatus(nullptr) == StartState::Running;
-    bool menu = InTitle() && !starting;
+    bool menu = (InTitle() || CustomMenuUp()) && !starting;  // Tailor 2026-11-02: + our loadout screen / LP2's customize room
     static double lastRead, lastCheck;
     static bool wasMenu;
     if (menu && (!wasMenu || now - lastRead > 2.0)) { ReadSettings(false); lastRead = now; }

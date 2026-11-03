@@ -206,7 +206,7 @@ const Field kFields[] = {
     {"ui.deaths", nullptr, 0, T::Fn, 0, 0, false, "ui", "your deaths this chapter (our counter)", GetUiDeaths, NoSet},
     {"ui.partnerKills", nullptr, 0, T::Fn, 0, 0, false, "ui", "AI partners' kills this chapter (our counter)", GetUiPartnerKills, NoSet},
     // Tailor 2026-11-02: loadout & customization (writes need the screen open: custom.open 1 at the title)
-    {"custom.open", nullptr, 0, T::Fn, 0, 1, true, "custom", "our loadout screen open (title only); 0 closes without saving", GetCu_open, SetCu_open},
+    {"custom.open", nullptr, 0, T::Fn, 0, 1, true, "custom", "our loadout screen open (title: menu + room; over the action report: as CHANGE LOADOUT); 0 closes without saving", GetCu_open, SetCu_open},
     {"custom.tab", nullptr, 0, T::Fn, 0, 5, true, "custom", "tab: 0 parts 1 weapons 2 emotes 3 abilities 4 title 5 presets", GetCu_tab, SetCu_tab},
     {"custom.row", nullptr, 0, T::Fn, 0, 9, true, "custom", "highlighted row of the tab", GetCu_row, SetCu_row},
     {"custom.pick", nullptr, 0, T::Fn, 0, 600, true, "custom", "pick choice n of the highlighted row (as a click; locked = refused)", GetCu_pick, SetCu_pick},

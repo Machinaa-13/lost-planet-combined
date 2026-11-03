@@ -27,6 +27,7 @@ void UiInstall() {
     GameInit();
     GameInstall();
     EmoteInit();  // Tailor 2026-11-02: emote wheel ([UI] EmoteWheel)
+    SideArtInstall();  // Tailor 2026-11-02: LP2's 32:9 side art off under the loadout room (also used by the report)
     HudInstall();  // Vista 2026-11-02: in-game HUD ([UI] NewHud)
     IngameInstall();  // Atrium 2026-11-02: in-game pause menu ([UI] NewPause)
     MusicInstall();   // Chorus 2026-11-02: menu music ([Audio] MenuMusic, ui_music.cpp)
