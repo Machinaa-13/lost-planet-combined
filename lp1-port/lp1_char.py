@@ -83,6 +83,23 @@ CORE = {0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7, 7: 8, 8: 9, 9: 10, 10: 11, 11:
         15: 16, 16: 17, 17: 18, 18: 19, 19: 20, 20: 21}
 PART_OF = {}   # LP2 id -> part, filled by part_of()
 PARTS = ("hd", "bd", "bk", "lg")
+# Grip 2026-11-02: attach joints. LP2's parts define the joints weapons hang on, and the body (pl00) takes them from
+# the parts: bd = 20 / 21 (right / left weapon point: hand weapon, grenade, anchor) and 101 (left forearm), bk = 100
+# (stowed weapon on the back, slot 7). A part without them leaves pl00's fallback (100: 37 cm behind the chest,
+# unrotated), so the stowed gun floated off the back. Every part now carries them with LP2's own bind (parent, local
+# matrix, mirror) from the story part it replaces; the hand points come from bd2600 (the standard hand; 2602's are
+# shifted ~9 cm for its own mesh, ours are LP1 hands on the standard skeleton). notes\lp1-characters.md "Weapons".
+ATTACH = {"bd": (20, 21, 101), "bk": (100,)}
+ATTACH_FROM = {"bd": "2600"}      # slot -> fixed LP2 part code; other slots: the code this character replaces
+# Grip 2026-11-02 (Chris: "the canister in the back is clipping against the weapon ... the gun can be adjusted up
+# more"): LP1 humans wear a T-ENG canister / pouches on the back of the belt (in their own mesh, up to ~12 cm above
+# the hips, up to 36 cm behind), right where LP2's 100 (y 0.5, z -15.4 from the upper-body root) hangs the stowed
+# gun. For our parts 100 keeps LP2's rotation (the diagonal carry) but moves up to HANG_Y cm above the hips, and its
+# depth puts the gun's centre line HANG_GAP cm behind the deepest point of the character's own back along the gun
+# (Chris: "the gun is not close to his back"; measured from the mesh, see hang_point()).
+HANG_Y = 30.0
+HANG_GAP = 3.5                    # the stowed gun's centre line to the back surface (about half an MG's thickness)
+HANG_AXIS = (0.891, -0.454)       # the gun's long axis in model x/y: LP2's 100 local z row (bk2600-2602, measured)
 MATCH_CM = 4.5   # an LP1 extra bone takes an LP2 extra bone's ID if their bind positions are this close
 
 # Characters (LP1 archive, model path) and where they go in LP2. See notes\lp1-characters.md.
@@ -260,6 +277,52 @@ def reference_skeleton():
     return ref
 
 
+def hang_point(skin, drop=()):
+    """Grip 2026-11-02: where an LP1 human's stowed weapon hangs (joint 100, model space = joint 8's frame at bind):
+    LP2's x (-5), HANG_Y above the hips; z = HANG_GAP behind the deepest back point along the gun's line (HANG_AXIS
+    through the mount, 40 cm each way; mesh vertices within 5 cm across / 4 cm up of the line, back side only)."""
+    pts = []
+    for mi, me in enumerate(skin.meshes):
+        if mi in drop or skin.is_shadow(me["material"]) or me["order"] >= 19:   # not fur shells (hm00 collar)
+            continue
+        for k in range(me["vstart"], me["vstart"] + me["vcount"]):
+            p = skin.vertex(k, me["pal"])["p"]
+            if p[2] < 0:
+                pts.append(p)
+    deepest = None
+    for t in range(-40, 42, 2):
+        x, y = -5.0 + HANG_AXIS[0] * t, HANG_Y + HANG_AXIS[1] * t
+        zs = [p[2] for p in pts if abs(p[0] - x) < 5 and abs(p[1] - y) < 4]
+        if zs and (deepest is None or min(zs) < deepest):
+            deepest = min(zs)
+    return HANG_Y, (deepest if deepest is not None else -12.0) - HANG_GAP
+
+
+def attach_ref(slot, code, hang=None):
+    """Grip 2026-11-02: reference skeleton for one part, with the attach joints of `slot` (ATTACH) exactly as LP2's
+    own story part <slot><code> has them (parent, local matrix, mirror); hang = (y, z) moves 100's translation
+    (LP1 backs, see HANG_Y). Returns (ref, attach ids)."""
+    ref = reference_skeleton()
+    ids = ATTACH.get(slot, ())
+    if not ids or not code:
+        return ref, ()
+    code = ATTACH_FROM.get(slot, code)
+    d = _arc_entry(_lp2_file("arcXmlTmpPC", "CustomParts", "%s%s.arc" % (slot, code)),
+                   B.join(["model", "hm", "hm" + code[:2], slot + code, slot + code]), T_MODEL2)
+    lb = Lp2Bones(d)
+    out = collections.OrderedDict((k, dict(v)) for k, v in ref.items())
+    for bid in ids:
+        i = lb.ids.index(bid)
+        par, mir = lb.info[i][1], lb.info[i][2]
+        out[bid].update(parent=None if par == 255 else lb.ids[par], local=list(lb.loc[i]),
+                        mirror=None if mir == 255 else lb.ids[mir])
+        if bid == 100 and hang and out[bid]["parent"] == 8:   # 8's bind frame = model space (identity at 0,0,0)
+            out[bid]["local"][13], out[bid]["local"][14] = hang
+    for bid, r in out.items():   # parents first (hmff order; the attach parents 8 / 15 / 18 / 19 come earlier)
+        r["world"] = r["local"] if r["parent"] is None else mat_mul(r["local"], out[r["parent"]]["world"])
+    return out, ids
+
+
 def part_of(lp2_id):
     ref = reference_skeleton()
     if lp2_id in PART_OF:
@@ -357,9 +420,11 @@ def overlay_meshes(skin):
     return out
 
 
-def convert(lp1_data, tex_prefix, skeleton="pl00", split=True, drop=None, keep_overlay=False, tangents=True):
+def convert(lp1_data, tex_prefix, skeleton="pl00", split=True, drop=None, keep_overlay=False, tangents=True,
+            code="2600"):
     """LP1 skinned MOD -> {part name: LP2 MOD bytes} (parts hd/bd/bk/lg when split, else {"full": ...}) and a
-    report. tex_prefix + LP1 texture base name = the texture path written into the model."""
+    report. tex_prefix + LP1 texture base name = the texture path written into the model. code = the LP2 story part
+    code the parts replace (their attach joints follow it; Grip 2026-11-02)."""
     ref = reference_skeleton()
     skin = Lp1Skin(lp1_data)
     allowed = PL00 if skeleton == "pl00" else set(ref)
@@ -396,20 +461,25 @@ def convert(lp1_data, tex_prefix, skeleton="pl00", split=True, drop=None, keep_o
             part = part_of(max(acc.items(), key=lambda x: x[1])[0]) if split else "full"
             tris[part].append((mi, t))
     names = PARTS if split else ("full",)
+    hang = hang_point(skin, drop) if split else None      # Grip 2026-11-02: stowed weapon above the belt canister
+    rep["hang_100"] = [round(x, 1) for x in hang] if hang else None
     out = {}
     for part in names:
-        out[part], prep = build_model(skin, ref, tris.get(part, []), vert, tex_prefix, tangents,
-                                      all_bones=(skeleton == "full"))
+        pref, extra = attach_ref(part, code, hang) if split else (ref, ())   # Grip 2026-11-02: LP2's attach joints
+        out[part], prep = build_model(skin, pref, tris.get(part, []), vert, tex_prefix, tangents,
+                                      all_bones=(skeleton == "full"), extra=extra)
         rep["parts"][part] = prep
     return out, rep
 
 
-def build_model(skin, ref, tris, vert, tex_prefix, tangents=True, all_bones=False):
+def build_model(skin, ref, tris, vert, tex_prefix, tangents=True, all_bones=False, extra=()):
     """One LP2 skinned MOD from a list of (LP1 mesh index, triangle). Parts carry the bones they use (+ ancestors),
-    like LP2's own parts; a whole model (all_bones) carries LP2's whole human skeleton (hmff's 40 + 101), so unit
-    code that looks a joint up by ID (fingers, weapon points, twist bones) always finds it."""
+    like LP2's own parts, plus `extra` (Grip 2026-11-02: the part's attach joints, see ATTACH); a whole model
+    (all_bones) carries LP2's whole human skeleton (hmff's 40 + 101), so unit code that looks a joint up by ID
+    (fingers, weapon points, twist bones) always finds it."""
     # bones: used IDs + ancestors (+ the root), in the reference order (parents first)
     used = set(ref) if all_bones else {0}
+    used |= set(extra)
     for mi, t in tris:
         for k in t:
             used |= {bid for bid, _ in vert(mi, k)["w"]}
@@ -948,7 +1018,8 @@ def build(names, out_root, dry=False):
         t0 = time.time()
         data = lp1_resource(c["arc"], c["model"], t_mod1)
         prefix = lpc_rel + name + B
-        parts, rep = convert(data, prefix, skeleton="pl00", split=True)
+        code = next((k for k, v in PART_SWAPS.items() if v == name), "2600")   # Grip 2026-11-02: attach joints
+        parts, rep = convert(data, prefix, skeleton="pl00", split=True, code=code)
         whole, rep2 = convert(data, prefix, skeleton="full", split=False)
         files = {}
         for p, d in parts.items():
