@@ -100,6 +100,9 @@ ATTACH_FROM = {"bd": "2600"}      # slot -> fixed LP2 part code; other slots: th
 HANG_Y = 30.0
 HANG_GAP = 3.5                    # the stowed gun's centre line to the back surface (about half an MG's thickness)
 HANG_AXIS = (0.891, -0.454)       # the gun's long axis in model x/y: LP2's 100 local z row (bk2600-2602, measured)
+HANG_BELT_Y = 18.0                # Grip 2026-11-03: below this (cm above the hips) the back is belt kit the gun must not enter
+HANG_SINK = 1.0                   # Grip 2026-11-03: the stowed gun's median depth into the back (LP2's own: 3.5 into its backpack)
+HANG_OFFSET = {}                  # per character (dy, dz) cm on top of the measured hang point, if one needs it
 MATCH_CM = 4.5   # an LP1 extra bone takes an LP2 extra bone's ID if their bind positions are this close
 
 # Characters (LP1 archive, model path) and where they go in LP2. See notes\lp1-characters.md.
@@ -109,8 +112,22 @@ CHARS = {
     "hm44": dict(arc="m00_s220", model=r"model\hm\hm44\hm44", what="LP1 squad officer (uHm04's model)"),
     "hm41": dict(arc="s223", model=r"model\hm\hm41\hm41", what="LP1 squad soldier, high detail (s223)"),
     "hm04": dict(arc="s223", model=r"model\hm\hm04\hm04", what="LP1 squad officer, high detail (s223)"),
-    "hm40": dict(arc="m20_s100", model=r"model\hm\hm40\hm40", what="LP1 NEVEC trooper (uHm40)"),
-    "hm45": dict(arc="m60_s220", model=r"model\hm\hm45\hm45", what="LP1 NEVEC soldier (uHm40/42/43 model)"),
+    "hm40": dict(arc="m20_s100", model=r"model\hm\hm40\hm40", what="uHm43 snow pirate (LP1 exe: uHm43 -> hm40; Grip 2026-11-03)"),
+    "hm45": dict(arc="m60_s220", model=r"model\hm\hm45\hm45", what="uHm42 NEVEC soldier (LP1 exe: uHm42 -> hm45; Grip 2026-11-03)"),
+    # Grip 2026-11-03: every other LP1 human body in the player's LP1 archives (inventory: notes\lp1-characters.md
+    # "All LP1 humans"). Class -> model from LP1's exe strings. Cutscene face rigs (hm80/84/90-95) are not bodies.
+    "fk00": dict(arc="core", model=r"model\hm\fk00\fk00", what="online character (uHm00 alternative look)"),
+    "fk01": dict(arc="core", model=r"model\hm\fk01\fk01", what="online character (uHm00 alternative look)"),
+    "hmfe": dict(arc="core", model=r"model\hm\hmfe\hmfe", what="online character (core.arc, hm01 textures)"),
+    "lp1hmff": dict(arc="core", model=r"model\hm\hmff\hmff", what="online character (core.arc hmff, not LP2's hmff)"),
+    "hm01": dict(arc="d71003", model=r"model\hm\hm01\hm01", what="story character uHm01 (cutscene archive d71003)"),
+    "hm02": dict(arc="d71003", model=r"model\hm\hm02\hm02", what="story character uHm02 (cutscene archive d71003)"),
+    "hm05": dict(arc="m30_s130", model=r"model\hm\hm05\hm05", what="uHm05, Mission 3 boss pilot (s131)"),
+    "hm08": dict(arc="ma0_s610", model=r"model\hm\hm08\hm08", what="uHm08, Mission 10 boss pilot (s611/s612)"),
+    "hm09": dict(arc="mb0_s620", model=r"model\hm\hm09\hm09", what="uHm09, Mission 11 boss pilot (s622)"),
+    "hm62": dict(arc="m40_s200", model=r"model\hm\hm62\hm62", what="uHm40 snow pirate (Mission 4)"),
+    "hmc0": dict(arc="d71003", model=r"model\hm\hmc0\hmc0", what="Wayne, cutscene body (with face rig hm90)"),
+    "hmc2": dict(arc="s124", model=r"model\hm\hmc2\hmc2", what="pirate, cutscene body (s124)"),
 }
 # Who wears what in LP1 stages (LP2 1-08's party: you = hm26 2600, AI partners 2601 / 2602; LP2's uHm41 = hmff).
 # Part swaps: LP2 part code -> character; whole-model swaps: LP2 model path -> character.
@@ -118,6 +135,12 @@ PART_SWAPS = {"2600": "wayne", "2601": "hm46", "2602": "hm44"}
 # Opt-in (lpc\char\redirect_lp1_npcs.txt, not in the default table): not testable until s223's squad (uHm41) is placed
 # again (Forge, lp1_osf.npc_without_think); LP2's uHm41 draws hmff = LP2's own copy of Wayne.
 WHOLE_SWAPS = {r"model\hm\hmf8\hmff": "hm46"}
+# Grip 2026-11-03: LP1 enemy humans for later missions (none in Missions 0 / 1). LP2 draws these classes with its own
+# whole models (arcLp2Xml\autoArc\uHm4x.arc: 0-21, 100, 101); LP1's exe gives each class its model. Written to the
+# opt-in table lpc\char\redirect_lp1_enemies.txt (not loaded by default; add it to [LP1Test] ExtraRedirect to try).
+ENEMY_SWAPS = {r"model\hm\hma0\hma0": "hm40",    # uHm43 pirate (LP1 exe: uHm43 -> model\hm\hm40)
+               r"model\hm\hmba\hmba": "hm45",    # uHm42 NEVEC soldier (LP1: hm45)
+               r"model\hm\hme1\hme1": "hm62"}    # uHm40 snow pirate (LP1: hm62)
 
 
 # ------------------------------------------------------------------ small math (row vectors, row-major 4x4)
@@ -209,13 +232,33 @@ class Lp1Skin:
             me = dict(me)
             me["order"], me["nw"], me["nbox"], me["pal"] = d[o + 6], d[o + 7], d[o + 0x2C], d[o + 0x2D]
             self.meshes.append(me)
+        # Grip 2026-11-03: meshes in the 8-weight layout (fk00 / fk01): +0C..+0F zero, +10..+17 sum to 255
+        self.w8 = {}
+        for me in self.meshes:
+            ks = range(me["vstart"], me["vstart"] + me["vcount"])
+            hits = sum(1 for k in ks if not any(d[m.o_vb + 32 * k + 12:m.o_vb + 32 * k + 16])
+                       and sum(d[m.o_vb + 32 * k + 16:m.o_vb + 32 * k + 24]) == 255)
+            if me["vcount"] and hits * 2 > me["vcount"]:
+                for k in ks:
+                    self.w8[k] = True
 
     def vertex(self, k, pal):
         d, o = self.d, self.m.o_vb + 32 * k
         q = struct.unpack_from("<3h", d, o)
         p = tuple(self.bmin[a] + q[a] / 32767.0 * (self.bmax[a] - self.bmin[a]) for a in range(3))
+        if self.w8.get(k):
+            # Grip 2026-11-03: 8-weight layout (the online characters fk00 / fk01): u8[8] joints +08, u8[8] weights
+            # +10 (sum 255), u8[4] normal +18, f16[2] uv +1C, no tangent
+            j, w = d[o + 8:o + 16], d[o + 16:o + 24]
+            bones = [(self.pals[pal][j[a]], w[a]) for a in range(8) if w[a]]
+            u, v = struct.unpack_from("<HH", d, o + 28)
+            return dict(p=p, bones=bones or [(self.pals[pal][j[0]], 255)], n=d[o + 24:o + 28], t=b"\xff\xff\xff\xff",
+                        uv=(half(u), half(v)))
         j, w = d[o + 8:o + 12], d[o + 12:o + 16]
         bones = [(self.pals[pal][j[a]], w[a]) for a in range(4) if w[a]]
+        # Grip 2026-11-03: unweighted vertices (padding after some meshes: same position, normal 7f7f7f, never in a
+        # triangle) used to give a triangle with no bones; they take their first joint
+        bones = bones or [(self.pals[pal][j[0]], 255)]
         u, v = struct.unpack_from("<HH", d, o + 24)
         return dict(p=p, bones=bones, n=d[o + 16:o + 20], t=d[o + 20:o + 24], uv=(half(u), half(v)))
 
@@ -277,25 +320,100 @@ def reference_skeleton():
     return ref
 
 
-def hang_point(skin, drop=()):
-    """Grip 2026-11-02: where an LP1 human's stowed weapon hangs (joint 100, model space = joint 8's frame at bind):
-    LP2's x (-5), HANG_Y above the hips; z = HANG_GAP behind the deepest back point along the gun's line (HANG_AXIS
-    through the mount, 40 cm each way; mesh vertices within 5 cm across / 4 cm up of the line, back side only)."""
-    pts = []
+def _tri_samples(P, step=1.5):
+    """Points on a triangle, about `step` cm apart (surface sampling for the clearance test)."""
+    a, b, c = P
+    n = max(1, int(max(math.dist(a, b), math.dist(b, c), math.dist(a, c)) / step))
+    for i in range(n + 1):
+        for j in range(n + 1 - i):
+            u, v = i / n, j / n
+            yield tuple(a[k] + (b[k] - a[k]) * u + (c[k] - a[k]) * v for k in range(3))
+
+
+_GUN = None
+
+
+def stowed_gun_points():
+    """Grip 2026-11-03: LP2's machine gun (model/wp/wp30/wp10, the player's own aPowerOn.arc), sampled surface
+    points in its own frame (= joint 100's frame when stowed). None if the file isn't there."""
+    global _GUN
+    if _GUN is None:
+        try:
+            d = _arc_entry(_lp2_file("arcXmlTmpPC", "aPowerOn.arc"), B.join(["model", "wp", "wp30", "wp10"]), T_MODEL2)
+        except (KeyError, FileNotFoundError):
+            _GUN = []
+            return None
+        s = Lp2Skin(d)
+        pts = []
+        for m in s.meshes:
+            base = s.o_vb + m["voff"]
+            def pos(i):
+                q = struct.unpack_from("<3h", d, base + m["stride"] * i)
+                return tuple(s.qmin[a] + q[a] / 32767 * s.S for a in range(3))
+            for t in s.tris(m):
+                pts += list(_tri_samples([pos(i) for i in t], 2.0))
+        _GUN = pts
+    return _GUN or None
+
+
+def hang_rot(code):
+    """Grip 2026-11-03: joint 100's rotation rows (3x3) in LP2's bk part <code> (the diagonal carry)."""
+    try:
+        d = _arc_entry(_lp2_file("arcXmlTmpPC", "CustomParts", "bk%s.arc" % code),
+                       B.join(["model", "hm", "hm" + code[:2], "bk" + code, "bk" + code]), T_MODEL2)
+    except (KeyError, FileNotFoundError):
+        return None
+    lb = Lp2Bones(d)
+    m = lb.loc[lb.ids.index(100)]
+    return [m[0:3], m[4:7], m[8:11]]
+
+
+def hang_point(skin, drop=(), rot=None):
+    """Grip 2026-11-03: where an LP1 human's stowed weapon hangs (joint 100's translation in model space = joint 8's
+    bind frame). y = HANG_Y (+ HANG_OFFSET); z: LP2's machine gun, placed with joint 100's rotation (`rot`, LP2's bk
+    part), is pushed into the character's own back until half its footprint rests on it (HANG_SINK cm), measured on both meshes'
+    surfaces in 2 cm cells over the torso (|x| < 24; fur shells skipped). Chris: "the guns need to be closer".
+    Fallback without the gun model: HANG_GAP behind the deepest back point along HANG_AXIS."""
+    dy, dz = HANG_OFFSET.get(getattr(skin, "name", ""), (0.0, 0.0))
+    y0 = HANG_Y + dy
+    body = collections.defaultdict(lambda: 1e9)        # cell -> deepest (most negative) back z
     for mi, me in enumerate(skin.meshes):
         if mi in drop or skin.is_shadow(me["material"]) or me["order"] >= 19:   # not fur shells (hm00 collar)
             continue
-        for k in range(me["vstart"], me["vstart"] + me["vcount"]):
-            p = skin.vertex(k, me["pal"])["p"]
-            if p[2] < 0:
-                pts.append(p)
-    deepest = None
-    for t in range(-40, 42, 2):
-        x, y = -5.0 + HANG_AXIS[0] * t, HANG_Y + HANG_AXIS[1] * t
-        zs = [p[2] for p in pts if abs(p[0] - x) < 5 and abs(p[1] - y) < 4]
-        if zs and (deepest is None or min(zs) < deepest):
-            deepest = min(zs)
-    return HANG_Y, (deepest if deepest is not None else -12.0) - HANG_GAP
+        for t in skin.m.triangles(me):
+            P = [skin.vertex(k, me["pal"])["p"] for k in t]
+            if max(p[2] for p in P) > 0 or min(abs(p[0]) for p in P) > 26:
+                continue                                    # back side of the torso only
+            for q in _tri_samples(P):
+                if abs(q[0]) < 24:
+                    cell = (int(math.floor(q[0] / 2)), int(math.floor(q[1] / 2)))
+                    body[cell] = min(body[cell], q[2])
+    gun = stowed_gun_points() if rot else None
+    if gun:
+        # the gun in body space at mount (x0, 0, 0), y added per candidate: g * R
+        x0 = -5.0
+        g3 = [[g[0] * rot[0][k] + g[1] * rot[1][k] + g[2] * rot[2][k] for k in range(3)] for g in gun]
+        g3 = [(w[0] + x0, w[1], w[2]) for w in g3 if abs(w[0] + x0) < 24]
+        for yc in range(int(y0), int(y0) + 15):
+            front = collections.defaultdict(lambda: -1e9)   # cell -> the gun's point nearest the body (largest z)
+            for bx, by, bz in g3:
+                cell = (int(math.floor(bx / 2)), int(math.floor((by + yc) / 2)))
+                front[cell] = max(front[cell], bz)
+            # per cell: the mount z at which the gun's body-side surface reaches the back there. The back is curved
+            # and the gun straight (and LP2's MG has side parts reaching 10 cm towards the body), so "first touch"
+            # leaves most of it 6+ cm off the back. LP2's own MG sinks into the story backpack (median 3.5 cm,
+            # measured), so ours rests the same way: half the gun's footprint at or inside the back by HANG_SINK cm.
+            need = sorted(body[c] - front[c] for c in front if c in body and body[c] < 1e8)
+            if not need:
+                break
+            z = need[len(need) // 2] + HANG_SINK
+            # ... but nothing of it inside the belt (canister, pouches: cells below HANG_BELT_Y): else go up 1 cm
+            belt = max((front[c] + z - body[c] for c in front if c in body and c[1] * 2 < HANG_BELT_Y), default=-99)
+            if belt <= 0.5 or yc == int(y0) + 14:
+                skin.hang_info = dict(y=yc, z=round(z + dz, 1), belt_pen=round(belt, 1))
+                return float(yc), z + dz
+    deepest = min((z for (cx, cy), z in body.items() if abs(cy * 2 - y0) < 10), default=-12.0)
+    return y0, deepest - HANG_GAP + dz
 
 
 def attach_ref(slot, code, hang=None):
@@ -372,6 +490,11 @@ def lp2_material(w1, tex_map):
     """LP1 material words -> LP2 (Capcom's own rule, read off hmff vs LP1 hm00)."""
     w = [0] * 40
     w[0], w[1] = w1[0], w1[1]
+    if (w1[1] & 0xFF) == 0x84:
+        # Grip 2026-11-03: 0x84 = LP1's 8-weight skinning (fk00's meshes, read by Lp1Skin.w8); we write 4-weight
+        # vertices (0x14D40019), so the material says 4 weights (0x83) like every other LP1 skin. Bit 0x08000000 of
+        # word 0 comes with it on fk00 only and is cleared too.
+        w[0], w[1] = w1[0] & ~0x08000000, (w1[1] & ~0xFF) | 0x83
     if (w1[0] & 0xFF) == 0x07 and not any(w1[6:15]):      # shadow caster: LP2's shadow block
         w[0] = w1[0] & ~0x01000000
         w[12] = 0x3F800000
@@ -421,7 +544,7 @@ def overlay_meshes(skin):
 
 
 def convert(lp1_data, tex_prefix, skeleton="pl00", split=True, drop=None, keep_overlay=False, tangents=True,
-            code="2600"):
+            code="2600", name=""):
     """LP1 skinned MOD -> {part name: LP2 MOD bytes} (parts hd/bd/bk/lg when split, else {"full": ...}) and a
     report. tex_prefix + LP1 texture base name = the texture path written into the model. code = the LP2 story part
     code the parts replace (their attach joints follow it; Grip 2026-11-02)."""
@@ -461,7 +584,8 @@ def convert(lp1_data, tex_prefix, skeleton="pl00", split=True, drop=None, keep_o
             part = part_of(max(acc.items(), key=lambda x: x[1])[0]) if split else "full"
             tris[part].append((mi, t))
     names = PARTS if split else ("full",)
-    hang = hang_point(skin, drop) if split else None      # Grip 2026-11-02: stowed weapon above the belt canister
+    skin.name = name                                     # Grip 2026-11-03: HANG_OFFSET key
+    hang = hang_point(skin, drop, hang_rot(code)) if split else None   # Grip: stowed weapon resting on the back
     rep["hang_100"] = [round(x, 1) for x in hang] if hang else None
     out = {}
     for part in names:
@@ -1019,7 +1143,7 @@ def build(names, out_root, dry=False):
         data = lp1_resource(c["arc"], c["model"], t_mod1)
         prefix = lpc_rel + name + B
         code = next((k for k, v in PART_SWAPS.items() if v == name), "2600")   # Grip 2026-11-02: attach joints
-        parts, rep = convert(data, prefix, skeleton="pl00", split=True, code=code)
+        parts, rep = convert(data, prefix, skeleton="pl00", split=True, code=code, name=name)
         whole, rep2 = convert(data, prefix, skeleton="full", split=False)
         files = {}
         for p, d in parts.items():
@@ -1056,6 +1180,7 @@ def build(names, out_root, dry=False):
                 written.append(os.path.join(name, fn))
         report["chars"][name] = dict(what=c["what"], source=c["arc"] + ":" + c["model"], bones=rep["bones"],
                                      dropped=rep["dropped_meshes"], parts=rep["parts"], full=rep2["parts"]["full"],
+                                     hang_100=rep.get("hang_100"),   # Grip 2026-11-03
                                      textures=sorted(texs), colour_scale_lost=scales, flat_normal=flat, linear_bm=linear_bm, seconds=round(time.time() - t0, 1))
         print("%-6s %s: parts %s, full %d bones %d vertices, %d textures, %.1f s" % (
             name, c["what"], {p: r["triangles"] for p, r in rep["parts"].items()}, len(rep2["parts"]["full"]["bones"]),
@@ -1095,9 +1220,17 @@ def build(names, out_root, dry=False):
     npc += tex_lines(set(WHOLE_SWAPS.values()))
     table = ("\r\n".join(lines) + "\r\n").encode("latin1")
     table2 = ("\r\n".join(npc) + "\r\n").encode("latin1")
+    # Grip 2026-11-03: opt-in enemy table (later missions)
+    en = ["# LP1 enemy humans as LP2 whole models (Grip 2026-11-03, lp1_char.py ENEMY_SWAPS). Generated. OPT-IN for",
+          "# the later missions: [LP1Test] ExtraRedirect=...;lpc\\char\\redirect_lp1_enemies.txt (LP1 stages only)."]
+    for lp2, ch in ENEMY_SWAPS.items():
+        if os.path.exists(os.path.join(out_root, ch, ch + "_full.mod")):
+            en.append("rModel\t%s\t%s%s%s%s_full" % (lp2, lpc_rel, ch, B, ch))
+    en += tex_lines(set(ENEMY_SWAPS.values()))
+    table3 = ("\r\n".join(en) + "\r\n").encode("latin1")
     if not dry:
         for fn, d in (("empty.chn", chn), ("empty.ccl", ccl), ("empty.epv", epv), ("redirect_lp1_chars.txt", table),
-                      ("redirect_lp1_npcs.txt", table2)):
+                      ("redirect_lp1_npcs.txt", table2), ("redirect_lp1_enemies.txt", table3)):
             if write_new(os.path.join(out_root, fn), d, stamp):
                 written.append(fn)
         rp = os.path.join(mtlib.WORK, "scratch", "kin", "build_report.json")
