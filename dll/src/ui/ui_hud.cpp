@@ -1587,7 +1587,8 @@ void DrawBoss(const State& s, float dt, float top) {
     const char* names[3];
     int n = Lp1MissionBosses(units, names, 3);
     for (int i = 0; i < n && slot < 6; i++)
-        if (BossLife((BYTE*)units[i], &cur, &max) && cur > 0.f)
+        if ((BYTE*)units[i] == boss && lp2Gauge) continue;  // lead 2026-11-03: LP2's own gauge already shows it (real uAk40: two bars)
+        else if (BossLife((BYTE*)units[i], &cur, &max) && cur > 0.f)
             { y += DrawOneBossBar(y, BossName((BYTE*)units[i], names[i]).c_str(), cur, max, true, ghost[slot], hold[slot], dt); slot++; }
 }
 
