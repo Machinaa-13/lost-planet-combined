@@ -29,6 +29,10 @@ void TabFrame(ImDrawList* dl, float w, float h, float dt);  // ui_main.cpp UiDra
 int TabGameKey();              // overlay.cpp: DIK hidden from the game (0 = none)
 bool TabOwnsPadBack();         // ui_input.cpp: controller Back hidden from the game
 bool TabDoorSet(double v);     // door ui.tabmap 1/0: as if the key were held
+bool TabPostTest(double v);
+bool TabCardVisible();         // the "data post activated" map card is up (non-blocking)
+void TabCardFrame(ImDrawList* dl, float w, float h, float dt);  // ui_main.cpp, gameplay frames
+bool TabCardTest(double v);    // door ui.postcard N: show the card for post N    // door ui.posttest N: tap data post N until captured (test)
 std::string IngameObjectiveLine();  // the current objective row (ui_ingame.cpp)
 
 // LP2's alert / confirm boxes in our style ([UI] NewAlerts; ui_ingame.cpp)

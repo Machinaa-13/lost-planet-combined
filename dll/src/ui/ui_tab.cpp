@@ -17,6 +17,7 @@
 // a grid around the squad.
 #include "ui_internal.h"
 #include "ui_ingame.h"
+#include "../feel/feel.h"  // Keys 2026-11-02: ParseKeyName for [Controls] ScoreboardKey
 #include "../rebuild/rebuild.h"
 #include <algorithm>
 #include <atomic>
@@ -34,9 +35,17 @@ bool g_on;                 // [UI] NewPause
 int g_vk = VK_TAB, g_dik = 0x0F;  // [Controls] ScoreboardKey
 bool g_padBack = true;     // [Controls] ScoreboardPad=Back
 std::atomic<bool> g_doorHeld;
+std::atomic<int> g_postTest{-1};  // door ui.posttest (see TapPost)
+// data post captured -> our map card (Chris: activating a post opened LP2's old map page; ours instead)
+std::atomic<int> g_cardPost{-1};  // the post just captured
+std::atomic<float> g_cardT;       // seconds left
+float g_cardSecs = 6.f;           // [UI] PostMapSeconds
+int g_postGroup[16];
+bool g_postGroupInit;
+int g_postTaps;
 std::atomic<bool> g_visible;
 
-struct Marker { float x, z; int kind; float fx, fz; std::string name; };  // kind 0 you, 1 partner, 2 enemy, 3 VS, 4 post, 5 post taken
+struct Marker { float x, z; int kind; float fx, fz; std::string name; int post = -1; };  // kind 0 you, 1 partner, 2 enemy, 3 VS, 4 post, 5 post taken
 struct Snap {
     bool valid = false;
     std::string movie;     // radar movie (map key); "" = none (LP1 stage, area without radar)
@@ -200,11 +209,18 @@ void TabInstall() {
     else if (!_stricmp(k.c_str(), "M")) { g_vk = 'M'; g_dik = 0x32; }
     else if (!_stricmp(k.c_str(), "Backquote") || k == "`") { g_vk = VK_OEM_3; g_dik = 0x29; }
     else if (!_stricmp(k.c_str(), "CapsLock")) { g_vk = VK_CAPITAL; g_dik = 0x3A; }
+    else {  // Keys 2026-11-02: any key from the settings KEYBINDS page ("G", "F3", "0x2D", ...); DIK = its scan code
+        g_vk = feel::ParseKeyName(k, VK_TAB);
+        UINT sc = g_vk > 6 ? MapVirtualKeyW((UINT)g_vk, MAPVK_VK_TO_VSC) : 0;
+        g_dik = sc > 0 && sc < 256 ? (int)sc : 0;
+    }
+    g_cardSecs = (float)IniInt(L"UI", L"PostMapSeconds", 6);
     std::string p = IniStr(L"Controls", L"ScoreboardPad", "Back");
     g_padBack = !_stricmp(p.c_str(), "Back") || !_stricmp(p.c_str(), "View");
     Log("tab: scoreboard + map on hold %s (vk 0x%X)%s ([Controls] ScoreboardKey / ScoreboardPad)", k.c_str(), g_vk,
         g_padBack ? " and the controller's Back" : "");
 }
+void TabReloadKeys() { bool on = g_on; TabInstall(); g_on = on; }  // Keys 2026-11-02: settings pages changed the keys
 
 bool TabVisible() {
     if (!g_on || !g_enabled) return false;
@@ -215,9 +231,70 @@ bool TabVisible() {
 int TabGameKey() { return g_on && g_enabled ? g_dik : 0; }
 bool TabOwnsPadBack() { return g_on && g_enabled && g_padBack; }
 bool TabDoorSet(double v) { if (!g_on) return false; g_doorHeld = v != 0; return true; }
+bool TabPostTest(double v) { if (v < 0 || v > 15) return false; g_postTaps = 0; g_postTest = (int)v; return true; }
 
-void TabGameThread() {  // game thread, every frame; gathers only while the overlay is up
-    if (!g_on || !g_visible) return;
+// door ui.posttest N: one "tap" per frame on data post N by the local player, through the post's own handler
+// (uOm7100::vfunc_341 0x00D05630, vtable slot 341: __thiscall (player byte, player index, 1), RET 0xC), as the
+// game's activate input does, until the post is captured (test of what LP2 shows after a capture)
+bool TapPost(int n, int* lvl, int* grp) {
+    __try {
+        u8* gm = *(u8**)0x018520C0;
+        u8* rec = *(u8**)0x01852078;
+        if (!gm || !rec || n < 0 || n >= *(int*)(gm + 0x52E0)) return false;
+        u8* p = *(u8**)(gm + 0x52A0 + n * 4);
+        if (!p) return false;
+        int idx = (signed char)rec[10];
+        using F = int(__thiscall*)(void*, int, int, int);
+        ((F)(*(void***)p)[341])(p, idx, idx, 1);
+        *lvl = *(int*)(p + 0x2084);
+        *grp = *(int*)(p + 0x20AC);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+void PostTestTick() {
+    int n = g_postTest;
+    if (n < 0) return;
+    int lvl = 0, grp = -1;
+    bool ok = TapPost(n, &lvl, &grp);
+    g_postTaps++;
+    if (!ok || grp != -1 || g_postTaps > 400) {
+        Log("tab: post test %d: %s after %d taps (dest level %d, group %d)", n, ok ? (grp != -1 ? "captured" : "gave up") : "FAILED",
+            g_postTaps, lvl, grp);
+        g_postTest = -1;
+        g_postTaps = 0;
+    }
+}
+
+int PostGroups(int* out) {  // uOm7100 mNowOccupiesGroup (+0x20AC) of each post; -1 = free
+    int n = 0;
+    __try {
+        u8* gm = *(u8**)0x018520C0;
+        if (!gm) return 0;
+        int num = *(int*)(gm + 0x52E0);
+        for (; n < 16 && n < num; n++) { u8* p = *(u8**)(gm + 0x52A0 + n * 4); out[n] = p ? *(int*)(p + 0x20AC) : -2; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return n;
+}
+void TabGameThread() {  // game thread, every frame; gathers while the overlay or the post card is up
+    PostTestTick();
+    if (!g_on) return;
+    {  // a post changed from free to taken by the squad (group 0 offline): the card
+        int g[16];
+        int n = InGameplay() ? PostGroups(g) : 0;
+        if (!n) g_postGroupInit = false;
+        else {
+            if (g_postGroupInit)
+                for (int i = 0; i < n; i++)
+                    if (g_postGroup[i] == -1 && g[i] == 0 && g_cardSecs > 0.f) {
+                        g_cardPost = i;
+                        g_cardT = g_cardSecs;
+                        Log("tab: data post %d captured -> map card (%.0f s)", i + 1, g_cardSecs);
+                    }
+            memcpy(g_postGroup, g, sizeof(int) * n);
+            g_postGroupInit = true;
+        }
+    }
+    if (!g_visible && g_cardT <= 0.f) return;
     Snap s;
     u8* gm = nullptr;
     u8 ep = 0, area = 0;
@@ -259,6 +336,7 @@ void TabGameThread() {  // game thread, every frame; gathers only while the over
         Marker m;
         m.x = posts[i].x; m.z = posts[i].z; m.fx = 0; m.fz = 1;
         m.kind = posts[i].level > 0 ? 5 : 4;
+        m.post = i;
         s.m.push_back(m);
     }
     static ULONGLONG lastLog;
@@ -346,9 +424,10 @@ void Arrow(ImDrawList* dl, ImVec2 c, float fx, float fy, float s, ImU32 col) {
     dl->AddTriangle(tip, l0, r0, IM_COL32(10, 14, 20, 230), s * 0.18f);
 }
 
-void MapColumn(ImDrawList* dl, float x, float y, float w, float bottom, float H, float a, const Snap& sn) {
-    Heading(dl, x, y, "MAP", a);
-    y += H * 0.07f;
+void MapColumn(ImDrawList* dl, float x, float y, float w, float bottom, float H, float a, const Snap& sn, int hiPost = -1,
+               const char* title = "MAP") {
+    Heading(dl, x, y, title, a);
+    y += H * (strcmp(title, "MAP") ? 0.085f : 0.07f);
     LoadTiles();
     float bx0 = x, by0 = y, bw = w, bh = bottom - y - H * 0.05f;
     dl->AddRectFilled(ImVec2(bx0, by0), ImVec2(bx0 + bw, by0 + bh), Alpha(IM_COL32(4, 7, 11, 200), a));
@@ -393,6 +472,13 @@ void MapColumn(ImDrawList* dl, float x, float y, float w, float bottom, float H,
                 ImVec2 q[4] = {ImVec2(p.x, p.y - ms * 1.4f), ImVec2(p.x + ms * 1.4f, p.y), ImVec2(p.x, p.y + ms * 1.4f), ImVec2(p.x - ms * 1.4f, p.y)};
                 if (m.kind == 5) dl->AddConvexPolyFilled(q, 4, Alpha(c, a));
                 else dl->AddPolyline(q, 4, Alpha(c, a), ImDrawFlags_Closed, H * 0.0025f);
+                if (m.post >= 0 && m.post == hiPost) {  // the post just captured: a pulsing ring and its number
+                    float t = (float)fmod(GetTickCount64() / 1000.0, 1.0);
+                    dl->AddCircle(p, ms * (2.2f + 2.5f * t), Alpha(col::Orange, a * (1.f - t)), 24, H * 0.003f);
+                    char nb[8];
+                    sprintf_s(nb, "%d", m.post + 1);
+                    Text(dl, Font::Small, ImVec2(p.x + ms * 1.8f, p.y - FontSize(Font::Small) * 0.55f), Alpha(col::OrangeText, a), nb);
+                }
             } else if (pass == 1 && (m.kind == 2 || m.kind == 3)) {
                 ImU32 c = IM_COL32(235, 70, 60, 255);
                 if (m.kind == 3) dl->AddRectFilled(ImVec2(p.x - ms, p.y - ms), ImVec2(p.x + ms, p.y + ms), Alpha(c, a));
@@ -458,4 +544,39 @@ void TabFrame(ImDrawList* dl, float W, float H, float dt) {
     Panel(dl, ImVec2(rx - pad, top - pad), ImVec2(rx + rw + pad, bottom + pad * 0.5f), a);
     ScoreColumn(dl, lx, top, lw, bottom, H, a, sn);
     MapColumn(dl, rx, top, rw, bottom, H, a, sn);
+}
+
+
+// ---------------------------------------------------------------- data post card (non-blocking, a few seconds)
+bool TabCardVisible() { return g_on && g_enabled && g_cardT > 0.f && !IngameVisible() && !g_visible; }
+bool TabCardTest(double v) { if (!g_on || v < 0 || v > 15) return false; g_cardPost = (int)v; g_cardT = g_cardSecs > 0 ? g_cardSecs : 6.f; return true; }
+void TabCardFrame(ImDrawList* dl, float W, float H, float dt) {
+    if (g_cardT <= 0.f) return;
+    float t = g_cardT;
+    g_cardT = t - dt;
+    if (!TabCardVisible()) return;
+    float total = g_cardSecs > 0 ? g_cardSecs : 6.f;
+    float a = fminf(1.f, (total - t) * 5.f) * fminf(1.f, t * 2.f);
+    Snap sn;
+    { std::lock_guard<std::mutex> l(g_lock); sn = g_snap; }
+    if (!sn.valid) return;
+    float center = H * 16.f / 9.f, band = W > center + 2.f ? (W - center) * 0.5f : 0.f;
+    float w = band >= H * 0.62f ? band - H * 0.10f : fminf(H * 0.62f, W * 0.36f);
+    float x = band >= H * 0.62f ? W - band + H * 0.04f : W - w - H * 0.05f;
+    x += (1.f - fminf(1.f, (total - t) * 4.f)) * H * 0.04f;  // slides in from the right
+    float top = H * 0.24f, bottom = top + H * 0.56f, pad = H * 0.022f;
+    Panel(dl, ImVec2(x - pad, top - pad), ImVec2(x + w + pad, bottom + pad * 0.5f), a);
+    char title[48];
+    sprintf_s(title, "DATA POST %d ACTIVATED", g_cardPost.load() + 1);
+    // the map column draws the heading; a line under it says what the post gave
+    MapColumn(dl, x, top, w, bottom, H, a, sn, g_cardPost, title);
+    std::string obj = IngameObjectiveLine();
+    const char* gave = "Respawn point set. The area map is on your radar now.";
+    Text(dl, Font::Small, ImVec2(x, top + H * 0.052f), Alpha(col::IceDim, a), Fit(Font::Small, gave, w).c_str());
+    if (sn.gauge >= 0) {
+        char g[32];
+        sprintf_s(g, "BATTLE GAUGE %d%%", sn.gauge);
+        RText(dl, Font::Small, x + w, top + H * 0.005f, Alpha(col::OrangeText, a), g);
+    }
+    (void)obj;
 }

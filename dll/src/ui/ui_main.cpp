@@ -98,7 +98,7 @@ bool UiVisible() {
     bool ew = EmoteWheelVisible();  // Tailor 2026-11-02: the emote wheel takes the mouse while it is up
     SetCapture(on || ig || ew || al);
     SystemCursorHidden(on || ig || OverlayOpen());
-    return on || ig || tab || al || EmoteEnabled() || IngameHintVisible() || MenuWantsFrame() || HudWantsFrame() || ReloadBarWanted();  // Snap: + active reload bar; Vista 2026-11-02: + the in-game HUD; Atrium: + hint cards
+    return on || ig || tab || al || TabCardVisible() || EmoteEnabled() || IngameHintVisible() || MenuWantsFrame() || HudWantsFrame() || ReloadBarWanted();  // Snap: + active reload bar; Vista 2026-11-02: + the in-game HUD; Atrium: + hint cards
 }
 
 void UiDraw(IDXGISwapChain* sc) {
@@ -143,6 +143,7 @@ void UiDraw(IDXGISwapChain* sc) {
         if (TabVisible()) TabFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Atrium 2026-11-02: Tab overlay instead of the HUD
         else HudFrame(ImGui::GetBackgroundDrawList(), W, H, dt);
         IngameHintFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Atrium 2026-11-02: hint cards (message posts)
+        TabCardFrame(ImGui::GetBackgroundDrawList(), W, H, dt);     // Atrium 2026-11-02: "data post activated" map card
         ReloadBarFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Snap 2026-11-02: active reload bar (ui_reload.cpp)
         {  // Tailor 2026-11-02: emote wheel (tap / hold the emote key)
             InputFrame ein;
