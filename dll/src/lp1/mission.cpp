@@ -27,6 +27,7 @@
 #include "../dev/spawn.h"  // SpawnUnitNow: stand-in for broken boss classes
 #include "../door/json.h"
 #include "mission.h"
+#include "lp1_voice.h"  // Chime 2026-11-02: Lp1VoiceOnShow / Lp1VoiceInstall
 #include "imgui.h"
 #include "../ui/ui_internal.h"  // the LPC UI fonts (ui::GetFont), when [UI] NewMenus loaded them
 #include <cfloat>
@@ -501,6 +502,7 @@ void Show(int kind, int no, const char* who) {
     auto it = g_st.msgs.find(key);
     if (it == g_st.msgs.end() || it->second.pages.empty()) { Event("%s: message %s (text not converted)", who, key); return; }
     for (auto& p : it->second.pages) g_subs.push_back({p.text, it->second.speaker, p.seconds, key});
+    Lp1VoiceOnShow(kind, no);   // Chime 2026-11-02: LP1's voice for it, starting with its first page (lp1_voice.cpp)
     std::string first = it->second.pages[0].text;
     for (auto& c : first) if (c == '\n') c = ' ';
     Event("%s: radio %s \"%s\"", who, key, first.c_str());
@@ -815,15 +817,16 @@ void EnterClear(double now) {
 void Lp1GuardsInstall();   // lp1_guards.cpp
 void Lp1SquadInstall();    // Squad1 2026-11-02: lp1_squad.cpp
 std::string Lp1SquadPrefix(const std::string& stage);   // Squad1 2026-11-02: lp1_squad.cpp
-void Lp1EventsInstall();   // lp1_events.cpp (Script 2026-11-02)
-void Lp1DoorsInstall();    // lp1_doors.cpp (Hatch 2026-11-02)
 void Lp1BossInstall();     // lp1_boss.cpp (Hive 2026-11-02)
+void Lp1DoorsInstall();    // lp1_doors.cpp (Hatch 2026-11-02)
+void Lp1EventsInstall();   // lp1_events.cpp (Script 2026-11-02)
 void Lp1MissionInstall() {
     Lp1GuardsInstall();    // Havok body guard for LP1 classes (uAk40)
     Lp1BossInstall();      // Hive 2026-11-02: the real uAk40 (lp1_boss.cpp)
     Lp1SquadInstall();     // Squad1 2026-11-02: Wayne's squad, LP1 friendly NPCs (lp1_squad.cpp)
     Lp1DoorsInstall();     // Hatch 2026-11-02: LP1 doors uOm83xx + uOm8317 flag mirror (lp1_doors.cpp)
     Lp1EventsInstall();    // Script 2026-11-02: LP1 real-time events, s223 squad scripts, cScr223 (lp1_events.cpp)
+    Lp1VoiceInstall();     // Chime 2026-11-02: LP1 radio voices + audio cues (lp1_voice.cpp), [LP1Test] Voices
     std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);

@@ -58,6 +58,7 @@ std::string Lp1CurrentTable();                // Warp: the tables now loaded (Re
 void Lp1WeatherFrame();  // lp1_weather.cpp (Horizon): LP1 per-zone weather on/off, game thread (dev\warp.cpp hkAreaMove)
 void Lp1SceneryFrame();  // lp1_scenery.cpp (Horizon): LP1 scripted scenery (Draw flag by mission flag / position), game thread
 void Lp1SnowMoundFrame();  // lp1_snowmound.cpp (Cache): snow colour maps for the dig mounds in LP1 stages, game thread
+void Lp1VoiceFrame();  // src\lp1\lp1_voice.cpp (Chime 2026-11-02): LP1 radio voices + audio cues, game thread (dev\warp.cpp hkAreaMove)
 void Lp1SceneryMissionWords(const unsigned* words, int n);  // lp1_scenery.cpp: src\lp1\mission.cpp hands over its 16 mission words
 bool RedirectAlways(const char* cls, const char* path);  // lp1_redirect.cpp: [Redirect] Always has a line for this resource
 unsigned AreaExitCount();                     // dev\warp.cpp: campaign areas exited so far (aAreaEpisodeBase::vfunc_08)

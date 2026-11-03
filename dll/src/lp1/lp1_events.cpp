@@ -18,6 +18,7 @@
 #include "mission.h"
 #include "lp1_events.h"
 #include "lp1_squad.h"
+#include "lp1_voice.h"   // Chime 2026-11-02: event ops 0x1B quake / 0x1C sound -> Lp1AudioCue / Lp1MusicFade
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -279,8 +280,8 @@ bool RunCtx(Ctrl& c, int ci) {
             x.pc = in.next; break;
         }
         case 0x1A: Note("%s: player VS op %u (logged)", who, a[0]); x.pc = in.next; break;
-        case 0x1B: Note("%s: quake effect (logged)", who); x.pc = in.next; break;
-        case 0x1C: Note("%s: sound %u/%u (logged)", who, a[0], a[1]); x.pc = in.next; break;
+        case 0x1B: Note("%s: quake effect (logged)", who); Lp1AudioCue("quake"); x.pc = in.next; break;   // Chime 2026-11-02: EF_QUAKE SE (lp1_voice.cpp)
+        case 0x1C: Note("%s: sound %u/%u (logged)", who, a[0], a[1]); Lp1MusicFade(a[1] / 30.f); x.pc = in.next; break;   // Chime 2026-11-02: LP1 BGM fade (slot, frames)
         case 0x1D: Note("%s: kill group %u", who, a[0]); Lp1MissionDelete((int)a[0], 1, who); x.pc = in.next; break;
         case 0x1E: x.pc = in.next; if (PlayerInVs()) Note("%s: get out of the VS (not done: no API)", who); break;
         case 0x1F: x.state = 0x40; x.pc = in.next; return true;   // wait for the demo: none plays here

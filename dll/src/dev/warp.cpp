@@ -706,6 +706,7 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     SpawnFrame();     // Armory 2026-11-02: queued spawn / give-weapon requests (dev\spawn.cpp)
     DoorSafePoint();  // dev door: queued changes are applied here, one per frame, before the area update
     Lp1MissionFrame();  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission.cpp), [LP1Test] Mission=1
+    Lp1VoiceFrame();    // Chime 2026-11-02: LP1 radio voices + audio cues (src\lp1\lp1_voice.cpp), [LP1Test] Voices=1
     Lp1WeatherFrame();  // Horizon 2026-11-02: LP1 per-zone weather (src\lp1_weather.cpp), [LP1Test] Weather=1
     Lp1SceneryFrame();  // Horizon 2026-11-02: LP1 scripted scenery (src\lp1_scenery.cpp), [LP1Test] SceneryRules=1
     Lp1SnowMoundFrame();  // Cache 2026-11-02: snow-coloured dig mounds in LP1 stages (src\lp1_snowmound.cpp), [LP1Test] SnowMounds=1

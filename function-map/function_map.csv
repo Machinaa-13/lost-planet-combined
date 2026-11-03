@@ -2980,7 +2980,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0053aa30,50,newInstance,uBackLight::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI uBackLight new_instance,Rendering,class uBackLight::MyDTI
 0x0053aa70,5,vfunc_03,uBackLight,ANALYSIS,1,0,1,1,Info:LPC MT DTI,,game,MT vtable uBackLight slot 3,Rendering,class uBackLight
 0x0053aa80,119,vfunc_14,uBackLight,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uBackLight slot 14,Rendering,class uBackLight
-0x0053ab00,9,vfunc_16,uCoord,USER_DEFINED,0,0,0,16,Info:LPC MT DTI,,game,MT vtable uBaseModel slot 16,,
+0x0053ab00,9,vfunc_16_getWorldMatrix,uCoord,USER_DEFINED,0,0,0,16,Info:LPC MT DTI,,game,MT vtable uBaseModel slot 16,,
 0x0053ab20,6,getDTI,uBaseModel,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uBaseModel getdti,,
 0x0053ab90,46,FUN_0053ab90,,DEFAULT,0,1,1,0,Analysis:Found Code,,game,default (no library evidence),,
 0x0053acd0,3,mt_nullsub_ret4,,USER_DEFINED,0,16,0,409,,,game,MT vtable sNetwork slot 3,,
@@ -2989,7 +2989,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0053b0b0,35,dtor,uBaseModel,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uBaseModel slot 0,,
 0x0053b0e0,221,FUN_0053b0e0,,DEFAULT,0,5,3,0,,,game,default (no library evidence),,
 0x0053b1c0,66,vfunc_11,uBaseModel,USER_DEFINED,0,0,0,1016,Info:LPC MT DTI,,game,MT vtable uModel slot 11,,
-0x0053b210,564,vfunc_17,uBaseModel,USER_DEFINED,0,2,9,4,Info:LPC MT DTI,model\hm\hm,game,MT vtable uBaseModel slot 17,,
+0x0053b210,564,vfunc_17_setModel,uBaseModel,USER_DEFINED,0,2,9,4,Info:LPC MT DTI,model\hm\hm,game,MT vtable uBaseModel slot 17,,
 0x0053b450,616,set_mpPartsModel,uBaseModel,USER_DEFINED,0,0,8,0,,,game,default (no library evidence),,
 0x0053b6c0,934,FUN_0053b6c0,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
 0x0053ba70,20,vfunc_06,uBaseModel,USER_DEFINED,0,0,0,2,Info:LPC MT DTI,,game,MT vtable uBaseModel slot 6,,
@@ -9326,7 +9326,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0080a2c0,372,FUN_0080a2c0,,DEFAULT,0,73,0,0,,,game,default (no library evidence),,
 0x0080a440,277,FUN_0080a440,,DEFAULT,0,4,1,0,,,game,default (no library evidence),,
 0x0080a560,127,releaseWorld,sHavok,USER_DEFINED,0,3,4,0,,,game,default (no library evidence),,
-0x0080a5e0,94,FUN_0080a5e0,,DEFAULT,0,5,4,0,,,game,default (no library evidence),,
+0x0080a5e0,94,createAddBody,sHavok,USER_DEFINED,0,5,4,0,,,game,default (no library evidence),,
 0x0080a640,1016,fillBodyCinfo,sHavok,USER_DEFINED,0,6,3,0,,,game,default (no library evidence),,
 0x0080aa40,300,FUN_0080aa40,,DEFAULT,0,2,7,0,,,game,default (no library evidence),,
 0x0080ab70,299,FUN_0080ab70,,DEFAULT,0,3,7,0,,,game,default (no library evidence),,
@@ -13593,7 +13593,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00902220,486,pickUpWeapon,cThink,USER_DEFINED,0,1,8,0,,,game,default (no library evidence),,
 0x00902420,170,FUN_00902420,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
 0x009024d0,141,FUN_009024d0,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
-0x00902560,85,FUN_00902560,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
+0x00902560,85,commandRideVs,cThink,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),,
 0x009025c0,121,FUN_009025c0,,DEFAULT,0,3,3,0,,,game,default (no library evidence),AI,all 3 callers are AI
 0x009026f0,246,FUN_009026f0,,DEFAULT,0,4,5,0,,,game,default (no library evidence),,
 0x009027f0,445,FUN_009027f0,,DEFAULT,0,8,6,0,,,game,default (no library evidence),,
@@ -17697,10 +17697,10 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009b5d20,82,FUN_009b5d20,,DEFAULT,0,54,1,0,,,game,default (no library evidence),,
 0x009b5d80,149,FUN_009b5d80,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x009b5e20,149,FUN_009b5e20,,DEFAULT,0,12,0,0,,,game,default (no library evidence),,
-0x009b5ec0,17,FUN_009b5ec0,,DEFAULT,0,6,0,0,,,game,default (no library evidence),,
+0x009b5ec0,17,setRideReservedVs,uCharacterBase,USER_DEFINED,0,6,0,0,,,game,default (no library evidence),,
 0x009b5ee0,20,FUN_009b5ee0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Player,all 1 callers are Player
 0x009b5f00,49,FUN_009b5f00,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
-0x009b5f40,67,FUN_009b5f40,,DEFAULT,0,37,0,0,,,game,default (no library evidence),,
+0x009b5f40,67,resetWeaponsForRide,uCharacterBase,USER_DEFINED,0,37,0,0,,,game,default (no library evidence),,
 0x009b5f90,112,FUN_009b5f90,,DEFAULT,0,5,0,0,,,game,default (no library evidence),,
 0x009b6000,26,FUN_009b6000,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Network,all 1 callers are Network
 0x009b6020,60,FUN_009b6020,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
@@ -19549,7 +19549,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00a6e110,81,vfunc_41,uAk40,USER_DEFINED,0,0,5,1,Info:LPC MT DTI,,game,MT vtable uAk40 slot 41,Enemy,class uAk40
 0x00a6e170,166,vfunc_52,uAk40,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uAk40 slot 52,Enemy,class uAk40
 0x00a6e220,103,vfunc_53,uAk40,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uAk40 slot 53,Enemy,class uAk40
-0x00a6e290,162,FUN_00a6e290,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00a6e290,162,actDie,uAk40,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a6e340,155,FUN_00a6e340,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a6e3e0,95,vfunc_165,uAk40,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uAk40 slot 165,Enemy,class uAk40
 0x00a6e440,148,FUN_00a6e440,,DEFAULT,0,1,8,0,,ak15 | model\ak\ak15\ak95 | motion\ak\ak15\ak15 | collision\ak\ak15\ak15,game,default (no library evidence),Enemy,all 1 callers are Enemy
@@ -19575,8 +19575,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00a71840,135,uAk40,uAk40,USER_DEFINED,0,1,2,0,Info:LPC MT DTI,,game,MT DTI uAk40 ctor,Enemy,class uAk40
 0x00a718d0,6,getDTI,uAk40,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uAk40 getdti,Enemy,class uAk40
 0x00a718e0,2237,FUN_00a718e0,,DEFAULT,0,1,11,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
-0x00a721c0,1388,FUN_00a721c0,,DEFAULT,0,1,7,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
-0x00a72750,2720,FUN_00a72750,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00a721c0,1388,actDropFromCeiling,uAk40,USER_DEFINED,0,1,7,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00a72750,2720,spawnIceCarcass,uAk40,USER_DEFINED,0,1,5,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a731f0,2497,vfunc_484,uAk40,USER_DEFINED,0,0,5,1,Info:LPC MT DTI,,game,MT vtable uAk40 slot 484,Enemy,class uAk40
 0x00a73bc0,6,getDTI,uAk95,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uAk95 getdti,Enemy,class uAk95
 0x00a73bd0,141,FUN_00a73bd0,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
@@ -19588,7 +19588,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00a73ef0,370,FUN_00a73ef0,,DEFAULT,0,2,2,0,,,game,default (no library evidence),Enemy,all 2 callers are Enemy
 0x00a74070,665,FUN_00a74070,,DEFAULT,0,1,11,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a74330,255,vfunc_162,uAk15,USER_DEFINED,0,0,2,3,Info:LPC MT DTI,,game,MT vtable uAk15 slot 162,Enemy,class uAk15
-0x00a74450,801,vfunc_485,uAk15,USER_DEFINED,0,0,2,3,Info:LPC MT DTI,,game,MT vtable uAk15 slot 485,Enemy,class uAk15
+0x00a74450,801,vfunc_485_spawnFallingRock,uAk15,USER_DEFINED,0,0,2,3,Info:LPC MT DTI,,game,MT vtable uAk15 slot 485,Enemy,class uAk15
 0x00a74780,34,newInstance,uAk40::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI uAk40 new_instance,Enemy,class uAk40::MyDTI
 0x00a747b0,16,vfunc_94,uAk40,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uAk40 slot 94,Enemy,class uAk40
 0x00a747c0,29,vfunc_96,uAk40,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uAk40 slot 96,Enemy,class uAk40
@@ -29896,7 +29896,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00d55e20,48,newInstance,cThinkOm862e::MyDTI,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT DTI cThinkOm862e new_instance,AI,class cThinkOm862e::MyDTI
 0x00d55e50,246,uOm862e,uOm862e,USER_DEFINED,0,3,2,0,Info:LPC MT DTI,,game,MT DTI uOm862e ctor,,
 0x00d55f50,6,getDTI,uOm862e,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uOm862e getdti,,
-0x00d55f60,324,FUN_00d55f60,,DEFAULT,0,2,7,0,,om862e | model\om\om862e\om862e | collision\om\om862e\om862e | tool\Havok\LinkCollision\om862e\om862e | tool\Havok\LinkCollision\om862e\om862e_m0 | tool\Havok\LinkCollision\om862e\om862e_m1 | tool\Havok\LinkCollision\om862e\om862e_m2 | tool\Havok\LinkCollision\om862e\om862e_m3 | tool\Havok\LinkCollision\om862e\om862e_s0 | model\om\om862e\om8633_BM-00,havok,string: Havok,,
+0x00d55f60,324,loadResources,uOm862e,USER_DEFINED,0,2,7,0,,om862e | model\om\om862e\om862e | collision\om\om862e\om862e | tool\Havok\LinkCollision\om862e\om862e | tool\Havok\LinkCollision\om862e\om862e_m0 | tool\Havok\LinkCollision\om862e\om862e_m1 | tool\Havok\LinkCollision\om862e\om862e_m2 | tool\Havok\LinkCollision\om862e\om862e_m3 | tool\Havok\LinkCollision\om862e\om862e_s0 | model\om\om862e\om8633_BM-00,havok,string: Havok,,
 0x00d560b0,10,FUN_00d560b0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00d560c0,237,vfunc_41,uOm862e,USER_DEFINED,0,0,6,1,Info:LPC MT DTI,,game,MT vtable uOm862e slot 41,,
 0x00d561b0,52,FUN_00d561b0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
@@ -32216,7 +32216,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00dd31d0,35,dtor,uScrC09Base,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uScrC09Base slot 0,,
 0x00dd3200,765,vfunc_03,uScrC09Base,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,SoftLod | mLodFlag | mLodHigh | mLodMiddle | mLodLow | resource | mpModelHigh | mpModelMiddle | mpModelLow | mpModelFar | mPos | mLodMode,game,MT vtable uScrC09Base slot 3,,
 0x00dd3500,5,vfunc_06,uScrC09Base,ANALYSIS,1,0,0,1,Info:LPC MT DTI,,game,MT vtable uScrC09Base slot 6,,
-0x00dd3510,791,vfunc_17,uScr,USER_DEFINED,0,0,12,2,Info:LPC MT DTI,effect\efc_tex\rain_jimen-360_NM | effect\efc_tex\rain_kabe-360_NM | dummy__U_DM | dummy__A_DM | dummy__S_DM | a104_ | a605 | -enkei | a404_water | a111_07,game,MT vtable uScr slot 17,,
+0x00dd3510,791,vfunc_17_setModel,uScr,USER_DEFINED,0,0,12,2,Info:LPC MT DTI,effect\efc_tex\rain_jimen-360_NM | effect\efc_tex\rain_kabe-360_NM | dummy__U_DM | dummy__A_DM | dummy__S_DM | a104_ | a605 | -enkei | a404_water | a111_07,game,MT vtable uScr slot 17,,
 0x00dd3830,6,getDTI,uPlanetAdhesion,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uPlanetAdhesion getdti,,
 0x00dd3840,5,vfunc_03,uPlanetAdhesion,ANALYSIS,1,0,1,1,Info:LPC MT DTI,,game,MT vtable uPlanetAdhesion slot 3,,
 0x00dd3850,45,newInstance,uPlanetAdhesion::MyDTI,USER_DEFINED,0,0,1,0,Info:LPC MT DTI,,game,MT DTI uPlanetAdhesion new_instance,,
@@ -41401,8 +41401,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x010681c0,209,FUN_010681c0,,DEFAULT,0,1,6,0,,,havok,all 1 callers are havok,,
 0x010682a0,190,FUN_010682a0,,DEFAULT,0,2,3,0,,,havok,address region between havok functions 0x010681c0 and 0x010686f0,,
 0x01068360,94,FUN_01068360,,DEFAULT,0,0,1,0,,,havok,address region between havok functions 0x010681c0 and 0x010686f0,,
-0x010683c0,328,FUN_010683c0,,DEFAULT,0,10,11,0,,,havok,address region between havok functions 0x010681c0 and 0x010686f0,,
-0x01068510,224,FUN_01068510,,DEFAULT,0,12,9,0,,,havok,address region between havok functions 0x010681c0 and 0x010686f0,,
+0x010683c0,328,addEntity,hkpWorld,USER_DEFINED,0,10,11,0,,,havok,address region between havok functions 0x010681c0 and 0x010686f0,,
+0x01068510,224,removeEntity,hkpWorld,USER_DEFINED,0,12,9,0,,,havok,address region between havok functions 0x010681c0 and 0x010686f0,,
 0x010685f0,248,FUN_010685f0,,DEFAULT,0,4,7,0,,,havok,address region between havok functions 0x010681c0 and 0x010686f0,,
 0x010686f0,75,FUN_010686f0,,DEFAULT,0,2,0,0,,,havok,all 2 callers are havok,,
 0x01068740,75,FUN_01068740,,DEFAULT,0,1,0,0,,,havok,all 1 callers are havok,,
@@ -41623,7 +41623,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x01074c70,48,FUN_01074c70,,DEFAULT,0,0,3,1,,,havok,RTTI vtable hkpGenericConstraintData,,
 0x01074ca0,242,FUN_01074ca0,,DEFAULT,0,1,0,0,,fff?,havok,address region between havok functions 0x01074c70 and 0x01074fd0,,
 0x01074dc0,462,FUN_01074dc0,,DEFAULT,0,3,1,0,,,havok,address region between havok functions 0x01074c70 and 0x01074fd0,,
-0x01074f90,61,FUN_01074f90,,DEFAULT,0,1,0,0,,,havok,address region between havok functions 0x01074c70 and 0x01074fd0,,
+0x01074f90,61,setBroadPhaseWorldSize,hkpWorldCinfo,USER_DEFINED,0,1,0,0,,,havok,address region between havok functions 0x01074c70 and 0x01074fd0,,
 0x01074fd0,44,FUN_01074fd0,,DEFAULT,0,1,0,0,,,havok,all 1 callers are havok,,
 0x01075020,17,FUN_01075020,,DEFAULT,0,11,0,0,,,havok,address region between havok functions 0x01074fd0 and 0x01075040,,
 0x01075040,3,FUN_01075040,,DEFAULT,0,1,0,0,,,havok,all 1 callers are havok,,
@@ -42197,7 +42197,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x01096960,3,FUN_01096960,,DEFAULT,0,0,0,1,,,havok,RTTI vtable hkpBroadPhaseBorder+12,,
 0x01096970,57,FUN_01096970,,DEFAULT,0,0,3,1,,,havok,RTTI vtable hkpBroadPhaseBorder+8,,
 0x010969b0,84,FUN_010969b0,,DEFAULT,0,0,3,1,,,havok,RTTI vtable hkpBroadPhaseBorder,,
-0x01096a30,62,FUN_01096a30,,DEFAULT,0,0,2,1,,,havok,RTTI vtable hkpBroadPhaseBorder,,
+0x01096a30,62,maxPositionExceeded,hkpBroadPhaseBorder,USER_DEFINED,0,0,2,1,,,havok,RTTI vtable hkpBroadPhaseBorder,,
 0x01096a70,96,FUN_01096a70,,DEFAULT,0,0,2,1,,,havok,RTTI vtable hkpBroadPhaseBorder+12,,
 0x01096ad0,101,FUN_01096ad0,,DEFAULT,0,0,2,1,,,havok,RTTI vtable hkpBroadPhaseBorder+16,,
 0x01096b40,1047,FUN_01096b40,,DEFAULT,0,1,8,0,,,havok,all 1 callers are havok,,

@@ -1,0 +1,729 @@
+// LP1 radio voices and scripted audio cues for LP1 missions in LP2 (Chime, 2026-11-02). Header: lp1_voice.h.
+// Notes: notes\lp1-missions.md "Voices and audio cues (Chime, 2026-11-02)", notes\engine\sound.md "SE requests".
+//
+// What LP1 does (LostPlanetDX10.exe):
+//   * uIdMessage00 (the radio window) holds 13 SE banks soundN\se\RV\RV_xxxx (one per mission part, 0x0095BFF0). When
+//     a radio message opens it looks the message number up in its mission's table {message, request, closeKind}
+//     (0x0095C910, tables 0x00CBCC78 ..) and plays that request (0x0068BEC0); when the line has ended it plays
+//     request 4 (a click, 0x0095C310); when the window closes request 1 (closeKind 0) or 3 (0x0095C4E0). Messages
+//     without a table entry are silent. Many entries point at a silent 0.16 s wave (lines LP1 never recorded).
+//   * Music: FUN_00690FC0(slot, BGM number) on LP1's BGM manager (0x00CD39B0). The stage start table 0x00C706B8
+//     (cScr load 0x009CC020 -> 0x00691EE0) gives s104 BGM00002 (done by lp1_sound.py's autostart), none for s111 /
+//     s223 (their seg zones start music: done by lp1_sound.py). Code starts: uAk00-family state 5 / 0x10 (0x00734500,
+//     0x00734C90: "appears") -> BGM 5 on slot 2 (s104's BGM00005), cThinkEmAk10 event command 0xF -> BGM 7 (s223's
+//     BGM00007), result screen (0x006918A0) -> BGM 0x36 (results theme). Event ops: 0x1B quake SE (EF_QUAKE request
+//     0), 0x1C music fade (slot, frames), 0x18 shot effect + WP_COMMON SE.
+// What we do (LP2 side, notes\engine\sound.md "SE requests (Chime)"):
+//   * banks: lp1_voice.py turned each RV bank into an LP2 rSoundPackage + rSoundRequest (lpc\voice\RV_xxxx), built
+//     on LP2's own radio request (aArea_1_08 RV_aArea_1_08 #0x14: 2D, -1200 cents like LP1). We load the package,
+//     then the request (getResource 0x0049FE10, flag 1; the request's own package lookup ORs in 0x80 and finds ours
+//     in the cache), and keep one reference each for the session.
+//   * play: sSound SE request 0x00577010 (thiscall sSound, res, request, owner, 0, 0; RET 0x14), the call LP2's own
+//     SE wrapper 0x00832F00 makes; stop: 0x005776E0 (res, request, owner, 1; RET 0x10). Music: the stream request
+//     0x005778F0 (Chorus) on the stage's STRQ (lpc\<stage>\sound\bgm) or our lpc\voice\cues.stq.
+//   * sync: mission.cpp queues subtitle pages (one message after the other). Lp1VoiceOnShow mirrors that queue with
+//     the same page times (page_seconds.txt, from the same MSG1 decode), so each line starts when its first page
+//     shows, even when it waited behind another message.
+#include "../lpc.h"
+#include "../door/json.h"
+#include "mission.h"
+#include "lp1_voice.h"
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <deque>
+#include <map>
+#include <set>
+#include <vector>
+
+using door::Json;
+
+namespace {
+
+typedef unsigned char u8;
+
+// ---------------------------------------------------------------- LP2
+BYTE** const kSound = (BYTE**)0x0185289C;            // sPlanet2Sound* (as ui_music.cpp)
+BYTE** const kPlanetResource = (BYTE**)0x018D0CCC;   // g_sPlanetResource
+BYTE* const kSreqDti = (BYTE*)0x018E19F0;            // rSoundRequest::DTI
+BYTE* const kSpacDti = (BYTE*)0x018E241C;            // rSoundPackage::DTI
+BYTE* const kStrqDti = (BYTE*)0x018E19D0;            // rSoundStreamRequest::DTI
+constexpr DWORD kPlanetMain = 0x018D08AC, kPlanetUnit = 0x018D0CD0;
+constexpr int kEnemySetFlag = 0x14680;               // sPlanetMain: woken ObjSet groups (mission.cpp)
+using GetResource_t = BYTE*(__fastcall*)(BYTE* self, void* edx, BYTE* dti, const char* path, uint32_t flags);
+using Release_t = void(__fastcall*)(BYTE* res);
+using SePlay_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, int a4, int a5);    // RET 0x14
+using SeStop_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, int flag);          // RET 0x10
+using Stream_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, int a, int b);      // RET 0x14
+const GetResource_t GetResource = (GetResource_t)0x0049FE10;
+const Release_t Release = (Release_t)0x0049D2F0;
+const SePlay_t SePlay = (SePlay_t)0x00577010;
+const SeStop_t SeStop = (SeStop_t)0x005776E0;
+const Stream_t StreamRequest = (Stream_t)0x005778F0;
+// stream voices (Chorus): count +0x3CEEC, voice i at +0x27020 + i*0x800; +0x10 state, +0x14 status, +0x20 request,
+// +0xC8 delay, +0x4E8 stream request
+constexpr uint32_t kVoices = 0x27020, kVoiceSize = 0x800, kVoiceCount = 0x3CEEC;
+
+template <class T> bool Rd(const void* p, T* out) {
+    __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+u8* Ptr(DWORD a) { u8* p = nullptr; Rd((void*)a, &p); return p; }
+double Now() {
+    static LARGE_INTEGER f;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    LARGE_INTEGER c;
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / (double)f.QuadPart;
+}
+bool NativeFile(const std::string& rel) {
+    std::wstring w(rel.begin(), rel.end());
+    DWORD a = GetFileAttributesW((g_gameDir + L"\\nativePC\\" + w).c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+BYTE* RawGetResource(BYTE* dti, const char* path) {
+    __try {
+        BYTE* sr = *kPlanetResource;
+        return sr ? GetResource(sr, nullptr, dti, path, 1) : nullptr;   // flag 1: load our loose file now
+    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 voice: getResource fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
+}
+BYTE* LoadRes(BYTE* dti, const std::string& path, const char* ext) {
+    // LP2 makes a resource file it can't open a fatal error ("Failed open file"): check first
+    if (!NativeFile(path + ext)) { Log("lp1 voice: %s%s missing (run work\\lp1-port\\lp1_voice.py; relink the copy)", path.c_str(), ext); return nullptr; }
+    return RawGetResource(dti, path.c_str());
+}
+bool SafeSePlay(BYTE* res, int req) {
+    __try { BYTE* s = *kSound; if (!s || !res) return false; SePlay(s, nullptr, res, req, -1, 0, 0); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool SafeSeStop(BYTE* res, int req) {
+    __try { BYTE* s = *kSound; if (!s || !res) return false; SeStop(s, nullptr, res, req, -1, 1); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool SafeStream(BYTE* res, int req) {
+    __try { BYTE* s = *kSound; if (!s || !res) return false; StreamRequest(s, nullptr, res, req, -1, 0, 0); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool StreamPlaying(BYTE* res, int req) {   // a stream voice of this request is busy (start requests only)
+    __try {
+        BYTE* snd = *kSound;
+        if (!snd || !res) return false;
+        uint32_t n = *(uint32_t*)(snd + kVoiceCount);
+        if (n > 16) n = 16;
+        for (uint32_t i = 0; i < n; i++) {
+            BYTE* v = snd + kVoices + i * kVoiceSize;
+            uint32_t st = *(uint32_t*)(v + 0x10), ss = *(uint32_t*)(v + 0x14);
+            bool busy = (st != 0 && ss != 2) || ss == 1 || ss == 5 || *(float*)(v + 0xC8) > 0.f;
+            if (busy && *(BYTE**)(v + 0x4E8) == res && *(int*)(v + 0x20) == req) return true;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return false;
+}
+
+int ListStreams(char out[][128], int max) {   // busy stream voices: "path#request (state/status)"
+    int k = 0;
+    __try {
+        BYTE* snd = *kSound;
+        uint32_t n = snd ? *(uint32_t*)(snd + kVoiceCount) : 0;
+        if (n > 16) n = 16;
+        for (uint32_t i = 0; i < n && k < max; i++) {
+            BYTE* v = snd + kVoices + i * kVoiceSize;
+            uint32_t st = *(uint32_t*)(v + 0x10), ss = *(uint32_t*)(v + 0x14);
+            if (!((st != 0 && ss != 2) || ss == 1 || ss == 5)) continue;
+            BYTE* r = *(BYTE**)(v + 0x4E8);
+            char p[80] = "?";
+            if (r) strncpy_s(p, (const char*)(r + 4), _TRUNCATE);
+            _snprintf_s(out[k++], 128, _TRUNCATE, "%s#%d (%u/%u)", p, *(int*)(v + 0x20), st, ss);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return k;
+}
+
+// ---------------------------------------------------------------- data (lpc\voice\*.txt from lp1_voice.py)
+struct Row { std::string part, stages, bank, text; int mission = -1, msg = -1, request = -1, close = 1; float voice = 0, pages = 0; bool voiced = false; };
+std::vector<Row> g_rows;
+std::map<int, float> g_pageSec;                       // msg_eng_02 message -> subtitle seconds
+struct Track { int bgm, request, k; };
+std::map<std::string, std::vector<Track>> g_music;    // stage -> LP1 tracks of lpc\<stage>\sound\bgm.stq
+bool g_on = true, g_init = false;
+
+std::vector<std::string> Split(const std::string& s, char c) {
+    std::vector<std::string> o;
+    size_t a = 0;
+    for (;;) { size_t b = s.find(c, a); o.push_back(s.substr(a, b == std::string::npos ? std::string::npos : b - a)); if (b == std::string::npos) break; a = b + 1; }
+    return o;
+}
+template <class F> int ReadLines(const char* rel, F f) {
+    std::wstring p = g_gameDir + L"\\nativePC\\lpc\\voice\\" + std::wstring(rel, rel + strlen(rel));
+    FILE* fp = _wfopen(p.c_str(), L"rb");
+    if (!fp) return -1;
+    char line[1024];
+    int n = 0;
+    while (fgets(line, sizeof(line), fp)) {
+        std::string s(line);
+        while (!s.empty() && (s.back() == '\r' || s.back() == '\n')) s.pop_back();
+        if (s.empty() || s[0] == '#') continue;
+        f(Split(s, '\t'));
+        n++;
+    }
+    fclose(fp);
+    return n;
+}
+void LoadTables() {
+    g_rows.clear(); g_pageSec.clear(); g_music.clear();
+    int a = ReadLines("voice_table.txt", [](const std::vector<std::string>& c) {
+        if (c.size() < 10) return;
+        Row r;
+        r.part = c[0]; r.mission = atoi(c[1].c_str()); r.stages = c[2]; r.msg = atoi(c[3].c_str()); r.bank = c[4];
+        r.request = atoi(c[5].c_str()); r.voice = (float)atof(c[6].c_str()); r.voiced = c[7] == "1";
+        r.close = atoi(c[8].c_str()); r.pages = (float)atof(c[9].c_str()); if (c.size() > 10) r.text = c[10];
+        g_rows.push_back(r);
+    });
+    int b = ReadLines("page_seconds.txt", [](const std::vector<std::string>& c) { if (c.size() >= 2) g_pageSec[atoi(c[0].c_str())] = (float)atof(c[1].c_str()); });
+    int m = ReadLines("stage_music.txt", [](const std::vector<std::string>& c) {
+        if (c.size() >= 4) g_music[c[0]].push_back(Track{atoi(c[1].c_str()), atoi(c[2].c_str()), atoi(c[3].c_str())});
+    });
+    Log("lp1 voice: %d voice rows, %d message times, %d stage music rows (lpc\\voice)%s", a, b, m,
+        a < 0 ? ": voice_table.txt missing (run work\\lp1-port\\lp1_voice.py): voices off" : "");
+}
+
+// ---------------------------------------------------------------- banks
+struct Bank { BYTE* spc = nullptr; BYTE* srq = nullptr; bool tried = false; };
+std::map<std::string, Bank> g_banks;
+Bank* GetBank(const std::string& name) {
+    Bank& b = g_banks[name];
+    if (!b.tried) {
+        b.tried = true;
+        std::string path = "lpc\\voice\\" + name;
+        b.spc = LoadRes(kSpacDti, path, ".spc");   // the package first: the request's own lookup is cache-only (0x80)
+        if (b.spc) b.srq = LoadRes(kSreqDti, path, ".srq");
+        Log("lp1 voice: bank %s %s (package %p, request %p)", name.c_str(), b.srq ? "ok" : "FAILED", b.spc, b.srq);
+    }
+    return b.srq ? &b : nullptr;
+}
+BYTE* g_cues = nullptr; bool g_cuesTried = false;
+BYTE* Cues() {
+    if (!g_cuesTried) {
+        g_cuesTried = true;
+        if (NativeFile("lpc\\voice\\BGM00036.sngw")) g_cues = LoadRes(kStrqDti, "lpc\\voice\\cues", ".stq");
+        Log("lp1 voice: cue stream request lpc\\voice\\cues %s", g_cues ? "ok" : "FAILED");
+    }
+    return g_cues;
+}
+
+// ---------------------------------------------------------------- state
+std::string g_stage;            // the LP1 stage our per-stage state belongs to
+int g_mission = -1;
+BYTE* g_stageStrq = nullptr;    // our reference on lpc\<stage>\sound\bgm (released on stage change)
+bool g_stageStrqTried = false;
+struct Item { int kind, no; const Row* row; double start, total, voiceEnd = 0; int step = 0; bool direct = false; };
+std::deque<Item> g_items;       // mirrors mission.cpp's subtitle queue
+double g_queueEnd = 0;
+struct Line { BYTE* res = nullptr; int req = -1; double until = 0; std::string what; } g_line;
+std::deque<std::string> g_events;   // last 30, for the door
+int g_spoken = 0, g_clicks = 0, g_cueCount = 0;
+// stage cues
+bool g_bossSeen = false, g_bossDown = false, g_clearSeen = false;
+bool g_ak10Music = false;         // s223: BGM00007 started for uAk10
+double g_resultsAt = 0;          // the results theme waits for a running fade (or it would fade too)
+std::set<u8*> g_ak00Engaged;
+double g_nextUnitScan = 0;
+
+void Event(const char* fmt, ...) {
+    char b[400];
+    va_list a;
+    va_start(a, fmt);
+    _vsnprintf_s(b, _TRUNCATE, fmt, a);
+    va_end(a);
+    Log("lp1 voice: %s", b);
+    g_events.push_back(b);
+    while (g_events.size() > 30) g_events.pop_front();
+}
+
+bool InList(const std::string& list, const std::string& st) {
+    if (list == "*") return true;
+    for (auto& s : Split(list, ',')) if (s == st) return true;
+    return false;
+}
+const Row* FindRow(int kind, int no) {
+    if (kind != 2 && kind != 33) return nullptr;   // the radio file (msg_eng_02), as mission.cpp's MSG_FILE_FOR_KIND
+    int m = Lp1MissionNumber();
+    std::string st = Lp1MissionStage();
+    for (auto& r : g_rows) if (r.mission == m && r.msg == no && InList(r.stages, st)) return &r;
+    return nullptr;
+}
+float PageSeconds(int no) { auto it = g_pageSec.find(no); return it == g_pageSec.end() ? 6.f : it->second; }
+
+void StopLine() {
+    if (g_line.res) SafeSeStop(g_line.res, g_line.req);
+    g_line = Line();
+}
+bool StartLine(const Row* r, double now) {
+    Bank* b = GetBank(r->bank);
+    if (!b) return false;
+    StopLine();
+    if (!r->voiced) { Event("%s message %d: LP1 has no voice for it (silent placeholder)", r->part.c_str(), r->msg); return true; }
+    if (!SafeSePlay(b->srq, r->request)) { Event("%s message %d: SE request FAILED", r->part.c_str(), r->msg); return false; }
+    g_line.res = b->srq; g_line.req = r->request; g_line.until = now + r->voice;
+    char w[96]; _snprintf_s(w, _TRUNCATE, "%s #%d (msg %d)", r->bank.c_str(), r->request, r->msg); g_line.what = w;
+    g_spoken++;
+    Event("speak %s message %d: %s request %d, %.2f s \"%s\"", r->part.c_str(), r->msg, r->bank.c_str(), r->request, r->voice, r->text.c_str());
+    return true;
+}
+void Click(const Row* r, int req) {
+    Bank* b = GetBank(r->bank);
+    if (b && SafeSePlay(b->srq, req)) g_clicks++;
+}
+
+void ReleaseStage() {
+    if (g_stageStrq) { __try { Release(g_stageStrq); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+    g_stageStrq = nullptr;
+    g_stageStrqTried = false;
+}
+BYTE* StageStrq() {
+    if (!g_stageStrqTried && !g_stage.empty()) {
+        g_stageStrqTried = true;
+        std::string p = "lpc\\" + g_stage + "\\sound\\bgm";
+        g_stageStrq = LoadRes(kStrqDti, p, ".stq");   // the area loaded it through the redirect: a cache hit
+    }
+    return g_stageStrq;
+}
+
+extern int g_fadeN;                       // music fades (below)
+void LoadZones(const std::string& st);    // LP1 music start zones (below)
+unsigned g_exits = ~0u;                   // AreaExitCount at our last stage set-up: a reload of the same stage counts too
+void OnStage(const std::string& st, double now) {
+    if (st == g_stage && Lp1MissionNumber() == g_mission && AreaExitCount() == g_exits) return;
+    g_exits = AreaExitCount();
+    if (!g_stage.empty()) Event("stage %s gone: line stopped, %d queued item(s) dropped", g_stage.c_str(), (int)g_items.size());
+    StopLine();
+    g_items.clear();
+    g_queueEnd = 0;
+    ReleaseStage();
+    g_stage = st;
+    g_mission = Lp1MissionNumber();
+    g_bossSeen = g_bossDown = g_clearSeen = false;
+    g_ak00Engaged.clear();
+    g_ak10Music = false;
+    g_fadeN = 0;
+    g_resultsAt = 0;
+    LoadZones(st);
+    if (st.empty()) return;
+    for (auto& r : g_rows)   // preload this mission's bank so the first line doesn't wait for the disk
+        if (r.mission == g_mission && InList(r.stages, st)) { GetBank(r.bank); break; }
+    Event("stage %s (mission %d)", st.c_str(), g_mission);
+}
+
+// ---------------------------------------------------------------- music fades (our own, per stream voice)
+// A stream request's fade / stop sections only reach voices their OWN request started (match mode 0: a voice whose
+// play section had mode 0, which every LP1 track's has, is matched by its owner STRQ; mode 2 "any" never applies
+// to it: 0x0057B680 / 0x0057AD10). And the game's timed fade-all (+0x42ACC, 0x00833D80) also releases the area's
+// kept stream requests at its end. So we fade the LP1 voices ourselves with the calls fade-all makes per voice:
+// sPlanet2Sound vtable slot 11 (res, voice +0x1C, voice +0x24, float level 0..1; RET 0x10) every frame, then the
+// stream stop 0x00577D80 (res, voice +0x1C, voice +0x24, 1; RET 0x10). Voice +0x2C = its first group ('L1' = LP1
+// track), +0x78 = its level.
+using VoiceLevel_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int a, int b, float level);
+using StreamStop_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int a, int b, int flag);
+const StreamStop_t StreamStop = (StreamStop_t)0x00577D80;
+constexpr int kGroupL1 = 0x4C31;
+struct FadeVoice { BYTE* res; int a, b; float start; };
+FadeVoice g_fade[16];
+int g_fadeN = 0;
+double g_fadeT0 = 0, g_fadeLen = 0;
+int CollectL1(FadeVoice* out, int max, BYTE* except) {
+    int k = 0;
+    __try {
+        BYTE* snd = *kSound;
+        uint32_t n = snd ? *(uint32_t*)(snd + kVoiceCount) : 0;
+        if (n > 16) n = 16;
+        for (uint32_t i = 0; i < n && k < max; i++) {
+            BYTE* v = snd + kVoices + i * kVoiceSize;
+            uint32_t st = *(uint32_t*)(v + 0x10), ss = *(uint32_t*)(v + 0x14);
+            if (!((st != 0 && ss != 2) || ss == 1 || ss == 5)) continue;
+            BYTE* r = *(BYTE**)(v + 0x4E8);
+            if (!r || r == except || *(int*)(v + 0x2C) != kGroupL1) continue;
+            out[k++] = FadeVoice{r, *(int*)(v + 0x1C), *(int*)(v + 0x24), *(float*)(v + 0x78)};
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return k;
+}
+void SafeVoiceLevel(const FadeVoice& f, float level) {
+    __try { BYTE* s = *kSound; if (s) ((VoiceLevel_t)(*(void***)s)[11])(s, nullptr, f.res, f.a, f.b, level); }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+void SafeVoiceStop(const FadeVoice& f) {
+    __try { BYTE* s = *kSound; if (s) StreamStop(s, nullptr, f.res, f.a, f.b, 1); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+int StartFade(float seconds, BYTE* except, double now) {
+    g_fadeN = CollectL1(g_fade, 16, except);
+    g_fadeT0 = now;
+    g_fadeLen = seconds;
+    if (seconds <= 0.f) { for (int i = 0; i < g_fadeN; i++) SafeVoiceStop(g_fade[i]); int n = g_fadeN; g_fadeN = 0; return n; }
+    return g_fadeN;
+}
+void FadeTick(double now) {
+    if (!g_fadeN) return;
+    double k = g_fadeLen > 0 ? 1.0 - (now - g_fadeT0) / g_fadeLen : 0.0;
+    if (k <= 0.0) { for (int i = 0; i < g_fadeN; i++) SafeVoiceStop(g_fade[i]); g_fadeN = 0; return; }
+    for (int i = 0; i < g_fadeN; i++) SafeVoiceLevel(g_fade[i], (float)(g_fade[i].start * k));
+}
+bool FadeRunning() { return g_fadeN != 0; }
+
+// ---------------------------------------------------------------- LP1 music start zones (lpc\<stage>\sound\bgm.seg)
+// lp1_sound.py turned LP1's music zones into an LP2 SEG. LP2's generator doesn't start a second track while you are
+// already inside another music zone (s111: the hive's BGM00020 zone lies inside the stage-wide BGM00008 one, and
+// BGM00020 never started; tested). LP1 starts a zone's track when you enter it, on the current music slot (the old
+// track goes: FUN_00690FC0). So we watch the start zones too: entering one whose track isn't playing starts it and
+// fades the other LP1 tracks out over 1 s. Zones LP2 does run are seen as "already plays" and left alone.
+struct MusicZone { int shape = 1; float pts[4][3] = {}; float h[4] = {}; int request = -1; bool inside = false; };
+std::vector<MusicZone> g_zones;
+void LoadZones(const std::string& st) {
+    g_zones.clear();
+    std::wstring p = g_gameDir + L"\\nativePC\\lpc\\" + std::wstring(st.begin(), st.end()) + L"\\sound\\bgm.seg";
+    FILE* f = _wfopen(p.c_str(), L"rb");
+    if (!f) return;
+    std::vector<unsigned char> d;
+    unsigned char buf[4096];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) d.insert(d.end(), buf, buf + n);
+    fclose(f);
+    if (d.size() < 16 || memcmp(d.data(), "SEG\0", 4) != 0) return;
+    unsigned nrec = *(unsigned short*)(d.data() + 6), rsz = *(unsigned short*)(d.data() + 10);
+    if (rsz != 0x2C0 || d.size() < 16 + (size_t)nrec * rsz) return;
+    for (unsigned i = 0; i < nrec; i++) {
+        const uint32_t* w = (const uint32_t*)(d.data() + 16 + i * rsz);
+        const float* fl = (const float*)w;
+        if (!(w[0x1D] & 2)) continue;              // SUCCESS 2 = stream
+        int req = (int)w[0x40];
+        if (req < 1000 || req % 1000 != 0) continue;   // start requests only (level / fade zones stay LP2's)
+        MusicZone z;
+        z.shape = (int)w[0];
+        for (int k = 0; k < 4; k++) { z.pts[k][0] = fl[4 + 4 * k]; z.pts[k][1] = fl[5 + 4 * k]; z.pts[k][2] = fl[6 + 4 * k]; z.h[k] = fl[0x14 + k]; }
+        z.request = req;
+        g_zones.push_back(z);
+    }
+}
+bool InZone(const MusicZone& z, const float p[3]) {
+    bool in = false;   // crossing test in x/z over the 4 corners
+    for (int i = 0, j = 3; i < 4; j = i++) {
+        float xi = z.pts[i][0], zi = z.pts[i][2], xj = z.pts[j][0], zj = z.pts[j][2];
+        if (((zi > p[2]) != (zj > p[2])) && (p[0] < (xj - xi) * (p[2] - zi) / (zj - zi) + xi)) in = !in;
+    }
+    if (!in) return false;
+    float y0 = z.pts[0][1], top = y0 + z.h[0];
+    if (z.shape == 3)   // 4 corners with a height each: the lowest floor to the highest top
+        for (int k = 0; k < 4; k++) { y0 = z.pts[k][1] < y0 ? z.pts[k][1] : y0; top = z.pts[k][1] + z.h[k] > top ? z.pts[k][1] + z.h[k] : top; }
+    return p[1] >= y0 - 50.f && p[1] <= top;
+}
+int g_zoneStarts = 0;
+bool StartRequest(int req, bool crossfade, double now);
+bool StartBgm(int bgmNo, bool crossfade, double now);
+void WatchZones(double now) {
+    if (g_zones.empty()) return;
+    u8* me = (u8*)Lp1MissionPlayer();
+    float p[3];
+    if (!me || !Rd(me + 0x30, &p[0]) || !Rd(me + 0x34, &p[1]) || !Rd(me + 0x38, &p[2])) return;
+    for (size_t i = 0; i < g_zones.size(); i++) {
+        MusicZone& z = g_zones[i];
+        bool in = InZone(z, p);
+        if (in && !z.inside) {
+            z.inside = true;
+            BYTE* res = StageStrq();
+            if (res && !StreamPlaying(res, z.request)) {
+                Event("music zone %d entered (request %d not playing): LP1 starts its track here", (int)i, z.request);
+                g_zoneStarts++;
+                StartRequest(z.request, true, now);
+            }
+        } else if (!in) z.inside = false;
+    }
+}
+
+// ---------------------------------------------------------------- units (as mission.cpp: sPlanetUnit move lines)
+template <class F> void EachUnit(F f) {
+    u8* su = Ptr(kPlanetUnit);
+    if (!su) return;
+    for (int line = 0; line < 48; line++) {
+        u8* u = nullptr;
+        Rd(su + 0x20 + line * 0x18 + 0xC, &u);
+        for (int n = 0; u && n < 8192; n++) {
+            f(u, line);
+            u8* next = nullptr;
+            if (!Rd(u + 0xC, &next)) break;
+            u = next;
+        }
+    }
+}
+bool Alive(u8* u) { DWORD fl = 0; return Rd(u + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2); }
+bool GroupAwake(int g) {
+    u8* pm = Ptr(kPlanetMain);
+    unsigned w = 0;
+    return g >= 0 && g < 128 && pm && Rd(pm + kEnemySetFlag + (g >> 5) * 4, &w) && (w & (0x80000000u >> (g & 31))) != 0;
+}
+
+// s104: LP1's uAk00 family starts BGM 5 (on its slot 2) when it appears (states 5 / 0x10, 0x00734500 / 0x00734C90).
+// LP2 runs its own uAk00 code, so we take "woken, alive and within 40 m of you" as the appearance, once per unit.
+void WatchAk00(double now) {
+    if (now < g_nextUnitScan) return;
+    g_nextUnitScan = now + 0.25;
+    u8* me = (u8*)Lp1MissionPlayer();
+    float p[3];
+    if (!me || !Rd(me + 0x30, &p[0]) || !Rd(me + 0x34, &p[1]) || !Rd(me + 0x38, &p[2])) return;
+    u8* hit = nullptr;
+    EachUnit([&](u8* u, int) {
+        DWORD t = 0;
+        if (hit || !Rd(u + 0x1C, &t) || (t & 0xFFFFFF00) != 0x03000000 || g_ak00Engaged.count(u) || !Alive(u)) return;
+        u8 g = 0xFF;
+        Rd(u + 0xCD1, &g);
+        if (!GroupAwake(g)) return;
+        float q[3];
+        if (!Rd(u + 0x30, &q[0]) || !Rd(u + 0x34, &q[1]) || !Rd(u + 0x38, &q[2])) return;
+        float dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2];
+        if (dx * dx + dy * dy + dz * dz < 4000.f * 4000.f) hit = u;
+    });
+    if (!hit) return;
+    g_ak00Engaged.insert(hit);
+    Event("s104: uAk00 %p woke within 40 m: LP1 plays BGM00005 here (its own slot 2, over the stage track)", hit);
+    StartBgm(5, false, now);
+}
+
+// s223: LP1's uAk10 (group 10, woken by AreaSet s0 once mission [5].1 is set) gets think command 0xF, which plays
+// BGM 7 on the current slot (cThinkEmAk10 0x006E8400). uAk10 is LP1-only (no unit in LP2), so the group's wake is
+// our "it attacks" moment: BGM00007 replaces BGM00006 there (cross-fade 1 s).
+void WatchS223(double now) {
+    if (g_ak10Music || !GroupAwake(10)) return;
+    g_ak10Music = true;
+    Event("s223: uAk10's group 10 woke: LP1's think command 0xF music (BGM00007)");
+    StartBgm(7, true, now);
+}
+
+// Every LP1 boss (Lp1MissionBosses): music fades when it is down; mission clear (mission [7] bit 0x1) plays LP1's
+// results theme from mission 1 on (LP1's result screen, 0x006918A0; the prologue goes on without one).
+void WatchBossAndClear(double now) {
+    void* units[4];
+    const char* names[4];
+    int n = Lp1MissionBosses(units, names, 4);
+    if (n > 0 && !g_bossSeen) { g_bossSeen = true; Event("boss %s is up", names[0]); }
+    if (g_bossSeen && n == 0 && !g_bossDown) {
+        g_bossDown = true;
+        Event("boss down: the stage music fades (2 s)");
+        Lp1MusicFade(2.f);
+    }
+    if (g_resultsAt && now >= g_resultsAt && !FadeRunning()) { g_resultsAt = 0; Lp1AudioCue("results"); }
+    bool clear = Lp1MissionTest(15, 31);
+    if (clear && !g_clearSeen) {
+        g_clearSeen = true;
+        if (g_mission >= 1) {
+            Event("mission %d clear: LP1's results theme next", g_mission);
+            if (!FadeRunning()) StartFade(0.5f, nullptr, now);
+            g_resultsAt = g_fadeT0 + g_fadeLen + 0.1;
+        }
+        else Event("mission %d clear: no results theme (LP1's prologue has no result screen)", g_mission);
+    }
+}
+
+void Tick(double now) {
+    for (size_t i = 0; i < g_items.size();) {
+        Item& it = g_items[i];
+        if (it.step == 0 && now >= it.start) {
+            if (now > it.start + it.total) { it.step = 3; }   // missed while the game didn't update: skip it
+            else {
+                it.step = 1;
+                if (it.row) { StartLine(it.row, now); it.voiceEnd = now + it.row->voice; }
+            }
+        }
+        if (it.step == 1 && it.row && now >= it.voiceEnd) { Click(it.row, 4); it.step = 2; }   // LP1 0x0095C310
+        if (it.step >= 1 && now >= it.start + it.total) {                                      // window closes
+            if (it.row && it.step < 3) Click(it.row, it.row->close);                            // LP1 0x0095C4E0
+            it.step = 3;
+        }
+        if (it.step == 3) { g_items.erase(g_items.begin() + i); continue; }
+        i++;
+    }
+    if (g_line.res && now > g_line.until + 0.5) g_line = Line();
+}
+
+bool StartRequest(int req, bool crossfade, double now) {
+    BYTE* res = StageStrq();
+    if (!res) return false;
+    if (StreamPlaying(res, req)) return true;
+    int faded = crossfade ? StartFade(1.0f, nullptr, now) : 0;   // LP1: the slot's old track goes (the new one has no voice yet)
+    bool ok = SafeStream(res, req);
+    g_cueCount++;
+    Event("music: lpc\\%s\\sound\\bgm request %d %s%s", g_stage.c_str(), req, ok ? "requested" : "FAILED",
+          faded ? " (other LP1 tracks fade out over 1 s)" : "");
+    return ok;
+}
+bool StartBgm(int bgmNo, bool crossfade, double now) {
+    auto it = g_music.find(g_stage);
+    if (it != g_music.end())
+        for (auto& t : it->second)
+            if (t.bgm == bgmNo) {
+                BYTE* res = StageStrq();
+                if (res && StreamPlaying(res, t.request)) { Event("BGM%05d already plays", bgmNo); return true; }
+                Event("music: BGM%05d", bgmNo);
+                return StartRequest(t.request, crossfade, now);
+            }
+    Event("music: BGM%05d is not one of %s's tracks", bgmNo, g_stage.c_str());
+    return false;
+}
+
+void InitOnce() {
+    if (g_init) return;
+    g_init = true;
+    g_on = GetPrivateProfileIntW(L"LP1Test", L"Voices", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
+    LoadTables();
+    if (g_rows.empty()) g_on = false;
+}
+
+// [Dev] AudioInBackground=1 (test aid, default 0): LP2 mutes itself while its window isn't the active one
+// (sPlanetMain::vfunc_06 0x00854BBB sets sSound TotalMasterVol +0x3CF08 to 1 or 0 every frame through 0x00575CF0,
+// thiscall (float level, int convert), RET 8, from the window-active byte at [0x018D0CC0] + 0x20). Agents' copies
+// run in the background, so for loopback recordings we keep the level the game would have in front.
+using SetTotal_t = void(__fastcall*)(BYTE* snd, void* edx, float level, int convert);
+SetTotal_t oSetTotal;
+void __fastcall hkSetTotal(BYTE* snd, void* edx, float level, int convert) {
+    if (level <= 0.f) level = 1.f;
+    oSetTotal(snd, edx, level, convert);
+}
+
+const Lp1StageHook kHook = {"voices + audio cues (Chime)", nullptr, nullptr, nullptr, nullptr,
+                            [](const char*) { StopLine(); g_items.clear(); g_queueEnd = 0; }};
+
+}  // namespace
+
+// ================================================================ API
+void Lp1VoiceInstall() {
+    InitOnce();
+    Lp1MissionAddHook(&kHook);
+    Log("lp1 voice: %s ([LP1Test] Voices; door 'mission audio')", g_on ? "ON" : "off");
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    if (GetPrivateProfileIntW(L"Dev", L"Enabled", 0, ini.c_str()) && GetPrivateProfileIntW(L"Dev", L"AudioInBackground", 0, ini.c_str()))
+        HookCode((void*)0x00575CF0, (void*)hkSetTotal, (void**)&oSetTotal, "sSound total volume 0x00575CF0 ([Dev] AudioInBackground: no mute in the background)");
+}
+
+void Lp1VoiceFrame() {
+    InitOnce();
+    if (!g_on || !Lp1MissionOn()) return;
+    double now = Now();
+    std::string st = Lp1MissionStage();
+    OnStage(st, now);
+    if (st.empty()) return;
+    Tick(now);
+    FadeTick(now);
+    WatchZones(now);
+    WatchBossAndClear(now);
+    if (st == "s104") WatchAk00(now);
+    if (st == "s223") WatchS223(now);
+}
+
+void Lp1VoiceOnShow(int kind, int no) {
+    InitOnce();
+    if (!g_on) return;
+    double now = Now();
+    OnStage(Lp1MissionStage(), now);
+    Item it{kind, no, FindRow(kind, no), 0, PageSeconds(no)};
+    it.start = g_queueEnd > now ? g_queueEnd : now;
+    g_queueEnd = it.start + it.total;
+    if (it.row && it.start > now + 0.05) Event("message %d queued: its line starts with its subtitle in %.1f s", no, it.start - now);
+    g_items.push_back(it);
+    Tick(now);   // an empty queue: the line starts now, with the page
+}
+
+bool Lp1VoicePlay(int kind, int no) {
+    InitOnce();
+    if (!g_on) return false;
+    const Row* r = FindRow(kind, no);
+    if (!r) return false;
+    double now = Now();
+    Item it{kind, no, r, now, r->voice + 0.4};
+    it.direct = true;
+    g_items.push_front(it);
+    Tick(now);
+    return r->voiced;
+}
+void Lp1VoiceStop() { if (g_init) StopLine(); }
+float Lp1VoiceSeconds(int kind, int no) { InitOnce(); const Row* r = FindRow(kind, no); return r && r->voiced ? r->voice : 0.f; }
+
+bool Lp1MusicBgm(int bgmNo) {
+    InitOnce();
+    if (!g_on || g_stage.empty()) return false;
+    return StartBgm(bgmNo, true, Now());   // LP1 FUN_00690FC0(-1, n): the current slot, the old track goes
+}
+bool Lp1MusicFade(float seconds) {
+    InitOnce();
+    if (!g_on) return false;
+    int n = StartFade(seconds, nullptr, Now());
+    g_cueCount++;
+    Event("music: %s %d LP1 track(s)%s", seconds <= 0.f ? "stop" : "fade out", n,
+          seconds > 0.f ? (std::string(" over ") + std::to_string(seconds).substr(0, 4) + " s").c_str() : "");
+    return n > 0;
+}
+bool Lp1AudioCue(const char* name) {
+    InitOnce();
+    if (!g_on || !name) return false;
+    std::string s(name);
+    for (auto& ch : s) ch = (char)tolower((unsigned char)ch);
+    auto words = Split(s, ' ');
+    const std::string& w0 = words[0];
+    if (w0 == "quake") {   // real-time event op 0x1B: SE EF\EF_QUAKE request 0 (LP1 0x006A87E0)
+        Bank* b = GetBank("EF_QUAKE");
+        bool ok = b && SafeSePlay(b->srq, 0);
+        g_cueCount++;
+        Event("cue quake: EF_QUAKE request 0 %s", ok ? "played" : "FAILED");
+        return ok;
+    }
+    if (w0 == "results") {
+        BYTE* c = Cues();
+        bool ok = c && SafeStream(c, 10);
+        g_cueCount++;
+        Event("cue results: BGM00036 (cues request 10) %s", ok ? "requested" : "FAILED");
+        return ok;
+    }
+    if (w0 == "fade") return Lp1MusicFade(words.size() > 1 ? (float)atof(words[1].c_str()) : 2.f);
+    if (w0 == "stop") return Lp1MusicFade(0.f);
+    if (w0 == "bgm" && words.size() > 1) return Lp1MusicBgm(atoi(words[1].c_str()));
+    if (w0 == "voice" && words.size() > 2) return Lp1VoicePlay(atoi(words[1].c_str()), atoi(words[2].c_str()));
+    if (w0 == "click" && words.size() > 1) {
+        for (auto& r : g_rows) if (r.mission == Lp1MissionNumber()) { Click(&r, atoi(words[1].c_str())); Event("cue click %s", words[1].c_str()); return true; }
+        return false;
+    }
+    Event("cue '%s' unknown", name);
+    return false;
+}
+
+Json Lp1VoiceJson() {
+    InitOnce();
+    Json j = Json::Object();
+    j["ok"] = true;
+    j["on"] = g_on;
+    j["stage"] = g_stage;
+    j["mission"] = g_mission;
+    j["rows"] = (int)g_rows.size();
+    j["spoken"] = g_spoken;
+    j["clicks"] = g_clicks;
+    j["cues"] = g_cueCount;
+    j["line"] = g_line.res ? g_line.what : std::string();
+    j["line_left_s"] = g_line.res ? g_line.until - Now() : 0.0;
+    Json banks = Json::Object();
+    for (auto& b : g_banks) { char p[48]; _snprintf_s(p, _TRUNCATE, "%s", b.second.srq ? "loaded" : "failed"); banks[b.first] = p; }
+    j["banks"] = banks;
+    Json items = Json::Array();
+    double now = Now();
+    for (auto& it : g_items) {
+        Json x = Json::Object();
+        x["msg"] = it.no; x["voice"] = it.row ? it.row->voiced : false; x["in_s"] = it.start - now; x["total_s"] = it.total; x["step"] = it.step;
+        items.push(x);
+    }
+    j["queue"] = items;
+    j["boss_seen"] = g_bossSeen; j["boss_down"] = g_bossDown; j["clear_seen"] = g_clearSeen;
+    j["ak00_engaged"] = (int)g_ak00Engaged.size();
+    Json sv = Json::Array();   // the sound engine's stream voices (what music plays)
+    char lines[16][128];
+    int ns = ListStreams(lines, 16);
+    for (int i = 0; i < ns; i++) sv.push(lines[i]);
+    j["streams"] = sv;
+    Json ev = Json::Array();
+    for (auto& e : g_events) ev.push(e);
+    j["events"] = ev;
+    return j;
+}

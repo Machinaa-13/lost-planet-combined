@@ -33883,3 +33883,46 @@ address,kind,namespace,name,confidence,evidence
 0x01747d30,label,,g_actTagTable,high,"input.md: 46 x {<ACT_*> tag, ?, default icon}; index = config entry"
 0x00edf130,function,uIdCockpitGFx,drawRadarIcons,high,thiscall(int) RET 4; called by vfunc_09 0x00EDFF90; draws radar markers while the radar movie +0x75 is set; skipped by ui_hud.cpp with the compass
 0x00edff90,function,uIdCockpitGFx,vfunc_09_draw,high,"vfunc_09: unit flags 0x800 per movie, then radar icons 0x00EDF130 and scope extras 0x00ED2B60"
+0x00f664b0,function,cCustomParts,buildPartPaths,medium,"Kin 2026-11-02: sprintf's model\hm\hm%02x\%s%02x%02x\%s%02x%02x (model, _BM-00_%c texture, effect provider) per slot from a part code into the part record; only caller 0x00F66C30"
+0x00f66c30,function,cCustomParts,loadPartResources,medium,"Kin 2026-11-02: memset, buildPartPaths 0x00F664B0, then g_sPlanetResource vtable+0x2C getResource(rModel 0x018E16D0, path, 1) per slot: the part model goes through the getResource hook (redirectable); RET 0xC"
+0x00863310,function,sPlanetResource,vfunc_11_getResource,high,"Kin 2026-11-02: sPlanetResource slot 11 (vtable 0x0137A4F4): predicate 0x00863290(type, path) true -> flags |= 0x80, then sResource::getResource 0x0049FE10; RET 0xC. Every vtable getResource call lands in the hooked base"
+0x00a74450,function,uAk15,vfunc_485_spawnFallingRock,high,"spawns uOm862e from record 0x017BE530 at rand%3000-1780 / 5000 / rand%3000-35100 cm with q=(x,y,z,sqrt(1-|xyz|^2)): NaN about half the time (Hive 2026-11-02, notes\engine\lp1.md)"
+0x00a721c0,function,uAk40,actDropFromCeiling,medium,"uAk40::vfunc_96 act '@': fall, wait for ground bits +0x2A8&5, get up, crawl, then request act (4,'A') (Hive 2026-11-02)"
+0x00a6e290,function,uAk40,actDie,medium,"uAk40::vfunc_96 act 'A': vfunc_324 (carcass uOm4023), kill count 0x008D7A00, after 120 frames vfunc_56 removes the unit (Hive 2026-11-02)"
+0x00a72750,function,uAk40,spawnIceCarcass,medium,spawns uOm4023 (uOmBossDieIce) from record 0x017BE690 and links it to the boss (+0x17AC) (Hive 2026-11-02)
+0x00d55f60,function,uOm862e,loadResources,high,"model/collision om862e + rHavokLinkCollisionLayout om862e, _m0.._m3, _s0 into cResMan 0x0188F570 (Hive 2026-11-02)"
+0x010683c0,function,hkpWorld,addEntity,high,"thiscall (entity, activation) RET 8; +0x90 lock -> queue 0x010680B0 and return null without a reference (Hive 2026-11-02, physics-havok.md)"
+0x01068510,function,hkpWorld,removeEntity,high,"thiscall (bool* result, entity) RET 8; queued when +0x90 lock held (Hive 2026-11-02)"
+0x01096a30,function,hkpBroadPhaseBorder,maxPositionExceeded,medium,"border mode +0x30: 0/1 warn, 2 = world->removeEntity; reached from addEntity for NaN/out-of-range AABBs (Hive 2026-11-02)"
+0x01074f90,function,hkpWorldCinfo,setBroadPhaseWorldSize,high,writes +0x30..+0x4C min/max (Hive 2026-11-02)
+0x0080a5e0,function,sHavok,createAddBody,medium,"new hkpRigidBody(cinfo), filter +0x2C, addEntity (Hive 2026-11-02)"
+0x00908900,function,cThink,createThinkById,high,"cdecl (explicit think id) -> cThink* (DTI lookup 0x0078F970 + newInstance), plain RET; null when the class doesn't exist; only caller uControl::vfunc_14 (Squad1 2026-11-02)"
+0x008daef0,function,uControl,createThink,high,vfunc_14: think id = (0x18 uCtrlPlayer / 0x19 uCtrlNpc / 0x1A uCtrlEnemy / 0x1B uCtrlOm) << 24 | unit class; sets unit +0xCD0 side 1/2/3/5; ctrl +0x34 id +0x38 mpThink +0x40 unit (Squad1 2026-11-02)
+0x008d8150,function,uControl,createByKind,high,"cdecl (ObjSet ctrl kind byte): DTI id (kind | 0x1000) << 16 (4 = uCtrlNpc, 8 = uCtrlEnemy, 0x20 = uCtrlOm) (Squad1 2026-11-02)"
+0x00f825c0,function,cObjSet,spawnHm,high,"cdecl (record, &unit, &ctrl, -1, -1): controller by kind, human 0x00F81980, then team 0x00836310 (Squad1 2026-11-02)"
+0x00f81550,function,cObjSet,createUnitFromRecord,high,"unit +0xCD0 = record +8, +0xCE2/+0xCE3 from it or userData[12], +0xB88 userData[16], +0xCD1 group, +0x1170 (kind<<16)|(id+1000) (Squad1 2026-11-02)"
+0x00836310,function,sAI,joinTeam,high,"thiscall (ctrl): unit +0xBA0 (= userData[6]) != 0 -> uTeamAI team of that number (created on first use, line 0x14) (Squad1 2026-11-02)"
+0x0099d0f0,function,uTeamAI,update,high,vfunc_15: reads member->mpThink (+0x38) without null checks: brainless uCtrlNpc team = the LP1 squad crash (Squad1 2026-11-02)
+0x009af120,function,cThink,findNearestPlayer,high,"cdecl (unit, float* dist, mustSee, mode): returns 0 when searcher +0xCD0 != 1 and +0xCE2 == 1; candidates with a different +0xCE2 (Squad1 2026-11-02)"
+0x009a8d60,function,cThink,findNearestOtherSide,high,cdecl: returns 0 when searcher +0xCE2 == 1; else any character with a different +0xCD0 (Squad1 2026-11-02)
+0x00f83db0,function,cObjSet,spawnVs,high,"cdecl (record, hmRecords, &unit, &ctrl): controller by kind; riderParam < 1000 = pilot from hmRecords[i] via 0x00F81980 (ctrl +0x4C), >= 1000 via 0x00F83880 (Squad1 2026-11-02)"
+0x00577010,function,sSound,requestSe,high,"thiscall (rSoundRequest* res, int request, int owner, 0, unit), RET 0x14: queues an SE request (FUN_0057D670, type 1/0); owner -1 = any. Used for LP1 radio voices (Chime 2026-11-02)"
+0x005776e0,function,sSound,stopSe,high,"thiscall (res, request, owner, 1), RET 0x10: SE queue type 2 (stop); (0,-1,-1,1) = stop all (0x00834210) (Chime)"
+0x00577720,function,sSound,stopSe1,medium,"thiscall (res, request, owner, flag): SE queue type 2 sub 1 (Chime)"
+0x00577800,function,sSound,pauseAllSe,medium,SE queue type 3 (sPlanet2Sound 0x0082B7C0 sets +0x42AB6 bit 1) (Chime)
+0x00577840,function,sSound,resumeAllSe,medium,SE queue type 4 (0x0082B810) (Chime)
+0x0057d670,function,sSound,queueSe,high,"SE request queue: 0x400 x 0x40 at +0x2B4E0, count +0x3CEE0, lock +0x3CEF0; EAX = resource (ref taken) (Chime)"
+0x00578b20,function,sSound,startSeVoice,medium,"starts an SE voice from a request (0xA0): +0x0C match mode, +0x0E/+0x10/+0x12 groups, +0x18 voices per match, +0x20 split, +0x28 pitch cents (Chime)"
+0x00577d80,function,sSound,stopStreamVoice,high,"thiscall (res, voice+0x1C, voice+0x24, 1), RET 0x10: stream queue type 2 (what fade-all uses per voice) (Chime)"
+0x00575cf0,function,sSound,setTotalVolume,high,"thiscall (float level, int toDb), RET 8 -> +0x3CF08; sPlanetMain::vfunc_06 calls it every frame with 1/0 from the window-active byte [0x018D0CC0]+0x20 = mute in the background (Chime)"
+0x00833d80,function,sPlanet2Sound,timedStreamFade,high,+0x42ACC time left / +0x42AD0 length (s): fade-all each frame; at the end releases kept stream requests not in +0x42AD4 when +0x42AD8 (Chime)
+0x0057b680,function,sSound,streamLevelCommand,high,STRQ commands 6..9 on matching voices: section mode 0 (or voice mode 0) needs the same owner STRQ; mode 2 ignores the owner (Chime)
+0x0057ad10,function,sSound,streamStopCommand,high,"STRQ command 2, same matching as 0x0057B680 (Chime)"
+0x00579e30,function,sSound,execStreamRequest,high,"runs a queued stream request: section chain by +0x24, switch on command (Chime)"
+0x005834c0,function,rSoundRequest,findRequest,high,thiscall (number): request record (0xA0) or null (Chime)
+0x00dd3510,function,uScr,vfunc_17_setModel,high,"vfunc_17 (+0x44, RET 4): uBaseModel::vfunc_17 0x0053B210 (takes a model reference, releases the old) + rain/ocean material setup (Hatch)"
+0x0053b210,function,uBaseModel,vfunc_17_setModel,high,"vfunc_17: mpModel +0xE0 = model, refcount +0x44 +1, material instances rebuilt (Hatch)"
+0x0053ab00,function,uCoord,vfunc_16_getWorldMatrix,high,vfunc_16: returns &mWmat (+0xA0); RET 4 (one unused stack arg) (Hatch)
+0x009b5ec0,function,uCharacterBase,setRideReservedVs,high,"thiscall (vs): mpRideReservedVs +0x1790 if non-null; cThink ride command 0x00902560 then requests action (2, 0) (Hatch)"
+0x00902560,function,cThink,commandRideVs,medium,"(human, vs): think state, setRideReservedVs, action request (2, 0) via vfunc_58, weapons reset 0x009B5F40 (Hatch)"
+0x009b5f40,function,uCharacterBase,resetWeaponsForRide,medium,clears +0x164D[8] and calls vfunc +0x60C(0) on the 8 held weapons (Hatch)

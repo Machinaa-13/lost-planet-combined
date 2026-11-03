@@ -18,6 +18,7 @@
 #include "lp1_squad.h"   // Squad1 2026-11-02: mission squad ...
 #include "lp1_doors.h"   // Hatch 2026-11-02: mission doors / door <n> open|close|auto|fire
 #include "lp1_events.h"  // Script 2026-11-02: mission events / event / npc / tut
+#include "lp1_voice.h"   // Chime 2026-11-02: mission audio [voice <kind> <no>|cue <name>|stop]
 
 namespace door {
 
@@ -161,6 +162,18 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
             std::string what;
             if (!Lp1SquadCommandNow(line, &what, why)) return Step::Failed;
             a.oldv = "-"; a.newv = what;
+            return Step::Done;
+        };
+    } else if (sub == "audio") {   // Chime 2026-11-02: mission audio [voice <kind> <no> | cue <name...> | stop] (lp1_voice.cpp)
+        std::string what = Lower(arg(1)), line;
+        if (what.empty() || what == "status") return Lp1VoiceJson();
+        for (size_t i = 2; i < args.size(); i++) { if (i > 2) line += " "; line += args[i]; }
+        j.area = "lp1:audio";
+        j.apply = [what, line](Applied& a, std::string* why) -> Step {
+            bool ok = what == "stop" ? (Lp1VoiceStop(), true) : what == "voice" ? Lp1AudioCue(("voice " + line).c_str()) : Lp1AudioCue(line.c_str());
+            if (!ok) { *why = "no such line / cue here (door 'mission audio' events)"; return Step::Failed; }
+            a.oldv = "-"; a.newv = what + " " + line;
+            a.watchSeconds = 0;
             return Step::Done;
         };
     } else {
