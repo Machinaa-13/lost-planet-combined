@@ -179,9 +179,19 @@ bool UiKeyboardState(BYTE* keys, DWORD size) {
     return g_capture;
 }
 
+// Chris 2026-11-02: "the main menu still has control of my desktop if I move out of the screen": DirectInput keeps
+// delivering mouse movement and clicks while another window is in front, so our menu reacted to desktop use. Only
+// take the mouse while the game window is in front (VkNav already does this for the keyboard).
+static bool GameInFront() {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    return pid == GetCurrentProcessId();
+}
+
 bool UiMouseState(void* state, DWORD size) {
     if (!g_enabled || !state || !g_capture) return false;
     if (size != sizeof(DIMOUSESTATE) && size != sizeof(DIMOUSESTATE2)) return true;
+    if (!GameInFront()) { g_mouseDown = 0; return true; }
     auto* m = (DIMOUSESTATE*)state;
     g_dx += m->lX; g_dy += m->lY; g_wheel += m->lZ;
     unsigned down = (m->rgbButtons[0] & 0x80 ? 1u : 0u) | (m->rgbButtons[1] & 0x80 ? 2u : 0u);
@@ -203,6 +213,7 @@ void UiKeyEvent(DWORD dik, bool down) {  // buffered keyboard (GetDeviceData)
 }
 
 void UiMouseEvent(DWORD ofs, DWORD data) {
+    if (!GameInFront()) { g_mouseDown = 0; return; }
     switch (ofs) {
         case DIMOFS_X: g_dx += (LONG)data; break;
         case DIMOFS_Y: g_dy += (LONG)data; break;

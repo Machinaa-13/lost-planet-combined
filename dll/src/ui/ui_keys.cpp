@@ -174,7 +174,7 @@ const Row kRows[] = {
                                       "(LP2's roll), so it can share its key with ROLL. Unbound = LP2's own crouch below."},
     {RK::Lp2, 9, "CROUCH (LP2'S OWN)", "", "LP2's held crouch. Only used while our CROUCH key is unbound."},
     {RK::Lp2, 36, "ROLL", "", "LP2's evade: a roll on foot, the dodge in a Vital Suit."},
-    {RK::Lp2, 37, "DASH", "", "LP2's short dash, on foot and in a Vital Suit."},
+    {RK::Lp2, 37, "VS DASH", "", "Dash in a Vital Suit. On foot, use SPRINT (LP2's short on-foot dash is replaced by it)."},
     {RK::Lp2, 5, "QUICK TURN LEFT", "", "LP2's 90-degree turn. Off on mouse and keyboard unless CONTROLS > QUICK TURN "
                                         "(MOUSE / KEYBOARD) is on."},
     {RK::Lp2, 6, "QUICK TURN RIGHT", "", "LP2's 90-degree turn. Off on mouse and keyboard unless CONTROLS > QUICK TURN "
