@@ -93,7 +93,7 @@ bool UiVisible() {
     bool on = InTitle() || StartStatus(nullptr) == StartState::Running || CustomInRoom();  // Tailor 2026-11-02: + the customize room
     bool ig = IngameVisible();  // Atrium 2026-11-02: our in-game pause menu (ui_ingame.cpp)
     bool tab = TabVisible();    // Atrium 2026-11-02: hold-Tab scoreboard + map (ui_tab.cpp; no input capture)
-    bool al = IngameAlertVisible();  // Atrium 2026-11-02: LP2's alert / confirm boxes in our style
+    bool al = IngameAlertVisible() || ReportVisible();  // Atrium 2026-11-02: LP2's alert boxes in our style; the Action Report
     SetHideFlash(on || ig || tab || al);
     bool ew = EmoteWheelVisible();  // Tailor 2026-11-02: the emote wheel takes the mouse while it is up
     SetCapture(on || ig || ew || al);
@@ -120,6 +120,13 @@ void UiDraw(IDXGISwapChain* sc) {
     }
     float W = (float)d.BufferDesc.Width, H = (float)d.BufferDesc.Height;
     bool starting = StartStatus(nullptr) == StartState::Running;
+    if (ReportVisible() && !IngameAlertVisible()) {  // Atrium 2026-11-02: Action Report over LP2's (hidden) results flow
+        InputFrame in;
+        if (!OverlayOpen()) InputBegin(W, H, dt, &in);
+        ReportFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
+        if (MenuWantsFrame()) MenuFrame(ImGui::GetBackgroundDrawList(), W, H, dt, InputFrame());  // toasts (Saving...)
+        return;
+    }
     if (IngameAlertVisible()) {  // Atrium 2026-11-02: LP2's alert box in our style, over anything (it holds the game)
         InputFrame in;
         if (!OverlayOpen()) InputBegin(W, H, dt, &in);

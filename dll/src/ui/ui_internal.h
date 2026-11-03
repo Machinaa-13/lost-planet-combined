@@ -130,6 +130,7 @@ void IngameFrame(ImDrawList* dl, float w, float h, float dt, const InputFrame& i
 bool IngameCapturing();
 }  // namespace ui
 void IngameAlertFrame(ImDrawList* dl, float w, float h, float dt, const ui::InputFrame& in);  // Atrium 2026-11-02
+void ReportFrame(ImDrawList* dl, float w, float h, float dt, const ui::InputFrame& in);       // Atrium 2026-11-02 (ui_report.cpp)
 namespace ui {
 ::ID3D11ShaderResourceView* UiPicture(const std::string& rel);  // Atrium 2026-11-02: lpc\ui\<rel>.png, cached (ui_pictures.cpp)
 int ConfirmBox(ImDrawList* dl, float W, float H, float a, float t, const std::string& text, int type, int* sel,

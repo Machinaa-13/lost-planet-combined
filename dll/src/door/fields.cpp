@@ -88,6 +88,10 @@ bool SetUiAlertDump(double v) { return IngameAlertDoor("alertdump", v); }
 bool SetUiPostTest(double v) { return TabPostTest(v); }
 bool GetUiPostCard(double* v) { *v = TabCardVisible() ? 1 : 0; return true; }
 bool SetUiPostCard(double v) { return TabCardTest(v); }
+bool GetUiReport(double* v) { *v = ReportVisible() ? 1 : 0; return true; }
+bool SetUiReport(double v) { return ReportDoor("open", v); }
+bool SetUiReportAction(double v) { return ReportDoor("action", v); }
+bool SetUiResults(double v) { return ReportDoor("results", v); }
 bool NoSet(double) { return false; }
 // partner engage range (party.cpp, Squad 2026-11-02)
 bool GetEngage(double* v) { *v = PartyEngageGet(); return true; }
@@ -190,6 +194,9 @@ const Field kFields[] = {
     {"ui.alertdump", nullptr, 0, T::Fn, 1, 1, true, "ui", "log MsgAlert 0..255 (find ids)", GetUiAlert, SetUiAlertDump},
     {"ui.posttest", nullptr, 0, T::Fn, 0, 15, true, "level", "tap data post N (local player) once per frame until captured, through the post's own handler (test)", GetUiTabMap, SetUiPostTest},
     {"ui.postcard", nullptr, 0, T::Fn, 0, 15, true, "ui", "show the data-post-activated map card for post N (read = up)", GetUiPostCard, SetUiPostCard},
+    {"ui.report", nullptr, 0, T::Fn, 0, 1, true, "ui", "Action Report: read = up; write 0 = show now (LP2 style data), 1 = as for an LP1 mission (test)", GetUiReport, SetUiReport},
+    {"ui.reportaction", nullptr, 0, T::Fn, 1, 3, true, "level", "Action Report action: 1 next level, 2 quit to main menu, 3 restart mission", GetUiReport, SetUiReportAction},
+    {"ui.results", nullptr, 0, T::Fn, 1, 1, true, "level", "test: switch to LP2's results scene (aCampaignResult) from gameplay", GetUiReport, SetUiResults},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
     {"ui.failed", nullptr, 0, T::Fn, 0, 1, true, "level", "read: our mission-failed screen is up; write 1 = LP2's own game-over request (test)", GetUiFailed, SetUiFailTest},
     {"ui.failsel", nullptr, 0, T::Fn, 0, 2, true, "level", "mission-failed screen pick: 0 restart checkpoint, 1 restart mission, 2 quit to menu", GetUiFailed, SetUiFailSel},

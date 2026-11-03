@@ -1332,12 +1332,14 @@ void IngameInstall() {
         HookCode((void*)0x00F3E330, (void*)hkSign, (void**)&oSign, "uIdSignBoard open post 0x00F3E330 (hint cards)");
     if (!g_np) return;
     TabInstall();
+    ReportInstall();
     HookCode((void*)0x008F9620, (void*)hkPdaOpen, (void**)&oPdaOpen, "uCtrlPlayer open PDA 0x008F9620 (in-game menu)");
     if (IniInt(L"UI", L"MsgLog", 0))
         HookCode((void*)0x0077B280, (void*)hkMsgGet, (void**)&oMsgGet, "message lookup 0x0077B280 ([UI] MsgLog)");
 }
 
 bool IngameEnabled() { return g_np; }
+void IngameRequestAction(int a) { if (a >= 2 && a <= 4) g_action = a; }
 std::string IngameObjectiveLine() {
     std::lock_guard<std::mutex> l(g_objLock);
     for (auto& r : g_obj.rows) if (r.state == 1) return r.text;
@@ -1418,6 +1420,7 @@ void IngameGameThread() {
     }
     StatsTick(g_paused);
     TabGameThread();
+    ReportGameThread();
     static ULONGLONG lastSave, lastObj;
     ULONGLONG now = GetTickCount64();
     if (now - lastSave > 30000 || (g_open && now - lastSave > 3000)) { lastSave = now; StatsSave(); }

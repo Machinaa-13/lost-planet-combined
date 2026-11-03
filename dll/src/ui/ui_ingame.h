@@ -39,6 +39,13 @@ std::string IngameObjectiveLine();  // the current objective row (ui_ingame.cpp)
 bool IngameAlertVisible();     // ours is up (or the answering key is still held)
 bool IngameAlertDoor(const char* what, double v);
 
+// Action Report after a mission / chapter (ui_report.cpp; under [UI] NewPause)
+void ReportInstall();
+bool ReportVisible();
+void ReportGameThread();       // IngameGameThread
+bool ReportDoor(const char* what, double v);
+void IngameRequestAction(int a);  // the Start menu's actions: 2 restart checkpoint, 3 restart mission, 4 quit to menu
+
 // door (game thread at the safe point, or any thread for reads)
 bool IngameDoorGet(const char* what, double* v);
 bool IngameDoorSet(const char* what, double v);
