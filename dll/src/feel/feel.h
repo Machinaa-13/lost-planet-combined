@@ -30,6 +30,30 @@ struct Settings {
     bool swapUpperTeng = true;     // SwapUpperTeng: T-ENG swap on the upper body too (needs [Redirect] Always=lpc\redirect_motion.txt)
     bool swapInAir = true;         // SwapInAir: swap mid-jump (and in other moves without the "free to act" bit), upper body
     bool diagnostics = true;       // Diagnostics: time base, sight parameters, measured feel in LPC.log
+    // Stride 2026-11-02: sprint (sprint.cpp). [Rules] Sprint=On/Off (host rule), [Controls] SprintKey / SprintPad
+    bool sprint = true;            // [Rules] Sprint: hold the sprint input while moving forward = LP2's own dash, unlimited
+    int sprintKey = 0xA0;          // [Controls] SprintKey: VK code (default LShift = VK_LSHIFT)
+    bool sprintPad = true;         // [Controls] SprintPad: hold the left stick click on the controller
+    uint8_t sprintForce = 0;       // dev door dev.sprint (not in LPC.ini): 1 sprint input forced, 2 fake controller
+                                   // stick forward (ui_input.cpp), 3 the same + left stick click
+    // Snap 2026-11-02: reload canceling, grapple mid-air, active reload (reloadcancel.cpp, notes\swap-while-moving.md)
+    bool reloadCancel = true;      // [Feel] ReloadCancel: swap / T-ENG / melee / roll / grapple cancel a reload at once
+    float reloadCancelPoint = 0.6f;  // [Feel] ReloadCancelPoint: share of the reload motion after which a cancel keeps the new magazine
+    bool reloadThroughJump = true; // [Feel] ReloadThroughJump: a jump doesn't stop the reload (upper body keeps reloading)
+    bool grappleInAir = true;      // [Feel] GrappleInAir: fire the grapple mid-jump when the reticle is on a grapple point
+    bool activeReload = true;      // [Rules] ActiveReload: Gears-style second reload press (host rule)
+    uint8_t rcPress = 0;           // dev door rc.press (not in LPC.ini): 1 gun swap 2 T-ENG 3 melee 4 roll 5 jump 6 grapple 7 reload 8 reload key again
+    uint8_t rcState = 0;           // read-only (door rc.state): 1 = your character is reloading
+    uint8_t rcLast = 0;            // read-only (door rc.last): last cancel 1 swap 2 melee 3 roll 4 grapple 5 other 6 jump; +0x10 = magazine kept
+    uint32_t rcCancels = 0;        // read-only (door rc.cancels): cancels so far
+    float rcProgress = 0.f;        // read-only (door rc.progress): reload motion progress 0..1
+    // active reload bar (written by reloadcancel.cpp in the module, drawn by ui_reload.cpp in the host)
+    uint8_t arShow = 0;            // 1 = bar visible
+    uint8_t arResult = 0;          // 0 pending, 1 perfect, 2 good, 3 miss
+    float arPos = 0.f;             // marker 0..1
+    float arGoodA = 0.f, arGoodB = 0.f, arPerfA = 0.f, arPerfB = 0.f;  // zones 0..1
+    float arFlash = 0.f;           // seconds since the result (for the flash)
+    float arBonusLeft = 0.f;       // perfect-reload damage bonus: seconds left (0 = none)
 };
 #ifdef LPC_MODULE  // Keel (job 08): in lpc_game.dll the settings live in the host, so the menus and the module share them
 Settings& SharedSettings();
@@ -43,6 +67,14 @@ void MouseInstall();      // mouse.cpp
 void QuickTurnInstall();  // quickturn.cpp
 void BlurInstall();       // blur.cpp
 void SwapMoveInstall();   // swapmove.cpp (per-frame part: SwapMoveFrame in lpc.h)
+void SprintInstall();     // sprint.cpp (Stride 2026-11-02; per-frame part: SprintFrame in lpc.h)
+// reloadcancel.cpp (Snap 2026-11-02), driven from swapmove.cpp
+void ReloadCancelInstall();
+void ReloadCancelFrame(uint8_t* model);            // camera update, after SwapUpperFrame
+bool RcGateBegin(uint8_t* unit);                   // before the brain's action step: lets it run during a reload
+void RcGateEnd(uint8_t* unit, int ret, bool swapStarted);  // after it: cancel the reload if an action started
+void RcNoteRequest(uint8_t* unit, int mode, int step);    // the brain's request helpers (0x00901C60 / 0x00901CC0)
+int ParseKeyName(const std::string& s, int def);  // feel.cpp: "LShift", "F1", "X", "Mouse4", "0xA0" -> VK code
 
 // ---- game addresses (LP2DX11.exe 2010-08-03, unwrapped)
 constexpr uintptr_t kSightUpdate = 0x008ED960;     // uCtrlCamera::SightControl update, __thiscall, 7 args, RET 0x1C

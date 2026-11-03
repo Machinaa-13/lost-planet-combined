@@ -110,4 +110,5 @@ void MouseInstall() {}
 void QuickTurnInstall() {}
 void BlurInstall() {}
 void SwapMoveInstall() {}
+void SprintInstall() {}  // Stride 2026-11-02
 }  // namespace feel

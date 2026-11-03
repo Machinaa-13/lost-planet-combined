@@ -42,3 +42,6 @@ address,target,file,effect,what
 0x00f4a550,"uPlanetFlash setVariable: __thiscall char(const char* path, GFx::Value*) RET 8",dll/src/ui/ui_hud.cpp,observe,texts set by variable (call window speaker name)
 0x00ec79a0,"uIdCockpitDamage add hit: __thiscall void(int, float* attackerPos, int id, char flag) RET 0x10",dll/src/ui/ui_hud.cpp,observe,attacker positions for our hit-direction arcs
 0x00ec6ea0,"uIdCockpitDamage::vfunc_09 draw: __thiscall void(int) RET 4",dll/src/ui/ui_hud.cpp,patch,LP2 hit-direction model not drawn while our HUD draws its own ([UI] NewHud=1 HudDamage=1)
+0x00938e20,"cThinkPlayer::dashPressed (thiscall, no args, RET; AL)",dll/src/feel/sprint.cpp,patch,[Rules] Sprint: also 'pressed' while the sprint input is wanted for your character
+0x00924460,"cThinkHuman::taskStep (thiscall cThink, ?, unit; RET 0xC)",dll/src/feel/sprint.cpp,patch,dash task 0x21: held bits added/removed for that call; your character turned toward the stick
+0x0091f810,"cPlayer::getStickVec (thiscall vec4* out; RET 4)",dll/src/feel/sprint.cpp,patch,dev door dev.sprint 2/3 only: left stick forward for background tests

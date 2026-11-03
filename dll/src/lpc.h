@@ -54,6 +54,7 @@ void Lp1AreaScriptInstall();  // [LP1Test] AreaScript: aArea_1_08's own script (
 bool Lp1TablesLoaded();       // lp1_redirect.cpp: an LP1 redirect table is loaded
 bool Lp1SetTable(const std::string& tables);  // Warp: switch the LP1 tables at runtime ("lpc\a.txt;..." or "" = none)
 std::string Lp1CurrentTable();                // Warp: the tables now loaded (Redirect format)
+void Lp1WeatherFrame();  // lp1_weather.cpp (Horizon): LP1 per-zone weather on/off, game thread (dev\warp.cpp hkAreaMove)
 bool RedirectAlways(const char* cls, const char* path);  // lp1_redirect.cpp: [Redirect] Always has a line for this resource
 unsigned AreaExitCount();                     // dev\warp.cpp: campaign areas exited so far (aAreaEpisodeBase::vfunc_08)
 void LogGameState();  // called a few seconds after start from a worker thread
@@ -70,7 +71,10 @@ struct PartyMember { char name[32]; float pos[3]; bool you; };
 void PartyInstall();              // party.cpp: [Coop] PartnerCatchUp
 void PartyFrame(void* ctrlCamera);  // called from the camera update hook (rebuild.cpp)
 int PartyRead(PartyMember* out, int max);  // you and the AI partners (sPlanetUnit line PL_CHAR)
+float PartyEngageGet();           // [Coop] PartnerEngageRange multiplier (party.cpp, Squad 2026-11-02)
+bool PartyEngageSet(float m);     // 0.25..5, applied to the partners on the next frame
 void SwapMoveFrame(void* ctrlCamera);  // feel\swapmove.cpp: keep momentum through weapon swaps (camera update)
+void SprintFrame(void* ctrlCamera);    // feel\sprint.cpp: sprint input and state (camera update; Stride 2026-11-02)
 const char* CurrentScene();       // intro.cpp: class name of the current scene
 const char* CurrentArea();        // intro.cpp: same, but aEvent cutscenes keep the scene they play in
 struct IDXGISwapChain;

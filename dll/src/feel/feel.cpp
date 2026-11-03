@@ -1,6 +1,7 @@
 // Feel module: settings and install. LPC.ini keys are read with built-in defaults, so a missing key keeps the
 // new (modern PC) behaviour; set a key to get the original game behaviour back.
 #include "feel.h"
+#include <cctype>
 #include <cstdlib>
 #include <string>
 
@@ -51,6 +52,21 @@ void LoadSettings() {
     s.swapUpperAnim = Flag(L"Feel", L"SwapUpperAnim", s.swapUpperAnim);
     s.swapUpperTeng = Flag(L"Feel", L"SwapUpperTeng", s.swapUpperTeng);
     s.swapInAir = Flag(L"Feel", L"SwapInAir", s.swapInAir);
+    {  // Stride 2026-11-02: sprint (sprint.cpp); [Rules] Sprint=On/Off is a host rule (Modifiers screen)
+        std::string r = Str(L"Rules", L"Sprint", L"On");
+        s.sprint = !(_stricmp(r.c_str(), "Off") == 0 || r == "0");
+        s.sprintKey = ParseKeyName(Str(L"Controls", L"SprintKey", L"LShift"), 0xA0);
+        s.sprintPad = Flag(L"Controls", L"SprintPad", s.sprintPad);
+    }
+    {  // Snap 2026-11-02: reload canceling / grapple mid-air (reloadcancel.cpp); [Rules] ActiveReload is a host rule
+        s.reloadCancel = Flag(L"Feel", L"ReloadCancel", s.reloadCancel);
+        s.reloadCancelPoint = Num(L"Feel", L"ReloadCancelPoint", s.reloadCancelPoint);
+        if (s.reloadCancelPoint < 0.f || s.reloadCancelPoint > 1.f) s.reloadCancelPoint = 0.6f;
+        s.reloadThroughJump = Flag(L"Feel", L"ReloadThroughJump", s.reloadThroughJump);
+        s.grappleInAir = Flag(L"Feel", L"GrappleInAir", s.grappleInAir);
+        std::string r = Str(L"Rules", L"ActiveReload", L"1");
+        s.activeReload = !(_stricmp(r.c_str(), "Off") == 0 || r == "0");
+    }
     if (s.sensFoot <= 0.f) s.sensFoot = 0.05f;
     if (s.sensAim <= 0.f) s.sensAim = s.sensFoot;
     if (s.sensVS <= 0.f) s.sensVS = s.sensFoot;
@@ -59,6 +75,27 @@ void LoadSettings() {
         "Reticle=%s MotionBlur=%d QuickTurn M/K=%d pad=%d time=%.3fs",
         s.rawMouse, s.sensFoot, s.sensAim, s.sensVS, s.aimScaleWithZoom, s.yScale, s.invertY,
         s.lockedReticle ? "Locked" : "Free", !s.blurOff, s.quickTurnMK, s.quickTurnPad, s.quickTurnTime);
+}
+
+// Stride 2026-11-02: key names for [Controls] keys (same forms as ui_emote.cpp's, plus the modifier keys)
+int ParseKeyName(const std::string& s, int def) {
+    if (s.empty()) return def;
+    struct { const char* n; int vk; } names[] = {
+        {"LShift", VK_LSHIFT}, {"RShift", VK_RSHIFT}, {"Shift", VK_SHIFT}, {"LCtrl", VK_LCONTROL},
+        {"RCtrl", VK_RCONTROL}, {"Ctrl", VK_CONTROL}, {"LAlt", VK_LMENU}, {"RAlt", VK_RMENU}, {"Alt", VK_MENU},
+        {"Space", VK_SPACE}, {"Tab", VK_TAB}, {"CapsLock", VK_CAPITAL}, {"Mouse3", VK_MBUTTON},
+        {"Mouse4", VK_XBUTTON1}, {"XButton1", VK_XBUTTON1}, {"Mouse5", VK_XBUTTON2}, {"XButton2", VK_XBUTTON2},
+        {"None", 0}, {"Off", 0}};
+    for (auto& n : names)
+        if (!_stricmp(s.c_str(), n.n)) return n.vk;
+    if ((s[0] == 'F' || s[0] == 'f') && s.size() > 1 && isdigit((unsigned char)s[1])) {
+        int n = atoi(s.c_str() + 1);
+        if (n >= 1 && n <= 24) return VK_F1 + n - 1;
+    }
+    if (s.size() == 1 && isalnum((unsigned char)s[0])) return toupper((unsigned char)s[0]);
+    char* e = nullptr;
+    long v = strtol(s.c_str(), &e, 0);
+    return (e && *e == 0 && v > 0 && v < 256) ? (int)v : def;
 }
 
 double Now() {
@@ -87,4 +124,5 @@ void FeelInstall() {
     feel::QuickTurnInstall();
     feel::BlurInstall();
     feel::SwapMoveInstall();
+    feel::SprintInstall();  // Stride 2026-11-02
 }

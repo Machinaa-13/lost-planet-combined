@@ -71,6 +71,7 @@ static void __fastcall hkUpdate(void* self, void* edx, void* arg) {
     DevFrame(self);
     PartyFrame(self);
     SwapMoveFrame(self);
+    SprintFrame(self);    // Stride 2026-11-02: sprint (feel\sprint.cpp)
     CheatsFrame(self);
     FreeCamBefore(self);  // Lens 2026-11-02: puts the game's FOV back before its code reads it
     oUpdate(self, edx, arg);

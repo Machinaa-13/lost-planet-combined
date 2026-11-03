@@ -1,0 +1,335 @@
+// Sprint for your own character (Stride, 2026-11-02; Chris: "AI soldiers have a run, the player doesn't").
+// Switches: LPC.ini [Rules] Sprint=On (default) / Off (host rule, Modifiers screen), [Controls] SprintKey=LShift,
+// [Controls] SprintPad=1 (hold the left stick click). Findings and numbers: notes\sprint.md.
+//
+// What the AI does: LP2 has a dash for every human, driven by the brain. It is what you see AI soldiers do:
+//  - the brain's action gate FUN_009228d0 starts it when think vfunc +0xF0 ("dash pressed") says so, the stick is
+//    pushed (>= 12000) and the base motion is in its 0x40000000 window: FUN_00902e40 sets brain task 0x21 and
+//    requests mode 0 step 0x1C;
+//  - uHuman::vfunc_434 (step 0x1C): dash start, motion 0xAB, sets the dash timer uHuman +0x21F0 = DashMotLoopCnt
+//    (+ the Dash Time Up abilities); uHuman::vfunc_435 (step 0x1D): the dash loop, motion 0xAC (17 frames,
+//    268.6 cm per cycle = 5.0 m/s), x1.2 motion speed for a player-controlled human (6.0 m/s; normal running 0x156
+//    is 4.0 m/s), counts the timer down by the unit's delta time and ends the step at 0; uHuman::vfunc_436
+//    (step 0x1E): dash stop, motion 0xAD;
+//  - the brain (cThinkHuman::vfunc_05, task 0x21) keeps re-requesting step 0x1D while the dash input is held
+//    (cPlayer mOn bits) and the stick is pushed, and requests 0x1E when it isn't.
+// The player's "dash pressed" (cThinkPlayer::vfunc_60) only answers LP2's own DASH command, and the timer makes it a
+// short burst. So the sprint is LP2's own dash, made unlimited and put on our sprint input:
+//  1. cThinkPlayer::vfunc_60 says "pressed" for your character while the sprint input is wanted;
+//  2. during the brain's dash task we add the "held" bits for that one call (and take them away to stop it when
+//     aiming / firing / reloading / swapping), so the brain keeps or ends the dash by its own logic;
+//  3. while the sprint is wanted the dash timer is kept topped up, so step 0x1D never runs out;
+//  4. LP2's dash only re-aims at each loop restart (0.6 s); we turn your character toward the stick direction every
+//     brain update with the game's own turn helper and its normal running turn rate (2048 angle units x unit dt).
+// Movement is the game's: root motion of the dash motion, scaled by the unit's delta time (frame-rate independent).
+// In a Vital Suit the camera follows the VS (category 02): no sprint. Everyone else (AI, puppets) is untouched.
+#include "feel.h"
+#include <cmath>
+#include <xinput.h>
+
+namespace feel {
+
+// ---- game addresses (LP2DX11.exe 2010-08-03, unwrapped); checked: ret n of each
+constexpr uintptr_t kDashPressed = 0x00938E20;  // cThinkPlayer::vfunc_60 (vtable +0xF0), __thiscall, no args, RET; AL
+constexpr uintptr_t kHumanThink = 0x00924460;   // cThinkHuman::vfunc_05, __thiscall (cThink, ?, unit), RET 0xC
+constexpr uintptr_t kStickVec = 0x0091F810;     // cPlayer: left stick vector (vec4* out), __thiscall, RET 4
+constexpr uintptr_t kTurnToward = 0x009BEDB0;   // (float* yaw, const float* target yaw, int limit), RET 0xC
+constexpr uintptr_t kSetEuler = 0x00677B00;     // uCoord: rotation from Euler angles, __thiscall (float*), RET 4
+constexpr uintptr_t kPlayers = 0x01852080;      // cPlayer* [16]
+constexpr uintptr_t kDashLoopCnt = 0x01874F1C;  // f32 "DashMotLoopCnt" (game parameter, game frames)
+// cThink fields
+constexpr int kThinkPlNo = 0x84;     // u8 mPlNo
+constexpr int kThinkTask = 0x9C;     // u8 brain task (0x21 = dash)
+constexpr int kThinkPadDir = 0x1C0;  // f32 mPadDir: stick direction, world yaw (radians)
+constexpr int kThinkOn = 0x1C8;      // u32[2]: the brain's own "held" bits (used when the unit has no cPlayer)
+constexpr uint8_t kTaskDash = 0x21;
+// cPlayer fields
+constexpr int kPlOnLo = 0x3B8;       // mPad.mOn (u64): low / high word
+constexpr int kPlStickVec = 0x410;   // vec4 left stick in camera space (FUN_0091f810 reads it)
+constexpr int kPlStick = 0x430;      // u32 left stick magnitude (0..32767; >= 12000 = moving)
+constexpr int kPlCtrl = 0x480;       // mpCtrlPl (uCtrlPlayer; character at +0x40)
+// the bits cThinkHuman::vfunc_05 task 0x21 accepts as "dash held": low word bit 0 (pad), high word 0x20 (pad
+// layouts 3 / 6 / 7), 0x10000000 (keyboard), 0x20000000 (special control states)
+constexpr uint32_t kHeldLo = 0x1, kHeldHi = 0x20 | 0x10000000 | 0x20000000;
+// uHuman fields
+constexpr int kAct = 0xB78;          // mActNo: mode, step
+constexpr int kDelta = 0x14;         // cUnit::mDeltaTime
+constexpr int kDashTimer = 0x21F0;   // f32 dash time left (game frames), set by step 0x1C, counted down by 0x1D
+constexpr int kLayer0 = 0x2A0;       // uModel::mMotion[8], 0x100 each (+4 motion, +8 state, +0x18 frame)
+constexpr float kTimerKeep = 15.f;   // what we keep the timer at while sprinting (0.5 s of margin)
+
+static bool g_on;
+static BYTE* g_model;               // your human (the camera's model, category 01), main thread
+static volatile bool g_want;        // the sprint input is wanted this frame (main thread writes, unit thread reads)
+static volatile bool g_active;      // the running dash is ours (we said "pressed", or it ran while g_want)
+static const char* g_why = "";      // why not (diagnostics)
+
+static BYTE* Layer(BYTE* m, int l) { return m + kLayer0 + l * 0x100; }
+static bool InDash(BYTE* m) { return m[kAct] == 0 && (m[kAct + 1] == 0x1C || m[kAct + 1] == 0x1D); }
+
+static BYTE* ThinkPlayer(BYTE* think) {
+    uint8_t n = think[kThinkPlNo];
+    return n < 16 ? ((BYTE**)kPlayers)[n] : nullptr;
+}
+static BYTE* PlUnit(BYTE* pl) {
+    BYTE* c = pl ? *(BYTE**)(pl + kPlCtrl) : nullptr;
+    return c ? *(BYTE**)(c + 0x40) : nullptr;
+}
+
+// ---------------------------------------------------------------- input (main thread)
+static bool Focused() {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    return pid == GetCurrentProcessId() && !OverlayOpen();
+}
+static bool Key(int vk) { return vk && (GetAsyncKeyState(vk) & 0x8000) != 0; }
+
+using XGet_t = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
+static XGet_t g_xget;
+static bool Pad(XINPUT_GAMEPAD* g) {
+    if (!g_xget) {
+        HMODULE x = GetModuleHandleW(L"xinput1_3.dll");
+        g_xget = x ? (XGet_t)GetProcAddress(x, "XInputGetState") : nullptr;
+        if (!g_xget) return false;
+    }
+    XINPUT_STATE s = {};
+    if (g_xget(0, &s) != ERROR_SUCCESS) return false;
+    *g = s.Gamepad;
+    return true;
+}
+
+// upper-body motions that mean "busy": reloads (uHuman::vfunc_532/533) and the swaps (Capcom's and ours)
+static bool UpperBusy(BYTE* m) {
+    uint16_t mot = *(uint16_t*)(Layer(m, 4) + 4);
+    switch (mot) {
+        case 0x176: case 0x17B: case 0x17C: case 0x84F: case 0x99C: case 0x146: case 0x1E4:
+        case 0x1F4: case 0x1F5: case 0x1F6: case 0x1F7: case 0x1F8: case 0x1F9:
+            return !(Layer(m, 4)[8] & 1);
+    }
+    return false;
+}
+
+static bool Wanted(BYTE* m, BYTE* cam) {
+    if (!g_set.sprint) { g_why = "rule off"; return false; }
+    if (m[0x1F] != 0x01) { g_why = "not on foot"; return false; }
+    uint8_t mode = m[kAct];
+    if (mode != 0) { g_why = "in an action"; return false; }  // swaps, emotes, VS entry, damage...
+    if (UpperBusy(m)) { g_why = "reload/swap"; return false; }
+    float zoom = *(float*)(cam + kZoomNow);
+    if (zoom > 1.01f) { g_why = "aiming (zoom)"; return false; }
+    // dev.sprint: 1 = the sprint input is forced; 2 = the left stick is pushed forward (hkPlayerThink), no sprint
+    // input; 3 = both
+    if (g_set.sprintForce == 1 || g_set.sprintForce == 3) return true;
+    bool focus = Focused();
+    bool kb = false, pad = false;
+    if (focus) {
+        if (Key(VK_RBUTTON) || Key(VK_LBUTTON)) { g_why = "aim/fire (mouse)"; return false; }
+        if (Key('R')) { g_why = "reload key"; return false; }
+        kb = Key(g_set.sprintKey) && Key('W') && !Key('S');
+    }
+    XINPUT_GAMEPAD g;
+    if (g_set.sprintPad && Pad(&g)) {
+        if (g.bLeftTrigger > 30 || g.bRightTrigger > 30) { g_why = "aim/fire (pad)"; return false; }
+        pad = (g.wButtons & XINPUT_GAMEPAD_LEFT_THUMB) && g.sThumbLY > 12000 &&
+              (float)g.sThumbLY > 0.7f * fabsf((float)g.sThumbLX);
+    }
+    if (!kb && !pad) { g_why = "no sprint input"; return false; }
+    return true;
+}
+
+// ---------------------------------------------------------------- hooks (unit update thread)
+using Pressed_t = char(__fastcall*)(BYTE* think, void* edx);
+static Pressed_t oDashPressed;
+static long g_pressForced;
+static BYTE* g_loggedThink;
+static bool g_ownPress;
+static char __fastcall hkDashPressed(BYTE* think, void* edx) {
+    char r = oDashPressed(think, edx);
+    if (!g_model) return r;
+    __try {
+        if (PlUnit(ThinkPlayer(think)) != g_model) return r;
+        if (g_set.diagnostics && think != g_loggedThink) {  // where LP2's own DASH command lives (key config)
+            g_loggedThink = think;
+            BYTE* cmd = *(BYTE**)(think + 0x228);
+            Log("feel: sprint: your brain %p, its command object (+0x228) %p vtable %p", think, cmd,
+                cmd ? *(void**)cmd : nullptr);
+        }
+        if (g_set.diagnostics && (r != 0) != g_ownPress) {
+            g_ownPress = r != 0;
+            if (g_ownPress) Log("feel: sprint: LP2's own DASH command is pressed");
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return r; }
+    if (r || !g_want) return r;
+    g_active = true;
+    InterlockedIncrement(&g_pressForced);
+    return 1;  // mPadDir stays the stick direction the brain computed this frame
+}
+
+using Think_t = char(__fastcall*)(BYTE* self, void* edx, BYTE* think, void* a2, BYTE* unit);
+static Think_t oHumanThink;
+using Turn_t = int(__thiscall*)(BYTE* unit, float* yaw, const float* target, int limit);
+using SetEuler_t = void(__thiscall*)(BYTE* unit, const float* euler);
+using GetEuler_t = float*(__thiscall*)(BYTE* unit, float* out);
+
+static void Steer(BYTE* u, BYTE* think, BYTE* pl) {
+    if (!pl || *(uint32_t*)(pl + kPlStick) < 12000) return;
+    float dt = *(float*)(u + kDelta);
+    if (!(dt > 0.f) || dt > 4.f) return;
+    float eul[4];
+    float* e = ((GetEuler_t)(*(void***)u)[0xA0 / 4])(u, eul);
+    if (e != eul) memcpy(eul, e, sizeof(eul));
+    float target = *(float*)(think + kThinkPadDir);
+    if (!std::isfinite(target)) return;
+    int limit = (int)(dt * 2048.f) & 0xFFFF;  // the game's own running turn rate (FUN_009228d0: dt x DAT_016f7e28)
+    ((Turn_t)kTurnToward)(u, &eul[1], &target, limit);
+    ((SetEuler_t)kSetEuler)(u, eul);
+}
+
+static char __fastcall hkHumanThink(BYTE* self, void* edx, BYTE* think, void* a2, BYTE* u) {
+    if (!u || u != g_model || !think || think[kThinkTask] != kTaskDash) {
+        if (u && u == g_model && think) g_active = false;  // the dash task ended
+        return oHumanThink(self, edx, think, a2, u);
+    }
+    BYTE* pl = nullptr;
+    uint32_t addLo = 0, addHi = 0, delLo = 0, delHi = 0, tLo = 0, tHi = 0;
+    bool want = g_want, stop = g_active && !want;
+    __try {
+        pl = ThinkPlayer(think);
+        if (PlUnit(pl) != u) pl = nullptr;
+        uint32_t* on = pl ? (uint32_t*)(pl + kPlOnLo) : nullptr;
+        uint32_t* ton = (uint32_t*)(think + kThinkOn);
+        if (want) {
+            g_active = true;
+            if (on) { addLo = kHeldLo & ~on[0]; addHi = kHeldHi & ~on[1]; on[0] |= addLo; on[1] |= addHi; }
+            tLo = kHeldLo & ~ton[0]; tHi = kHeldHi & ~ton[1]; ton[0] |= tLo; ton[1] |= tHi;
+        } else if (stop) {  // ours, and now blocked (aim, fire, reload, released): take the held bits away
+            if (on) { delLo = kHeldLo & on[0]; delHi = kHeldHi & on[1]; on[0] &= ~delLo; on[1] &= ~delHi; }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { pl = nullptr; }
+    char r = oHumanThink(self, edx, think, a2, u);
+    __try {
+        uint32_t* on = pl ? (uint32_t*)(pl + kPlOnLo) : nullptr;
+        uint32_t* ton = (uint32_t*)(think + kThinkOn);
+        if (on) { on[0] &= ~addLo; on[1] &= ~addHi; on[0] |= delLo; on[1] |= delHi; }
+        ton[0] &= ~tLo; ton[1] &= ~tHi;
+        if (want && u[kAct] == 0 && u[kAct + 1] == 0x1D) Steer(u, think, pl);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (stop) g_active = false;
+    return r;
+}
+
+// dev door dev.sprint 2 / 3: push your left stick forward for tests in a game copy that isn't in front (in the
+// background the game reads neither the keyboard nor an unplugged controller). FUN_0091f810 (__thiscall on the
+// cPlayer, (vec4* out), RET 4) is how the player brain (cThinkPlayer::vfunc_07) reads the left stick: cPlayer +0x410
+// = stick vector in camera space, then turned by the camera yaw; right after, it checks +0x430 = stick magnitude
+// (>= 12000 = moving). We write both for your cPlayer just before they're read. (cThinkPlayer::vfunc_07 itself is
+// hooked by reloadcancel.cpp.)
+using StickVec_t = void(__fastcall*)(BYTE* pl, void* edx, float* out);
+static StickVec_t oStickVec;
+static float g_fakeStick[3] = {0.f, 0.f, -1.f};  // camera space: -z = forward (+z ran toward the camera)
+static void __fastcall hkStickVec(BYTE* pl, void* edx, float* out) {
+    uint8_t f = g_set.sprintForce;
+    if ((f == 2 || f == 3) && pl && g_model) {
+        __try {
+            if (PlUnit(pl) == g_model) {
+                float* v = (float*)(pl + kPlStickVec);
+                v[0] = g_fakeStick[0]; v[1] = g_fakeStick[1]; v[2] = g_fakeStick[2]; v[3] = 0.f;
+                *(uint32_t*)(pl + kPlStick) = 32767;
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    oStickVec(pl, edx, out);
+}
+
+void SprintInstall() {
+    g_on = true;
+    Log("feel: Sprint=%s SprintKey=%#x SprintPad=%d (sprint.cpp: LP2's dash, unlimited, on the sprint input)",
+        g_set.sprint ? "On" : "Off", g_set.sprintKey, g_set.sprintPad);
+    HookCode((void*)kDashPressed, (void*)hkDashPressed, (void**)&oDashPressed, "cThinkPlayer::vfunc_60 dash pressed 0x00938E20");
+    HookCode((void*)kHumanThink, (void*)hkHumanThink, (void**)&oHumanThink, "cThinkHuman::vfunc_05 0x00924460 (dash task)");
+    // test input (acts only while the dev door's dev.sprint is 2 or 3)
+    HookCode((void*)kStickVec, (void*)hkStickVec, (void**)&oStickVec, "player stick vector 0x0091F810 (dev.sprint)");
+}
+
+// ---------------------------------------------------------------- per frame (camera update, main thread)
+static FILETIME g_iniTime;
+static double g_iniCheckT;
+static void RulesLive() {  // [Rules] Sprint / [Controls] keys, re-read when LPC.ini changes (the Modifiers screen)
+    double t = Now();
+    if (t - g_iniCheckT < 1.0) return;
+    g_iniCheckT = t;
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    if (!GetFileAttributesExW(ini.c_str(), GetFileExInfoStandard, &a)) return;
+    if (!CompareFileTime(&a.ftLastWriteTime, &g_iniTime)) return;
+    bool first = !g_iniTime.dwLowDateTime && !g_iniTime.dwHighDateTime;
+    g_iniTime = a.ftLastWriteTime;
+    if (first) return;  // LoadSettings read it at start
+    wchar_t w[64];
+    GetPrivateProfileStringW(L"Rules", L"Sprint", L"On", w, 64, ini.c_str());
+    bool on = !(_wcsicmp(w, L"Off") == 0 || wcscmp(w, L"0") == 0);
+    GetPrivateProfileStringW(L"Controls", L"SprintKey", L"LShift", w, 64, ini.c_str());
+    char a8[64];
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, a8, sizeof(a8), nullptr, nullptr);
+    int vk = ParseKeyName(a8, 0xA0);
+    bool pad = GetPrivateProfileIntW(L"Controls", L"SprintPad", 1, ini.c_str()) != 0;
+    if (on != g_set.sprint || vk != g_set.sprintKey || pad != g_set.sprintPad)
+        Log("feel: sprint settings now Sprint=%s SprintKey=%#x SprintPad=%d", on ? "On" : "Off", vk, pad);
+    g_set.sprint = on; g_set.sprintKey = vk; g_set.sprintPad = pad;
+}
+
+// diagnostics: speed per contiguous action, so a run and a sprint can be compared in LPC.log
+static uint16_t g_segAct = 0xFFFF;
+static double g_segT0, g_segLastT;
+static float g_segDist, g_lastPos[3];
+static uint16_t g_segMot;
+static bool g_wantLogged;
+static double g_wantLogT;
+
+static void Segment(BYTE* m, double t) {
+    float* p = (float*)(m + 0x30);
+    uint16_t act = (uint16_t)(m[kAct] << 8 | m[kAct + 1]);
+    if (act != g_segAct) {
+        double dur = g_segLastT - g_segT0;
+        if (g_segAct != 0xFFFF && dur > 0.25 && g_segDist > 50.f)
+            Log("feel: sprint diag: act mode %u step %#x: %.2f s, %.1f m, %.2f m/s, base motion %#x", g_segAct >> 8,
+                g_segAct & 0xFF, dur, g_segDist / 100.f, g_segDist / 100.f / dur, g_segMot);
+        if (act == 0x001C)
+            Log("feel: sprint: dash start (%s), DashMotLoopCnt %.1f, timer %.1f, pressed-by-us %ld",
+                g_active ? "ours" : "LP2's", *(float*)kDashLoopCnt, *(float*)(m + kDashTimer), g_pressForced);
+        g_segAct = act; g_segT0 = t; g_segDist = 0.f;
+    } else if (t > g_segLastT) {
+        float dx = p[0] - g_lastPos[0], dz = p[2] - g_lastPos[2];
+        float d = sqrtf(dx * dx + dz * dz);
+        if (d < 100.f) g_segDist += d;  // skip teleports
+    }
+    g_segMot = *(uint16_t*)(Layer(m, 0) + 4);
+    g_lastPos[0] = p[0]; g_lastPos[1] = p[1]; g_lastPos[2] = p[2];
+    g_segLastT = t;
+}
+
+}  // namespace feel
+
+void SprintFrame(void* ctrlCamera) {
+    using namespace feel;
+    if (!g_on || !ctrlCamera) return;
+    __try {
+        RulesLive();
+        BYTE* cam = (BYTE*)ctrlCamera;
+        BYTE* m = *(BYTE**)(cam + kCamModel);
+        if (m != g_model) { g_model = m; g_active = false; g_segAct = 0xFFFF; }
+        if (!m) { g_want = false; return; }
+        bool want = Wanted(m, cam);
+        g_want = want;
+        double t = Now();
+        if (g_set.diagnostics) {
+            if (want != g_wantLogged && t - g_wantLogT > 0.2) {
+                g_wantLogged = want; g_wantLogT = t;
+                Log("feel: sprint input %s (act %02X%02X)%s%s", want ? "on" : "off", m[kAct], m[kAct + 1],
+                    want ? "" : ": ", want ? "" : g_why);
+            }
+            Segment(m, t);
+        }
+        if (want && InDash(m) && *(float*)(m + kDashTimer) < kTimerKeep) *(float*)(m + kDashTimer) = kTimerKeep;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
