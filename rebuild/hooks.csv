@@ -56,3 +56,5 @@ address,target,file,effect,what
 0x009d4210,uCharacterBase::vfunc_151 damage: __thiscall(a hit b c) RET 0x10,dll/src/feel/reloadcancel.cpp,patch,perfect active reload: +15 % damage from your bonus gun
 0x008cd260,uCharacter::vfunc_69 end status: __thiscall(lo hi) RET 8,dll/src/feel/reloadcancel.cpp,observe,[Feel] Diagnostics: logs who ends a reload
 0x00901c60,cThink request action: __thiscall(unit mode step) RET 0xC,dll/src/feel/swapmove.cpp,observe,reload canceling sees what the brain starts (was diagnostics only)
+0x009203d0,"crouch step (thiscall ctx; think, unit; RET 8)",dll/src/feel/sprint.cpp,patch,[Controls] CrouchKey / CrouchToggle: your held-crouch bit for the call = our crouch state; a press while moving raises LP2's roll press
+0x008f7d40,"uCtrlCamera play camera motion (thiscall motion, blend, ?, speed, attr; RET 0x14)",dll/src/feel/sprint.cpp,patch,skips LP2's dash camera motion (call site 0x008FBD6E only) while our sprint runs

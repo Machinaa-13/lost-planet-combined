@@ -158,6 +158,7 @@ const Field kFields[] = {
     {"dev.sprint", "feel", FEEL(sprintForce), T::U8, 0, 3, true, "player",
      "sprint test input: 0 off, 1 sprint input forced, 2 left stick forward (walk), 3 both (needs [Dev] Enabled)"},
     {"feel.crouchToggle", "feel", FEEL(crouchToggle), T::B8, 0, 1, true, "feel", "[Controls] CrouchToggle: 1 press = crouch on/off, 0 hold"},
+    {"dev.sprintTrace", "feel", FEEL(sprintTrace), T::U8, 0, 3, true, "player", "1 = record the camera every frame into game\\<copy>\\sprint_camera.csv until written (back to 0); 2 / 3 = 4 s write watchpoint on ViewControl mParamNext / mZoomNow (LPC.log)"},
     {"dev.crouch", "feel", FEEL(crouchForce), T::U8, 0, 1, true, "player", "test input: 1 = one press of the crouch key (moving = roll, else toggle)"},
     // dev tools (dev.cpp)
     {"dev.fly", nullptr, 0, T::Fn, 0, 1, true, "player", "F5 fly on/off", GetFly, SetFly},

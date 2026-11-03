@@ -19,12 +19,15 @@
 //  2. during the brain's dash task we add the "held" bits for that one call (and take them away to stop it when
 //     aiming / firing / reloading / swapping), so the brain keeps or ends the dash by its own logic;
 //  3. while the sprint is wanted the dash timer is kept topped up, so step 0x1D never runs out;
-//  4. LP2's dash only re-aims at each loop restart (0.6 s); we turn your character toward the stick direction every
-//     brain update with the game's own turn helper and its normal running turn rate (2048 angle units x unit dt).
+//  4. LP2's dash only re-aims at each loop restart (0.6 s); we turn your character toward the stick direction (which
+//     includes the camera yaw: mouse / right stick) every brain update, exponentially (0.05 s of game time).
+// Round 2: jump / roll mid-sprint, crouch toggle + roll on the crouch key, and no dash camera motion (see below).
 // Movement is the game's: root motion of the dash motion, scaled by the unit's delta time (frame-rate independent).
 // In a Vital Suit the camera follows the VS (category 02): no sprint. Everyone else (AI, puppets) is untouched.
 #include "feel.h"
 #include <cmath>
+#include <cstdio>
+#include <intrin.h>
 #include <xinput.h>
 
 namespace feel {
@@ -57,13 +60,12 @@ constexpr int kDelta = 0x14;         // cUnit::mDeltaTime
 constexpr int kDashTimer = 0x21F0;   // f32 dash time left (game frames), set by step 0x1C, counted down by 0x1D
 constexpr int kLayer0 = 0x2A0;       // uModel::mMotion[8], 0x100 each (+4 motion, +8 state, +0x18 frame)
 constexpr float kTimerKeep = 15.f;   // what we keep the timer at while sprinting (0.5 s of margin)
-// Round 2 (Chris: "the sprint zooms the camera in"): LP2's dash steps set the move type uCharacterBase +0x13C8 to
-// 0x10 (setter 0x009BBA90), and the follow camera then blends to its dash view (measured: eye-target 645 -> 509 cm,
-// eye 198 -> 135 cm above the feet, FOV 70 -> 91; ViewControl mParamNow CheckDist/PosDist 365/345 -> 237/207).
-// For our sprint we keep the run's move type 9 (written after the brain step and before every camera update), so
-// the camera stays exactly as when running.
-constexpr int kMoveType = 0x13C8;
-constexpr uint8_t kMoveRun = 9;
+
+// LP2's dash camera motion (defined further down, installed in SprintInstall)
+constexpr uintptr_t kCamMotion = 0x008F7D40;
+using CamMotion_t = void(__fastcall*)(BYTE* cam, void* edx, int motion, float blend, int a3, float speed, int attr);
+static CamMotion_t oCamMotion;
+static void __fastcall hkCamMotion(BYTE* cam, void* edx, int motion, float blend, int a3, float speed, int attr);
 
 static bool g_on;
 static BYTE* g_model;               // your human (the camera's model, category 01), main thread
@@ -186,9 +188,18 @@ static void Steer(BYTE* u, BYTE* think, BYTE* pl) {
     float* e = ((GetEuler_t)(*(void***)u)[0xA0 / 4])(u, eul);
     if (e != eul) memcpy(eul, e, sizeof(eul));
     float target = *(float*)(think + kThinkPadDir);
-    if (!std::isfinite(target)) return;
-    int limit = (int)(dt * 2048.f) & 0xFFFF;  // the game's own running turn rate (FUN_009228d0: dt x DAT_016f7e28)
-    ((Turn_t)kTurnToward)(u, &eul[1], &target, limit);
+    if (!std::isfinite(target) || !std::isfinite(eul[1])) return;
+    // Round 2 (Chris: steer the sprint with the mouse like a modern shooter): mPadDir is the stick / WASD direction
+    // turned by the camera yaw (world yaw, radians, same unit as Euler y: LP2's turn helper copies one into the
+    // other), so it follows the mouse or right stick every brain update. We close the gap exponentially with a
+    // 0.05 s time constant of game time (unit dt is in 1/30 s frames): ~95 % of a turn in 0.15 s at any frame rate,
+    // instead of LP2's dash (about 0.5 degree per loop) or the running turn limit (2048 units / frame).
+    const float kPi = 3.14159265f;
+    float diff = target - eul[1];
+    while (diff > kPi) diff -= 2.f * kPi;
+    while (diff < -kPi) diff += 2.f * kPi;
+    float k = 1.f - expf(-dt / (0.05f * 30.f));
+    eul[1] += diff * k;
     ((SetEuler_t)kSetEuler)(u, eul);
 }
 
@@ -245,7 +256,6 @@ static char __fastcall hkHumanThink(BYTE* self, void* edx, BYTE* think, void* a2
         if (on) { on[0] &= ~addLo; on[1] &= ~addHi; on[0] |= delLo; on[1] |= delHi; }
         ton[0] &= ~tLo; ton[1] &= ~tHi;
         if (want && u[kAct] == 0 && u[kAct + 1] == 0x1D) Steer(u, think, pl);
-        if (want && InDash(u)) u[kMoveType] = kMoveRun;
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (stop) g_active = false;
     return r;
@@ -326,6 +336,7 @@ void SprintInstall() {
         g_set.sprint ? "On" : "Off", g_set.sprintKey, g_set.sprintPad);
     HookCode((void*)kDashPressed, (void*)hkDashPressed, (void**)&oDashPressed, "cThinkPlayer::vfunc_60 dash pressed 0x00938E20");
     HookCode((void*)kHumanThink, (void*)hkHumanThink, (void**)&oHumanThink, "cThinkHuman::vfunc_05 0x00924460 (dash task)");
+    HookCode((void*)kCamMotion, (void*)hkCamMotion, (void**)&oCamMotion, "uCtrlCamera play camera motion 0x008F7D40 (no dash camera)");
     // test input (acts only while the dev door's dev.sprint is 2 or 3)
     HookCode((void*)kStickVec, (void*)hkStickVec, (void**)&oStickVec, "player stick vector 0x0091F810 (dev.sprint)");
 }
@@ -391,6 +402,139 @@ static void Segment(BYTE* m, double t) {
     g_segLastT = t;
 }
 
+// ---- LP2's dash camera, found (round 2): it is a camera MOTION. uCtrlPlayer::vfunc_16 -> FUN_008FBAF0 (the
+// player's camera reactions) starts it when your character enters the dash start (0, 0x1C): FUN_008F7D40 (play a
+// camera motion on uCtrlCamera's own rig model at +0xDD0: __thiscall(motion, blend, ?, speed, attr), RET 0x14)
+// with motion 2 (10 / 11 for some camera parameter sets), then sets +0x18F0/+0x18F4 (FUN_008DEA00) and +0x1954
+// = 1 (FUN_008DEA20). While the rig plays a motion, FUN_008F5F90 writes the rig's joints into ViewControl every
+// frame (FUN_008E1750, no blend): distance 645 -> 498 cm, FOV +30 %, then a blend back at the dash stop.
+// For our sprint we don't start that camera motion (that call site only: return address 0x008FBD6E) and put the
+// three flags back as they were, so the camera never leaves the running view.
+constexpr uintptr_t kDashCamSite = 0x008FBD6E;
+static volatile bool g_camRestore;
+static uint8_t g_cam18F0, g_cam1954;
+static uint32_t g_cam18F4;
+static BYTE* g_camObj;
+static long g_camSkips;
+static void __fastcall hkCamMotion(BYTE* cam, void* edx, int motion, float blend, int a3, float speed, int attr) {
+    if ((uintptr_t)_ReturnAddress() == kDashCamSite && cam && g_model && g_set.sprint && (g_active || g_want)) {
+        __try {
+            if (*(BYTE**)(cam + kCamModel) == g_model) {
+                g_cam18F0 = cam[0x18F0]; g_cam18F4 = *(uint32_t*)(cam + 0x18F4); g_cam1954 = cam[0x1954];
+                g_camObj = cam;
+                g_camRestore = true;
+                InterlockedIncrement(&g_camSkips);
+                return;  // no dash camera motion
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    oCamMotion(cam, edx, motion, blend, a3, speed, attr);
+}
+static void CamRestore(BYTE* cam) {  // camera update, main thread: the flags the call site set after the skipped motion
+    if (!g_camRestore || cam != g_camObj) return;
+    g_camRestore = false;
+    cam[0x18F0] = g_cam18F0; *(uint32_t*)(cam + 0x18F4) = g_cam18F4; cam[0x1954] = g_cam1954;
+    if (g_set.diagnostics) Log("feel: sprint: LP2's dash camera motion not started (%ld so far)", g_camSkips);
+}
+
+// dev.sprintTrace 2: hardware write watchpoint (DR0) on an address on the main thread for 4 s; logs each distinct
+// writer (EIP) once. Used to find who writes the camera's ViewControl mParamNext during LP2's dash.
+static volatile uintptr_t g_wpAddr;
+static volatile LONG g_wpN;
+static uintptr_t g_wpSeen[32];
+static DWORD g_mainTid;
+static LONG CALLBACK WpHandler(EXCEPTION_POINTERS* e) {
+    if (e->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP || !g_wpAddr) return EXCEPTION_CONTINUE_SEARCH;
+    if (!(e->ContextRecord->Dr6 & 1)) return EXCEPTION_CONTINUE_SEARCH;
+    uintptr_t ip = e->ContextRecord->Eip;
+    LONG n = g_wpN;
+    bool seen = false;
+    for (LONG i = 0; i < n && i < 32; i++) if (g_wpSeen[i] == ip) seen = true;
+    if (!seen && n < 32) {
+        g_wpSeen[n] = ip; g_wpN = n + 1;
+        DWORD off = 0;
+        const char* sym = SymbolNear((DWORD)ip, &off);
+        Log("feel: watchpoint %#x written by %#x %s+%#lx (value now %.2f)", (unsigned)g_wpAddr, (unsigned)ip,
+            sym ? sym : "?", off, *(float*)g_wpAddr);
+    }
+    e->ContextRecord->Dr6 = 0;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+static DWORD WINAPI WpThread(void* p) {
+    uintptr_t addr = (uintptr_t)p;
+    HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE, g_mainTid);
+    if (!h) return 0;
+    for (int on = 1; on >= 0; on--) {
+        SuspendThread(h);
+        CONTEXT c = {};
+        c.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+        GetThreadContext(h, &c);
+        if (on) { c.Dr0 = addr; c.Dr7 = (c.Dr7 & ~0xF0003u) | 1u | (1u << 16) | (3u << 18); }  // DR0 write, 4 bytes
+        else { c.Dr0 = 0; c.Dr7 &= ~0xF0003u; }
+        SetThreadContext(h, &c);
+        ResumeThread(h);
+        if (on) Sleep(4000);
+    }
+    CloseHandle(h);
+    Log("feel: watchpoint off (%ld writers)", g_wpN);
+    g_wpAddr = 0;
+    return 0;
+}
+static void ArmWatch(uintptr_t addr) {
+    static PVOID veh;
+    if (!veh) veh = AddVectoredExceptionHandler(1, WpHandler);
+    g_mainTid = GetCurrentThreadId();
+    g_wpN = 0;
+    g_wpAddr = addr;
+    Log("feel: watchpoint on %#x (main thread %lu) for 4 s", (unsigned)addr, g_mainTid);
+    CloseHandle(CreateThread(nullptr, 0, WpThread, (void*)addr, 0, nullptr));
+}
+
+// dev door dev.sprintTrace: one row per camera update (the values the last frame rendered) while it is 1, written to
+// game\<copy>\sprint_camera.csv when it goes back to 0. For checking that a sprint never moves the camera.
+struct CamRow { double t; uint16_t act; uint16_t mot; float dist, fov, eyeY, now0, next0, zoom, viewTimer; uint32_t mode, rno, param, cache; bool held; };
+static CamRow g_trace[4000];
+static int g_traceN;
+static bool g_traceWas;
+static void Trace(BYTE* cam, BYTE* m, double t) {
+    if (g_set.sprintTrace >= 2) {  // 2 / 3: watch ViewControl mParamNext.CheckDist / ZoomControl mZoomNow
+        uintptr_t a = (uintptr_t)cam + (g_set.sprintTrace == 2 ? 0xAF8 : 0xDBC);
+        g_set.sprintTrace = 0;
+        if (!g_wpAddr) ArmWatch(a);
+        return;
+    }
+    if (g_set.sprintTrace) {
+        g_traceWas = true;
+        if (g_traceN >= 4000) return;
+        BYTE* c = *(BYTE**)(cam + 0x50);
+        CamRow& r = g_trace[g_traceN++];
+        r.t = t; r.act = (uint16_t)(m[kAct] << 8 | m[kAct + 1]); r.mot = *(uint16_t*)(Layer(m, 0) + 4);
+        float* pos = (float*)(c + 0x40);
+        float* tgt = (float*)(c + 0x60);
+        r.dist = sqrtf((pos[0] - tgt[0]) * (pos[0] - tgt[0]) + (pos[1] - tgt[1]) * (pos[1] - tgt[1]) + (pos[2] - tgt[2]) * (pos[2] - tgt[2]));
+        r.fov = *(float*)(c + 0x30); r.eyeY = pos[1] - ((float*)(m + 0x30))[1];
+        r.now0 = *(float*)(cam + 0xAC0); r.next0 = *(float*)(cam + 0xAF8); r.zoom = *(float*)(cam + 0xDBC);
+        r.viewTimer = *(float*)(cam + 0xA70); r.mode = *(uint32_t*)(cam + 0x234); r.rno = *(uint32_t*)(cam + 0xA64);
+        r.param = *(uint32_t*)(m + 0x1788); r.cache = *(uint32_t*)(cam + 0x19C0); r.held = g_camSkips > 0;
+        return;
+    }
+    if (!g_traceWas) return;
+    g_traceWas = false;
+    std::wstring path = g_gameDir + L"\\sprint_camera.csv";
+    FILE* f = _wfopen(path.c_str(), L"w");
+    if (f) {
+        fprintf(f, "t,act,motion,dist,fov,eyeAboveFeet,paramNowCheckDist,paramNextCheckDist,zoomNow,viewTimer,camMode,viewRno,modelCamParam,camParamCache,held\n");
+        for (int i = 0; i < g_traceN; i++) {
+            CamRow& r = g_trace[i];
+            fprintf(f, "%.4f,%04X,%#x,%.2f,%.3f,%.2f,%.2f,%.2f,%.4f,%.3f,%u,%u,%08X,%08X,%d\n", r.t - g_trace[0].t, r.act,
+                    r.mot, r.dist, r.fov, r.eyeY, r.now0, r.next0, r.zoom, r.viewTimer, r.mode, r.rno, r.param, r.cache, r.held);
+        }
+        fclose(f);
+    }
+    Log("feel: sprint camera trace: %d frames -> sprint_camera.csv", g_traceN);
+    g_traceN = 0;
+}
+
 // crouch key (main thread): press edge -> toggle, or a roll when moving; CrouchToggle=0 -> held = crouched
 static bool g_crouchKeyPrev;
 static void CrouchInput(BYTE* m) {
@@ -445,7 +589,8 @@ void SprintFrame(void* ctrlCamera) {
             Segment(m, t);
         }
         if (want && InDash(m) && *(float*)(m + kDashTimer) < kTimerKeep) *(float*)(m + kDashTimer) = kTimerKeep;
-        if (g_active && InDash(m)) m[kMoveType] = kMoveRun;  // normal camera (see kMoveType)
+        Trace(cam, m, t);  // what the game made of the last frame
+        CamRestore(cam);
         CrouchInput(m);
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }

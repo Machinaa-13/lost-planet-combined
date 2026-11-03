@@ -33841,3 +33841,16 @@ address,kind,namespace,name,confidence,evidence
 0x0093ab60,function,cThinkPlayer,vfunc_74_rollPressed,high,"PC +0x3C4 & 0x8000000, or jump while crouched; door test"
 0x0093f080,function,cThinkPlayer,vfunc_62_reloadPressed,high,__thiscall(slot) RET 4: pressed bit 0x400 (slot 0) / 0x800 (slot 1) by control scheme; used for the active reload
 0x01852080,label,,g_playerRecord,high,"[16] per-player records: +0x3B8 held, +0x3C0 pressed this frame, +0x3C4 PC-only pressed, +0x430 stick, +0x484 aim info (+0x204 target, +0x23C hit flags, +0x140 hit pos)"
+0x0093fa70,function,cThinkPlHm,vfunc_07_update,high,"notes\engine\units-and-characters.md: cThinkPlayer::vfunc_07, task step, else on-foot step"
+0x009021f0,function,cThink,vfunc_97_endTask,high,"clears task +0x9C, +0x9F, mRno; called via +0x184 at a task end"
+0x008f7d40,function,uCtrlCamera,playCameraMotion,high,notes\engine\camera.md: motion on the rig model +0xDD0; RET 0x14
+0x008f5f90,function,uCtrlCamera,cameraMotionToView,high,notes\engine\camera.md: rig joints -> ViewControl SetParam each frame
+0x008f8250,function,uCtrlCamera,cameraMotionUpdate,medium,notes\engine\camera.md: rig model update + cameraMotionToView
+0x008e1750,function,uCtrlCamera::ViewControl,setParam,high,"notes\engine\camera.md: params[7], blend; RET 0x10"
+0x008fbaf0,function,uCtrlPlayer,cameraReactions,high,"notes\engine\camera.md: per camera state, starts camera motions for actions (dash start -> motion 2)"
+0x008dea00,function,uCtrlCamera,setMotionFlag18F0,medium,writes +0x18F0 / +0x18F4
+0x008dea20,function,uCtrlCamera,setMotionKeep1954,medium,writes +0x1954
+0x00f8e2f0,function,,keyboardBindingsUpdate,high,notes\engine\input.md: sPlanetPad +0xF50 binding table -> held / pressed bits
+0x00f8e250,function,,keyboardActionBits,high,notes\engine\input.md: 40 action entries
+0x00f8e020,function,,keyboardMoveStick,high,"notes\engine\input.md: WASD -> stick (32000, 16000 walking)"
+0x008610d0,function,sPlanetPad,keyHeld,high,sPlanetPad +0x82C[VK]

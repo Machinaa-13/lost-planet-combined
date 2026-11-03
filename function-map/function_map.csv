@@ -10493,7 +10493,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00860c30,42,FUN_00860c30,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00860c60,774,mouseToStick,sPlanetPad,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),,
 0x00860f70,260,FUN_00860f70,,DEFAULT,0,6,0,0,,,game,default (no library evidence),,
-0x008610d0,37,FUN_008610d0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),Input,all 2 callers are Input
+0x008610d0,37,keyHeld,sPlanetPad,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),Input,all 2 callers are Input
 0x00861100,37,FUN_00861100,,DEFAULT,0,11,0,0,,,game,default (no library evidence),,
 0x00861130,35,dtor,sPlanetPad,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sPlanetPad slot 0,Input,class sPlanetPad
 0x00861160,1976,vfunc_03,sPlanetPad,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,mNetPadId | mIsNowPadInput | mIsPcInput | mIsNowPcInput | mIsNowKeyBoardInput | mIsNowMouseInput | mStopPcConv | mIsMouse2StickNative | Key Board | mKeyBoardInput | Key Board Old | mKeyBoardInputOld | Key Board Tri | mKeyBoardInputTri | mMousePos | mMousePosOld | mMouseMove | mMouseButton | mMouseButtonOld | mMouseButtonTri | mMouseWheel | mMouseWheelOld | mpCommandCk,game,MT vtable sPlanetPad slot 3,Input,class sPlanetPad
@@ -13249,8 +13249,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x008de980,49,FUN_008de980,,DEFAULT,0,2,1,0,,,game,default (no library evidence),Player,all 2 callers are Player
 0x008de9c0,11,FUN_008de9c0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x008de9d0,44,FUN_008de9d0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Player,all 1 callers are Player
-0x008dea00,27,FUN_008dea00,,DEFAULT,0,5,0,0,,,game,default (no library evidence),,
-0x008dea20,13,FUN_008dea20,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Player,all 1 callers are Player
+0x008dea00,27,setMotionFlag18F0,uCtrlCamera,USER_DEFINED,0,5,0,0,,,game,default (no library evidence),,
+0x008dea20,13,setMotionKeep1954,uCtrlCamera,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),Player,all 1 callers are Player
 0x008dea30,17,FUN_008dea30,,DEFAULT,0,5,0,0,,,game,default (no library evidence),,
 0x008dea50,53,FUN_008dea50,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
 0x008dea90,183,VsCameraTimer,uCtrlCamera,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),,
@@ -13290,7 +13290,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x008e0b00,2459,vfunc_03,uCtrlCamera::ViewControl,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,mRno | mView | mSideType | mTimerMax | mTimerNow | mIsAdjustSight | mParamOld | mParamOld.CheckDist | mParamOld.PosDist | mParamOld.TgtDist | mParamOld.SightMargin | mParamOld.CenterOfsY | mParamOld.CenterOfsX | mParamOld.Fov | mParamNow | mParamNow.CheckDist | mParamNow.PosDist | mParamNow.TgtDist | mParamNow.SightMargin | mParamNow.CenterOfsY | mParamNow.CenterOfsX | mParamNow.Fov | mParamNext | mParamNext.CheckDist,game,MT vtable uCtrlCamera::ViewControl slot 3,Camera,class uCtrlCamera::ViewControl
 0x008e14a0,300,FUN_008e14a0,,DEFAULT,0,5,3,0,,,game,default (no library evidence),AI,all 5 callers are AI
 0x008e15d0,384,FUN_008e15d0,,DEFAULT,0,4,2,0,,,game,default (no library evidence),AI,all 4 callers are AI
-0x008e1750,440,FUN_008e1750,,DEFAULT,0,11,0,0,,,game,default (no library evidence),,
+0x008e1750,440,setParam,uCtrlCamera::ViewControl,USER_DEFINED,0,11,0,0,,,game,default (no library evidence),,
 0x008e1910,274,FUN_008e1910,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
 0x008e1a30,45,dtor,uCtrlCamera::CenterAdjust,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uCtrlCamera::CenterAdjust slot 0,Camera,class uCtrlCamera::CenterAdjust
 0x008e1a60,1595,vfunc_03,uCtrlCamera::CenterAdjust,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,mIsCheck | mIsAdjust | mIsScrAdj | mLenMax | mLenMin | mLenNow | mLenCheckMax | mLenSit | mLenSitZoom | mCheckAdd | mScaleJumpHM | mScaleJumpVS | mSpd | mRadius | mRadiusCheck | mRadiusScaleVS | mObjLen | mAdjustSlideLen | mCheckSlideLen | mAdjustSlideState | mObjAdj,game,MT vtable uCtrlCamera::CenterAdjust slot 3,Camera,class uCtrlCamera::CenterAdjust
@@ -13389,17 +13389,17 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x008f5150,3066,FUN_008f5150,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
 0x008f5d50,319,FUN_008f5d50,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
 0x008f5e90,253,FUN_008f5e90,,DEFAULT,0,3,5,0,,,game,default (no library evidence),,
-0x008f5f90,857,FUN_008f5f90,,DEFAULT,0,1,4,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
+0x008f5f90,857,cameraMotionToView,uCtrlCamera,USER_DEFINED,0,1,4,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
 0x008f62f0,151,FUN_008f62f0,,DEFAULT,0,3,2,0,,,game,default (no library evidence),,
 0x008f6390,645,FUN_008f6390,,DEFAULT,0,3,4,0,,,game,default (no library evidence),,
 0x008f66c0,1807,vfunc_15,uCtrlCamera,USER_DEFINED,0,1,7,1,Info:LPC MT DTI,,game,MT vtable uCtrlCamera slot 15,Camera,class uCtrlCamera
 0x008f6dd0,1558,modeNormal,uCtrlCamera,USER_DEFINED,0,1,12,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
 0x008f73f0,1417,FUN_008f73f0,,DEFAULT,0,1,8,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
 0x008f7a20,794,FUN_008f7a20,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
-0x008f7d40,98,FUN_008f7d40,,DEFAULT,0,8,2,0,,,game,default (no library evidence),,
+0x008f7d40,98,playCameraMotion,uCtrlCamera,USER_DEFINED,0,8,2,0,,,game,default (no library evidence),,
 0x008f7db0,118,FUN_008f7db0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
 0x008f7e30,1053,uCtrlCamera,uCtrlCamera,USER_DEFINED,0,2,10,0,Info:LPC MT DTI,,game,MT DTI uCtrlCamera ctor,Camera,class uCtrlCamera
-0x008f8250,91,FUN_008f8250,,DEFAULT,0,1,4,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
+0x008f8250,91,cameraMotionUpdate,uCtrlCamera,USER_DEFINED,0,1,4,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
 0x008f82b0,37,newInstance,uCtrlCamera::MyDTI,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT DTI uCtrlCamera new_instance,Camera,class uCtrlCamera::MyDTI
 0x008f82e0,971,vfunc_06_frameUpdate,uCtrlCamera,USER_DEFINED,0,0,37,1,Info:LPC MT DTI,,game,MT vtable uCtrlCamera slot 6,Camera,class uCtrlCamera
 0x008f8710,134,FUN_008f8710,,DEFAULT,0,1,4,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
@@ -13493,7 +13493,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x008fb130,2234,FUN_008fb130,,DEFAULT,0,2,23,0,,,game,default (no library evidence),,
 0x008fba50,24,vfunc_19,uCtrlPlayer,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uCtrlPlayer slot 19,Player,class uCtrlPlayer
 0x008fba70,128,vfunc_56,uCtrlPlayer,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uCtrlPlayer slot 56,Player,class uCtrlPlayer
-0x008fbaf0,4478,FUN_008fbaf0,,DEFAULT,0,1,21,0,,,game,default (no library evidence),Player,all 1 callers are Player
+0x008fbaf0,4478,cameraReactions,uCtrlPlayer,USER_DEFINED,0,1,21,0,,,game,default (no library evidence),Player,all 1 callers are Player
 0x008fd230,300,checkQuickTurn,uCtrlPlayer,USER_DEFINED,0,2,2,0,,,game,default (no library evidence),Player,all 2 callers are Player
 0x008fd360,254,FUN_008fd360,,DEFAULT,0,1,4,0,,,game,default (no library evidence),Player,all 1 callers are Player
 0x008fd460,515,FUN_008fd460,,DEFAULT,0,1,8,0,,,game,default (no library evidence),Player,all 1 callers are Player
@@ -13589,7 +13589,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009020d0,101,FUN_009020d0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00902140,20,FUN_00902140,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00902160,132,FUN_00902160,,DEFAULT,0,2,2,0,,,game,default (no library evidence),AI,all 2 callers are AI
-0x009021f0,39,vfunc_97,cThink,USER_DEFINED,0,0,0,998,Info:LPC MT DTI,,game,MT vtable cThink slot 97,AI,class cThink
+0x009021f0,39,vfunc_97_endTask,cThink,USER_DEFINED,0,0,0,998,Info:LPC MT DTI,,game,MT vtable cThink slot 97,AI,class cThink
 0x00902220,486,pickUpWeapon,cThink,USER_DEFINED,0,1,8,0,,,game,default (no library evidence),,
 0x00902420,170,FUN_00902420,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
 0x009024d0,141,FUN_009024d0,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
@@ -14753,7 +14753,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0093fa30,6,getDTI,cThinkPlHm,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI cThinkPlHm getdti,AI,class cThinkPlHm
 0x0093fa40,15,vfunc_35,cThinkPlHm,USER_DEFINED,0,0,0,46,Info:LPC MT DTI,,game,MT vtable cThinkPlHm slot 35,AI,class cThinkPlHm
 0x0093fa50,21,FUN_0093fa50,,DEFAULT,0,30,1,0,,,game,default (no library evidence),AI,all 30 callers are AI
-0x0093fa70,162,vfunc_07,cThinkPlHm,USER_DEFINED,0,0,2,46,Info:LPC MT DTI,,game,MT vtable cThinkPlHm slot 7,AI,class cThinkPlHm
+0x0093fa70,162,vfunc_07_update,cThinkPlHm,USER_DEFINED,0,0,2,46,Info:LPC MT DTI,,game,MT vtable cThinkPlHm slot 7,AI,class cThinkPlHm
 0x0093fb20,275,vfunc_36,cThinkPlHm,USER_DEFINED,0,0,1,46,Info:LPC MT DTI,,game,MT vtable cThinkPlHm slot 36,AI,class cThinkPlHm
 0x0093fc40,30,vfunc_121,cThinkPlHm,USER_DEFINED,0,0,0,46,Info:LPC MT DTI,,game,MT vtable cThinkPlHm slot 121,AI,class cThinkPlHm
 0x0093fc60,616,vfunc_18,cThinkPlHm,USER_DEFINED,0,0,3,46,Info:LPC MT DTI,,game,MT vtable cThinkPlHm slot 18,AI,class cThinkPlHm
@@ -37360,7 +37360,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f8df00,34,newInstance,cPlayer::MyDTI,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT DTI cPlayer new_instance,Player,class cPlayer::MyDTI
 0x00f8df30,145,cPlayerCommandPC,cPlayerCommandPC,USER_DEFINED,0,2,0,0,Info:LPC MT DTI,,game,MT DTI cPlayerCommandPC ctor,Player,class cPlayerCommandPC
 0x00f8dfd0,75,FUN_00f8dfd0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Input,all 1 callers are Input
-0x00f8e020,282,FUN_00f8e020,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Input,all 1 callers are Input
+0x00f8e020,282,keyboardMoveStick,,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),Input,all 1 callers are Input
 0x00f8e150,36,FUN_00f8e150,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00f8e180,36,FUN_00f8e180,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
 0x00f8e1b0,9,FUN_00f8e1b0,,DEFAULT,0,6,0,0,,,game,default (no library evidence),,
@@ -37368,9 +37368,9 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f8e1e0,74,FUN_00f8e1e0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x00f8e230,14,FUN_00f8e230,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Input,all 1 callers are Input
 0x00f8e240,6,getDTI,cPlayerCommandPC,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI cPlayerCommandPC getdti,Player,class cPlayerCommandPC
-0x00f8e250,98,FUN_00f8e250,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Input,all 1 callers are Input
+0x00f8e250,98,keyboardActionBits,,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),Input,all 1 callers are Input
 0x00f8e2c0,36,newInstance,cPlayerCommandPC::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI cPlayerCommandPC new_instance,Player,class cPlayerCommandPC::MyDTI
-0x00f8e2f0,233,FUN_00f8e2f0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Input,all 1 callers are Input
+0x00f8e2f0,233,keyboardBindingsUpdate,,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Input,all 1 callers are Input
 0x00f8e3e0,64,FUN_00f8e3e0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00f8e430,16,FUN_00f8e430,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00f8e440,54,FUN_00f8e440,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
