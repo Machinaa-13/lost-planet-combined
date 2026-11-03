@@ -148,8 +148,9 @@ bool StartCampaign(const StageEntry& st, int difficulty, bool pad, std::string* 
     o.direct = IniInt(L"UI", L"DirectStart", 1) != 0;  // 0 = always play LP2's menus with the macro (old way)
     std::string ff = IniStr(L"Rules", L"FriendlyFire", "Blowback");  // the modifiers screen ([Rules])
     o.friendlyFire = ff == "Lethal" ? 0 : ff == "Off" ? 1 : 2;       // LP2's values: 2 Blowback (its default), 0 Lethal, 1 Off
-    std::string ch = IniStr(L"UI", L"Character", "Save");  // Save = as the save has it
-    o.character = ch == "Own" ? 1 : ch == "Story" ? 0 : -1;
+    // Tailor 2026-11-02: the CHARACTERS host rule (Modifiers panel) replaces [UI] Character; Own soldiers by default
+    std::string ch = IniStr(L"Rules", L"Characters", "Own");
+    o.character = ch == "Story" ? 0 : 1;
     WarpSetStartOptions(o);
     bool ok = st.game == 1 ? WarpToLp1Table(st.lp1Table, why) : WarpToLp2(st.episode, st.area, why);
     if (!ok) {

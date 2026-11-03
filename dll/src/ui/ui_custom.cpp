@@ -345,7 +345,11 @@ const char* kTabName[kTabs] = {"PARTS", "WEAPONS", "EMOTES", "ABILITIES", "TITLE
 int g_tab, g_row[kTabs], g_focus, g_cur;  // focus 0 = rows, 1 = choices
 float g_scroll, g_barY = -1.f, g_t;
 
-enum Kind { kChar, kPart, kSymbol, kWSet, kGren, kReact, kAbil, kNick, kNickShow, kPresetSlot, kPresetCopy, kCampaign };
+enum Kind { kChar, kPart, kSymbol, kWSet, kGren, kReact, kAbil, kNick, kNickShow, kPresetSlot, kPresetCopy, kCampaign,
+            kLoadPrim, kLoadSec, kLoadGren };  // spawn loadout (ui_loadout.cpp): personal, in LPC.ini [Loadout]
+const wchar_t* LoadoutKey(int kind) { return kind == kLoadPrim ? L"Primary" : kind == kLoadSec ? L"Secondary" : L"Grenade"; }
+uint32_t LoadoutChoice(int kind) { return (uint32_t)strtoul(IniStr(L"Loadout", LoadoutKey(kind), "0").c_str(), nullptr, 0); }
+std::string WeaponName(uint32_t id);  // below (needs g_names)
 struct Row { Kind kind; int idx; std::string label; };
 struct Entry { std::string text; int value = 0; bool owned = true, header = false, current = false; std::string desc; };
 
@@ -385,6 +389,16 @@ std::string NickName(uint32_t nick) {
     return "-";
 }
 
+std::string WeaponName(uint32_t id) {
+    int m = (id >> 16) & 0xFF, v = (int)(id & 0xFF);
+    if (m >= 0x30 && m <= 0x34 && v < 7) return g_names.weapon[(m - 0x30) * 7 + v];
+    if (m >= 0x15 && m <= 0x19 && v < 5) return g_names.weapon[35 + (m - 0x15) * 7 + v];
+    if (m == 0x08) return "Hand Grenade (LP1)";
+    char b[24];
+    sprintf_s(b, "uWp%02X / %d", m, v);
+    return b;
+}
+
 std::vector<Row> RowsFor(int tab) {
     std::vector<Row> r;
     Names& n = g_names;
@@ -395,6 +409,9 @@ std::vector<Row> RowsFor(int tab) {
             if (g_m.symUnlocked) r.push_back({kSymbol, 0, n.symbol});
             break;
         case tWeapons:
+            r.push_back({kLoadPrim, 0, "Primary"});    // what you spawn with (ui_loadout.cpp)
+            r.push_back({kLoadSec, 0, "Secondary"});
+            r.push_back({kLoadGren, 0, "Grenades"});
             for (int i = 0; i < 5; i++) r.push_back({kWSet, i, n.wsetName[i]});
             for (int i = 0; i < 5; i++) r.push_back({kGren, i, n.grenFam[i] + " grenade"});
             break;
@@ -413,7 +430,6 @@ std::vector<Row> RowsFor(int tab) {
             r.push_back({kChar, 0, "Soldier"});
             r.push_back({kPresetSlot, 0, "Look"});
             r.push_back({kPresetCopy, 0, "Copy to the other look"});
-            r.push_back({kCampaign, 0, "My soldier in the campaign"});
             break;
     }
     return r;
@@ -426,6 +442,11 @@ std::string RowValue(const Row& row) {
         case kChar: return g_names.chars[s.character];
         case kPart: return PartName(row.idx, s.rec[CurLook(s)][row.idx]);
         case kSymbol: return s.symShow ? g_names.on : g_names.off;
+        case kLoadPrim: case kLoadSec: case kLoadGren: {
+            if (LoadoutRule() == 0) return "The map's (host rule Off)";
+            uint32_t id = LoadoutChoice(row.kind);
+            return id ? WeaponName(id) : std::string("The map's");
+        }
         case kWSet: return s.wset[row.idx] < 7 ? g_names.weapon[row.idx * 7 + s.wset[row.idx]] : "?";
         case kGren: return s.gren[row.idx] < 5 ? g_names.weapon[35 + row.idx * 7 + s.gren[row.idx]] : "?";
         case kReact: return s.react[row.idx] < 120 ? g_names.react[s.react[row.idx]] : "-";
@@ -447,6 +468,7 @@ const char* LockHint(Kind k) {
     switch (k) {
         case kPart: return "Locked. Win it on LP2's slot machine (credits come from playing) or as a rank reward.";
         case kWSet: case kGren: return "Locked. Not found yet: LP2 unlocks it through its slot machine and play.";
+        case kLoadPrim: case kLoadSec: case kLoadGren: return "Not found yet: pick it up once, in either campaign, and it joins your loadout (host rule LOADOUTS = Found).";
         case kReact: return "Locked. A prize from LP2's slot machine.";
         case kAbil: return "Locked. Comes with career levels or from LP2's slot machine.";
         case kNick: return "Locked. Earned by playing: LP2 tracks the record behind each title.";
@@ -491,6 +513,37 @@ void BuildEntries(const Row& row, std::vector<Entry>* out, int* cur) {
             add(n.on, 1, true, RowValue(row) == n.on,
                 row.kind == kCampaign ? "On: the campaign dresses you as this soldier instead of the chapter's story character." : "");
             break;
+        case kLoadPrim: case kLoadSec: case kLoadGren: {
+            // every weapon you can find; Found rule: only the found ones are selectable; "*" = found, not looked at yet
+            bool gr = row.kind == kLoadGren;
+            int rule = LoadoutRule();
+            uint32_t cur = LoadoutChoice(row.kind);
+            add("The map's", 0, true, cur == 0, "Keep what the level gives you in this slot.");
+            std::vector<uint32_t> ids;
+            for (int k = 0; k < 5; k++)
+                for (int v = 0; v < (gr ? 5 : 7); v++) ids.push_back(0x04000000u | (uint32_t)((gr ? 0x15 : 0x30) + k) << 16 | (uint32_t)v);
+            if (gr) ids.push_back(0x04080000u);  // LP1's hand grenade
+            for (uint32_t f : LoadoutFoundList())  // found weapons outside the list (shown, not givable yet)
+                if (LoadoutIsGrenade(f) == gr && std::find(ids.begin(), ids.end(), f) == ids.end()) ids.push_back(f);
+            int group = -1;
+            for (uint32_t id : ids) {
+                int m = (id >> 16) & 0xFF, g2 = gr ? (m >= 0x15 && m <= 0x19 ? m - 0x15 : 5) : (m >= 0x30 && m <= 0x34 ? m - 0x30 : 5);
+                if (g2 != group) {
+                    group = g2;
+                    Entry h; h.header = true; h.owned = false;
+                    h.text = g2 < 5 ? (gr ? n.grenFam[g2] + " grenades" : n.wsetName[g2]) : std::string(gr ? "Other grenades" : "Other weapons");
+                    out->push_back(h);
+                }
+                int st = LoadoutFound(id);
+                bool ok = LoadoutGivable(id) && (rule == 2 || st != 0);
+                std::string t = (st == 1 ? "* " : "") + WeaponName(id);
+                int i = (m >= 0x30 && m <= 0x34) ? (m - 0x30) * 7 + (int)(id & 0xFF) : (m >= 0x15 && m <= 0x19) ? 35 + (m - 0x15) * 7 + (int)(id & 0xFF) : -1;
+                std::string d = i >= 0 && i < 70 ? n.weaponDesc[i] : std::string();
+                if (!LoadoutGivable(id)) d = "Found, but this weapon can't be given at spawn yet.";
+                add(t, (int)id, ok, cur == id, d);
+            }
+            break;
+        }
         case kWSet:
             for (int c = 0; c < 7; c++) {
                 int i = row.idx * 7 + c;
@@ -570,6 +623,14 @@ bool Pick(const Row& row, const Entry& e, int colourStep = 0) {
             break;
         }
         case kSymbol: s.symShow = (uint8_t)e.value; if (e.value) s.rec[CurLook(s)][4] = 1; break;
+        case kLoadPrim: case kLoadSec: case kLoadGren: {  // personal (LPC.ini), not LP2's save
+            char b[16];
+            sprintf_s(b, "0x%08X", (uint32_t)e.value);
+            if (e.value) LoadoutMarkSeen((uint32_t)e.value);
+            IniWrite(L"Loadout", LoadoutKey(row.kind), b);
+            Toast("Your next spawn uses this loadout.");
+            return true;
+        }
         case kWSet: s.wset[row.idx] = (uint8_t)e.value; break;
         case kGren: s.gren[row.idx] = (uint8_t)e.value; break;
         case kReact: s.react[row.idx] = (uint8_t)e.value; break;
@@ -736,6 +797,7 @@ void CustomRoomFrame(ImDrawList* dl, float W, float H, float dt, const InputFram
 
 void CustomGameThread() {
     EmoteGameThread();  // the emote wheel's request (ui_emote.cpp)
+    LoadoutGameThread();  // spawn / respawn with your loadout (ui_loadout.cpp)
     if (!g_active && g_save == SaveState::Idle && !g_commit && !g_roomSession && !g_roomWant && !g_needNames) return;
     // the room: in on open, back to the title (our main menu) on close
     if (g_roomWant == 1) {
@@ -926,8 +988,9 @@ void CustomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     float hy = ry0 + rowsH + H * 0.04f;
     std::string help;
     switch (row.kind) {
-        case kChar: help = "Five soldiers, each with its own saved looks. The one you pick here is the one you play online and, with \"My soldier in the campaign\" on, in the campaign."; break;
+        case kChar: help = "Five soldiers, each with its own saved looks. The one you pick here is the one you play, online and in the campaign when the host's CHARACTERS rule is Own soldiers."; break;
         case kPart: help = "Pick a style on the right; left / right there changes its colour."; break;
+        case kLoadPrim: case kLoadSec: case kLoadGren: help = "What you start with at every spawn and respawn. Weapons join the list when you find them; the host's LOADOUTS rule: Found / All / Off. * = new."; break;
         case kWSet: help = "The weapon this set gives you. The arsenal rule of the lobby (Full / LP1 / LP2) will filter this list later."; break;
         case kGren: help = "The grenade this family gives you."; break;
         case kReact: help = "Your 8 emotes. They will also fill the emote wheel."; break;
@@ -1005,6 +1068,9 @@ void CustomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         }
         dy += FontSize(Font::Small) * 1.6f;
     }
+    if (g_focus == 1 && (row.kind == kLoadPrim || row.kind == kLoadSec || row.kind == kLoadGren) && g_cur >= 0 && g_cur < n &&
+        g_entries[g_cur].value && !g_entries[g_cur].header && LoadoutFound((uint32_t)g_entries[g_cur].value) == 1)
+        LoadoutMarkSeen((uint32_t)g_entries[g_cur].value);  // Chris: the "*" goes once you have looked at it
     if (g_cur >= 0 && g_cur < n) {
         const Entry& e = g_entries[g_cur];
         std::string d = e.owned ? e.desc : std::string(LockHint(row.kind));
@@ -1063,13 +1129,15 @@ bool CustomDoorGet(const char* w, double* v) {
     else if (is("entries")) *v = (double)g_entries.size();
     else if (is("emote")) *v = -1;
     else if (is("wheel")) *v = ui::EmoteWheelVisible() ? 1 : 0;
+    else if (is("loadout")) *v = 0;
     else return false;
     return true;
 }
 
 bool CustomDoorSet(const char* w, double v) {
     if (!strcmp(w, "emote")) return ui::EmoteDoorPlay((int)v);
-    if (!strcmp(w, "wheel")) return ui::EmoteDoorWheel(v != 0);  // gameplay: play emote slot 0..7 (the wheel's action)
+    if (!strcmp(w, "wheel")) return ui::EmoteDoorWheel(v != 0);
+    if (!strcmp(w, "loadout")) return v != 0 && ui::LoadoutDoorApply();  // gameplay: play emote slot 0..7 (the wheel's action)
     if (!strcmp(w, "open")) {
         if (v != 0) { CustomOpen(); return g_active; }  // title: our menu + the room; elsewhere (action report test) drawn by its host
         std::lock_guard<std::mutex> lk(g_mx);

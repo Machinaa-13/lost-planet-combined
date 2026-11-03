@@ -23,7 +23,7 @@ enum class Screen { Main, Campaign, Settings };
 Screen g_screen = Screen::Main;
 float g_screenT;        // 0 -> 1 after a screen switch (slide + fade)
 float g_appear;         // whole UI fade-in
-int g_mainSel, g_campSel = 6, g_setSel;  // Relay: START is row 5 now; Tailor 2026-11-02: row 6 (+ LOADOUT)
+int g_mainSel, g_campSel = 5, g_setSel;  // Relay: START is row 5; Tailor 2026-11-02: + LOADOUT, - CHARACTER (now a modifier)
 float g_barY = -1.f;
 bool g_quitAsk;
 int g_quitSel = 1;
@@ -64,6 +64,16 @@ const RuleDef kRules[] = {
     {L"FriendlyFire", "FRIENDLY FIRE", {"Blowback", "Lethal", "Off"}, 3, true,
      "LP2's own rule. Blowback (LP2's default): hits push allies but do no damage. Lethal: allies take damage."},
     {L"Arsenal", "ARSENAL", {"Full", "LP1 only", "LP2 only"}, 3, false, "Which game's weapons appear: both, LP1's or LP2's."},
+    // Tailor 2026-11-02 (Chris): who you play as; ui_game.cpp's start options read it (was [UI] Character)
+    {L"Characters", "CHARACTERS", {"Own soldiers", "Story characters"}, 2, true,
+     "Own soldiers: every player plays their own customized soldier (Loadout > PARTS). Story characters: the "
+     "chapter's own squad, as in LP2 (LP1: Wayne and co. once their skins are in).",
+     {"Own", "Story"}},
+    // Tailor 2026-11-02 (Chris): spawn with your loadout; read at every spawn by ui\ui_loadout.cpp
+    {L"Loadouts", "LOADOUTS", {"Found", "All", "Off"}, 3, true,
+     "Every spawn and respawn starts with your loadout (Loadout > WEAPONS: primary, secondary, grenades). Found: only "
+     "weapons you have picked up somewhere (each player brings their own). All: every weapon. Off: the level's own "
+     "spawn weapons, as in LP2 / LP1."},
     {L"Movement", "MOVEMENT", {"Hybrid", "LP2", "LP1"}, 3, false,
      "Hybrid: LP2 mobility with LP1-style fewer knockdowns. LP2 or LP1: that game's feel."},
     // Stride 2026-11-02 (Chris: sprint, on by default, host rule can turn it off); read live by feel\sprint.cpp
@@ -423,10 +433,12 @@ void StageList(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, floa
 // effect yet are greyed with "coming later" (the whole plan shows, nothing pretends). Saved to [Rules] at once.
 void ModifiersPanel(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, float dt, float px) {
     ReadRules();
-    float w = L.panelW, y0 = L.H * 0.30f, rowH = L.H * 0.06f;
-    Text(dl, Font::Body, ImVec2(px, L.H * 0.235f), Alpha(col::IceDim, a), Fit(Font::Body, "MODIFIERS  -  HOST RULES", w, FontSize(Font::Body) * 0.05f).c_str(),
-         FontSize(Font::Body) * 0.05f);
     const int n = kRuleN + 1;  // + BACK
+    // Tailor 2026-11-02: 11 rules now (+ CHARACTERS, LOADOUTS): rows start a little higher and shrink so the list and
+    // its help line stay above the key hints at any aspect
+    float w = L.panelW, y0 = L.H * 0.27f, rowH = fminf(L.H * 0.06f, (L.H * 0.78f - y0) / (n + 0.3f));
+    Text(dl, Font::Body, ImVec2(px, L.H * 0.225f), Alpha(col::IceDim, a), Fit(Font::Body, "MODIFIERS  -  HOST RULES", w, FontSize(Font::Body) * 0.05f).c_str(),
+         FontSize(Font::Body) * 0.05f);
     if (nav & NavUp) g_modSel = (g_modSel + n - 1) % n;
     if (nav & NavDown) g_modSel = (g_modSel + 1) % n;
     int delta = (nav & NavLeft) ? -1 : (nav & NavRight) ? 1 : 0;
@@ -473,7 +485,7 @@ void ModifiersPanel(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
         }
     }
     // description under the list
-    float hy = rowY(kRuleN) + rowH * 1.1f;
+    float hy = rowY(kRuleN) + rowH * 0.9f + L.H * 0.012f;
     if (g_modSel < kRuleN) {
         const RuleDef& r = kRules[g_modSel];
         hy += Wrapped(dl, Font::Small, ImVec2(px, hy), Alpha(col::IceDim, a), r.help, w) + L.H * 0.008f;
@@ -499,7 +511,7 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
         g_char = c == "Own" ? 2 : c == "Story" ? 1 : 0;
     }
     StageEntry* st = CurStage();
-    const int rows = 7, kStart = 6;  // Relay 2026-11-02: + CHARACTER, MODIFIERS; Tailor 2026-11-02: + LOADOUT
+    const int rows = 6, kStart = 5;  // Relay 2026-11-02: + MODIFIERS; Tailor 2026-11-02: + LOADOUT, CHARACTER moved into MODIFIERS
     if (nav & NavUp) g_campSel = (g_campSel + rows - 1) % rows;
     if (nav & NavDown) g_campSel = (g_campSel + 1) % rows;
     int delta = (nav & NavLeft) ? -1 : (nav & NavRight) ? 1 : 0;
@@ -509,11 +521,16 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
     sprintf_s(val[0], "%s", g_game == 1 ? "LOST PLANET" : "LOST PLANET 2");
     sprintf_s(val[1], "%s", st ? st->label.c_str() : "(none)");
     sprintf_s(val[2], "%s", kDiff[g_diff]);
-    sprintf_s(val[3], "%s", kChar[g_char]);
     int changed = RulesChanged();
-    if (changed) sprintf_s(val[4], "%d changed", changed); else sprintf_s(val[4], "Default");
-    sprintf_s(val[5], "%s", IniInt(L"UI", L"NewCustom", 1) ? "Soldier, weapons, emotes" : "Coming soon");  // Tailor 2026-11-02
-    const char* labels[] = {"GAME", "STAGE", "DIFFICULTY", "CHARACTER", "MODIFIERS", "LOADOUT", "START"};
+    {  // Tailor 2026-11-02: the summary names who you play as (the CHARACTERS rule), then how many rules changed
+        int ci = 0;
+        for (int i = 0; i < kRuleN; i++) if (!wcscmp(kRules[i].key, L"Characters")) ci = i;
+        const char* who = g_rule[ci] == 0 ? "Own soldiers" : "Story characters";
+        int others = changed - (g_rule[ci] != 0);
+        if (others) sprintf_s(val[3], "%s, %d changed", who, others); else sprintf_s(val[3], "%s", who);
+    }
+    sprintf_s(val[4], "%s", IniInt(L"UI", L"NewCustom", 1) ? "Soldier, weapons, emotes" : "Coming soon");  // Tailor 2026-11-02
+    const char* labels[] = {"GAME", "STAGE", "DIFFICULTY", "MODIFIERS", "LOADOUT", "START"};
     float rowY[rows];
     for (int i = 0; i < rows; i++) rowY[i] = y0 + i * L.rowH + (i == kStart ? L.rowH * 0.4f : 0.f);
     std::string cannot;
@@ -562,13 +579,10 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
         } else if (g_campSel == 2) {
             g_diff = (g_diff + (delta ? delta : 1) + 4) % 4;
         } else if (g_campSel == 3) {
-            g_char = (g_char + (delta ? delta : 1) + 3) % 3;
-            IniWrite(L"UI", L"Character", kCharIni[g_char]);
-        } else if (g_campSel == 4) {
             g_modOpen = true;
             g_modSel = 0;
             InputReset();
-        } else if (g_campSel == 5 && accept && !delta) {  // Tailor 2026-11-02: our loadout screen; Back returns here
+        } else if (g_campSel == 4 && accept && !delta) {  // Tailor 2026-11-02: our loadout screen; Back returns here
             if (IniInt(L"UI", L"NewCustom", 1)) { CustomOpen(); return; }
             Toast("Loadout & customization is coming soon.");
         }
@@ -588,8 +602,7 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
     float fy = rowY[kStart] + L.rowH * 0.85f;
     if (!can && !cannot.empty()) fy += Wrapped(dl, Font::Small, ImVec2(px, fy), Alpha(col::OrangeText, a), cannot.c_str(), w) + L.H * 0.01f;
     else fy += L.rowH * 0.75f;
-    const char* foot = g_campSel == 3 ? "Character: the chapter's story character, or your own customized soldier "
-                                        "(LP2's own switch). As saved = what your save says."
+    const char* foot = g_campSel == 3 ? "Host rules: who you play as (CHARACTERS), loadouts, friendly fire and more."
                      : "Solo for now. Starts straight from here, no LP2 menus.";
     Wrapped(dl, Font::Small, ImVec2(px, fy), Alpha(col::Muted, a), foot, w);
     DetailPanel(dl, a, st);

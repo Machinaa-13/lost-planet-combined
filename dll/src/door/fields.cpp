@@ -101,7 +101,7 @@ bool SetEngage(double v) { return PartyEngageSet((float)v); }
 CUSTOMF(open) CUSTOMF(tab) CUSTOMF(row) CUSTOMF(pick) CUSTOMF(colour) CUSTOMF(char) CUSTOMF(look)
 CUSTOMF(part0) CUSTOMF(part1) CUSTOMF(part2) CUSTOMF(part3) CUSTOMF(wset0) CUSTOMF(gren0) CUSTOMF(react0)
 CUSTOMF(abil0) CUSTOMF(abil1) CUSTOMF(nick) CUSTOMF(nickShow) CUSTOMF(campaign) CUSTOMF(save) CUSTOMF(saveState)
-CUSTOMF(storageBusy) CUSTOMF(names) CUSTOMF(dirty) CUSTOMF(entries) CUSTOMF(emote) CUSTOMF(wheel)
+CUSTOMF(storageBusy) CUSTOMF(names) CUSTOMF(dirty) CUSTOMF(entries) CUSTOMF(emote) CUSTOMF(wheel) CUSTOMF(loadout)
 #undef CUSTOMF
 // settings pages / keybinds (ui\ui_keys.cpp, Keys 2026-11-02)
 #define KEYSF(n) bool GetKy_##n(double* v) { return ui::KeysDoorGet(#n, v); } bool SetKy_##n(double v) { return ui::KeysDoorSet(#n, v); }
@@ -233,6 +233,7 @@ const Field kFields[] = {
     {"custom.entries", nullptr, 0, T::Fn, 0, 0, false, "custom", "choices in the highlighted row's list", GetCu_entries, NoSet},
     {"custom.emote", nullptr, 0, T::Fn, 0, 7, true, "player", "gameplay: play emote slot 0..7 (LP2's appeal action, as the emote wheel does)", GetCu_emote, SetCu_emote},
     {"custom.wheel", nullptr, 0, T::Fn, 0, 1, true, "player", "emote wheel as if the key were held (1) / released (0: plays the selection)", GetCu_wheel, SetCu_wheel},
+    {"custom.loadout", nullptr, 0, T::Fn, 1, 1, true, "player", "gameplay: give your spawn loadout now (primary slot 0, secondary 7, grenades 4), as at a spawn", GetCu_loadout, SetCu_loadout},
     // Keys 2026-11-02: settings pages + KEYBINDS (ui\ui_keys.cpp). Key ids: VK code, 1 / 2 / 4 = left / right / middle
     // mouse, 5 / 6 = Mouse 4 / 5, 256 / 257 = wheel up / down, 0 = none
     {"keys.page", nullptr, 0, T::Fn, 0, 6, true, "ui", "settings page: 0 controls 1 keybinds 2 camera 3 gameplay 4 hud 5 audio 6 display", GetKy_page, SetKy_page},

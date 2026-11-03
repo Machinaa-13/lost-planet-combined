@@ -12,6 +12,8 @@
 #pragma once
 #include "imgui.h"
 #include <string>
+#include <vector>
+#include <cstdint>
 
 namespace ui { struct InputFrame; }
 
@@ -32,6 +34,14 @@ bool EmoteWheelVisible();      // the wheel is up: input is ours
 void EmoteFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in);  // ui_main.cpp, gameplay frames
 void EmoteGameThread();        // CustomGameThread: plays the requested emote
 bool EmoteDoorPlay(int slot);  // door custom.emote 0..7 (works with the wheel off too)
+void LoadoutGameThread();      // ui_loadout.cpp: spawn / respawn with your loadout ([Rules] Loadouts)
+int LoadoutRule();             // [Rules] Loadouts: 0 Off, 1 Found (default), 2 All
+int LoadoutFound(uint32_t id); // weapon type id: 0 not found, 1 found (new, "*"), 2 found and seen (LPCUnlocks.ini)
+void LoadoutMarkSeen(uint32_t id);
+bool LoadoutGivable(uint32_t id);   // resident class: can be given at spawn
+bool LoadoutIsGrenade(uint32_t id);
+std::vector<uint32_t> LoadoutFoundList();
+bool LoadoutDoorApply();       // door custom.loadout 1: give the loadout now
 bool EmoteDoorWheel(bool on);  // door custom.wheel 1/0: as if the emote key were held / released
 void CustomEmoteNames(std::string out[8]);  // names of the 8 equipped emotes (LP2's text; "" until loaded)
 }

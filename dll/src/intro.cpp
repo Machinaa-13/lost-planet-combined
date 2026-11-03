@@ -23,7 +23,10 @@ static char g_area[64] = "(start-up)";  // like g_scene, but an aEvent cutscene 
 const char* CurrentScene() { return g_scene; }
 const char* CurrentArea() { return g_area; }
 
+static volatile long g_sceneSwitches;  // Tailor 2026-11-02: ui_loadout.cpp tells a reload from a pause
+long SceneSwitchCount() { return g_sceneSwitches; }
 static void __fastcall hkChangeScene(void* self, void* edx, BYTE* dti) {
+    g_sceneSwitches++;
     Log("scene: %s", DtiName(dti));
     if (const char* n = DtiName(dti)) {
         strncpy_s(g_scene, n, _TRUNCATE);

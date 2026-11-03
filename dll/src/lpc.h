@@ -51,6 +51,7 @@ void SaveBackupInstall();   // savebak.cpp: rolling backups of Documents\CAPCOM\
 void Lp1RedirectInstall();  // LPC.ini [LP1Test] Redirect=<table under nativePC>: LP1 map test
 void Lp1HavokInstall();     // removes the extra bodies of our generated Havok floors on area unload
 void Lp1AreaScriptInstall();  // [LP1Test] AreaScript: aArea_1_08's own script (end timer, partner VS) off for LP1 stages
+void Lp1CharsInstall();     // Kin 2026-11-02: src/lp1/lp1_chars.cpp, [LP1Test] Characters=1: one LP1 model set per human in LP1 stages
 bool Lp1TablesLoaded();       // lp1_redirect.cpp: an LP1 redirect table is loaded
 bool Lp1SetTable(const std::string& tables);  // Warp: switch the LP1 tables at runtime ("lpc\a.txt;..." or "" = none)
 std::string Lp1CurrentTable();                // Warp: the tables now loaded (Redirect format)
@@ -80,6 +81,7 @@ void SwapMoveFrame(void* ctrlCamera);  // feel\swapmove.cpp: keep momentum throu
 void SprintFrame(void* ctrlCamera);    // feel\sprint.cpp: sprint input and state (camera update; Stride 2026-11-02)
 const char* CurrentScene();       // intro.cpp: class name of the current scene
 const char* CurrentArea();        // intro.cpp: same, but aEvent cutscenes keep the scene they play in
+long SceneSwitchCount();          // intro.cpp: scene switches so far (Tailor 2026-11-02: loads / restarts)
 struct IDXGISwapChain;
 void OverlayAttach(IDXGISwapChain* sc);  // overlay.cpp: F1 developer overlay, hooked on Present
 void OverlayWrapDirectInput(void* di);   // overlay.cpp: learns the game's mouse/keyboard devices
