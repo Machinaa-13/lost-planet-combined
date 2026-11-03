@@ -1564,9 +1564,9 @@ void DrawDamageNumbers() {
 
 // ---------------------------------------------------------------- entry points
 void HudInstall() {
-    S.on = IniInt(L"UI", L"NewHud", 0) != 0;
+    S.on = IniInt(L"UI", L"NewHud", 1) != 0;
     S.debug = IniInt(L"UI", L"HudDebug", 0) != 0;
-    if (IniStr(L"UI", L"NewHud", "").empty()) IniWrite(L"UI", L"NewHud", "0");  // make the switch visible in LPC.ini
+    if (IniStr(L"UI", L"NewHud", "").empty()) IniWrite(L"UI", L"NewHud", "1");  // make the switch visible in LPC.ini
     S.scale = (float)atof(IniStr(L"UI", L"HudScale", "1.0").c_str());
     if (S.scale < 0.5f || S.scale > 2.5f) S.scale = 1.f;
     S.edge = !_stricmp(IniStr(L"UI", L"HudLayout", "Center").c_str(), "Edge");
@@ -1578,7 +1578,7 @@ void HudInstall() {
     S.damage = IniInt(L"UI", L"HudDamage", 1) != 0;
     S.vignette = IniInt(L"UI", L"HudVignette", 1) != 0;
     S.colorBlind = IniInt(L"UI", L"HudColorBlind", 0) != 0;
-    S.dmgNums = IniInt(L"UI", L"DamageNumbers", 0) != 0;  // the life hook is installed by dev\cheats.cpp
+    S.dmgNums = IniInt(L"UI", L"DamageNumbers", 1) != 0;  // the life hook is installed by dev\cheats.cpp
     S.idle = IniInt(L"UI", L"HudIdlePercent", 60) / 100.f;
     S.opacity = (float)atof(IniStr(L"UI", L"HudOpacity", "0.95").c_str());
     if (S.opacity < 0.5f || S.opacity > 1.f) S.opacity = S.opacity < 0.5f ? 0.5f : 1.f;

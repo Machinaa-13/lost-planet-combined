@@ -95,7 +95,7 @@ void Play(int slot) {
 }  // namespace
 
 void EmoteInit() {
-    g_emoteOn = IniInt(L"UI", L"EmoteWheel", 0) != 0;
+    g_emoteOn = IniInt(L"UI", L"EmoteWheel", 1) != 0;
     if (IniStr(L"Controls", L"EmoteWheelKey", "").empty()) IniWrite(L"Controls", L"EmoteWheelKey", "F1");
     g_emoteKey = ParseKey(IniStr(L"Controls", L"EmoteWheelKey", "F1"), VK_F1);
     g_padButton = IniInt(L"Controls", L"EmoteWheelPad", 0);

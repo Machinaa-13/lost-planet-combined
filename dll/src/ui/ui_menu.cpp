@@ -511,7 +511,7 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
     sprintf_s(val[3], "%s", kChar[g_char]);
     int changed = RulesChanged();
     if (changed) sprintf_s(val[4], "%d changed", changed); else sprintf_s(val[4], "Default");
-    sprintf_s(val[5], "%s", IniInt(L"UI", L"NewCustom", 0) ? "Soldier, weapons, emotes" : "Coming soon");  // Tailor 2026-11-02
+    sprintf_s(val[5], "%s", IniInt(L"UI", L"NewCustom", 1) ? "Soldier, weapons, emotes" : "Coming soon");  // Tailor 2026-11-02
     const char* labels[] = {"GAME", "STAGE", "DIFFICULTY", "CHARACTER", "MODIFIERS", "LOADOUT", "START"};
     float rowY[rows];
     for (int i = 0; i < rows; i++) rowY[i] = y0 + i * L.rowH + (i == kStart ? L.rowH * 0.4f : 0.f);
@@ -568,7 +568,7 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
             g_modSel = 0;
             InputReset();
         } else if (g_campSel == 5 && accept && !delta) {  // Tailor 2026-11-02: our loadout screen; Back returns here
-            if (IniInt(L"UI", L"NewCustom", 0)) { CustomOpen(); return; }
+            if (IniInt(L"UI", L"NewCustom", 1)) { CustomOpen(); return; }
             Toast("Loadout & customization is coming soon.");
         }
     } else if (accept && g_campSel == kStart) {
@@ -764,7 +764,7 @@ void MainScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, flo
         switch (g_mainSel) {
             case 0: Open(Screen::Campaign); return;
             case 1:  // Tailor 2026-11-02: loadout & customization (ui_custom.cpp); lead: behind [UI] NewCustom until approved
-                if (IniInt(L"UI", L"NewCustom", 0)) { CustomOpen(); return; }
+                if (IniInt(L"UI", L"NewCustom", 1)) { CustomOpen(); return; }
                 Toast("Loadout & Customization is coming soon.");
                 break;
             case 2: Toast("Versus is coming later."); break;

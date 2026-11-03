@@ -218,7 +218,7 @@ void InitOnce() {
     if (g_inited) return;
     g_inited = true;
     std::wstring ini = g_gameDir + L"\\LPC.ini";
-    g_on = GetPrivateProfileIntW(L"LP1Test", L"Mission", 0, ini.c_str()) != 0;
+    g_on = GetPrivateProfileIntW(L"LP1Test", L"Mission", 1, ini.c_str()) != 0;
     g_autoRespawnTp = GetPrivateProfileIntW(L"LP1Test", L"MissionRespawnAtCheckpoint", 1, ini.c_str()) != 0;
     wchar_t w[256] = {};
     GetPrivateProfileStringW(L"LP1Test", L"MissionBrokenBosses", L"uAk40", w, 256, ini.c_str());

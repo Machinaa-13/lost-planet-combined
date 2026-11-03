@@ -1303,8 +1303,8 @@ bool IngameAlertDoor(const char* what, double v) {  // door: ui.alert 1 yes/ok 2
 
 // ---------------------------------------------------------------- public
 void IngameInstall() {
-    if (IniStr(L"UI", L"NewPause", "").empty()) IniWrite(L"UI", L"NewPause", "0");  // make the switch visible
-    g_np = IniInt(L"UI", L"NewPause", 0) != 0;
+    if (IniStr(L"UI", L"NewPause", "").empty()) IniWrite(L"UI", L"NewPause", "1");  // make the switch visible
+    g_np = IniInt(L"UI", L"NewPause", 1) != 0;
     g_hintsOn = IniInt(L"UI", L"NewHints", g_np ? 1 : 0) != 0;  // default: with the new pause menu
     std::string hm = IniStr(L"UI", L"Hints", "On");
     g_hintMode = !_stricmp(hm.c_str(), "Off") ? 1 : !_stricmp(hm.c_str(), "New") ? 2 : 0;
