@@ -47,7 +47,7 @@ using StoryCode_t = uint32_t(__cdecl*)(int episode, int area, int player, int sl
 using PresetCode_t = uint32_t(__fastcall*)(void* gm, void* edx, int slot);   // __thiscall, RET 4
 StoryCode_t oStoryCode;
 PresetCode_t oPresetCode;
-bool g_on, g_overOwn = true;
+bool g_on, g_overOwn = false;   // lead 2026-11-02: CharOverOwn default 0 (Chris: "Own soldiers" keeps your soldier)
 uint32_t g_code[4] = {0x26, 0x10026, 0x20026, 0x10026};
 volatile LONG g_logged, g_loggedOwn;
 constexpr uintptr_t kPartySetup = 0x008CC550, kPartySetupEnd = 0x008CC550 + 1989;   // uEventModel::vfunc_343
@@ -122,9 +122,14 @@ void Lp1CharsInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     // Always: inert unless a custom part's model is one of ours (lpc\char\...), i.e. the chars table is loaded.
     HookCode((void*)0x00F5D440, (void*)hkMatSetup, (void**)&oMatSetup, "uCustomModel::vfunc_24 0x00F5D440");
-    g_on = GetPrivateProfileIntW(L"LP1Test", L"Characters", 0, ini.c_str()) != 0;
+    // lead 2026-11-02 (Chris): no separate switch: the CHARACTERS host rule ([Rules] Characters, Modifiers panel) decides.
+    // "Story characters": the start uses the story part codes for you too (ui_game.cpp: start option character 0), so
+    // you are Wayne and the partners LP1's squad. "Own soldiers": you keep your own soldier (getPresetPartCode is left
+    // alone); the AI partners still take story codes, so they are LP1's squad. [LP1Test] Characters=0 is a dev kill
+    // switch only; CharOverOwn=1 (dev) makes you Wayne even with own soldiers.
+    g_on = GetPrivateProfileIntW(L"LP1Test", L"Characters", 1, ini.c_str()) != 0;
     if (!g_on) return;
-    g_overOwn = GetPrivateProfileIntW(L"LP1Test", L"CharOverOwn", 1, ini.c_str()) != 0;
+    g_overOwn = GetPrivateProfileIntW(L"LP1Test", L"CharOverOwn", 0, ini.c_str()) != 0;
     g_code[0] = ReadCode(ini, L"CharPlayer", g_code[0]);
     wchar_t buf[256];
     GetPrivateProfileStringW(L"LP1Test", L"CharPartners", L"", buf, 256, ini.c_str());
@@ -140,4 +145,18 @@ void Lp1CharsInstall() {
     HookCode((void*)0x00F88A30, (void*)hkStoryCode, (void**)&oStoryCode, "storyCharacterPartCode 0x00F88A30");
     if (g_overOwn)
         HookCode((void*)0x0081F600, (void*)hkPresetCode, (void**)&oPresetCode, "getPresetPartCode 0x0081F600");
+}
+
+// lead 2026-11-02: Kin's tables (lpc\char\) go after every LP1 table set, as [LP1Test] ExtraRedirect would, without
+// an ini line: lp1_redirect.cpp appends what this returns ("" when off or not generated: lp1_char.py build).
+std::string Lp1CharsTables() {
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    if (!GetPrivateProfileIntW(L"LP1Test", L"Characters", 1, ini.c_str())) return "";
+    std::string out;
+    for (const char* t : {"lpc\\char\\redirect_lp1_chars.txt", "lpc\\char\\redirect_lp1_npcs.txt"}) {
+        std::wstring w(t, t + strlen(t));
+        if (GetFileAttributesW((g_gameDir + L"\\nativePC\\" + w).c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+        out += (out.empty() ? "" : ";") + std::string(t);
+    }
+    return out;
 }

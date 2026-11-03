@@ -67,7 +67,8 @@ const RuleDef kRules[] = {
     // Tailor 2026-11-02 (Chris): who you play as; ui_game.cpp's start options read it (was [UI] Character)
     {L"Characters", "CHARACTERS", {"Own soldiers", "Story characters"}, 2, true,
      "Own soldiers: every player plays their own customized soldier (Loadout > PARTS). Story characters: the "
-     "chapter's own squad, as in LP2 (LP1: Wayne and co. once their skins are in).",
+     "chapter's own squad, as in LP2 (LP1 missions: you are Wayne). In LP1 missions the AI partners are LP1's squad "
+     "either way.",  // lead 2026-11-02: Kin's LP1 characters follow this rule (src\lp1\lp1_chars.cpp)
      {"Own", "Story"}},
     // Tailor 2026-11-02 (Chris): spawn with your loadout; read at every spawn by ui\ui_loadout.cpp
     {L"Loadouts", "LOADOUTS", {"Found", "All", "Off"}, 3, true,

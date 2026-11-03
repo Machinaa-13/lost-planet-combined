@@ -47,6 +47,8 @@
 #include <vector>
 #include <functional>
 
+std::string Lp1CharsTables();      // lead 2026-11-02: src\lp1\lp1_chars.cpp (LP1 character tables, CHARACTERS rule)
+
 namespace {
 
 using GetResource_t = void*(__fastcall*)(void* self, void* edx, BYTE* dti, const char* path, uint32_t flags);
@@ -279,6 +281,11 @@ void Lp1RedirectInstall() {
     GetPrivateProfileStringW(L"LP1Test", L"Redirect", L"", rel, 4096, ini.c_str());
     GetPrivateProfileStringW(L"LP1Test", L"ExtraRedirect", L"", extra, 4096, ini.c_str());
     g_extraTables = Narrow(extra);
+    {   // lead 2026-11-02: LP1 characters (src\lp1\lp1_chars.cpp), unless the ini already lists them
+        std::string ch = Lp1CharsTables();
+        for (auto& t : SplitList(ch, ';'))
+            if (Lower(g_extraTables).find(Lower(t)) == std::string::npos) g_extraTables += (g_extraTables.empty() ? "" : ";") + t;
+    }
     GetPrivateProfileStringW(L"LP1Test", L"PatternPrefix", L"", prefix, MAX_PATH, ini.c_str());
     GetPrivateProfileStringW(L"LP1Test", L"PatternPool", L"", pool, 4096, ini.c_str());
     GetPrivateProfileStringW(L"LP1Test", L"RedirectScene", L"", scope, 1024, ini.c_str());
