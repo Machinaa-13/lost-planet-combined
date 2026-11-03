@@ -65,6 +65,10 @@ const RuleDef kRules[] = {
     {L"Arsenal", "ARSENAL", {"Full", "LP1 only", "LP2 only"}, 3, false, "Which game's weapons appear: both, LP1's or LP2's."},
     {L"Movement", "MOVEMENT", {"Hybrid", "LP2", "LP1"}, 3, false,
      "Hybrid: LP2 mobility with LP1-style fewer knockdowns. LP2 or LP1: that game's feel."},
+    // Stride 2026-11-02 (Chris: sprint, on by default, host rule can turn it off); read live by feel\sprint.cpp
+    {L"Sprint", "SPRINT", {"On", "Off"}, 2, true,
+     "Hold Left Shift (or click the left stick) while moving forward to sprint like the AI soldiers. "
+     "Aiming, firing, reloading or swapping ends it. Off: LP2's own short dash only."},
     {L"EnemyScaling", "ENEMY SCALING", {"Auto", "Off"}, 2, false, "Co-op: more enemies for more players."},
     {L"ThermalEnergy", "THERMAL ENERGY", {"Normal", "LP1 drain", "Infinite"}, 3, false,
      "Normal: LP2's rules. LP1 drain: T-ENG runs down over time as in LP1. Infinite: never runs out."},

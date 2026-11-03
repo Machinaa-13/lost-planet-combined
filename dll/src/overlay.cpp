@@ -21,7 +21,8 @@
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 #include "dev/quickstart.h"
-#include "ui/ui.h"  // LPC UI: our front-end menus draw in this frame and read input from these hooks
+#include "ui/ui.h"
+#include "ui/ui_ingame.h"  // Atrium 2026-11-02: TabGameKey  // LPC UI: our front-end menus draw in this frame and read input from these hooks
 #include "lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime (radio subtitles, clear panel, F11 section)
 
 static std::atomic<bool> g_open;
@@ -53,6 +54,8 @@ static HRESULT STDMETHODCALLTYPE hkGetDeviceState(void* dev, DWORD size, LPVOID 
     if (SUCCEEDED(hr) && data) {  // Tailor 2026-11-02: the emote-wheel key is ours (LP2 binds F1 to one of its emotes)
         int dik = dev == g_keyboardDev ? EmoteGameKey() : 0, mb = dev == g_mouseDev ? EmoteGameMouseButton() : -1;
         if (dik > 0 && (DWORD)dik < size) ((BYTE*)data)[dik] = 0;
+        int tabDik = dev == g_keyboardDev ? TabGameKey() : 0;  // Atrium 2026-11-02: the hold-Tab overlay key is ours
+        if (tabDik > 0 && (DWORD)tabDik < size) ((BYTE*)data)[tabDik] = 0;
         if (mb >= 0 && size == sizeof(DIMOUSESTATE2)) ((DIMOUSESTATE2*)data)->rgbButtons[mb] = 0;
         else if (mb >= 0 && mb < 4 && size == sizeof(DIMOUSESTATE)) ((DIMOUSESTATE*)data)->rgbButtons[mb] = 0;
     }

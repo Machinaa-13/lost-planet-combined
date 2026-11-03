@@ -21,6 +21,20 @@ bool IngameHintVisible();      // a hint card is on screen (LP2's message posts,
 struct ImDrawList;
 void IngameHintFrame(ImDrawList* dl, float w, float h, float dt);  // ui_main.cpp UiDraw (no input capture)
 
+// hold-Tab overlay: scoreboard + map (ui_tab.cpp; under [UI] NewPause)
+void TabInstall();             // IngameInstall: [Controls] ScoreboardKey / ScoreboardPad
+bool TabVisible();             // held now in gameplay (the game keeps running)
+void TabGameThread();          // IngameGameThread: gathers the map markers while held
+void TabFrame(ImDrawList* dl, float w, float h, float dt);  // ui_main.cpp UiDraw
+int TabGameKey();              // overlay.cpp: DIK hidden from the game (0 = none)
+bool TabOwnsPadBack();         // ui_input.cpp: controller Back hidden from the game
+bool TabDoorSet(double v);     // door ui.tabmap 1/0: as if the key were held
+std::string IngameObjectiveLine();  // the current objective row (ui_ingame.cpp)
+
+// LP2's alert / confirm boxes in our style ([UI] NewAlerts; ui_ingame.cpp)
+bool IngameAlertVisible();     // ours is up (or the answering key is still held)
+bool IngameAlertDoor(const char* what, double v);
+
 // door (game thread at the safe point, or any thread for reads)
 bool IngameDoorGet(const char* what, double* v);
 bool IngameDoorSet(const char* what, double v);

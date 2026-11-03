@@ -32,6 +32,7 @@ std::string g_key, g_player;
 
 struct Slot { int kills = 0, deaths = 0; bool present = false; };
 Slot g_slots[16];          // 0 = you, 1.. = partners in PL_CHAR order (this chapter); 15 = the AI partners' Vital Suits
+std::string g_slotName[16];  // LP2's names for the partners ("Death Summer"), from sNetRuleMediator
 bool g_vsRow;              // slot 15 has been used this chapter (a VS that isn't yours got a kill; pilot not resolved)
 
 struct Seen { DWORD type; bool alive; unsigned gen; };
@@ -87,7 +88,42 @@ int ReadLine(int line, UnitRec* out, int max) {  // units of category 1..3 on on
     return n;
 }
 
-u8* Me() { u8* p = nullptr; Rd((void*)0x01852078, &p); return p; }
+// player records: sGameManager's 16 at 0x01852080 (the local one also at 0x01852078): +10 player index (s8),
+// +0x480 uCtrlPlayer whose +0x40 is the unit that player controls (the human, or the VS they drive).
+// Names: sNetRuleMediator (0x01852850) +0x174 + index * 0x7C (LP2's AI names, gamertags online). (Vista, notes\hud.md)
+struct RecInfo { u8* unit; int idx; bool local; char name[32]; };
+int ReadRecords(RecInfo* out) {
+    int n = 0;
+    __try {
+        u8* local = *(u8**)0x01852078;
+        u8* nr = *(u8**)0x01852850;
+        for (int r = 0; r < 16; r++) {
+            u8* rec = ((u8**)0x01852080)[r];
+            if (!rec) continue;
+            u8* ctrl = *(u8**)(rec + 0x480);
+            if (!ctrl) continue;
+            RecInfo& i = out[n];
+            i.unit = *(u8**)(ctrl + 0x40);
+            i.idx = (signed char)rec[10];
+            i.local = rec == local;
+            i.name[0] = 0;
+            if (nr && i.idx >= 0 && i.idx < 16) {
+                const char* s = (const char*)(nr + 0x174 + i.idx * 0x7C);
+                int k = 0;
+                for (; k < 31 && s[k]; k++) i.name[k] = s[k];
+                i.name[k] = 0;
+            }
+            n++;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return n;
+}
+u8* Me() {
+    RecInfo r[16];
+    int n = ReadRecords(r);
+    for (int i = 0; i < n; i++) if (r[i].local) return r[i].unit;
+    return nullptr;
+}
 u8* CamModel() {
     u8* c = (u8*)rb::CameraIfFresh();
     u8* m = nullptr;
@@ -326,22 +362,28 @@ void StatsTick(bool paused) {
     static UnitRec party[16], others[768];
     int np = ReadLine(13, party, 16), no = ReadLine(23, others, 768);
     g_gen++;
-    int meSlot = -1;
-    for (int i = 0; i < np; i++) if (party[i].u == me || party[i].u == cam) meSlot = i;
-    auto slotOf = [&](u8* u) -> int {  // 0 = you, partners 1.. in line order without you
+    // slots: 0 = you (the local player record), 1.. = the other player records in order (AI partners, later
+    // co-op players); a record's unit is the human or the VS it drives, so a partner's VS kill is that partner's
+    static RecInfo recs[16];
+    int nrec = ReadRecords(recs);
+    auto slotOf = [&](u8* u) -> int {
         if (!u) return -1;
         if (u == me || u == cam) return 0;
-        int k = 1;
-        for (int i = 0; i < np; i++) {
-            if (i == meSlot) continue;
-            if (party[i].u == u) return k < 15 ? k : -1;
+        for (int i = 0, k = 1; i < nrec; i++) {
+            if (recs[i].local) continue;
+            if (recs[i].unit == u) return k < 15 ? k : -1;
             k++;
         }
         return -1;
     };
     for (auto& s : g_slots) s.present = false;
     g_slots[0].present = true;
-    for (int i = 0, k = 1; i < np; i++) if (i != meSlot && k < 15) g_slots[k++].present = true;
+    for (int i = 0, k = 1; i < nrec; i++) {
+        if (recs[i].local || k >= 15) continue;
+        g_slots[k].present = true;
+        if (recs[i].name[0]) g_slotName[k] = recs[i].name;
+        k++;
+    }
     g_slots[15].present = g_vsRow;
 
     auto visit = [&](UnitRec& r, bool isParty) {
@@ -423,6 +465,7 @@ StatsSnapshot StatsNow() {
             char n[64];
             if (r.you) r.name = g_player.empty() ? "You" : g_player;
             else if (i == 15) r.name = "AI Vital Suits";
+            else if (!g_slotName[i].empty()) { r.name = g_slotName[i]; ++partner; }
             else { sprintf_s(n, "AI partner %d", ++partner); r.name = n; }
             r.kills = g_slots[i].kills;
             r.deaths = g_slots[i].deaths;

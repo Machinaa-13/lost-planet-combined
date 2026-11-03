@@ -78,7 +78,16 @@ bool SetUiHint(double v) { return IngameDoorSet("hint", v); }
 bool GetUiFailed(double* v) { return IngameDoorGet("failed", v); }
 bool SetUiFailTest(double v) { return IngameDoorSet("failtest", v); }
 bool SetUiFailSel(double v) { return IngameDoorSet("failsel", v); }
+bool GetUiTabMap(double* v) { *v = TabVisible() ? 1 : 0; return true; }
+bool SetUiTabMap(double v) { return TabDoorSet(v); }
+bool GetUiAlert(double* v) { *v = IngameAlertVisible() ? 1 : 0; return true; }
+bool SetUiAlert(double v) { return IngameAlertDoor("alert", v); }
+bool SetUiAlertTest(double v) { return IngameAlertDoor("alerttest", v); }
+bool SetUiAlertDump(double v) { return IngameAlertDoor("alertdump", v); }
 bool NoSet(double) { return false; }
+// partner engage range (party.cpp, Squad 2026-11-02)
+bool GetEngage(double* v) { *v = PartyEngageGet(); return true; }
+bool SetEngage(double v) { return PartyEngageSet((float)v); }
 // loadout & customization screen (ui_custom.cpp, Tailor 2026-11-02)
 #define CUSTOMF(n) bool GetCu_##n(double* v) { return CustomDoorGet(#n, v); } bool SetCu_##n(double v) { return CustomDoorSet(#n, v); }
 CUSTOMF(open) CUSTOMF(tab) CUSTOMF(row) CUSTOMF(pick) CUSTOMF(colour) CUSTOMF(char) CUSTOMF(look)
@@ -131,6 +140,23 @@ const Field kFields[] = {
     {"feel.swapUpperBody", "feel", FEEL(swapUpperBody), T::B8, 0, 1, true, "feel", "[Feel] SwapUpperBody"},
     {"feel.swapUpperAnim", "feel", FEEL(swapUpperAnim), T::B8, 0, 1, true, "feel", "[Feel] SwapUpperAnim"},
     {"feel.diagnostics", "feel", FEEL(diagnostics), T::B8, 0, 1, true, "feel", "[Feel] Diagnostics"},
+    // Snap 2026-11-02: reload canceling / grapple mid-air / active reload (feel\reloadcancel.cpp)
+    {"feel.reloadCancel", "feel", FEEL(reloadCancel), T::B8, 0, 1, true, "feel", "[Feel] ReloadCancel"},
+    {"feel.reloadCancelPoint", "feel", FEEL(reloadCancelPoint), T::F32, 0, 1, true, "feel", "[Feel] ReloadCancelPoint (share of the reload motion)"},
+    {"feel.reloadThroughJump", "feel", FEEL(reloadThroughJump), T::B8, 0, 1, true, "feel", "[Feel] ReloadThroughJump"},
+    {"feel.grappleInAir", "feel", FEEL(grappleInAir), T::B8, 0, 1, true, "feel", "[Feel] GrappleInAir"},
+    {"feel.activeReload", "feel", FEEL(activeReload), T::B8, 0, 1, true, "feel", "[Rules] ActiveReload (host rule)"},
+    {"rc.press", "feel", FEEL(rcPress), T::U8, 0, 8, true, "player", "test input for your character: 1 gun swap 2 T-ENG 3 melee 4 roll 5 jump 6 grapple 7 reload 8 reload key again (active reload)"},
+    {"rc.state", "feel", FEEL(rcState), T::U8, 0, 0, false, "player", "1 = your character is reloading (mStatus 0x1000)"},
+    {"rc.progress", "feel", FEEL(rcProgress), T::F32, 0, 0, false, "player", "reload motion progress 0..1"},
+    {"rc.last", "feel", FEEL(rcLast), T::U8, 0, 0, false, "player", "last reload cancel: 1 swap 2 melee 3 roll 4 grapple 5 other action 6 jump; +16 = magazine kept"},
+    {"rc.cancels", "feel", FEEL(rcCancels), T::U32, 0, 0, false, "player", "reload cancels so far"},
+    {"rc.arResult", "feel", FEEL(arResult), T::U8, 0, 0, false, "player", "active reload: 0 pending 1 perfect 2 good 3 miss"},
+    // Stride 2026-11-02: sprint (feel\sprint.cpp)
+    {"feel.sprint", "feel", FEEL(sprint), T::B8, 0, 1, true, "feel", "[Rules] Sprint (host rule): 1 On, 0 Off"},
+    {"feel.sprintKey", "feel", FEEL(sprintKey), T::I32, 0, 255, true, "feel", "[Controls] SprintKey as a VK code (0xA0 LShift)"},
+    {"dev.sprint", "feel", FEEL(sprintForce), T::U8, 0, 3, true, "player",
+     "sprint test input: 0 off, 1 sprint input forced, 2 left stick forward (walk), 3 both (needs [Dev] Enabled)"},
     // dev tools (dev.cpp)
     {"dev.fly", nullptr, 0, T::Fn, 0, 1, true, "player", "F5 fly on/off", GetFly, SetFly},
     {"dev.speed", nullptr, 0, T::Fn, 0, 3, true, "player", "F6 speed level 0..3 = x1/x2/x4/x8", GetSpeed, SetSpeed},
@@ -140,9 +166,14 @@ const Field kFields[] = {
     {"shot.hideHud", "shot", (int)offsetof(ShotCam, hideHud), T::B8, 0, 1, true, "shot", "skip every Flash draw (HUD, reticle, subtitles, menus)"},
     {"fx.weather", nullptr, 0, T::Fn, 0, 1, true, "fx", "weather effect drawn (1) or skipped (0): uPlanetEffectVFRWeather draw, vtable slot 9", GetWeather, SetWeather},
     {"shot.hideParty", "shot", (int)offsetof(ShotCam, hideParty), T::B8, 0, 1, true, "shot", "partners are put on your character every frame"},
+    {"coop.engage", nullptr, 0, T::Fn, 0.25, 5, true, "coop", "[Coop] PartnerEngageRange live: x on the AI partners' cCharParam view / detection range (1 = LP2's own)", GetEngage, SetEngage},
     // in-game pause menu (ui\ui_ingame.cpp, Atrium 2026-11-02; needs [UI] NewPause=1)
     {"ui.pause", nullptr, 0, T::Fn, 0, 1, true, "ui", "our in-game pause menu open (1) / closed (0); opening pauses the game (solo)", GetUiPause, SetUiPause},
     {"ui.tab", nullptr, 0, T::Fn, 0, 9, true, "ui", "pause menu row: 0 resume 1 objectives 2 challenges 3 stats 4 scoreboard 5 hints 6 settings 7 restart checkpoint 8 restart mission 9 quit", GetUiTab, SetUiTab},
+    {"ui.tabmap", nullptr, 0, T::Fn, 0, 1, true, "ui", "hold-Tab scoreboard + map: 1 = as if Tab were held, 0 = released (read = on screen)", GetUiTabMap, SetUiTabMap},
+    {"ui.alert", nullptr, 0, T::Fn, 1, 2, true, "ui", "our alert box: read = up; write 1 = YES / OK, 2 = NO (LP2's own input check takes it)", GetUiAlert, SetUiAlert},
+    {"ui.alerttest", nullptr, 0, T::Fn, 0, 65535, true, "ui", "raise LP2's own alert box with MsgAlert id N, two choices (test)", GetUiAlert, SetUiAlertTest},
+    {"ui.alertdump", nullptr, 0, T::Fn, 1, 1, true, "ui", "log MsgAlert 0..255 (find ids)", GetUiAlert, SetUiAlertDump},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
     {"ui.failed", nullptr, 0, T::Fn, 0, 1, true, "level", "read: our mission-failed screen is up; write 1 = LP2's own game-over request (test)", GetUiFailed, SetUiFailTest},
     {"ui.failsel", nullptr, 0, T::Fn, 0, 2, true, "level", "mission-failed screen pick: 0 restart checkpoint, 1 restart mission, 2 quit to menu", GetUiFailed, SetUiFailSel},

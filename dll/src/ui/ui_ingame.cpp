@@ -405,6 +405,105 @@ float FlowText(ImDrawList* dl, Font f, float x, float y, float w, ImU32 c, const
     return cy - y + lh;
 }
 
+// ---------------------------------------------------------------- LP2's alert / confirm boxes -> ours
+// LP2's box: uIdAlert00 (alert\id730, vtable 0x0162A720) shows sInfoManager's mAlertData: msgNo +0x9F30 (MsgAlert id),
+// button type +0x9F34 (2 OK only, 3 any key, 4 none (closed by code), 1 / 5..12 decide + cancel), isReq +0x9F40,
+// answer pressAnswer +0x9F3C (1 decide, 2 cancel). Its update 0x00E7A910 waits in state 2 for its input check
+// 0x00E79F10, which answers 1 on the pad's decide trigger (sPlanetPad +0x7B8 bit 0x10000000) and 2 on cancel
+// (bit 0x20000000), then closes and writes the answer (0x00E79D00). So ours shows the same text and, on a pick, sets
+// that trigger bit for LP2's own check: the game's logic decides what the answer does. Boxes our set-up hides
+// (Relay's WarpQuiet: hidden scenes, save notices turned into toasts) stay Relay's. [UI] NewAlerts (default NewPause).
+bool g_alertsOn;
+std::atomic<bool> g_alertUp;        // ours is showing
+std::atomic<int> g_alertAnswer;     // 1 decide (Yes / OK), 2 cancel (No); applied on the game thread
+std::atomic<bool> g_alertRelease;   // the key that answered is still held: keep it from the game
+int g_alertId = -1, g_alertType, g_alertSel, g_alertFrames;
+float g_alertT;
+double g_alertSince;
+std::mutex g_alertLock;
+std::string g_alertText;
+struct AlertRaw { bool ok, up; int id, type; };
+AlertRaw ReadAlertRaw() {
+    AlertRaw r = {};
+    __try {
+        u8* im = *(u8**)0x01852238;
+        if (!im) return r;
+        r.up = im[0x9F40] != 0;
+        r.id = *(int*)(im + 0x9F30);
+        r.type = *(int*)(im + 0x9F34);
+        r.ok = true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return r;
+}
+void PadTrigger(unsigned bit) {
+    __try { u8* pad = *(u8**)0x018DE7F4; if (pad) *(unsigned*)(pad + 0x7B8) |= bit; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+bool AlertTwoChoice(int type) { return type == 1 || (type >= 5 && type <= 12); }
+std::string StripTags(std::string s) {  // LP2's <PD_...> / <ESC> tags out; line breaks to spaces
+    std::string o;
+    for (size_t i = 0; i < s.size(); i++) {
+        if (s[i] == '<') { size_t e = s.find('>', i); if (e != std::string::npos) { i = e; continue; } }
+        o += (s[i] == '\n' || s[i] == '\r') ? ' ' : s[i];
+    }
+    while (!o.empty() && o.front() == ' ') o.erase(o.begin());
+    return o;
+}
+std::atomic<int> g_alertTest{-1};  // door ui.alerttest <id>: raise LP2's own box (type 1, two choices)
+std::atomic<bool> g_alertDump;      // door ui.alertdump 1: log MsgAlert 0..255
+bool RaiseAlert(int id, int type) {  // 0x0080EAE0 (__thiscall on sInfoManager: id, type, bg, isReq), as the game raises
+    __try {
+        using F = int(__thiscall*)(void*, int, int, int, int);
+        ((F)0x0080EAE0)(*(void**)0x01852238, id, type, 0, 1);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+void AlertTick() {  // game thread
+    if (g_alertDump.exchange(false))
+        for (int i = 0; i < 256; i++) {
+            char t[512];
+            if (MsgCopy((const char*)0x0137332C, i, t, sizeof(t))) Log("ingame: MsgAlert %d (0x%X): %s", i, i, StripTags(t).c_str());
+        }
+    int tid = g_alertTest.exchange(-1);
+    if (tid >= 0) Log("ingame: door alert test id 0x%X: %s", tid, RaiseAlert(tid, 1) ? "raised" : "FAILED");
+    if (!g_alertsOn || !g_enabled) return;
+    AlertRaw al = ReadAlertRaw();
+    double now = GetTickCount64() / 1000.0;
+    bool want = al.ok && al.up && al.id >= 0 && !WarpQuiet() && !InTitle() && StartStatus(nullptr) != StartState::Running;
+    if (want && (!g_alertUp || al.id != g_alertId || al.type != g_alertType)) {
+        char t[1024];
+        std::string text = MsgCopy((const char*)0x0137332C /* "MsgAlert" */, al.id, t, sizeof(t)) ? StripTags(t) : "";
+        if (text.empty()) { char b[64]; sprintf_s(b, "LP2 message %d", al.id); text = b; }
+        std::string low = text;
+        for (auto& c : low) c = (char)tolower((unsigned char)c);
+        bool risky = low.find("quit") != std::string::npos || low.find("exit") != std::string::npos ||
+                     low.find("end the") != std::string::npos || low.find("delete") != std::string::npos ||
+                     low.find("overwrite") != std::string::npos || low.find("leave") != std::string::npos;
+        {
+            std::lock_guard<std::mutex> l(g_alertLock);
+            g_alertText = text;
+        }
+        g_alertId = al.id;
+        g_alertType = al.type;
+        g_alertSel = AlertTwoChoice(al.type) && risky ? 1 : 0;  // No preselected for quit / delete style questions
+        g_alertAnswer = 0;
+        g_alertFrames = 0;
+        g_alertSince = now;
+        g_alertT = 0.f;
+        g_alertUp = true;
+        Log("ingame: LP2 alert id 0x%X type %d -> ours: \"%s\"", al.id, al.type, text.c_str());
+    } else if (!want && g_alertUp) {
+        g_alertUp = false;
+        g_alertRelease = true;
+        Log("ingame: LP2 alert id 0x%X closed (answer %d)", g_alertId, g_alertAnswer.load());
+        g_alertId = -1;
+    }
+    int ans = g_alertAnswer;
+    if (g_alertUp && ans && now - g_alertSince > 0.3 && g_alertFrames < 30) {  // LP2's own input check takes it
+        PadTrigger(ans == 2 ? 0x20000000 : 0x10000000);
+        g_alertFrames++;
+    }
+}
+
 // ---------------------------------------------------------------- objectives data (game thread caches it)
 std::mutex g_objLock;
 struct ObjRow { std::string text; int state; };  // state 0 upcoming, 1 current, 2 done
@@ -1109,6 +1208,99 @@ void IngameHintFrame(ImDrawList* dl, float W, float H, float dt) {
 }
 bool IngameHintVisible() { return g_hintsOn && (g_hintNew || g_hintT > 0.f); }
 
+// ---------------------------------------------------------------- alert box (Present thread)
+bool IngameAlertVisible() { return g_alertsOn && g_enabled && (g_alertUp || g_alertRelease); }
+void IngameAlertFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in) {
+    if (!g_alertUp) {  // answered: keep the key from the game until it is let go
+        if (!(in.held & (NavAccept | NavBack))) g_alertRelease = false;
+        return;
+    }
+    g_alertT += dt;
+    float a = fminf(1.f, g_alertT * 5.f);
+    std::string text;
+    { std::lock_guard<std::mutex> l(g_alertLock); text = g_alertText; }
+    int type = g_alertType;
+    bool two = AlertTwoChoice(type), none = type == 4;
+    unsigned nav = in.nav;
+    if (in.rclick) nav |= NavBack;
+    if (g_alertT < 0.25f) nav = 0;  // the key that raised it (Alt+F4, Esc ...) is not an answer
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, (int)(150 * a)));
+    float pw = fminf(H * 0.78f, W * 0.9f), cx = W * 0.5f, pad = H * 0.035f;
+    float wrap = pw - pad * 2.f;
+    float th = GetFont(Font::Body)->CalcTextSizeA(FontSize(Font::Body), FLT_MAX, wrap, text.c_str()).y;
+    float bh = H * 0.055f, gap = H * 0.012f;
+    int nb = none ? 0 : two ? 2 : 1;
+    float ph = pad + th + H * 0.035f + nb * (bh + gap) + (none ? H * 0.04f : H * 0.05f) + pad;  // + key hints inside
+    float x0 = cx - pw * 0.5f, y0 = H * 0.5f - ph * 0.5f;
+    Panel(dl, ImVec2(x0, y0), ImVec2(x0 + pw, y0 + ph), a);
+    float y = y0 + pad;
+    // centred lines (AddText wraps left-aligned: draw line by line)
+    {
+        ImFont* f = GetFont(Font::Body);
+        float fs = FontSize(Font::Body);
+        const char* s = text.c_str();
+        const char* end = s + text.size();
+        while (s < end) {
+            const char* e = f->CalcWordWrapPositionA(fs / f->FontSize, s, end, wrap);
+            if (e == s) e = s + 1;
+            std::string line(s, e);
+            while (!line.empty() && line.back() == ' ') line.pop_back();
+            float lw = TextWidth(Font::Body, line.c_str());
+            dl->AddText(f, fs, ImVec2(floorf(cx - lw * 0.5f), floorf(y)), Alpha(col::Ice, a), line.c_str());
+            y += fs * 1.2f;
+            s = e;
+            while (s < end && *s == ' ') s++;
+        }
+    }
+    y += H * 0.03f;
+    if (none) {
+        float ang = g_alertT * 6.f, r = H * 0.012f;
+        dl->PathArcTo(ImVec2(cx, y + r), r, ang, ang + 4.2f, 16);
+        dl->PathStroke(Alpha(col::Orange, a), 0, H * 0.003f);
+        return;
+    }
+    const char* labels2[2] = {"YES", "NO"};
+    const char* labels1[1] = {"OK"};
+    const char** labels = two ? labels2 : labels1;
+    if (two && (nav & (NavUp | NavDown))) g_alertSel ^= 1;
+    bool pick = (nav & NavAccept) != 0;
+    int answer = 0;
+    float bw = pw * 0.6f, bx = cx - bw * 0.5f;
+    for (int i = 0; i < nb; i++) {
+        ImVec2 b0(bx, y + i * (bh + gap)), b1(bx + bw, b0.y + bh);
+        bool hov = Inside(in, b0, b1);
+        if (hov && in.mouseMoved) g_alertSel = i;
+        if (hov && in.click) { g_alertSel = i; pick = true; }
+        bool sel = (two ? g_alertSel : 0) == i;
+        dl->AddRectFilled(b0, b1, Alpha(sel ? IM_COL32(255, 122, 26, 70) : IM_COL32(14, 20, 28, 210), a));
+        dl->AddRect(b0, b1, Alpha(sel ? col::Orange : col::SteelEdge, a));
+        if (sel) dl->AddRectFilled(ImVec2(b0.x - H * 0.006f, b0.y), ImVec2(b0.x, b1.y), Alpha(col::Orange, a));
+        float tr = FontSize(Font::Body) * 0.08f, tw = TextWidth(Font::Body, labels[i], tr);
+        Text(dl, Font::Body, ImVec2(cx - tw * 0.5f, b0.y + (bh - FontSize(Font::Body)) * 0.5f), Alpha(sel ? col::OrangeText : col::Ice, a), labels[i], tr);
+    }
+    if (pick) answer = two && g_alertSel == 1 ? 2 : 1;
+    if (two && (nav & NavBack)) answer = 2;  // Esc / B / right click = No, as in LP2
+    if (answer && !g_alertAnswer) {
+        g_alertAnswer = answer;
+        Log("ingame: alert 0x%X answered %s", g_alertId, answer == 1 ? (two ? "YES" : "OK") : "NO");
+        InputReset();
+    }
+    // key hints under the panel
+    const char* hint = in.pad ? (two ? "A  Select     B  Back" : "A  OK") : (two ? "ENTER  Select     ESC  Back" : "ENTER  OK");
+    Text(dl, Font::Small, ImVec2(cx - TextWidth(Font::Small, hint) * 0.5f, y0 + ph - pad - H * 0.025f), Alpha(col::IceDim, a), hint);
+    if (in.showCursor) {
+        float s = H * 0.022f, mx = in.mouseX, my = in.mouseY;
+        ImVec2 p[3] = {ImVec2(mx, my), ImVec2(mx, my + s), ImVec2(mx + s * 0.68f, my + s * 0.68f)};
+        dl->AddTriangleFilled(p[0], p[1], p[2], col::Ice);
+    }
+}
+bool IngameAlertDoor(const char* what, double v) {  // door: ui.alert 1 yes/ok 2 no; ui.alerttest <id>; ui.alertdump 1
+    if (!strcmp(what, "alert")) { if (!g_alertUp || (v != 1 && v != 2)) return false; g_alertAnswer = (int)v; return true; }
+    if (!strcmp(what, "alerttest")) { if (v < 0 || v > 0xFFFF) return false; g_alertTest = (int)v; return true; }
+    if (!strcmp(what, "alertdump")) { g_alertDump = true; return true; }
+    return false;
+}
+
 // ---------------------------------------------------------------- public
 void IngameInstall() {
     if (IniStr(L"UI", L"NewPause", "").empty()) IniWrite(L"UI", L"NewPause", "0");  // make the switch visible
@@ -1118,20 +1310,29 @@ void IngameInstall() {
     g_hintMode = !_stricmp(hm.c_str(), "Off") ? 1 : !_stricmp(hm.c_str(), "New") ? 2 : 0;
     g_hintSecs = (float)IniInt(L"UI", L"HintSeconds", 9);
     if (g_hintSecs < 2.f) g_hintSecs = 2.f;
+    g_alertsOn = IniInt(L"UI", L"NewAlerts", g_np ? 1 : 0) != 0;  // LP2's alert / confirm boxes in our style
+    Log("ingame: alert boxes %s ([UI] NewAlerts)", g_alertsOn ? "ours" : "LP2's");
     Log("ingame: new pause menu %s ([UI] NewPause), hint cards %s ([UI] NewHints, Hints=%s)", g_np ? "on" : "off",
         g_hintsOn ? "on" : "off", kHintModes[g_hintMode]);
     if (g_hintsOn)
         HookCode((void*)0x00F3E330, (void*)hkSign, (void**)&oSign, "uIdSignBoard open post 0x00F3E330 (hint cards)");
     if (!g_np) return;
+    TabInstall();
     HookCode((void*)0x008F9620, (void*)hkPdaOpen, (void**)&oPdaOpen, "uCtrlPlayer open PDA 0x008F9620 (in-game menu)");
     if (IniInt(L"UI", L"MsgLog", 0))
         HookCode((void*)0x0077B280, (void*)hkMsgGet, (void**)&oMsgGet, "message lookup 0x0077B280 ([UI] MsgLog)");
 }
 
 bool IngameEnabled() { return g_np; }
+std::string IngameObjectiveLine() {
+    std::lock_guard<std::mutex> l(g_objLock);
+    for (auto& r : g_obj.rows) if (r.state == 1) return r.text;
+    return g_obj.rows.empty() ? std::string() : g_obj.rows.back().text;
+}
 bool IngameVisible() { return g_np && g_enabled && (g_open || g_closing || g_failed); }
 
 void IngameGameThread() {
+    AlertTick();  // LP2's alert / confirm boxes -> ours ([UI] NewAlerts)
     int hintReq = g_hintReq.exchange(-1);  // door ui.hint: the same path a message post takes
     if (hintReq >= 0) OnHint(hintReq, "door");
     if (!g_np) return;
@@ -1202,6 +1403,7 @@ void IngameGameThread() {
         g_open = false;
     }
     StatsTick(g_paused);
+    TabGameThread();
     static ULONGLONG lastSave, lastObj;
     ULONGLONG now = GetTickCount64();
     if (now - lastSave > 30000 || (g_open && now - lastSave > 3000)) { lastSave = now; StatsSave(); }

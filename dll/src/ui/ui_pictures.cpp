@@ -86,4 +86,14 @@ ID3D11ShaderResourceView* ChapterPicture(const StageEntry& st) {
     return nullptr;
 }
 
+// Atrium 2026-11-02: any picture under nativePC\lpc\ui\ (e.g. "maps\RADER_MAP_1_01_A101_1_ID_HQ.png"), cached
+ID3D11ShaderResourceView* UiPicture(const std::string& rel) {
+    auto it = g_cache.find("ui:" + rel);
+    if (it == g_cache.end()) {
+        std::wstring file = g_gameDir + L"\\nativePC\\lpc\\ui\\" + std::wstring(rel.begin(), rel.end());
+        it = g_cache.emplace("ui:" + rel, LoadPng(file)).first;
+    }
+    return it->second;
+}
+
 }  // namespace ui

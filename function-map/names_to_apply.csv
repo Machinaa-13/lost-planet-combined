@@ -33766,3 +33766,26 @@ address,kind,namespace,name,confidence,evidence
 0x009a9cf0,function,,findPickupNear,medium,nearest weapon pickup in range; skips weapons with mItemDigCnt != 0 (still buried) (Cache)
 0x01015d10,function,cNetRule,recvGameMessage,medium,"switch on message kind: 2 = dig mound life (uOm8100 vfunc_336), 3 uOm86b8, 4 uWp64, 6 VS F0 life, 7 train life, 8 last boss life ... (Cache)"
 0x0081a780,function,,setItemDigCntById,medium,"unit by net id -> its weapon/VS +0x1796 = value, under the unit lock (Cache)"
+0x00938e20,function,cThinkPlayer,vfunc_60_dashPressed,high,notes\sprint.md: cKeyCommand cmd 0x15 (DASH) or mOn hi 0x20000000; hooked by feel\sprint.cpp
+0x00924460,function,cThinkHuman,vfunc_05_taskStep,medium,"notes\sprint.md: switch on cThink task (+0x9C) - 8; task 0x21 = dash (re-request 0x1D / stop 0x1E), task 0x0E T-ENG swap"
+0x009228d0,function,,thinkJumpRollDashGate,high,"notes\sprint.md: needs base-layer event 0x40000000; jump (0,3/4), dash start FUN_00902e40, roll 0x38-0x3B"
+0x00902e40,function,cThink,startDash,high,"notes\sprint.md: task 0x21, phase 0, request (0, 0x1C), end call 0x200"
+0x00c429a0,function,uHuman,vfunc_434_dashStart,high,"notes\sprint.md: mode 0 step 0x1C, motion 0xAB, timer +0x21F0 = DashMotLoopCnt (+abilities)"
+0x00c42bc0,function,uHuman,vfunc_435_dashLoop,high,"notes\sprint.md: mode 0 step 0x1D, motion 0xAC x1.2 for the player, timer counted down by unit dt"
+0x00c42d80,function,uHuman,vfunc_436_dashStop,high,"notes\sprint.md: mode 0 step 0x1E, motion 0xAD then 0x100"
+0x00c41df0,function,uHuman,vfunc_334_stand,medium,notes\sprint.md: mode 0 step 0 (FUN_009bba90(0))
+0x00c422a0,function,uHuman,vfunc_335_walk,medium,"notes\sprint.md: mode 0 step 1, walk table 0x014D6088, move type 2"
+0x00c42580,function,uHuman,vfunc_336_run,high,"notes\sprint.md: mode 0 step 2 (running), move type 9; motions via vfunc_431"
+0x00c426c0,function,uHuman,vfunc_431_runMotions,high,notes\sprint.md: 4-layer directional run blend from table 0x014D6408 (0x156 forward)
+0x00c423d0,function,uHuman,vfunc_429_walkMotions,medium,notes\sprint.md: walk blend from table 0x014D6088
+0x00c59ca0,function,uHuman,vfunc_414_moveBlend,medium,notes\sprint.md: direction index 0..7 and layer weights for the walk/run blend
+0x009bba90,function,uCharacterBase,setMoveType,medium,"notes\sprint.md: writes +0x13C8 (0 stand, 2 walk, 9 run, 0x10 dash, 0xF dash stop)"
+0x0091f810,function,cPlayer,getStickVec,high,"notes\sprint.md: copies +0x410 (left stick, camera space) to out; RET 4"
+0x009bedb0,function,,turnYawToward,high,"notes\sprint.md: (float* yaw, float* target, int limit 0x10000 = full turn) RET 0xC; run turn limit = dt x 2048"
+0x00677b00,function,uCoord,setEuler,high,"notes\sprint.md: quaternion +0x40 from Euler angles, order +0x2C; RET 4"
+0x01874f1c,label,,g_DashMotLoopCnt,high,notes\sprint.md: f32 parameter DashMotLoopCnt = 150 frames (5 s)
+0x018758f8,label,,g_DashRotAngleLimit,high,notes\sprint.md: f32 parameter DashRotAngleLimit = 90
+0x01851630,label,,g_AbilityDashTimeUp,high,notes\sprint.md: f32 AbilityDashTimeUp_DashActLoopUpNum = 150
+0x01851780,label,,g_AbilityDashTimeUp2,high,notes\sprint.md: f32 AbilityDashTimeUp2_DashActLoopUpNum = 300
+0x015234c4,label,,g_PlayerDashMotSpd,high,"notes\sprint.md: f32 1.2, dash loop motion speed factor for player-controlled humans"
+0x017e3d10,label,,g_radarMapTable,high,0x18/entry: area id

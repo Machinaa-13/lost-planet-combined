@@ -4,6 +4,7 @@
 // the hidden Flash screens underneath never react. Everything is gathered on the game thread into atomics and taken
 // at the start of each UI frame (Present).
 #include "ui_internal.h"
+#include "ui_ingame.h"  // Atrium 2026-11-02: TabOwnsPadBack
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
 #include <xinput.h>
@@ -55,6 +56,7 @@ static DWORD WINAPI hkXInputGetState(DWORD idx, XINPUT_STATE* s) {
         if (g.wButtons & XINPUT_GAMEPAD_RIGHT_SHOULDER) n |= NavNext;
         if (n && n != g_padHeld) g_lastPad = true;
         g_padHeld = n;
+        if (TabOwnsPadBack()) s->Gamepad.wButtons &= ~XINPUT_GAMEPAD_BACK;  // Atrium 2026-11-02: hold Back = our Tab overlay
     }
     if (g_capture && !OverlayOpen()) memset(&s->Gamepad, 0, sizeof(s->Gamepad));
     return r;
@@ -73,6 +75,7 @@ static void TryHookXInput() {
 }
 
 void InputInstall() { TryHookXInput(); }
+bool PadBackHeld() { return (g_padHeld & NavTab) != 0; }  // Atrium 2026-11-02: the Tab overlay (ui_tab.cpp)
 
 // ---------------------------------------------------------------- per frame
 static float g_cx = -1, g_cy = -1;
