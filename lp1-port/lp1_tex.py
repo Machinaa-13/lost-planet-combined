@@ -67,6 +67,44 @@ def mip_size(w, h, bb):
     return max(1, (w + 3) // 4) * max(1, (h + 3) // 4) * bb
 
 
+# Shell 2026-11-03 (s111's invisible hive dome): LP2 draws nothing for a scenery mesh whose material's environment cube
+# (_CM slot) is a BC1 cube map (format 19/25). LP1 has DXT1 cubes (s111's `cube_CM`, 64 px); every LP2 cube is BC3
+# (format 32). So DXT1 cubes become BC3: an opaque alpha block in front of each colour block. Colour blocks in
+# 4-colour mode (c0 > c1) mean the same in BC3; 3-colour blocks (c0 <= c1) are decoded and re-encoded.
+def _rgb565(c):
+    return ((c >> 11) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31)
+
+
+def _bc1_to_bc3_block(b):
+    c0, c1, bits = struct.unpack_from("<HHI", b, 0)
+    alpha = b"\xff\xff" + bytes(6)                      # a0 = a1 = 255, all indices 0: opaque
+    if c0 > c1:
+        return alpha + b[:8]
+    p0, p1 = _rgb565(c0), _rgb565(c1)
+    pal = [p0, p1, tuple((x + y) // 2 for x, y in zip(p0, p1)), (0, 0, 0)]
+    px = [pal[(bits >> (2 * i)) & 3] for i in range(16)]
+    if len(set(px)) == 1:
+        return alpha + struct.pack("<HHI", c0, c0, 0)
+    lum = [r * 3 + g * 6 + bb for r, g, bb in px]
+    hi, lo = px[lum.index(max(lum))], px[lum.index(min(lum))]
+    to565 = lambda r, g, bb: ((r * 31 + 127) // 255) << 11 | ((g * 63 + 127) // 255) << 5 | ((bb * 31 + 127) // 255)
+    e0, e1 = to565(*hi), to565(*lo)
+    if e0 < e1:
+        e0, e1 = e1, e0
+    if e0 == e1:
+        return alpha + struct.pack("<HHI", e0, e1, 0)
+    q0, q1 = _rgb565(e0), _rgb565(e1)
+    qp = [q0, q1, tuple((2 * x + y) // 3 for x, y in zip(q0, q1)), tuple((x + 2 * y) // 3 for x, y in zip(q0, q1))]
+    nb = 0
+    for i, (r, g, bb) in enumerate(px):
+        nb |= min(range(4), key=lambda k: (qp[k][0] - r) ** 2 + (qp[k][1] - g) ** 2 + (qp[k][2] - bb) ** 2) << (2 * i)
+    return alpha + struct.pack("<HHI", e0, e1, nb)
+
+
+def bc1_to_bc3(data):
+    return b"".join(_bc1_to_bc3_block(data[i:i + 8]) for i in range(0, len(data) - 7, 8))
+
+
 def convert(d, name=""):
     if d[:4] != b"TEX\0" or struct.unpack_from("<H", d, 4)[0] != 0x70:
         raise ValueError("not an LP1 v0x70 texture")
@@ -92,6 +130,10 @@ def convert(d, name=""):
         for m in range(want):
             o = offs[f * mips + m]
             chunks.append(d[o:o + mip_size(max(1, w >> m), max(1, h >> m), bb)])
+    cube_bc1 = cube and fourcc == b"DXT1"
+    if cube_bc1:                                         # Shell 2026-11-03: LP2 can't use BC1 cubes (see bc1_to_bc3)
+        chunks = [bc1_to_bc3(c) for c in chunks]
+        fmt = FMT_DXT5_LIGHT
     hdr = bytearray(b"TEX\0")
     hdr += struct.pack("<I", 0x87 | ((0 if cube or want == 1 else group_for(name, w, h)) << 24))  # LP2 cube maps and one-mip (NOMIP) textures use size shift 0
     hdr += struct.pack("<I", (6 if cube else 2) | (want << 4) | (faces << 9) | (w << 17))
@@ -104,7 +146,8 @@ def convert(d, name=""):
         table += struct.pack("<I", data_start + len(body))
         body += c
     info = dict(w=w, h=h, mips_in=mips, mips_out=want, faces=faces, fourcc=fourcc.decode("latin1") if fourcc[:3].isalnum() else "A8R8G8B8", attr="%02x" % attr,
-                lp2_format=fmt, scale=[round(s, 4) for s in scale], scale_lost=scale[:3] != (1.0, 1.0, 1.0))
+                lp2_format=fmt, scale=[round(s, 4) for s in scale], scale_lost=scale[:3] != (1.0, 1.0, 1.0),
+                cube_bc1_to_bc3=cube_bc1)
     return bytes(hdr + table + body), info
 
 

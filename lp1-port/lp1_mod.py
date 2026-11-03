@@ -332,7 +332,7 @@ def lp2_vertex(v, fmt):
 
 SLOT_NAMES = ["BM", "NM", "MM", "LM", "SM", "AM", "CM"]
 RENDER_STATE_BITS = 0x0003F000
-USE_LP1_LOD = False
+USE_LP1_LOD = False   # default for convert(lp1_lod=None); stage_mod turns it on per model (LP1_LOD_MODELS, Shell 2026-11-03)
 TWO_SIDED_BIT = 0x00020000
 
 
@@ -405,7 +405,7 @@ def lp1_sky_materials(m, mats1):
 
 
 def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=None, black_cm=None, lp1_consts=False,
-            lm_scale_mult=1.0, soft_alpha=None, white_lm=None):
+            lm_scale_mult=1.0, soft_alpha=None, white_lm=None, lp1_lod=None):
     """LP1 MOD v0x99 bytes -> (LP2 MOD v0xC5 bytes, report dict). Texture paths get `prefix` in front of LP1's paths
     (so they resolve to the converted loose .tex files). flat_nm / black_mm: paths of neutral textures used when an
     LP1 material has no normal / mask map but the LP2 template expects one."""
@@ -566,9 +566,15 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
         # LOD mask (job 06): LP1 mesh +5 = 0x01 near detail, 0xFE the far versions, 0xFF both; LP2 uses 0x01, 0x0E
         # and 0xFF. Before, every mesh was 0xFF, so near and far versions of the same wall were drawn on top of each other.
         lod1 = m.d[m.o_mesh + 0x34 * n + 5]
-        # Off by default: LP2's switch distances (header +0x70: 1000/3000, a601's) are not LP1's, so near detail
-        # could vanish 10 m away. Both versions drawn = what job 05/06 shipped and Chris has seen.
-        lod = {0x01: 0x01, 0xFE: 0x0E}.get(lod1, 0xFF) if USE_LP1_LOD else 0xFF
+        # Off by default (job 06): LP2's switch distances (header +0x70: 1000/3000, a601's) are not LP1's, so near
+        # detail might vanish 10 m away. Shell 2026-11-03, tested in game (s111's hive dome, LP2x): with the masks
+        # mapped, LP2 draws the 0x01 meshes and never the 0x0E ones, from inside and from 266 m away, even with header
+        # distances 100/200 -- the header doesn't switch scenery LODs at our settings, so mapped = "LP1's near set
+        # only". That is right where the near set covers the far one (s111_s: with both drawn, its far shell lay over
+        # the near one as a pinwheel of triangles). Elsewhere (s104 uwamono7 / souko_soto / zimen2, s102_10, s121)
+        # LP1's far meshes also hold geometry the near set lacks, which LP1 shows from afar; there both stay drawn.
+        use_lod = USE_LP1_LOD if lp1_lod is None else lp1_lod
+        lod = {0x01: 0x01, 0xFE: 0x0E}.get(lod1, 0xFF) if use_lod else 0xFF
         out.meshes.append(dict(mask=mask, vcount=cnt, packed=(me["group"] & 0xFFF) | (mat << 12) | (lod << 24),
                                b8=1, order=order if kind in ("lightmap_am", "alpha_blend") else 0, stride=stride, prim=3,
                                vstart=first, voff=voffs[key], vfmt=vf, istart=len(out.indices), icount=len(idx),

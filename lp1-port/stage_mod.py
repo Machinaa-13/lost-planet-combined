@@ -555,6 +555,13 @@ SKY_BASEMAP = {}
 # Horizon: colour of the fog domes / backdrop where LP1's stage fog is off (density 0), linear RGB
 NO_FOG_COLOUR = (0.015, 0.015, 0.018, 0.0)
 
+# Shell 2026-11-03: LP1 scenery models whose LOD masks are mapped (lp1_mod.convert lp1_lod=True: LP1's near meshes
+# only). Only models whose near set covers the far set (checked with work\scratch\shell\lodcover.py: no far triangle
+# more than 2 m from near geometry). s111_s = the hive dome: with both sets drawn, the far shell lay over the near
+# one (pinwheel of triangles on the inside walls). LP1 models with LOD masks: s102_10, s104 (11 models), s111_s,
+# s113, s121; s104 / s102 / s121 have far-only geometry, so they keep both sets.
+LP1_LOD_MODELS = {"scr\\stage1\\s111\\s111_s", "scr\\stage1\\s113\\s113"}
+
 
 def sdl_selftest(d):
     s = Sdl(d)
@@ -920,6 +927,9 @@ def main():
                     help="leave out the fog-coloured backdrop sphere (Horizon: fills the voids past LP1's domes/edges)")
     ap.add_argument("--raw-hq-sky", action="store_true",
                     help="keep LP1 _HQ sky textures as plain colour maps (s621/s622: green) instead of baking rgb*a")
+    ap.add_argument("--both-lods", action="store_true",
+                    help="draw LP1's near and far LOD meshes together for every model (before 2026-11-03), "
+                         "ignoring LP1_LOD_MODELS")
     a = ap.parse_args()
 
     arc1 = mtlib.Arc(os.path.join(SRC1, a.stage + ".arc"))
@@ -996,7 +1006,8 @@ def main():
         path = "lpc\\" + e.name
         data, rep = lp1_mod.convert(e.data, "lpc\\", flat_nm=flat_nm, black_mm=black_mm, black_cm=black_cm,
                                     lp1_consts=a.lp1_consts, lm_scale_mult=2.0 if a.lm_headroom else 1.0,
-                                    soft_alpha=soft_alpha, white_lm=white_lm)
+                                    soft_alpha=soft_alpha, white_lm=white_lm,
+                                    lp1_lod=(not a.both_lods and e.name.lower() in LP1_LOD_MODELS) or None)
         mdl = lp1_mod.Lp2Model(data)
         if not a.raw_lightmaps:
             baked = bake_all(arc1, root, mdl.textures, a, man)
