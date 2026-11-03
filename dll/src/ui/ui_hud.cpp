@@ -26,6 +26,7 @@
 #include "ui_internal.h"
 #include "../rebuild/rebuild.h"
 #include "../feel/feel.h"
+#include "../lp1/mission.h"  // Lp1MissionBosses (LP1 boss bars)
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -48,7 +49,9 @@ struct HudSettings {
     bool always = false;      // HudAlways: every element at full strength (no context fading)
     bool damage = true;       // HudDamage: hit direction arcs
     bool vignette = true;     // HudVignette: red screen edges at low health
-    bool colorBlind = false;  // HudColorBlind: Okabe-Ito reticle colours (orange enemy, sky-blue friend, yellow grapple)
+    bool colorBlind = false;
+    bool dmgNums = false;     // DamageNumbers: numbers popping on enemies you (and your squad) hit
+    bool compass = true;      // HudCompass: compass strip top centre instead of LP2's radar box  // HudColorBlind: Okabe-Ito reticle colours (orange enemy, sky-blue friend, yellow grapple)
     float idle = 0.6f;        // HudIdlePercent: strength of an element that has nothing new to say
     float opacity = 0.95f;    // HudOpacity 0.5..1: everything the HUD draws
     unsigned keep = 0;        // HudKeep: LP2 movies still drawn (bit per Movie)
@@ -66,7 +69,7 @@ const char* kMovieName[MCount] = {"life", "weapon", "target", "scope", "scope2",
                                   "online", "area3_1", "trainscope", "trainradar", "goal"};
 const int kMovieOff[MCount] = {0x38, 0x3C, 0x40, 0x44, 0x48, 0x4C, 0x50, 0x54, 0x58, 0x5C, 0x60, 0x64, 0x68};
 // replaced by us in v1: life, weapon, target (reticle), campaign (co-op panel + boss / ship gauges)
-const unsigned kReplaced = (1u << MLife) | (1u << MWeapon) | (1u << MTarget) | (1u << MCampaign);
+const unsigned kReplaced = (1u << MLife) | (1u << MWeapon) | (1u << MTarget) | (1u << MCampaign) | (1u << MRader);
 
 // ---------------------------------------------------------------- game side: hooks
 std::atomic<BYTE*> g_cockpit;
@@ -426,7 +429,7 @@ State Read() {
     return s;
 }
 
-struct Partner { char name[32]; float life, lifeMax; bool vs, help; float dist; };
+struct Partner { char name[32]; float life, lifeMax; bool vs, help; float dist; float yaw; bool hasPos; };
 
 // Partners = the other player records (sGameManager's 16 at 0x01852080; +10 player index, +0x480 uCtrlPlayer,
 // whose +0x40 is the unit that player controls: the human, or the VS they drive). No 4-player limit.
@@ -458,6 +461,8 @@ int ReadPartners(const State& st, Partner* out, int max) {
             float* q = (float*)(body + 0xD0);
             float dx = q[0] - st.pos[0], dy = q[1] - st.pos[1], dz = q[2] - st.pos[2];
             p.dist = sqrtf(dx * dx + dy * dy + dz * dz) / 100.f;
+            p.yaw = atan2f(dx, dz);
+            p.hasPos = true;
             // "needs help" (LP2's co-op panel test 0x00EDC0F0): damage mode 3 with steps 0x0B..0x0D (held), 0x0E, 0x1F
             uint8_t mode = body[0x19], step = body[0x1A];
             bool held = ((*(uint32_t*)(body + 0xD84) >> 21) & 1) && body[0x18] == 1 && mode == 3 && step >= 0x0B && step <= 0x0D;
@@ -856,7 +861,7 @@ void DrawDamage(const State& s) {
         if (!h.tick || now - h.tick > 1600) continue;
         float age = (now - h.tick) / 1600.f;
         float dx = h.pos[0] - s.pos[0], dz = h.pos[2] - s.pos[2];
-        float yaw = atan2f(dx, dz) - camYaw;  // 0 = straight ahead (top of the screen), + = to the right
+        float yaw = camYaw - atan2f(dx, dz);  // 0 = straight ahead (top of the screen), + = to the right (atan2(x,z) grows leftwards)
         float ang = yaw - 1.5707963f;         // ImGui angles: 0 = right, + = clockwise (y down)
         float a = (1.f - age) * (S.calm ? 0.8f : 1.f);
         float half = 0.32f;
@@ -1301,24 +1306,260 @@ void DrawToast() {
     HText(Font::Small, ImVec2(cx, y), Alpha(col::Ice, a), g_noticeText, Px(1.f), 0.5f);
 }
 
-void DrawBoss() {
-    struct G { const char* vis; const char* val; const char* label; } gs[] = {
-        {"mc_BOSS.visibleBossGauge", "mc_BOSS.setBossGauge", "TARGET"},
-        {"mc_LastBoss.visibleLastBossGauge", "mc_LastBoss.setLastBossGauge", "TARGET"},
-        {"mc_SHIP.visibleShipGauge", "mc_SHIP.setShipGauge", "SHIP"},
-    };
-    float y = F.y0 + F.m;
-    for (auto& g : gs) {
-        if (TapNum(g.vis, 0, 0.f) < 0.5f) continue;
-        float v = TapNum(g.val, 0, 100.f) / 100.f;
-        float w = Px(620), h = Px(10);
-        float x = (F.x0 + F.x1) * 0.5f - w * 0.5f;
-        HText(Font::Small, ImVec2(x, y), col::Ice, g.label, Px(2.f));
-        Bar(ImVec2(x, y + FontSize(Font::Small) + Px(4)), w, h, v, v, col::Orange, col::Orange, 1.f, 20);
-        y += FontSize(Font::Small) + h + Px(16);
+// ---------------------------------------------------------------- compass (replaces LP2's radar box)
+// North = LP2's own: its radar compass gets the heading as a frame (mcRader.mc_NWSE.gotoAndStop f); facing heading
+// H = 361 - f degrees (checked: camera yaw -80 -> frame 320 = NE, yaw 152 -> frame 196 = 169), so north's world yaw
+// = H + camera yaw (yaw = atan2(x, z); it grows to the LEFT). Markers: partners (ice, distance when 30 m+), enemies
+// within 80 m (red pips; Akrid / VS bigger), from the move lines. Objectives and data posts: open (notes\hud.md).
+float g_northYaw = 321.f * 3.14159265f / 180.f;  // radians; refined from LP2's frame whenever it arrives
+bool CamYaw(float* yaw) {  // plain C under __try
+    void* cc = rb::CameraIfFresh();
+    if (!cc) return false;
+    __try {
+        BYTE* cam = *(BYTE**)((BYTE*)cc + 0x50);
+        if (!cam) return false;
+        float* p = (float*)(cam + 0x40);
+        float* t = (float*)(cam + 0x60);
+        *yaw = atan2f(t[0] - p[0], t[2] - p[2]);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+struct Pip { float yaw; float dist; int kind; };  // kind 0 partner, 1 enemy, 2 big enemy
+int ScanEnemies(const State& s, Pip* out, int max) {  // CHARACTER line 23: Akrid, enemy humans, VS
+    int n = 0;
+    __try {
+        BYTE* su = *(BYTE**)0x018D0CD0;
+        BYTE* u = su ? *(BYTE**)(su + 0x20 + 23 * 0x18 + 0xC) : nullptr;
+        for (int guard = 0; u && n < max && guard < 512; guard++, u = *(BYTE**)(u + 0xC)) {
+            uint8_t cat = u[0x1F];
+            // Akrid and enemy humans (VS left out: an empty parked suit is not a threat; telling a manned one apart
+            // needs its pilot pointer: open)
+            if (cat != 1 && cat != 3) continue;
+            float* q = (float*)(u + 0xD0);
+            if (fabsf(q[2]) > 900000.f || fabsf(q[0]) > 900000.f) continue;  // parked off the map
+            float dx = q[0] - s.pos[0], dz = q[2] - s.pos[2];
+            float d = sqrtf(dx * dx + dz * dz) / 100.f;
+            if (d > 80.f) continue;
+            if (GetLife(u) <= 0.f) continue;
+            out[n].yaw = atan2f(dx, dz);
+            out[n].dist = d;
+            out[n].kind = cat == 1 ? 1 : 2;
+            n++;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return n;
+}
+float DrawCompass(const State& s) {
+    float camYaw;
+    if (!CamYaw(&camYaw)) return 0.f;
+    Tap t;
+    if (TapGet("mcRader.mc_NWSE.gotoAndStop", &t) && t.n) {
+        float H = fmodf(361.f - t.num[0] + 720.f, 360.f) * 3.14159265f / 180.f;
+        static float lastFrame = -1.f;
+        if (t.num[0] != lastFrame) { g_northYaw = H + camYaw; lastFrame = t.num[0]; }  // only fresh frames
     }
+    const float span = 3.14159265f * 0.5f;  // ±90 degrees across the strip
+    float w = fminf(Px(620), (F.x1 - F.x0) * 0.5f), cx = (F.x0 + F.x1) * 0.5f, y = F.y0 + Px(22);
+    float x0 = cx - w * 0.5f, x1 = cx + w * 0.5f;
+    auto rel = [&](float worldYaw) {  // + = to your right
+        float r = camYaw - worldYaw;
+        while (r > 3.14159265f) r -= 6.2831853f;
+        while (r < -3.14159265f) r += 6.2831853f;
+        return r;
+    };
+    auto xOf = [&](float r) { return cx + r / span * w * 0.5f; };
+    // base line + fade at the ends
+    F.dl->AddRectFilledMultiColor(ImVec2(x0, y + Px(14)), ImVec2(cx, y + Px(15)), Alpha(col::Ice, 0.f), Alpha(col::Ice, 0.5f), Alpha(col::Ice, 0.5f), Alpha(col::Ice, 0.f));
+    F.dl->AddRectFilledMultiColor(ImVec2(cx, y + Px(14)), ImVec2(x1, y + Px(15)), Alpha(col::Ice, 0.5f), Alpha(col::Ice, 0.f), Alpha(col::Ice, 0.f), Alpha(col::Ice, 0.5f));
+    static const char* kCard[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+    for (int i = 0; i < 24; i++) {  // ticks every 15 degrees, letters every 45
+        float heading = i * 15.f * 3.14159265f / 180.f;
+        float r = rel(g_northYaw - heading);  // heading grows clockwise = to the right
+        if (fabsf(r) > span) continue;
+        float x = floorf(xOf(r));
+        float edge = 1.f - fabsf(r) / span;
+        float a = edge < 0.25f ? edge / 0.25f : 1.f;
+        if (i % 3 == 0) {
+            const char* lab = kCard[i / 3];
+            HText(i % 6 == 0 ? Font::Small : Font::Small, ImVec2(x, y - Px(4)), Alpha(i == 0 ? col::Orange : col::Ice, a), lab, 0, 0.5f);
+        } else F.dl->AddRectFilled(ImVec2(x, y + Px(8)), ImVec2(x + fmaxf(1.f, Px(1.5f)), y + Px(14)), Alpha(col::Ice, a * 0.8f));
+    }
+    // centre mark
+    F.dl->AddTriangleFilled(ImVec2(cx - Px(5), y + Px(22)), ImVec2(cx + Px(5), y + Px(22)), ImVec2(cx, y + Px(16)), col::Orange);
+    // partners
+    Partner p[16];
+    int np = ReadPartners(s, p, 16);
+    for (int i = 0; i < np; i++) {
+        if (p[i].dist >= 2000.f || !p[i].hasPos) continue;
+        float r = rel(p[i].yaw);
+        if (fabsf(r) > span) r = r > 0 ? span : -span;  // off the strip: pinned to its end
+        float x = xOf(r);
+        F.dl->AddCircleFilled(ImVec2(x, y + Px(26)), Px(4), p[i].help ? col::Orange : IM_COL32(74, 168, 255, 255));
+        if (p[i].dist > 30.f) {
+            char d[16];
+            sprintf_s(d, "%.0f", p[i].dist);
+            HText(Font::Small, ImVec2(x, y + Px(32)), col::Ice, d, 0, 0.5f);
+        }
+    }
+    Pip en[48];
+    int ne = ScanEnemies(s, en, 48);
+    for (int i = 0; i < ne; i++) {
+        float r = rel(en[i].yaw);
+        if (fabsf(r) > span) continue;
+        float x = xOf(r), sz = en[i].kind == 2 ? Px(4.5f) : Px(3);
+        float a = en[i].dist < 40.f ? 1.f : 1.f - (en[i].dist - 40.f) / 40.f * 0.6f;
+        F.dl->AddTriangleFilled(ImVec2(x - sz, y + Px(16) - sz * 2), ImVec2(x + sz, y + Px(16) - sz * 2), ImVec2(x, y + Px(16)), Alpha(kRed, a));
+    }
+    return Px(48);
 }
 
+// ---------------------------------------------------------------- boss / ship bars
+// LP2's boss: the cockpit's mpBoss (+0x1CC8); LP2's own gauge reads its vfuncs +0x650 / +0x64C (life now / max) and
+// shows mc_BOSS while +0x1C94 is set. Without a boss unit LP2 shows an area gauge (sInfoManager mGame +0x8098 = max).
+// LP1 bosses come from Forge's mission runtime (Lp1MissionBosses). Name, thin bar, the number, a lingering chunk.
+using GetF_t = float(__thiscall*)(void*);
+bool BossLife(BYTE* u, float* cur, float* max) {  // plain C under __try
+    __try {
+        if (!IsUnit(u)) return false;
+        void** vt = *(void***)u;
+        float a = ((GetF_t)vt[0x650 / 4])(u), b = ((GetF_t)vt[0x64C / 4])(u);
+        if (!(b > 0.f) || a > b * 1.01f) { a = GetLife(u); b = *(float*)(u + 0x18D4); }  // fall back to mLife / mLifeMax
+        if (!(b > 0.f)) return false;
+        *cur = a < 0.f ? 0.f : a; *max = b;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+std::string BossName(BYTE* u, const char* lp1cls) {
+    char cls[40] = "";
+    if (lp1cls && lp1cls[0]) strncpy_s(cls, lp1cls, _TRUNCATE);
+    else if (!DtiName(u, cls, sizeof(cls))) return "BOSS";
+    // no display-name table yet (open): Akrid bosses show as "AKRID", VS as "VITAL SUIT", the class for the rest
+    if (!strncmp(cls, "uAk", 3)) return "AKRID";
+    if (!strncmp(cls, "uVs", 3)) return "VITAL SUIT";
+    return "BOSS";
+}
+void Thousands(char* out, size_t n, int v) {
+    char t[24];
+    sprintf_s(t, "%d", v);
+    int len = (int)strlen(t), o = 0;
+    for (int i = 0; i < len && o + 2 < (int)n; i++) {
+        out[o++] = t[i];
+        int left = len - 1 - i;
+        if (left > 0 && left % 3 == 0) out[o++] = ',';
+    }
+    out[o] = 0;
+}
+float DrawOneBossBar(float y, const char* label, float cur, float max, bool number, float& ghost, float& hold, float dt) {
+    float frac = max > 0.f ? cur / max : 0.f;
+    if (frac < 0.f) frac = 0.f;
+    if (ghost < frac) ghost = frac;
+    if (frac < ghost - 0.0005f && hold <= 0.f) hold = 0.6f;
+    hold -= dt;
+    if (hold <= 0.f) ghost = Approach(ghost, frac, 2.5f, dt);
+    float w = fminf(Px(640), (F.x1 - F.x0) * 0.6f), h = Px(8);
+    float x = (F.x0 + F.x1) * 0.5f - w * 0.5f;
+    HText(Font::Small, ImVec2(x, y), col::Ice, label, Px(2.f));
+    if (number) {
+        char a[24], b[24], t[64];
+        Thousands(a, sizeof(a), (int)ceilf(cur));
+        Thousands(b, sizeof(b), (int)ceilf(max));
+        sprintf_s(t, "%s / %s", a, b);
+        HText(Font::Small, ImVec2(x + w, y), col::Ice, t, 0, 1.f);
+    } else {
+        char t[16];
+        sprintf_s(t, "%d%%", (int)ceilf(frac * 100.f));
+        HText(Font::Small, ImVec2(x + w, y), col::Ice, t, 0, 1.f);
+    }
+    Bar(ImVec2(x, y + FontSize(Font::Small) + Px(4)), w, h, frac, ghost, frac < 0.25f ? kRed : col::Orange, col::Ice, 1.f, 1);
+    return FontSize(Font::Small) + h + Px(14);
+}
+BYTE* g_testBoss;  // HudDebug: a unit shown as the boss (LPC.hudtest "<unit> -1")
+BYTE* CockpitBoss() {  // plain C under __try
+    __try { return g_cockpit ? *(BYTE**)(g_cockpit.load() + 0x1CC8) : nullptr; } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+void DrawBoss(const State& s, float dt, float top) {
+    static float ghost[6], hold[6];
+    float y = F.y0 + F.m + top;
+    int slot = 0;
+    // LP2's boss (only while LP2 shows its gauge)
+    BYTE* boss = nullptr;
+    boss = CockpitBoss();
+    bool lp2Gauge = TapNum("mc_BOSS.visibleBossGauge", 0, 0.f) > 0.5f;
+    if (g_testBoss) { boss = g_testBoss; lp2Gauge = true; }  // HudDebug test hook
+    float cur, max;
+    if (lp2Gauge && boss && BossLife(boss, &cur, &max)) {
+        y += DrawOneBossBar(y, BossName(boss, nullptr).c_str(), cur, max, true, ghost[slot], hold[slot], dt); slot++;
+    } else if (lp2Gauge) {  // area gauge (no unit): LP2's percent
+        float v = TapNum("mc_BOSS.setBossGauge", 0, 100.f);
+        y += DrawOneBossBar(y, "TARGET", v, 100.f, false, ghost[slot], hold[slot], dt); slot++;
+    }
+    if (TapNum("mc_LastBoss.visibleLastBossGauge", 0, 0.f) > 0.5f) {
+        float v = TapNum("mc_LastBoss.setLastBossGauge", 0, 100.f);
+        y += DrawOneBossBar(y, "TARGET", v, 100.f, false, ghost[slot], hold[slot], dt); slot++;
+    }
+    if (TapNum("mc_SHIP.visibleShipGauge", 0, 0.f) > 0.5f) {
+        float v = TapNum("mc_SHIP.setShipGauge", 0, 100.f);
+        y += DrawOneBossBar(y, "SHIP", v, 100.f, false, ghost[slot], hold[slot], dt); slot++;
+    }
+    // LP1 stages: the mission runtime's bosses
+    void* units[3];
+    const char* names[3];
+    int n = Lp1MissionBosses(units, names, 3);
+    for (int i = 0; i < n && slot < 6; i++)
+        if (BossLife((BYTE*)units[i], &cur, &max) && cur > 0.f)
+            { y += DrawOneBossBar(y, BossName((BYTE*)units[i], names[i]).c_str(), cur, max, true, ghost[slot], hold[slot], dt); slot++; }
+}
+
+// ---------------------------------------------------------------- damage numbers
+// From the mLife setter (dev\cheats.cpp hook, game thread): life drops of enemies (Akrid, enemy humans and VS: not
+// you, not your partners). Hits on one unit within 250 ms add up. "Big" = one hit of 15 % of its max life or more
+// (orange, larger: Akrid thermal weak spots land there); a kill shows "KILL".
+struct DmgNum { BYTE* unit; float pos[3]; float amount; bool big, kill; ULONGLONG tick; };
+DmgNum g_dmg[48];
+SRWLOCK g_dmgLock = SRWLOCK_INIT;
+bool IsPlayerUnit(BYTE* u) {  // plain C under __try
+    __try {
+        for (int r = 0; r < 16; r++) {
+            BYTE* rec = ((BYTE**)0x01852080)[r];
+            if (!rec) continue;
+            BYTE* ctrl = *(BYTE**)(rec + 0x480);
+            if (!ctrl) continue;
+            if (*(BYTE**)(ctrl + 0x40) == u || *(BYTE**)(ctrl + 0x4C) == u) return true;
+        }
+        return u[0x1F] == 1 && (u[0x1E] == 0x22 || u[0x1E] == 0x27);  // uHm22 you, uHm27 partners
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return true; }
+}
+bool UnitInfo(BYTE* u, float* pos, float* max, float* height) {
+    __try {
+        uint8_t cat = u[0x1F];
+        if (cat != 1 && cat != 2 && cat != 3) return false;
+        memcpy(pos, u + 0xD0, 12);
+        *max = *(float*)(u + 0x18D4);
+        *height = cat == 1 ? 190.f : 300.f;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+void DrawDamageNumbers() {
+    ULONGLONG now = Now();
+    DmgNum copy[48];
+    AcquireSRWLockShared(&g_dmgLock);
+    memcpy(copy, g_dmg, sizeof(copy));
+    ReleaseSRWLockShared(&g_dmgLock);
+    for (auto& d : copy) {
+        if (!d.tick || now - d.tick > 1300) continue;
+        float age = (now - d.tick) / 1300.f;
+        float x, y;
+        if (!Project(d.pos, &x, &y)) continue;
+        y -= age * Px(60);
+        float a = age < 0.7f ? 1.f : (1.f - age) / 0.3f;
+        char t[24];
+        sprintf_s(t, "%d", (int)ceilf(d.amount));
+        Font f = d.big ? Font::Item : Font::Small;
+        ImU32 c = d.big ? col::Orange : col::Ice;
+        HText(f, ImVec2(x, y - FontSize(f)), Alpha(c, a), t, 0, 0.5f);
+        if (d.kill) HText(Font::Small, ImVec2(x, y + Px(2)), Alpha(kRed, a), "KILL", Px(2.f), 0.5f);
+    }
+}
 }  // namespace
 
 // ---------------------------------------------------------------- entry points
@@ -1337,12 +1578,14 @@ void HudInstall() {
     S.damage = IniInt(L"UI", L"HudDamage", 1) != 0;
     S.vignette = IniInt(L"UI", L"HudVignette", 1) != 0;
     S.colorBlind = IniInt(L"UI", L"HudColorBlind", 0) != 0;
+    S.dmgNums = IniInt(L"UI", L"DamageNumbers", 0) != 0;  // the life hook is installed by dev\cheats.cpp
     S.idle = IniInt(L"UI", L"HudIdlePercent", 60) / 100.f;
     S.opacity = (float)atof(IniStr(L"UI", L"HudOpacity", "0.95").c_str());
     if (S.opacity < 0.5f || S.opacity > 1.f) S.opacity = S.opacity < 0.5f ? 0.5f : 1.f;
     S.prompts = IniInt(L"UI", L"HudPrompts", 1) != 0;
-    std::string keep = IniStr(L"UI", L"HudKeep", S.prompts ? "radar,online,area3_1,scope,scope2,trainscope,trainradar,goal"
-                                                          : "radar,other,online,area3_1,scope,scope2,trainscope,trainradar,goal");
+    S.compass = IniInt(L"UI", L"HudCompass", 1) != 0;
+    std::string defKeep = std::string(S.compass ? "" : "radar,") + (S.prompts ? "" : "other,") + "online,area3_1,scope,scope2,trainscope,trainradar,goal";
+    std::string keep = IniStr(L"UI", L"HudKeep", defKeep.c_str());
     for (auto& c : keep) c = (char)tolower((unsigned char)c);
     S.keep = 0;
     for (int i = 0; i < MCount; i++) {
@@ -1374,6 +1617,29 @@ void HudInstall() {
     HookCode((void*)0x00F4A550, (void*)hkSetVar, (void**)&oSetVar, "uPlanetFlash set variable 0x00F4A550 (hud)");
     HookCode((void*)0x00EC79A0, (void*)hkAddHit, (void**)&oAddHit, "uIdCockpitDamage add hit 0x00EC79A0 (hud)");
     if (S.on) HookCode((void*)0x00EC6EA0, (void*)hkDamageDraw, (void**)&oDamageDraw, "uIdCockpitDamage::vfunc_09 0x00EC6EA0 (hud)");
+}
+
+void HudLifeChanged(BYTE* u, float before, float after) {
+    if (!S.on || !S.dmgNums || !g_cockpit || IsPlayerUnit(u)) return;
+    float pos[3], max, height;
+    if (!UnitInfo(u, pos, &max, &height)) return;
+    pos[1] += height;
+    float amount = before - (after < 0.f ? 0.f : after);
+    if (amount <= 0.f) return;
+    ULONGLONG now = Now();
+    AcquireSRWLockExclusive(&g_dmgLock);
+    DmgNum* slot = nullptr;
+    for (auto& d : g_dmg) if (d.unit == u && now - d.tick < 250 && !d.kill) { slot = &d; break; }
+    if (slot) { slot->amount += amount; memcpy(slot->pos, pos, 12); }
+    else {
+        slot = &g_dmg[0];
+        for (auto& d : g_dmg) if (d.tick < slot->tick) slot = &d;
+        slot->unit = u; memcpy(slot->pos, pos, 12); slot->amount = amount; slot->big = false; slot->kill = false;
+    }
+    slot->tick = now;
+    if (max > 0.f && amount >= 0.15f * max) slot->big = true;
+    if (after <= 0.f) slot->kill = true;
+    ReleaseSRWLockExclusive(&g_dmgLock);
 }
 
 bool HudFlashDraw(void* movie) {  // ui_game.cpp's Flash draw hook: true = skip this movie's draw
@@ -1419,6 +1685,21 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
         }
     } opacityScope{dl, vtx0};
     DrawSubtitles(dt);  // also in cutscenes, where the player HUD is off
+    if (S.debug) {  // HudDebug test hook: LPC.hudtest "<unit hex> <damage> [kill]" feeds one damage number
+        static ULONGLONG nextCheck;
+        if (Now() >= nextCheck) {
+            nextCheck = Now() + 200;
+            std::wstring p = g_gameDir + L"\\LPC.hudtest";
+            if (FILE* fp = _wfopen(p.c_str(), L"r")) {
+                unsigned addr = 0; float dmg = 0; int kill = 0;
+                int got = fscanf_s(fp, "%x %f %d", &addr, &dmg, &kill);
+                fclose(fp);
+                DeleteFileW(p.c_str());
+                if (got >= 2 && addr && dmg < 0) g_testBoss = (BYTE*)(uintptr_t)addr;  // "<unit> -1": show it as the boss
+                else if (got >= 2 && addr) HudLifeChanged((BYTE*)(uintptr_t)addr, 1000.f, kill ? 0.f : 1000.f - dmg);
+            }
+        }
+    }
     State s = Read();
     if (!s.valid) return;
     static ULONGLONG nextDump;
@@ -1446,9 +1727,17 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
     if (weapon) DrawWeapons(s, dt);
     float top = life ? DrawBattleGauge(s, dt) : 0.f;
     if (camp || life) DrawPartners(s, dt, top);
-    if (camp) DrawBoss();
+    float compassH = (S.compass && life && !(S.keep & (1u << MRader))) ? DrawCompass(s) : 0.f;
+    if (camp || life) DrawBoss(s, dt, compassH);
+    if (S.dmgNums && life) DrawDamageNumbers();
     if (life) DrawToast();
     if (S.prompts && s.drawn[MOther] && !(S.keep & (1u << MOther))) { DrawDataPosts(); DrawPrompts(s, dt); }
 }
 
 }  // namespace ui
+
+// Vista 2026-11-02: dev\cheats.cpp's mLife setter hook (game thread) -> damage numbers
+void UiHudLifeChanged(void* unit, float before, float after) {
+    using namespace ui;
+    ui::HudLifeChanged((BYTE*)unit, before, after);
+}

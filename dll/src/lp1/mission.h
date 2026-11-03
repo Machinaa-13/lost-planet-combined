@@ -42,3 +42,4 @@ bool Lp1MissionNextNow(std::string* why);                   // clear panel: on t
 void Lp1MissionClosePanel();
 bool Lp1MissionSayNow(int kind, int no, std::string* why);  // show a radio message (test)
 bool Lp1MissionKillGroupNow(int group, bool hard, std::string* what, std::string* why);  // -1 = the bosses' groups (test)
+int Lp1MissionBosses(void** units, const char** names, int max);  // Vista 2026-11-02: live LP1 bosses (HUD boss bar)

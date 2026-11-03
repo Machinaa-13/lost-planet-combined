@@ -14,6 +14,7 @@
 #include "lpc.h"
 #include "cheats.h"
 #include "photo.h"
+#include "../ui/ui.h"  // Vista 2026-11-02: UiHudLifeChanged (HUD damage numbers)
 
 namespace {
 
@@ -31,14 +32,20 @@ BYTE* g_human;  // the last on-foot character (category byte +0x1F != 2)
 
 bool Mine(BYTE* s) { return s && (s == g_cam || s == g_human); }
 
+volatile bool g_dev;       // dev tools on (cheats usable); the hook may also be installed for the HUD alone
+volatile bool g_hudLife;   // Vista 2026-11-02: [UI] NewHud + DamageNumbers: tell the HUD about life changes
+
 void __fastcall hkSetLife(BYTE* s, void* edx, float v) {
-    if (g_god && Mine(s)) {
+    float before = -1.f;
+    if ((g_god && Mine(s)) || g_hudLife) {
         __try {
             float cur = GetLife(s);
-            if (v < cur) v = cur;
+            before = cur;
+            if (g_god && Mine(s) && v < cur) v = cur;
         } __except (EXCEPTION_EXECUTE_HANDLER) {}
     }
     oSetLife(s, edx, v);
+    if (g_hudLife && before >= 0.f && v < before) UiHudLifeChanged(s, before, v);  // Vista: damage numbers
 }
 
 void Refill(BYTE* s) {
@@ -60,15 +67,22 @@ bool Flag(const wchar_t* key) {
 }  // namespace
 
 void CheatsInstall() {
-    if (!DevEnabled()) return;
-    g_god = Flag(L"God");
-    g_energy = Flag(L"InfiniteEnergy");
-    HookCode((void*)0x009B6FA0, (void*)hkSetLife, (void**)&oSetLife, "uCharacterBase set mLife 0x009B6FA0 (god mode)");
-    Log("cheats: god %d, infinite T-ENG %d", g_god, g_energy);
+    // Vista 2026-11-02: the same setter hook also feeds the HUD's damage numbers ([UI] NewHud=1 DamageNumbers=1)
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    g_hudLife = GetPrivateProfileIntW(L"UI", L"NewHud", 0, ini.c_str()) != 0 &&
+                GetPrivateProfileIntW(L"UI", L"DamageNumbers", 0, ini.c_str()) != 0;
+    g_dev = DevEnabled();
+    if (!g_dev && !g_hudLife) return;
+    if (g_dev) {
+        g_god = Flag(L"God");
+        g_energy = Flag(L"InfiniteEnergy");
+    }
+    HookCode((void*)0x009B6FA0, (void*)hkSetLife, (void**)&oSetLife, "uCharacterBase set mLife 0x009B6FA0 (god mode, HUD damage numbers)");
+    Log("cheats: god %d, infinite T-ENG %d, HUD damage numbers %d", g_god, g_energy, g_hudLife);
 }
 
 void CheatsFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main thread
-    if (!oSetLife || !ctrlCamera) return;
+    if (!oSetLife || !ctrlCamera || !g_dev) return;
     PhotoGameFrame();  // photo mode switches that must run on the game thread
     __try {
         BYTE* m = *(BYTE**)((BYTE*)ctrlCamera + kCamModel);
@@ -79,7 +93,7 @@ void CheatsFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main threa
 }
 
 bool CheatSet(const char* name, bool on) {
-    if (!oSetLife) return false;  // dev tools off
+    if (!oSetLife || !g_dev) return false;  // dev tools off
     if (!_stricmp(name, "god")) g_god = on;
     else if (!_stricmp(name, "energy") || !_stricmp(name, "infinite-energy")) g_energy = on;
     else return false;
@@ -93,4 +107,4 @@ bool CheatGet(const char* name) {
     return false;
 }
 
-bool CheatsAvailable() { return oSetLife != nullptr; }
+bool CheatsAvailable() { return oSetLife != nullptr && g_dev; }

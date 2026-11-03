@@ -629,16 +629,23 @@ void CheckZones(std::vector<Zone>& list, u8* me, const float p[3], bool* stop) {
 }
 
 // ---------------------------------------------------------------- bosses
+// Vista 2026-11-02: the live boss units, for the HUD's boss bar (Lp1MissionBosses; written here on the game thread)
+u8* volatile g_bossUnit[4];
+char g_bossName[4][32];
+volatile int g_bossCount;
 void WatchBosses(double now) {
+    int nb = 0;  // Vista: live boss units this frame
     for (auto& b : g_st.bosses) {
         if (b.down || !g_spawned.count(b.group)) continue;
         int alive = 0;
-        if (b.standIn) EachUnit([&](u8* u, int) { if (u == b.standIn && Alive(u)) alive++; });
+        u8* liveUnit = nullptr;  // Vista
+        if (b.standIn) EachUnit([&](u8* u, int) { if (u == b.standIn && Alive(u)) { alive++; liveUnit = u; } });
         else if (Broken(b.cls)) continue;   // stand-in failed: nothing to watch (door 'mission clear')
         else EachUnit([&](u8* u, int) {
             DWORD t = 0;
-            if (Rd(u + 0x1C, &t) && (t & 0xFFFFFF00) == b.id && UnitGroup(u) == b.group && Alive(u)) alive++;
+            if (Rd(u + 0x1C, &t) && (t & 0xFFFFFF00) == b.id && UnitGroup(u) == b.group && Alive(u)) { alive++; if (!liveUnit) liveUnit = u; }
         });
+        if (liveUnit && nb < 4) { strncpy_s(g_bossName[nb], b.cls.c_str(), _TRUNCATE); g_bossUnit[nb++] = liveUnit; }  // Vista
         if (alive && !b.seenAlive) Event("boss %s (group %d): %d alive", b.cls.c_str(), b.group, alive);
         b.alive = alive;
         if (alive) { b.seenAlive = true; b.goneSince = 0; continue; }
@@ -650,6 +657,8 @@ void WatchBosses(double now) {
             g_flags.mission[7] |= 1u;
         }
     }
+    for (int i = nb; i < 4; i++) g_bossUnit[i] = nullptr;  // Vista
+    g_bossCount = nb;
 }
 
 // ---------------------------------------------------------------- stage load
@@ -1263,4 +1272,14 @@ void Lp1MissionPanel() {
     if (ImGui::Button("Clear mission (test)")) { std::lock_guard<std::mutex> l(g_lock); g_flags.mission[7] |= 1u; Event("F11: mission clear bit set"); }
     if (const Json* ev = s.get("events"))
         for (size_t i = ev->a.size() > 8 ? ev->a.size() - 8 : 0; i < ev->a.size(); i++) ImGui::TextDisabled("%s", ev->a[i].s.c_str());
+}
+
+// Vista 2026-11-02: the bosses alive now (units + LP1 class names), for the HUD boss bar. Any thread; units may die
+// right after (read them under __try).
+int Lp1MissionBosses(void** units, const char** names, int max) {
+    int n = g_bossCount;
+    if (!Lp1MissionOn()) return 0;
+    int k = 0;
+    for (int i = 0; i < n && i < 4 && k < max; i++) if (g_bossUnit[i]) { units[k] = g_bossUnit[i]; names[k] = g_bossName[i]; k++; }
+    return k;
 }

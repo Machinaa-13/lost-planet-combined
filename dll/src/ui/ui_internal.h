@@ -128,11 +128,17 @@ void SettingsStep(int i, int d);
 // Atrium 2026-11-02: in-game pause menu (ui_ingame.cpp; public part in ui_ingame.h)
 void IngameFrame(ImDrawList* dl, float w, float h, float dt, const InputFrame& in);
 bool IngameCapturing();
+}  // namespace ui
+void IngameAlertFrame(ImDrawList* dl, float w, float h, float dt, const ui::InputFrame& in);  // Atrium 2026-11-02
+namespace ui {
+::ID3D11ShaderResourceView* UiPicture(const std::string& rel);  // Atrium 2026-11-02: lpc\ui\<rel>.png, cached (ui_pictures.cpp)
+bool PadBackHeld();                        // Atrium 2026-11-02: controller Back held now (ui_input.cpp; the Tab overlay)
 
 // ---------------------------------------------------------------- in-game HUD (ui_hud.cpp, Vista 2026-11-02)
 void HudInstall();                         // UiInstall: reads [UI] NewHud / Hud*, hooks the cockpit
 bool HudFlashDraw(void* movie);            // ui_game.cpp Flash draw hook: true = skip (a cockpit movie we replace)
 bool HudWantsFrame();                      // gameplay with our HUD on
+void HudLifeChanged(BYTE* unit, float before, float after);  // damage numbers (UiHudLifeChanged)
 void HudFrame(ImDrawList* dl, float W, float H, float dt);
 
 extern bool g_enabled;  // [UI] NewMenus
