@@ -1,0 +1,30 @@
+// LP1 doors (Hatch, 2026-11-02): LP1-only door classes (uOm83xx) for the LP1 mission runtime, plus the flag mirror for
+// LP2's own copy of LP1's door (uOm8317). Notes: notes\lp1-missions.md "LP1 doors (Hatch, 2026-11-02)".
+//
+// Data: lpc\<stage>\doors.txt from work\lp1-port\lp1_doors.py (door lines: kind, LP1 record, model, pos, angle, box;
+// mirror lines: LP1 flag bits LP2's uOm8317 reads from LP2's own flag words).
+// Each door is our own uScr (LP2's scenery unit, sPlanetUnit move line 35) showing the converted LP1 model, baked at
+// the LP1 record's position / angle. While a door is closed the runtime keeps you (and the AI partners) out of its
+// box; "open" = hidden and no collision (a scenery uScr can't be moved, so no opening motion).
+// Kinds (LP1 behaviour):
+//   flag    s111 uOm8300: opens when mission [5] 0x2000000 (KIND 13 NO 6) is set; bossdown=1: when the stage's LP1
+//           boss is down we set that bit ourselves, as LP1's uAk40 death (0x0079E9D0) does. Never closes.
+//   vsgate  s223 uOm8318 mode 1: when your controlled unit is a VS: Lp1MissionRequestClear("uOm8318") (LP1's flow
+//           advance 0x0065EB50), 1.5 s later it opens (LP1: rises 5 m), then mission [5] 0x800000 (KIND 13 NO 8).
+//   lift / sink / near: uOm8318 modes 0 / 2 and uOm8300's proximity door (other stages; not used in Missions 0/1).
+// Switches: LPC.ini [LP1Test] Doors=1 (default; 0 = none drawn, no push), DoorMirror=1 (uOm8317 flag mirror),
+// DoorPush=1 (the closed-door push-out).
+// Hook: registered as an Lp1StageHook from Lp1DoorsInstall (called from Lp1MissionInstall).
+#pragma once
+#include <string>
+
+namespace door { struct Json; }
+
+void Lp1DoorsInstall();                                    // src\lp1\mission.cpp Lp1MissionInstall()
+door::Json Lp1DoorsJson();                                 // door "mission doors" (any thread)
+// door "mission door <n> open|close|auto|fire" (game thread, at the safe point). open/close force the state until
+// "auto"; fire = what LP1's trigger does (flag: sets the flag; vsgate: as if you boarded a VS).
+bool Lp1DoorCommandNow(int n, const std::string& what, std::string* result, std::string* why);
+bool Lp1DoorIsOpen(int n);
+// door "mission board" (test): ask LP2 to put you into the nearest VS the way its AI boards partners
+bool Lp1DoorBoardNow(std::string* result, std::string* why);                                 // current state of door n of the loaded stage

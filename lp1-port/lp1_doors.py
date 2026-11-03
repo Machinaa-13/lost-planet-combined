@@ -1,0 +1,522 @@
+"""LP1 doors (uOm83xx LP1-only classes) for our LP1 mission runtime (Hatch, 2026-11-02). Python 3 stdlib only.
+
+python lp1_doors.py [stage ...] [--out <game>\\nativePC\\lpc] [--dry] [--lm-grey 0.55]
+
+Default stages: s111 s223 (Missions 0 and 1). Per stage it writes (new files only, under game\\LP2\\nativePC\\lpc):
+  lpc\\<stage>\\doors.txt                     the door table the DLL reads (work\\dll\\src\\lp1\\lp1_doors.cpp)
+  lpc\\doors\\<model>\\<model>.mod            the LP1 door model as a static LP2 scenery model (MOD v0xC5, lightmap
+                                             template, local space: the DLL places it with uCoord pos / angle)
+  lpc\\doors\\<model>\\lpc_door_LM.tex        a flat grey lightmap (LP1 objects are lit, not lightmapped)
+  lpc\\model\\om\\<model>\\*.tex              the model's own textures (lp1_tex.convert; lpc\\ + LP1 path, like the
+                                             stage textures)
+Nothing of Capcom's is touched; LP1 files are read from source-files\\LP1 (read only).
+
+What the doors are in LP1 (LostPlanetDX10.exe; notes\\lp1-missions.md "LP1 doors (Hatch, 2026-11-02)"):
+  uOm8300 (vtable 0x00BCF9E8): a 7.6 m x 9.5 m shutter (25-bone model + motion 0; OBJA box -380..380 x 0..950 x
+    -30..30). userData[1] (vfunc +0x14C(1)) = 1 a working door, 2 broken (always open, sparks), 3 another variant.
+    Update (slot 59 0x008839A0): s111 opens only when mission [5] 0x2000000 is set (uAk40's death) and never closes;
+    other stages: opens when you are within 6 m in front, closes when you are behind it (s112/s113/s412).
+    "Open" = motion 0 played back from its last frame (closed) to 0 + the push collision (+0xF40) and the hit
+    collision (+0x10FC) switched off; closed = both on.
+  uOm8318 (vtable 0x00BCC7E8): a 6.9 m x 5.5 m NEVEC gate (1 bone; slot 53 0x0087BAA0). userData[0] = mode:
+    0 rises 5 m while mission [6] bit userData[1] is set, sinks when clear; 1 (s223): when the player's controlled
+    unit is a VS (unit +0xB85 = category 2) -> flow advance (1, 1) at once (0x0065EB50: Mission 0 ends), 1.5 s later
+    rises 5 m at 30 cm/frame, then sets mission [5] 0x800000; 2 sinks 10 m on the data-box flag userData[1].
+We place the model as our own uScr (LP2 scenery unit) at the LP1 record's position/angle, and the DLL keeps you out
+of the door's box while it is closed (own push-out; LP2's object collision isn't used).
+"""
+import argparse, collections, hashlib, json, math, os, struct, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import mtlib, lp1_geo, lp1_mod, lp1_tex, lp1_osf, qa_inventory
+
+SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
+GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
+STOP = os.path.join(mtlib.WORK, "STOP")
+B = chr(92)
+DEFAULT_STAGES = ["s111", "s223"]
+T_MODEL1, T_TEX1, T_OBA1 = 0x1041BD9E, 0x3CAD8076, 0x11C82587
+
+
+# ------------------------------------------------------------------ which records become doors, and how
+def door_rule(stage, cls, rec):
+    """(kind, extra dict) for an LP1 door record, or (None, why) to leave it out."""
+    ud = rec["userData"]
+    if cls == "uOm8300":
+        if ud[1] == 2:
+            return None, "broken door (userData[1] 2): always open in LP1, no collision; not drawn (its open pose needs LP1's motion 0)"
+        if stage == "s111":
+            # LP1 0x008839A0: in s111 the door opens on mission [5] 0x2000000 (KIND 13 NO 6), set by uAk40's death
+            # (0x0079E9D0); it never closes again
+            return "flag", dict(flag="13:6", bossdown=1)
+        return "near", dict(range=600)   # proximity door (s112/s113/s412); runtime: opens in front within 6 m
+    if cls == "uOm8318":
+        if ud[0] == 1:
+            # LP1 0x0087BAA0 mode 1: board a VS -> flow advance; +1.5 s rise 5 m at 30/frame; then mission [5] 0x800000
+            return "vsgate", dict(rise=500, speed=900, delay=1.5, setflag="13:8", clear=1)
+        if ud[0] == 0:
+            return "lift", dict(flag="14:%d" % ud[1], rise=500, speed=600)
+        if ud[0] == 2:
+            return "sink", dict(flag="35:%d" % ud[1], rise=-1000, speed=150)
+    return None, "class/mode not handled"
+
+
+PORTED = ("uOm8300", "uOm8318")
+
+
+# ------------------------------------------------------------------ LP1 data
+def lp1_records(stage):
+    """LP1 ObjSet records placed in `stage` (the same assignment lp1_osf.py uses) of the door classes."""
+    packs = qa_inventory.pack_names(stage)
+    osfs, seen = [], set()
+    for p in packs:
+        for e in mtlib.Arc(os.path.join(SRC1, p + ".arc")).entries:
+            if e.type == mtlib.lp1_type_id("rObjSet"):
+                h = hashlib.md5(e.data).hexdigest()
+                if h not in seen:
+                    seen.add(h)
+                    osfs.append((p, e.name, lp1_osf.read_lp1_osf(e.data)))
+    pack, name, lp1 = osfs[0]
+    fps = lp1_osf.footprints(lp1_osf.pack_stages(packs[0]))
+    recs = [r for r in lp1["Om"] if not lp1_osf.is_template(r)]
+    mine = lp1_osf.assign(stage, recs, lambda r: r["pos"], fps)
+    out = []
+    for r in mine:
+        nm = lp1_osf.name_of(r["cls"])
+        if nm in PORTED:
+            out.append((nm, r))
+    return packs, out
+
+
+def find_entry(packs, name, typ):
+    for p in packs + ["core"]:
+        f = os.path.join(SRC1, p + ".arc")
+        if not os.path.exists(f):
+            continue
+        for e in mtlib.Arc(f).entries:
+            if e.name.lower() == name.lower() and e.type == typ:
+                return e
+    return None
+
+
+def oba_box(d):
+    """LP1 OBJA (rObjAdj, v 0x20060531): u32 count, u32 3, then per box 12 bytes 0, f32 r, f32[3] a, f32[3] b, -1,
+    flags. Returns the first box as (min, max) in model space, inflated by r; None if it doesn't parse."""
+    if d[:4] != b"OBJA":
+        return None
+    n = struct.unpack_from("<I", d, 8)[0]
+    if n < 1:
+        return None
+    r = struct.unpack_from("<f", d, 0x1C)[0]
+    a = struct.unpack_from("<3f", d, 0x20)
+    b = struct.unpack_from("<3f", d, 0x2C)
+    mn = [min(a[i], b[i]) - (r if i != 1 else 0) for i in range(3)]
+    mx = [max(a[i], b[i]) + (r if i != 1 else 0) for i in range(3)]
+    return mn, mx
+
+
+# ------------------------------------------------------------------ model
+class Lp1ObjSkin:
+    """The parts of an LP1 skinned MOD v0x99 a static conversion needs (layout from lp1_char.py's Lp1Skin, Kin):
+    vertex (stride 32) s16[3] position quantised over the header AABB (+0x60 min, +0x70 max), s16, u8[4] joints,
+    u8[4] weights, u8[4] normal, u8[4] tangent, f16[2] uv; mesh +0x2D palette. Bones are not needed (bind pose)."""
+    def __init__(self, d):
+        self.d = d
+        m = self.m = lp1_geo.Lp1Model(d)
+        if not m.bones:
+            raise ValueError("LP1 model has no bones (scenery: use lp1_mod.py)")
+        self.bmin = struct.unpack_from("<3f", d, 0x60)
+        self.bmax = struct.unpack_from("<3f", d, 0x70)
+        o = m.o_tex + 64 * m.ntex
+        self.mats = [list(struct.unpack_from("<40I", d, o + 0xA0 * i)) for i in range(m.nmat)]
+        self.meshes = []
+        for i, me in enumerate(m.meshes):
+            me = dict(me)
+            me["pal"] = d[m.o_mesh + 0x34 * i + 0x2D]
+            self.meshes.append(me)
+
+    def vertex(self, k, pal=0):
+        d, o = self.d, self.m.o_vb + 32 * k
+        q = struct.unpack_from("<3h", d, o)
+        p = tuple(self.bmin[a] + q[a] / 32767.0 * (self.bmax[a] - self.bmin[a]) for a in range(3))
+        u, v = struct.unpack_from("<ee", d, o + 24)
+        return dict(p=p, n=d[o + 16:o + 20], t=d[o + 20:o + 24], uv=(u, v))
+
+    def is_shadow(self, mi):
+        f = self.mats[mi][0]
+        return (f & 0xFF) == 0x07 and not any(self.mats[mi][6:15])
+
+
+def grey_lm_tex(grey):
+    c = max(0, min(31, round(grey * 31)))
+    g6 = max(0, min(63, round(grey * 63)))
+    col = (c << 11) | (g6 << 5) | c
+    import stage_mod
+    return stage_mod.tex_solid(19, 1, struct.pack("<HHI", col, col, 0))
+
+
+def convert_model(lp1_data, tex_prefix, lm_path, cm_path, flat_nm, black_mm):
+    """LP1 object MOD (skinned v0x99, any bone count) -> LP2 static MOD v0xC5 in the bind pose (model space), one
+    lightmap-template material per LP1 material (BM / NM / MM from LP1, LM = lm_path, CM = cm_path)."""
+    skin = Lp1ObjSkin(lp1_data)
+    m = skin.m
+    flags, bits, vf, stride, tail = lp1_mod.TEMPLATES["lightmap"]
+    out = lp1_mod.Lp2Model()
+    tex_index = {}
+
+    def tex(p):
+        if p not in tex_index:
+            out.textures.append(p)
+            tex_index[p] = len(out.textures)
+        return tex_index[p]
+
+    rep = dict(materials=[], meshes=[], textures=[])
+    for i, w1 in enumerate(skin.mats):
+        names = [m.textures[k - 1] if k else None for k in w1[6:15]]
+        names = lp1_mod.fix_slots(names)
+        w = [flags, bits, 0] + [0] * 9 + list(lp1_mod._TPL_TAIL)
+        w[0] = (flags & ~lp1_mod.RENDER_STATE_BITS) | (w1[0] & lp1_mod.RENDER_STATE_BITS)
+        if w1[0] & 0x100:            # LP1 alpha test (om8300's shutter, om8318's NEVEC decal): LP2's alpha-test template
+            tf, tb, _, _, ttail = lp1_mod.TEMPLATES["lightmap_test"]
+            w = [(tf & ~lp1_mod.RENDER_STATE_BITS) | (w1[0] & lp1_mod.RENDER_STATE_BITS), tb, 0] + [0] * 9 + list(ttail)
+        for c in range(3):           # lightmap scale 1.0 (the template's 1.2 would brighten it)
+            w[20 + c] = struct.unpack("<I", struct.pack("<f", 1.0))[0]
+        use = {lp1_mod.SLOT_BM: names[0], lp1_mod.SLOT_NM: names[1] or flat_nm, lp1_mod.SLOT_MM: names[2] or black_mm,
+               lp1_mod.SLOT_LM: lm_path, lp1_mod.SLOT_CM: cm_path}
+        for slot, p in use.items():
+            if p:
+                w[3 + slot] = tex(p if p in (lm_path, cm_path, flat_nm, black_mm) else tex_prefix + p)
+        out.materials.append(w)
+        rep["materials"].append(dict(lp1=i, lp1_flags="%08x/%08x" % (w1[0], w1[1]), textures=[n for n in names if n]))
+    vb = bytearray()
+    allp = []
+    for mi, me in enumerate(skin.meshes):
+        f = skin.mats[me["material"]][0]
+        if skin.is_shadow(me["material"]):
+            rep["meshes"].append(dict(lp1=mi, dropped="shadow mesh"))
+            continue
+        tris = m.triangles(me)
+        if not tris:
+            continue
+        used = sorted({k for t in tris for k in t})
+        first = len(allp)
+        remap, P, N = {}, {}, {}
+        for k in used:
+            v = skin.vertex(k, me["pal"])
+            n = len(allp)
+            remap[k] = n
+            t = lp1_mod._fix_tangent(v["n"], v["t"])
+            rec = struct.pack("<3f", *v["p"]) + bytes(v["n"][:3]) + b"\xff" + bytes(t[:3]) + b"\xff"
+            rec += struct.pack("<ee", *v["uv"]) + struct.pack("<ee", 0.5, 0.5)
+            vb += rec
+            allp.append(v["p"])
+            P[n] = v["p"]
+            N[n] = [(b - 127) / 127 for b in v["n"][:3]]
+        lt = [(remap[a], remap[b], remap[c]) for a, b, c in tris]
+        score = lp1_mod.tri_winding_score(P, N, lt)
+        if score < 0.5:
+            lt = [(a, c, b) for a, b, c in lt]
+        idx = [k for t in lt for k in t]
+        cnt = len(used)
+        out.meshes.append(dict(mask=0xFDF7, vcount=cnt, packed=0 | (me["material"] << 12) | (0xFF << 24), b8=1, order=0,
+                               stride=stride, prim=3, vstart=first, voff=0, vfmt=vf, istart=len(out.indices),
+                               icount=len(idx), ibase=0, nbox=1, batch=0, imin=first, imax=first + cnt - 1, ptr=0))
+        out.indices += idx
+        out.boxes.append(lp1_mod.bounds_record([P[k] for k in range(first, first + cnt)]))
+        rep["meshes"].append(dict(lp1=mi, material=me["material"], vertices=cnt, triangles=len(lt),
+                                  winding=round(score, 3), flipped=score < 0.5))
+    if len(allp) > 0x10000:
+        raise ValueError("door model has more than 65536 vertices")
+    mn, mx, sph = lp1_mod.model_bounds(allp)
+    out.groups = [struct.pack("<IIII4f", 0, 0, 0xCDCDCDCD, 0xCDCDCDCD, *sph)]
+    out.vb = bytes(vb)
+    out.bmin, out.bmax, out.sphere = mn + (0.0,), mx + (0.0,), sph
+    out.lod = (1000, 3000, 0, 0)
+    rep["textures"] = list(out.textures)
+    rep["bounds"] = [[round(x, 1) for x in mn], [round(x, 1) for x in mx]]
+    rep["bones_ignored"] = m.bones
+    return out.encode(), rep
+
+
+# ------------------------------------------------------------------ texture formats the scenery shader accepts
+# Found in game (LP2x, 2026-11-02): a lightmap-template scenery model whose _NM is LP2 format 25 (BC1) or whose _MM is
+# format 23 (BC3) is not drawn at all (swapping just that one texture into a working stage model makes it vanish).
+# LP2's scenery wants _NM as format 31 (BC3: X in alpha, Y in green, R = B = 1) and _MM as format 25 (BC1). LP1's
+# object textures (mission packs) come as DXT1 normal maps and DXT5 masks, so they are re-encoded here.
+def _rgb565(c):
+    return ((c >> 11) & 31) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31
+
+
+def _bc1_to_bc3_normal(b):
+    c0, c1, idx = struct.unpack("<HHI", b)
+    r0, g0, _ = _rgb565(c0)
+    r1, g1, _ = _rgb565(c1)
+    if c0 > c1:
+        reds = [r0, r1, (2 * r0 + r1) // 3, (r0 + 2 * r1) // 3]
+    else:
+        reds = [r0, r1, (r0 + r1) // 2, 128]
+    xs = [reds[(idx >> (2 * k)) & 3] for k in range(16)]
+    a0, a1 = max(xs), min(xs)
+    if a0 == a1:
+        a0 = min(255, a0 + 1) if a0 < 255 else a0
+        a1 = a0 - 1
+    levels = [a0, a1] + [((7 - i) * a0 + i * a1) // 7 for i in range(1, 7)]
+    code = 0
+    for k, x in enumerate(xs):
+        best = min(range(8), key=lambda i: abs(levels[i] - x))
+        code |= best << (3 * k)
+    alpha = bytes([a0, a1]) + code.to_bytes(6, "little")
+    # colour: keep G (Y) and its indices, force R = B = 31; keep 4-colour order (c0 > c1)
+    g6a, g6b = (c0 >> 5) & 63, (c1 >> 5) & 63
+    n0, n1 = (31 << 11) | (g6a << 5) | 31, (31 << 11) | (g6b << 5) | 31
+    if c0 <= c1:   # 3-colour block: map index 3 (black) to 2 (mid) for Y
+        idx = sum((((idx >> (2 * k)) & 3) if ((idx >> (2 * k)) & 3) != 3 else 2) << (2 * k) for k in range(16))
+    if n0 < n1:
+        n0, n1 = n1, n0
+        idx = sum(([1, 0, 3, 2][(idx >> (2 * k)) & 3]) << (2 * k) for k in range(16))
+    elif n0 == n1:
+        idx = 0
+    return alpha + struct.pack("<HHI", n0, n1, idx)
+
+
+def _bc3_to_bc1(b):
+    c0, c1, idx = struct.unpack_from("<HHI", b, 8)
+    if c0 < c1:
+        c0, c1 = c1, c0
+        idx = sum(([1, 0, 3, 2][(idx >> (2 * k)) & 3]) << (2 * k) for k in range(16))
+    elif c0 == c1:
+        idx = 0
+    return struct.pack("<HHI", c0, c1, idx)
+
+
+def fix_format(tdata, slot):
+    """Re-encode a converted LP2 texture so the scenery shader takes it (see above). slot 'NM' or 'MM'."""
+    h = lp1_tex.parse_lp2(tdata)
+    fmt = h["format"]
+    if slot == "NM" and fmt == 25:
+        conv, inb, newfmt = _bc1_to_bc3_normal, 8, 31
+    elif slot == "MM" and fmt in (23, 31):
+        conv, inb, newfmt = _bc3_to_bc1, 16, 25
+    else:
+        return tdata, None
+    n = h["mips"] * h["faces"]
+    offs = list(struct.unpack_from("<%dI" % n, tdata, 0x14)) + [len(tdata)]
+    hdr = bytearray(tdata[:0x14])
+    struct.pack_into("<I", hdr, 0x10, newfmt)
+    chunks = []
+    for i in range(n):
+        c = tdata[offs[i]:offs[i + 1]]
+        chunks.append(b"".join(conv(c[k:k + inb]) for k in range(0, len(c) - inb + 1, inb)))
+    start = len(hdr) + 4 * n
+    table, body = bytearray(), bytearray()
+    for c in chunks:
+        table += struct.pack("<I", start + len(body))
+        body += c
+    return bytes(hdr + table + body), "%d -> %d" % (fmt, newfmt)
+
+
+# ------------------------------------------------------------------ placement
+def lp1_matrix(pos, ang):
+    """World matrix (row-major, row vectors, translation in row 3) of an ObjSet record, as LP2's uCoord::setAngle
+    0x00677B00 builds it for a unit with the default rotation order (4): v * Rx(ax) * Ry(ay), checked against the
+    matrix the game computed for s111's door (35, 25, 0). Roll (az) goes first (Rz) by assumption: no door in
+    Missions 0/1 has one."""
+    ax, ay, az = [math.radians(a) for a in ang[:3]]
+    sx, cx, sy, cy, sz, cz = math.sin(ax), math.cos(ax), math.sin(ay), math.cos(ay), math.sin(az), math.cos(az)
+    rx = [[1, 0, 0], [0, cx, sx], [0, -sx, cx]]
+    ry = [[cy, 0, -sy], [0, 1, 0], [sy, 0, cy]]
+    rz = [[cz, sz, 0], [-sz, cz, 0], [0, 0, 1]]
+    mul = lambda a, b: [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+    r = mul(mul(rz, rx), ry)
+    return [r[0][0], r[0][1], r[0][2], 0.0, r[1][0], r[1][1], r[1][2], 0.0, r[2][0], r[2][1], r[2][2], 0.0,
+            float(pos[0]), float(pos[1]), float(pos[2]), 1.0]
+
+
+def bake(model_data, m):
+    """The local-space LP2 door model moved into world space. Found in game: a scenery uScr with a non-identity
+    transform draws nothing (LP2's lightmap scenery shader takes positions as world positions), so each door gets its
+    own model at its LP1 place and our uScr stays at the origin."""
+    mdl = lp1_mod.Lp2Model(model_data)
+    vb = bytearray(mdl.vb)
+    stride = 28
+    allp, per = [], []
+    for o in range(0, len(vb), stride):
+        x, y, z = struct.unpack_from("<3f", vb, o)
+        w = [x * m[0] + y * m[4] + z * m[8] + m[12], x * m[1] + y * m[5] + z * m[9] + m[13], x * m[2] + y * m[6] + z * m[10] + m[14]]
+        struct.pack_into("<3f", vb, o, *w)
+        allp.append(tuple(w))
+        for off in (12, 16):   # normal, tangent (u8 biased)
+            n = [(b - 127) / 127 for b in vb[o + off:o + off + 3]]
+            r = [n[0] * m[c] + n[1] * m[4 + c] + n[2] * m[8 + c] for c in range(3)]
+            vb[o + off:o + off + 3] = bytes(max(0, min(254, round(c * 127 + 127))) for c in r)
+    mdl.vb = bytes(vb)
+    mdl.boxes = []
+    for me in mdl.meshes:
+        mdl.boxes.append(lp1_mod.bounds_record([allp[k] for k in range(me["vstart"], me["vstart"] + me["vcount"])]))
+    mn, mx, sph = lp1_mod.model_bounds(allp)
+    mdl.bmin, mdl.bmax, mdl.sphere = mn + (0.0,), mx + (0.0,), sph
+    mdl.groups = [struct.pack("<I", struct.unpack_from("<I", g)[0]) + g[4:16] + struct.pack("<4f", *sph) for g in mdl.groups]
+    return mdl.encode()
+
+
+def stage_scr_dir(stage):
+    """lpc\\scr\\stageN\\<stage> (where stage_mod.py put the stage's neutral textures)."""
+    for n in range(1, 7):
+        d = os.path.join(GAME_LPC, "scr", "stage%d" % n, stage)
+        if os.path.isdir(d):
+            return "lpc\\scr\\stage%d\\%s" % (n, stage)
+    return None
+
+
+def write(path, data, dry):
+    if dry:
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.exists(path) and open(path, "rb").read() == data:
+        return
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)
+
+
+# ------------------------------------------------------------------ one stage
+def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
+    nat = os.path.dirname(out_root)            # ...\nativePC
+    packs, recs = lp1_records(stage)
+    scr = stage_scr_dir(stage)
+    rep = dict(stage=stage, packs=packs, doors=[], left_out=[], files=[])
+    lines = ["# LP1 doors of %s (work\\lp1-port\\lp1_doors.py, Hatch). Read by work\\dll\\src\\lp1\\lp1_doors.cpp." % stage,
+             "# door <n> kind=<flag|near|vsgate|lift|sink> cls= rec=Om[i] model=<world-space model> pos=x,y,z ang=ax,ay,az (deg) box=min,max (model space) mat=<3x4 rotation rows, model -> world, without pos> ...",
+             "# mirror <kind> <no>: an LP1 flag bit our runtime copies into LP2's own flag word (LP2-native uOm8317 doors)"]
+    done_models = {}
+    n = 0
+    for cls, r in recs:
+        kind, extra = door_rule(stage, cls, r)
+        if kind is None:
+            rep["left_out"].append(dict(cls=cls, rec="Om[%d]" % r["index"], pos=[round(x) for x in r["pos"]], why=extra))
+            lines.append("# left out: %s Om[%d] at %s: %s" % (cls, r["index"], ",".join("%.0f" % x for x in r["pos"]), extra))
+            continue
+        mname = cls[1:].lower()                                  # om8300
+        mpath = "lpc\\doors\\%s\\%s" % (mname, mname)
+        if mname not in done_models:
+            e = find_entry(packs, "model\\om\\%s\\%s" % (mname, mname), T_MODEL1)
+            if e is None:
+                raise ValueError("%s: model of %s not found in %s" % (stage, cls, packs))
+            lm = "lpc\\doors\\%s\\lpc_door_LM" % mname
+            cm = (scr + "\\lpc_area_CM") if scr else None
+            flat_nm = (scr + "\\lpc_flat_NM") if scr else None
+            black_mm = (scr + "\\lpc_black_MM") if scr else None
+            data, mrep = convert_model(e.data, "lpc\\", lm, cm, flat_nm, black_mm)
+            write(os.path.join(nat, mpath + ".mod"), data, dry)
+            write(os.path.join(nat, lm + ".tex"), grey_lm_tex(lm_grey), dry)
+            rep["files"] += [mpath + ".mod", lm + ".tex"]
+            for t in mrep["textures"]:
+                if not t.startswith("lpc\\model\\"):
+                    continue
+                lp1_name = t[4:]
+                te = find_entry(packs, lp1_name, T_TEX1)
+                if te is None:
+                    mrep.setdefault("missing_textures", []).append(lp1_name)
+                    continue
+                tdata, info = lp1_tex.convert(te.data, te.name)
+                tag = lp1_mod.slot_tag(t)
+                if tag in (1, 2):
+                    tdata, how = fix_format(tdata, "NM" if tag == 1 else "MM")
+                    if how:
+                        mrep.setdefault("texture_formats_fixed", []).append("%s %s" % (t.split(B)[-1], how))
+                write(os.path.join(nat, t + ".tex"), tdata, dry)
+                rep["files"].append(t + ".tex")
+            ob = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
+            box = oba_box(ob.data) if ob else None
+            mb = mrep["bounds"]
+            if box is None or any(box[0][i] > mb[0][i] + 50 or box[1][i] < mb[1][i] - 50 for i in range(3)):
+                # the OBJA box doesn't cover the model (om8318's first box is offset): use the model's bounds
+                mrep["box_from"] = "model bounds (OBJA %s)" % ("missing" if box is None else "box %s doesn't cover it" % (box,))
+                box = (mb[0], mb[1])
+            else:
+                mrep["box_from"] = "OBJA"
+            done_models[mname] = (mpath, box, mrep, data)
+        mpath, box, mrep, local = done_models[mname]
+        n += 1
+        mat = lp1_matrix(r["pos"], r["angle"])
+        wpath = B.join(("lpc", stage, "doors", "door%d_%s" % (n, mname)))       # this door's model, baked into world space
+        write(os.path.join(nat, wpath + ".mod"), bake(local, mat), dry)
+        rep["files"].append(wpath + ".mod")
+        f = lambda v: ",".join("%.1f" % x for x in v)
+        ex = " ".join("%s=%s" % (k, v) for k, v in extra.items())
+        lines.append("door %d kind=%s cls=%s rec=Om[%d] model=%s pos=%s ang=%s box=%s,%s mat=%s ud=%s %s" % (
+            n, kind, cls, r["index"], wpath, f(r["pos"]), f(r["angle"]), f(box[0]), f(box[1]),
+            ",".join("%.6f" % x for x in mat[:12]), ",".join(str(x) for x in r["userData"][:4]), ex))
+        rep["doors"].append(dict(n=n, kind=kind, cls=cls, rec="Om[%d]" % r["index"], pos=[round(x, 1) for x in r["pos"]],
+                                 angle=r["angle"], box=box, userData=r["userData"][:4], model=wpath, local_model=mpath, model_report=mrep, **extra))
+    # LP2-native LP1 doors (uOm8317, kept by lp1_osf.py) read LP2's own mission words; the runtime mirrors the bits
+    mir = mirror_bits(stage)
+    for k, no, why in mir:
+        lines.append("mirror %d %d  # %s" % (k, no, why))
+    rep["mirror"] = [dict(kind=k, no=no, why=w) for k, no, w in mir]
+    if n or mir:
+        write(os.path.join(out_root, stage, "doors.txt"), ("\r\n".join(lines) + "\r\n").encode(), dry)
+        rep["files"].append("lpc\\%s\\doors.txt" % stage)
+        write(os.path.join(out_root, stage, "doors_report.json"), json.dumps(rep, indent=1, default=str).encode(), dry)
+    return rep
+
+
+def mirror_bits(stage):
+    """LP2's uOm8317 (Capcom's LP2 copy of LP1's door, vfunc_53 0x00D0CE60) reads LP2's sPlanetMain mission words
+    [5] (+0x1464C) / [6] (+0x14650) and mDataBoxFlag (+0x14750) by mode userData[0]: 0 [6] bit ud[1]; 1 [5] 0x100;
+    4 [5] 0x200000, [6] bit ud[1], [6] 0x8000; 5 data box bit ud[1]. Our runtime keeps LP1's flags in its own bank,
+    so it copies exactly these bits across (LPC.ini [LP1Test] DoorMirror)."""
+    p = os.path.join(GAME_LPC, stage, "ObjSet_lp1.osf")
+    if not os.path.exists(p):
+        return []
+    sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "osf"))
+    import osf
+    j = osf.to_json(open(p, "rb").read())
+    out = []
+    for r in j["sets"]["Om"]:
+        c = str(r["unit"]["class"])
+        if c != "uOm8317":
+            continue
+        ud = r["userData"]
+        pos = ",".join("%.0f" % x for x in r["position"][:3])
+        want = []
+        if ud[0] == 0:
+            want = [(14, ud[1] & 31)]
+        elif ud[0] == 1:
+            want = [(13, 23)]
+        elif ud[0] == 4:
+            want = [(13, 10), (14, ud[1] & 31), (14, 16)]
+        elif ud[0] == 5:
+            want = [(35, ud[1] & 31)]
+        for k, no in want:
+            if (k, no) not in [(a, b) for a, b, _ in out]:
+                out.append((k, no, "uOm8317 mode %d at %s" % (ud[0], pos)))
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("stages", nargs="*")
+    ap.add_argument("--out", default=GAME_LPC)
+    ap.add_argument("--dry", action="store_true")
+    ap.add_argument("--lm-grey", type=float, default=0.55, help="brightness of the doors' flat lightmap (0..1)")
+    a = ap.parse_args()
+    for s in a.stages or DEFAULT_STAGES:
+        if os.path.exists(STOP):
+            print("STOP file found; stopping before", s)
+            break
+        rep = convert_stage(s, a.out, a.dry, a.lm_grey)
+        for d in rep["doors"]:
+            mr = d["model_report"]
+            print("%s door %d %s %s %s at %s ang %s box %s (%s) model %s: %d meshes, bounds %s" % (
+                s, d["n"], d["kind"], d["cls"], d["rec"], d["pos"], d["angle"], d["box"], mr["box_from"], d["model"],
+                len([x for x in mr["meshes"] if "vertices" in x]), mr["bounds"]))
+        for d in rep["left_out"]:
+            print("%s left out %s %s at %s: %s" % (s, d["cls"], d["rec"], d["pos"], d["why"]))
+        for m in rep["mirror"]:
+            print("%s mirror flag %d/%d (%s)" % (s, m["kind"], m["no"], m["why"]))
+
+
+if __name__ == "__main__":
+    main()

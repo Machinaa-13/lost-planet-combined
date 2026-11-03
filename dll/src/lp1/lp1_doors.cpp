@@ -1,0 +1,595 @@
+// LP1 doors (Hatch, 2026-11-02). See lp1_doors.h and notes\lp1-missions.md "LP1 doors (Hatch, 2026-11-02)".
+//
+// LP2 pieces used (LP2DX11 addresses; notes\engine\rendering.md / units-and-characters.md):
+//   uScr (scenery unit, DTI 0x018927BC, newInstance 0x00DD2B20, 0x4B0 bytes) on sPlanetUnit move line 35 (SCR).
+//   sUnit::addUnitToLine 0x004A1900 (thiscall (line, unit), RET 8). Unit kill = vtable +0x30 (cUnit::vfunc_12: state 3).
+//   uBaseModel::vfunc_17 (+0x44, RET 4) = set mpModel: takes its own reference (rModel +0x44), releases the old one.
+//   A scenery uScr only draws at the origin with no rotation (the lightmap scenery shader uses vertex positions as
+//   world positions; tested): lp1_doors.py bakes each door into its own world-space model. Its textures must be
+//   loaded before the model (the model asks cache-only) and LP2's scenery formats (_NM 31, _MM 25), or nothing draws.
+//   cUnit +4 bit 0x800 = Draw (setter 0x00460360).
+//   getResource 0x0049FE10 (g_sPlanetResource 0x018D0CCC, rModel DTI 0x018E16D0, rTexture DTI 0x018E16B0),
+//   releaseResource 0x0049E4A0.
+//   LP2 sPlanetMain (g_sMain 0x018D08AC): mission words [n] at +0x14638 + 4n ([5] +0x1464C, [6] +0x14650; read by
+//   uOm8317::vfunc_53 0x00D0CE60), mDataBoxFlag +0x14750.
+#include "../lpc.h"
+#include "../door/json.h"
+#include "mission.h"
+#include "lp1_doors.h"
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <mutex>
+#include <string>
+#include <vector>
+
+using door::Json;
+
+namespace {
+
+typedef unsigned char u8;
+constexpr DWORD kPlanetResource = 0x018D0CCC, kPlanetUnit = 0x018D0CD0, kPlanetMain = 0x018D08AC;
+u8* const kModelDti = (u8*)0x018E16D0;
+u8* const kScrDti = (u8*)0x018927BC;
+constexpr int kScrLine = 35, kCharLine = 13;
+using GetResource_t = void*(__fastcall*)(void* self, void* edx, void* dti, const char* path, uint32_t flags);
+using Release_t = void(__fastcall*)(void* self, void* edx, void* res);
+using NewInstance_t = void*(__fastcall*)(void* dti, void* edx);
+using AddUnit_t = int(__fastcall*)(void* su, void* edx, unsigned line, void* unit);
+using VoidV_t = void(__fastcall*)(void* self, void* edx);
+using SetModel_t = void(__fastcall*)(void* self, void* edx, void* model);
+
+template <class T> bool Rd(const void* p, T* out) {
+    __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+template <class T> bool Wr(void* p, const T& v) {
+    __try { *(T*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+u8* Ptr(DWORD a) { u8* p = nullptr; Rd((void*)a, &p); return p; }
+void** Vt(void* o) { void** v = nullptr; Rd(o, &v); return v; }
+void* Slot(void* o, int off) { void** v = Vt(o); void* f = nullptr; if (v) Rd((u8*)v + off, &f); return f; }
+
+struct Door {
+    int n = 0;
+    std::string kind, cls, rec, model, ud;
+    float pos[3] = {}, ang[3] = {}, bmin[3] = {}, bmax[3] = {};
+    int flagKind = -1, flagNo = -1, setKind = -1, setNo = -1;
+    bool bossdown = false, clear = false;
+    float rise = 0, speed = 0, delay = 0, range = 600;
+    // runtime
+    u8* unit = nullptr;
+    bool failed = false;
+    std::string why;
+    int state = 0;            // 0 closed, 1 triggered (waiting LP1's delay), 3 open (hidden, no collision)
+    double trigAt = 0;
+    int force = -1;           // door command: -1 auto, 0 closed, 1 open
+    bool hidden = false, flagSet = false;
+    int pushes = 0;
+    std::map<u8*, int> side;  // per pushed unit: which side of the door it was on (+1 / -1 local z)
+    float mat[16] = {};       // model -> world (row-major, row vectors), from doors.txt mat= and pos=
+    bool haveMat = false;
+};
+
+std::recursive_mutex g_lock;
+std::string g_stage;
+std::vector<Door> g_doors;
+struct Mirror { int kind, no; unsigned lastLp2 = 2; int writes = 0; std::string why; };
+std::vector<Mirror> g_mirror;
+int g_on = -1, g_mirrorOn = 1, g_pushOn = 1;
+bool g_bossSeen = false;
+int g_frames = 0;
+double g_now = 0;   // the mission runtime's clock (onFrame)
+std::vector<std::string> g_events;
+
+void Event(const char* fmt, ...) {
+    char b[512];
+    va_list ap;
+    va_start(ap, fmt);
+    _vsnprintf_s(b, _TRUNCATE, fmt, ap);
+    va_end(ap);
+    Log("lp1 doors: %s", b);
+    Lp1MissionLog("doors: %s", b);
+    g_events.push_back(b);
+    if (g_events.size() > 30) g_events.erase(g_events.begin());
+}
+
+void ReadIni() {
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    g_on = GetPrivateProfileIntW(L"LP1Test", L"Doors", 1, ini.c_str());
+    g_mirrorOn = GetPrivateProfileIntW(L"LP1Test", L"DoorMirror", 1, ini.c_str());
+    g_pushOn = GetPrivateProfileIntW(L"LP1Test", L"DoorPush", 1, ini.c_str());
+}
+
+bool Vec3(const std::string& s, float* v, int n) {
+    float t[6] = {};
+    int got = sscanf_s(s.c_str(), "%f,%f,%f,%f,%f,%f", &t[0], &t[1], &t[2], &t[3], &t[4], &t[5]);
+    if (got < n) return false;
+    for (int i = 0; i < n; i++) v[i] = t[i];
+    return true;
+}
+bool KindNo(const std::string& s, int* k, int* no) { return sscanf_s(s.c_str(), "%d:%d", k, no) == 2; }
+
+void LoadTable(const std::string& stage) {
+    g_doors.clear();
+    g_mirror.clear();
+    g_bossSeen = false;
+    std::wstring file = g_gameDir + L"\\nativePC\\lpc\\" + std::wstring(stage.begin(), stage.end()) + L"\\doors.txt";
+    FILE* f = _wfopen(file.c_str(), L"rb");
+    if (!f) return;
+    char line[1024];
+    while (fgets(line, sizeof(line), f)) {
+        std::string s(line);
+        while (!s.empty() && (s.back() == '\r' || s.back() == '\n')) s.pop_back();
+        size_t hash = s.find('#');
+        if (hash != std::string::npos) s = s.substr(0, hash);
+        if (!s.compare(0, 7, "mirror ")) {
+            Mirror m{};
+            if (sscanf_s(s.c_str() + 7, "%d %d", &m.kind, &m.no) == 2 && m.no >= 0 && m.no < 32) {
+                m.lastLp2 = 2;
+                g_mirror.push_back(m);
+            }
+            continue;
+        }
+        if (s.compare(0, 5, "door ")) continue;
+        Door d;
+        d.n = atoi(s.c_str() + 5);
+        size_t a = 5;
+        while (a < s.size()) {
+            size_t b = s.find(' ', a);
+            if (b == std::string::npos) b = s.size();
+            std::string tok = s.substr(a, b - a);
+            a = b + 1;
+            size_t eq = tok.find('=');
+            if (eq == std::string::npos) continue;
+            std::string k = tok.substr(0, eq), v = tok.substr(eq + 1);
+            if (k == "kind") d.kind = v;
+            else if (k == "cls") d.cls = v;
+            else if (k == "rec") d.rec = v;
+            else if (k == "model") d.model = v;
+            else if (k == "ud") d.ud = v;
+            else if (k == "pos") Vec3(v, d.pos, 3);
+            else if (k == "ang") Vec3(v, d.ang, 3);
+            else if (k == "box") { float t[6]; if (Vec3(v, t, 6)) { memcpy(d.bmin, t, 12); memcpy(d.bmax, t + 3, 12); } }
+            else if (k == "mat") {   // model -> world rotation rows (3 x 4), the same lp1_doors.py baked into the model
+                float t[12];
+                if (sscanf_s(v.c_str(), "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &t[0], &t[1], &t[2], &t[3], &t[4], &t[5], &t[6],
+                             &t[7], &t[8], &t[9], &t[10], &t[11]) == 12) { memcpy(d.mat, t, 48); d.haveMat = true; }
+            }
+            else if (k == "flag") KindNo(v, &d.flagKind, &d.flagNo);
+            else if (k == "setflag") KindNo(v, &d.setKind, &d.setNo);
+            else if (k == "bossdown") d.bossdown = atoi(v.c_str()) != 0;
+            else if (k == "clear") d.clear = atoi(v.c_str()) != 0;
+            else if (k == "rise") d.rise = (float)atof(v.c_str());
+            else if (k == "speed") d.speed = (float)atof(v.c_str());
+            else if (k == "delay") d.delay = (float)atof(v.c_str());
+            else if (k == "range") d.range = (float)atof(v.c_str());
+        }
+        d.mat[12] = d.pos[0]; d.mat[13] = d.pos[1]; d.mat[14] = d.pos[2]; d.mat[15] = 1.f;
+        if (d.n > 0 && !d.model.empty() && !d.kind.empty() && d.haveMat) g_doors.push_back(d);
+    }
+    fclose(f);
+    Event("%s: %zu doors, %zu mirrored flag bits (lpc\\%s\\doors.txt)", stage.c_str(), g_doors.size(), g_mirror.size(), stage.c_str());
+}
+
+// ---------------------------------------------------------------- units
+bool OnLine(int line, u8* unit) {
+    u8* su = Ptr(kPlanetUnit);
+    if (!su || !unit) return false;
+    u8* u = nullptr;
+    if (!Rd(su + 0x20 + line * 0x18 + 0xC, &u)) return false;
+    for (int guard = 0; u && guard < 20000; guard++) {
+        if (u == unit) return true;
+        if (!Rd(u + 0xC, &u)) return false;
+    }
+    return false;
+}
+
+void* SafeGetModel(const char* path) {
+    __try {
+        u8* sr = Ptr(kPlanetResource);
+        if (!sr) return nullptr;
+        return ((GetResource_t)0x0049FE10)(sr, nullptr, kModelDti, path, 1);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+void SafeRelease(void* res) {
+    __try {
+        u8* sr = Ptr(kPlanetResource);
+        if (sr && res) ((Release_t)0x0049E4A0)(sr, nullptr, res);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+// new uScr showing the model, on line 35. It stays at the origin with no rotation: found in game, a scenery uScr with
+// a non-identity transform draws nothing (the lightmap scenery shader takes vertex positions as world positions), so
+// lp1_doors.py bakes each door's LP1 placement into its own model. nullptr + why on failure.
+u8* SafeCreate(void* model, std::string* why) {
+    u8* u = nullptr;
+    __try {
+        u = (u8*)((NewInstance_t)0x00DD2B20)(kScrDti, nullptr);
+        if (!u) { *why = "uScr newInstance returned null"; return nullptr; }
+        ((SetModel_t)Slot(u, 0x44))(u, nullptr, model);
+        u8* su = Ptr(kPlanetUnit);
+        if (!su || !((AddUnit_t)0x004A1900)(su, nullptr, kScrLine, u)) { *why = "addUnitToLine failed"; return nullptr; }
+        return u;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { *why = "faulted while creating the uScr (caught)"; return nullptr; }
+}
+bool SafeSetModel(u8* u, void* m) {
+    __try { ((SetModel_t)Slot(u, 0x44))(u, nullptr, m); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool SafeKill(u8* u) {
+    __try { ((VoidV_t)Slot(u, 0x30))(u, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+void SetDraw(u8* u, bool on) {
+    unsigned f = 0;
+    if (!Rd(u + 4, &f)) return;
+    unsigned w = on ? (f | 0x800u) : (f & ~0x800u);
+    if (w != f) Wr(u + 4, w);
+}
+
+// The model loader asks for its textures cache-only (getResource flag 0x80: only what an archive already holds), so
+// loose lpc\ textures that no redirect table names never load and the model draws nothing. We load each texture
+// the .mod lists (header +0x1C count, +0x2C offset, 64-byte paths) ourselves first; the model's own request then
+// finds it cached and takes its own reference, and ours is released.
+void* SafeGetTex(const char* path) {
+    __try {
+        u8* sr = Ptr(kPlanetResource);
+        if (!sr) return nullptr;
+        return ((GetResource_t)0x0049FE10)(sr, nullptr, (void*)0x018E16B0, path, 1);   // rTexture DTI
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+std::vector<std::string> ModelTextures(const std::string& model) {
+    std::vector<std::string> out;
+    std::wstring file = g_gameDir + L"\\nativePC\\" + std::wstring(model.begin(), model.end()) + L".mod";
+    FILE* f = _wfopen(file.c_str(), L"rb");
+    if (!f) return out;
+    unsigned char h[0x80] = {};
+    if (fread(h, 1, sizeof(h), f) == sizeof(h) && !memcmp(h, "MOD", 3)) {
+        unsigned n = *(unsigned*)(h + 0x1C), off = *(unsigned*)(h + 0x2C);
+        if (n < 64 && !fseek(f, (long)off, SEEK_SET)) {
+            for (unsigned i = 0; i < n; i++) {
+                char b[65] = {};
+                if (fread(b, 1, 64, f) != 64) break;
+                out.push_back(b);
+            }
+        }
+    }
+    fclose(f);
+    return out;
+}
+
+void Create(Door& d) {
+    if (d.unit || d.failed) return;
+    std::vector<void*> held;
+    for (auto& t : ModelTextures(d.model)) {
+        void* r = SafeGetTex(t.c_str());
+        void* dt = nullptr;
+        if (r) Rd((u8*)r + 0xCC, &dt);   // rTexture +0xCC = nDraw::Texture* (lp1_snowmound.cpp)
+        if (r) held.push_back(r); else Event("door %d: texture %s didn't load", d.n, t.c_str());
+        if (r && g_frames < 4000) Event("door %d: texture %s = %p (draw texture %p)", d.n, t.c_str(), r, dt);
+    }
+    void* m = SafeGetModel(d.model.c_str());
+    if (!m) { d.failed = true; d.why = "model " + d.model + " not loaded (run work\\lp1-port\\lp1_doors.py, relink)"; Event("door %d: %s", d.n, d.why.c_str()); return; }
+    std::string why;
+    u8* u = SafeCreate(m, &why);
+    SafeRelease(m);   // the unit holds its own reference (uBaseModel::vfunc_17)
+    for (void* r : held) SafeRelease(r);   // the model holds its own references now
+    if (!u) { d.failed = true; d.why = why; Event("door %d: %s", d.n, why.c_str()); return; }
+    d.unit = u;
+    unsigned fl = 0; Rd(u + 4, &fl);
+    Event("door %d (%s %s, %s) placed at %.0f %.0f %.0f angle %.0f %.0f %.0f: uScr %p flags 0x%08X, model %s", d.n, d.cls.c_str(),
+          d.rec.c_str(), d.kind.c_str(), d.pos[0], d.pos[1], d.pos[2], d.ang[0], d.ang[1], d.ang[2], u, fl, d.model.c_str());
+}
+
+// ---------------------------------------------------------------- geometry
+// world = local.x * row0 + local.y * row1 + local.z * row2 + row3 (MT row-major, row vectors)
+void ToLocal(const float* m, const float p[3], float l[3]) {
+    float d[3] = {p[0] - m[12], p[1] - m[13], p[2] - m[14]};
+    for (int r = 0; r < 3; r++) {
+        const float* a = m + 4 * r;
+        float len2 = a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
+        l[r] = len2 > 0 ? (d[0] * a[0] + d[1] * a[1] + d[2] * a[2]) / len2 : 0.f;
+    }
+}
+
+bool Blocking(const Door& d) {
+    if (!d.unit || d.hidden) return false;
+    return d.state != 3;   // LP1 switches the door's collision off when it opens (+0xF40 / +0x10FC)
+}
+
+void PushUnit(Door& d, u8* u, float radius, float height) {
+    float p[3];
+    if (!Rd(u + 0x30, &p[0]) || !Rd(u + 0x34, &p[1]) || !Rd(u + 0x38, &p[2])) return;
+    if (!std::isfinite(p[0]) || !std::isfinite(p[1]) || !std::isfinite(p[2])) return;
+    float c[3] = {p[0], p[1] + height * 0.5f, p[2]}, l[3];
+    ToLocal(d.mat, c, l);
+    float r = radius, hy = height * 0.5f;
+    bool inside = l[0] > d.bmin[0] - r && l[0] < d.bmax[0] + r && l[1] > d.bmin[1] - hy && l[1] < d.bmax[1] + hy &&
+                  l[2] > d.bmin[2] - r && l[2] < d.bmax[2] + r;
+    int& side = d.side[u];
+    if (!inside) { side = l[2] >= 0.5f * (d.bmin[2] + d.bmax[2]) ? 1 : -1; return; }
+    if (!side) side = l[2] >= 0.5f * (d.bmin[2] + d.bmax[2]) ? 1 : -1;
+    float want = side > 0 ? d.bmax[2] + r + 1.f : d.bmin[2] - r - 1.f;
+    float dz = want - l[2];
+    const float* fw = d.mat + 8;   // row 2 = local z in world space
+    float len2 = fw[0] * fw[0] + fw[1] * fw[1] + fw[2] * fw[2];
+    if (len2 <= 0) return;
+    // push horizontally (drop the vertical part of the door's z axis, so a tilted door doesn't lift you)
+    float h[3] = {fw[0], 0.f, fw[2]};
+    float hl2 = h[0] * h[0] + h[2] * h[2];
+    if (hl2 < 1e-6f) return;
+    float k = dz * len2 / hl2;   // move along h so the local z changes by dz: (k*h).fw/len2 = k*hl2/len2
+    float np[3] = {p[0] + h[0] * k, p[1], p[2] + h[2] * k};
+    Wr(u + 0x30, np[0]); Wr(u + 0x38, np[2]);
+    if (d.pushes++ < 5 || (d.pushes % 200) == 0)
+        Event("door %d keeps %p out (push %d): %.0f %.0f %.0f -> %.0f %.0f %.0f", d.n, u, d.pushes, p[0], p[1], p[2], np[0], np[1], np[2]);
+}
+
+void PushAll(Door& d) {
+    if (!g_pushOn || !Blocking(d) || !d.haveMat) return;
+    u8* me = (u8*)Lp1MissionPlayer();
+    auto radiusOf = [](u8* u, float* r, float* h) {
+        u8 cat = 0; Rd(u + 0x1F, &cat);
+        if (cat == 2) { *r = 160.f; *h = 400.f; } else { *r = 45.f; *h = 170.f; }
+    };
+    float r, h;
+    if (me) { radiusOf(me, &r, &h); PushUnit(d, me, r, h); }
+    u8* su = Ptr(kPlanetUnit);
+    u8* u = nullptr;
+    if (su) Rd(su + 0x20 + kCharLine * 0x18 + 0xC, &u);
+    for (int guard = 0; u && guard < 64; guard++) {
+        if (u != me) { radiusOf(u, &r, &h); PushUnit(d, u, r, h); }
+        if (!Rd(u + 0xC, &u)) break;
+    }
+}
+
+bool PlayerInVs() {
+    u8* me = (u8*)Lp1MissionPlayer();
+    u8 cat = 0;
+    return me && Rd(me + 0x1F, &cat) && cat == 2;
+}
+
+// ---------------------------------------------------------------- behaviour
+void Trigger(Door& d, double now, const char* why) {
+    if (d.state != 0) return;
+    d.state = 1;
+    d.trigAt = now;
+    Event("door %d (%s) triggered: %s", d.n, d.cls.c_str(), why);
+    if (d.kind == "vsgate" && d.clear) Lp1MissionRequestClear("uOm8318");   // LP1: flow advance (1, 1) at once
+}
+
+void StepDoor(Door& d, double now, float dt) {
+    if (!d.unit) return;
+    bool wantOpen = false;
+    if (d.force >= 0) {
+        wantOpen = d.force == 1;
+    } else if (d.kind == "flag") {
+        if (d.bossdown && !d.flagSet) {
+            void* units[4]; const char* names[4];
+            int nb = Lp1MissionBosses(units, names, 4);
+            if (nb > 0) g_bossSeen = true;
+            bool down = (g_bossSeen && nb == 0) || Lp1MissionTest(15, 31);
+            if (down && !Lp1MissionTest(d.flagKind, d.flagNo)) {
+                Lp1MissionFlag(d.flagKind, d.flagNo, 1, "doors: boss down (LP1's uAk40 death sets mission [5] 0x2000000)");
+                d.flagSet = true;
+            }
+        }
+        wantOpen = d.flagKind >= 0 && Lp1MissionTest(d.flagKind, d.flagNo);
+    } else if (d.kind == "vsgate") {
+        if (d.state == 0 && PlayerInVs()) Trigger(d, now, "your unit is a VS (LP1 0x0087BAA0 mode 1)");
+        wantOpen = d.state > 0;
+    } else if (d.kind == "lift" || d.kind == "sink") {
+        wantOpen = d.flagKind >= 0 && Lp1MissionTest(d.flagKind, d.flagNo);
+    } else if (d.kind == "near") {
+        u8* me = (u8*)Lp1MissionPlayer();
+        float p[3], l[3];
+        if (me && d.haveMat && Rd(me + 0x30, &p[0]) && Rd(me + 0x34, &p[1]) && Rd(me + 0x38, &p[2])) {
+            ToLocal(d.mat, p, l);
+            float dist = sqrtf((p[0] - d.pos[0]) * (p[0] - d.pos[0]) + (p[1] - d.pos[1]) * (p[1] - d.pos[1]) + (p[2] - d.pos[2]) * (p[2] - d.pos[2]));
+            if (d.state == 0) wantOpen = dist < d.range && l[2] > 0;
+            else wantOpen = l[2] > d.bmin[2];   // closes once you are behind it
+        }
+    }
+    // state machine. We can't move a scenery uScr (see SafeCreate), so "open" = the door is hidden and lets you through:
+    // the s111 shutter at once (LP1 plays its opening motion), the s223 gate after LP1's 1.5 s wait (it then rises).
+    if (wantOpen && d.state == 0) Trigger(d, now, d.force == 1 ? "door command" : "its LP1 condition");
+    if (!wantOpen && d.state != 0 && !(d.kind == "vsgate" && d.force != 0)) {
+        if (d.state == 3) Event("door %d closed again", d.n);
+        d.state = 0;
+    }
+    if (d.state == 1 && now - d.trigAt >= d.delay) {
+        d.state = 3;
+        Event("door %d open (hidden, collision off)", d.n);
+        if (d.setKind >= 0) Lp1MissionFlag(d.setKind, d.setNo, 1, "doors: LP1 sets it when the gate is up");
+    }
+    bool hide = d.state == 3;
+    if (hide != d.hidden) { d.hidden = hide; SetDraw(d.unit, !hide); }
+    PushAll(d);
+}
+
+void MirrorFlags() {
+    if (!g_mirrorOn || g_mirror.empty()) return;
+    u8* sm = Ptr(kPlanetMain);
+    if (!sm) return;
+    for (auto& m : g_mirror) {
+        int off = m.kind >= 8 && m.kind < 24 ? 0x14638 + 4 * (m.kind - 8) : m.kind == 0x23 ? 0x14750 : -1;
+        if (off < 0) continue;
+        unsigned bit = 0x80000000u >> m.no;
+        unsigned want = (Lp1MissionWord(m.kind) & bit) ? bit : 0;
+        unsigned w = 0;
+        if (!Rd(sm + off, &w)) continue;
+        if ((w & bit) != want) {
+            Wr(sm + off, (w & ~bit) | want);
+            m.writes++;
+            Event("mirror: LP1 flag %d/%d = %d -> LP2 sMain +0x%X bit 0x%08X (uOm8317)", m.kind, m.no, want ? 1 : 0, off, bit);
+        }
+        m.lastLp2 = want ? 1 : 0;
+    }
+}
+
+// ---------------------------------------------------------------- hook
+void OnLoad(const char* stage) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (g_on < 0) ReadIni();
+    g_stage = stage ? stage : "";
+    if (!g_on) { g_doors.clear(); g_mirror.clear(); return; }
+    LoadTable(g_stage);
+}
+void OnFrame(const char* stage, double now, float dt) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (!g_on || g_stage != (stage ? stage : "")) return;
+    g_frames++;
+    g_now = now;
+    for (auto& d : g_doors) {
+        if (d.unit && (g_frames & 31) == 0 && !OnLine(kScrLine, d.unit)) {
+            Event("door %d: our uScr %p is gone (area reloaded?); placing it again", d.n, d.unit);
+            d.unit = nullptr; d.hidden = false;
+        }
+        if (!d.unit) Create(d);
+        StepDoor(d, now, dt);
+    }
+    MirrorFlags();
+}
+void OnUnload(const char*) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    // the area is reloaded by then: LP2 deleted every unit of the old area; just forget ours
+    g_doors.clear();
+    g_mirror.clear();
+    g_stage.clear();
+}
+const Lp1StageHook kHook = {"doors", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
+
+}  // namespace
+
+void Lp1DoorsInstall() {
+    static bool done;
+    if (done) return;
+    done = true;
+    ReadIni();
+    Lp1MissionAddHook(&kHook);
+    Log("lp1 doors: %s ([LP1Test] Doors=%d DoorMirror=%d DoorPush=%d; door 'mission doors')", g_on ? "on" : "off", g_on, g_mirrorOn, g_pushOn);
+}
+
+Json Lp1DoorsJson() {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Json j = Json::Object();
+    j["ok"] = true;
+    j["on"] = g_on > 0;
+    j["stage"] = g_stage;
+    j["push"] = g_pushOn > 0;
+    j["boss_seen"] = g_bossSeen;
+    Json a = Json::Array();
+    static const char* st[] = {"closed", "triggered", "opening", "open"};
+    for (auto& d : g_doors) {
+        Json e = Json::Object();
+        e["n"] = d.n; e["kind"] = d.kind; e["cls"] = d.cls; e["rec"] = d.rec; e["model"] = d.model;
+        Json p = Json::Array(); for (int i = 0; i < 3; i++) p.push(Json((double)d.pos[i])); e["pos"] = p;
+        Json g = Json::Array(); for (int i = 0; i < 3; i++) g.push(Json((double)d.ang[i])); e["angle"] = g;
+        char b[64];
+        _snprintf_s(b, _TRUNCATE, "%p", d.unit); e["unit"] = b;
+        e["state"] = st[d.state & 3];
+        e["blocking"] = Blocking(d);
+        e["drawn"] = d.unit && !d.hidden;
+        e["force"] = d.force < 0 ? "auto" : d.force ? "open" : "closed";
+        e["pushes"] = d.pushes;
+        if (d.flagKind >= 0) { _snprintf_s(b, _TRUNCATE, "%d:%d = %d", d.flagKind, d.flagNo, Lp1MissionTest(d.flagKind, d.flagNo) ? 1 : 0); e["flag"] = b; }
+        if (d.failed) e["error"] = d.why;
+        if (d.haveMat) { Json m = Json::Array(); for (int i = 0; i < 16; i++) m.push(Json((double)d.mat[i])); e["matrix"] = m; }
+        u8* me = (u8*)Lp1MissionPlayer();
+        float pp[3], lo[3];
+        if (me && d.haveMat && Rd(me + 0x30, &pp[0]) && Rd(me + 0x34, &pp[1]) && Rd(me + 0x38, &pp[2])) {
+            ToLocal(d.mat, pp, lo);
+            Json q = Json::Array(); for (int i = 0; i < 3; i++) q.push(Json((double)lo[i])); e["you_local"] = q;
+        }
+        a.push(e);
+    }
+    j["doors"] = a;
+    Json m = Json::Array();
+    for (auto& x : g_mirror) {
+        Json e = Json::Object();
+        e["kind"] = x.kind; e["no"] = x.no; e["lp1"] = Lp1MissionTest(x.kind, x.no); e["writes"] = x.writes;
+        m.push(e);
+    }
+    j["mirror"] = m;
+    Json ev = Json::Array();
+    for (auto& s : g_events) ev.push(Json(s));
+    j["events"] = ev;
+    return j;
+}
+
+bool Lp1DoorCommandNow(int n, const std::string& what, std::string* result, std::string* why) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    for (auto& d : g_doors) {
+        if (d.n != n) continue;
+        if (what == "open") d.force = 1;
+        else if (what == "close") { d.force = 0; if (d.kind == "vsgate") { d.state = 0; } }
+        else if (what == "auto") d.force = -1;
+        else if (!what.compare(0, 6, "model ")) {   // test: show another model on the door's uScr
+            if (!d.unit) { *why = "door not placed"; return false; }
+            std::string path = what.substr(6);
+            std::vector<void*> held;
+            for (auto& t : ModelTextures(path)) if (void* r = SafeGetTex(t.c_str())) held.push_back(r);
+            void* m = SafeGetModel(path.c_str());
+            if (!m) { *why = "model not loaded: " + path; return false; }
+            SafeSetModel(d.unit, m);
+            SafeRelease(m);
+            for (void* r : held) SafeRelease(r);
+        }
+        else if (what == "fire") {
+            if (d.kind == "flag" && d.flagKind >= 0) Lp1MissionFlag(d.flagKind, d.flagNo, 1, "doors: door command fire");
+            else Trigger(d, g_now, "door command fire");
+        } else { *why = "open|close|auto|fire|model <path>"; return false; }
+        char b[128];
+        _snprintf_s(b, _TRUNCATE, "door %d %s (%s, state %d)", n, what.c_str(), d.kind.c_str(), d.state);
+        *result = b;
+        Event("%s", b);
+        return true;
+    }
+    *why = "no door " + std::to_string(n) + " in " + (g_stage.empty() ? std::string("this stage") : g_stage);
+    return false;
+}
+
+// test helper for the s223 end (door "mission board"): what LP2's AI does to get a partner into a VS
+// (cThink 0x00902560): uCharacterBase::setRideReservedVs 0x009B5EC0 (thiscall (vs): +0x1790 mpRideReservedVs), then
+// the action request vfunc_58 (+0xE8, (mode 2, step 0) = ride: walk to the VS and get in; uHuman::vfunc_599..601)
+bool SafeBoard(u8* me, u8* vs) {
+    __try {
+        ((void(__fastcall*)(void*, void*, void*))0x009B5EC0)(me, nullptr, vs);
+        ((void(__fastcall*)(void*, void*, int, int))Slot(me, 0xE8))(me, nullptr, 2, 0);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool Lp1DoorBoardNow(std::string* result, std::string* why) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    u8* me = (u8*)Lp1MissionPlayer();
+    u8 cat = 0;
+    if (!me || !Rd(me + 0x1F, &cat)) { *why = "no player unit"; return false; }
+    if (cat != 1) { *why = "the followed unit is not on foot (category " + std::to_string(cat) + ")"; return false; }
+    float p[3];
+    if (!Rd(me + 0x30, &p[0]) || !Rd(me + 0x34, &p[1]) || !Rd(me + 0x38, &p[2])) { *why = "position unreadable"; return false; }
+    u8* su = Ptr(kPlanetUnit);
+    u8* best = nullptr; float bd = 1e30f; int bline = -1; DWORD bid = 0;
+    for (int line = 0; su && line < 64; line++) {
+        u8* u = nullptr;
+        Rd(su + 0x20 + line * 0x18 + 0xC, &u);
+        for (int guard = 0; u && guard < 4000; guard++) {
+            u8 c = 0; unsigned fl = 0; DWORD id = 0; float q[3];
+            if (Rd(u + 0x1F, &c) && c == 2 && Rd(u + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2) && Rd(u + 0x1C, &id) &&
+                Rd(u + 0x30, &q[0]) && Rd(u + 0x34, &q[1]) && Rd(u + 0x38, &q[2])) {
+                float d2 = (q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]) + (q[2] - p[2]) * (q[2] - p[2]);
+                if (d2 < bd) { bd = d2; best = u; bline = line; bid = id; }
+            }
+            if (!Rd(u + 0xC, &u)) break;
+        }
+    }
+    if (!best) { *why = "no VS unit in the area"; return false; }
+    if (!SafeBoard(me, best)) { *why = "ride request faulted (caught)"; return false; }
+    char b[160];
+    _snprintf_s(b, _TRUNCATE, "ride requested: VS %p (type 0x%08X, line %d) %.0f cm away", best, bid, bline, sqrtf(bd));
+    *result = b;
+    Event("%s", b);
+    return true;
+}
+
+bool Lp1DoorIsOpen(int n) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    for (auto& d : g_doors) if (d.n == n) return d.state == 3;
+    return false;
+}

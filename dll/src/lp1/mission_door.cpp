@@ -16,6 +16,7 @@
 #include "../door/door_internal.h"
 #include "mission.h"
 #include "lp1_squad.h"   // Squad1 2026-11-02: mission squad ...
+#include "lp1_doors.h"   // Hatch 2026-11-02: mission doors / door <n> open|close|auto|fire
 #include "lp1_events.h"  // Script 2026-11-02: mission events / event / npc / tut
 
 namespace door {
@@ -24,6 +25,7 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
     auto arg = [&](size_t i) { return i < args.size() ? args[i] : std::string(); };
     std::string sub = Lower(arg(0));
     if (sub.empty() || sub == "status" || sub == "flags" || sub == "zones") return Lp1MissionJson(sub.empty() ? "status" : sub);
+    if (sub == "doors") return Lp1DoorsJson();   // Hatch 2026-11-02
 
     Job j;
     j.agent = agent;
@@ -130,6 +132,26 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
         };
     } else if (sub == "events" || sub == "event" || sub == "npc" || sub == "tut") {   // Script 2026-11-02: lp1_events.cpp
         return EventsCommand(args, agent);
+    } else if (sub == "board") {   // Hatch 2026-11-02: test: get into the nearest VS (LP2's AI ride request)
+        j.area = "player";
+        j.apply = [](Applied& a, std::string* why) -> Step {
+            std::string res;
+            if (!Lp1DoorBoardNow(&res, why)) return Step::Failed;
+            a.oldv = "-"; a.newv = res;
+            a.watchSeconds = 0;
+            return Step::Done;
+        };
+    } else if (sub == "door") {   // Hatch 2026-11-02: mission door <n> open|close|auto|fire (lp1_doors.cpp)
+        int n = atoi(arg(1).c_str());
+        std::string what = Lower(arg(2));
+        for (size_t i = 3; i < args.size(); i++) what += " " + args[i];
+        j.area = "lp1:doors";
+        j.apply = [n, what](Applied& a, std::string* why) -> Step {
+            std::string res;
+            if (!Lp1DoorCommandNow(n, what, &res, why)) return Step::Failed;
+            a.oldv = "-"; a.newv = res;
+            return Step::Done;
+        };
     } else if (sub == "squad") {   // Squad1 2026-11-02: mission squad [move|face|mode|tp|despawn|wake <h3|#id|m2|all> ...] (lp1_squad.cpp)
         if (args.size() < 2) return Lp1SquadJson();
         std::string line;
