@@ -354,6 +354,10 @@ def _material_4w(w1, tex_map):
     w = _orig_material(w1, tex_map)
     if (w[1] & 0xFF) in (0x81, 0x82):        # LP1 1 / 2-weight skins; we write the 4-weight vertex (0x14D40019)
         w[1] = (w[1] & ~0xFF) | 0x83
+    # Ak10 2026-11-03: the weak-point materials carry feature bit 0x40 (the _TM glow map in slot 5) in the same byte:
+    # LP1 0xC1 / 0xC2 -> 0xC3, as LP2's own glowing Akrid (ak15 / ak65: 0x000044C3)
+    elif (w[1] & 0xFF) in (0xC1, 0xC2):
+        w[1] = (w[1] & ~0xFF) | 0xC3
     return w
 
 

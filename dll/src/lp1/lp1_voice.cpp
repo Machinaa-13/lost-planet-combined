@@ -674,6 +674,16 @@ bool Lp1AudioCue(const char* name) {
         Event("cue quake: EF_QUAKE request 0 %s", ok ? "played" : "FAILED");
         return ok;
     }
+    if (w0 == "se" && words.size() > 2) {   // Ak10 2026-11-03: any converted LP1 SE bank under lpc\voice, one request (2D)
+        std::string bank = words[1];
+        for (auto& ch : bank) ch = (char)toupper((unsigned char)ch);
+        Bank* b = GetBank(bank);
+        int req = (int)strtol(words[2].c_str(), nullptr, 0);
+        bool ok = b && SafeSePlay(b->srq, req);
+        g_cueCount++;
+        Event("cue se: %s request %d %s", bank.c_str(), req, ok ? "played" : "FAILED");
+        return ok;
+    }
     if (w0 == "results") {
         BYTE* c = Cues();
         bool ok = c && SafeStream(c, 10);

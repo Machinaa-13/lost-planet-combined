@@ -60,7 +60,7 @@ constexpr float kPi = 3.14159265f;
 // uAkrid's own versions of the slots uAk20 overrides (uAkrid vtable 0x01447858)
 constexpr DWORD kBase8 = 0x00B19690, kBase13 = 0x008D6FC0, kBase26 = 0x00BD79B0, kBase53 = 0x00B15D40;
 // uAk20's entries we expect (sanity check before patching)
-constexpr DWORD kExpect[][2] = {{4, 0x00A7E800}, {8, 0x00A7E940}, {13, 0x00A7F1F0}, {26, 0x00A836C0}, {53, 0x00A836E0},
+constexpr DWORD kExpect[][2] = {{178, 0x00A83C60}, {4, 0x00A7E800}, {8, 0x00A7E940}, {13, 0x00A7F1F0}, {26, 0x00A836C0}, {53, 0x00A836E0},
                                 {92, 0x00A83950}, {93, 0x00BD79B0}, {94, 0x00BD79B0}, {95, 0x00A7F2C0}, {96, 0x00A830E0}};
 
 using Slot_t = void(__fastcall*)(u8* self, void* edx);
@@ -139,6 +139,9 @@ struct Data {
     std::vector<std::vector<float>> root, box, path13, path14;
     float cmdA[2] = {14446.f, NAN}, cmdB[2] = {14446.f, -57639.5f}, cmdC[2] = {3060.126f, -55131.465f};
     std::map<std::string, float> c;
+    std::map<DWORD, std::vector<unsigned char>> shells;   // LP1 attack data blocks (0x40 bytes) by LP1 address
+    std::map<DWORD, float> pts;                           // LP1 floats 0x00B7C4B0..0x00B7C50C (acts 0x15 / 0x16)
+    float P(DWORD a) const { auto it = pts.find(a); return it == pts.end() ? 0.f : it->second; }
     float K(const char* k, float d) const { auto it = c.find(k); return it == c.end() ? d : it->second; }
 };
 Data g_d;
@@ -207,6 +210,13 @@ bool LoadData(const std::string& stage, Data& d) {
         two("A", d.cmdA); two("B", d.cmdB); two("C", d.cmdC);
     }
     if (const Json* c = j.get("consts")) for (auto& kv : c->o) d.c[kv.first] = (float)kv.second.n;
+    if (const Json* sd = j.get("shell_data"))
+        for (auto& kv : sd->o) {
+            std::vector<unsigned char> b;
+            for (size_t i = 0; i + 1 < kv.second.s.size(); i += 2) b.push_back((unsigned char)strtoul(kv.second.s.substr(i, 2).c_str(), nullptr, 16));
+            if (b.size() == 0x40) d.shells[HexOf(kv.first)] = b;
+        }
+    if (const Json* pt = j.get("points")) for (auto& kv : pt->o) d.pts[HexOf(kv.first)] = (float)kv.second.n;
     if (const Json* r = j.get("records"))
         for (auto& x : r->a) {
             Data::Rec rc = {};
@@ -269,6 +279,11 @@ struct Unit {
     const std::vector<std::vector<float>>* path = nullptr;
     int pathIdx = 0;
     float pathAlong = 0.f, pathSeg = 0.f, pathSpeed = 0.f, aim[3] = {};
+    // armour (LP1 uAk10 slot 146 0x00774390: only hit shapes 0x30..0x3D take damage)
+    volatile LONG weakHits = 0, armourHits = 0;
+    float lifePrev = -1.f;
+    long weakTotal = 0, armourTotal = 0;
+    float absorbed = 0.f;
     // status
     double since = 0;
     bool killed = false;
@@ -307,17 +322,97 @@ float DistToPlayer(u8* u) {
     float dx = g_playerPos[0] - p[0], dy = g_playerPos[1] - p[1], dz = g_playerPos[2] - p[2];
     return sqrtf(dx * dx + dy * dy + dz * dz);
 }
-// LP1 shells (FUN_00915BA0 attack volumes, 0x00914AD0 beams) are LP1-only classes: logged with where they'd be
+// LP1 shells: LP1's attack volume uShellEffectA3 (ctor 0x00915BA0, 0x1B0 bytes) is LP2's shell class 0x05A30000
+// (vtable 0x01618BD0, ctor 0x00E2BB50, 0x1470 bytes, RET 0x24): same arguments (from, to, owner, owner, attack data,
+// kind, p7, p8, radius -1 = the data's), as LP2's uAk15 (LP1 code) spawns it in uAk15::vfunc_469 0x00A6F3F0: allocator
+// *(0x0184FBDC) vtable +0x14 (size, align), then +0xCD0 = the owner's control status (0: vtable +0x114(0x80000000, 0),
+// else +0xCC0 |= 0x80000000), then sPlanetUnit (0x018D0CD0) 0x004A1900 (line 0x2A, shell) and owner +0x1120 |= 2.
+// LP1's 0x40-byte attack data -> LP2's layout: +0x00..+0x1F as is, two new words, LP1 +0x20..+0x27 at +0x28, LP2's
+// (1.0, 1.0, 0, 0) at +0x30, LP1 +0x28..+0x3F at +0x40 (checked: LP1 0x00CA4488 vs its LP2 copy 0x01867490).
+// The 0x00914AD0 aim shells (acts 0x13 / 0x14 / 0x17) are another class, still logged only.
+using Alloc_t = void*(__fastcall*)(void* self, void* edx, unsigned size, unsigned align);
+using ShellCtor_t = u8*(__fastcall*)(void* mem, void* edx, const float* from, const float* to, void* owner, void* owner2,
+                                     const void* data, int kind, int p7, int p8, float radius);
+using AddLine_t = int(__fastcall*)(void* su, void* edx, unsigned line, void* unit);
+using Flag114_t = void(__fastcall*)(u8* self, void* edx, DWORD lo, DWORD hi);
+bool g_shells = true;   // [LP1Test] Ak10Shells
+__declspec(align(16)) unsigned char g_lp2Data[8][0x60];
+DWORD g_lp2DataFor[8];
+SRWLOCK g_lp2DataLock = SRWLOCK_INIT;
+const void* Lp2AttackData(DWORD lp1) {
+    AcquireSRWLockExclusive(&g_lp2DataLock);
+    const void* r = nullptr;
+    for (int i = 0; i < 8 && !r; i++) if (g_lp2DataFor[i] == lp1) r = g_lp2Data[i];
+    auto it = g_d.shells.find(lp1);
+    for (int i = 0; i < 8 && !r && it != g_d.shells.end(); i++)
+        if (!g_lp2DataFor[i]) {
+            unsigned char* o = g_lp2Data[i];
+            const unsigned char* b = it->second.data();
+            memset(o, 0, 0x60);
+            memcpy(o, b, 0x20);
+            memcpy(o + 0x28, b + 0x20, 8);
+            float one = 1.f;
+            memcpy(o + 0x30, &one, 4); memcpy(o + 0x34, &one, 4);
+            memcpy(o + 0x40, b + 0x28, 0x18);
+            g_lp2DataFor[i] = lp1;   // the shells keep a pointer to it (+0xD54): the buffer is never freed
+            r = o;
+        }
+    ReleaseSRWLockExclusive(&g_lp2DataLock);
+    return r;
+}
+u8* SpawnShellRaw(u8* owner, const float* from, const float* to, const void* data, int kind, int p7) {
+    __declspec(align(16)) float a[4] = {from[0], from[1], from[2], 0.f}, b[4] = {to[0], to[1], to[2], 0.f};
+    __try {
+        void* al = *(void**)0x0184FBDC;
+        if (!al) return nullptr;
+        void* mem = ((Alloc_t)(*(void***)al)[0x14 / 4])(al, nullptr, 0x1470, 0x10);
+        if (!mem) return nullptr;
+        u8* sh = ((ShellCtor_t)0x00E2BB50)(mem, nullptr, a, b, owner, owner, data, kind, p7, 0, -1.f);
+        if (!sh) return nullptr;
+        u8 cs = owner[0xCD0];
+        sh[0xCD0] = cs;
+        if (!cs) ((Flag114_t)(*(void***)sh)[0x114 / 4])(sh, nullptr, 0x80000000u, 0);
+        else *(DWORD*)(sh + 0xCC0) |= 0x80000000u;
+        ((AddLine_t)0x004A1900)(*(void**)0x018D0CD0, nullptr, 0x2A, sh);
+        *(DWORD*)(owner + 0x1120) |= 2;
+        return sh;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
 void Shell(Unit& s, const char* what, const float* at) {
     if (at) DLog("ak10 #%d: LP1 shell %s at (%.0f, %.0f, %.0f), player %.0f m away (not ported)", s.id, what, at[0], at[1], at[2], DistToPlayer(s.unit) / 100.f);
     else DLog("ak10 #%d: LP1 shell %s (not ported)", s.id, what);
+}
+std::atomic<long> g_attackSeq{0};   // bumped by each spawned attack volume (unit thread); OnFrame watches the player
+// an LP1 attack volume from `from` to `to` with LP1's data block `lp1Data`, as LP2's own shell
+void Attack(Unit& s, const char* what, DWORD lp1Data, const float* from, const float* to, int kind, int p7) {
+    const void* d = Lp2AttackData(lp1Data);
+    u8* sh = (g_shells && d) ? SpawnShellRaw(s.unit, from, to, d, kind, p7) : nullptr;
+    DLog("ak10 #%d: attack %s (LP1 data 0x%08lX, kind 0x%X) (%.0f, %.0f, %.0f) -> (%.0f, %.0f, %.0f), player %.0f m from the unit: %s %p",
+         s.id, what, lp1Data, kind, from[0], from[1], from[2], to[0], to[1], to[2], DistToPlayer(s.unit) / 100.f,
+         sh ? "LP2 shell 0x05A30000" : (g_shells ? "spawn FAILED" : "off (Ak10Shells=0)"), sh);
+    if (sh) g_attackSeq++;
+}
+void AttackAtJoint(Unit& s, const char* what, DWORD lp1Data, int joint, int kind) {
+    float p[3] = {};
+    JointPos(s.unit, joint, p);
+    Attack(s, what, lp1Data, p, p, kind, 0);
 }
 // stomp events: LP1 FUN_007740D0(pos, 40 frames, 200, pad 30000 / 10000) = camera shake + pad vibration at the joint
 void Stomp(Unit& s, int joint) {
     float p[3] = {};
     JointPos(s.unit, joint, p);
-    Shell(s, "stomp (0x00CA4188)", p);
+    Attack(s, "stomp", 0x00CA4188, p, p, 9, 0);
     Defer(3, 40, 0, "");
+}
+
+// LP1 SE requests (0x0067ECE0 / 0x0067BE40 with category << 24 | request): uAk10's own bank AK_1000 below 0x100,
+// the Akrid common bank AK_COMMON_00 from 0x100 (lp1_ak10.py converts both into lpc\voice). 2D, on the game thread.
+bool g_se = true;   // [LP1Test] Ak10Se
+void Se(Unit& s, DWORD id) {
+    if (!g_se) return;
+    int req = (int)(id & 0xFFFF);
+    Defer(4, req >= 0x100 ? req - 0x100 : req, req >= 0x100 ? 1 : 0, "");
+    if (g_log) DLog("ak10 #%d: SE 0x%08lX", s.id, id);
 }
 
 void PathSeg(Unit& s) {
@@ -366,7 +461,7 @@ void StepAct(Unit& s, float dt) {
         case 0:   // 0x00775BA0: motion 0x30 (stomp), each event bit 0: attack shell at joint 3 + shake
             if (s.step == 0) { Play(s, 0x30, b20, 0.f, 4); s.busy = true; s.step = 1; }
             else if (s.step == 1 && Finished(u)) { EndBusy(s); s.step = 2; }
-            if (s.evNew & 1) Stomp(s, 3);
+            if (s.evNew & 1) { Stomp(s, 3); Se(s, 0x4000069); }
             return;
         case 1:   // 0x00773B70: motion 0x31 once
             if (s.step == 0) { Play(s, 0x31, b20, 0.f, 4); s.busy = true; s.step = 1; }
@@ -376,7 +471,7 @@ void StepAct(Unit& s, float dt) {
             if (s.step == 0) { Play(s, 0x36, b20, 0.f, 4); s.busy = true; s.step = 1; }
             else if (s.step == 1 && Frame0(u) > g_d.K("act4_switch_frame", 59.f)) { Play(s, 0x37, b25, 0.f, 4); s.step = 2; }
             else if (s.step == 2 && Finished(u)) { EndBusy(s); s.step = 3; }
-            if (s.evNew & 1) Stomp(s, 0);
+            if (s.evNew & 1) { Stomp(s, 0); Se(s, 0x4000103); }
             return;
         case 0x13: case 0x14:   // 0x00776430: the head follows a path (LP1 aims shell 0x32 / mode 5 along it)
             switch (s.step) {
@@ -391,7 +486,7 @@ void StepAct(Unit& s, float dt) {
             case 1:
                 if (Finished(u)) {
                     Play(s, 0x39, b30, 0.f, 4);
-                    Shell(s, s.act == 0x13 ? "beam 0x32 mode 5 (path 0x00CA6970)" : "beam 0x32 mode 5 (path 0x00CA6A00)", s.aim);
+                    Shell(s, s.act == 0x13 ? "beam 0x32 mode 5 (path 0x00CA6970)" : "beam 0x32 mode 5 (path 0x00CA6A00)", s.aim); Se(s, 0x200004A);
                     s.step = s.path ? 2 : 5;
                 }
                 return;
@@ -420,18 +515,37 @@ void StepAct(Unit& s, float dt) {
             switch (s.step) {
             case 0: Play(s, 0, b20, 0.f, 0); s.busy = true; s.step = 1; s.timer = 0.f; return;
             case 1: s.timer += dt; if (s.timer >= b20) s.step = 2; return;   // LP1 waits for the blend (+0x348) to end
-            case 2: Shell(s, s.act == 0x15 ? "0x00CA4248 x2 + effects 0x4F/0x49 at (6508, 2570, -57503)" : "0x00CA4248 x2 + effects at (4071, 2546, -55435)", nullptr); s.step = 3; return;
+            case 2: {   // two short volumes (0x00CA4248, kind 0xB); the effects 0x4F / 0x49 (0x00776A10) are not ported
+                auto P = [&](DWORD x, DWORD y, DWORD z, float* o) { o[0] = g_d.P(x); o[1] = g_d.P(y); o[2] = g_d.P(z); };
+                float a[3], b[3];
+                if (s.act == 0x15) {
+                    P(0x00B7C50C, 0x00B7C508, 0x00B7C504, a); P(0x00B7C50C, 0x00B7C508, 0x00B7C4E0, b); Attack(s, "0x15 a", 0x00CA4248, a, b, 0xB, 0);
+                    P(0x00B7C4D4, 0x00B7C4DC, 0x00B7C4D8, a); P(0x00B7C4D4, 0x00B7C4DC, 0x00B7C4D0, b); Attack(s, "0x15 b", 0x00CA4248, a, b, 0xB, 0);
+                } else {
+                    P(0x00B7C4F8, 0x00B7C4F4, 0x00B7C500, a); P(0x00B7C4FC, 0x00B7C4F4, 0x00B7C500, b); Attack(s, "0x16 a", 0x00CA4248, a, b, 0xB, 0);
+                    P(0x00B7C4E8, 0x00B7C4E4, 0x00B7C4F0, a); P(0x00B7C4EC, 0x00B7C4E4, 0x00B7C4F0, b); Attack(s, "0x16 b", 0x00CA4248, a, b, 0xB, 1);
+                }
+                s.step = 3;
+                return;
+            }
             case 3: s.step = 4; return;
             case 4: s.timer = b15; s.step = 5; return;
             case 5: s.timer -= dt; if (s.timer <= 0.f) s.step = 6; return;
-            case 6: Shell(s, "0x00CA42C8 (the hit)", nullptr); EndBusy(s); s.step = 7; return;
+            case 6: {   // the walkway hit: one long volume (0x00CA42C8, kind 0xD) along the catwalk you climb
+                float a[3], b[3];
+                if (s.act == 0x15) { a[0] = b[0] = g_d.P(0x00B7C50C); a[1] = b[1] = g_d.P(0x00B7C508); a[2] = g_d.P(0x00B7C4B4); b[2] = g_d.P(0x00B7C4B0); }
+                else { a[0] = g_d.P(0x00B7C4BC); b[0] = g_d.P(0x00B7C4B8); a[1] = b[1] = g_d.P(0x00B7C4F4); a[2] = b[2] = g_d.P(0x00B7C500); }
+                Attack(s, s.act == 0x15 ? "0x15 walkway" : "0x16 walkway", 0x00CA42C8, a, b, 0xD, 0);
+                EndBusy(s); s.step = 7;
+                return;
+            }
             }
             return;
         case 0x17:   // 0x00778160: 0x38, then 0x39 aiming 2 m ahead (shell 0x32 mode 4) for 180 frames, then 0x3A
             switch (s.step) {
             case 0: Play(s, 0x38, b30, 0.f, 4); s.busy = true; s.step = 1; return;
             case 1:
-                if (Finished(u)) { Play(s, 0x39, b30, 0.f, 4); Shell(s, "beam 0x32 mode 4", nullptr); s.timer = g_d.K("act17_hold", 180.f); s.step = 2; }
+                if (Finished(u)) { Play(s, 0x39, b30, 0.f, 4); Shell(s, "beam 0x32 mode 4", nullptr); Se(s, 0x200004A); s.timer = g_d.K("act17_hold", 180.f); s.step = 2; }
                 return;
             case 2:
                 if (s.timer <= 0.f) { Play(s, 0x3A, b30, 0.f, 4); s.step = 3; return; }
@@ -445,7 +559,7 @@ void StepAct(Unit& s, float dt) {
             if (s.step == 0) { Play(s, 0x31, 0.f, g_d.K("act18_start", 39.f), 4); s.busy = true; s.timer = g_d.K("attack_delay", 8.f); s.step = 1; }
             else if (s.step == 1) {
                 s.timer -= dt;
-                if (s.timer <= 0.f) { float p[3] = {}; JointPos(u, 9, p); Shell(s, "lunge (0x00CA4288, joint 9)", p); Defer(3, 40, 0, ""); s.step = 2; }
+                if (s.timer <= 0.f) { AttackAtJoint(s, "lunge (joint 9)", 0x00CA4288, 9, 9); s.step = 2; }
             }
             if (s.step >= 1 && Finished(u)) { EndBusy(s); s.step = 3; }
             return;
@@ -644,6 +758,7 @@ void RunScript(Unit& s, float dt) {
     }
 }
 
+void Armour(Unit& s);
 void Step(Unit& s) {
     u8* u = s.unit;
     // position trace (Ak10Trace=1): every 15 steps
@@ -673,6 +788,11 @@ void Step(Unit& s) {
         if (!same) StartAct(s, s.reqMode, s.reqAct);
         s.req = false;
     }
+    // mesh group draw mask (uModel +0x158 / +0x15C, one bit per model group): uAk20's set-up (0x00A826E0) hides groups
+    // 7 / 8 / 10 (its own variants: +0x158 &= ~0x780, |= 0x200 for mUserWork_3 0); LP1's uAk10 draws every group
+    // (7 = the head's glowing core, 8 = body plates, 10 = a weak point)
+    Wr<DWORD>(u + 0x158, 0xFFFFFFFFu); Wr<DWORD>(u + 0x15C, 0xFFFFFFFFu);
+    Armour(s);
     unsigned ev = Events0Raw(u);
     s.evNew = ev & ~s.evPrev;
     s.evPrev = ev;
@@ -690,6 +810,56 @@ bool Ours(u8* self, Unit** out) {
     if (out) *out = s;
     return s != nullptr;
 }
+// LP1 uAk10 slot 146 (0x00774390, called by the damage code 0x00717380 with the hit shape number): hit shapes
+// 0x30..0x3B are its weak points (damage goes to the part 0..11, capped by the part's life), 0x3C / 0x3D take it too,
+// every other shape returns 0 = no damage (armour). LP2's damage asks uAkrid slot 178 (0x00A83C60, thiscall (hit),
+// RET 4) for the hit shape (index in the unit's hit list +0x10D0, 0x00F99140). We record it per hit and, in the
+// unit's step, give back life lost to armour-only hits. [LP1Test] Ak10Armour=1.
+using Slot178_t = int(__fastcall*)(u8* self, void* edx, void* hit);
+Slot178_t g_orig178;
+bool g_armour = true;
+float LifeGet(u8* u) {
+    __try { return ((float(__thiscall*)(u8*))0x009B6F80)(u); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1.f; }
+}
+bool LifeSet(u8* u, float life) {   // life is stored XOR-ed: +0x18D8 = bits ^ *(*(0x01852850) + 0x1F58) (0x009B6F80)
+    __try {
+        DWORD key = *(DWORD*)(*(u8**)0x01852850 + 0x1F58);
+        DWORD bits;
+        memcpy(&bits, &life, 4);
+        *(DWORD*)(u + 0x18D8) = bits ^ key;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+int __fastcall hk178(u8* self, void* edx, void* hit) {
+    int r = g_orig178(self, edx, hit);
+    if (g_active.load() && g_armour) {
+        AcquireSRWLockShared(&g_uLock);
+        Unit* s = Find(self);
+        if (s && r >= 0) {
+            if (r >= 0x30 && r <= 0x3D) InterlockedIncrement(&s->weakHits);
+            else InterlockedIncrement(&s->armourHits);
+        }
+        ReleaseSRWLockShared(&g_uLock);
+    }
+    return r;
+}
+void Armour(Unit& s) {
+    if (!g_armour) return;
+    float life = LifeGet(s.unit);
+    LONG weak = InterlockedExchange(&s.weakHits, 0), arm = InterlockedExchange(&s.armourHits, 0);
+    s.weakTotal += weak; s.armourTotal += arm;
+    if (life < 0.f) return;
+    if (s.lifePrev >= 0.f && life < s.lifePrev && !weak && life > -1e6f) {
+        s.absorbed += s.lifePrev - life;
+        LifeSet(s.unit, s.lifePrev);   // armour: LP1 gives this hit no damage
+        life = s.lifePrev;
+    }
+    // s223's scripts have no death for it (the event script deletes group 10; groups 100 / 110 outlive the stage) and
+    // LP1 caps weak-point damage by each part's life (parts break, then take nothing): never let it die here
+    if (life < 1.f && life > -1e6f) { LifeSet(s.unit, 1.f); life = 1.f; }
+    s.lifePrev = life;
+}
+
 bool SafeStep(Unit* s) {
     __try { Step(*s); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
@@ -735,13 +905,17 @@ bool PatchVtable() {
         DWORD v = 0;
         if (!Rd(&vt[e[0]], &v) || v != e[1]) { Log("lp1 ak10: uAk20 vtable slot %lu is %08lX, expected %08lX: not patching (another exe?)", e[0], v, e[1]); return false; }
     }
-    struct { int slot; void* fn; } p[] = {{8, (void*)hk8}, {13, (void*)hk13}, {26, (void*)hk26}, {53, (void*)hk53}, {92, (void*)hk92},
+    struct { int slot; void* fn; } p[] = {{178, (void*)hk178}, {8, (void*)hk8}, {13, (void*)hk13}, {26, (void*)hk26}, {53, (void*)hk53}, {92, (void*)hk92},
                                           {93, (void*)hk93}, {94, (void*)hk94}, {95, (void*)hk95}, {96, (void*)hk96}};
     DWORD old = 0;
-    if (!VirtualProtect(&vt[8], (96 - 8 + 1) * 4, PAGE_READWRITE, &old)) { Log("lp1 ak10: VirtualProtect failed (%lu)", GetLastError()); return false; }
-    for (auto& x : p) { g_orig[x.slot] = (Slot_t)vt[x.slot]; vt[x.slot] = (DWORD)x.fn; }
+    if (!VirtualProtect(&vt[8], (178 - 8 + 1) * 4, PAGE_READWRITE, &old)) { Log("lp1 ak10: VirtualProtect failed (%lu)", GetLastError()); return false; }
+    for (auto& x : p) {
+        if (x.slot == 178) g_orig178 = (Slot178_t)vt[x.slot];
+        else g_orig[x.slot] = (Slot_t)vt[x.slot];
+        vt[x.slot] = (DWORD)x.fn;
+    }
     DWORD o2;
-    VirtualProtect(&vt[8], (96 - 8 + 1) * 4, old, &o2);
+    VirtualProtect(&vt[8], (178 - 8 + 1) * 4, old, &o2);
     return true;
 }
 
@@ -831,6 +1005,7 @@ void OnLoad(const char* stage) {
                         : "ak10: off for " + g_stage + ": " + why);
 }
 
+void WatchPlayer();
 void OnFrame(const char*, double, float) {
     if (!g_active.load()) return;
     g_w11 = Lp1MissionWord(11);
@@ -844,6 +1019,7 @@ void OnFrame(const char*, double, float) {
     Scan();
     for (auto& l : g_pendingLog) AddLog(l);
     g_pendingLog.clear();
+    WatchPlayer();
     std::deque<Deferred> q;
     { std::lock_guard<std::mutex> l(g_qLock); q.swap(g_q); }
     for (auto& d : q) {
@@ -855,6 +1031,12 @@ void OnFrame(const char*, double, float) {
             AddLog(d.text + " -> " + std::to_string(d.a) + "/" + std::to_string(d.b));
             break;
         case 2: { bool ok = Lp1MusicBgm(d.a); AddLog(d.text + (ok ? " (started)" : " (not one of this stage's tracks / voices off)")); break; }
+        case 4: {
+            char b[64];
+            _snprintf_s(b, _TRUNCATE, "se %s %d", d.b ? "AK_COMMON_00" : "AK_1000", d.a);
+            Lp1AudioCue(b);
+            break;
+        }
         case 3: {
             float amp[3] = {10.f, 24.f, 10.f};   // the s223 quake's own shake size (event op 0x17 "10 24 10")
             Lp1ExtraShake(amp, (unsigned)d.a, 0.9f, 4);
@@ -862,6 +1044,47 @@ void OnFrame(const char*, double, float) {
             break;
         }
         }
+    }
+}
+
+using GetLife_t = float(__thiscall*)(u8*);   // 0x009B6F80 (life is stored XOR-ed)
+bool UnitLife(u8* u, float* life) {
+    __try { *life = ((GetLife_t)0x009B6F80)(u); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool PlayerState(float* life, int* mode, int* act) {
+    u8* me = (u8*)Lp1MissionPlayer();
+    if (!me) return false;
+    __try {
+        *life = ((GetLife_t)0x009B6F80)(me);
+        *mode = me[0x19]; *act = me[0x1A];
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+long g_seenSeq;
+double g_watchUntil;
+float g_watchLife;
+int g_watchMode = -1, g_watchAct = -1;
+void WatchPlayer() {
+    float life; int mode, act;
+    if (!PlayerState(&life, &mode, &act)) return;
+    double now = Now();
+    long seq = g_attackSeq.load();
+    if (seq != g_seenSeq) {
+        g_seenSeq = seq;
+        g_watchUntil = now + 3.0;
+        g_watchLife = life; g_watchMode = mode; g_watchAct = act;
+        char b[160];
+        _snprintf_s(b, _TRUNCATE, "ak10: attack volume up; you: life %.0f, act (%d, 0x%02X)", life, mode, act);
+        AddLog(b);
+        return;
+    }
+    if (now > g_watchUntil) return;
+    if (life != g_watchLife || mode != g_watchMode || act != g_watchAct) {
+        char b[200];
+        _snprintf_s(b, _TRUNCATE, "ak10: you after the attack: life %.0f -> %.0f, act (%d, 0x%02X) -> (%d, 0x%02X)", g_watchLife, life,
+                    g_watchMode, g_watchAct, mode, act);
+        AddLog(b);
+        g_watchLife = life; g_watchMode = mode; g_watchAct = act;
     }
 }
 
@@ -901,10 +1124,13 @@ void Lp1Ak10Install() {
     g_log = GetPrivateProfileIntW(L"LP1Test", L"Ak10Log", 1, ini.c_str()) != 0;
     g_pause = GetPrivateProfileIntW(L"LP1Test", L"Ak10Pause", 1, ini.c_str()) != 0;
     g_trace = GetPrivateProfileIntW(L"LP1Test", L"Ak10Trace", 0, ini.c_str()) != 0;
+    g_shells = GetPrivateProfileIntW(L"LP1Test", L"Ak10Shells", 1, ini.c_str()) != 0;
+    g_armour = GetPrivateProfileIntW(L"LP1Test", L"Ak10Armour", 1, ini.c_str()) != 0;
+    g_se = GetPrivateProfileIntW(L"LP1Test", L"Ak10Se", 1, ini.c_str()) != 0;
     Lp1MissionAddHook(&kHook);
     if (!g_on) { Log("lp1 ak10: off ([LP1Test] Ak10=0): s223 uses the timed 13/13 stand-in"); return; }
     g_patched = PatchVtable();
-    Log("lp1 ak10: on (host uAk20 vtable %s; log %d, brain pause %d)", g_patched ? "patched: slots 8 13 26 53 92-96" : "NOT patched", g_log, g_pause);
+    Log("lp1 ak10: on (host uAk20 vtable %s; log %d, brain pause %d)", g_patched ? "patched: slots 8 13 26 53 92-96 178" : "NOT patched", g_log, g_pause);
 }
 
 namespace door {
@@ -945,6 +1171,9 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
         if (s.unit) { Rd(s.unit + 0x2A4, &mot); Rd(s.unit + 0x2B8, &fr); Rd(s.unit + 0x2A8, &st); }
         _snprintf_s(b, _TRUNCATE, "0x%02X frame %.1f state %u", mot, fr, st); e["motion"] = b;
         e["think_paused"] = s.think != nullptr;
+        float life = 0.f; int pm = 0, pa = 0;
+        if (s.unit && UnitLife(s.unit, &life)) e["life"] = life;
+        e["hits_weak"] = (double)s.weakTotal; e["hits_armour"] = (double)s.armourTotal; e["armour_absorbed"] = s.absorbed;
         us.push(e);
     }
     ReleaseSRWLockShared(&g_uLock);

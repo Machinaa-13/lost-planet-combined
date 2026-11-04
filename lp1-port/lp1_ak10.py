@@ -42,7 +42,7 @@ B = chr(92)
 
 HOSTS = {  # LP2 host class -> its think, model / motion paths (cResMan loads them by these names)
     "uAk20": dict(think="cThinkEmAk20", cls_id=0x03200000, model=B.join(("model", "ak", "ak20", "ak20")),
-                  motion=B.join(("motion", "ak", "ak20", "ak20"))),
+                  motion=B.join(("motion", "ak", "ak20", "ak20")), collision=B.join(("collision", "ak", "ak20", "ak20"))),
 }
 
 # ---------------------------------------------------------------- LP1 cThinkEmAk10 data (LostPlanetDX10.exe)
@@ -60,6 +60,7 @@ TABLES = {  # ctor 0x006E7940, s223: name -> (address, floats per entry, count, 
 CMD_POS = {  # cThinkEmAk10 commands 0xA / 0xB / 0xC (0x006E8260 / 82D0 / 8340): unit x [z] and rotation (0,0,0,1)
     "A": [0x00B67A7C, None], "B": [0x00B67A7C, 0x00B67A80], "C": [0x00B67A88, 0x00B67A84],
 }
+SHELL_DATA = (0x00CA4188, 0x00CA4288, 0x00CA4248, 0x00CA42C8)   # stomp, lunge, fixed-point lines (0x15 / 0x16) x2
 CONSTS = {  # floats the acts use (uAk10 code), by address
     "blend20": 0x00C5CF24, "blend30": 0x00C5D064, "blend15": 0x00C5D158, "blend25": 0x00B5C6BC, "blend_turn": 0x00C5CF14,
     "attack_delay": 0x00C5CED0, "act17_hold": 0x00C5CED4, "act4_switch_frame": 0x00B75F88, "act18_free_frame": 0x00B74F1C,
@@ -121,8 +122,12 @@ def brain_data(pe):
         tables[k] = dict(addr=EV.h(a), what=what,
                          rows=[[round(f32(pe, a + 4 * (n * i + j)), 3) for j in range(n)] for i in range(cnt)])
     cmdpos = {k: [round(f32(pe, x), 3) if x else None for x in v] for k, v in CMD_POS.items()}
+    # LP1 attack data blocks the acts hand to the shell ctor 0x00915BA0 (0x40 bytes each; the DLL widens them to LP2's
+    # layout) and the fixed s223 points of acts 0x15 / 0x16 (0x00780550)
+    shells = {"%08X" % a: pe.raw(a, 0x40).hex() for a in SHELL_DATA}
+    points = {"%08X" % a: round(f32(pe, a), 3) for a in range(0x00B7C4B0, 0x00B7C510, 4)}
     consts = {k: round(f32(pe, a), 4) for k, a in CONSTS.items()}
-    return dict(records=recs, tables=tables, cmd_pos=cmdpos, consts=consts)
+    return dict(records=recs, tables=tables, cmd_pos=cmdpos, consts=consts, shell_data=shells, points=points)
 
 
 def make_records(template, host):
@@ -193,6 +198,56 @@ def build_arc(base_arc, host):
     return data, n
 
 
+# ---------------------------------------------------------------- collision: LP1 HIT / OBJA v0x20060531 -> LP2 v0x20080625
+# Rule read off Capcom's own LP1 -> LP2 conversion of ak09 (LP1 m00_s220.arc collision\ak\ak09 vs LP2 uAk09.arc):
+#  HIT  entry 13 words -> 21: w0 (kind byte; the rest is fill), w1 bytes (k, j0, j1, 0) -> (k, 0, j0, j1),
+#       w2..w4 as is + 2 zero words, radius (LP1 w5 -> w7), the two points (LP1 w6..w11 -> w8..w13), 6 zero words,
+#       -1 (LP1 w12 -> w20); after the entries one byte 0 + 3 fill bytes (LP1 4 bytes).
+#  OBJA entry 14 words -> 22: w0 bytes (k, j0, j1, 0) -> (k, 0, j0, j1), w1 / w2 as is, 2 zero words, LP1 w3 -> w5,
+#       radius LP1 w4 -> w6, the points LP1 w5..w10 -> w7..w12, 6 zero words, LP1 w11..w13 -> w19..w21.
+HIT_V1, HIT_V2 = 0x20060531, 0x20080625
+
+
+def _swap_joint_bytes(w):
+    b = w.to_bytes(4, "little")
+    return int.from_bytes(bytes((b[0], 0, b[1], b[2])), "little")
+
+
+def convert_hit(d):
+    magic, ver, n = struct.unpack_from("<4sII", d, 0)
+    assert magic == b"HIT " and ver == HIT_V1 and len(d) == 12 + 52 * n + 4, (magic, hex(ver), n, len(d))
+    out = bytearray(struct.pack("<4sII", b"HIT ", HIT_V2, n))
+    for i in range(n):
+        w = list(struct.unpack_from("<13I", d, 12 + 52 * i))
+        o = [w[0] & 0xFF, _swap_joint_bytes(w[1])] + w[2:5] + [0, 0] + [w[5]] + w[6:12] + [0] * 6 + [w[12]]
+        out += struct.pack("<21I", *o)
+    out += b"\0\0\0\0"
+    return bytes(out)
+
+
+def convert_obja(d):
+    magic, ver, n = struct.unpack_from("<4sII", d, 0)
+    assert magic == b"OBJA" and ver == HIT_V1 and len(d) == 12 + 56 * n, (magic, hex(ver), n, len(d))
+    out = bytearray(struct.pack("<4sII", b"OBJA", HIT_V2, n))
+    for i in range(n):
+        w = list(struct.unpack_from("<14I", d, 12 + 56 * i))
+        o = [_swap_joint_bytes(w[0]), w[1], w[2], 0, 0, w[3], w[4]] + w[5:11] + [0] * 6 + w[11:14]
+        out += struct.pack("<22I", *o)
+    return bytes(out)
+
+
+def lp1_collision():
+    a = mtlib.Arc(os.path.join(lp1_osf.SRC1, "m00_s220.arc"))
+    name = B.join(("collision", "ak", "ak10", "ak10"))
+    hit = oba = None
+    for e in a.entries:
+        if e.name == name and e.data[:4] == b"HIT ":
+            hit = e.data
+        elif e.name == name and e.data[:4] == b"OBJA":
+            oba = e.data
+    return hit, oba
+
+
 def redirect_table(objset_rel, arc_rel, host, tex):
     hp = HOSTS[host]
     lines = ["# LP1 uAk10 (Ak10, lp1_ak10.py): loaded IN FRONT of the s223 tables only with [LP1Test] Ak10=1",
@@ -203,6 +258,8 @@ def redirect_table(objset_rel, arc_rel, host, tex):
              "rModel\t%s\tlpc\\ak10\\ak10" % hp["model"],
              "rMotionList\t%s\tlpc\\ak10\\ak10" % hp["motion"]]
     lines += ["rTexture\t%s\t%s" % (t, t) for t in tex]
+    # Ak10 2026-11-03: LP1's own hit shapes (68) and push boxes (9), converted (convert_hit / convert_obja)
+    lines += ["rHit\t%s\tlpc\\ak10\\ak10" % hp["collision"], "rObjAdj\t%s\tlpc\\ak10\\ak10" % hp["collision"]]
     return ("\n".join(lines) + "\n").encode()
 
 
@@ -224,12 +281,27 @@ def main():
     if not os.path.exists(os.path.join(a.out, "ak10", "ak10.mod")):
         raise SystemExit("run lp1_ak10_model.py build first (lpc\\ak10\\ak10.mod missing)")
     tex = json.load(open(model_json))["textures"] if os.path.exists(model_json) else []
+    res = {}
     brain = brain_data(pe)
     brain.update(generated_by="work\\lp1-port\\lp1_ak10.py (Ak10, 2026-11-03)", source="LostPlanetDX10.exe + m00_s220.arc (LP1, read only)",
                  host=a.host, host_class_id="0x%08X" % HOSTS[a.host]["cls_id"], scripts=scripts,
                  note="LP1 addresses. Script ACT/ACTW arg = act << 8 | mode (LP1 0x00702340: unit +0xB96 mode, +0xB97 act).")
+    # Ak10 2026-11-03: uAk10's SE banks (LP1 AK_1000 = its own, AK_COMMON_00 = requests >= 0x100) as 2D LP2 banks under
+    # lpcoice (Chime's converter, lp1_voice.build_se_bank; the DLL plays them through Lp1AudioCue("se <bank> <req>"))
+    if not a.dry:
+        import lp1_voice as V
+        man = {"banks": {}}
+        for arc, path, name in (("m00_s220", B.join(("AK", "AK_1000", "AK_1000")), "AK_1000"),
+                                ("core", B.join(("AK_COMMON", "AK_COMMON_00", "AK_COMMON_00")), "AK_COMMON_00")):
+            if os.path.exists(os.path.join(V.OUT, name + ".srq")) and os.path.exists(os.path.join(V.OUT, name + ".spc")):
+                res["se " + name] = "same (delete the bank files to rebuild)"
+                continue
+            V.build_se_bank(arc, path, name, man)
+            res["se " + name] = man["banks"].get(name, {}).get("requests", "MISSING %s" % man.get("missing"))
+    hit, oba = lp1_collision()
+    res["ak10.hit"] = backup_write(os.path.join(a.out, "ak10", "ak10.hit"), convert_hit(hit), a.dry)
+    res["ak10.oba"] = backup_write(os.path.join(a.out, "ak10", "ak10.oba"), convert_obja(oba), a.dry)
     sd = os.path.join(a.out, STAGE, "ak10")
-    res = {}
     res["json"] = backup_write(os.path.join(sd, "ak10_s223.json"), json.dumps(brain, indent=1).encode(), a.dry)
     variants = [("", os.path.join(a.out, STAGE, "squad", "ObjSet_squad.osf"), os.path.join(a.out, STAGE, "squad", "lp1_units_squad.arc")),
                 ("_nosquad", os.path.join(a.out, STAGE, "ObjSet_lp1.osf"), os.path.join(a.out, STAGE, "lp1_units.arc"))]
