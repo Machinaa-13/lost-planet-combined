@@ -737,6 +737,9 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
         }
     }
     if (g_loaded) EachHook(g_st.name, [&](const Lp1StageHook* h) { if (h->onUnload) h->onUnload(g_st.name.c_str()); });
+    // lead 2026-11-03 (Sweep found it): a checkpoint teleport queued in the old stage (respawn, reload) must not fire in
+    // the new one at the old stage's coordinates; the jump / restart branch below re-arms it for this stage
+    if (stage != g_stageName) { g_teleportAt = 0; g_settleAt = 0; }
     g_stageName = stage;
     g_loadExits = exits;
     g_loaded = false;
