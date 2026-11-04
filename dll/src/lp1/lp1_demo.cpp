@@ -116,6 +116,25 @@ void CopyStr(char* out, size_t n, const char* s) {
     for (size_t i = 0; out[i]; i++) if (out[i] < 0x20 || out[i] > 0x7E) { out[0] = 0; break; }   // not a path
 }
 float SchedFrame(BYTE* u) { float f = -1.f; if (u) Rd(u + 0x28, &f); return f; }
+// Is this unit still on one of sPlanetUnit's move lines (line < 0: any)? An area reload (warp, restart, quit)
+// frees every unit of the old area: a pointer we kept (the scheduler, the area's own camera) is then stale even if
+// its memory still reads like a unit. Only units found here are touched.
+bool OnLine(BYTE* unit, int line) {
+    BYTE* pu = nullptr;
+    if (!unit || !Rd(kPlanetUnit, &pu) || !pu) return false;
+    for (int l = line < 0 ? 0 : line; l <= (line < 0 ? 63 : line); l++) {
+        BYTE* u = nullptr;
+        Rd(pu + 0x20 + 0x18 * l + 0xC, &u);
+        for (int guard = 0; u && guard < 8192; guard++) {
+            if (u == unit) return true;
+            BYTE* nx = nullptr;
+            if (!Rd(u + 0xC, &nx)) break;
+            u = nx;
+        }
+    }
+    return false;
+}
+bool InGameScene() { const char* s = CurrentScene(); return s && !strcmp(s, "aArea_1_08"); }
 
 bool Focused() {
     HWND w = GetForegroundWindow();
@@ -216,11 +235,15 @@ struct Hidden { BYTE* unit; uint32_t bits; };
 std::mutex g_m;                  // state shared with the Present thread (draw) and the door
 bool g_on = true, g_skipOn = true;
 int g_aspect = 0;
-std::vector<int> g_hideLines = {13, 15, 23, 34, 38, 39};
+std::vector<int> g_hideLines = {12, 13, 15, 23, 34, 38, 39};
 const std::vector<int> kSceneryLines = {35, 44, 48};   // uScr scenery, effects, weather (the stage's own look)
 std::vector<std::string> g_queue;   // demos that follow the playing one (LP1's flow: d22x06 -> d22x00, d22x02 -> d70000)
 bool g_chain = false;               // the next demo starts from black with the world still hidden
 bool g_intro = true;                // [LP1Test] DemoIntro: Mission 0's opening demos on a fresh s223 load
+std::vector<BYTE*> g_pending;      // references of a dropped demo, released a second later (Step)
+double g_pendingAt = 0;
+int g_debug = 0;                    // [LP1Test] DemoDebug (tests): 1 no stream stop / 4 no scheduler end, on a drop
+bool g_stale = false;               // seen outside the game scene (title, menus) while not idle: drop at the next step
 std::vector<int> g_hiddenLines;
 St g_st = St::Idle;
 Demo g_demo;
@@ -353,17 +376,65 @@ void EndScheduler(const char* why) {
     BYTE** vc = ViewportCamera();
     BYTE* now = nullptr;
     if (vc) Rd(vc, &now);
-    if (vc && g_savedCam) Wr(vc, g_savedCam);      // camera back before the event camera dies with the scheduler
+    bool schedLive = OnLine(g_sched, kSchedLine);
+    // camera back before the event camera dies with the scheduler, but only the area's own (still live) camera and
+    // only over the demo's: after an area reload the saved one is freed and the new area has set its own (Ak10's
+    // crashes 2026-11-03: sCamera::vfunc_06 called a freed camera)
+    bool restore = vc && g_savedCam && now != g_savedCam && schedLive && OnLine(g_savedCam, -1);
+    if (restore) Wr(vc, g_savedCam);
+    else if (now != g_savedCam) Note("camera left as it is (%p): saved %p %s, scheduler %s", now, g_savedCam,
+                                     g_savedCam && OnLine(g_savedCam, -1) ? "live" : "gone", schedLive ? "live" : "gone");
     if (g_strq && g_skipped) SafeStream(g_strq, g_demo.stop);
-    SafeKill(g_sched);
+    if (schedLive) SafeKill(g_sched);
     Note("%s %s at frame %.0f / %d (%.1f s); camera %p -> %p", g_demo.name.c_str(), why, g_frame, g_demo.frames,
          NowS() - g_t0, now, g_savedCam);
     g_sched = nullptr;
 }
 
+// The area went away under the demo (warp, restart, death reload, quit to title): forget the scheduler, the saved
+// camera and the hidden units without touching them (they belong to the old area), stop the soundtrack, give the
+// HUD back. g_m held.
+void Drop(const char* why) {
+    if (g_st == St::Idle && g_queue.empty()) return;
+    Note("%s: %s dropped (%s)", g_demo.name.c_str(), StName(g_st), why);
+    if (g_strq && !(g_debug & 1)) SafeStream(g_strq, g_demo.stop);
+    // A checkpoint restart unloads the stage BEFORE LP2 tears the area down (the mission runtime reloads at once):
+    // then the scheduler, the area's camera and our frozen units are all still there and are given back as at a
+    // normal end. When the area is already gone (warp: the runtime sees the new stage after the old area went),
+    // everything is only forgotten. EndScheduler / ShowWorld touch nothing that isn't on a move line.
+    bool areaLive = g_savedCam && OnLine(g_savedCam, -1);   // the area's own camera = the area is still there
+    if (g_sched && !(g_debug & 4)) EndScheduler("stopped");
+    if (areaLive) ShowWorld();
+    else if (!g_hidden.empty()) Note("%zu hidden units forgotten (their area is gone)", g_hidden.size());
+    g_sched = nullptr;
+    g_savedCam = nullptr;
+    g_hidden.clear();
+    g_hiddenLines.clear();
+    g_queue.clear();
+    g_chain = false;
+    g_shotCam.hideHud = g_savedHud;
+    // our references go a second later, after the old area's units are gone (released in the same frame as the
+    // restart's area switch, the switch hung or LP2 crashed in sResource release: 2026-11-03, DemoDebug 2 test)
+    for (BYTE* r : g_res) g_pending.push_back(r);
+    if (g_strq) g_pending.push_back(g_strq);
+    g_res.clear();
+    g_strq = nullptr;
+    g_pendingAt = NowS();
+    g_black = 0;
+    g_subIdx = -1;
+    SetState(St::Idle);
+}
+
 // ---------------------------------------------------------------- the frame (game thread, mission frame)
 void Step(float dt) {
     std::lock_guard<std::mutex> l(g_m);
+    if (!g_pending.empty() && !g_sched && NowS() - g_pendingAt > 1.0) {
+        Note("%zu references of the dropped demo released", g_pending.size());
+        for (BYTE* r : g_pending) SafeRelease(r);
+        g_pending.clear();
+    }
+    if (g_stale) { g_stale = false; Drop("left the game scene"); return; }
+    if (g_sched && g_st == St::Playing && !OnLine(g_sched, kSchedLine)) { Drop("scheduler unit gone: area reloaded"); return; }
     double t = NowS() - g_stT;
     switch (g_st) {
     case St::Idle:
@@ -400,7 +471,7 @@ void Step(float dt) {
     case St::Playing: {
         // the timeline starts black (its own fade filter): ours goes away under it
         g_black = (float)std::fmax(0.0, 1.0 - t / 0.25);
-        if (!UnitAlive(g_sched)) { Note("scheduler unit gone"); g_frame = (float)g_demo.frames; EndScheduler("gone"); SetState(St::Ending); return; }
+        if (!UnitAlive(g_sched)) { Note("scheduler unit dying"); g_frame = (float)g_demo.frames; EndScheduler("gone"); SetState(St::Ending); return; }
         g_frame = SchedFrame(g_sched);
         bool skip = g_skipOn && SkipPressed();
         if (skip && !g_skipHeld && t > 0.5) { g_skipped = true; EndScheduler("skipped"); SetState(St::Ending); g_skipHeld = skip; return; }
@@ -443,13 +514,23 @@ void Step(float dt) {
     }
 }
 
-void OnFrame(const char*, double, float dt) { Step(dt); }
 bool PlayLocked(const std::string& n, const char* who);
 void OnLoad(const char* stage) {
     // Mission 0's opening (LP1 flow: d22x06 -> d22x00 -> Mission00): on a fresh s223 (none of its mission flags set,
     // i.e. not a checkpoint restart)
+    {
+        std::lock_guard<std::mutex> l(g_m);
+        if (g_st != St::Idle || g_stale) { g_stale = false; Drop("a stage loaded"); }
+    }
     if (!g_on || !g_intro || !stage || _stricmp(stage, "s223")) return;
     if (Lp1MissionWord(13) || Lp1MissionWord(14)) return;
+    {   // a checkpoint restart (also one at the stage start, all flags 0) doesn't replay the opening: only a mission
+        // start, where the runtime's checkpoint is the stage start (a restart's says "arrival from restart ...")
+        Json st = Lp1MissionJson("status");
+        const Json* cp = st.get("checkpoint");
+        std::string from = cp ? cp->str("from") : std::string();
+        if (from != "stage start") { Log("lp1 demo: s223 loaded from checkpoint '%s': no opening demos", from.c_str()); return; }
+    }
     std::lock_guard<std::mutex> l(g_m);
     if (g_st != St::Idle) return;
     std::vector<std::string> list;
@@ -462,18 +543,11 @@ void OnLoad(const char* stage) {
 void OnUnload(const char* stage) {
     std::lock_guard<std::mutex> l(g_m);
     if (g_st == St::Idle) return;
-    Note("stage %s unloads during %s: demo stopped", stage ? stage : "?", g_demo.name.c_str());
-    if (g_sched) EndScheduler("stopped (unload)");
-    g_queue.clear();
-    g_chain = false;
-    g_hidden.clear();                     // the units go with the stage
-    g_shotCam.hideHud = g_savedHud;
-    ReleaseAll();
-    g_black = 0;
-    SetState(St::Idle);
+    // the old area is already gone when the mission runtime sees the new stage: drop, don't restore or kill
+    Drop((std::string("stage ") + (stage ? stage : "?") + " unloaded").c_str());
 }
 
-const Lp1StageHook kHook = {"LP1 cut-scenes (Cine)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
+const Lp1StageHook kHook = {"LP1 cut-scenes (Cine)", nullptr, OnLoad, nullptr, nullptr, OnUnload};   // frames: Lp1DemoFrame
 
 int IniInt(const wchar_t* sec, const wchar_t* key, int def) {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
@@ -488,6 +562,7 @@ void Lp1DemoInstall() {
     g_aspect = IniInt(L"LP1Test", L"DemoAspect", 0);
     g_skipOn = IniInt(L"LP1Test", L"DemoSkip", 1) != 0;
     g_intro = IniInt(L"LP1Test", L"DemoIntro", 1) != 0;
+    g_debug = IniInt(L"LP1Test", L"DemoDebug", 0);
     wchar_t buf[256];
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     GetPrivateProfileStringW(L"LP1Test", L"DemoHideLines", L"", buf, 256, ini.c_str());
@@ -503,6 +578,8 @@ void Lp1DemoInstall() {
     Log("lp1 demo: installed (Demos=%d, DemoAspect=%d, DemoSkip=%d, %zu hide lines)", g_on, g_aspect, g_skipOn, g_hideLines.size());
 }
 
+void Lp1DemoFrame(float dt) { Step(dt); }   // mission.cpp Lp1MissionFrame, every frame of a loaded LP1 stage
+
 bool Lp1DemoHas(const char* name) {
     std::string n = BaseName(name);
     return !n.empty() && NativeFile("lpc\\demo\\" + n + "\\demo.json");
@@ -510,6 +587,7 @@ bool Lp1DemoHas(const char* name) {
 
 bool Lp1DemoPlay(const char* name, const char* who) {
     std::lock_guard<std::mutex> l(g_m);
+    if (g_stale) { g_stale = false; Drop("new demo after leaving the game scene"); }
     return PlayLocked(BaseName(name), who);
 }
 
@@ -553,18 +631,22 @@ bool Lp1DemoPlayList(const char* names, const char* who) {
 }
 
 bool Lp1DemoMissionEnd(int mission, const char* who) {
-    // LP1's flow after a mission's last stage: Mission00 -> d22x02 -> d70000 -> InterMission01 -> Mission01
+    // LP1's flow after a mission's last stage (campaign table 0x00B57D58): Mission00 -> d22x02 -> d70000 ->
+    // InterMission01 -> Mission01 -> d11x00 -> InterMission02 (nothing plays at Mission01's start but InterMission01)
     if (mission == 0) return Lp1DemoPlayList("d22x02;d70000", who);
+    if (mission == 1) return Lp1DemoPlayList("d11x00", who);        // Mission01 -> d11x00 -> InterMission02
     return false;
 }
 
 bool Lp1DemoBusy() {
     std::lock_guard<std::mutex> l(g_m);
+    if (g_stale || !InGameScene()) return false;
     return g_st != St::Idle || !g_queue.empty();
 }
 
 bool Lp1DemoPlaying() {
     std::lock_guard<std::mutex> l(g_m);
+    if (g_stale || !InGameScene()) return false;
     return g_st == St::FadeOut || g_st == St::Playing;
 }
 
@@ -579,7 +661,13 @@ void Lp1DemoSkip(const char* who) {
 
 bool Lp1DemoOverlayWanted() {
     std::lock_guard<std::mutex> l(g_m);
-    return g_st != St::Idle;
+    if (g_st != St::Idle && !InGameScene()) {
+        // quit to title / a menu scene during a demo: no black, no hidden HUD (Flash menus) out there; the game
+        // thread drops the rest when it next runs a stage step (Step / OnLoad)
+        if (!g_stale) { g_stale = true; g_shotCam.hideHud = g_savedHud; Log("lp1 demo: %s: scene %s during the demo", g_demo.name.c_str(), CurrentScene()); }
+        return false;
+    }
+    return g_st != St::Idle && !g_stale;
 }
 
 void Lp1DemoDraw() {

@@ -951,6 +951,8 @@ void Lp1MissionFrame() {
             }
         }
     }
+    Lp1DemoFrame(dt);   // Cine 2026-11-03: cut-scenes step every stage frame (also dead / jumping / panel up: a death
+                        // during a demo waited for a demo that waited for the hooks)
     if (g_dead || g_jump.active || g_panel) return;
     if (now - g_loadedAt < 0.5) return;
 

@@ -48,7 +48,8 @@ STOP = os.path.join(mtlib.WORK, "STOP")
 SDL_HASH = 0xE51C20F4
 # Mission 0 in LP1's campaign flow (work\structure\lp1\mission_tables.csv): d22x06 -> d22x00 -> Mission00 (s223,
 # puppet demo 9 = d22x01) -> d22x02 -> d70000 -> InterMission01 -> Mission01
-MISSION0 = ["d22x06", "d22x00", "d22x01", "d22x02", "d70000"]
+# Mission 1 (Cine 2026-11-03): Mission01 -> d11x00 -> InterMission02 (no demo at its start but InterMission01)
+MISSION0 = ["d22x06", "d22x00", "d22x01", "d22x02", "d70000", "d11x00"]
 FPS = 30.0
 
 # LP1 classes we keep and what LP2 calls them (fields keep their names: LP2's cUnit has LP1's as aliases)
@@ -682,7 +683,8 @@ def build(name, models_done):
     js = dict(name=name, frames=s.frames, seconds=round(s.frames / FPS, 2), sdl=rel + name, preload=plist, subtitles=subs, audio=audio,
               cuts=[dict(frame=f, cut=c) for c, f in zip(cuts or [], cfr or [])], line=8,
               objects=report["objects"], dropped=report["dropped"], source=report["source"],
-              hide_scenery=bool(report["scenery"]), scenery=report["scenery"])
+              hide_scenery=bool(report["scenery"]) or any("model scr" in x for x in report["dropped"]),
+              scenery=report["scenery"])   # own scenery, converted or not (d11x00 / d70000: s700): the stage's goes
     files[os.path.join(out_dir, "demo.json")] = json.dumps(js, indent=1).encode("utf-8")
     for p, d in files.items():
         write(p, d)
