@@ -568,6 +568,11 @@ LP1_LOD_MODELS = {"scr\\stage1\\s111\\s111_s", "scr\\stage1\\s113\\s113"}
 # --point-lights forces the bake anyway.
 NO_POINT_LIGHT_STAGES = {"s223"}
 
+# Lumen2 2026-11-03: stages whose LP1 _OM occlusion is baked into the lightmaps by default (--om). s104: real LP1 at 8
+# matched views is far darker inside (open hall grating, garage) than our unoccluded bake; with the _OM the interiors
+# match and the outdoor views match after the measured grade (env_mod LP1_LOOK_TUNE). --no-om turns it off.
+OM_STAGES = {"s104"}
+
 
 def sdl_selftest(d):
     s = Sdl(d)
@@ -936,11 +941,14 @@ def main():
     ap.add_argument("--both-lods", action="store_true",
                     help="draw LP1's near and far LOD meshes together for every model (before 2026-11-03), "
                          "ignoring LP1_LOD_MODELS")
+    ap.add_argument("--no-om", action="store_true", help="don't bake _OM for OM_STAGES (Lumen2 2026-11-03)")
     ap.add_argument("--point-lights", action="store_true",
                     help="bake LP1's scenery point lights even for NO_POINT_LIGHT_STAGES (Lumen2 2026-11-03)")
     a = ap.parse_args()
     if a.stage in NO_POINT_LIGHT_STAGES and not a.point_lights:   # Lumen2 2026-11-03
         a.no_point_lights = True
+    if a.stage in OM_STAGES and not a.no_om:   # Lumen2 2026-11-03
+        a.om = True
 
     arc1 = mtlib.Arc(os.path.join(SRC1, a.stage + ".arc"))
     scr2 = mtlib.Arc(os.path.join(SRC2, "nativePC", "arcLp2Xml", "autoArc", a.area + "_scr.arc"))

@@ -170,6 +170,36 @@ static void *__fastcall hkGetView(void *self, void *edx, void *out)
 
 // ------------------------------------------------------------------ commands
 static unsigned ParseHex(const char *s) { return (unsigned)strtoul(s, 0, 0); }
+// game calls run on LP1's main thread (inside its PeekMessageA), never from Present
+static volatile int g_callKind;   // 1 flow advance, 2 area jump
+static int g_callA, g_callB;
+static float g_jump[4];
+static BYTE g_jumpInfo[0x100];
+typedef BOOL(WINAPI *PeekMessageA_t)(LPMSG, HWND, UINT, UINT, UINT);
+static PeekMessageA_t oPeekMessageA;
+static BOOL WINAPI hkPeekMessageA(LPMSG m, HWND h, UINT a, UINT b, UINT r)
+{
+    int k = g_callKind;
+    if (k) {
+        g_callKind = 0;
+        if (k == 1) {   // campaign flow advance 0x0065EB50, thiscall on [0x00CD2E8C] (n, 1): what uOm8318 does to end Mission 0
+            void *self = *(void **)0x00CD2E8C;
+            typedef int(__thiscall *Flow_t)(void *, int, int);
+            if (self) { ((Flow_t)0x0065EB50)(self, g_callA, g_callB); Log("flow advance (%d, %d) done", g_callA, g_callB); }
+        } else if (k == 2) {   // AreaHit area jump 0x00654CE0 (stdcall, zone info: +0x84 stage, +0x88 set, +0x90 pos, +0xA0 angle)
+            memset(g_jumpInfo, 0, sizeof g_jumpInfo);
+            *(int *)(g_jumpInfo + 0x84) = g_callA;
+            g_jumpInfo[0x88] = 1;
+            memcpy(g_jumpInfo + 0x90, g_jump, 12);
+            *(float *)(g_jumpInfo + 0xA4) = g_jump[3];
+            typedef void(__stdcall *Jump_t)(void *);
+            ((Jump_t)0x00654CE0)(g_jumpInfo);
+            Log("area jump to %03X requested", g_callA);
+        }
+    }
+    return oPeekMessageA(m, h, a, b, r);
+}
+
 static void Command(char *line)
 {
     char *c = strtok(line, " \t\r\n");
@@ -218,6 +248,14 @@ static void Command(char *line)
         Log("read frame %u stage %03X mission %X row %u cam %p", g_frame, (sw >> 8) & 0xFFF, (sw >> 20) & 0xF, (sw >> 24) & 0x3F, g_lastCam);
         if (g_lastCam) { float *f = (float *)g_lastCam;
             Log("  camera pos (%.1f %.1f %.1f) target (%.1f %.1f %.1f) fov %.2f near %.1f far %.0f", f[12], f[13], f[14], f[20], f[21], f[22], f[9], f[7], f[6]); }
+    } else if (!strcmp(c, "flowadv")) {   // flowadv <n> <m>: campaign flow advance (1 1 = end the mission)
+        char *a = strtok(0, " \t\r\n"), *b = strtok(0, " \t\r\n");
+        g_callA = a ? atoi(a) : 1; g_callB = b ? atoi(b) : 1; g_callKind = 1;
+    } else if (!strcmp(c, "jump")) {      // jump <stage hex> x y z yawDeg: area jump inside the mission
+        char *a = strtok(0, " \t\r\n");
+        g_callA = a ? (int)strtoul(a, 0, 16) : 0;
+        for (int i = 0; i < 4; i++) { char *t = strtok(0, " \t\r\n"); g_jump[i] = t ? (float)atof(t) : 0; }
+        g_callKind = 2;
     } else if (!strcmp(c, "wait")) {
         char *a = strtok(0, " \t\r\n"); g_waitFrames = a ? atoi(a) : 30;
     } else Log("unknown command %s", c);
@@ -456,6 +494,7 @@ static void Install()
     AddVectoredExceptionHandler(1, Veh);
     MH_Initialize();
     HookSafety();
+    MH_CreateHookApi(L"user32", "PeekMessageA", (void *)hkPeekMessageA, (void **)&oPeekMessageA);
     MH_CreateHookApi(L"user32", "MessageBoxA", (void *)hkMessageBoxA, (void **)&oMessageBoxA);
     MH_CreateHookApi(L"kernel32", "LoadLibraryA", (void *)hkLoadLibraryA, (void **)&oLoadLibraryA);
     MH_CreateHookApi(L"user32", "PostMessageA", (void *)hkPostMessageA, (void **)&oPostMessageA);

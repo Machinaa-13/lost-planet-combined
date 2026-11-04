@@ -408,7 +408,7 @@ IDENTITY_CURVE = curve_val([0.0, 1 / 3, 2 / 3, 1.0], [0.0, 1 / 3, 2 / 3, 1.0])
 #     a post pass on its HDR scene; LP1 adds it in the material before its x0.5 HDR encode);
 #   - bloom: LP1's white colour x BloomScale (<= 1.2) and LP1's threshold.
 # Measured result (mean RGB of the views, LP1 vs ours): notes. Stages in LP1_LOOK_STAGES get it by default.
-LP1_LOOK_STAGES = {"s223"}
+LP1_LOOK_STAGES = {"s223", "s104", "s111"}
 LP1_LOOK_EXPOSURE = 2.48
 LP1_LOOK_FOG_GAIN = 2.0
 LP1_LOOK_XS = [0.0, 0.02, 0.05, 0.09, 0.14, 0.22, 0.4, 1.0]
@@ -417,8 +417,52 @@ LP1_LOOK_CORR = {0: [(0, 0), (8, 5), (16, 8), (32, 24), (48, 42), (64, 64)],
                  2: [(0, 2), (8, 13), (16, 21), (32, 33), (48, 45), (64, 62)]}
 
 
+# per-stage tuning measured against real LP1 (missing keys: the s223 values above). s104 / s111 (Lumen2 2026-11-03,
+# 8 matched views each): LP1's levels formula didn't carry over (s104's out white 180 / gamma 0.5 would cap the snow at
+# about 125, while real LP1's snow is 230-255), so their tone curves are the measured transfer from our "filters off"
+# image (LP2 middle grey 0.45; s104 with its _OM occlusion baked, stage_mod.OM_STAGES) to LP1's, over all views
+# (s111 without view b06, where LP1 doesn't draw the boss chamber from outside). work\scratch\lumen2it.py.
+LP1_LOOK_TUNE = {
+    # s104: LP1's bloom threshold 0.8 bloomed the white wreck at the start in LP2 (real LP1 shows no glow): 2.0 as s223
+    "s104": dict(midgray=0.45, fog=1.0, bloom=2.0, curve={0: [(0, 0.1), (16, 11.6), (40, 58.3), (64, 113.8), (96, 154.6), (128, 206.0), (176, 235.0), (255, 255)], 1: [(0, 1.4), (16, 16.4), (40, 81.0), (64, 134.6), (96, 182.9), (128, 215.6), (176, 253.6), (255, 255)], 2: [(0, 2.0), (16, 21.7), (40, 94.2), (64, 147.0), (96, 200.0), (128, 228.0), (176, 255), (255, 255)]}),
+    "s111": dict(midgray=0.45, fog=1.0, curve={0: [(0, 0.0), (16, 0.0), (40, 1.0), (64, 23.7), (96, 75.2), (128, 106.5), (176, 157.7), (255, 255)], 1: [(0, 0.0), (16, 0.0), (40, 1.1), (64, 23.4), (96, 64.3), (128, 97.0), (176, 148.8), (255, 255)], 2: [(0, 0.0), (16, 0.0), (40, 1.0), (64, 17.8), (96, 52.9), (128, 88.5), (176, 137.7), (255, 254.9)]}),
+}
+
+
+def lp1_look_apply_tune(stage, exposure=None, fog=None, corr=None):
+    """set LP1_LOOK_EXPOSURE / FOG_GAIN / CORR for one stage: LP1_LOOK_TUNE[stage], then command-line overrides"""
+    t = dict(LP1_LOOK_TUNE.get(stage, {}))
+    if exposure is not None: t["exposure"] = exposure
+    if fog is not None: t["fog"] = fog
+    if corr is not None:
+        for k in ("corr", "curve", "midgray"):
+            if k in corr:
+                t[k] = {int(c): [tuple(p) for p in v] for c, v in corr[k].items()} if k != "midgray" else corr[k]
+        if "lum" in corr:
+            t["lum"] = tuple(corr["lum"])
+    g = globals()
+    if "exposure" in t: g["LP1_LOOK_EXPOSURE"] = t["exposure"]
+    if "fog" in t: g["LP1_LOOK_FOG_GAIN"] = t["fog"]
+    if "corr" in t: g["LP1_LOOK_CORR"] = t["corr"]
+    g["LP1_LOOK_CURVE"] = t.get("curve")      # measured transfer used as the tone curves (no levels formula)
+    g["LP1_LOOK_MIDGRAY"] = t.get("midgray")  # absolute LP2 middle grey (else LP1's x LP1_LOOK_EXPOSURE)
+    g["LP1_LOOK_BLOOM"] = t.get("bloom")      # bloom threshold override (else LP1's)
+    g["LP1_LOOK_LUM"] = t.get("lum")          # (min, max) LP2 adaptation luminance limits (LP1 adapts far less)
+    return t
+
+
+LP1_LOOK_CURVE = None
+LP1_LOOK_MIDGRAY = None
+LP1_LOOK_LUM = None
+LP1_LOOK_BLOOM = None
+
+
 def lp1_look_curve(lv, c):
-    """(xs, ys) of LP2 tone curve channel c for LP1 levels lv, with the measured correction"""
+    """(xs, ys) of LP2 tone curve channel c for LP1 levels lv, with the measured correction; or, for stages tuned with
+    a measured transfer (LP1_LOOK_TUNE[stage]["curve"], display 0-255 points), that transfer"""
+    if LP1_LOOK_CURVE:
+        pts = LP1_LOOK_CURVE[c]
+        return [x / 255.0 for x, y in pts], [y / 255.0 for x, y in pts]
     inB, inW = lv["mInputBlack"][c], lv["mInputWhite"][c]
     outB, outW, g = lv["mOutputBlack"][c], lv["mOutputWhite"][c], lv["mInputGamma"][c] or 1.0
     ys = []
@@ -496,13 +540,13 @@ def patch_filter(d, env, filters="off", midgray=None):
     if filters == "lp1":   # Lumen2 2026-11-03: LP1's post chain, measured against real LP1 (LP1_LOOK_* above)
         tm = env.get("tonemap", {})
         k = min(1.2, tm.get("BloomScale", 1.0))
-        thr = tm.get("mBloomThreshold", 2.0)
+        thr = LP1_LOOK_BLOOM or tm.get("mBloomThreshold", 2.0)
         for i, r in enumerate(s.recs):
             nm = s.name(r)
-            if nm in ("mToneCurveR", "mToneCurveG", "mToneCurveB") and lv:
+            if nm in ("mToneCurveR", "mToneCurveG", "mToneCurveB") and (lv or LP1_LOOK_CURVE):
                 setval[i] = curve_val(*lp1_look_curve(lv, "RGB".index(nm[-1])))
-            elif nm == "mMidGray" and tm.get("mMiddleGray"):
-                v = tm["mMiddleGray"] * LP1_LOOK_EXPOSURE
+            elif nm == "mMidGray" and (LP1_LOOK_MIDGRAY or tm.get("mMiddleGray")):
+                v = LP1_LOOK_MIDGRAY or tm["mMiddleGray"] * LP1_LOOK_EXPOSURE
                 setval[i] = struct.pack("<%df" % (r[0] >> 16), *([v] * (r[0] >> 16)))
             elif nm == "mBloomThrethold":
                 setval[i] = struct.pack("<%df" % (r[0] >> 16), *([thr] * (r[0] >> 16)))
@@ -510,6 +554,9 @@ def patch_filter(d, env, filters="off", midgray=None):
                 setval[i] = f4(k, k, k, 0.0)
             elif nm == "mDistanceCurve":
                 setval[i] = IDENTITY_CURVE
+            elif nm in ("mMinLuminance", "mMaxLuminance") and LP1_LOOK_LUM:
+                v = LP1_LOOK_LUM[0 if nm == "mMinLuminance" else 1]
+                setval[i] = struct.pack("<%df" % (r[0] >> 16), *([v] * (r[0] >> 16)))
         fog_gain = LP1_LOOK_FOG_GAIN
         log.append("LP1 look: levels %s as tone curves (+ measured correction), middle grey %.3f (LP1 %.3f x %.2f), "
                    "bloom threshold %g colour %.2f, fog x%.1f, linear fog distance" % (
@@ -700,6 +747,9 @@ def main():
                     help="post filters of LP1 stages: auto (default: lp1 for LP1_LOOK_STAGES, else off), off (Chris 2026-11-01), "
                          "lp2 (1-08's grade, bloom, DOF as they are), lp1grade (LP1 levels in the tone curves, LP1 bloom "
                          "colour), lp1 (LP1's post chain measured against real LP1, Lumen2 2026-11-03)")
+    ap.add_argument("--look-exposure", type=float, default=None, help="--filters lp1: LP2 middle grey / LP1 middle grey")
+    ap.add_argument("--look-fog", type=float, default=None, help="--filters lp1: fog colour gain")
+    ap.add_argument("--look-corr", default=None, help='--filters lp1: JSON {"corr"|"curve": {"0": [[x, y], ...], "1": ..., "2": ...}, "midgray": v}')
     ap.add_argument("--keep-rt-demo", dest="drop_rt_demo", action="store_false",
                     help="keep 1-08's rt_a901 cutscene effect object")
     ap.add_argument("--weather", choices=("auto", "keep", "off"), default="auto",
@@ -741,6 +791,8 @@ def main():
     ft = tpl("Filter", "Filter_windows")
     if a.filters == "auto":   # Lumen2 2026-11-03: LP1's measured look where it was checked against real LP1
         a.filters = "lp1" if a.stage in LP1_LOOK_STAGES else "off"
+    if a.filters == "lp1":
+        lp1_look_apply_tune(a.stage, a.look_exposure, a.look_fog, json.loads(a.look_corr) if a.look_corr else None)
     midgray = a.midgray if a.midgray is not None else (0.45 if a.filters == "off" else 0.0)
     data, log = patch_filter(ft.data, env, filters=a.filters, midgray=midgray)
     outs.append((ft.name, "lpc\\%s\\env\\Filter_%s" % (a.stage, a.area), data)); rep["log"] += log
