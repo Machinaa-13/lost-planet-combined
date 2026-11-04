@@ -1,0 +1,7410 @@
+{
+ "generated": "2026-11-03 21:16:42",
+ "lpc": "D:\\Lost Planet Combined\\work\\scratch\\sweep\\stage\\nativePC\\lpc",
+ "copy": "LP2k",
+ "columns": [
+  "maps",
+  "collision",
+  "env",
+  "objects",
+  "enemies",
+  "scripting",
+  "sound",
+  "voices",
+  "characters",
+  "cutscenes",
+  "stage_code"
+ ],
+ "stages": [
+  {
+   "stage": "s223",
+   "mission": "Mission 0",
+   "part": 1,
+   "row": "Mission00",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "5 scenery models, 338 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "2 SBC (tamas223/ataris223), Havok 512 bodies, nav 1500 polys in 36 pieces",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 1 spot lights; 2 shadow-caster lights (capsule); 1 shadow-caster lights (point); 2 mirror planes; 32 SceneBox zones (start zone applied); effects not converted (7 sets, 40 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "1 spot lights"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "2 shadow-caster lights (capsule)"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "1 shadow-caster lights (point)"
+      ],
+      [
+       "env: mirror / reflection planes",
+       "2 mirror planes"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "32 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (7 sets, 40 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "10 Om, 0 Wp placed; LP1 doors uOm8318 by lp1_doors ([LP1Test] Doors); uOm863f x1 skipped (LP1-only class); uOm8604 x12 skipped (LP1-only class); uOm8637 x2 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm863f skipped",
+       "uOm863f x1 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8604 skipped",
+       "uOm8604 x12 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8637 skipped",
+       "uOm8637 x2 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "partial",
+     "text": "5 Ak, 0 Hm, 2 Vs placed; uHm04 (NPC, no LP2 think) x1 by own code (squad); uHm41 (NPC, no LP2 think) x12 by own code (squad); uAk10 x3 by own code (Ak10); uHm41 (pilot) x1 by own code (squad); uVs08 x1 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "enemies: LP1-only class uVs08 skipped",
+       "uVs08 x1 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "32 trigger + 10 spawn zones, 3 checkpoints; stage-start event runs; mission 0 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 0 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music none at start, 0 ambience loops, 10 seg zones; reverb x3; volume/reverb curves x3",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x3"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x3"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "11 radio lines in this mission part's table (10 voiced); stage shows 9 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "4/4 converted (d22x06, d22x00, d22x02, d22x01)",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "partial",
+     "text": "11 LP1 code points (2 named in our DLL); cScr223 tutorial ported (stage_s223.cpp, lp1_s223_extra.cpp); not ported: ~uCharacter x3, ~uBgmCtrl x1, uAk09.52 x1, uAk10.52 x1, ~cObjSetControl x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~uCharacter x3, ~uBgmCtrl x1, uAk09.52 x1, uAk10.52 x1, ~cObjSetControl x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 2.3,
+    "wall_load_s": 3.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "mission 0 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     50,
+     60
+    ],
+    "units_awake": {
+     "uAk09": 1,
+     "uAk0D": 4,
+     "uAk20": 3,
+     "uHm41": 15,
+     "uVs04": 2,
+     "uVs00": 1
+    },
+    "fell": false,
+    "start_offset": [
+     0,
+     -6,
+     1
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s223\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s223\\overview.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s223\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s223\\zone_s1.png"
+     },
+     {
+      "tag": "zone_s2",
+      "file": "s223\\zone_s2.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "mission 0 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s104",
+   "mission": "Mission 1",
+   "part": 1,
+   "row": "Mission01",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "16 scenery models, 280 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (ataris104/tamas104), Havok 1024 bodies, nav 5446 polys in 200 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 1248 of 5446 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 37 SceneBox zones (start zone applied); effects not converted (11 sets, 22 resources)",
+     "gaps": [
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "37 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (11 sets, 22 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "90 Om, 19 Wp placed; uOm8200 x5 skipped (LP1-only class); uOm8653 x2 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm8200 skipped",
+       "uOm8200 x5 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8653 skipped",
+       "uOm8653 x2 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "24 Ak, 0 Hm, 3 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "ok",
+     "text": "10 trigger + 13 spawn zones, 1 checkpoints",
+     "gaps": []
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music BGM00002, 1 ambience loops, 19 seg zones; SE (LP1 file 84) x1; SE (LP1 file 85) x1; reverb x6; volume/reverb curves x5",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x6"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x5"
+      ],
+      [
+       "sound: positional SEs (LP1 global SE files)",
+       "SE (LP1 file 85) x1"
+      ],
+      [
+       "sound: positional SEs (LP1 global SE files)",
+       "SE (LP1 file 84) x1"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "26 radio lines in this mission part's table (12 voiced); stage shows 9 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "1/1 converted (d70000)",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "partial",
+     "text": "4 LP1 code points (1 named in our DLL); not ported: ~sSceneBox x1, uOm8307.53 x1, uAk01.52 x1; cScr104 scenery groups by mission [5] bit 0 (0x009C4C70)",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sSceneBox x1, uOm8307.53 x1, uAk01.52 x1"
+      ],
+      [
+       "stage code: cScr update (s104)",
+       "cScr104 scenery groups by mission [5] bit 0 (0x009C4C70)"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.6,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "zone hit8: real-time event 264 (kind 1) not run (flags it sets are not known)"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uAk00": 3,
+     "uAk09": 6,
+     "uAk0B": 3,
+     "uAk0D": 2,
+     "uAk0E": 10,
+     "uVs05": 1,
+     "uVsE3": 2
+    },
+    "fell": false,
+    "start_offset": [
+     1,
+     -7,
+     5
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s104\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s104\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s104\\zone_h0.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s104\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s104\\zone_s1.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "zone hit8: real-time event 264 (kind 1) not run (flags it sets are not known)"
+   ]
+  },
+  {
+   "stage": "s111",
+   "mission": "Mission 1",
+   "part": 2,
+   "row": "Mission01",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "3 scenery models, 77 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (tamas111/ataris111), Havok 1024 bodies, nav 8150 polys in 238 pieces",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 1760 of 8150 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 3/3 point lights baked; 2 shadow-caster lights (capsule); 28 SceneBox zones (start zone applied); effects not converted (8 sets, 16 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "2 shadow-caster lights (capsule)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "28 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (8 sets, 16 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "ok",
+     "text": "53 Om, 9 Wp placed; LP1 doors uOm8300 by lp1_doors ([LP1Test] Doors)",
+     "gaps": []
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "21 Ak, 0 Hm, 6 Vs placed; boss uAk40 g6",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "ok",
+     "text": "3 trigger + 4 spawn zones, 2 checkpoints",
+     "gaps": []
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music none at start, 1 ambience loops, 13 seg zones; SE (LP1 file 2) x8; SE (LP1 file 83) x1; reverb x2; volume/reverb curves x1",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x2"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x1"
+      ],
+      [
+       "sound: positional SEs (LP1 global SE files)",
+       "SE (LP1 file 2) x8"
+      ],
+      [
+       "sound: positional SEs (LP1 global SE files)",
+       "SE (LP1 file 83) x1"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "26 radio lines in this mission part's table (12 voiced); stage shows 3 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/1 converted; missing d11x00",
+     "gaps": [
+      [
+       "cutscenes: d11x00 not converted",
+       "d11x00"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "partial",
+     "text": "10 LP1 code points (2 named in our DLL); not ported: ~sHavok x3, ~sSeGenerator x1, uAk15.52 x1, uOm8300.59 x1, uOm862e.32 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sHavok x3, ~sSeGenerator x1, uAk15.52 x1, uOm8300.59 x1, uOm862e.32 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.6,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     5
+    ],
+    "units_awake": {
+     "uAk09": 4,
+     "uAk0D": 4,
+     "uAk0E": 3,
+     "uAk40": 1,
+     "uVs04": 2,
+     "uVsE3": 4
+    },
+    "fell": false,
+    "start_offset": [
+     3,
+     -4,
+     15
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s111\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s111\\overview.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s111\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s111\\zone_s1.png"
+     },
+     {
+      "tag": "zone_s3",
+      "file": "s111\\zone_s3.png"
+     }
+    ]
+   },
+   "bosses": [
+    "uAk40"
+   ],
+   "todo": []
+  },
+  {
+   "stage": "s102",
+   "mission": "Mission 2",
+   "part": 1,
+   "row": "Mission02",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "9 scenery models, 368 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "2 SBC (tamas102/ataris102), Havok 1024 bodies, nav 8652 polys in 92 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 5 shadow-caster lights (capsule); 6 shadow-caster lights (point); 22 SceneBox zones (start zone applied); effects not converted (7 sets, 11 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "5 shadow-caster lights (capsule)"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "6 shadow-caster lights (point)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "22 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (7 sets, 11 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "161 Om, 32 Wp placed; LP1-only doors uOm8300 x2 (lp1_doors.py not run / not tested here); uOm861b x2 skipped (LP1-only class); uOm8200 x4 skipped (LP1-only class); uOm861c x2 skipped (LP1-only class); uOm861d x2 skipped (LP1-only class); uOm861e x2 skipped (LP1-only class); uOm8620 x14 skipped (LP1-only class); uOm8621 x1 skipped (LP1-only class); uOm8623 x1 skipped (LP1-only class); uOm8624 x2 skipped (LP1-only class); uOm8625 x1 skipped (LP1-only class); uOm8626 x1 skipped (LP1-only class); uOm8627 x1 skipped (LP1-only class); uOm8628 x3 skipped (LP1-only class); uOm8629 x1 skipped (LP1-only class); 1 destroy-target objects not watched",
+     "gaps": [
+      [
+       "objects: LP1-only doors/gates uOm83xx (lp1_doors.py only covers s111 s223)",
+       "LP1-only doors uOm8300 x2 (lp1_doors.py not run / not tested here)"
+      ],
+      [
+       "objects: LP1-only class uOm861b skipped",
+       "uOm861b x2 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8200 skipped",
+       "uOm8200 x4 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm861c skipped",
+       "uOm861c x2 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm861d skipped",
+       "uOm861d x2 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm861e skipped",
+       "uOm861e x2 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8620 skipped",
+       "uOm8620 x14 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8621 skipped",
+       "uOm8621 x1 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8623 skipped",
+       "uOm8623 x1 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8624 skipped",
+       "uOm8624 x2 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8625 skipped",
+       "uOm8625 x1 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8626 skipped",
+       "uOm8626 x1 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8627 skipped",
+       "uOm8627 x1 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8628 skipped",
+       "uOm8628 x3 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8629 skipped",
+       "uOm8629 x1 skipped (LP1-only class)"
+      ],
+      [
+       "scripting: destroy-flag objects not watched",
+       "1 destroy-target objects not watched"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "partial",
+     "text": "18 Ak, 28 Hm, 7 Vs placed; uAk31 x4 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "enemies: LP1-only class uAk31 skipped",
+       "uAk31 x4 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "8 trigger + 22 spawn zones, 1 checkpoints; mission 2 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 2 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music BGM00022, 1 ambience loops, 16 seg zones; reverb x2; volume/reverb curves x2",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x2"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x2"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "24 radio lines in this mission part's table (18 voiced); stage shows 3 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm43 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm43 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "2 LP1 code points (0 named in our DLL); not ported: uOm860e.59 x1, ~cScr x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: uOm860e.59 x1, ~cScr x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.7,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "1 destroy-flag objects: the runtime doesn't watch them yet",
+     "mission 2 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     1
+    ],
+    "units_awake": {
+     "uAk00": 4,
+     "uAk0D": 4,
+     "uAk80": 2,
+     "uAk89": 8,
+     "uHm43": 27,
+     "uVs06": 2,
+     "uVs05": 2,
+     "uVsE3": 3
+    },
+    "fell": false,
+    "start_offset": [
+     -22,
+     -40,
+     -16
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s102\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s102\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s102\\zone_h0.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s102\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s102\\zone_s1.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "1 destroy-flag objects: the runtime doesn't watch them yet",
+    "mission 2 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s105",
+   "mission": "Mission 2",
+   "part": 2,
+   "row": "Mission02",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "6 scenery models, 383 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "2 SBC (tamas105/ataris105), Havok 1024 bodies, nav 7031 polys in 137 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 7 shadow-caster lights (capsule); 8 shadow-caster lights (point); 28 SceneBox zones (start zone applied); effects not converted (4 sets, 7 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "7 shadow-caster lights (capsule)"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "8 shadow-caster lights (point)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "28 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (4 sets, 7 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "41 Om, 5 Wp placed; uOm8622 x1 skipped (LP1-only class); uOm8620 x1 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm8622 skipped",
+       "uOm8622 x1 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8620 skipped",
+       "uOm8620 x1 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "6 Ak, 22 Hm, 2 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "13 trigger + 7 spawn zones, 1 checkpoints; event 1:10 (zone h9): effect op logged only; event 1:6 (zone h8): effect op logged only; mission 2 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: event ops logged only (effect)",
+       "event 1:6 (zone h8): effect op logged only"
+      ],
+      [
+       "scripting: event ops logged only (effect)",
+       "event 1:10 (zone h9): effect op logged only"
+      ],
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 2 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music BGM00042, 1 ambience loops, 14 seg zones; reverb x2; volume/reverb curves x2",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x2"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x2"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "24 radio lines in this mission part's table (18 voiced); stage shows 3 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm43 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm43 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "1 LP1 code points (0 named in our DLL); not ported: ~sAreaSet x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sAreaSet x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.7,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "zone hit8: real-time event 262 (kind 1) not run (flags it sets are not known)",
+     "zone hit9: real-time event 266 (kind 1) not run (flags it sets are not known)",
+     "mission 2 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uAk00": 2,
+     "uAk09": 1,
+     "uAk0D": 1,
+     "uAk80": 1,
+     "uAk89": 1,
+     "uHm43": 21,
+     "uVs06": 2
+    },
+    "fell": false,
+    "start_offset": [
+     -7,
+     -1414,
+     3
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s105\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s105\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s105\\zone_h0.png"
+     },
+     {
+      "tag": "zone_h1",
+      "file": "s105\\zone_h1.png"
+     },
+     {
+      "tag": "zone_s4",
+      "file": "s105\\zone_s4.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "zone hit8: real-time event 262 (kind 1) not run (flags it sets are not known)",
+    "zone hit9: real-time event 266 (kind 1) not run (flags it sets are not known)",
+    "mission 2 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s106",
+   "mission": "Mission 2",
+   "part": 3,
+   "row": "Mission02",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "5 scenery models, 370 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (tamas106/ataris106), Havok 1024 bodies, nav 3286 polys in 129 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 1620 of 3286 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 5 shadow-caster lights (capsule); 66 SceneBox zones (start zone applied); effects not converted (6 sets, 9 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "5 shadow-caster lights (capsule)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "66 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (6 sets, 9 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "19 Om, 2 Wp placed; 1 destroy-target objects not watched",
+     "gaps": [
+      [
+       "scripting: destroy-flag objects not watched",
+       "1 destroy-target objects not watched"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "0 Ak, 9 Hm, 2 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "9 trigger + 2 spawn zones, 1 checkpoints; mission 2 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 2 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "ok",
+     "text": "music none at start, 1 ambience loops, 5 seg zones",
+     "gaps": []
+    },
+    "voices": {
+     "status": "ok",
+     "text": "24 radio lines in this mission part's table (18 voiced); stage shows 1 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm43 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm43 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "2 LP1 code points (0 named in our DLL); not ported: ~uVitalSuit x1, uOm8639.59 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~uVitalSuit x1, uOm8639.59 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.6,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "1 destroy-flag objects: the runtime doesn't watch them yet",
+     "mission 2 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uHm43": 8,
+     "uVs31": 1,
+     "uVsE3": 1
+    },
+    "fell": false,
+    "start_offset": [
+     -106,
+     -38,
+     7
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s106\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s106\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s106\\zone_h0.png"
+     },
+     {
+      "tag": "zone_h1",
+      "file": "s106\\zone_h1.png"
+     },
+     {
+      "tag": "zone_h7",
+      "file": "s106\\zone_h7.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "1 destroy-flag objects: the runtime doesn't watch them yet",
+    "mission 2 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s121",
+   "mission": "Mission 2",
+   "part": 4,
+   "row": "Mission02",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "2 scenery models, 263 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "2 SBC (tamas121/ataris121), Havok 1024 bodies, nav 1826 polys in 155 pieces",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 33/33 point lights baked; 2 spot lights; 19 SceneBox zones (start zone applied); effects not converted (4 sets, 6 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "2 spot lights"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "19 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (4 sets, 6 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "66 Om, 5 Wp placed; 2 destroy-target objects not watched",
+     "gaps": [
+      [
+       "scripting: destroy-flag objects not watched",
+       "2 destroy-target objects not watched"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "0 Ak, 30 Hm, 1 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "3 trigger + 7 spawn zones, 1 checkpoints; mission 2 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 2 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music BGM00023, 1 ambience loops, 5 seg zones; reverb x4; volume/reverb curves x4",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x4"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x4"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "24 radio lines in this mission part's table (18 voiced)",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm43 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm43 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "ok",
+     "text": "0 LP1 code points (0 named in our DLL)",
+     "gaps": []
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.6,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "2 destroy-flag objects: the runtime doesn't watch them yet",
+     "mission 2 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     8,
+     30
+    ],
+    "units_awake": {
+     "uHm43": 30,
+     "uVs16": 1
+    },
+    "fell": false,
+    "start_offset": [
+     3,
+     -1,
+     1
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s121\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s121\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s121\\zone_h0.png"
+     },
+     {
+      "tag": "zone_s4",
+      "file": "s121\\zone_s4.png"
+     },
+     {
+      "tag": "zone_s17",
+      "file": "s121\\zone_s17.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "2 destroy-flag objects: the runtime doesn't watch them yet",
+    "mission 2 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s124",
+   "mission": "Mission 2",
+   "part": 5,
+   "row": "Mission02",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "6 scenery models, 438 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "2 SBC (ataris122/tamas122), Havok 1024 bodies, nav 5785 polys in 146 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 11 shadow-caster lights (capsule); 15 shadow-caster lights (point); 51 SceneBox zones (start zone applied); effects not converted (5 sets, 29 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "11 shadow-caster lights (capsule)"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "15 shadow-caster lights (point)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "51 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (5 sets, 29 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "96 Om, 19 Wp placed; LP1-only doors uOm8303 x1 (lp1_doors.py not run / not tested here); uOm864a x15 skipped (LP1-only class); uOm864b x7 skipped (LP1-only class); uOm864c x4 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "objects: LP1-only doors/gates uOm83xx (lp1_doors.py only covers s111 s223)",
+       "LP1-only doors uOm8303 x1 (lp1_doors.py not run / not tested here)"
+      ],
+      [
+       "objects: LP1-only class uOm864a skipped",
+       "uOm864a x15 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm864b skipped",
+       "uOm864b x7 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm864c skipped",
+       "uOm864c x4 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "0 Ak, 49 Hm, 6 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "12 trigger + 15 spawn zones, 1 checkpoints; event 1:1 (zone h7): effect op logged only; event 1:2 (zone h8): effect op logged only; event 1:3 (zone h9): effect op logged only; event 1:4 (zone h10): effect op logged only; mission 2 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: event ops logged only (effect)",
+       "event 1:1 (zone h7): effect op logged only"
+      ],
+      [
+       "scripting: event ops logged only (effect)",
+       "event 1:2 (zone h8): effect op logged only"
+      ],
+      [
+       "scripting: event ops logged only (effect)",
+       "event 1:3 (zone h9): effect op logged only"
+      ],
+      [
+       "scripting: event ops logged only (effect)",
+       "event 1:4 (zone h10): effect op logged only"
+      ],
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 2 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music BGM00010, 1 ambience loops, 32 seg zones; reverb x3; volume/reverb curves x3",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x3"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x3"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "24 radio lines in this mission part's table (18 voiced)",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm43 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm43 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/1 converted; missing d12x00",
+     "gaps": [
+      [
+       "cutscenes: d12x00 not converted",
+       "d12x00"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "3 LP1 code points (0 named in our DLL); not ported: uVs05.52 x1, uOm860e.59 x1, ~aPlanetGrid x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: uVs05.52 x1, uOm860e.59 x1, ~aPlanetGrid x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.6,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "zone hit2: real-time event 0 (kind 0) not run (flags it sets are not known)",
+     "zone hit7: real-time event 257 (kind 1) not run (flags it sets are not known)",
+     "zone hit8: real-time event 258 (kind 1) not run (flags it sets are not known)",
+     "zone hit9: real-time event 259 (kind 1) not run (flags it sets are not known)",
+     "zone hit10: real-time event 260 (kind 1) not run (flags it sets are not known)",
+     "mission 2 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uHm43": 48,
+     "uVs05": 3,
+     "uVsE0": 2,
+     "uVs31": 1
+    },
+    "fell": false,
+    "start_offset": [
+     -96,
+     -46,
+     26
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s124\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s124\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s124\\zone_h0.png"
+     },
+     {
+      "tag": "zone_h1",
+      "file": "s124\\zone_h1.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s124\\zone_s1.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "zone hit2: real-time event 0 (kind 0) not run (flags it sets are not known)",
+    "zone hit7: real-time event 257 (kind 1) not run (flags it sets are not known)",
+    "zone hit8: real-time event 258 (kind 1) not run (flags it sets are not known)",
+    "zone hit9: real-time event 259 (kind 1) not run (flags it sets are not known)",
+    "zone hit10: real-time event 260 (kind 1) not run (flags it sets are not known)",
+    "mission 2 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s123",
+   "mission": "Mission 2",
+   "part": 6,
+   "row": "Mission02",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "1 scenery models, 131 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "2 SBC (ataris123/tamas123), Havok 512 bodies, nav 4004 polys in 34 pieces",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 5 shadow-caster lights (capsule); 12 shadow-caster lights (point); 14 SceneBox zones (start zone applied); effects not converted (6 sets, 12 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "5 shadow-caster lights (capsule)"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "12 shadow-caster lights (point)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "14 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (6 sets, 12 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "32 Om, 11 Wp placed; uOm8207 x2 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm8207 skipped",
+       "uOm8207 x2 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "0 Ak, 17 Hm, 10 Vs placed; boss uVs30 g20",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "1 trigger + 0 spawn zones, 1 checkpoints; mission 2 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 2 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "ok",
+     "text": "music BGM00011, 0 ambience loops, 5 seg zones",
+     "gaps": []
+    },
+    "voices": {
+     "status": "ok",
+     "text": "24 radio lines in this mission part's table (18 voiced)",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm43 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm43 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "5 LP1 code points (0 named in our DLL); not ported: ~sBattle x1, uVs30.52 x1, uVs31.52 x1, uOm8207.53 x1, ~cThinkEnemy x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sBattle x1, uVs30.52 x1, uVs31.52 x1, uOm8207.53 x1, ~cThinkEnemy x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.9,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "mission 2 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uHm43": 15,
+     "uVs30": 1,
+     "uVs31": 5,
+     "uVs04": 1,
+     "uVsE3": 3
+    },
+    "fell": false,
+    "start_offset": [
+     -141,
+     -27,
+     -57
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s123\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s123\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s123\\zone_h0.png"
+     }
+    ]
+   },
+   "bosses": [
+    "uVs30"
+   ],
+   "todo": [
+    "mission 2 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s131",
+   "mission": "Mission 3",
+   "part": 1,
+   "row": "Mission03",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "10 scenery models, 381 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "4 SBC (tamas131/tamas131_2/ataris131/ataris131_2), Havok 2048 bodies, nav 12166 polys in 304 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 0/1 point lights baked; 13 shadow-caster lights (capsule); 14 shadow-caster lights (point); 37 SceneBox zones (start zone applied); effects not converted (5 sets, 59 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "13 shadow-caster lights (capsule)"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "14 shadow-caster lights (point)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "37 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (5 sets, 59 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "ok",
+     "text": "61 Om, 66 Wp placed",
+     "gaps": []
+    },
+    "enemies": {
+     "status": "partial",
+     "text": "13 Ak, 0 Hm, 18 Vs placed; boss uVs40 g99; uAk31 x2 skipped (LP1-only class); uHm05 (pilot) x1 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "enemies: LP1-only class uAk31 skipped",
+       "uAk31 x2 skipped (LP1-only class)"
+      ],
+      [
+       "enemies: LP1-only class uHm05 (pilot) skipped",
+       "uHm05 (pilot) x1 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "7 trigger + 7 spawn zones, 3 checkpoints; mission 3 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 3 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "ok",
+     "text": "music none at start, 1 ambience loops, 2 seg zones",
+     "gaps": []
+    },
+    "voices": {
+     "status": "ok",
+     "text": "6 radio lines in this mission part's table (5 voiced); stage shows 3 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/3 converted; missing d71000, d12x02, d12x01",
+     "gaps": [
+      [
+       "cutscenes: d71000 not converted",
+       "d71000"
+      ],
+      [
+       "cutscenes: d12x02 not converted",
+       "d12x02"
+      ],
+      [
+       "cutscenes: d12x01 not converted",
+       "d12x01"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "3 LP1 code points (0 named in our DLL); not ported: uVs40.52 x1, ~sPlanetHavok x1, cThinkEmAk31.42 x1; cScr131 havok/scenery swap after the VS boss (0x009C52D0)",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: uVs40.52 x1, ~sPlanetHavok x1, cThinkEmAk31.42 x1"
+      ],
+      [
+       "stage code: cScr update (s131)",
+       "cScr131 havok/scenery swap after the VS boss (0x009C52D0)"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.7,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "zone hit0: real-time event 1 (kind 0) not run (flags it sets are not known)",
+     "mission 3 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     3
+    ],
+    "units_awake": {
+     "uAk00": 4,
+     "uAk0D": 8,
+     "uVs04": 3,
+     "uVs06": 5,
+     "uVsE3": 9
+    },
+    "fell": false,
+    "start_offset": [
+     -120,
+     0,
+     -27
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s131\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s131\\overview.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s131\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s131\\zone_s1.png"
+     },
+     {
+      "tag": "zone_s2",
+      "file": "s131\\zone_s2.png"
+     }
+    ]
+   },
+   "bosses": [
+    "uVs40"
+   ],
+   "todo": [
+    "zone hit0: real-time event 1 (kind 0) not run (flags it sets are not known)",
+    "mission 3 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s201",
+   "mission": "Mission 4",
+   "part": 1,
+   "row": "Mission04",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "1 scenery models, 160 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (ataris201/tamas201), Havok 1024 bodies, nav 5528 polys in 111 pieces",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 2544 of 5528 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 4 shadow-caster lights (capsule); 6 shadow-caster lights (point); 9 SceneBox zones (start zone applied); effects not converted (9 sets, 12 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "4 shadow-caster lights (capsule)"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "6 shadow-caster lights (point)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "9 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (9 sets, 12 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "33 Om, 16 Wp placed; LP1-only doors uOm8312 x1 (lp1_doors.py not run / not tested here); uOm8200 x3 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "objects: LP1-only doors/gates uOm83xx (lp1_doors.py only covers s111 s223)",
+       "LP1-only doors uOm8312 x1 (lp1_doors.py not run / not tested here)"
+      ],
+      [
+       "objects: LP1-only class uOm8200 skipped",
+       "uOm8200 x3 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "27 Ak, 2 Hm, 0 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "3 trigger + 6 spawn zones, 1 checkpoints; mission 4 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 4 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "ok",
+     "text": "music BGM00045, 1 ambience loops, 6 seg zones",
+     "gaps": []
+    },
+    "voices": {
+     "status": "ok",
+     "text": "11 radio lines in this mission part's table (6 voiced)",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm40 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm40 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/1 converted; missing d71002",
+     "gaps": [
+      [
+       "cutscenes: d71002 not converted",
+       "d71002"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "6 LP1 code points (0 named in our DLL); not ported: ~sSceneBox x1, cThinkEmAk04.36 x1, ~cScr x1, cThinkEmAk04.47 x1, cThinkEmAk04.42 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sSceneBox x1, cThinkEmAk04.36 x1, ~cScr x1, cThinkEmAk04.47 x1, cThinkEmAk04.42 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.8,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "mission 4 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     1
+    ],
+    "units_awake": {
+     "uAk04": 2,
+     "uAk09": 3,
+     "uAk0B": 3,
+     "uAk0E": 22,
+     "uHm40": 2
+    },
+    "fell": false,
+    "start_offset": [
+     -1,
+     -40,
+     0
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s201\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s201\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s201\\zone_h0.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s201\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s201\\zone_s1.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "mission 4 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s202",
+   "mission": "Mission 4",
+   "part": 2,
+   "row": "Mission04",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "1 scenery models, 196 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (ataris202/tamas202), Havok 512 bodies, nav 1729 polys in 61 pieces",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 680 of 1729 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 0/10 point lights baked; 1 spot lights; 9 SceneBox zones (start zone applied); effects not converted (2 sets, 4 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "1 spot lights"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "9 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (2 sets, 4 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "ok",
+     "text": "35 Om, 7 Wp placed",
+     "gaps": []
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "3 Ak, 21 Hm, 1 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "8 trigger + 9 spawn zones, 1 checkpoints; event 1:7 (zone h7): effect op logged only; mission 4 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: event ops logged only (effect)",
+       "event 1:7 (zone h7): effect op logged only"
+      ],
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 4 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music BGM00046, 1 ambience loops, 14 seg zones; reverb x2; volume/reverb curves x1",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x2"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x1"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "11 radio lines in this mission part's table (6 voiced)",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm40 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm40 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "2 LP1 code points (0 named in our DLL); not ported: uOm860e.59 x1, ~cScr x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: uOm860e.59 x1, ~cScr x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.5,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "zone hit7: real-time event 263 (kind 1) not run (flags it sets are not known)",
+     "mission 4 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uAk09": 3,
+     "uHm40": 20,
+     "uVs05": 1
+    },
+    "fell": false,
+    "start_offset": [
+     -18,
+     -158,
+     2
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s202\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s202\\overview.png"
+     },
+     {
+      "tag": "zone_h3",
+      "file": "s202\\zone_h3.png"
+     },
+     {
+      "tag": "zone_h4",
+      "file": "s202\\zone_h4.png"
+     },
+     {
+      "tag": "zone_s3",
+      "file": "s202\\zone_s3.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "zone hit7: real-time event 263 (kind 1) not run (flags it sets are not known)",
+    "mission 4 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s204",
+   "mission": "Mission 4",
+   "part": 3,
+   "row": "Mission04",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "4 scenery models, 184 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "2 SBC (tamas204/ataris204), Havok 512 bodies, nav 2229 polys in 81 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 1/2 point lights baked; 4 spot lights; 8 shadow-caster lights (capsule); 1 shadow-caster lights (point); 12 SceneBox zones (start zone applied); effects not converted (9 sets, 14 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "4 spot lights"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "8 shadow-caster lights (capsule)"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "1 shadow-caster lights (point)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "12 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (9 sets, 14 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "31 Om, 17 Wp placed; LP1-only doors uOm8306 x1, uOm831d x4 (lp1_doors.py not run / not tested here)",
+     "gaps": [
+      [
+       "objects: LP1-only doors/gates uOm83xx (lp1_doors.py only covers s111 s223)",
+       "LP1-only doors uOm8306 x1, uOm831d x4 (lp1_doors.py not run / not tested here)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "21 Ak, 9 Hm, 3 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "10 trigger + 8 spawn zones, 1 checkpoints; mission 4 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 4 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music none at start, 2 ambience loops, 14 seg zones; reverb x7; volume/reverb curves x7",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x7"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x7"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "11 radio lines in this mission part's table (6 voiced); stage shows 1 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm40 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm40 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "partial",
+     "text": "9 LP1 code points (1 named in our DLL); not ported: ~sAreaSet x1, ~sSceneBox x1, ~sSeGenerator x1, ~uAk04 x1, uOm8306.53 x1; cScr204 scenery parts by player height (0x009C5C50)",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sAreaSet x1, ~sSceneBox x1, ~sSeGenerator x1, ~uAk04 x1, uOm8306.53 x1"
+      ],
+      [
+       "stage code: cScr update (s204)",
+       "cScr204 scenery parts by player height (0x009C5C50)"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.9,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "mission 4 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uAk05": 11,
+     "uAk09": 2,
+     "uAk0D": 8,
+     "uHm40": 8,
+     "uVs05": 1,
+     "uVs01": 2
+    },
+    "fell": false,
+    "start_offset": [
+     -10,
+     -3,
+     16
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s204\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s204\\overview.png"
+     },
+     {
+      "tag": "zone_h1",
+      "file": "s204\\zone_h1.png"
+     },
+     {
+      "tag": "zone_h5",
+      "file": "s204\\zone_h5.png"
+     },
+     {
+      "tag": "zone_s6",
+      "file": "s204\\zone_s6.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "mission 4 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s205",
+   "mission": "Mission 4",
+   "part": 4,
+   "row": "Mission04",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "2 scenery models, 84 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "2 SBC (tamas205/ataris205), Havok 512 bodies, nav 4333 polys in 63 pieces",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 0/2 point lights baked; 2 spot lights; 5 shadow-caster lights (capsule); 8 SceneBox zones (start zone applied); effects not converted (6 sets, 13 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "2 spot lights"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "5 shadow-caster lights (capsule)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "8 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (6 sets, 13 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "ok",
+     "text": "3 Om, 11 Wp placed",
+     "gaps": []
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "5 Ak, 0 Hm, 2 Vs placed; boss uAk08 g10",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "11 trigger + 3 spawn zones, 1 checkpoints; mission 4 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 4 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music BGM00013, 1 ambience loops, 2 seg zones; reverb x1; volume/reverb curves x1",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x1"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x1"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "11 radio lines in this mission part's table (6 voiced); stage shows 2 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "7 LP1 code points (0 named in our DLL); not ported: ~sAreaSet x1, uAk08.52 x1, uAk08.53 x1, uOm8312.53 x1, uOm8306.53 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sAreaSet x1, uAk08.52 x1, uAk08.53 x1, uOm8312.53 x1, uOm8306.53 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.7,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "mission 4 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uAk08": 1,
+     "uAk0D": 4,
+     "uVs01": 1,
+     "uVs05": 1
+    },
+    "fell": false,
+    "start_offset": [
+     -3,
+     0,
+     0
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s205\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s205\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s205\\zone_h0.png"
+     },
+     {
+      "tag": "zone_s7",
+      "file": "s205\\zone_s7.png"
+     },
+     {
+      "tag": "zone_s8",
+      "file": "s205\\zone_s8.png"
+     }
+    ]
+   },
+   "bosses": [
+    "uAk08"
+   ],
+   "todo": [
+    "mission 4 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s211",
+   "mission": "Mission 5",
+   "part": 1,
+   "row": "Mission05",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "2 scenery models, 69 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (tamas211/ataris211), Havok 512 bodies, nav 2820 polys in 136 pieces",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 1077 of 2820 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 6 shadow-caster lights (capsule); 7 shadow-caster lights (point); 13 SceneBox zones (start zone applied); effects not converted (4 sets, 7 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "6 shadow-caster lights (capsule)"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "7 shadow-caster lights (point)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "13 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (4 sets, 7 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "48 Om, 10 Wp placed; 1 destroy-target objects not watched",
+     "gaps": [
+      [
+       "scripting: destroy-flag objects not watched",
+       "1 destroy-target objects not watched"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "partial",
+     "text": "15 Ak, 0 Hm, 0 Vs placed; uAk31 x3 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "enemies: LP1-only class uAk31 skipped",
+       "uAk31 x3 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "8 trigger + 12 spawn zones, 1 checkpoints; mission 5 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 5 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music BGM00012, 1 ambience loops, 39 seg zones; reverb x2; volume/reverb curves x2",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x2"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x2"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "9 radio lines in this mission part's table (3 voiced); stage shows 1 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/1 converted; missing d71003",
+     "gaps": [
+      [
+       "cutscenes: d71003 not converted",
+       "d71003"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "6 LP1 code points (0 named in our DLL); not ported: ~uAk04 x1, uAk04.307 x1, uOm860e.59 x1, uShellEffectA3.43 x1, ~cThinkEnemy x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~uAk04 x1, uAk04.307 x1, uOm860e.59 x1, uShellEffectA3.43 x1, ~cThinkEnemy x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.4,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "zone hit3: real-time event 267 (kind 1) not run (flags it sets are not known)",
+     "zone hit4: real-time event 268 (kind 1) not run (flags it sets are not known)",
+     "zone hit5: real-time event 269 (kind 1) not run (flags it sets are not known)",
+     "zone hit6: real-time event 270 (kind 1) not run (flags it sets are not known)",
+     "zone hit7: real-time event 271 (kind 1) not run (flags it sets are not known)",
+     "1 destroy-flag objects: the runtime doesn't watch them yet",
+     "mission 5 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     1,
+     40
+    ],
+    "units_awake": {
+     "uAk04": 1,
+     "uAk0B": 19,
+     "uAk0E": 10,
+     "uAk0f": 2
+    },
+    "fell": false,
+    "start_offset": [
+     -3,
+     -33,
+     16
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s211\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s211\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s211\\zone_h0.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s211\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s2",
+      "file": "s211\\zone_s2.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "zone hit3: real-time event 267 (kind 1) not run (flags it sets are not known)",
+    "zone hit4: real-time event 268 (kind 1) not run (flags it sets are not known)",
+    "zone hit5: real-time event 269 (kind 1) not run (flags it sets are not known)",
+    "zone hit6: real-time event 270 (kind 1) not run (flags it sets are not known)",
+    "zone hit7: real-time event 271 (kind 1) not run (flags it sets are not known)",
+    "1 destroy-flag objects: the runtime doesn't watch them yet",
+    "mission 5 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s112",
+   "mission": "Mission 5",
+   "part": 2,
+   "row": "Mission05",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "1 scenery models, 39 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (tamas112/ataris112), Havok 512 bodies, nav 2332 polys in 97 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 1029 of 2332 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 0/14 point lights baked; 2 spot lights; 21 shadow-caster lights (capsule); 49 SceneBox zones (start zone applied); effects not converted (6 sets, 12 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "2 spot lights"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "21 shadow-caster lights (capsule)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "49 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (6 sets, 12 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "78 Om, 16 Wp placed; LP1-only doors uOm8305 x21 (lp1_doors.py not run / not tested here)",
+     "gaps": [
+      [
+       "objects: LP1-only doors/gates uOm83xx (lp1_doors.py only covers s111 s223)",
+       "LP1-only doors uOm8305 x21 (lp1_doors.py not run / not tested here)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "31 Ak, 0 Hm, 4 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "6 trigger + 20 spawn zones, 2 checkpoints; mission 5 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 5 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "ok",
+     "text": "music BGM00030, 1 ambience loops, 2 seg zones",
+     "gaps": []
+    },
+    "voices": {
+     "status": "ok",
+     "text": "9 radio lines in this mission part's table (3 voiced)",
+     "gaps": []
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "1 LP1 code points (0 named in our DLL); not ported: uOm8300.52 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: uOm8300.52 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.2,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "zone hit5: real-time event 267 (kind 1) not run (flags it sets are not known)",
+     "mission 5 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     2
+    ],
+    "units_awake": {
+     "uAk0D": 5,
+     "uAk0f": 12,
+     "uAk18": 8,
+     "uAk1d": 2,
+     "uVs04": 2,
+     "uVs05": 1,
+     "uVsE7": 1
+    },
+    "fell": false,
+    "start_offset": [
+     -166,
+     -7,
+     39
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s112\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s112\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s112\\zone_h0.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s112\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s112\\zone_s1.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "zone hit5: real-time event 267 (kind 1) not run (flags it sets are not known)",
+    "mission 5 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s113",
+   "mission": "Mission 5",
+   "part": 3,
+   "row": "Mission05",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "1 scenery models, 59 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "2 SBC (ataris113/tamas113), Havok 1024 bodies, nav 8273 polys in 19 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 2/13 point lights baked; 1 shadow-caster lights (capsule); 23 SceneBox zones (start zone applied); effects not converted (6 sets, 13 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "1 shadow-caster lights (capsule)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "23 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (6 sets, 13 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "54 Om, 17 Wp placed; LP1-only doors uOm8304 x6, uOm8305 x6, uOm8300 x1 (lp1_doors.py not run / not tested here); uOm8200 x4 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "objects: LP1-only doors/gates uOm83xx (lp1_doors.py only covers s111 s223)",
+       "LP1-only doors uOm8304 x6, uOm8305 x6, uOm8300 x1 (lp1_doors.py not run / not tested here)"
+      ],
+      [
+       "objects: LP1-only class uOm8200 skipped",
+       "uOm8200 x4 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "4 Ak, 0 Hm, 4 Vs placed; boss uAk0A g10",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "4 trigger + 2 spawn zones, 1 checkpoints; mission 5 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 5 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music none at start, 1 ambience loops, 7 seg zones; reverb x1; volume/reverb curves x1",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x1"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x1"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "9 radio lines in this mission part's table (3 voiced)",
+     "gaps": []
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/1 converted; missing d20x00",
+     "gaps": [
+      [
+       "cutscenes: d20x00 not converted",
+       "d20x00"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "2 LP1 code points (0 named in our DLL); not ported: uOm8300.52 x1, uOm8300.62 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: uOm8300.52 x1, uOm8300.62 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.3,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "mission 5 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uAk0A": 2,
+     "uAk0D": 1,
+     "uAk18": 1,
+     "uVs01": 2,
+     "uVs04": 1,
+     "uVs05": 1
+    },
+    "fell": false,
+    "start_offset": [
+     -2,
+     -5,
+     -22
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s113\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s113\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s113\\zone_h0.png"
+     },
+     {
+      "tag": "zone_s5",
+      "file": "s113\\zone_s5.png"
+     },
+     {
+      "tag": "zone_h1",
+      "file": "s113\\zone_h1.png"
+     }
+    ]
+   },
+   "bosses": [
+    "uAk0A"
+   ],
+   "todo": [
+    "mission 5 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s221",
+   "mission": "Mission 6 A",
+   "part": 1,
+   "row": "Mission06_0",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "9 scenery models, 256 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (tamas221/ataris221), Havok 1024 bodies, nav 5535 polys in 116 pieces",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 2167 of 5535 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 1/1 point lights baked; 1 spot lights; 13 shadow-caster lights (capsule); 6 shadow-caster lights (point); 4 mirror planes; 43 SceneBox zones (start zone applied); effects not converted (10 sets, 16 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "1 spot lights"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "13 shadow-caster lights (capsule)"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "6 shadow-caster lights (point)"
+      ],
+      [
+       "env: mirror / reflection planes",
+       "4 mirror planes"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "43 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (10 sets, 16 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "54 Om, 8 Wp placed; uOm8642 x1 skipped (LP1-only class); uOm8222 x1 skipped (LP1-only class); 1 destroy-target objects not watched",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm8642 skipped",
+       "uOm8642 x1 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8222 skipped",
+       "uOm8222 x1 skipped (LP1-only class)"
+      ],
+      [
+       "scripting: destroy-flag objects not watched",
+       "1 destroy-target objects not watched"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "0 Ak, 26 Hm, 7 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "8 trigger + 10 spawn zones, 1 checkpoints; mission 6 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 6 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music none at start, 1 ambience loops, 24 seg zones; SE (LP1 file 32) x1; reverb x4; volume/reverb curves x4",
+     "gaps": [
+      [
+       "sound: positional SEs (LP1 global SE files)",
+       "SE (LP1 file 32) x1"
+      ],
+      [
+       "sound: reverb",
+       "reverb x4"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x4"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "12 radio lines in this mission part's table (7 voiced); stage shows 1 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/2 converted; missing d22x03, d22x04",
+     "gaps": [
+      [
+       "cutscenes: d22x03 not converted",
+       "d22x03"
+      ],
+      [
+       "cutscenes: d22x04 not converted",
+       "d22x04"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "3 LP1 code points (0 named in our DLL); not ported: ~sAreaBase x1, uVs32.5 x1, uOm860e.59 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sAreaBase x1, uVs32.5 x1, uOm860e.59 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.3,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "zone hit1: real-time event 3 (kind 0) not run (flags it sets are not known)",
+     "1 destroy-flag objects: the runtime doesn't watch them yet",
+     "mission 6 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     15
+    ],
+    "units_awake": {
+     "uHm42": 25,
+     "uVs16": 2,
+     "uVs32": 2,
+     "uVsE0": 2,
+     "uVs00": 1
+    },
+    "fell": false,
+    "start_offset": [
+     -10,
+     -1,
+     -5
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s221\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s221\\overview.png"
+     },
+     {
+      "tag": "zone_h2",
+      "file": "s221\\zone_h2.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s221\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s221\\zone_s1.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "zone hit1: real-time event 3 (kind 0) not run (flags it sets are not known)",
+    "1 destroy-flag objects: the runtime doesn't watch them yet",
+    "mission 6 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s222",
+   "mission": "Mission 6 B",
+   "part": 1,
+   "row": "Mission06_1",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "6 scenery models, 233 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "2 SBC (ataris222/tamas222), Havok 970 bodies, nav 75 polys in 3 pieces",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 1/7 point lights baked; 1 shadow-caster lights (capsule); 2 shadow-caster lights (point); 5 mirror planes; 6 SceneBox zones (start zone applied); effects not converted (4 sets, 5 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "1 shadow-caster lights (capsule)"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "2 shadow-caster lights (point)"
+      ],
+      [
+       "env: mirror / reflection planes",
+       "5 mirror planes"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "6 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (4 sets, 5 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "5 Om, 2 Wp placed; uOm8219 x1 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm8219 skipped",
+       "uOm8219 x1 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "4 Ak, 0 Hm, 0 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "5 trigger + 0 spawn zones, 1 checkpoints; mission 6 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 6 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music BGM00017, 0 ambience loops, 2 seg zones; reverb x1; volume/reverb curves x1",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x1"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x1"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "12 radio lines in this mission part's table (7 voiced); stage shows 1 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "7 LP1 code points (0 named in our DLL); not ported: ~sAreaBase x1, ~uControl x1, ~cInfoConfig x1, uOm8219.53 x1, ~uCtrlPlayer x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sAreaBase x1, ~uControl x1, ~cInfoConfig x1, uOm8219.53 x1, ~uCtrlPlayer x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.2,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "mission 6 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uAk09": 3,
+     "uAk15": 1
+    },
+    "fell": false,
+    "start_offset": [
+     -156,
+     -29,
+     -409
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s222\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s222\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s222\\zone_h0.png"
+     },
+     {
+      "tag": "zone_h1",
+      "file": "s222\\zone_h1.png"
+     },
+     {
+      "tag": "zone_h2",
+      "file": "s222\\zone_h2.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "mission 6 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s224",
+   "mission": "Mission 6 B",
+   "part": 2,
+   "row": "Mission06_1",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "4 scenery models, 364 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "3 SBC (ataris224/tamas224/ataris224-2), Havok 512 bodies, nav 574 polys in 11 pieces",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 0/28 point lights baked; 5 mirror planes; 17 SceneBox zones (start zone applied); effects not converted (9 sets, 34 resources)",
+     "gaps": [
+      [
+       "env: mirror / reflection planes",
+       "5 mirror planes"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "17 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (9 sets, 34 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "4 Om, 8 Wp placed; uOm8604 x7 skipped (LP1-only class); uOm821c x1 skipped (LP1-only class); uOm8642 x1 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm8604 skipped",
+       "uOm8604 x7 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm821c skipped",
+       "uOm821c x1 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8642 skipped",
+       "uOm8642 x1 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "partial",
+     "text": "0 Ak, 0 Hm, 0 Vs placed; boss uAk10 g90; uAk10 x1 skipped (LP1-only class); boss uAk10 not placed (LP1-only class)",
+     "gaps": [
+      [
+       "enemies: LP1-only class uAk10 skipped",
+       "uAk10 x1 skipped (LP1-only class)"
+      ],
+      [
+       "enemies: boss is an LP1-only class (uAk10)",
+       "boss uAk10 not placed (LP1-only class)"
+      ]
+     ]
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "9 trigger + 2 spawn zones, 1 checkpoints; mission 6 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 6 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music BGM00017, 0 ambience loops, 5 seg zones; reverb x3; volume/reverb curves x3",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x3"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x3"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "12 radio lines in this mission part's table (7 voiced); stage shows 3 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/3 converted; missing d22x05, d12x03, d22x04",
+     "gaps": [
+      [
+       "cutscenes: d22x05 not converted",
+       "d22x05"
+      ],
+      [
+       "cutscenes: d12x03 not converted",
+       "d12x03"
+      ],
+      [
+       "cutscenes: d22x04 not converted",
+       "d22x04"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "4 LP1 code points (0 named in our DLL); not ported: uAk10.304 x1, uOm8219.53 x1, uOm821c.53 x1, ~cObjSetControl x1; cScr224 starts s224scr when the boss is down (0x009C60B0)",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: uAk10.304 x1, uOm8219.53 x1, uOm821c.53 x1, ~cObjSetControl x1"
+      ],
+      [
+       "stage code: cScr update (s224)",
+       "cScr224 starts s224scr when the boss is down (0x009C60B0)"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 4.3,
+    "wall_load_s": 5.1,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "zone hit0: real-time event 3 (kind 0) not run (flags it sets are not known)",
+     "mission 6 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {},
+    "fell": false,
+    "start_offset": [
+     0,
+     -29,
+     1
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s224\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s224\\overview.png"
+     },
+     {
+      "tag": "zone_h6",
+      "file": "s224\\zone_h6.png"
+     },
+     {
+      "tag": "zone_s10",
+      "file": "s224\\zone_s10.png"
+     },
+     {
+      "tag": "zone_h1",
+      "file": "s224\\zone_h1.png"
+     }
+    ]
+   },
+   "bosses": [
+    "uAk10"
+   ],
+   "todo": [
+    "zone hit0: real-time event 3 (kind 0) not run (flags it sets are not known)",
+    "mission 6 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s132",
+   "mission": "Mission 7 A",
+   "part": 1,
+   "row": "Mission07_0",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "10 scenery models, 182 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "2 SBC (tamas132/ataris132), Havok 1024 bodies, nav 8255 polys in 183 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 6/10 point lights baked; 4 shadow-caster lights (capsule); 8 shadow-caster lights (point); 36 SceneBox zones (start zone applied); effects not converted (5 sets, 9 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "4 shadow-caster lights (capsule)"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "8 shadow-caster lights (point)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "36 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (5 sets, 9 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "73 Om, 29 Wp placed; 7 destroy-target objects not watched",
+     "gaps": [
+      [
+       "scripting: destroy-flag objects not watched",
+       "7 destroy-target objects not watched"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "0 Ak, 27 Hm, 30 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "6 trigger + 10 spawn zones, 3 checkpoints; mission 7 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 7 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music none at start, 1 ambience loops, 21 seg zones; reverb x6; volume/reverb curves x6",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x6"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x6"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "11 radio lines in this mission part's table (11 voiced); stage shows 1 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/1 converted; missing d12x04",
+     "gaps": [
+      [
+       "cutscenes: d12x04 not converted",
+       "d12x04"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "4 LP1 code points (0 named in our DLL); not ported: ~sAreaBase x1, uOm860e.59 x1, ~uIdPda00 x1, uAk00.142 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sAreaBase x1, uOm860e.59 x1, ~uIdPda00 x1, uAk00.142 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.4,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "7 destroy-flag objects: the runtime doesn't watch them yet",
+     "mission 7 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     34
+    ],
+    "units_awake": {
+     "uHm42": 26,
+     "uVs06": 11,
+     "uVs32": 10,
+     "uVs34": 9
+    },
+    "fell": false,
+    "start_offset": [
+     -31,
+     -10,
+     -11
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s132\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s132\\overview.png"
+     },
+     {
+      "tag": "zone_h4",
+      "file": "s132\\zone_h4.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s132\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s132\\zone_s1.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "7 destroy-flag objects: the runtime doesn't watch them yet",
+    "mission 7 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s151",
+   "mission": "Mission 7 B",
+   "part": 1,
+   "row": "Mission07_1",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "10 scenery models, 182 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "2 SBC (tamas131/ataris131), Havok 1024 bodies, nav 10023 polys in 216 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 1/1 point lights baked; 10 shadow-caster lights (capsule); 9 shadow-caster lights (point); 36 SceneBox zones (start zone applied); effects not converted (5 sets, 9 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "10 shadow-caster lights (capsule)"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "9 shadow-caster lights (point)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "36 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (5 sets, 9 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "90 Om, 39 Wp placed; uOm8216 x4 skipped (LP1-only class); 2 destroy-target objects not watched",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm8216 skipped",
+       "uOm8216 x4 skipped (LP1-only class)"
+      ],
+      [
+       "scripting: destroy-flag objects not watched",
+       "2 destroy-target objects not watched"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "partial",
+     "text": "0 Ak, 3 Hm, 22 Vs placed; uAk31 x41 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "enemies: LP1-only class uAk31 skipped",
+       "uAk31 x41 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "5 trigger + 9 spawn zones, 2 checkpoints; mission 7 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 7 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "ok",
+     "text": "music BGM00044, 1 ambience loops, 2 seg zones",
+     "gaps": []
+    },
+    "voices": {
+     "status": "ok",
+     "text": "11 radio lines in this mission part's table (11 voiced); stage shows 1 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "5 LP1 code points (0 named in our DLL); not ported: ~sAreaBase x1, ~sPlanetHavok x1, ~sBattle x1, ~sPlanetSound x1, cThinkEmAk31.42 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sAreaBase x1, ~sPlanetHavok x1, ~sBattle x1, ~sPlanetSound x1, cThinkEmAk31.42 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.4,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "2 destroy-flag objects: the runtime doesn't watch them yet",
+     "mission 7 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     11
+    ],
+    "units_awake": {
+     "uHm42": 2,
+     "uVs32": 9,
+     "uVs00": 6,
+     "uVs06": 2,
+     "uVsE3": 5
+    },
+    "fell": false,
+    "start_offset": [
+     -82,
+     -2,
+     -32
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s151\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s151\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s151\\zone_h0.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s151\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s151\\zone_s1.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "2 destroy-flag objects: the runtime doesn't watch them yet",
+    "mission 7 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s141",
+   "mission": "Mission 7 B",
+   "part": 2,
+   "row": "Mission07_1",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "4 scenery models, 240 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (ataris141/tamas141), Havok 1024 bodies, nav 1476 polys in 123 pieces",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 180 of 1476 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 0/35 point lights baked; 19 SceneBox zones (start zone applied); effects not converted (10 sets, 14 resources)",
+     "gaps": [
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "19 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (10 sets, 14 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "32 Om, 25 Wp placed; LP1-only doors uOm830c x1 (lp1_doors.py not run / not tested here); uOm820b x3 skipped (LP1-only class); uOm820c x3 skipped (LP1-only class); 4 destroy-target objects not watched",
+     "gaps": [
+      [
+       "objects: LP1-only doors/gates uOm83xx (lp1_doors.py only covers s111 s223)",
+       "LP1-only doors uOm830c x1 (lp1_doors.py not run / not tested here)"
+      ],
+      [
+       "objects: LP1-only class uOm820b skipped",
+       "uOm820b x3 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm820c skipped",
+       "uOm820c x3 skipped (LP1-only class)"
+      ],
+      [
+       "scripting: destroy-flag objects not watched",
+       "4 destroy-target objects not watched"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "partial",
+     "text": "34 Ak, 18 Hm, 6 Vs placed; boss uVs13 g10; uAk31 x4 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "enemies: LP1-only class uAk31 skipped",
+       "uAk31 x4 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "8 trigger + 7 spawn zones, 2 checkpoints; mission 7 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 7 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music BGM00015, 2 ambience loops, 51 seg zones; SE (LP1 file 28) x1; SE (LP1 file 29) x1; reverb x11; volume/reverb curves x11",
+     "gaps": [
+      [
+       "sound: positional SEs (LP1 global SE files)",
+       "SE (LP1 file 28) x1"
+      ],
+      [
+       "sound: positional SEs (LP1 global SE files)",
+       "SE (LP1 file 29) x1"
+      ],
+      [
+       "sound: reverb",
+       "reverb x11"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x11"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "11 radio lines in this mission part's table (11 voiced); stage shows 6 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "3 LP1 code points (0 named in our DLL); not ported: uOm8639.59 x1, uVitalSuit.161 x1, uVitalSuit.162 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: uOm8639.59 x1, uVitalSuit.161 x1, uVitalSuit.162 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.3,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "4 destroy-flag objects: the runtime doesn't watch them yet",
+     "mission 7 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     1,
+     2,
+     30
+    ],
+    "units_awake": {
+     "uAk12": 22,
+     "uAk20": 8,
+     "uAk21": 4,
+     "uHm42": 17,
+     "uVs32": 2,
+     "uVsE0": 3
+    },
+    "fell": false,
+    "start_offset": [
+     0,
+     0,
+     1
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s141\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s141\\overview.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s141\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s141\\zone_s1.png"
+     },
+     {
+      "tag": "zone_s2",
+      "file": "s141\\zone_s2.png"
+     }
+    ]
+   },
+   "bosses": [
+    "uVs13"
+   ],
+   "todo": [
+    "4 destroy-flag objects: the runtime doesn't watch them yet",
+    "mission 7 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s401",
+   "mission": "Mission 8 A",
+   "part": 1,
+   "row": "Mission08_0",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "7 scenery models, 305 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (tamas401/ataris401), Havok 2048 bodies, nav 4841 polys in 152 pieces",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 2036 of 4841 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 32/32 point lights baked; 33 shadow-caster lights (capsule); 19 SceneBox zones (start zone applied); effects not converted (9 sets, 12 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "33 shadow-caster lights (capsule)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "19 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (9 sets, 12 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "102 Om, 19 Wp placed; uOm8668 x1 skipped (LP1-only class); uOm8211 x2 skipped (LP1-only class); 1 destroy-target objects not watched",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm8668 skipped",
+       "uOm8668 x1 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8211 skipped",
+       "uOm8211 x2 skipped (LP1-only class)"
+      ],
+      [
+       "scripting: destroy-flag objects not watched",
+       "1 destroy-target objects not watched"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "24 Ak, 0 Hm, 2 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "5 trigger + 14 spawn zones, 2 checkpoints; mission 8 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 8 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music none at start, 3 ambience loops, 23 seg zones; reverb x10; volume/reverb curves x10",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x10"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x10"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "missing",
+     "text": "0 radio lines in this mission part's table (0 voiced); stage shows 1 messages; 1 messages without a voice row (321)",
+     "gaps": [
+      [
+       "voices: messages without a voice-table row",
+       "1 messages without a voice row (321)"
+      ]
+     ]
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/1 converted; missing d72000",
+     "gaps": [
+      [
+       "cutscenes: d72000 not converted",
+       "d72000"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "4 LP1 code points (0 named in our DLL); not ported: ~aPlanetGame x1, uOm860e.59 x1, ~cScr x1, ~uAk11 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~aPlanetGame x1, uOm860e.59 x1, ~cScr x1, ~uAk11 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.6,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "1 destroy-flag objects: the runtime doesn't watch them yet",
+     "mission 8 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     1
+    ],
+    "units_awake": {
+     "uAk0D": 3,
+     "uAk0E": 5,
+     "uAk11": 9,
+     "uAk18": 6,
+     "uVs03": 1,
+     "uVs04": 1
+    },
+    "fell": false,
+    "start_offset": [
+     77,
+     -50,
+     128
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s401\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s401\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s401\\zone_h0.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s401\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s401\\zone_s1.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "1 destroy-flag objects: the runtime doesn't watch them yet",
+    "mission 8 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s402",
+   "mission": "Mission 8 A",
+   "part": 2,
+   "row": "Mission08_0",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "5 scenery models, 282 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (ataris402/tamas402), Havok 1024 bodies, nav 6172 polys in 304 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 2818 of 6172 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 6/6 point lights baked; 1 shadow-caster lights (capsule); 15 SceneBox zones (start zone applied); effects not converted (7 sets, 13 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "1 shadow-caster lights (capsule)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "15 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (7 sets, 13 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "68 Om, 33 Wp placed; uOm8668 x3 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm8668 skipped",
+       "uOm8668 x3 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "29 Ak, 0 Hm, 6 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "10 trigger + 13 spawn zones, 3 checkpoints; mission 8 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 8 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music none at start, 2 ambience loops, 41 seg zones; SE (LP1 file 35) x16; reverb x2; volume/reverb curves x2",
+     "gaps": [
+      [
+       "sound: positional SEs (LP1 global SE files)",
+       "SE (LP1 file 35) x16"
+      ],
+      [
+       "sound: reverb",
+       "reverb x2"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x2"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "missing",
+     "text": "0 radio lines in this mission part's table (0 voiced); stage shows 3 messages; 3 messages without a voice row (323, 325, 326)",
+     "gaps": [
+      [
+       "voices: messages without a voice-table row",
+       "3 messages without a voice row (323, 325, 326)"
+      ]
+     ]
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "8 LP1 code points (0 named in our DLL); not ported: ~sAreaBase x1, ~aPlanetGame x1, ~sSeGenerator x1, ~uCharacter x1, uAk11.52 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sAreaBase x1, ~aPlanetGame x1, ~sSeGenerator x1, ~uCharacter x1, uAk11.52 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.8,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "mission 8 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uAk0D": 5,
+     "uAk11": 12,
+     "uAk15": 5,
+     "uAk18": 7,
+     "uVs00": 1,
+     "uVs01": 1,
+     "uVs03": 2,
+     "uVs04": 2
+    },
+    "fell": false,
+    "start_offset": [
+     0,
+     8,
+     1
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s402\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s402\\overview.png"
+     },
+     {
+      "tag": "zone_s3",
+      "file": "s402\\zone_s3.png"
+     },
+     {
+      "tag": "zone_s4",
+      "file": "s402\\zone_s4.png"
+     },
+     {
+      "tag": "zone_s6",
+      "file": "s402\\zone_s6.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "mission 8 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s501",
+   "mission": "Mission 8 B",
+   "part": 1,
+   "row": "Mission08_1",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "14 scenery models, 148 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (ataris501/tamas501), Havok 1024 bodies, nav 8811 polys in 303 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 2121 of 8811 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 47/48 point lights baked; 1 spot lights; 19 SceneBox zones (start zone applied); effects not converted (10 sets, 18 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "1 spot lights"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "19 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (10 sets, 18 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "88 Om, 31 Wp placed; LP1-only doors uOm830e x34 (lp1_doors.py not run / not tested here); uOm8668 x7 skipped (LP1-only class); uOm863b x6 skipped (LP1-only class); 5 destroy-target objects not watched",
+     "gaps": [
+      [
+       "objects: LP1-only doors/gates uOm83xx (lp1_doors.py only covers s111 s223)",
+       "LP1-only doors uOm830e x34 (lp1_doors.py not run / not tested here)"
+      ],
+      [
+       "objects: LP1-only class uOm8668 skipped",
+       "uOm8668 x7 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm863b skipped",
+       "uOm863b x6 skipped (LP1-only class)"
+      ],
+      [
+       "scripting: destroy-flag objects not watched",
+       "5 destroy-target objects not watched"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "7 Ak, 29 Hm, 19 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "6 trigger + 20 spawn zones, 2 checkpoints; mission 8 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 8 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music none at start, 1 ambience loops, 31 seg zones; SE (LP1 file 35) x13; reverb x6; volume/reverb curves x6",
+     "gaps": [
+      [
+       "sound: positional SEs (LP1 global SE files)",
+       "SE (LP1 file 35) x13"
+      ],
+      [
+       "sound: reverb",
+       "reverb x6"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x6"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "missing",
+     "text": "0 radio lines in this mission part's table (0 voiced); stage shows 1 messages; 1 messages without a voice row (340)",
+     "gaps": [
+      [
+       "voices: messages without a voice-table row",
+       "1 messages without a voice row (340)"
+      ]
+     ]
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/1 converted; missing d71004",
+     "gaps": [
+      [
+       "cutscenes: d71004 not converted",
+       "d71004"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "partial",
+     "text": "7 LP1 code points (3 named in our DLL); not ported: ~cScr x2, ~sAreaBase x1, ~sPlanetEffect x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~cScr x2, ~sAreaBase x1, ~sPlanetEffect x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.7,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "5 destroy-flag objects: the runtime doesn't watch them yet",
+     "mission 8 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     4,
+     9,
+     10,
+     11,
+     12
+    ],
+    "units_awake": {
+     "uAk12": 7,
+     "uHm42": 24,
+     "uVs03": 4,
+     "uVs32": 11,
+     "uVs00": 2,
+     "uVs01": 1
+    },
+    "fell": false,
+    "start_offset": [
+     0,
+     -1,
+     1
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s501\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s501\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s501\\zone_h0.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s501\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s501\\zone_s1.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "5 destroy-flag objects: the runtime doesn't watch them yet",
+    "mission 8 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s502",
+   "mission": "Mission 8 B",
+   "part": 2,
+   "row": "Mission08_1",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "18 scenery models, 182 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (ataris502/tamas502), Havok 1024 bodies, nav 1981 polys in 118 pieces",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 204 of 1981 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 47/48 point lights baked; 1 shadow-caster lights (point); 11 SceneBox zones (start zone applied); effects not converted (12 sets, 20 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "1 shadow-caster lights (point)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "11 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (12 sets, 20 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "31 Om, 19 Wp placed; LP1-only doors uOm830d x1, uOm8319 x1 (lp1_doors.py not run / not tested here)",
+     "gaps": [
+      [
+       "objects: LP1-only doors/gates uOm83xx (lp1_doors.py only covers s111 s223)",
+       "LP1-only doors uOm830d x1, uOm8319 x1 (lp1_doors.py not run / not tested here)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "0 Ak, 2 Hm, 14 Vs placed; boss uVs33 g60",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "7 trigger + 7 spawn zones, 2 checkpoints; mission 8 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 8 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music none at start, 1 ambience loops, 21 seg zones; SE (LP1 file 35) x5; SE (LP1 file 36) x1; reverb x4; volume/reverb curves x4",
+     "gaps": [
+      [
+       "sound: positional SEs (LP1 global SE files)",
+       "SE (LP1 file 35) x5"
+      ],
+      [
+       "sound: positional SEs (LP1 global SE files)",
+       "SE (LP1 file 36) x1"
+      ],
+      [
+       "sound: reverb",
+       "reverb x4"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x4"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "missing",
+     "text": "0 radio lines in this mission part's table (0 voiced); stage shows 3 messages; 3 messages without a voice row (341, 347, 348)",
+     "gaps": [
+      [
+       "voices: messages without a voice-table row",
+       "3 messages without a voice row (341, 347, 348)"
+      ]
+     ]
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/1 converted; missing d50x00",
+     "gaps": [
+      [
+       "cutscenes: d50x00 not converted",
+       "d50x00"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "partial",
+     "text": "11 LP1 code points (4 named in our DLL); not ported: ~sAreaSet x1, ~sSeGenerator x1, cThinkEmAk00.48 x1, ~aPlanetGame x1, uOm8319.53 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sAreaSet x1, ~sSeGenerator x1, cThinkEmAk00.48 x1, ~aPlanetGame x1, uOm8319.53 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.6,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "mission 8 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uVs03": 4,
+     "uVs32": 6,
+     "uVs33": 1,
+     "uVs00": 3
+    },
+    "fell": false,
+    "start_offset": [
+     0,
+     0,
+     1
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s502\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s502\\overview.png"
+     },
+     {
+      "tag": "zone_h5",
+      "file": "s502\\zone_h5.png"
+     },
+     {
+      "tag": "zone_s13",
+      "file": "s502\\zone_s13.png"
+     },
+     {
+      "tag": "zone_s14",
+      "file": "s502\\zone_s14.png"
+     }
+    ]
+   },
+   "bosses": [
+    "uVs33"
+   ],
+   "todo": [
+    "mission 8 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s413",
+   "mission": "Mission 9",
+   "part": 1,
+   "row": "Mission09",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "5 scenery models, 246 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (ataris413/tamas413), Havok 1024 bodies, nav 6198 polys in 278 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 2818 of 6198 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 6/6 point lights baked; 2 shadow-caster lights (point); 18 SceneBox zones (start zone applied); effects not converted (6 sets, 12 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "2 shadow-caster lights (point)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "18 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (6 sets, 12 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "97 Om, 16 Wp placed; uOm8668 x5 skipped (LP1-only class); uOm8221 x4 skipped (LP1-only class); 11 destroy-target objects not watched",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm8668 skipped",
+       "uOm8668 x5 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8221 skipped",
+       "uOm8221 x4 skipped (LP1-only class)"
+      ],
+      [
+       "scripting: destroy-flag objects not watched",
+       "11 destroy-target objects not watched"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "12 Ak, 51 Hm, 16 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "6 trigger + 29 spawn zones, 1 checkpoints; mission 9 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 9 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music none at start, 2 ambience loops, 34 seg zones; SE (LP1 file 35) x5; reverb x4; volume/reverb curves x4",
+     "gaps": [
+      [
+       "sound: positional SEs (LP1 global SE files)",
+       "SE (LP1 file 35) x5"
+      ],
+      [
+       "sound: reverb",
+       "reverb x4"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x4"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "7 radio lines in this mission part's table (7 voiced); stage shows 3 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/1 converted; missing d71006",
+     "gaps": [
+      [
+       "cutscenes: d71006 not converted",
+       "d71006"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "4 LP1 code points (0 named in our DLL); not ported: ~aPlanetGame x1, uOm860e.59 x1, uOm8639.59 x1, uAk00.142 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~aPlanetGame x1, uOm860e.59 x1, uOm8639.59 x1, uAk00.142 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.8,
+    "wall_load_s": 2.2,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "11 destroy-flag objects: the runtime doesn't watch them yet",
+     "mission 9 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     1,
+     6,
+     7,
+     8
+    ],
+    "units_awake": {
+     "uAk05": 12,
+     "uHm42": 50,
+     "uVs32": 7,
+     "uVs34": 5,
+     "uVsE0": 4
+    },
+    "fell": false,
+    "start_offset": [
+     0,
+     -20,
+     1
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s413\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s413\\overview.png"
+     },
+     {
+      "tag": "zone_h1",
+      "file": "s413\\zone_h1.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s413\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s413\\zone_s1.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "11 destroy-flag objects: the runtime doesn't watch them yet",
+    "mission 9 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s411",
+   "mission": "Mission 9",
+   "part": 2,
+   "row": "Mission09",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "3 scenery models, 302 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (tamas411/ataris411), Havok 1024 bodies, nav 4847 polys in 54 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 1145 of 4847 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 55/55 point lights baked; 4 spot lights; 8 SceneBox zones (start zone applied); effects not converted (8 sets, 14 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "4 spot lights"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "8 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (8 sets, 14 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "66 Om, 18 Wp placed; LP1-only doors uOm8300 x1 (lp1_doors.py not run / not tested here); uOm8221 x3 skipped (LP1-only class); uOm8212 x1 skipped (LP1-only class); uOm865e x6 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "objects: LP1-only doors/gates uOm83xx (lp1_doors.py only covers s111 s223)",
+       "LP1-only doors uOm8300 x1 (lp1_doors.py not run / not tested here)"
+      ],
+      [
+       "objects: LP1-only class uOm8221 skipped",
+       "uOm8221 x3 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm8212 skipped",
+       "uOm8212 x1 skipped (LP1-only class)"
+      ],
+      [
+       "objects: LP1-only class uOm865e skipped",
+       "uOm865e x6 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "39 Ak, 0 Hm, 5 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "9 trigger + 23 spawn zones, 1 checkpoints; mission 9 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 9 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music none at start, 0 ambience loops, 41 seg zones; SE (LP1 file 35) x5; reverb x5; volume/reverb curves x5",
+     "gaps": [
+      [
+       "sound: positional SEs (LP1 global SE files)",
+       "SE (LP1 file 35) x5"
+      ],
+      [
+       "sound: reverb",
+       "reverb x5"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x5"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "7 radio lines in this mission part's table (7 voiced); stage shows 2 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "4 LP1 code points (0 named in our DLL); not ported: ~aPlanetGame x1, ~uCharacter x1, uAk15.52 x1, uOm8212.53 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~aPlanetGame x1, ~uCharacter x1, uAk15.52 x1, uOm8212.53 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 2.1,
+    "wall_load_s": 3.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "mission 9 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uAk05": 8,
+     "uAk09": 5,
+     "uAk0E": 11,
+     "uAk15": 1,
+     "uAk1d": 14,
+     "uVs00": 1,
+     "uVs03": 1,
+     "uVs32": 2,
+     "uVs34": 1
+    },
+    "fell": false,
+    "start_offset": [
+     -17,
+     -4,
+     1
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s411\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s411\\overview.png"
+     },
+     {
+      "tag": "zone_h1",
+      "file": "s411\\zone_h1.png"
+     },
+     {
+      "tag": "zone_h4",
+      "file": "s411\\zone_h4.png"
+     },
+     {
+      "tag": "zone_h5",
+      "file": "s411\\zone_h5.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "mission 9 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s412",
+   "mission": "Mission 9",
+   "part": 3,
+   "row": "Mission09",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "6 scenery models, 775 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (tamas412/ataris412), Havok 1024 bodies, nav 2713 polys in 71 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 574 of 2713 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 44/44 point lights baked; 1 spot lights; 3 shadow-caster lights (point); 13 SceneBox zones (start zone applied); effects not converted (8 sets, 10 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "1 spot lights"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "3 shadow-caster lights (point)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "13 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (8 sets, 10 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "47 Om, 12 Wp placed; LP1-only doors uOm8300 x2 (lp1_doors.py not run / not tested here)",
+     "gaps": [
+      [
+       "objects: LP1-only doors/gates uOm83xx (lp1_doors.py only covers s111 s223)",
+       "LP1-only doors uOm8300 x2 (lp1_doors.py not run / not tested here)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "15 Ak, 0 Hm, 4 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "code",
+     "text": "8 trigger + 6 spawn zones, 2 checkpoints; mission 9 radio list not transcribed; zone hit7: stage special (boss arena) not done",
+     "gaps": [
+      [
+       "scripting: boss-arena stage special (SUCCESS 0x400)",
+       "zone hit7: stage special (boss arena) not done"
+      ],
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 9 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music none at start, 1 ambience loops, 25 seg zones; reverb x7; volume/reverb curves x7",
+     "gaps": [
+      [
+       "sound: reverb",
+       "reverb x7"
+      ],
+      [
+       "sound: volume/reverb curves",
+       "volume/reverb curves x7"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "7 radio lines in this mission part's table (7 voiced); stage shows 1 messages",
+     "gaps": []
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/1 converted; missing d40x01",
+     "gaps": [
+      [
+       "cutscenes: d40x01 not converted",
+       "d40x01"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "5 LP1 code points (0 named in our DLL); not ported: ~sAreaHit x1, ~sAreaSet x1, ~uCharacter x1, uOm8212.53 x1, uOm8300.59 x1; cScr412 boss-arena effect sets (0x009C6B20)",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sAreaHit x1, ~sAreaSet x1, ~uCharacter x1, uOm8212.53 x1, uOm8300.59 x1"
+      ],
+      [
+       "stage code: cScr update (s412)",
+       "cScr412 boss-arena effect sets (0x009C6B20)"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 2.1,
+    "wall_load_s": 3.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "zone hit7: stage special (boss arena) not done",
+     "mission 9 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uAk05": 7,
+     "uAk0E": 6,
+     "uAk15": 2,
+     "uVs00": 1,
+     "uVs03": 1,
+     "uVs34": 2
+    },
+    "fell": false,
+    "start_offset": [
+     999,
+     -120,
+     -320
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s412\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s412\\overview.png"
+     },
+     {
+      "tag": "zone_h2",
+      "file": "s412\\zone_h2.png"
+     },
+     {
+      "tag": "zone_h3",
+      "file": "s412\\zone_h3.png"
+     },
+     {
+      "tag": "zone_h4",
+      "file": "s412\\zone_h4.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "zone hit7: stage special (boss arena) not done",
+    "mission 9 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s601",
+   "mission": "Mission 10 A",
+   "part": 1,
+   "row": "Mission10_0",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "1 scenery models, 327 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (tamas601/ataris601), Havok 1024 bodies, nav 5582 polys in 213 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 960 of 5582 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 4/4 point lights baked; 12 spot lights; 3 shadow-caster lights (capsule); 38 SceneBox zones (start zone applied); effects not converted (6 sets, 8 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "12 spot lights"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "3 shadow-caster lights (capsule)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "38 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (6 sets, 8 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "39 Om, 17 Wp placed; uOm8632 x6 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm8632 skipped",
+       "uOm8632 x6 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "31 Ak, 0 Hm, 2 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "7 trigger + 9 spawn zones, 1 checkpoints; mission 10 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 10 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "ok",
+     "text": "music BGM00039, 1 ambience loops, 11 seg zones",
+     "gaps": []
+    },
+    "voices": {
+     "status": "missing",
+     "text": "0 radio lines in this mission part's table (0 voiced); stage shows 1 messages; 1 messages without a voice row (401)",
+     "gaps": [
+      [
+       "voices: messages without a voice-table row",
+       "1 messages without a voice row (401)"
+      ]
+     ]
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/1 converted; missing d71007",
+     "gaps": [
+      [
+       "cutscenes: d71007 not converted",
+       "d71007"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "3 LP1 code points (0 named in our DLL); not ported: uAk11.52 x1, uOm860e.59 x1, ~cScr x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: uAk11.52 x1, uOm860e.59 x1, ~cScr x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.6,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "zone hit4: real-time event 267 (kind 1) not run (flags it sets are not known)",
+     "zone hit5: real-time event 268 (kind 1) not run (flags it sets are not known)",
+     "zone hit6: real-time event 269 (kind 1) not run (flags it sets are not known)",
+     "mission 10 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     9
+    ],
+    "units_awake": {
+     "uAk11": 12,
+     "uAk15": 2,
+     "uAk18": 5,
+     "uAk20": 6,
+     "uAk21": 6,
+     "uVs00": 1,
+     "uVs32": 1
+    },
+    "fell": false,
+    "start_offset": [
+     -433,
+     50,
+     -816
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s601\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s601\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s601\\zone_h0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s601\\zone_s1.png"
+     },
+     {
+      "tag": "zone_s2",
+      "file": "s601\\zone_s2.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "zone hit4: real-time event 267 (kind 1) not run (flags it sets are not known)",
+    "zone hit5: real-time event 268 (kind 1) not run (flags it sets are not known)",
+    "zone hit6: real-time event 269 (kind 1) not run (flags it sets are not known)",
+    "mission 10 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s602",
+   "mission": "Mission 10 A",
+   "part": 2,
+   "row": "Mission10_0",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "1 scenery models, 339 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (ataris602/tamas602), Havok 1024 bodies, nav 5512 polys in 303 pieces",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 1284 of 5512 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 1/1 point lights baked; 18 spot lights; 2 shadow-caster lights (capsule); 31 SceneBox zones (start zone applied); effects not converted (3 sets, 5 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "18 spot lights"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "2 shadow-caster lights (capsule)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "31 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (3 sets, 5 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "ok",
+     "text": "34 Om, 15 Wp placed",
+     "gaps": []
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "26 Ak, 0 Hm, 3 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "5 trigger + 10 spawn zones, 1 checkpoints; mission 10 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 10 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "ok",
+     "text": "music BGM00039, 1 ambience loops, 12 seg zones",
+     "gaps": []
+    },
+    "voices": {
+     "status": "ok",
+     "text": "0 radio lines in this mission part's table (0 voiced)",
+     "gaps": []
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "2 LP1 code points (0 named in our DLL); not ported: uOm860e.59 x1, ~cScr x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: uOm860e.59 x1, ~cScr x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.9,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "mission 10 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uAk05": 12,
+     "uAk16": 2,
+     "uAk18": 8,
+     "uAk25": 4,
+     "uVs00": 2,
+     "uVs03": 1
+    },
+    "fell": false,
+    "start_offset": [
+     -151,
+     -1,
+     161
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s602\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s602\\overview.png"
+     },
+     {
+      "tag": "zone_h1",
+      "file": "s602\\zone_h1.png"
+     },
+     {
+      "tag": "zone_h2",
+      "file": "s602\\zone_h2.png"
+     },
+     {
+      "tag": "zone_h4",
+      "file": "s602\\zone_h4.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "mission 10 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s603",
+   "mission": "Mission 10 A",
+   "part": 3,
+   "row": "Mission10_0",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "3 scenery models, 342 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (tamas603/ataris603), Havok 1024 bodies, nav 5778 polys in 225 pieces",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 1300 of 5778 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 1/1 point lights baked; 15 spot lights; 2 shadow-caster lights (capsule); 19 SceneBox zones (start zone applied); effects not converted (6 sets, 11 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "15 spot lights"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "2 shadow-caster lights (capsule)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "19 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (6 sets, 11 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "0 Om, 12 Wp placed; uOm821b x1 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm821b skipped",
+       "uOm821b x1 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "partial",
+     "text": "3 Ak, 0 Hm, 3 Vs placed; uAk31 x2 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "enemies: LP1-only class uAk31 skipped",
+       "uAk31 x2 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "scripting": {
+     "status": "code",
+     "text": "11 trigger + 6 spawn zones, 2 checkpoints; mission 10 radio list not transcribed; zone hit9: stage special (boss arena) not done",
+     "gaps": [
+      [
+       "scripting: boss-arena stage special (SUCCESS 0x400)",
+       "zone hit9: stage special (boss arena) not done"
+      ],
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 10 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "ok",
+     "text": "music none at start, 1 ambience loops, 13 seg zones",
+     "gaps": []
+    },
+    "voices": {
+     "status": "missing",
+     "text": "0 radio lines in this mission part's table (0 voiced); stage shows 4 messages; 4 messages without a voice row (402, 403, 404, 407)",
+     "gaps": [
+      [
+       "voices: messages without a voice-table row",
+       "4 messages without a voice row (402, 403, 404, 407)"
+      ]
+     ]
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/1 converted; missing d60x00",
+     "gaps": [
+      [
+       "cutscenes: d60x00 not converted",
+       "d60x00"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "3 LP1 code points (0 named in our DLL); not ported: ~sAreaHit x1, ~cScr x1, uOm821b.53 x1; cScr603 boss-arena effect sets (0x009C7840)",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sAreaHit x1, ~cScr x1, uOm821b.53 x1"
+      ],
+      [
+       "stage code: cScr update (s603)",
+       "cScr603 boss-arena effect sets (0x009C7840)"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 3.3,
+    "wall_load_s": 4.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "zone hit9: stage special (boss arena) not done",
+     "mission 10 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uAk05": 2,
+     "uAk0D": 1,
+     "uVs00": 3
+    },
+    "fell": false,
+    "start_offset": [
+     0,
+     -23,
+     1
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s603\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s603\\overview.png"
+     },
+     {
+      "tag": "zone_h7",
+      "file": "s603\\zone_h7.png"
+     },
+     {
+      "tag": "zone_h8",
+      "file": "s603\\zone_h8.png"
+     },
+     {
+      "tag": "zone_s19",
+      "file": "s603\\zone_s19.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "zone hit9: stage special (boss arena) not done",
+    "mission 10 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s611",
+   "mission": "Mission 10 B",
+   "part": 1,
+   "row": "Mission10_1",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "2 scenery models, 383 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (tamas611/ataris611), Havok 256 bodies, nav 1389 polys in 176 pieces",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 340 of 1389 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 37/46 point lights baked; 3 spot lights; 6 shadow-caster lights (capsule); 11 SceneBox zones (start zone applied); effects not converted (4 sets, 5 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "3 spot lights"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "6 shadow-caster lights (capsule)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "11 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (4 sets, 5 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "67 Om, 15 Wp placed; uOm8668 x2 skipped (LP1-only class); 7 destroy-target objects not watched",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm8668 skipped",
+       "uOm8668 x2 skipped (LP1-only class)"
+      ],
+      [
+       "scripting: destroy-flag objects not watched",
+       "7 destroy-target objects not watched"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "partial",
+     "text": "14 Ak, 23 Hm, 7 Vs placed; uHm08 (pilot) x1 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "enemies: LP1-only class uHm08 (pilot) skipped",
+       "uHm08 (pilot) x1 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "5 trigger + 9 spawn zones, 1 checkpoints; mission 10 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 10 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "partial",
+     "text": "music none at start, 1 ambience loops, 36 seg zones; SE (LP1 file 86) x6",
+     "gaps": [
+      [
+       "sound: positional SEs (LP1 global SE files)",
+       "SE (LP1 file 86) x6"
+      ]
+     ]
+    },
+    "voices": {
+     "status": "ok",
+     "text": "0 radio lines in this mission part's table (0 voiced)",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "ok",
+     "text": "none in this stage",
+     "gaps": []
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "6 LP1 code points (0 named in our DLL); not ported: uAk16.52 x1, uOm8220.52 x1, uOm860e.59 x1, uOm8639.59 x1, ~cScr x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: uAk16.52 x1, uOm8220.52 x1, uOm860e.59 x1, uOm8639.59 x1, ~cScr x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.8,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "7 destroy-flag objects: the runtime doesn't watch them yet",
+     "mission 10 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0,
+     20,
+     21
+    ],
+    "units_awake": {
+     "uAk0D": 3,
+     "uAk12": 2,
+     "uAk15": 1,
+     "uAk20": 6,
+     "uAk21": 2,
+     "uHm42": 25,
+     "uVs32": 4,
+     "uVs00": 1,
+     "uVs03": 1,
+     "uVs05": 1
+    },
+    "fell": false,
+    "start_offset": [
+     0,
+     13,
+     1
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s611\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s611\\overview.png"
+     },
+     {
+      "tag": "zone_h1",
+      "file": "s611\\zone_h1.png"
+     },
+     {
+      "tag": "zone_h2",
+      "file": "s611\\zone_h2.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s611\\zone_s1.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "7 destroy-flag objects: the runtime doesn't watch them yet",
+    "mission 10 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s612",
+   "mission": "Mission 10 B",
+   "part": 2,
+   "row": "Mission10_1",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "2 scenery models, 532 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (ataris612/tamas612), Havok 512 bodies, nav 1599 polys in 137 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 797 of 1599 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 0/29 point lights baked; 23 spot lights; 1 shadow-caster lights (capsule); 10 SceneBox zones (start zone applied); effects not converted (12 sets, 14 resources)",
+     "gaps": [
+      [
+       "lights: LP1 spot lights not converted",
+       "23 spot lights"
+      ],
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "1 shadow-caster lights (capsule)"
+      ],
+      [
+       "env: SceneBox zones (fog/weather per zone; start zone only)",
+       "10 SceneBox zones (start zone applied)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (12 sets, 14 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "48 Om, 24 Wp placed; uOm8668 x2 skipped (LP1-only class); 8 destroy-target objects not watched",
+     "gaps": [
+      [
+       "objects: LP1-only class uOm8668 skipped",
+       "uOm8668 x2 skipped (LP1-only class)"
+      ],
+      [
+       "scripting: destroy-flag objects not watched",
+       "8 destroy-target objects not watched"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "partial",
+     "text": "4 Ak, 5 Hm, 46 Vs placed; boss uVs41 g10; uHm08 (pilot) x1 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "enemies: LP1-only class uHm08 (pilot) skipped",
+       "uHm08 (pilot) x1 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "scripting": {
+     "status": "code",
+     "text": "6 trigger + 7 spawn zones, 2 checkpoints; mission 10 radio list not transcribed; zone hit5: stage special (boss arena) not done",
+     "gaps": [
+      [
+       "scripting: boss-arena stage special (SUCCESS 0x400)",
+       "zone hit5: stage special (boss arena) not done"
+      ],
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 10 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "ok",
+     "text": "music none at start, 1 ambience loops, 11 seg zones",
+     "gaps": []
+    },
+    "voices": {
+     "status": "ok",
+     "text": "0 radio lines in this mission part's table (0 voiced)",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/4 converted; missing d60x02, d60x03, d60x04, d60x01",
+     "gaps": [
+      [
+       "cutscenes: d60x02 not converted",
+       "d60x02"
+      ],
+      [
+       "cutscenes: d60x03 not converted",
+       "d60x03"
+      ],
+      [
+       "cutscenes: d60x04 not converted",
+       "d60x04"
+      ],
+      [
+       "cutscenes: d60x01 not converted",
+       "d60x01"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "8 LP1 code points (0 named in our DLL); not ported: ~uVs41 x2, ~sAreaHit x1, uVs41.175 x1, ~sPlanetEffect x1, ~cScr x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~uVs41 x2, ~sAreaHit x1, uVs41.175 x1, ~sPlanetEffect x1, ~cScr x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 2.5,
+    "wall_load_s": 3.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "zone hit1: real-time event 4 (kind 0) not run (flags it sets are not known)",
+     "zone hit5: stage special (boss arena) not done",
+     "8 destroy-flag objects: the runtime doesn't watch them yet",
+     "mission 10 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uAk12": 3,
+     "uAk16": 1,
+     "uHm42": 10,
+     "uVs03": 8,
+     "uVs32": 23,
+     "uVs00": 6,
+     "uVs34": 8
+    },
+    "fell": false,
+    "start_offset": [
+     0,
+     -50,
+     1
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s612\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s612\\overview.png"
+     },
+     {
+      "tag": "zone_h2",
+      "file": "s612\\zone_h2.png"
+     },
+     {
+      "tag": "zone_h3",
+      "file": "s612\\zone_h3.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s612\\zone_s0.png"
+     }
+    ]
+   },
+   "bosses": [
+    "uVs41"
+   ],
+   "todo": [
+    "zone hit1: real-time event 4 (kind 0) not run (flags it sets are not known)",
+    "zone hit5: stage special (boss arena) not done",
+    "8 destroy-flag objects: the runtime doesn't watch them yet",
+    "mission 10 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s621",
+   "mission": "Mission 11 A",
+   "part": 1,
+   "row": "Mission11_0",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "5 scenery models, 234 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "partial",
+     "text": "2 SBC (tamas621/ataris621), Havok 512 bodies, nav 2238 polys in 256 pieces",
+     "gaps": [
+      [
+       "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+       "nav mesh split: largest piece 238 of 2238 polys"
+      ]
+     ]
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 11/11 point lights baked; 1 shadow-caster lights (capsule); effects not converted (11 sets, 15 resources)",
+     "gaps": [
+      [
+       "lights: LP1 shadow-caster lights not converted",
+       "1 shadow-caster lights (capsule)"
+      ],
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (11 sets, 15 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "partial",
+     "text": "26 Om, 0 Wp placed; 1 destroy-target objects not watched",
+     "gaps": [
+      [
+       "scripting: destroy-flag objects not watched",
+       "1 destroy-target objects not watched"
+      ]
+     ]
+    },
+    "enemies": {
+     "status": "ok",
+     "text": "29 Ak, 1 Hm, 11 Vs placed",
+     "gaps": []
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "2 trigger + 3 spawn zones, 2 checkpoints; mission 11 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 11 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "ok",
+     "text": "music BGM00059, 1 ambience loops, 1 seg zones",
+     "gaps": []
+    },
+    "voices": {
+     "status": "ok",
+     "text": "0 radio lines in this mission part's table (0 voiced)",
+     "gaps": []
+    },
+    "characters": {
+     "status": "partial",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1); LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)",
+     "gaps": [
+      [
+       "characters: LP1 enemy humans only via opt-in table (untested)",
+       "LP1 look for uHm42 only via opt-in redirect_lp1_enemies.txt (untested)"
+      ]
+     ]
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/2 converted; missing d62x00, d61x00",
+     "gaps": [
+      [
+       "cutscenes: d62x00 not converted",
+       "d62x00"
+      ],
+      [
+       "cutscenes: d61x00 not converted",
+       "d61x00"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "3 LP1 code points (0 named in our DLL); not ported: ~sAreaBase x1, ~uVs07 x1, ~cObjSetControl x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~sAreaBase x1, ~uVs07 x1, ~cObjSetControl x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.8,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "1 destroy-flag objects: the runtime doesn't watch them yet",
+     "mission 11 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {
+     "uAk12": 28,
+     "uAk30": 1,
+     "uHm42": 12,
+     "uVs32": 11
+    },
+    "fell": true,
+    "start_offset": [
+     0,
+     -5536,
+     517
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s621\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s621\\overview.png"
+     },
+     {
+      "tag": "zone_s0",
+      "file": "s621\\zone_s0.png"
+     },
+     {
+      "tag": "zone_s1",
+      "file": "s621\\zone_s1.png"
+     },
+     {
+      "tag": "zone_s2",
+      "file": "s621\\zone_s2.png"
+     }
+    ]
+   },
+   "bosses": [],
+   "todo": [
+    "1 destroy-flag objects: the runtime doesn't watch them yet",
+    "mission 11 radio list not transcribed"
+   ]
+  },
+  {
+   "stage": "s622",
+   "mission": "Mission 11 B",
+   "part": 1,
+   "row": "Mission11_1",
+   "cells": {
+    "maps": {
+     "status": "ok",
+     "text": "12 scenery models, 164 textures",
+     "gaps": []
+    },
+    "collision": {
+     "status": "ok",
+     "text": "2 SBC (ataris622/tamas622), Havok 1024 bodies, nav 7699 polys in 330 pieces; LP1 invisible walls solid only with [LP1Test] Mission=1",
+     "gaps": []
+    },
+    "env": {
+     "status": "partial",
+     "text": "fog/sun/hemi from LP1; 8/8 point lights baked; effects not converted (17 sets, 20 resources)",
+     "gaps": [
+      [
+       "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+       "effects not converted (17 sets, 20 resources)"
+      ]
+     ]
+    },
+    "objects": {
+     "status": "ok",
+     "text": "4 Om, 0 Wp placed",
+     "gaps": []
+    },
+    "enemies": {
+     "status": "partial",
+     "text": "0 Ak, 0 Hm, 1 Vs placed; boss uVs42 g10; uHm09 (pilot) x1 skipped (LP1-only class)",
+     "gaps": [
+      [
+       "enemies: LP1-only class uHm09 (pilot) skipped",
+       "uHm09 (pilot) x1 skipped (LP1-only class)"
+      ]
+     ]
+    },
+    "scripting": {
+     "status": "partial",
+     "text": "2 trigger + 0 spawn zones, 1 checkpoints; mission 11 radio list not transcribed",
+     "gaps": [
+      [
+       "scripting: timed radio list not transcribed",
+       "mission 11 radio list not transcribed"
+      ]
+     ]
+    },
+    "sound": {
+     "status": "ok",
+     "text": "music BGM00060, 1 ambience loops, 1 seg zones",
+     "gaps": []
+    },
+    "voices": {
+     "status": "ok",
+     "text": "0 radio lines in this mission part's table (0 voiced)",
+     "gaps": []
+    },
+    "characters": {
+     "status": "ok",
+     "text": "Wayne + LP1 partners ([LP1Test] Characters=1)",
+     "gaps": []
+    },
+    "cutscenes": {
+     "status": "missing",
+     "text": "0/2 converted; missing d61x01, d61x02",
+     "gaps": [
+      [
+       "cutscenes: d61x01 not converted",
+       "d61x01"
+      ],
+      [
+       "cutscenes: d61x02 not converted",
+       "d61x02"
+      ]
+     ]
+    },
+    "stage_code": {
+     "status": "code",
+     "text": "10 LP1 code points (0 named in our DLL); not ported: ~uVs07 x3, ~sAreaBase x1, ~cInfoConfig x1, uVs07.542 x1, uVs07.307 x1",
+     "gaps": [
+      [
+       "stage code: LP1 per-stage code not ported",
+       "not ported: ~uVs07 x3, ~sAreaBase x1, ~cInfoConfig x1, uVs07.542 x1, uVs07.307 x1"
+      ]
+     ]
+    }
+   },
+   "tour": {
+    "toured": true,
+    "crash": false,
+    "crash_files": [],
+    "load_s": 1.7,
+    "wall_load_s": 2.0,
+    "errors_last_60s": 0,
+    "not_found": [],
+    "redirect_failed": [],
+    "not_done": [
+     "mission 11 radio list not transcribed"
+    ],
+    "unsupported": [],
+    "errors": [],
+    "groups_awake": [
+     0
+    ],
+    "units_awake": {},
+    "fell": true,
+    "start_offset": [
+     0,
+     -10489,
+     -13
+    ],
+    "shots": [
+     {
+      "tag": "start",
+      "file": "s622\\start.png"
+     },
+     {
+      "tag": "overview",
+      "file": "s622\\overview.png"
+     },
+     {
+      "tag": "zone_h0",
+      "file": "s622\\zone_h0.png"
+     },
+     {
+      "tag": "zone_h1",
+      "file": "s622\\zone_h1.png"
+     }
+    ]
+   },
+   "bosses": [
+    "uVs42"
+   ],
+   "todo": [
+    "mission 11 radio list not transcribed"
+   ]
+  }
+ ],
+ "missions": [
+  {
+   "mission": "Mission 0",
+   "row": "Mission00",
+   "stages": [
+    "s223"
+   ],
+   "ends": "clear zone / code",
+   "ok": 5,
+   "cells": 11,
+   "blocking": []
+  },
+  {
+   "mission": "Mission 1",
+   "row": "Mission01",
+   "stages": [
+    "s104",
+    "s111"
+   ],
+   "ends": "boss uAk40",
+   "ok": 12,
+   "cells": 22,
+   "blocking": [
+    "s111 Cutscenes: d11x00"
+   ]
+  },
+  {
+   "mission": "Mission 2",
+   "row": "Mission02",
+   "stages": [
+    "s102",
+    "s105",
+    "s106",
+    "s121",
+    "s124",
+    "s123"
+   ],
+   "ends": "boss uVs30",
+   "ok": 30,
+   "cells": 66,
+   "blocking": [
+    "s102 Stage code: not ported: uOm860e.59 x1, ~cScr x1",
+    "s105 Stage code: not ported: ~sAreaSet x1",
+    "s106 Stage code: not ported: ~uVitalSuit x1, uOm8639.59 x1",
+    "s124 Cutscenes: d12x00",
+    "s124 Stage code: not ported: uVs05.52 x1, uOm860e.59 x1, ~aPlanetGrid x1",
+    "s123 Stage code: not ported: ~sBattle x1, uVs30.52 x1, uVs31.52 x1, uOm8207.53 x1, ~cThinkEnemy x1"
+   ]
+  },
+  {
+   "mission": "Mission 3",
+   "row": "Mission03",
+   "stages": [
+    "s131"
+   ],
+   "ends": "boss uVs40",
+   "ok": 6,
+   "cells": 11,
+   "blocking": [
+    "s131 Cutscenes: d71000",
+    "s131 Stage code: not ported: uVs40.52 x1, ~sPlanetHavok x1, cThinkEmAk31.42 x1"
+   ]
+  },
+  {
+   "mission": "Mission 4",
+   "row": "Mission04",
+   "stages": [
+    "s201",
+    "s202",
+    "s204",
+    "s205"
+   ],
+   "ends": "boss uAk08",
+   "ok": 21,
+   "cells": 44,
+   "blocking": [
+    "s201 Cutscenes: d71002",
+    "s201 Stage code: not ported: ~sSceneBox x1, cThinkEmAk04.36 x1, ~cScr x1, cThinkEmAk04.47 x1, cThinkEmAk04.42 x1",
+    "s202 Stage code: not ported: uOm860e.59 x1, ~cScr x1",
+    "s205 Stage code: not ported: ~sAreaSet x1, uAk08.52 x1, uAk08.53 x1, uOm8312.53 x1, uOm8306.53 x1"
+   ]
+  },
+  {
+   "mission": "Mission 5",
+   "row": "Mission05",
+   "stages": [
+    "s211",
+    "s112",
+    "s113"
+   ],
+   "ends": "boss uAk0A",
+   "ok": 14,
+   "cells": 33,
+   "blocking": [
+    "s211 Cutscenes: d71003",
+    "s211 Stage code: not ported: ~uAk04 x1, uAk04.307 x1, uOm860e.59 x1, uShellEffectA3.43 x1, ~cThinkEnemy x1",
+    "s112 Stage code: not ported: uOm8300.52 x1",
+    "s113 Cutscenes: d20x00",
+    "s113 Stage code: not ported: uOm8300.52 x1, uOm8300.62 x1"
+   ]
+  },
+  {
+   "mission": "Mission 6 A",
+   "row": "Mission06_0",
+   "stages": [
+    "s221"
+   ],
+   "ends": "clear zone / code",
+   "ok": 3,
+   "cells": 11,
+   "blocking": [
+    "s221 Cutscenes: d22x03",
+    "s221 Stage code: not ported: ~sAreaBase x1, uVs32.5 x1, uOm860e.59 x1"
+   ]
+  },
+  {
+   "mission": "Mission 6 B",
+   "row": "Mission06_1",
+   "stages": [
+    "s222",
+    "s224"
+   ],
+   "ends": "boss uAk10",
+   "ok": 10,
+   "cells": 22,
+   "blocking": [
+    "s222 Stage code: not ported: ~sAreaBase x1, ~uControl x1, ~cInfoConfig x1, uOm8219.53 x1, ~uCtrlPlayer x1",
+    "s224 Cutscenes: d22x05",
+    "s224 Stage code: not ported: uAk10.304 x1, uOm8219.53 x1, uOm821c.53 x1, ~cObjSetControl x1"
+   ]
+  },
+  {
+   "mission": "Mission 7 A",
+   "row": "Mission07_0",
+   "stages": [
+    "s132"
+   ],
+   "ends": "clear zone / code",
+   "ok": 4,
+   "cells": 11,
+   "blocking": [
+    "s132 Cutscenes: d12x04",
+    "s132 Stage code: not ported: ~sAreaBase x1, uOm860e.59 x1, ~uIdPda00 x1, uAk00.142 x1"
+   ]
+  },
+  {
+   "mission": "Mission 7 B",
+   "row": "Mission07_1",
+   "stages": [
+    "s151",
+    "s141"
+   ],
+   "ends": "boss uVs13",
+   "ok": 8,
+   "cells": 22,
+   "blocking": [
+    "s151 Stage code: not ported: ~sAreaBase x1, ~sPlanetHavok x1, ~sBattle x1, ~sPlanetSound x1, cThinkEmAk31.42 x1",
+    "s141 Stage code: not ported: uOm8639.59 x1, uVitalSuit.161 x1, uVitalSuit.162 x1"
+   ]
+  },
+  {
+   "mission": "Mission 8 A",
+   "row": "Mission08_0",
+   "stages": [
+    "s401",
+    "s402"
+   ],
+   "ends": "clear zone / code",
+   "ok": 7,
+   "cells": 22,
+   "blocking": [
+    "s401 Voices: 1 messages without a voice row (321)",
+    "s401 Cutscenes: d72000",
+    "s401 Stage code: not ported: ~aPlanetGame x1, uOm860e.59 x1, ~cScr x1, ~uAk11 x1",
+    "s402 Voices: 3 messages without a voice row (323, 325, 326)",
+    "s402 Stage code: not ported: ~sAreaBase x1, ~aPlanetGame x1, ~sSeGenerator x1, ~uCharacter x1, uAk11.52 x1"
+   ]
+  },
+  {
+   "mission": "Mission 8 B",
+   "row": "Mission08_1",
+   "stages": [
+    "s501",
+    "s502"
+   ],
+   "ends": "boss uVs33",
+   "ok": 4,
+   "cells": 22,
+   "blocking": [
+    "s501 Voices: 1 messages without a voice row (340)",
+    "s501 Cutscenes: d71004",
+    "s502 Voices: 3 messages without a voice row (341, 347, 348)",
+    "s502 Cutscenes: d50x00"
+   ]
+  },
+  {
+   "mission": "Mission 9",
+   "row": "Mission09",
+   "stages": [
+    "s413",
+    "s411",
+    "s412"
+   ],
+   "ends": "clear zone / code",
+   "ok": 12,
+   "cells": 33,
+   "blocking": [
+    "s413 Cutscenes: d71006",
+    "s413 Stage code: not ported: ~aPlanetGame x1, uOm860e.59 x1, uOm8639.59 x1, uAk00.142 x1",
+    "s411 Stage code: not ported: ~aPlanetGame x1, ~uCharacter x1, uAk15.52 x1, uOm8212.53 x1",
+    "s412 Scripting: zone hit7: stage special (boss arena) not done",
+    "s412 Cutscenes: d40x01",
+    "s412 Stage code: not ported: ~sAreaHit x1, ~sAreaSet x1, ~uCharacter x1, uOm8212.53 x1, uOm8300.59 x1"
+   ]
+  },
+  {
+   "mission": "Mission 10 A",
+   "row": "Mission10_0",
+   "stages": [
+    "s601",
+    "s602",
+    "s603"
+   ],
+   "ends": "clear zone / code",
+   "ok": 14,
+   "cells": 33,
+   "blocking": [
+    "s601 Voices: 1 messages without a voice row (401)",
+    "s601 Cutscenes: d71007",
+    "s601 Stage code: not ported: uAk11.52 x1, uOm860e.59 x1, ~cScr x1",
+    "s602 Stage code: not ported: uOm860e.59 x1, ~cScr x1",
+    "s603 Scripting: zone hit9: stage special (boss arena) not done",
+    "s603 Voices: 4 messages without a voice row (402, 403, 404, 407)",
+    "s603 Cutscenes: d60x00",
+    "s603 Stage code: not ported: ~sAreaHit x1, ~cScr x1, uOm821b.53 x1"
+   ]
+  },
+  {
+   "mission": "Mission 10 B",
+   "row": "Mission10_1",
+   "stages": [
+    "s611",
+    "s612"
+   ],
+   "ends": "boss uVs41",
+   "ok": 6,
+   "cells": 22,
+   "blocking": [
+    "s611 Stage code: not ported: uAk16.52 x1, uOm8220.52 x1, uOm860e.59 x1, uOm8639.59 x1, ~cScr x1",
+    "s612 Scripting: zone hit5: stage special (boss arena) not done",
+    "s612 Cutscenes: d60x02",
+    "s612 Stage code: not ported: ~uVs41 x2, ~sAreaHit x1, uVs41.175 x1, ~sPlanetEffect x1, ~cScr x1"
+   ]
+  },
+  {
+   "mission": "Mission 11 A",
+   "row": "Mission11_0",
+   "stages": [
+    "s621"
+   ],
+   "ends": "clear zone / code",
+   "ok": 4,
+   "cells": 11,
+   "blocking": [
+    "s621 Cutscenes: d62x00",
+    "s621 Stage code: not ported: ~sAreaBase x1, ~uVs07 x1, ~cObjSetControl x1"
+   ]
+  },
+  {
+   "mission": "Mission 11 B",
+   "row": "Mission11_1",
+   "stages": [
+    "s622"
+   ],
+   "ends": "boss uVs42",
+   "ok": 6,
+   "cells": 11,
+   "blocking": [
+    "s622 Cutscenes: d61x01",
+    "s622 Stage code: not ported: ~uVs07 x3, ~sAreaBase x1, ~cInfoConfig x1, uVs07.542 x1, uVs07.307 x1"
+   ]
+  }
+ ],
+ "top_gaps": [
+  {
+   "gap": "effects: LP1 effects not converted (no ESL/EFA -> EFL/EAN converter)",
+   "count": 37,
+   "stages": [
+    "s223",
+    "s104",
+    "s111",
+    "s102",
+    "s105",
+    "s106",
+    "s121",
+    "s124",
+    "s123",
+    "s131",
+    "s201",
+    "s202",
+    "s204",
+    "s205",
+    "s211",
+    "s112",
+    "s113",
+    "s221",
+    "s222",
+    "s224",
+    "s132",
+    "s151",
+    "s141",
+    "s401",
+    "s402",
+    "s501",
+    "s502",
+    "s413",
+    "s411",
+    "s412",
+    "s601",
+    "s602",
+    "s603",
+    "s611",
+    "s612",
+    "s621",
+    "s622"
+   ]
+  },
+  {
+   "gap": "stage code: LP1 per-stage code not ported",
+   "count": 36,
+   "stages": [
+    "s223",
+    "s104",
+    "s111",
+    "s102",
+    "s105",
+    "s106",
+    "s124",
+    "s123",
+    "s131",
+    "s201",
+    "s202",
+    "s204",
+    "s205",
+    "s211",
+    "s112",
+    "s113",
+    "s221",
+    "s222",
+    "s224",
+    "s132",
+    "s151",
+    "s141",
+    "s401",
+    "s402",
+    "s501",
+    "s502",
+    "s413",
+    "s411",
+    "s412",
+    "s601",
+    "s602",
+    "s603",
+    "s611",
+    "s612",
+    "s621",
+    "s622"
+   ]
+  },
+  {
+   "gap": "env: SceneBox zones (fog/weather per zone; start zone only)",
+   "count": 35,
+   "stages": [
+    "s223",
+    "s104",
+    "s111",
+    "s102",
+    "s105",
+    "s106",
+    "s121",
+    "s124",
+    "s123",
+    "s131",
+    "s201",
+    "s202",
+    "s204",
+    "s205",
+    "s211",
+    "s112",
+    "s113",
+    "s221",
+    "s222",
+    "s224",
+    "s132",
+    "s151",
+    "s141",
+    "s401",
+    "s402",
+    "s501",
+    "s502",
+    "s413",
+    "s411",
+    "s412",
+    "s601",
+    "s602",
+    "s603",
+    "s611",
+    "s612"
+   ]
+  },
+  {
+   "gap": "scripting: timed radio list not transcribed",
+   "count": 35,
+   "stages": [
+    "s223",
+    "s102",
+    "s105",
+    "s106",
+    "s121",
+    "s124",
+    "s123",
+    "s131",
+    "s201",
+    "s202",
+    "s204",
+    "s205",
+    "s211",
+    "s112",
+    "s113",
+    "s221",
+    "s222",
+    "s224",
+    "s132",
+    "s151",
+    "s141",
+    "s401",
+    "s402",
+    "s501",
+    "s502",
+    "s413",
+    "s411",
+    "s412",
+    "s601",
+    "s602",
+    "s603",
+    "s611",
+    "s612",
+    "s621",
+    "s622"
+   ]
+  },
+  {
+   "gap": "lights: LP1 shadow-caster lights not converted",
+   "count": 29,
+   "stages": [
+    "s223",
+    "s111",
+    "s102",
+    "s105",
+    "s106",
+    "s124",
+    "s123",
+    "s131",
+    "s201",
+    "s204",
+    "s205",
+    "s211",
+    "s112",
+    "s113",
+    "s221",
+    "s222",
+    "s132",
+    "s151",
+    "s401",
+    "s402",
+    "s502",
+    "s413",
+    "s412",
+    "s601",
+    "s602",
+    "s603",
+    "s611",
+    "s612",
+    "s621"
+   ]
+  },
+  {
+   "gap": "sound: reverb",
+   "count": 24,
+   "stages": [
+    "s223",
+    "s104",
+    "s111",
+    "s102",
+    "s105",
+    "s121",
+    "s124",
+    "s202",
+    "s204",
+    "s205",
+    "s211",
+    "s113",
+    "s221",
+    "s222",
+    "s224",
+    "s132",
+    "s141",
+    "s401",
+    "s402",
+    "s501",
+    "s502",
+    "s413",
+    "s411",
+    "s412"
+   ]
+  },
+  {
+   "gap": "sound: volume/reverb curves",
+   "count": 24,
+   "stages": [
+    "s223",
+    "s104",
+    "s111",
+    "s102",
+    "s105",
+    "s121",
+    "s124",
+    "s202",
+    "s204",
+    "s205",
+    "s211",
+    "s113",
+    "s221",
+    "s222",
+    "s224",
+    "s132",
+    "s141",
+    "s401",
+    "s402",
+    "s501",
+    "s502",
+    "s413",
+    "s411",
+    "s412"
+   ]
+  },
+  {
+   "gap": "collision: nav mesh split (largest walkable piece < half the mesh: partners lose you)",
+   "count": 22,
+   "stages": [
+    "s104",
+    "s111",
+    "s106",
+    "s201",
+    "s202",
+    "s211",
+    "s112",
+    "s221",
+    "s141",
+    "s401",
+    "s402",
+    "s501",
+    "s502",
+    "s413",
+    "s411",
+    "s412",
+    "s601",
+    "s602",
+    "s603",
+    "s611",
+    "s612",
+    "s621"
+   ]
+  },
+  {
+   "gap": "objects: LP1-only props / debris uOm82xx-86xx skipped (no LP2 class) [uOm8200, uOm8207, uOm820b, uOm820c, uOm8211, uOm8212, uOm8216, uOm8219, uOm821b, uOm821c, uOm8221, uOm8222, uOm8604, uOm861b, uOm861c, uOm861d, uOm861e, uOm8620, uOm8621, uOm8622, uOm8623, uOm8624, uOm8625, uOm8626, uOm8627, uOm8628, uOm8629, uOm8632, uOm8637, uOm863b, uOm863f, uOm8642, uOm864a, uOm864b, uOm864c, uOm8653, uOm865e, uOm8668]",
+   "count": 22,
+   "stages": [
+    "s223",
+    "s104",
+    "s102",
+    "s105",
+    "s124",
+    "s123",
+    "s201",
+    "s113",
+    "s221",
+    "s222",
+    "s224",
+    "s151",
+    "s141",
+    "s401",
+    "s402",
+    "s501",
+    "s413",
+    "s411",
+    "s601",
+    "s603",
+    "s611",
+    "s612"
+   ]
+  },
+  {
+   "gap": "characters: LP1 enemy humans only via opt-in table (untested)",
+   "count": 19,
+   "stages": [
+    "s102",
+    "s105",
+    "s106",
+    "s121",
+    "s124",
+    "s123",
+    "s201",
+    "s202",
+    "s204",
+    "s221",
+    "s132",
+    "s151",
+    "s141",
+    "s501",
+    "s502",
+    "s413",
+    "s611",
+    "s612",
+    "s621"
+   ]
+  },
+  {
+   "gap": "cutscenes: LP1 demos not converted (only Mission 0's are) [d11x00, d12x00, d12x01, d12x02, d12x03, d12x04, d20x00, d22x03, d22x04, d22x05, d40x01, d50x00, d60x00, d60x01, d60x02, d60x03, d60x04, d61x00, d61x01, d61x02, d62x00, d71000, d71002, d71003, d71004, d71006, d71007, d72000]",
+   "count": 19,
+   "stages": [
+    "s111",
+    "s124",
+    "s131",
+    "s201",
+    "s211",
+    "s113",
+    "s221",
+    "s224",
+    "s132",
+    "s401",
+    "s501",
+    "s502",
+    "s413",
+    "s412",
+    "s601",
+    "s603",
+    "s612",
+    "s621",
+    "s622"
+   ]
+  },
+  {
+   "gap": "lights: LP1 spot lights not converted",
+   "count": 15,
+   "stages": [
+    "s223",
+    "s121",
+    "s202",
+    "s204",
+    "s205",
+    "s112",
+    "s221",
+    "s501",
+    "s411",
+    "s412",
+    "s601",
+    "s602",
+    "s603",
+    "s611",
+    "s612"
+   ]
+  },
+  {
+   "gap": "scripting: destroy-flag objects not watched",
+   "count": 14,
+   "stages": [
+    "s102",
+    "s106",
+    "s121",
+    "s211",
+    "s221",
+    "s132",
+    "s151",
+    "s141",
+    "s401",
+    "s501",
+    "s413",
+    "s611",
+    "s612",
+    "s621"
+   ]
+  },
+  {
+   "gap": "enemies: LP1-only enemy / pilot classes skipped (no LP2 class) [uAk10, uAk31, uHm05 (pilot), uHm08 (pilot), uHm09 (pilot), uVs08]",
+   "count": 11,
+   "stages": [
+    "s223",
+    "s102",
+    "s131",
+    "s211",
+    "s224",
+    "s151",
+    "s141",
+    "s603",
+    "s611",
+    "s612",
+    "s622"
+   ]
+  },
+  {
+   "gap": "objects: LP1-only doors/gates uOm83xx (lp1_doors.py only covers s111 s223)",
+   "count": 11,
+   "stages": [
+    "s102",
+    "s124",
+    "s201",
+    "s204",
+    "s112",
+    "s113",
+    "s141",
+    "s501",
+    "s502",
+    "s411",
+    "s412"
+   ]
+  },
+  {
+   "gap": "sound: positional SEs (LP1 global SE files)",
+   "count": 10,
+   "stages": [
+    "s104",
+    "s111",
+    "s221",
+    "s141",
+    "s402",
+    "s501",
+    "s502",
+    "s413",
+    "s411",
+    "s611"
+   ]
+  },
+  {
+   "gap": "stage code: LP1 cScr per-stage update not ported [s104, s131, s204, s224, s412, s603]",
+   "count": 6,
+   "stages": [
+    "s104",
+    "s131",
+    "s204",
+    "s224",
+    "s412",
+    "s603"
+   ]
+  },
+  {
+   "gap": "voices: messages without a voice-table row",
+   "count": 6,
+   "stages": [
+    "s401",
+    "s402",
+    "s501",
+    "s502",
+    "s601",
+    "s603"
+   ]
+  },
+  {
+   "gap": "env: mirror / reflection planes",
+   "count": 4,
+   "stages": [
+    "s223",
+    "s221",
+    "s222",
+    "s224"
+   ]
+  },
+  {
+   "gap": "scripting: boss-arena stage special (SUCCESS 0x400)",
+   "count": 3,
+   "stages": [
+    "s412",
+    "s603",
+    "s612"
+   ]
+  },
+  {
+   "gap": "scripting: event ops logged only (effect)",
+   "count": 3,
+   "stages": [
+    "s105",
+    "s124",
+    "s202"
+   ]
+  },
+  {
+   "gap": "tour: player below the start after load (no floor / wrong start)",
+   "count": 2,
+   "stages": [
+    "s621",
+    "s622"
+   ]
+  },
+  {
+   "gap": "enemies: boss is an LP1-only class (uAk10)",
+   "count": 1,
+   "stages": [
+    "s224"
+   ]
+  }
+ ]
+}
