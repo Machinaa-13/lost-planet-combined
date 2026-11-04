@@ -17,7 +17,7 @@ import mtlib, lp1_tex
 sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "osf")); import osf
 B = chr(92)
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
-STEAM2 = r"D:\Steam\steamapps\common\Lost Planet 2\nativePC"
+STEAM2 = r"D:\Lost Planet Combined\game\LP2\nativePC"   # lead 2026-11-04: never read D:\Steam (house rule); the test install has the same files
 GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
 
 
@@ -147,6 +147,8 @@ def main():
     if not a.dry:
         with open(os.path.join(a.out, "redirect_lp1_objmasks.txt"), "wb") as fh:
             fh.write(("\r\n".join(head + lines) + "\r\n").encode())
+        import qa_objfmt                                    # Shell 2026-11-04: keep qa_objfmt.py's block (car textures)
+        qa_objfmt.append_block(a.out, qa_objfmt.objfmt_lines(a.out))
         json.dump(report, open(os.path.join(a.out, "objmask", "objmask_report.json"), "w"), indent=1)
     conv = [r for r in report if r.get("converted")]
     ph = [r for r in report if r["placeholder"]]
