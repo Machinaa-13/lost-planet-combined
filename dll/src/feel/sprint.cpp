@@ -120,6 +120,9 @@ static bool Pad(XINPUT_GAMEPAD* g) {
 // upper-body motions that mean "busy": reloads (uHuman::vfunc_532/533) and the swaps (Capcom's and ours)
 static bool UpperBusy(BYTE* m) {
     uint16_t mot = *(uint16_t*)(Layer(m, 4) + 4);
+    // Stride2 2026-11-03: our own upper-body swap (swapmove.cpp: Capcom's 0x99C, our 0x1F6-0x1F9 on layer 4) runs on
+    // top of the dash with [Feel] SprintSwap: not "busy", the sprint goes on through it
+    if (SprintSwapActive() && (mot == 0x99C || (mot >= 0x1F6 && mot <= 0x1F9))) return false;
     switch (mot) {
         case 0x176: case 0x17B: case 0x17C: case 0x84F: case 0x99C: case 0x146: case 0x1E4:
         case 0x1F4: case 0x1F5: case 0x1F6: case 0x1F7: case 0x1F8: case 0x1F9:

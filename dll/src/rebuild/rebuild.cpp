@@ -75,6 +75,7 @@ static void __fastcall hkUpdate(void* self, void* edx, void* arg) {
     CheatsFrame(self);
     FreeCamBefore(self);  // Lens 2026-11-02: puts the game's FOV back before its code reads it
     oUpdate(self, edx, arg);
+    GrappleCameraFrame(self);  // Stride2 2026-11-03: the game's own aim direction, before the free camera (feel\grapple.cpp)
     FreeCamAfter(self);   // Lens 2026-11-02: free camera pose written over the game's result
     ShotCamFrame(self);   // Lens 2026-11-02: door shot.hideParty
 }

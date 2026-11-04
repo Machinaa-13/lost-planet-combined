@@ -77,6 +77,8 @@ void LoadSettings() {
         s.grappleRange = Num(L"Feel", L"GrappleRange", s.grappleRange);
         if (!(s.grappleRange > 0.f && s.grappleRange <= 10000.f)) s.grappleRange = 1.75f;
         s.grappleChain = Flag(L"Feel", L"GrappleChain", s.grappleChain);
+        s.sprintSwap = Flag(L"Feel", L"SprintSwap", s.sprintSwap);  // round 6
+        s.grappleShoot = Flag(L"Feel", L"GrappleShoot", s.grappleShoot);
     }
     if (s.sensFoot <= 0.f) s.sensFoot = 0.05f;
     if (s.sensAim <= 0.f) s.sensAim = s.sensFoot;

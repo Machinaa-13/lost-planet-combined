@@ -70,6 +70,8 @@ static void PatchSites() {
 
 // ---- chain
 static BYTE* g_me;
+static BYTE* g_think;          // your brain (from the brain frame hook)
+static double g_aimUntil;      // round 6b: aiming on the wire until (fire held + 0.6 s)
 static double g_firedT, g_logT;
 static bool g_pressWas;
 using PlHmThink_t = char(__fastcall*)(BYTE* think, void* edx, void* ctx, BYTE* u);
@@ -102,8 +104,64 @@ static bool ChainStep(BYTE* u) {
     }
     return false;
 }
+// ---- round 6 (Stride2 2026-11-03): shoot while grappling ([Feel] GrappleShoot=1)
+// LP2's shot decision for a weapon slot (cThinkPlayer::vfunc_38, reached through FUN_00923AF0(think, unit, slot, 0))
+// refuses slot 0 unless the base motion's event bits (vtable +0x4A4(0) = unit +0x370) hold 0x10000000 ("may use the
+// upper body") or unit +0xD80 bit 22; the upper-body drivers uHuman::vfunc_381 / vfunc_501 end a running shot the
+// same way. And the brain only asks for shots in the on-foot step, in the anchor-out step while standing on the wire
+// (0, 0x23) and in the hang step: not during the reel / climb / hop (brain task 0x1C: (0, 0x25 / 0x26 / 0x27 / 0x2C),
+// LP2's hop (0, 0x28)). Ours: in all those grapple steps your character gets the bit for the shot call and the two
+// upper-body drivers (reloadcancel.cpp hkShoot / AddAirBit, marked), and in the reel / hop steps we make the shot
+// call the brain doesn't make, after its frame.
+static bool GrappleStep(uint8_t step) {
+    switch (step) {
+        case 0x23: case 0x25: case 0x26: case 0x27: case 0x28: case 0x2B: case 0x2C:
+        case 0x41: case 0x42: case 0x43: case 0x44: case 0x49: return true;
+    }
+    return false;
+}
+static bool ReelStep(uint8_t step) {  // the brain makes no shot call here
+    return step == 0x25 || step == 0x26 || step == 0x27 || step == 0x28 || step == 0x2B || step == 0x2C;
+}
+// LP2's own shooting move at the end of a pull with the fire button held (cThinkHuman::vfunc_05 task 0x1C:
+// (1, 0x0C) -> (1, 0x0D), and (1, 0x0E) / (1, 0x0F)): the wire aim covers it too
+static bool WireAimState(BYTE* u);
+bool GrappleShootState(BYTE* u) {
+    return g_set.grappleShoot && u && u == g_me && u[0xB78] == 0 && GrappleStep(u[0xB79]);
+}
+static bool WireAimState(BYTE* u) {
+    if (GrappleShootState(u)) return true;
+    return g_set.grappleShoot && u && u == g_me && u[0xB78] == 1 && u[0xB79] >= 0x0C && u[0xB79] <= 0x0F;
+}
+static bool g_firePrev;
+static void DevFire(BYTE* think) {  // dev door dev.fire: the fire button held (player record +0x3B8 / +0x3C0, 0x100)
+    BYTE* rec = Record(think);
+    bool on = g_set.devFire != 0;
+    if (rec && on) {
+        *(uint32_t*)(rec + 0x3B8) |= 0x100;
+        if (!g_firePrev) *(uint32_t*)(rec + 0x3C0) |= 0x100;
+    }
+    g_firePrev = on;
+}
+
 static char __fastcall hkPlHmThink(BYTE* think, void* edx, void* ctx, BYTE* u) {
+    if (u && u == g_me && think) __try { DevFire(think); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     char r = oPlHmThink(think, edx, ctx, u);
+    if (u && u == g_me && think) {  // round 6b: the fire button held on the wire keeps the aim twist on
+        g_think = think;
+        BYTE* rec = Record(think);
+        if (rec && WireAimState(u) && (*(uint32_t*)(rec + 0x3B8) & 0x100)) g_aimUntil = Now() + 0.6;
+        // LP2 remembers a fire press during the pull (think +0x148 bit 0) and at the arrival plays its own shooting
+        // move (1, 0x0C) -> (1, 0x0D), which fires at its own target (measured: shots 90 deg off the camera on
+        // average). With GrappleShoot you are already firing where you aim, so the pull goes on to LP2's climb / hop.
+        if (GrappleShootState(u) && (u[0xB79] == 0x25 || u[0xB79] == 0x26)) think[0x148] &= ~1;
+    }
+    if (u && u == g_me && think && GrappleShootState(u) && ReelStep(u[0xB79]) && *(BYTE**)(u + 0x1688)) {
+        __try {
+            short s = ((Shoot_t)0x00923AF0)(ctx, nullptr, think, u, 0, 0);  // reloadcancel.cpp hkShoot adds the bit
+            if (s > 0) *(int*)(think + 0xA0) = 1;  // as LP2's own shot calls do (on-foot / anchor-out / hang steps)
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
     if (!g_set.grappleChain || !u || u != g_me || !think) return r;
     __try {
         BYTE* rec = Record(think);
@@ -132,10 +190,130 @@ static char __fastcall hkPlHmThink(BYTE* think, void* edx, void* ctx, BYTE* u) {
     return r;
 }
 
+// ---- round 6b (Chris, watching: "the gun has to point where the mouse is"): aim on the wire.
+// On foot LP2 aims by turning the whole body toward the target (FUN_009B5B70) plus a pitch blend (uHuman::vfunc_532:
+// aim pose 0x176 on layer 4, 0x17B up / 0x17C down on layer 5 weighted by mElevationAngle). On the wire the body
+// follows the rope and can't turn, so the gun kept pointing along the body. Ours: right after the human's joint
+// matrices are built (uHuman::vfunc_15 0x00C58540: neck look, then uPlanetModel::vfunc_15 local -> world; RET), while
+// you are in a grapple step and shooting (fire held, and 0.6 s after), the chest and everything above it (joint
+// indices 2..14 of the pl00 proxy: chest ID 9, neck / head, both arms, weapon points ID 20 / 21) are rotated about
+// the chest so the gun's long axis (joint ID 20 = index 7, z row; the hand weapon hangs there with an identity local)
+// points along the camera's aim, yaw about world up, then pitch. The weapon and the custom-part models update later
+// in the frame (move lines 38 / 39 / 34 after PL_CHAR 13) and follow those joints. Eased in / out over 0.1 s.
+struct V3 { float x, y, z; };
+static V3 g_camDir = {0.f, 0.f, 1.f};      // camera aim direction (main thread, from the driven camera)
+static volatile bool g_camDirOk;
+static float g_aimW;                        // 0..1 blend weight
+static double g_aimLastT;
+static float g_aimLastYaw, g_aimLastPitch;  // diagnostics: last applied deltas (degrees)
+// Rodrigues: v rotated about the unit axis k by the angle with cosine c, sine s
+static V3 RotK(V3 v, V3 k, float c, float s) {
+    float kd = k.x * v.x + k.y * v.y + k.z * v.z;
+    V3 kx = {k.y * v.z - k.z * v.y, k.z * v.x - k.x * v.z, k.x * v.y - k.y * v.x};
+    return {v.x * c + kx.x * s + k.x * kd * (1 - c), v.y * c + kx.y * s + k.y * kd * (1 - c), v.z * c + kx.z * s + k.z * kd * (1 - c)};
+}
+static V3 Norm(V3 v) {
+    float l = sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
+    return l > 1e-6f ? V3{v.x / l, v.y / l, v.z / l} : V3{0.f, 0.f, 0.f};
+}
+static float Clamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+// rotate the world matrices of joints [list] about pivot p: axis k, angle a
+static void RotJoints(BYTE* J, const int* list, int n, V3 p, V3 k, float a) {
+    if (fabsf(a) < 1e-5f) return;
+    float c = cosf(a), s = sinf(a);
+    for (int j = 0; j < n; j++) {
+        float* m = (float*)(J + list[j] * 0x90 + 0x50);
+        for (int r = 0; r < 3; r++) {
+            V3 v = RotK({m[r * 4], m[r * 4 + 1], m[r * 4 + 2]}, k, c, s);
+            m[r * 4] = v.x; m[r * 4 + 1] = v.y; m[r * 4 + 2] = v.z;
+        }
+        V3 v = RotK({m[12] - p.x, m[13] - p.y, m[14] - p.z}, k, c, s);
+        m[12] = p.x + v.x; m[13] = p.y + v.y; m[14] = p.z + v.z;
+    }
+}
+// Chris (2026-11-03): "the left arm should be fixed, but the rest of the torso should be with the mouse".
+// pl00 proxy joint indices: 0 hips, 1 upper-body root (ID 8), 2 chest (ID 9); 3-7 right arm (IDs 12 13 14 15, and 20
+// = the hand weapon's attach point); 8-12 left arm (IDs 16 17 18 19, and 21 = the anchor's attach point: the wire
+// hand); 13 / 14 neck / head (IDs 10 / 11); 15 backpack (ID 100).
+//  1. torso: the chest, neck, head and right arm turn about the chest toward the camera (yaw about world up, limited
+//     to +-kTwistYaw from the body's facing; pitch about the horizontal axis, limited to +-kTwistPitch); the left arm
+//     keeps LP2's pose on the wire;
+//  2. one-handed aim: the right arm (3..7) then turns about the right shoulder by exactly what is left, so the gun's
+//     long axis (joint ID 20's z row; the weapon hangs there with an identity local) lies on the camera's aim line.
+static const float kTwistYaw = 100.f * 0.0174533f, kTwistPitch = 60.f * 0.0174533f;
+static void AimTwist(BYTE* u) {
+    double t = Now();
+    float dt = g_aimLastT ? (float)(t - g_aimLastT) : 0.f;
+    g_aimLastT = t;
+    if (dt > 0.1f) dt = 0.1f;
+    bool st = WireAimState(u);
+    bool on = st && t < g_aimUntil && g_camDirOk;
+    g_aimW = Clamp(g_aimW + (on ? 1.f : -1.f) * dt / 0.1f, 0.f, 1.f);
+    if (!st) g_aimW = 0.f;
+    if (g_aimW <= 0.f) return;
+    BYTE* J = *(BYTE**)(u + 0x254);
+    if (!J || *(uint32_t*)(u + 0x250) < 15) return;
+    auto Row = [&](int i, int r) { float* m = (float*)(J + i * 0x90 + 0x50 + r * 0x10); return V3{m[0], m[1], m[2]}; };
+    V3 c = g_camDir;
+    float cyaw = atan2f(c.x, c.z), cp = atan2f(c.y, sqrtf(c.x * c.x + c.z * c.z));
+    // body facing: the character's yaw (uCoord quaternion, y axis)
+    float* q = (float*)(u + 0x40);
+    float byaw = 2.f * atan2f(q[1], q[3]);
+    float dy = cyaw - byaw;
+    while (dy > 3.14159265f) dy -= 6.2831853f;
+    while (dy < -3.14159265f) dy += 6.2831853f;
+    float ty = Clamp(dy, -kTwistYaw, kTwistYaw) * g_aimW;
+    float tp = Clamp(cp, -kTwistPitch, kTwistPitch) * g_aimW;
+    static const int torso[] = {2, 3, 4, 5, 6, 7, 13, 14};
+    static const int arm[] = {3, 4, 5, 6, 7};
+    V3 chest = Row(2, 3);
+    RotJoints(J, torso, 8, chest, {0.f, 1.f, 0.f}, ty);
+    float ny = byaw + ty;
+    RotJoints(J, torso, 8, chest, {-cosf(ny), 0.f, sinf(ny)}, tp);
+    // one-handed: shortest turn of the right arm from the gun's axis to the aim line, weighted
+    V3 g = Norm(Row(7, 2));
+    if (g.x == 0.f && g.y == 0.f && g.z == 0.f) return;
+    V3 ax = {g.y * c.z - g.z * c.y, g.z * c.x - g.x * c.z, g.x * c.y - g.y * c.x};
+    float sn = sqrtf(ax.x * ax.x + ax.y * ax.y + ax.z * ax.z), cs = g.x * c.x + g.y * c.y + g.z * c.z;
+    float a = atan2f(sn, cs) * g_aimW;
+    if (sn > 1e-5f) RotJoints(J, arm, 5, Row(3, 3), Norm(ax), a);
+    g_aimLastYaw = ty * 57.29578f; g_aimLastPitch = a * 57.29578f;
+    if (g_set.diagnostics) {
+        static double logT;
+        if (Now() - logT > 0.25) {
+            logT = Now();
+            V3 g2 = Norm(Row(7, 2));
+            Log("feel: wire aim (act %02X%02X, w %.2f): camera yaw %.1f pitch %.1f, body yaw %.1f; torso turn %.1f / %.1f, "
+                "right arm %.1f; gun now yaw %.1f pitch %.1f", u[0xB78], u[0xB79], g_aimW, cyaw * 57.29578f, cp * 57.29578f,
+                byaw * 57.29578f, ty * 57.29578f, tp * 57.29578f, a * 57.29578f, atan2f(g2.x, g2.z) * 57.29578f,
+                atan2f(g2.y, sqrtf(g2.x * g2.x + g2.z * g2.z)) * 57.29578f);
+        }
+    }
+}
+using Joints_t = void(__fastcall*)(BYTE* u, void* edx);
+static Joints_t oJoints;
+static void __fastcall hkJoints(BYTE* u, void* edx) {
+    oJoints(u, edx);
+    if (u && u == g_me && g_set.grappleShoot) __try { AimTwist(u); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
 void GrappleInstall() {
+    HookCode((void*)0x00C58540, (void*)hkJoints, (void**)&oJoints, "uHuman::vfunc_15 joints 0x00C58540 (aim on the wire)");
     PatchSites();
     HookCode((void*)0x0093FA70, (void*)hkPlHmThink, (void**)&oPlHmThink, "cThinkPlHm::vfunc_07 0x0093FA70 (grapple chain)");
     Log("feel: GrappleChain=%d GrappleInAir=%d", g_set.grappleChain, g_set.grappleInAir);
+}
+
+void GrappleCamera(BYTE* ctrlCam) {  // camera update, main thread: the aim direction for the wire aim
+    BYTE* c = ctrlCam ? *(BYTE**)(ctrlCam + 0x50) : nullptr;
+    if (!c) { g_camDirOk = false; return; }
+    float* p = (float*)(c + 0x40);
+    float* t = (float*)(c + 0x60);
+    V3 d = {t[0] - p[0], t[1] - p[1], t[2] - p[2]};
+    float l = sqrtf(d.x * d.x + d.y * d.y + d.z * d.z);
+    if (!(l > 1.f)) { g_camDirOk = false; return; }
+    g_camDir = {d.x / l, d.y / l, d.z / l};
+    g_camDirOk = true;
 }
 
 void GrappleFrame(BYTE* m) {  // camera update, main thread
@@ -148,3 +326,7 @@ void GrappleFrame(BYTE* m) {  // camera update, main thread
 }
 
 }  // namespace feel
+
+void GrappleCameraFrame(void* ctrlCamera) {
+    __try { feel::GrappleCamera((BYTE*)ctrlCamera); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}

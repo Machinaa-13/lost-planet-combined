@@ -183,6 +183,10 @@ const Field kFields[] = {
     {"feel.grappleRangeCm", "feel", FEEL(grappleRangeCm), T::F32, 0, 0, false, "feel", "grapple range in use, cm (reticle and anchor)"},
     {"feel.grappleChains", "feel", FEEL(grappleChains), T::U32, 0, 0, false, "player", "grapples fired by GrappleChain so far"},
     {"feel.camTurnsBlocked", "feel", FEEL(camTurnsBlocked), T::U32, 0, 0, false, "player", "LP2 dash camera turns stopped by CameraFree so far"},
+    {"feel.sprintSwap", "feel", FEEL(sprintSwap), T::B8, 0, 1, true, "feel", "[Feel] SprintSwap: weapon / T-ENG swap during a sprint (upper body, sprint goes on)"},
+    {"feel.grappleShoot", "feel", FEEL(grappleShoot), T::B8, 0, 1, true, "feel", "[Feel] GrappleShoot: aim and fire in every grapple state"},
+    {"feel.grappleShots", "feel", FEEL(grappleShots), T::U32, 0, 0, false, "player", "shot requests GrappleShoot let through so far"},
+    {"dev.fire", "feel", FEEL(devFire), T::U8, 0, 1, true, "player", "test input: 1 = fire button held for your character"},
     {"dev.turnY", "feel", FEEL(devTurnY), T::F32, -2000, 2000, true, "player", "test input: fake mouse pitch, degrees per second (+ = mouse down)"},
     // dev tools (dev.cpp)
     {"dev.fly", nullptr, 0, T::Fn, 0, 1, true, "player", "F5 fly on/off", GetFly, SetFly},

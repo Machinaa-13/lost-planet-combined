@@ -244,6 +244,15 @@ using Shoot_t = short(__fastcall*)(void* ecx, void* edx, BYTE* think, BYTE* u, u
 static Shoot_t oShoot;
 static void* g_shootEcx;  // the brain step context FUN_00928DE0 passes in ecx (reused by the mid-air grapple)
 static short __fastcall hkShoot(void* ecx, void* edx, BYTE* think, BYTE* u, unsigned slot, int a4) {
+    if ((slot & 0xFF) == 0 && GrappleShootState(u)) {  // Stride2 2026-11-03: [Feel] GrappleShoot (grapple.cpp)
+        uint32_t* ev = (uint32_t*)(u + kEvents);
+        bool add = !(*ev & 0x10000000);
+        if (add) *ev |= 0x10000000;  // "may use the upper body": vfunc_38 refuses slot 0 without it
+        short r = oShoot(ecx, edx, think, u, slot, a4);
+        if (add) *ev &= ~0x10000000;
+        if (r > 0) g_set.grappleShots++;
+        return r;
+    }
     if ((slot & 0xFF) != 6) return oShoot(ecx, edx, think, u, slot, a4);
     if (u == g_me) g_shootEcx = ecx;
     Mask m = Hide(u);
@@ -305,6 +314,10 @@ using Upper_t = void(__fastcall*)(BYTE* u, void* edx);
 static Upper_t oUpper, oUpper501;
 static bool AddAirBit(BYTE* u) {
     bool air = u == g_me && g_set.reloadThroughJump && (Status(u) & kReloading) && JumpStep(u);
+    if (!air && GrappleShootState(u)) air = true;  // Stride2 2026-11-03: shots / reloads keep running on the wire
+    // Stride2 2026-11-03: the dash motion 0xAC has no 0x10000000 either, and these two clear layers 4-7 without it,
+    // which wiped our upper-body swap during a sprint in the same frame ([Feel] SprintSwap)
+    if (!air && u == g_me && SprintSwapActive()) air = true;
     uint32_t* ev = (uint32_t*)(u + kEvents);
     if (!air || (*ev & 0x10000000)) return false;
     *ev |= 0x10000000;

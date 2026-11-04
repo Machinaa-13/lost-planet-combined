@@ -79,6 +79,7 @@ int PartyRead(PartyMember* out, int max);  // you and the AI partners (sPlanetUn
 float PartyEngageGet();           // [Coop] PartnerEngageRange multiplier (party.cpp, Squad 2026-11-02)
 bool PartyEngageSet(float m);     // 0.25..5, applied to the partners on the next frame
 void SwapMoveFrame(void* ctrlCamera);  // feel\swapmove.cpp: keep momentum through weapon swaps (camera update)
+void GrappleCameraFrame(void* ctrlCamera);  // feel\grapple.cpp (Stride2 2026-11-03): camera aim for the wire aim, after the camera update
 void SprintFrame(void* ctrlCamera);    // feel\sprint.cpp: sprint input and state (camera update; Stride 2026-11-02)
 const char* CurrentScene();       // intro.cpp: class name of the current scene
 const char* CurrentArea();        // intro.cpp: same, but aEvent cutscenes keep the scene they play in

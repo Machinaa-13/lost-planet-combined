@@ -76,6 +76,7 @@ static int g_swapPhase;      // 0 none, 1 putting away, 2 drawing
 static bool g_swapTeng;      // the running swap is a T-ENG swap (slot 1)
 static bool g_inAir;         // set while hkActGate lets a swap through without the "free to act" bit (mid-jump)
 static double g_swapStart;
+static float g_swapLastFrame;  // Stride2: our swap motion's last frame (put back after an action change)
 
 static void LayerMotion(BYTE* s, int layer, int motion, float start, int flags) {
     ((LayerMot_t)(*(void***)s)[0x390 / 4])(s, layer, motion, kBlend, start, *(float*)(s + kBaseMotSpd), flags);
@@ -151,6 +152,7 @@ static unsigned __fastcall hkStartSwap(BYTE* think, void* edx, BYTE* u, unsigned
     g_swapTeng = teng;
     g_swapPhase = 1;
     g_swapStart = Now();
+    g_swapLastFrame = 0.f;
     g_swapLogT = -1.0;
     if (g_set.swapUpperAnim) LayerMotion(u, 4, SwapMotion(u), 0.f, 4);  // attr 4: play once
     DWORD off = 0;
@@ -179,8 +181,20 @@ static void SwapUpperFrame(BYTE* m) {  // camera update, main thread
         g_swapUnit = nullptr;
         return;
     }
+    // Stride2 2026-11-03: an action change (vfunc_61: sprint stop 0x1E, back to running...) clears layers 4-7 and our
+    // swap vanished half-way (measured: swap "done" at 0.32 s when the sprint key was let go). While moving in mode 0
+    // (stand / walk / run / dash steps) we put the swap motion back where it was, so it plays to the end.
+    {
+        uint8_t st = m[0xB79];
+        bool moveStep = m[0xB78] == 0 && (st <= 2 || (st >= 0x1C && st <= 0x1E));
+        if (g_set.sprintSwap && moveStep && *(uint16_t*)(Layer(m, 4) + 4) == 0xFFFF && g_swapLastFrame > 0.f && t < 1.2) {
+            ((LayerMot_t)(*(void***)m)[0x390 / 4])(m, 4, SwapMotion(m), 1.f, g_swapLastFrame, *(float*)(m + kBaseMotSpd), 4);
+            if (g_set.diagnostics) Log("feel: swap motion put back at frame %.1f after an action change (act %02X%02X)", g_swapLastFrame, st, m[0xB78]);
+        }
+    }
     float frame = *(float*)(Layer(m, 4) + 0x18);
     bool finished = *(Layer(m, 4) + 8) & 1;
+    if (*(uint16_t*)(Layer(m, 4) + 4) == SwapMotion(m)) g_swapLastFrame = frame;
     if (g_swapPhase == 1) {
         if (g_swapTeng ? frame >= kTengHalf || t > 0.5 : frame >= kHalf || t > 0.3) {  // put away: attach, keep playing
             if (g_swapTeng) AttachTeng(m); else AttachStowed(m);
@@ -232,10 +246,28 @@ static void LogReq(const char* which, BYTE* think, BYTE* unit, int mode, int ste
         think ? think[0x9C] : 0, ret, sym ? sym : "?", off);
 }
 static void __fastcall hkReq60(BYTE* t, void* edx, BYTE* u, int mode, int step) {
+    // Stride2 2026-11-03: the dash brain re-requests (0, 0x1D) at every loop end (cThinkHuman::vfunc_05+0x574), and
+    // applying an action clears layers 4-7: our upper-body swap vanished at the first loop restart (measured: L4 0x99C
+    // cleared exactly when the dash motion wrapped, 0.4 s in). While our sprint swap runs, the dash step simply goes
+    // on (0xAC loops by itself, the timer is topped up by sprint.cpp), so that one re-request is skipped.
+    if (u && u == g_model && (mode & 0xFF) == 0 && (step & 0xFF) == 0x1D && u[0xB78] == 0 && u[0xB79] == 0x1D &&
+        SprintSwapActive()) {
+        static double logT;
+        if (g_set.diagnostics && Now() - logT > 0.5) { logT = Now(); Log("feel: dash loop re-request skipped during the sprint swap"); }
+        return;
+    }
     LogReq("req", t, u, mode, step, _ReturnAddress());
     oReq60(t, edx, u, mode, step);
 }
 static void __fastcall hkReq0C0(BYTE* t, void* edx, BYTE* u, int mode, int step) {
+    // Stride2 2026-11-03: the dash loop's re-request comes through this helper (cThinkHuman::vfunc_05+0x4FB): skipped
+    // while our sprint swap runs (see hkReq60)
+    if (u && u == g_model && (mode & 0xFF) == 0 && (step & 0xFF) == 0x1D && u[0xB78] == 0 && u[0xB79] == 0x1D &&
+        SprintSwapActive()) {
+        static double logT;
+        if (g_set.diagnostics && Now() - logT > 0.5) { logT = Now(); Log("feel: dash loop re-request skipped during the sprint swap"); }
+        return;
+    }
     LogReq("req2", t, u, mode, step, _ReturnAddress());
     oReq0C0(t, edx, u, mode, step);
 }
@@ -321,8 +353,54 @@ static void HangSwapFrame(BYTE* m) {
     g_inAir = false;
 }
 
+// ---- Stride2 2026-11-03, [Feel] SprintSwap=1 (Chris: swap weapons while sprinting without ending the sprint).
+// Our sprint is LP2's dash, a brain task (cThinkHuman::vfunc_05 task 0x21). While a task runs, cThinkPlHm::vfunc_07
+// returns before the on-foot step, so the action step FUN_00921f20 (and with it the swap starter FUN_0090CA60) never
+// runs: a swap press during a sprint was simply dropped (measured: no swap start in the log, the sprint goes on).
+// Same fix as the hang: we watch the brain's own swap checks (think vfunc +0xD8 gun / +0xDC T-ENG) during the dash
+// steps (0, 0x1C / 0x1D) and start our upper-body swap (layer 4). The dash keeps the base layer and the root motion,
+// and sprint.cpp no longer counts our upper-body swap motions as "busy" (feel::SprintSwapActive), so the sprint and
+// its speed carry on through the swap.
+bool SprintSwapActive() { return g_swapPhase != 0 && g_set.sprintSwap; }
+static void SprintSwapFrame(BYTE* m) {
+    static bool gunWas, tengWas;
+    uint8_t step = m ? m[0xB79] : 0;
+    if (!g_set.sprintSwap || !g_think || g_swapPhase || m != g_model || m[0xB78] != 0 || (step != 0x1C && step != 0x1D)) {
+        gunWas = tengWas = false;
+        return;
+    }
+    bool gun = false, teng = false;
+    __try {
+        void** vt = *(void***)g_think;
+        gun = ((Pressed_t)vt[0xD8 / 4])(g_think, m) != 0;
+        teng = ((Pressed_t)vt[0xDC / 4])(g_think, m) != 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g_think = nullptr; return; }
+    bool gunEdge = gun && !gunWas, tengEdge = teng && !tengWas;
+    gunWas = gun; tengWas = teng;
+    if (!gunEdge && !tengEdge) return;
+    Log("feel: %s swap pressed while sprinting (act %02X%02X): upper body", tengEdge ? "T-ENG" : "gun", step, m[0xB78]);
+    g_inAir = true;  // hkStartSwap's "not plain running" path
+    if (tengEdge) hkStartSwap(g_think, nullptr, m, 1, 5);
+    else hkStartSwap(g_think, nullptr, m, 0, 7);
+    g_inAir = false;
+}
+
+// uHuman::vfunc_498 (0x00C5F230, __thiscall, RET): the T-ENG supplier's upper-body driver (mpWp[1] model 0x0A). Like
+// vfunc_381 / vfunc_501 it clears layers 4-7 when the base motion lacks event bit 0x10000000, which the dash motion
+// 0xAC does: it wiped our T-ENG upper-body swap 0x1F8 one frame after it started during a sprint (watch: caller
+// uHuman::vfunc_498+0xB6). During our sprint swap / a grapple shot state it sees the bit for the call.
+using Upper498_t = void(__fastcall*)(BYTE* u, void* edx);
+static Upper498_t oUpper498;
+static void __fastcall hkUpper498(BYTE* u, void* edx) {
+    uint32_t* ev = (uint32_t*)(u + 0x370);
+    bool add = u && u == g_model && (SprintSwapActive() || GrappleShootState(u)) && !(*ev & 0x10000000);
+    if (add) *ev |= 0x10000000;
+    oUpper498(u, edx);
+    if (add) *ev &= ~0x10000000;
+}
+
 void SwapMoveInstall() {
-    if (g_set.diagnostics || g_set.reloadCancel) {  // Snap 2026-11-02: reload canceling needs the request helpers too
+    if (g_set.diagnostics || g_set.reloadCancel || g_set.sprintSwap) {  // Snap 2026-11-02: reload canceling needs the request helpers too (Stride2: and the sprint swap)
         HookCode((void*)0x00901C60, (void*)hkReq60, (void**)&oReq60, "cThink request action 0x00901C60");
         HookCode((void*)0x00901CC0, (void*)hkReq0C0, (void**)&oReq0C0, "cThink request action 2 0x00901CC0");
     }
@@ -344,6 +422,8 @@ void SwapMoveInstall() {
         return;
     }
     HookCode((void*)0x0090CA60, (void*)hkStartSwap, (void**)&oStartSwap, "cThink start weapon swap 0x0090CA60");
+    if (g_set.sprintSwap || g_set.grappleShoot)  // Stride2 2026-11-03
+        HookCode((void*)0x00C5F230, (void*)hkUpper498, (void**)&oUpper498, "uHuman::vfunc_498 T-ENG upper body 0x00C5F230");
     if (g_set.swapInAir || g_set.reloadCancel)
         HookCode((void*)0x00921F20, (void*)hkActGate, (void**)&oActGate, "cThink action gate 0x00921F20 (swap mid-jump)");
 }
@@ -367,6 +447,7 @@ void SwapMoveFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main thr
         bool swapping = SwapStep(mode, step);
         SwapUpperFrame(m);
         HangSwapFrame(m);
+        SprintSwapFrame(m);  // Stride2 2026-11-03
         if (false && g_set.diagnostics && g_set.swapInAir) {  // which states skip the brain's action step (done: found the hang case)
             static uint16_t lastAct = 0xFFFF;
             uint16_t act = (uint16_t)(mode | step << 8);

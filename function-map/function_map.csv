@@ -17874,7 +17874,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009bc380,92,FUN_009bc380,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x009bc3e0,471,FUN_009bc3e0,,DEFAULT,0,29,0,0,,,game,default (no library evidence),,
 0x009bc5c0,272,vfunc_227,uCharacterBase,USER_DEFINED,0,1,3,885,Info:LPC MT DTI,,game,MT vtable uEventModel slot 227,Enemy,all 1 callers are Enemy
-0x009bc6d0,293,vfunc_228,uCharacterBase,USER_DEFINED,0,2,3,883,Info:LPC MT DTI,,game,MT vtable uEventModel slot 228,Enemy,all 2 callers are Enemy
+0x009bc6d0,293,vfunc_228_playLayer,uCharacterBase,USER_DEFINED,0,2,3,883,Info:LPC MT DTI,,game,MT vtable uEventModel slot 228,Enemy,all 2 callers are Enemy
 0x009bc800,35,vfunc_286,uCharacterBase,USER_DEFINED,0,0,1,886,Info:LPC MT DTI,,game,MT vtable uEventModel slot 286,,
 0x009bc830,33,FUN_009bc830,,DEFAULT,0,33,0,0,,,game,default (no library evidence),,
 0x009bc860,287,FUN_009bc860,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
@@ -25766,7 +25766,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c582a0,6,getDTI,uHuman,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uHuman getdti,Player,class uHuman
 0x00c582b0,222,FUN_00c582b0,,DEFAULT,0,104,11,0,,,game,default (no library evidence),,
 0x00c58390,417,vfunc_41_registerMotionBanks,uHuman,USER_DEFINED,0,102,8,1,Info:LPC MT DTI,,game,MT vtable uHuman slot 41,Player,class uHuman
-0x00c58540,3185,vfunc_15,uHuman,USER_DEFINED,0,1,9,103,Info:LPC MT DTI,,game,MT vtable uHm01 slot 15,Player,class uHuman
+0x00c58540,3185,vfunc_15_jointMatrices,uHuman,USER_DEFINED,0,1,9,103,Info:LPC MT DTI,,game,MT vtable uHm01 slot 15,Player,class uHuman
 0x00c591c0,723,vfunc_06,uHuman,USER_DEFINED,0,1,10,41,Info:LPC MT DTI,,game,MT vtable uHm00 slot 6,Player,class uHuman
 0x00c594a0,62,vfunc_05,uHuman,USER_DEFINED,0,1,3,41,Info:LPC MT DTI,,game,MT vtable uHm00 slot 5,Player,class uHuman
 0x00c594e0,1636,vfunc_92_mode0Steps,uHuman,USER_DEFINED,0,0,6,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 92,Player,class uHuman
@@ -25793,7 +25793,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c5eb40,675,vfunc_472,uHuman,USER_DEFINED,0,0,3,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 472,Player,class uHuman
 0x00c5edf0,660,FUN_00c5edf0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Player,all 1 callers are Player
 0x00c5f090,411,vfunc_497,uHuman,USER_DEFINED,0,0,4,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 497,Player,class uHuman
-0x00c5f230,224,vfunc_498,uHuman,USER_DEFINED,0,0,1,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 498,Player,class uHuman
+0x00c5f230,224,vfunc_498_tengUpperBody,uHuman,USER_DEFINED,0,0,1,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 498,Player,class uHuman
 0x00c5f310,371,vfunc_499,uHuman,USER_DEFINED,0,0,5,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 499,Player,class uHuman
 0x00c5f490,314,vfunc_502,uHuman,USER_DEFINED,0,0,4,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 502,Player,class uHuman
 0x00c5f5d0,430,vfunc_501_upperBody2,uHuman,USER_DEFINED,0,0,3,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 501,Player,class uHuman

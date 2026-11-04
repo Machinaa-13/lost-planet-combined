@@ -75,6 +75,11 @@ struct Settings {
     uint32_t camTurnsBlocked = 0;  // read-only (door feel.camTurnsBlocked): LP2 camera turns CameraFree stopped
     float grappleRangeCm = 1100.f; // read-only (door feel.grappleRangeCm): the range in use, cm
     uint32_t grappleChains = 0;    // read-only (door feel.grappleChains): grapples fired by GrappleChain
+    // Stride2 2026-11-03 (round 6): swap while sprinting, shoot while grappling
+    bool sprintSwap = true;        // [Feel] SprintSwap: weapon / T-ENG swap during a sprint, on the upper body, sprint goes on
+    bool grappleShoot = true;      // [Feel] GrappleShoot: aim and fire in every grapple state (reel, hop, hang)
+    uint8_t devFire = 0;           // dev door dev.fire: 1 = fire button held (test input)
+    uint32_t grappleShots = 0;     // read-only (door feel.grappleShots): shot requests GrappleShoot let through
 };
 #ifdef LPC_MODULE  // Keel (job 08): in lpc_game.dll the settings live in the host, so the menus and the module share them
 Settings& SharedSettings();
@@ -91,7 +96,10 @@ void SwapMoveInstall();   // swapmove.cpp (per-frame part: SwapMoveFrame in lpc.
 void SprintInstall();     // sprint.cpp (Stride 2026-11-02; per-frame part: SprintFrame in lpc.h)
 void GrappleInstall();    // grapple.cpp (Stride2 2026-11-03): range patch + chain; called from SprintInstall
 void GrappleFrame(uint8_t* model);  // grapple.cpp: camera update (from SprintFrame)
+void GrappleCamera(uint8_t* ctrlCamera);  // grapple.cpp (round 6b): the camera's aim direction, camera update
 float GrappleRangeCm();   // grapple.cpp: [Feel] GrappleRange in cm
+bool SprintSwapActive();  // swapmove.cpp (Stride2 2026-11-03): our upper-body swap runs and [Feel] SprintSwap is on
+bool GrappleShootState(uint8_t* unit);  // grapple.cpp: your character in a grapple step where GrappleShoot lets you fire
 // reloadcancel.cpp (Snap 2026-11-02), driven from swapmove.cpp
 void ReloadCancelInstall();
 void ReloadCancelFrame(uint8_t* model);            // camera update, after SwapUpperFrame

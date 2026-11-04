@@ -156,6 +156,12 @@ const PRow kGameplay[] = {
          s.grappleRange = Step(r, d, 0.25f, 1.f, 3.f); WriteF(L"Feel", L"GrappleRange", s.grappleRange); }, nullptr},
     {"GRAPPLE CHAIN", "Fire the grapple again as you hop off the top of a grapple pull.", 0, V { OnOff(o, n, feel::g_set.grappleChain); },
      S { (void)d; auto& s = feel::g_set; s.grappleChain = !s.grappleChain; IniWrite(L"Feel", L"GrappleChain", s.grappleChain ? "1" : "0"); }, nullptr},
+    // Stride2 2026-11-03 round 6: swap while sprinting, shoot while grappling
+    {"SWAP WHILE SPRINTING", "Swap weapons or T-ENG during a sprint without stopping it.", 0, V { OnOff(o, n, feel::g_set.sprintSwap); },
+     S { (void)d; auto& s = feel::g_set; s.sprintSwap = !s.sprintSwap; IniWrite(L"Feel", L"SprintSwap", s.sprintSwap ? "1" : "0"); }, nullptr},
+    {"SHOOT WHILE GRAPPLING", "Aim and fire while the grapple reels you in, as you hop off the top and while hanging.", 0,
+     V { OnOff(o, n, feel::g_set.grappleShoot); },
+     S { (void)d; auto& s = feel::g_set; s.grappleShoot = !s.grappleShoot; IniWrite(L"Feel", L"GrappleShoot", s.grappleShoot ? "1" : "0"); }, nullptr},
     HEADER("PARTNERS AND HINTS"),
     {"PARTNER CATCH-UP", "AI partners left far behind are moved up to you (offline).", 1,
      V { OnOff(o, n, IniInt(L"Coop", L"PartnerCatchUp", 1) != 0); },

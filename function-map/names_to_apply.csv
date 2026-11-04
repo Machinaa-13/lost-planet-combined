@@ -33942,3 +33942,6 @@ address,kind,namespace,name,confidence,evidence
 0x00c5f790,function,uHuman,eventAnchorReturn,high,"thiscall, no args; FSM 'Event Anchor Return' 0x01029460: takes the anchor back (Squad1 2026-11-03)"
 0x00928960,function,cThinkPlayer,wireStep,high,"__cdecl (think, unit): player brain while mStatus 0x800000 (on the wire): (0,0x43) up while +0x2170 < [0x016F7D90], (0,0x49) over the ledge, (0,0x44) down, (0,0x41)/(0,0x42) hang (Squad1 2026-11-03)"
 0x0102a5f0,function,cFSMFighter,registerCommands,high,"vfunc_10: FSM commands Die Trans Lucence, Character Param Set, Event Anchor Shoot/Return, AI Permit Set, AI Move Position, AI Shot, AI Player Support/Pursuit, AI Trace Move, AI Position Shot ... (Squad1 2026-11-03)"
+0x00c5f230,function,uHuman,vfunc_498_tengUpperBody,high,notes\sprint.md round 6: T-ENG supplier (mpWp[1] model 0x0A) upper body; clears layers 4-7 without base event 0x10000000; hooked by feel\swapmove.cpp
+0x00c58540,function,uHuman,vfunc_15_jointMatrices,high,notes\sprint.md round 6: neck look then uPlanetModel::vfunc_15 (local -> world joint matrices); RET; hooked by feel\grapple.cpp (wire aim)
+0x009bc6d0,function,uCharacterBase,vfunc_228_playLayer,medium,"notes\sprint.md round 6: vtable +0x390 layer play (layer, motion, blend, start, speed, attr) -> 0x004F29B0"
