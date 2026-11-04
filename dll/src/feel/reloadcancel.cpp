@@ -276,7 +276,7 @@ static bool GrapplePoint(BYTE* think, BYTE* u, float* dist) {
     float* p = (float*)(u + 0x30);
     float dx = hit[0] - p[0], dy = hit[1] - p[1], dz = hit[2] - p[2];
     *dist = sqrtf(dx * dx + dy * dy + dz * dz);
-    return *dist + *(float*)0x017EB528 < *(float*)0x0138A01C;
+    return *dist + *(float*)0x017EB528 < g_set.grappleRangeCm;  // Stride2 2026-11-03: [Feel] GrappleRange (grapple.cpp; LP2: 0x0138A01C = 1100)
 }
 static double g_airLogT, g_airFiredT;
 static void __fastcall hkFootStep(void* self, void* edx, void* a1, BYTE* think, BYTE* u) {
@@ -289,7 +289,7 @@ static void __fastcall hkFootStep(void* self, void* edx, void* a1, BYTE* think, 
     if (g_set.diagnostics && Now() - g_airLogT > 0.2) {
         g_airLogT = Now();
         Log("feel: grapple pressed mid-air (act %02X%02X), grapple point %s (%.0f cm, range %.0f)", u[0xB79], u[0xB78],
-            ok ? "in range" : "none", d, *(float*)0x0138A01C);
+            ok ? "in range" : "none", d, g_set.grappleRangeCm);  // Stride2: our range
     }
     if (!ok || !g_shootEcx || Now() - g_airFiredT < 0.5) return;  // one shot per press (held input / repeats)
     short r = hkShoot(g_shootEcx, nullptr, think, u, 6, 0);

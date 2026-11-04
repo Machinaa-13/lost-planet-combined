@@ -132,3 +132,5 @@ address,kind,namespace,name,confidence,evidence
 0x006E8400,function,cThinkEmAk10,cmdBgm,high,"eventCommand case 0xF: playBgm(-1, 7) = s223 BGM00007 (Chime)"
 0x00734500,function,uAk00,state05,medium,"uAk00-family state 5: when +0xB88 == 6 and +0x232B == 0, playBgm(2, 5) = BGM00005 on slot 2 (Chime)"
 0x00734C90,function,uAk00,state10,medium,"uAk00-family state 0x10: playBgm(2, 5) (Chime)"
+0x0079EB00,function,uAk40,actCeiling,medium,"slot 61 act (2,0x40): crawl on the ceiling, drop on the nearest player when +0xFF8 bit 0 (= LP2 0x00A718E0) (Hive 2026-11-03)"
+0x006ECA20,function,cThinkEmAk40,actAlways40,medium,"slot 15: act 0x40 unless +0xB92 == 4 (= LP2 0x0095DF80) (Hive 2026-11-03)"

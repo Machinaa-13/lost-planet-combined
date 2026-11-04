@@ -91,7 +91,17 @@ static bool Focused() {
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);
     return pid == GetCurrentProcessId() && !OverlayOpen();
 }
-static bool Key(int vk) { return vk && (GetAsyncKeyState(vk) & 0x8000) != 0; }
+static bool g_keysDevOnly;  // Stride2: dev.keys drive the input and the window isn't in front
+static bool Key(int vk) {
+    // Stride2: the dev door's dev.keys count as held here too, so a test copy in the background goes through the
+    // same sprint input check as a real keyboard (1 W, 2 LShift, 4 A, 8 D, 16 C, 64 S)
+    uint8_t k = g_set.devKeys;
+    if (k && (((k & 1) && vk == 'W') || ((k & 2) && vk == VK_LSHIFT) || ((k & 4) && vk == 'A') ||
+              ((k & 8) && vk == 'D') || ((k & 16) && vk == 'C') || ((k & 64) && vk == 'S')))
+        return true;
+    if (g_keysDevOnly) return false;  // a test copy in the background: the real keyboard isn't ours
+    return vk && (GetAsyncKeyState(vk) & 0x8000) != 0;
+}
 
 using XGet_t = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 static XGet_t g_xget;
@@ -129,19 +139,34 @@ static bool Wanted(BYTE* m, BYTE* cam) {
     // dev.sprint: 1 = the sprint input is forced; 2 = the left stick is pushed forward (hkPlayerThink), no sprint
     // input; 3 = both
     if (g_set.sprintForce == 1 || g_set.sprintForce == 3) return true;
-    bool focus = Focused();
+    bool real = Focused();
+    g_keysDevOnly = !real && (g_set.devKeys & 0x5F) != 0;  // Stride2: dev.keys = a keyboard in front
+    bool focus = real || g_keysDevOnly;
     bool kb = false, pad = false;
     if (focus) {
-        if (Key(VK_RBUTTON) || Key(VK_LBUTTON)) { g_why = "aim/fire (mouse)"; return false; }
-        if (Key('R')) { g_why = "reload key"; return false; }
-        kb = Key(g_set.sprintKey) && Key('W') && !Key('S');
+        if (Key(VK_RBUTTON) || Key(VK_LBUTTON)) { g_why = "aim/fire (mouse)"; g_keysDevOnly = false; return false; }
+        if (Key('R')) { g_why = "reload key"; g_keysDevOnly = false; return false; }
+        // Stride2 2026-11-03 (Chris: "sprint in any direction"): [Feel] SprintOmni=1 accepts any move key. LP2's
+        // dash gate (FUN_009228d0) starts the dash for any stick direction >= 12000 and turns the body toward
+        // mPadDir (stick direction + camera yaw); our Steer keeps the facing on it, so A / S / D / diagonals
+        // sprint that way with the camera left alone. W + S alone cancel out (no stick): no sprint.
+        if (g_set.sprintOmni) {
+            bool w = Key('W'), s = Key('S'), a = Key('A'), d = Key('D');
+            kb = Key(g_set.sprintKey) && ((w != s) || (a != d));
+        } else {
+            kb = Key(g_set.sprintKey) && Key('W') && !Key('S');
+        }
     }
     XINPUT_GAMEPAD g;
     if (g_set.sprintPad && Pad(&g)) {
         if (g.bLeftTrigger > 30 || g.bRightTrigger > 30) { g_why = "aim/fire (pad)"; return false; }
-        pad = (g.wButtons & XINPUT_GAMEPAD_LEFT_THUMB) && g.sThumbLY > 12000 &&
-              (float)g.sThumbLY > 0.7f * fabsf((float)g.sThumbLX);
+        float lx = (float)g.sThumbLX, ly = (float)g.sThumbLY;
+        if (g_set.sprintOmni)  // Stride2: any direction, as far as LP2's own "moving" threshold (12000)
+            pad = (g.wButtons & XINPUT_GAMEPAD_LEFT_THUMB) && sqrtf(lx * lx + ly * ly) > 12000.f;
+        else
+            pad = (g.wButtons & XINPUT_GAMEPAD_LEFT_THUMB) && g.sThumbLY > 12000 && ly > 0.7f * fabsf(lx);
     }
+    g_keysDevOnly = false;
     if (!kb && !pad) { g_why = "no sprint input"; return false; }
     return true;
 }
@@ -372,18 +397,47 @@ static char __fastcall hkKeyHeld(BYTE* pad, void* edx, uint32_t vk) {
     if (k) {
         uint16_t v = (uint16_t)vk;
         if (((k & 1) && v == 'W') || ((k & 2) && v == VK_LSHIFT) || ((k & 4) && v == 'A') || ((k & 8) && v == 'D') ||
-            ((k & 16) && v == 'C'))
+            ((k & 16) && v == 'C') || ((k & 64) && v == 'S'))  // Stride2: 64 = S
             return 1;
     }
     return oKeyHeld(pad, edx, vk);
 }
 
+// ---- Stride2 2026-11-03, [Feel] CameraFree=1 (Chris: "the camera also needs to not force you into a direction").
+// What forced it: LP2's dash task (cThinkHuman::vfunc_05, task 0x21, at 0x00924811) calls FUN_008F6390 ("put the
+// camera behind the character": __thiscall(uCtrlCamera; float time, char flip), RET 8 -> the quick-turn start
+// 0x008F0F30, camera mode 2, mouse ignored for 0.167 s) on EVERY brain update while cPlayer mOn low 0x20 is held:
+// LP2's crouch key on the keyboard (Left Shift) and, on pad layouts 3 / 6 / 7, the dash button itself. Round 4 hid the
+// bit for our sprint's own call; this stops the call itself for your camera from that site (our sprint and LP2's own
+// V / pad dash alike). The other callers stay: getting into / out of a Vital Suit (0x008DA40E, 0x008FBE23), where the
+// camera has to frame the new body once. Normal running, jumping, rolling, the grapple and the sprint never turn the
+// camera otherwise (measured: notes\sprint.md round 5).
+constexpr uintptr_t kCamBehind = 0x008F6390, kCamBehindDashSite = 0x00924816;
+using CamBehind_t = void(__fastcall*)(BYTE* cam, void* edx, float time, char flip);
+static CamBehind_t oCamBehind;
+static void __fastcall hkCamBehind(BYTE* cam, void* edx, float time, char flip) {
+    if (g_set.cameraFree && (uintptr_t)_ReturnAddress() == kCamBehindDashSite) {
+        g_set.camTurnsBlocked++;
+        if (g_set.diagnostics) {
+            static double logT;
+            if (Now() - logT > 1.0) {
+                logT = Now();
+                Log("feel: CameraFree: LP2's dash camera turn not done (%u so far)", g_set.camTurnsBlocked);
+            }
+        }
+        return;
+    }
+    oCamBehind(cam, edx, time, flip);
+}
+
 void SprintInstall() {
     g_on = true;
+    HookCode((void*)kCamBehind, (void*)hkCamBehind, (void**)&oCamBehind, "uCtrlCamera camera behind 0x008F6390 (CameraFree)");
+    GrappleInstall();  // Stride2 2026-11-03: grapple.cpp
     HookCode((void*)0x008610D0, (void*)hkKeyHeld, (void**)&oKeyHeld, "sPlanetPad key test 0x008610D0 (dev.keys)");
     HookCode((void*)kCrouchStep, (void*)hkCrouchStep, (void**)&oCrouchStep, "crouch step 0x009203D0 (crouch toggle)");
-    Log("feel: Sprint=%s SprintKey=%#x SprintPad=%d (sprint.cpp: LP2's dash, unlimited, on the sprint input)",
-        g_set.sprint ? "On" : "Off", g_set.sprintKey, g_set.sprintPad);
+    Log("feel: Sprint=%s SprintKey=%#x SprintPad=%d SprintOmni=%d CameraFree=%d (sprint.cpp: LP2's dash, unlimited, on the sprint input)",
+        g_set.sprint ? "On" : "Off", g_set.sprintKey, g_set.sprintPad, g_set.sprintOmni, g_set.cameraFree);
     HookCode((void*)kDashPressed, (void*)hkDashPressed, (void**)&oDashPressed, "cThinkPlayer::vfunc_60 dash pressed 0x00938E20");
     HookCode((void*)kHumanThink, (void*)hkHumanThink, (void**)&oHumanThink, "cThinkHuman::vfunc_05 0x00924460 (dash task)");
     HookCode((void*)kCamMotion, (void*)hkCamMotion, (void**)&oCamMotion, "uCtrlCamera play camera motion 0x008F7D40 (no dash camera)");
@@ -637,7 +691,7 @@ void SprintFrame(void* ctrlCamera) {
         BYTE* cam = (BYTE*)ctrlCamera;
         BYTE* m = *(BYTE**)(cam + kCamModel);
         if (m != g_model) { g_model = m; g_active = false; g_segAct = 0xFFFF; g_crouchOn = false; g_rollReq = false; }
-        if (!m) { g_want = false; return; }
+        if (!m) { g_want = false; GrappleFrame(nullptr); return; }
         bool want = Wanted(m, cam);
         g_want = want;
         double t = Now();
@@ -659,9 +713,12 @@ void SprintFrame(void* ctrlCamera) {
             (void)carry;
             if (g_set.devTurn != 0.f && dts > 0.f && dts < 0.25f && g_set.sensFoot > 0.f)
                 g_set.devMouseDx = g_set.devTurn * dts / g_set.sensFoot;  // counts, consumed by MouseCounts (feel.cpp)
+            if (g_set.devTurnY != 0.f && dts > 0.f && dts < 0.25f && g_set.sensFoot > 0.f)  // Stride2: dev.turnY (pitch)
+                g_set.devMouseDy = g_set.devTurnY * dts / g_set.sensFoot;
         }
         Trace(cam, m, t);  // what the game made of the last frame
         CamRestore(cam);
         CrouchInput(m);
+        GrappleFrame(m);  // Stride2 2026-11-03
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }

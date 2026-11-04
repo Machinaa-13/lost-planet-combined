@@ -33926,3 +33926,19 @@ address,kind,namespace,name,confidence,evidence
 0x009b5ec0,function,uCharacterBase,setRideReservedVs,high,"thiscall (vs): mpRideReservedVs +0x1790 if non-null; cThink ride command 0x00902560 then requests action (2, 0) (Hatch)"
 0x00902560,function,cThink,commandRideVs,medium,"(human, vs): think state, setRideReservedVs, action request (2, 0) via vfunc_58, weapons reset 0x009B5F40 (Hatch)"
 0x009b5f40,function,uCharacterBase,resetWeaponsForRide,medium,clears +0x164D[8] and calls vfunc +0x60C(0) on the 8 held weapons (Hatch)
+0x00a718e0,function,uAk40,actCeiling,medium,"uAk40::vfunc_94 act '@' group 2 = LP1 0x0079EB00: crawl (motion 0x3F), rock rain, drop on the nearest player when +0xEB8 bit 0, then vfunc_69(0x100,0) -> uAk15 ground AI (Hive 2026-11-03)"
+0x0095de40,function,cThinkEmAk40,vfunc_134_startCeilingAct,medium,"requests act (2, 0x40) (Hive 2026-11-03)"
+0x0095df80,function,cThinkEmAk40,vfunc_19_actAlways40,medium,returns 0x40 unless unit +0xB78 == 4 (LP1 0x006ECA20 the same) (Hive 2026-11-03)
+0x008f6390,function,uCtrlCamera,turnCameraBehindModel,high,"notes\sprint.md round 5: __thiscall(float time, char flip) RET 8 -> quick-turn start 0x008F0F30; called by the dash task while mOn lo 0x20 is held (0x00924811), VS boarding (0x008FBE23), control switch (0x008DA40E); hooked by feel\sprint.cpp (CameraFree)"
+0x008da380,function,uControl,switchControlledUnit,medium,"notes\sprint.md round 5: moves the controller to another unit (VS in / out), turns the camera behind the new body, re-lines the units"
+0x00c89ab0,function,uWp00,anchorShotStep,high,"notes\sprint.md round 5: anchor shot phase 0 aim (aim point if within 1.2 x 1100 cm) / phase 1 flight, retracts (vtable +0xE8 (0, 8)) beyond 1100 cm (0x0138A01C); operands patched by feel\grapple.cpp"
+0x00c8a720,function,uWp00,anchorShotStepNoAim,medium,notes\sprint.md round 5: same flight limit (1100 cm) for a shot without an aim point; operand patched by feel\grapple.cpp
+0x00920880,function,cThink,hangJump,medium,"notes\sprint.md round 5: jump while hanging: think +0x9F = 1, task 0x1C, phase 0, request (0, 0x25)"
+0x00939130,function,cThinkPlayer,vfunc_67_anchorPressed,high,notes\sprint.md round 5: cThinkPlayer vfunc_67 (+0x10C): player record +0x3C0 & 4
+0x00939090,function,cThinkPlayer,vfunc_68_jumpPressedTrg,high,notes\sprint.md round 5: cThinkPlayer vfunc_68 (+0x110): player record +0x3C0 & 2
+0x0138a01c,label,,kRange1100,high,"notes\sprint.md round 5: f32 1100.0 shared constant: anchor range (reticle, shot, flight, uWp00::mRange), also Akrid / VS / AI users"
+0x017ceff4,label,,kAnchorAimCapScale,medium,"notes\sprint.md round 5: f32 1.2, anchor aim point cap = 1.2 x range"
+0x00c5f490,function,uHuman,eventAnchorShoot,high,"vfunc_502 (vtable +0x7D8, thiscall, no args; FSM 'Event Anchor Shoot' 0x01029410): uWp00 in slot 6 fires at mShootTargetPos (+0x1600), mStatus |= 0x400000 (Squad1 2026-11-03)"
+0x00c5f790,function,uHuman,eventAnchorReturn,high,"thiscall, no args; FSM 'Event Anchor Return' 0x01029460: takes the anchor back (Squad1 2026-11-03)"
+0x00928960,function,cThinkPlayer,wireStep,high,"__cdecl (think, unit): player brain while mStatus 0x800000 (on the wire): (0,0x43) up while +0x2170 < [0x016F7D90], (0,0x49) over the ledge, (0,0x44) down, (0,0x41)/(0,0x42) hang (Squad1 2026-11-03)"
+0x0102a5f0,function,cFSMFighter,registerCommands,high,"vfunc_10: FSM commands Die Trans Lucence, Character Param Set, Event Anchor Shoot/Return, AI Permit Set, AI Move Position, AI Shot, AI Player Support/Pursuit, AI Trace Move, AI Position Shot ... (Squad1 2026-11-03)"

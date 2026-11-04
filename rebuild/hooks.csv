@@ -65,3 +65,6 @@ address,target,file,effect,what
 0x008087d0,"thiscall (vec*, body) ret 8",dll/src/lp1/lp1_guards.cpp,patch,"sHavok body setter (slot +0x54): skipped for non-body pointers"
 0x00808880,"thiscall (vec*, vec*, x, body) ret 0x10",dll/src/lp1/lp1_guards.cpp,patch,"sHavok body setter (slot +0x58): skipped for non-body pointers"
 0x00808260,"thiscall (body**) ret 4",dll/src/lp1/lp1_guards.cpp,patch,"sHavok::removeBody: a non-body pointer is cleared instead of removed"
+0x008f6390,"uCtrlCamera::turnCameraBehindModel (thiscall float time, char flip; RET 8)",dll/src/feel/sprint.cpp,patch,[Feel] CameraFree: the call from LP2's dash task (return 0x00924816) is skipped: the camera is never swung behind you while dashing / sprinting
+0x0093fa70,"cThinkPlHm::vfunc_07 player human brain frame (thiscall ctx, unit; RET 8)",dll/src/feel/grapple.cpp,patch,[Feel] GrappleChain: after it runs, a grapple press in LP2's grapple jump (0x28) / out-of-hang steps fires the anchor (FUN_00923AF0 slot 6)
+0x00ed6fda,"reticle FUN_00ED69A0 human range read (MOVSS [0x0138A01C])",dll/src/feel/grapple.cpp,operand,[Feel] GrappleRange: the operand points at feel::g_set.grappleRangeCm (also 0x00C89D31 0x00C8A23F 0x00C8AACA 0x00C86303: anchor aim cap / flight limits / uWp00 ctor mRange)

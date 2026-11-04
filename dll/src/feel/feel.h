@@ -64,6 +64,17 @@ struct Settings {
     float arBonusLeft = 0.f;       // perfect-reload damage bonus: seconds left (0 = none)
     float arEnergy = 50.f;       // [Rules] ActiveReloadEnergy: T-ENG a perfect reload gives (0 = off; read at each reload)
     float arEnergyGain = 0.f;      // T-ENG the last perfect reload actually gave (the bar's "+N T-ENG" label)
+    // Stride2 2026-11-03: omnidirectional sprint, free camera, grapple range and chain (sprint.cpp, grapple.cpp;
+    // notes\sprint.md "Round 5")
+    bool sprintOmni = true;        // [Feel] SprintOmni: sprint in any WASD / stick direction (0 = forward only)
+    bool cameraFree = true;        // [Feel] CameraFree: LP2 never turns the camera behind you during a dash / sprint
+    float grappleRange = 1.75f;    // [Feel] GrappleRange: <= 10 = times LP2's 1100 cm, > 10 = cm (1 = LP2)
+    bool grappleChain = true;      // [Feel] GrappleChain: fire the grapple again after a grapple jump / from a hang jump
+    float devTurnY = 0.f;          // dev door dev.turnY: fake mouse pitch, degrees per second (tests)
+    float devMouseDy = 0.f;        // fake mouse counts (y) for the next MouseCounts()
+    uint32_t camTurnsBlocked = 0;  // read-only (door feel.camTurnsBlocked): LP2 camera turns CameraFree stopped
+    float grappleRangeCm = 1100.f; // read-only (door feel.grappleRangeCm): the range in use, cm
+    uint32_t grappleChains = 0;    // read-only (door feel.grappleChains): grapples fired by GrappleChain
 };
 #ifdef LPC_MODULE  // Keel (job 08): in lpc_game.dll the settings live in the host, so the menus and the module share them
 Settings& SharedSettings();
@@ -78,6 +89,9 @@ void QuickTurnInstall();  // quickturn.cpp
 void BlurInstall();       // blur.cpp
 void SwapMoveInstall();   // swapmove.cpp (per-frame part: SwapMoveFrame in lpc.h)
 void SprintInstall();     // sprint.cpp (Stride 2026-11-02; per-frame part: SprintFrame in lpc.h)
+void GrappleInstall();    // grapple.cpp (Stride2 2026-11-03): range patch + chain; called from SprintInstall
+void GrappleFrame(uint8_t* model);  // grapple.cpp: camera update (from SprintFrame)
+float GrappleRangeCm();   // grapple.cpp: [Feel] GrappleRange in cm
 // reloadcancel.cpp (Snap 2026-11-02), driven from swapmove.cpp
 void ReloadCancelInstall();
 void ReloadCancelFrame(uint8_t* model);            // camera update, after SwapUpperFrame

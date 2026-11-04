@@ -126,7 +126,10 @@ const PRow kCamera[] = {
     LATER("CAMERA HEIGHT", "How high the camera sits."),
     LATER("SHOULDER SWAP", "Camera over the left or right shoulder."),
     LATER("CAMERA SHAKE", "Shake from explosions, landings and Vital Suit steps."),
-    LATER("AUTO-CENTER", "The camera swings back behind you while you move."),
+    // Stride2 2026-11-03: LP2's only automatic camera turn is its dash swinging the camera behind you ([Feel] CameraFree)
+    {"AUTO-CENTER", "LP2's dash swings the camera behind you. Off = only you turn the camera.", 0,
+     V { OnOff(o, n, !feel::g_set.cameraFree); },
+     S { (void)d; auto& s = feel::g_set; s.cameraFree = !s.cameraFree; IniWrite(L"Feel", L"CameraFree", s.cameraFree ? "1" : "0"); }, nullptr},
 };
 
 // ---------------------------------------------------------------- GAMEPLAY (personal feel; host rules are MODIFIERS)
@@ -144,6 +147,15 @@ const PRow kGameplay[] = {
      S { (void)d; auto& s = feel::g_set; s.reloadThroughJump = !s.reloadThroughJump; IniWrite(L"Feel", L"ReloadThroughJump", s.reloadThroughJump ? "1" : "0"); }, nullptr},
     {"GRAPPLE IN THE AIR", "Fire the grapple mid-jump when the reticle is on a grapple point.", 0, V { OnOff(o, n, feel::g_set.grappleInAir); },
      S { (void)d; auto& s = feel::g_set; s.grappleInAir = !s.grappleInAir; IniWrite(L"Feel", L"GrappleInAir", s.grappleInAir ? "1" : "0"); }, nullptr},
+    // Stride2 2026-11-03: omni sprint, grapple range / chain (feel\sprint.cpp, feel\grapple.cpp)
+    {"SPRINT ANY DIRECTION", "Sprint with any movement key or stick direction, not only forward.", 0, V { OnOff(o, n, feel::g_set.sprintOmni); },
+     S { (void)d; auto& s = feel::g_set; s.sprintOmni = !s.sprintOmni; IniWrite(L"Feel", L"SprintOmni", s.sprintOmni ? "1" : "0"); }, nullptr},
+    {"GRAPPLE RANGE", "How far the grapple reaches. LP2's own is 11 m.", 0,
+     V { float r = feel::g_set.grappleRange; sprintf_s(o, n, "%.0f m", (r <= 10.f ? 1100.f * r : r) / 100.f); },
+     S { auto& s = feel::g_set; float r = s.grappleRange > 10.f ? s.grappleRange / 1100.f : s.grappleRange;
+         s.grappleRange = Step(r, d, 0.25f, 1.f, 3.f); WriteF(L"Feel", L"GrappleRange", s.grappleRange); }, nullptr},
+    {"GRAPPLE CHAIN", "Fire the grapple again as you hop off the top of a grapple pull.", 0, V { OnOff(o, n, feel::g_set.grappleChain); },
+     S { (void)d; auto& s = feel::g_set; s.grappleChain = !s.grappleChain; IniWrite(L"Feel", L"GrappleChain", s.grappleChain ? "1" : "0"); }, nullptr},
     HEADER("PARTNERS AND HINTS"),
     {"PARTNER CATCH-UP", "AI partners left far behind are moved up to you (offline).", 1,
      V { OnOff(o, n, IniInt(L"Coop", L"PartnerCatchUp", 1) != 0); },

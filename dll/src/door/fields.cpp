@@ -173,8 +173,17 @@ const Field kFields[] = {
     {"dev.sprintTrace", "feel", FEEL(sprintTrace), T::U8, 0, 3, true, "player", "1 = record the camera every frame into game\\<copy>\\sprint_camera.csv until written (back to 0); 2 / 3 = 4 s write watchpoint on ViewControl mParamNext / mZoomNow (LPC.log)"},
     {"dev.turn", "feel", FEEL(devTurn), T::F32, -2000, 2000, true, "player", "test input: fake mouse turn, degrees per second (written into sPlanetMouse lX before the camera update)"},
     {"feel.sprintSpeed", "feel", FEEL(sprintSpeed), T::F32, 0.5, 2, true, "feel", "[Feel] SprintSpeed: dash loop motion speed multiplier (1.0 = LP2's dash)"},
-    {"dev.keys", "feel", FEEL(devKeys), T::U8, 0, 63, true, "player", "test input: keys held as LP2's key map sees them (sPlanetPad key test 0x008610D0): 1 W, 2 LShift, 4 A, 8 D, 16 C; +32 = the sprint's camera fix off (A/B)"},
+    {"dev.keys", "feel", FEEL(devKeys), T::U8, 0, 127, true, "player", "test input: keys held as LP2's key map sees them (sPlanetPad key test 0x008610D0) and as our sprint input sees them: 1 W, 2 LShift, 4 A, 8 D, 16 C, 64 S; +32 = the sprint's camera fix off (A/B)"},
     {"dev.crouch", "feel", FEEL(crouchForce), T::U8, 0, 1, true, "player", "test input: 1 = one press of the crouch key (moving = roll, else toggle)"},
+    // Stride2 2026-11-03: omni sprint, free camera, grapple range / chain (feel\sprint.cpp, feel\grapple.cpp)
+    {"feel.sprintOmni", "feel", FEEL(sprintOmni), T::B8, 0, 1, true, "feel", "[Feel] SprintOmni: sprint in any direction (0 = forward only)"},
+    {"feel.cameraFree", "feel", FEEL(cameraFree), T::B8, 0, 1, true, "feel", "[Feel] CameraFree: LP2's dash never turns the camera behind you"},
+    {"feel.grappleRange", "feel", FEEL(grappleRange), T::F32, 0.1, 20000, true, "feel", "[Feel] GrappleRange: <= 10 = times LP2's 1100 cm, > 10 = cm"},
+    {"feel.grappleChain", "feel", FEEL(grappleChain), T::B8, 0, 1, true, "feel", "[Feel] GrappleChain: grapple again after a grapple jump / from a hang jump"},
+    {"feel.grappleRangeCm", "feel", FEEL(grappleRangeCm), T::F32, 0, 0, false, "feel", "grapple range in use, cm (reticle and anchor)"},
+    {"feel.grappleChains", "feel", FEEL(grappleChains), T::U32, 0, 0, false, "player", "grapples fired by GrappleChain so far"},
+    {"feel.camTurnsBlocked", "feel", FEEL(camTurnsBlocked), T::U32, 0, 0, false, "player", "LP2 dash camera turns stopped by CameraFree so far"},
+    {"dev.turnY", "feel", FEEL(devTurnY), T::F32, -2000, 2000, true, "player", "test input: fake mouse pitch, degrees per second (+ = mouse down)"},
     // dev tools (dev.cpp)
     {"dev.fly", nullptr, 0, T::Fn, 0, 1, true, "player", "F5 fly on/off", GetFly, SetFly},
     {"dev.speed", nullptr, 0, T::Fn, 0, 3, true, "player", "F6 speed level 0..3 = x1/x2/x4/x8", GetSpeed, SetSpeed},

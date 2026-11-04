@@ -71,6 +71,13 @@ void LoadSettings() {
         std::string r = Str(L"Rules", L"ActiveReload", L"1");
         s.activeReload = !(_stricmp(r.c_str(), "Off") == 0 || r == "0");
     }
+    {  // Stride2 2026-11-03: omni sprint, free camera, grapple range / chain (sprint.cpp, grapple.cpp)
+        s.sprintOmni = Flag(L"Feel", L"SprintOmni", s.sprintOmni);
+        s.cameraFree = Flag(L"Feel", L"CameraFree", s.cameraFree);
+        s.grappleRange = Num(L"Feel", L"GrappleRange", s.grappleRange);
+        if (!(s.grappleRange > 0.f && s.grappleRange <= 10000.f)) s.grappleRange = 1.75f;
+        s.grappleChain = Flag(L"Feel", L"GrappleChain", s.grappleChain);
+    }
     if (s.sensFoot <= 0.f) s.sensFoot = 0.05f;
     if (s.sensAim <= 0.f) s.sensAim = s.sensFoot;
     if (s.sensVS <= 0.f) s.sensVS = s.sensFoot;
@@ -118,6 +125,7 @@ bool MouseCounts(float* dx, float* dy) {
     *dx = (float)*(int32_t*)(m + 0x2C) / scale;
     *dy = (float)*(int32_t*)(m + 0x30) / scale;
     if (g_set.devMouseDx != 0.f) { *dx += g_set.devMouseDx; g_set.devMouseDx = 0.f; }  // Stride: dev door dev.turn
+    if (g_set.devMouseDy != 0.f) { *dy += g_set.devMouseDy; g_set.devMouseDy = 0.f; }  // Stride2: dev door dev.turnY
     return true;
 }
 
