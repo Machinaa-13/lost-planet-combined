@@ -1,0 +1,748 @@
+"""LP1 real-time cut-scenes (puppet demos, event\\dXXxXX) -> LP2 event schedulers played by LP2's own scheduler
+(Cine, 2026-11-03). Python 3 stdlib only.
+
+  python lp1_demo.py build [d22x01 ...]        convert (default: Mission 0's demos that exist), write lpc\\demo\\...
+  python lp1_demo.py dump <name>               the LP1 timeline: objects, fields, keys
+  python lp1_demo.py list                      LP1 demo archives found (game\\LP1ref, source-files\\LP1)
+
+Why this route (notes\\lp1-missions.md "LP1 cut-scenes (Cine)"): an LP1 demo is an rScheduler timeline (SDL v9) and
+LP2's real-time events are the same thing one version on (SDL v20, event_lp2\\...): sCamera viewport -> camera unit,
+uMotionCamera (LP2: uEventMotionCamera) with an rCameraList (LCM v1, byte-identical layout in both games: copied as
+is) and cut / frame tracks, uActorModel / uPlanetActorModel with mpModel / mpMotionList / mMotion.mMotionNo / mFrame
+(motion root tracks carry WORLD positions), Trans (= LP2 "Draw", LP2's cUnit keeps LP1's names as aliases: Trans,
+mTransMode, mTransView), PartsDisp[group], mpParent / mParentNo / mConstraint for attachments, uImagePlaneFilter for
+the fades. So we convert the timeline offline and LP2's scheduler unit plays it (0x007E4D30, the call LP2's FSM
+"Scheduler Set" makes); the DLL (src\\lp1\\lp1_demo.cpp) starts it, hands the camera over and back, shows the
+subtitles and plays the soundtrack.
+
+Inputs (read only): game\\LP1ref\\nativePC\\ZZPack2\\<name>.arc (Chris's LP1 copy), else source-files\\LP1\\*.arc
+holding event\\<name>\\<name> (s223.arc has d22x01). LP2 template values: game\\LP2\\nativePC (scheduler hash).
+Output (new files only): game\\LP2\\nativePC\\lpc\\demo\\<name>\\
+  <name>.sdl          LP2 SDL v20 timeline          <name>.lcm   LP1 camera list (as is)
+  <name>_<actor>.lmt  LP2 LMT v0x38 (lp1_lmt.py)    <name>.stq + <name>.sngw   soundtrack (LP1 Ogg, unchanged)
+  demo.json           for the DLL: frames, preload list, subtitles (LP1 msg_eng_01), audio requests, cuts
+and lpc\\demo\\model\\<model>.mod + lpc\\demo\\model\\<model>\\*.tex: LP1 models on their OWN LP1 skeleton (LP1 bone
+ids and order kept, so LP1's motions and joint numbers (mParentNo, mConstraint) apply unchanged; Kin's mesh writer).
+
+LP1 SDL v9: 'SDL\\0' u16 9, u16 records, u32 frames, u32 9, u32 string offset, records 0x18 from 0x14.
+LP2 SDL v20: 'SDL\\0' u16 0x14, u16 records, u32 0xE51C20F4 (checked by the loader 0x00556BF0 against a value the
+game holds), u32 frames, u32 0, u32 string offset, records from 0x18. Record: u32 kind (count << 16 | property type
+<< 8 | track type), u32 owner (objects: move line; fields: object / group record), u32 name, u32 class id (fields:
+array index), u32 key offset, u32 value offset. Track types: 1 root, 2 unit, 3 system, 5 group, 6 s32, 7 vec4,
+8 f32, 9 bool, 0xA record index, 0xB resource (value = string offset of u32 class id + path; 0 = none). Keys:
+u32 frame | interpolation << 24. The only change between versions in the records we keep: resource properties are
+type 0x39 in LP1 and 0x80 in LP2; class ids are LP1 (MT19937) vs LP2 (CRC32) hashes of the same names.
+"""
+import collections, json, math, os, struct, sys, time
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import mtlib, lp1_lmt
+
+B = "\\"
+LP1REF = os.path.join(mtlib.ROOT, "game", "LP1ref", "nativePC")
+SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
+GAME = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC")
+OUT = os.path.join(GAME, "lpc", "demo")
+REL = "lpc" + B + "demo" + B
+STOP = os.path.join(mtlib.WORK, "STOP")
+SDL_HASH = 0xE51C20F4
+# Mission 0 in LP1's campaign flow (work\structure\lp1\mission_tables.csv): d22x06 -> d22x00 -> Mission00 (s223,
+# puppet demo 9 = d22x01) -> d22x02 -> d70000 -> InterMission01 -> Mission01
+MISSION0 = ["d22x06", "d22x00", "d22x01", "d22x02", "d70000"]
+FPS = 30.0
+
+# LP1 classes we keep and what LP2 calls them (fields keep their names: LP2's cUnit has LP1's as aliases)
+CLASS_MAP = {"sCamera": "sCamera", "uMotionCamera": "uEventMotionCamera", "uActorModel": "uActorModel",
+             "uPlanetActorModel": "uPlanetActorModel", "uModel": "uActorModel",
+             "uImagePlaneFilter": "uImagePlaneFilter", "uInfiniteLight": "uInfiniteLight",
+             "uHemiSphereLight": "uHemiSphereLight"}
+# LP1 light groups (actor mLightGroup / light mGroup bits: 2 scenery, 4 squad, 8 Akrid, 16 humans, 64 eyes) move up
+# 16 bits so the demo's lights light the demo's actors only (LP2's own groups below 0x10000 stay the stage's)
+LIGHT_SHIFT = 20
+LIGHT_SCALE = 1.0                      # LP1 light colour -> LP2 (tuned in game, see notes)
+LIGHT_ALPHA = 0.0                      # LP2 lights keep w = 0 (d000); LP1 has 1
+# fields dropped per LP1 class (LP2 lacks them or they point at resources we don't convert yet)
+DROP_FIELDS = {"sCamera": {"mMode", "mAttr", "mFogColor"},
+               "uImagePlaneFilter": {"mPriority"},
+               "*": {"mpSetDataList", "mEffectEmitter", "mFreezeSet"}}
+# fields LP2 needs that LP1 doesn't have: (name, kind, value) at frame 0 (LP2 d000's fade: view 256, blend 1, priority
+# 30000 = drawn over everything)
+EXTRA_FIELDS = {"uImagePlaneFilter": [("mDrawView", 0x00010606, struct.pack("<i", 256)),
+                                      ("mPriority", 0x00010606, struct.pack("<i", 30000)),
+                                      ("mBlendType", 0x00010A06, struct.pack("<i", 1))]}
+DROP_GROUPS = {"mEffectEmitter"}
+# LP1 move lines -> LP2 (LP2's events: camera, actors, filters on 8; attached models on 9 so parents update first)
+LINE_MAP = {9: 8, 15: 8, 16: 9, 17: 9, 18: 9, 29: 8, 30: 8, 31: 8}
+
+_ids1 = None
+_core = None
+
+
+def lp1_names():
+    global _ids1
+    if _ids1 is None:
+        import csv
+        _ids1 = {}
+        for r in csv.DictReader(open(os.path.join(HERE, "lp1_type_ids.csv"), encoding="utf-8")):
+            _ids1[int(r["lp1_id"], 16)] = r["cls"]
+    return _ids1
+
+
+# ------------------------------------------------------------------ inputs
+def demo_arcs(name):
+    """Archives that hold event\\<name>\\<name>, best first."""
+    out = []
+    for sub in ("ZZPack2", "ZZPack1"):
+        p = os.path.join(LP1REF, sub, name + ".arc")
+        if os.path.exists(p):
+            out.append(p)
+    if os.path.isdir(SRC1):
+        for f in sorted(os.listdir(SRC1)):
+            if f.endswith(".arc") and f[:-4] in (name, "s223") and os.path.join(SRC1, f) not in out:
+                out.append(os.path.join(SRC1, f))
+    return out
+
+
+class Source:
+    """The LP1 archive a demo lives in (all its resources by name)."""
+    def __init__(self, name):
+        self.name, self.arc, self.path = name, None, None
+        key = ("event" + B + name + B + name).lower()
+        for p in demo_arcs(name):
+            a = mtlib.Arc(p)
+            if any(e.name.lower() == key for e in a.entries):
+                self.arc, self.path = a, p
+                break
+        if self.arc is None:
+            raise FileNotFoundError("no LP1 archive with event\\%s\\%s (looked in game\\LP1ref\\nativePC\\ZZPack1/2 and "
+                                    "source-files\\LP1)" % (name, name))
+        self.by = {}
+        for e in self.arc.entries:
+            self.by.setdefault(e.name.lower(), []).append(e)
+
+    def find_texture(self, base):
+        """A texture by file name anywhere in this archive or LP1's core archives (weapons keep theirs in core)."""
+        t = mtlib.lp1_type_id("rTexture")
+        for e in self.arc.entries:
+            if e.type == t and e.name.split(B)[-1].lower() == base.lower():
+                return e.data
+        global _core
+        if _core is None:
+            _core = []
+            for p in (os.path.join(SRC1, "core.arc"), os.path.join(LP1REF, "ZZPack2", "core.arc")):
+                if os.path.exists(p):
+                    _core.append(mtlib.Arc(p))
+                    break
+        for a in _core:
+            for e in a.entries:
+                if e.type == t and e.name.split(B)[-1].lower() == base.lower():
+                    return e.data
+        return None
+
+    def get(self, path, magic=None, typ=None):
+        for e in self.by.get(path.lower(), []):
+            if (magic is None or e.data[:len(magic)] == magic) and (typ is None or e.type == typ):
+                return e.data
+        return None
+
+
+# ------------------------------------------------------------------ SDL v9 reader
+class Sdl9:
+    def __init__(self, d):
+        if d[:4] != b"SDL\0" or struct.unpack_from("<H", d, 4)[0] != 9:
+            raise ValueError("not an LP1 SDL v9")
+        self.d = d
+        self.n = struct.unpack_from("<H", d, 6)[0]
+        self.frames, self.r10, self.o_str = struct.unpack_from("<III", d, 8)
+        self.frame_flags = self.frames >> 24          # d22x02: 0x01000EC1 = 3777 frames + a flag byte
+        self.frames &= 0xFFFFFF
+        self.recs = [list(struct.unpack_from("<6I", d, 0x14 + 0x18 * i)) for i in range(self.n)]
+        self.strs = d[self.o_str:]
+        self.names1 = lp1_names()
+
+    def s(self, off):
+        return self.strs[off:self.strs.index(b"\0", off)].decode("latin1")
+
+    def name(self, i):
+        return self.s(self.recs[i][2])
+
+    def cls(self, i):
+        return self.names1.get(self.recs[i][3], "%08X" % self.recs[i][3])
+
+    def ttype(self, i):
+        return self.recs[i][0] & 0xFF
+
+    def count(self, i):
+        return self.recs[i][0] >> 16
+
+    def keys(self, i):
+        r = self.recs[i]
+        return [struct.unpack_from("<I", self.d, r[4] + 4 * k)[0] for k in range(self.count(i))] if r[4] else []
+
+    VSIZE = {6: 4, 7: 16, 8: 4, 9: 1, 0xA: 4, 0xB: 4}
+
+    def values_raw(self, i):
+        r = self.recs[i]
+        return self.d[r[5]:r[5] + self.VSIZE.get(self.ttype(i), 4) * self.count(i)] if r[5] else b""
+
+    def values(self, i):
+        t, n, raw = self.ttype(i), self.count(i), self.values_raw(i)
+        if t == 7:
+            return [struct.unpack_from("<4f", raw, 16 * k) for k in range(n)]
+        if t == 8:
+            return [struct.unpack_from("<f", raw, 4 * k)[0] for k in range(n)]
+        if t == 9:
+            return list(raw[:n])
+        if t == 0xB:
+            out = []
+            for k in range(n):
+                o = struct.unpack_from("<I", raw, 4 * k)[0]
+                out.append(None if o == 0 else (self.names1.get(struct.unpack_from("<I", self.strs, o)[0], "?"),
+                                                self.s(o + 4)))
+            return out
+        return [struct.unpack_from("<i", raw, 4 * k)[0] for k in range(n)]
+
+    def children(self, i):
+        return [j for j in range(self.n) if self.recs[j][1] == i and self.ttype(j) not in (1, 2, 3) and j != i]
+
+    def objects(self):
+        return [i for i in range(self.n) if self.ttype(i) in (2, 3)]
+
+    def field(self, obj, name, idx=None):
+        """(values, frames) of a field (searched one group level deep)."""
+        for j in self.children(obj):
+            if self.ttype(j) == 5:
+                for k in self.children(j):
+                    if self.name(k) == name and (idx is None or self.recs[k][3] == idx):
+                        return self.values(k), [x & 0xFFFFFF for x in self.keys(k)]
+            elif self.name(j) == name and (idx is None or self.recs[j][3] == idx):
+                return self.values(j), [x & 0xFFFFFF for x in self.keys(j)]
+        return None, None
+
+
+def dump(name):
+    src = Source(name)
+    s = Sdl9(src.get("event" + B + name + B + name, b"SDL\0"))
+    print("%s (%s): %d records, %d frames" % (name, os.path.basename(src.path), s.n, s.frames))
+    for i in range(s.n):
+        t = s.ttype(i)
+        if t in (2, 3):
+            print("%4d [%s] %s : %s (line %d)" % (i, "obj" if t == 2 else "sys", s.name(i), s.cls(i), s.recs[i][1]))
+        elif t == 5:
+            print("%4d   group %s" % (i, s.name(i)))
+        elif t != 1:
+            ks = s.keys(i)
+            vs = s.values(i)
+            kv = " ".join("%d%s=%s" % (k & 0xFFFFFF, "~" if k >> 24 else "", v) for k, v in zip(ks, vs))
+            print("%4d     .%s%s %s" % (i, s.name(i), "[%d]" % s.recs[i][3] if s.recs[i][3] else "", kv[:200]))
+
+
+# ------------------------------------------------------------------ SDL v20 writer
+class Sdl20Writer:
+    def __init__(self, frames):
+        self.frames = frames
+        self.recs = []          # [kind, owner, nameOff, cls, keys(bytes), vals(bytes)]
+        self.pool = bytearray()
+        self.strs = {}
+        self.res_refs = {}      # string offset -> (cls, path) for the preload list
+
+    def string(self, b):
+        if b not in self.strs:
+            self.strs[b] = len(self.pool)
+            self.pool += b + b"\0"
+        return self.strs[b]
+
+    def add(self, kind, owner, name, cls=0, keys=b"", vals=b""):
+        self.recs.append([kind, owner, self.string(name.encode("latin1")), cls, keys, vals])
+        return len(self.recs) - 1
+
+    def res(self, cls_name, path):
+        o = self.string(struct.pack("<I", mtlib.type_id(cls_name)) + path.encode("latin1"))
+        return o
+
+    def save(self):
+        # the "Root" string must not sit at offset 0 of a resource (0 = no resource): names first, Root first
+        n = len(self.recs)
+        start = 0x18 + 0x18 * n
+        data = bytearray()
+        out_recs = []
+        for kind, owner, nm, cls, keys, vals in self.recs:
+            ko = vo = 0
+            if keys or vals:
+                ko = start + len(data)
+                data += keys
+                data += b"\0" * (-(start + len(data)) % 16)
+                vo = start + len(data)
+                data += vals
+            out_recs.append(struct.pack("<6I", kind, owner, nm, cls, ko, vo))
+        o_str = start + len(data)
+        hdr = b"SDL\0" + struct.pack("<HHIIII", 0x14, n, SDL_HASH, self.frames, 0, o_str)
+        return hdr + b"".join(out_recs) + bytes(data) + bytes(self.pool)
+
+
+# ------------------------------------------------------------------ models on LP1's own skeleton
+LOD_NEAR, LOD_FAR = 200000, 400000   # MOD +0x70 / +0x74 (cm)
+VERTEX_LIMIT = 60000      # LP2 MOD indices are u16 (lp1_char.build_model asserts 0xFFFF per vertex run)
+
+
+def convert_model(src, path, out_dir, rel_dir):
+    """LP1 skinned MOD -> LP2 MOD(s) on the model's own LP1 skeleton + its textures.
+    Returns ([model bytes, ...] (more than one when LP1's model has more vertices than one LP2 model can index:
+    ak10), {texture file: bytes}, report)."""
+    import lp1_char, lp1_tex, stage_mod
+    d = src.get(path, b"MOD\0")
+    if d is None:
+        raise KeyError("model %s not in %s" % (path, os.path.basename(src.path)))
+    skin = lp1_char.Lp1Skin(d)
+    # palettes: LP1 keeps 32 slots per palette and some vertices use slots past the count with tiny weights (hm90
+    # mesh 23: slot 28 of 25, weight 2/255): the unused slots are 0 = the root
+    skin.pals = [list(pl) + [0] * (32 - len(pl)) for pl in skin.pals]
+    # vertex buffer segments: mesh +0x14 = byte offset of the mesh's vertices in the vertex buffer (the face rigs
+    # hm90 / hm94 split theirs; bodies have 0 everywhere); indices and vertexStart count from there. lp1_geo /
+    # lp1_char read every mesh from the buffer start (fine for the bodies they convert).
+    geo = skin.m
+    for mi, me in enumerate(skin.meshes):
+        off = struct.unpack_from("<I", d, geo.o_mesh + 0x34 * mi + 0x14)[0] // 32
+        me["seg"] = off
+        me["vstart"] += off
+    plain_tris = geo.triangles
+
+    def triangles(me):
+        return [tuple(k + me.get("seg", 0) for k in t) for t in plain_tris(me)]
+    geo.triangles = triangles
+    # 8-weight vertices (joints +8..+15, weights +16..+23) sit in meshes of either layout in the cut-scene face rigs
+    # (hm90); per vertex: the 4-weight sum isn't 255 but the 8-weight one is
+    vb = skin.m.o_vb
+    for me in skin.meshes:
+        for k in range(me["vstart"], me["vstart"] + me["vcount"]):
+            o = vb + 32 * k
+            if sum(d[o + 12:o + 16]) != 255 and sum(d[o + 16:o + 24]) == 255:
+                skin.w8[k] = True
+            elif k in skin.w8 and sum(d[o + 12:o + 16]) == 255:
+                del skin.w8[k]
+    # bones in ID order with the gaps filled (identity bones under the root), so a joint's index is its ID: LP1's
+    # timelines name joints by number (mParentNo, mConstraint.mParentJntNo / mJntNo, effect mJointNo) and whether LP2
+    # reads those as IDs or indices, both then agree. (LP1 lists bones in its own order: hmc0's ID 10, the head, is
+    # index 46.) Parents still come first (checked on every Mission 0 demo model).
+    byid = {bid: i for i, bid in enumerate(skin.ids)}
+    ident = [1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0]
+    root = skin.ids[0]
+    top = max(skin.ids)
+    order = list(range(top + 1)) if top < 128 else sorted(skin.ids)
+    if any(skin.par[byid[b]] != 255 and skin.ids[skin.par[byid[b]]] > b for b in skin.ids):
+        order = list(skin.ids)               # an ID order that would put a child first: keep LP1's
+    # LP1 material words +4 low byte = skinning (0x83 = 4 weights, 0x84 = 8, 0x81 / 0x82 = 1 / 2: ak10); we write
+    # 4-weight vertices for all (Kin's lp2_material maps 0x84 only), so every skinned material says 4
+    for m in skin.mats:
+        if (m[1] & 0x3F) in (0x01, 0x02) and (m[1] & 0x80):
+            m[1] = (m[1] & ~0x3F) | 0x03
+    ref = collections.OrderedDict()
+    for bid in order:
+        if bid not in byid:
+            ref[bid] = dict(parent=root, local=list(ident), mirror=None, world=list(skin.wmat[0]))
+            continue
+        i = byid[bid]
+        par = skin.par[i]
+        mir = skin.binfo[i][2]
+        ref[bid] = dict(parent=None if par == 255 else skin.ids[par], local=skin.loc[i],
+                        mirror=None if mir == 255 else skin.ids[mir], world=skin.wmat[i])
+    vcache = {}
+
+    def vert(mi, k):
+        if (mi, k) not in vcache:
+            v = skin.vertex(k, skin.meshes[mi]["pal"])
+            acc = collections.defaultdict(float)
+            for b, w in v["bones"]:
+                acc[skin.ids[b]] += w / 255.0
+            tot = sum(acc.values()) or 1.0
+            v["w"] = sorted(((bid, w / tot) for bid, w in acc.items()), key=lambda x: -x[1])[:4]
+            vcache[(mi, k)] = v
+        return vcache[(mi, k)]
+    drop = lp1_char.overlay_meshes(skin)
+    chunks, cur, cnt = [], [], 0
+    for mi, me in enumerate(skin.meshes):
+        if mi in drop:
+            continue
+        tr = [(mi, t) for t in skin.m.triangles(me)]
+        nv = len({k for _, t in tr for k in t})
+        if cur and cnt + nv > VERTEX_LIMIT:
+            chunks.append(cur)
+            cur, cnt = [], 0
+        cur += tr
+        cnt += nv
+    if cur:
+        chunks.append(cur)
+    mods, texs_used, verts = [], set(), 0
+    for tris in chunks:
+        mod, rep = lp1_char.build_model(skin, ref, tris, vert, rel_dir + B, tangents=True, all_bones=True)
+        mod = bytearray(mod)
+        struct.pack_into("<II", mod, 0x70, LOD_NEAR, LOD_FAR)   # cut-scene shots are wide: ak10 at 40-60 m vanished
+        mod = bytes(mod)
+        probs = lp1_char.check(mod)
+        if probs:
+            print("    CHECK", path, probs[:3])
+        mods.append(mod)
+        texs_used |= set(rep["textures"])
+        verts += rep["vertices"]
+    files = {}
+    model_dir = path.rsplit(B, 1)[0]
+    t_tex1 = mtlib.lp1_type_id("rTexture")
+    for t in sorted(texs_used):
+        base = t.split(B)[-1]
+        tsrc = src.get(model_dir + B + base, typ=t_tex1) or src.find_texture(base)
+        if tsrc is None:
+            print("    texture %s missing (not in %s)" % (base, os.path.basename(src.path)))
+            continue
+        tex, tinfo = lp1_tex.convert(tsrc, base)
+        if "_NM" in base.upper() and (tsrc[0x14:0x18] != b"DXT5" or (tsrc[6] >> 4) != 3):
+            tex = stage_mod.flat_normal_tex()          # Kin: LP1 DXT1 "normal maps" are placeholders
+        elif "_BM" in base.upper() and tinfo.get("lp2_format") == lp1_tex.FMT_DXT1_LINEAR:
+            t2 = bytearray(tex)
+            struct.pack_into("<I", t2, 0x10, lp1_tex.FMT_DXT1_COLOUR)
+            tex = bytes(t2)
+        elif tinfo.get("scale_lost"):
+            tex = lp1_char.bake_colour_scale(tex, tinfo["scale"][:3])
+        files[os.path.join(out_dir, base + ".tex")] = tex
+    return mods, files, dict(bone_ids=list(ref), vertices=verts, parts=len(mods))
+
+
+# ------------------------------------------------------------------ messages (LP1 msg_eng_01 = cut-scene lines)
+def cutscene_line(no):
+    import lp1_mission
+    lst = lp1_mission.msg_file(1)
+    if not 0 <= no < len(lst):
+        return None
+    text = ""
+    for c in lst[no]:
+        if isinstance(c, str):
+            text += c
+        elif c[0] in (3, 5):
+            text += "\n"
+    return text.strip()
+
+
+# ------------------------------------------------------------------ the demo
+def lp2_mod_textures(d):
+    """Texture paths of an LP2 MOD v0xC5 (count +0x1C, table +0x2C, char[64] each)."""
+    if d[:4] != b"MOD\0":
+        return []
+    n, o = struct.unpack_from("<I", d, 0x1C)[0], struct.unpack_from("<I", d, 0x2C)[0]
+    return [d[o + 64 * i:o + 64 * i + 64].split(b"\0")[0].decode("latin1") for i in range(n)]
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)          # new file + rename: game copies hard-link generated files
+
+
+def build(name, models_done):
+    t0 = time.time()
+    src = Source(name)
+    sdl_path = "event" + B + name + B + name
+    s = Sdl9(src.get(sdl_path, b"SDL\0"))
+    out_dir = os.path.join(OUT, name)
+    rel = REL + name + B
+    files, report = {}, dict(name=name, source=os.path.basename(src.path), frames=s.frames, objects=[], dropped=[],
+                             models={}, motions={}, scenery=[])
+    w = Sdl20Writer(s.frames)
+    w.add(1, 0, "Root")
+    newidx = {}
+    preload_tex, preload = [], []
+
+    def map_res(cls, path, obj_cls):
+        """LP1 resource -> (LP2 class, our path) or None (not converted)."""
+        if cls == "rCameraList":
+            data = src.get(path, b"LCM\0")
+            if data is None:
+                return None
+            p = rel + path.split(B)[-1]
+            files[os.path.join(out_dir, path.split(B)[-1] + ".lcm")] = data
+            preload.append(("rCameraList", p))
+            return cls, p
+        if cls == "rMotionList":
+            data = src.get(path, b"LMT\0")
+            if data is None:
+                return None
+            p = rel + path.split(B)[-1]
+            files[os.path.join(out_dir, path.split(B)[-1] + ".lmt")] = lp1_lmt.to_lp2(data)
+            report["motions"][path] = p
+            preload.append(("rMotionList", p))
+            return cls, p
+        if cls == "rModel" and path.lower().startswith("scr" + B):
+            # LP1 scenery a demo shows itself (d22x06: s221 / s222, d70000: s131 / s700): the stage converter's LP2
+            # models (lpc\scr\...), when that stage has been converted; their textures are loose files the model
+            # asks for cache-only, so they go in the preload list too
+            mrel = "lpc" + B + path
+            mp = os.path.join(GAME, mrel + ".mod")
+            if not os.path.exists(mp):
+                return None
+            for t in lp2_mod_textures(open(mp, "rb").read()):
+                if os.path.exists(os.path.join(GAME, t + ".tex")) and ("rTexture", t) not in preload_tex:
+                    preload_tex.append(("rTexture", t))
+            preload.append(("rModel", mrel))
+            report["scenery"].append(mrel)
+            return cls, mrel
+        if cls == "rModel" and path.lower().startswith("model" + B):
+            mname = path.split(B)[-1]
+            mrel = REL + "model" + B + mname
+            if mname not in models_done:
+                try:
+                    mods, texs, mrep = convert_model(src, path, os.path.join(OUT, "model", mname), mrel)
+                except Exception as ex:          # noqa: BLE001 - report and drop the actor
+                    print("    model %s not converted: %r" % (path, ex))
+                    models_done[mname] = None
+                    return None
+                parts = []
+                for k, mod in enumerate(mods):
+                    pp = mrel if k == 0 else "%s_p%d" % (mrel, k + 1)
+                    files[os.path.join(OUT, "model", pp.split(B)[-1] + ".mod")] = mod
+                    parts.append(pp)
+                files.update(texs)
+                models_done[mname] = dict(textures=[mrel + B + os.path.basename(f)[:-4] for f in texs], parts=parts,
+                                          bones=len(mrep["bone_ids"]), vertices=mrep["vertices"])
+            if models_done[mname] is None:
+                return None
+            report["models"][path] = mrel
+            for t in models_done[mname]["textures"]:
+                if ("rTexture", t) not in preload_tex:
+                    preload_tex.append(("rTexture", t))
+            parts = models_done[mname]["parts"]
+            for pp in parts:
+                preload.append(("rModel", pp))
+            return cls, parts[min(cur_part[0], len(parts) - 1)]
+        if cls == "rTexture" and obj_cls == "uImagePlaneFilter":
+            return cls, "white16x16_OM"            # LP2's own white texture (its fades use it)
+        return None
+
+    cur_part = [0]       # which part of a split model the object record being written gets
+
+    def parts_of(i):
+        vals, _ = s.field(i, "mpModel")
+        if vals and vals[0] and vals[0][0] == "rModel":
+            md = models_done.get(vals[0][1].split(B)[-1])
+            if md:
+                return len(md["parts"])
+        return 1
+
+    # pass 1: which objects we keep (and their new indices are assigned in order as we write)
+    keep = []
+    for i in s.objects():
+        c = s.cls(i)
+        if c in CLASS_MAP:
+            keep.append(i)
+        else:
+            report["dropped"].append("%s (%s)" % (s.name(i), c))
+    # an attached model whose parent we drop is dropped too
+    changed = True
+    while changed:
+        changed = False
+        for i in list(keep):
+            vals, _ = s.field(i, "mpParent")
+            if vals and vals[0] and vals[0] not in keep:
+                keep.remove(i)
+                report["dropped"].append("%s (parent dropped)" % s.name(i))
+                changed = True
+    # actors whose model can't be converted are dropped before writing (pointers must stay valid)
+    for i in list(keep):
+        vals, _ = s.field(i, "mpModel")
+        if vals and vals[0] and vals[0][0] == "rModel" and map_res(*vals[0], s.cls(i)) is None:
+            keep.remove(i)
+            report["dropped"].append("%s (model %s not converted)" % (s.name(i), vals[0][1]))
+    # children of dropped parents again
+    changed = True
+    while changed:
+        changed = False
+        for i in list(keep):
+            vals, _ = s.field(i, "mpParent")
+            if vals and vals[0] and vals[0] not in keep:
+                keep.remove(i)
+                report["dropped"].append("%s (parent dropped)" % s.name(i))
+                changed = True
+    # predicted record indices: object record + its kept field / group records, in order
+    pos = 1
+    plan = []
+    for i in keep:
+        c = s.cls(i)
+        drops = DROP_FIELDS.get(c, set()) | DROP_FIELDS["*"]
+        recs = []
+        for j in s.children(i):
+            nm = s.name(j)
+            if s.ttype(j) == 5:
+                if nm in DROP_GROUPS:
+                    continue
+                kids = [k for k in s.children(j) if s.name(k) not in drops]
+                if kids:
+                    recs.append((j, kids))
+            elif nm not in drops:
+                recs.append((j, None))
+        for ex in EXTRA_FIELDS.get(c, []):
+            recs.append((ex, None))
+        newidx[i] = pos
+        copies = parts_of(i)
+        pos += copies * (1 + sum(1 + (len(k) if k else 0) for _, k in recs))
+        plan.append((i, recs, copies))
+
+    def emit_field(j, owner):
+        t = s.ttype(j)
+        kind = s.recs[j][0]
+        keys = s.d[s.recs[j][4]:s.recs[j][4] + 4 * s.count(j)] if s.recs[j][4] else b""
+        vals = s.values_raw(j)
+        if t == 0xA:                                   # record index
+            vv = []
+            for k in range(s.count(j)):
+                v = struct.unpack_from("<i", vals, 4 * k)[0]
+                vv.append(newidx.get(v, 0) if v else 0)
+            vals = struct.pack("<%di" % len(vv), *vv)
+        elif t == 0xB:                                 # resource
+            kind = (kind & 0xFFFF00FF) | 0x8000
+            vv = []
+            for v in s.values(j):
+                if v is None:
+                    vv.append(0)
+                    continue
+                m = map_res(v[0], v[1], s.cls(s.recs[j][1]) if s.ttype(s.recs[j][1]) in (2, 3) else "")
+                vv.append(w.res(*m) if m else 0)
+            vals = struct.pack("<%dI" % len(vv), *vv)
+        nm, oc = s.name(j), s.cls(s.recs[j][1]) if s.ttype(s.recs[j][1]) in (2, 3) else s.cls(s.recs[s.recs[j][1]][1])
+        if t == 6 and nm in ("mLightGroup", "mGroup"):
+            vv = [(v << LIGHT_SHIFT) & 0x7FFFFFFF for v in s.values(j)]
+            vals = struct.pack("<%di" % len(vv), *vv)
+        elif t == 7 and oc == "uInfiniteLight" and nm == "mDir":       # LP1: along the light; LP2: toward it
+            vals = b"".join(struct.pack("<4f", -a, -b, -c, d) for a, b, c, d in s.values(j))
+        elif t == 7 and oc in ("uInfiniteLight", "uHemiSphereLight") and nm in ("mColor", "mRevColor"):
+            vals = b"".join(struct.pack("<4f", a * LIGHT_SCALE, b * LIGHT_SCALE, c * LIGHT_SCALE, LIGHT_ALPHA)
+                            for a, b, c, d in s.values(j))
+        return w.add(kind, owner, nm, s.recs[j][3], keys, vals)
+
+    for i, recs, copies in plan:
+        for cp in range(copies):
+            cur_part[0] = cp
+            c = s.cls(i)
+            lp2c = CLASS_MAP[c]
+            line = s.recs[i][1]
+            kind = s.recs[i][0]
+            idx = w.add(kind, 0 if s.ttype(i) == 3 else LINE_MAP.get(line, 8),
+                        s.name(i) + ("_p%d" % (cp + 1) if cp else ""), mtlib.type_id(lp2c))
+            assert cp or idx == newidx[i], (s.name(i), idx, newidx[i])
+            report["objects"].append("%s (%s -> %s)" % (s.name(i), c, lp2c) + (" part %d" % (cp + 1) if cp else ""))
+            for j, kids in recs:
+                if isinstance(j, tuple):
+                    w.add(j[1], idx, j[0], 0, struct.pack("<I", 0), j[2])
+                elif kids is None:
+                    emit_field(j, idx)
+                else:
+                    g = w.add(s.recs[j][0], idx, s.name(j), s.recs[j][3])
+                    for k in kids:
+                        emit_field(k, g)
+        cur_part[0] = 0
+    sdl = w.save()
+    files[os.path.join(out_dir, name + ".sdl")] = sdl
+    # ---- subtitles: uPublicReq with mReqId 0 (LP1 message request: mParam[0] = msg_eng_01 number, shown while mIsSet)
+    subs = []
+    for i in s.objects():
+        if s.cls(i) != "uPublicReq":
+            continue
+        req, _ = s.field(i, "mReqId")
+        if not req or req[0] != 0:
+            continue
+        isset, fr = s.field(i, "mIsSet")
+        msg, mfr = s.field(i, "mParam[0]")
+        if not isset:
+            continue
+        for k, (v, f) in enumerate(zip(isset, fr)):
+            if not v:
+                continue
+            end = fr[k + 1] if k + 1 < len(fr) else s.frames
+            no = msg[0]
+            for mv, mf in zip(msg or [], mfr or []):
+                if mf <= f:
+                    no = mv
+            subs.append(dict(on=f, off=end, msg=no, text=cutscene_line(no) or ""))
+    subs.sort(key=lambda x: x["on"])
+    # ---- soundtrack: uBgmCtrl's stream request soundN\bgm\<name> -> lpc\demo\<name>\<name>.stq (request 10 = play,
+    # 2 = stop), Ogg copied unchanged (lp1_voice.py does the same for LP1's results theme)
+    audio = None
+    try:
+        audio = build_audio(src, name, out_dir, rel, files)
+    except Exception as ex:                            # noqa: BLE001
+        print("    soundtrack not converted:", ex)
+    # ---- camera cuts (for the 16:9 fallback list and the door)
+    cuts, cfr = None, None
+    for i in s.objects():
+        if s.cls(i) == "uMotionCamera":
+            cuts, cfr = s.field(i, "mCut")
+    seen, plist = set(), []
+    for x in preload_tex + preload:
+        if x not in seen:
+            seen.add(x)
+            plist.append(list(x))
+    js = dict(name=name, frames=s.frames, seconds=round(s.frames / FPS, 2), sdl=rel + name, preload=plist, subtitles=subs, audio=audio,
+              cuts=[dict(frame=f, cut=c) for c, f in zip(cuts or [], cfr or [])], line=8,
+              objects=report["objects"], dropped=report["dropped"], source=report["source"],
+              hide_scenery=bool(report["scenery"]), scenery=report["scenery"])
+    files[os.path.join(out_dir, "demo.json")] = json.dumps(js, indent=1).encode("utf-8")
+    for p, d in files.items():
+        write(p, d)
+    report["files"] = len(files)
+    report["seconds"] = round(time.time() - t0, 1)
+    print("%s: %d frames (%.1f s), %d objects kept, %d dropped, %d subtitles, audio %s, %d files, %.1f s" % (
+        name, s.frames, s.frames / FPS, len(report["objects"]), len(report["dropped"]), len(subs),
+        "yes" if audio else "no", len(files), time.time() - t0))
+    return report
+
+
+def build_audio(src, name, out_dir, rel, files):
+    import lp1_sound as S
+    from lp1_sound_strq import Strq
+    q = None
+    d = src.get("soundN" + B + "bgm" + B + name, b"STRQ")
+    if d is None:
+        return None
+    q = Strq(d)
+    sname, size, samples, ch, ls, le = q.streams[0]
+    ogg = src.get(sname, b"OggS")
+    if ogg is None:
+        return None
+    play_t, stop_t = S.templates()
+    s = Strq()
+    s.version = 22
+    s.streams.append([rel + name, len(ogg), samples, ch, -1, -1])   # no loop: a cut-scene plays once
+    s.sections = [S.stop_section(stop_t, 2, -1), S.play_section(play_t, 10, 0, 50, fade_ms=0)]
+    data = s.save()
+    files[os.path.join(out_dir, name + ".stq")] = data
+    files[os.path.join(out_dir, name + ".sngw")] = ogg
+    return dict(stq=rel + name, play=10, stop=2, seconds=round(samples / 48000.0, 2), lp1_loop=[ls, le],
+                lp1_stream=sname)
+
+
+def main(argv):
+    if not argv or argv[0] == "list":
+        for n in MISSION0:
+            print(n, demo_arcs(n))
+        return 0
+    if argv[0] == "dump":
+        dump(argv[1])
+        return 0
+    if argv[0] == "build":
+        names = argv[1:] or [n for n in MISSION0 if demo_arcs(n)]
+        models = {}
+        reps = {}
+        for n in names:
+            if os.path.exists(STOP):
+                print("STOP file: stopping before", n)
+                break
+            reps[n] = build(n, models)
+        rp = os.path.join(mtlib.WORK, "scratch", "cine", "build_report.json")
+        os.makedirs(os.path.dirname(rp), exist_ok=True)
+        with open(rp, "w") as f:
+            json.dump(dict(demos=reps, models=models), f, indent=1)
+        return 0
+    print(__doc__)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

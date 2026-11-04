@@ -1,0 +1,35 @@
+// LP1 real-time cut-scenes (puppet demos) played by LP2's own scheduler (Cine, 2026-11-03). Code: lp1_demo.cpp.
+// Notes: notes\lp1-missions.md "LP1 cut-scenes (Cine, 2026-11-03)", notes\engine\lp1.md "Cut-scenes".
+// Data: work\lp1-port\lp1_demo.py -> nativePC\lpc\demo\<name>\ (LP2 SDL v20 timeline, LCM, LMTs, soundtrack,
+// demo.json) + lpc\demo\model\ (LP1 models on their own LP1 skeleton).
+// Switch: LPC.ini [LP1Test] Demos=1 (default 1; 0 = skipped as before). Needs [LP1Test] Mission=1.
+// Options: [LP1Test] DemoAspect=0 (full width, default) / 1 (always 16:9 with black side bars),
+//          DemoIntro=1 (Mission 0's opening d22x06 + d22x00 on a fresh s223), DemoHideLines=13,15,23,34,38,39 (sPlanetUnit lines hidden + frozen while a demo plays: your character,
+//          pilots, every other character, part models, weapons), DemoSkip=1 (Esc / Enter / pad B or Start skips).
+#pragma once
+#include <string>
+
+namespace door { struct Json; }
+
+void Lp1DemoInstall();                       // Lp1MissionInstall (mission.cpp, one marked call)
+
+// ---- for teammates (game thread)
+// Start an LP1 demo by name ("d22x01" or LP1's table entry "event\d22x01\d22x01"). Fades to black, then plays it.
+// false = not started (off, unknown demo, files missing, another one playing): the caller goes on at once.
+bool Lp1DemoPlay(const char* name, const char* who);
+bool Lp1DemoPlaying();                       // true from Lp1DemoPlay until the demo's last frame (or a skip): LP1's
+                                             // system flag 0x8000000 that the event op 0x1F (wait demo) waits on
+void Lp1DemoSkip(const char* who);           // end the demo now (as the skip button)
+bool Lp1DemoHas(const char* name);           // the converted demo exists (lpc\demo\<name>\demo.json)
+bool Lp1DemoPlayList(const char* names, const char* who);   // "d22x02;d70000": one after another from black
+bool Lp1DemoMissionEnd(int mission, const char* who);       // the LP1 flow's demos after a mission's last stage
+                                             // (Mission 0: d22x02, d70000); mission.cpp EnterClear calls it
+bool Lp1DemoBusy();                          // a demo plays or is queued, or the fade back in runs (mission.cpp
+                                             // holds the "cleared" status back meanwhile: the Action Report waits)
+
+// ---- overlay (mission.cpp Lp1MissionOverlayWanted / Lp1MissionDraw, Present thread)
+bool Lp1DemoOverlayWanted();
+void Lp1DemoDraw();
+
+// ---- door (mission_door.cpp): mission demo [status] | demo play <name> | demo skip
+door::Json Lp1DemoJson();

@@ -1,0 +1,725 @@
+// LP1 real-time cut-scenes (puppet demos) played by LP2's own scheduler (Cine, 2026-11-03). Header: lp1_demo.h.
+// Notes: notes\lp1-missions.md "LP1 cut-scenes (Cine, 2026-11-03)"; engine: notes\engine\lp1.md "Cut-scenes".
+//
+// How it works:
+//   LP1 demos are rScheduler timelines; work\lp1-port\lp1_demo.py turns them into LP2 SDL v20 timelines (camera unit
+//   + camera list, actors with their converted motions and LP1 models, fades) under lpc\demo\<name>\. LP2's scheduler
+//   unit plays them: 0x007E4D30 (path, move line, loop, pause; RET 0x10) is what LP2's FSM order "Scheduler Set"
+//   calls (area manager 0x008794D0). The timeline's sCamera record points viewport 0 at its uEventMotionCamera, so we
+//   keep the viewport's camera and put it back at the end, before the scheduler unit dies (vtable +0x30 = kill; its
+//   own units die with it, uScheduler::vfunc_12 0x00551660).
+//   Like LP1's cEventExecPuppetDemo (0x009A1910: fade out, stop the world, play, fade in) we fade to black, hide and
+//   freeze the gameplay characters (sPlanetUnit lines, cUnit +4 bits 0x400 move / 0x800 draw), hide the HUD (Flash),
+//   start the soundtrack (LP1's own Ogg through a generated stream request), show LP1's cut-scene subtitles
+//   (msg_eng_01) by the scheduler's frame, and give everything back at the end.
+//   Resources are loaded before the start (getResource flag 1): textures first (LP2 models ask for theirs cache-only),
+//   then models / motions / the camera list; the scheduler's own lookups (flag 1, 0x00556BF0) then hit the cache.
+#include "../lpc.h"
+#include "../door/door_internal.h"
+#include "../dev/shotcam.h"   // g_shotCam.hideHud: skip LP2's Flash draws (HUD) while a demo plays
+#include "mission.h"
+#include "lp1_demo.h"
+#include "lp1_voice.h"         // Chime: Lp1MusicFade (the stage music goes quiet under the demo's soundtrack)
+#include "imgui.h"
+#include "../ui/ui_internal.h"
+#include <atomic>
+#include <cfloat>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <mutex>
+#include <string>
+#include <vector>
+#include <xinput.h>
+
+using door::Json;
+
+namespace {
+
+typedef unsigned char u8;
+
+// ---------------------------------------------------------------- LP2
+BYTE** const kPlanetResource = (BYTE**)0x018D0CCC;   // g_sPlanetResource
+BYTE** const kSound = (BYTE**)0x0185289C;            // sPlanet2Sound*
+BYTE** const kCamera = (BYTE**)0x018D0CDC;           // g_sCamera: mViewport[8] at +0x30 (0x1A0 each), mpCamera +4
+BYTE** const kPlanetUnit = (BYTE**)0x018D0CD0;       // g_sPlanetUnit: line i at +0x20 + 0x18 i (+0xC first unit)
+BYTE* const kDtiTexture = (BYTE*)0x018E16B0;
+BYTE* const kDtiModel = (BYTE*)0x018E16D0;
+BYTE* const kDtiMotionList = (BYTE*)0x018E2F00;
+BYTE* const kDtiCameraList = (BYTE*)0x018E249C;
+BYTE* const kDtiScheduler = (BYTE*)0x018E17B0;
+BYTE* const kDtiStrq = (BYTE*)0x018E19D0;
+using GetResource_t = BYTE*(__fastcall*)(BYTE* self, void* edx, BYTE* dti, const char* path, uint32_t flags);
+using Release_t = void(__fastcall*)(BYTE* res);
+using PlaySched_t = BYTE*(__stdcall*)(const char* path, int line, char loop, char pause);   // RET 0x10
+using Kill_t = void(__fastcall*)(BYTE* unit, void* edx);                                   // vtable +0x30
+using Stream_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, int a, int b);   // RET 0x14
+const GetResource_t GetResource = (GetResource_t)0x0049FE10;
+const Release_t Release = (Release_t)0x0049D2F0;
+const PlaySched_t PlaySched = (PlaySched_t)0x007E4D30;
+const Stream_t StreamRequest = (Stream_t)0x005778F0;
+constexpr int kSchedLine = 5;          // the line LP2's area manager starts its event schedulers on
+constexpr uint32_t kMove = 0x400, kDraw = 0x800;
+
+template <class T> bool Rd(const void* p, T* out) {
+    __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+template <class T> bool Wr(void* p, T v) {
+    __try { *(T*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+double NowS() {
+    static LARGE_INTEGER f;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    LARGE_INTEGER c;
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / (double)f.QuadPart;
+}
+bool NativeFile(const std::string& rel) {
+    std::wstring w(rel.begin(), rel.end());
+    DWORD a = GetFileAttributesW((g_gameDir + L"\\nativePC\\" + w).c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+BYTE* LoadRes(BYTE* dti, const char* path) {
+    __try {
+        BYTE* sr = *kPlanetResource;
+        return sr ? GetResource(sr, nullptr, dti, path, 1) : nullptr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 demo: getResource fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
+}
+void SafeRelease(BYTE* r) { __try { if (r) Release(r); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+BYTE* SafePlay(const char* path) {
+    __try { return PlaySched(path, kSchedLine, 0, 0); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 demo: scheduler start fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
+}
+bool UnitAlive(BYTE* u) {   // cUnit +4 low 3 bits: 1 / 2 = alive (3 / 4 = dying)
+    uint32_t f = 0;
+    if (!u || !Rd(u + 4, &f)) return false;
+    return (f & 7) == 1 || (f & 7) == 2;
+}
+void SafeKill(BYTE* u) {
+    __try {
+        if (!UnitAlive(u)) return;
+        Kill_t k = (*(Kill_t**)u)[0x30 / 4];
+        k(u, nullptr);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 demo: scheduler kill fault %08X", GetExceptionCode()); }
+}
+bool SafeStream(BYTE* res, int req) {
+    __try { BYTE* s = *kSound; if (!s || !res) return false; StreamRequest(s, nullptr, res, req, -1, 0, 0); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+BYTE** ViewportCamera() {
+    BYTE* c = nullptr;
+    if (!Rd(kCamera, &c) || !c) return nullptr;
+    return (BYTE**)(c + 0x30 + 4);
+}
+void CopyStr(char* out, size_t n, const char* s) {
+    __try { strncpy_s(out, n, s, _TRUNCATE); } __except (EXCEPTION_EXECUTE_HANDLER) { out[0] = 0; }
+    for (size_t i = 0; out[i]; i++) if (out[i] < 0x20 || out[i] > 0x7E) { out[0] = 0; break; }   // not a path
+}
+float SchedFrame(BYTE* u) { float f = -1.f; if (u) Rd(u + 0x28, &f); return f; }
+
+bool Focused() {
+    HWND w = GetForegroundWindow();
+    DWORD pid = 0;
+    if (w) GetWindowThreadProcessId(w, &pid);
+    return pid == GetCurrentProcessId();
+}
+using XGet_t = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
+bool PadSkip() {
+    static XGet_t get = nullptr;
+    static bool tried = false;
+    if (!tried) {
+        tried = true;
+        HMODULE x = GetModuleHandleW(L"xinput1_3.dll");
+        if (!x) x = GetModuleHandleW(L"xinput1_4.dll");
+        get = x ? (XGet_t)GetProcAddress(x, "XInputGetState") : nullptr;
+    }
+    if (!get) return false;
+    XINPUT_STATE s = {};
+    if (get(0, &s) != ERROR_SUCCESS) return false;
+    return (s.Gamepad.wButtons & (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_START)) != 0;
+}
+bool SkipPressed() {
+    if (!Focused()) return false;
+    bool k = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) || (GetAsyncKeyState(VK_RETURN) & 0x8000) ||
+             (GetAsyncKeyState(VK_SPACE) & 0x8000);
+    return k || PadSkip();
+}
+
+// ---------------------------------------------------------------- data
+struct Sub { int on = 0, off = 0, msg = 0; std::string text; };
+struct Demo {
+    std::string name, sdl, stq, why;
+    int frames = 0, play = 10, stop = 2;
+    std::vector<std::pair<std::string, std::string>> preload;   // class, path
+    std::vector<Sub> subs;
+    std::vector<int> narrowCuts;                                   // cut numbers shown 16:9 (fallback list)
+    std::vector<std::pair<int, int>> cuts;                         // frame, cut
+    bool hideScenery = false;      // the demo brings its own scenery (d22x06 / d22x00 / d70000): the stage's goes
+};
+
+bool ReadDemo(const std::string& name, Demo* d) {
+    std::wstring wn(name.begin(), name.end());
+    std::wstring path = g_gameDir + L"\\nativePC\\lpc\\demo\\" + wn + L"\\demo.json";
+    FILE* f = _wfopen(path.c_str(), L"rb");
+    if (!f) { d->why = "no lpc\\demo\\" + name + "\\demo.json (run work\\lp1-port\\lp1_demo.py build, relink the copy)"; return false; }
+    std::string text;
+    char buf[65536];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) text.append(buf, n);
+    fclose(f);
+    Json j;
+    if (!Json::parse(text, j)) { d->why = "demo.json: bad JSON"; return false; }
+    d->name = name;
+    d->sdl = j.str("sdl");
+    d->frames = (int)j.num("frames");
+    if (const Json* p = j.get("preload"))
+        for (auto& e : p->a)
+            if (e.type == Json::Arr && e.a.size() >= 2) d->preload.push_back({e.a[0].s, e.a[1].s});
+    if (const Json* s = j.get("subtitles"))
+        for (auto& e : s->a) {
+            Sub x;
+            x.on = (int)e.num("on"); x.off = (int)e.num("off"); x.msg = (int)e.num("msg"); x.text = e.str("text");
+            d->subs.push_back(x);
+        }
+    if (const Json* a = j.get("audio")) {
+        if (a->type == Json::Obj) { d->stq = a->str("stq"); d->play = (int)a->num("play", 10); d->stop = (int)a->num("stop", 2); }
+    }
+    if (const Json* c = j.get("cuts"))
+        for (auto& e : c->a) d->cuts.push_back({(int)e.num("frame"), (int)e.num("cut")});
+    if (const Json* c = j.get("narrow_cuts"))
+        for (auto& e : c->a) d->narrowCuts.push_back((int)e.n);
+    d->hideScenery = j.flag("hide_scenery");
+    if (d->sdl.empty() || d->frames <= 0) { d->why = "demo.json: no timeline"; return false; }
+    if (!NativeFile(d->sdl + ".sdl")) { d->why = d->sdl + ".sdl missing"; return false; }
+    return true;
+}
+
+std::string BaseName(const char* name) {
+    std::string s = name ? name : "";
+    size_t p = s.find_last_of("\\/");
+    if (p != std::string::npos) s = s.substr(p + 1);
+    for (auto& c : s) c = (char)tolower((unsigned char)c);
+    return s;
+}
+
+// ---------------------------------------------------------------- state
+enum class St { Idle, FadeOut, Playing, Ending, FadeIn };
+const char* StName(St s) {
+    switch (s) {
+    case St::Idle: return "idle"; case St::FadeOut: return "fade out"; case St::Playing: return "playing";
+    case St::Ending: return "ending"; case St::FadeIn: return "fade in";
+    }
+    return "?";
+}
+struct Hidden { BYTE* unit; uint32_t bits; };
+
+std::mutex g_m;                  // state shared with the Present thread (draw) and the door
+bool g_on = true, g_skipOn = true;
+int g_aspect = 0;
+std::vector<int> g_hideLines = {13, 15, 23, 34, 38, 39};
+const std::vector<int> kSceneryLines = {35, 44, 48};   // uScr scenery, effects, weather (the stage's own look)
+std::vector<std::string> g_queue;   // demos that follow the playing one (LP1's flow: d22x06 -> d22x00, d22x02 -> d70000)
+bool g_chain = false;               // the next demo starts from black with the world still hidden
+bool g_intro = true;                // [LP1Test] DemoIntro: Mission 0's opening demos on a fresh s223 load
+std::vector<int> g_hiddenLines;
+St g_st = St::Idle;
+Demo g_demo;
+std::string g_who, g_last, g_lastWhy;
+double g_t0 = 0, g_stT = 0;      // start / state change (s)
+float g_frame = 0;
+float g_black = 0;               // our full-screen black (0..1)
+int g_subIdx = -1;
+BYTE* g_sched = nullptr;
+BYTE* g_savedCam = nullptr;
+BYTE* g_strq = nullptr;
+std::vector<BYTE*> g_res;
+std::vector<Hidden> g_hidden;
+uint8_t g_savedHud = 0;
+bool g_skipHeld = false, g_skipped = false;
+int g_played = 0;
+std::vector<std::string> g_log;
+
+void Note(const char* fmt, ...) {
+    char b[512];
+    va_list ap;
+    va_start(ap, fmt);
+    _vsnprintf_s(b, _TRUNCATE, fmt, ap);
+    va_end(ap);
+    Log("lp1 demo: %s", b);   // (not Lp1MissionLog: we may hold g_m here, and the draw thread takes g_m under the
+                              // mission lock)
+    g_log.push_back(b);
+    if (g_log.size() > 40) g_log.erase(g_log.begin());
+}
+
+void SetState(St s) { g_st = s; g_stT = NowS(); }
+
+// hide + freeze the gameplay units (LP1 stops and hides the world under a demo too)
+std::vector<int> HideLines(bool scenery) {
+    std::vector<int> v = g_hideLines;
+    if (scenery) v.insert(v.end(), kSceneryLines.begin(), kSceneryLines.end());
+    return v;
+}
+void HideWorld(bool scenery) {
+    g_hidden.clear();
+    g_hiddenLines = HideLines(scenery);
+    BYTE* pu = nullptr;
+    if (!Rd(kPlanetUnit, &pu) || !pu) return;
+    for (int line : g_hiddenLines) {
+        BYTE* u = nullptr;
+        Rd(pu + 0x20 + 0x18 * line + 0xC, &u);
+        for (int guard = 0; u && guard < 4096; guard++) {
+            uint32_t f = 0;
+            if (!Rd(u + 4, &f)) break;
+            uint32_t bits = f & (kMove | kDraw);
+            if (bits && ((f & 7) == 1 || (f & 7) == 2)) {
+                g_hidden.push_back({u, bits});
+                Wr(u + 4, f & ~(kMove | kDraw));
+            }
+            BYTE* nx = nullptr;
+            if (!Rd(u + 0xC, &nx)) break;
+            u = nx;
+        }
+    }
+}
+void ShowWorld() {
+    // only units still on one of the lines (a unit killed meanwhile may be gone)
+    BYTE* pu = nullptr;
+    int back = 0;
+    if (Rd(kPlanetUnit, &pu) && pu) {
+        for (int line : g_hiddenLines) {
+            BYTE* u = nullptr;
+            Rd(pu + 0x20 + 0x18 * line + 0xC, &u);
+            for (int guard = 0; u && guard < 4096; guard++) {
+                for (auto& h : g_hidden)
+                    if (h.unit == u) {
+                        uint32_t f = 0;
+                        if (Rd(u + 4, &f)) { Wr(u + 4, f | h.bits); back++; }
+                        h.unit = nullptr;
+                        break;
+                    }
+                BYTE* nx = nullptr;
+                if (!Rd(u + 0xC, &nx)) break;
+                u = nx;
+            }
+        }
+    }
+    Note("world back: %d of %zu hidden units restored", back, g_hidden.size());
+    g_hidden.clear();
+}
+
+void ReleaseAll() {
+    for (BYTE* r : g_res) SafeRelease(r);
+    g_res.clear();
+    if (g_strq) { SafeRelease(g_strq); g_strq = nullptr; }
+}
+
+bool StartScheduler(std::string* why) {
+    // preload (textures before the models that ask for them cache-only)
+    int ok = 0, miss = 0;
+    double t0 = NowS();
+    for (auto& p : g_demo.preload) {
+        const std::string& cls = p.first;
+        std::string ext = cls == "rTexture" ? ".tex" : cls == "rModel" ? ".mod" : cls == "rMotionList" ? ".lmt" : cls == "rCameraList" ? ".lcm" : "";
+        BYTE* dti = cls == "rTexture" ? kDtiTexture : cls == "rModel" ? kDtiModel : cls == "rMotionList" ? kDtiMotionList : cls == "rCameraList" ? kDtiCameraList : nullptr;
+        if (!dti || ext.empty()) continue;
+        if (!NativeFile(p.second + ext)) { miss++; Note("missing %s%s (skipped)", p.second.c_str(), ext.c_str()); continue; }
+        BYTE* r = LoadRes(dti, p.second.c_str());
+        if (r) { g_res.push_back(r); ok++; } else { miss++; Note("load FAILED: %s %s", cls.c_str(), p.second.c_str()); }
+    }
+    Note("%s: %d resources loaded, %d missing, %.2f s", g_demo.name.c_str(), ok, miss, NowS() - t0);
+    BYTE** vc = ViewportCamera();
+    g_savedCam = nullptr;
+    if (vc) Rd(vc, &g_savedCam);
+    {   // the timeline itself first: a load failure is told apart from a scheduler failure
+        BYTE* r = LoadRes(kDtiScheduler, g_demo.sdl.c_str());
+        BYTE* data = nullptr;
+        if (r) Rd(r + 0x60, &data);
+        Note("timeline %s: resource %p, data %p", g_demo.sdl.c_str(), r, data);
+        if (r) g_res.push_back(r);
+    }
+    g_sched = SafePlay(g_demo.sdl.c_str());
+    if (!g_sched) { *why = "LP2 didn't start the scheduler (" + g_demo.sdl + ")"; return false; }
+    if (!g_demo.stq.empty() && NativeFile(g_demo.stq + ".stq")) {
+        g_strq = LoadRes(kDtiStrq, g_demo.stq.c_str());
+        bool s = g_strq && SafeStream(g_strq, g_demo.play);
+        Note("soundtrack %s request %d: %s", g_demo.stq.c_str(), g_demo.play, s ? "playing" : "FAILED");
+    }
+    Note("%s: scheduler unit %p on line %d, %d frames; viewport camera was %p", g_demo.name.c_str(), g_sched, kSchedLine,
+         g_demo.frames, g_savedCam);
+    return true;
+}
+
+void EndScheduler(const char* why) {
+    BYTE** vc = ViewportCamera();
+    BYTE* now = nullptr;
+    if (vc) Rd(vc, &now);
+    if (vc && g_savedCam) Wr(vc, g_savedCam);      // camera back before the event camera dies with the scheduler
+    if (g_strq && g_skipped) SafeStream(g_strq, g_demo.stop);
+    SafeKill(g_sched);
+    Note("%s %s at frame %.0f / %d (%.1f s); camera %p -> %p", g_demo.name.c_str(), why, g_frame, g_demo.frames,
+         NowS() - g_t0, now, g_savedCam);
+    g_sched = nullptr;
+}
+
+// ---------------------------------------------------------------- the frame (game thread, mission frame)
+void Step(float dt) {
+    std::lock_guard<std::mutex> l(g_m);
+    double t = NowS() - g_stT;
+    switch (g_st) {
+    case St::Idle:
+        return;
+    case St::FadeOut:
+        g_black = (float)std::fmin(1.0, t / 0.35);
+        if (t >= 0.4) {
+            std::string why;
+            if (!g_chain) {
+                g_savedHud = g_shotCam.hideHud;
+                g_shotCam.hideHud = 1;
+                HideWorld(g_demo.hideScenery);
+                Lp1MusicFade(0.3f);
+            } else if (g_demo.hideScenery && g_hiddenLines.size() == g_hideLines.size()) {
+                ShowWorld();                       // the chained demo needs the scenery lines hidden as well
+                HideWorld(true);
+            }
+            g_chain = false;
+            if (!StartScheduler(&why)) {
+                Note("%s not played: %s", g_demo.name.c_str(), why.c_str());
+                g_lastWhy = why;
+                ShowWorld();
+                g_shotCam.hideHud = g_savedHud;
+                ReleaseAll();
+                SetState(St::FadeIn);
+                return;
+            }
+            g_t0 = NowS();
+            g_played++;
+            Note("%s playing (%zu hidden units)", g_demo.name.c_str(), g_hidden.size());
+            SetState(St::Playing);
+        }
+        return;
+    case St::Playing: {
+        // the timeline starts black (its own fade filter): ours goes away under it
+        g_black = (float)std::fmax(0.0, 1.0 - t / 0.25);
+        if (!UnitAlive(g_sched)) { Note("scheduler unit gone"); g_frame = (float)g_demo.frames; EndScheduler("gone"); SetState(St::Ending); return; }
+        g_frame = SchedFrame(g_sched);
+        bool skip = g_skipOn && SkipPressed();
+        if (skip && !g_skipHeld && t > 0.5) { g_skipped = true; EndScheduler("skipped"); SetState(St::Ending); g_skipHeld = skip; return; }
+        g_skipHeld = skip;
+        if (g_frame >= (float)g_demo.frames - 1.f) { EndScheduler("ended"); SetState(St::Ending); return; }
+        g_subIdx = -1;
+        for (size_t i = 0; i < g_demo.subs.size(); i++)
+            if (g_frame >= g_demo.subs[i].on && g_frame < g_demo.subs[i].off) g_subIdx = (int)i;
+        return;
+    }
+    case St::Ending:
+        // black while the event script does what follows the demo (kills, teleport), then give the world back
+        g_black = 1.f;
+        g_subIdx = -1;
+        if (t >= 0.15) {
+            ReleaseAll();
+            while (!g_queue.empty()) {             // LP1's flow goes on to the next demo from black
+                std::string n = g_queue.front();
+                g_queue.erase(g_queue.begin());
+                Demo nd;
+                if (!ReadDemo(n, &nd)) { Note("queued %s not played: %s", n.c_str(), nd.why.c_str()); continue; }
+                g_demo = nd;
+                g_frame = 0;
+                g_subIdx = -1;
+                g_skipped = false;
+                g_chain = true;
+                Note("next in the flow: %s", n.c_str());
+                SetState(St::FadeOut);
+                return;
+            }
+            ShowWorld();
+            g_shotCam.hideHud = g_savedHud;
+            SetState(St::FadeIn);
+        }
+        return;
+    case St::FadeIn:
+        g_black = (float)std::fmax(0.0, 1.0 - t / 0.5);
+        if (t >= 0.5) { g_black = 0; SetState(St::Idle); }
+        return;
+    }
+}
+
+void OnFrame(const char*, double, float dt) { Step(dt); }
+bool PlayLocked(const std::string& n, const char* who);
+void OnLoad(const char* stage) {
+    // Mission 0's opening (LP1 flow: d22x06 -> d22x00 -> Mission00): on a fresh s223 (none of its mission flags set,
+    // i.e. not a checkpoint restart)
+    if (!g_on || !g_intro || !stage || _stricmp(stage, "s223")) return;
+    if (Lp1MissionWord(13) || Lp1MissionWord(14)) return;
+    std::lock_guard<std::mutex> l(g_m);
+    if (g_st != St::Idle) return;
+    std::vector<std::string> list;
+    for (const char* n : {"d22x06", "d22x00"})
+        if (NativeFile(std::string("lpc\\demo\\") + n + "\\demo.json")) list.push_back(n);
+    if (list.empty()) return;
+    g_queue.assign(list.begin() + 1, list.end());
+    if (!PlayLocked(list[0], "s223 fresh start (LP1 flow before Mission00)")) g_queue.clear();
+}
+void OnUnload(const char* stage) {
+    std::lock_guard<std::mutex> l(g_m);
+    if (g_st == St::Idle) return;
+    Note("stage %s unloads during %s: demo stopped", stage ? stage : "?", g_demo.name.c_str());
+    if (g_sched) EndScheduler("stopped (unload)");
+    g_queue.clear();
+    g_chain = false;
+    g_hidden.clear();                     // the units go with the stage
+    g_shotCam.hideHud = g_savedHud;
+    ReleaseAll();
+    g_black = 0;
+    SetState(St::Idle);
+}
+
+const Lp1StageHook kHook = {"LP1 cut-scenes (Cine)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
+
+int IniInt(const wchar_t* sec, const wchar_t* key, int def) {
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    return (int)GetPrivateProfileIntW(sec, key, def, ini.c_str());
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- API
+void Lp1DemoInstall() {
+    g_on = IniInt(L"LP1Test", L"Demos", 1) != 0;
+    g_aspect = IniInt(L"LP1Test", L"DemoAspect", 0);
+    g_skipOn = IniInt(L"LP1Test", L"DemoSkip", 1) != 0;
+    g_intro = IniInt(L"LP1Test", L"DemoIntro", 1) != 0;
+    wchar_t buf[256];
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    GetPrivateProfileStringW(L"LP1Test", L"DemoHideLines", L"", buf, 256, ini.c_str());
+    if (buf[0]) {
+        g_hideLines.clear();
+        for (wchar_t* p = buf; *p;) {
+            int v = (int)wcstol(p, &p, 10);
+            if (v > 0 && v < 64) g_hideLines.push_back(v);
+            while (*p && (*p < L'0' || *p > L'9')) p++;
+        }
+    }
+    Lp1MissionAddHook(&kHook);
+    Log("lp1 demo: installed (Demos=%d, DemoAspect=%d, DemoSkip=%d, %zu hide lines)", g_on, g_aspect, g_skipOn, g_hideLines.size());
+}
+
+bool Lp1DemoHas(const char* name) {
+    std::string n = BaseName(name);
+    return !n.empty() && NativeFile("lpc\\demo\\" + n + "\\demo.json");
+}
+
+bool Lp1DemoPlay(const char* name, const char* who) {
+    std::lock_guard<std::mutex> l(g_m);
+    return PlayLocked(BaseName(name), who);
+}
+
+namespace {
+bool PlayLocked(const std::string& n, const char* who) {
+    g_last = n;
+    if (!g_on) { g_lastWhy = "[LP1Test] Demos=0"; Note("%s: %s not played ([LP1Test] Demos=0)", who, n.c_str()); return false; }
+    if (g_st != St::Idle && g_st != St::FadeIn) { g_lastWhy = "another demo plays"; Note("%s: %s not played (%s plays)", who, n.c_str(), g_demo.name.c_str()); return false; }
+    Demo d;
+    if (!ReadDemo(n, &d)) { g_lastWhy = d.why; Note("%s: %s not played: %s", who, n.c_str(), d.why.c_str()); return false; }
+    g_demo = d;
+    g_who = who ? who : "";
+    g_frame = 0;
+    g_subIdx = -1;
+    g_skipped = false;
+    g_skipHeld = SkipPressed();     // a key still held from before doesn't skip at once
+    g_lastWhy.clear();
+    Note("%s: %s requested (%d frames, %.1f s, %zu resources, %zu subtitles)", g_who.c_str(), n.c_str(), d.frames,
+         d.frames / 30.0, d.preload.size(), d.subs.size());
+    g_chain = false;
+    SetState(St::FadeOut);
+    return true;
+}
+}  // namespace
+
+bool Lp1DemoPlayList(const char* names, const char* who) {
+    std::vector<std::string> list;
+    std::string s = names ? names : "";
+    for (size_t a = 0, b; a <= s.size(); a = b + 1) {
+        b = s.find(';', a);
+        if (b == std::string::npos) b = s.size();
+        if (b > a) list.push_back(BaseName(s.substr(a, b - a).c_str()));
+    }
+    std::lock_guard<std::mutex> l(g_m);
+    std::vector<std::string> have;
+    for (auto& n : list) if (NativeFile("lpc\\demo\\" + n + "\\demo.json")) have.push_back(n);
+    if (have.empty()) { Note("%s: none of %s converted", who ? who : "?", s.c_str()); return false; }
+    if (!PlayLocked(have[0], who)) return false;
+    g_queue.assign(have.begin() + 1, have.end());
+    return true;
+}
+
+bool Lp1DemoMissionEnd(int mission, const char* who) {
+    // LP1's flow after a mission's last stage: Mission00 -> d22x02 -> d70000 -> InterMission01 -> Mission01
+    if (mission == 0) return Lp1DemoPlayList("d22x02;d70000", who);
+    return false;
+}
+
+bool Lp1DemoBusy() {
+    std::lock_guard<std::mutex> l(g_m);
+    return g_st != St::Idle || !g_queue.empty();
+}
+
+bool Lp1DemoPlaying() {
+    std::lock_guard<std::mutex> l(g_m);
+    return g_st == St::FadeOut || g_st == St::Playing;
+}
+
+void Lp1DemoSkip(const char* who) {
+    std::lock_guard<std::mutex> l(g_m);
+    if (g_st != St::Playing) return;
+    g_skipped = true;
+    Note("skip (%s)", who ? who : "?");
+    EndScheduler("skipped");
+    SetState(St::Ending);
+}
+
+bool Lp1DemoOverlayWanted() {
+    std::lock_guard<std::mutex> l(g_m);
+    return g_st != St::Idle;
+}
+
+void Lp1DemoDraw() {
+    float black, frame;
+    std::string text;
+    bool narrow = false;
+    {
+        std::lock_guard<std::mutex> l(g_m);
+        if (g_st == St::Idle) return;
+        black = g_black;
+        frame = g_frame;
+        if (g_subIdx >= 0 && g_subIdx < (int)g_demo.subs.size()) text = g_demo.subs[g_subIdx].text;
+        if (g_st == St::Playing) {
+            int cut = -1;
+            for (auto& c : g_demo.cuts) if (frame >= c.first) cut = c.second;
+            narrow = g_aspect == 1;
+            for (int nc : g_demo.narrowCuts) if (nc == cut) narrow = true;
+        }
+    }
+    ImGuiIO& io = ImGui::GetIO();
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    float W = io.DisplaySize.x, H = io.DisplaySize.y;
+    // 16:9 fallback: black side bars when the screen is wider than 16:9 (DemoAspect=1 or a cut in demo.json
+    // "narrow_cuts" that shows LP1's set edges at 32:9)
+    if (narrow && W > H * 16.f / 9.f + 1.f) {
+        float w169 = H * 16.f / 9.f, bar = (W - w169) * 0.5f;
+        dl->AddRectFilled(ImVec2(0, 0), ImVec2(bar, H), IM_COL32(0, 0, 0, 255));
+        dl->AddRectFilled(ImVec2(W - bar, 0), ImVec2(W, H), IM_COL32(0, 0, 0, 255));
+    }
+    if (!text.empty()) {
+        // LP1's cut-scene lines: one or two centred lines low on the 16:9 area, ice-white with a shadow
+        float scale = H / 1080.f;
+        ImFont* body = ui::GetFont(ui::Font::Body);
+        if (!body) body = ImGui::GetFont();
+        float fs = body == ImGui::GetFont() ? 30.f * scale : ui::FontSize(ui::Font::Body) * 1.1f;
+        ImVec2 ts = body->CalcTextSizeA(fs, FLT_MAX, H * 1.2f, text.c_str());
+        ImVec2 p(floorf(W * 0.5f - ts.x * 0.5f), floorf(H * 0.86f - ts.y * 0.5f));
+        dl->AddText(body, fs, ImVec2(p.x + 2 * scale, p.y + 2 * scale), IM_COL32(0, 0, 0, 200), text.c_str());
+        dl->AddText(body, fs, p, IM_COL32(232, 242, 250, 255), text.c_str());
+    }
+    if (black > 0.001f) dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(0, 0, 0, (int)(black * 255.f + 0.5f)));
+}
+
+Json Lp1DemoJson() {
+    std::lock_guard<std::mutex> l(g_m);
+    Json j = Json::Object();
+    j["ok"] = true;
+    j["demos_on"] = g_on;
+    j["state"] = StName(g_st);
+    j["demo"] = g_demo.name;
+    j["who"] = g_who;
+    j["frame"] = (double)g_frame;
+    j["frames"] = g_demo.frames;
+    j["seconds"] = g_st == St::Playing ? NowS() - g_t0 : 0.0;
+    j["subtitle"] = g_subIdx >= 0 && g_subIdx < (int)g_demo.subs.size() ? g_demo.subs[g_subIdx].text : std::string();
+    char b[32];
+    _snprintf_s(b, _TRUNCATE, "%p", g_sched); j["scheduler"] = b;
+    BYTE** vc = ViewportCamera();
+    BYTE* cam = nullptr;
+    if (vc) Rd(vc, &cam);
+    _snprintf_s(b, _TRUNCATE, "%p", cam); j["viewport_camera"] = b;
+    _snprintf_s(b, _TRUNCATE, "%p", g_savedCam); j["saved_camera"] = b;
+    // the scheduler's units (debug): slot table +0x38 (0x34 each: +0 record, +4 kind byte, +8 unit), count +0x24
+    Json us = Json::Array();
+    if (g_sched && UnitAlive(g_sched)) {
+        uint32_t n = 0;
+        BYTE* tab = nullptr;
+        Rd(g_sched + 0x24, &n);
+        Rd(g_sched + 0x38, &tab);
+        for (uint32_t i = 0; tab && i < n && i < 256; i++) {
+            BYTE* rec = nullptr; u8 kind = 0; BYTE* u = nullptr;
+            Rd(tab + 0x34 * i, &rec); Rd(tab + 0x34 * i + 4, &kind); Rd(tab + 0x34 * i + 8, &u);
+            if (!rec || kind != 2 || !u) continue;
+            Json e = Json::Object();
+            _snprintf_s(b, _TRUNCATE, "%p", u); e["unit"] = b;
+            uint32_t f = 0; Rd(u + 4, &f);
+            _snprintf_s(b, _TRUNCATE, "0x%08X", f); e["flags"] = b;
+            BYTE* mdl = nullptr; Rd(u + 0xE0, &mdl);
+            const char* mp = mdl ? (const char*)(mdl + 4) : nullptr;   // cResource path: inline at +4
+            char path[96] = "";
+            if (mp) CopyStr(path, sizeof(path), mp);
+            e["model"] = path;
+            uint32_t nj = 0; BYTE* jt = nullptr; Rd(u + 0x250, &nj); Rd(u + 0x254, &jt);
+            e["joints"] = (int)nj;
+            float p[3] = {0, 0, 0};
+            if (jt) { Rd(jt + 0x80, &p[0]); Rd(jt + 0x84, &p[1]); Rd(jt + 0x88, &p[2]); }
+            Json jp = Json::Array(); for (float v : p) jp.push(Json((double)v));
+            e["joint0"] = jp;
+            us.push(e);
+        }
+    }
+    j["units"] = us;
+    j["hidden_units"] = (int)g_hidden.size();
+    j["resources"] = (int)g_res.size();
+    j["played"] = g_played;
+    Json q = Json::Array();
+    for (auto& s : g_queue) q.push(Json(s));
+    j["queue"] = q;
+    j["last"] = g_last;
+    j["last_why"] = g_lastWhy;
+    Json lg = Json::Array();
+    for (auto& s : g_log) lg.push(Json(s));
+    j["log"] = lg;
+    return j;
+}
+
+namespace door {
+// mission demo [status] | demo play <name> | demo skip  (mission_door.cpp; area lp1:demo)
+Json DemoCommand(const std::vector<std::string>& args, const std::string& agent) {
+    auto arg = [&](size_t i) { return i < args.size() ? args[i] : std::string(); };
+    std::string sub = Lower(arg(1));
+    if (sub.empty() || sub == "status") return Lp1DemoJson();
+    Job j;
+    j.agent = agent;
+    j.area = "lp1:demo";
+    j.kind = "mission";
+    for (size_t i = 0; i < args.size(); i++) { if (i) j.target += " "; j.target += args[i]; }
+    if (sub == "play") {
+        std::string n = arg(2);
+        for (size_t i = 3; i < args.size(); i++) n += ";" + args[i];
+        std::string who = "door " + agent;
+        j.apply = [n, who](Applied& a, std::string* why) -> Step {
+            if (!Lp1DemoPlayList(n.c_str(), who.c_str())) {
+                std::lock_guard<std::mutex> l(g_m);
+                *why = g_lastWhy.empty() ? "not started" : g_lastWhy;
+                return Step::Failed;
+            }
+            a.oldv = "-"; a.newv = "playing " + n;
+            a.watchSeconds = 0;
+            return Step::Done;
+        };
+    } else if (sub == "skip") {
+        std::string who = "door " + agent;
+        j.apply = [who](Applied& a, std::string*) -> Step { Lp1DemoSkip(who.c_str()); a.oldv = "-"; a.newv = "skipped"; a.watchSeconds = 0; return Step::Done; };
+    } else {
+        Json e = Json::Object();
+        e["ok"] = false;
+        e["error"] = "mission demo [status] | demo play <name> | demo skip";
+        return e;
+    }
+    return Submit(j);
+}
+}  // namespace door

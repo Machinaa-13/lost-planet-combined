@@ -19,6 +19,8 @@
 #include "lp1_events.h"
 #include "lp1_squad.h"
 #include "lp1_voice.h"   // Chime 2026-11-02: event ops 0x1B quake / 0x1C sound -> Lp1AudioCue / Lp1MusicFade
+#include "lp1_s223_extra.h"   // Script3 2026-11-03: rumble / shake / camera reset ops, NPC conditions
+#include "lp1_demo.h"         // Cine 2026-11-03: puppet demo op 2 plays the LP1 cut-scene, op 0x1F waits for it
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -78,7 +80,7 @@ struct Data {
 const char* kRtName[] = {"end", "waitFrames", "puppetDemo", "bindRecord", "bindHm", "bindVs", "bindAk", "bindWp", "bindOm",
     "bindPlayerVs", "flagOp", "jump", "call", "ret", "nop", "startCtx", "stopCtx", "pauseCtx", "resumeCtx", "setThink",
     "flagTest", "branch", "vibration", "shakeAt", "effect", "teleportPlayer", "playerVsOp", "quake", "sound",
-    "killGroup", "playerOutOfVs", "waitDemo", "testPlayerVs", "waitTime"};
+    "killGroup", "cameraReset", "waitDemo", "testPlayerVs", "waitTime"};   // Script3 2026-11-03: 0x1E = camera reset
 const char* RtName(int op) { return op >= 0 && op <= 0x21 ? kRtName[op] : "?"; }
 
 bool LoadData(std::string* why) {
@@ -237,7 +239,8 @@ bool RunCtx(Ctrl& c, int ci) {
         case 1: x.counter = (int)a[0]; x.state = 0x80; x.pc = in.next; return true;
         case 2: {
             std::string nm = a[0] < g_d.demos.size() ? g_d.demos[a[0]] : "?";
-            Note("%s: puppet demo %u (%s) skipped (LP1 cut-scenes are not in our build)", who, a[0], nm.c_str());
+            if (Lp1DemoPlay(nm.c_str(), who)) Note("%s: puppet demo %u (%s) playing", who, a[0], nm.c_str());   // Cine 2026-11-03
+            else Note("%s: puppet demo %u (%s) skipped (not converted / Demos=0)", who, a[0], nm.c_str());
             x.pc = in.next; break;
         }
         case 3: Note("%s: bind slot %u to ObjSet record kind %u id %u, think script %s (logged)", who, a[0], a[1], a[2], HexS(a[3]).c_str()); x.pc = in.next; break;
@@ -270,8 +273,17 @@ bool RunCtx(Ctrl& c, int ci) {
                 if (a[1] == 1) { x.pc = x.pc + (int)a[2] * 4; break; }
             }
             x.pc = in.next; break;
-        case 0x16: Note("%s: pad vibration %u/%u/%u (logged)", who, a[1], a[2], a[3]); x.pc = in.next; break;
-        case 0x17: Note("%s: camera shake at %d %d %d (logged)", who, (int)a[0], (int)a[1], (int)a[2]); x.pc = in.next; break;
+        case 0x16: {   // Script3 2026-11-03: LP1 sVibMgr pad request 0x00699BA0 -> LP2 sVibMgr 0x00875070
+            bool ok = Lp1ExtraVibration(a[0], a[1], a[2], a[3], a[4]);
+            Note("%s: pad vibration level %u, %u -> %u over %u frames, prio %u: %s", who, a[0], a[1], a[2], a[3], a[4], ok ? "LP2 sVibMgr pad request" : "not sent ([LP1Test] EventRumble / no sVibMgr)");
+            x.pc = in.next; break;
+        }
+        case 0x17: {   // Script3 2026-11-03: LP1 quake request 0x00699EA0 (amp vec, frames, arg5 * 0.01, prio) -> LP2 0x008756B0
+            float amp[3] = {(float)a[0], (float)a[1], (float)a[2]};
+            bool ok = Lp1ExtraShake(amp, a[3], (float)a[4] * 0.01f, a[5]);
+            Note("%s: camera shake %u %u %u, %u frames, decay %.2f, prio %u: %s", who, a[0], a[1], a[2], a[3], a[4] * 0.01f, a[5], ok ? "LP2 sVibMgr camera request" : "not sent ([LP1Test] EventShake / no sVibMgr)");
+            x.pc = in.next; break;
+        }
         case 0x18: Note("%s: effect %u (logged)", who, a[0]); x.pc = in.next; break;
         case 0x19: {
             float p[3] = {(float)(int)a[0], (float)(int)a[1], (float)(int)a[2]};
@@ -283,7 +295,12 @@ bool RunCtx(Ctrl& c, int ci) {
         case 0x1B: Note("%s: quake effect (logged)", who); Lp1AudioCue("quake"); x.pc = in.next; break;   // Chime 2026-11-02: EF_QUAKE SE (lp1_voice.cpp)
         case 0x1C: Note("%s: sound %u/%u (logged)", who, a[0], a[1]); Lp1MusicFade(a[1] / 30.f); x.pc = in.next; break;   // Chime 2026-11-02: LP1 BGM fade (slot, frames)
         case 0x1D: Note("%s: kill group %u", who, a[0]); Lp1MissionDelete((int)a[0], 1, who); x.pc = in.next; break;
-        case 0x1E: x.pc = in.next; if (PlayerInVs()) Note("%s: get out of the VS (not done: no API)", who); break;
+        case 0x1E: {   // Script3 2026-11-03: LP1 0x006A88E0 -> 0x006BBD20 = camera behind the player (not "out of the VS")
+            x.pc = in.next;
+            bool ok = Lp1ExtraCameraBehind();
+            Note("%s: camera reset behind you: %s", who, ok ? "LP2 uCtrlCamera 0x008F6390" : "not done (no gameplay camera / [LP1Test] EventCamReset)");
+            break;
+        }
         case 0x1F: x.state = 0x40; x.pc = in.next; return true;   // wait for the demo: none plays here
         case 0x20: x.cond = PlayerInVs(); x.pc = in.next; break;
         case 0x21: x.timer = (float)(int)a[0]; x.state = 0x20; x.pc = in.next; return true;
@@ -302,7 +319,7 @@ void UpdateCtrls(float dt30) {
             if (x.state & 2) continue;
             if ((x.state & 0x80) && x.counter > 0) { if (--x.counter < 1) x.state = 1; }
             if ((x.state & 0x20) && x.timer > 0.f) { x.timer -= dt30; if (x.timer <= 0.f) x.state = 1; }
-            if (x.state & 0x40) x.state = 1;   // system flag 0x8000000 (demo playing) is never set in our build
+            if ((x.state & 0x40) && !Lp1DemoPlaying()) x.state = 1;   // system flag 0x8000000 (demo playing); Cine 2026-11-03: waits for lp1_demo
             if ((x.state & 1) && !RunCtx(c, i)) c.dead = true;
         }
     }
@@ -342,6 +359,9 @@ struct Npc {
     int handle = -1;
     std::string where = "asleep";
     int ops = 0;
+    float look[3] = {};          // Script3 2026-11-03: LP1 unit +0xD20 (look target, NPC cmd 2 / 0x82 / 0x83)
+    float ledgeFrom[3] = {};     // Script3 2026-11-03: where the walk to the ledge (condition 3) started
+    bool ledgeWalk = false;      // Script3 2026-11-03: a condition-3 walk to the move target is under way / done
 };
 std::vector<Npc> g_npcs;
 std::string g_npcStage;
@@ -365,6 +385,9 @@ bool NpcPos(Npc& n, float p[3]) {
 void NpcName(const Npc& n, char* b, size_t sz) {
     _snprintf_s(b, sz, _TRUNCATE, "npc %s r%d g%d m%d", n.leader ? "leader" : "hm41", n.def.record, n.def.group, n.def.member);
 }
+
+void NpcMoveTo(Npc& n, bool run);   // Script3 2026-11-03: used by condition 3 below
+bool g_npcLedge = true;             // Script3 2026-11-03: [LP1Test] NpcLedge (condition 3 walks to the ledge, ACT 0x45xx drops)
 
 bool NpcCond(Npc& n, unsigned c, unsigned b, unsigned v) {
     if (c >= 0x70000000) {
@@ -393,7 +416,33 @@ bool NpcCond(Npc& n, unsigned c, unsigned b, unsigned v) {
     case 4: return Lp1MissionTest(13, (int)b & 31);                               // mission [5]
     case 5: return Lp1MissionTest(14, (int)b & 31);                               // mission [6]
     case 7: return Lp1MissionTest(0x23, (int)b & 31);                             // data box word
-    default: return false;   // line of sight, enemy tests, area boxes, cThink 0x6000xxxx: not ported (false)
+    case 3:   // Script3 2026-11-03: LP1 "floor 50 cm ahead" (0x006E0C90 case 3, a line test) inside "walk until the
+        // floor ends, then jump down" loops. LP1's unit is walking to its move target (the ledge) meanwhile; ours is
+        // walked there now, and the floor "ends" on arrival.
+        if (!g_npcLedge) return false;
+        NpcPos(n, p);
+        if (!n.ledgeWalk) {
+            float dx = n.target[0] - p[0], dz = n.target[2] - p[2];
+            if (sqrtf(dx * dx + dz * dz) < 100.f) return false;
+            n.ledgeWalk = true;
+            memcpy(n.ledgeFrom, p, 12);
+            NpcMoveTo(n, false);
+            return true;   // the loop goes round again once the walk is over (waitKind 2)
+        }
+        return false;
+    default: {   // Script3 2026-11-03: the other LP1 conditions (lp1_s223_extra.cpp)
+        Lp1NpcCondCtx x = {};
+        x.record = n.def.record;
+        NpcPos(n, x.pos);
+        Lp1SquadMember m;
+        if (!n.virt && n.handle >= 0 && Lp1SquadGet(n.handle, &m) && m.present) { x.unit = m.unit; x.yaw = m.yaw; x.hasYaw = true; }
+        memcpy(x.move, n.target, 12);
+        memcpy(x.look, n.look, 12);
+        x.regs = n.regs;
+        bool r = false;
+        if (Lp1NpcCondExtra(x, c, b, &r)) return r;
+        return false;   // 0x60000034 and the rest: not ported (false)
+    }
     }
 }
 
@@ -433,13 +482,17 @@ bool NpcCmd(Npc& n, unsigned cmd, unsigned b) {
     if (!n.leader && cmd >= 0x80 && cmd <= 0x86) {
         switch (cmd) {
         case 0x80: if ((t = Tab("hm41_warp", b)) && t->size() >= 5) { float p[3] = {(*t)[0], (*t)[1], (*t)[2]}; NpcWarp(n, p, (*t)[4]); } return false;
-        case 0x81: if ((t = Tab("hm41_move", b))) memcpy(n.target, t->data(), 12); return false;
-        default: return false;   // look targets, flags of the body
+        case 0x81: if ((t = Tab("hm41_move", b))) memcpy(n.target, t->data(), 12); n.ledgeWalk = false; return false;   // Script3 2026-11-03: ledgeWalk reset
+        case 0x82: if ((t = Tab("hm41_look", b))) memcpy(n.look, t->data(), 12); return false;    // Script3 2026-11-03: LP1 +0xD20
+        case 0x83: if ((t = Tab("hm41_look2", b))) memcpy(n.look, t->data(), 12); return false;   // Script3 2026-11-03: +0xD50 -> +0xD20
+        default: return false;   // flags of the body
         }
     }
     switch (cmd) {
     case 0: if ((t = Tab("npc_warp", b))) NpcWarp(n, t->data(), 0.f); return false;
-    case 1: if ((t = Tab("npc_move", b))) memcpy(n.target, t->data(), 12); return false;
+    case 1: if ((t = Tab("npc_move", b))) memcpy(n.target, t->data(), 12); n.ledgeWalk = false; return false;   // Script3 2026-11-03: ledgeWalk reset
+    case 2: if ((t = Tab("npc_look", b))) memcpy(n.look, t->data(), 12); return false;   // Script3 2026-11-03: LP1 +0xD20
+    case 8: if ((t = Tab("npc_look8", b))) memcpy(n.look, t->data(), 12); return false;  // Script3 2026-11-03: LP1 0x00C72180 table
     case 9: case 0xB: return true;   // weapon / action requests (LP1 returns 1: yield)
     case 0xF: Lp1MissionFlag(13, (int)b & 31, 1, nm); return false;
     case 0x10: Lp1MissionFlag(14, (int)b & 31, 1, nm); return false;
@@ -528,11 +581,23 @@ void NpcStep(Npc& n, float dt30) {
         }
         case 8: case 0x13:   // WAITF n frames
             fr.pc++;
-            if (a[0]) { n.waitKind = 1; n.waitUntil = now + a[0] / 30.0 - 0.001; }
+            if (a[0] && n.waitKind != 2) { n.waitKind = 1; n.waitUntil = now + a[0] / 30.0 - 0.001; }   // Script3 2026-11-03: a walk started by condition 3 keeps waiting
             return;
         case 9:                             // ACT (action request; one update). 0x25xx: the leader's climb / run to
             fr.pc++;                        // its move target (0x00C71938 ACT 2500/2600/2800): a blocking move here
             if ((a[0] & 0xFF) == 0 && ((a[0] >> 8) & 0xFF) == 0x25) NpcMoveTo(n, true);
+            if (g_npcLedge && n.ledgeWalk && ((a[0] >> 8) & 0xFF) == 0x45) {   // Script3 2026-11-03: ACT 4500 = jump down
+                float dx = n.target[0] - n.ledgeFrom[0], dz = n.target[2] - n.ledgeFrom[2], l = sqrtf(dx * dx + dz * dz);
+                if (l > 1.f) {                  // off the ledge: 4 m on along the walk's direction, at ledge height (it falls)
+                    n.target[0] += dx / l * 400.f;
+                    n.target[2] += dz / l * 400.f;
+                    char nm[64];
+                    NpcName(n, nm, sizeof(nm));
+                    Note("%s: jumps down from the ledge (LP1 ACT 4500 after the floor ended)", nm);
+                    NpcMoveTo(n, true);
+                }
+                n.ledgeWalk = false;
+            }
             return;
         case 0xA: {                         // ACTW: action and wait; 0x13xx / 0x14xx = walk / run to the move target
             fr.pc++;
@@ -745,6 +810,7 @@ void Lp1EventsInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_evOn = GetPrivateProfileIntW(L"LP1Test", L"Events", 1, ini.c_str()) != 0;
     g_npcOn = GetPrivateProfileIntW(L"LP1Test", L"NpcScripts", 1, ini.c_str()) != 0;
+    g_npcLedge = GetPrivateProfileIntW(L"LP1Test", L"NpcLedge", 1, ini.c_str()) != 0;   // Script3 2026-11-03
     srand(GetTickCount());
     Lp1MissionAddHook(&kHook);
     Log("lp1 events: interpreter %s, npc scripts %s ([LP1Test] Events / NpcScripts; lpc\\lp1_events.json)", g_evOn ? "on" : "off", g_npcOn ? "on" : "off");

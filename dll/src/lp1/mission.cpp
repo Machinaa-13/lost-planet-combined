@@ -28,6 +28,8 @@
 #include "../door/json.h"
 #include "mission.h"
 #include "lp1_voice.h"  // Chime 2026-11-02: Lp1VoiceOnShow / Lp1VoiceInstall
+#include "lp1_s223_extra.h"  // Script3 2026-11-03: Lp1S223ExtraInstall, LP1 HUD prompts (Lp1ExtraOverlayWanted / Draw)
+#include "lp1_demo.h"  // Cine 2026-11-03: LP1 cut-scenes (Lp1DemoInstall, Lp1DemoOverlayWanted / Draw)
 #include "imgui.h"
 #include "../ui/ui_internal.h"  // the LPC UI fonts (ui::GetFont), when [UI] NewMenus loaded them
 #include <cfloat>
@@ -795,6 +797,7 @@ bool ReportTakesClear() {
 void EnterClear(double now) {
     g_cleared = true;
     g_clearedAt = now;
+    if (g_st.lastOfMission && ReportTakesClear()) Lp1DemoMissionEnd(g_st.mission, "mission clear");   // Cine 2026-11-03: LP1 flow demos (Mission 0: d22x02, d70000); with our own panel the stage hooks stop, so only with the Action Report
     if (g_st.lastOfMission && ReportTakesClear()) {
         Event("MISSION %d COMPLETE (%s): the Action Report takes it", g_st.mission, g_st.missionName.c_str());
     } else if (g_st.lastOfMission) {
@@ -826,7 +829,9 @@ void Lp1MissionInstall() {
     Lp1SquadInstall();     // Squad1 2026-11-02: Wayne's squad, LP1 friendly NPCs (lp1_squad.cpp)
     Lp1DoorsInstall();     // Hatch 2026-11-02: LP1 doors uOm83xx + uOm8317 flag mirror (lp1_doors.cpp)
     Lp1EventsInstall();    // Script 2026-11-02: LP1 real-time events, s223 squad scripts, cScr223 (lp1_events.cpp)
+    Lp1S223ExtraInstall(); // Script3 2026-11-03: event rumble/shake/camera, NPC conditions, LP1 HUD prompts (lp1_s223_extra.cpp)
     Lp1VoiceInstall();     // Chime 2026-11-02: LP1 radio voices + audio cues (lp1_voice.cpp), [LP1Test] Voices
+    Lp1DemoInstall();      // Cine 2026-11-03: LP1 cut-scenes (lp1_demo.cpp), [LP1Test] Demos
     std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);
@@ -1012,7 +1017,7 @@ Json Lp1MissionJson(const std::string& what) {
     j["mission"] = g_missionNo;
     j["mission_name"] = g_st.missionName;
     j["areaset"] = g_prefixUsed ? "ours (LP2's inert)" : "LP2's (mission table not in front)";
-    j["cleared"] = g_cleared;
+    j["cleared"] = g_cleared && !Lp1DemoBusy();   // Cine 2026-11-03: the Action Report waits for the mission's closing cut-scenes
     j["panel"] = g_panel;
     Json sp = Json::Array();
     for (int g : g_spawned) sp.push(Json(g));
@@ -1296,15 +1301,17 @@ static bool Focused() {
 
 bool Lp1MissionOverlayWanted() {
     std::lock_guard<std::recursive_mutex> l(g_lock);
-    return g_on && (g_curUntil != 0 || g_panel);
+    return g_on && (g_curUntil != 0 || g_panel || Lp1ExtraOverlayWanted() || Lp1DemoOverlayWanted());   // Script3 2026-11-03: + LP1 HUD prompt; Cine 2026-11-03: + cut-scene
 }
 
 void Lp1MissionDraw() {
+    Lp1DemoDraw();   // Cine 2026-11-03: LP1 cut-scene subtitles / fades (lp1_demo.cpp; own lock, no mission lock)
     std::string text, panel;
     bool showPanel, armed = false;
     {
         std::lock_guard<std::recursive_mutex> l(g_lock);
         if (!g_on) return;
+        if (!g_panel) Lp1ExtraDraw();   // Script3 2026-11-03: LP1 HUD prompt (lp1_s223_extra.cpp; atomic state, no lock)
         if (g_curUntil) text = g_cur.text;
         showPanel = g_panel;
         panel = g_panelText;

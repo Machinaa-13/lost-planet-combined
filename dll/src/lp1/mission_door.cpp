@@ -19,8 +19,11 @@
 #include "lp1_doors.h"   // Hatch 2026-11-02: mission doors / door <n> open|close|auto|fire
 #include "lp1_events.h"  // Script 2026-11-02: mission events / event / npc / tut
 #include "lp1_voice.h"   // Chime 2026-11-02: mission audio [voice <kind> <no>|cue <name>|stop]
+#include "lp1_demo.h"    // Cine 2026-11-03: mission demo [status] | demo play <name> | demo skip
 
 namespace door {
+
+Json DemoCommand(const std::vector<std::string>& args, const std::string& agent);   // Cine 2026-11-03 (lp1_demo.cpp)
 
 Json MissionCommand(const std::vector<std::string>& args, const std::string& agent) {
     auto arg = [&](size_t i) { return i < args.size() ? args[i] : std::string(); };
@@ -131,6 +134,8 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
             a.oldv = "-"; a.newv = "shown";
             return Step::Done;
         };
+    } else if (sub == "demo") {   // Cine 2026-11-03: lp1_demo.cpp
+        return DemoCommand(args, agent);
     } else if (sub == "events" || sub == "event" || sub == "npc" || sub == "tut") {   // Script 2026-11-02: lp1_events.cpp
         return EventsCommand(args, agent);
     } else if (sub == "board") {   // Hatch 2026-11-02: test: get into the nearest VS (LP2's AI ride request)
