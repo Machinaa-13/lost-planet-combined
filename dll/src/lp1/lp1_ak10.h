@@ -1,0 +1,19 @@
+// LP1's uAk10 (Green Eye, Mission 0's giant Akrid) in s223 on LP2's engine (Ak10, 2026-11-03).
+// Notes: notes\lp1-missions.md "The real uAk10 (Ak10, 2026-11-03)", notes\engine\lp1.md "uAk10".
+// Data: work\lp1-port\lp1_ak10_model.py (model + motions -> lpc\ak10\), work\lp1-port\lp1_ak10.py (s223 ObjSet with the
+// three uAk10 records hosted in LP2's uAk20, unit archive, redirect table, lpc\s223\ak10\ak10_s223.json = LP1's
+// cThinkEmAk10 script + tables).
+// Switch: LPC.ini [LP1Test] Ak10=1 (default 1; 0 = no uAk10, Script's timed stand-in S223Ak10Seconds sets 13/13).
+// Also: Ak10Log=1 (act / script lines in LPC.log), Ak10Pause=1 (pause the host's LP2 brain; keep 1).
+#pragma once
+#include <string>
+#include <vector>
+
+void Lp1Ak10Install();                                       // Lp1MissionInstall (mission.cpp, one marked call)
+// lpc\redirect_ak10[_nosquad]_<stage>.txt when Ak10 is on and the stage has one (mission.cpp Lp1MissionPrefix): it goes
+// in front of the squad's / the stage's tables. "" = none.
+std::string Lp1Ak10Prefix(const std::string& stage, bool squadOn);
+// true while the real uAk10 runs in this s223 load (its LP1 script sets 13/13): stage_s223.cpp's stand-in stays off
+bool Lp1Ak10Active();
+
+namespace door { struct Json; Json Ak10Command(const std::vector<std::string>& args, const std::string& agent); }

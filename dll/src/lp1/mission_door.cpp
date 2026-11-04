@@ -20,6 +20,7 @@
 #include "lp1_events.h"  // Script 2026-11-02: mission events / event / npc / tut
 #include "lp1_voice.h"   // Chime 2026-11-02: mission audio [voice <kind> <no>|cue <name>|stop]
 #include "lp1_demo.h"    // Cine 2026-11-03: mission demo [status] | demo play <name> | demo skip
+#include "lp1_ak10.h"    // Ak10 2026-11-03: mission ak10 [log]
 
 namespace door {
 
@@ -30,6 +31,7 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
     std::string sub = Lower(arg(0));
     if (sub.empty() || sub == "status" || sub == "flags" || sub == "zones") return Lp1MissionJson(sub.empty() ? "status" : sub);
     if (sub == "doors") return Lp1DoorsJson();   // Hatch 2026-11-02
+    if (sub == "ak10") return Ak10Command(args, agent);   // Ak10 2026-11-03: LP1 uAk10 status (lp1_ak10.cpp)
 
     Job j;
     j.agent = agent;

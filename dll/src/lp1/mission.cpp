@@ -30,6 +30,7 @@
 #include "lp1_voice.h"  // Chime 2026-11-02: Lp1VoiceOnShow / Lp1VoiceInstall
 #include "lp1_s223_extra.h"  // Script3 2026-11-03: Lp1S223ExtraInstall, LP1 HUD prompts (Lp1ExtraOverlayWanted / Draw)
 #include "lp1_demo.h"  // Cine 2026-11-03: LP1 cut-scenes (Lp1DemoInstall, Lp1DemoOverlayWanted / Draw)
+#include "lp1_ak10.h"  // Ak10 2026-11-03: LP1 uAk10 in s223 (Lp1Ak10Install, Lp1Ak10Prefix)
 #include "imgui.h"
 #include "../ui/ui_internal.h"  // the LPC UI fonts (ui::GetFont), when [UI] NewMenus loaded them
 #include <cfloat>
@@ -832,6 +833,7 @@ void Lp1MissionInstall() {
     Lp1S223ExtraInstall(); // Script3 2026-11-03: event rumble/shake/camera, NPC conditions, LP1 HUD prompts (lp1_s223_extra.cpp)
     Lp1VoiceInstall();     // Chime 2026-11-02: LP1 radio voices + audio cues (lp1_voice.cpp), [LP1Test] Voices
     Lp1DemoInstall();      // Cine 2026-11-03: LP1 cut-scenes (lp1_demo.cpp), [LP1Test] Demos
+    Lp1Ak10Install();      // Ak10 2026-11-03: LP1 uAk10 (Green Eye) in s223 (lp1_ak10.cpp), [LP1Test] Ak10
     std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);
@@ -867,7 +869,9 @@ std::string Lp1MissionPrefix(const std::string& tables) {
     }
     g_prefixStage = st;
     Log("lp1 mission: %s goes in front of the %s tables", rel.c_str(), st.c_str());
-    { std::string sq = Lp1SquadPrefix(st); if (!sq.empty()) return sq + ";" + rel; }   // Squad1 2026-11-02: squad ObjSet table first
+    { std::string sq = Lp1SquadPrefix(st); std::string ak = Lp1Ak10Prefix(st, !sq.empty());   // Ak10 2026-11-03: uAk10 table in front of the squad's
+      if (!ak.empty()) return ak + ";" + (sq.empty() ? "" : sq + ";") + rel;
+      if (!sq.empty()) return sq + ";" + rel; }   // Squad1 2026-11-02: squad ObjSet table first
     return rel;
 }
 

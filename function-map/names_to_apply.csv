@@ -33945,3 +33945,15 @@ address,kind,namespace,name,confidence,evidence
 0x00c5f230,function,uHuman,vfunc_498_tengUpperBody,high,notes\sprint.md round 6: T-ENG supplier (mpWp[1] model 0x0A) upper body; clears layers 4-7 without base event 0x10000000; hooked by feel\swapmove.cpp
 0x00c58540,function,uHuman,vfunc_15_jointMatrices,high,notes\sprint.md round 6: neck look then uPlanetModel::vfunc_15 (local -> world joint matrices); RET; hooked by feel\grapple.cpp (wire aim)
 0x009bc6d0,function,uCharacterBase,vfunc_228_playLayer,medium,"notes\sprint.md round 6: vtable +0x390 layer play (layer, motion, blend, start, speed, attr) -> 0x004F29B0"
+0x007e4d30,function,,playSchedulerUnit,high,"__stdcall (path, move line, loop, pause), RET 0x10: getResource(rScheduler, path, 1) + new uPlanetScheduler + set + sUnit add; used by the FSM order Scheduler Set (area manager 0x008794D0); lp1_demo.cpp starts LP1 cut-scenes with it (Cine)"
+0x008794d0,function,,areaEventSchedulerSet,high,"sPlanetArea +0x3838 manager: slots 10..15 (+0xD8..+0xF0), FSM order 'Scheduler Set' (cFSMOrder 0x0102E7D0) (Cine)"
+0x00879530,function,,areaEventSchedulerClose,high,"FSM order 'Scheduler Close': finds the slot by rScheduler path, kill (vtable +0x30) (Cine)"
+0x008795a0,function,,areaEventSchedulerFind,high,"slot by rScheduler path (stricmp on resource +4) (Cine)"
+0x00551800,function,uScheduler,setScheduler,high,"thiscall (rScheduler*): mpScheduler (+0x44), frame +0x28 = 0 (Cine)"
+0x00551710,function,uScheduler,setPause,high,"thiscall (char): +0x34 mPause (Cine)"
+0x00552e80,function,uScheduler,applyFrame,high,"binds scheduler records to units (+0x38 slot table, 0x34 each) and applies tracks; kinds 2 unit / 3 system / 5 group / 6..14 fields (Cine)"
+0x008c48c0,function,uPlanetScheduler,uPlanetScheduler,high,"ctor (0x4C bytes) (Cine)"
+0x007d89e0,function,sAreaSet,flagGroupUnitsDeleted,high,"units on a move line whose +0x1160 group matches: +0xCC4 |= 0x800 (and 0x2000000 for characters); the brain (cThink::vfunc_08) acts on it (Ak10)"
+0x00a836e0,function,uAk20,vfunc_53_update,high,"per frame: timers, uAkrid::vfunc_53, vtable +0xF0, +0xE4 (uCharacterBase::vfunc_57 mode dispatch), shots / target (Ak10)"
+0x009bc5c0,function,uCharacterBase,vfunc_227_playMotion0,high,"vtable +0x38C: (motion, blend, start, speed, attr), RET 0x14; missing motion -> 0xFFFF; -> uModel::playMotion(0, ..) (Ak10)"
+0x009bc6d0,function,uCharacterBase,vfunc_228_playMotionN,high,"vtable +0x390: (layer, motion, blend, start, speed, attr), RET 0x18 (Ak10)"

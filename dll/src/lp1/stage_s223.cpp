@@ -25,6 +25,7 @@
 #include "mission.h"
 #include "lp1_events.h"
 #include "lp1_s223_extra.h"   // Script3 2026-11-03: Lp1PlayerOnWire (the real input for the hint bits)
+#include "lp1_ak10.h"         // Ak10 2026-11-03: the real uAk10 sets 13/13 itself (Lp1Ak10Active)
 #include <cmath>
 #include <cstdio>
 #include <mutex>
@@ -188,7 +189,7 @@ void OnFrame(const char*, double now, float dt) {
         } else if (g_akSeen) { Lp1MissionLog("s223: tutorial Akrid gone: 13/15"); S(13, 15, "s223 Akrid down"); }
     }
     // stand-in: 13/13 after uAk10's attack (LP1-only class)
-    if (T(13, 1) && !T(13, 10) && !T(13, 13)) {
+    if (T(13, 1) && !T(13, 10) && !T(13, 13) && !Lp1Ak10Active()) {   // Ak10 2026-11-03: stand-in only without the real uAk10
         if (!g_ak10Since) { g_ak10Since = now; Lp1MissionLog("s223: uAk10 (group 10, LP1-only) would attack now: 13/13 in %.0f s (stand-in)", g_ak10Seconds); }
         else if (now - g_ak10Since >= g_ak10Seconds) S(13, 13, "s223 uAk10 stand-in (LP1 cThinkEmAk10 cmd 0xE)");
     }
