@@ -142,6 +142,7 @@ void PartyFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main thread
         int slot = 0, movedNow = 0;
         for (BYTE* u = LineFirst(13); u; u = *(BYTE**)(u + 0xC), slot++) {
             if (u == g_me || slot >= 16) continue;
+            if (!(*(DWORD*)(u + 4) & 0x400)) continue;  // Lab 2026-11-03: frozen (door 'party off', dev\devroom.cpp): leave it parked
             float* p = (float*)(u + 0x30);
             Moved& m = g_moved[slot];
             if (m.unit == u && t - m.t < 3.0 && !m.retried && p[1] < m.to[1] - 800.f) {

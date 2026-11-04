@@ -189,8 +189,12 @@ template <class F> void EachRecord(F f) {
 // best template for a class: unit.enable 1; for a VS prefer an empty one unless manned (then a rider >= 1000)
 Tpl FindTemplate(DWORD id, bool manned) {
     Tpl best, any;
+    // Lab 2026-11-03: a disabled record (unit.enable 0, never created at area load) is a template too, used only when
+    // no enabled one exists: the dev room's ObjSet keeps its spawn templates that way (work\lp1-port\dev_room.py)
+    bool anyEnabled = false;
+    EachRecord([&](int, u8* rec, u8*) { if (rec[0x18] == 1 && RecClass(rec) == id) anyEnabled = true; });
     EachRecord([&](int k, u8* rec, u8* hm) {
-        if (rec[0x18] != 1 || RecClass(rec) != id) return;
+        if ((rec[0x18] != 1 && (anyEnabled || rec[0x18] != 0)) || RecClass(rec) != id) return;
         if (!any.rec) any = {rec, k, hm};
         if (k == 1) {
             int rider = *(int*)(rec + 0x134);
@@ -314,7 +318,7 @@ void RefreshChoices() {
     BuildClasses();
     std::map<DWORD, SpawnChoice> m;
     EachRecord([&](int k, u8* rec, u8*) {
-        if (rec[0x18] != 1) return;
+        if (rec[0x18] > 1) return;  // Lab 2026-11-03: disabled templates (unit.enable 0) are listed too
         DWORD id = RecClass(rec);
         auto& c = m[id];
         c.kind = kKindChar[k];
@@ -400,6 +404,7 @@ bool SpawnUnitNow(const char* cls, float x, float y, float z, float yawDeg, int 
     u8* rec = NewRecord();
     if (t.rec) {
         if (!RdBuf(t.rec, rec, kRecSize[kind])) { *why = "template unreadable"; return false; }
+        rec[0x18] = 1;  // Lab 2026-11-03: a disabled template spawns enabled
     } else {
         *(int*)rec = kind;
         rec[0x18] = 1;

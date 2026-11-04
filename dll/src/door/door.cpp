@@ -8,6 +8,7 @@
 #include "../dev/shotcam.h"  // Lens 2026-11-02
 #include "../dev/spawn.h"    // Armory 2026-11-02
 #include "../dev/dig.h"      // Cache 2026-11-02: dig piles
+#include "../dev/devroom.h"  // Lab 2026-11-03: the dev room, party off/on, spawn at pads
 #include <cmath>
 #include "../rebuild/rebuild.h"
 #include <sddl.h>
@@ -36,7 +37,8 @@ const char* kHelp =
     "reload-module [path]; module; errors; status; ping; "
     "mission status|flags|zones|fire <h3|s5>|flag <kind> <no> <0|1|2>|clear|reload|on|off|die|restart|next|close|say <kind> <no>; "  // Forge 2026-11-02
     "dig [list] | dig once|out [range_cm]; "  // Cache 2026-11-02
-    "lights units <class>|status|zone|...";  // Lumen2 2026-11-03
+    "lights units <class>|status|zone|...; "  // Lumen2 2026-11-03
+    "dev room [preset]|light <preset>|pose <name> [m]|stand|clear|time pause|resume|<x>|weapon <class>|status; party off|on|status; warp dev [preset]";  // Lab 2026-11-03
 
 Json Ok() { Json j = Json::Object(); j["ok"] = true; return j; }
 Json Err(const std::string& e) { Json j = Json::Object(); j["ok"] = false; j["error"] = e; return j; }
@@ -175,11 +177,17 @@ Json Handle(const Json& req) {
         if (cls.empty()) return Err("give <class|mg|shotgun|rifle|rocket|plasma|grenade> [hand|ground]; spawn <class> [x y z] [manned]; spawn list");
         bool give = cmd == "give", toHand = Lower(arg(1)) != "ground", manned = false, at = false;
         float xyz[3] = {};
+        float aheadM = 6.f;  // Lab 2026-11-03: 'here' = 3 m
         if (!give) {
             for (size_t i = 1; i < args.size(); i++) if (Lower(args[i]) == "manned") manned = true;
             if (args.size() >= 4 && Lower(arg(1)) != "manned") {
                 for (int i = 0; i < 3; i++) xyz[i] = (float)atof(arg(1 + i).c_str());
                 at = true;
+            } else if (args.size() >= 2 && Lower(arg(1)) != "manned" && !isdigit((unsigned char)arg(1)[0]) && arg(1)[0] != '-') {
+                // Lab 2026-11-03: spawn <class> <pad|here> (pads: lpc\dev\devroom.txt, 'dev status')
+                if (Lower(arg(1)) == "here") aheadM = 3.f;
+                else if (DevRoomPad(arg(1), xyz)) at = true;
+                else return Err("no pad '" + arg(1) + "' (dev status lists the dev room's pads; 'here' = 3 m ahead)");
             }
         }
         Job j;
@@ -193,8 +201,9 @@ Json Handle(const Json& req) {
             if (give) ok = SpawnGiveNow(cls.c_str(), toHand, why, &unit, &what);
             else {
                 float p[3] = {xyz[0], xyz[1], xyz[2]}, yaw = 0.f, ahead[3];
-                if (SpawnAheadPos(at ? 0.f : 6.f, ahead, &yaw) && !at) memcpy(p, ahead, sizeof(p));
+                if (SpawnAheadPos(at ? 0.f : aheadM, ahead, &yaw) && !at) memcpy(p, ahead, sizeof(p));  // Lab 2026-11-03: aheadM
                 ok = SpawnUnitNow(cls.c_str(), p[0], p[1], p[2], yaw + 180.f, manned ? kSpawnManned : 0, why, &unit, &ctrl, &what);
+                if (ok) DevRoomNoteSpawn(unit, ctrl);  // Lab 2026-11-03: for 'dev clear'
             }
             if (!ok) return Step::Failed;
             ap.oldv = "-";
@@ -257,6 +266,7 @@ Json Handle(const Json& req) {
     }
     if (cmd == "lights") return LightsCommand(args, agent);  // Lumen2 2026-11-03: LP1 look (src\lp1\lp1_lights.cpp)
     if (cmd == "mission") return MissionCommand(args, agent);  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission_door.cpp)
+    if (cmd == "dev" || cmd == "party") return DevRoomCommand(cmd, args, agent);  // Lab 2026-11-03: src\dev\devroom.cpp
     if (cmd == "units") { Json j = Ok(); j["units"] = ShotListUnits(); return j; }  // Lens 2026-11-02 (read-only)
     if (cmd == "hideclass") {  // Lens 2026-11-02: hideclass <MtClassName> on|off (skips its draw, vtable slot 9)
         std::string cls = arg(0), onoff = Lower(arg(1));
@@ -360,8 +370,9 @@ Json Handle(const Json& req) {
             else if (sub == "lp2" && a.size() >= 3) ok = WarpToLp2(atoi(a[1].c_str()), atoi(a[2].c_str()), why);
             else if (sub == "table" && a.size() >= 2) ok = WarpToLp1Table(a[1], why);
             else if (sub == "reload") ok = WarpReload(why);
+            else if (sub == "dev") ok = DevRoomWarp(a.size() >= 2 ? a[1] : "", why);  // Lab 2026-11-03: the dev room
             else if (sub == "cancel") { WarpCancel(); ok = true; }
-            else *why = "warp lp1 <stage> | lp2 <ep> <ch> | table <file> | reload | cancel | status | levels";
+            else *why = "warp lp1 <stage> | lp2 <ep> <ch> | table <file> | dev [preset] | reload | cancel | status | levels";
             if (!ok) return Step::Failed;
             ap.newv = "requested (door warp status)";
             return Step::Done;

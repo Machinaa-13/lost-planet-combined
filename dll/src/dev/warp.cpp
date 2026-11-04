@@ -17,6 +17,7 @@
 #include "../lpc.h"
 #include "../door/door.h"
 #include "spawn.h"  // Armory 2026-11-02
+#include "devroom.h"  // Lab 2026-11-03
 #include "../lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime
 #include "../ui/ui_ingame.h"  // Atrium 2026-11-02: in-game pause menu
 #include "../ui/ui_custom.h"  // Tailor 2026-11-02: loadout screen (CustomGameThread)
@@ -704,6 +705,7 @@ void __fastcall hkAreaExit(BYTE* self, void* edx) {
 
 void __fastcall hkAreaMove(BYTE* self, void* edx) {
     SpawnFrame();     // Armory 2026-11-02: queued spawn / give-weapon requests (dev\spawn.cpp)
+    DevRoomFrame();   // Lab 2026-11-03: dev room party off / light switch (dev\devroom.cpp)
     DoorSafePoint();  // dev door: queued changes are applied here, one per frame, before the area update
     Lp1MissionFrame();  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission.cpp), [LP1Test] Mission=1
     Lp1VoiceFrame();    // Chime 2026-11-02: LP1 radio voices + audio cues (src\lp1\lp1_voice.cpp), [LP1Test] Voices=1
@@ -804,6 +806,10 @@ void Build() {
     bool havePrologue = false;
     for (auto& l : g_levels) if (l.table.empty()) havePrologue = true;
     if (!havePrologue) g_levels.insert(g_levels.begin(), WarpLevel{"LP2 - Prologue (aArea_1_08)", "LP2's own first area.", "", 1, 8, 0, false});
+    // Lab 2026-11-03: the dev room (work\lp1-port\dev_room.py, notes\dev-room.md), neutral light
+    if (exists("redirect_dev.txt") && exists("redirect_devlight_neutral.txt"))
+        g_levels.push_back(WarpLevel{"Dev room (our test level)", "Lab's test level: grid floor, ledges 2-20 m, ramps, snow, firing range, VS bay, arena. notes\\dev-room.md",
+                                     "lpc\\redirect_devlight_neutral.txt;lpc\\redirect_dev.txt", 1, 8, 0, false});
     // LP2 chapters from the area table (episodes 1-6, without the prologue / epilogue cutscene entries)
     static const char* kCutsceneOnly[] = {"aArea_2_18", "aArea_4_06", "aArea_6_22", "aArea_6_24", "aArea_6_25",
                                           "aArea_6_26", "aArea_6_23", "aArea_6_06", "aArea_6_27", "aArea_6_28"};
