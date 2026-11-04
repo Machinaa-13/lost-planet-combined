@@ -28,6 +28,7 @@
 #include "../door/json.h"
 #include "mission.h"
 #include "lp1_voice.h"
+#include "lp1_ak10.h"   // lead 2026-11-03: Lp1Ak10Active (the real uAk10 plays its own music)
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -490,6 +491,7 @@ void WatchAk00(double now) {
 // BGM 7 on the current slot (cThinkEmAk10 0x006E8400). uAk10 is LP1-only (no unit in LP2), so the group's wake is
 // our "it attacks" moment: BGM00007 replaces BGM00006 there (cross-fade 1 s).
 void WatchS223(double now) {
+    if (Lp1Ak10Active()) return;   // lead 2026-11-03: the real uAk10 (lp1_ak10.cpp) runs LP1's think and starts BGM 7 itself
     if (g_ak10Music || !GroupAwake(10)) return;
     g_ak10Music = true;
     Event("s223: uAk10's group 10 woke: LP1's think command 0xF music (BGM00007)");
