@@ -41,6 +41,7 @@ std::atomic<bool> g_release;       // the player picked: let LP2's results flow 
 std::atomic<bool> g_holding;       // we are holding it at its exit
 bool g_holdOk;                     // the hold hook is in (else today's behaviour: LP2 moves on by itself)
 bool g_test;                       // opened by the door in gameplay (look only)
+ULONGLONG clearTick;               // lead 2026-11-03: when the LP1 clear was seen (the report opens ReportDelay s later)
 bool g_gaveBack;                   // this results scene is LP2's own (our presses didn't move it on): don't reopen
 
 struct Report {
@@ -172,7 +173,6 @@ void ReportGameThread() {  // dev\warp.cpp hkAreaMove via IngameGameThread
         bool cleared = j.flag("cleared");
         // lead 2026-11-03 (Chris: "the game ends abruptly"): the report opens [UI] ReportDelay seconds (default 10)
         // after the LP1 clear, so the boss's death / the gate rising / the music play out first
-        static ULONGLONG clearTick;
         if (cleared && !g_wasCleared) { clearTick = now; Log("report: LP1 mission cleared: report in %d s", IniInt(L"UI", L"ReportDelay", 10)); }
         if (cleared && clearTick && now - clearTick >= (ULONGLONG)IniInt(L"UI", L"ReportDelay", 10) * 1000) {
             clearTick = 0;
@@ -264,6 +264,14 @@ std::vector<std::string> Awards(const PartyRow& r, const std::vector<PartyRow>& 
 }  // namespace
 
 void ReportFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in) {
+    // lead 2026-11-03 (Chris: the report stayed up after QUIT TO MAIN MENU): its close step runs in ReportGameThread
+    // (the sPlanetArea update), which doesn't run at the title, so close it here once the title is up
+    if (!strcmp(Scene(), "aTitle")) {
+        g_up = false; g_busy = 0; g_release = false; g_holding = false;
+        g_wasCleared = true; clearTick = 0;   // the LP1 status stays "cleared" until the next mission loads: don't reopen
+        Log("report: closed (title is up)");
+        return;
+    }
     if (CustomActive()) {  // CHANGE LOADOUT: Tailor's screen over the report; back here when it closes
         unsigned nav = in.nav;
         if (in.rclick) nav |= NavBack;
