@@ -1,0 +1,118 @@
+/* Lumen2 2026-11-03: safe launcher + watchdog for the LP1 reference copy (game\LP1run). The ONLY allowed way to run LP1.
+   lp1safe.exe [seconds]   (default 300; hard limit 1800)
+   1. starts its own watchdog loop first, then LostPlanetDX10.exe from game\LP1run without activation (SW_SHOWNOACTIVATE);
+   2. every 100 ms checks, and kills LP1 at once (reason logged) when:
+        - the cursor clip rect (GetClipCursor) is not the whole virtual screen,
+        - the foreground window belongs to LP1,
+        - the cursor is hidden while it is over a window that is not LP1's,
+        - the run time is over, or the file game\LP1run\STOP exists;
+   3. logs clip / foreground / cursor state every 100 ms for the first 20 s (and on every change) to lp1safe.log.
+   Exit code 0 = LP1 ended by itself or by time, 2 = killed for a safety reason. */
+#include <windows.h>
+#include <stdio.h>
+#include <string.h>
+
+static FILE *g_log;
+static void Log(const char *f, ...)
+{
+    SYSTEMTIME t; GetLocalTime(&t);
+    va_list a; va_start(a, f);
+    fprintf(g_log, "[%02d:%02d:%02d.%03d] ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+    vfprintf(g_log, f, a); fputc('\n', g_log); fflush(g_log);
+    va_end(a);
+}
+
+static DWORD g_pid; static HWND g_found;
+/* our own LP2 game copies (LP2DX11.exe) hide the cursor over their windows themselves */
+static bool IsLp2Copy(DWORD pid)
+{
+    bool r = false;
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (h) { char n[MAX_PATH]; DWORD sz = MAX_PATH; if (QueryFullProcessImageNameA(h, 0, n, &sz)) { const char *b = strrchr(n, 0x5C); r = b && !_stricmp(b + 1, "LP2DX11.exe"); } CloseHandle(h); }
+    return r;
+}
+static BOOL CALLBACK EnumCb(HWND h, LPARAM)
+{
+    DWORD p = 0; GetWindowThreadProcessId(h, &p);
+    if (p == g_pid && IsWindowVisible(h)) { RECT r; GetClientRect(h, &r); if (r.right > 200) { g_found = h; return FALSE; } }
+    return TRUE;
+}
+int main(int argc, char **argv)
+{
+    char dir[MAX_PATH], exe[MAX_PATH], logp[MAX_PATH], stopp[MAX_PATH];
+    GetModuleFileNameA(NULL, dir, MAX_PATH);
+    char *s = strrchr(dir, '\\'); if (s) *s = 0;
+    /* the launcher lives in work\lp1ref\build; the run folder is game\LP1run */
+    snprintf(exe, MAX_PATH, "%s\\..\\..\\..\\game\\LP1run\\LostPlanetDX10.exe", dir);
+    char run[MAX_PATH]; snprintf(run, MAX_PATH, "%s\\..\\..\\..\\game\\LP1run", dir);
+    snprintf(logp, MAX_PATH, "%s\\lp1safe.log", run);
+    snprintf(stopp, MAX_PATH, "%s\\STOP", run);
+    g_log = fopen(logp, "a");
+    if (!g_log) return 3;
+    int secs = argc > 1 ? atoi(argv[1]) : 300;
+    if (secs <= 0 || secs > 1800) secs = 300;
+    DeleteFileA(stopp);
+
+    RECT vs = { GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), 0, 0 };
+    vs.right = vs.left + GetSystemMetrics(SM_CXVIRTUALSCREEN); vs.bottom = vs.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
+    RECT c0; GetClipCursor(&c0);
+    Log("lp1safe start: %d s, virtual screen (%ld %ld %ld %ld), clip now (%ld %ld %ld %ld)", secs, vs.left, vs.top, vs.right, vs.bottom,
+        c0.left, c0.top, c0.right, c0.bottom);
+    /* another game window of Chris's (e.g. an LP2 copy in front) may clip the cursor to itself: that clip is the
+       baseline. LP1 runs at 1280x720 (its config), so a clip to LP1's client rect can't be mistaken for it. */
+    bool clipped0 = memcmp(&c0, &vs, sizeof vs) != 0;
+    if (clipped0) Log("note: cursor already clipped by another window (baseline)");
+    HWND fg0 = GetForegroundWindow();
+
+    STARTUPINFOA si = { sizeof si }; si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_SHOWNOACTIVATE;
+    PROCESS_INFORMATION pi;
+    if (!CreateProcessA(exe, NULL, NULL, NULL, FALSE, 0, NULL, run, &si, &pi)) { Log("CreateProcess failed %lu (%s)", GetLastError(), exe); return 5; }
+    Log("LP1 started, pid %lu", pi.dwProcessId);
+    DWORD t0 = GetTickCount();
+    int code = 0;
+    char last[256] = "";
+    for (;;) {
+        if (WaitForSingleObject(pi.hProcess, 100) == WAIT_OBJECT_0) { DWORD ec; GetExitCodeProcess(pi.hProcess, &ec); Log("LP1 ended by itself (exit %lu)", ec); break; }
+        DWORD el = GetTickCount() - t0;
+        RECT c; GetClipCursor(&c);
+        HWND fg = GetForegroundWindow(); DWORD fgpid = 0; if (fg) GetWindowThreadProcessId(fg, &fgpid);
+        CURSORINFO ci = { sizeof ci }; GetCursorInfo(&ci);
+        HWND under = WindowFromPoint(ci.ptScreenPos); DWORD upid = 0; if (under) GetWindowThreadProcessId(under, &upid);
+        bool shown = (ci.flags & CURSOR_SHOWING) != 0;
+        char now[256];
+        snprintf(now, sizeof now, "clip (%ld %ld %ld %ld) fg pid %lu%s cursor %s over pid %lu", c.left, c.top, c.right, c.bottom, fgpid,
+                 fgpid == pi.dwProcessId ? " (LP1!)" : "", shown ? "shown" : "HIDDEN", upid);
+        if (el < 20000 || strcmp(now, last)) { Log("%5lu ms  %s", el, now); strcpy(last, now); }
+        const char *why = 0;
+        RECT lr = { 0 }; bool lpRect = false;
+        g_pid = pi.dwProcessId; g_found = NULL; EnumWindows(EnumCb, 0);
+        if (g_found) { GetClientRect(g_found, &lr); POINT o = { 0, 0 }; ClientToScreen(g_found, &o);
+            OffsetRect(&lr, o.x, o.y); lpRect = true; }
+        /* a clip is fine when it is the whole screen, the start baseline, or the client rect of the foreground
+           window of another process (that game clipping the cursor to itself) */
+        RECT fr = { 0 };
+        if (fg && fgpid != pi.dwProcessId) { GetClientRect(fg, &fr); POINT o = { 0, 0 }; ClientToScreen(fg, &o); OffsetRect(&fr, o.x, o.y); }
+        bool clipOk = !memcmp(&c, &vs, sizeof vs) || !memcmp(&c, &c0, sizeof c0) || (fgpid != pi.dwProcessId && !memcmp(&c, &fr, sizeof fr));
+        if (!clipOk) why = "cursor clip changed (not the whole screen, not the baseline)";
+        else if (lpRect && !memcmp(&c, &lr, sizeof lr) && memcmp(&c, &fr, sizeof fr)) why = "cursor clipped to LP1's window";
+        else if (fgpid == pi.dwProcessId) why = "LP1 window is in the foreground";
+        else if (!shown && upid != pi.dwProcessId && upid != fgpid && ci.flags != CURSOR_SUPPRESSED && !IsLp2Copy(upid)) why = "cursor hidden over another window";
+        /* (a foreground game hiding the cursor over its own window is that game's doing, not LP1's) */
+        else if (el > (DWORD)secs * 1000) why = NULL, code = -1;
+        else if (GetFileAttributesA(stopp) != INVALID_FILE_ATTRIBUTES) why = NULL, code = -2;
+        if (why || code < 0) {
+            TerminateProcess(pi.hProcess, 1);
+            WaitForSingleObject(pi.hProcess, 5000);
+            if (why) { Log("KILLED: %s (%s)", why, now); code = 2; }
+            else Log("stopped: %s", code == -1 ? "time limit" : "STOP file");
+            if (code < 0) code = 0;
+            ClipCursor(NULL);
+            if (why && fg0 && IsWindow(fg0) && fgpid == pi.dwProcessId) Log("foreground was LP1; previous foreground window %p still exists", fg0);
+            break;
+        }
+    }
+    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    Log("lp1safe end (code %d)", code);
+    fclose(g_log);
+    return code;
+}

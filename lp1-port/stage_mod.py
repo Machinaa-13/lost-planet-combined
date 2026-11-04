@@ -562,6 +562,12 @@ NO_FOG_COLOUR = (0.015, 0.015, 0.018, 0.0)
 # s113, s121; s104 / s102 / s121 have far-only geometry, so they keep both sets.
 LP1_LOD_MODELS = {"scr\\stage1\\s111\\s111_s", "scr\\stage1\\s113\\s113"}
 
+# Lumen2 2026-11-03: stages whose LP1 scenery point lights (group 2) are NOT baked into the lightmaps. s223: real LP1
+# (reference shots from game\LP1run at matched views, notes\lp1-look.md "s223 lighting (Lumen2)") shows no light at
+# all from its three magenta "mura" lights (e.g. the far wall of the start room); our bake painted magenta pools there.
+# --point-lights forces the bake anyway.
+NO_POINT_LIGHT_STAGES = {"s223"}
+
 
 def sdl_selftest(d):
     s = Sdl(d)
@@ -930,7 +936,11 @@ def main():
     ap.add_argument("--both-lods", action="store_true",
                     help="draw LP1's near and far LOD meshes together for every model (before 2026-11-03), "
                          "ignoring LP1_LOD_MODELS")
+    ap.add_argument("--point-lights", action="store_true",
+                    help="bake LP1's scenery point lights even for NO_POINT_LIGHT_STAGES (Lumen2 2026-11-03)")
     a = ap.parse_args()
+    if a.stage in NO_POINT_LIGHT_STAGES and not a.point_lights:   # Lumen2 2026-11-03
+        a.no_point_lights = True
 
     arc1 = mtlib.Arc(os.path.join(SRC1, a.stage + ".arc"))
     scr2 = mtlib.Arc(os.path.join(SRC2, "nativePC", "arcLp2Xml", "autoArc", a.area + "_scr.arc"))
