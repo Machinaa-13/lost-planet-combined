@@ -77,7 +77,8 @@ struct Settings {
     uint32_t grappleChains = 0;    // read-only (door feel.grappleChains): grapples fired by GrappleChain
     // Stride2 2026-11-03 (round 6): swap while sprinting, shoot while grappling
     bool sprintSwap = true;        // [Feel] SprintSwap: weapon / T-ENG swap during a sprint, on the upper body, sprint goes on
-    bool grappleShoot = true;      // [Feel] GrappleShoot: aim and fire in every grapple state (reel, hop, hang)
+    bool grappleShoot = false;     // [Feel] GrappleShoot: aim and fire in every grapple state (reel, hop, hang); off by
+                                   // default since 2026-11-03 (Chris: "it doesn't look right"), LP2's own grapple shot instead
     uint8_t devFire = 0;           // dev door dev.fire: 1 = fire button held (test input)
     uint32_t grappleShots = 0;     // read-only (door feel.grappleShots): shot requests GrappleShoot let through
 };
