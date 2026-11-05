@@ -710,7 +710,8 @@ def convert_stage(stage, out, only=None, log=print):
                         skipped[why] = skipped.get(why, 0) + 1; continue
                     blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 1 << k); el2.blocks[0] = bytes(blk)
                     for e3 in split_big(el2):
-                        tile_lines.append("core_el %d %d" % (len(els), k))
+                        px, py, pz = struct.unpack_from("<3f", e3.blocks[0], 0x30)
+                        tile_lines.append("core_el %d %d %.2f %.2f %.2f" % (len(els), k, px, py, pz))
                         els.append(e3)
                     if why: warns.append(why)
             extra = tile_lines

@@ -16,6 +16,8 @@
 
 void ShotRequest(std::string* path, HANDLE done);  // shot.cpp: take a screenshot at the next Present
 bool ShotCancel();
+std::string ShotBurst(int n);  // Flake 2026-11-04: shot.cpp, "shot burst N"
+bool ShotBurstBusy();
 
 namespace door {
 
@@ -383,6 +385,17 @@ Json Handle(const Json& req) {
         return submit(j);
     }
 
+    if ((cmd == "shot" || cmd == "screenshot") && args.size() >= 1 && Lower(args[0]) == "burst") {  // Flake 2026-11-04
+        int n = args.size() >= 2 ? atoi(args[1].c_str()) : 12;
+        std::string tag = ShotBurst(n);
+        if (tag.empty()) return Err("a burst is already running (or N < 1)");
+        for (int i = 0; i < 1000 && ShotBurstBusy(); i++) Sleep(10);
+        Json j = Ok();
+        j["files"] = Narrow(g_gameDir) + "\\shots\\" + tag + "_NN.png";
+        j["frames"] = (double)n;
+        j["note"] = "one capture per consecutive Present; PNGs are written by worker threads (allow ~1 s)";
+        return j;
+    }
     if (cmd == "shot" || cmd == "screenshot") {
         std::string path;
         HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);

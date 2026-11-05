@@ -13,6 +13,7 @@
 #include "../door/door_internal.h"
 #include "../lpc.h"
 #include "mission.h"
+#include "../dev/freecam.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -55,6 +56,7 @@ struct Set {
     std::vector<float> local;                // core: each element instance's emitter offset (x, y, z), read at spawn
     std::vector<double> offSince;            // core: per tile, when it last wanted to be off (0 = on)
     std::vector<bool> tileOn;
+    bool muted = false;                      // door "fx solo <name>": the other sets are removed (diagnosis)
 };
 struct Zone { int prio; float y0, y1; unsigned mask; bool on; float wind, wd[3]; float x[4], z[4]; };
 
@@ -155,6 +157,14 @@ void Kill(u8* unit) {
 }
 
 bool Camera(float pos[3], float yaw[2]) {   // yaw: unit (sin, cos) of the horizontal look direction
+    if (FreeCamOn()) {   // the free camera overwrites the game camera after the game's own update; reading the camera
+                         // object here alternated between the two views frame to frame -> weather tiles jumped (flicker)
+        FreeCamPose fp = FreeCamGetPose();
+        pos[0] = fp.pos[0]; pos[1] = fp.pos[1]; pos[2] = fp.pos[2];
+        float dx = fp.target[0] - fp.pos[0], dz = fp.target[2] - fp.pos[2], l = sqrtf(dx * dx + dz * dz);
+        if (!(l > 1e-3f)) { yaw[0] = 0; yaw[1] = 1; } else { yaw[0] = dx / l; yaw[1] = dz / l; }
+        return true;
+    }
     __try {
         u8* cam = *(u8**)0x018D0CDC;                       // g_sCamera
         u8* uc = cam ? *(u8**)(cam + 0x30 + 4) : nullptr;  // viewport 0 camera
@@ -210,8 +220,13 @@ void LoadList(const std::string& stage) {
             s.efl = a; s.core = !_stricmp(b, "core"); g_sets.push_back(s);
         } else if (!g_sets.empty() && sscanf_s(line, "group %d %f %f %f %f", &bit, &g.x, &g.y, &g.z, &g.r) == 5) {
             if (bit >= 0 && bit < 32) { g_sets.back().groups.resize((std::max<size_t>)(g_sets.back().groups.size(), bit + 1)); g_sets.back().groups[bit] = g; }
-        } else if (!g_sets.empty() && sscanf_s(line, "core_el %d %d", &bit, &on) == 2) {
-            if (bit >= 0 && bit < 4096) { g_sets.back().coreEl.resize((std::max<size_t>)(g_sets.back().coreEl.size(), bit + 1), 0); g_sets.back().coreEl[bit] = on; }
+        } else if (!g_sets.empty() && sscanf_s(line, "core_el %d %d %f %f %f", &bit, &on, &g.x, &g.y, &g.z) == 5) {
+            Set& cs = g_sets.back();   // element bit -> tile on, its converted offset (x, y, z) in the camera frame
+            if (bit >= 0 && bit < 4096) {
+                cs.coreEl.resize((std::max<size_t>)(cs.coreEl.size(), bit + 1), 0); cs.coreEl[bit] = on;
+                cs.local.resize(3 * cs.coreEl.size(), 0.f);
+                cs.local[3 * bit] = g.x; cs.local[3 * bit + 1] = g.y; cs.local[3 * bit + 2] = g.z;
+            }
         } else if (!g_sets.empty() && sscanf_s(line, "tile %d %f %f %f %f", &bit, &t.ox, &t.oy, &t.oz, &t.half) == 5) {
             if (bit >= 0 && bit < 32) { g_sets.back().tiles.resize((std::max<size_t>)(g_sets.back().tiles.size(), bit + 1)); g_sets.back().tiles[bit] = t; }
         }
@@ -225,18 +240,6 @@ bool SpawnSet(Set& s) {
     float origin[3] = {0, 0, 0};
     s.unit = s.res ? Spawn(s.res, origin, s.prewarm > 0 ? s.prewarm : 1) : nullptr;
     s.bits = ~0u;
-    s.local.clear();
-    if (s.unit && s.core) {   // element instances: u16 count +0x1C0, array +0x1CC, stride 0x230, emitter offset +0x30
-        __try {
-            unsigned n = *(uint16_t*)(s.unit + 0x1C0);
-            u8* arr = *(u8**)(s.unit + 0x1CC);
-            for (unsigned i = 0; arr && i < n && i < 4096; i++) {
-                float* q = (float*)(arr + i * 0x230 + 0x30);
-                s.local.push_back(q[0]); s.local.push_back(q[1]); s.local.push_back(q[2]);
-            }
-        } __except (EXCEPTION_EXECUTE_HANDLER) { s.local.clear(); }
-        Log("lp1 fx: core %s: %zu element instances (list %zu)", s.efl.c_str(), s.local.size() / 3, s.coreEl.size());
-    }
     if (s.tries++ < 2)
         Log("lp1 fx: %s %s -> res %p unit %p", s.core ? "core" : "set", s.efl.c_str(), s.res, s.unit);
     return s.unit != nullptr;
@@ -275,6 +278,7 @@ unsigned WantBits(const Set& s, const float cam[3], const float yaw[2]) {
 }
 
 void FrameSet(Set& s, const float cam[3], const float yaw[2], double now) {
+    if (s.muted) { if (s.unit) { Kill(s.unit); s.unit = nullptr; } return; }
     unsigned want = WantBits(s, cam, yaw);
     if (s.unit && !UnitAlive(s.unit)) s.unit = nullptr;
     if (s.core) {
@@ -294,12 +298,15 @@ void FrameSet(Set& s, const float cam[3], const float yaw[2], double now) {
             s.retryAt = g_frame + 30;
             if (!SpawnSet(s)) return;
         }
+        // Move the emitters by writing the element's common-block position in the loaded effect list (rEffectList
+        // +0x64 = body; record i = 4 u32 (offset << 8 | kind), [0] = common block, position +0x30). Writing the element
+        // instances (+0x30) instead made the drawn layer alternate between two positions frame to frame (LP2 rebuilds
+        // the instance emitter from the common block), i.e. the weather flicker.
         __try {
-            unsigned n = *(uint16_t*)(s.unit + 0x1C0);
-            u8* arr = *(u8**)(s.unit + 0x1CC);
-            for (unsigned i = 0; arr && i < n && 3 * i + 2 < s.local.size(); i++) {
+            u8* body = *(u8**)((u8*)s.res + 0x64);
+            for (size_t i = 0; body && 3 * i + 2 < s.local.size(); i++) {
                 int k = i < s.coreEl.size() ? s.coreEl[i] : 0;
-                float* q = (float*)(arr + i * 0x230 + 0x30);
+                float* q = (float*)(body + (*(uint32_t*)(body + i * 16) >> 8) + 0x30);
                 float lx = s.local[3 * i], ly = s.local[3 * i + 1], lz = s.local[3 * i + 2];
                 if (k < (int)nt && s.tileOn[k]) {   // camera frame: +Z = horizontal look direction
                     q[0] = cam[0] + lx * yaw[1] + lz * yaw[0];
@@ -529,6 +536,17 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
             else { g_enabled = 1; std::string st = g_stage.empty() ? Lp1MissionStage() : g_stage; OnLoad(st.c_str()); }
             ap.newv = g_active ? "on" : "off";
             ap.watchSeconds = 3.0;
+            return Step::Done;
+        };
+        return Submit(job);
+    }
+    if (sub == "solo") {    // fx solo <part of a set name> | all: keep only the matching sets (diagnosis)
+        std::string want = Lower(arg(1));
+        job.desc = "lp1 fx solo " + want;
+        job.apply = [want](Applied& ap, std::string* why) {
+            int n = 0;
+            for (Set& s : g_sets) { s.muted = !(want.empty() || want == "all" || Lower(s.efl).find(want) != std::string::npos); n += !s.muted; }
+            ap.newv = std::to_string(n) + " sets on";
             return Step::Done;
         };
         return Submit(job);

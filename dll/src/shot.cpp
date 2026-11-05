@@ -56,6 +56,9 @@ static std::string StageName() {  // "s104" from [LP1Test] Redirect=lpc\redirect
 }
 
 static std::wstring g_lastName;  // file name of the last capture (dev door "shot")
+static std::wstring g_burstTag;  // Flake 2026-11-04: dev door "shot burst N": consecutive Presents -> <tag>_NN.png
+static volatile LONG g_burstLeft;
+static int g_burstIdx;
 static void Capture(IDXGISwapChain* sc) {
     g_lastName.clear();
     ID3D11Device* dev = nullptr;
@@ -131,6 +134,8 @@ static void Capture(IDXGISwapChain* sc) {
                     wchar_t name[160];
                     swprintf_s(name, L"%04u%02u%02u-%02u%02u%02u_%hs_%hs.png", t.wYear, t.wMonth, t.wDay, t.wHour,
                                t.wMinute, t.wSecond, stage.c_str(), scene ? scene : "none");
+                    if (!g_burstTag.empty())  // Flake 2026-11-04: burst frames get their own numbered names
+                        swprintf_s(name, L"%ls_%02d.png", g_burstTag.c_str(), g_burstIdx);
                     job->path = g_gameDir + L"\\shots\\" + name;
                     g_lastName = name;
                     float p[3];
@@ -141,7 +146,7 @@ static void Capture(IDXGISwapChain* sc) {
                         Log("shot: shots\\%ls | stage %s | scene %s | position (not in gameplay)", name, stage.c_str(),
                             scene ? scene : "?");
                     std::thread(Encode, job).detach();
-                    MessageBeep(MB_OK);
+                    if (g_burstTag.empty()) MessageBeep(MB_OK);  // Flake 2026-11-04: no beep per burst frame
                 }
             }
             staging->Release();
@@ -163,6 +168,22 @@ void ShotRequest(std::string* path, HANDLE done) {
 bool ShotCancel() {  // true: the request was withdrawn before Present took it
     return InterlockedExchangePointer((void**)&g_doorDone, nullptr) != nullptr;
 }
+
+// Flake 2026-11-04: dev door "shot burst N": the next N Presents are captured as shots\<tag>_00.png ... (returns the tag)
+std::string ShotBurst(int n) {
+    if (g_burstLeft > 0 || n < 1) return "";
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t tag[64];
+    swprintf_s(tag, L"burst%02u%02u%02u", t.wHour, t.wMinute, t.wSecond);
+    g_burstTag = tag;
+    g_burstIdx = 0;
+    InterlockedExchange(&g_burstLeft, n > 60 ? 60 : n);
+    char a[64];
+    WideCharToMultiByte(CP_UTF8, 0, tag, -1, a, sizeof(a), nullptr, nullptr);
+    return a;
+}
+bool ShotBurstBusy() { return g_burstLeft > 0; }
 
 void ShotInstall() {
     g_key = GetPrivateProfileIntW(L"Dev", L"ShotKey", VK_F12, (g_gameDir + L"\\LPC.ini").c_str());
@@ -192,6 +213,11 @@ void ShotAfterOverlay(IDXGISwapChain* sc) {
 
 void ShotPresent(IDXGISwapChain* sc) {  // overlay.cpp's Present hook, before the overlay draws
     DoorNotePresent();  // dev door: render fps
+    if (g_burstLeft > 0) {  // Flake 2026-11-04: dev door "shot burst N" (one capture per Present, N in a row)
+        __try { Capture(sc); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        g_burstIdx++;
+        if (InterlockedDecrement(&g_burstLeft) == 0) g_burstTag.clear();
+    }
     if (HANDLE done = (HANDLE)InterlockedExchangePointer((void**)&g_doorDone, nullptr)) {  // dev door "shot"
         __try { Capture(sc); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("shot: capture failed (exception)"); }
         char a[200] = "";
