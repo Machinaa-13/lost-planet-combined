@@ -218,6 +218,7 @@ class Templates:
 
 
 # ------------------------------------------------------------------ element conversion
+TYPE9_SCALE = 2.0
 SHAPE_MAP = {0: 1, 5: 2, 6: 3, 1: 5, 3: 4, 4: 6, 2: 7, 7: 7}     # LP1 shape -> LP2 shapeKind
 
 
@@ -343,7 +344,10 @@ class Converter:
         b = el.b
         o = el.o
         # ---- common (emitter)
-        L.setf(c, 0x008, "H", max(1, el.f(0x0E, "H")))
+        # pool: LP2 cuts maxParticles to 5/16 or 9/16 at lower quality settings unless flags1E0 bit 2 is set, and a
+        # full pool recycles live particles (snow flakes vanishing mid-air = flicker); LP1's pool + 50 % headroom
+        L.setf(c, 0x008, "H", min(65000, max(1, el.f(0x0E, "H") * 3 // 2)))
+        L.setf(c, 0x1E0, "I", struct.unpack_from("<I", c, 0x1E0)[0] | 0x4)
         L.setf(c, 0x010, "8i", *([el.f(0x08, "i")] + [-1] * 7))
         shape = b[o + 0x28]
         p = list(el.f(0x10, "6f"))
@@ -405,7 +409,11 @@ class Converter:
             aspect, aspectv = pair(b, o + 0x130), pair(b, o + 0x138)
             roll, rollv = ang_pair(b, o + 0x118), ang_pair(b, o + 0x11C)
         elif t == 9:
+            # LP1 GPU point sprite (XfPrimGPU): its geometry shader scales the cell by a CPU constant we don't have;
+            # 1:1 gave sub-centimetre flakes that LP2 draws as flickering sub-pixel dots. TYPE9_SCALE is set by eye
+            # against LP1's s104 frames (flakes 2-4 px at 5-10 m).
             size, sizev = pair(b, o + 0x130), pair(b, o + 0x138)
+            size, sizev = (size[0] * TYPE9_SCALE, size[1] * TYPE9_SCALE), (sizev[0] * TYPE9_SCALE, sizev[1] * TYPE9_SCALE)
             aspect, aspectv, roll, rollv = (1.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)
         elif t == 1:                                                # trail: head width as a sprite (no ribbon)
             size, sizev = pair(b, o + 0x130), pair(b, o + 0x140)
@@ -559,7 +567,7 @@ def clusters(points, radius, maxn=31):
     return [(tuple(sum(q[k] for q in c[1]) / len(c[1]) for k in range(3)), max(math.dist(c[0], q) for q in c[1])) for c in cs]
 
 
-MAX_POOL = 3000   # an LP2 effect whose element asks for a bigger particle pool dies at once (tested: 3000 lives,
+MAX_POOL = 4500   # an LP2 effect whose element asks for a bigger particle pool dies at once (tested: 3000 lives,
                   # core00's 6000 does not); LP1's GPU snow (type 9) needs more, so such elements are split
 
 

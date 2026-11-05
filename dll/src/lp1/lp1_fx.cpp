@@ -209,11 +209,11 @@ void LoadList(const std::string& stage) {
         } else if (sscanf_s(line, "set %259s %31s %f %d %d", a, (unsigned)sizeof(a), b, (unsigned)sizeof(b), &s.cull, &s.prewarm, &s.flags) == 5) {
             s.efl = a; s.core = !_stricmp(b, "core"); g_sets.push_back(s);
         } else if (!g_sets.empty() && sscanf_s(line, "group %d %f %f %f %f", &bit, &g.x, &g.y, &g.z, &g.r) == 5) {
-            if (bit >= 0 && bit < 32) { g_sets.back().groups.resize(std::max<size_t>(g_sets.back().groups.size(), bit + 1)); g_sets.back().groups[bit] = g; }
+            if (bit >= 0 && bit < 32) { g_sets.back().groups.resize((std::max<size_t>)(g_sets.back().groups.size(), bit + 1)); g_sets.back().groups[bit] = g; }
         } else if (!g_sets.empty() && sscanf_s(line, "core_el %d %d", &bit, &on) == 2) {
-            if (bit >= 0 && bit < 4096) { g_sets.back().coreEl.resize(std::max<size_t>(g_sets.back().coreEl.size(), bit + 1), 0); g_sets.back().coreEl[bit] = on; }
+            if (bit >= 0 && bit < 4096) { g_sets.back().coreEl.resize((std::max<size_t>)(g_sets.back().coreEl.size(), bit + 1), 0); g_sets.back().coreEl[bit] = on; }
         } else if (!g_sets.empty() && sscanf_s(line, "tile %d %f %f %f %f", &bit, &t.ox, &t.oy, &t.oz, &t.half) == 5) {
-            if (bit >= 0 && bit < 32) { g_sets.back().tiles.resize(std::max<size_t>(g_sets.back().tiles.size(), bit + 1)); g_sets.back().tiles[bit] = t; }
+            if (bit >= 0 && bit < 32) { g_sets.back().tiles.resize((std::max<size_t>)(g_sets.back().tiles.size(), bit + 1)); g_sets.back().tiles[bit] = t; }
         }
     }
     fclose(f);
@@ -327,6 +327,97 @@ void FrameSet(Set& s, const float cam[3], const float yaw[2], double now) {
     w[0] = g_wind[0]; w[1] = g_wind[1]; w[2] = g_wind[2];
 }
 
+
+// ---- LP1 snow under the feet (milestone b; LP1 0x00715A80 foot plants -> 0x0067ECE0 sl_HM\hm__00 by material)
+struct SnowTri { float v[9]; unsigned mat; };
+std::vector<SnowTri> g_snow;
+std::vector<std::vector<int>> g_snowGrid;
+float g_snowX0, g_snowZ0; int g_snowNx, g_snowNz;
+const float kSnowCell = 400.f;
+void* g_footRes[2];                 // foot_snow, foot_deepsnow
+float g_lastFoot[3]; bool g_haveFoot; float g_stepAcc; int g_stepSide; double g_lastStepAt;
+int g_steps[2];
+
+void LoadSnow(const std::string& stage) {
+    g_snow.clear(); g_snowGrid.clear(); g_footRes[0] = g_footRes[1] = nullptr; g_haveFoot = false;
+    std::wstring file = g_gameDir + L"\\nativePC\\lpc\\fx\\" + std::wstring(stage.begin(), stage.end()) + L"\\snow.bin";
+    FILE* f = _wfopen(file.c_str(), L"rb");
+    if (!f) return;
+    char magic[4]; unsigned n = 0;
+    if (fread(magic, 1, 4, f) == 4 && !memcmp(magic, "SNW1", 4) && fread(&n, 4, 1, f) == 1 && n < 1000000) {
+        g_snow.resize(n);
+        if (fread(g_snow.data(), sizeof(SnowTri), n, f) != n) g_snow.clear();
+    }
+    fclose(f);
+    if (g_snow.empty()) return;
+    float x0 = 1e30f, z0 = 1e30f, x1 = -1e30f, z1 = -1e30f;
+    for (auto& t : g_snow) for (int k = 0; k < 3; k++) { x0 = (std::min)(x0, t.v[3 * k]); x1 = (std::max)(x1, t.v[3 * k]); z0 = (std::min)(z0, t.v[3 * k + 2]); z1 = (std::max)(z1, t.v[3 * k + 2]); }
+    g_snowX0 = x0; g_snowZ0 = z0;
+    g_snowNx = (int)((x1 - x0) / kSnowCell) + 1; g_snowNz = (int)((z1 - z0) / kSnowCell) + 1;
+    if ((size_t)g_snowNx * g_snowNz > 4000000) { g_snow.clear(); return; }
+    g_snowGrid.assign((size_t)g_snowNx * g_snowNz, {});
+    for (int i = 0; i < (int)g_snow.size(); i++) {
+        const auto& t = g_snow[i];
+        float a = (std::min)({t.v[0], t.v[3], t.v[6]}), b = (std::max)({t.v[0], t.v[3], t.v[6]});
+        float c = (std::min)({t.v[2], t.v[5], t.v[8]}), d = (std::max)({t.v[2], t.v[5], t.v[8]});
+        for (int gz = (int)((c - z0) / kSnowCell); gz <= (int)((d - z0) / kSnowCell) && gz < g_snowNz; gz++)
+            for (int gx = (int)((a - x0) / kSnowCell); gx <= (int)((b - x0) / kSnowCell) && gx < g_snowNx; gx++)
+                g_snowGrid[(size_t)gz * g_snowNx + gx].push_back(i);
+    }
+    Log("lp1 fx: %s: %zu snow triangles under the feet", stage.c_str(), g_snow.size());
+}
+
+// LP1 ground material at a foot position: -1 none, 0 snow, 1 deep snow (Havok material 1)
+int SnowAt(const float p[3]) {
+    if (g_snow.empty()) return -1;
+    int gx = (int)((p[0] - g_snowX0) / kSnowCell), gz = (int)((p[2] - g_snowZ0) / kSnowCell);
+    if (gx < 0 || gz < 0 || gx >= g_snowNx || gz >= g_snowNz) return -1;
+    int best = -1; float bestDy = 1e9f;
+    for (int i : g_snowGrid[(size_t)gz * g_snowNx + gx]) {
+        const float* v = g_snow[i].v;
+        float ux = v[3] - v[0], uz = v[5] - v[2], wx = v[6] - v[0], wz = v[8] - v[2];
+        float det = ux * wz - uz * wx;
+        if (fabsf(det) < 1e-3f) continue;
+        float dx = p[0] - v[0], dz = p[2] - v[2];
+        float s = (dx * wz - dz * wx) / det, t = (ux * dz - uz * dx) / det;
+        if (s < 0 || t < 0 || s + t > 1) continue;
+        float y = v[1] + s * (v[4] - v[1]) + t * (v[7] - v[1]);
+        float dy = fabsf(y - p[1]);
+        if (dy < 60.f && dy < bestDy) { bestDy = dy; best = (int)g_snow[i].mat; }
+    }
+    return best;
+}
+
+// LP1 spawns hm__00 at the planted foot on every step (0x00715A80); approximated by distance walked: a step every
+// 80 cm (walk) / 125 cm (run), alternating feet 12 cm to the side.
+void FootFrame(double now) {
+    u8* pl = (u8*)Lp1MissionPlayer();
+    if (!pl || g_snow.empty()) { g_haveFoot = false; return; }
+    float p[3];
+    __try { const float* q = (const float*)(pl + 0x30); p[0] = q[0]; p[1] = q[1]; p[2] = q[2]; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    if (!g_haveFoot) { memcpy(g_lastFoot, p, sizeof(p)); g_haveFoot = true; g_stepAcc = 0; return; }
+    float dx = p[0] - g_lastFoot[0], dz = p[2] - g_lastFoot[2], dy = p[1] - g_lastFoot[1];
+    float d = sqrtf(dx * dx + dz * dz);
+    if (d > 300.f) { memcpy(g_lastFoot, p, sizeof(p)); return; }   // teleport / warp
+    if (d < 0.5f) return;
+    double dt = now - g_lastStepAt;
+    float speed = dt > 0 ? (float)(g_stepAcc / (std::max)(dt, 0.001)) : 0.f;
+    g_stepAcc += d;
+    memcpy(g_lastFoot, p, sizeof(p));
+    float stride = speed > 250.f ? 125.f : 80.f;
+    if (g_stepAcc < stride || fabsf(dy) > 30.f) return;             // airborne / falling: no step
+    g_stepAcc = 0; g_lastStepAt = now;
+    int m = SnowAt(p);
+    if (m < 0) return;
+    if (!g_footRes[m]) g_footRes[m] = LoadEfl(m ? "lpc\\fx\\unit\\foot_deepsnow" : "lpc\\fx\\unit\\foot_snow");
+    if (!g_footRes[m]) return;
+    float side = (g_stepSide ^= 1) ? 12.f : -12.f;
+    float fx = p[0] + (dz / d) * side, fz = p[2] - (dx / d) * side;
+    float at[3] = {fx, p[1], fz};
+    if (Spawn(g_footRes[m], at, 0)) g_steps[m]++;
+}
+
 void OnLoad(const char* stage) {
     Ini();
     KillAll();
@@ -335,7 +426,17 @@ void OnLoad(const char* stage) {
     if (!g_enabled || g_stage.empty()) return;
     LoadList(g_stage);
     LoadGround(g_stage);
-    g_active = !g_sets.empty();   // units are spawned by the first frames (only the sets in range)
+    LoadSnow(g_stage);
+    {   // the foot-puff effects' textures / anims (lpc\fx\unit\fx.txt)
+        std::wstring file = g_gameDir + L"\\nativePC\\lpc\\fx\\unit\\fx.txt";
+        if (FILE* f = _wfopen(file.c_str(), L"rb")) {
+            char line[512], a[260], b[32];
+            while (fgets(line, sizeof(line), f))
+                if (sscanf_s(line, "res %31s %259s", b, (unsigned)sizeof(b), a, (unsigned)sizeof(a)) == 2) { Res r; r.cls = b; r.path = a; g_res.push_back(r); }
+            fclose(f);
+        }
+    }
+    g_active = !g_sets.empty() || !g_snow.empty();   // units are spawned by the first frames (only the sets in range)
     if (g_active) LoadDeps();
 }
 
@@ -347,6 +448,7 @@ void OnFrame(const char*, double now, float) {
     const Zone* wz = ZoneFor(cam[0], cam[1], cam[2], 8);
     for (int i = 0; i < 3; i++) g_wind[i] = wz ? wz->wind * wz->wd[i] : 0.f;
     for (Set& s : g_sets) FrameSet(s, cam, yaw, now);
+    FootFrame(now);
 }
 
 void OnUnload(const char*) {
@@ -409,6 +511,12 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
             a.push(Json(b));
         }
         j["sets"] = a;
+        j["snow_triangles"] = (double)g_snow.size();
+        j["foot_puffs"] = (double)g_steps[0];
+        j["foot_puffs_deep"] = (double)g_steps[1];
+        float pp[3] = {0, 0, 0};
+        if (u8* pl = (u8*)Lp1MissionPlayer()) { const float* q = (const float*)(pl + 0x30); pp[0] = q[0]; pp[1] = q[1]; pp[2] = q[2]; }
+        j["ground_under_player"] = (double)SnowAt(pp);
         return j;
     }
     Job job;

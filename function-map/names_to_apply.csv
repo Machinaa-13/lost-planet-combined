@@ -33957,3 +33957,16 @@ address,kind,namespace,name,confidence,evidence
 0x00a836e0,function,uAk20,vfunc_53_update,high,"per frame: timers, uAkrid::vfunc_53, vtable +0xF0, +0xE4 (uCharacterBase::vfunc_57 mode dispatch), shots / target (Ak10)"
 0x009bc5c0,function,uCharacterBase,vfunc_227_playMotion0,high,"vtable +0x38C: (motion, blend, start, speed, attr), RET 0x14; missing motion -> 0xFFFF; -> uModel::playMotion(0, ..) (Ak10)"
 0x009bc6d0,function,uCharacterBase,vfunc_228_playMotionN,high,"vtable +0x390: (layer, motion, blend, start, speed, attr), RET 0x18 (Ak10)"
+0x00e2bb50,function,uShell05A3,ctor,high,"attack volume (LP1 uShellEffectA3 0x00915BA0): thiscall (from, to, owner, owner, attack data, kind, p7, p8, radius -1), RET 0x24, 0x1470 bytes, vtable 0x01618BD0, class 0x05A30000 (Ak10)"
+0x00b16240,function,uAkrid,vfunc_77_glowScale,high,"per-material _TM glow scale (table +0x2318, count +0x231C, masks +0x2328/+0x232C); default 1,1,1 (Ak10)"
+0x00b14a90,function,uAkrid,setGlowTable,high,"+0x2318 = table, +0x231C = count, entries reset (called by Akrid ctors) (Ak10)"
+0x00b16320,function,uAkrid,setMaterialGlow,high,"(material, r, g, b, a): sets the entry and its mask bit (Ak10)"
+0x004a1900,function,sUnit,addToLine,high,"thiscall (line, unit), RET 8: appends a unit to a move line (Ak10)"
+0x00f99140,function,cHitList,shapeIndex,high,"thiscall (hit object): index of the hit shape in the unit's hit list (+0x10D0), 200+ for extras, -1 none (Ak10)"
+
+0x008424a0,function,sPlanetEffectVFR,createEffect,high,"Flake 2026-11-04: (rEffectList*, pos*, euler*, ?, loopFrame) thiscall RET 0x14; used by src\lp1\lp1_fx.cpp"
+0x0084ce10,function,sPlanetMain,createHeaps,high,"Flake helper 2026-11-04: EffectVFR heap 8 MB (PUSH 0x800000 at 0x0084CE8A)"
+0x006802b0,function,rEffectList,load,high,Flake 2026-11-04: EFL 0x20090611 raw image
+0x005ed830,function,uEffect,sampleShape,high,Flake helper: shape kinds 1-8
+0x005f7840,function,uEffect,drawType0,high,Flake helper: type 0 billboards
+0x005ea9e0,function,uEffect,moveKind2,high,Flake helper: motion kind 2 (damping)

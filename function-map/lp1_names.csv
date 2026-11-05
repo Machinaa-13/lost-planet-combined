@@ -193,3 +193,23 @@ address,kind,namespace,name,confidence,evidence
 0x004A5FC0,function,rMotionList,vfunc_08_load,high,"LMT v0x28: motion header 0xC0, 2 event groups, tracks 0x20 (Cine; lp1_lmt.py)"
 0x009A1910,function,cEventExecPuppetDemo,update,high,"puppet demo steps: 0 fade out (FUN_006a0410), stop flags, 1 hide HUD, 2 start demo scheduler, 4 wait end / skip, 5 fade in + system flag 0x8000000 clear; s223 special state 10 (Cine)"
 0x00C6901C,label,,puppetDemoNames,high,"table of demo paths event\dXXxXX\dXXxXX by puppet demo number (s223: 9 = d22x01) (Cine)"
+0x00915BA0,function,uShellEffectA3,ctor,high,"LP1 attack volume (from, to, owner, owner, attack data 0x40 B, kind, p7, p8, radius); = LP2 class 0x05A30000 ctor 0x00E2BB50 (Ak10)"
+0x00717380,function,uCharacter,damageByShape,medium,"asks vtable +0x248 (slot 146) per hit shape; 0 = no damage (Ak10)"
+0x00774370,function,uAk10,isWeakShape,high,"slot 203: hit shapes 0x30..0x3D (Ak10)"
+0x00774390,function,uAk10,damageFilter,high,"slot 146: shapes 0x30..0x3B -> part 0..11 (life capped by the part's), 0x3C/0x3D full, others 0 (armour) (Ak10)"
+0x00493ED0,function,rEffectSetDataList,load,high,"Flake 2026-11-04: ESL 0x20060714, raw memory image + fixups (notes\engine\effects.md)"
+0x00494370,function,rEffectSetDataList,fixupElements,high,Flake 2026-11-04
+0x00493AC0,function,rEffectSetData,fixupElement,high,"Flake 2026-11-04: per element type: rEffectAnimation +0xC0, model +0x120, strip +0x30"
+0x00491FC0,function,rEffectAnimation,load,high,Flake 2026-11-04: EFA 0x20051116
+0x004DDEC0,function,uEffectEdit,initSpriteParticle,high,Flake helper 2026-11-03: type 0 / 12 particle init
+0x004E1620,function,uEffectEdit,initGpuSprite,high,Flake 2026-11-04: type 9 init (scale +0x130)
+0x004EA760,function,uEffectEdit,moveKind1,high,Flake helper: motion kinds 1/2
+0x004EAED0,function,uEffectEdit,moveKind3,high,Flake helper: motion kinds 3/4 (damping)
+0x00905050,function,uPlanetEffectWeather,setupTiles,high,Flake helper: 11 camera-following weather tiles
+0x009042C0,function,uPlanetEffectWeather,tick,high,"Flake helper: zone weather gate + camera ray"
+0x00679A70,function,sPlanetEffect,createScrSet,high,"Flake helper: ScrList mType 4 (mPara1 cull, mPara2 prewarm, mPara3 flags)"
+0x006799D0,function,sPlanetEffect,createCoreWeather,high,Flake helper: ScrList mType 3
+0x0067B140,function,sPlanetEffect,create,high,"Flake helper: (esl, pos, dir, owner, joint, flags, life, groupNo, materialNo, gen, line, zoneColour)"
+0x0067D9E0,function,sPlanetEffect,createFootMark,high,Flake snow helper: uPlanetEffectMark (sl_HM hm__10 / hm__51)
+0x0067B2E0,function,sPlanetEffect,materialVariant,high,Flake snow helper: Havok material -> ESL materialNo (1 -> 100 deep snow)
+0x0077D2D0,function,uAk10::FootEffectControl,update,high,"Flake helper: foot snow ak1001, cooldown 8 ticks"
