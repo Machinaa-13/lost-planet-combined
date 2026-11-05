@@ -57,6 +57,7 @@ struct Set {
     std::vector<double> offSince;            // core: per tile, when it last wanted to be off (0 = on)
     std::vector<bool> tileOn;
     bool muted = false;                      // door "fx solo <name>": the other sets are removed (diagnosis)
+    std::vector<int> elSolo;                 // door "fx solo <name>:i,j-k": only these core elements emit (diagnosis)
 };
 struct Zone { int prio; float y0, y1; unsigned mask; bool on; float wind, wd[3]; float x[4], z[4]; };
 
@@ -308,7 +309,8 @@ void FrameSet(Set& s, const float cam[3], const float yaw[2], double now) {
                 int k = i < s.coreEl.size() ? s.coreEl[i] : 0;
                 float* q = (float*)(body + (*(uint32_t*)(body + i * 16) >> 8) + 0x30);
                 float lx = s.local[3 * i], ly = s.local[3 * i + 1], lz = s.local[3 * i + 2];
-                if (k < (int)nt && s.tileOn[k]) {   // camera frame: +Z = horizontal look direction
+                bool elOk = s.elSolo.empty() || std::find(s.elSolo.begin(), s.elSolo.end(), (int)i) != s.elSolo.end();
+                if (elOk && k < (int)nt && s.tileOn[k]) {   // camera frame: +Z = horizontal look direction
                     q[0] = cam[0] + lx * yaw[1] + lz * yaw[0];
                     q[1] = cam[1] + ly;
                     q[2] = cam[2] - lx * yaw[0] + lz * yaw[1];
@@ -476,7 +478,7 @@ bool Lp1FxOwnsWeather() { return g_active && g_enabled > 0; }
 // PUSH 0x800000 at 0x0084CE8A); a unit whose block doesn't fit dies at once. LP1's own weather alone needs more
 // (core00 ~24K particles). Per-frame sprite vertices come from a 1 MB-per-context primitive buffer (0x0085630E,
 // MOV [ESP+0x18], 0x100000); sprites past it are skipped. Both are raised here, at DLL load (before sPlanetMain).
-// [LP1Test] FxHeapMB (default 32, 8 = LP2's), FxPrimMB (default 4, 1 = LP2's). Memory is committed: +24 MB / +3 MB.
+// [LP1Test] FxHeapMB (default 32, 8 = LP2's), FxPrimMB (default 8, max 10, 1 = LP2's; x 12 render contexts).
 static void PatchImm(uintptr_t at, uint32_t expect, uint32_t value, const char* what) {
     DWORD old;
     __try {
@@ -496,9 +498,9 @@ void Lp1FxInstall() {
     Ini();
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     int heap = GetPrivateProfileIntW(L"LP1Test", L"FxHeapMB", 32, ini.c_str());
-    int prim = GetPrivateProfileIntW(L"LP1Test", L"FxPrimMB", 4, ini.c_str());
+    int prim = GetPrivateProfileIntW(L"LP1Test", L"FxPrimMB", 8, ini.c_str());   // 4 MB overflowed with s104's weather: flakes dropped on alternate frames (flicker); 16 x 12 contexts fails to allocate
     if (heap > 8 && heap <= 64) PatchImm(0x0084CE8B, 0x00800000, (uint32_t)heap << 20, "EffectVFR heap");
-    if (prim > 1 && prim <= 16) PatchImm(0x00856312, 0x00100000, (uint32_t)prim << 20, "primitive buffer per context");
+    if (prim > 1 && prim <= 10) PatchImm(0x00856312, 0x00100000, (uint32_t)prim << 20, "primitive buffer per context");
     Lp1MissionAddHook(&kHook);
     Log("lp1 fx: %s ([LP1Test] Effects=%d; door 'fx')", g_enabled ? "on" : "off", g_enabled);
 }
@@ -541,11 +543,26 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         return Submit(job);
     }
     if (sub == "solo") {    // fx solo <part of a set name> | all: keep only the matching sets (diagnosis)
-        std::string want = Lower(arg(1));
-        job.desc = "lp1 fx solo " + want;
-        job.apply = [want](Applied& ap, std::string* why) {
+        std::string want = Lower(arg(1)), els;
+        size_t colon = want.find(':');
+        if (colon != std::string::npos) { els = want.substr(colon + 1); want = want.substr(0, colon); }
+        std::vector<int> list;   // "0,3,5-7"
+        for (size_t p = 0; p < els.size();) {
+            int a = atoi(els.c_str() + p), b = a;
+            size_t q = els.find_first_of(",-", p);
+            if (q != std::string::npos && els[q] == '-') { b = atoi(els.c_str() + q + 1); q = els.find(',', q); }
+            for (int v = a; v <= b && v - a < 4096; v++) list.push_back(v);
+            if (q == std::string::npos) break;
+            p = q + 1;
+        }
+        job.desc = "lp1 fx solo " + want + (els.empty() ? "" : ":" + els);
+        job.apply = [want, list](Applied& ap, std::string* why) {
             int n = 0;
-            for (Set& s : g_sets) { s.muted = !(want.empty() || want == "all" || Lower(s.efl).find(want) != std::string::npos); n += !s.muted; }
+            for (Set& s : g_sets) {
+                s.muted = !(want.empty() || want == "all" || Lower(s.efl).find(want) != std::string::npos);
+                s.elSolo = s.muted ? std::vector<int>() : list;
+                n += !s.muted;
+            }
             ap.newv = std::to_string(n) + " sets on";
             return Step::Done;
         };

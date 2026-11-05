@@ -219,6 +219,7 @@ class Templates:
 
 # ------------------------------------------------------------------ element conversion
 TYPE9_SCALE = 2.0
+TYPE9_ALPHA = 1.0
 SHAPE_MAP = {0: 1, 5: 2, 6: 3, 1: 5, 3: 4, 4: 6, 2: 7, 7: 7}     # LP1 shape -> LP2 shapeKind
 
 
@@ -331,6 +332,8 @@ class Converter:
     # -- one LP1 instance -> one LP2 element
     def element(self, inst, el, world_pos=True, force_sprite=None):
         t = el.type
+        if os.environ.get("LP1FX_SKIP_TYPES") and str(t) in os.environ["LP1FX_SKIP_TYPES"].split(","):
+            return None, "type %d skipped (LP1FX_SKIP_TYPES, test)" % t
         if t not in (0, 9, 1, 2, 12, 14) and not force_sprite:
             return None, "type %d" % t
         if t == 1 and el.b[el.o + 0xAD] + 1 == D3D_ONE:
@@ -396,8 +399,11 @@ class Converter:
         L.setf(d, 0x038, "I", b[o + 0xAF])                          # soft-particle byte (guess: LP2 0x38)
         mask = b[o + 0xA8]
         L.setf(d, 0x040, "H", (0x10 if mask & 0x10 else 0) | (0xF if mask & 0xF else 0))
-        L.setf(d, 0x048, "I", rgba(el.f(0xA4, "4B")))              # colour0 = LP1 colour B
-        L.setf(d, 0x04C, "I", rgba(el.f(0xA0, "4B")))              # colour1 = LP1 colour A
+        cb, ca = list(el.f(0xA4, "4B")), list(el.f(0xA0, "4B"))
+        if t == 9:
+            cb[3], ca[3] = int(cb[3] * TYPE9_ALPHA), int(ca[3] * TYPE9_ALPHA)
+        L.setf(d, 0x048, "I", rgba(cb))                            # colour0 = LP1 colour B
+        L.setf(d, 0x04C, "I", rgba(ca))                            # colour1 = LP1 colour A
         if t in (0, 9, 12):
             seq, seqr = b[o + 0x110], b[o + 0x111]
             st, str_ = b[o + 0x112], b[o + 0x113]
