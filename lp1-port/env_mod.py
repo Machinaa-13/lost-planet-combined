@@ -157,8 +157,15 @@ def lp1_ocean(stage):
         deep, shallow, refl = g("mDeepColor"), g("mShallowColor"), g("mReflectionColor")
         wa, ra, hdr = g("mWaterAmount", [1.0])[0], g("mReflectionAmount", [0.0])[0], g("mHdrMultiplier", [1.0])[0]
         col = [(deep[c] + shallow[c]) / 2 * wa + refl[c] * ra * hdr * 0.1 * 0.5 for c in range(3)]
+        # Lumen2 2026-11-04: its wave normal map (mpNormalmapTex, e.g. scr\stage1\s104\waves2 in m10_s100): the
+        # texture of the pack whose path appears in this scheduler's strings
+        import re
+        texs = {x.name.lower(): x.name for x in mtlib.Arc(pack).entries if x.type == mtlib.lp1_type_id("rTexture")}
+        normal = next((texs[m.decode("latin1").lower()] for m in re.findall(rb"[A-Za-z0-9_\x5c]{4,}", e.data)
+                       if m.decode("latin1").lower() in texs), None)
         return dict(x0=pos[0], z0=pos[2], x1=pos[0] + sx, z1=pos[2] + sz, y=pos[1], colour=[min(1.0, c) for c in col],
-                    deep=deep[:3], shallow=shallow[:3], reflection=refl[:3], amounts=[wa, ra, hdr], pack=os.path.basename(pack))
+                    deep=deep[:3], shallow=shallow[:3], reflection=refl[:3], amounts=[wa, ra, hdr], pack=os.path.basename(pack),
+                    normal=normal, tex_scale=[g("mTextureScale_X", [30.0])[0], g("mTextureScale_Z", [40.0])[0]])
     return None
 
 

@@ -573,6 +573,11 @@ NO_POINT_LIGHT_STAGES = {"s223"}
 # match and the outdoor views match after the measured grade (env_mod LP1_LOOK_TUNE). --no-om turns it off.
 OM_STAGES = {"s104"}
 
+# Lumen2 2026-11-04: stages whose LP1 OceanWater becomes the unlit, wave-textured bright sea (step 1b); --flat-ocean
+# keeps the old flat lightmap plane (which draws black in game)
+OCEAN_LOOK_STAGES = {"s104"}
+OCEAN_BRIGHT = 0.5   # matched to real LP1's near sea (bottom of the s104 shore views); dark end 0.4 x this; the far sea is LP2's fog
+
 
 def sdl_selftest(d):
     s = Sdl(d)
@@ -941,6 +946,7 @@ def main():
     ap.add_argument("--both-lods", action="store_true",
                     help="draw LP1's near and far LOD meshes together for every model (before 2026-11-03), "
                          "ignoring LP1_LOD_MODELS")
+    ap.add_argument("--flat-ocean", action="store_true", help="old flat lightmap sea plane even for OCEAN_LOOK_STAGES")
     ap.add_argument("--no-om", action="store_true", help="don't bake _OM for OM_STAGES (Lumen2 2026-11-03)")
     ap.add_argument("--point-lights", action="store_true",
                     help="bake LP1's scenery point lights even for NO_POINT_LIGHT_STAGES (Lumen2 2026-11-03)")
@@ -1116,8 +1122,29 @@ def main():
             # Horizon: clip at +-2.5 M (inside the 3 M backdrop) instead of +-500k, so the sea's edge sits at the
             # horizon instead of a visible straight line under it (s141)
             cl = lambda v: max(-2500000.0, min(2500000.0, v))
-            data = lp1_mod.make_plane_model(cl(oc["x0"]), cl(oc["z0"]), cl(oc["x1"]), cl(oc["z1"]), oc["y"], ocean_bm, flat_nm,
-                                            black_mm, ocean_lm, black_cm)
+            if a.stage in OCEAN_LOOK_STAGES and oc.get("normal") and not a.flat_ocean:
+                # Lumen2 2026-11-04 (Chris: "missing the frozen lake in Mission 1"): the lightmap plane below draws black
+                # in game (s104's dark band; even a red base map stayed black, cause not traced). LP1's sea is bright:
+                # its OceanWater shader is mostly a fresnel reflection of the sky (reflection colour x amount x HDR,
+                # s104 0.67-0.73 x 0.3 x 5) over the wave normal map. So the plane goes on the unlit template with a
+                # base map shaded from LP1's own wave normal map (lp1_ocean_tex), repeated as LP1's mTextureScale.
+                # Matched to real LP1 at s104 sea views (work\scratch\lumen2\seatest.sh, seareg.py): bright end
+                # OCEAN_BRIGHT x LP1's reflection colour, dark end 0.4 x that, contrast 1 (x amount x HDR / 1.5).
+                import lp1_ocean_tex
+                pk = mtlib.Arc(os.path.join(SRC1, oc["pack"]))
+                wv = next(x.data for x in pk.entries if x.name == oc["normal"] and x.type == mtlib.lp1_type_id("rTexture"))
+                k = OCEAN_BRIGHT * oc["amounts"][1] * oc["amounts"][2] / 1.5
+                write(os.path.join(root, ocean_bm + ".tex"), lp1_ocean_tex.ocean_base_tex(
+                    wv, [c * 0.4 * k for c in oc["reflection"]], oc["reflection"], k, 1.0))
+                sx = (cl(oc["x1"]) - cl(oc["x0"])) / (oc["x1"] - oc["x0"])
+                sz = (cl(oc["z1"]) - cl(oc["z0"])) / (oc["z1"] - oc["z0"])
+                data = lp1_mod.make_plane_model(cl(oc["x0"]), cl(oc["z0"]), cl(oc["x1"]), cl(oc["z1"]), oc["y"], ocean_bm,
+                                                flat_nm, black_mm, ocean_lm, black_cm, unlit=True,
+                                                uv_tiles=(oc["tex_scale"][0] * sx, oc["tex_scale"][1] * sz))
+                man["ocean_look"] = dict(unlit=True, normal=oc["normal"], bright=k)
+            else:
+                data = lp1_mod.make_plane_model(cl(oc["x0"]), cl(oc["z0"]), cl(oc["x1"]), cl(oc["z1"]), oc["y"], ocean_bm,
+                                                flat_nm, black_mm, ocean_lm, black_cm)
             chk = lp1_mod.Lp2Model(data)
             assert chk.encode() == data and not chk.check(), chk.check()
             write(os.path.join(root, path + ".mod"), data)
