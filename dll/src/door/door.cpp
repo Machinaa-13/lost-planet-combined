@@ -21,6 +21,7 @@ namespace door {
 
 Json MissionCommand(const std::vector<std::string>& args, const std::string& agent);  // Forge 2026-11-02: src\lp1\mission_door.cpp
 Json LightsCommand(const std::vector<std::string>& args, const std::string& agent);  // Lumen2 2026-11-03: src\lp1\lp1_lights.cpp
+Json FxCommand(const std::vector<std::string>& args, const std::string& agent);  // Flake 2026-11-04: src\lp1\lp1_fx.cpp
 
 namespace {
 
@@ -38,6 +39,7 @@ const char* kHelp =
     "mission status|flags|zones|fire <h3|s5>|flag <kind> <no> <0|1|2>|clear|reload|on|off|die|restart|next|close|say <kind> <no>; "  // Forge 2026-11-02
     "dig [list] | dig once|out [range_cm]; "  // Cache 2026-11-02
     "lights units <class>|status|zone|...; "  // Lumen2 2026-11-03
+    "fx status|on|off|reload|spawn <efl> [x y z]; "  // Flake 2026-11-04
     "dev room [preset]|light <preset>|pose <name> [m]|stand|clear|time pause|resume|<x>|weapon <class>|status; party off|on|status; warp dev [preset]";  // Lab 2026-11-03
 
 Json Ok() { Json j = Json::Object(); j["ok"] = true; return j; }
@@ -264,6 +266,7 @@ Json Handle(const Json& req) {
         };
         return submit(j);
     }
+    if (cmd == "fx") return FxCommand(args, agent);  // Flake 2026-11-04: LP1 effects (src\lp1\lp1_fx.cpp)
     if (cmd == "lights") return LightsCommand(args, agent);  // Lumen2 2026-11-03: LP1 look (src\lp1\lp1_lights.cpp)
     if (cmd == "mission") return MissionCommand(args, agent);  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission_door.cpp)
     if (cmd == "dev" || cmd == "party") return DevRoomCommand(cmd, args, agent);  // Lab 2026-11-03: src\dev\devroom.cpp

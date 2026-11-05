@@ -1,0 +1,838 @@
+"""LP1 particle effects (rEffectSetDataList .esl + rEffectAnimation .efa + rTexture) -> LP2 effect lists
+(rEffectList .efl + rEffectAnim .ean + rTexture). Flake, 2026-11-04. Python 3 stdlib only.
+
+  python lp1_effects.py --stage s104 [--out <game>\\nativePC\\lpc] [--only s10413,core00] [--dump]
+
+What it converts (Missions 0/1 for now: s223, s104, s111; the code is general for every stage):
+  * the stage's scenery effect sets (LP1 rScrList mType 4: mPara1 = cull distance cm, mPara2 = pre-warm ticks,
+    mPara3 bit 0 = horizontal-distance cull) and its "core" weather set (mType 3: 11 camera-following tiles);
+  * every instance of a set becomes one LP2 element (common + draw + envelope + motion block, cloned from 1-08's
+    ap0_moya element 0 and patched), at its LP1 world position. Identical blocks are shared (lp2_efl.build).
+
+Element types: LP1 0 (sprite) and 9 (simple sprite) -> LP2 0 (camera-facing billboard; same vertex packing and size
+formula in both games: halfH = size * frameH / 2 cm, halfW = size * aspect * frameW / 2). LP1 1 (trail) -> LP2 0
+sprites with the head width (approximation: no ribbon). LP1 2 / 14 (3D quad) -> LP2 type 2 is not decoded far enough
+yet -> sprite approximation (logged). Others (5 models, 7 / 12 flares, ...) are logged as skipped.
+Motion: LP1 kind 0 -> LP2 0 (follows emitter), 1/2 -> 1 (velocity + accel + gravity), 3/4 -> 2 (damping + growing fall),
+5.. -> 0 (logged). Fade (LP1 b1) == LP2 envelope. All timing is 30 ticks/s in both games, distances cm.
+Float pairs: LP1 base +- r, LP2 base + rnd01 * rand -> (b - r, 2 r). u16 pairs are the same in both.
+
+Output (new files only; regenerated files are backed up to work\\scratch\\flake\\backup\\ first):
+  lpc\\fx\\<stage>\\<set>.efl                     one per set
+  lpc\\fx\\effect\\<lp1 path>.ean / _BM.tex       shared EFA / texture conversions (same LP1 path = same file)
+  lpc\\fx\\<stage>\\fx.txt                        what src\\lp1\\lp1_fx.cpp spawns (format at write_list())
+  lpc\\fx\\<stage>\\fx_report.json                counts, skipped elements, warnings
+Field tables: lp1_esl.py (LP1), lp2_efl.py (LP2); evidence in notes\\engine\\effects.md.
+"""
+import argparse, json, math, os, shutil, struct, sys, time
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "tools", "xfs"))
+import mtlib, lp1_esl as E, lp2_efl as L, lp1_tex
+
+SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
+SRC2 = os.path.join(mtlib.ROOT, "source-files", "LP2")
+GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
+BACKUP = os.path.join(mtlib.WORK, "scratch", "flake", "backup")
+B = chr(92)
+PREFIX = "lpc" + B + "fx" + B          # resource-path prefix of our converted files
+
+T_ESL = mtlib.lp1_type_id("rEffectSetDataList")
+T_EFA = mtlib.lp1_type_id("rEffectAnimation")
+T_TEX = mtlib.lp1_type_id("rTexture")
+T_RSL = mtlib.lp1_type_id("rScrList")
+T_EFL2 = mtlib.type_id("rEffectList")
+
+R = E.read
+TWO_PI = 2.0 * math.pi
+
+
+# ------------------------------------------------------------------ helpers
+def pair(b, off):
+    """LP1 float (base, +-r) -> LP2 (base - r, 2r)."""
+    v, r = R(b, off, "2f")
+    r = abs(r)
+    return (v - r, 2.0 * r)
+
+
+def ang_pair(b, off):
+    """LP1 s16 (base, +-r), 4096 = 360 deg -> LP2 radians (base - r, 2r)."""
+    v, r = R(b, off, "2h")
+    r = abs(r)
+    k = TWO_PI / 4096.0
+    return ((v - r) * k, 2.0 * r * k)
+
+
+def rgba(b4):
+    """LP1 colour bytes B, G, R, A (D3DCOLOR) -> LP2 colour u32 with R in the low byte (tested in game: 0xFF0000FF
+    draws red)."""
+    bb, g, r, a = b4
+    return r | g << 8 | bb << 16 | a << 24
+
+
+def quat_y(a):
+    return (0.0, math.sin(a / 2.0), 0.0, math.cos(a / 2.0))
+
+
+def rot_y(v, a):
+    c, s = math.cos(a), math.sin(a)
+    return (v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c)
+
+
+# blend: LP1 bytes are D3DBLEND - 1 / D3DBLENDOP - 1. LP2 index = BLEND_MODES (draw byte 0x12 low nibble).
+D3D_SRCALPHA, D3D_INVSRCALPHA, D3D_ONE, D3D_SRCCOLOR, D3D_DESTCOLOR = 5, 6, 2, 3, 9
+def blend_index(src, dst, op):
+    src, dst, op = src + 1, dst + 1, op + 1
+    rev = op == 3
+    if src == D3D_ONE and dst == D3D_ONE:
+        return 9 if rev else 4
+    if src == D3D_SRCALPHA and dst == D3D_ONE:
+        return 5 if rev else 0
+    if src == D3D_SRCALPHA and dst == D3D_INVSRCALPHA:
+        return 6 if rev else 1
+    if src == D3D_SRCCOLOR and dst == D3D_ONE:
+        return 7 if rev else 2
+    if src == D3D_SRCCOLOR and dst == D3D_INVSRCALPHA:
+        return 8 if rev else 3
+    if src == D3D_DESTCOLOR:
+        return 12 if dst == D3D_ONE else 13
+    return 1 if dst == D3D_INVSRCALPHA else 0
+
+
+# ------------------------------------------------------------------ LP1 side
+class Lp1Element:
+    """One LP1 element blob (body offset o) split into its blocks."""
+    def __init__(self, body, o):
+        self.o = o
+        self.type, self.fk, self.mk = body[o], body[o + 1], body[o + 2]
+        self.b = body                       # all offsets below are absolute in body
+        q = o + E.TYPE_SIZE[self.type]
+        self.fade = q if E.FADE_SIZE[self.fk] else None
+        q += E.FADE_SIZE[self.fk]
+        self.motion = q if E.MOTION_SIZE[self.mk] else None
+        q += E.MOTION_SIZE[self.mk]
+        self.points = [R(body, q + 0x10 * k, "3f") for k in range(body[o + 0xC])]
+        q += 0x10 * body[o + 0xC]
+        self.textures = [E.cstr(body[q + 0xC0 * k:q + 0xC0 * k + 0x40]) for k in range(body[o + 0xB0])]
+        q += 0xC0 * body[o + 0xB0] + R(body, o + 0x98, "I")
+        self.extra2 = q                     # type 7: flare sub-sprites (0x20 each)
+
+    def f(self, off, fmt):
+        return R(self.b, self.o + off, fmt)
+
+    @property
+    def efa(self):
+        return E.cstr(self.b[self.o + 0xC0:self.o + 0x100]) if self.type in (0, 1, 2, 3, 6, 7, 9, 12, 13, 14) else ""
+
+
+class Lp1Set:
+    def __init__(self, name, d):
+        if d[:4] != b"ESL\0":
+            raise ValueError("not an ESL: " + name)
+        self.name = name
+        n = R(d, 8, "I")
+        body = d[0x20:]
+        self.instances = []
+        self.elements = {}
+        for i in range(n):
+            o = R(body, i * 0x40, "I")
+            inst = dict(elem=o, group=R(body, i * 0x40 + 4, "i"), material=R(body, i * 0x40 + 8, "i"),
+                        delay=R(body, i * 0x40 + 0x14, "hH"), pos=R(body, i * 0x40 + 0x20, "3f"),
+                        rot=R(body, i * 0x40 + 0x30, "3f"))
+            self.instances.append(inst)
+            if o not in self.elements:
+                self.elements[o] = Lp1Element(body, o)
+
+
+class Efa:
+    """rEffectAnimation: rects (x, y, w, h) and sequences of (rect, ticks, ctl)."""
+    def __init__(self, d):
+        if d[:4] != b"EFA\0":
+            raise ValueError("not an EFA")
+        nr, nf, ns = R(d, 8, "H"), R(d, 0xA, "H"), d[0xC]
+        al = lambda x: (x + 15) & ~15
+        pr = 0x10; ps = pr + nr * 0x10; pf = ps + al(ns * 4)
+        self.rects = [R(d, pr + 0x10 * i, "4H") for i in range(nr)]
+        starts = [R(d, ps + 4 * i, "I") for i in range(ns)]
+        self.seqs = []
+        for s in starts:
+            fr, j = [], s
+            while j < nf:
+                r, c, ln = struct.unpack_from("<HBB", d, pf + 4 * j)
+                fr.append((r, max(1, c & 0x1F), c))
+                j += 1
+                if c & 0x40:
+                    break
+            self.seqs.append(fr)
+
+    def oneshot(self, seq):
+        fr = self.seqs[seq] if seq < len(self.seqs) else []
+        return bool(fr and fr[-1][2] & 0x80)
+
+    def expanded_index(self, seq, k):
+        fr = self.seqs[seq] if seq < len(self.seqs) else []
+        return sum(t for _, t, _ in fr[:k])
+
+    def uniform_ticks(self, seq):
+        fr = self.seqs[seq] if seq < len(self.seqs) else []
+        ts = {t for _, t, _ in fr}
+        return ts.pop() if len(ts) == 1 else None
+
+
+def efa_to_ean(efa):
+    """LP2 'EAN\\0' v0x20060501: header 0x10 (bodySize, nPatterns), patterns 0x20 each (u32 frameOff (body-relative),
+    u16 nFrames, u16 0, u32 halfW, u32 halfH, u32 u0, u32 v0, u16 cols, u16 nFrames, u16 w, u16 h), then frames 8 B
+    (u16 u, v, w, h). Frames are repeated by their LP1 tick count, so LP2 plays them at frameSpeed 1."""
+    pats = []
+    for fr in efa.seqs:
+        frames = []
+        for r, t, _ in fr:
+            x, y, w, h = efa.rects[r] if r < len(efa.rects) else (0, 0, 1, 1)
+            frames += [(x, y, w, h)] * t
+        pats.append(frames or [(0, 0, 1, 1)])
+    body = bytearray(0x20 * len(pats))
+    fo = len(body)
+    for i, frames in enumerate(pats):
+        x, y, w, h = frames[0]
+        struct.pack_into("<IHHIIIIHHHH", body, 0x20 * i, fo, len(frames), 0, w // 2, h // 2, x, y, 1, len(frames), w, h)
+        fo += 8 * len(frames)
+    for frames in pats:
+        for fr in frames:
+            body += struct.pack("<4H", *fr)
+    return struct.pack("<4sIII", b"EAN\0", 0x20060501, len(body), len(pats)) + bytes(body)
+
+
+# ------------------------------------------------------------------ LP2 templates
+class Templates:
+    def __init__(self):
+        a = mtlib.Arc(os.path.join(SRC2, "arcXmlTmpPC", "aArea_1_08.arc"))
+        moya = next(e.data for e in a.entries if e.type == T_EFL2 and e.name.lower().endswith("ap0_moya"))
+        _, els = L.parse(moya)
+        el = els[0]
+        assert el.kinds == [2, 0, 1, 1], el.kinds
+        self.common, self.draw0, self.env, self.motion1 = (bytearray(x) for x in el.blocks)
+        # neutral defaults for the fields we don't map
+        L.setf(self.draw0, 0x30, "I", 0); L.setf(self.draw0, 0x34, "I", 0)
+        L.setf(self.draw0, 0x42, "HH", 0, 0); L.setf(self.draw0, 0x198, "I", 0)
+        L.setf(self.common, 0x1CC, "5I", 0, 0, 0, 0, 0)
+
+
+# ------------------------------------------------------------------ element conversion
+SHAPE_MAP = {0: 1, 5: 2, 6: 3, 1: 5, 3: 4, 4: 6, 2: 7, 7: 7}     # LP1 shape -> LP2 shapeKind
+
+
+class Converter:
+    def __init__(self, stage, out, log):
+        self.stage, self.out, self.log = stage, out, log
+        self.tpl = Templates()
+        self.arcs = [mtlib.Arc(os.path.join(SRC1, stage + ".arc"))]
+        for extra in ("core.arc",):
+            p = os.path.join(SRC1, extra)
+            if os.path.exists(p):
+                self.arcs.append(mtlib.Arc(p))
+        self.efas = {}
+        self.done_files = set()
+        self.report = dict(stage=stage, sets=[], skipped={}, warnings=[], files=[])
+        self.resources = []      # (class, path): LP2 effect lists ask for their textures / anims cache-only (flag 0x80),
+                                 # so lp1_fx.cpp loads these first (fx.txt "res" lines)
+
+    # -- resources
+    def find(self, typ, name):
+        n = name.lower()
+        for a in self.arcs:
+            for e in a.entries:
+                if e.type == typ and e.name.lower() == n:
+                    return e.data
+        return None
+
+    def write(self, rel, data):
+        parts = rel.split(B)
+        if parts[0].lower() == "lpc":
+            parts = parts[1:]
+        path = os.path.join(self.out, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                if f.read() == data:
+                    return path
+            bk = os.path.join(BACKUP, time.strftime("%Y%m%d-%H%M%S"), *parts)
+            os.makedirs(os.path.dirname(bk), exist_ok=True)
+            shutil.copy2(path, bk)
+        with open(path, "wb") as f:
+            f.write(data)
+        self.report["files"].append(rel)
+        return path
+
+    def efa(self, path):
+        if path not in self.efas:
+            d = self.find(T_EFA, path)
+            self.efas[path] = Efa(d) if d else None
+            if d:
+                self.write(path.replace("effect" + B, PREFIX + "effect" + B, 1) + ".ean", efa_to_ean(self.efas[path]))
+                self.resources.append(("rEffectAnim", PREFIX + path))
+            else:
+                self.report["warnings"].append("efa not found: " + path)
+        return self.efas[path]
+
+    def strip_ring(self, path, line):
+        """LP1 rEffectStrip ('EFS', 0x20060725): +0x10 nLines, +0x20 line offsets (from +0x20); a line = u32 count +
+        0x20-byte points (x, y, z at +4). Returns (centre, radius, y0, y1) of the line, relative to the emitter."""
+        d = self.find(mtlib.lp1_type_id("rEffectStrip"), path) if path else None
+        if not d or d[:4] != b"EFS" + bytes(1):
+            return None
+        n = R(d, 0x10, "I")
+        if line >= n:
+            return None
+        base = 0x20 + R(d, 0x20 + 4 * line, "I")
+        cnt = R(d, base, "I")
+        pts = [R(d, base + 4 + 0x20 * i + 4, "3f") for i in range(cnt)]
+        if not pts:
+            return None
+        cx = sum(p[0] for p in pts) / len(pts); cz = sum(p[2] for p in pts) / len(pts)
+        ys = [p[1] for p in pts]
+        r = sum(math.hypot(p[0] - cx, p[2] - cz) for p in pts) / len(pts)
+        return (cx, min(ys), cz), r, 0.0, max(ys) - min(ys)
+
+    def texture(self, path):
+        lp2 = PREFIX + path
+        if path and path not in self.done_files:
+            self.done_files.add(path)
+            d = self.find(T_TEX, path)
+            if d is None:
+                self.report["warnings"].append("texture not found: " + path)
+            else:
+                data, _ = lp1_tex.convert(d, path)
+                # TEX byte 7 = size shift (LP2 PC textures are stored at half their logical size; .ean frame
+                # coordinates are in logical pixels: efc_tex/ls0003 = 1024 px, shift 1, frames up to 2048).
+                # LP1's .efa rects are in real texels, so our effect textures use shift 0.
+                data = data[:7] + bytes([0]) + data[8:]
+                self.write(lp2 + ".tex", data)
+                self.resources.append(("rTexture", lp2))
+        return lp2 if path else ""
+
+    FLARE_K = 3.0   # LP1 flare sub-sprites are screen-space (half ~ scale * rect / 2 px); as world sprites: x this
+
+    def flare(self, inst, el):
+        """LP1 type 7 lens flare -> the sub-sprites that sit at the light (t < 0.2) as permanent additive world sprites
+        (no screen-space ghosts, no occlusion test, no edge / distance fade)."""
+        out = []
+        b = el.b
+        for k in range(min(b[el.o + 0x100], el.f(0x9C, "I") // 0x20)):
+            q = el.extra2 + 0x20 * k
+            col, seq, scale, tpos = b[q:q + 4], b[q + 4], R(b, q + 8, "f"), R(b, q + 0xC, "f")
+            if tpos > 0.2 or scale <= 0:
+                continue
+            e2, _ = self.element(inst, el, force_sprite=dict(colour=col, seq=seq, size=scale * self.FLARE_K))
+            if e2:
+                out.append(e2)
+        return out
+
+    # -- one LP1 instance -> one LP2 element
+    def element(self, inst, el, world_pos=True, force_sprite=None):
+        t = el.type
+        if t not in (0, 9, 1, 2, 12, 14) and not force_sprite:
+            return None, "type %d" % t
+        if t == 1 and el.b[el.o + 0xAD] + 1 == D3D_ONE:
+            # additive trails (s111's flying insects, glow streaks) drawn as sprites came out as blue-white blobs
+            # (their .efa frames are ribbon strips); skipped until LP2's trail type is decoded
+            return None, "type 1 additive trail"
+        tpl = self.tpl
+        c = bytearray(tpl.common)
+        d = bytearray(tpl.draw0)
+        env = bytearray(tpl.env)
+        b = el.b
+        o = el.o
+        # ---- common (emitter)
+        L.setf(c, 0x008, "H", max(1, el.f(0x0E, "H")))
+        L.setf(c, 0x010, "8i", *([el.f(0x08, "i")] + [-1] * 7))
+        shape = b[o + 0x28]
+        p = list(el.f(0x10, "6f"))
+        centre = (p[0], p[2], p[4]) if shape in (0, 5, 6) else (0.0, 0.0, 0.0)
+        local = el.points[0] if el.points else (0.0, 0.0, 0.0)
+        ry = inst["rot"][1]
+        off = rot_y((local[0] + centre[0], local[1] + centre[1], local[2] + centre[2]), ry)
+        ip = inst["pos"]
+        L.setf(c, 0x030, "3f", ip[0] + off[0], ip[1] + off[1], ip[2] + off[2])
+        L.setf(c, 0x040, "4f", *quat_y(ry))
+        attach = struct.unpack_from("<I", c, 0x70)[0]
+        attach = (attach & ~0xF0) | ((2 if world_pos else 0) << 4)   # posMode 2 = scenery (unit at origin), 0 = follow unit
+        L.setf(c, 0x070, "I", attach)
+        dl, dr = inst["delay"]
+        L.setf(c, 0x074, "HH", max(0, dl), dr)
+        if shape in (0, 5, 6):
+            sk, s = SHAPE_MAP[shape], (abs(p[1]), 0.0, abs(p[3]), 0.0, abs(p[5]), 0.0)
+            if not any(s):
+                sk = 0
+        elif shape in SHAPE_MAP:
+            sk = SHAPE_MAP[shape]
+            s = (p[0] - abs(p[1]), 2 * abs(p[1]), p[2] - abs(p[3]), 2 * abs(p[3]), p[4] - abs(p[5]), 2 * abs(p[5]))
+        else:
+            sk, s = 0, (0.0,) * 6
+        L.setf(c, 0x090, "6f", *s)
+        L.setf(c, 0x0C8, "B", sk)
+        L.setf(c, 0x0C9, "B", b[o + 0x2A] if b[o + 0x2A] in (0, 1, 2) else 0)
+        L.setf(c, 0x130, "I", el.f(0x2C, "H"))
+        L.setf(c, 0x0A8, "HH", *el.f(0x80, "2H"))
+        L.setf(c, 0x0AC, "HH", *el.f(0x84, "2H"))
+        L.setf(c, 0x0B0, "HH", *el.f(0x88, "2H"))
+        L.setf(c, 0x0B4, "HH", *el.f(0x8C, "2H"))
+        L.setf(c, 0x0B8, "ff", el.f(0x90, "f"), el.f(0x94, "f"))
+        L.setf(c, 0x0C0, "ff", 1.0, 0.0)
+        # ---- draw (type 0 billboard)
+        d[0x12] = (d[0x12] & 0xF0) | blend_index(b[o + 0xAC], b[o + 0xAD], b[o + 0xAE])
+        # flags04: 0x4 = near-camera "Depth Blend" fade (LP1 renderFlags 0x10: alpha ramps in from 2.56 to 5.12 m,
+        # LP2's sPrimitive defaults are the same 256 / 512); 0x2000 = skip LP2's tone map (the template's haze has
+        # it; LP1 sprites go through LP1's tone map like everything else, so it is cleared)
+        f04 = struct.unpack_from("<I", d, 0x04)[0] & ~0x2004
+        if el.f(0x78, "I") & 0x10:
+            f04 |= 0x4
+        L.setf(d, 0x004, "I", f04)
+        L.setf(d, 0x00C, "i", el.f(0x74, "h"))
+        L.setf(d, 0x018, "ff", *pair(b, o + 0xB8))                 # brightness
+        L.setf(d, 0x038, "I", b[o + 0xAF])                          # soft-particle byte (guess: LP2 0x38)
+        mask = b[o + 0xA8]
+        L.setf(d, 0x040, "H", (0x10 if mask & 0x10 else 0) | (0xF if mask & 0xF else 0))
+        L.setf(d, 0x048, "I", rgba(el.f(0xA4, "4B")))              # colour0 = LP1 colour B
+        L.setf(d, 0x04C, "I", rgba(el.f(0xA0, "4B")))              # colour1 = LP1 colour A
+        if t in (0, 9, 12):
+            seq, seqr = b[o + 0x110], b[o + 0x111]
+            st, str_ = b[o + 0x112], b[o + 0x113]
+            sf, rm = b[o + 0x114], b[o + 0x115]
+        else:                                                       # 1 / 2 / 14 share the 0x110.. anim fields
+            seq, seqr, st, str_, sf, rm = b[o + 0x110], b[o + 0x111], b[o + 0x112], b[o + 0x113], b[o + 0x114], b[o + 0x115]
+        if t in (0, 12):                                            # 12 = glow sprite (type 0 + view-cone / distance fades, not kept)
+            size, sizev = pair(b, o + 0x120), pair(b, o + 0x128)
+            aspect, aspectv = pair(b, o + 0x130), pair(b, o + 0x138)
+            roll, rollv = ang_pair(b, o + 0x118), ang_pair(b, o + 0x11C)
+        elif t == 9:
+            size, sizev = pair(b, o + 0x130), pair(b, o + 0x138)
+            aspect, aspectv, roll, rollv = (1.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)
+        elif t == 1:                                                # trail: head width as a sprite (no ribbon)
+            size, sizev = pair(b, o + 0x130), pair(b, o + 0x140)
+            aspect, aspectv, roll, rollv = (1.0, 0.0), (0.0, 0.0), (0.0, TWO_PI), (0.0, 0.0)
+        else:                                                       # 2 / 14 quads: half sizes in cm -> sprite size
+            size, sizev = pair(b, o + 0x128), pair(b, o + 0x138)
+            aspect, aspectv, roll, rollv = (1.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)
+        efa = self.efa(el.efa) if el.efa else None
+        anim = 0
+        frame_speed = 1.0
+        if sf & 0x80:
+            anim |= 1
+            anim |= 8 if (efa and efa.oneshot(seq)) else 2
+        if sf & 0x01: anim |= 4
+        if sf & 0x04: anim |= 0x100
+        if sf & 0x08: anim |= 0x200
+        if rm & 0x04: anim |= 0x400
+        if rm & 0x08: anim |= 0x800
+        if t in (1, 2, 14) and efa and efa.rects and size[0] > 0:
+            # LP1 sizes for these are cm, LP2 sprite size scales the frame: halfH = size * h / 2
+            h = efa.rects[efa.seqs[seq][0][0] if seq < len(efa.seqs) and efa.seqs[seq] else 0][3] or 1
+            k = 2.0 / h
+            size, sizev = (size[0] * k, size[1] * k), (sizev[0] * k, sizev[1] * k)
+        if force_sprite:                                            # flare sub-sprite at the light
+            size, sizev = (force_sprite["size"], 0.0), (0.0, 0.0)
+            seq, seqr, anim = force_sprite["seq"], 0, 0
+            aspect, aspectv, roll, rollv = (1.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)
+            L.setf(d, 0x048, "I", rgba(force_sprite["colour"])); L.setf(d, 0x04C, "I", rgba(force_sprite["colour"]))
+            L.setf(d, 0x040, "H", 0)
+            L.setf(c, 0x008, "H", 1); L.setf(c, 0x0A8, "HH", 1, 0); L.setf(c, 0x0AC, "HH", 0, 0)
+        L.setf(d, 0x020, "ff", *size)
+        L.setf(d, 0x028, "ff", *sizev)
+        L.setf(d, 0x03C, "f", 1.0)
+        L.setf(d, 0x050, "H", anim)
+        L.setf(d, 0x052, "BB", seq, seqr)
+        if efa:
+            u = efa.uniform_ticks(seq) or 1
+            L.setf(d, 0x054, "HH", efa.expanded_index(seq, st), str_ * u)
+        else:
+            L.setf(d, 0x054, "HH", st, str_)
+        L.setf(d, 0x058, "f", frame_speed)
+        L.setf(d, 0x05C, "f", 0.0)
+        L.setf(d, 0x070, "s64", self.texture(el.textures[0]) if el.textures else "")
+        L.setf(d, 0x0B0, "s64", "")
+        L.setf(d, 0x0F0, "s64", "")
+        L.setf(d, 0x130, "s64", (PREFIX + el.efa) if el.efa and efa else "")
+        L.setf(d, 0x170, "ff", *roll)
+        L.setf(d, 0x178, "ff", *rollv)
+        L.setf(d, 0x180, "ff", min(aspect[0], 15.9), aspect[1])
+        L.setf(d, 0x188, "ff", *aspectv)
+        L.setf(d, 0x190, "f", 1.0)
+        L.setf(d, 0x194, "I", 0)
+        # ---- envelope
+        ek = 0
+        if el.fade is not None:
+            ek = {1: 1, 2: 2, 3: 1, 4: 2}.get(el.fk, 0)
+            env = bytearray(b[el.fade:el.fade + 0xC]) + struct.pack("<HH", 0, 1 if b[el.fade + 0xC] else 0)
+        # ---- motion
+        mk = el.mk
+        mo = el.motion
+        warn = None
+        if mo is None or mk == 0 or mk > 4:
+            if mk in (5, 8):
+                ring = self.strip_ring(E.cstr(b[mo + 0x30:mo + 0x70]), b[mo + 0x70])
+                if ring:
+                    # LP1 moves these particles along an rEffectStrip line (s111: rings round the hive core at
+                    # 2 cm/tick). LP2 can't follow an LP1 strip, so they are spread over the same ring and stay.
+                    (cx, cy, cz), r, y0, y1 = ring
+                    ip = inst["pos"]
+                    L.setf(c, 0x030, "3f", ip[0] + cx, ip[1] + cy, ip[2] + cz)
+                    L.setf(c, 0x090, "6f", r, 0.0, y0, y1 - y0, r, 0.0)
+                    L.setf(c, 0x0C8, "B", 5)
+                    L.setf(c, 0x130, "I", 0)
+                    warn = "motion kind %d (strip path) -> particles spread on the ring" % mk
+                else:
+                    warn = "motion kind %d -> static" % mk
+            elif mk > 4:
+                warn = "motion kind %d -> static" % mk
+            m = bytearray(0x10)
+            ax, order = (b[mo + 0xC], b[mo + 0xD]) if mo is not None and mk <= 4 else (2, 0)
+            L.setf(m, 0, "I", 4)
+            L.setf(m, 4, "I", (ax & 0xF) << 8 | (order & 0xF) << 12)
+            lk = 0
+        else:
+            m = bytearray(tpl.motion1)
+            lk = 1 if mk in (1, 2) else 2
+            ax, order = b[mo + 0xC], b[mo + 0xD]
+            wind_mode = b[o + 0xB2]
+            wk = pair(b, mo + 0x28) if wind_mode in (1, 2) else (0.0, 0.0)
+            if wind_mode == 2:
+                wk = (wk[0] * 1.0, wk[1])               # steer-to-wind approximated as drift (LP2 has only drift)
+            flags2 = (1 if wind_mode in (1, 2) else 0) | (ax & 0xF) << 8 | (order & 0xF) << 12
+            L.setf(m, 0x04, "I", flags2)
+            # template flags 0x80000010: bits 0-1 = collision; LP1 motion kinds 1 / 3 don't collide, 2 / 4 bounce
+            L.setf(m, 0x00, "I", (struct.unpack_from("<I", m, 0)[0] & ~0x13) | (1 if mk in (2, 4) else 0))
+            L.setf(m, 0x08, "ff", *wk)
+            L.setf(m, 0x10, "6f", *ang_pair(b, mo + 0), *ang_pair(b, mo + 4), *ang_pair(b, mo + 8))
+            L.setf(m, 0x28, "ff", *pair(b, mo + 0x10))
+            L.setf(m, 0x30, "ff", *pair(b, mo + 0x20))
+            L.setf(m, 0x38, "HH", 0, 0)
+            if lk == 1:
+                L.setf(m, 0x40, "ff", *pair(b, mo + 0x18))      # accel along dir
+            else:
+                L.setf(m, 0x40, "ff", *pair(b, mo + 0x18))      # damping per tick
+            L.setf(m, 0x48, "HH", 0, 0)
+        if force_sprite:
+            ek = 1
+            env = bytearray(struct.pack("<HHHHHHHH", 0, 0, 65535, 0, 0, 0, 0, 0))
+            warn = "type 7 flare: the sprites at the light only"
+        elif t not in (0, 9, 12):
+            warn = (warn + "; " if warn else "") + "type %d drawn as sprites" % t
+        el2 = L.Element([2, 0, ek, lk], [bytes(c), bytes(d), bytes(env) if ek else None, bytes(m)])
+        return el2, warn
+
+
+# ------------------------------------------------------------------ sets, clusters, list file
+CORE_TILES = [  # LP1 0x00905050: (dx in s, dz in s, groupNo); y = 200 (+/- (s+v) for tiles 5/6)
+    (0, 1, 0), (0, 3, 1), (0, -1, 3), (2, 1, 1), (-2, 1, 1), (0, 1, 4), (0, 1, 5),
+    (2, 3, 2), (-2, 3, 2), (2, -1, 3), (-2, -1, 3)]
+
+
+def scrlist_sets(stage):
+    import xfs8
+    a = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    for e in a.entries:
+        if e.type == T_RSL:
+            for r in xfs8.XFS(e.data).root["mpArray"]:
+                if r and r.get("mType") in (3, 4) and r.get("mListName"):
+                    yield r
+
+
+def clusters(points, radius, maxn=31):
+    """Greedy clustering of instance positions (for per-group distance culling); <= maxn groups."""
+    cs = []
+    for p in points:
+        for c in cs:
+            if math.dist(p, c[0]) < radius:
+                c[1].append(p); break
+        else:
+            cs.append([p, [p]])
+    while len(cs) > maxn:
+        radius *= 1.5
+        pts = [p for c in cs for p in c[1]]
+        cs = []
+        for p in pts:
+            for c in cs:
+                if math.dist(p, c[0]) < radius:
+                    c[1].append(p); break
+            else:
+                cs.append([p, [p]])
+    return [(tuple(sum(q[k] for q in c[1]) / len(c[1]) for k in range(3)), max(math.dist(c[0], q) for q in c[1])) for c in cs]
+
+
+MAX_POOL = 3000   # an LP2 effect whose element asks for a bigger particle pool dies at once (tested: 3000 lives,
+                  # core00's 6000 does not); LP1's GPU snow (type 9) needs more, so such elements are split
+
+
+def split_big(el2):
+    c = el2.blocks[0]
+    m = struct.unpack_from("<H", c, 8)[0]
+    if m <= MAX_POOL:
+        return [el2]
+    n = -(-m // MAX_POOL)
+    base, rnd = struct.unpack_from("<HH", c, 0xA8)
+    out = []
+    for i in range(n):
+        b = bytearray(c)
+        L.setf(b, 0x008, "H", -(-m // n))
+        L.setf(b, 0x0A8, "HH", max(1, (base + i) // n), (rnd + i) // n)
+        out.append(L.Element(list(el2.kinds), [bytes(b)] + list(el2.blocks[1:])))
+    return out
+
+
+def scenebox_zones(stage):
+    """LP1 rSceneBoxLayout zones as fx.txt 'zone' lines. A zone only overrides what its SUCCESS mask names
+    (2 weather, 8 wind, 0x80 effect colour); LP1 takes, per field, the most specific (lowest PRIORITY) zone that sets it
+    (LP1 0x00695EE0 / 0x00693CF0). So a prio-80 zone with SUCCESS 0x80 does not switch the weather off."""
+    import xfs8
+
+    class X(xfs8.XFS):
+        def _val(self, pr):
+            if pr["type"] in (15, 21):
+                v = self.d[self.pos:self.pos + pr["size"]]
+                self.pos += pr["size"]
+                return v
+            return xfs8.XFS._val(self, pr)
+    out = []
+    a = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    for e in a.entries:
+        if e.type == mtlib.lp1_type_id("rSceneBoxLayout"):
+            for o in X(e.data).root["mpLayoutInfoList"]:
+                if not o:
+                    continue
+                on = 1 if (o["SUCCESS WEATHER TYPE GENERATOR"] or o["SUCCESS WEATHER TYPE SCROLL"]) else 0
+                wd = o["SUCCESS WIND DIRECTION"]
+                c = " ".join("%.1f %.1f" % (o["p->mSetPos%d" % k][0], o["p->mSetPos%d" % k][2]) for k in range(4))
+                out.append("zone %d %.1f %.1f %d %d %.3f %.4f %.4f %.4f %s" % (
+                    o["PRIORITY"], o["p->mPosY"], o["p->mPosY"] + o["p->mHeight"], o["SUCCESS"], on,
+                    o["SUCCESS WIND FORCE"], wd[0], wd[1], wd[2], c))
+    return out
+
+
+def ground_map(stage, cell=200.0):
+    """Highest upward-facing walk-collision surface per cell (x/z grid) for lp1_fx's weather tiles: LP1 stops a tile
+    when the ray from the camera to it hits collision (0x009042C0); a tile whose centre is under the ground (a slope in
+    front of you) is the common case. Format: 'GRD1', f32 x0, z0, cell, i32 nx, nz, then nx*nz f32 heights (-1e9 none)."""
+    import lp1_geo
+    a = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    faces, verts = [], None
+    for e in a.entries:
+        if e.type == mtlib.lp1_type_id("rCollision") and "atari" in e.name.lower():
+            c = lp1_geo.Lp1Collision(e.data)
+            base = len(verts) if verts else 0
+            verts = (verts or []) + list(c.verts)
+            faces += [(f[0] + base, f[1] + base, f[2] + base) for f in c.faces]
+    if not faces:
+        return None
+    xs = [v[0] for v in verts]; zs = [v[2] for v in verts]
+    x0, z0 = min(xs), min(zs)
+    nx, nz = int((max(xs) - x0) / cell) + 2, int((max(zs) - z0) / cell) + 2
+    h = [-1e9] * (nx * nz)
+    for ia, ib, ic in faces:
+        A, Bv, C = verts[ia], verts[ib], verts[ic]
+        ux, uy, uz = Bv[0] - A[0], Bv[1] - A[1], Bv[2] - A[2]
+        vx, vy, vz = C[0] - A[0], C[1] - A[1], C[2] - A[2]
+        ny = uz * vx - ux * vz
+        ln = math.sqrt((uy * vz - uz * vy) ** 2 + ny ** 2 + (ux * vy - uy * vx) ** 2) or 1.0
+        if abs(ny) / ln < 0.3:
+            continue
+        det = ux * vz - uz * vx
+        if abs(det) < 1e-6:
+            continue
+        i0 = max(0, int((min(A[0], Bv[0], C[0]) - x0) / cell)); i1 = min(nx - 1, int((max(A[0], Bv[0], C[0]) - x0) / cell) + 1)
+        j0 = max(0, int((min(A[2], Bv[2], C[2]) - z0) / cell)); j1 = min(nz - 1, int((max(A[2], Bv[2], C[2]) - z0) / cell) + 1)
+        for j in range(j0, j1 + 1):
+            pz = z0 + j * cell
+            for i in range(i0, i1 + 1):
+                px = x0 + i * cell
+                dx, dz = px - A[0], pz - A[2]
+                s = (dx * vz - dz * vx) / det
+                tt = (ux * dz - uz * dx) / det
+                if s < -0.01 or tt < -0.01 or s + tt > 1.01:
+                    continue
+                y = A[1] + s * uy + tt * vy
+                k = j * nx + i
+                if y > h[k]:
+                    h[k] = y
+    return struct.pack("<4s3f2i", b"GRD1", x0, z0, cell, nx, nz) + struct.pack("<%df" % len(h), *h)
+
+
+def convert_stage(stage, out, only=None, log=print):
+    cv = Converter(stage, out, log)
+    lines = ["# lp1_fx list for %s (lp1_effects.py, Flake). Generated; do not edit." % stage,
+             "# set <efl> <kind scenery|core> <cullDist cm, 0 = none> <prewarm ticks> <flags: 1 horizontal cull>",
+             "# group <bit> <x> <y> <z> <radius>        scenery: elements of that group bit are near this point",
+             "# tile <bit> <ox> <oy> <oz> <half>         core: tile offset in the camera-yaw frame, half size (zone test)",
+             "# res <class> <path>                       loaded (flag 1) before any set is spawned",
+             "# zone <prio> <y0> <y1> <SUCCESS mask> <weather 0|1> <wind force> <wind dir xyz> <x0 z0 .. x3 z3>  (LP1 SceneBox)"]
+    body = []
+    for r in scrlist_sets(stage):
+        name = r["mListName"]
+        short = name.split(B)[-1]
+        if only and short not in only:
+            continue
+        d = cv.find(T_ESL, name)
+        if d is None:
+            cv.report["warnings"].append("set not in the stage archive: " + name)
+            continue
+        s = Lp1Set(name, d)
+        core = r["mType"] == 3
+        els, skipped, warns = [], {}, []
+        if core:
+            # tile size from the groupNo-0 / -5 instances' element half size p1 (LP1 0x00905050)
+            def half(g):
+                for i in s.instances:
+                    if i["group"] == g:
+                        return abs(s.elements[i["elem"]].f(0x10, "6f")[1])
+                return 300.0
+            sz, v = half(0), half(5)
+            tile_lines = []
+            for k, (dx, dz, g) in enumerate(CORE_TILES):
+                oy = 200.0 + (sz + v if k == 5 else -(sz + v) if k == 6 else 0.0)
+                tpos = (dx * sz, oy, dz * sz)
+                tile_lines.append("tile %d %.1f %.1f %.1f %.1f" % (k, tpos[0], tpos[1], tpos[2], sz))
+                for inst in s.instances:
+                    if inst["group"] != g:
+                        continue
+                    i2 = dict(inst, pos=(inst["pos"][0] + tpos[0], inst["pos"][1] + tpos[1], inst["pos"][2] + tpos[2]))
+                    # world-space emitters (posMode 2, unit at the origin): lp1_fx moves each element instance's
+                    # emitter to camera + yaw(offset) every frame, so the particles stay where they were emitted
+                    # (LP1: particles are world-space after spawn; posMode 0 glued them to the camera)
+                    el2, why = cv.element(i2, s.elements[inst["elem"]], world_pos=True)
+                    if el2 is None:
+                        skipped[why] = skipped.get(why, 0) + 1; continue
+                    blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 1 << k); el2.blocks[0] = bytes(blk)
+                    for e3 in split_big(el2):
+                        tile_lines.append("core_el %d %d" % (len(els), k))
+                        els.append(e3)
+                    if why: warns.append(why)
+            extra = tile_lines
+            kind, cull, pre = "core", 0, 30
+        else:
+            cull = float(r.get("mPara1") or 0)
+            pre = int(r.get("mPara2") or 0)
+            pts = [i["pos"] for i in s.instances]
+            groups = clusters(pts, max(1000.0, cull / 4.0 if cull else 5000.0)) if pts else []
+            extra = ["group %d %.1f %.1f %.1f %.1f" % (k, g[0][0], g[0][1], g[0][2], g[1]) for k, g in enumerate(groups)]
+            for inst in s.instances:
+                el = s.elements[inst["elem"]]
+                if el.type == 7:
+                    made, why = cv.flare(inst, el), "type 7 flare: the sprites at the light only"
+                else:
+                    el2, why = cv.element(inst, el)
+                    made = [el2] if el2 else []
+                if not made:
+                    skipped[why] = skipped.get(why, 0) + 1; continue
+                k = min(range(len(groups)), key=lambda j: math.dist(inst["pos"], groups[j][0]))
+                for el2 in made:
+                    blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 1 << k); el2.blocks[0] = bytes(blk)
+                    els += split_big(el2)
+                if why: warns.append(why)
+            kind = "scenery"
+        rel = PREFIX + stage + B + short
+        if els:
+            cv.write(rel + ".efl", L.build(els))
+            body.append("set %s %s %.0f %d %d" % (rel, kind, cull, pre, int(r.get("mPara3") or 0) & 1))
+            body += extra
+        cv.report["sets"].append(dict(set=name, kind=kind, instances=len(s.instances), elements=len(els),
+                                      skipped=skipped, notes=sorted(set(warns))))
+        for k2, v2 in skipped.items():
+            cv.report["skipped"][k2] = cv.report["skipped"].get(k2, 0) + v2
+        log("%s %-6s %-8s instances %3d -> elements %3d  skipped %s %s" % (stage, kind, short, len(s.instances), len(els),
+                                                                         skipped or "", sorted(set(warns)) or ""))
+    lines += ["res %s %s" % r for r in cv.resources] + scenebox_zones(stage) + body
+    cv.write(PREFIX + stage + B + "fx.txt", ("\n".join(lines) + "\n").encode())
+    g = ground_map(stage)
+    if g:
+        cv.write(PREFIX + stage + B + "ground.bin", g)
+    sn = snow_ground(stage)
+    if sn:
+        cv.write(PREFIX + stage + B + "snow.bin", sn)
+    cv.write(PREFIX + stage + B + "fx_report.json", json.dumps(cv.report, indent=1).encode())
+    for w in cv.report["warnings"]:
+        log("  warning: " + w)
+    return cv.report
+
+
+# ------------------------------------------------------------------ snow under the feet (milestone b)
+UNIT_SETS = [   # (LP1 archive, ESL, our name, materialNo filter, groupNo filter)  LP1 0x0083CF40 / 0x0067D9E0
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__00", "foot_snow", 0, None),        # foot puff, ordinary snow
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__00", "foot_deepsnow", 100, None),  # foot puff, deep snow (variant 100)
+]
+
+
+def convert_unit_sets(out, log=print):
+    """LP1 effects spawned at a unit (foot puffs) -> lpc/fx/unit/<name>.efl, elements relative to the spawn point.
+    lp1_fx.cpp spawns them per footstep. Also writes lpc/fx/unit/fx.txt (res lines)."""
+    cv = Converter("s104", out, log)
+    cv.arcs = [mtlib.Arc(os.path.join(SRC1, "core.arc"))]
+    for arc, esl, name, mat, grp in UNIT_SETS:
+        d = cv.find(T_ESL, esl)
+        s = Lp1Set(esl, d)
+        els = []
+        for inst in s.instances:
+            if mat is not None and inst["material"] != mat:
+                continue
+            if grp is not None and inst["group"] != grp:
+                continue
+            el2, why = cv.element(inst, s.elements[inst["elem"]])
+            if el2:
+                blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF); el2.blocks[0] = bytes(blk)
+                els.append(el2)
+        cv.write(PREFIX + "unit" + B + name + ".efl", L.build(els))
+        log("unit %-14s %s materialNo %s: %d elements" % (name, esl, mat, len(els)))
+    cv.write(PREFIX + "unit" + B + "fx.txt", (chr(10).join("res %s %s" % r for r in cv.resources) + chr(10)).encode())
+
+
+def snow_ground(stage):
+    """LP1 snow under the feet: triangles of the bullet collision (tama) with a snow material.
+    Deep snow (LP1 Havok material 1; Wayne's deep-snow walk, heavy puffs) = tama faces with attribute 0x80000200 (same
+    triangles: s104 8,458 vs 8,459). Ordinary snow (Havok material 0 / 8: puffs + footprints) comes from the per-triangle
+    Havok material list (rHkMaterial), which follows the tama faces without the 0x80000100 ones (a few extra triangles
+    inserted, re-synchronised on the deep-snow runs). Format: 'SNW1', u32 n, n x (9 f32 xyz, u32 material)."""
+    import lp1_geo
+    a = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    tama = [e for e in a.entries if e.type == mtlib.lp1_type_id("rCollision") and "tama" in e.name.lower()]
+    hkm = [e.data for e in a.entries if e.type == mtlib.lp1_type_id("rHkMaterial")]
+    if not tama:
+        return None
+    c = lp1_geo.Lp1Collision(tama[0].data)
+    mats = [hkm[0][i * 4] for i in range(len(hkm[0]) // 4)] if hkm else []
+    faces = [f for f in c.faces if f[3] != 0x80000100]
+    out, k = [], 0
+    for i, f in enumerate(faces):
+        deep = f[3] == 0x80000200
+        while deep and i + k < len(mats) and mats[i + k] != 1 and k < 8:
+            k += 1                                   # an inserted Havok triangle: re-synchronise
+        m = mats[i + k] if i + k < len(mats) else 0xFF
+        if deep:
+            mat = 1
+        elif m in (0, 8):
+            mat = 0
+        else:
+            continue
+        v = [c.verts[x] for x in f[:3]]
+        out.append(struct.pack("<9fI", *v[0], *v[1], *v[2], mat))
+    return struct.pack("<4sI", b"SNW1", len(out)) + b"".join(out)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--stage", required=True, help="LP1 stage, e.g. s104 (comma list ok)")
+    ap.add_argument("--out", default=GAME_LPC, help="lpc folder (default game\\LP2\\nativePC\\lpc)")
+    ap.add_argument("--only", default="", help="comma list of set names (s10413,core00)")
+    ap.add_argument("--dump", action="store_true", help="print the written EFLs with lp2_efl")
+    ap.add_argument("--no-unit", action="store_true", help="skip the foot-puff unit effects (lpc/fx/unit)")
+    a = ap.parse_args()
+    only = set(x for x in a.only.split(",") if x)
+    if not a.no_unit:
+        convert_unit_sets(a.out)
+    for st in a.stage.split(","):
+        rep = convert_stage(st, a.out, only)
+        if a.dump:
+            for f in rep["files"]:
+                if f.endswith(".efl"):
+                    L.dump(os.path.join(a.out, *f.split(B)[1:]))
+
+
+if __name__ == "__main__":
+    main()
