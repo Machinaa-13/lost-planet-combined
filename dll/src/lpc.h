@@ -57,6 +57,9 @@ bool Lp1SetTable(const std::string& tables);  // Warp: switch the LP1 tables at 
 std::string Lp1CurrentTable();                // Warp: the tables now loaded (Redirect format)
 void Lp1WeatherFrame();  // lp1_weather.cpp (Horizon): LP1 per-zone weather on/off, game thread (dev\warp.cpp hkAreaMove)
 void Lp1SceneryFrame();  // lp1_scenery.cpp (Horizon): LP1 scripted scenery (Draw flag by mission flag / position), game thread
+void Lp1LightsFrame();   // lp1\lp1_lights.cpp (Lumen2 2026-11-04): [LP1Look] Brightness on LP1 stages, game thread
+float Lp1LookBrightness();             // Lumen2 2026-11-04: [LP1Look] Brightness (1.0 = matched to real LP1)
+void Lp1LookSetBrightness(float b);    // Lumen2 2026-11-04: live, from Settings > DISPLAY
 void Lp1SnowMoundFrame();  // lp1_snowmound.cpp (Cache): snow colour maps for the dig mounds in LP1 stages, game thread
 void Lp1VoiceFrame();  // src\lp1\lp1_voice.cpp (Chime 2026-11-02): LP1 radio voices + audio cues, game thread (dev\warp.cpp hkAreaMove)
 void Lp1SceneryMissionWords(const unsigned* words, int n);  // lp1_scenery.cpp: src\lp1\mission.cpp hands over its 16 mission words

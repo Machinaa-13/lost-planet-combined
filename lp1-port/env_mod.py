@@ -421,11 +421,19 @@ LP1_LOOK_CORR = {0: [(0, 0), (8, 5), (16, 8), (32, 24), (48, 42), (64, 64)],
 # 8 matched views each): LP1's levels formula didn't carry over (s104's out white 180 / gamma 0.5 would cap the snow at
 # about 125, while real LP1's snow is 230-255), so their tone curves are the measured transfer from our "filters off"
 # image (LP2 middle grey 0.45; s104 with its _OM occlusion baked, stage_mod.OM_STAGES) to LP1's, over all views
-# (s111 without view b06, where LP1 doesn't draw the boss chamber from outside). work\scratch\lumen2it.py.
+# (s111 without view b06, where LP1 doesn't draw the boss chamber from outside). work\scratch\lumen2\fit.py.
 LP1_LOOK_TUNE = {
+    # Lumen2 2026-11-04 (Chris: "LP1 outside is super bright", "brighter in certain directions"): the 2026-11-03
+    # curves were fitted on shots taken 0.3-0.8 s after each camera cut, before either game's exposure had settled, and
+    # LP2's eye adaptation (mMinLuminance 0.1 .. mMaxLuminance 3.0, 1-08's) brightened the screen when looking at
+    # some directions. Now: exposure fixed (lum = (L, L): no adaptation, nothing depends on the view direction;
+    # brightness ~ mMidGray x L) and the curves refitted on settled shots (4 s after each cut, both games) of 16
+    # gameplay-height 360 pans + the matched views, composed onto the previous curves (work\scratch\lumen2\fit.py
+    # --prev). Views with LP1's blizzard haze (effects we don't have) are left out of s104's fit.
+    "s223": dict(midgray=0.62, fog=2.0, lum=(3.0, 3.0), curve={0: [(0, 0.6), (16, 1.0), (32, 4.4), (48, 8.8), (64, 21.2), (96, 71.4), (144, 140.5), (255, 255.0)], 1: [(0, 8.5), (16, 12.7), (32, 20.3), (48, 28.5), (64, 38.7), (96, 83.5), (144, 166.1), (255, 255.0)], 2: [(0, 6.9), (16, 10.7), (32, 19.9), (48, 27.3), (64, 35.0), (96, 74.2), (144, 164.1), (255, 255.0)]}),
     # s104: LP1's bloom threshold 0.8 bloomed the white wreck at the start in LP2 (real LP1 shows no glow): 2.0 as s223
-    "s104": dict(midgray=0.45, fog=1.0, bloom=2.0, curve={0: [(0, 0.1), (16, 11.6), (40, 58.3), (64, 113.8), (96, 154.6), (128, 206.0), (176, 235.0), (255, 255)], 1: [(0, 1.4), (16, 16.4), (40, 81.0), (64, 134.6), (96, 182.9), (128, 215.6), (176, 253.6), (255, 255)], 2: [(0, 2.0), (16, 21.7), (40, 94.2), (64, 147.0), (96, 200.0), (128, 228.0), (176, 255), (255, 255)]}),
-    "s111": dict(midgray=0.45, fog=1.0, curve={0: [(0, 0.0), (16, 0.0), (40, 1.0), (64, 23.7), (96, 75.2), (128, 106.5), (176, 157.7), (255, 255)], 1: [(0, 0.0), (16, 0.0), (40, 1.1), (64, 23.4), (96, 64.3), (128, 97.0), (176, 148.8), (255, 255)], 2: [(0, 0.0), (16, 0.0), (40, 1.0), (64, 17.8), (96, 52.9), (128, 88.5), (176, 137.7), (255, 254.9)]}),
+    "s104": dict(midgray=0.45, fog=1.0, bloom=2.0, lum=(2.6, 2.6), curve={0: [(0, 0.2), (16, 11.8), (40, 53.9), (64, 98.5), (96, 126.6), (128, 183.9), (176, 226.0), (255, 255.0)], 1: [(0, 1.4), (16, 17.0), (40, 79.0), (64, 128.1), (96, 167.9), (128, 203.2), (176, 244.3), (255, 245.8)], 2: [(0, 1.6), (16, 20.7), (40, 93.3), (64, 144.8), (96, 193.0), (128, 221.0), (176, 247.9), (255, 247.9)]}),
+    "s111": dict(midgray=0.45, fog=1.0, lum=(3.1, 3.1), curve={0: [(0, 1.0), (16, 1.0), (40, 2.6), (64, 34.3), (96, 85.8), (128, 113.7), (176, 162.0), (255, 255.0)], 1: [(0, 0.3), (16, 0.3), (40, 1.9), (64, 32.3), (96, 78.2), (128, 109.8), (176, 150.5), (255, 255.0)], 2: [(0, 0.0), (16, 0.0), (40, 1.5), (64, 26.2), (96, 70.4), (128, 107.6), (176, 146.1), (255, 254.9)]}),
 }
 
 
@@ -560,8 +568,8 @@ def patch_filter(d, env, filters="off", midgray=None):
         fog_gain = LP1_LOOK_FOG_GAIN
         log.append("LP1 look: levels %s as tone curves (+ measured correction), middle grey %.3f (LP1 %.3f x %.2f), "
                    "bloom threshold %g colour %.2f, fog x%.1f, linear fog distance" % (
-                       lv, tm.get("mMiddleGray", 0) * LP1_LOOK_EXPOSURE, tm.get("mMiddleGray", 0), LP1_LOOK_EXPOSURE,
-                       thr, k, fog_gain))
+                       lv, LP1_LOOK_MIDGRAY or tm.get("mMiddleGray", 0) * LP1_LOOK_EXPOSURE, tm.get("mMiddleGray", 0), LP1_LOOK_EXPOSURE,
+                       thr, k, fog_gain) + ("; exposure fixed: luminance %s" % (LP1_LOOK_LUM,) if LP1_LOOK_LUM else ""))
     fc = env["fog"]["color"]
     fc = [x * fog_gain for x in fc[:3]] + [fc[3]]
     n = 0

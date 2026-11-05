@@ -253,6 +253,10 @@ const PRow kDisplay[] = {
     {"NEW PAUSE MENU", "Our Start / pause menu in gameplay in place of LP2's PDA pages.", 1,
      V { OnOff(o, n, IniInt(L"UI", L"NewPause", 0) != 0); },
      S { (void)d; IniWrite(L"UI", L"NewPause", IniInt(L"UI", L"NewPause", 0) ? "0" : "1"); }, nullptr},
+    // Lumen2 2026-11-04: LP1 campaign brightness ([LP1Look] Brightness, src\lp1\lp1_lights.cpp), live
+    {"LP1 BRIGHTNESS", "Brightness of the LP1 campaign's picture. 1.00 = matched to the original game.", 0,
+     V { sprintf_s(o, n, "%.2f", Lp1LookBrightness()); },
+     S { float b = Step(Lp1LookBrightness(), d, 0.05f, 0.5f, 2.f); WriteF(L"LP1Look", L"Brightness", b); Lp1LookSetBrightness(b); }, nullptr},
     {"SKIP INTROS", "Straight to the title (no logos).", 1, V { OnOff(o, n, IniInt(L"General", L"SkipIntros", 1) != 0); },
      S { (void)d; IniWrite(L"General", L"SkipIntros", IniInt(L"General", L"SkipIntros", 1) ? "0" : "1"); }, nullptr},
     LATER("GRAPHICS QUALITY", "LP2's own PC settings (shadows, anti-aliasing, effects, frame rate) in this menu."),

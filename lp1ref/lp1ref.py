@@ -53,7 +53,16 @@ if __name__ == "__main__":
 
 
 NAV = ["key 0x1C", "wait 240", "key 0x1C", "wait 240", "key 0x1C", "wait 200", "key 0x1C", "wait 200", "key 0x1C", "wait 300",
-       "key 0xCB", "wait 30", "key 0x1C", "wait 600", "key 0x01", "wait 400", "key 0x01", "wait 900", "read"]
+       "key 0x1C", "wait 300",   # with a save present (no "saving" prompt) one more Enter reaches the Yes / No box
+       "key 0xCB", "wait 30", "key 0x1C", "wait 700", "key 0x01", "wait 500", "key 0x01", "wait 900", "read"]
+
+
+def to_mission1():
+    """s223 gameplay -> Mission 1 (s104): set the Mission 0 clear bit (mission [7] 0x1), skip the ending, Intermission"""
+    import re
+    new = send(["peek [0x00D47AE4]+0x10430 1"], png=False)
+    addr = next(re.search(r"peek ([0-9A-F]{8})", l).group(1) for l in new if "peek " in l)
+    send(["poke 0x%s 1" % addr, "wait 600"] + ["key 0x01", "wait 400"] * 6 + ["key 0x1C", "wait 900", "read"], timeout=120, png=False)
 
 
 def nav_s223():
@@ -61,10 +70,11 @@ def nav_s223():
     send(NAV, timeout=90, png=False)
 
 
-def views(path, tag, fov=50):
+def views(path, tag, fov=50, settle=40):
+    """settle: frames to wait after each camera cut (LP1 adapts its exposure over ~seconds; 480 = 4 s at 120 fps)"""
     lines = []
     for l in open(path):
         p = l.split()
         if p:
-            lines += ["cam %s %s" % (" ".join(p[1:7]), fov), "wait 40", "shot %s_%s" % (p[0], tag)]
-    send(lines + ["cam off"], timeout=120)
+            lines += ["cam %s %s" % (" ".join(p[1:7]), fov), "wait %d" % settle, "shot %s_%s" % (p[0], tag)]
+    send(lines + ["cam off"], timeout=60 + len(lines) * settle / 100)

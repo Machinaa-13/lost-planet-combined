@@ -33,6 +33,55 @@ void Lp1LightsFind(const char* cls, std::vector<std::pair<uint8_t*, int>>& out) 
             if (!cls || !*cls || !_stricmp(UnitClass(u), cls)) out.push_back({u, line});
 }
 
+// ---------------------------------------------------------------- [LP1Look] Brightness (Lumen2, 2026-11-04)
+// LP2's exposure is 1 / (uToneMapControl mMidGray +0xBC x adapted luminance clamped to mMinLuminance +0xC0 ..
+// mMaxLuminance +0xC4) (measured: mToneMapFactor +0x94). On LP1 stages the user's brightness divides the stage's
+// own middle grey (from its Filter scheduler), so 1.0 = the look matched to real LP1, 1.2 = 20 % brighter.
+namespace {
+float g_bright = -1.f;           // < 0: not read yet
+uint8_t* g_tm;                   // the uToneMapControl we last saw
+float g_base, g_written;         // its data middle grey, and what we wrote
+unsigned g_tick;
+
+float ReadBrightness() {
+    wchar_t b[32];
+    GetPrivateProfileStringW(L"LP1Look", L"Brightness", L"1.0", b, 32, (g_gameDir + L"\\LPC.ini").c_str());
+    float v = (float)_wtof(b);
+    return (v >= 0.25f && v <= 4.f) ? v : 1.f;
+}
+}  // namespace
+
+float Lp1LookBrightness() {
+    if (g_bright < 0.f) g_bright = ReadBrightness();
+    return g_bright;
+}
+void Lp1LookSetBrightness(float b) {   // Settings > DISPLAY "LP1 BRIGHTNESS" (writes the ini itself); live next frames
+    if (b >= 0.25f && b <= 4.f) g_bright = b;
+}
+
+// game thread, every frame (dev\warp.cpp, next to Lp1SceneryFrame)
+void Lp1LightsFrame() {
+    if (++g_tick % 15) return;
+    if (!Lp1TablesLoaded()) { g_tm = nullptr; return; }
+    if ((g_tick % 600) == 0) g_bright = ReadBrightness();   // door "write ini:LP1Look.Brightness" applies within 10 s
+    float bright = Lp1LookBrightness();
+    uint8_t* tm = nullptr;
+    for (uint8_t* u = LineFirst(6); u; u = NextUnit(u))
+        if (!_stricmp(UnitClass(u), "uToneMapControl")) { tm = u; break; }
+    if (!tm) { g_tm = nullptr; return; }
+    __try {
+        float& mg = *(float*)(tm + 0xBC);
+        if (tm != g_tm || mg != g_written) {   // new area, or the scheduler wrote its own value
+            g_tm = tm;
+            g_base = mg;
+            if (!(g_base > 0.f && g_base < 10.f)) { g_tm = nullptr; return; }
+        }
+        float want = g_base * bright;
+        if (mg != want) mg = want;
+        g_written = want;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g_tm = nullptr; }
+}
+
 namespace door {
 
 Json LightsCommand(const std::vector<std::string>& args, const std::string& agent) {
