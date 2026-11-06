@@ -31,6 +31,7 @@ void UiInstall() {
     HudInstall();  // Vista 2026-11-02: in-game HUD ([UI] NewHud)
     IngameInstall();  // Atrium 2026-11-02: in-game pause menu ([UI] NewPause)
     MusicInstall();   // Chorus 2026-11-02: menu music ([Audio] MenuMusic, ui_music.cpp)
+    TitleVideoInstall();  // Reel 2026-11-05: title video per game ([UI] TitleVideo, ui_titlevideo.cpp)
     InputInstall();
     CursorHooksInstall();  // the game's own SetCursor / ShowCursor calls (see SystemCursorHidden)
     MenuSetBlurHooked(feel::g_set.blurOff);  // FeelInstall ran before us
@@ -162,7 +163,8 @@ void UiDraw(IDXGISwapChain* sc) {
         }
         if (!MenuWantsFrame()) return;
     }
-    if (InTitleScene() && !starting) BackdropCapture(sc, true);  // the title video, fresh every frame
+    if (InTitleScene() && !starting && !TitleVideoHold()) BackdropCapture(sc, true);  // the title video, fresh every frame
+                                                                 // (Reel 2026-11-05: not while the next clip opens)
     else if (starting || InTitle()) BackdropCapture(sc, false);  // keep the last title frame behind the loading panel
                                                                  // (Relay: and while the profile loads at the title)
     InputFrame in;

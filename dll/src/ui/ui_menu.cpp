@@ -996,6 +996,14 @@ void UiNotify(const char* text, UiNotifyKind kind) {  // ui.h, any thread
 
 namespace ui {
 
+// Reel 2026-11-05: the game the menu is on, for the title video (ui_titlevideo.cpp; read on the game thread).
+// The Campaign switch once the lists exist, else what BuildLists will pick: [UI] LastGame, or the loaded LP1 table.
+int MenuGameNow() {
+    if (g_listsBuilt) return g_game;
+    int last = IniInt(L"UI", L"LastGame", 0);
+    return last == 1 || (last == 0 && !LoadedLp1Table().empty()) ? 1 : 2;
+}
+
 // Atrium 2026-11-02: the same settings rows for the in-game pause menu (ui_ingame.cpp); BACK is not a row there.
 int SettingsRows() { return kSetRows - 1; }
 const char* SettingsLabel(int i) { return i >= 0 && i < kSetRows - 1 ? kSet[i].label : ""; }

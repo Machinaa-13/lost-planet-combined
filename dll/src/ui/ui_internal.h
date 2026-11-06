@@ -63,6 +63,10 @@ void SetCapture(bool on);                  // keep keyboard / mouse / pad away f
 void BackdropCapture(IDXGISwapChain* sc, bool update);
 void BackdropDraw(ImDrawList* dl, float w, float h, float dim);
 bool BackdropReady();
+// Reel 2026-11-05: the title video per game (ui_titlevideo.cpp, [UI] TitleVideo): LP1's titlemenu1-3 or LP2's own
+void TitleVideoInstall();
+bool TitleVideoHold();                     // a clip is opening: keep the backdrop's last frame
+int MenuGameNow();                         // ui_menu.cpp: the game the menu is on (1 LP1, 2 LP2)
 
 // ---------------------------------------------------------------- game side (ui_game.cpp)
 void GameInstall();                        // Flash draw hook, title timer hook

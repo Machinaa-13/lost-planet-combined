@@ -3166,9 +3166,9 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005535b0,184,vfunc_06,uMovie,USER_DEFINED,0,0,4,1,Info:LPC MT DTI,,game,MT vtable uMovie slot 6,,
 0x005536a0,158,FUN_005536a0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
 0x00553740,73,FUN_00553740,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
-0x00553790,137,FUN_00553790,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
-0x00553850,37,FUN_00553850,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
-0x00553880,36,FUN_00553880,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
+0x00553790,137,play,uMovie,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
+0x00553850,37,stop,uMovie,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
+0x00553880,36,shutDown,uMovie,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x005538b0,55,FUN_005538b0,,DEFAULT,0,0,1,0,,,game,default (no library evidence),,
 0x00553940,7,FUN_00553940,,DEFAULT,0,0,0,0,,,game,default (no library evidence),,
 0x00553950,2540,vfunc_03,uMovie,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,Attribute | mPresentationMode | mLoop | mAudioEnable | resource | Movie | mpRenderTarget | VideoDesc | mVideoWidth | mVideoHeight | mVideoFrameRate | AudioDesc | mAudioChannels | mAudioSampleRate | mAudioBitsPerSample | mDrawFrame | mClipDuration | mStatus | Control | Play | Pause | Stop | ShutDown | Volume,game,MT vtable uMovie slot 3,Rendering,string 'RenderTarget'
@@ -3176,15 +3176,15 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00554380,58,set_mpRenderTarget,uMovie,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x005543c0,29,set_Volume,uMovie,USER_DEFINED,0,0,1,0,Analysis:Found Code,,game,default (no library evidence),,
 0x005543e0,43,set_Category,uMovie,USER_DEFINED,0,0,2,0,Analysis:Found Code,,game,default (no library evidence),,
-0x00554410,10,FUN_00554410,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
+0x00554410,10,setLoop,uMovie,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x00554420,56,FUN_00554420,,DEFAULT,0,0,1,0,,,game,default (no library evidence),,
 0x00554460,1023,vfunc_09_updateTexture,uMovie,USER_DEFINED,0,0,9,1,Info:LPC MT DTI,Movie,game,MT vtable uMovie slot 9,,
 0x00554860,157,FUN_00554860,,DEFAULT,0,4,4,0,,,game,default (no library evidence),,
 0x005548fd,224,FUN_005548fd,,DEFAULT,0,0,3,0,,,game,default (no library evidence),,
-0x005549e0,75,FUN_005549e0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
+0x005549e0,75,createPlayer,uMovie,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),,
 0x00554a30,1047,FUN_00554a30,,DEFAULT,0,1,5,0,,,game,default (no library evidence),,
-0x00554e60,859,FUN_00554e60,,DEFAULT,0,1,9,0,,,game,default (no library evidence),,
-0x005551c0,148,FUN_005551c0,,DEFAULT,0,1,3,0,,uMovie::PlayerThread,game,default (no library evidence),,
+0x00554e60,859,updatePlaying,uMovie,USER_DEFINED,0,1,9,0,,,game,default (no library evidence),,
+0x005551c0,148,ctor,uMovie::PlayerThread,USER_DEFINED,0,1,3,0,,uMovie::PlayerThread,game,default (no library evidence),,
 0x00555260,103,FUN_00555260,,DEFAULT,0,1,6,0,,,game,default (no library evidence),,
 0x005552d0,90,FUN_005552d0,,DEFAULT,0,1,4,0,,,game,default (no library evidence),,
 0x00555330,203,FUN_00555330,,DEFAULT,0,5,2,0,,,game,default (no library evidence),,
@@ -9163,7 +9163,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007fc120,200,FUN_007fc120,,DEFAULT,0,2,3,0,,,game,default (no library evidence),Area loading,all 2 callers are Area loading
 0x007fc200,958,FUN_007fc200,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Network,all 1 callers are Network
 0x007fc610,909,FUN_007fc610,,DEFAULT,0,1,7,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
-0x007fc9a0,1064,FUN_007fc9a0,,DEFAULT,0,1,26,0,,movie\fullscreen,game,default (no library evidence),Sound,all 1 callers are Sound
+0x007fc9a0,1064,updateTitleMovie,sGameManager,USER_DEFINED,0,1,26,0,,movie\fullscreen,game,default (no library evidence),Sound,all 1 callers are Sound
 0x007fcde0,44,FUN_007fcde0,,DEFAULT,0,290,1,0,,,game,default (no library evidence),,
 0x007fce10,109,FUN_007fce10,,DEFAULT,0,74,1,0,,,game,default (no library evidence),,
 0x007fce80,712,FUN_007fce80,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,

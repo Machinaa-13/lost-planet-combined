@@ -239,6 +239,7 @@ const char* kMode[] = {"Borderless", "Windowed", "Fullscreen"};
 const char* kRes[] = {"Desktop", "1280x720", "1600x900", "1920x1080", "2560x1080", "2560x1440", "3440x1440", "3840x1080",
                       "3840x2160", "5120x1440", "Game"};
 constexpr int kResN = sizeof(kRes) / sizeof(kRes[0]);
+const char* kVideo[] = {"Auto", "LP1", "LP2"};  // Reel 2026-11-05: MENU VIDEOS
 const PRow kDisplay[] = {
     {"DISPLAY MODE", "Borderless (recommended: alt-tab safe), a window, or LP2's exclusive fullscreen.", 1,
      V { Put(o, n, kMode[Pick(IniStr(L"Display", L"Mode", "Borderless"), kMode, 3)]); },
@@ -250,6 +251,11 @@ const PRow kDisplay[] = {
          IniWrite(L"Display", L"Resolution", kRes[Cycle(i, d, kResN)]); }, nullptr},
     {"NEW MENUS", "Off brings LP2's original title and main menu back.", 1, V { OnOff(o, n, IniInt(L"UI", L"NewMenus", 1) != 0); },
      S { (void)d; IniWrite(L"UI", L"NewMenus", IniInt(L"UI", L"NewMenus", 1) ? "0" : "1"); }, nullptr},
+    // Reel 2026-11-05: the main menu's background video ([UI] TitleVideo, ui_titlevideo.cpp reads it every second)
+    {"MENU VIDEOS", "The main menu's background video. Auto: the game the menu is on (Campaign's game switch). "
+                    "LP1: LP1's own menu videos, one after another. LP2: LP2's title video.", 0,
+     V { Put(o, n, kVideo[Pick(IniStr(L"UI", L"TitleVideo", "Auto"), kVideo, 3)]); },
+     S { IniWrite(L"UI", L"TitleVideo", kVideo[Cycle(Pick(IniStr(L"UI", L"TitleVideo", "Auto"), kVideo, 3), d, 3)]); }, nullptr},
     {"NEW PAUSE MENU", "Our Start / pause menu in gameplay in place of LP2's PDA pages.", 1,
      V { OnOff(o, n, IniInt(L"UI", L"NewPause", 0) != 0); },
      S { (void)d; IniWrite(L"UI", L"NewPause", IniInt(L"UI", L"NewPause", 0) ? "0" : "1"); }, nullptr},

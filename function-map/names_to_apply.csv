@@ -33948,12 +33948,12 @@ address,kind,namespace,name,confidence,evidence
 0x007e4d30,function,,playSchedulerUnit,high,"__stdcall (path, move line, loop, pause), RET 0x10: getResource(rScheduler, path, 1) + new uPlanetScheduler + set + sUnit add; used by the FSM order Scheduler Set (area manager 0x008794D0); lp1_demo.cpp starts LP1 cut-scenes with it (Cine)"
 0x008794d0,function,,areaEventSchedulerSet,high,"sPlanetArea +0x3838 manager: slots 10..15 (+0xD8..+0xF0), FSM order 'Scheduler Set' (cFSMOrder 0x0102E7D0) (Cine)"
 0x00879530,function,,areaEventSchedulerClose,high,"FSM order 'Scheduler Close': finds the slot by rScheduler path, kill (vtable +0x30) (Cine)"
-0x008795a0,function,,areaEventSchedulerFind,high,"slot by rScheduler path (stricmp on resource +4) (Cine)"
+0x008795a0,function,,areaEventSchedulerFind,high,slot by rScheduler path (stricmp on resource +4) (Cine)
 0x00551800,function,uScheduler,setScheduler,high,"thiscall (rScheduler*): mpScheduler (+0x44), frame +0x28 = 0 (Cine)"
-0x00551710,function,uScheduler,setPause,high,"thiscall (char): +0x34 mPause (Cine)"
+0x00551710,function,uScheduler,setPause,high,thiscall (char): +0x34 mPause (Cine)
 0x00552e80,function,uScheduler,applyFrame,high,"binds scheduler records to units (+0x38 slot table, 0x34 each) and applies tracks; kinds 2 unit / 3 system / 5 group / 6..14 fields (Cine)"
-0x008c48c0,function,uPlanetScheduler,uPlanetScheduler,high,"ctor (0x4C bytes) (Cine)"
-0x007d89e0,function,sAreaSet,flagGroupUnitsDeleted,high,"units on a move line whose +0x1160 group matches: +0xCC4 |= 0x800 (and 0x2000000 for characters); the brain (cThink::vfunc_08) acts on it (Ak10)"
+0x008c48c0,function,uPlanetScheduler,uPlanetScheduler,high,ctor (0x4C bytes) (Cine)
+0x007d89e0,function,sAreaSet,flagGroupUnitsDeleted,high,units on a move line whose +0x1160 group matches: +0xCC4 |= 0x800 (and 0x2000000 for characters); the brain (cThink::vfunc_08) acts on it (Ak10)
 0x00a836e0,function,uAk20,vfunc_53_update,high,"per frame: timers, uAkrid::vfunc_53, vtable +0xF0, +0xE4 (uCharacterBase::vfunc_57 mode dispatch), shots / target (Ak10)"
 0x009bc5c0,function,uCharacterBase,vfunc_227_playMotion0,high,"vtable +0x38C: (motion, blend, start, speed, attr), RET 0x14; missing motion -> 0xFFFF; -> uModel::playMotion(0, ..) (Ak10)"
 0x009bc6d0,function,uCharacterBase,vfunc_228_playMotionN,high,"vtable +0x390: (layer, motion, blend, start, speed, attr), RET 0x18 (Ak10)"
@@ -33963,10 +33963,18 @@ address,kind,namespace,name,confidence,evidence
 0x00b16320,function,uAkrid,setMaterialGlow,high,"(material, r, g, b, a): sets the entry and its mask bit (Ak10)"
 0x004a1900,function,sUnit,addToLine,high,"thiscall (line, unit), RET 8: appends a unit to a move line (Ak10)"
 0x00f99140,function,cHitList,shapeIndex,high,"thiscall (hit object): index of the hit shape in the unit's hit list (+0x10D0), 200+ for extras, -1 none (Ak10)"
-
 0x008424a0,function,sPlanetEffectVFR,createEffect,high,"Flake 2026-11-04: (rEffectList*, pos*, euler*, ?, loopFrame) thiscall RET 0x14; used by src\lp1\lp1_fx.cpp"
-0x0084ce10,function,sPlanetMain,createHeaps,high,"Flake helper 2026-11-04: EffectVFR heap 8 MB (PUSH 0x800000 at 0x0084CE8A)"
+0x0084ce10,function,sPlanetMain,createHeaps,high,Flake helper 2026-11-04: EffectVFR heap 8 MB (PUSH 0x800000 at 0x0084CE8A)
 0x006802b0,function,rEffectList,load,high,Flake 2026-11-04: EFL 0x20090611 raw image
 0x005ed830,function,uEffect,sampleShape,high,Flake helper: shape kinds 1-8
 0x005f7840,function,uEffect,drawType0,high,Flake helper: type 0 billboards
 0x005ea9e0,function,uEffect,moveKind2,high,Flake helper: motion kind 2 (damping)
+0x007fc9a0,function,sGameManager,updateTitleMovie,high,"notes\engine\rendering.md Title video (uMovie): states +0x2B8, creates/stops the uMovie at +0x54F0; __fastcall, plain RET; hooked by ui_titlevideo.cpp"
+0x00554410,function,uMovie,setLoop,high,+0x24 mLoop = arg (createProperty mLoop offset)
+0x00553790,function,uMovie,play,high,createProperty 'Play' event; status 3/8/11 -> 4
+0x00553850,function,uMovie,stop,high,createProperty 'Stop' event; status 4/6 -> 7
+0x00553880,function,uMovie,shutDown,high,createProperty 'ShutDown' event; -> 9
+0x00554e60,function,uMovie,updatePlaying,medium,"status 4: decodes due frames into the 3 YUV textures, +0x28 frame count, at clip end status 7 (mLoop false)"
+0x005549e0,function,uMovie,createPlayer,high,allocates the 0x20C player (0x005551C0) and opens +0x3C with mLoop/mAudioEnable (0x005552D0)
+0x005551c0,function,uMovie::PlayerThread,ctor,medium,player object: critical section +0x30; state +0x2C; thread +0x78 (WMVCore sync reader)
+0x0174529c,label,,g_titleMovieNames,high,"4 paths indexed by sGameManager +0x2E4: movie\title_bg_ep01, TitleTest1, AreaResult, GameOver"
