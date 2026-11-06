@@ -113,7 +113,7 @@ address,kind,namespace,name,confidence,evidence
 0x0095C910,function,uIdMessage00,playRadioVoice,high,"(msgNo, flag): mission +0x2E -> table {msg, request, closeKind} (m0 0x00CBCC78, m1 0x00CBCD08 ..., -1 end); plays the request (0x0068BEC0), +0x2C playing, +0x2D closeKind (Chime)"
 0x0095C310,function,uIdMessage00,voiceEndClick,high,"request 4 of the mission's RV bank when the line has ended (Chime)"
 0x0095C4E0,function,uIdMessage00,closeClick,high,"window closes: request 1 (closeKind 0) or 3 (Chime)"
-0x0095CC70,function,uIdMessage00,vfunc_15_update,high,"radio window update: voice start/end, portrait (speaker +0x2D of the message state 0x00CD2FAC) (Chime)"
+0x0095CC70,function,uIdMessage00,vfunc_15_update,high,"radio window update: voice start/end, speaker name plate: part 006_char_name (+0x98) = mess-design sprite speaker+6 (speaker +0x2D of the message state 0x00CD2FAC) (Chime; Callsign 2026-11-05)"
 0x00CBCC78,label,,radioVoiceTables,high,"13 tables of {message, request, closeKind} x n, -1 terminated: m0 CC78, m1 CD08, m2 CE50, m3 CF80, m4 CFD8, m5 D068, m6 D0E0, m7 D180, m8 D210/D270, m9 D2F8, m10 D358/D3C8 (Chime)"
 0x0068BEC0,function,,playSe,high,"(res, request, owner, unit, flag): FUN_0047D020 unless sound is off (+0x103B4 & 0x4000) (Chime)"
 0x0068C000,function,,isSePlaying,medium,"(res, request, owner, flag) via 0x0047D590 + callback (Chime)"
