@@ -31,6 +31,7 @@
 #include "lp1_s223_extra.h"  // Script3 2026-11-03: Lp1S223ExtraInstall, LP1 HUD prompts (Lp1ExtraOverlayWanted / Draw)
 #include "lp1_demo.h"  // Cine 2026-11-03: LP1 cut-scenes (Lp1DemoInstall, Lp1DemoOverlayWanted / Draw)
 #include "lp1_ak10.h"  // Ak10 2026-11-03: LP1 uAk10 in s223 (Lp1Ak10Install, Lp1Ak10Prefix)
+#include "lp1_radio_ui.h"  // Callsign 2026-11-05: the radio line's caller name (Lp1RadioDraw)
 #include "imgui.h"
 #include "../ui/ui_internal.h"  // the LPC UI fonts (ui::GetFont), when [UI] NewMenus loaded them
 #include <cfloat>
@@ -1319,11 +1320,12 @@ void Lp1MissionDraw() {
     Lp1DemoDraw();   // Cine 2026-11-03: LP1 cut-scene subtitles / fades (lp1_demo.cpp; own lock, no mission lock)
     std::string text, panel;
     bool showPanel, armed = false;
+    int speaker = -1;   // Callsign 2026-11-05: the caller (lp1_radio_ui.cpp)
     {
         std::lock_guard<std::recursive_mutex> l(g_lock);
         if (!g_on) return;
         if (!g_panel) Lp1ExtraDraw();   // Script3 2026-11-03: LP1 HUD prompt (lp1_s223_extra.cpp; atomic state, no lock)
-        if (g_curUntil) text = g_cur.text;
+        if (g_curUntil) { text = g_cur.text; speaker = g_cur.speaker; }   // Callsign 2026-11-05: + speaker
         showPanel = g_panel;
         panel = g_panelText;
         armed = Now() - g_clearedAt > 1.0;   // lead 2026-11-02: no Enter in the panel's first second
@@ -1333,20 +1335,8 @@ void Lp1MissionDraw() {
     ImFont* font = ImGui::GetFont();
     float W = io.DisplaySize.x, H = io.DisplaySize.y;
     float scale = H / 1080.f;
-    const ImU32 orange = IM_COL32(255, 122, 26, 255), ice = IM_COL32(232, 242, 250, 255), steel = IM_COL32(14, 18, 24, 200);
-    if (!text.empty()) {
-        ImFont* body = ui::GetFont(ui::Font::Body);
-        ImFont* small = ui::GetFont(ui::Font::Small);
-        float fs = body == font ? 26.f * scale : ui::FontSize(ui::Font::Body);
-        ImVec2 ts = body->CalcTextSizeA(fs, W * 0.6f, 0.f, text.c_str());
-        float pad = 14.f * scale, label = 18.f * scale;
-        float bw = (ts.x > 360.f * scale ? ts.x : 360.f * scale) + pad * 2, bh = ts.y + pad * 2 + label + 4.f * scale;
-        ImVec2 a(W * 0.5f - bw * 0.5f, H * 0.80f - bh * 0.5f), b(a.x + bw, a.y + bh);
-        dl->AddRectFilled(a, b, steel, 6.f * scale);
-        dl->AddRectFilled(a, ImVec2(a.x + 4.f * scale, b.y), orange, 2.f);
-        dl->AddText(small, label, ImVec2(a.x + pad, a.y + pad * 0.6f), orange, "RADIO");
-        dl->AddText(body, fs, ImVec2(a.x + pad, a.y + pad + label), ice, text.c_str(), nullptr, W * 0.6f);
-    }
+    const ImU32 orange = IM_COL32(255, 122, 26, 255), ice = IM_COL32(232, 242, 250, 255);   // Callsign 2026-11-05: steel moved to lp1_radio_ui.cpp
+    if (!text.empty()) Lp1RadioDraw(text, speaker);   // Callsign 2026-11-05: the line with the caller's name (lp1_radio_ui.cpp)
     if (showPanel) {
         std::string title = panel, hint;
         size_t bar = panel.find('|');

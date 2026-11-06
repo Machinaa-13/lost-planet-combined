@@ -78,7 +78,7 @@ const unsigned kReplaced = (1u << MLife) | (1u << MWeapon) | (1u << MTarget) | (
 std::atomic<BYTE*> g_cockpit;
 std::atomic<ULONGLONG> g_noticeTick;  // a dropped LP2 notice (the weapon panel lights up instead)
 char g_noticeName[32];               // its weapon name line (learned as that weapon's display name)
-char g_noticeText[128];              // the whole notice (shown as a short line when it isn't a weapon change)
+char g_noticeText[512];              // the whole notice (shown as a short line when it isn't a weapon change; Callsign 2026-11-05: 128 -> 512)
 ULONGLONG g_noticeClaimed;           // the notice tick a weapon change took
 std::string PlainText(const char* s);
 std::atomic<ULONGLONG> g_cockpitTick;
@@ -109,8 +109,11 @@ struct GVal { uint32_t pad; uint32_t type; union { float f; const char* s; uint8
 
 struct Tap {
     float num[8] = {};
-    char str[96] = "";
-    char str2[96] = "";       // a second string argument (setActText: label, then the button tags)
+    // Callsign 2026-11-05: 96 -> 512. LP2's notices carry Flash markup ("<FONT COLOR='#ffffff'><FONT COLOR='#ff4040'>Enemy
+    // Akrid</FONT> killed\r\n<FONT COLOR='#7f7fff'>Mr baykal</FONT></FONT>" = 113 bytes): at 96 the dead player's name was
+    // cut to "Mr " (Chris: "it cuts out the majority of the name"). Radio lines / subtitles with markup were at risk too.
+    char str[512] = "";
+    char str2[512] = "";      // a second string argument (setActText: label, then the button tags)
     int n = 0;
     ULONGLONG tick = 0;
     int movie = -1;
@@ -206,6 +209,20 @@ void TapRecord(int mi, const char* path, const GVal* first, Tap& t, const char* 
     }
 }
 
+// LP2's notice banner text (uMessage2 createMessage style 259) -> the toast line and, for "Equipped\r\nRifle", the
+// weapon name "RIFLE" (DrawWeapons stores it by model). Callsign 2026-11-05: moved here from hkInvoke unchanged.
+void TakeNotice(const char* html) {
+    g_noticeTick = Now();
+    std::string pt = PlainText(html);
+    std::string flat = pt;
+    for (auto& ch : flat) if (ch == '\n') ch = ' ';
+    strncpy_s(g_noticeText, flat.c_str(), _TRUNCATE);
+    size_t nl = pt.find('\n');
+    std::string nm = nl == std::string::npos ? std::string() : pt.substr(nl + 1);
+    for (auto& ch : nm) ch = (char)toupper((unsigned char)ch);
+    strncpy_s(g_noticeName, nm.c_str(), _TRUNCATE);
+}
+
 using Invoke_t = char(__fastcall*)(BYTE* movie, void* edx, int zero, const char* path, const GVal* args, int n);
 Invoke_t oInvoke;
 char __fastcall hkInvoke(BYTE* movie, void* edx, int zero, const char* path, const GVal* args, int n) {
@@ -221,17 +238,7 @@ char __fastcall hkInvoke(BYTE* movie, void* edx, int zero, const char* path, con
             // (world name tags and arrows use 771). Dropped with the new HUD: the weapon panel shows the change.
             if (S.on && S.dropNotices && !strcmp(cls, "uMessage2") && !strcmp(key, "createMessage") && t.n >= 6 &&
                 first[0].type == 3 && (int)t.num[5] == 259) {
-                g_noticeTick = Now();
-                {  // "Equipped\r\nRifle" -> remember "RIFLE" for the hand weapon (DrawWeapons stores it by model)
-                    std::string pt = PlainText(t.str);
-                    std::string flat = pt;
-                    for (auto& ch : flat) if (ch == '\n') ch = ' ';
-                    strncpy_s(g_noticeText, flat.c_str(), _TRUNCATE);
-                    size_t nl = pt.find('\n');
-                    std::string nm = nl == std::string::npos ? std::string() : pt.substr(nl + 1);
-                    for (auto& ch : nm) ch = (char)toupper((unsigned char)ch);
-                    strncpy_s(g_noticeName, nm.c_str(), _TRUNCATE);
-                }
+                TakeNotice(t.str);   // Callsign 2026-11-05: moved into TakeNotice (also fed by the HudDebug test hook)
                 if (g_tapLog) fprintf(g_tapLog, "%llu DROPPED notice \"%s\"\n", Now(), t.str);
                 return 1;
             }
@@ -1319,11 +1326,28 @@ void DrawToast() {
     if (age < 600 || age > 3600) return;  // wait: a weapon change may still claim it
     float a = age > 3000 ? (3600 - age) / 600.f : 1.f;
     float y = F.y0 + F.m + Px(40);
-    float w = TextWidth(Font::Small, g_noticeText, Px(1.f));
     float cx = (F.x0 + F.x1) * 0.5f;
-    F.dl->AddRectFilled(ImVec2(cx - w * 0.5f - Px(10), y - Px(4)), ImVec2(cx + w * 0.5f + Px(10), y + FontSize(Font::Small) + Px(4)),
+    // Callsign 2026-11-05: the whole notice, never cut: word-wrapped into centred lines when it is wider than the
+    // centre of the 16:9 frame (long gamertags / "<killer> killed <name>")
+    float maxW = (F.x1 - F.x0) * 0.6f;
+    std::vector<std::string> lines;
+    std::string cur, word;
+    auto flush = [&]() {
+        if (word.empty()) return;
+        std::string tryLine = cur.empty() ? word : cur + " " + word;
+        if (!cur.empty() && TextWidth(Font::Small, tryLine.c_str(), Px(1.f)) > maxW) { lines.push_back(cur); cur = word; }
+        else cur = tryLine;
+        word.clear();
+    };
+    for (const char* p = g_noticeText; *p; p++) { if (*p == ' ') flush(); else word += *p; }
+    flush();
+    if (!cur.empty()) lines.push_back(cur);
+    if (lines.empty()) return;
+    float w = 0.f, lh = FontSize(Font::Small) + Px(4);
+    for (auto& l : lines) w = fmaxf(w, TextWidth(Font::Small, l.c_str(), Px(1.f)));
+    F.dl->AddRectFilled(ImVec2(cx - w * 0.5f - Px(10), y - Px(4)), ImVec2(cx + w * 0.5f + Px(10), y + lh * lines.size()),
                         Alpha(IM_COL32(6, 10, 16, 150), a), Px(3));
-    HText(Font::Small, ImVec2(cx, y), Alpha(col::Ice, a), g_noticeText, Px(1.f), 0.5f);
+    for (auto& l : lines) { HText(Font::Small, ImVec2(cx, y), Alpha(col::Ice, a), l.c_str(), Px(1.f), 0.5f); y += lh; }
 }
 
 // ---------------------------------------------------------------- compass (replaces LP2's radar box)
@@ -1781,11 +1805,32 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
         if (Now() >= nextCheck) {
             nextCheck = Now() + 200;
             std::wstring p = g_gameDir + L"\\LPC.hudtest";
-            if (FILE* fp = _wfopen(p.c_str(), L"r")) {
+            if (FILE* fp = _wfopen(p.c_str(), L"rb")) {
                 unsigned addr = 0; float dmg = 0; int kill = 0;
-                int got = fscanf_s(fp, "%x %f %d", &addr, &dmg, &kill);
-                fclose(fp);
-                DeleteFileW(p.c_str());
+                // Callsign 2026-11-05: "notice <LP2 notice HTML>" (rest of the file, \r\n kept) goes through the same
+                // Tap copy + TakeNotice as a real uMessage2 notice: tests long names in the toast
+                char head[8] = {};
+                size_t hn = fread(head, 1, 7, fp);
+                if (hn == 7 && !memcmp(head, "notice ", 7)) {
+                    std::string html;
+                    char b[512];
+                    size_t k;
+                    while ((k = fread(b, 1, sizeof(b), fp)) > 0) html.append(b, k);
+                    fclose(fp);
+                    DeleteFileW(p.c_str());
+                    Tap t;
+                    strncpy_s(t.str, html.c_str(), _TRUNCATE);
+                    TakeNotice(t.str);
+                    if (g_tapLog) fprintf(g_tapLog, "%llu TEST notice \"%s\"\n", Now(), t.str);
+                    fp = nullptr;
+                }
+                int got = 0;
+                if (fp) {
+                    rewind(fp);
+                    got = fscanf_s(fp, "%x %f %d", &addr, &dmg, &kill);
+                    fclose(fp);
+                    DeleteFileW(p.c_str());
+                }
                 if (got >= 2 && addr == 0xFFFFFFFF) {  // "ffffffff <n>": a fake LP2 notice "Equipped / TEST <n>"
                     sprintf_s(g_noticeName, "TEST %d", (int)dmg);
                     sprintf_s(g_noticeText, "Equipped TEST %d", (int)dmg);
