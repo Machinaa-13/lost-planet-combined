@@ -597,14 +597,50 @@ CORE_TIER = 4000.0
 CORE_TOP = 28000.0
 BIG_SIZE = 1.0
 SCENERY_BIG = 20000.0
+# Scenery sets now use fixed keys instead (flags04 bit 1, key = u16 at draw +0x10; LP2's own effects use this too,
+# 32761-32766 for backdrops, 0 for overlays). Placed sets sorted by depth still flickered against the core weather where
+# they overlap ("when the two effects meld together, the background gets messed up", Chris 2026-11-05: core00 +
+# s10411 20-90 region flashes per 300 frames, each alone 0; the two units are drawn from different render contexts
+# every frame). With s10411 on a fixed key band below every core key: 0 in six runs; above the core: worse. So every
+# scenery set gets its own band of fixed keys below the core weather's (core keys stay >= ~800: base 2000 minus a tile
+# behind the camera): band = SCENERY_KEY_BASE + SCENERY_KEY_SLOT x (scenery set number in the ScrList); inside a set
+# the biggest sprites first, then LP1's order.
+SCENERY_KEY_BASE = 100
+SCENERY_KEY_SLOT = 48
+# Sets of giant sprites (size >= BACKDROP_SIZE: s10410's sky-high cloud sheets, size 234, 400+ m away) are backdrops:
+# their band goes above everything (like LP2's own backdrop effects at 32761-32766), so they never cover nearer sprites.
+BACKDROP_KEY_BASE = 32000 - 48 * 12
+BACKDROP_SIZE = 50.0
 
 
-def draw_order(els, core=False):
+def backdrop(els):
+    return any(el.blocks[1] and len(el.blocks[1]) >= 0x24 and struct.unpack_from("<f", el.blocks[1], 0x20)[0] >= BACKDROP_SIZE
+               for el in els)
+
+
+def draw_order(els, core=False, key_base=None):
     n = len(els)
     def size(el):
         return round(struct.unpack_from("<f", el.blocks[1], 0x20)[0], 3) if el.blocks[1] and len(el.blocks[1]) >= 0x24 else 0.0
     sizes = sorted({size(el) for el in els}, reverse=True) if core else [0.0]
     tiers = len(sizes)
+    if not core and key_base is not None:
+        order = sorted(range(n), key=lambda i: (-size(els[i]), i))
+        if n > SCENERY_KEY_SLOT:
+            print("  warning: %d elements > SCENERY_KEY_SLOT %d (keys spill into the next set's band)" % (n, SCENERY_KEY_SLOT))
+        for rank, i in enumerate(order):
+            el = els[i]
+            if not el.blocks[1] or len(el.blocks[1]) < 0x18:
+                continue
+            d = bytearray(el.blocks[1])
+            f04 = struct.unpack_from("<I", d, 0x04)[0]
+            if f04 & 1:
+                continue
+            L.setf(d, 0x004, "I", (f04 & ~0x80000000) | 2)
+            L.setf(d, 0x010, "H", key_base + n - 1 - rank)
+            L.setf(d, 0x014, "f", 0.0)
+            el.blocks[1] = bytes(d)
+        return els
     for i, el in enumerate(els):
         if not el.blocks[1] or len(el.blocks[1]) < 0x18:
             continue
@@ -732,7 +768,10 @@ def convert_stage(stage, out, only=None, log=print):
              "# res <class> <path>                       loaded (flag 1) before any set is spawned",
              "# zone <prio> <y0> <y1> <SUCCESS mask> <weather 0|1> <wind force> <wind dir xyz> <x0 z0 .. x3 z3>  (LP1 SceneBox)"]
     body = []
+    scen_no = 0
     for r in scrlist_sets(stage):
+        if r["mType"] != 3:
+            scen_no += 1   # every scenery set has its own key band, also with --only
         name = r["mListName"]
         short = name.split(B)[-1]
         if only and short not in only:
@@ -798,7 +837,7 @@ def convert_stage(stage, out, only=None, log=print):
             kind = "scenery"
         rel = PREFIX + stage + B + short
         if els:
-            cv.write(rel + ".efl", L.build(draw_order(els, kind == "core")))
+            cv.write(rel + ".efl", L.build(draw_order(els, kind == "core", None if kind == "core" else (BACKDROP_KEY_BASE if backdrop(els) else SCENERY_KEY_BASE) + SCENERY_KEY_SLOT * (scen_no - 1))))
             body.append("set %s %s %.0f %d %d" % (rel, kind, cull, pre, int(r.get("mPara3") or 0) & 1))
             body += extra
         cv.report["sets"].append(dict(set=name, kind=kind, instances=len(s.instances), elements=len(els),
