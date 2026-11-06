@@ -415,7 +415,19 @@ IDENTITY_CURVE = curve_val([0.0, 1 / 3, 2 / 3, 1.0], [0.0, 1 / 3, 2 / 3, 1.0])
 #     a post pass on its HDR scene; LP1 adds it in the material before its x0.5 HDR encode);
 #   - bloom: LP1's white colour x BloomScale (<= 1.2) and LP1's threshold.
 # Measured result (mean RGB of the views, LP1 vs ours): notes. Stages in LP1_LOOK_STAGES get it by default.
-LP1_LOOK_STAGES = {"s223", "s104", "s111"}
+# Chris, 2026-11-05: "just remove the filter and make the exposure not too bright, that hurts my eyes": no stage gets
+# the LP1 filter by default any more (--filters lp1 still builds it); LP2's own colour pipeline stays neutral
+# ("off"). EXPOSURE_FIX keeps a fixed exposure (tone map luminance min = max, so the view direction changes nothing)
+# and a comfortable middle grey per stage: outdoor snow below clipping with its texture visible, interiors dark.
+LP1_LOOK_STAGES = set()
+EXPOSURE_FIX = {
+    # luminance L fixed (brightness ~ middle grey x L); measured in LP2t at the matched views (Lumen2 2026-11-05):
+    # s104 L 3.0 left the snow slope 32 % clipped (glare); 2.3: snow p95 ~243, nothing clipped, interiors as dark as
+    # real LP1. s223 3.0 = real LP1's mean (41 vs 43). s111 3.0 was 1.5x LP1 (89 vs ~58); 2.0 brings it near.
+    "s223": dict(lum=3.0, midgray=0.45),
+    "s104": dict(lum=2.3, midgray=0.45),
+    "s111": dict(lum=2.0, midgray=0.45),
+}
 LP1_LOOK_EXPOSURE = 2.48
 LP1_LOOK_FOG_GAIN = 2.0
 LP1_LOOK_XS = [0.0, 0.02, 0.05, 0.09, 0.14, 0.22, 0.4, 1.0]
@@ -494,7 +506,7 @@ def lp1_look_curve(lv, c):
     return LP1_LOOK_XS, ys
 
 
-def patch_filter(d, env, filters="off", midgray=None):
+def patch_filter(d, env, filters="off", midgray=None, lum=None):
     """Fog (all SceneBox layouts) plus the post filters. filters: "off" (Chris, 2026-11-01: "just remove filters"):
     every filter in 1-08's Filter scheduler neutral: colour correctors' mEnable 0, tone curves and tone-map adjust
     curve identity, bloom threshold 1000, depth-of-field blur limits 0; the tone-mapping operator itself stays (LP2
@@ -595,6 +607,11 @@ def patch_filter(d, env, filters="off", midgray=None):
             setval[i] = f4(fc[0], fc[1], fc[2], 0.0)
     log.append("fog (all %d SceneBox layouts): start %g end %g colour %s; height fog off (density 0)" % (
         n, env["fog"]["start"], env["fog"]["end"], [round(x, 3) for x in fc]))
+    if lum:   # Lumen2 2026-11-05: fixed exposure (EXPOSURE_FIX / --fix-lum), any filter mode
+        for i, r in enumerate(s.recs):
+            if s.name(r) in ("mMinLuminance", "mMaxLuminance"):
+                setval[i] = struct.pack("<%df" % (r[0] >> 16), *([lum] * (r[0] >> 16)))
+        log.append("exposure fixed: tone-map luminance %g (min = max)" % lum)
     return s.encode(setval=setval), log
 
 
@@ -762,6 +779,8 @@ def main():
                     help="post filters of LP1 stages: auto (default: lp1 for LP1_LOOK_STAGES, else off), off (Chris 2026-11-01), "
                          "lp2 (1-08's grade, bloom, DOF as they are), lp1grade (LP1 levels in the tone curves, LP1 bloom "
                          "colour), lp1 (LP1's post chain measured against real LP1, Lumen2 2026-11-03)")
+    ap.add_argument("--fix-lum", type=float, default=None, help="fixed tone-map luminance (min = max; Lumen2 2026-11-05)")
+    ap.add_argument("--fix-midgray", type=float, default=None, help="middle grey with --fix-lum / EXPOSURE_FIX")
     ap.add_argument("--look-exposure", type=float, default=None, help="--filters lp1: LP2 middle grey / LP1 middle grey")
     ap.add_argument("--look-fog", type=float, default=None, help="--filters lp1: fog colour gain")
     ap.add_argument("--look-corr", default=None, help='--filters lp1: JSON {"corr"|"curve": {"0": [[x, y], ...], "1": ..., "2": ...}, "midgray": v}')
@@ -809,7 +828,14 @@ def main():
     if a.filters == "lp1":
         lp1_look_apply_tune(a.stage, a.look_exposure, a.look_fog, json.loads(a.look_corr) if a.look_corr else None)
     midgray = a.midgray if a.midgray is not None else (0.45 if a.filters == "off" else 0.0)
-    data, log = patch_filter(ft.data, env, filters=a.filters, midgray=midgray)
+    fix = EXPOSURE_FIX.get(a.stage, {}) if a.filters == "off" else {}
+    if a.fix_lum is not None:
+        fix = dict(fix, lum=a.fix_lum)
+    if a.fix_midgray is not None:
+        fix = dict(fix, midgray=a.fix_midgray)
+    if fix.get("midgray") and a.midgray is None:
+        midgray = fix["midgray"]
+    data, log = patch_filter(ft.data, env, filters=a.filters, midgray=midgray, lum=fix.get("lum"))
     outs.append((ft.name, "lpc\\%s\\env\\Filter_%s" % (a.stage, a.area), data)); rep["log"] += log
     et = tpl("Effect", "Efc_360")
     data, log = patch_effect(et.data, drop_weather=not weather, effect_hemi=sl["effect_hemi"], drop_rt_demo=a.drop_rt_demo)
