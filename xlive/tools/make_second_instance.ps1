@@ -12,8 +12,9 @@ if ((Split-Path -Qualifier $Src) -ne (Split-Path -Qualifier ([IO.Path]::GetFullP
 New-Item -ItemType Directory -Force $Dst | Out-Null
 $Dst = (Resolve-Path $Dst).Path
 
-$copy = @('LPC.ini','LPCNet.ini','xlive.dll','xlive_dummy.dll','dinput8.dll','LPC.sym','LPC.laa')   # per instance
-$skip = '^(crash\\|.*\.log$|LPC\.log\..*|dinput8\.dll\.old$|LPC\.installed$|LPCNet\.installed$|rebuild-verify\.csv$)'
+$copy = @('LPC.ini','LPCNet.ini','xlive.dll','xlive_dummy.dll','dinput8.dll','LPC.sym','LPC.laa',
+          'LPCStats.ini','LPCUnlocks.ini','LPCChallenges.ini','files-used.csv','door-log.csv','LPC.warp')   # per instance (lead 2026-11-06: stats/unlocks/door log were hard links into Chris's copy)
+$skip = '^(crash\\|shots\\|door-watch\\|.*\.log$|LPC\.log\..*|dinput8\.dll\.old$|LPC\.installed$|LPCNet\.installed$|rebuild-verify\.csv$)'
 $linked = 0; $copied = 0
 Get-ChildItem $Src -Recurse -File | ForEach-Object {
     $rel = $_.FullName.Substring($Src.Length + 1)
