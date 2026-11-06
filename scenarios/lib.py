@@ -1,0 +1,210 @@
+"""Scenario helpers (Probe, 2026-11-06). A scenario is a .py file with NAME, optional NEEDS / XFAIL / TAGS, and
+run(s): it drives one game copy through the dev door with the helpers on `s` and records checks.
+
+    NAME = "post tap capture"
+    NEEDS = "dev"                    # where it plays: "dev" (the dev room), "lp1 104", "lp2 1 1", or None (anywhere)
+    XFAIL = "DataPostHold not built" # optional: a known failure; FAIL counts as XFAIL, PASS as XPASS (both exit 0)
+    def run(s):
+        s.warp("dev"); s.party(False)
+        t = s.measure(...)
+        s.check("captured in time", t < 9.5, t=t, want="< 9.5 s")
+
+Everything goes through work\\door\\door.py (door.call / wait_for / wait_load / wait_event / snap / diff): no keys, no
+focus, never Chris's game\\LP2. Details: work\\scenarios\\README.md.
+"""
+import math
+import os
+import sys
+import time
+
+WORK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(WORK)
+sys.path.insert(0, os.path.join(WORK, "door"))
+import door  # noqa: E402
+
+
+class ScenarioError(Exception):
+    pass
+
+
+class S:
+    """What a scenario's run(s) gets: door helpers bound to one copy and agent, plus checks and numbers."""
+
+    def __init__(self, copy, agent="scenario", log=print):
+        self.copy, self.agent, self.log = copy, agent, log
+        self.checks = []      # (name, ok, details)
+        self.numbers = {}
+        self.undo_ids = []    # door change ids to undo at the end (s.write(..., keep=False))
+        self.cleanups = []    # callables run at the end
+
+    # ---------------------------------------------------------------- door
+    def call(self, cmd, *args, **opts):
+        try:
+            return door.call(cmd, *[str(a) for a in args], instance=self.copy, agent=self.agent, **opts)
+        except ConnectionError as e:
+            raise ScenarioError("door: %s" % e)
+
+    def ok(self, cmd, *args, **opts):
+        """call, and raise if the answer isn't ok"""
+        r = self.call(cmd, *args, **opts)
+        if not r.get("ok"):
+            raise ScenarioError("%s %s: %s" % (cmd, " ".join(str(a) for a in args), r.get("error", r)))
+        return r
+
+    def read(self, target, default=None):
+        """a field, struct path (player.mLife, unit:u17.mPos, @g_sCamera.mPause) or raw @addr:type -> value"""
+        r = self.call("read", target)
+        if not r.get("ok"):
+            if default is not None:
+                return default
+            raise ScenarioError("read %s: %s" % (target, r.get("error")))
+        return r.get("value", r)
+
+    def write(self, target, value, unsafe=False, undo=True):
+        """write a field / path (paths and raw addresses need unsafe=True); undone at the end unless undo=False"""
+        r = self.ok("write", target, value, **({"unsafe": True} if unsafe else {}))
+        if undo and r.get("undoable"):
+            self.undo_ids.append(r.get("id"))
+        return r
+
+    def ini(self, key, value):
+        """write ini:Section.Key for this run (undone at the end)"""
+        return self.write("ini:" + key, value)
+
+    def player(self):
+        r = self.call("read", "player")
+        if not r.get("available"):
+            raise ScenarioError("no player: %s" % r.get("why"))
+        return r
+
+    def pos(self):
+        return self.player()["pos"]
+
+    def teleport(self, x, y, z, settle=0.0):
+        self.ok("teleport", "%.1f" % x, "%.1f" % y, "%.1f" % z)
+        if settle:
+            self.sleep(settle)
+
+    def units(self, *args):
+        return self.ok("units", *(args or ("list",)))["units"]
+
+    def warp(self, where, timeout=60.0):
+        """'dev' / 'dev 104' / 'lp1 104' / 'lp2 1 1'; waits for the load (warp done + your character readable)"""
+        p = where.split()
+        a = ["dev"] + p[1:] if p[0] == "dev" else p
+        seq = self.event_seq()
+        self.ok("warp", *a)
+        w = door.wait_load(timeout=timeout, instance=self.copy, agent=self.agent)
+        if not w.get("ok"):
+            raise ScenarioError("warp %s: %s" % (where, w.get("error")))
+        if p[0] == "lp1":
+            # the LP1 mission runtime puts you on the checkpoint ~0.2 s after the load and checks again 1.5 s later
+            # ("you moved N cm from the checkpoint after the teleport: again"): a teleport before that is undone
+            t = self.wait_event("lp1_log", since=seq, timeout=4, text="teleported to*")
+            if t.get("ok"):
+                self.sleep(2.0)
+        return w
+
+    def party(self, on):
+        return self.call("party", "on" if on else "off")
+
+    def time(self, *args):
+        return self.ok("time", *args)
+
+    def pause(self):
+        return self.time("pause")
+
+    def resume(self):
+        return self.time("resume")
+
+    def step(self, n=1, dt=None):
+        return self.time("step", n, *([dt] if dt is not None else []))
+
+    def shot(self):
+        return self.ok("shot").get("file")
+
+    def wait(self, target, op, value, timeout=30.0, every=0.1):
+        r = door.wait_for(target, op, value, timeout=timeout, every=every, instance=self.copy, agent=self.agent)
+        return r
+
+    def wait_frames(self, n, timeout=30.0):
+        v = self.read("time.frames")
+        return self.wait("time.frames", ">=", v + n, timeout=timeout)
+
+    def event_seq(self):
+        return door.event_seq(self.copy, self.agent)
+
+    def wait_event(self, kind, since=None, timeout=30.0, **match):
+        return door.wait_event(kind, match or None, since=since, timeout=timeout, instance=self.copy, agent=self.agent)
+
+    def events(self, since, kind=None):
+        return door.events(since, kind, instance=self.copy, agent=self.agent).get("events", [])
+
+    def snap(self, name, *targets):
+        return door.snap(name, list(targets), instance=self.copy, agent=self.agent)
+
+    def diff(self, name, tol=0.05):
+        return door.diff(name, tol, instance=self.copy, agent=self.agent)
+
+    # ---------------------------------------------------------------- time and sampling
+    def sleep(self, s):
+        time.sleep(s)
+
+    def sample(self, fn, seconds, every=0.05):
+        """[(t, fn())] for `seconds` of wall time"""
+        out, t0 = [], time.time()
+        while time.time() - t0 < seconds:
+            out.append((time.time() - t0, fn()))
+            time.sleep(every)
+        return out
+
+    # ---------------------------------------------------------------- results
+    def number(self, name, value, unit=""):
+        self.numbers[name] = (round(value, 3) if isinstance(value, float) else value, unit)
+        return value
+
+    def check(self, name, cond, **details):
+        self.checks.append((name, bool(cond), details))
+        self.log("    %s %s %s" % ("ok  " if cond else "FAIL", name,
+                                    " ".join("%s=%s" % (k, _fmt(v)) for k, v in details.items())))
+        return bool(cond)
+
+    def finish(self):
+        for f in reversed(self.cleanups):
+            try:
+                f()
+            except Exception as e:  # noqa: BLE001
+                self.log("    cleanup: %s" % e)
+        for cid in reversed(self.undo_ids):
+            r = self.call("undo", cid)
+            if not r.get("ok"):
+                self.log("    undo #%s: %s" % (cid, r.get("error")))
+        self.undo_ids = []
+
+
+def _fmt(v):
+    if isinstance(v, float):
+        return "%.3g" % v if abs(v) < 1000 else "%.0f" % v
+    if isinstance(v, (list, tuple)) and v and all(isinstance(x, float) for x in v):
+        return "[" + ",".join("%.1f" % x for x in v) + "]"
+    return str(v)
+
+
+def dist(a, b):
+    return math.dist(a[:3], b[:3])
+
+
+def horiz(a, b):
+    return math.hypot(a[0] - b[0], a[2] - b[2])
+
+
+def yaw_deg(dx, dz):
+    return math.degrees(math.atan2(dx, dz))
+
+
+def wrap(a):
+    while a > 180:
+        a -= 360
+    while a < -180:
+        a += 360
+    return a

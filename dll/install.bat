@@ -21,6 +21,8 @@ if errorlevel 1 (
   echo note: previous dinput8.dll was in use, renamed to dinput8.dll.old
 )
 copy /y build\LPC.sym "%GAME%\LPC.sym" >nul || exit /b 1
+rem Probe 2026-11-06: LPC.types for the door's field-path reads (only read with [Dev] Door=1)
+python tools\gen_types.py build >nul && copy /y build\LPC.types "%GAME%\LPC.types" >nul
 rem Large Address Aware flag on our copy of the exe (4 GB of address space instead of 2 GB); undone by uninstall.bat
 if not exist "%GAME%\LPC.laa" (
   python tools\laa.py "%GAME%\LP2DX11.exe" on || exit /b 1
@@ -31,6 +33,7 @@ rem files we add, plus files the DLL creates at runtime (LPC.ini, LPC.log, crash
   echo dinput8.dll
   echo dinput8.dll.old
   echo LPC.sym
+  echo LPC.types
   echo LPC.ini
   echo LPC.log
   echo rebuild-verify.csv

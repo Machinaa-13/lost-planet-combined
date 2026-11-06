@@ -29,6 +29,13 @@ Json ClockRead();                                                               
 void ClockOnRelease(const std::string& agent, const std::string& area);             // Clock 2026-11-06
 unsigned long long ClockNoteCommand(const std::string& agent, const std::string& line);  // Clock 2026-11-06: command ring
 void ClockNoteResult(unsigned long long seq, const std::string& result);           // Clock 2026-11-06
+// Probe 2026-11-06: src/door/probe.cpp (field-path reads, units filters + refs, events, fields-of)
+bool ProbeIsPath(const std::string& name);                                          // Probe 2026-11-06
+Json ProbeReadAnswer(const std::string& name);                                      // Probe 2026-11-06
+bool ProbeWants(const std::string& cmd, const std::vector<std::string>& args, const Json& req);  // Probe 2026-11-06
+Json ProbeCommand(const std::string& cmd, const std::vector<std::string>& args, const Json& req, const std::string& agent);  // Probe
+void ProbeSafePoint();                                                              // Probe 2026-11-06
+void ProbeNoteLog(const char* line);                                                // Probe 2026-11-06
 
 namespace {
 
@@ -48,6 +55,8 @@ const char* kHelp =
     "lights units <class>|status|zone|...; "  // Lumen2 2026-11-03
     "fx status|on|off|reload|spawn <efl> [x y z]; "  // Flake 2026-11-04
     "time pause [all]|resume|step [N] [dt]|scale <0.05..8>|uncap on|off|read; "  // Clock 2026-11-06
+    "read player.<field>|unit:<ref>.<field>|@g_<global>.<field>|@0xADDR:<Class>.<field> (-> follows pointers); fields-of <class|player|unit:ref> [filter]; "  // Probe 2026-11-06
+    "units [--kind HVAOW|all] [--near M] [--class uEm*|uHuman] [--fields a,b] [--limit N] [--line N] [--dead]; events [since <seq>|seq] [--kind k1,k2*] [--match k=v] [--limit N]; probe status; "  // Probe 2026-11-06
     "dev room [preset]|light <preset>|pose <name> [m]|stand|clear|time pause|resume|<x>|weapon <class>|status; party off|on|status; warp dev [preset]";  // Lab 2026-11-03
 
 Json Ok() { Json j = Json::Object(); j["ok"] = true; return j; }
@@ -127,6 +136,7 @@ Json Handle(const Json& req) {
         bool found;
         Json c = ReadComposite(Lower(what), &found);
         if (found) { c["ok"] = true; return c; }
+        if (ProbeIsPath(what)) return ProbeReadAnswer(what);  // Probe 2026-11-06: by struct field name (LPC.types)
         Json v;
         std::string why;
         bool ok = (what.rfind("ini:", 0) == 0) ? IniRead(what, v, &why) : FieldRead(what, v, &why);
@@ -280,6 +290,7 @@ Json Handle(const Json& req) {
     if (cmd == "lights") return LightsCommand(args, agent);  // Lumen2 2026-11-03: LP1 look (src\lp1\lp1_lights.cpp)
     if (cmd == "mission") return MissionCommand(args, agent);  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission_door.cpp)
     if (cmd == "dev" || cmd == "party") return DevRoomCommand(cmd, args, agent);  // Lab 2026-11-03: src\dev\devroom.cpp
+    if (ProbeWants(cmd, args, req)) return ProbeCommand(cmd, args, req, agent);  // Probe 2026-11-06: units filters, events, fields-of
     if (cmd == "units") { Json j = Ok(); j["units"] = ShotListUnits(); return j; }  // Lens 2026-11-02 (read-only)
     if (cmd == "hideclass") {  // Lens 2026-11-02: hideclass <MtClassName> on|off (skips its draw, vtable slot 9)
         std::string cls = arg(0), onoff = Lower(arg(1));
@@ -653,6 +664,7 @@ void DoorInstall() {
 void DoorSafePoint() {
     if (!door::g_on) return;
     door::GateSafePoint();
+    door::ProbeSafePoint();  // Probe 2026-11-06: unit scan + event polls (src/door/probe.cpp)
 }
 void DoorNotePresent() { if (door::g_on) door::NotePresentInternal(); }
 void DoorNoteError(const char* source, const char* what) { if (door::g_on) door::NoteErrorInternal(source, what); }
@@ -660,7 +672,10 @@ void DoorNoteLog(const char* line) {
     if (!door::g_on || !line) return;
     if (strstr(line, "door: ")) return;  // our own lines
     if (strstr(line, "ERROR") || strstr(line, "MISMATCH") || strstr(line, "crash report"))
+    {  // Probe 2026-11-06: the line also goes into the event ring
         door::NoteErrorInternal("log", line);
+        door::ProbeNoteLog(line);  // Probe 2026-11-06
+    }
 }
 std::string DoorCrashSummary() { return door::g_on ? door::CrashSummaryInternal() : std::string(); }
 

@@ -17,6 +17,11 @@
 
 namespace door {
 
+// Probe 2026-11-06: reads / writes by struct field path (src/door/probe.cpp, LPC.types)
+bool ProbeIsPath(const std::string& name);                                              // Probe 2026-11-06
+bool ProbePathValue(const std::string& name, Json& out, std::string* why);              // Probe 2026-11-06
+bool ProbeWriteJob(const std::string& name, const std::string& value, bool unsafe, Job& job, std::string* why);  // Probe
+
 namespace {
 
 enum class T { F32, I32, U32, U8, B8, Vec3, Fn };
@@ -490,6 +495,7 @@ std::string FieldArea(const std::string& name) {
 }
 
 bool FieldRead(const std::string& name, Json& out, std::string* why) {
+    if (ProbeIsPath(name)) return ProbePathValue(name, out, why);  // Probe 2026-11-06: player.mLife, unit:u17.mPos, @g_sCamera.mPause
     if (!name.empty() && name[0] == '@') {
         uint8_t* p;
         T t;
@@ -516,6 +522,7 @@ bool FieldRead(const std::string& name, Json& out, std::string* why) {
 }
 
 bool FieldWriteJob(const std::string& name, const std::string& value, bool unsafe, Job& job, std::string* why) {
+    if (ProbeIsPath(name)) return ProbeWriteJob(name, value, unsafe, job, why);  // Probe 2026-11-06 (needs --unsafe)
     T t;
     std::string baseName;
     int offset = 0;

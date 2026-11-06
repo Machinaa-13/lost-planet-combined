@@ -18,5 +18,6 @@ catch {
     $how = "previous one in use, renamed to dinput8.dll.old$n"
 }
 if (Test-Path "$Build\LPC.sym") { Copy-Item "$Build\LPC.sym" "$g\LPC.sym" -ErrorAction SilentlyContinue }
+if (Test-Path "$Build\LPC.types") { Copy-Item "$Build\LPC.types" "$g\LPC.types" -ErrorAction SilentlyContinue }  # Probe 2026-11-06
 foreach ($m in Get-ChildItem "$Build\lpc_*.dll" -ErrorAction SilentlyContinue) { Copy-Item $m.FullName (Join-Path $g $m.Name) -ErrorAction SilentlyContinue }
 "installed $Build into game\$Copy ($how)"

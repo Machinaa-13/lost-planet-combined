@@ -1,0 +1,8 @@
+# Hand-added fields for LPC.types (gen_types.py), from notes\engine (not reflected by createProperty).
+# class	offset	name	type	count     (types as in gen_types.py; a name that exists replaces it)
+cUnit	0x04	mFlags	u32	1
+cUnit	0x0C	mpNext	ptr	1
+cUnit	0x10	mpPrev	ptr	1
+uCharacterBase	0x18D8	mLife	xorlife	1
+uCharacter	0x0B78	mActMode	u8	1
+uCharacter	0x0B79	mActStep	u8	1

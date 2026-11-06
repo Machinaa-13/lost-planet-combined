@@ -1,0 +1,67 @@
+# Scenarios: scripted game tests through the dev door (Probe, 2026-11-06)
+
+```
+python work\scenarios\run.py work\scenarios\suite --copy LP2y                 the whole suite (~2 min)
+python work\scenarios\run.py work\scenarios\suite --copy LP2y --tags quick    door_probe, move_run, post_tap, s111_chain (~40 s)
+python work\scenarios\run.py work\scenarios\suite\post_tap.py --copy LP2y     one scenario
+   [--only post_tap,move_run] [--keep] [--json out.json] [--agent name]
+```
+
+- **The copy.** If its door is open, the runner uses the running game and leaves it running. Otherwise it starts it with
+  `work\gamecopy\start_copy.ps1 -Copy <copy> -Warp "direct 1 8" -Guard` (Gate: no focus, background input off), waits
+  for gameplay in aArea_1_08, and quits it at the end (pid checked; LP2 ignores WM_CLOSE from outside, so it ends with
+  taskkill) unless `--keep`. Refuses `LP2` (Chris's copy) and a copy that runs without a door. Never takes focus.
+- **Output.** Per scenario its checks (`ok` / `FAIL` + numbers) and a verdict: PASS, FAIL, XFAIL (a known failure, see
+  `XFAIL`), XPASS (a known failure that now passes: drop the XFAIL), ERROR (exception, door error, no checks). One JSON
+  file (default `work\scratch\scenarios\run-<copy>-<time>.json`). **Exit code 0** when nothing FAILed / ERRORed,
+  1 otherwise, 2 when the copy couldn't start. Stops between scenarios when `work\STOP` exists.
+- **Cleanup.** Every `s.write(...)` (and `s.ini(...)`) is undone at the end of its scenario; `s.cleanups` run first
+  (party back on, keys released ...).
+
+## Writing one
+
+A `.py` file in `suite\` (files starting with `_` are helpers, not scenarios):
+
+```python
+NAME = "data post: 10 Hz taps capture"
+NEEDS = "dev"            # the runner warps there first: "dev" (dev room), "lp1 104", "lp2 1 1"; None = anywhere
+TAGS = ("post", "quick") # --tags picks by these
+XFAIL = None             # or "why it fails today": FAIL then counts as XFAIL (exit 0)
+
+def run(s):
+    s.party(False); s.cleanups.append(lambda: s.party(True))
+    p = s.read("@gm+0x52A0:u32")
+    took = ...
+    s.number("capture_s", took, " s")
+    s.check("in time", took < 9.5, took=took, want="< 9.5 s")
+```
+
+Helpers on `s` (`lib.py`): `call` / `ok` (raises on an error answer), `read(target)` (fields, struct paths
+`player.mLife`, `unit:u17.mPos`, `@g_sCamera.mPause`, raw `@addr:type`), `write(target, value, unsafe=)`, `ini(key, v)`,
+`pos()`, `teleport(x, y, z, settle=)`, `units(*args)`, `warp(where)` (waits for the load; for LP1 stages also for the
+mission's checkpoint teleport + 2 s, else your teleport is undone), `party(on)`, `pause()` / `resume()` / `step(n)` /
+`time(...)`, `shot()`, `wait(target, op, value)`, `wait_frames(n)`, `event_seq()`, `wait_event(kind, since=, **match)`,
+`events(since)`, `snap(name, *targets)` / `diff(name, tol)`, `sample(fn, seconds)`, `number(name, v, unit)`,
+`check(name, cond, **details)`. Door features they use: `notes\door.md` ("Reads by field name ...", "Time control",
+"wait").
+
+## The suite (ported from teammates' scripts)
+
+| Scenario | From | Checks | Last result (LP2y) |
+|---|---|---|---|
+| `door_probe.py` | Probe | LPC.types loaded, mLife / mPos / pointer path reads, spawn -> `unit_spawned`, life 0 -> `unit_killed`, `dev clear` -> `unit_removed`, stale ref = error | PASS |
+| `post_tap.py` | Post `hold.py tap` | dev room data post, 10 Hz Q taps (dev.keys 128) capture in < 9.5 s | PASS, 7.80-7.82 s (Post: 7.83) |
+| `post_hold.py` | Post `hold.py hold` | holding Q 10 s captures | XFAIL (dest 0): DataPostHold not built |
+| `post_flat.py` | Post `slope.py` (post 1) | s104 post 1: no idle drift, a tap capture doesn't move you | PASS: 0 cm, captured in 7.82 s |
+| `post_slope.py` | Post `slope.py` (post 0) | s104 post 0 (~25 deg): idle creep < 1 cm/s | XFAIL: 2.13 cm/s (Post measured 5.8-7.4 then) |
+| `move_run.py` | Stride2 `m.py` / `suite.py` | s104 start: W run speed, direction vs camera, camera steady; W+LShift sprint faster, same direction | PASS: run 3.75 m/s, sprint 6.32 m/s, off 0.1 / -4.5 deg |
+| `flicker_s104.py` | Flake `survey.py` + `stats.py` | `fx on`, survey points 0-2: 150 still frames + a 330-frame 360 deg turn, one-frame spikes of the frame mean | PASS: still 0/0/0, turning 1/0/0 (limit 3) |
+| `s111_chain.py` | Hatch / Hive / lead (s111 door, uAk40, clear) | door 1 open after the load, zone s0 wakes group 6, `mission kill boss` -> `unit_killed` uAk40 -> `lp1_clear` | PASS: clear 1.0 s after the kill |
+
+Full run, split build, copy started by the runner: `work\scratch\probe\suite_final.json` / `.txt`.
+
+## For Merge's smoke.py
+
+Proposal in the shared `Probe.md`: after its stops, while the copy still runs, smoke.py calls
+`python work\scenarios\run.py work\scenarios\suite --copy <copy> --tags quick --json <smoke dir>\scenarios.json`
+(attaches to the running copy: no second start, no quit) and counts exit code 1 as a FAIL stop.

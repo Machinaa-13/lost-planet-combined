@@ -32,6 +32,8 @@ cl %CFLAGS% /Fo:"%OUT%"\ /Fd:"%OUT%\vc.pdb" %SRC% ^
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 rem Ledger 2026-11-06: always refresh LPC.sym (it used to be copied once and then went stale)
 if exist build\LPC.sym if /i not "%OUT%"=="build" copy /y build\LPC.sym "%OUT%\LPC.sym" >nul 2>&1
+rem Probe 2026-11-06: LPC.types (struct fields for the door's field-path reads), always regenerated
+python tools\gen_types.py "%OUT%" >nul || echo WARNING: LPC.types not generated (python tools\gen_types.py)
 echo built %OUT%\dinput8.dll
 exit /b 0
 
@@ -50,6 +52,8 @@ cl %CFLAGS% /DLPC_SPLIT_HOST /Fo:"%OUT%\host"\ /Fd:"%OUT%\host\vc.pdb" %HOSTSRC%
 if errorlevel 1 (echo HOST BUILD FAILED & exit /b 1)
 rem Ledger 2026-11-06: always refresh LPC.sym (it used to be copied once and then went stale)
 if exist build\LPC.sym if /i not "%OUT%"=="build" copy /y build\LPC.sym "%OUT%\LPC.sym" >nul 2>&1
+rem Probe 2026-11-06: LPC.types (struct fields for the door's field-path reads), always regenerated
+python tools\gen_types.py "%OUT%" >nul || echo WARNING: LPC.types not generated (python tools\gen_types.py)
 echo built %OUT%\dinput8.dll (host)
 
 :module
