@@ -51,7 +51,7 @@ struct Set {
     void* res = nullptr;
     u8* unit = nullptr;
     unsigned bits = ~0u;
-    int tries = 0;
+    int tries = 0, deaths = 0;   // spawns / units that ended on their own (fx status)
     unsigned retryAt = 0;
     std::vector<int> coreEl;                 // core: element index -> tile
     std::vector<float> local;                // core: each element instance's emitter offset (x, y, z), read at spawn
@@ -94,7 +94,7 @@ int g_enabled = -1;      // [LP1Test] Effects
 bool g_active = false;   // a stage with converted effects is loaded and on
 unsigned g_frame = 0;
 float g_wind[3];         // LP1 zone wind at the camera
-bool g_noWind, g_holdEmitters;
+bool g_noWind, g_holdEmitters, g_noInstWrite;   // g_noInstWrite: door "fx test inst 0" (A/B of the instance position writes)
 volatile unsigned g_coreTileBits, g_missionFrames;   // fx stats columns: tiles on, mission frames so far   // door "fx test wind 0" / "fx test hold 1" (flicker diagnosis)
 
 void Ini() {
@@ -285,7 +285,7 @@ unsigned WantBits(const Set& s, const float cam[3], const float yaw[2]) {
 void FrameSet(Set& s, const float cam[3], const float yaw[2], double now) {
     if (s.muted) { if (s.unit) { Kill(s.unit); s.unit = nullptr; } return; }
     unsigned want = WantBits(s, cam, yaw);
-    if (s.unit && !UnitAlive(s.unit)) s.unit = nullptr;
+    if (s.unit && !UnitAlive(s.unit)) { s.unit = nullptr; s.deaths++; }
     if (s.core) {
         // tiles switch on at once and off only after 0.5 s (no flicker at zone edges); the unit itself always stays
         // (no active element would end it), an off tile's emitters are parked far below the stage instead
@@ -321,9 +321,17 @@ void FrameSet(Set& s, const float cam[3], const float yaw[2], double now) {
                     if (i < s.push.size() && s.push[i] != 0.f) {
                         float dx = q[0] - cam[0], dy = q[1] - cam[1], dz = q[2] - cam[2], d = sqrtf(dx * dx + dy * dy + dz * dz);
                         if (d > 1.f) { q[0] += dx / d * s.push[i]; q[1] += dy / d * s.push[i]; q[2] += dz / d * s.push[i]; }
-                        if (s.unit && *(uint16_t*)(s.unit + 0x1C0) > i) {   // the element instance too (+0x1CC array, stride 0x230)
-                            float* ip = (float*)(*(u8**)(s.unit + 0x1CC) + i * 0x230 + 0x30); ip[0] = q[0]; ip[1] = q[1]; ip[2] = q[2];
-                        }
+                    }
+                    // The element instance keeps the emitter position it had at spawn (+0x30 local, +0xB0 world; LP2
+                    // does not copy it from the common block again), and LP2 uses that point for the element's
+                    // distance cull (uEffect::vfunc_63 0x005F6B60, LOD table in sEffect +0x1D4) and its draw-order key
+                    // (0x005F7090). Left stale, a tile's key / cull came from where the camera was at spawn: turning
+                    // or walking dropped whole tiles for frames ("it disappears when I move the camera", Chris
+                    // 2026-11-05). Keep both in step with the emitter (unit at the origin, so world = local).
+                    if (s.unit && *(uint16_t*)(s.unit + 0x1C0) > i && !g_holdEmitters && !g_noInstWrite) {
+                        u8* inst = *(u8**)(s.unit + 0x1CC) + i * 0x230;
+                        float* ip = (float*)(inst + 0x30); ip[0] = q[0]; ip[1] = q[1]; ip[2] = q[2];
+                        float* wp = (float*)(inst + 0xB0); wp[0] = q[0]; wp[1] = q[1]; wp[2] = q[2];
                     }
                 } else { q[0] = cam[0]; q[1] = -1.0e7f; q[2] = cam[2]; }
             }
@@ -541,7 +549,7 @@ __declspec(naked) void ElemUpdateDetour() {
 using Submit_t = int(__fastcall*)(void* ctx, void* edx, uint32_t* recs, int n);
 Submit_t oSubmit;
 u8* g_probeUnit; FILE* g_probeFile; int g_probeFrame;
-u8* g_probeUnits[8]; int g_probeNU; void* g_pCtx[8]; int g_pCtxN[8];   // our units: render context of their first record, and how many contexts they used this frame
+u8* g_probeUnits[8]; int g_probeNU; void* g_pCtx[8]; int g_pCtxN[8]; int g_pUnitRecs[8];   // our units: render context of their first record, and how many contexts they used this frame
 int g_pCnt[64], g_pMin[64], g_pMax[64], g_pOrder[64], g_pSeq, g_pElCtx[64]; void* g_ctxSeen[32]; int g_ctxSeenN;
 int CtxIndex(void* c) { for (int i = 0; i < g_ctxSeenN; i++) if (g_ctxSeen[i] == c) return i; if (g_ctxSeenN < 32) { g_ctxSeen[g_ctxSeenN] = c; return g_ctxSeenN++; } return 31; }
 volatile LONG g_submitRejects, g_submitRejectedRecs, g_submitRecs; int g_submitCap, g_submitPeak;
@@ -550,7 +558,7 @@ int __fastcall SubmitDetour(void* ctx, void* edx, uint32_t* recs, int n) {
         __try {
             for (int k = 0; k < g_probeNU; k++) {
                 u8* un = g_probeUnits[k]; u8* a2 = *(u8**)(un + 0x1CC); unsigned c2 = *(uint16_t*)(un + 0x1C0); u8* ip2 = (u8*)(uintptr_t)__readfsdword(0x14);
-                if (a2 && ip2 >= a2 && ip2 < a2 + c2 * 0x230) { if (g_pCtx[k] != ctx) { g_pCtx[k] = ctx; g_pCtxN[k]++; } break; }
+                if (a2 && ip2 >= a2 && ip2 < a2 + c2 * 0x230) { if (g_pCtx[k] != ctx) { g_pCtx[k] = ctx; g_pCtxN[k]++; } g_pUnitRecs[k] += n; break; }
             }
             u8* arr = *(u8**)(g_probeUnit + 0x1CC); unsigned cnt = *(uint16_t*)(g_probeUnit + 0x1C0);
             u8* ip = (u8*)(uintptr_t)__readfsdword(0x14);
@@ -576,10 +584,10 @@ void ProbePresent() {   // one row per Present while the probe runs
     if (g_probeLeft <= 0 || !g_probeFile) return;
     fprintf(g_probeFile, "%d", g_probeFrame++);
     for (int e = 0; e < 26; e++) fprintf(g_probeFile, ",%d,%d,%d,%d", g_pCnt[e], g_pCnt[e] ? g_pMin[e] : -1, g_pCnt[e] ? g_pMax[e] : -1, g_pCnt[e] ? g_pOrder[e] : -1);
-    for (int k = 0; k < 8; k++) fprintf(g_probeFile, ",%p,%d", k < g_probeNU ? g_pCtx[k] : nullptr, k < g_probeNU ? g_pCtxN[k] : 0);
+    for (int k = 0; k < 8; k++) fprintf(g_probeFile, ",%p,%d", k < g_probeNU ? g_pCtx[k] : nullptr, k < g_probeNU ? g_pUnitRecs[k] : 0);
     for (int e = 0; e < 26; e++) fprintf(g_probeFile, ",%d", g_pCnt[e] ? g_pElCtx[e] : -1);
     fprintf(g_probeFile, "\n");
-    memset(g_pCnt, 0, sizeof g_pCnt); g_pSeq = 0; memset(g_pCtx, 0, sizeof g_pCtx); memset(g_pCtxN, 0, sizeof g_pCtxN);
+    memset(g_pCnt, 0, sizeof g_pCnt); g_pSeq = 0; memset(g_pCtx, 0, sizeof g_pCtx); memset(g_pCtxN, 0, sizeof g_pCtxN); memset(g_pUnitRecs, 0, sizeof g_pUnitRecs);
     if (--g_probeLeft <= 0) { fclose(g_probeFile); g_probeFile = nullptr; }
 }
 
@@ -778,8 +786,8 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         Json a = Json::Array();
         for (const Set& s : g_sets) {
             char b[400];
-            _snprintf_s(b, _TRUNCATE, "%s %s res %p unit %p alive %d bits %08X groups %zu tiles %zu", s.core ? "core" : "set",
-                        s.efl.c_str(), s.res, s.unit, UnitAlive(s.unit) ? 1 : 0, s.bits, s.groups.size(), s.tiles.size());
+            _snprintf_s(b, _TRUNCATE, "%s %s res %p unit %p alive %d bits %08X groups %zu tiles %zu spawns %d died %d", s.core ? "core" : "set",
+                        s.efl.c_str(), s.res, s.unit, UnitAlive(s.unit) ? 1 : 0, s.bits, s.groups.size(), s.tiles.size(), s.tries, s.deaths);
             if (s.unit && UnitAlive(s.unit)) { const float* w = (const float*)(s.unit + kOffWind);
                 size_t l = strlen(b); _snprintf_s(b + l, sizeof(b) - l, _TRUNCATE, " wind %.2f %.2f %.2f", w[0], w[1], w[2]); }
             a.push(Json(b));
@@ -820,15 +828,19 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         g_probeNU = 0;
         for (Set& s : g_sets) if (s.unit && !s.muted && UnitAlive(s.unit) && g_probeNU < 8) g_probeUnits[g_probeNU++] = s.unit;
         std::wstring f = g_gameDir + L"\\fxprobe.csv";
+        if (!g_probeUnit && g_probeNU) g_probeUnit = g_probeUnits[0];
         if (!g_probeUnit || _wfopen_s(&g_probeFile, f.c_str(), L"w") || !g_probeFile) { Json e = Json::Object(); e["ok"] = false; e["error"] = "no core set or cannot write"; return e; }
         fprintf(g_probeFile, "frame");
         for (int e = 0; e < 26; e++) fprintf(g_probeFile, ",n%d,kmin%d,kmax%d,ord%d", e, e, e, e);
-        for (int k = 0; k < 8; k++) fprintf(g_probeFile, ",ctx%d,nctx%d", k, k);
+        for (int k = 0; k < 8; k++) fprintf(g_probeFile, ",ctx%d,recs%d", k, k);
         for (int e = 0; e < 26; e++) fprintf(g_probeFile, ",ectx%d", e);
         fprintf(g_probeFile, "\n");
         memset(g_pCnt, 0, sizeof g_pCnt); g_pSeq = 0; g_probeFrame = 0; g_probeLeft = n;
         for (int i = 0; i < 6000 && g_probeLeft > 0; i++) Sleep(10);
-        Json j = Json::Object(); j["ok"] = true; j["frames"] = (double)n; return j;
+        Json j = Json::Object(); j["ok"] = true; j["frames"] = (double)n;
+        Json us = Json::Array();
+        for (int k = 0; k < g_probeNU; k++) for (Set& s : g_sets) if (s.unit == g_probeUnits[k]) us.push(Json(s.efl));
+        j["units"] = us; return j;
     }
     if (sub == "sort") {    // fx sort on|off: LP1 draw-order offsets (draw flags04 bit 31) on / off in the loaded sets (A/B)
         bool on = Lower(arg(1)) != "off"; int n = 0;
@@ -846,6 +858,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         std::string what = Lower(arg(1)); int v = atoi(arg(2).c_str());
         if (what == "wind") g_noWind = v == 0;
         else if (what == "hold") g_holdEmitters = v != 0;
+        else if (what == "inst") g_noInstWrite = v == 0;
         else if (what == "push") {   // fx test push <cm> <elements "0,3">
             float cm = (float)atof(arg(2).c_str()); std::string l = arg(3);
             for (Set& s : g_sets) if (s.core) {
