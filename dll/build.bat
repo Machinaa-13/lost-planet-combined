@@ -30,7 +30,8 @@ set SRC=src\*.cpp src\rebuild\*.cpp src\game\*.cpp src\feel\*.cpp src\dev\*.cpp 
 cl %CFLAGS% /Fo:"%OUT%"\ /Fd:"%OUT%\vc.pdb" %SRC% ^
    /link /DLL /DEF:src\dinput8.def /OUT:"%OUT%\dinput8.dll" /PDB:"%OUT%\dinput8.pdb" /DEBUG /OPT:REF /OPT:ICF %LIBS%
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
-if not exist "%OUT%\LPC.sym" if exist build\LPC.sym copy /y build\LPC.sym "%OUT%\LPC.sym" >nul
+rem Ledger 2026-11-06: always refresh LPC.sym (it used to be copied once and then went stale)
+if exist build\LPC.sym if /i not "%OUT%"=="build" copy /y build\LPC.sym "%OUT%\LPC.sym" >nul 2>&1
 echo built %OUT%\dinput8.dll
 exit /b 0
 
@@ -47,7 +48,8 @@ if not exist "%OUT%\host" mkdir "%OUT%\host"
 cl %CFLAGS% /DLPC_SPLIT_HOST /Fo:"%OUT%\host"\ /Fd:"%OUT%\host\vc.pdb" %HOSTSRC% %MHSRC% %IGSRC% ^
    /link /DLL /DEF:src\dinput8.def /OUT:"%OUT%\dinput8.dll" /PDB:"%OUT%\dinput8.pdb" /DEBUG /OPT:REF /OPT:ICF %LIBS%
 if errorlevel 1 (echo HOST BUILD FAILED & exit /b 1)
-if not exist "%OUT%\LPC.sym" if exist build\LPC.sym copy /y build\LPC.sym "%OUT%\LPC.sym" >nul
+rem Ledger 2026-11-06: always refresh LPC.sym (it used to be copied once and then went stale)
+if exist build\LPC.sym if /i not "%OUT%"=="build" copy /y build\LPC.sym "%OUT%\LPC.sym" >nul 2>&1
 echo built %OUT%\dinput8.dll (host)
 
 :module

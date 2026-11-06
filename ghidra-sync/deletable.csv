@@ -1,0 +1,64 @@
+copy,game,size_gb,last_modified,last_used,harvested,lossless,owner,owner_status,deletable
+ak10-lp1,LP1,0.31,2026-11-03 20:08,2026-11-03 20:08,yes,yes,ak10,brief: Ak10 (Missions 0/1),yes
+ak10-lp2,LP2,0.84,2026-11-03 20:19,2026-11-03 20:19,yes,yes,ak10,brief: Ak10 (Missions 0/1),yes
+ak10b-lp1,LP1,0.31,2026-11-03 18:28,2026-11-03 18:28,yes,yes,ak10b,brief: Ak10 (second copy),yes
+ak10b-lp2,LP2,0.84,2026-11-03 18:26,2026-11-03 18:26,yes,yes,ak10b,brief: Ak10 (second copy),yes
+armory,LP2,0.84,2026-11-02 12:41,2026-11-02 12:41,yes,yes,armory,earlier job (not in the current brief),yes
+atlas,LP2,0.84,2026-11-01 09:14,2026-11-01 09:14,yes,yes,atlas,earlier job (not in the current brief),yes
+atrium,LP2,0.84,2026-11-02 18:26,2026-11-02 18:26,yes,yes,atrium,earlier job (not in the current brief),yes
+cache,LP2,0.84,2026-11-02 17:16,2026-11-02 17:16,yes,yes,cache,earlier job (not in the current brief),yes
+cache-lp1,LP1,0.31,2026-11-02 15:54,2026-11-02 15:54,yes,yes,cache,earlier job (not in the current brief),yes
+callsign-lp1,LP1,0.31,2026-11-05 18:15,2026-11-05 18:15,yes,yes,callsign,brief: Callsign,yes
+census,LP2,0.84,2026-11-02 14:04,2026-11-02 14:04,yes,yes,census,earlier job (not in the current brief),yes
+chime-lp1,LP1,0.31,2026-11-02 19:20,2026-11-02 19:20,yes,yes,chime,brief: Chime,yes
+chime-lp2,LP2,0.84,2026-11-02 19:50,2026-11-02 19:50,yes,yes,chime,brief: Chime,yes
+chorus,LP2,0.84,2026-11-02 14:44,2026-11-02 14:44,yes,yes,chorus,earlier job (not in the current brief),yes
+cine-lp1,LP1,0.31,2026-11-03 18:32,2026-11-03 18:32,yes,yes,cine,brief: Cine,yes
+cine-lp2,LP2,0.84,2026-11-03 21:06,2026-11-03 21:06,yes,yes,cine,brief: Cine,yes
+clock-lp2,LP2,0.84,2026-11-06 14:54,2026-11-06 14:54,yes,yes,clock,"active (Clock, door time control; was using clock-lp2 on 2026-11-06)",ask (owner active)
+echo,LP2,0.84,2026-11-01 10:52,2026-11-01 10:52,yes,yes,echo,earlier job (not in the current brief),yes
+facade,LP2,0.84,2026-11-01 10:15,2026-11-01 10:15,yes,yes,facade,earlier job (not in the current brief),yes
+flake-lp1,LP1,0.31,2026-11-04 15:21,2026-11-04 15:21,yes,yes,flake,brief: Flake,yes
+flake-lp1b,LP1,0.31,2026-11-03 21:11,2026-11-03 21:11,yes,yes,flake,brief: Flake,yes
+flake-lp2,LP2,0.84,2026-11-05 17:52,2026-11-05 17:52,yes,yes,flake,brief: Flake,yes
+forge-lp1,LP1,0.31,2026-11-02 16:00,2026-11-02 16:00,yes,yes,forge,earlier job (not in the current brief),yes
+forge-lp2,LP2,0.84,2026-11-02 18:49,2026-11-02 18:49,yes,yes,forge,earlier job (not in the current brief),yes
+gauntlet,LP2,0.84,2026-11-01 09:17,2026-11-01 09:17,yes,yes,gauntlet,earlier job (not in the current brief),yes
+grip-lp2,LP2,0.84,2026-11-02 20:25,2026-11-02 20:25,yes,yes,grip,shared note Grip.md,yes
+hatch-lp1,LP1,0.31,2026-11-03 15:12,2026-11-03 15:12,yes,yes,hatch,brief: Hatch,yes
+hatch-lp2,LP2,0.84,2026-11-02 20:04,2026-11-02 20:04,yes,yes,hatch,brief: Hatch,yes
+hive-lp1,LP1,0.31,2026-11-03 15:21,2026-11-03 15:21,yes,yes,hive,brief: Hive,yes
+hive-lp2,LP2,0.84,2026-11-03 15:22,2026-11-03 15:22,yes,yes,hive,brief: Hive,yes
+horizon,LP1,0.31,2026-11-02 16:50,2026-11-02 16:50,yes,yes,horizon,earlier job (not in the current brief),yes
+horizon2,LP2,0.84,2026-11-02 16:51,2026-11-02 16:51,yes,yes,horizon2,earlier job (not in the current brief),yes
+keys,LP2,0.84,2026-11-02 17:23,2026-11-02 17:23,yes,yes,keys,earlier job (not in the current brief),yes
+kinesis,LP2,0.84,2026-11-02 13:50,2026-11-02 13:50,yes,yes,kinesis,earlier job (not in the current brief),yes
+lumen2-lp1,LP1,0.31,2026-11-03 19:27,2026-11-03 19:27,yes,yes,lumen2,brief: Lumen2,yes
+lumen2-lp2,LP2,0.84,2026-11-03 18:46,2026-11-03 18:46,yes,yes,lumen2,brief: Lumen2,yes
+oracle-lp1,LP1,0.31,2026-11-06 15:03,2026-11-06 15:03,no,yes,oracle,active (Oracle; copies made 2026-11-06),"no (not harvested yet, open in Ghidra now)"
+oracle-lp2,LP2,0.84,2026-11-06 15:00,2026-11-06 15:00,no,yes,oracle,active (Oracle; copies made 2026-11-06),"no (not harvested yet, open in Ghidra now)"
+oracle-lp2h,LP2,0.84,2026-11-06 14:59,2026-11-06 14:59,yes,yes,oracle,active (Oracle; copies made 2026-11-06),ask (owner active)
+post-lp2,LP2,0.84,2026-11-05 18:33,2026-11-05 18:33,yes,yes,post,shared note Post.md,yes
+prism,LP2,0.84,2026-11-01 09:13,2026-11-01 09:13,yes,yes,prism,earlier job (not in the current brief),yes
+quill,LP1,0.31,2026-11-02 13:19,2026-11-02 13:19,yes,yes,quill,earlier job (not in the current brief),yes
+reel-lp1,LP1,0.31,2026-11-05 16:57,2026-11-05 16:57,yes,yes,reel,"done (brief: Reel done, db7a114)",yes
+reel-lp2,LP2,0.84,2026-11-05 17:22,2026-11-05 17:22,yes,yes,reel,"done (brief: Reel done, db7a114)",yes
+relay,LP2,0.84,2026-11-02 14:22,2026-11-02 14:22,yes,yes,relay,earlier job (not in the current brief),yes
+script-lp1,LP1,0.31,2026-11-02 19:17,2026-11-02 19:17,yes,yes,script,brief: Script,yes
+script3-lp1,LP1,0.31,2026-11-03 18:34,2026-11-03 18:34,yes,yes,script3,brief: Script3,yes
+script3-lp2,LP2,0.84,2026-11-03 18:21,2026-11-03 18:21,yes,yes,script3,brief: Script3,yes
+shell-lp1,LP1,0.31,2026-11-03 15:09,2026-11-03 15:09,yes,yes,shell,shared note Shell.md,yes
+shell-lp2,LP2,0.84,2026-11-03 15:21,2026-11-03 15:21,yes,yes,shell,shared note Shell.md,yes
+snap,LP2,0.84,2026-11-02 16:33,2026-11-02 16:33,yes,yes,snap,earlier job (not in the current brief),yes
+squad,LP2,0.84,2026-11-02 16:41,2026-11-02 16:41,yes,yes,squad,earlier job (not in the current brief),yes
+squad1-lp1,LP1,0.31,2026-11-02 19:02,2026-11-02 19:02,yes,yes,squad1,brief: Squad1,yes
+squad1-lp2,LP2,0.84,2026-11-03 15:22,2026-11-03 15:22,yes,yes,squad1,brief: Squad1,yes
+stride,LP2,0.84,2026-11-02 17:29,2026-11-02 17:29,yes,yes,stride,earlier job (not in the current brief),yes
+stride2-lp2,LP2,0.84,2026-11-05 18:24,2026-11-05 18:24,yes,yes,stride2,shared note Stride2.md,yes
+tailor,LP2,0.84,2026-11-02 15:00,2026-11-02 15:00,yes,yes,tailor,earlier job (not in the current brief),yes
+twin-lp1,LP1,0.31,2026-11-06 14:57,2026-11-06 14:57,yes,yes,twin,"active (Twin, LP1<->LP2 matching; copies made 2026-11-06 14:53)",ask (owner active)
+twin-lp2,LP2,0.84,2026-11-06 14:57,2026-11-06 14:57,yes,yes,twin,"active (Twin, LP1<->LP2 matching; copies made 2026-11-06 14:53)",ask (owner active)
+visor-lp2,LP2,0.84,2026-11-05 18:38,2026-11-05 18:38,yes,yes,visor,stopped at a checkpoint (Visor.md),yes
+vista,LP2,0.84,2026-11-02 18:15,2026-11-02 18:15,yes,yes,vista,earlier job (not in the current brief),yes
+warp,LP2,0.84,2026-11-01 10:48,2026-11-01 10:48,yes,yes,warp,earlier job (not in the current brief),yes
+weave,LP2,0.84,2026-11-01 09:16,2026-11-01 09:16,yes,yes,weave,earlier job (not in the current brief),yes

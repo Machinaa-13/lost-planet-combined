@@ -1,0 +1,115 @@
+address,name,size,callers,callees,confidence,evidence,dll
+0x004a1900,sUnit::addUnitToLine,199,556,2,high,class sUnit (class rule),calls src/lp1/lp1_ak10.cpp;src/lp1/lp1_doors.cpp
+0x0087b8c0,aAreaEpisodeBase::vfunc_07_update,2586,110,28,high,class aAreaEpisodeBase (subsystem_classes.csv),calls src/lp1_area_script.cpp
+0x0049cef0,cResource::cResource,48,75,0,high,class cResource (class rule),calls src/lp1_redirect.cpp
+0x0084b950,sPlanetHavok::loadObjectSlot,225,71,5,high,class sPlanetHavok (class rule),calls src/lp1_havok.cpp
+0x00f99140,cHitList::shapeIndex,80,68,0,high,class cHitList (class rule),calls src/lp1/lp1_ak10.cpp
+0x0084ba40,sPlanetHavok::unloadSlot,77,59,2,high,class sPlanetHavok (class rule),hooked src/lp1_havok.cpp
+0x00b15d40,uAkrid::vfunc_53,74,39,2,high,class uAkrid (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x00c5f790,uHuman::eventAnchorReturn,124,26,2,high,class uHuman (subsystem_classes.csv),calls src/lp1/lp1_squad.cpp
+0x008d6fc0,uAkrid::vfunc_13,108,17,1,high,class uAkrid (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x0087c340,aAreaEpisodeBase::vfunc_08_exitArea,2483,14,43,high,class aAreaEpisodeBase (subsystem_classes.csv),hooked src/dev/warp.cpp;src/lp1_havok.cpp
+0x008cd260,uCharacter::vfunc_69_endStatus,39,13,0,high,class uCharacter (parent uHavokModel),hooked src/feel/reloadcancel.cpp;src/lp1/lp1_squad.cpp
+0x00544580,cMaterial::set_BaseMap,62,11,1,high,class cMaterial (subsystem_classes.csv),calls src/lp1/lp1_chars.cpp
+0x007d6830,sPlanetMain::setEnemySetFlag,80,9,2,high,class sPlanetMain (parent sMain),calls src/lp1/mission.cpp
+0x00577010,sSound::requestSe,66,6,1,high,class sSound (class rule),calls src/lp1/lp1_voice.cpp
+0x00f81550,cObjSetControl::createFromRecord,1047,5,5,high,class cObjSetControl (class rule),calls src/lp1/lp1_squad.cpp
+0x00577d80,sSound::stopStreamVoice,62,4,1,high,class sSound (class rule),calls src/lp1/lp1_voice.cpp
+0x008202e0,sNetRuleMediator::buildLocalPersonalInfo,1670,4,15,high,class sNetRuleMediator (subsystem_classes.csv),calls src/lp1/lp1_chars.cpp
+0x009af120,cThink::findNearestPlayer,1700,4,8,high,class cThink (subsystem_classes.csv),calls src/lp1/lp1_squad.cpp;src/party.cpp
+0x00f825c0,cObjSetControl::spawnHm,368,4,9,high,class cObjSetControl (class rule),calls src/dev/spawn.cpp;src/lp1/lp1_squad.cpp
+0x008f6390,uCtrlCamera::turnCameraBehindModel,645,3,4,high,class uCtrlCamera (class rule),hooked src/feel/sprint.cpp;src/lp1/lp1_events.cpp;src/lp1/lp1_s223_extra.cpp;src/lp1/lp1_s223_extra.h
+0x009a8d60,cThink::findNearestOtherSide,383,3,2,high,class cThink (subsystem_classes.csv),calls src/lp1/lp1_squad.cpp
+0x009a9d70,uCharacter::vfunc_58_setActionRequest,49,3,0,high,class uCharacter (parent uHavokModel),hooked src/feel/swapmove.cpp;src/lp1/lp1_boss.cpp
+0x00499660,sRender::executeImmediate,2430,2,11,high,class sRender (subsystem_classes.csv),calls src/lp1/lp1_fx.cpp
+0x00575cf0,sSound::setTotalVolume,136,2,1,high,class sSound (class rule),hooked src/lp1/lp1_voice.cpp
+0x005776e0,sSound::stopSe,62,2,1,high,class sSound (class rule),calls src/lp1/lp1_voice.cpp
+0x0057ad10,sSound::streamStopCommand,471,2,0,high,class sSound (class rule),calls src/lp1/lp1_voice.cpp
+0x0057b680,sSound::streamLevelCommand,1419,2,1,high,class sSound (class rule),calls src/lp1/lp1_voice.cpp
+0x005f7840,uEffect::drawType0,5467,2,11,high,class uEffect (class rule),hooked src/lp1/lp1_fx.cpp
+0x007d89e0,sAreaSet::flagGroupUnitsDeleted,557,2,11,high,class sAreaSet (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x007d8ea0,sAreaSet::deleteGroup,166,2,4,high,class sAreaSet (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp;src/lp1/mission.cpp
+0x00836310,sAI::joinTeam,175,2,4,high,class sAI (subsystem_classes.csv),calls src/lp1/lp1_squad.cpp
+0x0084b8e0,sPlanetHavok::unloadAll,100,2,3,high,class sPlanetHavok (class rule),hooked src/lp1_havok.cpp
+0x0049e4a0,sResource::vfunc_13_releaseResource,96,1,3,high,class sResource (subsystem_classes.csv),calls src/lp1/lp1_doors.cpp;src/lp1_redirect.cpp
+0x0049fe10,sResource::vfunc_11_getResource,347,1,8,high,class sResource (subsystem_classes.csv),hooked src/lp1/lp1_demo.cpp;src/lp1/lp1_doors.cpp;src/lp1/lp1_fx.cpp;src/lp1/lp1_voice.cpp;src/lp1_redirect.cpp;src/lp1_snowmound.cpp;src/shell/fileuse.cpp;src/ui/ui_music.cpp;src/ui/ui_titlevideo.cpp
+0x004a0230,sResource::loadSync,713,1,11,high,class sResource (subsystem_classes.csv),calls src/lp1_redirect.cpp
+0x007d8f50,sAreaSet::objSetAction,223,1,3,high,class sAreaSet (subsystem_classes.csv),calls src/lp1/mission.cpp
+0x00833d80,sPlanet2Sound::timedStreamFade,136,1,1,high,class sPlanet2Sound (class rule),calls src/lp1/lp1_voice.cpp;src/ui/ui_music.cpp
+0x0083c6d0,sPlanetArea::vfunc_09_changeScene,910,1,7,high,class sPlanetArea (subsystem_classes.csv),hooked src/dev/warp.cpp;src/intro.cpp;src/lp1_redirect.cpp;src/ui/ui_custom.cpp;src/ui/ui_ingame.cpp
+0x008424a0,sPlanetEffectVFR::createEffect,321,1,4,high,class sPlanetEffectVFR (class rule),calls src/lp1/lp1_fx.cpp
+0x0084bd60,sPlanetHavok::loadAreaSlot,108,1,3,high,class sPlanetHavok (class rule),calls src/lp1_havok.cpp
+0x00902560,cThink::commandRideVs,85,1,3,high,class cThink (subsystem_classes.csv),calls src/lp1/lp1_doors.cpp
+0x00908900,cThink::createThinkById,51,1,2,high,class cThink (subsystem_classes.csv),hooked src/lp1/lp1_squad.cpp;src/lp1/lp1_squad.h
+0x009098a0,cThink::vfunc_34_searchTargets,567,1,10,high,class cThink (subsystem_classes.csv),calls src/lp1/lp1_squad.cpp;src/party.cpp
+0x00a6e290,uAk40::actDie,162,1,1,high,class uAk40 (subsystem_classes.csv),calls src/lp1/lp1_boss.cpp
+0x00a718e0,uAk40::actCeiling,2237,1,11,high,class uAk40 (subsystem_classes.csv),calls src/lp1/lp1_boss.cpp
+0x00a721c0,uAk40::actDropFromCeiling,1388,1,7,high,class uAk40 (subsystem_classes.csv),calls src/lp1/lp1_boss.cpp
+0x00a72750,uAk40::spawnIceCarcass,2720,1,5,high,class uAk40 (subsystem_classes.csv),calls src/lp1/lp1_boss.cpp
+0x00f84180,cObjSetControl::spawnGroup,676,1,8,high,class cObjSetControl (class rule),calls src/lp1/mission.cpp
+0x00544790,rTexture::getDTI,6,0,0,high,class rTexture (subsystem_classes.csv),calls src/lp1/lp1_fx.cpp
+0x00544870,rTexture::vfunc_09_load,2260,0,9,high,class rTexture (subsystem_classes.csv),calls src/lp1_snowmound.cpp
+0x00551660,uScheduler::vfunc_12,162,0,1,high,class uScheduler (class rule),calls src/lp1/lp1_demo.cpp
+0x00556bf0,rScheduler::vfunc_09_load,458,0,2,high,class rScheduler (class rule),calls src/lp1/lp1_demo.cpp
+0x005f6b60,uEffect::vfunc_63,1322,0,7,high,class uEffect (class rule),calls src/lp1/lp1_fx.cpp
+0x0067fa10,rEffectList::getDTI,6,0,0,high,class rEffectList (class rule),calls src/lp1/lp1_fx.cpp
+0x006e8010,rScrCollisionArea::vfunc_09,256,0,3,high,class rScrCollisionArea (class rule),calls src/lp1/lp1_ak10.cpp
+0x00756080,rEffectAnim::getDTI,6,0,0,high,class rEffectAnim (class rule),calls src/lp1/lp1_fx.cpp
+0x00776430,rAIConditionTree::OperationNode::vfunc_15,6,0,0,high,class rAIConditionTree::OperationNode (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x00889360,aArea_1_08::vfunc_07_update,1445,0,18,high,class aArea_1_08 (subsystem_classes.csv),hooked src/lp1_area_script.cpp
+0x008a33f0,aEvent::vfunc_08_exitEvent,426,0,11,high,class aEvent (subsystem_classes.csv),calls src/lp1_area_script.cpp
+0x00a6f3f0,uAk15::vfunc_469,989,0,4,high,class uAk15 (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x00a74450,uAk15::vfunc_485_spawnFallingRock,801,0,2,high,class uAk15 (subsystem_classes.csv),calls src/lp1/lp1_boss.cpp
+0x00a747b0,uAk40::vfunc_94,16,0,2,high,class uAk40 (subsystem_classes.csv),hooked src/lp1/lp1_boss.cpp
+0x00a747c0,uAk40::vfunc_96,29,0,3,high,class uAk40 (subsystem_classes.csv),hooked src/lp1/lp1_boss.cpp
+0x00a7e800,uAk20::getDTI,6,0,0,high,class uAk20 (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x00a7e940,uAk20::vfunc_08,99,0,2,high,class uAk20 (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x00a7f1f0,uAk20::vfunc_13,46,0,1,high,class uAk20 (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x00a7f2c0,uAk20::vfunc_95,38,0,1,high,class uAk20 (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x00a826e0,uAk20::vfunc_52,630,0,8,high,class uAk20 (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x00a830e0,uAk20::vfunc_96,16,0,2,high,class uAk20 (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x00a836c0,uAk20::vfunc_26,21,0,1,high,class uAk20 (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x00a836e0,uAk20::vfunc_53_update,536,0,8,high,class uAk20 (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x00a83950,uAk20::vfunc_92,237,0,5,high,class uAk20 (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x00a83c60,uAkrid::vfunc_178,44,0,1,high,class uAkrid (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x00d0a940,uOm8100::vfunc_52_initMound,404,0,8,high,class uOm8100 (class rule),calls src/lp1_snowmound.cpp
+0x00d0ce60,uOm8317::vfunc_53,2975,0,8,high,class uOm8317 (class rule),calls src/lp1/lp1_doors.cpp
+0x00d56a50,uOm862e::vfunc_52,3013,0,11,high,class uOm862e (class rule),hooked src/lp1/lp1_boss.cpp
+0x00dd2b20,uScr::MyDTI::newInstance,34,0,2,high,class uScr::MyDTI (outer class),calls src/lp1/lp1_doors.cpp
+0x0049d2f0,mt_releaseResource,16,318,0,medium,uses singleton of that system,calls src/lp1/lp1_demo.cpp;src/lp1/lp1_voice.cpp;src/ui/ui_music.cpp;src/ui/ui_titlevideo.cpp
+0x00832f00,playMenuSe,103,262,4,medium,name playMenuSe,hooked src/dev/warp.cpp;src/lp1/lp1_voice.cpp
+0x009b6f80,uCharacterBase::getLife,26,132,0,medium,uses singleton of that system,calls src/dev/cheats.cpp;src/dev/dig.cpp;src/feel/firstperson.cpp;src/feel/reloadcancel.cpp;src/lp1/lp1_ak10.cpp;src/lp1/lp1_boss.cpp;src/lp1/lp1_s223_extra.cpp;src/lp1/lp1_squad.cpp;src/lp1/mission.cpp;src/lp1/stage_s223.cpp;src/ui/ui_hud.cpp;src/ui/ui_loadout.cpp;src/ui/ui_stats.cpp;src/ui/ui_tab.cpp
+0x0084dbc0,clearArea,110,66,3,medium,name clearArea,calls src/lp1_area_script.cpp
+0x009b6fa0,uCharacterBase::setLife,76,60,0,medium,uses singleton of that system,hooked src/dev/cheats.cpp;src/feel/reloadcancel.cpp;src/lp1/mission.cpp;src/ui/ui_stats.cpp
+0x007f3060,sGameManager::requestGameOver,75,50,2,medium,uses singleton of that system,calls src/lp1/mission.cpp;src/ui/ui_ingame.cpp
+0x00f88a30,storyCharacterPartCode,1418,14,2,medium,uses singleton of that system,hooked src/lp1/lp1_chars.cpp
+0x007e59d0,setEventEndFlag,748,3,7,medium,uses singleton of that system,calls src/lp1_area_script.cpp
+0x009b2ca0,findNearestAkrid,1286,2,6,medium,uses singleton of that system,calls src/lp1/lp1_squad.cpp;src/party.cpp
+0x009b3bf0,findNearestEnemyHuman,31,2,1,medium,all 2 callers are AI,calls src/lp1/lp1_squad.cpp
+0x008cc550,uEventModel::vfunc_343,1989,1,6,medium,uses singleton of that system,calls src/lp1/lp1_chars.cpp
+0x008daef0,uControl::createThink,1208,1,8,medium,uses singleton of that system,calls src/lp1/lp1_squad.cpp
+0x009b2930,findNearestHuman,864,1,6,medium,uses singleton of that system,calls src/lp1/lp1_squad.cpp;src/party.cpp
+0x00828ca0,FUN_00828ca0,736,6,6,low,5 of 6 callers are Network,calls src/lp1/lp1_chars.cpp
+0x008d8150,uControl::createByKind,63,5,2,low,4 known callers are Stage objects (uOm),calls src/lp1/lp1_squad.cpp
+0x005778f0,FUN_005778f0,66,4,1,low,2 known callers are Area loading,calls src/lp1/lp1_demo.cpp;src/lp1/lp1_voice.cpp;src/ui/ui_music.cpp
+0x0080ce00,FUN_0080ce00,267,1,4,low,all 1 callers are Stage objects (uOm),hooked src/lp1/lp1_boss.cpp
+0x008798f0,scrList_loadObjSet,236,1,7,low,job 02: all 1 callers are Sound,calls src/lp1/mission.cpp
+0x00677b00,uCoord::setEuler,2737,139,3,shared,called from 16 systems,calls src/feel/grapple.cpp;src/feel/sprint.cpp;src/lp1/lp1_squad.cpp
+0x00e2bb50,uShell05A3::ctor,237,104,3,shared,called from 7 systems,calls src/lp1/lp1_ak10.cpp
+0x004a68b0,FUN_004a68b0,177,67,0,shared,called from 4 systems,hooked src/lp1/lp1_fx.cpp
+0x0080e310,FUN_0080e310,231,49,4,shared,called from 4 systems,hooked src/lp1/lp1_boss.cpp
+0x005f7090,FUN_005f7090,467,43,2,shared,called from 2 systems,calls src/lp1/lp1_fx.cpp
+0x00712560,FUN_00712560,64,41,1,shared,called from 3 systems,hooked src/lp1/lp1_fx.cpp
+0x006e8440,FUN_006e8440,41,34,0,shared,called from 9 systems,calls src/lp1/lp1_ak10.cpp
+0x008d7a00,FUN_008d7a00,62,15,2,shared,called from 3 systems,calls src/lp1/lp1_boss.cpp
+0x00b19690,uFighter::vfunc_08,5,14,0,shared,called from 2 systems,calls src/lp1/lp1_ak10.cpp
+0x007e1210,sGameManager::requestEnemySet,117,11,2,shared,called from 3 systems,calls src/lp1/mission.cpp
+0x0081f600,sGameManager::getPresetPartCode,110,9,1,shared,called from 4 systems,hooked src/lp1/lp1_chars.cpp
+0x008756b0,FUN_008756b0,254,9,2,shared,called from 3 systems,calls src/lp1/lp1_events.cpp;src/lp1/lp1_s223_extra.cpp;src/lp1/lp1_s223_extra.h
+0x009b5ec0,uCharacterBase::setRideReservedVs,17,6,0,shared,called from 2 systems,calls src/lp1/lp1_doors.cpp
+0x00460360,FUN_00460360,27,5,0,shared,called from 3 systems,calls src/lp1/lp1_doors.cpp;src/lp1_scenery.cpp
+0x007e4d30,playSchedulerUnit,153,5,6,shared,called from 3 systems,calls src/lp1/lp1_demo.cpp
+0x00875070,FUN_00875070,184,5,2,shared,called from 4 systems,calls src/lp1/lp1_events.cpp;src/lp1/lp1_s223_extra.cpp;src/lp1/lp1_s223_extra.h
+0x008794d0,areaEventSchedulerSet,94,0,1,,,calls src/lp1/lp1_demo.cpp
+0x0099d0f0,uTeamAI::update,805,0,1,,,calls src/lp1/lp1_squad.cpp
+0x00f5d440,cCustomParts::uCustomModel::vfunc_24,77,0,2,,,hooked src/lp1/lp1_chars.cpp

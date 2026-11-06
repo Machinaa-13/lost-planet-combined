@@ -10,7 +10,8 @@ if exist "%GAME%\dinput8.dll" if not exist "%GAME%\LPC.installed" (
   echo game\LP2 already has a dinput8.dll that is not ours. Not installing.
   exit /b 1
 )
-if not exist build\LPC.sym (python tools\gen_symbols.py || exit /b 1)
+rem Ledger 2026-11-06: regenerate LPC.sym on every install (one names source: work\ghidra-sync\names_merge.py)
+python tools\gen_symbols.py || exit /b 1
 copy /y build\dinput8.dll "%GAME%\dinput8.dll" >nul 2>&1
 if errorlevel 1 (
   rem the old DLL is still loaded (e.g. by a crash snapshot): a loaded DLL can be renamed, then replaced

@@ -1,0 +1,82 @@
+game,address,kind,type,kept,kept_origin,kept_confidence,kept_evidence,candidate,cand_origin,cand_confidence,cand_evidence
+LP2,0x00878fa0,function,namespace,cArea::vfunc_11,function_map,,,aAreaEpisodeBase::vfunc_11,names_to_apply,high,vtable slot 11 of aAreaEpisodeBase
+LP2,0x00879860,function,namespace,cArea::vfunc_14,function_map,,,aAreaEpisodeBase::vfunc_14,names_to_apply,high,vtable slot 14 of aAreaEpisodeBase
+LP2,0x00879fc0,function,namespace,cArea::vfunc_13,function_map,,,aArea_TUTOREAL_01::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_TUTOREAL_01
+LP2,0x0087a470,function,namespace,cArea::vfunc_13,function_map,,,aArea_1_00PROLOGUE::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_1_00PROLOGUE
+LP2,0x0087a540,function,namespace,cArea::vfunc_13,function_map,,,aAreaEpisodeBase::vfunc_13,names_to_apply,medium,"shared by 2 classes (aArea_1_14, aArea_BE_1), slots 13"
+LP2,0x0087a560,function,namespace,cArea::vfunc_13,function_map,,,aArea_2_00PROLOGUE::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_2_00PROLOGUE
+LP2,0x0087a620,function,namespace,cArea::vfunc_13,function_map,,,aArea_3_00PROLOGUE::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_3_00PROLOGUE
+LP2,0x0087a690,function,namespace,cArea::vfunc_13,function_map,,,aArea_4_00PROLOGUE::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_4_00PROLOGUE
+LP2,0x0087a770,function,namespace,cArea::vfunc_13,function_map,,,aArea_5_00PROLOGUE::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_5_00PROLOGUE
+LP2,0x0087a7e0,function,namespace,cArea::vfunc_13,function_map,,,aArea_6_00PROLOGUE::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_6_00PROLOGUE
+LP2,0x0087a9c0,function,namespace,cArea::vfunc_13,function_map,,,aArea_OP_1::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_OP_1
+LP2,0x0087a9d0,function,namespace,cArea::vfunc_13,function_map,,,aArea_ST_1::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_ST_1
+LP2,0x0087aa50,function,namespace,cArea::vfunc_13,function_map,,,aAreaEpisodeBase::vfunc_13,names_to_apply,medium,"shared by 2 classes (aArea_EN_1, aArea_ST_9), slots 13"
+LP2,0x0087aa60,function,namespace,cArea::vfunc_13,function_map,,,aArea_ONLINE_00::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_ONLINE_00
+LP2,0x0087ab60,function,namespace,cArea::vfunc_13,function_map,,,aArea_BLOODY_00::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_BLOODY_00
+LP2,0x0087b580,function,namespace,cArea::vfunc_05,function_map,,,aAreaEpisodeBase::vfunc_05,names_to_apply,high,vtable slot 5 of aAreaEpisodeBase
+LP2,0x0087d600,function,namespace,cArea::vfunc_07,function_map,,,aAreaEpisodeBase::vfunc_07,names_to_apply,medium,"shared by 35 classes (aArea_1_13, aArea_2_03, aArea_2_05, aArea_2_06...), slots 7"
+LP2,0x0087dd40,function,namespace,cArea::vfunc_12,function_map,,,aAreaEpisodeBase::vfunc_12,names_to_apply,high,vtable slot 12 of aAreaEpisodeBase
+LP2,0x00882890,function,namespace,cArea::dtor,function_map,,,aArea_TUTOREAL_01::dtor,names_to_apply,high,vtable slot 0 of aArea_TUTOREAL_01
+LP2,0x008844b0,function,namespace,cArea::dtor,function_map,,,aArea_1_00PROLOGUE::dtor,names_to_apply,high,vtable slot 0 of aArea_1_00PROLOGUE
+LP2,0x00884ab0,function,namespace,cArea::dtor,function_map,,,aArea_2_00PROLOGUE::dtor,names_to_apply,high,vtable slot 0 of aArea_2_00PROLOGUE
+LP2,0x00885230,function,namespace,cArea::dtor,function_map,,,aArea_3_00PROLOGUE::dtor,names_to_apply,high,vtable slot 0 of aArea_3_00PROLOGUE
+LP2,0x00885590,function,namespace,cArea::dtor,function_map,,,aArea_4_00PROLOGUE::dtor,names_to_apply,high,vtable slot 0 of aArea_4_00PROLOGUE
+LP2,0x00885bf0,function,namespace,cArea::dtor,function_map,,,aArea_5_00PROLOGUE::dtor,names_to_apply,high,vtable slot 0 of aArea_5_00PROLOGUE
+LP2,0x00885ef0,function,namespace,cArea::dtor,function_map,,,aArea_6_00PROLOGUE::dtor,names_to_apply,high,vtable slot 0 of aArea_6_00PROLOGUE
+LP2,0x00886a30,function,namespace,cArea::dtor,function_map,,,aArea_OP_1::dtor,names_to_apply,high,vtable slot 0 of aArea_OP_1
+LP2,0x00886a90,function,namespace,cArea::dtor,function_map,,,aArea_EN_1::dtor,names_to_apply,high,vtable slot 0 of aArea_EN_1
+LP2,0x00886af0,function,namespace,cArea::dtor,function_map,,,aArea_ST_1::dtor,names_to_apply,high,vtable slot 0 of aArea_ST_1
+LP2,0x00886e50,function,namespace,cArea::dtor,function_map,,,aArea_ONLINE_00::dtor,names_to_apply,high,vtable slot 0 of aArea_ONLINE_00
+LP2,0x008875d0,function,namespace,cArea::dtor,function_map,,,aArea_BLOODY_00::dtor,names_to_apply,high,vtable slot 0 of aArea_BLOODY_00
+LP2,0x00887810,function,namespace,cArea::dtor,function_map,,,aArea_BE_1::dtor,names_to_apply,high,vtable slot 0 of aArea_BE_1
+LP2,0x00888a50,function,namespace,cArea::vfunc_06,function_map,,,aArea_1_00PROLOGUE::vfunc_06,names_to_apply,high,vtable slot 6 of aArea_1_00PROLOGUE
+LP2,0x00888ad0,function,namespace,cArea::vfunc_07,function_map,,,aArea_1_00PROLOGUE::vfunc_07,names_to_apply,high,vtable slot 7 of aArea_1_00PROLOGUE
+LP2,0x00888b60,function,namespace,cArea::vfunc_08,function_map,,,aArea_1_00PROLOGUE::vfunc_08,names_to_apply,high,vtable slot 8 of aArea_1_00PROLOGUE
+LP2,0x0088b2a0,function,namespace,cArea::vfunc_07,function_map,,,aArea_2_00PROLOGUE::vfunc_07,names_to_apply,high,vtable slot 7 of aArea_2_00PROLOGUE
+LP2,0x0088c3d0,function,namespace,cArea::vfunc_06,function_map,,,aArea_3_00PROLOGUE::vfunc_06,names_to_apply,high,vtable slot 6 of aArea_3_00PROLOGUE
+LP2,0x0088c460,function,namespace,cArea::vfunc_07,function_map,,,aArea_3_00PROLOGUE::vfunc_07,names_to_apply,high,vtable slot 7 of aArea_3_00PROLOGUE
+LP2,0x0088d3b0,function,namespace,cArea::vfunc_06,function_map,,,aArea_4_00PROLOGUE::vfunc_06,names_to_apply,high,vtable slot 6 of aArea_4_00PROLOGUE
+LP2,0x0088d410,function,namespace,cArea::vfunc_07,function_map,,,aArea_4_00PROLOGUE::vfunc_07,names_to_apply,high,vtable slot 7 of aArea_4_00PROLOGUE
+LP2,0x0088e920,function,namespace,cArea::vfunc_06,function_map,,,aAreaEpisodeBase::vfunc_06,names_to_apply,medium,"shared by 3 classes (aArea_2_00PROLOGUE, aArea_5_00PROLOGUE, aArea_6_25), slots 6"
+LP2,0x0088e970,function,namespace,cArea::vfunc_07,function_map,,,aArea_5_00PROLOGUE::vfunc_07,names_to_apply,high,vtable slot 7 of aArea_5_00PROLOGUE
+LP2,0x00891620,function,namespace,cArea::vfunc_06,function_map,,,aArea_6_00PROLOGUE::vfunc_06,names_to_apply,high,vtable slot 6 of aArea_6_00PROLOGUE
+LP2,0x00891670,function,namespace,cArea::vfunc_07,function_map,,,aArea_6_00PROLOGUE::vfunc_07,names_to_apply,high,vtable slot 7 of aArea_6_00PROLOGUE
+LP2,0x008941d0,function,namespace,cArea::vfunc_08,function_map,,,aAreaEpisodeBase::vfunc_08,names_to_apply,medium,"shared by 132 classes (aArea_1_01, aArea_1_02, aArea_1_03, aArea_1_04...), slots 8"
+LP2,0x008948f0,function,namespace,cArea::vfunc_06,function_map,,,aArea_BE_1::vfunc_06,names_to_apply,high,vtable slot 6 of aArea_BE_1
+LP2,0x00894940,function,namespace,cArea::vfunc_07,function_map,,,aArea_BE_1::vfunc_07,names_to_apply,high,vtable slot 7 of aArea_BE_1
+LP2,0x008949b0,function,namespace,cArea::vfunc_08,function_map,,,aArea_BE_1::vfunc_08,names_to_apply,high,vtable slot 8 of aArea_BE_1
+LP2,0x008949f0,function,namespace,cArea::vfunc_06,function_map,,,aArea_BLOODY_00::vfunc_06,names_to_apply,high,vtable slot 6 of aArea_BLOODY_00
+LP2,0x00894a40,function,namespace,cArea::vfunc_07,function_map,,,aArea_BLOODY_00::vfunc_07,names_to_apply,high,vtable slot 7 of aArea_BLOODY_00
+LP2,0x00894af0,function,namespace,cArea::vfunc_06,function_map,,,aArea_EN_1::vfunc_06,names_to_apply,high,vtable slot 6 of aArea_EN_1
+LP2,0x00894ba0,function,namespace,cArea::vfunc_07,function_map,,,aArea_EN_1::vfunc_07,names_to_apply,high,vtable slot 7 of aArea_EN_1
+LP2,0x00894c30,function,namespace,cArea::vfunc_08,function_map,,,aArea_EN_1::vfunc_08,names_to_apply,high,vtable slot 8 of aArea_EN_1
+LP2,0x00895100,function,namespace,cArea::vfunc_07,function_map,,,aArea_ONLINE_00::vfunc_07,names_to_apply,high,vtable slot 7 of aArea_ONLINE_00
+LP2,0x00897950,function,namespace,cArea::vfunc_07,function_map,,,aArea_OP_1::vfunc_07,names_to_apply,high,vtable slot 7 of aArea_OP_1
+LP2,0x00899420,function,namespace,cArea::vfunc_07,function_map,,,aAreaEpisodeBase::vfunc_07,names_to_apply,medium,"shared by 67 classes (aArea_TUTOREAL_01, aArea_TUTOREAL_02, aArea_TUTOREAL_03, aArea_TUTOREAL_04...), slots 7"
+LP2,0x00899440,function,namespace,cArea::vfunc_06,function_map,,,aAreaEpisodeBase::vfunc_06,names_to_apply,medium,"shared by 26 classes (aArea_TUTOREAL_01, aArea_TUTOREAL_02, aArea_TUTOREAL_03, aArea_TUTOREAL_04...), slots 6"
+LP2,0x008994c0,function,namespace,cArea::vfunc_08,function_map,,,aAreaEpisodeBase::vfunc_08,names_to_apply,medium,"shared by 27 classes (aArea_TUTOREAL_01, aArea_TUTOREAL_02, aArea_TUTOREAL_03, aArea_TUTOREAL_04...), slots 8"
+LP2,0x00899930,function,namespace,cArea::vfunc_06,function_map,,,aAreaEpisodeBase::vfunc_06,names_to_apply,medium,"shared by 68 classes (aArea_1_02, aArea_1_04, aArea_1_05, aArea_1_06...), slots 6"
+LP2,0x0089a150,function,namespace,cArea::vfunc_05,function_map,,,aBattleInfluenceLobby::vfunc_05,names_to_apply,high,vtable slot 5 of aBattleInfluenceLobby
+LP2,0x0089a180,function,namespace,cArea::vfunc_06,function_map,,,aBattleInfluenceLobby::vfunc_06,names_to_apply,high,vtable slot 6 of aBattleInfluenceLobby
+LP2,0x0089a490,function,namespace,cArea::dtor,function_map,,,aBattleInfluenceLobby::dtor,names_to_apply,high,vtable slot 0 of aBattleInfluenceLobby
+LP2,0x0089a4c0,function,namespace,cArea::vfunc_07,function_map,,,aBattleInfluenceLobby::vfunc_07,names_to_apply,high,vtable slot 7 of aBattleInfluenceLobby
+LP2,0x008a0c10,function,namespace,cArea::vfunc_05,function_map,,,aEpisodeBase::vfunc_05,names_to_apply,high,vtable slot 5 of aEpisodeBase
+LP2,0x008a13a0,function,namespace,cArea::vfunc_06,function_map,,,aEpisodeBase::vfunc_06,names_to_apply,high,vtable slot 6 of aEpisodeBase
+LP2,0x008a14e0,function,namespace,cArea::vfunc_08,function_map,,,aEpisodeBase::vfunc_08,names_to_apply,high,vtable slot 8 of aEpisodeBase
+LP2,0x008a18f0,function,namespace,cArea::dtor,function_map,,,aEpisodeBase::dtor,names_to_apply,high,vtable slot 0 of aEpisodeBase
+LP2,0x008a1a40,function,namespace,aEpisode_TEST::vfunc_08,function_map,,,aEpisodeBase::vfunc_08,names_to_apply,medium,"shared by 14 classes (aEpisode_1, aEpisode_2, aEpisode_3, aEpisode_4...), slots 8"
+LP2,0x008a1bd0,function,namespace,aEpisode_TEST::vfunc_06,function_map,,,aEpisodeBase::vfunc_06,names_to_apply,medium,"shared by 14 classes (aEpisode_1, aEpisode_2, aEpisode_3, aEpisode_4...), slots 6"
+LP2,0x008a1c40,function,namespace,cArea::vfunc_07,function_map,,,aEpisodeBase::vfunc_07,names_to_apply,high,vtable slot 7 of aEpisodeBase
+LP2,0x00f825c0,function,namespace,cObjSetControl::spawnHm,function_map,high,"cdecl (rec, &unit, &ctrl, -1, -1): controller + human + arms (Armory, tested via door)",cObjSet::spawnHm,names_to_apply,high,"cdecl (record, &unit, &ctrl, -1, -1): controller by kind, human 0x00F81980, then team 0x00836310 (Squad1 2026-11-02)"
+LP2,0x00f81550,function,semantic,cObjSetControl::createFromRecord,function_map,high,"cdecl (record, register, netIdx, kind): createUnitById from record class bytes, pos/angle/userData, move line by controlStatus, +0x1170 objset id (Armory)",cObjSet::createUnitFromRecord,names_to_apply,high,"unit +0xCD0 = record +8, +0xCE2/+0xCE3 from it or userData[12], +0xB88 userData[16], +0xCD1 group, +0x1170 (kind<<16)|(id+1000) (Squad1 2026-11-02)"
+LP2,0x00f83db0,function,namespace,cObjSetControl::spawnVs,function_map,high,"cdecl (rec, hmRecords, &unit, &ctrl): VS + arms; control enable 0 = parked VS, no controller (Armory, tested)",cObjSet::spawnVs,names_to_apply,high,"cdecl (record, hmRecords, &unit, &ctrl): controller by kind; riderParam < 1000 = pilot from hmRecords[i] via 0x00F81980 (ctrl +0x4C), >= 1000 via 0x00F83880 (Squad1 2026-11-02)"
+LP2,0x00928960,function,semantic,cThink::grappleHang,function_map,medium,"hang states (0,0x41..0x44); log",cThinkPlayer::wireStep,names_to_apply,high,"__cdecl (think, unit): player brain while mStatus 0x800000 (on the wire): (0,0x43) up while +0x2170 < [0x016F7D90], (0,0x49) over the ledge, (0,0x44) down, (0,0x41)/(0,0x42) hang (Squad1 2026-11-03)"
+LP2,0x00551800,function,semantic,uScheduler::set_mpScheduler,function_map,high,createProperty setter of uScheduler::mpScheduler (class_fields.csv),uScheduler::setScheduler,names_to_apply,high,"thiscall (rScheduler*): mpScheduler (+0x44), frame +0x28 = 0 (Cine)"
+LP2,0x009bc6d0,function,semantic,uCharacterBase::vfunc_228_playLayer,function_map,medium,"notes\sprint.md round 6: vtable +0x390 layer play (layer, motion, blend, start, speed, attr) -> 0x004F29B0",uCharacterBase::vfunc_228_playMotionN,names_to_apply,high,"vtable +0x390: (layer, motion, blend, start, speed, attr), RET 0x18 (Ak10)"
+LP2,0x004a1900,function,semantic,sUnit::addUnitToLine,function_map,medium,rewrite/core.md,sUnit::addToLine,names_to_apply,high,"thiscall (line, unit), RET 8: appends a unit to a move line (Ak10)"
+LP1,0x006e0c90,function,semantic,cThinkNpcHm41::cond,lp1_names,high,"slot 21 (also cThinkNpcHm04): 0 near move target, 1 near player, 2 slot +0x11DC, 4 mission [5] bit, 5 [6] bit, 7 data box (Script)",cThinkNpc::condition,lp1_names,high,"slot 21: 0 near move target, 1 near you, 2 member, 3 floor ahead, 4/5/7 flags, 6 enemy in reg range, 8 you in front, 9 facing move target, 10-12 s223 boxes, 13 your x (Script3 2026-11-03)"
+LP1,0x00702340,function,semantic,uCharacter::requestAction,lp1_names,medium,"+0xB96/+0xB97 = action, sub (think op 9) (Script)",uCharacter::requestAct,lp1_names,high,"(group, act) -> +0xB96/+0xB97; NPC cmd 0xB = act (2, n) (Script3 2026-11-03)"
+LP1,0x00702340,function,semantic,uCharacter::requestAction,lp1_names,medium,"+0xB96/+0xB97 = action, sub (think op 9) (Script)",cThinkEnemy::requestAct,lp1_names,high,"ACT: unit +0xB96 mode, +0xB97 act (old at +0xB98/9) (Ak10)"
+LP1,0x00702380,function,semantic,uCharacter::requestActionWait,lp1_names,medium,same + +0xD90 |= 0x1000000 (think op 10) (Script),cThinkEnemy::requestActWait,lp1_names,high,ACTW: same + unit +0xD90 |= 0x1000000 (Ak10)
+LP1,0x004a3ef0,function,semantic,rMotionList::evalQuatComp6,lp1_names,high,LMT v0x28 comp 6 spherical-code quaternion (Ak10 fork),uModel::motionRotationKey,lp1_names,high,"LMT v0x28 rotation decode per compression (case 3 per-frame quat3, 4 const quat3, 6 = two 17-bit angles + 19-bit length + sign bits hi 21/22/23, u8 frames; 7 = 9/9/11-bit) (Cine; lp1_lmt.quat6)"

@@ -1,0 +1,214 @@
+address,kind,namespace,name,origin,confidence,evidence
+0x00428440,function,,WndProc,lp1_names,high,main window procedure (WM_ACTIVATEAPP -> app +0x20 active flag at [0x00D47AD0]; WM_DESTROY -> PostQuitMessage) (Lumen2)
+0x00491fc0,function,rEffectAnimation,load,lp1_names,high,Flake 2026-11-04: EFA 0x20051116
+0x00493ac0,function,rEffectSetData,fixupElement,lp1_names,high,"Flake 2026-11-04: per element type: rEffectAnimation +0xC0, model +0x120, strip +0x30"
+0x00493ed0,function,rEffectSetDataList,load,lp1_names,high,"Flake 2026-11-04: ESL 0x20060714, raw memory image + fixups (notes\engine\effects.md)"
+0x00494370,function,rEffectSetDataList,fixupElements,lp1_names,high,Flake 2026-11-04
+0x004a3ac0,function,rMotionList,evalVec3Hermite,lp1_names,high,LMT v0x28 comp 5 Hermite vec3 (Ak10 fork)
+0x004a3ef0,function,rMotionList,evalQuatComp6,lp1_names,high,LMT v0x28 comp 6 spherical-code quaternion (Ak10 fork)
+0x004a5fc0,function,rMotionList,vfunc_08_load,lp1_names,high,"LMT v0x28: motion header 0xC0, 2 event groups, tracks 0x20 (Cine; lp1_lmt.py)"
+0x004bbf40,function,uCamera,createProperty,lp1_names,high,"uCamera fields: mFarPlane +0x18, mNearPlane +0x1C, mAspect +0x20, mFov +0x24 (vertical degrees, 50 in gameplay), mCameraPos +0x30, mCameraUp +0x40, mTargetPos +0x50 (Lumen2)"
+0x004ddec0,function,uEffectEdit,initSpriteParticle,lp1_names,high,Flake helper 2026-11-03: type 0 / 12 particle init
+0x004e1620,function,uEffectEdit,initGpuSprite,lp1_names,high,Flake 2026-11-04: type 9 init (scale +0x130)
+0x004ea760,function,uEffectEdit,moveKind1,lp1_names,high,Flake helper: motion kinds 1/2
+0x004eaed0,function,uEffectEdit,moveKind3,lp1_names,high,Flake helper: motion kinds 3/4 (damping)
+0x00582cf0,function,uLevelCorrectFilter,draw,lp1_names,high,"sets XfFilter FilterColorCorrect: cb gXfInGamma = 1/gamma, InWhite slot = 1/(inW-inB), OutWhite slot = outW-outB; ps = pow(saturate((c-inB)*k*(outW-outB)+outB), 1/gamma) (Lumen2)"
+0x00619800,function,uMovie,setLoop,lp1_names,high,+0x18 mLoop (LP1)
+0x00619810,function,uMovie,setAudioEnable,lp1_names,high,+0x19 mAudioEnable (LP1 uMovie createProperty 0x00618F60)
+0x00654330,function,sPlanetMain,setMissionFlag,lp1_names,high,"thiscall (mask, word 0..15) on +0x10414"
+0x00654380,function,sPlanetMain,clearMissionFlag,lp1_names,high,
+0x006543d0,function,sPlanetMain,toggleMissionFlag,lp1_names,high,
+0x00654420,function,sPlanetMain,setAreaHitFlag,lp1_names,high,+0x10474[slot]
+0x00654470,function,sPlanetMain,setBulletSetFlag,lp1_names,high,+0x10494 (one-shot real events)
+0x006545d0,function,,playerControlledUnit,lp1_names,medium,thiscall on a player slot (0x009ACBE0): slot +0x160 -> +0x30 = the unit the player controls (human or VS) (Hatch)
+0x00654820,function,,areaHitSlotOfStage,lp1_names,high,stage code -> mAreaHitFlag word 0..5
+0x006549d0,function,,lp1_flagTest,lp1_names,high,"ctrl 1 = set, 0 = clear; bit = 0x80000000 >> no"
+0x00654ce0,function,sAreaHit,actAreaJump,lp1_names,high,SUCCESS 2: queues cEventExecChangeStage or requests the stage load
+0x00654f10,function,sAreaHit,actStagePreload,lp1_names,high,SUCCESS 4: preload STAGE NO; part ends 221>222 132>151 402>501 621>622 advance the flow
+0x00655000,function,sAreaHit,actRealEvent,lp1_names,high,SUCCESS 8: EVENT NO = kind<<8
+0x00655130,function,sAreaHit,actPuppetDemo,lp1_names,high,SUCCESS 0x10: name table 0x00C6901C (event\dXXxXX)
+0x006551b0,function,,lp1_flagOp,lp1_names,high,"ctrl 0 clear / 1 set / 2 toggle; kind 0-7 global, 8-15 mission[0-7], 0x18-0x1B system/status/stop, 0x23 data box"
+0x00655b00,function,sAreaHit,actFilterSet,lp1_names,high,SUCCESS 0x100: FILETR SET1/2 once per mFilterSetFlag bit
+0x00655d80,function,sAreaHit,deferMessage,lp1_names,high,"per-mission: some zone messages become radio requests instead of showing (mission 1: 0x32 -> bit 2, 0x3C -> bit 4); returns 0 then (Forge)"
+0x00656630,function,sAreaHit,actMessage,lp1_names,high,"SUCCESS 1: cEventExecMessage(kind,no,flag)"
+0x006566c0,function,sAreaHit,actContinuePoint,lp1_names,high,SUCCESS 0x200: continue pos/angle (x scale) + stage data
+0x00656750,function,sAreaHit,actStageSpecial,lp1_names,high,SUCCESS 0x400: s412 / s603 / s612 boss arena hooks
+0x00656980,function,sAreaHit,checkZone,lp1_names,high,"SHAPE 1 quad prism / 2 sphere; CHECK 2 button, 4/8 flags, 0x10 in VS"
+0x00656c60,function,sAreaHit,executeZone,lp1_names,high,"SUCCESS bits in fixed order (0x40,0x100,0x200,0x2 stops,8,0x10,1,4,0x400)"
+0x00656e00,function,sAreaHit,update,lp1_names,high,"vtable slot 6; per-frame zone loop, fire-once bits mAreaHitFlag[slot]"
+0x0065ae30,function,sPlanetMain,setEnemySetFlag,lp1_names,high,+0x10454 (ObjSet group spawned)
+0x0065b950,function,sAreaSet,checkZone,lp1_names,high,
+0x0065b980,function,sAreaSet,actObjSet,lp1_names,high,"up to 4 groups; CTRL 0 spawn once, 1 kill, 2 kill + allow respawn"
+0x0065baf0,function,sAreaSet,executeZone,lp1_names,high,"0x40 flag op, 0x80 ObjSet"
+0x0065bb40,function,sAreaSet,update,lp1_names,high,vtable slot 6
+0x0065d8d0,function,,lp1_isStageLoaded,lp1_names,medium,
+0x0065e750,function,,lp1_stagePreload,lp1_names,high,ZZPack1\s%03x streaming request
+0x0065eb50,function,,lp1_flowAdvance,lp1_names,high,campaign flow row +n: Mission / demo / StaffRoll
+0x006799d0,function,sPlanetEffect,createCoreWeather,lp1_names,high,Flake helper: ScrList mType 3
+0x00679a70,function,sPlanetEffect,createScrSet,lp1_names,high,"Flake helper: ScrList mType 4 (mPara1 cull, mPara2 prewarm, mPara3 flags)"
+0x0067b140,function,sPlanetEffect,create,lp1_names,high,"Flake helper: (esl, pos, dir, owner, joint, flags, life, groupNo, materialNo, gen, line, zoneColour)"
+0x0067b2e0,function,sPlanetEffect,materialVariant,lp1_names,high,Flake snow helper: Havok material -> ESL materialNo (1 -> 100 deep snow)
+0x0067d9e0,function,sPlanetEffect,createFootMark,lp1_names,high,Flake snow helper: uPlanetEffectMark (sl_HM hm__10 / hm__51)
+0x006808a0,function,,fatalMessageQuit,lp1_names,high,"thiscall (reason) ret 4: state machine shows message 0x4B0/0x4B1 then quits (FUN_0044ef10 posts WM_CLOSE path); reason 2 = Steam client gone, 3 = not logged on (Lumen2)"
+0x006818e0,function,,networkWatch,lp1_names,medium,per-frame: Steam poll result (FUN_009fc550) / log-on (FUN_009fc800) -> fatalMessageQuit (Lumen2)
+0x0068bec0,function,,playSe,lp1_names,high,"(res, request, owner, unit, flag): FUN_0047D020 unless sound is off (+0x103B4 & 0x4000) (Chime)"
+0x0068c000,function,,isSePlaying,lp1_names,medium,"(res, request, owner, flag) via 0x0047D590 + callback (Chime)"
+0x0068d650,function,,playSeByName,lp1_names,high,"(name, request, owner, unit, flag): SoundN\se\<name> (Chime)"
+0x0068d740,function,,playSeByNameAt,lp1_names,high,"(name, request, owner, pos, unit, flag) (Chime)"
+0x00690fc0,function,sBgm,playBgm,lp1_names,high,"thiscall on [0x00CD39B0] (slot -1 = current, bgm): loads 'BGM%05x' (the number's hex digits = the file name), stops the slot's other track (Chime)"
+0x00691270,function,sBgm,fadeBgm,lp1_names,high,"(slot, ?, frames, stop): fade the slot out (Chime)"
+0x006918a0,function,sBgm,resultBgm,lp1_names,high,"result screen: SE off, BGM 0x36 (results theme), called by 0x009CF550 (Chime)"
+0x00691d90,function,sBgm,demoBgm,lp1_names,medium,"slot 2: 0 -> BGM 0x21, 2/3/5/6 -> BGM 1 (aPlanetDemo) (Chime)"
+0x00691ee0,function,sBgm,startStageBgm,lp1_names,high,"(row, stage) from cScr load 0x009CC020: table 0x00C706B8 {row<<24|mission<<20|stage<<8, bgm}; s104 BGM 2, s111/s223 none; switches slot and fades the old one (Chime)"
+0x006939b0,function,,lp1_flagTest2,lp1_names,high,as lp1_flagTest plus kind 0x23
+0x00699ba0,function,sVibMgr,requestPadVib,lp1_names,high,"(level, u16 start, u16 end, s16 frames, prio); event op 0x16; = LP2 0x00875070 with a player index first (Script3 2026-11-03)"
+0x00699ea0,function,sVibMgr,requestCameraQuake,lp1_names,high,"(vec3* amplitude, s16 frames, float decay, prio); event op 0x17 passes arg5 * 0.01; = LP2 0x008756B0 (Script3 2026-11-03)"
+0x006a1bd0,function,uCharacter,jointPos,lp1_names,high,"world position of joint id (+0x2D8 remap, +0x2D4 joints 0x90, +0x80) (Ak10)"
+0x006a7b80,function,uRealEventCtrl,ctor,lp1_names,high,"4 contexts of 0x2C at +0x18, unit tables +0xCC/+0x14C/+0x1CC [32] (Script)"
+0x006a85c0,function,uRealEventCtrl,opVibration,lp1_names,high,event op 0x16 -> sVibMgr 0x00699BA0 (Script3 2026-11-03)
+0x006a8610,function,uRealEventCtrl,opShake,lp1_names,high,event op 0x17 -> sVibMgr 0x00699EA0 (Script3 2026-11-03)
+0x006a87e0,function,uRealEventCtrl,opQuake,lp1_names,high,event op 0x1B: SE EF\EF_QUAKE\EF_QUAKE request 0 (Chime)
+0x006a8820,function,uRealEventCtrl,opSound,lp1_names,high,"event op 0x1C (slot, frames): fadeBgm (Chime)"
+0x006a88e0,function,uRealEventCtrl,opCameraReset,lp1_names,high,event op 0x1E: camera behind the player (0x006BBD20); not 'out of the VS' (Script3 2026-11-03)
+0x006a8ed0,function,uRealEventCtrl,start,lp1_names,high,script pointer (4-dword commands)
+0x006a8f30,function,uRealEventCtrl,opEffect,lp1_names,medium,op 0x18: WP_COMMON effect from table 0x00CBA100 (Script)
+0x006a92e0,function,uRealEventCtrl,killGroupLine,lp1_names,high,kills units on a sPlanetUnit line whose group byte (+0xD88 / chr +0xD88) == arg (op 0x1D on lines 0xB..0xD) (Script)
+0x006a9450,function,uRealEventCtrl,dispatch,lp1_names,high,"34 commands 0..0x21, variable length; op 0 kills the controller (Script; lp1_events.py RT_LEN)"
+0x006a9710,function,uRealEventCtrl,update,lp1_names,medium,
+0x006aa250,function,uPlanetCamera,getView,lp1_names,high,vtable slot 13: thiscall (out matrix) ret 4; lookAt from +0x30/+0x50/+0x40 (FUN_00644a60); hooked by the LP1 reference rig for its free camera (Lumen2)
+0x006ab310,function,sPlanetMain,requestMissionClear,lp1_names,high,++cInfoGame +0xC2; called by boss deaths
+0x006bbd20,function,uCamera,resetBehindPlayer,lp1_names,medium,puts the player's camera behind its unit (after event teleports) (Script3 2026-11-03)
+0x006c4080,function,cThink,condEnemyInRange,lp1_names,medium,0x60000001: enemy search within range (0x00678C50) (Script3 2026-11-03)
+0x006ca540,function,cThink,eventCommand,lp1_names,high,slot 22; commands 0x6000002A-2E set mission/system flags
+0x006cac10,function,cThink,condition,lp1_names,high,"cThink conditions 0x60000000..0x60000060 (0x60000000 unit +0xD90 bit 21, 1C/1E target dist, 1F target angle, 20 move pitch, 34 slot set) (Script3 2026-11-03)"
+0x006cccf0,function,cThinkEventScript,step,lp1_names,high,bytecode of think scripts attached by real-event binds (ops 0..0xF) (Script)
+0x006cf580,function,cThinkScript,evalCond,lp1_names,high,"0x70000001 true, 0x70000002 random, 0x70000003..8 register ==,!=,>,>=,<,<=; < 0x70000000 -> think vtable +0x54 (Script)"
+0x006cf670,function,cThinkScript,fetch,lp1_names,high,operand fetch / instruction lengths (Script)
+0x006cfbd0,function,cThinkScript,execOp,lp1_names,high,"structured think-script VM: IF/IFNOT/ELSE/ENDIF, WHILE/UNTIL/WEND, REPEAT, SWITCH/CASE, TIMELOOP, CALL/RET, regs +0xF48[16] (Script)"
+0x006e05c0,function,cThinkNpcHm04,selectScript,lp1_names,high,"s223 leader brain 0x00C71DF8: SWITCH reg 4; sets 14/0, 14/2, 14/1 (Script)"
+0x006e0660,function,cThinkNpc,eventCommand,lp1_names,high,"0 warp tbl 0x00C71EB0, 1 move target 0x00C71F10, 2 look 0x00C72150, 0xF set mission [5] bit, 0x10 set [6] bit; else cThink 0x006CA540 (Script)"
+0x006e0a00,function,cThinkNpc,condPlayerInFront,lp1_names,medium,condition 8: player in front within angle of the look target +0xD20 (Script3 2026-11-03)
+0x006e0c90,function,cThinkNpcHm41,cond,lp1_names,high,"slot 21 (also cThinkNpcHm04): 0 near move target, 1 near player, 2 slot +0x11DC, 4 mission [5] bit, 5 [6] bit, 7 data box (Script)"
+0x006e1210,function,cThinkNpcHm41,selectScript,lp1_names,high,unit +0xB88 0/1 x +0x11DC 1..6 -> scripts 0x00C74078.. / 0x00C721EC..; stage 0x81 -> 0x00C72194 (Script)
+0x006e1410,function,cThinkNpcHm41,eventCommand,lp1_names,high,"slot 22: 0x80 warp tbl 0x00C74290, 0x81 move target tbl 0x00C743F0, 0x82/0x83 look; else 0x006E0660 (Script)"
+0x006e5c20,function,cThinkEmAk09,damageReaction,lp1_names,medium,slot 15 (also Ak89): in mission 0 sets 13/15 and global[1] 0x40000000 (Script)
+0x006e7940,function,cThinkEmAk10,ctor,lp1_names,high,"s223: root table 0x00C7D530 (7), 0x00C7D5A0 (8), boxes 0x00C7D208 (3); register 0 = 5 (Ak10)"
+0x006e7c20,function,cThinkEmAk10,script,lp1_names,high,slot 44: cThinkScript table 0x00C7C46C[register 0] (Ak10)
+0x006e80c0,function,cThinkEmAk10,cmdScript,lp1_names,high,"command 0: register 0 = n (next script), 1..3 = 0, idle request (Ak10)"
+0x006e8260,function,cThinkEmAk10,cmdPlaceA,lp1_names,high,"command 0xA: x = 14446, rotation identity (s223 group 10) (Ak10)"
+0x006e83b0,function,cThinkEmAk10,cmdS223Done,lp1_names,high,eventCommand 0xE: mission [5] |= 0x40000 (13/13) (Script)
+0x006e8400,function,cThinkEmAk10,cmdBgm,lp1_names,high,"eventCommand case 0xF: playBgm(-1, 7) = s223 BGM00007 (Chime)"
+0x006ea090,function,cThinkEmAk10,condition,lp1_names,high,"slot 21: 6 in root circle n, 0x1D 13/10, 0x1E z > p, 0x1F x > p, 0x2A variant (+0xB88) == p (Ak10)"
+0x006ea630,function,cThinkEmAk10,eventCommand,lp1_names,high,slot 22 (Script)
+0x006eca20,function,cThinkEmAk40,actAlways40,lp1_names,medium,slot 15: act 0x40 unless +0xB92 == 4 (= LP2 0x0095DF80) (Hive 2026-11-03)
+0x006fd540,function,cThinkEnemy,missionBit,lp1_names,high,condition 0x4000000B/C/D: mission word 3/5/6 bit p (Ak10)
+0x00702340,function,uCharacter,requestAction,lp1_names,medium,"+0xB96/+0xB97 = action, sub (think op 9) (Script)"
+0x00702380,function,uCharacter,requestActionWait,lp1_names,medium,same + +0xD90 |= 0x1000000 (think op 10) (Script)
+0x00704a90,function,,createUnitByType,lp1_names,medium,"creates a unit from its type bytes; writes +0xB85..+0xB88 = category, model, sub, variant (1 Hm, 2 Vs, 3 Ak, 6 Om...) (Hatch)"
+0x0070a7d0,function,uAk00,vfunc_54_die,lp1_names,medium,boss flag (+0xBEC bit 28) -> requestMissionClear
+0x00717380,function,uCharacter,damageByShape,lp1_names,medium,asks vtable +0x248 (slot 146) per hit shape; 0 = no damage (Ak10)
+0x00734500,function,uAk00,state05,lp1_names,medium,"uAk00-family state 5: when +0xB88 == 6 and +0x232B == 0, playBgm(2, 5) = BGM00005 on slot 2 (Chime)"
+0x00734c90,function,uAk00,state10,lp1_names,medium,"uAk00-family state 0x10: playBgm(2, 5) (Chime)"
+0x00773b00,function,uAk10,actMode0,lp1_names,high,slot 59: mode 0 (idle = vtable +0x528) (Ak10)
+0x00774370,function,uAk10,isWeakShape,lp1_names,high,slot 203: hit shapes 0x30..0x3D (Ak10)
+0x00774390,function,uAk10,damageFilter,lp1_names,high,"slot 146: shapes 0x30..0x3B -> part 0..11 (life capped by the part's), 0x3C/0x3D full, others 0 (armour) (Ak10)"
+0x00775ba0,function,uAk10,actStomp,lp1_names,high,"act (0, 1): motion 0x30; layer event bit 0: shell 0x00CA4188 at joint 3 + shake/vibration 0x007740D0 + SE 0x4000069 (Ak10)"
+0x00775d40,function,uAk10,actRear,lp1_names,high,"act (4, 1): motion 0x36, frame > 59 -> 0x37; event bit 0: shell at joint 0 + shake + SE 0x4000103 (Ak10)"
+0x00776100,function,uAk10,aimHead,lp1_names,medium,"path beam aim: 0x39 + layer 1 0x48/0x49 toward +0x2BB0, +0x414 = angle (Ak10)"
+0x00776320,function,uAk10,spawnBeam,lp1_names,medium,"shell 0x32 via 0x00914AD0 (mode arg) placed at +0x2BB0, SE 0x200004A (Ak10)"
+0x00776430,function,uAk10,actPathBeam,lp1_names,high,"acts (0x13/0x14, 1): 0x38 -> 0x39 aiming along path 0x00CA6970 / 0x00CA6A00 (speed by player distance 5..100), 30 f, 0x3A, idle (Ak10)"
+0x00778160,function,uAk10,actBeam,lp1_names,high,"act (0x17, 1): 0x38 -> 0x39 + shell 0x32 mode 4 for 180 f -> 0x3A (Ak10)"
+0x007785b0,function,uAk10,actLunge,lp1_names,high,"act (0x18, 1): motion 0x31 blend 0 start 39; 8 frames: shell 0x00CA4288 at joint 9 (Ak10)"
+0x0077d2d0,function,uAk10::FootEffectControl,update,lp1_names,high,"Flake helper: foot snow ak1001, cooldown 8 ticks"
+0x0077d560,function,uAk10,ctor,lp1_names,high,"size 0x33A0; 12 DmgPartsBreakControl at +0x2C10 (0x1C each), 20 FootEffectControl at +0x2D60 (Ak10)"
+0x0077d990,function,uAk10,setup,lp1_names,high,"slot 52: part / effect tables; s223: +0x2BE2 = 1, +0x1008 = 1 (Ak10)"
+0x00780550,function,uAk10,actFixedShells,lp1_names,medium,"acts (0x15/0x16, 1): idle; shells 0x00CA4248 / 0x00CA42C8 + effects 0x4F/0x49 at fixed s223 points (Ak10)"
+0x007813c0,function,uAk10,footEffects,lp1_names,medium,after each act: FootEffectControl update by motion (0x00778F90 / 0x00779060 / 0x00774170) (Ak10)
+0x00781760,function,uAk10,actMode1,lp1_names,high,"slot 60: mode 1 acts 0..0x1E (attacks, beams); acts 0 0x30 stomp, 1 0x31, 4 0x36->0x37, 0x13/0x14 path beam, 0x15/0x16 fixed-point shells, 0x17 beam, 0x18 lunge 0x31 from frame 39 (Ak10)"
+0x007819e0,function,uAk10,actMode3,lp1_names,high,"slot 62: mode 3 part-break reactions 0x80/0x81/0x82 -> motions 0x62/0x63/0x60, 2 (Ak10)"
+0x00781ac0,function,uAk10,actMode4,lp1_names,high,slot 63: mode 4 death (0 -> 0x00781220) (Ak10)
+0x007824d0,function,uAk10,actTurn,lp1_names,high,"mode 2 turn: motion, at its end yaw += angle (0x1000 = 360) and joint 0 re-posed, idle (Ak10)"
+0x00782b60,function,uAk10,actBack,lp1_names,high,mode 2 0x10/0x11: motion 3 (Ak10)
+0x00782c20,function,uAk10,actWalk,lp1_names,high,mode 2 0xE/0xF: motion 1 (root motion) (Ak10)
+0x00783b40,function,uAk10,actMode2,lp1_names,high,"slot 61: mode 2 moves: 0/1/2 walk + turn to +0x1CB0, 4/5/A/B turn motions 0x12/0x11/0xC/0xB + yaw 0x400/0xC00, E/F walk motion 1, 10/11 back motion 3, 0x18 motion 0xB (Ak10)"
+0x0079e9d0,function,uAk40,vfunc_52,lp1_names,medium,s111: sets mission[5] 0x2000000
+0x0079eb00,function,uAk40,actCeiling,lp1_names,medium,"slot 61 act (2,0x40): crawl on the ceiling, drop on the nearest player when +0xFF8 bit 0 (= LP2 0x00A718E0) (Hive 2026-11-03)"
+0x007bc880,function,uVitalSuit,setupFromUserData,lp1_names,high,"vfunc_05 of every LP1 VS: same burial as LP2 uVitalSuit 0x00B3D3E0 (mItemDigCnt = userData[3], mound 6/0x81, variant 1 in area code 0x905) (Cache)"
+0x00824330,function,uHm,actWireHang,lp1_names,medium,sets +0xD90 bit 29 (on the anchor wire) (Script3 2026-11-03)
+0x00834040,function,uHm,actWireHang2,lp1_names,medium,sets +0xD90 bit 29 (on the anchor wire) (Script3 2026-11-03)
+0x00834630,function,uHm,actWireEnd,lp1_names,medium,clears +0xD90 bit 29 (Script3 2026-11-03)
+0x00842d80,function,uWeapon,setupFromUserData,lp1_names,high,vfunc_05 (uWeapon/uWp00/uWp01...): mItemDigCnt (+0xEBA) = userData[3] (+0xBB0); non-zero spawns the dig mound uOm81XX (6/0x81) with life = digs; same as LP2 0x00C83A00 (Cache)
+0x00862d80,function,uOm,vfunc_53_destroy,lp1_names,medium,userData[9] -> mission flag word 2
+0x00877da0,function,uOm7100,captureUpdate,lp1_names,medium,"data post capture: mission 0 sets 13/27 ([5] 0x10), global[1] 0x80000000; requests radio (Script)"
+0x0087b920,function,uOm8318,init,lp1_names,medium,slot 52 (Hatch)
+0x0087baa0,function,uOm8318,update,lp1_names,high,"slot 53: userData[0] 0 = rises 5 m on mission [6] bit ud[1] (sinks when clear); 1 = when the player's controlled unit is a VS (+0xB85 == 2) flow advance (1,1) 0x0065EB50 at once, 1.5 s later rise 5 m at 30/frame, then mission [5] 0x800000; 2 = sinks 10 m on data-box bit ud[1] (Hatch)"
+0x0087cf70,function,uOm8317,update,lp1_names,high,slot 53: LP1 door modes userData[0] 0..5 on mission [5]/[6]/data-box bits; LP2's uOm8317::vfunc_53 0x00D0CE60 is the same logic on LP2's own flag words (Hatch)
+0x00880040,function,uOm863f,update,lp1_names,medium,slot 53: shatters into havok pieces on mission [6] 0x20000000 (Hatch)
+0x00881030,function,uOm8300,loadResources,lp1_names,high,"om8300 model, collision (rObjAdj + rHit), motion, OM_8300 sound, MT_NEST (Hatch)"
+0x00881170,function,uOm8300,init,lp1_names,high,"slot 52: userData[1] (vfunc +0x14C(1)) 1 = working door (motion 0 at its last frame = closed, push +0xF40 / hit +0x10FC collision on), 2 = broken (motion 0 frame 0 = open, collision off, +0x17D0 = 1) (Hatch)"
+0x008839a0,function,uOm8300,updateDoor,lp1_names,high,"slot 59: s111 opens on mission [5] 0x2000000 (uAk40's set-up 0x0079E9D0) and never closes; elsewhere opens within 6 m in front (s412: 2D distance), closes when you are behind; open = motion 0 back from the end + collision off (Hatch)"
+0x00883ca0,function,uOm8300,updateBroken,lp1_names,medium,slot 62: sparks effect 0xC3 at a joint for the broken door; effect 0x5000100 / 0x50001AB / s113 0x50001B6 for the others (Hatch)
+0x008a4490,function,uOm8604,checkBreak,lp1_names,medium,slot 59: userData[1] 19 breaks when the player is inside an x/z box (s223 big breakable structures) (Hatch)
+0x008a4dc0,function,uOm8637,checkCollapse,lp1_names,medium,slot 59: in mission 0 breaks (vfunc +0xE4) when mission [5] 0x80; s223 havok collapse props (Hatch)
+0x009042c0,function,uPlanetEffectWeather,tick,lp1_names,high,Flake helper: zone weather gate + camera ray
+0x00905050,function,uPlanetEffectWeather,setupTiles,lp1_names,high,Flake helper: 11 camera-following weather tiles
+0x00915ba0,function,uShellEffectA3,ctor,lp1_names,high,"LP1 attack volume (from, to, owner, owner, attack data 0x40 B, kind, p7, p8, radius); = LP2 class 0x05A30000 ctor 0x00E2BB50 (Ak10)"
+0x0094f750,function,uIdCockpit,updateActionPrompt,lp1_names,high,"'053_b-button-action': global 0 bits 5/6/7/8 -> patterns 0xBF Fire Anchor / 0xC0 Close Gate / 0xC1 Activate Wire / 0x7C Release; player action bits -> 0x76..0x7E, 0xC2 (Script3 2026-11-03)"
+0x0095bff0,function,uIdMessage00,loadRadioBanks,lp1_names,high,loads SoundN\se\RV\RV_0000 .. RV_1001 into SE slots 0..12 of 0x00CDAE94 (0x009AE570) (Chime 2026-11-02)
+0x0095c140,function,uIdMessage00,vfunc_13_load,lp1_names,high,radio window load: RV bank resources at +0x58..+0x88 (Chime)
+0x0095c310,function,uIdMessage00,voiceEndClick,lp1_names,high,request 4 of the mission's RV bank when the line has ended (Chime)
+0x0095c4e0,function,uIdMessage00,closeClick,lp1_names,high,window closes: request 1 (closeKind 0) or 3 (Chime)
+0x0095c910,function,uIdMessage00,playRadioVoice,lp1_names,high,"(msgNo, flag): mission +0x2E -> table {msg, request, closeKind} (m0 0x00CBCC78, m1 0x00CBCD08 ..., -1 end); plays the request (0x0068BEC0), +0x2C playing, +0x2D closeKind (Chime)"
+0x0095cc70,function,uIdMessage00,vfunc_15_update,lp1_names,high,"radio window update: voice start/end, speaker name plate: part 006_char_name (+0x98) = mess-design sprite speaker+6 (speaker +0x2D of the message state 0x00CD2FAC) (Chime; Callsign 2026-11-05)"
+0x009a0b20,function,cEventExecChangeStage,jumpInMission,lp1_names,high,
+0x009a0c00,function,cEventExecChangeStage,changeStage,lp1_names,high,
+0x009a0ca0,function,cEventExecChangeFilter,exec,lp1_names,high,
+0x009a0e00,function,cEventExecMessage,exec,lp1_names,high,
+0x009a0f50,function,cEventExecObjSet,exec,lp1_names,high,
+0x009a1910,function,cEventExecPuppetDemo,update,lp1_names,high,"puppet demo steps: 0 fade out (FUN_006a0410), stop flags, 1 hide HUD, 2 start demo scheduler, 4 wait end / skip, 5 fade in + system flag 0x8000000 clear; s223 special state 10 (Cine)"
+0x009a2220,function,cEventExecute,request,lp1_names,high,queues a cEventExec* by class name; 32 slots
+0x009a24a0,function,cEventExecute,update,lp1_names,high,vtable slot 5
+0x009a2db0,function,,lp1_setMissionClearFlag,lp1_names,high,mMissionEventFlag[7]
+0x009a3630,function,cInfoGame,saveContinue,lp1_names,medium,snapshot of flag words at a continue point
+0x009a3940,function,cInfoGame,loadContinue,lp1_names,medium,restore on continue
+0x009a42e0,function,cInfoGame,checkMissionClear,lp1_names,medium,sets [7] bit 0x1 once
+0x009acbe0,function,,localPlayerSlot,lp1_names,medium,the local player's slot (DAT_00CD29B4 +0x30 [16]) (Hatch)
+0x009ae570,function,,loadSeSlot,lp1_names,medium,"thiscall on 0x00CDAE94 (slot, name): SoundN\se\<name> (Chime)"
+0x009c4c70,function,cScr104,update,lp1_names,high,toggles two scenery groups on mission[5] bit 0 (also cScr107)
+0x009c52d0,function,cScr131,update,lp1_names,high,swaps havs131_2 collision after mission[7] bit 0
+0x009c5fd0,function,cScr223,load,lp1_names,high,"cScr slot 5: default load, timers +0x14C=150 +0x150=300 +0x154=90, starts uRealEventCtrl kind 0 no 8 (0x00CBB4C0) (Script)"
+0x009c6190,function,cScr223,update,lp1_names,high,prologue tutorial timers and flags
+0x009c6b20,function,cScr412,update,lp1_names,high,"boss arena effects, s412"
+0x009c7840,function,cScr603,update,lp1_names,high,"boss arena effects, s603"
+0x009c8c70,function,sPlanetMain,clearStageFlags,lp1_names,high,"enemy-set, area-hit, bullet-set words"
+0x009c8f60,function,cStageBase,initObjSet,lp1_names,high,"spawns start groups, marks mEnemySetFlag"
+0x009c9350,function,cStageBase,setFilter,lp1_names,high,
+0x009c9510,function,cScr,update,lp1_names,high,cScr vtable slot 6 (default)
+0x009caaf0,function,cStageBase,createScr,lp1_names,high,cScr%03X
+0x009cb620,function,cStageBase,changeScr,lp1_names,high,
+0x009cc020,function,cScr,load,lp1_names,high,cScr vtable slot 5 (default)
+0x009ccd80,function,cChapterBase,update,lp1_names,medium,mission result switch: next mission / continue / quit
+0x009cdbb0,function,cMissionBase,radioMessage,lp1_names,high,"thiscall (doneBit, requestBit, msgNo, delay): shows when mission[8] has requestBit and not doneBit (Forge: order checked in the decompile, first arg = done)"
+0x009cdd80,function,cMissionBase,globalHints,lp1_names,medium,"hint messages on global event flags 1..8 (FUN_009CDD20 chain), before the radio list (Forge)"
+0x009ce2e0,function,cMissionBase,requestRadio,lp1_names,high,"thiscall (bit, mission, reset): mission[8] |= 0x80000000 >> bit if mission == current (Forge)"
+0x009ce6c0,function,cMissionBase,play,lp1_names,high,"death -> 2, mission clear bit [7]&1 -> 3/7/8, timed radio per mission"
+0x009cf0a0,function,cMissionBase,requestJump,lp1_names,high,
+0x009cf800,function,cMissionBase,createStage,lp1_names,high,cStage%03X / cStage8xx
+0x009cf8f0,function,cMissionBase,start,lp1_names,high,vtable slot 5
+0x009cfe90,function,cMissionBase,update,lp1_names,high,vtable slot 6; result codes +0x10
+0x009d9ab0,function,cDemoStartUp,ctor,lp1_names,high,first menu clip index = rand()%3 (+0x14); vtable 0x00C25834
+0x009d9d10,function,cDemoStartUp,updateMenuMovie,lp1_names,high,"LP1 main menu background: titlemenu1-3 (table 0x00C25820), index (i+1)%3 per clip, mAudioEnable=false (0x00619810), next clip when the movie stops (status 7); notes/new-ui.md Title video per game (Reel)"
+0x009db390,function,cDemoTitle,updateDemoLoop,lp1_names,high,PRESS START screen: plays movie demoloop (with its 5.1 audio) once; a button or the clip end ends the title (DAT_00CDCB4C)
+0x009f1190,function,,yawAngleTo,lp1_names,medium,"(quat*, pos*, target*) -> horizontal angle, 4096 per turn (Script3 2026-11-03)"
+0x009fa950,function,,steamPoll,lp1_names,high,Steam client process alive check (FUN_009fa730: Software\Valve\Steam\ActiveProcess pid handle) + SteamGameServer_RunCallbacks; -1 = Steam gone (Lumen2)
+0x009fada0,function,,steamInit,lp1_names,high,"SteamAPI_Init (FUN_009faca0), Steam2 SteamStartup / SteamIsAppSubscribed(6510) (FUN_009fa480); LP1 Steam app id 6510 (Lumen2)"
+0x009fc800,function,,steamLoggedOn,lp1_names,high,Steam user logged on (SteamUser()->vfunc 0xC) (Lumen2)
+0x00c25820,label,,g_menuMovieNames,lp1_names,high,"movie titlemenu1, 2, 3 (cDemoStartUp)"
+0x00c6901c,label,,puppetDemoNames,lp1_names,high,table of demo paths event\dXXxXX\dXXxXX by puppet demo number (s223: 9 = d22x01) (Cine)
+0x00c706b8,label,,stageBgmTable,lp1_names,high,"{key, bgm} pairs, -1 end (Chime)"
+0x00c71df8,label,,npcScript_s223Leader,lp1_names,high,"cThinkNpcHm04 script: 13/2,13/3 -> 14/0; 13/4 & !14/0 -> 14/2; 13/15 + 4 s -> 14/1 (Script)"
+0x00c73080,label,,npcScript_s223StepDone,lp1_names,high,"uHm41: wait 14/1, move, set [6] NO 9+member (14/10..15) (Script)"
+0x00cbb4c0,label,,rtEvent_s223,lp1_names,high,"real-time event kind 0 no 8: s223 flow (13/12|13/27 -> quake -> 13/1; 13/13 -> demo 9, kill 10/20/30/50/90, teleport, 13/10; restart paths 13/24, 14/3) (Script)"
+0x00cbcc78,label,,radioVoiceTables,lp1_names,high,"13 tables of {message, request, closeKind} x n, -1 terminated: m0 CC78, m1 CD08, m2 CE50, m3 CF80, m4 CFD8, m5 D068, m6 D0E0, m7 D180, m8 D210/D270, m9 D2F8, m10 D358/D3C8 (Chime)"
+0x00cd3c50,label,,g_curStageWord,lp1_names,high,"bits 8..19 stage code (0x104), 20..23 mission, 24..29 campaign flow row; read via 0x00657D80"
+0x00d47ae4,label,,g_sPlanetMain,lp1_names,high,LP1 singleton pointer; flag words +0x103B0..+0x104DC (createProperty 0x006821D0)
