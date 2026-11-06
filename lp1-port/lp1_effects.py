@@ -218,6 +218,7 @@ class Templates:
 
 
 # ------------------------------------------------------------------ element conversion
+SOFT_PARTICLES = os.environ.get("LP1FX_SOFT", "1") != "0"   # test switch: LP1FX_SOFT=0 turns LP2's soft particles off
 TYPE9_SCALE = 2.0
 TYPE9_ALPHA = 1.0
 SHAPE_MAP = {0: 1, 5: 2, 6: 3, 1: 5, 3: 4, 4: 6, 2: 7, 7: 7}     # LP1 shape -> LP2 shapeKind
@@ -396,7 +397,7 @@ class Converter:
         L.setf(d, 0x004, "I", f04)
         L.setf(d, 0x00C, "i", el.f(0x74, "h"))
         L.setf(d, 0x018, "ff", *pair(b, o + 0xB8))                 # brightness
-        L.setf(d, 0x038, "I", b[o + 0xAF])                          # soft-particle byte (guess: LP2 0x38)
+        L.setf(d, 0x038, "I", SOFT_PARTICLES and b[o + 0xAF])      # soft-particle byte (LP2 0x38 / 0x39 "Volume Blend")
         mask = b[o + 0xA8]
         L.setf(d, 0x040, "H", (0x10 if mask & 0x10 else 0) | (0xF if mask & 0xF else 0))
         cb, ca = list(el.f(0xA4, "4B")), list(el.f(0xA0, "4B"))
@@ -573,6 +574,58 @@ def clusters(points, radius, maxn=31):
     return [(tuple(sum(q[k] for q in c[1]) / len(c[1]) for k in range(3)), max(math.dist(c[0], q) for q in c[1])) for c in cs]
 
 
+# Draw order. LP2 sorts effect sprites by one key per element (uEffect type-0 updater 0x005F7840 -> 0x005F7090, record
+# dword 2 bits 12-26; door "fx probe" logs them): unless draw flags04 bit 0 (per particle) or bit 1 (fixed key) is set,
+# the key is the view depth of the element's emitter in cm, clamped to 0 .. 32765 (0 behind the camera). flags04 bit 31
+# adds draw +0x14 cm to it (positive = farther = drawn first; LP2's own effects use -200 .. -5000 to come forward).
+# LP1's weather tiles follow the camera's yaw, so their haze and flakes had equal keys (all tiles behind the camera: 0)
+# and drew in a different order from frame to frame. Distinct keys alone did not end the flashes (s104, Flake
+# 2026-11-04: 263-304 flashes per 1,200 frames); drawing every haze sprite before every flake did (0). So a core set's
+# elements are drawn in tiers by sprite size, biggest first (s104: haze 2.55, flakes 0.24, flakes 0.14), then in
+# instance order. CORE_TIER exceeds a weather set's depth spread (tiles reach ~1,200 cm around the eye) so the tiers
+# never mix; the base keeps tiles behind the camera above the 0 clamp. The biggest tier (the haze) goes to CORE_TOP,
+# before every other sprite of the frame: with another set's sprites sorted before it (s10405, 130 m away and not even
+# in view) the haze vanished and came back for single frames (upper-right haze level 140 -> 75, 18-26 flashes per
+# 200 frames; with the haze first: 140, 0). Measured with a fixed free camera, door fx stats / fx probe.
+# The same holds between sets: s10411's blowing-snow clouds (size 1.2 / 2.95) sorted among the core flakes flickered
+# at the cliff edge (16-29 one-frame flashes per 300 frames in the top-left regions at the s104 start, 2026-11-05);
+# with the clouds +20000 (drawn before all small sprites): 0-1. So in scenery sets, sprites of size >= BIG_SIZE get
+# SCENERY_BIG on top of their index step; they still sort by depth among themselves and behind the core haze.
+SORT_STEP = 16.0
+SORT_BASE_CORE = 2000.0
+CORE_TIER = 4000.0
+CORE_TOP = 28000.0
+BIG_SIZE = 1.0
+SCENERY_BIG = 20000.0
+
+
+def draw_order(els, core=False):
+    n = len(els)
+    def size(el):
+        return round(struct.unpack_from("<f", el.blocks[1], 0x20)[0], 3) if el.blocks[1] and len(el.blocks[1]) >= 0x24 else 0.0
+    sizes = sorted({size(el) for el in els}, reverse=True) if core else [0.0]
+    tiers = len(sizes)
+    for i, el in enumerate(els):
+        if not el.blocks[1] or len(el.blocks[1]) < 0x18:
+            continue
+        d = bytearray(el.blocks[1])
+        f04 = struct.unpack_from("<I", d, 0x04)[0]
+        if f04 & 3:
+            continue
+        off = SORT_STEP * (n - 1 - i)
+        if core:
+            k = sizes.index(size(el))
+            off += CORE_TOP if k == 0 and tiers > 1 else SORT_BASE_CORE + CORE_TIER * (tiers - 1 - k)
+        elif size(el) >= BIG_SIZE:
+            off += SCENERY_BIG
+        if off == 0:
+            continue
+        L.setf(d, 0x004, "I", f04 | 0x80000000)
+        L.setf(d, 0x014, "f", off)
+        el.blocks[1] = bytes(d)
+    return els
+
+
 MAX_POOL = 4500   # an LP2 effect whose element asks for a bigger particle pool dies at once (tested: 3000 lives,
                   # core00's 6000 does not); LP1's GPU snow (type 9) needs more, so such elements are split
 
@@ -745,7 +798,7 @@ def convert_stage(stage, out, only=None, log=print):
             kind = "scenery"
         rel = PREFIX + stage + B + short
         if els:
-            cv.write(rel + ".efl", L.build(els))
+            cv.write(rel + ".efl", L.build(draw_order(els, kind == "core")))
             body.append("set %s %s %.0f %d %d" % (rel, kind, cull, pre, int(r.get("mPara3") or 0) & 1))
             body += extra
         cv.report["sets"].append(dict(set=name, kind=kind, instances=len(s.instances), elements=len(els),
@@ -793,7 +846,7 @@ def convert_unit_sets(out, log=print):
             if el2:
                 blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF); el2.blocks[0] = bytes(blk)
                 els.append(el2)
-        cv.write(PREFIX + "unit" + B + name + ".efl", L.build(els))
+        cv.write(PREFIX + "unit" + B + name + ".efl", L.build(draw_order(els)))
         log("unit %-14s %s materialNo %s: %d elements" % (name, esl, mat, len(els)))
     cv.write(PREFIX + "unit" + B + "fx.txt", (chr(10).join("res %s %s" % r for r in cv.resources) + chr(10)).encode())
 

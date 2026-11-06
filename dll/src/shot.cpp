@@ -211,8 +211,10 @@ void ShotAfterOverlay(IDXGISwapChain* sc) {
     }
 }
 
+void Lp1FxPresentStats(IDXGISwapChain* sc);  // Flake 2026-11-04: src\lp1\lp1_fx.cpp, door "fx stats"
 void ShotPresent(IDXGISwapChain* sc) {  // overlay.cpp's Present hook, before the overlay draws
     DoorNotePresent();  // dev door: render fps
+    Lp1FxPresentStats(sc);  // Flake 2026-11-04: frame statistics (returns at once unless "fx stats" runs)
     if (g_burstLeft > 0) {  // Flake 2026-11-04: dev door "shot burst N" (one capture per Present, N in a row)
         __try { Capture(sc); } __except (EXCEPTION_EXECUTE_HANDLER) {}
         g_burstIdx++;

@@ -15,6 +15,7 @@
 #include "mission.h"
 #include "../dev/freecam.h"
 #include <algorithm>
+#include <intrin.h>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -57,6 +58,7 @@ struct Set {
     std::vector<double> offSince;            // core: per tile, when it last wanted to be off (0 = on)
     std::vector<bool> tileOn;
     bool muted = false;                      // door "fx solo <name>": the other sets are removed (diagnosis)
+    std::vector<float> push;                 // door "fx test push <cm> <elements>": emitter pushed away from the camera (draw order test)
     std::vector<int> elSolo;                 // door "fx solo <name>:i,j-k": only these core elements emit (diagnosis)
 };
 struct Zone { int prio; float y0, y1; unsigned mask; bool on; float wind, wd[3]; float x[4], z[4]; };
@@ -92,6 +94,8 @@ int g_enabled = -1;      // [LP1Test] Effects
 bool g_active = false;   // a stage with converted effects is loaded and on
 unsigned g_frame = 0;
 float g_wind[3];         // LP1 zone wind at the camera
+bool g_noWind, g_holdEmitters;
+volatile unsigned g_coreTileBits, g_missionFrames;   // fx stats columns: tiles on, mission frames so far   // door "fx test wind 0" / "fx test hold 1" (flicker diagnosis)
 
 void Ini() {
     if (g_enabled < 0) g_enabled = GetPrivateProfileIntW(L"LP1Test", L"Effects", 1, (g_gameDir + L"\\LPC.ini").c_str());
@@ -303,7 +307,7 @@ void FrameSet(Set& s, const float cam[3], const float yaw[2], double now) {
         // +0x64 = body; record i = 4 u32 (offset << 8 | kind), [0] = common block, position +0x30). Writing the element
         // instances (+0x30) instead made the drawn layer alternate between two positions frame to frame (LP2 rebuilds
         // the instance emitter from the common block), i.e. the weather flicker.
-        __try {
+        if (!g_holdEmitters) __try {
             u8* body = *(u8**)((u8*)s.res + 0x64);
             for (size_t i = 0; body && 3 * i + 2 < s.local.size(); i++) {
                 int k = i < s.coreEl.size() ? s.coreEl[i] : 0;
@@ -314,9 +318,17 @@ void FrameSet(Set& s, const float cam[3], const float yaw[2], double now) {
                     q[0] = cam[0] + lx * yaw[1] + lz * yaw[0];
                     q[1] = cam[1] + ly;
                     q[2] = cam[2] - lx * yaw[0] + lz * yaw[1];
+                    if (i < s.push.size() && s.push[i] != 0.f) {
+                        float dx = q[0] - cam[0], dy = q[1] - cam[1], dz = q[2] - cam[2], d = sqrtf(dx * dx + dy * dy + dz * dz);
+                        if (d > 1.f) { q[0] += dx / d * s.push[i]; q[1] += dy / d * s.push[i]; q[2] += dz / d * s.push[i]; }
+                        if (s.unit && *(uint16_t*)(s.unit + 0x1C0) > i) {   // the element instance too (+0x1CC array, stride 0x230)
+                            float* ip = (float*)(*(u8**)(s.unit + 0x1CC) + i * 0x230 + 0x30); ip[0] = q[0]; ip[1] = q[1]; ip[2] = q[2];
+                        }
+                    }
                 } else { q[0] = cam[0]; q[1] = -1.0e7f; q[2] = cam[2]; }
             }
         } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        g_coreTileBits = on;
         if (s.bits != ~0u) { *(unsigned*)(s.unit + kOffGroup) = ~0u; s.bits = ~0u; }
     } else {
         if (!want) {                          // nothing in range: no unit
@@ -332,6 +344,7 @@ void FrameSet(Set& s, const float cam[3], const float yaw[2], double now) {
         if (want != s.bits) { *(unsigned*)(s.unit + kOffGroup) = want; s.bits = want; }
     }
     // LP1 unit wind = zone wind force x direction (cm per tick); LP2 adds mWindForceVec x coef
+    if (g_noWind) return;
     float* w = (float*)(s.unit + kOffWind);
     w[0] = g_wind[0]; w[1] = g_wind[1]; w[2] = g_wind[2];
 }
@@ -452,6 +465,7 @@ void OnLoad(const char* stage) {
 void OnFrame(const char*, double now, float) {
     if (!g_active) return;
     g_frame++;
+    g_missionFrames++;
     float cam[3], yaw[2];
     if (!Camera(cam, yaw)) return;
     const Zone* wz = ZoneFor(cam[0], cam[1], cam[2], 8);
@@ -465,6 +479,23 @@ void OnUnload(const char*) {
     for (Set& s : g_sets) { s.unit = nullptr; s.res = nullptr; }
     for (Res& r : g_res) r.res = nullptr;
     g_active = false;
+}
+
+
+// ---- sprite-buffer diagnosis: LP2 effect drawers ask FUN_00712560 (thiscall, size) for another 128 KB chunk of the
+// per-frame primitive buffer; when none is granted, the rest of that element's sprites are skipped for the frame.
+using PrimChunk_t = void(__fastcall*)(void* self, void* edx, uint32_t size);
+PrimChunk_t oPrimChunk;
+volatile LONG g_chunkCalls, g_chunkFails; volatile LONG64 g_chunkBytes;
+LONG g_chunkFailsTotal, g_chunkCallsLastSec, g_chunkFailsLastSec, g_chunkFrames;
+void __fastcall PrimChunkDetour(void* self, void* edx, uint32_t size) {
+    void* before = nullptr;
+    __try { before = *(void**)((u8*)self + 0x10); } __except (EXCEPTION_EXECUTE_HANDLER) {}   // +0x10 = chunk pointer, +8 = its size
+    oPrimChunk(self, edx, size);
+    InterlockedIncrement(&g_chunkCalls); InterlockedAdd64(&g_chunkBytes, size);
+    void* after = nullptr;
+    __try { after = *(void**)((u8*)self + 0x10); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (after == before) InterlockedIncrement(&g_chunkFails);
 }
 
 const Lp1StageHook kHook = {"fx", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
@@ -491,6 +522,67 @@ static void PatchImm(uintptr_t at, uint32_t expect, uint32_t value, const char* 
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
+// ---- fx probe (flicker tool, Flake 2026-11-04): which sort key each element of the first core set gets per frame.
+// LP2's type-0 updater FUN_005F7840 (ECX uEffect, EAX element instance, 1 stack arg) submits one 40-byte draw record per
+// sprite through FUN_004A68B0 (thiscall ctx, records, count; RET 8); record dword 2 is the sort key
+// ((layer << 15 | depth15) << 12 | id12, sorted by the command executor 0x00499660). Equal keys are drawn in no fixed
+// order. Door "fx probe N" writes <game>\fxprobe.csv: per frame and element, sprites / min / max depth key.
+void* oElemUpdate; volatile u8* g_probeInst; volatile int g_probeLeft;
+__declspec(naked) void ElemUpdateDetour() {
+    __asm {
+        cmp g_probeLeft, 0          // only while a probe runs
+        jle skip
+        mov fs:[0x14], eax          // TIB ArbitraryUserPointer: per thread (elements are updated on worker threads)
+        mov g_probeInst, eax
+    skip:
+        jmp oElemUpdate
+    }
+}
+using Submit_t = int(__fastcall*)(void* ctx, void* edx, uint32_t* recs, int n);
+Submit_t oSubmit;
+u8* g_probeUnit; FILE* g_probeFile; int g_probeFrame;
+u8* g_probeUnits[8]; int g_probeNU; void* g_pCtx[8]; int g_pCtxN[8];   // our units: render context of their first record, and how many contexts they used this frame
+int g_pCnt[64], g_pMin[64], g_pMax[64], g_pOrder[64], g_pSeq, g_pElCtx[64]; void* g_ctxSeen[32]; int g_ctxSeenN;
+int CtxIndex(void* c) { for (int i = 0; i < g_ctxSeenN; i++) if (g_ctxSeen[i] == c) return i; if (g_ctxSeenN < 32) { g_ctxSeen[g_ctxSeenN] = c; return g_ctxSeenN++; } return 31; }
+volatile LONG g_submitRejects, g_submitRejectedRecs, g_submitRecs; int g_submitCap, g_submitPeak;
+int __fastcall SubmitDetour(void* ctx, void* edx, uint32_t* recs, int n) {
+    if (g_probeLeft > 0 && g_probeUnit) {
+        __try {
+            for (int k = 0; k < g_probeNU; k++) {
+                u8* un = g_probeUnits[k]; u8* a2 = *(u8**)(un + 0x1CC); unsigned c2 = *(uint16_t*)(un + 0x1C0); u8* ip2 = (u8*)(uintptr_t)__readfsdword(0x14);
+                if (a2 && ip2 >= a2 && ip2 < a2 + c2 * 0x230) { if (g_pCtx[k] != ctx) { g_pCtx[k] = ctx; g_pCtxN[k]++; } break; }
+            }
+            u8* arr = *(u8**)(g_probeUnit + 0x1CC); unsigned cnt = *(uint16_t*)(g_probeUnit + 0x1C0);
+            u8* ip = (u8*)(uintptr_t)__readfsdword(0x14);
+            if (arr && ip >= arr && ip < arr + cnt * 0x230 && cnt <= 64) {
+                int e = (int)((ip - arr) / 0x230);
+                if (!g_pCnt[e]) { g_pOrder[e] = g_pSeq++; g_pElCtx[e] = CtxIndex(ctx); }
+                for (int i = 0; i < n; i++) {
+                    int k = (int)((recs[i * 10 + 2] >> 12) & 0x7FFF);
+                    if (!g_pCnt[e] || k < g_pMin[e]) g_pMin[e] = k;
+                    if (!g_pCnt[e] || k > g_pMax[e]) g_pMax[e] = k;
+                    g_pCnt[e]++;
+                }
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    int r = oSubmit(ctx, edx, recs, n);
+    if (r != 0) { InterlockedIncrement(&g_submitRejects); InterlockedExchangeAdd(&g_submitRejectedRecs, n); }
+    InterlockedExchangeAdd(&g_submitRecs, n);
+    __try { g_submitCap = *(int*)((u8*)ctx + 0x6C); int u = *(int*)((u8*)ctx + 0x70); if (u > g_submitPeak) g_submitPeak = u; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return r;
+}
+void ProbePresent() {   // one row per Present while the probe runs
+    if (g_probeLeft <= 0 || !g_probeFile) return;
+    fprintf(g_probeFile, "%d", g_probeFrame++);
+    for (int e = 0; e < 26; e++) fprintf(g_probeFile, ",%d,%d,%d,%d", g_pCnt[e], g_pCnt[e] ? g_pMin[e] : -1, g_pCnt[e] ? g_pMax[e] : -1, g_pCnt[e] ? g_pOrder[e] : -1);
+    for (int k = 0; k < 8; k++) fprintf(g_probeFile, ",%p,%d", k < g_probeNU ? g_pCtx[k] : nullptr, k < g_probeNU ? g_pCtxN[k] : 0);
+    for (int e = 0; e < 26; e++) fprintf(g_probeFile, ",%d", g_pCnt[e] ? g_pElCtx[e] : -1);
+    fprintf(g_probeFile, "\n");
+    memset(g_pCnt, 0, sizeof g_pCnt); g_pSeq = 0; memset(g_pCtx, 0, sizeof g_pCtx); memset(g_pCtxN, 0, sizeof g_pCtxN);
+    if (--g_probeLeft <= 0) { fclose(g_probeFile); g_probeFile = nullptr; }
+}
+
 void Lp1FxInstall() {
     static bool done;
     if (done) return;
@@ -501,8 +593,179 @@ void Lp1FxInstall() {
     int prim = GetPrivateProfileIntW(L"LP1Test", L"FxPrimMB", 8, ini.c_str());   // 4 MB overflowed with s104's weather: flakes dropped on alternate frames (flicker); 16 x 12 contexts fails to allocate
     if (heap > 8 && heap <= 64) PatchImm(0x0084CE8B, 0x00800000, (uint32_t)heap << 20, "EffectVFR heap");
     if (prim > 1 && prim <= 10) PatchImm(0x00856312, 0x00100000, (uint32_t)prim << 20, "primitive buffer per context");
+    // Draw records per render context (0x4000 at 0x0085631D, next to the primitive size; cPrim context +0x6C). Every
+    // effect sprite is one 40-byte record (FUN_004A68B0 refuses records past the limit). s104's weather alone submits
+    // ~25,000 sprites a frame: a third were refused, a different subset each frame = the weather flicker (Flake
+    // 2026-11-04, door "fx status" draw_records_rejected). [LP1Test] FxRecordsK (default 64 = 65,536; 16 = LP2's).
+    int recs = GetPrivateProfileIntW(L"LP1Test", L"FxRecordsK", 64, ini.c_str());
+    if (recs > 16 && recs <= 128) PatchImm(0x0085631D, 0x00004000, (uint32_t)recs << 10, "draw records per context");
     Lp1MissionAddHook(&kHook);
+    HookCode((void*)0x00712560, (void*)PrimChunkDetour, (void**)&oPrimChunk, "lp1 fx: prim chunk counter");
+    HookCode((void*)0x005F7840, (void*)ElemUpdateDetour, (void**)&oElemUpdate, "lp1 fx probe: type-0 element update (EAX = instance)");
+    HookCode((void*)0x004A68B0, (void*)SubmitDetour, (void**)&oSubmit, "lp1 fx probe: draw record submit (sort keys)");
     Log("lp1 fx: %s ([LP1Test] Effects=%d; door 'fx')", g_enabled ? "on" : "off", g_enabled);
+}
+
+
+// ---- frame statistics for flicker hunting (door "fx stats N [stride]"): every stride-th Present, the back buffer's
+// mean luminance and an 8 x 8 grid of region means go to <game>\fxstats.csv (time in ms). Called from shot.cpp.
+#include <d3d11.h>
+namespace {
+volatile LONG g_statLeft;
+int g_statStride = 1, g_statCount;
+FILE* g_statFile;
+LARGE_INTEGER g_statT0;
+ID3D11Texture2D* g_statStaging;
+UINT g_statW, g_statH; DXGI_FORMAT g_statFmt;
+}
+static volatile int g_presentSleepMs;   // fx test sleep N: frame-rate cap for the flicker tests
+// fx stats: the first core set's element instances (unit +0x1C0 u16 count, +0x1CC array, stride 0x230; emitter +0x30)
+// and the common-block positions lp1_fx wrote, so a one-frame jump can be matched to an emitter
+static u8* g_statUnit; static void* g_statRes;
+static int LineCount(int line) {   // units on an sPlanetUnit move line (g_sPlanetUnit 0x018D0CD0 +0x20 + line*0x18, first +0xC, next +0xC)
+    int n = 0;
+    __try {
+        u8* su = *(u8**)0x018D0CD0;
+        for (u8* u = su ? *(u8**)(su + 0x20 + line * 0x18 + 0xC) : nullptr; u && n < 100000; u = *(u8**)(u + 0xC)) n++;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return n;
+}
+static void StatInst(FILE* f) {
+    float v[26 * 6] = {};
+    __try {
+        if (g_statUnit) {
+            unsigned n = *(uint16_t*)(g_statUnit + 0x1C0); u8* arr = *(u8**)(g_statUnit + 0x1CC);
+            for (unsigned i = 0; arr && i < n && i < 26; i++) { const float* q = (const float*)(arr + i * 0x230 + 0x30); v[i * 6] = q[0]; v[i * 6 + 1] = q[1]; v[i * 6 + 2] = q[2]; }
+        }
+        if (g_statRes) {
+            u8* body = *(u8**)((u8*)g_statRes + 0x64); unsigned cnt = *(unsigned*)((u8*)g_statRes + 0x6C);
+            for (unsigned i = 0; body && i < cnt && i < 26; i++) { const float* q = (const float*)(body + (*(uint32_t*)(body + i * 16) >> 8) + 0x30); v[i * 6 + 3] = q[0]; v[i * 6 + 4] = q[1]; v[i * 6 + 5] = q[2]; }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    for (int i = 0; i < 26 * 6; i++) fprintf(f, ",%.1f", v[i]);
+}
+void Lp1FxPresentStats(IDXGISwapChain* sc) {
+    if (g_presentSleepMs > 0) Sleep(g_presentSleepMs);
+    ProbePresent();
+    if (g_statLeft <= 0) return;
+    if ((g_statCount++ % g_statStride) != 0) return;
+    ID3D11Device* dev = nullptr; ID3D11DeviceContext* ctx = nullptr; ID3D11Texture2D* back = nullptr;
+    if (FAILED(sc->GetDevice(__uuidof(ID3D11Device), (void**)&dev)) || !dev) return;
+    dev->GetImmediateContext(&ctx);
+    if (SUCCEEDED(sc->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&back)) && back) {
+        D3D11_TEXTURE2D_DESC d; back->GetDesc(&d);
+        if (!g_statStaging || d.Width != g_statW || d.Height != g_statH || d.Format != g_statFmt) {
+            if (g_statStaging) g_statStaging->Release(), g_statStaging = nullptr;
+            D3D11_TEXTURE2D_DESC s = d; s.SampleDesc = {1, 0}; s.Usage = D3D11_USAGE_STAGING; s.BindFlags = 0;
+            s.CPUAccessFlags = D3D11_CPU_ACCESS_READ; s.MiscFlags = 0; s.MipLevels = 1; s.ArraySize = 1;
+            if (d.SampleDesc.Count == 1) dev->CreateTexture2D(&s, nullptr, &g_statStaging);
+            g_statW = d.Width; g_statH = d.Height; g_statFmt = d.Format;
+        }
+        D3D11_MAPPED_SUBRESOURCE m;
+        if (g_statStaging) {
+            ctx->CopyResource(g_statStaging, back);
+            if (SUCCEEDED(ctx->Map(g_statStaging, 0, D3D11_MAP_READ, 0, &m))) {
+                double cell[64] = {}; int n[64] = {}; double all = 0; int na = 0;
+                bool rgba = d.Format == DXGI_FORMAT_R8G8B8A8_UNORM || d.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+                bool r10 = d.Format == DXGI_FORMAT_R10G10B10A2_UNORM;
+                for (UINT y = 0; y < d.Height; y += 4) {
+                    const uint8_t* row = (const uint8_t*)m.pData + (size_t)y * m.RowPitch;
+                    for (UINT x = 0; x < d.Width; x += 4) {
+                        double l;
+                        if (r10) { uint32_t p = ((const uint32_t*)row)[x]; l = (((p & 0x3FF) + ((p >> 10) & 0x3FF) + ((p >> 20) & 0x3FF)) / 3.0) / 4.0; }
+                        else l = (row[x * 4] + row[x * 4 + 1] + row[x * 4 + 2]) / 3.0;
+                        int c = (int)(y * 8 / d.Height) * 8 + (int)(x * 8 / d.Width);
+                        cell[c] += l; n[c]++; all += l; na++;
+                    }
+                }
+                (void)rgba;
+                ctx->Unmap(g_statStaging, 0);
+                if (g_statFile) {
+                    LARGE_INTEGER t, f; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f);
+                    float cp[3] = {0, 0, 0}, cy[2] = {0, 0};
+                    Camera(cp, cy);
+                    fprintf(g_statFile, "%.2f,%.2f,%u,%u,%.1f,%.1f,%.1f,%.4f", (t.QuadPart - g_statT0.QuadPart) * 1000.0 / f.QuadPart, na ? all / na : 0.0, g_coreTileBits, g_missionFrames, cp[0], cp[1], cp[2], atan2f(cy[0], cy[1]));
+                    for (int i = 0; i < 64; i++) fprintf(g_statFile, ",%.2f", n[i] ? cell[i] / n[i] : 0.0);
+                    StatInst(g_statFile);
+                    { static LONG lc; static LONG64 lb; LONG c = g_chunkCalls; LONG64 b = g_chunkBytes; fprintf(g_statFile, ",%ld,%lld", c - lc, b - lb); lc = c; lb = b; }
+                    fprintf(g_statFile, ",%d,%d,%d", LineCount(53), LineCount(44), LineCount(39));
+                    fprintf(g_statFile, "\n");
+                }
+            }
+        }
+        back->Release();
+    }
+    if (ctx) ctx->Release();
+    dev->Release();
+    if (InterlockedDecrement(&g_statLeft) == 0 && g_statFile) { fclose(g_statFile); g_statFile = nullptr; Log("lp1 fx: frame stats done"); }
+}
+bool Lp1FxStatsStart(int n, int stride) {
+    if (g_statLeft > 0 || n < 1) return false;
+    std::wstring file = g_gameDir + L"\\fxstats.csv";
+    g_statFile = _wfopen(file.c_str(), L"w");
+    if (!g_statFile) return false;
+    fprintf(g_statFile, "ms,mean,tiles,mframe,camx,camy,camz,yaw");
+    for (int i = 0; i < 64; i++) fprintf(g_statFile, ",r%dc%d", i / 8, i % 8);
+    for (int i = 0; i < 26; i++) fprintf(g_statFile, ",i%dx,i%dy,i%dz,c%dx,c%dy,c%dz", i, i, i, i, i, i);
+    fprintf(g_statFile, ",chunks,chunkbytes,line53,line44,line39");
+    g_statUnit = nullptr; g_statRes = nullptr;
+    for (Set& s : g_sets) if (s.core && s.unit && !s.muted) { g_statUnit = s.unit; g_statRes = s.res; break; }
+    fprintf(g_statFile, "\n");
+    QueryPerformanceCounter(&g_statT0);
+    g_statStride = stride < 1 ? 1 : stride; g_statCount = 0;
+    InterlockedExchange(&g_statLeft, n > 5000 ? 5000 : n);
+    return true;
+}
+bool Lp1FxStatsBusy() { return g_statLeft > 0; }
+
+// fx test fadein|near|size0: live poke of a core set's loaded blocks (record [1] draw, [2] envelope); test only
+int PokeCore(void* res, int mode, int v) {
+    int n = 0;
+    __try {
+        u8* body = *(u8**)((u8*)res + 0x64);
+        unsigned cnt = *(unsigned*)((u8*)res + 0x6C);
+        for (unsigned i = 0; body && i < cnt && i < 4096; i++) {
+            uint32_t* rec = (uint32_t*)(body + i * 16);
+            if (mode == 0 && (rec[2] & 0xFF) && (rec[2] >> 8)) { *(uint16_t*)(body + (rec[2] >> 8)) = (uint16_t)v; n++; }
+            if (mode == 1 && (rec[1] >> 8)) { uint32_t* f = (uint32_t*)(body + (rec[1] >> 8) + 4); *f = v ? (*f | 4) : (*f & ~4u); n++; }
+            if (mode == 2 && (rec[1] >> 8)) { float* f = (float*)(body + (rec[1] >> 8) + 0x20); f[0] *= v / 100.f; f[1] *= v / 100.f; n++; }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return n;
+}
+
+// fx test poke <block 0-3> <offset> <u8|u16|u32|f32> <value> [elements "0,3,6"]: write one field of the loaded core sets
+// blocks (0 common, 1 draw, 2 envelope, 3 motion); pool/emitter fields take effect on the next spawn (fx solo none + fx solo core00)
+int PokeField(void* res, int blk, unsigned off, int type, double v, const std::vector<int>& els) {
+    int n = 0;
+    __try {
+        u8* body = *(u8**)((u8*)res + 0x64);
+        unsigned cnt = *(unsigned*)((u8*)res + 0x6C);
+        for (unsigned i = 0; body && i < cnt && i < 4096; i++) {
+            if (!els.empty() && std::find(els.begin(), els.end(), (int)i) == els.end()) continue;
+            uint32_t r = ((uint32_t*)(body + i * 16))[blk & 3];
+            if (!(r >> 8)) continue;
+            u8* f = body + (r >> 8) + off;
+            if (type == 0) *f = (u8)v; else if (type == 1) *(uint16_t*)f = (uint16_t)v;
+            else if (type == 2) *(uint32_t*)f = (uint32_t)(int64_t)v; else *(float*)f = (float)v;
+            n++;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return n;
+}
+
+int SortBits(void* res, bool on) {   // fx sort on|off: set / clear draw flags04 bit 31 where the file has an offset
+    int n = 0;
+    __try {
+        u8* body = *(u8**)((u8*)res + 0x64); unsigned cnt = *(unsigned*)((u8*)res + 0x6C);
+        for (unsigned i = 0; body && i < cnt && i < 4096; i++) {
+            uint32_t r = ((uint32_t*)(body + i * 16))[1];
+            if (!(r >> 8) || *(float*)(body + (r >> 8) + 0x14) == 0.f) continue;
+            uint32_t* f = (uint32_t*)(body + (r >> 8) + 4);
+            *f = on ? (*f | 0x80000000u) : (*f & ~0x80000000u); n++;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return n;
 }
 
 namespace door {
@@ -517,10 +780,17 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
             char b[400];
             _snprintf_s(b, _TRUNCATE, "%s %s res %p unit %p alive %d bits %08X groups %zu tiles %zu", s.core ? "core" : "set",
                         s.efl.c_str(), s.res, s.unit, UnitAlive(s.unit) ? 1 : 0, s.bits, s.groups.size(), s.tiles.size());
+            if (s.unit && UnitAlive(s.unit)) { const float* w = (const float*)(s.unit + kOffWind);
+                size_t l = strlen(b); _snprintf_s(b + l, sizeof(b) - l, _TRUNCATE, " wind %.2f %.2f %.2f", w[0], w[1], w[2]); }
             a.push(Json(b));
         }
         j["sets"] = a;
+        { char b[96]; _snprintf_s(b, _TRUNCATE, "%.2f %.2f %.2f", g_wind[0], g_wind[1], g_wind[2]); j["zone_wind"] = Json(b); }
         j["snow_triangles"] = (double)g_snow.size();
+        j["prim_chunk_calls"] = (double)g_chunkCalls;
+        j["prim_chunk_failed"] = (double)g_chunkFails;
+        j["draw_records"] = (double)g_submitRecs; j["draw_records_rejected"] = (double)g_submitRejectedRecs; j["draw_record_rejects"] = (double)g_submitRejects;
+        j["draw_record_capacity"] = (double)g_submitCap; j["draw_record_peak_use"] = (double)g_submitPeak; g_submitPeak = 0;   // > 0: sprites were skipped for lack of primitive buffer
         j["foot_puffs"] = (double)g_steps[0];
         j["foot_puffs_deep"] = (double)g_steps[1];
         float pp[3] = {0, 0, 0};
@@ -542,6 +812,67 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         };
         return Submit(job);
     }
+    if (sub == "probe") {   // fx probe N: per-frame sort keys of the first core set's elements -> <game>\fxprobe.csv
+        int n = atoi(arg(1).c_str()); if (n <= 0) n = 120;
+        if (g_probeLeft > 0) { Json e = Json::Object(); e["ok"] = false; e["error"] = "busy"; return e; }
+        g_probeUnit = nullptr;
+        for (Set& s : g_sets) if (s.core && s.unit && !s.muted) { g_probeUnit = s.unit; break; }
+        g_probeNU = 0;
+        for (Set& s : g_sets) if (s.unit && !s.muted && UnitAlive(s.unit) && g_probeNU < 8) g_probeUnits[g_probeNU++] = s.unit;
+        std::wstring f = g_gameDir + L"\\fxprobe.csv";
+        if (!g_probeUnit || _wfopen_s(&g_probeFile, f.c_str(), L"w") || !g_probeFile) { Json e = Json::Object(); e["ok"] = false; e["error"] = "no core set or cannot write"; return e; }
+        fprintf(g_probeFile, "frame");
+        for (int e = 0; e < 26; e++) fprintf(g_probeFile, ",n%d,kmin%d,kmax%d,ord%d", e, e, e, e);
+        for (int k = 0; k < 8; k++) fprintf(g_probeFile, ",ctx%d,nctx%d", k, k);
+        for (int e = 0; e < 26; e++) fprintf(g_probeFile, ",ectx%d", e);
+        fprintf(g_probeFile, "\n");
+        memset(g_pCnt, 0, sizeof g_pCnt); g_pSeq = 0; g_probeFrame = 0; g_probeLeft = n;
+        for (int i = 0; i < 6000 && g_probeLeft > 0; i++) Sleep(10);
+        Json j = Json::Object(); j["ok"] = true; j["frames"] = (double)n; return j;
+    }
+    if (sub == "sort") {    // fx sort on|off: LP1 draw-order offsets (draw flags04 bit 31) on / off in the loaded sets (A/B)
+        bool on = Lower(arg(1)) != "off"; int n = 0;
+        for (Set& s : g_sets) if (s.res) n += SortBits(s.res, on);
+        Json j = Json::Object(); j["ok"] = true; j["sort"] = on; j["elements"] = (double)n; return j;
+    }
+    if (sub == "stats") {   // fx stats N [stride]: frame statistics to <game>\fxstats.csv (see Lp1FxPresentStats)
+        int n = atoi(arg(1).c_str()), stride = arg(2).empty() ? 1 : atoi(arg(2).c_str());
+        if (!Lp1FxStatsStart(n ? n : 240, stride)) { Json e = Json::Object(); e["ok"] = false; e["error"] = "busy or cannot write fxstats.csv"; return e; }
+        for (int i = 0; i < 6000 && Lp1FxStatsBusy(); i++) Sleep(10);
+        Json j = Json::Object(); j["ok"] = true; char gd[MAX_PATH] = {}; WideCharToMultiByte(CP_UTF8, 0, g_gameDir.c_str(), -1, gd, MAX_PATH, nullptr, nullptr); j["file"] = std::string(gd) + "\\fxstats.csv";
+        return j;
+    }
+    if (sub == "test") {    // fx test wind 0|1, fx test hold 0|1 (flicker diagnosis; not undoable, test only)
+        std::string what = Lower(arg(1)); int v = atoi(arg(2).c_str());
+        if (what == "wind") g_noWind = v == 0;
+        else if (what == "hold") g_holdEmitters = v != 0;
+        else if (what == "push") {   // fx test push <cm> <elements "0,3">
+            float cm = (float)atof(arg(2).c_str()); std::string l = arg(3);
+            for (Set& s : g_sets) if (s.core) {
+                s.push.resize(s.local.size() / 3, 0.f);
+                for (size_t p = 0; p < l.size();) { size_t e = (size_t)atoi(l.c_str() + p); if (e < s.push.size()) s.push[e] = cm; size_t q = l.find(',', p); if (q == std::string::npos) break; p = q + 1; }
+            }
+        }
+        else if (what == "poke") {
+            int blk = atoi(arg(2).c_str()); unsigned off = strtoul(arg(3).c_str(), nullptr, 0);
+            std::string ty = Lower(arg(4)); int type = ty == "u8" ? 0 : ty == "u16" ? 1 : ty == "u32" ? 2 : 3;
+            double val = ty == "u32" ? (double)strtoul(arg(5).c_str(), nullptr, 0) : atof(arg(5).c_str());
+            std::vector<int> els; std::string l = arg(6);
+            for (size_t p = 0; p < l.size();) { els.push_back(atoi(l.c_str() + p)); size_t q = l.find(',', p); if (q == std::string::npos) break; p = q + 1; }
+            int n = 0;
+            std::string only = Lower(arg(7));   // optional set name (default: the core sets)
+            for (Set& s : g_sets) if (s.res && (only.empty() ? s.core : Lower(s.efl).find(only) != std::string::npos)) n += PokeField(s.res, blk, off, type, val, els);
+            Json j = Json::Object(); j["ok"] = true; j["fields"] = (double)n; return j;
+        }
+        else if (what == "sleep") g_presentSleepMs = (std::max)(0, (std::min)(v, 100));
+        else if (what == "fadein" || what == "near" || what == "size0") {
+            int mode = what == "fadein" ? 0 : what == "near" ? 1 : 2, n = 0;
+            for (Set& s : g_sets) if (s.core && s.res) n += PokeCore(s.res, mode, v);
+            Json j = Json::Object(); j["ok"] = true; j["blocks"] = (double)n; return j;
+        }
+        Json j = Json::Object(); j["ok"] = true; j["wind"] = !g_noWind; j["hold"] = g_holdEmitters;
+        return j;
+    }
     if (sub == "solo") {    // fx solo <part of a set name> | all: keep only the matching sets (diagnosis)
         std::string want = Lower(arg(1)), els;
         size_t colon = want.find(':');
@@ -559,7 +890,14 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         job.apply = [want, list](Applied& ap, std::string* why) {
             int n = 0;
             for (Set& s : g_sets) {
-                s.muted = !(want.empty() || want == "all" || Lower(s.efl).find(want) != std::string::npos);
+                bool hit = false;   // "a|b": any of several set names
+                for (size_t p = 0; p <= want.size();) {
+                    size_t q = want.find('|', p); if (q == std::string::npos) q = want.size();
+                    std::string w = want.substr(p, q - p);
+                    if (!w.empty() && Lower(s.efl).find(w) != std::string::npos) hit = true;
+                    p = q + 1;
+                }
+                s.muted = !(want.empty() || want == "all" || hit);
                 s.elSolo = s.muted ? std::vector<int>() : list;
                 n += !s.muted;
             }
