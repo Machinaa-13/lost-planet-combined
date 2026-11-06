@@ -24,6 +24,7 @@
 #include "ui/ui.h"
 #include "ui/ui_ingame.h"  // Atrium 2026-11-02: TabGameKey  // LPC UI: our front-end menus draw in this frame and read input from these hooks
 #include "lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime (radio subtitles, clear panel, F11 section)
+#include "dev/bgcopy.h"  // Gate 2026-11-06: background copies read no input
 
 static std::atomic<bool> g_open;
 static int g_overlayKey = VK_F11;  // [Dev] OverlayKey (Chris, 2026-11-01: the whole dev menu on F11)
@@ -46,6 +47,7 @@ static CreateDevice_t oCreateDevice;
 
 static HRESULT STDMETHODCALLTYPE hkGetDeviceState(void* dev, DWORD size, LPVOID data) {
     HRESULT hr = oGetDeviceState(dev, size, data);
+    if (SUCCEEDED(hr) && data) BgCopyDeviceState(dev == g_mouseDev ? 1 : dev == g_keyboardDev ? 2 : 0, size, data);  // Gate 2026-11-06: zeroed in a background copy
     if (SUCCEEDED(hr) && data && !g_open) {  // LPC UI: our menus read first and keep the input from the game while up
         bool eat = dev == g_keyboardDev ? UiKeyboardState((BYTE*)data, size) : dev == g_mouseDev ? UiMouseState(data, size) : false;
         if (eat) memset(data, 0, size);
@@ -76,6 +78,7 @@ static HRESULT STDMETHODCALLTYPE hkGetDeviceState(void* dev, DWORD size, LPVOID 
 
 static HRESULT STDMETHODCALLTYPE hkGetDeviceData(void* dev, DWORD size, LPDIDEVICEOBJECTDATA od, LPDWORD inout, DWORD flags) {
     HRESULT hr = oGetDeviceData(dev, size, od, inout, flags);
+    if (SUCCEEDED(hr) && inout) BgCopyDeviceData(dev == g_mouseDev ? 1 : dev == g_keyboardDev ? 2 : 0, inout);  // Gate 2026-11-06: no events in a background copy
     if (SUCCEEDED(hr) && inout && !g_open && UiCapturing()) {  // LPC UI: buffered input goes to our menus
         if (od && (dev == g_mouseDev || dev == g_keyboardDev))
             for (DWORD i = 0; i < *inout; i++) {
@@ -393,6 +396,7 @@ static void Frame(IDXGISwapChain* sc) {
     static HWND clipWnd;  // mouseclip.cpp: keep the mouse inside the game window while it is in front
     if (!clipWnd) { DXGI_SWAP_CHAIN_DESC cd; if (SUCCEEDED(sc->GetDesc(&cd))) clipWnd = cd.OutputWindow; }
     MouseClipFrame(clipWnd);
+    BgCopyFrame();  // Gate 2026-11-06: background copies (XInput hooks, foreground tracking)
     bool ui = UiVisible();  // LPC UI: our menus draw with the overlay closed too
     bool mission = Lp1MissionOverlayWanted();  // Forge 2026-11-02: LP1 radio subtitle / mission complete panel
     if (!g_open && !ui && !mission) return;

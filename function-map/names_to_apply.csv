@@ -33987,3 +33987,8 @@ address,kind,namespace,name,confidence,evidence
 0x0084d080,function,sPlanetMain,frameBegin,medium,"resets net/stall flags, sets mDeltaTimeBorder +0x6C and mDeltaTimeLimite +0x70 each frame (Clock)"
 0x00496de0,function,sRender,present,high,"IDXGISwapChain::Present(sRender +0x418FEC PresentInterval, 0); hrPresent (Clock)"
 0x0045ca40,function,sMain,measureActualFps,medium,QPC; mActualFps +0x44 once per second (Clock)
+0x0045dcd0,function,sApp,createMainWindow,high,"CreateWindowExW (title/style from sApp +0x48), hwnd -> sApp +0x17C; ShowWindow, UpdateWindow; then the focus grab: SetForegroundWindow, or AttachThreadInput + SPI_SETFOREGROUNDLOCKTIMEOUT 0 + SetActiveWindow + SetForegroundWindow (Gate 2026-11-06, notes/engine/input.md)"
+0x00f84900,function,,activateMainWindow,medium,"if sApp window not iconic and a state (0x0045F770) changed: SetForegroundWindow + SetActiveWindow (sApp +0x17C), then 0x0045F710(state); caller 0x00F85A00 (Gate 2026-11-06)"
+0x00693040,function,sMouse,setCursorPos,medium,"thiscall (point* p, int idx), RET 8: scales p from render size (sPlanetRender +0x3B4..) to the window, ClientToScreen, SetCursorPos; stores p at sMouse +0x20 + idx*0x70; called by sPlanetPad::vfunc_06 (Gate 2026-11-06)"
+0x00693b40,function,sKeyboard,allowAccessibilityKeys,high,"SPI_GET/SETSTICKYKEYS, TOGGLEKEYS, FILTERKEYS: arg 0 = shortcut keys off (window active), 1 = restored; called from windowProc WM_ACTIVATEAPP (Gate 2026-11-06)"
+0x0056c4e0,function,sPad,detectPads,medium,XInputGetCapabilities per pad (Stride 2026-11-02: a faked XInputGetState alone is ignored)

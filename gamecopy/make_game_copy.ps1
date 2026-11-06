@@ -21,4 +21,7 @@ Set-IniValue $net 'Net' 'Backend' $Backend; Set-IniValue $net 'Net' 'MultiInstan
 $lpc = Join-Path $dst 'LPC.ini'
 Set-IniValue $lpc 'Display' 'Mode' 'Windowed'; Set-IniValue $lpc 'Display' 'Resolution' $Resolution
 Set-IniValue $lpc 'Dev' 'Door' '1'
-"game\$Name ready: backend $Backend, slot $Slot, windowed $Resolution, door on (pipe lpc-door-$Name)"
+# Gate 2026-11-06: a copy in the background reads no keyboard / mouse / pad and never grabs the focus or the cursor
+# (dev\bgcopy.cpp; notes\door.md "Background copies: input and focus"). Start copies with start_copy.ps1.
+Set-IniValue $lpc 'Dev' 'BackgroundInput' '0'; Set-IniValue $lpc 'Dev' 'NoActivate' '1'
+"game\$Name ready: backend $Backend, slot $Slot, windowed $Resolution, door on (pipe lpc-door-$Name), background input off, no focus grabs"

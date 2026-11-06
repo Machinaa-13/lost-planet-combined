@@ -1611,7 +1611,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0045da80,198,FUN_0045da80,,DEFAULT,0,1,2,0,,,msvc,address region between msvc functions 0x0045d630 and 0x0045db50,,
 0x0045db50,268,FUN_0045db50,,DEFAULT,0,1,8,0,,,msvc,all 1 callers are msvc,,
 0x0045dc60,110,FUN_0045dc60,,DEFAULT,0,1,4,0,,,msvc,all 1 callers are msvc,,
-0x0045dcd0,481,FUN_0045dcd0,,DEFAULT,0,1,15,0,,DISPLAY | FullScreen,msvc,all 1 callers are msvc,,
+0x0045dcd0,481,createMainWindow,sApp,USER_DEFINED,0,1,15,0,,DISPLAY | FullScreen,msvc,all 1 callers are msvc,,
 0x0045dec0,3399,windowProc,,USER_DEFINED,0,0,28,0,,Global\TermSrvReadyEvent | OVERLAPPED | POPUP | %4u/%2u/%2u  %2u:%2u:%2u:%3u,game,default (no library evidence),,
 0x0045edf0,50,FUN_0045edf0,,DEFAULT,0,123,0,0,,,game,default (no library evidence),,
 0x0045ee30,31,newInstance,sApp::Item::MyDTI,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT DTI sApp::Item new_instance,,
@@ -3373,7 +3373,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0056c390,22,FUN_0056c390,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x0056c3b0,214,FUN_0056c3b0,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
 0x0056c490,77,FUN_0056c490,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Input,all 1 callers are Input
-0x0056c4e0,110,FUN_0056c4e0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
+0x0056c4e0,110,detectPads,sPad,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),,
 0x0056c550,404,FUN_0056c550,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Input,all 1 callers are Input
 0x0056c6f0,407,vfunc_03,sPad,USER_DEFINED,0,1,1,1,Info:LPC MT DTI,mXInput | mDecideButton | mCancelButton | mPad | mActive,game,MT vtable sPad slot 3,Input,class sPad
 0x0056c890,1439,FUN_0056c890,,DEFAULT,0,1,10,0,,,game,default (no library evidence),Input,all 1 callers are Input
@@ -5131,7 +5131,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00692de0,440,sMouse,sMouse,USER_DEFINED,0,3,5,0,Info:LPC MT DTI,ERR01 : Failed to create DirectInput device. | MouseBaseSpeed,game,MT DTI sMouse ctor,Input,class sMouse
 0x00692fa0,35,dtor,sMouse,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sMouse slot 0,Input,class sMouse
 0x00692fd0,99,FUN_00692fd0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),Input,all 2 callers are Input
-0x00693040,205,FUN_00693040,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Input,all 1 callers are Input
+0x00693040,205,setCursorPos,sMouse,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),Input,all 1 callers are Input
 0x00693110,517,readDirectInput,sMouse,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),Input,all 1 callers are Input
 0x00693320,501,vfunc_06_update,sMouse,USER_DEFINED,0,1,5,1,Info:LPC MT DTI,,game,MT vtable sMouse slot 6,Input,class sMouse
 0x00693520,398,vfunc_03,sMouse,USER_DEFINED,0,1,1,1,Info:LPC MT DTI,Repeat | mRepeatStartTime | mRepeatTime | mActive,game,MT vtable sMouse slot 3,Input,class sMouse
@@ -5140,7 +5140,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00693700,376,sKeyboard,sKeyboard,USER_DEFINED,0,3,6,0,Info:LPC MT DTI,ERR01 : Failed to create DirectInput device.,game,MT DTI sKeyboard ctor,Input,class sKeyboard
 0x00693880,35,dtor,sKeyboard,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sKeyboard slot 0,Input,class sKeyboard
 0x006938b0,422,FUN_006938b0,,DEFAULT,0,2,4,0,,,game,default (no library evidence),Input,all 2 callers are Input
-0x00693b40,454,FUN_00693b40,,DEFAULT,0,3,1,0,,,game,default (no library evidence),,
+0x00693b40,454,allowAccessibilityKeys,sKeyboard,USER_DEFINED,0,3,1,0,,,game,default (no library evidence),,
 0x00693d10,396,readDirectInput,sKeyboard,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),Input,all 1 callers are Input
 0x00693ea0,344,vfunc_06_update,sKeyboard,USER_DEFINED,0,1,1,1,Info:LPC MT DTI,,game,MT vtable sKeyboard slot 6,Input,class sKeyboard
 0x00694000,546,vfunc_03,sKeyboard,USER_DEFINED,0,1,1,1,Info:LPC MT DTI,Repeat | mRepeatStartTime | mRepeatTime | WindowsKeys | Hook | mActive,game,MT vtable sKeyboard slot 3,Input,class sKeyboard
@@ -37228,7 +37228,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f84800,67,FUN_00f84800,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
 0x00f84850,63,FUN_00f84850,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00f84890,100,FUN_00f84890,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
-0x00f84900,174,FUN_00f84900,,DEFAULT,0,1,7,0,,FullScreen,game,default (no library evidence),,
+0x00f84900,174,activateMainWindow,,USER_DEFINED,0,1,7,0,,FullScreen,game,default (no library evidence),,
 0x00f849b0,108,FUN_00f849b0,,DEFAULT,0,1,4,0,,VSYNC,game,default (no library evidence),,
 0x00f84a20,146,FUN_00f84a20,,DEFAULT,0,1,6,0,,AntiAlias,game,default (no library evidence),,
 0x00f84ac0,42,FUN_00f84ac0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,

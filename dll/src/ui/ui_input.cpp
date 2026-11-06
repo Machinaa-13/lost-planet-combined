@@ -5,6 +5,7 @@
 // at the start of each UI frame (Present).
 #include "ui_internal.h"
 #include "ui_ingame.h"  // Atrium 2026-11-02: TabOwnsPadBack
+#include "../dev/bgcopy.h"  // Gate 2026-11-06: background copies read no pad
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
 #include <xinput.h>
@@ -42,6 +43,7 @@ static XInputGetState_t oXInputGetState;
 static DWORD WINAPI hkXInputGetState(DWORD idx, XINPUT_STATE* s) {
     DWORD r = oXInputGetState(idx, s);
     if (r != ERROR_SUCCESS || !s) return r;
+    BgCopyPadState(idx, &s->dwPacketNumber, &s->Gamepad, sizeof(s->Gamepad));  // Gate 2026-11-06: zeroed in a background copy (before our menus see it)
     if (idx == 0) {
         const XINPUT_GAMEPAD& g = s->Gamepad;
         unsigned n = 0;

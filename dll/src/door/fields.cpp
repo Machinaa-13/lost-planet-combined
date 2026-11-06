@@ -11,6 +11,7 @@
 #include "../ui/ui_ingame.h"  // Atrium 2026-11-02
 #include "../ui/ui_custom.h"  // Tailor 2026-11-02: loadout screen fields (custom.*)
 #include "../ui/ui_keys.h"    // Keys 2026-11-02: settings pages / keybinds fields (keys.*)
+#include "../dev/bgcopy.h"   // Gate 2026-11-06: background copies (input.*)
 #include <cmath>
 #include <cstddef>
 
@@ -112,6 +113,13 @@ CUSTOMF(storageBusy) CUSTOMF(names) CUSTOMF(dirty) CUSTOMF(entries) CUSTOMF(emot
 #define KEYSF(n) bool GetKy_##n(double* v) { return ui::KeysDoorGet(#n, v); } bool SetKy_##n(double v) { return ui::KeysDoorSet(#n, v); }
 KEYSF(page) KEYSF(idx) KEYSF(row) KEYSF(next) KEYSF(cfg) KEYSF(live) KEYSF(ed) KEYSF(save) KEYSF(reset) KEYSF(dump)
 #undef KEYSF
+// background copies (dev\bgcopy.cpp, Gate 2026-11-06)
+#define BGF(n) bool GetBg_##n(double* v) { return BgCopyDoorGet(#n, v); }
+BGF(gated) BGF(front) BGF(backgroundInput) BGF(noActivate) BGF(droppedMouse) BGF(droppedKeys) BGF(droppedPad)
+BGF(droppedRumble) BGF(blockedCursor) BGF(blockedFocus) BGF(handBacks) BGF(activations) BGF(clickActivations) BGF(xinputHooked)
+BGF(sinks) BGF(armed) BGF(selfTest) BGF(blockedClip) BGF(blockedCursorPos) BGF(blockedHide)
+bool SetBg_selfTest(double v) { return BgCopyDoorSet("selfTest", v); }
+#undef BGF
 bool GetSpeed(double* v) { *v = DevSpeedLevel(); return true; }
 bool SetSpeed(double v) { DevSetSpeedLevel((int)v); return true; }
 
@@ -272,6 +280,27 @@ const Field kFields[] = {
     {"keys.save", nullptr, 0, T::Fn, 0, 0, false, "ui", "LP2 key save: 0 idle 1 wanted 2 waiting 3 done 4 failed 5 deferred (profile not loaded)", GetKy_save, NoSet},
     {"keys.reset", nullptr, 0, T::Fn, 1, 1, true, "ui", "1 = every key back to the defaults (LP2's and ours)", GetKy_save, SetKy_reset},
     {"keys.dump", nullptr, 0, T::Fn, 1, 1, true, "ui", "1 = log LP2's 45 key entries (config, live map, LP2's names) and ours to LPC.log", GetKy_save, SetKy_dump},
+    // Gate 2026-11-06: background copies (dev\bgcopy.cpp, notes\door.md "Background copies: input and focus")
+    {"input.gated", nullptr, 0, T::Fn, 0, 0, false, "input", "1 = real keyboard / mouse / pad input is being dropped now ([Dev] BackgroundInput=0 and another program is in front, or in front without a click into it)", GetBg_gated, NoSet},
+    {"input.front", nullptr, 0, T::Fn, 0, 0, false, "input", "1 = this copy's window is the foreground window", GetBg_front, NoSet},
+    {"input.backgroundInput", nullptr, 0, T::Fn, 0, 0, false, "input", "[Dev] BackgroundInput (1 = read input in the background as before, 0 = gate it)", GetBg_backgroundInput, NoSet},
+    {"input.noActivate", nullptr, 0, T::Fn, 0, 0, false, "input", "[Dev] NoActivate: 0 off, 1 on (focus grabs refused), 2 on and the hand-back guard still running ([Dev] NoActivateGuard s)", GetBg_noActivate, NoSet},
+    {"input.droppedMouse", nullptr, 0, T::Fn, 0, 0, false, "input", "DirectInput mouse reads / event batches with real movement or buttons that were dropped", GetBg_droppedMouse, NoSet},
+    {"input.droppedKeys", nullptr, 0, T::Fn, 0, 0, false, "input", "keyboard reads with keys held that were dropped (DirectInput, GetAsyncKeyState, GetKeyState, GetKeyboardState)", GetBg_droppedKeys, NoSet},
+    {"input.droppedPad", nullptr, 0, T::Fn, 0, 0, false, "input", "XInputGetState reads with real buttons / sticks / triggers that were zeroed", GetBg_droppedPad, NoSet},
+    {"input.droppedRumble", nullptr, 0, T::Fn, 0, 0, false, "input", "XInputSetState rumble requests dropped", GetBg_droppedRumble, NoSet},
+    {"input.blockedCursor", nullptr, 0, T::Fn, 0, 0, false, "input", "ClipCursor / SetCursorPos / ShowCursor / SetCursor calls held back while in the background", GetBg_blockedCursor, NoSet},
+    {"input.blockedClip", nullptr, 0, T::Fn, 0, 0, false, "input", "of those: ClipCursor(rect) (sMouse::vfunc_06 0x00693320 every frame while LP2 thinks it is active: it would trap the mouse in the copy)", GetBg_blockedClip, NoSet},
+    {"input.blockedCursorPos", nullptr, 0, T::Fn, 0, 0, false, "input", "of those: SetCursorPos (0x00693040, called by sPlanetPad::vfunc_06: it would move the mouse)", GetBg_blockedCursorPos, NoSet},
+    {"input.blockedHide", nullptr, 0, T::Fn, 0, 0, false, "input", "of those: ShowCursor(FALSE)", GetBg_blockedHide, NoSet},
+    {"input.blockedFocus", nullptr, 0, T::Fn, 0, 0, false, "input", "SetForegroundWindow / SetActiveWindow / AttachThreadInput / activating ShowWindow / SPI calls refused", GetBg_blockedFocus, NoSet},
+    {"input.handBacks", nullptr, 0, T::Fn, 0, 0, false, "input", "times the window became active without a click during the guard time and gave the foreground back", GetBg_handBacks, NoSet},
+    {"input.activations", nullptr, 0, T::Fn, 0, 0, false, "input", "times the window became active", GetBg_activations, NoSet},
+    {"input.clickActivations", nullptr, 0, T::Fn, 0, 0, false, "input", "of those, by the user: a click, Alt+Tab, Task View or the taskbar (allowed)", GetBg_clickActivations, NoSet},
+    {"input.xinputHooked", nullptr, 0, T::Fn, 0, 0, false, "input", "1 = the XInput hooks are in (XInputSetState; XInputGetState is ui_input.cpp's)", GetBg_xinputHooked, NoSet},
+    {"input.sinks", nullptr, 0, T::Fn, 0, 0, false, "input", "times the window was found above the window in front and sent to the bottom of the z-order", GetBg_sinks, NoSet},
+    {"input.armed", nullptr, 0, T::Fn, 0, 0, false, "input", "1 = clicked into since it came to the front (only then does a copy in front read input; NoActivate=1)", GetBg_armed, NoSet},
+    {"input.selfTest", nullptr, 0, T::Fn, 1, 1, true, "input", "write 1 (copy in the background) = feed fake mouse / keys / pad / cursor calls through the gate; read = bits passed, 0xFF all (LPC.log line), -1 not run", GetBg_selfTest, SetBg_selfTest},
 };
 #undef FEEL
 #undef CFG

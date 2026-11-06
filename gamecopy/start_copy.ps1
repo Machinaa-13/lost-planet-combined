@@ -1,0 +1,224 @@
+# Gate 2026-11-06: THE way agents start a game copy (game\LP2b..LP2z) without ever taking Chris's focus.
+#   powershell -File work\gamecopy\start_copy.ps1 -Copy LP2h [-Warp "direct 1 8"] [-GuardSeconds 30] [-Guard]
+# - refuses game\LP2 (Chris's copy) and a copy whose LP2DX11.exe already runs (one game per folder)
+# - makes sure the copy's LPC.ini has [Dev] BackgroundInput=0 and NoActivate=1 (only those keys; the DLL then reads no
+#   keyboard / mouse / pad in the background and refuses the game's own focus grabs, dev\bgcopy.cpp)
+# - starts LP2DX11.exe with STARTF_USESHOWWINDOW + SW_SHOWNOACTIVATE
+# - watches the foreground for -GuardSeconds (default 30): if the copy's window comes to the front by itself, it goes
+#   to the bottom of the z-order and the foreground goes back to the window that had it
+# - -Guard: keeps that watch running for the whole session in a hidden background process (ends with the game)
+# - -Warp "<text>": after -WarpDelay s (default 10) writes <text> into the copy's LPC.warp (e.g. "direct 1 8")
+# Output: one line per event and a last line "result: ..."; also appended to game\<copy>\focus-guard.log.
+# Exit codes: 0 ok (never in front, or pushed back), 1 refused, 3 the copy still holds the foreground at the end.
+# The user's own ways in are allowed (a click on the copy's window, Alt+Tab / Task View / taskbar): Chris can look at a
+# copy. While the copy is in the background it is kept below the window in front (never next in Alt+Tab's list).
+param([Parameter(Mandatory)][ValidatePattern('^LP2[b-z]$')][string]$Copy,
+      [int]$GuardSeconds = 30, [switch]$Guard, [string]$Warp = '', [int]$WarpDelay = 10,
+      [int]$WatchPid = 0)   # internal: -WatchPid <pid> = only the watch loop (the -Guard background process)
+$ErrorActionPreference = "Stop"
+$root = (Resolve-Path "$PSScriptRoot\..\..").Path
+$g = Join-Path $root "game\$Copy"
+$exe = Join-Path $g 'LP2DX11.exe'
+$logFile = Join-Path $g 'focus-guard.log'
+# (Write-Host: Say inside Watch must not become part of Watch's return value)
+function Say([string]$s) { $l = "[{0}] {1}: {2}" -f (Get-Date -Format 'HH:mm:ss.fff'), $Copy, $s; Write-Host $l; Add-Content $logFile $l -Encoding ascii }
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class GateWin {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct STARTUPINFO { public int cb; public string lpReserved, lpDesktop, lpTitle; public int dwX, dwY, dwXSize, dwYSize,
+        dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags; public short wShowWindow, cbReserved2; public IntPtr lpReserved2,
+        hStdInput, hStdOutput, hStdError; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int dwProcessId, dwThreadId; }
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool CreateProcessW(string app, StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, int flags, IntPtr env,
+        string cwd, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll")] public static extern int GetCurrentThreadId();
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
+    [DllImport("user32.dll")] public static extern bool AttachThreadInput(int a, int b, bool on);
+    [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
+    public static string Title(IntPtr h) { var s = new StringBuilder(256); GetWindowTextW(h, s, 256); return s.ToString(); }
+    public static int Pid(IntPtr h) { int p; GetWindowThreadProcessId(h, out p); return p; }
+    public static int Start(string exe, string cwd) {
+        var si = new STARTUPINFO(); si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+        si.dwFlags = 0x1; si.wShowWindow = 4;  // STARTF_USESHOWWINDOW, SW_SHOWNOACTIVATE
+        PROCESS_INFORMATION pi;
+        var cmd = new StringBuilder("\"" + exe + "\"");
+        if (!CreateProcessW(exe, cmd, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, cwd, ref si, out pi))
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+        return pi.dwProcessId;
+    }
+    // the copy's window is in front: to the bottom (no activation), then the foreground back to prev
+    public static bool PushBack(IntPtr h, IntPtr prev) {
+        SetWindowPos(h, new IntPtr(1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10);  // HWND_BOTTOM, NOSIZE | NOMOVE | NOACTIVATE
+        if (prev == IntPtr.Zero || !IsWindow(prev)) return false;
+        if (SetForegroundWindow(prev) && GetForegroundWindow() == prev) return true;
+        // refused by the focus rules: borrow the copy's input queue for one call (gives Chris's window its focus back)
+        int pid; int fgThread = GetWindowThreadProcessId(h, out pid), me = GetCurrentThreadId();
+        bool att = AttachThreadInput(me, fgThread, true);
+        SetForegroundWindow(prev);
+        if (att) AttachThreadInput(me, fgThread, false);
+        return GetForegroundWindow() == prev;
+    }
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+    public static bool CursorOver(IntPtr h) {  // the visible window under the mouse is the copy's
+        POINT p;
+        return GetCursorPos(out p) && GetAncestor(WindowFromPoint(p), 2) == h;  // GA_ROOT
+    }
+    public static bool ButtonDown() { return (GetAsyncKeyState(1) & 0x8000) != 0 || (GetAsyncKeyState(2) & 0x8000) != 0; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern IntPtr GetTopWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr h, int i);
+    public static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassNameW(h, s, 256); return s.ToString(); }
+    // Windows' own switching UI (Alt+Tab, Task View, taskbar): coming from there = the user picked the window
+    public static bool ShellUi(IntPtr h) {
+        if (h == IntPtr.Zero || !IsWindow(h)) return false;
+        string c = Class(h), t = Title(h);
+        foreach (var k in new[] { "XamlExplorerHostIslandWindow", "MultitaskingViewFrame", "TaskSwitcherWnd", "TaskSwitcherOverlayWnd",
+                                  "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "TaskListThumbnailWnd" })
+            if (string.Equals(c, k, StringComparison.OrdinalIgnoreCase)) return true;
+        return t == "Task Switching" || t == "Task View";
+    }
+    public static bool RealApp(IntPtr h) {
+        if (h == IntPtr.Zero || !IsWindow(h) || !IsWindowVisible(h) || IsIconic(h) || Title(h).Length == 0) return false;
+        if ((GetWindowLongW(h, -20) & 0x80) != 0) return false;  // WS_EX_TOOLWINDOW
+        return !ShellUi(h);
+    }
+    // the copy's window is above the window in front (would be next in Alt+Tab)
+    public static bool AboveForeground(IntPtr self) {
+        IntPtr fg = GetForegroundWindow();
+        if (!RealApp(fg) || !IsWindowVisible(self)) return false;
+        for (IntPtr w = GetTopWindow(IntPtr.Zero); w != IntPtr.Zero; w = GetWindow(w, 2)) {
+            if (w == fg) return false;
+            if (w == self) return true;
+        }
+        return false;
+    }
+    // HWND_BOTTOM; NOSIZE | NOMOVE | NOACTIVATE | NOOWNERZORDER | ASYNCWINDOWPOS
+    public static void Sink(IntPtr h) { SetWindowPos(h, new IntPtr(1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x200 | 0x4000); }
+}
+'@
+
+function CopyPids { @(Get-CimInstance Win32_Process -Filter "Name='LP2DX11.exe'" | Where-Object { $_.ExecutablePath -ieq $exe } | ForEach-Object { [int]$_.ProcessId }) }
+function Fg { $h = [GateWin]::GetForegroundWindow(); [pscustomobject]@{ H = $h; Pid = [GateWin]::Pid($h); Title = [GateWin]::Title($h) } }
+
+# the watch: returns the number of push-backs; $until = seconds (-1 = while the game runs). One decision per time the
+# copy holds the foreground: the user's own way in (a click on it, Alt+Tab / Task View / taskbar) is allowed; anything
+# else is pushed back once (never a fight with the user). In the background the copy is kept below the window in front.
+# $strict (the first -GuardSeconds after the start): only a click counts as the user's; an Alt+Tab landing is pushed
+# back too (one Alt+Tab lands in a new window: the shell puts it right after the window in front).
+function Watch([int]$gamePid, [int]$until, $prev, [bool]$strict = $true) {
+    $t0 = Get-Date; $pushes = 0; $clickMs = [datetime]::MinValue; $episode = [IntPtr]::Zero
+    $prevAny = $prev; $nextSink = Get-Date; $sinkSaid = 0
+    while ($true) {
+        if ($until -ge 0 -and ((Get-Date) - $t0).TotalSeconds -ge $until) { break }
+        $gp = Get-Process -Id $gamePid -ErrorAction SilentlyContinue
+        if (-not $gp) { Say "game pid $gamePid ended"; break }
+        $f = Fg
+        if ($f.Pid -eq $gamePid) {
+            if ($episode -ne $f.H) {
+                $episode = $f.H
+                $clicked = ((Get-Date) - $clickMs).TotalMilliseconds -lt 1500
+                $shell = [GateWin]::ShellUi($prevAny.H)
+                if ($clicked -or ($shell -and -not $strict)) {
+                    Say ("copy window in front by the user ({0}): allowed (the DLL reads input only after a click into it)" -f $(if ($clicked) { 'click on it' } else { "from '$($prevAny.Title)'" }))
+                } else {
+                    $ok = [GateWin]::PushBack($f.H, $prev.H); $pushes++
+                    $now = Fg
+                    Say ("copy window came to the front {0}(from '{1}'): pushed back ({2}); foreground now pid {3} '{4}'" -f $(if ($shell) { 'by Alt+Tab / taskbar during the start ' } else { 'by itself ' }), $prevAny.Title, $(if ($ok) { 'ok' } else { 'foreground NOT restored' }), $now.Pid, $now.Title)
+                }
+            }
+        } else {
+            $episode = [IntPtr]::Zero
+            if ($f.H -ne [IntPtr]::Zero) { $prevAny = $f; if ([GateWin]::RealApp($f.H)) { $prev = $f } }
+            $w = $gp.MainWindowHandle
+            # remember a click that lands on the copy's window (it is about to come to the front by the user's hand)
+            if ($w -ne [IntPtr]::Zero -and [GateWin]::ButtonDown() -and [GateWin]::CursorOver($w)) { $clickMs = Get-Date }
+            if ($w -ne [IntPtr]::Zero -and (Get-Date) -ge $nextSink) {
+                $nextSink = (Get-Date).AddSeconds(1)
+                if ([GateWin]::AboveForeground($w)) {
+                    [GateWin]::Sink($w)
+                    if ($sinkSaid++ -lt 3) { Say "copy window was above '$($f.Title)' (next in Alt+Tab): sent to the bottom of the z-order" }
+                }
+            }
+        }
+        Start-Sleep -Milliseconds 100
+    }
+    $pushes
+}
+
+if ($WatchPid) {  # the -Guard background process
+    Say "guard: watching pid $WatchPid for the whole session"
+    $n = Watch $WatchPid -1 (Fg) $false
+    Say "guard: done, $n push-back(s)"
+    exit 0
+}
+
+if (-not (Test-Path $exe)) { Say "refused: $exe not found"; exit 1 }
+$running = CopyPids
+if ($running.Count) { Say "refused: game\$Copy\LP2DX11.exe already runs (pid $($running -join ', '))"; exit 1 }
+
+# the copy's own LPC.ini must be a real file (never a hard link into Chris's game\LP2)
+$ini = Join-Path $g 'LPC.ini'
+if ((fsutil hardlink list $ini | Measure-Object).Count -gt 1) { Say "refused: $ini is a hard link (shared with another copy)"; exit 1 }
+. "$root\work\xlive\tools\ini.ps1"
+foreach ($kv in @(@('BackgroundInput', '0'), @('NoActivate', '1'))) {
+    $cur = $null
+    $inDev = $false
+    foreach ($l in [IO.File]::ReadAllLines($ini)) {
+        $t = $l.Trim()
+        if ($t -match '^\[(.+)\]$') { $inDev = $Matches[1] -ieq 'Dev'; continue }
+        if ($inDev -and $t -match "^$($kv[0])\s*=\s*([^;\s]*)") { $cur = $Matches[1] }
+    }
+    if ($cur -ne $kv[1]) { Set-IniValue $ini 'Dev' $kv[0] $kv[1]; Say "LPC.ini [Dev] $($kv[0])=$($kv[1]) (was $(if ($null -eq $cur) { 'missing' } else { $cur }))" }
+}
+
+$before = Fg
+$gamePid = [GateWin]::Start($exe, $g)
+Say ("started pid {0} (SW_SHOWNOACTIVATE); foreground before: pid {1} '{2}'" -f $gamePid, $before.Pid, $before.Title)
+
+if ($Warp) {
+    $warpFile = Join-Path $g 'LPC.warp'
+    if ((Test-Path $warpFile) -and (fsutil hardlink list $warpFile | Measure-Object).Count -gt 1) { Say "LPC.warp is a hard link: not written"; $Warp = '' }
+}
+$watchFor = [Math]::Max($GuardSeconds, 0)
+$pushes = 0
+if ($Warp -and $WarpDelay -lt $watchFor) {
+    $pushes += Watch $gamePid $WarpDelay $before
+    Set-Content (Join-Path $g 'LPC.warp') $Warp -Encoding ascii -NoNewline; Say "LPC.warp <- '$Warp'"
+    $pushes += Watch $gamePid ($watchFor - $WarpDelay) (Fg)
+} else {
+    $pushes += Watch $gamePid $watchFor $before
+    if ($Warp) {
+        if ($WarpDelay -gt $watchFor) { Start-Sleep -Seconds ($WarpDelay - $watchFor) }
+        Set-Content (Join-Path $g 'LPC.warp') $Warp -Encoding ascii -NoNewline; Say "LPC.warp <- '$Warp'"
+    }
+}
+if ($Guard) {
+    $argList = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Copy $Copy -WatchPid $gamePid"
+    $gp = Start-Process powershell -ArgumentList $argList -WindowStyle Hidden -PassThru
+    Say "guard: background watcher pid $($gp.Id) for the whole session"
+}
+$after = Fg
+$front = $after.Pid -eq $gamePid
+Say ("result: pid {0}, {1} push-back(s) in {2} s, foreground now pid {3} '{4}' ({5})" -f $gamePid, $pushes, $watchFor, $after.Pid, $after.Title, $(if ($front) { 'THIS COPY' } else { 'not this copy' }))
+if ($front) { exit 3 } else { exit 0 }
