@@ -12,6 +12,41 @@ bool ModuleFaultRecover(EXCEPTION_POINTERS* ep);  // module\modhost.cpp (split h
 #include <string>
 
 static LPTOP_LEVEL_EXCEPTION_FILTER g_chained;
+std::string DoorCommandTail();  // Clock 2026-11-06: door\clock.cpp, the last 50 door commands
+
+// Clock 2026-11-06: the minidump is written by its own thread (MiniDumpWriteDump on the faulting thread's stack can
+// fail or hang); the handler waits at most kDumpWaitMs for it. At most kDumpsKept .dmp files stay in crash\.
+static const DWORD kDumpWaitMs = 20000;
+static const int kDumpsKept = 5;
+struct DumpJob { HANDLE file; DWORD tid; EXCEPTION_POINTERS* ep; BOOL ok; DWORD err; };
+static DWORD WINAPI DumpThread(void* p) {
+    auto* d = (DumpJob*)p;
+    MINIDUMP_EXCEPTION_INFORMATION mei{d->tid, d->ep, FALSE};
+    d->ok = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), d->file,
+                              (MINIDUMP_TYPE)(MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithDataSegs |
+                                              MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules),
+                              d->ep ? &mei : nullptr, nullptr, nullptr);
+    d->err = d->ok ? 0 : GetLastError();
+    return 0;
+}
+static void PruneDumps(const std::wstring& dir) {  // keep the kDumpsKept newest crash\*.dmp
+    struct F { std::wstring name; ULONGLONG t; };
+    F list[256];
+    int n = 0;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\*.dmp").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (n < 256) list[n++] = {fd.cFileName, ((ULONGLONG)fd.ftLastWriteTime.dwHighDateTime << 32) | fd.ftLastWriteTime.dwLowDateTime};
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    while (n > kDumpsKept) {  // drop the oldest
+        int o = 0;
+        for (int i = 1; i < n; i++) if (list[i].t < list[o].t) o = i;
+        DeleteFileW((dir + L"\\" + list[o].name).c_str());
+        list[o] = list[--n];
+    }
+}
 static volatile LONG g_inCrash;
 
 using SetUEF_t = LPTOP_LEVEL_EXCEPTION_FILTER(WINAPI*)(LPTOP_LEVEL_EXCEPTION_FILTER);
@@ -106,17 +141,26 @@ static void WriteReport(const char* reason, const char* detail, EXCEPTION_POINTE
     }
     }
     r += DoorCrashSummary();  // dev door: the last changes and which agents made them
+    r += DoorCommandTail();   // Clock 2026-11-06: and the last 50 door commands (reads too)
     HANDLE f = CreateFileW((base + L".txt").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (f != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(f, r.data(), (DWORD)r.size(), &w, nullptr); CloseHandle(f); }
 
     HANDLE d = CreateFileW((base + L".dmp").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (d != INVALID_HANDLE_VALUE) {
-        MINIDUMP_EXCEPTION_INFORMATION mei{GetCurrentThreadId(), ep, FALSE};
-        MiniDumpWriteDump(proc, GetCurrentProcessId(), d,
-                          (MINIDUMP_TYPE)(MiniDumpWithDataSegs | MiniDumpWithIndirectlyReferencedMemory |
-                                          MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules),
-                          ep ? &mei : nullptr, nullptr, nullptr);
-        CloseHandle(d);
+        // Clock 2026-11-06: on its own thread, with a time limit (was: inline on the faulting thread)
+        static DumpJob job;  // static: a writer that outlives the wait must not see a dead stack
+        job = {d, GetCurrentThreadId(), ep, FALSE, 0};
+        HANDLE t = CreateThread(nullptr, 256 * 1024, DumpThread, &job, 0, nullptr);
+        DWORD w = WAIT_FAILED;
+        if (t) { w = WaitForSingleObject(t, kDumpWaitMs); CloseHandle(t); }
+        else DumpThread(&job);  // no thread (out of memory?): write it here
+        if (!t || w == WAIT_OBJECT_0) {
+            CloseHandle(d);
+            if (!job.ok) Log("crash: minidump failed (error %lu)", job.err);
+        } else {
+            Log("crash: minidump still writing after %lu s; going on without it", kDumpWaitMs / 1000);  // file left open
+        }
+        PruneDumps(dir);
     }
     Log("crash report written: %ls.txt (%s)", stem, reason);
     // also put the summary in the log

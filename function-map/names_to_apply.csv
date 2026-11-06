@@ -33978,3 +33978,12 @@ address,kind,namespace,name,confidence,evidence
 0x005549e0,function,uMovie,createPlayer,high,allocates the 0x20C player (0x005551C0) and opens +0x3C with mLoop/mAudioEnable (0x005552D0)
 0x005551c0,function,uMovie::PlayerThread,ctor,medium,player object: critical section +0x30; state +0x2C; thread +0x78 (WMVCore sync reader)
 0x0174529c,label,,g_titleMovieNames,high,"4 paths indexed by sGameManager +0x2E4: movie\title_bg_ep01, TitleTest1, AreaResult, GameOver"
+0x004a1380,function,sUnit,vfunc_06_moveAllLines,high,"calls slot 8 per move line; gated by sMain::mPause / step counter +0x60 (Clock, notes\engine\game-state.md)"
+0x004a1650,function,sUnit,vfunc_09_lineLatePass,medium,"per line: init + 0x18 + 0x20 for new units, 0x1C for active; called by vfunc_10 (Clock)"
+0x004a1750,function,sUnit,vfunc_11_linePostPass,medium,per line: unit +0x20; called by vfunc_12 (Clock)
+0x004a1460,function,sUnit,vfunc_10_allLinesLatePass,high,"slot 9 per line, gated by mPause (Clock)"
+0x004a14c0,function,sUnit,vfunc_12_allLinesPostPass,high,"slot 11 per line, gated by mPause (Clock)"
+0x00806740,function,sHavok,vfunc_06_stepWorld,high,hkpWorld step 0x01069D50 with mDeltaTime x const; mHavokSystemTimer +0x3C +1 per step (Clock)
+0x0084d080,function,sPlanetMain,frameBegin,medium,"resets net/stall flags, sets mDeltaTimeBorder +0x6C and mDeltaTimeLimite +0x70 each frame (Clock)"
+0x00496de0,function,sRender,present,high,"IDXGISwapChain::Present(sRender +0x418FEC PresentInterval, 0); hrPresent (Clock)"
+0x0045ca40,function,sMain,measureActualFps,medium,QPC; mActualFps +0x44 once per second (Clock)

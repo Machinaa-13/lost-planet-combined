@@ -94,6 +94,11 @@ bool SetUiReportAction(double v) { return ReportDoor("action", v); }
 bool SetUiResults(double v) { return ReportDoor("results", v); }
 bool NoSet(double) { return false; }
 // partner engage range (party.cpp, Squad 2026-11-02)
+// Clock 2026-11-06: door time control (door\clock.cpp), read-only time.* fields for `door.py wait`
+extern "C" bool LpcClockField(const char* name, double* v);  // Clock 2026-11-06 (C linkage: this is the anonymous namespace)
+#define CLOCKF(n) bool GetTm_##n(double* v) { return LpcClockField(#n, v); }            // Clock 2026-11-06
+CLOCKF(paused) CLOCKF(scale) CLOCKF(uncapped) CLOCKF(updates) CLOCKF(stepLeft) CLOCKF(frames) CLOCKF(gameTime)  // Clock
+#undef CLOCKF                                                                           // Clock 2026-11-06
 bool GetEngage(double* v) { *v = PartyEngageGet(); return true; }
 bool SetEngage(double v) { return PartyEngageSet((float)v); }
 // loadout & customization screen (ui_custom.cpp, Tailor 2026-11-02)
@@ -140,6 +145,14 @@ const Field kFields[] = {
     {"feel.sensFoot", "feel", FEEL(sensFoot), T::F32, 0.001, 5, true, "feel", "[Mouse] Sensitivity, degrees per count"},
     {"feel.sensAim", "feel", FEEL(sensAim), T::F32, 0.001, 5, true, "feel", "[Mouse] AimSensitivity"},
     {"feel.sensVS", "feel", FEEL(sensVS), T::F32, 0.001, 5, true, "feel", "[Mouse] VSSensitivity"},
+    // Clock 2026-11-06: door time control (change with `time ...`; these are read-only)
+    {"time.paused", nullptr, 0, T::Fn, 0, 0, false, "time", "door time pause is on (1)", GetTm_paused, NoSet},
+    {"time.scale", nullptr, 0, T::Fn, 0, 0, false, "time", "door time scale (1 = normal)", GetTm_scale, NoSet},
+    {"time.uncapped", nullptr, 0, T::Fn, 0, 0, false, "time", "door time uncap: no frame limiter, no vsync (1)", GetTm_uncapped, NoSet},
+    {"time.updates", nullptr, 0, T::Fn, 0, 0, false, "time", "game updates that ran (frozen frames don't count)", GetTm_updates, NoSet},
+    {"time.stepLeft", nullptr, 0, T::Fn, 0, 0, false, "time", "updates a running `time step` still has to run", GetTm_stepLeft, NoSet},
+    {"time.frames", nullptr, 0, T::Fn, 0, 0, false, "time", "sPlanetMain mSystemTimer +0x14800: frames since start (+1 every frame, frozen too)", GetTm_frames, NoSet},
+    {"time.gameTime", nullptr, 0, T::Fn, 0, 0, false, "time", "sPlanetMain mSystemTimerVF +0x14804: sum of mTrueDeltaTime (time units, 29.97 per s)", GetTm_gameTime, NoSet},
     {"feel.aimScaleWithZoom", "feel", FEEL(aimScaleWithZoom), T::B8, 0, 1, true, "feel", "[Mouse] AimScaleWithZoom"},
     {"feel.yScale", "feel", FEEL(yScale), T::F32, 0.1, 10, true, "feel", "[Mouse] VerticalScale"},
     {"feel.invertY", "feel", FEEL(invertY), T::B8, 0, 1, true, "feel", "[Mouse] InvertY"},

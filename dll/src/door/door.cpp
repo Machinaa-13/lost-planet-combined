@@ -24,6 +24,11 @@ namespace door {
 Json MissionCommand(const std::vector<std::string>& args, const std::string& agent);  // Forge 2026-11-02: src\lp1\mission_door.cpp
 Json LightsCommand(const std::vector<std::string>& args, const std::string& agent);  // Lumen2 2026-11-03: src\lp1\lp1_lights.cpp
 Json FxCommand(const std::vector<std::string>& args, const std::string& agent);  // Flake 2026-11-04: src\lp1\lp1_fx.cpp
+Json ClockCommand(const std::vector<std::string>& args, const std::string& agent, bool unsafe);  // Clock 2026-11-06: src\door\clock.cpp
+Json ClockRead();                                                                    // Clock 2026-11-06
+void ClockOnRelease(const std::string& agent, const std::string& area);             // Clock 2026-11-06
+unsigned long long ClockNoteCommand(const std::string& agent, const std::string& line);  // Clock 2026-11-06: command ring
+void ClockNoteResult(unsigned long long seq, const std::string& result);           // Clock 2026-11-06
 
 namespace {
 
@@ -42,6 +47,7 @@ const char* kHelp =
     "dig [list] | dig once|out [range_cm]; "  // Cache 2026-11-02
     "lights units <class>|status|zone|...; "  // Lumen2 2026-11-03
     "fx status|on|off|reload|spawn <efl> [x y z]; "  // Flake 2026-11-04
+    "time pause [all]|resume|step [N] [dt]|scale <0.05..8>|uncap on|off|read; "  // Clock 2026-11-06
     "dev room [preset]|light <preset>|pose <name> [m]|stand|clear|time pause|resume|<x>|weapon <class>|status; party off|on|status; warp dev [preset]";  // Lab 2026-11-03
 
 Json Ok() { Json j = Json::Object(); j["ok"] = true; return j; }
@@ -117,6 +123,7 @@ Json Handle(const Json& req) {
         if (what == "errors") { Json j = ErrorsJson(); j["ok"] = true; return j; }
         if (what == "claims") return Claims();
         if (what == "module") { Json j = ModuleStatus(); j["ok"] = true; return j; }
+        if (what == "time") return ClockRead();  // Clock 2026-11-06
         bool found;
         Json c = ReadComposite(Lower(what), &found);
         if (found) { c["ok"] = true; return c; }
@@ -268,6 +275,7 @@ Json Handle(const Json& req) {
         };
         return submit(j);
     }
+    if (cmd == "time") return ClockCommand(args, agent, unsafe);  // Clock 2026-11-06: time control (src\door\clock.cpp)
     if (cmd == "fx") return FxCommand(args, agent);  // Flake 2026-11-04: LP1 effects (src\lp1\lp1_fx.cpp)
     if (cmd == "lights") return LightsCommand(args, agent);  // Lumen2 2026-11-03: LP1 look (src\lp1\lp1_lights.cpp)
     if (cmd == "mission") return MissionCommand(args, agent);  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission_door.cpp)
@@ -476,7 +484,7 @@ Json Handle(const Json& req) {
     if (cmd == "watch-stop") return WatchStop(atoi(arg(0).c_str()));
 
     if (cmd == "claim") return Claim(agent, arg(0), args.size() > 1 ? atof(arg(1).c_str()) : 600);
-    if (cmd == "release") return Release(agent, arg(0).empty() ? "all" : arg(0));
+    if (cmd == "release") { ClockOnRelease(agent, arg(0).empty() ? "all" : arg(0)); return Release(agent, arg(0).empty() ? "all" : arg(0)); }  // Clock 2026-11-06
     if (cmd == "claims") return Claims();
     if (cmd == "log") return LogTail(args.size() ? atoi(arg(0).c_str()) : 20, arg(1));
     if (cmd == "undo") {
@@ -525,6 +533,11 @@ std::string HandleLine(const std::string& line) {
     } else {
         req = FromText(l, "anon");
     }
+    // Clock 2026-11-06: every command goes into the ring a crash report ends with
+    std::string cl = req.str("cmd");                                                                  // Clock 2026-11-06
+    if (const Json* a = req.get("args")) for (auto& v : a->a) cl += " " + (v.type == Json::Str ? v.s : v.dump());  // Clock
+    if (req.flag("unsafe")) cl += " --unsafe";                                                        // Clock 2026-11-06
+    unsigned long long seq = ClockNoteCommand(req.str("agent", "anon"), cl);                          // Clock 2026-11-06
     Json r;
     try {  // /EHa: an access violation in a command answers instead of taking the game down
         r = Handle(req);
@@ -532,6 +545,7 @@ std::string HandleLine(const std::string& line) {
         r = Err("the door raised an exception handling this command");
         NoteErrorInternal("door", req.str("cmd").c_str());
     }
+    ClockNoteResult(seq, r.flag("ok") ? "ok" : "error: " + r.str("error"));  // Clock 2026-11-06
     return r.dump();
 }
 
@@ -614,6 +628,7 @@ std::vector<std::string> Split(const std::string& line) {
 }  // namespace door
 
 // ================================================================ public API
+void ClockInstall();  // Clock 2026-11-06: src\door\clock.cpp
 bool DoorEnabled() { return door::g_on; }
 const char* DoorInstance() { return door::g_instance.c_str(); }
 
@@ -628,6 +643,7 @@ void DoorInstall() {
     door::g_instance = door::Narrow(inst);
     door::g_pipeName = L"\\\\.\\pipe\\lpc-door-" + inst;
     door::GateInit();
+    ClockInstall();  // Clock 2026-11-06: door time control hooks + command ring (src\door\clock.cpp)
     door::g_on = true;
     CloseHandle(CreateThread(nullptr, 0, door::ServerThread, nullptr, 0, nullptr));
     Log("door: open on \\\\.\\pipe\\lpc-door-%s (local only; work\\door\\door.py)", door::g_instance.c_str());
