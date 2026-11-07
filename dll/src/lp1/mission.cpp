@@ -939,7 +939,10 @@ void Lp1MissionFrame() {
     if (g_settleAt && now >= g_settleAt) {   // LP2's respawn drop can carry you off a ledge: put you back (twice at most)
         g_settleAt = 0;
         float dx = p[0] - g_tpPos[0], dy = p[1] - g_tpPos[1], dz = p[2] - g_tpPos[2];
-        if ((dx * dx + dz * dz > 300.f * 300.f || fabsf(dy) > 250.f) && g_settleTries++ < 2) {
+        // lead 2026-11-06 (Chris: "it teleports me back 3 times when I try to walk"): only a fall counts. Walking or
+        // sprinting away (8-9 m in 1.5 s) used to look like a failed teleport and pulled him back twice.
+        (void)dx; (void)dz;
+        if (dy < -250.f && g_settleTries++ < 2) {
             Event("you moved %.0f cm from the checkpoint after the teleport: again", sqrtf(dx * dx + dy * dy + dz * dz));
             g_teleportAt = now + 0.5;
         }
