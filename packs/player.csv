@@ -55,7 +55,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00c201b0,uHuman::vfunc_416,24,0,0,high,class uHuman (subsystem_classes.csv),
 0x00c20880,uHuman::vfunc_53,65,0,2,high,class uHuman (subsystem_classes.csv),
 0x00c20c40,uHuman::vfunc_409,6,0,0,high,class uHuman (subsystem_classes.csv),
-0x00c20d70,uHuman::vfunc_379,171,0,1,high,class uHuman (subsystem_classes.csv),
+0x00c20d70,uHuman::vfunc_379_actWireHang,171,0,1,high,class uHuman (subsystem_classes.csv),
 0x00c238b0,uHuman::createProperty,109,0,2,high,class uHuman (subsystem_classes.csv),
 0x00c24700,uHuman::vfunc_180,5,0,1,high,class uHuman (subsystem_classes.csv),
 0x00c30c70,uHmEb::getDTI,6,0,0,high,class uHmEb (subsystem_classes.csv),
@@ -378,7 +378,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00c72ab0,uHuman::vfunc_456,1053,0,6,high,class uHuman (subsystem_classes.csv),
 0x00c72ed0,uHuman::vfunc_461,963,0,8,high,class uHuman (subsystem_classes.csv),
 0x00c732b0,uHuman::vfunc_463,1094,0,12,high,class uHuman (subsystem_classes.csv),
-0x00c73710,uHuman::vfunc_378,314,0,5,high,class uHuman (subsystem_classes.csv),
+0x00c73710,uHuman::vfunc_378_actWireEnd,314,0,5,high,class uHuman (subsystem_classes.csv),
 0x00c73850,uHuman::vfunc_380,1765,0,14,high,class uHuman (subsystem_classes.csv),
 0x00c73f60,uHuman::vfunc_381_upperBody,673,0,11,high,class uHuman (subsystem_classes.csv),hooked src/feel/reloadcancel.cpp
 0x00c74210,uHuman::vfunc_523,555,0,3,high,class uHuman (subsystem_classes.csv),

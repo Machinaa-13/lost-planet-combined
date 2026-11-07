@@ -5,8 +5,8 @@ Full list: `lp1-glue.csv`. Decompiles of these functions from the main Ghidra pr
 
 | | |
 |---|---|
-| Functions | 114 (high 77, medium 13, low 5, shared 16) |
-| With a real name | 80 |
+| Functions | 114 (high 78, medium 13, low 5, shared 15) |
+| With a real name | 82 |
 | Code size | 63.8 KB |
 | Engine manual | `notes\engine\lp1.md` |
 | Our DLL touches | 114 functions (24 hooked) |
@@ -26,6 +26,7 @@ Secondary pack: game functions that our LP1 port code (`dll\src\lp1\`, `lp1_*.cp
 | `0x00b15d40` | `uAkrid::vfunc_53` | calls | src/lp1/lp1_ak10.cpp |
 | `0x00c5f790` | `uHuman::eventAnchorReturn` | calls | src/lp1/lp1_squad.cpp |
 | `0x008d6fc0` | `uAkrid::vfunc_13` | calls | src/lp1/lp1_ak10.cpp |
+| `0x008d7a00` | `sPlanetMain::requestMissionClear` | calls | src/lp1/lp1_boss.cpp |
 | `0x0087c340` | `aAreaEpisodeBase::vfunc_08_exitArea` | hooked | src/dev/warp.cpp, src/lp1_havok.cpp |
 | `0x008cd260` | `uCharacter::vfunc_69_endStatus` | hooked | src/feel/reloadcancel.cpp, src/lp1/lp1_squad.cpp |
 | `0x00544580` | `cMaterial::set_BaseMap` | calls | src/lp1/lp1_chars.cpp |
@@ -91,12 +92,11 @@ Secondary pack: game functions that our LP1 port code (`dll\src\lp1\`, `lp1_*.cp
 | `0x00a83950` | `uAk20::vfunc_92` | calls | src/lp1/lp1_ak10.cpp |
 | `0x00a83c60` | `uAkrid::vfunc_178` | calls | src/lp1/lp1_ak10.cpp |
 | `0x00d0a940` | `uOm8100::vfunc_52_initMound` | calls | src/lp1_snowmound.cpp |
-| `0x00d0ce60` | `uOm8317::vfunc_53` | calls | src/lp1/lp1_doors.cpp |
+| `0x00d0ce60` | `uOm8317::vfunc_53_update` | calls | src/lp1/lp1_doors.cpp |
 | `0x00d56a50` | `uOm862e::vfunc_52` | hooked | src/lp1/lp1_boss.cpp |
 | `0x00dd2b20` | `uScr::MyDTI::newInstance` | calls | src/lp1/lp1_doors.cpp |
 | `0x0049d2f0` | `mt_releaseResource` | calls | src/lp1/lp1_demo.cpp, src/lp1/lp1_voice.cpp, src/ui/ui_music.cpp, src/ui/ui_titlevideo.cpp |
 | `0x00832f00` | `playMenuSe` | hooked | src/dev/warp.cpp, src/lp1/lp1_voice.cpp |
-| `0x009b6f80` | `uCharacterBase::getLife` | calls | src/dev/cheats.cpp, src/dev/dig.cpp, src/feel/firstperson.cpp, src/feel/reloadcancel.cpp, src/lp1/lp1_ak10.cpp, src/lp1/lp1_boss.cpp, src/lp1/lp1_s223_extra.cpp, src/lp1/lp1_squad.cpp, src/lp1/mission.cpp, src/lp1/stage_s223.cpp, src/ui/ui_hud.cpp, src/ui/ui_loadout.cpp, src/ui/ui_stats.cpp, src/ui/ui_tab.cpp |
 
 From `rebuild\hooks.csv`:
 
@@ -131,6 +131,7 @@ From `rebuild\hooks.csv`:
 | `0x0084ba40` | `sPlanetHavok::unloadSlot` | 59 | 77 | high |
 | `0x007f3060` | `sGameManager::requestGameOver` | 50 | 75 | medium |
 | `0x00c5f790` | `uHuman::eventAnchorReturn` | 26 | 124 | high |
+| `0x008d7a00` | `sPlanetMain::requestMissionClear` | 15 | 62 | high |
 | `0x0087c340` | `aAreaEpisodeBase::vfunc_08_exitArea` | 14 | 2483 | high |
 | `0x00f88a30` | `storyCharacterPartCode` | 14 | 1418 | medium |
 | `0x008cd260` | `uCharacter::vfunc_69_endStatus` | 13 | 39 | high |
@@ -145,14 +146,12 @@ From `rebuild\hooks.csv`:
 | `0x007e4d30` | `playSchedulerUnit` | 5 | 153 | shared |
 | `0x00577d80` | `sSound::stopStreamVoice` | 4 | 62 | high |
 | `0x008202e0` | `sNetRuleMediator::buildLocalPersonalInfo` | 4 | 1670 | high |
-| `0x009af120` | `cThink::findNearestPlayer` | 4 | 1700 | high |
 
 ## Biggest functions without a real name (start here)
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
 | `0x00d56a50` | `uOm862e::vfunc_52` | 3013 | 0 | class uOm862e (class rule) |
-| `0x00d0ce60` | `uOm8317::vfunc_53` | 2975 | 0 | class uOm8317 (class rule) |
 | `0x008cc550` | `uEventModel::vfunc_343` | 1989 | 1 | uses singleton of that system |
 | `0x005f6b60` | `uEffect::vfunc_63` | 1322 | 0 | class uEffect (class rule) |
 | `0x00a6f3f0` | `uAk15::vfunc_469` | 989 | 0 | class uAk15 (subsystem_classes.csv) |
@@ -171,6 +170,7 @@ From `rebuild\hooks.csv`:
 | `0x00a7e940` | `uAk20::vfunc_08` | 99 | 0 | class uAk20 (subsystem_classes.csv) |
 | `0x00f5d440` | `cCustomParts::uCustomModel::vfunc_24` | 77 | 0 |  |
 | `0x00b15d40` | `uAkrid::vfunc_53` | 74 | 39 | class uAkrid (subsystem_classes.csv) |
+| `0x005778f0` | `FUN_005778f0` | 66 | 4 | 2 known callers are Area loading |
 
 ## Open questions
 

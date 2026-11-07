@@ -8,6 +8,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00b15d40,uAkrid::vfunc_53,74,39,2,high,class uAkrid (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
 0x00c5f790,uHuman::eventAnchorReturn,124,26,2,high,class uHuman (subsystem_classes.csv),calls src/lp1/lp1_squad.cpp
 0x008d6fc0,uAkrid::vfunc_13,108,17,1,high,class uAkrid (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
+0x008d7a00,sPlanetMain::requestMissionClear,62,15,2,high,class sPlanetMain (parent sMain),calls src/lp1/lp1_boss.cpp
 0x0087c340,aAreaEpisodeBase::vfunc_08_exitArea,2483,14,43,high,class aAreaEpisodeBase (subsystem_classes.csv),hooked src/dev/warp.cpp;src/lp1_havok.cpp
 0x008cd260,uCharacter::vfunc_69_endStatus,39,13,0,high,class uCharacter (parent uHavokModel),hooked src/feel/reloadcancel.cpp;src/lp1/lp1_squad.cpp
 0x00544580,cMaterial::set_BaseMap,62,11,1,high,class cMaterial (subsystem_classes.csv),calls src/lp1/lp1_chars.cpp
@@ -73,7 +74,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00a83950,uAk20::vfunc_92,237,0,5,high,class uAk20 (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
 0x00a83c60,uAkrid::vfunc_178,44,0,1,high,class uAkrid (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp
 0x00d0a940,uOm8100::vfunc_52_initMound,404,0,8,high,class uOm8100 (class rule),calls src/lp1_snowmound.cpp
-0x00d0ce60,uOm8317::vfunc_53,2975,0,8,high,class uOm8317 (class rule),calls src/lp1/lp1_doors.cpp
+0x00d0ce60,uOm8317::vfunc_53_update,2975,0,8,high,class uOm8317 (class rule),calls src/lp1/lp1_doors.cpp
 0x00d56a50,uOm862e::vfunc_52,3013,0,11,high,class uOm862e (class rule),hooked src/lp1/lp1_boss.cpp
 0x00dd2b20,uScr::MyDTI::newInstance,34,0,2,high,class uScr::MyDTI (outer class),calls src/lp1/lp1_doors.cpp
 0x0049d2f0,mt_releaseResource,16,318,0,medium,uses singleton of that system,calls src/lp1/lp1_demo.cpp;src/lp1/lp1_voice.cpp;src/ui/ui_music.cpp;src/ui/ui_titlevideo.cpp
@@ -101,7 +102,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x005f7090,FUN_005f7090,467,43,2,shared,called from 2 systems,calls src/lp1/lp1_fx.cpp
 0x00712560,FUN_00712560,64,41,1,shared,called from 3 systems,hooked src/lp1/lp1_fx.cpp
 0x006e8440,FUN_006e8440,41,34,0,shared,called from 9 systems,calls src/lp1/lp1_ak10.cpp
-0x008d7a00,FUN_008d7a00,62,15,2,shared,called from 3 systems,calls src/lp1/lp1_boss.cpp
 0x00b19690,uFighter::vfunc_08,5,14,0,shared,called from 2 systems,calls src/lp1/lp1_ak10.cpp
 0x007e1210,sGameManager::requestEnemySet,117,11,2,shared,called from 3 systems,calls src/lp1/mission.cpp
 0x0081f600,sGameManager::getPresetPartCode,110,9,1,shared,called from 4 systems,hooked src/lp1/lp1_chars.cpp

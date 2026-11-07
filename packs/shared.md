@@ -5,11 +5,11 @@ Full list: `shared.csv`. Decompiles of these functions from the main Ghidra proj
 
 | | |
 |---|---|
-| Functions | 1479 (high 0, medium 0, low 0, shared 1479) |
-| With a real name | 52 |
-| Code size | 579.6 KB |
+| Functions | 1475 (high 0, medium 0, low 0, shared 1475) |
+| With a real name | 54 |
+| Code size | 579.2 KB |
 | Engine manual | (none yet) |
-| Our DLL touches | 27 functions (6 hooked) |
+| Our DLL touches | 26 functions (6 hooked) |
 
 ## Already hooked / called by our DLL
 
@@ -25,7 +25,6 @@ Full list: `shared.csv`. Decompiles of these functions from the main Ghidra proj
 | `0x00712560` | `FUN_00712560` | hooked | src/lp1/lp1_fx.cpp |
 | `0x006e8440` | `FUN_006e8440` | calls | src/lp1/lp1_ak10.cpp |
 | `0x007e8000` | `sInfoManager::isEasy` | calls | src/dev/warp.cpp |
-| `0x008d7a00` | `FUN_008d7a00` | calls | src/lp1/lp1_boss.cpp |
 | `0x009bedb0` | `turnYawToward` | calls | src/feel/grapple.cpp, src/feel/sprint.cpp |
 | `0x00b19690` | `uFighter::vfunc_08` | calls | src/lp1/lp1_ak10.cpp |
 | `0x0084a6c0` | `sGameManager::setRuleNo` | calls | src/dev/warp.cpp |
@@ -58,6 +57,7 @@ From `rebuild\hooks.csv`:
 | `0x00677b00` | `uCoord::setEuler` | 139 | 2737 | shared |
 | `0x00e2bb50` | `uShell05A3::ctor` | 104 | 237 | shared |
 | `0x004b1940` | `uMovie::get_Movie` | 102 | 4 | shared |
+| `0x007d6930` | `playerControlledUnit` | 63 | 52 | shared |
 | `0x007dd700` | `gameRandom` | 53 | 26 | shared |
 | `0x0080eae0` | `sInfoManager::raiseAlert` | 47 | 129 | shared |
 | `0x00f58d20` | `cCharParam::cCharParam` | 33 | 310 | shared |
@@ -80,7 +80,6 @@ From `rebuild\hooks.csv`:
 | `0x007e66e0` | `sGameManager::isOwnCharacterInCampaign` | 11 | 12 | shared |
 | `0x008c1ab0` | `uPlanetModel::uPlanetModel` | 11 | 167 | shared |
 | `0x009c4790` | `uCharacterBase::canSee` | 11 | 378 | shared |
-| `0x0081f600` | `sGameManager::getPresetPartCode` | 9 | 110 | shared |
 
 ## Biggest functions without a real name (start here)
 

@@ -5,15 +5,15 @@ Full list: `input.csv`. Decompiles of these functions from the main Ghidra proje
 
 | | |
 |---|---|
-| Functions | 249 (high 130, medium 63, low 56) |
-| With a real name | 82 |
+| Functions | 249 (high 133, medium 62, low 54) |
+| With a real name | 85 |
 | Code size | 77.9 KB |
 | Engine manual | `notes\engine\input.md` |
-| Our DLL touches | 6 functions (1 hooked) |
+| Our DLL touches | 7 functions (1 hooked) |
 
 ## Classes (15)
 
-`cKeyCommand::CmdWork` (32), `sPlanetPad` (15), `cKeyCommand` (11), `sVibration` (8), `rVibration` (7), `sMouse` (6), `sKeyboard` (6), `sPad` (5), `sVibMgr` (5), `sPad::Pad` (4), `sPlanetKeyboard` (4), `sPlanetMouse` (4), `rPlanetVibration` (4), `sPad::Map` (2), `rPlanetVibration::VibrationInfo` (2)
+`cKeyCommand::CmdWork` (32), `sPlanetPad` (15), `cKeyCommand` (11), `sVibration` (8), `sMouse` (7), `sKeyboard` (7), `rVibration` (7), `sPad` (6), `sVibMgr` (5), `sPad::Pad` (4), `sPlanetKeyboard` (4), `sPlanetMouse` (4), `rPlanetVibration` (4), `sPad::Map` (2), `rPlanetVibration::VibrationInfo` (2)
 
 ## Singletons
 
@@ -33,7 +33,8 @@ Full list: `input.csv`. Decompiles of these functions from the main Ghidra proje
 | `0x0085f200` | `sPlanetPad::applyKeyConfig` | calls | src/ui/ui_hud.cpp, src/ui/ui_keys.cpp |
 | `0x00860c60` | `sPlanetPad::mouseToStick` | calls | src/feel/mouse.cpp |
 | `0x008610d0` | `sPlanetPad::keyHeld` | hooked | src/door/fields.cpp, src/feel/sprint.cpp |
-| `0x00693320` | `sMouse::vfunc_06_update` | calls | src/dev/bgcopy.cpp, src/feel/mouse.cpp |
+| `0x00693040` | `sMouse::setCursorPos` | calls | src/door/fields.cpp |
+| `0x00693320` | `sMouse::vfunc_06_update` | calls | src/dev/bgcopy.cpp, src/door/fields.cpp, src/feel/mouse.cpp |
 | `0x00861a20` | `sPlanetPad::assignPadFromStart` | calls | src/dev/warp.cpp |
 
 ## Most-called named functions
@@ -46,6 +47,7 @@ Full list: `input.csv`. Decompiles of these functions from the main Ghidra proje
 | `0x0085f200` | `sPlanetPad::applyKeyConfig` | 5 | 79 | high |
 | `0x00692de0` | `sMouse::sMouse` | 3 | 440 | high |
 | `0x00693700` | `sKeyboard::sKeyboard` | 3 | 376 | high |
+| `0x00693b40` | `sKeyboard::allowAccessibilityKeys` | 3 | 454 | high |
 | `0x00860860` | `sPlanetPad::keyboardToPad` | 3 | 968 | high |
 | `0x00569aa0` | `sPad::Pad::Pad` | 2 | 195 | high |
 | `0x0056b910` | `sPad::sPad` | 2 | 918 | high |
@@ -55,7 +57,9 @@ Full list: `input.csv`. Decompiles of these functions from the main Ghidra proje
 | `0x00861920` | `sPlanetPad::copyPadToSlot` | 2 | 241 | high |
 | `0x00861ab0` | `sPlanetPad::sPlanetPad` | 2 | 708 | high |
 | `0x00876f30` | `sVibMgr::sVibMgr` | 2 | 219 | high |
+| `0x0056c4e0` | `sPad::detectPads` | 1 | 110 | high |
 | `0x0056c6f0` | `sPad::createProperty` | 1 | 407 | high |
+| `0x00693040` | `sMouse::setCursorPos` | 1 | 205 | high |
 | `0x00693110` | `sMouse::readDirectInput` | 1 | 517 | high |
 | `0x00693320` | `sMouse::vfunc_06_update` | 1 | 501 | high |
 | `0x00693520` | `sMouse::createProperty` | 1 | 398 | high |
@@ -67,9 +71,6 @@ Full list: `input.csv`. Decompiles of these functions from the main Ghidra proje
 | `0x00f8e250` | `keyboardActionBits` | 1 | 98 | medium |
 | `0x005696c0` | `sPad::Map::getDTI` | 0 | 6 | high |
 | `0x005699d0` | `sPad::Pad::getDTI` | 0 | 6 | high |
-| `0x00569a50` | `sPad::getDTI` | 0 | 6 | high |
-| `0x00569a70` | `sPad::Pad::MyDTI::newInstance` | 0 | 34 | high |
-| `0x00569b70` | `sPad::Pad::dtor` | 0 | 59 | high |
 
 ## Biggest functions without a real name (start here)
 
@@ -101,5 +102,5 @@ Full list: `input.csv`. Decompiles of these functions from the main Ghidra proje
 - (input.md) `0x0085F250` (5.5 KB helper), the full key-config action id table, `cKeyCommand` layout (needed for key remap in our UI).
 - (input.md) Where the AI partner's "pad" comes from (AI commands 4–7) and an AI flag on `uCtrlPlayer`.
 - (input.md) Rumble timing at high fps.
-- 56 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 54 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

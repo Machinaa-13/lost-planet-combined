@@ -6,10 +6,10 @@ Full list: `collision.csv`. Decompiles of these functions from the main Ghidra p
 | | |
 |---|---|
 | Functions | 1398 (high 670, medium 497, low 231) |
-| With a real name | 441 |
+| With a real name | 442 |
 | Code size | 520.4 KB |
 | Engine manual | `notes\engine\collision.md`, `notes\engine\physics-havok.md` |
-| Our DLL touches | 11 functions (5 hooked) |
+| Our DLL touches | 11 functions (6 hooked) |
 
 ## Classes (119)
 
@@ -36,7 +36,7 @@ Full list: `collision.csv`. Decompiles of these functions from the main Ghidra p
 | `0x0084bd60` | `sPlanetHavok::loadAreaSlot` | calls | src/lp1_havok.cpp |
 | `0x009a9db0` | `uCharacter::vfunc_59_setActionRequest2` | hooked | src/feel/swapmove.cpp |
 | `0x006e8010` | `rScrCollisionArea::vfunc_09` | calls | src/lp1/lp1_ak10.cpp |
-| `0x00806740` | `sHavok::vfunc_06` | calls | src/door/clock.cpp |
+| `0x00806740` | `sHavok::vfunc_06_stepWorld` | hooked | src/door/clock.cpp |
 
 From `rebuild\hooks.csv`:
 
@@ -45,6 +45,7 @@ From `rebuild\hooks.csv`:
 - `0x0084ba40` sPlanetHavok::unloadSlot (thiscall, ret 4) (dll/src/lp1_havok.cpp, patch): removes bodies 1..n-1 of our marked Havok floors first
 - `0x0084b8e0` sPlanetHavok::unloadAll (thiscall, ret 4) (dll/src/lp1_havok.cpp, patch): same, for all slots
 - `0x008cd260` uCharacter::vfunc_69 end status: __thiscall(lo hi) RET 8 (dll/src/feel/reloadcancel.cpp, observe): [Feel] Diagnostics: logs who ends a reload
+- `0x00806740` sHavok::vfunc_06 world step (thiscall, plain ret) (dll/src/door/clock.cpp, patch): door time pause: skipped on frozen frames (no hkpWorld step)
 
 ## Most-called named functions
 

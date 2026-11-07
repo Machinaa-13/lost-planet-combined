@@ -8,6 +8,11 @@ $root = "D:\Lost Planet Combined"
 $sync = "$root\work\ghidra-sync"
 function Stop-If { if (Test-Path "$root\work\STOP") { Write-Host "STOP file: stopping before $args"; exit 0 } }
 
+# lead 2026-11-06: the shared read-only Ghidra servers (server.ps1, Oracle) hold the project locks: stop them for the sync,
+# start them again at the end
+$servers = & powershell -NoProfile -ExecutionPolicy Bypass -File "$sync\server.ps1" status all 2>$null | Where-Object { $_ -match "^(lp[12]): RUNNING" } | ForEach-Object { ($_ -split ":")[0] }
+foreach ($s in $servers) { & powershell -NoProfile -ExecutionPolicy Bypass -File "$sync\server.ps1" stop $s | Out-Host }
+
 Stop-If "harvest"
 & python "$sync\harvest.py" --jobs $Jobs
 if ($LASTEXITCODE) { throw "harvest failed" }
@@ -31,4 +36,5 @@ Pop-Location
 if ($LASTEXITCODE) { throw "gen_symbols failed" }
 Stop-If "packs"
 & python "$root\work\packs\packs.py" | Select-Object -Last 1
+foreach ($s in $servers) { & powershell -NoProfile -ExecutionPolicy Bypass -File "$sync\server.ps1" start $s | Out-Host }   # lead 2026-11-06
 Write-Host "done. Review $sync\conflicts.csv (decide in resolved.csv), then install a build to refresh LPC.sym in game copies."

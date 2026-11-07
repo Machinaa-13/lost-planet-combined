@@ -42,6 +42,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x007354c0,rArchive::DecompressStream::vfunc_17,4,1,0,high,class rArchive::DecompressStream (subsystem_classes.csv),
 0x007d5fd0,sAreaBarrier::vfunc_05,40,1,2,high,class sAreaBarrier (subsystem_classes.csv),
 0x007d64c0,sAreaBarrier::set_mpBarrierEdit,57,1,3,high,class sAreaBarrier (subsystem_classes.csv),
+0x007d7650,sAreaHit::actContinuePoint,144,1,3,high,class sAreaHit (subsystem_classes.csv),
 0x007d8cd0,sAreaSet::checkZone,461,1,2,high,class sAreaSet (subsystem_classes.csv),
 0x007d8f50,sAreaSet::objSetAction,223,1,3,high,class sAreaSet (subsystem_classes.csv),calls src/lp1/mission.cpp
 0x0083b380,rAreaBarrierEdit::Work::set_mTriangle1Pos2,44,1,0,high,class rAreaBarrierEdit::Work (subsystem_classes.csv),
@@ -1775,7 +1776,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x007d7100,FUN_007d7100,169,1,1,low,job 02: all 1 callers are Area loading,
 0x007d71b0,FUN_007d71b0,169,1,1,low,job 02: all 1 callers are Area loading,
 0x007d7260,FUN_007d7260,165,1,1,low,job 02: all 1 callers are Area loading,
-0x007d7650,FUN_007d7650,144,1,3,low,job 02: all 1 callers are Area loading,
 0x007dd6b0,FUN_007dd6b0,79,1,2,low,job 02: all 1 callers are Area loading,
 0x007e4cb0,FUN_007e4cb0,22,1,0,low,job 02: all 1 callers are Area loading,
 0x007e5610,FUN_007e5610,44,1,0,low,job 02: all 1 callers are Area loading,

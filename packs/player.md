@@ -6,7 +6,7 @@ Full list: `player.csv`. Decompiles of these functions from the main Ghidra proj
 | | |
 |---|---|
 | Functions | 571 (high 429, medium 0, low 142) |
-| With a real name | 66 |
+| With a real name | 68 |
 | Code size | 234.1 KB |
 | Engine manual | `notes\engine\units-and-characters.md` |
 | Our DLL touches | 10 functions (5 hooked) |
@@ -61,6 +61,7 @@ From `rebuild\hooks.csv`:
 | `0x00f8dfd0` | `cPlayerCommandPC::clearBits` | 1 | 75 | high |
 | `0x00f8e150` | `cPlayerCommandPC::setEntry` | 1 | 36 | high |
 | `0x009d9910` | `uFighter::vfunc_08_update` | 1 | 216 | low |
+| `0x00c20d70` | `uHuman::vfunc_379_actWireHang` | 0 | 171 | high |
 | `0x00c238b0` | `uHuman::createProperty` | 0 | 109 | high |
 | `0x00c30c70` | `uHmEb::getDTI` | 0 | 6 | high |
 | `0x00c30f60` | `uHmEb::MyDTI::newInstance` | 0 | 87 | high |
@@ -71,7 +72,6 @@ From `rebuild\hooks.csv`:
 | `0x00c3f7a0` | `uHmf9::getDTI` | 0 | 6 | high |
 | `0x00c3f810` | `uHmf9::MyDTI::newInstance` | 0 | 80 | high |
 | `0x00c3f860` | `uHmf9::dtor` | 0 | 92 | high |
-| `0x00c3f8c0` | `uHmfa::getDTI` | 0 | 6 | high |
 
 ## Biggest functions without a real name (start here)
 

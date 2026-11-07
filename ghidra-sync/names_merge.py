@@ -132,16 +132,20 @@ def merge(game, use_harvest=True):
             a = int(r["address"], 16)
             funcs[a] = Name(a, "function", r["namespace"], r["name"], "function_map", "", "", r["bucket"])
             stats["base"] += 1
-        explicit = _rows(os.path.join(FMAP, "names_to_apply.csv"))
-        origin = "names_to_apply"
+        lists = [("names_to_apply.csv", "names_to_apply"), ("lp2_from_lp1_apply.csv", "twin")]
     else:
-        explicit = _rows(os.path.join(FMAP, "lp1_names.csv"))
-        origin = "lp1_names"
-    for r in explicit:
+        # lead 2026-11-06: Twin's matched names first, so hand names in lp1_names.csv can refine them
+        lists = [("lp1_from_lp2_apply.csv", "twin"), ("lp1_names.csv", "lp1_names")]
+    explicit = []
+    for fn, org in lists:
+        p = os.path.join(FMAP, fn)
+        if os.path.exists(p):
+            explicit += [(r, org) for r in _rows(p)]
+    for r, _ in explicit:
         if r["kind"] == "function":
             evidence[(int(r["address"], 16), r["namespace"], r["name"])] = (r["confidence"], r["evidence"])
     # explicit list: every row is offered in file order (later rows can refine earlier ones)
-    for r in explicit:
+    for r, origin in explicit:
         a = int(r["address"], 16)
         n = Name(a, r["kind"], r["namespace"], r["name"], origin, r["confidence"], r["evidence"])
         if r["kind"] == "function":

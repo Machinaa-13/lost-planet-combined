@@ -6,7 +6,7 @@ Full list: `objects.csv`. Decompiles of these functions from the main Ghidra pro
 | | |
 |---|---|
 | Functions | 3886 (high 3595, medium 47, low 244) |
-| With a real name | 2094 |
+| With a real name | 2095 |
 | Code size | 826.0 KB |
 | Engine manual | `notes\engine\units-and-characters.md` |
 | Our DLL touches | 17 functions (2 hooked) |
@@ -31,7 +31,7 @@ Full list: `objects.csv`. Decompiles of these functions from the main Ghidra pro
 | `0x00d0ab10` | `uOm8100::vfunc_96_dugOut` | calls | src/dev/dig.cpp |
 | `0x00d0b1a0` | `uOm8100::vfunc_336_setLifeRemote` | calls | src/dev/dig.cpp |
 | `0x00d0b220` | `uOm8100::vfunc_53_lifeChanged` | calls | src/dev/dig.cpp |
-| `0x00d0ce60` | `uOm8317::vfunc_53` | calls | src/lp1/lp1_doors.cpp |
+| `0x00d0ce60` | `uOm8317::vfunc_53_update` | calls | src/lp1/lp1_doors.cpp |
 | `0x00d56a50` | `uOm862e::vfunc_52` | hooked | src/lp1/lp1_boss.cpp |
 | `0x008d8150` | `uControl::createByKind` | calls | src/lp1/lp1_squad.cpp |
 | `0x0080ce00` | `FUN_0080ce00` | hooked | src/lp1/lp1_boss.cpp |

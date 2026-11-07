@@ -424,7 +424,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00806140,HavokInfo::getDTI,6,0,0,high,class HavokInfo (class rule),
 0x008062e0,cHavokJobThreadMediator::MyDTI::newInstance,24,0,1,high,class cHavokJobThreadMediator::MyDTI (class rule),
 0x008063c0,HavokInfo::MyDTI::newInstance,185,0,1,high,class HavokInfo::MyDTI (class rule),
-0x00806740,sHavok::vfunc_06,163,0,5,high,class sHavok (class rule),calls src/door/clock.cpp
+0x00806740,sHavok::vfunc_06_stepWorld,163,0,5,high,class sHavok (class rule),hooked src/door/clock.cpp
 0x00807520,sHavok::getDTI,6,0,0,high,class sHavok (class rule),
 0x008075a0,sHavok::dtor,35,0,2,high,class sHavok (class rule),
 0x008080f0,sHavok::MyDTI::newInstance,34,0,2,high,class sHavok::MyDTI (class rule),

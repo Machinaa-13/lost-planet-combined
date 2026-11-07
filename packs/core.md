@@ -5,15 +5,15 @@ Full list: `core.csv`. Decompiles of these functions from the main Ghidra projec
 
 | | |
 |---|---|
-| Functions | 1680 (high 419, medium 856, low 405) |
-| With a real name | 323 |
-| Code size | 662.1 KB |
+| Functions | 1680 (high 423, medium 855, low 402) |
+| With a real name | 333 |
+| Code size | 661.8 KB |
 | Engine manual | `notes\engine\mt-core.md`, `notes\engine\resources.md` |
-| Our DLL touches | 26 functions (2 hooked) |
+| Our DLL touches | 27 functions (3 hooked) |
 
 ## Classes (58)
 
-`cResource` (31), `MtObject` (29), `sPlanetMain` (20), `sUnit` (16), `sMain` (15), `cUnit` (15), `MtFileStream` (14), `uScheduler` (13), `sArchiveManager` (11), `MtClipboardStream` (9), `MtMemoryStream` (9), `sPlanetUnit` (9), `sBenchmark` (8), `uGlobalScheduler` (8), `rScheduler` (7), `sPlanetBenchmark` (7), `MtHeapAllocator` (6), `MtBlockAllocator` (6), `MtVirtualAllocator` (6), `cResMan` (6), `sApp` (5), `sToolBase` (5), `sCapture` (5), `MtMemoryCachedStream` (5), `sDesktopTrace` (5), `uPlanetScheduler` (5), `uCustomFrameScheduler` (5), `LpDefaultAllocator` (5), `sApp::Item` (4), `MtDefaultAllocator` (4), `MtStream` (4), `sCaptureModel` (4), `cResItem` (4), `cSystem` (3), `sSyncPoint` (3), `MtFile::FileInfo` (3), `MtFile` (3), `MtAllocator` (3), `MtFCurve` (3), `sArchiveManager::Loader` (3), `sUnit::MoveLine` (2), `sBenchmark::BenchmarkInfo` (2), `sTool` (2), `sSyncPoint::syncPointElement` (2), `MtArray` (2), `MtPerformance` (2), `MtThread` (2), `MtFCurve::Key` (2), `sDesktopTrace::uDesktopLogUnit` (2), `sPlanetTool` (2), `uCustomFrameScheduler::CustomParam` (2), `cTinyRandom` (2), `uSchedulerEdit` (1), `MtRegistry` (1), `MtHeapArray` (1), `MtPerformanceCounter` (1), `MtPerformanceTimer` (1), `U32Class` (1)
+`cResource` (31), `MtObject` (29), `sPlanetMain` (23), `sMain` (16), `sUnit` (16), `cUnit` (15), `MtFileStream` (14), `uScheduler` (13), `sArchiveManager` (11), `MtClipboardStream` (9), `MtMemoryStream` (9), `sPlanetUnit` (9), `sBenchmark` (8), `uGlobalScheduler` (8), `rScheduler` (7), `sPlanetBenchmark` (7), `MtHeapAllocator` (6), `MtBlockAllocator` (6), `MtVirtualAllocator` (6), `cResMan` (6), `sApp` (5), `sToolBase` (5), `sCapture` (5), `MtMemoryCachedStream` (5), `sDesktopTrace` (5), `uPlanetScheduler` (5), `uCustomFrameScheduler` (5), `LpDefaultAllocator` (5), `sApp::Item` (4), `MtDefaultAllocator` (4), `MtStream` (4), `sCaptureModel` (4), `cResItem` (4), `cSystem` (3), `sSyncPoint` (3), `MtFile::FileInfo` (3), `MtFile` (3), `MtAllocator` (3), `MtFCurve` (3), `sArchiveManager::Loader` (3), `sUnit::MoveLine` (2), `sBenchmark::BenchmarkInfo` (2), `sTool` (2), `sSyncPoint::syncPointElement` (2), `MtArray` (2), `MtPerformance` (2), `MtThread` (2), `MtFCurve::Key` (2), `sDesktopTrace::uDesktopLogUnit` (2), `sPlanetTool` (2), `uCustomFrameScheduler::CustomParam` (2), `cTinyRandom` (2), `uSchedulerEdit` (1), `MtRegistry` (1), `MtHeapArray` (1), `MtPerformanceCounter` (1), `MtPerformanceTimer` (1), `U32Class` (1)
 
 ## Singletons
 
@@ -38,16 +38,17 @@ Full list: `core.csv`. Decompiles of these functions from the main Ghidra projec
 | `0x0049cef0` | `cResource::cResource` | calls | src/lp1_redirect.cpp |
 | `0x0084c5f0` | `sPlanetMain::setStopMoveFlag` | calls | src/ui/ui_ingame.cpp |
 | `0x007dd460` | `sPlanetMain::setStatusFlag` | calls | src/ui/ui_ingame.cpp |
+| `0x008d7a00` | `sPlanetMain::requestMissionClear` | calls | src/lp1/lp1_boss.cpp |
 | `0x007d6830` | `sPlanetMain::setEnemySetFlag` | calls | src/lp1/mission.cpp |
 | `0x0078f970` | `MtDTI::findById` | calls | src/dev/spawn.cpp |
-| `0x0045bd50` | `sMain::vfunc_06_frameTimer` | calls | src/door/clock.cpp |
-| `0x004a1380` | `sUnit::vfunc_06` | calls | src/door/clock.cpp |
-| `0x004a14c0` | `sUnit::vfunc_12` | calls | src/door/clock.cpp |
+| `0x0045bd50` | `sMain::vfunc_06_frameTimer` | hooked | src/door/clock.cpp |
+| `0x004a1380` | `sUnit::vfunc_06_moveAllLines` | calls | src/door/clock.cpp |
+| `0x004a14c0` | `sUnit::vfunc_12_allLinesPostPass` | calls | src/door/clock.cpp |
 | `0x004a1520` | `sUnit::vfunc_08_moveLine` | calls | src/dev/devroom.cpp |
 | `0x0084d900` | `sPlanetMain::decideLanguage` | hooked | src/language.cpp |
 | `0x0084dac0` | `sPlanetMain::init` | calls | src/language.cpp |
 | `0x00854280` | `sPlanetMain::applyStopFlags` | hooked | src/door/clock.cpp, src/ui/ui_ingame.cpp |
-| `0x004a1460` | `sUnit::vfunc_10` | calls | src/door/clock.cpp |
+| `0x004a1460` | `sUnit::vfunc_10_allLinesLatePass` | calls | src/door/clock.cpp |
 | `0x00551660` | `uScheduler::vfunc_12` | calls | src/lp1/lp1_demo.cpp |
 | `0x00556bf0` | `rScheduler::vfunc_09_load` | calls | src/lp1/lp1_demo.cpp |
 | `0x00854720` | `sPlanetMain::vfunc_06_frame` | calls | src/door/clock.cpp |
@@ -56,7 +57,7 @@ Full list: `core.csv`. Decompiles of these functions from the main Ghidra projec
 | `0x007e59d0` | `setEventEndFlag` | calls | src/lp1_area_script.cpp |
 | `0x007fd2a0` | `FUN_007fd2a0` | calls | src/dev/warp.cpp |
 | `0x009031e0` | `FUN_009031e0` | calls | src/ui/ui_ingame.cpp |
-| `0x00f84900` | `FUN_00f84900` | calls | src/dev/bgcopy.cpp |
+| `0x00f84900` | `activateMainWindow` | calls | src/dev/bgcopy.cpp |
 | `0x0084dfd0` | `FUN_0084dfd0` | calls | src/door/clock.cpp |
 | `0x00900bd0` | `openSignboardPost` | calls | src/ui/ui_ingame.cpp |
 | `0x009a9cf0` | `findPickupNear` | calls | src/dev/dig.cpp |
@@ -64,6 +65,8 @@ Full list: `core.csv`. Decompiles of these functions from the main Ghidra projec
 From `rebuild\hooks.csv`:
 
 - `0x0084d900` sPlanetMain language decision: __thiscall int(int hint) (dll/src/language.cpp, replace): LPC.ini [General] Language decides the language; the game's registry lookup still runs but its result is discarded (Language=Auto keeps the game's)
+- `0x0045bd50` sMain::vfunc_06 frame timer (thiscall, plain ret) (dll/src/door/clock.cpp, patch): door time (Clock 2026-11-06): before: mMaxFps 10000 while uncapped; after: mDeltaTime x scale, 0 on frozen frames, step counting; idle / release / warp safety
+- `0x00854280` sPlanetMain::applyStopFlags (fastcall ecx = sPlanetMain, plain ret) (dll/src/door/clock.cpp, patch): door time pause: after the game, every move line gets the stop bit (+8 bit 2) on frozen frames, put back to the stop levels after; runs uCtrlCamera / uPlanetCamera by hand with dt 0
 
 ## Most-called named functions
 
@@ -92,13 +95,13 @@ From `rebuild\hooks.csv`:
 | `0x00551800` | `uScheduler::set_mpScheduler` | 29 | 90 | high |
 | `0x0078f6c0` | `MtProperty::allocFromPool` | 26 | 114 | high |
 | `0x007dd460` | `sPlanetMain::setStatusFlag` | 25 | 77 | high |
+| `0x008d7a00` | `sPlanetMain::requestMissionClear` | 15 | 62 | high |
 | `0x00c3db30` | `uHmCustom::setPart` | 13 | 197 | medium |
 | `0x005514c0` | `uScheduler::get_Frame` | 9 | 44 | high |
 | `0x007d6830` | `sPlanetMain::setEnemySetFlag` | 9 | 80 | high |
+| `0x0084c7d0` | `sPlanetMain::setMissionFlag` | 9 | 80 | high |
 | `0x0078f910` | `MtDTI::findByName` | 8 | 85 | high |
 | `0x0074aa70` | `MtObject::createProperty` | 7 | 89 | high |
-| `0x0078f970` | `MtDTI::findById` | 7 | 37 | high |
-| `0x007dd500` | `sPlanetMain::setFlag1460C` | 7 | 77 | high |
 
 ## Biggest functions without a real name (start here)
 
@@ -130,5 +133,5 @@ From `rebuild\hooks.csv`:
 - (resources.md) getResource flags 0x100 / 0x200 / 4 / 0x20 in detail; the 'ARCS' variant (flash cut-ins, reference lists such as `event_lp2\arcList\aArea_1_08`).
 - (resources.md) A finer "reload one resource" path (today: reload the whole area via Warp, ~1 s).
 - (resources.md) Seven sound formats and EFL have no reader of ours in C++.
-- 405 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 402 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

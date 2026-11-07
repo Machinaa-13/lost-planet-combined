@@ -965,7 +965,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00d0cd80,uOm820a::getDTI,6,0,0,high,class uOm820a (class rule),
 0x00d0cdf0,uOm820a::vfunc_41,51,0,3,high,class uOm820a (class rule),
 0x00d0ce30,uOm8317::MyDTI::newInstance,34,0,2,high,class uOm8317::MyDTI (class rule),
-0x00d0ce60,uOm8317::vfunc_53,2975,0,8,high,class uOm8317 (class rule),calls src/lp1/lp1_doors.cpp
+0x00d0ce60,uOm8317::vfunc_53_update,2975,0,8,high,class uOm8317 (class rule),calls src/lp1/lp1_doors.cpp
 0x00d0da30,uOm820a::MyDTI::newInstance,34,0,2,high,class uOm820a::MyDTI (class rule),
 0x00d0da60,uOm820a::vfunc_52,218,0,2,high,class uOm820a (class rule),
 0x00d0db40,uOm8317::dtor,98,0,3,high,class uOm8317 (class rule),

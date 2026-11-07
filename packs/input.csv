@@ -6,6 +6,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0085f200,sPlanetPad::applyKeyConfig,79,5,3,high,class sPlanetPad (class rule),calls src/ui/ui_hud.cpp;src/ui/ui_keys.cpp
 0x00692de0,sMouse::sMouse,440,3,5,high,class sMouse (subsystem_classes.csv),
 0x00693700,sKeyboard::sKeyboard,376,3,6,high,class sKeyboard (subsystem_classes.csv),
+0x00693b40,sKeyboard::allowAccessibilityKeys,454,3,1,high,class sKeyboard (subsystem_classes.csv),
 0x00860860,sPlanetPad::keyboardToPad,968,3,0,high,class sPlanetPad (class rule),
 0x00569aa0,sPad::Pad::Pad,195,2,2,high,class sPad::Pad (class rule),
 0x0056b910,sPad::sPad,918,2,7,high,class sPad (class rule),
@@ -16,9 +17,11 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00861ab0,sPlanetPad::sPlanetPad,708,2,7,high,class sPlanetPad (class rule),
 0x00876f30,sVibMgr::sVibMgr,219,2,5,high,class sVibMgr (class rule),
 0x0056bfb0,sPad::vfunc_06,244,1,4,high,class sPad (class rule),
+0x0056c4e0,sPad::detectPads,110,1,1,high,class sPad (class rule),
 0x0056c6f0,sPad::createProperty,407,1,1,high,class sPad (class rule),
+0x00693040,sMouse::setCursorPos,205,1,2,high,class sMouse (subsystem_classes.csv),calls src/door/fields.cpp
 0x00693110,sMouse::readDirectInput,517,1,2,high,class sMouse (subsystem_classes.csv),
-0x00693320,sMouse::vfunc_06_update,501,1,5,high,class sMouse (subsystem_classes.csv),calls src/dev/bgcopy.cpp;src/feel/mouse.cpp
+0x00693320,sMouse::vfunc_06_update,501,1,5,high,class sMouse (subsystem_classes.csv),calls src/dev/bgcopy.cpp;src/door/fields.cpp;src/feel/mouse.cpp
 0x00693520,sMouse::createProperty,398,1,1,high,class sMouse (subsystem_classes.csv),
 0x00693d10,sKeyboard::readDirectInput,396,1,2,high,class sKeyboard (subsystem_classes.csv),
 0x00693ea0,sKeyboard::vfunc_06_update,344,1,1,high,class sKeyboard (subsystem_classes.csv),
@@ -153,7 +156,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00f04cd0,FUN_00f04cd0,187,2,1,medium,uses singleton of that system,
 0x0056c0b0,FUN_0056c0b0,328,1,6,medium,uses singleton of that system,
 0x0056c250,FUN_0056c250,319,1,6,medium,uses singleton of that system,
-0x0056c4e0,FUN_0056c4e0,110,1,1,medium,uses singleton of that system,
 0x0077ed70,FUN_0077ed70,430,1,1,medium,uses singleton of that system,
 0x008475f0,FUN_008475f0,163,1,2,medium,uses singleton of that system,
 0x00854490,FUN_00854490,69,1,3,medium,uses singleton of that system,
@@ -194,7 +196,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x009d2fd0,uCharacterBase::vfunc_236,688,0,2,medium,uses singleton of that system,
 0x00f7c7f0,FUN_00f7c7f0,41,7,0,low,job 02: all 7 callers are Input,
 0x00fde740,FUN_00fde740,75,4,0,low,2 known callers are Input,
-0x00693b40,FUN_00693b40,454,3,1,low,2 known callers are Input,
 0x008754b0,FUN_008754b0,342,3,0,low,2 known callers are Input,
 0x00875c70,FUN_00875c70,146,3,1,low,2 known callers are Input,
 0x00fde880,FUN_00fde880,177,3,3,low,2 known callers are Input,
@@ -219,7 +220,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0056c550,FUN_0056c550,404,1,1,low,job 02: all 1 callers are Input,
 0x0056c890,FUN_0056c890,1439,1,10,low,job 02: all 1 callers are Input,
 0x0056cff0,FUN_0056cff0,76,1,0,low,job 02: all 1 callers are Input,
-0x00693040,FUN_00693040,205,1,2,low,job 02: all 1 callers are Input,
 0x006d9910,FUN_006d9910,192,1,1,low,all 1 callers are Input,
 0x006dac20,FUN_006dac20,65,1,0,low,job 02: all 1 callers are Input,
 0x006dac70,FUN_006dac70,65,1,0,low,job 02: all 1 callers are Input,

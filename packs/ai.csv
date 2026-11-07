@@ -96,15 +96,17 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00908900,cThink::createThinkById,51,1,2,high,class cThink (subsystem_classes.csv),hooked src/lp1/lp1_squad.cpp;src/lp1/lp1_squad.h
 0x009098a0,cThink::vfunc_34_searchTargets,567,1,10,high,class cThink (subsystem_classes.csv),calls src/lp1/lp1_squad.cpp;src/party.cpp
 0x0090c880,cThink::throwGrenade,465,1,8,high,class cThink (subsystem_classes.csv),
-0x00913c10,cThink::vfunc_30,9341,1,83,high,class cThink (subsystem_classes.csv),
+0x00913c10,cThink::vfunc_30_condition,9341,1,83,high,class cThink (subsystem_classes.csv),
 0x00916290,cThink::vfunc_31,1715,1,46,high,class cThink (subsystem_classes.csv),
 0x00918230,cThinkPlanAI::get_mDestHistory,50,1,0,high,class cThinkPlanAI (subsystem_classes.csv),
+0x0091f1e0,cThinkEventScript::step,452,1,6,high,class cThinkEventScript (subsystem_classes.csv),
 0x00920710,cThink::meleeA,44,1,1,high,class cThink (subsystem_classes.csv),
 0x00920740,cThink::meleeC,127,1,2,high,class cThink (subsystem_classes.csv),
 0x009207f0,cThink::meleeB,44,1,1,high,class cThink (subsystem_classes.csv),
 0x00928780,cThink::grappleStart,480,1,10,high,class cThink (subsystem_classes.csv),
 0x00928960,cThink::grappleHang,1139,1,12,high,class cThink (subsystem_classes.csv),
 0x00928de0,cThink::onFootStep,1927,1,18,high,class cThink (subsystem_classes.csv),hooked src/feel/reloadcancel.cpp
+0x0098a530,cThinkEnemy::missionBit,38,1,0,high,class cThinkEnemy (subsystem_classes.csv),
 0x0098b450,cThinkEnemy::vfunc_08,309,1,9,high,class cThinkEnemy (subsystem_classes.csv),
 0x0098b590,cThinkEnemy::vfunc_123,21,1,1,high,class cThinkEnemy (subsystem_classes.csv),
 0x0098bbb0,cThinkEnemy::vfunc_141,498,1,5,high,class cThinkEnemy (subsystem_classes.csv),
@@ -1908,7 +1910,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0091f020,FUN_0091f020,105,1,1,low,job 02: all 1 callers are AI,
 0x0091f090,FUN_0091f090,97,1,1,low,job 02: all 1 callers are AI,
 0x0091f100,FUN_0091f100,73,1,1,low,job 02: all 1 callers are AI,
-0x0091f1e0,FUN_0091f1e0,452,1,6,low,job 02: all 1 callers are AI,
 0x0091f450,FUN_0091f450,48,1,0,low,job 02: all 1 callers are AI,
 0x0091f520,FUN_0091f520,41,1,0,low,job 02: all 1 callers are AI,
 0x0091f550,FUN_0091f550,44,1,0,low,job 02: all 1 callers are AI,

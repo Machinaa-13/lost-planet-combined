@@ -1570,7 +1570,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0045bc60,sMain::set_mFrameWait,51,3,0,core,high,class sMain (class rule),,0
 0x0045bca0,FUN_0045bca0,118,1,1,core,low,all 1 callers are MT core/Resources,,0
 0x0045bd20,FUN_0045bd20,42,2,0,shared,shared,called from 2 systems,,0
-0x0045bd50,sMain::vfunc_06_frameTimer,1156,1,9,core,high,class sMain (class rule),calls src/door/clock.cpp,0
+0x0045bd50,sMain::vfunc_06_frameTimer,1156,1,9,core,high,class sMain (class rule),hooked src/door/clock.cpp,0
 0x0045c1e0,sMain::vfunc_07,406,1,1,core,high,class sMain (class rule),,0
 0x0045c380,sMain::vfunc_13,39,0,1,core,high,class sMain (class rule),,0
 0x0045c3b0,sMain::vfunc_14,71,0,1,core,high,class sMain (class rule),,0
@@ -1583,7 +1583,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0045c8a0,sMain::vfunc_18,99,0,2,core,high,class sMain (class rule),,0
 0x0045c910,sMain::vfunc_17,84,1,4,core,high,class sMain (class rule),,0
 0x0045c990,createWorkerPool,172,1,6,,,,,0
-0x0045ca40,FUN_0045ca40,202,1,1,core,low,all 1 callers are MT core/Resources,,0
+0x0045ca40,sMain::measureActualFps,202,1,1,core,high,class sMain (class rule),,0
 0x0045cb10,FUN_0045cb10,24,3,1,shared,shared,called from 2 systems,,0
 0x0045cb30,FUN_0045cb30,66,2,4,,,,,0
 0x0045cb80,FUN_0045cb80,84,2,3,,,,,0
@@ -1968,7 +1968,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x004969e0,FUN_004969e0,400,2,0,,,,,0
 0x00496b70,FUN_00496b70,153,16,10,rendering,medium,uses singleton of that system,,0
 0x00496c10,FUN_00496c10,462,1,8,rendering,medium,uses singleton of that system,,0
-0x00496de0,FUN_00496de0,335,1,9,core,low,all 1 callers are MT core/Resources,,0
+0x00496de0,sRender::present,335,1,9,rendering,high,class sRender (subsystem_classes.csv),,0
 0x00496f40,FUN_00496f40,178,1,2,,,,,0
 0x00497000,FUN_00497000,946,1,4,rendering,medium,uses singleton of that system,,0
 0x004973c0,sRender::vfunc_05,212,0,4,rendering,high,class sRender (subsystem_classes.csv),,0
@@ -2006,7 +2006,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0049be30,FUN_0049be30,647,1,4,rendering,low,job 02: all 1 callers are Rendering,,0
 0x0049c0c0,FUN_0049c0c0,882,1,3,rendering,low,job 02: all 1 callers are Rendering,,0
 0x0049c440,FUN_0049c440,669,40,1,rendering,medium,string ERR08 : Memory overrun. : %s | E_FAIL | ,,0
-0x0049c730,FUN_0049c730,169,2,2,shared,shared,called from 2 systems,,0
+0x0049c730,FUN_0049c730,169,2,2,rendering,medium,all 2 callers are Rendering,,0
 0x0049c7e0,FUN_0049c7e0,1597,5,8,rendering,low,4 known callers are Rendering,,0
 0x0049ce20,cResource::getDTI,6,0,0,core,high,class cResource (class rule),,0
 0x0049ce60,cResource::vfunc_06,6,0,0,core,high,class cResource (class rule),,0
@@ -2091,12 +2091,12 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x004a10a0,sUnit::vfunc_14_drawLine,594,0,4,core,high,class sUnit (class rule),,0
 0x004a1300,sUnit::vfunc_05,81,1,0,core,high,class sUnit (class rule),,0
 0x004a1360,sUnit::vfunc_13,23,0,0,core,high,class sUnit (class rule),,0
-0x004a1380,sUnit::vfunc_06,209,1,1,core,high,class sUnit (class rule),calls src/door/clock.cpp,0
-0x004a1460,sUnit::vfunc_10,92,0,1,core,high,class sUnit (class rule),calls src/door/clock.cpp,0
-0x004a14c0,sUnit::vfunc_12,92,1,1,core,high,class sUnit (class rule),calls src/door/clock.cpp,0
+0x004a1380,sUnit::vfunc_06_moveAllLines,209,1,1,core,high,class sUnit (class rule),calls src/door/clock.cpp,0
+0x004a1460,sUnit::vfunc_10_allLinesLatePass,92,0,1,core,high,class sUnit (class rule),calls src/door/clock.cpp,0
+0x004a14c0,sUnit::vfunc_12_allLinesPostPass,92,1,1,core,high,class sUnit (class rule),calls src/door/clock.cpp,0
 0x004a1520,sUnit::vfunc_08_moveLine,304,1,2,core,high,class sUnit (class rule),calls src/dev/devroom.cpp,0
-0x004a1650,sUnit::vfunc_09,249,0,1,core,high,class sUnit (class rule),,0
-0x004a1750,sUnit::vfunc_11,155,1,0,core,high,class sUnit (class rule),,0
+0x004a1650,sUnit::vfunc_09_lineLatePass,249,0,1,core,high,class sUnit (class rule),,0
+0x004a1750,sUnit::vfunc_11_linePostPass,155,1,0,core,high,class sUnit (class rule),,0
 0x004a17f0,sUnit::createProperty,102,1,1,core,high,class sUnit (class rule),,0
 0x004a1860,FUN_004a1860,150,23,2,shared,shared,called from 4 systems,,0
 0x004a1900,sUnit::addUnitToLine,199,556,2,core,high,class sUnit (class rule),calls src/lp1/lp1_ak10.cpp;src/lp1/lp1_doors.cpp,1
@@ -3356,7 +3356,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0056c390,FUN_0056c390,22,1,1,input,low,all 1 callers are Input,,0
 0x0056c3b0,FUN_0056c3b0,214,3,0,core,medium,uses singleton of that system,,0
 0x0056c490,FUN_0056c490,77,1,0,input,low,job 02: all 1 callers are Input,,0
-0x0056c4e0,FUN_0056c4e0,110,1,1,input,medium,uses singleton of that system,,0
+0x0056c4e0,sPad::detectPads,110,1,1,input,high,class sPad (class rule),,0
 0x0056c550,FUN_0056c550,404,1,1,input,low,job 02: all 1 callers are Input,,0
 0x0056c6f0,sPad::createProperty,407,1,1,input,high,class sPad (class rule),,0
 0x0056c890,FUN_0056c890,1439,1,10,input,low,job 02: all 1 callers are Input,,0
@@ -5113,16 +5113,16 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00692de0,sMouse::sMouse,440,3,5,input,high,class sMouse (subsystem_classes.csv),,0
 0x00692fa0,sMouse::dtor,35,0,2,input,high,class sMouse (subsystem_classes.csv),,0
 0x00692fd0,FUN_00692fd0,99,2,1,input,medium,uses singleton of that system,,0
-0x00693040,FUN_00693040,205,1,2,input,low,job 02: all 1 callers are Input,,0
+0x00693040,sMouse::setCursorPos,205,1,2,input,high,class sMouse (subsystem_classes.csv),calls src/door/fields.cpp,0
 0x00693110,sMouse::readDirectInput,517,1,2,input,high,class sMouse (subsystem_classes.csv),,0
-0x00693320,sMouse::vfunc_06_update,501,1,5,input,high,class sMouse (subsystem_classes.csv),calls src/dev/bgcopy.cpp;src/feel/mouse.cpp,0
+0x00693320,sMouse::vfunc_06_update,501,1,5,input,high,class sMouse (subsystem_classes.csv),calls src/dev/bgcopy.cpp;src/door/fields.cpp;src/feel/mouse.cpp,0
 0x00693520,sMouse::createProperty,398,1,1,input,high,class sMouse (subsystem_classes.csv),,0
 0x006936b0,sKeyboard::getDTI,6,0,0,input,high,class sKeyboard (subsystem_classes.csv),,0
 0x006936d0,sKeyboard::MyDTI::newInstance,34,0,2,input,high,class sKeyboard::MyDTI (outer class),,0
 0x00693700,sKeyboard::sKeyboard,376,3,6,input,high,class sKeyboard (subsystem_classes.csv),,0
 0x00693880,sKeyboard::dtor,35,0,2,input,high,class sKeyboard (subsystem_classes.csv),,0
 0x006938b0,FUN_006938b0,422,2,4,input,low,job 02: all 2 callers are Input,,0
-0x00693b40,FUN_00693b40,454,3,1,input,low,2 known callers are Input,,0
+0x00693b40,sKeyboard::allowAccessibilityKeys,454,3,1,input,high,class sKeyboard (subsystem_classes.csv),,0
 0x00693d10,sKeyboard::readDirectInput,396,1,2,input,high,class sKeyboard (subsystem_classes.csv),,0
 0x00693ea0,sKeyboard::vfunc_06_update,344,1,1,input,high,class sKeyboard (subsystem_classes.csv),,0
 0x00694000,sKeyboard::createProperty,546,1,1,input,high,class sKeyboard (subsystem_classes.csv),,0
@@ -6524,7 +6524,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0074d9e0,nDraw::OcclusionQuery::MyDTI::newInstance,43,0,2,rendering,high,class nDraw::OcclusionQuery::MyDTI (outer class),,0
 0x0074da10,nDraw::OcclusionQuery::dtor,41,0,2,rendering,high,class nDraw::OcclusionQuery (subsystem_classes.csv),,0
 0x0074da40,FUN_0074da40,80,8,3,shared,shared,called from 3 systems,,0
-0x0074da90,FUN_0074da90,88,2,2,shared,shared,called from 2 systems,,0
+0x0074da90,FUN_0074da90,88,2,2,rendering,medium,all 2 callers are Rendering,,0
 0x0074daf0,nDraw::VertexBuffer::getDTI,6,0,0,rendering,high,class nDraw::VertexBuffer (subsystem_classes.csv),,0
 0x0074db00,nDraw::VertexBuffer::MyDTI::newInstance,75,0,2,rendering,high,class nDraw::VertexBuffer::MyDTI (outer class),,0
 0x0074db50,FUN_0074db50,33,2,2,shared,shared,called from 2 systems,,0
@@ -8397,7 +8397,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x007d68d0,FUN_007d68d0,4,1,0,,,,,0
 0x007d68e0,FUN_007d68e0,34,162,0,shared,shared,called from 16 systems,,0
 0x007d6910,FUN_007d6910,29,22,0,shared,shared,called from 10 systems,,0
-0x007d6930,FUN_007d6930,52,63,0,shared,shared,called from 12 systems,,0
+0x007d6930,playerControlledUnit,52,63,0,shared,shared,called from 12 systems,,0
 0x007d6970,FUN_007d6970,7,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
 0x007d6980,FUN_007d6980,14,1,0,,,,,0
 0x007d6990,FUN_007d6990,6,2,0,sound,low,job 02: all 2 callers are Sound,,0
@@ -8417,7 +8417,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x007d7370,FUN_007d7370,87,1,0,sound,low,job 02: all 1 callers are Sound,,0
 0x007d73d0,sAreaHit::vfunc_05,100,2,1,area,high,class sAreaHit (subsystem_classes.csv),,0
 0x007d7440,FUN_007d7440,523,2,1,core,medium,uses singleton of that system,,0
-0x007d7650,FUN_007d7650,144,1,3,area,low,job 02: all 1 callers are Area loading,,0
+0x007d7650,sAreaHit::actContinuePoint,144,1,3,area,high,class sAreaHit (subsystem_classes.csv),,0
 0x007d76e0,sAreaHit::createProperty,207,0,2,area,high,class sAreaHit (subsystem_classes.csv),,0
 0x007d77b0,sAreaHit::sAreaHit,208,2,2,area,high,class sAreaHit (subsystem_classes.csv),,0
 0x007d7890,sAreaHit::getDTI,6,0,0,area,high,class sAreaHit (subsystem_classes.csv),,0
@@ -9194,7 +9194,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00806260,FUN_00806260,115,1,4,core,low,all 1 callers are MT core/Resources,,0
 0x008062e0,cHavokJobThreadMediator::MyDTI::newInstance,24,0,1,collision,high,class cHavokJobThreadMediator::MyDTI (class rule),,0
 0x008063c0,HavokInfo::MyDTI::newInstance,185,0,1,collision,high,class HavokInfo::MyDTI (class rule),,0
-0x00806740,sHavok::vfunc_06,163,0,5,collision,high,class sHavok (class rule),calls src/door/clock.cpp,0
+0x00806740,sHavok::vfunc_06_stepWorld,163,0,5,collision,high,class sHavok (class rule),hooked src/door/clock.cpp,0
 0x008067f0,FUN_008067f0,86,1,3,collision,low,all 1 callers are Collision/Havok glue,,0
 0x00806850,FUN_00806850,88,1,2,collision,low,all 1 callers are Collision/Havok glue,,0
 0x008068b0,FUN_008068b0,8,0,1,,,,,0
@@ -10154,7 +10154,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0084c6e0,FUN_0084c6e0,92,44,2,area,low,job 02: all 44 callers are Area loading,,0
 0x0084c740,FUN_0084c740,92,1,2,area,low,job 02: all 1 callers are Area loading,,0
 0x0084c7a0,FUN_0084c7a0,42,1,0,core,low,all 1 callers are MT core/Resources,,0
-0x0084c7d0,FUN_0084c7d0,80,9,2,shared,shared,called from 4 systems,,0
+0x0084c7d0,sPlanetMain::setMissionFlag,80,9,2,core,high,class sPlanetMain (parent sMain),,0
 0x0084c820,FUN_0084c820,77,1,2,area,low,job 02: all 1 callers are Area loading,,0
 0x0084c870,FUN_0084c870,80,1,2,area,low,job 02: all 1 callers are Area loading,,0
 0x0084c8c0,FUN_0084c8c0,69,2,2,shared,shared,called from 2 systems,,0
@@ -10179,7 +10179,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0084ce10,sPlanetMain::createHeaps,370,1,5,core,high,class sPlanetMain (parent sMain),,0
 0x0084cf90,FUN_0084cf90,106,1,2,core,low,all 1 callers are MT core/Resources,,0
 0x0084d000,FUN_0084d000,119,1,0,core,medium,uses singleton of that system,,0
-0x0084d080,FUN_0084d080,447,1,2,core,low,all 1 callers are MT core/Resources,,0
+0x0084d080,sPlanetMain::frameBegin,447,1,2,core,high,class sPlanetMain (parent sMain),,0
 0x0084d240,FUN_0084d240,982,4,3,core,medium,uses singleton of that system,,0
 0x0084d790,FUN_0084d790,157,1,0,core,low,all 1 callers are MT core/Resources,,0
 0x0084d830,FUN_0084d830,94,1,2,rendering,low,job 02: all 1 callers are Rendering,,0
@@ -13003,7 +13003,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x008d7300,uPlanetCamera::vfunc_06,5,1,0,camera,high,class uPlanetCamera (class rule),calls src/door/clock.cpp,0
 0x008d7310,uPlanetCamera::MyDTI::newInstance,34,0,2,camera,high,class uPlanetCamera::MyDTI (class rule),,0
 0x008d7340,uPlanetCamera::dtor,41,0,2,camera,high,class uPlanetCamera (class rule),,0
-0x008d7370,uPlanetCamera::vfunc_14,41,0,1,camera,high,class uPlanetCamera (class rule),,0
+0x008d7370,uPlanetCamera::vfunc_14_getView,41,0,1,camera,high,class uPlanetCamera (class rule),,0
 0x008d73a0,uPlanetScreenSpace::createProperty,5,0,1,,,,,0
 0x008d73b0,uPlanetScreenSpace::getDTI,6,0,0,,,,,0
 0x008d73c0,uPlanetScreenSpace::vfunc_17,209,0,0,core,medium,uses singleton of that system,,0
@@ -13028,7 +13028,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x008d78f0,FUN_008d78f0,108,3,3,network,low,2 known callers are Network,,0
 0x008d7960,FUN_008d7960,72,2,2,,,,,0
 0x008d79b0,FUN_008d79b0,72,3,2,,,,,0
-0x008d7a00,FUN_008d7a00,62,15,2,shared,shared,called from 3 systems,calls src/lp1/lp1_boss.cpp,1
+0x008d7a00,sPlanetMain::requestMissionClear,62,15,2,core,high,class sPlanetMain (parent sMain),calls src/lp1/lp1_boss.cpp,1
 0x008d7a40,FUN_008d7a40,272,5,2,shared,shared,called from 3 systems,,0
 0x008d7b50,uControl::getDTI,6,0,0,,,,,0
 0x008d7b60,FUN_008d7b60,127,6,2,shared,shared,called from 3 systems,,0
@@ -13639,7 +13639,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x009134a0,FUN_009134a0,540,1,13,network,low,all 1 callers are Network,,0
 0x009136c0,FUN_009136c0,1227,2,13,network,medium,uses singleton of that system,,0
 0x00913b90,FUN_00913b90,121,1,2,ai,low,job 02: all 1 callers are AI,,0
-0x00913c10,cThink::vfunc_30,9341,1,83,ai,high,class cThink (subsystem_classes.csv),,0
+0x00913c10,cThink::vfunc_30_condition,9341,1,83,ai,high,class cThink (subsystem_classes.csv),,0
 0x00916290,cThink::vfunc_31,1715,1,46,ai,high,class cThink (subsystem_classes.csv),,0
 0x00916a40,cThink::vfunc_07,372,4,4,ai,high,class cThink (subsystem_classes.csv),,0
 0x00916bc0,FUN_00916bc0,82,4,1,shared,shared,called from 4 systems,,0
@@ -13744,7 +13744,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0091f100,FUN_0091f100,73,1,1,ai,low,job 02: all 1 callers are AI,,0
 0x0091f150,cThinkEventScript::MyDTI::newInstance,83,0,2,ai,high,class cThinkEventScript::MyDTI (outer class),,0
 0x0091f1b0,cThinkEventScript::dtor,41,0,2,ai,high,class cThinkEventScript (subsystem_classes.csv),,0
-0x0091f1e0,FUN_0091f1e0,452,1,6,ai,low,job 02: all 1 callers are AI,,0
+0x0091f1e0,cThinkEventScript::step,452,1,6,ai,high,class cThinkEventScript (subsystem_classes.csv),,0
 0x0091f3f0,cThinkEventScript::vfunc_06,87,0,1,ai,high,class cThinkEventScript (subsystem_classes.csv),,0
 0x0091f450,FUN_0091f450,48,1,0,ai,low,job 02: all 1 callers are AI,,0
 0x0091f480,FUN_0091f480,53,2,0,ai,low,job 02: all 2 callers are AI,,0
@@ -16768,7 +16768,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0098a3d0,cThinkEnemy::vfunc_94,7,0,0,ai,high,class cThinkEnemy (subsystem_classes.csv),,0
 0x0098a3e0,cThinkEnemy::vfunc_36,9,0,0,ai,high,class cThinkEnemy (subsystem_classes.csv),,0
 0x0098a3f0,FUN_0098a3f0,142,1,2,ai,low,job 02: all 1 callers are AI,,0
-0x0098a530,FUN_0098a530,38,1,0,core,medium,uses singleton of that system,,0
+0x0098a530,cThinkEnemy::missionBit,38,1,0,ai,high,class cThinkEnemy (subsystem_classes.csv),,0
 0x0098a560,FUN_0098a560,55,1,1,ai,low,job 02: all 1 callers are AI,,0
 0x0098a5a0,FUN_0098a5a0,46,1,0,ai,low,job 02: all 1 callers are AI,,0
 0x0098a5d0,FUN_0098a5d0,44,1,1,ai,low,job 02: all 1 callers are AI,,0
@@ -24495,7 +24495,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00c20c50,uHm04::vfunc_41,92,0,5,enemy,high,class uHm04 (subsystem_classes.csv),,0
 0x00c20cb0,uHm04::vfunc_52,157,0,6,enemy,high,class uHm04 (subsystem_classes.csv),,0
 0x00c20d50,uHm04::vfunc_53,27,0,1,enemy,high,class uHm04 (subsystem_classes.csv),,0
-0x00c20d70,uHuman::vfunc_379,171,0,1,player,high,class uHuman (subsystem_classes.csv),,0
+0x00c20d70,uHuman::vfunc_379_actWireHang,171,0,1,player,high,class uHuman (subsystem_classes.csv),,0
 0x00c20e20,uHm04::vfunc_355,343,0,3,enemy,high,class uHm04 (subsystem_classes.csv),,0
 0x00c20f80,uHm04::vfunc_356,343,0,3,enemy,high,class uHm04 (subsystem_classes.csv),,0
 0x00c210e0,FUN_00c210e0,429,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
@@ -25694,7 +25694,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00c72ab0,uHuman::vfunc_456,1053,0,6,player,high,class uHuman (subsystem_classes.csv),,0
 0x00c72ed0,uHuman::vfunc_461,963,0,8,player,high,class uHuman (subsystem_classes.csv),,0
 0x00c732b0,uHuman::vfunc_463,1094,0,12,player,high,class uHuman (subsystem_classes.csv),,0
-0x00c73710,uHuman::vfunc_378,314,0,5,player,high,class uHuman (subsystem_classes.csv),,0
+0x00c73710,uHuman::vfunc_378_actWireEnd,314,0,5,player,high,class uHuman (subsystem_classes.csv),,0
 0x00c73850,uHuman::vfunc_380,1765,0,14,player,high,class uHuman (subsystem_classes.csv),,0
 0x00c73f60,uHuman::vfunc_381_upperBody,673,0,11,player,high,class uHuman (subsystem_classes.csv),hooked src/feel/reloadcancel.cpp,0
 0x00c74210,uHuman::vfunc_523,555,0,3,player,high,class uHuman (subsystem_classes.csv),,0
@@ -28324,7 +28324,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00d0cd90,FUN_00d0cd90,82,1,4,motion,medium,string model\om\om820a\om820a | motion\om\om820,,0
 0x00d0cdf0,uOm820a::vfunc_41,51,0,3,objects,high,class uOm820a (class rule),,0
 0x00d0ce30,uOm8317::MyDTI::newInstance,34,0,2,objects,high,class uOm8317::MyDTI (class rule),,0
-0x00d0ce60,uOm8317::vfunc_53,2975,0,8,objects,high,class uOm8317 (class rule),calls src/lp1/lp1_doors.cpp,1
+0x00d0ce60,uOm8317::vfunc_53_update,2975,0,8,objects,high,class uOm8317 (class rule),calls src/lp1/lp1_doors.cpp,1
 0x00d0da30,uOm820a::MyDTI::newInstance,34,0,2,objects,high,class uOm820a::MyDTI (class rule),,0
 0x00d0da60,uOm820a::vfunc_52,218,0,2,objects,high,class uOm820a (class rule),,0
 0x00d0db40,uOm8317::dtor,98,0,3,objects,high,class uOm8317 (class rule),,0
@@ -36748,7 +36748,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00f84800,FUN_00f84800,67,4,0,shared,shared,called from 2 systems,,0
 0x00f84850,FUN_00f84850,63,1,0,rendering,medium,uses singleton of that system,,0
 0x00f84890,FUN_00f84890,100,1,2,core,low,all 1 callers are MT core/Resources,,0
-0x00f84900,FUN_00f84900,174,1,7,core,medium,uses singleton of that system,calls src/dev/bgcopy.cpp,0
+0x00f84900,activateMainWindow,174,1,7,core,medium,uses singleton of that system,calls src/dev/bgcopy.cpp,0
 0x00f849b0,FUN_00f849b0,108,1,4,core,medium,uses singleton of that system,,0
 0x00f84a20,FUN_00f84a20,146,1,6,core,medium,uses singleton of that system,,0
 0x00f84ac0,FUN_00f84ac0,42,1,0,core,low,all 1 callers are MT core/Resources,,0
@@ -38681,7 +38681,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00ff05a0,FUN_00ff05a0,382,1,0,collision,low,all 1 callers are Collision/Havok glue,,0
 0x00ff0720,FUN_00ff0720,313,2,0,collision,medium,all 2 callers are Collision/Havok glue,,0
 0x00ff0860,FUN_00ff0860,2452,3,3,,,,,0
-0x00ff1200,FUN_00ff1200,455,11,1,shared,shared,called from 6 systems,,0
+0x00ff1200,yawAngleTo,455,11,1,shared,shared,called from 6 systems,,0
 0x00ff13d0,FUN_00ff13d0,379,1,1,network,low,all 1 callers are Network,,0
 0x00ff1550,FUN_00ff1550,366,9,2,shared,shared,called from 4 systems,,0
 0x00ff16c0,FUN_00ff16c0,366,24,2,shared,shared,called from 4 systems,,0

@@ -6,7 +6,7 @@ Full list: `camera.csv`. Decompiles of these functions from the main Ghidra proj
 | | |
 |---|---|
 | Functions | 290 (high 182, medium 33, low 75) |
-| With a real name | 152 |
+| With a real name | 153 |
 | Code size | 190.7 KB |
 | Engine manual | `notes\engine\camera.md` |
 | Our DLL touches | 28 functions (23 hooked) |

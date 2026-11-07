@@ -86,6 +86,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00484040,uOutlineFilter::createProperty,1505,1,2,high,class uOutlineFilter (class rule),
 0x00493550,sRender::initDevice,1458,1,24,high,class sRender (subsystem_classes.csv),calls src/dev/bgcopy.cpp
 0x00494fe0,sRender::resetContext,1056,1,2,high,class sRender (subsystem_classes.csv),
+0x00496de0,sRender::present,335,1,9,high,class sRender (subsystem_classes.csv),
 0x00497580,sRender::get_RenderFps,73,1,1,high,class sRender (subsystem_classes.csv),
 0x0049a550,sRender::set_SceneAttribute,28,1,0,high,class sRender (subsystem_classes.csv),
 0x0049a5b0,sRender::vfunc_06_buildFrame,881,1,12,high,class sRender (subsystem_classes.csv),
@@ -1125,6 +1126,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00498ac0,FUN_00498ac0,71,2,0,medium,all 2 callers are Rendering,
 0x0049a220,FUN_0049a220,451,2,3,medium,all 2 callers are Rendering,
 0x0049aa20,FUN_0049aa20,355,2,7,medium,uses singleton of that system,
+0x0049c730,FUN_0049c730,169,2,2,medium,all 2 callers are Rendering,
 0x0053c330,FUN_0053c330,216,2,3,medium,uses singleton of that system,
 0x00597040,sScene::sScene,1382,2,13,medium,job 02: string 'Texture',
 0x005a7d40,FUN_005a7d40,1125,2,0,medium,all 2 callers are Rendering,
@@ -1192,6 +1194,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x007318f0,FUN_007318f0,89,2,2,medium,all 2 callers are Rendering,
 0x0074d8c0,FUN_0074d8c0,94,2,1,medium,uses singleton of that system,
 0x0074d950,FUN_0074d950,78,2,2,medium,uses singleton of that system,
+0x0074da90,FUN_0074da90,88,2,2,medium,all 2 callers are Rendering,
 0x007568b0,FUN_007568b0,239,2,1,medium,all 2 callers are Rendering,
 0x0076daa0,FUN_0076daa0,1794,2,3,medium,all 2 callers are Rendering,
 0x00771830,FUN_00771830,351,2,3,medium,uses singleton of that system,

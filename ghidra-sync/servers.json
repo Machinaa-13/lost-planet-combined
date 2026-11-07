@@ -1,0 +1,13 @@
+{
+  "_comment": "Shared Ghidra servers (Oracle 2026-11-06). gpr is relative to D:\\Lost Planet Combined. Switch to the main projects by setting gpr to ghirdra-projects\\LP2.gpr / LP1.gpr (lead decides, see notes\\ghidra-server.md).",
+  "lp2": {
+    "gpr": "ghirdra-projects\\LP2.gpr",
+    "port": 8001,
+    "xmx": "6g"
+  },
+  "lp1": {
+    "gpr": "ghirdra-projects\\LP1.gpr",
+    "port": 8002,
+    "xmx": "3g"
+  }
+}

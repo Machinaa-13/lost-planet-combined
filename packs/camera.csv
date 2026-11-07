@@ -121,7 +121,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008d72d0,uPlanetCamera::getDTI,6,0,0,high,class uPlanetCamera (class rule),
 0x008d7310,uPlanetCamera::MyDTI::newInstance,34,0,2,high,class uPlanetCamera::MyDTI (class rule),
 0x008d7340,uPlanetCamera::dtor,41,0,2,high,class uPlanetCamera (class rule),
-0x008d7370,uPlanetCamera::vfunc_14,41,0,1,high,class uPlanetCamera (class rule),
+0x008d7370,uPlanetCamera::vfunc_14_getView,41,0,1,high,class uPlanetCamera (class rule),
 0x008dcea0,uCtrlCamera::Quake::getDTI,6,0,0,high,class uCtrlCamera::Quake (class rule),
 0x008dcf00,uCtrlCamera::QuakeControl::getDTI,6,0,0,high,class uCtrlCamera::QuakeControl (class rule),
 0x008dd0b0,uCtrlCamera::Quake::dtor,45,0,2,high,class uCtrlCamera::Quake (class rule),

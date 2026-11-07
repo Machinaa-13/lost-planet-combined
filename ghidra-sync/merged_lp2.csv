@@ -71,12 +71,14 @@ address,kind,namespace,name,origin,confidence,evidence
 0x0045c8a0,function,sMain,vfunc_18,function_map,,
 0x0045c910,function,sMain,vfunc_17,function_map,,
 0x0045c990,function,,createWorkerPool,function_map,,
+0x0045ca40,function,sMain,measureActualFps,function_map,,
 0x0045ccb0,function,sApp,getDTI,function_map,,
 0x0045ccc0,function,sApp::Item,getDTI,function_map,,
 0x0045ccd0,function,sApp::MyDTI,newInstance,function_map,,
 0x0045ce10,function,sApp,sApp,function_map,,
 0x0045ceb0,function,sApp,dtor,function_map,,
 0x0045d630,function,,checkSingleInstance,function_map,,
+0x0045dcd0,function,sApp,createMainWindow,function_map,,
 0x0045dec0,function,,windowProc,function_map,,
 0x0045ee30,function,sApp::Item::MyDTI,newInstance,function_map,,
 0x0045eee0,function,sApp::Item,dtor,function_map,,
@@ -253,6 +255,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x00493b10,function,sRender,sRender,function_map,,
 0x00494540,function,sRender,dtor,function_map,,
 0x00494fe0,function,sRender,resetContext,function_map,,
+0x00496de0,function,sRender,present,function_map,,
 0x004973c0,function,sRender,vfunc_05,function_map,,
 0x00497580,function,sRender,get_RenderFps,function_map,,
 0x00498b10,function,sRender,executeDeferred,function_map,,
@@ -309,12 +312,12 @@ address,kind,namespace,name,origin,confidence,evidence
 0x004a10a0,function,sUnit,vfunc_14_drawLine,function_map,,
 0x004a1300,function,sUnit,vfunc_05,function_map,,
 0x004a1360,function,sUnit,vfunc_13,function_map,,
-0x004a1380,function,sUnit,vfunc_06,function_map,,
-0x004a1460,function,sUnit,vfunc_10,function_map,,
-0x004a14c0,function,sUnit,vfunc_12,function_map,,
+0x004a1380,function,sUnit,vfunc_06_moveAllLines,function_map,,
+0x004a1460,function,sUnit,vfunc_10_allLinesLatePass,function_map,,
+0x004a14c0,function,sUnit,vfunc_12_allLinesPostPass,function_map,,
 0x004a1520,function,sUnit,vfunc_08_moveLine,function_map,,
-0x004a1650,function,sUnit,vfunc_09,function_map,,
-0x004a1750,function,sUnit,vfunc_11,function_map,,
+0x004a1650,function,sUnit,vfunc_09_lineLatePass,function_map,,
+0x004a1750,function,sUnit,vfunc_11_linePostPass,function_map,,
 0x004a17f0,function,sUnit,createProperty,names_to_apply,high,vtable slot 3 of sUnit
 0x004a1900,function,sUnit,addUnitToLine,function_map,,
 0x004a19d0,function,sUnit,removeUnitFromLine,function_map,,
@@ -911,6 +914,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x0056b910,function,sPad,sPad,function_map,,
 0x0056bcb0,function,sPad,dtor,function_map,,
 0x0056bfb0,function,sPad,vfunc_06,function_map,,
+0x0056c4e0,function,sPad,detectPads,function_map,,
 0x0056c6f0,function,sPad,createProperty,names_to_apply,high,vtable slot 3 of sPad
 0x0056d490,function,sSound,initXAudio2,function_map,,
 0x0056d740,function,sSound,getDTI,function_map,,
@@ -1474,6 +1478,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x00692db0,function,sMouse::MyDTI,newInstance,function_map,,
 0x00692de0,function,sMouse,sMouse,function_map,,
 0x00692fa0,function,sMouse,dtor,function_map,,
+0x00693040,function,sMouse,setCursorPos,function_map,,
 0x00693110,function,sMouse,readDirectInput,function_map,,
 0x00693320,function,sMouse,vfunc_06_update,function_map,,
 0x00693520,function,sMouse,createProperty,names_to_apply,high,vtable slot 3 of sMouse
@@ -1481,6 +1486,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x006936d0,function,sKeyboard::MyDTI,newInstance,function_map,,
 0x00693700,function,sKeyboard,sKeyboard,function_map,,
 0x00693880,function,sKeyboard,dtor,function_map,,
+0x00693b40,function,sKeyboard,allowAccessibilityKeys,function_map,,
 0x00693d10,function,sKeyboard,readDirectInput,function_map,,
 0x00693ea0,function,sKeyboard,vfunc_06_update,function_map,,
 0x00694000,function,sKeyboard,createProperty,names_to_apply,high,vtable slot 3 of sKeyboard
@@ -3150,7 +3156,9 @@ address,kind,namespace,name,origin,confidence,evidence
 0x007d6520,function,sAreaBarrier,dtor,function_map,,
 0x007d6550,function,sAreaBarrier,createProperty,names_to_apply,high,vtable slot 3 of sAreaBarrier
 0x007d6830,function,sPlanetMain,setEnemySetFlag,function_map,,
+0x007d6930,function,,playerControlledUnit,twin,high,"twin: callgraph sim 1.000 conf 0.99, LP1 0x006545D0 (merged_lp1.csv)"
 0x007d73d0,function,sAreaHit,vfunc_05,function_map,,
+0x007d7650,function,sAreaHit,actContinuePoint,twin,high,"twin: bsim sim 0.966 conf 0.96, LP1 0x006566C0 (merged_lp1.csv)"
 0x007d76e0,function,sAreaHit,createProperty,names_to_apply,high,vtable slot 3 of sAreaHit
 0x007d77b0,function,sAreaHit,sAreaHit,function_map,,
 0x007d7890,function,sAreaHit,getDTI,function_map,,
@@ -3301,7 +3309,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x008062e0,function,cHavokJobThreadMediator::MyDTI,newInstance,function_map,,
 0x008063c0,function,HavokInfo::MyDTI,newInstance,function_map,,
 0x00806480,function,sHavok,createProperty,names_to_apply,high,vtable slot 3 of sHavok
-0x00806740,function,sHavok,vfunc_06,function_map,,
+0x00806740,function,sHavok,vfunc_06_stepWorld,function_map,,
 0x00807280,function,sHavok,attachListeners,function_map,,
 0x00807520,function,sHavok,getDTI,function_map,,
 0x008075a0,function,sHavok,dtor,function_map,,
@@ -3552,11 +3560,13 @@ address,kind,namespace,name,origin,confidence,evidence
 0x0084be20,function,sPlanetKeyboard::MyDTI,newInstance,function_map,,
 0x0084be50,function,sPlanetKeyboard,dtor,function_map,,
 0x0084c5f0,function,sPlanetMain,setStopMoveFlag,function_map,,
+0x0084c7d0,function,sPlanetMain,setMissionFlag,twin,high,"twin: callgraph sim 1.000 conf 0.95, LP1 0x00654330 (merged_lp1.csv)"
 0x0084ccf0,function,sPlanetTool,getDTI,function_map,,
 0x0084cd00,function,sPlanetMain,vfunc_17,function_map,,
 0x0084cd40,function,sPlanetMain,vfunc_08,function_map,,
 0x0084cd90,function,sPlanetMain,vfunc_12,function_map,,
 0x0084ce10,function,sPlanetMain,createHeaps,names_to_apply,high,Flake helper 2026-11-04: EffectVFR heap 8 MB (PUSH 0x800000 at 0x0084CE8A)
+0x0084d080,function,sPlanetMain,frameBegin,function_map,,
 0x0084d900,function,sPlanetMain,decideLanguage,function_map,,
 0x0084dac0,function,sPlanetMain,init,function_map,,
 0x0084dbc0,function,,clearArea,function_map,,
@@ -5598,12 +5608,13 @@ address,kind,namespace,name,origin,confidence,evidence
 0x008d7300,function,uPlanetCamera,vfunc_06,function_map,,
 0x008d7310,function,uPlanetCamera::MyDTI,newInstance,function_map,,
 0x008d7340,function,uPlanetCamera,dtor,function_map,,
-0x008d7370,function,uPlanetCamera,vfunc_14,function_map,,
+0x008d7370,function,uPlanetCamera,vfunc_14_getView,twin,high,"twin: vtable sim 1.000 conf 0.99, LP1 0x006AA250 (merged_lp1.csv)"
 0x008d73a0,function,uPlanetScreenSpace,createProperty,names_to_apply,high,vtable slot 3 of uPlanetScreenSpace
 0x008d73b0,function,uPlanetScreenSpace,getDTI,function_map,,
 0x008d73c0,function,uPlanetScreenSpace,vfunc_17,function_map,,
 0x008d74a0,function,uPlanetScreenSpace::MyDTI,newInstance,function_map,,
 0x008d74d0,function,uPlanetScreenSpace,dtor,function_map,,
+0x008d7a00,function,sPlanetMain,requestMissionClear,twin,high,"twin: callgraph sim 1.000 conf 0.99, LP1 0x006AB310 (merged_lp1.csv)"
 0x008d7b50,function,uControl,getDTI,function_map,,
 0x008d7be0,function,uControl,vfunc_05,function_map,,
 0x008d7c40,function,uControl,vfunc_15,function_map,,
@@ -5832,7 +5843,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x009104b0,function,cThink::ThinkPad,createProperty,names_to_apply,high,vtable slot 3 of cThink::ThinkPad
 0x00910b10,function,cThink::cThinkAreaInfo::MyDTI,newInstance,function_map,,
 0x00910b40,function,cThink::cThinkAreaInfo,createProperty,names_to_apply,high,vtable slot 3 of cThink::cThinkAreaInfo
-0x00913c10,function,cThink,vfunc_30,function_map,,
+0x00913c10,function,cThink,vfunc_30_condition,twin,medium,"twin: vtable sim 0.604 conf 0.90, LP1 0x006CAC10 (merged_lp1.csv)"
 0x00916290,function,cThink,vfunc_31,function_map,,
 0x00916a40,function,cThink,vfunc_07,function_map,,
 0x00916d00,function,rAreaBarrierEdit::Work,get_mTriangle0Pos1,function_map,,
@@ -5885,6 +5896,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x0091ef00,function,cThinkEventScript,getDTI,function_map,,
 0x0091f150,function,cThinkEventScript::MyDTI,newInstance,function_map,,
 0x0091f1b0,function,cThinkEventScript,dtor,function_map,,
+0x0091f1e0,function,cThinkEventScript,step,twin,high,"twin: bsim sim 0.996 conf 0.99, LP1 0x006CCCF0 (merged_lp1.csv)"
 0x0091f3f0,function,cThinkEventScript,vfunc_06,function_map,,
 0x0091f640,function,uWeapon,reloadMotionDone,function_map,,
 0x0091f810,function,cPlayer,getStickVec,function_map,,
@@ -8438,6 +8450,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x0098a3c0,function,cThinkEnemy,vfunc_95,function_map,,
 0x0098a3d0,function,cThinkEnemy,vfunc_94,function_map,,
 0x0098a3e0,function,cThinkEnemy,vfunc_36,function_map,,
+0x0098a530,function,cThinkEnemy,missionBit,twin,high,"twin: bsim sim 1.000 conf 0.99, LP1 0x006FD540 (merged_lp1.csv)"
 0x0098a840,function,cThinkEnemy,dtor,function_map,,
 0x0098a880,function,cThinkEnemy,createProperty,names_to_apply,high,vtable slot 3 of cThinkEnemy
 0x0098af70,function,cThinkEnemy,vfunc_05,function_map,,
@@ -13294,7 +13307,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x00c20c50,function,uHm04,vfunc_41,function_map,,
 0x00c20cb0,function,uHm04,vfunc_52,function_map,,
 0x00c20d50,function,uHm04,vfunc_53,function_map,,
-0x00c20d70,function,uHuman,vfunc_379,function_map,,
+0x00c20d70,function,uHuman,vfunc_379_actWireHang,twin,medium,"twin: vtable sim 0.702 conf 0.92, LP1 0x00824330 (merged_lp1.csv)"
 0x00c20e20,function,uHm04,vfunc_355,function_map,,
 0x00c20f80,function,uHm04,vfunc_356,function_map,,
 0x00c215a0,function,uHm04::MyDTI,newInstance,function_map,,
@@ -14129,7 +14142,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x00c72ab0,function,uHuman,vfunc_456,function_map,,
 0x00c72ed0,function,uHuman,vfunc_461,function_map,,
 0x00c732b0,function,uHuman,vfunc_463,function_map,,
-0x00c73710,function,uHuman,vfunc_378,function_map,,
+0x00c73710,function,uHuman,vfunc_378_actWireEnd,twin,medium,"twin: vtable sim 0.651 conf 0.91, LP1 0x00834630 (merged_lp1.csv)"
 0x00c73850,function,uHuman,vfunc_380,function_map,,
 0x00c73f60,function,uHuman,vfunc_381_upperBody,function_map,,
 0x00c74210,function,uHuman,vfunc_523,function_map,,
@@ -16143,7 +16156,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x00d0cd80,function,uOm820a,getDTI,function_map,,
 0x00d0cdf0,function,uOm820a,vfunc_41,function_map,,
 0x00d0ce30,function,uOm8317::MyDTI,newInstance,function_map,,
-0x00d0ce60,function,uOm8317,vfunc_53,function_map,,
+0x00d0ce60,function,uOm8317,vfunc_53_update,twin,medium,"twin: vtable sim 0.669 conf 0.92, LP1 0x0087CF70 (merged_lp1.csv)"
 0x00d0da30,function,uOm820a::MyDTI,newInstance,function_map,,
 0x00d0da60,function,uOm820a,vfunc_52,function_map,,
 0x00d0db40,function,uOm8317,dtor,function_map,,
@@ -21259,6 +21272,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x00f83880,function,cObjSetControl,createVsRiderByCode,function_map,,
 0x00f83db0,function,cObjSetControl,spawnVs,function_map,,
 0x00f84180,function,cObjSetControl,spawnGroup,function_map,,
+0x00f84900,function,,activateMainWindow,function_map,,
 0x00f86140,function,cPlanetWind,get_mWindDir,function_map,,
 0x00f861e0,function,cPlanetWind,cPlanetWind,function_map,,
 0x00f86330,function,cPlanetWind,getDTI,function_map,,
@@ -22541,6 +22555,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x00fef170,function,rWeaponParamLayout::LayoutInfo::MyDTI,newInstance,function_map,,
 0x00fef1a0,function,rWeaponParamLayout,createProperty,names_to_apply,high,vtable slot 3 of rWeaponParamLayout
 0x00fef270,function,rWeaponParamLayoutXml,vfunc_11,function_map,,
+0x00ff1200,function,,yawAngleTo,twin,medium,"twin: bsim sim 0.925 conf 0.92, LP1 0x009F1190 (merged_lp1.csv)"
 0x00ff6ca0,function,cTarget::Node,getDTI,function_map,,
 0x00ff6cb0,function,cTarget::Node,vfunc_05,function_map,,
 0x00ff6cc0,function,cTarget::Node,vfunc_06,function_map,,
@@ -23645,6 +23660,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x01235037,function,,FindHandler,function_map,,
 0x0123539b,function,,___InternalCxxFrameHandler,function_map,,
 0x01235481,function,,terminate,function_map,,
+0x012354ba,function,,unexpected,twin,high,"twin: lib_callgraph sim 1.000 conf 0.95, LP1 0x00AE3354 (ghidra)"
 0x012354cd,function,,_inconsistency,function_map,,
 0x01235505,function,,__initp_eh_hooks,function_map,,
 0x01235520,function,,__CallSettingFrame@12,function_map,,
