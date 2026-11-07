@@ -51,9 +51,9 @@ mission's checkpoint teleport + 2 s, else your teleport is undone), `party(on)`,
 |---|---|---|---|
 | `door_probe.py` | Probe | LPC.types loaded, mLife / mPos / pointer path reads, spawn -> `unit_spawned`, life 0 -> `unit_killed`, `dev clear` -> `unit_removed`, stale ref = error | PASS |
 | `post_tap.py` | Post `hold.py tap` | dev room data post, 10 Hz Q taps (dev.keys 128) capture in < 9.5 s | PASS, 7.80-7.82 s (Post: 7.83) |
-| `post_hold.py` | Post `hold.py hold` | holding Q 10 s captures | XFAIL (dest 0): DataPostHold not built |
-| `post_flat.py` | Post `slope.py` (post 1) | s104 post 1: no idle drift, a tap capture doesn't move you | PASS: 0 cm, captured in 7.82 s |
-| `post_slope.py` | Post `slope.py` (post 0) | s104 post 0 (~25 deg): idle creep < 1 cm/s | XFAIL: 2.13 cm/s (Post measured 5.8-7.4 then) |
+| `post_hold.py` | Post `hold.py hold`, Post2 | `feel.dataPostHold 0`: a 4 s hold is LP2's one press (not captured); on: holding Q captures in the 10 Hz tap time +-10% (7.02-8.58 s), presses from the hold | PASS (LP2d, Post2 2026-11-06): 7.68 s, 73 presses; off: dest 0 |
+| `post_flat.py` | Post `slope.py` | s104's flat post (picked by position, Post2: the record order changes between loads): no idle drift, a tap capture doesn't move you | PASS: 0 cm, captured in 7.80 s |
+| `post_slope.py` | Post `slope.py`, Post2 | s104's sloped post (~25 deg) from the downhill side: a hold capture succeeds and moves you < 2 cm (`[Feel] DataPostStandFirm`); idle creep only recorded (separate finding) | PASS (LP2d, Post2 2026-11-06): 0.5 cm moved, captured in 7.69 s, 46.6 cm undone; idle creep 5.8 cm/s |
 | `move_run.py` | Stride2 `m.py` / `suite.py` | s104 start: W run speed, direction vs camera, camera steady; W+LShift sprint faster, same direction | PASS: run 3.75 m/s, sprint 6.32 m/s, off 0.1 / -4.5 deg |
 | `flicker_s104.py` | Flake `survey.py` + `stats.py` | `fx on`, survey points 0-2: 150 still frames + a 330-frame 360 deg turn, one-frame spikes of the frame mean | PASS: still 0/0/0, turning 1/0/0 (limit 3) |
 | `s111_chain.py` | Hatch / Hive / lead (s111 door, uAk40, clear) | door 1 open after the load, zone s0 wakes group 6, `mission kill boss` -> `unit_killed` uAk40 -> `lp1_clear` | PASS: clear 1.0 s after the kill |

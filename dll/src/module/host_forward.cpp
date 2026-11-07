@@ -114,4 +114,5 @@ void BlurInstall() {}
 void SwapMoveInstall() {}
 void SprintInstall() {}  // Stride 2026-11-02
 void FirstPersonInstall() {}  // Visor 2026-11-05
+void DataPostInstall() {}  // Post2 2026-11-06
 }  // namespace feel

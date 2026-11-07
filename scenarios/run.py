@@ -203,7 +203,9 @@ def main():
     paths = find(a.target)
     if a.only:
         want = set(x.strip() for x in a.only.split(","))
-        paths = [p for p in paths if os.path.splitext(os.path.basename(p))[0] in want]
+        # Post2 2026-11-06: a name ending in "_" is a prefix (--only post_ = every post_*.py)
+        base = lambda p: os.path.splitext(os.path.basename(p))[0]
+        paths = [p for p in paths if base(p) in want or any(w.endswith("_") and base(p).startswith(w) for w in want)]
     if a.tags:
         want = set(x.strip() for x in a.tags.split(","))
         paths = [p for p in paths if want & set(getattr(load(p), "TAGS", ()))]

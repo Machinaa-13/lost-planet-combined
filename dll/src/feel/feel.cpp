@@ -96,6 +96,12 @@ void LoadSettings() {
         s.fpBody = Flag(L"Feel", L"FirstPersonBody", s.fpBody != 0) ? 1 : 0;
         s.fpHideBack = Flag(L"Feel", L"FirstPersonHideBack", s.fpHideBack != 0) ? 1 : 0;
     }
+    {  // Post2 2026-11-06: data posts (datapost.cpp), personal settings
+        s.dataPostHold = Flag(L"Feel", L"DataPostHold", s.dataPostHold);
+        s.dataPostHoldRate = Num(L"Feel", L"DataPostHoldRate", s.dataPostHoldRate);
+        if (!(s.dataPostHoldRate >= 1.f && s.dataPostHoldRate <= 15.f)) s.dataPostHoldRate = 10.f;
+        s.dataPostStandFirm = Flag(L"Feel", L"DataPostStandFirm", s.dataPostStandFirm);
+    }
     if (s.sensFoot <= 0.f) s.sensFoot = 0.05f;
     if (s.sensAim <= 0.f) s.sensAim = s.sensFoot;
     if (s.sensVS <= 0.f) s.sensVS = s.sensFoot;
@@ -157,4 +163,5 @@ void FeelInstall() {
     feel::SwapMoveInstall();
     feel::SprintInstall();  // Stride 2026-11-02
     feel::FirstPersonInstall();  // Visor 2026-11-05
+    feel::DataPostInstall();  // Post2 2026-11-06
 }

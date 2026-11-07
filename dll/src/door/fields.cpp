@@ -240,6 +240,13 @@ const Field kFields[] = {
     {"feel.fpBody", "feel", FEEL(fpBody), T::U8, 0, 1, true, "feel", "[Feel] FirstPersonBody: 1 = your body solid, 0 = LP2's near-camera fade"},
     {"feel.fpHideBack", "feel", FEEL(fpHideBack), T::U8, 0, 1, true, "feel", "[Feel] FirstPersonHideBack: hide your backpack too"},
     {"fp.state", "feel", FEEL(fpState), T::U8, 0, 0, false, "camera", "first person: 0 off, 1 first person, 2 automatic third person (reason in LPC.log)"},
+    // Post2 2026-11-06: data posts (feel\datapost.cpp)
+    {"feel.dataPostHold", "feel", FEEL(dataPostHold), T::B8, 0, 1, true, "feel", "[Feel] DataPostHold: holding the action key = tapping it at DataPostHoldRate"},
+    {"feel.dataPostHoldRate", "feel", FEEL(dataPostHoldRate), T::F32, 1, 15, true, "feel", "[Feel] DataPostHoldRate: presses per second while held (10 = a fast tapper)"},
+    {"feel.dataPostStandFirm", "feel", FEEL(dataPostStandFirm), T::B8, 0, 1, true, "feel", "[Feel] DataPostStandFirm: no sliding down a slope while activating a data post"},
+    {"dp.presses", "feel", FEEL(dpPresses), T::U32, 0, 0, false, "player", "presses the hold gave in the current / last data post activation"},
+    {"dp.pinCm", "feel", FEEL(dpPinCm), T::F32, 0, 0, false, "player", "cm of sliding StandFirm undid in the current / last data post activation"},
+    {"dp.state", "feel", FEEL(dpState), T::U8, 0, 0, false, "player", "last data post step your character ran: 0 none yet, 1 start, 2 loop, 3 end"},
     {"fp.weight", "feel", FEEL(fpWeight), T::F32, 0, 0, false, "camera", "first person blend: 0 third person .. 1 first person"},
     {"fp.act", "feel", FEEL(fpAct), T::U32, 0, 0, false, "camera", "your character's act seen by first person (mode | step << 8)"},
     {"dev.turnY", "feel", FEEL(devTurnY), T::F32, -2000, 2000, true, "player", "test input: fake mouse pitch, degrees per second (+ = mouse down)"},

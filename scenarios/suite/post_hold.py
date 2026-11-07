@@ -1,5 +1,7 @@
-"""Post (2026-11-05): holding Q gives one loop only in LP2 (no key repeat), so a held key never captures.
-Planned fix: [Feel] DataPostHold (feel/datapost.cpp, not built). Until then this is a known failure."""
+"""Post (2026-11-05): LP2 has no key repeat, so a held Q is one press = one loop (~0.67 s), never a capture.
+Post2 (2026-11-06): [Feel] DataPostHold=1 (feel/datapost.cpp, default on) turns a held action key into presses at
+[Feel] DataPostHoldRate=10/s: holding captures as fast as 10 Hz taps (post_tap: ~7.7-7.8 s), within 10 %.
+DataPostHold=0 is checked too (LP2's own: the activation stops soon after the first loop)."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _post as P

@@ -12,7 +12,7 @@ TAGS = ("post", "movement")
 def run(s):
     s.party(False)
     s.cleanups.append(lambda: s.party(True))
-    p = P.rec(s, 1)
+    p = P.nearest(s, -12346, -76)  # Post2 2026-11-06: the flat post by position (record order changes between loads)
     pp = P.post_pos(s, p)
     s.teleport(pp[0], pp[1] + 60, pp[2] - 100, settle=2.0)
     a = s.pos()

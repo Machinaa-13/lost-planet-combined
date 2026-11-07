@@ -33992,3 +33992,8 @@ address,kind,namespace,name,confidence,evidence
 0x00693040,function,sMouse,setCursorPos,medium,"thiscall (point* p, int idx), RET 8: scales p from render size (sPlanetRender +0x3B4..) to the window, ClientToScreen, SetCursorPos; stores p at sMouse +0x20 + idx*0x70; called by sPlanetPad::vfunc_06 (Gate 2026-11-06)"
 0x00693b40,function,sKeyboard,allowAccessibilityKeys,high,"SPI_GET/SETSTICKYKEYS, TOGGLEKEYS, FILTERKEYS: arg 0 = shortcut keys off (window active), 1 = restored; called from windowProc WM_ACTIVATEAPP (Gate 2026-11-06)"
 0x0056c4e0,function,sPad,detectPads,medium,XInputGetCapabilities per pad (Stride 2026-11-02: a faked XInputGetState alone is ignored)
+0x00c635a0,function,uHuman,vfunc_584_dataPostStart,high,"Post2 2026-11-06 (found by Post 11-05): act (2, 0x16) step, plays motion 0x65 at mBaseMotSpd, data post stat flag for target typeId 0x067100xx; hooked by feel\datapost.cpp, live in LP2d"
+0x00c63850,function,uHuman,vfunc_585_dataPostLoop,high,"Post2 2026-11-06 (found by Post 11-05): act (2, 0x17) step, motion 0x66, layer 0 speed = mBaseMotSpd x 0.667 + mash(+0x179C) x 0.05; hooked by feel\datapost.cpp, live in LP2d"
+0x00c63a60,function,uHuman,vfunc_586_dataPostEnd,high,"Post2 2026-11-06 (found by Post 11-05): act (2, 0x18) step, motion 0x14A then 0x100; hooked by feel\datapost.cpp, live in LP2d"
+0x0091f450,function,uCharacterBase,actionTimerTick,high,"Post2: +0x1798 -= dt, clamps at 0 and returns 1 when run out; called by cThinkHuman::vfunc_05 data post / post tasks with mTrueDeltaTime"
+0x0091f480,function,uCharacterBase,actionMashAdd,high,"Post2: +0x179C += n, clamp 20.0 (returns 1 when clamped); one call per action trigger in cThinkHuman::vfunc_05 tasks 8 / 9 / 12"

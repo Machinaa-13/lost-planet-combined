@@ -8,6 +8,20 @@ def rec(s, n=0):
     return s.read("@gm+0x%X:u32" % (0x52A0 + 4 * n))
 
 
+def nearest(s, x, z, most=8):
+    """Post2 2026-11-06: the post record nearest (x, z) (record order changes between loads of a stage)"""
+    best = None
+    for n in range(most):
+        p = rec(s, n)
+        if not p:
+            break
+        q = post_pos(s, p)
+        d = (q[0] - x) ** 2 + (q[2] - z) ** 2
+        if best is None or d < best[0]:
+            best = (d, p)
+    return best[1] if best else 0
+
+
 def state(s, p):
     return {"dest": s.read("@0x%X:i32" % (p + 0x2084)), "owner": s.read("@0x%X:i32" % (p + 0x20AC))}
 

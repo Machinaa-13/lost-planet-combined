@@ -105,6 +105,14 @@ struct Settings {
     float sprintTeng = 0.f;        // [Rules] SprintTeng: T-ENG per second a sprint costs (0 = free, default: Chris 2026-11-06 'revert the sprint cost'); no sprint at 0 T-ENG when > 0
     uint32_t rollsChained = 0;     // read-only (door feel.rollsChained): rolls started by DoubleRoll
     float sprintTengUsed = 0.f;    // read-only (door feel.sprintTengUsed): T-ENG the sprint has cost so far
+    // Post2 2026-11-06: data posts (datapost.cpp; notes\engine\game-state.md "Data posts"). Personal settings.
+    bool dataPostHold = true;      // [Feel] DataPostHold: holding the action key / button = tapping it at DataPostHoldRate
+    bool dataPostStandFirm = true; // [Feel] DataPostStandFirm: no sliding down a slope while activating a data post
+    float dataPostHoldRate = 10.f; // [Feel] DataPostHoldRate: presses per second a held key gives (1..15; 10 = a fast tapper)
+    uint32_t dpPresses = 0;        // read-only (door dp.presses): presses the hold gave in the current / last activation
+    float dpPinCm = 0.f;           // read-only (door dp.pinCm): cm of sliding StandFirm undid in the current / last activation
+    uint8_t dpState = 0;           // read-only (door dp.state): your character at a data post: 0 no, 1 start, 2 loop, 3 end
+    uint8_t dpPad[3] = {};
 };
 #ifdef LPC_MODULE  // Keel (job 08): in lpc_game.dll the settings live in the host, so the menus and the module share them
 Settings& SharedSettings();
@@ -132,6 +140,7 @@ bool RcGateBegin(uint8_t* unit);                   // before the brain's action 
 void RcGateEnd(uint8_t* unit, int ret, bool swapStarted);  // after it: cancel the reload if an action started
 void RcNoteRequest(uint8_t* unit, int mode, int step);    // the brain's request helpers (0x00901C60 / 0x00901CC0)
 void FirstPersonInstall();  // firstperson.cpp (Visor 2026-11-05); per-frame part: FirstPersonBefore/After (rebuild.cpp)
+void DataPostInstall();     // datapost.cpp (Post2 2026-11-06): hold = tap speed, stand firm on slopes
 int ParseKeyName(const std::string& s, int def);  // feel.cpp: "LShift", "F1", "X", "Mouse4", "0xA0" -> VK code
 
 // ---- game addresses (LP2DX11.exe 2010-08-03, unwrapped)
