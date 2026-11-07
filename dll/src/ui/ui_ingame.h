@@ -44,6 +44,7 @@ void ReportInstall();
 bool ReportVisible();
 void ReportGameThread();       // IngameGameThread
 bool ReportDoor(const char* what, double v);
+bool ReportDoorGet(const char* what, double* v);  // Results 2026-11-06: "rank" (0 S .. 4 D, -1), "state" (results flow)
 void IngameRequestAction(int a);  // the Start menu's actions: 2 restart checkpoint, 3 restart mission, 4 quit to menu
 
 // door (game thread at the safe point, or any thread for reads)

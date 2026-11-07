@@ -98,8 +98,12 @@ bool GetUiReport(double* v) { *v = ReportVisible() ? 1 : 0; return true; }
 bool SetUiReport(double v) { return ReportDoor("open", v); }
 bool SetUiReportAction(double v) { return ReportDoor("action", v); }
 bool SetUiResults(double v) { return ReportDoor("results", v); }
+bool GetUiRank(double* v) { return ReportDoorGet("rank", v); }           // Results 2026-11-06
+bool GetUiChapterRank(double* v) { return ReportDoorGet("chapterrank", v); }  // Results 2026-11-06
+bool GetUiResultsState(double* v) { return ReportDoorGet("state", v); }  // Results 2026-11-06
+bool SetUiClear(double v) { return ReportDoor("clear", v); }             // Results 2026-11-06
+bool GetUiLp2Screens(double* v) { return ReportDoorGet("lp2screens", v); }  // Results 2026-11-06
 bool NoSet(double) { return false; }
-// partner engage range (party.cpp, Squad 2026-11-02)
 // Clock 2026-11-06: door time control (door\clock.cpp), read-only time.* fields for `door.py wait`
 extern "C" bool LpcClockField(const char* name, double* v);  // Clock 2026-11-06 (C linkage: this is the anonymous namespace)
 #define CLOCKF(n) bool GetTm_##n(double* v) { return LpcClockField(#n, v); }            // Clock 2026-11-06
@@ -285,6 +289,12 @@ const Field kFields[] = {
     {"ui.report", nullptr, 0, T::Fn, 0, 1, true, "ui", "Action Report: read = up; write 0 = show now (LP2 style data), 1 = as for an LP1 mission (test)", GetUiReport, SetUiReport},
     {"ui.reportaction", nullptr, 0, T::Fn, 1, 3, true, "level", "Action Report action: 1 next level, 2 quit to main menu, 3 restart mission", GetUiReport, SetUiReportAction},
     {"ui.results", nullptr, 0, T::Fn, 1, 1, true, "level", "test: switch to LP2's results scene (aCampaignResult) from gameplay", GetUiReport, SetUiResults},
+    // Results 2026-11-06: area clear (a real chapter end), LP2's rank, the results flow state
+    {"ui.clear", nullptr, 0, T::Fn, 1, 1, true, "level", "test: end this LP2 area the way its scripts do (clearArea 0x0084DBC0(0)): LP2's results flow follows", GetUiReport, SetUiClear},
+    {"ui.rank", nullptr, 0, T::Fn, -1, 4, false, "ui", "LP2's rank for the chapter in the results flow: 0 S, 1 A, 2 B, 3 C, 4 D, -1 not known", GetUiRank, NoSet},
+    {"ui.chapterrank", nullptr, 0, T::Fn, -1, 4, false, "ui", "at a chapter end: LP2's chapter rank (0x00EC29B0: 0 S .. 4 D), -1 otherwise", GetUiChapterRank, NoSet},
+    {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
+    {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
     {"ui.failed", nullptr, 0, T::Fn, 0, 1, true, "level", "read: our mission-failed screen is up; write 1 = LP2's own game-over request (test)", GetUiFailed, SetUiFailTest},
     {"ui.failsel", nullptr, 0, T::Fn, 0, 2, true, "level", "mission-failed screen pick: 0 restart checkpoint, 1 restart mission, 2 quit to menu", GetUiFailed, SetUiFailSel},

@@ -3,10 +3,13 @@
 //
 // LP2: when the scene is aCampaignResult (its results flow, 0x0089FF30), LP2's result screens (uIdAreaResult /
 // uIdChapterResult / uIdMissionComplete) are hidden and get no input, and ours shows. The scene keeps running, so its
-// bookkeeping and saving stay LP2's (save notices become Relay's corner toasts). NEXT LEVEL answers LP2's screens the way
-// a press does (the pad's decide trigger, sPlanetPad +0x7B8 bit 0x10000000, every 0.35 s) until the scene moves on to
-// the next chapter: LP2's own flow decides where (aCampaignResult state 2: requestArea(mEpisodeNo, +0x25B)).
-// QUIT TO MAIN MENU does the same and then switches to aTitle once the results flow has finished (so the save runs).
+// bookkeeping and saving stay LP2's (save notices become Relay's corner toasts).
+// Results 2026-11-06: NEXT LEVEL ends LP2's result screens through their own state (no synthetic presses: the screens
+// read sPlanetFlash's menu command bits, which never saw the old sPlanetPad +0x7B8 trigger): uIdAreaResult -> state 2
+// (as its Continue does), uIdChapterResult -> the answer 'continue' (as its question gives). LP2's own flow then
+// decides where (exit 2: requestArea(next)). QUIT TO MAIN MENU answers 'save and quit' and, at the flow's exit (after
+// the save), switches to aTitle. The report also shows LP2's rank (area rank uIdAreaResult +0x2AC per row, 0 S .. 4 D;
+// at a chapter end the chapter rank 0x00EC29B0) big, Halo style. Details: hkResultUpd / DriveResults below.
 // RESTART MISSION is the Start menu's (ui_ingame.cpp). CHANGE LOADOUT opens Tailor's screen (ui_custom.cpp) over the
 // report and comes back to it.
 // LP1 stages (Forge's mission runtime, src\lp1\mission.h): when its status says the mission is cleared, ours shows and
@@ -42,7 +45,22 @@ std::atomic<bool> g_holding;       // we are holding it at its exit
 bool g_holdOk;                     // the hold hook is in (else today's behaviour: LP2 moves on by itself)
 bool g_test;                       // opened by the door in gameplay (look only)
 ULONGLONG clearTick;               // lead 2026-11-03: when the LP1 clear was seen (the report opens ReportDelay s later)
-bool g_gaveBack;                   // this results scene is LP2's own (our presses didn't move it on): don't reopen
+bool g_gaveBack;                   // (unused since Results 2026-11-06: LP2's screens are never given back)
+// Results 2026-11-06: driving LP2's results flow, and LP2's rank for the chapter
+std::atomic<bool> g_drive;         // NEXT / QUIT picked: run LP2's result screens out through their timeout paths
+std::atomic<bool> g_quit;          // QUIT picked (LP2): at the flow's exit go to the title instead of the next chapter
+std::atomic<int> g_rank{-1};       // LP2's rank index for the local player (0 S, 1 A, 2 B, 3 C, 4 D), -1 not known
+std::atomic<int> g_rankScore{-1};  // LP2's results score (uIdAreaResult's formula 0x00E7DA10)
+std::atomic<int> g_rankNext{-1};   // the score the next better rank needs (this area's table row), -1 at S
+std::atomic<int> g_chapterRank{-1};  // at a chapter end: LP2's chapter rank (0 S .. 4 D), else -1
+std::atomic<int> g_flowState{-1};  // aCampaignResult state | sub-state << 8 | inner state << 16 (door ui.resultsstate)
+ULONGLONG g_driveTick;             // when the drive started
+std::atomic<bool> g_forceExit;     // last resort: put aCampaignResult into its exit 2 (next chapter)
+u8* g_crFor;                       // the chapter result seen, and since when (hkResultUpd)
+ULONGLONG g_crSeen;
+u8* g_arDone;                      // the screens answered in this results scene (reset by Open)
+u8* g_crDone;
+const char* kRankLetter[5] = {"S", "A", "B", "C", "D"};
 
 struct Report {
     StatsSnapshot s;
@@ -63,8 +81,72 @@ int GaugeNow() {  // cockpit (local player record +0x6BC) +0x90 value, +0x94 sho
     int p = (int)(v * k);
     return p < 0 ? 0 : p > 100 ? 100 : p;
 }
-void PressDecide() {
-    __try { u8* pad = *(u8**)0x018DE7F4; if (pad) *(unsigned*)(pad + 0x7B8) |= 0x10000000; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+// Results 2026-11-06: (PressDecide removed. The decide trigger sPlanetPad +0x7B8 bit 0x10000000 is what LP2's alert box
+// reads (0x00E79F10); the result screens read sPlanetFlash +0x320 = its cMenuCommand (+0xCC) trigger word +0x254, which
+// 0x00F80720 builds every frame from the per-pad trigger words (sPad end + n * 0x68 + 8) and the keyboard, so our
+// presses never reached them: LP2's results flow only ever moved on by its own timers.)
+bool UnitLive(const u8* u) {  // MT unit pointer still alive (what LP2 checks before using one: (+4 & 7) is 1 or 2)
+    unsigned f = 0;
+    if (!u || !Rd(u + 4, &f)) return false;
+    f &= 7;
+    return f == 1 || f == 2;
+}
+// The local player's rank, score and the next rank's score from the area result (game thread). uIdAreaResult's set-up
+// 0x00E7E0E0 (run when it enters state 1, +0x1A0) fills per row i (0..3): +0x2AC + 4i = rank 0..4 (0x00E7BF20 on the
+// score), the row's member slot = byte +0x2C8 + 0x7C i + 0x3C. Score = 0x00E7DA10 (__thiscall (row slot), RET 4; reads
+// only). Thresholds: table 0x017E39A0, 5 ints per row (area key ep << 8 | area, S / A / B / C minimum), row 0 = default.
+bool ReadRank(u8* ar, int* rank, int* score, int* next) {
+    __try {
+        u8* net = *(u8**)0x01852144;
+        using Slot_t = unsigned(__fastcall*)(void*);
+        unsigned me = net ? ((Slot_t)0x008029C0)(net) : 0;  // sPlanetNetwork::getLocalMemberSlot
+        int row = -1;  // rows nobody uses keep slot byte 0: prefer row == slot (seen: rows 0-3 slot 0, ranks 3 4 4 4 solo)
+        if (me < 4 && ar[0x2C8 + 0x7C * me + 0x3C] == (u8)me) row = (int)me;
+        for (int i = 0; i < 4 && row < 0; i++) if (ar[0x2C8 + 0x7C * i + 0x3C] == (u8)me) row = i;
+        if (row < 0) return false;
+        int r = *(int*)(ar + 0x2AC + 4 * row);
+        if (r < 0 || r > 4) return false;
+        using Score_t = int(__thiscall*)(void*, int);
+        int sc = ((Score_t)0x00E7DA10)(ar, (int)me);
+        u8* gm = *(u8**)0x018520C0;
+        unsigned key = gm ? ((unsigned)gm[0x257] << 8 | gm[0x25A]) : 0;
+        const int* t = (const int*)0x017E39A0;  // row 0 = default
+        const int* use = t;
+        for (int i = 1; i < 64; i++) {
+            int k = t[i * 5];
+            if (k < 0) break;
+            if ((unsigned)k == key) { use = t + i * 5; break; }
+        }
+        *rank = r;
+        *score = sc;
+        *next = r == 0 ? -1 : use[r];  // use[1..4] = S, A, B, C minimum: rank r's better neighbour is use[r]
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+// At a chapter end (sMain mGameInfoFlag +0x14598 bit 0x400: LP2 shows uIdChapterResult), LP2's chapter rank: 0x00EC29B0
+// (no args, plain RET; Atlas3 'computeRank'; uIdChapterResult::vfunc_05 stores it as the chapter's best rank): the
+// average of the chapter's area ranks (sInfoManager mGame[difficulty + 0x30 + 100 * (area in part - 1)], which the area
+// result's set-up has just written for this area) as 5 - rank, x 10: > 44 S, > 34 A, >= 25 B, >= 15 C, else D; returns
+// 5 S .. 1 D. Our index = 5 - that. -1 when this isn't a chapter end.
+int ChapterRank() {
+    __try {
+        u8* m = *(u8**)0x018D08AC;
+        if (!m || !(*(unsigned*)(m + 0x14598) & 0x400)) return -1;
+        int v = ((int(__cdecl*)())0x00EC29B0)() & 0xFF;
+        return v >= 1 && v <= 5 ? 5 - v : -1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+// Network clean-up LP2's own exits do before switching scenes (aCampaignResult states 2-4): 0x0085D560 on
+// g_sPlanetNetwork, then its vtable +0x20; +0x113439 = 0
+void ResultsNetExit() {
+    __try {
+        u8* net = *(u8**)0x01852144;
+        if (!net) return;
+        using B_t = bool(__thiscall*)(void*);
+        using V_t = void(__thiscall*)(void*);
+        if (((B_t)0x0085D560)(net)) ((V_t)(*(void***)net)[8])(net);
+        net[0x113439] = 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 bool ToTitle() {
     __try {
@@ -76,6 +158,13 @@ bool ToTitle() {
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 const char* Scene() { const char* s = CurrentScene(); return s ? s : ""; }
+// Results 2026-11-06: an LP1 stage is loaded now (every LP1 stage borrows aArea_1_08 with LP1 tables). Forge's mission
+// status stays "cleared" after a warp to an LP2 chapter (seen: the LP1 report opened in LP2 1-01 and NEXT went to s104)
+bool OnLp1Stage() {
+    u8* gm = nullptr; u8 ep = 0, area = 0;
+    if (!Rd((void*)0x018520C0, &gm) || !gm || !Rd(gm + 0x257, &ep) || !Rd(gm + 0x25A, &area)) return false;
+    return ep == 1 && area == 8 && Lp1TablesLoaded();
+}
 
 void Open(bool lp1) {
     Report r;
@@ -104,6 +193,7 @@ void Open(bool lp1) {
     g_test = false;
     g_release = false;
     g_holding = false;
+    g_drive = false; g_quit = false; g_forceExit = false; g_arDone = g_crDone = nullptr;  // Results 2026-11-06
     InputReset();
     Log("report: action report up (%s, %s): %d players, %zu challenges", lp1 ? "LP1 mission" : "LP2 chapter", k.c_str(),
         (int)r.s.party.size(), r.ch.size());
@@ -128,10 +218,86 @@ void __fastcall hkSideDraw(void* self, void* edx, int vp) {
 // (screens, timers, saves) and skip the update only once it has reached an exit state, until the player picks.
 using ResultUpd_t = void(__fastcall*)(u8*, void*);
 ResultUpd_t oResultUpd;
+// Results 2026-11-06: the drive. aCampaignResult (+0x34 inner state): 0 makes uIdAreaResult (+0x48), 1 waits for it
+// (0x0089E370: its state +0x1A0 == 2), books the stats and at a chapter end (sMain mGameInfoFlag 0x400) makes
+// uIdChapterResult (+0x4C), 2 waits for that (0x0089E440: its state +0x194 == 8), 3 / 4 episode clear (uIdEpisodeClear
+// +0x50, ends with its movie), 5 takes the chapter result's pick +0x190 (1 = continue: gm +0x50204 = 1, which saves at
+// the next area's start, then exit 2 = requestArea(next); 2 = save now, then exit 4 = aCampaign, LP2's campaign menu;
+// 3 = the epilogue), 6 / 9 wait for the save, 10 done -> exits. Which screens a chapter end gets is decided by the area
+// key in aAreaEpisodeBase::vfunc_07 (sMain mGameInfoFlag 0x800 area result, 0x400 chapter result; 1-03 gets none).
+// uIdAreaResult (0x00E7E7B0): state 0 waits for its intro unit (+0x190), then its set-up 0x00E7E0E0 grades and books the
+// scores and state 1 shows them until its input check 0x00E7CA10 (decide = sPlanetFlash +0x320 bit 1, or its Continue
+// button, MsgCampaign 0x8D) or its 30 s countdown +0x1A4 sets bit 4 of +0x4B8 -> state 2 (= done for 0x0089E370). We
+// end it once it is in state 1 (set-up and grading done; the rank is read just before): state 2 directly.
+// uIdChapterResult (0x00EC5380): state 0 shows the chapter; Continue (Flash callback 0x66) opens LP2's question
+// (0x00EC2160); its answer (states 2 / 3) 0 = continue (+0x190 = 1, +0x2C3 = 0), 1 = save and quit (+0x190 = 2,
+// +0x2C3 = 1); both mark the local player ready (+0x1A6[slot]), sInfoManager mGame[0x1DFD] = 1, book the rewards
+// (0x00EC2DC0) and go to state 5 (rewards) -> 6 / 8. Its 90 s countdown (+0x198, 0x00EC32B0) picks save and quit.
+// We give that answer directly once it has been up 1 s in state 0: continue for NEXT LEVEL, save and quit for QUIT
+// (whose exit 4 the hold then turns into the title).
+void DriveResults(u8* self) {
+    ULONGLONG now = GetTickCount64();
+    __try {
+        u8* ar = *(u8**)(self + 0x48);
+        if (UnitLive(ar) && *(int*)(ar + 0x1A0) == 1 && ar != g_arDone) {
+            g_arDone = ar;
+            *(float*)(ar + 0x1A4) = 0.f;  // (LP2's countdown, as if run out)
+            *(int*)(ar + 0x1A0) = 2;
+            Log("report: LP2's area result screen ended (state 2)");
+        }
+        u8* cr = *(u8**)(self + 0x4C);
+        if (UnitLive(cr) && cr != g_crDone && *(int*)(cr + 0x194) == 0 && cr == g_crFor && now - g_crSeen > 1000) {
+            g_crDone = cr;
+            bool quit = g_quit;
+            cr[0x2D3] = 1;                    // the start animation counts as shown
+            cr[0x2D0] = 1;                    // its countdown no longer picks
+            *(unsigned*)(cr + 0x1A6) = 0x01010101;  // everyone ready (as its countdown does; offline 0x00EC2560 does too)
+            cr[0x190] = quit ? 2 : 1;
+            cr[0x2C3] = quit ? 1 : 0;
+            u8* im = *(u8**)0x01852238;       // sInfoManager: mGame (+0x3E0)[0x1DFD] = 1
+            if (im) im[0x3E0 + 0x1DFD] = 1;
+            ((void(__fastcall*)(u8*))0x00EC2DC0)(cr);  // the rewards LP2 books on every answer
+            *(int*)(cr + 0x194) = 5;
+            Log("report: LP2's chapter result answered: %s", quit ? "save and quit" : "continue");
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
 void __fastcall hkResultUpd(u8* self, void* edx) {
     u8 st = 0;
+    if (g_on) {  // Results 2026-11-06: flow state for the log / door, the rank, the drive
+        int fs = -1;
+        u8* ar = nullptr;
+        u8* cr = nullptr;
+        __try { fs = self[4] | self[5] << 8 | (*(int*)(self + 0x34) & 0xFF) << 16; ar = *(u8**)(self + 0x48); cr = *(u8**)(self + 0x4C); }
+        __except (EXCEPTION_EXECUTE_HANDLER) {}
+        if (fs != g_flowState.exchange(fs) && (g_up || g_busy))
+            Log("report: LP2's results flow state %d / sub %d / inner %d", fs & 0xFF, (fs >> 8) & 0xFF, (fs >> 16) & 0xFF);
+        if (cr != g_crFor) { g_crFor = cr; g_crSeen = GetTickCount64(); }
+        static u8* rankFor;
+        int ars = 0;
+        if ((ar != rankFor || g_rank < 0) && UnitLive(ar) && Rd(ar + 0x1A0, &ars) && ars >= 1) {
+            int r, sc, nx;
+            if (ReadRank(ar, &r, &sc, &nx)) {
+                rankFor = ar;
+                g_rank = r; g_rankScore = sc; g_rankNext = nx;
+                int cr = ChapterRank();
+                g_chapterRank = cr;
+                Log("report: LP2's area rank: %s (index %d), score %d, next rank at %d; chapter rank %s", kRankLetter[r], r, sc, nx,
+                    cr >= 0 ? kRankLetter[cr] : "- (not a chapter end)");
+            }
+        }
+        if (g_drive) DriveResults(self);
+        if (g_forceExit.exchange(false)) {  // last resort (ReportGameThread, 60 s stuck): exit 2 = requestArea(next)
+            __try { self[4] = 2; self[5] = 0; self[6] = 0; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        }
+    }
     if (g_on && g_up && !g_release && Rd(self + 4, &st) && st >= 2 && st <= 4) {
         if (!g_holding) { g_holding = true; Log("report: holding LP2's results flow at its exit (state %u) until a pick", st); }
+        if (g_quit.exchange(false)) {  // Results 2026-11-06: QUIT: LP2 has saved; leave the way its exits do, to the title
+            Log("report: quit: results flow done (exit state %u) -> title", st);
+            ResultsNetExit();
+            ToTitle();
+        }
         return;
     }
     oResultUpd(self, edx);
@@ -163,11 +329,11 @@ void ReportGameThread() {  // dev\warp.cpp hkAreaMove via IngameGameThread
     ULONGLONG now = GetTickCount64();
     // LP2: the results scene
     bool results = !strcmp(sc, "aCampaignResult");
-    if (!results) g_gaveBack = false;
+    if (!results) { g_gaveBack = false; g_drive = false; g_quit = false; if (!g_up) { g_rank = -1; g_chapterRank = -1; } }  // Results 2026-11-06
     if (results && !g_up && !g_busy && !g_gaveBack) Open(false);
     // LP1: Forge's mission cleared (checked once a second; status is a bigger read)
     static ULONGLONG lastLp1;
-    if (!g_up && !g_busy && Lp1MissionOn() && now - lastLp1 > 1000) {
+    if (!g_up && !g_busy && Lp1MissionOn() && now - lastLp1 > 1000 && !strncmp(sc, "aArea_1_08", 10) && OnLp1Stage()) {  // Results 2026-11-06: + on an LP1 stage
         lastLp1 = now;
         door::Json j = Lp1MissionJson("status");
         bool cleared = j.flag("cleared");
@@ -185,23 +351,31 @@ void ReportGameThread() {  // dev\warp.cpp hkAreaMove via IngameGameThread
     int req = g_req.exchange(0);
     if (req && g_busy) req = 0;  // one action at a time
     if (req) {
-        if (req == 1 || req == 2) g_release = true;  // LP2's flow may leave now (restart keeps it held: Warp loads over it)
+        // Results 2026-11-06: NEXT lets LP2's flow leave once its screens are run out; QUIT keeps it held and goes to the
+        // title at the exit; restart keeps it held (Warp loads over it)
+        if (req == 1) g_release = true;
+        if (req == 2 && !g_lp1) g_quit = true;
+        if ((req == 1 || req == 2) && !g_lp1 && results) { g_driveTick = now; g_drive = true; }
         g_busy = req;
         g_busyTick = now;
         std::string why;
         if (req == 1 && g_lp1) Log("report: next mission (LP1): %s", Lp1MissionNextNow(&why) ? "requested" : why.c_str());
-        else if (req == 1) Log("report: next level: answering LP2's results screens until the scene moves on");
-        else if (req == 2) Log("report: quit to main menu (%s)", g_lp1 ? "now" : "after LP2's results flow, so it saves");
+        else if (req == 1) Log("report: next level: running LP2's results screens out (their own timeout paths) until the scene moves on");
+        else if (req == 2) Log("report: quit to main menu (%s)", g_lp1 ? "now" : "after LP2's results flow has saved");
         else if (req == 3) { IngameRequestAction(3); Log("report: restart mission"); }
         if (req == 2 && g_lp1) ToTitle();
     }
     int busy = g_busy;
     if (busy == 1 || busy == 2) {
-        if (results && !g_lp1 && now - g_pressTick > 350) { g_pressTick = now; PressDecide(); }
-        if (results && !g_lp1 && now - g_busyTick > 20000) {  // LP2's screens didn't take our presses: give them back
-            g_up = false; g_busy = 0; g_gaveBack = true;
-            Log("report: LP2's results screens didn't move on in 20 s: showing LP2's own screens (input back to them)");
-            return;
+        // Results 2026-11-06: no presses and no give-back (LP2's own screens never show while the report is on). Last
+        // resort if LP2's flow is still in its screens after 60 s: leave the way its own exits do (next chapter, or title).
+        if (results && !g_lp1 && !g_holding && now - g_busyTick > 60000 && now - g_pressTick > 60000) {
+            g_pressTick = now;
+            int fs = g_flowState;
+            Log("report: ERROR LP2's results flow is stuck (state %d / sub %d / inner %d) 60 s after the pick: %s", fs & 0xFF,
+                (fs >> 8) & 0xFF, (fs >> 16) & 0xFF, busy == 2 ? "to the title" : "moving on to the next chapter (exit 2)");
+            if (busy == 2) { ResultsNetExit(); ToTitle(); }
+            else g_forceExit = true;  // applied in hkResultUpd (it has the scene)
         }
         if (!results && !g_lp1 && busy == 2 && strcmp(sc, "aTitle")) { Log("report: results flow done (scene %s) -> title", sc); ToTitle(); }
     }
@@ -232,6 +406,24 @@ bool ReportDoor(const char* what, double v) {
             return true;
         } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     }
+    if (!strcmp(what, "clear")) {  // Results 2026-11-06, test: end this area the way LP2's area scripts do
+        // clearArea 0x0084DBC0 (__thiscall on g_sMain 0x018D08AC, bit index; RET 4): bit 0 -> the results flow
+        __try {
+            void* m = *(void**)0x018D08AC;
+            if (!m) return false;
+            ((void(__thiscall*)(void*, int))0x0084DBC0)(m, 0);
+            return true;
+        } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    }
+    return false;
+}
+// Results 2026-11-06: door reads (ui.rank, ui.resultsstate)
+bool ReportDoorGet(const char* what, double* v) {
+    if (!strcmp(what, "rank")) { *v = g_rank; return true; }
+    if (!strcmp(what, "chapterrank")) { *v = g_chapterRank; return true; }
+    if (!strcmp(what, "state")) { *v = !strcmp(Scene(), "aCampaignResult") ? (double)g_flowState : -1; return true; }
+    // LP2's own result screens would show: its results scene without our report over it (Flash not hidden)
+    if (!strcmp(what, "lp2screens")) { *v = !strcmp(Scene(), "aCampaignResult") && !ReportVisible() ? 1 : 0; return true; }
     return false;
 }
 
@@ -268,6 +460,7 @@ void ReportFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     // (the sPlanetArea update), which doesn't run at the title, so close it here once the title is up
     if (!strcmp(Scene(), "aTitle")) {
         g_up = false; g_busy = 0; g_release = false; g_holding = false;
+        g_drive = false; g_quit = false;      // Results 2026-11-06
         g_wasCleared = true; clearTick = 0;   // the LP1 status stays "cleared" until the next mission loads: don't reopen
         Log("report: closed (title is up)");
         return;
@@ -342,6 +535,41 @@ void ReportFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         y += H * 0.06f;
         const StatLine& c = r.s.chapter;
         char v[64];
+        // Results 2026-11-06 (Chris: "a rank would be nice to see in the action report too"): LP2's own rank for the
+        // area (what its AREA RESULTS screen shows; at a chapter end the chapter's rank, 0x00EC29B0), big, in an
+        // orange-edged plate; it arrives a moment after the report opens (LP2 grades when its area result screen starts)
+        // and then scales in
+        int ark = g_lp1 ? -1 : (int)g_rank, crk = g_lp1 ? -1 : (int)g_chapterRank;
+        int rk = crk >= 0 && crk <= 4 ? crk : ark;
+        if (ark >= 0 && ark <= 4 && rk >= 0 && rk <= 4) {
+            static float since;
+            static int lastRk = -1;
+            if (rk != lastRk) { lastRk = rk; since = g_t; }
+            float k = fminf(1.f, (g_t - since) * 5.f), ra = a * k;
+            float bs = H * 0.115f;  // the plate
+            ImVec2 b0(x + w - bs, y - H * 0.005f), b1(x + w, y - H * 0.005f + bs);
+            dl->AddRectFilled(b0, b1, Alpha(IM_COL32(255, 122, 26, 48), ra));
+            dl->AddRect(b0, b1, Alpha(col::Orange, ra), 0.f, 0, fmaxf(1.f, H * 0.0025f));
+            dl->AddRectFilled(ImVec2(b0.x, b1.y - H * 0.005f), b1, Alpha(col::Orange, ra));
+            ImFont* f = GetFont(Font::Title);
+            float fs = bs * 1.0f * (1.25f - 0.25f * k);
+            ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0.f, kRankLetter[rk]);
+            dl->AddText(f, fs, ImVec2(floorf((b0.x + b1.x - ts.x) * 0.5f), floorf((b0.y + b1.y - ts.y) * 0.5f - H * 0.003f)),
+                        Alpha(rk == 0 ? col::Orange : col::Ice, ra), kRankLetter[rk]);
+            float tx = x;
+            bool chap = rk == crk;
+            Text(dl, Font::Small, ImVec2(tx, y), Alpha(col::OrangeText, a), chap ? "CHAPTER RANK" : "AREA RANK");
+            int sc = g_rankScore, nx = g_rankNext;
+            if (sc >= 0) {
+                sprintf_s(v, "LP2 score %d", sc);
+                Text(dl, Font::Body, ImVec2(tx, y + H * 0.028f), Alpha(col::Ice, ra), v);
+                if (chap) sprintf_s(v, "This area: %s", kRankLetter[ark]);
+                else if (nx > 0) sprintf_s(v, "%s rank at %d", kRankLetter[ark - 1], nx);
+                else sprintf_s(v, "Top rank");
+                Text(dl, Font::Small, ImVec2(tx, y + H * 0.068f), Alpha(col::IceDim, ra), FitS(Font::Small, v, w - bs - H * 0.02f).c_str());
+            }
+            y += bs + H * 0.02f;
+        }
         auto row = [&](const char* k, const std::string& val, ImU32 col_ = 0) {
             Text(dl, Font::Small, ImVec2(x, y), Alpha(col::IceDim, a), k);
             RT(dl, Font::Small, x + w, y, Alpha(col_ ? col_ : col::Ice, a), val.c_str());
