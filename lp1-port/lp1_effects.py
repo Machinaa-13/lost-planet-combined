@@ -224,6 +224,7 @@ TYPE9_SCALE = 2.0
 # element 0: a 54-size black quad emitted every tick, rising 6 m a tick from 40 m under the ground) turned into a
 # screen-filling dark billboard near x -14000..-18500 that changed every tick: a 30 Hz brightness strobe (whole-frame
 # mean -15, sawtooth). Quads at least this big and shorter-lived are skipped until LP2's type 2 is decoded.
+TRAILS_AS_SPRITES = False   # Flake2 2026-11-06: LP1 type 1 trails (ribbons) are not drawn until LP2's trail type is decoded
 QUAD_MAX_SIZE = 20.0
 QUAD_MIN_LIFE = 30   # ... unless they live at least a second (s10410's slow sky sheets, fade 40 + 10 + 40, stay)
 # Near fade on every converted sprite, not only where LP1 set renderFlags 0x10. Survey of s104 (2026-11-05, 168 points
@@ -275,8 +276,12 @@ class Converter:
             bk = os.path.join(BACKUP, time.strftime("%Y%m%d-%H%M%S"), *parts)
             os.makedirs(os.path.dirname(bk), exist_ok=True)
             shutil.copy2(path, bk)
-        with open(path, "wb") as f:
+        # Flake2 2026-11-06: write a new file and replace (os.replace): game copies hard-link these files to game\LP2,
+        # and writing in place went through the link into game\LP2 and every copy (--out <copy>\nativePC\lpc)
+        tmp = path + ".tmp"
+        with open(tmp, "wb") as f:
             f.write(data)
+        os.replace(tmp, path)
         self.report["files"].append(rel)
         return path
 
@@ -355,6 +360,11 @@ class Converter:
             # additive trails (s111's flying insects, glow streaks) drawn as sprites came out as blue-white blobs
             # (their .efa frames are ribbon strips); skipped until LP2's trail type is decoded
             return None, "type 1 additive trail"
+        if t == 1 and not TRAILS_AS_SPRITES:   # Flake2 2026-11-06
+            # alpha-blended trails too: s111's s11106 elements 32-37 (and s11104's) sample lp2000's ribbon cells
+            # (pattern 4/5 = a strip texture that looks like a rainbow normal map as a square) and showed up in the
+            # hive as cyan / rainbow-edged puffs (Chris, 2026-11-06 19:18). Same cause as the additive ones above.
+            return None, "type 1 trail (alpha)"
         tpl = self.tpl
         c = bytearray(tpl.common)
         d = bytearray(tpl.draw0)
