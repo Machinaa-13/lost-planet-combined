@@ -24,6 +24,7 @@ namespace door {
 
 Json MissionCommand(const std::vector<std::string>& args, const std::string& agent);  // Forge 2026-11-02: src\lp1\mission_door.cpp
 Json LightsCommand(const std::vector<std::string>& args, const std::string& agent);  // Lumen2 2026-11-03: src\lp1\lp1_lights.cpp
+Json InteriorCommand(const std::vector<std::string>& args, const std::string& agent);  // Lumen3 2026-11-06: src\lp1\lp1_interior.cpp
 Json FxCommand(const std::vector<std::string>& args, const std::string& agent);  // Flake 2026-11-04: src\lp1\lp1_fx.cpp
 Json ClockCommand(const std::vector<std::string>& args, const std::string& agent, bool unsafe);  // Clock 2026-11-06: src\door\clock.cpp
 Json ClockRead();                                                                    // Clock 2026-11-06
@@ -54,6 +55,7 @@ const char* kHelp =
     "mission status|flags|zones|fire <h3|s5>|flag <kind> <no> <0|1|2>|clear|reload|on|off|die|restart|next|close|say <kind> <no>; "  // Forge 2026-11-02
     "dig [list] | dig once|out [range_cm]; "  // Cache 2026-11-02
     "lights units <class>|status|zone|...; "  // Lumen2 2026-11-03
+    "interior [status]|force <0..1|off>|reload; "  // Lumen3 2026-11-06: LP1 filter inside interiors
     "fx status|on|off|reload|spawn <efl> [x y z]; "  // Flake 2026-11-04
     "time pause [all]|resume|step [N] [dt]|scale <0.05..8>|uncap on|off|read; "  // Clock 2026-11-06
     "read frametimes; frametimes reset; "  // Smooth 2026-11-06
@@ -292,6 +294,7 @@ Json Handle(const Json& req) {
     if (cmd == "time") return ClockCommand(args, agent, unsafe);  // Clock 2026-11-06: time control (src\door\clock.cpp)
     if (cmd == "fx") return FxCommand(args, agent);  // Flake 2026-11-04: LP1 effects (src\lp1\lp1_fx.cpp)
     if (cmd == "lights") return LightsCommand(args, agent);  // Lumen2 2026-11-03: LP1 look (src\lp1\lp1_lights.cpp)
+    if (cmd == "interior") return InteriorCommand(args, agent);  // Lumen3 2026-11-06: LP1 filter inside (src\lp1\lp1_interior.cpp)
     if (cmd == "mission") return MissionCommand(args, agent);  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission_door.cpp)
     if (cmd == "dev" || cmd == "party") return DevRoomCommand(cmd, args, agent);  // Lab 2026-11-03: src\dev\devroom.cpp
     if (ProbeWants(cmd, args, req)) return ProbeCommand(cmd, args, req, agent);  // Probe 2026-11-06: units filters, events, fields-of

@@ -712,6 +712,7 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     Lp1WeatherFrame();  // Horizon 2026-11-02: LP1 per-zone weather (src\lp1_weather.cpp), [LP1Test] Weather=1
     Lp1SceneryFrame();  // Horizon 2026-11-02: LP1 scripted scenery (src\lp1_scenery.cpp), [LP1Test] SceneryRules=1
     Lp1LightsFrame();   // Lumen2 2026-11-04: [LP1Look] Brightness (src\lp1\lp1_lights.cpp)
+    Lp1InteriorFrame();  // Lumen3 2026-11-06: LP1 filter inside interiors (src\lp1\lp1_interior.cpp), [LP1Look] InteriorFilter=1
     Lp1SnowMoundFrame();  // Cache 2026-11-02: snow-coloured dig mounds in LP1 stages (src\lp1_snowmound.cpp), [LP1Test] SnowMounds=1
     CustomGameThread();  // Tailor 2026-11-02: loadout screen commits + LP2 save request (ui\ui_custom.cpp)
     IngameGameThread();  // Atrium 2026-11-02: in-game pause menu: pause/unpause, restarts, quit, stats (ui\ui_ingame.cpp)
