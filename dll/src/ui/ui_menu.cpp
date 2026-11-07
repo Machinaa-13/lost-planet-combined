@@ -56,7 +56,10 @@ struct RuleDef {
     bool live;          // has an effect now (else greyed "coming later")
     const char* help;
     const char* ini[4]; // what LPC.ini gets (nullptr = the option's text); BattleGauge: Forge reads 0 / 1
+    const wchar_t* feelKey = nullptr;  // Stride2 2026-11-05: older personal [Feel] key read when the rule isn't set
 };
+// Stride2 2026-11-05: a section heading row in the list (not selectable)
+#define RULE_HEADER(t) {nullptr, t, {""}, 0, false, ""}
 const RuleDef kRules[] = {
     {L"BattleGauge", "BATTLE GAUGE", {"Default", "On", "Off"}, 3, true,
      "LP2's battle gauge. Default: off in LP1 stages, on in LP2 chapters. Applies in LP1 Mission 1 so far.",
@@ -77,13 +80,47 @@ const RuleDef kRules[] = {
      "spawn weapons, as in LP2 / LP1."},
     {L"Movement", "MOVEMENT", {"Hybrid", "LP2", "LP1"}, 3, false,
      "Hybrid: LP2 mobility with LP1-style fewer knockdowns. LP2 or LP1: that game's feel."},
+    {L"EnemyScaling", "ENEMY SCALING", {"Auto", "Off"}, 2, false, "Co-op: more enemies for more players."},
+    {L"ThermalEnergy", "THERMAL ENERGY", {"Normal", "LP1 drain", "Infinite"}, 3, false,
+     "Normal: LP2's rules. LP1 drain: T-ENG runs down over time as in LP1. Infinite: never runs out."},
+    // Stride2 2026-11-05 (Chris: "every movement feature switchable in Modifiers, all on by default"): the movement
+    // mechanics as host rules. feel\rules.h reads them (with the older [Feel] keys as fallback) at start and again
+    // live when LPC.ini changes (sprint.cpp RulesLive). CameraFree stays personal (Settings > CAMERA > AUTO-CENTER).
+    RULE_HEADER("MOVEMENT"),
     // Stride 2026-11-02 (Chris: sprint, on by default, host rule can turn it off); read live by feel\sprint.cpp
     {L"Sprint", "SPRINT", {"On", "Off"}, 2, true,
      "Hold Left Shift (or click the left stick) while moving forward to sprint like the AI soldiers. "
      "Aiming, firing, reloading or swapping ends it. Off: LP2's own short dash only."},
-    {L"EnemyScaling", "ENEMY SCALING", {"Auto", "Off"}, 2, false, "Co-op: more enemies for more players."},
-    {L"ThermalEnergy", "THERMAL ENERGY", {"Normal", "LP1 drain", "Infinite"}, 3, false,
-     "Normal: LP2's rules. LP1 drain: T-ENG runs down over time as in LP1. Infinite: never runs out."},
+    {L"SprintOmni", "SPRINT ANY DIRECTION", {"On", "Off"}, 2, true,
+     "Sprint with any movement key or stick direction, not only forward.", {}, L"SprintOmni"},
+    {L"SprintSwap", "SWAP WHILE SPRINTING", {"On", "Off"}, 2, true,
+     "Weapon and T-ENG swaps during a sprint play on the upper body; the sprint goes on at full speed.", {}, L"SprintSwap"},
+    {L"SprintTeng", "SPRINT T-ENG COST", {"Free", "10 / s", "20 / s", "40 / s"}, 4, true,   // Free first = default (Chris 11-06: revert the sprint cost)
+     "Thermal energy a sprint uses per second. With an empty gauge the sprint key just runs.", {"0", "10", "20", "40"}},
+    {L"LP2Dash", "LP2'S OWN DASH", {"Off", "On"}, 2, true,
+     "LP2's short 5-second on-foot dash on its own key. Off: the sprint replaces it. The Vital Suit dash stays.",
+     {"Off", "On"}},
+    {L"SwapWhileMoving", "SWAP WHILE MOVING", {"On", "Off"}, 2, true,
+     "Weapon and T-ENG swaps on the upper body while you run, jump or hang, without stopping.", {}, L"SwapWhileMoving"},
+    {L"ReloadCancel", "RELOAD CANCEL", {"On", "Off"}, 2, true,
+     "A swap, T-ENG, melee, roll or grapple cancels a reload at once (past 60% of it you keep the new magazine).",
+     {}, L"ReloadCancel"},
+    {L"ReloadThroughJump", "JUMP WHILE RELOADING", {"On", "Off"}, 2, true,
+     "You can jump during a reload and the reload keeps going in the air.", {}, L"ReloadThroughJump"},
+    {L"DoubleRoll", "DOUBLE ROLL", {"On", "Off"}, 2, true,
+     "Press roll again near the end of a roll to roll straight away again, in any direction."},
+    {L"GrappleRange", "GRAPPLE RANGE", {"19 m", "22 m", "16.5 m", "11 m (LP2)"}, 4, true,
+     "How far the grapple reaches; the reticle shows grapple points as far as it really reaches.",
+     {"1.75", "2", "1.5", "1"}, L"GrappleRange"},
+    {L"GrappleInAir", "GRAPPLE IN THE AIR", {"On", "Off"}, 2, true,
+     "Fire the grapple during a jump or a fall.", {}, L"GrappleInAir"},
+    {L"GrappleChain", "GRAPPLE CHAIN", {"On", "Off"}, 2, true,
+     "Fire the grapple again as you hop off the top of a grapple pull.", {}, L"GrappleChain"},
+    {L"GrappleAfterFlip", "GRAPPLE AFTER A FLIP", {"On", "Off"}, 2, true,
+     "Fire the grapple again during and right after the backflip off a tank or overhang you grappled onto."},
+    {L"GrappleShoot", "SHOOT WHILE GRAPPLING", {"Off", "On"}, 2, true,
+     "Aim and fire on the wire: the torso and gun follow the mouse while reeled in, hopping off or hanging.",
+     {"Off", "On"}, L"GrappleShoot"},
     // Snap 2026-11-02 (Chris: on by default); read at every reload start by feel/reloadcancel.cpp
     {L"ActiveReload", "ACTIVE RELOAD", {"On", "Off"}, 2, true,
      "Gears-style: press reload again halfway through the reload. Sweet spot: quick reload, 15% more damage for "
@@ -99,8 +136,15 @@ void ReadRules() {
     if (g_rulesRead) return;
     g_rulesRead = true;
     for (int i = 0; i < kRuleN; i++) {
-        std::string v = IniStr(L"Rules", kRules[i].key, kRules[i].opts[0]);
         g_rule[i] = 0;
+        if (!kRules[i].key) continue;  // Stride2 2026-11-05: section heading
+        std::string v = IniStr(L"Rules", kRules[i].key, "");
+        if (v.empty() && kRules[i].feelKey) v = IniStr(L"Feel", kRules[i].feelKey, "");  // Stride2: older personal key
+        if (v == "1" && kRules[i].n == 2 && !strcmp(kRules[i].opts[0], "On")) v = "On";
+        if (v == "0" && kRules[i].n == 2 && !strcmp(kRules[i].opts[1], "Off")) v = "Off";
+        if (v == "1" && kRules[i].n == 2 && !strcmp(kRules[i].opts[1], "On")) v = "On";
+        if (v == "0" && kRules[i].n == 2 && !strcmp(kRules[i].opts[0], "Off")) v = "Off";
+        if (v.empty()) v = kRules[i].opts[0];
         for (int k = 0; k < kRules[i].n; k++)
             if (v == kRules[i].opts[k] || (kRules[i].ini[k] && v == kRules[i].ini[k])) g_rule[i] = k;
     }
@@ -435,26 +479,52 @@ void StageList(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, floa
 void ModifiersPanel(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, float dt, float px) {
     ReadRules();
     const int n = kRuleN + 1;  // + BACK
-    // Tailor 2026-11-02: 11 rules now (+ CHARACTERS, LOADOUTS): rows start a little higher and shrink so the list and
-    // its help line stay above the key hints at any aspect
-    float w = L.panelW, y0 = L.H * 0.27f, rowH = fminf(L.H * 0.06f, (L.H * 0.78f - y0) / (n + 0.3f));
+    // Stride2 2026-11-05: 30 rows with the MOVEMENT section: fixed row height, the list scrolls (selection kept in
+    // view; mouse wheel over the list scrolls, over a selected row's value it changes it), heading rows skipped
+    auto isHead = [&](int i) { return i < kRuleN && !kRules[i].key; };
+    static int top = 0;
+    float w = L.panelW, y0 = L.H * 0.27f, rowH = L.H * 0.045f;
+    int vis = (int)((L.H * 0.70f - y0) / rowH);
+    if (vis < 4) vis = 4;
     Text(dl, Font::Body, ImVec2(px, L.H * 0.225f), Alpha(col::IceDim, a), Fit(Font::Body, "MODIFIERS  -  HOST RULES", w, FontSize(Font::Body) * 0.05f).c_str(),
          FontSize(Font::Body) * 0.05f);
-    if (nav & NavUp) g_modSel = (g_modSel + n - 1) % n;
-    if (nav & NavDown) g_modSel = (g_modSel + 1) % n;
+    if (isHead(g_modSel)) g_modSel = (g_modSel + 1) % n;
+    if (nav & NavUp) { do g_modSel = (g_modSel + n - 1) % n; while (isHead(g_modSel)); }
+    if (nav & NavDown) { do g_modSel = (g_modSel + 1) % n; while (isHead(g_modSel)); }
     int delta = (nav & NavLeft) ? -1 : (nav & NavRight) ? 1 : 0;
     bool accept = (nav & NavAccept) != 0;
-    auto rowY = [&](int i) { return y0 + i * rowH + (i == kRuleN ? rowH * 0.3f : 0.f); };
-    SelectionBar(dl, px, rowY(g_modSel), w, a, dt);
-    for (int i = 0; i < n; i++) {
+    bool overList = in.mouseX >= px - L.H * 0.014f && in.mouseX <= px + w && in.mouseY >= y0 && in.mouseY <= y0 + vis * rowH;
+    if (overList && in.wheel != 0.f) {
+        bool onSel = false;  // the wheel over the selected row's value changes it, elsewhere it scrolls
+        float sy = y0 + (g_modSel - top) * rowH;
+        if (g_modSel >= top && g_modSel < top + vis && in.mouseY >= sy && in.mouseY < sy + rowH && in.mouseX > px + w * 0.45f)
+            onSel = true;
+        if (onSel && g_modSel < kRuleN) delta = in.wheel > 0 ? 1 : -1;
+        else top += in.wheel > 0 ? -1 : 1;
+    } else {
+        if (g_modSel < top) top = g_modSel - (g_modSel > 0 && isHead(g_modSel - 1) ? 1 : 0);
+        if (g_modSel >= top + vis) top = g_modSel - vis + 1;
+    }
+    if (top > n - vis) top = n - vis;
+    if (top < 0) top = 0;
+    auto rowY = [&](int i) { return y0 + (i - top) * rowH; };
+    if (g_modSel >= top && g_modSel < top + vis) SelectionBar(dl, px, rowY(g_modSel), w, a, dt);
+    float fh = FontSize(Font::Body);
+    if (top > 0) Text(dl, Font::Small, ImVec2(px + w - L.H * 0.03f, y0 - L.H * 0.03f), Alpha(col::Orange, a), "^");
+    if (top + vis < n) Text(dl, Font::Small, ImVec2(px + w - L.H * 0.03f, y0 + vis * rowH - L.H * 0.005f), Alpha(col::Orange, a), "v");
+    for (int i = top; i < n && i < top + vis; i++) {
         float y = rowY(i);
+        if (isHead(i)) {
+            Text(dl, Font::Small, ImVec2(px, y + L.H * 0.012f), Alpha(col::Orange, a), kRules[i].label, FontSize(Font::Small) * 0.12f);
+            dl->AddLine(ImVec2(px, y + rowH - L.H * 0.008f), ImVec2(px + w, y + rowH - L.H * 0.008f), Alpha(col::IceDim, a * 0.4f));
+            continue;
+        }
         bool sel = i == g_modSel;
-        ImVec2 p0(px - L.H * 0.014f, y - L.H * 0.008f), p1(px + w, y + L.H * 0.05f);
+        ImVec2 p0(px - L.H * 0.014f, y - L.H * 0.004f), p1(px + w, y + rowH - L.H * 0.004f);
         bool hov = Inside(in, p0, p1);
         if (hov && in.mouseMoved) g_modSel = i;
-        if (hov && in.wheel != 0.f && i < kRuleN) { g_modSel = i; delta = in.wheel > 0 ? 1 : -1; }
         if (i == kRuleN) {
-            Text(dl, Font::Body, ImVec2(px, y + L.H * 0.004f), Alpha(sel ? col::OrangeText : col::Ice, a), "BACK", FontSize(Font::Body) * 0.05f);
+            Text(dl, Font::Body, ImVec2(px, y + L.H * 0.004f), Alpha(sel ? col::OrangeText : col::Ice, a), "BACK", fh * 0.05f);
             if (hov && in.click) { g_modSel = i; accept = true; }
             continue;
         }
@@ -462,13 +532,12 @@ void ModifiersPanel(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
         ImU32 lc = !r.live ? col::Muted : sel ? col::OrangeText : col::Ice;
         float right = px + w - L.H * 0.03f, aw = TextWidth(Font::Body, ">");
         std::string v = r.live ? r.opts[g_rule[i]] : std::string(r.opts[g_rule[i]]) + "  (coming later)";
-        v = Fit(Font::Body, v, w * 0.55f);
+        v = Fit(Font::Body, v, w * 0.45f);
         float vw = TextWidth(Font::Body, v.c_str()), vx = right - aw * 2.f - vw;
-        Text(dl, Font::Body, ImVec2(px, y + L.H * 0.004f), Alpha(lc, a), Fit(Font::Body, r.label, vx - px - L.H * 0.04f, FontSize(Font::Body) * 0.05f).c_str(),
-             FontSize(Font::Body) * 0.05f);
+        Text(dl, Font::Body, ImVec2(px, y + L.H * 0.004f), Alpha(lc, a), Fit(Font::Body, r.label, vx - px - L.H * 0.04f, fh * 0.05f).c_str(),
+             fh * 0.05f);
         Text(dl, Font::Body, ImVec2(vx, y + L.H * 0.004f), Alpha(!r.live ? col::Muted : sel ? col::Ice : col::IceDim, a), v.c_str());
         if (sel && r.live && r.n > 1) {
-            float fh = FontSize(Font::Body);
             ImVec2 l0(vx - aw * 2.f, y + L.H * 0.004f), r0(right - aw, y + L.H * 0.004f);
             Text(dl, Font::Body, l0, Alpha(col::Orange, a), "<");
             Text(dl, Font::Body, r0, Alpha(col::Orange, a), ">");
@@ -477,7 +546,7 @@ void ModifiersPanel(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
         }
         if (hov && in.click) { g_modSel = i; accept = true; }
     }
-    if (g_modSel < kRuleN && (delta || accept)) {
+    if (g_modSel < kRuleN && kRules[g_modSel].key && (delta || accept)) {
         const RuleDef& r = kRules[g_modSel];
         if (r.live && r.n > 1) {
             g_rule[g_modSel] = (g_rule[g_modSel] + (delta ? delta : 1) + r.n) % r.n;
@@ -486,8 +555,8 @@ void ModifiersPanel(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
         }
     }
     // description under the list
-    float hy = rowY(kRuleN) + rowH * 0.9f + L.H * 0.012f;
-    if (g_modSel < kRuleN) {
+    float hy = y0 + vis * rowH + L.H * 0.02f;
+    if (g_modSel < kRuleN && kRules[g_modSel].key) {
         const RuleDef& r = kRules[g_modSel];
         hy += Wrapped(dl, Font::Small, ImVec2(px, hy), Alpha(col::IceDim, a), r.help, w) + L.H * 0.008f;
         if (!r.live) Wrapped(dl, Font::Small, ImVec2(px, hy), Alpha(col::Muted, a), "Coming later: shown so the plan is visible; it has no effect yet.", w);
@@ -525,7 +594,7 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
     int changed = RulesChanged();
     {  // Tailor 2026-11-02: the summary names who you play as (the CHARACTERS rule), then how many rules changed
         int ci = 0;
-        for (int i = 0; i < kRuleN; i++) if (!wcscmp(kRules[i].key, L"Characters")) ci = i;
+        for (int i = 0; i < kRuleN; i++) if (kRules[i].key && !wcscmp(kRules[i].key, L"Characters")) ci = i;
         const char* who = g_rule[ci] == 0 ? "Own soldiers" : "Story characters";
         int others = changed - (g_rule[ci] != 0);
         if (others) sprintf_s(val[3], "%s, %d changed", who, others); else sprintf_s(val[3], "%s", who);

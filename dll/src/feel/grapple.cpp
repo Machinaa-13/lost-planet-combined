@@ -25,6 +25,7 @@
 //    (FUN_00923AF0(think, unit, slot 6), through Snap's hook so a reload is cancelled as on the ground).
 #include "feel.h"
 #include <cmath>
+#include <cstring>
 
 namespace feel {
 
@@ -100,7 +101,12 @@ static bool PointInRange(BYTE* think, BYTE* u, float* dist) {
 static bool ChainStep(BYTE* u) {
     if (u[0xB78] != 0) return false;
     switch (u[0xB79]) {
-        case 0x28: case 0x2B: case 0x2C: case 0x43: case 0x44: return true;
+        case 0x28: case 0x2B: case 0x2C: case 0x43: case 0x44: return g_set.grappleChain;
+        // Stride2 2026-11-05 (Chris: "when you grapple onto a T-tank ... allow grappling right after that backflip"):
+        // a pull onto a surface the anchor sticks to with type 1 / 2 (tanks, overhangs: uWp00 mStickType +0x2250)
+        // ends in LP2's flip off it, (0, 0x29): motion 0x8A in the air, then 0x0C landing, task 0x1C, so again the
+        // on-foot step (the only grapple) never runs. [Rules] GrappleAfterFlip lets the chain fire there.
+        case 0x29: return g_set.grappleAfterFlip;
     }
     return false;
 }
@@ -144,6 +150,49 @@ static void DevFire(BYTE* think) {  // dev door dev.fire: the fire button held (
     g_firePrev = on;
 }
 
+// ---- round 7 (Stride2 2026-11-05, Chris: "you are allowed to roll after another roll"): [Rules] DoubleRoll.
+// LP2's roll is (0, 0x0D), motion 0x0D, 41 frames (1.37 s); the jump / roll gate FUN_009228D0 needs the base event
+// window 0x40000000, which the roll motion only opens at frame 36, and the roll ends at about frame 36 too, so a
+// roll press during the roll was simply lost (measured: presses at 0.7 / 0.95 / 1.1 s into a roll did nothing; only a
+// press after the roll had ended rolled again). Ours: a roll press in the second half of a roll (frame >= 14) is kept
+// for 0.6 s, and as soon as the roll's window opens or the roll has ended (standing / running), the next roll starts
+// the way LP2's gate starts one: turn toward the stick (FUN_009BEDB0, limit 0x800), setEuler, request (0, 0x0D)
+// through FUN_00901CC0, think vfunc +0xB4(unit, 1). Needs the stick pushed, like LP2's roll.
+static double g_rollBuf;
+static void DoubleRollAfter(void* ctx, BYTE* think, BYTE* u) {
+    (void)ctx;
+    if (!g_set.doubleRoll) { g_rollBuf = 0; return; }
+    __try {
+        bool rolling = u[0xB78] == 0 && u[0xB79] == 0x0D;
+        float f = *(float*)(u + 0x2A0 + 0x18);
+        bool pressed = ((char(__thiscall*)(BYTE*))(*(void***)think)[0x128 / 4])(think) != 0;  // cThinkPlayer::vfunc_74
+        if (rolling && pressed && f >= 14.f && *(uint16_t*)(u + 0x2A0 + 4) == 0x0D) {
+            if (!g_rollBuf) Log("feel: double roll: roll pressed at roll frame %.1f, kept", f);
+            g_rollBuf = Now();
+        }
+        if (!g_rollBuf) return;
+        if (Now() - g_rollBuf > 0.6) { g_rollBuf = 0; return; }
+        bool window = rolling && (*(uint32_t*)(u + 0x370) & 0x40000000);
+        bool free = u[0xB78] == 0 && u[0xB79] <= 2;
+        if (!window && !free) return;
+        if (*(uint32_t*)(u + 0xCC0) & 0x8000) { g_rollBuf = 0; return; }  // prone: LP2's own prone roll
+        BYTE* rec = Record(think);
+        uint32_t stick = rec ? *(uint32_t*)(rec + 0x430) : 0;
+        if (stick < 12000) return;  // LP2's roll needs the stick pushed; keep waiting (0.6 s)
+        float eul[4];
+        float* e = ((float*(__thiscall*)(BYTE*, float*))(*(void***)u)[0xA0 / 4])(u, eul);
+        if (e != eul) memcpy(eul, e, sizeof(eul));
+        float target = *(float*)(think + 0x1C0);
+        ((int(__thiscall*)(BYTE*, float*, const float*, int))0x009BEDB0)(u, &eul[1], &target, 0x800);  // turnYawToward, RET 0xC
+        ((void(__thiscall*)(BYTE*, const float*))0x00677B00)(u, eul);
+        ((void(__thiscall*)(BYTE*, BYTE*, int, int))0x00901CC0)(think, u, 0, 0x0D);
+        ((void(__thiscall*)(BYTE*, BYTE*, int))(*(void***)think)[0xB4 / 4])(think, u, 1);
+        g_rollBuf = 0;
+        g_set.rollsChained++;
+        Log("feel: double roll: next roll started (%s, frame %.1f)", rolling ? "in the roll's window" : "after the roll", f);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g_rollBuf = 0; }
+}
+
 static char __fastcall hkPlHmThink(BYTE* think, void* edx, void* ctx, BYTE* u) {
     if (u && u == g_me && think) __try { DevFire(think); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     char r = oPlHmThink(think, edx, ctx, u);
@@ -162,7 +211,8 @@ static char __fastcall hkPlHmThink(BYTE* think, void* edx, void* ctx, BYTE* u) {
             if (s > 0) *(int*)(think + 0xA0) = 1;  // as LP2's own shot calls do (on-foot / anchor-out / hang steps)
         } __except (EXCEPTION_EXECUTE_HANDLER) {}
     }
-    if (!g_set.grappleChain || !u || u != g_me || !think) return r;
+    if (u && u == g_me && think) DoubleRollAfter(ctx, think, u);  // round 7
+    if (!(g_set.grappleChain || g_set.grappleAfterFlip) || !u || u != g_me || !think) return r;
     __try {
         BYTE* rec = Record(think);
         bool pressed = rec && (*(uint32_t*)(rec + 0x3C0) & 4);  // vfunc_38's slot-6 (anchor) press bit

@@ -25,7 +25,9 @@
 // Movement is the game's: root motion of the dash motion, scaled by the unit's delta time (frame-rate independent).
 // In a Vital Suit the camera follows the VS (category 02): no sprint. Everyone else (AI, puppets) is untouched.
 #include "feel.h"
+#include "rules.h"  // Stride2 2026-11-05: movement host rules
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <intrin.h>
 #include <xinput.h>
@@ -141,6 +143,9 @@ static bool Wanted(BYTE* m, BYTE* cam) {
     if (zoom > 1.01f) { g_why = "aiming (zoom)"; return false; }
     // dev.sprint: 1 = the sprint input is forced; 2 = the left stick is pushed forward (hkPlayerThink), no sprint
     // input; 3 = both
+    // Stride2 2026-11-05 (Chris: "make sprinting take more T-ENG, 20"): [Rules] SprintTeng per second; at 0 T-ENG
+    // there is no sprint (the sprint key just runs), the closest thing to LP2 running dry
+    if (g_set.sprintTeng > 0.f && *(float*)(m + 0x18E4) <= 0.f) { g_why = "no T-ENG"; return false; }
     if (g_set.sprintForce == 1 || g_set.sprintForce == 3) return true;
     bool real = Focused();
     g_keysDevOnly = !real && (g_set.devKeys & 0x5F) != 0;  // Stride2: dev.keys = a keyboard in front
@@ -196,6 +201,15 @@ static char __fastcall hkDashPressed(BYTE* think, void* edx) {
             if (g_ownPress) Log("feel: sprint: LP2's own DASH command is pressed");
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { return r; }
+    // Stride2 2026-11-05 (Chris: "dash shouldn't really exist, ours is better"): [Rules] LP2Dash=Off (default) drops
+    // LP2's own on-foot DASH command (V, its pad input) for your character; our sprint still goes through here.
+    // The VS dash is cThinkPlVs's own code and untouched.
+    if (g_set.sprintForce == 4) r = 1;  // Stride2 2026-11-05: dev.sprint 4 = LP2's own DASH command held (test)
+    if (r && !g_set.lp2Dash) {
+        static double logT;
+        if (g_set.diagnostics && Now() - logT > 2.0) { logT = Now(); Log("feel: LP2's own dash pressed: off ([Rules] LP2Dash)"); }
+        r = 0;
+    }
     if (r || !g_want) return r;
     g_active = true;
     InterlockedIncrement(&g_pressForced);
@@ -477,6 +491,16 @@ static void RulesLive() {  // [Rules] Sprint / [Controls] keys, re-read when LPC
     WideCharToMultiByte(CP_UTF8, 0, w, -1, a8, sizeof(a8), nullptr, nullptr);
     g_set.crouchKey = ParseKeyName(a8, 'C');
     g_set.crouchToggle = GetPrivateProfileIntW(L"Controls", L"CrouchToggle", 1, ini.c_str()) != 0;
+    {  // Stride2 2026-11-05: the MOVEMENT modifiers (rules.h), live
+        Settings o = g_set;
+        ReadMovementRules(g_set, ini.c_str());
+        Log("feel: movement rules: SprintOmni=%d SprintSwap=%d SprintTeng=%g LP2Dash=%d GrappleRange=%g GrappleInAir=%d "
+            "GrappleChain=%d GrappleAfterFlip=%d DoubleRoll=%d ReloadCancel=%d ReloadThroughJump=%d SwapWhileMoving=%d "
+            "GrappleShoot=%d%s", g_set.sprintOmni, g_set.sprintSwap, g_set.sprintTeng, g_set.lp2Dash, g_set.grappleRange,
+            g_set.grappleInAir, g_set.grappleChain, g_set.grappleAfterFlip, g_set.doubleRoll, g_set.reloadCancel,
+            g_set.reloadThroughJump, g_set.swapWhileMoving, g_set.grappleShoot,
+            memcmp(&o, &g_set, sizeof(o)) ? "" : " (unchanged)");
+    }
 }
 
 // diagnostics: speed per contiguous action, so a run and a sprint can be compared in LPC.log
@@ -707,6 +731,19 @@ void SprintFrame(void* ctrlCamera) {
             Segment(m, t);
         }
         if (want && InDash(m) && *(float*)(m + kDashTimer) < kTimerKeep) *(float*)(m + kDashTimer) = kTimerKeep;
+        {  // Stride2 2026-11-05: [Rules] SprintTeng, T-ENG per second of real time while our sprint runs (start + loop)
+            static double lastT;
+            double dts = lastT ? t - lastT : 0.0;
+            lastT = t;
+            if (g_active && InDash(m) && g_set.sprintTeng > 0.f && dts > 0.0 && dts < 0.25) {
+                float* en = (float*)(m + 0x18E4);
+                float cost = g_set.sprintTeng * (float)dts;
+                float before = *en, after = before - cost;
+                if (after < 0.f) after = 0.f;
+                *en = after;
+                g_set.sprintTengUsed += before - after;
+            }
+        }
         if (want) SprintMotionSpeed(m);
         {  // dev.turn: fake mouse yaw (deg/s) for tests in a copy that isn't in front; read by feel\mouse.cpp this frame
             static double lastT;

@@ -81,6 +81,13 @@ struct Settings {
                                    // default since 2026-11-03 (Chris: "it doesn't look right"), LP2's own grapple shot instead
     uint8_t devFire = 0;           // dev door dev.fire: 1 = fire button held (test input)
     uint32_t grappleShots = 0;     // read-only (door feel.grappleShots): shot requests GrappleShoot let through
+    // Stride2 2026-11-05 (round 7): movement host rules ([Rules], with the old [Feel] keys as fallback; feelules.h)
+    bool grappleAfterFlip = true;  // [Rules] GrappleAfterFlip: grapple again during / right after LP2's flip off a pull (0, 0x29)
+    bool doubleRoll = true;        // [Rules] DoubleRoll: a roll pressed in the last part of a roll rolls again right away
+    bool lp2Dash = false;          // [Rules] LP2Dash: LP2's own 5 s on-foot dash (V / its pad input); off = only our sprint
+    float sprintTeng = 0.f;        // [Rules] SprintTeng: T-ENG per second a sprint costs (0 = free, default: Chris 2026-11-06 'revert the sprint cost'); no sprint at 0 T-ENG when > 0
+    uint32_t rollsChained = 0;     // read-only (door feel.rollsChained): rolls started by DoubleRoll
+    float sprintTengUsed = 0.f;    // read-only (door feel.sprintTengUsed): T-ENG the sprint has cost so far
 };
 #ifdef LPC_MODULE  // Keel (job 08): in lpc_game.dll the settings live in the host, so the menus and the module share them
 Settings& SharedSettings();

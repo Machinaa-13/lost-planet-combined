@@ -1,6 +1,7 @@
 // Feel module: settings and install. LPC.ini keys are read with built-in defaults, so a missing key keeps the
 // new (modern PC) behaviour; set a key to get the original game behaviour back.
 #include "feel.h"
+#include "rules.h"  // Stride2 2026-11-05
 #include <cctype>
 #include <cstdlib>
 #include <string>
@@ -79,6 +80,7 @@ void LoadSettings() {
         s.grappleChain = Flag(L"Feel", L"GrappleChain", s.grappleChain);
         s.sprintSwap = Flag(L"Feel", L"SprintSwap", s.sprintSwap);  // round 6
         s.grappleShoot = Flag(L"Feel", L"GrappleShoot", s.grappleShoot);
+        ReadMovementRules(s, IniPath().c_str());  // Stride2 2026-11-05: [Rules] movement rules win (feelules.h)
     }
     if (s.sensFoot <= 0.f) s.sensFoot = 0.05f;
     if (s.sensAim <= 0.f) s.sensAim = s.sensFoot;

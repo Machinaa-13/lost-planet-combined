@@ -400,7 +400,8 @@ static void __fastcall hkUpper498(BYTE* u, void* edx) {
 }
 
 void SwapMoveInstall() {
-    if (g_set.diagnostics || g_set.reloadCancel || g_set.sprintSwap) {  // Snap 2026-11-02: reload canceling needs the request helpers too (Stride2: and the sprint swap)
+    {  // Snap 2026-11-02: reload canceling needs the request helpers too (Stride2: and the sprint swap; 2026-11-05: always,
+       // the MOVEMENT modifiers can switch these on live)
         HookCode((void*)0x00901C60, (void*)hkReq60, (void**)&oReq60, "cThink request action 0x00901C60");
         HookCode((void*)0x00901CC0, (void*)hkReq0C0, (void**)&oReq0C0, "cThink request action 2 0x00901CC0");
     }
@@ -408,7 +409,7 @@ void SwapMoveInstall() {
         HookCode((void*)0x009A9D70, (void*)hkSetAct58, (void**)&oSetAct58, "uCharacter::vfunc_58 set action 0x009A9D70");
         HookCode((void*)0x009A9DB0, (void*)hkSetAct59, (void**)&oSetAct59, "uCharacter::vfunc_59 set action 0x009A9DB0");
     }
-    g_on = g_set.swapWhileMoving;
+    g_on = true;  // Stride2 2026-11-05: hooks always in; [Rules] SwapWhileMoving is checked live (SwapMoveFrame, hkStartSwap)
     Log("feel: SwapWhileMoving=%d (momentum carry), SwapUpperBody=%d, SwapUpperTeng=%d", g_on, g_set.swapUpperBody,
         g_set.swapUpperTeng);
     // Upper-body swap, off by default (2026-10-31): the steps run on layer 4 fine, but the character still stops.
@@ -416,16 +417,9 @@ void SwapMoveInstall() {
     // movement input from the body while it runs, so running the mode-0 move step inside mode 2 moves nothing.
     // Next: take over that cThink sequence for your own character (notes\swap-while-moving.md).
     ReloadCancelInstall();  // Snap 2026-11-02 (reloadcancel.cpp)
-    if (!g_on) {
-        if (g_set.reloadCancel)
-            HookCode((void*)0x00921F20, (void*)hkActGate, (void**)&oActGate, "cThink action gate 0x00921F20 (reload cancel)");
-        return;
-    }
     HookCode((void*)0x0090CA60, (void*)hkStartSwap, (void**)&oStartSwap, "cThink start weapon swap 0x0090CA60");
-    if (g_set.sprintSwap || g_set.grappleShoot)  // Stride2 2026-11-03
-        HookCode((void*)0x00C5F230, (void*)hkUpper498, (void**)&oUpper498, "uHuman::vfunc_498 T-ENG upper body 0x00C5F230");
-    if (g_set.swapInAir || g_set.reloadCancel)
-        HookCode((void*)0x00921F20, (void*)hkActGate, (void**)&oActGate, "cThink action gate 0x00921F20 (swap mid-jump)");
+    HookCode((void*)0x00C5F230, (void*)hkUpper498, (void**)&oUpper498, "uHuman::vfunc_498 T-ENG upper body 0x00C5F230");  // Stride2
+    HookCode((void*)0x00921F20, (void*)hkActGate, (void**)&oActGate, "cThink action gate 0x00921F20 (swap mid-jump, reload cancel)");
 }
 
 }  // namespace feel
@@ -436,7 +430,7 @@ void SwapMoveFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main thr
     __try {
         BYTE* m = *(BYTE**)((BYTE*)ctrlCamera + kCamModel);
         ReloadCancelFrame(m);  // Snap 2026-11-02
-        if (!g_on) return;
+        if (!g_on || !g_set.swapWhileMoving) return;  // Stride2 2026-11-05: live rule
         double t = Now();
         if (!m || m != g_model) { g_model = m; g_lastT = 0; g_vel[0] = g_vel[1] = 0; g_carrying = false; }
         if (!m) return;
