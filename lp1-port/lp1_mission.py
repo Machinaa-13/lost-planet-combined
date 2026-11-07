@@ -387,10 +387,10 @@ def main():
                  "# the ObjSet groups itself with LP1's rules (lpc\\%s\\mission.json).\n"
                  "rAreaSetLayout\tlpc\\%s\\AreaSet_lp1\tlpc\\%s\\mission\\AreaSet_none\n") % (s, s, s)
         walls = solid_walls(s, a.out)
-        keys = collision_keys(s, a.out)
+        keys = collision_keys(s, a.out) if walls else {}   # Lot 2026-11-06: stages.txt only needed with walls
         for name, n in walls:
             key = keys.get(name.lower(), "lpc\\scr\\stage1\\%s\\%s" % (s, name))
-            table += ("# LP1 0x80080000 walls (%d faces) made solid for players (see solid_walls)\n"
+            table += ("# LP1 walls its humans collide with, not blocking in LP2 (%d faces), made solid (see solid_walls)\n"
                       "rCollision\t%s\tlpc\\%s\\mission\\%s\n") % (n, key, s, name)
         if walls:
             print("   solid walls:", walls)
@@ -403,7 +403,39 @@ def main():
 # (-6335, 1023) to (-7008, 2794), 12 m tall) and Chris walked through it (2026-11-02). In mission mode we load a copy
 # of the walk collision where these faces get LP2's plain walk attribute (solid for everyone). New files only:
 # lpc\<stage>\mission\<ataris name>.sbc, redirected by redirect_mission_<stage>.txt in front of the stage's tables.
-SOLID_ATTRS = {0x80080000}
+# Lot 2026-11-06: WRONG ASSUMPTION, reverted. 0x80080000 walls are VS-only in LP1, and a human walks through them
+# (Chris could not get into s104's parking passage or through a warehouse doorway with them made solid).
+# LP1's face test (0x0043AFB0): a face hits a query if attr & query & 0x3FFFFF00; a special face (bit 31) inverts
+# the query, so it blocks every unit whose collision mask LACKS its bits. LP1's masks (cScrAdj init 0x009C0840,
+# mCollisionAttr): humans uHm* 0x85000, VS uVs* 0x6000, Akrid uAk* 0x8F400. LP2 uses the same scheme one bit lower
+# (sCollision::vfunc_15 0x004D2420, special bit 30) with masks humans 0x185000 (uHuman slot 73 0x00C1FFB0), VS
+# 0x106000 (0x00B19560; 0x2400 while mControlStatus 3), Akrid 0x183400 (0x00A88700). So lp1_sbc.map_attr's
+# 0x8000xxxx -> 0x4000xxxx already blocks the same humans / VS as LP1. Only a face LP1's human collides with but
+# the mapped LP2 face lets LP2's human through is made solid here; for all 37 stages that set is empty (s104's
+# drift is LP1 deep snow, attr 0x80000200 in tamas104: Wayne wades through it, a VS can't).
+LP1_HUMAN_MASK, LP2_HUMAN_MASK = 0x85000, 0x185000
+
+
+def lp1_blocks(attr, query):
+    """LP1 0x0043AFB0 face filter (Lot 2026-11-06)."""
+    q = query & 0x3FFFFF00
+    if attr & 0x80000000:
+        q ^= 0x3FFFFF00
+    return (attr & 0x3FFFFF00 & q) != 0
+
+
+def lp2_blocks(attr, query):
+    """LP2 sCollision::vfunc_15 0x004D2420 face filter (Lot 2026-11-06)."""
+    q = query & 0x3FFFFFFF
+    if attr & 0x40000000:
+        return (attr & 0x3FFFFFFF & (q ^ 0x3FFFFFFF)) != 0
+    return (attr & q) != 0
+
+
+def solid_for_humans(attr):
+    """LP1 walk attribute that LP1's human collides with but its LP2 mapping lets LP2's human through."""
+    import lp1_sbc
+    return lp1_blocks(attr, LP1_HUMAN_MASK) and not lp2_blocks(lp1_sbc.map_attr(attr, "atari")[0], LP2_HUMAN_MASK)
 
 
 def collision_keys(stage, out_root):
@@ -429,14 +461,19 @@ def solid_walls(stage, out_root):
     a1 = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
     done = []
     orig = lp1_sbc.map_attr
+    solid = {}   # Lot 2026-11-06: per attribute, from LP1's / LP2's collision masks (was SOLID_ATTRS)
+    def is_solid(attr):
+        if attr not in solid:
+            solid[attr] = solid_for_humans(attr)
+        return solid[attr]
     def patched(attr, kind):
-        return lp1_sbc.LP2_PLAIN[kind] if attr in SOLID_ATTRS else orig(attr, kind)
+        return lp1_sbc.LP2_PLAIN[kind] if is_solid(attr) else orig(attr, kind)
     for e in a1.entries:
         name = e.name.split(B)[-1]
         if e.type != mtlib.lp1_type_id("rCollision") or not name.lower().startswith("atari"):
             continue
         import lp1_geo
-        n = sum(1 for f in lp1_geo.Lp1Collision(e.data).faces if f[3] in SOLID_ATTRS)
+        n = sum(1 for f in lp1_geo.Lp1Collision(e.data).faces if is_solid(f[3]))
         if not n:
             continue
         lp1_sbc.map_attr = patched
