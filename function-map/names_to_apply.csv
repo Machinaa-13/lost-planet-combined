@@ -34038,3 +34038,7 @@ address,kind,namespace,name,confidence,evidence
 0x009055f0,function,cThink,setTargetSlot,high,"thiscall(think; unit, slot) RET 8: mTargetCtrlID[slot] (+0xD4, slot < 7) = ctrl id of unit (0x009A9820) or 0xFFFF for null"
 0x009b31b0,function,,findNearestVs,medium,"cdecl(searcher, float* dist, char mustSee, mode): the TARGET_VS2 search of cThink::vfunc_34 (mTargetBit 0x10)"
 0x00f87df0,function,,getLocalPlayerRecord,medium,"cdecl(s8 slot, -1 = local): g_playerList[slot] if its +8 bit 0 is set; 122 callers (player brains, uAk40::actCeiling)"
+0x004d2420,function,sCollision,vfunc_15_attrFilter,high,"Lot 2026-11-06: (query, &faceAttr): q&0x3FFFFFFF; face bit 30 (special) inverts q; hit if attr & q != 0. Same rule as LP1 0x0043AFB0 one bit lower"
+0x00c1ffb0,function,uHuman,vfunc_73_getCollisionAttr,high,Lot 2026-11-06: returns cScrAdj mask 0x185000 (0x7000 while mUCharFlag2 0x10000); stored into mScrAdj.mCollisionAttr by uHuman::vfunc_53; door read player.mScrAdj.mCollisionAttr = 0x185000
+0x00b19560,function,uVitalSuit,vfunc_73_getCollisionAttr,high,Lot 2026-11-06: returns 0x106000 (VS walk mask; lacks 0x80000 so 0x40080000 faces block VS); door read on a boarded uVs05 = 0x106000
+0x00a88700,function,uAkrid,vfunc_73_getCollisionAttr,high,Lot 2026-11-06: returns 0x183400 (Akrid walk mask)

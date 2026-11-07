@@ -2768,7 +2768,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x004d20e0,106,FUN_004d20e0,,DEFAULT,0,0,0,0,Analysis:Found Code,,game,default (no library evidence),,
 0x004d2150,476,FUN_004d2150,,DEFAULT,0,0,0,0,,,game,default (no library evidence),,
 0x004d2330,235,FUN_004d2330,,DEFAULT,0,0,1,0,,,game,default (no library evidence),,
-0x004d2420,59,vfunc_15,sCollision,USER_DEFINED,0,0,0,2,Info:LPC MT DTI,,game,MT vtable sCollision slot 15,,
+0x004d2420,59,vfunc_15_attrFilter,sCollision,USER_DEFINED,0,0,0,2,Info:LPC MT DTI,,game,MT vtable sCollision slot 15,,
 0x004d2460,288,FUN_004d2460,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
 0x004d2580,288,FUN_004d2580,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
 0x004d26a0,156,FUN_004d26a0,,DEFAULT,0,3,2,0,,,game,default (no library evidence),,
@@ -19876,7 +19876,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00a88670,44,vfunc_189,uAk60,USER_DEFINED,0,1,0,2,Info:LPC MT DTI,,game,MT vtable uAk60 slot 189,Enemy,class uAk60
 0x00a886a0,65,vfunc_194,uAk60,USER_DEFINED,0,0,0,2,Info:LPC MT DTI,,game,MT vtable uAk60 slot 194,Enemy,class uAk60
 0x00a886f0,8,vfunc_198,uAk60,USER_DEFINED,0,0,0,2,Info:LPC MT DTI,,game,MT vtable uAk60 slot 198,Enemy,class uAk60
-0x00a88700,6,vfunc_73,uAkrid,USER_DEFINED,0,0,0,90,Info:LPC MT DTI,,game,MT vtable uHmGeneratorControl slot 73,Enemy,class uAkrid
+0x00a88700,6,vfunc_73_getCollisionAttr,uAkrid,USER_DEFINED,0,0,0,90,Info:LPC MT DTI,,game,MT vtable uHmGeneratorControl slot 73,Enemy,class uAkrid
 0x00a88710,138,FUN_00a88710,,DEFAULT,0,2,6,0,,,game,default (no library evidence),Enemy,all 2 callers are Enemy
 0x00a887a0,235,vfunc_37,uAk60,USER_DEFINED,0,0,1,2,Info:LPC MT DTI,Ak60 | Appear Kind,game,MT vtable uAk60 slot 37,Enemy,class uAk60
 0x00a88890,74,vfunc_334,uAk60,USER_DEFINED,0,0,1,2,Info:LPC MT DTI,,game,MT vtable uAk60 slot 334,Enemy,class uAk60
@@ -21206,7 +21206,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00b19480,72,FUN_00b19480,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00b194d0,102,fillMagazine,uWeapon,USER_DEFINED,0,3,0,0,,,game,default (no library evidence),,
 0x00b19540,22,FUN_00b19540,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x00b19560,6,vfunc_73,uVitalSuit,USER_DEFINED,0,0,0,128,Info:LPC MT DTI,,game,MT vtable uVitalSuit slot 73,,
+0x00b19560,6,vfunc_73_getCollisionAttr,uVitalSuit,USER_DEFINED,0,0,0,128,Info:LPC MT DTI,,game,MT vtable uVitalSuit slot 73,,
 0x00b19570,45,FUN_00b19570,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00b195a0,6,getDTI,uVitalSuit::cSeatInfo,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uVitalSuit::cSeatInfo getdti,,
 0x00b195b0,84,FUN_00b195b0,,DEFAULT,0,149,4,0,,VS_COMMON\VS_COMMON | DYNAMICS\Common\VS_RIDE,game,default (no library evidence),,
@@ -24659,7 +24659,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c1d770,164,FUN_00c1d770,,DEFAULT,0,1,6,0,,,game,default (no library evidence),,
 0x00c1d820,9957,FUN_00c1d820,,DEFAULT,0,1,12,0,,HarmonizerBootTime | HarmonizerIdleTime | HarmonizerDecTime | HarmonizerStartRatio | HarmonizerDangerRatio | HarmonizerDecEnergyNormal | HarmonizerDecEnergyNormalAct | HarmonizerDecEnergyDanger | HarmonizerDecEnergyDangerAct | HarmonizerAddLifeNormal | HarmonizerAddLifeNormalAct | HarmonizerAddLifeDanger | HarmonizerAddLifeDangerAct | HarmonizerDecTimerDangerRatio | HarmonizerDecTimerDangerActRatio | HarmonizerDecTimerNormalRatio | HarmonizerDecTimerNormalActRatio | TempHarmonizerBootTime | TempHarmonizerIdleTime | TempHarmonizerDecTime | TempHarmonizerStartRatio | TempHarmonizerDangerRatio | TempHarmonizerDecEnergyNormal | TempHarmonizerDecEnergyNormalAct,game,default (no library evidence),,
 0x00c1ff10,149,uHm00,uHm00,USER_DEFINED,0,1,2,0,Info:LPC MT DTI,,game,MT DTI uHm00 ctor,Enemy,class uHm00
-0x00c1ffb0,26,vfunc_73,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 73,Player,class uHuman
+0x00c1ffb0,26,vfunc_73_getCollisionAttr,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 73,Player,class uHuman
 0x00c1ffd0,24,vfunc_263,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 263,Player,class uHuman
 0x00c1fff0,24,vfunc_264,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 264,Player,class uHuman
 0x00c20010,32,vfunc_265,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 265,Player,class uHuman

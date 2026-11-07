@@ -220,3 +220,7 @@ address,kind,namespace,name,confidence,evidence
 0x00619800,function,uMovie,setLoop,high,"+0x18 mLoop (LP1)"
 0x00C25820,label,,g_menuMovieNames,high,"movie titlemenu1, 2, 3 (cDemoStartUp)"
 0x00CBD4D8,label,,g_missionMapView,high,"Atlas3 2026-11-06: 12 x (f32 x, f32 y): top-left of the 384x544 view (0x00CBD5A0) into etc\missionselect\zentaimap_BM (800x960) per mission index (uIdMissionSelect00 update 0x009601E0 writes +0x5C/+0x60); index 0 = (0,0)"
+0x0043AFB0,function,sCollision,attrFilterTraverse,high,"Lot 2026-11-06: per-face test of the SBC query: q = query & 0x3FFFFF00; face attr bit 31 (special) -> q ^= 0x3FFFFF00; hit if attr & 0x3FFFFF00 & q. So a 0x8000xxxx face blocks units whose mask LACKS its bits"
+0x0043AAC0,function,sCollision,lineCast,high,"Lot 2026-11-06: (segment, outPos, outPlane, ?, type, attr mask) -> hit bits; callers pass cScrAdj mCollisionType (+0xB4) / mCollisionAttr (+0xB0) or 0xffffffff / 0x3FFFFF00"
+0x009C0840,function,cScrAdj,init,high,"Lot 2026-11-06: (radius, height, offset*, mCollisionAttr, mCollisionType) on unit+0xF50; 191 callers: humans uHm* 0x85000, VS uVs* 0x6000, Akrid uAk* 0x8F400, uOm7000 0x63000"
+0x009C1270,function,cScrAdj,adjust,medium,"Lot 2026-11-06: walk adjust; every collision query uses this+0xB0 (mCollisionAttr) as the attribute mask and +0xB4 as the type"
