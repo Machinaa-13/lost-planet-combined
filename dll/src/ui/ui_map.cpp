@@ -186,7 +186,24 @@ MapResult DrawMissionMap(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const MapFocus& f
     if (rh < 8.f || p1.x - p0.x < 8.f) return res;
     Panel(dl, p0, p1, a);
     float pad = fminf(H * 0.012f, rh * 0.04f);
-    ImVec2 m0(p0.x + pad, p0.y + pad), m1(p1.x - pad, p1.y - pad);
+    // Atlas3 2026-11-06: a header strip above the map: "E.D.N. III" left, the rank legend right (outside the map)
+    float hfs = FontSize(Font::Small), hdr = hfs * 1.9f;
+    {
+        float hy = p0.y + pad * 0.5f + (hdr - hfs) * 0.5f;
+        float cap = Text(dl, Font::Small, ImVec2(p0.x + pad * 1.5f, hy), Alpha(col::IceDim, a), "E.D.N. III", hfs * 0.12f);
+        AccentLine(dl, ImVec2(p0.x + pad * 1.5f, hy + hfs * 1.12f), cap, a);
+        if (!compact && f.game != 1) {
+            const char* legends[] = {"BEST RANK   S  A  B  C  D     -  not cleared", "S  A  B  C  D    -  not cleared"};
+            float room = (p1.x - pad * 1.5f) - (p0.x + pad * 1.5f + cap + hfs * 2.f);
+            for (const char* t : legends) {
+                float tw = TextWidth(Font::Small, t, hfs * 0.06f);
+                if (tw > room) continue;
+                Text(dl, Font::Small, ImVec2(p1.x - pad * 1.5f - tw, hy), Alpha(col::Muted, a), t, hfs * 0.06f);
+                break;
+            }
+        }
+    }
+    ImVec2 m0(p0.x + pad, p0.y + pad + hdr), m1(p1.x - pad, p1.y - pad);
     float mw0 = m1.x - m0.x, mh0 = m1.y - m0.y;
     dl->PushClipRect(m0, m1, true);
     dl->AddRectFilled(m0, m1, Alpha(IM_COL32(6, 10, 15, 235), a));
@@ -228,7 +245,10 @@ MapResult DrawMissionMap(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const MapFocus& f
     dl->AddRectFilledMultiColor(m0, ImVec2(m0.x + vw, m1.y), dk, cl, cl, dk);
     dl->AddRectFilledMultiColor(ImVec2(m1.x - vw, m0.y), m1, cl, dk, dk, cl);
 
-    // markers
+    // Atlas3 2026-11-06 (lead's 16:9 review): layout first, then drawing. The focus card goes where it covers no other
+    // marker (right / left / below / above the marker, never over the focus marker); the other markers' tags take a
+    // free spot around their marker (right / left / above / below) clear of the card, the markers and each other, or
+    // are left out. The legend lives in the frame header, outside the map.
     float rr = fmaxf(H * 0.0045f, mh0 * 0.011f);
     double now = ImGui::GetTime();
     ImVec2 pos[7];
@@ -237,27 +257,116 @@ MapResult DrawMissionMap(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const MapFocus& f
         pos[ep] = ImVec2(WrapNear(x0 + g_map.u[ep] * mw, cx, period), y0 + g_map.v[ep] * mh);
     }
     bool lp1 = f.game == 1;
-    int focusEp = lp1 ? 0 : f.episode;
-    // hover / click
-    if (in) {
-        float best = rr * 3.2f;
+    int focusEp = lp1 || !(f.episode >= 1 && f.episode <= 6 && g_map.has[f.episode]) ? 0 : f.episode;
+    float fs = FontSize(Font::Small);
+    struct Box { float x0, y0, x1, y1; };
+    auto hit = [](const Box& p, const Box& q) { return p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1; };
+    auto around = [&](int e, float r) { return Box{pos[e].x - r, pos[e].y - r, pos[e].x + r, pos[e].y + r}; };
+    Box inner{m0.x + pad * 0.5f, m0.y + pad * 0.5f, m1.x - pad * 0.5f, m1.y - pad * 0.5f};
+    auto inside = [&](const Box& b) { return b.x0 >= inner.x0 && b.y0 >= inner.y0 && b.x1 <= inner.x1 && b.y1 <= inner.y1; };
+
+    // ---- the focus card: size, then the side with free space
+    char title[96] = "", bestLine[64] = "";
+    int bd = -1, best = 0, mask = 0;
+    float box = 0.f, cpad = fs * 0.7f, cw = 0.f, chh = 0.f, cwp = 0.f, picH = 0.f;
+    bool withPic = false;
+    Box card{0, 0, 0, 0};
+    if (focusEp) {
+        ImVec2 c = pos[focusEp];
+        if (f.title && *f.title) sprintf_s(title, "%s", f.title);
+        else sprintf_s(title, "EPISODE %d", focusEp);
+        best = f.part > 0 ? MapBestRank(focusEp, f.part, &bd) : 0;
+        mask = f.part > 0 ? MapClearedMask(focusEp, f.part) : 0;
+        if (f.part <= 0) sprintf_s(bestLine, "Prologue: no rank");
+        else if (best) sprintf_s(bestLine, "BEST RANK  %s  on %s", MapRankLetter(best), kGameDiffName[bd < 0 ? 0 : bd]);
+        else sprintf_s(bestLine, "NOT CLEARED YET");
+        box = compact ? FontSize(Font::Body) * 1.35f : FontSize(Font::Item) * 1.35f;
+        float rowW = RankRow(dl, ImVec2(0, 0), focusEp, f.part, box, a, false);
+        cw = fmaxf(fmaxf(TextWidth(Font::Body, title), rowW), TextWidth(Font::Small, bestLine, fs * 0.06f));
+        cw = fmaxf(cw, TextWidth(Font::Small, "CHAPTERS  -  BEST RANK", fs * 0.06f));
+        chh = cpad * 2.f + FontSize(Font::Body) * 1.25f + fs * 1.2f + box + cpad * 0.8f + fs * 1.25f + fs * 1.25f;
+        withPic = f.picture && !compact && chh + cw * 9.f / 16.f + cpad <= (inner.y1 - inner.y0) * 0.92f;  // only if it fits
+        picH = withPic ? cw * 9.f / 16.f : 0.f;
+        if (withPic) chh += picH + cpad;
+        cwp = cw + cpad * 2.f;
+        float gap = rr * 4.6f;  // clear of the focus marker's brackets
+        float cyMid = c.y - chh * 0.35f;
+        Box cand[] = {
+            {c.x + gap, cyMid, c.x + gap + cwp, cyMid + chh},                         // right
+            {c.x - gap - cwp, cyMid, c.x - gap, cyMid + chh},                         // left
+            {c.x - cwp * 0.5f, c.y + gap, c.x + cwp * 0.5f, c.y + gap + chh},          // below
+            {c.x - cwp * 0.5f, c.y - gap - chh, c.x + cwp * 0.5f, c.y - gap},          // above
+            {c.x + gap, c.y - chh + gap, c.x + gap + cwp, c.y + gap},                  // right, raised
+            {c.x - gap - cwp, c.y - chh + gap, c.x - gap, c.y + gap},                  // left, raised
+        };
+        Box focusB = around(focusEp, gap * 0.92f);
+        float bestScore = 1e9f;
+        for (Box b : cand) {
+            // slide into the map, keeping the side
+            float dy = fmaxf(inner.y0 - b.y0, 0.f) - fmaxf(b.y1 - inner.y1, 0.f);
+            float dx = fmaxf(inner.x0 - b.x0, 0.f) - fmaxf(b.x1 - inner.x1, 0.f);
+            b.y0 += dy; b.y1 += dy; b.x0 += dx; b.x1 += dx;
+            float score = 0.f;
+            if (!inside(b)) score += 500.f;
+            if (hit(b, focusB)) score += 1000.f;
+            for (int e = 1; e <= 6; e++)
+                if (e != focusEp && g_map.has[e] && hit(b, around(e, rr * 2.4f))) score += 100.f;
+            score += fabsf(dx) + fabsf(dy) * 0.25f;  // prefer spots that needed little sliding
+            if (score < bestScore) { bestScore = score; card = b; }
+        }
+    }
+
+    // ---- tags of the other markers ("EP n S A -"), placed clear of everything else
+    struct Tag { Box b; char t[48]; bool on; } tags[7] = {};
+    if (!compact && !lp1) {
+        Box placed[7];
+        int np = 0;
         for (int ep = 1; ep <= 6; ep++) {
-            if (!g_map.has[ep]) continue;
+            Tag& tg = tags[ep];
+            if (!g_map.has[ep] || ep == focusEp) continue;
+            int k = sprintf_s(tg.t, "EP %d ", ep);
+            for (int p = 1; p <= kParts[ep] && k < 40; p++) {
+                int r = MapBestRank(ep, p);
+                k += sprintf_s(tg.t + k, sizeof(tg.t) - k, "%s%s", p > 1 ? " " : "", r ? MapRankLetter(r) : "-");
+            }
+            float tw = TextWidth(Font::Small, tg.t, fs * 0.06f) + fs * 0.5f, th = fs * 1.2f;
+            ImVec2 c = pos[ep];
+            float g = rr * 2.6f;
+            Box cand[] = {{c.x + g, c.y - th * 0.5f, c.x + g + tw, c.y + th * 0.5f},
+                          {c.x - g - tw, c.y - th * 0.5f, c.x - g, c.y + th * 0.5f},
+                          {c.x - tw * 0.5f, c.y - g - th, c.x + tw * 0.5f, c.y - g},
+                          {c.x - tw * 0.5f, c.y + g, c.x + tw * 0.5f, c.y + g + th}};
+            for (const Box& b : cand) {
+                bool ok = inside(b) && !(focusEp && (hit(b, card) || hit(b, around(focusEp, rr * 4.f))));
+                for (int e = 1; ok && e <= 6; e++)
+                    if (g_map.has[e] && e != ep && hit(b, around(e, rr * 2.2f))) ok = false;
+                for (int i = 0; ok && i < np; i++)
+                    if (hit(b, placed[i])) ok = false;
+                if (ok) { tg.b = b; tg.on = true; placed[np++] = b; break; }
+            }
+        }
+    }
+
+    // hover / click (a marker hidden under the card doesn't take the mouse)
+    if (in) {
+        float bestD = rr * 3.2f;
+        bool overCard = focusEp && in->mouseX >= card.x0 && in->mouseX <= card.x1 && in->mouseY >= card.y0 && in->mouseY <= card.y1;
+        for (int ep = 1; ep <= 6; ep++) {
+            if (!g_map.has[ep] || (overCard && ep != focusEp)) continue;
             float dx = in->mouseX - pos[ep].x, dy = in->mouseY - pos[ep].y, dd = sqrtf(dx * dx + dy * dy);
-            if (dd < best && in->mouseX >= m0.x && in->mouseX <= m1.x && in->mouseY >= m0.y && in->mouseY <= m1.y) {
-                best = dd; res.hoveredEpisode = ep;
+            if (dd < bestD && in->mouseX >= m0.x && in->mouseX <= m1.x && in->mouseY >= m0.y && in->mouseY <= m1.y) {
+                bestD = dd; res.hoveredEpisode = ep;
             }
         }
         if (res.hoveredEpisode && in->click) res.clickedEpisode = res.hoveredEpisode;
     }
     // focus crosshair under the markers
-    if (focusEp && g_map.has[focusEp]) {
+    if (focusEp) {
         ImVec2 c = pos[focusEp];
         ImU32 ln = Alpha(col::Orange, a * 0.22f);
         dl->AddLine(ImVec2(m0.x, c.y), ImVec2(m1.x, c.y), ln, 1.f);
         dl->AddLine(ImVec2(c.x, m0.y), ImVec2(c.x, m1.y), ln, 1.f);
     }
-    float fs = FontSize(Font::Small);
     for (int ep = 1; ep <= 6; ep++) {
         if (!g_map.has[ep] || ep == focusEp) continue;
         ImVec2 c = pos[ep];
@@ -267,23 +376,14 @@ MapResult DrawMissionMap(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const MapFocus& f
         float ma = lp1 ? a * 0.45f : a;
         dl->AddCircle(c, rr * 1.9f, Alpha(hov ? col::Ice : col::SteelEdge, ma), 24, hov ? 2.f : 1.5f);
         dl->AddCircleFilled(c, rr * 0.75f, Alpha(cleared ? col::Ice : col::IceDim, ma * (cleared ? 1.f : 0.7f)), 16);
-        if (compact || lp1) continue;
-        // small tag: "EP n" + the chapters' best ranks
-        char t[48];
-        int k = sprintf_s(t, "EP %d ", ep);
-        for (int p = 1; p <= kParts[ep] && k < 40; p++) {
-            int r = MapBestRank(ep, p);
-            k += sprintf_s(t + k, sizeof(t) - k, "%s%s", p > 1 ? " " : "", r ? MapRankLetter(r) : "-");
-        }
-        float tw = TextWidth(Font::Small, t, fs * 0.06f);
-        ImVec2 tp(c.x + rr * 2.6f, c.y - fs * 0.55f);
-        if (tp.x + tw > m1.x - pad) tp.x = c.x - rr * 2.6f - tw;
-        dl->AddRectFilled(ImVec2(tp.x - fs * 0.25f, tp.y - fs * 0.1f), ImVec2(tp.x + tw + fs * 0.25f, tp.y + fs * 1.1f),
-                          Alpha(IM_COL32(9, 13, 19, 170), ma));
-        Text(dl, Font::Small, tp, Alpha(hov ? col::Ice : cleared ? col::IceDim : col::Muted, ma), t, fs * 0.06f);
+        const Tag& tg = tags[ep];
+        if (!tg.on) continue;
+        dl->AddRectFilled(ImVec2(tg.b.x0, tg.b.y0), ImVec2(tg.b.x1, tg.b.y1), Alpha(IM_COL32(9, 13, 19, 185), ma));
+        Text(dl, Font::Small, ImVec2(tg.b.x0 + fs * 0.25f, tg.b.y0 + fs * 0.1f),
+             Alpha(hov ? col::Ice : cleared ? col::IceDim : col::Muted, ma), tg.t, fs * 0.06f);
     }
     // the focused marker: orange, pulsing ring, corner brackets, and its card
-    if (focusEp && g_map.has[focusEp]) {
+    if (focusEp) {
         ImVec2 c = pos[focusEp];
         float ph = (float)fmod(now, 1.6) / 1.6f;
         dl->AddCircle(c, rr * (1.6f + ph * 2.6f), Alpha(col::Orange, a * (1.f - ph)), 32, 2.f);
@@ -297,40 +397,10 @@ MapResult DrawMissionMap(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const MapFocus& f
                 dl->AddLine(q, ImVec2(q.x - sx * bl, q.y), bc, 1.5f);
                 dl->AddLine(q, ImVec2(q.x, q.y - sy * bl), bc, 1.5f);
             }
-        // card
-        char title[96];
-        if (f.title && *f.title) sprintf_s(title, "%s", f.title);
-        else sprintf_s(title, "EPISODE %d", focusEp);
-        int bd = -1, best = f.part > 0 ? MapBestRank(focusEp, f.part, &bd) : 0;
-        int mask = f.part > 0 ? MapClearedMask(focusEp, f.part) : 0;
-        char bestLine[64];
-        if (f.part <= 0) sprintf_s(bestLine, "Prologue: no rank");
-        else if (best) sprintf_s(bestLine, "BEST RANK  %s  on %s", MapRankLetter(best), kGameDiffName[bd < 0 ? 0 : bd]);
-        else sprintf_s(bestLine, "NOT CLEARED YET");
-        float box = compact ? FontSize(Font::Body) * 1.35f : FontSize(Font::Item) * 1.35f;
-        float cpad = fs * 0.7f;
-        float rowW = RankRow(dl, ImVec2(0, 0), focusEp, f.part, box, a, false);
-        float cw = fmaxf(fmaxf(TextWidth(Font::Body, title), rowW), TextWidth(Font::Small, bestLine, fs * 0.06f));
-        cw = fmaxf(cw, TextWidth(Font::Small, "CLEARED  E  N  H  X", fs * 0.06f));
-        float chh = cpad * 2.f + FontSize(Font::Body) * 1.25f + fs * 1.2f + box + cpad * 0.8f + fs * 1.25f + fs * 1.25f;
-        bool withPic = f.picture && !compact && chh + cw * 9.f / 16.f + cpad <= mh0 - pad * 2.f;  // the picture only if it fits
-        float picH = withPic ? cw * 9.f / 16.f : 0.f;
-        if (withPic) chh += picH + cpad;
-        float cwp = cw + cpad * 2.f;
-        // right of the marker, or left when it doesn't fit or would cover another episode's marker there
-        auto covers = [&](float x) {
-            for (int e = 1; e <= 6; e++)
-                if (e != focusEp && g_map.has[e] && pos[e].x > x - rr * 3.f && pos[e].x < x + cwp + rr * 3.f &&
-                    pos[e].y > c.y - chh * 0.35f - rr * 3.f && pos[e].y < c.y + chh * 0.65f + rr * 3.f) return true;
-            return false;
-        };
-        float xr = c.x + rr * 4.4f, xl = c.x - rr * 4.4f - cwp;
-        bool fitR = xr + cwp <= m1.x - pad, fitL = xl >= m0.x + pad;
-        ImVec2 c0(fitR && (!covers(xr) || !fitL || covers(xl)) ? xr : fitL ? xl : xr, c.y - chh * 0.35f);
-        if (c0.x + cwp > m1.x - pad) c0.x = m1.x - pad - cwp;
-        if (c0.x < m0.x + pad) c0.x = m0.x + pad;
-        c0.y = fminf(fmaxf(c0.y, m0.y + pad), m1.y - pad - chh);
-        ImVec2 c1(c0.x + cwp, c0.y + chh);
+        // card, with a thin leader line from the marker to the card's nearest edge
+        ImVec2 c0(card.x0, card.y0), c1(card.x1, card.y1);
+        ImVec2 lp(fminf(fmaxf(c.x, c0.x), c1.x), fminf(fmaxf(c.y, c0.y), c1.y));
+        dl->AddLine(c, lp, Alpha(col::Orange, a * 0.6f), 1.f);
         dl->AddRectFilled(c0, c1, Alpha(IM_COL32(9, 13, 19, 228), a));
         dl->AddRect(c0, c1, Alpha(col::SteelEdge, a));
         dl->AddRectFilled(ImVec2(c0.x, c0.y), ImVec2(c0.x + H * 0.004f, c1.y), Alpha(col::Orange, a));  // orange edge
@@ -359,17 +429,10 @@ MapResult DrawMissionMap(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const MapFocus& f
         for (int i = 0; i < 4; i++)
             x += Text(dl, Font::Small, ImVec2(x, ty), Alpha((mask >> i) & 1 ? col::Orange : col::SteelEdge, a), kD[i], fs * 0.06f) + fs * 0.6f;
     }
-    // caption top left, rank key bottom right (full view)
-    float cap = Text(dl, Font::Small, ImVec2(m0.x + pad, m0.y + pad * 0.6f), Alpha(col::IceDim, a), "E.D.N. III", fs * 0.12f);
-    AccentLine(dl, ImVec2(m0.x + pad, m0.y + pad * 0.6f + fs * 1.15f), cap, a);
     if (lp1) {
         const char* t = "LOST PLANET: 50 years earlier on the same planet. Its mission locations aren't placed on this map yet.";
         dl->AddText(GetFont(Font::Small), fs, ImVec2(m0.x + pad, m1.y - pad - fs * 2.4f), Alpha(col::IceDim, a), t, nullptr,
                     mw0 - pad * 2.f);
-    } else if (!compact) {
-        const char* t = "BEST RANK  S  A  B  C  D     -  not cleared";
-        float tw = TextWidth(Font::Small, t, fs * 0.06f);
-        Text(dl, Font::Small, ImVec2(m1.x - pad - tw, m1.y - pad - fs * 1.1f), Alpha(col::Muted, a), t, fs * 0.06f);
     }
     dl->PopClipRect();
     // thin frame + orange corner ticks (our panel look)
