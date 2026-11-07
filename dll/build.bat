@@ -31,6 +31,8 @@ cl %CFLAGS% /Fo:"%OUT%"\ /Fd:"%OUT%\vc.pdb" %SRC% ^
    /link /DLL /DEF:src\dinput8.def /OUT:"%OUT%\dinput8.dll" /PDB:"%OUT%\dinput8.pdb" /DEBUG /OPT:REF /OPT:ICF %LIBS%
 if errorlevel 1 (echo BUILD FAILED & exit /b 1)
 rem Ledger 2026-11-06: always refresh LPC.sym (it used to be copied once and then went stale)
+rem lead 2026-11-06: generate it first (a fresh worktree has no build\LPC.sym, so builds there shipped a stale one)
+python tools\gen_symbols.py >nul || echo WARNING: LPC.sym not generated (python tools\gen_symbols.py)
 if exist build\LPC.sym if /i not "%OUT%"=="build" copy /y build\LPC.sym "%OUT%\LPC.sym" >nul 2>&1
 rem Probe 2026-11-06: LPC.types (struct fields for the door's field-path reads), always regenerated
 python tools\gen_types.py "%OUT%" >nul || echo WARNING: LPC.types not generated (python tools\gen_types.py)
@@ -51,6 +53,8 @@ cl %CFLAGS% /DLPC_SPLIT_HOST /Fo:"%OUT%\host"\ /Fd:"%OUT%\host\vc.pdb" %HOSTSRC%
    /link /DLL /DEF:src\dinput8.def /OUT:"%OUT%\dinput8.dll" /PDB:"%OUT%\dinput8.pdb" /DEBUG /OPT:REF /OPT:ICF %LIBS%
 if errorlevel 1 (echo HOST BUILD FAILED & exit /b 1)
 rem Ledger 2026-11-06: always refresh LPC.sym (it used to be copied once and then went stale)
+rem lead 2026-11-06: generate it first (a fresh worktree has no build\LPC.sym, so builds there shipped a stale one)
+python tools\gen_symbols.py >nul || echo WARNING: LPC.sym not generated (python tools\gen_symbols.py)
 if exist build\LPC.sym if /i not "%OUT%"=="build" copy /y build\LPC.sym "%OUT%\LPC.sym" >nul 2>&1
 rem Probe 2026-11-06: LPC.types (struct fields for the door's field-path reads), always regenerated
 python tools\gen_types.py "%OUT%" >nul || echo WARNING: LPC.types not generated (python tools\gen_types.py)
