@@ -89,7 +89,7 @@ struct Settings {
     float fpForward = 12.f;        // [Feel] FirstPersonForward: eye ahead of the head joint (look direction), cm
     float fpBlend = 0.25f;         // [Feel] FirstPersonBlend: seconds for the switch to / from third person
     float fpSmooth = 0.03f;        // [Feel] FirstPersonSmooth: head-motion smoothing time constant, seconds (0 = none)
-    float fpNear = 0.f;            // [Feel] FirstPersonNear: near plane in first person, cm (0 = the game's)
+    float fpNear = 0.f;            // [Feel] FirstPersonNear: near plane in first person, cm (Visor2 2026-11-06: 0 = auto: the game's, down to 5 cm when looking up; -1 = always the game's)
     uint8_t fpBody = 1;            // [Feel] FirstPersonBody: 1 = your body drawn solid, 0 = LP2's near-camera fade
     uint8_t fpHideBack = 1;        // [Feel] FirstPersonHideBack: also hide your backpack (T-ENG canister) in first person
     uint8_t fpState = 0;           // read-only (door fp.state): 0 off, 1 first person, 2 automatic third person
@@ -113,6 +113,21 @@ struct Settings {
     float dpPinCm = 0.f;           // read-only (door dp.pinCm): cm of sliding StandFirm undid in the current / last activation
     uint8_t dpState = 0;           // read-only (door dp.state): your character at a data post: 0 no, 1 start, 2 loop, 3 end
     uint8_t dpPad[3] = {};
+    // Visor2 2026-11-06: first person follow-up (Chris: "a lot of bobbing", viewmodel, FOV per mode; firstperson.cpp,
+    // camera.cpp; notes\engine\camera.md "First person"). Personal settings.
+    float fpBob = 0.15f;           // [Feel] FirstPersonBob: share of the head's walk / run motion the eye follows (0 none .. 1 = all, Visor's)
+    float fpSteady = 0.18f;        // [Feel] FirstPersonSteady: time constant of the steady eye point, game seconds (crouch / jump still follow)
+    float fpViewX = 0.f;           // [Feel] FirstPersonViewX: arms + gun this many cm to the right in view (the eye moves left)
+    float fpViewY = 0.f;           // [Feel] FirstPersonViewY: arms + gun higher in view, cm (the eye moves down)
+    float fpViewZ = 0.f;           // [Feel] FirstPersonViewZ: arms + gun further away, cm (the eye moves back)
+    float fovVS = 0.f;             // [Camera] FOVVitalSuit (FOVVehicle as fallback): vertical degrees in a Vital Suit (0 = LP2's VS view, 32, scaled by FOV / 45)
+    float fovSwitch = 0.3f;        // [Camera] FOVSwitchTime: seconds a mode change (on foot / Vital Suit) takes to reach the new FOV
+    uint8_t fovMode = 0;           // read-only (door fov.mode): 0 third person on foot, 1 first person, 2 Vital Suit
+    uint8_t fpPad2[3] = {};
+    float fovNow = 0.f;            // read-only (door fov.now): the mode's FOV in use (degrees, before aim zoom)
+    float fpEyeRel[3] = {};        // read-only (door fp.eyeRel): steady eye - your character's position, body frame (right, up, forward), cm
+    float fpHeadRel[3] = {};       // read-only (door fp.headRel): head joint - position, body frame (what Visor's eye followed)
+    float fpNearNow = 0.f;         // read-only (door fp.near): the near plane in use in first person, cm
 };
 #ifdef LPC_MODULE  // Keel (job 08): in lpc_game.dll the settings live in the host, so the menus and the module share them
 Settings& SharedSettings();

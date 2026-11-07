@@ -112,11 +112,21 @@ const PRow kControls[] = {
 
 // ---------------------------------------------------------------- CAMERA
 const PRow kCamera[] = {
-    {"FIELD OF VIEW", "Field of view on foot, in degrees. Game default is 45. Cutscenes keep their framing.", 0,
+    {"FIELD OF VIEW", "Field of view on foot in third person, in degrees (vertical). Game default is 45. Cutscenes keep "
+                      "their framing.", 0,  // Visor2 2026-11-06: help names the mode
      V { if (g_cfg.fov <= 0.f) Put(o, n, "Game default"); else sprintf_s(o, n, "%.0f", g_cfg.fov); },
      S { float f = g_cfg.fov; if (f <= 0.f) f = d > 0 ? 46.f : 0.f; else { f += d; if (f < 30.f) f = 0.f; if (f > 110.f) f = 110.f; }
          g_cfg.fov = f; WriteF(L"Camera", L"FOV", f); }, nullptr},
-    LATER("FIELD OF VIEW IN A VITAL SUIT", "A separate field of view in Vital Suits ([Camera] FOVVehicle is read, not used yet)."),
+    // Visor2 2026-11-06: the Vital Suit FOV is real now (camera.cpp ModeFov); keep it at index 1 (MOTION BLUR = 2 below)
+    {"FIELD OF VIEW IN A VITAL SUIT", "Field of view in Vital Suits and gunner seats, in degrees. LP2's own is 32 (a "
+                                      "closer view than on foot). Scaled = LP2's, widened as much as on foot. Eases over "
+                                      "when you get in or out.", 0,
+     V { if (feel::g_set.fovVS <= 0.f) sprintf_s(o, n, "Scaled (%.0f)", (g_cfg.fov > 0.f ? g_cfg.fov : 45.f) * 32.f / 45.f);
+         else sprintf_s(o, n, "%.0f", feel::g_set.fovVS); },
+     S { auto& s = feel::g_set; float f = s.fovVS;
+         if (f <= 0.f) f = d > 0 ? roundf((g_cfg.fov > 0.f ? g_cfg.fov : 45.f) * 32.f / 45.f) + 1.f : 0.f;
+         else { f += d; if (f < 30.f) f = 0.f; if (f > 110.f) f = 110.f; }
+         s.fovVS = f; WriteF(L"Camera", L"FOVVitalSuit", f); }, nullptr},
     {"MOTION BLUR", "Camera motion blur, everywhere including cutscenes.", 0, V { OnOff(o, n, !feel::g_set.blurOff); },
      S { (void)d; auto& s = feel::g_set; s.blurOff = !s.blurOff; IniWrite(L"Feel", L"MotionBlur", s.blurOff ? "0" : "1"); }, nullptr},
     {"QUICK TURN SPEED", "Seconds per quick turn. LP2's own is 5 game frames.", 0,
@@ -142,6 +152,21 @@ const PRow kCamera[] = {
          if (f <= 0.f) f = d > 0 ? (g_cfg.fov > 0.f ? g_cfg.fov : 45.f) + 1.f : 0.f;
          else { f += d; if (f < 30.f) f = 0.f; if (f > 110.f) f = 110.f; }
          s.fpFov = f; WriteF(L"Camera", L"FOVFirstPerson", f); }, nullptr},
+    // Visor2 2026-11-06: Chris "a lot of bobbing ... adjust the viewmodel" (feel\firstperson.cpp)
+    {"FIRST-PERSON HEAD BOB", "How much of your character's step motion the view follows. 0% = steady (like a PC "
+                              "shooter), 100% = the head's full motion. Crouch and jumps always show.", 0,
+     V { sprintf_s(o, n, "%.0f%%", feel::g_set.fpBob * 100.f); },
+     S { auto& s = feel::g_set; s.fpBob = Step(s.fpBob, d, 0.05f, 0.f, 1.f); WriteF(L"Feel", L"FirstPersonBob", s.fpBob); }, nullptr},
+    {"WEAPON POSITION: SIDE", "Moves your arms and gun left / right in first person, in cm (the view moves the other "
+                              "way: LP2 draws one body). Aim stays on the reticle.", 0,
+     V { sprintf_s(o, n, "%+.0f cm", feel::g_set.fpViewX); },
+     S { auto& s = feel::g_set; s.fpViewX = Step(s.fpViewX, d, 1.f, -15.f, 15.f); WriteF(L"Feel", L"FirstPersonViewX", s.fpViewX); }, nullptr},
+    {"WEAPON POSITION: HEIGHT", "Moves your arms and gun up / down in first person, in cm.", 0,
+     V { sprintf_s(o, n, "%+.0f cm", feel::g_set.fpViewY); },
+     S { auto& s = feel::g_set; s.fpViewY = Step(s.fpViewY, d, 1.f, -15.f, 15.f); WriteF(L"Feel", L"FirstPersonViewY", s.fpViewY); }, nullptr},
+    {"WEAPON POSITION: DISTANCE", "Moves your arms and gun further away (+) or closer (-) in first person, in cm.", 0,
+     V { sprintf_s(o, n, "%+.0f cm", feel::g_set.fpViewZ); },
+     S { auto& s = feel::g_set; s.fpViewZ = Step(s.fpViewZ, d, 1.f, -15.f, 20.f); WriteF(L"Feel", L"FirstPersonViewZ", s.fpViewZ); }, nullptr},
 };
 
 // ---------------------------------------------------------------- GAMEPLAY (personal feel; host rules are MODIFIERS)

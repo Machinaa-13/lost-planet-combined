@@ -95,6 +95,18 @@ void LoadSettings() {
         s.fpNear = Num(L"Feel", L"FirstPersonNear", s.fpNear);
         s.fpBody = Flag(L"Feel", L"FirstPersonBody", s.fpBody != 0) ? 1 : 0;
         s.fpHideBack = Flag(L"Feel", L"FirstPersonHideBack", s.fpHideBack != 0) ? 1 : 0;
+        // Visor2 2026-11-06: steady eye, viewmodel offsets, Vital Suit FOV
+        s.fpBob = Num(L"Feel", L"FirstPersonBob", s.fpBob);
+        if (!(s.fpBob >= 0.f && s.fpBob <= 1.f)) s.fpBob = 0.15f;
+        s.fpSteady = Num(L"Feel", L"FirstPersonSteady", s.fpSteady);
+        if (!(s.fpSteady >= 0.f && s.fpSteady <= 2.f)) s.fpSteady = 0.18f;
+        s.fpViewX = Num(L"Feel", L"FirstPersonViewX", s.fpViewX);
+        s.fpViewY = Num(L"Feel", L"FirstPersonViewY", s.fpViewY);
+        s.fpViewZ = Num(L"Feel", L"FirstPersonViewZ", s.fpViewZ);
+        s.fovVS = Num(L"Camera", L"FOVVitalSuit", Num(L"Camera", L"FOVVehicle", s.fovVS));
+        if (!(s.fovVS >= 0.f && s.fovVS <= 150.f)) s.fovVS = 0.f;
+        s.fovSwitch = Num(L"Camera", L"FOVSwitchTime", s.fovSwitch);
+        if (!(s.fovSwitch >= 0.f && s.fovSwitch <= 5.f)) s.fovSwitch = 0.3f;
     }
     {  // Post2 2026-11-06: data posts (datapost.cpp), personal settings
         s.dataPostHold = Flag(L"Feel", L"DataPostHold", s.dataPostHold);

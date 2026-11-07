@@ -27,7 +27,13 @@
 //    climbing, Vital Suits (the camera follows a category-02 unit) and boarding, emotes, every action mode other
 //    than 0 (moving), 1 (melee) and 2 (actions), i.e. knockdowns / damage / death, life 0, cutscenes (viewport 0
 //    shows another camera), and camera modes other than 1 / 2 (gunner seats).
-//  - Frame rate: the blend and the head smoothing use QPC seconds; the look direction is the game's sight.
+//  - Frame rate: the blend uses QPC seconds; the head smoothing (Visor2: and the steady eye) game seconds; the look
+//    direction is the game's sight.
+//  - Visor2 2026-11-06 (Chris: "a lot of bobbing, adjust the viewmodel, FPS and TPS FOV"): the eye is a steady point
+//    (low-passed head offset in the body frame + FirstPersonBob of the step motion), [Feel] FirstPersonViewX / Y / Z
+//    move arms + gun in view (by moving the eye the other way: LP2 has one world model), FirstPersonNear 0 = auto
+//    (5 cm when looking up, against the stock clipping), FOV per mode in camera.cpp (FOV / FOVFirstPerson /
+//    FOVVitalSuit). Door: fp.eyeRel / fp.headRel / fp.near / fov.mode / fov.now.
 #include "feel.h"
 #include <cmath>
 #include <cstdio>
@@ -51,6 +57,7 @@ constexpr int kVNear = 0x28, kVFov = 0x30, kVPos = 0x40, kVUp = 0x50, kVTarget =
 // units
 constexpr int kUPos = 0x30;          // uCoord::mPos
 constexpr int kUParent = 0x24;       // uCoord::mpParent
+constexpr int kUWmat = 0xA0;         // uCoord::mWmat (4x4, rows = axes; Visor2 2026-11-06: body frame of the steady eye)
 constexpr int kJointN = 0x250, kJoints = 0x254;  // uModel joint count / array (0x90 each; +4 byte 3 bone ID, +0x80 world pos)
 constexpr int kAct = 0xB78;          // mActNo (mode, step)
 constexpr int kStatus = 0xCC0;       // mStatus (low dword)
@@ -69,6 +76,14 @@ static double g_lastT;
 static BYTE* g_model;                // the human of the last frame
 static float g_rel[3];               // smoothed head offset from the unit position
 static bool g_relOk;
+// Visor2 2026-11-06: the steady eye. The head joint bobs and sways with every step of the run cycle; the eye now
+// follows a low-passed copy of the head's offset from your character's position, taken in the body's frame (so
+// turning doesn't smear it), and only [Feel] FirstPersonBob of the rest (the step motion). Real height changes
+// (crouch, landing, a lean) get through: big offsets (> 10 cm up, > 15 cm sideways) are followed 4x faster.
+static float g_b1[3], g_b2[3];       // two-stage low-pass of the head offset, body frame (right, up, forward)
+static float g_bf[2];                // smoothed body forward (x, z)
+static bool g_baseOk;
+static float g_eyeRel[3];            // steady eye offset from the unit position, world axes (no Up / Forward / View offsets)
 static int g_headIdx = -1;
 static BYTE* g_headArr;
 static bool g_keyPrev;
@@ -160,6 +175,13 @@ static void Restore(BYTE* view) {
 
 void FirstPersonBefore(BYTE* cam) {
     BYTE* view = cam ? *(BYTE**)(cam + kCamView) : nullptr;
+    // Visor2 2026-11-06: a zoom blend started since our write (ViewControl::setParam copies mFov into ZoomControl
+    // +0x10 / +0x14) starts from our first-person FOV: give it the game's (camera.cpp then does the same for its own)
+    if (view && g_wroteView == view && g_wroteFov) {
+        float* z = (float*)(cam + 0xDA4 + 0x10);
+        if (z[0] == g_oFov) z[0] = g_gFov;
+        if (z[1] == g_oFov) z[1] = g_gFov;
+    }
     Restore(view);
     g_cam = cam;
     g_parFirst = true;
@@ -181,7 +203,7 @@ static void SteerParams(BYTE* cam) {
     float* P = (float*)(cam + kCamParam);
     float k = g_w * g_w * (3.f - 2.f * g_w);
     BYTE* m = *(BYTE**)(cam + kCamModel);
-    bool want = k > 0.f && g_relOk && m && m == g_model && m[0x1F] == 0x01;
+    bool want = k > 0.f && g_relOk && g_baseOk && m && m == g_model && m[0x1F] == 0x01;  // Visor2: steady eye ready
     float nx = 0.f, ny = 0.f;
     float* sp = (float*)(cam + kCamSightPt);
     float* pv = (float*)(cam + kCamPivot);
@@ -197,8 +219,9 @@ static void SteerParams(BYTE* cam) {
         Q[0] = G[0] * (1.f - k);                       // CheckDist (collision push)
         Q[1] = G[1] * (1.f - k);                       // PosDist: camera at the pivot
         Q[3] = G[3] * (1.f - k);                       // SightMargin
-        Q[4] = G[4] + (g_rel[1] + s.fpUp - G[4]) * k;  // CenterOfsY: your eye height
-        float side = g_rel[0] * rx + g_rel[2] * rz;    // your head's sideways offset from the unit position
+        // Visor2 2026-11-06: the steady eye (g_eyeRel) and the viewmodel offsets, the same point the view is drawn from
+        Q[4] = G[4] + (g_eyeRel[1] + s.fpUp - s.fpViewY - G[4]) * k;  // CenterOfsY: your eye height
+        float side = g_eyeRel[0] * rx + g_eyeRel[2] * rz - s.fpViewX;  // your eye's sideways offset from the unit position
         Q[5] = G[5] + (side - G[5]) * k;               // CenterOfsX: no shoulder offset, the pivot under your eyes
         nx = Q[5] - G[5]; ny = Q[4] - G[4];
         memcpy(P, Q, sizeof Q);
@@ -259,19 +282,69 @@ void FirstPersonAfter(BYTE* cam) {
     else g_w = Clamp01(g_w - dt / bt);
     s.fpWeight = g_w;
     s.fpState = !s.firstPerson ? 0 : why ? 2 : 1;
-    if (m != g_model) { g_model = m; g_relOk = false; g_headIdx = -1; g_headArr = nullptr; }
+    if (m != g_model) { g_model = m; g_relOk = false; g_baseOk = false; g_headIdx = -1; g_headArr = nullptr; }
 
-    if (g_w <= 0.f || !m) { g_hideFor = nullptr; g_relOk = false; return; }
+    if (g_w <= 0.f || !m) { g_hideFor = nullptr; g_relOk = false; g_baseOk = false; return; }
     int hj = HeadJoint(m);
     if (hj < 0) { g_hideFor = nullptr; g_w = 0.f; return; }
 
+    // Visor2 2026-11-06: the filters run on game time (sMain mDeltaTime / mFps), so `time pause` / `time step` and
+    // slow motion see the same eye as real play; the switch blend above stays on real time
+    float gdt = 0.f;
+    {
+        float fps = MainFps(), md = MainDelta();
+        if (fps > 1.f && md >= 0.f && md < 10.f) gdt = md / fps; else gdt = dt;
+        if (gdt > 0.25f) gdt = 0.25f;
+    }
     float* up = (float*)(m + kUPos);
     float* head = (float*)(*(BYTE**)(m + kJoints) + hj * 0x90 + 0x80);
     float rel[3] = {head[0] - up[0], head[1] - up[1], head[2] - up[2]};
     if (!(fabsf(rel[0]) < 300.f && fabsf(rel[1]) < 300.f && fabsf(rel[2]) < 300.f)) { g_hideFor = nullptr; return; }
-    float a = s.fpSmooth > 0.001f && dt > 0.f ? 1.f - expf(-dt / s.fpSmooth) : 1.f;
+    float a = s.fpSmooth > 0.001f ? 1.f - expf(-gdt / s.fpSmooth) : 1.f;
     if (!g_relOk) { memcpy(g_rel, rel, sizeof rel); g_relOk = true; }
     else for (int i = 0; i < 3; i++) g_rel[i] += (rel[i] - g_rel[i]) * a;
+
+    // Visor2 2026-11-06: steady eye. Body frame from the unit's world matrix (uCoord::mWmat +0xA0, rows = axes):
+    // forward = row 2, flattened, and SMOOTHED (time constant 0.25 s): LP2's run / sprint cycle swings the body's yaw
+    // every stride, and the head sits ~40-50 cm ahead of the unit position while sprinting, so a raw body frame
+    // swung the eye ~15 cm sideways per stride (Chris 2026-11-06: "looks like the camera is trying to switch
+    // positions"; trace.py: act 001D, state 1 / weight 1 throughout, no third-person switch). Real turns still follow.
+    {
+        const float* W = (const float*)(m + kUWmat);
+        float fx0 = W[8], fz0 = W[10];
+        float fl = sqrtf(fx0 * fx0 + fz0 * fz0);
+        if (fl > 1e-3f) { fx0 /= fl; fz0 /= fl; } else { fx0 = 0.f; fz0 = 1.f; }
+        if (!g_baseOk) { g_bf[0] = fx0; g_bf[1] = fz0; }
+        else if (gdt > 0.f) {
+            float ay = 1.f - expf(-gdt / 0.25f);
+            g_bf[0] += (fx0 - g_bf[0]) * ay; g_bf[1] += (fz0 - g_bf[1]) * ay;
+            float bl = sqrtf(g_bf[0] * g_bf[0] + g_bf[1] * g_bf[1]);
+            if (bl > 1e-3f) { g_bf[0] /= bl; g_bf[1] /= bl; } else { g_bf[0] = fx0; g_bf[1] = fz0; }
+        }
+        float F[3] = {g_bf[0], 0.f, g_bf[1]}, R[3] = {g_bf[1], 0.f, -g_bf[0]};  // right = row 0 of a yaw-only matrix
+        float loc[3] = {g_rel[0] * R[0] + g_rel[2] * R[2], g_rel[1], g_rel[0] * F[0] + g_rel[2] * F[2]};
+        if (!g_baseOk) { memcpy(g_b1, loc, sizeof loc); memcpy(g_b2, loc, sizeof loc); g_baseOk = true; }
+        float T = s.fpSteady;
+        float e[3];
+        for (int i = 0; i < 3; i++) {
+            if (T > 0.001f && gdt > 0.f) {
+                float thr = i == 1 ? 10.f : 15.f;
+                float tt = fabsf(loc[i] - g_b2[i]) > thr ? T * 0.25f : T;
+                float ai = 1.f - expf(-gdt / tt);
+                g_b1[i] += (loc[i] - g_b1[i]) * ai;
+                g_b2[i] += (g_b1[i] - g_b2[i]) * ai;
+            } else if (T <= 0.001f) {
+                g_b1[i] = g_b2[i] = loc[i];
+            }
+            float bob = Clamp01(s.fpBob);
+            e[i] = g_b2[i] + (loc[i] - g_b2[i]) * bob;
+            s.fpHeadRel[i] = loc[i];
+            s.fpEyeRel[i] = e[i];
+        }
+        g_eyeRel[0] = R[0] * e[0] + F[0] * e[2];
+        g_eyeRel[1] = e[1];
+        g_eyeRel[2] = R[2] * e[0] + F[2] * e[2];
+    }
 
     // the look direction: the sight (what the mouse turns)
     float* sp = (float*)(cam + kCamSightPt);
@@ -285,7 +358,11 @@ void FirstPersonAfter(BYTE* cam) {
     for (int i = 0; i < 3; i++) d[i] /= l;
     float hl = sqrtf(d[0] * d[0] + d[2] * d[2]);
     float fx = hl > 0.01f ? d[0] / hl : 0.f, fz = hl > 0.01f ? d[2] / hl : 0.f;
-    float eye[3] = {up[0] + g_rel[0] + fx * s.fpForward, up[1] + g_rel[1] + s.fpUp, up[2] + g_rel[2] + fz * s.fpForward};
+    // Visor2 2026-11-06: steady eye + viewmodel offsets (right = (-fz, fx), as in SteerParams). LP2 draws one world
+    // model (arms, gun, body), so "move the gun in view" = move the eye the other way.
+    float fwd = s.fpForward - s.fpViewZ, rgt = -s.fpViewX, upo = s.fpUp - s.fpViewY;
+    float eye[3] = {up[0] + g_eyeRel[0] + fx * fwd - fz * rgt, up[1] + g_eyeRel[1] + upo,
+                    up[2] + g_eyeRel[2] + fz * fwd + fx * rgt};
     float dist = 0.f;
     for (int i = 0; i < 3; i++) dist += (gt[i] - gp[i]) * (gt[i] - gp[i]);
     dist = sqrtf(dist);
@@ -320,8 +397,19 @@ void FirstPersonAfter(BYTE* cam) {
         float f = g_gFov * s.fpFov / base;
         f = g_gFov + (f - g_gFov) * k;
         if (f > 5.f && f < 170.f) { *(float*)(view + kVFov) = f; g_oFov = f; g_wroteFov = true; }
+        s.fovNow = base + (s.fpFov - base) * k;  // Visor2 2026-11-06 (door fov.now)
     }
-    if (s.fpNear > 0.5f && k > 0.5f) { *(float*)(view + kVNear) = s.fpNear; g_oNear = s.fpNear; g_wroteNear = true; }
+    // Visor2 2026-11-06: near plane. FirstPersonNear > 0 = fixed cm; 0 = auto: the game's while you look level, easing
+    // down to 5 cm between 10 and 35 degrees up (the raised gun's stock comes close to the eye there); < 0 = the game's.
+    float nearNow = g_gNear;
+    if (s.fpNear > 0.5f) nearNow = s.fpNear;
+    else if (s.fpNear > -0.5f && g_gNear > 5.f) {
+        float t = Clamp01((d[1] - 0.1736f) / (0.5736f - 0.1736f));  // sin 10 deg .. sin 35 deg
+        t = t * t * (3.f - 2.f * t);
+        nearNow = g_gNear + (5.f - g_gNear) * t;
+    }
+    s.fpNearNow = k > 0.5f ? nearNow : g_gNear;
+    if (k > 0.5f && nearNow != g_gNear) { *(float*)(view + kVNear) = nearNow; g_oNear = nearNow; g_wroteNear = true; }
 
     // your own model: solid body, no head (viewport 0 only, while the camera is near the head)
     if (k > 0.5f) {
@@ -406,6 +494,8 @@ void FirstPersonInstall() {
     Log("feel: FirstPerson=%d key 0x%02X FOVFirstPerson=%.0f up %.1f fwd %.1f blend %.2fs smooth %.3fs near %.1f body %d hideBack %d",
         g_set.firstPerson, g_set.fpKey, g_set.fpFov, g_set.fpUp, g_set.fpForward, g_set.fpBlend, g_set.fpSmooth,
         g_set.fpNear, g_set.fpBody, g_set.fpHideBack);
+    Log("feel: first person bob %.2f steady %.3fs view %.1f / %.1f / %.1f cm; FOVVitalSuit=%.0f switch %.2fs",  // Visor2 2026-11-06
+        g_set.fpBob, g_set.fpSteady, g_set.fpViewX, g_set.fpViewY, g_set.fpViewZ, g_set.fovVS, g_set.fovSwitch);
 }
 
 bool FirstPersonNeedsCameraHook() { return g_set.firstPerson || g_set.fpKey != 0; }
