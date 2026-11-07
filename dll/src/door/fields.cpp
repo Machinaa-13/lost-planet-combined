@@ -207,7 +207,7 @@ const Field kFields[] = {
     {"dev.sprintTrace", "feel", FEEL(sprintTrace), T::U8, 0, 3, true, "player", "1 = record the camera every frame into game\\<copy>\\sprint_camera.csv until written (back to 0); 2 / 3 = 4 s write watchpoint on ViewControl mParamNext / mZoomNow (LPC.log)"},
     {"dev.turn", "feel", FEEL(devTurn), T::F32, -2000, 2000, true, "player", "test input: fake mouse turn, degrees per second (written into sPlanetMouse lX before the camera update)"},
     {"feel.sprintSpeed", "feel", FEEL(sprintSpeed), T::F32, 0.5, 2, true, "feel", "[Feel] SprintSpeed: dash loop motion speed multiplier (1.0 = LP2's dash)"},
-    {"dev.keys", "feel", FEEL(devKeys), T::U8, 0, 127, true, "player", "test input: keys held as LP2's key map sees them (sPlanetPad key test 0x008610D0) and as our sprint input sees them: 1 W, 2 LShift, 4 A, 8 D, 16 C, 64 S; +32 = the sprint's camera fix off (A/B)"},
+    {"dev.keys", "feel", FEEL(devKeys), T::U8, 0, 255, true, "player", "test input: keys held as LP2's key map sees them (sPlanetPad key test 0x008610D0) and as our sprint input sees them: 1 W, 2 LShift, 4 A, 8 D, 16 C, 64 S, 128 Q (Post 2026-11-05); +32 = the sprint's camera fix off (A/B)"},
     {"dev.crouch", "feel", FEEL(crouchForce), T::U8, 0, 1, true, "player", "test input: 1 = one press of the crouch key (moving = roll, else toggle)"},
     // Stride2 2026-11-03: omni sprint, free camera, grapple range / chain (feel\sprint.cpp, feel\grapple.cpp)
     {"feel.sprintOmni", "feel", FEEL(sprintOmni), T::B8, 0, 1, true, "feel", "[Feel] SprintOmni: sprint in any direction (0 = forward only)"},

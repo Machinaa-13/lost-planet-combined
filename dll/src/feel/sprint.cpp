@@ -414,7 +414,8 @@ static char __fastcall hkKeyHeld(BYTE* pad, void* edx, uint32_t vk) {
     if (k) {
         uint16_t v = (uint16_t)vk;
         if (((k & 1) && v == 'W') || ((k & 2) && v == VK_LSHIFT) || ((k & 4) && v == 'A') || ((k & 8) && v == 'D') ||
-            ((k & 16) && v == 'C') || ((k & 64) && v == 'S'))  // Stride2: 64 = S
+            ((k & 16) && v == 'C') || ((k & 64) && v == 'S') ||  // Stride2: 64 = S
+            ((k & 128) && v == 'Q'))  // Post 2026-11-05: 128 = Q (data post activation tests)
             return 1;
     }
     return oKeyHeld(pad, edx, vk);
