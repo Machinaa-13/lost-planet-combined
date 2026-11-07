@@ -11,6 +11,7 @@
 #include "ui_internal.h"
 #include "ui_custom.h"  // Tailor 2026-11-02: LOADOUT & CUSTOMIZATION screen
 #include "ui_setpages.h"  // Keys 2026-11-02: settings pages + keybinds
+#include "ui_map.h"  // Atlas3 2026-11-06: mission map (Campaign MAP view, ranks in the list)
 #include "../feel/feel.h"
 #include <cmath>
 #include <cstdio>
@@ -300,11 +301,18 @@ unsigned KeyHints(ImDrawList* dl, const InputFrame& in, const Hint* hints, int n
     return nav;
 }
 
+bool g_mapView = true;  // Atlas3 2026-11-06: Campaign shows the mission map ([UI] CampaignMap, Tab / pad Back toggles)
+bool g_mapViewRead;     // Atlas3 2026-11-06: [UI] CampaignMap read (once)
+bool g_mapCompactTest;  // Atlas3 2026-11-06: dev, [UI] DebugScreen=CampaignMapCompact: the Action Report size of the map
 unsigned StandardHints(ImDrawList* dl, const InputFrame& in, float a, bool back) {
-    Hint kb[] = {{"ENTER", "Select", NavAccept}, {"ESC", "Back", NavBack}, {"ARROWS", "Move", 0}};
-    Hint pad[] = {{"A", "Select", NavAccept}, {"B", "Back", NavBack}, {"D-PAD", "Move", 0}};
+    Hint kb[] = {{"ENTER", "Select", NavAccept}, {"ESC", "Back", NavBack}, {"ARROWS", "Move", 0}, {"TAB", "Map", NavTab}};
+    Hint pad[] = {{"A", "Select", NavAccept}, {"B", "Back", NavBack}, {"D-PAD", "Move", 0}, {"BACK", "Map", NavTab}};
     Hint* h = in.pad ? pad : kb;
     if (!back) { h[1] = h[2]; return KeyHints(dl, in, h, 2, a); }
+    if (g_screen == Screen::Campaign && !g_modOpen) {  // Atlas3 2026-11-06: the map / picture switch
+        h[3].label = g_mapView ? "Picture" : "Map";
+        return KeyHints(dl, in, h, 4, a);
+    }
     return KeyHints(dl, in, h, 3, a);
 }
 
@@ -373,7 +381,7 @@ const char* StageState(const StageEntry& e) {
 void DetailPanel(ImDrawList* dl, float a, StageEntry* st) {
     float x = L.rx, y = L.H * 0.40f, w = L.rw;
     float ih = fminf(w * 9.f / 16.f, L.H * 0.30f), iw = ih * 16.f / 9.f;
-    float h = ih + L.H * 0.22f;
+    float h = ih + L.H * 0.255f;  // Atlas3 2026-11-06: + the best-rank line (was 0.22)
     Panel(dl, ImVec2(x - L.H * 0.02f, y), ImVec2(x + w, y + h), a);
     ImVec2 i0(x - L.H * 0.02f + (w + L.H * 0.02f - iw) * 0.5f, y), i1(i0.x + iw, y + ih);
     if (ID3D11ShaderResourceView* pic = st ? ChapterPicture(*st) : nullptr) {
@@ -410,6 +418,19 @@ void DetailPanel(ImDrawList* dl, float a, StageEntry* st) {
     float wrap = w - L.H * 0.03f;
     dl->AddText(GetFont(Font::Body), FontSize(Font::Body), ImVec2(x, ty), Alpha(col::Ice, a), st->label.c_str(), nullptr, wrap);
     ty += GetFont(Font::Body)->CalcTextSizeA(FontSize(Font::Body), FLT_MAX, wrap, st->label.c_str()).y + L.H * 0.015f;
+    {  // Atlas3 2026-11-06: best rank (LP2's save; LP1: our LPCStats.ini record) and the difficulties it was cleared on
+        int r = StageBestRank(*st), mask = st->game == 2 ? MapClearedMask(st->episode, StagePart(*st)) : 0;
+        float fs = FontSize(Font::Small), tx = x;
+        tx += Text(dl, Font::Small, ImVec2(tx, ty), Alpha(col::Muted, a), "BEST RANK  ", fs * 0.06f);
+        tx += Text(dl, Font::Small, ImVec2(tx, ty), Alpha(r ? col::Orange : col::Muted, a), r ? MapRankLetter(r) : "-", fs * 0.06f);
+        if (st->game == 2 && StagePart(*st) > 0) {
+            static const char* kD[] = {"E", "N", "H", "X"};
+            tx += Text(dl, Font::Small, ImVec2(tx, ty), Alpha(col::Muted, a), "      CLEARED  ", fs * 0.06f);
+            for (int i = 0; i < 4; i++)
+                tx += Text(dl, Font::Small, ImVec2(tx, ty), Alpha((mask >> i) & 1 ? col::Orange : col::SteelEdge, a), kD[i], fs * 0.06f) + fs * 0.6f;
+        }
+        ty += L.H * 0.035f;
+    }
     dl->AddText(GetFont(Font::Small), FontSize(Font::Small), ImVec2(x, ty), Alpha(col::IceDim, a), st->detail.c_str(), nullptr, wrap);
     ty += GetFont(Font::Small)->CalcTextSizeA(FontSize(Font::Small), FLT_MAX, wrap, st->detail.c_str()).y + L.H * 0.015f;
     const char* note = st->locked ? "Not reached yet in your campaign."
@@ -451,6 +472,8 @@ void StageList(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, floa
             dl->AddRectFilled(ImVec2(p0.x - L.H * 0.006f, p0.y), ImVec2(p0.x, p1.y), Alpha(col::Orange, a));
         }
         const char* tag = StageState(l[i]);
+        char rk[8] = "";  // Atlas3 2026-11-06: the chapter's best rank as the row's tag
+        if (!*tag) { int r = StageBestRank(l[i]); if (r) { sprintf_s(rk, "%s", MapRankLetter(r)); tag = rk; } }
         float tagW = *tag ? TextWidth(Font::Small, tag) + L.H * 0.02f : 0.f;
         // fit the label: cut with "..." if it runs into the tag
         std::string s = l[i].label;
@@ -461,7 +484,7 @@ void StageList(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, floa
         }
         ImU32 c = l[i].locked ? col::Muted : sel ? col::OrangeText : col::Ice;
         Text(dl, Font::Body, ImVec2(x, y), Alpha(c, a), s.c_str());
-        if (*tag) Text(dl, Font::Small, ImVec2(x + w - tagW, y + L.H * 0.004f), Alpha(!strcmp(tag, "LOADED") ? col::Orange : col::Muted, a), tag);
+        if (*tag) Text(dl, Font::Small, ImVec2(x + w - tagW, y + L.H * 0.004f), Alpha(!strcmp(tag, "LOADED") || tag == rk ? col::Orange : col::Muted, a), tag);  // Atlas3 2026-11-06: rank tag orange
     }
     if (n > visible) {  // scroll bar
         float bx = x + w + L.H * 0.012f, h = visible * rowH;
@@ -564,14 +587,55 @@ void ModifiersPanel(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
     if ((accept && g_modSel == kRuleN) || (nav & NavBack)) { g_modOpen = false; InputReset(); }
 }
 
+// Atlas3 2026-11-06: the right side of Campaign: the stage picture panel, or the mission map (ui_map.h; Tab / pad Back
+// switches, [UI] CampaignMap remembers). Wide screens (the list fits its left side band, 32:9): the map takes the middle
+// 16:9 and the picture panel stays docked right. Narrower (16:9): the map takes the picture panel's place, from the
+// list's right edge to the screen's right edge, with the chapter picture in its card. Clicking an episode's marker
+// selects that episode (the same chapter number if it has one, else its first chapter).
+void CampaignRight(ImDrawList* dl, const InputFrame& in, float a, StageEntry* st) {
+    if (!g_mapView) { DetailPanel(dl, a, st); return; }
+    bool wide = L.band > 0.f && L.lx + L.panelW + L.H * 0.02f <= L.band && L.rx - L.H * 0.02f >= L.W - L.band;
+    ImVec2 p0, p1;
+    if (wide) { p0 = ImVec2(L.band + L.H * 0.03f, L.H * 0.14f); p1 = ImVec2(L.W - L.band - L.H * 0.03f, L.H * 0.86f); }
+    else { p0 = ImVec2(L.lx + L.panelW + L.H * 0.05f, L.H * 0.40f); p1 = ImVec2(L.rx + L.rw, L.H * 0.875f); }  // under the roster
+    MapFocus f;
+    f.game = g_game;
+    if (st && st->game == 2) { f.episode = st->episode; f.part = StagePart(*st); f.title = st->label.c_str(); }
+    if (!wide && st) f.picture = ChapterPicture(*st);
+    if (g_mapCompactTest) {  // Atlas3 2026-11-06 (dev shot): the compact map at a report-panel size
+        float h = L.H * 0.26f;
+        DrawMissionMap(dl, p0, ImVec2(fminf(p1.x, p0.x + h * 2.2f), p0.y + h), f, a, nullptr, true);
+        if (wide) DetailPanel(dl, a, st);
+        return;
+    }
+    MapResult r = DrawMissionMap(dl, p0, p1, f, a, &in, false);
+    if (wide) DetailPanel(dl, a, st);
+    if (r.clickedEpisode && g_game == 2 && (!st || st->episode != r.clickedEpisode)) {
+        int pick = -1, part = st ? StagePart(*st) : 1;
+        for (int i = 0; i < (int)g_lp2.size(); i++) {
+            if (g_lp2[i].episode != r.clickedEpisode) continue;
+            if (pick < 0 || StagePart(g_lp2[i]) == part) pick = i;
+            if (StagePart(g_lp2[i]) == part) break;
+        }
+        if (pick >= 0) {
+            if (g_listOpen) g_listSel = pick; else { g_stage[2] = pick; g_campMsg.clear(); }
+            Log("ui: map click: episode %d -> %s", r.clickedEpisode, g_lp2[pick].label.c_str());
+        }
+    }
+}
+
 void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, float dt) {
     BuildLists();
+    {  // Atlas3 2026-11-06: map / picture switch
+        if (!g_mapViewRead) { g_mapViewRead = true; g_mapView = IniInt(L"UI", L"CampaignMap", 1) != 0; }
+        if ((nav & NavTab) && !g_modOpen) { g_mapView = !g_mapView; IniWrite(L"UI", L"CampaignMap", g_mapView ? "1" : "0"); }
+    }
     float px = L.lx - (1.f - g_screenT) * L.H * 0.04f;
     Text(dl, Font::Title, ImVec2(px, L.H * 0.145f), Alpha(col::Ice, a), "CAMPAIGN", FontSize(Font::Title) * 0.08f);
     if (g_listOpen) {
         StageList(dl, in, nav, a, dt, px);
         auto& l = List(g_game);  // the picture follows the highlighted row while you browse
-        DetailPanel(dl, a, g_listSel >= 0 && g_listSel < (int)l.size() ? &l[g_listSel] : CurStage());
+        CampaignRight(dl, in, a, g_listSel >= 0 && g_listSel < (int)l.size() ? &l[g_listSel] : CurStage());  // Atlas3 2026-11-06: map or picture
         return;
     }
     if (g_modOpen) { ModifiersPanel(dl, in, nav, a, dt, px); DetailPanel(dl, a, CurStage()); return; }
@@ -675,7 +739,7 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
     const char* foot = g_campSel == 3 ? "Host rules: who you play as (CHARACTERS), loadouts, friendly fire and more."
                      : "Solo for now. Starts straight from here, no LP2 menus.";
     Wrapped(dl, Font::Small, ImVec2(px, fy), Alpha(col::Muted, a), foot, w);
-    DetailPanel(dl, a, st);
+    CampaignRight(dl, in, a, st);  // Atlas3 2026-11-06: map or picture
     if (nav & NavBack) Open(Screen::Main);
 }
 
@@ -986,6 +1050,9 @@ void MenuFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in)
     if (debugScreen < 0) {
         std::string s = IniStr(L"UI", L"DebugScreen", "");
         debugScreen = s == "Campaign" ? 1 : s == "CampaignList" ? 2 : s == "Settings" ? 3 : s == "Countdown" ? 4 : s == "Modifiers" ? 5 : 0;
+        if (s == "CampaignMap") debugScreen = 6;      // Atlas3 2026-11-06: Campaign with the mission map
+        if (s == "CampaignListMap") debugScreen = 7;  // Atlas3 2026-11-06: the chapter list with the mission map
+        if (s == "CampaignMapCompact") { debugScreen = 6; g_mapCompactTest = true; }  // Atlas3 2026-11-06: compact map (dev)
         // Keys 2026-11-02: Settings.<Page> (Settings.Keybinds, Settings.Hud, ...) opens that settings page
         static const char* pages[] = {"Controls", "Keybinds", "Camera", "Gameplay", "Hud", "Audio", "Display"};
         for (int p = 0; p < 7; p++)
@@ -993,7 +1060,8 @@ void MenuFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in)
     }
     if (title && debugScreen > 0) {
         Open(debugScreen == 3 ? Screen::Settings : debugScreen == 0 ? Screen::Main : Screen::Campaign);
-        if (debugScreen == 2) { BuildLists(); g_listOpen = true; g_listSel = g_stage[g_game]; g_listTop = 0; }
+        if (debugScreen == 2 || debugScreen == 7) { BuildLists(); g_listOpen = true; g_listSel = g_stage[g_game]; g_listTop = 0; }  // Atlas3: + 7
+        if (debugScreen >= 6) { g_mapView = true; g_mapViewRead = true; }  // Atlas3 2026-11-06: map view for the shot
         if (debugScreen == 5) g_modOpen = true;  // Relay: the modifiers panel (screenshots)
         if (debugScreen == 4) BuildLists();
         if (debugScreen == 4 && CurStage()) { g_cdStage = *CurStage(); g_cdDiff = g_diff; g_countdown = 5.f; }  // dev: a real start after the countdown (tests)
