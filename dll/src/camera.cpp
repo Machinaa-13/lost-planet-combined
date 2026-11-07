@@ -9,6 +9,7 @@
 // to inf, then NaN, and the screen went black).
 // The VS (Vital Suit) camera goes through the same uCtrlCamera; a separate VS value needs the ride state (later).
 #include "lpc.h"
+#include "feel/feel.h"  // Visor 2026-11-05: [Camera] FOV mirrored for the first-person camera
 #include <cmath>
 
 using Blend_t = int(__fastcall*)(void* self, void* edx, BYTE* cam, float defaultFov);
@@ -21,6 +22,7 @@ static int __fastcall hkBlend(void* self, void* edx, BYTE* cam, float def) {
     float* fov = cam ? (float*)(cam + 0x30) : nullptr;
     if (fov && cam == g_lastCam && *fov == g_scaled) *fov = g_raw;  // our write is still there: undo it
     int r = oBlend(self, edx, cam, def);
+    feel::g_set.fpCfgFov = g_cfg.fov;  // Visor 2026-11-05 (feel\firstperson.cpp: FOVFirstPerson / FOV)
     if (r && fov) {
         float* aspect = (float*)(cam + 0x2C);
         if (InterlockedExchange(&g_loggedOnce, 1) == 0)

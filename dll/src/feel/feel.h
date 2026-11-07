@@ -81,6 +81,23 @@ struct Settings {
                                    // default since 2026-11-03 (Chris: "it doesn't look right"), LP2's own grapple shot instead
     uint8_t devFire = 0;           // dev door dev.fire: 1 = fire button held (test input)
     uint32_t grappleShots = 0;     // read-only (door feel.grappleShots): shot requests GrappleShoot let through
+    // Visor 2026-11-05: first-person camera prototype (firstperson.cpp; notes\engine\camera.md "First person")
+    bool firstPerson = false;      // [Feel] FirstPerson: first-person view on foot (auto third person for rolls, grapple, VS ...)
+    int fpKey = 'B';               // [Controls] FirstPersonKey: toggles FirstPerson in gameplay (VK code, 0 = unbound)
+    float fpFov = 0.f;             // [Camera] FOVFirstPerson: vertical degrees in first person (0 = same as FOV)
+    float fpUp = 7.f;              // [Feel] FirstPersonUp: eye height above the head joint, cm
+    float fpForward = 12.f;        // [Feel] FirstPersonForward: eye ahead of the head joint (look direction), cm
+    float fpBlend = 0.25f;         // [Feel] FirstPersonBlend: seconds for the switch to / from third person
+    float fpSmooth = 0.03f;        // [Feel] FirstPersonSmooth: head-motion smoothing time constant, seconds (0 = none)
+    float fpNear = 0.f;            // [Feel] FirstPersonNear: near plane in first person, cm (0 = the game's)
+    uint8_t fpBody = 1;            // [Feel] FirstPersonBody: 1 = your body drawn solid, 0 = LP2's near-camera fade
+    uint8_t fpHideBack = 1;        // [Feel] FirstPersonHideBack: also hide your backpack (T-ENG canister) in first person
+    uint8_t fpState = 0;           // read-only (door fp.state): 0 off, 1 first person, 2 automatic third person
+    uint8_t fpPad = 0;
+    float fpCfgFov = 0.f;          // [Camera] FOV mirrored by camera.cpp (the module has no g_cfg)
+    float fpWeight = 0.f;          // read-only (door fp.weight): 0 third person .. 1 first person
+    uint32_t fpAct = 0;            // read-only (door fp.act): your character's act (mode | step << 8)
+    char fpReason[24] = {};        // read-only: why third person ("roll", "grapple", "vital suit" ...)
     // Stride2 2026-11-05 (round 7): movement host rules ([Rules], with the old [Feel] keys as fallback; feelules.h)
     bool grappleAfterFlip = true;  // [Rules] GrappleAfterFlip: grapple again during / right after LP2's flip off a pull (0, 0x29)
     bool doubleRoll = true;        // [Rules] DoubleRoll: a roll pressed in the last part of a roll rolls again right away
@@ -114,6 +131,7 @@ void ReloadCancelFrame(uint8_t* model);            // camera update, after SwapU
 bool RcGateBegin(uint8_t* unit);                   // before the brain's action step: lets it run during a reload
 void RcGateEnd(uint8_t* unit, int ret, bool swapStarted);  // after it: cancel the reload if an action started
 void RcNoteRequest(uint8_t* unit, int mode, int step);    // the brain's request helpers (0x00901C60 / 0x00901CC0)
+void FirstPersonInstall();  // firstperson.cpp (Visor 2026-11-05); per-frame part: FirstPersonBefore/After (rebuild.cpp)
 int ParseKeyName(const std::string& s, int def);  // feel.cpp: "LShift", "F1", "X", "Mouse4", "0xA0" -> VK code
 
 // ---- game addresses (LP2DX11.exe 2010-08-03, unwrapped)

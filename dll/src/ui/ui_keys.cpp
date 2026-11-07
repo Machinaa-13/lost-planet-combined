@@ -148,8 +148,8 @@ uint32_t KeyToCfg(int k) {
 }
 
 // ---------------------------------------------------------------- the actions
-enum Ours { ONone = -1, OSprint, OCrouch, OEmote, OScore, OShot, OPhoto, OOverlay, OCount };
-const int kOurDefault[OCount] = {VK_LSHIFT, 'C', VK_F1, VK_TAB, VK_F12, VK_F8, VK_F11};
+enum Ours { ONone = -1, OSprint, OCrouch, OEmote, OScore, OShot, OPhoto, OOverlay, OFirstPerson, OCount };  // OFirstPerson: Visor 2026-11-05
+const int kOurDefault[OCount] = {VK_LSHIFT, 'C', VK_F1, VK_TAB, VK_F12, VK_F8, VK_F11, 'B'};
 
 enum class RK { Header, Lp2, Ours, Reset };
 struct Row {
@@ -219,6 +219,8 @@ const Row kRows[] = {
     {RK::Lp2, 42, "VS SPECIAL MOVE 3", "", "LP2's Vital Suit special movement 3."},
     {RK::Lp2, 43, "VS SPECIAL MOVE 4", "", "LP2's Vital Suit special movement 4."},
     {RK::Header, 0, "LOST PLANET COMBINED", "", ""},
+    {RK::Ours, OFirstPerson, "FIRST PERSON", "", "Ours: first-person view on / off in gameplay (also SETTINGS > CAMERA > "
+                                                "FIRST PERSON). Visor 2026-11-05."},
     {RK::Ours, OScore, "SCOREBOARD & MAP", "", "Ours: hold for the scoreboard and map in gameplay (needs the new pause menu). "
                                               "Controller: hold BACK (CONTROLS page)."},
     {RK::Ours, OShot, "SCREENSHOT", "", "Ours: saves the game's frame to the shots folder."},
@@ -315,6 +317,7 @@ int ReadOurKey(int o) {
         case OShot: return IniInt(L"Dev", L"ShotKey", VK_F12);
         case OPhoto: return IniInt(L"Dev", L"PhotoKey", VK_F8);
         case OOverlay: return IniInt(L"Dev", L"OverlayKey", VK_F11);
+        case OFirstPerson: return feel::g_set.fpKey;  // Visor 2026-11-05
     }
     return 0;
 }
@@ -329,9 +332,10 @@ void WriteOurKey(int o, int k) {
         case OShot: sprintf_s(b, "%d", k); IniWrite(L"Dev", L"ShotKey", b); ShotSetKey(k); break;
         case OPhoto: sprintf_s(b, "%d", k); IniWrite(L"Dev", L"PhotoKey", b); PhotoSetKey(k); break;
         case OOverlay: sprintf_s(b, "%d", k); IniWrite(L"Dev", L"OverlayKey", b); OverlaySetKey(k); break;
+        case OFirstPerson: feel::g_set.fpKey = k; IniWrite(L"Controls", L"FirstPersonKey", IniName(k, false).c_str()); break;  // Visor 2026-11-05
     }
     Log("keys: %s = %s (LPC.ini)", o == OSprint ? "SprintKey" : o == OCrouch ? "CrouchKey" : o == OEmote ? "EmoteWheelKey"
-        : o == OScore ? "ScoreboardKey" : o == OShot ? "ShotKey" : o == OPhoto ? "PhotoKey" : "OverlayKey", KeyDisplayName(k).c_str());
+        : o == OScore ? "ScoreboardKey" : o == OShot ? "ShotKey" : o == OPhoto ? "PhotoKey" : o == OFirstPerson ? "FirstPersonKey" : "OverlayKey", KeyDisplayName(k).c_str());
 }
 bool OurCanTake(int o, int k) {
     if (k == 0) return true;

@@ -130,6 +130,18 @@ const PRow kCamera[] = {
     {"AUTO-CENTER", "LP2's dash swings the camera behind you. Off = only you turn the camera.", 0,
      V { OnOff(o, n, !feel::g_set.cameraFree); },
      S { (void)d; auto& s = feel::g_set; s.cameraFree = !s.cameraFree; IniWrite(L"Feel", L"CameraFree", s.cameraFree ? "1" : "0"); }, nullptr},
+    // Visor 2026-11-05: first-person camera prototype (feel\firstperson.cpp)
+    {"FIRST PERSON", "View from your character's eyes on foot. Rolls, grapple, Vital Suits, knockdowns and cutscenes switch "
+                     "to third person by themselves. Toggle in game: KEYBINDS > FIRST PERSON (B).", 0,
+     V { OnOff(o, n, feel::g_set.firstPerson); },
+     S { (void)d; auto& s = feel::g_set; s.firstPerson = !s.firstPerson; IniWrite(L"Feel", L"FirstPerson", s.firstPerson ? "1" : "0"); }, nullptr},
+    {"FIRST-PERSON FIELD OF VIEW", "Field of view in first person, in degrees (vertical, like FIELD OF VIEW). "
+                                   "Aiming still zooms from it.", 0,
+     V { if (feel::g_set.fpFov <= 0.f) Put(o, n, "Same as on foot"); else sprintf_s(o, n, "%.0f", feel::g_set.fpFov); },
+     S { auto& s = feel::g_set; float f = s.fpFov;
+         if (f <= 0.f) f = d > 0 ? (g_cfg.fov > 0.f ? g_cfg.fov : 45.f) + 1.f : 0.f;
+         else { f += d; if (f < 30.f) f = 0.f; if (f > 110.f) f = 110.f; }
+         s.fpFov = f; WriteF(L"Camera", L"FOVFirstPerson", f); }, nullptr},
 };
 
 // ---------------------------------------------------------------- GAMEPLAY (personal feel; host rules are MODIFIERS)

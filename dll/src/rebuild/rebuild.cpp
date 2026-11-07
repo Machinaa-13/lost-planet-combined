@@ -9,6 +9,10 @@
 #include <map>
 #include <string>
 
+void FirstPersonBefore(void* ctrlCamera);  // Visor 2026-11-05: feel\firstperson.cpp (first-person camera)
+void FirstPersonAfter(void* ctrlCamera);   // Visor 2026-11-05
+bool FirstPersonNeedsCameraHook();         // Visor 2026-11-05: [Feel] FirstPerson on or its key bound
+
 namespace rb {
 
 static std::vector<Info*>& Registry() {
@@ -74,8 +78,10 @@ static void __fastcall hkUpdate(void* self, void* edx, void* arg) {
     SprintFrame(self);    // Stride 2026-11-02: sprint (feel\sprint.cpp)
     CheatsFrame(self);
     FreeCamBefore(self);  // Lens 2026-11-02: puts the game's FOV back before its code reads it
+    FirstPersonBefore(self);  // Visor 2026-11-05: the game's own camera back before its code runs
     oUpdate(self, edx, arg);
     GrappleCameraFrame(self);  // Stride2 2026-11-03: the game's own aim direction, before the free camera (feel\grapple.cpp)
+    FirstPersonAfter(self);  // Visor 2026-11-05: first-person pose over the game's result (the free camera still wins)
     FreeCamAfter(self);   // Lens 2026-11-02: free camera pose written over the game's result
     ShotCamFrame(self);   // Lens 2026-11-02: door shot.hideParty
 }
@@ -209,7 +215,7 @@ void InstallAll() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     bool verify = GetPrivateProfileIntW(L"Rebuild", L"Verify", 0, ini.c_str()) != 0;
     g_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (verify || DevEnabled() || DoorEnabled())  // the dev door reads the camera / player through it
+    if (verify || DevEnabled() || DoorEnabled() || FirstPersonNeedsCameraHook())  // the dev door reads the camera / player through it; Visor 2026-11-05: first person
         HookCode((void*)0x008EA630, (void*)hkUpdate, (void**)&oUpdate, "camera update 0x008EA630 (situations, dev tools)");
     int used = 0;
     for (Info* i : Registry()) {

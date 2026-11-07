@@ -82,6 +82,20 @@ void LoadSettings() {
         s.grappleShoot = Flag(L"Feel", L"GrappleShoot", s.grappleShoot);
         ReadMovementRules(s, IniPath().c_str());  // Stride2 2026-11-05: [Rules] movement rules win (feelules.h)
     }
+    {  // Visor 2026-11-05: first-person camera (firstperson.cpp)
+        s.firstPerson = Flag(L"Feel", L"FirstPerson", s.firstPerson);
+        s.fpKey = ParseKeyName(Str(L"Controls", L"FirstPersonKey", L"B"), 'B');
+        s.fpFov = Num(L"Camera", L"FOVFirstPerson", s.fpFov);
+        if (!(s.fpFov >= 0.f && s.fpFov <= 150.f)) s.fpFov = 0.f;
+        s.fpCfgFov = Num(L"Camera", L"FOV", 0.f);
+        s.fpUp = Num(L"Feel", L"FirstPersonUp", s.fpUp);
+        s.fpForward = Num(L"Feel", L"FirstPersonForward", s.fpForward);
+        s.fpBlend = Num(L"Feel", L"FirstPersonBlend", s.fpBlend);
+        s.fpSmooth = Num(L"Feel", L"FirstPersonSmooth", s.fpSmooth);
+        s.fpNear = Num(L"Feel", L"FirstPersonNear", s.fpNear);
+        s.fpBody = Flag(L"Feel", L"FirstPersonBody", s.fpBody != 0) ? 1 : 0;
+        s.fpHideBack = Flag(L"Feel", L"FirstPersonHideBack", s.fpHideBack != 0) ? 1 : 0;
+    }
     if (s.sensFoot <= 0.f) s.sensFoot = 0.05f;
     if (s.sensAim <= 0.f) s.sensAim = s.sensFoot;
     if (s.sensVS <= 0.f) s.sensVS = s.sensFoot;
@@ -142,4 +156,5 @@ void FeelInstall() {
     feel::BlurInstall();
     feel::SwapMoveInstall();
     feel::SprintInstall();  // Stride 2026-11-02
+    feel::FirstPersonInstall();  // Visor 2026-11-05
 }
