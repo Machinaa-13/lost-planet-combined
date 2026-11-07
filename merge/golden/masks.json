@@ -1,0 +1,4 @@
+{
+ "_doc": "rectangles left out of the --hud compare, per stop (or * for all): [x0, y0, x1, y1] as fractions of width / height",
+ "*": []
+}

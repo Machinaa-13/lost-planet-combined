@@ -59,6 +59,7 @@ static std::wstring g_lastName;  // file name of the last capture (dev door "sho
 static std::wstring g_burstTag;  // Flake 2026-11-04: dev door "shot burst N": consecutive Presents -> <tag>_NN.png
 static volatile LONG g_burstLeft;
 static int g_burstIdx;
+static bool g_beep;  // Merge 2026-11-06: door / LPC.shotui shots (agents, smoke tests) are silent
 static void Capture(IDXGISwapChain* sc) {
     g_lastName.clear();
     ID3D11Device* dev = nullptr;
@@ -146,7 +147,7 @@ static void Capture(IDXGISwapChain* sc) {
                         Log("shot: shots\\%ls | stage %s | scene %s | position (not in gameplay)", name, stage.c_str(),
                             scene ? scene : "?");
                     std::thread(Encode, job).detach();
-                    if (g_burstTag.empty()) MessageBeep(MB_OK);  // Flake 2026-11-04: no beep per burst frame
+                    if (g_burstTag.empty() && g_beep) MessageBeep(MB_OK);  // Flake 2026-11-04: no beep per burst frame; Merge 2026-11-06: only the screenshot key beeps
                 }
             }
             staging->Release();
@@ -231,7 +232,9 @@ void ShotPresent(IDXGISwapChain* sc) {  // overlay.cpp's Present hook, before th
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);
     bool down = pid == GetCurrentProcessId() && (GetAsyncKeyState(g_key) & 0x8000);
     if (down && !g_keyWas) {
+        g_beep = true;  // Merge 2026-11-06
         __try { Capture(sc); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("shot: capture failed (exception)"); }
+        g_beep = false;  // Merge 2026-11-06
     }
     g_keyWas = down;
 }
