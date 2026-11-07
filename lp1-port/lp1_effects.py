@@ -220,6 +220,14 @@ class Templates:
 # ------------------------------------------------------------------ element conversion
 SOFT_PARTICLES = os.environ.get("LP1FX_SOFT", "1") != "0"   # test switch: LP1FX_SOFT=0 turns LP2's soft particles off
 TYPE9_SCALE = 2.0
+# Near fade on every converted sprite, not only where LP1 set renderFlags 0x10. Survey of s104 (2026-11-05, 168 points
+# on the walkable route, game camera turning 360 degrees at each): the flashes while turning were snowflakes within a
+# metre or two of the third-person camera, which orbits the player. Each was a big soft blob, drawn for one frame at
+# a spot far from where it was the frame before and after. With the near fade (alpha 0 inside 2.56 m, full from
+# 5.12 m) those blobs are gone: whole-frame flashes 1-5 -> 0 per 330 turning frames. The remaining region changes
+# follow the camera's uneven per-frame steps. Not for the unit sets (foot snow at the player's feet, 3-4 m from the
+# camera, would fade).
+NEAR_FADE_ALL = True
 TYPE9_ALPHA = 1.0
 SHAPE_MAP = {0: 1, 5: 2, 6: 3, 1: 5, 3: 4, 4: 6, 2: 7, 7: 7}     # LP1 shape -> LP2 shapeKind
 
@@ -392,7 +400,7 @@ class Converter:
         # LP2's sPrimitive defaults are the same 256 / 512); 0x2000 = skip LP2's tone map (the template's haze has
         # it; LP1 sprites go through LP1's tone map like everything else, so it is cleared)
         f04 = struct.unpack_from("<I", d, 0x04)[0] & ~0x2004
-        if el.f(0x78, "I") & 0x10:
+        if (NEAR_FADE_ALL and not getattr(self, "unit_sets", False)) or el.f(0x78, "I") & 0x10:
             f04 |= 0x4
         L.setf(d, 0x004, "I", f04)
         L.setf(d, 0x00C, "i", el.f(0x74, "h"))
@@ -607,15 +615,15 @@ SCENERY_BIG = 20000.0
 # the biggest sprites first, then LP1's order.
 SCENERY_KEY_BASE = 100
 SCENERY_KEY_SLOT = 48
-# Sets of giant sprites (size >= BACKDROP_SIZE: s10410's sky-high cloud sheets, size 234, 400+ m away) are backdrops:
+# Sets of only giant sprites (size >= BACKDROP_SIZE: s10410's sky-high cloud sheets, size 234, 400+ m away) are backdrops:
 # their band goes above everything (like LP2's own backdrop effects at 32761-32766), so they never cover nearer sprites.
 BACKDROP_KEY_BASE = 32000 - 48 * 12
 BACKDROP_SIZE = 50.0
 
 
 def backdrop(els):
-    return any(el.blocks[1] and len(el.blocks[1]) >= 0x24 and struct.unpack_from("<f", el.blocks[1], 0x20)[0] >= BACKDROP_SIZE
-               for el in els)
+    return bool(els) and all(el.blocks[1] and len(el.blocks[1]) >= 0x24 and struct.unpack_from("<f", el.blocks[1], 0x20)[0] >= BACKDROP_SIZE
+                             for el in els)   # every sprite giant (s10408 has one 54-size glow among smoke: not a backdrop)
 
 
 def draw_order(els, core=False, key_base=None):
@@ -872,6 +880,7 @@ def convert_unit_sets(out, log=print):
     lp1_fx.cpp spawns them per footstep. Also writes lpc/fx/unit/fx.txt (res lines)."""
     cv = Converter("s104", out, log)
     cv.arcs = [mtlib.Arc(os.path.join(SRC1, "core.arc"))]
+    cv.unit_sets = True   # no blanket near fade (NEAR_FADE_ALL) for puffs at the player's feet
     for arc, esl, name, mat, grp in UNIT_SETS:
         d = cv.find(T_ESL, esl)
         s = Lp1Set(esl, d)
