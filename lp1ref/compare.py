@@ -1,0 +1,495 @@
+#!/usr/bin/env python3
+r"""LP1 vs our build, side by side (Mirror 2026-11-06).
+
+    python work\lp1ref\compare.py <stage> [views file] [--side both|lp1|ours|report] [--copy LP2z] [--settle 4]
+                                  [--tour zones|none] [--keep-lp1]
+
+For one stage it drives real LP1 (lp1door: \\.\pipe\lp1-door, started safely through lp1safe.exe) and a game copy of
+our build (its door) through the same plan, then writes work\scratch\compare\<stage>\:
+  lp1.json / ours.json     every snapshot (units: class, kind, group, position, yaw, life, state), the views' PNGs,
+                           the events ring since the start
+  <view>_lp1.png / _ours.png
+  index.html, summary.md   side-by-side views, units diff per group (count, classes, position deltas, life),
+                           events diff (flags, groups woken, zones fired, units killed / spawned: LP1 vs ours)
+
+Plan (same for both sides): load the stage (LP1: newgame/warp; ours: door warp lp1 <code>), god + notarget on, snap
+"start", then the views file's steps, else a tour of the stage's AreaSet spawn zones (ctrl 0, in index order): teleport
+to the zone's stand point, wait --settle s, snap "s<i>", shoot view "s<i>" (from 12 m out / 6 m up, looking at the
+zone centre). Views file lines:
+    goto x y z [yaw]                       teleport (both), then wait --settle
+    wait <seconds>
+    view <name> px py pz tx ty tz [fov]    free camera pose (FOV 50 = LP1's gameplay FOV) -> PNG pair
+    snap <name> [near_m]                   units snapshot (all of the stage, or near_m around you)
+    zones                                  the default zone tour at this point
+    kill group <n> | kill <class pattern>  (both)
+--side lp1 / ours runs one side only (LP1 can only run while Chris's game\LP2 is NOT running); --side report
+rebuilds the report from the two JSONs.
+"""
+import argparse
+import html
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "work", "door"))
+import lp1door as L  # noqa: E402
+import door as D     # noqa: E402
+
+AGENT = "mirror"
+KINDS = "HVAOW"
+# classes our build draws / spawns under another name (lp1_osf.py: uWp05 -> uWp31)
+# (lp1_osf.py REMAP / PICKUP_REMAP); a pair that still differs in class is reported as "class differs"
+CLASS_MAP = {"uWp05": "uWp31", "uWp01": "uWp30", "uWp02": "uWp32", "uWp03": "uWp34", "uWp04": "uWp33", "uWp06": "uWp34"}
+
+
+def mission_json(stage):
+    return json.load(open(os.path.join(L.LPC, stage, "mission.json")))
+
+
+def default_tour(stage):
+    mj = mission_json(stage)
+    steps = []
+    for z in mj.get("set", []):
+        os_ = z.get("objset") or {}
+        if not os_ or os_.get("ctrl", 0) != 0:
+            continue
+        st, c = z.get("stand") or z["centre"], z["centre"]
+        # camera 12 m out from the centre toward the stage start, 6 m up
+        sx, sz = mj["start"][0], mj["start"][2]
+        dx, dz = sx - c[0], sz - c[2]
+        n = math.hypot(dx, dz) or 1.0
+        eye = [c[0] + dx / n * 1200, c[1] + 600, c[2] + dz / n * 1200]
+        steps.append(("goto", st))
+        steps.append(("snap", "s%d" % z["index"], 0))
+        steps.append(("view", "s%d" % z["index"], eye + list(c), 50))
+    return steps
+
+
+def parse_views(path, stage):
+    steps = []
+    for l in open(path):
+        p = l.split("#")[0].split()
+        if not p:
+            continue
+        c = p[0]
+        if c == "goto":
+            steps.append(("goto", [float(v) for v in p[1:4]] + ([float(p[4])] if len(p) > 4 else [])))
+        elif c == "wait":
+            steps.append(("wait", float(p[1])))
+        elif c == "view":
+            steps.append(("view", p[1], [float(v) for v in p[2:8]], float(p[8]) if len(p) > 8 else 50))
+        elif c == "snap":
+            steps.append(("snap", p[1], float(p[2]) if len(p) > 2 else 0))
+        elif c == "zones":
+            steps += default_tour(stage)
+        elif c == "kill":
+            steps.append(("kill", p[1:]))
+        else:
+            raise ValueError("views file: unknown step " + l)
+    return steps
+
+
+# ---------------------------------------------------------------- the two sides
+class Ours:
+    name = "ours"
+
+    def __init__(self, copy):
+        self.copy = copy
+
+    def c(self, *a, **k):
+        return D.call(*[str(x) for x in a], instance=self.copy, agent=AGENT, **k)
+
+    def reads(self, paths):
+        """many door reads over one pipe connection (the door answers one JSON line per request line)"""
+        out = []
+        with open(D.PIPE_DIR + "lpc-door-" + self.copy, "r+b", buffering=0) as f:
+            for i in range(0, len(paths), 50):
+                chunk = paths[i:i + 50]
+                f.write("".join(json.dumps({"cmd": "read", "args": [p], "agent": AGENT}) + chr(10) for p in chunk).encode())
+                buf = b""
+                while buf.count(b"\n") < len(chunk):
+                    buf += f.read(65536)
+                out += [json.loads(l).get("value") for l in buf.decode().splitlines() if l.strip()]
+        return out
+
+    def load(self, stage):
+        seq = self.c("events", "seq")["next"]
+        a = self.c("warp", "lp1", stage[1:])
+        if not a.get("ok"):
+            raise RuntimeError("ours: warp: %s" % a)
+        t0 = time.time()
+        while time.time() - t0 < 60:
+            ev = self.c("events", "since", seq, "--kind", "lp1_stage_loaded").get("events", [])
+            if any(e.get("stage") == stage for e in ev):
+                break
+            time.sleep(0.5)
+        time.sleep(4.0)   # the mission runtime moves you to the checkpoint and checks again ~1.5 s later
+        self.c("cheat", "god", "on")
+        self.c("cheat", "notarget", "on")
+        self.c("write", "shot.hideParty", "1")
+        self.seq = self.c("events", "seq")["next"]
+
+    def goto(self, p):
+        self.c("teleport", *p[:3])
+
+    def units(self, near=0):
+        a = ["units", "--kind", KINDS, "--limit", "0", "--raw"]
+        if near:
+            a += ["--near", near]
+        r = self.c(*a)
+        us = [u for u in r.get("units", []) if not u.get("you")]
+        # ObjSet group = unit +0xCD1 (byte; createFromRecord, mission.cpp UnitGroup) for every kind; +0xD80 bit 21 =
+        # dormant (spawned by our runtime ahead of its zone, asleep until woken)
+        vals = self.reads(["@%s+0xCD1:u8" % u["addr"] for u in us] + ["@%s+0xD80:u32" % u["addr"] for u in us])
+        out = []
+        for u, g, d in zip(us, vals[:len(us)], vals[len(us):]):
+            out.append({"ref": u["ref"], "class": u["class"], "k": u["k"], "pos": u.get("pos"), "life": u.get("life"),
+                        "lifeMax": u.get("lifeMax"), "group": -1 if g in (None, 255) else g,
+                        "dormant": bool(d is not None and (d >> 21) & 1) if u["k"] in "HVA" else False})
+        party = [p for p in self.c("read", "party").get("party", []) if not p.get("you")]
+        # our AI partners (LP2 bots) are not in LP1: drop the units standing on them
+        for p in party:
+            best = min((u for u in out if u["class"] == p["class"]), default=None,
+                       key=lambda u: sum((a - b) ** 2 for a, b in zip(u["pos"], p["pos"])))
+            if best and sum((a - b) ** 2 for a, b in zip(best["pos"], p["pos"])) < 200 ** 2:
+                out.remove(best)
+        return out
+
+    def view(self, name, pose, fov, outdir):
+        self.c("freecam", "on")
+        self.c("freecam", "pose", *pose, fov)
+        time.sleep(1.2)
+        a = self.c("shot")
+        time.sleep(1.0)
+        self.c("freecam", "off")
+        dst = os.path.join(outdir, "%s_ours.png" % name)
+        if a.get("ok"):
+            shutil.copy2(a["file"], dst)
+            return dst
+        return None
+
+    def kill(self, args):
+        if args[0] == "group":
+            return self.c("mission", "kill", args[1])
+        return {"ok": False, "error": "ours: kill <class> not supported (mission kill <group|boss>)"}
+
+    def events(self):
+        out, seq = [], self.seq
+        while True:
+            r = self.c("events", "since", seq, "--limit", 2000)
+            ev = r.get("events", [])
+            out += ev
+            if not ev or not r.get("more"):
+                break
+            seq = ev[-1]["seq"] + 1
+        return out
+
+    def status(self):
+        return self.c("status")
+
+
+class Lp1:
+    name = "lp1"
+
+    def load(self, stage):
+        L.guard()
+        if not L.door_open():
+            L.start(1500)
+            L.newgame(stage=stage)
+        else:
+            st = L.status()
+            if not L.in_gameplay(st):
+                raise RuntimeError("LP1 runs but is not in gameplay; stop it (lp1door.py stop) and rerun")
+            L.warp(stage)
+        time.sleep(2)
+        L.call("god", "on")
+        L.call("notarget", "on")
+        self.seq = L.call("events", "seq")["seq"]
+
+    def goto(self, p):
+        L.guard()
+        L.call("teleport", *p[:3], *(p[3:4]))
+
+    def units(self, near=0):
+        a = ["units", "--kind", KINDS, "--limit", "0"]
+        if near:
+            a += ["--near", near]
+        r = L.call(*a)
+        return [{"ref": u["ref"], "class": CLASS_MAP.get(u["class"], u["class"]), "lp1_class": u["class"], "k": u["k"],
+                 "pos": u.get("pos"), "life": u.get("life"), "lifeMax": u.get("lifeMax"),
+                 "group": -1 if u.get("group", -1) in (255, None) else u["group"],
+                 "act": u.get("act"), "rno": u.get("rno")}
+                for u in r.get("units", []) if not u.get("you")]
+
+    def view(self, name, pose, fov, outdir):
+        L.call("freecam", "pose", *pose, fov)
+        time.sleep(1.2)
+        a = L.shot("%s_lp1" % name)
+        L.call("freecam", "off")
+        dst = os.path.join(outdir, "%s_lp1.png" % name)
+        if a.get("ok"):
+            shutil.copy2(a["png"], dst)
+            return dst
+        return None
+
+    def kill(self, args):
+        return L.call("kill", *args)
+
+    def events(self):
+        out, seq = [], self.seq
+        while True:
+            r = L.call("events", "since", seq, "--limit", 2000)
+            ev = r.get("events", [])
+            out += ev
+            if not ev or not r.get("more"):
+                break
+            seq = ev[-1]["seq"] + 1
+        return out
+
+    def status(self):
+        return L.call("status")
+
+
+def run_side(side, stage, steps, outdir, settle):
+    t0 = time.time()
+    side.load(stage)
+    res = {"side": side.name, "stage": stage, "started": time.strftime("%Y-%m-%d %H:%M:%S"), "snaps": {}, "views": {},
+           "steps": []}
+    res["snaps"]["start"] = side.units()
+    for st in steps:
+        k = st[0]
+        if os.path.exists(os.path.join(ROOT, "work", "STOP")):
+            raise RuntimeError("work\\STOP")
+        if k == "goto":
+            side.goto(st[1])
+            time.sleep(settle)
+        elif k == "wait":
+            time.sleep(st[1])
+        elif k == "snap":
+            res["snaps"][st[1]] = side.units(st[2])
+        elif k == "view":
+            res["views"][st[1]] = {"pose": st[2], "fov": st[3], "png": side.view(st[1], st[2], st[3], outdir)}
+        elif k == "kill":
+            side.kill(st[1])
+            time.sleep(settle)
+        res["steps"].append(list(st[:2]) if k != "goto" else ["goto", st[1]])
+    res["status"] = side.status()
+    res["events"] = side.events()
+    res["seconds"] = round(time.time() - t0, 1)
+    with open(os.path.join(outdir, "%s.json" % side.name), "w") as f:
+        json.dump(res, f, indent=1)
+    print("%s: %d snaps, %d views, %d events in %.0f s" % (side.name, len(res["snaps"]), len(res["views"]),
+                                                           len(res["events"]), res["seconds"]))
+    return res
+
+
+# ---------------------------------------------------------------- diff
+def dist(a, b):
+    return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b))) if a and b else float("inf")
+
+
+def match_units(a, b, tol=300.0):
+    """greedy nearest pairs of the same class; returns pairs, only_a, only_b"""
+    pairs, ua, ub = [], list(a), list(b)
+    cand = sorted(((dist(x["pos"], y["pos"]), i, j) for i, x in enumerate(ua) for j, y in enumerate(ub)
+                   if x["class"] == y["class"]), key=lambda t: t[0])
+    used_a, used_b = set(), set()
+    for d, i, j in cand:
+        if i in used_a or j in used_b:
+            continue
+        used_a.add(i)
+        used_b.add(j)
+        pairs.append((ua[i], ub[j], d))
+    # second pass: same kind at the same place (< 1 m) but another class (a converter stand-in / remap)
+    cand = sorted(((dist(x["pos"], y["pos"]), i, j) for i, x in enumerate(ua) for j, y in enumerate(ub)
+                   if i not in used_a and j not in used_b and x["k"] == y["k"]), key=lambda t: t[0])
+    for d, i, j in cand:
+        if d > 100 or i in used_a or j in used_b:
+            continue
+        used_a.add(i)
+        used_b.add(j)
+        pairs.append((ua[i], ub[j], d))
+    return pairs, [x for i, x in enumerate(ua) if i not in used_a], [y for j, y in enumerate(ub) if j not in used_b]
+
+
+def by_group(units):
+    g = {}
+    for u in units:
+        g.setdefault(u.get("group", -1), []).append(u)
+    return g
+
+
+def diff_snap(l1, ours, tol=300.0):
+    out = []
+    # group -1 (LP1 255) = units nobody placed: carried weapons / gear (at 0,0,0 or on a character): left out
+    gl = {g: v for g, v in by_group(l1).items() if g != -1}
+    go = {g: v for g, v in by_group(ours).items() if g != -1}
+    for g in sorted(set(gl) | set(go), key=lambda x: (x is None, x)):
+        a, b0 = gl.get(g, []), go.get(g, [])
+        b = [u for u in b0 if not u.get("dormant")]     # ours: spawned ahead of the zone, asleep = not there yet in LP1
+        dormant = len(b0) - len(b)
+        pairs, oa, ob = match_units(a, b)
+        # characters walk: 15 m for H / V / A (their AI moves them), 3 m for placed objects and pickups
+        moved = [(x, y, d) for x, y, d in pairs if d > (1500.0 if x["k"] in "HVA" else tol)]
+        swapped = [(x, y) for x, y, d in pairs if x["class"] != y["class"]]
+        cls = lambda us: dict(sorted(((c, sum(1 for u in us if u["class"] == c)) for c in {u["class"] for u in us})))
+        out.append({"group": g, "lp1": len(a), "ours": len(b), "lp1_classes": cls(a), "ours_classes": cls(b),
+                    "matched": len(pairs), "max_delta_cm": round(max((d for _, _, d in pairs), default=0), 1),
+                    "moved": [{"class": x["class"], "lp1": x["pos"], "ours": y["pos"], "delta_cm": round(d, 1)} for x, y, d in moved],
+                    "only_lp1": [{"class": x["class"], "pos": x["pos"], "life": x.get("life")} for x in oa],
+                    "only_ours": [{"class": y["class"], "pos": y["pos"], "life": y.get("life")} for y in ob],
+                    "class_differs": [{"lp1": x.get("lp1_class", x["class"]), "ours": y["class"], "pos": y["pos"]} for x, y in swapped],
+                    "ours_dormant": dormant, "ok": not oa and not ob and not moved and not swapped})
+    return out
+
+
+def event_sets(ev, side):
+    s = {"flags_set": set(), "groups_woken": set(), "zones_fired": set(), "killed": {}, "spawned": {}, "radio": set()}
+    for e in ev:
+        k = e.get("kind")
+        if k == "lp1_flag" and e.get("value") == 1:
+            s["flags_set"].add((e["fkind"], e["no"]))
+        elif k == "lp1_group_woken":
+            s["groups_woken"].add(e["group"])
+        elif k == "lp1_zone_fired":
+            s["zones_fired"].add("h%d" % e["zone"])
+        elif k == "lp1_log":
+            t = e.get("text", "")
+            if " group " in t and "woken" in t:
+                try:
+                    s["groups_woken"].add(int(t.split(" group ")[1].split()[0]))
+                except ValueError:
+                    pass
+            if t.startswith("zone h") and " fired" in t:
+                s["zones_fired"].add(t.split()[1])
+        elif k == "unit_killed":
+            c = CLASS_MAP.get(e.get("class"), e.get("class"))
+            s["killed"][c] = s["killed"].get(c, 0) + 1
+        elif k == "unit_spawned":
+            c = CLASS_MAP.get(e.get("class"), e.get("class"))
+            s["spawned"][c] = s["spawned"].get(c, 0) + 1
+        elif k == "lp1_radio":
+            s["radio"].add(e.get("no", e.get("text")))
+    if side == "ours":   # our radio events carry text; the flag word [8] (kind 16) has the numbers
+        s["radio"] = {no for (k, no) in s["flags_set"] if k == 16}
+    return s
+
+
+def report(stage, outdir):
+    l1 = json.load(open(os.path.join(outdir, "lp1.json"))) if os.path.exists(os.path.join(outdir, "lp1.json")) else None
+    ou = json.load(open(os.path.join(outdir, "ours.json"))) if os.path.exists(os.path.join(outdir, "ours.json")) else None
+    md = ["# %s: LP1 vs our build (compare.py, %s)" % (stage, time.strftime("%Y-%m-%d %H:%M")), ""]
+    md.append("LP1 run: %s; ours: %s (copy). Units: kinds %s, without you and our AI partners. Position tolerance 3 m (objects, pickups) / 15 m (characters: their AI moves them)."
+              % (l1 and l1["started"] or "missing", ou and ou["started"] or "missing", KINDS))
+    h = ["<!doctype html><meta charset=utf-8><title>%s LP1 vs ours</title><style>body{font:14px system-ui;background:#111;color:#ddd;margin:16px}"
+         "img{width:49%%;margin:2px 0}table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #444;padding:3px 6px;font-size:12px;vertical-align:top}"
+         ".bad{color:#f88}.ok{color:#8f8}h2{border-top:1px solid #444;padding-top:8px}</style><h1>%s: LP1 (left) vs ours (right)</h1>" % (stage, stage)]
+    diffs = {}
+    if l1:   # remap with the current table (older JSONs kept the LP1 class)
+        for snap in l1["snaps"].values():
+            for u in snap:
+                u.setdefault("lp1_class", u["class"])
+                u["class"] = CLASS_MAP.get(u["lp1_class"], u["lp1_class"])
+    if l1 and ou:
+        for name in [n for n in l1["snaps"] if n in ou["snaps"]]:
+            diffs[name] = diff_snap(l1["snaps"][name], ou["snaps"][name])
+    views = list((l1 or ou or {"views": {}})["views"].keys())
+    for v in views:
+        h.append("<h2>view %s</h2>" % html.escape(v))
+        for side in (l1, ou):
+            png = side and side["views"].get(v, {}).get("png")
+            h.append('<img src="%s">' % (os.path.basename(png) if png else ""))
+        if v in diffs:
+            h.append(snap_html(diffs[v]))
+    md += ["", "## Units per snapshot and group", ""]
+    for name, d in diffs.items():
+        bad = [g for g in d if not g["ok"]]
+        md.append("### %s: %d groups, %d differ" % (name, len(d), len(bad)))
+        for g in d:
+            if g["ok"]:
+                continue
+            md.append("- group %s: LP1 %d %s / ours %d %s%s; matched %d (max delta %.0f cm)" % (
+                g["group"], g["lp1"], g["lp1_classes"], g["ours"], g["ours_classes"],
+                " (+%d dormant)" % g["ours_dormant"] if g["ours_dormant"] else "", g["matched"], g["max_delta_cm"]))
+            for x in g["only_lp1"][:12]:
+                md.append("  - only in LP1: %s at %s" % (x["class"], fmt(x["pos"])))
+            for x in g["only_ours"][:12]:
+                md.append("  - only in ours: %s at %s" % (x["class"], fmt(x["pos"])))
+            for x in g["class_differs"][:12]:
+                md.append("  - class differs at %s: LP1 %s, ours %s" % (fmt(x["pos"]), x["lp1"], x["ours"]))
+            for x in g["moved"][:12]:
+                md.append("  - moved %s: LP1 %s, ours %s (%.0f cm)" % (x["class"], fmt(x["lp1"]), fmt(x["ours"]), x["delta_cm"]))
+        if name not in views:
+            h.append("<h2>snapshot %s</h2>%s" % (html.escape(name), snap_html(d)))
+    if l1 and ou:
+        a, b = event_sets(l1["events"], "lp1"), event_sets(ou["events"], "ours")
+        md += ["", "## Events (whole run)", ""]
+        h.append("<h2>events</h2><table><tr><th>what</th><th>LP1 only</th><th>ours only</th><th>both</th></tr>")
+        for key in ("flags_set", "groups_woken", "zones_fired", "radio"):
+            only_a, only_b, both = sorted(a[key] - b[key], key=str), sorted(b[key] - a[key], key=str), sorted(a[key] & b[key], key=str)
+            md.append("- %s: LP1 only %s; ours only %s; both %d" % (key, only_a or "-", only_b or "-", len(both)))
+            h.append("<tr><td>%s</td><td class=bad>%s</td><td class=bad>%s</td><td>%s</td></tr>" % (key, only_a or "", only_b or "", both))
+        for key in ("killed", "spawned"):
+            cls = sorted(set(a[key]) | set(b[key]))
+            row = ", ".join("%s %d/%d" % (c, a[key].get(c, 0), b[key].get(c, 0)) for c in cls if a[key].get(c, 0) != b[key].get(c, 0))
+            md.append("- units %s (LP1/ours, differing only): %s" % (key, row or "same"))
+            h.append("<tr><td>units %s</td><td colspan=3>%s</td></tr>" % (key, html.escape(row or "same")))
+        h.append("</table>")
+    open(os.path.join(outdir, "summary.md"), "w").write("\n".join(md) + "\n")
+    open(os.path.join(outdir, "index.html"), "w").write("\n".join(h))
+    print("report:", os.path.join(outdir, "index.html"))
+    return diffs
+
+
+def fmt(p):
+    return "(%s)" % ", ".join("%.0f" % v for v in p) if p else "?"
+
+
+def snap_html(d):
+    r = ["<table><tr><th>group</th><th>LP1</th><th>ours</th><th>max delta</th><th>only LP1</th><th>only ours</th><th>moved &gt; 3 m</th></tr>"]
+    for g in d:
+        r.append("<tr class=%s><td>%s</td><td>%d %s</td><td>%d %s</td><td>%.0f cm</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+            "ok" if g["ok"] else "bad", g["group"], g["lp1"], html.escape(str(g["lp1_classes"])), g["ours"],
+            html.escape(str(g["ours_classes"])), g["max_delta_cm"],
+            "<br>".join("%s %s" % (x["class"], fmt(x["pos"])) for x in g["only_lp1"][:10]),
+            "<br>".join("%s %s" % (x["class"], fmt(x["pos"])) for x in g["only_ours"][:10]),
+            "<br>".join("%s %.0f cm" % (x["class"], x["delta_cm"]) for x in g["moved"][:10])))
+    return "\n".join(r) + "</table>"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("stage")
+    ap.add_argument("views", nargs="?")
+    ap.add_argument("--side", default="both", choices=["both", "lp1", "ours", "report"])
+    ap.add_argument("--copy", default="LP2z")
+    ap.add_argument("--settle", type=float, default=4.0)
+    ap.add_argument("--keep-lp1", action="store_true", help="leave LP1 running afterwards (else stop + save restore)")
+    a = ap.parse_args()
+    stage = L.norm_stage(a.stage)
+    outdir = os.path.join(ROOT, "work", "scratch", "compare", stage)
+    os.makedirs(outdir, exist_ok=True)
+    steps = parse_views(a.views, stage) if a.views else default_tour(stage)
+    if a.side in ("both", "ours"):
+        run_side(Ours(a.copy), stage, steps, outdir, a.settle)
+    if a.side in ("both", "lp1"):
+        try:
+            run_side(Lp1(), stage, steps, outdir, a.settle)
+        finally:
+            if not a.keep_lp1:
+                if L.door_open():
+                    L.stop()
+                else:
+                    print("save restored from:", L.restore_save())
+    report(stage, outdir)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,12 @@
+# s104 (Mission 1 part 1): Chris 2026-11-06 found the parking-lot mound Akrid (-6379,-17952,2148), the warehouse roof
+# Akrid (-14093,-17170,-10440) and a warehouse door (-13950,-17170,-13294). Before and after the zone tour.
+view a_mound -5300 -17250 3300 -6379 -17952 2148 50
+view a_roof -12600 -16200 -9200 -14093 -17170 -10440 50
+view a_roof_in -12900 -16700 -12100 -14093 -16000 -10440 50
+view a_door -12900 -16700 -12100 -13950 -17170 -13294 50
+zones
+view z_mound -5300 -17250 3300 -6379 -17952 2148 50
+view z_roof -12600 -16200 -9200 -14093 -17170 -10440 50
+view z_roof_in -12900 -16700 -12100 -14093 -16000 -10440 50
+view z_door -12900 -16700 -12100 -13950 -17170 -13294 50
+snap end

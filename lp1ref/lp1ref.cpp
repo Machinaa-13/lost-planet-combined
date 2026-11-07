@@ -17,7 +17,7 @@
 #include "MinHook.h"
 
 static FILE *g_log;
-static char g_dir[MAX_PATH];
+char g_dir[MAX_PATH];   // Mirror 2026-11-06: shared with lp1door.cpp
 static void Log(const char *f, ...)
 {
     if (!g_log) return;
@@ -33,12 +33,18 @@ static BYTE g_keys[256];          // injected DirectInput keyboard state (DIK co
 struct KeyPress { int dik; int frames; int delay; };
 static KeyPress g_press[64];
 static int g_npress;
-static bool g_cam;                // free camera on
-static float g_camPos[3], g_camTgt[3], g_camFov;
+// Mirror 2026-11-06: camera / frame / shot state shared with the LP1 door (lp1door.cpp)
+bool g_cam;                       // free camera on
+float g_camPos[3], g_camTgt[3], g_camFov;
 static char g_shot[MAX_PATH];     // pending shot file name
 static int g_waitFrames;
-static unsigned g_frame;
-static void *g_lastCam;           // last uPlanetCamera seen in getView
+volatile unsigned g_frame;
+void *g_lastCam;                  // last uPlanetCamera seen in getView
+volatile unsigned g_shotSeq;      // shots written
+char g_lastShot[MAX_PATH];
+static CRITICAL_SECTION g_cmdLock; // g_pending: Present thread + door pipe threads
+void DoorInstall(); void DoorMain();
+void RefLog(const char *f, ...);
 
 // ------------------------------------------------------------------ LP1 addresses (LostPlanetDX10.exe 1.004)
 static const DWORD LP1_WNDPROC = 0x00428440;      // stdcall (hwnd, msg, wp, lp)
@@ -179,6 +185,7 @@ typedef BOOL(WINAPI *PeekMessageA_t)(LPMSG, HWND, UINT, UINT, UINT);
 static PeekMessageA_t oPeekMessageA;
 static BOOL WINAPI hkPeekMessageA(LPMSG m, HWND h, UINT a, UINT b, UINT r)
 {
+    DoorMain();   // Mirror 2026-11-06: LP1 door scan / cheats / jobs on LP1's main thread
     int k = g_callKind;
     if (k) {
         g_callKind = 0;
@@ -261,8 +268,17 @@ static void Command(char *line)
     } else Log("unknown command %s", c);
 }
 static char g_pending[16384];      // commands not yet run (after a wait)
+// Mirror 2026-11-06: the door queues lp1ref.cmd lines here too
+void RefQueue(const char *lines)
+{
+    EnterCriticalSection(&g_cmdLock);
+    size_t have = strlen(g_pending), n = strlen(lines);
+    if (have + n + 2 < sizeof g_pending) { memcpy(g_pending + have, lines, n + 1); if (n && lines[n - 1] != 10) strcat(g_pending, "\x0A"); }
+    LeaveCriticalSection(&g_cmdLock);
+}
 static void PollCommands()
 {
+    EnterCriticalSection(&g_cmdLock);
     char p[MAX_PATH]; _snprintf(p, MAX_PATH, "%slp1ref.cmd", g_dir);
     FILE *f = fopen(p, "rb");
     if (f) {
@@ -280,6 +296,7 @@ static void PollCommands()
         memmove(g_pending, nl + 1, strlen(nl + 1) + 1);
         Command(line);
     }
+    LeaveCriticalSection(&g_cmdLock);
 }
 static void StepInput()
 {
@@ -332,6 +349,7 @@ static void TakeShot(IDXGISwapChain *sc)
             bool bgra = d.Format == DXGI_FORMAT_B8G8R8A8_UNORM || d.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
             SaveBmp(g_shot, (BYTE *)m.pData, m.RowPitch, d.Width, d.Height, bgra);
             st->Unmap(0);
+            strncpy(g_lastShot, g_shot, MAX_PATH - 1); InterlockedIncrement((volatile long *)&g_shotSeq);   // Mirror 2026-11-06
             DWORD sw = *(DWORD *)LP1_STAGEWORD;
             Log("shot: %s %ux%u fmt %d stage %03X cam %s", g_shot, d.Width, d.Height, d.Format, (sw >> 8) & 0xFFF, g_cam ? "free" : "game");
         }
@@ -484,6 +502,18 @@ static void HookSafety()
     MH_CreateHookApi(L"user32", "CreateWindowExA", (void *)hkCreateWindowExA, (void **)&oCreateWindowExA);
 }
 
+// Mirror 2026-11-06: for the LP1 door
+void RefLog(const char *f, ...)
+{
+    if (!g_log) return;
+    char b[1024]; va_list a; va_start(a, f); _vsnprintf(b, sizeof b - 1, f, a); va_end(a); b[sizeof b - 1] = 0;
+    Log("%s", b);
+}
+void RefRequestShot(const char *name)
+{
+    char q[300]; _snprintf(q, sizeof q, "shot %s\x0A", name); q[sizeof q - 1] = 0;
+    RefQueue(q);
+}
 static void Install()
 {
     GetModuleFileNameA(NULL, g_dir, MAX_PATH);
@@ -491,6 +521,7 @@ static void Install()
     char p[MAX_PATH]; _snprintf(p, MAX_PATH, "%slp1ref.log", g_dir);
     g_log = fopen(p, "w");
     Log("lp1ref loaded");
+    InitializeCriticalSection(&g_cmdLock);   // Mirror 2026-11-06
     AddVectoredExceptionHandler(1, Veh);
     MH_Initialize();
     HookSafety();
@@ -503,6 +534,7 @@ static void Install()
     MH_CreateHook((void *)0x006808A0, (void *)hkFatal, (void **)&oFatal);
     MH_CreateHook((void *)(UINT_PTR)LP1_WNDPROC, (void *)hkWndProc, (void **)&oWndProc);
     MH_CreateHook((void *)(UINT_PTR)LP1_CAM_GETVIEW, (void *)hkGetView, (void **)&oGetView);
+    DoorInstall();   // Mirror 2026-11-06: the LP1 door pipe (lp1door.cpp)
     MH_EnableHook(MH_ALL_HOOKS);
     HookXInput(GetModuleHandleA("xinput1_3.dll"));
     // without a Steam login LP1 shows "message 0x4B1" and quits ~25 s after start (FUN_006818e0 -> FUN_006808a0(3)

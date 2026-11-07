@@ -23,12 +23,43 @@ static void Log(const char *f, ...)
 }
 
 static DWORD g_pid; static HWND g_found;
+/* Mirror 2026-11-06: LP1 runs only while Chris's own game (game\LP2\LP2DX11.exe) does NOT: a live process whose image is
+   ...\game\LP2\LP2DX11.exe. (Not the "sPlanetMain" single-instance mutex bgcopy.cpp uses: LP1 itself creates one with
+   that name, so it reads "Chris is playing" as soon as LP1 is up.) Checked before the start and once a second. */
+static bool ChrisRunning()
+{
+    bool r = false;
+    DWORD pids[4096], cb = 0;
+    typedef BOOL(WINAPI *Enum_t)(DWORD *, DWORD, DWORD *);
+    static Enum_t en = (Enum_t)GetProcAddress(LoadLibraryA("psapi.dll"), "EnumProcesses");
+    if (!en || !en(pids, sizeof pids, &cb)) return false;
+    for (DWORD i = 0; i < cb / 4 && !r; i++) {
+        HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pids[i]);
+        if (!h) continue;
+        char n[MAX_PATH]; DWORD sz = MAX_PATH;
+        if (QueryFullProcessImageNameA(h, 0, n, &sz)) { size_t l = strlen(n); const char *t = "\\game\\LP2\\LP2DX11.exe"; size_t tl = strlen(t);
+            if (l >= tl && !_stricmp(n + l - tl, t)) { DWORD ec = 0; r = GetExitCodeProcess(h, &ec) && ec == STILL_ACTIVE; } }
+        CloseHandle(h);
+    }
+    return r;
+}
 /* our own LP2 game copies (LP2DX11.exe) hide the cursor over their windows themselves */
 static bool IsLp2Copy(DWORD pid)
 {
     bool r = false;
     HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (h) { char n[MAX_PATH]; DWORD sz = MAX_PATH; if (QueryFullProcessImageNameA(h, 0, n, &sz)) { const char *b = strrchr(n, 0x5C); r = b && !_stricmp(b + 1, "LP2DX11.exe"); } CloseHandle(h); }
+    return r;
+}
+/* Mirror 2026-11-06: browsers hide the cursor over a playing video by themselves (Chris watching YouTube in Chrome,
+   not in front, killed an LP1 run at 20:21). The cursor shape over a window is decided by that window's own thread,
+   and LP1's ShowCursor / SetCapture / ClipCursor are no-ops in its process (lp1ref.cpp), so this can't be LP1. */
+static bool IsBrowser(DWORD pid)
+{
+    bool r = false;
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (h) { char n[MAX_PATH]; DWORD sz = MAX_PATH; if (QueryFullProcessImageNameA(h, 0, n, &sz)) { const char *b = strrchr(n, 0x5C);
+        r = b && (!_stricmp(b + 1, "chrome.exe") || !_stricmp(b + 1, "msedge.exe") || !_stricmp(b + 1, "firefox.exe")); } CloseHandle(h); }
     return r;
 }
 static BOOL CALLBACK EnumCb(HWND h, LPARAM)
@@ -60,6 +91,7 @@ int main(int argc, char **argv)
         c0.left, c0.top, c0.right, c0.bottom);
     /* another game window of Chris's (e.g. an LP2 copy in front) may clip the cursor to itself: that clip is the
        baseline. LP1 runs at 1280x720 (its config), so a clip to LP1's client rect can't be mistaken for it. */
+    if (ChrisRunning()) { Log("refused: Chris's game (game\\LP2\\LP2DX11.exe) is running"); fclose(g_log); return 6; }   // Mirror 2026-11-06
     bool clipped0 = memcmp(&c0, &vs, sizeof vs) != 0;
     if (clipped0) Log("note: cursor already clipped by another window (baseline)");
     HWND fg0 = GetForegroundWindow();
@@ -84,6 +116,8 @@ int main(int argc, char **argv)
                  fgpid == pi.dwProcessId ? " (LP1!)" : "", shown ? "shown" : "HIDDEN", upid);
         if (el < 20000 || strcmp(now, last)) { Log("%5lu ms  %s", el, now); strcpy(last, now); }
         const char *why = 0;
+        static DWORD lastChris; bool chris = false;   /* Mirror 2026-11-06: Chris's game check once a second */
+        if (el - lastChris >= 1000) { lastChris = el; chris = ChrisRunning(); }
         RECT lr = { 0 }; bool lpRect = false;
         g_pid = pi.dwProcessId; g_found = NULL; EnumWindows(EnumCb, 0);
         if (g_found) { GetClientRect(g_found, &lr); POINT o = { 0, 0 }; ClientToScreen(g_found, &o);
@@ -96,8 +130,9 @@ int main(int argc, char **argv)
         if (!clipOk) why = "cursor clip changed (not the whole screen, not the baseline)";
         else if (lpRect && !memcmp(&c, &lr, sizeof lr) && memcmp(&c, &fr, sizeof fr)) why = "cursor clipped to LP1's window";
         else if (fgpid == pi.dwProcessId) why = "LP1 window is in the foreground";
-        else if (!shown && upid != pi.dwProcessId && upid != fgpid && ci.flags != CURSOR_SUPPRESSED && !IsLp2Copy(upid)) why = "cursor hidden over another window";
+        else if (!shown && upid != pi.dwProcessId && upid != fgpid && ci.flags != CURSOR_SUPPRESSED && !IsLp2Copy(upid) && !IsBrowser(upid)) why = "cursor hidden over another window";   /* Mirror 2026-11-06: + browsers */
         /* (a foreground game hiding the cursor over its own window is that game's doing, not LP1's) */
+        else if (chris) why = "Chris's game (game\\LP2) started";   /* Mirror 2026-11-06 */
         else if (el > (DWORD)secs * 1000) why = NULL, code = -1;
         else if (GetFileAttributesA(stopp) != INVALID_FILE_ATTRIBUTES) why = NULL, code = -2;
         if (why || code < 0) {
