@@ -1,0 +1,317 @@
+// LP1 scripted entrances that LP2's ported unit code only half runs (Audit, 2026-11-06).
+//
+// s104, the warehouse skylight (Chris 2026-11-06 19:12: "Is there supposed to be scripting on this roof? An Akrid comes
+// out from the top here"). LP1: zone s10 (the warehouse, same zone as radio 60) wakes group 42 = uAk00 variant 5 on the
+// roof (-13821 -15140 -11610) + 4 uOm8601 roof pieces (userData[2] = 1). The Akrid's think script (variant 5,
+// LP1 0x00C758E4 = LP2 0x01778500: ACT 0xF02, ACT 0x1002, ...) runs act 0x10 = the roof entrance, LP1 uAk00::state10
+// 0x00734C90, LP2 FUN_00A03B00 (called from uAk00::vfunc_94):
+//   step 0: SE EF_AK00_TOJO 0, mission [5] 0x10000000;           26 frames
+//   step 1: SE 2, effect 0x5000112 (s10425 roof dust), shake;   20
+//   step 2: effect s10425, shake;                               60
+//   step 3: SE 4, effect s10425, bigger shake;                  20
+//   step 4: effects 0x5000110 / 0x5000111 (s10415 / s10422 glass bursting), SE 6;   30
+//   step 5: the Akrid is drawn, falls (motion 0xC); mission [5] 0x80000000 (cScr104: the roof turns into tenzyou_koware)
+//           and 0x40000000 (the 4 uOm8601 pieces appear and drop);  23
+//   step 6: SE 8; step 7: lands (shell, motion 0xE, BGM00005); step 9: SE 10.
+// LP2 kept the steps, timers, shakes, motions and the flags but dropped every SE and effect call, and its flags go into
+// LP2's own sPlanetMain words (+0x14638 + 4n), which our mission runtime (src\lp1\mission.cpp) doesn't read. So in our
+// build the Akrid just dropped through an intact glass roof, silently.
+// Fix:
+//   1. LP2 mission word [5] rising edges of the bits LP1's unit code sets (s104: 0xF0000000) are copied into our flag
+//      bank (mission [5] = KIND 13), so lp1_scenery.cpp's cScr104 rule swaps the roof and the checkpoint snapshot has it.
+//   2. A hook on 0x00A03B00 sees the step changes and plays LP1's missing calls: the SE requests (lpc\voice\
+//      EF_AK00_TOJO, lp1_audit.py) through Lp1AudioCue("se ...") and the three effect sets (lpc\fx\event\s104\*.efl)
+//      at their LP1 world positions.
+// [LP1Test] Entrances=1 (default; 0 = off), EntranceFx (default = [LP1Test] Effects, 1) for the effects only.
+#include "../lpc.h"
+#include "mission.h"
+#include "lp1_voice.h"
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up (aArea_1_08 + an LP1 table set)
+
+namespace {
+
+using u8 = uint8_t;
+using Entrance_t = void(__fastcall*)(u8* self);   // LP2 FUN_00A03B00 (ECX = the uAk00; plain RET)
+using GetResource_t = void*(__fastcall*)(void* self, void* edx, void* dti, const char* path, uint32_t flags);
+using Spawn_t = u8*(__thiscall*)(void* mgr, void* efl, const float* pos, const float* rot, uint32_t p4, float loopFrame);
+using Kill_t = void(__thiscall*)(void* unit);
+
+constexpr uintptr_t kEntrance = 0x00A03B00;
+constexpr uintptr_t kPlanetMain = 0x018D08AC;      // g_sMain: LP1 mission word [n] (LP2 copy) at +0x14638 + 4n
+constexpr uintptr_t kGetResource = 0x0049FE10, kResMgr = 0x018D0CCC;
+constexpr uintptr_t kEflGetDTI = 0x0067FA10, kTexGetDTI = 0x00544790, kEanGetDTI = 0x00756080;
+constexpr uintptr_t kSpawn = 0x008424A0, kEffectMgr = 0x018DE7F0;
+constexpr int kEffectLine = 0x30;
+constexpr int kOffStep = 0x1B, kOffTimer = 0xB80;  // LP2 unit: act step byte, the state's frame timer (param_1[0x2e0])
+
+Entrance_t oEntrance;
+int g_on = -1, g_fxOn = 1;
+
+template <class T> bool Rd(const void* p, T* out) {
+    __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+// ---------------------------------------------------------------- unit side (any thread) -> game thread
+struct Step { u8* unit; int from, to; float pos[3]; };
+SRWLOCK g_qLock = SRWLOCK_INIT;
+std::vector<Step> g_q;
+volatile LONG g_calls, g_steps;
+
+void __fastcall hkEntrance(u8* self) {
+    if (g_on <= 0 || !Lp1BossStageUp()) { oEntrance(self); return; }
+    u8 s0 = 0; float t0 = 0;
+    Rd(self + kOffStep, &s0); Rd(self + kOffTimer, &t0);
+    oEntrance(self);
+    u8 s1 = 0; float t1 = 0;
+    Rd(self + kOffStep, &s1); Rd(self + kOffTimer, &t1);
+    InterlockedIncrement(&g_calls);
+    int to = -1;
+    if (s1 != s0) to = s1;
+    else if (s0 == 9 && t0 > 0.f && t1 <= 0.f) to = 109;   // step 9's timer ran out (LP1: SE 10 + a small shake)
+    if (to < 0) return;
+    Step st{self, s0, to, {0, 0, 0}};
+    const float* p = (const float*)(self + 0x30);
+    Rd(p, &st.pos[0]); Rd(p + 1, &st.pos[1]); Rd(p + 2, &st.pos[2]);
+    AcquireSRWLockExclusive(&g_qLock);
+    if (g_q.size() < 64) g_q.push_back(st);
+    ReleaseSRWLockExclusive(&g_qLock);
+    InterlockedIncrement(&g_steps);
+}
+
+// ---------------------------------------------------------------- effects (lpc\fx\event\<stage>\fx.txt)
+struct Fx { std::string name, path; void* res = nullptr; };
+std::vector<Fx> g_fx;
+struct Live { u8* unit; double until; };
+std::vector<Live> g_live;
+std::vector<void*> g_held;   // textures / anims the lists use (LP2 asks for them cache-only), kept while the stage is up
+
+void* DtiFrom(uintptr_t getDti) {
+    __try { const u8* p = (const u8*)getDti; return p[0] == 0xB8 ? *(void**)(p + 1) : nullptr; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+bool FileThere(const std::string& rel, const wchar_t* ext) {
+    std::wstring w = g_gameDir + L"\\nativePC\\" + std::wstring(rel.begin(), rel.end()) + ext;
+    return GetFileAttributesW(w.c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+void* LoadRes(uintptr_t getDti, const std::string& path) {
+    const wchar_t* ext = getDti == kTexGetDTI ? L".tex" : getDti == kEanGetDTI ? L".ean" : L".efl";
+    if (!FileThere(path, ext)) { Log("lp1 audit: missing %s%ls (not loaded)", path.c_str(), ext); return nullptr; }
+    void* dti = DtiFrom(getDti);
+    void* mgr = nullptr;
+    Rd((void*)kResMgr, &mgr);
+    if (!dti || !mgr) return nullptr;
+    __try { return ((GetResource_t)kGetResource)(mgr, nullptr, dti, path.c_str(), 1); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+u8* SpawnAtOrigin(void* efl) {
+    void* mgr = nullptr;
+    Rd((void*)kEffectMgr, &mgr);
+    if (!mgr || !efl) return nullptr;
+    float p[4] = {0, 0, 0, 0}, r[4] = {0, 0, 0, 0};
+    __try { return ((Spawn_t)kSpawn)(mgr, efl, p, r, 0, 0.f); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+bool UnitAlive(u8* unit) {
+    if (!unit) return false;
+    __try {
+        u8* su = *(u8**)0x018D0CD0;
+        if (!su) return false;
+        for (u8* u = *(u8**)(su + 0x20 + kEffectLine * 0x18 + 0xC); u; u = *(u8**)(u + 0xC))
+            if (u == unit) return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return false;
+}
+void Kill(u8* unit) {
+    if (!UnitAlive(unit)) return;
+    __try { ((Kill_t)(*(void***)unit)[12])(unit); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+void LoadFx(const char* stage) {
+    g_fx.clear();
+    if (!g_fxOn) return;
+    std::wstring w = g_gameDir + L"\\nativePC\\lpc\\fx\\event\\";
+    std::string st(stage);
+    w += std::wstring(st.begin(), st.end()) + L"\\fx.txt";
+    FILE* f = _wfopen(w.c_str(), L"rb");
+    if (!f) return;
+    char line[512];
+    int res = 0, ok = 0;
+    while (fgets(line, sizeof line, f)) {
+        char a[64] = {}, b[400] = {};
+        if (sscanf_s(line, "res %63s %399s", a, (unsigned)sizeof a, b, (unsigned)sizeof b) == 2) {
+            res++;
+            void* r = LoadRes(!strcmp(a, "rTexture") ? kTexGetDTI : kEanGetDTI, b);
+            if (r) { g_held.push_back(r); ok++; }
+        } else if (sscanf_s(line, "set %399s", b, (unsigned)sizeof b) == 1) {
+            Fx x; x.path = b;
+            const char* s = strrchr(b, '\\');
+            x.name = s ? s + 1 : b;
+            x.res = LoadRes(kEflGetDTI, x.path);
+            g_fx.push_back(x);
+        }
+    }
+    fclose(f);
+    int sets = 0;
+    for (auto& x : g_fx) if (x.res) sets++;
+    Lp1MissionLog("audit: %s: %d / %zu LP1 event effect sets, %d / %d textures + anims loaded", stage, sets, g_fx.size(), ok, res);
+}
+void PlayFx(const char* name, double now) {
+    for (auto& x : g_fx) {
+        if (x.name != name) continue;
+        u8* u = x.res ? SpawnAtOrigin(x.res) : nullptr;
+        if (u) g_live.push_back({u, now + 12.0});
+        Lp1MissionLog("audit: LP1 effect %s %s", name, u ? "spawned" : "FAILED");
+        return;
+    }
+    Lp1MissionLog("audit: LP1 effect %s not converted / off", name);
+}
+void Se(int req) {
+    char c[64];
+    _snprintf_s(c, _TRUNCATE, "se EF_AK00_TOJO %d", req);
+    bool ok = Lp1AudioCue(c);
+    Lp1MissionLog("audit: SE EF_AK00_TOJO request %d %s", req, ok ? "played" : "FAILED (voices off or bank missing)");
+}
+
+// ---------------------------------------------------------------- s111 (and every LP1 stage): uAk01 spawns
+// Chris 2026-11-06 ("we're missing enemies in the hive"): LP1's Akrid generators uAk0D (s111: 11 in group 5, 2 in group
+// 7; 9 of them hidden variant-1 generators on the cave ceiling that drop their first batch and remove themselves)
+// spawn uAk01 (template LP2 0x017BC3E0, LP1 0x00CA65C0). LP2's cObjSetControl::spawnAk 0x00F82730 refuses uAk01
+// (+0x19 == 3, +0x1A == 1) in area 1-08 when the local member slot is 0 or 2 (FUN_007E27E0) and FUN_007CE7D0 is
+// false: LP2's own 1-08 rule. Our LP1 stages borrow 1-08, so no generator child was ever made: the v1 generators
+// vanished at the wake and the nests stayed empty. Fix: while an LP1 stage is up the area test's JNZ (0x00F82795,
+// 75 45) becomes JMP (EB 45), so the gate isn't applied; it goes back at the stage unload (LP2's real 1-08 keeps it).
+// [LP1Test] LP1Uak01Spawns=1 (default; 0 = LP2's gate stays).
+constexpr uintptr_t kUak01Gate = 0x00F82795;
+int g_uak01 = 1;
+bool g_gateOpen;
+void SetUak01Gate(bool open) {
+    if (!g_uak01 || open == g_gateOpen) return;
+    u8* p = (u8*)kUak01Gate;
+    u8 cur = 0;
+    if (!Rd(p, &cur) || (cur != 0x75 && cur != 0xEB)) { Log("lp1 audit: uAk01 gate at %p is %02X, not JNZ/JMP: left alone", p, cur); g_uak01 = 0; return; }
+    DWORD old = 0;
+    if (!VirtualProtect(p, 1, PAGE_EXECUTE_READWRITE, &old)) return;
+    *p = open ? 0xEB : 0x75;   // one byte: atomic for threads running past it
+    VirtualProtect(p, 1, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), p, 1);
+    g_gateOpen = open;
+    Lp1MissionLog("audit: LP2's 1-08 uAk01 spawn gate (spawnAk 0x00F82795) %s", open ? "lifted for the LP1 stage (generators uAk0D make their uAk01)" : "back (LP2 area)");
+}
+
+// ---------------------------------------------------------------- LP2 word -> our flags
+struct WordMirror { const char* stage; int kind; unsigned mask; const char* why; };
+const WordMirror kMirrors[] = {
+    // s104: uAk00 v5's roof entrance (LP2 0x00A03B00 = LP1 0x00734C90) sets [5] 0x10000000 / 0x80000000 / 0x40000000,
+    // its dtor (LP1 0x00728F90) 0x20000000. cScr104 (roof swap) reads 0x80000000.
+    {"s104", 13, 0xF0000000u, "LP2's uAk00 roof entrance (LP1 uAk00::state10 0x00734C90)"},
+};
+unsigned g_last[4];
+bool g_haveLast[4];
+
+unsigned* Lp2Word(int kind) {
+    u8* sm = nullptr;
+    Rd((void*)kPlanetMain, &sm);
+    if (!sm || kind < 8 || kind >= 24) return nullptr;
+    return (unsigned*)(sm + 0x14638 + 4 * (kind - 8));
+}
+
+void OnLoad(const char* stage) {
+    SetUak01Gate(true);
+    if (g_on <= 0) return;
+    for (auto& l : g_live) Kill(l.unit);
+    g_live.clear();
+    g_held.clear();   // references from the old stage: the area unload freed them with the rest
+    AcquireSRWLockExclusive(&g_qLock); g_q.clear(); ReleaseSRWLockExclusive(&g_qLock);
+    for (int i = 0; i < (int)(sizeof kMirrors / sizeof kMirrors[0]); i++) {
+        g_haveLast[i] = false;
+        if (strcmp(kMirrors[i].stage, stage)) continue;
+        // LP2 keeps its sPlanetMain words across area loads (seen: 0xF0000000 still set on a second s104 visit, so the
+        // roof Akrid's bits never rose again and its roof pieces would drop at the load). At the load our bank is the
+        // truth (reset at a mission start, carried by a jump, restored at a checkpoint): the mirrored bits of LP2's
+        // word are set from it, then rising edges are copied back.
+        unsigned v = 0, ours = Lp1MissionWord(kMirrors[i].kind) & kMirrors[i].mask;
+        if (unsigned* w = Lp2Word(kMirrors[i].kind)) if (Rd(w, &v)) {
+            unsigned nv = (v & ~kMirrors[i].mask) | ours;
+            if (nv != v) { __try { *w = nv; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+            g_last[i] = nv; g_haveLast[i] = true;
+        }
+        Lp1MissionLog("audit: %s: LP2 mission word kind %d = 0x%08X at load, bits 0x%08X set to ours (0x%08X); they are copied into ours when they come on",
+                      stage, kMirrors[i].kind, v, kMirrors[i].mask, ours);
+    }
+    if (!strcmp(stage, "s104")) LoadFx(stage); else g_fx.clear();
+}
+
+void OnFrame(const char* stage, double now, float) {
+    SetUak01Gate(true);
+    if (g_on <= 0) return;
+    // 1. LP2 word rising edges -> our flags
+    for (int i = 0; i < (int)(sizeof kMirrors / sizeof kMirrors[0]); i++) {
+        const WordMirror& m = kMirrors[i];
+        if (strcmp(m.stage, stage)) continue;
+        unsigned v = 0;
+        unsigned* w = Lp2Word(m.kind);
+        if (!w || !Rd(w, &v)) continue;
+        if (!g_haveLast[i]) { g_last[i] = v; g_haveLast[i] = true; continue; }
+        unsigned rise = v & ~g_last[i] & m.mask;
+        g_last[i] = v;
+        for (int no = 0; no < 32 && rise; no++) {
+            unsigned bit = 0x80000000u >> no;
+            if (!(rise & bit)) continue;
+            rise &= ~bit;
+            if (!Lp1MissionTest(m.kind, no)) Lp1MissionFlag(m.kind, no, 1, m.why);
+        }
+    }
+    // 2. the entrance's missing SE / effects
+    std::vector<Step> q;
+    AcquireSRWLockExclusive(&g_qLock); q.swap(g_q); ReleaseSRWLockExclusive(&g_qLock);
+    for (const Step& s : q) {
+        Lp1MissionLog("audit: uAk00 %p roof entrance step %d -> %d at %.0f %.0f %.0f", s.unit, s.from, s.to, s.pos[0], s.pos[1], s.pos[2]);
+        switch (s.to) {
+        case 1: Se(0); break;                                         // LP1 step 0
+        case 2: Se(2); PlayFx("s10425", now); break;                  // step 1: first thump
+        case 3: PlayFx("s10425", now); break;                         // step 2
+        case 4: Se(4); PlayFx("s10425", now); break;                  // step 3
+        case 5: PlayFx("s10415", now); PlayFx("s10422", now); Se(6); break;   // step 4: the glass bursts
+        case 7: Se(8); break;                                         // step 6: the fall
+        case 109: Se(10); break;                                      // step 9's timer
+        default: break;
+        }
+    }
+    // 3. our effect units end after 12 s (LP1's one-shot sets; a looping element would otherwise stay)
+    for (size_t i = 0; i < g_live.size();) {
+        if (now >= g_live[i].until) { Kill(g_live[i].unit); g_live.erase(g_live.begin() + i); }
+        else i++;
+    }
+}
+
+void OnUnload(const char*) {
+    SetUak01Gate(false);
+    for (auto& l : g_live) Kill(l.unit);
+    g_live.clear();
+    g_fx.clear();
+    g_held.clear();
+}
+
+const Lp1StageHook kHook = {"audit: LP1 entrances (s104 roof Akrid), uAk01 spawns", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
+
+}  // namespace
+
+void Lp1AuditInstall() {
+    static bool done;
+    if (done) return;
+    done = true;
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    g_on = GetPrivateProfileIntW(L"LP1Test", L"Entrances", 1, ini.c_str());
+    int fx = GetPrivateProfileIntW(L"LP1Test", L"Effects", 1, ini.c_str());
+    g_fxOn = GetPrivateProfileIntW(L"LP1Test", L"EntranceFx", fx, ini.c_str());
+    g_uak01 = GetPrivateProfileIntW(L"LP1Test", L"LP1Uak01Spawns", 1, ini.c_str());
+    if (g_on > 0) HookCode((void*)kEntrance, (void*)hkEntrance, (void**)&oEntrance, "uAk00 roof entrance 0x00A03B00 (LP1 s104, Audit)");
+    if (g_on > 0 || g_uak01) Lp1MissionAddHook(&kHook);
+    Log("lp1 audit: [LP1Test] Entrances=%d, EntranceFx=%d, LP1Uak01Spawns=%d", g_on, g_fxOn, g_uak01);
+}
