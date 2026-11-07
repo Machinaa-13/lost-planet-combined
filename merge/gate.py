@@ -211,5 +211,37 @@ def main():
     sys.exit(0 if ok else 1)
 
 
+def _locked_main():
+    # lead 2026-11-06: one gate run at a time. Two runs at once (Results 18:11 + Visor2 18:12) shared the worktree and
+    # overwrote each other's staged files, so a commit picked up another teammate's half-finished lines.
+    lock = os.path.join(ml.SCRATCH, "gate.lock")
+    t0 = time.time()
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, ("%d %s %s" % (os.getpid(), " ".join(sys.argv[1:]), datetime.datetime.now().isoformat(timespec="seconds"))).encode())
+            os.close(fd)
+            break
+        except FileExistsError:
+            try:
+                held = open(lock, encoding="utf-8").read().strip()
+                pid = int(held.split()[0])
+                alive = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"], capture_output=True, text=True).stdout
+                if str(pid) not in alive:
+                    os.remove(lock); continue   # stale lock from a run that died
+            except (OSError, ValueError, IndexError):
+                pass
+            if time.time() - t0 > 3600:
+                sys.exit("gate.py: another gate run holds %s for over an hour: %s" % (lock, held))
+            if int(time.time() - t0) % 60 == 0:
+                print("gate.py: waiting for the other gate run (%s)" % held, flush=True)
+            time.sleep(5)
+    try:
+        main()
+    finally:
+        try: os.remove(lock)
+        except OSError: pass
+
+
 if __name__ == "__main__":
-    main()
+    _locked_main()
