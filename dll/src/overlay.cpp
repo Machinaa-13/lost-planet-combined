@@ -300,6 +300,10 @@ static void Panel() {
         if (ImGui::Checkbox("God mode", &god)) CheatSet("god", god);
         ImGui::SameLine();
         if (ImGui::Checkbox("Infinite T-ENG", &energy)) CheatSet("energy", energy);
+        ImGui::SameLine();  // Ghost 2026-11-06: notarget
+        bool notarget = CheatGet("notarget");
+        if (ImGui::Checkbox("No target", &notarget)) CheatSet("notarget", notarget);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Enemies don't see, target or attack you");
         SpawnPanel();  // Armory 2026-11-02: give weapon / spawn VS or enemy (dev\spawn.cpp)
     }
     PhotoPanel();  // dev\photo.cpp

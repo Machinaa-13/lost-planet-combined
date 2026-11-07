@@ -66,6 +66,10 @@ bool GetGod(double* v) { *v = CheatGet("god") ? 1 : 0; return CheatsAvailable();
 bool SetGod(double v) { return CheatSet("god", v != 0); }
 bool GetEnergy(double* v) { *v = CheatGet("energy") ? 1 : 0; return CheatsAvailable(); }
 bool SetEnergy(double v) { return CheatSet("energy", v != 0); }
+// Ghost 2026-11-06: notarget (enemies don't find / keep / aim at you) + how often it hid you
+bool GetNoTarget(double* v) { *v = CheatGet("notarget") ? 1 : 0; return CheatsAvailable(); }
+bool SetNoTarget(double v) { return CheatSet("notarget", v != 0); }
+bool GetNoTargetHits(double* v) { *v = (double)CheatNoTargetHits(2); return CheatsAvailable(); }
 // weather draw (dev\shotcam.cpp, Lens 2026-11-02): 1 = drawn (game default), 0 = the blizzard / snowfall is not drawn
 bool GetWeather(double* v) { *v = ShotClassHidden("uPlanetEffectVFRWeather") ? 0 : 1; return true; }
 bool SetWeather(double v) { std::string why; return ShotHideClass("uPlanetEffectVFRWeather", v == 0, &why); }
@@ -273,6 +277,8 @@ const Field kFields[] = {
     {"dev.speed", nullptr, 0, T::Fn, 0, 3, true, "player", "F6 speed level 0..3 = x1/x2/x4/x8", GetSpeed, SetSpeed},
     {"cheat.god", nullptr, 0, T::Fn, 0, 1, true, "player", "god mode: your life never goes down", GetGod, SetGod},
     {"cheat.energy", nullptr, 0, T::Fn, 0, 1, true, "player", "infinite T-ENG: mEnergy kept at mEnergyMax", GetEnergy, SetEnergy},
+    {"cheat.notarget", nullptr, 0, T::Fn, 0, 1, true, "player", "notarget: enemies' target searches and getTarget skip you (on foot and your VS)", GetNoTarget, SetNoTarget},  // Ghost 2026-11-06
+    {"cheat.notargetHits", nullptr, 0, T::Fn, 0, 0, false, "player", "notarget: times an enemy search / target answer skipped you since the start", GetNoTargetHits, NoSet},  // Ghost 2026-11-06
     // chapter shots (dev\shotcam.cpp, Lens 2026-11-02)
     {"shot.hideHud", "shot", (int)offsetof(ShotCam, hideHud), T::B8, 0, 1, true, "shot", "skip every Flash draw (HUD, reticle, subtitles, menus)"},
     {"fx.weather", nullptr, 0, T::Fn, 0, 1, true, "fx", "weather effect drawn (1) or skipped (0): uPlanetEffectVFRWeather draw, vtable slot 9", GetWeather, SetWeather},

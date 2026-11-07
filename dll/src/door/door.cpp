@@ -46,7 +46,7 @@ std::wstring g_pipeName;
 
 const char* kHelp =
     "read <field|@base+0xOFF:type|ini:Sec.Key|scene|player|camera|fps|party|status|fields|errors>; "
-    "write <field|ini:Sec.Key|@addr> <value> [--unsafe]; teleport x y z; fly on|off; speed 0-3; cheat god|energy on|off; give <class|nick> [hand|ground]; spawn <class> [x y z] [manned] | list; freecam on|off|seed|pose px py pz tx ty tz [fov]|far N|read; "
+    "write <field|ini:Sec.Key|@addr> <value> [--unsafe]; teleport x y z; fly on|off; speed 0-3; cheat god|energy|notarget on|off; give <class|nick> [hand|ground]; spawn <class> [x y z] [manned] | list; freecam on|off|seed|pose px py pz tx ty tz [fov]|far N|read; "
     "warp lp1 <stage> | lp2 <ep> <ch> | table <file> | reload | cancel | status | levels; shot; "
     "rebuild list | rebuild <name|group> on|off; watch <addr|name> <seconds> [args=N] [this=BYTES] [max=N]; watches; watch-stop <id>; "
     "claim <area> [seconds]; release <area|all>; claims; log [n] [agent]; undo <id>; undo-last [agent]; "
@@ -175,8 +175,8 @@ Json Handle(const Json& req) {
         if (!FieldWriteJob(cmd == "fly" ? "dev.fly" : "dev.speed", arg(0), false, j, &why)) return Err(why);
         return submit(j);
     }
-    if (cmd == "cheat") {  // cheat god|energy on|off (dev\cheats.cpp)
-        if (arg(0) != "god" && arg(0) != "energy") return Err("cheat god|energy on|off");
+    if (cmd == "cheat") {  // cheat god|energy|notarget on|off (dev\cheats.cpp; notarget: Ghost 2026-11-06)
+        if (arg(0) != "god" && arg(0) != "energy" && arg(0) != "notarget") return Err("cheat god|energy|notarget on|off");
         Job j;
         std::string why;
         if (!FieldWriteJob("cheat." + arg(0), arg(1), false, j, &why)) return Err(why);

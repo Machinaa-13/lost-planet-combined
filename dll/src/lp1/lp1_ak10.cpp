@@ -34,6 +34,7 @@
 #include "lp1_ak10.h"
 #include "lp1_voice.h"
 #include "lp1_s223_extra.h"
+#include "../dev/cheats.h"  // Ghost 2026-11-06: notarget
 #include <atomic>
 #include <cstdarg>
 #include <cmath>
@@ -386,6 +387,10 @@ std::atomic<long> g_attackSeq{0};   // bumped by each spawned attack volume (uni
 // an LP1 attack volume from `from` to `to` with LP1's data block `lp1Data`, as LP2's own shell
 void Attack(Unit& s, const char* what, DWORD lp1Data, const float* from, const float* to, int kind, int p7) {
     const void* d = Lp2AttackData(lp1Data);
+    if (CheatGet("notarget")) {  // Ghost 2026-11-06: notarget = the Green Eye's attack volumes aren't spawned
+        DLog("ak10 #%d: attack %s skipped (cheat notarget)", s.id, what);
+        return;
+    }
     u8* sh = (g_shells && d) ? SpawnShellRaw(s.unit, from, to, d, kind, p7) : nullptr;
     DLog("ak10 #%d: attack %s (LP1 data 0x%08lX, kind 0x%X) (%.0f, %.0f, %.0f) -> (%.0f, %.0f, %.0f), player %.0f m from the unit: %s %p",
          s.id, what, lp1Data, kind, from[0], from[1], from[2], to[0], to[1], to[2], DistToPlayer(s.unit) / 100.f,
