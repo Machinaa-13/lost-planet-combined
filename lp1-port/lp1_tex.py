@@ -45,7 +45,29 @@ def lp2_format(fourcc, attr, name):
         if "_LM" in n or (attr & 15) == 3:
             return FMT_DXT5_LIGHT
         return FMT_DXT5_COLOUR
+    if fourcc == b"DXT3":                       # Cine2 2026-11-06: transcoded to BC3 in convert (dxt3_to_dxt5)
+        return FMT_DXT5_LIGHT if "_LM" in n else FMT_DXT5_COLOUR   # as DXT5 below (no DXT3 normal maps in LP1)
     raise ValueError("unsupported LP1 texture format %r attr %02x" % (fourcc, attr))
+
+
+# Cine2 2026-11-06 (d11x00 / d70000's omc701_MM): LP1 has a few DXT3 (BC2, explicit 4-bit alpha) textures; we write BC3:
+# the colour block is the same, the alpha block uses a0 = 255, a1 = 0 (8-step mode: 255, 0, 6 steps between) with each
+# 4-bit alpha mapped to the nearest step (error <= 18 of 255).
+_BC3_STEPS = [255, 0] + [((7 - i) * 255) // 7 for i in range(1, 7)]
+
+
+def _dxt3_block_to_dxt5(b):
+    a64 = int.from_bytes(b[0:8], "little")
+    idx = 0
+    for k in range(16):
+        v = ((a64 >> (4 * k)) & 15) * 17
+        best = min(range(8), key=lambda i: abs(_BC3_STEPS[i] - v))
+        idx |= best << (3 * k)
+    return bytes([255, 0]) + idx.to_bytes(6, "little") + b[8:16]
+
+
+def dxt3_to_dxt5(chunk):
+    return b"".join(_dxt3_block_to_dxt5(chunk[o:o + 16]) for o in range(0, len(chunk) - 15, 16))
 
 
 def group_for(name, w, h):
@@ -130,6 +152,8 @@ def convert(d, name=""):
         for m in range(want):
             o = offs[f * mips + m]
             chunks.append(d[o:o + mip_size(max(1, w >> m), max(1, h >> m), bb)])
+    if fourcc == b"DXT3":                                 # Cine2 2026-11-06
+        chunks = [dxt3_to_dxt5(c) for c in chunks]
     cube_bc1 = cube and fourcc == b"DXT1"
     if cube_bc1:                                         # Shell 2026-11-03: LP2 can't use BC1 cubes (see bc1_to_bc3)
         chunks = [bc1_to_bc3(c) for c in chunks]

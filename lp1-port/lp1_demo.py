@@ -56,7 +56,9 @@ FPS = 30.0
 CLASS_MAP = {"sCamera": "sCamera", "uMotionCamera": "uEventMotionCamera", "uActorModel": "uActorModel",
              "uPlanetActorModel": "uPlanetActorModel", "uModel": "uActorModel",
              "uImagePlaneFilter": "uImagePlaneFilter", "uInfiniteLight": "uInfiniteLight",
-             "uHemiSphereLight": "uHemiSphereLight"}
+             "uHemiSphereLight": "uHemiSphereLight",
+             "uFacial": "uFacial",
+             "uScr": "uActorModel"}  # Cine2 2026-11-06: stage scenery a demo places itself (d11x00: s111_s behind Wayne)   # Cine2 2026-11-06: faces / lip sync (LP2 has uFacial + FCA v2 / FCP v1, same loaders)
 # LP1 light groups (actor mLightGroup / light mGroup bits: 2 scenery, 4 squad, 8 Akrid, 16 humans, 64 eyes) move up
 # 16 bits so the demo's lights light the demo's actors only (LP2's own groups below 0x10000 stay the stage's)
 LIGHT_SHIFT = 20
@@ -65,13 +67,21 @@ LIGHT_ALPHA = 0.0                      # LP2 lights keep w = 0 (d000); LP1 has 1
 # fields dropped per LP1 class (LP2 lacks them or they point at resources we don't convert yet)
 DROP_FIELDS = {"sCamera": {"mMode", "mAttr", "mFogColor"},
                "uImagePlaneFilter": {"mPriority"},
-               "*": {"mpSetDataList", "mEffectEmitter", "mFreezeSet"}}
+               "uFacial": {"mpLipStream"},          # Cine2 2026-11-06: LP2's uFacial has no lip stream (LP1's are all None)
+               "*": {"mpSetDataList", "mEffectEmitter", "mFreezeSet",
+                     "mTransView"}}   # Cine2 2026-11-06: LP1's view mask (1 / 15) isn't LP2's mDrawView (256 = view 0): d11x00's s700 never drew
 # fields LP2 needs that LP1 doesn't have: (name, kind, value) at frame 0 (LP2 d000's fade: view 256, blend 1, priority
 # 30000 = drawn over everything)
 EXTRA_FIELDS = {"uImagePlaneFilter": [("mDrawView", 0x00010606, struct.pack("<i", 256)),
                                       ("mPriority", 0x00010606, struct.pack("<i", 30000)),
                                       ("mBlendType", 0x00010A06, struct.pack("<i", 1))]}
 DROP_GROUPS = {"mEffectEmitter"}
+# Cine2 2026-11-06: scenery sets a demo places (scr\... models as actor models, on LP2 line 9 like d22x06's s221) keep
+# only these fields; LP1's others (Move, Fix, mOrder, PartsDisp, mRenderMode, mLightMapScale, mZPrepassDist, ...) have
+# no LP2 meaning and mTransMode (s700: 125 = 0x7D) is left at LP2's default. (s700's real blocker was its neutral
+# cube map: one with a zero SH block draws nothing; lp1_demo_scenery.py uses the area's, as stage_mod does.) Tested in
+# this form: d11x00 (s700), d22x01 (s223-00..02), d22x06 (s221 / s222, uModel path).
+SCENERY_FIELDS = {"mpModel", "Trans", "mLightGroup", "mPos", "mAngle"}
 # LP1 move lines -> LP2 (LP2's events: camera, actors, filters on 8; attached models on 9 so parents update first)
 LINE_MAP = {9: 8, 15: 8, 16: 9, 17: 9, 18: 9, 29: 8, 30: 8, 31: 8}
 
@@ -514,6 +524,20 @@ def build(name, models_done):
             for pp in parts:
                 preload.append(("rModel", pp))
             return cls, parts[min(cur_part[0], len(parts) - 1)]
+        if cls in ("rFacialAnimation", "rFacialPattern"):
+            # Cine2 2026-11-06: LP1's face animation (per-frame pattern weights, the lip sync baked in) and the face
+            # rig's pattern set: LP2 loads the same FCA v2 / FCP v1 (rFacialAnimation::vfunc_09 0x006989C0 = LP1's
+            # 0x0049D420; rFacialPattern 0x00698450 = 0x0049DC30), copied unchanged. Joint numbers stay valid: the face
+            # rigs keep LP1's bone IDs as indices (convert_model).
+            fca = cls == "rFacialAnimation"
+            data = src.get(path, b"FCA\0" if fca else b"FCP\0")
+            if data is None:
+                return None
+            base = path.split(B)[-1]
+            p = (rel + base) if fca else (REL + "facial" + B + base)
+            files[os.path.join(out_dir, base + ".fca") if fca else os.path.join(OUT, "facial", base + ".fcp")] = data
+            preload.append((cls, p))
+            return cls, p
         if cls == "rTexture" and obj_cls == "uImagePlaneFilter":
             return cls, "white16x16_OM"            # LP2's own white texture (its fades use it)
         return None
@@ -522,7 +546,7 @@ def build(name, models_done):
 
     def parts_of(i):
         vals, _ = s.field(i, "mpModel")
-        if vals and vals[0] and vals[0][0] == "rModel":
+        if vals and isinstance(vals[0], tuple) and vals[0][0] == "rModel":   # Cine2 2026-11-06: uFacial's mpModel is a record
             md = models_done.get(vals[0][1].split(B)[-1])
             if md:
                 return len(md["parts"])
@@ -542,6 +566,8 @@ def build(name, models_done):
         changed = False
         for i in list(keep):
             vals, _ = s.field(i, "mpParent")
+            if s.cls(i) == "uFacial":                     # Cine2 2026-11-06: a face animation needs its face rig
+                vals, _ = s.field(i, "mpModel")
             if vals and vals[0] and vals[0] not in keep:
                 keep.remove(i)
                 report["dropped"].append("%s (parent dropped)" % s.name(i))
@@ -549,7 +575,7 @@ def build(name, models_done):
     # actors whose model can't be converted are dropped before writing (pointers must stay valid)
     for i in list(keep):
         vals, _ = s.field(i, "mpModel")
-        if vals and vals[0] and vals[0][0] == "rModel" and map_res(*vals[0], s.cls(i)) is None:
+        if vals and isinstance(vals[0], tuple) and vals[0][0] == "rModel" and map_res(*vals[0], s.cls(i)) is None:
             keep.remove(i)
             report["dropped"].append("%s (model %s not converted)" % (s.name(i), vals[0][1]))
     # children of dropped parents again
@@ -558,6 +584,8 @@ def build(name, models_done):
         changed = False
         for i in list(keep):
             vals, _ = s.field(i, "mpParent")
+            if s.cls(i) == "uFacial":                     # Cine2 2026-11-06: a face animation needs its face rig
+                vals, _ = s.field(i, "mpModel")
             if vals and vals[0] and vals[0] not in keep:
                 keep.remove(i)
                 report["dropped"].append("%s (parent dropped)" % s.name(i))
@@ -568,9 +596,13 @@ def build(name, models_done):
     for i in keep:
         c = s.cls(i)
         drops = DROP_FIELDS.get(c, set()) | DROP_FIELDS["*"]
+        mv, _ = s.field(i, "mpModel")
+        scenery = bool(mv and isinstance(mv[0], tuple) and mv[0][1].lower().startswith("scr" + B))
         recs = []
         for j in s.children(i):
             nm = s.name(j)
+            if scenery and nm not in SCENERY_FIELDS:   # Cine2 2026-11-06
+                continue
             if s.ttype(j) == 5:
                 if nm in DROP_GROUPS:
                     continue
@@ -625,6 +657,9 @@ def build(name, models_done):
             lp2c = CLASS_MAP[c]
             line = s.recs[i][1]
             kind = s.recs[i][0]
+            mv, _ = s.field(i, "mpModel")
+            if mv and isinstance(mv[0], tuple) and mv[0][1].lower().startswith("scr" + B):
+                line = 16    # Cine2 2026-11-06: scenery sets on LP2 line 9 (d22x06's s221 draws there; on 8 s700 never did)
             idx = w.add(kind, 0 if s.ttype(i) == 3 else LINE_MAP.get(line, 8),
                         s.name(i) + ("_p%d" % (cp + 1) if cp else ""), mtlib.type_id(lp2c))
             assert cp or idx == newidx[i], (s.name(i), idx, newidx[i])
@@ -729,7 +764,16 @@ def main(argv):
         dump(argv[1])
         return 0
     if argv[0] == "build":
-        names = argv[1:] or [n for n in MISSION0 if demo_arcs(n)]
+        global GAME, OUT
+        names = argv[1:]
+        if "--out" in names:   # Cine2 2026-11-06: build into a game copy's nativePC (game\<copy>; new files replace links)
+            k = names.index("--out")
+            copy = names[k + 1]
+            assert copy != "LP2" and copy.startswith("LP2"), "--out takes a test copy (LP2b..LP2z)"
+            GAME = os.path.join(mtlib.ROOT, "game", copy, "nativePC")
+            OUT = os.path.join(GAME, "lpc", "demo")
+            names = names[:k] + names[k + 2:]
+        names = names or [n for n in MISSION0 if demo_arcs(n)]
         models = {}
         reps = {}
         for n in names:

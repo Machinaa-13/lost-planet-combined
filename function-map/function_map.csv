@@ -4367,7 +4367,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005b6180,127,vfunc_39,uEffect,USER_DEFINED,0,1,0,3,Info:LPC MT DTI,,game,MT vtable uEffect slot 39,Rendering,class uEffect
 0x005b6200,159,vfunc_40,uEffect,USER_DEFINED,0,2,0,2,Info:LPC MT DTI,,game,MT vtable uEffect slot 40,Rendering,class uEffect
 0x005b62a0,10800,vfunc_44_setupFromEfl,uEffect,USER_DEFINED,0,2,5,13,Info:LPC MT DTI,,game,MT vtable uEffect slot 44,Rendering,class uEffect
-0x005b8cd0,37,shared_5b8cd0,uEffect,USER_DEFINED,0,0,0,30,Info:LPC MT DTI,,game,MT vtable uEffect slot 45,Rendering,class uEffect
+0x005b8cd0,37,shared_5b8cd0_parentJointMatrix,uEffect,USER_DEFINED,0,0,0,30,Info:LPC MT DTI,,game,MT vtable uEffect slot 45,Rendering,class uEffect
 0x005b8d00,283,FUN_005b8d00,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005b8e20,612,FUN_005b8e20,,DEFAULT,0,1,28,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005b90f0,1159,FUN_005b90f0,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
@@ -4551,7 +4551,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005f0160,7,vfunc_58,uEffect,USER_DEFINED,0,0,0,15,Info:LPC MT DTI,,game,MT vtable uEffect slot 58,Rendering,class uEffect
 0x005f0170,33,vfunc_59,uEffect,USER_DEFINED,0,0,0,3,Info:LPC MT DTI,,game,MT vtable uEffect slot 59,Rendering,class uEffect
 0x005f01a0,35,vfunc_60,uEffect,USER_DEFINED,0,0,0,3,Info:LPC MT DTI,,game,MT vtable uEffect slot 60,Rendering,class uEffect
-0x005f01d0,492,FUN_005f01d0,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
+0x005f01d0,492,updateElementsFollow,uEffect,USER_DEFINED,0,1,6,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005f0400,274,FUN_005f0400,,DEFAULT,0,1,4,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005f0520,167,FUN_005f0520,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005f05d0,130,FUN_005f05d0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
@@ -5216,13 +5216,13 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x006983b0,6,vfunc_06,rFacialPattern,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable rFacialPattern slot 6,,
 0x006983c0,77,newInstance,rFacialPattern::MyDTI,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT DTI rFacialPattern new_instance,,
 0x00698410,59,dtor,rFacialPattern,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable rFacialPattern slot 0,,
-0x00698450,141,vfunc_09,rFacialPattern,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable rFacialPattern slot 9,,
+0x00698450,141,vfunc_09_load,rFacialPattern,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable rFacialPattern slot 9,,
 0x006984e0,1066,vfunc_10,rFacialPattern,USER_DEFINED,0,0,5,1,Info:LPC MT DTI,,game,MT vtable rFacialPattern slot 10,,
 0x00698910,6,getDTI,rFacialAnimation,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI rFacialAnimation getdti,,
 0x00698920,6,vfunc_06,rFacialAnimation,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable rFacialAnimation slot 6,,
 0x00698930,77,newInstance,rFacialAnimation::MyDTI,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT DTI rFacialAnimation new_instance,,
 0x00698980,59,dtor,rFacialAnimation,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable rFacialAnimation slot 0,,
-0x006989c0,153,vfunc_09,rFacialAnimation,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable rFacialAnimation slot 9,,
+0x006989c0,153,vfunc_09_load,rFacialAnimation,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable rFacialAnimation slot 9,,
 0x00698a60,778,vfunc_10,rFacialAnimation,USER_DEFINED,0,0,5,1,Info:LPC MT DTI,,game,MT vtable rFacialAnimation slot 10,,
 0x00698d70,688,FUN_00698d70,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x00699040,180,FUN_00699040,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
@@ -5548,7 +5548,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x006d0300,151,newInstance,uFacial::MyDTI,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT DTI uFacial new_instance,,
 0x006d03a0,35,dtor,uFacial,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uFacial slot 0,,
 0x006d03d0,117,FUN_006d03d0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
-0x006d0450,208,vfunc_06,uFacial,USER_DEFINED,0,0,4,1,Info:LPC MT DTI,,game,MT vtable uFacial slot 6,,
+0x006d0450,208,vfunc_06_move,uFacial,USER_DEFINED,0,0,4,1,Info:LPC MT DTI,,game,MT vtable uFacial slot 6,,
 0x006d0520,2082,FUN_006d0520,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
 0x006d0d50,2028,FUN_006d0d50,,DEFAULT,0,1,4,0,,,game,default (no library evidence),,
 0x006d1540,1066,FUN_006d1540,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,

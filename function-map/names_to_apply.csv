@@ -34046,3 +34046,8 @@ address,kind,namespace,name,confidence,evidence
 0x00a44f90,function,uAk0D,spawnChild,high,"Audit 2026-11-06: generator child spawn: template 0x017BC3E0 (uAk01, think 0x1A030100) through cObjSetControl::spawnAk; counts +0x2354 alive < +0x2358 and +0x235C left; = LP1 FUN_0076DB70"
 0x007e27e0,function,sPlanetNetwork,getLocalMemberSlotThunk,medium,Audit 2026-11-06: calls sPlanetNetwork::getLocalMemberSlot; spawnAk 0x00F82730 refuses uAk01 in area 1-08 when it is 0 or 2
 0x017bc3e0,label,,g_uAk0DChildRecord,high,"Audit 2026-11-06: uAk0D generator child ObjSet record template (kind 2 Ak, think 0x1A030100, class 03 01 00 = uAk01); LP1 0x00CA65C0"
+0x005b8cd0,function,uEffect,shared_5b8cd0_parentJointMatrix,high,Cine2 2026-11-06: mpParent (+0x24) null or joint < 0 -> own matrix +0x120; else tail-jumps to parent vtable +0x40(joint) (crash 20261106-192454: freed parent)
+0x005f01d0,function,uEffect,updateElementsFollow,medium,"Cine2 2026-11-06: per element (0x230 each, table +0x1CC, count +0x1C0) with flags 0x800000: vfuncs +0xAC / +0xB0 (vfunc_44 setupFromEfl reads the parent joint matrix) and moves the particles by the delta"
+0x006d0450,function,uFacial,vfunc_06_move,high,"Cine2 2026-11-06: mpModel +0x24 (liveness checked), pattern +0x28, animation +0x2C; applies the frame (+0x3C) to the face rig and loops / clamps at mFrameNum"
+0x006989c0,function,rFacialAnimation,vfunc_09_load,high,"Cine2 2026-11-06: 'FCA' v2, fixes offsets at +0x20 (0xC each, count +8); same as LP1 0x0049D420"
+0x00698450,function,rFacialPattern,vfunc_09_load,high,"Cine2 2026-11-06: 'FCP' v1, fixes offsets at +0x24 (0x10 each, count u16 +6); same as LP1 0x0049DC30"

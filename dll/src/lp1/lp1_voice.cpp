@@ -42,6 +42,13 @@ using door::Json;
 
 namespace {
 
+// Cine2 2026-11-06: the Action Report takes LP1's clear (same keys as mission.cpp's ReportTakesClear, which is local there)
+bool ReportTakesClear() {
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    return GetPrivateProfileIntW(L"UI", L"NewMenus", 1, ini.c_str()) && GetPrivateProfileIntW(L"UI", L"NewPause", 1, ini.c_str()) &&
+           GetPrivateProfileIntW(L"UI", L"ActionReport", 1, ini.c_str());
+}
+
 typedef unsigned char u8;
 
 // ---------------------------------------------------------------- LP2
@@ -227,6 +234,7 @@ int g_spoken = 0, g_clicks = 0, g_cueCount = 0;
 bool g_bossSeen = false, g_bossDown = false, g_clearSeen = false;
 bool g_ak10Music = false;         // s223: BGM00007 started for uAk10
 double g_resultsAt = 0;          // the results theme waits for a running fade (or it would fade too)
+bool g_resultsArmed = false;      // Cine2 2026-11-06: mission clear seen; the theme starts when the Action Report opens
 std::set<u8*> g_ak00Engaged;
 double g_nextUnitScan = 0;
 
@@ -308,6 +316,7 @@ void OnStage(const std::string& st, double now) {
     g_ak10Music = false;
     g_fadeN = 0;
     g_resultsAt = 0;
+    g_resultsArmed = false;   // Cine2 2026-11-06
     LoadZones(st);
     if (st.empty()) return;
     for (auto& r : g_rows)   // preload this mission's bank so the first line doesn't wait for the disk
@@ -515,9 +524,18 @@ void WatchBossAndClear(double now) {
     if (clear && !g_clearSeen) {
         g_clearSeen = true;
         if (g_mission >= 1) {
-            Event("mission %d clear: LP1's results theme next", g_mission);
             if (!FadeRunning()) StartFade(0.5f, nullptr, now);
-            g_resultsAt = g_fadeT0 + g_fadeLen + 0.1;
+            // Cine2 2026-11-06 (Chris: "the results music starts the moment the boss dies"): in LP1 the clear cut-scene
+            // (d11x00, its own soundtrack) plays first and the results theme belongs to the result screen. With the
+            // Action Report on (it opens after the closing demos + [UI] ReportDelay) the theme waits for it
+            // (Lp1VoiceReportOpened); with LP1's own clear panel (no report, no demo) it starts now as before.
+            if (ReportTakesClear()) {
+                g_resultsArmed = true;
+                Event("mission %d clear: LP1's results theme waits for the Action Report", g_mission);
+            } else {
+                Event("mission %d clear: LP1's results theme next (clear panel)", g_mission);
+                g_resultsAt = g_fadeT0 + g_fadeLen + 0.1;
+            }
         }
         else Event("mission %d clear: no results theme (LP1's prologue has no result screen)", g_mission);
     }
@@ -601,6 +619,15 @@ void Lp1VoiceInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     if (GetPrivateProfileIntW(L"Dev", L"Enabled", 0, ini.c_str()) && GetPrivateProfileIntW(L"Dev", L"AudioInBackground", 0, ini.c_str()))
         HookCode((void*)0x00575CF0, (void*)hkSetTotal, (void**)&oSetTotal, "sSound total volume 0x00575CF0 ([Dev] AudioInBackground: no mute in the background)");
+}
+
+// Cine2 2026-11-06: ui_report.cpp Open(lp1) (game thread): the results theme of a cleared LP1 mission starts now
+void Lp1VoiceReportOpened() {
+    InitOnce();
+    if (!g_on || !g_resultsArmed) return;
+    g_resultsArmed = false;
+    g_resultsAt = Now();          // WatchBossAndClear starts it once no fade runs
+    Event("action report up: LP1's results theme (mission %d)", g_mission);
 }
 
 void Lp1VoiceFrame() {

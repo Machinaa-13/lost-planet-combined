@@ -18,6 +18,7 @@
 #include "ui_ingame.h"
 #include "ui_custom.h"
 #include "../lp1/mission.h"
+#include "../lp1/lp1_voice.h"   // Cine2 2026-11-06: Lp1VoiceReportOpened (LP1 results theme with the report)
 #include "../door/json.h"
 #include "../rebuild/rebuild.h"
 #include <algorithm>
@@ -344,6 +345,7 @@ void ReportGameThread() {  // dev\warp.cpp hkAreaMove via IngameGameThread
             clearTick = 0;
             Lp1MissionClosePanel();
             Open(true);
+            Lp1VoiceReportOpened();   // Cine2 2026-11-06: LP1's results theme starts with the report, not at the clear
         }
         if (!cleared) clearTick = 0;
         g_wasCleared = cleared;

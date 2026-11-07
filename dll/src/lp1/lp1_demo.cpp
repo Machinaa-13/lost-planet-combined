@@ -29,6 +29,7 @@
 #include <cstdio>
 #include <mutex>
 #include <string>
+#include <unordered_map>   // Cine2 2026-11-06: g_known
 #include <vector>
 #include <xinput.h>
 
@@ -49,6 +50,10 @@ BYTE* const kDtiMotionList = (BYTE*)0x018E2F00;
 BYTE* const kDtiCameraList = (BYTE*)0x018E249C;
 BYTE* const kDtiScheduler = (BYTE*)0x018E17B0;
 BYTE* const kDtiStrq = (BYTE*)0x018E19D0;
+BYTE* const kDtiCoord = (BYTE*)0x018E223C;           // Cine2 2026-11-06: uCoord (mpParent +0x24), uEffect
+BYTE* const kDtiEffect = (BYTE*)0x018E20BC;
+BYTE* const kDtiFacialAnim = (BYTE*)0x018E245C;      // Cine2 2026-11-06: rFacialAnimation (.fca), rFacialPattern (.fcp)
+BYTE* const kDtiFacialPattern = (BYTE*)0x018E243C;
 using GetResource_t = BYTE*(__fastcall*)(BYTE* self, void* edx, BYTE* dti, const char* path, uint32_t flags);
 using Release_t = void(__fastcall*)(BYTE* res);
 using PlaySched_t = BYTE*(__stdcall*)(const char* path, int line, char loop, char pause);   // RET 0x10
@@ -135,6 +140,41 @@ bool OnLine(BYTE* unit, int line) {
     return false;
 }
 bool InGameScene() { const char* s = CurrentScene(); return s && !strcmp(s, "aArea_1_08"); }
+
+// Cine2 2026-11-06: class of a live unit (getDTI = vtable slot 4, MtDTI name +4, parent +0x10)
+BYTE* UnitDti(BYTE* u) {
+    __try {
+        using GetDTI_t = BYTE*(__fastcall*)(void*, void*);
+        return ((GetDTI_t)(*(void***)u)[4])(u, nullptr);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+const char* DtiName(BYTE* dti) {
+    const char* n = nullptr;
+    return dti && Rd(dti + 4, &n) && n ? n : "?";
+}
+bool Derives(BYTE* u, BYTE* want) {
+    BYTE* d = UnitDti(u);
+    for (int guard = 0; d && guard < 32; guard++) {
+        if (d == want) return true;
+        if (!Rd(d + 0x10, &d)) return false;
+    }
+    return false;
+}
+// every unit on sPlanetUnit's move lines -> its class name (static strings in the exe)
+void LineUnits(std::unordered_map<BYTE*, const char*>* out, bool names) {
+    BYTE* pu = nullptr;
+    if (!Rd(kPlanetUnit, &pu) || !pu) return;
+    for (int l = 0; l < 64; l++) {
+        BYTE* u = nullptr;
+        Rd(pu + 0x20 + 0x18 * l + 0xC, &u);
+        for (int guard = 0; u && guard < 8192; guard++) {
+            (*out)[u] = names ? DtiName(UnitDti(u)) : nullptr;
+            BYTE* nx = nullptr;
+            if (!Rd(u + 0xC, &nx)) break;
+            u = nx;
+        }
+    }
+}
 
 bool Focused() {
     HWND w = GetForegroundWindow();
@@ -259,6 +299,13 @@ std::vector<BYTE*> g_res;
 std::vector<Hidden> g_hidden;
 uint8_t g_savedHud = 0;
 bool g_skipHeld = false, g_skipped = false;
+// Cine2 2026-11-06 (Chris's crash skipping d11x00 with [LP1Test] Effects=1): every unit that was on a move line while the
+// world was frozen (HideWorld, EndScheduler). A frozen unit doesn't run its move, so an effect frozen under the demo whose
+// parent unit (uCoord mpParent +0x24) died meanwhile keeps the freed pointer and, given back, reads the parent's joint
+// matrix through a garbage vtable (0x005B8CE7 uEffect::shared_5b8cd0). FixOrphans detaches (and ends) those first.
+std::unordered_map<BYTE*, const char*> g_known;
+int g_orphans = 0;                  // detached at world back (door demo status)
+bool g_orphanFix = true;            // [LP1Test] DemoOrphanFix (1 default; 0 = old behaviour, for the repro)
 int g_played = 0;
 std::vector<std::string> g_log;
 
@@ -276,6 +323,34 @@ void Note(const char* fmt, ...) {
 
 void SetState(St s) { g_st = s; g_stT = NowS(); }
 
+// Cine2 2026-11-06: units still on a line whose parent was a known unit that is gone: parent cleared (the coord then
+// uses its own matrix), effects also ended (kill, vtable +0x30). Called before the frozen units move again.
+int FixOrphans(const char* when) {
+    if (g_known.empty()) return 0;
+    std::unordered_map<BYTE*, const char*> cur;
+    bool fix = g_orphanFix;
+    LineUnits(&cur, false);
+    int n = 0, eff = 0;
+    for (auto& e : cur) {
+        BYTE* u = e.first;
+        BYTE* par = nullptr;
+        if (!Rd(u + 0x24, &par) || !par || cur.count(par)) continue;
+        auto k = g_known.find(par);
+        if (k == g_known.end() || !Derives(u, kDtiCoord)) continue;
+        bool isEff = Derives(u, kDtiEffect);
+        if (fix && !Wr(u + 0x24, (BYTE*)nullptr)) continue;
+        if (fix && isEff) SafeKill(u);
+        if (isEff) eff++;
+        n++;
+        if (n <= 16) Note("%s: %s %p: parent %p (%s) is gone -> %s", when, DtiName(UnitDti(u)), u, par, k->second,
+                          !fix ? "LEFT ([LP1Test] DemoOrphanFix=0)" : isEff ? "detached, effect ended" : "detached");
+    }
+    if (n) Note("%s: %d units had a parent that died under the demo (%d effects ended)", when, n, eff);
+    g_orphans += n;
+    return n;
+}
+void RememberUnits() { LineUnits(&g_known, true); }
+
 // hide + freeze the gameplay units (LP1 stops and hides the world under a demo too)
 std::vector<int> HideLines(bool scenery) {
     std::vector<int> v = g_hideLines;
@@ -284,6 +359,7 @@ std::vector<int> HideLines(bool scenery) {
 }
 void HideWorld(bool scenery) {
     g_hidden.clear();
+    RememberUnits();   // Cine2 2026-11-06
     g_hiddenLines = HideLines(scenery);
     BYTE* pu = nullptr;
     if (!Rd(kPlanetUnit, &pu) || !pu) return;
@@ -308,6 +384,7 @@ void ShowWorld() {
     // only units still on one of the lines (a unit killed meanwhile may be gone)
     BYTE* pu = nullptr;
     int back = 0;
+    FixOrphans("world back");   // Cine2 2026-11-06: before the frozen effects move again
     if (Rd(kPlanetUnit, &pu) && pu) {
         for (int line : g_hiddenLines) {
             BYTE* u = nullptr;
@@ -327,7 +404,16 @@ void ShowWorld() {
         }
     }
     Note("world back: %d of %zu hidden units restored", back, g_hidden.size());
+    {   // Cine2 2026-11-06: which ones went away under the demo (by class)
+        std::unordered_map<std::string, int> gone;
+        for (auto& h : g_hidden)
+            if (h.unit) { auto k = g_known.find(h.unit); gone[k != g_known.end() && k->second ? k->second : "?"]++; }
+        std::string s;
+        for (auto& g : gone) { if (!s.empty()) s += ", "; s += g.first + " x" + std::to_string(g.second); }
+        if (!s.empty()) Note("gone under the demo: %s", s.c_str());
+    }
     g_hidden.clear();
+    g_known.clear();
 }
 
 void ReleaseAll() {
@@ -344,6 +430,8 @@ bool StartScheduler(std::string* why) {
         const std::string& cls = p.first;
         std::string ext = cls == "rTexture" ? ".tex" : cls == "rModel" ? ".mod" : cls == "rMotionList" ? ".lmt" : cls == "rCameraList" ? ".lcm" : "";
         BYTE* dti = cls == "rTexture" ? kDtiTexture : cls == "rModel" ? kDtiModel : cls == "rMotionList" ? kDtiMotionList : cls == "rCameraList" ? kDtiCameraList : nullptr;
+        if (cls == "rFacialAnimation") { ext = ".fca"; dti = kDtiFacialAnim; }        // Cine2 2026-11-06: faces
+        else if (cls == "rFacialPattern") { ext = ".fcp"; dti = kDtiFacialPattern; }
         if (!dti || ext.empty()) continue;
         if (!NativeFile(p.second + ext)) { miss++; Note("missing %s%s (skipped)", p.second.c_str(), ext.c_str()); continue; }
         BYTE* r = LoadRes(dti, p.second.c_str());
@@ -385,6 +473,7 @@ void EndScheduler(const char* why) {
     else if (now != g_savedCam) Note("camera left as it is (%p): saved %p %s, scheduler %s", now, g_savedCam,
                                      g_savedCam && OnLine(g_savedCam, -1) ? "live" : "gone", schedLive ? "live" : "gone");
     if (g_strq && g_skipped) SafeStream(g_strq, g_demo.stop);
+    if (schedLive) RememberUnits();   // Cine2 2026-11-06: the scheduler's own units (they die with it)
     if (schedLive) SafeKill(g_sched);
     Note("%s %s at frame %.0f / %d (%.1f s); camera %p -> %p", g_demo.name.c_str(), why, g_frame, g_demo.frames,
          NowS() - g_t0, now, g_savedCam);
@@ -409,6 +498,7 @@ void Drop(const char* why) {
     g_sched = nullptr;
     g_savedCam = nullptr;
     g_hidden.clear();
+    g_known.clear();   // Cine2 2026-11-06
     g_hiddenLines.clear();
     g_queue.clear();
     g_chain = false;
@@ -563,6 +653,7 @@ void Lp1DemoInstall() {
     g_skipOn = IniInt(L"LP1Test", L"DemoSkip", 1) != 0;
     g_intro = IniInt(L"LP1Test", L"DemoIntro", 1) != 0;
     g_debug = IniInt(L"LP1Test", L"DemoDebug", 0);
+    g_orphanFix = IniInt(L"LP1Test", L"DemoOrphanFix", 1) != 0;   // Cine2 2026-11-06
     wchar_t buf[256];
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     GetPrivateProfileStringW(L"LP1Test", L"DemoHideLines", L"", buf, 256, ini.c_str());
@@ -761,6 +852,7 @@ Json Lp1DemoJson() {
     }
     j["units"] = us;
     j["hidden_units"] = (int)g_hidden.size();
+    j["orphans_fixed"] = g_orphans;   // Cine2 2026-11-06
     j["resources"] = (int)g_res.size();
     j["played"] = g_played;
     Json q = Json::Array();

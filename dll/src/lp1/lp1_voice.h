@@ -11,6 +11,8 @@ namespace door { struct Json; }
 void Lp1VoiceInstall();                      // Lp1MissionInstall (mission.cpp)
 void Lp1VoiceFrame();                        // dev\warp.cpp hkAreaMove, every game update (schedules, cues)
 void Lp1VoiceOnShow(int kind, int no);       // mission.cpp Show(): a radio message was queued for the subtitle line
+void Lp1VoiceReportOpened();                 // Cine2 2026-11-06: ui_report.cpp, the Action Report opened on an LP1
+                                             // clear: LP1's results theme starts now (never over the clear cut-scene)
 
 // ---- for teammates (Script's event interpreter, doors, bosses ...)
 bool Lp1VoicePlay(int kind, int no);         // speak a radio message now (kind 2 / 33 = LP1 msg_eng_02 number), LP1's
