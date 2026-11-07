@@ -27,6 +27,8 @@
 // Also here: the door command ring (the last 50 commands of every agent, reads too; a crash report ends with it).
 #include "door_internal.h"
 #include "../dev/warp.h"
+#include "../dev/frametimes.h"  // Smooth 2026-11-06: limiter wait per frame
+#include "../dev/bgcopy.h"      // Smooth 2026-11-06: BgCopyYieldFps
 #include <cmath>
 #include <map>
 #include <memory>
@@ -164,7 +166,13 @@ void __fastcall hkFrameTimer(void* self, void* edx) {
         if (Rd(m + 0x3C, &mf) && mf < 9999.f) g.gameMaxFps = mf;
         Wr(m + 0x3C, 10000.f);  // the limiter waits until dt >= mFps / mMaxFps
     }
+    if (int cap = BgCopyYieldFps()) {  // Smooth 2026-11-06: a copy yields to Chris's game (bgcopy.cpp), uncapped too
+        float mf;
+        if (Rd(m + 0x3C, &mf) && mf > (float)cap) Wr(m + 0x3C, (float)cap);
+    }
+    double ftT0 = FtNowMs();  // Smooth 2026-11-06
     oFrameTimer(self, edx);
+    FrameTimesAdd(FT_LIMITER, FtNowMs() - ftT0);  // Smooth 2026-11-06: the game's frame timer = limiter Sleep + spin
     try {  // /EHa: faults land here too
         double now = Now();
         // safety: release / idle owner / level change

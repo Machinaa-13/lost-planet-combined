@@ -18,6 +18,9 @@ catch {
     $how = "previous one in use, renamed to dinput8.dll.old$n"
 }
 if (Test-Path "$Build\LPC.sym") { Copy-Item "$Build\LPC.sym" "$g\LPC.sym" -ErrorAction SilentlyContinue }
+# Smooth 2026-11-06: LPC.types used to be a hard link into game\LP2 in every copy (make_second_instance.ps1 didn't list it), so
+# this Copy-Item wrote through into Chris's file: drop the copy's name first (deleting a link never touches the other names)
+if ($Copy -ne 'LP2' -and (Test-Path "$Build\LPC.types") -and (Test-Path "$g\LPC.types")) { Remove-Item "$g\LPC.types" -Force -ErrorAction SilentlyContinue }  # Smooth 2026-11-06
 if (Test-Path "$Build\LPC.types") { Copy-Item "$Build\LPC.types" "$g\LPC.types" -ErrorAction SilentlyContinue }  # Probe 2026-11-06
 foreach ($m in Get-ChildItem "$Build\lpc_*.dll" -ErrorAction SilentlyContinue) { Copy-Item $m.FullName (Join-Path $g $m.Name) -ErrorAction SilentlyContinue }
 "installed $Build into game\$Copy ($how)"

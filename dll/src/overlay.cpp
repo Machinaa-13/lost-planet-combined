@@ -25,6 +25,7 @@
 #include "ui/ui_ingame.h"  // Atrium 2026-11-02: TabGameKey  // LPC UI: our front-end menus draw in this frame and read input from these hooks
 #include "lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime (radio subtitles, clear panel, F11 section)
 #include "dev/bgcopy.h"  // Gate 2026-11-06: background copies read no input
+#include "dev/frametimes.h"  // Smooth 2026-11-06: frame-time recorder
 
 static std::atomic<bool> g_open;
 static int g_overlayKey = VK_F11;  // [Dev] OverlayKey (Chris, 2026-11-01: the whole dev menu on F11)
@@ -453,13 +454,20 @@ static void Frame(IDXGISwapChain* sc) {
 
 static HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* sc, UINT sync, UINT flags) {
     static bool failed;
-    if (!(flags & DXGI_PRESENT_TEST)) ShotPresent(sc);  // before the overlay draws, so it isn't in the picture
-    if (!failed && !(flags & DXGI_PRESENT_TEST)) {
+    if (flags & DXGI_PRESENT_TEST) return oPresent(sc, sync, flags);  // Smooth 2026-11-06 (same as before: nothing of ours runs)
+    FrameTimesPresentBegin();  // Smooth 2026-11-06: frame boundary for the frame-time recorder (dev\frametimes.cpp)
+    double t0 = FtNowMs();     // Smooth 2026-11-06
+    ShotPresent(sc);  // before the overlay draws, so it isn't in the picture
+    if (!failed) {
         __try { Frame(sc); }
         __except (EXCEPTION_EXECUTE_HANDLER) { failed = true; g_open = false; Log("overlay: disabled after an exception"); }
     }
-    if (!(flags & DXGI_PRESENT_TEST)) ShotAfterOverlay(sc);  // Vista 2026-11-02: LPC.shotui = screenshot with our UI
-    return oPresent(sc, sync, flags);
+    ShotAfterOverlay(sc);  // Vista 2026-11-02: LPC.shotui = screenshot with our UI
+    double t1 = FtNowMs();                  // Smooth 2026-11-06
+    FrameTimesAdd(FT_OVERLAY, t1 - t0);     // Smooth 2026-11-06: our shot / overlay / UI work in Present
+    HRESULT hr = oPresent(sc, sync, flags);
+    FrameTimesPresentEnd(FtNowMs() - t1);   // Smooth 2026-11-06: the real Present (GPU / DWM wait)
+    return hr;
 }
 
 void OverlaySetKey(int vk) { g_overlayKey = vk; }  // Keys 2026-11-02: settings KEYBINDS page (live)

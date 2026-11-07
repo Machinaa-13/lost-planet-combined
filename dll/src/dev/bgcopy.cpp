@@ -461,6 +461,23 @@ void BgCopyPadState(DWORD idx, DWORD* packet, void* gamepad, DWORD size) {
     *packet = g_gatedPacket[idx];  // one packet number while gated: LP2 sees one change to "nothing", then no input
 }
 
+// Smooth 2026-11-06: yield to Chris's game (bgcopy.h)
+static int g_yieldIni = 60;
+static char g_yieldMutex[64] = "sPlanetMain";  // [Dev] YieldMutex: another name only for tests (so a test never blocks Chris's start)
+static volatile long g_yieldNow;     // the cap in force (0 none)
+static volatile long g_chrisRunning;
+static void YieldCheck() {
+    if (!g_noActivate || !g_yieldIni) return;  // Chris's own copy has NoActivate=0: never yields
+    HANDLE h = OpenMutexA(SYNCHRONIZE, FALSE, g_yieldMutex);  // copies (MultiInstance=1) rename theirs; only an un-renamed LP2 has it
+    long on = h ? 1 : 0;
+    if (h) CloseHandle(h);
+    if (InterlockedExchange(&g_chrisRunning, on) != on)
+        Log(on ? "bgcopy: Chris's game (game\\LP2) is running: this copy yields, frame cap %d fps ([Dev] YieldFps)"
+               : "bgcopy: Chris's game is not running any more: frame cap back to normal (was %d fps)", g_yieldIni);
+    InterlockedExchange(&g_yieldNow, on ? g_yieldIni : 0);
+}
+int BgCopyYieldFps() { return (int)g_yieldNow; }
+
 void BgCopyFrame() {
     bool front = BgCopyFront();
     if (!front) {
@@ -477,6 +494,8 @@ void BgCopyFrame() {
     ULONGLONG now = GetTickCount64();
     if (now >= next) {
         next = now + 500;
+        static int yieldTick;
+        if ((yieldTick++ & 3) == 0) YieldCheck();  // Smooth 2026-11-06: every 2 s
         if (g_noActivate && g_mainWnd && !front && AboveForeground(g_mainWnd)) {
             static long n;
             if (n++ < 5) Log("bgcopy: window found above the window in front: sent to the bottom of the z-order");
@@ -496,7 +515,13 @@ void BgCopyInstall() {
     g_noActivate = GetPrivateProfileIntW(L"Dev", L"NoActivate", 0, ini.c_str());
     g_guardSec = GetPrivateProfileIntW(L"Dev", L"NoActivateGuard", 30, ini.c_str());
     g_startMs = GetTickCount64();
-    Log("bgcopy: [Dev] BackgroundInput=%d NoActivate=%d NoActivateGuard=%d", g_bgInput, g_noActivate, g_guardSec);
+    g_yieldIni = GetPrivateProfileIntW(L"Dev", L"YieldFps", 60, ini.c_str());  // Smooth 2026-11-06
+    {  // Smooth 2026-11-06
+        std::string a(ini.begin(), ini.end());
+        GetPrivateProfileStringA("Dev", "YieldMutex", "sPlanetMain", g_yieldMutex, sizeof(g_yieldMutex), a.c_str());
+    }
+    Log("bgcopy: [Dev] BackgroundInput=%d NoActivate=%d NoActivateGuard=%d YieldFps=%d", g_bgInput, g_noActivate, g_guardSec,
+        g_noActivate ? g_yieldIni : 0);  // Smooth 2026-11-06: YieldFps
     HMODULE exe = GetModuleHandleW(nullptr);
     if (g_bgInput == 0) {
         HMODULE u = GetModuleHandleW(L"user32.dll");
@@ -622,6 +647,8 @@ bool BgCopyDoorGet(const char* n, double* v) {
     else if (!strcmp(n, "sinks")) *v = g_sinks;
     else if (!strcmp(n, "armed")) *v = g_armed ? 1 : 0;
     else if (!strcmp(n, "selfTest")) *v = g_selfTest;
+    else if (!strcmp(n, "yieldFps")) *v = g_yieldNow;          // Smooth 2026-11-06
+    else if (!strcmp(n, "chrisRunning")) *v = g_chrisRunning;  // Smooth 2026-11-06
     else return false;
     return true;
 }

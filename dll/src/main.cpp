@@ -12,6 +12,7 @@
 #include "door/door.h"   // dev door (Keel, job 08)
 #include "lp1/mission.h" // Forge 2026-11-02: LP1 mission runtime
 #include "dev/bgcopy.h"  // Gate 2026-11-06: background copies (input gate, no focus grabs)
+#include "dev/frametimes.h"  // Smooth 2026-11-06: frame-time recorder
 void ModuleHostInit();   // module\modhost.cpp (split build)
 #include "ui/ui.h"  // LPC UI
 #include <unknwn.h>
@@ -78,6 +79,7 @@ static void Init() {
     g_gameDir = ExeDir();
     LogOpen(g_gameDir);
     ConfigLoad();
+    FrameTimesInstall();  // Smooth 2026-11-06: frame-time recorder ([Dev] FrameTimes, src\dev\frametimes.cpp)
     DWORD ts = 0, soi = 0;
     bool ok = ExeMatches(&ts, &soi);
     SYSTEMTIME st;

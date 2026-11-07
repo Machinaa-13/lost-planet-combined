@@ -127,6 +127,7 @@ KEYSF(page) KEYSF(idx) KEYSF(row) KEYSF(next) KEYSF(cfg) KEYSF(live) KEYSF(ed) K
 BGF(gated) BGF(front) BGF(backgroundInput) BGF(noActivate) BGF(droppedMouse) BGF(droppedKeys) BGF(droppedPad)
 BGF(droppedRumble) BGF(blockedCursor) BGF(blockedFocus) BGF(handBacks) BGF(activations) BGF(clickActivations) BGF(xinputHooked)
 BGF(sinks) BGF(armed) BGF(selfTest) BGF(blockedClip) BGF(blockedCursorPos) BGF(blockedHide)
+BGF(yieldFps) BGF(chrisRunning)  // Smooth 2026-11-06
 bool SetBg_selfTest(double v) { return BgCopyDoorSet("selfTest", v); }
 #undef BGF
 bool GetSpeed(double* v) { *v = DevSpeedLevel(); return true; }
@@ -365,6 +366,8 @@ const Field kFields[] = {
     {"input.sinks", nullptr, 0, T::Fn, 0, 0, false, "input", "times the window was found above the window in front and sent to the bottom of the z-order", GetBg_sinks, NoSet},
     {"input.armed", nullptr, 0, T::Fn, 0, 0, false, "input", "1 = clicked into since it came to the front (only then does a copy in front read input; NoActivate=1)", GetBg_armed, NoSet},
     {"input.selfTest", nullptr, 0, T::Fn, 1, 1, true, "input", "write 1 (copy in the background) = feed fake mouse / keys / pad / cursor calls through the gate; read = bits passed, 0xFF all (LPC.log line), -1 not run", GetBg_selfTest, SetBg_selfTest},
+    {"input.yieldFps", nullptr, 0, T::Fn, 0, 0, false, "input", "Smooth 2026-11-06: the frame cap this copy runs at because Chris's game\\LP2 runs ([Dev] YieldFps, default 60); 0 = none", GetBg_yieldFps, NoSet},
+    {"input.chrisRunning", nullptr, 0, T::Fn, 0, 0, false, "input", "Smooth 2026-11-06: 1 = Chris's game (the un-renamed sPlanetMain mutex) is running", GetBg_chrisRunning, NoSet},
 };
 #undef FEEL
 #undef CFG

@@ -12,7 +12,7 @@ if ((Split-Path -Qualifier $Src) -ne (Split-Path -Qualifier ([IO.Path]::GetFullP
 New-Item -ItemType Directory -Force $Dst | Out-Null
 $Dst = (Resolve-Path $Dst).Path
 
-$copy = @('LPC.ini','LPCNet.ini','xlive.dll','xlive_dummy.dll','dinput8.dll','LPC.sym','LPC.laa',
+$copy = @('LPC.ini','LPCNet.ini','xlive.dll','xlive_dummy.dll','dinput8.dll','LPC.sym','LPC.types','LPC.laa',  # Smooth 2026-11-06: + LPC.types (was a hard link into game\LP2)
           'LPCStats.ini','LPCUnlocks.ini','LPCChallenges.ini','files-used.csv','door-log.csv','LPC.warp')   # per instance (lead 2026-11-06: stats/unlocks/door log were hard links into Chris's copy)
 $skip = '^(crash\\|shots\\|door-watch\\|.*\.log$|LPC\.log\..*|dinput8\.dll\.old$|LPC\.installed$|LPCNet\.installed$|rebuild-verify\.csv$)'
 $linked = 0; $copied = 0

@@ -18,5 +18,8 @@ void BgCopyDeviceState(int kind, DWORD size, void* data);     // overlay.cpp hkG
 void BgCopyDeviceData(int kind, DWORD* count);                // overlay.cpp hkGetDeviceData
 void BgCopyPadState(DWORD idx, DWORD* packet, void* gamepad, DWORD size);  // ui_input.cpp hkXInputGetState
 
+// Smooth 2026-11-06: while Chris's own game (game\LP2, the un-renamed "sPlanetMain" mutex) runs, a copy (NoActivate=1)
+// caps itself to [Dev] YieldFps (default 60, 0 = off), uncapped door time included (door\clock.cpp applies it)
+int BgCopyYieldFps();   // 0 = no cap now
 bool BgCopyDoorGet(const char* name, double* v);  // door\fields.cpp: input.* fields
 bool BgCopyDoorSet(const char* name, double v);   // input.selfTest 1
