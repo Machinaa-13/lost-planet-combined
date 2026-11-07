@@ -220,6 +220,12 @@ class Templates:
 # ------------------------------------------------------------------ element conversion
 SOFT_PARTICLES = os.environ.get("LP1FX_SOFT", "1") != "0"   # test switch: LP1FX_SOFT=0 turns LP2's soft particles off
 TYPE9_SCALE = 2.0
+# Flake2 2026-11-06: LP1 type 2 / 14 3D quads are drawn as camera-facing sprites (approximation). A giant one (s10408
+# element 0: a 54-size black quad emitted every tick, rising 6 m a tick from 40 m under the ground) turned into a
+# screen-filling dark billboard near x -14000..-18500 that changed every tick: a 30 Hz brightness strobe (whole-frame
+# mean -15, sawtooth). Quads at least this big and shorter-lived are skipped until LP2's type 2 is decoded.
+QUAD_MAX_SIZE = 20.0
+QUAD_MIN_LIFE = 30   # ... unless they live at least a second (s10410's slow sky sheets, fade 40 + 10 + 40, stay)
 # Near fade on every converted sprite, not only where LP1 set renderFlags 0x10. Survey of s104 (2026-11-05, 168 points
 # on the walkable route, game camera turning 360 degrees at each): the flashes while turning were snowflakes within a
 # metre or two of the third-person camera, which orbits the player. Each was a big soft blob, drawn for one frame at
@@ -540,6 +546,10 @@ class Converter:
             warn = "type 7 flare: the sprites at the light only"
         elif t not in (0, 9, 12):
             warn = (warn + "; " if warn else "") + "type %d drawn as sprites" % t
+        if t in (2, 14) and not force_sprite and size[0] >= QUAD_MAX_SIZE:   # Flake2 2026-11-06
+            fi, _, ho, _, fo, _ = struct.unpack_from("<6H", env, 0) if ek else (0, 0, 0, 0, 0, 0)
+            if fi + ho + fo < QUAD_MIN_LIFE:
+                return None, "type %d quad of size %.1f living %d ticks: a screen-filling strobe as a sprite (skipped)" % (t, size[0], fi + ho + fo)
         el2 = L.Element([2, 0, ek, lk], [bytes(c), bytes(d), bytes(env) if ek else None, bytes(m)])
         return el2, warn
 

@@ -21,6 +21,8 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include <map>     // Flake2 2026-11-06: fx keys
+#include <tuple>
 
 namespace {
 
@@ -536,10 +538,17 @@ static void PatchImm(uintptr_t at, uint32_t expect, uint32_t value, const char* 
 // ((layer << 15 | depth15) << 12 | id12, sorted by the command executor 0x00499660). Equal keys are drawn in no fixed
 // order. Door "fx probe N" writes <game>\fxprobe.csv: per frame and element, sprites / min / max depth key.
 void* oElemUpdate; volatile u8* g_probeInst; volatile int g_probeLeft;
+volatile int g_keysLeft;   // Flake2 2026-11-06: fx keys
+volatile int g_hideOn;     // Flake2 2026-11-06: fx hide (drop chosen units' / elements' draw records)
 __declspec(naked) void ElemUpdateDetour() {
     __asm {
         cmp g_probeLeft, 0          // only while a probe runs
+        jg mark
+        cmp g_keysLeft, 0           // or fx keys (Flake2 2026-11-06)
+        jg mark
+        cmp g_hideOn, 0             // or fx hide (Flake2 2026-11-06)
         jle skip
+    mark:                           // Flake2 2026-11-06
         mov fs:[0x14], eax          // TIB ArbitraryUserPointer: per thread (elements are updated on worker threads)
         mov g_probeInst, eax
     skip:
@@ -553,7 +562,85 @@ u8* g_probeUnits[8]; int g_probeNU; void* g_pCtx[8]; int g_pCtxN[8]; int g_pUnit
 int g_pCnt[64], g_pMin[64], g_pMax[64], g_pOrder[64], g_pSeq, g_pElCtx[64]; void* g_ctxSeen[32]; int g_ctxSeenN;
 int CtxIndex(void* c) { for (int i = 0; i < g_ctxSeenN; i++) if (g_ctxSeen[i] == c) return i; if (g_ctxSeenN < 32) { g_ctxSeen[g_ctxSeenN] = c; return g_ctxSeenN++; } return 31; }
 volatile LONG g_submitRejects, g_submitRejectedRecs, g_submitRecs; int g_submitCap, g_submitPeak;
+// Flake2 2026-11-06: "fx keys N" = every draw record's FULL sort key per frame (layer | depth15 | id12), grouped by
+// (our unit, element, key) -> <game>\fxkeys.csv. Shows ties between units and per-frame changes of the low bits.
+std::map<std::tuple<int, int, uint32_t, void*, uint32_t, uint32_t>, int> g_keyAgg;   // src, el, key, ctx, texture handle (dword 0 bits 16-25), the element's own texture
+SRWLOCK g_keyLock = SRWLOCK_INIT;
+struct VtxCheck { const uint32_t* p; uint32_t h; int src; };   // fx keys: vertex data hashed at submit, checked again at Present
+std::vector<VtxCheck> g_vtx;
+static uint32_t VtxHash(const uint32_t* p) {
+    uint32_t h = 2166136261u;
+    __try { for (int i = 0; i < 32; i++) h = (h ^ p[i]) * 16777619u; } __except (EXCEPTION_EXECUTE_HANDLER) { h = 0; }
+    return h;
+}
+FILE* g_keysFile; int g_keysFrame;
+static uint32_t HandleTex(uint32_t h) {   // the texture LP2's shared cPrimTexHandleManager (sPrimitive +0x11c) holds at handle h
+    __try { u8* sp = *(u8**)0x018DE81C; u8* m = *(u8**)(sp + 0x11C); return *(uint32_t*)(*(u8**)(m + 4) + h * 0x14); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0xDEADDEAD; }
+}
+static uint32_t ElemTex() {   // texture of the element instance this thread is drawing (inst +0x1A0 -> +8, as FUN_005F7610)
+    __try { u8* ip = (u8*)(uintptr_t)__readfsdword(0x14); return ip ? *(uint32_t*)(*(u8**)(ip + 0x1A0) + 8) : 0; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0xDEADDEAD; }
+}
+void KeysPresent() {
+    if (g_keysLeft <= 0 || !g_keysFile) return;
+    AcquireSRWLockExclusive(&g_keyLock);
+    for (auto& kv : g_keyAgg)
+        fprintf(g_keysFile, "%d,%d,%d,%08X,%u,%u,%03X,%p,%u,%08X,%08X,%d\n", g_keysFrame, std::get<0>(kv.first), std::get<1>(kv.first), std::get<2>(kv.first),
+                std::get<2>(kv.first) >> 27, (std::get<2>(kv.first) >> 12) & 0x7FFF, std::get<2>(kv.first) & 0xFFF, std::get<3>(kv.first),
+                std::get<4>(kv.first), std::get<5>(kv.first), HandleTex(std::get<4>(kv.first)), kv.second);
+    {   // vertex data of this batch overwritten before Present? (per our unit)
+        int tot[9] = {}, chg[9] = {};
+        for (auto& v : g_vtx) { int s = v.src < 0 ? 8 : (v.src & 7); tot[s]++; if (VtxHash(v.p) != v.h) chg[s]++; }
+        for (int s = 0; s < 9; s++) if (tot[s]) fprintf(g_keysFile, "%d,%d,-9,VTX,0,0,0,0,%d,0,0,%d\n", g_keysFrame, s == 8 ? -1 : s, chg[s], tot[s]);
+        g_vtx.clear();
+    }
+    g_keyAgg.clear(); g_keysFrame++;
+    if (--g_keysLeft <= 0) { fclose(g_keysFile); g_keysFile = nullptr; }
+    ReleaseSRWLockExclusive(&g_keyLock);
+}
+// record dword 4 = the context's packed constant block (7 pointers: +0 light, +8 texture params, +0x10 colour block,
+// ...), attached when the draw flags have any of 0x88900A0. Hash of what the pointers point at (Flake2 2026-11-06).
+static uint32_t BlockHash(const uint32_t* rec) {
+    uint32_t h = 0;
+    __try {
+        const uint32_t* blk = (const uint32_t*)(uintptr_t)rec[4];
+        if (blk) for (int k = 0; k < 7; k++) {
+            h = h * 16777619u ^ (blk[k] ? 1u + k : 0u);
+            const uint32_t* q = (const uint32_t*)(uintptr_t)blk[k];
+            if (q && (k == 0 || k == 2 || k == 4)) for (int w = 0; w < (k == 4 ? 12 : 4); w++) h = (h ^ q[w]) * 16777619u;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { h = 0xDEADDEAD; }
+    return h;
+}
+static void Attribute(int* src, int* el) {   // which of our units / elements this thread is drawing (fx probe / keys)
+    __try {
+        u8* ip = (u8*)(uintptr_t)__readfsdword(0x14);
+        for (int k = 0; k < g_probeNU && ip; k++) {
+            u8* a2 = *(u8**)(g_probeUnits[k] + 0x1CC); unsigned c2 = *(uint16_t*)(g_probeUnits[k] + 0x1C0);
+            if (a2 && ip >= a2 && ip < a2 + c2 * 0x230) { *src = k; *el = (int)((ip - a2) / 0x230); break; }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+int g_hideU[32], g_hideE[32]; volatile int g_hideN;   // (probe unit index, element or -1); fixed arrays: read by worker threads
 int __fastcall SubmitDetour(void* ctx, void* edx, uint32_t* recs, int n) {
+    if (g_hideOn > 0) {   // Flake2 2026-11-06: fx hide
+        int src = -1, el = -1;
+        Attribute(&src, &el);
+        for (int i = 0; i < g_hideN && i < 32; i++) if (g_hideU[i] == src && (g_hideE[i] < 0 || g_hideE[i] == el)) return 0;
+    }
+    if (g_keysLeft > 0) {   // Flake2 2026-11-06
+        int src = -1, el = -1;
+        Attribute(&src, &el);
+        uint32_t et = ElemTex();
+        AcquireSRWLockExclusive(&g_keyLock);
+        for (int i = 0; i < n; i++) {
+            uint32_t h = BlockHash(recs + i * 10);
+            (void)h; g_keyAgg[std::make_tuple(src, el, recs[i * 10 + 2], ctx, (recs[i * 10] >> 16) & 0x3FFu, et)]++;
+            if (recs[i * 10 + 5] && g_vtx.size() < 200000) g_vtx.push_back({(const uint32_t*)(uintptr_t)recs[i * 10 + 5], VtxHash((const uint32_t*)(uintptr_t)recs[i * 10 + 5]), src});
+        }
+        ReleaseSRWLockExclusive(&g_keyLock);
+    }
     if (g_probeLeft > 0 && g_probeUnit) {
         __try {
             for (int k = 0; k < g_probeNU; k++) {
@@ -607,6 +694,16 @@ void Lp1FxInstall() {
     // 2026-11-04, door "fx status" draw_records_rejected). [LP1Test] FxRecordsK (default 64 = 65,536; 16 = LP2's).
     int recs = GetPrivateProfileIntW(L"LP1Test", L"FxRecordsK", 64, ini.c_str());
     if (recs > 16 && recs <= 128) PatchImm(0x0085631D, 0x00004000, (uint32_t)recs << 10, "draw records per context");
+    // Flake2 2026-11-06: the frame's temporary vertex buffer (sRender::mTempVertexBufSize, 2 MB; sPlanetMain ctor
+    // PUSH 0x200000 at 0x0085602D -> sPlanetRender -> sRender ctor, also the size of its 3 D3D dynamic buffers). Every
+    // effect batch copies its sprites' vertices into it (sPrimitive::vfunc_16 -> FUN_0048D280; 32 KB pages taken with
+    // InterlockedExchangeAdd by FUN_0048B8C0 from the parallel batch jobs). s104's LP1 weather + scenery need ~3.2 MB:
+    // past 2 MB a page request fails and that batch is silently not drawn. Which batches miss out depends on the order
+    // the worker jobs ran in, so with a frozen world and a fixed camera the picture still changed from frame to frame:
+    // haze clouds and flakes appearing for single frames (the remaining "effects flicker", found with fx hide / fx keys /
+    // door time pause). [LP1Test] FxTempVBMB (default 8; 2 = LP2's).
+    int tvb = GetPrivateProfileIntW(L"LP1Test", L"FxTempVBMB", 8, ini.c_str());
+    if (tvb > 2 && tvb <= 32) PatchImm(0x0085602E, 0x00200000, (uint32_t)tvb << 20, "temporary vertex buffer per frame");
     Lp1MissionAddHook(&kHook);
     HookCode((void*)0x00712560, (void*)PrimChunkDetour, (void**)&oPrimChunk, "lp1 fx: prim chunk counter");
     HookCode((void*)0x005F7840, (void*)ElemUpdateDetour, (void**)&oElemUpdate, "lp1 fx probe: type-0 element update (EAX = instance)");
@@ -652,9 +749,22 @@ static void StatInst(FILE* f) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     for (int i = 0; i < 26 * 6; i++) fprintf(f, ",%.1f", v[i]);
 }
+static unsigned g_tvbPeak, g_tvbSize, g_tvbFull, g_tvbFrames;   // Flake2 2026-11-06: temporary vertex buffer use (fx status)
+static void TempVbSample() {
+    __try {
+        u8* r = *(u8**)0x018D0CC8;   // g_sPlanetRender: sRender +0x418FBC mTempVertexBufSize, +0x418FC4 mTempVertexBufPt
+        if (!r) return;
+        unsigned size = *(unsigned*)(r + 0x418FBC), pt = (unsigned)*(int*)(r + 0x418FC4);
+        g_tvbSize = size; g_tvbFrames++;
+        if (pt > g_tvbPeak) g_tvbPeak = pt;
+        if (pt + 0x8000 > size - 0x20000) g_tvbFull++;   // the next 32 KB page would not fit under the scene's limit (size - 128 KB, the rest is the overlay's): batches were dropped
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
 void Lp1FxPresentStats(IDXGISwapChain* sc) {
     if (g_presentSleepMs > 0) Sleep(g_presentSleepMs);
+    TempVbSample();   // Flake2 2026-11-06
     ProbePresent();
+    KeysPresent();   // Flake2 2026-11-06
     if (g_statLeft <= 0) return;
     if ((g_statCount++ % g_statStride) != 0) return;
     ID3D11Device* dev = nullptr; ID3D11DeviceContext* ctx = nullptr; ID3D11Texture2D* back = nullptr;
@@ -798,6 +908,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         j["prim_chunk_calls"] = (double)g_chunkCalls;
         j["prim_chunk_failed"] = (double)g_chunkFails;
         j["draw_records"] = (double)g_submitRecs; j["draw_records_rejected"] = (double)g_submitRejectedRecs; j["draw_record_rejects"] = (double)g_submitRejects;
+        j["temp_vb_size"] = (double)g_tvbSize; j["temp_vb_peak_use"] = (double)g_tvbPeak; j["temp_vb_full_frames"] = (double)g_tvbFull; j["temp_vb_frames"] = (double)g_tvbFrames; g_tvbPeak = g_tvbFull = g_tvbFrames = 0;   // Flake2 2026-11-06
         j["draw_record_capacity"] = (double)g_submitCap; j["draw_record_peak_use"] = (double)g_submitPeak; g_submitPeak = 0;   // > 0: sprites were skipped for lack of primitive buffer
         j["foot_puffs"] = (double)g_steps[0];
         j["foot_puffs_deep"] = (double)g_steps[1];
@@ -837,6 +948,33 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         fprintf(g_probeFile, "\n");
         memset(g_pCnt, 0, sizeof g_pCnt); g_pSeq = 0; g_probeFrame = 0; g_probeLeft = n;
         for (int i = 0; i < 6000 && g_probeLeft > 0; i++) Sleep(10);
+        Json j = Json::Object(); j["ok"] = true; j["frames"] = (double)n;
+        Json us = Json::Array();
+        for (int k = 0; k < g_probeNU; k++) for (Set& s : g_sets) if (s.unit == g_probeUnits[k]) us.push(Json(s.efl));
+        j["units"] = us; return j;
+    }
+    if (sub == "hide") {   // Flake2 2026-11-06: fx hide <unit index> [element] | clear: drop those draw records (sim untouched)
+        if (Lower(arg(1)) == "clear" || arg(1).empty()) { g_hideOn = 0; g_hideN = 0; }
+        else {
+            if (!g_hideOn) { g_probeNU = 0; for (Set& s : g_sets) if (s.unit && !s.muted && UnitAlive(s.unit) && g_probeNU < 8) g_probeUnits[g_probeNU++] = s.unit; }
+            if (g_hideN < 32) { g_hideU[g_hideN] = atoi(arg(1).c_str()); g_hideE[g_hideN] = arg(2).empty() ? -1 : atoi(arg(2).c_str()); g_hideN = g_hideN + 1; }
+            g_hideOn = 1;
+        }
+        Json j = Json::Object(); j["ok"] = true; j["hidden"] = (double)g_hideN;
+        Json us = Json::Array(); for (int k = 0; k < g_probeNU; k++) for (Set& s : g_sets) if (s.unit == g_probeUnits[k]) us.push(Json(s.efl));
+        j["units"] = us; return j;
+    }
+    if (sub == "keys") {   // Flake2 2026-11-06: fx keys N: full sort key of every draw record, per frame -> <game>\fxkeys.csv
+        int n = atoi(arg(1).c_str()); if (n <= 0) n = 4; if (n > 120) n = 120;
+        if (g_keysLeft > 0 || g_probeLeft > 0) { Json e = Json::Object(); e["ok"] = false; e["error"] = "busy"; return e; }
+        g_probeNU = 0;
+        for (Set& s : g_sets) if (s.unit && !s.muted && UnitAlive(s.unit) && g_probeNU < 8) g_probeUnits[g_probeNU++] = s.unit;
+        std::wstring f = g_gameDir + L"\\fxkeys.csv";
+        if (_wfopen_s(&g_keysFile, f.c_str(), L"w") || !g_keysFile) { Json e = Json::Object(); e["ok"] = false; e["error"] = "cannot write fxkeys.csv"; return e; }
+        fprintf(g_keysFile, "frame,src,el,key,layer,depth,id,ctx,handle,eltex,handletex,count\n");
+        AcquireSRWLockExclusive(&g_keyLock); g_keyAgg.clear(); g_vtx.clear(); g_keysFrame = 0; ReleaseSRWLockExclusive(&g_keyLock);
+        g_keysLeft = n + 1;   // the first Present only flushes a partial frame (rows of frame 0 = partial)
+        for (int i = 0; i < 6000 && g_keysLeft > 0; i++) Sleep(10);
         Json j = Json::Object(); j["ok"] = true; j["frames"] = (double)n;
         Json us = Json::Array();
         for (int k = 0; k < g_probeNU; k++) for (Set& s : g_sets) if (s.unit == g_probeUnits[k]) us.push(Json(s.efl));
