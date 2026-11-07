@@ -219,3 +219,4 @@ address,kind,namespace,name,confidence,evidence
 0x00619810,function,uMovie,setAudioEnable,high,"+0x19 mAudioEnable (LP1 uMovie createProperty 0x00618F60)"
 0x00619800,function,uMovie,setLoop,high,"+0x18 mLoop (LP1)"
 0x00C25820,label,,g_menuMovieNames,high,"movie titlemenu1, 2, 3 (cDemoStartUp)"
+0x00CBD4D8,label,,g_missionMapView,high,"Atlas3 2026-11-06: 12 x (f32 x, f32 y): top-left of the 384x544 view (0x00CBD5A0) into etc\missionselect\zentaimap_BM (800x960) per mission index (uIdMissionSelect00 update 0x009601E0 writes +0x5C/+0x60); index 0 = (0,0)"
