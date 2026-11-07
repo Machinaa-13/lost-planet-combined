@@ -29,6 +29,7 @@
 #include "../rebuild/rebuild.h"
 #include "../feel/feel.h"
 #include "../lp1/mission.h"  // Lp1MissionBosses (LP1 boss bars)
+#include "ui_obit.h"         // Obit 2026-11-06: who killed you (killer names in LP2's kill notices)
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -80,6 +81,8 @@ std::atomic<ULONGLONG> g_noticeTick;  // a dropped LP2 notice (the weapon panel 
 char g_noticeName[32];               // its weapon name line (learned as that weapon's display name)
 char g_noticeText[512];              // the whole notice (shown as a short line when it isn't a weapon change; Callsign 2026-11-05: 128 -> 512)
 ULONGLONG g_noticeClaimed;           // the notice tick a weapon change took
+float g_bossBottom;        // Obit 2026-11-06: where the boss bars end this frame (0 = none), for DrawToast
+ULONGLONG g_bossTick;
 std::string PlainText(const char* s);
 std::atomic<ULONGLONG> g_cockpitTick;
 ULONGLONG g_drawTick[MCount];  // last time LP2 drew (or asked to draw) each cockpit movie
@@ -223,6 +226,18 @@ void TakeNotice(const char* html) {
     strncpy_s(g_noticeName, nm.c_str(), _TRUNCATE);
 }
 
+// Obit 2026-11-06: the call's arguments with the first string replaced (plain C under __try: they live on LP2's stack)
+bool ObitSwapString(const GVal* args, int n, GVal* out, const char* str) {
+    __try {
+        bool done = false;
+        for (int i = 0; i < n; i++) {
+            out[i] = args[i];
+            if (!done && args[i].type == 4) { out[i].s = str; done = true; }
+        }
+        return done;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
 using Invoke_t = char(__fastcall*)(BYTE* movie, void* edx, int zero, const char* path, const GVal* args, int n);
 Invoke_t oInvoke;
 char __fastcall hkInvoke(BYTE* movie, void* edx, int zero, const char* path, const GVal* args, int n) {
@@ -234,10 +249,19 @@ char __fastcall hkInvoke(BYTE* movie, void* edx, int zero, const char* path, con
         if (mi >= 0) { if (TapCopy(path, args, n, &t, key, first)) TapRecord(mi, key, first, t); }
         else if (g_cockpit && TapCopy(path, args, n, &t, key, first)) {
             const char* cls = Seen(movie, false)->cls;
+            bool notice259 = !strcmp(cls, "uMessage2") && !strcmp(key, "createMessage") && t.n >= 6 &&
+                             first[0].type == 3 && (int)t.num[5] == 259;
+            // Obit 2026-11-06: a kill notice gets the real killer ("Enemy Akrid killed CK" -> "Dongo killed CK"; a
+            // fall / own grenade gets its own line), in our toast and in LP2's own banner (HudNotices=1)
+            static char obitHtml[512];
+            GVal obitArgs[16];
+            if (notice259 && ObitRewriteNotice(t.str, obitHtml, sizeof(obitHtml))) {
+                strncpy_s(t.str, obitHtml, _TRUNCATE);
+                if (n > 0 && n <= 16 && ObitSwapString(args, n, obitArgs, obitHtml)) args = obitArgs;
+            }
             // LP2's notice banners ("Equipped / Rifle", item obtained ...): uMessage2 createMessage with style 259
             // (world name tags and arrows use 771). Dropped with the new HUD: the weapon panel shows the change.
-            if (S.on && S.dropNotices && !strcmp(cls, "uMessage2") && !strcmp(key, "createMessage") && t.n >= 6 &&
-                first[0].type == 3 && (int)t.num[5] == 259) {
+            if (S.on && S.dropNotices && notice259) {
                 TakeNotice(t.str);   // Callsign 2026-11-05: moved into TakeNotice (also fed by the HudDebug test hook)
                 if (g_tapLog) fprintf(g_tapLog, "%llu DROPPED notice \"%s\"\n", Now(), t.str);
                 return 1;
@@ -1326,6 +1350,7 @@ void DrawToast() {
     if (age < 600 || age > 3600) return;  // wait: a weapon change may still claim it
     float a = age > 3000 ? (3600 - age) / 600.f : 1.f;
     float y = F.y0 + F.m + Px(40);
+    if (g_bossBottom > 0.f && Now() - g_bossTick < 200) y = fmaxf(y, g_bossBottom + Px(10));  // Obit 2026-11-06: below the boss bars
     float cx = (F.x0 + F.x1) * 0.5f;
     // Callsign 2026-11-05: the whole notice, never cut: word-wrapped into centred lines when it is wider than the
     // centre of the 16:9 frame (long gamertags / "<killer> killed <name>")
@@ -1614,6 +1639,8 @@ void DrawBoss(const State& s, float dt, float top) {
         if ((BYTE*)units[i] == boss && lp2Gauge) continue;  // lead 2026-11-03: LP2's own gauge already shows it (real uAk40: two bars)
         else if (BossLife((BYTE*)units[i], &cur, &max) && cur > 0.f)
             { y += DrawOneBossBar(y, BossName((BYTE*)units[i], names[i]).c_str(), cur, max, true, ghost[slot], hold[slot], dt); slot++; }
+    g_bossBottom = slot ? y : 0.f;   // Obit 2026-11-06: the toast goes below the boss bars
+    g_bossTick = Now();
 }
 
 // ---------------------------------------------------------------- damage numbers
@@ -1721,6 +1748,7 @@ void HudInstall() {
     HudReloadSettings();
     Log("ui: new HUD %s ([UI] NewHud), scale %.2f, %s, reticle %d, keep LP2 movies 0x%X%s", S.on ? "on" : "off", S.scale,
         S.edge ? "edge" : "center", S.reticle, S.keep, S.debug ? ", tap log on" : "");
+    ObitInstall();  // Obit 2026-11-06: death records (killer names); the notice rewrite needs the Flash tap below
     if (!S.on && !S.debug) return;
     if (S.debug) {
         g_tapLog = _wfsopen((g_gameDir + L"\\hud-tap.log").c_str(), L"w", _SH_DENYNO);  // readable while the game runs
@@ -1840,6 +1868,11 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
             }
         }
     }
+    // Obit 2026-11-06: player heights (fall detection) + our own line for a death LP2 posted no notice for
+    if (const char* ours = ObitFrame()) {
+        if (S.dropNotices) { Tap t; strncpy_s(t.str, ours, _TRUNCATE); TakeNotice(t.str); }
+        if (g_tapLog) fprintf(g_tapLog, "%llu OBIT notice \"%s\"\n", Now(), ours);
+    }
     State s = Read();
     if (!s.valid) return;
     static ULONGLONG nextDump;
@@ -1870,7 +1903,8 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
     float compassH = (S.compass && life && !(S.keep & (1u << MRader))) ? DrawCompass(s) : 0.f;
     if (camp || life) DrawBoss(s, dt, compassH);
     if (S.dmgNums && life) DrawDamageNumbers();
-    if (life) DrawToast();
+    // Obit 2026-11-06: also while you are down (LP2 hides the life movie at your death, so "Killed by ..." was never seen)
+    if (life || s.life <= 0.f) DrawToast();
     if (S.prompts && s.drawn[MOther] && !(S.keep & (1u << MOther))) { DrawDataPosts(); DrawPrompts(s, dt); }
 }
 

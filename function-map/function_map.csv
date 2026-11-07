@@ -8749,7 +8749,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007e2440,636,FUN_007e2440,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x007e26c0,144,FUN_007e26c0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
 0x007e2750,144,FUN_007e2750,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
-0x007e27e0,11,FUN_007e27e0,,DEFAULT,0,55,1,0,,,game,default (no library evidence),,
+0x007e27e0,11,getLocalMemberSlotThunk,sPlanetNetwork,USER_DEFINED,0,55,1,0,,,game,default (no library evidence),,
 0x007e27f0,23,FUN_007e27f0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Network,all 1 callers are Network
 0x007e2810,49,FUN_007e2810,,DEFAULT,0,58,0,0,,,game,default (no library evidence),,
 0x007e2850,49,FUN_007e2850,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
@@ -10405,8 +10405,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00859330,126,FUN_00859330,,DEFAULT,0,9,3,0,,,game,default (no library evidence),,
 0x008593b0,114,FUN_008593b0,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
 0x00859430,46,FUN_00859430,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Network,all 1 callers are Network
-0x00859460,155,FUN_00859460,,DEFAULT,0,13,3,0,,,game,default (no library evidence),,
-0x00859500,126,FUN_00859500,,DEFAULT,0,3,3,0,,,game,default (no library evidence),,
+0x00859460,155,postBattleMessage,,USER_DEFINED,0,13,3,0,,,game,default (no library evidence),,
+0x00859500,126,postKillMessage,,USER_DEFINED,0,3,3,0,,,game,default (no library evidence),,
 0x00859580,121,FUN_00859580,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
 0x00859600,165,FUN_00859600,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Player,all 1 callers are Player
 0x008596b0,104,FUN_008596b0,,DEFAULT,0,16,2,0,,,game,default (no library evidence),,
@@ -12532,11 +12532,11 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x008b0070,64,vfunc_18,uBattleMessage,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,MsgBattle | MsgNickname,game,MT vtable uBattleMessage slot 18,UI/Flash,class uBattleMessage
 0x008b00b0,15,FUN_008b00b0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x008b00c0,562,FUN_008b00c0,,DEFAULT,0,1,4,0,,KillPlayerName | DeadPlayerName | PlayerName | TeamName | Team Name | WeaponName | DatapostNo | RespornTime | KillCount | WarGauge | AreaJumpWait,game,default (no library evidence),Weapons,string 'Weapon'
-0x008b0300,482,FUN_008b0300,,DEFAULT,0,1,5,0,,MsgBattle | UNKNOWN,game,default (no library evidence),,
+0x008b0300,482,formatKiller,uBattleMessage,USER_DEFINED,0,1,5,0,,MsgBattle | UNKNOWN,game,default (no library evidence),,
 0x008b0500,98,FUN_008b0500,,DEFAULT,0,1,2,0,,MsgBattle,game,default (no library evidence),,
 0x008b0570,111,FUN_008b0570,,DEFAULT,0,1,2,0,,UNKNOWN WEAPON | MsgCommon,game,default (no library evidence),,
 0x008b05e0,196,FUN_008b05e0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x008b06b0,472,FUN_008b06b0,,DEFAULT,0,1,8,0,,MsgBattle,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x008b06b0,472,formatLine,uBattleMessage,USER_DEFINED,0,1,8,0,,MsgBattle,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x008b08c0,84,FUN_008b08c0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x008b0920,216,FUN_008b0920,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x008b0a70,271,FUN_008b0a70,,DEFAULT,0,1,4,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
@@ -12563,15 +12563,15 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x008b3890,625,FUN_008b3890,,DEFAULT,0,1,13,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x008b3b10,120,FUN_008b3b10,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x008b3ba0,966,FUN_008b3ba0,,DEFAULT,0,1,9,0,,,game,default (no library evidence),,
-0x008b4050,2280,FUN_008b4050,,DEFAULT,0,1,14,0,,,game,default (no library evidence),,
+0x008b4050,2280,buildKillRecord,uBattleMessage,USER_DEFINED,0,1,14,0,,,game,default (no library evidence),,
 0x008b4940,665,FUN_008b4940,,DEFAULT,0,1,6,0,,,game,default (no library evidence),,
 0x008b4be0,1921,FUN_008b4be0,,DEFAULT,0,1,16,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x008b53a0,39,newInstance,uBattleMessage::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI uBattleMessage new_instance,UI/Flash,class uBattleMessage::MyDTI
 0x008b53d0,53,dtor,uBattleMessage,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uBattleMessage slot 0,UI/Flash,class uBattleMessage
 0x008b5410,69,vfunc_09,uBattleMessage,USER_DEFINED,0,0,4,1,Info:LPC MT DTI,,game,MT vtable uBattleMessage slot 9,UI/Flash,class uBattleMessage
-0x008b5460,929,FUN_008b5460,,DEFAULT,0,1,8,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x008b5460,929,showQueued,uBattleMessage,USER_DEFINED,0,1,8,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x008b5810,115,FUN_008b5810,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
-0x008b5890,190,FUN_008b5890,,DEFAULT,0,1,5,0,,,game,default (no library evidence),,
+0x008b5890,190,queueKill,uBattleMessage,USER_DEFINED,0,1,5,0,,,game,default (no library evidence),,
 0x008b5950,185,FUN_008b5950,,DEFAULT,0,1,5,0,,,game,default (no library evidence),,
 0x008b5a10,203,vfunc_06,uBattleMessage,USER_DEFINED,0,0,6,1,Info:LPC MT DTI,ff^A,game,MT vtable uBattleMessage slot 6,UI/Flash,class uBattleMessage
 0x008b5ae0,36,FUN_008b5ae0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
@@ -13215,7 +13215,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x008dd0b0,45,dtor,uCtrlCamera::Quake,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uCtrlCamera::Quake slot 0,Camera,class uCtrlCamera::Quake
 0x008dd0e0,30,dtor,uCtrlCamera::QuakeControl,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uCtrlCamera::QuakeControl slot 0,Camera,class uCtrlCamera::QuakeControl
 0x008dd100,27,IsHumanSubtype010D,Unit,USER_DEFINED,0,5,0,0,,,game,default (no library evidence),,
-0x008dd120,21,FUN_008dd120,,DEFAULT,0,6,0,0,,,game,default (no library evidence),,
+0x008dd120,21,isHumanInActGroup20,,USER_DEFINED,0,6,0,0,,,game,default (no library evidence),,
 0x008dd140,40,FUN_008dd140,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
 0x008dd170,128,Start,uCtrlCamera::ChangePos,USER_DEFINED,0,4,0,0,,,game,default (no library evidence),,
 0x008dd1f0,239,FUN_008dd1f0,,DEFAULT,0,5,0,0,,,game,default (no library evidence),Camera,all 5 callers are Camera
@@ -13542,8 +13542,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009009f0,21,FUN_009009f0,,DEFAULT,0,5,0,0,,,game,default (no library evidence),,
 0x00900a10,21,FUN_00900a10,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00900a30,30,FUN_00900a30,,DEFAULT,0,4,1,0,,,game,default (no library evidence),,
-0x00900a50,33,FUN_00900a50,,DEFAULT,0,8,0,0,,,game,default (no library evidence),,
-0x00900a80,62,FUN_00900a80,,DEFAULT,0,32,0,0,,,game,default (no library evidence),,
+0x00900a50,33,weaponFromSlot,sGameManager,USER_DEFINED,0,8,0,0,,,game,default (no library evidence),,
+0x00900a80,62,unitFromHandle,sGameManager,USER_DEFINED,0,32,0,0,,,game,default (no library evidence),,
 0x00900ac0,72,FUN_00900ac0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00900b10,85,FUN_00900b10,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
 0x00900b70,85,FUN_00900b70,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
@@ -13755,18 +13755,18 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00912410,119,FUN_00912410,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
 0x00912490,119,FUN_00912490,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
 0x00912510,119,FUN_00912510,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
-0x00912590,3130,FUN_00912590,,DEFAULT,0,1,29,0,,,game,default (no library evidence),,
+0x00912590,3130,recordDeath,cThink,USER_DEFINED,0,1,29,0,,,game,default (no library evidence),,
 0x009132e0,179,FUN_009132e0,,DEFAULT,0,3,4,0,,,game,default (no library evidence),,
 0x009133a0,45,FUN_009133a0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x009133d0,127,FUN_009133d0,,DEFAULT,0,1,7,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00913450,60,FUN_00913450,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x009134a0,540,FUN_009134a0,,DEFAULT,0,1,13,0,,,game,default (no library evidence),,
-0x009136c0,1227,FUN_009136c0,,DEFAULT,0,2,13,0,,,game,default (no library evidence),,
+0x009136c0,1227,onDeath,cThink,USER_DEFINED,0,2,13,0,,,game,default (no library evidence),,
 0x00913b90,121,FUN_00913b90,,DEFAULT,0,1,2,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00913c10,9341,vfunc_30,cThink,USER_DEFINED,0,1,83,723,Info:LPC MT DTI,,game,MT vtable cThink slot 30,AI,class cThink
 0x00916290,1715,vfunc_31,cThink,USER_DEFINED,0,1,46,723,Info:LPC MT DTI,,game,MT vtable cThink slot 31,AI,class cThink
 0x00916a40,372,vfunc_07,cThink,USER_DEFINED,0,4,4,1,Info:LPC MT DTI,,game,MT vtable cThink slot 7,AI,class cThink
-0x00916bc0,82,FUN_00916bc0,,DEFAULT,0,4,1,0,,,game,default (no library evidence),,
+0x00916bc0,82,dieFromLastHit,cThink,USER_DEFINED,0,4,1,0,,,game,default (no library evidence),,
 0x00916c20,107,FUN_00916c20,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00916c90,22,FUN_00916c90,,DEFAULT,0,5,0,0,,,game,default (no library evidence),,
 0x00916cb0,16,FUN_00916cb0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
@@ -17572,7 +17572,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009aab90,76,FUN_009aab90,,DEFAULT,0,4,1,0,,,game,default (no library evidence),AI,all 4 callers are AI
 0x009aabe0,25,FUN_009aabe0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x009aac00,49,FUN_009aac00,,DEFAULT,0,2,0,0,,,game,default (no library evidence),Player,all 2 callers are Player
-0x009aad10,44,FUN_009aad10,,DEFAULT,0,9,0,0,,,game,default (no library evidence),,
+0x009aad10,44,killCategory,,USER_DEFINED,0,9,0,0,,,game,default (no library evidence),,
 0x009aae00,61,FUN_009aae00,,DEFAULT,0,5,1,0,,,game,default (no library evidence),,
 0x009aae60,129,FUN_009aae60,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
 0x009aaf00,55,FUN_009aaf00,,DEFAULT,0,459,0,0,,,game,default (no library evidence),,
@@ -18376,7 +18376,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00a030b0,181,vfunc_96,uAk00,USER_DEFINED,0,0,5,13,Info:LPC MT DTI,,game,MT vtable uAk00 slot 96,Enemy,class uAk00
 0x00a03210,1957,FUN_00a03210,,DEFAULT,0,1,11,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a039c0,315,FUN_00a039c0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
-0x00a03b00,1411,FUN_00a03b00,,DEFAULT,0,1,7,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00a03b00,1411,actRoofEntrance,uAk00,USER_DEFINED,0,1,7,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a040b0,280,vfunc_52,uAk16,USER_DEFINED,0,0,3,4,Info:LPC MT DTI,,game,MT vtable uAk16 slot 52,Enemy,class uAk16
 0x00a041d0,5,vfunc_52,uAk66,ANALYSIS,1,0,1,2,Info:LPC MT DTI,,game,MT vtable uAk66 slot 52,Enemy,class uAk66
 0x00a041e0,529,vfunc_93,uAk00,USER_DEFINED,0,0,18,13,Info:LPC MT DTI,,game,MT vtable uAk00 slot 93,Enemy,class uAk00
@@ -19068,7 +19068,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00a44e10,251,FUN_00a44e10,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a44f10,97,dtor,uAk0D,USER_DEFINED,0,0,4,1,Info:LPC MT DTI,,game,MT vtable uAk0D slot 0,Enemy,class uAk0D
 0x00a44f80,16,vfunc_96,uAk0D,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uAk0D slot 96,Enemy,class uAk0D
-0x00a44f90,891,FUN_00a44f90,,DEFAULT,0,2,2,0,,,game,default (no library evidence),Enemy,all 2 callers are Enemy
+0x00a44f90,891,spawnChild,uAk0D,USER_DEFINED,0,2,2,0,,,game,default (no library evidence),Enemy,all 2 callers are Enemy
 0x00a45310,345,FUN_00a45310,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a454e0,324,vfunc_94,uAk0D,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uAk0D slot 94,Enemy,class uAk0D
 0x00a45560,241,uAk0E,uAk0E,USER_DEFINED,0,3,3,0,Info:LPC MT DTI,,game,MT DTI uAk0E ctor,Enemy,class uAk0E

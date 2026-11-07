@@ -34046,6 +34046,20 @@ address,kind,namespace,name,confidence,evidence
 0x00a44f90,function,uAk0D,spawnChild,high,"Audit 2026-11-06: generator child spawn: template 0x017BC3E0 (uAk01, think 0x1A030100) through cObjSetControl::spawnAk; counts +0x2354 alive < +0x2358 and +0x235C left; = LP1 FUN_0076DB70"
 0x007e27e0,function,sPlanetNetwork,getLocalMemberSlotThunk,medium,Audit 2026-11-06: calls sPlanetNetwork::getLocalMemberSlot; spawnAk 0x00F82730 refuses uAk01 in area 1-08 when it is 0 or 2
 0x017bc3e0,label,,g_uAk0DChildRecord,high,"Audit 2026-11-06: uAk0D generator child ObjSet record template (kind 2 Ak, think 0x1A030100, class 03 01 00 = uAk01); LP1 0x00CA65C0"
+0x00912590,function,cThink,recordDeath,high,"Obit 2026-11-06: __thiscall(think, char, hit) RET 8; resolves hit+0x30 attacker handle via sGameManager+0x6814, writes think +0x111 killer player / +0x14C killer type id / +0x14A serial / +0x150 weapon type; hooked by ui_obit.cpp"
+0x009136c0,function,cThink,onDeath,medium,"Obit 2026-11-06: called from 0x00916BC0 (player/om death, hit = char+0x10DC) and 0x00916C20 (forced enemy death); calls 0x00912590"
+0x00916bc0,function,cThink,dieFromLastHit,medium,"Obit 2026-11-06: char -> 0x009136C0(char, char+0x10DC if its +0x55 set else 0); from cThinkPlayer::vfunc_14 at life <= 0"
+0x00900a80,function,sGameManager,unitFromHandle,high,"Obit 2026-11-06: __thiscall(gm, u16 handle): handle & 0x7FFF < 0x200 -> *(gm+0x6814+i*4) -> +0x40 unit"
+0x00900a50,function,sGameManager,weaponFromSlot,high,"Obit 2026-11-06: __thiscall(gm, u16 slot < 0x100) -> *(gm+0x7814+slot*4)"
+0x009aad10,function,,killCategory,high,"Obit 2026-11-06: (category, model) -> 1 soldier / 2 VS / 3 Akrid; Akrid models 0x12,0x20-23,0x26-29,0x30,0xC6 -> 2, 0x31 -> 6"
+0x008b0300,function,uBattleMessage,formatKiller,high,"Obit 2026-11-06: (buf, kind, index, flag): kind 0 player name, 2/3/4 = MsgBattle 189 Enemy Akrid / 191 Enemy Soldier / 190 Enemy VS"
+0x008b06b0,function,uBattleMessage,formatLine,high,Obit 2026-11-06: expands <$KillPlayerName>/<$DeadPlayerName> tags of a MsgBattle line from the queued record
+0x008b4050,function,uBattleMessage,buildKillRecord,medium,"Obit 2026-11-06: (rec, deadPlayer, killerPlayer, killerType, weaponType) -> message ids + kinds; only the killer category survives"
+0x008b5890,function,uBattleMessage,queueKill,medium,Obit 2026-11-06: 0x008B4050 + queue push 0x008B2710
+0x00859500,function,,postKillMessage,medium,"Obit 2026-11-06: __thiscall, per local battle message (+0x11353C[2]) -> 0x008B5890; called from uControl::vfunc_06 with think +0x111/+0x14C/+0x150"
+0x00859460,function,,postBattleMessage,medium,"Obit 2026-11-06: (msgId, ...) -> 0x008B5810 for each local battle message unit"
+0x008b5460,function,uBattleMessage,showQueued,medium,Obit 2026-11-06: builds the line (0x008B3B10) and creates the uMessage2 notice style 0x103
+0x008dd120,function,,isHumanInActGroup20,low,Obit 2026-11-06: unit+0x1F==1 && +0x18==1 && +0x19==0x20
 0x005b8cd0,function,uEffect,shared_5b8cd0_parentJointMatrix,high,Cine2 2026-11-06: mpParent (+0x24) null or joint < 0 -> own matrix +0x120; else tail-jumps to parent vtable +0x40(joint) (crash 20261106-192454: freed parent)
 0x005f01d0,function,uEffect,updateElementsFollow,medium,"Cine2 2026-11-06: per element (0x230 each, table +0x1CC, count +0x1C0) with flags 0x800000: vfuncs +0xAC / +0xB0 (vfunc_44 setupFromEfl reads the parent joint matrix) and moves the particles by the delta"
 0x006d0450,function,uFacial,vfunc_06_move,high,"Cine2 2026-11-06: mpModel +0x24 (liveness checked), pattern +0x28, animation +0x2C; applies the frame (+0x3C) to the face rig and loops / clamps at mFrameNum"
