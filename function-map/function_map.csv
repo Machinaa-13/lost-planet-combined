@@ -13665,7 +13665,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009053a0,365,FUN_009053a0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),AI,all 2 callers are AI
 0x00905510,76,FUN_00905510,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00905560,131,getTarget,cThink,USER_DEFINED,0,54,0,0,,,game,default (no library evidence),,
-0x009055f0,74,FUN_009055f0,,DEFAULT,0,48,1,0,,,game,default (no library evidence),,
+0x009055f0,74,setTargetSlot,cThink,USER_DEFINED,0,48,1,0,,,game,default (no library evidence),,
 0x00905640,115,FUN_00905640,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
 0x009056c0,93,FUN_009056c0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00905720,223,FUN_00905720,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
@@ -13695,7 +13695,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00908d80,2044,vfunc_16,cThink,USER_DEFINED,0,0,21,815,Info:LPC MT DTI,,game,MT vtable cThink slot 16,AI,class cThink
 0x009098a0,567,vfunc_34_searchTargets,cThink,USER_DEFINED,0,1,10,934,Info:LPC MT DTI,,game,MT vtable cThink slot 34,AI,class cThink
 0x00909b30,262,FUN_00909b30,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
-0x00909c40,507,FUN_00909c40,,DEFAULT,0,14,4,0,,,game,default (no library evidence),,
+0x00909c40,507,findWorstGrudge,cThink,USER_DEFINED,0,14,4,0,,,game,default (no library evidence),,
 0x00909e40,3984,FUN_00909e40,,DEFAULT,0,4,10,0,,,game,default (no library evidence),,
 0x0090ae20,5859,vfunc_96,cThink,USER_DEFINED,0,0,33,998,Info:LPC MT DTI,,game,MT vtable cThink slot 96,AI,class cThink
 0x0090c7c0,184,FUN_0090c7c0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),AI,all 1 callers are AI
@@ -13735,10 +13735,10 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0090f8a0,144,FUN_0090f8a0,,DEFAULT,0,3,3,0,,,game,default (no library evidence),,
 0x0090f930,855,vfunc_33_applyTargetToUnit,cThink,USER_DEFINED,0,7,6,998,Info:LPC MT DTI,,game,MT vtable cThink slot 33,AI,class cThink
 0x0090fc90,278,FUN_0090fc90,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
-0x0090fdb0,190,FUN_0090fdb0,,DEFAULT,0,4,2,0,,,game,default (no library evidence),,
+0x0090fdb0,190,targetWorstGrudge,cThink,USER_DEFINED,0,4,2,0,,,game,default (no library evidence),,
 0x0090fe70,303,FUN_0090fe70,,DEFAULT,0,1,2,0,,,game,default (no library evidence),AI,all 1 callers are AI
-0x0090ffb0,294,FUN_0090ffb0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),AI,all 1 callers are AI
-0x009100e0,448,FUN_009100e0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
+0x0090ffb0,294,targetGrudgeRank,cThink,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),AI,all 1 callers are AI
+0x009100e0,448,targetNearestPlayer,cThink,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x009102a0,78,FUN_009102a0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x009102f0,55,FUN_009102f0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00910340,220,FUN_00910340,,DEFAULT,0,2,0,0,,,game,default (no library evidence),AI,all 2 callers are AI
@@ -16912,7 +16912,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0098bdb0,995,vfunc_143,cThinkEnemy,USER_DEFINED,0,1,11,275,Info:LPC MT DTI,,game,MT vtable cThinkEmAk00 slot 143,AI,class cThinkEnemy
 0x0098c1a0,91,vfunc_146,cThinkEnemy,USER_DEFINED,0,3,4,212,Info:LPC MT DTI,,game,MT vtable cThinkEmAk01 slot 146,AI,class cThinkEnemy
 0x0098c200,112,vfunc_147,cThinkEnemy,USER_DEFINED,0,4,4,212,Info:LPC MT DTI,,game,MT vtable cThinkEmAk01 slot 147,AI,class cThinkEnemy
-0x0098c270,174,FUN_0098c270,,DEFAULT,0,0,5,0,,,game,default (no library evidence),,
+0x0098c270,174,tableTargetRow,cThinkEnemy,USER_DEFINED,0,0,5,0,,,game,default (no library evidence),,
 0x0098c320,651,FUN_0098c320,,DEFAULT,0,1,7,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x0098c690,601,FUN_0098c690,,DEFAULT,0,8,5,0,,,game,default (no library evidence),,
 0x0098c8f0,59,FUN_0098c8f0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
@@ -17394,7 +17394,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0099e6a0,118,FUN_0099e6a0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x0099e720,115,FUN_0099e720,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x0099e7a0,58,FUN_0099e7a0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x0099e7e0,148,FUN_0099e7e0,,DEFAULT,0,6,0,0,,,game,default (no library evidence),,
+0x0099e7e0,148,setPlayerRow,cThinkEnemy,USER_DEFINED,0,6,0,0,,,game,default (no library evidence),,
 0x0099e880,99,FUN_0099e880,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x0099e8f0,113,FUN_0099e8f0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x0099e970,105,FUN_0099e970,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
@@ -17613,7 +17613,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009b25b0,882,FUN_009b25b0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
 0x009b2930,864,findNearestHuman,,USER_DEFINED,0,1,6,0,,,game,default (no library evidence),,
 0x009b2ca0,1286,findNearestAkrid,,USER_DEFINED,0,2,6,0,,,game,default (no library evidence),,
-0x009b31b0,645,FUN_009b31b0,,DEFAULT,0,2,4,0,,,game,default (no library evidence),,
+0x009b31b0,645,findNearestVs,,USER_DEFINED,0,2,4,0,,,game,default (no library evidence),,
 0x009b3440,418,FUN_009b3440,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
 0x009b35f0,155,FUN_009b35f0,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
 0x009b3690,527,vfunc_05,uCharacter,USER_DEFINED,0,2,3,2,Info:LPC MT DTI,,game,MT vtable uCharacter slot 5,,
@@ -37287,7 +37287,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f87d40,26,vfunc_15,cPlayer,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable cPlayer slot 15,Player,class cPlayer
 0x00f87d60,25,vfunc_16,cPlayer,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable cPlayer slot 16,Player,class cPlayer
 0x00f87d80,105,FUN_00f87d80,,DEFAULT,0,33,1,0,,,game,default (no library evidence),,
-0x00f87df0,115,FUN_00f87df0,,DEFAULT,0,122,1,0,,,game,default (no library evidence),,
+0x00f87df0,115,getLocalPlayerRecord,,USER_DEFINED,0,122,1,0,,,game,default (no library evidence),,
 0x00f87e70,113,FUN_00f87e70,,DEFAULT,0,58,0,0,,,game,default (no library evidence),,
 0x00f87ef0,28,FUN_00f87ef0,,DEFAULT,0,5,0,0,,,game,default (no library evidence),,
 0x00f87f10,38,FUN_00f87f10,,DEFAULT,0,7,0,0,,,game,default (no library evidence),,
