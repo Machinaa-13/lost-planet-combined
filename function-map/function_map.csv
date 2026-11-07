@@ -13871,8 +13871,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0091f1b0,41,dtor,cThinkEventScript,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable cThinkEventScript slot 0,AI,class cThinkEventScript
 0x0091f1e0,452,FUN_0091f1e0,,DEFAULT,0,1,6,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x0091f3f0,87,vfunc_06,cThinkEventScript,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable cThinkEventScript slot 6,AI,class cThinkEventScript
-0x0091f450,48,FUN_0091f450,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
-0x0091f480,53,FUN_0091f480,,DEFAULT,0,2,0,0,,,game,default (no library evidence),AI,all 2 callers are AI
+0x0091f450,48,actionTimerTick,uCharacterBase,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
+0x0091f480,53,actionMashAdd,uCharacterBase,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),AI,all 2 callers are AI
 0x0091f4c0,41,FUN_0091f4c0,,DEFAULT,0,17,0,0,,,game,default (no library evidence),,
 0x0091f4f0,44,FUN_0091f4f0,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
 0x0091f520,41,FUN_0091f520,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
@@ -25825,9 +25825,9 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c62d60,498,vfunc_581,uHuman,USER_DEFINED,0,0,6,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 581,Player,class uHuman
 0x00c62f60,1129,vfunc_582,uHuman,USER_DEFINED,0,0,8,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 582,Player,class uHuman
 0x00c633d0,461,vfunc_583,uHuman,USER_DEFINED,0,0,4,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 583,Player,class uHuman
-0x00c635a0,675,vfunc_584,uHuman,USER_DEFINED,0,0,9,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 584,Player,class uHuman
-0x00c63850,522,vfunc_585,uHuman,USER_DEFINED,0,0,5,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 585,Player,class uHuman
-0x00c63a60,350,vfunc_586,uHuman,USER_DEFINED,0,0,1,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 586,Player,class uHuman
+0x00c635a0,675,vfunc_584_dataPostStart,uHuman,USER_DEFINED,0,0,9,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 584,Player,class uHuman
+0x00c63850,522,vfunc_585_dataPostLoop,uHuman,USER_DEFINED,0,0,5,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 585,Player,class uHuman
+0x00c63a60,350,vfunc_586_dataPostEnd,uHuman,USER_DEFINED,0,0,1,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 586,Player,class uHuman
 0x00c63bc0,470,vfunc_587,uHuman,USER_DEFINED,0,0,6,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 587,Player,class uHuman
 0x00c63da0,1265,vfunc_588,uHuman,USER_DEFINED,0,0,11,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 588,Player,class uHuman
 0x00c642a0,504,vfunc_589,uHuman,USER_DEFINED,0,0,5,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 589,Player,class uHuman
