@@ -59,7 +59,11 @@ def door_rule(stage, cls, rec):
             # which runs when the stage's ObjSet units are created at load, not by its death (Hatch's first version and
             # the earlier notes had it as the death; Chris got stuck in front of the closed door, 2026-11-02). This
             # door is the hive's ENTRANCE: LP1's walk collision has no other way to the hive zones (h2, s0).
-            return "flag", dict(flag="13:6", setonload="13:6")
+            # Final 2026-11-08: corrected in real LP1 (game\LP1j): LP1 creates a group's units when the group wakes, so the
+            # set-up (and 13/6) comes with the boss group 6's wake (zone s0, inside the hive), and the closed iris does not
+            # stop you: walking from (763, 1220, -30923) you pass it into the hall, h2 and s0 fire, then it opens. So: drawn
+            # closed, walk-through (walk=1: no push-out), opens on 13/6; no setonload (lp1_final.cpp sets 13/6 at the wake).
+            return "flag", dict(flag="13:6", walk=1)
         return "near", dict(range=600)   # proximity door (s112/s113/s412); runtime: opens in front within 6 m
     if cls == "uOm8318":
         if ud[0] == 1:

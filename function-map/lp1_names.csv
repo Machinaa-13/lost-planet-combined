@@ -280,3 +280,7 @@ address,kind,namespace,name,confidence,evidence
 0x004D68D0,function,uEffectEdit,restartEmit,high,"Flake3 2026-11-07: (vfunc_14) every element instance back to state 0 (+0x16 low bits 3), then vtable +0x48; tile back on"
 0x00695EE0,function,sSceneBox,queryZone,medium,"Flake3 2026-11-07: (result, field mask 2 weather / 8 wind / 0x40 / 0x80 colour, pos, ...) -> found; most specific zone per field (Flake: 0x00693CF0)"
 0x0043AE50,function,sCollision,segmentHit,medium,"Flake3 2026-11-07: (seg, ?, set 2, attr 0x63000) segment against collision; weather tick: camera -> tile centre"
+0x009CDD20,function,cMissionBase,hintPair,high,"Final 2026-11-08: (shownBit, wantBit, page): global[2] bit clear and global[1] bit set -> set global[2] bit (0x00653C50), exposition page request (0x006687F0); the pairs n -> page: 1..6 -> 2..7, 7 -> 9, 8 -> 6 (bit 0 -> page 1 inline in globalHints)"
+0x006687F0,function,sPlanetMain,requestExposition,medium,"Final 2026-11-08: (page, 1, 0) -> +0x1094 / +0x1098 / +0x1099; the uIdExposition00 hint screen (pauses sUnit lines 0..24 until A: s223 page 2 T-ENG and the Harmonizer, seen in game\LP1j)"
+0x00653C50,function,sPlanetMain,orGlobal2,high,"Final 2026-11-08: global[2] (+0x103F8) |= bits under the flag lock (hint shown bits)"
+0x008408E0,function,uHm,actWireLedgeHang,medium,"Final 2026-11-08: sets +0xD90 bit 29 (cScr223 hint input), +0xBEC 0x100; player act 0x47xx after a ledge drop (0x45xx) in s223 h22 -> wire hang, then 0x42xx lowering (game\LP1j teleport test)"

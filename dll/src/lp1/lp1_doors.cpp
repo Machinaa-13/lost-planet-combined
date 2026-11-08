@@ -55,6 +55,7 @@ struct Door {
     float pos[3] = {}, ang[3] = {}, bmin[3] = {}, bmax[3] = {};
     int flagKind = -1, flagNo = -1, setKind = -1, setNo = -1, loadKind = -1, loadNo = -1;
     bool clear = false;
+    bool walk = false;        // Final 2026-11-08: walk=1: LP1's closed door doesn't stop you (s111's iris): drawn, no push-out
     float rise = 0, speed = 0, delay = 0, range = 600;
     // runtime
     u8* unit = nullptr;
@@ -157,6 +158,7 @@ void LoadTable(const std::string& stage) {
             else if (k == "setflag") KindNo(v, &d.setKind, &d.setNo);
             else if (k == "setonload") KindNo(v, &d.loadKind, &d.loadNo);
             else if (k == "clear") d.clear = atoi(v.c_str()) != 0;
+            else if (k == "walk") d.walk = atoi(v.c_str()) != 0;   // Final 2026-11-08
             else if (k == "rise") d.rise = (float)atof(v.c_str());
             else if (k == "speed") d.speed = (float)atof(v.c_str());
             else if (k == "delay") d.delay = (float)atof(v.c_str());
@@ -290,6 +292,7 @@ void ToLocal(const float* m, const float p[3], float l[3]) {
 bool Blocking(const Door& d) {
     if (!d.unit || d.hidden) return false;
     if (d.kind == "prop") return false;   // Stage2 2026-11-07: LP1-only props (lp1_doors.py PROPS) are drawn only, no push-out
+    if (d.walk) return false;              // Final 2026-11-08: LP1 lets you walk through it closed (game\LP1j, s111 iris)
     return d.state != 3;   // LP1 switches the door's collision off when it opens (+0xF40 / +0x10FC)
 }
 
@@ -362,6 +365,8 @@ void StepDoor(Door& d, double now, float dt) {
     } else if (d.kind == "flag") {
         // s111: LP1's uAk40 sets mission [5] 0x2000000 in its set-up (slot 52 0x0079E9D0), i.e. when the stage's units
         // are created at load; the door (the hive's entrance) opens on it. We set it once per stage load.
+        // Final 2026-11-08: no: LP1 creates a group's units at its wake, so the set-up runs at the boss wake (game\LP1j);
+        // lp1_doors.py no longer writes setonload for s111, lp1_final.cpp sets 13/6 at group 6's wake. Kept for old tables.
         if (d.loadKind >= 0 && !d.flagSet) {
             d.flagSet = true;
             if (!Lp1MissionTest(d.loadKind, d.loadNo))

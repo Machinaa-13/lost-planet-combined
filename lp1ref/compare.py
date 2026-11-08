@@ -281,6 +281,14 @@ class Lp1:
         """a zone may start a puppet demo / jump: skip back to gameplay (Esc / Enter while nobody plays)"""
         st = L.status()
         if L.in_gameplay(st):
+            # Final 2026-11-08: LP1's tutorial hint screen (uIdExposition00, cMissionBase::globalHints 0x009CDD80; s223's
+            # "Thermal Energy (T-ENG)" page after the first Akrid) pauses sUnit lines 0..24 until A. Close it like a player
+            # (Enter), else LP1 sits paused for the rest of the tour (the 2026-11-08 s223 run: no 13/1, no group 10).
+            ln = [x for x in L.call("lines").get("lines", []) if x.get("line") == 3]
+            if ln and ln[0].get("paused") and not (st.get("time") or {}).get("paused"):
+                L.call("key", "0x1C")
+                time.sleep(1.0)
+                return "closed an LP1 hint screen (lines paused) with Enter"
             return None
         try:
             st = L.wait_gameplay(None, timeout=60, settle=1.0, keys=True)
