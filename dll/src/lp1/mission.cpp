@@ -493,6 +493,26 @@ void Spawn(int g, const char* who, float floorY = NAN) {
 void Despawn(int g, int ctrl, const char* who) {
     std::string why;
     bool already = LpSetBit(kEnemyDeleteFlag, g);
+    // Match 2026-11-07: LP1's AreaSet CTRL 1 / 2 (sAreaSet::actObjSet 0x0065B980 -> 0x0065B800) only raises each
+    // unit's delete request (+0x1248): the group vanishes silently (Mirror's s111 kill zone s2: 68 Akrid, 0 deaths).
+    // LP2's deleteGroup (0x007D8EA0 -> flagGroupUnitsDeleted 0x007D89E0) sets 0x800 at +0xCC4 = they die on the
+    // spot. So the live humans / VS / Akrid of the group are removed first (slot 12, state 3, no death), then LP2's
+    // delete keeps its bookkeeping (objects stay LP2's). [LP1Test] SilentGroupDelete=1 (0 = LP2's deaths).
+    static int silent = -1;
+    if (silent < 0) silent = GetPrivateProfileIntW(L"LP1Test", L"SilentGroupDelete", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    if (!already && silent > 0) {
+        std::vector<u8*> v;
+        u8* me = Me();
+        EachUnit([&](u8* u, int line) {
+            if (u == me || line == 13 || UnitGroup(u) != g || !Alive(u)) return;
+            u8 cat = 0;
+            Rd(u + 0x1F, &cat);
+            if (cat >= 1 && cat <= 3) v.push_back(u);
+        });
+        int n = 0;
+        for (u8* u : v) if (HardKill(u)) n++;
+        if (n) Event("%s: group %d: %d unit(s) removed silently (LP1's delete request, no deaths)", who, g, n);
+    }
     if (!already && !GroupAct(g, 1, &why)) { Event("%s: group %d delete FAILED: %s", who, g, why.c_str()); return; }
     if (!already) Event("%s: group %d deleted (LP2 0x007D8EA0)%s", who, g, ctrl == 2 ? ", re-armed" : "");
     g_deleted.insert(g);
@@ -834,6 +854,7 @@ void Lp1EventsInstall();   // lp1_events.cpp (Script 2026-11-02)
 void Lp1FxInstall();       // Flake 2026-11-04: lp1_fx.cpp
 void ProbeLp1Install();    // Probe 2026-11-06: door/probe.cpp (door events: LP1 stage load / unload)
 void Lp1AuditInstall();    // Audit 2026-11-06: lp1_audit.cpp (LP1 entrances LP2 half runs: s104 roof Akrid)
+void Lp1MatchInstall();    // Match 2026-11-07: lp1_match.cpp (LP1 placement rules: difficulty sets)
 void Lp1ObjectivesInstall(); // Brief 2026-11-07: lp1_objectives.cpp (objective steps for the Tab / Start menu)
 void Lp1MissionInstall() {
     Lp1GuardsInstall();    // Havok body guard for LP1 classes (uAk40)
@@ -848,6 +869,7 @@ void Lp1MissionInstall() {
     Lp1FxInstall();        // Flake 2026-11-04: LP1 effects (lp1_fx.cpp), [LP1Test] Effects
     ProbeLp1Install();     // Probe 2026-11-06: door event ring hook (door/probe.cpp)
     Lp1AuditInstall();     // Audit 2026-11-06: s104 roof Akrid SE / effects / flags (lp1_audit.cpp), [LP1Test] Entrances
+    Lp1MatchInstall();     // Match 2026-11-07: LP1 difficulty sets userData[15] (lp1_match.cpp), [LP1Test] DifficultySets
     Lp1ObjectivesInstall(); // Brief 2026-11-07: LP1 objective steps (lp1_objectives.cpp, lpc\lp1_objectives.json)
     std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();

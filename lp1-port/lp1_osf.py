@@ -451,6 +451,14 @@ def lp2_fixups(stage, j, log):
             cid = osf.id_from_json(r["unit"]["class"])
             name = name_of(cid)
             if r["userData"][15]:
+                # Match 2026-11-07: LP1's userData[15] on non-post records is its difficulty mask (LP1 spawn test
+                # 0x009AB110: bit 1 << level, 0 Easy .. 3 Extreme; 0 = every level). LP2 reads the field on data posts,
+                # so it stays cleared there, and the mask moves to the record's spare byte +0xB4 (_padB4, zero in every
+                # LP2 set), where src\lp1\lp1_match.cpp's spawner hooks read it.
+                m = r["userData"][15]
+                if 0 < m <= 0xF:
+                    r["_padB4"] = "%02x" % m + "00" * 11
+                    out["difficulty mask %X -> +0xB4" % m] += 1
                 r["userData"] = list(r["userData"])
                 r["userData"][15] = 0
                 out["userData[15] cleared"] += 1

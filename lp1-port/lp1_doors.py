@@ -62,10 +62,18 @@ def door_rule(stage, cls, rec):
             return "lift", dict(flag="14:%d" % ud[1], rise=500, speed=600)
         if ud[0] == 2:
             return "sink", dict(flag="35:%d" % ud[1], rise=-1000, speed=150)
+    if cls == "uOm8653":
+        # Match 2026-11-07: s104's warehouse door (Mirror's compare: LP1's big green door, ours an open doorway to the
+        # snowfield). LP1 uOm8653 (ctor 0x008E2730, a uOm86XX breakable): model / collision om8653, Havok link
+        # collision, SE MT_HAVOK_HARD_METAL (0x008E27E0). It stands closed; only when its life runs out (die act ->
+        # slot 63 0x008E2B20: effect 0x124, a Havok body, fades out over 200 frames, removed) is the doorway free.
+        # Our stand-in: the closed panel with its box (kind static: never opens by itself; door 'mission door <n>
+        # open' opens it). Breaking it by damage needs a damageable unit (not a scenery uScr): open item.
+        return "static", dict(breakable=1)
     return None, "class/mode not handled"
 
 
-PORTED = ("uOm8300", "uOm8318")
+PORTED = ("uOm8300", "uOm8318", "uOm8653")   # Match 2026-11-07: + uOm8653
 
 
 # ------------------------------------------------------------------ LP1 data

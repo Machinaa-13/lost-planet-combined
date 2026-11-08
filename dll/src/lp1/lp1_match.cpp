@@ -1,0 +1,136 @@
+// LP1 placement rules LP2 doesn't apply, found by Mirror's LP1-vs-ours comparison (Match, 2026-11-07).
+// Notes: notes\lp1-missions.md "Matching Mirror's diffs (Match)"; shared Match.md.
+//
+// 1. Difficulty sets (record userData[15]).
+//    LP1 gives every ObjSet record a difficulty mask in userData[15] (LP1 record +0x7C; LP2 record +0xB0, the OSF's
+//    mUserData[15]). LP1's spawn test FUN_009AB110 (called for every Hm / Vs / Ak / Om / Wp record by
+//    cObjSetControl's spawners, e.g. 0x009ABB10): mask 0 = always; otherwise bit (1 << level) must be set, level =
+//    cInfoGame +0x1F4 (DAT_00CD2EF4 + 500): 0 Easy, 1 Normal, 2 Hard, 3 Extreme (not applied on stage kind 0xE).
+//    Proof of the order: s104's 13 uOm7003 barrels are 4 sets (masks 1 / 2 / 4 / 8, 3-4 each at different places);
+//    Mirror's Normal run had exactly the 3 mask-2 ones. uOm7100 T-ENG posts use 7 (none on Extreme: LP1 uOm7100
+//    vfunc_52 also removes them on 3). Masks in all LP1 ObjSets: Ak 8 x46, 0xC x32, 7, 3, 4; Om 1 / 2 / 4 / 8 / 7;
+//    Vs 3 / 7 / 8 / 0xC (survey: work\scratch\match\ud15_survey.py).
+//    LP2 reads userData[15] itself on data posts (uOm7100 'appear later'), so lp1_osf.py clears it and moves the mask
+//    to the record's spare byte +0xB4 (zero in every LP2 set).
+//    LP2's spawners don't know the field, so our build placed every difficulty's set at once: s104 +1 uAk00 (group 2),
+//    +1 uAk09 (group 44), 2 extra uAk0E nests in group 5 (more uAk0B), 10 extra barrels; s111 group 6 4 uAk09 with the
+//    boss (all masks 8 / 0xC).
+//    Fix: hooks on LP2's per-kind spawners (cdecl, plain RET; dev\spawn.cpp): Hm 0x00F825C0, Vs 0x00F83DB0,
+//    Ak 0x00F82730, Om 0x00F82970, Wp 0x00F82BD0. On an LP1 stage a record whose mask doesn't allow the level returns
+//    0 unspawned, like LP1. Level = LP2's difficulty (sInfoManager +0x5E0: 3 Easy, 0 Normal, 1 Hard, 2 Extreme).
+//    Co-op (V1 enemy scaling): enemies (Hm, Ak) use level + CoopTiersPerPlayer x (players - 1), capped at Extreme and
+//    at CoopTiersMax extra tiers, so more players get LP1's harder sets (more Akrid); objects, pickups and VS keep the
+//    host's level. Players = humans = sGameManager mPlayerNum (+0x254, AI partners included: offline 4) minus
+//    sNetRuleMediator aiSlot (+0x72, offline 3). Group 127 (dev spawns, never-triggered records) is
+//    never gated.
+//    [LP1Test] DifficultySets=1 (0 = LP2's way: every set), CoopTiersPerPlayer=1, CoopTiersMax=2,
+//    CoopPlayers=0 (test override of the player count; 0 = live).
+#include "../lpc.h"
+#include "mission.h"
+#include <cstdio>
+#include <cstring>
+
+bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up (aArea_1_08 + an LP1 table set)
+
+namespace {
+
+using u8 = uint8_t;
+using Spawn5_t = int(__cdecl*)(u8* rec, void* a, void* b, int c, int d);
+
+constexpr uintptr_t kInfoManager = 0x01852238;   // sInfoManager*; cInfoGame mDifficulty at +0x5E0
+constexpr uintptr_t kGameManager = 0x018520C0;   // sGameManager*; mPlayerNum +0x254
+constexpr int kRecMask = 0xB4;                   // LP2 OSF record spare byte: LP1's userData[15] (lp1_osf.py)
+constexpr uintptr_t kNetRule = 0x01852850;       // sNetRuleMediator*; aiSlot +0x72
+constexpr int kRecGroup = 0x04;
+
+int g_gate = 1, g_tiersPerPlayer = 1, g_tiersMax = 2, g_playersOverride = 0;
+Spawn5_t oSpawn[5];
+volatile LONG g_refused[5], g_allowed[5];
+const char* const kKind[5] = {"Hm", "Vs", "Ak", "Om", "Wp"};
+
+template <class T> bool Rd(const void* p, T* out) {
+    __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+// LP2 difficulty (3 Easy, 0 Normal, 1 Hard, 2 Extreme) -> LP1 level (0 Easy .. 3 Extreme); -1 unknown
+int Lp1Level() {
+    u8* info = nullptr;
+    u8 d = 0;
+    if (!Rd((void*)kInfoManager, &info) || !info || !Rd(info + 0x5E0, &d)) return -1;
+    switch (d) { case 3: return 0; case 0: return 1; case 1: return 2; case 2: return 3; default: return -1; }
+}
+
+int Players() {
+    if (g_playersOverride > 0) return g_playersOverride;
+    u8* gm = nullptr;
+    u8* rule = nullptr;
+    u8 n = 1, ai = 0;
+    if (!Rd((void*)kGameManager, &gm) || !gm || !Rd(gm + 0x254, &n)) return 1;
+    if (Rd((void*)kNetRule, &rule) && rule) Rd(rule + 0x72, &ai);
+    int h = (int)n - (int)ai;                // versus sets 16; LP1 stages are campaign
+    return h < 1 ? 1 : (h > 16 ? 16 : h);
+}
+
+int LevelFor(int kind, int level) {
+    if (kind != 0 && kind != 2) return level;     // enemies (Hm, Ak) scale with co-op; objects / pickups / VS don't
+    int extra = g_tiersPerPlayer * (Players() - 1);
+    if (extra > g_tiersMax) extra = g_tiersMax;
+    if (extra < 0) extra = 0;
+    int l = level + extra;
+    return l > 3 ? 3 : l;
+}
+
+// true = LP1 would not place this record at this level
+bool Refused(int kind, u8* rec) {
+    if (g_gate <= 0 || !rec || !Lp1BossStageUp()) return false;
+    u8 mask = 0;
+    int group = 0;
+    if (!Rd(rec + kRecMask, &mask) || !Rd(rec + kRecGroup, &group)) return false;
+    if (!mask || group == 127 || mask > 0xF) return false;   // 0 = every level; > 0xF: not ours
+    int level = Lp1Level();
+    if (level < 0) return false;
+    return !(mask & (1u << LevelFor(kind, level)));
+}
+
+template <int K> int __cdecl hkSpawn(u8* rec, void* a, void* b, int c, int d) {
+    if (Refused(K, rec)) { InterlockedIncrement(&g_refused[K]); return 0; }
+    InterlockedIncrement(&g_allowed[K]);
+    return oSpawn[K](rec, a, b, c, d);
+}
+
+void OnLoad(const char* stage) {
+    if (g_gate <= 0) return;
+    // the area load created every group (asleep) before this: report what the gate kept out
+    char b[256];
+    int n = snprintf(b, sizeof b, "match: %s: LP1 difficulty sets: level %d (LP1 0 Easy .. 3 Extreme), players %d -> enemies level %d; refused so far",
+                     stage, Lp1Level(), Players(), Lp1Level() < 0 ? -1 : LevelFor(2, Lp1Level()));
+    for (int k = 0; k < 5 && n > 0 && n < (int)sizeof b; k++) n += snprintf(b + n, sizeof b - n, " %s %ld", kKind[k], g_refused[k]);
+    Lp1MissionLog("%s", b);
+}
+
+const Lp1StageHook kHook = {"match: LP1 difficulty sets (userData[15])", nullptr, OnLoad, nullptr, nullptr, nullptr};
+
+}  // namespace
+
+void Lp1MatchInstall() {
+    static bool done;
+    if (done) return;
+    done = true;
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    g_gate = GetPrivateProfileIntW(L"LP1Test", L"DifficultySets", 1, ini.c_str());
+    g_tiersPerPlayer = GetPrivateProfileIntW(L"LP1Test", L"CoopTiersPerPlayer", 1, ini.c_str());
+    g_tiersMax = GetPrivateProfileIntW(L"LP1Test", L"CoopTiersMax", 2, ini.c_str());
+    g_playersOverride = GetPrivateProfileIntW(L"LP1Test", L"CoopPlayers", 0, ini.c_str());
+    if (g_gate > 0) {
+        static const uintptr_t kAddr[5] = {0x00F825C0, 0x00F83DB0, 0x00F82730, 0x00F82970, 0x00F82BD0};
+        void* hk[5] = {(void*)hkSpawn<0>, (void*)hkSpawn<1>, (void*)hkSpawn<2>, (void*)hkSpawn<3>, (void*)hkSpawn<4>};
+        for (int k = 0; k < 5; k++) {
+            char what[96];
+            snprintf(what, sizeof what, "cObjSetControl spawn%s 0x%08X (LP1 difficulty sets, Match)", kKind[k], (unsigned)kAddr[k]);
+            HookCode((void*)kAddr[k], hk[k], (void**)&oSpawn[k], what);
+        }
+        Lp1MissionAddHook(&kHook);
+    }
+    Log("lp1 match: [LP1Test] DifficultySets=%d CoopTiersPerPlayer=%d CoopTiersMax=%d CoopPlayers=%d",
+        g_gate, g_tiersPerPlayer, g_tiersMax, g_playersOverride);
+}

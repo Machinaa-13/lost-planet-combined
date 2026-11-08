@@ -370,6 +370,8 @@ void StepDoor(Door& d, double now, float dt) {
     } else if (d.kind == "vsgate") {
         if (d.state == 0 && PlayerInVs()) Trigger(d, now, "your unit is a VS (LP1 0x0087BAA0 mode 1)");
         wantOpen = d.state > 0;
+    } else if (d.kind == "static") {
+        wantOpen = false;   // Match 2026-11-07: s104's uOm8653 warehouse door: closed until broken (breaking: open item)
     } else if (d.kind == "lift" || d.kind == "sink") {
         wantOpen = d.flagKind >= 0 && Lp1MissionTest(d.flagKind, d.flagNo);
     } else if (d.kind == "near") {
