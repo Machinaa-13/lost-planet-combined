@@ -51,7 +51,10 @@ B = chr(92)
 LP1_RSIZE = {"Hm": 0xA0, "Vs": 0xB0, "Ak": 0x90, "Om": 0x90, "Wp": 0x90}
 AREA = "aArea_1_08"
 # global (always resident) unit classes that LP2 itself never places anywhere: no resources to be had
-NO_RESOURCES = {"uak31"}   # lower case
+# Kin2 2026-11-07: uAk31 removed. It is LP1's invisible Akrid spawner (s102 groups 2 / 3 release uAk89: userData[6] =
+# 0x0389000n = kind 3 / class 0x89 / variant n, counts from userData[4] = total * 100 + alive at once). LP2 has the class
+# (0x00A859A0, spawn 0x00A85D80) and its think cThinkEmAk31, and it is in LP2's global list: nothing to load.
+NO_RESOURCES = set()   # lower case
 # Unit classes LP2 has (with resources) but that must not be placed as they are, mapped to LP2's own equivalent.
 # uWp05 (LP1 shotgun): as a pickup the area never finishes loading (tested in game on s104, 2026-10-31: 5 records
 # alone hang it, with or without lp1_units.arc). LP2 never places uWp05 anywhere; all its resources are present
@@ -394,6 +397,9 @@ OSF_ONLY = False
 # Fence 2026-11-07: records / AreaSet zones go to every stage of the pack whose footprint contains them (assign(),
 # overlap=True); --no-pack-overlap = the old one-stage-per-item assignment
 PACK_OVERLAP = True
+# Kin2 2026-11-07: an Akrid spawn group's records stay in one stage's file (the stage holding most of them);
+# --no-group-whole
+GROUP_WHOLE = True
 # --dig-piles (Cache, 2026-11-02): LP1's buried pickups become LP2 dig piles again. Both games read userData[3] as
 # mItemDigCnt (LP2 uWeapon::vfunc_05 0x00C83A00 / uVitalSuit::vfunc_05 0x00B3D3E0; LP1 0x00842D80 / 0x007BC880, the
 # same code): non-zero = the item starts buried and a snow mound uOm81XX (class 6/0x81, variant from userData[2]:
@@ -680,6 +686,31 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
     for k in KINDS:
         recs = [r for r in lp1[k] if not is_template(r)]
         picked[k] = assign(stage, recs, lambda r: r["pos"], fps, overlap=PACK_OVERLAP)   # Fence 2026-11-07
+    # Kin2 2026-11-07: a spawn group stays whole. A record on a footprint border went to the neighbour stage while the
+    # rest of its group (and the zone that wakes it) is here: s102 group 16 = 3 uAk0D generators (4 + 4 + 10 = LP1's
+    # 18 uAk01), the third (id 43 at (-7253, -17037, -2332)) was placed in s105 only, so ours made 8. Groups whose
+    # records lie mostly in this stage take the group's other records too (group 0, the always-there set, excepted).
+    if GROUP_WHOLE:
+        best = {}
+        for k in KINDS:
+            for r in lp1[k]:
+                if is_template(r) or not 0 < r["group"] < 128:
+                    continue
+                sc = {s: f.score(r["pos"]) for s, f in fps.items()}
+                best[id(r)] = min(sc, key=sc.get)
+        per = collections.defaultdict(collections.Counter)
+        for k in KINDS:
+            for r in lp1[k]:
+                if id(r) in best:
+                    per[r["group"]][best[id(r)]] += 1
+        mine_groups = {g for g, c in per.items() if c.most_common(1)[0][0] == stage}
+        for k in ("Ak",):   # Akrid groups only (generators / nests and their spawns); Hm placement is Fence's pack overlap
+            have = {id(r) for r in picked[k]}
+            extra = [r for r in lp1[k] if id(r) in best and r["group"] in mine_groups and id(r) not in have]
+            if extra:
+                picked[k] = picked[k] + extra
+                log.append("group whole: %s +%d record(s) of groups %s from the pack's other stages" % (
+                    k, len(extra), sorted({r["group"] for r in extra})))
     # remaps (unit class and the weapons Hm/VS hold)
     remap = {qa_inventory_id(a): qa_inventory_id(b) for a, b in (remap_extra or REMAP).items()}
     pickup_remap = {} if remap_extra else {qa_inventory_id(a): qa_inventory_id(b) for a, b in PICKUP_REMAP.items()}
@@ -720,6 +751,20 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
                 kept[k].append(r)
             else:
                 skipped[nm] += 1
+    # Kin2 2026-11-07: uAk31 spawns the class in its userData[6] (kind << 24 | class << 16 | variant, LP2 0x00A85D80);
+    # keep it only when that class can load here (its resources join the unit archive below)
+    ak31_children = set()
+    for r in list(kept["Ak"]):
+        if name_of(r["cls"]).lower() != "uak31":
+            continue
+        ud6 = r["userData"][6]
+        cid = ud6 & 0xFFFFFF00                     # kind, class, sub-class bytes (record +0x19..+0x1B)
+        child = name_of(cid)
+        if lp2_known(cid) and child.lower() in avail:
+            ak31_children.add(child)
+        elif not keep_lp1_only:
+            kept["Ak"].remove(r)
+            skipped["uAk31 (its child %s can't load)" % child] += 1
     # pilot templates referenced by kept VS
     templates = {}
     for r in kept["Vs"]:
@@ -800,6 +845,7 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
             for cid in arm_classes(r):
                 if name_of(cid).lower() in avail:
                     need.add(name_of(cid))
+    need |= ak31_children   # Kin2 2026-11-07: what the uAk31 spawners release
     rep["classes"] = {c: avail.get(c.lower(), ("missing",))[0] for c in sorted(need, key=str.lower)}
     rep["already_preloaded_by_1_08"] = sorted(c for c in need if c.lower() in {u.lower() for u in area_table_units()})
     rep["counts"] = {k: len(j["sets"][k]) for k in KINDS}
@@ -861,6 +907,8 @@ def main():
     ap.add_argument("--keep-lp1-only", action="store_true", help="keep classes LP2 can't load (for experiments)")
     ap.add_argument("--no-pack-overlap", action="store_true",   # Fence 2026-11-07
                     help="one stage per record / zone (the best footprint; before 2026-11-07) instead of every stage that covers it")
+    ap.add_argument("--no-group-whole", action="store_true",   # Kin2 2026-11-07
+                    help="don't pull a spawn group's border records into the stage holding most of the group")
     ap.add_argument("--osf-only", action="store_true", help="write only lpc/<stage>/ObjSet_lp1.osf (no AreaSet, archive, manifest, probes)")
     ap.add_argument("--lift", choices=("interactive", "all", "none"), default="interactive",
                     help="lift buried placements onto LP1 ground: interactive = pickups, VS, data posts (default)")
@@ -873,7 +921,8 @@ def main():
     a = ap.parse_args()
     stages = a.stages or [s for s, _ in qa_inventory.stage_list()]
     summary = {}
-    global LIFT_MODE, OSF_ONLY, DIG_PILES, PACK_OVERLAP
+    global LIFT_MODE, OSF_ONLY, DIG_PILES, PACK_OVERLAP, GROUP_WHOLE
+    GROUP_WHOLE = not a.no_group_whole   # Kin2 2026-11-07
     LIFT_MODE = a.lift
     DIG_PILES = a.dig_piles
     OSF_ONLY = a.osf_only

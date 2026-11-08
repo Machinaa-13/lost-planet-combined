@@ -19069,7 +19069,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00a44f10,97,dtor,uAk0D,USER_DEFINED,0,0,4,1,Info:LPC MT DTI,,game,MT vtable uAk0D slot 0,Enemy,class uAk0D
 0x00a44f80,16,vfunc_96,uAk0D,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uAk0D slot 96,Enemy,class uAk0D
 0x00a44f90,891,spawnChild,uAk0D,USER_DEFINED,0,2,2,0,,,game,default (no library evidence),Enemy,all 2 callers are Enemy
-0x00a45310,345,FUN_00a45310,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00a45310,345,actGenerate,uAk0D,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a454e0,324,vfunc_94,uAk0D,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uAk0D slot 94,Enemy,class uAk0D
 0x00a45560,241,uAk0E,uAk0E,USER_DEFINED,0,3,3,0,Info:LPC MT DTI,,game,MT DTI uAk0E ctor,Enemy,class uAk0E
 0x00a45660,6,getDTI,uAk0E,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uAk0E getdti,Enemy,class uAk0E
@@ -19114,7 +19114,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00a49330,35,dtor,uAk1E,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uAk1E slot 0,Enemy,class uAk1E
 0x00a49360,35,dtor,uAkD4,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uAkD4 slot 0,Enemy,class uAkD4
 0x00a49390,394,vfunc_52,uAkD4,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uAkD4 slot 52,Enemy,class uAkD4
-0x00a49520,241,FUN_00a49520,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00a49520,241,actGenerateOne,uAk0E,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a49620,136,vfunc_94,uAk0E,USER_DEFINED,0,0,6,3,Info:LPC MT DTI,,game,MT vtable uAk0E slot 94,Enemy,class uAk0E
 0x00a496c0,157,uAk0f,uAk0f,USER_DEFINED,0,4,4,0,Info:LPC MT DTI,,game,MT DTI uAk0f ctor,Enemy,class uAk0f
 0x00a49760,6,getDTI,uAk0f,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uAk0f getdti,Enemy,class uAk0f
@@ -19826,8 +19826,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00a85c80,34,newInstance,uAk31::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI uAk31 new_instance,Enemy,class uAk31::MyDTI
 0x00a85cb0,41,dtor,uAk31,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uAk31 slot 0,Enemy,class uAk31
 0x00a85ce0,156,vfunc_52,uAk31,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uAk31 slot 52,Enemy,class uAk31
-0x00a85d80,817,FUN_00a85d80,,DEFAULT,0,1,8,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
-0x00a860d0,90,FUN_00a860d0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00a85d80,817,spawnByCode,uAk31,USER_DEFINED,0,1,8,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00a860d0,90,actRelease,uAk31,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a86130,15,vfunc_92,uAk31,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uAk31 slot 92,Enemy,class uAk31
 0x00a86140,86,FUN_00a86140,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
 0x00a861a0,57,FUN_00a861a0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),Weapons,all 2 callers are Weapons
@@ -21126,7 +21126,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00b14e70,539,FUN_00b14e70,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00b15090,58,FUN_00b15090,,DEFAULT,0,12,0,0,,,game,default (no library evidence),Enemy,all 12 callers are Enemy
 0x00b150d0,175,FUN_00b150d0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
-0x00b15180,473,FUN_00b15180,,DEFAULT,0,13,1,0,,fff?,game,default (no library evidence),Enemy,all 13 callers are Enemy
+0x00b15180,473,rollRandomSize,uAkrid,USER_DEFINED,0,13,1,0,,fff?,game,default (no library evidence),Enemy,all 13 callers are Enemy
 0x00b154b0,126,FUN_00b154b0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00b15530,5,vfunc_229,uAkrid,ANALYSIS,1,0,1,73,Info:LPC MT DTI,,game,MT vtable uHmGeneratorControl slot 229,Enemy,class uAkrid
 0x00b15540,5,vfunc_412,uAkrid,ANALYSIS,1,0,1,84,Info:LPC MT DTI,,game,MT vtable uHmGeneratorControl slot 412,Enemy,class uAkrid

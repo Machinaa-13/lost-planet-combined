@@ -48,6 +48,7 @@
 #include <functional>
 
 std::string Lp1CharsTables();      // lead 2026-11-02: src\lp1\lp1_chars.cpp (LP1 character tables, CHARACTERS rule)
+std::string Lp1AkridTables();      // Kin2 2026-11-07: src\lp1\lp1_akrid.cpp (LP1 Akrid models: lpc\akrid\)
 
 namespace {
 
@@ -283,6 +284,8 @@ void Lp1RedirectInstall() {
     g_extraTables = Narrow(extra);
     {   // lead 2026-11-02: LP1 characters (src\lp1\lp1_chars.cpp), unless the ini already lists them
         std::string ch = Lp1CharsTables();
+        std::string ak = Lp1AkridTables();   // Kin2 2026-11-07: LP1 Akrid models, appended like the characters
+        if (!ak.empty()) ch += (ch.empty() ? "" : ";") + ak;
         for (auto& t : SplitList(ch, ';'))
             if (Lower(g_extraTables).find(Lower(t)) == std::string::npos) g_extraTables += (g_extraTables.empty() ? "" : ";") + t;
     }

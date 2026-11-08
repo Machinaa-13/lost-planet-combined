@@ -34082,3 +34082,8 @@ address,kind,namespace,name,confidence,evidence
 0x0102d9f0,function,cFSMOrder,setAreaRequestFlag,high,"Fence 2026-11-07: FSM 'Flag Set' Type 3 handler (jump table 0x0102E6B4 case 3, call 0x0102E696): value 1 -> clearArea(No), else 0x0084C460(No)"
 0x0102da20,function,cFSMOrder,setEventCameraFlag,high,Fence 2026-11-07: FSM 'Flag Set' Type 4 handler: sets/clears sPlanetMain mEventCameraFlag bit No
 0x0102e600,label,cFSMOrder,procFlagSet,high,Fence 2026-11-07: registered as FSM process 'Flag Set' (FlagParameter) in cFSMOrder::vfunc_10 0x010331F0; switch on Type 0..4
+0x00b15180,function,uAkrid,rollRandomSize,high,"Kin2 2026-11-07: rand % 3 by model number (+0x1E): default 1.0 / 1.1 / 1.2, 0x0F/0x1D 0.8..1.2, 0x17 1.5..2.0, 100 0.9..1.0; *0.5 for 9/0x89; calls vtable +0x37C (vfunc_223, mCharScaleReq *=); called at the end of 13 Akrid vfunc_52 set-ups (LP1 copy 0x007BAFF0)"
+0x00a49520,function,uAk0E,actGenerateOne,high,Kin2 2026-11-07: act 1 mode 2 (think ACT 0x102): generateChild(type 1) + motion 1; next step waits for the motion end
+0x00a45310,function,uAk0D,actGenerate,high,"Kin2 2026-11-07: act 1 mode 2: motion 2, then spawnChild + motion 3 four times, motion 4, back to wait (each step waits for the motion end)"
+0x00a860d0,function,uAk31,actRelease,high,"Kin2 2026-11-07: act 1 mode 0 (vfunc_92): spawnByCode(userData[6]) while spawned (+0x2354) < total (+0x2358 = userData[4] / 100) and alive (+0x2360) < cap (+0x235C = userData[4] % 100); at the total, variant 0 removes itself (vtable +0xE0)"
+0x00a85d80,function,uAk31,spawnByCode,high,"Kin2 2026-11-07: code = kind << 24 | class << 16 | sub << 8 | variant: kind 1 Hm (template 0x017C1880), 2 Vs, 3 Ak (0x017C1760), 4 Wp, 6 Om -> cObjSetControl::spawn*"

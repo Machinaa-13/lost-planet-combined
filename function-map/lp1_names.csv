@@ -268,3 +268,8 @@ address,kind,namespace,name,confidence,evidence
 0x006F1D00,function,cThinkEmHm40,vfunc_36_wake,high,Stage2 2026-11-07: variant 0x10/0x50 -> 0 and attack the player (cmd 0x85) unless +0xBEC bit 8; 0x20 waits +0x1148 0x1000000; 0x30/0x40 cmd 0x83 on +0x1148 0x2000000
 0x006EF7D0,function,cThinkEmHm40,vfunc_43_idle,high,"Stage2 2026-11-07: variant 3 or 4 -> idle script 0x00C83558 (no ACT 0x7200 patrol block), else 0x00C83498"
 0x00CBA100,label,,rtEffectTable,high,Stage2 2026-11-07: 77 x 0x30 entries for event op 0x18 (lp1_event_fx.py)
+0x007BAFF0,function,uAkrid,rollRandomSize,high,"Kin2 2026-11-07: rand % 3 by model number (+0xB86): default 1.0 / 1.1 / 1.2, 0x0F/0x1D 0.8..1.2; *0.5 for 9/0x89; called by uAk00 / 01 / 05 / 09 / 0f / 11 / 15 vfunc_52 (not uAk0B; LP2 0x00B15180 adds uAk0B)"
+0x00763C50,function,uAk0B,actWait,high,"Kin2 2026-11-07: uAk0B vfunc_61 step: motion 0x35 (the open-shell stance), waits for the end"
+0x0076F360,function,uAk0E,findGeneratePoints,medium,"Kin2 2026-11-07: from uAk0E::vfunc_52: tests 32 directions around the nest (0x0076E6F0) and keeps the free ones (+0x1A44 count, +0x1A45 list)"
+0x00770A50,function,uAk0E,actGenerateOne,high,"Kin2 2026-11-07: act 1 step 0: FUN_0076FFA0(type, 1) + motion 1 (LP2 0x00A49520)"
+0x0076E330,function,uAk0E,actDie,high,"Kin2 2026-11-07: death: draw mask +0x12C &= ~7, |= 0x18 (alive groups 0..2 off, crater 3 / 4 on), effects 0x7D / 0x7B, fade"
