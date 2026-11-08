@@ -4,8 +4,8 @@ own uCharacterBase mIsDeleteUnitReq, so each unit fades out / is removed inside 
 The first version (slot-12 kill from our safe point) crashed Stage2's LP2w in s105 (EIP 0 in cAISvBlackBoard::vfunc_06:
 the unit was freed before sPlanetAI's blackboard dropped it). Rounds: s105 zone s7 wakes group 16 (uAk0D v1 nests ->
 uAk01), s23 deletes it (CTRL 2, re-armed); s111 kill zone s2 deletes group 5 (60 uAk01)."""
-NAME = "LP1 delete zones: silent, no deaths, no crash (s105 x4, s111 kill zone)"
-TAGS = ("lp1", "mission", "s105", "s111")
+NAME = "LP1 delete zones: silent, no deaths, no crash (s105 x4, s111 kill zone, s102 s7+s26+s27 in one frame)"
+TAGS = ("lp1", "mission", "s102", "s105", "s111")
 XFAIL = None
 import time
 
@@ -60,3 +60,17 @@ def run(s):
     s.check("s111 kill zone: group 5 gone after 3 s", len(left) <= 2, left=len(left), before=len(before))
     s.wait_frames(120)
     s.check("game still answers after the s111 kill zone", bool(s.call("status").get("ok")))
+    # s102, Chris's sequence (2026-11-07 19:37-19:38, the crash in game\LP2 with the half-committed fix): walk the
+    # zones in his order (s0, s1, s17, s12, s18, s21 + s24 = group 16 / 3 deleted and re-armed), then step onto the
+    # spot where s7 (wake 11 + 16), s26 (delete 2 / 4 / 6) and s27 (delete 8, re-arm) all fire in the same frame.
+    s.warp("lp1 102")
+    for p in ((23235, -17073, 2415), (20387, -16670, 84), (16723, -16910, -1963), (10530, -16933, -2871),
+              (11196, -16818, -3253), (9458, -17115, -1138)):
+        s.teleport(*p, settle=5.0)
+    seq = s.event_seq()
+    s.teleport(3706, -17070, 548, settle=1.0)
+    g = s.wait_event("lp1_log", since=seq, timeout=10, text="*s26*leave silently*")
+    s.check("s102: s26 fired with s7 / s27 and its units leave silently", g.get("ok"))
+    time.sleep(8.0)
+    s.check("s102: game still answers 8 s after s7 + s26 + s27", bool(s.call("status").get("ok")))
+

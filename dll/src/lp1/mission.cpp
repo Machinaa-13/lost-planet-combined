@@ -509,28 +509,39 @@ static bool QuietDelete(u8* u) {
 void Despawn(int g, int ctrl, const char* who) {
     std::string why;
     bool already = LpSetBit(kEnemyDeleteFlag, g);
-    // Match 2026-11-07: LP1's AreaSet CTRL 1 / 2 (sAreaSet::actObjSet 0x0065B980 -> 0x0065B800) only raises each
-    // unit's delete request (+0x1248): the group vanishes silently (Mirror's s111 kill zone s2: 68 Akrid, 0 deaths).
-    // LP2's deleteGroup (0x007D8EA0 -> flagGroupUnitsDeleted 0x007D89E0) sets 0x800 at +0xCC4 = they die on the
-    // spot. So the live humans / VS / Akrid of the group are removed first (slot 12, state 3, no death), then LP2's
-    // delete keeps its bookkeeping (objects stay LP2's). [LP1Test] SilentGroupDelete=1 (0 = LP2's deaths).
+    // Match 2026-11-07: LP1's AreaSet CTRL 1 / 2 (sAreaSet::actObjSet 0x0065B980 -> requestGroupDelete 0x0065B800)
+    // only raises each unit's delete request (+0x1248 = 1, +0x1249 = 0): the group vanishes, no deaths (Mirror's s111
+    // kill zone s2: 68 Akrid, 0 deaths). LP2's deleteGroup (0x007D8EA0 -> flagGroupUnitsDeleted 0x007D89E0) sets 0x800
+    // at +0xCC4 instead = they die on the spot. LP2 has LP1's request too: uCharacterBase mIsDeleteUnitReq +0x1938 /
+    // mDeleteUnitRno +0x1939, run by the unit's own act update (vfunc_44 0x009BE930, act 1): removed at once when
+    // culled, else a 1 s fade (0x009BBBD0), then slot 12 from inside its update.
+    // Match 2026-11-07 evening, crash fix (Stage2's LP2w crash, EIP 0 in cAISvBlackBoard::vfunc_06 0x00585950): the first version
+    // killed the units with slot 12 from our safe point at the start of the area update; their line freed them in
+    // the same frame, before sPlanetAI's blackboard dropped its entries for them -> a vtable call through freed
+    // memory. Now LP2's own deleteGroup runs (all its bookkeeping), and for the group's woken humans / VS / Akrid
+    // (act 1) the death mark 0x800 is taken back at once and the delete request set instead, so each unit removes
+    // itself inside its own update, LP2's normal way. Dormant / other-act units keep LP2's handling.
+    // [LP1Test] SilentGroupDelete=1 (0 = LP2's deaths).
     static int silent = -1;
     if (silent < 0) silent = GetPrivateProfileIntW(L"LP1Test", L"SilentGroupDelete", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    std::vector<u8*> quiet;
     if (!already && silent > 0) {
-        std::vector<u8*> v;
         u8* me = Me();
         EachUnit([&](u8* u, int line) {
             if (u == me || line == 13 || UnitGroup(u) != g || !Alive(u)) return;
-            u8 cat = 0;
+            u8 cat = 0, act = 0;
             Rd(u + 0x1F, &cat);
-            if (cat >= 1 && cat <= 3) v.push_back(u);
+            Rd(u + 0x18, &act);
+            if (cat >= 1 && cat <= 3 && act == 1) quiet.push_back(u);
         });
-        int n = 0;
-        for (u8* u : v) if (HardKill(u)) n++;
-        if (n) Event("%s: group %d: %d unit(s) removed silently (LP1's delete request, no deaths)", who, g, n);
     }
     if (!already && !GroupAct(g, 1, &why)) { Event("%s: group %d delete FAILED: %s", who, g, why.c_str()); return; }
     if (!already) Event("%s: group %d deleted (LP2 0x007D8EA0)%s", who, g, ctrl == 2 ? ", re-armed" : "");
+    if (!quiet.empty()) {
+        int n = 0;
+        for (u8* u : quiet) if (QuietDelete(u)) n++;
+        Event("%s: group %d: %d unit(s) leave silently (LP1's delete request, LP2 mIsDeleteUnitReq; no deaths)", who, g, n);
+    }
     g_deleted.insert(g);
     if (ctrl == 2) { g_spawned.erase(g); g_rearm.insert(g); }
 }
