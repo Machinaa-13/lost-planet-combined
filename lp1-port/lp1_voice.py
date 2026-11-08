@@ -241,6 +241,7 @@ def build_bank(bank, man):
 # LP1 SE banks the scripted audio needs (2D, so the radio click request is the template; pitch kept from LP1).
 # (archive in source-files\LP1, LP1 path under soundN\se, our name)
 SE_BANKS = [("s223", "EF\\EF_QUAKE\\EF_QUAKE", "EF_QUAKE")]   # real-time event op 0x1B "quake" (0x006A87E0)
+SE_BANKS.append(("core", "WP_COMMON\\WP_COMMON_00\\WP_COMMON_00", "WP_COMMON_00"))   # Stage2 2026-11-07: event op 0x18 (opEffect 0x006A8F30)
 
 
 def build_se_bank(arc, path, name, man):

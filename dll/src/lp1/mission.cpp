@@ -126,7 +126,7 @@ struct Boss {
     bool seenAlive = false, down = false; double goneSince = 0; int alive = 0;
     u8* standIn = nullptr; std::string standInCls;   // broken boss classes: an LP2 unit stands in (see Spawn)
 };
-struct Radio { int done = 0, req = 0, msg = 0; float delay = 0; };
+struct Radio { int done = 0, req = 0, msg = 0; float delay = 0; int sets = -1; bool always = false; };   // Stage2 2026-11-07: sets / always (mission 9)
 struct StageData {
     std::string name, missionName, nextStage, nextMission;
     int code = 0, mission = -1;
@@ -137,6 +137,8 @@ struct StageData {
     std::map<std::string, Msg> msgs;
     std::vector<Radio> radio;
     std::map<int, std::pair<int, int>> deferred;  // message -> (request bit, done bit)
+    std::multimap<int, std::pair<int, int>> deferredAlso;   // Stage2 2026-11-07: further requests of one message (Mission 2: 99 -> 2 and 4)
+    std::set<int> suppressed;                              // Stage2 2026-11-07: deferMessage returns 0, nothing requested (mission 10)
     std::vector<std::string> todo;
 };
 struct Flags {
@@ -324,9 +326,14 @@ bool LoadStage(const std::string& stage, StageData* out, std::string* why) {
             s.msgs[kv.first] = msg;
         }
     if (const Json* r = j.get("radio"))
-        for (auto& e : r->a) { Radio x; x.done = (int)e.num("done"); x.req = (int)e.num("req"); x.msg = (int)e.num("msg"); x.delay = (float)e.num("delay"); s.radio.push_back(x); }
+        for (auto& e : r->a) { Radio x; x.done = (int)e.num("done"); x.req = (int)e.num("req"); x.msg = (int)e.num("msg"); x.delay = (float)e.num("delay");
+            x.sets = (int)e.num("sets", -1); x.always = e.num("always", 0) != 0;   // Stage2 2026-11-07
+            s.radio.push_back(x); }
     if (const Json* d = j.get("deferred"))
-        for (auto& kv : d->o) s.deferred[atoi(kv.first.c_str())] = {(int)kv.second.num("req"), (int)kv.second.num("done")};
+        for (auto& kv : d->o) { s.deferred[atoi(kv.first.c_str())] = {(int)kv.second.num("req"), (int)kv.second.num("done")};
+            if (const Json* al = kv.second.get("also"); al && al->type == Json::Arr)   // Stage2 2026-11-07
+                for (auto& pr : al->a) if (pr.type == Json::Arr && pr.a.size() == 2) s.deferredAlso.insert({atoi(kv.first.c_str()), {(int)pr.a[0].n, (int)pr.a[1].n}}); }
+    if (const Json* su = j.get("suppressed"); su && su->type == Json::Arr) for (auto& e : su->a) s.suppressed.insert((int)e.n);   // Stage2 2026-11-07
     if (const Json* t = j.get("todo")) for (auto& e : t->a) s.todo.push_back(e.s);
     *out = s;
     return true;
@@ -540,8 +547,15 @@ void ZoneMessage(const Zone& z) {
             w |= Bit(d->second.first);
             Event("%s: message %d deferred: radio request bit %d", z.Name().c_str(), z.msgNo, d->second.first);
         }
+        auto rg = g_st.deferredAlso.equal_range(z.msgNo);   // Stage2 2026-11-07: LP1 0x00655D80 makes every request of the message
+        for (auto it = rg.first; it != rg.second; ++it)
+            if (!(w & Bit(it->second.second))) {
+                w |= Bit(it->second.first);
+                Event("%s: message %d deferred: radio request bit %d", z.Name().c_str(), z.msgNo, it->second.first);
+            }
         return;
     }
+    if (g_st.suppressed.count(z.msgNo)) { Event("%s: message %d left to the radio list (LP1 deferMessage)", z.Name().c_str(), z.msgNo); return; }   // Stage2 2026-11-07
     Show(z.msgKind, z.msgNo, z.Name().c_str());
 }
 bool RadioStep(const Radio& r, float dt) {  // LP1 radioMessage 0x009CDBB0
@@ -726,7 +740,8 @@ void WatchPosts() {
         if (grp >= 0 && was < 0) {
             g_flags.mission[5] |= Bit(27);
             unsigned& w = g_flags.mission[8];
-            if (!(w & Bit(0))) { w |= Bit(0); Event("data post %d captured: mission [5] 0x10, radio request bit 0", i + 1); }
+            if (g_st.mission != 1) Event("data post %d captured: mission [5] 0x10", i + 1);   // Stage2 2026-11-07: LP1 uOm7100 0x0087805F requestRadio(0, mission 1) only
+            else if (!(w & Bit(0))) { w |= Bit(0); Event("data post %d captured: mission [5] 0x10, radio request bit 0", i + 1); }
             else Event("data post %d captured: mission [5] 0x10", i + 1);
         }
     }
@@ -1000,7 +1015,13 @@ void Lp1MissionFrame() {
     if (!stop) CheckZones(g_st.set, me, p, &stop);
     if (stop) return;
     WatchPosts();   // lead 2026-11-02: data post capture -> LP1's radio request (Mission 1: message 42)
-    for (auto& r : g_st.radio) if (RadioStep(r, dt)) break;
+    {   // Stage2 2026-11-07: LP1 stops at the first one shown, except "always" entries; "sets" requests a follow-up (mission 9)
+        bool shown = false;
+        for (auto& r : g_st.radio) {
+            if (shown && !r.always) continue;
+            if (RadioStep(r, dt)) { shown = true; if (r.sets >= 0) g_flags.mission[8] |= Bit(r.sets); }
+        }
+    }
     EachHook(g_st.name, [&](const Lp1StageHook* h) { if (h->onFrame) h->onFrame(g_st.name.c_str(), now, dt); });
     WatchBosses(now);
     if (ClearBit() && !g_cleared) EnterClear(now);

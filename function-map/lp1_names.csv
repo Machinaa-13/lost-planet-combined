@@ -257,3 +257,14 @@ address,kind,namespace,name,confidence,evidence
 0x00C1B548,label,,g_missionTitleIds,high,"Brief 2026-11-07: 12 u16, + 0x154 in msg_eng_00 = mission title (uIdMissionSelect00); = #359 + mission"
 0x006738A0,function,,drawMessage,medium,"Brief 2026-11-07: draws msg_eng_00 text (base, index, pos, font, ...); used by uIdPda00 / uIdPause00 / uIdMissionSelect00 pages"
 0x006C3FA0,function,cThink,vfunc_24_lockOnTarget,low,"Mirror 2026-11-07: sets the unit mpTarget (+0xDAC) from think +0x40 and requests act (2, 0x18)"
+0x008D3390,function,uOm86xx,uOm86xx,high,"Stage2 2026-11-07: base ctor of the uOm86xx debris family (uOm861b..8629, 860c ...): mode +0x17D0, sub-kind +0x17D8, life +0x1214/+0x1218, table ptr +0x1A08"
+0x008D34D0,function,uOm86xx,vfunc_52_setup,medium,"Stage2 2026-11-07: slot 52 set-up by mode +0x17D0 (1 static, 2 tint, 3 Havok parts + tint by userData[0]); +0x17D4 bits clear +0xD89 flags"
+0x008D3850,function,uOm86xx,vfunc_62_hit,medium,Stage2 2026-11-07: slot 62: mode 3 and life below half -> effect 0x11D/0x11F + SE OM_8635 once (+0x1A0C)
+0x0087B460,function,uOm8207,vfunc_53_turn,high,"Stage2 2026-11-07: s123 windmill rotor: start yaw userData[0] x 19 deg, then +0.2 deg per frame (6 deg/s); +0xD89 bit 8 cleared only in s123"
+0x00887A90,function,uOm8303,vfunc_32_load,medium,"Stage2 2026-11-07: mode userData[1]: 0/1 one hit shape (r 100 / capsule 40..120 cm), 4 = 7 hit shapes from collision om8303_s122 with attack DAT_00CB2698 (FUN_00887610)"
+0x00887660,function,uOm8303,vfunc_52_setup,medium,"Stage2 2026-11-07: mode 1 effect 0x600006E, 2/3 effect 0x5000101, 4 = +0xD90 0x40000000 and a 30-frame timer (+0xB9C)"
+0x00887730,function,uOm8303,vfunc_59_tick,medium,Stage2 2026-11-07: mode 4 re-arms its 7 hit shapes every 30 frames (an invisible damage zone; s124 has one at -18667 -11999 85931)
+0x006EF6F0,function,cThinkEmHm40,vfunc_42_start,high,"Stage2 2026-11-07: by ObjSet variant (unit +0xB88): 0x10 requestAction(0,4), 0x20/0x30/0x40 think scripts 0x00C830B0/0x00C83198/0x00C83210, 0x50 requestAction(0,0xD), else default"
+0x006F1D00,function,cThinkEmHm40,vfunc_36_wake,high,Stage2 2026-11-07: variant 0x10/0x50 -> 0 and attack the player (cmd 0x85) unless +0xBEC bit 8; 0x20 waits +0x1148 0x1000000; 0x30/0x40 cmd 0x83 on +0x1148 0x2000000
+0x006EF7D0,function,cThinkEmHm40,vfunc_43_idle,high,"Stage2 2026-11-07: variant 3 or 4 -> idle script 0x00C83558 (no ACT 0x7200 patrol block), else 0x00C83498"
+0x00CBA100,label,,rtEffectTable,high,Stage2 2026-11-07: 77 x 0x30 entries for event op 0x18 (lp1_event_fx.py)

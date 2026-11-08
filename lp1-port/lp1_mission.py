@@ -41,19 +41,47 @@ B = chr(92)
 # Per-mission timed radio lists, transcribed from LP1 cMissionBase::play 0x009CE6C0 (radioMessage 0x009CDBB0:
 # (doneBit, requestBit, message, delayFrames); a message shows when mission[8] has the request bit and not the done
 # bit, after the delay (LP1 frame units, 30/s); showing sets the done bit; the list stops at the first one shown).
-# Delays: 0x00C5D220 = 280.0, 0x00C5CDD0 = 100.0. Only Mission 1 is filled in (the other missions' delay constants
-# are not read yet).
+# Delays are the float immediates in play() (0x438C0000 = 280, 0x42C80000 = 100, 0x43960000 = 300, 0x43160000 = 150,
+# 0x43C30000 = 390, 0x43FF0000 = 510, 0x449D8000 = 1260). Missions 0, 5, 8, 11 have no list (play returns).
+# Stage2 2026-11-07: every mission transcribed (was Mission 1 only). Extra keys: "sets" = after this one shows, set
+# request bit n (mission 9: 0x177 -> setMissionFlag(0x20000000, 8) = request 2); "always" = LP1 evaluates this entry
+# even when an earlier one showed this frame (mission 9's second call is outside the chain).
+def _r(done, req, msg, delay=0.0, **kw):
+    return dict(done=done, req=req, msg=msg, delay=float(delay), **kw)
+
+
 RADIO = {
-    1: [dict(done=1, req=0, msg=0x2A, delay=0.0),
-        dict(done=3, req=2, msg=0x32, delay=280.0),
-        dict(done=5, req=4, msg=0x3C, delay=100.0)],
+    1: [_r(1, 0, 0x2A), _r(3, 2, 0x32, 280), _r(5, 4, 0x3C, 100)],
+    # Stage2 2026-11-07: Mission 2 (s102 .. s123). Requests: 2 + 4 from message 99 (s105 h10, deferred below), the
+    # others only from deferred messages 0x69 / 0x6E and no Mission 2 zone shows those (s121 h2 has 0x6E in its data
+    # with the message SUCCESS bit off), so in LP1's data only 99 -> 100 play (Mirror's LP1 run: [8] bits 2..5).
+    2: [_r(1, 0, 0x62), _r(3, 2, 99), _r(5, 4, 100), _r(7, 6, 0x69, 300), _r(9, 8, 0x6A), _r(0xB, 10, 0x6E),
+        _r(0xD, 0xC, 0x6F), _r(0xF, 0xE, 0x70), _r(0x11, 0x10, 0x71), _r(0x13, 0x12, 0x74)],
+    3: [_r(1, 0, 0x8C), _r(3, 2, 0x8D, 150), _r(5, 4, 0x8E, 150), _r(7, 6, 0x90, 150), _r(9, 8, 0x91, 150)],
+    4: [_r(1, 0, 0xAC, 390), _r(3, 2, 0xAF), _r(5, 4, 0xB2), _r(7, 6, 0xB4)],
+    6: [_r(1, 0, 0xF9), _r(3, 2, 0xFA)],
+    7: [_r(1, 0, 0x11C), _r(3, 2, 0x11D), _r(5, 4, 0x11E), _r(7, 6, 0x11F), _r(9, 8, 0x120), _r(0xB, 10, 0x122, 150)],
+    9: [_r(1, 0, 0x177, 150, sets=2), _r(3, 2, 0x178, always=1)],
+    10: [_r(1, 0, 0x195, 510), _r(3, 2, 0x196, 1260), _r(5, 4, 0x1A4), _r(7, 6, 0x1A5), _r(9, 8, 0x1A6),
+         _r(0xB, 10, 0x1A7), _r(0xD, 0xC, 0x1A8), _r(0xF, 0xE, 0x1A9), _r(0x11, 0x10, 0x193), _r(0x13, 0x12, 0x194),
+         _r(0x15, 0x14, 0x197)],
 }
-# Zone messages that LP1 does not show at once but turns into a radio request (FUN_00655D80, called by the AreaHit
-# message action 0x00656630): mission -> {message: (requestBit, doneBit)}. The request is only made while the done bit
-# is clear. Mission 1 from the decompile; the others are listed there too but not transcribed yet.
+NO_RADIO_LIST = (0, 5, 8, 11)
+# Zone messages that LP1 does not show at once but turns into radio requests (sAreaHit::deferMessage 0x00655D80,
+# called by the AreaHit message action 0x00656630): mission -> {message: [(requestBit, doneBit), ...]}. Each request
+# is only made while its done bit is clear (cMissionBase::requestRadio 0x009CE2E0). Stage2 2026-11-07: all missions
+# (was Mission 1 only); one message can make several requests (Mission 2: 99 -> 2 and 4).
 DEFERRED = {
-    1: {0x32: (2, 3), 0x3C: (4, 5)},
+    1: {0x32: [(2, 3)], 0x3C: [(4, 5)]},
+    2: {99: [(2, 3), (4, 5)], 0x69: [(6, 7)], 0x6E: [(10, 11), (12, 13), (14, 15), (16, 17)]},
+    4: {0xAC: [(0, 1)], 0xB4: [(6, 7)]},
+    6: {0xF9: [(0, 1), (2, 3)]},
+    7: {0x11C: [(0, 1), (2, 3)], 0x11E: [(4, 5), (6, 7), (8, 9)], 0x122: [(10, 11)]},
+    9: {0x177: [(0, 1)]},
+    10: {0x1A4: [(4, 5), (6, 7)]},
 }
+# deferMessage returns 0 (not shown, nothing requested) for these: the radio list shows them.
+SUPPRESSED = {10: [0x193, 0x194, 0x197]}
 MSG_FILE_FOR_KIND = {2: 2, 33: 2}
 
 
@@ -326,7 +354,10 @@ def convert(stage):
         msgs["33:%d" % r["msg"]] = message(33, r["msg"])
     rep["messages"] = msgs
     rep["radio"] = radio
-    rep["deferred"] = {str(k): dict(req=v[0], done=v[1]) for k, v in DEFERRED.get(mno, {}).items()}
+    # Stage2 2026-11-07: first (request, done) pair as before (older DLLs read only that); the rest in "also"
+    rep["deferred"] = {str(k): dict(req=v[0][0], done=v[0][1], also=[list(x) for x in v[1:]])
+                       for k, v in DEFERRED.get(mno, {}).items()}
+    rep["suppressed"] = SUPPRESSED.get(mno, [])
     ns, nm = next_mission_stage(stage)
     last_of_mission = [s for s, m in stage_order() if m == mname][-1] == stage
     rep["next"] = dict(stage=ns, mission=nm) if ns else None
@@ -344,7 +375,7 @@ def convert(stage):
             todo.append("zone %s%d: message kind %d not decoded" % (z["src"], z["index"], z["msg"]["kind"]))
     if destroy:
         todo.append("%d destroy-flag objects: the runtime doesn't watch them yet" % len(destroy))
-    if mno not in RADIO:
+    if mno not in RADIO and mno not in NO_RADIO_LIST:   # Stage2 2026-11-07
         todo.append("mission %d radio list not transcribed" % mno)
     rep["todo"] = todo
     return rep

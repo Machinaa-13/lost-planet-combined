@@ -19,6 +19,7 @@
 #include "lp1_events.h"
 #include "lp1_squad.h"
 #include "lp1_voice.h"   // Chime 2026-11-02: event ops 0x1B quake / 0x1C sound -> Lp1AudioCue / Lp1MusicFade
+#include "lp1_stage2.h"   // Stage2 2026-11-07
 #include "lp1_s223_extra.h"   // Script3 2026-11-03: rumble / shake / camera reset ops, NPC conditions
 #include "lp1_demo.h"         // Cine 2026-11-03: puppet demo op 2 plays the LP1 cut-scene, op 0x1F waits for it
 #include <cmath>
@@ -284,7 +285,7 @@ bool RunCtx(Ctrl& c, int ci) {
             Note("%s: camera shake %u %u %u, %u frames, decay %.2f, prio %u: %s", who, a[0], a[1], a[2], a[3], a[4] * 0.01f, a[5], ok ? "LP2 sVibMgr camera request" : "not sent ([LP1Test] EventShake / no sVibMgr)");
             x.pc = in.next; break;
         }
-        case 0x18: Note("%s: effect %u (logged)", who, a[0]); x.pc = in.next; break;
+        case 0x18: if (!Lp1EventEffect(a[0], who)) Note("%s: effect %u (logged)", who, a[0]); x.pc = in.next; break;   // Stage2 2026-11-07: LP1 opEffect 0x006A8F30 (SE; lp1_stage2.cpp)
         case 0x19: {
             float p[3] = {(float)(int)a[0], (float)(int)a[1], (float)(int)a[2]};
             bool ok = TeleportPlayer(p, (float)(int)a[3]);

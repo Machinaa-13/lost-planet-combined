@@ -46,6 +46,13 @@ def door_rule(stage, cls, rec):
     if cls == "uOm8300":
         if ud[1] == 2:
             return None, "broken door (userData[1] 2): always open in LP1, no collision; not drawn (its open pose needs LP1's motion 0)"
+        if ud[1] == 0:
+            # Stage2 2026-11-07: s102's two shutters (userData 50, 0, 1). LP1 init 0x00881170 sets a pose and collision
+            # only for userData[1] 1 / 2, and updateDoor 0x008839A0 does nothing unless it is 1 (3: FUN_00881B70).
+            # Seen in LP1 (game\LP1e, free camera at (9413, -16467, 467)): the hole stands OPEN, only the frame parts
+            # at its sides show (motion 0's first frame); our bind-pose bake shows the closed iris. Left out like the
+            # broken ones. userData[2] 1 = brightness 1.3 (FUN_00702BE0).
+            return None, "decor door (userData[1] 0): stands open in LP1 (seen in game), no motion -> not drawn"
         if stage == "s111":
             # LP1 0x008839A0: in s111 the door opens on mission [5] 0x2000000 (KIND 13 NO 6) and never closes again.
             # That bit is set by uAk40's SET-UP (slot 52, 0x0079E9D0: "if stage == 0x111: setMissionFlag(0x2000000, 5)"),
@@ -70,10 +77,51 @@ def door_rule(stage, cls, rec):
         # Our stand-in: the closed panel with its box (kind static: never opens by itself; door 'mission door <n>
         # open' opens it). Breaking it by damage needs a damageable unit (not a scenery uScr): open item.
         return "static", dict(breakable=1)
+    if cls in PROPS:
+        # Stage2 2026-11-07: LP1-only props (Mission 2). Drawn where LP1 places them, at LP1's angle; no push-out
+        # (LP1's are small or Havok bodies; our box push only works for door-like panels). Never removed: breaking /
+        # falling over is not ported (a scenery uScr takes no damage). PROPS says what each one is in LP1.
+        return "prop", dict(what=PROPS[cls].split(":")[0].replace(" ", "_"))
     return None, "class/mode not handled"
 
 
-PORTED = ("uOm8300", "uOm8318", "uOm8653")   # Match 2026-11-07: + uOm8653
+# Stage2 2026-11-07: LP1-only objects of Mission 2 drawn as static props (kind 'prop'). What they are in LP1
+# (LostPlanetDX10.exe; notes\lp1-missions.md "Mission 2 objects, radio, events (Stage2, 2026-11-07)"):
+PROPS = {
+    # uOm86xx family (base ctor 0x008D3390, getDTI 0x008D34A0): city debris with a life (+0x1214 / +0x1218); set-up
+    # vfunc_52 0x008D34D0, hit reaction vfunc_62 0x008D3850 (below half life: effect 0x11D / 0x11F + SE OM_8635),
+    # break / Havok part slot 63 0x008D5350. Model + rCollision + rObjAdj per class (model\om\<cls>\<cls>).
+    "uOm861b": "panel: 3.5 m sheet-metal panel (uOm86xx debris)",
+    "uOm861c": "panel: 2.5 m sheet-metal panel (uOm86xx debris)",
+    "uOm861d": "panel: 3.3 m sheet-metal panel (uOm86xx debris)",
+    "uOm861e": "panel: 4 m sheet-metal panel (uOm86xx debris)",
+    "uOm8620": "pole: 11 m steel pole / beam lying or leaning (uOm86xx debris)",
+    "uOm8621": "wall piece: 4 m concrete wall piece (uOm86xx debris)",
+    "uOm8622": "wall piece: concrete wall piece (uOm86xx debris)",
+    "uOm8623": "wall piece: 3.5 m wall piece (uOm86xx debris)",
+    "uOm8624": "wall piece: 4.6 m wall piece (uOm86xx debris)",
+    "uOm8625": "wall piece: 3.4 m wall piece (uOm86xx debris)",
+    "uOm8626": "wall piece: 4.3 m wall piece (uOm86xx debris)",
+    "uOm8627": "wall piece: 4 m wall piece (uOm86xx debris)",
+    "uOm8628": "wall piece: 3.6 m wall piece (uOm86xx debris)",
+    "uOm8629": "wall piece: 8.5 m tall wall piece (uOm86xx debris)",
+    # uOm82XX: uOm8200 (ctor 0x00879B50, set-up uOm82XX::vfunc_52 0x00879C40): a 1.2 m canister lying on the ground;
+    # it breaks into uOm8201 debris (LP1 has 161-197 uOm8201 after fights).
+    "uOm8200": "canister: 1.2 m canister (uOm82XX, breaks into uOm8201 debris)",
+    # uOm864a/b/c (uOm86XX; ctor 0x00893C70 / 0x00893F40): the glass windows of s124's brick building (seen in game:
+    # without them its window frames are empty holes). LP1 breaks them: Havok link pieces om864a_01..04 /
+    # om864b_01..09, SE OM_864A, shatter effect sl_OM om864a00.
+    "uOm864a": "window: 1 x 1.5 m window pane, frame + glass (uOm86XX, shatters)",
+    "uOm864b": "window: 2.7 x 1.9 m tall window (uOm86XX, shatters)",
+    "uOm864c": "window: 1.5 x 0.6 m top window (uOm86XX)",
+    # uOm8207 (s123, group 20): the two windmill rotors (11 m) on the towers above the arena (seen in game); LP1
+    # vfunc_53 0x0087B460 turns each one by 0.2 deg per frame (6 deg/s) about its axle from a start angle of
+    # userData[0] x 19 deg. Ours stand still (a scenery uScr can't turn: its model is baked into world space).
+    "uOm8207": "windmill: 11 m windmill rotor turning 6 deg/s (still here)",
+}
+MODEL_DIR = {"uOm864b": "om864a", "uOm864c": "om864a"}   # models kept in another class's folder
+
+PORTED = ("uOm8300", "uOm8318", "uOm8653") + tuple(PROPS)   # Match 2026-11-07: + uOm8653; Stage2 2026-11-07: + PROPS
 
 
 # ------------------------------------------------------------------ LP1 data
@@ -412,7 +460,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
         mname = cls[1:].lower()                                  # om8300
         mpath = "lpc\\doors\\%s\\%s" % (mname, mname)
         if mname not in done_models:
-            e = find_entry(packs, "model\\om\\%s\\%s" % (mname, mname), T_MODEL1)
+            e = find_entry(packs, "model\\om\\%s\\%s" % (MODEL_DIR.get(cls, mname), mname), T_MODEL1)   # Stage2 2026-11-07: MODEL_DIR
             if e is None:
                 raise ValueError("%s: model of %s not found in %s" % (stage, cls, packs))
             lm = "lpc\\doors\\%s\\lpc_door_LM" % mname

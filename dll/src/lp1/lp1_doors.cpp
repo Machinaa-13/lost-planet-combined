@@ -289,6 +289,7 @@ void ToLocal(const float* m, const float p[3], float l[3]) {
 
 bool Blocking(const Door& d) {
     if (!d.unit || d.hidden) return false;
+    if (d.kind == "prop") return false;   // Stage2 2026-11-07: LP1-only props (lp1_doors.py PROPS) are drawn only, no push-out
     return d.state != 3;   // LP1 switches the door's collision off when it opens (+0xF40 / +0x10FC)
 }
 
@@ -370,7 +371,7 @@ void StepDoor(Door& d, double now, float dt) {
     } else if (d.kind == "vsgate") {
         if (d.state == 0 && PlayerInVs()) Trigger(d, now, "your unit is a VS (LP1 0x0087BAA0 mode 1)");
         wantOpen = d.state > 0;
-    } else if (d.kind == "static") {
+    } else if (d.kind == "static" || d.kind == "prop") {   // Stage2 2026-11-07: + prop (never opens / never removed)
         wantOpen = false;   // Match 2026-11-07: s104's uOm8653 warehouse door: closed until broken (breaking: open item)
     } else if (d.kind == "lift" || d.kind == "sink") {
         wantOpen = d.flagKind >= 0 && Lp1MissionTest(d.flagKind, d.flagNo);
