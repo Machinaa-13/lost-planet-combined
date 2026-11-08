@@ -54,13 +54,17 @@ FPS = 30.0
 
 # LP1 classes we keep and what LP2 calls them (fields keep their names: LP2's cUnit has LP1's as aliases)
 CLASS_MAP = {"sCamera": "sCamera", "uMotionCamera": "uEventMotionCamera", "uActorModel": "uActorModel",
-             "uPlanetActorModel": "uPlanetActorModel", "uModel": "uActorModel",
+             "uPlanetActorModel": "uPlanetActorModel",
+             "uModel": "uModel",     # Cine2 2026-11-07 (was uActorModel): LP2's uActorModel rewrites mPos / mQuat from its
+                                     # motion every frame (0 without one), so the troopers' rifles lost their hand offset
+                                     # (-11, -3, 9) / angle and props their placement; LP2 uModel keeps the timeline's
              "uImagePlaneFilter": "uImagePlaneFilter", "uInfiniteLight": "uInfiniteLight",
              "uHemiSphereLight": "uHemiSphereLight",
              "uFacial": "uFacial",
-             "uScr": "uActorModel",
-             "uTVNoiseFilter": "uTVNoiseFilter"}   # Cine2 2026-11-07: d22x00's archive footage noise (LP2: same fields)  # Cine2 2026-11-06: uFacial = faces / lip sync (LP2 has the class + FCA v2 / FCP v1
-                                     # loaders); uScr = stage scenery a demo places itself (d11x00: s111_s behind Wayne)
+             "uScr": "uModel",       # (d11x00's s111_s needs its mPos offset too)
+             "uTVNoiseFilter": "uTVNoiseFilter"}   # Cine2 2026-11-07: d22x00's archive footage noise (LP2: same fields)
+# Cine2 2026-11-06: uFacial = faces / lip sync (LP2 has the class + FCA v2 / FCP v1 loaders); uScr = stage scenery a
+# demo places itself (d11x00: s111_s behind Wayne)
 # LP1 light groups (actor mLightGroup / light mGroup bits: 2 scenery, 4 squad, 8 Akrid, 16 humans, 64 eyes) move up
 # 16 bits so the demo's lights light the demo's actors only (LP2's own groups below 0x10000 stay the stage's)
 LIGHT_SHIFT = 20
