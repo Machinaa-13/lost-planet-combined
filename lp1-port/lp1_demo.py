@@ -400,6 +400,16 @@ def convert_model(src, path, out_dir, rel_dir):
         mod, rep = lp1_char.build_model(skin, ref, tris, vert, rel_dir + B, tangents=True, all_bones=True)
         mod = bytearray(mod)
         struct.pack_into("<II", mod, 0x70, LOD_NEAR, LOD_FAR)   # cut-scene shots are wide: ak10 at 40-60 m vanished
+        # Cine2 2026-11-07 (the troopers' wp01 rifles were invisible, only their shadows showed): every vertex here
+        # carries tangents (build_model tangents=True), but an opaque material whose LP1 original had no normal map
+        # got feature bits without 0x4000 (normal map) / 0x400 (spec mask); LP2 then draws it in the shadow pass only.
+        # Opaque materials get both bits, as the converted VS arms (wp41) already had and draw fine.
+        ntex, otex = struct.unpack_from("<II", mod, 0x1C)[0], struct.unpack_from("<I", mod, 0x2C)[0]
+        omat = otex + 64 * ntex
+        for k in range(struct.unpack_from("<H", mod, 0x0A)[0]):
+            fl, bits = struct.unpack_from("<II", mod, omat + 0xA0 * k)
+            if fl & 0xFF == 0x43:
+                struct.pack_into("<I", mod, omat + 0xA0 * k + 4, bits | 0x4400)
         mod = bytes(mod)
         probs = lp1_char.check(mod)
         if probs:
