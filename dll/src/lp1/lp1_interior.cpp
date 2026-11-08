@@ -26,10 +26,11 @@
 //   [LP1Look] LP1Filter=1 (default; 0 = the 2026-11-06 look above), LP1FilterStrength=1.0 (0..1.5, toward the
 //   scheduler's own curves), per stage LP1Filter_s104 / LP1FilterStrength_s104. The inside / outside weight and its
 //   blend are the ones above (InteriorFilter / InteriorFilterStrength only steer the old inside-only mode).
-//   [LP1Look] FilterGamma=0.5 / FilterSaturation=0.5 (Chris 2026-11-07: "reduce the gamma and saturation of the filter
+//   [LP1Look] FilterGamma=0.75 (Chris 2026-11-07 picked look A: Brightness 1.0, gamma 0.75) / FilterSaturation=0.5 (Chris 2026-11-07: "reduce the gamma and saturation of the filter
 //   by half"): the share of LP1's tone shift and colour change, for both modes; 1.0 = full LP1 (ShapeCurves).
 #include "../door/door_internal.h"
 #include "../lpc.h"
+#include "lp1_demo.h"   // Cine2 2026-11-07: Lp1DemoLookName (an LP1 cut-scene's own grade while it plays)
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -67,7 +68,7 @@ struct Look {                            // Lumen3 2026-11-07: lp1_look.txt
 Look g_look;
 int g_lp1 = 1;                           // [LP1Look] LP1Filter
 float g_lp1Strength = 1.f;
-float g_fGamma = 0.5f, g_fSat = 0.5f;    // [LP1Look] FilterGamma / FilterSaturation (Chris 2026-11-07: half)
+float g_fGamma = 0.75f, g_fSat = 0.5f;    // [LP1Look] FilterGamma / FilterSaturation (Chris 2026-11-07: half)
 volatile bool g_reshape;                 // a Settings row changed them
 bool g_ours;                             // the colour unit holds our values (not the scheduler's)
 uint8_t* g_tm;                           // uToneMapControl whose exposure we fixed
@@ -134,7 +135,7 @@ void ReadIni() {
     g_lp1Strength = (ls >= 0.f && ls <= 1.5f) ? ls : 1.f;
     // Lumen3 2026-11-07 (Chris: "reduce the gamma and saturation of the filter by half"): share of LP1's tone (gamma)
     // shift and of its colour (saturation / tint) change; 1.0 = full LP1, 0.5 = half (default)
-    float fg = IniF(L"FilterGamma", 0.5f), fs = IniF(L"FilterSaturation", 0.5f);
+    float fg = IniF(L"FilterGamma", 0.75f), fs = IniF(L"FilterSaturation", 0.5f);
     g_fGamma = (fg >= 0.f && fg <= 1.5f) ? fg : 0.5f;
     g_fSat = (fs >= 0.f && fs <= 1.5f) ? fs : 0.5f;
 }
@@ -526,6 +527,37 @@ void RestoreBase() {   // put the scheduler's curves back before forgetting them
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
+// Cine2 2026-11-07: an LP1 cut-scene with its own grade (lpc\demo\<name>\lp1_look.txt, curves fitted on matched LP1
+// frames; LP1's demos are bluer and 1.2-1.7x brighter than ours) replaces the stage's look while it is on screen: its
+// "out" curves at full weight (Chris's FilterGamma / FilterSaturation shaping as for the stage), the stage's fixed
+// exposure kept. Afterwards the stage's look comes back. true = this frame is the demo's.
+std::string g_demoLook, g_demoStage;
+Look g_stageLook;
+bool DemoLookStep() {
+    const char* dm = Lp1DemoLookName();
+    std::string want = dm ? dm : "";
+    if (g_demoStage != g_stage) { g_demoLook.clear(); g_demoStage = g_stage; }   // a new stage loaded its own look
+    if (want != g_demoLook) {
+        if (!g_demoLook.empty()) g_look = g_stageLook;
+        else g_stageLook = g_look;
+        if (!want.empty()) {
+            float lum = g_look.lum;
+            LoadLook(g_gameDir + L"\\nativePC\\lpc\\demo\\" + std::wstring(want.begin(), want.end()) + L"\\", want);
+            if (g_look.lum <= 0.f) g_look.lum = lum;
+        }
+        Reshape();
+        g_demoLook = want;
+        Log("lp1 look: %s", want.empty() ? "cut-scene over: the stage's look again" : ("cut-scene " + want + ": its own grade").c_str());
+    }
+    if (want.empty() || !g_look.have || !g_lp1) return false;
+    const char* area = CurrentArea();
+    if (!area || _stricmp(area, "aArea_1_08")) return false;
+    Exposure(true);
+    uint8_t* u = FindUnit();
+    if (u) ApplyLook(u, 0.f);
+    return true;
+}
+
 bool CurveText(int k, char* s, size_t n) {   // the live curve's y values (door status)
     __try {
         const float* y = (const float*)(g_unit + kCurveR + 64 * k) + 8;
@@ -561,7 +593,8 @@ void Lp1InteriorFrame() {
         g_unit = nullptr; g_wrote = false; g_line = -1; g_ours = false;
         g_w = g_target = g_applied = 0.f;
     }
-    if (!g_d.have) return;
+    if (DemoLookStep()) return;   // Cine2 2026-11-07
+    if (!g_d.have) { Exposure(false); return; }
     const char* area = CurrentArea();
     if (!area || _stricmp(area, "aArea_1_08")) { g_unit = nullptr; g_wrote = false; g_ours = false; g_tm = nullptr; g_tmOurs = false; return; }
     if ((g_tick % 600) == 0) { ReadIni(); Reshape(); }
