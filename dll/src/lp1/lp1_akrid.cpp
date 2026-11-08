@@ -207,7 +207,7 @@ long g_iceFixed;
 // mMaterialTransparency[material] (+0xD0C, u8[32]) / 255 into the material's alpha (+0x5C). So: alpha
 // [LP1Test] Lp1IceAlpha (default 128) on every material, and LP2's own T-ENG pickup glow
 // (effect\efl_OM\act_om7000_ikd_Ewaiting, the waiting glow of a uOm7000 thermal-energy pickup) at the unit's root
-// joint (joint 0 = the body's centre), [LP1Test] Lp1IceCore copies (default 3, staggered; 0 = off) Lp1IceCoreLift cm higher (30), kept there while the
+// joint (joint 0 = the body's centre), [LP1Test] Lp1IceCore copies (default 1, was 3, staggered; 0 = off) Lp1IceCoreLift cm higher (30), kept there while the
 // unit stays frozen. The effect is fetched cache-only: it is resident (arcXmlTmpPC\aPowerOn.arc), and a missing file
 // would be fatal to LP2's loader.
 int g_iceAlpha = 128, g_iceCore = 3, g_iceLift = 30;
@@ -386,7 +386,7 @@ void Lp1AkridInstall() {
     g_nests = GetPrivateProfileIntW(L"LP1Test", L"Lp1Nests", 1, ini.c_str());
     g_iceLight = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceLight", 1, ini.c_str());   // Kin2 2026-11-07 (Chris: white Akrid)
     g_iceAlpha = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceAlpha", 128, ini.c_str());   // Kin2 2026-11-07: 255 = opaque (off)
-    g_iceCore = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceCore", 3, ini.c_str());       // Kin2 2026-11-07: T-ENG glows inside (0 = off)
+    g_iceCore = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceCore", 1, ini.c_str());   // 1 glow by default (Chris 11-08: "glow less")       // Kin2 2026-11-07: T-ENG glows inside (0 = off)
     g_iceLift = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceCoreLift", 30, ini.c_str());  // Kin2 2026-11-07: cm above the root joint
     wchar_t iv[32] = {};
     GetPrivateProfileStringW(L"LP1Test", L"Lp1NestInterval", L"2.8", iv, 32, ini.c_str());
