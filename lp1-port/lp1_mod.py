@@ -330,6 +330,39 @@ def lp2_vertex(v, fmt):
     raise ValueError(fmt)
 
 
+# Blend 2026-11-07 (Chris: rock on M0-2 snow cliffs drawn as hard-edged panels instead of LP1's soft rock/snow blend).
+# LP1's alpha-mask layer materials (feature bit 0x400000 + _AM) take their opacity from the _AM's red channel sampled
+# with a FOURTH uv that lives in LP1's second vertex stream (header +0x40 offset / +0x1C size: f16x2 per vertex; mesh
+# +0x18 = the mesh's byte offset in it, the mesh +0x24 base vertex applies to it as well). LP1 shader10.arc
+# XfMaterialStandard: VS 0xa42a0 o4.xy <- TEXCOORD3, PS 0x3d3340 `sample t4 (AdditionalMap) at v4.xy;
+# o0.w = AM.r * v1.z` (v1.z = gXfBlendFactor). The _AM textures are gradient strips along v (s105-10_AM, K_AM-00,
+# s101_AM-00) laid along the rock/snow seam by that uv.
+# We used the +24 uv (= the tiling base uv in every M0-2 AM mesh), so the strip tiled across the rock: mostly opaque,
+# hard straight cut edges. LP2's 0x1255302B uv2 is the same kind of separate mask uv (a601_00: uv2 != uv), so the
+# stream-2 uv goes there. 259 of the 264 AM meshes of M1-2 carry it (s223 has none); the other 5 (s106_102, s121,
+# no normal map) have a zero stream 2 and keep the old uv. False restores the old behaviour everywhere.
+AM_UV_STREAM2 = True
+
+
+def am_stream2_base(m, n, used):
+    """Byte offset in m.d of LP1 mesh n's second-stream vertex 0 (index k is at +4k), or None when the mesh has no
+    usable second stream (out of range, or all zero for the vertices it uses)."""
+    if not m.vb2size or not used:
+        return None
+    o = (m.o_vb2 + struct.unpack_from("<I", m.d, m.o_mesh + 0x34 * n + 0x18)[0]
+         + 4 * struct.unpack_from("<I", m.d, m.o_mesh + 0x34 * n + 0x24)[0])
+    if o < m.o_vb2 or o + 4 * (max(used) + 1) > m.o_vb2 + m.vb2size:
+        return None
+    vals = [m.d[o + 4 * k:o + 4 * k + 4] for k in used]
+    if all(v == b"\0\0\0\0" for v in vals):
+        return None
+    for v in vals:                                      # finite halves only (exp 0x1F = inf/nan)
+        for h in struct.unpack("<2H", v):
+            if (h >> 10) & 0x1F == 0x1F:
+                return None
+    return o
+
+
 SLOT_NAMES = ["BM", "NM", "MM", "LM", "SM", "AM", "CM"]
 RENDER_STATE_BITS = 0x0003F000
 USE_LP1_LOD = False   # default for convert(lp1_lod=None); stage_mod turns it on per model (LP1_LOD_MODELS, Shell 2026-11-03)
@@ -405,10 +438,12 @@ def lp1_sky_materials(m, mats1):
 
 
 def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=None, black_cm=None, lp1_consts=False,
-            lm_scale_mult=1.0, soft_alpha=None, white_lm=None, lp1_lod=None):
+            lm_scale_mult=1.0, soft_alpha=None, white_lm=None, lp1_lod=None, am_uv_stream2=None):  # Blend 2026-11-07
     """LP1 MOD v0x99 bytes -> (LP2 MOD v0xC5 bytes, report dict). Texture paths get `prefix` in front of LP1's paths
     (so they resolve to the converted loose .tex files). flat_nm / black_mm: paths of neutral textures used when an
-    LP1 material has no normal / mask map but the LP2 template expects one."""
+    LP1 material has no normal / mask map but the LP2 template expects one.
+    am_uv_stream2 (None = AM_UV_STREAM2): _AM layer uv from LP1's second vertex stream (Blend 2026-11-07)."""
+    use_s2 = AM_UV_STREAM2 if am_uv_stream2 is None else am_uv_stream2   # Blend 2026-11-07
     m = lp1_geo.Lp1Model(lp1_data)
     if m.bones:
         raise ValueError("skinned LP1 model: not supported yet")
@@ -527,12 +562,17 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
         run = runs.setdefault(key, [stride, bytearray(), 0])
         remap = {}
         P, N = {}, {}
+        s2 = am_stream2_base(m, n, used) if (use_s2 and kind == "lightmap_am") else None   # Blend 2026-11-07
+        if s2 is not None:
+            rep["dropped"]["_AM layer uv from LP1's second vertex stream (was the +24 uv)"] += 1
         for k in used:
             v = m.d[vbase + 32 * k:vbase + 32 * k + 32]
             remap[k] = run[2]
             lv = lp2_vertex(v, vf)
             if kind == "alpha_blend":
                 lv = lv[:24] + lv[20:24] + lv[28:]      # the layer mask (base map alpha) uses the base uv
+            elif s2 is not None:                        # Blend 2026-11-07: LP2 uv2 (the AM uv) <- LP1 TEXCOORD3
+                lv = lv[:24] + m.d[s2 + 4 * k:s2 + 4 * k + 4] + lv[28:]
             run[1] += lv
             P[run[2]] = struct.unpack_from("<3f", v, 0)
             N[run[2]] = [(b - 127) / 127 for b in v[12:15]]
