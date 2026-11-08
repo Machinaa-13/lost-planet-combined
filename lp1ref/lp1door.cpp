@@ -798,6 +798,18 @@ static std::string Command(const std::string &line0)
         if (s == "cancel") { g_navRow = -1; J j; j.bl("ok", true); return j.done(); }
         J j; j.bl("ok", true).num("armed_row", g_navRow); return j.done();
     }
+    if (c == "camreset") {
+        // Mirror 2026-11-08: the game camera behind the player (uCamera::resetBehindPlayer 0x006BBD20 on the local slot's
+        // camera unit +0x164, as LP1's event op 0x1E does): walks with W then go the way the player faces
+        return RunJob([=]() {
+            DWORD pm = D(A_PLAYERS), cam = 0;
+            for (int i = 0; pm && i < 16 && !cam; i++) { DWORD s = D(pm + 0x30 + i * 4); if (s && (B(s + 8) & 1)) cam = D(s + 0x164); }
+            if (!Alive(cam)) return Err("no player camera");
+            typedef void(__fastcall *Reset_t)(DWORD, DWORD);
+            ((Reset_t)0x006BBD20)(cam, 0);
+            J j; j.bl("ok", true).str("camera", Hex(cam)); return j.done();
+        });
+    }
     if (c == "mission" && arg(1) == "clear") {
         // Mirror 2026-11-07: clear the mission the way LP1's own code does (boss deaths, uVitalSuit slots 494/495, ...):
         // sPlanetMain::requestMissionClear 0x006AB310 on the game-info object [0x00CD2EF4]; cInfoGame::checkMissionClear

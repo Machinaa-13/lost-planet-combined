@@ -1,0 +1,9 @@
+# s111 (Mission 1 part 2, the hive): Chris 2026-11-06 "we're missing enemies in the hive". Start, the hive views, the
+# zone tour (group 5 at the entrance, group 7, group 6 = uAk40), then the whole stage.
+view a_entry 900 600 -15200 400 300 -18500 50
+view a_hall 1500 2600 -27500 -1000 1300 -30500 50
+snap entry_all
+zones
+view z_entry 900 600 -15200 400 300 -18500 50
+view z_hall 1500 2600 -27500 -1000 1300 -30500 50
+snap end
