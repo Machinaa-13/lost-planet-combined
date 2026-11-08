@@ -256,3 +256,4 @@ address,kind,namespace,name,confidence,evidence
 0x00C1AF58,label,,g_pdaMissionTextIds,high,"Brief 2026-11-07: 12 missions x 9 u16 (4 objective lines, destination, 4 other lines), index + 0x1A4 in msg_eng_00, 0xFFFF = none"
 0x00C1B548,label,,g_missionTitleIds,high,"Brief 2026-11-07: 12 u16, + 0x154 in msg_eng_00 = mission title (uIdMissionSelect00); = #359 + mission"
 0x006738A0,function,,drawMessage,medium,"Brief 2026-11-07: draws msg_eng_00 text (base, index, pos, font, ...); used by uIdPda00 / uIdPause00 / uIdMissionSelect00 pages"
+0x006C3FA0,function,cThink,vfunc_24_lockOnTarget,low,"Mirror 2026-11-07: sets the unit mpTarget (+0xDAC) from think +0x40 and requests act (2, 0x18)"

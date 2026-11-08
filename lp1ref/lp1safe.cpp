@@ -59,7 +59,8 @@ static bool IsBrowser(DWORD pid)
     bool r = false;
     HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (h) { char n[MAX_PATH]; DWORD sz = MAX_PATH; if (QueryFullProcessImageNameA(h, 0, n, &sz)) { const char *b = strrchr(n, 0x5C);
-        r = b && (!_stricmp(b + 1, "chrome.exe") || !_stricmp(b + 1, "msedge.exe") || !_stricmp(b + 1, "firefox.exe")); } CloseHandle(h); }
+        r = b && (!_stricmp(b + 1, "chrome.exe") || !_stricmp(b + 1, "msedge.exe") || !_stricmp(b + 1, "firefox.exe")
+            || !_stricmp(b + 1, "Discord.exe") || !_stricmp(b + 1, "steamwebhelper.exe")); } CloseHandle(h); }   /* + Steam's browser (17:31) */   /* Mirror 2026-11-07: Discord's video / stream view killed Cine2's run at 16:43 */
     return r;
 }
 static BOOL CALLBACK EnumCb(HWND h, LPARAM)

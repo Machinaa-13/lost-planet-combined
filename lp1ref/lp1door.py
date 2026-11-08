@@ -40,7 +40,8 @@ LPC = os.path.join(ROOT, "game", "LP2", "nativePC", "lpc")   # converted mission
 # ---------------------------------------------------------------- pipe
 def call(cmd, *args, timeout=30.0):
     """One command -> answer dict. ConnectionError when LP1 (the door) isn't running."""
-    line = (cmd + "".join(" " + (('"%s"' % a) if " " in str(a) else str(a)) for a in args)).strip() + "\n"
+    line = (cmd + "".join(" " + (('"%s"' % a) if " " in str(a) else str(a)) for a in args)).strip()
+    line += " --agent %s\n" % os.environ.get("LPC_AGENT", "anon")   # changes need the claim's agent (start() claims)
     deadline = time.time() + 5
     while True:
         try:
@@ -115,12 +116,28 @@ def restore_save(tag=None):
     return src
 
 
-def start(seconds=900, wait=60):
+OWNER = os.path.join(RUN, "OWNER")
+
+
+def owner():
+    """who started the running LP1 (start() writes game/LP1run/OWNER: agent, pid, time); '' when unknown"""
+    try:
+        return open(OWNER).read().strip()
+    except OSError:
+        return ""
+
+
+def mine(agent=None):
+    agent = agent or os.environ.get("LPC_AGENT", "anon")
+    return owner().split(" ")[0] == agent
+
+
+def start(seconds=900, wait=60, agent=None):
     """Safe start: refuses while Chris's game or another LP1 runs; backs up the save; lp1safe.exe in the background."""
     if chris_running():
         raise RuntimeError("Chris's game (game\\LP2) is running: LP1 must not start")
     if lp1_running():
-        raise RuntimeError("LP1 already running (one LP1 at a time)")
+        raise RuntimeError("LP1 already running (one LP1 at a time; started by: %s)" % (owner() or "?"))
     if os.path.exists(os.path.join(ROOT, "work", "STOP")):
         raise RuntimeError("work\\STOP exists")
     os.makedirs(BACKUPS, exist_ok=True)
@@ -134,12 +151,16 @@ def start(seconds=900, wait=60):
     if os.path.exists(built) and (not os.path.exists(inst) or open(built, "rb").read() != open(inst, "rb").read()):
         shutil.copy2(built, inst)
         print("installed rig dinput8.dll into game\\LP1run")
+    with open(OWNER, "w") as f:   # Mirror 2026-11-07: one LP1 at a time; others see whose it is (lp1door.owner())
+        f.write("%s pid %d %s" % (agent or os.environ.get("LPC_AGENT", "anon"), os.getpid(), time.strftime("%H:%M:%S")))
     log0 = _log_len()
     subprocess.Popen([SAFE, str(int(seconds))], cwd=RUN, creationflags=0x00000008)  # DETACHED_PROCESS
     t0 = time.time()
     while time.time() - t0 < wait:
         if door_open():
             print("LP1 door open after %.1f s" % (time.time() - t0))
+            os.environ["LPC_AGENT"] = agent or os.environ.get("LPC_AGENT", "anon")
+            print("claim:", call("claim", os.environ["LPC_AGENT"]))
             return True
         if _killed_since(log0):
             raise RuntimeError("lp1safe stopped LP1: " + _killed_since(log0))
@@ -401,7 +422,15 @@ def warp(stage, cp=0, timeout=150):
         time.sleep(0.5)
         return status()
     code = info["stage"][1:]
-    call("jump", code, pos[0], pos[1], pos[2], ang)
+    # LP1's area jump only starts the target's preload when that stage isn't loaded yet (an AreaHit jump zone runs
+    # every frame while you stand in it): ask again every 2 s until the stage word shows the target
+    t0 = time.time()
+    while status().get("stage") != info["stage"]:
+        if time.time() - t0 > timeout:
+            raise TimeoutError("area jump to %s did not happen" % info["stage"])
+        guard()
+        call("jump", code, pos[0], pos[1], pos[2], ang)
+        time.sleep(2.0)
     return wait_gameplay(info["stage"], timeout=timeout)
 
 

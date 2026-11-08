@@ -391,6 +391,43 @@ static char __fastcall hkTargetInvalid(void *self, void *edx, void *unit)
     return oTargetInvalid(self, edx, unit);
 }
 
+// Mirror 2026-11-07: sound / message events (music, zone messages = subtitles, radio voices, named SE)
+typedef char(__fastcall *PlayBgm_t)(void *, void *, int, unsigned);
+static PlayBgm_t oPlayBgm;
+static char __fastcall hkPlayBgm(void *self, void *edx, int slot, unsigned id)   // sBgm::playBgm 0x00690FC0 (slot, id) ret 8
+{
+    if (id != 0xFFFFFFFF) { J j; char b[16]; _snprintf(b, 16, "BGM%05x", id); j.str("bgm", b).num("slot", slot); Event("lp1_music", j); }
+    return oPlayBgm(self, edx, slot, id);
+}
+typedef void(__fastcall *ActMessage_t)(void *, void *, void *);
+static ActMessage_t oActMessage;
+static void __fastcall hkActMessage(void *self, void *edx, void *zone)   // sAreaHit::actMessage 0x00656630 (zone) ret 4
+{
+    DWORD z = (DWORD)(UINT_PTR)zone;
+    WORD no = 0; Rd(z + 0x7C, &no, 2); BYTE kind = B(z + 0x78);
+    J j; char k[24]; _snprintf(k, 24, "%u:%u", kind, no); j.str("key", k).num("mkind", kind).num("no", no).str("stage", StageName((StageWord() >> 8) & 0xFFF));
+    Event("lp1_msg", j);
+    oActMessage(self, edx, zone);
+}
+typedef void(__fastcall *RadioVoice_t)(void *, void *, int, int);
+static RadioVoice_t oRadioVoice;
+static void __fastcall hkRadioVoice(void *self, void *edx, int msg, int flag)   // uIdMessage00::playRadioVoice 0x0095C910 ret 8
+{
+    J j; j.num("msg", msg).num("flag", flag); Event("lp1_radio_voice", j);
+    oRadioVoice(self, edx, msg, flag);
+}
+typedef void(__stdcall *SeByName_t)(const char *, int, int, int, int);
+static SeByName_t oSeByName;
+static std::mutex g_seLock; static std::map<std::string, double> g_seLast;
+static void __stdcall hkSeByName(const char *name, int req, int owner, int unit, int flag)   // playSeByName 0x0068D650 ret 0x14
+{
+    std::string n = name && Readable_((DWORD)(UINT_PTR)name) ? CStr((DWORD)(UINT_PTR)name, 48) : "?";
+    bool ev = false;
+    { std::lock_guard<std::mutex> l(g_seLock); double now = Now(); auto &t = g_seLast[n]; if (now - t > 1.0) { t = now; ev = true; } }
+    if (ev) { J j; j.str("se", n).num("request", req); Event("lp1_se", j); }   // one per name per second
+    oSeByName(name, req, owner, unit, flag);
+}
+
 // ------------------------------------------------------------------ jobs (run on the main thread)
 struct Job { std::function<std::string()> fn; std::string answer; HANDLE done; };
 static std::mutex g_jobLock;
@@ -582,11 +619,31 @@ static std::string Command(const std::string &line0)
     if (!line.empty() && line[0] == '{') line = FromJson(line);
     std::vector<std::string> a = Split(line);
     if (a.empty()) return Err("empty");
-    // strip client options that don't matter here
-    for (size_t i = 0; i < a.size();) { if (a[i] == "--agent" && i + 1 < a.size()) a.erase(a.begin() + i, a.begin() + i + 2); else i++; }
+    // the client's agent (--agent X; "anon" without)
+    std::string agent = "anon";
+    for (size_t i = 0; i < a.size();) { if (a[i] == "--agent" && i + 1 < a.size()) { agent = a[i + 1]; a.erase(a.begin() + i, a.begin() + i + 2); } else i++; }
+    if (a.empty()) return Err("empty");
     const std::string &c = a[0];
     auto arg = [&](size_t i) -> std::string { return i < a.size() ? a[i] : ""; };
     auto fl = [&](size_t i) { return (float)atof(arg(i).c_str()); };
+
+    // Mirror 2026-11-07: one user drives LP1. `claim <agent>` (lp1door.start does it) makes every change from another
+    // agent (or a client without --agent) refused; reads stay open to all. `release` (owner) ends it.
+    {
+        static std::mutex ownLock; static std::string owner;
+        std::lock_guard<std::mutex> l(ownLock);
+        if (c == "claim") { std::string who = a.size() > 1 ? a[1] : agent;
+            if (!owner.empty() && owner != who && !Has(a, "--force")) return Err("LP1 is claimed by " + owner);
+            owner = who; J j; j.bl("ok", true).str("owner", owner); return j.done(); }
+        if (c == "release") { if (!owner.empty() && owner != agent && !Has(a, "--force")) return Err("LP1 is claimed by " + owner);
+            owner.clear(); J j; j.bl("ok", true); return j.done(); }
+        if (c == "owner") { J j; j.bl("ok", true).str("owner", owner); return j.done(); }
+        static const char *reads[] = { "ping", "help", "status", "units", "unit", "events", "lines", "flags", "read", "peek", "time", "nav" };
+        bool readOnly = false;
+        for (auto r : reads) if (c == r) readOnly = true;
+        if ((c == "time" || c == "nav") && a.size() > 1 && a[1] != "status") readOnly = false;
+        if (!readOnly && !owner.empty() && agent != owner) return Err("LP1 is claimed by " + owner + " (you: " + agent + "): reads only");
+    }
 
     if (c == "ping") { J j; j.bl("ok", true).str("pong", "lp1"); return j.done(); }
     if (c == "help") {
@@ -746,8 +803,9 @@ static std::string Command(const std::string &line0)
         return RunJob([=]() { DWORD m = g_mission; if (!m || !Readable_(m)) return Err("no cMissionBase seen"); DWORD old = D(m + 0x10); WD(m + 0x10, r); J j; j.bl("ok", true).num("old", old).num("new", r); return j.done(); });
     }
     if (c == "jump" || c == "key" || c == "hold" || c == "cam" || c == "wait" || c == "flowadv" || c == "poke") {
-        RefQueue((line + "\n").c_str());
-        J j; j.bl("ok", true).str("queued", line); return j.done();
+        std::string q; for (size_t i = 0; i < a.size(); i++) q += (i ? " " : "") + a[i];   // without --agent
+        RefQueue((q + "\n").c_str());
+        J j; j.bl("ok", true).str("queued", q); return j.done();
     }
     if (c == "ref") { std::string rest; for (size_t i = 1; i < a.size(); i++) rest += (i > 1 ? " " : "") + a[i]; RefQueue((rest + "\n").c_str()); J j; j.bl("ok", true).str("queued", rest); return j.done(); }
     return Err("unknown command '" + c + "' (help)");
@@ -794,6 +852,10 @@ void DoorInstall()
     MH_CreateHook((void *)(UINT_PTR)F_MISSION_UPDATE, (void *)hkMissionUpdate, (void **)&oMissionUpdate);
     MH_CreateHook((void *)(UINT_PTR)F_CHAPTER_UPDATE, (void *)hkChapterUpdate, (void **)&oChapterUpdate);
     MH_CreateHook((void *)(UINT_PTR)F_TARGET_INVALID, (void *)hkTargetInvalid, (void **)&oTargetInvalid);
+    MH_CreateHook((void *)0x00690FC0, (void *)hkPlayBgm, (void **)&oPlayBgm);          // Mirror 2026-11-07
+    MH_CreateHook((void *)0x00656630, (void *)hkActMessage, (void **)&oActMessage);
+    MH_CreateHook((void *)0x0095C910, (void *)hkRadioVoice, (void **)&oRadioVoice);
+    MH_CreateHook((void *)0x0068D650, (void *)hkSeByName, (void **)&oSeByName);
     CloseHandle(CreateThread(0, 0, PipeThread, 0, 0, 0));
     RefLog("door: \\\\.\\pipe\\lp1-door open (local only)");
 }

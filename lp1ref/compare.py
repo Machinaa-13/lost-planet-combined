@@ -43,6 +43,7 @@ import lp1door as L  # noqa: E402
 import door as D     # noqa: E402
 
 AGENT = "mirror"
+os.environ.setdefault("LPC_AGENT", AGENT)   # the LP1 door refuses changes from anyone but its claimer
 KINDS = "HVAOW"
 # classes our build draws / spawns under another name (lp1_osf.py: uWp05 -> uWp31)
 # (lp1_osf.py REMAP / PICKUP_REMAP); a pair that still differs in class is reported as "class differs"
@@ -120,7 +121,8 @@ class Ours:
         return out
 
     def load(self, stage):
-        seq = self.c("events", "seq")["next"]
+        seq = self.seq = self.c("events", "seq")["next"]   # events from before the warp on: the stage's own start
+        self.log0 = os.path.getsize(self.logpath()) if os.path.exists(self.logpath()) else 0
         a = self.c("warp", "lp1", stage[1:])
         if not a.get("ok"):
             raise RuntimeError("ours: warp: %s" % a)
@@ -133,8 +135,26 @@ class Ours:
         time.sleep(4.0)   # the mission runtime moves you to the checkpoint and checks again ~1.5 s later
         self.c("cheat", "god", "on")
         self.c("cheat", "notarget", "on")
-        self.c("write", "shot.hideParty", "1")
-        self.seq = self.c("events", "seq")["next"]
+        self.c("write", "shot.hideParty", "0")   # partners are parked below (party off): no ghost glow on you
+        self.c("party", "off")   # LP1 has no partners: ours park them 200 m down, frozen (else they kill enemies)
+
+    def logpath(self):
+        return os.path.join(ROOT, "game", self.copy, "LPC.log")
+
+    def log_events(self):
+        """our music / voice / SE lines from LPC.log since the load (the door ring doesn't carry them)"""
+        out = []
+        try:
+            with open(self.logpath(), "rb") as f:
+                f.seek(self.log0)
+                lines = f.read().decode("utf-8", "replace").splitlines()
+        except OSError:
+            return out
+        for l in lines:
+            low = l.lower()
+            if "bgm" in low or "music" in low or "speak " in low or " se " in low or "crash" in low or "exception" in low:
+                out.append({"kind": "ours_log", "text": l[:300]})
+        return out
 
     def goto(self, p):
         self.c("teleport", *p[:3])
@@ -189,7 +209,7 @@ class Ours:
             if not ev or not r.get("more"):
                 break
             seq = ev[-1]["seq"] + 1
-        return out
+        return out + self.log_events()
 
     def status(self):
         return self.c("status")
@@ -200,8 +220,11 @@ class Lp1:
 
     def load(self, stage):
         L.guard()
+        if L.door_open() and not L.mine(AGENT):
+            raise RuntimeError("LP1 is running for someone else (%s): one LP1 at a time, try later" % (L.owner() or "unknown"))
+        self.seq = L.call("events", "seq")["seq"] if L.door_open() else 0   # include the load's own events
         if not L.door_open():
-            L.start(1500)
+            L.start(1500, agent=AGENT)
             L.newgame(stage=stage)
         else:
             st = L.status()
@@ -211,11 +234,23 @@ class Lp1:
         time.sleep(2)
         L.call("god", "on")
         L.call("notarget", "on")
-        self.seq = L.call("events", "seq")["seq"]
 
     def goto(self, p):
         L.guard()
         L.call("teleport", *p[:3], *(p[3:4]))
+
+    def recover(self, stage):
+        """a zone may start a puppet demo / jump: skip back to gameplay (Esc / Enter while nobody plays)"""
+        st = L.status()
+        if L.in_gameplay(st):
+            return None
+        try:
+            st = L.wait_gameplay(None, timeout=60, settle=1.0, keys=True)
+            L.call("god", "on")
+            L.call("notarget", "on")
+            return "recovered in %s" % st.get("stage")
+        except TimeoutError as e:
+            return "not recovered: %s" % e
 
     def units(self, near=0):
         a = ["units", "--kind", KINDS, "--limit", "0"]
@@ -270,6 +305,10 @@ def run_side(side, stage, steps, outdir, settle):
         if k == "goto":
             side.goto(st[1])
             time.sleep(settle)
+            if hasattr(side, "recover"):
+                r = side.recover(stage)
+                if r:
+                    res.setdefault("notes", []).append("after goto %s: %s" % (st[1], r))
         elif k == "wait":
             time.sleep(st[1])
         elif k == "snap":
@@ -350,8 +389,10 @@ def diff_snap(l1, ours, tol=300.0):
     return out
 
 
-def event_sets(ev, side):
-    s = {"flags_set": set(), "groups_woken": set(), "zones_fired": set(), "killed": {}, "spawned": {}, "radio": set()}
+def event_sets(ev, side, stage=None):
+    import re
+    s = {"flags_set": set(), "groups_woken": set(), "zones_fired": set(), "killed": {}, "spawned": {}, "radio": set(),
+         "messages": set(), "music": set(), "voices": set()}
     for e in ev:
         k = e.get("kind")
         if k == "lp1_flag" and e.get("value") == 1:
@@ -377,6 +418,23 @@ def event_sets(ev, side):
             s["spawned"][c] = s["spawned"].get(c, 0) + 1
         elif k == "lp1_radio":
             s["radio"].add(e.get("no", e.get("text")))
+            if e.get("key"):
+                s["messages"].add(e["key"])           # ours: the line shown, "kind:no"
+        elif k == "lp1_msg" or (isinstance(k, int) and "key" in e):   # (2026-11-07 runs: field "kind" clobbered)
+            if not stage or e.get("stage") in (None, stage):
+                s["messages"].add(e["key"])           # LP1: AreaHit message (kind:no), this stage's only
+        elif k == "lp1_music":
+            s["music"].add(e["bgm"].upper())
+        elif k == "lp1_radio_voice":
+            s["voices"].add(e["msg"])
+        elif k == "ours_log":
+            t = e["text"]
+            for m in re.findall(r"BGM[0-9a-fA-F]{5}", t):
+                if "plays" in t or "starts" in t or "music" in t.lower():
+                    s["music"].add(m.upper())
+            m = re.search(r"speak \S+ message (\d+)", t)
+            if m:
+                s["voices"].add(int(m.group(1)))
     if side == "ours":   # our radio events carry text; the flag word [8] (kind 16) has the numbers
         s["radio"] = {no for (k, no) in s["flags_set"] if k == 16}
     return s
@@ -429,10 +487,10 @@ def report(stage, outdir):
         if name not in views:
             h.append("<h2>snapshot %s</h2>%s" % (html.escape(name), snap_html(d)))
     if l1 and ou:
-        a, b = event_sets(l1["events"], "lp1"), event_sets(ou["events"], "ours")
+        a, b = event_sets(l1["events"], "lp1", stage), event_sets(ou["events"], "ours", stage)
         md += ["", "## Events (whole run)", ""]
         h.append("<h2>events</h2><table><tr><th>what</th><th>LP1 only</th><th>ours only</th><th>both</th></tr>")
-        for key in ("flags_set", "groups_woken", "zones_fired", "radio"):
+        for key in ("flags_set", "groups_woken", "zones_fired", "radio", "messages", "music", "voices"):
             only_a, only_b, both = sorted(a[key] - b[key], key=str), sorted(b[key] - a[key], key=str), sorted(a[key] & b[key], key=str)
             md.append("- %s: LP1 only %s; ours only %s; both %d" % (key, only_a or "-", only_b or "-", len(both)))
             h.append("<tr><td>%s</td><td class=bad>%s</td><td class=bad>%s</td><td>%s</td></tr>" % (key, only_a or "", only_b or "", both))
