@@ -1,8 +1,10 @@
 """Lumen3 (2026-11-06): LP1's filter only inside interiors (src\\lp1\\lp1_interior.cpp, notes\\lp1-look.md "Interiors").
 s104 with the free camera: outside (street a02) the interior filter weight is 0 and the colour-correct tone curves are the
 scheduler's; inside the warehouse (garage a08) it is 1; walking through the warehouse's big door (time paused, one game
-update per step) the weight changes smoothly (no step > 0.15, 0.5-1.0 s from one end to the other) both ways; and
-[LP1Look] InteriorFilter=0 switches it off."""
+update per step) the weight changes smoothly (no step > 0.15, 0.5-1.0 s from one end to the other) both ways.
+Switches (Lumen3 2026-11-07): [LP1Look] InteriorFilter=0 switches the inside part off in either mode (with LP1Filter=1,
+the default, the outside LP1 curves then apply inside too: look still active); LP1Filter=0 switches the LP1 look off
+(inside-only 11-06 filter left, still steered by InteriorFilter). "applied" = the inside share now in the curves."""
 NAME = "LP1 filter inside interiors only (s104 warehouse doorway)"
 NEEDS = "lp1 104"
 TAGS = ("lp1", "render", "look")
@@ -89,7 +91,19 @@ def run(s):
     s.sleep(1.5)
     off = status(s)
     s.check("InteriorFilter=0: weight 0 inside", off["enabled"] == 0 and off["applied"] == 0, applied=off["applied"])
+    if off.get("look") and off.get("lp1filter"):
+        s.check("InteriorFilter=0 with LP1Filter=1: LP1's outside look still on", off.get("look_active") is True,
+                look_active=off.get("look_active"))
     s.ini("LP1Look.InteriorFilter", 1); s.ok("interior", "reload")
     s.sleep(1.5)
     on = status(s)
     s.check("InteriorFilter=1: back inside", on["applied"] > 0.99 * on["strength"], applied=on["applied"])
+    # Lumen3 2026-11-07: LP1Filter=0 = no LP1 look at all; the 11-06 inside-only filter stays (InteriorFilter=1)
+    s.ini("LP1Look.LP1Filter", 0); s.ok("interior", "reload")
+    s.sleep(1.5)
+    nl1 = status(s)
+    s.check("LP1Filter=0: look off, exposure back", not nl1.get("look_active") and not nl1.get("exposure_fixed"),
+            look_active=nl1.get("look_active"), exposure_fixed=nl1.get("exposure_fixed"))
+    s.check("LP1Filter=0: the inside-only filter still applies inside", nl1["applied"] > 0.99 * nl1["strength"],
+            applied=nl1["applied"])
+    s.ini("LP1Look.LP1Filter", 1); s.ok("interior", "reload")

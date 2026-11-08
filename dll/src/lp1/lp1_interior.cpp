@@ -25,7 +25,9 @@
 //     out R|G|B x0..x7 y0..y7      tone curves outside; in R|G|B ... inside (same x points; no "in" = "out")
 //   [LP1Look] LP1Filter=1 (default; 0 = the 2026-11-06 look above), LP1FilterStrength=1.0 (0..1.5, toward the
 //   scheduler's own curves), per stage LP1Filter_s104 / LP1FilterStrength_s104. The inside / outside weight and its
-//   blend are the ones above (InteriorFilter / InteriorFilterStrength only steer the old inside-only mode).
+//   blend are the ones above. Switches (Lumen3 2026-11-07): LP1Filter=0 = no LP1 look at all (the 11-06 inside-only
+//   filter, if InteriorFilter=1); InteriorFilter=0 = no inside part in either mode (with LP1Filter=1 the outside
+//   curves then apply everywhere); InteriorFilterStrength scales the inside part in both modes.
 //   [LP1Look] FilterGamma=0.75 (Chris 2026-11-07 picked look A: Brightness 1.0, gamma 0.75) / FilterSaturation=0.5 (Chris 2026-11-07: "reduce the gamma and saturation of the filter
 //   by half"): the share of LP1's tone shift and colour change, for both modes; 1.0 = full LP1 (ShapeCurves).
 #include "../door/door_internal.h"
@@ -610,7 +612,7 @@ void Lp1InteriorFrame() {
         if ((t >= 0.5f) != was)
             Log("lp1 interior: %s -> %s (camera %.0f %.0f %.0f)", g_stage.c_str(), t >= 0.5f ? "inside" : "outside", g_cam[0], g_cam[1], g_cam[2]);
     }
-    float goal = (g_enabled || look) ? g_target : 0.f;
+    float goal = g_enabled ? g_target : 0.f;   // Lumen3 2026-11-07: InteriorFilter=0 = no inside part in both modes
     float dt = DeltaSeconds();
     float step = g_blend > 0.f ? dt / g_blend : 1.f;
     if (g_w < goal) g_w = (std::min)(goal, g_w + step);
@@ -620,7 +622,7 @@ void Lp1InteriorFrame() {
 
     uint8_t* u = FindUnit();
     if (!u) return;
-    if (look) { ApplyLook(u, e); return; }   // Lumen3 2026-11-07
+    if (look) { ApplyLook(u, (std::min)(1.5f, e * g_strength)); return; }   // Lumen3 2026-11-07: inside share x InteriorFilterStrength
     if (a <= 0.f && (!g_wrote || u != g_unit || !g_ours)) {   // nothing of ours on it: leave it alone
         if (u != g_unit) { g_unit = u; g_wrote = false; g_ours = false; }
         g_applied = 0.f;
