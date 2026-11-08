@@ -281,7 +281,7 @@ def convert(stage):
     centre = lambda z: (sum(fget(z, "p->mSetPos%d" % i)[0] for i in range(4)) / 4, fget(z, "p->mPosY") + 50,
                         sum(fget(z, "p->mSetPos%d" % i)[2] for i in range(4)) / 4)
     idx = {id(z): i for i, z in enumerate(pz)}
-    mine = lp1_osf.assign(stage, list(pz), centre, fps)
+    mine = lp1_osf.assign(stage, list(pz), centre, fps, overlap=lp1_osf.PACK_OVERLAP)   # Fence 2026-11-07: every stage that covers it
     rep["set"] = [zone_json(idx[id(z)], z, "set") for z in mine]
     rep["set_pack_zones"] = len(pz)
     for zj in rep["hit"] + rep["set"]:
@@ -294,7 +294,7 @@ def convert(stage):
             break
     bosses, destroy, groups = [], [], collections.Counter()
     recs = [r for k in lp1 for r in lp1[k] if not lp1_osf.is_template(r)]
-    mine_recs = lp1_osf.assign(stage, recs, lambda r: r["pos"], fps)
+    mine_recs = lp1_osf.assign(stage, recs, lambda r: r["pos"], fps, overlap=lp1_osf.PACK_OVERLAP)   # Fence 2026-11-07
     for r in mine_recs:
         cid = lp1_osf.REMAP.get(lp1_osf.name_of(r["cls"]))
         cid = lp1_osf.qa_inventory_id(cid) if cid else r["cls"]

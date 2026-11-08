@@ -856,6 +856,7 @@ void ProbeLp1Install();    // Probe 2026-11-06: door/probe.cpp (door events: LP1
 void Lp1AuditInstall();    // Audit 2026-11-06: lp1_audit.cpp (LP1 entrances LP2 half runs: s104 roof Akrid)
 void Lp1MatchInstall();    // Match 2026-11-07: lp1_match.cpp (LP1 placement rules: difficulty sets)
 void Lp1ObjectivesInstall(); // Brief 2026-11-07: lp1_objectives.cpp (objective steps for the Tab / Start menu)
+void Lp1LP2ClearInstall();  // Fence 2026-11-07: lp1_lp2clear.cpp (LP2's own area clear dropped on LP1 stages)
 void Lp1MissionInstall() {
     Lp1GuardsInstall();    // Havok body guard for LP1 classes (uAk40)
     Lp1BossInstall();      // Hive 2026-11-02: the real uAk40 (lp1_boss.cpp)
@@ -871,6 +872,7 @@ void Lp1MissionInstall() {
     Lp1AuditInstall();     // Audit 2026-11-06: s104 roof Akrid SE / effects / flags (lp1_audit.cpp), [LP1Test] Entrances
     Lp1MatchInstall();     // Match 2026-11-07: LP1 difficulty sets userData[15] (lp1_match.cpp), [LP1Test] DifficultySets
     Lp1ObjectivesInstall(); // Brief 2026-11-07: LP1 objective steps (lp1_objectives.cpp, lpc\lp1_objectives.json)
+    Lp1LP2ClearInstall();  // Fence 2026-11-07: LP2 area clear gate (lp1_lp2clear.cpp), [LP1Test] LP2ClearGate
     std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);

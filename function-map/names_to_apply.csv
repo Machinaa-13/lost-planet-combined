@@ -34079,3 +34079,6 @@ address,kind,namespace,name,confidence,evidence
 0x007df800,function,sGameManager,gjListForArea,medium,"Brief 2026-11-07: 8 GJ ids + states for the current ep/area (table 0x0174483C), used by the PDA mission page"
 0x0162e308,label,,g_callObjectiveTable,high,"Brief 2026-11-07: {call id, objective number} pairs, -1 terminated (uIdCall::objectiveForCall)"
 0x017ea5d4,label,,g_pendingObjective,high,"Brief 2026-11-07: objective number queued by sInfoManager::requestObjective, taken by uIdCall::nextCall (-1 none)"
+0x0102d9f0,function,cFSMOrder,setAreaRequestFlag,high,"Fence 2026-11-07: FSM 'Flag Set' Type 3 handler (jump table 0x0102E6B4 case 3, call 0x0102E696): value 1 -> clearArea(No), else 0x0084C460(No)"
+0x0102da20,function,cFSMOrder,setEventCameraFlag,high,Fence 2026-11-07: FSM 'Flag Set' Type 4 handler: sets/clears sPlanetMain mEventCameraFlag bit No
+0x0102e600,label,cFSMOrder,procFlagSet,high,Fence 2026-11-07: registered as FSM process 'Flag Set' (FlagParameter) in cFSMOrder::vfunc_10 0x010331F0; switch on Type 0..4

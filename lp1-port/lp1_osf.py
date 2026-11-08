@@ -237,14 +237,23 @@ def npc_without_think(rec):
     return not (d and d["think"])
 
 
-def assign(stage, items, posf, fps, slack=3000.0):
-    """Items whose position falls in `stage`'s collision footprint (best of the pack's stages)."""
+def assign(stage, items, posf, fps, slack=3000.0, overlap=False):
+    """Items whose position falls in `stage`'s collision footprint (best of the pack's stages).
+
+    overlap=True (Fence 2026-11-07): also every item inside this stage's footprint (score 0) when another stage of the
+    pack covers the same place. LP1 places a mission pack's whole ObjSet and runs all of its AreaSet zones whatever
+    stage is loaded; the stages of a pack share coordinates and overlap a lot (m20_s100: 15 Hm in both s102 and s106).
+    Picking one stage per item (ties went to the pack's first stage) left s106's bridge zones (groups 21 / 32) in s102
+    and s123's boss wake zone (group 20) in s124 only. An item can now be in several stages' files; only one stage is
+    loaded at a time, and LP1's zone flag gates keep a group from waking twice in one play."""
     mine = []
     for it in items:
         p = posf(it)
         sc = {s: f.score(p) for s, f in fps.items()}
         best = min(sc, key=sc.get)
-        if best == stage and (len(fps) == 1 or sc[best] <= slack):
+        if overlap and best != stage and sc.get(stage, 1e9) <= 0:
+            mine.append(it)
+        elif best == stage and (len(fps) == 1 or sc[best] <= slack):
             mine.append(it)
         elif best == stage:
             it["_far"] = round(sc[best])
@@ -382,6 +391,9 @@ LIFT_MIN, LIFT_MAX, REST_TOL = 30.0, 250.0, 50.0
 LIFT_MODE = "interactive"
 LIFT_INTERACTIVE_OM = {"uOm7100"}
 OSF_ONLY = False
+# Fence 2026-11-07: records / AreaSet zones go to every stage of the pack whose footprint contains them (assign(),
+# overlap=True); --no-pack-overlap = the old one-stage-per-item assignment
+PACK_OVERLAP = True
 # --dig-piles (Cache, 2026-11-02): LP1's buried pickups become LP2 dig piles again. Both games read userData[3] as
 # mItemDigCnt (LP2 uWeapon::vfunc_05 0x00C83A00 / uVitalSuit::vfunc_05 0x00B3D3E0; LP1 0x00842D80 / 0x007BC880, the
 # same code): non-zero = the item starts buried and a snow mound uOm81XX (class 6/0x81, variant from userData[2]:
@@ -667,7 +679,7 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
     picked = {}
     for k in KINDS:
         recs = [r for r in lp1[k] if not is_template(r)]
-        picked[k] = assign(stage, recs, lambda r: r["pos"], fps)
+        picked[k] = assign(stage, recs, lambda r: r["pos"], fps, overlap=PACK_OVERLAP)   # Fence 2026-11-07
     # remaps (unit class and the weapons Hm/VS hold)
     remap = {qa_inventory_id(a): qa_inventory_id(b) for a, b in (remap_extra or REMAP).items()}
     pickup_remap = {} if remap_extra else {qa_inventory_id(a): qa_inventory_id(b) for a, b in PICKUP_REMAP.items()}
@@ -765,7 +777,7 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
         pz = lp1_zones(mtlib.Arc(os.path.join(SRC1, p + ".arc")), "rAreaSetLayout")
     centre = lambda z: (sum(z["p->mSetPos%d" % i][0] for i in range(4)) / 4, z["p->mPosY"] + 50,
                         sum(z["p->mSetPos%d" % i][2] for i in range(4)) / 4)
-    zs = assign(stage, pz, centre, fps)
+    zs = assign(stage, pz, centre, fps, overlap=PACK_OVERLAP)   # Fence 2026-11-07
     hit = [z for z in lp1_zones(arc1, "rAreaHitLayout") if z["SUCCESS"] & 0x80]
     zones = [z for z in zs if z["SUCCESS"] & 0x80] + hit
     asl = build_asl(zones)
@@ -847,6 +859,8 @@ def main():
     ap.add_argument("--dry", action="store_true", help="convert and check in memory, write nothing")
     ap.add_argument("--no-arc", action="store_true", help="skip the unit archive")
     ap.add_argument("--keep-lp1-only", action="store_true", help="keep classes LP2 can't load (for experiments)")
+    ap.add_argument("--no-pack-overlap", action="store_true",   # Fence 2026-11-07
+                    help="one stage per record / zone (the best footprint; before 2026-11-07) instead of every stage that covers it")
     ap.add_argument("--osf-only", action="store_true", help="write only lpc/<stage>/ObjSet_lp1.osf (no AreaSet, archive, manifest, probes)")
     ap.add_argument("--lift", choices=("interactive", "all", "none"), default="interactive",
                     help="lift buried placements onto LP1 ground: interactive = pickups, VS, data posts (default)")
@@ -859,10 +873,11 @@ def main():
     a = ap.parse_args()
     stages = a.stages or [s for s, _ in qa_inventory.stage_list()]
     summary = {}
-    global LIFT_MODE, OSF_ONLY, DIG_PILES
+    global LIFT_MODE, OSF_ONLY, DIG_PILES, PACK_OVERLAP
     LIFT_MODE = a.lift
     DIG_PILES = a.dig_piles
     OSF_ONLY = a.osf_only
+    PACK_OVERLAP = not a.no_pack_overlap   # Fence 2026-11-07
     for s in stages:
         if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
             print("STOP file found; stopping before", s)

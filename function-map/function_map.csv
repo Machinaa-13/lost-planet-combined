@@ -40088,8 +40088,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0102d8c0,113,FUN_0102d8c0,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
 0x0102d940,113,FUN_0102d940,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
 0x0102d9c0,34,FUN_0102d9c0,,DEFAULT,0,0,0,0,,,game,default (no library evidence),,
-0x0102d9f0,45,FUN_0102d9f0,,DEFAULT,0,0,2,0,,,game,default (no library evidence),,
-0x0102da20,139,FUN_0102da20,,DEFAULT,0,0,2,0,,,game,default (no library evidence),,
+0x0102d9f0,45,setAreaRequestFlag,cFSMOrder,USER_DEFINED,0,0,2,0,,,game,default (no library evidence),,
+0x0102da20,139,setEventCameraFlag,cFSMOrder,USER_DEFINED,0,0,2,0,,,game,default (no library evidence),,
 0x0102db00,12,vfunc_14,cFSMOrder,USER_DEFINED,0,1,0,2,Info:LPC MT DTI,,game,MT vtable cFSMArea slot 14,Mission logic (FSM),class cFSMOrder
 0x0102db10,10,vfunc_06,cFSMOrder,USER_DEFINED,0,0,0,2,Info:LPC MT DTI,,game,MT vtable cFSMArea slot 6,Mission logic (FSM),class cFSMOrder
 0x0102db20,121,vfunc_07,cFSMOrder,USER_DEFINED,0,1,1,1,Info:LPC MT DTI,,game,MT vtable cFSMOrder slot 7,Mission logic (FSM),class cFSMOrder
