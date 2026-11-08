@@ -8684,7 +8684,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007df5c0,141,FUN_007df5c0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x007df650,35,FUN_007df650,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
 0x007df680,384,FUN_007df680,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
-0x007df800,278,FUN_007df800,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x007df800,278,gjListForArea,sGameManager,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x007df920,1576,FUN_007df920,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x007dff90,182,FUN_007dff90,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x007e0050,789,FUN_007e0050,,DEFAULT,0,1,5,0,,,game,default (no library evidence),,
@@ -9369,7 +9369,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0080ef10,70,FUN_0080ef10,,DEFAULT,0,1,3,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x0080ef60,123,FUN_0080ef60,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Mission logic (FSM),all 1 callers are Mission logic (FSM)
 0x0080efe0,86,FUN_0080efe0,,DEFAULT,0,3,3,0,,,game,default (no library evidence),,
-0x0080f040,82,FUN_0080f040,,DEFAULT,0,15,2,0,,,game,default (no library evidence),Area loading,all 15 callers are Area loading
+0x0080f040,82,requestObjective,sInfoManager,USER_DEFINED,0,15,2,0,,,game,default (no library evidence),Area loading,all 15 callers are Area loading
 0x0080f0a0,76,FUN_0080f0a0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x0080f0f0,123,FUN_0080f0f0,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
 0x0080f170,98,FUN_0080f170,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
@@ -13713,7 +13713,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0090d6f0,175,FUN_0090d6f0,,DEFAULT,0,6,1,0,,,game,default (no library evidence),,
 0x0090d7a0,194,FUN_0090d7a0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x0090d870,109,FUN_0090d870,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
-0x0090d8e0,140,FUN_0090d8e0,,DEFAULT,0,4,1,0,,,game,default (no library evidence),,
+0x0090d8e0,140,targetWithinXZ,cThink,USER_DEFINED,0,4,1,0,,,game,default (no library evidence),,
 0x0090d970,122,FUN_0090d970,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
 0x0090d9f0,419,FUN_0090d9f0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
 0x0090dba0,155,FUN_0090dba0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
@@ -19084,7 +19084,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00a45960,72,vfunc_153,uAk0E,USER_DEFINED,0,0,0,3,Info:LPC MT DTI,,game,MT vtable uAk0E slot 153,Enemy,class uAk0E
 0x00a459b0,517,FUN_00a459b0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a45bc0,79,FUN_00a45bc0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
-0x00a45c10,100,FUN_00a45c10,,DEFAULT,0,3,1,0,,,game,default (no library evidence),Enemy,all 3 callers are Enemy
+0x00a45c10,100,canGenerate,uAk0E,USER_DEFINED,0,3,1,0,,,game,default (no library evidence),Enemy,all 3 callers are Enemy
 0x00a45c80,206,FUN_00a45c80,,DEFAULT,0,1,9,0,,model\ak\ak65\ak65 | motion\ak\ak65\ak65 | collision\ak\ak65\ak65 | AK\AK_0D00\AK_0D00 | effect\prov\ak\ak65\ak65,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a45d50,186,vfunc_41,uAk1E,USER_DEFINED,0,0,10,1,Info:LPC MT DTI,,game,MT vtable uAk1E slot 41,Enemy,class uAk1E
 0x00a45e10,336,vfunc_468,uAk1E,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uAk1E slot 468,Enemy,class uAk1E
@@ -19110,7 +19110,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00a484b0,92,dtor,uAk0E,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uAk0E slot 0,Enemy,class uAk0E
 0x00a48510,687,vfunc_52_setup,uAk0E,USER_DEFINED,0,1,4,2,Info:LPC MT DTI,,game,MT vtable uAk0E slot 52,Enemy,class uAk0E
 0x00a487c0,16,vfunc_96,uAk0E,USER_DEFINED,0,0,2,3,Info:LPC MT DTI,,game,MT vtable uAk0E slot 96,Enemy,class uAk0E
-0x00a487d0,2900,FUN_00a487d0,,DEFAULT,0,2,7,0,,,game,default (no library evidence),Enemy,all 2 callers are Enemy
+0x00a487d0,2900,generateChild,uAk0E,USER_DEFINED,0,2,7,0,,,game,default (no library evidence),Enemy,all 2 callers are Enemy
 0x00a49330,35,dtor,uAk1E,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uAk1E slot 0,Enemy,class uAk1E
 0x00a49360,35,dtor,uAkD4,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uAkD4 slot 0,Enemy,class uAkD4
 0x00a49390,394,vfunc_52,uAkD4,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uAkD4 slot 52,Enemy,class uAkD4
@@ -34595,8 +34595,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00eb0080,72,FUN_00eb0080,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Mission logic (FSM),all 1 callers are Mission logic (FSM)
 0x00eb00d0,22,FUN_00eb00d0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00eb00f0,179,FUN_00eb00f0,,DEFAULT,0,2,2,0,,"<TEXTFORMAT LEADING=""%d"">%s</TEXTFORMAT>",game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
-0x00eb01b0,49,FUN_00eb01b0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00eb01f0,71,FUN_00eb01f0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00eb01b0,49,objectiveForCall,uIdCall,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00eb01f0,71,setObjective,uIdCall,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00eb0240,352,FUN_00eb0240,,DEFAULT,0,1,5,0,,MsgGJ | achiveGJ | mc_Dmokuhyo.mc_SIconAnim.mc_GJIcon.gotoAndStop,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00eb03c0,106,FUN_00eb03c0,,DEFAULT,0,1,2,0,,mc_Dmokuhyo.gotoAndPlay,game,default (no library evidence),UI/Flash,string 'gotoAndPlay'
 0x00eb0430,75,FUN_00eb0430,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
@@ -34620,7 +34620,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00eb0c90,31,FUN_00eb0c90,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x00eb0cb0,438,FUN_00eb0cb0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00eb0e70,88,FUN_00eb0e70,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00eb0ed0,212,FUN_00eb0ed0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00eb0ed0,212,nextCall,uIdCall,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00eb0fb0,78,FUN_00eb0fb0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00eb1000,188,FUN_00eb1000,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00eb10c0,357,FUN_00eb10c0,,DEFAULT,0,1,6,0,,set_subtitle,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
@@ -36031,7 +36031,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f2b660,631,FUN_00f2b660,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
 0x00f2bc30,204,FUN_00f2bc30,,DEFAULT,0,10,4,0,,_root.gotoMission | mc_main.mc_config.vsLine._visible | mc_main.mc_config.vsP._visible | mc_main.mc_config.vsTab._visible | MsgMyPage | mc_main.mc_GJ.setText.text,game,default (no library evidence),UI/Flash,string '_root.'
 0x00f2bd00,61,FUN_00f2bd00,,DEFAULT,0,1,2,0,,_root.initData,game,default (no library evidence),UI/Flash,string '_root.'
-0x00f2bd40,117,FUN_00f2bd40,,DEFAULT,0,1,3,0,,MsgGJ | getMissionDetail,game,default (no library evidence),Mission logic (FSM),string 'Mission'
+0x00f2bd40,117,setMissionDetail,uIdPdaGFx,USER_DEFINED,0,1,3,0,,MsgGJ | getMissionDetail,game,default (no library evidence),Mission logic (FSM),string 'Mission'
 0x00f2bdc0,184,FUN_00f2bdc0,,DEFAULT,0,1,3,0,,MsgGJ | _root.getMissionList,game,default (no library evidence),UI/Flash,string '_root.'
 0x00f2be80,556,FUN_00f2be80,,DEFAULT,0,1,6,0,,MsgGJ | <$num1> | %s%d%s | _root.getGJList,game,default (no library evidence),UI/Flash,string '_root.'
 0x00f2c0b0,97,FUN_00f2c0b0,,DEFAULT,0,1,2,0,,_root.onArrowGJ,game,default (no library evidence),UI/Flash,string '_root.'
@@ -36078,7 +36078,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f2de90,923,vfunc_03,uIdPdaGFx,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,TRACE_REC_LENGTH | TRACE_HEIGHT_LIMIT | TRACE_LINE_COLOR | PDA_BACK_COLOR | mKeyConfig.mLisrIconError[0] | mKeyConfig.mLisrIconError[1] | mKeyConfig.mLisrIconError[2] | mKeyConfig.mLisrIconError[3] | mKeyConfig.mLisrIconError[4] | mKeyConfig.mLisrIconError[5] | mKeyConfig.mLisrIconError[6] | mKeyConfig.mLisrIconError[7],game,MT vtable uIdPdaGFx slot 3,UI/Flash,class uIdPdaGFx
 0x00f2e230,577,FUN_00f2e230,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00f2e4e0,537,FUN_00f2e4e0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00f2e700,224,FUN_00f2e700,,DEFAULT,0,9,5,0,,_root.getMissionList,game,default (no library evidence),UI/Flash,string '_root.'
+0x00f2e700,224,fillMissionPage,uIdPdaGFx,USER_DEFINED,0,9,5,0,,_root.getMissionList,game,default (no library evidence),UI/Flash,string '_root.'
 0x00f2e7e0,316,FUN_00f2e7e0,,DEFAULT,0,3,5,0,,_root.getGJList,game,default (no library evidence),UI/Flash,string '_root.'
 0x00f2e920,240,FUN_00f2e920,,DEFAULT,0,3,7,0,,setVsManual,game,default (no library evidence),,
 0x00f2ea10,36,FUN_00f2ea10,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash

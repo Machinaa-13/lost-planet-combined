@@ -834,6 +834,7 @@ void Lp1EventsInstall();   // lp1_events.cpp (Script 2026-11-02)
 void Lp1FxInstall();       // Flake 2026-11-04: lp1_fx.cpp
 void ProbeLp1Install();    // Probe 2026-11-06: door/probe.cpp (door events: LP1 stage load / unload)
 void Lp1AuditInstall();    // Audit 2026-11-06: lp1_audit.cpp (LP1 entrances LP2 half runs: s104 roof Akrid)
+void Lp1ObjectivesInstall(); // Brief 2026-11-07: lp1_objectives.cpp (objective steps for the Tab / Start menu)
 void Lp1MissionInstall() {
     Lp1GuardsInstall();    // Havok body guard for LP1 classes (uAk40)
     Lp1BossInstall();      // Hive 2026-11-02: the real uAk40 (lp1_boss.cpp)
@@ -847,6 +848,7 @@ void Lp1MissionInstall() {
     Lp1FxInstall();        // Flake 2026-11-04: LP1 effects (lp1_fx.cpp), [LP1Test] Effects
     ProbeLp1Install();     // Probe 2026-11-06: door event ring hook (door/probe.cpp)
     Lp1AuditInstall();     // Audit 2026-11-06: s104 roof Akrid SE / effects / flags (lp1_audit.cpp), [LP1Test] Entrances
+    Lp1ObjectivesInstall(); // Brief 2026-11-07: LP1 objective steps (lp1_objectives.cpp, lpc\lp1_objectives.json)
     std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);

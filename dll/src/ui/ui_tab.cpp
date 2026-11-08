@@ -17,6 +17,7 @@
 // a grid around the squad.
 #include "ui_internal.h"
 #include "ui_ingame.h"
+#include "ui_objective.h"  // Brief 2026-11-07
 #include "../feel/feel.h"  // Keys 2026-11-02: ParseKeyName for [Controls] ScoreboardKey
 #include "../rebuild/rebuild.h"
 #include <algorithm>
@@ -370,6 +371,11 @@ void ScoreColumn(ImDrawList* dl, float x, float y, float w, float bottom, float 
     StatsSnapshot s = StatsNow();
     std::string title = s.chapterKey.rfind("lp1 ", 0) == 0 ? "LOST PLANET  -  STAGE " + s.chapterKey.substr(4)
                       : s.chapterKey.rfind("lp2 ", 0) == 0 ? "LOST PLANET 2  -  " + s.chapterKey.substr(4) : "";
+    {   // Brief 2026-11-07: LP1 stages show LP1's mission title too ("LOST PLANET  -  A WORLD OF ICE  -  s104")
+        ObjectiveView ov = ObjectiveNow();
+        if (ov.lp1 && ov.title.find("STAGE") == std::string::npos && s.chapterKey.rfind("lp1 ", 0) == 0)
+            title = ov.title + "  -  " + s.chapterKey.substr(4);
+    }
     char tm[32];
     int sec = (int)s.chapter.seconds;
     sprintf_s(tm, "%d:%02d", sec / 60, sec % 60);
@@ -386,12 +392,17 @@ void ScoreColumn(ImDrawList* dl, float x, float y, float w, float bottom, float 
         RText(dl, Font::Small, x + w, y, Alpha(col::Ice, a), p);
         y += H * 0.035f;
     }
-    std::string obj = IngameObjectiveLine();
-    if (!obj.empty()) {
-        Text(dl, Font::Small, ImVec2(x, y), Alpha(col::Muted, a), "OBJECTIVE");
-        float ox = x + TextWidth(Font::Small, "OBJECTIVE") + H * 0.015f;
-        Text(dl, Font::Small, ImVec2(ox, y), Alpha(col::Ice, a), Fit(Font::Small, obj, x + w - ox).c_str());
-        y += H * 0.045f;
+    // Brief 2026-11-07: the OBJECTIVE block (LP2's own objective / LP1 step, previous struck through, "UPDATED" pulse)
+    float ob = ObjectiveBlock(dl, x, y, w, H, a, false);
+    if (ob > 0.f) y += ob + H * 0.018f;
+    else {
+        std::string obj = IngameObjectiveLine();
+        if (!obj.empty()) {
+            Text(dl, Font::Small, ImVec2(x, y), Alpha(col::Muted, a), "OBJECTIVE");
+            float ox = x + TextWidth(Font::Small, "OBJECTIVE") + H * 0.015f;
+            Text(dl, Font::Small, ImVec2(ox, y), Alpha(col::Ice, a), Fit(Font::Small, obj, x + w - ox).c_str());
+            y += H * 0.045f;
+        }
     }
     float cK = x + w * 0.50f, cD = x + w * 0.64f, cM = x + w * 0.82f, cS = x + w;
     Text(dl, Font::Small, ImVec2(x, y), Alpha(col::OrangeText, a), "PLAYER");

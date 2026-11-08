@@ -21,6 +21,7 @@
 #include "ui_internal.h"
 #include "ui_ingame.h"
 #include "ui_setpages.h"  // Keys 2026-11-02: settings pages
+#include "ui_objective.h"  // Brief 2026-11-07: the current objective (LP2's own / LP1 steps)
 #include "../dev/warp.h"
 #include "../lp1/mission.h"
 #include "../door/json.h"
@@ -550,7 +551,7 @@ void AlertTick() {  // game thread
 // ---------------------------------------------------------------- objectives data (game thread caches it)
 std::mutex g_objLock;
 struct ObjRow { std::string text; int state; };  // state 0 upcoming, 1 current, 2 done
-struct ObjData { std::string title, sub, note; std::vector<ObjRow> rows; };
+struct ObjData { std::string title, sub, note, brief; std::vector<ObjRow> rows; };  // Brief 2026-11-07: + brief (LP1's PDA text)
 ObjData g_obj;
 
 const char* const kCutsceneOnly[] = {"aArea_2_18", "aArea_4_06", "aArea_6_22", "aArea_6_24", "aArea_6_25",
@@ -605,6 +606,16 @@ void BuildObjectives() {  // game thread
             d.note = cp && cp->flag("valid") ? "Checkpoint reached: Restart Checkpoint puts you back there." : "No checkpoint reached yet in this stage.";
             std::string sub = j.str("subtitle");
             if (!sub.empty()) d.rows.push_back({"Radio: " + sub, 1});
+            // Brief 2026-11-07: LP1 objective steps (lp1_objectives.*) instead of the generic rows, LP1's PDA text below
+            ObjectiveView ov = ObjectiveNow();
+            if (ov.lp1 && !ov.rows.empty()) {
+                if (ov.title.find("STAGE") == std::string::npos) d.title = ov.title;   // LP1's mission title
+                d.rows.clear();
+                for (auto& r : ov.rows) d.rows.push_back({r.text, r.state});
+                if (!sub.empty()) d.rows.push_back({"Radio: " + sub, 1});
+            }
+            if (ov.lp1 && !ov.brief.empty())
+                d.brief = "LP1 MISSION OBJECTIVES:  " + ov.brief + (ov.destination.empty() ? "" : "   DESTINATION:  " + ov.destination);
         } else {
             d.sub = "Stage " + stage;
             d.rows.push_back({"Make your way through the stage", 1});
@@ -700,15 +711,23 @@ void ObjectivesPanel(ImDrawList* dl, float x, float y, float w, float a) {
     y += L.H * 0.075f;
     y += Wrapped(dl, Font::Body, ImVec2(x, y), Alpha(col::OrangeText, a), d.title.c_str(), w) + L.H * 0.008f;
     y += Wrapped(dl, Font::Small, ImVec2(x, y), Alpha(col::IceDim, a), d.sub.c_str(), w) + L.H * 0.025f;
+    // Brief 2026-11-07: the current objective (LP2's own text / LP1 step), previous struck through, "UPDATED" pulse
+    float ob = ObjectiveBlock(dl, x, y, w, L.H, a, true);
+    if (ob > 0.f) y += ob + L.H * 0.022f;
+    float briefH = 0.f;
+    if (!d.brief.empty())
+        briefH = GetFont(Font::Small)->CalcTextSizeA(FontSize(Font::Small), FLT_MAX, w, d.brief.c_str()).y + L.H * 0.015f;
     float box = FontSize(Font::Body) * 0.55f;
     for (auto& r : d.rows) {
-        if (y > L.bottom - L.H * 0.09f) break;
+        if (y > L.bottom - L.H * 0.09f - briefH) break;
         ImVec2 b0(x, y + FontSize(Font::Body) * 0.25f), b1(b0.x + box, b0.y + box);
         ImU32 c = r.state == 2 ? col::IceDim : r.state == 1 ? col::Ice : col::Muted;
         if (r.state == 2) dl->AddRectFilled(b0, b1, Alpha(col::Orange, a * 0.8f));
         else dl->AddRect(b0, b1, Alpha(r.state == 1 ? col::Orange : col::Muted, a), 0.f, 0, L.H * 0.002f);
         y += Wrapped(dl, Font::Body, ImVec2(x + box * 2.f, y), Alpha(c, a), r.text.c_str(), w - box * 2.f) + L.H * 0.014f;
     }
+    if (!d.brief.empty())  // Brief 2026-11-07: LP1's own PDA mission text
+        Wrapped(dl, Font::Small, ImVec2(x, L.bottom - L.H * 0.085f - briefH), Alpha(col::IceDim, a), d.brief.c_str(), w);
     if (!d.note.empty()) Wrapped(dl, Font::Small, ImVec2(x, L.bottom - L.H * 0.07f), Alpha(col::Muted, a), d.note.c_str(), w);
 }
 
@@ -1341,6 +1360,7 @@ void IngameInstall() {
 bool IngameEnabled() { return g_np; }
 void IngameRequestAction(int a) { if (a >= 2 && a <= 4) g_action = a; }
 std::string IngameObjectiveLine() {
+    { ObjectiveView ov = ObjectiveNow(); if (ov.valid && !ov.current.empty()) return ov.current; }  // Brief 2026-11-07
     std::lock_guard<std::mutex> l(g_objLock);
     for (auto& r : g_obj.rows) if (r.state == 1) return r.text;
     return g_obj.rows.empty() ? std::string() : g_obj.rows.back().text;
@@ -1419,6 +1439,7 @@ void IngameGameThread() {
         g_open = false;
     }
     StatsTick(g_paused);
+    ObjectiveTick();   // Brief 2026-11-07: the current objective (every 0.25 s)
     TabGameThread();
     ReportGameThread();
     static ULONGLONG lastSave, lastObj;
@@ -1431,6 +1452,7 @@ bool IngameDoorGet(const char* what, double* v) {
     if (!strcmp(what, "pause")) { *v = g_open ? 1 : 0; return true; }
     if (!strcmp(what, "paused")) { *v = g_paused ? 1 : 0; return true; }
     if (!strcmp(what, "tab")) { *v = g_sel; return true; }
+    if (ObjectiveDoorGet(what, v)) return true;  // Brief 2026-11-07: objective, objectiveSince
     StatsSnapshot s = StatsNow();
     if (!strcmp(what, "kills")) { *v = s.chapter.kills; return true; }
     if (!strcmp(what, "deaths")) { *v = s.chapter.deaths; return true; }
@@ -1452,6 +1474,7 @@ bool IngameDoorSet(const char* what, double v) {
     if (!strcmp(what, "tab")) { int t = (int)v; if (t < 0 || t >= RCount) return false; g_sel = t; g_focus = 0; g_confirm = -1; return true; }
     if (!strcmp(what, "hint")) { if (v < 0 || v > 20) return false; g_hintReq = (int)v; return true; }
     if (!strcmp(what, "failtest")) { if (v != 1 || !InGameplay()) return false; g_failFake = true; return true; }
+    if (!strcmp(what, "objective")) return ObjectiveDoorSet(what, v);  // Brief 2026-11-07: LP2 test (PDA +0x1BE4)
     if (!strcmp(what, "failsel")) {  // pick on the mission-failed screen: 0 checkpoint, 1 mission, 2 quit
         if (!g_failed || g_failBusy || v < 0 || v > 2) return false;
         g_failSel = (int)v; g_failBusy = true; g_action = (int)v + 2;

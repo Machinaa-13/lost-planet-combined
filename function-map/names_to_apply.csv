@@ -34067,3 +34067,12 @@ address,kind,namespace,name,confidence,evidence
 0x00698450,function,rFacialPattern,vfunc_09_load,high,"Cine2 2026-11-06: 'FCP' v1, fixes offsets at +0x24 (0x10 each, count u16 +6); same as LP1 0x0049DC30"
 0x0084ed20,function,sPlanetMain,createPropertyFields,high,"Mouse 2026-11-07: only caller sPlanetMain::createProperty 0x00854CD0; registers sPlanetMain fields by name (mUserLanguage +0x14814, mUserGameRegion +0x14818, mIsMouseMoveLimitWindow +0x14896, ...)"
 0x00856b30,function,sPlanetMouse,vfunc_06_update,high,Mouse 2026-11-07: vtable slot 6; calls sMouse::vfunc_06_update then sets sMouse +0x29 (clip wanted) = sApp+0x20 == 1 && sMain mIsMouseMoveLimitWindow; clears the mouse state while sMain +0x14839
+0x00eb01f0,function,uIdCall,setObjective,high,"Brief 2026-11-07: writes uIdCall +0x1848 and the local PDA +0x1BE4 (objective number), starts the goal banner state 7"
+0x00eb0ed0,function,uIdCall,nextCall,medium,Brief 2026-11-07: takes the pending objective 0x017EA5D4 (-> setObjective) or the next queued call (+0x19C ring of 8)
+0x00eb01b0,function,uIdCall,objectiveForCall,high,"Brief 2026-11-07: call id (+0x3DC) -> objective number via the pair table 0x0162E308, -1 none"
+0x0080f040,function,sInfoManager,requestObjective,medium,"Brief 2026-11-07: area scripts (aArea_1_03 etc., 15 callers) queue an objective number into 0x017EA5D4 when +0x8468 is set"
+0x00f2bd40,function,uIdPdaGFx,setMissionDetail,high,Brief 2026-11-07: getMissionDetail <- MsgGJ 0x684 + n (n < 0x46): the objective text
+0x00f2e700,function,uIdPdaGFx,fillMissionPage,high,Brief 2026-11-07: mission page: setMissionDetail(+0x1BE4) + GJ list (getMissionList)
+0x007df800,function,sGameManager,gjListForArea,medium,"Brief 2026-11-07: 8 GJ ids + states for the current ep/area (table 0x0174483C), used by the PDA mission page"
+0x0162e308,label,,g_callObjectiveTable,high,"Brief 2026-11-07: {call id, objective number} pairs, -1 terminated (uIdCall::objectiveForCall)"
+0x017ea5d4,label,,g_pendingObjective,high,"Brief 2026-11-07: objective number queued by sInfoManager::requestObjective, taken by uIdCall::nextCall (-1 none)"
