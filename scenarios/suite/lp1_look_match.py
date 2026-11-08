@@ -7,7 +7,8 @@ the fit's matched free-camera views (HUD and partners off), screenshot, masked m
   - per stage and zone (inside / outside), over the views kept in the fit: mean luma within 8 % of real LP1 and each
     channel mean within 8 levels;
   - per view against real LP1: reported only (content differs in places: effects, local lighting, LP1's culling).
-  Chris's default (FilterGamma=0.5, FilterSaturation=0.5, "reduce the gamma and saturation by half"):
+  Chris's setting (the fit's "shape": FilterGamma / FilterSaturation, look A = 0.75 / 0.5; env LP1_LOOK_STAGES=s104
+  limits the run to those stages):
   - per view: the same share against the half-filter prediction; per zone: mean luma within 5 % of the full filter's
     (brightness kept).
 And [LP1Look] LP1Filter=0 gives back the exposure and curves of the 2026-11-06 look (status: look_active 0)."""
@@ -47,9 +48,10 @@ def run(s):
     s.write("shot.hideHud", 1)
     s.ini("LP1Look.LP1Filter", 1)
     s.cleanups.append(lambda: s.call("freecam", "off"))
+    only = [x for x in os.environ.get("LP1_LOOK_STAGES", "").replace(",", " ").split() if x]   # e.g. "s104"
     for st, fit in sorted(fits.items()):
         ref = fit.get("ref") or {}
-        if not ref:
+        if not ref or (only and st not in only):
             continue
         s.warp("lp1 %s" % st[1:])
         s.ini("LP1Look.FilterGamma", 1); s.ini("LP1Look.FilterSaturation", 1)
@@ -80,8 +82,10 @@ def run(s):
                     game=round(gm, 1), lp1=round(lm, 1), views=len(g))
             s.check("%s %s full: channel means within 8 levels of LP1" % (st, zn), all(abs(x) <= 8 for x in dc),
                     drgb=[round(x, 1) for x in dc])
-        # Chris's default: half gamma / saturation, same brightness
-        s.ini("LP1Look.FilterGamma", 0.5); s.ini("LP1Look.FilterSaturation", 0.5); s.ok("interior", "reload"); s.sleep(1.0)
+        # Chris's setting: the fit's "shape" (FilterGamma, FilterSaturation; look A 0.75 / 0.5 since 2026-11-07, older
+        # fits 0.5 / 0.5), same brightness
+        g, sat = fit.get("shape") or (0.5, 0.5)
+        s.ini("LP1Look.FilterGamma", g); s.ini("LP1Look.FilterSaturation", sat); s.ok("interior", "reload"); s.sleep(1.0)
         half = shoot(s, I, ref)
         zh = {}
         bad = []
