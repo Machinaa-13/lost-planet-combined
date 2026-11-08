@@ -9,8 +9,25 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WORK = os.path.dirname(HERE)                      # D:\Lost Planet Combined\work (the main checkout)
+
+
+def _main_checkout():
+    """The main checkout, also when this file runs from a teammate's worktree (Branch 2026-11-08: work-<Name>\\merge
+    is a copy of these tools; the gate, its lock and scratch\\merge always belong to the main checkout)."""
+    try:
+        r = subprocess.run(["git", "-C", HERE, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                           capture_output=True, text=True)
+        if r.returncode == 0 and r.stdout.strip():
+            return os.path.normpath(os.path.dirname(r.stdout.strip()))
+    except OSError:
+        pass
+    return os.path.dirname(HERE)
+
+
+WORK = _main_checkout()                           # D:\Lost Planet Combined\work (the main checkout)
 ROOT = os.path.dirname(WORK)                      # D:\Lost Planet Combined
+MAIN_BRANCH = "main"
+TEAM_PREFIX = "team/"                             # one branch per teammate: team/<name-lower> (merge\team.ps1)
 GAME = os.path.join(ROOT, "game")
 SCRATCH = os.path.join(WORK, "scratch", "merge")
 STOP_FILE = os.path.join(WORK, "STOP")
@@ -55,14 +72,14 @@ def head_commit(repo):
     return git(repo, "rev-parse", "HEAD").strip()
 
 
-def head_files(repo, paths):
-    """{path: bytes} of HEAD for every file under the given path prefixes."""
-    names = [n for n in git(repo, "ls-tree", "-r", "--name-only", "HEAD", "--", *paths).splitlines() if n]
+def head_files(repo, paths, rev="HEAD"):
+    """{path: bytes} of HEAD (or another commit) for every file under the given path prefixes."""
+    names = [n for n in git(repo, "ls-tree", "-r", "--name-only", rev, "--", *paths).splitlines() if n]
     out = {}
     if not names:
         return out
     data = git(repo, "cat-file", "--batch", binary=True,
-               input=("".join("HEAD:%s\n" % n for n in names)).encode("utf-8"))
+               input=("".join("%s:%s\n" % (rev, n) for n in names)).encode("utf-8"))
     pos = 0
     for n in names:
         nl = data.index(b"\n", pos)
@@ -106,17 +123,48 @@ def prepare_worktree(wt):
     return n
 
 
-def reset_worktree(wt):
-    """My own scratch worktree back to a clean HEAD of the main checkout (never used on work\\ itself)."""
+def reset_worktree(wt, target=None):
+    """My own scratch worktree back to a clean HEAD of the main checkout, or to target (a commit), detached (never
+    used on work\\ itself)."""
     if os.path.normcase(os.path.abspath(wt)) == os.path.normcase(WORK):
         raise SystemExit("refusing to reset the main checkout")
     top = git(wt, "rev-parse", "--show-toplevel").strip()
     if os.path.normcase(os.path.abspath(top)) == os.path.normcase(WORK):
         raise SystemExit("refusing to reset the main checkout")
+    if os.path.exists(os.path.join(wt, ".git")) and git_rc(wt, "rev-parse", "-q", "--verify", "MERGE_HEAD")[0] == 0:
+        git(wt, "merge", "--abort")    # a branch gate run that stopped inside its merge
     git(wt, "reset", "--hard", "-q")   # the previous gate run's staged files (in this worktree only)
     git(wt, "clean", "-fdq")           # untracked only; ignored files (MinHook sources) stay
-    git(wt, "checkout", "-q", "-f", "--detach", head_commit(WORK))
+    git(wt, "checkout", "-q", "-f", "--detach", target or head_commit(WORK))
     return head_commit(wt)
+
+
+# ---------------------------------------------------------------- branches (Branch 2026-11-08)
+def rev(repo, ref):
+    """Full sha of a ref / commit, or None."""
+    rc, out, _ = git_rc(repo, "rev-parse", "-q", "--verify", ref + "^{commit}")
+    return out.strip() if rc == 0 and out.strip() else None
+
+
+def team_branch(name):
+    return TEAM_PREFIX + name.lower()
+
+
+def team_branches(repo=None):
+    """[(branch, tip sha)] of every team/* branch."""
+    out = git(repo or WORK, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads/" + TEAM_PREFIX)
+    return [tuple(l.split()) for l in out.splitlines() if l.strip()]
+
+
+def worktree_of(branch, repo=None):
+    """The folder where a branch is checked out, or None."""
+    cur = None
+    for l in git(repo or WORK, "worktree", "list", "--porcelain").splitlines():
+        if l.startswith("worktree "):
+            cur = os.path.normpath(l[9:])
+        elif l.startswith("branch ") and l[7:] == "refs/heads/" + branch:
+            return cur
+    return None
 
 
 def build(checkout, out, split=False, log=None):
@@ -171,11 +219,16 @@ def brief_table():
     return rows
 
 
-def known_names(extra_texts=()):
-    """Teammate names: the brief's table, the shared notes' file names, and every '<Name> 2026-..-..' mark in the
-    sources (minus ordinary words)."""
+_marks = None
+
+
+def known_names():
+    """Teammate names an owner can be (Branch 2026-11-08, after the 11-07 "Fix" incident: a comment
+    "Fix 2026-11-07" made "Fix" a teammate and the gate dropped Match's crash fix): ONLY the brief's teammates table
+    plus the shared notes' <Name>.md files (every teammate leaves one; the brief's rule). Marks in the sources no
+    longer add names: an unknown "<Word> 2026-.." mark is reported by unknown_marks() instead of being assigned."""
     global _known
-    if _known is not None and not extra_texts:
+    if _known is not None:
         return _known
     names = set(n for n, _ in brief_table())
     try:
@@ -185,6 +238,34 @@ def known_names(extra_texts=()):
                 names.add(b[0].upper() + b[1:])
     except OSError:
         pass
+    names -= STOPWORDS
+    names.discard("Lead")
+    _known = names
+    return names
+
+
+def unknown_marks(text, names=None):
+    """'<Word> 20xx-xx-xx' marks in text whose word is no teammate (known_names) and no ordinary word (STOPWORDS):
+    [(word, 'Word 2026-11-07')]. The gate and owners.py print these loudly; they never make an owner."""
+    names = names or known_names()
+    lower = {n.lower() for n in names}
+    out = []
+    for m in MARK_DATE.finditer(text):
+        w = m.group(1)
+        if w.lower() not in lower and w not in STOPWORDS and w != "Lead":
+            item = (w, "%s %s" % (w, m.group(2)))
+            if item not in out:
+                out.append(item)
+    return out
+
+
+def mark_names(extra_texts=()):
+    """The old, wide name set, for DISPLAY only (hooks.py's owner column of committed code): known_names() plus every
+    '<Name> 2026-..-..' mark in the sources (Forge, Keel, Hearth ... who have no note file). Never used to stage."""
+    global _marks
+    if _marks is not None and not extra_texts:
+        return _marks
+    names = set(known_names())
     for root in ("dll/src", "lp1-port", "door", "gamecopy", "merge"):
         d = os.path.join(WORK, root)
         for dp, _, fs in os.walk(d):
@@ -202,7 +283,7 @@ def known_names(extra_texts=()):
             names.add(m.group(1))
     names -= STOPWORDS
     names.discard("Lead")
-    _known = names
+    _marks = names
     return names
 
 
