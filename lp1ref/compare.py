@@ -528,9 +528,12 @@ def main():
     ap.add_argument("views", nargs="?")
     ap.add_argument("--side", default="both", choices=["both", "lp1", "ours", "report"])
     ap.add_argument("--copy", default="LP2z")
+    ap.add_argument("--lp1", default=os.environ.get("LP1_INSTANCE", "LP1run"),
+                    help="LP1 copy to drive (LP1run, LP1b..: make_lp1_copy.ps1; Mirror 2026-11-07)")
     ap.add_argument("--settle", type=float, default=4.0)
     ap.add_argument("--keep-lp1", action="store_true", help="leave LP1 running afterwards (else stop + save restore)")
     a = ap.parse_args()
+    L.set_instance(a.lp1)
     stage = L.norm_stage(a.stage)
     outdir = os.path.join(ROOT, "work", "scratch", "compare", stage)
     os.makedirs(outdir, exist_ok=True)

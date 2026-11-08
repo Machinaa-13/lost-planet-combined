@@ -522,6 +522,7 @@ static void Install()
     g_log = fopen(p, "w");
     Log("lp1ref loaded");
     InitializeCriticalSection(&g_cmdLock);   // Mirror 2026-11-06
+    { void InstanceInstall(const char *); InstanceInstall(g_dir); }   // Mirror 2026-11-07: per-copy mutex + save folder (lp1inst.cpp)
     AddVectoredExceptionHandler(1, Veh);
     MH_Initialize();
     HookSafety();

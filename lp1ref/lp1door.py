@@ -15,6 +15,12 @@ god, notarget, energy, kill, flag, nav, mission result, jump, key, hold, ref, po
 Chris's game\LP2 runs, never real input. start() enforces all of that and backs up LP1's save; stop() restores it.
 
 From Python: import lp1door as L; L.start(); L.newgame(stage="s104"); L.call("units", "--near", 30); L.stop()
+
+LP1 copies (Mirror 2026-11-07): every teammate gets its own LP1 copy (game\LP1b, LP1c, ...: make_lp1_copy.ps1).
+    python work\lp1ref\lp1door.py --instance LP1b start         (or env LP1_INSTANCE=LP1b; L.set_instance("LP1b"))
+    python work\lp1ref\lp1door.py instances                     which copies exist / run / whose
+Each copy: pipe \\.\pipe\lp1-door-<name> (LP1run keeps \\.\pipe\lp1-door), its own lp1safe watchdog, log, OWNER and
+save folder (<copy>\appdata\capcom\lostplanet: the guard DLL redirects LP1's save there).
 """
 import csv
 import ctypes
@@ -29,26 +35,48 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
-RUN = os.path.join(ROOT, "game", "LP1run")
-SAFE = os.path.join(HERE, "build", "lp1safe.exe")
-PIPE = r"\\.\pipe\lp1-door"
-SAVE_DIR = os.path.join(os.environ.get("LOCALAPPDATA", ""), "capcom", "lostplanet")
-BACKUPS = os.path.join(ROOT, "work", "scratch", "mirror", "lp1save-backups")
 LPC = os.path.join(ROOT, "game", "LP2", "nativePC", "lpc")   # converted mission.json (start / continue points), read only
+CHRIS_LP1_SAVE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "capcom", "lostplanet")   # never written (seed only)
+
+# Mirror 2026-11-07: LP1 copies. Each copy (game\LP1run, game\LP1b .. LP1z from make_lp1_copy.ps1) is an instance with its
+# own pipe, watchdog, log, OWNER and save folder (<copy>\appdata\capcom\lostplanet: the guard DLL redirects LP1's save
+# path there). Pick one with set_instance("LP1b"), env LP1_INSTANCE, or `lp1door.py --instance LP1b ...`.
+INSTANCE = RUN = PIPE = SAVE_DIR = OWNER = BACKUPS = None
+
+
+def set_instance(name):
+    global INSTANCE, RUN, PIPE, SAVE_DIR, OWNER, BACKUPS
+    name = name or "LP1run"
+    if name.lower() == "lp1ref" or not (name == "LP1run" or (len(name) == 4 and name[:3] == "LP1" and "b" <= name[3] <= "z")):
+        raise ValueError("LP1 instance must be LP1run or LP1b..LP1z (never LP1ref)")
+    INSTANCE = name
+    RUN = os.path.join(ROOT, "game", name)
+    PIPE = r"\\.\pipe\lp1-door" if name == "LP1run" else r"\\.\pipe\lp1-door-" + name
+    SAVE_DIR = os.path.join(RUN, "appdata", "capcom", "lostplanet")
+    OWNER = os.path.join(RUN, "OWNER")
+    BACKUPS = os.path.join(ROOT, "work", "scratch", "mirror", "lp1save-backups", name)
+
+
+def build_dir():
+    """the rig build in use: env LP1REF_BUILD (a folder under work\\lp1ref) or work\\lp1ref\\build"""
+    return os.path.join(HERE, os.environ.get("LP1REF_BUILD", "build"))
+
+
+set_instance(os.environ.get("LP1_INSTANCE", "LP1run"))
 
 
 # ---------------------------------------------------------------- pipe
 def call(cmd, *args, timeout=30.0):
     """One command -> answer dict. ConnectionError when LP1 (the door) isn't running."""
     line = (cmd + "".join(" " + (('"%s"' % a) if " " in str(a) else str(a)) for a in args)).strip()
-    line += " --agent %s\n" % os.environ.get("LPC_AGENT", "anon")   # changes need the claim's agent (start() claims)
+    line += " --agent %s" % os.environ.get("LPC_AGENT", "anon") + chr(10)   # changes need the claim's agent
     deadline = time.time() + 5
     while True:
         try:
             f = open(PIPE, "r+b", buffering=0)
             break
         except FileNotFoundError:
-            raise ConnectionError("no LP1 door (LP1 not running under lp1safe?)")
+            raise ConnectionError("no LP1 door %s (LP1 %s not running under lp1safe?)" % (PIPE, INSTANCE))
         except OSError:
             if time.time() > deadline:
                 raise ConnectionError("LP1 door busy")
@@ -78,25 +106,69 @@ def chris_running():
     return want in [p.lower() for p in _image_paths("LP2DX11.exe")]
 
 
-def _image_paths(name):
+def _procs(name):
+    """[(pid, path)] of running processes with that image name"""
     try:
         out = subprocess.run(["powershell", "-NoProfile", "-Command",
-                              "Get-Process -Name %s -ErrorAction SilentlyContinue | ForEach-Object { $_.Path }" % name[:-4]],
+                              "Get-Process -Name %s -ErrorAction SilentlyContinue | ForEach-Object { '{0}|{1}' -f $_.Id, $_.Path }" % name[:-4]],
                              capture_output=True, text=True, timeout=30).stdout
     except Exception:
         return []
-    return [l.strip() for l in out.splitlines() if l.strip()]
+    r = []
+    for l in out.splitlines():
+        if "|" in l:
+            pid, path = l.strip().split("|", 1)
+            r.append((int(pid), path))
+    return r
+
+
+def _image_paths(name):
+    return [p for _, p in _procs(name) if p]
+
+
+def lp1_pids(instance=None):
+    """LostPlanetDX10.exe processes of this instance (by path)"""
+    run = os.path.join(ROOT, "game", instance) if instance else RUN
+    want = os.path.join(run, "LostPlanetDX10.exe").lower()
+    return [pid for pid, p in _procs("LostPlanetDX10.exe") if p and os.path.normpath(p).lower() == os.path.normpath(want)]
 
 
 def lp1_running():
-    return bool(_image_paths("LostPlanetDX10.exe")) or door_open()
+    """this instance's LP1 is up (its process, or its door answering)"""
+    return bool(lp1_pids()) or door_open()
+
+
+def instances():
+    """every LP1 copy folder and whether it runs: [(name, running, owner)]"""
+    out = []
+    for n in sorted(os.listdir(os.path.join(ROOT, "game"))):
+        if n == "LP1run" or (len(n) == 4 and n.startswith("LP1") and "b" <= n[3] <= "z"):
+            if os.path.exists(os.path.join(ROOT, "game", n, "LostPlanetDX10.exe")):
+                running = bool(lp1_pids(n))
+                o = ""
+                try:
+                    o = open(os.path.join(ROOT, "game", n, "OWNER")).read().strip() if running else ""
+                except OSError:
+                    pass
+                out.append((n, running, o))
+    return out
+
+
+def free_instance():
+    """the first LP1 copy that isn't running (None when all are busy)"""
+    for n, running, _ in instances():
+        if not running:
+            return n
+    return None
 
 
 def backup_save(tag=None):
+    """a copy of this instance's own save folder (no other save is ever touched)"""
     tag = tag or time.strftime("%Y%m%d-%H%M%S")
     dst = os.path.join(BACKUPS, tag)
     if os.path.isdir(SAVE_DIR):
         shutil.copytree(SAVE_DIR, dst, dirs_exist_ok=True)
+    os.makedirs(BACKUPS, exist_ok=True)
     with open(os.path.join(BACKUPS, "LAST"), "w") as f:
         f.write(tag)
     return dst
@@ -111,20 +183,40 @@ def restore_save(tag=None):
     src = os.path.join(BACKUPS, tag)
     if not os.path.isdir(src):
         return None
+    os.makedirs(SAVE_DIR, exist_ok=True)
     for n in os.listdir(src):
         shutil.copy2(os.path.join(src, n), os.path.join(SAVE_DIR, n))
     return src
 
 
-OWNER = os.path.join(RUN, "OWNER")
+def seed_save():
+    """first start of an instance: its save folder gets config.ini (windowed 1280x720) + the save from LP1run's
+    instance folder, else (once) a read-only copy of %LOCALAPPDATA%\\capcom\\lostplanet"""
+    os.makedirs(SAVE_DIR, exist_ok=True)
+    if os.path.exists(os.path.join(SAVE_DIR, "config.ini")):
+        return None
+    for src in (os.path.join(ROOT, "game", "LP1run", "appdata", "capcom", "lostplanet"), CHRIS_LP1_SAVE):
+        if src != SAVE_DIR and os.path.exists(os.path.join(src, "config.ini")):
+            for n in os.listdir(src):
+                shutil.copy2(os.path.join(src, n), os.path.join(SAVE_DIR, n))
+            return src
+    return None
 
 
 def owner():
-    """who started the running LP1 (start() writes game/LP1run/OWNER: agent, pid, time); '' when unknown"""
+    """who started this instance's running LP1 (OWNER: agent, pid, time); '' when unknown. An OWNER whose LP1 isn't
+    running any more is stale: it is removed."""
     try:
-        return open(OWNER).read().strip()
+        o = open(OWNER).read().strip()
     except OSError:
         return ""
+    if o and not lp1_pids():
+        try:
+            os.remove(OWNER)
+        except OSError:
+            pass
+        return ""
+    return o
 
 
 def mine(agent=None):
@@ -132,35 +224,54 @@ def mine(agent=None):
     return owner().split(" ")[0] == agent
 
 
+def _install_rig():
+    """the current rig build (guard DLL + Steam stand-ins) into this instance"""
+    b = build_dir()
+    for n in ("dinput8.dll", "Steam.dll", "steam_api.dll"):
+        src, dst = os.path.join(b, n), os.path.join(RUN, n)
+        if os.path.exists(src) and (not os.path.exists(dst) or open(src, "rb").read() != open(dst, "rb").read()):
+            shutil.copy2(src, dst)
+            print("installed rig %s into game\\%s" % (n, INSTANCE))
+
+
 def start(seconds=900, wait=60, agent=None):
-    """Safe start: refuses while Chris's game or another LP1 runs; backs up the save; lp1safe.exe in the background."""
+    """Safe start of this instance: refuses while Chris's game runs, while this instance runs, or with work\\STOP;
+    its own save folder (seeded once); lp1safe.exe <seconds> <instance> in the background; claims the door."""
     if chris_running():
         raise RuntimeError("Chris's game (game\\LP2) is running: LP1 must not start")
+    if not os.path.exists(os.path.join(RUN, "LostPlanetDX10.exe")):
+        raise RuntimeError("no LP1 copy game\\%s (make it: work\\lp1ref\\make_lp1_copy.ps1 -Name %s)" % (INSTANCE, INSTANCE))
     if lp1_running():
-        raise RuntimeError("LP1 already running (one LP1 at a time; started by: %s)" % (owner() or "?"))
+        raise RuntimeError("LP1 %s already running (started by: %s); free copy: %s" % (INSTANCE, owner() or "?", free_instance()))
     if os.path.exists(os.path.join(ROOT, "work", "STOP")):
         raise RuntimeError("work\\STOP exists")
-    os.makedirs(BACKUPS, exist_ok=True)
+    seeded = seed_save()
+    if seeded:
+        print("save folder of %s seeded from %s" % (INSTANCE, seeded))
     print("save backup:", backup_save())
     stop_file = os.path.join(RUN, "STOP")
     if os.path.exists(stop_file):
         os.remove(stop_file)
-    # dinput8.dll in game\LP1run must be the current rig build
-    built = os.path.join(HERE, "build", "dinput8.dll")
-    inst = os.path.join(RUN, "dinput8.dll")
-    if os.path.exists(built) and (not os.path.exists(inst) or open(built, "rb").read() != open(inst, "rb").read()):
-        shutil.copy2(built, inst)
-        print("installed rig dinput8.dll into game\\LP1run")
-    with open(OWNER, "w") as f:   # Mirror 2026-11-07: one LP1 at a time; others see whose it is (lp1door.owner())
-        f.write("%s pid %d %s" % (agent or os.environ.get("LPC_AGENT", "anon"), os.getpid(), time.strftime("%H:%M:%S")))
+    _install_rig()
+    agent = agent or os.environ.get("LPC_AGENT", "anon")
+    with open(OWNER, "w") as f:   # Mirror 2026-11-07: whose this instance is (lp1door.owner(); stale when LP1 is gone)
+        f.write("%s pid %d %s" % (agent, os.getpid(), time.strftime("%H:%M:%S")))
     log0 = _log_len()
-    subprocess.Popen([SAFE, str(int(seconds))], cwd=RUN, creationflags=0x00000008)  # DETACHED_PROCESS
+    safe = os.path.join(build_dir(), "lp1safe.exe")
+    subprocess.Popen([safe, str(int(seconds)), INSTANCE], cwd=RUN, creationflags=0x00000008)  # DETACHED_PROCESS
     t0 = time.time()
     while time.time() - t0 < wait:
         if door_open():
-            print("LP1 door open after %.1f s" % (time.time() - t0))
-            os.environ["LPC_AGENT"] = agent or os.environ.get("LPC_AGENT", "anon")
-            print("claim:", call("claim", os.environ["LPC_AGENT"]))
+            print("LP1 %s door open after %.1f s (%s)" % (INSTANCE, time.time() - t0, PIPE))
+            os.environ["LPC_AGENT"] = agent
+            print("claim:", call("claim", agent))
+            try:
+                log = open(os.path.join(RUN, "lp1ref.log"), errors="replace").read()
+            except OSError:
+                log = ""
+            if "save folder redirected" not in log:
+                stop(restore=False)
+                raise RuntimeError("guard DLL did not redirect LP1's save folder: stopped (old rig build?)")
             return True
         if _killed_since(log0):
             raise RuntimeError("lp1safe stopped LP1: " + _killed_since(log0))
@@ -186,12 +297,18 @@ def _killed_since(n0):
     return ""
 
 
-def stop(restore=True, timeout=20):
+def stop(restore=False, timeout=20):
+    """STOP file -> this instance's watchdog ends its LP1. The save lives in the instance's own folder, so there is
+    nothing to restore (restore=True puts back the backup start() made)."""
     open(os.path.join(RUN, "STOP"), "w").close()
     t0 = time.time()
-    while time.time() - t0 < timeout and _image_paths("LostPlanetDX10.exe"):
+    while time.time() - t0 < timeout and lp1_pids():
         time.sleep(0.5)
     time.sleep(1)
+    try:
+        os.remove(OWNER)
+    except OSError:
+        pass
     if restore:
         print("save restored from:", restore_save())
 
@@ -377,8 +494,8 @@ def newgame(row=None, stage=None, timeout=150):
         info = stage_info(stage)
         row = info["entry_row"]
     st = status()
-    if st.get("t", 0) < 15:          # the title takes ~14 s after the start
-        time.sleep(15 - st.get("t", 0))
+    if st.get("t", 0) < 20:          # the title takes ~14 s after the start (more when two LP1 copies load at once)
+        time.sleep(20 - st.get("t", 0))
     _queue(TITLE_TO_YES)
     if row is not None:
         call("nav", "row", row)
@@ -437,12 +554,20 @@ def warp(stage, cp=0, timeout=150):
 # ---------------------------------------------------------------- CLI
 def main(argv):
     compact = False
-    if argv[:1] in (["-c"], ["--compact"]):
-        compact, argv = True, argv[1:]
+    while argv[:1] in (["-c"], ["--compact"], ["--instance"], ["-i"]):
+        if argv[0] in ("--instance", "-i"):
+            set_instance(argv[1])
+            argv = argv[2:]
+        else:
+            compact, argv = True, argv[1:]
     if not argv:
         print(__doc__)
         return 0
     c = argv[0]
+    if c == "instances":
+        for n, running, o in instances():
+            print("%-7s %s %s" % (n, "running" if running else "free", o))
+        return 0
     if c == "start":
         start(int(argv[1]) if len(argv) > 1 else 900)
         return 0

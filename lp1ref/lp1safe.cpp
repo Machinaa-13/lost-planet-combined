@@ -63,6 +63,15 @@ static bool IsBrowser(DWORD pid)
             || !_stricmp(b + 1, "Discord.exe") || !_stricmp(b + 1, "steamwebhelper.exe")); } CloseHandle(h); }   /* + Steam's browser (17:31) */   /* Mirror 2026-11-07: Discord's video / stream view killed Cine2's run at 16:43 */
     return r;
 }
+/* Mirror 2026-11-07: another guarded LP1 copy (LostPlanetDX10.exe under game\LP1run / LP1b..) may set its own cursor over its window */
+static bool IsLp1Copy(DWORD pid)
+{
+    bool r = false;
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (h) { char n[MAX_PATH]; DWORD sz = MAX_PATH; if (QueryFullProcessImageNameA(h, 0, n, &sz)) { const char *b = strrchr(n, 0x5C);
+        r = b && !_stricmp(b + 1, "LostPlanetDX10.exe") && strstr(n, "\\game\\LP1") && !strstr(n, "\\game\\LP1ref\\"); } CloseHandle(h); }
+    return r;
+}
 static BOOL CALLBACK EnumCb(HWND h, LPARAM)
 {
     DWORD p = 0; GetWindowThreadProcessId(h, &p);
@@ -75,8 +84,12 @@ int main(int argc, char **argv)
     GetModuleFileNameA(NULL, dir, MAX_PATH);
     char *s = strrchr(dir, '\\'); if (s) *s = 0;
     /* the launcher lives in work\lp1ref\build; the run folder is game\LP1run */
-    snprintf(exe, MAX_PATH, "%s\\..\\..\\..\\game\\LP1run\\LostPlanetDX10.exe", dir);
-    char run[MAX_PATH]; snprintf(run, MAX_PATH, "%s\\..\\..\\..\\game\\LP1run", dir);
+    /* Mirror 2026-11-07: argument 2 = the LP1 copy (LP1run, or LP1b .. LP1z from make_lp1_copy.ps1; never LP1ref) */
+    const char *copy = argc > 2 ? argv[2] : "LP1run";
+    bool okName = !_stricmp(copy, "LP1run") || (strlen(copy) == 4 && !_strnicmp(copy, "LP1", 3) && copy[3] >= 'b' && copy[3] <= 'z');
+    if (!okName) return 7;
+    snprintf(exe, MAX_PATH, "%s\\..\\..\\..\\game\\%s\\LostPlanetDX10.exe", dir, copy);
+    char run[MAX_PATH]; snprintf(run, MAX_PATH, "%s\\..\\..\\..\\game\\%s", dir, copy);
     snprintf(logp, MAX_PATH, "%s\\lp1safe.log", run);
     snprintf(stopp, MAX_PATH, "%s\\STOP", run);
     g_log = fopen(logp, "a");
@@ -131,7 +144,7 @@ int main(int argc, char **argv)
         if (!clipOk) why = "cursor clip changed (not the whole screen, not the baseline)";
         else if (lpRect && !memcmp(&c, &lr, sizeof lr) && memcmp(&c, &fr, sizeof fr)) why = "cursor clipped to LP1's window";
         else if (fgpid == pi.dwProcessId) why = "LP1 window is in the foreground";
-        else if (!shown && upid != pi.dwProcessId && upid != fgpid && ci.flags != CURSOR_SUPPRESSED && !IsLp2Copy(upid) && !IsBrowser(upid)) why = "cursor hidden over another window";   /* Mirror 2026-11-06: + browsers */
+        else if (!shown && upid != pi.dwProcessId && upid != fgpid && ci.flags != CURSOR_SUPPRESSED && !IsLp2Copy(upid) && !IsBrowser(upid) && !IsLp1Copy(upid)) why = "cursor hidden over another window";   /* Mirror 2026-11-06: + browsers */
         /* (a foreground game hiding the cursor over its own window is that game's doing, not LP1's) */
         else if (chris) why = "Chris's game (game\\LP2) started";   /* Mirror 2026-11-06 */
         else if (el > (DWORD)secs * 1000) why = NULL, code = -1;

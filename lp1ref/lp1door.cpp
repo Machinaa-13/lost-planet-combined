@@ -831,13 +831,30 @@ static DWORD WINAPI Client(LPVOID p)
     FlushFileBuffers(h); DisconnectNamedPipe(h); CloseHandle(h);
     return 0;
 }
+// Mirror 2026-11-07: FUN_009FA470 ("Steam object ready": [0x00D39924] + 0x3C) is read by the title menu
+// (0x00997B70 via the log-on check) before steamInit 0x009FADA0 has made the object when the menu is driven early
+// (a second LP1 copy loading at the same time: access violation at 0x009FA478). Without the object: "not ready".
+typedef bool(__cdecl *SteamReady_t)(void);
+static SteamReady_t oSteamReady;
+static bool __cdecl hkSteamReady(void) { DWORD o = D(0x00D39924); if (!o) return false; return B(o + 0x3C) != 0; }
+// Mirror 2026-11-07: one pipe per LP1 copy: \\.\pipe\lp1-door (game\LP1run) / \\.\pipe\lp1-door-<copy> (lp1inst.cpp)
+const char *InstanceName();
+static char g_pipe[128];
+static const char *PipeName()
+{
+    if (!g_pipe[0]) {
+        if (!_stricmp(InstanceName(), "LP1run")) strcpy(g_pipe, "\\\\.\\pipe\\lp1-door");
+        else _snprintf(g_pipe, sizeof g_pipe, "\\\\.\\pipe\\lp1-door-%s", InstanceName());
+    }
+    return g_pipe;
+}
 static DWORD WINAPI PipeThread(LPVOID)
 {
     PSECURITY_DESCRIPTOR sd = 0;
     ConvertStringSecurityDescriptorToSecurityDescriptorA("D:P(A;;GA;;;OW)(A;;GA;;;SY)", SDDL_REVISION_1, &sd, 0);
     SECURITY_ATTRIBUTES sa = { sizeof sa, sd, FALSE };
     for (;;) {
-        HANDLE h = CreateNamedPipeA("\\\\.\\pipe\\lp1-door", PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+        HANDLE h = CreateNamedPipeA(PipeName(), PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                                     PIPE_UNLIMITED_INSTANCES, 1 << 20, 1 << 16, 0, sd ? &sa : 0);
         if (h == INVALID_HANDLE_VALUE) { RefLog("door: CreateNamedPipe failed %lu", GetLastError()); Sleep(1000); continue; }
         if (ConnectNamedPipe(h, 0) || GetLastError() == ERROR_PIPE_CONNECTED) CloseHandle(CreateThread(0, 0, Client, h, 0, 0));
@@ -856,6 +873,7 @@ void DoorInstall()
     MH_CreateHook((void *)0x00656630, (void *)hkActMessage, (void **)&oActMessage);
     MH_CreateHook((void *)0x0095C910, (void *)hkRadioVoice, (void **)&oRadioVoice);
     MH_CreateHook((void *)0x0068D650, (void *)hkSeByName, (void **)&oSeByName);
+    MH_CreateHook((void *)0x009FA470, (void *)hkSteamReady, (void **)&oSteamReady);   // Mirror 2026-11-07
     CloseHandle(CreateThread(0, 0, PipeThread, 0, 0, 0));
-    RefLog("door: \\\\.\\pipe\\lp1-door open (local only)");
+    RefLog("door: %s open (local only)", PipeName());
 }
