@@ -58,10 +58,20 @@ CLASS_MAP = {"sCamera": "sCamera", "uMotionCamera": "uEventMotionCamera", "uActo
              "uImagePlaneFilter": "uImagePlaneFilter", "uInfiniteLight": "uInfiniteLight",
              "uHemiSphereLight": "uHemiSphereLight",
              "uFacial": "uFacial",
-             "uScr": "uActorModel"}  # Cine2 2026-11-06: stage scenery a demo places itself (d11x00: s111_s behind Wayne)   # Cine2 2026-11-06: faces / lip sync (LP2 has uFacial + FCA v2 / FCP v1, same loaders)
+             "uScr": "uActorModel",
+             "uTVNoiseFilter": "uTVNoiseFilter"}   # Cine2 2026-11-07: d22x00's archive footage noise (LP2: same fields)  # Cine2 2026-11-06: uFacial = faces / lip sync (LP2 has the class + FCA v2 / FCP v1
+                                     # loaders); uScr = stage scenery a demo places itself (d11x00: s111_s behind Wayne)
 # LP1 light groups (actor mLightGroup / light mGroup bits: 2 scenery, 4 squad, 8 Akrid, 16 humans, 64 eyes) move up
 # 16 bits so the demo's lights light the demo's actors only (LP2's own groups below 0x10000 stay the stage's)
 LIGHT_SHIFT = 20
+
+
+def lp2_light_group(v):
+    """Cine2 2026-11-07 (d70000: every body bright green): LP1 group 128 (the specular-only sp_Light, mAttr 8) shifted
+    to bit 27 lit LP2 bodies a flat bright green even with every demo light removed: bit 27 of an LP2 model's light
+    group isn't a plain group bit. LP1 bit 7 goes to bit 19 instead; bits 0..6 stay at 20..26."""
+    v &= 0xFFFFFFFF
+    return ((v & 0x7F) << LIGHT_SHIFT) | (((v >> 7) & 1) << (LIGHT_SHIFT - 1)) | (((v >> 8) << (LIGHT_SHIFT + 8)) & 0x7FFFFFFF)
 LIGHT_SCALE = 1.0                      # LP1 light colour -> LP2 (tuned in game, see notes)
 LIGHT_ALPHA = 0.0                      # LP2 lights keep w = 0 (d000); LP1 has 1
 # fields dropped per LP1 class (LP2 lacks them or they point at resources we don't convert yet)
@@ -539,7 +549,20 @@ def build(name, models_done):
             preload.append((cls, p))
             return cls, p
         if cls == "rTexture" and obj_cls == "uImagePlaneFilter":
+            # Cine2 2026-11-07: d22x00's opening shows LP1's archive stills (event\d22x00\E1010_0n_BM_NOMIP) on the
+            # image plane, under TV noise; they were all white16x16 (a white screen for the first ~30 s). A texture
+            # the demo's archive has is converted; fades (no texture of their own) keep LP2's white.
+            data = src.get(path, b"TEX\0")
+            if data is not None:
+                import lp1_tex
+                base = path.split(B)[-1]
+                p = rel + base
+                files[os.path.join(out_dir, base + ".tex")] = lp1_tex.convert(data, base)[0]
+                preload_tex.append(("rTexture", p))
+                return cls, p
             return cls, "white16x16_OM"            # LP2's own white texture (its fades use it)
+        if cls == "rTexture" and obj_cls == "uTVNoiseFilter":
+            return cls, path                        # Cine2 2026-11-07: LP2 ships the same system\filter\TVNoise
         return None
 
     cur_part = [0]       # which part of a split model the object record being written gets
@@ -598,6 +621,12 @@ def build(name, models_done):
         drops = DROP_FIELDS.get(c, set()) | DROP_FIELDS["*"]
         mv, _ = s.field(i, "mpModel")
         scenery = bool(mv and isinstance(mv[0], tuple) and mv[0][1].lower().startswith("scr" + B))
+        # Cine2 2026-11-07: an image plane that shows a picture of the demo's own (d22x00's archive footage) keeps
+        # LP1's draw priority (10: under the TV noise 40 / colour filters), only fades go on top of everything (30000)
+        tv, _ = s.field(i, "mpTexture") if c == "uImagePlaneFilter" else (None, None)
+        picture = bool(tv and any(isinstance(v, tuple) and src.get(v[1], b"TEX\0") is not None for v in tv))
+        if picture:
+            drops = drops - {"mPriority"}
         recs = []
         for j in s.children(i):
             nm = s.name(j)
@@ -612,6 +641,8 @@ def build(name, models_done):
             elif nm not in drops:
                 recs.append((j, None))
         for ex in EXTRA_FIELDS.get(c, []):
+            if picture and ex[0] == "mPriority":
+                continue
             recs.append((ex, None))
         newidx[i] = pos
         copies = parts_of(i)
@@ -641,7 +672,7 @@ def build(name, models_done):
             vals = struct.pack("<%dI" % len(vv), *vv)
         nm, oc = s.name(j), s.cls(s.recs[j][1]) if s.ttype(s.recs[j][1]) in (2, 3) else s.cls(s.recs[s.recs[j][1]][1])
         if t == 6 and nm in ("mLightGroup", "mGroup"):
-            vv = [(v << LIGHT_SHIFT) & 0x7FFFFFFF for v in s.values(j)]
+            vv = [lp2_light_group(v) for v in s.values(j)]   # Cine2 2026-11-07
             vals = struct.pack("<%di" % len(vv), *vv)
         elif t == 7 and oc == "uInfiniteLight" and nm == "mDir":       # LP1: along the light; LP2: toward it
             vals = b"".join(struct.pack("<4f", -a, -b, -c, d) for a, b, c, d in s.values(j))

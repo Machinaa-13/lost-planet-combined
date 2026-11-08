@@ -720,6 +720,9 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
     bool retry = g_loaded && stage == g_stageName && !(g_jump.active && g_jump.stage == stage) && g_cp.valid && g_cp.stage == stage;
     if (retry) {
         g_flags = g_cp.flags;
+        g_panel = false;
+        g_cleared = g_cleared && (g_cp.flags.mission[7] & 1u) != 0;   // Cine2 2026-11-07: the Action Report's
+        // RESTART (LP2's own restart) after a clear reloaded with g_cleared still set: the report came back 10 s later
         g_jump.active = true;
         g_jump.stage = stage;
         memcpy(g_jump.pos, g_cp.pos, 12);

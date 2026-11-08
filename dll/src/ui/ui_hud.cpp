@@ -29,6 +29,7 @@
 #include "../rebuild/rebuild.h"
 #include "../feel/feel.h"
 #include "../lp1/mission.h"  // Lp1MissionBosses (LP1 boss bars)
+#include "enemy_names.h"     // Cine2 2026-11-06: EnemyDisplayName (the boss bar's name, Obit's table)
 #include "ui_obit.h"         // Obit 2026-11-06: who killed you (killer names in LP2's kill notices)
 #include <atomic>
 #include <cmath>
@@ -1559,7 +1560,24 @@ bool BossLife(BYTE* u, float* cur, float* max) {  // plain C under __try
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
+// Cine2 2026-11-06 (Chris: "the boss doesn't have a name"): the name LP1 / LP2 show for that enemy, in the game's
+// language, from Obit's table (enemy_names.cpp: s111 uAk40 "Giant Dongo", s223's uAk20 host "Green Eye"); plain C under
+// __try (draw thread)
+const char* SafeEnemyName(BYTE* u, const char* cls) {
+    __try {
+        if (u && IsUnit(u)) return EnemyDisplayName(u);
+        if (cls && cls[0]) return EnemyDisplayNameById(0, cls);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return "";
+}
 std::string BossName(BYTE* u, const char* lp1cls) {
+    if (const char* n = SafeEnemyName(u, lp1cls)) {   // Cine2 2026-11-06
+        if (n[0]) {
+            std::string up = n;
+            for (auto& c : up) if (c >= 'a' && c <= 'z') c = (char)(c - 32);   // the bar's labels are capitals (ASCII only)
+            return up;
+        }
+    }
     char cls[40] = "";
     if (lp1cls && lp1cls[0]) strncpy_s(cls, lp1cls, _TRUNCATE);
     else if (!DtiName(u, cls, sizeof(cls))) return "BOSS";
