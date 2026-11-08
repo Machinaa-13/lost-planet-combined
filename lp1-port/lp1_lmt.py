@@ -182,10 +182,15 @@ def _track2(comp, usage, jtype, bone, weight, ref, buf=b"", bounds=b""):
     return t
 
 
-def convert_track(t, frames, bone_map=None):
-    """One LP1 track -> LP2 lmt.Track, or None (IK goals, bones the model doesn't have)."""
-    if t.jtype not in FK_JTYPES:
+def convert_track(t, frames, bone_map=None, keep_ik=False):
+    """One LP1 track -> LP2 lmt.Track, or None (IK goals unless keep_ik, bones the model doesn't have).
+    Cine2 2026-11-07: keep_ik keeps LP1's joint type byte too. LP2 binds the same types (uModel::bindMotionTracks
+    0x004F1850: 3/4, 5..10, 0x0B..0x10, 0x1D..0x33 mark the goal's chain bones id+1..id+3 through the remap at
+    uModel +0x258), so LP1's VS leg goals (vs04: type 11 on bone 2, 12 on bone 7) drive the legs again; with
+    them dropped every VS slid along its root track with its legs still."""
+    if t.jtype not in FK_JTYPES and not keep_ik:
         return None
+    jt = t.jtype if keep_ik else 0
     bone = t.bone
     if bone_map is not None and bone != 255:
         bone = bone_map.get(bone)
@@ -201,13 +206,13 @@ def convert_track(t, frames, bone_map=None):
             buf += pack6_lp2(q, n)
             prev = q
         first = ks[0][1]
-        return _track2(6, t.usage, 0, bone, t.weight, first, bytes(buf))
+        return _track2(6, t.usage, jt, bone, t.weight, first, bytes(buf))
     if t.comp == 4:
         q = t.keys(frames)[0][1]
-        return _track2(2, t.usage, 0, bone, t.weight, q)
+        return _track2(2, t.usage, jt, bone, t.weight, q)
     if t.comp == 2:
         v = t.keys(frames)[0][1]
-        return _track2(1, t.usage, 0, bone, t.weight, tuple(v) + (1.0,))
+        return _track2(1, t.usage, jt, bone, t.weight, tuple(v) + (1.0,))
     if t.comp in (1, 5):
         vals = t.sample(frames)
         # drop repeated samples: a key lasts n frames (LP2 interpolates linearly between keys)
@@ -222,15 +227,15 @@ def convert_track(t, frames, bone_map=None):
                 keys.append((vals[j - 1], 1))
             i = j
         if len(keys) == 1:
-            return _track2(1, t.usage, 0, bone, t.weight, tuple(keys[0][0]) + (1.0,))
+            return _track2(1, t.usage, jt, bone, t.weight, tuple(keys[0][0]) + (1.0,))
         buf = b"".join(struct.pack("<3fI", *v, n) for v, n in keys)
-        return _track2(3, t.usage, 0, bone, t.weight, tuple(keys[0][0]) + (1.0,), buf)
+        return _track2(3, t.usage, jt, bone, t.weight, tuple(keys[0][0]) + (1.0,), buf)
     raise ValueError("LP1 compression %d not known" % t.comp)
 
 
-def to_lp2(d, bone_map=None, keep_root=True):
+def to_lp2(d, bone_map=None, keep_root=True, keep_ik=False):
     """LP1 LMT v0x28 bytes -> LP2 LMT v0x38 bytes. bone_map {LP1 bone id: LP2 bone id} (None = keep ids);
-    keep_root=False drops usage 3/4 (root motion)."""
+    keep_root=False drops usage 3/4 (root motion); keep_ik=True keeps IK goal tracks and joint types (Cine2)."""
     out = lmt2.LMT()
     for m in load(d):
         if m is None:
@@ -245,7 +250,7 @@ def to_lp2(d, bone_map=None, keep_root=True):
         for t in m.tracks:
             if not keep_root and t.usage in (3, 4):
                 continue
-            t2 = convert_track(t, m.frames, bone_map)
+            t2 = convert_track(t, m.frames, bone_map, keep_ik)
             if t2 is not None:
                 n.tracks.append(t2)
         out.motions.append(n)

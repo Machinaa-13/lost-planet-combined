@@ -92,6 +92,8 @@ DROP_GROUPS = {"mEffectEmitter"}
 # cube map: one with a zero SH block draws nothing; lp1_demo_scenery.py uses the area's, as stage_mod does.) Tested in
 # this form: d11x00 (s700), d22x01 (s223-00..02), d22x06 (s221 / s222, uModel path).
 SCENERY_FIELDS = {"mpModel", "Trans", "mLightGroup", "mPos", "mAngle"}
+KEEP_IK = True                   # Cine2 2026-11-07: LP1 IK goal tracks (VS legs) kept; False = the old motions
+KEEP_ZERO_MOTION_SPEED = False   # Cine2 2026-11-07: True = the old behaviour (VS motions frozen), for before/after tests
 # LP1 move lines -> LP2 (LP2's events: camera, actors, filters on 8; attached models on 9 so parents update first)
 LINE_MAP = {9: 8, 15: 8, 16: 9, 17: 9, 18: 9, 29: 8, 30: 8, 31: 8}
 
@@ -488,7 +490,7 @@ def build(name, models_done):
             if data is None:
                 return None
             p = rel + path.split(B)[-1]
-            files[os.path.join(out_dir, path.split(B)[-1] + ".lmt")] = lp1_lmt.to_lp2(data)
+            files[os.path.join(out_dir, path.split(B)[-1] + ".lmt")] = lp1_lmt.to_lp2(data, keep_ik=KEEP_IK)   # Cine2 2026-11-07
             report["motions"][path] = p
             preload.append(("rMotionList", p))
             return cls, p
@@ -636,6 +638,12 @@ def build(name, models_done):
                 if nm in DROP_GROUPS:
                     continue
                 kids = [k for k in s.children(j) if s.name(k) not in drops]
+                if nm == "mMotion" and not KEEP_ZERO_MOTION_SPEED:
+                    # Cine2 2026-11-07 (Chris: "the VSs aren't walking in cutscenes"): LP1's VS records (vs04 / vs45 /
+                    # vs46 and their wp41 arms) carry mMotion.mSpeed 0; LP1 runs the motion from the timeline's mFrame
+                    # track, LP2 by the motion's own speed (the human records have no mSpeed: speed 1, they animate),
+                    # so every VS held its first pose and slid along its root track. Speed 0 is left out.
+                    kids = [k for k in kids if not (s.name(k) == "mSpeed" and not any(s.values(k)))]
                 if kids:
                     recs.append((j, kids))
             elif nm not in drops:
