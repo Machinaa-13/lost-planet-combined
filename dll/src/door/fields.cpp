@@ -92,6 +92,7 @@ bool SetUiFailSel(double v) { return IngameDoorSet("failsel", v); }
 bool GetUiObjective(double* v) { return IngameDoorGet("objective", v); }   // Brief 2026-11-07
 bool SetUiObjective(double v) { return IngameDoorSet("objective", v); }
 bool GetUiObjectiveSince(double* v) { return IngameDoorGet("objectiveSince", v); }
+bool GetUiBriefing(double* v) { return IngameDoorGet("briefing", v); }   // Brief 2026-11-08
 bool GetUiTabMap(double* v) { *v = TabVisible() ? 1 : 0; return true; }
 bool SetUiTabMap(double v) { return TabDoorSet(v); }
 bool GetUiAlert(double* v) { *v = IngameAlertVisible() ? 1 : 0; return true; }
@@ -300,6 +301,7 @@ const Field kFields[] = {
     {"ui.tabmap", nullptr, 0, T::Fn, 0, 1, true, "ui", "hold-Tab scoreboard + map: 1 = as if Tab were held, 0 = released (read = on screen)", GetUiTabMap, SetUiTabMap},
     {"ui.objective", nullptr, 0, T::Fn, -1, 69, true, "ui", "current objective: LP2 = its number (PDA +0x1BE4, MsgGJ 0x684+n, -1 none), LP1 = the current step row; write (LP2 test) = set the PDA number as LP2's radio window does (Brief 2026-11-07)", GetUiObjective, SetUiObjective},
     {"ui.objectiveSince", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "seconds since the current objective changed (-1 never; the UPDATED pulse shows for 8 s) (Brief 2026-11-07)", GetUiObjectiveSince, NoSet},
+    {"ui.briefing", nullptr, 0, T::Fn, 0, 0, false, "ui", "LP1 mission number whose intermission rundown (BRIEFING) the Tab / Start menu show, 0 = none (LP2, the prologue) (Brief 2026-11-08)", GetUiBriefing, NoSet},
     {"ui.alert", nullptr, 0, T::Fn, 1, 2, true, "ui", "our alert box: read = up; write 1 = YES / OK, 2 = NO (LP2's own input check takes it)", GetUiAlert, SetUiAlert},
     {"ui.alerttest", nullptr, 0, T::Fn, 0, 65535, true, "ui", "raise LP2's own alert box with MsgAlert id N, two choices (test)", GetUiAlert, SetUiAlertTest},
     {"ui.alertdump", nullptr, 0, T::Fn, 1, 1, true, "ui", "log MsgAlert 0..255 (find ids)", GetUiAlert, SetUiAlertDump},

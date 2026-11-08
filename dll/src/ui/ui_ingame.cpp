@@ -614,7 +614,7 @@ void BuildObjectives() {  // game thread
                 for (auto& r : ov.rows) d.rows.push_back({r.text, r.state});
                 if (!sub.empty()) d.rows.push_back({"Radio: " + sub, 1});
             }
-            if (ov.lp1 && !ov.brief.empty())
+            if (ov.lp1 && !ov.brief.empty() && ov.rdText[0].empty())   // Brief 2026-11-08: the BRIEFING block has it
                 d.brief = "LP1 MISSION OBJECTIVES:  " + ov.brief + (ov.destination.empty() ? "" : "   DESTINATION:  " + ov.destination);
         } else {
             d.sub = "Stage " + stage;
@@ -711,6 +711,9 @@ void ObjectivesPanel(ImDrawList* dl, float x, float y, float w, float a) {
     y += L.H * 0.075f;
     y += Wrapped(dl, Font::Body, ImVec2(x, y), Alpha(col::OrangeText, a), d.title.c_str(), w) + L.H * 0.008f;
     y += Wrapped(dl, Font::Small, ImVec2(x, y), Alpha(col::IceDim, a), d.sub.c_str(), w) + L.H * 0.025f;
+    // Brief 2026-11-08: LP1's intermission rundown (BRIEFING) above the objectives, at most ~40% of the page
+    float rb = RundownBlock(dl, x, y, w, L.H, a, true, (L.bottom - y) * 0.42f);
+    if (rb > 0.f) y += rb + L.H * 0.016f;
     // Brief 2026-11-07: the current objective (LP2's own text / LP1 step), previous struck through, "UPDATED" pulse
     float ob = ObjectiveBlock(dl, x, y, w, L.H, a, true);
     if (ob > 0.f) y += ob + L.H * 0.022f;

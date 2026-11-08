@@ -284,3 +284,5 @@ address,kind,namespace,name,confidence,evidence
 0x006687F0,function,sPlanetMain,requestExposition,medium,"Final 2026-11-08: (page, 1, 0) -> +0x1094 / +0x1098 / +0x1099; the uIdExposition00 hint screen (pauses sUnit lines 0..24 until A: s223 page 2 T-ENG and the Harmonizer, seen in game\LP1j)"
 0x00653C50,function,sPlanetMain,orGlobal2,high,"Final 2026-11-08: global[2] (+0x103F8) |= bits under the flag lock (hint shown bits)"
 0x008408E0,function,uHm,actWireLedgeHang,medium,"Final 2026-11-08: sets +0xD90 bit 29 (cScr223 hint input), +0xBEC 0x100; player act 0x47xx after a ledge drop (0x45xx) in s223 h22 -> wire hang, then 0x42xx lowering (game\LP1j teleport test)"
+0x0095AD60,function,uIdInterMission00,drawRundown,high,"Brief 2026-11-08: types the 9 PDA mission ids (table 0x00C1AF58[mMissionNo*9], msg_eng_00 0x1A4+) under Mission Objectives / Destination / Other; checked against real LP1 InterMission01"
+0x0095B5E0,function,uIdInterMission00,vfunc_16_setup,medium,"Brief 2026-11-08: mMissionNo (+0x2A) = g_curStageWord >> 20 & 0xF, Mission NN sprite digits 020_suuji2 / 021_suuji1"

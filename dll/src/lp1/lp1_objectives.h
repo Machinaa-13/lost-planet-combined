@@ -22,6 +22,11 @@ struct Lp1ObjState {
     std::string objective, destination, other;   // LP1's PDA text for the mission ("" for mission 0)
     std::vector<Lp1ObjRow> rows;      // the rows shown so far, in order
     int current = -1;                 // index into rows of the current objective (-1: all done)
+    // Brief 2026-11-08: LP1's intermission rundown for this mission (uIdInterMission00: the same 9 lines as the PDA page,
+    // in the player's language as LP1 ships it; [General] Language -> msg_<lang>_00). Empty for mission 0 (no intermission).
+    std::string rdLang;                                  // "eng", "ger" ...
+    std::string rdHeadObjectives, rdHeadDestination, rdHeadOther;   // LP1's own headings ("Mission Objectives" ...)
+    std::string rdTitle, rdObjective, rdDestination, rdOther;        // mission title + the three blocks
 };
 
 void Lp1ObjectivesInstall();          // Lp1MissionInstall (marked): reads the data, registers the stage hook

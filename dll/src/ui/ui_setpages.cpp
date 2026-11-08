@@ -247,6 +247,8 @@ const PRow kHud[] = {
      S { HudFlag(L"HudVignette", 1, d); }, nullptr},
     {"COMPASS", "Compass strip with objectives and data posts. Off: LP2's radar.", 0, V { OnOff(o, n, IniInt(L"UI", L"HudCompass", 1) != 0); },
      S { HudFlag(L"HudCompass", 1, d); }, nullptr},
+    {"DATA POST NOTICE", "A small DATA POST SECURED under the compass when your side takes a post (the post always glows).", 0,  // Brief 2026-11-08
+     V { OnOff(o, n, IniInt(L"UI", L"ObjectiveNotice", 1) != 0); }, S { HudFlag(L"ObjectiveNotice", 1, d); }, nullptr},
     {"BUTTON PROMPTS", "Our prompt cards on objects (with your keys). Off: LP2's.", 0, V { OnOff(o, n, IniInt(L"UI", L"HudPrompts", 1) != 0); },
      S { HudFlag(L"HudPrompts", 1, d); }, nullptr},
     HEADER("TEXT AND ACCESSIBILITY"),

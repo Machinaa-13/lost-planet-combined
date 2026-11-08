@@ -55,6 +55,7 @@ struct HudSettings {
     bool vignette = true;     // HudVignette: red screen edges at low health
     bool colorBlind = false;
     bool dmgNums = false;     // DamageNumbers: numbers popping on enemies you (and your squad) hit
+    bool postNotice = true;   // Brief 2026-11-08: [UI] ObjectiveNotice: "DATA POST SECURED" under the compass (2 s)
     bool compass = true;      // HudCompass: compass strip top centre instead of LP2's radar box  // HudColorBlind: Okabe-Ito reticle colours (orange enemy, sky-blue friend, yellow grapple)
     float idle = 0.6f;        // HudIdlePercent: strength of an element that has nothing new to say
     float opacity = 0.95f;    // HudOpacity 0.5..1: everything the HUD draws
@@ -1343,12 +1344,15 @@ void DrawSubtitles(float dt) {
     }
 }
 
+ULONGLONG g_postCaptureTick;     // Brief 2026-11-08: the last data post capture by your side (compass glow, notice; LP2's own toast skipped)
 // LP2's notices that are not a weapon change (data post activated, respawn ...): one short line top centre, 3 s
 void DrawToast() {
     ULONGLONG nt = g_noticeTick;
     if (!nt || g_noticeClaimed == nt || !g_noticeText[0]) return;
     ULONGLONG age = Now() - nt;
     if (age < 600 || age > 3600) return;  // wait: a weapon change may still claim it
+    if (S.compass && g_postCaptureTick && (nt > g_postCaptureTick ? nt - g_postCaptureTick : g_postCaptureTick - nt) < 3000)
+        return;  // Brief 2026-11-08: LP2's "Activated Data Post" line: the compass glow (+ notice) says it
     float a = age > 3000 ? (3600 - age) / 600.f : 1.f;
     float y = F.y0 + F.m + Px(40);
     if (g_bossBottom > 0.f && Now() - g_bossTick < 200) y = fmaxf(y, g_bossBottom + Px(10));  // Obit 2026-11-06: below the boss bars
@@ -1421,7 +1425,7 @@ int ScanEnemies(const State& s, Pip* out, int max) {  // CHARACTER line 23: Akri
 }
 // data posts (Atrium's Tab map: sGameManager +0x52A0 mpDatapost[16], +0x52E0 count; uOm7100 +0x207C capture level
 // now, +0x2084 level it's heading to, +0x20AC owning group: -1 neutral, 1 = the players' side in campaign)
-struct Post { float yaw, dist; int group; float now, dest; };
+struct Post { float yaw, dist; int group; float now, dest; const void* unit; };  // Brief 2026-11-08: + unit (capture glow)
 bool GameModeCampaign() {  // sGameManager +0x256 mGameMode: 0 = campaign
     __try { BYTE* gm = *(BYTE**)0x018520C0; return !gm || gm[0x256] == 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return true; }
 }
@@ -1441,10 +1445,41 @@ int ReadPosts(const State& s, Post* out, int max) {
             out[n].group = *(int*)(u + 0x20AC);
             out[n].now = (float)*(int*)(u + 0x207C);
             out[n].dest = (float)*(int*)(u + 0x2084);
+            out[n].unit = u;  // Brief 2026-11-08
             n++;
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return n;
+}
+
+// Brief 2026-11-08 (Chris: "the compass suggesting a new post has been taken on your side, maybe a sudden glow and drop
+// to friendly colour"): a post that turns ours (owner -1 / enemy -> the squad) flashes white-orange with an expanding
+// ring, then fades into the friendly blue over ~1.4 s; [UI] ObjectiveNotice adds a small "DATA POST SECURED" under the
+// compass for 2 s. LP2 chapters and our LP1 stages (both use LP2's data post objects, sGameManager +0x52A0).
+struct PostSeen { const void* unit; bool ours; ULONGLONG capturedAt; };
+PostSeen g_postSeen[16];
+int g_postSeenN;
+float PostGlow(const void* unit, bool ours) {   // 0..1 glow left for this post (1 = just captured)
+    ULONGLONG now = Now();
+    PostSeen* e = nullptr;
+    for (int i = 0; i < g_postSeenN; i++) if (g_postSeen[i].unit == unit) e = &g_postSeen[i];
+    if (!e) {
+        if (g_postSeenN >= 16) g_postSeenN = 0;
+        e = &g_postSeen[g_postSeenN++];
+        *e = {unit, ours, 0};   // first sight: no glow for posts already ours
+    } else if (ours && !e->ours) {
+        e->capturedAt = now;
+        g_postCaptureTick = now;
+        Log("hud: data post %p taken by your side: compass glow", unit);
+    }
+    e->ours = ours;
+    if (!e->capturedAt) return 0.f;
+    float t = (now - e->capturedAt) / 1000.f;
+    return t < 1.6f ? 1.f - t / 1.6f : 0.f;
+}
+ImU32 MixCol(ImU32 a, ImU32 b, float k) {
+    auto ch = [&](int sh) { float x = ((a >> sh) & 255) * (1.f - k) + ((b >> sh) & 255) * k; return (ImU32)(x + 0.5f) << sh; };
+    return ch(0) | ch(8) | ch(16) | ch(24);
 }
 
 float DrawCompass(const State& s) {
@@ -1511,6 +1546,17 @@ float DrawCompass(const State& s) {
         // campaign: any owner is the squad (1-01 uses group 0, 1-08 group 1); versus: group 1 = ours (open: real team)
         bool ours = posts[i].group >= 0 && (campaign || posts[i].group == 1);
         ImU32 c = posts[i].group < 0 ? col::Ice : ours ? IM_COL32(74, 168, 255, 255) : kRed;
+        // Brief 2026-11-08: capture glow: white-orange flash, expanding ring, then settles into the friendly blue
+        {
+            float gl = PostGlow(posts[i].unit, ours);
+            if (gl > 0.f) {
+                float k = gl * gl;   // fast at first, then a slow settle
+                c = MixCol(IM_COL32(74, 168, 255, 255), MixCol(col::Orange, IM_COL32(255, 244, 228, 255), gl), k);
+                float ring = sz + Px(3) + (1.f - gl) * Px(14);
+                F.dl->AddCircleFilled(ImVec2(x, yy), sz + Px(6), Alpha(col::Orange, 0.35f * k), 20);
+                F.dl->AddCircle(ImVec2(x, yy), ring, Alpha(IM_COL32(255, 230, 200, 255), 0.9f * gl), 24, fmaxf(1.f, Px(2)));
+            }
+        }
         F.dl->AddRectFilled(ImVec2(x - sz - 1, yy - sz - 1), ImVec2(x + sz + 1, yy + sz + 1), Alpha(kShadow, 0.8f));
         F.dl->AddRect(ImVec2(x - sz, yy - sz), ImVec2(x + sz, yy + sz), Alpha(c, pinned ? 0.6f : 1.f), 0, 0, fmaxf(1.f, Px(2)));
         if (posts[i].group >= 0) F.dl->AddRectFilled(ImVec2(x - sz + Px(2), yy - sz + Px(2)), ImVec2(x + sz - Px(2), yy + sz - Px(2)), Alpha(c, 0.8f));
@@ -1531,6 +1577,12 @@ float DrawCompass(const State& s) {
             }
             if (free) HText(Font::Small, ImVec2(x, yy + sz + Px(3)), Alpha(col::Ice, pinned ? 0.6f : 1.f), d, 0, 0.5f);
         }
+    }
+    // Brief 2026-11-08: "DATA POST SECURED", small, under the compass, 2 s ([UI] ObjectiveNotice)
+    if (S.postNotice && g_postCaptureTick && Now() - g_postCaptureTick < 2000) {
+        float t = (Now() - g_postCaptureTick) / 1000.f;
+        float na = t < 0.2f ? t / 0.2f : t > 1.5f ? (2.f - t) / 0.5f : 1.f;
+        HText(Font::Small, ImVec2(cx, y + Px(50)), Alpha(IM_COL32(150, 205, 255, 255), na * 0.9f), "DATA POST SECURED", Px(1.f), 0.5f);
     }
     Pip en[48];
     int ne = ScanEnemies(s, en, 48);
@@ -1734,7 +1786,8 @@ void HudReloadSettings() {
     if (S.opacity < 0.5f || S.opacity > 1.f) S.opacity = S.opacity < 0.5f ? 0.5f : 1.f;
     S.prompts = IniInt(L"UI", L"HudPrompts", 1) != 0;
     S.compass = IniInt(L"UI", L"HudCompass", 1) != 0;
-    std::string defKeep = std::string(S.compass ? "" : "radar,") + (S.prompts ? "" : "other,") + "online,area3_1,scope,scope2,trainscope,trainradar,goal";
+    S.postNotice = IniInt(L"UI", L"ObjectiveNotice", 1) != 0;  // Brief 2026-11-08
+    std::string defKeep = std::string(S.compass ? "" : "radar,") + (S.prompts ? "" : "other,") + "online,area3_1,scope,scope2,trainscope,trainradar";  // Brief 2026-11-08: no "goal" (LP2's objective banner): objectives only in Tab / Start menu (HudKeep=...,goal brings it back)
     std::string keep = IniStr(L"UI", L"HudKeep", defKeep.c_str());
     for (auto& c : keep) c = (char)tolower((unsigned char)c);
     S.keep = 0;

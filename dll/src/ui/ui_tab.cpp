@@ -40,7 +40,7 @@ std::atomic<int> g_postTest{-1};  // door ui.posttest (see TapPost)
 // data post captured -> our map card (Chris: activating a post opened LP2's old map page; ours instead)
 std::atomic<int> g_cardPost{-1};  // the post just captured
 std::atomic<float> g_cardT;       // seconds left
-float g_cardSecs = 6.f;           // [UI] PostMapSeconds
+float g_cardSecs = 0.f;           // [UI] PostMapSeconds (Brief 2026-11-08: default 0)
 int g_postGroup[16];
 bool g_postGroupInit;
 int g_postTaps;
@@ -216,7 +216,7 @@ void TabInstall() {
         UINT sc = g_vk > 6 ? MapVirtualKeyW((UINT)g_vk, MAPVK_VK_TO_VSC) : 0;
         g_dik = sc > 0 && sc < 256 ? (int)sc : 0;
     }
-    g_cardSecs = (float)IniInt(L"UI", L"PostMapSeconds", 6);
+    g_cardSecs = (float)IniInt(L"UI", L"PostMapSeconds", 0);  // Brief 2026-11-08: off by default (Chris: nothing intrusive in gameplay; the compass glows instead)
     std::string p = IniStr(L"Controls", L"ScoreboardPad", "Back");
     g_padBack = !_stricmp(p.c_str(), "Back") || !_stricmp(p.c_str(), "View");
     Log("tab: scoreboard + map on hold %s (vk 0x%X)%s ([Controls] ScoreboardKey / ScoreboardPad)", k.c_str(), g_vk,
@@ -395,7 +395,10 @@ void ScoreColumn(ImDrawList* dl, float x, float y, float w, float bottom, float 
     // Brief 2026-11-07: the OBJECTIVE block (LP2's own objective / LP1 step, previous struck through, "UPDATED" pulse)
     float ob = ObjectiveBlock(dl, x, y, w, H, a, false);
     if (ob > 0.f) y += ob + H * 0.018f;
-    else {
+    if (ob > 0.f) {  // Brief 2026-11-08: the short BRIEFING (LP1's intermission rundown); the full one is in the Start menu
+        float rb = RundownBlock(dl, x, y, w, H, a, false, H * 0.2f);
+        if (rb > 0.f) y += rb + H * 0.018f;
+    } else {
         std::string obj = IngameObjectiveLine();
         if (!obj.empty()) {
             Text(dl, Font::Small, ImVec2(x, y), Alpha(col::Muted, a), "OBJECTIVE");
