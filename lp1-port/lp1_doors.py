@@ -353,6 +353,17 @@ def fix_format(tdata, slot):
     """Re-encode a converted LP2 texture so the scenery shader takes it (see above). slot 'NM' or 'MM'."""
     h = lp1_tex.parse_lp2(tdata)
     fmt = h["format"]
+    if slot == "MM" and fmt == 39:
+        # Match 2026-11-08: a 1 x 1 BGRA8 map (LP1's om8653 / om8620 / om861b-1e ... MM: one grey texel) makes LP2's
+        # scenery shader drop the whole model: s104's warehouse door was placed, "drawn", and invisible (Chris
+        # 2026-11-08: "the warehouse doors are missing"). Same texel as a 32 x 32 BC1 (format 25), like fix_format's
+        # other MM conversions.
+        off = struct.unpack_from("<I", tdata, 0x14)[0]
+        b, g, r = tdata[off], tdata[off + 1], tdata[off + 2]
+        c = ((r * 31 + 127) // 255) << 11 | ((g * 63 + 127) // 255) << 5 | ((b * 31 + 127) // 255)
+        import stage_mod
+        group = struct.unpack_from("<I", tdata, 4)[0] >> 24
+        return stage_mod.tex_solid(25, group, struct.pack("<HHI", c, c, 0)), "39 (1x1) -> 25"
     if slot == "NM" and fmt == 25:
         conv, inb, newfmt = _bc1_to_bc3_normal, 8, 31
     elif slot == "MM" and fmt in (23, 31):

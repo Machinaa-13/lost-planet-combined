@@ -92,6 +92,8 @@ def parse_views(path, stage):
             steps += default_tour(stage)
         elif c == "kill":
             steps.append(("kill", p[1:]))
+        elif c == "walk":   # walk <name> sx sy sz tx ty tz [seconds]: teleport to s, then run on foot to t (Mirror 2026-11-08)
+            steps.append(("walk", p[1], [float(v) for v in p[2:8]], float(p[8]) if len(p) > 8 else 12.0))
         else:
             raise ValueError("views file: unknown step " + l)
     return steps
@@ -195,6 +197,42 @@ class Ours:
             return dst
         return None
 
+    def walk(self, start, target, seconds):
+        def pos():
+            return self.c("read", "player").get("pos")
+
+        def cam_yaw():
+            c = self.c("read", "camera")
+            p, t = c["pos"], c["target"]
+            return math.degrees(math.atan2(t[0] - p[0], t[2] - p[2]))
+
+        def err_to(p):
+            e = math.degrees(math.atan2(target[0] - p[0], target[2] - p[2])) - cam_yaw()
+            return (e + 180) % 360 - 180
+        self.c("teleport", *start)
+        time.sleep(1.5)
+        t0 = time.time()
+        while time.time() - t0 < 6 and abs(err_to(pos())) > 6:
+            self.c("write", "dev.turn", max(-240, min(240, -err_to(pos()) * 4.0)))
+            time.sleep(0.1)
+        self.c("write", "dev.turn", 0)
+        best, p = 1e9, pos()
+        self.c("write", "dev.keys", 1)
+        try:
+            t0 = time.time()
+            while time.time() - t0 < seconds:
+                p = pos()
+                d = math.hypot(target[0] - p[0], target[2] - p[2])
+                best = min(best, d)
+                if d < 110:
+                    break
+                self.c("write", "dev.turn", max(-180, min(180, -err_to(p) * 3.0)))
+                time.sleep(0.1)
+        finally:
+            self.c("write", "dev.keys", 0)
+            self.c("write", "dev.turn", 0)
+        return {"reached": best < 110, "closest_cm": round(best), "end": p, "seconds": round(time.time() - t0, 1)}
+
     def kill(self, args):
         if args[0] == "group":
             return self.c("mission", "kill", args[1])
@@ -274,6 +312,27 @@ class Lp1:
             return dst
         return None
 
+    def walk(self, start, target, seconds):
+        yaw = math.degrees(math.atan2(target[0] - start[0], target[2] - start[2]))
+        L.call("teleport", *start, yaw)
+        time.sleep(1.0)
+        L.call("camreset")
+        time.sleep(0.8)
+        best, p = 1e9, L.status()["player"]["pos"]
+        L.call("hold", "0x11", 1)
+        try:
+            t0 = time.time()
+            while time.time() - t0 < seconds:
+                p = L.status()["player"]["pos"]
+                d = math.hypot(target[0] - p[0], target[2] - p[2])
+                best = min(best, d)
+                if d < 110:
+                    break
+                time.sleep(0.1)
+        finally:
+            L.call("hold", "0x11", 0)
+        return {"reached": best < 110, "closest_cm": round(best), "end": p, "seconds": round(time.time() - t0, 1)}
+
     def kill(self, args):
         return L.call("kill", *args)
 
@@ -318,6 +377,11 @@ def run_side(side, stage, steps, outdir, settle):
         elif k == "kill":
             side.kill(st[1])
             time.sleep(settle)
+        elif k == "walk":
+            try:
+                res.setdefault("walks", {})[st[1]] = dict(side.walk(st[2][:3], st[2][3:6], st[3]), start=st[2][:3], target=st[2][3:6])
+            except Exception as e:  # noqa: BLE001
+                res.setdefault("walks", {})[st[1]] = {"error": str(e)}
         res["steps"].append(list(st[:2]) if k != "goto" else ["goto", st[1]])
     res["status"] = side.status()
     res["events"] = side.events()
@@ -486,6 +550,13 @@ def report(stage, outdir):
                 md.append("  - moved %s: LP1 %s, ours %s (%.0f cm)" % (x["class"], fmt(x["lp1"]), fmt(x["ours"]), x["delta_cm"]))
         if name not in views:
             h.append("<h2>snapshot %s</h2>%s" % (html.escape(name), snap_html(d)))
+    if l1 and ou and (l1.get("walks") or ou.get("walks")):
+        md += ["", "## Walks (on foot from the start to the target; reached = within 1.1 m)", ""]
+        for w in sorted(set(l1.get("walks", {})) | set(ou.get("walks", {}))):
+            x, y = l1.get("walks", {}).get(w, {}), ou.get("walks", {}).get(w, {})
+            md.append("- %s: LP1 %s (closest %s cm) / ours %s (closest %s cm)" % (
+                w, "reached" if x.get("reached") else "NOT reached", x.get("closest_cm", "?"),
+                "reached" if y.get("reached") else "NOT reached", y.get("closest_cm", "?")))
     if l1 and ou:
         a, b = event_sets(l1["events"], "lp1", stage), event_sets(ou["events"], "ours", stage)
         md += ["", "## Events (whole run)", ""]
