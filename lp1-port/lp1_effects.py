@@ -951,6 +951,24 @@ def snow_ground(stage):
     return struct.pack("<4sI", b"SNW1", len(out)) + b"".join(out)
 
 
+# Flake3 2026-11-07: LP1's weather limits for stages whose effects are not converted (Mission 2 so far): which core
+# weather set LP1 runs (none = LP1 has no falling snow on that stage at all: s121) and its SceneBox zones with their
+# SUCCESS masks. lp1_fx.cpp reads it (when there is no fx.txt) to keep 1-08's LP2 weather out of LP1 interiors and off
+# stages without LP1 weather (lp1_weather.cpp). Format: "core <name|none>" then fx.txt's zone lines.
+def write_zones(stage, out, log=print):
+    cores = [r["mListName"].split(B)[-1] for r in scrlist_sets(stage) if r["mType"] == 3]
+    zl = scenebox_zones(stage)
+    lines = ["# LP1 weather limits for %s (lp1_effects.py --zones-only, Flake3). Generated; do not edit." % stage,
+             "# core <LP1 core weather set | none>; zone lines as in fx.txt", "core %s" % (cores[0] if cores else "none")] + zl
+    path = os.path.join(out, "fx", stage, "zones.txt")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write((chr(10).join(lines) + chr(10)).encode())
+    os.replace(tmp, path)          # never through a copy's hard link
+    log("%s: core %s, %d zones -> %s" % (stage, cores[0] if cores else "none", len(zl), path))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--stage", required=True, help="LP1 stage, e.g. s104 (comma list ok)")
@@ -958,7 +976,12 @@ def main():
     ap.add_argument("--only", default="", help="comma list of set names (s10413,core00)")
     ap.add_argument("--dump", action="store_true", help="print the written EFLs with lp2_efl")
     ap.add_argument("--no-unit", action="store_true", help="skip the foot-puff unit effects (lpc/fx/unit)")
+    ap.add_argument("--zones-only", action="store_true", help="only lpc/fx/<stage>/zones.txt (LP1 weather limits; Flake3)")
     a = ap.parse_args()
+    if a.zones_only:   # Flake3 2026-11-07
+        for st in a.stage.split(","):
+            write_zones(st, a.out)
+        return
     only = set(x for x in a.only.split(",") if x)
     if not a.no_unit:
         convert_unit_sets(a.out)

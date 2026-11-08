@@ -14,6 +14,7 @@
 #include <vector>
 
 bool Lp1FxOwnsWeather();   // Flake 2026-11-04: src\lp1\lp1_fx.cpp (LP1's own converted weather is running)
+bool Lp1FxNoLp1Weather();  // Flake3 2026-11-07: lp1_fx.cpp: LP1 has no core weather on this stage (s121): no snowfall
 
 namespace {
 struct Zone { int prio; float y0, y1; bool on; float x[4], z[4]; };
@@ -115,7 +116,7 @@ void Lp1WeatherFrame() {
         }
     }
     static bool s_fxOwn;   // Flake 2026-11-04: LP1 effects draw LP1's weather, so 1-08's stays hidden
-    if (Lp1FxOwnsWeather() != s_fxOwn) { s_fxOwn = !s_fxOwn; g_applied = false; }
+    if ((Lp1FxOwnsWeather() || Lp1FxNoLp1Weather()) != s_fxOwn) { s_fxOwn = !s_fxOwn; g_applied = false; }   // Flake3 2026-11-07: || NoLp1Weather
     if (!g_applied) {
         std::string why;
         g_applied = ShotAutoHideClass("uPlanetEffectVFRWeather", g_state == 0 || s_fxOwn, &why);  // Flake 2026-11-04: || s_fxOwn  // no live unit yet: retry

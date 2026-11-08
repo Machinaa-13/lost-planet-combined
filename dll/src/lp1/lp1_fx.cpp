@@ -62,10 +62,151 @@ struct Set {
     bool muted = false;                      // door "fx solo <name>": the other sets are removed (diagnosis)
     std::vector<float> push;                 // door "fx test push <cm> <elements>": emitter pushed away from the camera (draw order test)
     std::vector<int> elSolo;                 // door "fx solo <name>:i,j-k": only these core elements emit (diagnosis)
+    bool cullDone = false;                   // Flake3 2026-11-07: element outdoor flags computed (g_cullFlags row = set index)
 };
 struct Zone { int prio; float y0, y1; unsigned mask; bool on; float wind, wd[3]; float x[4], z[4]; };
 
 std::vector<Set> g_sets;
+int g_nWeatherZones;   // Flake3 2026-11-07: zones in fx.txt that set the weather (SUCCESS bit 2)
+
+// ---- Flake3 2026-11-07: LP1 snow stays out of interiors (Chris: "effects like snow shouldn't be inside the warehouse").
+// LP1 keeps its weather out by two rules only (notes\engine\effects.md "Snow indoors (Flake3)"): a core weather tile
+// (uPlanetEffectWeather::tick 0x009042C0) emits only while its centre and corners are in zones with weather on and the
+// segment camera -> tile centre hits no collision; scenery sets (uPlanetEffectField 0x00901E50) only have their distance
+// cull. Particles that leave an outdoor emitter are never tested again: in LP1 they drift through walls too, but LP1's
+// interiors are closed and its winds weak, so nothing reaches inside. Ours reach the s104 warehouse (and 1-08's LP2
+// weather fills Mission 2's tunnels), so every SPRITE born from an outdoor emitter is tested at draw time against
+// Lumen3's inside/outside grid (lpc\<stage>\env\interior.bin, lp1_interior.py; 0 = open sky .. 1 = deep inside, by
+// height) AND LP1's own weather zones (only where LP1 says "weather off", so snow under cliff overhangs that LP1's zones
+// leave on stays): faded out between FxIndoorFadeLo and FxIndoorFadeHi (no popping at doorways), dropped above. Emitters that
+// are themselves inside (s104's hall dust and lamps, all of s111 / s223) are never touched. [LP1Test] FxIndoorCull=1.
+struct Indoor {
+    float cell = 0, x0 = 0, z0 = 0; int nx = 0, nz = 0; std::vector<uint32_t> first; std::vector<float> ey; std::vector<uint8_t> ew;
+    std::vector<Zone> zones;   // LP1 SceneBox zones that set the weather (SUCCESS bit 2), from fx.txt or fx\<stage>\zones.txt
+};
+int g_stageCore = -1;          // the stage's LP1 core weather: 1 there is one, 0 LP1 has no falling snow there (s121), -1 unknown
+Indoor* volatile g_indoor;                  // read by the draw workers; replaced on a stage load
+std::vector<Indoor*> g_indoorOld;           // retired grids (freed two loads later: no worker still reads them)
+int g_cullOn = -1;                          // [LP1Test] FxIndoorCull
+float g_cullLo = 0.30f, g_cullHi = 0.70f;   // [LP1Test] FxIndoorFadeLo / FxIndoorFadeHi (percent in the ini)
+constexpr int kCullUnits = 48, kCullEls = 4096;
+struct CullUnit { uintptr_t base, end; int row; };      // row -1 = every element (1-08's LP2 weather)
+CullUnit g_cullTab[2][kCullUnits]; volatile LONG g_cullTabN[2], g_cullCur;   // double-buffered for the workers
+uint8_t g_cullFlags[kCullUnits][kCullEls];  // row = set index: 1 = element emits outdoors (its sprites are tested)
+volatile LONG g_cullFaded, g_cullDropped, g_cullLp2Units; LONG g_cullTested;
+volatile float g_cullSample[2][4];          // last tested sprite (x, y, z, weight): [0] our sets, [1] LP2 weather
+
+float IndoorCell(const Indoor& d, int i, int j, float y) {   // as lp1_interior.cpp CellWeight: < 0 = no entry
+    if (i < 0 || j < 0 || i >= d.nx || j >= d.nz) return -1.f;
+    uint32_t a = d.first[(size_t)j * d.nx + i], b = d.first[(size_t)j * d.nx + i + 1];
+    int w = -1;
+    for (uint32_t k = a; k < b; k++) { if (d.ey[k] <= y) w = d.ew[k]; else break; }
+    return w < 0 ? -1.f : w / 250.f;
+}
+float IndoorAt(const Indoor& d, float x, float y, float z) {   // bilinear over the 4 nearest cells; < 0 = no data (off the floors)
+    if (!d.nx) return -1.f;
+    float fx = (x - d.x0) / d.cell - 0.5f, fz = (z - d.z0) / d.cell - 0.5f;
+    int i = (int)floorf(fx), j = (int)floorf(fz);
+    float tx = fx - i, tz = fz - j, sum = 0.f, ws = 0.f;
+    for (int dj = 0; dj < 2; dj++)
+        for (int di = 0; di < 2; di++) {
+            float v = IndoorCell(d, i + di, j + dj, y);
+            if (v < 0.f) continue;
+            float k = (di ? tx : 1.f - tx) * (dj ? tz : 1.f - tz) + 1e-4f;
+            sum += v * k; ws += k;
+        }
+    return ws > 0.f ? sum / ws : -1.f;
+}
+bool ZoneQuad(const Zone& z, float x, float zz) {
+    int pos = 0, neg = 0;
+    for (int i = 0; i < 4; i++) {
+        int j = (i + 1) & 3;
+        float c = (z.x[j] - z.x[i]) * (zz - z.z[i]) - (z.z[j] - z.z[i]) * (x - z.x[i]);
+        if (c > 0) pos++; else if (c < 0) neg++;
+    }
+    return !(pos && neg);
+}
+bool WeatherOffAt(const Indoor& d, float x, float y, float z) {   // LP1: the most specific zone that sets the weather says off
+    const Zone* best = nullptr;
+    for (const Zone& q : d.zones)
+        if (y >= q.y0 - 100.f && y <= q.y1 + 100.f && (!best || q.prio < best->prio) && ZoneQuad(q, x, z)) best = &q;
+    return best && !best->on;
+}
+void LoadZones(Indoor* d, const std::string& stage) {   // fx.txt (converted stages) or zones.txt (lp1_effects.py --zones-only)
+    std::wstring dir = g_gameDir + L"\\nativePC\\lpc\\fx\\" + std::wstring(stage.begin(), stage.end());
+    FILE* f = _wfopen((dir + L"\\fx.txt").c_str(), L"rb");
+    bool fx = f != nullptr;
+    if (!f) f = _wfopen((dir + L"\\zones.txt").c_str(), L"rb");
+    if (!f) return;
+    char line[512];
+    int core = 0;
+    while (fgets(line, sizeof(line), f)) {
+        Zone zn{}; int on = 0; char a[260] = {}, b[32] = {}; float c1; int i1, i2;
+        if (sscanf_s(line, "zone %d %f %f %u %d %f %f %f %f %f %f %f %f %f %f %f %f", &zn.prio, &zn.y0, &zn.y1, &zn.mask, &on,
+                     &zn.wind, &zn.wd[0], &zn.wd[1], &zn.wd[2], &zn.x[0], &zn.z[0], &zn.x[1], &zn.z[1], &zn.x[2], &zn.z[2],
+                     &zn.x[3], &zn.z[3]) == 17) {
+            zn.on = on != 0;
+            if (zn.mask & 2) d->zones.push_back(zn);
+        } else if (!fx && sscanf_s(line, "core %259s", a, (unsigned)sizeof(a)) == 1) core = _stricmp(a, "none") ? 1 : 0;
+        else if (fx && sscanf_s(line, "set %259s %31s %f %d %d", a, (unsigned)sizeof(a), b, (unsigned)sizeof(b), &c1, &i1, &i2) == 5 && !_stricmp(b, "core")) core = 1;
+    }
+    fclose(f);
+    g_stageCore = core;
+}
+
+void LoadIndoor(const std::string& stage) {
+    if (g_cullOn < 0) {
+        std::wstring ini = g_gameDir + L"\\LPC.ini";
+        g_cullOn = GetPrivateProfileIntW(L"LP1Test", L"FxIndoorCull", 1, ini.c_str());
+        g_cullLo = GetPrivateProfileIntW(L"LP1Test", L"FxIndoorFadeLo", 30, ini.c_str()) / 100.f;
+        g_cullHi = GetPrivateProfileIntW(L"LP1Test", L"FxIndoorFadeHi", 70, ini.c_str()) / 100.f;
+        if (!(g_cullHi > g_cullLo)) g_cullHi = g_cullLo + 0.01f;
+    }
+    g_cullTabN[0] = g_cullTabN[1] = 0;
+    Indoor* old = g_indoor;
+    g_indoor = nullptr;
+    g_stageCore = -1;
+    if (old) g_indoorOld.push_back(old);
+    while (g_indoorOld.size() > 2) { delete g_indoorOld.front(); g_indoorOld.erase(g_indoorOld.begin()); }
+    if (stage.empty()) return;
+    std::wstring file = g_gameDir + L"\\nativePC\\lpc\\" + std::wstring(stage.begin(), stage.end()) + L"\\env\\interior.bin";
+    FILE* f = _wfopen(file.c_str(), L"rb");
+    if (!f) {
+        Indoor* z = new Indoor();   // no grid: no culling, but the zones still say whether LP1 has weather here at all
+        LoadZones(z, stage);
+        g_indoor = z;
+        Log("lp1 fx indoor: %s: no env\\interior.bin (run lp1_interior.py --stage %s): weather not kept out of interiors; LP1 core weather %s",
+            stage.c_str(), stage.c_str(), g_stageCore > 0 ? "yes" : g_stageCore == 0 ? "NONE (1-08's weather stays hidden)" : "unknown");
+        return;
+    }
+    Indoor* d = new Indoor();
+    char magic[4] = {}; uint32_t h[8] = {};
+    bool ok = fread(magic, 1, 4, f) == 4 && !memcmp(magic, "LPCI", 4) && fread(h, 4, 8, f) == 8 && h[0] == 1;
+    uint32_t ne = 0;
+    if (ok) {
+        memcpy(&d->cell, &h[1], 4); memcpy(&d->x0, &h[2], 4); memcpy(&d->z0, &h[3], 4);
+        d->nx = (int)h[4]; d->nz = (int)h[5]; ne = h[6];
+        ok = d->nx >= 0 && d->nz >= 0 && d->nx <= 4096 && d->nz <= 4096 && ne < 50000000 && d->cell > 1.f;
+    }
+    if (ok && d->nx) {
+        d->first.resize((size_t)d->nx * d->nz + 1);
+        ok = fread(d->first.data(), 4, d->first.size(), f) == d->first.size() && d->first.back() == ne;
+        if (ok) {
+            std::vector<uint8_t> raw((size_t)ne * 8);
+            ok = fread(raw.data(), 1, raw.size(), f) == raw.size();
+            d->ey.resize(ne); d->ew.resize(ne);
+            for (uint32_t i = 0; ok && i < ne; i++) { memcpy(&d->ey[i], &raw[i * 8], 4); d->ew[i] = raw[i * 8 + 4]; }
+        }
+    }
+    fclose(f);
+    if (!ok) { delete d; Log("lp1 fx indoor: %s: bad interior.bin", stage.c_str()); return; }
+    // nx 0 = a stage that is inside everywhere (s111, s223): nothing there is "outdoor", no culling
+    LoadZones(d, stage);
+    g_indoor = d;
+    Log("lp1 fx indoor: %s: grid %dx%d (%.0f cm)%s, %zu LP1 weather zones, LP1 core weather %s; [LP1Test] FxIndoorCull=%d fade %.2f..%.2f",
+        stage.c_str(), d->nx, d->nz, d->cell, d->nx ? "" : " (inside everywhere: no culling)", d->zones.size(),
+        g_stageCore > 0 ? "yes" : g_stageCore == 0 ? "NONE (1-08's weather stays hidden)" : "unknown", g_cullOn, g_cullLo, g_cullHi);
+}
 struct Res { std::string cls, path; void* res = nullptr; };
 std::vector<Res> g_res;   // textures / anims the effect lists use: LP2 asks for them cache-only (0x80), so we load them
 std::vector<Zone> g_zones;
@@ -239,6 +380,8 @@ void LoadList(const std::string& stage) {
         }
     }
     fclose(f);
+    g_nWeatherZones = 0;   // Flake3 2026-11-07
+    for (const Zone& z : g_zones) g_nWeatherZones += (z.mask & 2) ? 1 : 0;
     Log("lp1 fx: %s: %zu effect sets listed", stage.c_str(), g_sets.size());
 }
 
@@ -263,13 +406,25 @@ unsigned WantBits(const Set& s, const float cam[3], const float yaw[2]) {
     if (s.core) {
         // LP1 also stops a tile when the ray from the camera to it hits collision. Approximations: indoors (the camera's
         // own zone says weather off) no tile runs. (ground.bin is loaded for a finer test later.)
-        if (!WeatherAt(cam[0], cam[1], cam[2])) return 0;
+        // Flake3 2026-11-07: LP1's own per-tile rule (uPlanetEffectWeather::tick 0x009042C0) by default: a tile is off when
+        // the most specific weather zone at its centre or at any of its 8 corners says off; no zone there = on. The old
+        // stand-in for LP1's camera ray ("the camera's zone says off -> every tile off") also hid the snow you see
+        // through a doorway from inside; flakes that drift through walls are faded out per sprite instead (IndoorCull).
+        // [LP1Test] FxTileRule=0 = the old camera rule.
+        static int s_rule = -1;
+        if (s_rule < 0) s_rule = GetPrivateProfileIntW(L"LP1Test", L"FxTileRule", 1, (g_gameDir + L"\\LPC.ini").c_str());
+        if (!s_rule && !WeatherAt(cam[0], cam[1], cam[2])) return 0;
+        // s111 / s223 have no zone that sets the weather: by LP1's rule their core sets (core05 / core30: faint indoor
+        // haze and dust) would run everywhere; they never ran in ours and were not checked against LP1 or for flicker,
+        // so they stay off (open; notes\engine\effects.md)
+        if (s_rule && !g_nWeatherZones) return 0;
+        auto ok = [](float x, float y, float z) { if (s_rule) { const Zone* q = ZoneFor(x, y, z, 2); return !q || q->on; } return WeatherAt(x, y, z); };
         for (size_t k = 0; k < s.tiles.size(); k++) {
             const Tile& t = s.tiles[k];
             float cx = cam[0] + t.ox * yaw[1] + t.oz * yaw[0], cz = cam[2] - t.ox * yaw[0] + t.oz * yaw[1], cy = cam[1] + t.oy;
-            bool on = true;   // (cy > GroundAt(cx, cz) tested: it switched s104's start blizzard off; LP1's ray is from the camera)
+            bool on = !s_rule || ok(cx, cy, cz);   // (cy > GroundAt(cx, cz) tested: it switched s104's start blizzard off; LP1's ray is from the camera)
             for (int c = 0; c < 8 && on; c++)
-                on = WeatherAt(cx + ((c & 1) ? t.half : -t.half), cy + ((c & 2) ? t.half : -t.half), cz + ((c & 4) ? t.half : -t.half));
+                on = ok(cx + ((c & 1) ? t.half : -t.half), cy + ((c & 2) ? t.half : -t.half), cz + ((c & 4) ? t.half : -t.half));
             if (on) bits |= 1u << k;
         }
     } else {
@@ -316,6 +471,9 @@ void FrameSet(Set& s, const float cam[3], const float yaw[2], double now) {
                 float* q = (float*)(body + (*(uint32_t*)(body + i * 16) >> 8) + 0x30);
                 float lx = s.local[3 * i], ly = s.local[3 * i + 1], lz = s.local[3 * i + 2];
                 bool elOk = s.elSolo.empty() || std::find(s.elSolo.begin(), s.elSolo.end(), (int)i) != s.elSolo.end();
+                // Flake3 2026-11-07: a tile that wants off but is still held on (0.5 s hysteresis) keeps its emitters
+                // where they are: following the camera then carried them over the door sill into an interior
+                if (elOk && k < (int)nt && s.tileOn[k] && !(want & (1u << k))) continue;
                 if (elOk && k < (int)nt && s.tileOn[k]) {   // camera frame: +Z = horizontal look direction
                     q[0] = cam[0] + lx * yaw[1] + lz * yaw[0];
                     q[1] = cam[1] + ly;
@@ -335,7 +493,17 @@ void FrameSet(Set& s, const float cam[3], const float yaw[2], double now) {
                         float* ip = (float*)(inst + 0x30); ip[0] = q[0]; ip[1] = q[1]; ip[2] = q[2];
                         float* wp = (float*)(inst + 0xB0); wp[0] = q[0]; wp[1] = q[1]; wp[2] = q[2];
                     }
-                } else { q[0] = cam[0]; q[1] = -1.0e7f; q[2] = cam[2]; }
+                } else {
+                    q[0] = cam[0]; q[1] = -1.0e7f; q[2] = cam[2];
+                    // Flake3 2026-11-07: park the element instance's emitter too. It keeps its own copy (+0x30 / +0xB0)
+                    // and emits from there: with only the common block parked, an "off" tile went on snowing where it
+                    // was last on, e.g. just inside the s104 warehouse after you walked (or warped) in.
+                    if (s.unit && *(uint16_t*)(s.unit + 0x1C0) > i && !g_holdEmitters && !g_noInstWrite) {
+                        u8* inst = *(u8**)(s.unit + 0x1CC) + i * 0x230;
+                        float* ip = (float*)(inst + 0x30); ip[0] = q[0]; ip[1] = q[1]; ip[2] = q[2];
+                        float* wp = (float*)(inst + 0xB0); wp[0] = q[0]; wp[1] = q[1]; wp[2] = q[2];
+                    }
+                }
             }
         } __except (EXCEPTION_EXECUTE_HANDLER) {}
         g_coreTileBits = on;
@@ -359,6 +527,62 @@ void FrameSet(Set& s, const float cam[3], const float yaw[2], double now) {
     w[0] = g_wind[0]; w[1] = g_wind[1]; w[2] = g_wind[2];
 }
 
+
+// ---- Flake3 2026-11-07: indoor cull table (see LoadIndoor). Element i of a set emits outdoors when its emitter (the
+// common block position in the loaded list; posMode 2, the unit sits at the origin) is outside (grid weight < 0.5, or no
+// data: over a cliff, in the sky). Core weather tiles always count as outdoors (they follow the camera).
+void CullFlags(size_t row, Set& s) {
+    if (row >= (size_t)kCullUnits || !s.res) return;
+    Indoor* d = g_indoor;
+    memset(g_cullFlags[row], 0, kCullEls);
+    int out = 0, cnt = 0;
+    if (d && d->nx) __try {
+        u8* body = *(u8**)((u8*)s.res + 0x64);
+        cnt = (int)*(unsigned*)((u8*)s.res + 0x6C);
+        for (int i = 0; body && i < cnt && i < kCullEls; i++) {
+            const float* q = (const float*)(body + (*(uint32_t*)(body + i * 16) >> 8) + 0x30);
+            g_cullFlags[row][i] = s.core || IndoorAt(*d, q[0], q[1], q[2]) < 0.5f;
+            out += g_cullFlags[row][i];
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    s.cullDone = true;
+    Log("lp1 fx indoor: %s: %d of %d elements emit outdoors (their sprites are faded out inside)", s.efl.c_str(), out, cnt);
+}
+
+void CullFrame() {   // main thread, every mission frame: which effect units' sprites the draw workers test
+    Indoor* d = g_indoor;
+    LONG cur = g_cullCur;
+    CullUnit t[kCullUnits];
+    int n = 0, lp2 = 0;
+    if (g_cullOn > 0 && d && d->nx) {
+        for (size_t i = 0; i < g_sets.size() && i < (size_t)kCullUnits && n < kCullUnits; i++) {
+            Set& s = g_sets[i];
+            if (!s.unit || s.muted || !s.res) continue;
+            if (!s.cullDone) CullFlags(i, s);
+            __try {
+                u8* b = *(u8**)(s.unit + 0x1CC); unsigned c = *(uint16_t*)(s.unit + 0x1C0);
+                if (b && c) t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230, (int)i};
+            } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        }
+        // 1-08's own weather (uPlanetEffectVFRWeather, vtable 0x0160A428, move line 48) where no LP1 core weather runs
+        // (Mission 2 so far; lp1_weather.cpp switches it per LP1 zone): all of it is outdoor snow
+        __try {
+            u8* su = *(u8**)0x018D0CD0;
+            for (u8* u = su ? *(u8**)(su + 0x20 + 48 * 0x18 + 0xC) : nullptr; u && n < kCullUnits; u = *(u8**)(u + 0xC)) {
+                if (*(uintptr_t*)u != 0x0160A428) continue;
+                u8* b = *(u8**)(u + 0x1CC); unsigned c = *(uint16_t*)(u + 0x1C0);
+                if (b && c) { t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230, -1}; lp2++; }
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    g_cullLp2Units = lp2;
+    if (n == g_cullTabN[cur] && !memcmp(g_cullTab[cur], t, n * sizeof(CullUnit))) return;   // unchanged
+    LONG nx = cur ^ 1;
+    memcpy(g_cullTab[nx], t, n * sizeof(CullUnit));
+    g_cullTabN[nx] = n;
+    MemoryBarrier();
+    InterlockedExchange(&g_cullCur, nx);
+}
 
 // ---- LP1 snow under the feet (milestone b; LP1 0x00715A80 foot plants -> 0x0067ECE0 sl_HM\hm__00 by material)
 struct SnowTri { float v[9]; unsigned mat; };
@@ -455,6 +679,7 @@ void OnLoad(const char* stage) {
     KillAll();
     g_stage = stage ? stage : "";
     g_active = false;
+    LoadIndoor(g_stage);   // Flake3 2026-11-07: also with Effects=0 (1-08's LP2 weather is kept out of interiors too)
     if (!g_enabled || g_stage.empty()) return;
     LoadList(g_stage);
     LoadGround(g_stage);
@@ -473,7 +698,7 @@ void OnLoad(const char* stage) {
 }
 
 void OnFrame(const char*, double now, float) {
-    if (!g_active) return;
+    if (!g_active) { CullFrame(); return; }   // Flake3 2026-11-07: LP2 weather units only
     g_frame++;
     g_missionFrames++;
     float cam[3], yaw[2];
@@ -482,6 +707,7 @@ void OnFrame(const char*, double now, float) {
     for (int i = 0; i < 3; i++) g_wind[i] = wz ? wz->wind * wz->wd[i] : 0.f;
     for (Set& s : g_sets) FrameSet(s, cam, yaw, now);
     FootFrame(now);
+    CullFrame();   // Flake3 2026-11-07
 }
 
 void OnUnload(const char*) {
@@ -489,6 +715,7 @@ void OnUnload(const char*) {
     for (Set& s : g_sets) { s.unit = nullptr; s.res = nullptr; }
     for (Res& r : g_res) r.res = nullptr;
     g_active = false;
+    g_cullTabN[0] = g_cullTabN[1] = 0;   // Flake3 2026-11-07: the units are going away
 }
 
 
@@ -514,6 +741,9 @@ const Lp1StageHook kHook = {"fx", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 
 // lp1_weather.cpp: while converted LP1 effects run, 1-08's LP2 weather stays hidden (LP1 draws its own).
 bool Lp1FxOwnsWeather() { return g_active && g_enabled > 0; }
+// Flake3 2026-11-07: lp1_weather.cpp: LP1's ScrList for this stage has no core weather set (s121): LP1 has no falling snow
+// there at all, so 1-08's LP2 weather stays hidden too. [LP1Test] FxIndoorCull=0 = the old behaviour.
+bool Lp1FxNoLp1Weather() { return g_cullOn > 0 && g_stageCore == 0; }
 
 // LP2 makes every uPlanetEffectVFR and all its particles from one 8 MB "EffectVFR" heap (FUN_0084CE10 at start-up,
 // PUSH 0x800000 at 0x0084CE8A); a unit whose block doesn't fit dies at once. LP1's own weather alone needs more
@@ -540,19 +770,17 @@ static void PatchImm(uintptr_t at, uint32_t expect, uint32_t value, const char* 
 void* oElemUpdate; volatile u8* g_probeInst; volatile int g_probeLeft;
 volatile int g_keysLeft;   // Flake2 2026-11-06: fx keys
 volatile int g_hideOn;     // Flake2 2026-11-06: fx hide (drop chosen units' / elements' draw records)
+// Flake3 2026-11-07: always on now (the indoor cull needs to know which element a record comes from), and the pointer is
+// cleared again when the element is done, so records other code submits later on this thread are not attributed to it.
+// uEffect::drawType0 is __thiscall-like with EAX = element instance and one stack argument, RET 4.
 __declspec(naked) void ElemUpdateDetour() {
     __asm {
-        cmp g_probeLeft, 0          // only while a probe runs
-        jg mark
-        cmp g_keysLeft, 0           // or fx keys (Flake2 2026-11-06)
-        jg mark
-        cmp g_hideOn, 0             // or fx hide (Flake2 2026-11-06)
-        jle skip
-    mark:                           // Flake2 2026-11-06
-        mov fs:[0x14], eax          // TIB ArbitraryUserPointer: per thread (elements are updated on worker threads)
+        mov fs:[0x14], eax          // TIB ArbitraryUserPointer: per thread (elements are drawn on worker threads)
         mov g_probeInst, eax
-    skip:
-        jmp oElemUpdate
+        push dword ptr [esp + 4]    // the one stack argument
+        call oElemUpdate            // RET 4 pops the copy
+        mov dword ptr fs:[0x14], 0  // Flake3 2026-11-07
+        ret 4
     }
 }
 using Submit_t = int(__fastcall*)(void* ctx, void* edx, uint32_t* recs, int n);
@@ -623,7 +851,44 @@ static void Attribute(int* src, int* el) {   // which of our units / elements th
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 int g_hideU[32], g_hideE[32]; volatile int g_hideN;   // (probe unit index, element or -1); fixed arrays: read by worker threads
+// Flake3 2026-11-07: indoor cull of outdoor-born sprites (see LoadIndoor). A type-0 sprite is one record (count 1) with 4
+// vertices of 0x20 bytes at record dword 5, all at the sprite centre (the shader expands them): +0 position, +0xC colour
+// (byte +0xF alpha; uEffect::drawType0 0x005F7840 skips sprites with alpha 0). Returns true = drop this submit.
+static bool IndoorCull(uint32_t* recs, int n) {
+    uintptr_t ip = (uintptr_t)__readfsdword(0x14);
+    if (!ip) return false;
+    LONG cur = g_cullCur, cn = g_cullTabN[cur];
+    const CullUnit* cu = nullptr;
+    for (LONG k = 0; k < cn && k < kCullUnits; k++)
+        if (ip >= g_cullTab[cur][k].base && ip < g_cullTab[cur][k].end) { cu = &g_cullTab[cur][k]; break; }
+    if (!cu) return false;
+    unsigned el = (unsigned)((ip - cu->base) / 0x230);
+    if (cu->row >= 0 && (el >= (unsigned)kCullEls || !g_cullFlags[cu->row][el])) return false;
+    Indoor* d = g_indoor;
+    if (!d || !d->nx) return false;
+    bool drop = false;
+    __try {
+        for (int i = 0; i < n; i++) {
+            u8* v = (u8*)(uintptr_t)recs[i * 10 + 5];
+            if (!v || recs[i * 10 + 7] != 4) continue;   // 4 vertices: a sprite
+            const float* p = (const float*)v;
+            float w = IndoorAt(*d, p[0], p[1], p[2]);
+            if (!(g_cullTested++ & 255)) {   // racy counter (statistics only; no locked add per sprite)
+                volatile float* smp = g_cullSample[cu->row < 0 ? 1 : 0];
+                smp[0] = p[0]; smp[1] = p[1]; smp[2] = p[2]; smp[3] = w;
+            }
+            if (w <= g_cullLo || !WeatherOffAt(*d, p[0], p[1], p[2])) continue;   // outside, or LP1 lets it snow here
+            if (w >= g_cullHi && n == 1) { InterlockedIncrement(&g_cullDropped); drop = true; break; }
+            float t = w >= g_cullHi ? 1.f : (w - g_cullLo) / (g_cullHi - g_cullLo);
+            unsigned keep = (unsigned)((1.f - t * t * (3.f - 2.f * t)) * 256.f);   // smoothstep fade
+            for (int q = 0; q < 4; q++) v[q * 0x20 + 0xF] = (u8)((v[q * 0x20 + 0xF] * keep) >> 8);
+            InterlockedIncrement(&g_cullFaded);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return drop;
+}
 int __fastcall SubmitDetour(void* ctx, void* edx, uint32_t* recs, int n) {
+    if (g_cullTabN[g_cullCur] > 0 && IndoorCull(recs, n)) return 0;   // Flake3 2026-11-07: outdoor snow inside an interior
     if (g_hideOn > 0) {   // Flake2 2026-11-06: fx hide
         int src = -1, el = -1;
         Attribute(&src, &el);
@@ -886,6 +1151,17 @@ int SortBits(void* res, bool on) {   // fx sort on|off: set / clear draw flags04
     return n;
 }
 
+static void CoreParked(u8* unit, int* parked, int* total) {   // Flake3 2026-11-07: fx indoor status (scenario fx_indoors)
+    __try {
+        if (!UnitAlive(unit)) return;
+        unsigned n = *(uint16_t*)(unit + 0x1C0); u8* a = *(u8**)(unit + 0x1CC);
+        for (unsigned i = 0; a && i < n; i++) { (*total)++; if (((float*)(a + i * 0x230 + 0xB0))[1] < -1.0e6f) (*parked)++; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+static int ListCount(void* res) {   // Flake3 2026-11-07: elements in a loaded effect list (+0x6C)
+    __try { return res ? (int)*(unsigned*)((u8*)res + 0x6C) : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+
 namespace door {
 
 Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
@@ -1077,7 +1353,68 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         };
         return Submit(job);
     }
-    Json e = Json::Object(); e["ok"] = false; e["error"] = "fx status | on | off | reload | spawn <efl> [x y z]";
+    if (sub == "indoor") {   // Flake3 2026-11-07: fx indoor [status] | on | off | fade <lo> <hi> | at <x y z>
+        std::string what = Lower(arg(1));
+        if (what == "on" || what == "off") {
+            job.desc = "lp1 fx indoor " + what;
+            job.apply = [what](Applied& ap, std::string* why) {
+                int old = g_cullOn;
+                ap.oldv = old > 0 ? "on" : "off";
+                g_cullOn = what == "on" ? 1 : 0;
+                ap.newv = what;
+                ap.undo = [old](std::string*) { g_cullOn = old; return true; };
+                return Step::Done;
+            };
+            return Submit(job);
+        }
+        Json j = Json::Object(); j["ok"] = true;
+        if (what == "fade") {
+            float lo = (float)atof(arg(2).c_str()), hi = (float)atof(arg(3).c_str());
+            if (hi > lo && lo >= 0.f && hi <= 1.01f) { g_cullLo = lo; g_cullHi = hi; }
+            else { j["ok"] = false; j["error"] = "fade <lo> <hi>, 0 <= lo < hi <= 1"; return j; }
+        }
+        Indoor* d = g_indoor;
+        if (what == "at") {
+            float x = (float)atof(arg(2).c_str()), y = (float)atof(arg(3).c_str()), z = (float)atof(arg(4).c_str());
+            j["weight"] = d ? (double)IndoorAt(*d, x, y, z) : -2.0;
+            return j;
+        }
+        j["on"] = g_cullOn > 0; j["stage"] = g_stage.empty() ? Lp1MissionStage() : g_stage;
+        char b[160];
+        _snprintf_s(b, _TRUNCATE, "%dx%d cells of %.0f cm", d ? d->nx : 0, d ? d->nz : 0, d ? d->cell : 0.f);
+        j["grid"] = d ? Json(b) : Json("none (no lpc\\<stage>\\env\\interior.bin)");
+        j["core_tiles_on"] = (double)g_coreTileBits;   // bits of the core weather's 11 tiles
+        { int parked = 0, total = 0; for (const Set& s : g_sets) if (s.core && s.unit) CoreParked(s.unit, &parked, &total);
+          j["core_emitters"] = (double)total; j["core_emitters_parked"] = (double)parked; }   // parked = instance emitter at y < -1e6
+        j["lp1_weather_zones"] = d ? (double)d->zones.size() : 0.0;
+        j["lp1_core_weather"] = g_stageCore > 0 ? "yes" : g_stageCore == 0 ? "none (1-08's weather hidden)" : "unknown";
+        j["fade_lo"] = (double)g_cullLo; j["fade_hi"] = (double)g_cullHi;
+        j["units"] = (double)g_cullTabN[g_cullCur]; j["lp2_weather_units"] = (double)g_cullLp2Units;
+        j["sprites_tested"] = (double)g_cullTested; j["sprites_faded"] = (double)g_cullFaded; j["sprites_dropped"] = (double)g_cullDropped;
+        g_cullTested = 0; InterlockedExchange(&g_cullFaded, 0); InterlockedExchange(&g_cullDropped, 0);   // since the last read
+        for (int k = 0; k < 2; k++) {
+            _snprintf_s(b, _TRUNCATE, "%.0f %.0f %.0f w %.2f", g_cullSample[k][0], g_cullSample[k][1], g_cullSample[k][2], g_cullSample[k][3]);
+            j[k ? "sample_lp2_weather" : "sample_lp1_sets"] = Json(b);
+        }
+        float cam[3], yaw[2];
+        if (d && Camera(cam, yaw)) {
+            _snprintf_s(b, _TRUNCATE, "%.0f %.0f %.0f w %.2f", cam[0], cam[1], cam[2], IndoorAt(*d, cam[0], cam[1], cam[2]));
+            j["camera"] = Json(b);
+        }
+        Json a = Json::Array();
+        for (size_t i = 0; i < g_sets.size() && i < (size_t)kCullUnits; i++) {
+            int out = 0, n = 0;
+            if (g_sets[i].cullDone && g_sets[i].res) {
+                n = ListCount(g_sets[i].res);
+                for (int e = 0; e < n && e < kCullEls; e++) out += g_cullFlags[i][e];
+            }
+            _snprintf_s(b, _TRUNCATE, "%s: %d of %d elements outdoor%s", g_sets[i].efl.c_str(), out, n, g_sets[i].cullDone ? "" : " (not computed yet)");
+            a.push(Json(b));
+        }
+        j["sets"] = a;
+        return j;
+    }
+    Json e = Json::Object(); e["ok"] = false; e["error"] = "fx status | on | off | reload | spawn <efl> [x y z] | indoor [on|off|fade lo hi|at x y z]";
     return e;
 }
 
