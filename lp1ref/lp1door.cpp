@@ -798,6 +798,19 @@ static std::string Command(const std::string &line0)
         if (s == "cancel") { g_navRow = -1; J j; j.bl("ok", true); return j.done(); }
         J j; j.bl("ok", true).num("armed_row", g_navRow); return j.done();
     }
+    if (c == "mission" && arg(1) == "clear") {
+        // Mirror 2026-11-07: clear the mission the way LP1's own code does (boss deaths, uVitalSuit slots 494/495, ...):
+        // sPlanetMain::requestMissionClear 0x006AB310 on the game-info object [0x00CD2EF4]; cInfoGame::checkMissionClear
+        // 0x009A42E0 then sets mission [7] 0x1 itself and marks the clear, cMissionBase::play turns it into the result
+        // (3 / 7 / 8 by the row kind) and the chapter runs the result screen and the flow on.
+        return RunJob([=]() {
+            DWORD gi = D(0x00CD2EF4);
+            if (!gi) return Err("no game info object ([0x00CD2EF4] null): not in a mission");
+            typedef void(__fastcall *Req_t)(DWORD, DWORD);
+            ((Req_t)0x006AB310)(gi, 0);
+            J j; j.bl("ok", true).str("info", Hex(gi)); J e; e.str("how", "requestMissionClear"); Event("lp1_clear_requested", e); return j.done();
+        });
+    }
     if (c == "mission" && arg(1) == "result") {
         int r = atoi(arg(2).c_str());
         return RunJob([=]() { DWORD m = g_mission; if (!m || !Readable_(m)) return Err("no cMissionBase seen"); DWORD old = D(m + 0x10); WD(m + 0x10, r); J j; j.bl("ok", true).num("old", old).num("new", r); return j.done(); });

@@ -531,7 +531,7 @@ def warp(stage, cp=0, timeout=150):
         if not in_gameplay(st):
             raise RuntimeError("warp to another mission needs LP1 gameplay first (newgame)")
         call("nav", "row", info["entry_row"])
-        call("flag", 15, 31, 1)    # mission [7] bit 0x1 = mission clear -> the chapter advances the flow (our hook: to row)
+        call("mission", "clear")   # LP1's own clear (requestMissionClear) -> result screen -> the flow (our hook: to row)
         st = wait_gameplay(info["first"], timeout=timeout, keys=True)
         cur = st.get("stage")
     if cur == info["stage"]:
@@ -549,6 +549,86 @@ def warp(stage, cp=0, timeout=150):
         call("jump", code, pos[0], pos[1], pos[2], ang)
         time.sleep(2.0)
     return wait_gameplay(info["stage"], timeout=timeout)
+
+
+def clear(timeout=60):
+    """clear the current mission the way LP1 does (door `mission clear` = sPlanetMain::requestMissionClear); returns
+    once LP1 has set mission [7] 0x1 itself"""
+    seq = call("events", "seq")["seq"]
+    a = call("mission", "clear")
+    if not a.get("ok"):
+        raise RuntimeError("mission clear: %s" % a)
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if call("events", "since", seq, "--kind", "lp1_clear").get("events"):
+            return True
+        time.sleep(0.3)
+    raise TimeoutError("LP1 did not set the mission clear")
+
+
+def flow_rows():
+    """campaign flow: {row: name}"""
+    rows, _ = _tables()
+    return {v: k for k, v in rows.items()}
+
+
+def demo(name, timeout=300, settle=3.0):
+    """Reach a flow demo (d22x02, d70000, d11x00, ...) the way a player does: play into the mission before it, at its
+    last stage (the demo plays in that mission's world), clear the mission LP1's way, confirm the result screen /
+    skip the demos and intermissions in between, and stop pressing anything once the demo's own row plays.
+    Returns the status with the demo running (its scheduler units are checked)."""
+    rows, lists = _tables()
+    if name not in rows or not name.startswith("d"):
+        raise ValueError("%s is not a flow demo (flow demos: %s)" % (name, ", ".join(n for n in rows if n.startswith("d"))))
+    R = rows[name]
+    by_row = flow_rows()
+    M = max(r for n, r in rows.items() if n.startswith("Mission") and r < R) if R > 2 else None
+    if M is None:   # d22x06 (0) / d22x00 (1): the opening, straight from New Game
+        if not door_open():
+            start(1500)
+        _queue(TITLE_TO_YES)
+        if R:
+            call("nav", "row", R)
+        call("key", "0x01")
+    else:
+        last = lists[by_row[M]][-1]
+        st = status() if door_open() else None
+        if st is not None and st.get("row") is not None and M < st["row"] <= R:
+            pass   # already past that mission's clear, on the way (e.g. d70000 right after d22x02)
+        else:
+            if st is not None and st.get("row") is not None and st["row"] < M and not in_gameplay(st):
+                st = wait_gameplay(None, timeout=240, keys=True)   # in demos / intermissions before it: play on
+            if st is None:
+                start(1500)
+                newgame(stage=last)
+            elif st.get("row") != M or st.get("stage") != last or not in_gameplay(st):
+                warp(last)
+            call("god", "on")
+            clear()
+    t0 = time.time()
+    last_key = 0
+    ok_since = None
+    while time.time() - t0 < timeout:
+        guard()
+        st = status()
+        row = st.get("row")
+        if row == R:
+            sch = call("units", "--kind", "all", "--class", "*Scheduler*", "--limit", "5").get("count", 0)
+            if st.get("stage") is not None and sch:
+                ok_since = ok_since or time.time()
+                if time.time() - ok_since >= settle:
+                    st["schedulers"] = sch
+                    return st
+        elif row is not None and row > R:
+            raise RuntimeError("flow went past %s (now row %d %s)" % (name, row, st.get("row_name")))
+        else:
+            ok_since = None
+            k = _skip_key(st) if time.time() - last_key > 2.5 else None
+            if k:
+                call("key", k)
+                last_key = time.time()
+        time.sleep(0.4)
+    raise TimeoutError("did not reach demo %s (last: row %s %s)" % (name, st.get("row"), st.get("row_name")))
 
 
 # ---------------------------------------------------------------- CLI
@@ -584,6 +664,10 @@ def main(argv):
     if c == "newgame":
         a = argv[1] if len(argv) > 1 else None
         r = newgame(stage=a) if a and not a.isdigit() else newgame(row=int(a) if a else None)
+    elif c == "demo":
+        r = demo(argv[1])
+    elif c == "clear":
+        r = {"ok": clear()}
     elif c == "warp":
         r = warp(argv[1], int(argv[2]) if len(argv) > 2 else 0)
     elif c == "shot":
