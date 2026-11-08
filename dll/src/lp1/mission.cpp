@@ -497,6 +497,15 @@ void Spawn(int g, const char* who, float floorY = NAN) {
         }
     }
 }
+// Match 2026-11-07: a woken unit leaves the LP1 way (see Despawn): no death mark, LP2's own delete request
+static bool QuietDelete(u8* u) {
+    __try {
+        *(unsigned*)(u + 0xCC4) &= ~0x800u;   // LP2's "deleted by its group" death mark (flagGroupUnitsDeleted)
+        *(u8*)(u + 0x1939) = 0;               // uCharacterBase mDeleteUnitRno
+        *(u8*)(u + 0x1938) = 1;               // uCharacterBase mIsDeleteUnitReq
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 void Despawn(int g, int ctrl, const char* who) {
     std::string why;
     bool already = LpSetBit(kEnemyDeleteFlag, g);
