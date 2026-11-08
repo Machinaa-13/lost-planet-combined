@@ -61,6 +61,7 @@ mission's checkpoint teleport + 2 s, else your teleport is undone), `party(on)`,
 | `lp1_interior_filter.py` | Lumen3 2026-11-06 | s104 free camera: street weight 0, warehouse 1; camera through the warehouse door both ways (time paused, read every update): no step > 0.15, one direction, 0.5-1.0 s; `[LP1Look] InteriorFilter=0` -> 0 | PASS (LP2t): max step 0.067, 0.67 s |
 | `lp1_look_match.py` | Lumen3 2026-11-07 | per stage in lp1_look_fit.json: matched free-camera views with LP1Filter on; full (FilterGamma / FilterSaturation 1): game = fit prediction within 6 % per view, zone mean luma within 8 % of real LP1 and channels within 8 levels; half (0.5 / 0.5): game = prediction, brightness kept within 5 %; LP1Filter=0 off | see notes\lp1-look.md |
 | `s104_parking_lot.py` | Lot (Chris's 2026-11-06 s104 spots) | walk (W + `dev.turn` steering) from Chris's spots through LP1's VS-only walls into the parking passage and through the warehouse doorway | LP2x: FAIL with the old mission collision, PASS with the fixed `redirect_mission_s104.txt` (99 / 109 cm) |
+| `exposure_setting.py` | Expo 2026-11-07 | per game EXPOSURE / BRIGHTNESS + GAMMA: paused free-camera views in LP2 1-1, the aArea_2_18 cut-scene, s104 street + warehouse, an LP1 demo, s111: EV -1 < 0 < +1, the other game's key changes nothing, back to 0 = same picture; BRIGHTNESS lifts / sinks p5 with clipping kept; GAMMA; the settings row path (`keys.sel` / `keys.step`) | PASS (LP2o, 253 s) |
 
 Full run, split build, copy started by the runner: `work\scratch\probe\suite_final.json` / `.txt`.
 

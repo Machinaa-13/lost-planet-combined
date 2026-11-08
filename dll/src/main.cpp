@@ -130,6 +130,7 @@ static void Init() {
 #endif
     ShotInstall();     // F12 screenshot (drawn from the overlay's Present hook)
     UiInstall();       // LPC UI: our front-end menus over the title scene, [UI] NewMenus (src/ui)
+    ExposureInstall();  // Expo 2026-11-07: [Display] Exposure / Gamma, Settings > DISPLAY (src/exposure.cpp)
 #ifndef LPC_SPLIT_HOST
     rb::InstallAll();  // rebuilt game functions (LPC.ini [Rebuild])
 #endif

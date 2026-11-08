@@ -66,6 +66,15 @@ void Lp1LookSetBrightness(float b);    // Lumen2 2026-11-04: live, from Settings
 void Lp1InteriorFrame();  // Lumen3 2026-11-06: lp1\lp1_interior.cpp, LP1 filter inside interiors ([LP1Look] InteriorFilter), game thread
 float Lp1LookFilterValue(int which);           // Lumen3 2026-11-07: 0 LP1Filter, 1 FilterGamma, 2 FilterSaturation
 void Lp1LookFilterSet(int which, float v);     // Lumen3 2026-11-07: live, from Settings > DISPLAY
+void ExposureInstall();             // Expo 2026-11-07: src\exposure.cpp, [Display] ExposureLP1/LP2, BrightnessLP1/LP2, Gamma
+float ExposureEV(int game);                  // Expo 2026-11-07: game 0 = LP1, 1 = LP2; EV -2 .. +2 (0 = the game's own)
+void ExposureSetEV(int game, float ev);      // Expo 2026-11-07: live, from Settings > DISPLAY
+float ExposureBrightness(int game);          // Expo 2026-11-07: output black level, 0.5 .. 1.5 (1 = off)
+void ExposureSetBrightness(int game, float b);  // Expo 2026-11-07: live, from Settings > DISPLAY
+float DisplayGamma();                        // Expo 2026-11-07: [Display] Gamma, 0.5 .. 2.0 (1 = off), scene only
+void DisplaySetGamma(float g);               // Expo 2026-11-07: live, from Settings > DISPLAY
+int ExposureGame();                          // Expo 2026-11-07: the game on screen now (0 LP1 tables loaded, 1 LP2)
+void ExposureCounts(long* tm, long* cc, long* bloom, long* ccApplied);  // Expo 2026-11-07: hook call counts
 void Lp1SnowMoundFrame();  // lp1_snowmound.cpp (Cache): snow colour maps for the dig mounds in LP1 stages, game thread
 void Lp1VoiceFrame();  // src\lp1\lp1_voice.cpp (Chime 2026-11-02): LP1 radio voices + audio cues, game thread (dev\warp.cpp hkAreaMove)
 void Lp1SceneryMissionWords(const unsigned* words, int n);  // lp1_scenery.cpp: src\lp1\mission.cpp hands over its 16 mission words

@@ -1831,7 +1831,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00478f30,35,dtor,uColorCorrectFilter,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uColorCorrectFilter slot 0,Rendering,class uColorCorrectFilter
 0x00478f60,119,FUN_00478f60,,DEFAULT,0,4,2,0,,,game,default (no library evidence),Rendering,all 4 callers are Rendering
 0x00478fe0,2073,vfunc_06,uColorCorrectFilter,USER_DEFINED,0,2,1,3,Info:LPC MT DTI,,game,MT vtable uColorCorrectFilter slot 6,Rendering,class uColorCorrectFilter
-0x00479800,3255,vfunc_09,uColorCorrectFilter,USER_DEFINED,0,2,15,3,Info:LPC MT DTI,,game,MT vtable uColorCorrectFilter slot 9,Rendering,class uColorCorrectFilter
+0x00479800,3255,vfunc_09_drawColorCorrect,uColorCorrectFilter,USER_DEFINED,0,2,15,3,Info:LPC MT DTI,,game,MT vtable uColorCorrectFilter slot 9,Rendering,class uColorCorrectFilter
 0x0047a4c0,775,vfunc_03,uColorCorrectFilter,USER_DEFINED,0,2,2,2,Info:LPC MT DTI,LinearCorrector | mCorrector | ToneCurve | ToneCurveRGB | mGamma | mpToneMap | ChannelToneCurve | mToneCurveR | mToneCurveG | mToneCurveB,game,MT vtable uColorCorrectFilter slot 3,Rendering,class uColorCorrectFilter
 0x0047a7de,44,FUN_0047a7de,,DEFAULT,0,0,0,0,,,game,default (no library evidence),,
 0x0047a823,7,FUN_0047a823,,DEFAULT,0,0,0,0,,,game,default (no library evidence),,
@@ -1851,7 +1851,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0047c5a0,701,FUN_0047c5a0,,DEFAULT,0,2,5,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
 0x0047c860,3550,FUN_0047c860,,DEFAULT,0,1,12,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x0047d640,1665,vfunc_06_update,uToneMapControl,USER_DEFINED,0,0,11,2,Info:LPC MT DTI,,game,MT vtable uToneMapControl slot 6,Rendering,class uToneMapControl (via uFilter)
-0x0047dcd0,532,vfunc_14,uToneMapControl,USER_DEFINED,0,0,2,2,Info:LPC MT DTI,,game,MT vtable uToneMapControl slot 14,Rendering,class uToneMapControl (via uFilter)
+0x0047dcd0,532,vfunc_14_setToneMapConstants,uToneMapControl,USER_DEFINED,0,0,2,2,Info:LPC MT DTI,,game,MT vtable uToneMapControl slot 14,Rendering,class uToneMapControl (via uFilter)
 0x0047df00,23,vfunc_09,uToneMapControl,USER_DEFINED,0,0,1,2,Info:LPC MT DTI,,game,MT vtable uToneMapControl slot 9,Rendering,class uToneMapControl (via uFilter)
 0x0047df20,1889,vfunc_03,uToneMapControl,USER_DEFINED,0,0,2,2,Info:LPC MT DTI,ToneMapping | mToneMapType | mAdjustCurve | mMidGray | mMinLuminance | mMaxLuminance | mBtSensitivity | mDkSensitivity | mCenterRegion | mCenterWeight | mCompressRange | AvgLuminance | mAvgLuminance | ToneMapFactor | mCurLuminance | mToneMapFactor | TempTexture | mpLogScene | mpLogScene64 | mpLogScene16 | mpLogScene4 | mpLogScene4C | mpAvgLuminance | mQueryEnable,game,MT vtable uToneMapControl slot 3,Rendering,class uToneMapControl (via uFilter)
 0x0047e690,37,newInstance,uAmbientOcclusionFilter::MyDTI,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT DTI uAmbientOcclusionFilter new_instance,Rendering,class uAmbientOcclusionFilter::MyDTI
@@ -3421,7 +3421,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0056fce0,180,FUN_0056fce0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x0056fda0,110,FUN_0056fda0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x0056fe10,98,FUN_0056fe10,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x0056fe80,150,FUN_0056fe80,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
+0x0056fe80,150,voiceCategoryGain,sSound,USER_DEFINED,0,3,0,0,,,game,default (no library evidence),,
 0x0056ff30,180,FUN_0056ff30,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x0056fff0,64,FUN_0056fff0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x005700d0,42,FUN_005700d0,,DEFAULT,0,0,2,1,,,game,default (no library evidence),,
@@ -3435,7 +3435,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00570750,36,FUN_00570750,,DEFAULT,0,0,0,1,,,game,default (no library evidence),,
 0x00570780,66,FUN_00570780,,DEFAULT,0,0,0,1,,,game,default (no library evidence),,
 0x005707d0,186,FUN_005707d0,,DEFAULT,0,0,0,1,,,game,default (no library evidence),,
-0x00570890,29,FUN_00570890,,DEFAULT,0,0,1,1,,,game,default (no library evidence),,
+0x00570890,29,seVoiceLevel,sSound,USER_DEFINED,0,0,1,1,,,game,default (no library evidence),,
 0x005708b0,292,FUN_005708b0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x00570a40,81,FUN_00570a40,,DEFAULT,0,0,1,1,,,game,default (no library evidence),,
 0x00570aa0,138,FUN_00570aa0,,DEFAULT,0,5,1,0,,,game,default (no library evidence),,
@@ -3451,7 +3451,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00571150,101,FUN_00571150,,DEFAULT,0,0,0,1,,,game,default (no library evidence),,
 0x005711c0,578,FUN_005711c0,,DEFAULT,0,0,1,1,,,game,default (no library evidence),,
 0x00571410,107,FUN_00571410,,DEFAULT,0,0,1,2,,,game,default (no library evidence),,
-0x00571480,23,FUN_00571480,,DEFAULT,0,0,1,1,,,game,default (no library evidence),,
+0x00571480,23,streamVoiceLevel,sSound,USER_DEFINED,0,0,1,1,,,game,default (no library evidence),,
 0x005714a0,204,FUN_005714a0,,DEFAULT,0,1,5,0,,,game,default (no library evidence),,
 0x00571570,947,FUN_00571570,,DEFAULT,0,1,5,0,,,game,default (no library evidence),,
 0x00571930,70,FUN_00571930,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
@@ -3488,12 +3488,12 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00574f40,3437,FUN_00574f40,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x00575cb0,62,FUN_00575cb0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
 0x00575cf0,136,FUN_00575cf0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
-0x00575d80,136,FUN_00575d80,,DEFAULT,0,2,1,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
-0x00575e10,136,FUN_00575e10,,DEFAULT,0,2,1,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
-0x00575ea0,136,FUN_00575ea0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
-0x00575f30,136,FUN_00575f30,,DEFAULT,0,2,1,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
-0x00575fc0,136,FUN_00575fc0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
-0x00576050,136,FUN_00576050,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
+0x00575d80,136,setSeVolume,sSound,USER_DEFINED,0,2,1,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
+0x00575e10,136,setBgmVolume,sSound,USER_DEFINED,0,2,1,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
+0x00575ea0,136,setEnvVolume,sSound,USER_DEFINED,0,2,1,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
+0x00575f30,136,setVoiceVolume,sSound,USER_DEFINED,0,2,1,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
+0x00575fc0,136,setSystemVolume,sSound,USER_DEFINED,0,2,1,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
+0x00576050,136,setEventVolume,sSound,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x005761a0,853,FUN_005761a0,,DEFAULT,0,2,2,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
 0x00576500,778,FUN_00576500,,DEFAULT,0,4,7,0,,,game,default (no library evidence),Sound,all 4 callers are Sound
 0x00576830,385,FUN_00576830,,DEFAULT,0,2,0,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
@@ -9782,7 +9782,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0082cf10,96,FUN_0082cf10,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
 0x0082cf70,66,FUN_0082cf70,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x0082cfc0,59,FUN_0082cfc0,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
-0x0082d000,62,FUN_0082d000,,DEFAULT,0,4,2,0,,,game,default (no library evidence),,
+0x0082d000,62,muteSeEnv,sPlanet2Sound,USER_DEFINED,0,4,2,0,,,game,default (no library evidence),,
 0x0082d040,51,FUN_0082d040,,DEFAULT,0,9,1,0,,,game,default (no library evidence),,
 0x0082d080,41,FUN_0082d080,,DEFAULT,0,71,0,0,,,game,default (no library evidence),Area loading,all 71 callers are Area loading
 0x0082d0b0,33,FUN_0082d0b0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
@@ -9799,7 +9799,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00830350,179,vfunc_05,sPlanet2Sound,USER_DEFINED,0,0,11,1,Info:LPC MT DTI,,game,MT vtable sPlanet2Sound slot 5,Sound,class sPlanet2Sound
 0x00830410,175,FUN_00830410,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x008304c0,8625,update,sPlanet2Sound,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
-0x00832680,288,FUN_00832680,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
+0x00832680,288,applyConfigVolumes,sPlanet2Sound,USER_DEFINED,0,1,6,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x008327a0,136,FUN_008327a0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x00832830,443,FUN_00832830,,DEFAULT,0,2,4,0,,,game,default (no library evidence),,
 0x008329f0,211,FUN_008329f0,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
@@ -9824,8 +9824,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00833800,40,FUN_00833800,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x00833830,172,FUN_00833830,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x008338e0,262,FUN_008338e0,,DEFAULT,0,3,6,0,,,game,default (no library evidence),,
-0x00833a00,78,FUN_00833a00,,DEFAULT,0,8,2,0,,,game,default (no library evidence),,
-0x00833a50,51,FUN_00833a50,,DEFAULT,0,8,0,0,,,game,default (no library evidence),,
+0x00833a00,78,unmuteSeEnv,sPlanet2Sound,USER_DEFINED,0,8,2,0,,,game,default (no library evidence),,
+0x00833a50,51,setSceneVolumeScale,sPlanet2Sound,USER_DEFINED,0,8,0,0,,,game,default (no library evidence),,
 0x00833a90,340,FUN_00833a90,,DEFAULT,0,6,4,0,,,game,default (no library evidence),,
 0x00833bf0,95,FUN_00833bf0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x00833c50,31,newInstance,sPlanet2Sound::cSoundResource::MyDTI,USER_DEFINED,0,0,1,0,Info:LPC MT DTI,,game,MT DTI sPlanet2Sound::cSoundResource new_instance,Sound,class sPlanet2Sound::cSoundResource::MyDTI

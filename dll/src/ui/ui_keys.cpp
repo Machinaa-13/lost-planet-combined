@@ -689,6 +689,8 @@ namespace { std::atomic<int> g_doorIdx{0}; }
 bool KeysDoorGet(const char* what, double* v) {
     if (!strcmp(what, "page")) { *v = SettingsPagesPage(); return true; }
     if (!strcmp(what, "row")) { *v = g_capRow; return true; }
+    if (!strcmp(what, "sel")) { *v = SettingsPagesSel(); return true; }   // Expo 2026-11-07
+    if (!strcmp(what, "step")) { *v = 0; return true; }                    // Expo 2026-11-07
     if (!strcmp(what, "idx")) { *v = g_doorIdx; return true; }
     std::lock_guard<std::mutex> l(g_mx);
     int i = g_doorIdx;
@@ -708,6 +710,8 @@ bool KeysDoorGet(const char* what, double* v) {
 }
 bool KeysDoorSet(const char* what, double v) {
     if (!strcmp(what, "page")) { if (v < 0 || v >= PCount || KeysCapturing()) return false; SettingsPagesOpen((int)v); return true; }
+    if (!strcmp(what, "sel")) return SettingsPagesSelect((int)v);   // Expo 2026-11-07: select a settings row
+    if (!strcmp(what, "step")) return SettingsPagesStep((int)v);    // Expo 2026-11-07: left / right on it
     if (!strcmp(what, "idx")) { int n = (int)v; if ((n < 0 || n >= kN) && (n < 100 || n >= 100 + OCount)) return false; g_doorIdx = n; return true; }
     if (!strcmp(what, "row")) {  // 1 = start rebinding the keys.idx action (the KEYBINDS page must be showing)
         if (v != 1 || SettingsPagesPage() != PKeybinds) return false;

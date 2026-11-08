@@ -319,10 +319,26 @@ const PRow kDisplay[] = {
     {"NEW PAUSE MENU", "Our Start / pause menu in gameplay in place of LP2's PDA pages.", 1,
      V { OnOff(o, n, IniInt(L"UI", L"NewPause", 0) != 0); },
      S { (void)d; IniWrite(L"UI", L"NewPause", IniInt(L"UI", L"NewPause", 0) ? "0" : "1"); }, nullptr},
-    // Lumen2 2026-11-04: LP1 campaign brightness ([LP1Look] Brightness, src\lp1\lp1_lights.cpp), live
-    {"LP1 BRIGHTNESS", "Brightness of the LP1 campaign's picture. 1.00 = matched to the original game.", 0,
-     V { sprintf_s(o, n, "%.2f", Lp1LookBrightness()); },
-     S { float b = Step(Lp1LookBrightness(), d, 0.05f, 0.5f, 2.f); WriteF(L"LP1Look", L"Brightness", b); Lp1LookSetBrightness(b); }, nullptr},
+    // Expo 2026-11-07: picture per game (Chris: "LP1 and LP2 should have different exposure settings", "and brightness
+    // too"): [Display] ExposureLP1/LP2, BrightnessLP1/LP2, Gamma (src\exposure.cpp), live in the game on screen. The old
+    // LP1 BRIGHTNESS row ([LP1Look] Brightness, an exposure multiplier) is migrated once into EXPOSURE (LP1).
+    {"SKIP INTROS", "Straight to the title (no logos).", 1, V { OnOff(o, n, IniInt(L"General", L"SkipIntros", 1) != 0); },
+     S { (void)d; IniWrite(L"General", L"SkipIntros", IniInt(L"General", L"SkipIntros", 1) ? "0" : "1"); }, nullptr},
+    LATER("GRAPHICS QUALITY", "LP2's own PC settings (shadows, anti-aliasing, effects, frame rate) in this menu."),
+    LATER("VSYNC", "Vertical sync."),
+    {"GAMMA", "Both campaigns: mid-tone gamma of the 3D picture. Higher = brighter shadows and mid greys; black and white "
+              "stay. 1.00 = off. Menus and HUD stay as they are.", 0,
+     V { sprintf_s(o, n, "%.2f", DisplayGamma()); },
+     S { float v = Step(DisplayGamma(), d, 0.05f, 0.5f, 2.f); WriteF(L"Display", L"Gamma", v); DisplaySetGamma(v); }, nullptr},
+    HEADER("LP1"),
+    {"EXPOSURE (LP1)", "LP1 campaign and its cut-scenes: scene exposure before tone mapping, in camera stops (EV), like a "
+                       "camera: +1.0 = twice the light, highlights and bloom grow with it. 0.0 = matched to the original game.", 0,
+     V { sprintf_s(o, n, "%+.1f EV", ExposureEV(0)); },
+     S { float v = Step(ExposureEV(0), d, 0.1f, -2.f, 2.f); if (fabsf(v) < 0.05f) v = 0.f; WriteF(L"Display", L"ExposureLP1", v); ExposureSetEV(0, v); }, nullptr},
+    {"BRIGHTNESS (LP1)", "LP1 campaign and its cut-scenes: output black level after tone mapping, like a monitor's "
+                         "brightness. Higher lifts the shadows, lower deepens them; white and highlights stay. 1.00 = off.", 0,
+     V { sprintf_s(o, n, "%.2f", ExposureBrightness(0)); },
+     S { float v = Step(ExposureBrightness(0), d, 0.05f, 0.5f, 1.5f); WriteF(L"Display", L"BrightnessLP1", v); ExposureSetBrightness(0, v); }, nullptr},
     // Lumen3 2026-11-07: LP1's look ([LP1Look] LP1Filter / FilterGamma / FilterSaturation, src\lp1\lp1_interior.cpp), live
     {"LP1 FILTER", "LP1's own colour look on LP1 stages, matched to the original game. Off: the neutral look.", 1,
      V { OnOff(o, n, Lp1LookFilterValue(0) != 0.f); },
@@ -333,10 +349,16 @@ const PRow kDisplay[] = {
     {"LP1 FILTER COLOUR", "How much of LP1's colour (saturation / tint) change the filter uses. 1.00 = all, 0.50 = half.", 0,
      V { sprintf_s(o, n, "%.2f", Lp1LookFilterValue(2)); },
      S { float v = Step(Lp1LookFilterValue(2), d, 0.05f, 0.f, 1.f); WriteF(L"LP1Look", L"FilterSaturation", v); Lp1LookFilterSet(2, v); }, nullptr},
-    {"SKIP INTROS", "Straight to the title (no logos).", 1, V { OnOff(o, n, IniInt(L"General", L"SkipIntros", 1) != 0); },
-     S { (void)d; IniWrite(L"General", L"SkipIntros", IniInt(L"General", L"SkipIntros", 1) ? "0" : "1"); }, nullptr},
-    LATER("GRAPHICS QUALITY", "LP2's own PC settings (shadows, anti-aliasing, effects, frame rate) in this menu."),
-    LATER("VSYNC", "Vertical sync."),
+    // Expo 2026-11-07: LP2's own picture rows (src\exposure.cpp)
+    HEADER("LP2"),
+    {"EXPOSURE (LP2)", "LP2 campaign and its cut-scenes: scene exposure before tone mapping, in camera stops (EV), like a "
+                       "camera: +1.0 = twice the light, highlights and bloom grow with it. 0.0 = the game's own.", 0,
+     V { sprintf_s(o, n, "%+.1f EV", ExposureEV(1)); },
+     S { float v = Step(ExposureEV(1), d, 0.1f, -2.f, 2.f); if (fabsf(v) < 0.05f) v = 0.f; WriteF(L"Display", L"ExposureLP2", v); ExposureSetEV(1, v); }, nullptr},
+    {"BRIGHTNESS (LP2)", "LP2 campaign and its cut-scenes: output black level after tone mapping, like a monitor's "
+                         "brightness. Higher lifts the shadows, lower deepens them; white and highlights stay. 1.00 = off.", 0,
+     V { sprintf_s(o, n, "%.2f", ExposureBrightness(1)); },
+     S { float v = Step(ExposureBrightness(1), d, 0.05f, 0.5f, 1.5f); WriteF(L"Display", L"BrightnessLP2", v); ExposureSetBrightness(1, v); }, nullptr},
 };
 #undef V
 #undef S
@@ -376,6 +398,10 @@ void View(int p, int i, SetRowView* v) {
     if (p == PCamera && i == 2 && !MenuBlurHooked() && feel::g_set.blurOff)
         v->note = "Off takes effect the next time the game starts (it started with blur on).";
     if (p == PHud && i > 0 && !IniInt(L"UI", L"NewHud", 0)) v->note = "NEW HUD is off: these apply once it's on.";
+    if (p == PDisplay && strstr(r.label, "(LP1)") && ExposureGame() != 0)   // Expo 2026-11-07
+        v->note = "The scene on screen now is LP2: this applies (and previews) in the LP1 campaign.";
+    if (p == PDisplay && strstr(r.label, "(LP2)") && ExposureGame() != 1)   // Expo 2026-11-07
+        v->note = "The scene on screen now is LP1: this applies (and previews) in the LP2 campaign.";
 }
 bool Selectable(int p, int i) {
     SetRowView v;
@@ -412,6 +438,19 @@ void SettingsPagesOpen(int page) {
     g_swallow = false;
 }
 int SettingsPagesPage() { return g_page; }
+// Expo 2026-11-07: door keys.sel / keys.step (tests and screenshots of a page's lower rows without real input)
+int SettingsPagesSel() { return g_sel[g_page]; }
+bool SettingsPagesSelect(int row) {
+    if (g_page == PKeybinds || row < 0 || row >= RowCount(g_page) || !Selectable(g_page, row)) return false;
+    g_sel[g_page] = row;
+    g_top[g_page] = row > 3 ? row - 3 : 0;   // the frame clamps it to the list
+    return true;
+}
+bool SettingsPagesStep(int d) {
+    if (g_page == PKeybinds || (d != -1 && d != 1)) return false;
+    DoStep(g_page, g_sel[g_page], d);
+    return true;
+}
 bool SettingsPagesBusy() { return KeysCapturing(); }
 
 bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, float a, float dt, float H, float x, float y,

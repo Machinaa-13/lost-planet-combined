@@ -36,6 +36,9 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
 void SettingsPagesOpen(int page = -1);  // reset the selection (page -1 = keep the page)
 int SettingsPagesPage();
 bool SettingsPagesBusy();               // a rebind is waiting for its key (callers ignore Back)
+int SettingsPagesSel();                 // Expo 2026-11-07: the selected row of the page showing (door keys.sel)
+bool SettingsPagesSelect(int row);      // Expo 2026-11-07: select a row (headers refused), scrolls to it
+bool SettingsPagesStep(int d);          // Expo 2026-11-07: left (-1) / right (+1) on the selected row, as the menu does
 
 // in-game hint mode row (ui_ingame.cpp, Atrium's [UI] Hints)
 bool IngameHintsRowAvailable();

@@ -128,6 +128,7 @@ CUSTOMF(storageBusy) CUSTOMF(names) CUSTOMF(dirty) CUSTOMF(entries) CUSTOMF(emot
 // settings pages / keybinds (ui\ui_keys.cpp, Keys 2026-11-02)
 #define KEYSF(n) bool GetKy_##n(double* v) { return ui::KeysDoorGet(#n, v); } bool SetKy_##n(double v) { return ui::KeysDoorSet(#n, v); }
 KEYSF(page) KEYSF(idx) KEYSF(row) KEYSF(next) KEYSF(cfg) KEYSF(live) KEYSF(ed) KEYSF(save) KEYSF(reset) KEYSF(dump)
+KEYSF(sel) KEYSF(step)   // Expo 2026-11-07
 #undef KEYSF
 // background copies (dev\bgcopy.cpp, Gate 2026-11-06)
 #define BGF(n) bool GetBg_##n(double* v) { return BgCopyDoorGet(#n, v); }
@@ -361,6 +362,8 @@ const Field kFields[] = {
     {"keys.ed", nullptr, 0, T::Fn, 0, 0, false, "ui", "what the KEYBINDS page shows for keys.idx", GetKy_ed, NoSet},
     {"keys.save", nullptr, 0, T::Fn, 0, 0, false, "ui", "LP2 key save: 0 idle 1 wanted 2 waiting 3 done 4 failed 5 deferred (profile not loaded)", GetKy_save, NoSet},
     {"keys.reset", nullptr, 0, T::Fn, 1, 1, true, "ui", "1 = every key back to the defaults (LP2's and ours)", GetKy_save, SetKy_reset},
+    {"keys.sel", nullptr, 0, T::Fn, 0, 99, true, "ui", "settings: the selected row of the page showing (headers refused; scrolls to it)", GetKy_sel, SetKy_sel},  // Expo 2026-11-07
+    {"keys.step", nullptr, 0, T::Fn, -1, 1, true, "ui", "settings: -1 / 1 = left / right on the selected row (writes LPC.ini, applies like the menu)", GetKy_step, SetKy_step},  // Expo 2026-11-07
     {"keys.dump", nullptr, 0, T::Fn, 1, 1, true, "ui", "1 = log LP2's 45 key entries (config, live map, LP2's names) and ours to LPC.log", GetKy_save, SetKy_dump},
     // Gate 2026-11-06: background copies (dev\bgcopy.cpp, notes\door.md "Background copies: input and focus")
     {"input.gated", nullptr, 0, T::Fn, 0, 0, false, "input", "1 = real keyboard / mouse / pad input is being dropped now ([Dev] BackgroundInput=0 and another program is in front, or in front without a click into it)", GetBg_gated, NoSet},
