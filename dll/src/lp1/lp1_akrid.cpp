@@ -199,16 +199,132 @@ void NestFrame(u8* u, uintptr_t vt, double now) {
 //    [LP1Test] Lp1IceLight=1.
 int g_iceLight = 1;
 long g_iceFixed;
+// Kin2 2026-11-07 (Chris: "sort of clear and also show the T-energy inside the body"): LP1's frozen Akrid is
+// see-through ice with the orange T-ENG glowing inside (LP1 had mIceTransparency / mTransmit for it; LP2's freeze shader
+// dropped both). LP2 still blends per material in the freeze technique: uCharacterBase::vfunc_24 0x009B9860 (per
+// material, when the model's materials are dirty: uPlanetModel +0xB20 bit 0x4000000) marks freeze materials translucent
+// (flag 0x8000000 while cShaderParam +0x50 != 0) and, with uCharacter mUCharFlag2 +0xD84 bit 0x20000000, writes
+// mMaterialTransparency[material] (+0xD0C, u8[32]) / 255 into the material's alpha (+0x5C). So: alpha
+// [LP1Test] Lp1IceAlpha (default 128) on every material, and LP2's own T-ENG pickup glow
+// (effect\efl_OM\act_om7000_ikd_Ewaiting, the waiting glow of a uOm7000 thermal-energy pickup) at the unit's root
+// joint (joint 0 = the body's centre), [LP1Test] Lp1IceCore copies (default 3, staggered; 0 = off) Lp1IceCoreLift cm higher (30), kept there while the
+// unit stays frozen. The effect is fetched cache-only: it is resident (arcXmlTmpPC\aPowerOn.arc), and a missing file
+// would be fatal to LP2's loader.
+int g_iceAlpha = 128, g_iceCore = 3, g_iceLift = 30;
+long g_coreSpawns;
+constexpr uintptr_t kGetResource = 0x0049FE10, kResMgr = 0x018D0CCC, kEflGetDTI = 0x0067FA10;
+constexpr uintptr_t kSpawn = 0x008424A0, kEffectMgr = 0x018DE7F0;
+constexpr int kEffectLine = 0x30;
+const char* const kCoreEfl = "effect\\efl_OM\\act_om7000_ikd_Ewaiting";
+using GetResource_t = void*(__fastcall*)(void* self, void* edx, void* dti, const char* path, uint32_t flags);
+using Spawn_t = u8*(__thiscall*)(void* mgr, void* efl, const float* pos, const float* rot, uint32_t p4, float loopFrame);
+using Kill_t = void(__thiscall*)(u8* unit);
+constexpr int kMaxGlows = 4;
+struct Frozen { u8* fx[kMaxGlows] = {}; double tried = -1; bool seen = false; };
+std::unordered_map<u8*, Frozen> g_frozen;
+void* g_coreRes = nullptr;
+bool g_coreLooked = false;
 
-void IceFrame(u8* u) {
-    uint32_t on = 0, grp = 0, kind = 0, f = 0;
+void* CoreRes() {
+    if (g_coreLooked) return g_coreRes;
+    g_coreLooked = true;
+    void* dti = nullptr;
+    void* mgr = nullptr;
+    __try { const u8* q = (const u8*)kEflGetDTI; dti = q[0] == 0xB8 ? *(void**)(q + 1) : nullptr; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { dti = nullptr; }
+    Rd((void*)kResMgr, &mgr);
+    if (!dti || !mgr) return nullptr;
+    __try { g_coreRes = ((GetResource_t)kGetResource)(mgr, nullptr, dti, kCoreEfl, 0x80); }   // cache only
+    __except (EXCEPTION_EXECUTE_HANDLER) { g_coreRes = nullptr; }
+    Lp1MissionLog("akrid: frozen Akrid core glow %s %s", kCoreEfl, g_coreRes ? "found" : "not loaded here (no glow)");
+    return g_coreRes;
+}
+bool FxAlive(u8* fx) {
+    if (!fx) return false;
+    u8* su = nullptr;
+    u8* e = nullptr;
+    if (!Rd((void*)kPlanetUnit, &su) || !su || !Rd(su + 0x20 + kEffectLine * 0x18 + 0xC, &e)) return false;
+    for (int guard = 0; e && guard < 16384; guard++) {
+        if (e == fx) return true;
+        if (!Rd(e + 0xC, &e)) break;
+    }
+    return false;
+}
+void FxKill(u8* fx) {
+    if (!FxAlive(fx)) return;
+    __try { ((Kill_t)(*(void***)fx)[12])(fx); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+bool RootJoint(u8* u, V3* out) {
+    uint32_t n = 0;
+    u8* arr = nullptr;
+    return Rd(u + 0x250, &n) && n && n < 512 && Rd(u + 0x254, &arr) && arr && Rd(arr + 0x80, out) && out->x == out->x;
+}
+
+bool IsFrozenIce(u8* u) {
+    uint32_t on = 0, kind = 0, f = 0;
     u8* work = nullptr;
-    if (!Rd(u + 4, &f) || !((f & 7) == 1 || (f & 7) == 2)) return;
-    if (!Rd(u + 0x1D94, &on) || !on || !Rd(u + 0xB20, &kind) || ((kind >> 16) & 0xFF) != 1) return;
-    if (!Rd(u + 0x1D88, &work) || !work || !Rd(work + 4, &kind) || kind != 0) return;   // ice (1 = carbon)
-    if (!Rd(u + 0x14C, &grp) || !(grp & 0x2000)) return;
-    __try { *(uint32_t*)(u + 0x14C) = (grp & ~0x2000u) | 0x10000u; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
-    g_iceFixed++;
+    if (!Rd(u + 4, &f) || !((f & 7) == 1 || (f & 7) == 2)) return false;
+    if (!Rd(u + 0x1D94, &on) || !on || !Rd(u + 0xB20, &kind) || ((kind >> 16) & 0xFF) != 1) return false;
+    return Rd(u + 0x1D88, &work) && work && Rd(work + 4, &kind) && kind == 0;   // ice (1 = carbon)
+}
+
+void IceFrame(u8* u, double now) {
+    if (!IsFrozenIce(u)) return;
+    uint32_t grp = 0;
+    if (g_iceLight > 0 && Rd(u + 0x14C, &grp) && (grp & 0x2000)) {
+        __try { *(uint32_t*)(u + 0x14C) = (grp & ~0x2000u) | 0x10000u; g_iceFixed++; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    Frozen& fz = g_frozen[u];
+    fz.seen = true;
+    if (g_iceAlpha >= 0 && g_iceAlpha < 255) {
+        uint32_t f2 = 0, b20 = 0;
+        u8 a = 0;
+        if (Rd(u + 0xD84, &f2) && Rd(u + 0xD0C, &a) && (!(f2 & 0x20000000u) || a != (u8)g_iceAlpha)) {
+            __try {
+                memset(u + 0xD0C, g_iceAlpha, 32);
+                *(uint32_t*)(u + 0xD84) = f2 | 0x20000000u;
+                if (Rd(u + 0xB20, &b20)) *(uint32_t*)(u + 0xB20) = b20 | 0x4000000u;   // materials dirty: vfunc_24 runs
+            } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        }
+    }
+    if (g_iceCore <= 0) return;
+    V3 p{};
+    if (!RootJoint(u, &p)) return;
+    p.y += (float)g_iceLift;   // LP1's core sits in the upper body; the root is low (the glow lit the snow under it)
+    int want = g_iceCore < kMaxGlows ? g_iceCore : kMaxGlows;
+    int missing = -1;
+    for (int i = 0; i < want; i++) {
+        if (FxAlive(fz.fx[i])) {
+            __try { float* q = (float*)(fz.fx[i] + 0x30); q[0] = p.x; q[1] = p.y; q[2] = p.z; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        } else if (missing < 0) {
+            missing = i;
+        }
+    }
+    // one glow at a time, 0.4 s apart: the pickup glow pulses, staggered copies keep the core lit (3 at 30 cm up = closest
+    // to LP1's frozen uAk89 in matched shots), and a failed spawn waits 2 s
+    if (missing < 0 || (fz.tried >= 0 && now - fz.tried < 0.4)) return;
+    fz.tried = now;
+    void* res = CoreRes();
+    void* mgr = nullptr;
+    if (!res || !Rd((void*)kEffectMgr, &mgr) || !mgr) { fz.tried = now + 1.6; return; }
+    float pos[4] = {p.x, p.y, p.z, 0}, rot[4] = {0, 0, 0, 0};
+    u8* fx = nullptr;
+    __try { fx = ((Spawn_t)kSpawn)(mgr, res, pos, rot, 0, 0.f); } __except (EXCEPTION_EXECUTE_HANDLER) { fx = nullptr; }
+    fz.fx[missing] = fx;
+    if (fx) g_coreSpawns++; else fz.tried = now + 1.6;
+}
+
+void IceSweep() {   // frozen units gone (shattered, deleted) or thawed: their glow goes too
+    for (auto it = g_frozen.begin(); it != g_frozen.end();) {
+        if (!it->second.seen) { for (u8* fx : it->second.fx) FxKill(fx); it = g_frozen.erase(it); }
+        else { it->second.seen = false; ++it; }
+    }
+}
+void IceClear() {
+    for (auto& kv : g_frozen) for (u8* fx : kv.second.fx) FxKill(fx);
+    g_frozen.clear();
+    g_coreRes = nullptr;   // the reference stays with the stage's cache (released when the area unloads its archive)
+    g_coreLooked = false;
 }
 
 void OnFrame(const char*, double now, float) {
@@ -217,7 +333,7 @@ void OnFrame(const char*, double now, float) {
     if (!Rd((void*)kPlanetUnit, &su) || !su || !Rd(su + 0x20 + kAkridLine * 0x18 + 0xC, &u)) return;
     for (int guard = 0; u && guard < 8192; guard++) {
         uintptr_t vt = 0;
-        if (g_iceLight > 0) IceFrame(u);
+        IceFrame(u, now);
         if (g_nests <= 0) { /* nests off */ }
         else if (Rd(u, &vt) && (vt == kVtAk0E || vt == kVtAk0D)) NestFrame(u, vt, now);
         else if (vt == kVtAk31) Ak31Frame(u, now);
@@ -225,16 +341,18 @@ void OnFrame(const char*, double now, float) {
         if (!Rd(u + 0xC, &nx)) break;
         u = nx;
     }
+    IceSweep();
 }
 
 void OnLoad(const char* stage) {
     g_nestState.clear();
+    IceClear();
     Lp1MissionLog("akrid: %s: LP1 nest model %s, uAk0B %s; uAk0B size rolls skipped so far %ld (other Akrid rolled %ld, "
-                  "as LP1); nests / uAk31 without a target %s (children %ld, batches %ld, uAk31 releases %ld so far); frozen Akrid relit %ld", stage,
+                  "as LP1); nests / uAk31 without a target %s (children %ld, batches %ld, uAk31 releases %ld so far); frozen Akrid relit %ld, core glows %ld", stage,
                   g_models > 0 ? "on" : "off", g_ak0b > 0 ? "LP1's" : "LP2's", g_fixed, g_rolled,
-                  g_nests > 0 ? "on" : "off", g_nestKids, g_batches, g_ak31Kids, g_iceFixed);
+                  g_nests > 0 ? "on" : "off", g_nestKids, g_batches, g_ak31Kids, g_iceFixed, g_coreSpawns);
 }
-void OnUnload(const char*) { g_nestState.clear(); }
+void OnUnload(const char*) { g_nestState.clear(); IceClear(); }
 
 const Lp1StageHook kHook = {"akrid: LP1 Akrid looks / sizes / nests (Kin2)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 
@@ -267,6 +385,9 @@ void Lp1AkridInstall() {
     g_sizes = GetPrivateProfileIntW(L"LP1Test", L"Lp1AkridSizes", 1, ini.c_str());
     g_nests = GetPrivateProfileIntW(L"LP1Test", L"Lp1Nests", 1, ini.c_str());
     g_iceLight = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceLight", 1, ini.c_str());   // Kin2 2026-11-07 (Chris: white Akrid)
+    g_iceAlpha = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceAlpha", 128, ini.c_str());   // Kin2 2026-11-07: 255 = opaque (off)
+    g_iceCore = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceCore", 3, ini.c_str());       // Kin2 2026-11-07: T-ENG glows inside (0 = off)
+    g_iceLift = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceCoreLift", 30, ini.c_str());  // Kin2 2026-11-07: cm above the root joint
     wchar_t iv[32] = {};
     GetPrivateProfileStringW(L"LP1Test", L"Lp1NestInterval", L"2.8", iv, 32, ini.c_str());
     g_interval = (float)_wtof(iv);
@@ -275,6 +396,6 @@ void Lp1AkridInstall() {
         HookCode((void*)kRoll, (void*)hkRoll, (void**)&oRoll, "Akrid size roll 0x00B15180 (uAk0B: LP1 never rolls, Kin2)");
     Lp1MissionAddHook(&kHook);
     std::string t = Lp1AkridTables();
-    Log("lp1 akrid: [LP1Test] Lp1AkridModels=%d Lp1AkridAk0B=%d (tables: %s) Lp1AkridSizes=%d Lp1Nests=%d interval %.1f s Lp1IceLight=%d",
-        g_models, g_ak0b, t.empty() ? "none" : t.c_str(), g_sizes, g_nests, g_interval, g_iceLight);
+    Log("lp1 akrid: [LP1Test] Lp1AkridModels=%d Lp1AkridAk0B=%d (tables: %s) Lp1AkridSizes=%d Lp1Nests=%d interval %.1f s Lp1IceLight=%d Lp1IceAlpha=%d Lp1IceCore=%d",
+        g_models, g_ak0b, t.empty() ? "none" : t.c_str(), g_sizes, g_nests, g_interval, g_iceLight, g_iceAlpha, g_iceCore);
 }
