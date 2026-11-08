@@ -18,6 +18,16 @@
 // LPC.ini [LP1Look]: InteriorFilter=1 (0 = off everywhere), InteriorFilterStrength=1.0 (0..1.5),
 //   InteriorFilterBlend=0.75 (s), per stage InteriorFilter_s104 / InteriorFilterStrength_s104 override. Read every 10 s.
 // Door: interior [status] | interior force <0..1|off> (fixed target for shots / tests) | interior reload
+//
+// LP1's look everywhere (Lumen3 2026-11-07, Chris: "bring back the filters as long as you can make it look like LP1"):
+//   nativePC\lpc\<stage>\env\lp1_look.txt (work\lp1-port\lp1_look.py, fitted on matched views of real LP1):
+//     lum <L>                      fixed exposure: uToneMapControl mMinLuminance +0xC0 = mMaxLuminance +0xC4 = L
+//     out R|G|B x0..x7 y0..y7      tone curves outside; in R|G|B ... inside (same x points; no "in" = "out")
+//   [LP1Look] LP1Filter=1 (default; 0 = the 2026-11-06 look above), LP1FilterStrength=1.0 (0..1.5, toward the
+//   scheduler's own curves), per stage LP1Filter_s104 / LP1FilterStrength_s104. The inside / outside weight and its
+//   blend are the ones above (InteriorFilter / InteriorFilterStrength only steer the old inside-only mode).
+//   [LP1Look] FilterGamma=0.5 / FilterSaturation=0.5 (Chris 2026-11-07: "reduce the gamma and saturation of the filter
+//   by half"): the share of LP1's tone shift and colour change, for both modes; 1.0 = full LP1 (ShapeCurves).
 #include "../door/door_internal.h"
 #include "../lpc.h"
 #include <algorithm>
@@ -43,7 +53,27 @@ struct Data {
     std::vector<uint8_t> ew;             // entry weight 0..250
     bool haveCurve = false;
     float cx[3][8], cy[3][8];            // inside curves
+    float sx[3][8], sy[3][8];            // Lumen3 2026-11-07: the same with FilterGamma / FilterSaturation (ShapeCurves)
 };
+
+struct Look {                            // Lumen3 2026-11-07: lp1_look.txt
+    bool have = false, haveIn = false;
+    float lum = 0.f;                     // fixed exposure (0 = leave the scheduler's)
+    float x[3][8], out[3][8], in[3][8];
+    float sx[3][8], sOut[3][8], sIn[3][8];   // with FilterGamma / FilterSaturation
+    bool haveW = false;
+    float wOut[8], wIn[8];               // "w out|in": the zone's pixel mass at the x points (brightness pin)
+};
+Look g_look;
+int g_lp1 = 1;                           // [LP1Look] LP1Filter
+float g_lp1Strength = 1.f;
+float g_fGamma = 0.5f, g_fSat = 0.5f;    // [LP1Look] FilterGamma / FilterSaturation (Chris 2026-11-07: half)
+volatile bool g_reshape;                 // a Settings row changed them
+bool g_ours;                             // the colour unit holds our values (not the scheduler's)
+uint8_t* g_tm;                           // uToneMapControl whose exposure we fixed
+int g_tmLine = -1;
+float g_tmOrig[2];                       // its own mMinLuminance / mMaxLuminance
+bool g_tmOurs;
 
 Data g_d;
 std::string g_table, g_stage;
@@ -95,6 +125,135 @@ void ReadIni() {
     g_strength = (s >= 0.f && s <= 1.5f) ? s : 1.f;
     float b = IniF(L"InteriorFilterBlend", 0.75f);
     g_blend = (b >= 0.f && b <= 5.f) ? b : 0.75f;
+    float l = IniF(L"LP1Filter", 1.f), ls = IniF(L"LP1FilterStrength", 1.f);   // Lumen3 2026-11-07
+    if (!st.empty()) {
+        l = IniF((L"LP1Filter_" + st).c_str(), l);
+        ls = IniF((L"LP1FilterStrength_" + st).c_str(), ls);
+    }
+    g_lp1 = l != 0.f;
+    g_lp1Strength = (ls >= 0.f && ls <= 1.5f) ? ls : 1.f;
+    // Lumen3 2026-11-07 (Chris: "reduce the gamma and saturation of the filter by half"): share of LP1's tone (gamma)
+    // shift and of its colour (saturation / tint) change; 1.0 = full LP1, 0.5 = half (default)
+    float fg = IniF(L"FilterGamma", 0.5f), fs = IniF(L"FilterSaturation", 0.5f);
+    g_fGamma = (fg >= 0.f && fg <= 1.5f) ? fg : 0.5f;
+    g_fSat = (fs >= 0.f && fs <= 1.5f) ? fs : 0.5f;
+}
+
+// Lumen3 2026-11-07: the filter curves with FilterGamma / FilterSaturation applied. Per x point: luma curve
+// m = 0.2126 R + 0.7152 G + 0.0722 B; tone: m' = x * (m / x)^gamma (half the gamma deviation in log space), raised so
+// the middle point keeps the full filter's output (brightness stays); colour: c' = m' * (c / m)^saturation (half the
+// per-channel tint / saturation change). gamma = saturation = 1 gives the curves back unchanged.
+// w: the zone's pixel mass at the x points (lp1_look.txt "w"): the scale keeps the mean output luma; null = uniform.
+// Same maths as work\lp1-port\lp1_lookimg.py shape().
+void ShapeCurves(const float xs[3][8], const float ys[3][8], float out[3][8], const float* w = nullptr) {
+    float y[3][8];
+    for (int k = 0; k < 3; k++)            // every channel at channel 0's x points
+        for (int i = 0; i < 8; i++) {
+            float x = xs[0][i], v = ys[k][7];
+            for (int j = 0; j < 7; j++)
+                if (x <= xs[k][j + 1]) {
+                    float d = xs[k][j + 1] - xs[k][j];
+                    v = d > 1e-6f ? ys[k][j] + (ys[k][j + 1] - ys[k][j]) * (x - xs[k][j]) / d : ys[k][j + 1];
+                    break;
+                }
+            y[k][i] = x <= xs[k][0] ? ys[k][0] : v;
+        }
+    float m[8], mh[8];
+    for (int i = 0; i < 8; i++) {
+        float x = xs[0][i];
+        m[i] = 0.2126f * y[0][i] + 0.7152f * y[1][i] + 0.0722f * y[2][i];
+        mh[i] = (x > 1e-4f && m[i] > 1e-5f) ? x * powf(m[i] / x, g_fGamma) : m[i] * g_fGamma;
+    }
+    static const float kUniform[8] = {0.125f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f};
+    if (!w) w = kUniform;
+    // brightness: a power p on m' (0 and 1 stay, so nothing new clips) with the zone's mean output luma = the full
+    // filter's; bisection (the mean falls as p grows)
+    float target = 0.f;
+    for (int i = 0; i < 8; i++) { target += w[i] * m[i]; mh[i] = (std::min)(1.f, (std::max)(0.f, mh[i])); }
+    float lo = 0.2f, hi = 5.f;
+    for (int it = 0; it < 30; it++) {
+        float p = (lo + hi) * 0.5f, got = 0.f;
+        for (int i = 0; i < 8; i++) got += w[i] * (mh[i] > 0.f ? powf(mh[i], p) : 0.f);
+        if (got > target) lo = p; else hi = p;
+    }
+    float p = (lo + hi) * 0.5f;
+    for (int i = 0; i < 8; i++) {
+        float t = mh[i] > 0.f ? powf(mh[i], p) : 0.f;
+        if (i && t < mh[i - 1]) t = mh[i - 1];   // monotone
+        mh[i] = t;
+    }
+    for (int c = 0; c < 3; c++)
+        for (int i = 0; i < 8; i++) {
+            float r = m[i] > 1e-5f ? y[c][i] / m[i] : 1.f;
+            float v = m[i] > 1e-5f ? mh[i] * powf((std::max)(r, 1e-4f), g_fSat) : y[c][i] * g_fSat;
+            v = (std::min)(1.f, (std::max)(0.f, v));
+            if (i && v < out[c][i - 1]) v = out[c][i - 1];
+            out[c][i] = v;
+        }
+}
+
+void Reshape() {   // Lumen3 2026-11-07: after a load or an ini read
+    if (g_d.haveCurve) {
+        // the inside zone's pixel mass (lp1_look.txt "w in", at lp1_look's x points) moved onto this curve's x points
+        float w[8] = {}, *pw = nullptr;
+        if (g_look.haveW) {
+            for (int j = 0; j < 8; j++) {
+                float x = g_look.x[0][j];
+                for (int i = 0; i < 7; i++)
+                    if (x <= g_d.cx[0][i + 1] || i == 6) {
+                        float d = g_d.cx[0][i + 1] - g_d.cx[0][i];
+                        float t = d > 1e-6f ? (std::min)(1.f, (std::max)(0.f, (x - g_d.cx[0][i]) / d)) : 1.f;
+                        w[i] += g_look.wIn[j] * (1.f - t); w[i + 1] += g_look.wIn[j] * t;
+                        break;
+                    }
+            }
+            pw = w;
+        }
+        ShapeCurves(g_d.cx, g_d.cy, g_d.sy, pw);
+        for (int k = 0; k < 3; k++) for (int i = 0; i < 8; i++) g_d.sx[k][i] = g_d.cx[0][i];
+    }
+    if (g_look.have) {
+        ShapeCurves(g_look.x, g_look.out, g_look.sOut, g_look.haveW ? g_look.wOut : nullptr);
+        ShapeCurves(g_look.x, g_look.in, g_look.sIn, g_look.haveW ? g_look.wIn : nullptr);
+        for (int k = 0; k < 3; k++) for (int i = 0; i < 8; i++) g_look.sx[k][i] = g_look.x[0][i];
+    }
+}
+
+void LoadLook(const std::wstring& dir, const std::string& stage) {   // Lumen3 2026-11-07
+    g_look = Look();
+    FILE* c = _wfopen((dir + L"lp1_look.txt").c_str(), L"rb");
+    if (!c) { Log("lp1 look: %s: no env\\lp1_look.txt (LP1Filter has nothing to apply)", stage.c_str()); return; }
+    char line[1024];
+    int got = 0, gotIn = 0;
+    bool gotWin = false;
+    while (fgets(line, sizeof(line), c)) {
+        char kind[8] = {}, ch = 0;
+        float v[16];
+        if (sscanf_s(line, "lum %f", &v[0]) == 1) { if (v[0] > 0.f && v[0] < 50.f) g_look.lum = v[0]; continue; }
+        char wz[4] = {};
+        if (sscanf_s(line, "w %3s %f %f %f %f %f %f %f %f", wz, 4, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7]) == 9) {
+            memcpy(!strcmp(wz, "in") ? g_look.wIn : g_look.wOut, v, 8 * sizeof(float));
+            if (strcmp(wz, "in")) { g_look.haveW = true; if (!gotWin) memcpy(g_look.wIn, v, 8 * sizeof(float)); }
+            else gotWin = true;
+            continue;
+        }
+        if (sscanf_s(line, "%7s %c %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f", kind, 8, &ch, 1, &v[0], &v[1], &v[2],
+                     &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9], &v[10], &v[11], &v[12], &v[13], &v[14], &v[15]) != 18) continue;
+        const char* p = ch ? strchr("RGB", ch) : nullptr;
+        if (!p) continue;
+        int k = (int)(p - "RGB");
+        bool in = !strcmp(kind, "in");
+        if (!in && strcmp(kind, "out")) continue;
+        for (int i = 0; i < 8; i++) { g_look.x[k][i] = v[i]; (in ? g_look.in : g_look.out)[k][i] = v[8 + i]; }
+        (in ? gotIn : got) |= 1 << k;
+    }
+    fclose(c);
+    if (got != 7) { Log("lp1 look: %s: lp1_look.txt without out R/G/B curves", stage.c_str()); g_look = Look(); return; }
+    g_look.haveIn = gotIn == 7;
+    if (!g_look.haveIn) memcpy(g_look.in, g_look.out, sizeof(g_look.in));
+    g_look.have = true;
+    Log("lp1 look: %s: curves out%s, exposure %s %.2f; [LP1Look] LP1Filter=%d strength %.2f", stage.c_str(),
+        g_look.haveIn ? " + in" : "", g_look.lum > 0.f ? "fixed" : "kept", g_look.lum, g_lp1, g_lp1Strength);
 }
 
 void Load(const std::string& stage) {
@@ -102,8 +261,14 @@ void Load(const std::string& stage) {
     g_why = "no stage";
     if (stage.empty()) return;
     std::wstring dir = g_gameDir + L"\\nativePC\\lpc\\" + std::wstring(stage.begin(), stage.end()) + L"\\env\\";
+    LoadLook(dir, stage);   // Lumen3 2026-11-07
     FILE* f = _wfopen((dir + L"interior.bin").c_str(), L"rb");
-    if (!f) { g_why = "no env\\interior.bin"; Log("lp1 interior: %s: no env\\interior.bin (no LP1 filter inside)", stage.c_str()); return; }
+    if (!f) {
+        g_why = "no env\\interior.bin";
+        Log("lp1 interior: %s: no env\\interior.bin (no inside zones)", stage.c_str());
+        if (g_look.have) { g_d.have = true; g_why = "look only (everything outside)"; }   // Lumen3 2026-11-07
+        return;
+    }
     char magic[4];
     uint32_t h[8];
     bool ok = fread(magic, 1, 4, f) == 4 && !memcmp(magic, "LPCI", 4) && fread(h, 4, 8, f) == 8 && h[0] == 1;
@@ -125,7 +290,11 @@ void Load(const std::string& stage) {
         }
     }
     fclose(f);
-    if (!ok) { g_why = "bad interior.bin"; Log("lp1 interior: %s: bad interior.bin", stage.c_str()); g_d = Data(); return; }
+    if (!ok) {
+        g_why = "bad interior.bin"; Log("lp1 interior: %s: bad interior.bin", stage.c_str()); g_d = Data();
+        if (g_look.have) g_d.have = true;   // Lumen3 2026-11-07: the look still applies (outside curves)
+        return;
+    }
     FILE* c = _wfopen((dir + L"interior_filter.txt").c_str(), L"rb");
     int got = 0;
     if (c) {
@@ -144,9 +313,9 @@ void Load(const std::string& stage) {
         }
         fclose(c);
     }
-    if (got != 7) { g_why = "no env\\interior_filter.txt"; Log("lp1 interior: %s: no interior_filter.txt curves", stage.c_str()); g_d = Data(); return; }
+    g_d.have = true;   // Lumen3 2026-11-07: the grid alone serves the LP1 look
+    if (got != 7) { g_why = "no env\\interior_filter.txt"; Log("lp1 interior: %s: no interior_filter.txt curves", stage.c_str()); return; }
     g_d.haveCurve = true;
-    g_d.have = true;
     g_why = "ok";
     Log("lp1 interior: %s: grid %dx%d (%.0f cm), %zu entries, outside weight %d; [LP1Look] InteriorFilter=%d strength %.2f blend %.2f s",
         stage.c_str(), g_d.nx, g_d.nz, g_d.cell, g_d.ey.size(), g_d.outside, g_enabled, g_strength, g_blend);
@@ -251,6 +420,72 @@ float EvalBase(const float* xs, const float* ys, float x) {   // piecewise linea
     return ys[7];
 }
 
+// Lumen3 2026-11-07: LP1 look curves = lerp(out, in, w) at the look's x points, then strength toward the base
+void LookWant(uint8_t* want, float w, float s) {
+    for (int k = 0; k < 3; k++) {
+        const float* bx = (const float*)(g_base + 64 * k);
+        const float* by = bx + 8;
+        float* ox = (float*)(want + 64 * k);
+        float* oy = ox + 8;
+        for (int i = 0; i < 8; i++) {
+            float x = g_look.sx[k][i];
+            float b = EvalBase(bx, by, x);
+            float l = g_look.sOut[k][i] + (g_look.sIn[k][i] - g_look.sOut[k][i]) * w;
+            ox[i] = x;
+            oy[i] = b + (l - b) * s;
+        }
+    }
+}
+
+void ApplyLook(uint8_t* u, float w) {   // Lumen3 2026-11-07
+    __try {
+        uint8_t* cur = u + kCurveR;
+        if (u != g_unit || !g_wrote || memcmp(cur, g_written, kCurveBytes)) {
+            if (u != g_unit || g_wrote) g_rebases++;
+            memcpy(g_base, cur, kCurveBytes);
+            memcpy(g_written, cur, kCurveBytes);
+            g_unit = u;
+            g_wrote = true;
+        }
+        uint8_t want[kCurveBytes];
+        LookWant(want, w, g_lp1Strength);
+        if (memcmp(cur, want, kCurveBytes)) { memcpy(cur, want, kCurveBytes); g_writes++; }
+        memcpy(g_written, want, kCurveBytes);
+        g_ours = memcmp(want, g_base, kCurveBytes) != 0;
+        g_applied = w;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g_unit = nullptr; g_wrote = false; }
+}
+
+void ExposureWrite(bool on);
+
+// fixed exposure of the look (uToneMapControl +0xC0 / +0xC4); on = false puts the scheduler's values back
+void Exposure(bool on) {   // Lumen3 2026-11-07
+    if (on && g_look.lum <= 0.f) on = false;
+    if (!on && !g_tmOurs) return;
+    if (!(g_tm && g_tmLine >= 0 && OnLine(g_tm, g_tmLine))) {
+        g_tm = nullptr; g_tmOurs = false;
+        if (!on || (g_tick % 30)) return;
+        std::vector<std::pair<uint8_t*, int>> us;
+        Lp1LightsFind("uToneMapControl", us);
+        if (us.empty()) return;
+        g_tm = us[0].first; g_tmLine = us[0].second;
+    }
+    ExposureWrite(on);
+}
+
+void ExposureWrite(bool on) {
+    __try {
+        float* l = (float*)(g_tm + 0xC0);
+        if (on) {
+            if (!g_tmOurs) { g_tmOrig[0] = l[0]; g_tmOrig[1] = l[1]; g_tmOurs = true; }
+            if (l[0] != g_look.lum) l[0] = g_look.lum;
+            if (l[1] != g_look.lum) l[1] = g_look.lum;
+        } else {
+            l[0] = g_tmOrig[0]; l[1] = g_tmOrig[1]; g_tmOurs = false;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g_tm = nullptr; g_tmOurs = false; }
+}
+
 void Apply(uint8_t* u, float a) {
     __try {
         uint8_t* cur = u + kCurveR;
@@ -271,15 +506,16 @@ void Apply(uint8_t* u, float a) {
                 float* ox = (float*)(want + 64 * k);
                 float* oy = ox + 8;
                 for (int i = 0; i < 8; i++) {
-                    float x = g_d.cx[k][i];
+                    float x = g_d.sx[k][i];
                     float b = EvalBase(bx, by, x);
                     ox[i] = x;
-                    oy[i] = b + (g_d.cy[k][i] - b) * a;
+                    oy[i] = b + (g_d.sy[k][i] - b) * a;
                 }
             }
         }
         if (memcmp(cur, want, kCurveBytes)) { memcpy(cur, want, kCurveBytes); g_writes++; }
         memcpy(g_written, want, kCurveBytes);
+        g_ours = memcmp(want, g_base, kCurveBytes) != 0;   // Lumen3 2026-11-07
         g_applied = a;
     } __except (EXCEPTION_EXECUTE_HANDLER) { g_unit = nullptr; g_wrote = false; }
 }
@@ -300,6 +536,16 @@ bool CurveText(int k, char* s, size_t n) {   // the live curve's y values (door 
 
 }  // namespace
 
+// Lumen3 2026-11-07: Settings > DISPLAY rows (ui\ui_setpages.cpp writes the ini itself); applied on the next frame.
+// which: 0 LP1Filter, 1 FilterGamma, 2 FilterSaturation
+float Lp1LookFilterValue(int which) { return which == 0 ? (float)g_lp1 : which == 1 ? g_fGamma : g_fSat; }
+void Lp1LookFilterSet(int which, float v) {
+    if (which == 0) g_lp1 = v != 0.f;
+    else if (which == 1) g_fGamma = (std::min)(1.5f, (std::max)(0.f, v));
+    else g_fSat = (std::min)(1.5f, (std::max)(0.f, v));
+    g_reshape = true;
+}
+
 // game thread, every frame (dev\warp.cpp hkAreaMove, next to Lp1LightsFrame)
 void Lp1InteriorFrame() {
     g_tick++;
@@ -311,13 +557,17 @@ void Lp1InteriorFrame() {
         g_stage = StageOf(tables);
         ReadIni();
         Load(g_stage);
-        g_unit = nullptr; g_wrote = false; g_line = -1;
+        Reshape();   // Lumen3 2026-11-07
+        g_unit = nullptr; g_wrote = false; g_line = -1; g_ours = false;
         g_w = g_target = g_applied = 0.f;
     }
     if (!g_d.have) return;
     const char* area = CurrentArea();
-    if (!area || _stricmp(area, "aArea_1_08")) { g_unit = nullptr; g_wrote = false; return; }
-    if ((g_tick % 600) == 0) ReadIni();   // door "write ini:LP1Look.InteriorFilter 0" applies within 10 s
+    if (!area || _stricmp(area, "aArea_1_08")) { g_unit = nullptr; g_wrote = false; g_ours = false; g_tm = nullptr; g_tmOurs = false; return; }
+    if ((g_tick % 600) == 0) { ReadIni(); Reshape(); }
+    if (g_reshape) { g_reshape = false; Reshape(); }   // door "write ini:LP1Look.InteriorFilter 0" applies within 10 s
+    const bool look = g_lp1 && g_look.have;   // Lumen3 2026-11-07: LP1's look everywhere
+    Exposure(look);
 
     g_camOk = CameraPos(g_cam);
     float t = g_force >= 0.f ? g_force : (g_camOk ? TargetAt(g_cam) : -1.f);
@@ -327,18 +577,19 @@ void Lp1InteriorFrame() {
         if ((t >= 0.5f) != was)
             Log("lp1 interior: %s -> %s (camera %.0f %.0f %.0f)", g_stage.c_str(), t >= 0.5f ? "inside" : "outside", g_cam[0], g_cam[1], g_cam[2]);
     }
-    float goal = g_enabled ? g_target : 0.f;
+    float goal = (g_enabled || look) ? g_target : 0.f;
     float dt = DeltaSeconds();
     float step = g_blend > 0.f ? dt / g_blend : 1.f;
     if (g_w < goal) g_w = (std::min)(goal, g_w + step);
     else if (g_w > goal) g_w = (std::max)(goal, g_w - step);
     float e = g_w * g_w * (3.f - 2.f * g_w);   // eased: no visible start / stop of the blend
-    float a = e * g_strength;
+    float a = g_d.haveCurve ? e * g_strength : 0.f;
 
     uint8_t* u = FindUnit();
     if (!u) return;
-    if (a <= 0.f && (!g_wrote || u != g_unit || g_applied <= 0.f)) {   // nothing of ours on it: leave it alone
-        if (u != g_unit) { g_unit = u; g_wrote = false; }
+    if (look) { ApplyLook(u, e); return; }   // Lumen3 2026-11-07
+    if (a <= 0.f && (!g_wrote || u != g_unit || !g_ours)) {   // nothing of ours on it: leave it alone
+        if (u != g_unit) { g_unit = u; g_wrote = false; g_ours = false; }
         g_applied = 0.f;
         return;
     }
@@ -385,6 +636,15 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
     j["unit"] = b;
     j["writes"] = g_writes;
     j["rebases"] = g_rebases;
+    j["lp1filter"] = g_lp1;                                  // Lumen3 2026-11-07: [LP1Look] LP1Filter
+    j["lp1_strength"] = g_lp1Strength;
+    j["look"] = g_look.have;
+    j["look_inside_curves"] = g_look.haveIn;
+    j["look_lum"] = g_look.lum;
+    j["look_active"] = g_lp1 && g_look.have;
+    j["exposure_fixed"] = g_tmOurs;
+    j["filter_gamma"] = g_fGamma;                            // Lumen3 2026-11-07: [LP1Look] FilterGamma / FilterSaturation
+    j["filter_saturation"] = g_fSat;
     if (g_unit) {
         Json cs = Json::Array();
         char s[160];

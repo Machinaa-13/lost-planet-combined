@@ -14,7 +14,7 @@ no-ops in s223 / s104 / s111, and its weather zones don't follow walls; notes\\l
   - for each floor in a cell, from eye height (floor + 1.6 m): open sky straight up = outside (weight 0); under a roof,
     16 tilted rays (8 at 60 degrees, 8 at 35 degrees, 80 m) are marched through the cell columns, blocked fraction b ->
     weight = smoothstep(B0, B1, b) (deep inside 1, doorways in between, awnings / overhangs 0);
-  - stages without a sky model (s223 NEVEC base, s111 hive cave) are inside everywhere (one "all inside" entry).
+  - ALL_INSIDE stages (s223 NEVEC base, s111 hive cave) are inside everywhere (one "all inside" entry).
 Output (new files, never Capcom's):
   lpc\\<stage>\\env\\interior.bin        'LPCI' grid: per cell, entries (y_from, weight 0..250) sorted by y; the weight
                                        holds from y_from up to the next entry (camera height lookup).
@@ -35,6 +35,10 @@ EYE = 160.0           # eye height above a floor
 RANGE = 8000.0        # ray length (cm)
 B0, B1 = 0.55, 0.90   # under a roof: blocked fraction of the tilted rays -> weight 0 .. 1
 SKIP_MODELS = ("sora", "sky")
+# Lumen3 2026-11-07: stages that are inside everywhere (checked against real LP1: s223 the NEVEC base, s111 the hive
+# cave; both have no LP1 sky). Before, "no sky model in the stage archive" decided it, which is wrong for s102 (its sky
+# is inside a scenery model) and unproven for fog-sky stages (s121, s123): those now get the ray grid like s104.
+ALL_INSIDE = {"s223", "s111"}
 # Interior input gain on the LP1 curve (y = curve(min(1, gain x))): the curves were fitted on the LP1-look exposure
 # (s223 middle grey 0.62, s104 luminance 2.6, s111 3.1), today's outdoor exposure is lower (EXPOSURE_FIX: 0.45 x 3.0,
 # 2.3, 2.0). The gain keeps the inside as bright as today's look (Chris: comfortable exposure), so the filter brings
@@ -46,19 +50,32 @@ INTERIOR_GAIN = {"s223": 1.5, "s104": 0.6, "s111": 1.4}
 
 
 # ------------------------------------------------------------------ geometry
+def sky_models(stage, lpc=os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")):
+    """model base names stage_mod treats as sky (manifest_mod.json sky_mode: uModelSky / in_scenery), read only"""
+    import json
+    try:
+        sm = json.load(open(os.path.join(lpc, stage, "manifest_mod.json"))).get("sky_mode") or {}
+    except (OSError, ValueError):
+        return set()
+    names = list(sm.get("in_scenery") or []) + ([sm["uModelSky"]] if sm.get("uModelSky") else [])
+    return {n.lower().rsplit("\\", 1)[-1] for n in names}
+
+
 def stage_triangles(stage):
     """(surfaces, floors): surfaces = triangles of scenery + static bullet collision, floors = walkable atari faces"""
     a = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
     surf, floors, used = [], [], []
+    sky = sky_models(stage)
     for e in a.entries:
         nm = e.name.lower()
         if e.type == mtlib.lp1_type_id("rModel") and nm.startswith("scr\\"):
-            if any(k in nm.rsplit("\\", 1)[-1] for k in SKIP_MODELS):
-                used.append("sky " + e.name)
+            base = nm.rsplit("\\", 1)[-1]
+            if any(k in base for k in SKIP_MODELS) or base in sky:
+                used.append("sky " + e.name)      # Lumen3 2026-11-07: also a sky dome inside a scenery model (s102_2)
                 continue
             m = lp1_geo.Lp1Model(e.data)
             bb = m.bbox
-            if max(bb[3] - bb[0], bb[5] - bb[2]) > 100000.0:     # far backdrop (s104 enkei)
+            if max(bb[3] - bb[0], bb[5] - bb[2]) > 100000.0 and base.startswith("enkei"):   # far backdrop (s104)
                 continue
             n0 = len(surf)
             for me in m.meshes:
@@ -214,8 +231,8 @@ def build(stage, cell=CELL, log=print):
     """(grid, entries, outside weight)"""
     t0 = time.time()
     surf, floors, used = stage_triangles(stage)
-    if not any(u.startswith("sky ") for u in used):
-        log("%s: no sky model: inside everywhere" % stage)
+    if stage in ALL_INSIDE:
+        log("%s: inside everywhere (ALL_INSIDE)" % stage)
         return Grid(0.0, 0.0, 0, 0, cell), {}, 250
     log("%s: %d surface triangles, %d floor triangles from %s" % (stage, len(surf), len(floors), "; ".join(used)))
     xs = [v[0] for t in floors for v in t]
@@ -343,7 +360,8 @@ def main():
     for st in a.stage:
         env = os.path.join(a.out, st, "env")
         os.makedirs(env, exist_ok=True)
-        write_filter(os.path.join(env, "interior_filter.txt"), st)
+        if st in env_mod.LP1_LOOK_TUNE:   # Lumen3 2026-11-07: other stages get only the grid (lp1_look.py's zones)
+            write_filter(os.path.join(env, "interior_filter.txt"), st)
         if a.filter_only:
             print("%s: interior_filter.txt" % st)
             continue
