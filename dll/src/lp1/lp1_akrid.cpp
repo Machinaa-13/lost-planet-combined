@@ -186,14 +186,40 @@ void NestFrame(u8* u, uintptr_t vt, double now) {
     SafePlay(u, 1, 4.f, speed);                                                         // LP2's child pulse (0x00A49520)
 }
 
+// 4. Frozen Akrid drawn as white silhouettes (Chris 2026-11-07, s102: "can we fix the transparency, I think it's
+//    supposed to be sort of clear"). LP2 draws a frozen Akrid (the ice death in snow areas, and LP1's placed frozen
+//    corpses: uAk89 variant 16 = act (4, 0x83), as LP1) with its freeze shader: uCharacterBase +0x1D94 = 1, shader
+//    kind byte +0xB22 = 1 (freeze textures model\ice_*), freeze work +0x1D88 type 0 (ice). That shader is lit almost
+//    only by the hemisphere light of the unit's light group. LP2's own 1-08 hemisphere is tiny (0.03 / 0.1); the LP1
+//    stages' converted Light scheduler (env_mod.py) sets LP1's hemisphere x 1.5 (1.15) on the same group 0x2000 for
+//    the scenery look, and the ice shader saturates to flat white (measured: LP2's 1-08 Light SDL with only the LP1
+//    hemisphere = white, with only LP1's sun / directions / shadow = ice). Fix: on LP1 stages a frozen unit's light
+//    group (uBaseModel +0x14C) takes LP2's character rig 0x10000 (the scheduler's HM_Light objects, LP2's own values,
+//    left alone by env_mod) instead of 0x2000: a blue, see-through ice body as in LP2 and close to LP1's.
+//    [LP1Test] Lp1IceLight=1.
+int g_iceLight = 1;
+long g_iceFixed;
+
+void IceFrame(u8* u) {
+    uint32_t on = 0, grp = 0, kind = 0, f = 0;
+    u8* work = nullptr;
+    if (!Rd(u + 4, &f) || !((f & 7) == 1 || (f & 7) == 2)) return;
+    if (!Rd(u + 0x1D94, &on) || !on || !Rd(u + 0xB20, &kind) || ((kind >> 16) & 0xFF) != 1) return;
+    if (!Rd(u + 0x1D88, &work) || !work || !Rd(work + 4, &kind) || kind != 0) return;   // ice (1 = carbon)
+    if (!Rd(u + 0x14C, &grp) || !(grp & 0x2000)) return;
+    __try { *(uint32_t*)(u + 0x14C) = (grp & ~0x2000u) | 0x10000u; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    g_iceFixed++;
+}
+
 void OnFrame(const char*, double now, float) {
-    if (g_nests <= 0) return;
     u8* su = nullptr;
     u8* u = nullptr;
     if (!Rd((void*)kPlanetUnit, &su) || !su || !Rd(su + 0x20 + kAkridLine * 0x18 + 0xC, &u)) return;
     for (int guard = 0; u && guard < 8192; guard++) {
         uintptr_t vt = 0;
-        if (Rd(u, &vt) && (vt == kVtAk0E || vt == kVtAk0D)) NestFrame(u, vt, now);
+        if (g_iceLight > 0) IceFrame(u);
+        if (g_nests <= 0) { /* nests off */ }
+        else if (Rd(u, &vt) && (vt == kVtAk0E || vt == kVtAk0D)) NestFrame(u, vt, now);
         else if (vt == kVtAk31) Ak31Frame(u, now);
         u8* nx = nullptr;
         if (!Rd(u + 0xC, &nx)) break;
@@ -204,9 +230,9 @@ void OnFrame(const char*, double now, float) {
 void OnLoad(const char* stage) {
     g_nestState.clear();
     Lp1MissionLog("akrid: %s: LP1 nest model %s, uAk0B %s; uAk0B size rolls skipped so far %ld (other Akrid rolled %ld, "
-                  "as LP1); nests / uAk31 without a target %s (children %ld, batches %ld, uAk31 releases %ld so far)", stage,
+                  "as LP1); nests / uAk31 without a target %s (children %ld, batches %ld, uAk31 releases %ld so far); frozen Akrid relit %ld", stage,
                   g_models > 0 ? "on" : "off", g_ak0b > 0 ? "LP1's" : "LP2's", g_fixed, g_rolled,
-                  g_nests > 0 ? "on" : "off", g_nestKids, g_batches, g_ak31Kids);
+                  g_nests > 0 ? "on" : "off", g_nestKids, g_batches, g_ak31Kids, g_iceFixed);
 }
 void OnUnload(const char*) { g_nestState.clear(); }
 
@@ -240,6 +266,7 @@ void Lp1AkridInstall() {
     g_ak0b = GetPrivateProfileIntW(L"LP1Test", L"Lp1AkridAk0B", 0, ini.c_str());
     g_sizes = GetPrivateProfileIntW(L"LP1Test", L"Lp1AkridSizes", 1, ini.c_str());
     g_nests = GetPrivateProfileIntW(L"LP1Test", L"Lp1Nests", 1, ini.c_str());
+    g_iceLight = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceLight", 1, ini.c_str());   // Kin2 2026-11-07 (Chris: white Akrid)
     wchar_t iv[32] = {};
     GetPrivateProfileStringW(L"LP1Test", L"Lp1NestInterval", L"2.8", iv, 32, ini.c_str());
     g_interval = (float)_wtof(iv);
@@ -248,6 +275,6 @@ void Lp1AkridInstall() {
         HookCode((void*)kRoll, (void*)hkRoll, (void**)&oRoll, "Akrid size roll 0x00B15180 (uAk0B: LP1 never rolls, Kin2)");
     Lp1MissionAddHook(&kHook);
     std::string t = Lp1AkridTables();
-    Log("lp1 akrid: [LP1Test] Lp1AkridModels=%d Lp1AkridAk0B=%d (tables: %s) Lp1AkridSizes=%d Lp1Nests=%d interval %.1f s",
-        g_models, g_ak0b, t.empty() ? "none" : t.c_str(), g_sizes, g_nests, g_interval);
+    Log("lp1 akrid: [LP1Test] Lp1AkridModels=%d Lp1AkridAk0B=%d (tables: %s) Lp1AkridSizes=%d Lp1Nests=%d interval %.1f s Lp1IceLight=%d",
+        g_models, g_ak0b, t.empty() ? "none" : t.c_str(), g_sizes, g_nests, g_interval, g_iceLight);
 }

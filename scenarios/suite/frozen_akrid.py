@@ -1,0 +1,26 @@
+"""Kin2 (2026-11-07, Chris in s102: "large Akrid drawn as white silhouettes ... supposed to be sort of clear"): frozen
+Akrid (LP1's placed frozen uAk89 corpses, variant 16 = act (4, 0x83), and every Akrid killed in the snow) use LP2's
+freeze shader, lit by the hemisphere light of their light group; the LP1 stages' hemisphere (env_mod, 1.15) saturates it
+to flat white. lp1_akrid.cpp moves frozen units to LP2's character light rig (group 0x10000) on LP1 stages."""
+NAME = "s102: frozen Akrid lit by LP2's character rig (not white)"
+NEEDS = None
+TAGS = ("lp1", "s102", "akrid")
+XFAIL = None
+
+
+def run(s):
+    s.call("cheat", "god", "on")
+    s.cleanups.append(lambda: s.call("cheat", "god", "off"))
+    s.warp("lp1 102")
+    s.wait_frames(30)
+    r = s.units("--class", "uAk89", "--kind", "all", "--limit", "0", "--raw")
+    units = r if isinstance(r, list) else r.get("units", [])
+    frozen = []
+    for u in units:
+        a = u["addr"]
+        if s.read("@%s+0x1D94:u32" % a) and ((s.read("@%s+0xB20:u32" % a) >> 16) & 0xFF) == 1:
+            frozen.append((a, s.read("@%s+0x14C:u32" % a)))
+    s.number("frozen_uAk89", len(frozen))
+    s.check("LP1's frozen uAk89 corpses present (s102: 3, variant 16)", len(frozen) >= 2, n=len(frozen))
+    bad = [hex(g) for a, g in frozen if (g & 0x2000) or not (g & 0x10000)]
+    s.check("every frozen Akrid on light group 0x10000, none on 0x2000", not bad, groups=[hex(g) for a, g in frozen])
