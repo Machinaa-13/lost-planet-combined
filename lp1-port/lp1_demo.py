@@ -774,6 +774,17 @@ def build(name, models_done):
               hide_scenery=bool(report["scenery"]) or any("model scr" in x for x in report["dropped"]),
               scenery=report["scenery"])   # own scenery, converted or not (d11x00 / d70000: s700): the stage's goes
     files[os.path.join(out_dir, "demo.json")] = json.dumps(js, indent=1).encode("utf-8")
+    # Cine2 2026-11-07: LP1's grade of this cut-scene (lp1_demo_look.json: tone curves fitted on matched LP1 / ours
+    # frames, work\scratch\cine2\fit_demo_look.py) as lp1_look.txt (lp1_look.py's format); lp1_interior.cpp uses it
+    # instead of the stage's look while the demo plays (LP1's cut-scenes are much bluer and brighter than ours)
+    lk = os.path.join(HERE, "lp1_demo_look.json")
+    if os.path.exists(lk):
+        lj = json.load(open(lk)).get(name)
+        if lj:
+            txt = ["# LP1 look of %s (Cine2, lp1_demo_look.json): %s" % (name, lj.get("note", ""))]
+            for k, ch in enumerate("RGB"):
+                txt.append("out %s %s %s" % (ch, " ".join("%.4f" % x for x in lj["xs"]), " ".join("%.4f" % y for y in lj["out"][k])))
+            files[os.path.join(out_dir, "lp1_look.txt")] = ("\n".join(txt) + "\n").encode("ascii")
     for p, d in files.items():
         write(p, d)
     report["files"] = len(files)

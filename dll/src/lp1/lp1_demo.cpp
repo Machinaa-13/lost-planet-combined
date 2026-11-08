@@ -214,6 +214,7 @@ struct Demo {
     std::vector<int> narrowCuts;                                   // cut numbers shown 16:9 (fallback list)
     std::vector<std::pair<int, int>> cuts;                         // frame, cut
     bool hideScenery = false;      // the demo brings its own scenery (d22x06 / d22x00 / d70000): the stage's goes
+    bool hasLook = false;          // Cine2 2026-11-07: lpc\demo\<name>\lp1_look.txt (LP1's grade, lp1_interior.cpp)
 };
 
 bool ReadDemo(const std::string& name, Demo* d) {
@@ -248,6 +249,7 @@ bool ReadDemo(const std::string& name, Demo* d) {
     if (const Json* c = j.get("narrow_cuts"))
         for (auto& e : c->a) d->narrowCuts.push_back((int)e.n);
     d->hideScenery = j.flag("hide_scenery");
+    d->hasLook = NativeFile("lpc\\demo\\" + name + "\\lp1_look.txt");   // Cine2 2026-11-07
     if (d->sdl.empty() || d->frames <= 0) { d->why = "demo.json: no timeline"; return false; }
     if (!NativeFile(d->sdl + ".sdl")) { d->why = d->sdl + ".sdl missing"; return false; }
     return true;
@@ -733,6 +735,14 @@ bool Lp1DemoBusy() {
     std::lock_guard<std::mutex> l(g_m);
     if (g_stale || !InGameScene()) return false;
     return g_st != St::Idle || !g_queue.empty();
+}
+
+const char* Lp1DemoLookName() {   // Cine2 2026-11-07 (game thread)
+    static char name[32];
+    std::lock_guard<std::mutex> l(g_m);
+    bool on = !g_stale && g_demo.hasLook && (g_st == St::FadeOut || g_st == St::Playing || g_st == St::Ending);
+    strncpy_s(name, on ? g_demo.name.c_str() : "", _TRUNCATE);
+    return name;
 }
 
 bool Lp1DemoPlaying() {

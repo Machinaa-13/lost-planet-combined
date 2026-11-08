@@ -28,6 +28,8 @@ bool Lp1DemoMissionEnd(int mission, const char* who);       // the LP1 flow's de
                                              // (Mission 0: d22x02, d70000; Mission 1: d11x00); mission.cpp EnterClear calls it
 bool Lp1DemoBusy();                          // a demo plays or is queued, or the fade back in runs (mission.cpp
                                              // holds the "cleared" status back meanwhile: the Action Report waits)
+const char* Lp1DemoLookName();               // Cine2 2026-11-07: the demo on screen (fade out .. ending) when it has
+                                             // lpc\demo\<name>\lp1_look.txt (LP1's grade), else ""; lp1_interior.cpp
 
 // ---- overlay (mission.cpp Lp1MissionOverlayWanted / Lp1MissionDraw, Present thread)
 bool Lp1DemoOverlayWanted();
