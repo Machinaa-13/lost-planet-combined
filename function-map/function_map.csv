@@ -10313,7 +10313,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0084e620,6,getDTI,sPlanetMain,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI sPlanetMain getdti,,
 0x0084e630,884,vfunc_05_resetSystems,sPlanetMain,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sPlanetMain slot 5,,
 0x0084e9b0,869,vfunc_07,sPlanetMain,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sPlanetMain slot 7,,
-0x0084ed20,1931,FUN_0084ed20,,DEFAULT,0,1,1,0,,mUserLanguage | mUserGameRegion | mUserCountry | mSystemTimer | mSystemTimerVF | mNetTimerTickDelta | TvParam | mIsHiDef | mHdTvMode | VariableFrame | mTrueDeltaTime | mFrameRate | mIsFakeVariableFrame | mIsLimitBreak | mLimitBreakTimer | mIsLimitBreakCancel | mBaseFps | mFakeDeltaTimeMax | mFakeFpsMin | mLimitBreakTime | mIsMouseMoveLimitWindow | RouteTrace | mIsUseLinkData,havok,all 1 callers are havok,,
+0x0084ed20,1931,createPropertyFields,sPlanetMain,USER_DEFINED,0,1,1,0,,mUserLanguage | mUserGameRegion | mUserCountry | mSystemTimer | mSystemTimerVF | mNetTimerTickDelta | TvParam | mIsHiDef | mHdTvMode | VariableFrame | mTrueDeltaTime | mFrameRate | mIsFakeVariableFrame | mIsLimitBreak | mLimitBreakTimer | mIsLimitBreakCancel | mBaseFps | mFakeDeltaTimeMax | mFakeFpsMin | mLimitBreakTime | mIsMouseMoveLimitWindow | RouteTrace | mIsUseLinkData,havok,all 1 callers are havok,,
 0x0084f4b0,16506,FUN_0084f4b0,,DEFAULT,0,2,1,0,,SYSTEM FLAG | mSystemFlag | STATUS FLAG | mStatusFlag | GAME INFO FLAG | mGameInfoFlag | REQUEST FLAG | mRequestFlag | NG FLAG | mNGFlag | STOP MOVE FLAG | mStopMoveFlag[STP_L_MIX][0] | mStopMoveFlag[STP_L_MIX][1] | Debug | mStopMoveFlag[STP_L_DEBUG][0] | mStopMoveFlag[STP_L_DEBUG][1] | System | mStopMoveFlag[STP_L_SYS][0] | mStopMoveFlag[STP_L_SYS][1] | Message | mStopMoveFlag[STP_L_PAUSE][0] | mStopMoveFlag[STP_L_PAUSE][1] | Event | mStopMoveFlag[STP_L_EVENT][0],havok,all 2 callers are havok,,
 0x00853530,163,FUN_00853530,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x008535e0,323,updateTrueDeltaTime,sPlanetMain,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),,
@@ -10342,7 +10342,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00856af0,18,FUN_00856af0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x00856b10,6,getDTI,sPlanetMouse,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI sPlanetMouse getdti,Input,class sPlanetMouse
 0x00856b20,5,vfunc_03,sPlanetMouse,ANALYSIS,1,0,1,1,Info:LPC MT DTI,,game,MT vtable sPlanetMouse slot 3,Input,class sPlanetMouse
-0x00856b30,114,vfunc_06,sPlanetMouse,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sPlanetMouse slot 6,Input,class sPlanetMouse
+0x00856b30,114,vfunc_06_update,sPlanetMouse,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sPlanetMouse slot 6,Input,class sPlanetMouse
 0x00856bb0,48,newInstance,sPlanetMouse::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI sPlanetMouse new_instance,Input,class sPlanetMouse::MyDTI
 0x00856be0,41,dtor,sPlanetMouse,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sPlanetMouse slot 0,Input,class sPlanetMouse
 0x00856c10,96,FUN_00856c10,,DEFAULT,0,1,1,0,,%.2f>%d>,game,default (no library evidence),Network,all 1 callers are Network

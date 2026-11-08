@@ -103,6 +103,7 @@ static void Init() {
     LanguageInstall();
     SaveBackupInstall();  // before the game touches its save (savebak.cpp)
     WindowInstall();
+    MouseClipInstall();  // Mouse 2026-11-07: one owner of the cursor clip (before BgCopyInstall: bgcopy's hooks sit above ours)
     BgCopyInstall();  // Gate 2026-11-06: [Dev] BackgroundInput / NoActivate (after WindowInstall: chains its imports)
     CameraInstall();
     FilesInstall();
@@ -142,6 +143,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
         Init();
     } else if (reason == DLL_PROCESS_DETACH) {
         Log("process exit");
+        MouseClipRelease();  // Mouse 2026-11-07: never leave the desktop's mouse confined to a closed game
     }
     return TRUE;
 }

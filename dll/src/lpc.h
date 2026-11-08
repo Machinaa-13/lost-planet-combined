@@ -45,8 +45,11 @@ void CameraInstall();
 void CameraSample();
 void FilesInstall();
 void IntroInstall();
-void MouseClipFrame(HWND w);   // mouseclip.cpp: confine the mouse to the game window while it is in front ([Display] ClipCursor)
-void MouseClipRelease();       // crash handler
+void MouseClipFrame(HWND w);   // mouseclip.cpp: confine the mouse to the game window while it is in front ([Mouse] ConfineCursor)
+void MouseClipRelease();       // crash handler, process exit
+void MouseClipInstall();       // Mouse 2026-11-07: main.cpp, before BgCopyInstall (the exe's ClipCursor / ShowCursor imports)
+bool MouseClipDoorGet(const char* name, double* v);  // Mouse 2026-11-07: door input.clip* / show* / cursor* / lp2* fields
+bool MouseClipDoorSet(const char* name, double v);   // Mouse 2026-11-07: input.confine / simulateActive / simulateLoss / clipTest
 void SaveBackupInstall();   // savebak.cpp: rolling backups of Documents\CAPCOM\LOST PLANET 2 at start ([General] SaveBackups=10)
 void Lp1RedirectInstall();  // LPC.ini [LP1Test] Redirect=<table under nativePC>: LP1 map test
 void Lp1HavokInstall();     // removes the extra bodies of our generated Havok floors on area unload

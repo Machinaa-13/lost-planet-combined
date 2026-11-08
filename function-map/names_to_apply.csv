@@ -34065,3 +34065,5 @@ address,kind,namespace,name,confidence,evidence
 0x006d0450,function,uFacial,vfunc_06_move,high,"Cine2 2026-11-06: mpModel +0x24 (liveness checked), pattern +0x28, animation +0x2C; applies the frame (+0x3C) to the face rig and loops / clamps at mFrameNum"
 0x006989c0,function,rFacialAnimation,vfunc_09_load,high,"Cine2 2026-11-06: 'FCA' v2, fixes offsets at +0x20 (0xC each, count +8); same as LP1 0x0049D420"
 0x00698450,function,rFacialPattern,vfunc_09_load,high,"Cine2 2026-11-06: 'FCP' v1, fixes offsets at +0x24 (0x10 each, count u16 +6); same as LP1 0x0049DC30"
+0x0084ed20,function,sPlanetMain,createPropertyFields,high,"Mouse 2026-11-07: only caller sPlanetMain::createProperty 0x00854CD0; registers sPlanetMain fields by name (mUserLanguage +0x14814, mUserGameRegion +0x14818, mIsMouseMoveLimitWindow +0x14896, ...)"
+0x00856b30,function,sPlanetMouse,vfunc_06_update,high,Mouse 2026-11-07: vtable slot 6; calls sMouse::vfunc_06_update then sets sMouse +0x29 (clip wanted) = sApp+0x20 == 1 && sMain mIsMouseMoveLimitWindow; clears the mouse state while sMain +0x14839

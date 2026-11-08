@@ -134,6 +134,20 @@ BGF(sinks) BGF(armed) BGF(selfTest) BGF(blockedClip) BGF(blockedCursorPos) BGF(b
 BGF(yieldFps) BGF(chrisRunning)  // Smooth 2026-11-06
 bool SetBg_selfTest(double v) { return BgCopyDoorSet("selfTest", v); }
 #undef BGF
+// Mouse 2026-11-07: the cursor owner (mouseclip.cpp)
+#define MCF(n) bool GetMc_##n(double* v) { return MouseClipDoorGet(#n, v); }
+MCF(confine) MCF(simulateActive) MCF(simulateLoss) MCF(clipTest) MCF(clipMode) MCF(clipHeld) MCF(clipOurs) MCF(clipBy)
+MCF(clipCaller) MCF(clipLastNull) MCF(clipL) MCF(clipT) MCF(clipR) MCF(clipB) MCF(clipNowL) MCF(clipNowT) MCF(clipNowR)
+MCF(clipNowB) MCF(simClipL) MCF(simClipT) MCF(simClipR) MCF(simClipB) MCF(ownerClips) MCF(ownerReapplies) MCF(ownerReleases)
+MCF(watchReleases) MCF(foreignLeft) MCF(realCalls) MCF(lp2ClipNull) MCF(lp2ClipNullSwallowed) MCF(lp2ClipNullDropped)
+MCF(lp2ClipRect) MCF(lp2ClipRectRefused) MCF(simClips) MCF(simReapplies) MCF(simReleases) MCF(showCalls) MCF(showLast)
+MCF(showCount) MCF(showCaller) MCF(cursorShowing) MCF(cursorInWindow) MCF(lp2CursorWanted) MCF(lp2ClipWanted) MCF(lp2Active)
+MCF(lp2LimitWindow)
+#undef MCF
+bool SetMc_confine(double v) { return MouseClipDoorSet("confine", v); }
+bool SetMc_simulateActive(double v) { return MouseClipDoorSet("simulateActive", v); }
+bool SetMc_simulateLoss(double v) { return MouseClipDoorSet("simulateLoss", v); }
+bool SetMc_clipTest(double v) { return MouseClipDoorSet("clipTest", v); }
 bool GetSpeed(double* v) { *v = DevSpeedLevel(); return true; }
 bool SetSpeed(double v) { DevSetSpeedLevel((int)v); return true; }
 
@@ -159,14 +173,6 @@ const Field kFields[] = {
     {"main.maxFps", "main", 0x3C, T::F32, 0, 0, false, "main", "sMain::mMaxFps: frame limiter (the game rewrites it every frame: a write doesn't stick)"},
     {"main.delta", "main", 0x68, T::F32, 0, 0, false, "main", "sMain::mDeltaTime (x mGlobalSpeed)"},
     {"main.trueDelta", "main", 0x14810, T::F32, 0, 0, false, "main", "sPlanetMain::mTrueDeltaTime"},
-    {"pad.lastInputPc", "pad", 0xB2C, T::U8, 0, 0, false, "input", "sPlanetPad: the last input came from keyboard / mouse"},
-    {"game.progress", "gm", 0xF4, T::U32, 0, 0, false, "level", "sGameManager mCampaignProgressNo (furthest chapter index)"},
-    // our live settings (LPC.ini values in memory; not saved: write ini:Section.Key to keep them)
-    {"cfg.fov", "cfg", CFG(fov), T::F32, 0, 170, true, "camera", "[Camera] FOV in memory (0 = game default); applies next frame"},
-    {"feel.rawMouse", "feel", FEEL(rawMouse), T::B8, 0, 1, true, "feel", "[Mouse] RawMouse"},
-    {"feel.sensFoot", "feel", FEEL(sensFoot), T::F32, 0.001, 5, true, "feel", "[Mouse] Sensitivity, degrees per count"},
-    {"feel.sensAim", "feel", FEEL(sensAim), T::F32, 0.001, 5, true, "feel", "[Mouse] AimSensitivity"},
-    {"feel.sensVS", "feel", FEEL(sensVS), T::F32, 0.001, 5, true, "feel", "[Mouse] VSSensitivity"},
     // Clock 2026-11-06: door time control (change with `time ...`; these are read-only)
     {"time.paused", nullptr, 0, T::Fn, 0, 0, false, "time", "door time pause is on (1)", GetTm_paused, NoSet},
     {"time.scale", nullptr, 0, T::Fn, 0, 0, false, "time", "door time scale (1 = normal)", GetTm_scale, NoSet},
@@ -374,6 +380,53 @@ const Field kFields[] = {
     {"input.selfTest", nullptr, 0, T::Fn, 1, 1, true, "input", "write 1 (copy in the background) = feed fake mouse / keys / pad / cursor calls through the gate; read = bits passed, 0xFF all (LPC.log line), -1 not run", GetBg_selfTest, SetBg_selfTest},
     {"input.yieldFps", nullptr, 0, T::Fn, 0, 0, false, "input", "Smooth 2026-11-06: the frame cap this copy runs at because Chris's game\\LP2 runs ([Dev] YieldFps, default 60); 0 = none", GetBg_yieldFps, NoSet},
     {"input.chrisRunning", nullptr, 0, T::Fn, 0, 0, false, "input", "Smooth 2026-11-06: 1 = Chris's game (the un-renamed sPlanetMain mutex) is running", GetBg_chrisRunning, NoSet},
+    // Mouse 2026-11-07: the cursor owner (mouseclip.cpp, notes\engine\input.md "Cursor owner")
+    {"input.confine", nullptr, 0, T::Fn, 0, 1, true, "input", "[Mouse] ConfineCursor: 1 = the cursor is confined to the game window while it is in front (live switch; not saved)", GetMc_confine, SetMc_confine},
+    {"input.simulateActive", nullptr, 0, T::Fn, 0, 1, true, "input", "1 = run the clip logic as if this copy were in front, on a virtual clip (input.simClip*): never the real one, never the foreground", GetMc_simulateActive, SetMc_simulateActive},
+    {"input.simulateLoss", nullptr, 0, T::Fn, 1, 1, true, "input", "write 1 = the virtual clip is released as if another program / Windows had done it (the next frame must put it back)", GetMc_simulateLoss, SetMc_simulateLoss},
+    {"input.clipTest", nullptr, 0, T::Fn, 1, 1, true, "input", "write 1 (copy in the background) = run the owner's logic on the virtual clip with LP2-style calls; read = bits passed, 0xFF all (LPC.log line), -1 not run, -2 refused (in front), -3 ConfineCursor=0", GetMc_clipTest, SetMc_clipTest},
+    {"input.clipMode", nullptr, 0, T::Fn, 0, 0, false, "input", "0 released (not in front, real or simulated), 1 gameplay, 2 our menu / UI has the mouse, 3 F11 overlay open, 4 LP2 wants its own cursor (Flash menu)", GetMc_clipMode, NoSet},
+    {"input.clipHeld", nullptr, 0, T::Fn, 0, 0, false, "input", "0 no clip of ours, 1 the real cursor is confined by us, 2 the virtual clip (simulateActive) is", GetMc_clipHeld, NoSet},
+    {"input.clipOurs", nullptr, 0, T::Fn, 0, 0, false, "input", "1 = the desktop's clip right now (GetClipCursor) is the one we set", GetMc_clipOurs, NoSet},
+    {"input.clipBy", nullptr, 0, T::Fn, 0, 0, false, "input", "last clip event: 1 confined 2 put back 3 released 4 replaced by someone else, left alone 5 watchdog released 6 LP2 NULL swallowed 7 LP2 NULL dropped 8 LP2 rect (ours in force) 9 LP2 rect refused 10/11 LP2 rect/NULL passed (ConfineCursor=0) 12-14 simulated confine / put back / release", GetMc_clipBy, NoSet},
+    {"input.clipCaller", nullptr, 0, T::Fn, 0, 0, false, "input", "exe return address of the last ClipCursor call (0x0069342E = sMouse::vfunc_06, rect and NULL alike; 0 = not from the exe, e.g. input.clipTest)", GetMc_clipCaller, NoSet},
+    {"input.clipLastNull", nullptr, 0, T::Fn, 0, 0, false, "input", "1 = the exe's last ClipCursor call was ClipCursor(NULL), 0 = a rect, -1 none yet", GetMc_clipLastNull, NoSet},
+    {"input.clipL", nullptr, 0, T::Fn, 0, 0, false, "input", "the clip the owner wants: the game window's client area in screen coordinates (left)", GetMc_clipL, NoSet},
+    {"input.clipT", nullptr, 0, T::Fn, 0, 0, false, "input", "(top)", GetMc_clipT, NoSet},
+    {"input.clipR", nullptr, 0, T::Fn, 0, 0, false, "input", "(right, exclusive)", GetMc_clipR, NoSet},
+    {"input.clipB", nullptr, 0, T::Fn, 0, 0, false, "input", "(bottom, exclusive)", GetMc_clipB, NoSet},
+    {"input.clipNowL", nullptr, 0, T::Fn, 0, 0, false, "input", "the desktop's real clip now (GetClipCursor; the whole virtual screen = not confined) (left)", GetMc_clipNowL, NoSet},
+    {"input.clipNowT", nullptr, 0, T::Fn, 0, 0, false, "input", "(top)", GetMc_clipNowT, NoSet},
+    {"input.clipNowR", nullptr, 0, T::Fn, 0, 0, false, "input", "(right)", GetMc_clipNowR, NoSet},
+    {"input.clipNowB", nullptr, 0, T::Fn, 0, 0, false, "input", "(bottom)", GetMc_clipNowB, NoSet},
+    {"input.simClipL", nullptr, 0, T::Fn, 0, 0, false, "input", "the virtual clip (simulateActive) (left)", GetMc_simClipL, NoSet},
+    {"input.simClipT", nullptr, 0, T::Fn, 0, 0, false, "input", "(top)", GetMc_simClipT, NoSet},
+    {"input.simClipR", nullptr, 0, T::Fn, 0, 0, false, "input", "(right)", GetMc_simClipR, NoSet},
+    {"input.simClipB", nullptr, 0, T::Fn, 0, 0, false, "input", "(bottom)", GetMc_simClipB, NoSet},
+    {"input.ownerClips", nullptr, 0, T::Fn, 0, 0, false, "input", "times the owner confined the real cursor (gaining the front, window moved)", GetMc_ownerClips, NoSet},
+    {"input.ownerReapplies", nullptr, 0, T::Fn, 0, 0, false, "input", "times the real clip had been released / changed by someone else while in front and was put back", GetMc_ownerReapplies, NoSet},
+    {"input.ownerReleases", nullptr, 0, T::Fn, 0, 0, false, "input", "times the owner released the real cursor (lost the front, minimised, gated, switched off)", GetMc_ownerReleases, NoSet},
+    {"input.watchReleases", nullptr, 0, T::Fn, 0, 0, false, "input", "of those, from the 50 ms watchdog thread (before the next frame)", GetMc_watchReleases, NoSet},
+    {"input.foreignLeft", nullptr, 0, T::Fn, 0, 0, false, "input", "releases skipped because the clip in force was no longer ours (another program's)", GetMc_foreignLeft, NoSet},
+    {"input.realCalls", nullptr, 0, T::Fn, 0, 0, false, "input", "real ClipCursor calls the owner made (a background copy: must stay 0)", GetMc_realCalls, NoSet},
+    {"input.lp2ClipNull", nullptr, 0, T::Fn, 0, 0, false, "input", "the exe's ClipCursor(NULL) calls that reached the owner (sMouse::vfunc_06 every frame when it doesn't clip)", GetMc_lp2ClipNull, NoSet},
+    {"input.lp2ClipNullSwallowed", nullptr, 0, T::Fn, 0, 0, false, "input", "of those, swallowed because we confine", GetMc_lp2ClipNullSwallowed, NoSet},
+    {"input.lp2ClipNullDropped", nullptr, 0, T::Fn, 0, 0, false, "input", "of those, dropped because nobody here holds a clip (it would release another program's)", GetMc_lp2ClipNullDropped, NoSet},
+    {"input.lp2ClipRect", nullptr, 0, T::Fn, 0, 0, false, "input", "the exe's ClipCursor(rect) calls that reached the owner", GetMc_lp2ClipRect, NoSet},
+    {"input.lp2ClipRectRefused", nullptr, 0, T::Fn, 0, 0, false, "input", "of those, refused because we don't confine now", GetMc_lp2ClipRectRefused, NoSet},
+    {"input.simClips", nullptr, 0, T::Fn, 0, 0, false, "input", "simulated: times confined", GetMc_simClips, NoSet},
+    {"input.simReapplies", nullptr, 0, T::Fn, 0, 0, false, "input", "simulated: times put back", GetMc_simReapplies, NoSet},
+    {"input.simReleases", nullptr, 0, T::Fn, 0, 0, false, "input", "simulated: times released", GetMc_simReleases, NoSet},
+    {"input.showCalls", nullptr, 0, T::Fn, 0, 0, false, "input", "ShowCursor calls that reached Windows from the exe's import (after ui_main / bgcopy)", GetMc_showCalls, NoSet},
+    {"input.showLast", nullptr, 0, T::Fn, 0, 0, false, "input", "the last one's argument (1 show, 0 hide; -1 none)", GetMc_showLast, NoSet},
+    {"input.showCount", nullptr, 0, T::Fn, 0, 0, false, "input", "its result: the window thread's display count (< 0 = hidden)", GetMc_showCount, NoSet},
+    {"input.showCaller", nullptr, 0, T::Fn, 0, 0, false, "input", "its exe caller (0x006933xx = sMouse::vfunc_06; 0 = our own code, e.g. ui_main's window-thread hide)", GetMc_showCaller, NoSet},
+    {"input.cursorShowing", nullptr, 0, T::Fn, 0, 0, false, "input", "GetCursorInfo CURSOR_SHOWING (the desktop's cursor, where it is now)", GetMc_cursorShowing, NoSet},
+    {"input.cursorInWindow", nullptr, 0, T::Fn, 0, 0, false, "input", "1 = the real cursor is inside the game window's client area", GetMc_cursorInWindow, NoSet},
+    {"input.lp2CursorWanted", nullptr, 0, T::Fn, 0, 0, false, "input", "sPlanetMouse +0x28: LP2 wants its cursor (menus; set by sPlanetPad::vfunc_06 0x00861F20)", GetMc_lp2CursorWanted, NoSet},
+    {"input.lp2ClipWanted", nullptr, 0, T::Fn, 0, 0, false, "input", "sPlanetMouse +0x29: LP2 would clip itself (= lp2Active && lp2LimitWindow, sPlanetMouse::vfunc_06 0x00856B30)", GetMc_lp2ClipWanted, NoSet},
+    {"input.lp2Active", nullptr, 0, T::Fn, 0, 0, false, "input", "sApp +0x20: LP2's window-active byte (WM_ACTIVATEAPP)", GetMc_lp2Active, NoSet},
+    {"input.lp2LimitWindow", nullptr, 0, T::Fn, 0, 0, false, "input", "sPlanetMain mIsMouseMoveLimitWindow +0x14896: 0 in aLogo / aPowerOn / aTitle / aGuide (LP2 releases the clip every frame there), 1 in gameplay areas or sRender +0x21", GetMc_lp2LimitWindow, NoSet},
 };
 #undef FEEL
 #undef CFG
