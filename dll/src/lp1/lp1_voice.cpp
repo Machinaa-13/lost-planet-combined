@@ -599,12 +599,7 @@ void InitOnce() {
 // (sPlanetMain::vfunc_06 0x00854BBB sets sSound TotalMasterVol +0x3CF08 to 1 or 0 every frame through 0x00575CF0,
 // thiscall (float level, int convert), RET 8, from the window-active byte at [0x018D0CC0] + 0x20). Agents' copies
 // run in the background, so for loopback recordings we keep the level the game would have in front.
-using SetTotal_t = void(__fastcall*)(BYTE* snd, void* edx, float level, int convert);
-SetTotal_t oSetTotal;
-void __fastcall hkSetTotal(BYTE* snd, void* edx, float level, int convert) {
-    if (level <= 0.f) level = 1.f;
-    oSetTotal(snd, edx, level, convert);
-}
+// Volume 2026-11-07: the hook itself is in ui\ui_volume.cpp now (with [Audio] MasterVolume / MuteWhenUnfocused).
 
 const Lp1StageHook kHook = {"voices + audio cues (Chime)", nullptr, nullptr, nullptr, nullptr,
                             [](const char*) { StopLine(); g_items.clear(); g_queueEnd = 0; }};
@@ -616,9 +611,8 @@ void Lp1VoiceInstall() {
     InitOnce();
     Lp1MissionAddHook(&kHook);
     Log("lp1 voice: %s ([LP1Test] Voices; door 'mission audio')", g_on ? "ON" : "off");
-    std::wstring ini = g_gameDir + L"\\LPC.ini";
-    if (GetPrivateProfileIntW(L"Dev", L"Enabled", 0, ini.c_str()) && GetPrivateProfileIntW(L"Dev", L"AudioInBackground", 0, ini.c_str()))
-        HookCode((void*)0x00575CF0, (void*)hkSetTotal, (void**)&oSetTotal, "sSound total volume 0x00575CF0 ([Dev] AudioInBackground: no mute in the background)");
+    // Volume 2026-11-07: [Dev] AudioInBackground moved into ui\ui_volume.cpp's hook on the same function (master
+    // volume, mute when unfocused); two hooks on 0x00575CF0 can't both go in
 }
 
 // Cine2 2026-11-06: ui_report.cpp Open(lp1) (game thread): the results theme of a cleared LP1 mission starts now

@@ -4,6 +4,7 @@
 #include "../door/door.h"  // DoorEnabled (Lens 2026-11-02)
 #include "ui_ingame.h"     // Atrium 2026-11-02
 #include "ui_custom.h"     // Tailor 2026-11-02: loadout screen over the customize room
+#include "ui_volume.h"     // Volume 2026-11-07
 #include <dxgi.h>
 #include <d3d11.h>
 
@@ -17,6 +18,7 @@ bool UiEnabled() { return g_enabled; }
 static void CursorHooksInstall();
 
 void UiInstall() {
+    VolumeInstall();  // Volume 2026-11-07: [Audio] volumes (ui_volume.cpp), also with LP2's old menus
     if (IniStr(L"UI", L"NewMenus", "").empty()) IniWrite(L"UI", L"NewMenus", "1");  // make the switch visible in LPC.ini
     g_enabled = IniInt(L"UI", L"NewMenus", 1) != 0;
     Log("ui: new menus %s ([UI] NewMenus)", g_enabled ? "on" : "off");

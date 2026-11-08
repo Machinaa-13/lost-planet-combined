@@ -4,6 +4,7 @@
 // settings; keybinds should have their own page in the settings."
 #include "ui_setpages.h"
 #include "ui_keys.h"
+#include "ui_volume.h"  // Volume 2026-11-07: the AUDIO page's volume rows
 #include "../feel/feel.h"
 #include <cmath>
 #include <cstdio>
@@ -264,6 +265,24 @@ const PRow kHud[] = {
 // ---------------------------------------------------------------- AUDIO
 const char* kMusic[] = {"Random", "LP1", "LP2", "All"};
 const PRow kAudio[] = {
+    // Volume 2026-11-07: the volumes (ui_volume.cpp): LP2's own mixer categories, heard at the next sound update
+    HEADER("VOLUME"),
+    {"MASTER VOLUME", "Everything the game plays: sounds, music, voices and cut-scenes of both campaigns, and the menu "
+                      "music.", 0,
+     V { sprintf_s(o, n, "%d%%", VolumeGet(VolMaster)); }, S { VolumeStep(VolMaster, d); }, [] { return !VolumeActive(); }},
+    {"MUSIC VOLUME", "Music in both campaigns: LP2's and LP1's stage music, boss themes, the results theme.", 0,
+     V { sprintf_s(o, n, "%d%%", VolumeGet(VolMusic)); }, S { VolumeStep(VolMusic, d); }, [] { return !VolumeActive(); }},
+    {"EFFECTS VOLUME", "Sound effects: weapons, explosions, Akrid, Vital Suits, footsteps, ambience (wind, rain), menus.", 0,
+     V { sprintf_s(o, n, "%d%%", VolumeGet(VolEffects)); }, S { VolumeStep(VolEffects, d); }, [] { return !VolumeActive(); }},
+    {"VOICE VOLUME", "Radio, characters' voices and cut-scenes. A cut-scene's sound (LP2's and LP1's) is one mix of "
+                     "voices and music, so it follows this row.", 0,
+     V { sprintf_s(o, n, "%d%%", VolumeGet(VolVoice)); }, S { VolumeStep(VolVoice, d); }, [] { return !VolumeActive(); }},
+    {"MENU MUSIC VOLUME", "Our title menu's music (also on the loadout screen), apart from MUSIC VOLUME.", 0,
+     V { sprintf_s(o, n, "%d%%", VolumeGet(VolMenuMusic)); }, S { VolumeStep(VolMenuMusic, d); }, [] { return !VolumeActive(); }},
+    {"MUTE WHEN UNFOCUSED", "On: silent while another window is in front (LP2's own behaviour). Off: the game keeps "
+                            "playing its sound in the background.", 0,
+     V { OnOff(o, n, VolumeMuteUnfocused()); }, S { (void)d; VolumeToggleMuteUnfocused(); }, [] { return !VolumeActive(); }},
+    HEADER("TITLE MENU"),
     {"MENU MUSIC", "Our title menu's music. Random: the menu themes of both games. LP1 / LP2: one game's. All: every "
                    "track we know.", 0,
      V { Put(o, n, kMusic[Pick(IniStr(L"Audio", L"MenuMusic", "Random"), kMusic, 4)]); },
@@ -271,8 +290,7 @@ const PRow kAudio[] = {
     {"NOW PLAYING NOTICE", "A small corner notice with the track's name when one starts.", 0,
      V { OnOff(o, n, IniInt(L"Audio", L"MenuMusicToast", 1) != 0); },
      S { (void)d; IniWrite(L"Audio", L"MenuMusicToast", IniInt(L"Audio", L"MenuMusicToast", 1) ? "0" : "1"); }, nullptr},
-    LATER("MUSIC VOLUME", "LP2's own music volume (its options menu has it; ours comes later)."),
-    LATER("EFFECTS VOLUME", "LP2's own sound effects volume."),
+    HEADER("ACCESSIBILITY"),  // Volume 2026-11-07
     LATER("SOUND CAPTIONS", "Captions for important sounds (accessibility)."),
 };
 
