@@ -54,6 +54,7 @@ class Hunk:
         self.owner, self.how, self.mixed, self.cands = None, "", [], []
         self.new_file = False
         self.id = ""
+        self.unknown = []                                 # unknown '<Word> 2026-..' marks it adds (Branch 2026-11-08)
 
     def plus(self):
         return b"".join(l[1:] for l in self.lines if l.startswith(b"+")).decode("utf-8", "replace")
@@ -78,7 +79,8 @@ class Hunk:
     def to_dict(self):
         return {"id": self.id, "file": self.path, "old": [self.a, self.b], "new": [self.c, self.d],
                 "owner": self.owner, "how": self.how, "confidence": self.conf, "mixed": self.mixed,
-                "candidates": self.cands, "new_file": self.new_file, "first": self.first_text()}
+                "candidates": self.cands, "new_file": self.new_file, "first": self.first_text(),
+                "unknown_marks": [m for _, m in self.unknown]}
 
 
 class FilePatch:
@@ -210,6 +212,10 @@ def attribute(repo, files, assigns=()):
         for h in f.hunks:
             plus, minus = h.plus(), h.minus()
             pm, mm = all_marks(plus, names), all_marks(minus, names)
+            # Branch 2026-11-08: a '<Word> date' mark of no teammate (11-07: 'Fix 2026-11-07' made 'Fix' the owner and
+            # the gate dropped Match's crash fix) is never an owner; reported loudly, the hunk goes through the rules
+            gone = set(ml.unknown_marks(minus, names))
+            h.unknown = [m for m in ml.unknown_marks(plus, names) if m not in gone]
             new = [n for n in pm if n not in mm]
             h.cands = new or pm
             if f.new_file:
@@ -535,12 +541,38 @@ def report(files, w=sys.stdout.write):
         for h, why in trouble:
             w("  %-44s %s\n" % ("%s:%d" % (h.path, h.c), why))
             w("  %-44s   %s\n" % ("", h.first_text()))
+    warn_unknown(files, w=w)
     return by, trouble
+
+
+def warn_unknown(files, staged_ids=None, w=sys.stdout.write):
+    """Loud list of hunks that add a '<Word> date' mark of no teammate in the brief's table / shared notes (Branch
+    2026-11-08). Such a word never becomes an owner: the hunk's owner (if any) came from the other rules. With
+    staged_ids: whether this stage run took the hunk."""
+    hs = [h for f in files for h in f.hunks if h.unknown]
+    if not hs:
+        return 0
+    w("!!! %d hunk(s) add a '<Word> date' mark of NO known teammate (team-brief table + shared <Name>.md notes).\n"
+      "!!! Not treated as an owner; check who wrote each one (--assign file:line=Name), or add the teammate to the\n"
+      "!!! brief's table if it's a real one:\n" % len(hs))
+    for h in hs:
+        took = ""
+        if staged_ids is not None:
+            took = "  [STAGED in this run]" if h.id in staged_ids else "  [not staged]"
+        w("!!!   %-40s marks %s -> owner %s%s%s\n" % (
+            "%s:%d" % (h.path, h.c), ", ".join("'%s'" % m for _, m in h.unknown),
+            h.owner or ("MIXED " + "+".join(h.mixed) if h.mixed else "NONE"), (" (%s)" % h.how) if h.owner else "", took))
+        w("!!!   %-40s   %s\n" % ("", h.first_text()))
+    return len(hs)
 
 
 def stage(repo, files, name, into, strict=False, split=False, patch_out=None, check_only=False, w=sys.stdout.write):
     names = ml.known_names()
-    name = ml.canon(name, names) or name
+    if not ml.canon(name, names):
+        w("STOP: '%s' is no teammate in the brief's table or the shared notes (%s): refused (Branch 2026-11-08)\n" % (
+            name, ml.SHARED_NOTES))
+        return 5, None
+    name = ml.canon(name, names)
     chosen, picked, skipped_weak, blockers, split_notes = {}, [], [], [], []
     for f in files:
         for h in f.hunks:
@@ -566,6 +598,7 @@ def stage(repo, files, name, into, strict=False, split=False, patch_out=None, ch
             picked.append(h)
         if f.binary and any(h.owner == name for h in f.hunks):
             blockers.append(Hunk(f.path, b"", 0, 0, 0, 0))
+    warn_unknown(files, set(chosen), w)
     if blockers:
         w("STOP: %d hunk(s) mix %s with someone else (whole hunks only%s):\n" % (
             len(blockers), name, "; --split couldn't cut them" if split else "; try --split for pure additions"))

@@ -1,9 +1,23 @@
-"""The whole merge check for one teammate (Merge, 2026-11-06). Never commits, never installs into game\\LP2.
+"""The whole merge check for one teammate (Merge, 2026-11-06; branch flow: Branch, 2026-11-08). Never commits to
+main, never installs into game\\LP2.
 
-  python work\\merge\\gate.py Stride2 [--split] [--strict] [--assign file:line=Name ...] [--copy LP2p]
+Branch flow (one worktree + branch per teammate, merge\\team.ps1; the default when team/<name> exists):
+  python work\\merge\\gate.py Stride3                 (= --branch team/stride3)
+  python work\\merge\\gate.py --branch team/stride3 [--base main] [--no-smoke] [--hud] [--scenarios quick] ...
+  1. the gate worktree (work\\scratch\\merge\\wt) reset to main's tip, MinHook sources copied in, then
+     git merge --no-ff team/<name>. A merge conflict -> NOT READY with the files listed (exit 2; the teammate runs
+     team.ps1 update -Name <Name>, resolves on the branch, gates again). The merge commit is kept as refs/gate/<name>.
+  2. hooks.py --diff against main's tip (what the branch adds), plus its new hook addresses against the main
+     checkout's uncommitted edits (old-flow teammates; CONFLICT) and the other unmerged team/* branches (WARN)
+  3. build default + split, 4. smoke on LP2p (never while Chris's game\\LP2 runs), optional --hud / --scenarios
+  5. READY -> the lead's one command: git -C work merge --ff-only <gate merge commit> (also in gate\\<Name>\\merge.ps1),
+     or what blocks it (main checkout not on main, main moved, uncommitted edits in files the merge changes)
+
+Mark flow (old: teammates' uncommitted edits in the shared work\\, lines marked '// <Name> 2026-11-0x'):
+  python work\\merge\\gate.py Stride2 --marks [--split] [--strict] [--assign file:line=Name ...] [--copy LP2p]
                                      [--no-smoke] [--smoke-split] [--stops "lp1 223,dev"] [--wt <worktree>]
-
-Steps (stops cleanly between them when work\\STOP exists):
+  (--marks is implied when there is no team/<name> branch.) Names: only the brief's teammates table + the shared
+  notes' <Name>.md files; unknown '<Word> date' marks are listed loudly, never made owners.
   1. my worktree (default work\\scratch\\merge\\wt) reset to the main checkout's HEAD, MinHook sources copied in
   2. owners.py --stage <Name> into it (only that teammate's hunks; stops on a mixed hunk unless --split cuts it)
   3. hooks.py --diff in the worktree: hooks / patches the teammate adds and any conflict they bring
@@ -12,7 +26,8 @@ Steps (stops cleanly between them when work\\STOP exists):
   6. summary + the exact commands for the lead to commit just these hunks from the main checkout
      (git hash-object -w + git update-index --cacheinfo + git commit, the lead's usual way: the other teammates'
      edits stay in the working tree), also written to gate\\<Name>\\commit.ps1
-Exit code: 0 ready to commit, 1 something failed (see the summary), 2 stopped before building.
+Exit code: 0 ready, 1 something failed (see the summary), 2 stopped before building (staging / merge conflict),
+3 STOP file.
 """
 import argparse
 import datetime
@@ -28,12 +43,16 @@ import owners  # noqa: E402
 import hooks  # noqa: E402
 
 DEFAULT_WT = os.path.join(ml.SCRATCH, "wt")
+# Capcom formats and our build outputs: never in git (CLAUDE.md). A branch that adds one is NOT READY.
+FORBIDDEN_EXT = (".arc", ".exe", ".dll", ".pdb", ".gpr", ".tex", ".mod", ".lmt", ".sbc", ".hkx", ".xfs", ".mrl",
+                 ".efl", ".xwb", ".xsb", ".xgs", ".sngw", ".wmv", ".bik", ".lib", ".obj", ".exp", ".ilk")
+BIG_FILE = 5 * 1024 * 1024
 
 
-def ensure_wt(wt):
+def ensure_wt(wt, target=None):
     if not os.path.isdir(wt):
-        ml.git(ml.WORK, "worktree", "add", "--detach", wt, "HEAD")
-    ml.reset_worktree(wt)
+        ml.git(ml.WORK, "worktree", "add", "--detach", wt, target or "HEAD")
+    ml.reset_worktree(wt, target)
     ml.prepare_worktree(wt)
     return ml.head_commit(wt)
 
@@ -69,9 +88,363 @@ def commit_commands(name, wt, paths, summary, head, snap):
     return "\n".join(lines)
 
 
+# ---------------------------------------------------------------- checks shared by both flows
+class Run:
+    def __init__(self, a, name):
+        self.a, self.name, self.t0 = a, name, time.time()
+        self.out = os.path.join(ml.SCRATCH, "gate", name)
+        os.makedirs(self.out, exist_ok=True)
+        self.res = {"name": name, "started": datetime.datetime.now().isoformat(timespec="seconds"), "steps": {}}
+        self.verdict = []
+        self.warns = []
+
+    def save(self):
+        self.res["seconds"] = round(time.time() - self.t0, 1)
+        with open(os.path.join(self.out, "gate.json"), "w", encoding="utf-8") as f:
+            json.dump(self.res, f, indent=1, default=str)
+
+    def step(self, title):
+        ml.check_stop(title)
+        print("\n==== %s" % title, flush=True)
+
+
+def branch_hook_clashes(new_sites, skip_branch, base):
+    """New hook addresses of this run against the other unmerged team/* branches (what each adds over base)."""
+    fmap = ml.FunctionMap(ml.WORK)
+    paths = [hooks.SRC, "dll/build.bat"]
+    mine = {}
+    for s in new_sites:
+        if s["kind"] == "hook" and s["address"] is not None:
+            mine.setdefault(s["address"], []).append(s)
+    if not mine:
+        return []
+    base_sigs = None
+    out = []
+    for br, tip in ml.team_branches():
+        if br == skip_branch:
+            continue
+        if ml.git(ml.WORK, "rev-list", "--count", "%s..%s" % (base, tip)).strip() == "0":
+            continue  # nothing main doesn't have
+        if base_sigs is None:
+            base_sigs = {hooks.site_sig(b) for b in hooks.scan(ml.head_files(ml.WORK, paths, base), fmap)}
+        for s in hooks.scan(ml.head_files(ml.WORK, paths, tip), fmap):
+            if s["kind"] in ("hook", "rebuild") and s["address"] in mine and hooks.site_sig(s) not in base_sigs:
+                for m in mine[s["address"]]:
+                    out.append("0x%08X: %s:%d (%s) is also hooked on %s (not merged yet) at %s:%d" % (
+                        s["address"], m["file"], m["line"], m["owner"], br, s["file"], s["line"]))
+    return out
+
+
+def chris_playing():
+    """Chris's copy game\\LP2 running: no smoke (lead 2026-11-06: a gate smoke while he played slowed his game)."""
+    try:
+        import smoke
+        return smoke.copy_pids("LP2")
+    except Exception:
+        return []
+
+
+def checks(r, wt, hr, skip_branch=None, base=None):
+    """Steps after staging / merging: hook report, clashes, builds, smoke. Returns (nconf, clash, builds, smokes)."""
+    a, name = r.a, r.name
+    nconf = hooks.print_report(hr)
+    r.res["steps"]["hooks"] = {"conflicts": nconf, "flags": hr["flags"],
+                               "new_sites": [hooks.site_ref(s) for s in hr["new_sites"]],
+                               "changed_sites": [hooks.site_ref(s) for s in hr["changed_sites"]],
+                               "removed_sites": hr["removed_sites"]}
+    # the same new hook addresses against everything else in the main checkout (other teammates' uncommitted hooks)
+    main_sites = hooks.run(ml.WORK)["sites"]
+    clash = []
+    for s in hr["new_sites"]:
+        if s["kind"] != "hook" or s["address"] is None:
+            continue
+        for m in main_sites:
+            if m["kind"] in ("hook", "rebuild") and m["address"] == s["address"] and m["file"] != s["file"]:
+                clash.append("0x%08X: %s:%d (%s) also hooked at %s:%d (%s, main checkout)" % (
+                    s["address"], s["file"], s["line"], name, m["file"], m["line"], m["owner"]))
+    r.res["steps"]["hooks"]["clash_with_main"] = clash
+    for c in clash:
+        print("  CONFLICT (with the main checkout) " + c)
+    try:
+        bclash = branch_hook_clashes(hr["new_sites"], skip_branch, base or ml.rev(ml.WORK, ml.MAIN_BRANCH))
+    except Exception as e:  # never let the courtesy check break the gate
+        bclash = ["(branch check failed: %s)" % e]
+    r.res["steps"]["hooks"]["clash_with_branches"] = bclash
+    for c in bclash:
+        print("  WARN (another teammate's branch) " + c)
+    if bclash:
+        r.warns.append("%d hook address(es) also hooked on another unmerged branch" % len(bclash))
+    if nconf or clash:
+        r.verdict.append("hook conflict")
+    r.save()
+    builds = {}
+    for split in (False, True):
+        kind = "split" if split else "default"
+        r.step("build %s" % kind)
+        bdir = os.path.join(r.out, kind)
+        ok, dt, tail = ml.build(wt, bdir, split, log=bdir + ".log")
+        builds[kind] = {"ok": ok, "seconds": round(dt), "dir": bdir, "tail": tail}
+        print("%s build: %s in %d s%s" % (kind, "ok" if ok else "FAILED", dt, ("\n" + tail) if not ok else ""))
+        if not ok:
+            r.verdict.append("%s build failed" % kind)
+    r.res["steps"]["build"] = builds
+    r.save()
+    smokes = {}
+    if not a.no_smoke:
+        pids = chris_playing()
+        if pids:
+            print("\nsmoke NOT run: Chris's game\\LP2 is running (pid %s). Re-run the gate when it's closed "
+                  "(or --no-smoke for a build-only check)." % pids)
+            r.verdict.append("smoke not run (game\\LP2 running)")
+            r.res["steps"]["smoke"] = {"skipped": "game\\LP2 running", "pids": pids}
+            return nconf, clash, builds, smokes
+        import smoke
+        for kind in (["default", "split"] if a.smoke_split else ["default"]):
+            if not builds[kind]["ok"]:
+                continue
+            r.step("smoke.py %s with the %s build" % (a.copy, kind))
+            sm = smoke.Smoke(a.copy, builds[kind]["dir"], True, a.stops or smoke.DEFAULT_STOPS)
+            sm.scenarios = a.scenarios
+            rc = sm.run()
+            sm.res["events"] = sm.events
+            jp = os.path.join(r.out, "smoke-%s.json" % kind)
+            with open(jp, "w", encoding="utf-8") as f:
+                json.dump(sm.res, f, indent=1)
+            print(sm.summary())
+            smokes[kind] = {"rc": rc, "verdict": sm.res["verdict"], "json": jp, "summary": sm.summary()}
+            if rc != 0:
+                r.verdict.append("smoke %s %s" % (kind, sm.res["verdict"]))
+        if a.hud and builds["default"]["ok"]:
+            r.step("smoke.py %s --hud (HUD / menu screenshots at %s)" % (a.copy, smoke.HUD_RES))
+            sm = smoke.Smoke(a.copy, builds["default"]["dir"], True)
+            rc = sm.hud_run(smoke.HUD_RES)
+            sm.res["events"] = sm.events
+            jp = os.path.join(r.out, "hud.json")
+            with open(jp, "w", encoding="utf-8") as f:
+                json.dump(sm.res, f, indent=1)
+            print(sm.hud_summary())
+            smokes["hud"] = {"rc": rc, "verdict": sm.res["verdict"], "json": jp, "summary": sm.hud_summary()}
+            if rc != 0:
+                r.verdict.append("hud check %s" % sm.res["verdict"])
+    r.res["steps"]["smoke"] = smokes
+    return nconf, clash, builds, smokes
+
+
+def summary_line(r, what, base, hr, nconf, clash, builds, smokes):
+    return "Merge gate: %s at %s; hooks: %d new, %d conflicts; builds: %s; smoke %s: %s" % (
+        what, base[:7], len(hr["new_sites"]), nconf + len(clash),
+        ", ".join("%s %s" % (k, "ok" if v["ok"] else "FAILED") for k, v in builds.items()), r.a.copy,
+        ", ".join("%s %s" % (k, v["verdict"]) for k, v in smokes.items()) or "not run")
+
+
+# ---------------------------------------------------------------- branch flow (Branch 2026-11-08)
+def branch_gate(a):
+    branch = a.branch or ml.team_branch(a.name)
+    if not branch.startswith(ml.TEAM_PREFIX):
+        branch = ml.TEAM_PREFIX + branch
+    name = a.name or branch[len(ml.TEAM_PREFIX):]
+    r = Run(a, name)
+    res = r.res
+    res.update(flow="branch", branch=branch)
+
+    def stop(verdict, code):
+        res["verdict"] = verdict
+        r.save()
+        print("\n==== %s: %s" % (name, verdict))
+        sys.exit(code)
+
+    r.step("1. gate worktree at %s + git merge --no-ff %s" % (a.base, branch))
+    tip = ml.rev(ml.WORK, "refs/heads/" + branch)
+    base = ml.rev(ml.WORK, a.base)
+    if not tip:
+        stop("STOPPED: no branch %s (merge\\team.ps1 list)" % branch, 2)
+    if not base:
+        stop("STOPPED: base %s not found" % a.base, 2)
+    ahead = int(ml.git(ml.WORK, "rev-list", "--count", "%s..%s" % (base, tip)).strip())
+    behind = int(ml.git(ml.WORK, "rev-list", "--count", "%s..%s" % (tip, base)).strip())
+    subjects = [l for l in ml.git(ml.WORK, "log", "--reverse", "--format=%h %s", "%s..%s" % (base, tip)).splitlines() if l]
+    res.update(base=base, tip=tip, ahead=ahead, behind=behind, commits=subjects)
+    print("%s at %s: %d commit(s) not in %s (%s), %d of %s's not in the branch" % (
+        branch, tip[:7], ahead, a.base, base[:7], behind, a.base))
+    for s in subjects:
+        print("  " + s)
+    if ahead == 0:
+        stop("NOTHING TO MERGE: %s has no commit that %s doesn't have" % (branch, a.base), 2)
+    wtc = ensure_wt(a.wt, base)
+    print("%s at %s" % (a.wt, wtc[:7]))
+    msg = "Merge %s (%s): %d commit(s)\n\n%s\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" % (
+        branch, name, ahead, "\n".join("- " + s.split(" ", 1)[1][:200] for s in subjects))
+    rc, out, err = ml.git_rc(a.wt, "merge", "--no-ff", "--no-edit", "-m", msg, tip)
+    if rc != 0:
+        conflicts = [l for l in ml.git(a.wt, "diff", "--name-only", "--diff-filter=U").splitlines() if l]
+        print((out + err).strip())
+        ml.git_rc(a.wt, "merge", "--abort")
+        res["steps"]["merge"] = {"rc": rc, "conflicts": conflicts, "output": (out + err).strip()[-3000:]}
+        print("\nmerge CONFLICT in %d file(s):" % len(conflicts))
+        for c in conflicts:
+            print("  " + c)
+        print("The teammate: powershell -ExecutionPolicy Bypass -File \"%s\" update -Name %s%s   (merges %s into the "
+              "branch;\nresolve those files there, commit), then gate again." % (
+                  os.path.join(ml.WORK, "merge", "team.ps1"), name,
+                  "" if a.base == ml.MAIN_BRANCH else " -Base " + a.base, a.base))
+        stop("NOT READY: merge conflict in %s" % (", ".join(conflicts) or "(see the git output)"), 2)
+    merge = ml.head_commit(a.wt)
+    ml.git(ml.WORK, "update-ref", "refs/gate/" + name.lower(), merge)   # keeps the commit for the lead's ff-only
+    changed = []
+    for l in ml.git(ml.WORK, "diff", "--name-status", "--no-renames", base, merge).splitlines():
+        st, p = l.split("\t", 1)
+        changed.append((st, p))
+    res["steps"]["merge"] = {"rc": 0, "merge": merge, "files": ["%s %s" % c for c in changed]}
+    print("merged: %s (refs/gate/%s), %d file(s) changed against %s" % (merge[:7], name.lower(), len(changed), a.base))
+    for st, p in changed:
+        print("  %s %s" % (st, p))
+    bad = []
+    for st, p in changed:
+        if st == "D":
+            continue
+        if p.lower().endswith(FORBIDDEN_EXT):
+            bad.append("%s (file type that never goes into git)" % p)
+            continue
+        size = int(ml.git(ml.WORK, "cat-file", "-s", "%s:%s" % (merge, p)).strip() or 0)
+        if size > BIG_FILE:
+            r.warns.append("%s is %.1f MB (game data? generated dump?)" % (p, size / 1048576.0))
+    if bad:
+        for b in bad:
+            print("  FORBIDDEN " + b)
+        r.verdict.append("forbidden file(s): " + ", ".join(bad))
+    for w_ in r.warns:
+        print("  WARN " + w_)
+    r.save()
+
+    r.step("2. hooks.py --diff against %s (what %s adds)" % (a.base, branch))
+    hr = hooks.run(a.wt, diff=True, base=base, owner=name)
+    nconf, clash, builds, smokes = checks(r, a.wt, hr, skip_branch=branch, base=base)
+
+    ok = not r.verdict
+    res["verdict"] = "READY" if ok else "NOT READY: " + ", ".join(r.verdict)
+    res["warnings"] = r.warns
+    summary = summary_line(r, "%s (%d commits, %d files)" % (branch, ahead, len(changed)), base, hr, nconf, clash,
+                           builds, smokes)
+    # the lead's step: fast-forward main to the gate's merge commit
+    blockers = []
+    head_ref = ml.git_rc(ml.WORK, "symbolic-ref", "--short", "-q", "HEAD")[1].strip()
+    main_tip = ml.rev(ml.WORK, "refs/heads/" + ml.MAIN_BRANCH)
+    if head_ref != ml.MAIN_BRANCH:
+        blockers.append("the main checkout is on '%s', not %s" % (head_ref or "a detached HEAD", ml.MAIN_BRANCH))
+    if main_tip != base:
+        if ml.git_rc(ml.WORK, "merge-base", "--is-ancestor", main_tip, merge)[0] != 0:
+            blockers.append("%s is at %s now, the gate merged onto %s (%s): run the gate again" % (
+                ml.MAIN_BRANCH, (main_tip or "?")[:7], a.base, base[:7]))
+    touched = {p for _, p in changed}
+    dirty = []
+    for l in ml.git(ml.WORK, "status", "--porcelain", "--untracked-files=all", "--no-renames").splitlines():
+        p = l[3:].strip().strip('"')
+        if p in touched:
+            dirty.append("%s %s" % (l[:2].strip(), p))
+    if dirty:
+        blockers.append("uncommitted edits in the main checkout in file(s) this merge changes (git would refuse): " +
+                        ", ".join(dirty))
+    res["ff_blockers"] = blockers
+    cmds = "\n".join([
+        "# %s: merge %s (%s) into %s: fast-forward to the gate's merge commit (work\\merge\\gate.py %s)" % (
+            datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), branch, name, ml.MAIN_BRANCH, name),
+        "$w = \"%s\"" % ml.WORK,
+        "if ((git -C $w symbolic-ref --short HEAD) -ne \"%s\") { throw \"the main checkout isn't on %s\" }" % (
+            ml.MAIN_BRANCH, ml.MAIN_BRANCH),
+        "if ((git -C $w rev-parse %s) -ne \"%s\") { throw \"%s moved since the gate run: run gate.py %s again\" }" % (
+            ml.MAIN_BRANCH, base, ml.MAIN_BRANCH, name),
+        "git -C $w merge --ff-only %s" % merge,
+        "git -C $w log --oneline -%d" % min(ahead + 1, 8)])
+    mp = os.path.join(r.out, "merge.ps1")
+    with open(mp, "w", encoding="utf-8") as f:
+        f.write(cmds + "\n")
+    res["merge_ps1"] = mp
+    res["merge"] = merge
+    r.save()
+    print("\n==== %s: %s (%.0f s)" % (name, res["verdict"], time.time() - r.t0))
+    print(summary)
+    for w_ in r.warns:
+        print("WARN " + w_)
+    if ok:
+        if blockers:
+            print("\nREADY, but the fast-forward is blocked right now:")
+            for b in blockers:
+                print("  - " + b)
+            print("When that's cleared (PowerShell; nothing has been merged or installed):")
+        else:
+            print("\nFor the lead (PowerShell; nothing has been merged or installed):")
+        print(cmds)
+        print("\n(also in %s; the merge commit is kept as refs/gate/%s)" % (mp, name.lower()))
+    sys.exit(0 if ok else 1)
+
+
+# ---------------------------------------------------------------- mark flow (Merge 2026-11-06)
+def marks_gate(a):
+    name = ml.canon(a.name)
+    if not name:
+        sys.exit("gate.py: '%s' is no teammate in the brief's table or the shared notes' <Name>.md files, and there's no "
+                 "branch %s (Branch 2026-11-08: unknown names are refused; add the row to team-brief.md)" % (
+                     a.name, ml.team_branch(a.name)))
+    r = Run(a, name)
+    res = r.res
+    res["flow"] = "marks"
+    # 1
+    r.step("1. worktree at HEAD")
+    head = ensure_wt(a.wt)
+    res["head"] = head
+    print("%s at %s" % (a.wt, head[:7]))
+    # 2
+    r.step("2. owners.py --stage %s" % name)
+    files = owners.attribute(ml.WORK, owners.collect(ml.WORK, owners.DEFAULT_PATHS), a.assign)
+    rc, patch = owners.stage(ml.WORK, files, name, a.wt, strict=a.strict, split=a.split)
+    staged = [l[3:] for l in ml.git(a.wt, "status", "--porcelain", "--untracked-files=all").splitlines()]
+    unknown = [h.to_dict() for f in files for h in f.hunks if h.unknown]
+    res["steps"]["stage"] = {"rc": rc, "patch": patch, "files": staged, "unknown_marks": unknown,
+                             "hunks": [h.to_dict() for f in files for h in f.hunks if h.owner == name or name in h.mixed]}
+    if unknown:
+        r.warns.append("%d hunk(s) with an unknown '<Word> date' mark (listed with !!! above)" % len(unknown))
+    if rc != 0:
+        res["verdict"] = "STOPPED: staging failed (rc %d)" % rc
+        r.save()
+        print("\n%s: %s" % (name, res["verdict"]))
+        sys.exit(2)
+    # 3
+    r.step("3. hooks.py --diff in the worktree")
+    hr = hooks.run(a.wt, diff=True)
+    nconf, clash, builds, smokes = checks(r, a.wt, hr)
+    # 6
+    ok = not r.verdict
+    res["verdict"] = "READY" if ok else "NOT READY: " + ", ".join(r.verdict)
+    res["warnings"] = r.warns
+    summary = summary_line(r, "%d hunks in %d files" % (len(res["steps"]["stage"]["hunks"]), len(staged)), head, hr,
+                           nconf, clash, builds, smokes)
+    snap = os.path.join(r.out, "files")
+    if os.path.isdir(snap):
+        import shutil
+        shutil.rmtree(snap)
+    cmds = commit_commands(name, a.wt, staged, summary, head, snap)
+    with open(os.path.join(r.out, "commit.ps1"), "w", encoding="utf-8") as f:
+        f.write(cmds + "\n")
+    res["commit_ps1"] = os.path.join(r.out, "commit.ps1")
+    r.save()
+    print("\n==== %s: %s (%.0f s)" % (name, res["verdict"], time.time() - r.t0))
+    print(summary)
+    for w_ in r.warns:
+        print("WARN " + w_)
+    print("files: " + ", ".join(staged))
+    print("\nFor the lead (PowerShell; nothing has been committed or installed):")
+    print(cmds)
+    print("\n(also in %s; the staged files are kept in %s)" % (res["commit_ps1"], snap))
+    sys.exit(0 if ok else 1)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("name")
+    ap.add_argument("name", nargs="?")
+    ap.add_argument("--branch", help="team/<name>: the branch flow (default when that branch exists)")
+    ap.add_argument("--marks", action="store_true", help="the old mark flow even if team/<name> exists")
+    ap.add_argument("--base", default=ml.MAIN_BRANCH, help="branch flow: merge onto this commit (default main; "
+                                                           "e.g. refs/gate/<other> to try two merges in a row)")
     ap.add_argument("--wt", default=DEFAULT_WT)
     ap.add_argument("--split", action="store_true")
     ap.add_argument("--strict", action="store_true")
@@ -83,132 +456,12 @@ def main():
     ap.add_argument("--scenarios", metavar="TAGS", help="smoke also runs Probe's scenario suite (e.g. quick)")
     ap.add_argument("--hud", action="store_true", help="also the HUD / menu screenshot check (smoke.py --hud)")
     a = ap.parse_args()
-    t0 = time.time()
-    name = ml.canon(a.name) or a.name
-    out = os.path.join(ml.SCRATCH, "gate", name)
-    os.makedirs(out, exist_ok=True)
-    res = {"name": name, "started": datetime.datetime.now().isoformat(timespec="seconds"), "steps": {}}
-    verdict = []
-
-    def save():
-        res["seconds"] = round(time.time() - t0, 1)
-        with open(os.path.join(out, "gate.json"), "w", encoding="utf-8") as f:
-            json.dump(res, f, indent=1, default=str)
-
-    def step(title):
-        ml.check_stop(title)
-        print("\n==== %s" % title, flush=True)
-
-    # 1
-    step("1. worktree at HEAD")
-    head = ensure_wt(a.wt)
-    res["head"] = head
-    print("%s at %s" % (a.wt, head[:7]))
-    # 2
-    step("2. owners.py --stage %s" % name)
-    files = owners.attribute(ml.WORK, owners.collect(ml.WORK, owners.DEFAULT_PATHS), a.assign)
-    rc, patch = owners.stage(ml.WORK, files, name, a.wt, strict=a.strict, split=a.split)
-    staged = [l[3:] for l in ml.git(a.wt, "status", "--porcelain", "--untracked-files=all").splitlines()]
-    res["steps"]["stage"] = {"rc": rc, "patch": patch, "files": staged,
-                             "hunks": [h.to_dict() for f in files for h in f.hunks if h.owner == name or name in h.mixed]}
-    if rc != 0:
-        res["verdict"] = "STOPPED: staging failed (rc %d)" % rc
-        save()
-        print("\n%s: %s" % (name, res["verdict"]))
-        sys.exit(2)
-    # 3
-    step("3. hooks.py --diff in the worktree")
-    hr = hooks.run(a.wt, diff=True)
-    nconf = hooks.print_report(hr)
-    res["steps"]["hooks"] = {"conflicts": nconf, "flags": hr["flags"],
-                             "new_sites": [hooks.site_ref(s) for s in hr["new_sites"]],
-                             "changed_sites": [hooks.site_ref(s) for s in hr["changed_sites"]],
-                             "removed_sites": hr["removed_sites"]}
-    # the same new hook addresses against everything else in the main checkout (other teammates' uncommitted hooks)
-    main_sites = hooks.run(ml.WORK)["sites"]
-    clash = []
-    for s in hr["new_sites"]:
-        if s["kind"] != "hook" or s["address"] is None:
-            continue
-        for m in main_sites:
-            if m["kind"] in ("hook", "rebuild") and m["address"] == s["address"] and m["file"] != s["file"]:
-                clash.append("0x%08X: %s:%d (%s) also hooked at %s:%d (%s, main checkout)" % (
-                    s["address"], s["file"], s["line"], name, m["file"], m["line"], m["owner"]))
-    res["steps"]["hooks"]["clash_with_main"] = clash
-    for c in clash:
-        print("  CONFLICT (with the main checkout) " + c)
-    if nconf or clash:
-        verdict.append("hook conflict")
-    save()
-    # 4
-    builds = {}
-    for split in (False, True):
-        kind = "split" if split else "default"
-        step("4. build %s" % kind)
-        bdir = os.path.join(out, kind)
-        ok, dt, tail = ml.build(a.wt, bdir, split, log=bdir + ".log")
-        builds[kind] = {"ok": ok, "seconds": round(dt), "dir": bdir, "tail": tail}
-        print("%s build: %s in %d s%s" % (kind, "ok" if ok else "FAILED", dt, ("\n" + tail) if not ok else ""))
-        if not ok:
-            verdict.append("%s build failed" % kind)
-    res["steps"]["build"] = builds
-    save()
-    # 5
-    smokes = {}
-    if not a.no_smoke:
-        import smoke
-        for kind in (["default", "split"] if a.smoke_split else ["default"]):
-            if not builds[kind]["ok"]:
-                continue
-            step("5. smoke.py %s with the %s build" % (a.copy, kind))
-            sm = smoke.Smoke(a.copy, builds[kind]["dir"], True, a.stops or smoke.DEFAULT_STOPS)
-            sm.scenarios = a.scenarios
-            rc = sm.run()
-            sm.res["events"] = sm.events
-            jp = os.path.join(out, "smoke-%s.json" % kind)
-            with open(jp, "w", encoding="utf-8") as f:
-                json.dump(sm.res, f, indent=1)
-            print(sm.summary())
-            smokes[kind] = {"rc": rc, "verdict": sm.res["verdict"], "json": jp, "summary": sm.summary()}
-            if rc != 0:
-                verdict.append("smoke %s %s" % (kind, sm.res["verdict"]))
-    if a.hud and not a.no_smoke and builds["default"]["ok"]:
-        import smoke
-        step("5b. smoke.py %s --hud (HUD / menu screenshots at %s)" % (a.copy, smoke.HUD_RES))
-        sm = smoke.Smoke(a.copy, builds["default"]["dir"], True)
-        rc = sm.hud_run(smoke.HUD_RES)
-        sm.res["events"] = sm.events
-        jp = os.path.join(out, "hud.json")
-        with open(jp, "w", encoding="utf-8") as f:
-            json.dump(sm.res, f, indent=1)
-        print(sm.hud_summary())
-        smokes["hud"] = {"rc": rc, "verdict": sm.res["verdict"], "json": jp, "summary": sm.hud_summary()}
-        if rc != 0:
-            verdict.append("hud check %s" % sm.res["verdict"])
-    res["steps"]["smoke"] = smokes
-    # 6
-    ok = not verdict
-    res["verdict"] = "READY" if ok else "NOT READY: " + ", ".join(verdict)
-    summary = "Merge gate: %d hunks in %d files at %s; hooks: %d new, %d conflicts; builds: %s; smoke %s: %s" % (
-        len(res["steps"]["stage"]["hunks"]), len(staged), head[:7], len(hr["new_sites"]), nconf + len(clash),
-        ", ".join("%s %s" % (k, "ok" if v["ok"] else "FAILED") for k, v in builds.items()), a.copy,
-        ", ".join("%s %s" % (k, v["verdict"]) for k, v in smokes.items()) or "not run")
-    snap = os.path.join(out, "files")
-    if os.path.isdir(snap):
-        import shutil
-        shutil.rmtree(snap)
-    cmds = commit_commands(name, a.wt, staged, summary, head, snap)
-    with open(os.path.join(out, "commit.ps1"), "w", encoding="utf-8") as f:
-        f.write(cmds + "\n")
-    res["commit_ps1"] = os.path.join(out, "commit.ps1")
-    save()
-    print("\n==== %s: %s (%.0f s)" % (name, res["verdict"], time.time() - t0))
-    print(summary)
-    print("files: " + ", ".join(staged))
-    print("\nFor the lead (PowerShell; nothing has been committed or installed):")
-    print(cmds)
-    print("\n(also in %s; the staged files are kept in %s)" % (res["commit_ps1"], snap))
-    sys.exit(0 if ok else 1)
+    if not a.name and not a.branch:
+        ap.error("give a teammate name or --branch team/<name>")
+    if a.branch or (not a.marks and ml.rev(ml.WORK, "refs/heads/" + ml.team_branch(a.name))):
+        branch_gate(a)
+    else:
+        marks_gate(a)
 
 
 def _locked_main():

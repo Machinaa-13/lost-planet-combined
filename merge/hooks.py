@@ -276,7 +276,7 @@ def brace_depths(clines):
 
 
 def scan(files, fmap=None):
-    names = ml.known_names()
+    names = ml.mark_names()  # display only (Branch 2026-11-08)
     in_module = build_module_set(files)
     glob_c, per_file = collect_constants(files)
     sites = []
@@ -615,7 +615,7 @@ def documented(s, hooks_csv, fmap):
 def blame_owners(repo, sites):
     """Sites without a mark: the teammate named in the subject of the commit that last touched the line
     ('... (Flake, Chris: ...)'); 'lead' for '(lead)'."""
-    names = ml.known_names()
+    names = ml.mark_names()  # display only (Branch 2026-11-08)
     lower = {n.lower(): n for n in names}
     todo = defaultdict(list)
     for s in sites:
@@ -658,21 +658,25 @@ def blame_owners(repo, sites):
 
 
 # ---------------------------------------------------------------- main
-def run(repo, diff=False, head=False, show_all=False):
+def run(repo, diff=False, head=False, show_all=False, base="HEAD", rev="HEAD", owner=None):
+    """diff: the working tree against base (default HEAD; the branch gate passes main's commit, its worktree holds
+    the merge commit). head: scan the commit rev instead of the working tree. owner: the owner of every new /
+    changed site (the branch gate: the teammate whose branch it is)."""
     fmap = ml.FunctionMap(repo)
     hooks_csv = ml.read_hooks_csv(repo)
     paths = [SRC, "dll/build.bat"]
     if head:
-        files = ml.head_files(repo, paths)
+        files = ml.head_files(repo, paths, rev)
     else:
         files = ml.work_files(repo, paths)
     sites = scan(files, fmap)
     if not head:
         blame_owners(repo, sites)
     flags = check(sites, fmap, hooks_csv)
-    res = {"repo": repo, "mode": "head" if head else ("diff" if diff else "tree"), "sites": sites, "flags": flags}
+    res = {"repo": repo, "mode": "head" if head else ("diff" if diff else "tree"), "sites": sites, "flags": flags,
+           "base": base}
     if diff:
-        base_files = ml.head_files(repo, paths)
+        base_files = ml.head_files(repo, paths, base)
         base_sites = scan(base_files, fmap)
         base_flags = check(base_sites, fmap, ml.read_hooks_csv(repo))
         base_by = defaultdict(list)
@@ -722,6 +726,9 @@ def run(repo, diff=False, head=False, show_all=False):
                         x["owner"], x["owner_how"] = best[1].owner, "hunk (%s)" % best[1].how
         except Exception as e:  # owners.py missing or failing: keep the marks
             res["owner_note"] = "owners.py: %s" % e
+        if owner:  # branch gate (Branch 2026-11-08): everything new on the branch is that teammate's
+            for x in new_sites + changed:
+                x["owner"], x["owner_how"] = owner, "branch"
         res.update(new_sites=new_sites, removed_sites=[site_ref(s) for s in removed], flags=nf, all_flags=flags)
     for f in res["flags"] + res.get("all_flags", []):
         f.pop("_ids", None)
@@ -743,7 +750,8 @@ def print_report(res, show_all=False, out=sys.stdout):
                                                   ", ".join("%s %d" % kv for kv in sorted(kinds.items()))))
     listing = res.get("new_sites") if res["mode"] == "diff" else (sites if show_all else None)
     if res["mode"] == "diff":
-        w("uncommitted changes: %d new sites, %d with a changed install condition, %d removed\n" % (
+        w("%s: %d new sites, %d with a changed install condition, %d removed\n" % (
+            "uncommitted changes" if res.get("base", "HEAD") == "HEAD" else "changes against %s" % res["base"][:10],
             len(res["new_sites"]), len(res["changed_sites"]), len(res["removed_sites"])))
         for r in res["removed_sites"]:
             w("  removed  %-8s %-12s %s:%d (%s)\n" % (r["kind"], r["key"], r["file"].replace("dll/src/", ""), r["line"],
@@ -778,8 +786,10 @@ def main():
     ap.add_argument("--all", action="store_true", help="print every site")
     ap.add_argument("--json", help="write the full result as JSON")
     ap.add_argument("--csv", help="write the site table as CSV")
+    ap.add_argument("--base", default="HEAD", help="with --diff: compare against this commit (e.g. main from a "
+                                                    "teammate's worktree: what the branch + uncommitted edits add)")
     a = ap.parse_args()
-    res = run(os.path.abspath(a.repo), diff=a.diff, head=a.head)
+    res = run(os.path.abspath(a.repo), diff=a.diff, head=a.head, base=a.base)
     n = print_report(res, a.all)
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
