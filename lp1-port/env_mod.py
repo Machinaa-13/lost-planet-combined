@@ -1,7 +1,7 @@
 """LP1 stage environment (fog, sun, ambient, shadow direction, weather) -> LP2 area schedulers (track B, job 05).
 Python 3 stdlib only.
 
-python env_mod.py [--stage s112] [--area aArea_1_08] [--out <game>\\nativePC\\lpc] [--light-scale 1.5] [--keep-weather]
+python env_mod.py [--stage s112] [--area aArea_1_08] [--out <game>\\nativePC\\lpc] [--light-scale 0.5] [--keep-weather]
 
 Where the settings live
   LP1 (LostPlanetDX10.exe, cStageBase): per mission and *area* (stage & 0xFF0, so s112 uses s110's) two SDL v9
@@ -35,6 +35,8 @@ import mtlib, stage_mod
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
 SRC2 = os.path.join(mtlib.ROOT, "source-files", "LP2")
 GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
+# Object light gain on LP1 stages (OBJ_Light sun + 0x2000 hemisphere): see --light-scale in main()
+LIGHT_SCALE = 0.5
 
 
 # ------------------------------------------------------------------ LP1 SDL v9 reader with key evaluation
@@ -767,9 +769,11 @@ def main():
     ap.add_argument("--area", default="aArea_1_08")
     ap.add_argument("--out", default=GAME_LPC)
     ap.add_argument("--frame", type=int, default=None, help="LP1 env frame (default: 60 x FILETR SET2 of the start zone)")
-    # object light gain (sun + hemisphere; job 06): 1.5 puts s104's objects back at the brightness they had before the
-    # light-pick fix and keeps every stage under LP2's own 1-08 object light (sun 3.2-4.5)
-    ap.add_argument("--light-scale", type=float, default=1.5)
+    # object light gain (sun + hemisphere). Tex 2026-11-08: 0.5 = LP1's own "x 0.5 HDR encode" (XfMaterialStandard
+    # ends with colour x 0.5; lp1-look.md) applied to the light instead. Job 06's 1.5 was tuned against the then
+    # over-bright scenery; after the _OM bake / LP1 look it drew objects and characters 3x too bright: flat-white
+    # wrecks, rubble, barrels, Akrid (notes\visual-review.md P1). Matched against real LP1 in s123 / s104 (Tex.md).
+    ap.add_argument("--light-scale", type=float, default=LIGHT_SCALE)
     ap.add_argument("--no-point-lights", action="store_true", help="leave LP1's point lights out (job 06 adds them)")
     # job 06 look fixes (Lumen, notes\lp1-look.md §4-§6)
     ap.add_argument("--midgray", type=float, default=None,
