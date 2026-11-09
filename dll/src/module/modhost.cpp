@@ -223,6 +223,7 @@ void CheatsFrameC(void* c) { CheatsFrame(c); }
 void FreeCamBeforeC(void* c) { FreeCamBefore(c); }
 void FreeCamAfterC(void* c) { FreeCamAfter(c); }
 void ShotCamFrameC(void* c) { ShotCamFrame(c); }
+bool CheatGetC(const char* n) { return CheatGet(n); }
 const char* SymbolNearC(DWORD a, DWORD* o) { return SymbolNear(a, o); }
 bool RedirectAlwaysC(const char* c, const char* p) { return RedirectAlways(c, p); }
 feel::Settings* SharedSettingsC() { return &feel::g_set; }
@@ -248,6 +249,7 @@ const HSym kHostSyms[] = {
     {"FreeCamBefore", (void*)&FreeCamBeforeC},
     {"FreeCamAfter", (void*)&FreeCamAfterC},
     {"ShotCamFrame", (void*)&ShotCamFrameC},
+    {"CheatGet", (void*)&CheatGetC},
     {"feel::SharedSettings", (void*)&SharedSettingsC},
     {"Stash", (void*)&StashC},
     {"SymbolNear", (void*)&SymbolNearC},

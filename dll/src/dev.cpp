@@ -5,7 +5,22 @@
 // follows the new position in the same frame. The player is uCtrlCamera::mpModel (+0x200); position is
 // uCoord::mPos (+0x30). View direction comes from the driven uCamera (uCtrlCamera +0x50): mCameraPos +0x40,
 // mTargetPos +0x60. Units are centimetres.
+//
+// No fall death while flying (Hover 2026-11-08, Chris: "if you're in the air for a certain amount of time it kills
+// you"). LP2 kills a character two ways while it is airborne (notes\engine\units-and-characters.md "Falling and the
+// abyss death"): (1) cJump (uCharacterBase::mJump +0x17BC) counts how long the fall speed sits at its -200 cap
+// (mFallContinueTimer +0x24) and how long it sits there without the height changing (mKeepFallNoMoveTimer +0x28);
+// either > 300 (30 per second: 10 s) sets mInsuranceAbyss (+0x32); (2) the floor below has an abyss attribute
+// (0x700). Both are tested by 0x009BB350 (uCharacterBase::checkAbyss) inside adjustPosition (and uVitalSuit's
+// update), and 0x009BB390 then writes life 0 directly (past the life setter, so god mode doesn't stop it). Fly holds
+// the followed character still in the air, so (1) fired ~13 s after fly went on. While fly is on: the check answers
+// "no" for the followed character, and the fall speed and timers are held at 0 every frame, so turning fly off starts
+// an ordinary fall from rest (no kill on the next frame, a normal landing). Fly off: LP2's own deaths are untouched.
+// God mode (dev\cheats.cpp) also answers "no" for the followed character: without it the abyss kill wrote life 0 and
+// its death flags every frame while god mode refilled the life, a half-dead character falling for ever. With god on
+// you fall for ever alive (F5 / door `fly on` brings you back).
 #include "lpc.h"
+#include "dev/cheats.h"
 #include <cmath>
 
 static bool g_enabled;
@@ -36,11 +51,55 @@ bool DevPosition(float out[3]) {
     return true;
 }
 
+// ---- no fall death while flying
+constexpr int kJump = 0x17BC;  // uCharacterBase::mJump (cJump, 52 bytes)
+constexpr int kJumpSpd = kJump + 0x08, kJumpFallTimer = kJump + 0x20, kJumpFallCont = kJump + 0x24,
+              kJumpNoMove = kJump + 0x28, kJumpAbyss = kJump + 0x32;
+static BYTE* const kDtiCharacterBase = (BYTE*)0x0185C898;  // uCharacterBase's static MtDTI
+static BYTE* volatile g_flyChar;     // the flying character (uCharacterBase), null when fly is off
+static volatile LONG g_abyssSkips;   // abyss checks answered "no" for it (this fly session; LPC.log at fly off)
+static volatile LONG g_airResets;    // frames its fall timers were held at 0 (this fly session)
+static BYTE* s_checked;              // the model IsCharacterBase was last asked about, and its answer
+static bool s_isChar;
+
+static bool IsCharacterBase(BYTE* u) {
+    __try {
+        using GetDTI_t = BYTE*(__fastcall*)(void*, void*);
+        BYTE* d = ((GetDTI_t)(*(void***)u)[4])(u, nullptr);
+        for (int guard = 0; d && guard < 32; guard++, d = *(BYTE**)(d + 0x10))
+            if (d == kDtiCharacterBase) return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return false;
+}
+
+// 0x009BB350 uCharacterBase::checkAbyss(floorAttr): __thiscall, 1 stack arg, RET 4, AL = start the abyss death
+using AbyssCheck_t = bool(__fastcall*)(BYTE*, void*, DWORD);
+static AbyssCheck_t oAbyssCheck;
+static bool __fastcall hkAbyssCheck(BYTE* self, void* edx, DWORD attr) {
+    if (self && self == g_flyChar) { InterlockedIncrement(&g_abyssSkips); return false; }
+    if (self && self == g_lastModel && CheatGet("god")) return false;
+    return oAbyssCheck(self, edx, attr);
+}
+
+static void HoldAirTimers(BYTE* c) {  // fall speed and the fall timers to rest; the flag back off
+    __try {
+        *(float*)(c + kJumpSpd) = 0.f;
+        *(float*)(c + kJumpFallTimer) = 0.f;
+        *(float*)(c + kJumpFallCont) = 0.f;
+        *(float*)(c + kJumpNoMove) = 0.f;
+        *(BYTE*)(c + kJumpAbyss) = 0;
+        InterlockedIncrement(&g_airResets);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
 void DevInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_enabled = GetPrivateProfileIntW(L"Dev", L"Enabled", 0, ini.c_str()) != 0;
     QueryPerformanceFrequency(&g_freq);
     if (g_enabled) Log("dev: enabled (F5 fly, F6 speed)");
+    if (g_enabled)
+        HookCode((void*)0x009BB350, (void*)hkAbyssCheck, (void**)&oAbyssCheck,
+                 "uCharacterBase::checkAbyss 0x009BB350 (no fall death while flying)");
 }
 
 static bool GameFocused() {
@@ -79,6 +138,18 @@ void DevFrame(void* ctrlCamera) {
             if (g_fly) { g_flyPos[0] = pos[0]; g_flyPos[1] = pos[1]; g_flyPos[2] = pos[2]; }
             Log("dev: fly %s at (%.0f, %.0f, %.0f)", g_fly ? "on" : "off", pos[0], pos[1], pos[2]);
             MessageBeep(g_fly ? MB_ICONASTERISK : MB_OK);
+            if (!g_fly && g_flyChar && g_flyChar == model) HoldAirTimers(model);  // the fall after fly starts from rest
+            if (!g_fly)
+                Log("dev: fly off: fall timers held %ld frames, %ld abyss checks skipped",
+                    InterlockedExchange(&g_airResets, 0), InterlockedExchange(&g_abyssSkips, 0));
+            s_checked = nullptr;  // the class is checked again for the next flight
+        }
+        if (g_fly) {  // no fall death while flying (see the top)
+            if (model != s_checked) { s_checked = model; s_isChar = IsCharacterBase(model); }
+            g_flyChar = s_isChar ? model : nullptr;
+            if (s_isChar) HoldAirTimers(model);
+        } else {
+            g_flyChar = nullptr;
         }
         if (focus && Pressed(VK_F6)) {
             g_speedLevel = (g_speedLevel + 1) & 3;
@@ -122,5 +193,6 @@ void DevFrame(void* ctrlCamera) {
         g_lastPos[0] = pos[0]; g_lastPos[1] = pos[1]; g_lastPos[2] = pos[2];
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         g_fly = false;
+        g_flyChar = nullptr;
     }
 }
