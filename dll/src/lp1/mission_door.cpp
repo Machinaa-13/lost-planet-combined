@@ -21,6 +21,8 @@
 #include "lp1_voice.h"   // Chime 2026-11-02: mission audio [voice <kind> <no>|cue <name>|stop]
 #include "lp1_demo.h"    // Cine 2026-11-03: mission demo [status] | demo play <name> | demo skip
 #include "lp1_ak10.h"    // Ak10 2026-11-03: mission ak10 [log]
+#include "lp1_doorsfx.h" // Gait 2026-11-08: mission doorsfx
+#include "lp1_npcaim.h"  // Gait 2026-11-08: mission npcaim
 
 namespace door {
 
@@ -32,6 +34,12 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
     if (sub.empty() || sub == "status" || sub == "flags" || sub == "zones") return Lp1MissionJson(sub.empty() ? "status" : sub);
     if (sub == "doors") return Lp1DoorsJson();   // Hatch 2026-11-02
     if (sub == "ak10") return Ak10Command(args, agent);   // Ak10 2026-11-03: LP1 uAk10 status (lp1_ak10.cpp)
+    if (sub == "doorsfx" || sub == "npcaim") {   // Gait 2026-11-08: door sounds / squad aim status (lp1_doorsfx.cpp, lp1_npcaim.cpp)
+        Json r = Json::Object();
+        r["ok"] = true;
+        r["status"] = sub == "doorsfx" ? Lp1DoorSfxStatus() : Lp1NpcAimStatus();
+        return r;
+    }
 
     Job j;
     j.agent = agent;
