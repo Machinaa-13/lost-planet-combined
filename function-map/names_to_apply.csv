@@ -34102,3 +34102,9 @@ address,kind,namespace,name,confidence,evidence
 0x00571480,function,sSound,streamVoiceLevel,medium,"vtable getter, ECX = stream voice: voiceCategoryGain x voice +0x78 (Volume)"
 0x0047dcd0,function,uToneMapControl,vfunc_14_setToneMapConstants,high,"Expo 2026-11-07: thiscall(ctx), ret 4; writes the tone-map cbuffer (ctx+0xC54): 1/(compress*f), compress*f, 1/f, f from mToneMapFactor; hooked in dll/src/exposure.cpp, notes/engine/rendering.md"
 0x00479800,function,uColorCorrectFilter,vfunc_09_drawColorCorrect,high,"Expo 2026-11-07: thiscall(ctx), ret 4; skips when matrix +0x330, mGamma +0x430 and curves are default; gamma cbuffer = 1/mGamma; hooked in dll/src/exposure.cpp"
+0x009bb350,function,uCharacterBase,checkAbyss,high,"Hover 2026-11-08: thiscall(floorAttr) RET 4; true when attr & 0x700 or vfunc_123 (cJump mInsuranceAbyss); caller adjustPosition 0x009D3DAE then calls 0x009BB390; door watch: 240 calls/s, abyss death in game"
+0x009bb390,function,uCharacterBase,startAbyssDeath,high,"Hover 2026-11-08: mUCharFlag0 |= 0x8004, mStatus |= 2, mAbyssType = attr, life (XORed +0x18D8) = 0, vfunc +0x230; seen: player_died ~13 s into a fall at the speed cap"
+0x009aaf00,function,uCharacterBase,isAbyssDead,medium,Hover 2026-11-08: mUCharFlag0 bit 17 (0x20000) of the rider chain (+0x2334 while mUCharFlag2 bit 22); checkAbyss skips when set
+0x00f7bed0,function,cJump,update,high,"Hover 2026-11-08: thiscall(float* posY, bool) RET 8; gravity into mSpd (cap -200), mFallContinueTimer / mKeepFallNoMoveTimer at the cap, > 300 sets mInsuranceAbyss; called by uCharacterBase::adjustPosition"
+0x00f7c620,function,cJump,checkGround,medium,"Hover 2026-11-08: floor hit -> state 1 (landed), no hit -> state 3 (fall) with the fall timers reset; called after cScrAdj::adjust in adjustPosition"
+0x008cd300,function,uCharacterBase,vfunc_123_getInsuranceAbyss,high,Hover 2026-11-08: returns mJump.mInsuranceAbyss (+0x17EE); only caller checkAbyss 0x009BB350 (door watch)
