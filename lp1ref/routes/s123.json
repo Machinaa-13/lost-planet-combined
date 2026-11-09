@@ -1,0 +1,102 @@
+{
+ "stage": "s123",
+ "generated_by": "work\\lp1ref\\walkroute.py (Walker 2026-11-08)",
+ "start": [
+  -16506.0,
+  -10800.0,
+  94088.0
+ ],
+ "start_yaw": 30.0,
+ "order": [
+  "start",
+  "spawn zone s7 (groups None)",
+  "zone h0 (cont,filter)",
+  "spawn zone s6 (groups [20])",
+  "exit: boss uVs30"
+ ],
+ "graph": {
+  "tris": 4004,
+  "islands": 34
+ },
+ "legs": [
+  {
+   "name": "start -> spawn zone s7 (groups None)",
+   "kind": "route",
+   "points": [
+    [
+     -16506.0,
+     -10800.0,
+     94088.0
+    ],
+    [
+     -16406.9,
+     -10784.5,
+     93848.8
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 259
+  },
+  {
+   "name": "spawn zone s7 (groups None) -> zone h0 (cont,filter)",
+   "kind": "route",
+   "points": [
+    [
+     -16406.9,
+     -10784.5,
+     93848.8
+    ],
+    [
+     -16390.4,
+     -10783.8,
+     93868.3
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 26
+  },
+  {
+   "name": "zone h0 (cont,filter) -> spawn zone s6 (groups [20])",
+   "kind": "route",
+   "points": [
+    [
+     -16390.4,
+     -10783.8,
+     93868.3
+    ],
+    [
+     -16421.2,
+     -10789.3,
+     93924.3
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 64
+  },
+  {
+   "name": "spawn zone s6 (groups [20]) -> exit: boss uVs30",
+   "kind": "route",
+   "points": [
+    [
+     -16421.2,
+     -10789.3,
+     93924.3
+    ],
+    [
+     -16309.6,
+     -10722.7,
+     101854.4
+    ]
+   ],
+   "actions": [],
+   "nav": "none",
+   "len_cm": 7931,
+   "why": [
+    "no walkable path [-16421, -10789, 93924] -> [-16310, -10723, 101854]"
+   ]
+  }
+ ]
+}

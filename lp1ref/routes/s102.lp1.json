@@ -1,0 +1,161 @@
+{
+ "stage": "s102",
+ "from": "work\\scratch\\walk\\s102\\lp1.json",
+ "lp1_run": "2026-11-08 16:47:31",
+ "legs": {
+  "0": {
+   "name": "start -> zone h2 (cont)",
+   "reached": true,
+   "seconds": 0.6,
+   "speed_mps": 3.5,
+   "progress_cm": 214
+  },
+  "1": {
+   "name": "zone h2 (cont) -> zone h3 (msg)",
+   "reached": true,
+   "seconds": 0.8,
+   "speed_mps": 2.62,
+   "progress_cm": 213
+  },
+  "2": {
+   "name": "zone h3 (msg) -> spawn zone s14 (groups [1])",
+   "reached": false,
+   "seconds": 34.3,
+   "speed_mps": 0.83,
+   "progress_cm": 2843
+  },
+  "3": {
+   "name": "spawn zone s14 (groups [1]) -> zone h4 (msg)",
+   "reached": true,
+   "seconds": 36.7,
+   "speed_mps": 3.12,
+   "progress_cm": 11459
+  },
+  "4": {
+   "name": "zone h4 (msg) -> spawn zone s0 (groups [2, 3])",
+   "reached": true,
+   "seconds": 3.2,
+   "speed_mps": 3.43,
+   "progress_cm": 1082
+  },
+  "5": {
+   "name": "spawn zone s0 (groups [2, 3]) -> spawn zone s1 (groups [4])",
+   "reached": true,
+   "seconds": 9.8,
+   "speed_mps": 3.66,
+   "progress_cm": 3601
+  },
+  "6": {
+   "name": "spawn zone s1 (groups [4]) -> spawn zone s17 (groups [6, 8])",
+   "reached": true,
+   "seconds": 12.5,
+   "speed_mps": 3.74,
+   "progress_cm": 4667
+  },
+  "7": {
+   "name": "spawn zone s17 (groups [6, 8]) -> zone h5 (msg)",
+   "reached": true,
+   "seconds": 3.2,
+   "speed_mps": 3.25,
+   "progress_cm": 1058
+  },
+  "8": {
+   "name": "zone h5 (msg) -> spawn zone s18 (groups [7])",
+   "reached": true,
+   "seconds": 12.2,
+   "speed_mps": 3.7,
+   "progress_cm": 4503
+  },
+  "9": {
+   "name": "spawn zone s18 (groups [7]) -> spawn zone s12 (groups [5, 8])",
+   "reached": true,
+   "seconds": 2.0,
+   "speed_mps": 3.32,
+   "progress_cm": 675
+  },
+  "10": {
+   "name": "spawn zone s12 (groups [5, 8]) -> spawn zone s21 (groups [9])",
+   "reached": true,
+   "seconds": 5.4,
+   "speed_mps": 3.59,
+   "progress_cm": 1931
+  },
+  "11": {
+   "name": "spawn zone s21 (groups [9]) -> zone h6 (flagop)",
+   "reached": true,
+   "seconds": 2.5,
+   "speed_mps": 3.33,
+   "progress_cm": 845
+  },
+  "12": {
+   "name": "zone h6 (flagop) -> zone h7 (filter)",
+   "reached": true,
+   "seconds": 6.2,
+   "speed_mps": 3.66,
+   "progress_cm": 2269
+  },
+  "13": {
+   "name": "zone h7 (filter) -> spawn zone s15 (groups [21, 23])",
+   "reached": false,
+   "seconds": 69.2,
+   "speed_mps": 1.21,
+   "progress_cm": 8363
+  },
+  "14": {
+   "name": "spawn zone s15 (groups [21, 23]) -> spawn zone s2 (groups [31])",
+   "reached": false,
+   "seconds": 65.6,
+   "speed_mps": 1.73,
+   "progress_cm": 11388
+  },
+  "15": {
+   "name": "spawn zone s2 (groups [31]) -> spawn zone s3 (groups [32])",
+   "reached": true,
+   "seconds": 27.1,
+   "speed_mps": 3.65,
+   "progress_cm": 9877
+  },
+  "16": {
+   "name": "spawn zone s3 (groups [32]) -> spawn zone s11 (groups [35])",
+   "reached": false,
+   "seconds": 86.7,
+   "speed_mps": 0.68,
+   "progress_cm": 5915
+  },
+  "17": {
+   "name": "spawn zone s11 (groups [35]) -> spawn zone s19 (groups [12])",
+   "reached": false,
+   "seconds": 125.3,
+   "speed_mps": 0.49,
+   "progress_cm": 6125
+  },
+  "18": {
+   "name": "spawn zone s19 (groups [12]) -> spawn zone s8 (groups [22])",
+   "reached": true,
+   "seconds": 0.0,
+   "speed_mps": 0.0,
+   "progress_cm": 0
+  },
+  "19": {
+   "name": "spawn zone s8 (groups [22]) -> spawn zone s10 (groups [50])",
+   "reached": true,
+   "seconds": 13.9,
+   "speed_mps": 2.58,
+   "progress_cm": 3597
+  },
+  "20": {
+   "name": "spawn zone s10 (groups [50]) -> spawn zone s7 (groups [11, 16])",
+   "reached": true,
+   "seconds": 24.0,
+   "speed_mps": 3.64,
+   "progress_cm": 8718
+  },
+  "21": {
+   "name": "spawn zone s7 (groups [11, 16]) -> exit: jump zone h0 to s105",
+   "reached": true,
+   "seconds": 5.1,
+   "speed_mps": 3.37,
+   "progress_cm": 1715
+  }
+ }
+}
