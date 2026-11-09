@@ -264,7 +264,14 @@ class Lp1Side:
         self.L.call("teleport", *p[:3], *(p[3:4]))
         time.sleep(self.settle)
         st = self.L.status()
-        if not self.L.in_gameplay(st):   # a zone started a demo / result: back to gameplay
+        if self.L.in_gameplay(st):
+            # LP1's tutorial hint screen (uIdExposition00) pauses sUnit lines until A: close it with Enter like a
+            # player, else it sits on every later shot (Final's fix in compare.py, 2026-11-08)
+            ln = [x for x in self.L.call("lines").get("lines", []) if x.get("line") == 3]
+            if ln and ln[0].get("paused") and not (st.get("time") or {}).get("paused"):
+                self.L.call("key", "0x1C")
+                time.sleep(1.0)
+        else:   # a zone started a demo / result: back to gameplay
             try:
                 self.L.wait_gameplay(None, timeout=60, settle=1.0, keys=True)
                 self.L.call("god", "on")
@@ -519,6 +526,9 @@ def analyze_pair(lp1_path, ours_path, mask):
         flags.append("FLAT_OURS")
     if any(r["kind"].endswith("in lp1 only") for r in regions):
         flags.append("FLAT_LP1")
+    for side in ("lp1", "ours"):   # a white-out (s104 s12 snow slope) - or a menu / hint screen dimming the picture
+        if sum(r["area_pct"] for r in regions if r["kind"].endswith("in %s only" % side)) > 25:
+            flags.append("FLAT_OVER_25PCT_%s (white-out / black-out, or a hint / menu screen: look)" % side.upper())
     if m["pct_over_T"] > 35:
         flags.append("MOSTLY_DIFFERENT (pose / camera not matched?)")
     if haze < 0.6:
@@ -698,6 +708,8 @@ def main():
     ap.add_argument("--copy", default="LP2k")
     ap.add_argument("--lp1", default=os.environ.get("LP1_INSTANCE", "LP1p"))
     ap.add_argument("--res", default="5120x1440")
+    ap.add_argument("--ours-res", help="our copy's resolution if not --res: 2560x720 (same 32:9 framing) when 5120x1440 "
+                                       "copies keep dying at loads (Failed open file ... .arc 3; 2026-11-08)")
     ap.add_argument("--settle", type=float, default=4.0)
     ap.add_argument("--fresh", action="store_true", help="capture again even when <side>.json exists")
     a = ap.parse_args()
@@ -714,7 +726,7 @@ def main():
     errors = []
     sides = []
     if a.side in ("both", "ours"):
-        sides.append(OursSide(a.copy, a.res, a.settle))
+        sides.append(OursSide(a.copy, a.ours_res or a.res, a.settle))
     if a.side in ("both", "lp1"):
         sides.append(Lp1Side(a.lp1, a.res, a.settle))
     threads = [threading.Thread(target=run_side, args=(s, stages, views_for, a.fresh, errors)) for s in sides]
