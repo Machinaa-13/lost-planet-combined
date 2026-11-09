@@ -7,7 +7,7 @@ NEEDS = None
 TAGS = ("lp1", "mission", "objects", "stage2")
 XFAIL = None
 
-WANT = {"102": 37, "124": 26, "123": 2}
+WANT = {"102": 37, "124": 26, "123": 0}   # Odds 2026-11-08: s123's 2 rotors turn now (lp1_spin.py, m2_windmill_turns.py), not props
 
 
 def run(s):

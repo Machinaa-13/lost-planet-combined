@@ -81,6 +81,8 @@ def door_rule(stage, cls, rec):
         # Our stand-in: the closed panel with its box (kind static: never opens by itself; door 'mission door <n>
         # open' opens it). Breaking it by damage needs a damageable unit (not a scenery uScr): open item.
         return "static", dict(breakable=1)
+    if cls == "uOm8207":   # Odds 2026-11-08: the windmill rotors turn: lp1_spin.py makes them (flipbook), not a door
+        return None, "turning rotor: work\\lp1-port\\lp1_spin.py (lpc\\<stage>\\spin.txt)"
     if cls in PROPS:
         # Stage2 2026-11-07: LP1-only props (Mission 2). Drawn where LP1 places them, at LP1's angle; no push-out
         # (LP1's are small or Havok bodies; our box push only works for door-like panels). Never removed: breaking /
@@ -530,7 +532,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
     for k, no, why in mir:
         lines.append("mirror %d %d  # %s" % (k, no, why))
     rep["mirror"] = [dict(kind=k, no=no, why=w) for k, no, w in mir]
-    if n or mir:
+    if n or mir or os.path.exists(os.path.join(out_root, stage, "doors.txt")):   # Odds 2026-11-08: also rewrite an old table that has no doors left (s123)
         write(os.path.join(out_root, stage, "doors.txt"), ("\r\n".join(lines) + "\r\n").encode(), dry)
         rep["files"].append("lpc\\%s\\doors.txt" % stage)
         write(os.path.join(out_root, stage, "doors_report.json"), json.dumps(rep, indent=1, default=str).encode(), dry)

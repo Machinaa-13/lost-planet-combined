@@ -913,6 +913,7 @@ void Lp1MissionInstall() {
     Lp1LP2ClearInstall();  // Fence 2026-11-07: LP2 area clear gate (lp1_lp2clear.cpp), [LP1Test] LP2ClearGate
     Lp1AkridInstall();     // Kin2 2026-11-07: LP1 Akrid looks / sizes / nests (lp1_akrid.cpp), [LP1Test] Lp1Akrid*
     Lp1GrappleInstall();   // Squad2 2026-11-08: AI grapple, nav-mesh anchor links + squad spots (lp1_grapple.cpp), [LP1Test] GrappleNav
+    { void Lp1OddsInstall(); Lp1OddsInstall(); }     // Odds 2026-11-08: windmill rotors, damage zones, Green Eye damage, deaths watch (lp1_odds.cpp)
     { void Lp1FinalInstall(); Lp1FinalInstall(); }   // Final 2026-11-08: audit fixes: LP1 hint flags, s111 13/6 at the boss wake, s104 13/2 / roof pieces (lp1_final.cpp), [LP1Test] FinalFixes
     { void Lp1MarksInstall(); Lp1MarksInstall(); }   // Results 2026-11-08: LP1 target marks (lp1_marks.cpp), [LP1Test] TargetMarks
     std::lock_guard<std::recursive_mutex> l(g_lock);
