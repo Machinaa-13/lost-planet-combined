@@ -93,7 +93,13 @@ class Ours:
         self.keys = None
 
     def c(self, *a):
-        return D.call(*[str(x) for x in a], instance=self.copy, agent=self.agent)
+        for k in range(20):   # a busy copy's pipe can be missing for a moment between instances: retry for ~5 s
+            try:
+                return D.call(*[str(x) for x in a], instance=self.copy, agent=self.agent)
+            except ConnectionError:
+                if k == 19:
+                    raise
+                time.sleep(0.25)
 
     def w(self, field, v):
         return self.c("write", field, v)
@@ -174,7 +180,21 @@ class Ours:
     def press(self, what):
         return self.w("rc.press", OURS_PRESS[what])
 
+    def hanging(self):
+        """on the anchor wire (uCharacter mStatus 0x800000, LP2's hang): a teleport doesn't take you off it"""
+        v = self.c("read", "player.mStatus").get("value")
+        return bool(v) and bool(int(v) & 0x800000)
+
+    def describe(self):
+        v = self.c("read", "player.mStatus").get("value")
+        return {"mStatus": "0x%X" % int(v) if v is not None else None, "on_wire": bool(v) and bool(int(v) & 0x800000)}
+
     def teleport(self, p):
+        for _ in range(3):   # let go of the wire first (the grapple key again), else the wire pulls you back
+            if not self.hanging():
+                break
+            self.press("grapple")
+            time.sleep(1.0)
         self.c("teleport", "%.1f" % p[0], "%.1f" % (p[1] + 30), "%.1f" % p[2])
         time.sleep(1.0)
 
@@ -205,8 +225,12 @@ class Lp1:
         L.guard()
         if L.door_open() and not L.mine(self.agent):
             raise RuntimeError("LP1 %s runs for someone else (%s)" % (L.INSTANCE, L.owner()))
+        # lp1safe allows at most 1800 s per LP1 start: a fresh LP1 for each stage once 20 min are used
+        if L.door_open() and time.time() - getattr(self, "started", 0) > 1200:
+            L.stop()
         if not L.door_open():
-            L.start(5400, agent=self.agent)
+            L.start(1800, agent=self.agent)
+            self.started = time.time()
             L.newgame(stage=stage)
         else:
             st = L.status()
@@ -253,6 +277,14 @@ class Lp1:
         """LP1 left gameplay (a demo / result screen from a zone): back into gameplay the way a player does (Esc)"""
         st = L.status()
         if L.in_gameplay(st):
+            # LP1's tutorial hint screens (uIdExposition00, line 26) pause the unit lines until A: Enter, as a player
+            # (uIdExposition00 always exists; while it shows a page, the unit lines 0..24 are paused)
+            lines = L.call("lines").get("lines", [])
+            hint = any(x.get("paused") and x.get("line", 99) <= 24 and x.get("count") for x in lines)
+            if hint and not L.call("time", "status").get("paused"):
+                L.call("key", "0x1C", 6)
+                time.sleep(1.0)
+                return True
             return False
         try:
             L.wait_gameplay(None, timeout=60, settle=1.0, keys=True)
@@ -276,6 +308,10 @@ class Lp1:
         if ev:
             self.seq = ev[-1]["seq"] + 1
         return [e for e in ev if e.get("kind") != "teleport"]
+
+    def describe(self):
+        p = (L.status().get("player") or {})
+        return {"act": p.get("act")}
 
     def steer(self, err, pitch_err=None, want_yaw=None):
         if self.mode == "face":
@@ -394,7 +430,7 @@ def walk_leg(side, leg, log, budget=None):
     max_lat = 0.0
     reached = False
     why = ""
-    t0 = time.time()
+    t0 = t_wall = time.time()
     st = side.state()
     side.forward(True)
     try:
@@ -481,7 +517,7 @@ def walk_leg(side, leg, log, budget=None):
                     events.append({"t": round(t, 1), "kind": "unstick_jump", "pos": [round(v) for v in p]})
                 else:
                     stuck.append({"t": round(t, 1), "pos": [round(v) for v in p], "along_cm": round(s_best),
-                                  "lateral_cm": round(lat)})
+                                  "lateral_cm": round(lat), "state": side.describe()})
                     why = "stuck"
                     break
             # steer: pure pursuit
@@ -498,7 +534,7 @@ def walk_leg(side, leg, log, budget=None):
         side.steer(0.0, None)
     t_end = time.time() - t0
     end = st["pos"] if st else None
-    return {"name": leg["name"], "kind": leg["kind"], "reached": reached, "why": "" if reached else why,
+    return {"name": leg["name"], "kind": leg["kind"], "wall": time.strftime("%H:%M:%S", time.localtime(t_wall)), "reached": reached, "why": "" if reached else why,
             "seconds": round(t_end, 1), "route_cm": round(path.L), "progress_cm": round(s_best),
             "speed_mps": round(s_best / 100.0 / t_end, 2) if t_end > 0 else 0, "max_lateral_cm": round(max_lat),
             "stuck": stuck, "falls": falls, "deaths": deaths, "events": events, "grapples": grapples,
@@ -528,6 +564,11 @@ def run_side(side, stage, legs_spec, log=print):
     outdir = os.path.join(OUTROOT, stage)
     os.makedirs(outdir, exist_ok=True)
     res = {"side": side.name, "stage": stage, "started": time.strftime("%Y-%m-%d %H:%M:%S"), "legs": {}}
+    old = os.path.join(outdir, side.name + ".json")
+    if legs_spec not in (None, "all") and os.path.exists(old):   # a partial rerun updates those legs only
+        prev = json.load(open(old))
+        res["legs"] = prev.get("legs", {})
+        res["earlier_run"] = prev.get("started")
     side.load(stage)
     if isinstance(side, Lp1):
         res["lp1_steering"] = side.calib
@@ -605,9 +646,12 @@ def classify(lg, l1, ou):
             out.append((2, "ours slower: %.1f s vs LP1 %.1f s" % (ou["seconds"], l1["seconds"])))
     elif not ou["reached"] and l1["reached"]:
         where = ou["stuck"][-1]["pos"] if ou["stuck"] else ou["end"]
-        out.append((3, "ours %s at %s, LP1 got through (%.1f s)" % (ou["why"] or "did not arrive", [round(v) for v in where] if where else "?", l1["seconds"])))
+        wire = " (on the anchor wire)" if ou["stuck"] and (ou["stuck"][-1].get("state") or {}).get("on_wire") else ""
+        out.append((3, "ours %s at %s%s, LP1 got through (%.1f s)" % (ou["why"] or "did not arrive", [round(v) for v in where] if where else "?", wire, l1["seconds"])))
     elif ou["reached"] and not l1["reached"]:
-        out.append((1, "LP1 %s, ours got through (route or LP1 steering)" % (l1["why"] or "did not arrive")))
+        where = l1["stuck"][-1]["pos"] if l1["stuck"] else l1.get("end")
+        out.append((2, "LP1 %s at %s, ours got through: something blocks LP1 there that ours lacks (or LP1's steering)" % (
+            l1["why"] or "did not arrive", [round(v) for v in where] if where else "?")))
     else:
         out.append((1, "both stopped (ours: %s at %s; LP1: %s at %s): the route, not ours" % (
             ou["why"], [round(v) for v in ou["end"]] if ou.get("end") else "?", l1["why"], [round(v) for v in l1["end"]] if l1.get("end") else "?")))
