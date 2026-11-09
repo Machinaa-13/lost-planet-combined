@@ -177,4 +177,5 @@ void FeelInstall() {
     feel::SprintInstall();  // Stride 2026-11-02
     feel::FirstPersonInstall();  // Visor 2026-11-05
     feel::DataPostInstall();  // Post2 2026-11-06
+    feel::Lp1CameraInstall();  // Optic 2026-11-08
 }

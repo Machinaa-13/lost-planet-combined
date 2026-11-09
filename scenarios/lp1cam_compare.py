@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.join(ROOT, "work", "lp1ref"))
 
 POSES = {   # stage: position (cm, the player's feet) and camera yaw (degrees, atan2(x, z) of the view direction)
     "s104": {"pos": (1849.0, -17447.2, 7402.0), "yaw": -30.0},   # ours starts facing -30 (LP1 -35)
-    "s223": {"pos": None, "yaw": None},   # filled from the stage start (both games start at the same point)
+    "s223": {"pos": (19497.0, 3.7, -49330.0), "yaw": -90.0},   # the stage start, facing the first gate
 }
 
 
@@ -60,7 +60,12 @@ class Ours:
         g["shot"] = r.get("path") or r.get("file") or r.get("png")
         return g
 
-    def behind(self):
+    def behind(self, yaw=None):
+        if yaw is not None:  # face the pose's yaw: uCoord mQuat (+0x40) about y, the same convention as LP1's teleport
+            h = math.radians(yaw) / 2
+            self.c("write", "@player+0x44:f32", "%.6f" % math.sin(h), "--unsafe")
+            self.c("write", "@player+0x4C:f32", "%.6f" % math.cos(h), "--unsafe")
+            time.sleep(0.3)
         self.c("mission", "tut", "camreset", "1")
         time.sleep(0.6)
 
@@ -74,7 +79,7 @@ class Ours:
             if pose["pos"]:
                 self.c("teleport", *pose["pos"])
             time.sleep(1.0)
-            self.behind()
+            self.behind(pose["yaw"])
             self.behind()
             res["stand_" + tag] = self.snap()
             self.c("write", "dev.keys", 1)
@@ -85,7 +90,7 @@ class Ours:
             if pose["pos"]:
                 self.c("teleport", *pose["pos"])
             time.sleep(0.8)
-            self.behind()
+            self.behind(pose["yaw"])
             self.behind()
             self.c("write", "dev.keys2", 1)
             time.sleep(0.15)

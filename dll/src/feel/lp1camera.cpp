@@ -40,6 +40,8 @@
 namespace feel {
 
 constexpr int kVcNow = 0xAC0;          // ViewControl mParamNow (7 floats)
+constexpr int kVcNext = 0xAF8;         // ViewControl mParamNext (7 floats; +0x98)
+constexpr int kVcRno = 0xA64;          // ViewControl mRno (+4): 1 = a parameter blend runs
 constexpr int kLimUp = 0xCF0 + 0x64;   // SightControl: pitch limit up (degrees; limitPitch 0x008E3E60 reads +0x64)
 constexpr int kLimDown = 0xCF0 + 0x68; // SightControl: pitch limit down (degrees)
 constexpr int kZoomFovNow = 0xDA4 + 0x14;  // ZoomControl: the blended FOV (no pitch widening in it)
@@ -120,13 +122,13 @@ static int Applies(BYTE* cam, BYTE** model) {
 }
 
 // Moving the pivot sideways (CenterOfsX 75 -> 0) would swing the look direction, since the sight point stays where it
-// is: the sight point moves by the same amount (as first person does), so switching the style, getting into a VS or
-// leaving an LP1 stage never turns your view. Not for CenterOfsY: mode 1 already carries the sight with the centre's
-// height (moving it too tilted the view 3.8 degrees up, measured).
-static float g_dX;
-static void MoveSight(BYTE* cam, float nx) {
-    float ddx = nx - g_dX;
-    g_dX = nx;
+// is: when the LP1 style starts or stops (option switched, LP1 stage entered / left, first frames of a camera) the
+// sight point moves by the same amount (as first person does), so the view never turns. Only at those edges: while
+// it runs, the game's own CenterOfsX changes (its aim blend) aren't shown, so following them turned the view 16 deg
+// per zoom (measured). Not for CenterOfsY: mode 1 already carries the sight with the centre's height (moving it too
+// tilted the view 3.8 degrees up, measured).
+static bool g_wasOn;
+static void MoveSight(BYTE* cam, float ddx) {
     if (ddx == 0.f) return;
     float* sp = (float*)(cam + 0xB0);    // sight point
     float* pv = (float*)(cam + 0x100);   // sight pivot
@@ -142,20 +144,37 @@ void Lp1CamParams(BYTE* cam) {  // firstperson.cpp hkViewParams, before the game
     BYTE* m = nullptr;
     int kind = Applies(cam, &m);
     g_set.lp1CamOn = (uint8_t)kind;
-    if (!kind) { MoveSight(cam, 0.f); return; }
+    if (!kind) {
+        if (g_wasOn) MoveSight(cam, ((float*)(cam + kVcNow))[5]);   // back to the game's pivot
+        g_wasOn = false;
+        return;
+    }
     float* P = (float*)(cam + kVcNow);
     if (!g_parOn) memcpy(g_parGame, P, sizeof g_parGame);
     else if (memcmp(P, g_parOurs, sizeof g_parOurs)) memcpy(g_parGame, P, sizeof g_parGame);  // the game set new ones
+    // A ViewControl blend (aim / zoom, dash, boarding: mRno +0xA64 = 1) is stepped inside applyViewParams
+    // (FUN_008DD500: mParamNow = mParamOld -> mParamNext) and the camera then turns the sight by the pivot's move: from
+    // our CenterOfsX 0 / CenterOfsY 185 to the game's 75 / 165 that was ~12 deg left and 0.5 deg up per zoom
+    // (measured, door lp1cam.dbg bisect). LP1 doesn't move its camera on a zoom, so while the LP1 style runs the
+    // game's blend ends at once: its values are its target (mParamNext +0xAF8), which only matter when you switch
+    // back to Combined.
+    if (!(g_set.lp1CamDbg & 16) && *(uint32_t*)(cam + kVcRno) == 1) {
+        memcpy(g_parGame, cam + kVcNext, sizeof g_parGame);
+        *(uint32_t*)(cam + kVcRno) = 0;
+        *(float*)(cam + kVcRno + 8) = 0.f;    // timer max / now
+        *(float*)(cam + kVcRno + 12) = 0.f;
+    }
     const Lp1View* v = ViewFor(m);
     ToLp2(v->p, g_parGame, g_parOurs);
+    if (g_set.lp1CamDbg & 2) memcpy(g_parOurs, g_parGame, sizeof g_parOurs);
     memcpy(P, g_parOurs, sizeof g_parOurs);
     memcpy(g_set.lp1CamParam, g_parOurs, sizeof g_parOurs);
-    MoveSight(cam, g_parOurs[5] - g_parGame[5]);
+    if (!g_wasOn && !(g_set.lp1CamDbg & 8)) MoveSight(cam, g_parOurs[5] - g_parGame[5]);
+    g_wasOn = true;
     g_parOn = true;
     float* L = (float*)(cam + kLimUp);
     if (!g_limOn || L[0] != kLp1Limit || L[1] != kLp1Limit) { g_limGame[0] = L[0]; g_limGame[1] = L[1]; }
-    L[0] = L[1] = kLp1Limit;
-    g_limOn = true;
+    if (!(g_set.lp1CamDbg & 4)) { L[0] = L[1] = kLp1Limit; g_limOn = true; }
 }
 
 static void RestoreFov(BYTE* cam) {
@@ -175,7 +194,7 @@ static void RestoreFov(BYTE* cam) {
 }
 
 void Lp1CamBefore(BYTE* cam) {  // rebuild.cpp hkUpdate, before the game's update
-    if (cam != g_lcCam) { g_dX = 0.f; g_parOn = g_limOn = false; g_fovView = nullptr; g_viewModel = nullptr; }  // a new camera
+    if (cam != g_lcCam) { g_wasOn = false; g_parOn = g_limOn = false; g_fovView = nullptr; g_viewModel = nullptr; }  // a new camera
     g_lcCam = cam;
     RestoreFov(cam);
 }
@@ -189,8 +208,11 @@ static float Lp1Zoom(float r) {
     return r * (1.f + (2.f / 1.6071f - 1.f) * k);
 }
 
-void Lp1CamAfter(BYTE* cam) {  // rebuild.cpp hkUpdate, after the game's update and first person
-    if (!cam) return;
+// The game's ViewControl parameters and pitch limits go back at the start of the camera's next frame (uCtrlCamera::
+// vfunc_06 0x008F82E0), not at the end of the update 0x008EA630: vfunc_06 runs more of the camera after the update
+// (FUN_008EAC60 / 008EADC0 / 008F3BD0 / the centre shift 0x008E1910 ...), and with LP2's CenterOfsX back in there
+// every zoom turned the view ~12 deg (measured).
+static void RestoreParams(BYTE* cam) {
     if (g_parOn) {
         float* P = (float*)(cam + kVcNow);
         if (!memcmp(P, g_parOurs, sizeof g_parOurs)) memcpy(P, g_parGame, sizeof g_parGame);  // else the game set new ones
@@ -201,9 +223,14 @@ void Lp1CamAfter(BYTE* cam) {  // rebuild.cpp hkUpdate, after the game's update 
         if (L[0] == kLp1Limit && L[1] == kLp1Limit) { L[0] = g_limGame[0]; L[1] = g_limGame[1]; }
         g_limOn = false;
     }
+}
+
+void Lp1CamAfter(BYTE* cam) {  // rebuild.cpp hkUpdate, after the game's update and first person
+    if (!cam) return;
     g_set.lp1CamFov = 0.f;
     if (!g_set.lp1CamOn || !g_set.lp1Stage || !g_set.lp1CamStyle) return;
     if (g_set.fpState == 1 && g_set.fpWeight > 0.f) return;    // first person has its own FOV
+    if (g_set.lp1CamDbg & 1) return;
     float want = g_set.lp1CamFovWant;
     BYTE* view = *(BYTE**)(cam + kView);
     if (!view || !(want > 1.f && want < 170.f)) return;
@@ -216,6 +243,50 @@ void Lp1CamAfter(BYTE* cam) {  // rebuild.cpp hkUpdate, after the game's update 
     g_fovView = view; g_fovGame = *vf; g_fovOurs = f;
     *vf = f;
     g_set.lp1CamFov = f;
+}
+
+// uCtrlCamera::ViewControl::setParam 0x008E1750 (__thiscall on ViewControl = camera + 0xA60; (uCtrlCamera*, float
+// params[7], float blend, char adjustSight); RET 0x10). It copies mParamNow into mParamOld to blend from, and with
+// adjustSight set the camera turns the sight by the Old -> Next pivot difference. Called inside the camera update
+// (aim / zoom, dash, boarding), i.e. while our LP1 numbers are in mParamNow: around the call mParamNow holds the
+// game's own values (its blend starts from them), and ours go back in afterwards. adjustSight is dropped while the
+// LP1 style runs: our pivot doesn't move on a zoom, but the game's sight adjust still turned the view by its own
+// pivot change (CenterOfsX 75 vs ours 0): ~12 deg per zoom, measured.
+using SetParam_t = unsigned(__fastcall*)(BYTE* vc, void* edx, BYTE* cam, float* params, float blend, char adjust);
+static SetParam_t oSetParam;
+static unsigned __fastcall hkSetParam(BYTE* vc, void* edx, BYTE* cam, float* params, float blend, char adjust) {
+    bool ours = false;
+    float* P = nullptr;
+    __try {
+        if (cam && cam == g_lcCam && vc == cam + 0xA60 && g_set.lp1CamOn && g_set.lp1CamStyle && g_set.lp1Stage) {
+            adjust = 0;
+            P = (float*)(cam + kVcNow);
+            if (g_parOn && !memcmp(P, g_parOurs, sizeof g_parOurs)) { memcpy(P, g_parGame, sizeof g_parGame); ours = true; }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { ours = false; }
+    unsigned r = oSetParam(vc, edx, cam, params, blend, adjust);
+    if (ours) {
+        __try {
+            memcpy(g_parGame, P, sizeof g_parGame);   // blend 0: the new values at once; else the game's unchanged
+            memcpy(P, g_parOurs, sizeof g_parOurs);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    return r;
+}
+
+using Frame_t = void(__fastcall*)(BYTE* cam, void* edx);
+static Frame_t oFrame;
+static void __fastcall hkFrame(BYTE* cam, void* edx) {  // uCtrlCamera::vfunc_06 0x008F82E0, thiscall, plain RET
+    if (cam && cam == g_lcCam) __try { RestoreParams(cam); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    oFrame(cam, edx);
+}
+
+void Lp1CameraInstall() {
+    HookCode((void*)0x008F82E0, (void*)hkFrame, (void**)&oFrame,
+             "uCtrlCamera::vfunc_06 frame 0x008F82E0 (LP1 camera style: the game's parameters back first)");
+    HookCode((void*)0x008E1750, (void*)hkSetParam, (void**)&oSetParam,
+             "uCtrlCamera::ViewControl::setParam 0x008E1750 (LP1 camera style: the game's own values around it)");
+    Log("feel: Lp1CameraStyle=%d (LP1's camera on LP1 stages)", g_set.lp1CamStyle);
 }
 
 }  // namespace feel

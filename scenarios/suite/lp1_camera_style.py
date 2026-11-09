@@ -34,7 +34,8 @@ def geo(s):
     tx, tz = ct[0] - cp[0], ct[2] - cp[2]
     th = math.hypot(tx, tz)
     return {"height": cp[1] - pp[1], "back": -(dx * tx + dz * tz) / th, "side": (dx * tz - dz * tx) / th,
-            "pitch": math.degrees(math.atan2(ct[1] - cp[1], th)), "fov": float(cam["fov"])}
+            "pitch": math.degrees(math.atan2(ct[1] - cp[1], th)), "fov": float(cam["fov"]),
+            "yaw": math.degrees(math.atan2(tx, tz))}
 
 
 def near(g, want, keys=None):
@@ -104,6 +105,7 @@ def run(s):
     s.check("LP1 style running: same place behind you (no lag)", not worst, off=worst)
 
     # aim: LP1 zooms the FOV (2x) and leaves the camera where it is
+    g0 = geo(s)
     zoom(s)
     g = geo(s)
     s.number("lp1_aim_fov", g["fov"], " deg")
@@ -111,6 +113,11 @@ def run(s):
     s.check("LP1 style aiming: FOV 25, camera in place", not near(g, want, ("back", "side", "fov")),
             off=near(g, want, ("back", "side", "fov")))
     zoom(s)
+    g1 = geo(s)
+    turn = max(abs((g["yaw"] - g0["yaw"] + 180) % 360 - 180), abs((g1["yaw"] - g0["yaw"] + 180) % 360 - 180))
+    s.number("lp1_zoom_turn", turn, " deg")
+    s.check("LP1 style: zooming in and out never turns the view", turn < TOL_DEG and abs(g1["pitch"] - g0["pitch"]) < TOL_DEG,
+            turn=round(turn, 2), pitch=(round(g0["pitch"], 2), round(g1["pitch"], 2)))
 
     # FOV setting on top: a FOV you set wins over LP1's 50
     s.write("ini:Camera.FOV", 70)
