@@ -45,7 +45,7 @@ def run(s):
     s.check("... quietly (no collapse sound at the load)", ev.get("ok"))
     ev = s.wait_event("lp1_log", since=seq, timeout=3, text="*walk collision slot 2*off*")
     s.check("the bridges' walk collision is off", ev.get("ok"))
-    s.teleport(3034, 2450, -55432, settle=3.0)
+    s.teleport(3034, 2450, -55432, settle=4.5)   # Props2 2026-11-08: the fall from the deck takes ~2.5 s
     y = round(s.pos()[1])
     s.number("y_after", y)
     s.check("nothing to stand on where the bridge was", y < 1000, y=y)

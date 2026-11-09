@@ -564,6 +564,8 @@ NO_FOG_COLOUR = (0.015, 0.015, 0.018, 0.0)
 # Thin: s111 0.25, s412 0.2 (s121 / s222 / s612 have black fog anyway). Unchecked in LP1: s113 0.625, s411 0.7.
 VOID_FOG_DENSITY = True
 VOID_DENSE = 0.5
+# lead 2026-11-08: Tex's lit _HQ base-map bake (used below, never defined in Tex's commit); LPC_LIT_HQ=0 turns it off
+LIT_HQ_BASEMAPS = os.environ.get("LPC_LIT_HQ", "1") != "0"
 
 
 def void_colour(fc):

@@ -565,6 +565,16 @@ Json StatusJson() {
 
 }  // namespace
 
+// Props2 2026-11-08: lpc\<stage>\doors\redirect_doors.txt (lp1_doors.py: the props' own collision files, s223's catwalks) for
+// Lp1MissionPrefix: in front of the stage's tables, so the pipeline's env tables can't drop it. "" = none.
+std::string Lp1BreakPrefix(const std::string& stage) {
+    std::string rel = "lpc\\" + stage + "\\doors\\redirect_doors.txt";
+    std::wstring w(rel.begin(), rel.end());
+    if (GetFileAttributesW((g_gameDir + L"\\nativePC\\" + w).c_str()) == INVALID_FILE_ATTRIBUTES) return "";
+    Log("lp1 break: %s goes in front of the %s tables", rel.c_str(), stage.c_str());
+    return rel;
+}
+
 void Lp1BreakInstall() {
     static bool done;
     if (done) return;

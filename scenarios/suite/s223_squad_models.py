@@ -20,11 +20,15 @@ def model_path(s, addr):
 def run(s):
     s.warp("lp1 223")
     s.wait_frames(30)
-    hm = s.units("--class", "uHm04", "--limit", "0", "--raw")
-    leader = [u for u in hm if abs(u["pos"][0] - 18182) < 300 and abs(u["pos"][2] + 49262) < 300]
-    s.check("leader is a uHm04 at LP1's spot (18182, 8, -49262)", len(leader) == 1, uHm04=[u["pos"] for u in hm])
-    if leader:
-        p = model_path(s, int(leader[0]["addr"], 16))
+    # Props2 2026-11-08 (evening): the leader is found through the squad runtime, not at his LP1 record: Gait's
+    # LP1 walk-on (lp1_events.cpp) moves him from (18182, 8, -49262) right after the stage start
+    sq0 = s.ok("mission", "squad")
+    lm0 = [m for m in sq0.get("members", []) if m.get("leader")]
+    addr = int(lm0[0]["unit"], 16) if lm0 and lm0[0].get("unit") else 0
+    typ = s.read("@0x%X:u32" % (addr + 0x1C)) if addr else 0
+    s.check("the squad's leader is a uHm04 (LP1's class)", (int(typ) & 0xFFFF0000) == 0x01040000, type="0x%08X" % int(typ))
+    if addr:
+        p = model_path(s, addr)
         s.check("leader draws LP1's hm44 (lpc\\char\\hm44\\hm44_full)", p.lower() == "lpc\\char\\hm44\\hm44_full", model=p)
     sq = s.ok("mission", "squad")
     lm = [m for m in sq.get("members", []) if m.get("leader")]
