@@ -1,0 +1,4 @@
+# lead 2026-11-08: append-only name / hook lists merge by keeping both sides (branch-per-teammate flow)
+function-map/names_to_apply.csv merge=union
+function-map/lp1_names.csv merge=union
+rebuild/hooks.csv merge=union
