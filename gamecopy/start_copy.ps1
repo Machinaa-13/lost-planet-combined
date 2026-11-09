@@ -9,11 +9,13 @@
 # - -Guard: keeps that watch running for the whole session in a hidden background process (ends with the game)
 # - -Warp "<text>": after -WarpDelay s (default 10) writes <text> into the copy's LPC.warp (e.g. "direct 1 8")
 # Output: one line per event and a last line "result: ..."; also appended to game\<copy>\focus-guard.log.
-# Exit codes: 0 ok (never in front, or pushed back), 1 refused, 3 the copy still holds the foreground at the end.
+# Exit codes: 0 ok (never in front, or pushed back), 1 refused, 3 the copy still holds the foreground at the end,
+# 4 the game exited during the start (the line says how: "exited: fatal <LP2's box text>" for a silent fatal).
+# - a -Warp "direct ..." clears a stale [LP1Test] Redirect first (backup in LPC.redirect.bak; -KeepRedirect keeps it)
 # The user's own ways in are allowed (a click on the copy's window, Alt+Tab / Task View / taskbar): Chris can look at a
 # copy. While the copy is in the background it is kept below the window in front (never next in Alt+Tab's list).
 param([Parameter(Mandatory)][ValidatePattern('^LP2[b-z]$')][string]$Copy,
-      [int]$GuardSeconds = 30, [switch]$Guard, [string]$Warp = '', [int]$WarpDelay = 10,
+      [int]$GuardSeconds = 30, [switch]$Guard, [string]$Warp = '', [int]$WarpDelay = 10, [switch]$KeepRedirect,
       [int]$WatchPid = 0)   # internal: -WatchPid <pid> = only the watch loop (the -Guard background process)
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
@@ -118,6 +120,22 @@ public static class GateWin {
 }
 '@
 
+# Hush 2026-11-08: how the game ended. A copy's DLL never shows LP2's "Fatal error." box (crash.cpp, [Dev] SilentFatal):
+# it writes crash\last-fatal.txt ("<time> pid <pid> code 0x.. fatal|exception: <text>") and exits with 0x4C504601 / 02.
+$script:proc = $null
+function HoldProcess([int]$p) { try { $script:proc = [Diagnostics.Process]::GetProcessById($p); $null = $script:proc.Handle } catch { $script:proc = $null } }
+function ExitText([int]$p) {
+    $code = $null
+    if ($script:proc -and $script:proc.Id -eq $p) { try { $null = $script:proc.WaitForExit(2000); $code = $script:proc.ExitCode } catch {} }
+    $lf = Join-Path $g 'crash\last-fatal.txt'
+    if (Test-Path $lf) {
+        $l = (Get-Content $lf -TotalCount 1)
+        if ($l -match "^\S+ \S+ pid $p code (\S+) (\w+): (.*)$") { return "exited: $($Matches[2]) $($Matches[3]) (exit code $($Matches[1]))" }
+    }
+    if ($null -eq $code) { return "exited (exit code unknown)" }
+    "exited (exit code 0x{0:X8})" -f $code
+}
+
 function CopyPids { @(Get-CimInstance Win32_Process -Filter "Name='LP2DX11.exe'" | Where-Object { $_.ExecutablePath -ieq $exe } | ForEach-Object { [int]$_.ProcessId }) }
 function Fg { $h = [GateWin]::GetForegroundWindow(); [pscustomobject]@{ H = $h; Pid = [GateWin]::Pid($h); Title = [GateWin]::Title($h) } }
 
@@ -132,7 +150,7 @@ function Watch([int]$gamePid, [int]$until, $prev, [bool]$strict = $true) {
     while ($true) {
         if ($until -ge 0 -and ((Get-Date) - $t0).TotalSeconds -ge $until) { break }
         $gp = Get-Process -Id $gamePid -ErrorAction SilentlyContinue
-        if (-not $gp) { Say "game pid $gamePid ended"; break }
+        if (-not $gp) { Say "game pid $gamePid ended: $(ExitText $gamePid)"; break }
         $f = Fg
         if ($f.Pid -eq $gamePid) {
             if ($episode -ne $f.H) {
@@ -167,6 +185,7 @@ function Watch([int]$gamePid, [int]$until, $prev, [bool]$strict = $true) {
 }
 
 if ($WatchPid) {  # the -Guard background process
+    HoldProcess $WatchPid
     Say "guard: watching pid $WatchPid for the whole session"
     $n = Watch $WatchPid -1 (Fg) $false
     Say "guard: done, $n push-back(s)"
@@ -192,8 +211,26 @@ foreach ($kv in @(@('BackgroundInput', '0'), @('NoActivate', '1'))) {
     if ($cur -ne $kv[1]) { Set-IniValue $ini 'Dev' $kv[0] $kv[1]; Say "LPC.ini [Dev] $($kv[0])=$($kv[1]) (was $(if ($null -eq $cur) { 'missing' } else { $cur }))" }
 }
 
+# Hush 2026-11-08: a "direct" start means plain aArea_1_08. An LP1 table set left in [LP1Test] Redirect by an earlier
+# warp (warp.cpp writes what it loaded) would make it that old LP1 stage instead, and loads all its tables at DLL start
+# (a slower boot). Cleared here; the old line goes to game\<copy>\LPC.redirect.bak. -KeepRedirect keeps it.
+if ($Warp -match '^\s*direct\b' -and -not $KeepRedirect) {
+    $sec = ''; $old = $null
+    foreach ($l in [IO.File]::ReadAllLines($ini)) {
+        $t = $l.Trim()
+        if ($t -match '^\[(.+)\]$') { $sec = $Matches[1]; continue }
+        if ($sec -ieq 'LP1Test' -and $t -match '^Redirect\s*=\s*(.*)$') { $old = $Matches[1].Trim() }
+    }
+    if ($old) {
+        Add-Content (Join-Path $g 'LPC.redirect.bak') ("[{0}] [LP1Test] Redirect={1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $old) -Encoding ascii
+        Set-IniValue $ini 'LP1Test' 'Redirect' ''
+        Say "LPC.ini [LP1Test] Redirect cleared for '$Warp' (was '$old'; saved in LPC.redirect.bak; -KeepRedirect keeps it)"
+    }
+}
+
 $before = Fg
 $gamePid = [GateWin]::Start($exe, $g)
+HoldProcess $gamePid
 Say ("started pid {0} (SW_SHOWNOACTIVATE); foreground before: pid {1} '{2}'" -f $gamePid, $before.Pid, $before.Title)
 
 if ($Warp) {
@@ -217,6 +254,10 @@ if ($Guard) {
     $argList = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Copy $Copy -WatchPid $gamePid"
     $gp = Start-Process powershell -ArgumentList $argList -WindowStyle Hidden -PassThru
     Say "guard: background watcher pid $($gp.Id) for the whole session"
+}
+if (-not (Get-Process -Id $gamePid -ErrorAction SilentlyContinue)) {  # Hush 2026-11-08: died during the start
+    Say ("result: pid {0} {1}" -f $gamePid, (ExitText $gamePid))
+    exit 4
 }
 $after = Fg
 $front = $after.Pid -eq $gamePid
