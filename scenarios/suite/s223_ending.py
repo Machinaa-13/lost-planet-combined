@@ -1,0 +1,182 @@
+r"""End0 2026-11-08 (Chris: "the ending of 0 ends at when i enter the VS, that's not the case, it should be more to it").
+Mission 0 (s223) from the VS bay to its real end, against real LP1 (game\LP1u, work\scratch\end0\lp1_run*.jsonl,
+notes\lp1-missions.md "Mission 0's ending (End0, 2026-11-08)"):
+  1. LP1 boarding the VS: uOm8318 (mode 1) only PRELOADS the next flow row (0x0065EB50); 1.5 s later the gate rises
+     5 m and sets 13/8. No mission clear. (Ours had: clear at once, d22x02 over the VS bay.)
+  2. You drive the VS through the gate: zone h23 sets 13/19; cScr223 sets 11/5 10 s later (LP1: 10.1 s).
+  3. Green Eye (cThinkEmAk10 script 12) waits for 11/5: 13/26, lunge, walks north to z -50810 in the hall behind
+     the gate, lunges again, then cmd 0x10 (0x006E8440 = requestMissionClear): the mission clear. LP1: 37 s after 13/26.
+  4. Then d22x02 (the flow's next row) and the report.
+Drives our copy through the zones in LP1's order by teleports (cut-scenes skipped), then boards the VS through the
+door (`mission board`: LP2's own ride, cThink::commandRideVs), walks it through the gate and waits."""
+import math
+import time
+
+NAME = "s223 ending: no clear at VS boarding; gate, 13/19 -> 11/5, Green Eye cmd 0x10 ends the mission (LP1)"
+NEEDS = None
+TAGS = ("lp1", "mission", "s223", "end0")
+# First run on LP2l (19:2x) failed at the boarding: `mission board` reaches cThink::commandRideVs but LP2's ride task
+# waits for the think's item post (+0x11C, state +0x128 == 2: the VS's action point, set by uCtrlPlayer::vfunc_21 /
+# FUN_0081c620 on the action button), so the player never gets in and the rest can't run. Next step: drive that post.
+XFAIL = "door boarding not working yet (item post); everything after it untested in ours"
+
+# zone stand points, LP1's order (as work\scratch\end0\lp1_tour.py drove real LP1): name, x, y, z, wait s
+FIRST = [("h1", 18900, 40, -49000, 2), ("h2", 17855, 40, -49192, 2), ("h19", 17073, 50, -48754, 1),
+         ("h3", 17064, 1473, -50021, 7), ("s3", 17475, 1490, -50850, 1), ("h5", 17447, 1518, -52000, 1),
+         ("h4", 17447, 1518, -52500, 6), ("h9", 17475, 1535, -52720, 1), ("h22", 17465, 1250, -53735, 2),
+         ("s1", 16900, 30, -53500, 4)]
+MIDDLE = [("h6", 17017, 0, -54000, 1), ("h7", 16842, 0, -55753, 5), ("s2", 16862, 0, -56208, 6),
+          ("h11", 16895, 0, -56125, 1), ("h12", 15675, 100, -55700, 1), ("h13", 13250, 99, -54802, 1),
+          ("h14", 14100, 95, -52250, 1)]
+SECOND = [("s5", 12477, 60, -54292, 4), ("h29", 12450, 100, -53769, 1), ("h10", 10800, 60, -57150, 3),
+          ("s6", 10800, 60, -57150, 2), ("h16", 9675, 90, -57273, 1), ("h17", 10900, 900, -60635, 2),
+          ("s7", 9500, 930, -60625, 2), ("h24", 7900, 1821, -60630, 3), ("h25", 6515, 2390, -60050, 3),
+          ("h26", 6515, 2380, -58200, 3), ("h27", 4600, 2406, -55415, 3), ("h8", 834, 2230, -55455, 3),
+          ("h31", 460, 2240, -55128, 2)]
+BAY_VS = (715, 2198, -55034)        # LP1's uVs00 in the bay
+BEFORE_GATE = (700, 1760, -53300)   # the floor in front of the gate (LP1 run 2: the VS came down to y 1722 here)
+HALL = (656, 120, -48488)           # where LP1's VS stood when the clear came (run 2)
+
+
+def flag(s, kind, no):
+    r = s.call("mission", "status")
+    words = r.get("flags", {}).get("mission") or r.get("mission_words") or []
+    try:
+        w = int(str(words[kind - 8]), 16) if kind >= 8 else 0
+        return bool(w & (0x80000000 >> no))
+    except (IndexError, ValueError):
+        return None
+
+
+def wait_flag(s, seq, kind, no, timeout):
+    return s.wait_event("lp1_log", since=seq, timeout=timeout, text="*flag kind %d no %d set*" % (kind, no))
+
+
+def skip_demos(s, rounds=40):
+    for _ in range(rounds):
+        d = s.call("mission", "demo")
+        if d.get("state") == "playing":
+            s.call("mission", "demo", "skip")
+        elif d.get("state") in (None, "idle"):
+            return
+        s.sleep(0.5)
+
+
+def tour(s, legs):
+    for name, x, y, z, wait in legs:
+        s.teleport(x, y, z, settle=wait)
+        skip_demos(s, 6)
+
+
+def walk(s, target, seconds):
+    """W + steering toward target (final_s111_iris.py's way); works in a VS too"""
+    def pos():
+        return s.call("read", "player").get("pos")
+
+    def err_to(p):
+        c = s.call("read", "camera")
+        cy = math.degrees(math.atan2(c["target"][0] - c["pos"][0], c["target"][2] - c["pos"][2]))
+        e = math.degrees(math.atan2(target[0] - p[0], target[2] - p[2])) - cy
+        return (e + 180) % 360 - 180
+    t0 = time.time()
+    while time.time() - t0 < 6 and abs(err_to(pos())) > 6:
+        s.call("write", "dev.turn", max(-240, min(240, -err_to(pos()) * 4.0)))
+        time.sleep(0.1)
+    s.call("write", "dev.turn", 0)
+    trail = []
+    s.call("write", "dev.keys", 1)
+    try:
+        t0 = time.time()
+        while time.time() - t0 < seconds:
+            p = pos()
+            trail.append([round(v) for v in p])
+            if math.hypot(target[0] - p[0], target[2] - p[2]) < 200:
+                break
+            s.call("write", "dev.turn", max(-180, min(180, -err_to(p) * 3.0)))
+            time.sleep(0.1)
+    finally:
+        s.call("write", "dev.keys", 0)
+        s.call("write", "dev.turn", 0)
+    return trail
+
+
+def run(s):
+    s.call("cheat", "god", "on")
+    s.call("cheat", "notarget", "on")
+    s.cleanups.append(lambda: s.call("cheat", "god", "off"))
+    s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
+    s.party(False)
+    s.cleanups.append(lambda: s.party(True))
+    s.warp("lp1 223")
+    skip_demos(s)
+    s.sleep(3.0)
+    seq0 = s.event_seq()
+    tour(s, FIRST)
+    if not wait_flag(s, seq0, 13, 15, 12).get("ok"):   # our squad doesn't always shoot the tutorial Akrid (Final.md)
+        s.call("mission", "flag", "13", "15", "1")
+    tour(s, MIDDLE)
+    s.teleport(11900, 69, -53750, settle=2.0)           # h0: 13/12 -> quake -> 13/1
+    s.check("h0 -> 13/1 (quake)", wait_flag(s, seq0, 13, 1, 15).get("ok"))
+    s.teleport(13402, 60, -54006, settle=1.0)           # s0: group 10 Green Eye -> 13/13 -> d22x01 -> 13/10
+    t0 = time.time()
+    while time.time() - t0 < 90 and not wait_flag(s, seq0, 13, 10, 1).get("ok"):
+        skip_demos(s, 4)
+    s.check("second half (13/10: d22x01 + teleport)", wait_flag(s, seq0, 13, 10, 1).get("ok"))
+    s.call("mission", "tut", "look", "1")               # the view test 13/18 (Script's stand-in for the camera check)
+    tour(s, SECOND)
+    s.check("h31: 13/23 (VS bay, checkpoint)", wait_flag(s, seq0, 13, 23, 5).get("ok"))
+    ak = s.call("mission", "ak10")
+    s.number("ak10_units", len(ak.get("units", [])) if isinstance(ak.get("units"), list) else ak.get("count"))
+
+    # 1. boarding: no clear, gate up 1.5 s later + 13/8
+    s.teleport(BAY_VS[0], BAY_VS[1] + 30, BAY_VS[2] - 350, settle=1.5)
+    seq = s.event_seq()
+    b = s.call("mission", "board")
+    t_board = time.time()
+    vs = False
+    while time.time() - t_board < 8 and not vs:
+        vs = s.call("read", "player").get("category") == 2 or "Vs" in str(s.call("read", "player").get("class", ""))
+        time.sleep(0.2)
+    s.check("you are in the VS", vs, board=b)
+    trig = s.wait_event("lp1_log", since=seq, timeout=4, text="*uOm8318*VS boarded*")
+    s.check("uOm8318 triggered by the boarding (LP1: preload only)", trig.get("ok"))
+    early = s.wait_event("lp1_log", since=seq, timeout=4, text="*requestMissionClear*")
+    s.check("NO mission clear at the boarding (LP1: the mission goes on)", not early.get("ok"), got=early.get("event"))
+    up = wait_flag(s, seq, 13, 8, 6)
+    s.check("gate up: 13/8 about 2 s after the boarding (LP1 1.5 s wait + 0.55 s rise)", up.get("ok"))
+    if trig.get("ok") and up.get("ok"):
+        s.number("board_to_13_8", up["event"]["t"] - trig["event"]["t"], " s")
+
+    # 2. through the gate: h23 13/19, 10 s later 11/5
+    s.teleport(*BEFORE_GATE, settle=2.0)
+    trail = walk(s, (480, 1745, -51900), 15)
+    p = s.pos()
+    s.check("the VS went through the open gate (z > -52500)", p[2] > -52500, end=[round(v) for v in p], trail=trail[::5])
+    f19 = wait_flag(s, seq, 13, 19, 5)
+    s.check("h23 behind the gate: 13/19", f19.get("ok"))
+    f115 = wait_flag(s, seq, 11, 5, 16)
+    s.check("11/5 ~10 s after 13/19 (cScr223; LP1 10.1 s)", f115.get("ok"))
+    if f19.get("ok") and f115.get("ok"):
+        s.number("13_19_to_11_5", f115["event"]["t"] - f19["event"]["t"], " s")
+    s.teleport(*HALL, settle=1.0)
+
+    # 3. Green Eye script 12: 13/26, walk north, lunge, cmd 0x10 = the clear
+    f26 = wait_flag(s, seq, 13, 26, 10)
+    s.check("Green Eye script 12 sets 13/26 after 11/5", f26.get("ok"))
+    clr = s.wait_event("lp1_log", since=seq, timeout=120, text="*uAk10*cmd 0x10*requestMissionClear*")
+    s.check("the mission clear comes from Green Eye's cmd 0x10 (LP1 0x006E8440)", clr.get("ok"))
+    if f26.get("ok") and clr.get("ok"):
+        dt = clr["event"]["t"] - f26["event"]["t"]
+        s.number("13_26_to_clear", dt, " s")
+        s.check("13/26 -> clear within 15..90 s (LP1 37 s)", 15 <= dt <= 90, dt=dt)
+    s.shot()
+
+    # 4. then d22x02 and the report
+    d = s.wait_event("lp1_log", since=seq, timeout=10, text="*d22x02 requested*")
+    s.check("d22x02 follows the clear (LP1: flow row 3)", d.get("ok"))
+    skip_demos(s)
+    s.sleep(2.0)
+    skip_demos(s)
+    r = s.wait_event("lp1_log", since=seq, timeout=30, text="*LP1 mission cleared: report in*")
+    s.check("the report comes after the end cut-scenes", r.get("ok"))
+    s.cleanups.append(lambda: s.call("mission", "close"))

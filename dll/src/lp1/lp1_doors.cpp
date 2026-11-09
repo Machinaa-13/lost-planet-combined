@@ -562,13 +562,18 @@ bool Lp1DoorCommandNow(int n, const std::string& what, std::string* result, std:
 // setRideReservedVs and resetWeaponsForRide (seen in Chris's log at his own boarding). Without the task state the
 // player's controller cancels the bare ride request (Hatch's first try below, kept as the fallback).
 u8* PlayerThink(u8* me) {
+    // the player's controller (uCtrlPlayer: +0x38 mpThink, +0x40 the unit) sits on its own move line, not on the NPC
+    // controllers' line 22: look on every line for a unit whose +0x40 is you and whose +0x38 is an object with an exe vtable
     u8* su = Ptr(kPlanetUnit);
-    u8* c = nullptr;
-    if (su) Rd(su + 0x20 + 22 * 0x18 + 0xC, &c);   // controllers' move line (lp1_squad.cpp kLineControl)
-    for (int guard = 0; c && guard < 256; guard++) {
-        u8* chr = nullptr; u8* think = nullptr;
-        if (Rd(c + 0x40, &chr) && chr == me && Rd(c + 0x38, &think) && think) return think;
-        if (!Rd(c + 0xC, &c)) break;
+    for (int line = 0; su && line < 48; line++) {
+        u8* c = nullptr;
+        Rd(su + 0x20 + line * 0x18 + 0xC, &c);
+        for (int guard = 0; c && guard < 4000; guard++) {
+            u8* chr = nullptr; u8* think = nullptr; DWORD vt = 0;
+            if (c != me && Rd(c + 0x40, &chr) && chr == me && Rd(c + 0x38, &think) && think && Rd(think, &vt) &&
+                vt >= 0x00400000 && vt < 0x02000000) return think;
+            if (!Rd(c + 0xC, &c)) break;
+        }
     }
     return nullptr;
 }
@@ -610,9 +615,11 @@ bool Lp1DoorBoardNow(std::string* result, std::string* why) {
         }
     }
     if (!best) { *why = "no VS unit in the area"; return false; }
+    u8* think = PlayerThink(me);
     if (!SafeBoard(me, best)) { *why = "ride request faulted (caught)"; return false; }
-    char b[160];
-    _snprintf_s(b, _TRUNCATE, "ride requested: VS %p (type 0x%08X, line %d) %.0f cm away", best, bid, bline, sqrtf(bd));
+    char b[200];
+    _snprintf_s(b, _TRUNCATE, "ride requested: VS %p (type 0x%08X, line %d) %.0f cm away (%s)", best, bid, bline, sqrtf(bd),
+                think ? "cThink::commandRideVs, the player's own ride" : "bare ride request: your think wasn't found");
     *result = b;
     Event("%s", b);
     return true;
