@@ -24,6 +24,8 @@
 #include "lp1_grapple.h" // Squad2 2026-11-08: mission grapple
 #include "lp1_break.h"   // Props2 2026-11-08: mission break
 #include "lp1_odds.h"    // Odds 2026-11-08: mission odds
+#include "lp1_doorsfx.h" // Gait 2026-11-08: mission doorsfx
+#include "lp1_npcaim.h"  // Gait 2026-11-08: mission npcaim
 
 namespace door {
 
@@ -38,6 +40,12 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
     if (sub == "grapple") return Lp1GrappleJson();        // Squad2 2026-11-08: AI grapple spots / events (lp1_grapple.cpp)
     if (sub == "break") return BreakCommand(args, agent); // Props2 2026-11-08: LP1 breakables (lp1_break.cpp)
     if (sub == "odds") return Lp1OddsCommand(args);              // Odds 2026-11-08: rotors, damage gates, deaths (lp1_odds.cpp)
+    if (sub == "doorsfx" || sub == "npcaim") {   // Gait 2026-11-08: door sounds / squad aim status (lp1_doorsfx.cpp, lp1_npcaim.cpp)
+        Json r = Json::Object();
+        r["ok"] = true;
+        r["status"] = sub == "doorsfx" ? Lp1DoorSfxStatus() : Lp1NpcAimStatus();
+        return r;
+    }
 
     Job j;
     j.agent = agent;

@@ -1,0 +1,143 @@
+// Wayne's squad: the upper body follows the way they move (Gait 2026-11-08; Chris, Mission 0: "the NPCs looking
+// straight while moving"). Header: lp1_npcaim.h. Notes: notes\lp1-missions.md "s223 doors and NPC facing (Gait,
+// 2026-11-08)", notes\engine\ai-and-think.md "Squad aim while driven (Gait)".
+//
+// What was wrong. Our squad driver (lp1_squad.cpp) moves a member with its LP2 brain paused (controller +0x38 =
+// null), turns the body (mQuat) toward the goal and requests run / walk. The body and the legs went the right way
+// (heading = body yaw, measured), but LP2's humans hold their gun with an aim layer: uHuman::vfunc_536 (0x00C4AC30)
+// blends the upper-body aim motions from the angle to uCharacterBase::mShootTargetPos (+0x1600) and
+// mElevationAngle (+0x141C). Only the brain (cThinkEmHm40) writes mShootTargetPos, so with the brain paused it kept
+// the last point the member looked at: running the other way, the torso and the gun stayed turned toward it ("looking
+// straight"), e.g. member #2 running +z with its gun still aimed 10 m to -z (game\LP2v shots 20261108-1715xx).
+// LP1's squad (real LP1, game\LP1s) never does that: body, head and gun face the way they run (act 0x1400 / 0x7800).
+//
+// Fix: every mission frame, for each squad human whose brain is paused by our driver and that runs / walks (act (0, 2) /
+// (0, 1); not on the anchor wire, mStatus 0xC00000: the anchor shot takes its target from +0x1600), the aim point goes 10 m ahead of its body at
+// chest height and the elevation to 0. With the brain running (fights, idle) LP2's own aim is left alone.
+// Switch: [LP1Test] NpcAim=1 (0 = as before).
+#include "../lpc.h"
+#include "mission.h"
+#include "lp1_squad.h"
+#include "lp1_npcaim.h"
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <mutex>
+
+namespace {
+
+typedef unsigned char u8;
+constexpr DWORD kPlanetUnit = 0x018D0CD0;
+constexpr int kLineControl = 22;
+constexpr float kPi = 3.14159265f;
+
+bool g_on = true;
+std::mutex g_lock;
+std::map<void*, u8*> g_ctrl;   // unit -> its controller (line 22: controller +0x40 = unit)
+struct Mine { float aim[3] = {}; double backOffUntil = 0; bool wrote = false; };
+std::map<void*, Mine> g_mine; // what we last wrote per unit: somebody else's write (the squad's anchor shot) wins
+unsigned g_backoffs;
+double g_lastScan;
+unsigned g_frames, g_aimed, g_brain, g_wire;
+int g_lastAimed;
+
+template <class T> bool Rd(const void* p, T* out) {
+    __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+template <class T> bool Wr(void* p, T v) {
+    __try { *(T*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+void ScanControllers() {
+    g_ctrl.clear();
+    u8* su = nullptr;
+    if (!Rd((void*)kPlanetUnit, &su) || !su) return;
+    u8* c = nullptr;
+    Rd(su + 0x20 + kLineControl * 0x18 + 0xC, &c);
+    for (int n = 0; c && n < 4096; n++) {
+        u8* chr = nullptr;
+        if (Rd(c + 0x40, &chr) && chr) g_ctrl[chr] = c;
+        u8* next = nullptr;
+        if (!Rd(c + 0xC, &next)) break;
+        c = next;
+    }
+}
+
+float YawRad(u8* u) {   // forward = +z, from mQuat (+0x40)
+    float q[4] = {};
+    for (int i = 0; i < 4; i++) Rd(u + 0x40 + i * 4, &q[i]);
+    return atan2f(2.f * (q[0] * q[2] + q[3] * q[1]), 1.f - 2.f * (q[0] * q[0] + q[1] * q[1]));
+}
+
+void OnLoad(const char*) {
+    std::lock_guard<std::mutex> l(g_lock);
+    g_ctrl.clear();
+    g_mine.clear();
+    g_lastScan = 0;
+}
+
+void OnFrame(const char*, double now, float) {
+    if (!g_on) return;
+    int n = Lp1SquadCount();
+    if (n <= 0) return;
+    std::lock_guard<std::mutex> l(g_lock);
+    if (now - g_lastScan > 0.5) { ScanControllers(); g_lastScan = now; }
+    g_frames++;
+    int aimed = 0;
+    for (int h = 0; h < n; h++) {
+        Lp1SquadMember m;
+        if (!Lp1SquadGet(h, &m) || !m.present || !m.awake || !m.alive || m.vs || !m.unit) continue;
+        u8* u = (u8*)m.unit;
+        auto it = g_ctrl.find(u);
+        if (it == g_ctrl.end()) continue;
+        void* think = nullptr;
+        if (!Rd(it->second + 0x38, &think)) continue;
+        if (think) { g_brain++; g_mine[u].wrote = false; continue; }   // its brain runs: LP2 aims
+        DWORD st = 0;
+        Rd(u + 0xCC0, &st);
+        if (st & 0xC00000) { g_wire++; continue; }    // on the anchor wire: leave its target alone
+        unsigned short act = 0;   // only our driver's run / walk (act (0, 2) / (0, 1)): an anchor shot or a climb keeps its target
+        if (!Rd(u + 0xB78, &act) || (act & 0xFF) != 0 || ((act >> 8) != 1 && (act >> 8) != 2)) continue;
+        Mine& w = g_mine[u];
+        if (now < w.backOffUntil) continue;
+        float cur[3] = {};
+        for (int i = 0; i < 3; i++) Rd(u + 0x1600 + i * 4, &cur[i]);
+        if (w.wrote && (fabsf(cur[0] - w.aim[0]) + fabsf(cur[1] - w.aim[1]) + fabsf(cur[2] - w.aim[2])) > 5.f) {
+            w.wrote = false;              // the squad set it (lp1_squad.cpp StartAnchor: the anchor's target): leave it 6 s
+            w.backOffUntil = now + 6.0;
+            g_backoffs++;
+            continue;
+        }
+        float p[3];
+        if (!Rd(u + 0x30, &p[0]) || !Rd(u + 0x34, &p[1]) || !Rd(u + 0x38, &p[2])) continue;
+        float y = YawRad(u);
+        float aim[4] = {p[0] + 1000.f * sinf(y), p[1] + 150.f, p[2] + 1000.f * cosf(y), 0.f};
+        for (int i = 0; i < 4; i++) Wr(u + 0x1600 + i * 4, aim[i]);   // uCharacterBase::mShootTargetPos
+        Wr(u + 0x141C, 0.f);                                          // mElevationAngle
+        memcpy(w.aim, aim, 12);
+        w.wrote = true;
+        aimed++;
+    }
+    g_aimed += aimed;
+    g_lastAimed = aimed;
+}
+
+const Lp1StageHook kHook = {"squad aim (Gait)", nullptr, OnLoad, OnFrame, nullptr, nullptr};
+
+}  // namespace
+
+std::string Lp1NpcAimStatus() {
+    std::lock_guard<std::mutex> l(g_lock);
+    char b[200];
+    _snprintf_s(b, _TRUNCATE, "npcaim %s: %u frames, %u member-frames aimed ahead (now %d), %u with their brain, %u on the wire, %u anchor shots left alone",
+                g_on ? "on" : "off", g_frames, g_aimed, g_lastAimed, g_brain, g_wire, g_backoffs);
+    return b;
+}
+
+void Lp1NpcAimInstall() {
+    g_on = GetPrivateProfileIntW(L"LP1Test", L"NpcAim", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
+    if (!g_on) { Log("lp1 npcaim: off ([LP1Test] NpcAim=0)"); return; }
+    Lp1MissionAddHook(&kHook);
+    Log("lp1 npcaim: on (squad members driven by our code aim where they go)");
+}

@@ -25530,7 +25530,7 @@ uCtrlCamera,0x008f82e0,uCtrlCamera::vfunc_06_frameUpdate,971,0,37,logic,todo,,,C
 ,0x00c4a8d0,uHuman::vfunc_551,404,0,4,logic,capcom,,,Player,
 ,0x00c4aa70,uHuman::vfunc_553,217,0,0,logic,capcom,,,Player,
 ,0x00c4ab50,uHuman::vfunc_554,217,0,0,logic,capcom,,,Player,
-,0x00c4ac30,uHuman::vfunc_536,1161,0,3,logic,capcom,,,Player,
+,0x00c4ac30,uHuman::vfunc_536_aimBlendFromShootTarget,1161,0,3,logic,capcom,,,Player,
 ,0x00c4b0e0,uHuman::vfunc_537,723,0,0,logic,capcom,,,Player,
 ,0x00c4b3c0,uHuman::vfunc_540,1294,0,6,logic,capcom,,,Player,
 ,0x00c4b8d0,uHuman::vfunc_541,939,0,6,logic,capcom,,,Player,

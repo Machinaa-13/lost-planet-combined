@@ -317,3 +317,4 @@ address,kind,namespace,name,confidence,evidence
 0x00847990,function,uHm00,resetZoomLevel,high,"Optic 2026-11-08: zoom level +0x193C = 1 (0 for one-level weapons)"
 0x008434B0,function,uHm00,zoomIn,high,"Optic 2026-11-08: zoom level + 1, wraps to 0 (the first-person entry)"
 0x008434F0,function,uHm00,zoomOut,high,"Optic 2026-11-08: zoom level - 1, wraps to the last"
+0x006EEB30,function,cThinkNpc,moveTargetAhead,medium,"Gait 2026-11-08: unit +0xC80 (move target) = position + 10 m along the facing turned by the short angle argument (cThinkNpc command 4)"
