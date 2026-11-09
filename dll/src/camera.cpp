@@ -32,6 +32,7 @@ static float g_raw, g_scaled;  // the game's FOV and what we wrote over it, last
 // shows and you see want at once. Aim zoom keeps working (raw / base; in that window only below the clamp).
 // (Tried and dropped: "not aiming" from the ZoomControl target +0x0C or ViewControl mParamNext.Fov +0xB10: both
 // follow the boarding drift frame by frame.)
+constexpr float kLp1Fov = 50.f;  // Optic 2026-11-08: LP1's gameplay FOV (uCtrlCamera mDefaultFov +0x3BC, vertical)
 static float g_modeFov;   // the mode's FOV in use (degrees), eased
 static float g_base;      // the game's FOV without aim zoom (see above)
 static double g_modeT;
@@ -66,6 +67,15 @@ static float ModeFov(void* self, float def, float raw, float* baseOut) {
     auto& fs = feel::g_set;
     float foot = g_cfg.fov > 0.f ? g_cfg.fov : def;
     float target = !vs ? foot : fs.fovVS > 0.f ? fs.fovVS : normal * foot / def;
+    // Optic 2026-11-08: LP1 camera style on LP1 stages (feel\lp1camera.cpp): the FOV is LP1's own 50 (on foot and in a
+    // Vital Suit; LP1 doesn't narrow the VS view) unless you set one: [Camera] FOV (FOVVitalSuit in a VS) wins.
+    // lp1camera.cpp writes it over the final camera FOV (LP2 widens the FOV with pitch; LP1 doesn't) with LP1's zoom.
+    fs.lp1Stage = Lp1TablesLoaded() ? 1 : 0;
+    bool lp1 = fs.lp1CamStyle && fs.lp1Stage && fs.lp1CamOn;
+    if (lp1) {
+        float lp1Foot = g_cfg.fov > 0.f ? g_cfg.fov : kLp1Fov;
+        target = !vs ? lp1Foot : fs.fovVS > 0.f ? fs.fovVS : lp1Foot;
+    }
     float dt = g_modeT > 0.0 ? (float)(now - g_modeT) : 0.f;
     g_modeT = now;
     if (dt < 0.f || dt > 0.1f) dt = dt > 0.1f ? 0.1f : 0.f;
@@ -79,6 +89,8 @@ static float ModeFov(void* self, float def, float raw, float* baseOut) {
     }
     fs.fovMode = vs ? 2 : (fs.fpState == 1 && fs.fpWeight > 0.5f) ? 1 : 0;
     fs.fovNow = g_modeFov;
+    fs.lp1CamFovWant = lp1 ? g_modeFov : 0.f;  // Optic 2026-11-08
+    fs.lp1CamFovBase = normal;
     return g_modeFov;
 }
 
