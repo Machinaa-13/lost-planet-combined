@@ -20,9 +20,10 @@ import time
 def leader(s):
     r = s.call("mission", "squad")
     for m in r.get("members", []):
-        if m.get("leader"):
+        if m.get("leader") and not m.get("vs"):
+            m.setdefault("pos", [0.0, 0.0, 0.0])
             return m
-    return {}
+    return {"pos": [0.0, 0.0, 0.0]}
 
 
 def door_y(s, x, z):
@@ -72,8 +73,7 @@ def run(s):
     m = leader(s)
     s.check("3. the leader is at the lock when the door opens", math.hypot(m["pos"][0] - 17250, m["pos"][2] + 50100) < 200, pos=m.get("pos"))
     s.sleep(1.5)
-    y1, _ = door_y(s, 17431, -50290)
-    s.check("3. the door rose (LP1 uOm8317 mode 0 on [6] 0x80000000)", y1 is not None and y1 >= 1488 - 5, y=y1)
+    s.check("3. the door rose 5 m (its joint: LP1 uOm8317 mode 0 on [6] 0x80000000)", bool(log_since(s, seq, "(mode 0) stopped at 500 cm")))
     st = s.call("mission", "doorsfx").get("status", "")
     played = log_since(s, seq, "OM_8317 request 12 played") and log_since(s, seq, "OM_8317 request 13 played")
     s.check("3. LP1's motor (12) and clunk (13) played", bool(played), status=st[:200])

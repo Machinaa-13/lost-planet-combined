@@ -11,8 +11,8 @@
 // straight"), e.g. member #2 running +z with its gun still aimed 10 m to -z (game\LP2v shots 20261108-1715xx).
 // LP1's squad (real LP1, game\LP1s) never does that: body, head and gun face the way they run (act 0x1400 / 0x7800).
 //
-// Fix: every mission frame, for each squad human whose brain is paused by our driver (and that isn't on the anchor
-// wire, mStatus 0xC00000: the wire takes its target from +0x1600), the aim point goes 10 m ahead of its body at
+// Fix: every mission frame, for each squad human whose brain is paused by our driver and that runs / walks (act (0, 2) /
+// (0, 1); not on the anchor wire, mStatus 0xC00000: the anchor shot takes its target from +0x1600), the aim point goes 10 m ahead of its body at
 // chest height and the elevation to 0. With the brain running (fights, idle) LP2's own aim is left alone.
 // Switch: [LP1Test] NpcAim=1 (0 = as before).
 #include "../lpc.h"
@@ -21,6 +21,7 @@
 #include "lp1_npcaim.h"
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <mutex>
 
@@ -34,6 +35,9 @@ constexpr float kPi = 3.14159265f;
 bool g_on = true;
 std::mutex g_lock;
 std::map<void*, u8*> g_ctrl;   // unit -> its controller (line 22: controller +0x40 = unit)
+struct Mine { float aim[3] = {}; double backOffUntil = 0; bool wrote = false; };
+std::map<void*, Mine> g_mine; // what we last wrote per unit: somebody else's write (the squad's anchor shot) wins
+unsigned g_backoffs;
 double g_lastScan;
 unsigned g_frames, g_aimed, g_brain, g_wire;
 int g_lastAimed;
@@ -69,6 +73,7 @@ float YawRad(u8* u) {   // forward = +z, from mQuat (+0x40)
 void OnLoad(const char*) {
     std::lock_guard<std::mutex> l(g_lock);
     g_ctrl.clear();
+    g_mine.clear();
     g_lastScan = 0;
 }
 
@@ -88,16 +93,30 @@ void OnFrame(const char*, double now, float) {
         if (it == g_ctrl.end()) continue;
         void* think = nullptr;
         if (!Rd(it->second + 0x38, &think)) continue;
-        if (think) { g_brain++; continue; }          // its brain runs: LP2 aims
+        if (think) { g_brain++; g_mine[u].wrote = false; continue; }   // its brain runs: LP2 aims
         DWORD st = 0;
         Rd(u + 0xCC0, &st);
         if (st & 0xC00000) { g_wire++; continue; }    // on the anchor wire: leave its target alone
+        unsigned short act = 0;   // only our driver's run / walk (act (0, 2) / (0, 1)): an anchor shot or a climb keeps its target
+        if (!Rd(u + 0xB78, &act) || (act & 0xFF) != 0 || ((act >> 8) != 1 && (act >> 8) != 2)) continue;
+        Mine& w = g_mine[u];
+        if (now < w.backOffUntil) continue;
+        float cur[3] = {};
+        for (int i = 0; i < 3; i++) Rd(u + 0x1600 + i * 4, &cur[i]);
+        if (w.wrote && (fabsf(cur[0] - w.aim[0]) + fabsf(cur[1] - w.aim[1]) + fabsf(cur[2] - w.aim[2])) > 5.f) {
+            w.wrote = false;              // the squad set it (lp1_squad.cpp StartAnchor: the anchor's target): leave it 6 s
+            w.backOffUntil = now + 6.0;
+            g_backoffs++;
+            continue;
+        }
         float p[3];
         if (!Rd(u + 0x30, &p[0]) || !Rd(u + 0x34, &p[1]) || !Rd(u + 0x38, &p[2])) continue;
         float y = YawRad(u);
         float aim[4] = {p[0] + 1000.f * sinf(y), p[1] + 150.f, p[2] + 1000.f * cosf(y), 0.f};
         for (int i = 0; i < 4; i++) Wr(u + 0x1600 + i * 4, aim[i]);   // uCharacterBase::mShootTargetPos
         Wr(u + 0x141C, 0.f);                                          // mElevationAngle
+        memcpy(w.aim, aim, 12);
+        w.wrote = true;
         aimed++;
     }
     g_aimed += aimed;
@@ -111,8 +130,8 @@ const Lp1StageHook kHook = {"squad aim (Gait)", nullptr, OnLoad, OnFrame, nullpt
 std::string Lp1NpcAimStatus() {
     std::lock_guard<std::mutex> l(g_lock);
     char b[200];
-    _snprintf_s(b, _TRUNCATE, "npcaim %s: %u frames, %u member-frames aimed ahead (now %d), %u with their brain, %u on the wire",
-                g_on ? "on" : "off", g_frames, g_aimed, g_lastAimed, g_brain, g_wire);
+    _snprintf_s(b, _TRUNCATE, "npcaim %s: %u frames, %u member-frames aimed ahead (now %d), %u with their brain, %u on the wire, %u anchor shots left alone",
+                g_on ? "on" : "off", g_frames, g_aimed, g_lastAimed, g_brain, g_wire, g_backoffs);
     return b;
 }
 

@@ -498,6 +498,8 @@ void NpcFace(Npc& n, const float at[3], const char* nm) {
 // sets 14/0 (the door opens 5 s after h3 in LP1, 2 s in ours before); (2, 2) he walks to npc_move[2] and stops at the
 // closed glass hatch uOm863f (LP1: 17444 1489 -53609) until 14/2; (2, 3) a wave in place. true = yield (LP1 returns 1).
 bool LeaderAct(Npc& n, unsigned b, const char* nm) {
+    static int on = GetPrivateProfileIntW(L"LP1Test", L"LeaderActs", 1, (g_gameDir + L"\\LPC.ini").c_str());   // 0 = yield only (as before)
+    if (!on) return true;
     const std::vector<float>* t = nullptr;
     if (b == 0 || b == 2) {
         if (n.leadPoint == (int)b || !(t = Tab("npc_move", b == 0 ? 1 : 2))) return true;
@@ -648,7 +650,8 @@ void NpcStep(Npc& n, float dt30) {
         case 9:                             // ACT (action request; one update). 0x25xx: the leader's climb / run to
             fr.pc++;                        // its move target (0x00C71938 ACT 2500/2600/2800): a blocking move here
             if ((a[0] & 0xFF) == 0 && ((a[0] >> 8) & 0xFF) == 0x25) NpcMoveTo(n, true);
-            if ((a[0] & 0xFF) == 0 && ((a[0] >> 8) & 0xFF) == 0x28 && n.leader && g_npcStage == "s223" && !n.virt && n.handle >= 0) {
+            if ((a[0] & 0xFF) == 0 && ((a[0] >> 8) & 0xFF) == 0x28 && n.leader && g_npcStage == "s223" && !n.virt && n.handle >= 0 &&
+                GetPrivateProfileIntW(L"LP1Test", L"LeaderActs", 1, (g_gameDir + L"\\LPC.ini").c_str())) {
                 // Gait 2026-11-08: LP1's leader walks on after his climb onto the walkway (act 0x2800 -> 0x7800, real LP1
                 // game\LP1s): south along the walkway, up the ramp, east to his waiting spot above the door lock, where h3's
                 // 13/3 finds him 5 m from the lock (16707 1226 -50115). Points: LP1's own trace.

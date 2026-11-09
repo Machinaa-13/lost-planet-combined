@@ -62,19 +62,31 @@ def run(s):
     s.teleport(*H2, settle=0.2)
     t0 = time.time()
     up = None
+    ev = []
     while time.time() - t0 < 20:
-        lead = next(m for m in s.ok("mission", "squad").get("members", []) if m.get("id") == 0)
-        if lead["pos"][1] > 850 and lead.get("mode") == "hold":
+        sq = s.ok("mission", "squad")
+        lead = next(m for m in sq.get("members", []) if m.get("id") == 0)
+        ev += [e for e in sq.get("events", []) if e not in ev]
+        if lead["pos"][1] > 850:   # Gait 2026-11-08: on the walkway (he walks on from there, LP1's act 0x7800)
             up = time.time() - t0
             break
         s.sleep(0.25)
-    ev = s.ok("mission", "squad").get("events", [])
+    s.sleep(1.0)
+    ev += [e for e in s.ok("mission", "squad").get("events", []) if e not in ev]
     s.number("leader_up_s", up if up is not None else -1, " s")
     s.check("leader reached the walkway", up is not None, pos=lead.get("pos"))
     s.check("leader went by a grapple spot", any("at grapple spot" in e for e in ev))
     s.check("leader grappled (no teleport fallback)", any("grappled up" in e for e in ev) and
-            not any("instead" in e or "stuck" in e for e in ev[-6:]), last=ev[-4:])
-    s.check("leader walked on to his LP1 goal", math.dist(lead["pos"], (16240, 963, -48377)) < 250, pos=lead["pos"])
+            not any("instead" in e or "stuck" in e for e in ev), last=ev[-4:])
+    # Gait 2026-11-08: real LP1 (game\LP1s) walks him on after the climb, down the walkway and up the ramp to his
+    # spot above the door lock (16707 1226 -50115), where h3 finds him; ours does that now (lp1_events.cpp)
+    t1 = time.time()
+    while time.time() - t1 < 15:
+        lead = next(m for m in s.ok("mission", "squad").get("members", []) if m.get("id") == 0)
+        if math.dist(lead["pos"], (16707, 1226, -50115)) < 250:
+            break
+        s.sleep(0.5)
+    s.check("leader walked on to his LP1 spot above the lock", math.dist(lead["pos"], (16707, 1226, -50115)) < 250, pos=lead["pos"])
 
     # 2. partners gather on the start floor
     s.teleport(*FLOOR, settle=1.0)

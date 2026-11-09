@@ -51,16 +51,18 @@ def run(s):
     if not m.get("awake"):
         return
     p0 = m["pos"]
-    s.teleport(p0[0] + 300, p0[1] + 30, p0[2], settle=1.0)
+    s.teleport(p0[0], p0[1] + 30, p0[2] - 400, settle=1.0)   # beside its run, on the same walkway
     ref = None
-    for u in s.units("--kind", "H", "--class", "uHm41", "--near", "8", "--limit", "0"):
-        if abs(u["pos"][0] - p0[0]) < 60 and abs(u["pos"][2] - p0[2]) < 60:
+    want = int(str(m.get("unit", "0")), 16)
+    for u in s.units("--kind", "H", "--limit", "0", "--raw"):
+        if int(str(u.get("addr", "0")), 16) == want:
             ref = u["ref"]
     s.check("found its unit", ref is not None)
     if not ref:
         return
     worst_body = worst_aim = 0.0
     moving = 0
+    bodies = []
     for leg, dz in ((1, 900.0), (2, -900.0)):   # run 9 m one way, then back: the second run turns it around
         goal = (p0[0], p0[1], p0[2] + dz if leg == 1 else p0[2])
         s.ok("mission", "squad", "move", "#2", "%.0f" % goal[0], "%.0f" % goal[1], "%.0f" % goal[2])
@@ -79,14 +81,18 @@ def run(s):
                     body = yaw_of(u["fields"]["mQuat"])
                     a = u["fields"]["mShootTargetPos"]
                     aim = math.degrees(math.atan2(a[0] - pos[0], a[2] - pos[2]))
+                    bodies.append(abs(wrap(body - head)))
                     worst_body = max(worst_body, abs(wrap(body - head)))
-                    worst_aim = max(worst_aim, abs(wrap(aim - head)))
+                    worst_aim = max(worst_aim, abs(wrap(aim - body)))
             last = pos
     s.number("moving_samples", moving)
     s.number("worst_body_vs_heading", worst_body, " deg")
-    s.number("worst_aim_vs_heading", worst_aim, " deg")
+    s.number("worst_aim_vs_body", worst_aim, " deg")
+    med = sorted(bodies)[len(bodies) // 2] if bodies else 999.0
+    s.number("median_body_vs_heading", med, " deg")
     s.check("it ran (both ways)", moving >= 6, moving=moving)
-    s.check("legs: body yaw follows the run (< 35 deg)", worst_body < 35, worst=worst_body)
-    s.check("torso / gun: the aim point is ahead of the run (< 35 deg; was up to 180 before)", worst_aim < 35, worst=worst_aim)
+    s.check("legs: body yaw follows the run (median < 15 deg; the worst is the 180 turn)", med < 15, median=med, worst=worst_body)
+    s.check("torso / gun: the aim point is straight ahead of the body (< 10 deg; before: the old point, up to 180)",
+            worst_aim < 10, worst=worst_aim)
     st = s.call("mission", "npcaim").get("status", "")
     s.check("npcaim on and aiming driven members", "npcaim on" in st, status=st)

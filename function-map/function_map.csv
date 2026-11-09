@@ -25567,7 +25567,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c4a8d0,404,vfunc_551,uHuman,USER_DEFINED,0,0,4,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 551,Player,class uHuman
 0x00c4aa70,217,vfunc_553,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 553,Player,class uHuman
 0x00c4ab50,217,vfunc_554,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 554,Player,class uHuman
-0x00c4ac30,1161,vfunc_536,uHuman,USER_DEFINED,0,0,3,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 536,Player,class uHuman
+0x00c4ac30,1161,vfunc_536_aimBlendFromShootTarget,uHuman,USER_DEFINED,0,0,3,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 536,Player,class uHuman
 0x00c4b0e0,723,vfunc_537,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 537,Player,class uHuman
 0x00c4b3c0,1294,vfunc_540,uHuman,USER_DEFINED,0,0,6,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 540,Player,class uHuman
 0x00c4b8d0,939,vfunc_541,uHuman,USER_DEFINED,0,0,6,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 541,Player,class uHuman
