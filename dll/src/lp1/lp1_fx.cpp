@@ -209,6 +209,7 @@ void LoadIndoor(const std::string& stage) {
 }
 struct Res { std::string cls, path; void* res = nullptr; };
 std::vector<Res> g_res;   // textures / anims the effect lists use: LP2 asks for them cache-only (0x80), so we load them
+std::vector<Res> g_evRes; bool g_evResDone; std::map<std::string, void*> g_evEfl; int g_evSpawned, g_evFailed;   // Flake4 2026-11-08: event hit effects (Lp1FxSpawnHit)
 std::vector<Zone> g_zones;
 struct Ground { float x0 = 0, z0 = 0, cell = 0; int nx = 0, nz = 0; std::vector<float> h; } g_ground;   // ground.bin
 
@@ -232,6 +233,78 @@ void LoadGround(const std::string& stage) {
     }
     fclose(f);
 }
+// ---- Flake4 2026-11-08: LP1's camera ray for the core weather tiles (lpc\fx\<stage>\col.bin from lp1_effects.py:
+// 'COL1', u32 n, n x 9 f32, the stage's static collision faces with attribute & 0x63000), on a 400 cm x/z grid.
+struct ColTri { float v[9]; };
+std::vector<ColTri> g_col;
+std::vector<uint32_t> g_colFirst, g_colIdx;   // grid cell -> [first, next first) into g_colIdx
+float g_colX0, g_colZ0; int g_colNx, g_colNz;
+const float kColCell = 400.f;
+volatile LONG g_rayBlocked, g_rayTests;
+int g_tileRay = -1;   // [LP1Test] FxTileRay (-1 = not read yet)
+bool ColLoaded() { return !g_col.empty(); }
+
+void LoadCol(const std::string& stage) {
+    g_col.clear(); g_colFirst.clear(); g_colIdx.clear(); g_colNx = g_colNz = 0;
+    std::wstring file = g_gameDir + L"\\nativePC\\lpc\\fx\\" + std::wstring(stage.begin(), stage.end()) + L"\\col.bin";
+    FILE* f = _wfopen(file.c_str(), L"rb");
+    if (!f) return;
+    char magic[4]; unsigned n = 0;
+    if (fread(magic, 1, 4, f) == 4 && !memcmp(magic, "COL1", 4) && fread(&n, 4, 1, f) == 1 && n < 2000000) {
+        g_col.resize(n);
+        if (fread(g_col.data(), sizeof(ColTri), n, f) != n) g_col.clear();
+    }
+    fclose(f);
+    if (g_col.empty()) return;
+    float x0 = 1e30f, z0 = 1e30f, x1 = -1e30f, z1 = -1e30f;
+    for (auto& t : g_col) for (int k = 0; k < 3; k++) { x0 = (std::min)(x0, t.v[3 * k]); x1 = (std::max)(x1, t.v[3 * k]); z0 = (std::min)(z0, t.v[3 * k + 2]); z1 = (std::max)(z1, t.v[3 * k + 2]); }
+    g_colX0 = x0; g_colZ0 = z0;
+    g_colNx = (int)((x1 - x0) / kColCell) + 1; g_colNz = (int)((z1 - z0) / kColCell) + 1;
+    if ((size_t)g_colNx * g_colNz > 4000000) { g_col.clear(); g_colNx = g_colNz = 0; return; }
+    std::vector<std::vector<uint32_t>> cells((size_t)g_colNx * g_colNz);
+    for (uint32_t i = 0; i < g_col.size(); i++) {
+        const float* v = g_col[i].v;
+        int ga = (int)(((std::min)({v[0], v[3], v[6]}) - x0) / kColCell), gb = (int)(((std::max)({v[0], v[3], v[6]}) - x0) / kColCell);
+        int gc = (int)(((std::min)({v[2], v[5], v[8]}) - z0) / kColCell), gd = (int)(((std::max)({v[2], v[5], v[8]}) - z0) / kColCell);
+        for (int gz = gc; gz <= gd && gz < g_colNz; gz++)
+            for (int gx = ga; gx <= gb && gx < g_colNx; gx++) cells[(size_t)gz * g_colNx + gx].push_back(i);
+    }
+    g_colFirst.resize(cells.size() + 1);
+    for (size_t c = 0; c < cells.size(); c++) { g_colFirst[c] = (uint32_t)g_colIdx.size(); g_colIdx.insert(g_colIdx.end(), cells[c].begin(), cells[c].end()); }
+    g_colFirst[cells.size()] = (uint32_t)g_colIdx.size();
+    Log("lp1 fx: %s: %zu collision faces for the weather tiles' camera ray (grid %dx%d)", stage.c_str(), g_col.size(), g_colNx, g_colNz);
+}
+
+bool SegTri(const float a[3], const float d[3], const float* v) {   // segment a + t d, t in [0, 1] (Moller-Trumbore, both sides)
+    float e1[3] = {v[3] - v[0], v[4] - v[1], v[5] - v[2]}, e2[3] = {v[6] - v[0], v[7] - v[1], v[8] - v[2]};
+    float p[3] = {d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]};
+    float det = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2];
+    if (fabsf(det) < 1e-6f) return false;
+    float inv = 1.f / det, s[3] = {a[0] - v[0], a[1] - v[1], a[2] - v[2]};
+    float u = (s[0] * p[0] + s[1] * p[1] + s[2] * p[2]) * inv;
+    if (u < 0.f || u > 1.f) return false;
+    float q[3] = {s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]};
+    float w = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) * inv;
+    if (w < 0.f || u + w > 1.f) return false;
+    float t = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) * inv;
+    return t >= 0.f && t <= 1.f;
+}
+
+bool SegHit(const float a[3], const float b[3]) {
+    if (g_col.empty()) return false;
+    InterlockedIncrement(&g_rayTests);
+    float d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    int ga = (std::max)(0, (int)(((std::min)(a[0], b[0]) - g_colX0) / kColCell)), gb = (std::min)(g_colNx - 1, (int)(((std::max)(a[0], b[0]) - g_colX0) / kColCell));
+    int gc = (std::max)(0, (int)(((std::min)(a[2], b[2]) - g_colZ0) / kColCell)), gd = (std::min)(g_colNz - 1, (int)(((std::max)(a[2], b[2]) - g_colZ0) / kColCell));
+    for (int gz = gc; gz <= gd; gz++)
+        for (int gx = ga; gx <= gb; gx++) {
+            size_t c = (size_t)gz * g_colNx + gx;
+            for (uint32_t k = g_colFirst[c]; k < g_colFirst[c + 1]; k++)
+                if (SegTri(a, d, g_col[g_colIdx[k]].v)) return true;
+        }
+    return false;
+}
+
 std::string g_stage;
 int g_enabled = -1;      // [LP1Test] Effects
 bool g_active = false;   // a stage with converted effects is loaded and on
@@ -411,13 +484,19 @@ unsigned WantBits(const Set& s, const float cam[3], const float yaw[2]) {
         // stand-in for LP1's camera ray ("the camera's zone says off -> every tile off") also hid the snow you see
         // through a doorway from inside; flakes that drift through walls are faded out per sprite instead (IndoorCull).
         // [LP1Test] FxTileRule=0 = the old camera rule.
-        static int s_rule = -1;
+        static int s_rule = -1; int& s_ray = g_tileRay;   // Flake4 2026-11-08 (door: fx test ray 0|1)
         if (s_rule < 0) s_rule = GetPrivateProfileIntW(L"LP1Test", L"FxTileRule", 1, (g_gameDir + L"\\LPC.ini").c_str());
+        // Flake4 2026-11-08: LP1's camera ray (FxTileRay=1, needs lpc\fx\<stage>\col.bin): a tile whose centre is behind
+        // collision from the camera does not emit (0x009042C0 -> FUN_0043AE50(seg, 0, 2, 0x63000)).
+        if (s_ray < 0) s_ray = GetPrivateProfileIntW(L"LP1Test", L"FxTileRay", 1, (g_gameDir + L"\\LPC.ini").c_str());
         if (!s_rule && !WeatherAt(cam[0], cam[1], cam[2])) return 0;
-        // s111 / s223 have no zone that sets the weather: by LP1's rule their core sets (core05 / core30: faint indoor
-        // haze and dust) would run everywhere; they never ran in ours and were not checked against LP1 or for flicker,
-        // so they stay off (open; notes\engine\effects.md)
-        if (s_rule && !g_nWeatherZones) return 0;
+        // s111 / s223 have no zone that sets the weather: by LP1's rule their core sets (core05 / core30: faint haze and
+        // dust motes) run everywhere the camera ray reaches. Flake3 kept them off (never compared); Flake4 2026-11-08:
+        // LP1 shows them (Chris: s111 "has fog at the beginning"), so they run when the camera ray is available
+        // ([LP1Test] FxCoreNoZones=1; 0 = off as before).
+        static int s_noZones = -1;
+        if (s_noZones < 0) s_noZones = GetPrivateProfileIntW(L"LP1Test", L"FxCoreNoZones", 1, (g_gameDir + L"\\LPC.ini").c_str());
+        if (s_rule && !g_nWeatherZones && !(s_noZones && s_ray && ColLoaded())) return 0;
         auto ok = [](float x, float y, float z) { if (s_rule) { const Zone* q = ZoneFor(x, y, z, 2); return !q || q->on; } return WeatherAt(x, y, z); };
         for (size_t k = 0; k < s.tiles.size(); k++) {
             const Tile& t = s.tiles[k];
@@ -425,6 +504,13 @@ unsigned WantBits(const Set& s, const float cam[3], const float yaw[2]) {
             bool on = !s_rule || ok(cx, cy, cz);   // (cy > GroundAt(cx, cz) tested: it switched s104's start blizzard off; LP1's ray is from the camera)
             for (int c = 0; c < 8 && on; c++)
                 on = ok(cx + ((c & 1) ? t.half : -t.half), cy + ((c & 2) ? t.half : -t.half), cz + ((c & 4) ? t.half : -t.half));
+            if (on && s_rule && s_ray) {   // Flake4 2026-11-08: LP1's segment camera (+30 cm towards the tile) -> tile centre
+                float dx = cx - cam[0], dy = cy - cam[1], dz = cz - cam[2], l = sqrtf(dx * dx + dy * dy + dz * dz);
+                if (l > 31.f) {
+                    float a[3] = {cam[0] + dx / l * 30.f, cam[1] + dy / l * 30.f, cam[2] + dz / l * 30.f}, b[3] = {cx, cy, cz};
+                    if (SegHit(a, b)) { on = false; g_rayBlocked++; }
+                }
+            }
             if (on) bits |= 1u << k;
         }
     } else {
@@ -684,6 +770,7 @@ void OnLoad(const char* stage) {
     LoadList(g_stage);
     LoadGround(g_stage);
     LoadSnow(g_stage);
+    LoadCol(g_stage);   // Flake4 2026-11-08
     {   // the foot-puff effects' textures / anims (lpc\fx\unit\fx.txt)
         std::wstring file = g_gameDir + L"\\nativePC\\lpc\\fx\\unit\\fx.txt";
         if (FILE* f = _wfopen(file.c_str(), L"rb")) {
@@ -714,6 +801,7 @@ void OnUnload(const char*) {
     // the area unload frees the units itself; only forget them (FrameSet re-checks the move line before every use)
     for (Set& s : g_sets) { s.unit = nullptr; s.res = nullptr; }
     for (Res& r : g_res) r.res = nullptr;
+    g_evRes.clear(); g_evResDone = false; g_evEfl.clear();   // Flake4 2026-11-08
     g_active = false;
     g_cullTabN[0] = g_cullTabN[1] = 0;   // Flake3 2026-11-07: the units are going away
 }
@@ -744,6 +832,43 @@ bool Lp1FxOwnsWeather() { return g_active && g_enabled > 0; }
 // Flake3 2026-11-07: lp1_weather.cpp: LP1's ScrList for this stage has no core weather set (s121): LP1 has no falling snow
 // there at all, so 1-08's LP2 weather stays hidden too. [LP1Test] FxIndoorCull=0 = the old behaviour.
 bool Lp1FxNoLp1Weather() { return g_cullOn > 0 && g_stageCore == 0; }
+bool Lp1EventEffect(unsigned n, const char* who);   // Flake4 2026-11-08: lp1_stage2.cpp (door fx event)
+int Lp1WeatherZoneState(); bool Lp1WeatherMasked();   // Flake4 2026-11-08: lp1_weather.cpp
+
+// Flake4 2026-11-08: LP1 event op 0x18's shot-hit effect (lp1_stage2.cpp Lp1EventEffect). lp1_event_fx.py casts LP1's
+// static ray offline (stage tama collision + Havok material) and converts the LP1 effect LP1 would spawn there
+// (FUN_0067ECE0 -> sh0000 / sh0001 / sh0700 / sh0702, groupNo 1, materialNo by sPlanetEffect::materialVariant) to
+// lpc\fx\unit\ev_*.efl; its textures / anims are the res lines of lpc\fx\unit\ev_fx.txt (loaded once per stage, flag 1).
+// The effect is yawed to face back along the shot (LP1 passes the direction from -> to; how its emitters use it is
+// not decoded: approximation). [LP1Test] EventEffects (lp1_stage2.cpp) switches the whole op.
+static u8* SpawnRot(void* mgr, void* res, const float* p, const float* r) {   // Flake4 2026-11-08 (no C++ objects: __try)
+    __try { return ((Spawn_t)kSpawn)(mgr, res, p, r, 0, 0.f); } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+bool Lp1FxSpawnHit(const char* efl, const float pos[3], const float from[3]) {
+    if (!efl || !*efl || g_enabled <= 0) return false;
+    if (!g_evResDone) {
+        g_evResDone = true;
+        std::wstring file = g_gameDir + L"\\nativePC\\lpc\\fx\\unit\\ev_fx.txt";
+        if (FILE* f = _wfopen(file.c_str(), L"rb")) {
+            char line[512], a[260], b[32];
+            while (fgets(line, sizeof(line), f))
+                if (sscanf_s(line, "res %31s %259s", b, (unsigned)sizeof(b), a, (unsigned)sizeof(a)) == 2) { Res r; r.cls = b; r.path = a; g_evRes.push_back(r); }
+            fclose(f);
+        }
+        int ok = 0;
+        for (Res& r : g_evRes) { r.res = LoadRes(r.cls == "rTexture" ? kTexGetDTI : kEanGetDTI, r.path.c_str()); ok += r.res != nullptr; }
+        Log("lp1 fx: event hit effects: %d / %zu textures + anims loaded (lpc\\fx\\unit\\ev_fx.txt)", ok, g_evRes.size());
+    }
+    void*& res = g_evEfl[efl];
+    if (!res) res = LoadEfl(efl);
+    void* mgr = *(void**)kEffectMgr;
+    if (!res || !mgr) { g_evFailed++; return false; }
+    float dx = from[0] - pos[0], dz = from[2] - pos[2];
+    float p[4] = {pos[0], pos[1], pos[2], 0}, r[4] = {0, (dx * dx + dz * dz > 1.f) ? atan2f(dx, dz) : 0.f, 0, 0};
+    u8* u = SpawnRot(mgr, res, p, r);
+    if (u) g_evSpawned++; else g_evFailed++;
+    return u != nullptr;
+}
 
 // LP2 makes every uPlanetEffectVFR and all its particles from one 8 MB "EffectVFR" heap (FUN_0084CE10 at start-up,
 // PUSH 0x800000 at 0x0084CE8A); a unit whose block doesn't fit dies at once. LP1's own weather alone needs more
@@ -1181,6 +1306,12 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         j["sets"] = a;
         { char b[96]; _snprintf_s(b, _TRUNCATE, "%.2f %.2f %.2f", g_wind[0], g_wind[1], g_wind[2]); j["zone_wind"] = Json(b); }
         j["snow_triangles"] = (double)g_snow.size();
+        j["event_hits_spawned"] = (double)g_evSpawned; j["event_hits_failed"] = (double)g_evFailed;   // Flake4 2026-11-08
+        j["lp2_weather_zone_state"] = (double)Lp1WeatherZoneState(); j["lp2_weather_masked"] = Lp1WeatherMasked();   // Flake4 2026-11-08: lp1_weather.cpp
+        j["ray_faces"] = (double)g_col.size();   // Flake4 2026-11-08: LP1 camera ray (core tiles)
+        j["ray_tests"] = (double)InterlockedExchange(&g_rayTests, 0);
+        j["ray_blocked"] = (double)InterlockedExchange(&g_rayBlocked, 0);
+        j["core_tiles_on"] = (double)__popcnt(g_coreTileBits);
         j["prim_chunk_calls"] = (double)g_chunkCalls;
         j["prim_chunk_failed"] = (double)g_chunkFails;
         j["draw_records"] = (double)g_submitRecs; j["draw_records_rejected"] = (double)g_submitRejectedRecs; j["draw_record_rejects"] = (double)g_submitRejects;
@@ -1273,6 +1404,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         if (what == "wind") g_noWind = v == 0;
         else if (what == "hold") g_holdEmitters = v != 0;
         else if (what == "inst") g_noInstWrite = v == 0;
+        else if (what == "ray") g_tileRay = v != 0;   // Flake4 2026-11-08: LP1 camera ray for the core tiles
         else if (what == "push") {   // fx test push <cm> <elements "0,3">
             float cm = (float)atof(arg(2).c_str()); std::string l = arg(3);
             for (Set& s : g_sets) if (s.core) {
@@ -1329,6 +1461,19 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
                 n += !s.muted;
             }
             ap.newv = std::to_string(n) + " sets on";
+            return Step::Done;
+        };
+        return Submit(job);
+    }
+    if (sub == "event") {   // Flake4 2026-11-08: fx event <n> = LP1 event op 0x18 entry n (SE + hit effect), as a script would
+        unsigned n = (unsigned)atoi(arg(1).c_str());
+        job.desc = "lp1 fx event " + arg(1);
+        job.apply = [n](Applied& ap, std::string* why) {
+            int before = g_evSpawned;
+            bool ok = Lp1EventEffect(n, "door");
+            char b[96]; _snprintf_s(b, _TRUNCATE, "op ran %d, hit effects spawned %d", ok ? 1 : 0, g_evSpawned - before);
+            ap.newv = b;
+            if (!ok) { *why = "event effect not run (EventEffects=0 or no lpc/lp1_event_fx.json)"; return Step::Failed; }
             return Step::Done;
         };
         return Submit(job);
