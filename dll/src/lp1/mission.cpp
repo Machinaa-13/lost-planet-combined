@@ -893,6 +893,8 @@ void Lp1MatchInstall();    // Match 2026-11-07: lp1_match.cpp (LP1 placement rul
 void Lp1ObjectivesInstall(); // Brief 2026-11-07: lp1_objectives.cpp (objective steps for the Tab / Start menu)
 void Lp1LP2ClearInstall();  // Fence 2026-11-07: lp1_lp2clear.cpp (LP2's own area clear dropped on LP1 stages)
 void Lp1AkridInstall();     // Kin2 2026-11-07: lp1_akrid.cpp (LP1 Akrid models / sizes / nests / uAk31)
+void Lp1GrappleInstall();   // Squad2 2026-11-08: lp1_grapple.cpp (AI grapple on LP1 stages)
+std::string Lp1GrapplePrefix(const std::string& stage);   // Squad2 2026-11-08: lp1_grapple.cpp
 void Lp1MissionInstall() {
     Lp1GuardsInstall();    // Havok body guard for LP1 classes (uAk40)
     Lp1BossInstall();      // Hive 2026-11-02: the real uAk40 (lp1_boss.cpp)
@@ -910,6 +912,7 @@ void Lp1MissionInstall() {
     Lp1ObjectivesInstall(); // Brief 2026-11-07: LP1 objective steps (lp1_objectives.cpp, lpc\lp1_objectives.json)
     Lp1LP2ClearInstall();  // Fence 2026-11-07: LP2 area clear gate (lp1_lp2clear.cpp), [LP1Test] LP2ClearGate
     Lp1AkridInstall();     // Kin2 2026-11-07: LP1 Akrid looks / sizes / nests (lp1_akrid.cpp), [LP1Test] Lp1Akrid*
+    Lp1GrappleInstall();   // Squad2 2026-11-08: AI grapple, nav-mesh anchor links + squad spots (lp1_grapple.cpp), [LP1Test] GrappleNav
     { void Lp1FinalInstall(); Lp1FinalInstall(); }   // Final 2026-11-08: audit fixes: LP1 hint flags, s111 13/6 at the boss wake, s104 13/2 / roof pieces (lp1_final.cpp), [LP1Test] FinalFixes
     { void Lp1MarksInstall(); Lp1MarksInstall(); }   // Results 2026-11-08: LP1 target marks (lp1_marks.cpp), [LP1Test] TargetMarks
     std::lock_guard<std::recursive_mutex> l(g_lock);
@@ -947,6 +950,7 @@ std::string Lp1MissionPrefix(const std::string& tables) {
     }
     g_prefixStage = st;
     Log("lp1 mission: %s goes in front of the %s tables", rel.c_str(), st.c_str());
+    { std::string gr = Lp1GrapplePrefix(st); if (!gr.empty()) rel = gr + ";" + rel; }   // Squad2 2026-11-08: nav mesh with anchor links
     { std::string sq = Lp1SquadPrefix(st); std::string ak = Lp1Ak10Prefix(st, !sq.empty());   // Ak10 2026-11-03: uAk10 table in front of the squad's
       if (!ak.empty()) return ak + ";" + (sq.empty() ? "" : sq + ";") + rel;
       if (!sq.empty()) return sq + ";" + rel; }   // Squad1 2026-11-02: squad ObjSet table first
