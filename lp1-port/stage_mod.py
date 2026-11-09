@@ -555,6 +555,25 @@ SKY_BASEMAP = {}
 # Horizon: colour of the fog domes / backdrop where LP1's stage fog is off (density 0), linear RGB
 NO_FOG_COLOUR = (0.015, 0.015, 0.018, 0.0)
 
+
+# Tex 2026-11-08 (visual review P5: s111's void taupe, LP1 black). LP1 clears every stage to black
+# (sCamera::Viewport mClearColor = 0xFF000000, read live in s104, s111 and s123; the ctor default 0xFF404040 is
+# overwritten). Where nothing is drawn LP1 shows black in s111 (fog density = mFogColor alpha 0.25) but a pale fog-
+# coloured sky in s123 (density 1.0). So stages without an LP1 sky whose fog is thin (density < VOID_DENSE) get a
+# black void (domes + backdrop: LP1's clear colour); dense-fog stages keep the fog colour (as before).
+# Thin: s111 0.25, s412 0.2 (s121 / s222 / s612 have black fog anyway). Unchecked in LP1: s113 0.625, s411 0.7.
+VOID_FOG_DENSITY = True
+VOID_DENSE = 0.5
+
+
+def void_colour(fc):
+    """Linear RGB of the void in a stage without an LP1 sky (fog colour fc, alpha = density)."""
+    if fc[3] <= 0:
+        return NO_FOG_COLOUR
+    if VOID_FOG_DENSITY and fc[3] < VOID_DENSE:
+        return (0.0, 0.0, 0.0, fc[3])                 # LP1's clear colour
+    return tuple(fc[:4])
+
 # Shell 2026-11-03: LP1 scenery models whose LOD masks are mapped (lp1_mod.convert lp1_lod=True: LP1's near meshes
 # only). Only models whose near set covers the far set (checked with work\scratch\shell\lodcover.py: no far triangle
 # more than 2 m from near geometry). s111_s = the hive dome: with both sets drawn, the far shell lay over the near
@@ -1075,6 +1094,38 @@ def main():
                 mdl.textures = [hq.get(t, t) for t in mdl.textures]
                 mdl.tex_raw = None
                 data = mdl.encode()
+        if LIT_HQ_BASEMAPS:
+            # Tex 2026-11-08 (visual review P1: s106's broken concrete wall / rubble drawn as a flat pinkish-white slab,
+            # LP1: dark frosty concrete). LP1 "_HQ" base maps of lit materials are HDR like its lightmaps: rgb near
+            # white, the picture in alpha (s106_BM-009_HQ_: rgb mean 240-252, alpha 57-180), header scale 1.0 (0.84 /
+            # 0.85 / 0.87 on a few s20x / s61x ones). Read as a plain colour map only the white rgb was left. Baked to
+            # BC1 as rgb * alpha * scale, the same decode as LP1's lightmaps. Used in s105 s106 s201 s202 s204 s402
+            # s413 s601 s611 s612 (survey 2026-11-08); unlit sky maps keep Horizon's normalised bake above.
+            lit_hq = {}
+            lp1_texs = None
+            for w, mr in zip(mdl.materials, rep["materials"]):
+                t = mdl.textures[w[3] - 1] if w[3] and mr["kind"] != "unlit" else None
+                if not t or "_HQ" not in t.upper() or "_LM" in t.upper() or t in lit_hq or t.endswith("_lpchdr"):
+                    continue
+                src = os.path.join(root, t + ".tex")
+                raw = open(src, "rb").read() if os.path.exists(src) else b""
+                if not raw or struct.unpack_from("<I", raw, 0x10)[0] not in (23, 32):
+                    continue
+                if lp1_texs is None:
+                    lp1_texs = {"lpc\\" + x.name.lower(): x.data for x in arc1.entries
+                                if x.type == mtlib.lp1_type_id("rTexture")}
+                d1 = lp1_texs.get(t.lower())
+                sc = lp1_tex_scale(d1) if d1 else 1.0
+                dst = t + "_lpcalb"
+                bc3 = raw[:0x10] + struct.pack("<I", 32) + raw[0x14:]
+                write(os.path.join(root, dst + ".tex"), bake_lightmap(bc3, sc))
+                lit_hq[t] = dst
+                man["files"].append(dst + ".tex")
+                man.setdefault("hq_base_baked", {})[t] = dict(to=dst, scale=round(sc, 4))
+            if lit_hq:
+                mdl.textures = [lit_hq.get(t, t) for t in mdl.textures]
+                mdl.tex_raw = None
+                data = mdl.encode()
         if any(x["kind"] == "unlit" for x in rep["materials"]):
             ren = {}
             for w in mdl.materials:
@@ -1181,6 +1232,8 @@ def main():
         # below the horizon it blends into LP1's fog colour (when LP1's fog is on), so voids under the horizon read
         # as distant haze
         fog_b = srgb_bytes(fc) if fc[3] > 0 else srgb_bytes(NO_FOG_COLOUR)
+        if not (sky_path or scenery_sky):             # no LP1 sky: LP1's void (Tex 2026-11-08, void_colour)
+            fog_b = srgb_bytes(void_colour(fc))
         top = rim or fog_b
         if rim and fc[3] > 0 and max(fog_b) < 24:
             # black LP1 fog (s141) under a lit sky: a black lower half reads as a hole; use the rim colour, darker
@@ -1225,7 +1278,7 @@ def main():
         fc = env_mod.lp1_env(a.stage)["fog"]["color"]
         fog_tex = stage_dir + "\\lpc_fogsky_BM"
         # Horizon: LP1 fog off (density 0) -> near-black, not the unused fog colour (s611's white block)
-        write(os.path.join(root, fog_tex + ".tex"), fog_sky_tex(fc if fc[3] > 0 else NO_FOG_COLOUR))
+        write(os.path.join(root, fog_tex + ".tex"), fog_sky_tex(void_colour(fc)))   # Tex 2026-11-08
         man["files"].append(fog_tex + ".tex")
         for o in info:
             if o["now"] and o["lp2"] and o["now"] == o["lp2"]:

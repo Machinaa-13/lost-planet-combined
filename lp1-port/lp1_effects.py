@@ -218,6 +218,8 @@ class Templates:
 
 
 # ------------------------------------------------------------------ element conversion
+# Tex 2026-11-08: lamp flares as small soft glows (Converter.FLARE_*); LP1FX_FLARE_TEX=0 = the earlier flares
+FLARE_TEX = os.environ.get("LP1FX_FLARE_TEX", "1") != "0"
 SOFT_PARTICLES = os.environ.get("LP1FX_SOFT", "1") != "0"   # test switch: LP1FX_SOFT=0 turns LP2's soft particles off
 TYPE9_SCALE = 2.0
 # Flake2 2026-11-06: LP1 type 2 / 14 3D quads are drawn as camera-facing sprites (approximation). A giant one (s10408
@@ -333,6 +335,17 @@ class Converter:
         return lp2 if path else ""
 
     FLARE_K = 3.0   # LP1 flare sub-sprites are screen-space (half ~ scale * rect / 2 px); as world sprites: x this
+    # Tex 2026-11-08 (visual review P7: s104's warehouse lamps drawn as hard-edged blue slabs over the doorways; LP1
+    # shows a small soft glow). Three things made the world-sprite flare wrong:
+    #  * the anamorphic streak sub-sprites (a 256 x 8 / 256 x 16 lp8100 strip at scale 3-5.6: a line across LP1's
+    #    screen) became 30-40 m wide additive billboards that the walls cut into slabs. Elongated rects are dropped.
+    #  * FLARE_K 3 sized the rest for ~23 m; LP1 draws them in screen pixels (720-line reference), so a world size
+    #    is only right at one distance: 1.3 cm per pixel = 10 m at LP1's 50 degree view, a lamp across a room.
+    #  * no soft-particle fade, so where a big glow met a wall or the floor the cut was a hard line: 40 (LP1's own
+    #    soft value range is 20-40 on the stage sprites).
+    FLARE_K_TEX = 1.3
+    FLARE_MAX_ASPECT = 4.0
+    FLARE_SOFT = 40
 
     def flare(self, inst, el):
         """LP1 type 7 lens flare -> the sub-sprites that sit at the light (t < 0.2) as permanent additive world sprites
@@ -344,7 +357,15 @@ class Converter:
             col, seq, scale, tpos = b[q:q + 4], b[q + 4], R(b, q + 8, "f"), R(b, q + 0xC, "f")
             if tpos > 0.2 or scale <= 0:
                 continue
-            e2, _ = self.element(inst, el, force_sprite=dict(colour=col, seq=seq, size=scale * self.FLARE_K))
+            efa = self.efa(el.efa) if el.efa else None
+            if FLARE_TEX and efa and seq < len(efa.seqs) and efa.seqs[seq]:
+                rw, rh = efa.rects[efa.seqs[seq][0][0]][2:4]
+                if rh and rw / rh >= self.FLARE_MAX_ASPECT or rw and rh / rw >= self.FLARE_MAX_ASPECT:
+                    self.report.setdefault("flare_streaks_dropped", 0)
+                    self.report["flare_streaks_dropped"] += 1
+                    continue
+            k = self.FLARE_K_TEX if FLARE_TEX else self.FLARE_K
+            e2, _ = self.element(inst, el, force_sprite=dict(colour=col, seq=seq, size=scale * k))
             if e2:
                 out.append(e2)
         return out
@@ -475,6 +496,8 @@ class Converter:
             L.setf(d, 0x048, "I", rgba(force_sprite["colour"])); L.setf(d, 0x04C, "I", rgba(force_sprite["colour"]))
             L.setf(d, 0x040, "H", 0)
             L.setf(c, 0x008, "H", 1); L.setf(c, 0x0A8, "HH", 1, 0); L.setf(c, 0x0AC, "HH", 0, 0)
+            if FLARE_TEX:                                           # soft edge where the glow meets geometry (Tex)
+                L.setf(d, 0x038, "I", self.FLARE_SOFT if SOFT_PARTICLES else 0)
         L.setf(d, 0x020, "ff", *size)
         L.setf(d, 0x028, "ff", *sizev)
         L.setf(d, 0x03C, "f", 1.0)
