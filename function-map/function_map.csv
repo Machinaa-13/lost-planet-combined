@@ -13224,7 +13224,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x008dd400,96,AnyActive,uCtrlCamera::QuakeControl,USER_DEFINED,0,3,0,0,,,game,default (no library evidence),,
 0x008dd460,49,FUN_008dd460,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x008dd4a0,88,FUN_008dd4a0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),AI,all 2 callers are AI
-0x008dd500,307,FUN_008dd500,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
+0x008dd500,307,stepBlend,uCtrlCamera::ViewControl,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),,
 0x008dd640,6,getDTI,uCtrlCamera::CenterAdjust,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uCtrlCamera::CenterAdjust getdti,Camera,class uCtrlCamera::CenterAdjust
 0x008dd650,324,FUN_008dd650,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
 0x008dd7a0,6,getDTI,uCtrlCamera::PosAdjust,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uCtrlCamera::PosAdjust getdti,Camera,class uCtrlCamera::PosAdjust
@@ -13243,7 +13243,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x008de380,45,IsHumanGroup3Special,Unit,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),Camera,all 2 callers are Camera
 0x008de3b0,11,FUN_008de3b0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x008de3c0,70,FUN_008de3c0,,DEFAULT,0,6,0,0,,,game,default (no library evidence),AI,all 6 callers are AI
-0x008de410,735,FUN_008de410,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
+0x008de410,735,widenFovWithPitch,uCtrlCamera,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
 0x008de740,498,FUN_008de740,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Camera,all 1 callers are Camera
 0x008de940,49,FUN_008de940,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
 0x008de980,49,FUN_008de980,,DEFAULT,0,2,1,0,,,game,default (no library evidence),Player,all 2 callers are Player

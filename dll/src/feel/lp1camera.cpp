@@ -27,9 +27,10 @@
 // How: LP2's position solver puts the camera exactly PosDist behind the pivot (unit + up x CenterOfsY + right x
 // CenterOfsX), so we hand ViewControl mParamNow (+0xAC0) LP1's numbers converted to that rule (PosDist = LP1's
 // distance, CenterOfsX 0) right before uCtrlCamera::applyViewParams (0x008E8A60, hooked in firstperson.cpp, which
-// calls Lp1CamParams first), and SightControl's pitch limits (+0xD54 up / +0xD58 down, degrees) 45 / 45. After the
-// camera update (rebuild.cpp hkUpdate) the game's own values go back, so its own blends (aim, dash, boarding) keep
-// running on its values and switching the option off is immediate. The FOV: camera.cpp works out the mode's FOV
+// calls Lp1CamParams first), and SightControl's pitch limits (+0xD54 up / +0xD58 down, degrees) 45 / 45. The game's
+// own values go back at the start of the camera's next frame (vfunc_06 0x008F82E0) and around ViewControl::setParam,
+// and the game's parameter blends end at once while the style runs (LP1 never moves its camera on a zoom; LP2's blend
+// step turned the view 12 deg per zoom), so switching the option off is immediate. The FOV: camera.cpp works out the mode's FOV
 // (LP1 style: [Camera] FOV if set, else LP1's 50) and Lp1CamAfter writes it over the final camera FOV (no pitch
 // widening), divided by the zoom: LP2's zoom ratio (ZoomControl +0x14 against the normal FOV), with LP2's first aim
 // step (45 -> 28) made LP1's 2x. Put back before the next update (same pattern as first person / the free camera).

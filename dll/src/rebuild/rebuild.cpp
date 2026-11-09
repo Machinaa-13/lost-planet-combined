@@ -85,7 +85,7 @@ static void __fastcall hkUpdate(void* self, void* edx, void* arg) {
     oUpdate(self, edx, arg);
     GrappleCameraFrame(self);  // Stride2 2026-11-03: the game's own aim direction, before the free camera (feel\grapple.cpp)
     FirstPersonAfter(self);  // Visor 2026-11-05: first-person pose over the game's result (the free camera still wins)
-    Lp1CameraAfter(self);  // Optic 2026-11-08: the game's ViewControl parameters back, LP1's FOV over the result
+    Lp1CameraAfter(self);  // Optic 2026-11-08: LP1's FOV over the result (LP1 camera style)
     FreeCamAfter(self);   // Lens 2026-11-02: free camera pose written over the game's result
     ShotCamFrame(self);   // Lens 2026-11-02: door shot.hideParty
 }
