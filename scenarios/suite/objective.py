@@ -4,6 +4,11 @@ menu in the game as well"). The current objective in the hold-Tab scoreboard and
   LP2 1-1, 1-3: LP2's own objective (local PDA +0x1BE4 -> MsgGJ 0x684 + n), read at the start; a change (LP2's own
                 when it comes in the wait, else the door test write = what LP2's radio window writes) -> previous
                 struck through + UPDATED pulse.
+  BRIEFING (Brief 2026-11-08): LP1's intermission rundown above the objectives (pause) and a short form on Tab
+                (ui.briefing = the mission shown: s104 / s111 -> 1, s223 -> 0 (no intermission), LP2 -> 0).
+  Gameplay (Brief 2026-11-08): nothing of the objectives draws (LP2's own "goal" banner hidden too); a data post your
+                side takes glows on the compass and fades into the friendly blue (+ "DATA POST SECURED", [UI]
+                ObjectiveNotice): UI shots 0.1 / 0.5 / 1.0 / 1.5 / 2.5 s after the capture, LP2 1-1 and LP1 s104.
   LP1 s223, s104, s111: our steps on LP1's flags / zones (lpc\\lp1_objectives.json), advanced by LP1's own flag
                 (s223 14/2 = the leader's step), zone (s104 h3) and the boss zone (s111 s0).
 Screenshots WITH our UI (LPC.shotui) of Tab and the pause menu at the start and after the change, into
@@ -87,6 +92,7 @@ def lp2(s, ep, ch):
     s.number(tag + "_first_no", no)
     s.number(tag + "_first_after_s", time.time() - t0, " s")
     s.check(tag + ": LP2's own objective number at the start", no >= 0, no=no)
+    s.check(tag + ": no BRIEFING (LP2 has no chapter briefing text)", s.read("ui.briefing", -1) == 0)
     views(s, tag + "_start")
     # a change: LP2's own (radio call after data post captures) if one comes, else the test write its radio window makes
     t0, own, restore = time.time(), None, None
@@ -130,6 +136,9 @@ def lp1(s, stage, step):
     s.sleep(1.0)
     r0 = s.read("ui.objective", -1)
     s.check(tag + ": a current step at the start", r0 >= 0, row=r0)
+    want = {223: 0, 104: 1, 111: 1}.get(stage)   # Brief 2026-11-08: LP1's intermission rundown (none for the prologue)
+    b = s.read("ui.briefing", -1)
+    s.check(tag + ": BRIEFING shows LP1's intermission rundown of mission %s" % want, b == want, briefing=b, want=want)
     views(s, tag + "_start")
     step()
     t0 = time.time()
@@ -145,7 +154,48 @@ def lp1(s, stage, step):
     views(s, tag + "_changed")
 
 
+def gameplay_shots(s, tag):
+    """Brief 2026-11-08 (Chris: objectives must not draw in gameplay): a plain gameplay UI shot, nothing open"""
+    s.check(tag + ": no Tab / pause menu open", s.read("ui.tabmap", 0) == 0 and s.read("ui.pause", 0) == 0)
+    shot_ui(s, tag + "_gameplay")
+
+
+def glow_sequence(s, tag, post):
+    """Brief 2026-11-08: capture data post `post` through its own handler (ui.posttest) and shoot the compass glow"""
+    log = os.path.join(ROOT, "game", s.copy, "LPC.log")
+    n0 = os.path.getsize(log)
+    s.ok("write", "ui.posttest", post)
+    t0 = time.time()
+    got = False
+    while time.time() - t0 < 6 and not got:
+        with open(log, "rb") as f:
+            f.seek(n0)
+            got = b"taken by your side: compass glow" in f.read()
+        if not got:
+            time.sleep(0.05)
+    s.check(tag + ": the compass saw the capture (glow started)", got)
+    tc = time.time()
+    for want in (0.1, 0.5, 1.0, 1.5, 2.5):
+        while time.time() - tc < want:
+            time.sleep(0.02)
+        shot_ui(s, "%s_glow_%03d" % (tag, int(want * 100)))
+
+
 def run(s):
+    # Brief 2026-11-08: gameplay shows nothing of the objectives; a data post capture glows on the compass
+    s.warp("lp2 1 1")
+    s.party(False)
+    t0 = time.time()
+    while time.time() - t0 < 25 and s.read("ui.objective", -1) < 0:   # LP2 sets the first objective (its banner time)
+        time.sleep(0.5)
+    s.sleep(0.5)
+    gameplay_shots(s, "lp2_1_1")
+    glow_sequence(s, "lp2_1_1", 0)
+    s.warp("lp1 104")
+    s.party(False)
+    s.sleep(1.0)
+    gameplay_shots(s, "lp1_s104")
+    glow_sequence(s, "lp1_s104", 0)
     lp2(s, 1, 1)
     lp2(s, 1, 3)
     lp1(s, 223, lambda: s.ok("mission", "flag", "14", "2", "1"))   # the leader's step (LP1 sets it after h5 / h4)

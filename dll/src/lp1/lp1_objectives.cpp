@@ -31,6 +31,8 @@ std::string g_loadWhy;
 std::vector<std::pair<std::string, StageObj>> g_stages;
 MissionText g_missions[12];
 MissionText g_m7Other;                     // mission 7 outside s132 (LP1's 0x00988ED0 special case)
+MissionText g_rundown[12];                 // Brief 2026-11-08: intermission rundown in the player's language
+std::string g_rdLang, g_rdHead[3];         // language code; headings objectives / destination / other
 
 // game thread only
 std::string g_stage;                       // stage the latches belong to
@@ -84,7 +86,30 @@ bool Load(std::string* why) {
                 }
             stages.emplace_back(kv.first, so);
         }
+    // Brief 2026-11-08: the intermission rundown in the player's language ([General] Language), English fallback
+    MissionText rd[12];
+    std::string rdLang, rdHead[3];
+    if (const Json* L = j.get("languages"); L && L->type == Json::Obj) {
+        static const char* const kMap[][2] = {{"English", "eng"}, {"French", "fra"}, {"German", "ger"}, {"Italian", "ita"},
+                                              {"Spanish", "spa"}, {"Japanese", "jpn"}, {"Korean", "kra"}};
+        std::string want = "eng";
+        for (auto& m : kMap) if (_stricmp(g_cfg.language.c_str(), m[0]) == 0) want = m[1];
+        const Json* lj = L->get(want);
+        if (!lj) { want = "eng"; lj = L->get(want); }
+        if (lj) {
+            rdLang = want;
+            if (const Json* h = lj->get("headings")) { rdHead[0] = h->str("objectives"); rdHead[1] = h->str("destination"); rdHead[2] = h->str("other"); }
+            if (const Json* m = lj->get("missions"); m && m->type == Json::Obj)
+                for (auto& kv : m->o) {
+                    int no = atoi(kv.first.c_str());
+                    if (no >= 0 && no < 12) rd[no] = {kv.second.str("title"), kv.second.str("objective"), kv.second.str("destination"), kv.second.str("other")};
+                }
+        }
+    }
     std::lock_guard<std::mutex> l(g_lock);
+    for (int i = 0; i < 12; i++) g_rundown[i] = rd[i];
+    g_rdLang = rdLang;
+    for (int i = 0; i < 3; i++) g_rdHead[i] = rdHead[i];
     g_stages = stages;
     for (int i = 0; i < 12; i++) g_missions[i] = ms[i];
     g_m7Other = m7;
@@ -183,6 +208,13 @@ void Lp1ObjectivesTick() {
         s.objective = s.mission == 7 && stage != "s132" ? std::string() : m.objective;
         s.destination = m.destination;
         s.other = m.other;
+        // Brief 2026-11-08: what LP1's intermission showed before this mission (missions 1..11)
+        const MissionText& r = g_rundown[s.mission];
+        if (s.mission > 0 && !r.objective.empty()) {
+            s.rdLang = g_rdLang;
+            s.rdHeadObjectives = g_rdHead[0]; s.rdHeadDestination = g_rdHead[1]; s.rdHeadOther = g_rdHead[2];
+            s.rdTitle = r.title; s.rdObjective = r.objective; s.rdDestination = r.destination; s.rdOther = r.other;
+        }
     }
     g_state = s;
 }

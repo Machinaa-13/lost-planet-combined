@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <mutex>
+#include <vector>
 
 namespace ui {
 namespace {
@@ -114,6 +115,13 @@ void ObjectiveTick() {
         else if (!ls.rows.empty()) v.current = "Mission complete";
         v.brief = ls.objective;
         v.destination = ls.destination;
+        if (!ls.rdObjective.empty()) {   // Brief 2026-11-08: the intermission rundown
+            char mn[32];
+            sprintf_s(mn, "MISSION %02d", ls.mission);
+            v.rdMission = std::string(mn) + (ls.rdTitle.empty() ? "" : "  -  " + ls.rdTitle);
+            v.rdHead[0] = ls.rdHeadObjectives; v.rdHead[1] = ls.rdHeadDestination; v.rdHead[2] = ls.rdHeadOther;
+            v.rdText[0] = ls.rdObjective; v.rdText[1] = ls.rdDestination; v.rdText[2] = ls.rdOther;
+        }
     } else if (ep >= 1 && ep <= 6 && !Lp1TablesLoaded()) {
         int part = PartOf(ep, area);
         char t[96], c[32];
@@ -160,6 +168,7 @@ bool ObjectiveDoorGet(const char* what, double* v) {
         else *v = o.lp2No;
         return true;
     }
+    if (!strcmp(what, "briefing")) { *v = o.rdText[0].empty() ? 0 : o.rdMission.size() > 8 ? atoi(o.rdMission.c_str() + 8) : 0; return true; }  // Brief 2026-11-08: LP1 mission no. of the rundown shown, 0 none
     if (!strcmp(what, "objectiveSince")) { *v = o.sinceChange > 1e8 ? -1 : o.sinceChange; return true; }
     return false;
 }
@@ -190,6 +199,20 @@ float ObjectiveBlock(ImDrawList* dl, float x, float y, float w, float H, float a
     const char* head = full ? "CURRENT OBJECTIVE" : "OBJECTIVE";
     Text(dl, Font::Small, ImVec2(x, y), Alpha(col::OrangeText, a), head, FontSize(Font::Small) * 0.06f);
     // "UPDATED" / "NEW": a pulsing orange tag for 8 s after the objective changed
+    // Brief 2026-11-08: the tag shows the first 8 s the page is LOOKED AT after a change (Chris: nothing in gameplay;
+    // the objective only lives on Tab / the Start menu), not 8 s after the change itself
+    static std::string s_seen;
+    static ULONGLONG s_viewStart, s_lastDraw;
+    ULONGLONG nowMs = GetTickCount64();
+    if (nowMs - s_lastDraw > 500) s_viewStart = 0;   // a new opening of Tab / the Start menu
+    s_lastDraw = nowMs;
+    double seenT = 1e9;
+    if (!o.current.empty() && o.current != s_seen) {
+        if (!s_viewStart) s_viewStart = nowMs;
+        seenT = (nowMs - s_viewStart) / 1000.0;
+        if (seenT >= 8.0) s_seen = o.current;
+    }
+    o.sinceChange = seenT;   // drawing below uses the time since first seen
     bool pulse = !o.current.empty() && o.sinceChange < 8.0;
     if (pulse) {
         float t = (float)o.sinceChange;
@@ -227,6 +250,81 @@ float ObjectiveBlock(ImDrawList* dl, float x, float y, float w, float H, float a
         y += WrapText(dl, Font::Small, ImVec2(tx, y), Alpha(col::Muted, a * 0.9f),
                       "LP1 gives one objective per mission; these steps are Lost Planet Combined's, from LP1's radio calls.", tw)
              + H * 0.004f;
+    return y - y0;
+}
+
+// ---------------------------------------------------------------- briefing (Brief 2026-11-08)
+namespace {
+std::vector<std::string> WrapLines(Font f, const std::string& text, float w) {   // word wrap into lines
+    std::vector<std::string> out;
+    std::string line, word;
+    auto flush = [&]() {
+        if (word.empty()) return;
+        std::string t = line.empty() ? word : line + " " + word;
+        if (!line.empty() && TextWidth(f, t.c_str()) > w) { out.push_back(line); line = word; }
+        else line = t;
+        word.clear();
+    };
+    for (char c : text) { if (c == ' ') flush(); else word += c; }
+    flush();
+    if (!line.empty()) out.push_back(line);
+    return out;
+}
+}  // namespace
+
+bool RundownAvailable() { ObjectiveView o = ObjectiveNow(); return o.valid && !o.rdText[0].empty(); }
+
+float RundownBlock(ImDrawList* dl, float x, float y, float w, float H, float a, bool full, float maxH) {
+    ObjectiveView o = ObjectiveNow();
+    if (!o.valid || o.rdText[0].empty()) return 0.f;
+    float y0 = y, lh = FontSize(Font::Small) * 1.25f;
+    Text(dl, Font::Small, ImVec2(x, y), Alpha(col::OrangeText, a), "BRIEFING", FontSize(Font::Small) * 0.06f);
+    const char* src = "LP1 INTERMISSION";
+    Text(dl, Font::Small, ImVec2(x + w - TextWidth(Font::Small, src), y), Alpha(col::Muted, a), src);
+    y += lh;
+    if (full) {
+        Text(dl, Font::Body, ImVec2(x, y), Alpha(col::Ice, a), FitText(Font::Body, o.rdMission, w).c_str());
+        y += FontSize(Font::Body) * 1.3f;
+        float ind = H * 0.018f;
+        for (int i = 0; i < 3; i++) {
+            if (o.rdText[i].empty()) continue;
+            if (y + lh * 2.f > y0 + maxH) break;
+            // LP1's own heading with a small orange diamond, like its intermission screen
+            float cy = y + FontSize(Font::Small) * 0.55f, r = FontSize(Font::Small) * 0.22f;
+            dl->AddQuadFilled(ImVec2(x + r, cy - r), ImVec2(x + 2 * r, cy), ImVec2(x + r, cy + r), ImVec2(x, cy), Alpha(col::Orange, a));
+            Text(dl, Font::Small, ImVec2(x + ind, y), Alpha(col::OrangeText, a), o.rdHead[i].c_str());
+            y += lh;
+            for (auto& ln : WrapLines(Font::Small, o.rdText[i], w - ind)) {
+                if (y + lh > y0 + maxH) break;
+                Text(dl, Font::Small, ImVec2(x + ind, y), Alpha(col::IceDim, a), ln.c_str());
+                y += lh;
+            }
+            y += H * 0.004f;
+        }
+        return y - y0;
+    }
+    // Tab: the mission line, two lines of the objectives, the destination, a pointer to the full text
+    Text(dl, Font::Small, ImVec2(x, y), Alpha(col::Ice, a), FitText(Font::Small, o.rdMission, w).c_str());
+    y += lh;
+    auto lines = WrapLines(Font::Small, o.rdText[0], w);
+    bool more = lines.size() > 2 || !o.rdText[2].empty();
+    for (size_t i = 0; i < lines.size() && i < 2; i++) {
+        std::string ln = lines[i];
+        if (i == 1 && lines.size() > 2) ln = FitText(Font::Small, ln + " ...", w);
+        Text(dl, Font::Small, ImVec2(x, y), Alpha(col::IceDim, a), ln.c_str());
+        y += lh;
+    }
+    if (!o.rdText[1].empty()) {
+        std::string d = o.rdHead[1] + ":  ";
+        float dw = TextWidth(Font::Small, d.c_str());
+        Text(dl, Font::Small, ImVec2(x, y), Alpha(col::OrangeText, a), d.c_str());
+        Text(dl, Font::Small, ImVec2(x + dw, y), Alpha(col::Ice, a), FitText(Font::Small, o.rdText[1], w - dw).c_str());
+        y += lh;
+    }
+    if (more) {
+        Text(dl, Font::Small, ImVec2(x, y), Alpha(col::Muted, a), "Full briefing: Start menu > OBJECTIVES");
+        y += lh;
+    }
     return y - y0;
 }
 
