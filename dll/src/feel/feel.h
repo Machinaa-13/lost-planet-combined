@@ -128,6 +128,17 @@ struct Settings {
     float fpEyeRel[3] = {};        // read-only (door fp.eyeRel): steady eye - your character's position, body frame (right, up, forward), cm
     float fpHeadRel[3] = {};       // read-only (door fp.headRel): head joint - position, body frame (what Visor's eye followed)
     float fpNearNow = 0.f;         // read-only (door fp.near): the near plane in use in first person, cm
+    // Optic 2026-11-08 (Chris: "give LP1 stages LP1's camera - as an option"; feel\lp1camera.cpp, camera.cpp;
+    // notes\engine\camera.md "LP1 camera style"). Personal setting.
+    uint8_t lp1CamStyle = 0;       // [Camera] Lp1CameraStyle: 0 Combined (LP2's camera everywhere), 1 LP1 (LP1's camera on LP1 stages)
+    uint8_t lp1Stage = 0;          // set by camera.cpp (host) every gameplay frame: an LP1 stage table is loaded
+    uint8_t lp1CamOn = 0;          // read-only (door lp1cam.on): 1 = the LP1 camera is applied this frame (on foot), 2 = in a VS
+    uint8_t devKeys2 = 0;          // dev door dev.keys2: more test keys for LP2's key map (1 = Z, LP2's zoom in / aim)
+    float lp1CamParam[7] = {};     // read-only (door lp1cam.param*): the ViewControl parameters we set last
+    float lp1CamFov = 0.f;         // read-only (door lp1cam.fov): the FOV the LP1 style showed last (0 = not applied)
+    float lp1CamFovWant = 0.f;     // set by camera.cpp: the mode's FOV for the LP1 style (0 = LP1 style not in use)
+    uint8_t lp1CamDbg = 0;         // door lp1cam.dbg (tests): 1 no FOV write, 2 no parameters, 4 no pitch limits, 8 no sight move, 16 game's blends run
+    float lp1CamFovBase = 0.f;     // set by camera.cpp: the game's FOV without zoom (45 on foot, the VS block's normal Fov)
 };
 #ifdef LPC_MODULE  // Keel (job 08): in lpc_game.dll the settings live in the host, so the menus and the module share them
 Settings& SharedSettings();
@@ -156,6 +167,7 @@ void RcGateEnd(uint8_t* unit, int ret, bool swapStarted);  // after it: cancel t
 void RcNoteRequest(uint8_t* unit, int mode, int step);    // the brain's request helpers (0x00901C60 / 0x00901CC0)
 void FirstPersonInstall();  // firstperson.cpp (Visor 2026-11-05); per-frame part: FirstPersonBefore/After (rebuild.cpp)
 void DataPostInstall();     // datapost.cpp (Post2 2026-11-06): hold = tap speed, stand firm on slopes
+void Lp1CameraInstall();    // lp1camera.cpp (Optic 2026-11-08): LP1 camera style; per-frame part in rebuild.cpp / firstperson.cpp
 int ParseKeyName(const std::string& s, int def);  // feel.cpp: "LShift", "F1", "X", "Mouse4", "0xA0" -> VK code
 
 // ---- game addresses (LP2DX11.exe 2010-08-03, unwrapped)

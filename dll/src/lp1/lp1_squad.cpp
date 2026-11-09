@@ -19,6 +19,7 @@
 #include "../door/json.h"
 #include "mission.h"
 #include "lp1_squad.h"
+#include "lp1_grapple.h"   // Squad2 2026-11-08: grapple spots (a goal up a ledge: run to the spot's foot, wire to its rim)
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -162,6 +163,9 @@ struct Member {
     unsigned anchorSeen = 0;   // steps seen (bits: 1 fire 0x25, 2 pull 0x26-28, 4 hang 0x41-44, 8 climb 0x38-3B)
     float lastDist = 0.f;
     float progPos[3] = {};
+    bool hasSpot = false, viaSpot = false;   // Squad2 2026-11-08: heading for / grappling at a grapple spot (lp1_grapple)
+    Lp1GrappleSpot spot = {};                // Squad2 2026-11-08
+    double spotFailAt = 0;                   // Squad2 2026-11-08: no spot routing for 8 s after a failed spot grapple
 };
 std::recursive_mutex g_lock;
 std::vector<Member> g_m;
@@ -256,7 +260,7 @@ void Scan() {
     for (auto& m : g_m) { m.unit = nullptr; m.ctrl = nullptr; m.pilot = nullptr; anyVs |= m.vs; }
     EachOnLine(kLineChar, [&](u8* u) {
         DWORD t = 0, link = 0;
-        if (!Rd(u + 0x1C, &t) || (t & 0xFFFF0000) != kClassHm41 || !Rd(u + 0x1170, &link) || (link >> 16) != 0) return true;
+        if (!Rd(u + 0x1C, &t) || ((t & 0xFFFF0000) != kClassHm41 && (t & 0xFFFF0000) != 0x01040000) || !Rd(u + 0x1170, &link) || (link >> 16) != 0) return true;   // Props2 2026-11-08: + uHm04 (LP1's leader class, lp1_squad.py LP1_LEADER)
         int id = (int)(link & 0xFFFF) - 1000;
         for (auto& m : g_m) if (!m.vs && m.recordId == id && !m.unit) { m.unit = u; break; }
         return true;
@@ -318,13 +322,21 @@ void TurnToward(Member& m, float targetDeg, float dt, float degPerSec) {
 int DriveStep(Member& m, float dt, double now) {
     float p[3];
     if (!Pos(m.unit, p)) return 0;
-    float d = Dist2(p, m.goal);
-    if (m.goal[1] - p[1] > 250.f) { if (d <= 300.f) return 2; }   // within 3 m of a goal on a higher floor: blocked (grapple)
-    else if (d <= g_arrive) return 1;
-    float yaw = atan2f(m.goal[0] - p[0], m.goal[2] - p[2]) * 180.f / kPi;
+    // Squad2 2026-11-08: a goal on a higher floor: run to the foot of the grapple spot that leads up there (3 = at it)
+    const float* g = m.goal;
+    m.hasSpot = false;
+    if (g_anchor && !m.vs && m.goal[1] - p[1] > 250.f && now - m.spotFailAt > 8.0 && Lp1GrappleFind(p, m.goal, &m.spot)) {
+        m.hasSpot = true;
+        if (Dist2(p, m.spot.foot) <= 110.f) return 3;
+        g = m.spot.foot;
+    }
+    float d = Dist2(p, g);
+    if (g[1] - p[1] > 250.f) { if (d <= 300.f) return 2; }   // within 3 m of a goal on a higher floor: blocked (grapple)
+    else if (d <= g_arrive) return m.hasSpot ? 3 : 1;           // Squad2 2026-11-08: at a spot's foot = 3
+    float yaw = atan2f(g[0] - p[0], g[2] - p[2]) * 180.f / kPi;
     if (!g_drive) {   // slide: move the position, keep the brain
         float sp = (m.run ? 376.f : 150.f) * dt, f = sp < d ? sp / d : 1.f;
-        float np[3] = {p[0] + (m.goal[0] - p[0]) * f, p[1], p[2] + (m.goal[2] - p[2]) * f};
+        float np[3] = {p[0] + (g[0] - p[0]) * f, p[1], p[2] + (g[2] - p[2]) * f};
         Wr(m.unit + 0x30, np[0]); Wr(m.unit + 0x38, np[2]);
         SafeEuler(m.unit, yaw * kPi / 180.f);
         return 0;
@@ -413,13 +425,20 @@ int AnchorStep(Member& m, double now) {
 }
 // should a blocked member grapple to `goal` instead of giving up? (goal higher than it can walk, within the wire's reach)
 bool WantsAnchor(Member& m, const float p[3], const float goal[3], double now) {
-    return g_anchor && !m.vs && goal[1] - p[1] > 250.f && Dist3(p, goal) < 2200.f && now - m.lastAnchor > 3.0;
+    return g_anchor && !m.vs && goal[1] - p[1] > 250.f && (Dist3(p, goal) < 2200.f || m.hasSpot) && now - m.lastAnchor > 3.0;   // Squad2 2026-11-08: || hasSpot
 }
 bool TryAnchor(Member& m, const float goal[3], double now) {
     // aim above the ledge, a little ahead of us towards the goal (we're blocked by its wall): the wire sticks on the wall
     // near its top, or at the aim point in the air above the ledge, and LP2 reels us up to it
     float p[3];
     if (!Pos(m.unit, p)) return false;
+    if (m.hasSpot && Dist2(p, m.spot.foot) <= 160.f) {   // Squad2 2026-11-08: at a grapple spot's foot: wire to its rim
+        m.lastAnchor = now;
+        Event("member #%d at grapple spot %d (%d cm up): wire to its rim", m.recordId, m.spot.n, m.spot.height);
+        m.viaSpot = StartAnchor(m, m.spot.aim, m.spot.land, now);
+        if (!m.viaSpot) m.spotFailAt = now;
+        return m.viaSpot;
+    }
     float dx = goal[0] - p[0], dz = goal[2] - p[2], l = sqrtf(dx * dx + dz * dz);
     if (l < 50.f) { float y = YawOf(m.unit) * kPi / 180.f; dx = sinf(y); dz = cosf(y); l = 1.f; }
     float ahead = l < 250.f ? (l < 120.f ? 120.f : l) : 250.f;
@@ -530,7 +549,10 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
             Teleport(m, m.anchorLand, YawOf(m.unit));
             Event("member #%d moved to %.0f %.0f %.0f instead", m.recordId, m.anchorLand[0], m.anchorLand[1], m.anchorLand[2]);
         }
-        if (r && m.mode == kLp1SquadMove) {
+        bool onward = m.viaSpot && r == 1 && Dist2(m.anchorLand, m.goal) > 2.f * g_arrive;   // Squad2 2026-11-08: up a spot, the goal further on
+        if (m.viaSpot && r == 2) m.spotFailAt = now;                                         // Squad2 2026-11-08
+        if (r) m.viaSpot = false;                                                            // Squad2 2026-11-08
+        if (r && m.mode == kLp1SquadMove && !onward) {                                       // Squad2 2026-11-08: && !onward
             m.mode = kLp1SquadHold;
             Event("member #%d arrived at %.0f %.0f %.0f (hold)", m.recordId, m.goal[0], m.goal[1], m.goal[2]);
         }
@@ -543,7 +565,7 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     switch (m.mode) {
     case kLp1SquadMove: {
         int r = DriveStep(m, dt, now);
-        if (r == 2 && WantsAnchor(m, p, m.goal, now) && TryAnchor(m, m.goal, now)) break;
+        if ((r == 2 || r == 3) && WantsAnchor(m, p, m.goal, now) && TryAnchor(m, m.goal, now)) break;   // Squad2 2026-11-08: r 3 = at a spot
         if (r == 2 && g_stuckTp) {
             Event("member #%d stuck %.0f cm short of its goal: moved there", m.recordId, Dist2(p, m.goal));
             Teleport(m, m.goal, YawOf(m.unit));
@@ -566,9 +588,9 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
         if (tgt) m.busyUntil = now + 2.0;   // fighting: let the brain place itself
         if (m.driving) {
             int r = DriveStep(m, dt, now);
-            if (r == 2 && WantsAnchor(m, p, m.goal, now) && TryAnchor(m, m.goal, now)) break;
+            if ((r == 2 || r == 3) && WantsAnchor(m, p, m.goal, now) && TryAnchor(m, m.goal, now)) break;   // Squad2 2026-11-08: r 3 = at a spot
             if (r == 2 && g_stuckTp) { Teleport(m, m.goal, YawOf(m.unit)); r = 1; }
-            if (r) ResumeBrain(m);
+            if (r == 1 || r == 2) ResumeBrain(m);   // Squad2 2026-11-08: not on r 3 (waiting for the wire)
         } else if (now > m.busyUntil && Dist2(p, m.goal) > g_holdSlack) {
             m.run = true; m.lastProgress = 0; m.lastDist = 0;
             DriveStep(m, dt, now);
@@ -614,7 +636,8 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
                 if (m.goal[1] - p[1] > 250.f) { memcpy(m.upGoal, m.goal, sizeof(m.upGoal)); m.upGoalUntil = now + 8.0; }
             }
             if (d < nearD) { ResumeBrain(m); m.stuckCount = 0; }   // close enough: the brain again
-            else if (DriveStep(m, dt, now) == 2) {   // (a reached crumb: the next one next frame)
+            else if (int dr = DriveStep(m, dt, now); dr == 3) { if (WantsAnchor(m, p, m.goal, now)) TryAnchor(m, m.goal, now); }   // Squad2 2026-11-08: at a spot's foot
+            else if (dr == 2) {   // (a reached crumb: the next one next frame)
                 if (WantsAnchor(m, p, m.goal, now) && TryAnchor(m, m.goal, now)) {}   // the spot is above us: grapple up
                 else if (d < g_followFar) { ResumeBrain(m); m.stuckCount = 0; }   // near enough and can't get closer: stay
                 else { m.stuckCount++; m.lastProgress = 0; }

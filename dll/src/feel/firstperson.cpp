@@ -236,7 +236,9 @@ static void SteerParams(BYTE* cam) {
     }
     g_dX = nx; g_dY = ny;
 }
+void Lp1CamParams(BYTE* cam);  // Optic 2026-11-08: lp1camera.cpp (LP1 camera style), before first person's steering
 static void __fastcall hkViewParams(BYTE* cam, void* edx) {
+    __try { Lp1CamParams(cam); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (cam && cam == g_cam) __try { SteerParams(cam); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     oViewParams(cam, edx);
 }

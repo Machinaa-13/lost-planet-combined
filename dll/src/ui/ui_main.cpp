@@ -5,6 +5,7 @@
 #include "ui_ingame.h"     // Atrium 2026-11-02
 #include "ui_custom.h"     // Tailor 2026-11-02: loadout screen over the customize room
 #include "ui_volume.h"     // Volume 2026-11-07
+#include "ui_cutscene.h"   // Cine2 2026-11-08: HUD hidden in cut-scenes
 #include <dxgi.h>
 #include <d3d11.h>
 
@@ -153,6 +154,13 @@ void UiDraw(IDXGISwapChain* sc) {
         return;
     }
     if (!InTitle() && !starting) {  // Vista 2026-11-02: the in-game HUD; a HUD-only frame takes no menu input
+        // Cine2 2026-11-08: in a cut-scene everything below but the subtitles fades out (ui_cutscene.cpp)
+        ImDrawList* cutDl = ImGui::GetBackgroundDrawList();
+        int cutV0 = cutDl->VtxBuffer.Size;
+        float cutA = CutsceneHudAlpha();
+        struct CutFade { ImDrawList* dl; int v0; float a; ~CutFade() {
+            int from = g_hudSubsEnd >= v0 ? g_hudSubsEnd : v0;   // HudFrame's subtitle lines stay
+            CutsceneFadeVerts(dl, from, a); } } cutFade{cutDl, cutV0, cutA};
         if (TabVisible()) TabFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Atrium 2026-11-02: Tab overlay instead of the HUD
         else HudFrame(ImGui::GetBackgroundDrawList(), W, H, dt);
         IngameHintFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Atrium 2026-11-02: hint cards (message posts)
@@ -164,6 +172,10 @@ void UiDraw(IDXGISwapChain* sc) {
             EmoteFrame(ImGui::GetBackgroundDrawList(), W, H, dt, ein);
         }
         if (!MenuWantsFrame()) return;
+        if (cutA < 0.999f) {   // Cine2 2026-11-08: corner toasts too (no menu is open here: the pause menu returned above)
+            MenuFrame(ImGui::GetBackgroundDrawList(), W, H, dt, InputFrame());
+            return;
+        }
     }
     if (InTitleScene() && !starting && !TitleVideoHold()) BackdropCapture(sc, true);  // the title video, fresh every frame
                                                                  // (Reel 2026-11-05: not while the next clip opens)

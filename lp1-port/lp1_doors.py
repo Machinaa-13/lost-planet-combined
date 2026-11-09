@@ -81,6 +81,8 @@ def door_rule(stage, cls, rec):
         # Our stand-in: the closed panel with its box (kind static: never opens by itself; door 'mission door <n>
         # open' opens it). Breaking it by damage needs a damageable unit (not a scenery uScr): open item.
         return "static", dict(breakable=1)
+    if cls == "uOm8207":   # Odds 2026-11-08: the windmill rotors turn: lp1_spin.py makes them (flipbook), not a door
+        return None, "turning rotor: work\\lp1-port\\lp1_spin.py (lpc\\<stage>\\spin.txt)"
     if cls in PROPS:
         # Stage2 2026-11-07: LP1-only props (Mission 2). Drawn where LP1 places them, at LP1's angle; no push-out
         # (LP1's are small or Havok bodies; our box push only works for door-like panels). Never removed: breaking /
@@ -124,6 +126,131 @@ PROPS = {
     "uOm8207": "windmill: 11 m windmill rotor turning 6 deg/s (still here)",
 }
 MODEL_DIR = {"uOm864b": "om864a", "uOm864c": "om864a"}   # models kept in another class's folder
+
+# Props2 2026-11-08: the rest of Missions 0 / 1's LP1-only objects (audit #5) as props, and the "LP1 breakable":
+# lines with breakable=1 are made damageable by work\dll\src\lp1\lp1_break.cpp (bullets / explosions / melee against
+# the line's box; at life 0, or on its LP1 flag / zone, it breaks: SE + effect, then hidden like LP1's removal).
+# What each one does in LP1 (LostPlanetDX10.exe; notes\lp1-missions.md "LP1 breakables (Props2, 2026-11-08)"):
+PROPS.update({
+    # uOm8604 (ctor 0x008A4030, uOm86XX): s223's 12 big NEVEC structures (12.6 x 22 x 17.6 m, 157 bones: Havok link
+    # pieces), each with an invisible collision partner uOm8606 (spawned with it). LP1 life 100. Breaks (slot 63
+    # 0x008A4530: effect 0xCA / 0xCB, SE OM_8604 request 12, quake, vibration) when its life runs out; userData[1] 19:
+    # when you stand in x 11300..11600, z -60000..-59800 (checkBreak 0x008A4490); 0x1C / 0x1D: on LP1 word +0x103B0
+    # bit 0x100 (vfunc_53 0x008A4420; no Mission 0 record uses them).
+    "uOm8604": "structure: 22 m NEVEC structure (uOm86XX, breaks into Havok pieces)",
+    # uOm8637 (ctor 0x008A4A60): s223's two 20 m bridge pieces (model scr\stage2\s223\om8637, 21 bones). LP1 life 1, a
+    # hit only wobbles it (vfunc_62 0x008A4E00); it collapses (Havok) in Mission 0 when mission [5] 0x80 (13/24) is
+    # set (checkCollapse 0x008A4DC0).
+    "uOm8637": "bridge: 20 m bridge piece (collapses on mission [5] 0x80)",
+    # uOm863f (ctor 0x0087CA30): s223 group 50's 1.6 m glass hatch; shatters into Havok pieces when mission [6]
+    # 0x20000000 (14/2) is set (update 0x00880040). No life.
+    "uOm863f": "hatch: 1.6 m glass hatch (shatters on mission [6] 0x20000000)",
+})
+MODEL_PATH = {"uOm8637": "scr\\stage2\\s223\\om8637"}   # Props2 2026-11-08: model not under model\om\<cls>
+# LP1 life (mLife read in LP1: s104 uOm8653 500, s223 uOm8604 100) and how each class breaks; se = LP1 SE bank of the
+# object (work\lp1-port\lp1_voice.py SE_BANKS, Props2) and request; fx = an LP2 effect that is always resident
+# (arcXmlTmpPC\aPowerOn): LP1's own break effects (0x124, 0xCA...) go through LP1's effect provider.
+BREAK = {
+    "uOm8653": dict(life=500, se="OM_8653:12", fx="effect\\efl_OM\\dmg_om___ikd_OMhanyouDMG_SL"),
+    "uOm8604": dict(life=100, se="OM_8604:12", fx="effect\\efl_OM\\dmg_om___ikd_tank_koware"),
+    "uOm8637": dict(life=0, se="OM_8637:12", fx="effect\\efl_OM\\dmg_om___ikd_OMhanyouDMG_SL", breakflag="13:24"),
+    "uOm863f": dict(life=0, se="OM_863F:12", fx="effect\\efl_OM\\dmg_om___ikd_glassbreak", breakflag="14:2"),
+    # Stage2's s124 windows: LP1 shatters them (Havok link pieces, SE OM_864A, effect sl_OM om864a00); one hit
+    "uOm864a": dict(life=1, fx="effect\\efl_OM\\dmg_om___ikd_glassbreak"),
+    "uOm864b": dict(life=1, fx="effect\\efl_OM\\dmg_om___ikd_glassbreak"),
+    "uOm864c": dict(life=1, fx="effect\\efl_OM\\dmg_om___ikd_glassbreak"),
+}
+
+
+def props2_extra(stage, cls, rec, kind, extra):
+    """Props2 2026-11-08: breakable keys (BREAK) + the LP1 group for a door line; extra is door_rule's dict."""
+    if kind is None:
+        return extra
+    extra = dict(extra)
+    extra["grp"] = rec["group"]
+    b = BREAK.get(cls)
+    if b:
+        extra["breakable"] = 1
+        extra.update(b)
+        if cls == "uOm8604" and rec["userData"][1] == 19:
+            extra["breakzone"] = "11300,11600,-60000,-59800"   # checkBreak 0x008A4490
+        if cls == "uOm8604" and rec["group"] == 50:
+            # seen in LP1 (Mirror's s223 run, game\LP1b): both group-50 structures (Om[11], Om[21]) collapse 0.1 s after
+            # mission [5] bit 1 (13/1, the Green Eye's arrival quake). Which LP1 code does it is not found yet.
+            extra["breakflag"] = "13:1"
+    return extra
+
+
+# Props2 2026-11-08 (Chris: "the bridge in s223 is already broken in our build"): LP1's s223 catwalk bridges uOm8637
+# are walked on through their OBJA box (cObjAdj), not stage collision; LP2 has no such object here, so the box becomes
+# its own walk collision (rCollision, ScrList mType 2 slot WALK_SLOT, walk) and the DLL switches that slot off when the
+# bridge collapses (sCollision 0x004C0AB0, the id from g_sScrEditData +0x1CC0 + slot * 4: what aArea_5_04 does).
+WALK_FROM_OBJA = {"uOm8637"}
+WALK_SLOT = 2
+
+
+def props2_walk(stage, nat, out_root, boxes, dry):
+    """boxes: [(door n, OBJA (min, max) model space, 16-float matrix)] -> lpc\\<stage>\\doors\\walk_props.sbc (one part
+    per box) and the stage's ScrList gets a walk row for it in slot WALK_SLOT (once). Returns (path, report)."""
+    if not boxes:
+        return None, None
+    import lp1_sbc
+    sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
+    import xfs8
+    s = lp1_sbc.Sbc()
+    s.materials = [lp1_sbc.Material(*lp1_sbc.LP2_PLAIN["atari"])]
+    quads = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]   # outward faces
+    for n, (mn, mx), m in boxes:
+        corners = []
+        for k in range(8):
+            l = (mx[0] if k & 1 else mn[0], mx[1] if k & 2 else mn[1], mx[2] if k & 4 else mn[2])
+            corners.append(tuple(lp1_sbc.f32(l[0] * m[c] + l[1] * m[4 + c] + l[2] * m[8 + c] + m[12 + c]) for c in range(3)))
+        p = lp1_sbc.Part()
+        p.ptr, p.first_poly, p.first_vert, p.part_id = 0, len(s.polys), len(s.verts), -1
+        s.verts += corners
+        for a, b, c, d in quads:
+            for t in ((a, b, c), (a, c, d)):
+                s.polys.append((lp1_sbc.normal(corners[t[0]], corners[t[1]], corners[t[2]]), t[0], t[1], t[2], 0))
+        p.npoly, p.nvert = 12, 8
+        s.parts.append(p)
+    s.rebuild()
+    rel = B.join(("lpc", stage, "doors", "walk_props"))
+    write(os.path.join(nat, rel + ".sbc"), s.write(), dry)
+    # the stage's ScrList (the one its redirect table names): one walk row for our file
+    rep = dict(file=rel + ".sbc", boxes=[n for n, _, _ in boxes], slot=WALK_SLOT)
+    tab = os.path.join(out_root, "redirect_env_full_%s.txt" % stage)
+    line = next((l for l in open(tab, encoding="latin1").read().splitlines() if l.startswith("rScrList\t")), None) if os.path.exists(tab) else None
+    if not line:
+        rep["scrlist"] = "no rScrList line in %s: not added" % tab
+        return rel, rep
+    # the loader only finds loose lpc\ collision files the redirect table names (like the stage's own atari / tama)
+    t = open(tab, "rb").read()
+    want = ("rCollision\t%s\t%s" % (rel, rel)).encode("latin1")
+    if want.lower() not in t.lower():
+        nl = b"\r\n" if b"\r\n" in t else b"\n"
+        write(tab, t.rstrip(b"\r\n") + nl + want + nl, dry)
+        rep["redirect"] = "added to " + tab
+    sl = os.path.join(nat, line.split("\t")[2] + ".rsl")
+    j = xfs8.to_json(xfs8.XFS(open(sl, "rb").read()))
+    rows = j["root"]["mpArray"]
+    if any(r and r.get("mType") == 2 and (r.get("mListName") or "").lower() == rel.lower() for r in rows):
+        rep["scrlist"] = "already has the row: " + sl
+        return rel, rep
+    if any(r and r.get("mType") == 2 and r.get("mPara1") == WALK_SLOT for r in rows):
+        rep["scrlist"] = "slot %d taken in %s: not added" % (WALK_SLOT, sl)
+        return rel, rep
+    k = next(i for i, r in enumerate(rows[:256]) if r and not r.get("mType"))
+    rows[k].update(mType=2, mListName=rel, mPara1=WALK_SLOT, mPara2=1, mPara3=0, mPara4=0)
+    write(sl, xfs8.from_json(j), dry)
+    rep["scrlist"] = "row %d added to %s" % (k, sl)
+    return rel, rep
+
+
+def props2_texture_wanted(t, nat):
+    """Props2 2026-11-08: a model texture outside lpc\\model\\ (om8637's are the stage's own) that the stage
+    conversion didn't write: convert it here as well."""
+    return t.startswith("lpc\\scr\\") and not os.path.exists(os.path.join(nat, t + ".tex"))
+
 
 PORTED = ("uOm8300", "uOm8318", "uOm8653") + tuple(PROPS)   # Match 2026-11-07: + uOm8653; Stage2 2026-11-07: + PROPS
 
@@ -465,9 +592,11 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
              "# door <n> kind=<flag|near|vsgate|lift|sink> cls= rec=Om[i] model=<world-space model> pos=x,y,z ang=ax,ay,az (deg) box=min,max (model space) mat=<3x4 rotation rows, model -> world, without pos> ...",
              "# mirror <kind> <no>: an LP1 flag bit our runtime copies into LP2's own flag word (LP2-native uOm8317 doors)"]
     done_models = {}
+    walk_boxes = []   # Props2 2026-11-08
     n = 0
     for cls, r in recs:
         kind, extra = door_rule(stage, cls, r)
+        extra = props2_extra(stage, cls, r, kind, extra)   # Props2 2026-11-08
         if kind is None:
             rep["left_out"].append(dict(cls=cls, rec="Om[%d]" % r["index"], pos=[round(x) for x in r["pos"]], why=extra))
             lines.append("# left out: %s Om[%d] at %s: %s" % (cls, r["index"], ",".join("%.0f" % x for x in r["pos"]), extra))
@@ -475,7 +604,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
         mname = cls[1:].lower()                                  # om8300
         mpath = "lpc\\doors\\%s\\%s" % (mname, mname)
         if mname not in done_models:
-            e = find_entry(packs, "model\\om\\%s\\%s" % (MODEL_DIR.get(cls, mname), mname), T_MODEL1)   # Stage2 2026-11-07: MODEL_DIR
+            e = find_entry(packs, MODEL_PATH.get(cls) or "model\\om\\%s\\%s" % (MODEL_DIR.get(cls, mname), mname), T_MODEL1)   # Stage2 2026-11-07: MODEL_DIR; Props2 2026-11-08: MODEL_PATH
             if e is None:
                 raise ValueError("%s: model of %s not found in %s" % (stage, cls, packs))
             lm = "lpc\\doors\\%s\\lpc_door_LM" % mname
@@ -487,7 +616,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
             write(os.path.join(nat, lm + ".tex"), grey_lm_tex(lm_grey), dry)
             rep["files"] += [mpath + ".mod", lm + ".tex"]
             for t in mrep["textures"]:
-                if not t.startswith("lpc\\model\\"):
+                if not t.startswith("lpc\\model\\") and not props2_texture_wanted(t, nat):   # Props2 2026-11-08
                     continue
                 lp1_name = t[4:]
                 te = find_entry(packs, lp1_name, T_TEX1)
@@ -515,6 +644,11 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
         mpath, box, mrep, local = done_models[mname]
         n += 1
         mat = lp1_matrix(r["pos"], r["angle"])
+        if cls in WALK_FROM_OBJA:   # Props2 2026-11-08: LP1 walks on its OBJA box -> our walk collision slot
+            ob2 = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
+            if ob2 and oba_box(ob2.data):
+                walk_boxes.append((n, oba_box(ob2.data), mat))
+                extra = dict(extra, walkslot=WALK_SLOT)
         wpath = B.join(("lpc", stage, "doors", "door%d_%s" % (n, mname)))       # this door's model, baked into world space
         write(os.path.join(nat, wpath + ".mod"), bake(local, mat), dry)
         rep["files"].append(wpath + ".mod")
@@ -525,12 +659,16 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
             ",".join("%.6f" % x for x in mat[:12]), ",".join(str(x) for x in r["userData"][:4]), ex))
         rep["doors"].append(dict(n=n, kind=kind, cls=cls, rec="Om[%d]" % r["index"], pos=[round(x, 1) for x in r["pos"]],
                                  angle=r["angle"], box=box, userData=r["userData"][:4], model=wpath, local_model=mpath, model_report=mrep, **extra))
+    wrel, wrep = props2_walk(stage, nat, out_root, walk_boxes, dry)   # Props2 2026-11-08
+    if wrel:
+        lines.append("# walk collision %s (ScrList slot %d): %s" % (wrel, WALK_SLOT, wrep.get("scrlist")))
+        rep["walk"] = wrep
     # LP2-native LP1 doors (uOm8317, kept by lp1_osf.py) read LP2's own mission words; the runtime mirrors the bits
     mir = mirror_bits(stage)
     for k, no, why in mir:
         lines.append("mirror %d %d  # %s" % (k, no, why))
     rep["mirror"] = [dict(kind=k, no=no, why=w) for k, no, w in mir]
-    if n or mir:
+    if n or mir or os.path.exists(os.path.join(out_root, stage, "doors.txt")):   # Odds 2026-11-08: also rewrite an old table that has no doors left (s123)
         write(os.path.join(out_root, stage, "doors.txt"), ("\r\n".join(lines) + "\r\n").encode(), dry)
         rep["files"].append("lpc\\%s\\doors.txt" % stage)
         write(os.path.join(out_root, stage, "doors_report.json"), json.dumps(rep, indent=1, default=str).encode(), dry)
@@ -551,6 +689,13 @@ def mirror_bits(stage):
     out = []
     for r in j["sets"]["Om"]:
         c = str(r["unit"]["class"])
+        if c == "uOm862e":
+            # Props2 2026-11-08: LP2's uOm862e (vfunc_53 0x00D56230, LP1's 0x008DD3F0) breaks into uOm8634 pieces when
+            # mission [4] (+0x14648; LP1 +0x10424 = KIND 12) has bit userData[1]: s104's 7 cliff rocks fall on 12/1.
+            no = r["userData"][1] & 31
+            if (12, no) not in [(a, b) for a, b, _ in out]:
+                out.append((12, no, "uOm862e userData[1] %d at %s" % (r["userData"][1], ",".join("%.0f" % x for x in r["position"][:3]))))
+            continue
         if c != "uOm8317":
             continue
         ud = r["userData"]

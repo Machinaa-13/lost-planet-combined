@@ -22,6 +22,7 @@ bool Lp1DemoPlay(const char* name, const char* who);
 bool Lp1DemoPlaying();                       // true from Lp1DemoPlay until the demo's last frame (or a skip): LP1's
                                              // system flag 0x8000000 that the event op 0x1F (wait demo) waits on
 void Lp1DemoSkip(const char* who);           // end the demo now (as the skip button)
+int Lp1DemoSkipCount();                      // Cine2 2026-11-08: skips so far (any thread; ui_cutscene.cpp)
 bool Lp1DemoHas(const char* name);           // the converted demo exists (lpc\demo\<name>\demo.json)
 bool Lp1DemoPlayList(const char* names, const char* who);   // "d22x02;d70000": one after another from black
 bool Lp1DemoMissionEnd(int mission, const char* who);       // the LP1 flow's demos after a mission's last stage

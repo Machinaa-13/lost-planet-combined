@@ -101,6 +101,31 @@ KEEP_ZERO_MOTION_SPEED = False   # Cine2 2026-11-07: True = the old behaviour (V
 # LP1 move lines -> LP2 (LP2's events: camera, actors, filters on 8; attached models on 9 so parents update first)
 LINE_MAP = {9: 8, 15: 8, 16: 9, 17: 9, 18: 9, 29: 8, 30: 8, 31: 8}
 
+# Cine2 2026-11-08: LP1's demo post filters and effects as LP2's own demo classes (LP2's event_lp2\dNNN timelines use
+# the same ones: uDOFFilter / uBloomFilter keyed per cut, uPlanetEffectVFR with a keyed mpEffectList, uPlanetEffectEmitter
+# with keyed mEmitFlag). LP1 keeps its bloom in uToneMapFilter (EnableBloom, BloomScale, mBloomThreshold / Offset / Color).
+CLASS_MAP.update({"uDOFFilter": "uDOFFilter", "uToneMapFilter": "uBloomFilter",
+                  "uEffectEdit": "uPlanetEffectVFR", "uEffectGenerator": "uPlanetEffectVFR"})
+DROP_FIELDS.update({"uDOFFilter": {"mPass", "mPriority", "mTransMode"},
+                    "uEffectEdit": {"mGroupNo", "mDirectionVec", "mDirectionFlag", "Sleep"},
+                    "uEffectGenerator": {"mGroupNo", "mDirectionVec", "mDirectionFlag", "Sleep"}})
+KEEP_FIELDS = {"uEffectEdit": {"mpSetDataList"}, "uEffectGenerator": {"mpSetDataList"}}   # despite DROP_FIELDS["*"]
+KEEP_ONLY = {"uToneMapFilter": {"Move", "Trans", "Fix", "mBloomThreshold", "mBloomOffset", "mBloomColor"}}
+RENAME = {("uToneMapFilter", "mBloomThreshold"): "mBloomThrethold", ("uToneMapFilter", "mBloomOffset"): "mBloomDispersion",
+          ("uEffectEdit", "mpSetDataList"): "mpEffectList", ("uEffectEdit", "mpModel"): "mpParent",
+          ("uEffectEdit", "mJntNo"): "mParentNo", ("uEffectEdit", "mOffsetVec"): "mOfs",
+          ("uEffectGenerator", "mpSetDataList"): "mpEffectList", ("uEffectGenerator", "mpModel"): "mpParent",
+          ("uEffectGenerator", "mJntNo"): "mParentNo", ("uEffectGenerator", "mOffsetVec"): "mOfs",
+          ("emitter", "mpSetDataList"): "mpEffectList", ("emitter", "mJointNo"): "mParentNo", ("emitter", "mJointOfs"): "mOfs"}
+EFFECT_CLASSES = {"uEffectEdit", "uEffectGenerator"}
+# an actor's mEffectEmitter group -> its own uPlanetEffectEmitter record (parent = the actor): these fields
+EMITTER_FIELDS = {"mEmitFlag", "mpSetDataList", "mControlFlag", "mJointNo", "mJointOfs", "mDir", "mLoopFrame", "mEndType"}
+# LP1 bloom -> LP2: colour = LP1 colour x BloomScale (EnableBloom 0: none); LP1's threshold is on the tone-mapped
+# picture, LP2's on the exposed HDR one: threshold = LP1 x BLOOM_T_SCALE + BLOOM_T_ADD (tuned on d11x00 against LP1)
+BLOOM_T_SCALE, BLOOM_T_ADD, BLOOM_GAIN = 1.0, 0.5, 1.0 / 3   # door tests: d11x00 f1633 (colour 1.8 -> 0.6), d70000 f3164 (+0.2 blew Wayne out white; +0.5 = LP1)
+DEMO_FX = True                   # False = no effect records (the old behaviour)
+DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as is (-1 = the old negation)
+
 _ids1 = None
 _core = None
 
@@ -374,10 +399,46 @@ def convert_model(src, path, out_dir, rel_dir):
         ref[bid] = dict(parent=None if par == 255 else skin.ids[par], local=skin.loc[i],
                         mirror=None if mir == 255 else skin.ids[mir], world=skin.wmat[i])
     vcache = {}
+    # Cine2 2026-11-08 (faces dark in every cut-scene): most face-rig vertices (hm90: 2553 of 3822, hm91: 1953 of
+    # 2524) carry no tangent in LP1 (ff ff ff); build_model then wrote one fixed direction (c8 c8 c8) for them, and
+    # LP2's normal-mapped skin shading with that broken tangent frame left the faces dark. Tangents from the
+    # triangles' UVs instead (bodies keep LP1's own).
+    tan_acc = collections.defaultdict(lambda: [0.0, 0.0, 0.0])
+    for mi, me in enumerate(skin.meshes):
+        for tri in skin.m.triangles(me):
+            va, vb, vc = (skin.vertex(x, me["pal"]) for x in tri)
+            if all(v["t"][:3] != b"\xff\xff\xff" for v in (va, vb, vc)):
+                continue
+            e1 = [vb["p"][i] - va["p"][i] for i in range(3)]
+            e2 = [vc["p"][i] - va["p"][i] for i in range(3)]
+            du1, dv1 = vb["uv"][0] - va["uv"][0], vb["uv"][1] - va["uv"][1]
+            du2, dv2 = vc["uv"][0] - va["uv"][0], vc["uv"][1] - va["uv"][1]
+            r = du1 * dv2 - du2 * dv1
+            if abs(r) < 1e-12:
+                continue
+            t = [(e1[i] * dv2 - e2[i] * dv1) / r for i in range(3)]
+            for x in tri:
+                acc = tan_acc[x]
+                for i in range(3):
+                    acc[i] += t[i]
+
+    def own_tangent(v, k):
+        t = tan_acc.get(k)
+        if not t:
+            return
+        n = [(b - 127) / 127.0 for b in v["n"][:3]]
+        d = sum(a * b for a, b in zip(t, n))
+        t = [t[i] - n[i] * d for i in range(3)]          # Gram-Schmidt: perpendicular to the normal
+        ln = math.sqrt(sum(a * a for a in t))
+        if ln < 1e-9:
+            return
+        v["t"] = bytes(max(0, min(254, int(round(a / ln * 127 + 127)))) for a in t) + b"\xff"
 
     def vert(mi, k):
         if (mi, k) not in vcache:
             v = skin.vertex(k, skin.meshes[mi]["pal"])
+            if v["t"][:3] == b"\xff\xff\xff":
+                own_tangent(v, k)   # Cine2 2026-11-08
             acc = collections.defaultdict(float)
             for b, w in v["bones"]:
                 acc[skin.ids[b]] += w / 255.0
@@ -488,9 +549,25 @@ def build(name, models_done):
     w.add(1, 0, "Root")
     newidx = {}
     preload_tex, preload = [], []
+    fx_sets = set()                                    # Cine2 2026-11-08: LP1 effect sets this demo uses
+    fx_rel = "lpc" + B + "fx" + B + "demo" + B + name + B
+    fx_txt = os.path.join(GAME, "lpc", "fx", "demo", name, "fx.txt")
+    if DEMO_FX and os.path.exists(fx_txt):             # their textures / anims first (asked for cache-only)
+        for ln in open(fx_txt, encoding="latin1").read().splitlines():
+            ps = ln.split()
+            if len(ps) == 3 and ps[0] == "res":
+                preload_tex.append((ps[1], ps[2]))
 
     def map_res(cls, path, obj_cls):
         """LP1 resource -> (LP2 class, our path) or None (not converted)."""
+        if cls == "rEffectSetDataList":   # Cine2 2026-11-08: Flake4's conversion of the set (lpc\fx\demo\<demo>\<set>.efl)
+            fx_sets.add(path)
+            p = fx_rel + path.split(B)[-1]
+            if not DEMO_FX or not os.path.exists(os.path.join(GAME, p + ".efl")):
+                return None
+            if ("rEffectList", p) not in preload:
+                preload.append(("rEffectList", p))
+            return "rEffectList", p
         if cls == "rCameraList":
             data = src.get(path, b"LCM\0")
             if data is None:
@@ -595,6 +672,12 @@ def build(name, models_done):
     keep = []
     for i in s.objects():
         c = s.cls(i)
+        if c in EFFECT_CLASSES:                        # Cine2 2026-11-08
+            sv, _ = s.field(i, "mpSetDataList")
+            have = [v for v in (sv or []) if isinstance(v, tuple) and map_res(v[0], v[1], c)]
+            if not have:
+                report["dropped"].append("%s (%s: effect sets not converted yet)" % (s.name(i), c))
+                continue
         if c in CLASS_MAP:
             keep.append(i)
         else:
@@ -634,7 +717,7 @@ def build(name, models_done):
     plan = []
     for i in keep:
         c = s.cls(i)
-        drops = DROP_FIELDS.get(c, set()) | DROP_FIELDS["*"]
+        drops = (DROP_FIELDS.get(c, set()) | DROP_FIELDS["*"]) - KEEP_FIELDS.get(c, set())   # Cine2 2026-11-08
         mv, _ = s.field(i, "mpModel")
         scenery = bool(mv and isinstance(mv[0], tuple) and mv[0][1].lower().startswith("scr" + B))
         # Cine2 2026-11-07: an image plane that shows a picture of the demo's own (d22x00's archive footage) keeps
@@ -660,6 +743,8 @@ def build(name, models_done):
                     kids = [k for k in kids if not (s.name(k) == "mSpeed" and not any(s.values(k)))]
                 if kids:
                     recs.append((j, kids))
+            elif c in KEEP_ONLY and nm not in KEEP_ONLY[c]:   # Cine2 2026-11-08
+                continue
             elif nm not in drops:
                 recs.append((j, None))
         for ex in EXTRA_FIELDS.get(c, []):
@@ -671,7 +756,14 @@ def build(name, models_done):
         pos += copies * (1 + sum(1 + (len(k) if k else 0) for _, k in recs))
         plan.append((i, recs, copies))
 
-    def emit_field(j, owner):
+    def at(vals, frames, f, default):   # Cine2 2026-11-08: a keyed value at frame f (step)
+        v = default
+        for x, k in zip(vals or [], frames or []):
+            if k <= f:
+                v = x
+        return v
+
+    def emit_field(j, owner, ctx=None):
         t = s.ttype(j)
         kind = s.recs[j][0]
         keys = s.d[s.recs[j][4]:s.recs[j][4] + 4 * s.count(j)] if s.recs[j][4] else b""
@@ -696,11 +788,25 @@ def build(name, models_done):
         if t == 6 and nm in ("mLightGroup", "mGroup"):
             vv = [lp2_light_group(v) for v in s.values(j)]   # Cine2 2026-11-07
             vals = struct.pack("<%di" % len(vv), *vv)
-        elif t == 7 and oc == "uInfiniteLight" and nm == "mDir":       # LP1: along the light; LP2: toward it
+        elif t == 7 and oc == "uInfiniteLight" and nm == "mDir" and DEMO_LIGHT_DIR_SIGN != 1:
+            # Cine2 2026-11-08: LP1's demo light directions already point toward the light, as LP2's (and as env_mod
+            # found for LP1's sun). Negating them swapped front and back lights: d11x00 f1633 Luka lit from behind
+            # (hm_bakc_Light as the key, half the face black) instead of from the front as in LP1.
             vals = b"".join(struct.pack("<4f", -a, -b, -c, d) for a, b, c, d in s.values(j))
         elif t == 7 and oc in ("uInfiniteLight", "uHemiSphereLight") and nm in ("mColor", "mRevColor"):
             vals = b"".join(struct.pack("<4f", a * LIGHT_SCALE, b * LIGHT_SCALE, c * LIGHT_SCALE, LIGHT_ALPHA)
                             for a, b, c, d in s.values(j))
+        if oc == "uToneMapFilter" and nm in ("mBloomColor", "mBloomThreshold"):   # Cine2 2026-11-08
+            obj = s.recs[j][1]
+            fr = [x & 0xFFFFFF for x in s.keys(j)] or [0]
+            if nm == "mBloomColor":
+                sc, scf = s.field(obj, "BloomScale")
+                en, enf = s.field(obj, "EnableBloom")
+                vals = b"".join(struct.pack("<4f", *([c * at(sc, scf, f, 1.0) * BLOOM_GAIN * (1 if at(en, enf, f, 1) else 0)
+                                                      for c in v[:3]] + [0.0])) for v, f in zip(s.values(j), fr))
+            else:
+                vals = struct.pack("<%df" % len(fr), *[v * BLOOM_T_SCALE + BLOOM_T_ADD for v in s.values(j)])
+        nm = RENAME.get((ctx or oc, nm), nm)   # Cine2 2026-11-08
         return w.add(kind, owner, nm, s.recs[j][3], keys, vals)
 
     for i, recs, copies in plan:
@@ -727,6 +833,26 @@ def build(name, models_done):
                     for k in kids:
                         emit_field(k, g)
         cur_part[0] = 0
+    if DEMO_FX:   # Cine2 2026-11-08: an actor's mEffectEmitter groups as uPlanetEffectEmitter records parented to it
+        rkind = next((s.recs[j][0] & 0xFFFF for j in range(s.n) if s.ttype(j) == 0xA), 0x0A) | 0x10000
+        n_em = 0
+        for i in keep:
+            for g in s.children(i):
+                if s.ttype(g) != 5 or s.name(g) != "mEffectEmitter":
+                    continue
+                kids = [k for k in s.children(g) if s.name(k) in EMITTER_FIELDS]
+                sv = [v for k in kids if s.name(k) == "mpSetDataList" for v in s.values(k)]
+                if not any(isinstance(v, tuple) and map_res(v[0], v[1], "") for v in sv):
+                    report["dropped"].append("%s emitter %d (effect sets not converted yet)" % (s.name(i), s.recs[g][3]))
+                    continue
+                e = w.add(s.recs[i][0], 9, "%s_fx%d" % (s.name(i), s.recs[g][3]), mtlib.type_id("uPlanetEffectEmitter"))
+                w.add(rkind, e, "mpParent", 0, struct.pack("<I", 0), struct.pack("<i", newidx[i]))
+                for k in kids:
+                    emit_field(k, e, "emitter")
+                n_em += 1
+                report["objects"].append("%s emitter %d (mEffectEmitter -> uPlanetEffectEmitter)" % (s.name(i), s.recs[g][3]))
+        if n_em:
+            print("    %d effect emitters" % n_em)
     sdl = w.save()
     files[os.path.join(out_dir, name + ".sdl")] = sdl
     # ---- subtitles: uPublicReq with mReqId 0 (LP1 message request: mParam[0] = msg_eng_01 number, shown while mIsSet)
@@ -772,8 +898,12 @@ def build(name, models_done):
               cuts=[dict(frame=f, cut=c) for c, f in zip(cuts or [], cfr or [])], line=8,
               objects=report["objects"], dropped=report["dropped"], source=report["source"],
               hide_scenery=bool(report["scenery"]) or any("model scr" in x for x in report["dropped"]),
-              scenery=report["scenery"])   # own scenery, converted or not (d11x00 / d70000: s700): the stage's goes
+              scenery=report["scenery"],
+              own_filters=sorted({CLASS_MAP[s.cls(i)] for i in keep} & {"uDOFFilter", "uBloomFilter"}),   # Cine2 2026-11-08
+              fx_sets=sorted(fx_sets))   # own scenery, converted or not (d11x00 / d70000: s700): the stage's goes
     files[os.path.join(out_dir, "demo.json")] = json.dumps(js, indent=1).encode("utf-8")
+    # Cine2 2026-11-08: for Flake4's effects converter: one LP1 set path per line -> lpc\fx\demo\<demo>\<set>.efl
+    files[os.path.join(out_dir, "fx_sets.txt")] = ("".join(x + "\n" for x in sorted(fx_sets))).encode("latin1")
     # Cine2 2026-11-07: LP1's grade of this cut-scene (lp1_demo_look.json: tone curves fitted on matched LP1 / ours
     # frames, work\scratch\cine2\fit_demo_look.py) as lp1_look.txt (lp1_look.py's format); lp1_interior.cpp uses it
     # instead of the stage's look while the demo plays (LP1's cut-scenes are much bluer and brighter than ours)

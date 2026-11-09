@@ -66,6 +66,11 @@ struct Look {                            // Lumen3 2026-11-07: lp1_look.txt
     float sx[3][8], sOut[3][8], sIn[3][8];   // with FilterGamma / FilterSaturation
     bool haveW = false;
     float wOut[8], wIn[8];               // "w out|in": the zone's pixel mass at the x points (brightness pin)
+    // Lumen3 2026-11-08 (Eye's visual review): "charlight <rig> <stage>" scales the dynamic lights that light
+    // characters (LP2's human rig groups 0x10000 / 0x200000, LP1's converted group 0x2000 lights); "bloom <threshold>
+    // <r> <g> <b>" = LP1's bloom (uBloomFilter mBloomThrethold +0x50, mBloomColor +0x60; the Filter data has it off)
+    float charRig = 1.f, charStage = 1.f;
+    float bloomThr = 0.f, bloomCol[3] = {1.f, 1.f, 1.f};
 };
 Look g_look;
 int g_lp1 = 1;                           // [LP1Look] LP1Filter
@@ -233,6 +238,15 @@ void LoadLook(const std::wstring& dir, const std::string& stage) {   // Lumen3 2
         char kind[8] = {}, ch = 0;
         float v[16];
         if (sscanf_s(line, "lum %f", &v[0]) == 1) { if (v[0] > 0.f && v[0] < 50.f) g_look.lum = v[0]; continue; }
+        if (sscanf_s(line, "charlight %f %f", &v[0], &v[1]) == 2) {   // Lumen3 2026-11-08
+            if (v[0] >= 0.f && v[0] <= 4.f) g_look.charRig = v[0];
+            if (v[1] >= 0.f && v[1] <= 4.f) g_look.charStage = v[1];
+            continue;
+        }
+        if (sscanf_s(line, "bloom %f %f %f %f", &v[0], &v[1], &v[2], &v[3]) == 4) {   // Lumen3 2026-11-08
+            if (v[0] > 0.f && v[0] < 1000.f) { g_look.bloomThr = v[0]; for (int i = 0; i < 3; i++) g_look.bloomCol[i] = v[1 + i]; }
+            continue;
+        }
         char wz[4] = {};
         if (sscanf_s(line, "w %3s %f %f %f %f %f %f %f %f", wz, 4, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7]) == 9) {
             memcpy(!strcmp(wz, "in") ? g_look.wIn : g_look.wOut, v, 8 * sizeof(float));
@@ -489,6 +503,80 @@ void ExposureWrite(bool on) {
     } __except (EXCEPTION_EXECUTE_HANDLER) { g_tm = nullptr; g_tmOurs = false; }
 }
 
+// ---------------------------------------------------------------- Lumen3 2026-11-08: character lights + LP1 bloom
+// Float blocks we own on live units: base = the scheduler's value (re-taken when someone else writes), we write
+// base x scale (lights) or LP1's values (bloom); LP1Filter off / no look values: the bases go back.
+struct Owned { uint8_t* unit; int line, off, n; float base[3], written[3]; bool seen; };
+std::vector<Owned> g_owned;
+unsigned g_ownWrites;
+
+bool ReadF(uint8_t* p, float* out, int n) {
+    __try { for (int i = 0; i < n; i++) out[i] = ((float*)p)[i]; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool WriteF(uint8_t* p, const float* v, int n) {
+    __try { for (int i = 0; i < n; i++) ((float*)p)[i] = v[i]; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool ReadU(uint8_t* p, uint32_t* out) {
+    __try { *out = *(uint32_t*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+// mode 0: multiply by k[0..2] (same k), 1: set to v
+void Own(uint8_t* u, int line, int off, int n, int mode, const float* v) {
+    Owned* o = nullptr;
+    for (auto& x : g_owned) if (x.unit == u && x.off == off) { o = &x; break; }
+    float cur[3];
+    if (!ReadF(u + off, cur, n)) return;
+    if (!o) { g_owned.push_back(Owned{u, line, off, n, {}, {}, false}); o = &g_owned.back(); memcpy(o->base, cur, n * 4); memcpy(o->written, cur, n * 4); }
+    else if (memcmp(cur, o->written, n * 4)) { memcpy(o->base, cur, n * 4); }   // the scheduler wrote: new base
+    float want[3];
+    for (int i = 0; i < n; i++) want[i] = mode == 0 ? o->base[i] * v[0] : v[i];
+    if (memcmp(cur, want, n * 4) && WriteF(u + off, want, n)) g_ownWrites++;
+    memcpy(o->written, want, n * 4);
+    o->seen = true;
+}
+
+void LooksExtra(bool on) {
+    if (!on && g_owned.empty()) return;
+    if (g_tick % 15) return;
+    for (auto& x : g_owned) x.seen = false;
+    std::vector<std::pair<uint8_t*, int>> us;
+    bool lights = on && (g_look.charRig != 1.f || g_look.charStage != 1.f);
+    bool bloom = on && g_look.bloomThr > 0.f;
+    if (lights) {
+        static const char* kCls[] = {"uInfiniteLight", "uHemiSphereLight", "uPointLight"};
+        for (int c = 0; c < 3; c++) {
+            us.clear();
+            Lp1LightsFind(kCls[c], us);
+            for (auto& [u, line] : us) {
+                uint32_t g = 0;
+                if (!ReadU(u + 0x28, &g)) continue;                       // uLight mGroup
+                float k = (g & 0x210000) ? g_look.charRig : (g & 0x2000) ? g_look.charStage : 1.f;   // human rig / LP1's
+                if (k == 1.f) continue;
+                Own(u, line, 0x40, 3, 0, &k);                             // uLight mColor
+                if (c == 1) Own(u, line, 0x1A0, 3, 0, &k);                // uHemiSphereLight mRevColor
+            }
+        }
+    }
+    if (bloom) {
+        us.clear();
+        Lp1LightsFind("uBloomFilter", us);
+        for (auto& [u, line] : us) {
+            Own(u, line, 0x50, 1, 1, &g_look.bloomThr);                    // mBloomThrethold
+            Own(u, line, 0x60, 3, 1, g_look.bloomCol);                     // mBloomColor
+        }
+    }
+    // what we no longer want (look off, values gone): bases back on live units; dead units just dropped
+    std::vector<Owned> keep;
+    for (auto& x : g_owned) {
+        if (x.seen) { keep.push_back(x); continue; }
+        if (OnLine(x.unit, x.line)) {
+            float cur[3];
+            if (ReadF(x.unit + x.off, cur, x.n) && !memcmp(cur, x.written, x.n * 4)) WriteF(x.unit + x.off, x.base, x.n);
+        }
+    }
+    g_owned.swap(keep);
+}
+
 void Apply(uint8_t* u, float a) {
     __try {
         uint8_t* cur = u + kCurveR;
@@ -596,13 +684,14 @@ void Lp1InteriorFrame() {
         g_w = g_target = g_applied = 0.f;
     }
     if (DemoLookStep()) return;   // Cine2 2026-11-07
-    if (!g_d.have) { Exposure(false); return; }
+    if (!g_d.have) { Exposure(false); LooksExtra(false); return; }
     const char* area = CurrentArea();
-    if (!area || _stricmp(area, "aArea_1_08")) { g_unit = nullptr; g_wrote = false; g_ours = false; g_tm = nullptr; g_tmOurs = false; return; }
+    if (!area || _stricmp(area, "aArea_1_08")) { g_unit = nullptr; g_wrote = false; g_ours = false; g_tm = nullptr; g_tmOurs = false; g_owned.clear(); return; }
     if ((g_tick % 600) == 0) { ReadIni(); Reshape(); }
     if (g_reshape) { g_reshape = false; Reshape(); }   // door "write ini:LP1Look.InteriorFilter 0" applies within 10 s
     const bool look = g_lp1 && g_look.have;   // Lumen3 2026-11-07: LP1's look everywhere
     Exposure(look);
+    LooksExtra(look);   // Lumen3 2026-11-08: character lights, LP1 bloom
 
     g_camOk = CameraPos(g_cam);
     float t = g_force >= 0.f ? g_force : (g_camOk ? TargetAt(g_cam) : -1.f);
@@ -680,6 +769,10 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
     j["exposure_fixed"] = g_tmOurs;
     j["filter_gamma"] = g_fGamma;                            // Lumen3 2026-11-07: [LP1Look] FilterGamma / FilterSaturation
     j["filter_saturation"] = g_fSat;
+    j["charlight"] = std::to_string(g_look.charRig) + " " + std::to_string(g_look.charStage);   // Lumen3 2026-11-08
+    j["bloom_threshold"] = g_look.bloomThr;
+    j["owned_blocks"] = (unsigned)g_owned.size();
+    j["owned_writes"] = g_ownWrites;
     if (g_unit) {
         Json cs = Json::Array();
         char s[160];

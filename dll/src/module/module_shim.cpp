@@ -48,6 +48,7 @@ void CheatsFrame(void* c) { HOSTFN("CheatsFrame", void(__cdecl*)(void*)); if (f)
 void FreeCamBefore(void* c) { HOSTFN("FreeCamBefore", void(__cdecl*)(void*)); if (f) f(c); }
 void FreeCamAfter(void* c) { HOSTFN("FreeCamAfter", void(__cdecl*)(void*)); if (f) f(c); }
 void ShotCamFrame(void* c) { HOSTFN("ShotCamFrame", void(__cdecl*)(void*)); if (f) f(c); }
+bool CheatGet(const char* n) { HOSTFN("CheatGet", bool(__cdecl*)(const char*)); return f && f(n); }  // dev.cpp: god mode
 
 namespace feel {
 Settings& SharedSettings() {

@@ -54,6 +54,8 @@ BYTE* const kDtiCoord = (BYTE*)0x018E223C;           // Cine2 2026-11-06: uCoord
 BYTE* const kDtiEffect = (BYTE*)0x018E20BC;
 BYTE* const kDtiFacialAnim = (BYTE*)0x018E245C;      // Cine2 2026-11-06: rFacialAnimation (.fca), rFacialPattern (.fcp)
 BYTE* const kDtiFacialPattern = (BYTE*)0x018E243C;
+constexpr uintptr_t kEflGetDti = 0x0067FA10;          // Cine2 2026-11-08: rEffectList::getDTI (mov eax, &DTI; ret)
+constexpr uintptr_t kEanGetDti = 0x00756080;          // rEffectAnim::getDTI
 using GetResource_t = BYTE*(__fastcall*)(BYTE* self, void* edx, BYTE* dti, const char* path, uint32_t flags);
 using Release_t = void(__fastcall*)(BYTE* res);
 using PlaySched_t = BYTE*(__stdcall*)(const char* path, int line, char loop, char pause);   // RET 0x10
@@ -71,6 +73,13 @@ template <class T> bool Rd(const void* p, T* out) {
 }
 template <class T> bool Wr(void* p, T v) {
     __try { *(T*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+BYTE* DtiOf(uintptr_t getDti) {   // Cine2 2026-11-08: the DTI a getDTI stub returns
+    const BYTE* c = (const BYTE*)getDti;
+    BYTE* d = nullptr;
+    BYTE op[6] = {};
+    for (int i = 0; i < 6; i++) if (!Rd(c + i, &op[i])) return nullptr;
+    return op[0] == 0xB8 && op[5] == 0xC3 && Rd(c + 1, &d) ? d : nullptr;
 }
 double NowS() {
     static LARGE_INTEGER f;
@@ -215,6 +224,7 @@ struct Demo {
     std::vector<std::pair<int, int>> cuts;                         // frame, cut
     bool hideScenery = false;      // the demo brings its own scenery (d22x06 / d22x00 / d70000): the stage's goes
     bool hasLook = false;          // Cine2 2026-11-07: lpc\demo\<name>\lp1_look.txt (LP1's grade, lp1_interior.cpp)
+    std::vector<std::string> ownFilters;   // Cine2 2026-11-08: LP2 filter classes the timeline brings (the area's go)
 };
 
 bool ReadDemo(const std::string& name, Demo* d) {
@@ -249,6 +259,8 @@ bool ReadDemo(const std::string& name, Demo* d) {
     if (const Json* c = j.get("narrow_cuts"))
         for (auto& e : c->a) d->narrowCuts.push_back((int)e.n);
     d->hideScenery = j.flag("hide_scenery");
+    if (const Json* o = j.get("own_filters"))   // Cine2 2026-11-08
+        for (auto& e : o->a) if (e.type == Json::Str) d->ownFilters.push_back(e.s);
     d->hasLook = NativeFile("lpc\\demo\\" + name + "\\lp1_look.txt");   // Cine2 2026-11-07
     if (d->sdl.empty() || d->frames <= 0) { d->why = "demo.json: no timeline"; return false; }
     if (!NativeFile(d->sdl + ".sdl")) { d->why = d->sdl + ".sdl missing"; return false; }
@@ -301,6 +313,7 @@ std::vector<BYTE*> g_res;
 std::vector<Hidden> g_hidden;
 uint8_t g_savedHud = 0;
 bool g_skipHeld = false, g_skipped = false;
+std::atomic<int> g_skipCount{0};    // Cine2 2026-11-08: skips so far (ui_cutscene.cpp: the HUD is back at once)
 // Cine2 2026-11-06 (Chris's crash skipping d11x00 with [LP1Test] Effects=1): every unit that was on a move line while the
 // world was frozen (HideWorld, EndScheduler). A frozen unit doesn't run its move, so an effect frozen under the demo whose
 // parent unit (uCoord mpParent +0x24) died meanwhile keeps the freed pointer and, given back, reads the parent's joint
@@ -359,6 +372,47 @@ std::vector<int> HideLines(bool scenery) {
     if (scenery) v.insert(v.end(), kSceneryLines.begin(), kSceneryLines.end());
     return v;
 }
+// Cine2 2026-11-08: the stage's light-space shadow (line 6, uInGameLightSpaceShadow) is fitted to the area, not to the
+// demo's close-ups: it put LP1 faces in shadow (d11x00 f1633: Luka's face black, lit only at the edges). LP1 demos
+// draw characters without the stage shadow; ours goes off with the world and comes back with it.
+// [LP1Test] DemoStageShadow=1 keeps it.
+constexpr int kShadowLine = 6;
+std::vector<Hidden> g_shadowOff;
+bool g_stageShadow = false;
+void StageShadowBack();
+bool StageUnitOff(const char* cls) {   // the stage's shadow, and the area filters the demo brings its own of
+    if (!g_stageShadow && strstr(cls, "Shadow")) return true;
+    for (auto& f : g_demo.ownFilters) if (f == cls) return true;
+    return false;
+}
+void StageShadowOff() {
+    if (!g_shadowOff.empty()) StageShadowBack();   // a chained demo: back first, then its own set
+    BYTE* pu = nullptr;
+    if (!Rd(kPlanetUnit, &pu) || !pu) return;
+    BYTE* u = nullptr;
+    Rd(pu + 0x20 + 0x18 * kShadowLine + 0xC, &u);
+    for (int guard = 0; u && guard < 4096; guard++) {
+        uint32_t f = 0;
+        if (!Rd(u + 4, &f)) break;
+        uint32_t bits = f & (kMove | kDraw);
+        if (bits && ((f & 7) == 1 || (f & 7) == 2) && StageUnitOff(DtiName(UnitDti(u)))) {
+            g_shadowOff.push_back({u, bits});
+            Wr(u + 4, f & ~(kMove | kDraw));
+        }
+        BYTE* nx = nullptr;
+        if (!Rd(u + 0xC, &nx)) break;
+        u = nx;
+    }
+}
+void StageShadowBack() {
+    for (auto& h : g_shadowOff) {
+        uint32_t f = 0;
+        if (OnLine(h.unit, kShadowLine) && Rd(h.unit + 4, &f)) Wr(h.unit + 4, f | h.bits);
+    }
+    if (!g_shadowOff.empty()) Note("stage shadow / filters back (%zu units)", g_shadowOff.size());
+    g_shadowOff.clear();
+}
+
 void HideWorld(bool scenery) {
     g_hidden.clear();
     RememberUnits();   // Cine2 2026-11-06
@@ -387,6 +441,7 @@ void ShowWorld() {
     BYTE* pu = nullptr;
     int back = 0;
     FixOrphans("world back");   // Cine2 2026-11-06: before the frozen effects move again
+    StageShadowBack();   // Cine2 2026-11-08
     if (Rd(kPlanetUnit, &pu) && pu) {
         for (int line : g_hiddenLines) {
             BYTE* u = nullptr;
@@ -425,6 +480,7 @@ void ReleaseAll() {
 }
 
 bool StartScheduler(std::string* why) {
+    StageShadowOff();   // Cine2 2026-11-08: per demo (a chained one may bring other filters)
     // preload (textures before the models that ask for them cache-only)
     int ok = 0, miss = 0;
     double t0 = NowS();
@@ -434,6 +490,8 @@ bool StartScheduler(std::string* why) {
         BYTE* dti = cls == "rTexture" ? kDtiTexture : cls == "rModel" ? kDtiModel : cls == "rMotionList" ? kDtiMotionList : cls == "rCameraList" ? kDtiCameraList : nullptr;
         if (cls == "rFacialAnimation") { ext = ".fca"; dti = kDtiFacialAnim; }        // Cine2 2026-11-06: faces
         else if (cls == "rFacialPattern") { ext = ".fcp"; dti = kDtiFacialPattern; }
+        else if (cls == "rEffectList") { ext = ".efl"; dti = DtiOf(kEflGetDti); }    // Cine2 2026-11-08: demo effects
+        else if (cls == "rEffectAnim") { ext = ".ean"; dti = DtiOf(kEanGetDti); }
         if (!dti || ext.empty()) continue;
         if (!NativeFile(p.second + ext)) { miss++; Note("missing %s%s (skipped)", p.second.c_str(), ext.c_str()); continue; }
         BYTE* r = LoadRes(dti, p.second.c_str());
@@ -497,6 +555,7 @@ void Drop(const char* why) {
     if (g_sched && !(g_debug & 4)) EndScheduler("stopped");
     if (areaLive) ShowWorld();
     else if (!g_hidden.empty()) Note("%zu hidden units forgotten (their area is gone)", g_hidden.size());
+    g_shadowOff.clear();   // Cine2 2026-11-08 (ShowWorld gave them back, or they went with their area)
     g_sched = nullptr;
     g_savedCam = nullptr;
     g_hidden.clear();
@@ -566,7 +625,7 @@ void Step(float dt) {
         if (!UnitAlive(g_sched)) { Note("scheduler unit dying"); g_frame = (float)g_demo.frames; EndScheduler("gone"); SetState(St::Ending); return; }
         g_frame = SchedFrame(g_sched);
         bool skip = g_skipOn && SkipPressed();
-        if (skip && !g_skipHeld && t > 0.5) { g_skipped = true; EndScheduler("skipped"); SetState(St::Ending); g_skipHeld = skip; return; }
+        if (skip && !g_skipHeld && t > 0.5) { g_skipped = true; g_skipCount++; EndScheduler("skipped"); SetState(St::Ending); g_skipHeld = skip; return; }
         g_skipHeld = skip;
         if (g_frame >= (float)g_demo.frames - 1.f) { EndScheduler("ended"); SetState(St::Ending); return; }
         g_subIdx = -1;
@@ -656,6 +715,7 @@ void Lp1DemoInstall() {
     g_intro = IniInt(L"LP1Test", L"DemoIntro", 1) != 0;
     g_debug = IniInt(L"LP1Test", L"DemoDebug", 0);
     g_orphanFix = IniInt(L"LP1Test", L"DemoOrphanFix", 1) != 0;   // Cine2 2026-11-06
+    g_stageShadow = IniInt(L"LP1Test", L"DemoStageShadow", 0) != 0;   // Cine2 2026-11-08
     wchar_t buf[256];
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     GetPrivateProfileStringW(L"LP1Test", L"DemoHideLines", L"", buf, 256, ini.c_str());
@@ -745,6 +805,8 @@ const char* Lp1DemoLookName() {   // Cine2 2026-11-07 (game thread)
     return name;
 }
 
+int Lp1DemoSkipCount() { return g_skipCount.load(); }   // Cine2 2026-11-08 (any thread)
+
 bool Lp1DemoPlaying() {
     std::lock_guard<std::mutex> l(g_m);
     if (g_stale || !InGameScene()) return false;
@@ -755,6 +817,7 @@ void Lp1DemoSkip(const char* who) {
     std::lock_guard<std::mutex> l(g_m);
     if (g_st != St::Playing) return;
     g_skipped = true;
+    g_skipCount++;   // Cine2 2026-11-08
     Note("skip (%s)", who ? who : "?");
     EndScheduler("skipped");
     SetState(St::Ending);

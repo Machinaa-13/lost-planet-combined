@@ -24,6 +24,7 @@ std::vector<Zone> g_zones;
 bool g_have;                  // a weather file was found for the current stage
 int g_state = -1;             // 1 on, 0 off, -1 unknown
 bool g_applied;               // the auto switch is registered and set to g_state
+bool g_masks;                 // Flake4 2026-11-08: g_zones = LP1's weather zones (SUCCESS bit 2) from lpc\fx\<stage>
 int g_enabled = -1;
 unsigned g_tick;
 
@@ -60,7 +61,38 @@ void Load(const std::string& stage) {
     fclose(f);
     g_have = true;
     if (g_state < 0) g_state = 0;
-    Log("lp1 weather: %s: %zu zones, start %s", stage.c_str(), g_zones.size(), g_state ? "on" : "off");
+    // Flake4 2026-11-08: env_mod's weather.txt counts every zone without SUCCESS bit 2 as "weather off" (s124's start: a
+    // prio-48 zone that only sets the effect colour hid the snow where LP1 snows). LP1 takes, per field, the most specific
+    // zone that SETS it (SUCCESS 2 = weather; LP1 0x00695EE0); no such zone = weather on. lp1_effects.py writes the zones
+    // with their masks to lpc\fx\<stage>\fx.txt (converted stages) or zones.txt (--zones-only): use those when there.
+    // [LP1Test] WeatherMasks=0 = weather.txt as before.
+    g_masks = false;
+    if (GetPrivateProfileIntW(L"LP1Test", L"WeatherMasks", 1, (g_gameDir + L"\\LPC.ini").c_str())) {
+        std::wstring dir = g_gameDir + L"\\nativePC\\lpc\\fx\\" + std::wstring(stage.begin(), stage.end());
+        FILE* m = _wfopen((dir + L"\\fx.txt").c_str(), L"rb");
+        if (!m) m = _wfopen((dir + L"\\zones.txt").c_str(), L"rb");
+        if (m) {
+            std::vector<Zone> zs;
+            int all = 0;
+            while (fgets(line, sizeof(line), m)) {
+                Zone z{}; unsigned mask = 0; int on = 0; float wf, wd[3];
+                if (sscanf_s(line, "zone %d %f %f %u %d %f %f %f %f %f %f %f %f %f %f %f %f", &z.prio, &z.y0, &z.y1, &mask, &on,
+                             &wf, &wd[0], &wd[1], &wd[2], &z.x[0], &z.z[0], &z.x[1], &z.z[1], &z.x[2], &z.z[2], &z.x[3], &z.z[3]) == 17) {
+                    all++;
+                    z.on = on != 0;
+                    if (mask & 2) zs.push_back(z);
+                }
+            }
+            fclose(m);
+            if (all) {
+                g_zones.swap(zs);
+                g_masks = true;
+                g_state = -1;   // decided by the first camera test (no weather zone there = on)
+                Log("lp1 weather: %s: LP1 zone masks (lpc\\fx\\%s): %zu of %d zones set the weather", stage.c_str(), stage.c_str(), g_zones.size(), all);
+            }
+        }
+    }
+    Log("lp1 weather: %s: %zu zones, start %s", stage.c_str(), g_zones.size(), g_state < 0 ? "by zone" : g_state ? "on" : "off");
 }
 
 bool InQuad(const Zone& z, float x, float zz) {
@@ -86,6 +118,11 @@ bool CameraPos(float out[3]) {
 }
 }  // namespace
 
+// Flake4 2026-11-08: for lp1_fx.cpp's door "fx status": 1-08 weather by LP1 zone (1 on, 0 off, -1 not decided, -2 no zone
+// data for this stage), and whether the zones are LP1's masked weather zones (lpc\fx\<stage>) or env_mod's weather.txt
+int Lp1WeatherZoneState() { return g_have ? g_state : -2; }
+bool Lp1WeatherMasked() { return g_have && g_masks; }
+
 void Lp1WeatherFrame() {
     if (g_enabled < 0) {
         g_enabled = GetPrivateProfileIntW(L"LP1Test", L"Weather", 1, (g_gameDir + L"\\LPC.ini").c_str());
@@ -108,10 +145,11 @@ void Lp1WeatherFrame() {
         const Zone* best = nullptr;
         for (const Zone& z : g_zones)
             if (p[1] >= z.y0 - 100.f && p[1] <= z.y1 + 100.f && InQuad(z, p[0], p[2]) && (!best || z.prio < best->prio)) best = &z;
-        if (best && (best->on ? 1 : 0) != g_state) {
-            g_state = best->on ? 1 : 0;
+        int want = best ? (best->on ? 1 : 0) : g_masks ? 1 : g_state;   // Flake4 2026-11-08: masks: no weather zone = on (LP1)
+        if (want != g_state) {
+            g_state = want;
             g_applied = false;
-            Log("lp1 weather: %s zone prio %d -> %s (camera %.0f %.0f %.0f)", g_stage.c_str(), best->prio,
+            Log("lp1 weather: %s zone prio %d -> %s (camera %.0f %.0f %.0f)", g_stage.c_str(), best ? best->prio : -1,
                 g_state ? "on" : "off", p[0], p[1], p[2]);
         }
     }

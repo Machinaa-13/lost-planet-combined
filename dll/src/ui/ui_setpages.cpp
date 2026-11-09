@@ -141,6 +141,12 @@ const PRow kCamera[] = {
     {"AUTO-CENTER", "LP2's dash swings the camera behind you. Off = only you turn the camera.", 0,
      V { OnOff(o, n, !feel::g_set.cameraFree); },
      S { (void)d; auto& s = feel::g_set; s.cameraFree = !s.cameraFree; IniWrite(L"Feel", L"CameraFree", s.cameraFree ? "1" : "0"); }, nullptr},
+    // Optic 2026-11-08: Chris "give LP1 stages LP1's camera - as an option" (feel\lp1camera.cpp)
+    {"LP1 CAMERA STYLE", "On LP1 stages. Combined: LP2's over-the-shoulder camera everywhere. LP1: LP1's own camera "
+                         "(centered behind you, level, further back, LP1's Vital Suit views, aim narrows the view "
+                         "without moving the camera). Its field of view is LP1's 50 unless you set FIELD OF VIEW.", 0,
+     V { Put(o, n, feel::g_set.lp1CamStyle ? "LP1" : "Combined"); },
+     S { (void)d; auto& s = feel::g_set; s.lp1CamStyle = s.lp1CamStyle ? 0 : 1; IniWrite(L"Camera", L"Lp1CameraStyle", s.lp1CamStyle ? "1" : "0"); }, nullptr},
     // Visor 2026-11-05: first-person camera prototype (feel\firstperson.cpp)
     {"FIRST PERSON", "View from your character's eyes on foot. Rolls, grapple, Vital Suits, knockdowns and cutscenes switch "
                      "to third person by themselves. Toggle in game: KEYBINDS > FIRST PERSON (B).", 0,

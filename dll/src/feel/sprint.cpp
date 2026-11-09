@@ -418,6 +418,7 @@ static char __fastcall hkKeyHeld(BYTE* pad, void* edx, uint32_t vk) {
             ((k & 128) && v == 'Q'))  // Post 2026-11-05: 128 = Q (data post activation tests)
             return 1;
     }
+    if ((g_set.devKeys2 & 1) && (uint16_t)vk == 'Z') return 1;  // Optic 2026-11-08: dev.keys2 1 = Z (zoom in / aim)
     return oKeyHeld(pad, edx, vk);
 }
 

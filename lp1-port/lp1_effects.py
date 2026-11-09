@@ -225,6 +225,42 @@ TYPE9_SCALE = 2.0
 # screen-filling dark billboard near x -14000..-18500 that changed every tick: a 30 Hz brightness strobe (whole-frame
 # mean -15, sawtooth). Quads at least this big and shorter-lived are skipped until LP2's type 2 is decoded.
 TRAILS_AS_SPRITES = False   # Flake2 2026-11-06: LP1 type 1 trails (ribbons) are not drawn until LP2's trail type is decoded
+# Flake4 2026-11-08: LP1 type 1 trails -> LP2's own trail type (EFL draw kind 1, drawn by uEffect type-1 drawer
+# 0x005F8DC0, particle init 0x005C2180). Both games share the design: a particle keeps a position history of n points
+# (LP1 element +0x0D, LP2 draw byte 0x171) filled by one of the same build modes (LP1 header +0xB1 0/1/2 =
+# 0x004E3500 / 0x004E3730 / 0x004E3920; LP2 draw byte 0x170, mode 0 init 0x005CD450 is the same code as LP1's
+# 0x004E3500), drawn as a camera-facing ribbon from head to tail with the .efa frame stretched along it.
+# LP2 type-1 block after the shared prefix (0..0x16F):
+#   0x170 u8 history mode, 0x171 u8 points, 0x172 low nibble tail colour on (particle flag 0x1000),
+#   0x174 low nibble tail width on (flag 0x2000), 0x176 low nibble mode-5 sub-mode, 0x178 / 0x17C tail colours,
+#   0x180 head width (base, rand), 0x188 head width speed, 0x190 tail width, 0x198 tail width speed (cm; x the draw
+#   size 0x20 and the instance scale), 0x1A0 / 0x1A4 / 0x1A8 curve offsets (tail colour, head / tail width), 0x1B0
+#   mode parameters (modes 1..6). s111's waterfalls (s11106) and drips (s11103) are LP1 mode-0 trails.
+# LP1FX_TRAILS=0 = the old behaviour (trails skipped).
+TRAILS_LP2 = os.environ.get("LP1FX_TRAILS", "1") != "0"
+TRAIL_BLOCK = 0x1C0
+REFRACT_WHITE = os.environ.get("LP1FX_REFRACT", "white") == "white"
+REFRACT_ALPHA = float(os.environ.get("LP1FX_REFRACT_ALPHA", "0.25"))
+
+
+def trail_block(d, b, o):
+    """LP2 type-1 draw block from the converted type-0 prefix + the LP1 trail fields (Flake4 2026-11-08)."""
+    t = bytearray(d[:0x170]) + bytearray(TRAIL_BLOCK - 0x170)
+    L.setf(t, 0x020, "ff", 1.0, 0.0)            # size: the widths below are absolute
+    L.setf(t, 0x028, "ff", 0.0, 0.0)
+    t[0x170] = b[o + 0xB1] if b[o + 0xB1] <= 6 else 0
+    t[0x171] = max(2, b[o + 0x0D])
+    t[0x172] = 1 if b[o + 0x120] else 0
+    L.setf(t, 0x174, "BBBB", 1 if b[o + 0x124] else 0, 0, 4, 0)
+    L.setf(t, 0x178, "I", rgba(R(b, o + 0x12C, "4B")))   # as colour0 / colour1 = LP1 colour B / A
+    L.setf(t, 0x17C, "I", rgba(R(b, o + 0x128, "4B")))
+    L.setf(t, 0x180, "ff", *pair(b, o + 0x130))
+    L.setf(t, 0x188, "ff", *pair(b, o + 0x140))
+    L.setf(t, 0x190, "ff", *pair(b, o + 0x138))
+    L.setf(t, 0x198, "ff", *pair(b, o + 0x148))
+    return t
+
+
 QUAD_MAX_SIZE = 20.0
 QUAD_MIN_LIFE = 30   # ... unless they live at least a second (s10410's slow sky sheets, fade 40 + 10 + 40, stay)
 # Near fade on every converted sprite, not only where LP1 set renderFlags 0x10. Survey of s104 (2026-11-05, 168 points
@@ -332,6 +368,34 @@ class Converter:
                 self.resources.append(("rTexture", lp2))
         return lp2 if path else ""
 
+    def texture_white(self, path):
+        """Flake4 2026-11-08: the texture with every DXT5 block's colour set to white (alpha kept): LP1 elements drawn
+        with its refraction technique (renderFlags 0x400 -> technique bit 1, LP1 0x004D89A0) sample a normal-map cell,
+        whose RGB is a direction, not a colour; LP2 has no such technique for our elements, so they draw their colour x
+        the cell's alpha (s111's waterfall bodies: colour 0xEAEFEE, brightness 2.0)."""
+        lp2 = PREFIX + path + "_WA"
+        key = path + "|WA"
+        if path and key not in self.done_files:
+            self.done_files.add(key)
+            d = self.find(T_TEX, path)
+            if d is None:
+                self.report["warnings"].append("texture not found: " + path)
+                return ""
+            data, _ = lp1_tex.convert(d, path)
+            data = bytearray(data[:7] + bytes([0]) + data[8:])
+            info = lp1_tex.parse_lp2(bytes(data))
+            if info["format"] not in (lp1_tex.FMT_DXT5_COLOUR, lp1_tex.FMT_DXT5_LIGHT, lp1_tex.FMT_DXT5_NORMAL):
+                self.report["warnings"].append("white variant: %s is not DXT5 (format %d)" % (path, info["format"]))
+                return self.texture(path)
+            mips = (struct.unpack_from("<I", data, 8)[0] >> 4) & 0x1F
+            offs = list(struct.unpack_from("<%dI" % mips, data, 0x14)) + [len(data)]
+            for k in range(mips):
+                for q in range(offs[k], offs[k + 1] - 15, 16):
+                    data[q + 8:q + 16] = bytes([255, 255, 255, 255, 0, 0, 0, 0])
+            self.write(lp2 + ".tex", bytes(data))
+            self.resources.append(("rTexture", lp2))
+        return lp2 if path else ""
+
     FLARE_K = 3.0   # LP1 flare sub-sprites are screen-space (half ~ scale * rect / 2 px); as world sprites: x this
 
     def flare(self, inst, el):
@@ -356,11 +420,22 @@ class Converter:
             return None, "type %d skipped (LP1FX_SKIP_TYPES, test)" % t
         if t not in (0, 9, 1, 2, 12, 14) and not force_sprite:
             return None, "type %d" % t
-        if t == 1 and el.b[el.o + 0xAD] + 1 == D3D_ONE:
+        if t == 1 and TRAILS_LP2 and not force_sprite and el.f(0x78, "I") & 0x400 and not REFRACT_WHITE:   # Flake4 2026-11-08
+            # LP1 renderFlags 0x400 = technique bit 1 with a normal-map cell (lp2000 row 2); drawn as colour it is a
+            # rainbow ribbon. REFRACT_WHITE draws it as colour x the cell's alpha instead (texture_white)
+            return None, "type 1 trail with LP1's refraction technique (renderFlags 0x400)"
+        if t == 1 and TRAILS_LP2 and not force_sprite and el.b[el.o + 0xB1] != 0:   # Flake4 2026-11-08
+            # LP1 build modes 1 (a fixed polyline from the element's points, 0x004E3730) and 2 (0x004E3920) differ from
+            # LP2's modes of the same number (LP2 mode 1 reads a 0x6C-byte parameter block at draw +0x1B0 and crashed
+            # in 0x005CD6E0 with our empty one); only mode 0 (the same code in both games) is ported
+            return None, "type 1 trail build mode %d (not ported)" % el.b[el.o + 0xB1]
+        if t == 1 and TRAILS_LP2 and not force_sprite:   # Flake4 2026-11-08: LP2's own trail type (see trail_block)
+            pass
+        elif t == 1 and el.b[el.o + 0xAD] + 1 == D3D_ONE:
             # additive trails (s111's flying insects, glow streaks) drawn as sprites came out as blue-white blobs
             # (their .efa frames are ribbon strips); skipped until LP2's trail type is decoded
             return None, "type 1 additive trail"
-        if t == 1 and not TRAILS_AS_SPRITES:   # Flake2 2026-11-06
+        elif t == 1 and not TRAILS_AS_SPRITES:   # Flake2 2026-11-06 (Flake4 2026-11-08: elif)
             # alpha-blended trails too: s111's s11106 elements 32-37 (and s11104's) sample lp2000's ribbon cells
             # (pattern 4/5 = a strip texture that looks like a rainbow normal map as a square) and showed up in the
             # hive as cyan / rainbow-edged puffs (Chris, 2026-11-06 19:18). Same cause as the additive ones above.
@@ -487,7 +562,13 @@ class Converter:
             L.setf(d, 0x054, "HH", st, str_)
         L.setf(d, 0x058, "f", frame_speed)
         L.setf(d, 0x05C, "f", 0.0)
-        L.setf(d, 0x070, "s64", self.texture(el.textures[0]) if el.textures else "")
+        refract = t == 1 and el.f(0x78, "I") & 0x400   # Flake4 2026-11-08: see texture_white
+        L.setf(d, 0x070, "s64", (self.texture_white if refract else self.texture)(el.textures[0]) if el.textures else "")
+        if refract:   # a see-through shimmer in LP1, not an opaque sheet: alpha and brightness scaled (by eye vs LP1)
+            for q in (0x048, 0x04C):
+                col = struct.unpack_from("<I", d, q)[0]
+                L.setf(d, q, "I", (col & 0xFFFFFF) | int((col >> 24) * REFRACT_ALPHA) << 24)
+            L.setf(d, 0x018, "ff", 1.0, 0.0)
         L.setf(d, 0x0B0, "s64", "")
         L.setf(d, 0x0F0, "s64", "")
         L.setf(d, 0x130, "s64", (PREFIX + el.efa) if el.efa and efa else "")
@@ -556,6 +637,11 @@ class Converter:
             warn = "type 7 flare: the sprites at the light only"
         elif t not in (0, 9, 12):
             warn = (warn + "; " if warn else "") + "type %d drawn as sprites" % t
+        if t == 1 and TRAILS_LP2 and not force_sprite:   # Flake4 2026-11-08
+            d = trail_block(d, b, o)
+            warn = "; ".join(w for w in (warn or "").split("; ") if w and "drawn as sprites" not in w) or None
+            el2 = L.Element([2, 1, ek, lk], [bytes(c), bytes(d), bytes(env) if ek else None, bytes(m)])
+            return el2, warn
         if t in (2, 14) and not force_sprite and size[0] >= QUAD_MAX_SIZE:   # Flake2 2026-11-06
             fi, _, ho, _, fo, _ = struct.unpack_from("<6H", env, 0) if ek else (0, 0, 0, 0, 0, 0)
             if fi + ho + fo < QUAD_MIN_LIFE:
@@ -882,10 +968,34 @@ def convert_stage(stage, out, only=None, log=print):
     sn = snow_ground(stage)
     if sn:
         cv.write(PREFIX + stage + B + "snow.bin", sn)
+    co = ray_collision(stage)   # Flake4 2026-11-08
+    if co:
+        cv.write(PREFIX + stage + B + "col.bin", co)
     cv.write(PREFIX + stage + B + "fx_report.json", json.dumps(cv.report, indent=1).encode())
     for w in cv.report["warnings"]:
         log("  warning: " + w)
     return cv.report
+
+
+# Flake4 2026-11-08: LP1 switches a core weather tile off when the segment camera (+30 cm towards the tile) -> tile
+# centre hits collision: uPlanetEffectWeather::tick 0x009042C0 -> FUN_0043AE50(seg, 0, 2, 0x63000) (sCollision, faces
+# whose attribute has any of 0x63000; 0x3FFFFF00 = ordinary walls / floors). Every static (part -1) face of the stage's
+# bullet collision (tama) with such an attribute -> lpc\fx\<stage>\col.bin for lp1_fx.cpp: 'COL1', u32 n, n x 9 f32.
+RAY_ATTR = 0x63000
+
+
+def ray_collision(stage):
+    import lp1_geo
+    out = []
+    for e in mtlib.Arc(os.path.join(SRC1, stage + ".arc")).entries:
+        if e.type != mtlib.lp1_type_id("rCollision") or "tama" not in e.name.lower():
+            continue   # the bullet collision only: the walk collision (atari) also has invisible walls and sky caps, which
+                       # switched every tile off at s102's start (LP1 shows flakes there); FUN_0043AE50's list 2 (assumed tama)
+        c = lp1_geo.Lp1Collision(e.data)
+        for k, f in enumerate(c.faces):
+            if f[3] & RAY_ATTR and c.parts[c.face_part[k]]["part_id"] == -1:
+                out.append(struct.pack("<9f", *c.verts[f[0]], *c.verts[f[1]], *c.verts[f[2]]))
+    return struct.pack("<4sI", b"COL1", len(out)) + b"".join(out) if out else None
 
 
 # ------------------------------------------------------------------ snow under the feet (milestone b)
