@@ -154,7 +154,7 @@ def fit(pairs, xs=XS):
     return out
 
 
-def regularize(curves, smin=0.08, smax=3.0):
+def regularize(curves, smin=0.08, smax=3.0, smin_top=0.0):
     """limit every segment's slope (LP2 draws a Hermite through the 8 points: steep jumps next to flat runs
     overshoot); the middle point (x 0.33) is kept, the rest re-chained outward from it"""
     out = []
@@ -167,6 +167,11 @@ def regularize(curves, smin=0.08, smax=3.0):
         for i in range(m, 0, -1):
             d = xs[i] - xs[i - 1]
             ys[i - 1] = max(min(ys[i - 1], ys[i] - smin * d), ys[i] - smax * d)
+        if smin_top > 0:   # Lumen3 2026-11-08: highlights keep a gradient (no flat white snow): from x = 1 down to 0.5
+            ys[-1] = min(ys[-1], 1.0)
+            for i in range(len(xs) - 1, 0, -1):
+                if xs[i - 1] < 0.5: break
+                ys[i - 1] = min(ys[i - 1], ys[i] - smin_top * (xs[i] - xs[i - 1]))
         out.append((list(xs), [min(1.0, max(0.0, y)) for y in ys]))
     return out
 
@@ -237,6 +242,20 @@ def _at(curve, x):
             d = xs[i + 1] - xs[i]
             return ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / d if d > 1e-6 else ys[i + 1]
     return ys[-1]
+
+
+def fit_hybrid(pairs, xs=XS, split=0.55):
+    """Lumen3 2026-11-08 (Eye: snow blown out flat white): CDF match in the darks and mids, paired pixels in the
+    highlights. The CDF pairs our brightest pixels (lit snow) with LP1's brightest (its clipped white sky), so lit snow
+    went white; the paired median maps them to what LP1 shows at the same spot (blue-white snow, R well below B)."""
+    a, b = fit(pairs, xs), fit_paired(pairs, xs)
+    out = []
+    for (x1, y1), (x2, y2) in zip(a, b):
+        ys = [ya if x <= split else yb for x, ya, yb in zip(x1, y1, y2)]
+        for i in range(1, len(ys)):
+            ys[i] = max(ys[i], ys[i - 1] + 1e-4)
+        out.append((list(x1), [min(1.0, y) for y in ys]))
+    return out
 
 
 def lut(curves):

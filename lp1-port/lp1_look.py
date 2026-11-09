@@ -7,6 +7,8 @@ nativePC\\lpc\\<stage>\\env\\lp1_look.txt for the DLL (src\\lp1\\lp1_interior.cp
                                  view direction (Chris 2026-11-04 / 11-05); the stage's EXPOSURE_FIX, else LOOK_LUM
     out R|G|B x0..x7 y0..y7      display tone curves outside
     in  R|G|B x0..x7 y0..y7      inside (lp1_interior.py's zones; the DLL blends them over 0.75 s)
+    charlight <rig> <stage>      scale of the lights on characters (LOOK_EXTRA)
+    bloom <thr> <r> <g> <b>      LP1's bloom (LOOK_EXTRA)
     w out|in w0..w7              the zone's pixel mass at the 8 x points: [LP1Look] FilterGamma keeps the mean
                                  output luma (brightness) with it
 
@@ -29,13 +31,31 @@ XS = [0.0, 0.04, 0.10, 0.20, 0.33, 0.50, 0.72, 1.0]
 # in today's look (uToneMapControl mCurLuminance, work\\scratch\\lumen3\\look\\curlum.py), so the stage keeps its
 # usual brightness without the swings
 # (the median over views below LP2's 3.0 clamp: dark views sat at the clamp and would set a glaring exposure)
-LOOK_LUM = {"s102": 1.44, "s105": 1.68, "s106": 1.75, "s121": 3.0, "s123": 2.5, "s124": 1.71}
+LOOK_LUM = {"s102": 1.44, "s105": 1.68, "s106": 1.75, "s121": 3.0, "s123": 2.5, "s124": 1.71,
+            # Lumen3 2026-11-08 (Eye: s104 snow slopes flat white): at the Filter data's 2.3 LP2's tone mapping already
+            # clips the lit snow slope (s12: 44 % of the frame at 255, filter off); 2.0 clips nothing there (p95 220),
+            # and the curves (refitted on 2.0) bring the brightness back with the snow's texture and LP1's blue
+            "s104": 2.0}
+# Lumen3 2026-11-08 (Eye's visual review), measured against real LP1 at matched views:
+#   charlight (rig, stage): scale of the dynamic lights on characters: LP2's human light rig (groups 0x10000 /
+#     0x200000, 1-08's daylight values) and LP1's converted group-0x2000 lights (env_mod --light-scale 1.5). s223's dark
+#     facility: our player was self-lit (jacket p97 234 vs LP1 102); rig 0.3 / stage 0.5 gives LP1's (p97 ~105).
+#   bloom (threshold, r, g, b): LP1's own bloom (env scheduler uToneMapFilter: s111 threshold 2.0, BloomScale 1.2,
+#     white), which "filters off" had switched off (threshold 1000): the hive core's glow. LP2's HDR scene is 2.48x
+#     LP1's (LP2 middle grey = 2.48 x LP1's, Lumen2), so LP1's 2.0 is 0.8 here; measured at s111 z_entry: hive core
+#     mean 158 (LP1 161; no bloom 134, LP2-scale 2.0: 136, 0.6: 175 with a halo LP1 doesn't have).
+LOOK_EXTRA = {
+    "s223": dict(charlight=(0.3, 0.5)),
+    "s111": dict(bloom=(0.8, 1.2, 1.2, 1.2)),
+}
 
 
 def stage_lum(stage, fit):
+    if stage in LOOK_LUM:   # Lumen3 2026-11-08: the look's own exposure wins over the Filter data's (s104)
+        return LOOK_LUM[stage]
     if stage in env_mod.EXPOSURE_FIX:
         return env_mod.EXPOSURE_FIX[stage]["lum"]
-    return fit.get("lum") or LOOK_LUM.get(stage)
+    return fit.get("lum")
 
 
 def text(stage, fit, identity=False):
@@ -45,6 +65,11 @@ def text(stage, fit, identity=False):
              "# views %s; dropped %s" % (" ".join(fit.get("views", [])), " ".join(fit.get("dropped", [])) or "none")]
     if lum:
         lines.append("lum %g" % lum)
+    ex = LOOK_EXTRA.get(stage, {})
+    if ex.get("charlight"):
+        lines.append("charlight %g %g" % ex["charlight"])
+    if ex.get("bloom"):
+        lines.append("bloom %g %g %g %g" % ex["bloom"])
     for zone, key in (("out", "out"), ("in", "inside")):
         for c, ys in zip("RGB", fit[key]):
             ys = xs if identity else ys
