@@ -48,12 +48,15 @@ def walk_legs(s, stage, specs):
         key = "leg%d" % i
         s.number(key + "_s", r["seconds"], " s")
         s.number(key + "_mps", r["speed_mps"], " m/s")
-        s.check("leg %d %s: reached on foot" % (i, leg["name"][:50]), r["reached"], why=r["why"],
-                end=[round(v) for v in r["end"]] if r["end"] else None, progress_m=r["progress_cm"] / 100)
+        b = base.get(str(i))
+        if b and not b.get("reached"):   # LP1 doesn't get through either: the route, not ours (recorded only)
+            s.number(key + "_reached_where_lp1_stops", int(r["reached"]))
+        else:
+            s.check("leg %d %s: reached on foot" % (i, leg["name"][:50]), r["reached"], why=r["why"],
+                    end=[round(v) for v in r["end"]] if r["end"] else None, progress_m=r["progress_cm"] / 100)
         s.check("leg %d: no fall" % i, not r["falls"], falls=[f["pos"] for f in r["falls"]])
         for g in r["grapples"]:
             s.check("leg %d: grapple lifted you" % i, g["ok"], rose_cm=g["rose_cm"])
-        b = base.get(str(i))
         if b and b.get("reached") and r["reached"]:
             lim = b["seconds"] * 1.25 + 2.0
             s.check("leg %d: not slower than LP1" % i, r["seconds"] <= lim, ours=r["seconds"], lp1=b["seconds"], limit=round(lim, 1))

@@ -410,6 +410,14 @@ def required_points(stage, mj, nxt):
     return pts, exit_
 
 
+def ground(g, p):
+    """a zone's stand point can hang in the air (s102's zones: 50 m up): put it on the highest surface under it"""
+    under = [(h, i) for h, i in g.grid.at(p[0], p[2]) if h <= p[1] + 120]
+    if under:
+        return [p[0], max(under)[0], p[2]]
+    return list(p)
+
+
 def order(g, start, pts, exit_):
     """start first, exit last; by progress along start -> exit, then 2-opt on walk distances"""
     allp = [("start", start)] + pts + ([exit_] if exit_ else [])
@@ -456,6 +464,9 @@ def make(stage, info=False, log=print):
         return None
     nxt = stage_order()
     pts, exit_ = required_points(stage, mj, nxt)
+    pts = [(n, ground(g, p)) for n, p in pts]
+    if exit_:
+        exit_ = (exit_[0], ground(g, exit_[1]))
     seq = order(g, mj["start"], pts, exit_)
     legs = []
     for (n1, p1), (n2, p2) in zip(seq, seq[1:]):

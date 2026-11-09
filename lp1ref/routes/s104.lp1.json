@@ -1,0 +1,175 @@
+{
+ "stage": "s104",
+ "from": "work\\scratch\\walk\\s104\\lp1.json",
+ "lp1_run": "2026-11-08 16:36:08",
+ "legs": {
+  "0": {
+   "name": "start -> zone h1 (msg)",
+   "reached": true,
+   "seconds": 3.3,
+   "speed_mps": 3.76,
+   "progress_cm": 1258
+  },
+  "1": {
+   "name": "zone h1 (msg) -> zone h7 (cont)",
+   "reached": true,
+   "seconds": 0.3,
+   "speed_mps": 1.34,
+   "progress_cm": 41
+  },
+  "2": {
+   "name": "zone h7 (cont) -> spawn zone s7 (groups [41])",
+   "reached": false,
+   "seconds": 35.4,
+   "speed_mps": 0.55,
+   "progress_cm": 1936
+  },
+  "3": {
+   "name": "spawn zone s7 (groups [41]) -> zone h2 (msg)",
+   "reached": false,
+   "seconds": 38.4,
+   "speed_mps": 0.98,
+   "progress_cm": 3763
+  },
+  "4": {
+   "name": "zone h2 (msg) -> spawn zone s4 (groups [5])",
+   "reached": false,
+   "seconds": 47.5,
+   "speed_mps": 1.44,
+   "progress_cm": 6839
+  },
+  "5": {
+   "name": "spawn zone s4 (groups [5]) -> zone h9 (msg)",
+   "reached": true,
+   "seconds": 4.9,
+   "speed_mps": 3.81,
+   "progress_cm": 1861
+  },
+  "6": {
+   "name": "zone h9 (msg) -> zone h3 (msg)",
+   "reached": true,
+   "seconds": 10.4,
+   "speed_mps": 3.47,
+   "progress_cm": 3605
+  },
+  "7": {
+   "name": "zone h3 (msg) -> spawn zone s6 (groups [20])",
+   "reached": true,
+   "seconds": 23.7,
+   "speed_mps": 1.61,
+   "progress_cm": 3832
+  },
+  "8": {
+   "name": "spawn zone s6 (groups [20]) -> spawn zone s0 (groups [1])",
+   "reached": true,
+   "seconds": 7.2,
+   "speed_mps": 3.42,
+   "progress_cm": 2473
+  },
+  "9": {
+   "name": "spawn zone s0 (groups [1]) -> zone h4 (msg)",
+   "reached": false,
+   "seconds": 31.3,
+   "speed_mps": 0.41,
+   "progress_cm": 1280
+  },
+  "10": {
+   "name": "zone h4 (msg) -> spawn zone s10 (groups [42])",
+   "reached": true,
+   "seconds": 15.4,
+   "speed_mps": 3.45,
+   "progress_cm": 5318
+  },
+  "11": {
+   "name": "spawn zone s10 (groups [42]) -> zone h6 (msg)",
+   "reached": true,
+   "seconds": 0.0,
+   "speed_mps": 0.0,
+   "progress_cm": 0
+  },
+  "12": {
+   "name": "zone h6 (msg) -> spawn zone s1 (groups [2])",
+   "reached": false,
+   "seconds": 45.6,
+   "speed_mps": 0.92,
+   "progress_cm": 4192
+  },
+  "13": {
+   "name": "spawn zone s1 (groups [2]) -> spawn zone s11 (groups [43])",
+   "reached": true,
+   "seconds": 6.4,
+   "speed_mps": 3.75,
+   "progress_cm": 2398
+  },
+  "14": {
+   "name": "spawn zone s11 (groups [43]) -> zone h5 (msg)",
+   "reached": false,
+   "seconds": 23.2,
+   "speed_mps": 0.22,
+   "progress_cm": 512
+  },
+  "15": {
+   "name": "zone h5 (msg) -> spawn zone s12 (groups [44])",
+   "reached": true,
+   "seconds": 14.1,
+   "speed_mps": 3.18,
+   "progress_cm": 4492
+  },
+  "16": {
+   "name": "spawn zone s12 (groups [44]) -> spawn zone s2 (groups [3])",
+   "reached": true,
+   "seconds": 10.7,
+   "speed_mps": 3.55,
+   "progress_cm": 3787
+  },
+  "17": {
+   "name": "spawn zone s2 (groups [3]) -> zone h8 (event)",
+   "reached": true,
+   "seconds": 5.6,
+   "speed_mps": 3.59,
+   "progress_cm": 2003
+  },
+  "18": {
+   "name": "zone h8 (event) -> spawn zone s8 (groups None)",
+   "reached": true,
+   "seconds": 0.0,
+   "speed_mps": 0.0,
+   "progress_cm": 0
+  },
+  "19": {
+   "name": "spawn zone s8 (groups None) -> spawn zone s3 (groups [4])",
+   "reached": true,
+   "seconds": 16.7,
+   "speed_mps": 2.66,
+   "progress_cm": 4427
+  },
+  "20": {
+   "name": "spawn zone s3 (groups [4]) -> exit: jump zone h0 to s111",
+   "reached": true,
+   "seconds": 9.9,
+   "speed_mps": 3.58,
+   "progress_cm": 3560
+  },
+  "21": {
+   "name": "parking passage (Chris 11-06, LP1 VS-only wall)",
+   "reached": true,
+   "seconds": 2.0,
+   "speed_mps": 3.7,
+   "progress_cm": 753
+  },
+  "22": {
+   "name": "warehouse doorway (Chris 11-06, LP1 VS-only wall)",
+   "reached": true,
+   "seconds": 0.6,
+   "speed_mps": 3.53,
+   "progress_cm": 216
+  },
+  "23": {
+   "name": "parking lot drift to the mound (deep snow, Chris 11-08)",
+   "reached": true,
+   "seconds": 12.8,
+   "speed_mps": 3.54,
+   "progress_cm": 4537
+  }
+ }
+}

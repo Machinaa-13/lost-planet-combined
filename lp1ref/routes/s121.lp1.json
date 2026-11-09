@@ -1,0 +1,63 @@
+{
+ "stage": "s121",
+ "from": "work\\scratch\\walk\\s121\\lp1.json",
+ "lp1_run": "2026-11-08 17:10:49",
+ "legs": {
+  "0": {
+   "name": "start -> spawn zone s4 (groups [8, 30])",
+   "reached": true,
+   "seconds": 2.0,
+   "speed_mps": 3.7,
+   "progress_cm": 751
+  },
+  "1": {
+   "name": "spawn zone s4 (groups [8, 30]) -> zone h2 (cont)",
+   "reached": true,
+   "seconds": 1.2,
+   "speed_mps": 2.86,
+   "progress_cm": 350
+  },
+  "2": {
+   "name": "zone h2 (cont) -> spawn zone s18 (groups [53])",
+   "reached": false,
+   "seconds": 49.4,
+   "speed_mps": 0.3,
+   "progress_cm": 1475
+  },
+  "3": {
+   "name": "spawn zone s18 (groups [53]) -> spawn zone s20 (groups [54])",
+   "reached": false,
+   "seconds": 30.6,
+   "speed_mps": 0.26,
+   "progress_cm": 783
+  },
+  "4": {
+   "name": "spawn zone s20 (groups [54]) -> spawn zone s17 (groups [51])",
+   "reached": false,
+   "seconds": 29.3,
+   "speed_mps": 0.62,
+   "progress_cm": 1818
+  },
+  "5": {
+   "name": "spawn zone s17 (groups [51]) -> spawn zone s19 (groups [55])",
+   "reached": false,
+   "seconds": 45.7,
+   "speed_mps": 0.35,
+   "progress_cm": 1617
+  },
+  "6": {
+   "name": "spawn zone s19 (groups [55]) -> spawn zone s5 (groups [40, 1])",
+   "reached": false,
+   "seconds": 78.1,
+   "speed_mps": 0.93,
+   "progress_cm": 7293
+  },
+  "7": {
+   "name": "spawn zone s5 (groups [40, 1]) -> exit: jump zone h0 to s124",
+   "reached": true,
+   "seconds": 3.1,
+   "speed_mps": 3.72,
+   "progress_cm": 1137
+  }
+ }
+}

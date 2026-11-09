@@ -1,0 +1,35 @@
+{
+ "stage": "s123",
+ "from": "work\\scratch\\walk\\s123\\lp1.json",
+ "lp1_run": "2026-11-08 17:23:52",
+ "legs": {
+  "0": {
+   "name": "start -> spawn zone s7 (groups None)",
+   "reached": true,
+   "seconds": 0.5,
+   "speed_mps": 3.46,
+   "progress_cm": 176
+  },
+  "1": {
+   "name": "spawn zone s7 (groups None) -> zone h0 (cont,filter)",
+   "reached": true,
+   "seconds": 0.0,
+   "speed_mps": 255.76,
+   "progress_cm": 26
+  },
+  "2": {
+   "name": "zone h0 (cont,filter) -> spawn zone s6 (groups [20])",
+   "reached": true,
+   "seconds": 0.0,
+   "speed_mps": 424.82,
+   "progress_cm": 64
+  },
+  "3": {
+   "name": "spawn zone s6 (groups [20]) -> exit: boss uVs30",
+   "reached": false,
+   "seconds": 51.8,
+   "speed_mps": 0.57,
+   "progress_cm": 2943
+  }
+ }
+}
