@@ -11,6 +11,8 @@
 
 void FirstPersonBefore(void* ctrlCamera);  // Visor 2026-11-05: feel\firstperson.cpp (first-person camera)
 void FirstPersonAfter(void* ctrlCamera);   // Visor 2026-11-05
+void Lp1CameraBefore(void* ctrlCamera);   // Optic 2026-11-08: feel\lp1camera.cpp (LP1 camera style)
+void Lp1CameraAfter(void* ctrlCamera);    // Optic 2026-11-08
 bool FirstPersonNeedsCameraHook();         // Visor 2026-11-05: [Feel] FirstPerson on or its key bound
 
 namespace rb {
@@ -78,10 +80,12 @@ static void __fastcall hkUpdate(void* self, void* edx, void* arg) {
     SprintFrame(self);    // Stride 2026-11-02: sprint (feel\sprint.cpp)
     CheatsFrame(self);
     FreeCamBefore(self);  // Lens 2026-11-02: puts the game's FOV back before its code reads it
+    Lp1CameraBefore(self);  // Optic 2026-11-08: the game's FOV back (LP1 camera style)
     FirstPersonBefore(self);  // Visor 2026-11-05: the game's own camera back before its code runs
     oUpdate(self, edx, arg);
     GrappleCameraFrame(self);  // Stride2 2026-11-03: the game's own aim direction, before the free camera (feel\grapple.cpp)
     FirstPersonAfter(self);  // Visor 2026-11-05: first-person pose over the game's result (the free camera still wins)
+    Lp1CameraAfter(self);  // Optic 2026-11-08: LP1's FOV over the result (LP1 camera style)
     FreeCamAfter(self);   // Lens 2026-11-02: free camera pose written over the game's result
     ShotCamFrame(self);   // Lens 2026-11-02: door shot.hideParty
 }

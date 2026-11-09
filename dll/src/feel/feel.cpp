@@ -107,6 +107,7 @@ void LoadSettings() {
         if (!(s.fovVS >= 0.f && s.fovVS <= 150.f)) s.fovVS = 0.f;
         s.fovSwitch = Num(L"Camera", L"FOVSwitchTime", s.fovSwitch);
         if (!(s.fovSwitch >= 0.f && s.fovSwitch <= 5.f)) s.fovSwitch = 0.3f;
+        s.lp1CamStyle = Num(L"Camera", L"Lp1CameraStyle", 0.f) >= 0.5f ? 1 : 0;  // Optic 2026-11-08: LP1 camera on LP1 stages
     }
     {  // Post2 2026-11-06: data posts (datapost.cpp), personal settings
         s.dataPostHold = Flag(L"Feel", L"DataPostHold", s.dataPostHold);
@@ -176,4 +177,5 @@ void FeelInstall() {
     feel::SprintInstall();  // Stride 2026-11-02
     feel::FirstPersonInstall();  // Visor 2026-11-05
     feel::DataPostInstall();  // Post2 2026-11-06
+    feel::Lp1CameraInstall();  // Optic 2026-11-08
 }

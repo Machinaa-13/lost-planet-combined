@@ -11,7 +11,7 @@ uCtrlCamera,0x008dd170,uCtrlCamera::ChangePos::Start,128,4,0,logic,rebuilt,dll/s
 uCtrlCamera,0x008dd1f0,FUN_008dd1f0,239,5,0,logic,todo,,,Camera,
 uCtrlCamera,0x008dd2e0,uCtrlCamera::QuakeControl::Reset,101,2,0,logic,rebuilt,dll/src/game/ctrl_camera.cpp,"rebuilt as QuakeControl::Reset; 2 samples, 0 mismatches; needs a 2nd situation (have: none)",Camera,
 uCtrlCamera,0x008dd400,uCtrlCamera::QuakeControl::AnyActive,96,3,0,logic,verified,dll/src/game/ctrl_camera.cpp,"rebuilt as QuakeControl::AnyActive; 7371 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16",Camera,
-uCtrlCamera,0x008dd500,FUN_008dd500,307,1,0,logic,todo,,,Camera,
+uCtrlCamera,0x008dd500,uCtrlCamera::ViewControl::stepBlend,307,1,0,logic,todo,,,Camera,
 uCtrlCamera,0x008dd640,uCtrlCamera::CenterAdjust::getDTI,6,0,0,trivial,skip,,,Camera,
 uCtrlCamera,0x008dd650,FUN_008dd650,324,1,2,logic,todo,,,Camera,
 uCtrlCamera,0x008dd7a0,uCtrlCamera::PosAdjust::getDTI,6,0,0,trivial,skip,,,Camera,
@@ -24,7 +24,7 @@ uCtrlCamera,0x008de0d0,uCtrlCamera::Blend::Set,58,1,0,logic,verified,dll/src/gam
 uCtrlCamera,0x008de150,uCtrlCamera::blendFov,216,1,0,logic,todo,,,Camera,patch
 uCtrlCamera,0x008de350,uCtrlCamera::GetControlledModel,46,4,0,logic,verified,dll/src/game/ctrl_camera.cpp,"rebuilt as GetControlledModel; 21471 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16",Camera,
 uCtrlCamera,0x008de380,Unit::IsHumanGroup3Special,45,2,0,logic,verified,dll/src/game/ctrl_camera.cpp,"rebuilt as IsHumanGroup3Special; 12661 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16",Camera,
-uCtrlCamera,0x008de410,FUN_008de410,735,1,3,logic,todo,,,Camera,
+uCtrlCamera,0x008de410,uCtrlCamera::widenFovWithPitch,735,1,3,logic,todo,,,Camera,
 uCtrlCamera,0x008de740,FUN_008de740,498,1,2,logic,todo,,,Camera,
 uCtrlCamera,0x008dea50,FUN_008dea50,53,1,0,logic,todo,,,Camera,
 uCtrlCamera,0x008dea90,uCtrlCamera::VsCameraTimer,183,1,0,logic,verified,dll/src/game/ctrl_camera.cpp,"rebuilt as VsCameraTimer; 7371 samples, 0 mismatches; situations: foot-m1, foot-m2, vs-m1, vs-m14, vs-m16",Camera,
