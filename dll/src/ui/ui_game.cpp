@@ -14,6 +14,7 @@
 #include "ui_internal.h"
 #include "../dev/warp.h"
 #include "../dev/shotcam.h"  // Lens 2026-11-02: door shot.hideHud
+#include "ui_cutscene.h"   // Cine2 2026-11-08
 #include <atomic>
 #include <cstdio>
 
@@ -27,6 +28,7 @@ using FlashDraw_t = void(__fastcall*)(void* self, void* edx, void* arg);
 static FlashDraw_t oFlashDraw;
 static void __fastcall hkFlashDraw(void* self, void* edx, void* arg) {
     if (HudFlashDraw(self)) return;  // Vista 2026-11-02: a cockpit movie our HUD replaces (ui_hud.cpp)
+    if (CutsceneHideFlash(self)) return;  // Cine2 2026-11-08: LP2's HUD movies in its own cut-scenes ([UI] CutsceneFlashHide)
     if (g_hideFlash || ShotHideHud()) return;  // Lens 2026-11-02: door shot.hideHud
     // Relay 2026-11-02: LP2's alert box (uIdAlert00, vtable 0x0162A720) while our set-up drives hidden scenes or when
     // it shows a save / load notice we turned into a corner toast (dev\warp.cpp AlertWatch)

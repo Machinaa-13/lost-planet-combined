@@ -22,6 +22,7 @@
 //     0x007D8EA0 (delete the group's units, set the bit). We call 0x007D8F50 with a LayoutInfo of our own, so a
 //     wake / delete is exactly LP2's.
 #include "../lpc.h"
+#include "../ui/ui_cutscene.h"   // Cine2 2026-11-08: LP1 HUD prompt hidden in cut-scenes
 #include "../rebuild/rebuild.h"
 #include "../dev/warp.h"
 #include "../dev/spawn.h"  // SpawnUnitNow: stand-in for broken boss classes
@@ -1410,7 +1411,12 @@ void Lp1MissionDraw() {
     {
         std::lock_guard<std::recursive_mutex> l(g_lock);
         if (!g_on) return;
-        if (!g_panel) Lp1ExtraDraw();   // Script3 2026-11-03: LP1 HUD prompt (lp1_s223_extra.cpp; atomic state, no lock)
+        if (!g_panel) {   // Script3 2026-11-03: LP1 HUD prompt (lp1_s223_extra.cpp; atomic state, no lock)
+            ImDrawList* fg = ImGui::GetForegroundDrawList();   // Cine2 2026-11-08: faded out in cut-scenes
+            int v0 = fg->VtxBuffer.Size;
+            Lp1ExtraDraw();
+            ui::CutsceneFadeVerts(fg, v0, ui::CutsceneHudAlpha());   // Cine2 2026-11-08
+        }
         if (g_curUntil) { text = g_cur.text; speaker = g_cur.speaker; }   // Callsign 2026-11-05: + speaker
         showPanel = g_panel;
         panel = g_panelText;

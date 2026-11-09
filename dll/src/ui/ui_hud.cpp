@@ -1765,6 +1765,29 @@ void DrawDamageNumbers() {
 }
 }  // namespace
 
+// Cine2 2026-11-08: for ui_cutscene.cpp (HUD hidden in cut-scenes, subtitles kept)
+int g_hudSubsEnd = -1;   // HudFrame: vertex index where the subtitle lines end this frame (-1 = no HUD frame)
+const char* HudMovieClass(void* movie) {   // a non-cockpit Flash movie's class (noted by HudFlashDraw), or ""
+    static thread_local char cls[40];
+    cls[0] = 0;
+    AcquireSRWLockShared(&g_seenLock);
+    for (auto& e : g_seen) if (e.p == movie) { strcpy_s(cls, e.cls); break; }
+    ReleaseSRWLockShared(&g_seenLock);
+    return cls;
+}
+int HudDrawnClasses(char* out, int n, unsigned long long within) {   // "cls cls ..." drawn in the last `within` ms
+    out[0] = 0;
+    int k = 0;
+    ULONGLONG now = Now();
+    std::string s;
+    AcquireSRWLockShared(&g_seenLock);
+    for (auto& e : g_seen)
+        if (e.p && now - e.drawTick < within && s.find(std::string(e.cls) + " ") == std::string::npos) { s += e.cls; s += " "; k++; }
+    ReleaseSRWLockShared(&g_seenLock);
+    strncpy_s(out, n, s.c_str(), _TRUNCATE);
+    return k;
+}
+
 // ---------------------------------------------------------------- entry points
 // Keys 2026-11-02: the [UI] Hud* options, also re-read live by the settings pages (HUD page); NewHud / HudDebug
 // stay start-up switches (HudInstall)
@@ -1871,6 +1894,7 @@ bool HudFlashDraw(void* movie) {  // ui_game.cpp's Flash draw hook: true = skip 
 }
 
 bool HudWantsFrame() {
+    g_hudSubsEnd = -1;   // Cine2 2026-11-08 (HudFrame sets it when it draws)
     return S.on && ((g_cockpit && Now() - g_cockpitTick < 500) || (S.subs && (ClassDrawn("uIdCall") || ClassDrawn("uIdCinesco"))));
 }
 
@@ -1899,6 +1923,7 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
         }
     } opacityScope{dl, vtx0};
     DrawSubtitles(dt);  // also in cutscenes, where the player HUD is off
+    g_hudSubsEnd = dl->VtxBuffer.Size;   // Cine2 2026-11-08: everything after this fades in cut-scenes (ui_main.cpp)
     if (S.debug) {  // HudDebug test hook: LPC.hudtest "<unit hex> <damage> [kill]" feeds one damage number
         static ULONGLONG nextCheck;
         if (Now() >= nextCheck) {
