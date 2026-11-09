@@ -98,7 +98,12 @@ bool SetModel(void* unit, void* model) {
 // (set when stuck, cleared by vtable +0x114 when not). LP1's leader class uHm04 (0x00C20D50) doesn't: its wire never
 // counted as stuck, so Squad2's AnchorStep saw "the wire didn't stick" and LP2's reel-up stopped half way (y 745).
 // We do uHm41's copy for squad members of class uHm04 once per frame. [LP1Test] Lp1LeaderWire=1.
-int g_leaderWire = 1;
+// Props2 2026-11-08 (18:48, LP2y): the per-frame copy made the wire count as stuck, but LP2 then only dragged him along
+// the floor under the anchor (no lift): the copy has to happen where uHm41 does it, at the end of the update. So
+// Lp1LeaderWire=2 (the default now) gives uHm04 uHm41's update: vtable slot 53 (0x014DDF5C, uHm04::vfunc_53 0x00C20D50)
+// -> uHm41::vfunc_53 0x00C37590 (uHuman::vfunc_53 + the copy). uHm04's own update only adds mMomentFlag |= 0x8C0 before
+// uHuman's; LP2 never places uHm04 itself (only our LP1 leader). 1 = the per-frame copy, 0 = off.
+int g_leaderWire = 2;
 long g_wireCopies = 0;
 using FirstAnchor_t = unsigned char*(__fastcall*)(void* unit);
 using ClearStat_t = void(__fastcall*)(void* self, void* edx, unsigned lo, unsigned hi);
@@ -114,8 +119,17 @@ void WireCopy(unsigned char* u) {
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
+bool PatchLeaderUpdate() {
+    void** slot = (void**)0x014DDF5C;
+    if (*slot != (void*)0x00C20D50) return *slot == (void*)0x00C37590;
+    DWORD old = 0;
+    if (!VirtualProtect(slot, 4, PAGE_READWRITE, &old)) return false;
+    *slot = (void*)0x00C37590;
+    VirtualProtect(slot, 4, old, &old);
+    return true;
+}
 void LeaderWire() {
-    if (!g_leaderWire) return;
+    if (g_leaderWire != 1) return;
     for (int h = 0, n = Lp1SquadCount(); h < n; h++) {
         Lp1SquadMember m{};
         unsigned type = 0;
@@ -168,7 +182,8 @@ void Lp1SquadLookInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_grenade = GetPrivateProfileIntW(L"LP1Test", L"Lp1Grenade", 1, ini.c_str());
     g_vs08 = GetPrivateProfileIntW(L"LP1Test", L"Lp1Vs08Model", 0, ini.c_str());
-    g_leaderWire = GetPrivateProfileIntW(L"LP1Test", L"Lp1LeaderWire", 1, ini.c_str());   // default off: see the note above
+    g_leaderWire = GetPrivateProfileIntW(L"LP1Test", L"Lp1LeaderWire", 2, ini.c_str());
+    if (g_leaderWire == 2) Log("lp1 squadlook: uHm04 update -> uHm41's (wire stuck bit): %s", PatchLeaderUpdate() ? "ok" : "FAILED (exe differs)");   // default off: see the note above
     Lp1MissionAddHook(&kVsHook);
     if (*kBound != 0x15) { Log("lp1 squadlook: 0x00F81B68 is 0x%02X, not 0x15: grenade swap off (exe differs)", *kBound); return; }
     if (g_grenade) HookCode((void*)0x00F81980, (void*)hkCreateHm, (void**)&oCreateHm, "createHmWithArms 0x00F81980 (LP1 uWp08 grenade)");

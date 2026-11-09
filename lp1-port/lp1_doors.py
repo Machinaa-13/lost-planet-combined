@@ -227,13 +227,14 @@ def props2_walk(stage, nat, out_root, boxes, dry):
     if not line:
         rep["scrlist"] = "no rScrList line in %s: not added" % tab
         return rel, rep
-    # the loader only finds loose lpc\ collision files the redirect table names (like the stage's own atari / tama)
-    t = open(tab, "rb").read()
-    want = ("rCollision\t%s\t%s" % (rel, rel)).encode("latin1")
-    if want.lower() not in t.lower():
-        nl = b"\r\n" if b"\r\n" in t else b"\n"
-        write(tab, t.rstrip(b"\r\n") + nl + want + nl, dry)
-        rep["redirect"] = "added to " + tab
+    # the loader only finds loose lpc\ collision files a redirect table names (like the stage's own atari / tama).
+    # Props2 2026-11-08 (evening): in our own table lpc\<stage>\doors\redirect_doors.txt, which the DLL puts in front of
+    # the stage's tables (lp1_break.cpp Lp1BreakPrefix): env_mod.py rewrites redirect_env_full_<stage>.txt, and its
+    # 18:46 rewrite had dropped the line (the catwalks weren't walkable in game\LP2 any more)
+    dtab = os.path.join(out_root, stage, "doors", "redirect_doors.txt")
+    write(dtab, ("# LP1 doors / props of %s (lp1_doors.py, Props2): their own collision files\r\nrCollision\t%s\t%s\r\n"
+                 % (stage, rel, rel)).encode("latin1"), dry)
+    rep["redirect"] = dtab
     sl = os.path.join(nat, line.split("\t")[2] + ".rsl")
     j = xfs8.to_json(xfs8.XFS(open(sl, "rb").read()))
     rows = j["root"]["mpArray"]

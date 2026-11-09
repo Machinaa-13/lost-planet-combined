@@ -956,6 +956,7 @@ std::string Lp1MissionPrefix(const std::string& tables) {
     g_prefixStage = st;
     Log("lp1 mission: %s goes in front of the %s tables", rel.c_str(), st.c_str());
     { std::string gr = Lp1GrapplePrefix(st); if (!gr.empty()) rel = gr + ";" + rel; }   // Squad2 2026-11-08: nav mesh with anchor links
+    { std::string Lp1BreakPrefix(const std::string&); std::string br = Lp1BreakPrefix(st); if (!br.empty()) rel = br + ";" + rel; }   // Props2 2026-11-08: props' own collision table (lp1_break.cpp)
     { std::string sq = Lp1SquadPrefix(st); std::string ak = Lp1Ak10Prefix(st, !sq.empty());   // Ak10 2026-11-03: uAk10 table in front of the squad's
       if (!ak.empty()) return ak + ";" + (sq.empty() ? "" : sq + ";") + rel;
       if (!sq.empty()) return sq + ";" + rel; }   // Squad1 2026-11-02: squad ObjSet table first
