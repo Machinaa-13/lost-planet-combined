@@ -260,7 +260,7 @@ void Scan() {
     for (auto& m : g_m) { m.unit = nullptr; m.ctrl = nullptr; m.pilot = nullptr; anyVs |= m.vs; }
     EachOnLine(kLineChar, [&](u8* u) {
         DWORD t = 0, link = 0;
-        if (!Rd(u + 0x1C, &t) || (t & 0xFFFF0000) != kClassHm41 || !Rd(u + 0x1170, &link) || (link >> 16) != 0) return true;
+        if (!Rd(u + 0x1C, &t) || ((t & 0xFFFF0000) != kClassHm41 && (t & 0xFFFF0000) != 0x01040000) || !Rd(u + 0x1170, &link) || (link >> 16) != 0) return true;   // Props2 2026-11-08: + uHm04 (LP1's leader class, lp1_squad.py LP1_LEADER)
         int id = (int)(link & 0xFFFF) - 1000;
         for (auto& m : g_m) if (!m.vs && m.recordId == id && !m.unit) { m.unit = u; break; }
         return true;

@@ -34,6 +34,27 @@ SCRATCH = os.path.join(mtlib.WORK, "scratch", "squad1", "convert")
 NPC_THINK = 0x19014100            # LP1 cThink id of uHm41 (category 0x19 = LP1 NPC brains); not in LP2
 LEADER_REMAP = {"uHm04": "uHm41"}  # LP1 uHm04 (the leader, "Follow me.") has no LP2 resources
 VS_REMAP = {"0x02080000": "uVs04"}  # uVs08, LP1-only squad VS (no LP2 class): LP2's uVs04, the squad's other VS (look: a stand-in)
+# Props2 2026-11-08 (audit #8): LP2 still has LP1's leader class uHm04 (0x00C20C50: same code as uHm41, model
+# model\hm\hm44\hm44, which LP2 doesn't ship). With LP1_LEADER the leader (and the uVs08 pilot template) stay uHm04
+# and the squad table redirects that model to Kin's converted LP1 hm44 (lp1_char.py: lpc\char\hm44\hm44_full).
+# uVs08 is LP1 vs00's variant (vs08 has vs00's skeleton: bones 0..9, 14..19, 25, 73 ... with the same parents), so its
+# stand-in is LP2's uVs00 (vs25\vs00, the same bone IDs; LP2 brain cThinkEmVs00 0x1A020000), not uVs04.
+LP1_LEADER = True
+VS_REMAP_LP1 = {"0x02080000": "uVs00"}
+LEADER_MODEL = ("model\\hm\\hm44\\hm44", "lpc\\char\\hm44\\hm44_full")
+SQUAD_CLASSES = ("uHm41", "uHm04")
+
+
+def leader_redirects(out_root):
+    """Props2 2026-11-08: the redirect lines for uHm04's model (+ its textures, so they load from lpc\\char)."""
+    p = os.path.join(os.path.dirname(out_root), LEADER_MODEL[1] + ".mod")
+    if not os.path.exists(p):
+        return ""
+    d = open(p, "rb").read()
+    n, off = struct.unpack_from("<I", d, 0x1C)[0], struct.unpack_from("<I", d, 0x2C)[0]
+    tex = sorted({d[off + 64 * i:off + 64 * i + 64].split(b"\0")[0].decode() for i in range(n)})
+    return ("# Props2 2026-11-08: LP1's leader uHm04 (LP2's own class) drawn with LP1's hm44 (Kin's lp1_char.py)\n"
+            "rModel\t%s\t%s\n" % LEADER_MODEL + "".join("rTexture\t%s\t%s\n" % (t, t) for t in tex))
 
 
 def npc_stages():
@@ -84,10 +105,12 @@ def convert(stage, out_root, dry=False, leader=True, team=1, vs=True):
         # keep the squad; their pilot templates come along as the riders of the squad's VS (lp1_osf keeps a template
         # only when a kept VS points at it, so nothing else changes)
         lp1_osf.npc_without_think = lambda r: False
-        if leader:
+        if leader and not LP1_LEADER:   # Props2 2026-11-08: LP1_LEADER keeps uHm04
             lp1_osf.REMAP.update(LEADER_REMAP)
+        if leader and LP1_LEADER:
+            lp1_osf.lp2_availability().setdefault("uhm04", ("global", None))   # Props2: its model comes via the squad table
         if vs:
-            lp1_osf.REMAP.update(VS_REMAP)
+            lp1_osf.REMAP.update(VS_REMAP_LP1 if LP1_LEADER else VS_REMAP)   # Props2 2026-11-08: uVs08 -> uVs00
         lp1_osf.LIFT_MODE = getattr(lp1_osf, "LIFT_MODE", "interactive")
         lp1_osf.DIG_PILES = getattr(lp1_osf, "DIG_PILES", "on")
         lp1_osf.OSF_ONLY = False
@@ -102,7 +125,7 @@ def convert(stage, out_root, dry=False, leader=True, team=1, vs=True):
     rows = []
     for i, r in enumerate(j["sets"]["Hm"]):
         src = lp1.get(r["id"])
-        if src is None or str(r["unit"]["class"]) != "uHm41" or r["position"] == [0.0, 0.0, 0.0]:
+        if src is None or str(r["unit"]["class"]) not in SQUAD_CLASSES or r["position"] == [0.0, 0.0, 0.0]:   # Props2 2026-11-08: + uHm04
             continue
         member = src["userData"][6]
         r["control"]["enable"] = 1
@@ -126,7 +149,7 @@ def convert(stage, out_root, dry=False, leader=True, team=1, vs=True):
             continue
         pilot = j["sets"]["Hm"][rp]
         src = lp1_vs.get(r["id"])
-        if not vs or src is None or str(pilot["unit"]["class"]) != "uHm41":
+        if not vs or src is None or str(pilot["unit"]["class"]) not in SQUAD_CLASSES:   # Props2 2026-11-08: + uHm04
             continue
         r["control"]["enable"] = 1
         r["control"]["ctrl"] = npc_ctrl
@@ -160,6 +183,8 @@ def convert(stage, out_root, dry=False, leader=True, team=1, vs=True):
            "# (src\\lp1\\lp1_squad.cpp). Same ObjSet and unit archive as lp1_osf.py's, plus Wayne's squad.\n"
            "rObjSet\tlpc\\%s\\ObjSet_lp1\tlpc\\%s\\squad\\ObjSet_squad\n"
            "rArchive\tlpc\\%s\\lp1_units\tlpc\\%s\\squad\\lp1_units_squad\n") % (stage, stage, stage, stage)
+    if leader and LP1_LEADER:
+        tab += leader_redirects(out_root)   # Props2 2026-11-08
     lp1_osf.qa_write(os.path.join(out_root, "redirect_squad_%s.txt" % stage), tab.encode())
     return rows
 

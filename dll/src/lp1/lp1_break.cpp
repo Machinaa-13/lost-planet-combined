@@ -1,0 +1,640 @@
+// The "LP1 breakable" (Props2, 2026-11-08). See lp1_break.h and notes\lp1-missions.md "LP1 breakables (Props2)".
+//
+// LP2 pieces used (LP2DX11 addresses):
+//   sPlanetUnit 0x018D0CD0: move line n = su + 0x20 + n * 0x18 (+0xC first unit, unit +0xC next); line 0x2A = shells.
+//   cUnit +4 low 3 bits 1 / 2 = alive; +0x1C explicit type id (0x05A30000 = uShellA3, LP2's attack volume /
+//   explosion, ctor 0x00E2BB50 -> 0x00E2B110: from +0x30, to +0x1430, attack data +0xD54, radius data +0x44).
+//   uCharacter mActMode +0xB78 (1 = melee), mOldPos +0xC20; uShellBase mStartPos +0x13E0; uCoord mPos +0x30, quat +0x40.
+//   Effects: getResource 0x0049FE10 (rEffectList DTI from the mov in 0x0067FA10, cache only 0x80), spawn
+//   sPlanetEffectVFR 0x008424A0 (thiscall (mgr *(0x018DE7F0), efl, pos, rot, 0, 0.f); Kin2's lp1_akrid.cpp).
+//   uOm862e: vfunc_53 0x00D56230 breaks on mission [4] bit userData[1]: FUN_00CDF6C0 (thiscall (14.0f, {3.6, 3.5, 3.4},
+//   1), RET 0xC: the shake) + state +0x208C = 2 (vfunc_92 0x00D562D0 then makes the Havok body and the pieces).
+#include "../lpc.h"
+#include "../door/door_internal.h"
+#include "../door/json.h"
+#include "mission.h"
+#include "lp1_doors.h"
+#include "lp1_voice.h"
+#include "lp1_break.h"
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <mutex>
+#include <set>
+#include <string>
+#include <vector>
+
+using door::Json;
+
+namespace {
+
+typedef unsigned char u8;
+constexpr DWORD kPlanetUnit = 0x018D0CD0, kPlanetResource = 0x018D0CCC, kEffectMgr = 0x018DE7F0;
+constexpr int kShellLine = 0x2A, kObjLine = 26;
+constexpr uintptr_t kGetResource = 0x0049FE10, kEflGetDTI = 0x0067FA10, kSpawnFx = 0x008424A0, kRockShake = 0x00CDF6C0;
+constexpr DWORD kTypeA3 = 0x05A30000, kTypeRock = 0x06862E00;
+using GetResource_t = void*(__fastcall*)(void* self, void* edx, void* dti, const char* path, uint32_t flags);
+using SpawnFx_t = u8*(__thiscall*)(void* mgr, void* efl, const float* pos, const float* rot, uint32_t p4, float loopFrame);
+using RockShake_t = void(__thiscall*)(void* unit, float timer, const float* v, int flag);
+
+template <class T> bool Rd(const void* p, T* out) {
+    __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+template <class T> bool Wr(void* p, const T& v) {
+    __try { *(T*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+u8* Ptr(DWORD a) { u8* p = nullptr; Rd((void*)a, &p); return p; }
+bool Alive(u8* u) { unsigned f = 0; return u && Rd(u + 4, &f) && ((f & 7) == 1 || (f & 7) == 2); }
+bool Pos(u8* u, int off, float* p) { return Rd(u + off, &p[0]) && Rd(u + off + 4, &p[1]) && Rd(u + off + 8, &p[2]) && std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]); }
+u8* First(int line) { u8* su = Ptr(kPlanetUnit); u8* u = nullptr; if (su) Rd(su + 0x20 + line * 0x18 + 0xC, &u); return u; }
+
+struct Obj {
+    int n = 0, grp = -1;
+    std::string cls, se, fx, why;
+    float pos[3] = {}, bmin[3] = {}, bmax[3] = {}, mat[16] = {};
+    float life = 0, lifeMax = 0;
+    int flagKind = -1, flagNo = -1;
+    int walkSlot = -1;   // its own walk collision slot (lp1_doors.py WALK_FROM_OBJA: s223's catwalks)
+    bool zone = false;
+    float zx0 = 0, zx1 = 0, zz0 = 0, zz1 = 0;
+    // runtime
+    bool broken = false;
+    int hits = 0, bullets = 0, blasts = 0, melee = 0;
+    double brokeAt = -1;
+};
+struct ShellSeen { float last[3] = {}, step[3] = {}; DWORD type = 0; int frame = 0; std::set<int> hit; };
+struct Gone { float last[3] = {}; double at = 0; std::set<int> hit; };   // a projectile that crossed objects, then ended
+
+std::recursive_mutex g_lock;
+std::string g_stage;
+std::vector<Obj> g_objs;
+std::map<u8*, ShellSeen> g_shells;
+std::vector<Gone> g_gone;
+std::map<std::string, void*> g_fxRes;
+std::vector<std::string> g_events;
+int g_on = -1, g_bullet = 10, g_blast = 300, g_meleeDmg = 50, g_rockNear = 1, g_log = 1, g_fxOn = 1;
+int g_frames = 0, g_rocks = 0, g_totalHits = 0;
+double g_now = 0, g_loadAt = -1;
+int g_meleeKey = -1;
+
+void Event(const char* fmt, ...) {
+    char b[512];
+    va_list ap;
+    va_start(ap, fmt);
+    _vsnprintf_s(b, _TRUNCATE, fmt, ap);
+    va_end(ap);
+    if (g_log) Log("lp1 break: %s", b);
+    Lp1MissionLog("break: %s", b);
+    g_events.push_back(b);
+    if (g_events.size() > 40) g_events.erase(g_events.begin());
+}
+
+void ReadIni() {
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    g_on = GetPrivateProfileIntW(L"LP1Test", L"Breakables", 1, ini.c_str());
+    g_bullet = GetPrivateProfileIntW(L"LP1Test", L"BreakBullet", 10, ini.c_str());
+    g_blast = GetPrivateProfileIntW(L"LP1Test", L"BreakExplosion", 300, ini.c_str());
+    g_meleeDmg = GetPrivateProfileIntW(L"LP1Test", L"BreakMelee", 50, ini.c_str());
+    g_rockNear = GetPrivateProfileIntW(L"LP1Test", L"BreakRockNear", 1, ini.c_str());
+    g_log = GetPrivateProfileIntW(L"LP1Test", L"BreakLog", 1, ini.c_str());
+    g_fxOn = GetPrivateProfileIntW(L"LP1Test", L"BreakFx", 1, ini.c_str());
+}
+
+// ---------------------------------------------------------------- table (the doors.txt lines with breakable=1)
+void LoadTable(const std::string& stage) {
+    g_objs.clear();
+    std::wstring file = g_gameDir + L"\\nativePC\\lpc\\" + std::wstring(stage.begin(), stage.end()) + L"\\doors.txt";
+    FILE* f = _wfopen(file.c_str(), L"rb");
+    if (!f) return;
+    char line[2048];
+    while (fgets(line, sizeof(line), f)) {
+        std::string s(line);
+        while (!s.empty() && (s.back() == '\r' || s.back() == '\n')) s.pop_back();
+        if (s.compare(0, 5, "door ")) continue;
+        Obj o;
+        o.n = atoi(s.c_str() + 5);
+        bool breakable = false, haveMat = false;
+        size_t a = 5;
+        while (a < s.size()) {
+            size_t b = s.find(' ', a);
+            if (b == std::string::npos) b = s.size();
+            std::string tok = s.substr(a, b - a);
+            a = b + 1;
+            size_t eq = tok.find('=');
+            if (eq == std::string::npos) continue;
+            std::string k = tok.substr(0, eq), v = tok.substr(eq + 1);
+            if (k == "cls") o.cls = v;
+            else if (k == "breakable") breakable = atoi(v.c_str()) != 0;
+            else if (k == "life") o.life = o.lifeMax = (float)atof(v.c_str());
+            else if (k == "grp") o.grp = atoi(v.c_str());
+            else if (k == "walkslot") o.walkSlot = atoi(v.c_str());
+            else if (k == "se") o.se = v;
+            else if (k == "fx") o.fx = v;
+            else if (k == "breakflag") sscanf_s(v.c_str(), "%d:%d", &o.flagKind, &o.flagNo);
+            else if (k == "breakzone") o.zone = sscanf_s(v.c_str(), "%f,%f,%f,%f", &o.zx0, &o.zx1, &o.zz0, &o.zz1) == 4;
+            else if (k == "pos") sscanf_s(v.c_str(), "%f,%f,%f", &o.pos[0], &o.pos[1], &o.pos[2]);
+            else if (k == "box") {
+                float t[6];
+                if (sscanf_s(v.c_str(), "%f,%f,%f,%f,%f,%f", &t[0], &t[1], &t[2], &t[3], &t[4], &t[5]) == 6) {
+                    memcpy(o.bmin, t, 12); memcpy(o.bmax, t + 3, 12);
+                }
+            } else if (k == "mat") {
+                float t[12];
+                if (sscanf_s(v.c_str(), "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &t[0], &t[1], &t[2], &t[3], &t[4], &t[5], &t[6],
+                             &t[7], &t[8], &t[9], &t[10], &t[11]) == 12) { memcpy(o.mat, t, 48); haveMat = true; }
+            }
+        }
+        o.mat[12] = o.pos[0]; o.mat[13] = o.pos[1]; o.mat[14] = o.pos[2]; o.mat[15] = 1.f;
+        if (breakable && haveMat && o.n > 0) g_objs.push_back(o);
+    }
+    fclose(f);
+    if (!g_objs.empty()) Event("%s: %zu LP1 breakables (lpc\\%s\\doors.txt breakable=1)", stage.c_str(), g_objs.size(), stage.c_str());
+}
+
+// ---------------------------------------------------------------- geometry (row-vector matrices, as lp1_doors.cpp)
+void ToLocal(const float* m, const float p[3], float l[3]) {
+    float d[3] = {p[0] - m[12], p[1] - m[13], p[2] - m[14]};
+    for (int r = 0; r < 3; r++) {
+        const float* a = m + 4 * r;
+        float len2 = a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
+        l[r] = len2 > 0 ? (d[0] * a[0] + d[1] * a[1] + d[2] * a[2]) / len2 : 0.f;
+    }
+}
+void ToWorld(const float* m, const float l[3], float p[3]) {
+    for (int c = 0; c < 3; c++) p[c] = l[0] * m[c] + l[1] * m[4 + c] + l[2] * m[8 + c] + m[12 + c];
+}
+// the segment p0 -> p1 (world) crosses the object's box (grown by pad cm): slab test in model space
+bool SegHits(const Obj& o, const float p0[3], const float p1[3], float pad) {
+    float a[3], b[3];
+    ToLocal(o.mat, p0, a);
+    ToLocal(o.mat, p1, b);
+    float t0 = 0.f, t1 = 1.f;
+    for (int i = 0; i < 3; i++) {
+        float lo = o.bmin[i] - pad, hi = o.bmax[i] + pad, d = b[i] - a[i];
+        if (fabsf(d) < 1e-6f) { if (a[i] < lo || a[i] > hi) return false; continue; }
+        float u0 = (lo - a[i]) / d, u1 = (hi - a[i]) / d;
+        if (u0 > u1) { float t = u0; u0 = u1; u1 = t; }
+        if (u0 > t0) t0 = u0;
+        if (u1 < t1) t1 = u1;
+        if (t0 > t1) return false;
+    }
+    return true;
+}
+float BoxDist(const Obj& o, const float p[3]) {
+    float l[3];
+    ToLocal(o.mat, p, l);
+    float s = 0.f;
+    for (int i = 0; i < 3; i++) {
+        float d = l[i] < o.bmin[i] ? o.bmin[i] - l[i] : l[i] > o.bmax[i] ? l[i] - o.bmax[i] : 0.f;
+        s += d * d;
+    }
+    return sqrtf(s);
+}
+void Centre(const Obj& o, float w[3]) {
+    float c[3] = {(o.bmin[0] + o.bmax[0]) * 0.5f, (o.bmin[1] + o.bmax[1]) * 0.5f, (o.bmin[2] + o.bmax[2]) * 0.5f};
+    ToWorld(o.mat, c, w);
+}
+
+// ---------------------------------------------------------------- walk collision of an object (s223's catwalks)
+// The ScrList row (mType 2, slot n) registered it; its id is g_sScrEditData (0x01852DDC) +0x1CC0 + n * 4 (-1 = none);
+// sCollision 0x004C0AB0 (thiscall (id, enable), RET 8) on g_sPlanetCollision (0x018DE7E4) switches it, as
+// aArea_5_04::vfunc_07 0x00890270 does with its own slots.
+using SetSlot_t = unsigned(__fastcall*)(void* col, void* edx, unsigned id, int enable);
+bool WalkSlot(int slot, bool on, int* idOut) {
+    if (slot < 0 || slot > 15) return false;
+    u8* sed = Ptr(0x01852DDC);
+    u8* col = Ptr(0x018DE7E4);
+    int id = -1;
+    if (!sed || !col || !Rd(sed + 0x1CC0 + slot * 4, &id) || id == -1) return false;
+    if (idOut) *idOut = id;
+    __try { ((SetSlot_t)0x004C0AB0)(col, nullptr, (unsigned)id, on ? 1 : 0); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+// ---------------------------------------------------------------- break
+void* FxRes(const std::string& path) {
+    auto it = g_fxRes.find(path);
+    if (it != g_fxRes.end()) return it->second;
+    void* dti = nullptr;
+    __try { const u8* q = (const u8*)kEflGetDTI; dti = q[0] == 0xB8 ? *(void**)(q + 1) : nullptr; } __except (EXCEPTION_EXECUTE_HANDLER) { dti = nullptr; }
+    u8* mgr = Ptr(kPlanetResource);
+    void* r = nullptr;
+    if (dti && mgr) {
+        __try { r = ((GetResource_t)kGetResource)(mgr, nullptr, dti, path.c_str(), 0x80); }   // cache only: resident (aPowerOn)
+        __except (EXCEPTION_EXECUTE_HANDLER) { r = nullptr; }
+    }
+    g_fxRes[path] = r;   // the reference stays with LP2's resident cache (as lp1_akrid.cpp's glow)
+    return r;
+}
+bool SpawnFx(const std::string& path, const float p[3]) {
+    if (path.empty()) return false;
+    void* res = FxRes(path);
+    u8* mgr = Ptr(kEffectMgr);
+    if (!res || !mgr) return false;
+    float pos[4] = {p[0], p[1], p[2], 0}, rot[4] = {0, 0, 0, 0};
+    u8* fx = nullptr;
+    __try { fx = ((SpawnFx_t)kSpawnFx)(mgr, res, pos, rot, 0, 0.f); } __except (EXCEPTION_EXECUTE_HANDLER) { fx = nullptr; }
+    return fx != nullptr;
+}
+
+void Break(Obj& o, const char* why, bool quiet = false) {
+    if (o.broken) return;
+    o.broken = true;
+    o.brokeAt = g_now;
+    float c[3];
+    Centre(o, c);
+    bool se = false, fx = false;
+    if (!o.se.empty() && !quiet) {
+        std::string bank = o.se, req = "12";
+        size_t colon = bank.find(':');
+        if (colon != std::string::npos) { req = bank.substr(colon + 1); bank = bank.substr(0, colon); }
+        se = Lp1AudioCue(("se " + bank + " " + req).c_str());
+    }
+    fx = g_fxOn && !quiet ? SpawnFx(o.fx, c) : false;
+    std::string res, err;
+    bool hidden = Lp1DoorCommandNow(o.n, "open", &res, &err);
+    if (o.walkSlot >= 0) {   // the catwalk you stood on is gone: its walk collision too
+        int id = -1;
+        bool w = WalkSlot(o.walkSlot, false, &id);
+        Event("door %d: walk collision slot %d (id %d) %s", o.n, o.walkSlot, id, w ? "off" : "NOT switched (no id)");
+    }
+    Event("door %d (%s) BROKEN: %s; life %.0f / %.0f after %d hit(s) (%d bullet, %d blast, %d melee); SE %s %s, effect %s %s; %s",
+          o.n, o.cls.c_str(), why, o.life, o.lifeMax, o.hits, o.bullets, o.blasts, o.melee, o.se.empty() ? "-" : o.se.c_str(),
+          se ? "played" : "not played", o.fx.empty() ? "-" : o.fx.c_str(), fx ? "spawned" : "not spawned",
+          hidden ? "hidden, no collision" : ("not hidden: " + err).c_str());
+}
+
+void Damage(Obj& o, float dmg, const char* what, int kind) {
+    if (o.broken || o.lifeMax <= 0) return;
+    o.hits++;
+    g_totalHits++;
+    if (kind == 0) o.bullets++; else if (kind == 1) o.blasts++; else o.melee++;
+    o.life -= dmg;
+    if (o.hits <= 3 || (o.hits % 25) == 0 || o.life <= 0)
+        Event("door %d (%s) hit by %s: -%.0f, life %.0f / %.0f", o.n, o.cls.c_str(), what, dmg, o.life, o.lifeMax);
+    if (o.life <= 0) { o.life = 0; Break(o, "its life ran out (LP1: die act -> slot 63)"); }
+}
+
+// ---------------------------------------------------------------- hits
+void Shells() {
+    for (size_t i = 0; i < g_gone.size();) { if (g_now - g_gone[i].at > 1.0) g_gone.erase(g_gone.begin() + i); else i++; }
+    for (auto& kv : g_shells) kv.second.frame = -kv.second.frame - 1;   // mark unseen (negative), restored when seen
+    std::vector<u8*> freshA3;
+    u8* u = First(kShellLine);
+    for (int guard = 0; u && guard < 4096; guard++) {
+        u8* next = nullptr;
+        Rd(u + 0xC, &next);
+        if (Alive(u)) {
+            DWORD type = 0;
+            Rd(u + 0x1C, &type);
+            float p[3];
+            if (Pos(u, 0x30, p)) {
+                bool fresh = g_shells.find(u) == g_shells.end();
+                ShellSeen& s = g_shells[u];
+                if (!fresh && s.type != type) { s = ShellSeen(); fresh = true; }   // the slot holds a new shell
+                s.type = type;
+                s.frame = g_frames;
+                if ((type & 0xFFFF0000) == kTypeA3) {
+                    // explosion / attack volume: once per object, anything of the box inside the radius of from..to
+                    float to[3], r = 300.f;
+                    u8* data = nullptr;
+                    if (!Pos(u, 0x1430, to)) memcpy(to, p, 12);
+                    if (Rd(u + 0xD54, &data) && data) { float rr = 0; if (Rd(data + 0x44, &rr) && rr > 1.f && rr < 5000.f) r = rr; }
+                    if (fresh) freshA3.push_back(u);   // matched with projectiles that ended this frame, below
+                    for (auto& o : g_objs) {
+                        if (o.broken || o.lifeMax <= 0 || s.hit.count(o.n)) continue;
+                        float best = 1e30f;
+                        for (int k = 0; k <= 4; k++) {
+                            float q[3] = {p[0] + (to[0] - p[0]) * k / 4.f, p[1] + (to[1] - p[1]) * k / 4.f, p[2] + (to[2] - p[2]) * k / 4.f};
+                            float d = BoxDist(o, q);
+                            if (d < best) best = d;
+                        }
+                        if (best <= r) {
+                            s.hit.insert(o.n);
+                            char w[96];
+                            _snprintf_s(w, _TRUNCATE, "an explosion (uShellA3, radius %.0f cm, %.0f cm from the box)", r, best);
+                            Damage(o, (float)g_blast, w, 1);
+                        }
+                    }
+                } else {
+                    float from[3];
+                    if (fresh) { if (!Pos(u, 0x13E0, from)) memcpy(from, p, 12); }   // uShellBase mStartPos
+                    else memcpy(from, s.last, 12);
+                    float st[3] = {p[0] - from[0], p[1] - from[1], p[2] - from[2]};
+                    if (st[0] * st[0] + st[1] * st[1] + st[2] * st[2] > 1.f) memcpy(s.step, st, 12);
+                    for (auto& o : g_objs) {
+                        if (o.broken || o.lifeMax <= 0 || s.hit.count(o.n)) continue;
+                        if (SegHits(o, from, p, 5.f)) {
+                            s.hit.insert(o.n);
+                            char w[64];
+                            _snprintf_s(w, _TRUNCATE, "a shot (shell type 0x%08lX)", type);
+                            Damage(o, (float)g_bullet, w, 0);
+                        }
+                    }
+                }
+                memcpy(s.last, p, 12);
+            }
+        }
+        u = next;
+    }
+    // shells gone since the last frame: the step they died on (a bullet hits the wall behind the door in one step)
+    for (auto it = g_shells.begin(); it != g_shells.end();) {
+        ShellSeen& s = it->second;
+        if (s.frame >= 0) { ++it; continue; }
+        if ((s.type & 0xFFFF0000) != kTypeA3) {
+            float end[3] = {s.last[0] + s.step[0], s.last[1] + s.step[1], s.last[2] + s.step[2]};
+            for (auto& o : g_objs) {
+                if (o.broken || o.lifeMax <= 0 || s.hit.count(o.n)) continue;
+                if (SegHits(o, s.last, end, 5.f)) {
+                    char w[64];
+                    _snprintf_s(w, _TRUNCATE, "a shot's last step (shell type 0x%08lX)", s.type);
+                    Damage(o, (float)g_bullet, w, 0);
+                    s.hit.insert(o.n);
+                }
+            }
+            if (!s.hit.empty()) {
+                Gone g;
+                memcpy(g.last, end, 12);
+                g.at = g_now;
+                g.hit = s.hit;
+                g_gone.push_back(g);
+            }
+        }
+        it = g_shells.erase(it);
+    }
+    // a rocket / grenade that flew through an object (our stand-ins have no collision) and blew up behind it: in LP1 it
+    // would have exploded on the object, so the objects it crossed take the blast
+    for (u8* a3 : freshA3) {
+        auto sit = g_shells.find(a3);
+        if (sit == g_shells.end()) continue;
+        ShellSeen& s = sit->second;
+        for (auto& g : g_gone) {
+            float dx = g.last[0] - s.last[0], dy = g.last[1] - s.last[1], dz = g.last[2] - s.last[2];
+            if (g_now - g.at > 0.5 || dx * dx + dy * dy + dz * dz > 1500.f * 1500.f) continue;
+            for (auto& o : g_objs) {
+                if (o.broken || o.lifeMax <= 0 || !g.hit.count(o.n) || s.hit.count(o.n)) continue;
+                s.hit.insert(o.n);
+                Damage(o, (float)g_blast, "an explosive shot that went through it (it explodes on the object in LP1)", 1);
+            }
+            g.hit.clear();
+        }
+    }
+}
+
+void Melee(u8* me) {
+    u8 mode = 0, step = 0;
+    if (!Rd(me + 0xB78, &mode) || !Rd(me + 0xB79, &step)) return;
+    int key = mode == 1 ? step : -1;
+    if (key == g_meleeKey) return;
+    g_meleeKey = key;
+    if (key < 0) return;
+    float p[3], q[4] = {0, 0, 0, 1};
+    if (!Pos(me, 0x30, p)) return;
+    for (int i = 0; i < 4; i++) Rd(me + 0x40 + i * 4, &q[i]);
+    float fx = 2.f * (q[0] * q[2] + q[3] * q[1]), fz = 1.f - 2.f * (q[0] * q[0] + q[1] * q[1]);
+    float len = sqrtf(fx * fx + fz * fz);
+    if (len < 1e-3f) return;
+    float c[3] = {p[0] + fx / len * 120.f, p[1] + 100.f, p[2] + fz / len * 120.f};
+    for (auto& o : g_objs) {
+        if (o.broken || o.lifeMax <= 0) continue;
+        if (BoxDist(o, c) <= 180.f) Damage(o, (float)g_meleeDmg, "your melee", 2);
+    }
+}
+
+void Rules(u8* me) {
+    float p[3];
+    bool havePos = me && Pos(me, 0x30, p);
+    for (auto& o : g_objs) {
+        if (o.broken) continue;
+        if (o.flagKind >= 0 && Lp1MissionTest(o.flagKind, o.flagNo)) {
+            char w[96];
+            // already set when the stage loads (a checkpoint after the collapse): gone at once, no sound / effect
+            bool atLoad = g_now - g_loadAt < 3.0;   // LP1's stage-start event script sets it in the first frames (s223 13/24 on a restart past h31)
+            _snprintf_s(w, _TRUNCATE, "its LP1 flag %d/%d is set%s", o.flagKind, o.flagNo, atLoad ? " (already at the stage load: quiet)" : "");
+            Break(o, w, atLoad);
+        } else if (o.zone && havePos && p[0] > o.zx0 && p[0] < o.zx1 && p[2] > o.zz0 && p[2] < o.zz1) {
+            Break(o, "you stand in its LP1 zone (uOm8604 checkBreak 0x008A4490)");
+        }
+    }
+}
+
+// LP1 0x008DD3F0: a uOm862e still in state 0 breaks when your controlled unit is within 3 m. LP2's 0x00D56230 has only
+// the flag rule; we do the rest LP2's own way (its shake call + state 2).
+void Rocks(u8* me) {
+    if (!g_rockNear || !me) return;
+    float p[3];
+    if (!Pos(me, 0x30, p)) return;
+    u8* u = First(kObjLine);
+    for (int guard = 0; u && guard < 4096; guard++) {
+        u8* next = nullptr;
+        Rd(u + 0xC, &next);
+        DWORD type = 0;
+        int state = -1;
+        float q[3];
+        if (Alive(u) && Rd(u + 0x1C, &type) && (type & 0xFFFFFF00) == kTypeRock && Rd(u + 0x208C, &state) && state == 0 && Pos(u, 0x30, q)) {
+            float d = sqrtf((q[0] - p[0]) * (q[0] - p[0]) + (q[1] - p[1]) * (q[1] - p[1]) + (q[2] - p[2]) * (q[2] - p[2]));
+            if (d < 300.f) {
+                const float v[3] = {3.6f, 3.5f, 3.4f};
+                bool ok = true;
+                __try { ((RockShake_t)kRockShake)(u, 14.f, v, 1); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
+                if (ok) Wr(u + 0x208C, 2);
+                g_rocks++;
+                Event("uOm862e %p at %.0f %.0f %.0f: you came within 3 m (%.0f cm): breaks (LP1 0x008DD3F0)%s", u, q[0], q[1], q[2], d, ok ? "" : " - shake call faulted");
+            }
+        }
+        u = next;
+    }
+}
+
+// ---------------------------------------------------------------- hook
+void OnLoad(const char* stage) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (g_on < 0) ReadIni();
+    g_stage = stage ? stage : "";
+    g_shells.clear();
+    g_meleeKey = -1;
+    g_loadAt = -1;
+    if (!g_on) { g_objs.clear(); return; }
+    LoadTable(g_stage);
+}
+void OnFrame(const char* stage, double now, float) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (!g_on || g_stage != (stage ? stage : "")) return;
+    g_frames++;
+    g_now = now;
+    if (g_loadAt < 0) g_loadAt = now;
+    u8* me = (u8*)Lp1MissionPlayer();
+    if (!g_objs.empty()) {
+        Shells();
+        if (me) Melee(me);
+        Rules(me);
+    }
+    if ((g_frames & 3) == 0) Rocks(me);
+}
+void OnUnload(const char*) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    g_objs.clear();
+    g_shells.clear();
+    g_gone.clear();
+    g_fxRes.clear();
+    g_stage.clear();
+}
+const Lp1StageHook kHook = {"break", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
+
+// Pipe thread. Our lock is held only while copying our own state: the game thread runs our OnFrame inside the
+// mission runtime's lock, and Lp1DoorsJson takes the mission lock (Lp1MissionTest); holding ours around it deadlocked
+// the game (LP2y 15:23: a 'mission break' read right after a break).
+Json StatusJson() {
+    Json j = Json::Object();
+    std::vector<Obj> objs;
+    std::vector<std::string> events;
+    std::string stage;
+    {
+        std::lock_guard<std::recursive_mutex> l(g_lock);
+        j["ok"] = true;
+        j["on"] = g_on > 0;
+        j["stage"] = g_stage;
+        j["bullet"] = g_bullet; j["explosion"] = g_blast; j["melee"] = g_meleeDmg;
+        j["hits"] = g_totalHits;
+        j["rocks_broken_near"] = g_rocks;
+        j["shells_tracked"] = (double)g_shells.size();
+        objs = g_objs;
+        events = g_events;
+        stage = g_stage;
+    }
+    // every LP1 door / prop of the stage (Hatch's table) with its LP1 class and group: compare.py counts the drawn
+    // ones as LP1 units (our stand-ins are uScr units, not LP1's classes)
+    std::map<int, const Obj*> mine;
+    for (auto& o : objs) mine[o.n] = &o;
+    // Our own read of doors.txt, not Lp1DoorsJson: that one holds the doors lock while it calls Lp1MissionTest (the
+    // mission lock), and the game thread runs the doors' OnFrame (doors lock) inside the mission lock: called every
+    // compare snapshot from this pipe thread it deadlocked the game (LP2y 16:20). Lp1DoorIsOpen takes the doors lock only.
+    struct Line { int n = 0, grp = 0; std::string cls, kind; float pos[3] = {}; };
+    std::vector<Line> rows;
+    {
+        std::wstring file = g_gameDir + L"\\nativePC\\lpc\\" + std::wstring(stage.begin(), stage.end()) + L"\\doors.txt";
+        FILE* f = stage.empty() ? nullptr : _wfopen(file.c_str(), L"rb");
+        char line[2048];
+        while (f && fgets(line, sizeof(line), f)) {
+            if (strncmp(line, "door ", 5)) continue;
+            Line r;
+            r.n = atoi(line + 5);
+            char b[64] = {};
+            if (const char* g = strstr(line, " grp=")) r.grp = atoi(g + 5);
+            if (const char* c = strstr(line, " cls=")) { sscanf_s(c + 5, "%63s", b, (unsigned)sizeof(b)); r.cls = b; }
+            if (const char* k = strstr(line, " kind=")) { sscanf_s(k + 6, "%63s", b, (unsigned)sizeof(b)); r.kind = b; }
+            if (const char* q = strstr(line, " pos=")) sscanf_s(q + 5, "%f,%f,%f", &r.pos[0], &r.pos[1], &r.pos[2]);
+            rows.push_back(r);
+        }
+        if (f) fclose(f);
+    }
+    Json a = Json::Array();
+    {
+        for (auto& r : rows) {
+            Json e = Json::Object();
+            int n = r.n;
+            e["n"] = n;
+            e["cls"] = r.cls;
+            e["kind"] = r.kind;
+            Json pos = Json::Array(); for (float v : r.pos) pos.push(v); e["pos"] = pos;
+            e["group"] = r.grp;
+            e["drawn"] = !Lp1DoorIsOpen(n);   // placed and not opened / broken (a door whose model failed counts too)
+            auto it = mine.find(n);
+            e["breakable"] = it != mine.end();
+            // LP1 still has the unit while a door stands open; only a broken breakable is gone (compare.py counts this)
+            e["present"] = it == mine.end() || !it->second->broken;
+            if (it != mine.end()) {
+                const Obj& o = *it->second;
+                e["life"] = o.life; e["lifeMax"] = o.lifeMax; e["broken"] = o.broken; e["hits"] = o.hits;
+                e["bullets"] = o.bullets; e["blasts"] = o.blasts; e["melee_hits"] = o.melee;
+                if (o.flagKind >= 0) { char b[16]; _snprintf_s(b, _TRUNCATE, "%d:%d", o.flagKind, o.flagNo); e["breakflag"] = b; }
+                if (o.zone) e["breakzone"] = true;
+                if (o.walkSlot >= 0) e["walkslot"] = o.walkSlot;
+                if (!o.se.empty()) e["se"] = o.se;
+                if (!o.fx.empty()) e["fx"] = o.fx;
+            }
+            a.push(e);
+        }
+    }
+    j["objects"] = a;
+    Json ev = Json::Array();
+    for (auto& e : events) ev.push(Json(e));
+    j["events"] = ev;
+    return j;
+}
+
+}  // namespace
+
+void Lp1BreakInstall() {
+    static bool done;
+    if (done) return;
+    done = true;
+    ReadIni();
+    Lp1MissionAddHook(&kHook);
+    void Lp1SquadLookInstall();   // lp1_squadlook.cpp (Props2): s223 squad stand-ins (audit #8)
+    Lp1SquadLookInstall();
+    Log("lp1 break: %s ([LP1Test] Breakables=%d BreakBullet=%d BreakExplosion=%d BreakMelee=%d BreakRockNear=%d; door 'mission break')",
+        g_on ? "on" : "off", g_on, g_bullet, g_blast, g_meleeDmg, g_rockNear);
+}
+
+namespace door {
+
+// mission break                         read
+// mission break <n> hit <dmg> | break | reset    (game thread, area lp1:break)
+Json BreakCommand(const std::vector<std::string>& args, const std::string& agent) {
+    if (args.size() < 3) return StatusJson();
+    if (Lower(args[1]) == "fx") {   // test: mission break fx <efl path>: spawn it where you stand (+1 m)
+        std::string path = args[2];
+        Job j;
+        j.agent = agent; j.area = "lp1:break"; j.kind = "mission"; j.target = "break fx " + path;
+        j.apply = [path](Applied& a, std::string* why) -> Step {
+            std::lock_guard<std::recursive_mutex> l(g_lock);
+            u8* me = (u8*)Lp1MissionPlayer();
+            float p[3];
+            if (!me || !Pos(me, 0x30, p)) { *why = "no player"; return Step::Failed; }
+            p[1] += 100.f;
+            bool ok = SpawnFx(path, p);
+            a.oldv = "-"; a.newv = ok ? "spawned" : "not spawned (not resident?)";
+            a.watchSeconds = 0;
+            return ok ? Step::Done : Step::Failed;
+        };
+        return Submit(j);
+    }
+    int n = atoi(args[1].c_str());
+    std::string what = Lower(args[2]);
+    float dmg = args.size() > 3 ? (float)atof(args[3].c_str()) : 0.f;
+    if (what != "hit" && what != "break" && what != "reset") {
+        Json e = Json::Object(); e["ok"] = false; e["error"] = "mission break [<n> hit <dmg>|break|reset]"; return e;
+    }
+    Job j;
+    j.agent = agent;
+    j.area = "lp1:break";
+    j.kind = "mission";
+    for (size_t i = 0; i < args.size(); i++) { if (i) j.target += " "; j.target += args[i]; }
+    j.apply = [n, what, dmg](Applied& a, std::string* why) -> Step {
+        std::lock_guard<std::recursive_mutex> l(g_lock);
+        for (auto& o : g_objs) {
+            if (o.n != n) continue;
+            char b[128];
+            _snprintf_s(b, _TRUNCATE, "life %.0f%s", o.life, o.broken ? " (broken)" : "");
+            a.oldv = b;
+            if (what == "hit") Damage(o, dmg > 0 ? dmg : (float)g_bullet, "a door command", 0);
+            else if (what == "break") Break(o, "door command");
+            else {
+                o.broken = false; o.life = o.lifeMax; o.hits = o.bullets = o.blasts = o.melee = 0;
+                std::string res, err;
+                Lp1DoorCommandNow(o.n, "auto", &res, &err);
+                if (o.walkSlot >= 0) WalkSlot(o.walkSlot, true, nullptr);
+            }
+            _snprintf_s(b, _TRUNCATE, "life %.0f%s", o.life, o.broken ? " (broken)" : "");
+            a.newv = b;
+            a.watchSeconds = 0;
+            return Step::Done;
+        }
+        *why = "no breakable door " + std::to_string(n) + " in " + (g_stage.empty() ? std::string("this stage") : g_stage);
+        return Step::Failed;
+    };
+    return Submit(j);
+}
+
+}  // namespace door

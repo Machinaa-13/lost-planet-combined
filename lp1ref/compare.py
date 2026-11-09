@@ -175,6 +175,16 @@ class Ours:
             out.append({"ref": u["ref"], "class": u["class"], "k": u["k"], "pos": u.get("pos"), "life": u.get("life"),
                         "lifeMax": u.get("lifeMax"), "group": -1 if g in (None, 255) else g,
                         "dormant": bool(d is not None and (d >> 21) & 1) if u["k"] in "HVA" else False})
+        # Props2 2026-11-08: LP1-only objects that our runtime draws as its own uScr (lp1_doors.cpp doors / props, the LP1
+        # breakables of lp1_break.cpp) count as the LP1 class they stand in for while drawn (door 'mission break':
+        # LP1 class, LP1 group, position; a broken one no longer counts, like LP1's removal; an opened door still does)
+        try:
+            for o in self.c("mission", "break").get("objects", []):
+                if o.get("present", o.get("drawn")) and o.get("cls") and o.get("pos"):
+                    out.append({"ref": "door%d" % o["n"], "class": o["cls"], "k": "O", "pos": o["pos"], "life": None,
+                                "lifeMax": None, "group": o.get("group", 0), "dormant": False, "standin": True})
+        except Exception:   # an older DLL without 'mission break'
+            pass
         party = [p for p in self.c("read", "party").get("party", []) if not p.get("you")]
         # our AI partners (LP2 bots) are not in LP1: drop the units standing on them
         for p in party:

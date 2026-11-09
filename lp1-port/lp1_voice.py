@@ -242,6 +242,9 @@ def build_bank(bank, man):
 # (archive in source-files\LP1, LP1 path under soundN\se, our name)
 SE_BANKS = [("s223", "EF\\EF_QUAKE\\EF_QUAKE", "EF_QUAKE")]   # real-time event op 0x1B "quake" (0x006A87E0)
 SE_BANKS.append(("core", "WP_COMMON\\WP_COMMON_00\\WP_COMMON_00", "WP_COMMON_00"))   # Stage2 2026-11-07: event op 0x18 (opEffect 0x006A8F30)
+# Props2 2026-11-08: the LP1 objects' own banks, for their break sounds (work\dll\src\lp1\lp1_break.cpp, lp1_doors.py BREAK)
+SE_BANKS += [("m10_s100", "OM\\OM_8653\\OM_8653", "OM_8653"), ("m00_s220", "OM\\OM_8604\\OM_8604", "OM_8604"),
+             ("m00_s220", "OM\\om_8637\\om_8637", "OM_8637"), ("m00_s220", "OM\\OM_863F\\OM_863F", "OM_863F")]
 
 
 def build_se_bank(arc, path, name, man):
