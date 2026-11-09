@@ -65,6 +65,16 @@ int FindArea(int ep, int ch) {
 CRITICAL_SECTION g_lock;
 bool g_have;          // a request is queued for the game thread
 bool g_force;         // experiment (LPC.warp "direct"): requestArea in any scene, no menu macro
+// A "direct" taken before the title is up (aInit / aPowerOn / aLogo, or aGuide's first profile load) loads 1-08 before
+// LP2's boot archives are in: the area then asks for resources that only exist inside those archives as loose files
+// ("Failed open file ... aArea_1_08.tde / Icon_PC.arc / areafsm.arc / rader_map_1_07.arc", LP2's fatal box). Every
+// copy start writes "direct 1 8" 10 s after the process start, and a busy PC (10 copies) or a long DLL start (big LP1
+// tables in [LP1Test] Redirect) puts that before the title. So a direct waits until the boot is done (g_bootDone).
+// [Debug] DirectAnyScene=1 = the old behaviour (used to provoke LP2's fatal on purpose).
+bool g_bootDone;        // the title is up (profile load finished) or a campaign area runs
+bool g_directAnyScene;  // [Debug] DirectAnyScene
+double g_titleFirst;    // when aTitle was first seen (0 = not yet)
+double g_heldSince;     // when the waiting direct was first held (0 = none held)
 WarpLevel g_req;      // the queued request
 WarpLevel g_target;   // what we're loading / last loaded
 bool g_haveLast;
@@ -518,7 +528,23 @@ void Tick(BYTE* planetArea) {
     EnterCriticalSection(&g_lock);
     ProfileTick(planetArea, now, scene);  // Relay 2026-11-02
     AlertWatch(now, scene);
-    if (g_have) {
+    if (!g_bootDone) {
+        if (scene == "aTitle" && !g_titleFirst) g_titleFirst = now;
+        bool profileBusy = g_profileWanted || g_profile == WarpProfile::Loading;
+        if (InCampaign() ||
+            (scene == "aTitle" && now - g_sceneSince >= 0.5 && (!profileBusy || now - g_titleFirst > 60.0))) {
+            g_bootDone = true;
+            if (g_heldSince) Log("warp: boot done (scene %s, %.1f s): the held direct runs now", scene.c_str(), now - g_heldSince);
+        }
+    }
+    if (g_have && g_force && !g_bootDone && !g_directAnyScene) {
+        if (!g_heldSince) {
+            g_heldSince = now;
+            Log("warp: %s held: the game is still starting (scene %s); it runs once the title is up", g_req.label.c_str(),
+                scene.empty() ? "(start-up)" : scene.c_str());
+        }
+    } else if (g_have) {
+        g_heldSince = 0;
         g_have = false;
         WarpLevel l = g_req;
         bool force = g_force;
@@ -1055,6 +1081,8 @@ bool WarpQuiet() { return g_quiet || g_hideAlert; }
 void WarpInstall() {
     InitializeCriticalSection(&g_lock);
     InitializeCriticalSection(&g_listLock);
+    g_directAnyScene = GetPrivateProfileIntW(L"Debug", L"DirectAnyScene", 0, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
+    if (g_directAnyScene) Log("warp: [Debug] DirectAnyScene=1: LPC.warp 'direct' runs in any scene, even before the title");
     HookCode((void*)0x0083C610, (void*)hkAreaMove, (void**)&oAreaMove, "sPlanetArea update 0x0083C610 (warp)");
     HookCode((void*)0x0087C340, (void*)hkAreaExit, (void**)&oAreaExit, "aAreaEpisodeBase exit 0x0087C340 (warp)");
     HookCode((void*)0x00864DC0, (void*)hkStorageReset, (void**)&oStorageReset, "save-data reset 0x00864DC0 (warp: keep the profile at the title)");  // Relay
