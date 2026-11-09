@@ -79,6 +79,17 @@ def door_up(copy):
         return False
 
 
+def exit_note(copy, pid):
+    """': fatal <text>' when the copy's DLL ended it silently (crash.cpp writes crash\\last-fatal.txt in copies)"""
+    try:
+        with open(os.path.join(ROOT, "game", copy, "crash", "last-fatal.txt"), encoding="utf-8", errors="replace") as f:
+            line = f.readline().strip()
+    except OSError:
+        return ""
+    m = re.match(r"\S+ \S+ pid (\d+) code (\S+) (\w+): (.*)", line)
+    return ": %s %s (exit code %s)" % (m.group(3), m.group(4), m.group(2)) if m and int(m.group(1)) == pid else ""
+
+
 def start_copy(copy):
     """start_copy.ps1 (Gate): no focus, LPC.warp 'direct 1 8'. Returns pid or raises."""
     if copy.upper() == "LP2" or not re.match(r"^LP2[b-z]$", copy):
@@ -103,7 +114,7 @@ def start_copy(copy):
     t0 = time.time()  # (start_copy.ps1 itself took ~15 s)
     while time.time() - t0 < 150:
         if not alive(pid):
-            raise RuntimeError("the copy exited during start-up")
+            raise RuntimeError("the copy exited during start-up" + exit_note(copy, pid))
         try:
             s = door.call("status", instance=copy, agent="scenario")
             if (s.get("area") == "aArea_1_08" or s.get("scene") == "aArea_1_08") and \

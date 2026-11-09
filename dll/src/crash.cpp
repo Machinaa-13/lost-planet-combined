@@ -9,9 +9,22 @@ bool ModuleFaultRecover(EXCEPTION_POINTERS* ep);  // module\modhost.cpp (split h
 #include <intrin.h>
 #include <dbghelp.h>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 static LPTOP_LEVEL_EXCEPTION_FILTER g_chained;
+
+// Silent copies (Hush 2026-11-08, Chris: "loads of fatals huh"): in a test copy ([Dev] NoActivate=1, or [Dev]
+// SilentFatal=1 explicitly; SilentFatal=0 turns it off) no dialog window ever appears. An error / fatal / assert box
+// (LP2's "Fatal error." box, the CRT's "Runtime Error!") writes the crash report + minidump as before, logs its text,
+// writes crash\last-fatal.txt and exits with kExitFatalBox without showing anything. Any other box is answered with its
+// default button, unseen. An unhandled exception writes its report and ends the process with kExitException (no chained
+// filter, no Windows Error Reporting UI: SEM_NOGPFAULTERRORBOX + WerSetFlags(WER_FAULT_REPORTING_NO_UI)).
+// Chris's own copy (no NoActivate) keeps the boxes. Exit codes: 0x4C504601 / 0x4C504602 ("LPF" + 1 box / 2 exception).
+static bool g_silent;
+static const UINT kExitFatalBox = 0x4C504601, kExitException = 0x4C504602;
+static thread_local int t_boxDepth;  // MessageBoxA -> MessageBoxExA ... : only the outermost hook acts
+static void SilentExitNote(const char* kind, const char* text, UINT code);
 std::string DoorCommandTail();  // Clock 2026-11-06: door\clock.cpp, the last 50 door commands
 
 // Clock 2026-11-06: the minidump is written by its own thread (MiniDumpWriteDump on the faulting thread's stack can
@@ -176,7 +189,16 @@ static LONG WINAPI OurFilter(EXCEPTION_POINTERS* ep) {
         return EXCEPTION_CONTINUE_EXECUTION;
     }
     MouseClipRelease();  // never leave the desktop mouse trapped in a dead window
-    if (InterlockedExchange(&g_inCrash, 1) == 0) WriteReport("exception", nullptr, ep, nullptr);
+    bool first = InterlockedExchange(&g_inCrash, 1) == 0;
+    if (first) WriteReport("exception", nullptr, ep, nullptr);
+    if (g_silent) {  // a copy: no chained filter (it may raise a box or WER's dialog); the report is written: end here
+        if (!first) Sleep(60000);  // another thread is writing the report and ends the process
+        char t[160];
+        _snprintf_s(t, _TRUNCATE, "exception 0x%08lX at %s", ep->ExceptionRecord->ExceptionCode,
+                    Describe((DWORD)ep->ExceptionRecord->ExceptionAddress).c_str());
+        SilentExitNote("exception", t, kExitException);
+        TerminateProcess(GetCurrentProcess(), kExitException);  // the state is broken: no DLL detach / atexit
+    }
     return g_chained ? g_chained(ep) : EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -205,18 +227,113 @@ static void ReportBox(const char* text, const char* cap, UINT type) {
     }
 }
 
-static int WINAPI hkMessageBoxA(HWND h, LPCSTR text, LPCSTR cap, UINT type) {
+// Silent copies: the box's default button (MB_DEFBUTTONn of its button set), as if Enter had been pressed
+static int DefaultAnswer(UINT type) {
+    static const int ids[7][3] = {{IDOK, IDOK, IDOK}, {IDOK, IDCANCEL, IDCANCEL}, {IDABORT, IDRETRY, IDIGNORE},
+                                  {IDYES, IDNO, IDCANCEL}, {IDYES, IDNO, IDNO}, {IDRETRY, IDCANCEL, IDCANCEL},
+                                  {IDCANCEL, IDTRYAGAIN, IDCONTINUE}};
+    UINT set = type & MB_TYPEMASK, def = (type & MB_DEFMASK) >> 8;
+    return ids[set < 7 ? set : 0][def < 3 ? def : 0];
+}
+
+// Silent copies: what ended the process, for start_copy.ps1's guard / the scenario runner (crash\last-fatal.txt,
+// one line: "<time> pid <pid> code 0x<code> <kind>: <text>"), and the same line in LPC.log
+static void SilentExitNote(const char* kind, const char* text, UINT code) {
+    std::string one = text ? text : "";
+    for (auto& ch : one) if (ch == '\r' || ch == '\n' || ch == '\t') ch = ' ';
+    while (!one.empty() && one.back() == ' ') one.pop_back();
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    char line[1200];
+    _snprintf_s(line, _TRUNCATE, "%04d-%02d-%02d %02d:%02d:%02d pid %lu code 0x%08X %s: %s\r\n", t.wYear, t.wMonth, t.wDay,
+                t.wHour, t.wMinute, t.wSecond, GetCurrentProcessId(), code, kind, one.c_str());
+    std::wstring dir = g_gameDir + L"\\crash";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    HANDLE f = CreateFileW((dir + L"\\last-fatal.txt").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (f != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(f, line, (DWORD)strlen(line), &w, nullptr); CloseHandle(f); }
+    Log("silent copy: %s, no window shown; exiting with code 0x%08X: %s", kind, code, one.c_str());
+}
+
+// Every box entry point lands here (outermost hook only). Returns true + *answer when the box must not show.
+static bool BoxHook(const char* text, const char* cap, UINT type, int* answer) {
+    if (t_boxDepth > 1) return false;  // an inner MessageBox* called by the outer one: the outer hook decided
     ReportBox(text, cap, type);
+    if (!g_silent) return false;
+    if (LooksLikeError(text, cap, type)) {
+        MouseClipRelease();
+        SilentExitNote("fatal", (std::string(cap ? cap : "") + " " + (text ? text : "")).c_str(), kExitFatalBox);
+        oExitProcess(kExitFatalBox);  // what LP2's fatal path does right after the box (_exit), minus the box
+    }
+    *answer = DefaultAnswer(type);
+    Log("silent copy: message box not shown, answered %d (its default button)", *answer);
+    return true;
+}
+
+struct BoxDepth { BoxDepth() { ++t_boxDepth; } ~BoxDepth() { --t_boxDepth; } };
+static std::string U8(LPCWSTR w) {
+    char b[1024] = "";
+    if (w) WideCharToMultiByte(CP_UTF8, 0, w, -1, b, sizeof(b), nullptr, nullptr);
+    return b;
+}
+
+static int WINAPI hkMessageBoxA(HWND h, LPCSTR text, LPCSTR cap, UINT type) {
+    BoxDepth d;
+    int a;
+    if (BoxHook(text, cap, type, &a)) return a;
     return oMessageBoxA(h, text, cap, type);
 }
 
 static int WINAPI hkMessageBoxW(HWND h, LPCWSTR text, LPCWSTR cap, UINT type) {
-    char t[512] = "", c[256] = "";
-    if (text) WideCharToMultiByte(CP_UTF8, 0, text, -1, t, sizeof(t), nullptr, nullptr);
-    if (cap) WideCharToMultiByte(CP_UTF8, 0, cap, -1, c, sizeof(c), nullptr, nullptr);
-    ReportBox(t, c, type);
+    BoxDepth d;
+    int a;
+    if (BoxHook(U8(text).c_str(), U8(cap).c_str(), type, &a)) return a;
     return oMessageBoxW(h, text, cap, type);
 }
+
+// silent copies only: the other documented box entry points (they don't all go through MessageBoxA/W)
+using MessageBoxExA_t = int(WINAPI*)(HWND, LPCSTR, LPCSTR, UINT, WORD);
+using MessageBoxExW_t = int(WINAPI*)(HWND, LPCWSTR, LPCWSTR, UINT, WORD);
+using MessageBoxIndirectA_t = int(WINAPI*)(const MSGBOXPARAMSA*);
+using MessageBoxIndirectW_t = int(WINAPI*)(const MSGBOXPARAMSW*);
+static MessageBoxExA_t oMessageBoxExA;
+static MessageBoxExW_t oMessageBoxExW;
+static MessageBoxIndirectA_t oMessageBoxIndirectA;
+static MessageBoxIndirectW_t oMessageBoxIndirectW;
+static int WINAPI hkMessageBoxExA(HWND h, LPCSTR text, LPCSTR cap, UINT type, WORD lang) {
+    BoxDepth d;
+    int a;
+    if (BoxHook(text, cap, type, &a)) return a;
+    return oMessageBoxExA(h, text, cap, type, lang);
+}
+static int WINAPI hkMessageBoxExW(HWND h, LPCWSTR text, LPCWSTR cap, UINT type, WORD lang) {
+    BoxDepth d;
+    int a;
+    if (BoxHook(U8(text).c_str(), U8(cap).c_str(), type, &a)) return a;
+    return oMessageBoxExW(h, text, cap, type, lang);
+}
+static int WINAPI hkMessageBoxIndirectA(const MSGBOXPARAMSA* p) {
+    BoxDepth d;
+    int a;
+    // text / caption may be resource ids (IS_INTRESOURCE): logged as empty then
+    const char* t = p && !IS_INTRESOURCE(p->lpszText) ? p->lpszText : "";
+    const char* c = p && !IS_INTRESOURCE(p->lpszCaption) ? p->lpszCaption : "";
+    if (BoxHook(t, c, p ? p->dwStyle : 0, &a)) return a;
+    return oMessageBoxIndirectA(p);
+}
+static int WINAPI hkMessageBoxIndirectW(const MSGBOXPARAMSW* p) {
+    BoxDepth d;
+    int a;
+    std::string t = p && !IS_INTRESOURCE(p->lpszText) ? U8(p->lpszText) : "";
+    std::string c = p && !IS_INTRESOURCE(p->lpszCaption) ? U8(p->lpszCaption) : "";
+    if (BoxHook(t.c_str(), c.c_str(), p ? p->dwStyle : 0, &a)) return a;
+    return oMessageBoxIndirectW(p);
+}
+
+// silent copies: whatever the game sets later, keep Windows' own error boxes off for this process
+static const UINT kSilentErrorMode = SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX;
+using SetErrorMode_t = UINT(WINAPI*)(UINT);
+static SetErrorMode_t oSetErrorMode;
+static UINT WINAPI hkSetErrorMode(UINT mode) { return oSetErrorMode(mode | kSilentErrorMode); }
 
 static void WINAPI hkExitProcess(UINT code) {
     Log("ExitProcess(%u) called from %s", code, Describe((DWORD)_ReturnAddress()).c_str());
@@ -230,6 +347,16 @@ static DWORD WINAPI TestCrashThread(void* p) {
     return 0;
 }
 
+// [Debug] TestFatalBox=N: N s after the start, raise a box like LP2's fatal one (caption "Fatal error.", MB_TOPMOST),
+// through user32!MessageBoxA (hooked at the function, the same hook the game's call meets). In a silent copy nothing
+// shows and the process ends with 0x4C504601; elsewhere the box shows as LP2's would.
+static DWORD WINAPI TestFatalBoxThread(void* p) {
+    Sleep((DWORD)(UINT_PTR)p * 1000);
+    Log("Debug TestFatalBox: raising a 'Fatal error.' box on purpose");
+    MessageBoxA(nullptr, "Failed open file. (LPC [Debug] TestFatalBox)\n", "Fatal error.", MB_TOPMOST);
+    return 0;
+}
+
 void CrashInstall() {
     MH_STATUS s = MH_Initialize();
     if (s != MH_OK && s != MH_ERROR_ALREADY_INITIALIZED) { Log("ERROR: MinHook init failed: %s", MH_StatusToString(s)); return; }
@@ -240,7 +367,28 @@ void CrashInstall() {
     HookCode((void*)GetProcAddress(u32, "MessageBoxA"), (void*)hkMessageBoxA, (void**)&oMessageBoxA, "MessageBoxA");
     HookCode((void*)GetProcAddress(u32, "MessageBoxW"), (void*)hkMessageBoxW, (void**)&oMessageBoxW, "MessageBoxW");
     HookCode((void*)GetProcAddress(k32, "ExitProcess"), (void*)hkExitProcess, (void**)&oExitProcess, "ExitProcess");
-    int secs = GetPrivateProfileIntW(L"Debug", L"TestCrash", 0, (g_gameDir + L"\\LPC.ini").c_str());
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    int noAct = GetPrivateProfileIntW(L"Dev", L"NoActivate", 0, ini.c_str());
+    g_silent = GetPrivateProfileIntW(L"Dev", L"SilentFatal", noAct ? 1 : 0, ini.c_str()) != 0;
+    if (g_silent) {
+        HookCode((void*)GetProcAddress(u32, "MessageBoxExA"), (void*)hkMessageBoxExA, (void**)&oMessageBoxExA, "MessageBoxExA");
+        HookCode((void*)GetProcAddress(u32, "MessageBoxExW"), (void*)hkMessageBoxExW, (void**)&oMessageBoxExW, "MessageBoxExW");
+        HookCode((void*)GetProcAddress(u32, "MessageBoxIndirectA"), (void*)hkMessageBoxIndirectA, (void**)&oMessageBoxIndirectA, "MessageBoxIndirectA");
+        HookCode((void*)GetProcAddress(u32, "MessageBoxIndirectW"), (void*)hkMessageBoxIndirectW, (void**)&oMessageBoxIndirectW, "MessageBoxIndirectW");
+        UINT before = SetErrorMode(kSilentErrorMode);
+        SetErrorMode(before | kSilentErrorMode);
+        HookCode((void*)GetProcAddress(k32, "SetErrorMode"), (void*)hkSetErrorMode, (void**)&oSetErrorMode, "SetErrorMode");
+        using WerSetFlags_t = HRESULT(WINAPI*)(DWORD);
+        auto wer = (WerSetFlags_t)GetProcAddress(k32, "WerSetFlags");
+        HRESULT hr = wer ? wer(0x20 /* WER_FAULT_REPORTING_NO_UI */) : E_NOTIMPL;
+        _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);  // our own CRT: abort() without a box / WER
+        Log("crash: silent copy ([Dev] SilentFatal=1%s): no dialog windows; fatal box -> report + exit 0x%08X, "
+            "exception -> report + exit 0x%08X; error mode 0x%X, WerSetFlags(NO_UI) 0x%08lX",
+            noAct ? ", from NoActivate=1" : "", kExitFatalBox, kExitException, GetErrorMode(), (unsigned long)hr);
+    }
+    int secs = GetPrivateProfileIntW(L"Debug", L"TestCrash", 0, ini.c_str());
     if (secs > 0) CloseHandle(CreateThread(nullptr, 0, TestCrashThread, (void*)(UINT_PTR)secs, 0, nullptr));
+    int box = GetPrivateProfileIntW(L"Debug", L"TestFatalBox", 0, ini.c_str());
+    if (box > 0) CloseHandle(CreateThread(nullptr, 0, TestFatalBoxThread, (void*)(UINT_PTR)box, 0, nullptr));
     Log("crash handler installed (reports in crash\\)");
 }
