@@ -18,6 +18,10 @@ python work\scenarios\run.py work\scenarios\suite\post_tap.py --copy LP2y     on
 - **Cleanup.** Every `s.write(...)` (and `s.ini(...)`) is undone at the end of its scenario; `s.cleanups` run first
   (party back on, keys released ...).
 
+**Opt-in scenarios** (Walker 2026-11-08): a scenario with `OPT_IN = True` (the long walking tests) runs only when
+`--tags` or `--only` picks it (`--tags walk`; the merge gate: `gate.py <Name> --scenarios walk`), never in a plain
+whole-suite run.
+
 ## Writing one
 
 A `.py` file in `suite\` (files starting with `_` are helpers, not scenarios):
@@ -62,6 +66,8 @@ mission's checkpoint teleport + 2 s, else your teleport is undone), `party(on)`,
 | `lp1_look_match.py` | Lumen3 2026-11-07 | per stage in lp1_look_fit.json: matched free-camera views with LP1Filter on; full (FilterGamma / FilterSaturation 1): game = fit prediction within 6 % per view, zone mean luma within 8 % of real LP1 and channels within 8 levels; half (0.5 / 0.5): game = prediction, brightness kept within 5 %; LP1Filter=0 off | see notes\lp1-look.md |
 | `s104_parking_lot.py` | Lot (Chris's 2026-11-06 s104 spots) | walk (W + `dev.turn` steering) from Chris's spots through LP1's VS-only walls into the parking passage and through the warehouse doorway | LP2x: FAIL with the old mission collision, PASS with the fixed `redirect_mission_s104.txt` (99 / 109 cm) |
 | `exposure_setting.py` | Expo 2026-11-07 | per game EXPOSURE / BRIGHTNESS + GAMMA: paused free-camera views in LP2 1-1, the aArea_2_18 cut-scene, s104 street + warehouse, an LP1 demo, s111: EV -1 < 0 < +1, the other game's key changes nothing, back to 0 = same picture; BRIGHTNESS lifts / sinks p5 with clipping kept; GAMMA; the settings row path (`keys.sel` / `keys.step`) | PASS (LP2o, 253 s) |
+| `walk_s104.py` (opt-in) | Walker (`work\lp1ref\walk.py`) | on foot, no teleport along a leg: Chris's s104 spots (parking passage, warehouse doorway, parking-lot drift to the mound) + route legs 0-2 of `routes\s104.json`: reached, no fall, not slower than LP1 (`routes\s104.lp1.json`) by > 25 % + 2 s | see notes\walk-report.md |
+| `walk_s223.py` (opt-in) | Walker | s223 start pit: grapple up to the walkway (aimed with `dev.turn` / `dev.turnY`, `rc.press 6`), walkway to the platform, route legs 1-3: grapple lifts you, reached, vs LP1's times | see notes\walk-report.md |
 
 Full run, split build, copy started by the runner: `work\scratch\probe\suite_final.json` / `.txt`.
 

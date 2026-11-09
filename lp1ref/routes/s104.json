@@ -1,0 +1,592 @@
+{
+ "stage": "s104",
+ "generated_by": "work\\lp1ref\\walkroute.py (Walker 2026-11-08)",
+ "start": [
+  1849.0,
+  -17440.0,
+  7402.0
+ ],
+ "start_yaw": -30.0,
+ "order": [
+  "start",
+  "zone h1 (msg)",
+  "zone h7 (cont)",
+  "spawn zone s7 (groups [41])",
+  "zone h2 (msg)",
+  "spawn zone s4 (groups [5])",
+  "zone h9 (msg)",
+  "zone h3 (msg)",
+  "spawn zone s6 (groups [20])",
+  "spawn zone s0 (groups [1])",
+  "zone h4 (msg)",
+  "spawn zone s10 (groups [42])",
+  "zone h6 (msg)",
+  "spawn zone s1 (groups [2])",
+  "spawn zone s11 (groups [43])",
+  "zone h5 (msg)",
+  "spawn zone s12 (groups [44])",
+  "spawn zone s2 (groups [3])",
+  "zone h8 (event)",
+  "spawn zone s8 (groups None)",
+  "spawn zone s3 (groups [4])",
+  "exit: jump zone h0 to s111"
+ ],
+ "graph": {
+  "tris": 5446,
+  "islands": 168
+ },
+ "legs": [
+  {
+   "name": "start -> zone h1 (msg)",
+   "kind": "route",
+   "points": [
+    [
+     1849.0,
+     -17440.0,
+     7402.0
+    ],
+    [
+     588.4,
+     -17452.8,
+     7832.9
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 1332
+  },
+  {
+   "name": "zone h1 (msg) -> zone h7 (cont)",
+   "kind": "route",
+   "points": [
+    [
+     588.4,
+     -17452.8,
+     7832.9
+    ],
+    [
+     471.4,
+     -17424.4,
+     7790.5
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 128
+  },
+  {
+   "name": "zone h7 (cont) -> spawn zone s7 (groups [41])",
+   "kind": "route",
+   "points": [
+    [
+     471.4,
+     -17424.4,
+     7790.5
+    ],
+    [
+     -2780.4,
+     -17449.0,
+     9803.5
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 3825
+  },
+  {
+   "name": "spawn zone s7 (groups [41]) -> zone h2 (msg)",
+   "kind": "route",
+   "points": [
+    [
+     -2780.4,
+     -17449.0,
+     9803.5
+    ],
+    [
+     -7211.0,
+     -17465.2,
+     8850.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 4532
+  },
+  {
+   "name": "zone h2 (msg) -> spawn zone s4 (groups [5])",
+   "kind": "route",
+   "points": [
+    [
+     -7211.0,
+     -17465.2,
+     8850.0
+    ],
+    [
+     -5746.6,
+     -17974.7,
+     2156.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 6871
+  },
+  {
+   "name": "spawn zone s4 (groups [5]) -> zone h9 (msg)",
+   "kind": "route",
+   "points": [
+    [
+     -5746.6,
+     -17974.7,
+     2156.0
+    ],
+    [
+     -7503.6,
+     -18082.0,
+     1696.3
+    ],
+    [
+     -7468.8,
+     -18056.6,
+     1564.4
+    ]
+   ],
+   "actions": [
+    {
+     "at": 1,
+     "do": "drop"
+    }
+   ],
+   "nav": "path",
+   "len_cm": 1958
+  },
+  {
+   "name": "zone h9 (msg) -> zone h3 (msg)",
+   "kind": "route",
+   "points": [
+    [
+     -7468.8,
+     -18056.6,
+     1564.4
+    ],
+    [
+     -10983.9,
+     -18305.3,
+     535.5
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 3671
+  },
+  {
+   "name": "zone h3 (msg) -> spawn zone s6 (groups [20])",
+   "kind": "route",
+   "points": [
+    [
+     -10983.9,
+     -18305.3,
+     535.5
+    ],
+    [
+     -14575.2,
+     -17958.7,
+     -1086.3
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 3956
+  },
+  {
+   "name": "spawn zone s6 (groups [20]) -> spawn zone s0 (groups [1])",
+   "kind": "route",
+   "points": [
+    [
+     -14575.2,
+     -17958.7,
+     -1086.3
+    ],
+    [
+     -15669.9,
+     -17740.0,
+     -1976.3
+    ],
+    [
+     -15869.5,
+     -17303.3,
+     -2798.4
+    ],
+    [
+     -15760.9,
+     -17238.6,
+     -3067.3
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 2677
+  },
+  {
+   "name": "spawn zone s0 (groups [1]) -> zone h4 (msg)",
+   "kind": "route",
+   "points": [
+    [
+     -15760.9,
+     -17238.6,
+     -3067.3
+    ],
+    [
+     -17110.8,
+     -17144.3,
+     -5538.5
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 2817
+  },
+  {
+   "name": "zone h4 (msg) -> spawn zone s10 (groups [42])",
+   "kind": "route",
+   "points": [
+    [
+     -17110.8,
+     -17144.3,
+     -5538.5
+    ],
+    [
+     -15299.7,
+     -17135.5,
+     -6405.8
+    ],
+    [
+     -14437.1,
+     -17140.4,
+     -9692.6
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 5406
+  },
+  {
+   "name": "spawn zone s10 (groups [42]) -> zone h6 (msg)",
+   "kind": "route",
+   "points": [
+    [
+     -14437.1,
+     -17140.4,
+     -9692.6
+    ],
+    [
+     -14437.1,
+     -17140.4,
+     -9692.6
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 0
+  },
+  {
+   "name": "zone h6 (msg) -> spawn zone s1 (groups [2])",
+   "kind": "route",
+   "points": [
+    [
+     -14437.1,
+     -17140.4,
+     -9692.6
+    ],
+    [
+     -14614.3,
+     -17170.4,
+     -10267.6
+    ],
+    [
+     -14066.9,
+     -16658.4,
+     -13682.3
+    ],
+    [
+     -14139.5,
+     -16658.4,
+     -13709.8
+    ],
+    [
+     -14113.0,
+     -16826.7,
+     -13865.5
+    ],
+    [
+     -12342.8,
+     -17298.4,
+     -14985.7
+    ]
+   ],
+   "actions": [
+    {
+     "at": 1,
+     "do": "grapple",
+     "aim": [
+      -14873.0,
+      -16458.0,
+      -12114.0
+     ]
+    },
+    {
+     "at": 2,
+     "do": "drop"
+    },
+    {
+     "at": 4,
+     "do": "drop"
+    }
+   ],
+   "nav": "path",
+   "len_cm": 6554
+  },
+  {
+   "name": "spawn zone s1 (groups [2]) -> spawn zone s11 (groups [43])",
+   "kind": "route",
+   "points": [
+    [
+     -12342.8,
+     -17298.4,
+     -14985.7
+    ],
+    [
+     -11315.5,
+     -17136.9,
+     -17252.5
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 2494
+  },
+  {
+   "name": "spawn zone s11 (groups [43]) -> zone h5 (msg)",
+   "kind": "route",
+   "points": [
+    [
+     -11315.5,
+     -17136.9,
+     -17252.5
+    ],
+    [
+     -11073.2,
+     -16445.5,
+     -18006.8
+    ]
+   ],
+   "actions": [],
+   "nav": "none",
+   "len_cm": 1052,
+   "why": [
+    "no walkable path [-11316, -17137, -17252] -> [-11073, -16446, -18007]"
+   ]
+  },
+  {
+   "name": "zone h5 (msg) -> spawn zone s12 (groups [44])",
+   "kind": "route",
+   "points": [
+    [
+     -11073.2,
+     -16445.5,
+     -18006.8
+    ],
+    [
+     -11701.4,
+     -15950.9,
+     -19902.1
+    ],
+    [
+     -9466.5,
+     -14647.5,
+     -21215.4
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 4958
+  },
+  {
+   "name": "spawn zone s12 (groups [44]) -> spawn zone s2 (groups [3])",
+   "kind": "route",
+   "points": [
+    [
+     -9466.5,
+     -14647.5,
+     -21215.4
+    ],
+    [
+     -7955.4,
+     -13567.3,
+     -24795.1
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 4033
+  },
+  {
+   "name": "spawn zone s2 (groups [3]) -> zone h8 (event)",
+   "kind": "route",
+   "points": [
+    [
+     -7955.4,
+     -13567.3,
+     -24795.1
+    ],
+    [
+     -7230.2,
+     -12654.4,
+     -26767.2
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 2291
+  },
+  {
+   "name": "zone h8 (event) -> spawn zone s8 (groups None)",
+   "kind": "route",
+   "points": [
+    [
+     -7230.2,
+     -12654.4,
+     -26767.2
+    ],
+    [
+     -7230.8,
+     -12653.5,
+     -26768.1
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 1
+  },
+  {
+   "name": "spawn zone s8 (groups None) -> spawn zone s3 (groups [4])",
+   "kind": "route",
+   "points": [
+    [
+     -7230.8,
+     -12653.5,
+     -26768.1
+    ],
+    [
+     -5990.4,
+     -11792.4,
+     -28759.1
+    ],
+    [
+     -3836.2,
+     -10850.2,
+     -28571.4
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 4858
+  },
+  {
+   "name": "spawn zone s3 (groups [4]) -> exit: jump zone h0 to s111",
+   "kind": "route",
+   "points": [
+    [
+     -3836.2,
+     -10850.2,
+     -28571.4
+    ],
+    [
+     -278.3,
+     -10600.8,
+     -28458.1
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 3568
+  },
+  {
+   "name": "parking passage (Chris 11-06, LP1 VS-only wall)",
+   "kind": "spot",
+   "points": [
+    [
+     -6379,
+     -17952,
+     2148
+    ],
+    [
+     -7100,
+     -17900,
+     1700
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 850,
+   "start": [
+    -6379,
+    -17952,
+    2148
+   ]
+  },
+  {
+   "name": "warehouse doorway (Chris 11-06, LP1 VS-only wall)",
+   "kind": "spot",
+   "points": [
+    [
+     -13950,
+     -17170,
+     -13294
+    ],
+    [
+     -14238,
+     -17170,
+     -13378
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 300,
+   "start": [
+    -13950,
+    -17170,
+    -13294
+   ]
+  },
+  {
+   "name": "parking lot drift to the mound (deep snow, Chris 11-08)",
+   "kind": "spot",
+   "points": [
+    [
+     -6379,
+     -17952,
+     2148
+    ],
+    [
+     -6379,
+     -17952,
+     2148
+    ],
+    [
+     -7200,
+     -16900,
+     6700
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 4744,
+   "start": [
+    -6379,
+    -17952,
+    2148
+   ]
+  }
+ ]
+}

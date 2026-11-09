@@ -1,0 +1,1121 @@
+{
+ "stage": "s223",
+ "generated_by": "work\\lp1ref\\walkroute.py (Walker 2026-11-08)",
+ "start": [
+  19497.0,
+  10.0,
+  -49331.0
+ ],
+ "start_yaw": -100.0,
+ "order": [
+  "start",
+  "spawn zone s4 (groups [50, 60])",
+  "zone h1 (msg,flagop)",
+  "zone h30 (cont)",
+  "zone h2 (flagop)",
+  "zone h19 (flagop)",
+  "zone h18 (flagop)",
+  "zone h3 (msg,flagop)",
+  "spawn zone s3 (groups [90])",
+  "zone h5 (flagop)",
+  "zone h4 (flagop)",
+  "zone h9 (flagop)",
+  "zone h22 (flagop)",
+  "spawn zone s1 (groups [20])",
+  "zone h6 (flagop)",
+  "zone h7 (flagop)",
+  "spawn zone s2 (groups [30])",
+  "zone h11 (msg)",
+  "zone h12 (msg)",
+  "checkpoint 1",
+  "zone h15 (msg)",
+  "zone h13 (msg)",
+  "spawn zone s0 (groups [10])",
+  "zone h14 (msg)",
+  "zone h29 (cont)",
+  "zone h0 (flagop)",
+  "spawn zone s9 (groups [70])",
+  "spawn zone s5 (groups [100])",
+  "zone h16 (msg)",
+  "spawn zone s6 (groups [40])",
+  "zone h10 (flagop)",
+  "zone h17 (msg,flagop)",
+  "spawn zone s7 (groups [41])",
+  "zone h24 (flagop)",
+  "zone h25 (flagop)",
+  "zone h26 (flagop)",
+  "zone h27 (flagop)",
+  "zone h28 (flagop)",
+  "zone h23 (flagop)",
+  "spawn zone s8 (groups [110])",
+  "zone h8 (msg,flagop)",
+  "zone h31 (flagop,cont)",
+  "exit: last checkpoint"
+ ],
+ "graph": {
+  "tris": 1500,
+  "islands": 32
+ },
+ "legs": [
+  {
+   "name": "start -> spawn zone s4 (groups [50, 60])",
+   "kind": "route",
+   "points": [
+    [
+     19497.0,
+     10.0,
+     -49331.0
+    ],
+    [
+     19500.0,
+     30.0,
+     -49350.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 28
+  },
+  {
+   "name": "spawn zone s4 (groups [50, 60]) -> zone h1 (msg,flagop)",
+   "kind": "route",
+   "points": [
+    [
+     19500.0,
+     30.0,
+     -49350.0
+    ],
+    [
+     18900.0,
+     30.0,
+     -49000.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 695
+  },
+  {
+   "name": "zone h1 (msg,flagop) -> zone h30 (cont)",
+   "kind": "route",
+   "points": [
+    [
+     18900.0,
+     30.0,
+     -49000.0
+    ],
+    [
+     19449.7,
+     30.0,
+     -49204.8
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 587
+  },
+  {
+   "name": "zone h30 (cont) -> zone h2 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     19449.7,
+     30.0,
+     -49204.8
+    ],
+    [
+     17854.8,
+     39.8,
+     -49192.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 1595
+  },
+  {
+   "name": "zone h2 (flagop) -> zone h19 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     17854.8,
+     39.8,
+     -49192.0
+    ],
+    [
+     17073.5,
+     100.4,
+     -48753.9
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 898
+  },
+  {
+   "name": "zone h19 (flagop) -> zone h18 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     17073.5,
+     100.4,
+     -48753.9
+    ],
+    [
+     17100.0,
+     100.4,
+     -48950.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 198
+  },
+  {
+   "name": "zone h18 (flagop) -> zone h3 (msg,flagop)",
+   "kind": "route",
+   "points": [
+    [
+     17100.0,
+     100.4,
+     -48950.0
+    ],
+    [
+     17064.1,
+     1442.8,
+     -50020.8
+    ]
+   ],
+   "actions": [],
+   "nav": "none",
+   "len_cm": 1718,
+   "why": [
+    "no walkable path [17100, 100, -48950] -> [17064, 1443, -50021]"
+   ]
+  },
+  {
+   "name": "zone h3 (msg,flagop) -> spawn zone s3 (groups [90])",
+   "kind": "route",
+   "points": [
+    [
+     17064.1,
+     1442.8,
+     -50020.8
+    ],
+    [
+     17324.7,
+     1487.7,
+     -50068.2
+    ],
+    [
+     17475.0,
+     1517.6,
+     -50850.0
+    ]
+   ],
+   "actions": [
+    {
+     "at": 1,
+     "do": "drop"
+    }
+   ],
+   "nav": "path",
+   "len_cm": 1065
+  },
+  {
+   "name": "spawn zone s3 (groups [90]) -> zone h5 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     17475.0,
+     1517.6,
+     -50850.0
+    ],
+    [
+     17447.5,
+     1517.6,
+     -52000.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 1150
+  },
+  {
+   "name": "zone h5 (flagop) -> zone h4 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     17447.5,
+     1517.6,
+     -52000.0
+    ],
+    [
+     17447.5,
+     1517.6,
+     -52500.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 500
+  },
+  {
+   "name": "zone h4 (flagop) -> zone h9 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     17447.5,
+     1517.6,
+     -52500.0
+    ],
+    [
+     17475.0,
+     1517.6,
+     -52720.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 222
+  },
+  {
+   "name": "zone h9 (flagop) -> zone h22 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     17475.0,
+     1517.6,
+     -52720.0
+    ],
+    [
+     17465.0,
+     1250.0,
+     -53735.0
+    ]
+   ],
+   "actions": [],
+   "nav": "none",
+   "len_cm": 1050,
+   "why": [
+    "no walkable path [17475, 1518, -52720] -> [17465, 1250, -53735]"
+   ]
+  },
+  {
+   "name": "zone h22 (flagop) -> spawn zone s1 (groups [20])",
+   "kind": "route",
+   "points": [
+    [
+     17465.0,
+     1250.0,
+     -53735.0
+    ],
+    [
+     16900.0,
+     -14.3,
+     -53500.0
+    ]
+   ],
+   "actions": [],
+   "nav": "none",
+   "len_cm": 1405,
+   "why": [
+    "no walkable path [17465, 1250, -53735] -> [16900, -14, -53500]"
+   ]
+  },
+  {
+   "name": "spawn zone s1 (groups [20]) -> zone h6 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     16900.0,
+     -14.3,
+     -53500.0
+    ],
+    [
+     17016.9,
+     -36.6,
+     -54000.1
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 514
+  },
+  {
+   "name": "zone h6 (flagop) -> zone h7 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     17016.9,
+     -36.6,
+     -54000.1
+    ],
+    [
+     16841.6,
+     -27.2,
+     -55752.6
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 1761
+  },
+  {
+   "name": "zone h7 (flagop) -> spawn zone s2 (groups [30])",
+   "kind": "route",
+   "points": [
+    [
+     16841.6,
+     -27.2,
+     -55752.6
+    ],
+    [
+     16861.8,
+     6.8,
+     -56208.5
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 458
+  },
+  {
+   "name": "spawn zone s2 (groups [30]) -> zone h11 (msg)",
+   "kind": "route",
+   "points": [
+    [
+     16861.8,
+     6.8,
+     -56208.5
+    ],
+    [
+     16895.0,
+     -1.7,
+     -56125.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 90
+  },
+  {
+   "name": "zone h11 (msg) -> zone h12 (msg)",
+   "kind": "route",
+   "points": [
+    [
+     16895.0,
+     -1.7,
+     -56125.0
+    ],
+    [
+     15708.6,
+     62.6,
+     -57373.3
+    ],
+    [
+     15675.0,
+     101.1,
+     -55700.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 3397
+  },
+  {
+   "name": "zone h12 (msg) -> checkpoint 1",
+   "kind": "route",
+   "points": [
+    [
+     15675.0,
+     101.1,
+     -55700.0
+    ],
+    [
+     14400.0,
+     56.0,
+     -54500.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 1751
+  },
+  {
+   "name": "checkpoint 1 -> zone h15 (msg)",
+   "kind": "route",
+   "points": [
+    [
+     14400.0,
+     56.0,
+     -54500.0
+    ],
+    [
+     13425.0,
+     86.2,
+     -54925.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 1064
+  },
+  {
+   "name": "zone h15 (msg) -> zone h13 (msg)",
+   "kind": "route",
+   "points": [
+    [
+     13425.0,
+     86.2,
+     -54925.0
+    ],
+    [
+     13250.0,
+     86.2,
+     -54801.7
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 214
+  },
+  {
+   "name": "zone h13 (msg) -> spawn zone s0 (groups [10])",
+   "kind": "route",
+   "points": [
+    [
+     13250.0,
+     86.2,
+     -54801.7
+    ],
+    [
+     13401.8,
+     102.1,
+     -54005.5
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 811
+  },
+  {
+   "name": "spawn zone s0 (groups [10]) -> zone h14 (msg)",
+   "kind": "route",
+   "points": [
+    [
+     13401.8,
+     102.1,
+     -54005.5
+    ],
+    [
+     14100.0,
+     86.2,
+     -52250.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 1889
+  },
+  {
+   "name": "zone h14 (msg) -> zone h29 (cont)",
+   "kind": "route",
+   "points": [
+    [
+     14100.0,
+     86.2,
+     -52250.0
+    ],
+    [
+     12450.0,
+     86.2,
+     -53769.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 2243
+  },
+  {
+   "name": "zone h29 (cont) -> zone h0 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     12450.0,
+     86.2,
+     -53769.0
+    ],
+    [
+     11900.0,
+     69.2,
+     -53750.0
+    ]
+   ],
+   "actions": [],
+   "nav": "none",
+   "len_cm": 551,
+   "why": [
+    "no walkable path [12450, 86, -53769] -> [11900, 69, -53750]"
+   ]
+  },
+  {
+   "name": "zone h0 (flagop) -> spawn zone s9 (groups [70])",
+   "kind": "route",
+   "points": [
+    [
+     11900.0,
+     69.2,
+     -53750.0
+    ],
+    [
+     11179.7,
+     145.9,
+     -53281.9
+    ],
+    [
+     11122.9,
+     61.4,
+     -53577.5
+    ],
+    [
+     10994.5,
+     72.2,
+     -54268.4
+    ],
+    [
+     12476.8,
+     102.1,
+     -54292.2
+    ]
+   ],
+   "actions": [
+    {
+     "at": 2,
+     "do": "drop"
+    }
+   ],
+   "nav": "path",
+   "len_cm": 3361
+  },
+  {
+   "name": "spawn zone s9 (groups [70]) -> spawn zone s5 (groups [100])",
+   "kind": "route",
+   "points": [
+    [
+     12476.8,
+     102.1,
+     -54292.2
+    ],
+    [
+     12476.8,
+     102.1,
+     -54292.2
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 0
+  },
+  {
+   "name": "spawn zone s5 (groups [100]) -> zone h16 (msg)",
+   "kind": "route",
+   "points": [
+    [
+     12476.8,
+     102.1,
+     -54292.2
+    ],
+    [
+     9952.2,
+     56.2,
+     -55069.2
+    ],
+    [
+     9733.4,
+     72.6,
+     -56209.5
+    ],
+    [
+     9506.4,
+     105.4,
+     -56834.4
+    ],
+    [
+     9675.0,
+     86.2,
+     -57273.4
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 4939
+  },
+  {
+   "name": "zone h16 (msg) -> spawn zone s6 (groups [40])",
+   "kind": "route",
+   "points": [
+    [
+     9675.0,
+     86.2,
+     -57273.4
+    ],
+    [
+     9890.7,
+     121.8,
+     -57637.3
+    ],
+    [
+     9945.3,
+     56.2,
+     -57923.8
+    ],
+    [
+     10800.0,
+     102.1,
+     -57150.0
+    ]
+   ],
+   "actions": [
+    {
+     "at": 2,
+     "do": "drop"
+    }
+   ],
+   "nav": "path",
+   "len_cm": 1877
+  },
+  {
+   "name": "spawn zone s6 (groups [40]) -> zone h10 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     10800.0,
+     102.1,
+     -57150.0
+    ],
+    [
+     10800.0,
+     102.1,
+     -57150.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 0
+  },
+  {
+   "name": "zone h10 (flagop) -> zone h17 (msg,flagop)",
+   "kind": "route",
+   "points": [
+    [
+     10800.0,
+     102.1,
+     -57150.0
+    ],
+    [
+     11063.0,
+     56.2,
+     -59018.2
+    ],
+    [
+     11510.5,
+     887.9,
+     -60106.0
+    ],
+    [
+     11383.1,
+     887.9,
+     -60637.4
+    ],
+    [
+     10900.0,
+     915.0,
+     -60635.0
+    ]
+   ],
+   "actions": [
+    {
+     "at": 1,
+     "do": "grapple",
+     "aim": [
+      11383.0,
+      319.0,
+      -58712.0
+     ]
+    }
+   ],
+   "nav": "path",
+   "len_cm": 4358
+  },
+  {
+   "name": "zone h17 (msg,flagop) -> spawn zone s7 (groups [41])",
+   "kind": "route",
+   "points": [
+    [
+     10900.0,
+     915.0,
+     -60635.0
+    ],
+    [
+     9500.0,
+     1199.4,
+     -60625.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 1429
+  },
+  {
+   "name": "spawn zone s7 (groups [41]) -> zone h24 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     9500.0,
+     1199.4,
+     -60625.0
+    ],
+    [
+     7900.0,
+     1887.4,
+     -60630.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 1742
+  },
+  {
+   "name": "zone h24 (flagop) -> zone h25 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     7900.0,
+     1887.4,
+     -60630.0
+    ],
+    [
+     7623.0,
+     1858.1,
+     -60594.7
+    ],
+    [
+     7289.5,
+     2373.7,
+     -60637.4
+    ],
+    [
+     6514.2,
+     2371.0,
+     -60484.8
+    ],
+    [
+     6515.0,
+     2399.8,
+     -60050.0
+    ]
+   ],
+   "actions": [
+    {
+     "at": 1,
+     "do": "grapple",
+     "aim": [
+      7303.0,
+      2372.0,
+      -60637.0
+     ]
+    }
+   ],
+   "nav": "path",
+   "len_cm": 2122
+  },
+  {
+   "name": "zone h25 (flagop) -> zone h26 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     6515.0,
+     2399.8,
+     -60050.0
+    ],
+    [
+     6515.0,
+     2400.2,
+     -58200.0
+    ]
+   ],
+   "actions": [],
+   "nav": "none",
+   "len_cm": 1850,
+   "why": [
+    "no walkable path [6515, 2400, -60050] -> [6515, 2400, -58200]"
+   ]
+  },
+  {
+   "name": "zone h26 (flagop) -> zone h27 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     6515.0,
+     2400.2,
+     -58200.0
+    ],
+    [
+     4600.0,
+     2399.8,
+     -55415.0
+    ]
+   ],
+   "actions": [],
+   "nav": "none",
+   "len_cm": 3380,
+   "why": [
+    "no walkable path [6515, 2400, -58200] -> [4600, 2400, -55415]"
+   ]
+  },
+  {
+   "name": "zone h27 (flagop) -> zone h28 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     4600.0,
+     2399.8,
+     -55415.0
+    ],
+    [
+     3000.0,
+     86.2,
+     -50250.0
+    ]
+   ],
+   "actions": [],
+   "nav": "none",
+   "len_cm": 5881,
+   "why": [
+    "no walkable path [4600, 2400, -55415] -> [3000, 86, -50250]"
+   ]
+  },
+  {
+   "name": "zone h28 (flagop) -> zone h23 (flagop)",
+   "kind": "route",
+   "points": [
+    [
+     3000.0,
+     86.2,
+     -50250.0
+    ],
+    [
+     -37.5,
+     1421.0,
+     -52433.3
+    ]
+   ],
+   "actions": [],
+   "nav": "none",
+   "len_cm": 3972,
+   "why": [
+    "no walkable path [3000, 86, -50250] -> [-38, 1421, -52433]"
+   ]
+  },
+  {
+   "name": "zone h23 (flagop) -> spawn zone s8 (groups [110])",
+   "kind": "route",
+   "points": [
+    [
+     -37.5,
+     1421.0,
+     -52433.3
+    ],
+    [
+     103.7,
+     1721.8,
+     -53190.1
+    ],
+    [
+     337.5,
+     1721.8,
+     -53028.3
+    ],
+    [
+     115.5,
+     2197.6,
+     -53675.3
+    ],
+    [
+     475.0,
+     2224.0,
+     -54750.0
+    ]
+   ],
+   "actions": [
+    {
+     "at": 2,
+     "do": "grapple",
+     "aim": [
+      115.0,
+      2198.0,
+      -53675.0
+     ]
+    }
+   ],
+   "nav": "path",
+   "len_cm": 3078
+  },
+  {
+   "name": "spawn zone s8 (groups [110]) -> zone h8 (msg,flagop)",
+   "kind": "route",
+   "points": [
+    [
+     475.0,
+     2224.0,
+     -54750.0
+    ],
+    [
+     577.3,
+     2197.6,
+     -55458.2
+    ],
+    [
+     834.5,
+     2223.8,
+     -55455.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 975
+  },
+  {
+   "name": "zone h8 (msg,flagop) -> zone h31 (flagop,cont)",
+   "kind": "route",
+   "points": [
+    [
+     834.5,
+     2223.8,
+     -55455.0
+    ],
+    [
+     736.1,
+     2287.4,
+     -55458.2
+    ],
+    [
+     460.0,
+     2224.0,
+     -55127.9
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 552
+  },
+  {
+   "name": "zone h31 (flagop,cont) -> exit: last checkpoint",
+   "kind": "route",
+   "points": [
+    [
+     460.0,
+     2224.0,
+     -55127.9
+    ],
+    [
+     407.0,
+     2197.0,
+     -55358.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 238
+  },
+  {
+   "name": "start pit grapple to the walkway (LP1 leader's spot)",
+   "kind": "spot",
+   "points": [
+    [
+     17133,
+     70,
+     -48420
+    ],
+    [
+     16696.2,
+     70.4,
+     -48375.0
+    ],
+    [
+     16468,
+     882,
+     -48450
+    ],
+    [
+     16402.0,
+     974.4,
+     -48732.2
+    ],
+    [
+     16417.7,
+     1259.9,
+     -50009.4
+    ],
+    [
+     16709,
+     1226,
+     -50115
+    ]
+   ],
+   "actions": [
+    {
+     "at": 1,
+     "do": "grapple",
+     "aim": [
+      16418.0,
+      941.0,
+      -48285.0
+     ]
+    }
+   ],
+   "nav": "path",
+   "len_cm": 3210,
+   "start": [
+    17133,
+    70,
+    -48420
+   ]
+  },
+  {
+   "name": "walkway to the platform",
+   "kind": "spot",
+   "points": [
+    [
+     16240,
+     983,
+     -48377
+    ],
+    [
+     16417.7,
+     1259.9,
+     -50009.4
+    ],
+    [
+     16709,
+     1226,
+     -50115
+    ],
+    [
+     17335,
+     1487,
+     -50168
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 2657,
+   "start": [
+    16240,
+    983,
+    -48377
+   ]
+  }
+ ]
+}

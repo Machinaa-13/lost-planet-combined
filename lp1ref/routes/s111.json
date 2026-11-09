@@ -1,0 +1,320 @@
+{
+ "stage": "s111",
+ "generated_by": "work\\lp1ref\\walkroute.py (Walker 2026-11-08)",
+ "start": [
+  590.0,
+  -120.0,
+  -13832.0
+ ],
+ "start_yaw": -160.0,
+ "order": [
+  "start",
+  "spawn zone s1 (groups [5])",
+  "zone h1 (msg)",
+  "zone h0 (cont,filter)",
+  "spawn zone s3 (groups [7])",
+  "checkpoint 2",
+  "spawn zone s0 (groups [6])",
+  "zone h2 (cont)",
+  "exit: boss uAk40"
+ ],
+ "graph": {
+  "tris": 8150,
+  "islands": 225
+ },
+ "legs": [
+  {
+   "name": "start -> spawn zone s1 (groups [5])",
+   "kind": "route",
+   "points": [
+    [
+     590.0,
+     -120.0,
+     -13832.0
+    ],
+    [
+     475.2,
+     129.8,
+     -14668.3
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 880
+  },
+  {
+   "name": "spawn zone s1 (groups [5]) -> zone h1 (msg)",
+   "kind": "route",
+   "points": [
+    [
+     475.2,
+     129.8,
+     -14668.3
+    ],
+    [
+     730.4,
+     172.1,
+     -14787.7
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 285
+  },
+  {
+   "name": "zone h1 (msg) -> zone h0 (cont,filter)",
+   "kind": "route",
+   "points": [
+    [
+     730.4,
+     172.1,
+     -14787.7
+    ],
+    [
+     829.5,
+     155.9,
+     -14816.5
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 104
+  },
+  {
+   "name": "zone h0 (cont,filter) -> spawn zone s3 (groups [7])",
+   "kind": "route",
+   "points": [
+    [
+     829.5,
+     155.9,
+     -14816.5
+    ],
+    [
+     -2326.6,
+     1162.0,
+     -26488.3
+    ]
+   ],
+   "actions": [],
+   "nav": "none",
+   "len_cm": 12133,
+   "why": [
+    "no walkable path [830, 156, -14816] -> [-2327, 1162, -26488]"
+   ]
+  },
+  {
+   "name": "spawn zone s3 (groups [7]) -> checkpoint 2",
+   "kind": "route",
+   "points": [
+    [
+     -2326.6,
+     1162.0,
+     -26488.3
+    ],
+    [
+     2649.9,
+     1413.9,
+     -27612.1
+    ],
+    [
+     2546.5,
+     1373.4,
+     -28245.7
+    ],
+    [
+     2290.9,
+     1261.3,
+     -28878.4
+    ],
+    [
+     420.0,
+     1552.0,
+     -31761.0
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 9892
+  },
+  {
+   "name": "checkpoint 2 -> spawn zone s0 (groups [6])",
+   "kind": "route",
+   "points": [
+    [
+     420.0,
+     1552.0,
+     -31761.0
+    ],
+    [
+     873.6,
+     1578.6,
+     -32286.5
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 695
+  },
+  {
+   "name": "spawn zone s0 (groups [6]) -> zone h2 (cont)",
+   "kind": "route",
+   "points": [
+    [
+     873.6,
+     1578.6,
+     -32286.5
+    ],
+    [
+     119.7,
+     1568.5,
+     -31864.7
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 864
+  },
+  {
+   "name": "zone h2 (cont) -> exit: boss uAk40",
+   "kind": "route",
+   "points": [
+    [
+     119.7,
+     1568.5,
+     -31864.7
+    ],
+    [
+     -222.1,
+     3133.6,
+     -30679.6
+    ]
+   ],
+   "actions": [],
+   "nav": "none",
+   "len_cm": 1993,
+   "why": [
+    "no walkable path [120, 1568, -31865] -> [-222, 3134, -30680]"
+   ]
+  },
+  {
+   "name": "hive entrance (start to the nests)",
+   "kind": "spot",
+   "points": [
+    [
+     590,
+     -120,
+     -13832
+    ],
+    [
+     475,
+     130,
+     -14668
+    ],
+    [
+     687.5,
+     -66.2,
+     -18091.3
+    ],
+    [
+     538.9,
+     -296.6,
+     -18138.7
+    ],
+    [
+     173.9,
+     -280.2,
+     -18450.3
+    ],
+    [
+     400,
+     300,
+     -18500
+    ],
+    [
+     229.2,
+     -292.1,
+     -18504.7
+    ],
+    [
+     287.4,
+     -341.7,
+     -18517.4
+    ],
+    [
+     320.1,
+     -364.1,
+     -18533.0
+    ],
+    [
+     464.5,
+     -620.8,
+     -18656.6
+    ],
+    [
+     2172.7,
+     -839.1,
+     -19233.9
+    ],
+    [
+     2274.5,
+     219.8,
+     -19489.8
+    ],
+    [
+     1626.6,
+     431.0,
+     -19728.6
+    ],
+    [
+     1100,
+     380,
+     -19300
+    ]
+   ],
+   "actions": [
+    {
+     "at": 3,
+     "do": "drop"
+    },
+    {
+     "at": 9,
+     "do": "drop"
+    }
+   ],
+   "nav": "path",
+   "len_cm": 11068,
+   "start": [
+    590,
+    -120,
+    -13832
+   ]
+  },
+  {
+   "name": "hive hall (nests to the boss hall)",
+   "kind": "spot",
+   "points": [
+    [
+     1100,
+     380,
+     -19300
+    ],
+    [
+     -1000,
+     1300,
+     -30500
+    ]
+   ],
+   "actions": [],
+   "nav": "none",
+   "len_cm": 11432,
+   "start": [
+    1100,
+    380,
+    -19300
+   ],
+   "why": [
+    "no walkable path [1100, 380, -19300] -> [-1000, 1300, -30500]"
+   ]
+  }
+ ]
+}

@@ -209,6 +209,10 @@ def main():
     if a.tags:
         want = set(x.strip() for x in a.tags.split(","))
         paths = [p for p in paths if want & set(getattr(load(p), "TAGS", ()))]
+    elif not a.only and os.path.isdir(a.target):
+        # Walker 2026-11-08: OPT_IN = True scenarios (long ones, e.g. the walking tests) run only when picked by
+        # --tags or --only (the gate: --scenarios walk), never in a plain whole-suite run
+        paths = [p for p in paths if not getattr(load(p), "OPT_IN", False)]
     if not paths:
         say("no scenarios")
         return 1

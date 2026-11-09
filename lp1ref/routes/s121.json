@@ -1,0 +1,244 @@
+{
+ "stage": "s121",
+ "generated_by": "work\\lp1ref\\walkroute.py (Walker 2026-11-08)",
+ "start": [
+  -32481.0,
+  -11430.0,
+  66995.0
+ ],
+ "start_yaw": 16.0,
+ "order": [
+  "start",
+  "spawn zone s4 (groups [8, 30])",
+  "zone h2 (cont)",
+  "spawn zone s18 (groups [53])",
+  "spawn zone s20 (groups [54])",
+  "spawn zone s17 (groups [51])",
+  "spawn zone s19 (groups [55])",
+  "spawn zone s5 (groups [40, 1])",
+  "exit: jump zone h0 to s124"
+ ],
+ "graph": {
+  "tris": 1826,
+  "islands": 143
+ },
+ "legs": [
+  {
+   "name": "start -> spawn zone s4 (groups [8, 30])",
+   "kind": "route",
+   "points": [
+    [
+     -32481.0,
+     -11430.0,
+     66995.0
+    ],
+    [
+     -31996.0,
+     -11394.3,
+     67684.4
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 844
+  },
+  {
+   "name": "spawn zone s4 (groups [8, 30]) -> zone h2 (cont)",
+   "kind": "route",
+   "points": [
+    [
+     -31996.0,
+     -11394.3,
+     67684.4
+    ],
+    [
+     -31972.3,
+     -11395.8,
+     67237.7
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 447
+  },
+  {
+   "name": "zone h2 (cont) -> spawn zone s18 (groups [53])",
+   "kind": "route",
+   "points": [
+    [
+     -31972.3,
+     -11395.8,
+     67237.7
+    ],
+    [
+     -29491.0,
+     -11424.7,
+     73384.6
+    ],
+    [
+     -28940.0,
+     -11394.2,
+     73839.8
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 7344
+  },
+  {
+   "name": "spawn zone s18 (groups [53]) -> spawn zone s20 (groups [54])",
+   "kind": "route",
+   "points": [
+    [
+     -28940.0,
+     -11394.2,
+     73839.8
+    ],
+    [
+     -26730.9,
+     -11394.1,
+     74865.1
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 2435
+  },
+  {
+   "name": "spawn zone s20 (groups [54]) -> spawn zone s17 (groups [51])",
+   "kind": "route",
+   "points": [
+    [
+     -26730.9,
+     -11394.1,
+     74865.1
+    ],
+    [
+     -24700.5,
+     -11395.1,
+     75235.6
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 2064
+  },
+  {
+   "name": "spawn zone s17 (groups [51]) -> spawn zone s19 (groups [55])",
+   "kind": "route",
+   "points": [
+    [
+     -24700.5,
+     -11395.1,
+     75235.6
+    ],
+    [
+     -24061.9,
+     -11443.4,
+     75748.8
+    ],
+    [
+     -23349.7,
+     -11250.0,
+     76108.2
+    ],
+    [
+     -25983.5,
+     -11250.0,
+     76131.8
+    ],
+    [
+     -28100.8,
+     -11220.0,
+     75723.4
+    ]
+   ],
+   "actions": [
+    {
+     "at": 1,
+     "do": "grapple",
+     "aim": [
+      -23350.0,
+      -11250.0,
+      76108.0
+     ]
+    }
+   ],
+   "nav": "path",
+   "len_cm": 6432
+  },
+  {
+   "name": "spawn zone s19 (groups [55]) -> spawn zone s5 (groups [40, 1])",
+   "kind": "route",
+   "points": [
+    [
+     -28100.8,
+     -11220.0,
+     75723.4
+    ],
+    [
+     -25410.7,
+     -11250.0,
+     75951.3
+    ],
+    [
+     -24997.4,
+     -11432.3,
+     75870.5
+    ],
+    [
+     -20402.7,
+     -11423.0,
+     76155.5
+    ],
+    [
+     -21181.5,
+     -11398.8,
+     76586.0
+    ],
+    [
+     -20876.9,
+     -11393.9,
+     77799.6
+    ],
+    [
+     -16331.2,
+     -12313.4,
+     78045.4
+    ],
+    [
+     -16254.6,
+     -12283.2,
+     78076.4
+    ]
+   ],
+   "actions": [
+    {
+     "at": 2,
+     "do": "drop"
+    }
+   ],
+   "nav": "path",
+   "len_cm": 14636
+  },
+  {
+   "name": "spawn zone s5 (groups [40, 1]) -> exit: jump zone h0 to s124",
+   "kind": "route",
+   "points": [
+    [
+     -16254.6,
+     -12283.2,
+     78076.4
+    ],
+    [
+     -17546.0,
+     -12300.5,
+     77802.3
+    ]
+   ],
+   "actions": [],
+   "nav": "path",
+   "len_cm": 1320
+  }
+ ]
+}
