@@ -24,6 +24,7 @@
 #include "ui_objective.h"  // Brief 2026-11-07: the current objective (LP2's own / LP1 steps)
 #include "../dev/warp.h"
 #include "../lp1/mission.h"
+#include "../lp1/lp1_marks.h"   // Results 2026-11-08: Lp1MarksResetRun
 #include "../door/json.h"
 #include "../rebuild/rebuild.h"
 #include <algorithm>
@@ -1427,6 +1428,7 @@ void IngameGameThread() {
             Log("ingame: restart checkpoint (%s) %s %s", lp1 ? "LP1" : "LP2", ok ? "requested" : "refused:", why.c_str());
         } else if (act == 3) {
             StatsChapterReset("restart mission");
+            if (lp1) Lp1MarksResetRun("restart mission");   // Results 2026-11-08: LP1 target marks: a new run
             if (lp1) ok = WarpToLp1Table(Lp1CurrentTable(), &why);
             else {
                 int first = MissionStartArea(ep, area, nullptr, nullptr);

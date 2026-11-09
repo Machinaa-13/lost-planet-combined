@@ -108,6 +108,9 @@ bool SetUiReportAction(double v) { return ReportDoor("action", v); }
 bool SetUiResults(double v) { return ReportDoor("results", v); }
 bool GetUiRank(double* v) { return ReportDoorGet("rank", v); }           // Results 2026-11-06
 bool GetUiChapterRank(double* v) { return ReportDoorGet("chapterrank", v); }  // Results 2026-11-06
+bool GetUiLp1Rank(double* v) { return ReportDoorGet("lp1rank", v); }      // Results 2026-11-08
+bool GetUiMarks(double* v) { return ReportDoorGet("marks", v); }          // Results 2026-11-08
+bool GetUiMarksNow(double* v) { return ReportDoorGet("marksnow", v); }    // Results 2026-11-08
 bool GetUiResultsState(double* v) { return ReportDoorGet("state", v); }  // Results 2026-11-06
 bool SetUiClear(double v) { return ReportDoor("clear", v); }             // Results 2026-11-06
 bool GetUiLp2Screens(double* v) { return ReportDoorGet("lp2screens", v); }  // Results 2026-11-06
@@ -314,6 +317,10 @@ const Field kFields[] = {
     {"ui.clear", nullptr, 0, T::Fn, 1, 1, true, "level", "test: end this LP2 area the way its scripts do (clearArea 0x0084DBC0(0)): LP2's results flow follows", GetUiReport, SetUiClear},
     {"ui.rank", nullptr, 0, T::Fn, -1, 4, false, "ui", "LP2's rank for the chapter in the results flow: 0 S, 1 A, 2 B, 3 C, 4 D, -1 not known", GetUiRank, NoSet},
     {"ui.chapterrank", nullptr, 0, T::Fn, -1, 4, false, "ui", "at a chapter end: LP2's chapter rank (0x00EC29B0: 0 S .. 4 D), -1 otherwise", GetUiChapterRank, NoSet},
+    // Results 2026-11-08: LP1 rank and target marks
+    {"ui.lp1rank", nullptr, 0, T::Fn, -1, 4, false, "ui", "the LP1 report's rank (ours; 0 S .. 4 D), -1 none", GetUiLp1Rank, NoSet},
+    {"ui.marks", nullptr, 0, T::Fn, 0, 65535, false, "ui", "LP1 target marks found in the run the report shows (bit n = letter n of the mission's word)", GetUiMarks, NoSet},
+    {"lp1.marks", nullptr, 0, T::Fn, 0, 65535, false, "lp1", "LP1 target marks found in this mission run so far (bit n = letter n)", GetUiMarksNow, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},

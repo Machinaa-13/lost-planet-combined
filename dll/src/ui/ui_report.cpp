@@ -19,6 +19,8 @@
 #include "ui_custom.h"
 #include "../lp1/mission.h"
 #include "../lp1/lp1_voice.h"   // Cine2 2026-11-06: Lp1VoiceReportOpened (LP1 results theme with the report)
+#include "../lp1/lp1_marks.h"   // Results 2026-11-08: LP1 target marks
+#include "ui_map.h"             // Results 2026-11-08: MapRecordRank (best LP1 rank per stage, Atlas3)
 #include "../door/json.h"
 #include "../rebuild/rebuild.h"
 #include <algorithm>
@@ -68,6 +70,10 @@ struct Report {
     std::vector<Challenge> ch;
     std::string title, sub;
     int gauge = -1;
+    // Results 2026-11-08: LP1 missions: our rank and the target marks
+    int lp1Rank = -1, lp1Score = -1, lp1Next = -1;   // rank 0 S .. 4 D; the score; the next better rank's score
+    std::string word;                                // the mission's target-mark word ("EARTH"), empty = none
+    unsigned runBits = 0, everBits = 0;              // letters found this run / in any run on this level (bit n = letter n)
 };
 std::mutex g_lock;
 Report g_rep;
@@ -167,6 +173,97 @@ bool OnLp1Stage() {
     return ep == 1 && area == 8 && Lp1TablesLoaded();
 }
 
+// ---------------------------------------------------------------- Results 2026-11-08: LP1 mission rank + target marks
+// LP1 doesn't grade missions (its result screen uIdResult00 has energy, time, kills and target marks only), so the
+// report gives LP1 missions our own rank, LP2's way: a score from the whole mission run (all its stages: the stats are
+// per stage, summed here per lp1_marks.cpp run) against what a perfect run of that mission on that difficulty would
+// score (lpc\lp1_marks.json "potential", from the converted ObjSets: work\lp1-port\lp1_marks.py). Score = survival
+// (deaths 0 / 1 / 2 / 3: 500 / 200 / 100 / 0, then -100 each: LP2's table 0x0162A904) + 20 an Akrid + 40 a human + 100
+// a VS you killed + 100 a data post + 150 a target mark found this run (LP2's 150 counter). Rank by share of the
+// potential: [UI] Lp1RankS / A / B / C (default 90 / 75 / 50 / 30 %), meant to put a careful first run (no deaths, most
+// enemies, the posts, a mark or two: ~55-70 % on Missions 1 / 2) on B. Not yet checked against real play: tune there. Kept as the best rank of each of the mission's stages (MapRecordRank).
+struct Lp1Acc { int runId = -1; std::string key; StatLine last, acc; ULONGLONG tick = 0; };
+Lp1Acc g_acc;   // game thread
+void AddLine(StatLine& d, const StatLine& s) {
+    d.kills += s.kills; d.killsHm += s.killsHm; d.killsAk += s.killsAk; d.killsVs += s.killsVs; d.killsInVs += s.killsInVs;
+    d.deaths += s.deaths; d.posts += s.posts; d.vsSeconds += s.vsSeconds; d.seconds += s.seconds;
+    d.tengCollected += s.tengCollected; d.damage += s.damage;
+}
+void Lp1AccTick(ULONGLONG now, bool lp1Stage) {   // the mission run's totals of the stages already left
+    if (!lp1Stage || now - g_acc.tick < 500) return;
+    g_acc.tick = now;
+    Lp1MarksRun m = Lp1MarksNow();
+    StatsSnapshot s = StatsNow();
+    if (m.runId != g_acc.runId) {
+        g_acc = Lp1Acc();
+        g_acc.runId = m.runId;
+        g_acc.key = s.chapterKey;
+        g_acc.tick = now;
+    } else if (s.chapterKey != g_acc.key) {
+        AddLine(g_acc.acc, g_acc.last);
+        Log("report: LP1 mission run: %s done (%.0f s, %d kills, %d deaths), on to %s", g_acc.key.c_str(), g_acc.last.seconds,
+            g_acc.last.kills, g_acc.last.deaths, s.chapterKey.c_str());
+        g_acc.key = s.chapterKey;
+    }
+    g_acc.last = s.chapter;
+}
+int Lp1Score(const StatLine& t, unsigned runBits) {
+    int d = t.deaths, surv = d <= 0 ? 500 : d == 1 ? 200 : d == 2 ? 100 : d == 3 ? 0 : -100 * (d - 3);
+    return surv + 20 * t.killsAk + 40 * t.killsHm + 100 * t.killsVs + 100 * t.posts + 150 * Lp1MarkLetterCount(runBits);
+}
+std::wstring Wd(const std::string& s) {
+    wchar_t w[256];
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, w, 256);
+    return n > 0 ? std::wstring(w) : std::wstring();
+}
+std::wstring StatsIniPath() { return g_gameDir + L"\\LPCStats.ini"; }
+// ever-found letters per mission and level: LPCStats.ini [Marks.<player>] m01_L1 = 0x3E (as LP1 keeps cInfoGame +0x694
+// per mission and level; saved at the clear, as LP1 does)
+unsigned MarksEver(int mission, int level, unsigned add) {
+    std::wstring sec = L"Marks." + Wd(StatsPlayer());
+    wchar_t key[32], v[32];
+    swprintf_s(key, L"m%02d_L%d", mission, level < 0 ? 1 : level);
+    GetPrivateProfileStringW(sec.c_str(), key, L"0", v, 32, StatsIniPath().c_str());
+    unsigned old = (unsigned)wcstoul(v, nullptr, 0), now = old | add;
+    if (now != old) {
+        swprintf_s(v, L"0x%X", now);
+        WritePrivateProfileStringW(sec.c_str(), key, v, StatsIniPath().c_str());
+    }
+    return now;
+}
+void Lp1Grade(Report& r) {   // game thread, at an LP1 report
+    Lp1MarksRun m = Lp1MarksNow();
+    StatLine t = g_acc.runId == m.runId ? g_acc.acc : StatLine();
+    AddLine(t, r.s.chapter);
+    r.s.chapter = t;   // the MISSION panel shows the whole mission run
+    if (!m.ok) { Log("report: LP1 rank: no mission data (lpc\\lp1_marks.json) for mission %d", m.mission); return; }
+    r.word = m.placed ? m.word : std::string();   // no marks block for a mission without marks (Mission 0, s223)
+    r.runBits = m.runBits;
+    r.everBits = r.word.empty() ? 0 : MarksEver(m.mission, m.level, m.runBits);
+    int pot = m.potential > 0 ? m.potential : 3000;
+    int pct[4] = {IniInt(L"UI", L"Lp1RankS", 90), IniInt(L"UI", L"Lp1RankA", 75), IniInt(L"UI", L"Lp1RankB", 50),
+                  IniInt(L"UI", L"Lp1RankC", 30)};
+    int sc = Lp1Score(t, m.runBits), rk = 4;
+    for (int i = 0; i < 4; i++) if (sc * 100 >= pot * pct[i]) { rk = i; break; }
+    r.lp1Score = sc;
+    r.lp1Rank = rk;
+    r.lp1Next = rk == 0 ? -1 : (pot * pct[rk - 1] + 99) / 100;
+    std::string st = m.stages;
+    for (size_t p = 0; p < st.size();) {   // the best rank per stage of the mission (Atlas3's map / Campaign list)
+        size_t e = st.find(' ', p);
+        std::string one = st.substr(p, e == std::string::npos ? std::string::npos : e - p);
+        if (!one.empty()) MapRecordRank("lp1_" + one, 5 - rk);
+        if (e == std::string::npos) break;
+        p = e + 1;
+    }
+    Log("report: LP1 rank %s (Lost Planet Combined): mission %d run score %d of %d (%d%%; S/A/B/C at %d/%d/%d/%d%%): %d deaths,"
+        " kills %d Akrid %d human %d VS, %d posts, target marks %d of %zu (0x%X, ever 0x%X) %s", kRankLetter[rk], m.mission, sc,
+        pot, sc * 100 / pot, pct[0], pct[1], pct[2], pct[3], t.deaths, t.killsAk, t.killsHm, t.killsVs, t.posts,
+        Lp1MarkLetterCount(m.runBits), r.word.size(), m.runBits, r.everBits, r.word.c_str());
+}
+std::atomic<int> g_lp1RankNow{-1};       // door ui.lp1rank
+std::atomic<unsigned> g_marksRunNow{0};  // door ui.marks (letters found this run, at the report)
+
 void Open(bool lp1) {
     Report r;
     r.s = StatsNow();
@@ -182,6 +279,9 @@ void Open(bool lp1) {
         r.title = "LOST PLANET 2  -  CHAPTER COMPLETE";
         r.sub = k.size() > 4 ? "Episode " + k.substr(4, k.find('-') - 4) + "  -  Chapter " + k.substr(k.find('-') + 1) : k;
     }
+    if (lp1) Lp1Grade(r);   // Results 2026-11-08
+    g_lp1RankNow = r.lp1Rank;
+    g_marksRunNow = r.runBits;
     {
         std::lock_guard<std::mutex> l(g_lock);
         g_rep = r;
@@ -328,6 +428,7 @@ void ReportGameThread() {  // dev\warp.cpp hkAreaMove via IngameGameThread
     bool gameplay = !strncmp(sc, "aArea_", 6) && rb::CameraIfFresh();
     if (gameplay) { int g = GaugeNow(); if (g >= 0) g_lastGauge = g; }
     ULONGLONG now = GetTickCount64();
+    Lp1AccTick(now, gameplay && !g_up && OnLp1Stage());   // Results 2026-11-08: LP1 mission run totals
     // LP2: the results scene
     bool results = !strcmp(sc, "aCampaignResult");
     if (!results) { g_gaveBack = false; g_drive = false; g_quit = false; if (!g_up) { g_rank = -1; g_chapterRank = -1; } }  // Results 2026-11-06
@@ -364,7 +465,7 @@ void ReportGameThread() {  // dev\warp.cpp hkAreaMove via IngameGameThread
         if (req == 1 && g_lp1) Log("report: next mission (LP1): %s", Lp1MissionNextNow(&why) ? "requested" : why.c_str());
         else if (req == 1) Log("report: next level: running LP2's results screens out (their own timeout paths) until the scene moves on");
         else if (req == 2) Log("report: quit to main menu (%s)", g_lp1 ? "now" : "after LP2's results flow has saved");
-        else if (req == 3) { IngameRequestAction(3); Log("report: restart mission"); }
+        else if (req == 3) { if (g_lp1) Lp1MarksResetRun("report: restart mission"); IngameRequestAction(3); Log("report: restart mission"); }  // Results 2026-11-08: + a new marks run
         if (req == 2 && g_lp1) ToTitle();
     }
     int busy = g_busy;
@@ -423,6 +524,9 @@ bool ReportDoor(const char* what, double v) {
 bool ReportDoorGet(const char* what, double* v) {
     if (!strcmp(what, "rank")) { *v = g_rank; return true; }
     if (!strcmp(what, "chapterrank")) { *v = g_chapterRank; return true; }
+    if (!strcmp(what, "lp1rank")) { *v = g_lp1RankNow; return true; }    // Results 2026-11-08
+    if (!strcmp(what, "marks")) { *v = (double)g_marksRunNow; return true; }   // Results 2026-11-08: bits at the report
+    if (!strcmp(what, "marksnow")) { *v = (double)Lp1MarksNow().runBits; return true; }   // Results 2026-11-08: live
     if (!strcmp(what, "state")) { *v = !strcmp(Scene(), "aCampaignResult") ? (double)g_flowState : -1; return true; }
     // LP2's own result screens would show: its results scene without our report over it (Flash not hidden)
     if (!strcmp(what, "lp2screens")) { *v = !strcmp(Scene(), "aCampaignResult") && !ReportVisible() ? 1 : 0; return true; }
@@ -543,6 +647,7 @@ void ReportFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         // and then scales in
         int ark = g_lp1 ? -1 : (int)g_rank, crk = g_lp1 ? -1 : (int)g_chapterRank;
         int rk = crk >= 0 && crk <= 4 ? crk : ark;
+        if (g_lp1) ark = rk = r.lp1Rank;   // Results 2026-11-08: LP1 missions get our rank (LP1 has none)
         if (ark >= 0 && ark <= 4 && rk >= 0 && rk <= 4) {
             static float since;
             static int lastRk = -1;
@@ -559,11 +664,13 @@ void ReportFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
             dl->AddText(f, fs, ImVec2(floorf((b0.x + b1.x - ts.x) * 0.5f), floorf((b0.y + b1.y - ts.y) * 0.5f - H * 0.003f)),
                         Alpha(rk == 0 ? col::Orange : col::Ice, ra), kRankLetter[rk]);
             float tx = x;
-            bool chap = rk == crk;
-            Text(dl, Font::Small, ImVec2(tx, y), Alpha(col::OrangeText, a), chap ? "CHAPTER RANK" : "AREA RANK");
-            int sc = g_rankScore, nx = g_rankNext;
+            bool chap = !g_lp1 && rk == crk;
+            float lw0 = Text(dl, Font::Small, ImVec2(tx, y), Alpha(col::OrangeText, a), g_lp1 ? "RANK" : chap ? "CHAPTER RANK" : "AREA RANK");
+            if (g_lp1)   // Results 2026-11-08: say whose rank it is (LP1 itself never graded missions)
+                Text(dl, Font::Small, ImVec2(tx + lw0 + H * 0.012f, y), Alpha(col::Muted, ra), "Lost Planet Combined");
+            int sc = g_lp1 ? r.lp1Score : (int)g_rankScore, nx = g_lp1 ? r.lp1Next : (int)g_rankNext;
             if (sc >= 0) {
-                sprintf_s(v, "LP2 score %d", sc);
+                sprintf_s(v, g_lp1 ? "Score %d" : "LP2 score %d", sc);
                 Text(dl, Font::Body, ImVec2(tx, y + H * 0.028f), Alpha(col::Ice, ra), v);
                 if (chap) sprintf_s(v, "This area: %s", kRankLetter[ark]);
                 else if (nx > 0) sprintf_s(v, "%s rank at %d", kRankLetter[ark - 1], nx);
@@ -571,6 +678,33 @@ void ReportFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
                 Text(dl, Font::Small, ImVec2(tx, y + H * 0.068f), Alpha(col::IceDim, ra), FitS(Font::Small, v, w - bs - H * 0.02f).c_str());
             }
             y += bs + H * 0.02f;
+        }
+        // Results 2026-11-08 (Chris: "those coins around LP1 ... add them to the after action report"): LP1's target
+        // marks, one tile per letter of the mission's word as LP1's own result screen shows them: found this run =
+        // orange, found in an earlier run = dim letter, not found yet = empty
+        if (g_lp1 && !r.word.empty()) {
+            int n = (int)r.word.size(), got = 0;
+            for (int i = 1; i <= n; i++) got += (r.runBits >> i) & 1;
+            Text(dl, Font::Small, ImVec2(x, y), Alpha(col::OrangeText, a), "TARGET MARKS");
+            sprintf_s(v, "%d / %d", got, n);
+            RT(dl, Font::Small, x + w, y, Alpha(got == n ? col::OrangeText : col::Ice, a), v);
+            y += H * 0.032f;
+            float ts = fminf(H * 0.042f, (w - H * 0.006f * (n - 1)) / n), gap = H * 0.006f;
+            ImFont* f = GetFont(Font::Item);
+            for (int i = 1; i <= n; i++) {
+                bool now = (r.runBits >> i) & 1, ever = (r.everBits >> i) & 1;
+                ImVec2 t0(x + (i - 1) * (ts + gap), y), t1(t0.x + ts, t0.y + ts);
+                dl->AddRectFilled(t0, t1, Alpha(now ? IM_COL32(255, 122, 26, 90) : IM_COL32(14, 20, 28, 220), a));
+                dl->AddRect(t0, t1, Alpha(now ? col::Orange : col::SteelEdge, a));
+                char ch[2] = {now || ever ? r.word[i - 1] : '\0', 0};
+                if (ch[0]) {
+                    float fs = ts * 0.72f;
+                    ImVec2 sz = f->CalcTextSizeA(fs, FLT_MAX, 0.f, ch);
+                    dl->AddText(f, fs, ImVec2(floorf((t0.x + t1.x - sz.x) * 0.5f), floorf((t0.y + t1.y - sz.y) * 0.5f)),
+                                Alpha(now ? col::Ice : col::Muted, a), ch);
+                }
+            }
+            y += ts + H * 0.022f;
         }
         auto row = [&](const char* k, const std::string& val, ImU32 col_ = 0) {
             Text(dl, Font::Small, ImVec2(x, y), Alpha(col::IceDim, a), k);
