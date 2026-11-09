@@ -92,7 +92,40 @@ bool SetModel(void* unit, void* model) {
     __try { ((SetModel_t)(*(void***)unit)[0x44 / 4])(unit, nullptr, model); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
+// ---------------------------------------------------------------- uHm04's grapple (Props2 2026-11-08, Gait's s223_ai_grapple
+// regression at spot 9): uHm41::vfunc_53 0x00C37590 copies its anchor weapon's "wire stuck" bit (FUN_009B6060 = the
+// first live hand weapon of anchor category 0x10; its mStatus +0xCC0 bit 0x800000) into its own mStatus every update
+// (set when stuck, cleared by vtable +0x114 when not). LP1's leader class uHm04 (0x00C20D50) doesn't: its wire never
+// counted as stuck, so Squad2's AnchorStep saw "the wire didn't stick" and LP2's reel-up stopped half way (y 745).
+// We do uHm41's copy for squad members of class uHm04 once per frame. [LP1Test] Lp1LeaderWire=1.
+int g_leaderWire = 1;
+long g_wireCopies = 0;
+using FirstAnchor_t = unsigned char*(__fastcall*)(void* unit);
+using ClearStat_t = void(__fastcall*)(void* self, void* edx, unsigned lo, unsigned hi);
+void WireCopy(unsigned char* u) {
+    __try {
+        unsigned char* w = ((FirstAnchor_t)0x009B6060)(u);
+        if (!w) return;
+        unsigned* st = (unsigned*)(u + 0xCC0);
+        if (*(unsigned*)(w + 0xCC0) & 0x800000) {
+            if (!(*st & 0x800000)) { *st |= 0x800000; g_wireCopies++; }
+        } else if (*st & 0x800000) {
+            ((ClearStat_t)(*(void***)u)[0x114 / 4])(u, nullptr, 0x800000, 0);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+void LeaderWire() {
+    if (!g_leaderWire) return;
+    for (int h = 0, n = Lp1SquadCount(); h < n; h++) {
+        Lp1SquadMember m{};
+        unsigned type = 0;
+        if (!Lp1SquadGet(h, &m) || m.vs || !m.present || !m.unit) continue;
+        if (RdU((unsigned char*)m.unit + 0x1C, &type) && (type & 0xFFFF0000) == 0x01040000) WireCopy((unsigned char*)m.unit);
+    }
+}
+
 void VsFrame(const char*, double, float) {
+    LeaderWire();
     if (!g_vs08 || g_vsTries > 3) return;
     for (int h = 0, n = Lp1SquadCount(); h < n; h++) {
         Lp1SquadMember m{};
@@ -134,7 +167,8 @@ void Lp1SquadLookInstall() {
     done = true;
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_grenade = GetPrivateProfileIntW(L"LP1Test", L"Lp1Grenade", 1, ini.c_str());
-    g_vs08 = GetPrivateProfileIntW(L"LP1Test", L"Lp1Vs08Model", 0, ini.c_str());   // default off: see the note above
+    g_vs08 = GetPrivateProfileIntW(L"LP1Test", L"Lp1Vs08Model", 0, ini.c_str());
+    g_leaderWire = GetPrivateProfileIntW(L"LP1Test", L"Lp1LeaderWire", 1, ini.c_str());   // default off: see the note above
     Lp1MissionAddHook(&kVsHook);
     if (*kBound != 0x15) { Log("lp1 squadlook: 0x00F81B68 is 0x%02X, not 0x15: grenade swap off (exe differs)", *kBound); return; }
     if (g_grenade) HookCode((void*)0x00F81980, (void*)hkCreateHm, (void**)&oCreateHm, "createHmWithArms 0x00F81980 (LP1 uWp08 grenade)");
