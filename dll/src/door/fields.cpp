@@ -120,6 +120,7 @@ extern "C" bool LpcClockField(const char* name, double* v);  // Clock 2026-11-06
 #define CLOCKF(n) bool GetTm_##n(double* v) { return LpcClockField(#n, v); }            // Clock 2026-11-06
 CLOCKF(paused) CLOCKF(scale) CLOCKF(uncapped) CLOCKF(updates) CLOCKF(stepLeft) CLOCKF(frames) CLOCKF(gameTime)  // Clock
 #undef CLOCKF                                                                           // Clock 2026-11-06
+// partner engage range (party.cpp, Squad 2026-11-02)
 bool GetEngage(double* v) { *v = PartyEngageGet(); return true; }
 bool SetEngage(double v) { return PartyEngageSet((float)v); }
 // loadout & customization screen (ui_custom.cpp, Tailor 2026-11-02)
