@@ -580,6 +580,14 @@ def void_colour(fc):
 # one (pinwheel of triangles on the inside walls). LP1 models with LOD masks: s102_10, s104 (11 models), s111_s,
 # s113, s121; s104 / s102 / s121 have far-only geometry, so they keep both sets.
 LP1_LOD_MODELS = {"scr\\stage1\\s111\\s111_s", "scr\\stage1\\s113\\s113"}
+# Drift2 2026-11-08: post-passes on the written models (run at the end of main(), after the manifest):
+#  - lp1_lodcull.py: far-LOD (0xFE) triangles that lie within 6 m of near geometry are not drawn. s104's far snow
+#    (zimen2 mesh 8) bulged up to 2.8 m over the near snow in front of the parking passage: Chris's "hill at the
+#    entrance". Every s104 far triangle is within 6 m of near geometry (no far-only geometry there after all).
+#  - lp1_deepsnow.py (Match): the drift snow drawn at LP1's deep-snow walk height, as a smooth drop field.
+# Candidates not switched on (unchecked against LP1): lodcull s102 / s121, deepsnow s102 s105 s106 s123 s124 s141 ...
+LODCULL_STAGES = {"s104"}
+DEEPSNOW_STAGES = {"s104"}
 
 # Lumen2 2026-11-03: stages whose LP1 scenery point lights (group 2) are NOT baked into the lightmaps. s223: real LP1
 # (reference shots from game\LP1run at matched views, notes\lp1-look.md "s223 lighting (Lumen2)") shows no light at
@@ -966,6 +974,8 @@ def main():
                     help="draw LP1's near and far LOD meshes together for every model (before 2026-11-03), "
                          "ignoring LP1_LOD_MODELS")
     ap.add_argument("--flat-ocean", action="store_true", help="old flat lightmap sea plane even for OCEAN_LOOK_STAGES")
+    ap.add_argument("--no-lodcull", action="store_true", help="keep LP1 far-LOD triangles for LODCULL_STAGES (Drift2)")
+    ap.add_argument("--no-deepsnow", action="store_true", help="don't lower the deep-snow drifts for DEEPSNOW_STAGES (Drift2)")
     ap.add_argument("--no-om", action="store_true", help="don't bake _OM for OM_STAGES (Lumen2 2026-11-03)")
     ap.add_argument("--point-lights", action="store_true",
                     help="bake LP1's scenery point lights even for NO_POINT_LIGHT_STAGES (Lumen2 2026-11-03)")
@@ -1320,6 +1330,15 @@ def main():
     print("textures converted", man["textures_converted"], "| missing", missing)
     print("scheduler", man["scheduler"]["check"])
     print("redirects", man["redirects"])
+    # Drift2 2026-11-08: post-passes (they read the manifest written above)
+    if a.stage.lower() in LODCULL_STAGES and not a.no_lodcull:
+        import lp1_lodcull
+        r = lp1_lodcull.cull_stage(a.stage, a.out)
+        print("lodcull", {k: v for k, v in r.items() if k != "models"})
+    if a.stage.lower() in DEEPSNOW_STAGES and not a.no_deepsnow:
+        import lp1_deepsnow
+        r = lp1_deepsnow.convert_stage(a.stage, a.out, force=True)
+        print("deepsnow", {k: v for k, v in r.items() if k not in ("models", "hashes")})
 
 
 if __name__ == "__main__":
