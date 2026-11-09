@@ -653,7 +653,8 @@ static std::string Command(const std::string &line0)
             "teleport x y z [yaw] | fly on|off | freecam on|off|pose px py pz tx ty tz [fov]|read | shot [name] | "
             "time pause|resume|step [N]|status | god on|off | notarget on|off | energy on|off | kill <uN|group N|class pat> [hard] | "
             "flag <kind> <no> [0|1|2] | nav row <R>|cancel|status | mission result <n> | jump <stage hex> x y z yaw | "
-            "key <dik> [frames] [delay] | hold <dik> 0|1 | ref <lp1ref.cmd line> | poke <addr> <u32|f:x|b:x>");
+            "key <dik> [frames] [delay] | hold <dik> 0|1 | ref <lp1ref.cmd line> | poke <addr> <u32|f:x|b:x> | "
+            "mouse [dx dy] | face <yaw> [reset] | camreset");
         return j.done();
     }
     if (c == "status") return Status();
@@ -797,6 +798,29 @@ static std::string Command(const std::string &line0)
         if (s == "row") { int r = atoi(arg(2).c_str()); if (r < 0 || r >= 57) return Err("nav row 0..56"); g_navRow = r; J j; j.bl("ok", true).num("armed_row", r).str("name", RowName(r)); return j.done(); }
         if (s == "cancel") { g_navRow = -1; J j; j.bl("ok", true); return j.done(); }
         J j; j.bl("ok", true).num("armed_row", g_navRow); return j.done();
+    }
+    // Walker 2026-11-08: walking tests (work\lp1ref\walk.py). `mouse dx dy` = injected mouse counts per mouse read
+    // (lp1ref.cpp; the real mouse stays ignored), `mouse` = status; `face <yaw> [reset]` = the player's facing only
+    // (position untouched), with `reset` the camera behind it (as camreset)
+    if (c == "mouse") {
+        extern volatile int g_mouseDX, g_mouseDY; extern volatile unsigned g_mouseReads;
+        if (a.size() > 2) { g_mouseDX = atoi(arg(1).c_str()); g_mouseDY = atoi(arg(2).c_str()); }
+        else if (a.size() > 1) { g_mouseDX = atoi(arg(1).c_str()); g_mouseDY = 0; }
+        J j; j.bl("ok", true).num("dx", g_mouseDX).num("dy", g_mouseDY).num("reads", g_mouseReads); return j.done();
+    }
+    if (c == "face") {
+        if (a.size() < 2) return Err("face <yaw> [reset]");
+        float yaw = fl(1); bool reset = Has(a, "reset");
+        return RunJob([=]() {
+            DWORD me = g_player; if (!Alive(me)) return Err("no player unit (not in gameplay)");
+            float h = yaw * 0.5f * 0.01745329f; float q[4] = { 0, sinf(h), 0, cosf(h) }; Wr(me + U_QUAT, q, 16);
+            if (reset) {
+                DWORD pm = D(A_PLAYERS), cam = 0;
+                for (int i = 0; pm && i < 16 && !cam; i++) { DWORD s = D(pm + 0x30 + i * 4); if (s && (B(s + 8) & 1)) cam = D(s + 0x164); }
+                if (Alive(cam)) { typedef void(__fastcall *Reset_t)(DWORD, DWORD); ((Reset_t)0x006BBD20)(cam, 0); }
+            }
+            J j; j.bl("ok", true).num("yaw", yaw).bl("reset", reset); return j.done();
+        });
     }
     if (c == "camreset") {
         // Mirror 2026-11-08: the game camera behind the player (uCamera::resetBehindPlayer 0x006BBD20 on the local slot's

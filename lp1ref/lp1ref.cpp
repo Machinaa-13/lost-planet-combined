@@ -81,15 +81,35 @@ static GetDeviceData_t oGetDeviceData;
 static SetCoop_t oSetCoop;
 static Acquire_t oAcquire;
 static CreateDevice_t oCreateDevice;
+// Walker 2026-11-08: injected mouse counts (door `mouse dx dy`, per mouse read; walk.py steers with them). The real
+// mouse still reads as nothing. Buffered reads of the mouse get the same counts at most once per frame.
+volatile int g_mouseDX, g_mouseDY;
+volatile unsigned g_mouseReads;          // mouse state / data reads that carried injected counts
+static IDirectInputDevice8A *g_mouseDev;
+static const GUID kSysMouse = { 0x6F1D2B60, 0xD5A0, 0x11CF, { 0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00 } };
 static HRESULT STDMETHODCALLTYPE hkGetDeviceState(IDirectInputDevice8A *d, DWORD n, LPVOID out)
 {
     if (n == 256) { memcpy(out, g_keys, 256); return DI_OK; }                      // keyboard
-    if (n == sizeof(DIMOUSESTATE) || n == sizeof(DIMOUSESTATE2)) { memset(out, 0, n); return DI_OK; }  // mouse
+    if (n == sizeof(DIMOUSESTATE) || n == sizeof(DIMOUSESTATE2)) {                 // mouse: only injected counts
+        memset(out, 0, n);
+        DIMOUSESTATE *m = (DIMOUSESTATE *)out; m->lX = g_mouseDX; m->lY = g_mouseDY;
+        if (g_mouseDX || g_mouseDY) g_mouseReads++;
+        return DI_OK;
+    }
     return oGetDeviceState(d, n, out);                                               // pads: foreground only
 }
 static HRESULT STDMETHODCALLTYPE hkGetDeviceData(IDirectInputDevice8A *d, DWORD sz, LPDIDEVICEOBJECTDATA o, LPDWORD n, DWORD f)
 {
+    static unsigned lastFrame = ~0u;
+    DWORD cap = n ? *n : 0;
     if (n) *n = 0;     // no buffered events from the real devices
+    if (d == g_mouseDev && o && cap >= 2 && sz >= sizeof(DIDEVICEOBJECTDATA) && !(f & DIGDD_PEEK) && (g_mouseDX || g_mouseDY) && lastFrame != g_frame) {
+        lastFrame = g_frame;
+        memset(o, 0, sz * 2);
+        o->dwOfs = DIMOFS_X; o->dwData = (DWORD)g_mouseDX;
+        LPDIDEVICEOBJECTDATA o2 = (LPDIDEVICEOBJECTDATA)((BYTE *)o + sz); o2->dwOfs = DIMOFS_Y; o2->dwData = (DWORD)g_mouseDY;
+        *n = 2; g_mouseReads++;
+    }
     return DI_OK;
 }
 // every device background + non-exclusive, whatever LP1 asks: it must never own the mouse / keyboard (2026-11-03:
@@ -108,6 +128,7 @@ static HRESULT STDMETHODCALLTYPE hkAcquire(IDirectInputDevice8A *d)
 static HRESULT STDMETHODCALLTYPE hkCreateDevice(IDirectInput8A *di, REFGUID g, LPDIRECTINPUTDEVICE8A *dev, LPUNKNOWN u)
 {
     HRESULT hr = oCreateDevice(di, g, dev, u);
+    if (SUCCEEDED(hr) && dev && *dev && IsEqualGUID(g, kSysMouse)) { g_mouseDev = *dev; Log("mouse device %p", *dev); }  // Walker 2026-11-08
     if (SUCCEEDED(hr) && dev && *dev && !oGetDeviceState) {
         void **vt = *(void ***)*dev;
         MH_CreateHook(vt[9], (void *)hkGetDeviceState, (void **)&oGetDeviceState);
