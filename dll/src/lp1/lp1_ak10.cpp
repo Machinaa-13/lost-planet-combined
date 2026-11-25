@@ -476,6 +476,7 @@ void EndBusy(Unit& s) { s.busy = false; s.done = true; }
 
 void StepAct(Unit& s, float dt) {
     u8* u = s.unit;
+    // (all of them: lunge delay, catwalk wait, path walk + end wait of 0x13 / 0x14, the 0x17 hold; script ops 0x21 / 0x22)
     // LP1's act timers count sPlanetMain +0x68, 60 fps frames (0.5 per update at 120 fps; measured in game\LP1m: the
     // lunge's 8-frame timer ran out after 16 updates, 4 motion frames), LP2's unit dt (+0x14) counts 30 fps frames
     // (0.25 at 120 fps). Timers ported from LP1 therefore run on dt x 2 (Akfix 2026-11-24: the lunge volume came 4
@@ -523,7 +524,7 @@ void StepAct(Unit& s, float dt) {
                 }
                 return;
             case 2:
-                s.pathAlong += dt * s.pathSpeed;
+                s.pathAlong += dt60 * s.pathSpeed;   // LP1 0x00776430: speed x +0x68
                 while (s.pathAlong > s.pathSeg) {
                     s.pathAlong -= s.pathSeg;
                     s.pathIdx++;
@@ -535,7 +536,7 @@ void StepAct(Unit& s, float dt) {
                 return;
             case 3: s.timer = g_d.K("blend30", 30.f); s.step = 4; // fall through
             case 4:
-                s.timer -= dt;
+                s.timer -= dt60;
                 if (Finished(u)) Play(s, 0x39, 0.f, 0.f, 4);
                 if (s.timer <= 0.f) s.step = 5;
                 return;
@@ -581,7 +582,7 @@ void StepAct(Unit& s, float dt) {
                 return;
             case 2:
                 if (s.timer <= 0.f) { Play(s, 0x3A, b30, 0.f, 4); s.step = 3; return; }
-                s.timer -= dt;
+                s.timer -= dt60;   // LP1 0x00778160: the 180-frame hold counts +0x68
                 if (Finished(u)) Play(s, 0x39, 0.f, 0.f, 4);
                 return;
             case 3: if (Finished(u)) { Play(s, 0, b30, 0.f, 0); EndBusy(s); s.step = 4; } return;
@@ -783,9 +784,9 @@ void RunScript(Unit& s, float dt) {
         case 0x15: if (in.a[0] < 16) s.reg[in.a[0]] = (float)(int)in.a[1]; fr.pc++; break;
         case 0x17: if (in.a[0] < 16) s.reg[in.a[0]] += (float)(int)in.a[1]; fr.pc++; break;
         case 0x18: if (in.a[0] < 16) s.reg[in.a[0]] -= (float)(int)in.a[1]; fr.pc++; break;
-        case 0x21: if (in.a[0] < 16) s.reg[in.a[0]] += (float)(int)in.a[1] * dt; fr.pc++; break;
+        case 0x21: if (in.a[0] < 16) s.reg[in.a[0]] += (float)(int)in.a[1] * dt * g_d.K("lp1_frame_scale", 2.f); fr.pc++; break;
         case 0x22:
-            if (in.a[0] < 16) { s.reg[in.a[0]] -= (float)(int)in.a[1] * dt; if (s.reg[in.a[0]] < 0.f) s.reg[in.a[0]] = 0.f; }
+            if (in.a[0] < 16) { s.reg[in.a[0]] -= (float)(int)in.a[1] * dt * g_d.K("lp1_frame_scale", 2.f); if (s.reg[in.a[0]] < 0.f) s.reg[in.a[0]] = 0.f; }
             fr.pc++;
             break;
         case 0xC: case 0x1D: fr.pc++; break;
@@ -1257,6 +1258,14 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
         if (s.unit) { Rd(s.unit + 0x2A4, &mot); Rd(s.unit + 0x2B8, &fr); Rd(s.unit + 0x2A8, &st); }
         _snprintf_s(b, _TRUNCATE, "0x%02X frame %.1f state %u", mot, fr, st); e["motion"] = b;
         e["think_paused"] = s.think != nullptr;
+        if (args.size() > 1 && _stricmp(args[1].c_str(), "joints") == 0 && s.unit) {   // world positions of LP1 joint ids
+            Json js = Json::Object();
+            for (int id : {0, 1, 3, 8, 9, 15, 17, 47, 49, 51, 52}) {
+                float q[3] = {};
+                if (JointPos(s.unit, id, q)) { Json v = Json::Array(); for (float x : q) v.push(x); js[std::to_string(id)] = v; }
+            }
+            e["joints"] = js;
+        }
         float life = 0.f; int pm = 0, pa = 0;
         if (s.unit && UnitLife(s.unit, &life)) e["life"] = life;
         e["hits_weak"] = (double)s.weakTotal; e["hits_armour"] = (double)s.armourTotal; e["armour_absorbed"] = s.absorbed;
