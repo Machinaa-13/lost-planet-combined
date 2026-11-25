@@ -98,7 +98,7 @@ bool UiVisible() {
     bool on = InTitle() || StartStatus(nullptr) == StartState::Running || CustomInRoom();  // Tailor 2026-11-02: + the customize room
     bool ig = IngameVisible();  // Atrium 2026-11-02: our in-game pause menu (ui_ingame.cpp)
     bool tab = TabVisible();    // Atrium 2026-11-02: hold-Tab scoreboard + map (ui_tab.cpp; no input capture)
-    bool al = IngameAlertVisible() || ReportVisible();  // Atrium 2026-11-02: LP2's alert boxes in our style; the Action Report
+    bool al = IngameAlertVisible() || ReportVisible() || Lp1HintCardVisible();  // Atrium 2026-11-02: LP2's alert boxes in our style; the Action Report; LP1's hint screens
     SetHideFlash(on || ig || tab || al);
     bool ew = EmoteWheelVisible();  // Tailor 2026-11-02: the emote wheel takes the mouse while it is up
     SetCapture(on || ig || ew || al);
@@ -138,6 +138,12 @@ void UiDraw(IDXGISwapChain* sc) {
         InputFrame in;
         if (!OverlayOpen()) InputBegin(W, H, dt, &in);
         IngameAlertFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
+        return;
+    }
+    if (!InTitle() && !starting && Lp1HintCardVisible()) {  // LP1's hint screen (ui_lp1hint.cpp): holds the game, no HUD under it
+        InputFrame in;
+        if (!OverlayOpen()) InputBegin(W, H, dt, &in);
+        Lp1HintFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
         return;
     }
     if (CustomInRoom()) {  // Tailor 2026-11-02: our loadout screen over LP2's customize room (the live soldier)

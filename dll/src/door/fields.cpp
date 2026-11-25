@@ -12,6 +12,7 @@
 #include "../ui/ui_custom.h"  // Tailor 2026-11-02: loadout screen fields (custom.*)
 #include "../ui/ui_keys.h"    // Keys 2026-11-02: settings pages / keybinds fields (keys.*)
 #include "../dev/bgcopy.h"   // Gate 2026-11-06: background copies (input.*)
+#include "../lp1/lp1_hints.h"  // Hint 2026-11-24: lp1.hint*
 #include <cmath>
 #include <cstddef>
 
@@ -115,6 +116,15 @@ bool GetUiResultsState(double* v) { return ReportDoorGet("state", v); }  // Resu
 bool SetUiClear(double v) { return ReportDoor("clear", v); }             // Results 2026-11-06
 bool GetUiLp2Screens(double* v) { return ReportDoorGet("lp2screens", v); }  // Results 2026-11-06
 bool NoSet(double) { return false; }
+// Hint 2026-11-24: LP1's hint screens (lp1\lp1_hints.cpp); writes run at the safe point (game thread)
+bool GetLp1Hint(double* v) { return Lp1HintDoorGet("page", v); }
+bool SetLp1Hint(double v) { return Lp1HintDoorSet("page", v); }
+bool GetLp1HintState(double* v) { return Lp1HintDoorGet("state", v); }
+bool GetLp1HintShown(double* v) { return Lp1HintDoorGet("shown", v); }
+bool GetLp1HintUp(double* v) { return Lp1HintDoorGet("upSeconds", v); }
+bool GetLp1HintQueued(double* v) { return Lp1HintDoorGet("queued", v); }
+bool SetLp1HintClose(double v) { return Lp1HintDoorSet("close", v); }
+bool GetLp1HintClose(double* v) { *v = 0; return true; }
 // Clock 2026-11-06: door time control (door\clock.cpp), read-only time.* fields for `door.py wait`
 extern "C" bool LpcClockField(const char* name, double* v);  // Clock 2026-11-06 (C linkage: this is the anonymous namespace)
 #define CLOCKF(n) bool GetTm_##n(double* v) { return LpcClockField(#n, v); }            // Clock 2026-11-06
@@ -331,6 +341,13 @@ const Field kFields[] = {
     {"ui.lp1rank", nullptr, 0, T::Fn, -1, 4, false, "ui", "the LP1 report's rank (ours; 0 S .. 4 D), -1 none", GetUiLp1Rank, NoSet},
     {"ui.marks", nullptr, 0, T::Fn, 0, 65535, false, "ui", "LP1 target marks found in the run the report shows (bit n = letter n of the mission's word)", GetUiMarks, NoSet},
     {"lp1.marks", nullptr, 0, T::Fn, 0, 65535, false, "lp1", "LP1 target marks found in this mission run so far (bit n = letter n)", GetUiMarksNow, NoSet},
+    // Hint 2026-11-24: LP1's hint screens
+    {"lp1.hint", nullptr, 0, T::Fn, 1, 9, true, "lp1", "LP1 hint page on screen (-1 none); write N = show page N (test, no flags; shows when the game may stop)", GetLp1Hint, SetLp1Hint},
+    {"lp1.hintClose", nullptr, 0, T::Fn, 1, 1, true, "lp1", "write 1 = close the LP1 hint page (as A / Enter)", GetLp1HintClose, SetLp1HintClose},
+    {"lp1.hintState", nullptr, 0, T::Fn, 0, 3, false, "lp1", "LP1 hint screen: 0 idle, 1 LP1's delay, 2 up (game held), 3 closing (0.33 s)", GetLp1HintState, NoSet},
+    {"lp1.hintShown", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 hint pages shown since the start", GetLp1HintShown, NoSet},
+    {"lp1.hintQueued", nullptr, 0, T::Fn, 0, 99, false, "lp1", "LP1 hint pages waiting (cut-scene, pause menu, LP1's delay)", GetLp1HintQueued, NoSet},
+    {"lp1.hintUpSeconds", nullptr, 0, T::Fn, -1, 1e9, false, "lp1", "how long the last LP1 hint page was up (s, -1 none yet)", GetLp1HintUp, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
