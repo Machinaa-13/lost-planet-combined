@@ -34130,3 +34130,6 @@ address,kind,namespace,name,confidence,evidence
 0x00e2a5b0,function,uShellA3,stepFollowOwner,high,"Akfix 2026-11-24: kinds 2/10: capsule from pos to owner pos + (+0x1430), dies when owner +0x1120 & p7 is 0; new hit id every 10 frames"
 0x00b14b10,function,uAkrid,lifeGlowColour,high,"Akfix 2026-11-24: (out, material, life ratio, x): per-class colour curves vtable +0x6BC..+0x6C8 (uAk09 family: 227, 100, 0, x3 at full life)"
 0x00b163c0,function,uAkrid,setLifeGlow,high,Akfix 2026-11-24: lifeGlowColour -> setMaterialGlow unless damage-flash bits (+0xCC0 4/8/0x10); LP2's version of LP1 0x007BBB20
+0x0084db50,function,sPlanetMain,setGameInfoFlagBit,high,"thiscall(bit): mGameInfoFlag (+0x14598) |= 0x80000000 >> bit, then event 0x109; setupSessionPlayers calls it with 2 (bit 0x20000000 = session players set up) (Flow 2026-11-24)"
+0x00828ca0,function,sNetRuleMediator,fillAiMember,high,"thiscall(slot): member record slot (+0x148 + slot*0x7C) as an AI partner: name from CYBORG table, story part codes; called by setupSessionPlayers for the first aiSlot (+0x72) slots (Flow 2026-11-24)"
+0x007dec10,function,sNetRuleMediator,setMemberRecord,high,"thiscall(record*, slot): copies a 0x7C record into slot (+0x148 + slot*0x7C); record +0x64 (byte 0x19*4) 0 = inactive name cleared; setupSessionPlayers uses it for non-AI slots (Flow 2026-11-24)"

@@ -20,6 +20,7 @@
 #include "../lp1/mission.h"
 #include "../lp1/lp1_voice.h"   // Cine2 2026-11-06: Lp1VoiceReportOpened (LP1 results theme with the report)
 #include "../lp1/lp1_marks.h"   // Results 2026-11-08: LP1 target marks
+#include "../lp1/lp1_flow.h"    // Flow 2026-11-24: LP1's flow between missions (no report after the prologue, intermission)
 #include "ui_map.h"             // Results 2026-11-08: MapRecordRank (best LP1 rank per stage, Atlas3)
 #include "../door/json.h"
 #include "../rebuild/rebuild.h"
@@ -435,14 +436,28 @@ void ReportGameThread() {  // dev\warp.cpp hkAreaMove via IngameGameThread
     if (results && !g_up && !g_busy && !g_gaveBack) Open(false);
     // LP1: Forge's mission cleared (checked once a second; status is a bigger read)
     static ULONGLONG lastLp1;
-    if (!g_up && !g_busy && Lp1MissionOn() && now - lastLp1 > 1000 && !strncmp(sc, "aArea_1_08", 10) && OnLp1Stage()) {  // Results 2026-11-06: + on an LP1 stage
+    // Flow 2026-11-24: while LP1's flow runs the clear (closing demos, the InterMission screen) no report opens
+    if (!g_up && !g_busy && Lp1MissionOn() && !Lp1FlowBusy() && now - lastLp1 > (Lp1FlowOn() ? 200u : 1000u) &&
+        !strncmp(sc, "aArea_1_08", 10) && OnLp1Stage()) {  // Results 2026-11-06: + on an LP1 stage
         lastLp1 = now;
         door::Json j = Lp1MissionJson("status");
         bool cleared = j.flag("cleared");
+        int mission = (int)j.num("mission", -1);
+        // Flow 2026-11-24 (Chris: no report after the prologue): LP1's prologue has no result screen; once its closing
+        // demos (d22x02, d70000) are done the flow goes on to the InterMission screen
+        if (cleared && !g_wasCleared && !Lp1FlowReportFor(mission)) {
+            Log("report: LP1 prologue (mission %d) cleared: no Action Report (LP1 has no result screen there)", mission);
+            Lp1FlowAfterClear(mission);
+            g_wasCleared = true;
+            cleared = false;
+        }
         // lead 2026-11-03 (Chris: "the game ends abruptly"): the report opens [UI] ReportDelay seconds (default 10)
-        // after the LP1 clear, so the boss's death / the gate rising / the music play out first
-        if (cleared && !g_wasCleared) { clearTick = now; Log("report: LP1 mission cleared: report in %d s", IniInt(L"UI", L"ReportDelay", 10)); }
-        if (cleared && clearTick && now - clearTick >= (ULONGLONG)IniInt(L"UI", L"ReportDelay", 10) * 1000) {
+        // after the LP1 clear, so the boss's death / the gate rising / the music play out first.
+        // Flow 2026-11-24 (Chris: "at the moment LP1 shows its result"): with LP1's flow on, LP1's result screen comes up
+        // 0.2 s after the clear (measured in real LP1), so [UI] Lp1ResultDelay (ms, default 200) instead
+        int delayMs = Lp1FlowOn() ? IniInt(L"UI", L"Lp1ResultDelay", 200) : IniInt(L"UI", L"ReportDelay", 10) * 1000;
+        if (cleared && !g_wasCleared) { clearTick = now; Log("report: LP1 mission cleared: report in %.1f s", delayMs / 1000.0); }
+        if (cleared && clearTick && now - clearTick >= (ULONGLONG)delayMs) {
             clearTick = 0;
             Lp1MissionClosePanel();
             Open(true);
@@ -462,7 +477,9 @@ void ReportGameThread() {  // dev\warp.cpp hkAreaMove via IngameGameThread
         g_busy = req;
         g_busyTick = now;
         std::string why;
-        if (req == 1 && g_lp1) Log("report: next mission (LP1): %s", Lp1MissionNextNow(&why) ? "requested" : why.c_str());
+        // Flow 2026-11-24: LP1's flow: the mission's closing demos, then the next mission's InterMission screen
+        if (req == 1 && g_lp1 && Lp1FlowNext(Lp1MissionNumber())) Log("report: next mission (LP1): LP1's flow (demos, intermission)");
+        else if (req == 1 && g_lp1) Log("report: next mission (LP1): %s", Lp1MissionNextNow(&why) ? "requested" : why.c_str());
         else if (req == 1) Log("report: next level: running LP2's results screens out (their own timeout paths) until the scene moves on");
         else if (req == 2) Log("report: quit to main menu (%s)", g_lp1 ? "now" : "after LP2's results flow has saved");
         else if (req == 3) { if (g_lp1) Lp1MarksResetRun("report: restart mission"); IngameRequestAction(3); Log("report: restart mission"); }  // Results 2026-11-08: + a new marks run
@@ -483,7 +500,7 @@ void ReportGameThread() {  // dev\warp.cpp hkAreaMove via IngameGameThread
         if (!results && !g_lp1 && busy == 2 && strcmp(sc, "aTitle")) { Log("report: results flow done (scene %s) -> title", sc); ToTitle(); }
     }
     if (busy) {  // the report goes once the scene has moved on (LP2), or a moment after the request (LP1)
-        bool done = g_lp1 ? now - g_busyTick > 2500 : (!results && now - g_busyTick > 800);
+        bool done = g_lp1 ? now - g_busyTick > 2500 || Lp1IntermissionNow().up : (!results && now - g_busyTick > 800);   // Flow 2026-11-24: + the InterMission screen took over
         if (done) {
             g_up = false;
             g_busy = 0;
