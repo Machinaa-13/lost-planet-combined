@@ -10,6 +10,8 @@ import os
 import sys
 import time
 
+from _flow import skip_demos   # Flow 2026-11-24
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _aim  # noqa: E402
 
@@ -84,15 +86,7 @@ def run(s):
     s.ok("mission", "kill", "boss")
     c = s.wait_event("lp1_clear", since=seq, timeout=15)
     s.check("lp1_clear", c.get("ok"))
-    t0 = time.time()
-    while time.time() - t0 < 10:
-        d = s.call("mission", "demo", "status")
-        if d.get("state") not in (None, "idle", "off") and d.get("demo"):
-            s.sleep(1.0)
-            s.ok("mission", "demo", "skip")
-            break
-        s.sleep(0.25)
-    w = s.wait("ui.report", "==", 1, timeout=30)
+    w = s.wait("ui.report", "==", 1, timeout=30)   # Flow 2026-11-24: at the clear; d11x00 follows NEXT
     s.check("the report came up", w.get("met"))
     s.check("report: target marks 0x3E (EARTH)", s.read("ui.marks", 0) == 0x3E, marks=hex(int(s.read("ui.marks", 0))))
     rk = s.read("ui.lp1rank", -1)
@@ -115,6 +109,9 @@ def run(s):
             and ini.has_option(rsec[0], "lp1_s111"), sections=rsec)
     seq = s.event_seq()
     s.ok("write", "ui.reportaction", 1)
+    skip_demos(s, 40)   # Flow 2026-11-24: d11x00, then the InterMission screen: START MISSION
+    if s.wait("ui.intermission", "==", 2, timeout=20).get("met"):
+        s.ok("write", "ui.intermissionstart", 1)
     ev = s.wait_event("lp1_stage_loaded", since=seq, timeout=40)
     s.check("NEXT: s102 loads", ev.get("ok") and ev.get("event", {}).get("stage") == "s102")
     s.sleep(2.0)

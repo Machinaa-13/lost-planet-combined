@@ -80,39 +80,44 @@ void __fastcall hkSetup(void* self, void* edx) {
 }
 
 // The set-up runs once per campaign session: it sets sPlanetMain mGameInfoFlag (+0x14598) bit 0x20000000
-// (0x0084DB50(2)), and cArea::vfunc_06 0x008A13A0 (every area entry; thiscall, no args, plain RET) skips it while that
-// bit is set. Our Warp, LP1's stage jumps and restarts all stay in one session, so the members (and the AI partners)
-// would stay as the first area made them. Before an area entry whose wanted AI count differs from the members' (an
-// LP1 stage with the rule off wants 0, anything else LP2's own aiSlot) we clear the bit, so the set-up runs again for
-// that area, as it does at a campaign start.
-constexpr uintptr_t kAreaEntry = 0x008A13A0;
+// (0x0084DB50(2)) and the area entry (aEpisodeBase::vfunc_06 0x008A1BD0 -> cArea::vfunc_06 0x008A13A0) skips it while
+// that bit is set. Area changes inside a session (our Warp, LP1's stage jumps and restarts, LP2's own next chapter)
+// don't even reach that entry (seen: no call), so the members, and with them the AI partners, would stay as the
+// session's first area made them. So at every sPlanetArea::requestArea 0x0083B7A0 (thiscall (episode, chapter),
+// RET 8; Warp applies the target's LP1 tables before it calls) in an offline campaign, when the wanted AI count (an LP1
+// stage with the rule off: 0, else LP2's own aiSlot) differs from the members' (sGameManager +0x50188), the set-up runs
+// again right there, as at a campaign start; the new area then builds its party from the new members.
+constexpr uintptr_t kRequestArea = 0x0083B7A0;
 constexpr uintptr_t kMain = 0x018D08AC;          // g_sMain (sPlanetMain*)
 constexpr int kGameInfoFlag = 0x14598;
 constexpr unsigned kSessionSetUp = 0x20000000u;
-using AreaEntry_t = void(__fastcall*)(void* self, void* edx);
-AreaEntry_t oAreaEntry;
+using RequestArea_t = void(__fastcall*)(void* self, void* edx, unsigned episode, unsigned chapter);
+RequestArea_t oRequestArea;
 
-void __fastcall hkAreaEntry(void* self, void* edx) {
+void __fastcall hkRequestArea(void* self, void* edx, unsigned episode, unsigned chapter) {
     u8* main = nullptr;
     u8* gm = nullptr;
     u8* rule = nullptr;
     unsigned flag = 0;
-    int have = -1;
-    u8 ai = 0;
-    if (Rd((void*)kMain, &main) && main && Rd(main + kGameInfoFlag, &flag) && (flag & kSessionSetUp) &&
-        Rd((void*)kGameManager, &gm) && gm && Rd(gm + 0x50188, &have) && Rd((void*)kNetRule, &rule) && rule &&
-        Rd(rule + kAiSlot, &ai)) {
+    int have = -1, ruleNo = -1;
+    u8 ai = 0, mode = 1;
+    const char* scene = CurrentScene();
+    bool inArea = scene && (!strncmp(scene, "aArea_", 6) || !strcmp(scene, "aEvent"));
+    if (inArea && Rd((void*)kMain, &main) && main && Rd(main + kGameInfoFlag, &flag) && (flag & kSessionSetUp) &&
+        Rd((void*)kGameManager, &gm) && gm && Rd(gm + 0x50188, &have) && Rd(gm + 0x8174, &ruleNo) && Rd(gm + 0x256, &mode) &&
+        mode == 0 && (ruleNo == 13 || ruleNo == 14) && Rd((void*)kNetRule, &rule) && rule && Rd(rule + kAiSlot, &ai)) {
         bool lp1 = Lp1TablesLoaded();
         int lp2Ai = g_savedAi >= 0 ? g_savedAi : ai;
         int want = lp1 && !RuleOn() ? 0 : lp2Ai;
         if (want != have) {
+            Log("lp1 flow: request area %u-%u (%s stage): %d AI partners wanted, the session has %d: player set-up again",
+                episode, chapter, lp1 ? "LP1" : "LP2", want, have);
             __try { _InterlockedAnd((volatile long*)(main + kGameInfoFlag), (long)~kSessionSetUp); }
             __except (EXCEPTION_EXECUTE_HANDLER) {}
-            Log("lp1 flow: area entry (%s stage): %d AI partners wanted, the session has %d: its player set-up runs again",
-                lp1 ? "LP1" : "LP2", want, have);
+            hkSetup(nullptr, nullptr);   // offline: it checks the network bit itself
         }
     }
-    oAreaEntry(self, edx);
+    oRequestArea(self, edx, episode, chapter);
 }
 
 // ---------------------------------------------------------------- flow
@@ -153,7 +158,7 @@ bool HasIntermission(int mission) { return mission >= 1 && mission <= 11; }
 // ================================================================ API
 void Lp1FlowInstall() {
     HookCode((void*)kSetupSession, (void*)hkSetup, (void**)&oSetup, "aEpisodeBase::setupSessionPlayers 0x008A0C40 (LP1 AI partners rule)");
-    HookCode((void*)kAreaEntry, (void*)hkAreaEntry, (void**)&oAreaEntry, "cArea::vfunc_06 0x008A13A0 (LP1 AI partners rule: set-up again)");
+    HookCode((void*)kRequestArea, (void*)hkRequestArea, (void**)&oRequestArea, "sPlanetArea::requestArea 0x0083B7A0 (LP1 AI partners rule: set-up again)");
     if (IniGet(L"Rules", L"Lp1Partners", L"").empty())   // make the rule visible
         WritePrivateProfileStringW(L"Rules", L"Lp1Partners", L"Off", IniPath().c_str());
     Log("lp1 flow: LP1 AI partners %s ([Rules] Lp1Partners); flow between missions %s ([UI] Lp1Flow)",

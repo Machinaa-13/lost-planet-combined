@@ -1,9 +1,12 @@
 """Results 2026-11-06: the Action Report on an LP1 mission clear still works after the LP2 results-flow change
 (ui_report.cpp: the LP2 drive is LP2-only; LP1 = Forge's mission runtime, NEXT LEVEL = Lp1MissionNextNow).
-s111 (Mission 1's end): `mission kill boss` -> uAk40 down -> lp1_clear -> the report opens [UI] ReportDelay (10) s
-later -> no LP2 rank on it -> NEXT LEVEL -> the next mission's stage (s102, Mission02) loads -> the report closes.
+s111 (Mission 1's end): `mission kill boss` -> uAk40 down -> lp1_clear -> the report opens (Flow 2026-11-24: at LP1's
+result moment, [UI] Lp1ResultDelay) -> no LP2 rank on it -> NEXT LEVEL -> d11x00 -> InterMission 02 -> START -> the
+next mission's stage (s102, Mission02) loads -> the report closes.
 (s223's `mission clear` isn't used: its closing cut-scene holds the report.)"""
 import time
+
+from _flow import skip_demos   # Flow 2026-11-24
 
 NAME = "LP1 clear: Action Report opens, no LP2 rank, NEXT LEVEL loads the next mission"
 NEEDS = None
@@ -19,16 +22,8 @@ def run(s):
     s.ok("mission", "kill", "boss")
     c = s.wait_event("lp1_clear", since=seq, timeout=15)
     s.check("lp1_clear event", c.get("ok"))
-    # Mission 1's closing cut-scene (d11x00, ~87 s) plays first and the report waits for it (Cine): skip it
-    t0 = time.time()
-    while time.time() - t0 < 10:
-        d = s.call("mission", "demo", "status")
-        if d.get("state") == "playing" or (d.get("state") not in (None, "idle", "off") and d.get("demo")):
-            s.sleep(1.0)
-            s.ok("mission", "demo", "skip")
-            s.number("demo_skipped", 1)
-            break
-        s.sleep(0.25)
+    # Flow 2026-11-24: LP1's flow: the report comes at the clear (LP1's result screen moment); Mission 1's closing
+    # cut-scene (d11x00) and the InterMission screen follow NEXT LEVEL (scenario intermission.py checks them in detail)
     w = s.wait("ui.report", "==", 1, timeout=25)
     s.check("the report came up", w.get("met"), took=w.get("elapsed_s"))
     s.check("no LP2 rank on an LP1 report", s.read("ui.rank", -1) == -1, rank=s.read("ui.rank", -1))
@@ -36,6 +31,9 @@ def run(s):
     seq = s.event_seq()
     s.ok("write", "ui.reportaction", 1)
     t0 = time.time()
+    skip_demos(s, 40)   # Flow 2026-11-24: d11x00, then the InterMission screen: START MISSION
+    if s.wait("ui.intermission", "==", 2, timeout=20).get("met"):
+        s.ok("write", "ui.intermissionstart", 1)
     ev = s.wait_event("lp1_stage_loaded", since=seq, timeout=40)
     st = ev.get("event", {}).get("stage")
     s.check("NEXT LEVEL loads the next mission's stage (s102)", ev.get("ok") and st == "s102", stage=st)
