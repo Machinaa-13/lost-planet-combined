@@ -101,10 +101,6 @@ def blend_index(src, dst, op):
 
 
 # ------------------------------------------------------------------ LP1 side
-T13_GLARE = os.environ.get("LP1FX_T13", "0") == "1"            # Cine3 2026-11-24: 1 = type 13 glare trails as one sprite (off: d22x00 f1331 the glow lands behind the head, see effects.md)
-T13_SIZE = float(os.environ.get("LP1FX_T13_SIZE", "3"))           # x the trail head width (LP1's glare blur, by eye)
-T13_SEQ = int(os.environ.get("LP1FX_T13_SEQ", "11"))              # lp8100's round glow cell (-1 = the trail's own)
-
 class Lp1Element:
     """One LP1 element blob (body offset o) split into its blocks."""
     def __init__(self, body, o):
@@ -450,29 +446,22 @@ class Converter:
     # -- one LP1 instance -> one LP2 element
     def element(self, inst, el, world_pos=True, force_sprite=None):
         t = el.type
-        # Cine3 2026-11-24: LP1 type 13 = a type-1 trail (same init 0x004DE910, block + 0x20) drawn by 0x004F9CD0,
-        # which with +0x158 set draws only in LP1's glare pass (global +0x8A34) after a view-angle (+0x150) / distance
-        # (+0x154) fade: the soldiers' visor glow (d22x00_07_h, joint 10), LP1's bloom spreads it. Converted as one
-        # additive sprite of the trail's head width x T13_SIZE (LP1FX_T13=0: skipped as before)
-        glare13 = t == 13 and T13_GLARE and not force_sprite
-        if glare13:
-            t = 1
         if os.environ.get("LP1FX_SKIP_TYPES") and str(t) in os.environ["LP1FX_SKIP_TYPES"].split(","):
             return None, "type %d skipped (LP1FX_SKIP_TYPES, test)" % t
-        if t not in (0, 9, 1, 2, 12, 14) + PT.TYPES and not force_sprite and not glare13:   # Puff 2026-11-24: + PT.TYPES
+        if t not in (0, 9, 1, 2, 12, 14) + PT.TYPES and not force_sprite:   # Puff 2026-11-24: + PT.TYPES
             return None, "type %d" % t
         if t != 1 and not force_sprite and el.f(0x78, "I") & 0x400 and PT.REFRACT_SPRITES_SKIP:   # Puff 2026-11-24
             return None, "type %d with LP1's refraction technique (renderFlags 0x400): heat distortion, not drawn" % t
-        if t == 1 and TRAILS_LP2 and not force_sprite and not glare13 and el.f(0x78, "I") & 0x400 and not REFRACT_WHITE:   # Flake4 2026-11-08
+        if t == 1 and TRAILS_LP2 and not force_sprite and el.f(0x78, "I") & 0x400 and not REFRACT_WHITE:   # Flake4 2026-11-08
             # LP1 renderFlags 0x400 = technique bit 1 with a normal-map cell (lp2000 row 2); drawn as colour it is a
             # rainbow ribbon. REFRACT_WHITE draws it as colour x the cell's alpha instead (texture_white)
             return None, "type 1 trail with LP1's refraction technique (renderFlags 0x400)"
-        if t == 1 and TRAILS_LP2 and not force_sprite and not glare13 and el.b[el.o + 0xB1] not in ((0, 1) if PT.TRAIL1 else (0,)):   # Flake4 2026-11-08 (Puff 2026-11-24: mode 1)
+        if t == 1 and TRAILS_LP2 and not force_sprite and el.b[el.o + 0xB1] not in ((0, 1) if PT.TRAIL1 else (0,)):   # Flake4 2026-11-08 (Puff 2026-11-24: mode 1)
             # LP1 build modes 1 (a fixed polyline from the element's points, 0x004E3730) and 2 (0x004E3920) differ from
             # LP2's modes of the same number (LP2 mode 1 reads a 0x6C-byte parameter block at draw +0x1B0 and crashed
             # in 0x005CD6E0 with our empty one); only mode 0 (the same code in both games) is ported
             return None, "type 1 trail build mode %d (not ported)" % el.b[el.o + 0xB1]
-        if glare13 or t == 1 and TRAILS_LP2 and not force_sprite:   # Flake4 2026-11-08: LP2's own trail type (see trail_block)
+        if t == 1 and TRAILS_LP2 and not force_sprite:   # Flake4 2026-11-08: LP2's own trail type (see trail_block)
             pass
         elif t == 1 and el.b[el.o + 0xAD] + 1 == D3D_ONE:
             # additive trails (s111's flying insects, glow streaks) drawn as sprites came out as blue-white blobs
@@ -591,16 +580,6 @@ class Converter:
             h = efa.rects[efa.seqs[seq][0][0] if seq < len(efa.seqs) and efa.seqs[seq] else 0][3] or 1
             k = 2.0 / h
             size, sizev = (size[0] * k, size[1] * k), (sizev[0] * k, sizev[1] * k)
-        if glare13:                                                 # Cine3 2026-11-24
-            size, sizev = (size[0] * T13_SIZE, 0.0), (0.0, 0.0)
-            if T13_SEQ >= 0 and efa and el.efa.lower().endswith("lp8100") and T13_SEQ < len(efa.seqs) and efa.seqs[T13_SEQ]:
-                # the trail cell (lp8100 seq 23) is a strip lit at one end: as a sprite its glow sat beside the lamp;
-                # LP1's glare is round, so the sheet's round glow cell (seq 11, the lamp sprites' own) at the same size
-                h0 = efa.rects[efa.seqs[seq][0][0]][3] if seq < len(efa.seqs) and efa.seqs[seq] else 0
-                h1 = efa.rects[efa.seqs[T13_SEQ][0][0]][3]
-                if h0 and h1:
-                    size = (size[0] * h0 / h1, 0.0)
-                seq, seqr, anim = T13_SEQ, 0, 0
         if force_sprite:                                            # flare sub-sprite at the light
             size, sizev = (force_sprite["size"], 0.0), (0.0, 0.0)
             seq, seqr, anim = force_sprite["seq"], 0, 0
@@ -704,7 +683,7 @@ class Converter:
             warn = "type 7 flare: the sprites at the light only"
         elif t not in (0, 9, 12):
             warn = (warn + "; " if warn else "") + "type %d drawn as sprites" % t
-        if t == 1 and TRAILS_LP2 and not force_sprite and not glare13:   # Flake4 2026-11-08
+        if t == 1 and TRAILS_LP2 and not force_sprite:   # Flake4 2026-11-08
             d = trail_block(d, b, o)
             if b[o + 0xB1] == 1:   # Puff 2026-11-24: build mode 1 (fixed polyline) -> LP2 history mode 1
                 d, c, why = PT.trail_mode1(self, inst, el, d, c)
