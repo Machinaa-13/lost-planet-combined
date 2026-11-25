@@ -43,3 +43,6 @@ third_party/steamworks_sdk/
 shell/obj/
 shell/LostPlanetCombined.ini
 lp1-port/lp1_mission_survey.json
+
+# LP1 runtime recordings are LP1 content: kept local, regenerated from the player's LP1 (Chris 2026-11-24)
+lp1-port/crumble_data/
