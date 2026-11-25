@@ -145,7 +145,29 @@ class DropField:
             return max(0.0, 1.0 - (d - BAND_HI) / RAMP)
         return max(0.0, 1.0 - (BAND_LO - d) / RAMP)
 
+    rims = None   # Lumen4 2026-11-24: Grid-like dict of rim points (x, z, allowed drop), see find_rims
+
     def drop(self, x, y, z):
+        d = self._drop(x, y, z)
+        if self.rims and d > 0.0:
+            d = min(d, self.cap(x, z, d))
+        return d
+
+    def cap(self, x, z, d):
+        """the snow may sink no deeper than a rim it meets: within RIM_R of a rim point the drop ramps from the rim's
+        own drop up to the free drop (continuous in x / z)"""
+        best = d
+        for gx in range(int(math.floor((x - RIM_R) / CELL)), int(math.floor((x + RIM_R) / CELL)) + 1):
+            for gz in range(int(math.floor((z - RIM_R) / CELL)), int(math.floor((z + RIM_R) / CELL)) + 1):
+                for rx, rz, rd in self.rims.get((gx, gz), ()):
+                    q = math.hypot(rx - x, rz - z)
+                    if q < RIM_R:
+                        t = max(0.0, (q - RIM_R0) / (RIM_R - RIM_R0))
+                        t = t * t * (3.0 - 2.0 * t)
+                        best = min(best, rd + (d - rd) * t)
+        return best
+
+    def _drop(self, x, y, z):
         if not self.gf.near(x, z, self.radius):
             return 0.0
         ci, cj = int(round(x / LATTICE)), int(round(z / LATTICE))
@@ -262,7 +284,196 @@ def lower_model(m, mode, field, gd, gf, max_drop):
     return len(moved), maxd, torn
 
 
-def convert_stage(stage, out_root, dry=False, max_drop=60.0, mode="smooth", radius=RADIUS, force=False):
+# ---------------------------------------------------------------- uncovered lightmap texels (Lumen4, 2026-11-24)
+# Blizzard (s104-WC04, the mound's black stair edge): lowering the drift uncovers the parts of rocks, walls and kerbs
+# that sat under LP1's snow surface. LP1 baked those texels inside the snow: black. They are filled from the lit texels
+# next to them (same lightmap), so the drop keeps the boots-on-snow height without black bands. A texel is uncovered
+# when its surface point lay under a fluff face (snow surface) before the drop and lies above the lowered snow after it.
+BURIED = 3.0            # cm below the fluff face counts as buried
+# Rims (Lumen4 2026-11-24, s104-WC04 second cause): a rock / slab / kerb edge that stands at the snow surface drops
+# less than the snow around it (its top is above the vertical band), so the lowered snow pulled away from it and showed
+# its dark, never-lit side (the mound slab's black crescent, its stair-step = the snow layer's alpha edge). Around such
+# rims the snow drops no deeper than the rim itself, ramping back to the full drop over RIM_R.
+RIM_R0, RIM_R = 80.0, 200.0   # cm: full hold within RIM_R0 of a rim, back to the free drop at RIM_R
+RIM_GAP = 5.0           # a non-snow vertex that drops this much less than the snow at its spot is a rim
+RIM_NY = 0.6            # rims face up (normal y): the top of a slab / kerb, not a wall (the parking drift is all walls)
+RIM_LO, RIM_HI = -10.0, 60.0   # rim vertices sit this close to the fluff face (cm)
+REACH = 90.0            # only burial this close to the snow surface (deeper parts stay under the lowered snow too)
+# (2026-11-24 second pass: the mound's band came from the drift mesh itself: vertices 5-50 cm under the fluff face were
+# baked black by LP1 and are dragged down with the snow, so "moved" counts as uncovered too; light texels stay.)
+FILL_PASSES = 48        # dilation passes (texels) from the lit neighbours
+DARK = 60               # only candidate texels darker than this (0-255 average) are filled
+
+
+def _is_snow(m, me):
+    w = m.materials[(me["packed"] >> 12) & 0xFFF]
+    bm = m.textures[w[3] - 1].lower() if w[3] else ""
+    return "yuki" in bm.rsplit(chr(92), 1)[-1]
+
+
+def find_rims(models, field, gf):
+    """{grid cell: [(x, z, allowed drop)]} from the lightmapped vertices at the snow surface (rock, slab, kerb, and the
+    snow mesh's own raised edges, e.g. the rim of the hole a slab sits in) that would drop RIM_GAP less than the
+    snow surface there"""
+    import lp1_mod as L
+    rims, seen = {}, set()
+    for m in models:
+        for me in m.meshes:
+            if me["vfmt"] not in (L.VF_LM, L.VF_LM_AM):
+                continue
+            for k in range(me["vstart"], me["vstart"] + me["vcount"]):
+                o = me.get("voff", 0) + k * me["stride"]
+                if o + 12 > len(m.vb):
+                    continue
+                x, y, z = struct.unpack_from("<3f", m.vb, o)
+                if me["stride"] >= 16 and (m.vb[o + 13] - 127) / 127.0 < RIM_NY:
+                    continue   # walls / fences: their feet follow the snow already; only flat tops (slabs, kerbs) hold it
+                key = (round(x), round(y), round(z))
+                if key in seen:
+                    continue
+                seen.add(key)
+                fs = [f for f in gf.heights(x, z) if RIM_LO <= y - f <= RIM_HI]
+                if not fs:
+                    continue
+                f = min(fs, key=lambda h: abs(y - h))
+                dv, ds = field._drop(x, y, z), field._drop(x, f, z)
+                if ds - dv > RIM_GAP:
+                    rims.setdefault((int(math.floor(x / CELL)), int(math.floor(z / CELL))), []).append((x, z, dv))
+    return rims
+
+
+def _lm_texels(m, vb_old, gf, lm_slot):
+    """{lightmap texture name: [triangles ((pos, lightmap uv) x 3)]} of the model's lightmapped triangles that reach
+    the snow line, from its positions before the drop (vb_old)"""
+    import lp1_mod as L
+    out = {}
+    for me in m.meshes:
+        if me["vfmt"] not in (L.VF_LM, L.VF_LM_AM):
+            continue
+        w = m.materials[(me["packed"] >> 12) & 0xFFF]
+        if not w[3 + lm_slot]:
+            continue
+        lm = m.textures[w[3 + lm_slot] - 1]
+        lmo = 24 if me["vfmt"] == L.VF_LM else 28
+        idx = m.indices[me["istart"]:me["istart"] + me["icount"]]
+        V = {}
+        for k in set(idx):
+            o = me["voff"] + me["stride"] * k
+            V[k] = (struct.unpack_from("<3f", vb_old, o), struct.unpack_from("<2e", vb_old, o + lmo),
+                    struct.unpack_from("<f", m.vb, o + 4)[0])   # y after the drop
+        for t in range(0, len(idx) - 2, 3):
+            tri = [V[idx[t]], V[idx[t + 1]], V[idx[t + 2]]]
+            P = [v[0] for v in tri]
+            ys = [q[1] for q in P]
+            cx, cz = sum(q[0] for q in P) / 3.0, sum(q[2] for q in P) / 3.0
+            hs = gf.heights(cx, cz) + [hh for q in P for hh in gf.heights(q[0], q[2])]
+            if not any(min(ys) - REACH <= hh - BURIED and hh - REACH <= max(ys) for hh in hs):
+                continue
+            out.setdefault(lm, []).append(tri)
+    return out
+
+
+def _uncovered(tris, size, field, gf):
+    """(texels uncovered by the drop, texels covered by these triangles), top-mip indices"""
+    w, h = size
+    hit, cov = set(), set()
+    for tri in tris:
+        P = [v[0] for v in tri]
+        xs = [v[1][0] * w - 0.5 for v in tri]
+        ys_ = [v[1][1] * h - 0.5 for v in tri]
+        x0, x1 = max(0, int(min(xs))), min(w - 1, int(max(xs)) + 1)
+        y0, y1 = max(0, int(min(ys_))), min(h - 1, int(max(ys_)) + 1)
+        den = (ys_[1] - ys_[2]) * (xs[0] - xs[2]) + (xs[2] - xs[1]) * (ys_[0] - ys_[2])
+        if abs(den) < 1e-9 or (x1 - x0 + 1) * (y1 - y0 + 1) > 1000000:
+            continue
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                b0 = ((ys_[1] - ys_[2]) * (x - xs[2]) + (xs[2] - xs[1]) * (y - ys_[2])) / den
+                b1 = ((ys_[2] - ys_[0]) * (x - xs[2]) + (xs[0] - xs[2]) * (y - ys_[2])) / den
+                b2 = 1.0 - b0 - b1
+                if b0 < -0.02 or b1 < -0.02 or b2 < -0.02:
+                    continue
+                k = y * w + x
+                cov.add(k)
+                px = b0 * P[0][0] + b1 * P[1][0] + b2 * P[2][0]
+                py = b0 * P[0][1] + b1 * P[1][1] + b2 * P[2][1]
+                pz = b0 * P[0][2] + b1 * P[1][2] + b2 * P[2][2]
+                ny = b0 * tri[0][2] + b1 * tri[1][2] + b2 * tri[2][2]   # the surface point after the drop
+                above = [f for f in gf.heights(px, pz) if py < f - BURIED and f - py <= REACH]
+                if not above:
+                    continue
+                f = min(above)
+                snow = f - field.drop(px, f, pz)               # the lowered snow surface
+                # buried before and now either above the lowered snow, or dragged down with it (the drift mesh and the
+                # feet of slabs / walls stretch: their buried, black texels spread over the visible band)
+                if ny > snow + 1.0 or ny < py - 2.0:
+                    hit.add(k)
+    return hit, cov
+
+
+def fill_lightmap(tex, hit):
+    """LP2 BC1 lightmap (format 19 / 25) with the texels in `hit` (top-mip indices) filled from their unfilled
+    neighbours (repeated 4-neighbour averaging); the lower mips are rebuilt from the top. Returns (bytes, filled)."""
+    import stage_mod as S
+    a, b, c, fmt = struct.unpack_from("<IIII", tex, 4)
+    mips, w, h = (b >> 4) & 31, (b >> 17) & 0x1FFF, c & 0x1FFF
+    assert fmt in (19, 25), fmt
+    offs = struct.unpack_from("<%dI" % mips, tex, 0x14)
+    bw = max(1, (w + 3) // 4)
+    img = [(0, 0, 0)] * (w * h)
+    for k in range(bw * max(1, (h + 3) // 4)):
+        blk = S._dxt1_block(tex[offs[0] + 8 * k:offs[0] + 8 * k + 8])
+        for i, (rgb, _) in enumerate(blk):
+            x, y = (k % bw) * 4 + i % 4, (k // bw) * 4 + i // 4
+            if x < w and y < h:
+                img[y * w + x] = tuple(rgb)
+    todo = set(k for k in hit if sum(img[k]) < 3 * DARK)
+    hit = set(todo)
+    for _ in range(FILL_PASSES):
+        if not todo:
+            break
+        done = {}
+        for k in todo:
+            x, y = k % w, k // w
+            acc, n = [0, 0, 0], 0
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                xx, yy = x + dx, y + dy
+                if 0 <= xx < w and 0 <= yy < h and (yy * w + xx) not in todo:
+                    q = img[yy * w + xx]
+                    acc[0] += q[0]; acc[1] += q[1]; acc[2] += q[2]; n += 1
+            if n:
+                done[k] = (acc[0] // n, acc[1] // n, acc[2] // n)
+        for k, v in done.items():
+            img[k] = v
+        todo -= set(done)
+    levels = []
+    cur, cw, ch = img, w, h
+    for m in range(mips):
+        if m:
+            nw, nh = max(1, cw // 2), max(1, ch // 2)
+            nxt = []
+            for y in range(nh):
+                for x in range(nw):
+                    ps = [cur[min(ch - 1, 2 * y + j) * cw + min(cw - 1, 2 * x + i)] for j in (0, 1) for i in (0, 1)]
+                    nxt.append(tuple(sum(q[r] for q in ps) // 4 for r in range(3)))
+            cur, cw, ch = nxt, nw, nh
+        lvl = bytearray()
+        for by in range(max(1, (ch + 3) // 4)):
+            for bx in range(max(1, (cw + 3) // 4)):
+                px = [cur[min(ch - 1, by * 4 + i // 4) * cw + min(cw - 1, bx * 4 + i % 4)] for i in range(16)]
+                lvl += S._dxt1_encode(px)
+        levels.append(bytes(lvl))
+    hdr = bytearray(tex[:0x14])
+    start = 0x14 + 4 * mips
+    table, body = bytearray(), bytearray()
+    for lv in levels:
+        table += struct.pack("<I", start + len(body))
+        body += lv
+    return bytes(hdr + table + body), len(hit) - len(todo)
+
+
+def convert_stage(stage, out_root, dry=False, max_drop=60.0, mode="smooth", radius=RADIUS, force=False, fill=True,
+                  rims=True):
     col = tamas(stage)
     rep = dict(stage=stage, mode=mode, max_drop=max_drop, radius=radius, models={}, moved=0)
     if col is None:
@@ -278,6 +489,7 @@ def convert_stage(stage, out_root, dry=False, max_drop=60.0, mode="smooth", radi
         return rep
     gd, gf = Grid(deep), Grid(fluff)
     field = DropField(gd, gf, max_drop, radius) if mode == "smooth" else None
+    rims_on = rims
     d = scr_dir(out_root, stage)
     if d is None:
         rep["skipped"] = "no converted scenery folder"
@@ -289,6 +501,21 @@ def convert_stage(stage, out_root, dry=False, max_drop=60.0, mode="smooth", radi
     except (OSError, ValueError):
         pass
     rep["hashes"] = {}
+    pend = {}   # lightmap -> triangles at the snow line (Lumen4 2026-11-24)
+    if field is not None and rims_on:   # Lumen4 2026-11-24: rims from every model that will be lowered (before any drop)
+        todo_models = []
+        for fn in sorted(os.listdir(d)):
+            if not fn.endswith(".mod") or os.path.splitext(fn)[0].lower() in SKIP:
+                continue
+            data = open(os.path.join(d, fn), "rb").read()
+            if not force and old.get(fn, {}).get("out") == _md5(data):
+                continue
+            try:
+                todo_models.append(lp1_mod.Lp2Model(data))
+            except Exception:
+                pass
+        field.rims = find_rims(todo_models, field, gf)
+        rep["rim_points"] = sum(len(v) for v in field.rims.values())
     for fn in sorted(os.listdir(d)):
         if not fn.endswith(".mod") or os.path.splitext(fn)[0].lower() in SKIP:
             continue
@@ -304,7 +531,11 @@ def convert_stage(stage, out_root, dry=False, max_drop=60.0, mode="smooth", radi
         except Exception as ex:
             rep["models"][fn] = "unreadable: %s" % ex
             continue
+        vb_old = m.vb
         n, maxd, torn = lower_model(m, mode, field, gd, gf, max_drop)
+        if n and field is not None and fill:   # Lumen4 2026-11-24: this model's triangles at the snow line, per lightmap
+            for lm, tris in _lm_texels(m, vb_old, gf, lp1_mod.SLOT_LM).items():
+                pend.setdefault(lm, []).extend(tris)
         if n:
             out = m.encode()
             rep["models"][fn] = dict(moved=n, max_drop=round(maxd, 1), torn_triangles=torn)
@@ -315,6 +546,27 @@ def convert_stage(stage, out_root, dry=False, max_drop=60.0, mode="smooth", radi
                 with open(tmp, "wb") as f:
                     f.write(out)
                 os.replace(tmp, p)
+    # Lumen4 2026-11-24 (s104-WC04): fill the lightmap texels the drop uncovered
+    rep["filled_texels"] = {}
+    for lm, tris in sorted(pend.items()):
+        lp = os.path.join(out_root, lm[4:] + ".tex") if lm.lower().startswith("lpc" + chr(92)) else None
+        if not lp or not os.path.exists(lp):
+            continue
+        tex = open(lp, "rb").read()
+        a_, b_, c_, fmt = struct.unpack_from("<IIII", tex, 4)
+        if fmt not in (19, 25):
+            rep["filled_texels"][lm] = "format %d: not filled" % fmt
+            continue
+        hit, cov = _uncovered(tris, ((b_ >> 17) & 0x1FFF, c_ & 0x1FFF), field, gf)
+        if not hit:
+            continue
+        new, nfill = fill_lightmap(tex, hit)
+        rep["filled_texels"][lm] = dict(uncovered=len(hit), filled=nfill, texels_at_snow_line=len(cov))
+        print("filled", lm, len(hit), "uncovered texels")
+        if not dry:
+            with open(lp + ".tmp", "wb") as f:
+                f.write(new)
+            os.replace(lp + ".tmp", lp)
     if not dry:
         os.makedirs(os.path.dirname(rp), exist_ok=True)
         with open(rp + ".tmp", "w") as f:
@@ -333,13 +585,15 @@ def main():
                     help="smooth: continuous drop field (default); snap: Match's first version (blocky)")
     ap.add_argument("--radius", type=float, default=RADIUS, help="smooth: horizontal filter radius (cm)")
     ap.add_argument("--force", action="store_true", help="lower again even if a model is already the last output")
+    ap.add_argument("--no-fill", dest="fill", action="store_false", help="don't fill the lightmap texels the drop uncovers")
+    ap.add_argument("--no-rims", dest="rims", action="store_false", help="don't hold the snow up at rock / slab rims")
     a = ap.parse_args()
     stages = a.stages or ["s104"]
     for s in stages:
         if any(os.path.exists(os.path.join(w, "STOP")) for w in (mtlib.WORK, os.path.join(mtlib.ROOT, "work"))):
             print("STOP file found; stopping before", s)
             break
-        r = convert_stage(s, a.out, a.dry, a.max_drop, a.mode, a.radius, a.force)
+        r = convert_stage(s, a.out, a.dry, a.max_drop, a.mode, a.radius, a.force, a.fill, a.rims)
         print(s, {k: v for k, v in r.items() if k not in ("models", "hashes")}, r.get("models"))
 
 
