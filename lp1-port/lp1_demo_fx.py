@@ -21,7 +21,10 @@ import lp2_efl as L
 
 B = chr(92)
 HOLD_TO_SET_END = os.environ.get("LP1FX_HOLD", "1") == "1"   # Cine2 2026-11-24 (0 = particles end with LP2's emitter)
-OFFSET_JOINTS = os.environ.get("LP1FX_OFFSET_JOINTS", "0") == "1"   # Cine4 2026-11-25 (see convert_demo)
+# Cine4 2026-11-25 (see convert_demo): "1" all record sets, "0" none, else a comma list of sets. Default: the d22x00
+# soldiers' helmet lamps (07_h / 41_h on joint 10): f1331 visor glow on the lenses as LP1. All sets on cost d22x00 f4843's
+# muzzle flash, d22x02 f185's jet glows and d11x00 f1041's sparkles (work\scratch\cine4\ojoint_*.jpg)
+OFFSET_JOINTS = os.environ.get("LP1FX_OFFSET_JOINTS", "d22x00_07_h,d22x00_41_h")
 
 
 def convert_demo(demo, game, log=print):
@@ -73,12 +76,13 @@ def convert_demo(demo, game, log=print):
         els, why = [], {}
         by_joint = {}                    # Cine2 2026-11-24: kept elements per joint group (see groups.json below)
         set_ej = cv.element_joints
+        oj_set = OFFSET_JOINTS == "1" or (OFFSET_JOINTS != "0" and esl.split(B)[-1].lower() in OFFSET_JOINTS.lower().split(","))
         for k_inst, inst in enumerate(s.instances):
             # Cine4 2026-11-25: a record's per-joint copy only moves the unit to the joint; LP2 doesn't turn the
             # instance offset by the joint's rotation (d22x00_07_h's visor lamps at (+-4.2, 5.2, 14) on joint 10 sat
             # behind the head). LP1FX_OFFSET_JOINTS=1: instances on a joint WITH an offset get element +0x3C (the
             # joint's full matrix); zero-offset ones (d22x01's joint-50 breath, where +0x3C lost it) stay as before
-            cv.element_joints = set_ej or (OFFSET_JOINTS and joints[k_inst] >= 0
+            cv.element_joints = set_ej or (oj_set and joints[k_inst] >= 0
                                            and sum(c * c for c in inst["pos"]) > 1.0)
             try:
                 el2, w = cv.element(inst, s.elements[inst["elem"]], world_pos=False)
