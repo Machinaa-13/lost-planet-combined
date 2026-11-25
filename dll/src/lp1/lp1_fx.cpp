@@ -96,6 +96,24 @@ uint8_t g_cullFlags[kCullUnits][kCullEls];  // row = set index: 1 = element emit
 volatile LONG g_cullFaded, g_cullDropped, g_cullLp2Units; LONG g_cullTested;
 volatile float g_cullSample[2][4];          // last tested sprite (x, y, z, weight): [0] our sets, [1] LP2 weather
 
+// ---- Flicker2 2026-11-24: LP1's sprite depth offset (s104 whole-frame flashes while turning, flicker_s104 point 0).
+// LP1 and LP2 both pull a sprite toward the camera for the depth test only (element draw +0x0C, a signed 16-bit cm value
+// in every vertex at +0x14; LP1's ESL +0x74 is converted 1:1). LP2's vertex shader moves the point by the full amount
+// along the view axis and projects that (LP2 sa\DX11 package "BINORMAL int" prim VS: z/w of pos - fViewI[2] * bias), so
+// every sprite nearer than |bias| + near clip gets z < 0 and is clipped as a whole. LP1's shader (XfPrim, constant
+// ZofsTrans = projection column 2, set in 0x00457030) adds the first-order term ofs * (P22 + P32) / w to clip z instead:
+// the same shift far away, much less near the eye, never clipped beyond ~1 m. s104's camera weather (core00) carries
+// LP1 haze sprites with -500 cm around the camera: LP2 clipped every haze puff within 5 m, and puffs at that edge
+// popped in and out frame to frame while the camera moved (9-20 whole-frame flashes per turn; bias 0 = none). The
+// exact LP2 shift that gives LP1's depth is dk / (d + k), k = bias (1 + 1/near), d = the sprite's view depth: written
+// per sprite at submit time for our LP1 units only ([LP1Test] FxLp1DepthOffset=1; 0 = LP2's rule; door fx test lp1bias).
+constexpr int kBiasUnits = 48;
+struct BiasUnit { uintptr_t base, end; };
+BiasUnit g_biasTab[2][kBiasUnits]; volatile LONG g_biasTabN[2], g_biasCur;   // our LP1 effect units (instances array)
+int g_biasOn = -1;                          // [LP1Test] FxLp1DepthOffset
+DWORD g_tlsPrim = TLS_OUT_OF_INDEXES;       // per draw worker: drawType0's ECX (its +0xC14 = CBViewProjectionEx data)
+volatile LONG g_biasFixed, g_biasBehind, g_biasNoView;
+
 float IndoorCell(const Indoor& d, int i, int j, float y) {   // as lp1_interior.cpp CellWeight: < 0 = no entry
     if (i < 0 || j < 0 || i >= d.nx || j >= d.nz) return -1.f;
     uint32_t a = d.first[(size_t)j * d.nx + i], b = d.first[(size_t)j * d.nx + i + 1];
@@ -635,7 +653,29 @@ void CullFlags(size_t row, Set& s) {
     Log("lp1 fx indoor: %s: %d of %d elements emit outdoors (their sprites are faded out inside)", s.efl.c_str(), out, cnt);
 }
 
+void BiasFrame() {   // Flicker2 2026-11-24: our LP1 units for the depth-offset rule (main thread, every mission frame)
+    BiasUnit t[kBiasUnits];
+    int n = 0;
+    if (g_biasOn > 0)
+        for (size_t i = 0; i < g_sets.size() && n < kBiasUnits; i++) {
+            Set& s = g_sets[i];
+            if (!s.unit || s.muted) continue;
+            __try {
+                u8* b = *(u8**)(s.unit + 0x1CC); unsigned c = *(uint16_t*)(s.unit + 0x1C0);
+                if (b && c) t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230};
+            } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        }
+    LONG cur = g_biasCur;
+    if (n == g_biasTabN[cur] && !memcmp(g_biasTab[cur], t, n * sizeof(BiasUnit))) return;
+    LONG nx = cur ^ 1;
+    memcpy(g_biasTab[nx], t, n * sizeof(BiasUnit));
+    g_biasTabN[nx] = n;
+    MemoryBarrier();
+    InterlockedExchange(&g_biasCur, nx);
+}
+
 void CullFrame() {   // main thread, every mission frame: which effect units' sprites the draw workers test
+    BiasFrame();   // Flicker2 2026-11-24
     Indoor* d = g_indoor;
     LONG cur = g_cullCur;
     CullUnit t[kCullUnits];
@@ -804,6 +844,7 @@ void OnUnload(const char*) {
     g_evRes.clear(); g_evResDone = false; g_evEfl.clear();   // Flake4 2026-11-08
     g_active = false;
     g_cullTabN[0] = g_cullTabN[1] = 0;   // Flake3 2026-11-07: the units are going away
+    g_biasTabN[0] = g_biasTabN[1] = 0;   // Flicker2 2026-11-24
 }
 
 
@@ -898,10 +939,19 @@ volatile int g_hideOn;     // Flake2 2026-11-06: fx hide (drop chosen units' / e
 // Flake3 2026-11-07: always on now (the indoor cull needs to know which element a record comes from), and the pointer is
 // cleared again when the element is done, so records other code submits later on this thread are not attributed to it.
 // uEffect::drawType0 is __thiscall-like with EAX = element instance and one stack argument, RET 4.
+static void __stdcall StashPrim(void* prim) { if (g_tlsPrim != TLS_OUT_OF_INDEXES) TlsSetValue(g_tlsPrim, prim); }   // Flicker2 2026-11-24
 __declspec(naked) void ElemUpdateDetour() {
     __asm {
         mov fs:[0x14], eax          // TIB ArbitraryUserPointer: per thread (elements are drawn on worker threads)
         mov g_probeInst, eax
+        push eax                    // Flicker2 2026-11-24: keep drawType0's ECX for this thread (view data for the
+        push ecx                    // LP1 depth offset at submit time)
+        push edx
+        push ecx
+        call StashPrim              // __stdcall: pops its argument
+        pop edx
+        pop ecx
+        pop eax
         push dword ptr [esp + 4]    // the one stack argument
         call oElemUpdate            // RET 4 pops the copy
         mov dword ptr fs:[0x14], 0  // Flake3 2026-11-07
@@ -1012,8 +1062,43 @@ static bool IndoorCull(uint32_t* recs, int n) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return drop;
 }
+// Flicker2 2026-11-24: LP1's depth offset per sprite (see g_biasTab). Vertex +0x14 = the s16 offset (negative = toward
+// the camera), the same in all 4 vertices of a sprite (all at its centre; the shader expands them).
+static void Lp1DepthOffset(uint32_t* recs, int n) {
+    uintptr_t ip = (uintptr_t)__readfsdword(0x14);
+    if (!ip) return;
+    LONG cur = g_biasCur, cn = g_biasTabN[cur];
+    bool ours = false;
+    for (LONG k = 0; k < cn && k < kBiasUnits; k++)
+        if (ip >= g_biasTab[cur][k].base && ip < g_biasTab[cur][k].end) { ours = true; break; }
+    if (!ours) return;
+    __try {
+        u8* prim = g_tlsPrim != TLS_OUT_OF_INDEXES ? (u8*)TlsGetValue(g_tlsPrim) : nullptr;
+        const float* vx = prim ? (const float*)(*(uintptr_t*)(prim + 0xC14) & ~(uintptr_t)0xF) : nullptr;   // CBViewProjectionEx
+        if (!vx) { InterlockedIncrement(&g_biasNoView); return; }
+        const float* ax = vx + 16 + 8;    // fViewI row 2: the camera's z axis (points back toward the viewer)
+        const float* cp = vx + 16 + 12;   // fViewI row 3: the camera position
+        float p22 = vx[32 + 10], p32 = vx[32 + 14];   // fProj: near = P32 / P22
+        float nearc = (p22 != 0.f) ? p32 / p22 : 0.f;
+        float kf = nearc > 1.f ? 1.f + 1.f / nearc : 1.f;
+        for (int i = 0; i < n; i++) {
+            u8* v = (u8*)(uintptr_t)recs[i * 10 + 5];
+            if (!v || recs[i * 10 + 7] != 4) continue;
+            int b = *(int16_t*)(v + 0x14);
+            if (b >= 0) continue;
+            const float* p = (const float*)v;
+            float d = (cp[0] - p[0]) * ax[0] + (cp[1] - p[1]) * ax[1] + (cp[2] - p[2]) * ax[2];   // view depth (cm)
+            int nb;
+            if (!(d > 0.f)) { nb = 0; InterlockedIncrement(&g_biasBehind); }
+            else { float k = -b * kf; nb = -(int)(d * k / (d + k) + 0.5f); }
+            for (int q = 0; q < 4; q++) *(int16_t*)(v + q * 0x20 + 0x14) = (int16_t)nb;
+        }
+        InterlockedIncrement(&g_biasFixed);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
 int __fastcall SubmitDetour(void* ctx, void* edx, uint32_t* recs, int n) {
     if (g_cullTabN[g_cullCur] > 0 && IndoorCull(recs, n)) return 0;   // Flake3 2026-11-07: outdoor snow inside an interior
+    if (g_biasTabN[g_biasCur] > 0) Lp1DepthOffset(recs, n);          // Flicker2 2026-11-24
     if (g_hideOn > 0) {   // Flake2 2026-11-06: fx hide
         int src = -1, el = -1;
         Attribute(&src, &el);
@@ -1094,6 +1179,8 @@ void Lp1FxInstall() {
     // door time pause). [LP1Test] FxTempVBMB (default 8; 2 = LP2's).
     int tvb = GetPrivateProfileIntW(L"LP1Test", L"FxTempVBMB", 8, ini.c_str());
     if (tvb > 2 && tvb <= 32) PatchImm(0x0085602E, 0x00200000, (uint32_t)tvb << 20, "temporary vertex buffer per frame");
+    g_biasOn = GetPrivateProfileIntW(L"LP1Test", L"FxLp1DepthOffset", 1, ini.c_str());   // Flicker2 2026-11-24
+    g_tlsPrim = TlsAlloc();
     Lp1MissionAddHook(&kHook);
     HookCode((void*)0x00712560, (void*)PrimChunkDetour, (void**)&oPrimChunk, "lp1 fx: prim chunk counter");
     HookCode((void*)0x005F7840, (void*)ElemUpdateDetour, (void**)&oElemUpdate, "lp1 fx probe: type-0 element update (EAX = instance)");
@@ -1317,6 +1404,8 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         j["draw_records"] = (double)g_submitRecs; j["draw_records_rejected"] = (double)g_submitRejectedRecs; j["draw_record_rejects"] = (double)g_submitRejects;
         j["temp_vb_size"] = (double)g_tvbSize; j["temp_vb_peak_use"] = (double)g_tvbPeak; j["temp_vb_full_frames"] = (double)g_tvbFull; j["temp_vb_frames"] = (double)g_tvbFrames; g_tvbPeak = g_tvbFull = g_tvbFrames = 0;   // Flake2 2026-11-06
         j["draw_record_capacity"] = (double)g_submitCap; j["draw_record_peak_use"] = (double)g_submitPeak; g_submitPeak = 0;   // > 0: sprites were skipped for lack of primitive buffer
+        j["lp1_depth_offset"] = (double)g_biasOn; j["depth_offset_sprites"] = (double)InterlockedExchange(&g_biasFixed, 0);   // Flicker2 2026-11-24
+        j["depth_offset_behind"] = (double)InterlockedExchange(&g_biasBehind, 0); j["depth_offset_noview"] = (double)InterlockedExchange(&g_biasNoView, 0);
         j["foot_puffs"] = (double)g_steps[0];
         j["foot_puffs_deep"] = (double)g_steps[1];
         float pp[3] = {0, 0, 0};
@@ -1404,6 +1493,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         if (what == "wind") g_noWind = v == 0;
         else if (what == "hold") g_holdEmitters = v != 0;
         else if (what == "inst") g_noInstWrite = v == 0;
+        else if (what == "lp1bias") g_biasOn = v != 0 ? 1 : 0;   // Flicker2 2026-11-24: LP1 depth offset rule on / off (A/B)
         else if (what == "ray") g_tileRay = v != 0;   // Flake4 2026-11-08: LP1 camera ray for the core tiles
         else if (what == "push") {   // fx test push <cm> <elements "0,3">
             float cm = (float)atof(arg(2).c_str()); std::string l = arg(3);

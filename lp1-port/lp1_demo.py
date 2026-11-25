@@ -109,6 +109,17 @@ CLASS_MAP.update({"uDOFFilter": "uDOFFilter", "uToneMapFilter": "uBloomFilter",
 DROP_FIELDS.update({"uDOFFilter": {"mPass", "mPriority", "mTransMode"},
                     "uEffectEdit": {"mGroupNo", "mDirectionVec", "mDirectionFlag", "Sleep"},
                     "uEffectGenerator": {"mGroupNo", "mDirectionVec", "mDirectionFlag", "Sleep"}})
+# Cine2 2026-11-24 (audit #8): LP1's radial blur (d70000's wake-up, d22x00's charge, d22x01's Green Eye) as LP2's own
+# uRadialBlurFilter (same field names). Not converted: LP1's uMotionBlurFilter (Chris has motion blur off by default,
+# cut-scenes included: feel\blur.cpp) and uFeedbackBlurFilter (d22x01: mapped to LP2's class with LP2's view /
+# pass / priority it drew nothing in the shots; left out until it can be checked).
+CLASS_MAP.update({"uRadialBlurFilter": "uRadialBlurFilter"})
+DROP_FIELDS.update({"uRadialBlurFilter": {"mPass", "mPriority", "mTransMode", "mDeltaTime", "mMode"}})
+# LP2's own radial blurs (event_lp2 rt_a901, e310) all set mMode 3 and mColor (1, 1, 1, 1); LP1's records have
+# neither and drew nothing in LP2 (mColor 0)
+EXTRA_FIELDS["uRadialBlurFilter"] = [("mMode", 0x00010606, struct.pack("<i", 3)),
+                                     ("mColor", 0x00011507, struct.pack("<4f", 1.0, 1.0, 1.0, 1.0))]
+SPLIT_FX_JOINTS = os.environ.get("LP1FX_SPLIT_JOINTS", "1") == "1"   # Cine2 2026-11-24 (0 = the 11-24 majority joint)
 KEEP_FIELDS = {"uEffectEdit": {"mpSetDataList"}, "uEffectGenerator": {"mpSetDataList"}}   # despite DROP_FIELDS["*"]
 KEEP_ONLY = {"uToneMapFilter": {"Move", "Trans", "Fix", "mBloomThreshold", "mBloomOffset", "mBloomColor"}}
 RENAME = {("uToneMapFilter", "mBloomThreshold"): "mBloomThrethold", ("uToneMapFilter", "mBloomOffset"): "mBloomDispersion",
@@ -337,6 +348,22 @@ LOD_NEAR, LOD_FAR = 200000, 400000   # MOD +0x70 / +0x74 (cm)
 VERTEX_LIMIT = 60000      # LP2 MOD indices are u16 (lp1_char.build_model asserts 0xFFFF per vertex run)
 
 
+DROP_FAR_LOD = True      # GreenEye 2026-11-24: False = the old behaviour (LP1's near and far LOD sets both drawn)
+
+
+def far_lod_meshes(d, skin):
+    """GreenEye 2026-11-24: LP1 mesh +5 = LOD mask (0x01 near, 0xFE far, 0xFF both; notes\\engine\\rendering.md).
+    LP1 draws one set by distance; LP2 can't switch, so both sets were drawn on top of each other (ak10, ak09, vs04,
+    vs46: coarse far surfaces poking through the near ones). The far meshes of a mesh group that has a near mesh
+    are dropped; a group drawn only in the far set keeps it."""
+    if not DROP_FAR_LOD:
+        return set()
+    o_mesh = skin.m.o_mesh
+    mask = [d[o_mesh + 0x34 * mi + 5] for mi in range(len(skin.meshes))]
+    near = {me["group"] for mi, me in enumerate(skin.meshes) if mask[mi] & 1}
+    return {mi for mi, me in enumerate(skin.meshes) if not mask[mi] & 1 and me["group"] in near}
+
+
 def convert_model(src, path, out_dir, rel_dir):
     """LP1 skinned MOD -> LP2 MOD(s) on the model's own LP1 skeleton + its textures.
     Returns ([model bytes, ...] (more than one when LP1's model has more vertices than one LP2 model can index:
@@ -355,6 +382,9 @@ def convert_model(src, path, out_dir, rel_dir):
     geo = skin.m
     for mi, me in enumerate(skin.meshes):
         off = struct.unpack_from("<I", d, geo.o_mesh + 0x34 * mi + 0x14)[0] // 32
+        # GreenEye 2026-11-24: + mesh +0x24 = the vertex base of models over 65,536 vertices (ak10: 65458 from mesh
+        # 58 on, as lp1_ak10_model.py); without it those meshes took other meshes' vertices (shards over the Green Eye)
+        off += struct.unpack_from("<I", d, geo.o_mesh + 0x34 * mi + 0x24)[0]
         me["seg"] = off
         me["vstart"] += off
     plain_tris = geo.triangles
@@ -446,7 +476,7 @@ def convert_model(src, path, out_dir, rel_dir):
             v["w"] = sorted(((bid, w / tot) for bid, w in acc.items()), key=lambda x: -x[1])[:4]
             vcache[(mi, k)] = v
         return vcache[(mi, k)]
-    drop = lp1_char.overlay_meshes(skin)
+    drop = lp1_char.overlay_meshes(skin) | far_lod_meshes(d, skin)
     chunks, cur, cnt = [], [], 0
     for mi, me in enumerate(skin.meshes):
         if mi in drop:
@@ -541,6 +571,7 @@ def build(name, models_done):
     src = Source(name)
     sdl_path = "event" + B + name + B + name
     s = Sdl9(src.get(sdl_path, b"SDL\0"))
+    colour_space = any(s.cls(i) == "uColorSpaceFilter" for i in s.objects())   # Cine2 2026-11-24 (see map_res)
     out_dir = os.path.join(OUT, name)
     rel = REL + name + B
     files, report = {}, dict(name=name, source=os.path.basename(src.path), frames=s.frames, objects=[], dropped=[],
@@ -557,6 +588,11 @@ def build(name, models_done):
             ps = ln.split()
             if len(ps) == 3 and ps[0] == "res":
                 preload_tex.append((ps[1], ps[2]))
+    # Cine2 2026-11-24: per set, the joints its ESL instances sit on (lp1_demo_fx.py groups.json; -1 counted as 0, the
+    # record's default mJntNo); a set with several has one <set>_j<joint>.efl per joint
+    fx_groups_p = os.path.join(GAME, "lpc", "fx", "demo", name, "groups.json")
+    fx_groups = json.load(open(fx_groups_p)) if DEMO_FX and os.path.exists(fx_groups_p) else {}
+    fx_group = [None]                                  # the joint group of the effect-unit copy being written
 
     def map_res(cls, path, obj_cls):
         """LP1 resource -> (LP2 class, our path) or None (not converted)."""
@@ -565,6 +601,13 @@ def build(name, models_done):
             p = fx_rel + path.split(B)[-1]
             if not DEMO_FX or not os.path.exists(os.path.join(GAME, p + ".efl")):
                 return None
+            g = fx_group[0]
+            if g is not None:
+                gl = fx_groups.get(path.split(B)[-1], [0])
+                if g not in gl:
+                    return None                        # this set has nothing on the copy's joint
+                if len(gl) > 1:
+                    p += "_j%d" % g
             if ("rEffectList", p) not in preload:
                 preload.append(("rEffectList", p))
             return "rEffectList", p
@@ -650,7 +693,15 @@ def build(name, models_done):
                 import lp1_tex
                 base = path.split(B)[-1]
                 p = rel + base
-                files[os.path.join(out_dir, base + ".tex")] = lp1_tex.convert(data, base)[0]
+                tex = lp1_tex.convert(data, base)[0]
+                if colour_space and lp1_tex.parse_lp2(tex)["format"] == 19:
+                    # Cine2 2026-11-24 (audit: d22x00's archive footage in colour): LP1 turns its archive stills grey
+                    # with a uColorSpaceFilter (on exactly while they show); LP2 has no such filter, so the stills
+                    # are converted grey with LP1's slight cool tint (measured on the LP1 frames: ~0.95 : 1 : 1.03)
+                    import lp1_texdec
+                    o = struct.unpack_from("<I", tex, 0x14)[0]
+                    tex = tex[:o] + lp1_texdec.desaturate_dxt1(tex[o:])
+                files[os.path.join(out_dir, base + ".tex")] = tex
                 preload_tex.append(("rTexture", p))
                 return cls, p
             return cls, "white16x16_OM"            # LP2's own white texture (its fades use it)
@@ -668,6 +719,7 @@ def build(name, models_done):
                 return len(md["parts"])
         return 1
 
+    fx_copies = {}       # Cine2 2026-11-24: effect record -> the joints of its per-joint copies
     # pass 1: which objects we keep (and their new indices are assigned in order as we write)
     keep = []
     for i in s.objects():
@@ -751,8 +803,43 @@ def build(name, models_done):
             if picture and ex[0] == "mPriority":
                 continue
             recs.append((ex, None))
+        if c in EFFECT_CLASSES and DEMO_FX:
+            # An LP1 effect record attached to a model (mpModel) without mJntNo puts each set on the joint its ESL
+            # instances name (instance +0x0C; -1 = none): Wayne's arm light (d11x00_armlight00) on joint 13, the
+            # forearm device. Without it LP2 placed the set at the model's origin, metres from the device. mParentNo
+            # is keyed with the set: per key, the joint most of the set's instances use.
+            mv, _ = s.field(i, "mpModel")
+            jv, _ = s.field(i, "mJntNo")
+            sv, sf = s.field(i, "mpSetDataList")
+            if mv and any(mv) and not jv and sv:
+                js = []
+                for v in sv:
+                    jn = -1
+                    d = src.get(v[1], b"ESL\0") if isinstance(v, tuple) else None
+                    if d:
+                        cnt = struct.unpack_from("<I", d, 8)[0]
+                        got = {}
+                        for k in range(cnt):
+                            jj = struct.unpack_from("<i", d, 0x20 + 0x40 * k + 0x0C)[0]
+                            if jj >= 0:
+                                got[jj] = got.get(jj, 0) + 1
+                        if got:
+                            jn = max(got, key=got.get)
+                    js.append(jn)
+                if SPLIT_FX_JOINTS:
+                    # Cine2 2026-11-24 (LP1 0x00509210: every ESL instance on its own joint, -1 = the record's
+                    # mJntNo, default 0): one effect unit per joint the record's sets use, each on that joint
+                    # (mParentNo) with the set's elements for it (map_res picks <set>_j<joint>; a set without
+                    # instances there is None for that copy). Replaces the per-key majority joint below.
+                    gs = sorted({g for v in sv if isinstance(v, tuple) for g in fx_groups.get(v[1].split(B)[-1], [0])})
+                    fx_copies[i] = gs or [0]
+                    recs.append((("mParentNo", 0x00010606, [struct.pack("<i", g) for g in fx_copies[i]]), None))
+                elif any(x >= 0 for x in js):
+                    kj = next(j for j in s.children(i) if s.name(j) == "mpSetDataList")
+                    keys = s.d[s.recs[kj][4]:s.recs[kj][4] + 4 * s.count(kj)]
+                    recs.append((("mParentNo", (len(js) << 16) | 0x0606, struct.pack("<%di" % len(js), *js), keys), None))
         newidx[i] = pos
-        copies = parts_of(i)
+        copies = len(fx_copies[i]) if i in fx_copies else parts_of(i)
         pos += copies * (1 + sum(1 + (len(k) if k else 0) for _, k in recs))
         plan.append((i, recs, copies))
 
@@ -806,12 +893,83 @@ def build(name, models_done):
                                                       for c in v[:3]] + [0.0])) for v, f in zip(s.values(j), fr))
             else:
                 vals = struct.pack("<%df" % len(fr), *[v * BLOOM_T_SCALE + BLOOM_T_ADD for v in s.values(j)])
+        if oc == "uImagePlaneFilter" and nm in ("mpTexture", "mPos", "mScale") and placed:   # Cine2 2026-11-08
+            obj = s.recs[j][1]
+            fr = [x & 0xFFFFFF for x in s.keys(j)] or [0]
+            if any((obj, f) in placed for f in fr):
+                if nm == "mpTexture":
+                    vv = list(struct.unpack("<%dI" % len(fr), vals))
+                    for k, f in enumerate(fr):
+                        if (obj, f) in placed:
+                            vv[k] = w.res("rTexture", placed[(obj, f)])
+                    vals = struct.pack("<%dI" % len(vv), *vv)
+                else:
+                    full = (0.0, 0.0, 1.0, 1.0) if nm == "mPos" else (1.0, 1.0, 0.0, 0.0)
+                    vals = b"".join(struct.pack("<4f", *(full if (obj, f) in placed else v)) for v, f in zip(s.values(j), fr))
         nm = RENAME.get((ctx or oc, nm), nm)   # Cine2 2026-11-08
         return w.add(kind, owner, nm, s.recs[j][3], keys, vals)
+
+    # Cine2 2026-11-08 (audit: d70000's "Two weeks later...." tiled over the whole screen): LP2's image plane draws a
+    # full-screen quad and maps the picture with its UVs scaled by 1 / mScale (wrapping), so a picture LP1 placed small
+    # (mScale < 1) repeats. LP1 shows one copy, exactly where one of LP2's copies lands: centre (0.5 + mPos.x,
+    # 0.5 + mPos.y / mScale.y), size mScale (measured on d70000 f3281, the only such key in Missions 0/1). The picture
+    # is baked into a full-screen texture at that place and the key gets mPos (0, 0) / mScale (1, 1).
+    placed = {}
+    for i in keep:
+        if s.cls(i) != "uImagePlaneFilter":
+            continue
+        tv, tf = s.field(i, "mpTexture")
+        pv, pf = s.field(i, "mPos")
+        sv, sf = s.field(i, "mScale")
+        for v, f in zip(tv or [], tf or []):
+            if not isinstance(v, tuple):
+                continue
+            sc = at(sv, sf, f, (1.0, 1.0, 0.0, 0.0))
+            ps = at(pv, pf, f, (0.0, 0.0, 1.0, 1.0))
+            if sc[0] >= 0.999 and sc[1] >= 0.999 or sc[0] <= 0 or sc[1] <= 0:
+                continue
+            data = src.get(v[1], b"TEX\0")
+            if data is None:
+                continue
+            import lp1_tex
+            base = v[1].split(B)[-1]
+            tex = lp1_tex.convert(data, base)[0]
+            hd = lp1_tex.parse_lp2(tex)
+            if hd["format"] != 39 or hd["mips"] != 1:
+                print("    image plane %s: %s is placed small but not plain 32-bit: left tiled" % (s.name(i), base))
+                continue
+            sw, sh = hd["w"], hd["h"]
+            pix = tex[struct.unpack_from("<I", tex, 0x14)[0]:]
+            W, H = 1024, 512
+            canvas = bytearray(b"\0\0\0\xff" * (W * H))
+            x0 = 0.5 + ps[0] - sc[0] / 2
+            y0 = 0.5 + ps[1] / sc[1] - sc[1] / 2
+            for y in range(H):
+                v0 = ((y + 0.5) / H - y0) / sc[1]
+                if not 0.0 <= v0 < 1.0:
+                    continue
+                sy = int(v0 * sh)
+                for x in range(W):
+                    u0 = ((x + 0.5) / W - x0) / sc[0]
+                    if 0.0 <= u0 < 1.0:
+                        o = (sy * sw + int(u0 * sw)) * 4
+                        canvas[(y * W + x) * 4:(y * W + x) * 4 + 4] = pix[o:o + 4]
+            hdr = bytearray(tex[:0x18])
+            b2, c2 = struct.unpack_from("<II", hdr, 8)
+            struct.pack_into("<II", hdr, 8, (b2 & 0x1FFFF) | (W << 17), (c2 & ~0x1FFF) | H)
+            struct.pack_into("<I", hdr, 0x14, 0x18)
+            pname = base + "_placed"
+            files[os.path.join(out_dir, pname + ".tex")] = bytes(hdr) + bytes(canvas)
+            placed[(i, f)] = rel + pname
+            if ("rTexture", rel + pname) not in preload_tex:
+                preload_tex.append(("rTexture", rel + pname))
+            print("    image plane %s frame %d: %s placed at %.3f,%.3f size %.3f x %.3f (baked full screen)" % (
+                s.name(i), f, base, x0, y0, sc[0], sc[1]))
 
     for i, recs, copies in plan:
         for cp in range(copies):
             cur_part[0] = cp
+            fx_group[0] = fx_copies[i][cp] if i in fx_copies else None
             c = s.cls(i)
             lp2c = CLASS_MAP[c]
             line = s.recs[i][1]
@@ -825,7 +983,8 @@ def build(name, models_done):
             report["objects"].append("%s (%s -> %s)" % (s.name(i), c, lp2c) + (" part %d" % (cp + 1) if cp else ""))
             for j, kids in recs:
                 if isinstance(j, tuple):
-                    w.add(j[1], idx, j[0], 0, struct.pack("<I", 0), j[2])
+                    w.add(j[1], idx, j[0], 0, j[3] if len(j) > 3 else struct.pack("<I", 0),
+                          j[2][cp] if isinstance(j[2], list) else j[2])
                 elif kids is None:
                     emit_field(j, idx)
                 else:
@@ -833,6 +992,7 @@ def build(name, models_done):
                     for k in kids:
                         emit_field(k, g)
         cur_part[0] = 0
+        fx_group[0] = None
     if DEMO_FX:   # Cine2 2026-11-08: an actor's mEffectEmitter groups as uPlanetEffectEmitter records parented to it
         rkind = next((s.recs[j][0] & 0xFFFF for j in range(s.n) if s.ttype(j) == 0xA), 0x0A) | 0x10000
         n_em = 0

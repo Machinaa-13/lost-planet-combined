@@ -486,24 +486,55 @@ static BOOL WINAPI hkRegisterRawInputDevices(PCRAWINPUTDEVICE d, UINT n, UINT sz
 }
 typedef BOOL(WINAPI *ShowWindow_t)(HWND, int);
 static ShowWindow_t oShowWindow;
+typedef BOOL(WINAPI *SetWindowPos_t)(HWND, HWND, int, int, int, int, UINT);
+static SetWindowPos_t oSetWindowPos;
+// lead 2026-11-24 (Chris: "make lp1 not focus my screen"): LP1's windows never take focus AND stay at the bottom of
+// the z-order, so a new LP1 window never shows over Chris's (borderless) game even for a frame
+static void PushBottom(HWND h)
+{
+    if (h && !GetParent(h) && oSetWindowPos)
+        oSetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+}
 static BOOL WINAPI hkShowWindow(HWND h, int c)
 {
     if (c == SW_SHOW || c == SW_SHOWNORMAL || c == SW_SHOWDEFAULT || c == SW_RESTORE || c == SW_SHOWMAXIMIZED) c = SW_SHOWNOACTIVATE;
     if (c == SW_MINIMIZE) c = SW_SHOWMINNOACTIVE;
-    return oShowWindow(h, c);
+    if (c != SW_HIDE) PushBottom(h);           // lead 2026-11-24: go to the bottom before it becomes visible
+    BOOL r = oShowWindow(h, c);
+    if (c != SW_HIDE) PushBottom(h);           // lead 2026-11-24
+    return r;
 }
-typedef BOOL(WINAPI *SetWindowPos_t)(HWND, HWND, int, int, int, int, UINT);
-static SetWindowPos_t oSetWindowPos;
 static BOOL WINAPI hkSetWindowPos(HWND h, HWND after, int x, int y, int cx, int cy, UINT f)
 {
+    if (!GetParent(h)) return oSetWindowPos(h, HWND_BOTTOM, x, y, cx, cy, (f | SWP_NOACTIVATE) & ~SWP_NOZORDER);   // lead 2026-11-24: top-level: always the bottom
     return oSetWindowPos(h, after, x, y, cx, cy, f | SWP_NOACTIVATE | SWP_NOZORDER);
 }
 typedef HWND(WINAPI *CreateWindowExA_t)(DWORD, LPCSTR, LPCSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, LPVOID);
 static CreateWindowExA_t oCreateWindowExA;
+// Guard2 2026-11-24 (Chris's Alt+Tab kept landing on copies): top-level LP1 windows are tool windows too, so they are
+// in neither Alt+Tab nor the taskbar (WS_EX_TOOLWINDOW, never WS_EX_APPWINDOW); lp1safe finds them by pid as before
+static DWORD HideEx(DWORD ex, HWND p) { ex = (ex | WS_EX_NOACTIVATE) & ~WS_EX_TOPMOST; return p ? ex : (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW; }
+typedef LONG(WINAPI *SetWindowLongA_t)(HWND, int, LONG);
+static SetWindowLongA_t oSetWindowLongA, oSetWindowLongW;
+static LONG WINAPI hkSetWindowLongA(HWND h, int i, LONG v) { if (i == GWL_EXSTYLE && !GetParent(h)) v = (LONG)HideEx((DWORD)v, NULL); return oSetWindowLongA(h, i, v); }
+static LONG WINAPI hkSetWindowLongW(HWND h, int i, LONG v) { if (i == GWL_EXSTYLE && !GetParent(h)) v = (LONG)HideEx((DWORD)v, NULL); return oSetWindowLongW(h, i, v); }
 static HWND WINAPI hkCreateWindowExA(DWORD ex, LPCSTR c, LPCSTR t, DWORD st, int x, int y, int w, int h, HWND p, HMENU m, HINSTANCE i, LPVOID l)
 {
-    ex = (ex | WS_EX_NOACTIVATE) & ~WS_EX_TOPMOST;
-    return oCreateWindowExA(ex, c, t, st, x, y, w, h, p, m, i, l);
+    ex = HideEx(ex, (st & WS_CHILD) ? p : NULL);   // Guard2 2026-11-24 (was: | WS_EX_NOACTIVATE, & ~WS_EX_TOPMOST)
+    bool vis = (st & WS_VISIBLE) != 0 && !p;   // lead 2026-11-24: create hidden, push to the bottom, then show without activating
+    HWND r = oCreateWindowExA(ex, c, t, vis ? (st & ~WS_VISIBLE) : st, x, y, w, h, p, m, i, l);
+    if (r && !p) { PushBottom(r); if (vis && oShowWindow) { oShowWindow(r, SW_SHOWNOACTIVATE); PushBottom(r); } }
+    return r;
+}
+typedef HWND(WINAPI *CreateWindowExW_t)(DWORD, LPCWSTR, LPCWSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, LPVOID);
+static CreateWindowExW_t oCreateWindowExW;
+static HWND WINAPI hkCreateWindowExW(DWORD ex, LPCWSTR c, LPCWSTR t, DWORD st, int x, int y, int w, int h, HWND p, HMENU m, HINSTANCE i, LPVOID l)
+{
+    ex = HideEx(ex, (st & WS_CHILD) ? p : NULL);   // lead 2026-11-24: the W variant was not hooked; Guard2: tool window
+    bool vis = (st & WS_VISIBLE) != 0 && !p;
+    HWND r = oCreateWindowExW(ex, c, t, vis ? (st & ~WS_VISIBLE) : st, x, y, w, h, p, m, i, l);
+    if (r && !p) { PushBottom(r); if (vis && oShowWindow) { oShowWindow(r, SW_SHOWNOACTIVATE); PushBottom(r); } }
+    return r;
 }
 static void *g_o[16];
 static void HookSafety()
@@ -521,6 +552,9 @@ static void HookSafety()
     MH_CreateHookApi(L"user32", "ShowWindow", (void *)hkShowWindow, (void **)&oShowWindow);
     MH_CreateHookApi(L"user32", "SetWindowPos", (void *)hkSetWindowPos, (void **)&oSetWindowPos);
     MH_CreateHookApi(L"user32", "CreateWindowExA", (void *)hkCreateWindowExA, (void **)&oCreateWindowExA);
+    MH_CreateHookApi(L"user32", "CreateWindowExW", (void *)hkCreateWindowExW, (void **)&oCreateWindowExW);   // lead 2026-11-24
+    MH_CreateHookApi(L"user32", "SetWindowLongA", (void *)hkSetWindowLongA, (void **)&oSetWindowLongA);      // Guard2 2026-11-24
+    MH_CreateHookApi(L"user32", "SetWindowLongW", (void *)hkSetWindowLongW, (void **)&oSetWindowLongW);      // Guard2 2026-11-24
 }
 
 // Mirror 2026-11-06: for the LP1 door

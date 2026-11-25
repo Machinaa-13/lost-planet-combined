@@ -21,6 +21,10 @@ void Lp1VoiceStop();                         // stop the line that is playing
 float Lp1VoiceSeconds(int kind, int no);     // the line's length in s (0 = none or LP1's silent placeholder)
 bool Lp1MusicBgm(int bgmNo);                 // LP1 FUN_00690FC0: start LP1 track BGM000nn (file-name digits, e.g. 7 =
                                              // BGM00007) of this stage's music (lpc\<stage>\sound\bgm); false = not here
+void Lp1MusicRearmZones();                   // Cine2 2026-11-08: the zone you stand in starts its track again (after a
+                                             // cut-scene faded the stage music out); game thread
+int Lp1MusicStopOwn(void* strq);             // Cine2 2026-11-08: stop only the stream voices this STRQ started (a
+                                             // cut-scene's soundtrack on skip; other LP1 tracks keep playing); game thread
 bool Lp1MusicFade(float seconds);            // fade every LP1 track out (event op 0x1C; <= 0.5 s fast, else 2 s)
 bool Lp1AudioCue(const char* name);          // "quake" (event op 0x1B), "results" (LP1 results theme), "fade", "stop",
                                              // "bgm <n>", "voice <kind> <no>", "click <0..4>"
