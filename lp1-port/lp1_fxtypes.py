@@ -244,6 +244,50 @@ def efm_model(cv, lp1_path):
     return p2
 
 
+# ------------------------------------------------------------------ motion kinds 7 / 10: along a path from the emitter
+MOTION7 = ON and os.environ.get("LP1FX_MOTION7", "1") != "0"
+
+
+def motion7(cv, el, tpl_motion1):
+    """LP1 motion kinds 7 / 10 (10 = 7 + collision sub-block at +0x80) -> LP2 motion kind 1.
+    LP1 (init 0x004DD050, path 0x004E42C0 / 0x004E4340, position 0x004DDAE0, tick 0x004EC0D0): the element builds one
+    path when it starts (buffer at element instance +0xB8, +0x1D points): a line of +0x30 (base, +-r) cm split into
+    n - 1 segments, from the emitter along the base axis of the angle header at +0x50 (angles +0x50 / +0x54 / +0x58 s16
+    pairs, axis +0x5C, order +0x5D, owner matrix when +0x5F; +0x68 != 0 bends it with the angles at +0x70). A particle's
+    position = the emitter's CURRENT position + the path point at its distance + its spawn offset; the distance grows by
+    the speed +0x00 (base, +-r) cm/tick, which grows by +0x08 per tick; +0x10 = start distance, +0x18 / +0x1A ticks on
+    the path, +0x1C at the end: 0 fly on (velocity = last direction x speed), 1 last displacement, 2 stay; +0x20 / +0x28
+    gravity / wind after the release. In M0/M1 (d22x01_07_a / 08_a / 08b_a, the Green Eye's breath) every path is a
+    straight line (angles 0, axis +Z) of 20-100 m, longer than any particle lives, so this is LP2's motion 1: direction =
+    the path axis, speed and acceleration as LP1, no gravity. Their instances have base axis 6 (ESL +0x11: the emitter
+    takes the record's mDir, 0x00509210; G_eye_breath2 (0.19, -0.06, 0.98) ~ world +Z), so the converter puts them on
+    posMode 2 (position follows the joint, no joint rotation) and the path runs along world +Z (11 degrees off mDir).
+    Tested in LP2j (d22x01 f424): posMode 0 sent the breath up the screen (joint 50's own +Z), posMode 2 gives LP1's
+    white-out over the squad (work\\scratch\\puff\\shots\\cmp_m7.png)."""
+    X = _X()
+    if not MOTION7:
+        return None
+    b, mo = el.b, el.motion
+    m = bytearray(tpl_motion1)
+    ax, order = b[mo + 0x5C], b[mo + 0x5D]
+    L.setf(m, 0x00, "I", (struct.unpack_from("<I", m, 0)[0] & ~0x13) | (1 if el.mk == 10 else 0))
+    L.setf(m, 0x04, "I", (ax & 0xF) << 8 | (order & 0xF) << 12)
+    L.setf(m, 0x08, "ff", 0.0, 0.0)
+    L.setf(m, 0x10, "6f", *X.ang_pair(b, mo + 0x50), *X.ang_pair(b, mo + 0x54), *X.ang_pair(b, mo + 0x58))
+    L.setf(m, 0x28, "ff", *X.pair(b, mo + 0x00))
+    L.setf(m, 0x30, "ff", 0.0, 0.0)
+    L.setf(m, 0x38, "HH", 0, 0)
+    L.setf(m, 0x40, "ff", *X.pair(b, mo + 0x08))
+    L.setf(m, 0x48, "HH", 0, 0)
+    notes = []
+    if b[mo + 0x68]:
+        if any(struct.unpack_from("<6h", b, mo + 0x70)):
+            notes.append("bent path (+0x68) drawn straight")
+    if struct.unpack_from("<f", b, mo + 0x10)[0]:
+        notes.append("start distance ignored")
+    return m, 1, ("motion kind %d (path) -> motion 1 along the path axis" % el.mk) + ("; " + ", ".join(notes) if notes else "")
+
+
 # ------------------------------------------------------------------ type 15: point lights
 def light_block(cv, el):
     """LP1 type 15 -> LP2 kind 10 draw block (0x80, a point light).

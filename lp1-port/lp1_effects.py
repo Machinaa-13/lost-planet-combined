@@ -140,7 +140,8 @@ class Lp1Set:
             inst = dict(elem=o, group=R(body, i * 0x40 + 4, "i"), material=R(body, i * 0x40 + 8, "i"),
                         delay=R(body, i * 0x40 + 0x14, "hH"), pos=R(body, i * 0x40 + 0x20, "3f"),
                         rot=R(body, i * 0x40 + 0x30, "3f"),
-                        joint=R(body, i * 0x40 + 0x0C, "i"))   # Puff 2026-11-24: owner joint (element joints, demos)
+                        joint=R(body, i * 0x40 + 0x0C, "i"),   # Puff 2026-11-24: owner joint (element joints, demos)
+                        axis=body[i * 0x40 + 0x11])            # Puff 2026-11-24: base axis, 6 = the owner's direction
             self.instances.append(inst)
             if o not in self.elements:
                 self.elements[o] = Lp1Element(body, o)
@@ -617,7 +618,12 @@ class Converter:
         mk = el.mk
         mo = el.motion
         warn = None
-        if mo is None or mk == 0 or mk > 4:
+        m7 = PT.motion7(self, el, tpl.motion1) if mk in (7, 10) and mo is not None else None   # Puff 2026-11-24
+        if m7 is not None:   # LP1 motion kinds 7 / 10: along a path from the emitter (see lp1_fxtypes.motion7)
+            m, lk, warn = m7
+            if inst.get("axis") == 6 and not world_pos:   # owner direction: path axis in world, not the joint's (motion7)
+                L.setf(c, 0x070, "I", (struct.unpack_from("<I", c, 0x70)[0] & ~0xF0) | 2 << 4)
+        elif mo is None or mk == 0 or mk > 4:
             if mk in (5, 8):
                 ring = self.strip_ring(E.cstr(b[mo + 0x30:mo + 0x70]), b[mo + 0x70])
                 if ring:

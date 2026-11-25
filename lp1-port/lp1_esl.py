@@ -263,10 +263,16 @@ MOTION5 = dict(MOTION_HDR); MOTION5.update({   # kinds 5/8: follow an rEffectStr
 MOTION6 = dict(MOTION_HDR); MOTION6.update({   # kinds 6/9: init 0x004DCB20, tick 0x004EBA90 (brief)
     0x10: ('2H', 'ticks', '(base, rand) ticks in this mode [C]; behaviour 0x004DDD80 not decoded [?]'),
 })
-MOTION7 = {   # kinds 7/10 (no direction header): init 0x004DD050, tick 0x004EC0D0 (brief)
-    0x00: ('2f', 'speed', '(base, +-) [C]'), 0x08: ('2f', 'accel', '(base, +-) [C]'),
-    0x10: ('2f', 'v10', '(base, +-) -> state +0x30 [?]'), 0x18: ('2H', 'ticks', '(base, rand) [C]'),
-    # rest -> 0x004DDAE0 (not decoded)
+MOTION7 = {   # kinds 7/10: along a path from the emitter; init 0x004DD050, path 0x004E42C0 / 0x004E4340, position 0x004DDAE0, tick 0x004EC0D0 (Puff 2026-11-24)
+    0x00: ('2f', 'speed', '(base, +-) cm/tick along the path [C]'), 0x08: ('2f', 'accel', '(base, +-) speed += per tick [C]'),
+    0x10: ('2f', 'startDist', '(base, +-) start distance on the path [C]'), 0x18: ('2H', 'ticks', '(base, rand) ticks on the path [C]'),
+    0x1C: ('B', 'releaseMode', 'at the path end: 0 fly on (last direction x speed), 1 last displacement, 2 stay [C]'),
+    0x1D: ('B', 'pathPoints', 'points of the path (element instance +0xB8 buffer, 0x30 each + 0x50) [C 0x00508ED0]'),
+    0x20: ('2f', 'releaseGravity', '[C]'), 0x28: ('2f', 'releaseWindK', '[L]'),
+    0x30: ('2f', 'pathLength', '(base, +-) cm, split into pathPoints - 1 segments [C]'),
+    0x38: ('6f', 'pathBend', '3 x (base, +-) used by the bent path (+0x68) [L]'),
+    0x50: ('16s', 'pathAxis', 'motion-header layout: angles, axis +0x5C (4 = +Z), order +0x5D, useParent +0x5F [C 0x004D2CC0]'),
+    0x68: ('B', 'pathBent', '!= 0: bent path with the angles at +0x70 [C]'),
 }
 
 COLLISION = {   # +0x30 in kinds 2/4/9 (0xA0); 0x004DD3B0, 0x004EDC40
