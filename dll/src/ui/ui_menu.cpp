@@ -89,8 +89,11 @@ const RuleDef kRules[] = {
     {L"Movement", "MOVEMENT", {"Hybrid", "LP2", "LP1"}, 3, false,
      "Hybrid: LP2 mobility with LP1-style fewer knockdowns. LP2 or LP1: that game's feel."},
     {L"EnemyScaling", "ENEMY SCALING", {"Auto", "Off"}, 2, false, "Co-op: more enemies for more players."},
-    {L"ThermalEnergy", "THERMAL ENERGY", {"Normal", "LP1 drain", "Infinite"}, 3, false,
-     "Normal: LP2's rules. LP1 drain: T-ENG runs down over time as in LP1. Infinite: never runs out."},
+    // Thermal 2026-11-24 (Chris: T-ENG drain is a modifier choice; the host's applies to everyone): src\lp1\lp1_teng.cpp
+    {L"ThermalEnergy", "THERMAL ENERGY", {"Normal", "LP1 drain", "Infinite"}, 3, true,
+     "Normal: LP2's rules. LP1 drain: LP1's rules in both campaigns: T-ENG runs down all the time (3 a second on "
+     "Normal, faster on Hard), heals you quickly, and with an empty gauge your life drains away. Infinite: never "
+     "runs out. The host's choice applies to every player."},
     // Stride2 2026-11-05 (Chris: "every movement feature switchable in Modifiers, all on by default"): the movement
     // mechanics as host rules. feel\rules.h reads them (with the older [Feel] keys as fallback) at start and again
     // live when LPC.ini changes (sprint.cpp RulesLive). CameraFree stays personal (Settings > CAMERA > AUTO-CENTER).
