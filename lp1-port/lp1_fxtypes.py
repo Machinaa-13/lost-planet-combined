@@ -328,6 +328,10 @@ def mesh_block(cv, el, d):
 
 # ------------------------------------------------------------------ motion kinds 7 / 10: along a path from the emitter
 MOTION7 = ON and os.environ.get("LP1FX_MOTION7", "1") != "0"
+M7_POSMODE = int(os.environ.get("LP1FX_M7_POSMODE", "0"))   # attach posMode for owner-direction (axis 6) path instances
+# (0 = follow the effect unit: LP1 draws a path particle at the emitter's CURRENT position, so d22x01 breath4 sinks
+# under the floor with its record offset (y -1327 -> -2300, f515-629) and f560 stays clear; 2 = LP2 keeps them above
+# the floor: a white-out over the f540-600 'Retreat!' shot that LP1 doesn't have, though f424 is a bit denser)
 
 
 def motion7(cv, el, tpl_motion1):
@@ -342,10 +346,11 @@ def motion7(cv, el, tpl_motion1):
     gravity / wind after the release. In M0/M1 (d22x01_07_a / 08_a / 08b_a, the Green Eye's breath) every path is a
     straight line (angles 0, axis +Z) of 20-100 m, longer than any particle lives, so this is LP2's motion 1: direction =
     the path axis, speed and acceleration as LP1, no gravity. Their instances have base axis 6 (ESL +0x11: the emitter
-    takes the record's mDir, 0x00509210; G_eye_breath2 (0.19, -0.06, 0.98) ~ world +Z), so the converter puts them on
-    posMode 2 (position follows the joint, no joint rotation) and the path runs along world +Z (11 degrees off mDir).
-    Tested in LP2j (d22x01 f424): posMode 0 sent the breath up the screen (joint 50's own +Z), posMode 2 gives LP1's
-    white-out over the squad (work\\scratch\\puff\\shots\\cmp_m7.png)."""
+    takes the record's mDir, 0x00509210; G_eye_breath2 (0.19, -0.06, 0.98) ~ world +Z), so the converter sets their attach
+    posMode from M7_POSMODE (LP1FX_M7_POSMODE, default 0 = follow the effect unit). Tested in LP2j (d22x01, both
+    modes: work\\scratch\\puff\\shots\\cmp_m7_posmode.png): f397 alike, f424 the breath reaches and whites out the
+    squad in both (posMode 2 denser, nearer LP1), f560 posMode 2 whites out the 'Retreat!' close-up (LP1 clear: its
+    particles follow the emitter, which the record sinks under the floor), posMode 0 clear as LP1."""
     X = _X()
     if not MOTION7:
         return None

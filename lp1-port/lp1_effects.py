@@ -623,8 +623,8 @@ class Converter:
         m7 = PT.motion7(self, el, tpl.motion1) if mk in (7, 10) and mo is not None else None   # Puff 2026-11-24
         if m7 is not None:   # LP1 motion kinds 7 / 10: along a path from the emitter (see lp1_fxtypes.motion7)
             m, lk, warn = m7
-            if inst.get("axis") == 6 and not world_pos:   # owner direction: path axis in world, not the joint's (motion7)
-                L.setf(c, 0x070, "I", (struct.unpack_from("<I", c, 0x70)[0] & ~0xF0) | 2 << 4)
+            if inst.get("axis") == 6 and not world_pos:   # owner direction: attach posMode PT.M7_POSMODE (motion7)
+                L.setf(c, 0x070, "I", (struct.unpack_from("<I", c, 0x70)[0] & ~0xF0) | PT.M7_POSMODE << 4)
         elif mo is None or mk == 0 or mk > 4:
             if mk in (5, 8):
                 ring = self.strip_ring(E.cstr(b[mo + 0x30:mo + 0x70]), b[mo + 0x70])
