@@ -283,7 +283,8 @@ float __fastcall hkV174Base(u8* s, void* e, float d, int sh, u8* h) { return Wea
 // pitch 0 -> 17.5 deg and 3 deg off the camera's yaw, so at 7 m ours flew over a Dongo (LP1 6/6 hits, ours 2/11).
 // uShell01::vfunc_52 0x00DF11A0 (thiscall, no args) is the release: it builds the Havok body and gives it mSpd
 // (uCharacter +0xC30) as its velocity (0x00808720), then clears mSpd. Before it runs, on LP1 stages only, a uShell01H
-// thrown by you (+0xCFC = your character + 0x2000; mShellType +0x13D8 was 12) gets mSpd turned to LP1's direction (length kept), and its fuse
+// thrown by you (+0xCFC = your character + 0x2000; mShellType +0x13D8 was 12) gets mSpd tilted to LP1's elevation
+// (length and LP2's yaw kept: with the camera's yaw the throw passed 45 cm right of a Dongo at 4 m), and its fuse
 // (mMoveTimer +0x1460, counts down in 1/30 s units; LP2 starts it at 80 = 2.67 s) set to [LP1Test] GrenadeFuse:
 // LP1's 2.02 s from the body appearing to the blast (uShellEffectA3 appearing; LP2: uShellA3) = 60. 0 = keep LP2's.
 // [LP1Test] GrenadeThrow=1 (0 = LP2's throw), GrenadeLift=0.145, GrenadeFuse=60.
@@ -314,10 +315,17 @@ void AdjustThrow(u8* self) {
     for (int i = 0; i < 3; i++) Rd(self + 0xC30 + 4 * i, &v[i]);
     float sp = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     if (!(sp > 1e-3f) || sp > 1e5f) return;
+    // elevation: LP1's (camera forward + lift); yaw: LP2's own (from the hand toward the reticle point: LP2's camera
+    // sits over the shoulder, LP1's straight behind you, so "the camera's yaw" in LP1 = "toward the reticle" here)
     float d[3] = {f[0], f[1] + g_throwLift, f[2]};
     float dl = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    float ce = std::sqrt(d[0] * d[0] + d[2] * d[2]) / dl, se = d[1] / dl;   // cos / sin of LP1's elevation
+    float hl = std::sqrt(v[0] * v[0] + v[2] * v[2]);
+    float h[2] = {hl > 1e-3f ? v[0] / hl : f[0], hl > 1e-3f ? v[2] / hl : f[2]};
+    if (!(hl > 1e-3f)) { float fl2 = std::sqrt(f[0] * f[0] + f[2] * f[2]); if (fl2 > 1e-3f) { h[0] /= fl2; h[1] /= fl2; } }
+    float o[3] = {h[0] * ce * sp, se * sp, h[1] * ce * sp};
     ThrowRec r{};
-    for (int i = 0; i < 3; i++) { r.spdIn[i] = v[i]; r.camFwd[i] = f[i]; r.spdOut[i] = d[i] / dl * sp; Wr<float>(self + 0xC30 + 4 * i, r.spdOut[i]); }
+    for (int i = 0; i < 3; i++) { r.spdIn[i] = v[i]; r.camFwd[i] = f[i]; r.spdOut[i] = o[i]; Wr<float>(self + 0xC30 + 4 * i, o[i]); }
     Rd(self + 0x1460, &r.fuseIn);
     r.fuseOut = r.fuseIn;
     if (g_throwFuse > 0.f) { Wr<float>(self + 0x1460, g_throwFuse); r.fuseOut = g_throwFuse; }
