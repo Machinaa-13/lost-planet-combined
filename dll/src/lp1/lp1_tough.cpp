@@ -19,6 +19,7 @@
 #include "mission.h"
 #include "lp1_teng.h"
 #include "../ui/enemy_names.h"
+#include "../dev/freecam.h"
 #include <vector>
 #include <algorithm>
 #include <cmath>
@@ -275,6 +276,62 @@ float __fastcall hkV174Ak00(u8* s, void* e, float d, int sh, u8* h) { return Wea
 float __fastcall hkV174Ak0B(u8* s, void* e, float d, int sh, u8* h) { return WeakAdjust(s, d, oV174Ak0B(s, e, d, sh, h), sh, h); }
 float __fastcall hkV174Base(u8* s, void* e, float d, int sh, u8* h) { return WeakAdjust(s, d, oV174Base(s, e, d, sh, h), sh, h); }
 
+// Tough3 2026-11-25: your hand grenade's throw as LP1's on LP1 stages. Measured (work\scratch\tough3\*_gren_path_*.json,
+// s104 start, LP1h rig vs LP2x): LP1 throws along the camera's yaw with the camera's forward + 0.145 up
+// (camera pitch 0 / +45 / -45 -> 8.3 / 50.3 / -38.6 deg; k = 0.144-0.146 in all three), at the same speed as LP2 (both
+// games' shell table: 80; ~1730 cm/s measured in both). LP2 aims from the hand at the reticle point and adds more lift:
+// pitch 0 -> 17.5 deg and 3 deg off the camera's yaw, so at 7 m ours flew over a Dongo (LP1 6/6 hits, ours 2/11).
+// uShell01::vfunc_52 0x00DF11A0 (thiscall, no args) is the release: it builds the Havok body and gives it mSpd
+// (uCharacter +0xC30) as its velocity (0x00808720), then clears mSpd. Before it runs, on LP1 stages only, a uShell01H
+// thrown by you (+0xCFC = your character + 0x2000; mShellType +0x13D8 was 12) gets mSpd turned to LP1's direction (length kept), and its fuse
+// (mMoveTimer +0x1460, counts down in 1/30 s units; LP2 starts it at 80 = 2.67 s) set to [LP1Test] GrenadeFuse:
+// LP1's 2.02 s from the body appearing to the blast (uShellEffectA3 appearing; LP2: uShellA3) = 60. 0 = keep LP2's.
+// [LP1Test] GrenadeThrow=1 (0 = LP2's throw), GrenadeLift=0.145, GrenadeFuse=60.
+constexpr uintptr_t kShell01HVt = 0x01613E78;
+using Shell52_t = void(__fastcall*)(u8* self, void* edx);
+Shell52_t oShell52;
+bool g_throwOn = true;
+float g_throwLift = 0.145f, g_throwFuse = 60.f;
+long g_throws, g_throwsSeen;
+struct ThrowRec { float spdIn[3], spdOut[3], camFwd[3], fuseIn, fuseOut; u8* owner; int type; } g_lastThrow;
+void AdjustThrow(u8* self) {
+    uintptr_t vt = 0;
+    if (!Rd(self, &vt) || vt != kShell01HVt) return;
+    g_throwsSeen++;
+    u8 type = 0; u8* owner = nullptr;
+    Rd(self + 0x13D8, &type);
+    Rd(self + 0xCFC, &owner);
+    // +0xCFC of your thrown uShell01H holds your character + 0x2000 (measured; uShellA3 holds the character itself)
+    u8* me = Me();
+    if (!me || !owner || owner < me || owner >= me + 0x2400) return;
+    FreeCamPose cam;
+    if (!FreeCamGamePose(&cam)) return;
+    float f[3] = {cam.target[0] - cam.pos[0], cam.target[1] - cam.pos[1], cam.target[2] - cam.pos[2]};
+    float fl = std::sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    if (!(fl > 1e-3f)) return;
+    for (float& x : f) x /= fl;
+    float v[3] = {};
+    for (int i = 0; i < 3; i++) Rd(self + 0xC30 + 4 * i, &v[i]);
+    float sp = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (!(sp > 1e-3f) || sp > 1e5f) return;
+    float d[3] = {f[0], f[1] + g_throwLift, f[2]};
+    float dl = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    ThrowRec r{};
+    for (int i = 0; i < 3; i++) { r.spdIn[i] = v[i]; r.camFwd[i] = f[i]; r.spdOut[i] = d[i] / dl * sp; Wr<float>(self + 0xC30 + 4 * i, r.spdOut[i]); }
+    Rd(self + 0x1460, &r.fuseIn);
+    r.fuseOut = r.fuseIn;
+    if (g_throwFuse > 0.f) { Wr<float>(self + 0x1460, g_throwFuse); r.fuseOut = g_throwFuse; }
+    r.owner = owner; r.type = type;
+    g_lastThrow = r;
+    g_throws++;
+}
+void __fastcall hkShell52(u8* self, void* edx) {
+    if (g_lp1Stage && g_throwOn) {
+        __try { AdjustThrow(self); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    oShell52(self, edx);
+}
+
 float RuleF(const char* key, float def, float lo, float hi) {
     std::string v = HostRule(key);
     if (v.empty()) return def;
@@ -438,6 +495,14 @@ void Lp1ToughInstall() {
         HookCode((void*)0x00A37590, (void*)hkV174Ak0B, (void**)&oV174Ak0B, "uAk0B::vfunc_174 0x00A37590 (LP1 weak points, Tough)");
         HookCode((void*)0x00A63590, (void*)hkV174Base, (void**)&oV174Base, "uCharacterBase::vfunc_174 0x00A63590 (LP1 weak points, Tough)");
     }
+    // Tough3 2026-11-25: LP1's grenade throw for you on LP1 stages (hkShell52 above)
+    g_throwOn = GetPrivateProfileIntW(L"LP1Test", L"GrenadeThrow", 1, ini.c_str()) != 0;
+    {
+        wchar_t b[32];
+        GetPrivateProfileStringW(L"LP1Test", L"GrenadeLift", L"0.145", b, 32, ini.c_str()); g_throwLift = (float)_wtof(b);
+        GetPrivateProfileStringW(L"LP1Test", L"GrenadeFuse", L"60", b, 32, ini.c_str()); g_throwFuse = (float)_wtof(b);
+    }
+    if (g_throwOn) HookCode((void*)0x00DF11A0, (void*)hkShell52, (void**)&oShell52, "uShell01::vfunc_52 0x00DF11A0 (LP1 grenade throw, Tough3)");
     Log("lp1 tough: [LP1Test] Toughness=%d (LP1 stages only: lpc\\lp1_toughness.ini + co-op health per unit)", g_on);
 }
 
@@ -483,6 +548,18 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
             a.push(x);
         }
         j["ok"] = true; j["next"] = (double)g_hitSeq; j["hits"] = a; return j;
+    }
+    if (args.size() > 1 && args[1] == "throw") {   // Tough3: the LP1 grenade throw (status; `throw lift x` / `fuse x` / on|off)
+        if (args.size() > 3 && args[2] == "lift") g_throwLift = (float)atof(args[3].c_str());
+        if (args.size() > 3 && args[2] == "fuse") g_throwFuse = (float)atof(args[3].c_str());
+        if (args.size() > 2 && args[2] == "on") g_throwOn = oShell52 != nullptr;
+        if (args.size() > 2 && args[2] == "off") g_throwOn = false;
+        Json j = Json::Object(), a = Json::Array(), b = Json::Array(), f = Json::Array();
+        for (int i = 0; i < 3; i++) { a.push(g_lastThrow.spdIn[i]); b.push(g_lastThrow.spdOut[i]); f.push(g_lastThrow.camFwd[i]); }
+        j["ok"] = true; j["on"] = g_throwOn; j["hooked"] = oShell52 != nullptr; j["lift"] = g_throwLift; j["fuse"] = g_throwFuse;
+        j["throws"] = (double)g_throws; j["seen"] = (double)g_throwsSeen; j["last_in"] = a; j["last_out"] = b; j["last_cam"] = f;
+        j["last_fuse_in"] = g_lastThrow.fuseIn; j["last_fuse_out"] = g_lastThrow.fuseOut; j["last_type"] = (double)g_lastThrow.type;
+        return j;
     }
     if (args.size() > 1 && args[1] == "pin") {
         Json j = Json::Object(); j["ok"] = true;
