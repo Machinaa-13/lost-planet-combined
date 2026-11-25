@@ -22,7 +22,7 @@ A train (holds the gate lock once):
      it are merged again onto the last good prefix, and the checks run again on the new tip. Results are cached by
      tree, so a prefix already built / smoked isn't done twice (also across runs: a stopped train resumes).
   5. READY -> ONE command for the lead: git merge --ff-only <train tip>, pinned to main's sha, with every member and
-     its commits listed; also in scratch\\merge\\train\\<id>\\merge.ps1, the tip kept as refs/gate/train.
+     its commits listed; also in scratch\\merge\\train\\<id>\\merge.ps1, the tip kept as refs/gate-train/<id> + refs/gate-train/last.
 Exit code: 0 READY (dropped members are listed NOT READY), 1 nothing could go in / main itself fails a check,
 2 nothing to merge / refused, 3 STOP file.
 """
@@ -736,7 +736,9 @@ class Train:
         mp = os.path.join(self.out, "merge.ps1")
         with open(mp, "w", encoding="utf-8") as f:
             f.write(cmds + "\n")
-        ml.git(ml.WORK, "update-ref", "refs/gate/train", tip)
+        # not refs/gate/train: refs/gate/<name> belongs to single runs, and team/train is a teammate's branch
+        ml.git(ml.WORK, "update-ref", "refs/gate-train/" + self.id, tip)
+        ml.git(ml.WORK, "update-ref", "refs/gate-train/last", tip)
         self.verdict = "READY: %d branch(es), %d dropped" % (len(act), sum(m.status == "dropped" for m in self.members))
         res = self.save()
         res.update(merge_ps1=mp, ff_blockers=blockers, ncommits=ncommits)
@@ -758,7 +760,7 @@ class Train:
         else:
             self.say("\nFor the lead (PowerShell; nothing has been merged or installed):")
         self.say(cmds)
-        self.say("\n(also in %s; the train tip is kept as refs/gate/train)" % mp)
+        self.say("\n(also in %s; the train tip is kept as refs/gate-train/%s and refs/gate-train/last)" % (mp, self.id))
         return 0
 
     def print_members(self):
