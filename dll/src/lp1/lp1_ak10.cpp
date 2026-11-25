@@ -341,6 +341,7 @@ using ShellCtor_t = u8*(__fastcall*)(void* mem, void* edx, const float* from, co
 using AddLine_t = int(__fastcall*)(void* su, void* edx, unsigned line, void* unit);
 using Flag114_t = void(__fastcall*)(u8* self, void* edx, DWORD lo, DWORD hi);
 bool g_shells = true;   // [LP1Test] Ak10Shells
+float g_contactScale = 0.5f, g_volumeScale = 0.5f;   // Tough3: [LP1Test] Ak10ContactScale / Ak10VolumeScale (see g_contact)
 __declspec(align(16)) unsigned char g_lp2Data[8][0x60];
 DWORD g_lp2DataFor[8];
 SRWLOCK g_lp2DataLock = SRWLOCK_INIT;
@@ -396,6 +397,11 @@ void Attack(Unit& s, const char* what, DWORD lp1Data, const float* from, const f
         DLog("ak10 #%d: attack %s skipped (cheat notarget)", s.id, what);
         return;
     }
+    if (radius < 0.f && d && (lp1Data == 0x00CA4248 || lp1Data == 0x00CA42C8)) {   // Tough3: the catwalk hits (lethal) at LP1's reach
+        float dr = 0.f;
+        memcpy(&dr, (const unsigned char*)d + 0x44, 4);   // LP2's shell takes the data radius from +0x44 (LP1 +0x2C)
+        if (dr > 0.f && g_volumeScale > 0.f && g_volumeScale != 1.f) radius = dr * g_volumeScale;
+    }
     u8* sh = (g_shells && d) ? SpawnShellRaw(s.unit, from, to, d, kind, p7, radius) : nullptr;
     float r[3] = {};
     Rd(s.unit + 0x30, &r[0]); Rd(s.unit + 0x34, &r[1]); Rd(s.unit + 0x38, &r[2]);
@@ -441,6 +447,11 @@ const BodyShape kBody[5] = {
 // (+0x00..+0x1F as is, LP1 +0x20 at +0x28, 1.0 / 1.0 at +0x30, lifetime 8 at +0x40; radius passed per volume)
 __declspec(align(16)) unsigned char g_bodyData[0x60];
 bool g_contact = true;   // [LP1Test] Ak10Contact
+// Tough3 2026-11-25 (s223-EN14, Play's run: kills of soldiers / you on the catwalks 25..70 m away, 9..23 m up; LP1 kills
+// only what it runs over on the ground floor): LP1's volumes reach half their radius (the lunge: data 45 m, LP1 kills
+// up to ~22 m, lunge_radius 2250), so the body shapes and the catwalk hits use radius x 0.5 too; LP2 used them whole
+// (tail sphere joint 8: 28 m, body capsule 12 m). [LP1Test] Ak10ContactScale=0.5, Ak10VolumeScale=0.5 (1 = before);
+// door `mission ak10 reach <contact> <volume>`.
 void BodyDataInit() {
     const DWORD w[8] = {0x000005DC, 0x27102710, 0, 0, 0, 0, 0x10000020, 0x00020000};
     memset(g_bodyData, 0, sizeof(g_bodyData));
@@ -477,14 +488,16 @@ void BodyContact(Unit& s, float dt60) {
     s.contactT = 0.f;
     memcpy(s.contactPos, p, sizeof(p));
     if (speed < g_d.K("contact_min_speed", 50.f)) return;
-    const float k = g_d.K("contact_radius_scale", 1.f);
+    const float k = g_d.K("contact_radius_scale", g_contactScale);
     int n = 0;
     for (const auto& b : kBody) {
         float a[3], c[3];
         if (!JointXform(s.unit, b.j0, b.p0, a)) continue;
         if (b.kind == 1) { if (!JointXform(s.unit, b.j1, b.p1, c)) continue; }
         else memcpy(c, a, sizeof(a));
-        u8* sh = SpawnShellRaw(s.unit, a, c, g_bodyData, b.kind == 1 ? 0xD : 9, 0, b.r * k);
+        // Tough3: the two big shapes (body capsule 1200, tail sphere 2800) at the scale; the head / claws whole (the head
+        // kills at the lunge's end as LP1's, s223_ak10_contact; at half it didn't)
+        u8* sh = SpawnShellRaw(s.unit, a, c, g_bodyData, b.kind == 1 ? 0xD : 9, 0, b.r * (b.r >= 1000.f ? k : 1.f));
         if (sh) n++;
     }
     s.contactArms++;
@@ -1274,6 +1287,11 @@ void Lp1Ak10Install() {
     g_trace = GetPrivateProfileIntW(L"LP1Test", L"Ak10Trace", 0, ini.c_str()) != 0;
     g_shells = GetPrivateProfileIntW(L"LP1Test", L"Ak10Shells", 1, ini.c_str()) != 0;
     g_contact = GetPrivateProfileIntW(L"LP1Test", L"Ak10Contact", 1, ini.c_str()) != 0;
+    {   // Tough3 2026-11-25: LP1's reach (half radius) for the body shapes and the catwalk hits
+        wchar_t b[32];
+        GetPrivateProfileStringW(L"LP1Test", L"Ak10ContactScale", L"0.5", b, 32, ini.c_str()); g_contactScale = (float)_wtof(b);
+        GetPrivateProfileStringW(L"LP1Test", L"Ak10VolumeScale", L"0.5", b, 32, ini.c_str()); g_volumeScale = (float)_wtof(b);
+    }
     BodyDataInit();
     g_armour = GetPrivateProfileIntW(L"LP1Test", L"Ak10Armour", 1, ini.c_str()) != 0;
     g_se = GetPrivateProfileIntW(L"LP1Test", L"Ak10Se", 1, ini.c_str()) != 0;
@@ -1307,6 +1325,11 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
         return j;
     }
     if (args.size() >= 2 && _stricmp(args[1].c_str(), "last") == 0) { j["last"] = g_strikeLast; }
+    if (args.size() >= 2 && _stricmp(args[1].c_str(), "reach") == 0) {   // Tough3: reach <contact scale> <volume scale>
+        if (args.size() > 2) g_contactScale = (float)atof(args[2].c_str());
+        if (args.size() > 3) g_volumeScale = (float)atof(args[3].c_str());
+    }
+    j["contact_scale"] = g_contactScale; j["volume_scale"] = g_volumeScale;
     {
         AcquireSRWLockShared(&g_dataLock);
         j["data"] = g_d.ok ? std::string("lpc\\s223\\ak10\\ak10_s223.json") : g_d.why;
