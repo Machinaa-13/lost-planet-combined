@@ -1,6 +1,8 @@
 """LP1 cut-scene effect sets -> LP2 effect lists for the demo records (Cine2, 2026-11-08). Python 3 stdlib only.
 
-    python lp1_demo_fx.py --out LP2r [d22x00 d11x00 ...]        (default: the six Mission 0/1 demos)
+    python lp1_demo_fx.py [--out LP2r] [d22x00 d11x00 ...]      (default: the six Mission 0/1 demos; no --out = game\\LP2)
+
+Order (fresh): lp1_demo.py build (writes fx_sets.txt) -> lp1_demo_fx.py -> lp1_demo.py build (writes the effect records).
 
 lp1_demo.py writes, per demo, lpc\\demo\\<demo>\\fx_sets.txt (the LP1 sets its uEffectEdit / uEffectGenerator records and
 its actors' mEffectEmitter groups use: effect\\sl_DEMO\\sl_<demo>\\<set>, a few elsewhere). This converts each one with
@@ -69,13 +71,17 @@ def convert_demo(demo, game, log=print):
 
 
 def main(argv):
-    if "--out" not in argv:
-        print(__doc__); return 1
-    k = argv.index("--out")
-    copy = argv[k + 1]
-    assert copy != "LP2" and copy.startswith("LP2"), "--out takes a test copy (LP2b..LP2z)"
+    if argv and argv[0] in ("-h", "--help"):
+        print(__doc__); return 0
+    if "--out" in argv:       # a test copy (game\LP2x); without --out: game\LP2 (the lead, Chris's game closed)
+        k = argv.index("--out")
+        copy = argv[k + 1]
+        assert copy != "LP2" and copy.startswith("LP2"), "--out takes a test copy (LP2b..LP2z)"
+        argv = argv[:k] + argv[k + 2:]
+    else:
+        copy = "LP2"
     game = os.path.join(mtlib.ROOT, "game", copy, "nativePC")
-    demos = [a for a in argv[:k] + argv[k + 2:]] or ["d22x06", "d22x00", "d22x01", "d22x02", "d70000", "d11x00"]
+    demos = argv or ["d22x06", "d22x00", "d22x01", "d22x02", "d70000", "d11x00"]
     for d in demos:
         convert_demo(d, game)
     return 0

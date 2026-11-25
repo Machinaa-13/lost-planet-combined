@@ -751,6 +751,33 @@ def build(name, models_done):
             if picture and ex[0] == "mPriority":
                 continue
             recs.append((ex, None))
+        if c in EFFECT_CLASSES and DEMO_FX:
+            # An LP1 effect record attached to a model (mpModel) without mJntNo puts each set on the joint its ESL
+            # instances name (instance +0x0C; -1 = none): Wayne's arm light (d11x00_armlight00) on joint 13, the
+            # forearm device. Without it LP2 placed the set at the model's origin, metres from the device. mParentNo
+            # is keyed with the set: per key, the joint most of the set's instances use.
+            mv, _ = s.field(i, "mpModel")
+            jv, _ = s.field(i, "mJntNo")
+            sv, sf = s.field(i, "mpSetDataList")
+            if mv and any(mv) and not jv and sv:
+                js = []
+                for v in sv:
+                    jn = -1
+                    d = src.get(v[1], b"ESL\0") if isinstance(v, tuple) else None
+                    if d:
+                        cnt = struct.unpack_from("<I", d, 8)[0]
+                        got = {}
+                        for k in range(cnt):
+                            jj = struct.unpack_from("<i", d, 0x20 + 0x40 * k + 0x0C)[0]
+                            if jj >= 0:
+                                got[jj] = got.get(jj, 0) + 1
+                        if got:
+                            jn = max(got, key=got.get)
+                    js.append(jn)
+                if any(x >= 0 for x in js):
+                    kj = next(j for j in s.children(i) if s.name(j) == "mpSetDataList")
+                    keys = s.d[s.recs[kj][4]:s.recs[kj][4] + 4 * s.count(kj)]
+                    recs.append((("mParentNo", (len(js) << 16) | 0x0606, struct.pack("<%di" % len(js), *js), keys), None))
         newidx[i] = pos
         copies = parts_of(i)
         pos += copies * (1 + sum(1 + (len(k) if k else 0) for _, k in recs))
@@ -895,7 +922,7 @@ def build(name, models_done):
             report["objects"].append("%s (%s -> %s)" % (s.name(i), c, lp2c) + (" part %d" % (cp + 1) if cp else ""))
             for j, kids in recs:
                 if isinstance(j, tuple):
-                    w.add(j[1], idx, j[0], 0, struct.pack("<I", 0), j[2])
+                    w.add(j[1], idx, j[0], 0, j[3] if len(j) > 3 else struct.pack("<I", 0), j[2])
                 elif kids is None:
                     emit_field(j, idx)
                 else:
