@@ -704,7 +704,8 @@ void OpeningHush() {
     int k = CollectL1(v, 16, nullptr);
     int n = 0;
     for (int i = 0; i < k; i++) if (v[i].res == res) { SafeVoiceStop(v[i]); n++; }
-    if (n) Event("opening demo: %d stage track voice(s) stopped (LP1 plays the opening before the stage music)", n);
+    static double lastLog = 0;   // once per opening (the stop takes a few frames)
+    if (n && Now() - lastLog > 5.0) { lastLog = Now(); Event("opening demo: %d stage track voice(s) stopped (LP1 plays the opening before the stage music)", n); }
 }
 
 void Lp1VoiceFrame() {

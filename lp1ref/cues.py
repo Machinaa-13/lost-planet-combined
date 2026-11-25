@@ -189,12 +189,26 @@ def stage_filter(norm, stage):
     own = set(T.stage_music(stage).values()) | {"BGM00036"}
     seen_amb = set()
     out = []
+    # a start stopped again within 0.25 s (ours: the s223 opening hush of a track still at level 0) is not heard
+    gone = set()
+    for i, x in enumerate(norm):
+        if x[1] == "music":
+            for y in norm[i + 1:]:
+                if y[0] - x[0] > 0.25:
+                    break
+                if y[1] == "music_off" and y[2] == x[2]:
+                    gone.add(id(x)); gone.add(id(y))
+                    break
     for x in norm:
+        if id(x) in gone:
+            continue
         t, c, k, e = x
         if c in ("music", "music_off", "music_call", "music_level"):
             b = str(k).split(">")[0]
             if b.upper().startswith("BGM") and b.upper() not in own:
                 continue
+        if c == "music_off" and str(k).startswith("demo:"):
+            continue   # a cut-scene soundtrack ends with its demo (LP1 never fades it; ours sees the voice end)
         if c == "amb":
             if k in seen_amb:
                 continue
