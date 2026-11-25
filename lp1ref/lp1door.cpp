@@ -447,6 +447,46 @@ static std::string RunJob(std::function<std::string()> fn, DWORD timeoutMs = 100
 
 static void RunOne(Job *j) { j->answer = j->fn(); }
 static bool SafeRun(Job *j) { __try { RunOne(j); return true; } __except (1) { return false; } }
+// Crumble 2026-11-24: a per-frame recorder for break / collapse sequences (WP-Q). `rec start <name> <frames> <spec>...`
+// spec = a unit address (0x...), `u<ref>`, or `class=<prefix>[@x,y,z,r]` (every matching unit each frame, new ones too:
+// debris that spawns mid-event). Each frame (one per Present, from DoorMain) appends to game\<copy>\shots\rec_<name>.bin:
+//   'FRM1' u32 frame, f64 t, u32 mission words [0..15], u32 n units, then per unit: u32 addr, u32 vtable, u32 flags (+4),
+//   u32 rno (+0x14), f32 pos[3] (+0x30), f32 quat[4] (+0x40), f32 scale[3] (+0x50), u32 group (+0xD88 byte),
+//   u32 nj (+0x2D0), nj x 16 f32 (joint +0x50: world matrix rows, translation at +0x80), 64-byte class name.
+// `rec stop`, `rec status`. Python reader: work\lp1ref\crumble_rec.py.
+struct RecSpec { DWORD addr = 0; std::string cls; bool nearOn = false; float c[3] = {}, r = 0; };
+static struct { bool on = false; FILE *f = 0; int left = 0, frames = 0; std::vector<RecSpec> spec; std::string path; } g_rec;
+static void RecFrame()
+{
+    if (!g_rec.on || !g_rec.f) return;
+    std::vector<DWORD> units; std::set<DWORD> seen;
+    for (auto &s : g_rec.spec) {
+        if (s.addr) { if (!seen.count(s.addr)) { seen.insert(s.addr); units.push_back(s.addr); } continue; }
+        std::lock_guard<std::mutex> l(g_snapLock);
+        for (auto &u : g_snap) {
+            if (u.cls.compare(0, s.cls.size(), s.cls) || seen.count(u.addr)) continue;
+            if (s.nearOn) { float dx = u.pos[0] - s.c[0], dy = u.pos[1] - s.c[1], dz = u.pos[2] - s.c[2]; if (dx * dx + dy * dy + dz * dz > s.r * s.r) continue; }
+            seen.insert(u.addr); units.push_back(u.addr);
+        }
+    }
+    FILE *f = g_rec.f;
+    double t = Now() - g_t0; unsigned fr = g_frame, n = (unsigned)units.size();
+    fwrite("FRM1", 1, 4, f); fwrite(&fr, 4, 1, f); fwrite(&t, 8, 1, f);
+    for (int k = 8; k < 24; k++) { DWORD w = D(FlagAddr(k)); fwrite(&w, 4, 1, f); }
+    fwrite(&n, 4, 1, f);
+    for (DWORD a : units) {
+        DWORD h[4] = { a, D(a), D(a + U_FLAGS), D(a + U_RNO) }; fwrite(h, 4, 4, f);
+        float v[10] = {}; Rd(a + U_POS, v, 12); Rd(a + U_QUAT, v + 3, 16); Rd(a + 0x50, v + 7, 12); fwrite(v, 4, 10, f);
+        DWORD g = B(a + U_GROUP); fwrite(&g, 4, 1, f);
+        DWORD nj = D(a + 0x2D0), arr = D(a + 0x2D4); if (nj > 512 || !arr) nj = 0;
+        fwrite(&nj, 4, 1, f);
+        for (DWORD j = 0; j < nj; j++) { float m[16] = {}; Rd(arr + j * 0x90 + 0x50, m, 64); fwrite(m, 4, 16, f); }
+        char nm[64] = { 0 }; std::string c = ClassOf(D(a)).name; strncpy(nm, c.c_str(), 63); fwrite(nm, 1, 64, f);
+    }
+    g_rec.frames++;
+    if (--g_rec.left <= 0) { fclose(f); g_rec.f = 0; g_rec.on = false; }
+}
+
 // called from lp1ref.cpp's PeekMessageA hook (LP1's main thread, between frames)
 static unsigned g_mainFrame = ~0u;
 void DoorMain()
@@ -455,6 +495,7 @@ void DoorMain()
         g_mainFrame = g_frame;
         Scan();
         Cheats();
+        RecFrame();   // Crumble 2026-11-24
     }
     for (;;) {
         Job *j = 0;
@@ -700,6 +741,37 @@ static std::string Command(const std::string &line0)
         std::string o = "[";
         for (int i = 0; i < n; i++) { DWORD v; if (!Rd(addr + i * 4, &v, 4)) { o += (i ? ",null" : "null"); break; } char b[64]; _snprintf(b, 64, "%s[\"0x%08X\",%g]", i ? "," : "", v, *(float *)&v); o += b; }
         J j; j.bl("ok", true).str("addr", Hex(addr)).raw("values", o + "]"); return j.done();
+    }
+    if (c == "rec") {   // Crumble 2026-11-24: per-frame recorder (see RecFrame)
+        std::string s = arg(1);
+        if (s == "status" || s.empty()) { J j; j.bl("ok", true).bl("on", g_rec.on).num("frames", g_rec.frames).num("left", g_rec.left).str("path", g_rec.path); return j.done(); }
+        if (s == "stop") return RunJob([=]() { if (g_rec.f) fclose(g_rec.f); g_rec.f = 0; g_rec.on = false; J j; j.bl("ok", true).num("frames", g_rec.frames).str("path", g_rec.path); return j.done(); });
+        if (s != "start" || a.size() < 5) return Err("rec start <name> <frames> <0xaddr|uREF|class=pfx[@x,y,z,r]>... | rec stop | rec status");
+        std::string name = arg(2); int frames = atoi(arg(3).c_str());
+        std::vector<RecSpec> spec;
+        for (size_t i = 4; i < a.size(); i++) {
+            std::string v = a[i]; if (v.compare(0, 2, "--") == 0) break;
+            RecSpec r;
+            if (v.compare(0, 6, "class=") == 0) {
+                std::string c2 = v.substr(6); size_t at = c2.find('@');
+                if (at != std::string::npos) { r.nearOn = sscanf(c2.c_str() + at + 1, "%f,%f,%f,%f", &r.c[0], &r.c[1], &r.c[2], &r.r) == 4; c2 = c2.substr(0, at); }
+                r.cls = c2;
+            } else if (v[0] == 'u') {
+                int ref = atoi(v.c_str() + 1); std::lock_guard<std::mutex> l(g_snapLock);
+                for (auto &u : g_snap) if (u.ref == ref) r.addr = u.addr;
+                if (!r.addr) return StaleRef(ref);
+            } else r.addr = strtoul(v.c_str(), 0, 0);
+            spec.push_back(r);
+        }
+        char mod[MAX_PATH]; GetModuleFileNameA(0, mod, MAX_PATH); std::string dir(mod); dir = dir.substr(0, dir.find_last_of("\\/")) + "\\shots";
+        CreateDirectoryA(dir.c_str(), 0);
+        std::string path = dir + "\\rec_" + name + ".bin";
+        return RunJob([=]() {
+            if (g_rec.f) fclose(g_rec.f);
+            g_rec.f = fopen(path.c_str(), "wb"); if (!g_rec.f) return Err("cannot write " + path);
+            g_rec.spec = spec; g_rec.left = frames; g_rec.frames = 0; g_rec.path = path; g_rec.on = true;
+            J j; j.bl("ok", true).str("path", path).num("frames", frames).num("specs", (double)spec.size()); return j.done();
+        });
     }
     if (c == "teleport") {
         if (a.size() < 4) return Err("teleport x y z [yaw]");

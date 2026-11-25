@@ -1,0 +1,13 @@
+// LP1 break / collapse sequences (Crumble, 2026-11-24; WP-Q). See lp1_crumble.cpp and notes\lp1-missions.md
+// "Break and collapse sequences as LP1 (Crumble, 2026-11-24)". Data: lpc\<stage>\crumble.txt + frames and
+// lpc\crumble\*.efl (work\lp1-port\lp1_crumble.py).
+#pragma once
+#include <string>
+#include <vector>
+
+void Lp1CrumbleInstall();   // Lp1MissionInstall (mission.cpp, one call)
+// lp1_break.cpp's Break(): door n (LP1 class cls, LP1 record position pos, yaw deg) breaks now. true = a sequence plays
+// (flipbook + LP1's effects; the door hides itself at the end), false = no sequence: the old instant hide.
+bool Lp1CrumbleBreak(int n, const char* cls, const float pos[3], float yawDeg, bool quiet);
+void Lp1CrumbleReset(int n);   // "mission break <n> reset": the door's own model back
+namespace door { struct Json; Json CrumbleCommand(const std::vector<std::string>& args, const std::string& agent); }
