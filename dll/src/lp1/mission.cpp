@@ -963,6 +963,7 @@ void Lp1MissionInstall() {
     { void Lp1ToughInstall(); Lp1ToughInstall(); }       // Akfix 2026-11-24: LP1 time-to-kill + co-op health per unit, LP1 stages only (lp1_tough.cpp), [LP1Test] Toughness
     { void Lp1TengInstall(); Lp1TengInstall(); }         // Thermal: THERMAL ENERGY host rule, LP1 drain / heal / empty gauge (lp1_teng.cpp), [Rules] ThermalEnergy
     { void Lp1LedgeInstall(); Lp1LedgeInstall(); }       // Ledge 2026-11-24: ledge rappel, the wire catches the rim (lp1_ledge.cpp), [LP1Test] LedgeRim
+    { void Lp1VsBoardInstall(); Lp1VsBoardInstall(); }   // Board 2026-11-25: LP1's VS entry (follow camera, gate / hint after the ride-in), [LP1Test] VsBoardLp1
     { void Lp1CasingsInstall(); Lp1CasingsInstall(); }   // Gloss 2026-11-24: LP1 cartridge cases uOm8201 (lp1_casings.cpp), [LP1Test] Lp1Casings
     { void Lp1MoveInstall(); Lp1MoveInstall(); }         // Ledge 2026-11-24: LP1 slopes / wire rules (lp1_move.cpp), [LP1Test] Lp1Move, [Rules] Movement
     std::lock_guard<std::recursive_mutex> l(g_lock);

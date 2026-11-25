@@ -13595,7 +13595,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009024d0,141,FUN_009024d0,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x00902560,85,commandRideVs,cThink,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),,
 0x009025c0,121,FUN_009025c0,,DEFAULT,0,3,3,0,,,game,default (no library evidence),AI,all 3 callers are AI
-0x009026f0,246,FUN_009026f0,,DEFAULT,0,4,5,0,,,game,default (no library evidence),,
+0x009026f0,246,finishRideIn,cThink,USER_DEFINED,0,4,5,0,,,game,default (no library evidence),,
 0x009027f0,445,FUN_009027f0,,DEFAULT,0,8,6,0,,,game,default (no library evidence),,
 0x00902a90,66,FUN_00902a90,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x00902ae0,149,FUN_00902ae0,,DEFAULT,0,2,2,0,,,game,default (no library evidence),AI,all 2 callers are AI
@@ -14698,7 +14698,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00939750,47,vfunc_160,cThinkPlayer,USER_DEFINED,0,0,0,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 160,AI,class cThinkPlayer
 0x00939780,288,vfunc_65,cThinkPlayer,USER_DEFINED,0,0,2,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 65,AI,class cThinkPlayer
 0x009398c0,97,vfunc_66,cThinkPlayer,USER_DEFINED,0,0,1,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 66,AI,class cThinkPlayer
-0x00939940,236,vfunc_161,cThinkPlayer,USER_DEFINED,0,0,0,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 161,AI,class cThinkPlayer
+0x00939940,236,vfunc_161_canFinishRideIn,cThinkPlayer,USER_DEFINED,0,0,0,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 161,AI,class cThinkPlayer
 0x00939a30,237,vfunc_63,cThinkPlayer,USER_DEFINED,0,0,0,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 63,AI,class cThinkPlayer
 0x00939b20,71,vfunc_64,cThinkPlayer,USER_DEFINED,0,0,0,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 64,AI,class cThinkPlayer
 0x00939b70,134,vfunc_69,cThinkPlayer,USER_DEFINED,0,0,1,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 69,AI,class cThinkPlayer
@@ -21341,7 +21341,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00b241b0,312,FUN_00b241b0,,DEFAULT,0,21,2,0,,,game,default (no library evidence),,
 0x00b242f0,7,shared_b242f0,uVitalSuit,USER_DEFINED,0,6,0,202,Info:LPC MT DTI,,game,MT vtable uVitalSuit slot 295,,
 0x00b24300,81,vfunc_327,uVitalSuit,USER_DEFINED,0,0,1,152,Info:LPC MT DTI,,game,MT vtable uVitalSuit slot 327,,
-0x00b24360,774,FUN_00b24360,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Player,all 1 callers are Player
+0x00b24360,774,rideInCameraMotion,uHuman,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Player,all 1 callers are Player
 0x00b24a80,73,vfunc_229,uVitalSuit,USER_DEFINED,0,0,1,149,Info:LPC MT DTI,,game,MT vtable uVitalSuit slot 229,,
 0x00b24bb0,60,vfunc_412,uVitalSuit,USER_DEFINED,0,0,1,149,Info:LPC MT DTI,,game,MT vtable uVitalSuit slot 412,,
 0x00b24bf0,36,vfunc_232,uVitalSuit,USER_DEFINED,0,1,0,147,Info:LPC MT DTI,,game,MT vtable uVitalSuit slot 232,,

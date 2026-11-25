@@ -34168,3 +34168,6 @@ address,kind,namespace,name,confidence,evidence
 0x00d0c870,function,,spawnCartridge,high,"cdecl (weapon, kind, matrix, mode, float) caller cleans 0x14: set record 0x017D4B80 -> cObjSetControl::spawnOm 0x00F82970, +0x2060 kind, 0x00D0B990, +0xD7C |= 0x40000000, +0x2062 mode, +0x2070 param; LP1 0x0087B120 (Gloss)"
 0x00d0b990,function,uOm8201,setupFromMatrix,high,thiscall(matrix) RET 4; table 0x017D4540 = LP1's 0x00CB2E40 byte for byte (Gloss)
 0x00d0b7f0,function,uOm8201,loadResources,high,"cResMan 0x0188D4F8: model\om\om8201, om8206, om8202, model\sh\sh17 (Gloss)"
+0x00b24360,function,uHuman,rideInCameraMotion,medium,"only caller uCtrlPlayer::cameraReactions at a human act (0x22,1): out camera-motion id from the ride motion (0x40D..0x56B); 0 -> turnCameraBehindModel; RET 0x10 (Board 2026-11-25)"
+0x00939940,function,cThinkPlayer,vfunc_161_canFinishRideIn,high,"mpRide (+0xBC) VS rno 1 act (0x22,1|4); +0x2398 VS also need mRideWaitType 2 or co-op button; true -> finishRideIn (Board 2026-11-25, tested s104 uVs05)"
+0x009026f0,function,cThink,finishRideIn,high,"requestAction(pilot,5,0) + VS (5,1), drops the item posts; called from cThinkPlVs::vfunc_186 when canFinishRideIn (Board 2026-11-25)"

@@ -27,6 +27,7 @@
 // this player's own list, LPCStats.ini [Lp1HintsSeen] (written for every page shown, solo too).
 #include "../lpc.h"
 #include "mission.h"
+#include "lp1_vsboard.h"   // Board 2026-11-25
 #include "lp1_hints.h"
 #include "lp1_demo.h"
 #include "../door/json.h"
@@ -286,7 +287,7 @@ int VsBit(const char* cls, u8* unit) {   // FUN_006ACFD0's switch on the VS mode
 void WatchVs() {   // FUN_006ACFD0: the local player gets into a VS
     u8* me = (u8*)Lp1MissionPlayer();
     u8 cat = 0;
-    bool inVs = me && Rd(me + 0x1F, &cat) && cat == 2;
+    bool inVs = me && Rd(me + 0x1F, &cat) && cat == 2 && !Lp1VsSettling();   // Board 2026-11-25: LP1's 1/5 comes as the VS stands ready (act 0x0105 over)
     if (g_vsPrimed && inVs && (!g_lastInVs || me != g_lastMe)) {
         const char* cls = ClassName(me);
         int bit = VsBit(cls, me);

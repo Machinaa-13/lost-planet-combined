@@ -22,6 +22,7 @@
 #include "lp1_squadnav.h"  // Squad3 2026-11-24: walk paths for scripted moves
 #include "lp1_grapple.h"   // Squad2 2026-11-08: grapple spots (a goal up a ledge: run to the spot's foot, wire to its rim)
 #include "../ui/enemy_names.h"   // Squad4 2026-11-24: the target's class (LP1 life) for the squad's LP1 rounds
+#include "lp1_sqgrapple.h"  // Board 2026-11-25: LP1's full grapple motion (fire, pull, hang, climb over)
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -724,7 +725,8 @@ void FightDamage(double now) {
 bool StartAnchor(Member& m, const float aim[3], const float land[3], double now) {
     if (!g_anchor || !Present(m) || m.vs) return false;
     PauseBrain(m);
-    if (!SafeAnchorShoot(m.unit, aim)) { ResumeBrain(m); return false; }
+    if (Lp1SqGrapAnim()) Lp1SqGrapAim(m.unit, m.recordId, aim, now);   // Board 2026-11-25: LP1 aims 0.4 s, then fires
+    else if (!SafeAnchorShoot(m.unit, aim)) { ResumeBrain(m); return false; }
     m.anchoring = true;
     m.anchorAt = now;
     m.anchorSeen = 0;
@@ -744,6 +746,24 @@ bool AnchorHit(Member& m, float hit[3]) {
 float Dist3(const float a[3], const float b[3]) { float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2]; return sqrtf(dx * dx + dy * dy + dz * dz); }
 // 0 still going, 1 on the ledge, 2 failed (the caller falls back to a teleport to anchorLand)
 int AnchorStep(Member& m, double now) {
+    Lp1SqGrapTrace(m.unit, m.recordId, now);   // Board 2026-11-25
+    if (Lp1SqGrapFinishing(m.unit)) {         // Board 2026-11-25: hang + climb over (LP1 0x2600 / 0x2800), then on
+        if (!Lp1SqGrapFinishStep(m.unit, now)) return 0;
+        Lp1SqGrapForget(m.unit);
+        m.anchoring = false;
+        SafeReq(m.unit, 0, 0);
+        ResumeBrain(m);
+        m.lastProgress = 0;
+        return 1;
+    }
+    int pre = Lp1SqGrapPreStep(m.unit, now);   // Board 2026-11-25: 1 aiming, 2 fired now, 3 shot faulted, 4 at the rim
+    if (pre == 1) return 0;
+    if (pre == 2 || pre == 3) {
+        m.anchorAt = pre == 2 ? now : now - 10.0;
+        Pos(m.unit, m.anchorFrom);
+        m.anchorMaxY = m.anchorFrom[1];
+        m.anchorRiseAt = now;
+    }
     DWORD st = 0;
     Rd(m.unit + 0xCC0, &st);
     float p[3] = {}, hit[3] = {};
@@ -756,13 +776,21 @@ int AnchorStep(Member& m, double now) {
     if (p[1] > m.anchorMaxY + 5.f) { m.anchorMaxY = p[1]; m.anchorRiseAt = now; }
     float need = m.anchorLand[1] - m.anchorFrom[1], rose = m.anchorMaxY - m.anchorFrom[1];
     AnchorHit(m, hit);
-    if (stuck && age > 0.3 && now - m.anchorRiseAt > 0.25 && rose > 120.f) {   // reeled up as far as it goes
+    if ((stuck && age > 0.3 && now - m.anchorRiseAt > 0.25 && rose > 120.f) || pre == 4) {   // reeled up as far as it goes (Board: || at the rim)
         if (rose >= 0.5f * need) result = 1;
         else { result = 2; why = "the wire stuck too low"; }
     } else if (age > 4.0) { result = 2; why = stuck ? "still not up after 4 s" : "the wire didn't stick"; }
     else if (age > 1.5 && !stuck) { result = 2; why = "the wire didn't stick"; }
     if (!result) return 0;
-    if (st & 0xC00000) SafeAnchorReturn(m.unit);
+    if ((st & 0xC00000) && !(result == 1 && Lp1SqGrapAnim())) SafeAnchorReturn(m.unit);   // Board: LP1 hangs on the wire
+    if (result == 1 && Lp1SqGrapAnim()) {   // Board 2026-11-25: LP1 hangs and climbs over the rim instead of a placement
+        float to[3] = {m.anchorLand[0], m.anchorLand[1] + 20.f, m.anchorLand[2]};
+        Event("member #%d grappled up in %.1f s (wire at %.0f %.0f %.0f) -> climbs onto %.0f %.0f %.0f", m.recordId, age,
+              hit[0], hit[1], hit[2], to[0], to[1], to[2]);
+        Lp1SqGrapFinishBegin(m.unit, m.recordId, to, now);
+        return 0;
+    }
+    Lp1SqGrapForget(m.unit);
     m.anchoring = false;
     if (result == 1) {
         float yaw = atan2f(m.anchorLand[0] - p[0], m.anchorLand[2] - p[2]) * 180.f / kPi;
@@ -1060,6 +1088,7 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
     g_nav = GetPrivateProfileIntW(L"LP1Test", L"SquadNav", g_nav, ini.c_str());   // Squad3 2026-11-24
     g_vsRoute = GetPrivateProfileIntW(L"LP1Test", L"SquadVsRoute", g_vsRoute, ini.c_str());   // Squad3 2026-11-24
     g_anchor = GetPrivateProfileIntW(L"LP1Test", L"SquadGrapple", g_anchor, ini.c_str());
+    Lp1SqGrapLoad(ini.c_str());   // Board 2026-11-25
     GetPrivateProfileStringW(L"LP1Test", L"SquadMode", L"hold", b, 32, ini.c_str());
     g_defaultMode = !_wcsicmp(b, L"free") ? kLp1SquadFree : !_wcsicmp(b, L"follow") ? kLp1SquadFollow : kLp1SquadHold;
 }

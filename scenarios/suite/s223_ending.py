@@ -186,6 +186,14 @@ def run(s):
     s.check("uOm8318 triggered by the boarding (LP1: preload only)", trig.get("ok"))
     early = s.wait_event("lp1_log", since=seq, timeout=4, text="*requestMissionClear*")
     s.check("NO mission clear at the boarding (LP1: the mission goes on)", not early.get("ok"), got=early.get("event"))
+    # Board 2026-11-25: as in LP1, page 6 (PTX-140) comes 1.26 s after the ride-in and pauses inside the gate's 1.5 s:
+    # close it like a player (LP1 run: boarding -> 13/8 7.3 s incl. the hint page)
+    t_h = time.time()
+    while time.time() - t_h < 6:
+        if s.call("read", "lp1.hintState").get("value") == 2:
+            s.call("write", "lp1.hintClose", 1)
+            break
+        time.sleep(0.1)
     up = wait_flag(s, seq, 13, 8, 6)
     s.check("gate up: 13/8 about 2 s after the boarding (LP1 1.5 s wait + 0.55 s rise)", up.get("ok"))
     if trig.get("ok") and up.get("ok"):
