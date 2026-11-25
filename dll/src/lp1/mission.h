@@ -66,6 +66,8 @@ void Lp1MissionWake(int group, const char* who);             // AreaSet CTRL 0 (
 void Lp1MissionDelete(int group, int ctrl, const char* who); // AreaSet CTRL 1 kill / 2 kill + re-arm
 void Lp1MissionShowMessage(int kind, int no, const char* who);   // a radio line from the stage's converted messages
 void Lp1MissionRequestClear(const char* who);                // mission [7] bit 0x1 (requestMissionClear / flow advance)
+int Lp1MissionPages(int kind, int no, float* firstSeconds);   // Sound 2026-11-24: pages of a converted message (0 = none), page 0's time (LP1 scale)
+float Lp1RadioPageScale();                                   // Sound 2026-11-24: LP1 page wait = n / 60 s (0.5), [LP1Test] RadioPageHalf
 std::string Lp1MissionStage();                               // "s223" while a stage's mission data is loaded, else ""
 int Lp1MissionNumber();                                      // LP1 mission number of the loaded stage (-1 = none)
 void* Lp1MissionPlayer();                                    // the unit the camera follows (your character), or nullptr

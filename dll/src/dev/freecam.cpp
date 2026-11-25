@@ -48,6 +48,14 @@ FreeCamPose FreeCamGetPose() {
     return p;
 }
 
+bool FreeCamGamePose(FreeCamPose* out) {
+    if (!g_haveGame || !out) return false;
+    AcquireSRWLockShared(&g_lock);
+    *out = g_game;
+    ReleaseSRWLockShared(&g_lock);
+    return true;
+}
+
 bool FreeCamSeedFromGame() {
     if (!g_haveGame) return false;
     AcquireSRWLockExclusive(&g_lock);
@@ -74,8 +82,10 @@ void FreeCamAfter(void* ctrlCamera) {
         float* u = (float*)(view + 0x50);
         float* t = (float*)(view + 0x60);
         float* fov = (float*)(view + 0x30);
+        AcquireSRWLockExclusive(&g_lock);
         for (int i = 0; i < 3; i++) { g_game.pos[i] = p[i]; g_game.target[i] = t[i]; }
         g_game.fov = *fov;
+        ReleaseSRWLockExclusive(&g_lock);
         g_haveGame = 1;
         bool on = g_on != 0;
         bool wantFar = on && g_far > 0.f;

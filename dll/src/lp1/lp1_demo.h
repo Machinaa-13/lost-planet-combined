@@ -13,6 +13,8 @@
 namespace door { struct Json; }
 
 void Lp1DemoInstall();                       // Lp1MissionInstall (mission.cpp, one marked call)
+void Lp1DemoFogInstall();                    // Fog 2026-11-24: lp1_demofog.cpp (Lp1MissionInstall, mission.cpp)
+void Lp1DemoFogFrame();                      // Fog 2026-11-24: lp1_demofog.cpp, from Lp1DemoFrame (game thread)
 void Lp1DemoFrame(float dt);                 // Lp1MissionFrame (mission.cpp): every loaded-stage frame, dead or not
 
 // ---- for teammates (game thread)
@@ -29,6 +31,8 @@ bool Lp1DemoMissionEnd(int mission, const char* who);       // the LP1 flow's de
                                              // (Mission 0: d22x02, d70000; Mission 1: d11x00); mission.cpp EnterClear calls it
 bool Lp1DemoBusy();                          // a demo plays or is queued, or the fade back in runs (mission.cpp
                                              // holds the "cleared" status back meanwhile: the Action Report waits)
+bool Lp1DemoNow(char* name, size_t n, float* frame);   // Fog 2026-11-24: the demo playing now + its scheduler frame
+                                             // (lp1_demofog.cpp, game thread); false when none plays
 const char* Lp1DemoLookName();               // Cine2 2026-11-07: the demo on screen (fade out .. ending) when it has
                                              // lpc\demo\<name>\lp1_look.txt (LP1's grade), else ""; lp1_interior.cpp
 

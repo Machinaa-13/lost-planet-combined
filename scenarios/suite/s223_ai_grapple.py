@@ -5,7 +5,11 @@ walkway goes through the same spot (foot -> wire to the rim -> on the ledge -> o
 
 Needs the grapple nav mesh in the copy (python work\\lp1-port\\lp1_grapple.py s223 --root game\\<copy>) and a build with
 src\\lp1\\lp1_grapple.cpp. Door reads: `read party`, `mission grapple` (LP2's aims, partner wire events),
-`mission squad` (members, events)."""
+`mission squad` (members, events).
+
+Squad3 2026-11-24: LP2's AI partners are off on LP1 stages by default now (Flow's rule, [Rules] Lp1Partners), so
+parts 2-4 use the squad instead: members #1..#3 (group 50) in Follow mode go up the same grapple spot after you
+(lp1_squad.cpp: spot foot -> LP2's anchor -> rim) and back down. LP2's own partner aim count is only recorded."""
 import math
 import time
 
@@ -20,8 +24,11 @@ BACK = (17600.0, 10.0, -49300.0)       # back on the start floor, 12 m on
 H2 = (17855.0, 60.0, -49192.0)         # zone h2: LP1's leader script runs him to the walkway (16240, 963, -48377)
 
 
+FOLLOWERS = (1, 2, 3)   # Squad3 2026-11-24: squad members (group 50) stand in for the partners
+
+
 def partners(s):
-    return [m for m in s.ok("read", "party").get("party", []) if not m.get("you")]
+    return [m for m in s.ok("mission", "squad").get("members", []) if m.get("id") in FOLLOWERS and m.get("present")]
 
 
 def track(s, seconds, done, every=0.25):
@@ -88,8 +95,14 @@ def run(s):
         s.sleep(0.5)
     s.check("leader walked on to his LP1 spot above the lock", math.dist(lead["pos"], (16707, 1226, -50115)) < 250, pos=lead["pos"])
 
-    # 2. partners gather on the start floor
+    # 2. partners gather on the start floor (Squad3 2026-11-24: the squad members, put there, then following you)
     s.teleport(*FLOOR, settle=1.0)
+    for k, i in enumerate(FOLLOWERS):
+        s.ok("mission", "squad", "tp", "#%d" % i, "%.0f" % (FLOOR[0] + 150 * (k - 1)), "%.0f" % FLOOR[1], "%.0f" % (FLOOR[2] - 300), "0")
+    for i in FOLLOWERS:
+        s.ok("mission", "squad", "mode", "#%d" % i, "follow")
+    s.cleanups.append(lambda: [s.call("mission", "squad", "mode", "#%d" % i, "hold") for i in FOLLOWERS])
+    ev0 = list(s.ok("mission", "squad").get("events", []))
     t, _, rows = track(s, 15, lambda r: r and all(m["pos"][1] < 300 and math.dist(m["pos"], FLOOR) < 1200 for m in r))
     s.check("partners with you on the start floor", t is not None, partners=len(rows or []))
 
@@ -98,12 +111,17 @@ def run(s):
     t_up, jump_up, rows = track(s, 20, lambda r: r and all(m["pos"][1] > 920 for m in r))   # walkway y 941
     s.number("partners_up_s", t_up if t_up is not None else -1, " s")
     s.check("all partners up on the walkway", t_up is not None, heights=[round(m["pos"][1]) for m in rows or []])
-    s.check("no teleport on the way up (largest step per 0.25 s sample < 6 m)", jump_up < 600, jump_cm=round(jump_up))
+    # Squad3 2026-11-24: the squad's wire reels a member up 8.7 m in ~0.5 s (largest step per sample ~8 m): the events
+    # below say whether anything was put somewhere; the step is recorded
+    s.number("largest_step_up", jump_up, " cm")
     s.sleep(3.0)
     g1 = s.ok("mission", "grapple")
-    s.check("LP2's own AI aimed the anchor at a link", g1.get("aims", 0) > aims0, aims=g1.get("aims", 0) - aims0)
-    s.check("partners came up on the wire", g1.get("partnerUps", 0) - ups0 >= len(rows or []),
-            ups=g1.get("partnerUps", 0) - ups0, partners=len(rows or []))
+    s.number("lp2_partner_aims", g1.get("aims", 0) - aims0)   # Squad3: LP2 partners are off on LP1 stages now
+    ev1 = [e for e in s.ok("mission", "squad").get("events", []) if e not in ev0]
+    ups = [e for e in ev1 if "grappled up" in e and any(("#%d " % i) in e for i in FOLLOWERS)]
+    s.check("partners came up on the wire (squad members' own grapples)", len(ups) >= len(rows or []),
+            ups=len(ups), partners=len(rows or []), last=ev1[-3:])
+    s.check("no fallback teleport on the way up", not any("FALLBACK" in e or "catch-up" in e for e in ev1), last=ev1[-3:])
     rows = partners(s)
     s.check("none stuck on a hand-rail top (y 1070)", all(abs(m["pos"][1] - 1070) > 40 for m in rows),
             heights=[round(m["pos"][1]) for m in rows])
