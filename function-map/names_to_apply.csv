@@ -34126,3 +34126,7 @@ address,kind,namespace,name,confidence,evidence
 0x008de410,function,uCtrlCamera,widenFovWithPitch,high,"Optic 2026-11-08: end of mode 1 (FUN_008F6DD0); writes uCamera +0x30 = FOV widened beyond 20/10 deg sight pitch up to 60 / 52 (human) or 45 / 40; measured 45 -> 52 at -50, 60 at +60"
 0x008dd500,function,uCtrlCamera::ViewControl,stepBlend,medium,Optic 2026-11-08: called from applyViewParams 0x008E8A60 while ViewControl mRno (+0xA64) == 1; mParamNow = Old -> Next blend; the camera then turns the sight by the pivot move (12 deg per zoom with our CenterOfsX 0)
 0x00c4ac30,function,uHuman,vfunc_536_aimBlendFromShootTarget,medium,"Gait 2026-11-08: blends the upper-body aim motions (table 0x014D6F88, 4 layers) from the yaw angle to mShootTargetPos (+0x1600) and mElevationAngle (+0x141C); a squad member driven with its brain paused kept its old mShootTargetPos and ran with the gun turned back (lp1_npcaim.cpp)"
+0x004934d0,function,sRender,loadPerfFunctions,high,LoadLibraryA(d3d9.dll) then GetProcAddress D3DPERF_GetStatus/SetOptions/BeginEvent/EndEvent/SetMarker into 0x018DE7D0..E0; called once from sRender::sRender (Rig 2026-11-24)
+0x018de7d0,label,,g_pD3DPERF_GetStatus,high,sRender::initDevice: non-zero -> fatal ERR0A Failed to initialize PIX (anti-PIX); RenderDoc makes it non-zero (Rig 2026-11-24)
+0x018de7d4,label,,g_pD3DPERF_SetOptions,high,called first in sRender::initDevice (Rig 2026-11-24)
+0x018de7cc,label,,g_hD3D9Perf,high,HMODULE of d3d9.dll loaded by 0x004934D0 (Rig 2026-11-24)

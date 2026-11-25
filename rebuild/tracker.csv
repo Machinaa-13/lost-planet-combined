@@ -2101,7 +2101,7 @@ uCtrlCamera,0x008f82e0,uCtrlCamera::vfunc_06_frameUpdate,971,0,37,logic,todo,,,C
 ,0x00493360,FUN_00493360,49,83,0,logic,capcom,,,untagged,
 ,0x004933a0,sRender::getDTI,6,0,0,trivial,capcom,,,Rendering,
 ,0x00493480,sRender::MyDTI::newInstance,66,0,2,trivial,capcom,,,Rendering,
-,0x004934d0,FUN_004934d0,125,1,2,logic,capcom,,,Rendering,
+,0x004934d0,sRender::loadPerfFunctions,125,1,2,logic,capcom,,,Rendering,
 ,0x00493550,sRender::initDevice,1458,1,24,logic,capcom,,,Rendering,
 ,0x00493b10,sRender::sRender,2593,2,15,logic,capcom,,,Rendering,
 ,0x00494540,sRender::dtor,35,0,2,trivial,capcom,,,Rendering,
