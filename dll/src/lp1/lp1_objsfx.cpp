@@ -30,6 +30,7 @@ const GetResource_t GetResource = (GetResource_t)0x0049FE10;
 const SePlayAt_t SePlayAt = (SePlayAt_t)0x00577060;   // sSound: SE request at a position (RET 0x18)
 
 bool g_on = true;
+volatile bool g_s104Up = false;   // s104 loaded (Lp1ObjSfxMutes)
 BYTE* g_bank = nullptr;
 bool g_tried = false;
 struct Piece { float y = 0, y0 = 0; bool seen = false, falling = false; int still = 0; double t = 0; };
@@ -63,6 +64,9 @@ bool PlayAt(int req, const float* p) {
     __try { BYTE* s = *kSound; if (!s || !r) return false; float q[4] = {p[0], p[1], p[2], 0.f}; SePlayAt(s, nullptr, r, req, -1, q, 0, 0); return true; }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
+bool CopyPath64(const BYTE* res, char* out) {
+    __try { memcpy(out, res + 4, 64); out[64] = 0; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 u8* Ptr(DWORD a) { u8* p = nullptr; Rd((void*)a, &p); return p; }
 template <class F> void EachUnit(F f) {   // sPlanetUnit move lines (as lp1_voice.cpp)
     u8* su = Ptr(kPlanetUnit);
@@ -82,7 +86,7 @@ template <class F> void EachUnit(F f) {   // sPlanetUnit move lines (as lp1_voic
 bool g_flag = false;
 struct Pending { double at; int req; float pos[3]; };
 std::vector<Pending> g_pending;
-void OnLoad(const char*) { g_pieces.clear(); g_pending.clear(); g_flag = Lp1MissionTest(13, 1); }
+void OnLoad(const char*) { g_pieces.clear(); g_pending.clear(); g_flag = Lp1MissionTest(13, 1); g_s104Up = true; }
 // LP2's uOm8601 doesn't move the pieces where we can see it (they are drawn at the break, removed later), so the
 // sounds follow LP1's moments (LP1k s104 run3): the roof breaks = mission 13/1 (uAk00 state10 step 5, with SE
 // EF_AK00_TOJO 6): request 12 at each of group 42's pieces (all four in the same frame); they land 2.4 / 2.8 s later
@@ -118,7 +122,7 @@ void OnFrame(const char* stage, double now, float) {
         } else i++;
     }
 }
-void OnUnload(const char*) { g_pieces.clear(); g_pending.clear(); }
+void OnUnload(const char*) { g_pieces.clear(); g_pending.clear(); g_s104Up = false; }
 const Lp1StageHook kHook = {"object sounds (Sound)", "s104", OnLoad, OnFrame, nullptr, OnUnload};
 
 }  // namespace
@@ -147,4 +151,14 @@ bool Lp1ObjSfxTest(const char* bank, int req, float metres) {
     if (!PlayRaw(r, req, p)) return false;
     Log("lp1 objsfx: test %s request %d at %.1f m", path.c_str(), req, metres);
     return true;
+}
+
+// Sound 2026-11-24: LP2's own uOm8601 asks for its bank sound\se\OM\OM_8601 request 80 as a piece breaks off and
+// again as it lands (s104 run5: 120.75 / 123.08 s); LP1's pieces play LP1's OM_8601 12 / 13 (above). On s104 with
+// ObjectSfx on, LP2's request is dropped (lp1_cuelog.cpp's hook on 0x00577060 asks here first).
+bool Lp1ObjSfxMutes(const BYTE* res, int req) {
+    if (!g_on || !g_s104Up || req != 80) return false;
+    char p[65] = {0};
+    if (!CopyPath64(res, p)) return false;
+    return _stricmp(p, "sound\\se\\om\\om_8601\\om_8601") == 0;
 }

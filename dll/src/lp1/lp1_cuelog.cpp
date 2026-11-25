@@ -79,6 +79,9 @@ void __fastcall hkSePlay(BYTE* snd, void* edx, BYTE* res, int req, int owner, in
 using SePlayAt_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, const float* pos, int a5, int a6);
 SePlayAt_t oSePlayAt = nullptr;
 void __fastcall hkSePlayAt(BYTE* snd, void* edx, BYTE* res, int req, int owner, const float* pos, int a5, int a6) {
+    // Sound 2026-11-24: LP2 sounds LP1 replaces on its stages (not logged: lp1_objsfx.cpp: LP2's own uOm8601 request 80)
+    bool Lp1ObjSfxMutes(const BYTE* res, int req);
+    if (res && Lp1ObjSfxMutes(res, req)) return;
     if (g_on && Lp1MissionOn() && res) {
         std::string p = Path(res);
         char k[96];
@@ -227,10 +230,11 @@ void PollSeVoices() {
 
 void Lp1CueLogInstall() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"CueLog", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
+    // the positional request hook also carries lp1_objsfx.cpp's LP2-sound filter, so it goes in with CueLog=0 too
+    bool at = HookCode((void*)0x00577060, (void*)hkSePlayAt, (void**)&oSePlayAt, "sSound SE request at a position 0x00577060 (cue log + LP1 object sounds, Sound)");
     if (!g_on) { Log("lp1 cue log: off ([LP1Test] CueLog=0)"); return; }
-    bool ok = HookCode((void*)0x00577010, (void*)hkSePlay, (void**)&oSePlay, "sSound SE request 0x00577010 (cue log, Sound)");
-    ok = HookCode((void*)0x00577060, (void*)hkSePlayAt, (void**)&oSePlayAt, "sSound SE request at a position 0x00577060 (cue log, Sound)") && ok;
-    Log("lp1 cue log: on (door events cue_se%s / cue_stream / cue_stream_end / cue_stream_level)", ok ? "" : " FAILED");
+    bool ok = HookCode((void*)0x00577010, (void*)hkSePlay, (void**)&oSePlay, "sSound SE request 0x00577010 (cue log, Sound)") && at;
+    Log("lp1 cue log: on (door events cue_se%s / cue_stream / cue_stream_end / cue_stream_level / cue_sev)", ok ? "" : " FAILED");
 }
 // every game update (lp1_voice.cpp Lp1VoiceFrame)
 void Lp1CueLogFrame() {
