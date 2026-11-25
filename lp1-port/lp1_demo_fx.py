@@ -1,0 +1,85 @@
+"""LP1 cut-scene effect sets -> LP2 effect lists for the demo records (Cine2, 2026-11-08). Python 3 stdlib only.
+
+    python lp1_demo_fx.py --out LP2r [d22x00 d11x00 ...]        (default: the six Mission 0/1 demos)
+
+lp1_demo.py writes, per demo, lpc\\demo\\<demo>\\fx_sets.txt (the LP1 sets its uEffectEdit / uEffectGenerator records and
+its actors' mEffectEmitter groups use: effect\\sl_DEMO\\sl_<demo>\\<set>, a few elsewhere). This converts each one with
+Flake's / Flake4's lp1_effects.py machinery (Converter.element: LP1 sprite / trail elements -> LP2 elements, EFA -> EAN,
+textures) into lpc\\fx\\demo\\<demo>\\<set>.efl, elements relative to the emitter (posMode 0 "follow the unit": the
+demo records give the position, parent and joint), no blanket near-camera fade (close-ups), and writes
+lpc\\fx\\demo\\<demo>\\fx.txt (`res <class> <path>` lines: lp1_demo.py puts them in the demo's preload, textures and
+anims before the lists). Then `lp1_demo.py build <demo> --out <copy>` writes the effect records (they are only written
+for sets whose .efl exists). Report: lpc\\fx\\demo\\<demo>\\fx_report.json (elements kept / skipped and why).
+"""
+import json, os, sys
+import mtlib
+import lp1_demo as D
+import lp1_effects as X
+import lp2_efl as L
+
+B = chr(92)
+
+
+def convert_demo(demo, game, log=print):
+    lpc = os.path.join(game, "lpc")
+    sets_txt = os.path.join(lpc, "demo", demo, "fx_sets.txt")
+    if not os.path.exists(sets_txt):
+        log("%s: no fx_sets.txt (run lp1_demo.py build first)" % demo)
+        return None
+    sets = [l.strip() for l in open(sets_txt, encoding="latin1") if l.strip()]
+    cv = X.Converter("s223", lpc, log)
+    cv.arcs = [mtlib.Arc(p) for p in D.demo_arcs(demo)]
+    core = os.path.join(X.SRC1, "core.arc")
+    if os.path.exists(core):
+        cv.arcs.append(mtlib.Arc(core))
+    cv.unit_sets = True                  # no blanket near fade: cut-scene close-ups put effects right at the camera
+    rep = dict(demo=demo, sets={}, missing=[])
+    for esl in sets:
+        d = cv.find(X.T_ESL, esl)
+        if d is None:
+            rep["missing"].append(esl)
+            continue
+        s = X.Lp1Set(esl, d)
+        els, why = [], {}
+        for inst in s.instances:
+            try:
+                el2, w = cv.element(inst, s.elements[inst["elem"]], world_pos=False)
+            except Exception as ex:      # noqa: BLE001 - one odd element must not stop the set
+                el2, w = None, "error: %s" % ex
+            if el2:
+                blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF); el2.blocks[0] = bytes(blk)
+                els.append(el2)
+            else:
+                why[w] = why.get(w, 0) + 1
+        base = esl.split(B)[-1]
+        if els:
+            cv.write(X.PREFIX + "demo" + B + demo + B + base + ".efl", L.build(X.draw_order(els)))
+        rep["sets"][base] = dict(instances=len(s.instances), kept=len(els), skipped=why)
+    res = []
+    for r in cv.resources:
+        if r not in res:
+            res.append(r)
+    cv.write(X.PREFIX + "demo" + B + demo + B + "fx.txt", ("".join("res %s %s\n" % r for r in res)).encode("latin1"))
+    cv.write(X.PREFIX + "demo" + B + demo + B + "fx_report.json", json.dumps(rep, indent=1).encode("utf-8"))
+    kept = sum(1 for v in rep["sets"].values() if v["kept"])
+    log("%s: %d / %d sets with elements (%d elements kept, %d skipped), %d missing, %d textures / anims" % (
+        demo, kept, len(sets), sum(v["kept"] for v in rep["sets"].values()),
+        sum(sum(v["skipped"].values()) for v in rep["sets"].values()), len(rep["missing"]), len(res)))
+    return rep
+
+
+def main(argv):
+    if "--out" not in argv:
+        print(__doc__); return 1
+    k = argv.index("--out")
+    copy = argv[k + 1]
+    assert copy != "LP2" and copy.startswith("LP2"), "--out takes a test copy (LP2b..LP2z)"
+    game = os.path.join(mtlib.ROOT, "game", copy, "nativePC")
+    demos = [a for a in argv[:k] + argv[k + 2:]] or ["d22x06", "d22x00", "d22x01", "d22x02", "d70000", "d11x00"]
+    for d in demos:
+        convert_demo(d, game)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
