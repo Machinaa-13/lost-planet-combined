@@ -108,9 +108,16 @@ u8* Nearest(u8* me, u8* su, float* dist) {
 // enemy, a hit on a listed shape gets damage x scale before LP2's multiplier: lpc\lp1_toughness.ini
 //   [Weak] <class>=<scale>:<shape>[,<shape>...]      e.g. uAk09=0.833333:0
 // The hooks run the original first and return its value unchanged for every other unit (LP2 chapters included).
-struct WeakRule { float scale = 1.f; std::vector<int> shapes; };
+struct WeakRule { float scale = 1.f; std::vector<int> shapes; float lp2mult = 0.f; };   // lp2mult: [Weak] ...:<shapes>:<LP2 x>
 std::map<std::string, WeakRule> g_weak;
-struct DmgRec { unsigned seq; double t; u8* u; std::string cls; float in, out; int shape; DWORD flags; };
+// Tough2 2026-11-25: [Blast] <what hit>@<LP2 damage>=<damage>: a hit from that shell with that LP2 damage on a tracked
+// LP1-stage enemy takes LP1's flat blast value instead (LP1's hand grenade: 1300 in every blast hit -> ours 130; LP2's
+// uWp15 blast is uShellA3 with a flat 120, x6 on a Dongo's back). LP2's weak multiplier is taken back out ([Weak]'s
+// third field) so the blast stays flat.
+// [Melee] <what hit>=<factor>: a hit from it on a human (you, partners) on an LP1 stage is scaled (LP1 Akrid attacks).
+std::map<std::string, float> g_blast, g_melee;
+long g_blastHits, g_meleeHits;
+struct DmgRec { unsigned seq; double t; u8* u; std::string cls; float in, out; int shape; DWORD flags; std::string att; };
 std::vector<DmgRec> g_dmg;
 unsigned g_dmgSeq = 1;
 bool g_dmgLog;
@@ -139,6 +146,8 @@ void LoadTable() {
         if (eq == std::string::npos || colon == std::string::npos || colon < eq) continue;
         WeakRule r;
         r.scale = (float)atof(kv.c_str() + eq + 1);
+        size_t colon2 = kv.find(':', colon + 1);
+        if (colon2 != std::string::npos) { r.lp2mult = (float)atof(kv.c_str() + colon2 + 1); kv.resize(colon2); }
         for (size_t i = colon + 1; i < kv.size();) {
             r.shapes.push_back(atoi(kv.c_str() + i));
             size_t c = kv.find(',', i);
@@ -147,6 +156,66 @@ void LoadTable() {
         }
         if (r.scale > 0.01f && r.scale < 100.f && !r.shapes.empty()) g_weak[kv.substr(0, eq)] = r;
     }
+    g_blast.clear();
+    g_melee.clear();
+    for (int sec = 0; sec < 2; sec++) {
+        n = GetPrivateProfileSectionW(sec ? L"Melee" : L"Blast", buf, 8192, p.c_str());
+        for (wchar_t* k = buf; k < buf + n && *k; k += wcslen(k) + 1) {
+            std::string kv;
+            for (wchar_t* c = k; *c; c++) kv += (char)*c;
+            size_t eq = kv.find('=');
+            if (eq == std::string::npos) continue;
+            float f = (float)atof(kv.c_str() + eq + 1);
+            if (sec == 0 && f > 0.f && f < 100000.f) g_blast[kv.substr(0, eq)] = f;
+            if (sec == 1 && f >= 0.f && f < 100.f) g_melee[kv.substr(0, eq)] = f;
+        }
+    }
+}
+
+// an MT object's class name, only for pointers whose vtable lies in the exe's data and whose getDTI in its code
+std::string ObjClass(u8* p) {
+    uintptr_t vt = 0, f = 0;
+    if (!p || !Rd(p, &vt) || vt < 0x01300000 || vt > 0x01900000 || !Rd((u8*)vt + 0x10, &f) || f < 0x00401000 || f > 0x01300000)
+        return "";
+    return ClassName(p);
+}
+// Tough2 2026-11-25: what hit. Slot 174 gets no attacker, so slot 151 (+0x25C, the damage entry: the core 0x009D4210
+// for Akrid, uHuman's jump 0x00C52E90 for humans; __thiscall(this; a, hit, attacker, c) RET 0x10; the attacker is the
+// shell, weapon or unit, hit +0x180 its cAtckParam) is wrapped in each class vtable we meet on an LP1 stage (vtables, not code: the core and
+// the uHuman jump are already code-hooked by feeleloadcancel.cpp and lp1_odds.cpp). The wrapper only remembers the
+// attacker for the slot-174 hooks below and calls the slot's previous value.
+using V151_t = float(__fastcall*)(u8* self, void* edx, void* a, u8* hit, void* b, void* c);
+std::map<uintptr_t, V151_t> g_orig151;   // vtable -> previous slot 151
+std::recursive_mutex g_vtLock;
+thread_local u8* t_att151;
+float __fastcall hk151(u8* self, void* edx, void* a, u8* hit, void* b, void* c) {
+    V151_t o = nullptr;
+    {
+        std::lock_guard<std::recursive_mutex> l(g_vtLock);
+        auto it = g_orig151.find(*(uintptr_t*)self);
+        if (it != g_orig151.end()) o = it->second;
+    }
+    if (!o) return 0.f;   // never: only patched vtables reach here
+    u8* prev = t_att151;
+    t_att151 = (u8*)b;
+    float r = o(self, edx, a, hit, b, c);
+    t_att151 = prev;
+    return r;
+}
+void Wrap151(u8* u) {   // game thread
+    uintptr_t vt = 0, cur = 0;
+    if (!Rd(u, &vt) || vt < 0x01300000 || vt > 0x01900000) return;
+    std::lock_guard<std::recursive_mutex> l(g_vtLock);
+    if (g_orig151.count(vt)) return;
+    uintptr_t* slot = (uintptr_t*)(vt + 0x25C);
+    if (!Rd(slot, &cur) || (cur != 0x009D4210 && cur != 0x00C52E90)) { g_orig151[vt] = nullptr; return; }   // unknown: leave
+    DWORD old = 0, o2 = 0;
+    if (!VirtualProtect(slot, 4, PAGE_READWRITE, &old)) { g_orig151[vt] = nullptr; return; }
+    g_orig151[vt] = (V151_t)cur;
+    *slot = (uintptr_t)hk151;
+    VirtualProtect(slot, 4, old, &o2);
+    Log("lp1 tough: %s vtable %08X slot 151 wrapped (was %08X; attacker for [Blast] / [Melee])", ClassName(u).c_str(),
+        (unsigned)vt, (unsigned)cur);
 }
 
 using V174_t = float(__fastcall*)(u8* self, void* edx, float dmg, int shape, u8* hit);
@@ -154,18 +223,50 @@ V174_t oV174Ak09, oV174Ak00, oV174Ak0B, oV174Base;
 float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
     if (!g_lp1Stage) return out;
     std::lock_guard<std::recursive_mutex> l(g_lock);
-    if (g_units.find(self) == g_units.end()) return out;   // not an LP1-stage enemy we track
-    std::string cls = ClassName(self);
+    bool tracked = g_units.find(self) != g_units.end();   // an LP1-stage enemy we track
+    u8 cat = 0;
+    bool human = !tracked && Rd(self + 0x1F, &cat) && cat == 1;   // you / partners / squad (LP1 Akrid attacks)
+    if (!tracked && !human) return out;
+    u8* a = t_att151;   // what hit (shell / weapon / unit), from the slot-151 wrapper
+    std::string att = ObjClass(a);
+    u8* root = a;   // a shell's owner (+0xCFC mpHitParent) / a weapon's holder (+0x24), as lp1_odds resolves it
+    for (int i = 0; root && i < 3; i++) {
+        u8 c = 0;
+        if (!Rd(root + 0x1F, &c)) { root = nullptr; break; }
+        u8* nx = nullptr;
+        if (c == 5) Rd(root + 0xCFC, &nx); else if (c == 4) Rd(root + 0x24, &nx); else break;
+        root = nx;
+    }
+    std::string rootCls = root && root != a ? ObjClass(root) : "";
+    std::string cls = human ? (self == Me() ? "you" : ClassName(self)) : ClassName(self);
     float res = out;
-    auto it = g_weak.find(cls);
-    if (it != g_weak.end())
-        for (int s : it->second.shapes)
-            if (s == (shape & 0xFF)) { res = out * it->second.scale; g_weakHits++; break; }
+    if (tracked) {
+        char key[96];
+        sprintf_s(key, "%s@%d", att.c_str(), (int)(in + 0.5f));
+        auto b = in > 0.f ? g_blast.find(key) : g_blast.end();
+        if (b != g_blast.end()) {
+            res = b->second;
+            g_blastHits++;
+            auto it = g_weak.find(cls);
+            if (it != g_weak.end() && it->second.lp2mult > 0.f)
+                for (int s : it->second.shapes)
+                    if (s == (shape & 0xFF)) { res = (res + 0.01f) / it->second.lp2mult; break; }   // LP2 truncates
+        } else {
+            auto it = g_weak.find(cls);
+            if (it != g_weak.end())
+                for (int s : it->second.shapes)
+                    if (s == (shape & 0xFF)) { res = out * it->second.scale; g_weakHits++; break; }
+        }
+    } else {
+        auto m = g_melee.find(att);
+        if (m == g_melee.end() && !rootCls.empty()) m = g_melee.find(rootCls);
+        if (m != g_melee.end()) { res = out * m->second; g_meleeHits++; }
+    }
     if (g_dmgLog) {
         if (g_dmg.size() > 20000) g_dmg.erase(g_dmg.begin(), g_dmg.begin() + 5000);
         DWORD fl = 0;
         if (hit) Rd(hit + 0x58, &fl);
-        g_dmg.push_back({g_dmgSeq++, 0.0, self, cls, in, res, shape, fl});
+        g_dmg.push_back({g_dmgSeq++, 0.0, self, cls, in, res, shape, fl, rootCls.empty() ? att : att + "<" + rootCls});
     }
     return res;
 }
@@ -283,6 +384,8 @@ void OnFrame(const char* stage, double now, float) {
         u8* u = nullptr;
         Rd(su + 0x20 + line * 0x18 + 0xC, &u);
         for (int guard = 0; u && guard < 4000; guard++) {
+            u8 cat = 0;
+            if (Enemy(u) || (Rd(u + 0x1F, &cat) && cat == 1)) Wrap151(u);   // Tough2: attacker capture
             if (Enemy(u)) {
                 auto it = g_units.find(u);
                 DWORD type = 0;
@@ -362,7 +465,7 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
             Json x = Json::Object();
             char ad[16]; sprintf_s(ad, "0x%08X", (unsigned)(uintptr_t)d.u);
             x["seq"] = (double)d.seq; x["unit"] = std::string(ad); x["class"] = d.cls; x["in"] = d.in; x["out"] = d.out;
-            x["shape"] = (double)(d.shape & 0xFF); x["flags"] = (double)d.flags;
+            x["shape"] = (double)(d.shape & 0xFF); x["flags"] = (double)d.flags; x["att"] = d.att;
             a.push(x);
         }
         j["ok"] = true; j["next"] = (double)g_dmgSeq; j["calls"] = a; return j;
@@ -422,6 +525,8 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
     }
     j["weak"] = w;
     j["weak_hits"] = (double)g_weakHits;
+    j["blast_hits"] = (double)g_blastHits; j["melee_hits"] = (double)g_meleeHits;   // Tough2
+    j["blast_rules"] = (double)g_blast.size(); j["melee_rules"] = (double)g_melee.size();
     return j;
 }
 }  // namespace door

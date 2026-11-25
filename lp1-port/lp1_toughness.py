@@ -35,6 +35,15 @@ LP2_PER_LP1 = 0.1   # MG damage per body hit: ours 10 / LP1 100
 WEAK = {
     "uAk09": (5.0, 6.0, (0,)),
 }
+# Blasts (Tough2, 2026-11-25): <shell class>@<LP2 damage> -> LP1 damage / 10, flat (LP2's weak multiplier taken out).
+# LP1 hand grenade (G): 1300 in each of 6 blast hits on a pinned Dongo (LP1h rig hitlog, data 0x514) = 6 to kill 7500.
+# Ours uWp15 (dev.fire 2): uShellA3 owned by you, 120 in every blast hit (x6 = 600 on the Dongo's back shape 0).
+BLAST = {
+    "uShellA3@120": 1300 * 0.1,   # LP2 hand grenade blast -> LP1's 130: 6 to kill a 750 Dongo, as LP1
+}
+# Akrid attacks on humans (you, partners) on LP1 stages: <attacker class>=<factor> (attacker = the shell / unit that
+# hit, or its owner). factor = (LP1 damage / 10) / ours damage per attack, measured (see MELEE_EVIDENCE).
+MELEE = {}
 
 
 def table():
@@ -43,7 +52,8 @@ def table():
 
 def weak_table():
     # a hair above LP1 / ours: LP2 truncates the scaled damage (10 x 0.833333 x 6 = 49.99 -> 49, LP1 500 / 10 = 50)
-    return {c: "%.5f:%s" % (l1 / l2 + 5e-5, ",".join(str(x) for x in sh)) for c, (l1, l2, sh) in WEAK.items()}
+    # third field: LP2's own multiplier (lp1_tough.cpp takes it back out of a blast hit)
+    return {c: "%.5f:%s:%g" % (l1 / l2 + 5e-5, ",".join(str(x) for x in sh), l2) for c, (l1, l2, sh) in WEAK.items()}
 
 
 def main():
@@ -57,6 +67,10 @@ def main():
     lines += ["%s=%g" % (c, f) for c, f in sorted(t.items())]
     lines += ["", "; LP1 weak-point multiplier / ours, on ours' weak shapes: <class>=<scale>:<shape>[,<shape>...] (Tough)", "[Weak]"]
     lines += ["%s=%s" % (c, v) for c, v in sorted(weak_table().items())]
+    lines += ["", "; LP1 blast damage / 10, flat, on LP1-stage enemies: <shell>@<LP2 damage>=<damage> (Tough2)", "[Blast]"]
+    lines += ["%s=%g" % (k, v) for k, v in sorted(BLAST.items())]
+    lines += ["", "; Akrid attacks on humans on LP1 stages: <attacker class>=<factor> (Tough2)", "[Melee]"]
+    lines += ["%s=%g" % (k, v) for k, v in sorted(MELEE.items())]
     text = "\r\n".join(lines) + "\r\n"
     print(text)
     if not a.dry:
