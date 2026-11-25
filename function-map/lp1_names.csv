@@ -318,3 +318,6 @@ address,kind,namespace,name,confidence,evidence
 0x008434B0,function,uHm00,zoomIn,high,"Optic 2026-11-08: zoom level + 1, wraps to 0 (the first-person entry)"
 0x008434F0,function,uHm00,zoomOut,high,"Optic 2026-11-08: zoom level - 1, wraps to the last"
 0x006EEB30,function,cThinkNpc,moveTargetAhead,medium,"Gait 2026-11-08: unit +0xC80 (move target) = position + 10 m along the facing turned by the short angle argument (cThinkNpc command 4)"
+0x007144C0,function,uCharacter,updateDrawRange,high,"Flicker2 2026-11-24: vtable slot 37; every frame +0xD90 bit 0 (not drawn) unless isNearControlledUnit (0x00709930); team 1 never, carried units (+0x18) take the carrier's bit; uCharacter draw 0x007164A0 skips bit 0. Measured: s104 warehouse objects hide at ~200 m from the player (game\LP1q)"
+0x00709930,function,uCharacter,isNearControlledUnit,high,"Flicker2 2026-11-24: 3D distance unit +0x30 (or carrier's) to the player-controlled unit < 20000 cm (Akrid kind 3: max(2 x target value, 10000) from +0xD60); team 1 always true"
+0x00457030,function,sPrim,setViewConstants,medium,"Flicker2 2026-11-24: sets ZofsTrans (handle sPrim +0x4AC8) = projection column 2 and the -view column 2 constant; XfPrim VS adds depthOffset * dot(ZofsTrans) / w to clip z (LP1's linear sprite depth offset)"
