@@ -283,16 +283,29 @@ def props2_walk(stage, nat, out_root, boxes, dry, name="walk_props", slot=None, 
     sl = os.path.join(nat, line.split("\t")[2] + ".rsl")
     j = xfs8.to_json(xfs8.XFS(open(sl, "rb").read()))
     rows = j["root"]["mpArray"]
-    if any(r and r.get("mType") == 2 and (r.get("mListName") or "").lower() == rel.lower() for r in rows):
+    mine = B.join(("lpc", stage, "doors", "walk_")).lower()   # Ledge 2026-11-24: rows of our own walk files
+    have = [r for r in rows if r and r.get("mType") == 2 and (r.get("mListName") or "").lower() == rel.lower()]
+    if have and have[0].get("mPara1") == slot:
         rep["scrlist"] = "already has the row: " + sl
         return rel, rep
-    if any(r and r.get("mType") == 2 and r.get("mPara1") == slot for r in rows):
+    taken = [r for r in rows if r and r.get("mType") == 2 and r.get("mPara1") == slot and r not in have]
+    if taken and not all((r.get("mListName") or "").lower().startswith(mine) for r in taken):
         rep["scrlist"] = "slot %d taken in %s: not added" % (slot, sl)
         return rel, rep
-    k = next(i for i, r in enumerate(rows[:256]) if r and not r.get("mType"))
-    rows[k].update(mType=2, mListName=rel, mPara1=slot, mPara2=1, mPara3=0, mPara4=0)
+    # Ledge 2026-11-24: an older run gave our walk files other slots (uOm863f joined WALK_SEPARATE and shifted the
+    # structures by one): free the slot from our own older row, move our row to its slot
+    for r in taken:
+        r.update(mType=0, mListName="", mPara1=0, mPara2=0, mPara3=0, mPara4=0)
+    if have:
+        have[0]["mPara1"] = slot
+        k = rows.index(have[0])
+        how = "row %d moved to slot %d" % (k, slot)
+    else:
+        k = next(i for i, r in enumerate(rows[:256]) if r and not r.get("mType"))
+        rows[k].update(mType=2, mListName=rel, mPara1=slot, mPara2=1, mPara3=0, mPara4=0)
+        how = "row %d added" % k
     write(sl, xfs8.from_json(j), dry)
-    rep["scrlist"] = "row %d added to %s" % (k, sl)
+    rep["scrlist"] = "%s%s to %s" % (how, " (freed from %d older row(s))" % len(taken) if taken else "", sl)
     return rel, rep
 
 

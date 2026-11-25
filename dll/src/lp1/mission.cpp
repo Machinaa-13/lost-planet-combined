@@ -942,6 +942,7 @@ void Lp1MissionInstall() {
     { void Lp1AkfixInstall(); Lp1AkfixInstall(); }       // Akfix 2026-11-24: s223 tutorial Akrid entrance SE (lp1_akfix.cpp), [LP1Test] Ak09Tojo
     { void Lp1TengInstall(); Lp1TengInstall(); }         // Thermal: THERMAL ENERGY host rule, LP1 drain / heal / empty gauge (lp1_teng.cpp), [Rules] ThermalEnergy
     { void Lp1LedgeInstall(); Lp1LedgeInstall(); }       // Ledge 2026-11-24: ledge rappel, the wire catches the rim (lp1_ledge.cpp), [LP1Test] LedgeRim
+    { void Lp1MoveInstall(); Lp1MoveInstall(); }         // Ledge 2026-11-24: LP1 slopes / wire rules (lp1_move.cpp), [LP1Test] Lp1Move, [Rules] Movement
     std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);
@@ -1066,6 +1067,7 @@ void Lp1MissionFrame() {
                         // during a demo waited for a demo that waited for the hooks)
     if (g_dead || g_jump.active || g_panel) return;
     if (now - g_loadedAt < 0.5) return;
+    { void Lp1MoveFrame(double); Lp1MoveFrame(now); }   // Ledge 2026-11-24: LP1 slopes / wire (lp1_move.cpp), before zones can stop the frame
     const bool hintHold = Lp1HintHolding();   // LP1: SYS_EXPOSITION_NOW pauses sUnit lines 0..24 (events, NPCs, enemies); zones still fire
 
     bool stop = false;
