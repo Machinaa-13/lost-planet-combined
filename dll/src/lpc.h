@@ -66,6 +66,8 @@ void Lp1LookSetBrightness(float b);    // Lumen2 2026-11-04: live, from Settings
 void Lp1InteriorFrame();  // Lumen3 2026-11-06: lp1\lp1_interior.cpp, LP1 filter inside interiors ([LP1Look] InteriorFilter), game thread
 float Lp1LookFilterValue(int which);           // Lumen3 2026-11-07: 0 LP1Filter, 1 FilterGamma, 2 FilterSaturation
 void Lp1LookFilterSet(int which, float v);     // Lumen3 2026-11-07: live, from Settings > DISPLAY
+int Lp1FxWeatherValue(int which);              // Flake 2026-11-25: 0 [Display] WeatherParticles (0 off, 1 LP1, 2 Small), 1 WeatherOpacity %
+void Lp1FxWeatherSet(int which, int v);        // Flake 2026-11-25: live, from Settings > DISPLAY
 void ExposureInstall();             // Expo 2026-11-07: src\exposure.cpp, [Display] ExposureLP1/LP2, BrightnessLP1/LP2, Gamma
 float ExposureEV(int game);                  // Expo 2026-11-07: game 0 = LP1, 1 = LP2; EV -2 .. +2 (0 = the game's own)
 void ExposureSetEV(int game, float ev);      // Expo 2026-11-07: live, from Settings > DISPLAY

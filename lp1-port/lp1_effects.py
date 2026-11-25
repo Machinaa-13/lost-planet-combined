@@ -222,6 +222,10 @@ class Templates:
 FLARE_TEX = os.environ.get("LP1FX_FLARE_TEX", "1") != "0"
 SOFT_PARTICLES = os.environ.get("LP1FX_SOFT", "1") != "0"   # test switch: LP1FX_SOFT=0 turns LP2's soft particles off
 TYPE9_SCALE = 2.0
+# Flake 2026-11-25: LP1 type-9 flakes get LP2's soft-particle byte (draw +0x38) so they fade where they meet geometry and
+# characters instead of clipping through enemies (Chris: "they clip with enemies"). LP1 has none for them; at flake size
+# it only shows at intersections. LP1FX_FLAKE_SOFT=0 = off (LP1's).
+FLAKE_SOFT = int(os.environ.get("LP1FX_FLAKE_SOFT", "10"))
 # Flake2 2026-11-06: LP1 type 2 / 14 3D quads are drawn as camera-facing sprites (approximation). A giant one (s10408
 # element 0: a 54-size black quad emitted every tick, rising 6 m a tick from 40 m under the ground) turned into a
 # screen-filling dark billboard near x -14000..-18500 that changed every tick: a 30 Hz brightness strobe (whole-frame
@@ -524,6 +528,8 @@ class Converter:
         L.setf(d, 0x00C, "i", el.f(0x74, "h"))
         L.setf(d, 0x018, "ff", *pair(b, o + 0xB8))                 # brightness
         L.setf(d, 0x038, "I", SOFT_PARTICLES and b[o + 0xAF])      # soft-particle byte (LP2 0x38 / 0x39 "Volume Blend")
+        if t == 9 and SOFT_PARTICLES and FLAKE_SOFT > 0 and not b[o + 0xAF]:
+            L.setf(d, 0x038, "I", FLAKE_SOFT)                       # Flake 2026-11-25 (see FLAKE_SOFT)
         mask = b[o + 0xA8]
         L.setf(d, 0x040, "H", (0x10 if mask & 0x10 else 0) | (0xF if mask & 0xF else 0))
         cb, ca = list(el.f(0xA4, "4B")), list(el.f(0xA0, "4B"))
