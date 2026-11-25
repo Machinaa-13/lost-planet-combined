@@ -40,6 +40,7 @@ TRAIL1 = ON and os.environ.get("LP1FX_TRAIL1", "1") != "0"
 MESHES = ON and os.environ.get("LP1FX_MESHES", "1") != "0"
 TYPES = tuple(t for t, on in ((5, MODELS), (15, LIGHTS), (10, MESHES)) if on)
 LIGHT_SCALE = float(os.environ.get("LP1FX_LIGHT_SCALE", "1.0"))   # brightness multiplier for converted lights (A/B)
+LIGHT_LP1_RANGE = os.environ.get("LP1FX_LIGHT_LP1RANGE", "1") == "1"   # Cine3 2026-11-24: start > end as LP1 (light_block)
 # LP1 renderFlags 0x400 on a sprite / quad = technique bit 1 (0x004D89A0): the picture behind is bent through a
 # normal-map cell (heat haze under the VS thrusters: d22x02_v04 / v05 / v06 60A0 / 62C0, lp4000 seq 17, alpha 81 x 2.0;
 # d22x00 3, d22x02 7 elements). LP2 has no such technique for our elements: drawn as colour they were the big white
@@ -402,9 +403,16 @@ def light_block(cv, el):
     L.setf(d, 0x044, "I", (0x10 if mask & 0x10 else 0) | (0xF if mask & 0xF else 0))
     L.setf(d, 0x048, "I", X.rgba(el.f(0xA4, "4B")))
     L.setf(d, 0x04C, "I", X.rgba(el.f(0xA0, "4B")))
-    L.setf(d, 0x050, "ff", *X.pair(b, o + 0xD0))
+    st, en = X.pair(b, o + 0xD0), X.pair(b, o + 0xE0)
+    if LIGHT_LP1_RANGE and st[0] > en[0]:
+        # Cine3 2026-11-24: LP1 uPointLight::vfunc_13 (0x005B4060): no light past mEnd, full light closer than mStart,
+        # linear between. A start past the end (d22x02_182: 119 / 29, 10 / 1: the cockpit gun flashes) = full light
+        # within mEnd and none beyond; LP2 read it as a light growing with distance and blew the cockpit out white
+        # (f2277 / f2282). Start = the end then (x 0.99: LP2 divides by end - start).
+        st = (en[0] * 0.99, 0.0)
+    L.setf(d, 0x050, "ff", *st)
     L.setf(d, 0x058, "ff", *X.pair(b, o + 0xD8))
-    L.setf(d, 0x060, "ff", *X.pair(b, o + 0xE0))
+    L.setf(d, 0x060, "ff", *en)
     L.setf(d, 0x068, "ff", *X.pair(b, o + 0xE8))
     return bytes(d)
 

@@ -103,9 +103,22 @@ def convert_demo(demo, game, log=print):
         # building_smk0 (group 2) with different instances. A set whose kept instances carry several groups is also
         # written once per group (<set>_g<group>.efl, the group's instances + the -1 ones), each split by joint
         # again when it has several (<set>_g<group>_j<joint>.efl); lp1_demo.py picks the record's group.
+        # Cine3 2026-11-24: also for sets whose instances all share one group (a record of another group keeps none
+        # of them in LP1), and "n" = the -1 instances alone (what a record whose group no instance has keeps:
+        # d22x02_041 / 061 are group 1 + -1, used by records of group -1 and 0)
         gs = sorted({g for g in igroups if g >= 0})
-        if gs and len(set(igroups)) > 1:
+        if gs:
             gsets[base] = {}
+            sub = [(k, e) for k, e in kept if igroups[k] == -1]
+            if sub:
+                cv.write(X.PREFIX + "demo" + B + demo + B + base + "_gn.efl", L.build(X.draw_order([e for _, e in sub])))
+                bj = {}
+                for k, e in sub:
+                    bj.setdefault(max(joints[k], 0), []).append(e)
+                if len(bj) > 1:
+                    for jg, sj in sorted(bj.items()):
+                        cv.write(X.PREFIX + "demo" + B + demo + B + base + "_gn_j%d.efl" % jg, L.build(X.draw_order(sj)))
+                gsets[base]["n"] = sorted(bj)
             for g in gs:
                 sub = [(k, e) for k, e in kept if igroups[k] in (-1, g)]
                 if not sub:
