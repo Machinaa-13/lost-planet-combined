@@ -16,6 +16,7 @@
 #include "lp1_doors.h"
 #include "lp1_voice.h"
 #include "lp1_break.h"
+#include "lp1_crumble.h"   // Crumble 2026-11-24: LP1 break sequences
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -54,6 +55,7 @@ struct Obj {
     float pos[3] = {}, bmin[3] = {}, bmax[3] = {}, mat[16] = {};
     float life = 0, lifeMax = 0;
     int flagKind = -1, flagNo = -1;
+    float yaw = 0;       // Crumble 2026-11-24: ang= y (deg)
     int walkSlot = -1;   // its own walk collision slot (lp1_doors.py WALK_FROM_OBJA: s223's catwalks)
     bool zone = false;
     float zx0 = 0, zx1 = 0, zz0 = 0, zz1 = 0;
@@ -133,6 +135,7 @@ void LoadTable(const std::string& stage) {
             else if (k == "breakflag") sscanf_s(v.c_str(), "%d:%d", &o.flagKind, &o.flagNo);
             else if (k == "breakzone") o.zone = sscanf_s(v.c_str(), "%f,%f,%f,%f", &o.zx0, &o.zx1, &o.zz0, &o.zz1) == 4;
             else if (k == "pos") sscanf_s(v.c_str(), "%f,%f,%f", &o.pos[0], &o.pos[1], &o.pos[2]);
+            else if (k == "ang") { float t[3] = {}; if (sscanf_s(v.c_str(), "%f,%f,%f", &t[0], &t[1], &t[2]) == 3) o.yaw = t[1]; }   // Crumble 2026-11-24
             else if (k == "box") {
                 float t[6];
                 if (sscanf_s(v.c_str(), "%f,%f,%f,%f,%f,%f", &t[0], &t[1], &t[2], &t[3], &t[4], &t[5]) == 6) {
@@ -250,9 +253,13 @@ void Break(Obj& o, const char* why, bool quiet = false) {
         if (colon != std::string::npos) { req = bank.substr(colon + 1); bank = bank.substr(0, colon); }
         se = Lp1AudioCue(("se " + bank + " " + req).c_str());
     }
-    fx = g_fxOn && !quiet ? SpawnFx(o.fx, c) : false;
+    // Crumble 2026-11-24: LP1's own break (pieces flying as recorded in LP1, LP1's effects) when lp1_crumble has a
+    // sequence for this door; it hides the door itself at LP1's removal time
+    bool seq = Lp1CrumbleBreak(o.n, o.cls.c_str(), o.pos, o.yaw, quiet);
+    fx = g_fxOn && !quiet && !seq ? SpawnFx(o.fx, c) : false;
     std::string res, err;
-    bool hidden = Lp1DoorCommandNow(o.n, "open", &res, &err);
+    bool hidden = seq ? false : Lp1DoorCommandNow(o.n, "open", &res, &err);
+    if (seq) err = "LP1 break sequence playing (lp1_crumble)";
     if (o.walkSlot >= 0) {   // the catwalk you stood on is gone: its walk collision too
         int id = -1;
         bool w = WalkSlot(o.walkSlot, false, &id);
@@ -633,6 +640,7 @@ Json BreakCommand(const std::vector<std::string>& args, const std::string& agent
             else {
                 o.broken = false; o.life = o.lifeMax; o.hits = o.bullets = o.blasts = o.melee = 0;
                 std::string res, err;
+                Lp1CrumbleReset(o.n);   // Crumble 2026-11-24
                 Lp1DoorCommandNow(o.n, "auto", &res, &err);
                 if (o.walkSlot >= 0) WalkSlot(o.walkSlot, true, nullptr);
             }

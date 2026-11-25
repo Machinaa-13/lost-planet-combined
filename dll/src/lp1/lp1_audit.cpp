@@ -51,7 +51,7 @@ constexpr int kEffectLine = 0x30;
 constexpr int kOffStep = 0x1B, kOffTimer = 0xB80;  // LP2 unit: act step byte, the state's frame timer (param_1[0x2e0])
 
 Entrance_t oEntrance;
-int g_on = -1, g_fxOn = 1;
+int g_on = -1, g_fxOn = 1, g_hideRoof = 1;   // Crumble 2026-11-24: g_hideRoof ([LP1Test] RoofAkridHidden)
 
 template <class T> bool Rd(const void* p, T* out) {
     __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -70,6 +70,9 @@ void __fastcall hkEntrance(u8* self) {
     oEntrance(self);
     u8 s1 = 0; float t1 = 0;
     Rd(self + kOffStep, &s1); Rd(self + kOffTimer, &t1);
+    // Crumble 2026-11-24 (s104-WC02): LP1 creates the roof Akrid hidden at its wake and draws it only at step 5, when it
+    // breaks through (game\LP1o: draw bit off 0.34 -> 4.63 s); ours sat visible on the glass. Hidden until step 5.
+    if (s1 < 5 && g_hideRoof) { unsigned f = 0; if (Rd(self + 4, &f) && (f & 0x800u)) { __try { *(unsigned*)(self + 4) = f & ~0x800u; } __except (EXCEPTION_EXECUTE_HANDLER) {} } }
     InterlockedIncrement(&g_calls);
     int to = -1;
     if (s1 != s0) to = s1;
@@ -310,6 +313,7 @@ void Lp1AuditInstall() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"Entrances", 1, ini.c_str());
     int fx = GetPrivateProfileIntW(L"LP1Test", L"Effects", 1, ini.c_str());
     g_fxOn = GetPrivateProfileIntW(L"LP1Test", L"EntranceFx", fx, ini.c_str());
+    g_hideRoof = GetPrivateProfileIntW(L"LP1Test", L"RoofAkridHidden", 1, ini.c_str());   // Crumble 2026-11-24
     g_uak01 = GetPrivateProfileIntW(L"LP1Test", L"LP1Uak01Spawns", 1, ini.c_str());
     if (g_on > 0) HookCode((void*)kEntrance, (void*)hkEntrance, (void**)&oEntrance, "uAk00 roof entrance 0x00A03B00 (LP1 s104, Audit)");
     if (g_on > 0 || g_uak01) Lp1MissionAddHook(&kHook);

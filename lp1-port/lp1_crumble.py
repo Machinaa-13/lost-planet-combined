@@ -1,0 +1,333 @@
+"""LP1 break / collapse sequences for Missions 0 / 1 (Crumble, 2026-11-24; WP-Q, parity rows s223-WC02 / WC04,
+s104-WC02 / WC03 / WC04 / WC07). Read by work\\dll\\src\\lp1\\lp1_crumble.cpp.
+
+Our LP1 objects are lp1_doors.py stand-ins: a scenery uScr per object whose model is baked into world space (a scenery
+uScr can't take a transform). LP1 breaks them with Havok link pieces (uOm863f glass hatch, uOm8604 NEVEC structures)
+or one Havok body (uOm8653 warehouse panel). We play the same motion as a flipbook: every frame of the break is the
+object's own model skinned by the joint world matrices LP1 had at that moment, baked into world space; the DLL swaps the
+uScr's model by the time since the break.
+
+Where the motion comes from:
+  * recorded in real LP1 (game\\LP1o, the LP1 door's `rec` command, lp1ref\\crumble_rec.py): every joint's world matrix
+    per frame from the break on. `extract` turns a raw recording into crumble_data\\<name>.npz (our measured data, no
+    Capcom bytes); `bake` re-applies it relative to each object of the class (J_local = J_rec x U_rec^-1, then x the
+    object's own matrix), so one recording serves every structure.
+      hatch  uOm863f  game\\LP1o 2026-11-24, 14/2 at h5 + 5.8 s: 5 glass pieces fly, removed 260 frames (8.67 s) later,
+             the last 20 frames fade (LP1 FUN_0087CCA0: alpha x 0.9 per frame).
+      nevec  uOm8604  game\\LP1o 2026-11-24, the group-50 structure at (13466, 125, -58061) when the Green Eye appears:
+             90 of 157 joints move from +0.0 to +4.3 s, the unit's draw bit goes off at +4.42 s.
+  * computed, where LP1 couldn't be recorded: uOm8653 (LP1 vfunc_63 0x008E2B20: one Havok body pushed along the hit
+    direction, 200 frames lying, then alpha - 0.02 per frame, removed): a 7 m panel tipping about its bottom edge away
+    from the shooter (rigid plate, g = 980 cm/s^2), two directions.
+
+Effects (LP1 ids resolved through LP1's tables 0x00C69820 kind 0 / 0x00C6A1B8 kind 4 / 0x00C6A7B0 kind 5):
+  uOm863f  0x040000D7 effect\\sl_SH\\sh0100 (material 2) at the hatch + 0x050001A9 effect\\sl_SCR\\sl_s223\\s22302 (steam)
+  uOm8604  0xCA / 0xCB effect\\sl_OM\\om860401 / om860402 (by the player's side, x < / >= the structure's)
+  uOm8653  0x124 effect\\sl_OM\\om865300
+  uAk00    s104 mound: uAk00::state05 (LP1 0x00734500) vfunc_466 = 0x04000043 effect\\sl_AK\\ak0013 (snow burst, material
+           0 = snow) when it comes out of the snow; LP2's port plays its own material effect instead
+  uOm8601  0x040000C1 effect\\sl_OM\\om860100 (a piece's contact)
+Writes (new files only):
+  lpc\\<stage>\\crumble.txt                 seq / fx lines (format below)
+  lpc\\<stage>\\crumble\\d<n>_<k>.mod        frames (world space)
+  lpc\\crumble\\<name>.efl, lpc\\crumble\\fx.txt (res lines: textures / anims the lists use)
+
+    python lp1_crumble.py extract                       (from work\\scratch\\crumble\\lp1\\*, our recordings)
+    python lp1_crumble.py bake [stage ...] [--out <lpc>] [--all8604]
+    python lp1_crumble.py fx [--out <lpc>]
+"""
+import argparse, json, math, os, struct, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import mtlib  # noqa: E402
+
+B = chr(92)
+GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
+DATA = os.path.join(HERE, "crumble_data")
+RAW = os.path.join(mtlib.ROOT, "work", "scratch", "crumble", "lp1")
+
+# ---------------------------------------------------------------- recordings
+RECS = {
+    # name: (raw file, class, position near, from (s after the first rno change; <0 = before), duration s, fps)
+    "hatch": ("hatch\\rec_hatch.bin", "uOm863f", (17441, 1486, -53747), -1.0 / 119, 8.67, 30),
+    "nevec": ("nevec2\\rec_nevec2.bin", "uOm8604", (13466, 125, -58061), -0.14, 4.42, 10),
+}
+SEQ = {   # class -> how its break plays
+    "uOm863f": dict(rec="hatch", fx=["sh0100", "s22302"], fade=20 / 30.0),
+    "uOm8604": dict(rec="nevec", fx=["om8604side"]),
+    "uOm8653": dict(proc="fall", fps=15, fx=["om865300"], lie=200 / 30.0, fade=50 / 30.0),
+}
+FX = {   # name: (source arc, ESL path, relative to the object, material / group filter)
+    "sh0100": ("core.arc", "effect\\sl_SH\\sh0100", True, 2, 1),
+    "s22302": ("s223.arc", "effect\\sl_SCR\\sl_s223\\s22302", False, None, None),
+    "om860401": ("m00_s220.arc", "effect\\sl_OM\\om860401", True, None, None),
+    "om860402": ("m00_s220.arc", "effect\\sl_OM\\om860402", True, None, None),
+    "om865300": ("m10_s100.arc", "effect\\sl_OM\\om865300", True, None, None),
+    "om860100": ("m10_s100.arc", "effect\\sl_OM\\om860100", True, None, None),
+    "ak0013": ("m10_s100.arc", "effect\\sl_AK\\ak0013", True, 0, None),
+}
+
+
+def extract(log=print):
+    sys.path.insert(0, os.path.join(HERE, "..", "lp1ref"))
+    import numpy as np
+    import crumble_rec as R
+    os.makedirs(DATA, exist_ok=True)
+    for name, (raw, cls, near, t_from, dur, fps) in RECS.items():
+        fr = R.read_rec(os.path.join(RAW, raw))
+        addr = None
+        for f in fr:
+            for u in f.units:
+                if u.cls == cls and math.dist(u.pos, near) < 100:
+                    addr = u.addr
+            if addr:
+                break
+        series = [(f.t, next(u for u in f.units if u.addr == addr)) for f in fr if any(u.addr == addr for u in f.units)]
+        t_break = next(t for t, u in series if u.rno != series[0][1].rno)
+        u0 = series[0][1]
+        ts = [t_break + t_from + k / fps for k in range(int(round(dur * fps)) + 1)]
+        mats, i = [], 0
+        for t in ts:
+            while i + 1 < len(series) and series[i + 1][0] <= t:
+                i += 1
+            mats.append([list(j) for j in series[i][1].joints])
+        a = np.array(mats, dtype=np.float32)              # frames x joints x 16
+        np.savez_compressed(os.path.join(DATA, name + ".npz"), joints=a, fps=np.float32(fps),
+                            unit_pos=np.array(u0.pos, np.float32), unit_quat=np.array(u0.quat, np.float32),
+                            first=np.array(u0.joints, np.float32))
+        log("%s: %s at %s, break at %.2f s, %d frames x %d joints (%.0f fps)" % (name, cls, [round(x) for x in u0.pos],
+                                                                                t_break - fr[0].t, a.shape[0], a.shape[1], fps))
+
+
+# ---------------------------------------------------------------- model frames
+def skinned_source(stage, cls):
+    """(local LP2 model bytes, per output vertex [(bone, weight)], bind world matrices) of an LP1 object model, in
+    convert_model's vertex order"""
+    import lp1_doors as D, lp1_char
+    packs, recs = D.lp1_records(stage)
+    mname = cls[1:].lower()
+    e = D.find_entry(packs, D.MODEL_PATH.get(cls) or "model\\om\\%s\\%s" % (D.MODEL_DIR.get(cls, mname), mname), D.T_MODEL1)
+    scr = D.stage_scr_dir(stage)
+    lm = "lpc\\doors\\%s\\lpc_door_LM" % mname
+    data, rep = D.convert_model(e.data, "lpc\\", lm, (scr + "\\lpc_area_CM") if scr else None,
+                                (scr + "\\lpc_flat_NM") if scr else None, (scr + "\\lpc_black_MM") if scr else None)
+    sk, obj = lp1_char.Lp1Skin(e.data), D.Lp1ObjSkin(e.data)
+    vb = []
+    for mi, me in enumerate(obj.meshes):   # the same walk as convert_model
+        if obj.is_shadow(me["material"]):
+            continue
+        tris = obj.m.triangles(me)
+        if not tris:
+            continue
+        for k in sorted({k for t in tris for k in t}):
+            vb.append(sk.vertex(k, me["pal"])["bones"])
+    return data, vb, sk.wmat
+
+
+def bake_frames(local, vbones, bind, joints_seq, target, log=print, step=1):
+    """joints_seq: frames x joints x 16 (LP1 world matrices, recorded unit frame already replaced by the target's);
+    returns encoded world-space models"""
+    import numpy as np
+    import lp1_mod
+    mdl = lp1_mod.Lp2Model(local)
+    vb = bytearray(mdl.vb)
+    n = len(vb) // 28
+    if n != len(vbones):
+        raise ValueError("vertex count %d != %d" % (n, len(vbones)))
+    P = np.zeros((n, 4)); P[:, 3] = 1
+    N = np.zeros((n, 2, 3))
+    for i in range(n):
+        P[i, :3] = struct.unpack_from("<3f", vb, 28 * i)
+        for k, off in enumerate((12, 16)):
+            N[i, k] = [(b - 127) / 127 for b in vb[28 * i + off:28 * i + off + 3]]
+    nb = len(bind)
+    W = np.zeros((n, nb))
+    for i, bl in enumerate(vbones):
+        tot = sum(w for _, w in bl) or 1
+        for b, w in bl:
+            W[i, b] += w / tot
+    inv_bind = np.array([np.linalg.inv(np.array(m, dtype=np.float64).reshape(4, 4)) for m in bind])
+    out = []
+    for J in joints_seq[::step]:
+        J = np.asarray(J, dtype=np.float64).reshape(nb, 4, 4)
+        M = inv_bind @ J                                   # bone: bind model space -> world (row vectors)
+        Pw = np.einsum("nb,nj,bjk->nk", W, P, M)[:, :3]
+        R3 = M[:, :3, :3]
+        Nw = np.einsum("nb,nsj,bjk->nsk", W, N, R3)
+        Nw /= np.maximum(np.linalg.norm(Nw, axis=2, keepdims=True), 1e-6)
+        fvb = bytearray(vb)
+        for i in range(n):
+            struct.pack_into("<3f", fvb, 28 * i, *Pw[i])
+            for k, off in enumerate((12, 16)):
+                fvb[28 * i + off:28 * i + off + 3] = bytes(max(0, min(254, int(round(c * 127 + 127)))) for c in Nw[i, k])
+        m2 = lp1_mod.Lp2Model(local)
+        m2.vb = bytes(fvb)
+        allp = [tuple(p) for p in Pw]
+        m2.boxes = [lp1_mod.bounds_record(allp[me["vstart"]:me["vstart"] + me["vcount"]]) for me in m2.meshes]
+        mn, mx, sph = lp1_mod.model_bounds(allp)
+        m2.bmin, m2.bmax, m2.sphere = mn + (0.0,), mx + (0.0,), sph
+        m2.groups = [struct.pack("<I", struct.unpack_from("<I", g)[0]) + g[4:16] + struct.pack("<4f", *sph) for g in m2.groups]
+        out.append(m2.encode())
+    return out
+
+
+def door_lines(out_root, stage):
+    p = os.path.join(out_root, stage, "doors.txt")
+    doors = []
+    for line in open(p, encoding="latin1"):
+        if not line.startswith("door "):
+            continue
+        d = {"n": int(line.split()[1])}
+        for tok in line.split()[2:]:
+            if "=" in tok:
+                k, v = tok.split("=", 1)
+                d[k] = v
+        doors.append(d)
+    return doors
+
+
+def door_matrix(d):
+    m = [float(x) for x in d["mat"].split(",")]
+    p = [float(x) for x in d["pos"].split(",")]
+    return [m[0], m[1], m[2], 0, m[4], m[5], m[6], 0, m[8], m[9], m[10], 0, p[0], p[1], p[2], 1]
+
+
+def fall_series(box, sign, fps, height=700.0):
+    """joint 0 world matrices (model space) of a rigid plate tipping about its bottom edge (z = box edge on the fall
+    side) until it lies flat: theta'' = 3 g / (2 L) sin(theta), theta(0) = 3 deg, omega(0) = 0.6 rad/s"""
+    import numpy as np
+    g, L = 980.0, height
+    th, om, dt = math.radians(3), 0.6, 1.0 / 240
+    out, t, nxt = [], 0.0, 0.0
+    z0 = box[5] if sign > 0 else box[2]
+    while True:
+        if t >= nxt - 1e-9:
+            c, s = math.cos(th), math.sin(th)
+            # rotate about the x axis through (y=0, z=z0): positive sign tips +y towards +z
+            R = np.array([[1, 0, 0, 0], [0, c, s * sign, 0], [0, -s * sign, c, 0], [0, 0, 0, 1]], dtype=np.float64)
+            T1 = np.eye(4); T1[3, 2] = -z0
+            T2 = np.eye(4); T2[3, 2] = z0
+            out.append((T1 @ R @ T2).reshape(16))
+            nxt += 1.0 / fps
+            if th >= math.pi / 2 - 1e-6:
+                break
+        om += 1.5 * g / L * math.sin(th) * dt
+        th = min(math.pi / 2, th + om * dt)
+        t += dt
+    return out
+
+
+def bake(stages, out_root, all8604=False, log=print):
+    import numpy as np
+    nat = os.path.dirname(out_root)
+    for stage in stages:
+        doors = door_lines(out_root, stage)
+        lines = ["# LP1 break sequences of %s (work\\lp1-port\\lp1_crumble.py, Crumble). Read by work\\dll\\src\\lp1\\lp1_crumble.cpp." % stage,
+                 "# seq <door n> cls= frames=<path %03d> nframes= fps= hold=<s the last frame stays> fade=<s> fx=<name,...> [dir=<+1|-1 local z, two sets>]"]
+        sources = {}
+        for d in doors:
+            cls = d.get("cls")
+            spec = SEQ.get(cls)
+            if not spec or d.get("breakable") != "1":
+                continue
+            if cls == "uOm8604" and not all8604 and d.get("grp") != "50" and "breakzone" not in d and d["n"] not in AKFIX_8604.get(stage, ()):
+                lines.append("# door %d (%s): no frames baked (only the structures that break in play; --all8604 bakes all)" % (d["n"], cls))
+                continue
+            if cls not in sources:
+                sources[cls] = skinned_source(stage, cls)
+            local, vbones, bind = sources[cls]
+            U = np.array(door_matrix(d), dtype=np.float64).reshape(4, 4)
+            sets = []
+            if "rec" in spec:
+                z = np.load(os.path.join(DATA, spec["rec"] + ".npz"))
+                J = z["joints"].astype(np.float64).reshape(z["joints"].shape[0], -1, 4, 4)
+                fps = float(z["fps"])
+                Urec = np.linalg.inv(np.array(bind[0], dtype=np.float64).reshape(4, 4)) @ z["first"].astype(np.float64).reshape(-1, 4, 4)[0]
+                Jt = J @ np.linalg.inv(Urec) @ U
+                sets.append(("", Jt.reshape(Jt.shape[0], -1, 16), fps))
+            else:
+                box = [float(x) for x in d["box"].split(",")]
+                fps = spec["fps"]
+                for sign, tag in ((1, "p"), (-1, "m")):
+                    loc = fall_series(box, sign, fps)
+                    Jt = [[(np.array(bm, dtype=np.float64).reshape(4, 4) @ L.reshape(4, 4) @ U).reshape(16) for bm in bind] for L in loc]
+                    sets.append((tag, Jt, fps))
+            for tag, Jt, fps in sets:
+                frames = bake_frames(local, vbones, bind, Jt, U, log)
+                rel = B.join(("lpc", stage, "crumble", "d%d%s_" % (d["n"], tag)))
+                for k, data in enumerate(frames):
+                    write(os.path.join(nat, rel + "%03d.mod" % k), data)
+                size = sum(len(x) for x in frames)
+                hold = spec.get("lie", 0.0) - (len(frames) - 1) / fps if "lie" in spec else 0.0
+                lines.append("seq %d cls=%s frames=%s%%03d nframes=%d fps=%g hold=%.3f fade=%.3f fx=%s%s" % (
+                    d["n"], cls, rel, len(frames), fps, max(0.0, hold), spec.get("fade", 0.0), ",".join(spec["fx"]),
+                    (" dir=%s" % ("+1" if tag == "p" else "-1")) if tag else ""))
+                log("%s door %d %s%s: %d frames at %g fps, %.1f MB" % (stage, d["n"], cls, tag, len(frames), fps, size / 1e6))
+        write(os.path.join(out_root, stage, "crumble.txt"), ("\r\n".join(lines) + "\r\n").encode())
+
+
+# the group-0 structures the Green Eye's attacks break in LP1 (parity s223-WC05, Akfix's trigger side): baked too
+AKFIX_8604 = {"s223": ()}
+
+
+# ---------------------------------------------------------------- effects
+def fx(out_root, log=print):
+    import lp1_effects as X, lp2_efl as L2
+    cv = X.Converter("s104", out_root, log)
+    cv.unit_sets = True
+    made = []
+    for name, (arc, esl, rel, mat, grp) in FX.items():
+        cv.arcs = [mtlib.Arc(os.path.join(X.SRC1, arc))]
+        d = cv.find(X.T_ESL, esl)
+        if d is None:
+            log("%s: %s not in %s" % (name, esl, arc)); continue
+        s = X.Lp1Set(esl, d)
+        els, skipped = [], {}
+        for inst in s.instances:
+            if mat is not None and not (inst["material"] < 0 or inst["material"] == mat):
+                continue
+            if grp is not None and not (inst["group"] < 0 or inst["group"] == grp):
+                continue
+            el = s.elements[inst["elem"]]
+            el2, why = cv.element(inst, el, world_pos=not rel)
+            if el2 is None:
+                skipped[why] = skipped.get(why, 0) + 1
+                continue
+            blk = bytearray(el2.blocks[0]); L2.setf(blk, 0, "I", 0xFFFFFFFF); el2.blocks[0] = bytes(blk)
+            els += X.split_big(el2)
+        if els:
+            cv.write(B.join(("lpc", "crumble", name + ".efl")), L2.build(X.draw_order(els)))
+            made.append(name)
+        log("fx %-9s %s: %d instances -> %d elements, skipped %s" % (name, esl, len(s.instances), len(els), skipped or "-"))
+    cv.write(B.join(("lpc", "crumble", "fx.txt")), ("".join("res %s %s\n" % r for r in cv.resources) +
+                                                     "".join("set lpc\\crumble\\%s\n" % m for m in made)).encode())
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.exists(path) and open(path, "rb").read() == data:
+        return
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=["extract", "bake", "fx", "all"])
+    ap.add_argument("stages", nargs="*")
+    ap.add_argument("--out", default=GAME_LPC)
+    ap.add_argument("--all8604", action="store_true")
+    a = ap.parse_args()
+    if a.cmd == "extract":
+        extract()
+    if a.cmd in ("bake", "all"):
+        bake(a.stages or ["s223", "s104"], a.out, a.all8604)
+    if a.cmd in ("fx", "all"):
+        fx(a.out)
+
+
+if __name__ == "__main__":
+    main()
