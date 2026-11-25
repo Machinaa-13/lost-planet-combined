@@ -20,6 +20,7 @@
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_squad.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -63,13 +64,15 @@ using Release_t = void(__fastcall*)(void* self, void* edx, void* res);
 using SetModel_t = void(__fastcall*)(void* self, void* edx, void* model);
 
 void* SafeRes(void* dti, const char* path) {
+    Lp2LockSnap lp2snap66;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         void* sr = *(void**)0x018D0CCC;
         return sr ? ((GetRes_t)0x0049FE10)(sr, nullptr, dti, path, 1) : nullptr;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap66, "lp1_squadlook.cpp:66")) { return nullptr; }
 }
 void SafeRelease(void* r) {
-    __try { void* sr = *(void**)0x018D0CCC; if (sr && r) ((Release_t)0x0049E4A0)(sr, nullptr, r); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    Lp2LockSnap lp2snap72;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { void* sr = *(void**)0x018D0CCC; if (sr && r) ((Release_t)0x0049E4A0)(sr, nullptr, r); } __except (Lp2LockFault(GetExceptionCode(), lp2snap72, "lp1_squadlook.cpp:72")) {}
 }
 std::vector<std::string> ModelTextures(const char* model) {   // the .mod's texture list (header +0x1C count, +0x2C offset)
     std::vector<std::string> out;
@@ -89,7 +92,8 @@ bool RdU(const void* p, unsigned* out) {
     __try { *out = *(const unsigned*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 bool SetModel(void* unit, void* model) {
-    __try { ((SetModel_t)(*(void***)unit)[0x44 / 4])(unit, nullptr, model); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap92;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((SetModel_t)(*(void***)unit)[0x44 / 4])(unit, nullptr, model); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap92, "lp1_squadlook.cpp:92")) { return false; }
 }
 
 // ---------------------------------------------------------------- uHm04's grapple (Props2 2026-11-08, Gait's s223_ai_grapple
@@ -108,6 +112,7 @@ long g_wireCopies = 0;
 using FirstAnchor_t = unsigned char*(__fastcall*)(void* unit);
 using ClearStat_t = void(__fastcall*)(void* self, void* edx, unsigned lo, unsigned hi);
 void WireCopy(unsigned char* u) {
+    Lp2LockSnap lp2snap111;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         unsigned char* w = ((FirstAnchor_t)0x009B6060)(u);
         if (!w) return;
@@ -117,7 +122,7 @@ void WireCopy(unsigned char* u) {
         } else if (*st & 0x800000) {
             ((ClearStat_t)(*(void***)u)[0x114 / 4])(u, nullptr, 0x800000, 0);
         }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap111, "lp1_squadlook.cpp:111")) {}
 }
 bool PatchLeaderUpdate() {
     void** slot = (void**)0x014DDF5C;

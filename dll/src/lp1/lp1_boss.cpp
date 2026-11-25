@@ -31,6 +31,7 @@
 #include <string>
 
 #include "mission.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 
 bool Lp1TablesLoaded();   // lp1_redirect.cpp
 
@@ -255,7 +256,8 @@ bool DeathActAssist(BYTE* self, bool* lent) {
                 "never gives them): landing bit lent for one call; LP1's own death steps go on", self, g_landAfter);
     }
     if (force) {
-        __try { ((ReqAct_t)(*(DWORD**)self)[58])(self, nullptr, 4, 'A'); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        Lp2LockSnap lp2snap258;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+        __try { ((ReqAct_t)(*(DWORD**)self)[58])(self, nullptr, 4, 'A'); } __except (Lp2LockFault(GetExceptionCode(), lp2snap258, "lp1_boss.cpp:258")) {}
         InterlockedIncrement(&g_deathsForced);
         Log("lp1 boss: uAk40 %p still in its death act (4, '@') step %u after %.0f s: (4, 'A') forced (carcass here)", self, rno, g_deathMax);
     }

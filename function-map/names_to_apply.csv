@@ -34171,3 +34171,7 @@ address,kind,namespace,name,confidence,evidence
 0x00b24360,function,uHuman,rideInCameraMotion,medium,"only caller uCtrlPlayer::cameraReactions at a human act (0x22,1): out camera-motion id from the ride motion (0x40D..0x56B); 0 -> turnCameraBehindModel; RET 0x10 (Board 2026-11-25)"
 0x00939940,function,cThinkPlayer,vfunc_161_canFinishRideIn,high,"mpRide (+0xBC) VS rno 1 act (0x22,1|4); +0x2398 VS also need mRideWaitType 2 or co-op button; true -> finishRideIn (Board 2026-11-25, tested s104 uVs05)"
 0x009026f0,function,cThink,finishRideIn,high,"requestAction(pilot,5,0) + VS (5,1), drops the item posts; called from cThinkPlVs::vfunc_186 when canFinishRideIn (Board 2026-11-25)"
+0x0049e450,function,sResource,addRef,high,Hang 2026-11-25: EAX=sResource ESI=res; enters sResource+4 when +0x1C or 0x018DE3A5; DebugBreak if res+0x44 < 1; ++res+0x44; called by queueSe 0x0057D670 / 0x0057D740 on the queued request
+0x0057d740,function,sSound,queueStream,high,"Hang 2026-11-25: stream queue (0x80 x 0x34 at +0x3B4E0, count +0x3CEE4) under lock +0x3CEF0; called by stream start 0x005778F0 and stopStreamVoice 0x00577D80"
+0x0045c480,function,sMain,parallelFor,medium,"Hang 2026-11-25: worker-pool run: sets 0x018DE3A5/0x018DE3A7, signals worker events +0x140D0, runs its own share (0x0045C5D0), WaitForMultipleObjects INFINITE; called by sUnit::moveAllLines"
+0x0049e500,function,sResource,loaderThread,medium,"Hang 2026-11-25: thread proc: pops the async load list +0x1404C (count +0x1504C) under sResource+4 when MT, Sleep(1) when empty, loads"

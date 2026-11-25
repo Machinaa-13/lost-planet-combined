@@ -20,6 +20,7 @@
 #include "ui_objective.h"  // Brief 2026-11-07
 #include "../feel/feel.h"  // Keys 2026-11-02: ParseKeyName for [Controls] ScoreboardKey
 #include "../rebuild/rebuild.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -64,7 +65,8 @@ template <class T> bool Rd(const void* p, T* out) {
 }
 using GetLife_t = float(__thiscall*)(u8*);
 bool Alive(u8* u) {
-    __try { return ((GetLife_t)0x009B6F80)(u) > 0.f; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap67;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { return ((GetLife_t)0x009B6F80)(u) > 0.f; } __except (Lp2LockFault(GetExceptionCode(), lp2snap67, "ui_tab.cpp:67")) { return false; }
 }
 bool WorldPos(u8* u, float* x, float* z, float* fx, float* fz) {  // world matrix: forward row +0xC0, translation +0xD0
     __try {
@@ -239,6 +241,7 @@ bool TabPostTest(double v) { if (v < 0 || v > 15) return false; g_postTaps = 0; 
 // (uOm7100::vfunc_341 0x00D05630, vtable slot 341: __thiscall (player byte, player index, 1), RET 0xC), as the
 // game's activate input does, until the post is captured (test of what LP2 shows after a capture)
 bool TapPost(int n, int* lvl, int* grp) {
+    Lp2LockSnap lp2snap242;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* gm = *(u8**)0x018520C0;
         u8* rec = *(u8**)0x01852078;
@@ -251,7 +254,7 @@ bool TapPost(int n, int* lvl, int* grp) {
         *lvl = *(int*)(p + 0x2084);
         *grp = *(int*)(p + 0x20AC);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap242, "ui_tab.cpp:242")) { return false; }
 }
 void PostTestTick() {
     int n = g_postTest;

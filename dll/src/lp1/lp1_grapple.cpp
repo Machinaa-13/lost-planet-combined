@@ -17,6 +17,7 @@
 #include "../door/json.h"
 #include "mission.h"
 #include "lp1_grapple.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -56,10 +57,11 @@ float Dist3(const float a[3], const float b[3]) {
 }
 const char* ClassName(const u8* u) {   // getDTI = vtable slot 4; MtDTI name at +4
     using GetDTI_t = u8*(__fastcall*)(const void*, void*);
+    Lp2LockSnap lp2snap59;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* dti = ((GetDTI_t)(*(void***)u)[4])(u, nullptr);
         return dti ? *(const char**)(dti + 4) : "?";
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return "?"; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap59, "lp1_grapple.cpp:59")) { return "?"; }
 }
 
 void Note(const char* fmt, ...) {

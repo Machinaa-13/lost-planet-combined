@@ -21,6 +21,7 @@
 // you fall for ever alive (F5 / door `fly on` brings you back).
 #include "lpc.h"
 #include "dev/cheats.h"
+#include "lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 
 static bool g_enabled;
@@ -63,12 +64,13 @@ static BYTE* s_checked;              // the model IsCharacterBase was last asked
 static bool s_isChar;
 
 static bool IsCharacterBase(BYTE* u) {
+    Lp2LockSnap lp2snap66;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = BYTE*(__fastcall*)(void*, void*);
         BYTE* d = ((GetDTI_t)(*(void***)u)[4])(u, nullptr);
         for (int guard = 0; d && guard < 32; guard++, d = *(BYTE**)(d + 0x10))
             if (d == kDtiCharacterBase) return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap66, "dev.cpp:66")) {}
     return false;
 }
 

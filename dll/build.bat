@@ -61,7 +61,8 @@ python tools\gen_types.py "%OUT%" >nul || echo WARNING: LPC.types not generated 
 echo built %OUT%\dinput8.dll (host)
 
 :module
-set MODSRC=src\rebuild\*.cpp src\game\*.cpp src\feel\*.cpp src\dev.cpp src\party.cpp src\module\module_main.cpp src\module\module_shim.cpp
+rem Hang 2026-11-25: lp2_locks.cpp in the module too (feel\ and dev.cpp guard their LP2 calls with it)
+set MODSRC=src\rebuild\*.cpp src\game\*.cpp src\feel\*.cpp src\dev.cpp src\party.cpp src\module\module_main.cpp src\module\module_shim.cpp src\lp2_locks.cpp
 set MODDEF=/DLPC_MODULE
 set MODNAME=lpc_game.dll
 if /i "%~2"=="bad" (set MODDEF=/DLPC_MODULE /DLPC_BAD_MODULE& set MODNAME=lpc_game_bad.dll)

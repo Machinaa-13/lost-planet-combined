@@ -37,6 +37,7 @@
 // Files: nativePC\lpc\movie\titlemenu1-3.wmv, copied unchanged from the player's own LP1 (nativePC\movie). Missing
 // files: LP2's video plays (a missing resource is fatal in LP2, so nothing is requested that isn't on disk).
 #include "ui_internal.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -152,10 +153,11 @@ int Wanted() {
 
 BYTE* Load(const Clip& c) {
     if (!FileThere(c.file)) { Log("titlevideo: %ls missing; not requested", c.file); return nullptr; }
+    Lp2LockSnap lp2snap155;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         BYTE* sr = *kPlanetResource;
         return sr ? kGetResource(sr, nullptr, kMovieOnDiskDti, c.path, 1) : nullptr;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("titlevideo: getResource fault %08X", GetExceptionCode()); return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap155, "ui_titlevideo.cpp:155")) { Log("titlevideo: getResource fault %08X", GetExceptionCode()); return nullptr; }
 }
 
 // the next clip for game g (LP1: in order from g_lp1Next)

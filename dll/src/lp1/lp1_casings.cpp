@@ -30,6 +30,7 @@
 // [LP1Test] Lp1Casings=1 (0 = LP2's case effects). LPC.log: the first case and every 100th.
 #include "../lpc.h"
 #include "mission.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -72,10 +73,11 @@ template <class T> bool Rd(const void* p, T* out) {
 }
 
 void* SafeRes(void* dti, const char* path) {
+    Lp2LockSnap lp2snap75;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         void* sr = *(void**)0x018D0CCC;
         return sr ? ((GetRes_t)0x0049FE10)(sr, nullptr, dti, path, 1) : nullptr;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap75, "lp1_casings.cpp:75")) { return nullptr; }
 }
 std::vector<std::string> ModelTextures(const char* model) {   // the .mod's texture list (header +0x1C count, +0x2C offset)
     std::vector<std::string> out;
@@ -119,6 +121,7 @@ void* EjectMatrix(u8* w) {
 
 // 0x00D0C870's steps, returning the unit (0x00D0C870 itself returns only a bool)
 u8* SpawnCase(u8* w, int kind, void* m) {
+    Lp2LockSnap lp2snap122;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* cfg = *(u8**)kConfig;
         int net = cfg ? *(int*)(cfg + 0x30) : 0;
@@ -136,10 +139,11 @@ u8* SpawnCase(u8* w, int kind, void* m) {
         *(float*)(u + 0x2070) = 0.0f;
         if (net > 1) *(unsigned*)(u + 0xCD8) &= 0xFFFFFEF3;
         return u;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap122, "lp1_casings.cpp:122")) { return nullptr; }
 }
 bool SetModel(void* unit, void* model) {
-    __try { ((SetModel_t)(*(void***)unit)[0x44 / 4])(unit, nullptr, model); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap142;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((SetModel_t)(*(void***)unit)[0x44 / 4])(unit, nullptr, model); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap142, "lp1_casings.cpp:142")) { return false; }
 }
 
 void __fastcall hkEject(u8* w) {

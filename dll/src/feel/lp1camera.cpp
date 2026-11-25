@@ -35,6 +35,7 @@
 // widening), divided by the zoom: LP2's zoom ratio (ZoomControl +0x14 against the normal FOV), with LP2's first aim
 // step (45 -> 28) made LP1's 2x. Put back before the next update (same pattern as first person / the free camera).
 #include "feel.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstring>
 
@@ -66,11 +67,12 @@ static const Lp1View kViews[] = {
 constexpr float kLp1Limit = 45.f;  // LP1 SightControl mLimitUpY / mLimitDownY 0.707 = sin 45
 
 static const char* ClassName(BYTE* obj) {  // getDTI = vtable slot 4; MtDTI name at +4
+    Lp2LockSnap lp2snap69;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = BYTE*(__fastcall*)(void*, void*);
         BYTE* dti = ((GetDTI_t)(*(void***)obj)[4])(obj, nullptr);
         return dti ? *(const char**)(dti + 4) : nullptr;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap69, "lp1camera.cpp:69")) { return nullptr; }
 }
 
 static BYTE* g_lcCam;            // the camera hkUpdate runs (ours)

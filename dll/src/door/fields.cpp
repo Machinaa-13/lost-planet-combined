@@ -3,6 +3,7 @@
 // Offsets come from our structs (game\types.h, feel\feel.h) and the notes they cite; add new ones to kFields.
 #include "../lp1/lp1_teng.h"  // Thermal 2026-11-24: teng.* fields (TengDoorGet)
 #include "door_internal.h"
+#include "../lp2_locks.h"  // Hang 2026-11-25: locks.* fields
 #include "../feel/feel.h"
 #include "../game/types.h"
 #include "../rebuild/rebuild.h"
@@ -175,6 +176,10 @@ BGF(yieldFps) BGF(chrisRunning)  // Smooth 2026-11-06
 BGF(hidden) BGF(raisesBlocked) BGF(hangReports)  // Guard2 2026-11-24
 bool SetBg_selfTest(double v) { return BgCopyDoorSet("selfTest", v); }
 #undef BGF
+// Hang 2026-11-25: LP2 locks left held by a fault in a guarded sound / resource call (src\lp2_locks.cpp)
+#define LKF(n) bool GetLk_##n(double* v) { return Lp2LockDoorGet(#n, v); }
+LKF(healed) LKF(faults) LKF(heldIdle)
+#undef LKF
 // Mouse 2026-11-07: the cursor owner (mouseclip.cpp)
 // Thermal 2026-11-24: THERMAL ENERGY host rule read-outs (src\lp1\lp1_teng.cpp)
 #define TENGF(n) bool GetTeng_##n(double* v) { return TengDoorGet("teng." #n, v); }
@@ -474,6 +479,9 @@ const Field kFields[] = {
     {"input.hidden", nullptr, 0, T::Fn, 0, 0, false, "input", "Guard2 2026-11-24: 1 = the window is a tool window that never activates ([Dev] HideWindow=1): not in Alt+Tab / taskbar, kept at the bottom of the z-order", GetBg_hidden, NoSet},
     {"input.raisesBlocked", nullptr, 0, T::Fn, 0, 0, false, "input", "Guard2 2026-11-24: z-order changes of the window that were sent to the bottom instead (HideWindow=1)", GetBg_raisesBlocked, NoSet},
     {"input.hangReports", nullptr, 0, T::Fn, 0, 0, false, "input", "Guard2 2026-11-24: hang reports written (no frame for [Dev] HangReport s: crash\\<time>-hang.txt + .dmp)", GetBg_hangReports, NoSet},
+    {"locks.healed", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: LP2 sound / resource locks a faulting guarded call left held and we gave back (each one would have frozen the game)", GetLk_healed, NoSet},
+    {"locks.faults", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: exceptions caught in guarded LP2 sound / resource calls (lp1 voice / demo)", GetLk_faults, NoSet},
+    {"locks.heldIdle", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: locks found still held by the game thread between frames (a leak from an unguarded path; LPC.log WARNING)", GetLk_heldIdle, NoSet},
     // Mouse 2026-11-07: the cursor owner (mouseclip.cpp, notes\engine\input.md "Cursor owner")
     {"input.confine", nullptr, 0, T::Fn, 0, 1, true, "input", "[Mouse] ConfineCursor: 1 = the cursor is confined to the game window while it is in front (live switch; not saved)", GetMc_confine, SetMc_confine},
     {"input.simulateActive", nullptr, 0, T::Fn, 0, 1, true, "input", "1 = run the clip logic as if this copy were in front, on a virtual clip (input.simClip*): never the real one, never the foreground", GetMc_simulateActive, SetMc_simulateActive},
@@ -671,11 +679,12 @@ bool ParseRaw(const std::string& spec, uint8_t** addr, T* t, std::string* why) {
 }
 
 const char* ClassName(uint8_t* obj) {  // getDTI = vtable slot 4; MtDTI name at +4
+    Lp2LockSnap lp2snap682;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = uint8_t*(__fastcall*)(void*, void*);
         uint8_t* dti = ((GetDTI_t)(*(void***)obj)[4])(obj, nullptr);
         return dti ? *(const char**)(dti + 4) : "?";
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return "?"; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap682, "fields.cpp:682")) { return "?"; }
 }
 
 }  // namespace

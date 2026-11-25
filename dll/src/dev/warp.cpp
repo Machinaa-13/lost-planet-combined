@@ -28,6 +28,7 @@
 #include <intrin.h>  // _ReturnAddress
 #include <cstdio>
 #include <cstring>
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSettle after our frame work
 
 bool Lp1SetTable(const std::string& tables);  // lp1_redirect.cpp
 std::string Lp1CurrentTable();
@@ -165,6 +166,7 @@ void WriteProgress(unsigned index) {
 // sArea::vfunc_06 0x004A1F10 once the area's ready check passes and it has started) and no switch is pending (+0x3828).
 // Stack: mpArea[8] at +0x382C, mAreaPt at +0x3824. An aEvent cutscene on top counts as not there yet.
 bool TopAreaReady(BYTE* pa, const char* want) {
+    Lp2LockSnap lp2snap169;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         if (*(void**)(pa + 0x3828)) return false;
         unsigned n = *(unsigned*)(pa + 0x3824);
@@ -175,7 +177,7 @@ bool TopAreaReady(BYTE* pa, const char* want) {
         BYTE* dti = ((GetDti_t)(*(void***)top)[4])(top);  // vtable slot 4 = getDTI
         const char* name = dti ? *(const char**)(dti + 4) : nullptr;
         return name && !strcmp(name, want);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap169, "warp.cpp:169")) { return false; }
 }
 
 bool SwitchPending(BYTE* pa) {  // a scene switch is requested and hasn't run yet (sArea +0x3828)
@@ -275,6 +277,7 @@ bool ApplySession(const WarpLevel& l) {  // offline solo campaign, as uIdCampaig
 }
 
 BYTE* TopOfStack(BYTE* pa, const char* want) {  // the scene on top of sPlanetArea's stack if it is `want`
+    Lp2LockSnap lp2snap279;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         unsigned n = *(unsigned*)(pa + 0x3824);
         if (n == 0 || n > 8) return nullptr;
@@ -283,7 +286,7 @@ BYTE* TopOfStack(BYTE* pa, const char* want) {  // the scene on top of sPlanetAr
         BYTE* dti = ((BYTE*(__thiscall*)(void*))(*(void***)top)[4])(top);
         const char* name = dti ? *(const char**)(dti + 4) : nullptr;
         return name && !strcmp(name, want) ? top : nullptr;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap279, "warp.cpp:279")) { return nullptr; }
 }
 
 // aTitle +0x44 = its uIdTitle. +0x190 = the screen's state (3 = decided), +0x194 = the choice (0 = start the game,
@@ -730,6 +733,7 @@ void __fastcall hkAreaExit(BYTE* self, void* edx) {
 }
 
 void __fastcall hkAreaMove(BYTE* self, void* edx) {
+    Lp2LockSnap lockSnap;   // Hang 2026-11-25: a lock our frame work leaks is given back before LP2's update
     SpawnFrame();     // Armory 2026-11-02: queued spawn / give-weapon requests (dev\spawn.cpp)
     DevRoomFrame();   // Lab 2026-11-03: dev room party off / light switch (dev\devroom.cpp)
     DoorSafePoint();  // dev door: queued changes are applied here, one per frame, before the area update
@@ -746,6 +750,7 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     ui::KeysGameThread();  // Keys 2026-11-02: LP2 key binds -> LP2's config, live map and save (ui\ui_keys.cpp)
     PollCommandFile();
     Tick(self);
+    Lp2LockSettle(lockSnap, "our frame work (warp hkAreaMove)");
     oAreaMove(self, edx);
 }
 

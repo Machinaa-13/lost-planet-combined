@@ -25,6 +25,7 @@
 // an action from the cancel set, end the reload the way LP2's own reload end does (above) and settle the magazine:
 // before ReloadCancelPoint of the reload motion the old magazine count comes back, after it the new one stays.
 #include "feel.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <intrin.h>
 
@@ -446,13 +447,15 @@ static void __fastcall hkDamage(BYTE* self, void* edx, void* a, BYTE* hit, void*
     float before = -1.f;
     bool bonus = g_bonusWp && g_me && self != g_me && hit;
     if (bonus) {
+        Lp2LockSnap lp2snap449;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
         __try {
             att = *(BYTE**)(hit + 0x180);
             before = ((GetLife_t)0x009B6F80)(self);
-        } __except (EXCEPTION_EXECUTE_HANDLER) { bonus = false; }
+        } __except (Lp2LockFault(GetExceptionCode(), lp2snap449, "reloadcancel.cpp:449")) { bonus = false; }
     }
     oDamage(self, edx, a, hit, b, c);
     if (!bonus || !att || before <= 0.f) return;
+    Lp2LockSnap lp2snap456;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         uint8_t cat = att[0x1F];
         bool mine = att == g_bonusWp || att == g_me || (cat == 5 && Now() - g_lastShotT < 0.5);
@@ -468,7 +471,7 @@ static void __fastcall hkDamage(BYTE* self, void* edx, void* a, BYTE* hit, void*
                 Log("feel: perfect-reload bonus: %.1f + %.1f damage (attacker cat %02X)", before - after, extra, cat);
             }
         }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap456, "reloadcancel.cpp:456")) {}
 }
 
 // diagnostics: who ends the reload (uCharacter::vfunc_69 0x008CD260 = vtable +0x114, __thiscall(lo, hi), RET 8)
@@ -538,9 +541,10 @@ static void __fastcall hkThinkUpd(BYTE* think, void* edx, void* a1, BYTE* u) {
     if (u && u == g_me && g_ar.on && !g_ar.result && (Status(u) & kReloading)) {  // active reload: second press
         bool pressed = g_activeDoorPress;
         g_activeDoorPress = false;
+        Lp2LockSnap lp2snap541;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
         __try {  // cThinkPlayer::vfunc_62 (+0xF8, __thiscall(slot), RET 4): reload input for that weapon slot
             pressed = pressed || ((char(__thiscall*)(BYTE*, unsigned))(*(void***)think)[0xF8 / 4])(think, 0) != 0;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        } __except (Lp2LockFault(GetExceptionCode(), lp2snap541, "reloadcancel.cpp:541")) {}
         if (pressed && !g_ar.pressWas) ActivePress(u);
         g_ar.pressWas = pressed;
     }

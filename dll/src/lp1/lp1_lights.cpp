@@ -2,6 +2,7 @@
 // Door: lights units <class>      live units of a class (address, move line) for raw reads / writes
 #include "../door/door_internal.h"
 #include "../lpc.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <string>
 #include <vector>
 
@@ -17,11 +18,12 @@ uint8_t* NextUnit(uint8_t* u) {
     __try { return *(uint8_t**)(u + 0xC); } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
 }
 const char* UnitClass(uint8_t* obj) {
+    Lp2LockSnap lp2snap20;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = uint8_t*(__fastcall*)(void*, void*);
         uint8_t* dti = ((GetDTI_t)(*(void***)obj)[4])(obj, nullptr);
         return dti ? *(const char**)(dti + 4) : "?";
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return "?"; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap20, "lp1_lights.cpp:20")) { return "?"; }
 }
 
 }  // namespace
