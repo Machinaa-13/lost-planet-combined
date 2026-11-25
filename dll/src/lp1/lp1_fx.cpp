@@ -108,11 +108,24 @@ volatile float g_cullSample[2][4];          // last tested sprite (x, y, z, weig
 // exact LP2 shift that gives LP1's depth is dk / (d + k), k = bias (1 + 1/near), d = the sprite's view depth: written
 // per sprite at submit time for our LP1 units only ([LP1Test] FxLp1DepthOffset=1; 0 = LP2's rule; door fx test lp1bias).
 constexpr int kBiasUnits = 48;
-struct BiasUnit { uintptr_t base, end; };
+struct BiasUnit { uintptr_t base, end; int row; };   // row = set index (Blizzard 2026-11-24: g_gpuFlags)
 BiasUnit g_biasTab[2][kBiasUnits]; volatile LONG g_biasTabN[2], g_biasCur;   // our LP1 effect units (instances array)
 int g_biasOn = -1;                          // [LP1Test] FxLp1DepthOffset
 DWORD g_tlsPrim = TLS_OUT_OF_INDEXES;       // per draw worker: drawType0's ECX (its +0xC14 = CBViewProjectionEx data)
 volatile LONG g_biasFixed, g_biasBehind, g_biasNoView;
+// ---- Blizzard 2026-11-24: LP1's GPU snow flakes (ESL type 9, XfPrimGpuParticle) keep LP1's size rule on any screen.
+// LP1 sizes them in clip space, not in the world: sGpuParticle's draw (0x0044A170) sets PatternSize.w = cell x viewport
+// width / 1280 and gXfScreen = (W, H, 1 / W, 1 / H); the GS adds +- gXfScreen.zw x size x 1024 to the clip position,
+// so a flake's clip-space width is size x cell x 102.4 whatever the resolution, aspect or FOV (only 1 / w shrinks it).
+// LP2 sprites (our conversion) are world-sized: clip width = world size x P00. So at Hor+ 32:9 LP1's flakes are twice
+// as big against the scene as at 16:9 (measured in game\LP1d: 1600x900 vs 3840x1080, same pose), and they don't grow
+// when the camera zooms. lp1_effects.py's TYPE9_SCALE matches LP1 at 16:9 with a 50 degree vertical FOV (P00 1.2063);
+// here every sprite of an element converted from type 9 (fx.txt "gpu" lines) gets its size x 1.2063 / P00 at submit
+// time (vertex +0x18, s16 = size x 256 - 32768). [LP1Test] FxGpuFlakeSize=1; door fx test gpusize 0|1.
+constexpr float kGpuFlakeP00 = 1.2063f;
+uint8_t g_gpuFlags[kBiasUnits][4096];       // [set][element] 1 = converted from an LP1 type-9 GPU flake
+int g_gpuOn = -1;                           // [LP1Test] FxGpuFlakeSize
+volatile LONG g_gpuScaled; volatile float g_gpuLastK;
 
 float IndoorCell(const Indoor& d, int i, int j, float y) {   // as lp1_interior.cpp CellWeight: < 0 = no entry
     if (i < 0 || j < 0 || i >= d.nx || j >= d.nz) return -1.f;
@@ -395,7 +408,24 @@ void Kill(u8* unit) {
     __try { ((Kill_t)(*(void***)unit)[12])(unit); } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
+// Blizzard 2026-11-24: LP1's camera weather follows LP1's GAME camera, also while a free camera shows another view
+// (measured in game\LP1d with lp1ref's free camera: player in the s104 warehouse + free camera at the snowy start = no
+// snow, no haze at all in the start view; player back outside = the blizzard is around the player's camera, in the middle
+// of the free camera's view). Ours followed the free camera, so every free-camera comparison (Eye's review, Parity's
+// events) had the weather in a different place than LP1: around the shot camera in ours, around the player in LP1.
+// [LP1Test] FxFreecamWeather=0 (default) = LP1's rule; 1 = the weather follows the free camera (photo-mode look).
+// Door: fx test freecamweather 0|1.
+int g_freecamWeather = -1;
+static void FreecamWeatherIni() { if (g_freecamWeather < 0) g_freecamWeather = GetPrivateProfileIntW(L"LP1Test", L"FxFreecamWeather", 0, (g_gameDir + L"\\LPC.ini").c_str()); }
 bool Camera(float pos[3], float yaw[2]) {   // yaw: unit (sin, cos) of the horizontal look direction
+    FreecamWeatherIni();   // (no C++ temporaries next to the __try below)
+    FreeCamPose gp;
+    if (FreeCamOn() && !g_freecamWeather && FreeCamGamePose(&gp)) {   // the game's camera of this frame, captured before
+        pos[0] = gp.pos[0]; pos[1] = gp.pos[1]; pos[2] = gp.pos[2];  // the free camera overwrote it (no frame-to-frame hop)
+        float dx = gp.target[0] - gp.pos[0], dz = gp.target[2] - gp.pos[2], l = sqrtf(dx * dx + dz * dz);
+        if (!(l > 1e-3f)) { yaw[0] = 0; yaw[1] = 1; } else { yaw[0] = dx / l; yaw[1] = dz / l; }
+        return pos[0] == pos[0];
+    }
     if (FreeCamOn()) {   // the free camera overwrites the game camera after the game's own update; reading the camera
                          // object here alternated between the two views frame to frame -> weather tiles jumped (flicker)
         FreeCamPose fp = FreeCamGetPose();
@@ -439,6 +469,7 @@ bool WeatherAt(float x, float y, float z) { const Zone* q = ZoneFor(x, y, z, 2);
 
 void LoadList(const std::string& stage) {
     g_sets.clear();
+    memset(g_gpuFlags, 0, sizeof g_gpuFlags);   // Blizzard 2026-11-24
     g_res.clear();
     g_zones.clear();
     std::wstring file = g_gameDir + L"\\nativePC\\lpc\\fx\\" + std::wstring(stage.begin(), stage.end()) + L"\\fx.txt";
@@ -457,6 +488,14 @@ void LoadList(const std::string& stage) {
             Res r; r.cls = b; r.path = a; g_res.push_back(r);
         } else if (sscanf_s(line, "set %259s %31s %f %d %d", a, (unsigned)sizeof(a), b, (unsigned)sizeof(b), &s.cull, &s.prewarm, &s.flags) == 5) {
             s.efl = a; s.core = !_stricmp(b, "core"); g_sets.push_back(s);
+        } else if (!g_sets.empty() && !strncmp(line, "gpu ", 4)) {   // Blizzard 2026-11-24: elements from LP1 type-9 flakes
+            size_t row = g_sets.size() - 1;
+            if (row < (size_t)kBiasUnits) for (const char* q = line + 4; *q;) {
+                char* e = nullptr; long v = strtol(q, &e, 10);
+                if (e == q) break;
+                if (v >= 0 && v < 4096) g_gpuFlags[row][v] = 1;
+                q = *e == ',' ? e + 1 : e;
+            }
         } else if (!g_sets.empty() && sscanf_s(line, "group %d %f %f %f %f", &bit, &g.x, &g.y, &g.z, &g.r) == 5) {
             if (bit >= 0 && bit < 32) { g_sets.back().groups.resize((std::max<size_t>)(g_sets.back().groups.size(), bit + 1)); g_sets.back().groups[bit] = g; }
         } else if (!g_sets.empty() && sscanf_s(line, "core_el %d %d %f %f %f", &bit, &on, &g.x, &g.y, &g.z) == 5) {
@@ -656,13 +695,13 @@ void CullFlags(size_t row, Set& s) {
 void BiasFrame() {   // Flicker2 2026-11-24: our LP1 units for the depth-offset rule (main thread, every mission frame)
     BiasUnit t[kBiasUnits];
     int n = 0;
-    if (g_biasOn > 0)
+    if (g_biasOn > 0 || g_gpuOn > 0)   // Blizzard 2026-11-24: also for the GPU flake size rule
         for (size_t i = 0; i < g_sets.size() && n < kBiasUnits; i++) {
             Set& s = g_sets[i];
             if (!s.unit || s.muted) continue;
             __try {
                 u8* b = *(u8**)(s.unit + 0x1CC); unsigned c = *(uint16_t*)(s.unit + 0x1C0);
-                if (b && c) t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230};
+                if (b && c) t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230, (int)i};
             } __except (EXCEPTION_EXECUTE_HANDLER) {}
         }
     LONG cur = g_biasCur;
@@ -1068,14 +1107,32 @@ static void Lp1DepthOffset(uint32_t* recs, int n) {
     uintptr_t ip = (uintptr_t)__readfsdword(0x14);
     if (!ip) return;
     LONG cur = g_biasCur, cn = g_biasTabN[cur];
-    bool ours = false;
+    const BiasUnit* bu = nullptr;
     for (LONG k = 0; k < cn && k < kBiasUnits; k++)
-        if (ip >= g_biasTab[cur][k].base && ip < g_biasTab[cur][k].end) { ours = true; break; }
-    if (!ours) return;
+        if (ip >= g_biasTab[cur][k].base && ip < g_biasTab[cur][k].end) { bu = &g_biasTab[cur][k]; break; }
+    if (!bu) return;
     __try {
         u8* prim = g_tlsPrim != TLS_OUT_OF_INDEXES ? (u8*)TlsGetValue(g_tlsPrim) : nullptr;
         const float* vx = prim ? (const float*)(*(uintptr_t*)(prim + 0xC14) & ~(uintptr_t)0xF) : nullptr;   // CBViewProjectionEx
         if (!vx) { InterlockedIncrement(&g_biasNoView); return; }
+        unsigned el = (unsigned)((ip - bu->base) / 0x230);   // Blizzard 2026-11-24: LP1 GPU flake size (see g_gpuFlags)
+        if (g_gpuOn > 0 && bu->row >= 0 && bu->row < kBiasUnits && el < 4096 && g_gpuFlags[bu->row][el]) {
+            float p00 = vx[32];
+            float k = p00 > 0.01f ? kGpuFlakeP00 / p00 : 1.f;
+            if (k > 4.f) k = 4.f;
+            g_gpuLastK = k;
+            if (k < 0.999f || k > 1.001f) {
+                for (int i = 0; i < n; i++) {
+                    u8* v = (u8*)(uintptr_t)recs[i * 10 + 5];
+                    if (!v || recs[i * 10 + 7] != 4) continue;
+                    int sz = (int)((*(int16_t*)(v + 0x18) + 32768) * k + 0.5f) - 32768;
+                    if (sz > 32767) sz = 32767;
+                    for (int q = 0; q < 4; q++) *(int16_t*)(v + q * 0x20 + 0x18) = (int16_t)sz;
+                }
+                InterlockedIncrement(&g_gpuScaled);
+            }
+        }
+        if (g_biasOn <= 0) return;
         const float* ax = vx + 16 + 8;    // fViewI row 2: the camera's z axis (points back toward the viewer)
         const float* cp = vx + 16 + 12;   // fViewI row 3: the camera position
         float p22 = vx[32 + 10], p32 = vx[32 + 14];   // fProj: near = P32 / P22
@@ -1098,7 +1155,7 @@ static void Lp1DepthOffset(uint32_t* recs, int n) {
 }
 int __fastcall SubmitDetour(void* ctx, void* edx, uint32_t* recs, int n) {
     if (g_cullTabN[g_cullCur] > 0 && IndoorCull(recs, n)) return 0;   // Flake3 2026-11-07: outdoor snow inside an interior
-    if (g_biasTabN[g_biasCur] > 0) Lp1DepthOffset(recs, n);          // Flicker2 2026-11-24
+    if (g_biasTabN[g_biasCur] > 0) Lp1DepthOffset(recs, n);          // Flicker2 2026-11-24 (+ Blizzard's GPU flake size)
     if (g_hideOn > 0) {   // Flake2 2026-11-06: fx hide
         int src = -1, el = -1;
         Attribute(&src, &el);
@@ -1180,6 +1237,7 @@ void Lp1FxInstall() {
     int tvb = GetPrivateProfileIntW(L"LP1Test", L"FxTempVBMB", 8, ini.c_str());
     if (tvb > 2 && tvb <= 32) PatchImm(0x0085602E, 0x00200000, (uint32_t)tvb << 20, "temporary vertex buffer per frame");
     g_biasOn = GetPrivateProfileIntW(L"LP1Test", L"FxLp1DepthOffset", 1, ini.c_str());   // Flicker2 2026-11-24
+    g_gpuOn = GetPrivateProfileIntW(L"LP1Test", L"FxGpuFlakeSize", 1, ini.c_str());     // Blizzard 2026-11-24
     g_tlsPrim = TlsAlloc();
     Lp1MissionAddHook(&kHook);
     HookCode((void*)0x00712560, (void*)PrimChunkDetour, (void**)&oPrimChunk, "lp1 fx: prim chunk counter");
@@ -1404,6 +1462,8 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         j["draw_records"] = (double)g_submitRecs; j["draw_records_rejected"] = (double)g_submitRejectedRecs; j["draw_record_rejects"] = (double)g_submitRejects;
         j["temp_vb_size"] = (double)g_tvbSize; j["temp_vb_peak_use"] = (double)g_tvbPeak; j["temp_vb_full_frames"] = (double)g_tvbFull; j["temp_vb_frames"] = (double)g_tvbFrames; g_tvbPeak = g_tvbFull = g_tvbFrames = 0;   // Flake2 2026-11-06
         j["draw_record_capacity"] = (double)g_submitCap; j["draw_record_peak_use"] = (double)g_submitPeak; g_submitPeak = 0;   // > 0: sprites were skipped for lack of primitive buffer
+        j["gpu_flake_size"] = (double)g_gpuOn; j["gpu_flake_k"] = (double)g_gpuLastK; j["gpu_flake_submits"] = (double)InterlockedExchange(&g_gpuScaled, 0);   // Blizzard 2026-11-24
+        j["freecam_weather"] = (double)g_freecamWeather;
         j["lp1_depth_offset"] = (double)g_biasOn; j["depth_offset_sprites"] = (double)InterlockedExchange(&g_biasFixed, 0);   // Flicker2 2026-11-24
         j["depth_offset_behind"] = (double)InterlockedExchange(&g_biasBehind, 0); j["depth_offset_noview"] = (double)InterlockedExchange(&g_biasNoView, 0);
         j["foot_puffs"] = (double)g_steps[0];
@@ -1493,7 +1553,9 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         if (what == "wind") g_noWind = v == 0;
         else if (what == "hold") g_holdEmitters = v != 0;
         else if (what == "inst") g_noInstWrite = v == 0;
-        else if (what == "lp1bias") g_biasOn = v != 0 ? 1 : 0;   // Flicker2 2026-11-24: LP1 depth offset rule on / off (A/B)
+        else if (what == "freecamweather") g_freecamWeather = v != 0 ? 1 : 0;   // Blizzard 2026-11-24 (see Camera)
+        else if (what == "lp1bias") g_biasOn = v != 0 ? 1 : 0;
+        else if (what == "gpusize") g_gpuOn = v != 0 ? 1 : 0;   // Blizzard 2026-11-24: LP1 GPU flake size rule on / off   // Flicker2 2026-11-24: LP1 depth offset rule on / off (A/B)
         else if (what == "ray") g_tileRay = v != 0;   // Flake4 2026-11-08: LP1 camera ray for the core tiles
         else if (what == "push") {   // fx test push <cm> <elements "0,3">
             float cm = (float)atof(arg(2).c_str()); std::string l = arg(3);

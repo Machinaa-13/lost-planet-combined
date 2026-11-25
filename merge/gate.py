@@ -28,6 +28,15 @@ Mark flow (old: teammates' uncommitted edits in the shared work\\, lines marked 
      edits stay in the working tree), also written to gate\\<Name>\\commit.ps1
 Exit code: 0 ready, 1 something failed (see the summary), 2 stopped before building (staging / merge conflict),
 3 STOP file.
+
+Merge trains + queue (Train, 2026-11-24; train.py, notes\\merge.md "Merge trains"):
+  python work\\merge\\gate.py <Name> --queue [--scenarios TAGS]   teammate: ask for the next train (no lock, instant)
+  python work\\merge\\gate.py --queue-list                         the queue, the running train, the last result
+  python work\\merge\\gate.py --train [Name ...] [--no-smoke] ...  lead: many branches, one lock / build / smoke,
+                                                                  bisect on a failure, ONE --ff-only command
+  A single run waiting for the lock says so when a running train already holds its branch (--skip-if-in-train:
+  exit 0 then). --parallel-builds: a single run builds default + split at once with cl /MP (~22 s instead of ~210 s).
+  --scenarios runs the suite of the merge result (staged in <project>\\work-gatescen), not main's.
 """
 import argparse
 import datetime
@@ -120,8 +129,9 @@ def branch_hook_clashes(new_sites, skip_branch, base):
         return []
     base_sigs = None
     out = []
+    skip = set(skip_branch) if isinstance(skip_branch, (set, list, tuple)) else {skip_branch}  # a train: all members
     for br, tip in ml.team_branches():
-        if br == skip_branch:
+        if br in skip:
             continue
         if ml.git(ml.WORK, "rev-list", "--count", "%s..%s" % (base, tip)).strip() == "0":
             continue  # nothing main doesn't have
@@ -133,6 +143,22 @@ def branch_hook_clashes(new_sites, skip_branch, base):
                     out.append("0x%08X: %s:%d (%s) is also hooked on %s (not merged yet) at %s:%d" % (
                         s["address"], m["file"], m["line"], m["owner"], br, s["file"], s["line"]))
     return out
+
+
+def clash_with_main(new_sites, name):
+    """The new hook addresses against everything else in the main checkout (old-flow teammates' uncommitted hooks)."""
+    if not any(s["kind"] == "hook" and s["address"] is not None for s in new_sites):
+        return []
+    main_sites = hooks.run(ml.WORK)["sites"]
+    clash = []
+    for s in new_sites:
+        if s["kind"] != "hook" or s["address"] is None:
+            continue
+        for m in main_sites:
+            if m["kind"] in ("hook", "rebuild") and m["address"] == s["address"] and m["file"] != s["file"]:
+                clash.append("0x%08X: %s:%d (%s) also hooked at %s:%d (%s, main checkout)" % (
+                    s["address"], s["file"], s["line"], name or s.get("owner"), m["file"], m["line"], m["owner"]))
+    return clash
 
 
 def chris_playing():
@@ -152,16 +178,7 @@ def checks(r, wt, hr, skip_branch=None, base=None):
                                "new_sites": [hooks.site_ref(s) for s in hr["new_sites"]],
                                "changed_sites": [hooks.site_ref(s) for s in hr["changed_sites"]],
                                "removed_sites": hr["removed_sites"]}
-    # the same new hook addresses against everything else in the main checkout (other teammates' uncommitted hooks)
-    main_sites = hooks.run(ml.WORK)["sites"]
-    clash = []
-    for s in hr["new_sites"]:
-        if s["kind"] != "hook" or s["address"] is None:
-            continue
-        for m in main_sites:
-            if m["kind"] in ("hook", "rebuild") and m["address"] == s["address"] and m["file"] != s["file"]:
-                clash.append("0x%08X: %s:%d (%s) also hooked at %s:%d (%s, main checkout)" % (
-                    s["address"], s["file"], s["line"], name, m["file"], m["line"], m["owner"]))
+    clash = clash_with_main(hr["new_sites"], name)
     r.res["steps"]["hooks"]["clash_with_main"] = clash
     for c in clash:
         print("  CONFLICT (with the main checkout) " + c)
@@ -178,15 +195,28 @@ def checks(r, wt, hr, skip_branch=None, base=None):
         r.verdict.append("hook conflict")
     r.save()
     builds = {}
-    for split in (False, True):
-        kind = "split" if split else "default"
-        r.step("build %s" % kind)
-        bdir = os.path.join(r.out, kind)
-        ok, dt, tail = ml.build(wt, bdir, split, log=bdir + ".log")
-        builds[kind] = {"ok": ok, "seconds": round(dt), "dir": bdir, "tail": tail}
-        print("%s build: %s in %d s%s" % (kind, "ok" if ok else "FAILED", dt, ("\n" + tail) if not ok else ""))
-        if not ok:
-            r.verdict.append("%s build failed" % kind)
+    if getattr(a, "parallel_builds", False):  # Train 2026-11-24: opt-in for single runs (measured in notes\merge.md)
+        r.step("build default + split (in parallel, cl /MP)")
+        outs = {k: os.path.join(r.out, k) for k in ("default", "split")}
+        both, wall = ml.build_both(wt, outs, parallel=True, mp=True)
+        print("builds in parallel: %d s wall" % wall)
+        r.res["build_wall_s"] = round(wall)
+        for kind in ("default", "split"):
+            ok, dt, tail = both[kind]
+            builds[kind] = {"ok": ok, "seconds": round(dt), "dir": outs[kind], "tail": tail}
+            print("%s build: %s in %d s%s" % (kind, "ok" if ok else "FAILED", dt, ("\n" + tail) if not ok else ""))
+            if not ok:
+                r.verdict.append("%s build failed" % kind)
+    else:
+        for split in (False, True):
+            kind = "split" if split else "default"
+            r.step("build %s" % kind)
+            bdir = os.path.join(r.out, kind)
+            ok, dt, tail = ml.build(wt, bdir, split, log=bdir + ".log")
+            builds[kind] = {"ok": ok, "seconds": round(dt), "dir": bdir, "tail": tail}
+            print("%s build: %s in %d s%s" % (kind, "ok" if ok else "FAILED", dt, ("\n" + tail) if not ok else ""))
+            if not ok:
+                r.verdict.append("%s build failed" % kind)
     r.res["steps"]["build"] = builds
     r.save()
     smokes = {}
@@ -205,6 +235,7 @@ def checks(r, wt, hr, skip_branch=None, base=None):
             r.step("smoke.py %s with the %s build" % (a.copy, kind))
             sm = smoke.Smoke(a.copy, builds[kind]["dir"], True, a.stops or smoke.DEFAULT_STOPS)
             sm.scenarios = a.scenarios
+            sm.scenario_tree = wt  # the merge result's scenarios, not main's (Train 2026-11-24, Cine2's gate21)
             rc = sm.run()
             sm.res["events"] = sm.events
             jp = os.path.join(r.out, "smoke-%s.json" % kind)
@@ -438,7 +469,7 @@ def marks_gate(a):
     sys.exit(0 if ok else 1)
 
 
-def main():
+def _args():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("name", nargs="?")
     ap.add_argument("--branch", help="team/<name>: the branch flow (default when that branch exists)")
@@ -455,20 +486,88 @@ def main():
     ap.add_argument("--stops", default=None)
     ap.add_argument("--scenarios", metavar="TAGS", help="smoke also runs Probe's scenario suite (e.g. quick)")
     ap.add_argument("--hud", action="store_true", help="also the HUD / menu screenshot check (smoke.py --hud)")
+    ap.add_argument("--parallel-builds", action="store_true",
+                    help="single run: build default and split at the same time (trains do by default)")
+    # merge trains + queue (Train 2026-11-24; train.py, notes\merge.md "Merge trains")
+    tr = ap.add_argument_group("merge trains (train.py)")
+    tr.add_argument("--train", nargs="*", metavar="NAME", help="merge several branches in one run: the names given, "
+                    "or with none every queued branch + every branch whose last gate result is READY")
+    tr.add_argument("--queue", action="store_true", help="<Name>: ask to be in the next train (records the tip; "
+                    "no lock, returns at once)")
+    tr.add_argument("--unqueue", action="store_true", help="<Name>: take the queue request back")
+    tr.add_argument("--queue-list", action="store_true", help="show the queue and the running train")
+    tr.add_argument("--note", help="--queue: a line for the lead")
+    tr.add_argument("--ready-hours", type=float, default=24.0, help="--train without names: READY gate results "
+                    "this recent are taken (default 24)")
+    tr.add_argument("--queue-only", action="store_true", help="--train without names: only queue requests, no "
+                    "READY results")
+    tr.add_argument("--serial-builds", action="store_true", help="--train: default and split one after the other")
+    tr.add_argument("--no-branch-scenarios", action="store_true", help="--train: don't add the members' queued "
+                    "--scenarios tags to the smoke")
+    tr.add_argument("--skip-if-in-train", action="store_true", help="single run: if a running train already holds "
+                    "this branch's tip, say so and exit 0 instead of waiting for the lock")
     a = ap.parse_args()
-    if not a.name and not a.branch:
-        ap.error("give a teammate name or --branch team/<name>")
+    if a.train is None and not a.queue_list and not a.name and not a.branch:
+        ap.error("give a teammate name or --branch team/<name> (or --train / --queue-list)")
+    if a.train is not None and a.name:
+        a.train = [a.name] + a.train   # gate.py A --train B
+        a.name = None
+    if a.train is not None and a.marks:
+        ap.error("--marks teammates stay on the single path: gate.py <Name> --marks")
+    return a
+
+
+def main(a):
+    if a.train is not None:
+        import train
+        sys.exit(train.run_train(a))
     if a.branch or (not a.marks and ml.rev(ml.WORK, "refs/heads/" + ml.team_branch(a.name))):
         branch_gate(a)
     else:
         marks_gate(a)
 
 
+def _train_note(a, said):
+    """While a single run waits for the lock: does a running train already include this branch? Says so once (and
+    again when it changes). Returns True when the train holds exactly this branch's tip."""
+    if a.train is not None or a.marks:
+        return False
+    try:
+        import train
+        branch = a.branch or ml.team_branch(a.name)
+        if not branch.startswith(ml.TEAM_PREFIX):
+            branch = ml.TEAM_PREFIX + branch
+        hit = train.running_train_with(branch)
+        if not hit:
+            return False
+        st, m = hit
+        tip = ml.rev(ml.WORK, "refs/heads/" + branch) or ""
+        same = tip == m["sha"]
+        msg = ("gate.py: the merge train running now (%s, pid %s, %s) already includes %s at %s%s" % (
+            st.get("id"), st.get("pid"), st.get("stage"), branch, m["sha"][:7],
+            " = its tip: this run would repeat it (its result: gate.py --queue-list, scratch\\merge\\train\\last.json)"
+            if same else "; the branch has newer commits (%s), so this run still checks those" % tip[:7]))
+        if msg not in said:
+            said.add(msg)
+            print(msg, flush=True)
+        return same
+    except Exception:
+        return False
+
+
 def _locked_main():
+    a = _args()
+    if a.queue or a.unqueue or a.queue_list:   # never waits for the lock
+        import train
+        if a.queue_list:
+            sys.exit(train.queue_list(a))
+        sys.exit(train.queue_remove(a) if a.unqueue else train.queue_add(a))
     # lead 2026-11-06: one gate run at a time. Two runs at once (Results 18:11 + Visor2 18:12) shared the worktree and
     # overwrote each other's staged files, so a commit picked up another teammate's half-finished lines.
     lock = os.path.join(ml.SCRATCH, "gate.lock")
+    os.makedirs(ml.SCRATCH, exist_ok=True)
     t0 = time.time()
+    said = set()
     while True:
         try:
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
@@ -479,18 +578,21 @@ def _locked_main():
             try:
                 held = open(lock, encoding="utf-8").read().strip()
                 pid = int(held.split()[0])
-                alive = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"], capture_output=True, text=True).stdout
+                alive = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
                 if str(pid) not in alive:
                     os.remove(lock); continue   # stale lock from a run that died
             except (OSError, ValueError, IndexError):
                 pass
+            if _train_note(a, said) and a.skip_if_in_train:
+                print("gate.py: --skip-if-in-train: not waiting; the train's result covers this tip.")
+                sys.exit(0)
             if time.time() - t0 > 3600:
                 sys.exit("gate.py: another gate run holds %s for over an hour: %s" % (lock, held))
             if int(time.time() - t0) % 60 == 0:
                 print("gate.py: waiting for the other gate run (%s)" % held, flush=True)
             time.sleep(5)
     try:
-        main()
+        main(a)
     finally:
         try: os.remove(lock)
         except OSError: pass
