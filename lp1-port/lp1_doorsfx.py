@@ -19,7 +19,8 @@ import mtlib
 import lp1_voice as V
 
 BANKS = [("m00_s220", "OM\\OM_8317\\OM_8317", "OM_8317", 0x7317),
-         ("m00_s220", "OM\\OM_8318\\OM_8318", "OM_8318", 0x7318)]
+         ("m00_s220", "OM\\OM_8318\\OM_8318", "OM_8318", 0x7318),
+         ("m10_s110", "OM\\OM_8300\\OM_8300", "OM_8300", 0x7300)]   # Hive2 2026-11-24: s111 iris, request 12 as it shuts
 
 
 def main():

@@ -44,9 +44,17 @@ LOOK_LUM = {"s102": 1.44, "s105": 1.68, "s106": 1.75, "s121": 3.0, "s123": 2.5, 
 #     white), which "filters off" had switched off (threshold 1000): the hive core's glow. LP2's HDR scene is 2.48x
 #     LP1's (LP2 middle grey = 2.48 x LP1's, Lumen2), so LP1's 2.0 is 0.8 here; measured at s111 z_entry: hive core
 #     mean 158 (LP1 161; no bloom 134, LP2-scale 2.0: 136, 0.6: 175 with a halo LP1 doesn't have).
+# Lumen4 2026-11-24: with Tex's object light gain 0.5 (env_mod.LIGHT_SCALE, LP1's x0.5 HDR encode) and LP1's point
+#   lights now at the same 0.5 (env_mod --point-light-scale), the stage part needs no extra scale (1); the 0.5 here had
+#   halved them again (player 0.73-0.91 x LP1's mean luma at s0 / s1 / s2 / s5). The LP2 human rig (1-08's daylight
+#   rig, which LP1 doesn't have) stays at 0.3: player mean luma 0.82-1.06 x LP1's at those views
+#   (work\scratch\lumen4\sweep3).
 LOOK_EXTRA = {
-    "s223": dict(charlight=(0.3, 0.5)),
-    "s111": dict(bloom=(0.8, 1.2, 1.2, 1.2)),
+    "s223": dict(charlight=(0.3, 1.0)),
+    # Lumen4 2026-11-24: Mission 1 the same way: LP1's player is a dark silhouette in s104's blizzard and s111's caves,
+    #   ours at rig 1 was lit pale (s111 start 2.4 x LP1's mean luma, 0.9 x at 0.3; crops scratch\lumen4\crops104 / 111)
+    "s104": dict(charlight=(0.3, 1.0)),
+    "s111": dict(bloom=(0.8, 1.2, 1.2, 1.2), charlight=(0.3, 1.0)),
 }
 
 

@@ -212,6 +212,11 @@ const PRow kGameplay[] = {
      V { OnOff(o, n, feel::g_set.dataPostHold); },
      S { (void)d; auto& s = feel::g_set; s.dataPostHold = !s.dataPostHold; IniWrite(L"Feel", L"DataPostHold", s.dataPostHold ? "1" : "0"); }, nullptr},
     HEADER("PARTNERS AND HINTS"),
+    // Flow 2026-11-24: the LP1 AI partners host rule (MODIFIERS) here too, so the host can change it mid-game
+    {"LP1 AI PARTNERS", "Host rule. Lost Planet missions: Off (as in LP1) = Wayne alone plus Mission 0's scripted squad; "
+                        "On = LP2's AI partners. Takes effect at the next stage start or checkpoint restart.", 0,
+     V { Put(o, n, _stricmp(IniStr(L"Rules", L"Lp1Partners", "Off").c_str(), "On") ? "Off" : "On"); },
+     S { (void)d; IniWrite(L"Rules", L"Lp1Partners", _stricmp(IniStr(L"Rules", L"Lp1Partners", "Off").c_str(), "On") ? "On" : "Off"); }, nullptr},
     {"PARTNER CATCH-UP", "AI partners left far behind are moved up to you (offline).", 1,
      V { OnOff(o, n, IniInt(L"Coop", L"PartnerCatchUp", 1) != 0); },
      S { (void)d; IniWrite(L"Coop", L"PartnerCatchUp", IniInt(L"Coop", L"PartnerCatchUp", 1) ? "0" : "1"); }, nullptr},

@@ -16,6 +16,8 @@ def run(s):
     s.party(False)
     s.cleanups.append(lambda: s.party(True))
     s.warp("lp1 223")
+    s.ok("mission", "flag", 1, 1, 0)           # Hint 2026-11-24: global hint flags last the session (LP1: the profile)
+    s.ok("mission", "flag", 2, 1, 0)
     seq = s.event_seq()
     s.ok("mission", "flag", 14, 2, 1)          # the leader's step before s1 (zone s1 needs 14/2)
     s.ok("mission", "fire", "s1")              # wakes group 20 (the tutorial uAk09), sets 13/16
@@ -34,6 +36,11 @@ def run(s):
     s.teleport(16842, -27, -55753, settle=1.5)  # h7: needs 13/15 -> 13/5
     f5 = s.wait_event("lp1_log", since=seq, timeout=4, text="*flag kind 13 no 5 set*")
     s.check("h7: 13/5", f5.get("ok"))
+    # Hint 2026-11-24: page 2 now shows (3 s after 2/1) and holds the game until closed, as LP1's does (Enter there)
+    up = s.wait("lp1.hintState", "==", 2, timeout=6)
+    s.check("hint page 2 up and holding the game", up.get("ok") and s.read("lp1.hint") == 2)
+    s.ok("write", "lp1.hintClose", 1)
+    s.wait("lp1.hintState", "==", 0, timeout=3)
     seq = s.event_seq()
     s.teleport(11900, 69, -53750, settle=0.5)  # h0: 13/12 -> quake -> 13/1 -> s0 (we stand inside it) wakes group 10
     q = s.wait_event("lp1_log", since=seq, timeout=6, text="*flag kind 13 no 1 set*")
