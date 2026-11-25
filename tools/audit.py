@@ -122,6 +122,10 @@ RULES = [
     dict(src="cue", key=r"^cue bank (HM_2600|EP1_PL_VO)", side="ours", verdict="REMAP",
          why="you play Wayne on LP2's uHm22 rig with LP2's motion / voice set: LP2's player banks load",
          cite="m01-PF06 / m01-PF07 (by design, CLAUDE.md decisions)"),
+    dict(key=r"^(cue )?voice 9\b", side="ours", stage="s223", verdict="NOISE",
+         why="tour artifact: LP1 drops message 9 \"Don't fall behind.\" when the tour teleports straight into zone h17; "
+             "walked in, LP1 shows and speaks it as ours does",
+         cite="s223-AU09 (MATCH, real play: work\\scratch\\sound\\msg9\\run1.log)"),
     dict(src="cue", key=r"^cue music demo:", side="ours", verdict="UNVERIFIED",
          why="ours logs the cut-scene's music cue; LP1's lp1door hook may not see a demo's own sound track",
          cite="Cine2 (music after cut-scenes), lp1door music hook",
@@ -317,7 +321,7 @@ SUITE = os.path.join(ROOT, "work", "scenarios", "suite")
 
 # ====================================================================== checklist
 ROW_RX = re.compile(r"^\*?\*?((?:s223|s104|s111|m01)-[A-Z]{2}\d+)\*?\*?$")
-STATUS_START = re.compile(r"^\**(MATCH|GAP|UNKNOWN|BY DESIGN|by design)", re.I)
+STATUS_START = re.compile(r"^\**(MATCH|GAP|UNKNOWN|BY DESIGN|[Bb]y design)")   # case matters: "match" is prose
 
 
 def checklist_rows():
@@ -922,6 +926,13 @@ def resolve(path):
     full = p if os.path.isabs(p) else os.path.join(ROOT, p)
     if "<" in p:
         return None, True          # template path (<stage>), not checkable
+    if "/" in p:                   # "cmp_page1/2/3/6.png": a list written as one path; check the first
+        m = re.match(r"(.*?)(\d+)((?:/\d+)+)(\.\w+)$", p)
+        if m:
+            p = m.group(1) + m.group(2) + m.group(4)
+        else:
+            return None, True
+    full = p if os.path.isabs(p) else os.path.join(ROOT, p)
     if any(c in p for c in "*?"):
         g = glob.glob(full)
         return (max(g, key=os.path.getmtime) if g else None), False
@@ -971,6 +982,9 @@ def audit_rows(rows, scen, items_by_stage, mj_zones):
             if os.path.exists(os.path.join(NOTES, md)) or os.path.exists(os.path.join(SHARED, md)):
                 res["notes"].append(md)
         names = [w for w in re.findall(r"\b([A-Z][a-z]+\d?)\b", ev) if w in teammates()]
+        refs = [x for x in re.findall(r"\b((?:s223|s104|s111|m01)-[A-Z]{2}\d+)\b", ev) if x != r["id"]]
+        if refs:     # "see that row": its evidence counts (checked on that row)
+            res["notes"].append("row " + ", ".join(sorted(set(refs))))
         res["notes"] += sorted(set(names))
         # evidence time: newest cited file, else the newest date named in the text
         times = [os.path.getmtime(p) for p in res["files"] if os.path.exists(p)]
