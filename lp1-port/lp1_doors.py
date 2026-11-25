@@ -189,17 +189,48 @@ def props2_extra(stage, cls, rec, kind, extra):
 # are walked on through their OBJA box (cObjAdj), not stage collision; LP2 has no such object here, so the box becomes
 # its own walk collision (rCollision, ScrList mType 2 slot WALK_SLOT, walk) and the DLL switches that slot off when the
 # bridge collapses (sCollision 0x004C0AB0, the id from g_sScrEditData +0x1CC0 + slot * 4: what aArea_5_04 does).
-WALK_FROM_OBJA = {"uOm8637": 2, "uOm863f": 3}   # class -> ScrList walk slot (Ledge 2026-11-24: + s223's glass hatch)
+WALK_FROM_OBJA = {"uOm8637"}
 WALK_SLOT = 2
-# Ledge 2026-11-24: LP1 stands on s223's glass hatch uOm863f (door 2, over the h22 shaft) until it shatters on 14/2 (the
-# leader works the lock): measured in game\LP1h, walked across it at y 1496 before 14/2, fell into the shaft after. Its
-# own slot, so its break (lp1_break.cpp, breakflag 14:2) switches only the hatch off, not the catwalks (slot 2, 13/24).
-WALK_NAME = {2: "walk_props", 3: "walk_props3"}
+# Flicker2 2026-11-24 (WP-D, parity s223-CO02 / OB03): s223's 12 uOm8604 NEVEC structures stop you at their LP1
+# push box (rObjAdj "OBJA", cObjAdj: box 1 = 13.7 x 20.7 x 18.7 m body, box 2 = the 7.3 x 1.8 x 11.4 m roof block; LP1
+# stops you at (12538, 75, -53760) beside structure 9 = its box edge + your radius). Their invisible partner uOm8606
+# only carries rHit shapes (6 deck slabs for bullets), no push box. Each structure breaks on its own, so each gets its
+# own walk collision file and ScrList slot (WALK_SEP_FIRST..); lp1_break.cpp switches that slot off when it breaks
+# (door line key walkslot=, as the catwalks).
+# Ledge 2026-11-24: + s223's glass hatch uOm863f (door 2, over the h22 shaft): LP1 stands on it (y 1496, game\LP1h)
+# until 14/2 shatters it (the leader works the lock), then you drop into the shaft and the ledge rappel catches you.
+# Door 2 comes first, so it takes slot 3 and the 12 structures 4..15 (s223's ScrList has no slot 15 row).
+WALK_SEPARATE = {"uOm8604", "uOm863f"}
+WALK_SEP_FIRST = 3
+WALK_SEP_LAST = 15
 
 
-def props2_walk(stage, nat, out_root, boxes, dry, slot=WALK_SLOT, redirect_rels=None):
+def oba_boxes(d):
+    """Flicker2 2026-11-24: every box of an LP1 OBJA (v 0x20060531): u32 count at +8, 0x38-byte records from +0x10
+    (+0x0C radius, +0x10 corner a, +0x1C corner b). Returns [(min, max)] in model space, inflated by r (not in y)."""
+    if d[:4] != b"OBJA":
+        return []
+    n = struct.unpack_from("<I", d, 8)[0]
+    out = []
+    for i in range(n):
+        o = 0x10 + 0x38 * i
+        if o + 0x28 > len(d):
+            break
+        r = struct.unpack_from("<f", d, o + 0x0C)[0]
+        a = struct.unpack_from("<3f", d, o + 0x10)
+        b = struct.unpack_from("<3f", d, o + 0x1C)
+        out.append(([min(a[k], b[k]) - (r if k != 1 else 0) for k in range(3)],
+                    [max(a[k], b[k]) + (r if k != 1 else 0) for k in range(3)]))
+    return out
+
+
+def props2_walk(stage, nat, out_root, boxes, dry, name="walk_props", slot=None, redirect=None):
     """boxes: [(door n, OBJA (min, max) model space, 16-float matrix)] -> lpc\\<stage>\\doors\\walk_props.sbc (one part
-    per box) and the stage's ScrList gets a walk row for it in slot WALK_SLOT (once). Returns (path, report)."""
+    per box) and the stage's ScrList gets a walk row for it in slot WALK_SLOT (once). Returns (path, report).
+    Flicker2 2026-11-24: name / slot for one file per structure; redirect = list collecting every file for the
+    stage's redirect_doors.txt (the caller writes it), None = write it here with this file only (as before)."""
+    if slot is None:
+        slot = WALK_SLOT
     if not boxes:
         return None, None
     import lp1_sbc
@@ -222,10 +253,12 @@ def props2_walk(stage, nat, out_root, boxes, dry, slot=WALK_SLOT, redirect_rels=
         p.npoly, p.nvert = 12, 8
         s.parts.append(p)
     s.rebuild()
-    rel = B.join(("lpc", stage, "doors", WALK_NAME.get(slot, "walk_props%d" % slot)))
+    rel = B.join(("lpc", stage, "doors", name))
     write(os.path.join(nat, rel + ".sbc"), s.write(), dry)
     # the stage's ScrList (the one its redirect table names): one walk row for our file
     rep = dict(file=rel + ".sbc", boxes=[n for n, _, _ in boxes], slot=slot)
+    if redirect is not None:
+        redirect.append(rel)
     tab = os.path.join(out_root, "redirect_env_full_%s.txt" % stage)
     line = next((l for l in open(tab, encoding="latin1").read().splitlines() if l.startswith("rScrList\t")), None) if os.path.exists(tab) else None
     if not line:
@@ -236,9 +269,8 @@ def props2_walk(stage, nat, out_root, boxes, dry, slot=WALK_SLOT, redirect_rels=
     # the stage's tables (lp1_break.cpp Lp1BreakPrefix): env_mod.py rewrites redirect_env_full_<stage>.txt, and its
     # 18:46 rewrite had dropped the line (the catwalks weren't walkable in game\LP2 any more)
     dtab = os.path.join(out_root, stage, "doors", "redirect_doors.txt")
-    rels = (redirect_rels or []) + [rel]   # Ledge 2026-11-24: one line per walk file (slots 2 and 3)
-    write(dtab, (("# LP1 doors / props of %s (lp1_doors.py, Props2): their own collision files\r\n" % stage) +
-                 "".join("rCollision\t%s\t%s\r\n" % (x, x) for x in rels)).encode("latin1"), dry)
+    if redirect is None:
+        write_redirect(stage, out_root, [rel], dry)
     rep["redirect"] = dtab
     sl = os.path.join(nat, line.split("\t")[2] + ".rsl")
     j = xfs8.to_json(xfs8.XFS(open(sl, "rb").read()))
@@ -254,6 +286,16 @@ def props2_walk(stage, nat, out_root, boxes, dry, slot=WALK_SLOT, redirect_rels=
     write(sl, xfs8.from_json(j), dry)
     rep["scrlist"] = "row %d added to %s" % (k, sl)
     return rel, rep
+
+
+def write_redirect(stage, out_root, rels, dry):
+    """Flicker2 2026-11-24: lpc\\<stage>\\doors\\redirect_doors.txt with every collision file of the stage's props
+    (the DLL puts it in front of the stage's tables, lp1_break.cpp Lp1BreakPrefix)."""
+    dtab = os.path.join(out_root, stage, "doors", "redirect_doors.txt")
+    body = "# LP1 doors / props of %s (lp1_doors.py, Props2): their own collision files\r\n" % stage
+    body += "".join("rCollision\t%s\t%s\r\n" % (r, r) for r in rels)
+    write(dtab, body.encode("latin1"), dry)
+    return dtab
 
 
 def props2_texture_wanted(t, nat):
@@ -603,6 +645,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
              "# mirror <kind> <no>: an LP1 flag bit our runtime copies into LP2's own flag word (LP2-native uOm8317 doors)"]
     done_models = {}
     walk_boxes = []   # Props2 2026-11-08
+    sep_walk = []     # Flicker2 2026-11-24: (door n, [boxes], matrix, slot) per WALK_SEPARATE object
     n = 0
     for cls, r in recs:
         kind, extra = door_rule(stage, cls, r)
@@ -654,11 +697,18 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
         mpath, box, mrep, local = done_models[mname]
         n += 1
         mat = lp1_matrix(r["pos"], r["angle"])
+        if cls in WALK_SEPARATE:    # Flicker2 2026-11-24: one walk collision file + slot per structure
+            ob3 = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
+            bxs = oba_boxes(ob3.data) if ob3 else []
+            slot = WALK_SEP_FIRST + len(sep_walk)
+            if bxs and slot <= WALK_SEP_LAST:
+                sep_walk.append((n, bxs, mat, slot))
+                extra = dict(extra, walkslot=slot)
         if cls in WALK_FROM_OBJA:   # Props2 2026-11-08: LP1 walks on its OBJA box -> our walk collision slot
             ob2 = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
             if ob2 and oba_box(ob2.data):
-                walk_boxes.append((n, oba_box(ob2.data), mat, WALK_FROM_OBJA[cls]))
-                extra = dict(extra, walkslot=WALK_FROM_OBJA[cls])
+                walk_boxes.append((n, oba_box(ob2.data), mat))
+                extra = dict(extra, walkslot=WALK_SLOT)
         wpath = B.join(("lpc", stage, "doors", "door%d_%s" % (n, mname)))       # this door's model, baked into world space
         write(os.path.join(nat, wpath + ".mod"), bake(local, mat), dry)
         rep["files"].append(wpath + ".mod")
@@ -669,13 +719,18 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
             ",".join("%.6f" % x for x in mat[:12]), ",".join(str(x) for x in r["userData"][:4]), ex))
         rep["doors"].append(dict(n=n, kind=kind, cls=cls, rec="Om[%d]" % r["index"], pos=[round(x, 1) for x in r["pos"]],
                                  angle=r["angle"], box=box, userData=r["userData"][:4], model=wpath, local_model=mpath, model_report=mrep, **extra))
-    rels = []   # Props2 2026-11-08; Ledge 2026-11-24: one walk file per slot
-    for slot in sorted({b[3] for b in walk_boxes}):
-        wrel, wrep = props2_walk(stage, nat, out_root, [b[:3] for b in walk_boxes if b[3] == slot], dry, slot, rels)
-        if wrel:
-            rels.append(wrel)
-            lines.append("# walk collision %s (ScrList slot %d): %s" % (wrel, slot, wrep.get("scrlist")))
-            rep["walk" if slot == WALK_SLOT else "walk%d" % slot] = wrep
+    rels = []         # Flicker2 2026-11-24: every walk collision file of the stage -> redirect_doors.txt
+    wrel, wrep = props2_walk(stage, nat, out_root, walk_boxes, dry, redirect=rels)   # Props2 2026-11-08
+    if wrel:
+        lines.append("# walk collision %s (ScrList slot %d): %s" % (wrel, WALK_SLOT, wrep.get("scrlist")))
+        rep["walk"] = wrep
+    for dn, bxs, mt, slot in sep_walk:   # Flicker2 2026-11-24
+        r2, rp2 = props2_walk(stage, nat, out_root, [(dn, b, mt) for b in bxs], dry, name="walk_door%d" % dn, slot=slot, redirect=rels)
+        if r2:
+            lines.append("# walk collision %s (ScrList slot %d, door %d): %s" % (r2, slot, dn, rp2.get("scrlist")))
+            rep.setdefault("walk_separate", []).append(rp2)
+    if rels:
+        write_redirect(stage, out_root, rels, dry)
     # LP2-native LP1 doors (uOm8317, kept by lp1_osf.py) read LP2's own mission words; the runtime mirrors the bits
     mir = mirror_bits(stage)
     for k, no, why in mir:
