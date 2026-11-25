@@ -74,6 +74,33 @@ void __fastcall hkSePlay(BYTE* snd, void* edx, BYTE* res, int req, int owner, in
     oSePlay(snd, edx, res, req, owner, a4, a5);
 }
 
+// Sound 2026-11-24: the positional SE request 0x00577060 (res, request, owner, const float pos[4], a, b; RET 0x18):
+// "cue_se" with sub 1, as LP1's 0x0047D070 (doors, roof pieces: lp1_doorsfx.cpp, lp1_objsfx.cpp; LP2's own users too)
+using SePlayAt_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, const float* pos, int a5, int a6);
+SePlayAt_t oSePlayAt = nullptr;
+void __fastcall hkSePlayAt(BYTE* snd, void* edx, BYTE* res, int req, int owner, const float* pos, int a5, int a6) {
+    if (g_on && Lp1MissionOn() && res) {
+        std::string p = Path(res);
+        char k[96];
+        _snprintf_s(k, _TRUNCATE, "%s#%d@", p.c_str(), req);
+        bool ev = false;
+        {
+            std::lock_guard<std::mutex> l(g_seLock);
+            double now = Now();
+            double& t = g_seLast[k];
+            if (now - t > 1.0) { t = now; ev = true; }   // one per bank + request per second (LP1's lp1_se_req sub 1 rule)
+        }
+        if (ev) {
+            Json j = Json::Object();
+            j["path"] = p;
+            j["request"] = req;
+            j["sub"] = 1;
+            door::ProbeEvent("cue_se", j);
+        }
+    }
+    oSePlayAt(snd, edx, res, req, owner, pos, a5, a6);
+}
+
 // ---------------------------------------------------------------- stream voices
 struct Voice { BYTE* res = nullptr; int req = -1; double t0 = 0; float level = -1, reported = -1; bool on = false; std::string path; };
 Voice g_v[16];
@@ -180,7 +207,7 @@ void PollSeVoices() {
             // lpc\ packages (our LP1 banks, ambience): every start; LP2's own banks (units, footsteps, weapons):
             // one event per package per 2 s, so the cue list shows which banks play (m01-AU07..AU10)
             bool lp1 = _strnicmp(p.c_str(), "lpc\\", 4) == 0;
-            bool voice = p.find("\\voice\\") != std::string::npos;
+            bool voice = p.find("\\voice\\") != std::string::npos && p.find("\\voice\\sound\\") == std::string::npos;   // positional LP1 banks (lp1_se3d.py) count
             g.path.clear();
             if (lp1 && !voice) g.path = p;
             else if (!lp1 && !p.empty() && p != "?") {
@@ -202,6 +229,7 @@ void Lp1CueLogInstall() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"CueLog", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     if (!g_on) { Log("lp1 cue log: off ([LP1Test] CueLog=0)"); return; }
     bool ok = HookCode((void*)0x00577010, (void*)hkSePlay, (void**)&oSePlay, "sSound SE request 0x00577010 (cue log, Sound)");
+    ok = HookCode((void*)0x00577060, (void*)hkSePlayAt, (void**)&oSePlayAt, "sSound SE request at a position 0x00577060 (cue log, Sound)") && ok;
     Log("lp1 cue log: on (door events cue_se%s / cue_stream / cue_stream_end / cue_stream_level)", ok ? "" : " FAILED");
 }
 // every game update (lp1_voice.cpp Lp1VoiceFrame)
