@@ -966,6 +966,7 @@ void Lp1MissionInstall() {
     { void Lp1VsBoardInstall(); Lp1VsBoardInstall(); }   // Board 2026-11-25: LP1's VS entry (follow camera, gate / hint after the ride-in), [LP1Test] VsBoardLp1
     { void Lp1CasingsInstall(); Lp1CasingsInstall(); }   // Gloss 2026-11-24: LP1 cartridge cases uOm8201 (lp1_casings.cpp), [LP1Test] Lp1Casings
     { void Lp1MoveInstall(); Lp1MoveInstall(); }         // Ledge 2026-11-24: LP1 slopes / wire rules (lp1_move.cpp), [LP1Test] Lp1Move, [Rules] Movement
+    { void Lp1VsMoveInstall(); Lp1VsMoveInstall(); }     // Pace 2026-11-25: LP1 stages: no LP2 area 1-08 prologue VS walk (lp1_vsmove.cpp), [LP1Test] VsMoveLp1
     std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);

@@ -326,7 +326,7 @@ const Field kFields[] = {
     {"lp1cam.posDist", "feel", FEEL(lp1CamParam[1]), T::F32, 0, 0, false, "camera", "PosDist the LP1 style set last (cm)"},
     {"lp1cam.centerOfsY", "feel", FEEL(lp1CamParam[4]), T::F32, 0, 0, false, "camera", "CenterOfsY the LP1 style set last (cm)"},
     {"lp1cam.dbg", "feel", FEEL(lp1CamDbg), T::U8, 0, 255, true, "camera", "LP1 camera style test switches: 1 no FOV write, 2 no parameters, 4 no pitch limits, 8 no sight move, 16 game's blends run"},
-    {"dev.keys2", "feel", FEEL(devKeys2), T::U8, 0, 255, true, "player", "test input: more keys for LP2's key map: 1 = Z (zoom in / aim)"},
+    {"dev.keys2", "feel", FEEL(devKeys2), T::U8, 0, 255, true, "player", "test input: more keys for LP2's key map: 1 = Z (zoom in / aim), 2 = Space (jump), 4 = V (dash)"},
     {"fp.eyeRel", "feel", FEEL(fpEyeRel), T::Vec3, 0, 0, false, "camera", "steady eye - your position, body frame (right, up, forward), cm"},
     {"fp.headRel", "feel", FEEL(fpHeadRel), T::Vec3, 0, 0, false, "camera", "head joint - your position, body frame (right, up, forward), cm"},
     {"fp.near", "feel", FEEL(fpNearNow), T::F32, 0, 0, false, "camera", "near plane in use in first person, cm"},

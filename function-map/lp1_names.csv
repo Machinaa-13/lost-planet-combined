@@ -430,3 +430,6 @@ address,kind,namespace,name,confidence,evidence
 0x00735650,function,uAk00,stateDispatch,high,"Crumble 2026-11-24: switch on +0x15: 5 state05 (out of the snow, s104 mound), 0x10 state10 (s104 roof entrance)"
 0x00728300,function,uAk00,emergeEffectId,high,"Crumble 2026-11-24: vfunc_466 (+0x748), MOV EAX 0x04000043 = effect\sl_AK\ak0013; used by state05 0x00734500 when it comes out of the snow (LP2 0x00A03210 plays LP2 material effects instead)"
 0x00862950,function,uOm86XX,havokBreakImpulse,low,"Crumble 2026-11-24: (float, vec3*, int) called at a break: uOm8604 (100, {10,3,10}, 1), uOm86xx shake (4, {2,0,2}, 1), uOm8653 hit react (12, dir, 1)"
+0x007BD020,function,uVitalSuit,walkStep2,high,"Pace 2026-11-25: LP1 VS mode 0 step 2 (act 0x0200; vtable +0x530): motions 0x16/0x17 (layer 0) and 0x14/0x15 (layer 1) at mBaseMotSpd +0xC08; = LP2 0x00B196E0 without its area special cases"
+0x0083EEF0,function,uHuman,anchorPullAct,high,"Pace 2026-11-25: LP1 act (0, 0x25) fire + pull: fire motion 0x9B, then mSpd = dir x 60 per 1/30 s, timer dist/60+3 (= LP2 uHuman::vfunc_373 0x00C5C4C0)"
+0x00717780,function,uFighter,mode0Steps,high,"Pace 2026-11-25: LP1 mode-0 step dispatcher (+0x16 step byte -> vtable +0x528 + 4 x step) = LP2 uFighter::vfunc_92 0x009D7ED0"

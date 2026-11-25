@@ -25,6 +25,9 @@ struct G {
     float yaw = 0.f;
     unsigned lastAct = 0xFFFFFFFF;
     double traceT0 = 0;
+    double holdUntil = 0;       // Pace: LP1's fire motion before the pull (the body stays at the foot of the wire)
+    float from[3] = {};
+    bool fireShown = false;
 };
 std::map<u8*, G> g_g;
 
@@ -81,6 +84,19 @@ double GameNow(double wall) {
 constexpr double kAim = 0.6;                                  // LP1: 0x1100 0.6 s (0.4 s, the shot, 0.2 s wire flight)
 constexpr double kHang = 0.6, kClimb = 1.25, kSettle = 0.6;   // LP1 (s223 leader): 0x2600 0.6 s, 0x2800 1.2 s + 0.6 s
 constexpr float kPeak = 280.f;                                 // LP1: 1189 over a 882 hang / 941 landing
+// Pace 2026-11-25: LP1's 0x2500 is 1.04 s: the leader stands 0.41 s (fire motion 0x9B, the body sways <= 25 cm), then
+// flies the 1050 cm to the rim in 0.61 s (~1750 cm/s; real LP1 game\LP1t, 11 ms samples, work\scratch\pace\lp1_leader.json).
+// LP1 and LP2 pull at the same 60 cm per 1/30 s (LP1 uHuman 0x0083EEF0 = LP2 uHuman::vfunc_373 0x00C5C4C0, both
+// mSpd = dir x 60, timer dist / 60 + 3); ours flew at once because LP2's scripted shot (vfunc_502) leaves the anchor
+// already stuck, so (0, 0x25) skips its fire motion (step 1 waits for the motion's end OR the wire bit 29). Here the
+// body is held at the foot for LP1's 0.41 s with LP2's fire motion 0x4A, then the act starts again and pulls.
+constexpr double kFireHold = 0.41;
+using PlayMotion_t = void(__fastcall*)(u8* self, void* edx, int motion, float blend, int frame, float speed, int flags);   // vtable +0x38c, RET 0x14
+bool PlayMotion(u8* u, int motion) {
+    float spd = 1.f;
+    Rd(u + 0xD4C, &spd);   // uCharacter::mBaseMotSpd
+    __try { ((PlayMotion_t)(*(void***)u)[0x38C / 4])(u, nullptr, motion, 10.f, 0, spd, 4); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 }
 
 int Lp1SqGrapAnim() { return g_mode; }
@@ -117,7 +133,23 @@ int Lp1SqGrapPreStep(u8* unit, double now) {
         g.pre = 2;
         if (!Shoot(unit, g.aim)) return 3;
         Req(unit, 0, 0x25);   // LP2's fire + pull act (motions 0x4A / 0x4C), LP1's 0x2500
+        g.holdUntil = now + kFireHold;   // Pace: LP1 fires first, then pulls
+        g.fireShown = false;
+        Pos(unit, g.from);
         return 2;
+    }
+    if (g.pre == 2 && g.holdUntil > 0) {   // Pace: LP1's fire motion at the foot of the wire before the pull
+        if (now < g.holdUntil) {
+            SetPos(unit, g.from);
+            ZeroSpd(unit);
+            if (!g.fireShown) g.fireShown = PlayMotion(unit, 0x4A);
+            return 0;
+        }
+        g.holdUntil = 0;
+        SetPos(unit, g.from);
+        Req(unit, 0, 0x25);   // again: its pull timer (dist / 60 + 3 frames) and direction start now
+        Lp1MissionLog("squad grapple: member #%d pulls up the wire after LP1's %.2f s fire motion", g.recordId, kFireHold);
+        return 0;
     }
     if (g.pre == 2 && !g.phase) {   // LP2's pull goes on past the anchor (its launch over the top): LP1 stops at the wire's hit
         float p[3] = {}, h[3] = {};
