@@ -20,6 +20,7 @@
 #include "lp1_teng.h"
 #include "../ui/enemy_names.h"
 #include <vector>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -56,7 +57,7 @@ int g_forceHumans = -1, g_forceBots = -1;   // door / [LP1Test] CoopForceHumans 
 float g_coop = 1.f;
 int g_humans = 1, g_bots = 0;
 float g_perPlayer = 0.5f, g_botWeight = 0.5f;
-long g_adjusted, g_rescaled;
+long g_adjusted, g_rescaled, g_reapplied;
 double g_rulesRead = -1;
 std::string g_stage;
 std::recursive_mutex g_lock;
@@ -296,6 +297,13 @@ void OnFrame(const char* stage, double now, float) {
                         if (t.ttk != 1.f || g_coop != 1.f) { Apply(u, t, g_coop, false); g_adjusted++; }
                         g_units[u] = t;
                     }
+                } else if (float mx = 0.f; (it->second.ttk != 1.f || it->second.applied != 1.f) && Rd(u + 0x18D4, &mx) &&
+                           mx > 0.f && std::fabs(mx - (std::max)(1.f, it->second.baseMax * it->second.ttk * it->second.applied)) > 0.5f) {
+                    // Tough 2026-11-24: the class set its life again (uAk0B at its group's wake: 24 / 24 after our 18):
+                    // that is the new class value; scale it again (life fraction kept)
+                    it->second.baseMax = mx;
+                    float lf = 0.f;
+                    if (LifeGet(u, &lf) && lf > 0.f) { Apply(u, it->second, g_coop, true); g_reapplied++; }
                 } else if (std::fabs(it->second.applied - g_coop) > 1e-4f) {
                     Apply(u, it->second, g_coop, true);
                     g_rescaled++;
@@ -402,6 +410,7 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
     j["tracked"] = (double)g_units.size();
     j["adjusted"] = (double)g_adjusted;
     j["rescaled"] = (double)g_rescaled;
+    j["reapplied"] = (double)g_reapplied;
     Json t = Json::Object();
     for (auto& kv : g_ttk) t[kv.first] = kv.second;
     j["ttk"] = t;
