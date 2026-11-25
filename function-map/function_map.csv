@@ -21113,7 +21113,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00b14a90,91,FUN_00b14a90,,DEFAULT,0,28,0,0,,,game,default (no library evidence),Enemy,all 28 callers are Enemy
 0x00b14af0,7,vfunc_435,uAkrid,USER_DEFINED,0,0,0,88,Info:LPC MT DTI,,game,MT vtable uHmGeneratorControl slot 435,Enemy,class uAkrid
 0x00b14b00,16,FUN_00b14b00,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x00b14b10,233,FUN_00b14b10,,DEFAULT,0,2,0,0,,,game,default (no library evidence),Enemy,all 2 callers are Enemy
+0x00b14b10,233,lifeGlowColour,uAkrid,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),Enemy,all 2 callers are Enemy
 0x00b14c00,9,vfunc_431,uAkrid,USER_DEFINED,0,1,0,77,Info:LPC MT DTI,,game,MT vtable uHmGeneratorControl slot 431,Enemy,class uAkrid
 0x00b14c10,19,vfunc_432,uAkrid,USER_DEFINED,0,1,0,77,Info:LPC MT DTI,,game,MT vtable uHmGeneratorControl slot 432,Enemy,class uAkrid
 0x00b14c30,19,vfunc_434,uAkrid,USER_DEFINED,0,0,0,86,Info:LPC MT DTI,,game,MT vtable uHmGeneratorControl slot 434,Enemy,class uAkrid
@@ -21150,7 +21150,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00b15d90,1174,vfunc_03,uAkrid,USER_DEFINED,0,30,2,5,Info:LPC MT DTI,Akrid | Common | mCoreDamageAcc | AkLightMapScale | mIsCantSetOverMaterialNo | mLightMapScaleMaterialU | mLightMapScaleMaterialD | mpAkLightMapScale | mAkLightMapScaleNum | Ak Rider | mSaddleControlStatus | mpVsD0,game,MT vtable uAk21 slot 3,Enemy,class uAkrid
 0x00b16230,233,vfunc_77,uAkrid,USER_DEFINED,0,0,1,86,Info:LPC MT DTI,,game,MT vtable uHmGeneratorControl slot 77,Enemy,class uAkrid
 0x00b16320,152,FUN_00b16320,,DEFAULT,0,25,1,0,,,game,default (no library evidence),Enemy,all 25 callers are Enemy
-0x00b163c0,133,FUN_00b163c0,,DEFAULT,0,11,2,0,,,game,default (no library evidence),Enemy,all 11 callers are Enemy
+0x00b163c0,133,setLifeGlow,uAkrid,USER_DEFINED,0,11,2,0,,,game,default (no library evidence),Enemy,all 11 callers are Enemy
 0x00b16450,23,vfunc_330,uAkrid,USER_DEFINED,0,1,0,56,Info:LPC MT DTI,,game,MT vtable uHmGeneratorControl slot 330,Enemy,class uAkrid
 0x00b16470,462,FUN_00b16470,,DEFAULT,0,3,4,0,,,game,default (no library evidence),Enemy,all 3 callers are Enemy
 0x00b16640,163,vfunc_96,uAkrid,USER_DEFINED,0,25,1,4,Info:LPC MT DTI,,game,MT vtable uAk30 slot 96,Enemy,class uAkrid
@@ -33088,9 +33088,9 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00e2a220,41,dtor,uShellA3,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uShellA3 slot 0,Weapons,class uShellA3
 0x00e2a250,467,vfunc_03,uShellA3,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,ShellA3 Parameter | mShellType | mMoveTimer | mSpeed | mAcceleration,game,MT vtable uShellA3 slot 3,Weapons,class uShellA3
 0x00e2a430,373,FUN_00e2a430,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
-0x00e2a5b0,497,FUN_00e2a5b0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
+0x00e2a5b0,497,stepFollowOwner,uShellA3,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
 0x00e2a7b0,256,FUN_00e2a7b0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
-0x00e2a8b0,300,FUN_00e2a8b0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
+0x00e2a8b0,300,stepSphere,uShellA3,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
 0x00e2a9e0,412,FUN_00e2a9e0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
 0x00e2ab80,26,FUN_00e2ab80,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
 0x00e2aba0,556,FUN_00e2aba0,,DEFAULT,0,1,4,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
