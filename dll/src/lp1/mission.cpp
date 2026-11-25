@@ -197,6 +197,11 @@ std::string g_panelText;
 double g_clearedAt;
 std::string g_lastEvent;         // last thing that happened (for the panel / status)
 std::deque<std::string> g_events;
+// Doors 2026-11-25 (parity s223-FL18): every line, numbered, for the door's lp1_log events (Lp1MissionEventsSince).
+// The door polled the last 30 lines every 0.25 s and lost lines when more than 30 came in one poll (a stage load
+// logs ~40): s223's "zone h30 fired" 0.5 s after the load was never seen by Parity's tours.
+std::deque<std::string> g_eventsAll;
+unsigned g_eventCount;
 double g_lastFrame;
 bool g_prefixUsed;               // the mission AreaSet table is in front for the stage now loaded
 std::string g_prefixStage;
@@ -215,6 +220,9 @@ void Event(const char* fmt, ...) {  // under g_lock: log + keep the last 30 for 
     g_lastEvent = b;
     g_events.push_back(b);
     while (g_events.size() > 30) g_events.pop_front();
+    g_eventsAll.push_back(b);
+    g_eventCount++;
+    while (g_eventsAll.size() > 400) g_eventsAll.pop_front();
 }
 
 std::wstring Wide(const std::string& s) {
@@ -955,7 +963,8 @@ void Lp1MissionInstall() {
     { void Lp1MarksInstall(); Lp1MarksInstall(); }   // Results 2026-11-08: LP1 target marks (lp1_marks.cpp), [LP1Test] TargetMarks
     { void Lp1DoorSfxInstall(); Lp1DoorSfxInstall(); }   // Gait 2026-11-08: LP1 door sounds OM_8317 / OM_8318 (lp1_doorsfx.cpp), [LP1Test] DoorSfx
     { void Lp1NpcAimInstall(); Lp1NpcAimInstall(); }     // Gait 2026-11-08: squad aim follows the way they move (lp1_npcaim.cpp), [LP1Test] NpcAim
-    { void Lp1ViscullInstall(); Lp1ViscullInstall(); }   // Flicker2 2026-11-24: LP1's 200 m object draw range (lp1_viscull.cpp), [LP1Test] Lp1DrawRange
+    { void Lp1ViscullInstall(); Lp1ViscullInstall(); }
+    { void Lp1PostGateInstall(); Lp1PostGateInstall(); }   // Doors 2026-11-25: the HUD skips an unwoken group's data post (lp1_postgate.cpp), [LP1Test] PostWakeGate   // Flicker2 2026-11-24: LP1's 200 m object draw range (lp1_viscull.cpp), [LP1Test] Lp1DrawRange
     Lp1FlowInstall();      // Flow 2026-11-24: LP1 AI partners host rule + LP1's flow between missions (lp1_flow.cpp)
     { void Lp1CueLogInstall(); Lp1CueLogInstall(); }     // Sound 2026-11-24: cue log door events (lp1_cuelog.cpp), [LP1Test] CueLog
     { void Lp1VsOnlyInstall(); Lp1VsOnlyInstall(); }     // End0: s223 after the gate, on foot with no T-ENG = death (lp1_vsonly.cpp), [LP1Test] VsOnlyRule
@@ -1271,6 +1280,14 @@ Json Lp1MissionJson(const std::string& what) {
     for (auto& e : g_events) ev.push(Json(e));
     j["events"] = ev;
     return j;
+}
+
+// Doors 2026-11-25: lines logged after line number SINCE (count so far returned; lines before the kept 400 are gone)
+unsigned Lp1MissionEventsSince(unsigned since, std::vector<std::string>* out) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    unsigned first = g_eventCount - (unsigned)g_eventsAll.size();
+    if (out) for (unsigned i = since > first ? since : first; i < g_eventCount; i++) out->push_back(g_eventsAll[i - first]);
+    return g_eventCount;
 }
 
 bool Lp1MissionFireNow(const std::string& zone, std::string* what, std::string* why) {

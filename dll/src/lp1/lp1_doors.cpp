@@ -19,6 +19,8 @@
 #include <cmath>
 #include <cstdio>
 #include <algorithm>
+#include <atomic>
+#include <cstring>
 #include <map>
 #include <mutex>
 #include <string>
@@ -88,6 +90,7 @@ std::vector<Door> g_doors;
 struct Mirror { int kind, no; unsigned lastLp2 = 2; int writes = 0; std::string why; };
 std::vector<Mirror> g_mirror;
 int g_on = -1, g_mirrorOn = 1, g_pushOn = 1, g_vsgateClear = 0;   // VsGateClear: End0 2026-11-08
+int g_holdOn = 1;   // Doors 2026-11-25: [LP1Test] DoorHold (uOm8317 updates wait for the mirror after an area exit)
 int g_frames = 0;
 double g_now = 0;   // the mission runtime's clock (onFrame)
 std::vector<std::string> g_events;
@@ -108,6 +111,7 @@ void ReadIni() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"Doors", 1, ini.c_str());
     g_mirrorOn = GetPrivateProfileIntW(L"LP1Test", L"DoorMirror", 1, ini.c_str());
+    g_holdOn = GetPrivateProfileIntW(L"LP1Test", L"DoorHold", 1, ini.c_str());   // Doors 2026-11-25 (s223-OB11)
     g_pushOn = GetPrivateProfileIntW(L"LP1Test", L"DoorPush", 1, ini.c_str());
     g_vsgateClear = GetPrivateProfileIntW(L"LP1Test", L"VsGateClear", 0, ini.c_str());
 }
@@ -509,6 +513,25 @@ void StepDoor(Door& d, double now, float dt) {
     PushAll(d);
 }
 
+// Doors 2026-11-25 (parity s223-OB11): LP2's flag words at sMain +0x14638.. are not reset when an area reloads (a warp
+// to the same stage, a restart). A mirrored bit left set by the last run (13/23 after h31) was seen by the new doors'
+// first update (uOm8317 mode 1 state 0 + [5] 0x100 -> shut at once, for good) before our mission reloaded its flags
+// and the mirror cleared it ~0.5 s later. So a uOm8317 updating first after an area exit holds its update (the door
+// stays in its set-up pose, LP1's start: mode 1 5 m up) until the mirror has synced LP2's words for this area instance.
+std::atomic<unsigned> g_syncExits{~0u};   // AreaExitCount() at the last mirror sync
+std::atomic<int> g_hold{0};               // uOm8317 updates wait for that sync
+std::atomic<unsigned> g_holdExits{0};
+std::atomic<unsigned long long> g_holdAt{0};
+std::atomic<int> g_holds{0}, g_holdTimeouts{0};
+void SyncDone() {
+    unsigned ex = AreaExitCount();
+    g_syncExits = ex;
+    if (g_hold && g_holdExits == ex) {
+        g_hold = 0;
+        Event("uOm8317 updates released: LP2 flag words synced %llu ms after the first held update", GetTickCount64() - g_holdAt.load());
+    }
+}
+
 void MirrorFlags() {
     if (!g_mirrorOn || g_mirror.empty()) return;
     u8* sm = Ptr(kPlanetMain);
@@ -536,6 +559,8 @@ void OnLoad(const char* stage) {
     g_stage = stage ? stage : "";
     if (!g_on) { g_doors.clear(); g_mirror.clear(); return; }
     LoadTable(g_stage);
+    MirrorFlags();   // Doors 2026-11-25: flags are reset / carried / restored by now; sync before the doors move
+    SyncDone();
 }
 void OnFrame(const char* stage, double now, float dt) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
@@ -551,6 +576,7 @@ void OnFrame(const char* stage, double now, float dt) {
         StepDoor(d, now, dt);
     }
     MirrorFlags();
+    SyncDone();
 }
 void OnUnload(const char*) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
@@ -583,6 +609,26 @@ void* Lp1DoorUnit(int n, std::string* model) {
 void Lp1DoorSetLoose(int n, bool loose) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     for (auto& d : g_doors) if (d.n == n) d.loose = loose;
+}
+
+// Doors 2026-11-25 (s223-OB11): called by uOm8317's update hook (lp1_doorsfx.cpp, vfunc_53 0x00D0CE60) on the game
+// thread, outside the mission frame: lock-free. true = skip this update (not synced for this area instance yet).
+bool Lp1DoorsHoldUpdate() {
+    if (!g_holdOn) return false;
+    unsigned ex = AreaExitCount();
+    if (!g_hold) {
+        if (g_syncExits == ex || g_stage.empty()) return false;   // synced for this area instance (or no LP1 stage ran here)
+        g_holdExits = ex;
+        g_holdAt = GetTickCount64();
+        g_hold = 1;
+        g_holds++;
+    }
+    if (g_holdExits != ex || GetTickCount64() - g_holdAt > 10000 || strcmp(CurrentScene(), "aArea_1_08") != 0) {
+        g_hold = 0;   // no LP1 stage came up here (another area / an LP2 chapter): stop waiting
+        g_holdTimeouts++;
+        return false;
+    }
+    return true;
 }
 
 void Lp1DoorsInstall() {
@@ -640,6 +686,7 @@ Json Lp1DoorsJson() {
         m.push(e);
     }
     j["mirror"] = m;
+    j["holds"] = g_holds.load(); j["holdTimeouts"] = g_holdTimeouts.load(); j["holding"] = g_hold.load() != 0;   // Doors 2026-11-25
     Json ev = Json::Array();
     for (auto& s : g_events) ev.push(Json(s));
     j["events"] = ev;

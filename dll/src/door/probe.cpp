@@ -927,15 +927,12 @@ void PollState() {
             if (!sub.empty()) { Json j = Json::Object(); j["text"] = sub; j["key"] = s.str("subtitle_key"); Ev("lp1_radio", j); }
             g_lp1Sub = sub;
         }
+        // Doors 2026-11-25 (parity s223-FL18): numbered lines, none lost in a burst (was: the last 30 per poll)
+        static unsigned s_seen = ~0u;
         std::vector<std::string> lg;
-        if (const Json* e = s.get("events")) for (auto& x : e->a) lg.push_back(x.s);
-        // new lines = after the longest overlap of the old tail with the new head
-        size_t k = (std::min)(g_lp1Log.size(), lg.size());
-        for (; k > 0; k--)
-            if (std::equal(g_lp1Log.end() - k, g_lp1Log.end(), lg.begin())) break;
-        if (!g_lp1Log.empty() || lg.size() < 30)
-            for (size_t i = k; i < lg.size(); i++) { Json j = Json::Object(); j["text"] = lg[i]; Ev("lp1_log", j); }
-        g_lp1Log = lg;
+        unsigned n = Lp1MissionEventsSince(s_seen == ~0u ? ~0u : s_seen, s_seen == ~0u ? nullptr : &lg);
+        s_seen = n;
+        for (auto& t : lg) { Json j = Json::Object(); j["text"] = t; Ev("lp1_log", j); }
     }
 }
 

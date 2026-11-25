@@ -20,6 +20,7 @@
 #include "ui_objective.h"  // Brief 2026-11-07
 #include "../feel/feel.h"  // Keys 2026-11-02: ParseKeyName for [Controls] ScoreboardKey
 #include "../rebuild/rebuild.h"
+#include "../lp1/mission.h"  // Doors 2026-11-25: Lp1PostAsleep
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -138,7 +139,7 @@ int Posts(Post* out, int max) {  // sGameManager +0x52A0 mpDatapost[16], +0x52E0
         int num = *(int*)(gm + 0x52E0);
         for (int i = 0; i < 16 && i < num && n < max; i++) {
             u8* p = *(u8**)(gm + 0x52A0 + i * 4);
-            if (!p) continue;
+            if (!p || Lp1PostAsleep(p)) continue;   // Doors 2026-11-25: LP1 hasn't made it (s223's group-70 restart post)
             float fx, fz;
             if (!WorldPos(p, &out[n].x, &out[n].z, &fx, &fz)) continue;
             out[n].level = *(int*)(p + 0x207C);
