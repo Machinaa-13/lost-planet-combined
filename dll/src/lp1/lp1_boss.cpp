@@ -24,7 +24,11 @@
 #include "../lpc.h"
 #include <intrin.h>
 #include <cmath>
+#include <cctype>
 #include <cstring>
+#include <algorithm>
+#include <vector>
+#include <string>
 
 #include "mission.h"
 
@@ -177,9 +181,90 @@ double NowS() {
     return (double)c.QuadPart / (double)f.QuadPart;
 }
 
+// ---- LP1's own death (Hive2 2026-11-24, [LP1Test] BossDeath=2, the default now)
+// Real LP1 (game\LP1r, work\scratch\hive2\lp1\): at life 0 uAk40 runs its death act (4, '@') (LP1 0x007A19E0 = LP2
+// uAk40::actDropFromCeiling 0x00A721C0, the same steps): thrash (motion 0x90), land (0x91), 0x92, ~9 s of flailing,
+// then it flies up to its home point on the hive ceiling (+0x520) and turns into the ice carcass there
+// ((4, 'A') = uAk40::actDie 0x00A6E290: carcass uOm4023 via vfunc +0x510, unit hidden, 120 frames later
+// requestMissionClear + removal). LP1: carcass 19.3 s after the kill at (-1421, 3774, -34098), mission clear 4.0 s
+// after the carcass (23.3 s after the kill); the carcass breaks and its pieces fall from the ceiling.
+// On our LP1 floor step 2 never sees its landing bits (+0x2A8 & 5), so the act stood still (Hive's BossDeath=1 then
+// forced (4, 'A') after 3 s: the carcass lay on the floor and the clear came 1 s after life 0). Now: step 2 gets the
+// landing bit for one call once the boss has waited there BossLandAfter s (0.3), so LP2's/LP1's own steps 3..6 run.
+// Step 6 (fly home) ends when it lands or is within 10 m of home; if anything stalls, (4, 'A') is forced after
+// BossDeathMax s (45). The clear: LP2's actDie step 1 calls 0x008D7A00 (sInfoManager kill count) where LP1 calls
+// requestMissionClear; that call (return 0x00A6E2E2) now requests our mission clear, and mission.cpp's boss watch
+// keeps the dying boss "present" (Lp1BossDying) so the clear doesn't come 1 s after life 0 any more.
+int g_deathMode = 2;
+float g_landAfter = 0.3f, g_deathMax = 45.f;
+struct Dying { BYTE* unit; double since, stepSince; BYTE rno; bool forced, landed; };
+Dying g_dying[4];
+volatile LONG g_clearWanted, g_landAssists;
+using KillCount_t = void(__fastcall*)(BYTE* info, void* edx);
+KillCount_t oKillCount;
+constexpr DWORD kRetActDieClear = 0x00A6E2E2;   // uAk40::actDie step 1: CALL 0x008D7A00, then vfunc +0xE0 (removal)
+
+void __fastcall hkKillCount(BYTE* info, void* edx) {
+    if ((DWORD)(UINT_PTR)_ReturnAddress() == kRetActDieClear && g_deathMode == 2 && Lp1StageUp())
+        InterlockedExchange(&g_clearWanted, 1);
+    oKillCount(info, edx);
+}
+
+Dying* DyingOf(BYTE* self, bool make) {
+    for (auto& d : g_dying) if (d.unit == self) return &d;
+    if (!make) return nullptr;
+    for (auto& d : g_dying) if (!d.unit) { d = Dying{}; d.unit = self; return &d; }
+    static unsigned rr;   // all slots taken (reloads without an unload): reuse one
+    Dying& d = g_dying[rr++ % 4]; d = Dying{}; d.unit = self; return &d;
+}
+
+// around the boss's group-4 act (vfunc_96): returns true when the landing bit was lent for this call
+bool DeathActAssist(BYTE* self, bool* lent) {
+    *lent = false;
+    if (g_deathMode != 2 || !Lp1StageUp()) return false;
+    DWORD vt = 0; BYTE state = 0, grp = 0, act = 0, rno = 0; float life = 1.f;
+    __try {
+        vt = *(DWORD*)self;
+        if (vt != kAk40Vtable) return false;
+        state = self[0x18]; grp = self[0x19]; act = self[0x1A]; rno = self[0x1B];
+        life = GetLife(self);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    if (grp != 4 || state != 1 || life > 0.f) return false;
+    double now = NowS();
+    bool force = false, lend = false;
+    AcquireSRWLockExclusive(&g_deadLock);
+    Dying* d = DyingOf(self, true);
+    if (d) {
+        if (!d->since) { d->since = now; d->stepSince = now; d->rno = rno; d->forced = false; d->landed = false;
+                         InterlockedExchange(&g_flagWanted, 1); }
+        if (rno != d->rno) {
+            d->rno = rno; d->stepSince = now;
+            float p[3] = {};
+            __try { memcpy(p, self + 0x30, 12); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+            Log("lp1 boss: uAk40 %p death act (4, '%c') step %u at %.1f s after life 0, at %.0f %.0f %.0f", self, act, rno,
+                now - d->since, p[0], p[1], p[2]);
+        }
+        if (act == '@' && rno == 2 && now - d->stepSince >= g_landAfter) lend = true;
+        if (act == '@' && !d->forced && now - d->since >= g_deathMax) { d->forced = true; force = true; }
+    }
+    ReleaseSRWLockExclusive(&g_deadLock);
+    if (lend) {
+        __try { *lent = (self[0x2A8] & 1) == 0; self[0x2A8] |= 1; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        if (InterlockedIncrement(&g_landAssists) <= 3)
+            Log("lp1 boss: uAk40 %p death act (4, '@') step 2 waited %.1f s for its landing bits (+0x2A8 & 5, LP1's floor "
+                "never gives them): landing bit lent for one call; LP1's own death steps go on", self, g_landAfter);
+    }
+    if (force) {
+        __try { ((ReqAct_t)(*(DWORD**)self)[58])(self, nullptr, 4, 'A'); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        InterlockedIncrement(&g_deathsForced);
+        Log("lp1 boss: uAk40 %p still in its death act (4, '@') step %u after %.0f s: (4, 'A') forced (carcass here)", self, rno, g_deathMax);
+    }
+    return lend;
+}
+
 // called from the boss's own per-frame act function (game update, any worker thread)
 void BossDeathCheck(BYTE* self) {
-    if (!g_deathFix || !Lp1StageUp()) return;
+    if (g_deathMode != 1 || !Lp1StageUp()) return;
     float life = 1.f;
     BYTE act = 0, rno = 0, state = 0, grp = 0;
     DWORD vt = 0;
@@ -226,9 +311,9 @@ void BossDeathCheck(BYTE* self) {
 // every 30 s) and only drops onto the nearest player when unit +0xEB8 bit 0 is set (LP1: +0xFF8 bit 0). Steps 3..6:
 // move over the target, drop (motion 0x45), land (0x46), stand, then vfunc_69(0x100, 0). On LP2 that bit never
 // comes from gunfire, so the boss crawled for the whole fight. Drop assist: in step 2, a life loss (any hit) or
-// BossDropEvery seconds of crawling (default 12) sets bit 0 for that one call, so LP2's own drop runs.
+// BossDropEvery seconds of crawling (default 3.6 s, LP1 measured by Hive2; was 12) sets bit 0 for that one call, so LP2's own drop runs.
 bool g_dropAssist = true;
-float g_dropEvery = 12.f;
+float g_dropEvery = 3.6f;   // Hive2 2026-11-24: LP1 measured 3.6 s of crawling before the first drop (was 12)
 struct Crawl { BYTE* unit; double since; float life; BYTE rno; };
 Crawl g_crawl[4];
 volatile LONG g_drops;
@@ -249,6 +334,8 @@ bool WantDrop(BYTE* self, const char** why) {
     Crawl* e = nullptr;
     for (auto& c : g_crawl) if (c.unit == self) { e = &c; break; }
     if (!e) for (auto& c : g_crawl) if (!c.unit) { e = &c; e->unit = self; e->rno = 0xFF; break; }
+    // Hive2 2026-11-24: the slots were never freed: after 4 boss units (reloads / warps) no new one ever dropped
+    if (!e) { static unsigned rr; e = &g_crawl[rr++ % 4]; e->unit = self; e->rno = 0xFF; }
     if (e) {
         if (rno == 2 && e->rno != 2) { e->since = now; e->life = life; }   // a new crawl
         if (rno == 2) {
@@ -264,6 +351,11 @@ bool WantDrop(BYTE* self, const char** why) {
 
 void __fastcall hkAk40Act94(BYTE* self, void* edx) {
     BossDeathCheck(self);
+    {   // Hive2 2026-11-24: alive again in a group-2 act (a new boss at a reused address): forget an old death entry
+        AcquireSRWLockExclusive(&g_deadLock);
+        if (Dying* d = DyingOf(self, false)) d->unit = nullptr;
+        ReleaseSRWLockExclusive(&g_deadLock);
+    }
     const char* why = nullptr;
     bool forced = false, had = false;
     if (WantDrop(self, &why)) {
@@ -279,25 +371,164 @@ void __fastcall hkAk40Act94(BYTE* self, void* edx) {
             Log("lp1 boss: uAk40 %p drop attack (%s), step now %u, %ld so far", self, why, rno, k);
     }
 }
-void __fastcall hkAk40Act96(BYTE* self, void* edx) { BossDeathCheck(self); oAk40Act96(self, edx); }
+void __fastcall hkAk40Act96(BYTE* self, void* edx) {
+    BossDeathCheck(self);
+    bool lent = false;
+    DeathActAssist(self, &lent);
+    oAk40Act96(self, edx);
+    if (lent) { __try { self[0x2A8] &= (BYTE)~1; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+}
 
-// game thread (mission frame): LP1's uAk40 death flag
-void BossFrame(const char* stage, double, float) {
+// ---- hidden until its wake (Hive2 2026-11-24, [LP1Test] BossHideAsleep=1)
+// LP1 creates a group's units when the group wakes (s111 group 6 = uAk40 at zone s0); LP2 creates every ObjSet record
+// at the stage load, so our boss hung from the hive ceiling, drawn, before its wake (Eye s111 #2). Real LP1
+// (game\LP1r, shot work\scratch\hive2\lp1 h2_boss_prewake): only the holes. Ours: its Draw bit (+4 0x800) is off
+// until LP2's group-6 wake bit (sPlanetMain mEnemySetFlag +0x14680) comes, then on again.
+bool g_hideAsleep = true;
+bool g_iceLight = false;                // [LP1Test] BossIceLight (default 0: tested, blown out)
+constexpr DWORD kOm4023Vtable = 0x01559880;
+volatile LONG g_iceLit;
+constexpr DWORD kPlanetMain = 0x018D08AC, kPlanetUnit = 0x018D0CD0;
+constexpr int kEnemySetFlag = 0x14680;
+std::vector<BYTE*> g_hiddenBoss;
+bool g_hideScanned;
+double g_stageAt;
+template <class T> bool RdT(const void* p, T* out) { __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+bool WrU(void* p, DWORD v) { __try { *(DWORD*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+bool GroupWoken(int g) {
+    BYTE* pm = nullptr; DWORD w = 0;
+    return RdT((void*)kPlanetMain, &pm) && pm && RdT(pm + kEnemySetFlag + (g >> 5) * 4, &w) && (w & (0x80000000u >> (g & 31))) != 0;
+}
+template <class F> void EachUnit(F f) {
+    BYTE* su = nullptr;
+    if (!RdT((void*)kPlanetUnit, &su) || !su) return;
+    for (int line = 0; line < 48; line++) {
+        BYTE* u = nullptr;
+        RdT(su + 0x20 + line * 0x18 + 0xC, &u);
+        for (int n = 0; u && n < 8192; n++) {
+            DWORD fl = 0;
+            if (RdT(u + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2)) f(u);
+            BYTE* next = nullptr;
+            if (!RdT(u + 0xC, &next)) break;
+            u = next;
+        }
+    }
+}
+void HideAsleepBoss(const char* stage, double now) {
+    if (!g_hideAsleep || strcmp(stage, "s111") != 0) return;
+    if (!g_stageAt) g_stageAt = now;
+    bool woke = GroupWoken(6);
+    if (!woke) {
+        // LP2 makes the units a few frames after our stage load: look until it is there (and again if LP2 redraws it)
+        int n = 0;
+        EachUnit([&](BYTE* u) {
+            DWORD vt = 0, fl = 0; BYTE g = 0xFF;
+            if (!RdT(u, &vt) || vt != kAk40Vtable || !RdT(u + 4, &fl) || !(fl & 0x800)) return;
+            RdT(u + 0xCD1, &g);
+            if (g != 6) return;
+            if (WrU(u + 4, fl & ~0x800u)) {
+                if (std::find(g_hiddenBoss.begin(), g_hiddenBoss.end(), u) == g_hiddenBoss.end()) g_hiddenBoss.push_back(u);
+                n++;
+            }
+        });
+        if (n && !g_hideScanned) {
+            g_hideScanned = true;
+            Lp1MissionLog("hive2: s111's uAk40 made at the load by LP2 is hidden until group 6 wakes (LP1 creates it at the wake, zone s0)");
+        }
+        return;
+    }
+    if (g_hiddenBoss.empty()) return;
+    int n = 0;
+    for (BYTE* u : g_hiddenBoss) {
+        DWORD vt = 0, fl = 0;
+        if (RdT(u, &vt) && vt == kAk40Vtable && RdT(u + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2) && WrU(u + 4, fl | 0x800u)) n++;
+    }
+    g_hiddenBoss.clear();
+    Lp1MissionLog("hive2: s111 group 6 woke: uAk40 drawn again (%d)", n);
+}
+
+// game thread (mission frame): LP1's uAk40 death flag, the clear from its actDie, the pre-wake hide
+void BossFrame(const char* stage, double now, float) {
     if (InterlockedExchange(&g_flagWanted, 0)) {
         if (!Lp1MissionTest(13, 6)) Lp1MissionFlag(13, 6, 1, "hive: uAk40 dead (LP1's death flag, mission [5] 0x2000000)");
-        Lp1MissionLog("hive: uAk40 at life 0 in %s: mission [5] 0x2000000 (LP1's uAk40 death flag)", stage);
+        Lp1MissionLog("hive: uAk40 at life 0 in %s: mission [5] 0x2000000 (LP1's uAk40 death flag)%s", stage,
+                      g_deathMode == 2 ? "; LP1's own death act runs (carcass on the ceiling, clear 4 s later)" : "");
+    }
+    if (InterlockedExchange(&g_clearWanted, 0))
+        Lp1MissionRequestClear("hive2: uAk40 actDie 0x00A6E290 step 1 (LP1 requestMissionClear 4 s after the carcass)");
+    if (stage) HideAsleepBoss(stage, now);
+    // Hive2 2026-11-24: the ice carcass uOm4023 (uOmBossDieIce) is lit by the LP1 stage's light group 0x2000 (LP1's
+    // hemisphere x 1.5, env_mod.py), which turns LP2's ice shader into polished chrome; LP1's shards are matte white.
+    // As Kin2's frozen Akrid (lp1_akrid.cpp IceFrame): LP2's character rig 0x10000 instead. [LP1Test] BossIceLight=1.
+    // Tested (LP2m 17:22, shot 20261124-172258): the shards glow blown-out white with bloom, further from LP1's matte
+    // white than the stage light's chrome: default 0. The carcass shading stays an open item (LP2's ice shader).
+    if (g_iceLight && stage && !strcmp(stage, "s111")) {
+        EachUnit([&](BYTE* u) {
+            DWORD vt = 0, grp = 0;
+            if (RdT(u, &vt) && vt == kOm4023Vtable && RdT(u + 0x14C, &grp) && (grp & 0x2000)) {
+                WrU(u + 0x14C, (grp & ~0x2000u) | 0x10000u);
+                if (InterlockedIncrement(&g_iceLit) == 1) Lp1MissionLog("hive2: uAk40's ice carcass uOm4023 %p lit by LP2's character rig (0x10000), not the stage's 0x2000", u);
+            }
+        });
     }
 }
 void BossUnload(const char*) {
     AcquireSRWLockExclusive(&g_deadLock);
     for (auto& d : g_dead) d.unit = nullptr;
+    for (auto& d : g_dying) d.unit = nullptr;
+    for (auto& c : g_crawl) c.unit = nullptr;   // Hive2
     ReleaseSRWLockExclusive(&g_deadLock);
+    g_hiddenBoss.clear();
+    g_hideScanned = false;
+    g_stageAt = 0;
+    g_iceLit = 0;
 }
 const Lp1StageHook kBossHook = {"hive boss", nullptr, nullptr, BossFrame, nullptr, BossUnload};
 
 }  // namespace
 
 bool Lp1BossStageUp() { return Lp1StageUp(); }   // lp1_guards.cpp
+// Hive2 2026-11-24: LP1's textures for the rock rain's rocks (and, switched, the boss / its ice carcass): tables made by
+// work\lp1-port\lp1_boss.py under lpc\boss\; lp1_redirect.cpp appends them to every LP1 table set ("" = off / missing)
+std::string Lp1BossTables() {
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    std::string out;
+    const char* skin = "lpc\\boss\\redirect_lp1_skin.txt";
+    std::wstring w(skin, skin + strlen(skin));
+    if (GetPrivateProfileIntW(L"LP1Test", L"BossLp1Skin", 0, ini.c_str()) &&
+        GetFileAttributesW((g_gameDir + L"\\nativePC\\" + w).c_str()) != INVALID_FILE_ATTRIBUTES)
+        out = skin;
+    return out;
+}
+// lp1_redirect.cpp (Lp1SetTable): a stage's own extra table after its tables, "" = none. tables = the stage's set,
+// e.g. "lpc\redirect_env_full_s111.txt;..." -> lpc\boss\redirect_s111.txt (s111: the rain rocks' LP1 skin)
+std::string Lp1BossStageTable(const std::string& tables) {
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    if (!GetPrivateProfileIntW(L"LP1Test", L"BossLp1Rocks", 1, ini.c_str())) return "";
+    size_t i = tables.find("_s");
+    while (i != std::string::npos) {
+        if (i + 5 <= tables.size() && isdigit((unsigned char)tables[i + 2]) && isdigit((unsigned char)tables[i + 3]) &&
+            isdigit((unsigned char)tables[i + 4])) {
+            std::string t = "lpc\\boss\\redirect_" + tables.substr(i + 1, 4) + ".txt";
+            std::wstring w(t.begin(), t.end());
+            if (GetFileAttributesW((g_gameDir + L"\\nativePC\\" + w).c_str()) != INVALID_FILE_ATTRIBUTES) return t;
+            return "";
+        }
+        i = tables.find("_s", i + 1);
+    }
+    return "";
+}
+// mission.cpp's boss watch (Hive2 2026-11-24): a uAk40 at life 0 that is still running LP1's death act counts as
+// present (not on the boss bar), so the clear waits for its actDie as in LP1
+bool Lp1BossDying(void* unit) {
+    if (g_deathMode != 2 || !unit) return false;
+    BYTE* u = (BYTE*)unit;
+    DWORD vt = 0, fl = 0;
+    __try {
+        vt = *(DWORD*)u; fl = *(DWORD*)(u + 4);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    return vt == kAk40Vtable && ((fl & 7) == 1 || (fl & 7) == 2);
+}
 long Lp1BossDeathsForced() { return g_deathsForced; }
 long Lp1BossRocksFixed() { return g_rocksFixed; }
 
@@ -312,19 +543,30 @@ void Lp1BossInstall() {
         HookCode((void*)0x00D56A50, (void*)hkRockSetup, (void**)&oRockSetup, "uOm862e::vfunc_52 0x00D56A50 (LP1 boss rock fix)");
     else
         Log("lp1 boss: rock fix off ([LP1Test] BossRockFix=0)");
-    g_deathFix = GetPrivateProfileIntW(L"LP1Test", L"BossDeath", 1, ini.c_str()) != 0;
+    g_deathMode = GetPrivateProfileIntW(L"LP1Test", L"BossDeath", 2, ini.c_str());   // Hive2: 2 = LP1's own death
+    g_deathFix = g_deathMode != 0;
+    g_hideAsleep = GetPrivateProfileIntW(L"LP1Test", L"BossHideAsleep", 1, ini.c_str()) != 0;
+    g_iceLight = GetPrivateProfileIntW(L"LP1Test", L"BossIceLight", 0, ini.c_str()) != 0;
     wchar_t w[32] = {};
+    GetPrivateProfileStringW(L"LP1Test", L"BossLandAfter", L"0.3", w, 32, ini.c_str());
+    g_landAfter = (float)_wtof(w);
+    if (!(g_landAfter >= 0.f && g_landAfter < 30.f)) g_landAfter = 0.3f;
+    GetPrivateProfileStringW(L"LP1Test", L"BossDeathMax", L"45", w, 32, ini.c_str());
+    g_deathMax = (float)_wtof(w);
+    if (!(g_deathMax > 1.f && g_deathMax < 600.f)) g_deathMax = 45.f;
+    if (g_deathMode == 2)
+        HookCode((void*)0x008D7A00, (void*)hkKillCount, (void**)&oKillCount, "sInfoManager 0x008D7A00 (uAk40 actDie: LP1's mission clear)");
     GetPrivateProfileStringW(L"LP1Test", L"BossDeathDelay", L"3", w, 32, ini.c_str());
     g_deathDelay = (float)_wtof(w);
     if (!(g_deathDelay >= 0.f && g_deathDelay < 120.f)) g_deathDelay = 3.f;
     g_dropAssist = GetPrivateProfileIntW(L"LP1Test", L"BossDropAssist", 1, ini.c_str()) != 0;
-    GetPrivateProfileStringW(L"LP1Test", L"BossDropEvery", L"12", w, 32, ini.c_str());
+    GetPrivateProfileStringW(L"LP1Test", L"BossDropEvery", L"3.6", w, 32, ini.c_str());
     g_dropEvery = (float)_wtof(w);
-    if (!(g_dropEvery > 0.f && g_dropEvery < 600.f)) g_dropEvery = 12.f;
+    if (!(g_dropEvery > 0.f && g_dropEvery < 600.f)) g_dropEvery = 3.6f;
+    Lp1MissionAddHook(&kBossHook);   // Hive2 2026-11-24: always (the pre-wake hide runs from it too)
     if (g_deathFix || g_dropAssist) {
         HookCode((void*)0x00A747B0, (void*)hkAk40Act94, (void**)&oAk40Act94, "uAk40::vfunc_94 0x00A747B0 (LP1 boss death)");
         HookCode((void*)0x00A747C0, (void*)hkAk40Act96, (void**)&oAk40Act96, "uAk40::vfunc_96 0x00A747C0 (LP1 boss death)");
-        Lp1MissionAddHook(&kBossHook);
     } else {
         Log("lp1 boss: death fix and drop assist off ([LP1Test] BossDeath=0, BossDropAssist=0)");
     }

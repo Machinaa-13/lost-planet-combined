@@ -45,6 +45,7 @@
 
 using door::Json;
 
+bool Lp1BossDying(void* unit);   // lp1_boss.cpp (Hive2 2026-11-24): uAk40 still in LP1's death act
 namespace {
 
 typedef unsigned char u8;
@@ -720,7 +721,11 @@ void WatchBosses(double now) {
                 // LP2's uAk40 at life 0 drops from the ceiling and lies there with its state still "alive" (its LP1
                 // death sequence isn't in LP2): life <= 0 counts as down
                 float life = 1.f;
-                if (SafeLife(u, &life) && life <= 0.f) return;
+                if (SafeLife(u, &life) && life <= 0.f) {
+                    // Hive2 2026-11-24: LP1's own uAk40 death act still running (lp1_boss.cpp): present, not on the bar
+                    if (Lp1BossDying(u)) alive++;
+                    return;
+                }
                 alive++;
                 if (!liveUnit) liveUnit = u;
             }
