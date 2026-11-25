@@ -26,7 +26,9 @@ GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
 EVENT_SETS = {   # stage -> LP1 effect sets spawned by unit code at their own world positions
     "s104": ["s10425", "s10415", "s10422"],
 }
-SE_BANKS = [("s104", B.join(("EF", "EF_AK00_TOJO", "EF_AK00_TOJO")), "EF_AK00_TOJO")]
+SE_BANKS = [("s104", B.join(("EF", "EF_AK00_TOJO", "EF_AK00_TOJO")), "EF_AK00_TOJO"),
+            # Akfix 2026-11-24: s223's tutorial Akrid entrance (LP1 uAk09::vfunc_52 0x00754930; lp1_akfix.cpp plays request 0)
+            ("s223", B.join(("EF", "EF_AK09_TOJO", "EF_AK09_TOJO")), "EF_AK09_TOJO")]
 
 
 def convert_event_sets(stage, out, dry=False):
