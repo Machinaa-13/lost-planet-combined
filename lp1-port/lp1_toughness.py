@@ -43,7 +43,17 @@ BLAST = {
 }
 # Akrid attacks on humans (you, partners) on LP1 stages: <attacker class>=<factor> (attacker = the shell / unit that
 # hit, or its owner). factor = (LP1 damage / 10) / ours damage per attack, measured (see MELEE_EVIDENCE).
-MELEE = {}
+# Measured 2026-11-25 (Tough2): LP1 = LP1h rig hitlog on you (work\scratch	ough2\lp1_melee2.py, s104), ours = LP2x
+# `mission tough dmglog` on you (ours_melee2.py, s104), damage per attack:
+#   uAk09 Dongo   LP1 400 (x5) / 500 (x1)   ours 60 / 75 (acts 0x0102 / 0x0107)   -> 40/60 = 50/75 = 0.6667
+#   uAk0B Sepia   LP1 120 (Akfix, 7 bites)  ours 45                               -> 12/45 = 0.2667
+#   uAk01 Trilid  LP1 80 (x2)               ours 32 (x4)                          -> 8/32 = 0.25
+# Not measured (factor 1 = LP2's): uAk00 Chryatis, uAk40 boss; the Green Eye's lunge is lethal in both (Akfix).
+MELEE = {
+    "uAk09": 40.0 / 60.0,
+    "uAk0B": 12.0 / 45.0,
+    "uAk01": 8.0 / 32.0,
+}
 
 
 def table():
@@ -70,7 +80,7 @@ def main():
     lines += ["", "; LP1 blast damage / 10, flat, on LP1-stage enemies: <shell>@<LP2 damage>=<damage> (Tough2)", "[Blast]"]
     lines += ["%s=%g" % (k, v) for k, v in sorted(BLAST.items())]
     lines += ["", "; Akrid attacks on humans on LP1 stages: <attacker class>=<factor> (Tough2)", "[Melee]"]
-    lines += ["%s=%g" % (k, v) for k, v in sorted(MELEE.items())]
+    lines += ["%s=%.5f" % (k, v) for k, v in sorted(MELEE.items())]
     text = "\r\n".join(lines) + "\r\n"
     print(text)
     if not a.dry:
