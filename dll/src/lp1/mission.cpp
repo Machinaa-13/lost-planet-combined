@@ -28,11 +28,13 @@
 #include "../dev/spawn.h"  // SpawnUnitNow: stand-in for broken boss classes
 #include "../door/json.h"
 #include "mission.h"
+#include "lp1_flow.h"   // Flow 2026-11-24
 #include "lp1_voice.h"  // Chime 2026-11-02: Lp1VoiceOnShow / Lp1VoiceInstall
 #include "lp1_s223_extra.h"  // Script3 2026-11-03: Lp1S223ExtraInstall, LP1 HUD prompts (Lp1ExtraOverlayWanted / Draw)
 #include "lp1_demo.h"  // Cine 2026-11-03: LP1 cut-scenes (Lp1DemoInstall, Lp1DemoOverlayWanted / Draw)
 #include "lp1_ak10.h"  // Ak10 2026-11-03: LP1 uAk10 in s223 (Lp1Ak10Install, Lp1Ak10Prefix)
 #include "lp1_radio_ui.h"  // Callsign 2026-11-05: the radio line's caller name (Lp1RadioDraw)
+#include "lp1_hints.h"  // Hint 2026-11-24: LP1's hint screens (Lp1HintsFrame, Lp1HintHolding)
 #include "imgui.h"
 #include "../ui/ui_internal.h"  // the LPC UI fonts (ui::GetFont), when [UI] NewMenus loaded them
 #include <cfloat>
@@ -45,6 +47,7 @@
 
 using door::Json;
 
+bool Lp1BossDying(void* unit);   // lp1_boss.cpp (Hive2 2026-11-24): uAk40 still in LP1's death act
 namespace {
 
 typedef unsigned char u8;
@@ -720,7 +723,11 @@ void WatchBosses(double now) {
                 // LP2's uAk40 at life 0 drops from the ceiling and lies there with its state still "alive" (its LP1
                 // death sequence isn't in LP2): life <= 0 counts as down
                 float life = 1.f;
-                if (SafeLife(u, &life) && life <= 0.f) return;
+                if (SafeLife(u, &life) && life <= 0.f) {
+                    // Hive2 2026-11-24: LP1's own uAk40 death act still running (lp1_boss.cpp): present, not on the bar
+                    if (Lp1BossDying(u)) alive++;
+                    return;
+                }
                 alive++;
                 if (!liveUnit) liveUnit = u;
             }
@@ -812,6 +819,11 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
         g_missionNo = s.mission;
         for (auto& w : g_flags.mission) w = 0;
         g_flags.other.clear();
+        // Hint 2026-11-24 (parity s223-HU13): LP1 cMissionBase::start 0x009CF8F0 -> 0x0067FC40 also clears global[0], the
+        // HUD prompt word (0/5 Fire Anchor, 0/7 Activate Wire ...); 0x00986730 drops hints wanted but not shown (1/n
+        // without 2/n). Global 1 / 2 (the hints seen) stay.
+        g_flags.global[0] = 0;
+        g_flags.global[1] &= g_flags.global[2];
         g_radioPend = {};
         g_cleared = g_panel = false;
         g_cp = Checkpoint();
@@ -861,7 +873,8 @@ bool ReportTakesClear() {
 void EnterClear(double now) {
     g_cleared = true;
     g_clearedAt = now;
-    if (g_st.lastOfMission && ReportTakesClear()) Lp1DemoMissionEnd(g_st.mission, "mission clear");   // Cine 2026-11-03: LP1 flow demos (Mission 0: d22x02, d70000); with our own panel the stage hooks stop, so only with the Action Report
+    if (g_st.lastOfMission && ReportTakesClear() && Lp1FlowDemosAtClear(g_st.mission)) Lp1DemoMissionEnd(g_st.mission, "mission clear");   // Flow 2026-11-24: from Mission 1 on the demos follow the report (lp1_flow.cpp)
+    // Cine 2026-11-03: LP1 flow demos (Mission 0: d22x02, d70000); with our own panel the stage hooks stop, so only with the Action Report
     if (g_st.lastOfMission && ReportTakesClear()) {
         Event("MISSION %d COMPLETE (%s): the Action Report takes it", g_st.mission, g_st.missionName.c_str());
     } else if (g_st.lastOfMission) {
@@ -899,6 +912,7 @@ std::string Lp1GrapplePrefix(const std::string& stage);   // Squad2 2026-11-08: 
 void Lp1MissionInstall() {
     Lp1GuardsInstall();    // Havok body guard for LP1 classes (uAk40)
     Lp1BossInstall();      // Hive 2026-11-02: the real uAk40 (lp1_boss.cpp)
+    { void Lp1DoorLampsInstall(); Lp1DoorLampsInstall(); }   // Hive2 2026-11-24: LP1 door lamps (lp1_doorlamps.cpp), [LP1Test] DoorLamps
     Lp1SquadInstall();     // Squad1 2026-11-02: Wayne's squad, LP1 friendly NPCs (lp1_squad.cpp)
     Lp1DoorsInstall();     // Hatch 2026-11-02: LP1 doors uOm83xx + uOm8317 flag mirror (lp1_doors.cpp)
     Lp1EventsInstall();    // Script 2026-11-02: LP1 real-time events, s223 squad scripts, cScr223 (lp1_events.cpp)
@@ -916,10 +930,14 @@ void Lp1MissionInstall() {
     Lp1GrappleInstall();   // Squad2 2026-11-08: AI grapple, nav-mesh anchor links + squad spots (lp1_grapple.cpp), [LP1Test] GrappleNav
     { void Lp1BreakInstall(); Lp1BreakInstall(); }   // Props2 2026-11-08: LP1 breakables (lp1_break.cpp), [LP1Test] Breakables
     { void Lp1OddsInstall(); Lp1OddsInstall(); }     // Odds 2026-11-08: windmill rotors, damage zones, Green Eye damage, deaths watch (lp1_odds.cpp)
+    { void Lp1HintsInstall(); Lp1HintsInstall(); }   // Hint 2026-11-24: LP1 hint screens drawn + paused (lp1_hints.cpp), [LP1Test] Hints
     { void Lp1FinalInstall(); Lp1FinalInstall(); }   // Final 2026-11-08: audit fixes: LP1 hint flags, s111 13/6 at the boss wake, s104 13/2 / roof pieces (lp1_final.cpp), [LP1Test] FinalFixes
     { void Lp1MarksInstall(); Lp1MarksInstall(); }   // Results 2026-11-08: LP1 target marks (lp1_marks.cpp), [LP1Test] TargetMarks
     { void Lp1DoorSfxInstall(); Lp1DoorSfxInstall(); }   // Gait 2026-11-08: LP1 door sounds OM_8317 / OM_8318 (lp1_doorsfx.cpp), [LP1Test] DoorSfx
     { void Lp1NpcAimInstall(); Lp1NpcAimInstall(); }     // Gait 2026-11-08: squad aim follows the way they move (lp1_npcaim.cpp), [LP1Test] NpcAim
+    { void Lp1ViscullInstall(); Lp1ViscullInstall(); }   // Flicker2 2026-11-24: LP1's 200 m object draw range (lp1_viscull.cpp), [LP1Test] Lp1DrawRange
+    Lp1FlowInstall();      // Flow 2026-11-24: LP1 AI partners host rule + LP1's flow between missions (lp1_flow.cpp)
+    { void Lp1VsOnlyInstall(); Lp1VsOnlyInstall(); }     // End0: s223 after the gate, on foot with no T-ENG = death (lp1_vsonly.cpp), [LP1Test] VsOnlyRule
     std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);
@@ -977,6 +995,7 @@ void Lp1MissionFrame() {
     if (strcmp(CurrentScene(), "aArea_1_08") != 0) return;
     std::string ws;
     if (WarpStatus(&ws) == WarpState::Loading) return;
+    if (g_loaded) Lp1HintsFrame(now);   // Hint 2026-11-24: LP1's hint screen (lp1_hints.cpp); here: it must tick while the game is paused
     u8* me = Me();
     if (!me) return;
     std::string stage = StageFromTables(Lp1CurrentTable());
@@ -1043,11 +1062,13 @@ void Lp1MissionFrame() {
                         // during a demo waited for a demo that waited for the hooks)
     if (g_dead || g_jump.active || g_panel) return;
     if (now - g_loadedAt < 0.5) return;
+    const bool hintHold = Lp1HintHolding();   // LP1: SYS_EXPOSITION_NOW pauses sUnit lines 0..24 (events, NPCs, enemies); zones still fire
 
     bool stop = false;
     CheckZones(g_st.hit, me, p, &stop);
     if (!stop) CheckZones(g_st.set, me, p, &stop);
     if (stop) return;
+    if (hintHold) { if (ClearBit() && !g_cleared) EnterClear(now); return; }   // Hint 2026-11-24: radio, hooks, bosses wait for the hint
     WatchPosts();   // lead 2026-11-02: data post capture -> LP1's radio request (Mission 1: message 42)
     {   // Stage2 2026-11-07: LP1 stops at the first one shown, except "always" entries; "sets" requests a follow-up (mission 9)
         bool shown = false;
@@ -1408,6 +1429,7 @@ bool Lp1MissionOverlayWanted() {
 }
 
 void Lp1MissionDraw() {
+    if (Lp1IntermissionNow().up) return;   // Flow 2026-11-24: nothing of the stage (radio line, prompts) over the InterMission screen
     Lp1DemoDraw();   // Cine 2026-11-03: LP1 cut-scene subtitles / fades (lp1_demo.cpp; own lock, no mission lock)
     std::string text, panel;
     bool showPanel, armed = false;

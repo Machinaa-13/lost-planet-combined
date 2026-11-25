@@ -62,7 +62,13 @@ STEPS = {
              done={"flag": [13, 10]}),
         dict(text="Split up and regroup at the rendezvous point", msg=7, show={"flag": [13, 10]},
              done={"any": [{"flag": [13, 6]}, {"flag": [13, 23]}, {"clear": 1}]}),
+        # End0 2026-11-08: boarding doesn't end Mission 0 (real LP1): the gate rises (13/8), you drive out through it
+        # (h23 13/19) and the mission ends when Green Eye's script 12 reaches you (cmd 0x10 = requestMissionClear).
         dict(text="Get in a Vital Suit", msg=10, show={"any": [{"flag": [13, 6]}, {"flag": [13, 23]}]},
+             done={"any": [{"flag": [13, 8]}, {"clear": 1}]}),
+        dict(text="Move out through the gate", show={"flag": [13, 8]},
+             done={"any": [{"flag": [13, 19]}, {"clear": 1}]}),
+        dict(text="Intercept the Green Eye", msg=10, show={"flag": [13, 19]},
              done={"clear": 1}),
     ],
     "s104": [
