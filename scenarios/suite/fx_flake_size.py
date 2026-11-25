@@ -43,6 +43,10 @@ def run(s):
     lp1_k = aspect / (16 / 9)
     s.number("aspect", round(aspect, 4))
 
+    s.call("fx", "test", "gpusize", 2); s.sleep(0.5)
+    if not status(s).get("gpu_flake_submits", 0):   # data without "gpu" lines (lp1_effects.py older than Blizzard's)
+        s.check("no LP1 GPU flake data in this copy (run lp1_effects.py --stage s104): size checks skipped", True)
+        return
     ks = {}
     for fov in (50, 71):
         s.ini("Camera.FOV", fov); s.sleep(1.0)
