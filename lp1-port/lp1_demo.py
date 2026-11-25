@@ -337,6 +337,22 @@ LOD_NEAR, LOD_FAR = 200000, 400000   # MOD +0x70 / +0x74 (cm)
 VERTEX_LIMIT = 60000      # LP2 MOD indices are u16 (lp1_char.build_model asserts 0xFFFF per vertex run)
 
 
+DROP_FAR_LOD = True      # GreenEye 2026-11-24: False = the old behaviour (LP1's near and far LOD sets both drawn)
+
+
+def far_lod_meshes(d, skin):
+    """GreenEye 2026-11-24: LP1 mesh +5 = LOD mask (0x01 near, 0xFE far, 0xFF both; notes\\engine\\rendering.md).
+    LP1 draws one set by distance; LP2 can't switch, so both sets were drawn on top of each other (ak10, ak09, vs04,
+    vs46: coarse far surfaces poking through the near ones). The far meshes of a mesh group that has a near mesh
+    are dropped; a group drawn only in the far set keeps it."""
+    if not DROP_FAR_LOD:
+        return set()
+    o_mesh = skin.m.o_mesh
+    mask = [d[o_mesh + 0x34 * mi + 5] for mi in range(len(skin.meshes))]
+    near = {me["group"] for mi, me in enumerate(skin.meshes) if mask[mi] & 1}
+    return {mi for mi, me in enumerate(skin.meshes) if not mask[mi] & 1 and me["group"] in near}
+
+
 def convert_model(src, path, out_dir, rel_dir):
     """LP1 skinned MOD -> LP2 MOD(s) on the model's own LP1 skeleton + its textures.
     Returns ([model bytes, ...] (more than one when LP1's model has more vertices than one LP2 model can index:
@@ -355,6 +371,9 @@ def convert_model(src, path, out_dir, rel_dir):
     geo = skin.m
     for mi, me in enumerate(skin.meshes):
         off = struct.unpack_from("<I", d, geo.o_mesh + 0x34 * mi + 0x14)[0] // 32
+        # GreenEye 2026-11-24: + mesh +0x24 = the vertex base of models over 65,536 vertices (ak10: 65458 from mesh
+        # 58 on, as lp1_ak10_model.py); without it those meshes took other meshes' vertices (shards over the Green Eye)
+        off += struct.unpack_from("<I", d, geo.o_mesh + 0x34 * mi + 0x24)[0]
         me["seg"] = off
         me["vstart"] += off
     plain_tris = geo.triangles
@@ -446,7 +465,7 @@ def convert_model(src, path, out_dir, rel_dir):
             v["w"] = sorted(((bid, w / tot) for bid, w in acc.items()), key=lambda x: -x[1])[:4]
             vcache[(mi, k)] = v
         return vcache[(mi, k)]
-    drop = lp1_char.overlay_meshes(skin)
+    drop = lp1_char.overlay_meshes(skin) | far_lod_meshes(d, skin)
     chunks, cur, cnt = [], [], 0
     for mi, me in enumerate(skin.meshes):
         if mi in drop:
