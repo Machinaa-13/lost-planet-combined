@@ -291,6 +291,24 @@ def fk(k):
     return "%s %s%s" % (c, key, " #%d" % n if n > 1 else "")
 
 
+def grouped(items):
+    """[(t, (cat, key, n))] -> 'cat key@t', repeats of a key folded into 'cat key x12 @t0..t1'"""
+    by = {}
+    order = []
+    for v, k in items:
+        kk = (k[0], k[1])
+        if kk not in by:
+            by[kk] = []
+            order.append(kk)
+        by[kk].append(v)
+    out = []
+    for kk in order:
+        ts = by[kk]
+        name = "%s %s" % kk if kk[1] != "" else kk[0]
+        out.append("%s@%.1f" % (name, ts[0]) if len(ts) == 1 else "%s x%d @%.1f..%.1f" % (name, len(ts), ts[0], ts[-1]))
+    return "; ".join(out)
+
+
 def report(stage, lp1, ours, pairs, rows, tol, lp1_norm, ours_norm):
     L = ["# Audio cues LP1 vs ours: %s" % stage, ""]
     L.append("Cue lists from compare.py's event logs (LP1: lp1door hooks; ours: lp1_cuelog / lp1_voice door events). "
@@ -317,8 +335,7 @@ def report(stage, lp1, ours, pairs, rows, tol, lp1_norm, ours_norm):
             continue
         at = "start" if pos is None else "%.0f %.0f %.0f" % tuple(pos)
         L.append("| %d | %s | %s | %s | %s |" % (
-            i, at, "; ".join("%s@%.1f" % (fk(k), v) for v, k in oa) or "-",
-            "; ".join("%s@%.1f" % (fk(k), v) for v, k in ob) or "-",
+            i, at, grouped(oa) or "-", grouped(ob) or "-",
             "; ".join("%s %.1f / %.1f" % (fk(k), a, b) for a, b, k in late) or "-"))
     L.append("")
     for name, norm in (("LP1", lp1_norm), ("ours", ours_norm)):
@@ -339,6 +356,7 @@ def check(base, ours_ev, stage, tol=None):
     tol = base.get("tol", 0.5) if tol is None else tol
     cats = set(base["check_cats"])
     ign = set(base.get("ignore", []))
+    tign = set(base.get("timing_ignore", []))   # cues whose time depends on something else (InterMission: Flow)
     on = stage_filter(norm_ours(ours_ev, stage), stage)
     _, osteps = steps_of(on, stage)
     ours = per_step(osteps, cats)
@@ -355,6 +373,8 @@ def check(base, ours_ev, stage, tol=None):
         for v, k in ob:
             diffs.append(["EXTRA", i, fk(k), None, v])
         for x, y, k in late:
+            if "%s %s" % (k[0], k[1]) in tign:
+                continue
             diffs.append(["TIMING", i, fk(k), x, y])
     miss = [d for d in diffs if d[0] == "MISSING"]
     extra = [d for d in diffs if d[0] == "EXTRA"]
@@ -403,7 +423,7 @@ def main():
     else:
         print(md)
     if a.baseline:
-        json.dump({"stage": a.stage, "tol": a.tol, "ignore": [],
+        json.dump({"stage": a.stage, "tol": a.tol, "ignore": [], "timing_ignore": [],
                    "check_cats": ["music", "music_off", "music_call", "voice", "page", "click", "se", "amb"],
                    "steps": [{"pos": p, "cues": c} for p, c in lp1]}, open(a.baseline, "w"), indent=1)
         print("wrote", a.baseline)
