@@ -142,6 +142,15 @@ int main(int argc, char **argv)
         g_pid = pi.dwProcessId; g_found = NULL; EnumWindows(EnumCb, 0);
         if (g_found) { GetClientRect(g_found, &lr); POINT o = { 0, 0 }; ClientToScreen(g_found, &o);
             OffsetRect(&lr, o.x, o.y); lpRect = true; }
+        /* Guard2 2026-11-24: say once whether LP1's window is out of Alt+Tab / the taskbar (guard DLL: tool window) */
+        static HWND saidFor;
+        if (g_found && g_found != saidFor) {
+            saidFor = g_found;
+            LONG ex = GetWindowLongA(g_found, GWL_EXSTYLE);
+            bool hidden = (ex & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) == (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) && !(ex & WS_EX_APPWINDOW);
+            Log("%5lu ms  LP1 window %p ex style 0x%08lX: %s", el, g_found, (unsigned long)ex,
+                hidden ? "hidden from Alt+Tab and the taskbar (tool window, never activates)" : "IN ALT+TAB / TASKBAR (old rig build?)");
+        }
         /* lead 2026-11-24 (Chris: "make lp1 not focus my screen"): keep LP1's window at the bottom of the z-order every
            poll, so it never shows over Chris's game even before the guard DLL's hooks are in */
         bool aboveFg = false;   /* only when LP1 sits above the foreground window (no z-order ping-pong between copies) */

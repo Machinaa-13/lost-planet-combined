@@ -47,6 +47,23 @@ namespace {
 int g_bgInput = 1;      // [Dev] BackgroundInput
 int g_noActivate = 0;   // [Dev] NoActivate
 int g_guardSec = 30;    // [Dev] NoActivateGuard
+// [Dev] HideWindow (Guard2 2026-11-24; default = NoActivate, so on in every copy): the main window is created as a tool
+// window that never activates (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, no WS_EX_APPWINDOW): not in Alt+Tab, not on the
+// taskbar, not activated by a click or when the window in front closes / minimises; it is shown at the bottom of the
+// z-order and never raised; any activation that still happens is handed back for the whole session. The cause it
+// fixes: every "window activated (from ... ForegroundStaging '')" of 2026-11-24 was Chris's own Alt+Tab landing in a
+// copy (Windows 11's switcher hands the foreground over through explorer's ForegroundStaging window; start_copy's
+// watcher saw 'Task Switching' in the same 30 ms each time). 9 of the 15 windows in his Alt+Tab list were our copies.
+int g_hide = 0;
+constexpr DWORD kHideEx = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+std::atomic<long> g_raisesBlocked, g_styleKept;
+// [Dev] HangReport (Guard2 2026-11-24; seconds, default 20 in copies, 0 = off): if no frame reaches Present for that
+// long, crash.cpp writes crash\<time>-hang.txt (all threads' stacks) + .dmp once; again only after frames came back.
+// Why: Parity's LP2x froze at 17:39:10 five seconds after Chris's Alt+Tab activated it, and left nothing to look at.
+int g_hangSec = 0;
+int g_testHangSec = 0;  // [Debug] TestHang=N: stall one frame N s after the start (tests the report)
+std::atomic<long> g_frames, g_hangReports;
+volatile ULONGLONG g_lastActivationMs;
 ULONGLONG g_startMs;
 HWND g_mainWnd;
 WNDPROC g_oldProc;
@@ -210,7 +227,12 @@ int NoActivateCmd(int cmd) {
     default: return cmd;  // SW_HIDE, SW_MINIMIZE, SW_SHOWNOACTIVATE, SW_SHOWNA, SW_SHOWMINNOACTIVE, SW_FORCEMINIMIZE
     }
 }
+void ToBottom(HWND h);  // below
+int VisibleAbove(HWND self);
 BOOL WINAPI hkShowWindow(HWND h, int cmd) {
+    // Guard2 2026-11-24: a new window is linked in at the TOP of the z-order; push it down while it is still hidden, so
+    // it becomes visible already behind every other window (ShowWindow's no-activate commands keep the z-order)
+    if (g_hide && h == g_mainWnd && cmd != SW_HIDE && !BgCopyFront()) ToBottom(h);
     if (!BgCopyFront()) {
         int c = NoActivateCmd(cmd);
         if (c != cmd) {
@@ -221,7 +243,14 @@ BOOL WINAPI hkShowWindow(HWND h, int cmd) {
         }
     }
     BOOL r = oShowWindow(h, cmd);
-    if (h == g_mainWnd && cmd != SW_HIDE && !BgCopyFront()) Sink(h);  // not second in Alt+Tab's list
+    if (h == g_mainWnd && cmd != SW_HIDE && !BgCopyFront()) {
+        Sink(h);  // not second in Alt+Tab's list
+        static long n;
+        if (g_hide && n++ < 3)
+            Log("bgcopy: main window shown (ShowWindow %d) %d visible window(s) above it, ex style 0x%08lX%s", cmd,
+                VisibleAbove(h), (unsigned long)GetWindowLongW(h, GWL_EXSTYLE),
+                (GetWindowLongW(h, GWL_EXSTYLE) & kHideEx) == kHideEx ? " (tool window, no activation: not in Alt+Tab / taskbar)" : " (STYLE LOST)");
+    }
     return r;
 }
 BOOL WINAPI hkSetWindowPos(HWND h, HWND after, int x, int y, int cx, int cy, UINT flags) {
@@ -266,6 +295,9 @@ bool ShellUi(HWND w) {
     static const wchar_t* cls[] = {L"XamlExplorerHostIslandWindow", L"MultitaskingViewFrame", L"TaskSwitcherWnd",
                                    L"TaskSwitcherOverlayWnd", L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd", L"TaskListThumbnailWnd"};
     for (auto* k : cls) if (!_wcsicmp(c, k)) return true;
+    // Guard2 2026-11-24: Windows 11's Alt+Tab activates the picked window through explorer's hidden ForegroundStaging
+    // window (every such activation on 2026-11-24 came with 'Task Switching' in front 10-30 ms before)
+    if (!_wcsicmp(c, L"ForegroundStaging")) return true;
     return !_wcsicmp(t, L"Task Switching") || !_wcsicmp(t, L"Task View");
 }
 bool RealAppWindow(HWND w) {  // a window of another program the user works in (where the focus can go back to)
@@ -292,6 +324,16 @@ void Sink(HWND self) {  // to the bottom of the z-order, without activating, wit
     SetWindowPos(self, HWND_BOTTOM, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
 }
+void ToBottom(HWND h) {  // the same, at once (also for a hidden window: its place is kept for when it is shown)
+    SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+}
+int VisibleAbove(HWND self) {  // visible top-level windows above this one (for the log)
+    int n = 0;
+    for (HWND w = GetTopWindow(nullptr); w && w != self; w = GetWindow(w, GW_HWNDNEXT))
+        if (IsWindowVisible(w)) n++;
+    return n;
+}
+bool Live() { return BgCopyFront() && g_armed; }  // the user clicked into the copy in front: it may be raised
 bool AboveForeground(HWND self) {  // is this copy's window above the window Chris is using?
     HWND fg = GetForegroundWindow();
     if (!RealAppWindow(fg) || !IsWindowVisible(self)) return false;
@@ -318,6 +360,25 @@ void HandBack(HWND self, HWND prev) {
         ok ? "ok" : "refused", BgCopyFront() ? "STILL THIS COPY" : "not this copy");
 }
 LRESULT CALLBACK SubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (g_hide) {  // Guard2 2026-11-24
+        if (m == WM_MOUSEACTIVATE) return MA_NOACTIVATE;  // a click never activates a hidden copy (WS_EX_NOACTIVATE, too)
+        if (m == WM_STYLECHANGING && w == (WPARAM)GWL_EXSTYLE && l) {  // nobody takes the tool-window bits off again
+            auto* s = (STYLESTRUCT*)l;
+            DWORD want = (s->styleNew | kHideEx) & ~(DWORD)WS_EX_APPWINDOW & ~(DWORD)WS_EX_TOPMOST;
+            if (want != s->styleNew) {
+                if (g_styleKept++ < 5) Log("bgcopy: ex style change 0x%08lX -> 0x%08lX kept out of Alt+Tab", s->styleNew, want);
+                s->styleNew = want;
+            }
+        }
+        if (m == WM_WINDOWPOSCHANGING && l && !Live()) {  // never raised: any z-order change goes to the bottom instead
+            auto* p = (WINDOWPOS*)l;
+            if (!(p->flags & SWP_NOZORDER) && p->hwndInsertAfter != HWND_BOTTOM) {
+                if (g_raisesBlocked++ < 5) Log("bgcopy: z-order change (insert after %p, flags 0x%X) sent to the bottom instead", p->hwndInsertAfter, p->flags);
+                p->hwndInsertAfter = HWND_BOTTOM;
+            }
+            p->flags |= SWP_NOACTIVATE;
+        }
+    }
     if (m == WM_MOUSEACTIVATE) g_clickMs = GetTickCount64();
     if ((m == WM_LBUTTONDOWN || m == WM_RBUTTONDOWN || m == WM_MBUTTONDOWN || m == WM_NCLBUTTONDOWN) && !g_armed && BgCopyFront()) {
         g_armed = true;
@@ -331,6 +392,7 @@ LRESULT CALLBACK SubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_ACTIVATE && LOWORD(w) == WA_INACTIVE) { g_armed = false; PostMessageW(h, kSinkMsg, 0, 0); }
     if (m == WM_ACTIVATE && LOWORD(w) != WA_INACTIVE) {
         g_activations++;
+        g_lastActivationMs = GetTickCount64();
         HWND from = (HWND)l;
         bool click = LOWORD(w) == WA_CLICKACTIVE || GetTickCount64() - g_clickMs < 1500;
         bool shell = ShellUi(from) || ShellUi(g_prevFgAny);
@@ -340,6 +402,10 @@ LRESULT CALLBACK SubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             g_clickActivations++;
             g_armed = true;
             Log("bgcopy: window activated by a click (from %s): allowed, input live", d);
+        } else if (g_hide) {  // Guard2 2026-11-24: out of Alt+Tab / taskbar, so no activation is the user's: whole session
+            Log("bgcopy: window activated (from %s%s) although it is hidden from Alt+Tab: handing back", d,
+                shell ? ", Windows' switching UI" : "");
+            PostMessageW(h, kHandBackMsg, 0, (LPARAM)from);
         } else if (shell && !GuardActive()) {
             g_clickActivations++;
             Log("bgcopy: window activated by Alt+Tab / taskbar (from %s): shown; input stays off until a click into it", d);
@@ -359,13 +425,29 @@ LRESULT CALLBACK SubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 
 HWND WINAPI hkCreateWindowExW(DWORD ex, LPCWSTR cls, LPCWSTR title, DWORD style, int x, int y, int w, int h,
                               HWND parent, HMENU menu, HINSTANCE inst, LPVOID param) {
+    bool main = !g_mainWnd && !parent && !(style & WS_CHILD);
+    bool vis = false;
+    if (main && g_hide) {  // Guard2 2026-11-24: a tool window that never activates, created hidden (shown below)
+        ex = (ex | kHideEx) & ~(DWORD)WS_EX_APPWINDOW & ~(DWORD)WS_EX_TOPMOST;
+        vis = (style & WS_VISIBLE) != 0;
+        style &= ~(DWORD)WS_VISIBLE;
+    }
     HWND r = oCreateWindowExW(ex, cls, title, style, x, y, w, h, parent, menu, inst, param);
-    if (r && !g_mainWnd && !parent && !(style & WS_CHILD)) {
+    if (r && main) {
         g_mainWnd = r;
         if (g_noActivate) {
             g_oldProc = (WNDPROC)SetWindowLongPtrW(r, GWLP_WNDPROC, (LONG_PTR)SubProc);
-            Log("bgcopy: main window %p watched (no activation without a click for %d s%s)", r, g_guardSec,
-                g_guardSec < 0 ? ": whole session" : "");
+            if (g_hide)
+                Log("bgcopy: main window %p is a tool window that never activates (ex 0x%08lX): not in Alt+Tab or on the "
+                    "taskbar, shown at the bottom of the z-order, any activation handed back ([Dev] HideWindow=1)", r,
+                    (unsigned long)GetWindowLongW(r, GWL_EXSTYLE));
+            else
+                Log("bgcopy: main window %p watched (no activation without a click for %d s%s)", r, g_guardSec,
+                    g_guardSec < 0 ? ": whole session" : "");
+        }
+        if (g_hide) {
+            ToBottom(r);
+            if (vis) hkShowWindow(r, SW_SHOWNOACTIVATE);
         }
     }
     return r;
@@ -478,7 +560,49 @@ static void YieldCheck() {
 }
 int BgCopyYieldFps() { return (int)g_yieldNow; }
 
+// Guard2 2026-11-24: the frame watchdog (see g_hangSec)
+void CrashHangReport(const char* detail);  // crash.cpp
+static int AppActiveByte() {  // LP2's own "window active" flag, sApp +0x20 (set by WM_ACTIVATEAPP / WM_NCACTIVATE)
+    __try {
+        BYTE* app = *(BYTE**)0x018D0CC0;
+        return app ? app[0x20] : -1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return -2; }
+}
+static DWORD WINAPI HangWatch(void*) {
+    long last = -1;
+    ULONGLONG since = GetTickCount64();
+    bool reported = false;
+    for (;;) {
+        Sleep(1000);
+        long f = g_frames.load();
+        ULONGLONG now = GetTickCount64();
+        if (f != last) {
+            if (reported) Log("bgcopy: frames again after %.1f s without one (hang report above)", (now - since) / 1000.0);
+            last = f; since = now; reported = false;
+            continue;
+        }
+        if (reported || f <= 0 || now - since < (ULONGLONG)g_hangSec * 1000ULL) continue;
+        reported = true;
+        g_hangReports++;
+        char d[400];
+        ULONGLONG la = g_lastActivationMs;
+        _snprintf_s(d, _TRUNCATE, "no frame for %.0f s (frame %ld); this copy in front %d, LP2 active byte %d, activations %ld "
+                    "(last %s%.1f s ago), hand-backs %ld, hidden %d, Chris's game running %ld",
+                    (now - since) / 1000.0, f, BgCopyFront() ? 1 : 0, AppActiveByte(), g_activations.load(),
+                    la ? "" : "never, ", la ? (now - la) / 1000.0 : 0.0, g_handBacks.load(),
+                    g_mainWnd && (GetWindowLongW(g_mainWnd, GWL_EXSTYLE) & kHideEx) == kHideEx ? 1 : 0, (long)g_chrisRunning);
+        Log("bgcopy: HANG: %s: writing a hang report", d);
+        CrashHangReport(d);
+    }
+}
+
 void BgCopyFrame() {
+    g_frames++;  // Guard2 2026-11-24: frame watchdog
+    if (g_testHangSec > 0 && GetTickCount64() - g_startMs > (ULONGLONG)g_testHangSec * 1000ULL) {  // [Debug] TestHang=N
+        g_testHangSec = 0;
+        Log("bgcopy: [Debug] TestHang: this frame stalls for %d s on purpose", g_hangSec + 5);
+        Sleep((DWORD)(g_hangSec + 5) * 1000);
+    }
     bool front = BgCopyFront();
     if (!front) {
         HWND fg = GetForegroundWindow();
@@ -514,14 +638,18 @@ void BgCopyInstall() {
     g_bgInput = GetPrivateProfileIntW(L"Dev", L"BackgroundInput", 1, ini.c_str());
     g_noActivate = GetPrivateProfileIntW(L"Dev", L"NoActivate", 0, ini.c_str());
     g_guardSec = GetPrivateProfileIntW(L"Dev", L"NoActivateGuard", 30, ini.c_str());
+    g_hide = g_noActivate ? GetPrivateProfileIntW(L"Dev", L"HideWindow", 1, ini.c_str()) : 0;  // Guard2 2026-11-24
+    g_hangSec = g_noActivate ? GetPrivateProfileIntW(L"Dev", L"HangReport", 20, ini.c_str()) : 0;  // Guard2 2026-11-24
+    if (g_hangSec > 0) CloseHandle(CreateThread(nullptr, 0, HangWatch, nullptr, 0, nullptr));
+    if (g_hangSec > 0) g_testHangSec = GetPrivateProfileIntW(L"Debug", L"TestHang", 0, ini.c_str());
     g_startMs = GetTickCount64();
     g_yieldIni = GetPrivateProfileIntW(L"Dev", L"YieldFps", 60, ini.c_str());  // Smooth 2026-11-06
     {  // Smooth 2026-11-06
         std::string a(ini.begin(), ini.end());
         GetPrivateProfileStringA("Dev", "YieldMutex", "sPlanetMain", g_yieldMutex, sizeof(g_yieldMutex), a.c_str());
     }
-    Log("bgcopy: [Dev] BackgroundInput=%d NoActivate=%d NoActivateGuard=%d YieldFps=%d", g_bgInput, g_noActivate, g_guardSec,
-        g_noActivate ? g_yieldIni : 0);  // Smooth 2026-11-06: YieldFps
+    Log("bgcopy: [Dev] BackgroundInput=%d NoActivate=%d NoActivateGuard=%d HideWindow=%d YieldFps=%d", g_bgInput, g_noActivate,
+        g_guardSec, g_hide, g_noActivate ? g_yieldIni : 0);  // Smooth 2026-11-06: YieldFps
     HMODULE exe = GetModuleHandleW(nullptr);
     if (g_bgInput == 0) {
         HMODULE u = GetModuleHandleW(L"user32.dll");
@@ -645,6 +773,9 @@ bool BgCopyDoorGet(const char* n, double* v) {
     else if (!strcmp(n, "clickActivations")) *v = g_clickActivations;
     else if (!strcmp(n, "xinputHooked")) *v = g_xsetDone ? 1 : 0;
     else if (!strcmp(n, "sinks")) *v = g_sinks;
+    else if (!strcmp(n, "hidden")) *v = g_hide && g_mainWnd && (GetWindowLongW(g_mainWnd, GWL_EXSTYLE) & kHideEx) == kHideEx ? 1 : 0;  // Guard2 2026-11-24
+    else if (!strcmp(n, "raisesBlocked")) *v = g_raisesBlocked;  // Guard2 2026-11-24
+    else if (!strcmp(n, "hangReports")) *v = g_hangReports;  // Guard2 2026-11-24
     else if (!strcmp(n, "armed")) *v = g_armed ? 1 : 0;
     else if (!strcmp(n, "selfTest")) *v = g_selfTest;
     else if (!strcmp(n, "yieldFps")) *v = g_yieldNow;          // Smooth 2026-11-06
