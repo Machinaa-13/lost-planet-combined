@@ -25,6 +25,7 @@ HOLD_TO_SET_END = os.environ.get("LP1FX_HOLD", "1") == "1"   # Cine2 2026-11-24 
 # matches LP1 at 16:9 / 50 degrees, but the demos' snow (d22x06_20_s .. 23_s) drew far bigger than LP1's under the demo
 # cameras. Scale for the demo sets (default: the stages' value)
 DEMO_T9_SCALE = os.environ.get("LP1FX_DEMO_T9_SCALE")
+OFFSET_JOINTS = os.environ.get("LP1FX_OFFSET_JOINTS", "0") == "1"   # Cine4 2026-11-25 (see convert_demo)
 
 
 def convert_demo(demo, game, log=print):
@@ -69,7 +70,14 @@ def convert_demo(demo, game, log=print):
         cv.near_fade_all = True   # Blizzard 2026-11-24: stage sets follow LP1's renderFlags 0x10 now; demo world sets keep the blanket fade
         els, why = [], {}
         by_joint = {}                    # Cine2 2026-11-24: kept elements per joint group (see groups.json below)
+        set_ej = cv.element_joints
         for k_inst, inst in enumerate(s.instances):
+            # Cine4 2026-11-25: a record's per-joint copy only moves the unit to the joint; LP2 doesn't turn the
+            # instance offset by the joint's rotation (d22x00_07_h's visor lamps at (+-4.2, 5.2, 14) on joint 10 sat
+            # behind the head). LP1FX_OFFSET_JOINTS=1: instances on a joint WITH an offset get element +0x3C (the
+            # joint's full matrix); zero-offset ones (d22x01's joint-50 breath, where +0x3C lost it) stay as before
+            cv.element_joints = set_ej or (OFFSET_JOINTS and joints[k_inst] >= 0
+                                           and sum(c * c for c in inst["pos"]) > 1.0)
             try:
                 el2, w = cv.element(inst, s.elements[inst["elem"]], world_pos=False)
             except Exception as ex:      # noqa: BLE001 - one odd element must not stop the set
