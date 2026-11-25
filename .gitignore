@@ -3,6 +3,9 @@ source-files/
 ghidra-projects/
 ghirdra-projects/
 /tools/
+# Rig 2026-11-24: work	ools\ holds our own scripts (rdoc_export.py, audio_compare.py, ...); third-party tools live in
+# the project root's tools\ (outside git). Binaries stay ignored by *.exe / *.dll below.
+!/tools/
 *.exe
 *.dll
 *.arc
