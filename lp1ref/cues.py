@@ -45,6 +45,16 @@ def bgm_of_path(p):
     return "BGM" + m.group(1).upper() if m else None
 
 
+UNIT_BANK = re.compile(r"^(AK|HM|VS|WP|MT|PL|EM|NPC)_|_VOICE|^SE_", re.I)
+
+
+def unit_bank(bank):
+    """unit / weapon / material banks (footsteps, Akrid and soldier sounds, guns, VS): LP1 plays its own, ours LP2's
+    (parity m01-AU07..AU10); listed per stage as "bank" cues, not per request. OM_ / EF_ (scripted objects and
+    events) stay "se" with their request number."""
+    return bool(UNIT_BANK.search(bank or ""))
+
+
 def bank_of(p):
     return (p or "?").replace("/", "\\").split("\\")[-1]
 
@@ -91,8 +101,10 @@ def norm_lp1(ev, stage):
                 key = ("amb", bank)
             elif bank == "SYSTEM_00":
                 key = ("menu", "%s:%s" % (bank, req))
+            elif unit_bank(bank):
+                key = ("bank", bank.upper())
             else:
-                key = ("se", "%s:%s" % (bank, req))
+                key = ("se", "%s:%s" % (bank.upper(), req))
         elif k == "lp1_row":
             key = ("row", e.get("name", ""))
         if key:
@@ -158,8 +170,10 @@ def norm_ours(ev, stage):
                     key = ("click", str(req))
             elif bank.upper().startswith("SEQ_BGS") or "\\sound\\amb" in p:
                 key = ("amb", bank.upper())
-            elif k == "cue_se":
+            elif k == "cue_se" and not unit_bank(bank):
                 key = ("se", "%s:%s" % (bank.upper(), req))
+            elif k == "cue_sev" and not p.startswith("lpc\\"):
+                key = ("bank", bank.upper())    # an LP2 bank (its own units, footsteps, weapons)
         elif k == "lp1_audio":
             m = SPEAK.search(e.get("text", ""))
             if m:
@@ -209,10 +223,10 @@ def stage_filter(norm, stage):
                 continue
         if c == "music_off" and str(k).startswith("demo:"):
             continue   # a cut-scene soundtrack ends with its demo (LP1 never fades it; ours sees the voice end)
-        if c == "amb":
-            if k in seen_amb:
+        if c in ("amb", "bank"):
+            if (c, k) in seen_amb:
                 continue
-            seen_amb.add(k)
+            seen_amb.add((c, k))
         out.append(x)
     return out
 
@@ -364,7 +378,7 @@ def main():
     ap.add_argument("--check", help="baseline json to check ours against (no lp1.json needed)")
     a = ap.parse_args()
     d = a.dir or os.path.join(T.ROOT, "work", "scratch", "sound", "run1", a.stage)
-    cats = set(DIFF_CATS + ["music_level", "menu", "row"])
+    cats = set(DIFF_CATS + ["music_level", "menu", "row", "bank"])
     ours_ev = json.load(open(a.ours or os.path.join(d, "ours.json")))["events"]
     on = stage_filter(norm_ours(ours_ev, a.stage), a.stage)
     _, osteps = steps_of(on, a.stage)

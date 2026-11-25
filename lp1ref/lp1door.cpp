@@ -139,7 +139,7 @@ static void Event(const char *kind, J &j)
     std::string b = j.done();   // "{...}" of the fields
     std::lock_guard<std::mutex> l(g_evLock);
     g_ev.push_back({ g_evSeq++, Now() - g_t0, g_frame, kind, b.substr(1, b.size() - 2) });
-    while (g_ev.size() > 4096) g_ev.pop_front();
+    while (g_ev.size() > 32768) g_ev.pop_front();   // Sound 2026-11-24: was 4096 (unit / motion SE events filled it in one s223 tour)
 }
 
 // ------------------------------------------------------------------ state for cheats / time / nav
@@ -498,7 +498,7 @@ static void __fastcall hkSeReq(void *self, void *edx, DWORD res, int req, int ow
 static bool SeOnce(const std::string &p, int req)
 {
     char k[96]; _snprintf(k, 96, "%s#%d", p.c_str(), req);
-    std::lock_guard<std::mutex> l(g_seLock); double now = Now(); auto &t = g_seReqLast[k]; if (now - t > 0.25) { t = now; return true; } return false;
+    std::lock_guard<std::mutex> l(g_seLock); double now = Now(); auto &t = g_seReqLast[k]; if (now - t > 1.0) { t = now; return true; } return false;   // unit / motion SE: one per second
 }
 typedef void(__fastcall *SeReq1_t)(void *, void *, DWORD, int, int, int, int, int);
 static SeReq1_t oSeReq1;

@@ -144,6 +144,7 @@ void PollStreams() {
 // +0x4D0 the rSoundPackage (path at +4). "cue_sev" {path} when a voice of an lpc\ package starts, "cue_sev_end".
 struct SeV { BYTE* pkg = nullptr; bool on = false; double t0 = 0; std::string path; };
 SeV g_sev[128];
+std::map<std::string, double> g_sevLast;   // LP2 packages: last event time
 bool ReadSeVoice(BYTE* snd, uint32_t i, bool* on, BYTE** pkg) {
     __try {
         BYTE* v = snd + 0x20 + i * 0x4E0;
@@ -165,7 +166,7 @@ void PollSeVoices() {
         if (on && !pkg) on = false;
         SeV& g = g_sev[i];
         if (g.on && (!on || pkg != g.pkg)) {
-            if (!g.path.empty()) {
+            if (!g.path.empty() && _strnicmp(g.path.c_str(), "lpc\\", 4) == 0) {   // ends: our LP1 packages only
                 Json j = Json::Object();
                 j["path"] = g.path;
                 j["seconds"] = (double)(int)((now - g.t0) * 100.0) / 100.0;
@@ -176,7 +177,16 @@ void PollSeVoices() {
         if (on && !g.on) {
             g.on = true; g.pkg = pkg; g.t0 = now;
             std::string p = Path(pkg);
-            g.path = (_strnicmp(p.c_str(), "lpc\\", 4) == 0 && p.find("\\voice\\") == std::string::npos) ? p : std::string();
+            // lpc\ packages (our LP1 banks, ambience): every start; LP2's own banks (units, footsteps, weapons):
+            // one event per package per 2 s, so the cue list shows which banks play (m01-AU07..AU10)
+            bool lp1 = _strnicmp(p.c_str(), "lpc\\", 4) == 0;
+            bool voice = p.find("\\voice\\") != std::string::npos;
+            g.path.clear();
+            if (lp1 && !voice) g.path = p;
+            else if (!lp1 && !p.empty() && p != "?") {
+                double& last = g_sevLast[p];
+                if (now - last > 2.0) { last = now; g.path = p; }
+            }
             if (!g.path.empty()) {
                 Json j = Json::Object();
                 j["path"] = g.path;
