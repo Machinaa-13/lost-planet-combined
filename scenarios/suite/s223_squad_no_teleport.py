@@ -1,0 +1,47 @@
+"""Squad3 2026-11-24 (WP-M, parity s223-SQ08 / s223-SQ14): the squad's scripted moves walk, run and jump; our code
+never puts a member somewhere (LP1 only warps where its own scripts say so: hm41 cmd 0x80 / npc cmd 0, kept).
+Real LP1 (game\\LP1i run 1 / Parity's run 1): after the leader's 14/1 the six members reach their split-up points and
+set 14/10..15 7.6..15.3 s (Parity: 11.2..14.1 s) after 14/1, in a random order (their scripts roll REGRND waits);
+they jump up the 1.3 m step out of the pit (LP1 act 0x0400) on the way.
+Ours before: straight lines, 2.5 s blocked -> teleport (7 of 7 after 14/1 in LP2w 16:47), members 27 / 34 s late.
+Now: walk paths on the stage's nav mesh (lpc\\s223\\squad\\nav.txt, lp1_squadnav.py) with jump steps, LP1's jumps,
+SquadStuckTeleport=0."""
+NAME = "s223 squad moves: no teleports of ours, split-up flags 14/10..15 on LP1's timing"
+NEEDS = None
+TAGS = ("lp1", "s223", "squad")
+XFAIL = None
+
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _squad3 as Q  # noqa: E402
+
+
+def run(s):
+    Q.start(s)
+    sq0 = Q.squad(s)
+    s.check("walk paths loaded (lpc\\s223\\squad\\nav.txt)", "triangles" in str(sq0.get("nav", "")), nav=sq0.get("nav"))
+    s.check("stuck teleports off (LP1 never does that)", sq0.get("stuckTeleport") == 0, value=sq0.get("stuckTeleport"))
+    fl = Q.Flags(s)
+    Q.walk(s, Q.TO_S1 + Q.AFTER, fl)
+    for _ in range(40):   # wait for the split-up flags (LP1: <= 15.3 s after 14/1)
+        fl.pull()
+        if all(fl.when(14, n) is not None for n in range(10, 16)):
+            break
+        s.sleep(0.5)
+    t141 = fl.when(14, 1)
+    sq = Q.squad(s)
+    late = {}
+    for n in range(10, 16):
+        t = fl.when(14, n)
+        late[n] = round(t - t141, 1) if (t is not None and t141 is not None) else None
+    worst = max([v for v in late.values() if v is not None] or [999])
+    s.number("split_up_after_14_1_worst", worst, " s")
+    s.number("teleports_ours", sq.get("teleportsOurs", -1))
+    s.number("jumps", sq.get("jumps", -1))
+    s.number("paths", sq.get("paths", -1))
+    s.check("14/1 came", t141 is not None)
+    s.check("all six split-up flags 14/10..15", all(v is not None for v in late.values()), flags=late)
+    s.check("the last within 25 s of 14/1 (LP1 7.6..15.3 s; before: 34 s)", worst <= 25.0, worst=worst, flags=late)
+    s.check("no teleport of ours (stuck / failed grapple / catch-up)", sq.get("teleportsOurs", 1) == 0, n=sq.get("teleportsOurs"))
+    s.check("members jumped (LP1 act 0x0400) on their way", sq.get("jumps", 0) >= 1, n=sq.get("jumps"))
