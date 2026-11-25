@@ -90,3 +90,36 @@ def encode_dxt5(w, h, rgba):
                     cbits |= j << (2 * i)
             out += bytes([a0, a1]) + abits.to_bytes(6, "little") + struct.pack("<HHI", c0, c1, cbits)
     return bytes(out)
+
+
+def desaturate_dxt1(data, tint=(0.95, 1.0, 1.03), keep=(0.35, 0.7)):
+    """DXT1 blocks -> the same picture in grey x tint, done on the two endpoint colours of each block (the texels
+    between them follow). keep = (lo, hi): an endpoint's saturation (max - min) / max below lo goes fully grey, above hi
+    keeps its colour, blended between (LP1's archive footage: the sepia cast goes, fire and lamps stay coloured).
+    The block mode (c0 > c1: 4 colours, else 3 + transparent) is kept by swapping the endpoints and remapping the
+    indices when the new colours would flip the order."""
+    out = bytearray(data)
+    swap4 = [1, 0, 3, 2]          # 4-colour mode: c0<->c1, 2/3 (the 1/3, 2/3 mixes) swap too
+    swap3 = [1, 0, 2, 3]          # 3-colour mode: c0<->c1, the midpoint and transparent stay
+    def grey(c):
+        r, g, b = _565(c)
+        y = 0.299 * r + 0.587 * g + 0.114 * b
+        mx = max(r, g, b)
+        sat = (mx - min(r, g, b)) / mx if mx else 0.0
+        k = 0.0 if not keep else min(1.0, max(0.0, (sat - keep[0]) / (keep[1] - keep[0])))
+        return _to565(tuple(min(255, int(y * t * (1 - k) + v * k + 0.5)) for t, v in zip(tint, (r, g, b))))
+    for k in range(0, len(out) - 7, 8):
+        c0, c1, bits = struct.unpack_from("<HHI", out, k)
+        g0, g1 = grey(c0), grey(c1)
+        four = c0 > c1
+        if four and g0 <= g1 or not four and g0 > g1:
+            if g0 == g1:
+                g1 = g0 - 1 if four and g0 > 0 else g1
+                if four and g0 == 0:
+                    g0, g1, bits = 1, 0, 0
+            else:
+                g0, g1 = g1, g0
+                m = swap4 if four else swap3
+                bits = sum(m[(bits >> (2 * i)) & 3] << (2 * i) for i in range(16))
+        struct.pack_into("<HHI", out, k, g0, g1, bits)
+    return bytes(out)
