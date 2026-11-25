@@ -679,11 +679,12 @@ bool ParseRaw(const std::string& spec, uint8_t** addr, T* t, std::string* why) {
 }
 
 const char* ClassName(uint8_t* obj) {  // getDTI = vtable slot 4; MtDTI name at +4
+    Lp2LockSnap lp2snap682;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = uint8_t*(__fastcall*)(void*, void*);
         uint8_t* dti = ((GetDTI_t)(*(void***)obj)[4])(obj, nullptr);
         return dti ? *(const char**)(dti + 4) : "?";
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return "?"; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap682, "fields.cpp:682")) { return "?"; }
 }
 
 }  // namespace

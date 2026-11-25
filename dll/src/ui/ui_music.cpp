@@ -21,6 +21,7 @@
 // Entry points: UiInstall -> MusicInstall (ui_main.cpp), MusicGameThread (dev\warp.cpp hkAreaMove).
 #include "ui_internal.h"
 #include "ui_custom.h"  // Tailor 2026-11-02: the loadout screen (and its room scene) is part of the menu
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -85,6 +86,7 @@ int Voices(Voice* out, int max) {
 }
 
 BYTE* LoadStrq(const char* path) {
+    Lp2LockSnap lp2snap88;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         BYTE* sr = *kPlanetResource;
         if (!sr) return nullptr;
@@ -92,7 +94,7 @@ BYTE* LoadStrq(const char* path) {
         // makes a loose file a miss (seen: "flags 0x81"). 1 = load from file (nativePC\<path>.stq) now.
         GetResource_t f = (GetResource_t)0x0049FE10;
         return f(sr, nullptr, kStrqDti, path, 1);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("music: getResource fault %08X", GetExceptionCode()); return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap88, "ui_music.cpp:88")) { Log("music: getResource fault %08X", GetExceptionCode()); return nullptr; }
 }
 
 void Request(BYTE* res, int req) {

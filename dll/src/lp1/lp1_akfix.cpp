@@ -22,6 +22,7 @@
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_voice.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <unordered_set>
 
 bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up (aArea_1_08 + an LP1 table set)
@@ -89,7 +90,8 @@ float* __fastcall hkGlow(u8* self, void* edx, float* out, unsigned mat) {
     DWORD type = 0;
     if (!Rd(self + 0x1C, &type) || (type & 0xFFFF0000) != 0x03400000 || !Lp1BossStageUp()) return r;
     float life = 0.f, maxl = 0.f;
-    __try { life = ((GetLife_t)0x009B6F80)(self); } __except (EXCEPTION_EXECUTE_HANDLER) { return r; }
+    Lp2LockSnap lp2snap92;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { life = ((GetLife_t)0x009B6F80)(self); } __except (Lp2LockFault(GetExceptionCode(), lp2snap92, "lp1_akfix.cpp:92")) { return r; }
     Rd(self + 0x18D4, &maxl);
     float ratio = maxl != 0.f ? life / maxl : 0.f;
     float f = ratio < 0.2f ? 0.f : (ratio - 0.2f) * 1.25f;

@@ -94,10 +94,11 @@ bool NativeFile(const std::string& rel) {
     return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
 }
 BYTE* RawGetResource(BYTE* dti, const char* path) {
+    Lp2LockSnap lp2snap97;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         BYTE* sr = *kPlanetResource;
         return sr ? GetResource(sr, nullptr, dti, path, 1) : nullptr;   // flag 1: load our loose file now
-    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 voice: getResource fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap97, "lp1_voice.cpp:97")) { Log("lp1 voice: getResource fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
 }
 BYTE* LoadRes(BYTE* dti, const std::string& path, const char* ext) {
     // LP2 makes a resource file it can't open a fatal error ("Failed open file"): check first

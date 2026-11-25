@@ -35,6 +35,7 @@
 //    With a target LP2's think runs them as before. [LP1Test] Lp1Nests=1 (0 = LP2's way), Lp1NestInterval=2.8.
 #include "../lpc.h"
 #include "mission.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -79,10 +80,11 @@ template <class T> bool Rd(const void* p, T* out) {
 }
 
 bool ApplyScale1(u8* unit) {
+    Lp2LockSnap lp2snap82;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         ((Scale_t)(*(void***)unit)[0x37C / 4])(unit, 1.f, 1.f, 1.f, 1.f);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap82, "lp1_akrid.cpp:82")) { return false; }
 }
 
 void __fastcall hkRoll(u8* unit) {
@@ -96,19 +98,21 @@ void __fastcall hkRoll(u8* unit) {
 }
 
 // ---------------------------------------------------------------- nests (game thread, mission frame)
-bool SafeCanGen(u8* u, bool* out) { __try { *out = ((CanGen_t)kCanGen)(u); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+bool SafeCanGen(u8* u, bool* out) { Lp2LockSnap lp2snap99; __try { *out = ((CanGen_t)kCanGen)(u); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap99, "lp1_akrid.cpp:99")) { return false; } }
 bool SafeGenChild(u8* u, unsigned type, unsigned* out) {
-    __try { *out = ((GenChild_t)kGenChild)(u, type, 1); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap101;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { *out = ((GenChild_t)kGenChild)(u, type, 1); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap101, "lp1_akrid.cpp:101")) { return false; }
 }
 using Ak0DChild_t = bool(__fastcall*)(u8* unit);                            // 0x00A44F90 = LP1 FUN_0076DB70 (one child)
 constexpr uintptr_t kAk0DChild = 0x00A44F90;
 float g_trickle = 0.51f, g_trickleRest = 2.5f;   // [LP1Test] Lp1NestTrickle / Lp1NestTrickleRest (Akfix)
 long g_trickleKids;
-bool SafeAk0DChild(u8* u, bool* ok) { __try { *ok = ((Ak0DChild_t)kAk0DChild)(u); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
-bool SafeAct2(u8* u) { __try { ((Act_t)(*(void***)u)[94])(u); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+bool SafeAk0DChild(u8* u, bool* ok) { Lp2LockSnap lp2snap107; __try { *ok = ((Ak0DChild_t)kAk0DChild)(u); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap107, "lp1_akrid.cpp:107")) { return false; } }
+bool SafeAct2(u8* u) { Lp2LockSnap lp2snap108; __try { ((Act_t)(*(void***)u)[94])(u); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap108, "lp1_akrid.cpp:108")) { return false; } }
 bool SafePlay(u8* u, unsigned mot, float blend, float speed) {
+    Lp2LockSnap lp2snap110;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { ((PlayMot_t)(*(void***)u)[0x38C / 4])(u, nullptr, mot, blend, 0.f, speed, 4); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap110, "lp1_akrid.cpp:110")) { return false; }
 }
 
 // userData[0] (mUserWork_0, +0xB88) as a range in cm: 0 = anywhere, else you within it (XZ)
@@ -140,7 +144,8 @@ void Ak31Frame(u8* u, double now) {
     if (now - n.seen < 0.3 || (n.last >= 0 && now - n.last < g_interval) || !InRange(u)) return;
     int before = 0, after = 0;
     Rd(u + 0x2354, &before);
-    __try { ((Roll_t)kAk31Spawn)(u); } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    Lp2LockSnap lp2snap143;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Roll_t)kAk31Spawn)(u); } __except (Lp2LockFault(GetExceptionCode(), lp2snap143, "lp1_akrid.cpp:143")) { return; }
     n.last = now;
     if (Rd(u + 0x2354, &after) && after > before) g_ak31Kids += after - before;
 }
@@ -284,7 +289,8 @@ bool FxAlive(u8* fx) {
 }
 void FxKill(u8* fx) {
     if (!FxAlive(fx)) return;
-    __try { ((Kill_t)(*(void***)fx)[12])(fx); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    Lp2LockSnap lp2snap287;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Kill_t)(*(void***)fx)[12])(fx); } __except (Lp2LockFault(GetExceptionCode(), lp2snap287, "lp1_akrid.cpp:287")) {}
 }
 bool RootJoint(u8* u, V3* out) {
     uint32_t n = 0;
@@ -341,7 +347,8 @@ void IceFrame(u8* u, double now) {
     if (!res || !Rd((void*)kEffectMgr, &mgr) || !mgr) { fz.tried = now + 1.6; return; }
     float pos[4] = {p.x, p.y, p.z, 0}, rot[4] = {0, 0, 0, 0};
     u8* fx = nullptr;
-    __try { fx = ((Spawn_t)kSpawn)(mgr, res, pos, rot, 0, 0.f); } __except (EXCEPTION_EXECUTE_HANDLER) { fx = nullptr; }
+    Lp2LockSnap lp2snap344;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { fx = ((Spawn_t)kSpawn)(mgr, res, pos, rot, 0, 0.f); } __except (Lp2LockFault(GetExceptionCode(), lp2snap344, "lp1_akrid.cpp:344")) { fx = nullptr; }
     fz.fx[missing] = fx;
     if (fx) g_coreSpawns++; else fz.tried = now + 1.6;
 }

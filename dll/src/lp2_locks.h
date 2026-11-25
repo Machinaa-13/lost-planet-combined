@@ -26,6 +26,14 @@ int Lp2LockHeal(const Lp2LockSnap& snap, const char* what, DWORD code = 0);
 // __except filter: counts the fault, keeps its code for the log line, always EXCEPTION_EXECUTE_HANDLER.
 int Lp2LockFilter(DWORD code);
 DWORD Lp2LockLastCode();
+// One-step form for any __try around an LP2 call (Hang sweep, 2026-11-25):
+//   Lp2LockSnap lp2snap; __try { ... } __except (Lp2LockFault(GetExceptionCode(), lp2snap, "file:line")) { ... }
+// counts the fault, gives back the locks the call left held (in the filter, before the unwind) and returns
+// EXCEPTION_EXECUTE_HANDLER.
+int Lp2LockFault(DWORD code, const Lp2LockSnap& snap, const char* what);
+// Our per-frame work (dev\warp.cpp hkAreaMove, before LP2's area update): releases what the game thread acquired
+// since the snap and didn't give back (a leak from a path without its own guard). Returns how many.
+int Lp2LockSettle(const Lp2LockSnap& snap, const char* where);
 // Check between frames (game thread, outside any LP2 call): a lock the game thread still owns here was leaked by a
 // path that isn't guarded (logged once per lock). Returns the number held.
 int Lp2LockCheckIdle(const char* where);

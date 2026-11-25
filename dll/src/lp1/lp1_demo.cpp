@@ -96,10 +96,11 @@ bool NativeFile(const std::string& rel) {
     return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
 }
 BYTE* LoadRes(BYTE* dti, const char* path) {
+    Lp2LockSnap lp2snap99;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         BYTE* sr = *kPlanetResource;
         return sr ? GetResource(sr, nullptr, dti, path, 1) : nullptr;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 demo: getResource fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap99, "lp1_demo.cpp:99")) { Log("lp1 demo: getResource fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
 }
 // Hang 2026-11-25: LP2's release / stream calls run inside the sResource / sSound locks; a fault must give them back
 void SafeRelease(BYTE* r) {
@@ -107,8 +108,9 @@ void SafeRelease(BYTE* r) {
     __try { if (r) Release(r); } __except (Lp2LockFilter(GetExceptionCode())) { Lp2LockHeal(snap, "lp1 demo release"); }
 }
 BYTE* SafePlay(const char* path) {
+    Lp2LockSnap lp2snap110;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { return PlaySched(path, kSchedLine, 0, 0); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 demo: scheduler start fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap110, "lp1_demo.cpp:110")) { Log("lp1 demo: scheduler start fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
 }
 bool UnitAlive(BYTE* u) {   // cUnit +4 low 3 bits: 1 / 2 = alive (3 / 4 = dying)
     uint32_t f = 0;
@@ -116,11 +118,12 @@ bool UnitAlive(BYTE* u) {   // cUnit +4 low 3 bits: 1 / 2 = alive (3 / 4 = dying
     return (f & 7) == 1 || (f & 7) == 2;
 }
 void SafeKill(BYTE* u) {
+    Lp2LockSnap lp2snap119;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         if (!UnitAlive(u)) return;
         Kill_t k = (*(Kill_t**)u)[0x30 / 4];
         k(u, nullptr);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 demo: scheduler kill fault %08X", GetExceptionCode()); }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap119, "lp1_demo.cpp:119")) { Log("lp1 demo: scheduler kill fault %08X", GetExceptionCode()); }
 }
 bool SafeStream(BYTE* res, int req) {
     Lp2LockSnap snap;
@@ -169,10 +172,11 @@ bool StageChanging() {
 
 // Cine2 2026-11-06: class of a live unit (getDTI = vtable slot 4, MtDTI name +4, parent +0x10)
 BYTE* UnitDti(BYTE* u) {
+    Lp2LockSnap lp2snap172;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = BYTE*(__fastcall*)(void*, void*);
         return ((GetDTI_t)(*(void***)u)[4])(u, nullptr);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap172, "lp1_demo.cpp:172")) { return nullptr; }
 }
 const char* DtiName(BYTE* dti) {
     const char* n = nullptr;

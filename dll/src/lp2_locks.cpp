@@ -59,6 +59,41 @@ int Lp2LockHeal(const Lp2LockSnap& snap, const char* what, DWORD code) {
     return n;
 }
 
+int Lp2LockFault(DWORD code, const Lp2LockSnap& snap, const char* what) {
+    Lp2LockFilter(code);
+    static std::atomic<long> logged{0};
+    // heal quietly after the first 20 faults (a call that faults every frame would flood LPC.log)
+    if (logged++ < 20) Lp2LockHeal(snap, what, code);
+    else {
+        int n = 0;
+        for (int i = 0; i < 3; i++) {
+            CRITICAL_SECTION* cs = Cs(i);
+            for (int k = 0; cs && Depth(i) > snap.depth[i] && k < 16; k++) { LeaveCriticalSection(cs); n++; }
+        }
+        g_healed += n;
+        if (n) Log("lp2 locks: exception %08X in %s: released %d LP2 lock(s) it left held", code, what ? what : "?", n);
+    }
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+int Lp2LockSettle(const Lp2LockSnap& snap, const char* where) {
+    int n = 0;
+    char held[160] = "";
+    for (int i = 0; i < 3; i++) {
+        CRITICAL_SECTION* cs = Cs(i);
+        int k = 0;
+        for (; cs && Depth(i) > snap.depth[i] && k < 16; k++) LeaveCriticalSection(cs);
+        if (k) { n += k; if (*held) strncat_s(held, ", ", _TRUNCATE); strncat_s(held, kNames[i], _TRUNCATE); }
+    }
+    if (n) {
+        g_healed += n;
+        g_heldIdle++;
+        Log("lp2 locks: WARNING: %s left %d LP2 lock(s) held (%s): released before LP2's update (a fault in a call "
+            "without its own guard; the next sound job would have frozen the game)", where ? where : "?", n, held);
+    }
+    return n;
+}
+
 int Lp2LockCheckIdle(const char* where) {
     int n = 0;
     for (int i = 0; i < 3; i++) {
