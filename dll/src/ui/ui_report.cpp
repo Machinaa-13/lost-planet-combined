@@ -500,7 +500,7 @@ void ReportGameThread() {  // dev\warp.cpp hkAreaMove via IngameGameThread
         if (!results && !g_lp1 && busy == 2 && strcmp(sc, "aTitle")) { Log("report: results flow done (scene %s) -> title", sc); ToTitle(); }
     }
     if (busy) {  // the report goes once the scene has moved on (LP2), or a moment after the request (LP1)
-        bool done = g_lp1 ? now - g_busyTick > 2500 : (!results && now - g_busyTick > 800);
+        bool done = g_lp1 ? now - g_busyTick > 2500 || Lp1IntermissionNow().up : (!results && now - g_busyTick > 800);   // Flow 2026-11-24: + the InterMission screen took over
         if (done) {
             g_up = false;
             g_busy = 0;

@@ -1412,6 +1412,7 @@ bool Lp1MissionOverlayWanted() {
 }
 
 void Lp1MissionDraw() {
+    if (Lp1IntermissionNow().up) return;   // Flow 2026-11-24: nothing of the stage (radio line, prompts) over the InterMission screen
     Lp1DemoDraw();   // Cine 2026-11-03: LP1 cut-scene subtitles / fades (lp1_demo.cpp; own lock, no mission lock)
     std::string text, panel;
     bool showPanel, armed = false;
