@@ -1,0 +1,853 @@
+"""Merge trains and the merge queue (Train, 2026-11-24). Called by gate.py; guide: notes\\merge.md "Merge trains".
+
+  python work\\merge\\gate.py <Name> --queue [--scenarios TAGS] [--note "..."]   ask to be in the next train (no lock,
+                                                                                 returns at once; records the tip)
+  python work\\merge\\gate.py --queue-list                                       the queue + the running train
+  python work\\merge\\gate.py <Name> --unqueue                                   take the request back
+  python work\\merge\\gate.py --train [Name ...] [--no-smoke] [--scenarios TAGS] [--hud] [--serial-builds] ...
+
+A train (holds the gate lock once):
+  1. members: the names given (their branch tips, in the order given), or with no names every team/* branch that
+     asked (--queue; the commit recorded then) plus every branch whose last gate result is READY within
+     --ready-hours (default 24; the commit that was READY), oldest request / result first. Only branch flow: a
+     mark-flow teammate (no team/<name>) is refused and stays on the single path (gate.py <Name> --marks).
+  2. merges them one after another onto main, each one a --no-ff merge commit like a single gate run makes
+     ("Merge team/x (X): n commit(s)"), built in git's object store (git merge-tree + commit-tree: no checkout per
+     merge). A branch that conflicts is dropped at once (NOT READY, the files, and whether it conflicts with main
+     itself or only with an earlier member). A branch adding a forbidden file type is dropped too.
+  3. checks the combined result once: hooks --diff against main, build default + split (in parallel by default),
+     one smoke (+ the union of the members' --scenarios tags, + --hud if asked).
+  4. a failing check -> bisect over the chain's prefixes (each prefix = main + the first k members, already merged:
+     nothing is merged again) to the first member whose prefix fails; it is dropped with the reason, the members after
+     it are merged again onto the last good prefix, and the checks run again on the new tip. Results are cached by
+     tree, so a prefix already built / smoked isn't done twice (also across runs: a stopped train resumes).
+  5. READY -> ONE command for the lead: git merge --ff-only <train tip>, pinned to main's sha, with every member and
+     its commits listed; also in scratch\\merge\\train\\<id>\\merge.ps1, the tip kept as refs/gate/train.
+Exit code: 0 READY (dropped members are listed NOT READY), 1 nothing could go in / main itself fails a check,
+2 nothing to merge / refused, 3 STOP file.
+"""
+import datetime
+import json
+import os
+import re
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mergelib as ml  # noqa: E402
+import hooks  # noqa: E402
+
+QUEUE = os.path.join(ml.SCRATCH, "queue")
+TRAIN_DIR = os.path.join(ml.SCRATCH, "train")
+STATUS = os.path.join(TRAIN_DIR, "current.json")      # the running train's members (read by waiting single runs)
+CACHE = os.path.join(TRAIN_DIR, "cache.json")         # results by tree sha (builds kept, smoke PASS for 3 h)
+BUILDS = os.path.join(TRAIN_DIR, "builds")
+KEEP_BUILDS = 12
+SMOKE_TTL = 3 * 3600
+TRAILER = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+
+
+def now():
+    return datetime.datetime.now().isoformat(timespec="seconds")
+
+
+def _read_json(p, default=None):
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def _write_json(p, obj):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp%d" % os.getpid()
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, indent=1, default=str)
+    os.replace(tmp, p)
+
+
+def is_ancestor(a, b):
+    return ml.git_rc(ml.WORK, "merge-base", "--is-ancestor", a, b)[0] == 0
+
+
+def count(a, b):
+    return int(ml.git(ml.WORK, "rev-list", "--count", "%s..%s" % (a, b)).strip() or 0)
+
+
+def subjects(a, b):
+    return [l for l in ml.git(ml.WORK, "log", "--reverse", "--format=%h %s", "%s..%s" % (a, b)).splitlines() if l]
+
+
+def tree_of(c):
+    return ml.git(ml.WORK, "rev-parse", c + "^{tree}").strip()
+
+
+def proper_name(name_or_branch):
+    """Teammate name as people write it ('Crumble'): the queue entry, the gate result folder, the brief / notes."""
+    low = name_or_branch.lower()
+    if low.startswith(ml.TEAM_PREFIX):
+        low = low[len(ml.TEAM_PREFIX):]
+    q = _read_json(os.path.join(QUEUE, low + ".json"))
+    if q and q.get("name"):
+        return q["name"]
+    gd = os.path.join(ml.SCRATCH, "gate")
+    if os.path.isdir(gd):
+        for d in os.listdir(gd):
+            if d.lower() == low:
+                return d
+    return ml.canon(low) or (low[:1].upper() + low[1:])
+
+
+# ---------------------------------------------------------------- the queue
+def queue_entries():
+    out = []
+    if os.path.isdir(QUEUE):
+        for f in sorted(os.listdir(QUEUE)):
+            if f.endswith(".json"):
+                q = _read_json(os.path.join(QUEUE, f))
+                if q and q.get("branch") and q.get("sha"):
+                    q["_file"] = os.path.join(QUEUE, f)
+                    out.append(q)
+    return out
+
+
+def merges_onto_main(sha):
+    """(ok, conflicting files) of merging sha onto main, in memory (git merge-tree)."""
+    main = ml.rev(ml.WORK, "refs/heads/" + ml.MAIN_BRANCH)
+    rc, out, err = ml.git_rc(ml.WORK, "merge-tree", "--write-tree", "--name-only", "--no-messages", main, sha)
+    if rc == 0:
+        return True, []
+    lines = [l for l in out.splitlines()[1:] if l.strip()]
+    return False, lines or [err.strip()[:200]]
+
+
+def queue_add(a):
+    """gate.py <Name> --queue: record the request (the branch's tip now) and return at once. No lock: one file per
+    teammate. Refuses a branch that has nothing to merge or that conflicts with main right now."""
+    branch = a.branch or ml.team_branch(a.name)
+    if not branch.startswith(ml.TEAM_PREFIX):
+        branch = ml.TEAM_PREFIX + branch
+    name = a.name or branch[len(ml.TEAM_PREFIX):]
+    tip = ml.rev(ml.WORK, "refs/heads/" + branch)
+    if not tip:
+        print("gate.py --queue: no branch %s. Trains take only branch-flow teammates; mark flow stays on "
+              "gate.py %s --marks." % (branch, name))
+        return 2
+    main = ml.rev(ml.WORK, "refs/heads/" + ml.MAIN_BRANCH)
+    ahead = count(main, tip)
+    if ahead == 0:
+        print("gate.py --queue: %s has no commit that main doesn't have: nothing to merge." % branch)
+        return 2
+    ok, files = merges_onto_main(tip)
+    if not ok:
+        print("gate.py --queue: NOT queued: %s conflicts with main now in %s.\nRun team.ps1 update -Name %s, resolve "
+              "on your branch, commit, queue again." % (branch, ", ".join(files), name))
+        return 2
+    notes = []
+    wt = ml.worktree_of(branch)
+    if wt and os.path.isdir(wt):
+        dirty = [l for l in ml.git(wt, "status", "--porcelain", "--untracked-files=no").splitlines() if l.strip()]
+        if dirty:
+            notes.append("%d uncommitted tracked file(s) in %s are NOT part of the request (commit them and queue "
+                         "again if they belong to it)" % (len(dirty), wt))
+    p = os.path.join(QUEUE, branch[len(ml.TEAM_PREFIX):] + ".json")
+    old = _read_json(p)
+    entry = {"name": ml.canon(name) or name, "branch": branch, "sha": tip, "requested": now(), "status": "queued",
+             "ahead": ahead, "commits": subjects(main, tip), "scenarios": a.scenarios or "", "note": a.note or ""}
+    _write_json(p, entry)
+    print("queued %s at %s (%d commit(s) not in main%s). The next train (gate.py --train) takes exactly this "
+          "commit; later commits need --queue again." % (branch, tip[:7], ahead,
+                                                          ", replaces the request for %s" % old["sha"][:7] if old else ""))
+    for s in entry["commits"]:
+        print("  " + s)
+    for n in notes:
+        print("NOTE " + n)
+    st = _read_json(STATUS)
+    if st and _pid_alive(st.get("pid")):
+        print("A train is running now (pid %s, started %s); this request goes into the next one." % (
+            st.get("pid"), st.get("started")))
+    return 0
+
+
+def queue_remove(a):
+    low = (a.branch or a.name or "").lower()
+    if low.startswith(ml.TEAM_PREFIX):
+        low = low[len(ml.TEAM_PREFIX):]
+    p = os.path.join(QUEUE, low + ".json")
+    if not os.path.exists(p):
+        print("no queue request for %s" % low)
+        return 2
+    os.remove(p)
+    print("removed the queue request of team/%s" % low)
+    return 0
+
+
+def queue_list(a=None):
+    main = ml.rev(ml.WORK, "refs/heads/" + ml.MAIN_BRANCH)
+    es = queue_entries()
+    print("merge queue (%s): %d request(s); main at %s" % (QUEUE, len(es), main[:7]))
+    for q in sorted(es, key=lambda q: q.get("requested", "")):
+        st = q.get("status")
+        if ml.rev(ml.WORK, q["sha"]) and is_ancestor(q["sha"], main):
+            st = "in main"
+        tip = ml.rev(ml.WORK, "refs/heads/" + q["branch"])
+        newer = count(q["sha"], tip) if tip and ml.rev(ml.WORK, q["sha"]) else 0
+        print("  %-10s %-18s %s  requested %s  %s%s%s" % (
+            q.get("name"), q["branch"], q["sha"][:7], q.get("requested"), st,
+            (": " + q["reason"]) if q.get("reason") and st == "dropped" else "",
+            ("  (branch has %d newer commit(s): --queue again to take them)" % newer) if newer else ""))
+        if q.get("last_train"):
+            print("             last train %s: %s" % (q["last_train"], q.get("last_result", "")))
+    st = _read_json(STATUS)
+    if st and _pid_alive(st.get("pid")):
+        print("running train %s (pid %s, started %s, %s): %s" % (
+            st.get("id"), st.get("pid"), st.get("started"), st.get("stage"),
+            ", ".join("%s@%s" % (m["branch"], m["sha"][:7]) for m in st.get("members", []))))
+    last = _read_json(os.path.join(TRAIN_DIR, "last.json"))
+    if last:
+        print("last train %s: %s" % (last.get("id"), last.get("verdict")))
+    return 0
+
+
+def _pid_alive(pid):
+    if not pid:
+        return False
+    import subprocess
+    out = subprocess.run(["tasklist", "/FI", "PID eq %d" % int(pid), "/NH"], capture_output=True, text=True).stdout
+    return str(pid) in out
+
+
+def running_train_with(branch):
+    """For a single run waiting for the lock: (status, member) when a running train includes branch, else None."""
+    st = _read_json(STATUS)
+    if not st or not _pid_alive(st.get("pid")):
+        return None
+    for m in st.get("members", []):
+        if m.get("branch") == branch and m.get("status", "in") == "in":
+            return st, m
+    return None
+
+
+# ---------------------------------------------------------------- members
+class Member:
+    def __init__(self, name, branch, sha, source, when, scenarios=""):
+        self.name, self.branch, self.sha, self.source, self.when = name, branch, sha, source, when
+        self.scenarios = scenarios or ""
+        self.status = "in"          # in / dropped / skipped
+        self.reason = ""
+        self.merge = None           # this member's merge commit in the current chain
+        self.commits = []
+        self.files = []
+
+    def d(self):
+        return {"name": self.name, "branch": self.branch, "sha": self.sha, "source": self.source, "when": self.when,
+                "status": self.status, "reason": self.reason, "merge": self.merge, "commits": self.commits,
+                "files": len(self.files), "scenarios": self.scenarios}
+
+
+def pick_members(a, main):
+    """[Member], [skipped lines]."""
+    skipped = []
+    out = []
+    if a.train:
+        for n in a.train:
+            br = n if n.startswith(ml.TEAM_PREFIX) else ml.team_branch(n)
+            tip = ml.rev(ml.WORK, "refs/heads/" + br)
+            if not tip:
+                skipped.append("%s: no branch %s (mark flow stays on gate.py %s --marks)" % (n, br, n))
+                continue
+            q = _read_json(os.path.join(QUEUE, br[len(ml.TEAM_PREFIX):] + ".json")) or {}
+            out.append(Member(proper_name(n), br, tip, "named", now(), q.get("scenarios", "")))
+    else:
+        cands = {}
+        for q in queue_entries():
+            if q.get("status") == "dropped":
+                skipped.append("%s: dropped by train %s (%s); queue again after the fix" % (
+                    q["branch"], q.get("last_train"), q.get("reason", "")[:120]))
+                continue
+            cands[q["branch"]] = Member(q.get("name") or proper_name(q["branch"]), q["branch"], q["sha"], "queue",
+                                        q.get("requested", ""), q.get("scenarios", ""))
+        horizon = time.time() - a.ready_hours * 3600
+        gd = os.path.join(ml.SCRATCH, "gate")
+        for d in (os.listdir(gd) if os.path.isdir(gd) else []):
+            g = _read_json(os.path.join(gd, d, "gate.json"))
+            if not g or g.get("flow") not in ("branch", "train") or not str(g.get("verdict", "")).startswith("READY"):
+                continue
+            br, tip = g.get("branch"), g.get("tip")
+            if not br or not tip or br in cands:
+                continue
+            try:
+                t = datetime.datetime.fromisoformat(g.get("started")).timestamp()
+            except (TypeError, ValueError):
+                continue
+            if t < horizon:
+                continue
+            cands[br] = Member(g.get("name") or d, br, tip, "ready", g.get("started"), g.get("scenarios") or "")
+        out = sorted(cands.values(), key=lambda m: (m.when or "", m.name.lower()))
+    keep = []
+    for m in out:
+        tip = ml.rev(ml.WORK, "refs/heads/" + m.branch)
+        if not ml.rev(ml.WORK, m.sha):
+            skipped.append("%s: commit %s not found" % (m.branch, m.sha[:7]))
+            continue
+        if is_ancestor(m.sha, main):
+            if m.source != "ready":    # old READY results the lead already merged: not worth a line
+                skipped.append("%s: %s is already in main" % (m.branch, m.sha[:7]))
+            if m.source == "queue":
+                _queue_done(m.branch)
+            continue
+        if not tip:
+            skipped.append("%s: the branch is gone" % m.branch)
+            continue
+        if not is_ancestor(m.sha, tip):
+            skipped.append("%s: %s is no longer on the branch (rewritten): gate / queue it again" % (m.branch, m.sha[:7]))
+            continue
+        newer = count(m.sha, tip)
+        if newer:
+            m.note = "branch has %d newer commit(s), not in this train" % newer
+        keep.append(m)
+    return keep, skipped
+
+
+def _queue_done(branch):
+    p = os.path.join(QUEUE, branch[len(ml.TEAM_PREFIX):] + ".json")
+    q = _read_json(p)
+    if q:
+        d = os.path.join(QUEUE, "done")
+        os.makedirs(d, exist_ok=True)
+        q["done"] = now()
+        _write_json(os.path.join(d, "%s-%s.json" % (branch[len(ml.TEAM_PREFIX):], q["sha"][:7])), q)
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+
+
+# ---------------------------------------------------------------- the train
+class Train:
+    def __init__(self, a):
+        self.a = a
+        self.t0 = time.time()
+        self.id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        self.out = os.path.join(TRAIN_DIR, self.id)
+        os.makedirs(self.out, exist_ok=True)
+        self.main = ml.rev(ml.WORK, a.base if a.base != ml.MAIN_BRANCH else "refs/heads/" + ml.MAIN_BRANCH)
+        self.members = []
+        self.memo = {}          # (check, tree) -> (ok, detail)
+        self.cache = _read_json(CACHE, {}) or {}
+        self.stats = {"merges": 0, "hook_checks": 0, "builds": 0, "build_s": 0.0, "build_wall_s": 0.0,
+                      "smokes": 0, "smoke_s": 0.0, "bisect_steps": 0, "rounds": 0}
+        self.log = []
+        self.verdict = None
+        self.stage = "start"
+        self.warns = []
+
+    # -- bookkeeping
+    def say(self, s):
+        print(s, flush=True)
+        self.log.append(s)
+
+    def active(self):
+        return [m for m in self.members if m.status == "in"]
+
+    def status(self, stage=None):
+        if stage:
+            self.stage = stage
+        _write_json(STATUS, {"pid": os.getpid(), "id": self.id, "started": datetime.datetime.fromtimestamp(
+            self.t0).isoformat(timespec="seconds"), "stage": self.stage, "main": self.main,
+            "members": [{"name": m.name, "branch": m.branch, "sha": m.sha, "status": m.status} for m in self.members]})
+        self.save()
+
+    def save(self):
+        res = {"id": self.id, "main": self.main, "verdict": self.verdict, "stage": self.stage,
+               "seconds": round(time.time() - self.t0, 1), "members": [m.d() for m in self.members],
+               "stats": self.stats, "warnings": self.warns, "args": {k: v for k, v in vars(self.a).items()}}
+        if self.active():
+            res["tip"] = self.active()[-1].merge
+        _write_json(os.path.join(self.out, "train.json"), res)
+        return res
+
+    def step(self, title):
+        ml.check_stop(title)
+        self.status(title)
+        self.say("\n==== %s" % title)
+
+    # -- merging
+    def chain_base(self, idx):
+        """Commit the idx-th active member merges onto (main for the first)."""
+        act = self.active()
+        return act[idx - 1].merge if idx > 0 else self.main
+
+    def merge_from(self, idx):
+        """(Re)merge active members idx.. onto the chain; a conflict or forbidden file drops the member at once."""
+        import gate
+        while True:
+            act = self.active()
+            if idx >= len(act):
+                return
+            m = act[idx]
+            prev = self.chain_base(idx)
+            n = count(prev, m.sha)
+            if n == 0:
+                m.status, m.reason = "skipped", "nothing new: its commits are already in the train through an " \
+                                                 "earlier member"
+                self.say("  skip %s: %s" % (m.branch, m.reason))
+                continue
+            subj = subjects(prev, m.sha)
+            rc, out, err = ml.git_rc(ml.WORK, "merge-tree", "--write-tree", "--name-only", "--no-messages", prev, m.sha)
+            self.stats["merges"] += 1
+            if rc != 0:
+                files = [l for l in out.splitlines()[1:] if l.strip()] if rc == 1 else []
+                alone_ok, alone_files = merges_onto_main(m.sha)
+                if not files:
+                    why = "git merge-tree failed (%d): %s" % (rc, (err or out).strip()[:200])
+                elif not alone_ok:
+                    why = "merge conflict with main in %s (team.ps1 update -Name %s, resolve, commit, queue again)" % (
+                        ", ".join(files), m.name)
+                else:
+                    earlier = [e.branch for e in act[:idx] if set(files) & set(
+                        ml.git(ml.WORK, "diff", "--name-only", self.main, e.sha).splitlines())]
+                    why = ("merge conflict in %s with %s (earlier in this train); it merges cleanly onto main alone: "
+                           "after %s lands, team.ps1 update -Name %s and queue again" % (
+                               ", ".join(files), ", ".join(earlier) or "an earlier member", " / ".join(earlier) or
+                               "it", m.name))
+                self.drop(m, why)
+                continue
+            tree = out.splitlines()[0].strip()
+            msg = "Merge %s (%s): %d commit(s)\n\n%s\n\n%s\n" % (
+                m.branch, m.name, n, "\n".join("- " + s.split(" ", 1)[1][:200] for s in subj), TRAILER)
+            c = ml.git(ml.WORK, "commit-tree", tree, "-p", prev, "-p", m.sha, "-F", "-",
+                       input=msg.encode("utf-8")).strip()
+            files = []
+            for l in ml.git(ml.WORK, "diff", "--name-status", "--no-renames", prev, c).splitlines():
+                st, p = l.split("\t", 1)
+                files.append((st, p))
+            bad = [p for st, p in files if st != "D" and p.lower().endswith(gate.FORBIDDEN_EXT)]
+            if bad:
+                self.drop(m, "forbidden file type(s) (never in git): %s" % ", ".join(bad))
+                continue
+            for st, p in files:
+                if st != "D":
+                    size = int(ml.git(ml.WORK, "cat-file", "-s", "%s:%s" % (c, p)).strip() or 0)
+                    if size > gate.BIG_FILE:
+                        self.warns.append("%s: %s is %.1f MB" % (m.branch, p, size / 1048576.0))
+            m.merge, m.commits, m.files = c, subj, files
+            self.say("  merged %-20s %s -> %s (%d commit(s), %d file(s))%s" % (
+                m.branch, m.sha[:7], c[:7], n, len(files), ("  [" + m.note + "]") if getattr(m, "note", "") else ""))
+            idx += 1
+
+    def drop(self, m, why):
+        m.status, m.reason = "dropped", why
+        m.merge = None
+        self.say("  DROP %s: %s" % (m.branch, why))
+        self.status()
+
+    # -- checks (each: commit -> (ok, detail); env problems raise Abort)
+    def checkout(self, commit):
+        ml.reset_worktree(self.a.wt, commit)
+
+    def check_hooks(self, commit, report=False):
+        import gate
+        key = ("hooks", tree_of(commit))
+        if key in self.memo and not report:
+            return self.memo[key]
+        self.checkout(commit)
+        self.stats["hook_checks"] += 1
+        hr = hooks.run(self.a.wt, diff=True, base=self.main)
+        nconf = sum(1 for f in hr["flags"] if f["level"] == "CONFLICT")
+        if report:
+            hooks.print_report(hr)
+        clash = gate.clash_with_main(hr["new_sites"], None)
+        for c in clash:
+            self.say("  CONFLICT (with the main checkout) " + c)
+        if report:
+            try:
+                bcl = gate.branch_hook_clashes(hr["new_sites"], {m.branch for m in self.members}, self.main)
+            except Exception as e:
+                bcl = ["(branch check failed: %s)" % e]
+            for c in bcl:
+                self.say("  WARN (another teammate's branch) " + c)
+            if bcl:
+                self.warns.append("%d hook address(es) also hooked on another unmerged branch" % len(bcl))
+            self.hooks_report = {"new_sites": [hooks.site_ref(s) for s in hr["new_sites"]], "conflicts": nconf,
+                                 "flags": hr["flags"], "clash_with_main": clash, "clash_with_branches": bcl}
+        detail = "; ".join([f["message"] for f in hr["flags"] if f["level"] == "CONFLICT"][:3] + clash[:3])
+        res = (nconf == 0 and not clash, "hook conflict: " + detail if (nconf or clash) else "")
+        self.memo[key] = res
+        return res
+
+    def build_dirs(self, tree):
+        d = os.path.join(BUILDS, tree[:12])
+        return {"default": os.path.join(d, "default"), "split": os.path.join(d, "split")}
+
+    def check_build(self, commit, kinds=("default", "split")):
+        tree = tree_of(commit)
+        need = [k for k in kinds if ("build-" + k, tree) not in self.memo]
+        outs = self.build_dirs(tree)
+        for k in list(need):
+            c = self.cache.get(tree, {}).get("build-" + k)
+            if c and c.get("ok") and os.path.exists(os.path.join(outs[k], "dinput8.dll")):
+                self.memo[("build-" + k, tree)] = (True, "")
+                need.remove(k)
+                try:
+                    os.utime(os.path.dirname(outs[k]))   # newest = kept by save_cache's pruning
+                except OSError:
+                    pass
+                self.say("  build %s of %s: ok (cached, %s)" % (k, tree[:7], c.get("at")))
+        if need:
+            self.checkout(commit)
+            import shutil
+            for k in need:
+                if os.path.isdir(outs[k]):
+                    shutil.rmtree(outs[k])
+            fast = not self.a.serial_builds          # cl /MP, and both kinds at once
+            if fast and len(need) == 2:
+                both, wall = ml.build_both(self.a.wt, outs, parallel=True, mp=True)
+            else:
+                both, wall = {}, 0.0
+                for k in need:
+                    both[k] = ml.build(self.a.wt, outs[k], k == "split", log=outs[k] + ".log", mp=fast)
+                    wall += both[k][1]
+            for k in need:      # the .obj files (~130 MB a build) aren't needed to install or debug
+                for dp, _, fs in os.walk(outs[k]):
+                    for f in fs:
+                        if f.lower().endswith(".obj"):
+                            try:
+                                os.remove(os.path.join(dp, f))
+                            except OSError:
+                                pass
+            self.stats["build_wall_s"] += wall
+            for k in need:
+                ok, dt, tail = both[k]
+                self.stats["builds"] += 1
+                self.stats["build_s"] += dt
+                errs = [l.strip() for l in tail.splitlines() if "FAILED" not in l and l.strip()] or [tail.strip()]
+                self.memo[("build-" + k, tree)] = (ok, "" if ok else "%s build failed: %s" % (k, " | ".join(errs)[:500]))
+                self.cache.setdefault(tree, {})["build-" + k] = {"ok": ok, "at": now(), "s": round(dt)}
+                self.say("  build %s of %s: %s in %d s%s" % (k, commit[:7], "ok" if ok else "FAILED", dt,
+                                                            "" if ok else "\n    " + tail.replace("\n", "\n    ")))
+            if fast and len(need) == 2:
+                self.say("  (both at once, cl /MP: %d s wall)" % wall)
+            self.save_cache()
+        oks = [self.memo[("build-" + k, tree)] for k in kinds]
+        return all(o[0] for o in oks), "; ".join(o[1] for o in oks if not o[0])
+
+    def scenario_tags(self):
+        tags = []
+        for t in [self.a.scenarios or ""] + ([] if self.a.no_branch_scenarios else [m.scenarios for m in self.active()]):
+            for x in (t or "").split(","):
+                if x.strip() and x.strip() not in tags:
+                    tags.append(x.strip())
+        return ",".join(tags)
+
+    def check_smoke(self, commit, kind="default"):
+        import gate
+        import smoke
+        tree = tree_of(commit)
+        tags = self.scenario_tags()
+        key = ("smoke-%s|%s|%s|%s" % (kind, self.a.copy, self.a.stops or smoke.DEFAULT_STOPS, tags), tree)
+        if key in self.memo:
+            return self.memo[key]
+        c = self.cache.get(tree, {}).get(key[0])
+        if c and c.get("ok") and time.time() - c.get("t", 0) < SMOKE_TTL:
+            self.say("  smoke %s of %s: PASS (cached, %s)" % (kind, tree[:7], c.get("at")))
+            self.memo[key] = (True, "")
+            return self.memo[key]
+        ok, why = self.check_build(commit, (kind,))
+        if not ok:
+            return False, why
+        pids = gate.chris_playing()
+        if pids:
+            raise Abort("smoke not run (game\\LP2 running, pid %s): run the train again when it's closed, or "
+                        "--no-smoke for a build-only train" % pids)
+        self.checkout(commit)   # the scenario suite comes from this tree (stage_scenarios)
+        sm = smoke.Smoke(self.a.copy, self.build_dirs(tree)[kind], True, self.a.stops or smoke.DEFAULT_STOPS)
+        sm.scenarios = tags or None
+        sm.scenario_tree = self.a.wt
+        t = time.time()
+        rc = sm.run()
+        dt = time.time() - t
+        self.stats["smokes"] += 1
+        self.stats["smoke_s"] += dt
+        sm.res["events"] = sm.events
+        jp = os.path.join(self.out, "smoke-%s-%s.json" % (kind, tree[:7]))
+        _write_json(jp, sm.res)
+        self.say(sm.summary())
+        if rc == 2:
+            raise Abort("smoke couldn't run on %s (%s): not a branch's fault, nothing dropped" % (
+                self.a.copy, sm.res.get("reason") or sm.res.get("verdict")))
+        reasons = ["%s: %s" % (s["stop"], "; ".join(s["reasons"])) for s in sm.res["stops"] if s["verdict"] != "PASS"]
+        if sm.res.get("exit_crash"):
+            reasons.append("crash file at exit: %s" % ", ".join(sm.res.get("crash_files_at_end") or []))
+        res = (rc == 0, "" if rc == 0 else "smoke %s FAIL (%s)" % (kind, "; ".join(reasons)[:600]))
+        self.memo[key] = res
+        self.cache.setdefault(tree, {})[key[0]] = {"ok": rc == 0, "at": now(), "t": time.time(), "json": jp}
+        self.save_cache()
+        return res
+
+    def check_hud(self, commit):
+        import smoke
+        tree = tree_of(commit)
+        key = ("hud|%s" % self.a.copy, tree)
+        if key in self.memo:
+            return self.memo[key]
+        ok, why = self.check_build(commit, ("default",))
+        if not ok:
+            return False, why
+        sm = smoke.Smoke(self.a.copy, self.build_dirs(tree)["default"], True)
+        rc = sm.hud_run(smoke.HUD_RES)
+        self.stats["smokes"] += 1
+        self.say(sm.hud_summary())
+        if rc == 2:
+            raise Abort("HUD check couldn't run on %s" % self.a.copy)
+        res = (rc == 0, "" if rc == 0 else "HUD check %s" % sm.res["verdict"])
+        self.memo[key] = res
+        return res
+
+    def save_cache(self):
+        # keep only the newest builds (by folder time) and the cache rows of trees still recent
+        try:
+            dirs = sorted((os.path.join(BUILDS, d) for d in os.listdir(BUILDS)), key=os.path.getmtime, reverse=True)
+        except OSError:
+            dirs = []
+        import shutil
+        for d in dirs[KEEP_BUILDS:]:
+            shutil.rmtree(d, ignore_errors=True)
+        keep = {os.path.basename(d) for d in dirs[:KEEP_BUILDS]}
+        self.cache = {t: v for t, v in self.cache.items() if t[:12] in keep or t in self.cache_recent()}
+        _write_json(CACHE, self.cache)
+
+    def cache_recent(self):
+        return {tree_of(m.merge) for m in self.active() if m.merge}
+
+    # -- bisect
+    def prefix(self, k):
+        return self.chain_base(k)       # k = 0: main, k = i: main + the first i active members
+
+    def bisect(self, name, check):
+        """The chain's tip fails check. Returns the 1-based index of the first active member whose prefix fails,
+        and that prefix's detail, or (None, detail) when main itself fails."""
+        n = len(self.active())
+        lo, hi = 0, n
+        bad_detail = check(self.prefix(n))[1]
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            self.stats["bisect_steps"] += 1
+            ml.check_stop("bisect")
+            self.say("  bisect %s: main + %d of %d member(s) (up to %s)" % (name, mid, n, self.active()[mid - 1].branch))
+            ok, det = check(self.prefix(mid))
+            self.say("    -> %s" % ("ok" if ok else "FAILS: " + det[:200]))
+            if ok:
+                lo = mid
+            else:
+                hi, bad_detail = mid, det
+        if hi == 1:
+            self.stats["bisect_steps"] += 1
+            self.say("  bisect %s: main alone" % name)
+            ok, det = check(self.main)
+            if not ok:
+                return None, det
+        return hi, bad_detail
+
+    def run_checks(self):
+        """One round over the current chain. Returns True when everything passed, False after a drop (run again)."""
+        a = self.a
+        self.stats["rounds"] += 1
+        tip = self.active()[-1].merge
+        checks = [("hooks", lambda c: self.check_hooks(c))]
+        checks.append(("build", None))
+        if not a.no_smoke:
+            for kind in (["default", "split"] if a.smoke_split else ["default"]):
+                checks.append(("smoke " + kind, (lambda k: lambda c: self.check_smoke(c, k))(kind)))
+            if a.hud:
+                checks.append(("hud", lambda c: self.check_hud(c)))
+        for name, fn in checks:
+            self.step("%s of the train tip %s (main %s + %d member(s))" % (name, tip[:7], self.main[:7],
+                                                                           len(self.active())))
+            if name == "hooks":
+                ok, det = self.check_hooks(tip, report=True)
+            elif name == "build":
+                ok, det = self.check_build(tip)
+                if not ok:
+                    failing = tuple(k for k in ("default", "split") if not self.memo[("build-" + k, tree_of(tip))][0])
+                    fn = lambda c, f=failing: self.check_build(c, f)  # noqa: E731
+                    name = "build " + "+".join(failing)
+            else:
+                ok, det = fn(tip)
+            if ok:
+                self.say("  %s: ok" % name)
+                continue
+            self.say("FAILED on the train tip: %s" % det[:300])
+            k, why = self.bisect(name, fn)
+            if k is None:
+                raise Abort("main itself (%s) fails the %s check: %s. Nothing dropped." % (self.main[:7], name, why[:300]))
+            m = self.active()[k - 1]
+            good = [x.branch for x in self.active()[:k - 1]]
+            self.drop(m, "%s fails with it (%s); main%s passes without it" % (
+                name, why[:400], (" + " + ", ".join(good)) if good else ""))
+            self.say("re-merging the %d member(s) after it onto %s" % (len(self.active()) - (k - 1),
+                                                                        self.prefix(k - 1)[:7]))
+            self.merge_from(k - 1)
+            return False
+        return True
+
+    # -- result
+    def finish(self):
+        a = self.a
+        act = self.active()
+        tip = act[-1].merge if act else None
+        res = self.save()
+        main_tip = ml.rev(ml.WORK, "refs/heads/" + ml.MAIN_BRANCH)
+        blockers = []
+        head_ref = ml.git_rc(ml.WORK, "symbolic-ref", "--short", "-q", "HEAD")[1].strip()
+        if head_ref != ml.MAIN_BRANCH:
+            blockers.append("the main checkout is on '%s', not %s" % (head_ref or "a detached HEAD", ml.MAIN_BRANCH))
+        if main_tip != self.main and not is_ancestor(main_tip, tip):
+            blockers.append("main is at %s now, the train merged onto %s: run the train again" % (
+                main_tip[:7], self.main[:7]))
+        touched = set(ml.git(ml.WORK, "diff", "--name-only", "--no-renames", self.main, tip).splitlines())
+        dirty = []
+        for l in ml.git(ml.WORK, "status", "--porcelain", "--untracked-files=all", "--no-renames").splitlines():
+            p = l[3:].strip().strip('"')
+            if p in touched:
+                dirty.append("%s %s" % (l[:2].strip(), p))
+        if dirty:
+            blockers.append("uncommitted edits in the main checkout in file(s) this train changes (git would refuse): "
+                            + ", ".join(dirty))
+        ncommits = count(self.main, tip)
+        lines = ["# %s: merge train %s: %d branch(es) into %s, one fast-forward (work\\merge\\gate.py --train)" % (
+            datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), self.id, len(act), ml.MAIN_BRANCH)]
+        for m in act:
+            lines.append("#   %s (%s) at %s: %d commit(s)" % (m.branch, m.name, m.sha[:7], len(m.commits)))
+            for s in m.commits:
+                lines.append("#     " + s[:150])
+        for m in self.members:
+            if m.status == "dropped":
+                lines.append("#   NOT in it: %s: %s" % (m.branch, m.reason[:200]))
+        lines += ["$w = \"%s\"" % ml.WORK,
+                  "if ((git -C $w symbolic-ref --short HEAD) -ne \"%s\") { throw \"the main checkout isn't on %s\" }" % (
+                      ml.MAIN_BRANCH, ml.MAIN_BRANCH),
+                  "if ((git -C $w rev-parse %s) -ne \"%s\") { throw \"%s moved since the train: run gate.py --train "
+                  "again\" }" % (ml.MAIN_BRANCH, self.main, ml.MAIN_BRANCH),
+                  "git -C $w merge --ff-only %s" % tip,
+                  "git -C $w log --oneline --first-parent -%d" % (len(act) + 1)]
+        cmds = "\n".join(lines)
+        mp = os.path.join(self.out, "merge.ps1")
+        with open(mp, "w", encoding="utf-8") as f:
+            f.write(cmds + "\n")
+        ml.git(ml.WORK, "update-ref", "refs/gate/train", tip)
+        self.verdict = "READY: %d branch(es), %d dropped" % (len(act), sum(m.status == "dropped" for m in self.members))
+        res = self.save()
+        res.update(merge_ps1=mp, ff_blockers=blockers, ncommits=ncommits)
+        _write_json(os.path.join(self.out, "train.json"), res)
+        _write_json(os.path.join(TRAIN_DIR, "last.json"), res)
+        self.member_results(tip)
+        s = self.stats
+        self.say("\n==== merge train %s: %s (%.0f s; %d build(s) = %.0f s cpu / %.0f s wall, %d smoke(s) = %.0f s, "
+                 "%d bisect step(s))" % (self.id, self.verdict, time.time() - self.t0, s["builds"], s["build_s"],
+                                         s["build_wall_s"], s["smokes"], s["smoke_s"], s["bisect_steps"]))
+        self.print_members()
+        for w_ in self.warns:
+            self.say("WARN " + w_)
+        if blockers:
+            self.say("\nREADY, but the fast-forward is blocked right now:")
+            for b in blockers:
+                self.say("  - " + b)
+            self.say("When that's cleared (PowerShell; nothing has been merged or installed):")
+        else:
+            self.say("\nFor the lead (PowerShell; nothing has been merged or installed):")
+        self.say(cmds)
+        self.say("\n(also in %s; the train tip is kept as refs/gate/train)" % mp)
+        return 0
+
+    def print_members(self):
+        for m in self.members:
+            if m.status == "in":
+                self.say("  READY     %-20s %s  %d commit(s)" % (m.branch, m.sha[:7], len(m.commits)))
+                for c in m.commits:
+                    self.say("              " + c[:140])
+            elif m.status == "dropped":
+                self.say("  NOT READY %-20s %s  %s" % (m.branch, m.sha[:7], m.reason))
+            else:
+                self.say("  skipped   %-20s %s  %s" % (m.branch, m.sha[:7], m.reason))
+
+    def member_results(self, tip):
+        """Each member's own gate result (gate\\<Name>\\gate.json, flow 'train') and its queue entry."""
+        for m in self.members:
+            if m.status == "skipped":
+                continue
+            ready = m.status == "in" and tip
+            g = {"name": m.name, "flow": "train", "train": self.id, "branch": m.branch, "tip": m.sha,
+                 "base": self.main, "started": datetime.datetime.fromtimestamp(self.t0).isoformat(timespec="seconds"),
+                 "verdict": ("READY (merge train %s)" % self.id) if ready else "NOT READY: " + m.reason,
+                 "merge": tip if ready else None, "commits": m.commits, "scenarios": m.scenarios,
+                 "merge_ps1": os.path.join(self.out, "merge.ps1") if ready else None,
+                 "seconds": round(time.time() - self.t0, 1)}
+            _write_json(os.path.join(ml.SCRATCH, "gate", m.name, "gate.json"), g)
+            p = os.path.join(QUEUE, m.branch[len(ml.TEAM_PREFIX):] + ".json")
+            q = _read_json(p)
+            if q and q.get("sha") == m.sha:
+                q["last_train"] = self.id
+                if ready:
+                    q["last_result"] = "READY, waiting for the lead's fast-forward"
+                else:
+                    q.update(status="dropped", reason=m.reason, last_result="NOT READY")
+                _write_json(p, q)
+
+    def fail_all(self, why, code=1):
+        self.verdict = "NOT READY: " + why
+        self.save()
+        _write_json(os.path.join(TRAIN_DIR, "last.json"), self.save())
+        self.say("\n==== merge train %s: %s (%.0f s)" % (self.id, self.verdict, time.time() - self.t0))
+        self.print_members()
+        return code
+
+
+class Abort(Exception):
+    pass
+
+
+def run_train(a):
+    t = Train(a)
+    try:
+        return _run(t)
+    finally:
+        try:
+            st = _read_json(STATUS)
+            if st and st.get("pid") == os.getpid():
+                os.remove(STATUS)
+        except OSError:
+            pass
+
+
+def _run(t):
+    a = t.a
+    if not t.main:
+        print("gate.py --train: base %s not found" % a.base)
+        return 2
+    t.step("1. members (main %s)" % t.main[:7])
+    t.members, skipped = pick_members(a, t.main)
+    for s in skipped:
+        t.say("  not taken: " + s)
+    if not t.members:
+        t.verdict = "NOTHING TO MERGE"
+        t.save()
+        t.say("nothing to merge: no named branch with new commits, no queue request, no recent READY result "
+              "(gate.py <Name> --queue asks for the next train)")
+        return 2
+    for m in t.members:
+        t.say("  %-20s %s  (%s %s)" % (m.branch, m.sha[:7], m.source, m.when))
+    t.status()
+    ml.check_stop("merging")
+    import gate
+    gate.ensure_wt(a.wt, t.main)
+    t.step("2. merge %d branch(es) onto main %s (in memory: git merge-tree)" % (len(t.members), t.main[:7]))
+    t.merge_from(0)
+    try:
+        while t.active():
+            if t.run_checks():
+                return t.finish()
+        return t.fail_all("every member was dropped")
+    except Abort as e:
+        return t.fail_all(str(e))

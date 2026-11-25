@@ -10,6 +10,7 @@ else's half-done edits. Full guide: `notes\merge.md`.
 | `smoke.py <copy>` | installs a build in a test copy (default stops: LP1 223, 104, 111, the dev room, LP2 1-1), checks door status / crash\ / LPC.log at each, takes a shot, quits, PASS/FAIL |
 | `smoke.py <copy> --hud [--accept]` | HUD / menu screenshots at 5120x1440 and 1920x1080 (window kept off-screen) against known-good images in `golden\` (not in git: game screenshots); compare done by `imgdiff.ps1` |
 | `gate.py <Name>` | branch flow (`team/<name>` exists): gate worktree at main -> merge --no-ff the branch -> hooks --diff vs main -> build default + split -> smoke on LP2p -> the lead's `merge --ff-only` command. Mark flow (`--marks`, or no branch): worktree at HEAD -> owners --stage -> same checks -> the commit commands. Never commits to main or installs |
+| `gate.py --train [Name ...]` / `train.py` | merge train (Train 2026-11-24): many branches onto main under one lock, hooks + one build pair (cl /MP, default + split at once) + one smoke on the combined result; a failure is bisected over the chain's prefixes and only the culprit is dropped; ONE `--ff-only` command. `gate.py <Name> --queue` asks for the next train (no lock), `--queue-list` shows it |
 | `team.ps1` | `new / list / update / remove / path -Name <Teammate>`: one worktree + `team/<name>` branch per teammate |
 | `mergelib.py` | shared helpers (git, marks, function map, build, worktree prep) |
 

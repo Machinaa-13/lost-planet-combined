@@ -218,10 +218,55 @@ def start_plain(gdir):
 
 
 # ---------------------------------------------------------------- the test
+# ---------------------------------------------------------------- scenarios of the tree under test (Train 2026-11-24)
+# The scenario files find game\ / door\ / lp1-port\ by their own depth (<project>\<work folder>\scenarios\suite\x.py:
+# lib.ROOT, objective.py, hint_coop.py ...), so they can't run where the gate worktree is (work\scratch\merge\wt is
+# three levels deeper). The folders they use are copied from the checkout under test into a folder next to the
+# teammates' worktrees: <project>\work-gatescen (lab clones: <project>\<clone>-gatescen). Only the gate writes it,
+# under the gate lock; it's wiped and refilled on every scenario run.
+SCEN_DIRS = ("scenarios", "door", "lp1ref", "gamecopy", "lp1-port")
+SCEN_STAGE = os.path.join(ml.ROOT, os.path.basename(ml.WORK) + "-gatescen")
+_STAGE_MARK = ".gate-scenario-stage"
+
+
+def stage_scenarios(checkout):
+    """Copies the tracked + untracked (not ignored) files of SCEN_DIRS from checkout (the gate worktree) into
+    SCEN_STAGE; returns SCEN_STAGE. Refuses to wipe a folder that isn't its own stage."""
+    import shutil
+    if os.path.isdir(SCEN_STAGE):
+        if not os.path.exists(os.path.join(SCEN_STAGE, _STAGE_MARK)):
+            raise RuntimeError("%s exists and isn't the gate's scenario stage (no %s): not touching it" % (
+                SCEN_STAGE, _STAGE_MARK))
+        for e in os.listdir(SCEN_STAGE):
+            p = os.path.join(SCEN_STAGE, e)
+            if os.path.islink(p) or (os.name == "nt" and os.path.isdir(p) and
+                                     ctypes.windll.kernel32.GetFileAttributesW(p) & 0x400):
+                raise RuntimeError("%s is a link / junction: not wiping the stage" % p)
+            if os.path.isdir(p):
+                shutil.rmtree(p)
+            elif e != _STAGE_MARK:
+                os.remove(p)
+    os.makedirs(SCEN_STAGE, exist_ok=True)
+    open(os.path.join(SCEN_STAGE, _STAGE_MARK), "w").write("the merge gate's copy of the scenario tree under test\n")
+    n = 0
+    for rel in ml.git(checkout, "ls-files", "--cached", "--others", "--exclude-standard", "--", *SCEN_DIRS).splitlines():
+        src = os.path.join(checkout, rel)
+        if not rel or not os.path.isfile(src):
+            continue
+        dst = os.path.join(SCEN_STAGE, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copyfile(src, dst)
+        n += 1
+    if not os.path.exists(os.path.join(SCEN_STAGE, "scenarios", "run.py")):
+        raise RuntimeError("no scenarios\\run.py in %s" % checkout)
+    return SCEN_STAGE
+
+
 class Smoke:
     def __init__(self, copy, build=None, install=True, stops=DEFAULT_STOPS, keep=False, settle=4.0):
         self.copy, self.build, self.install, self.keep, self.settle = copy, build, install, keep, settle
         self.scenarios = None  # tags for Probe's scenario runner (work\scenarios), run after the stops
+        self.scenario_tree = None  # checkout whose scenarios\ to run (the gate: its worktree = the merge result)
         self.gdir = os.path.join(ml.GAME, copy)
         self.stops = [s.strip() for s in stops.split(",") if s.strip()]
         self.events = []
@@ -514,14 +559,26 @@ class Smoke:
         """Probe's proposal (Probe.md, 2026-11-06): its runner attaches to the running copy (doesn't start / quit it).
         A smoke stop 'scenarios': FAIL when the runner exits != 0; its JSON path in the result."""
         r = {"stop": "scenarios", "verdict": "FAIL", "reasons": []}
-        run = os.path.join(ml.WORK, "scenarios", "run.py")
+        base = ml.WORK
+        if self.scenario_tree:
+            # Train 2026-11-24 (lead: Cine2's gate21 ran main's suite, so its new demo_skip_warp.py "had no
+            # scenarios"): the suite of the tree under test, staged next to the worktrees (see stage_scenarios)
+            try:
+                base = stage_scenarios(self.scenario_tree)
+            except Exception as e:
+                r["reasons"].append("couldn't stage the scenarios of %s: %s" % (self.scenario_tree, e))
+                return r
+            r["suite_from"] = self.scenario_tree
+            self.say("scenarios: suite of %s (staged in %s)" % (self.scenario_tree, base))
+        run = os.path.join(base, "scenarios", "run.py")
         if not os.path.exists(run):
-            r["reasons"].append(r"work\scenarios\run.py not found")
+            r["reasons"].append(r"%s not found" % run)
             return r
         out = os.path.join(ml.SCRATCH, "scenarios-%s-%s.json" % (self.copy, datetime.datetime.now().strftime("%H%M%S")))
         t0 = time.time()
-        p = subprocess.run([sys.executable, run, os.path.join(ml.WORK, "scenarios", "suite"), "--copy", self.copy,
-                            "--tags", tags, "--json", out, "--agent", AGENT], capture_output=True, text=True)
+        p = subprocess.run([sys.executable, run, os.path.join(base, "scenarios", "suite"), "--copy", self.copy,
+                            "--tags", tags, "--json", out, "--agent", AGENT], capture_output=True, text=True,
+                           cwd=base)
         last = [l for l in (p.stdout or "").splitlines() if l.strip()]
         r.update(json=out, load_s=round(time.time() - t0, 1), summary=last[-1] if last else "", exit=p.returncode)
         if p.returncode != 0:
@@ -852,6 +909,8 @@ def main():
     ap.add_argument("--keep", action="store_true", help="leave the copy running at the end")
     ap.add_argument("--scenarios", metavar="TAGS", help="after the stops: Probe's scenario suite with these tags "
                     "(e.g. quick), as one more stop")
+    ap.add_argument("--scenario-tree", metavar="CHECKOUT", help="--scenarios: run that checkout's suite (staged "
+                    "next to the worktrees) instead of the main checkout's")
     ap.add_argument("--json")
     ap.add_argument("--hud", action="store_true", help="the HUD / menu screenshot check instead of the level stops")
     ap.add_argument("--res", default=HUD_RES, help="--hud resolutions, windowed (default %s)" % HUD_RES)
@@ -862,6 +921,7 @@ def main():
     build = os.path.abspath(a.build) if a.build else None
     sm = Smoke(a.copy, build, not a.no_install, a.stops, a.keep and not a.hud, a.settle)
     sm.scenarios = a.scenarios
+    sm.scenario_tree = os.path.abspath(a.scenario_tree) if a.scenario_tree else None
     rc = sm.hud_run(a.res, a.accept, a.tol, a.hud_max) if a.hud else sm.run()
     sm.res["events"] = sm.events
     out = a.json or os.path.join(ml.SCRATCH, "%s-%s-%s.json" % ("hud" if a.hud else "smoke", a.copy,
