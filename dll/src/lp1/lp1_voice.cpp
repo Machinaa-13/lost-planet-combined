@@ -289,6 +289,10 @@ bool StartLine(const Row* r, double now) {
     return true;
 }
 void Click(const Row* r, int req) {
+    // Sound 2026-11-24: LP1's radio clicks come from uIdMessage00::vfunc_15_update, which only clicks while sMessage
+    // shows the window; sMessage stops updating under a demo (sPlanetMain +0x103B0 & 0x4080000): s223 message 6 (zone
+    // with 13/12, d22x01 1.1 s later) has its voice but no click in LP1
+    if (Lp1DemoPlaying()) { Event("click %d skipped: a cut-scene plays (LP1's radio window doesn't update under demos)", req); return; }
     Bank* b = GetBank(r->bank);
     if (b && SafeSePlay(b->srq, req)) g_clicks++;
 }

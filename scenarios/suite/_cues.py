@@ -14,6 +14,9 @@ ROOT = os.path.dirname(WORK)
 sys.path.insert(0, os.path.join(WORK, "lp1ref"))
 
 
+PREVIOUS = {"s223": "lp1 104", "s104": "lp1 223", "s111": "lp1 223"}
+
+
 def run_stage(s, stage):
     import cues
     base_path = os.path.join(WORK, "scenarios", "baselines", "audio_%s.json" % stage)
@@ -22,6 +25,9 @@ def run_stage(s, stage):
         return
     with open(base_path) as f:
         base = json.load(f)
+    # a fresh stage, as in the baseline run: from another mission's stage (a warp to the stage you are in keeps its
+    # mission flags: radio lines already spoken stay quiet, zone music already on)
+    s.warp(PREVIOUS.get(stage, "lp1 104"))
     out = os.path.join(ROOT, "work", "scratch", "scenarios", "audio_cues", s.copy, stage)
     os.makedirs(out, exist_ok=True)
     env = dict(os.environ, LPC_AGENT=s.agent)

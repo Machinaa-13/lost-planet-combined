@@ -367,13 +367,17 @@ def check(base, ours_ev, stage, tol=None):
     # a cue may land one step early / late on either side (step boundaries are teleports): match leftovers across
     # neighbouring steps by absolute order before calling them missing
     rows = diff(lp1, ours, pairs, tol)
+    istep = base.get("ignore_steps", {})   # {"<LP1 step>": ["cat key", ...]}: known differences at one step only
     for i, j, pos, oa, ob, late in rows:
+        here = set(istep.get(str(i), []))
         for v, k in oa:
-            diffs.append(["MISSING", i, fk(k), v, None])
+            if "%s %s" % (k[0], k[1]) not in here:
+                diffs.append(["MISSING", i, fk(k), v, None])
         for v, k in ob:
-            diffs.append(["EXTRA", i, fk(k), None, v])
+            if "%s %s" % (k[0], k[1]) not in here:
+                diffs.append(["EXTRA", i, fk(k), None, v])
         for x, y, k in late:
-            if "%s %s" % (k[0], k[1]) in tign:
+            if "%s %s" % (k[0], k[1]) in tign or "%s %s" % (k[0], k[1]) in here:
                 continue
             diffs.append(["TIMING", i, fk(k), x, y])
     miss = [d for d in diffs if d[0] == "MISSING"]
@@ -393,7 +397,7 @@ def main():
     ap.add_argument("--lp1")
     ap.add_argument("--ours")
     ap.add_argument("--out")
-    ap.add_argument("--tol", type=float, default=0.5)
+    ap.add_argument("--tol", type=float, default=None, help="seconds (default 0.5; --check: the baseline's)")
     ap.add_argument("--baseline", help="write LP1's per-step cue list here")
     ap.add_argument("--check", help="baseline json to check ours against (no lp1.json needed)")
     a = ap.parse_args()
@@ -409,6 +413,8 @@ def main():
             print("%-7s step %d: %s (LP1 %s / ours %s)" % (kind, step, key, x, y))
         print("%s: %d of %d step(s) paired, %d difference(s)" % (a.stage, res["paired"], res["steps"], len(res["diffs"])))
         sys.exit(1 if res["diffs"] else 0)
+    if a.tol is None:
+        a.tol = 0.5
     lp1_ev = json.load(open(a.lp1 or os.path.join(d, "lp1.json")))["events"]
     ln = stage_filter(norm_lp1(lp1_ev, a.stage), a.stage)
     _, lsteps = steps_of(ln, a.stage)
