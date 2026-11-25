@@ -30,7 +30,9 @@ const GetResource_t GetResource = (GetResource_t)0x0049FE10;
 const SePlayAt_t SePlayAt = (SePlayAt_t)0x00577060;   // sSound: SE request at a position (RET 0x18)
 
 bool g_on = true;
-volatile bool g_s104Up = false;   // s104 loaded (Lp1ObjSfxMutes)
+volatile bool g_s104Up = false;   // s104 loaded (Lp1ObjSfxSubst)
+volatile bool g_s111Up = false;   // s111 loaded
+BYTE* g_nest = nullptr;           // lpc\voice\sound\OM_860FP
 BYTE* g_bank = nullptr;
 bool g_tried = false;
 struct Piece { float y = 0, y0 = 0; bool seen = false, falling = false; int still = 0; double t = 0; };
@@ -124,12 +126,14 @@ void OnFrame(const char* stage, double now, float) {
 }
 void OnUnload(const char*) { g_pieces.clear(); g_pending.clear(); g_s104Up = false; }
 const Lp1StageHook kHook = {"object sounds (Sound)", "s104", OnLoad, OnFrame, nullptr, OnUnload};
+const Lp1StageHook kHook111 = {"object sounds s111 (Sound)", "s111", [](const char*) { g_s111Up = true; }, nullptr, nullptr,
+                               [](const char*) { g_s111Up = false; }};
 
 }  // namespace
 
 void Lp1ObjSfxInstall() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"ObjectSfx", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
-    if (g_on) Lp1MissionAddHook(&kHook);
+    if (g_on) { Lp1MissionAddHook(&kHook); Lp1MissionAddHook(&kHook111); }
     Log("lp1 objsfx: %s ([LP1Test] ObjectSfx: s104 roof pieces OM_8601 12 / 13, positional)", g_on ? "on" : "off");
 }
 // Sound 2026-11-24: door "mission audio cue se3d <bank> <request> [m]" (lp1_voice.cpp): any positional LP1 bank of
@@ -156,9 +160,24 @@ bool Lp1ObjSfxTest(const char* bank, int req, float metres) {
 // Sound 2026-11-24: LP2's own uOm8601 asks for its bank sound\se\OM\OM_8601 request 80 as a piece breaks off and
 // again as it lands (s104 run5: 120.75 / 123.08 s); LP1's pieces play LP1's OM_8601 12 / 13 (above). On s104 with
 // ObjectSfx on, LP2's request is dropped (lp1_cuelog.cpp's hook on 0x00577060 asks here first).
-bool Lp1ObjSfxMutes(const BYTE* res, int req) {
-    if (!g_on || !g_s104Up || req != 80) return false;
+// s111: LP2's uOm860f (the hive nests) plays its own bank sound\se\OM\OM_860F request 0 where LP1's plays its
+// OM_860F request 12 (LP1k run3: 4 x 12 by the nests): on s111 LP2's request becomes LP1's, at the same position.
+// Returns true when LP2's request is handled here (dropped or replaced).
+bool Lp1ObjSfxSubst(const BYTE* res, int req, const float* pos) {
+    if (!g_on || (!g_s104Up && !g_s111Up)) return false;
     char p[65] = {0};
     if (!CopyPath64(res, p)) return false;
-    return _stricmp(p, "sound\\se\\om\\om_8601\\om_8601") == 0;
+    if (g_s104Up && req == 80 && _stricmp(p, "sound\\se\\om\\om_8601\\om_8601") == 0) return true;
+    if (g_s111Up && req == 0 && _stricmp(p, "sound\\se\\om\\om_860f\\om_860f") == 0) {
+        if (!g_nest) {
+            const char* path = "lpc\\voice\\sound\\OM_860FP";
+            if (NativeFile(std::string(path) + ".spc") && NativeFile(std::string(path) + ".srq") && RawGet(kSpacDti, path))
+                g_nest = RawGet(kSreqDti, path);
+            if (!g_nest) return false;   // no LP1 bank: LP2's sound stays
+        }
+        float q[4] = {pos ? pos[0] : 0.f, pos ? pos[1] : 0.f, pos ? pos[2] : 0.f, 0.f};
+        PlayRaw(g_nest, 12, q);
+        return true;
+    }
+    return false;
 }

@@ -24,7 +24,8 @@ BANKS = [("m00_s220", "OM\\OM_8317\\OM_8317", "OM_8317P"),   # s223 doors (motor
          ("m00_s220", "OM\\OM_8318\\OM_8318", "OM_8318P"),   # s223 end gate
          ("m10_s100", "OM\\om_8601\\om_8601", "OM_8601P"),   # s104 roof pieces (12 fall, 13 land)
          ("m10_s100", "OM\\om_860e\\om_860e", "OM_860EP"),   # s104 knocked props (12)
-         ("s104", "EF\\EF_WATER\\EF_WATER", "EF_WATERP")]   # s104 water (22: a uAk09 falls into the water)
+         ("s104", "EF\\EF_WATER\\EF_WATER", "EF_WATERP"),
+         ("m10_s110", "OM\\om_860f\\om_860f", "OM_860FP")]   # s111 hive nests (12)   # s104 water (22: a uAk09 falls into the water)
 
 
 def find(arc, path):

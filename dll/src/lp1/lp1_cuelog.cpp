@@ -80,8 +80,8 @@ using SePlayAt_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, i
 SePlayAt_t oSePlayAt = nullptr;
 void __fastcall hkSePlayAt(BYTE* snd, void* edx, BYTE* res, int req, int owner, const float* pos, int a5, int a6) {
     // Sound 2026-11-24: LP2 sounds LP1 replaces on its stages (not logged: lp1_objsfx.cpp: LP2's own uOm8601 request 80)
-    bool Lp1ObjSfxMutes(const BYTE* res, int req);
-    if (res && Lp1ObjSfxMutes(res, req)) return;
+    bool Lp1ObjSfxSubst(const BYTE* res, int req, const float* pos);
+    if (res && Lp1ObjSfxSubst(res, req, pos)) return;
     if (g_on && Lp1MissionOn() && res) {
         std::string p = Path(res);
         char k[96];
