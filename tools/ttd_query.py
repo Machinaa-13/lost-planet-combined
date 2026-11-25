@@ -29,7 +29,7 @@ def run(trace, cmds, timeout=3600):
     r = subprocess.run([CDB, "-z", trace, "-c", script], capture_output=True, text=True, errors="replace",
                        timeout=timeout, creationflags=0x08000000)
     out = r.stdout
-    i = out.find("0:000>")   # drop the banner
+    i = out.find("cdb: Reading initial command")   # drop the banner
     return out[i:] if i >= 0 else out
 
 
