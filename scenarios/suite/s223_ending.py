@@ -9,16 +9,17 @@ notes\lp1-missions.md "Mission 0's ending (End0, 2026-11-08)"):
   4. Then d22x02 (the flow's next row) and the report.
 Drives our copy through the zones in LP1's order by teleports (cut-scenes skipped), then boards the VS through the
 door (`mission board`: LP2's own ride, cThink::commandRideVs), walks it through the gate and waits."""
+import json
 import math
 import time
 
 NAME = "s223 ending: no clear at VS boarding; gate, 13/19 -> 11/5, Green Eye cmd 0x10 ends the mission (LP1)"
 NEEDS = None
 TAGS = ("lp1", "mission", "s223", "end0")
-# First run on LP2l (19:2x) failed at the boarding: `mission board` reaches cThink::commandRideVs but LP2's ride task
-# waits for the think's item post (+0x11C, state +0x128 == 2: the VS's action point, set by uCtrlPlayer::vfunc_21 /
-# FUN_0081c620 on the action button), so the player never gets in and the rest can't run. Next step: drive that post.
-XFAIL = "door boarding not working yet (item post); everything after it untested in ours"
+# Boarding: `mission board` reaches cThink::commandRideVs but LP2's ride task waits for the think's item post (+0x11C,
+# state +0x128 == 2, the VS's action point that uCtrlPlayer::vfunc_21 sets through FUN_0081c620 on the action key), so
+# the scenario holds LP2's action key Q (dev.keys 128) behind the VS instead: commandRideVs -> (34, 0) at once.
+XFAIL = None
 
 # zone stand points, LP1's order (as work\scratch\end0\lp1_tour.py drove real LP1): name, x, y, z, wait s
 FIRST = [("h1", 18900, 40, -49000, 2), ("h2", 17855, 40, -49192, 2), ("h19", 17073, 50, -48754, 1),
@@ -107,6 +108,9 @@ def run(s):
     s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
     s.party(False)
     s.cleanups.append(lambda: s.party(True))
+    # a clean first run: Mission 0's flags survive a warp to the same mission (a checkpoint past h31 would make it LP1's
+    # restart case: 13/24, Green Eye group 110), so load another mission first
+    s.warp("lp1 104")
     s.warp("lp1 223")
     skip_demos(s)
     s.sleep(3.0)
@@ -117,11 +121,14 @@ def run(s):
     tour(s, MIDDLE)
     s.teleport(11900, 69, -53750, settle=2.0)           # h0: 13/12 -> quake -> 13/1
     s.check("h0 -> 13/1 (quake)", wait_flag(s, seq0, 13, 1, 15).get("ok"))
+    seq1 = s.event_seq()
     s.teleport(13402, 60, -54006, settle=1.0)           # s0: group 10 Green Eye -> 13/13 -> d22x01 -> 13/10
     t0 = time.time()
-    while time.time() - t0 < 90 and not wait_flag(s, seq0, 13, 10, 1).get("ok"):
+    f10 = {}
+    while time.time() - t0 < 120 and not f10.get("ok"):
         skip_demos(s, 4)
-    s.check("second half (13/10: d22x01 + teleport)", wait_flag(s, seq0, 13, 10, 1).get("ok"))
+        f10 = wait_flag(s, seq1, 13, 10, 1)
+    s.check("second half (13/10: Green Eye's lunge, d22x01, teleport)", f10.get("ok"), waited=round(time.time() - t0, 1))
     s.call("mission", "tut", "look", "1")               # the view test 13/18 (Script's stand-in for the camera check)
     tour(s, SECOND)
     s.check("h31: 13/23 (VS bay, checkpoint)", wait_flag(s, seq0, 13, 23, 5).get("ok"))
@@ -129,15 +136,21 @@ def run(s):
     s.number("ak10_units", len(ak.get("units", [])) if isinstance(ak.get("units"), list) else ak.get("count"))
 
     # 1. boarding: no clear, gate up 1.5 s later + 13/8
-    s.teleport(BAY_VS[0], BAY_VS[1] + 30, BAY_VS[2] - 350, settle=1.5)
+    # stand behind the bay VS (LP2's ride point) and hold LP2's action key (Q) through the key map, as a keyboard
+    # player does: the controller's own item post + cThink::commandRideVs (the door's `mission board` alone can't set
+    # the item post the ride task waits for)
+    s.teleport(BAY_VS[0], BAY_VS[1] + 40, BAY_VS[2] - 170, settle=1.5)
     seq = s.event_seq()
-    b = s.call("mission", "board")
+    s.call("write", "dev.keys", 128)
     t_board = time.time()
     vs = False
-    while time.time() - t_board < 8 and not vs:
-        vs = s.call("read", "player").get("category") == 2 or "Vs" in str(s.call("read", "player").get("class", ""))
-        time.sleep(0.2)
-    s.check("you are in the VS", vs, board=b)
+    try:
+        while time.time() - t_board < 6 and not vs:
+            vs = "Vs" in str(s.call("read", "player").get("class", ""))
+            time.sleep(0.2)
+    finally:
+        s.call("write", "dev.keys", 0)
+    s.check("you are in the VS (action key behind the bay VS)", vs, player=s.call("read", "player").get("class"))
     trig = s.wait_event("lp1_log", since=seq, timeout=4, text="*uOm8318*VS boarded*")
     s.check("uOm8318 triggered by the boarding (LP1: preload only)", trig.get("ok"))
     early = s.wait_event("lp1_log", since=seq, timeout=4, text="*requestMissionClear*")
@@ -171,12 +184,19 @@ def run(s):
         s.check("13/26 -> clear within 15..90 s (LP1 37 s)", 15 <= dt <= 90, dt=dt)
     s.shot()
 
-    # 4. then d22x02 and the report
-    d = s.wait_event("lp1_log", since=seq, timeout=10, text="*d22x02 requested*")
-    s.check("d22x02 follows the clear (LP1: flow row 3)", d.get("ok"))
+    # 4. then d22x02 and the report (not before the clear: checked above; not over the cut-scene: here)
+    demo, t0 = {}, time.time()
+    while time.time() - t0 < 10 and demo.get("state") != "playing":
+        demo = s.call("mission", "demo")
+        s.sleep(0.3)
+    s.check("d22x02 plays after the clear (LP1: flow row 3)", demo.get("state") == "playing" and "d22x02" in json.dumps(demo),
+            demo={k: demo.get(k) for k in ("state", "name", "demo", "frame")})
+    s.check("no report over the cut-scene", not s.call("read", "ui.report").get("value"))
     skip_demos(s)
     s.sleep(2.0)
     skip_demos(s)
-    r = s.wait_event("lp1_log", since=seq, timeout=30, text="*LP1 mission cleared: report in*")
-    s.check("the report comes after the end cut-scenes", r.get("ok"))
+    up = s.wait("ui.report", "==", 1, timeout=40)
+    s.check("the Action Report comes after the end cut-scenes", bool(up.get("met")), waited=up.get("elapsed_s"))
+    st = s.call("mission", "status")
+    s.check("mission 0 cleared", st.get("cleared") is True and st.get("mission") == 0)
     s.cleanups.append(lambda: s.call("mission", "close"))
