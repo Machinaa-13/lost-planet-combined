@@ -20,6 +20,7 @@ import lp1_effects as X
 import lp2_efl as L
 
 B = chr(92)
+HOLD_TO_SET_END = os.environ.get("LP1FX_HOLD", "1") == "1"   # Cine2 2026-11-24 (0 = particles end with LP2's emitter)
 
 
 def convert_demo(demo, game, log=print):
@@ -55,7 +56,19 @@ def convert_demo(demo, game, log=print):
             except Exception as ex:      # noqa: BLE001 - one odd element must not stop the set
                 el2, w = None, "error: %s" % ex
             if el2:
-                blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF); el2.blocks[0] = bytes(blk)
+                blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF)
+                env = el2.blocks[2]
+                if (HOLD_TO_SET_END and joints[k_inst] >= 0 and env and struct.unpack_from("<H", env, 0xE)[0] & 1
+                        and struct.unpack_from("<H", blk, 0xAC)[0]):
+                    # Cine2 2026-11-24 (the Green Eye's eye glow, d22x01_02_a, never showed): a particle that holds
+                    # until its emitter ends (envelope flags bit 0) stays while the set runs in LP1, but LP2's emitter
+                    # ends after its emit cycles (here 1), so the glow was gone ~16 frames after the set started.
+                    # Such elements emit endlessly here (cycles 0, no pause; the full pool re-emits in place). Only
+                    # for instances on a joint (now placed as LP1 places them); muzzle flashes don't hold (cycles 0).
+                    L.setf(blk, 0xAC, "HH", 0, 0)
+                    L.setf(blk, 0xB4, "HH", 0, 0)
+                    rep["held"] = rep.get("held", 0) + 1
+                el2.blocks[0] = bytes(blk)
                 els.append(el2)
                 by_joint.setdefault(max(joints[k_inst], 0), []).append(el2)
             else:
