@@ -46,6 +46,22 @@ unsigned g_frames = 0;
 std::map<u8*, unsigned> g_hid;   // units whose draw bit we cleared (value: the flags we left)
 int g_hidTotal, g_shownTotal;
 
+// Flicker2 2026-11-24 (lead / Hint: a 4th s223 data post): LP1 creates a group's units at its wake; LP2 makes every ObjSet
+// record at the load. LP1's s223 ObjSet itself has two uOm7100 records at (13200, 72, -55138): group 60 (first run) and
+// group 70 (the restart variant), never both; ours drew both. Characters of unwoken groups are dormant (LP2 hides them),
+// objects were not: an object of a group > 0 that hasn't woken stays hidden (as if out of range) until
+// the wake. Group 42 (s104's roof pieces) belongs to lp1_final.cpp. [LP1Test] Lp1ObjWakeGate=1.
+constexpr DWORD kPlanetMain = 0x018D08AC;      // LP2 g_sMain (sPlanetMain); mEnemySetFlag[4] at +0x14680 = group woken
+int g_wakeGate = 1;
+bool GroupWoken(int g) {
+    u8* pm = nullptr; unsigned w = 0;
+    return Rd((void*)kPlanetMain, &pm) && pm && Rd(pm + 0x14680 + (g >> 5) * 4, &w) && (w & (0x80000000u >> (g & 31))) != 0;
+}
+bool Asleep(u8* u) {
+    if (!g_wakeGate) return false;
+    u8 g = 0; if (!Rd(u + 0xCD1, &g)) return false;
+    return g != 0 && g != 0xFF && g != 42 && g < 128 && !GroupWoken(g);
+}
 bool Alive(u8* u) { DWORD fl = 0; return Rd(u + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2); }
 bool IsObject(u8* u) { DWORD t = 0; return Rd(u + 0x1C, &t) && (t >> 24) == 0x06; }   // explicit type: category 6 = Om
 
@@ -70,6 +86,7 @@ void OnLoad(const char* stage) {
     g_loadAt = 0;
     g_hid.clear();
     g_range = (float)GetPrivateProfileIntW(L"LP1Test", L"Lp1DrawRange", 20000, (g_gameDir + L"\\LPC.ini").c_str());
+    g_wakeGate = GetPrivateProfileIntW(L"LP1Test", L"Lp1ObjWakeGate", 1, (g_gameDir + L"\\LPC.ini").c_str());   // Flicker2 2026-11-24
 }
 
 void OnFrame(const char* stage, double now, float) {
@@ -96,7 +113,8 @@ void OnFrame(const char* stage, double now, float) {
             u8* u = nullptr;
             Rd(su + 0x20 + line * 0x18 + 0xC, &u);
             for (int n = 0; u && n < 8192; n++) {
-                if (line != 35 && Alive(u) && IsObject(u) && u != me) Apply(u, nearTo(u), false);   // 35 = scenery uScr (doors below)
+                if (line != 35 && Alive(u) && IsObject(u) && u != me)   // 35 = scenery uScr (doors below)
+                    Apply(u, nearTo(u) && !Asleep(u), false);   // Flicker2 2026-11-24: an object of a group not woken yet: LP1 hasn't made it
                 u8* next = nullptr;
                 if (!Rd(u + 0xC, &next)) break;
                 u = next;
