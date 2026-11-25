@@ -16,6 +16,7 @@
 //   then models / motions / the camera list; the scheduler's own lookups (flag 1, 0x00556BF0) then hit the cache.
 #include "../lpc.h"
 #include "../door/door_internal.h"
+#include "../dev/warp.h"      // Cine2 2026-11-24: WarpStatus (a skip during a stage change drops the demo)
 #include "../dev/shotcam.h"   // g_shotCam.hideHud: skip LP2's Flash draws (HUD) while a demo plays
 #include "mission.h"
 #include "lp1_demo.h"
@@ -149,6 +150,16 @@ bool OnLine(BYTE* unit, int line) {
     return false;
 }
 bool InGameScene() { const char* s = CurrentScene(); return s && !strcmp(s, "aArea_1_08"); }
+// Cine2 2026-11-24: a stage change is under way (a warp loading or driving menus, the scene not the game's, or the
+// viewport camera already 0): a skip then drops the demo instead of ending it (no camera / world given back)
+bool StageChanging() {
+    WarpState ws = WarpStatus();
+    if (ws == WarpState::Loading || ws == WarpState::Menus) return true;
+    if (!InGameScene()) return true;
+    BYTE** vc = ViewportCamera();
+    BYTE* now = nullptr;
+    return !vc || !Rd(vc, &now) || !now;
+}
 
 // Cine2 2026-11-06: class of a live unit (getDTI = vtable slot 4, MtDTI name +4, parent +0x10)
 BYTE* UnitDti(BYTE* u) {
@@ -529,7 +540,9 @@ void EndScheduler(const char* why) {
     // camera back before the event camera dies with the scheduler, but only the area's own (still live) camera and
     // only over the demo's: after an area reload the saved one is freed and the new area has set its own (Ak10's
     // crashes 2026-11-03: sCamera::vfunc_06 called a freed camera)
-    bool restore = vc && g_savedCam && now != g_savedCam && schedLive && OnLine(g_savedCam, -1);
+    // Cine2 2026-11-24: not when the viewport camera is already 0: the area is being torn down (a skip racing a warp
+    // put the old area's camera back and the next sPlanetMain frame crashed, LP2r 20261124-181804)
+    bool restore = vc && now && g_savedCam && now != g_savedCam && schedLive && OnLine(g_savedCam, -1);
     if (restore) Wr(vc, g_savedCam);
     else if (now != g_savedCam) Note("camera left as it is (%p): saved %p %s, scheduler %s", now, g_savedCam,
                                      g_savedCam && OnLine(g_savedCam, -1) ? "live" : "gone", schedLive ? "live" : "gone");
@@ -626,7 +639,12 @@ void Step(float dt) {
         if (!UnitAlive(g_sched)) { Note("scheduler unit dying"); g_frame = (float)g_demo.frames; EndScheduler("gone"); SetState(St::Ending); return; }
         g_frame = SchedFrame(g_sched);
         bool skip = g_skipOn && SkipPressed();
-        if (skip && !g_skipHeld && t > 0.5) { g_skipped = true; g_skipCount++; EndScheduler("skipped"); SetState(St::Ending); g_skipHeld = skip; return; }
+        if (skip && !g_skipHeld && t > 0.5) {
+            g_skipHeld = skip;
+            g_skipped = true; g_skipCount++;
+            if (StageChanging()) { Drop("skipped during a stage change"); return; }   // Cine2 2026-11-24
+            EndScheduler("skipped"); SetState(St::Ending); return;
+        }
         g_skipHeld = skip;
         if (g_frame >= (float)g_demo.frames - 1.f) { EndScheduler("ended"); SetState(St::Ending); return; }
         g_subIdx = -1;
@@ -830,6 +848,7 @@ void Lp1DemoSkip(const char* who) {
     g_skipped = true;
     g_skipCount++;   // Cine2 2026-11-08
     Note("skip (%s)", who ? who : "?");
+    if (StageChanging()) { Drop("skipped during a stage change"); return; }   // Cine2 2026-11-24
     EndScheduler("skipped");
     SetState(St::Ending);
 }
