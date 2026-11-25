@@ -54,7 +54,10 @@ def walk_legs(s, stage, specs):
         else:
             s.check("leg %d %s: reached on foot" % (i, leg["name"][:50]), r["reached"], why=r["why"],
                     end=[round(v) for v in r["end"]] if r["end"] else None, progress_m=r["progress_cm"] / 100)
-        s.check("leg %d: no fall" % i, not r["falls"], falls=[f["pos"] for f in r["falls"]])
+        if b and not b.get("reached"):   # Ledge 2026-11-24: LP1 falls / stops there too (s111 legs 8 / 9): recorded only
+            s.number(key + "_falls", len(r["falls"]))
+        else:
+            s.check("leg %d: no fall" % i, not r["falls"], falls=[f["pos"] for f in r["falls"]])
         for g in r["grapples"]:
             s.check("leg %d: grapple lifted you" % i, g["ok"], rose_cm=g["rose_cm"])
         if b and b.get("reached") and r["reached"]:
