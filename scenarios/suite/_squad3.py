@@ -33,6 +33,11 @@ class Flags:
         self.s, self.seq, self.t0, self.seen = s, s.event_seq(), time.time(), []
 
     def pull(self):
+        try:   # Hint.md: LP1's hint page (page 2 after the tutorial Akrid) holds the game until closed; LP1 run: Enter
+            if self.s.read("lp1.hintState") == 2:
+                self.s.call("write", "lp1.hintClose", "1")
+        except Exception:  # noqa  (builds without hint screens)
+            pass
         for e in self.s.events(self.seq, "lp1_flag,unit_killed"):
             self.seq = max(self.seq, e.get("seq", 0) + 1)
             e["tt"] = time.time() - self.t0

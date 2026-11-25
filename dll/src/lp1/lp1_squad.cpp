@@ -59,7 +59,11 @@ int g_drive = 1;           // SquadDrive: 1 = moves run on the body with the bra
 float g_followFar = 900.f, g_followNear = 400.f, g_holdSlack = 400.f, g_arrive = 90.f, g_catchUp = 3000.f;
 int g_anchor = 1;          // SquadGrapple: blocked below a higher goal -> LP2's anchor shot (then the teleport if it fails)
 float g_aimCap = 40.f;     // Squad3 2026-11-24: SquadAimCap (cm): LP1's aim height (NPC cmd 3 n) capped for LP2's hit boxes
-int g_stuckTp = 0;         // SquadStuckTeleport: a scripted move that can't get through finishes by moving the unit
+int g_stuckTp = 1;         // SquadStuckTeleport: 1 = last resort (stuck > SquadFallbackSeconds, out of your view: put at
+                           // the goal; lead 2026-11-24: no member frozen on screen while the mesh misses walls), 2 = the
+                           // old teleport after 2.5 s, 0 = never
+float g_fallbackSec = 4.f;  // SquadFallbackSeconds
+unsigned g_fallbacks;       // fallback teleports this stage (door: mission squad "fallbacks"; each one logged)
                            // (Squad3 2026-11-24: default 0: LP1 never does that; moves follow walk paths, a blocked one plans
                            // again twice, then the member holds where it is)
 unsigned g_tpFallback, g_jumps, g_paths;   // Squad3 2026-11-24: our fallback teleports (stuck / failed grapple / catch-up), jumps, paths
@@ -196,6 +200,9 @@ struct Member {
     int vsLeg = 0;                           // Squad3 2026-11-24: the squad VS's LP1 route (VsFrame)
     bool vsMoving = false;
     double vsLegAt = 0;
+    double stuckSince = 0;                   // Squad3 2026-11-24: blocked since (the fallback)
+    double settleUntil = 0;                  // Squad3 2026-11-24: stopping after a move, brain back after
+    float stuckPos[3] = {};
     float startY = 0.f, lastY = 0.f;         // Squad3 2026-11-24: a drop move (goal far below): where it started / last frame
 };
 std::recursive_mutex g_lock;
@@ -335,6 +342,14 @@ void ResumeBrain(Member& m) {
         Rd(m.ctrl + 0x38, &now);
         if (!now) Wr<void*>(m.ctrl + 0x38, m.pausedThink);
         SafeReq(m.unit, 0, 0);   // stand
+        // Squad3 2026-11-24: the brain takes over with the gun pointing ahead, not at the point it held before we drove
+        // (squad_facing: at the arrival the aim snapped 180 deg behind while the body still slid on)
+        float p[3];
+        if (Pos(m.unit, p)) {
+            float y = YawOf(m.unit) * kPi / 180.f;
+            float aim[4] = {p[0] + 1000.f * sinf(y), p[1] + 150.f, p[2] + 1000.f * cosf(y), 0.f};
+            for (int i = 0; i < 4; i++) Wr(m.unit + 0x1600 + i * 4, aim[i]);
+        }
     }
     m.pausedThink = nullptr;
     m.driving = false;
@@ -350,6 +365,33 @@ void TurnToward(Member& m, float targetDeg, float dt, float degPerSec) {
     SafeEuler(m.unit, (cur + d) * kPi / 180.f);
 }
 // one frame of "go to m.goal": 0 on the way, 1 arrived, 2 stuck (no progress for 2.5 s)
+// is a unit out of your view? camera (rb::CameraIfFresh +0x50: position +0x40, target +0x60) more than 75 deg off the
+// line to it (wide enough for 32:9), or more than 60 m away; no camera = in view (no fallback)
+bool OutOfView(u8* u) {
+    u8* cc = (u8*)rb::CameraIfFresh();
+    u8* cam = nullptr;
+    float c[3], t[3], p[3];
+    if (!cc || !Rd(cc + 0x50, &cam) || !cam || !Pos(u, p)) return false;
+    for (int i = 0; i < 3; i++) if (!Rd(cam + 0x40 + 4 * i, &c[i]) || !Rd(cam + 0x60 + 4 * i, &t[i])) return false;
+    float f[3] = {t[0] - c[0], t[1] - c[1], t[2] - c[2]}, v[3] = {p[0] - c[0], p[1] + 90.f - c[1], p[2] - c[2]};
+    float lf = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]), lv = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (lf < 1.f || lv < 1.f) return false;
+    if (lv > 6000.f) return true;
+    return (f[0] * v[0] + f[1] * v[1] + f[2] * v[2]) / (lf * lv) < 0.26f;
+}
+bool Teleport(Member& m, const float to[3], float yawDeg);
+// the last resort: stuck for SquadFallbackSeconds and out of your view -> put at `to`. true = done
+bool Fallback(Member& m, const float to[3], double now, const char* why) {
+    if (g_stuckTp != 1 || !m.stuckSince || now - m.stuckSince < g_fallbackSec || !OutOfView(m.unit)) return false;
+    float p[3] = {};
+    Pos(m.unit, p);
+    g_fallbacks++;
+    Event("FALLBACK %u: %s #%d stuck %.1f s %.0f cm short (%s), out of view: put at %.0f %.0f %.0f", g_fallbacks,
+          m.vs ? "VS" : "member", m.recordId, now - m.stuckSince, Dist3(p, to), why, to[0], to[1], to[2]);
+    Teleport(m, to, YawOf(m.unit));
+    m.stuckSince = 0;
+    return true;
+}
 int DriveStep(Member& m, float dt, double now) {
     float p[3];
     if (!Pos(m.unit, p)) return 0;
@@ -420,8 +462,14 @@ int DriveStep(Member& m, float dt, double now) {
     int want = m.run ? 2 : 1;
     if (now >= m.jumpUntil && ((act & 0xFF) != 0 || (act >> 8) != want)) SafeReq(m.unit, 0, want);   // Squad3: not mid-jump
     // stuck = the unit itself hasn't moved 50 cm in 2.5 s (the goal may change every frame while following)
-    if (!m.lastProgress || Dist2(p, m.progPos) > 50.f) { memcpy(m.progPos, p, sizeof(p)); m.lastProgress = now; }
-    else if (now - m.lastProgress > 2.5) return 2;
+    if (!m.lastProgress || Dist2(p, m.progPos) > 50.f) {
+        memcpy(m.progPos, p, sizeof(p));
+        if (m.lastProgress && Dist2(p, m.stuckPos) > 150.f) m.stuckSince = 0;   // real progress: not stuck any more
+        m.lastProgress = now;
+    } else if (now - m.lastProgress > 2.5) {
+        if (!m.stuckSince) { m.stuckSince = m.lastProgress; memcpy(m.stuckPos, p, sizeof(p)); }
+        return 2;
+    }
     return 0;
 }
 bool Teleport(Member& m, const float to[3], float yawDeg) {
@@ -571,7 +619,8 @@ void VsFrame(Member& m, float dt, double now) {
     if (!m.vsMoving) return;
     int s = DriveStep(m, dt, now);
     // blocked (often by the other VS on the same way): keep at it for up to 25 s per leg, planning again each time
-    if (s == 2 && now - m.vsLegAt < 25.0) { m.replans++; m.pathTried = false; m.lastProgress = 0; return; }
+    if (s == 2 && Fallback(m, m.goal, now, "VS route")) s = 1;   // Squad3 2026-11-24: the last resort (out of view)
+    else if (s == 2 && (now - m.vsLegAt < 25.0 || g_stuckTp == 1)) { m.replans++; m.pathTried = false; m.lastProgress = 0; return; }
     if (s == 1 || s == 2) {
         float p[3] = {};
         Pos(m.unit, p);
@@ -767,6 +816,7 @@ bool CatchUpSpot(const float mp[3], double now, int skip, float out[3]) {
 }
 void StartMove(Member& m, const float goal[3], bool run) {
     m.fightTgt = nullptr;   // Squad3 2026-11-24: a scripted move ends a fight (LP1's fight loops end before their moves)
+    m.stuckSince = 0;
     { float p[3]; if (Pos(m.unit, p)) { m.startY = p[1]; m.lastY = p[1]; } }
     m.advance = 0;
     m.fightLogged = false;
@@ -816,7 +866,7 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     if (m.driving) WeaponTick(m.unit);   // Squad3 2026-11-24: the paused brain's weapon tick
     if (m.anchoring) {
         int r = AnchorStep(m, now);
-        if (r == 2 && (m.mode == kLp1SquadMove || m.mode == kLp1SquadHold) && g_stuckTp) {   // fallback: put it there
+        if (r == 2 && (m.mode == kLp1SquadMove || m.mode == kLp1SquadHold) && g_stuckTp == 2) {   // fallback: put it there (Squad3: old mode 2)
             Teleport(m, m.anchorLand, YawOf(m.unit));
             Event("member #%d moved to %.0f %.0f %.0f instead", m.recordId, m.anchorLand[0], m.anchorLand[1], m.anchorLand[2]);
         }
@@ -838,7 +888,8 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     case kLp1SquadMove: {
         int r = DriveStep(m, dt, now);
         if ((r == 2 || r == 3) && WantsAnchor(m, p, m.goal, now) && TryAnchor(m, m.goal, now)) break;   // Squad2 2026-11-08: r 3 = at a spot
-        if (r == 2 && g_nav && m.replans < 6 && Lp1SquadNavReady()) {   // Squad3 2026-11-24: blocked: plan again from here
+        if (r == 2 && Fallback(m, m.goal, now, "scripted move")) r = 1;   // Squad3 2026-11-24: the last resort
+        else if (r == 2 && g_nav && m.replans < 6 && Lp1SquadNavReady()) {   // Squad3 2026-11-24: blocked: plan again from here
             const float* ahead = m.pathI < m.path.size() ? m.path[m.pathI].p : m.goal;
             Lp1SquadNavBlocked(p, ahead);   // around the wall it ran into
             m.replans++;
@@ -847,7 +898,11 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
             Event("member #%d blocked %.0f cm short of its goal: new path (%d)", m.recordId, Dist2(p, m.goal), m.replans);
             break;
         }
-        if (r == 2 && g_stuckTp) {
+        if (r == 2 && g_stuckTp == 1) {   // Squad3 2026-11-24: in view: keep at it (no frozen member) until the fallback can go
+            m.lastProgress = 0;
+            break;
+        }
+        if (r == 2 && g_stuckTp == 2) {
             Event("member #%d stuck %.0f cm short of its goal: moved there", m.recordId, Dist2(p, m.goal));
             Teleport(m, m.goal, YawOf(m.unit));
             r = 1;
@@ -857,20 +912,24 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
             r = 1;
         }
         if (r == 1) {
-            ResumeBrain(m);
+            // Squad3 2026-11-24: stop first, brain back 0.6 s later (it snapped the gun 180 deg back while the body still
+            // slid on: squad_facing); the Hold case below gives it back
+            if (m.driving) { SafeReq(m.unit, 0, 0); m.settleUntil = now + 0.6; }
             m.mode = kLp1SquadHold;
             Event("member #%d arrived at %.0f %.0f %.0f (hold)", m.recordId, m.goal[0], m.goal[1], m.goal[2]);
         }
         break;
     }
     case kLp1SquadHold: {
+        if (m.driving && now < m.settleUntil) break;   // Squad3 2026-11-24: settling after a move
         u8* tgt = nullptr;
         Rd(m.unit + 0x1194, &tgt);
         if (tgt) m.busyUntil = now + 2.0;   // fighting: let the brain place itself
         if (m.driving) {
             int r = DriveStep(m, dt, now);
             if ((r == 2 || r == 3) && WantsAnchor(m, p, m.goal, now) && TryAnchor(m, m.goal, now)) break;   // Squad2 2026-11-08: r 3 = at a spot
-            if (r == 2 && g_stuckTp) { Teleport(m, m.goal, YawOf(m.unit)); r = 1; }
+            if (r == 2 && (g_stuckTp == 2 || Fallback(m, m.goal, now, "back to its hold point"))) { if (g_stuckTp == 2) Teleport(m, m.goal, YawOf(m.unit)); r = 1; }
+            else if (r == 2 && g_stuckTp == 1) { m.lastProgress = 0; break; }   // Squad3 2026-11-24: keep at it
             if (r == 1 || r == 2) ResumeBrain(m);   // Squad2 2026-11-08: not on r 3 (waiting for the wire)
         } else if (now > m.busyUntil && Dist2(p, m.goal) > g_holdSlack) {
             m.run = true; m.lastProgress = 0; m.lastDist = 0;
@@ -882,6 +941,7 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
         float mp[3];
         if (!Pos(me, mp)) break;
         float d = Dist2(p, mp);
+        if (fabsf(mp[1] - p[1]) > 250.f) d = Dist3(p, mp);   // Squad3 2026-11-24: you on another floor right above: not "near"
         float nearD = g_followNear + 80.f * (float)(m.slot % 4);
         if ((d > g_catchUp || m.stuckCount >= 1) && now - m.lastCatchUp > 3.0) {   // too far or stuck twice: catch up
             float to[3];
@@ -923,10 +983,11 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
                 else if (d < g_followFar) { ResumeBrain(m); m.stuckCount = 0; }   // near enough and can't get closer: stay
                 else { m.stuckCount++; m.lastProgress = 0; }
             }
-        } else if (d > g_followFar + 60.f * (float)(m.slot % 4)) {
+        } else if (d > g_followFar + 60.f * (float)(m.slot % 4) || fabsf(mp[1] - p[1]) > 250.f) {   // Squad3: or you're up / down a floor
             m.run = true; m.lastProgress = 0; m.lastDist = 0;
             memcpy(m.goal, mp, sizeof(m.goal));
-            DriveStep(m, dt, now);
+            // Squad3 2026-11-24: already at a grapple spot's foot (3): wire up now (it stood there for good before)
+            if (DriveStep(m, dt, now) == 3 && WantsAnchor(m, p, m.goal, now)) TryAnchor(m, m.goal, now);
         }
         break;
     }
@@ -972,7 +1033,7 @@ void OnLoad(const char* stage) {
     Lp1SquadNavLoad(g_nav ? g_stage.c_str() : "");   // Squad3 2026-11-24
     g_trailCount = g_trailHead = g_steady = 0;
     g_tgtLife.clear();   // Squad3 2026-11-24
-    g_tpFallback = g_jumps = g_paths = 0;
+    g_tpFallback = g_jumps = g_paths = g_fallbacks = 0;
     Event("%s: %u squad members (lpc\\%s\\squad), brain 0x%08X, side %d, drive %d", g_stage.c_str(), (unsigned)g_m.size(),
           g_stage.c_str(), g_think, g_side, g_drive);
 }
@@ -1213,6 +1274,7 @@ void Lp1SquadInstall() {
     g_catchUp = IniF(L"SquadCatchUp", g_catchUp);
     g_aimCap = IniF(L"SquadAimCap", g_aimCap);   // Squad3 2026-11-24
     g_dmgScale = IniF(L"SquadDamageScale", g_dmgScale);   // Squad3 2026-11-24
+    g_fallbackSec = IniF(L"SquadFallbackSeconds", g_fallbackSec);   // Squad3 2026-11-24
     g_jumpAct = (int)IniF(L"SquadJumpAct", (float)g_jumpAct);   // Squad3 2026-11-24
     Lp1MissionAddHook(&kHook);
     if (!g_on) { Log("lp1 squad: off ([LP1Test] Squad=0): LP1 friendly NPCs stay out"); return; }
@@ -1236,7 +1298,7 @@ Json Lp1SquadJson() {
     o["brainsHandedOut"] = (int)g_subs;
     o["nav"] = Lp1SquadNavStatus();   // Squad3 2026-11-24
     o["teleportsOurs"] = (int)g_tpFallback; o["jumps"] = (int)g_jumps; o["paths"] = (int)g_paths;
-    o["stuckTeleport"] = g_stuckTp; o["damageScale"] = g_dmgScale;
+    o["stuckTeleport"] = g_stuckTp; o["damageScale"] = g_dmgScale; o["fallbacks"] = (int)g_fallbacks;
     Json arr = Json::Array();
     for (int i = 0; i < (int)g_m.size(); i++) {
         Member& m = g_m[i];

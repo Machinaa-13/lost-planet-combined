@@ -5,7 +5,7 @@ set 14/10..15 7.6..15.3 s (Parity: 11.2..14.1 s) after 14/1, in a random order (
 they jump up the 1.3 m step out of the pit (LP1 act 0x0400) on the way.
 Ours before: straight lines, 2.5 s blocked -> teleport (7 of 7 after 14/1 in LP2w 16:47), members 27 / 34 s late.
 Now: walk paths on the stage's nav mesh (lpc\\s223\\squad\\nav.txt, lp1_squadnav.py) with jump steps, LP1's jumps,
-SquadStuckTeleport=0."""
+SquadStuckTeleport=1 = only a last resort: stuck > 4 s and out of your view (each one logged)."""
 NAME = "s223 squad moves: no teleports of ours, split-up flags 14/10..15 on LP1's timing"
 NEEDS = None
 TAGS = ("lp1", "s223", "squad")
@@ -21,7 +21,8 @@ def run(s):
     Q.start(s)
     sq0 = Q.squad(s)
     s.check("walk paths loaded (lpc\\s223\\squad\\nav.txt)", "triangles" in str(sq0.get("nav", "")), nav=sq0.get("nav"))
-    s.check("stuck teleports off (LP1 never does that)", sq0.get("stuckTeleport") == 0, value=sq0.get("stuckTeleport"))
+    s.check("stuck teleport only as the out-of-view last resort (mode 1, lead 2026-11-24)", sq0.get("stuckTeleport") == 1,
+            value=sq0.get("stuckTeleport"))
     fl = Q.Flags(s)
     Q.walk(s, Q.TO_S1 + Q.AFTER, fl)
     for _ in range(40):   # wait for the split-up flags (LP1: <= 15.3 s after 14/1)
@@ -43,5 +44,7 @@ def run(s):
     s.check("14/1 came", t141 is not None)
     s.check("all six split-up flags 14/10..15", all(v is not None for v in late.values()), flags=late)
     s.check("the last within 25 s of 14/1 (LP1 7.6..15.3 s; before: 34 s)", worst <= 25.0, worst=worst, flags=late)
-    s.check("no teleport of ours (stuck / failed grapple / catch-up)", sq.get("teleportsOurs", 1) == 0, n=sq.get("teleportsOurs"))
+    s.number("fallbacks", sq.get("fallbacks", -1))
+    s.check("no teleport of ours except the logged out-of-view fallbacks", sq.get("teleportsOurs", 1) == sq.get("fallbacks", 0),
+            teleports=sq.get("teleportsOurs"), fallbacks=sq.get("fallbacks"))
     s.check("members jumped (LP1 act 0x0400) on their way", sq.get("jumps", 0) >= 1, n=sq.get("jumps"))

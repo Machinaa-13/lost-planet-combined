@@ -1,7 +1,7 @@
 """Squad3 2026-11-24 (WP-C, parity s223-SQ04 / s223-FL06 / s223-FL16): Wayne's squad fights s223's tutorial Akrid as
 in real LP1. Real LP1 (game\\LP1i, work\\scratch\\squad3\\lp1_akrid1.json; same steps): group 20 wakes with 13/16 at s1,
 the squad lands from h22's ledge, targets the uAk09, first round 5.8 s after the wake, it dies at 11.6 s (Mirror's run
-11.9 s); 13/15 (+ 1/1, 2/1) in the frame of its death, never on the first hits; the leader's 14/1 4 s later.
+11.9 s); 13/15 (+ 1/1, 2/1) in the frame of its death, never on the first hits; the leader's 14/1 4 s later (5.2 s with LP1's hint page 2 closed at once).
 Before: 13/15 fired 2 s after the wake with nobody shooting (a life-0 read of another group-20 unit), our squad never
 fired (LP2's brain held the target and idled), so "Finish it off." (2:4 at h11) could not show.
 Ours: LP1's fight commands (lp1_events.cpp) carried out by lp1_squad.cpp (target, aim, fire slot 0, advance, turn)."""
@@ -52,5 +52,6 @@ def run(s):
             dead=(t_dead - t_wake) if t_dead else None, want="8..17 s")
     s.check("13/15 comes with its death, not before (LP1 cThinkEmAk09 reaction in the death frame)",
             t_15 is not None and t_dead is not None and abs(t_15 - t_dead) < 1.0, t15=t_15, dead=t_dead)
-    s.check("the leader's 14/1 ~4 s after 13/15 (LP1 4 s)", t_141 is not None and t_15 is not None and 2.5 <= t_141 - t_15 <= 7.0,
+    s.check("the leader's 14/1 after 13/15 (LP1 4 s of script + its hint page: 5.2 s with the page closed at once)",
+            t_141 is not None and t_15 is not None and 2.5 <= t_141 - t_15 <= 9.0,
             gap=(t_141 - t_15) if (t_141 and t_15) else None)
