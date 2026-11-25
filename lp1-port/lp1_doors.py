@@ -205,7 +205,10 @@ WALK_SLOT = 2
 # only carries rHit shapes (6 deck slabs for bullets), no push box. Each structure breaks on its own, so each gets its
 # own walk collision file and ScrList slot (WALK_SEP_FIRST..); lp1_break.cpp switches that slot off when it breaks
 # (door line key walkslot=, as the catwalks).
-WALK_SEPARATE = {"uOm8604"}
+# Ledge 2026-11-24: + s223's glass hatch uOm863f (door 2, over the h22 shaft): LP1 stands on it (y 1496, game\LP1h)
+# until 14/2 shatters it (the leader works the lock), then you drop into the shaft and the ledge rappel catches you.
+# Door 2 comes first, so it takes slot 3 and the 12 structures 4..15 (s223's ScrList has no slot 15 row).
+WALK_SEPARATE = {"uOm8604", "uOm863f"}
 WALK_SEP_FIRST = 3
 WALK_SEP_LAST = 15
 
