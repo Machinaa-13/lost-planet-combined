@@ -602,6 +602,49 @@ NO_POINT_LIGHT_STAGES = {"s223"}
 # match and the outdoor views match after the measured grade (env_mod LP1_LOOK_TUNE). --no-om turns it off.
 OM_STAGES = {"s104"}
 
+# Gloss 2026-11-24 (parity s223-VI03, WP-N): LP1's mirror floors. LP1 renders s223's two glossy floors with planar
+# uMirror render targets (their 40-byte stubs mirror512c_AM / mirror512s224a_AM sit in the floor materials' _AM slot)
+# and adds  mirror * mask * AO * (1 - saturate((1 - N.V)^5 * F.x + F.y)),  F = LP1 material +0x40 / +0x44. LP2's
+# scenery shader has no mirror sampler but the same term with its cube map (cube / a * fEnvMapPower * mask.g * ...,
+# fFresnelFactor / fFresnelBias / fEnvMapPower = material +0x40 / +0x44 / +0x4C, read back from a RenderDoc capture).
+# So a material whose LP1 _AM is one of these targets gets a cube captured in our game at that mirror
+# (lp1_mirror.py capture / build -> lpc\scr\stage2\<stage>\lpc_<target>_CM) in its _CM slot, LP1's own fresnel
+# words, and fEnvMapPower = MIRROR_GAIN (matched against real LP1 at 8 views, notes\lp1-missions.md "Gloss").
+# Skipped (old matte floor) while the cube file doesn't exist. --no-mirror-floors turns it off.
+MIRROR_FLOOR_STAGES = {"s223"}
+MIRROR_GAIN = float(os.environ.get("LPC_MIRROR_GAIN", "1.0"))
+
+
+def mirror_floor_materials(mdl, rep, stage, root):
+    """Set the cube / fresnel words of the converted model's mirror-floor materials (see MIRROR_FLOOR_STAGES).
+    rep["materials"][i]["textures"] lists LP1's texture names (fix_slots order) of LP2 material i. Returns
+    [(material, target, cube)] changed."""
+    done = []
+    for i, (w, mr) in enumerate(zip(mdl.materials, rep["materials"])):
+        rt = next((t.split("\\")[-1] for t in mr["textures"] if t.lower().split("\\")[-1].startswith("mirror")
+                   and t.lower().endswith("_am")), None)
+        if not rt or mr["kind"] == "unlit":
+            continue
+        cube = "lpc\\scr\\stage2\\%s\\lpc_%s_CM" % (stage, rt)
+        if not os.path.exists(os.path.join(root, cube + ".tex")):
+            continue
+        if cube not in mdl.textures:
+            mdl.textures.append(cube)
+        w[3 + lp1_mod.SLOT_CM] = mdl.textures.index(cube) + 1
+        lp1w = mr.get("lp1_raw")
+        if lp1w:
+            w[16], w[17] = lp1w[16], lp1w[17]          # LP1 gXfFresnelFactor .x / .y -> fFresnelFactor / fFresnelBias
+            # LP1's lightmap scale (+0x50..+0x58) relative to its usual 1.0: the start-room floor has 0.5 (a darker
+            # floor under its reflection; ours was 2x LP1's at the steep view), the raised room 1.0. Our template's
+            # 1.2 stands for LP1's 1.0 (Lumen, lp1-look.md §3), so x 1.2.
+            for c in range(3):
+                f = struct.unpack("<f", struct.pack("<I", lp1w[20 + c]))[0]
+                if 0.05 < f < 8.0:
+                    w[20 + c] = struct.unpack("<I", struct.pack("<f", 1.2 * f))[0]
+        w[19] = struct.unpack("<I", struct.pack("<f", MIRROR_GAIN))[0]   # fEnvMapPower
+        done.append((i, rt, cube))
+    return done
+
 # Lumen2 2026-11-04: stages whose LP1 OceanWater becomes the unlit, wave-textured bright sea (step 1b); --flat-ocean
 # keeps the old flat lightmap plane (which draws black in game)
 OCEAN_LOOK_STAGES = {"s104"}
@@ -978,6 +1021,8 @@ def main():
     ap.add_argument("--flat-ocean", action="store_true", help="old flat lightmap sea plane even for OCEAN_LOOK_STAGES")
     ap.add_argument("--no-lodcull", action="store_true", help="keep LP1 far-LOD triangles for LODCULL_STAGES (Drift2)")
     ap.add_argument("--no-deepsnow", action="store_true", help="don't lower the deep-snow drifts for DEEPSNOW_STAGES (Drift2)")
+    ap.add_argument("--no-mirror-floors", dest="mirror_floors", action="store_false",
+                    help="leave LP1's mirror floors matte (MIRROR_FLOOR_STAGES; Gloss 2026-11-24)")
     ap.add_argument("--no-om", action="store_true", help="don't bake _OM for OM_STAGES (Lumen2 2026-11-03)")
     ap.add_argument("--point-lights", action="store_true",
                     help="bake LP1's scenery point lights even for NO_POINT_LIGHT_STAGES (Lumen2 2026-11-03)")
@@ -1069,6 +1114,18 @@ def main():
             mdl.textures = [baked.get(t, t) for t in mdl.textures]
             mdl.tex_raw = None
             data = mdl.encode()
+        if a.stage.lower() in MIRROR_FLOOR_STAGES and a.mirror_floors:   # Gloss 2026-11-24 (s223-VI03)
+            mats1 = lp1_mod.lp1_materials(lp1_mod.lp1_geo.Lp1Model(e.data))
+            for mr in rep["materials"]:
+                mr["lp1_raw"] = mats1[mr["lp1"]]["raw"]
+            mf = mirror_floor_materials(mdl, rep, a.stage.lower(), root)
+            for mr in rep["materials"]:
+                mr.pop("lp1_raw", None)
+            if mf:
+                mdl.tex_raw = None
+                data = mdl.encode()
+                man.setdefault("mirror_floors", {})[e.name] = [dict(material=i, lp1_target=rt, cube=c)
+                                                               for i, rt, c in mf]
         # LP2's texture loader treats a path containing "_BM" as a colour map (format 19 -> its colour twin 20).
         # LP1 sky textures are named after the model (s211sky): give the sky material's base map a "_BM" copy.
         if sky and e.name.lower() == sky.lower() and SKY_BASEMAP.get(a.stage.lower()):
