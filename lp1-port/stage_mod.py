@@ -133,13 +133,16 @@ def decode_grey(lp2_tex):
     return w, h, out
 
 
-# Lumen4 2026-11-24 (WP-L): stage -> {index of an LP1 group-2 point light: [lightmap name parts] or None (everywhere)}
-# NOT to bake (A/B: --drop-point-light N). Measured on s111 (14 look views, notes\lp1-look.md "WP-L"): light 0 by the
-# sac (-1092, 2075, -29429, colour 2.65 / 2.12 / 2.43, end 4410) lights the sac's outer skin pink-white (b05 +25 % over
-# LP1) and washes out the hive core (b04 +38 %); dropped everywhere: b05 -10 %, b04 +15 %, but the boss chamber's floor
-# shares s111_03_LM_HQ and goes darker (cp2 45 -> 40, LP1 75). Left empty until the bake tests occlusion.
-POINT_LIGHT_DROP = {}
-POINT_LIGHT_FALLOFF = 2.0   # (1 - (d - start) / (end - start)) ** this; LP1's own curve isn't traced (1.0 washed s111 out)
+# Lumen4 2026-11-24 (WP-L, s111-VI03..05): stage -> {index of an LP1 group-2 point light: [lightmap name parts] or
+# None (everywhere)} NOT to bake (A/B: --drop-point-light N), and per-stage falloff (A/B: --point-light-falloff).
+# s111, measured on 14 look views + Eye's views against real LP1 (notes\lp1-look.md "WP-L"):
+#   - light 0 by the sac (-1092, 2075, -29429; 2.65 / 2.12 / 2.43; end 4410) lit the sac's outer skin pink-white and
+#     washed out the hive core: b05 +25 % -> -2 %, b04 +38 % -> +20 % without it;
+#   - lights 1 / 2 (the boss chamber, end 8138) with LP1's linear falloff (1.0) instead of 2.0: the chamber was 40-50 %
+#     too dark (b07 -40 %, cp2 45 vs 75, s0 43 vs 82); now b07 +12 %, cp2 79, s0 82. Look error 10.2 -> 9.0.
+POINT_LIGHT_DROP = {"s111": {0: None}}
+POINT_LIGHT_FALLOFF_STAGES = {"s111": 1.0}
+POINT_LIGHT_FALLOFF_DEFAULT = POINT_LIGHT_FALLOFF = 2.0   # (1 - (d - start) / (end - start)) ** this; LP1's own curve isn't traced (1.0 washed s111 out)
 
 
 def point_light_adds(lm_size, tris, lights, dilate=2):
@@ -992,12 +995,18 @@ def main():
     ap.add_argument("--no-lodcull", action="store_true", help="keep LP1 far-LOD triangles for LODCULL_STAGES (Drift2)")
     ap.add_argument("--no-deepsnow", action="store_true", help="don't lower the deep-snow drifts for DEEPSNOW_STAGES (Drift2)")
     ap.add_argument("--drop-point-light", type=int, action="append", help="index of an LP1 point light not to bake (A/B)")
+    ap.add_argument("--point-light-falloff", type=float, default=None, help="A/B: POINT_LIGHT_FALLOFF for this run (default 2.0)")
     ap.add_argument("--no-om", action="store_true", help="don't bake _OM for OM_STAGES (Lumen2 2026-11-03)")
     ap.add_argument("--point-lights", action="store_true",
                     help="bake LP1's scenery point lights even for NO_POINT_LIGHT_STAGES (Lumen2 2026-11-03)")
     a = ap.parse_args()
     if a.stage in NO_POINT_LIGHT_STAGES and not a.point_lights:   # Lumen2 2026-11-03
         a.no_point_lights = True
+    global POINT_LIGHT_FALLOFF   # Lumen4 2026-11-24 (WP-L): per stage / A/B
+    if a.point_light_falloff is not None:
+        POINT_LIGHT_FALLOFF = a.point_light_falloff
+    else:   # (also when main() runs for several stages in one process: convert_all)
+        POINT_LIGHT_FALLOFF = POINT_LIGHT_FALLOFF_STAGES.get(a.stage, POINT_LIGHT_FALLOFF_DEFAULT)
     if a.stage in OM_STAGES and not a.no_om:   # Lumen2 2026-11-03
         a.om = True
 
