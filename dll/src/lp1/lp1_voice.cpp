@@ -672,6 +672,36 @@ bool Lp1MusicBgm(int bgmNo) {
     if (!g_on || g_stage.empty()) return false;
     return StartBgm(bgmNo, true, Now());   // LP1 FUN_00690FC0(-1, n): the current slot, the old track goes
 }
+// Cine2 2026-11-08 (Chris: skipping Mission 0's opening cut-scene took the level's music away): stop only the stream
+// voices one STRQ started. A cut-scene soundtrack's stop request (lp1_demo.py: command 2, mode 2 "any request", group
+// 'L1') stopped every LP1 track, so the stage track the start zone restarts when the camera comes back went too.
+// Cine2 2026-11-08: after a cut-scene, the music zone you stand in starts its track again (if it isn't playing):
+// WatchZones only starts a zone's track on entering it, and you never left it while the demo played.
+void Lp1MusicRearmZones() {
+    InitOnce();
+    for (auto& z : g_zones) z.inside = false;
+    if (!g_zones.empty()) Event("music zones re-armed after a cut-scene (%d)", (int)g_zones.size());
+}
+
+int Lp1MusicStopOwn(void* strq) {
+    FadeVoice v[16];
+    int k = 0;
+    __try {
+        BYTE* snd = *kSound;
+        uint32_t n = snd ? *(uint32_t*)(snd + kVoiceCount) : 0;
+        if (n > 16) n = 16;
+        for (uint32_t i = 0; i < n && k < 16; i++) {
+            BYTE* p = snd + kVoices + i * kVoiceSize;
+            uint32_t st = *(uint32_t*)(p + 0x10), ss = *(uint32_t*)(p + 0x14);
+            if (!((st != 0 && ss != 2) || ss == 1 || ss == 5)) continue;
+            if (*(BYTE**)(p + 0x4E8) != (BYTE*)strq) continue;
+            v[k++] = FadeVoice{(BYTE*)strq, *(int*)(p + 0x1C), *(int*)(p + 0x24), *(float*)(p + 0x78)};
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    for (int i = 0; i < k; i++) SafeVoiceStop(v[i]);
+    return k;
+}
+
 bool Lp1MusicFade(float seconds) {
     InitOnce();
     if (!g_on) return false;

@@ -293,6 +293,7 @@ std::vector<int> g_hideLines = {12, 13, 15, 23, 34, 38, 39};
 const std::vector<int> kSceneryLines = {35, 44, 48};   // uScr scenery, effects, weather (the stage's own look)
 std::vector<std::string> g_queue;   // demos that follow the playing one (LP1's flow: d22x06 -> d22x00, d22x02 -> d70000)
 bool g_chain = false;               // the next demo starts from black with the world still hidden
+bool g_missionEnd = false;          // Cine2 2026-11-08: the playing list is a mission's end (no stage music after it)
 bool g_intro = true;                // [LP1Test] DemoIntro: Mission 0's opening demos on a fresh s223 load
 std::vector<BYTE*> g_pending;      // references of a dropped demo, released a second later (Step)
 double g_pendingAt = 0;
@@ -532,7 +533,7 @@ void EndScheduler(const char* why) {
     if (restore) Wr(vc, g_savedCam);
     else if (now != g_savedCam) Note("camera left as it is (%p): saved %p %s, scheduler %s", now, g_savedCam,
                                      g_savedCam && OnLine(g_savedCam, -1) ? "live" : "gone", schedLive ? "live" : "gone");
-    if (g_strq && g_skipped) SafeStream(g_strq, g_demo.stop);
+    if (g_strq && g_skipped) Lp1MusicStopOwn(g_strq);   // Cine2 2026-11-08: was SafeStream(stop): its "any request" stop took the stage music too
     if (schedLive) RememberUnits();   // Cine2 2026-11-06: the scheduler's own units (they die with it)
     if (schedLive) SafeKill(g_sched);
     Note("%s %s at frame %.0f / %d (%.1f s); camera %p -> %p", g_demo.name.c_str(), why, g_frame, g_demo.frames,
@@ -546,7 +547,7 @@ void EndScheduler(const char* why) {
 void Drop(const char* why) {
     if (g_st == St::Idle && g_queue.empty()) return;
     Note("%s: %s dropped (%s)", g_demo.name.c_str(), StName(g_st), why);
-    if (g_strq && !(g_debug & 1)) SafeStream(g_strq, g_demo.stop);
+    if (g_strq && !(g_debug & 1)) Lp1MusicStopOwn(g_strq);   // Cine2 2026-11-08: only the demo's own soundtrack
     // A checkpoint restart unloads the stage BEFORE LP2 tears the area down (the mission runtime reloads at once):
     // then the scheduler, the area's camera and our frozen units are all still there and are given back as at a
     // normal end. When the area is already gone (warp: the runtime sees the new stage after the old area went),
@@ -660,7 +661,16 @@ void Step(float dt) {
         return;
     case St::FadeIn:
         g_black = (float)std::fmax(0.0, 1.0 - t / 0.5);
-        if (t >= 0.5) { g_black = 0; SetState(St::Idle); }
+        if (t >= 0.5) {
+            g_black = 0;
+            SetState(St::Idle);
+            // Cine2 2026-11-08 (Chris: the level's music was gone after the opening cut-scene): the demo faded the
+            // stage track out at its start and nothing restarted it (LP1 plays its demos as flow rows before the
+            // stage, whose start zone then starts the music). Back in gameplay, the music zone you stand in starts
+            // its track again, watched or skipped. Not after a mission's last demos (the results theme follows).
+            if (!g_missionEnd && g_queue.empty()) Lp1MusicRearmZones();
+            g_missionEnd = false;
+        }
         return;
     }
 }
@@ -786,9 +796,10 @@ bool Lp1DemoPlayList(const char* names, const char* who) {
 bool Lp1DemoMissionEnd(int mission, const char* who) {
     // LP1's flow after a mission's last stage (campaign table 0x00B57D58): Mission00 -> d22x02 -> d70000 ->
     // InterMission01 -> Mission01 -> d11x00 -> InterMission02 (nothing plays at Mission01's start but InterMission01)
-    if (mission == 0) return Lp1DemoPlayList("d22x02;d70000", who);
-    if (mission == 1) return Lp1DemoPlayList("d11x00", who);        // Mission01 -> d11x00 -> InterMission02
-    return false;
+    bool ok = mission == 0 ? Lp1DemoPlayList("d22x02;d70000", who)
+            : mission == 1 ? Lp1DemoPlayList("d11x00", who) : false;   // Mission01 -> d11x00 -> InterMission02
+    if (ok) { std::lock_guard<std::mutex> l(g_m); g_missionEnd = true; }   // Cine2 2026-11-08: no stage music after these
+    return ok;
 }
 
 bool Lp1DemoBusy() {

@@ -806,8 +806,78 @@ def build(name, models_done):
                                                       for c in v[:3]] + [0.0])) for v, f in zip(s.values(j), fr))
             else:
                 vals = struct.pack("<%df" % len(fr), *[v * BLOOM_T_SCALE + BLOOM_T_ADD for v in s.values(j)])
+        if oc == "uImagePlaneFilter" and nm in ("mpTexture", "mPos", "mScale") and placed:   # Cine2 2026-11-08
+            obj = s.recs[j][1]
+            fr = [x & 0xFFFFFF for x in s.keys(j)] or [0]
+            if any((obj, f) in placed for f in fr):
+                if nm == "mpTexture":
+                    vv = list(struct.unpack("<%dI" % len(fr), vals))
+                    for k, f in enumerate(fr):
+                        if (obj, f) in placed:
+                            vv[k] = w.res("rTexture", placed[(obj, f)])
+                    vals = struct.pack("<%dI" % len(vv), *vv)
+                else:
+                    full = (0.0, 0.0, 1.0, 1.0) if nm == "mPos" else (1.0, 1.0, 0.0, 0.0)
+                    vals = b"".join(struct.pack("<4f", *(full if (obj, f) in placed else v)) for v, f in zip(s.values(j), fr))
         nm = RENAME.get((ctx or oc, nm), nm)   # Cine2 2026-11-08
         return w.add(kind, owner, nm, s.recs[j][3], keys, vals)
+
+    # Cine2 2026-11-08 (audit: d70000's "Two weeks later...." tiled over the whole screen): LP2's image plane draws a
+    # full-screen quad and maps the picture with its UVs scaled by 1 / mScale (wrapping), so a picture LP1 placed small
+    # (mScale < 1) repeats. LP1 shows one copy, exactly where one of LP2's copies lands: centre (0.5 + mPos.x,
+    # 0.5 + mPos.y / mScale.y), size mScale (measured on d70000 f3281, the only such key in Missions 0/1). The picture
+    # is baked into a full-screen texture at that place and the key gets mPos (0, 0) / mScale (1, 1).
+    placed = {}
+    for i in keep:
+        if s.cls(i) != "uImagePlaneFilter":
+            continue
+        tv, tf = s.field(i, "mpTexture")
+        pv, pf = s.field(i, "mPos")
+        sv, sf = s.field(i, "mScale")
+        for v, f in zip(tv or [], tf or []):
+            if not isinstance(v, tuple):
+                continue
+            sc = at(sv, sf, f, (1.0, 1.0, 0.0, 0.0))
+            ps = at(pv, pf, f, (0.0, 0.0, 1.0, 1.0))
+            if sc[0] >= 0.999 and sc[1] >= 0.999 or sc[0] <= 0 or sc[1] <= 0:
+                continue
+            data = src.get(v[1], b"TEX\0")
+            if data is None:
+                continue
+            import lp1_tex
+            base = v[1].split(B)[-1]
+            tex = lp1_tex.convert(data, base)[0]
+            hd = lp1_tex.parse_lp2(tex)
+            if hd["format"] != 39 or hd["mips"] != 1:
+                print("    image plane %s: %s is placed small but not plain 32-bit: left tiled" % (s.name(i), base))
+                continue
+            sw, sh = hd["w"], hd["h"]
+            pix = tex[struct.unpack_from("<I", tex, 0x14)[0]:]
+            W, H = 1024, 512
+            canvas = bytearray(b"\0\0\0\xff" * (W * H))
+            x0 = 0.5 + ps[0] - sc[0] / 2
+            y0 = 0.5 + ps[1] / sc[1] - sc[1] / 2
+            for y in range(H):
+                v0 = ((y + 0.5) / H - y0) / sc[1]
+                if not 0.0 <= v0 < 1.0:
+                    continue
+                sy = int(v0 * sh)
+                for x in range(W):
+                    u0 = ((x + 0.5) / W - x0) / sc[0]
+                    if 0.0 <= u0 < 1.0:
+                        o = (sy * sw + int(u0 * sw)) * 4
+                        canvas[(y * W + x) * 4:(y * W + x) * 4 + 4] = pix[o:o + 4]
+            hdr = bytearray(tex[:0x18])
+            b2, c2 = struct.unpack_from("<II", hdr, 8)
+            struct.pack_into("<II", hdr, 8, (b2 & 0x1FFFF) | (W << 17), (c2 & ~0x1FFF) | H)
+            struct.pack_into("<I", hdr, 0x14, 0x18)
+            pname = base + "_placed"
+            files[os.path.join(out_dir, pname + ".tex")] = bytes(hdr) + bytes(canvas)
+            placed[(i, f)] = rel + pname
+            if ("rTexture", rel + pname) not in preload_tex:
+                preload_tex.append(("rTexture", rel + pname))
+            print("    image plane %s frame %d: %s placed at %.3f,%.3f size %.3f x %.3f (baked full screen)" % (
+                s.name(i), f, base, x0, y0, sc[0], sc[1]))
 
     for i, recs, copies in plan:
         for cp in range(copies):
