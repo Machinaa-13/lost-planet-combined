@@ -469,7 +469,9 @@ int DriveStep(Member& m, float dt, double now) {
         float e = yaw - YawOf(m.unit);
         while (e > 180.f) e -= 360.f;
         while (e < -180.f) e += 360.f;
-        if (!m.vs && fabsf(e) > 100.f && now >= m.jumpUntil) {
+        // (scripted moves only, 2 m or more out: following you off a ledge the goal swings behind it at the edge and it
+        // turned there for good; s223_ai_grapple's walk back down)
+        if (!m.vs && m.mode != kLp1SquadFollow && d > 200.f && fabsf(e) > 100.f && now >= m.jumpUntil) {
             TurnToward(m, yaw, dt, 720.f);
             if ((act & 0xFF) != 0 || (act >> 8) != 0) SafeReq(m.unit, 0, 0);
             if (m.lastProgress) m.lastProgress = now;   // turning is progress
