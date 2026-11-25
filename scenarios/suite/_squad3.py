@@ -1,0 +1,72 @@
+"""Squad3 2026-11-24: shared s223 tour for the squad scenarios (helper, not a scenario).
+The same steps as the real-LP1 measurement (work\\scratch\\squad3\\lp1_akrid.py, real LP1 game\\LP1i): the zones in
+walking order up to s1 (group 20 = the tutorial Akrid wakes, 13/16), then on to the split-up (h11, s2, h12, h15, h13)."""
+import time
+
+TO_S1 = [(19500, 30, -49350, 4), (19450, 30, -49205, 2), (18900, 30, -49000, 4), (17855, 40, -49192, 12),
+         (17100, 100, -48950, 2), (17074, 100, -48754, 2), (17064, 1443, -50021, 18), (17590, 1518, -50455, 3),
+         (17585, 1518, -50465, 1), (17475, 1518, -50850, 6), (17448, 1518, -52000, 4), (17448, 1518, -52500, 6),
+         (17475, 1518, -52720, 3), (17465, 1250, -53735, 3), (17017, -37, -54000, 1), (16900, -14, -53500, 0)]
+AFTER = [(16900, -14, -53500, 5), (16842, -27, -55753, 10), (16895, -2, -56125, 1), (16862, 7, -56208, 10),
+         (15675, 101, -55700, 10), (13425, 86, -54925, 4), (13250, 86, -54802, 10)]
+
+
+def start(s):
+    s.call("cheat", "god", "on")
+    s.cleanups.append(lambda: s.call("cheat", "god", "off"))
+    s.party(False)
+    s.cleanups.append(lambda: s.party(True))
+    s.warp("lp1 223")
+    for _ in range(60):   # a fresh start plays LP1's opening cut-scenes: skip them as a player would
+        d = s.call("mission", "demo")
+        if d.get("state") == "playing":
+            s.call("mission", "demo", "skip")
+        elif d.get("state") in (None, "idle"):
+            break
+        s.sleep(0.5)
+    s.sleep(2.0)
+
+
+class Flags:
+    """lp1_flag events with their time (s since the tour started)"""
+    def __init__(self, s):
+        self.s, self.seq, self.t0, self.seen = s, s.event_seq(), time.time(), []
+
+    def pull(self):
+        try:   # Hint.md: LP1's hint page (page 2 after the tutorial Akrid) holds the game until closed; LP1 run: Enter
+            if self.s.read("lp1.hintState") == 2:
+                self.s.call("write", "lp1.hintClose", "1")
+        except Exception:  # noqa  (builds without hint screens)
+            pass
+        for e in self.s.events(self.seq, "lp1_flag,unit_killed"):
+            self.seq = max(self.seq, e.get("seq", 0) + 1)
+            e["tt"] = time.time() - self.t0
+            self.seen.append(e)
+
+    def when(self, kind, no, value=1):
+        for e in self.seen:
+            if e.get("kind") == "lp1_flag" and e.get("fkind") == kind and e.get("no") == no and e.get("value") == value:
+                return e["tt"]
+        return None
+
+    def killed(self, cls):
+        for e in self.seen:
+            if e.get("kind") == "unit_killed" and e.get("class") == cls:
+                return e["tt"]
+        return None
+
+
+def walk(s, steps, flags, every=None):
+    for (x, y, z, wait) in steps:
+        s.teleport(x, y + 30, z, settle=0)
+        end = time.time() + wait
+        while time.time() < end:
+            flags.pull()
+            if every:
+                every()
+            s.sleep(0.4)
+    flags.pull()
+
+
+def squad(s):
+    return s.call("mission", "squad")
