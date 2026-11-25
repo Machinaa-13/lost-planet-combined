@@ -25,7 +25,10 @@ def run(s):
     if not d:
         return
     base = d[0]["lifeMax"]
-    s.number("dongo_class_max", base)
+    s.number("dongo_max_solo", base)
+    ttk = s.call("mission", "tough").get("ttk", {})
+    if "uAk09" in ttk:   # lpc\lp1_toughness.ini installed: LP1's machine-gun hits-to-kill (LP1 7500 / 100 = 75 x ours 10)
+        s.check("Dongo max = LP1 7500 / 10 (75 MG body hits as LP1)", abs(base - 750) < 1, max=base)
     s.ok("mission", "tough", "humans", 2, "bots", 0)
     s.sleep(1.5)
     m2 = dongos(s)[0]["lifeMax"]

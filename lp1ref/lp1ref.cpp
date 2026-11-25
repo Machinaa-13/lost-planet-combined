@@ -85,6 +85,11 @@ static CreateDevice_t oCreateDevice;
 // mouse still reads as nothing. Buffered reads of the mouse get the same counts at most once per frame.
 volatile int g_mouseDX, g_mouseDY;
 volatile unsigned g_mouseReads;          // mouse state / data reads that carried injected counts
+// Akfix 2026-11-24: injected mouse buttons (door `mouse btn <0..2> <0|1>`: 0 left = fire, 1 right, 2 middle), held until
+// released by the door; given to LP1's own mouse reads only (state: rgbButtons; buffered: one press / release event per
+// change). The real mouse buttons still read as nothing.
+volatile int g_mouseBtn[3];
+static int g_btnSent[3];                 // what the buffered reads last reported
 static IDirectInputDevice8A *g_mouseDev;
 static const GUID kSysMouse = { 0x6F1D2B60, 0xD5A0, 0x11CF, { 0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00 } };
 static HRESULT STDMETHODCALLTYPE hkGetDeviceState(IDirectInputDevice8A *d, DWORD n, LPVOID out)
@@ -93,6 +98,7 @@ static HRESULT STDMETHODCALLTYPE hkGetDeviceState(IDirectInputDevice8A *d, DWORD
     if (n == sizeof(DIMOUSESTATE) || n == sizeof(DIMOUSESTATE2)) {                 // mouse: only injected counts
         memset(out, 0, n);
         DIMOUSESTATE *m = (DIMOUSESTATE *)out; m->lX = g_mouseDX; m->lY = g_mouseDY;
+        for (int b = 0; b < 3; b++) m->rgbButtons[b] = g_mouseBtn[b] ? 0x80 : 0;   // Akfix 2026-11-24
         if (g_mouseDX || g_mouseDY) g_mouseReads++;
         return DI_OK;
     }
@@ -109,6 +115,16 @@ static HRESULT STDMETHODCALLTYPE hkGetDeviceData(IDirectInputDevice8A *d, DWORD 
         o->dwOfs = DIMOFS_X; o->dwData = (DWORD)g_mouseDX;
         LPDIDEVICEOBJECTDATA o2 = (LPDIDEVICEOBJECTDATA)((BYTE *)o + sz); o2->dwOfs = DIMOFS_Y; o2->dwData = (DWORD)g_mouseDY;
         *n = 2; g_mouseReads++;
+    }
+    if (d == g_mouseDev && o && n && sz >= sizeof(DIDEVICEOBJECTDATA) && !(f & DIGDD_PEEK)) {   // Akfix 2026-11-24: buttons
+        for (int b = 0; b < 3 && *n < cap; b++) {
+            int want = g_mouseBtn[b] ? 1 : 0;
+            if (want == g_btnSent[b]) continue;
+            LPDIDEVICEOBJECTDATA e = (LPDIDEVICEOBJECTDATA)((BYTE *)o + sz * *n);
+            memset(e, 0, sz);
+            e->dwOfs = DIMOFS_BUTTON0 + b; e->dwData = want ? 0x80 : 0; e->dwTimeStamp = GetTickCount();
+            g_btnSent[b] = want; (*n)++;
+        }
     }
     return DI_OK;
 }

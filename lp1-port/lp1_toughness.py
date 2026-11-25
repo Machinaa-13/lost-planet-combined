@@ -1,0 +1,56 @@
+r"""LP1 enemy toughness table for lp1_tough.cpp (Akfix, 2026-11-24). LP1 stages only (the DLL reads it only while an LP1
+stage's mission runs; LP2 chapters keep Capcom's class values).
+  python lp1_toughness.py [--out <game>\nativePC\lpc] [--dry]   -> lpc\lp1_toughness.ini ([Life] <class>=<factor>)
+
+The factor makes ours' hits-to-kill equal LP1's: factor = (LP1 life / LP1 damage per hit) x ours damage per hit / ours
+class life. Measured with the machine gun, body hits (weak points apart), 2026-11-24:
+  LP1 (game\LP1m, rig build-akfix: `mouse btn 0 1` held, work\scratch\akfix\lp1_ttk.py): 100 per hit on uAk09 (48 of
+      49 hits; one 500 = its weak spot), uAk0E 100, uAk0B two hits (180 life).
+  ours (game\LP2c, dev.fire, work\scratch\akfix\ours_ttk.py): 10 per body hit on uAk09 (60 on its weak spot).
+So both games' MG: LP2 = LP1 / 10, the same as your life (LP1 1000 = ours 100): factor = (LP1 life / 10) / ours life.
+LP1 lives: Parity's LP1 tour snapshots (work\scratch\parity\run1\*\lp1.json). Classes whose hits-to-kill already match
+(uAk01: one hit in both, uAk40: 30000 / 10 = 3000 = ours) are left out (1.0). The Green Eye (uAk20 host, only weak
+points take damage) and the weak-point multipliers (LP1 x5, LP2 x6 on uAk09) are not in this table yet; nor the
+shotgun / grenades / VS gatling (not measured: their LP1 / LP2 ratio may differ from the MG's)."""
+import argparse, os, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import mtlib  # noqa: E402
+
+# class: (LP1 life, ours class life)
+LIVES = {
+    "uAk09": (7500, 2000),    # Dongo
+    "uAk00": (18000, 5400),   # Chryatis (mound / roof)
+    "uAk0D": (1500, 240),     # nest
+    "uAk0E": (1500, 300),     # nest
+    "uAk0B": (180, 24),       # Sepia
+}
+LP2_PER_LP1 = 0.1   # MG damage per body hit: ours 10 / LP1 100
+
+
+def table():
+    return {c: round(l1 * LP2_PER_LP1 / l2, 4) for c, (l1, l2) in LIVES.items()}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc"))
+    ap.add_argument("--dry", action="store_true")
+    a = ap.parse_args()
+    t = table()
+    lines = ["; LP1 enemy toughness (work\\lp1-port\\lp1_toughness.py, Akfix). Generated; LP1 stages only.",
+             "; factor x LP2 class life = LP1 hits-to-kill with the machine gun (body hits)", "[Life]"]
+    lines += ["%s=%g" % (c, f) for c, f in sorted(t.items())]
+    text = "\r\n".join(lines) + "\r\n"
+    print(text)
+    if not a.dry:
+        p = os.path.join(a.out, "lp1_toughness.ini")
+        tmp = p + ".tmp"
+        with open(tmp, "w", newline="") as f:
+            f.write(text)
+        os.replace(tmp, p)   # a new file (never writes through a hard link)
+        print("written", p)
+
+
+if __name__ == "__main__":
+    main()

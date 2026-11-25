@@ -964,10 +964,17 @@ static std::string Command(const std::string &line0)
     // (lp1ref.cpp; the real mouse stays ignored), `mouse` = status; `face <yaw> [reset]` = the player's facing only
     // (position untouched), with `reset` the camera behind it (as camreset)
     if (c == "mouse") {
-        extern volatile int g_mouseDX, g_mouseDY; extern volatile unsigned g_mouseReads;
+        extern volatile int g_mouseDX, g_mouseDY; extern volatile unsigned g_mouseReads; extern volatile int g_mouseBtn[3];
+        if (arg(1) == "btn") {   // Akfix 2026-11-24: `mouse btn <0 left|1 right|2 middle> <1 down|0 up>` (held until 0)
+            int b = atoi(arg(2).c_str()), v = a.size() > 3 ? atoi(arg(3).c_str()) : 1;
+            if (b < 0 || b > 2) return Err("mouse btn <0..2> <0|1>");
+            g_mouseBtn[b] = v ? 1 : 0;
+            J j; j.bl("ok", true).num("btn", b).num("down", g_mouseBtn[b]); return j.done();
+        }
         if (a.size() > 2) { g_mouseDX = atoi(arg(1).c_str()); g_mouseDY = atoi(arg(2).c_str()); }
         else if (a.size() > 1) { g_mouseDX = atoi(arg(1).c_str()); g_mouseDY = 0; }
-        J j; j.bl("ok", true).num("dx", g_mouseDX).num("dy", g_mouseDY).num("reads", g_mouseReads); return j.done();
+        J j; j.bl("ok", true).num("dx", g_mouseDX).num("dy", g_mouseDY).num("reads", g_mouseReads)
+            .num("btn0", g_mouseBtn[0]).num("btn1", g_mouseBtn[1]).num("btn2", g_mouseBtn[2]); return j.done();
     }
     if (c == "face") {
         if (a.size() < 2) return Err("face <yaw> [reset]");
