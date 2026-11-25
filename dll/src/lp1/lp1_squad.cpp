@@ -462,9 +462,21 @@ int DriveStep(Member& m, float dt, double now) {
         return 0;
     }
     PauseBrain(m);
-    TurnToward(m, yaw, dt, 540.f);
     unsigned short act = 0;
     Rd(m.unit + 0xB78, &act);
+    {   // Squad5 2026-11-25: facing away (> 100 deg): turn on the spot first. Running while turning at 540 deg/s ran a
+        // 2 m loop the wrong way (the leader after his climb over the rail went 2 m north before heading south; Board)
+        float e = yaw - YawOf(m.unit);
+        while (e > 180.f) e -= 360.f;
+        while (e < -180.f) e += 360.f;
+        if (!m.vs && fabsf(e) > 100.f && now >= m.jumpUntil) {
+            TurnToward(m, yaw, dt, 720.f);
+            if ((act & 0xFF) != 0 || (act >> 8) != 0) SafeReq(m.unit, 0, 0);
+            if (m.lastProgress) m.lastProgress = now;   // turning is progress
+            return 0;
+        }
+    }
+    TurnToward(m, yaw, dt, 540.f);
     int want = m.run ? 2 : 1;
     if (now >= m.jumpUntil && ((act & 0xFF) != 0 || (act >> 8) != want)) SafeReq(m.unit, 0, want);   // Squad3: not mid-jump
     if (m.slide > 0.f && dt > 0.f && d > 1.f) {   // Squad5 2026-11-25: a VS its acts don't move (see kVsRoutes): LP1's speed
@@ -941,6 +953,10 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
             Event("member #%d moved to %.0f %.0f %.0f instead", m.recordId, m.anchorLand[0], m.anchorLand[1], m.anchorLand[2]);
         }
         bool onward = m.viaSpot && r == 1 && Dist2(m.anchorLand, m.goal) > 2.f * g_arrive;   // Squad2 2026-11-08: up a spot, the goal further on
+        // Squad5 2026-11-25: up on the goal's floor within 5 m of it = there. LP1's leader climbs over AT his move target
+        // (16240 963 -48377) and walks south from it; our spot's rim is 3.7 m south of it, so he walked 2-4 m north to
+        // the target and turned back south for his walkway legs (Board's test).
+        if (onward && fabsf(m.anchorLand[1] - m.goal[1]) < 100.f && Dist2(m.anchorLand, m.goal) < 500.f) onward = false;
         if (m.viaSpot && r == 2) m.spotFailAt = now;                                         // Squad2 2026-11-08
         if (r) m.viaSpot = false;                                                            // Squad2 2026-11-08
         if (r && m.mode == kLp1SquadMove && !onward) {                                       // Squad2 2026-11-08: && !onward
