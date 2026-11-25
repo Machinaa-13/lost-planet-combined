@@ -22,7 +22,8 @@
 // Where it hooks (LP2, your own character only: the unit LP2 itself treats as the local player, 0x01852068 /
 // 0x0185206C, the same test as its addEnergy 0x009C3AC0):
 //  - 0x009C3CA0 LP2's energy update (per unit per frame; port of LP1 0x0070E4D0): after it, the LP1 drain and the
-//    empty-gauge life loss. In a VS LP2's own over-time VS drain is replaced by LP1's ([Rules] ... VsDrain below).
+//    empty-gauge life loss. In a VS LP2's own over-time VS drain is replaced by LP1's ([LP1Test] TengVsDrain).
+//    LP1 life amounts scale to your mLifeMax (LP1's Wayne 1000, LP2 characters 100).
 //  - LP2's heal state machine (driver 0x00C778C0; port of LP1 0x00842980) keeps running (its glow and sounds), with
 //    LP1's numbers: start test 0x00C54E50, delay 0x00C54EE0, start 0x00C76D60, step 0x00C54FC0, end 0x00C55340.
 // "Infinite": T-ENG held at its max for your character. "Normal": nothing changes (LP2).
