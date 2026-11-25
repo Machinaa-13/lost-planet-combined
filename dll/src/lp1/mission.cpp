@@ -34,6 +34,7 @@
 #include "lp1_demo.h"  // Cine 2026-11-03: LP1 cut-scenes (Lp1DemoInstall, Lp1DemoOverlayWanted / Draw)
 #include "lp1_ak10.h"  // Ak10 2026-11-03: LP1 uAk10 in s223 (Lp1Ak10Install, Lp1Ak10Prefix)
 #include "lp1_radio_ui.h"  // Callsign 2026-11-05: the radio line's caller name (Lp1RadioDraw)
+#include "lp1_hints.h"  // Hint 2026-11-24: LP1's hint screens (Lp1HintsFrame, Lp1HintHolding)
 #include "imgui.h"
 #include "../ui/ui_internal.h"  // the LPC UI fonts (ui::GetFont), when [UI] NewMenus loaded them
 #include <cfloat>
@@ -813,6 +814,11 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
         g_missionNo = s.mission;
         for (auto& w : g_flags.mission) w = 0;
         g_flags.other.clear();
+        // Hint 2026-11-24 (parity s223-HU13): LP1 cMissionBase::start 0x009CF8F0 -> 0x0067FC40 also clears global[0], the
+        // HUD prompt word (0/5 Fire Anchor, 0/7 Activate Wire ...); 0x00986730 drops hints wanted but not shown (1/n
+        // without 2/n). Global 1 / 2 (the hints seen) stay.
+        g_flags.global[0] = 0;
+        g_flags.global[1] &= g_flags.global[2];
         g_radioPend = {};
         g_cleared = g_panel = false;
         g_cp = Checkpoint();
@@ -918,6 +924,7 @@ void Lp1MissionInstall() {
     Lp1GrappleInstall();   // Squad2 2026-11-08: AI grapple, nav-mesh anchor links + squad spots (lp1_grapple.cpp), [LP1Test] GrappleNav
     { void Lp1BreakInstall(); Lp1BreakInstall(); }   // Props2 2026-11-08: LP1 breakables (lp1_break.cpp), [LP1Test] Breakables
     { void Lp1OddsInstall(); Lp1OddsInstall(); }     // Odds 2026-11-08: windmill rotors, damage zones, Green Eye damage, deaths watch (lp1_odds.cpp)
+    { void Lp1HintsInstall(); Lp1HintsInstall(); }   // Hint 2026-11-24: LP1 hint screens drawn + paused (lp1_hints.cpp), [LP1Test] Hints
     { void Lp1FinalInstall(); Lp1FinalInstall(); }   // Final 2026-11-08: audit fixes: LP1 hint flags, s111 13/6 at the boss wake, s104 13/2 / roof pieces (lp1_final.cpp), [LP1Test] FinalFixes
     { void Lp1MarksInstall(); Lp1MarksInstall(); }   // Results 2026-11-08: LP1 target marks (lp1_marks.cpp), [LP1Test] TargetMarks
     { void Lp1DoorSfxInstall(); Lp1DoorSfxInstall(); }   // Gait 2026-11-08: LP1 door sounds OM_8317 / OM_8318 (lp1_doorsfx.cpp), [LP1Test] DoorSfx
@@ -982,6 +989,7 @@ void Lp1MissionFrame() {
     if (strcmp(CurrentScene(), "aArea_1_08") != 0) return;
     std::string ws;
     if (WarpStatus(&ws) == WarpState::Loading) return;
+    if (g_loaded) Lp1HintsFrame(now);   // Hint 2026-11-24: LP1's hint screen (lp1_hints.cpp); here: it must tick while the game is paused
     u8* me = Me();
     if (!me) return;
     std::string stage = StageFromTables(Lp1CurrentTable());
@@ -1048,11 +1056,13 @@ void Lp1MissionFrame() {
                         // during a demo waited for a demo that waited for the hooks)
     if (g_dead || g_jump.active || g_panel) return;
     if (now - g_loadedAt < 0.5) return;
+    const bool hintHold = Lp1HintHolding();   // LP1: SYS_EXPOSITION_NOW pauses sUnit lines 0..24 (events, NPCs, enemies); zones still fire
 
     bool stop = false;
     CheckZones(g_st.hit, me, p, &stop);
     if (!stop) CheckZones(g_st.set, me, p, &stop);
     if (stop) return;
+    if (hintHold) { if (ClearBit() && !g_cleared) EnterClear(now); return; }   // Hint 2026-11-24: radio, hooks, bosses wait for the hint
     WatchPosts();   // lead 2026-11-02: data post capture -> LP1's radio request (Mission 1: message 42)
     {   // Stage2 2026-11-07: LP1 stops at the first one shown, except "always" entries; "sets" requests a follow-up (mission 9)
         bool shown = false;
