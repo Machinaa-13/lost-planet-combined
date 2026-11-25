@@ -37,7 +37,7 @@ const Lamp kLamps[4] = {{2, "lpc\\fx\\unit\\lamp_om831700_g0"}, {1, "lpc\\fx\\un
 template <class T> bool Rd(const void* p, T* out) {
     __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
-int g_on = -1;
+int g_on = -1, g_light = 1;
 bool g_loaded;
 void* g_efl[4];
 std::vector<void*> g_res;
@@ -129,6 +129,10 @@ void OnFrame(const char*, double, float) {
         any = true;
         DWORD sync = 0;
         if (!Rd(door + kSynchro, &sync)) return;
+        if (g_light > 0) {   // see Lp1DoorLampsInstall: the stage light group 0x2000 draws LP2's door panel pale white
+            DWORD grp = 0;
+            if (Rd(door + 0x14C, &grp) && (grp & 0x2000)) { __try { *(DWORD*)(door + 0x14C) = (grp & ~0x2000u) | 0x10000u; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+        }
         for (int i = 0; i < 4; i++) {
             auto key = std::make_pair(door, i);
             auto it = g_live.find(key);
@@ -136,15 +140,16 @@ void OnFrame(const char*, double, float) {
             if (on) {
                 if (!g_loaded) LoadAll();
                 if (it == g_live.end() || !FxAlive(it->second.fx)) {
+                    bool fresh = it == g_live.end();   // log a lamp coming on, not its re-spawns (a set ends after ~0.33 s)
                     u8* fx = FxSpawn(g_efl[i], door);
-                    if (fx) { g_live[key] = Live{fx, 0}; if (g_spawned++ < 12) Lp1MissionLog("hive2: door %p lamp %s on (synchro bit %d)", door, kLamps[i].efl + 12, kLamps[i].bit); }
+                    if (fx) { g_live[key] = Live{fx, 0}; g_spawned++; if (fresh) Lp1MissionLog("hive2: door %p lamp %s on (synchro bit %d)", door, kLamps[i].efl + 12, kLamps[i].bit); }
                     else if (g_failed++ < 3) Lp1MissionLog("hive2: door %p lamp %s didn't spawn (list %p)", door, kLamps[i].efl + 12, g_efl[i]);
                 } else {
                     it->second.quiet = 0;
                     FxFollow(it->second.fx, door);
                 }
             } else if (it != g_live.end()) {
-                if (++it->second.quiet >= 3) { FxKill(it->second.fx); g_live.erase(it); }
+                if (++it->second.quiet >= 3) { FxKill(it->second.fx); g_live.erase(it); Lp1MissionLog("hive2: door %p lamp %s off", door, kLamps[i].efl + 12); }
                 else FxFollow(it->second.fx, door);
             }
         }
@@ -163,6 +168,10 @@ void Lp1DoorLampsInstall() {
     if (done) return;
     done = true;
     g_on = GetPrivateProfileIntW(L"LP1Test", L"DoorLamps", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    // Hive2 2026-11-24 (Parity s223-WC01: "door panel drawn pale white"): LP2's uOm8317 doors are lit by the LP1 stage's
+    // light group 0x2000 (LP1's hemisphere x 1.5, env_mod.py), which washes their object shader out; LP2's character rig
+    // 0x10000 instead, as Kin2's frozen Akrid (lp1_akrid.cpp). [LP1Test] DoorLight=1.
+    g_light = GetPrivateProfileIntW(L"LP1Test", L"DoorLight", 1, (g_gameDir + L"\\LPC.ini").c_str());
     Lp1MissionAddHook(&kHook);
     Log("lp1 door lamps: %s ([LP1Test] DoorLamps; lpc\\fx\\unit\\lamp_*.efl from work\\lp1-port\\lp1_doorlamps.py)", g_on > 0 ? "on" : "off");
 }

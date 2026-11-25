@@ -17,8 +17,13 @@ def run(s):
         s.sleep(1.0)
     lamps = s.wait_event("lp1_log", since=seq, timeout=8, text="*lamp lamp_om8317*on*")
     s.check("an LP1 door lamp is lit (uOm8317 synchro bit)", lamps.get("ok"), text=lamps.get("event", {}).get("text"))
-    lists = s.wait_event("lp1_log", since=seq, timeout=1, text="*door lamps: 4 / 4 effect lists*")
-    s.check("all 4 lamp effect lists loaded", lists.get("ok"))
+    seq = s.event_seq()   # the lists load once per game run; the walkway door (mode 0) shows LP1's open set on 14/0
+    s.ok("mission", "flag", "14", "0", "1")
+    s.cleanups.append(lambda: s.call("mission", "flag", "14", "0", "0"))
+    op = s.wait_event("lp1_log", since=seq, timeout=4, text="*lamp lamp_om831700_g1 on (synchro bit 1)*")
+    s.check("walkway door: the lock panel's open set (om831700 group 1) on 14/0", op.get("ok"))
+    cl = s.wait_event("lp1_log", since=seq, timeout=4, text="*lamp lamp_om831700_g0 off*")
+    s.check("walkway door: the closed set (group 0) off", cl.get("ok"))
     doors = s.ok("mission", "doors").get("doors", [])
     gate = [d for d in doors if d.get("cls") == "uOm8318"]
     s.check("the gate is a door", bool(gate))
