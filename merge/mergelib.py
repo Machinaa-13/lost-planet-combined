@@ -24,7 +24,10 @@ def _main_checkout():
     return os.path.dirname(HERE)
 
 
-WORK = _main_checkout()                           # D:\Lost Planet Combined\work (the main checkout)
+# LPC_MERGE_WORK (Train 2026-11-24): run the gate against another repo, e.g. a throw-away clone
+# D:\Lost Planet Combined\work-TrainLab, so tests have their own lock, scratch\merge, gate worktree, queue and
+# team/* branches and never touch the real gate. It must be a direct child of the project folder (ROOT = its parent).
+WORK = os.path.normpath(os.environ["LPC_MERGE_WORK"]) if os.environ.get("LPC_MERGE_WORK") else _main_checkout()
 ROOT = os.path.dirname(WORK)                      # D:\Lost Planet Combined
 MAIN_BRANCH = "main"
 TEAM_PREFIX = "team/"                             # one branch per teammate: team/<name-lower> (merge\team.ps1)
@@ -167,15 +170,22 @@ def worktree_of(branch, repo=None):
     return None
 
 
-def build(checkout, out, split=False, log=None):
+def build(checkout, out, split=False, log=None, mp=False):
     """Run <checkout>\\dll\\build.bat into the absolute folder out (default or split build). Returns (ok, seconds,
-    tail of the output). LPC.sym is copied from the main checkout's dll\\build when the checkout has none."""
+    tail of the output). LPC.sym is copied from the main checkout's dll\\build when the checkout has none.
+    mp (Train 2026-11-24): cl compiles the files of each cl call on all cores (CL=/MP in the environment; cl reads
+    it as extra options, build.bat unchanged). Measured on the 16-core 9950X3D: default 104 -> 14 s, split 107 ->
+    16 s, same DLL sizes byte for byte."""
     import time
     bat = os.path.join(checkout, "dll", "build.bat")
     os.makedirs(out, exist_ok=True)
     cmd = 'cmd /s /c ""%s" "%s"%s"' % (bat, out, " split" if split else "")
+    env = None
+    if mp:
+        env = dict(os.environ)
+        env["CL"] = ("/MP " + env.get("CL", "")).strip()
     t = time.time()
-    r = subprocess.run(cmd, capture_output=True, cwd=os.path.join(checkout, "dll"))
+    r = subprocess.run(cmd, capture_output=True, cwd=os.path.join(checkout, "dll"), env=env)
     dt = time.time() - t
     text = (r.stdout + r.stderr).decode("utf-8", "replace")
     if log:
@@ -190,6 +200,42 @@ def build(checkout, out, split=False, log=None):
     errs = [l for l in text.splitlines() if re.search(r"\berror\b|FAILED", l)]
     tail = "\n".join((errs[:15] if errs else text.strip().splitlines()[-3:]))
     return ok, dt, tail
+
+
+def build_both(checkout, outs, parallel=False, logs=None, mp=False):
+    """The default and the split build of one checkout: outs = {"default": dir, "split": dir}. parallel (Train
+    2026-11-24): both at once (build.bat runs one single-threaded cl per build, so two fit side by side; each writes
+    only its own folder except LPC.sym, which build.bat regenerates into <checkout>\\dll\\build and copies: that one
+    file is written again afterwards, once, so a race between the two can't leave a torn copy).
+    Returns ({kind: (ok, seconds, tail)}, wall seconds)."""
+    import shutil
+    import threading
+    import time
+    logs = logs or {k: v + ".log" for k, v in outs.items()}
+    res = {}
+    t = time.time()
+    if not parallel:
+        for kind in ("default", "split"):
+            res[kind] = build(checkout, outs[kind], kind == "split", log=logs[kind], mp=mp)
+        return res, time.time() - t
+
+    def one(kind):
+        res[kind] = build(checkout, outs[kind], kind == "split", log=logs[kind], mp=mp)
+    th = [threading.Thread(target=one, args=(k,)) for k in ("default", "split")]
+    for x in th:
+        x.start()
+    for x in th:
+        x.join()
+    sym = os.path.join(checkout, "dll", "build", "LPC.sym")
+    gen = os.path.join(checkout, "dll", "tools", "gen_symbols.py")
+    if all(r[0] for r in res.values()) and os.path.exists(gen):
+        subprocess.run([sys.executable, gen], capture_output=True, cwd=os.path.join(checkout, "dll"))
+    src = sym if os.path.exists(sym) else os.path.join(WORK, "dll", "build", "LPC.sym")
+    if os.path.exists(src):
+        for kind, d in outs.items():
+            if res[kind][0]:
+                shutil.copyfile(src, os.path.join(d, "LPC.sym"))
+    return res, time.time() - t
 
 
 # ---------------------------------------------------------------- owner marks

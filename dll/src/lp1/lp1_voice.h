@@ -25,6 +25,9 @@ void Lp1MusicRearmZones();                   // Cine2 2026-11-08: the zone you s
                                              // cut-scene faded the stage music out); game thread
 int Lp1MusicStopOwn(void* strq);             // Cine2 2026-11-08: stop only the stream voices this STRQ started (a
                                              // cut-scene's soundtrack on skip; other LP1 tracks keep playing); game thread
+bool Lp1MusicLayer(int bgmNo, void* owner = nullptr);               // Sound 2026-11-24: LP1 playBgm(2, n) + level 127 on slot 2 (the layer the
+                                             // uAk00 family uses): start the track if it isn't playing (no cross-fade);
+                                             // a playing one is left as it is (LP1 returns early)
 bool Lp1MusicFade(float seconds);            // fade every LP1 track out (event op 0x1C; <= 0.5 s fast, else 2 s)
 bool Lp1AudioCue(const char* name);          // "quake" (event op 0x1B), "results" (LP1 results theme), "fade", "stop",
                                              // "bgm <n>", "voice <kind> <no>", "click <0..4>"

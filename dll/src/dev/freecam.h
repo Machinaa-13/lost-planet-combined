@@ -14,6 +14,9 @@ bool FreeCamOn();
 void FreeCamSetPose(const float pos[3], const float target[3], float fov);
 FreeCamPose FreeCamGetPose();                // the pose we apply (when off: the last one set, or the game's
                                              // camera as captured by FreeCamSeedFromGame)
+// Blizzard 2026-11-24: the game's own camera of this frame (captured right after the game's update, before the free
+// camera overwrites it); false when there is none yet. LP1 effects keep following it while the free camera is on.
+bool FreeCamGamePose(FreeCamPose* out);
 bool FreeCamSeedFromGame();                  // copy the game's current camera into the pose (call before
                                              // FreeCamSet(true) so the view doesn't jump); false outside gameplay
 void FreeCamSetFar(float farPlane);          // > 0: far plane while on (restored when off); 0 = the game's
