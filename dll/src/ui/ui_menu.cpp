@@ -74,6 +74,13 @@ const RuleDef kRules[] = {
      "chapter's own squad, as in LP2 (LP1 missions: you are Wayne). In LP1 missions the AI partners are LP1's squad "
      "either way.",  // lead 2026-11-02: Kin's LP1 characters follow this rule (src\lp1\lp1_chars.cpp)
      {"Own", "Story"}},
+    // Flow 2026-11-24 (Chris: AI partners on LP1 stages are an option, default off: Wayne alone as in LP1); read at
+    // every stage load by lp1\lp1_flow.cpp
+    {L"Lp1Partners", "LP1 AI PARTNERS", {"Off", "On"}, 2, true,
+     "Lost Planet missions: Off (as in LP1): you play Wayne alone, plus Mission 0's own scripted squad; co-op friends "
+     "still join as players. On: LP2's AI partners (as LP1 squad soldiers) fill the free places. Lost Planet 2 chapters "
+     "always have their partners. Takes effect at the next stage start or checkpoint restart.",
+     {"Off", "On"}},
     // Tailor 2026-11-02 (Chris): spawn with your loadout; read at every spawn by ui\ui_loadout.cpp
     {L"Loadouts", "LOADOUTS", {"Found", "All", "Off"}, 3, true,
      "Every spawn and respawn starts with your loadout (Loadout > WEAPONS: primary, secondary, grenades). Found: only "

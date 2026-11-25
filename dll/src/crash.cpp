@@ -392,3 +392,97 @@ void CrashInstall() {
     if (box > 0) CloseHandle(CreateThread(nullptr, 0, TestFatalBoxThread, (void*)(UINT_PTR)box, 0, nullptr));
     Log("crash handler installed (reports in crash\\)");
 }
+
+// Guard2 2026-11-24: hang report (bgcopy's frame watchdog, copies only). Parity's LP2x froze on 2026-11-24 17:39:10
+// (game frames and our Present hook both stopped) and nothing was left to look at. This writes
+// crash\<time>-hang.txt (every thread's EIP + EBP chain + likely return addresses, named) and a minidump of the whole
+// process (open it in Visual Studio / WinDbg with dinput8.pdb + LPC.sym names). Threads are only suspended while their
+// raw addresses are copied (no allocation, no locks while one is suspended); naming happens after the resume.
+#include <tlhelp32.h>
+static bool ReadDword(DWORD a, DWORD* v) {
+    __try { *v = *(volatile DWORD*)a; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+static bool InCode(DWORD a) {  // inside an executable section of a loaded module
+    MEMORY_BASIC_INFORMATION mi;
+    if (a < 0x10000 || !VirtualQuery((void*)a, &mi, sizeof(mi)) || mi.State != MEM_COMMIT || mi.Type != MEM_IMAGE) return false;
+    return (mi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0;
+}
+void CrashHangReport(const char* detail) {
+    std::wstring dir = g_gameDir + L"\\crash";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t stem[128];
+    swprintf_s(stem, L"%04d%02d%02d-%02d%02d%02d-hang", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    std::wstring base = dir + L"\\" + stem;
+    HANDLE proc = GetCurrentProcess();
+    static bool symInit = false;
+    if (!symInit) { SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS); SymInitialize(proc, nullptr, TRUE); symInit = true; }
+
+    struct T { DWORD tid, eip, esp, n; DWORD fr[40]; };
+    static T th[256];
+    int nt = 0;
+    DWORD me = GetCurrentThreadId(), pid = GetCurrentProcessId();
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    THREADENTRY32 te{sizeof(te)};
+    if (snap != INVALID_HANDLE_VALUE && Thread32First(snap, &te)) {
+        do {
+            if (te.th32OwnerProcessID != pid || te.th32ThreadID == me || nt >= 256) continue;
+            HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, te.th32ThreadID);
+            if (!h) continue;
+            T& x = th[nt];
+            x = {te.th32ThreadID, 0, 0, 0, {}};
+            if (SuspendThread(h) != (DWORD)-1) {
+                CONTEXT c{};
+                c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+                if (GetThreadContext(h, &c)) {
+                    x.eip = c.Eip; x.esp = c.Esp;
+                    DWORD bp = c.Ebp;  // EBP chain
+                    for (int i = 0; i < 16 && x.n < 20 && bp > c.Esp && bp - c.Esp < 0x100000; i++) {
+                        DWORD ret, next;
+                        if (!ReadDword(bp + 4, &ret) || !ReadDword(bp, &next) || !InCode(ret)) break;
+                        x.fr[x.n++] = ret;
+                        if (next <= bp) break;
+                        bp = next;
+                    }
+                    for (DWORD a = c.Esp; a < c.Esp + 0x800 && x.n < 40; a += 4) {  // likely return addresses (FPO code)
+                        DWORD v;
+                        if (ReadDword(a, &v) && InCode(v)) x.fr[x.n++] = v;
+                    }
+                }
+                ResumeThread(h);
+            }
+            CloseHandle(h);
+            nt++;
+        } while (Thread32Next(snap, &te));
+    }
+    if (snap != INVALID_HANDLE_VALUE) CloseHandle(snap);
+
+    std::string r;
+    char line[1024];
+    _snprintf_s(line, _TRUNCATE, "Lost Planet Combined %s hang report\r\nreason: hang\r\ndetail: %s\r\nthreads: %d\r\n",
+                LPC_VERSION, detail ? detail : "", nt);
+    r += line;
+    for (int i = 0; i < nt; i++) {
+        T& x = th[i];
+        _snprintf_s(line, _TRUNCATE, "\r\nthread %lu  EIP %s  ESP %08lX\r\n", x.tid, Describe(x.eip).c_str(), x.esp); r += line;
+        for (DWORD k = 0; k < x.n; k++) { _snprintf_s(line, _TRUNCATE, "  #%02lu %s\r\n", k, Describe(x.fr[k]).c_str()); r += line; }
+    }
+    r += DoorCrashSummary();
+    r += DoorCommandTail();
+    HANDLE f = CreateFileW((base + L".txt").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (f != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(f, r.data(), (DWORD)r.size(), &w, nullptr); CloseHandle(f); }
+    HANDLE d = CreateFileW((base + L".dmp").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (d != INVALID_HANDLE_VALUE) {
+        static DumpJob job;
+        job = {d, me, nullptr, FALSE, 0};
+        HANDLE ht = CreateThread(nullptr, 256 * 1024, DumpThread, &job, 0, nullptr);
+        if (ht && WaitForSingleObject(ht, kDumpWaitMs) == WAIT_OBJECT_0) {
+            CloseHandle(d);
+            if (!job.ok) Log("hang: minidump failed (error %lu)", job.err);
+        } else Log("hang: minidump still writing after %lu s", kDumpWaitMs / 1000);
+        if (ht) CloseHandle(ht);
+        PruneDumps(dir);
+    }
+    Log("hang report written: %ls.txt + .dmp (%d threads; %s)", stem, nt, detail ? detail : "");
+}

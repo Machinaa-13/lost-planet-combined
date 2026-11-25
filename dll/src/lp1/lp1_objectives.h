@@ -32,4 +32,5 @@ struct Lp1ObjState {
 void Lp1ObjectivesInstall();          // Lp1MissionInstall (marked): reads the data, registers the stage hook
 void Lp1ObjectivesTick();             // game thread, every frame (ui IngameGameThread); evaluates every 0.25 s
 bool Lp1ObjectivesNow(Lp1ObjState* out);   // any thread: copy of the last evaluation
+bool Lp1RundownFor(int mission, Lp1ObjState* out);   // Flow 2026-11-24: mission N's intermission rundown (rd* fields)
 bool Lp1ObjectivesReload(std::string* why);   // re-read lpc\lp1_objectives.json (door / tests)
