@@ -75,19 +75,48 @@ void OnLoad(const char* stage) {
     if (g_on) Apply(true, stage ? stage : "LP1 stage");
 }
 void OnUnload(const char* stage) { Apply(false, stage ? stage : "stage unloaded"); }
+// The landing after a VS jump (act 0x0300, last part: motion 0x1F on layer 0). LP2's vs04 / vs05 motion lists are
+// LP1's except 0x1F..0x23: LP2's landing 0x1F has 28 frames, LP1's 21 (LP1 m00_s220 / m10_s100 vs04 / vs05_mot), so
+// ours stood up 0.22 s later (s104 uVs05: act back to 0 at 3.14 s, LP1 2.92). On LP1 stages the player's uVs04 /
+// uVs05 plays that landing at 28 / 21 speed (layer 0: motion id +0x2A4, frame count +0x2C0, speed +0x2C8).
+int g_landOn = 1;
+unsigned g_landFrames = 0;
+template <class T> bool Rd(const void* p, T* out) {
+    __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+template <class T> bool Wr(void* p, T v) {
+    __try { *(T*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+void Landing() {
+    u8* me = (u8*)Lp1MissionPlayer();
+    u8 cat = 0, type = 0;
+    unsigned short act = 0;
+    if (!me || !Rd(me + 0x1F, &cat) || cat != 2 || !Rd(me + 0x1E, &type) || (type != 4 && type != 5)) return;
+    if (!Rd(me + 0xB78, &act) || act != 0x0300) return;
+    unsigned id = 0;
+    float frames = 0, spd = 0;
+    if (!Rd(me + 0x2A4, &id)) return;
+    if ((id & 0xFFFF) != 0x1F || !Rd(me + 0x2C0, &frames) || !Rd(me + 0x2C8, &spd)) return;
+    if (frames < 22.f || frames > 40.f) return;   // LP1's own 21-frame landing (or something else): leave it
+    float want = frames / 21.f;
+    if (spd > 0.5f && spd < want - 0.01f) { Wr(me + 0x2C8, want); if (g_landFrames++ == 0) Lp1MissionLog("vs move: VS landing at LP1's 21 frames (%.0f-frame motion at %.2f)", frames, want); }
+}
 void OnFrame(const char*, double, float) {
     if (g_on && !g_sites[0].patched && g_ok) Apply(true, "LP1 stage frame");
+    if (g_landOn) Landing();
 }
 const Lp1StageHook kHook = {"vs move: LP1 VS walk speed (Pace)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 }  // namespace
 
 bool Lp1VsMoveActive() { return g_sites[0].patched; }
+unsigned Lp1VsLandFrames() { return g_landFrames; }
 
 void Lp1VsMoveInstall() {
     static bool done;
     if (done) return;
     done = true;
     g_on = GetPrivateProfileIntW(L"LP1Test", L"VsMoveLp1", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    g_landOn = GetPrivateProfileIntW(L"LP1Test", L"VsLandLp1", 1, (g_gameDir + L"\\LPC.ini").c_str());
     Lp1MissionAddHook(&kHook);
     Log("lp1 vs move: %s ([LP1Test] VsMoveLp1=%d): on LP1 stages the VS walks without LP2's area 1-08 prologue walk", g_on ? "on" : "off", g_on);
 }

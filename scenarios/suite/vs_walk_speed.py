@@ -1,7 +1,7 @@
 r"""Pace 2026-11-25 (parity m01-PF21 / m01-PF11): s104's uVs05 walks and jumps at LP1's pace.
 Real LP1 (game\LP1t, s104 uVs05, W held from a standstill, LP1 game time): 159 cm at 0.5 s, 478 at 1 s, 1121 at 2 s,
 1749 at 3 s, 2380 at 4 s (~635 cm/s steady, act 0x0200); jump (Space 0.25 s): act 0x0300, off the ground 0.52 s,
-peak +691 cm at 1.38 s, down at 2.23 s. Ours before: ~300 cm/s (478 cm at 2 s): LP1 stages run in the borrowed area
+peak +691 cm at 1.38 s, down at 2.23 s, act 0 at 2.92 s (landing motion 0x1F: LP1 21 frames, LP2 28). Ours before: ~300 cm/s (478 cm at 2 s): LP1 stages run in the borrowed area
 1-08, where LP2's walk step (uVitalSuit::vfunc_336) gives the uVs05 family LP2's slow prologue walk.
 Now lp1_vsmove.cpp ([LP1Test] VsMoveLp1=1) turns that special case off while an LP1 stage is loaded."""
 import math
@@ -98,3 +98,7 @@ def run(s):
     s.check("jump peak ~+691 cm (LP1) within 60", abs(pk[1][1] - y0 - 691) <= 60, peak=round(pk[1][1] - y0))
     s.check("jump peak at ~1.38 s (LP1)", abs(pk[0] - t_0 - 1.38) <= 0.2, at=round(pk[0] - t_0, 2))
     s.check("back on the ground at ~2.23 s (LP1)", down is not None and abs(down - 2.23) <= 0.2, down=down and round(down, 2))
+    end = next((r[0] - t_0 for r in rows if r[0] > pk[0] and r[2] == 0), None)
+    s.number("jump_act_s", end and round(end, 2), " s (LP1 2.92)")
+    s.check("the jump act (landing included) ends at ~2.92 s (LP1; LP2's own 28-frame landing ended at 3.14)",
+            end is not None and abs(end - 2.92) <= 0.12, end=end and round(end, 2))
