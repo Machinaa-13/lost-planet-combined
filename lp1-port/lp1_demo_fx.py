@@ -47,6 +47,7 @@ def convert_demo(demo, game, log=print):
         # snowflakes fill the screen as big blobs (d22x06)
         joints = [struct.unpack_from("<i", d, 0x20 + 0x40 * k + 0x0C)[0] for k in range(len(s.instances))]
         cv.unit_sets = any(j >= 0 for j in joints)
+        cv.near_fade_all = True   # Blizzard 2026-11-24: stage sets follow LP1's renderFlags 0x10 now; demo world sets keep the blanket fade
         els, why = [], {}
         by_joint = {}                    # Cine2 2026-11-24: kept elements per joint group (see groups.json below)
         for k_inst, inst in enumerate(s.instances):
