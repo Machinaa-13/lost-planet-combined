@@ -12,6 +12,8 @@
 #include "../ui/ui_custom.h"  // Tailor 2026-11-02: loadout screen fields (custom.*)
 #include "../ui/ui_keys.h"    // Keys 2026-11-02: settings pages / keybinds fields (keys.*)
 #include "../dev/bgcopy.h"   // Gate 2026-11-06: background copies (input.*)
+#include "../ui/ui_intermission.h"  // Flow 2026-11-24: LP1's InterMission screen (ui.intermission*)
+#include "../lp1/lp1_flow.h"         // Flow 2026-11-24: LP1 AI partners rule (lp1.partners*)
 #include <cmath>
 #include <cstddef>
 
@@ -114,6 +116,18 @@ bool GetUiMarksNow(double* v) { return ReportDoorGet("marksnow", v); }    // Res
 bool GetUiResultsState(double* v) { return ReportDoorGet("state", v); }  // Results 2026-11-06
 bool SetUiClear(double v) { return ReportDoor("clear", v); }             // Results 2026-11-06
 bool GetUiLp2Screens(double* v) { return ReportDoorGet("lp2screens", v); }  // Results 2026-11-06
+// Flow 2026-11-24: LP1's InterMission screen and the LP1 AI partners host rule
+bool GetUiIm(double* v) { return ui::IntermissionDoorGet("up", v); }
+bool SetUiIm(double v) { return ui::IntermissionDoorSet("up", v); }
+bool GetUiImTyped(double* v) { return ui::IntermissionDoorGet("typed", v); }
+bool SetUiImShowAll(double v) { (void)v; return ui::IntermissionDoorSet("showall", 1); }
+bool GetUiImSince(double* v) { return ui::IntermissionDoorGet("since", v); }
+bool GetUiImLast(double* v) { return ui::IntermissionDoorGet("last", v); }
+bool SetUiImStart(double v) { (void)v; return ui::IntermissionDoorSet("start", 1); }
+bool GetLp1Partners(double* v) { *v = Lp1PartnersRule() ? 1 : 0; return true; }
+bool SetLp1Partners(double v) { ui::IniWrite(L"Rules", L"Lp1Partners", v != 0 ? "On" : "Off"); return true; }
+bool GetLp1PartnersMade(double* v) { *v = Lp1PartnersMade(); return true; }
+bool GetLp1FlowBusy(double* v) { *v = Lp1FlowBusy() ? 1 : 0; return true; }
 bool NoSet(double) { return false; }
 // Clock 2026-11-06: door time control (door\clock.cpp), read-only time.* fields for `door.py wait`
 extern "C" bool LpcClockField(const char* name, double* v);  // Clock 2026-11-06 (C linkage: this is the anonymous namespace)
@@ -331,6 +345,15 @@ const Field kFields[] = {
     {"ui.lp1rank", nullptr, 0, T::Fn, -1, 4, false, "ui", "the LP1 report's rank (ours; 0 S .. 4 D), -1 none", GetUiLp1Rank, NoSet},
     {"ui.marks", nullptr, 0, T::Fn, 0, 65535, false, "ui", "LP1 target marks found in the run the report shows (bit n = letter n of the mission's word)", GetUiMarks, NoSet},
     {"lp1.marks", nullptr, 0, T::Fn, 0, 65535, false, "lp1", "LP1 target marks found in this mission run so far (bit n = letter n)", GetUiMarksNow, NoSet},
+    // Flow 2026-11-24: LP1's InterMission screen, the flow between missions, the LP1 AI partners host rule
+    {"ui.intermission", nullptr, 0, T::Fn, 0, 11, true, "ui", "LP1 InterMission screen: read = mission shown (0 = not up); write N = show mission N's (test, no mission behind it), 0 = close the test one (Flow 2026-11-24)", GetUiIm, SetUiIm},
+    {"ui.intermissiontyped", nullptr, 0, T::Fn, 1, 1, true, "ui", "1 = the briefing text is all on screen; write 1 = show all now (as the first press)", GetUiImTyped, SetUiImShowAll},
+    {"ui.intermissionsince", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "seconds the InterMission screen has been up (-1 not up)", GetUiImSince, NoSet},
+    {"ui.intermissionlast", nullptr, 0, T::Fn, 0, 11, false, "ui", "the last mission whose InterMission screen showed (0 none yet)", GetUiImLast, NoSet},
+    {"ui.intermissionstart", nullptr, 0, T::Fn, 1, 1, true, "level", "START MISSION on the InterMission screen (loads the next mission)", GetUiIm, SetUiImStart},
+    {"lp1.flowbusy", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = LP1's flow runs a clear (closing demos / InterMission screen / loading the next mission)", GetLp1FlowBusy, NoSet},
+    {"lp1.partners", nullptr, 0, T::Fn, 0, 1, true, "lp1", "host rule [Rules] Lp1Partners: AI partners on LP1 stages (0 off = Wayne alone, default; 1 on); applies at the next stage load", GetLp1Partners, SetLp1Partners},
+    {"lp1.partnersmade", nullptr, 0, T::Fn, -1, 16, false, "lp1", "AI partners the last area set-up built (sGameManager +0x50188; -1 none seen)", GetLp1PartnersMade, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
