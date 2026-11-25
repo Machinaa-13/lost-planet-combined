@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+r"""Audio cue lists, LP1 vs ours (Sound 2026-11-24).
+
+    python work\lp1ref\cues.py <stage> [--dir DIR] [--lp1 FILE] [--ours FILE] [--out FILE.md] [--tol 0.5]
+                               [--baseline FILE.json]     write LP1's cue list per tour step (scenario baseline)
+                               [--check FILE.json]        compare an ours.json against a baseline; exit 1 on a miss
+
+Reads the event logs compare.py writes (lp1.json / ours.json, same views file on both sides) and reduces them to the
+sounds each game actually requested:
+
+  LP1 (lp1door.cpp hooks)                               ours (lp1_cuelog.cpp / lp1_voice.cpp door events)
+  music <BGM>   playBgm start (lp1_music_slot restart,   cue_stream start of lpc\<st>\sound\bgm (request ->
+                lp1_music not noop) or a zone start        BGM by stage_music.txt) / lpc\voice\cues #10 (BGM00036)
+                (lp1_music_res restart)
+  music_call    playBgm on a slot already playing it    "layer BGMnnnnn: already plays" / "BGMnnnnn already plays"
+  music_off     fadeBgm with stop (frames -> end time)  cue_stream_end
+  music_level   fadeBgm without stop / level zones      cue_stream_level (after the start's own fade-in)
+  voice <no>    lp1_radio_voice flag 0                  "speak mN message N"
+  page <no/i>   lp1_radio_voice flag i > 0              2nd.. subtitle page of a message (lp1_radio)
+  click <req>   RV bank request 1 / 3 / 4               cue_se lpc\voice\RV_xxxx request 1 / 3 / 4
+  se <bank:req> any other SE request (lp1_se_req)       cue_se / cue_sev (SE voice starts of lpc\ packages)
+  amb <bank>    SEQ_BGS_* ambience requests             cue_sev of lpc\<st>\sound\SEQ_BGS_*
+Both sides are cut into tour steps at their teleports and paired by target position (timeline.py), so each cue's
+time is "seconds after arriving at the same spot". Menu sounds (SYSTEM_00) and the InterMission screen are listed
+apart (ours has no InterMission screen yet: Flow).
+"""
+import argparse
+import json
+import os
+import re
+import sys
+from collections import Counter, defaultdict
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import timeline as T  # noqa: E402
+
+DIFF_CATS = ["music", "music_off", "music_call", "voice", "page", "click", "se", "amb"]
+BGM_RX = re.compile(r"BGM(\w{5})", re.I)
+
+
+def bgm_of_path(p):
+    """file-name digits, as LP1's BGM%05x of the id (BGM00020 = id 0x20)"""
+    m = BGM_RX.search(p or "")
+    return "BGM" + m.group(1).upper() if m else None
+
+
+def bank_of(p):
+    return (p or "?").replace("/", "\\").split("\\")[-1]
+
+
+def norm_lp1(ev, stage):
+    out = []
+    has_slot = any(e["kind"] == "lp1_music_slot" for e in ev)
+    has_req = any(e["kind"] == "lp1_se_req" for e in ev)
+    for e in ev:
+        k, t = e["kind"], e.get("t")
+        if t is None:
+            continue
+        key = None
+        if k == "teleport":
+            out.append((t, "tp", e["pos"], e)); continue
+        if k == "lp1_stage_loaded":
+            out.append((t, "load", e.get("stage"), e)); continue
+        if k == "lp1_music":
+            if e.get("noop"):
+                key = ("music_call", e["bgm"].upper())
+            elif not has_slot:
+                key = ("music", e["bgm"].upper())
+        elif k in ("lp1_music_slot", "lp1_music_res"):
+            b = bgm_of_path(e.get("path"))
+            if b and e.get("restart", True):
+                key = ("music", b.upper())
+            elif not b:
+                key = ("music", "demo:" + bank_of(e.get("path")))
+        elif k == "lp1_music_fade":
+            if e.get("stop"):
+                out.append((t + e.get("frames", 0) / 30.0, "music_off", e["bgm"].upper(), e)); continue
+            key = ("music_level", "%s>%d" % (e["bgm"].upper(), e.get("level", 0)))
+        elif k == "lp1_music_level":
+            key = ("music_level", "%s>%d" % (e["bgm"].upper(), e.get("level", 0)))
+        elif k == "lp1_radio_voice":
+            key = ("voice", str(e["msg"])) if not e.get("flag") else ("page", "%d/%d" % (e["msg"], e["flag"]))
+        elif k == "lp1_se_req" or (k == "lp1_se" and not has_req):
+            bank = bank_of(e.get("path") or e.get("se"))
+            req = e.get("request")
+            if bank.startswith("RV_"):
+                if req in (1, 3, 4):
+                    key = ("click", str(req))
+            elif bank.startswith("SEQ_BGS"):
+                key = ("amb", bank)
+            elif bank == "SYSTEM_00":
+                key = ("menu", "%s:%s" % (bank, req))
+            else:
+                key = ("se", "%s:%s" % (bank, req))
+        elif k == "lp1_row":
+            key = ("row", e.get("name", ""))
+        if key:
+            out.append((t, key[0], key[1], e))
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+SPEAK = re.compile(r"speak m\d+ message (\d+)")
+CALL = re.compile(r"(?:layer )?(BGM\d{5}):? already plays")
+
+
+def norm_ours(ev, stage):
+    out = []
+    bgm = T.stage_music(stage)
+    started = {}
+    pages = defaultdict(int)
+    last_key, last_key_t = None, -1e9
+    for e in ev:
+        k, t = e["kind"], e.get("t")
+        if t is None:
+            continue
+        key = None
+        if k == "change" and e.get("ckind") == "teleport":
+            try:
+                out.append((t, "tp", [float(x) for x in str(e.get("new", "")).split(",")[:3]], e))
+            except ValueError:
+                pass
+            continue
+        if k == "lp1_stage_loaded":
+            out.append((t, "load", e.get("stage"), e)); continue
+        p = (e.get("path") or "").lower()
+        if k in ("cue_stream", "cue_stream_end", "cue_stream_level"):
+            if "\\menu\\" in p:
+                continue
+            if p.endswith("\\sound\\bgm"):
+                st = p.split("\\")[1] if p.startswith("lpc\\") else stage   # a track left from another stage
+                bm = bgm if st == stage else T.stage_music(st)
+                name = bm.get(int(e.get("request", -1)))
+                if not name:   # level / fade requests 1000 (k+1) + r of track k
+                    r = int(e.get("request", -1))
+                    name = next((v for q, v in bm.items() if q // 1000 == r // 1000), "req%d" % r)
+            elif p.endswith("voice\\cues"):
+                name = "BGM00036" if e.get("request") == 10 else "cues#%s" % e.get("request")
+            elif "\\demo\\" in p:
+                name = "demo:" + p.split("\\")[-1]
+            else:
+                name = p
+            if k == "cue_stream":
+                started[e.get("voice")] = t
+                key = ("music", name.upper() if name.lower().startswith("bgm") else name)
+            elif k == "cue_stream_end":
+                key = ("music_off", name.upper() if name.lower().startswith("bgm") else name)
+            else:
+                if t - started.get(e.get("voice"), -1e9) < 2.5:   # the start's own fade-in
+                    continue
+                key = ("music_level", "%s>%d" % (name.upper(), round(float(e.get("level", 0)) * 127)))
+        elif k == "cue_se" or k == "cue_sev":
+            bank = bank_of(e.get("path"))
+            req = e.get("request")
+            if bank.upper().startswith("RV_"):
+                if req in (1, 3, 4):
+                    key = ("click", str(req))
+            elif bank.upper().startswith("SEQ_BGS") or "\\sound\\amb" in p:
+                key = ("amb", bank.upper())
+            elif k == "cue_se":
+                key = ("se", "%s:%s" % (bank.upper(), req))
+        elif k == "lp1_audio":
+            m = SPEAK.search(e.get("text", ""))
+            if m:
+                key = ("voice", m.group(1))
+            m2 = CALL.search(e.get("text", ""))
+            if m2:
+                key = ("music_call", m2.group(1))
+        elif k == "lp1_radio":
+            kk = e.get("key", "")
+            if kk == last_key and t - last_key_t < 30:
+                pages[kk] += 1
+                no = kk.split(":")[-1]
+                key = ("page", "%s/%d" % (no, pages[kk]))
+            else:
+                pages[kk] = 0
+            last_key, last_key_t = kk, t
+        if key:
+            out.append((t, key[0], key[1], e))
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+def stage_filter(norm, stage):
+    """drop tracks of other stages (a previous stage's track ending at the load: depends on the route, not on the
+    stage) and repeat requests of an ambience sequence (LP1 restarts SEQ_BGS_* every period, 11.57 s in s111; ours
+    loops one baked wave of that period: lp1-sound.md "LP1 ambience")"""
+    own = set(T.stage_music(stage).values()) | {"BGM00036"}
+    seen_amb = set()
+    out = []
+    for x in norm:
+        t, c, k, e = x
+        if c in ("music", "music_off", "music_call", "music_level"):
+            b = str(k).split(">")[0]
+            if b.upper().startswith("BGM") and b.upper() not in own:
+                continue
+        if c == "amb":
+            if k in seen_amb:
+                continue
+            seen_amb.add(k)
+        out.append(x)
+    return out
+
+
+def steps_of(norm, stage):
+    t_load, steps = T.cut(norm, stage)
+    return t_load, steps
+
+
+def collapse(evs):
+    """music_level runs (a fade = many level reports) -> the first and the last"""
+    out, run = [], None
+    for x in evs:
+        if x[1] == "music_level":
+            nm = x[2].split(">")[0]
+            if run and run[0] == nm and x[0] - run[2][0] < 1.0:
+                run[2] = x
+                continue
+            if run:
+                out.append(run[2])
+            run = [nm, x, x]
+            out.append(x)
+            continue
+        out.append(x)
+    if run and run[2] is not run[1]:
+        out.append(run[2])
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+def per_step(steps, cats):
+    """[(pos, [(dt, cat, key)])] with dt = seconds after arriving at the step's spot"""
+    res = []
+    for pos, t0, evs in steps:
+        res.append((pos, [(round(t - t0, 2), c, k) for t, c, k in collapse(evs) if c in cats]))
+    return res
+
+
+def first_times(evs):
+    d = {}
+    cnt = Counter()
+    for dt, c, k in evs:
+        cnt[(c, k)] += 1
+        d.setdefault((c, k, cnt[(c, k)]), dt)
+    return d
+
+
+def diff(lp1s, ours, pairs, tol):
+    rows = []
+    for i, j in pairs:
+        a = first_times(lp1s[i][1])
+        b = first_times(ours[j][1])
+        only_a = sorted([(v, k) for k, v in a.items() if k not in b])
+        only_b = sorted([(v, k) for k, v in b.items() if k not in a])
+        late = sorted([(a[k], b[k], k) for k in a if k in b and abs(a[k] - b[k]) > tol])
+        rows.append((i, j, lp1s[i][0], only_a, only_b, late))
+    return rows
+
+
+def fk(k):
+    c, key, n = k
+    return "%s %s%s" % (c, key, " #%d" % n if n > 1 else "")
+
+
+def report(stage, lp1, ours, pairs, rows, tol, lp1_norm, ours_norm):
+    L = ["# Audio cues LP1 vs ours: %s" % stage, ""]
+    L.append("Cue lists from compare.py's event logs (LP1: lp1door hooks; ours: lp1_cuelog / lp1_voice door events). "
+             "Times = seconds after arriving at the tour step's spot; tolerance %.1f s." % tol)
+    L.append("")
+    tot_a = Counter((c, k) for _, evs in lp1 for _, c, k in evs)
+    tot_b = Counter((c, k) for _, evs in ours for _, c, k in evs)
+    L.append("## Totals per cue (whole stage, LP1 / ours)")
+    L.append("")
+    L.append("| cue | LP1 | ours | |")
+    L.append("|---|---|---|---|")
+    for ck in sorted(set(tot_a) | set(tot_b), key=lambda x: (DIFF_CATS.index(x[0]) if x[0] in DIFF_CATS else 99, x[1])):
+        if ck[0] == "music_level":
+            continue
+        a, b = tot_a.get(ck, 0), tot_b.get(ck, 0)
+        L.append("| %s %s | %d | %d | %s |" % (ck[0], ck[1], a, b, "" if a == b else "**differs**"))
+    L.append("")
+    L.append("## Per tour step")
+    L.append("")
+    L.append("| step | at | LP1 only | ours only | both, time differs > %.1f s (LP1 / ours) |" % tol)
+    L.append("|---|---|---|---|---|")
+    for i, j, pos, oa, ob, late in rows:
+        if not (oa or ob or late):
+            continue
+        at = "start" if pos is None else "%.0f %.0f %.0f" % tuple(pos)
+        L.append("| %d | %s | %s | %s | %s |" % (
+            i, at, "; ".join("%s@%.1f" % (fk(k), v) for v, k in oa) or "-",
+            "; ".join("%s@%.1f" % (fk(k), v) for v, k in ob) or "-",
+            "; ".join("%s %.1f / %.1f" % (fk(k), a, b) for a, b, k in late) or "-"))
+    L.append("")
+    for name, norm in (("LP1", lp1_norm), ("ours", ours_norm)):
+        L.append("## %s cue list (seconds after the stage load)" % name)
+        L.append("")
+        t_load = T.cut(norm, stage)[0]
+        for t, c, k, e in collapse([x for x in norm if x[1] not in ("tp", "load")]):
+            if t >= t_load - 60:
+                L.append("- %.2f %s %s" % (t - t_load, c, k))
+        L.append("")
+    return "\n".join(L)
+
+
+def check(base, ours_ev, stage, tol=None):
+    """ours' cue list (an ours.json's events) against a baseline from --baseline:
+    {"paired", "steps", "diffs": [(MISSING|EXTRA|TIMING, step, cue, lp1 s, ours s)]}; base["ignore"] = cue keys
+    ("cat key") that are known differences (listed apart in the notes)"""
+    tol = base.get("tol", 0.5) if tol is None else tol
+    cats = set(base["check_cats"])
+    ign = set(base.get("ignore", []))
+    on = stage_filter(norm_ours(ours_ev, stage), stage)
+    _, osteps = steps_of(on, stage)
+    ours = per_step(osteps, cats)
+    lp1 = [(st["pos"], [tuple(x) for x in st["cues"] if x[1] in cats and "%s %s" % (x[1], x[2]) not in ign]) for st in base["steps"]]
+    ours = [(p, [x for x in c if "%s %s" % (x[1], x[2]) not in ign]) for p, c in ours]
+    pairs = T.pair_steps([(p, 0, []) for p, _ in lp1], [(p, 0, []) for p, _ in ours])
+    diffs = []
+    # a cue may land one step early / late on either side (step boundaries are teleports): match leftovers across
+    # neighbouring steps by absolute order before calling them missing
+    rows = diff(lp1, ours, pairs, tol)
+    for i, j, pos, oa, ob, late in rows:
+        for v, k in oa:
+            diffs.append(["MISSING", i, fk(k), v, None])
+        for v, k in ob:
+            diffs.append(["EXTRA", i, fk(k), None, v])
+        for x, y, k in late:
+            diffs.append(["TIMING", i, fk(k), x, y])
+    miss = [d for d in diffs if d[0] == "MISSING"]
+    extra = [d for d in diffs if d[0] == "EXTRA"]
+    for m in list(miss):   # the same cue reported missing in one step and extra in the next / previous one
+        for e in extra:
+            if e[2] == m[2] and abs(e[1] - m[1]) <= 1:
+                diffs.remove(m); diffs.remove(e); extra.remove(e)
+                break
+    return {"paired": len(pairs), "steps": len(lp1), "diffs": [tuple(d) for d in diffs]}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("stage")
+    ap.add_argument("--dir")
+    ap.add_argument("--lp1")
+    ap.add_argument("--ours")
+    ap.add_argument("--out")
+    ap.add_argument("--tol", type=float, default=0.5)
+    ap.add_argument("--baseline", help="write LP1's per-step cue list here")
+    ap.add_argument("--check", help="baseline json to check ours against (no lp1.json needed)")
+    a = ap.parse_args()
+    d = a.dir or os.path.join(T.ROOT, "work", "scratch", "sound", "run1", a.stage)
+    cats = set(DIFF_CATS + ["music_level", "menu", "row"])
+    ours_ev = json.load(open(a.ours or os.path.join(d, "ours.json")))["events"]
+    on = stage_filter(norm_ours(ours_ev, a.stage), a.stage)
+    _, osteps = steps_of(on, a.stage)
+    ours = per_step(osteps, cats)
+    if a.check:
+        res = check(json.load(open(a.check)), ours_ev, a.stage, a.tol)
+        for kind, step, key, x, y in res["diffs"]:
+            print("%-7s step %d: %s (LP1 %s / ours %s)" % (kind, step, key, x, y))
+        print("%s: %d of %d step(s) paired, %d difference(s)" % (a.stage, res["paired"], res["steps"], len(res["diffs"])))
+        sys.exit(1 if res["diffs"] else 0)
+    lp1_ev = json.load(open(a.lp1 or os.path.join(d, "lp1.json")))["events"]
+    ln = stage_filter(norm_lp1(lp1_ev, a.stage), a.stage)
+    _, lsteps = steps_of(ln, a.stage)
+    lp1 = per_step(lsteps, cats)
+    pairs = T.pair_steps(lsteps, osteps)
+    rows = diff([(p, [x for x in c if x[1] in DIFF_CATS]) for p, c in lp1],
+                [(p, [x for x in c if x[1] in DIFF_CATS]) for p, c in ours], pairs, a.tol)
+    md = report(a.stage, lp1, ours, pairs, rows, a.tol, ln, on)
+    if a.out:
+        open(a.out, "w", encoding="utf-8").write(md)
+        print("wrote", a.out)
+    else:
+        print(md)
+    if a.baseline:
+        json.dump({"stage": a.stage, "tol": a.tol, "ignore": [],
+                   "check_cats": ["music", "music_off", "music_call", "voice", "page", "click", "se", "amb"],
+                   "steps": [{"pos": p, "cues": c} for p, c in lp1]}, open(a.baseline, "w"), indent=1)
+        print("wrote", a.baseline)
+
+
+if __name__ == "__main__":
+    main()

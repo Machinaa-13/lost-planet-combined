@@ -28,7 +28,8 @@
 #include "../door/json.h"
 #include "mission.h"
 #include "lp1_voice.h"
-#include "lp1_ak10.h"   // lead 2026-11-03: Lp1Ak10Active (the real uAk10 plays its own music)
+#include "lp1_ak10.h"
+#include "lp1_demo.h"   // Sound 2026-11-24: Lp1DemoBusy (OpeningHush)   // lead 2026-11-03: Lp1Ak10Active (the real uAk10 plays its own music)
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -240,6 +241,8 @@ double g_resultsAt = 0;          // the results theme waits for a running fade (
 bool g_resultsArmed = false;      // Cine2 2026-11-06: mission clear seen; the theme starts when the Action Report opens
 std::set<u8*> g_ak00Engaged;
 std::set<u8*> g_bgm5Owners;       // Sound 2026-11-24: uAk00 that played BGM 5 (their death fades it, LP1 0x0072DBA0)
+bool g_openingHush = false;      // Sound 2026-11-24: OpeningHush (s223 opening demos)
+double g_stageT0 = 0;
 double g_nextUnitScan = 0;
 
 void Event(const char* fmt, ...) {
@@ -325,6 +328,8 @@ void OnStage(const std::string& st, double now) {
     g_resultsAt = 0;
     g_resultsArmed = false;   // Cine2 2026-11-06
     LoadZones(st);
+    g_openingHush = true;   // Sound 2026-11-24 (OpeningHush)
+    g_stageT0 = now;
     if (st.empty()) return;
     for (auto& r : g_rows)   // preload this mission's bank so the first line doesn't wait for the disk
         if (r.mission == g_mission && InList(r.stages, st)) { GetBank(r.bank); break; }
@@ -685,6 +690,23 @@ void Lp1VoiceReportOpened() {
     Event("action report up: LP1's results theme (mission %d)", g_mission);
 }
 
+// Sound 2026-11-24 (s223): LP1 plays Mission 0's opening demos as flow rows before the stage, and BGM00006 starts at
+// Mission00 (LP1k: d22x00 at 0.0, BGM00006 4.06 s, nothing before). Ours loads s223 first, LP2's seg zone starts
+// BGM00006 at the spawn and the opening demo faded it 0.8 s later (heard). While the stage's first demo is pending /
+// playing, stage tracks (voices of lpc\<stage>\soundgm) are stopped at once; the demo's end re-arms the zones
+// (lp1_demo.cpp), which starts it as LP1 does. Demo soundtracks (their own STRQ) are left alone.
+void OpeningHush() {
+    if (!g_openingHush) return;
+    if (!Lp1DemoBusy()) { if (Now() - g_stageT0 > 3.0) g_openingHush = false; return; }
+    BYTE* res = StageStrq();
+    if (!res) return;
+    FadeVoice v[16];
+    int k = CollectL1(v, 16, nullptr);
+    int n = 0;
+    for (int i = 0; i < k; i++) if (v[i].res == res) { SafeVoiceStop(v[i]); n++; }
+    if (n) Event("opening demo: %d stage track voice(s) stopped (LP1 plays the opening before the stage music)", n);
+}
+
 void Lp1VoiceFrame() {
     InitOnce();
     Lp1CueLogFrame();   // Sound 2026-11-24: stream voice starts / ends as door events
@@ -695,6 +717,7 @@ void Lp1VoiceFrame() {
     if (st.empty()) return;
     Tick(now);
     FadeTick(now);
+    OpeningHush();
     WatchZones(now);
     WatchBossAndClear(now);
     if (st == "s104") { WatchAk00(now); WatchAk00Owners(now); }
