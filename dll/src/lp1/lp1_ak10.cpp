@@ -280,6 +280,10 @@ struct Unit {
     const std::vector<std::vector<float>>* path = nullptr;
     int pathIdx = 0;
     float pathAlong = 0.f, pathSeg = 0.f, pathSpeed = 0.f, aim[3] = {};
+    // body contact (BodyContact): LP1 frames since the last arming, root position then
+    float contactT = 0.f, contactPos[3] = {}, contactLast[3] = {};
+    bool contactInit = false;
+    long contactArms = 0;
     // armour (LP1 uAk10 slot 146 0x00774390: only hit shapes 0x30..0x3D take damage)
     volatile LONG weakHits = 0, armourHits = 0;
     float lifePrev = -1.f;
@@ -361,14 +365,14 @@ const void* Lp2AttackData(DWORD lp1) {
     ReleaseSRWLockExclusive(&g_lp2DataLock);
     return r;
 }
-u8* SpawnShellRaw(u8* owner, const float* from, const float* to, const void* data, int kind, int p7) {
+u8* SpawnShellRaw(u8* owner, const float* from, const float* to, const void* data, int kind, int p7, float radius = -1.f) {
     __declspec(align(16)) float a[4] = {from[0], from[1], from[2], 0.f}, b[4] = {to[0], to[1], to[2], 0.f};
     __try {
         void* al = *(void**)0x0184FBDC;
         if (!al) return nullptr;
         void* mem = ((Alloc_t)(*(void***)al)[0x14 / 4])(al, nullptr, 0x1470, 0x10);
         if (!mem) return nullptr;
-        u8* sh = ((ShellCtor_t)0x00E2BB50)(mem, nullptr, a, b, owner, owner, data, kind, p7, 0, -1.f);
+        u8* sh = ((ShellCtor_t)0x00E2BB50)(mem, nullptr, a, b, owner, owner, data, kind, p7, 0, radius);
         if (!sh) return nullptr;
         u8 cs = owner[0xCD0];
         sh[0xCD0] = cs;
@@ -385,22 +389,113 @@ void Shell(Unit& s, const char* what, const float* at) {
 }
 std::atomic<long> g_attackSeq{0};   // bumped by each spawned attack volume (unit thread); OnFrame watches the player
 // an LP1 attack volume from `from` to `to` with LP1's data block `lp1Data`, as LP2's own shell
-void Attack(Unit& s, const char* what, DWORD lp1Data, const float* from, const float* to, int kind, int p7) {
+// radius: -1 = the data's (+0x2C), else this radius in cm (the lunge: LP1's measured reach, see actLunge below)
+void Attack(Unit& s, const char* what, DWORD lp1Data, const float* from, const float* to, int kind, int p7, float radius = -1.f) {
     const void* d = Lp2AttackData(lp1Data);
     if (CheatGet("notarget")) {  // Ghost 2026-11-06: notarget = the Green Eye's attack volumes aren't spawned
         DLog("ak10 #%d: attack %s skipped (cheat notarget)", s.id, what);
         return;
     }
-    u8* sh = (g_shells && d) ? SpawnShellRaw(s.unit, from, to, d, kind, p7) : nullptr;
-    DLog("ak10 #%d: attack %s (LP1 data 0x%08lX, kind 0x%X) (%.0f, %.0f, %.0f) -> (%.0f, %.0f, %.0f), player %.0f m from the unit: %s %p",
-         s.id, what, lp1Data, kind, from[0], from[1], from[2], to[0], to[1], to[2], DistToPlayer(s.unit) / 100.f,
-         sh ? "LP2 shell 0x05A30000" : (g_shells ? "spawn FAILED" : "off (Ak10Shells=0)"), sh);
+    u8* sh = (g_shells && d) ? SpawnShellRaw(s.unit, from, to, d, kind, p7, radius) : nullptr;
+    float r[3] = {};
+    Rd(s.unit + 0x30, &r[0]); Rd(s.unit + 0x34, &r[1]); Rd(s.unit + 0x38, &r[2]);
+    DLog("ak10 #%d: attack %s (LP1 data 0x%08lX, kind 0x%X, radius %s) (%.0f, %.0f, %.0f) -> (%.0f, %.0f, %.0f), unit at (%.0f, %.0f, %.0f), player %.0f m from the unit: %s %p",
+         s.id, what, lp1Data, kind, radius < 0.f ? "data" : std::to_string((int)radius).c_str(), from[0], from[1], from[2], to[0], to[1], to[2],
+         r[0], r[1], r[2], DistToPlayer(s.unit) / 100.f, sh ? "LP2 shell 0x05A30000" : (g_shells ? "spawn FAILED" : "off (Ak10Shells=0)"), sh);
     if (sh) g_attackSeq++;
 }
+// test volumes (door "mission ak10 strike <kind> <p7> <radius|-1> <dx> <dy> <dz> [data]"): owned by the first
+// Green Eye host, centred on you + (dx, dy, dz) cm, LP1 data 0x00CA4288 (lunge) unless given. Game thread (OnFrame).
+struct StrikeReq { int kind, p7; float radius, off[3]; DWORD data; };
+std::mutex g_strikeLock;
+std::deque<StrikeReq> g_strikes;
+std::string g_strikeLast;
+void DoStrike(const StrikeReq& r);
 void AttackAtJoint(Unit& s, const char* what, DWORD lp1Data, int joint, int kind) {
     float p[3] = {};
     JointPos(s.unit, joint, p);
     Attack(s, what, lp1Data, p, p, kind, 0);
+}
+// The lunge's attack volume (LP1 uAk10::actLunge 0x007785B0: kind 9 sphere, data 0x00CA4288, at joint 9, 8 frames).
+// Real LP1 (game\LP1m, Akfix 2026-11-24, work\scratch\akfix\lp1_lunge_*): the volume kills the player up to ~22 m
+// from its centre (15 m beside the lunge path: killed; 17.5 / 20 / 30 m: not hit), though its data radius (+0x2C)
+// is 45 m; LP2's sphere with the data radius hit (and with Ak10Lethal killed) everyone within 45 m. So the radius is
+// LP1's measured reach, [consts] lunge_radius (default 2250 cm). LP1's joint 9 is the body joint straight above the
+// root (x / z = the unit's, y +6.2 m), measured at the volume's frame.
+// ---- body contact (s223-EN12 / OB10). LP1 uAk10::setup (0x0077D990) sets +0x2BE2 on stage 0x223; then
+// uAk10::vfunc_53 (0x0077EB10) re-arms hit shapes 0x3F..0x43 (63..67 of its 68) every 15 LP1 frames (+0x68) with a new
+// hit id and the attack data of its parameter block +0x1128 entry 10 (+0x190: damage 1500, flags 0x10000020 = the
+// whole life, as Odds' Ak10Lethal applies). Measured in LP1m: it kills what it runs over (the group-100 charge and walk:
+// Parity's 2 soldiers, 3 NEVEC structures; you at the lunge's end ~12 m ahead of the root), but not while it stands
+// (you 4..40 m in front of the idle group-10 unit: nothing): we arm only while the root moves (>= contact_min_speed).
+// Radii x lp1_radius_scale (0.5: LP1's spheres reach half their data radius, measured on the lunge, s223-EN03).
+struct BodyShape { int kind, j0, j1; float r, p0[3], p1[3]; };   // LP1 HIT entries 63..67 (collision\ak\ak10\ak10)
+const BodyShape kBody[5] = {
+    {1, 0, 3, 1200.f, {0.f, 380.f, 0.f}, {0.f, 480.f, 0.f}},
+    {0, 8, 8, 2800.f, {0.f, 390.f, 0.f}, {0.f, 480.f, -740.f}},
+    {1, 49, 17, 688.f, {327.f, -215.f, -225.f}, {321.f, 0.f, 0.f}},
+    {1, 47, 15, 688.f, {-327.f, -215.f, -225.f}, {-321.f, 0.f, 0.f}},
+    {0, 52, 52, 565.f, {0.f, -291.f, 205.f}, {0.f, 0.f, 0.f}},
+};
+// LP1 attack data entry 10 (0x28 bytes, read in game\LP1m at uAk10 [+0x1128]+0x190) as LP2's 0x60 shell data
+// (+0x00..+0x1F as is, LP1 +0x20 at +0x28, 1.0 / 1.0 at +0x30, lifetime 8 at +0x40; radius passed per volume)
+__declspec(align(16)) unsigned char g_bodyData[0x60];
+bool g_contact = true;   // [LP1Test] Ak10Contact
+void BodyDataInit() {
+    const DWORD w[8] = {0x000005DC, 0x27102710, 0, 0, 0, 0, 0x10000020, 0x00020000};
+    memset(g_bodyData, 0, sizeof(g_bodyData));
+    memcpy(g_bodyData, w, sizeof(w));
+    DWORD x = 1; memcpy(g_bodyData + 0x28, &x, 4);
+    float one = 1.f, life = 8.f; memcpy(g_bodyData + 0x30, &one, 4); memcpy(g_bodyData + 0x34, &one, 4);
+    memcpy(g_bodyData + 0x40, &life, 4);
+    float r = 100.f; memcpy(g_bodyData + 0x44, &r, 4);
+}
+// a point in joint `id`'s space -> world (joint block 0x90: rows +0x50 / +0x60 / +0x70, translation +0x80)
+bool JointXform(u8* u, int id, const float* l, float* out) {
+    u8* remap = nullptr; u8* J = nullptr; u8 idx = 0xFF;
+    if (!Rd(u + 0x258, &remap) || !Rd(u + 0x254, &J) || !remap || !J || !Rd(remap + (id & 0xFF), &idx) || idx == 0xFF) return false;
+    float m[16];
+    for (int i = 0; i < 16; i++) if (!Rd(J + idx * 0x90 + 0x50 + 4 * i, &m[i])) return false;
+    for (int c = 0; c < 3; c++) out[c] = m[c] * l[0] + m[4 + c] * l[1] + m[8 + c] * l[2] + m[12 + c];
+    return std::isfinite(out[0]) && std::isfinite(out[1]) && std::isfinite(out[2]);
+}
+void BodyContact(Unit& s, float dt60) {
+    if (!g_contact || !g_shells || CheatGet("notarget")) return;
+    float p[3] = {};
+    Rd(s.unit + 0x30, &p[0]); Rd(s.unit + 0x34, &p[1]); Rd(s.unit + 0x38, &p[2]);
+    if (!s.contactInit) { memcpy(s.contactPos, p, sizeof(p)); memcpy(s.contactLast, p, sizeof(p)); s.contactInit = true; s.contactT = 0.f; return; }
+    {   // a jump in one update (the script's cmd A / B / C placements, a warp) is not movement: start the window again
+        float jx = p[0] - s.contactLast[0], jz = p[2] - s.contactLast[2];
+        memcpy(s.contactLast, p, sizeof(p));
+        if (jx * jx + jz * jz > 600.f * 600.f) { memcpy(s.contactPos, p, sizeof(p)); s.contactT = 0.f; return; }
+    }
+    s.contactT += dt60;
+    const float every = g_d.K("contact_every", 15.f);
+    if (s.contactT < every) return;
+    float dx = p[0] - s.contactPos[0], dz = p[2] - s.contactPos[2];
+    float speed = sqrtf(dx * dx + dz * dz) / (s.contactT / 60.f);   // cm per s over the window
+    s.contactT = 0.f;
+    memcpy(s.contactPos, p, sizeof(p));
+    if (speed < g_d.K("contact_min_speed", 50.f)) return;
+    const float k = g_d.K("contact_radius_scale", 1.f);
+    int n = 0;
+    for (const auto& b : kBody) {
+        float a[3], c[3];
+        if (!JointXform(s.unit, b.j0, b.p0, a)) continue;
+        if (b.kind == 1) { if (!JointXform(s.unit, b.j1, b.p1, c)) continue; }
+        else memcpy(c, a, sizeof(a));
+        u8* sh = SpawnShellRaw(s.unit, a, c, g_bodyData, b.kind == 1 ? 0xD : 9, 0, b.r * k);
+        if (sh) n++;
+    }
+    s.contactArms++;
+    if (g_log && (s.contactArms <= 3 || (s.contactArms % 40) == 0))
+        DLog("ak10 #%d: body contact armed (%d volumes, root speed %.0f cm/s, act (%d, 0x%02X)), %ld so far", s.id, n, speed, s.mode, s.act, s.contactArms);
+}
+
+void Lunge(Unit& s) {
+    float p[3] = {};
+    JointPos(s.unit, 9, p);
+    Attack(s, "lunge (joint 9)", 0x00CA4288, p, p, 9, 0, g_d.K("lunge_radius", 2250.f));
 }
 // stomp events: LP1 FUN_007740D0(pos, 40 frames, 200, pad 30000 / 10000) = camera shake + pad vibration at the joint
 void Stomp(Unit& s, int joint) {
@@ -455,6 +550,12 @@ void EndBusy(Unit& s) { s.busy = false; s.done = true; }
 
 void StepAct(Unit& s, float dt) {
     u8* u = s.unit;
+    // (all of them: lunge delay, catwalk wait, path walk + end wait of 0x13 / 0x14, the 0x17 hold; script ops 0x21 / 0x22)
+    // LP1's act timers count sPlanetMain +0x68, 60 fps frames (0.5 per update at 120 fps; measured in game\LP1m: the
+    // lunge's 8-frame timer ran out after 16 updates, 4 motion frames), LP2's unit dt (+0x14) counts 30 fps frames
+    // (0.25 at 120 fps). Timers ported from LP1 therefore run on dt x 2 (Akfix 2026-11-24: the lunge volume came 4
+    // motion frames / 10 m late, the catwalk hit twice as late).
+    const float dt60 = dt * g_d.K("lp1_frame_scale", 2.f);
     const float b20 = g_d.K("blend20", 20.f), b30 = g_d.K("blend30", 30.f), b15 = g_d.K("blend15", 15.f), b25 = g_d.K("blend25", 25.f);
     const float bt = g_d.K("blend_turn", 40.f);
     switch (s.mode) {
@@ -497,7 +598,7 @@ void StepAct(Unit& s, float dt) {
                 }
                 return;
             case 2:
-                s.pathAlong += dt * s.pathSpeed;
+                s.pathAlong += dt60 * s.pathSpeed;   // LP1 0x00776430: speed x +0x68
                 while (s.pathAlong > s.pathSeg) {
                     s.pathAlong -= s.pathSeg;
                     s.pathIdx++;
@@ -509,7 +610,7 @@ void StepAct(Unit& s, float dt) {
                 return;
             case 3: s.timer = g_d.K("blend30", 30.f); s.step = 4; // fall through
             case 4:
-                s.timer -= dt;
+                s.timer -= dt60;
                 if (Finished(u)) Play(s, 0x39, 0.f, 0.f, 4);
                 if (s.timer <= 0.f) s.step = 5;
                 return;
@@ -536,7 +637,7 @@ void StepAct(Unit& s, float dt) {
             }
             case 3: s.step = 4; return;
             case 4: s.timer = b15; s.step = 5; return;
-            case 5: s.timer -= dt; if (s.timer <= 0.f) s.step = 6; return;
+            case 5: s.timer -= dt60; if (s.timer <= 0.f) s.step = 6; return;
             case 6: {   // the walkway hit: one long volume (0x00CA42C8, kind 0xD) along the catwalk you climb
                 float a[3], b[3];
                 if (s.act == 0x15) { a[0] = b[0] = g_d.P(0x00B7C50C); a[1] = b[1] = g_d.P(0x00B7C508); a[2] = g_d.P(0x00B7C4B4); b[2] = g_d.P(0x00B7C4B0); }
@@ -555,7 +656,7 @@ void StepAct(Unit& s, float dt) {
                 return;
             case 2:
                 if (s.timer <= 0.f) { Play(s, 0x3A, b30, 0.f, 4); s.step = 3; return; }
-                s.timer -= dt;
+                s.timer -= dt60;   // LP1 0x00778160: the 180-frame hold counts +0x68
                 if (Finished(u)) Play(s, 0x39, 0.f, 0.f, 4);
                 return;
             case 3: if (Finished(u)) { Play(s, 0, b30, 0.f, 0); EndBusy(s); s.step = 4; } return;
@@ -564,8 +665,8 @@ void StepAct(Unit& s, float dt) {
         case 0x18:   // 0x007785B0: the lunge (0x31 from frame 39, no blend); 8 frames in: attack shell at joint 9
             if (s.step == 0) { Play(s, 0x31, 0.f, g_d.K("act18_start", 39.f), 4); s.busy = true; s.timer = g_d.K("attack_delay", 8.f); s.step = 1; }
             else if (s.step == 1) {
-                s.timer -= dt;
-                if (s.timer <= 0.f) { AttackAtJoint(s, "lunge (joint 9)", 0x00CA4288, 9, 9); s.step = 2; }
+                s.timer -= dt60;
+                if (s.timer <= 0.f) { Lunge(s); s.step = 2; }
             }
             if (s.step >= 1 && Finished(u)) { EndBusy(s); s.step = 3; }
             return;
@@ -757,9 +858,9 @@ void RunScript(Unit& s, float dt) {
         case 0x15: if (in.a[0] < 16) s.reg[in.a[0]] = (float)(int)in.a[1]; fr.pc++; break;
         case 0x17: if (in.a[0] < 16) s.reg[in.a[0]] += (float)(int)in.a[1]; fr.pc++; break;
         case 0x18: if (in.a[0] < 16) s.reg[in.a[0]] -= (float)(int)in.a[1]; fr.pc++; break;
-        case 0x21: if (in.a[0] < 16) s.reg[in.a[0]] += (float)(int)in.a[1] * dt; fr.pc++; break;
+        case 0x21: if (in.a[0] < 16) s.reg[in.a[0]] += (float)(int)in.a[1] * dt * g_d.K("lp1_frame_scale", 2.f); fr.pc++; break;
         case 0x22:
-            if (in.a[0] < 16) { s.reg[in.a[0]] -= (float)(int)in.a[1] * dt; if (s.reg[in.a[0]] < 0.f) s.reg[in.a[0]] = 0.f; }
+            if (in.a[0] < 16) { s.reg[in.a[0]] -= (float)(int)in.a[1] * dt * g_d.K("lp1_frame_scale", 2.f); if (s.reg[in.a[0]] < 0.f) s.reg[in.a[0]] = 0.f; }
             fr.pc++;
             break;
         case 0xC: case 0x1D: fr.pc++; break;
@@ -810,6 +911,7 @@ void Step(Unit& s) {
     s.evNew = ev & ~s.evPrev;
     s.evPrev = ev;
     StepAct(s, dt);
+    if (g_stage == "s223") BodyContact(s, dt * g_d.K("lp1_frame_scale", 2.f));
     Wr<u8>(u + 0x19, (u8)s.mode); Wr<u8>(u + 0x1A, (u8)s.act); Wr<u8>(u + 0x1B, (u8)s.step);
     g_steps++;
 }
@@ -1018,9 +1120,35 @@ void OnLoad(const char* stage) {
                         : "ak10: off for " + g_stage + ": " + why);
 }
 
+bool UnitLife(u8* u, float* life);
+void DoStrike(const StrikeReq& r) {
+    u8* me = (u8*)Lp1MissionPlayer();
+    float p[3] = {};
+    if (!me || !Rd(me + 0x30, &p[0]) || !Rd(me + 0x34, &p[1]) || !Rd(me + 0x38, &p[2])) { g_strikeLast = "no player"; return; }
+    u8* owner = g_count.load() > 0 ? g_u[0].unit : nullptr;
+    if (!owner) { g_strikeLast = "no Green Eye host"; return; }
+    const void* d = Lp2AttackData(r.data);
+    if (!d) { g_strikeLast = "no data block"; return; }
+    float at[3] = {p[0] + r.off[0], p[1] + r.off[1], p[2] + r.off[2]};
+    float life = 0.f;
+    UnitLife(me, &life);
+    u8* sh = SpawnShellRaw(owner, at, at, d, r.kind, r.p7, r.radius);
+    if (sh) g_attackSeq++;
+    char b[240];
+    _snprintf_s(b, _TRUNCATE, "ak10: test strike kind %d p7 %d radius %.0f data 0x%08lX at you + (%.0f, %.0f, %.0f): shell %p, your life %.0f",
+                r.kind, r.p7, r.radius, r.data, r.off[0], r.off[1], r.off[2], sh, life);
+    g_strikeLast = b;
+    AddLog(b);
+}
+
 void WatchPlayer();
 void OnFrame(const char*, double, float) {
     if (!g_active.load()) return;
+    {
+        std::deque<StrikeReq> q;
+        { std::lock_guard<std::mutex> l(g_strikeLock); q.swap(g_strikes); }
+        for (auto& r : q) DoStrike(r);
+    }
     g_w11 = Lp1MissionWord(11);
     g_w13 = Lp1MissionWord(13);
     u8* me = (u8*)Lp1MissionPlayer();
@@ -1145,6 +1273,8 @@ void Lp1Ak10Install() {
     g_pause = GetPrivateProfileIntW(L"LP1Test", L"Ak10Pause", 1, ini.c_str()) != 0;
     g_trace = GetPrivateProfileIntW(L"LP1Test", L"Ak10Trace", 0, ini.c_str()) != 0;
     g_shells = GetPrivateProfileIntW(L"LP1Test", L"Ak10Shells", 1, ini.c_str()) != 0;
+    g_contact = GetPrivateProfileIntW(L"LP1Test", L"Ak10Contact", 1, ini.c_str()) != 0;
+    BodyDataInit();
     g_armour = GetPrivateProfileIntW(L"LP1Test", L"Ak10Armour", 1, ini.c_str()) != 0;
     g_se = GetPrivateProfileIntW(L"LP1Test", L"Ak10Se", 1, ini.c_str()) != 0;
     g_clear = GetPrivateProfileIntW(L"LP1Test", L"Ak10Clear", 1, ini.c_str()) != 0;
@@ -1164,6 +1294,19 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
     j["stage"] = g_stage;
     j["steps"] = (double)g_steps.load();
     j["set_13_13"] = g_set1313;
+    if (args.size() >= 2 && _stricmp(args[1].c_str(), "strike") == 0) {   // test only (see StrikeReq)
+        StrikeReq r = {9, 0, -1.f, {0.f, 100.f, 0.f}, 0x00CA4288};
+        if (args.size() > 2) r.kind = atoi(args[2].c_str());
+        if (args.size() > 3) r.p7 = atoi(args[3].c_str());
+        if (args.size() > 4) r.radius = (float)atof(args[4].c_str());
+        for (int i = 0; i < 3; i++) if (args.size() > 5 + (size_t)i) r.off[i] = (float)atof(args[5 + i].c_str());
+        if (args.size() > 8) r.data = HexOf(args[8]);
+        { std::lock_guard<std::mutex> l(g_strikeLock); if (g_strikes.size() < 16) g_strikes.push_back(r); }
+        j["queued"] = true;
+        j["last"] = g_strikeLast;
+        return j;
+    }
+    if (args.size() >= 2 && _stricmp(args[1].c_str(), "last") == 0) { j["last"] = g_strikeLast; }
     {
         AcquireSRWLockShared(&g_dataLock);
         j["data"] = g_d.ok ? std::string("lpc\\s223\\ak10\\ak10_s223.json") : g_d.why;
@@ -1192,6 +1335,14 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
         if (s.unit) { Rd(s.unit + 0x2A4, &mot); Rd(s.unit + 0x2B8, &fr); Rd(s.unit + 0x2A8, &st); }
         _snprintf_s(b, _TRUNCATE, "0x%02X frame %.1f state %u", mot, fr, st); e["motion"] = b;
         e["think_paused"] = s.think != nullptr;
+        if (args.size() > 1 && _stricmp(args[1].c_str(), "joints") == 0 && s.unit) {   // world positions of LP1 joint ids
+            Json js = Json::Object();
+            for (int id : {0, 1, 3, 8, 9, 15, 17, 47, 49, 51, 52}) {
+                float q[3] = {};
+                if (JointPos(s.unit, id, q)) { Json v = Json::Array(); for (float x : q) v.push(x); js[std::to_string(id)] = v; }
+            }
+            e["joints"] = js;
+        }
         float life = 0.f; int pm = 0, pa = 0;
         if (s.unit && UnitLife(s.unit, &life)) e["life"] = life;
         e["hits_weak"] = (double)s.weakTotal; e["hits_armour"] = (double)s.armourTotal; e["armour_absorbed"] = s.absorbed;

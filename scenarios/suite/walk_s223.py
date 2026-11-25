@@ -12,6 +12,7 @@ NAME = "walk: s223 start-pit grapple to the walkway and on to the platform (vs L
 NEEDS = "lp1 223"
 TAGS = ("walk", "lp1", "grapple")
 OPT_IN = True
+XFAIL = "Ledge 2026-11-24: leg 43 ends behind Wayne's squad: uHm41 soldiers stand at the walkway top (x 17190..17400) and block the walker, LP1's squad stands clear (squad placement, not movement; uphill pace is LP1's now, lp1_move.cpp)"
 LEGS = ("spots", "1-3")
 
 

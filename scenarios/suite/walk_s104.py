@@ -12,6 +12,7 @@ NAME = "walk: s104 trouble spots + first route legs on foot (vs LP1's times)"
 NEEDS = "lp1 104"
 TAGS = ("walk", "lp1", "collision")
 OPT_IN = True
+XFAIL = "Ledge 2026-11-24: leg 2 stalls at an obstacle LP1 jumps over; the walker's jump (dev.keys) goes the wrong way in ours because dev.keys doesn't feed LP2's key-command move vector (cThinkPlayer::vfunc_59 0x00938BC0): a test-input limit, not the game"
 LEGS = ("spots", "0-2")
 
 

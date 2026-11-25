@@ -70,6 +70,7 @@ struct Door {
     std::map<u8*, int> side;  // per pushed unit: which side of the door it was on (+1 / -1 local z)
     float mat[16] = {};       // model -> world (row-major, row vectors), from doors.txt mat= and pos=
     bool haveMat = false;
+    bool loose = false;       // Crumble 2026-11-24: breaking (lp1_crumble.cpp flipbook): drawn, no push-out
     // Hive2 2026-11-24: moving doors as flipbooks (lp1-port\lp1_iris.py): anim=<path %03d> nanim=N animdur=<s>, frame 0
     // closed .. N-1 open; closeon=1: the flag CLOSES the door (s111's iris); se=<bank>:<request> as it shuts
     std::string anim, seBank;
@@ -384,6 +385,7 @@ void PlayDoorSe(Door& d) {
 bool Blocking(const Door& d) {
     if (!d.unit || d.hidden) return false;
     if (d.kind == "prop") return false;   // Stage2 2026-11-07: LP1-only props (lp1_doors.py PROPS) are drawn only, no push-out
+    if (d.loose) return false;            // Crumble 2026-11-24: its break is playing (pieces, no wall)
     if (d.walk) return false;              // Final 2026-11-08: LP1 lets you walk through it closed (game\LP1j, s111 iris)
     return d.state != 3;   // LP1 switches the door's collision off when it opens (+0xF40 / +0x10FC)
 }
@@ -569,6 +571,18 @@ int Lp1DoorsUnits(void** units, bool* hidden, float* pos, int max) {   // pos: 3
     int n = 0;
     for (auto& d : g_doors) if (d.unit && n < max) { units[n] = d.unit; hidden[n] = d.hidden; for (int k = 0; k < 3; k++) pos[n * 3 + k] = d.pos[k]; n++; }
     return n;
+}
+
+// Crumble 2026-11-24: lp1_crumble.cpp plays a breakable's LP1 break as a model flipbook on the door's own uScr.
+// Game thread, inside the mission frame (same lock order as OnFrame).
+void* Lp1DoorUnit(int n, std::string* model) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    for (auto& d : g_doors) if (d.n == n) { if (model) *model = d.model; return d.unit; }
+    return nullptr;
+}
+void Lp1DoorSetLoose(int n, bool loose) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    for (auto& d : g_doors) if (d.n == n) d.loose = loose;
 }
 
 void Lp1DoorsInstall() {
