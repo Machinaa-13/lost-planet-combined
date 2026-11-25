@@ -855,6 +855,13 @@ bool Lp1AudioCue(const char* name) {
         Event("cue results: BGM00036 (cues request 10) %s", ok ? "requested" : "FAILED");
         return ok;
     }
+    if (w0 == "intermission") {   // Flow 2026-11-24: BGM00001 (cues request 11) under LP1's InterMission screen
+        BYTE* c = Cues();
+        bool ok = c && SafeStream(c, 11);
+        g_cueCount++;
+        Event("cue intermission: BGM00001 (cues request 11) %s", ok ? "requested" : "FAILED (lp1_voice.py cues: request 11?)");
+        return ok;
+    }
     if (w0 == "fade") return Lp1MusicFade(words.size() > 1 ? (float)atof(words[1].c_str()) : 2.f);
     if (w0 == "stop") return Lp1MusicFade(0.f);
     if (w0 == "bgm" && words.size() > 1) return Lp1MusicBgm(atoi(words[1].c_str()));

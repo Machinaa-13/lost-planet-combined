@@ -224,3 +224,15 @@ bool Lp1ObjectivesNow(Lp1ObjState* out) {
     *out = g_state;
     return g_state.valid;
 }
+
+// Flow 2026-11-24: one mission's intermission rundown (the InterMission screen between missions, ui_intermission.cpp)
+bool Lp1RundownFor(int mission, Lp1ObjState* out) {
+    std::lock_guard<std::mutex> l(g_lock);
+    if (mission < 1 || mission >= 12 || g_rundown[mission].objective.empty()) return false;
+    const MissionText& r = g_rundown[mission];
+    out->mission = mission;
+    out->rdLang = g_rdLang;
+    out->rdHeadObjectives = g_rdHead[0]; out->rdHeadDestination = g_rdHead[1]; out->rdHeadOther = g_rdHead[2];
+    out->rdTitle = r.title; out->rdObjective = r.objective; out->rdDestination = r.destination; out->rdOther = r.other;
+    return true;
+}

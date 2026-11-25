@@ -276,6 +276,22 @@ def build_se_bank(arc, path, name, man):
 
 CUE_GROUP = 0x4C31            # 'L1', the group of every LP1 track (lp1_sound.GROUP)
 CUE_TRACKS = [("core_eng", "BGM00036", 50)]   # LP1 results theme (FUN_006918A0 plays BGM 0x36 on the result screen)
+# Flow 2026-11-24: request 11 = BGM00001, LP1's title theme, which its InterMission archive brings and plays under the
+# InterMission screen between missions (src\lp1\lp1_flow.cpp cue "intermission")
+CUE_TRACKS.append(("InterMission", "BGM00001", 50))
+LP1REF_PACK = os.path.join(mtlib.ROOT, "game", "LP1ref", "nativePC", "ZZPack2")   # read only
+
+
+def cue_entries(arc):
+    r"""Flow 2026-11-24: a cue track's archive: core_eng (source-files), else source-files\LP1\<arc>.arc, else the
+    player's LP1 install copy (game\LP1ref\nativePC\ZZPack2, read only)"""
+    if arc == "core_eng":
+        return core().entries
+    for d in (SRC1, LP1REF_PACK):
+        f = os.path.join(d, arc + ".arc")
+        if os.path.exists(f):
+            return mtlib.Arc(f).entries
+    return []
 
 
 def build_cues(man):
@@ -290,14 +306,15 @@ def build_cues(man):
     secs = []
     for i, (arc, nm, k) in enumerate(CUE_TRACKS):
         q = me = None
-        for e in (core().entries if arc == "core_eng" else mtlib.Arc(os.path.join(SRC1, arc + ".arc")).entries):
+        ents = cue_entries(arc)   # Flow 2026-11-24 (was: core_eng or source-files only)
+        for e in ents:
             if e.name.lower() == ("soundn\\bgm\\" + nm).lower() and e.data[:4] == b"STRQ":
                 q = Strq(e.data)
         if q is None:
             man.setdefault("missing", []).append(nm)
             continue
         sname, size, samples, ch, ls, le = q.streams[0]
-        for e in (core().entries if arc == "core_eng" else []):
+        for e in ents:   # Flow 2026-11-24: the wave from the same archive (was: core_eng only)
             if e.name.lower() == sname.lower() and e.data[:4] == b"OggS":
                 me = e
         if me is None:
@@ -332,7 +349,8 @@ def build_cues(man):
     os.replace(os.path.join(OUT, "cues.stq.tmp"), os.path.join(OUT, "cues.stq"))
     man["cues_stq"] = dict(path=REL + "cues", requests={"1": "fade all LP1 music 2 s", "2": "stop all LP1 music",
                                                        "3": "fade all LP1 music 0.5 s",
-                                                       "10": "play BGM00036 (results)"})
+                                                       "10": "play BGM00036 (results)",
+                                                       "11": "play BGM00001 (InterMission screen; Flow 2026-11-24)"})
 
 
 def save_text(path, text):
@@ -352,6 +370,14 @@ def page_seconds(no):
 
 
 def main():
+    global OUT
+    argv = list(sys.argv[1:])
+    if "--out" in argv:   # Flow 2026-11-24: write into a game copy (game\<copy>\nativePC\lpc\voice) instead of game\LP2
+        i = argv.index("--out")
+        OUT = os.path.join(mtlib.ROOT, "game", argv[i + 1], "nativePC", "lpc", "voice")
+        del argv[i:i + 2]
+        sys.argv[1:] = argv
+        print("output:", OUT)
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     force = "--force" in sys.argv
     banks = [b for b in BANKS if not args or b in args]
