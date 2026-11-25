@@ -139,7 +139,7 @@ static void Event(const char *kind, J &j)
     std::string b = j.done();   // "{...}" of the fields
     std::lock_guard<std::mutex> l(g_evLock);
     g_ev.push_back({ g_evSeq++, Now() - g_t0, g_frame, kind, b.substr(1, b.size() - 2) });
-    while (g_ev.size() > 4096) g_ev.pop_front();
+    while (g_ev.size() > 32768) g_ev.pop_front();   // Sound 2026-11-24: was 4096 (unit / motion SE events filled it in one s223 tour)
 }
 
 // ------------------------------------------------------------------ state for cheats / time / nav
@@ -396,7 +396,13 @@ typedef char(__fastcall *PlayBgm_t)(void *, void *, int, unsigned);
 static PlayBgm_t oPlayBgm;
 static char __fastcall hkPlayBgm(void *self, void *edx, int slot, unsigned id)   // sBgm::playBgm 0x00690FC0 (slot, id) ret 8
 {
-    if (id != 0xFFFFFFFF) { J j; char b[16]; _snprintf(b, 16, "BGM%05x", id); j.str("bgm", b).num("slot", slot); Event("lp1_music", j); }
+    if (id != 0xFFFFFFFF) {
+        J j; char b[16]; _snprintf(b, 16, "BGM%05x", id); j.str("bgm", b).num("slot", slot);
+        // Sound 2026-11-24: playBgm returns at once when the slot already plays this id and isn't fading (flags 0x600)
+        DWORD me = (DWORD)(UINT_PTR)self; int s = slot == -1 ? (int)D(me + 0x3C) : slot;
+        if (s >= 0 && s < 3) { DWORD fl = D(me + 0x40 + s * 0x1C); j.num("slot_used", s).bl("noop", (fl & 1) && D(me + (s + 3) * 0x1C) == id && !(fl & 0x600)); }
+        Event("lp1_music", j);
+    }
     return oPlayBgm(self, edx, slot, id);
 }
 typedef void(__fastcall *ActMessage_t)(void *, void *, void *);
@@ -426,6 +432,89 @@ static void __stdcall hkSeByName(const char *name, int req, int owner, int unit,
     { std::lock_guard<std::mutex> l(g_seLock); double now = Now(); auto &t = g_seLast[n]; if (now - t > 1.0) { t = now; ev = true; } }
     if (ev) { J j; j.str("se", n).num("request", req); Event("lp1_se", j); }   // one per name per second
     oSeByName(name, req, owner, unit, flag);
+}
+
+// Sound 2026-11-24: the rest of LP1's music path and every SE request, for cue lists (work\lp1ref\cues.py).
+// Seg music zones (sSeGenerator stream action 0x00697580) don't call playBgm: they pick a slot (the current one is
+// faded over 30 frames and the slot toggles), stop the new slot, then 0x00691110 (slot, rSoundStream) plays the
+// track, 0x006913a0 (slot, level, frames, raw) sets its level; fade zones call fadeBgm, level zones 0x00691440.
+static std::string ResPath(DWORD r) { return r && Readable_(r + 4) ? CStr(r + 4, 64) : std::string(); }
+typedef char(__fastcall *BgmPlayRes_t)(void *, void *, int, DWORD);
+static BgmPlayRes_t oBgmPlayRes;
+static char __fastcall hkBgmPlayRes(void *self, void *edx, int slot, DWORD res)   // sBgm 0x00691110 (slot, res) ret 8
+{
+    int s = slot == -1 ? (int)D((DWORD)(UINT_PTR)self + 0x3C) : slot;
+    if (res && s >= 0 && s < 3) {
+        DWORD me = (DWORD)(UINT_PTR)self; bool same = (D(me + 0x40 + s * 0x1C) & 1) && D(me + s * 0x1C + 0x44) == res;
+        J j; j.str("path", ResPath(res)).num("slot", s).bl("restart", !same); Event("lp1_music_res", j);
+    }
+    return oBgmPlayRes(self, edx, slot, res);
+}
+typedef char(__fastcall *BgmSlotPlay_t)(void *, void *, int, DWORD);
+static BgmSlotPlay_t oBgmSlotPlay;
+static char __fastcall hkBgmSlotPlay(void *self, void *edx, int slot, DWORD res)   // sBgm 0x0068FFA0 (slot, res) ret 8: playBgm's start
+{
+    DWORD me = (DWORD)(UINT_PTR)self;
+    if (res && slot >= 0 && slot < 3) {
+        bool same = (D(me + 0x40 + slot * 0x1C) & 1) && D(me + slot * 0x1C + 0x44) == res;
+        J j; j.str("path", ResPath(res)).num("slot", slot).bl("restart", !same); Event("lp1_music_slot", j);
+    }
+    return oBgmSlotPlay(self, edx, slot, res);
+}
+typedef void(__fastcall *BgmFade_t)(void *, void *, int, int, int, char);
+static BgmFade_t oBgmFade;
+static void __fastcall hkBgmFade(void *self, void *edx, int slot, int level, int frames, char stop)   // fadeBgm 0x00691270 ret 0x10
+{
+    DWORD me = (DWORD)(UINT_PTR)self; int s = slot == -1 ? (int)D(me + 0x3C) : slot;
+    if (s >= 0 && s < 3 && (D(me + 0x40 + s * 0x1C) & 0x11) == 0x11) {   // only a playing slot fades (as fadeBgm)
+        J j; char b[16]; _snprintf(b, 16, "BGM%05x", D(me + (s + 3) * 0x1C)); j.str("bgm", b).num("slot", s).num("level", level).num("frames", frames).num("stop", stop);
+        Event("lp1_music_fade", j);
+    }
+    oBgmFade(self, edx, slot, level, frames, stop);
+}
+typedef void(__fastcall *BgmLevel_t)(void *, void *, int, int, int, int);
+static BgmLevel_t oBgmLevel;
+static void __fastcall hkBgmLevel(void *self, void *edx, int slot, int level, int frames, int raw)   // 0x00691440 ret 0x10 (level zones)
+{
+    DWORD me = (DWORD)(UINT_PTR)self; int s = slot == -1 ? (int)D(me + 0x3C) : slot;
+    J j; char b[16]; _snprintf(b, 16, "BGM%05x", s >= 0 && s < 3 ? D(me + (s + 3) * 0x1C) : 0); j.str("bgm", b).num("slot", s).num("level", level).num("frames", frames);
+    Event("lp1_music_level", j);
+    oBgmLevel(self, edx, slot, level, frames, raw);
+}
+typedef void(__fastcall *SeReq_t)(void *, void *, DWORD, int, int, int, int);
+static SeReq_t oSeReq;
+static std::map<std::string, double> g_seReqLast;
+static void __fastcall hkSeReq(void *self, void *edx, DWORD res, int req, int owner, int a, int b)   // sSound SE request 0x0047D020 ret 0x14
+{
+    std::string p = ResPath(res);
+    char k[96]; _snprintf(k, 96, "%s#%d", p.c_str(), req);
+    bool ev = false;
+    { std::lock_guard<std::mutex> l(g_seLock); double now = Now(); auto &t = g_seReqLast[k]; if (now - t > 0.25) { t = now; ev = true; } }
+    if (ev) { J j; j.str("path", p).num("request", req); Event("lp1_se_req", j); }   // one per (bank, request) per 0.25 s
+    oSeReq(self, edx, res, req, owner, a, b);
+}
+// Sound 2026-11-24: the other two "play" kinds of LP1's SE queue (0x0047EB40 type 1): sub 1 = at a position
+// (0x0047D070: playSeByNameAt, unit sounds 0x0068D550, motion SE 0x0068DDF0; RET 0x18), sub 2 (0x0047D0A0; RET 0x1C)
+static bool SeOnce(const std::string &p, int req)
+{
+    char k[96]; _snprintf(k, 96, "%s#%d", p.c_str(), req);
+    std::lock_guard<std::mutex> l(g_seLock); double now = Now(); auto &t = g_seReqLast[k]; if (now - t > 1.0) { t = now; return true; } return false;   // unit / motion SE: one per second
+}
+typedef void(__fastcall *SeReq1_t)(void *, void *, DWORD, int, int, int, int, int);
+static SeReq1_t oSeReq1;
+static void __fastcall hkSeReq1(void *self, void *edx, DWORD res, int req, int owner, int a, int b, int c)
+{
+    std::string p = ResPath(res);
+    if (SeOnce(p, req)) { J j; j.str("path", p).num("request", req).num("sub", 1); Event("lp1_se_req", j); }
+    oSeReq1(self, edx, res, req, owner, a, b, c);
+}
+typedef void(__fastcall *SeReq2_t)(void *, void *, DWORD, int, int, int, int, int, int);
+static SeReq2_t oSeReq2;
+static void __fastcall hkSeReq2(void *self, void *edx, DWORD res, int req, int owner, int a, int b, int c, int d)
+{
+    std::string p = ResPath(res);
+    if (SeOnce(p, req)) { J j; j.str("path", p).num("request", req).num("sub", 2); Event("lp1_se_req", j); }
+    oSeReq2(self, edx, res, req, owner, a, b, c, d);
 }
 
 // ------------------------------------------------------------------ jobs (run on the main thread)
@@ -995,6 +1084,13 @@ void DoorInstall()
     MH_CreateHook((void *)0x0095C910, (void *)hkRadioVoice, (void **)&oRadioVoice);
     MH_CreateHook((void *)0x0068D650, (void *)hkSeByName, (void **)&oSeByName);
     MH_CreateHook((void *)0x009FA470, (void *)hkSteamReady, (void **)&oSteamReady);   // Mirror 2026-11-07
+    MH_CreateHook((void *)0x00691110, (void *)hkBgmPlayRes, (void **)&oBgmPlayRes);   // Sound 2026-11-24: zone music
+    MH_CreateHook((void *)0x0068FFA0, (void *)hkBgmSlotPlay, (void **)&oBgmSlotPlay);
+    MH_CreateHook((void *)0x00691270, (void *)hkBgmFade, (void **)&oBgmFade);
+    MH_CreateHook((void *)0x00691440, (void *)hkBgmLevel, (void **)&oBgmLevel);
+    MH_CreateHook((void *)0x0047D020, (void *)hkSeReq, (void **)&oSeReq);
+    MH_CreateHook((void *)0x0047D070, (void *)hkSeReq1, (void **)&oSeReq1);
+    MH_CreateHook((void *)0x0047D0A0, (void *)hkSeReq2, (void **)&oSeReq2);
     CloseHandle(CreateThread(0, 0, PipeThread, 0, 0, 0));
     RefLog("door: %s open (local only)", PipeName());
 }
