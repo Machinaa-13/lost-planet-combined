@@ -1,7 +1,7 @@
 r"""Hang sweep (2026-11-25): guard every __try whose block calls LP2 code (resource / sound / unit calls, vtable slots,
 function-pointer casts, hook originals) with Lp2LockSnap + Lp2LockFault (src\lp2_locks.h), so a fault inside LP2 gives
 back the locks it held instead of freezing the game. Idempotent (only plain EXCEPTION_EXECUTE_HANDLER blocks change).
-  python work	ools\lock_sweep.py [--dry] <file.cpp> ...      (host-side files only: not feel\ game\ rebuild\ module\)
+  python work\tools\lock_sweep.py [--dry] <file.cpp> ...      (host-side files only: not feel\ game\ rebuild\ module\)
 Notes: notes\engine\sound.md "Leaked sound locks"."""
 import re, sys, os
 PAT = re.compile(r"GetResource|kGetResource|0x0049FE10|\bRelease\s*\(|kRelease|mtRelease|0x0049E4A0|0x0049D2F0|SePlay|SeStop|"
