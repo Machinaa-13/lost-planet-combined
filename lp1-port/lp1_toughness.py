@@ -28,8 +28,22 @@ LIVES = {
 LP2_PER_LP1 = 0.1   # MG damage per body hit: ours 10 / LP1 100
 
 
+# Weak points (Tough, 2026-11-24): class -> (LP1 weak multiplier, ours weak multiplier, ours weak shape numbers).
+# Measured with the machine gun: LP1 rig hitlog (damage core 0x00716950) / ours `mission tough hits` + the slot-174
+# watch (shape number = the virtual's 2nd argument). uAk09: LP1 500 / 100 = x5 (data +0x3C 5.0), ours 60 / 10 = x6 on
+# shape 0 (its back sac). lp1_tough.cpp scales a hit on those shapes by LP1 / ours before LP2's own multiplier.
+WEAK = {
+    "uAk09": (5.0, 6.0, (0,)),
+}
+
+
 def table():
     return {c: round(l1 * LP2_PER_LP1 / l2, 4) for c, (l1, l2) in LIVES.items()}
+
+
+def weak_table():
+    # a hair above LP1 / ours: LP2 truncates the scaled damage (10 x 0.833333 x 6 = 49.99 -> 49, LP1 500 / 10 = 50)
+    return {c: "%.5f:%s" % (l1 / l2 + 5e-5, ",".join(str(x) for x in sh)) for c, (l1, l2, sh) in WEAK.items()}
 
 
 def main():
@@ -41,6 +55,8 @@ def main():
     lines = ["; LP1 enemy toughness (work\\lp1-port\\lp1_toughness.py, Akfix). Generated; LP1 stages only.",
              "; factor x LP2 class life = LP1 hits-to-kill with the machine gun (body hits)", "[Life]"]
     lines += ["%s=%g" % (c, f) for c, f in sorted(t.items())]
+    lines += ["", "; LP1 weak-point multiplier / ours, on ours' weak shapes: <class>=<scale>:<shape>[,<shape>...] (Tough)", "[Weak]"]
+    lines += ["%s=%s" % (c, v) for c, v in sorted(weak_table().items())]
     text = "\r\n".join(lines) + "\r\n"
     print(text)
     if not a.dry:
