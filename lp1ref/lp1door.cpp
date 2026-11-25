@@ -837,7 +837,7 @@ static std::string Command(const std::string &line0)
             "time pause|resume|step [N]|status | god on|off | notarget on|off | energy on|off | kill <uN|group N|class pat> [hard] | "
             "flag <kind> <no> [0|1|2] | nav row <R>|cancel|status | mission result <n> | jump <stage hex> x y z yaw | "
             "key <dik> [frames] [delay] | hold <dik> 0|1 | ref <lp1ref.cmd line> | poke <addr> <u32|f:x|b:x> | "
-            "hitlog on|off | pin <uN> x y z [yaw]|off | mouse [dx dy] | mouse btn <left|right|middle> <down|up|click> [frames] | face <yaw> [reset] | camreset");
+            "hitlog on|off | pin <uN> x y z [yaw]|off | mouse [dx dy] | mouse btn <left|right|middle> <down|up|click> [frames] | mouse wheel <n> | face <yaw> [reset] | camreset");
         return j.done();
     }
     if (c == "status") return Status();
@@ -1019,6 +1019,10 @@ static std::string Command(const std::string &line0)
     if (c == "mouse") {
         extern volatile int g_mouseDX, g_mouseDY; extern volatile unsigned g_mouseReads;
         extern volatile int g_mouseBtn[3]; extern volatile unsigned g_btnEvents; void MouseClick(int b, int frames, int delay);
+        if (arg(1) == "wheel") {   // Tough 2026-11-24: mouse wheel <notches> (+ = away from you), one read each
+            void MouseWheel(int notches); int n = a.size() > 2 ? atoi(arg(2).c_str()) : 1; MouseWheel(n);
+            J j; j.bl("ok", true).num("wheel", n); return j.done();
+        }
         if (arg(1) == "btn") {
             // Tough 2026-11-24: `mouse btn <left|right|middle|0..2> <down|up|click> [frames 6]` (down = held until up;
             // click = pressed for <frames> LP1 frames). Injected into LP1's own DirectInput mouse reads only (lp1ref.cpp)

@@ -96,6 +96,10 @@ volatile unsigned g_btnEvents;           // press / release events and state rea
 static int g_btnSent[3];                 // what the buffered reads last reported
 static int BtnDown(int b) { return g_mouseBtn[b] || (g_btnClick[b] > 0 && g_btnDelay[b] <= 0); }
 void MouseClick(int b, int frames, int delay) { if (b >= 0 && b < 3) { g_btnDelay[b] = delay; g_btnClick[b] = frames > 0 ? frames : 1; } }
+// Tough 2026-11-24: injected wheel (door `mouse wheel <notches>`, 120 per notch): the next state read gets lZ once, the
+// next buffered read one DIMOFS_Z event
+static volatile long g_wheelState, g_wheelData;
+void MouseWheel(int notches) { g_wheelState = notches * 120; g_wheelData = notches * 120; }
 static IDirectInputDevice8A *g_mouseDev;
 static const GUID kSysMouse = { 0x6F1D2B60, 0xD5A0, 0x11CF, { 0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00 } };
 static HRESULT STDMETHODCALLTYPE hkGetDeviceState(IDirectInputDevice8A *d, DWORD n, LPVOID out)
@@ -106,6 +110,7 @@ static HRESULT STDMETHODCALLTYPE hkGetDeviceState(IDirectInputDevice8A *d, DWORD
         DIMOUSESTATE *m = (DIMOUSESTATE *)out; m->lX = g_mouseDX; m->lY = g_mouseDY;
         if (g_mouseDX || g_mouseDY) g_mouseReads++;
         for (int b = 0; b < 3; b++) if (BtnDown(b)) { m->rgbButtons[b] = 0x80; g_btnEvents++; }   // Tough 2026-11-24
+        if (g_wheelState) { m->lZ = InterlockedExchange(&g_wheelState, 0); g_btnEvents++; }
         return DI_OK;
     }
     return oGetDeviceState(d, n, out);                                               // pads: foreground only
@@ -130,6 +135,12 @@ static HRESULT STDMETHODCALLTYPE hkGetDeviceData(IDirectInputDevice8A *d, DWORD 
             memset(e, 0, sz);
             e->dwOfs = DIMOFS_BUTTON0 + b; e->dwData = want ? 0x80 : 0; e->dwTimeStamp = GetTickCount(); e->dwSequence = g_frame;
             g_btnSent[b] = want; (*n)++; g_btnEvents++;
+        }
+        if (g_wheelData && *n < cap) {
+            LPDIDEVICEOBJECTDATA e = (LPDIDEVICEOBJECTDATA)((BYTE *)o + sz * *n);
+            memset(e, 0, sz);
+            e->dwOfs = DIMOFS_Z; e->dwData = (DWORD)InterlockedExchange(&g_wheelData, 0); e->dwTimeStamp = GetTickCount(); e->dwSequence = g_frame;
+            (*n)++; g_btnEvents++;
         }
     }
     return DI_OK;
