@@ -160,7 +160,9 @@ int main(int argc, char **argv)
         if (!clipOk) why = "cursor clip changed (not the whole screen, not the baseline)";
         else if (lpRect && !memcmp(&c, &lr, sizeof lr) && memcmp(&c, &fr, sizeof fr)) why = "cursor clipped to LP1's window";
         else if (fgpid == pi.dwProcessId) why = "LP1 window is in the foreground";
-        else if (!shown && upid != pi.dwProcessId && upid != fgpid && ci.flags != CURSOR_SUPPRESSED && !IsLp2Copy(upid) && !IsBrowser(upid) && !IsLp1Copy(upid)) why = "cursor hidden over another window";   /* Mirror 2026-11-06: + browsers */
+        /* lead 2026-11-24 (Chris approved): no foreground window at all (fg pid 0: UAC secure desktop, lock screen,
+           desktop switch) is not LP1's doing; the cursor-hidden rule skips that state, every other rule stays */
+        else if (fgpid != 0 && !shown && upid != pi.dwProcessId && upid != fgpid && ci.flags != CURSOR_SUPPRESSED && !IsLp2Copy(upid) && !IsBrowser(upid) && !IsLp1Copy(upid)) why = "cursor hidden over another window";   /* Mirror 2026-11-06: + browsers */
         /* (a foreground game hiding the cursor over its own window is that game's doing, not LP1's) */
         else if (chris) why = "Chris's game (game\\LP2) started";   /* Mirror 2026-11-06 */
         else if (el > (DWORD)secs * 1000) why = NULL, code = -1;
