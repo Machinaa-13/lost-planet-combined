@@ -123,6 +123,31 @@ BYTE* FindMeshes(BYTE* mdl, uint32_t mask, uint32_t verts, int* where) {
 bool SetU16(BYTE* p, uint16_t v) { __try { *(volatile uint16_t*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 uint16_t GetU16(BYTE* p) { __try { return *(uint16_t*)p; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
 
+// FindMeshes probes every pointer-sized word of the rModel and read through the non-pointers ahead of the mesh table
+// (2 access violations per session at the first LP1 stage, swallowed until Hang's lock guard logged them). The table
+// is at rModel+0x70 (measured: "meshes @... (rModel+0x70)"), so look there first, and only read memory VirtualQuery
+// says is committed and readable; the old scan stays as the fallback for a model laid out differently.
+bool Readable(const void* p, size_t n) {
+    MEMORY_BASIC_INFORMATION mbi;
+    if ((uintptr_t)p < 0x10000 || !VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT) return false;
+    if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
+    if (!(mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) return false;
+    return (uintptr_t)p + n <= (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
+}
+BYTE* MeshesAt(BYTE* mdl, int i, uint32_t mask, uint32_t verts) {
+    if (!Readable(mdl + i, 4)) return nullptr;
+    BYTE* blk = *(BYTE**)(mdl + i);
+    if (((uintptr_t)blk & 3) || !Readable(blk, 4)) return nullptr;
+    return (*(uint16_t*)blk == mask && *(uint16_t*)(blk + 2) == verts) ? blk : nullptr;
+}
+BYTE* FindMeshesSafe(BYTE* mdl, uint32_t mask, uint32_t verts, int* where) {
+    constexpr int kMeshTable = 0x70;   // rModel: mesh table pointer
+    if (BYTE* b = MeshesAt(mdl, kMeshTable, mask, verts)) { *where = kMeshTable; return b; }
+    for (int i = 0; i < 0x220; i += 4)
+        if (BYTE* b = MeshesAt(mdl, i, mask, verts)) { *where = i; return b; }
+    return nullptr;
+}
+
 void Masks(bool on) {
     for (MeshMask& m : g_masks) {
         if (m.failed) continue;
@@ -130,7 +155,7 @@ void Masks(bool on) {
             if (!m.meshes) {
                 BYTE* mdl = GetModel(m.model.c_str());
                 int where = 0;
-                m.meshes = mdl ? FindMeshes(mdl, m.sigMask, m.sigVerts, &where) : nullptr;
+                m.meshes = mdl ? FindMeshesSafe(mdl, m.sigMask, m.sigVerts, &where) : nullptr;
                 if (!m.meshes || m.count <= 0 || m.count > 64) { Log("lp1 snow mounds: %s mesh table not found (model %p)", m.model.c_str(), mdl); m.failed = true; continue; }
                 m.saved.resize(m.count);
                 for (int i = 0; i < m.count; i++) m.saved[i] = GetU16(m.meshes + 0x30 * i);

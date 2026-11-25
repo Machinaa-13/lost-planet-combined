@@ -22,7 +22,11 @@ def run(s):
     s.ok("mission", "fire", "s0")
     s.wait_event("lp1_log", since=seq, timeout=5, text="*group 6 woken*")
     s.ok("mission", "kill", "boss")
-    c = s.wait_event("lp1_clear", since=seq, timeout=15)
+    # Flow3 2026-11-25: the clear comes ~21 s after the kill since Hive2 (uAk40's LP1 death act plays first, as in LP1),
+    # so wait up to 40 s; the < 2 s report check below is timed from the clear, not from the kill.
+    t_kill = time.time()
+    c = s.wait_event("lp1_clear", since=seq, timeout=40)
+    s.number("kill_to_clear_s", time.time() - t_kill, " s")
     s.check("Mission 1 cleared (the boss died)", c.get("ok"))
     t0 = time.time()
     w = s.wait("ui.report", "==", 1, timeout=10)

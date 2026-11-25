@@ -27,6 +27,7 @@
 #include "../dev/warp.h"
 #include "../dev/spawn.h"  // SpawnUnitNow: stand-in for broken boss classes
 #include "../door/json.h"
+#include "lp1_teng.h"   // Flow3: Lp1TengStartValue
 #include "mission.h"
 #include "lp1_flow.h"   // Flow 2026-11-24
 #include "lp1_voice.h"  // Chime 2026-11-02: Lp1VoiceOnShow / Lp1VoiceInstall
@@ -849,7 +850,10 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
         u8* im = Ptr(kInfoManager);
         int gauge = 0;
         g_gaugeStart = (im && Rd(im + kBattleGauge, &gauge) && gauge > 0) ? gauge : 2500;
+        retry = true;   // Flow3 2026-11-25: a mission start rebuilds your character too (T-ENG below)
     }
+    // Flow3 2026-11-25: LP1 makes your character anew at a mission start and at a continue (Retry): T-ENG 1000
+    if (retry) Lp1TengStartValue(g_jump.active ? "retry" : "mission start");
     g_st = s;
     g_loaded = true;
     g_loadedAt = now;
