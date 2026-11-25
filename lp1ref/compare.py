@@ -42,7 +42,8 @@ sys.path.insert(0, os.path.join(ROOT, "work", "door"))
 import lp1door as L  # noqa: E402
 import door as D     # noqa: E402
 
-AGENT = "mirror"
+AGENT = os.environ.get("LPC_AGENT", "mirror")
+NO_NOTARGET = False   # --no-notarget: god only, so enemies fight (Green Eye's attacks, the squad's targets) (Parity)
 os.environ.setdefault("LPC_AGENT", AGENT)   # the LP1 door refuses changes from anyone but its claimer
 KINDS = "HVAOW"
 # classes our build draws / spawns under another name (lp1_osf.py: uWp05 -> uWp31)
@@ -134,9 +135,21 @@ class Ours:
             if any(e.get("stage") == stage for e in ev):
                 break
             time.sleep(0.5)
+        # a fresh s223 plays the opening demos (d22x06 + d22x00, ~5 min, gameplay frozen): skip them as LP1's side
+        # skips its flow rows (Parity 2026-11-24)
+        t1 = time.time()
+        while time.time() - t1 < 20:
+            d = self.c("mission", "demo")
+            if d.get("state") in ("playing", "fade out"):
+                self.c("mission", "demo", "skip")
+                time.sleep(2)
+                continue
+            if time.time() - t1 > 6:
+                break
+            time.sleep(0.5)
         time.sleep(4.0)   # the mission runtime moves you to the checkpoint and checks again ~1.5 s later
         self.c("cheat", "god", "on")
-        self.c("cheat", "notarget", "on")
+        self.c("cheat", "notarget", "off" if NO_NOTARGET else "on")
         self.c("write", "shot.hideParty", "0")   # partners are parked below (party off): no ghost glow on you
         self.c("party", "off")   # LP1 has no partners: ours park them 200 m down, frozen (else they kill enemies)
 
@@ -154,7 +167,8 @@ class Ours:
             return out
         for l in lines:
             low = l.lower()
-            if "bgm" in low or "music" in low or "speak " in low or " se " in low or "crash" in low or "exception" in low:
+            if ("bgm" in low or "music" in low or "speak " in low or " se " in low or "crash" in low or "exception" in low
+                    or "cue " in low or "quake" in low or "exposition" in low or "effect" in low or "demo" in low):
                 out.append({"kind": "ours_log", "text": l[:300]})
         return out
 
@@ -281,7 +295,7 @@ class Lp1:
             L.warp(stage)
         time.sleep(2)
         L.call("god", "on")
-        L.call("notarget", "on")
+        L.call("notarget", "off" if NO_NOTARGET else "on")
 
     def goto(self, p):
         L.guard()
@@ -303,7 +317,7 @@ class Lp1:
         try:
             st = L.wait_gameplay(None, timeout=60, settle=1.0, keys=True)
             L.call("god", "on")
-            L.call("notarget", "on")
+            L.call("notarget", "off" if NO_NOTARGET else "on")
             return "recovered in %s" % st.get("stage")
         except TimeoutError as e:
             return "not recovered: %s" % e
@@ -620,11 +634,15 @@ def main():
     ap.add_argument("--lp1", default=os.environ.get("LP1_INSTANCE", "LP1run"),
                     help="LP1 copy to drive (LP1run, LP1b..: make_lp1_copy.ps1; Mirror 2026-11-07)")
     ap.add_argument("--settle", type=float, default=4.0)
+    ap.add_argument("--no-notarget", action="store_true", help="god only: enemies target you and fight as in play")
     ap.add_argument("--keep-lp1", action="store_true", help="leave LP1 running afterwards (else stop + save restore)")
+    ap.add_argument("--out", help="output folder (default work/scratch/compare/<stage>); for a fresh ours run next to an older LP1 run, copy its lp1.json in")
     a = ap.parse_args()
+    global NO_NOTARGET
+    NO_NOTARGET = a.no_notarget
     L.set_instance(a.lp1)
     stage = L.norm_stage(a.stage)
-    outdir = os.path.join(ROOT, "work", "scratch", "compare", stage)
+    outdir = a.out or os.path.join(ROOT, "work", "scratch", "compare", stage)
     os.makedirs(outdir, exist_ok=True)
     steps = parse_views(a.views, stage) if a.views else default_tour(stage)
     if a.side in ("both", "ours"):

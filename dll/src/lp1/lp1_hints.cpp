@@ -32,6 +32,8 @@
 #include "../door/json.h"
 #include "../ui/ui_ingame.h"
 #include "../ui/ui.h"
+#include "../ui/ui_intermission.h"   // Flow 2026-11-24: never over the InterMission screen
+#include "lp1_flow.h"
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -190,6 +192,7 @@ bool MayShow(std::string* why) {
     if (IngameVisible()) { *why = "pause menu"; return false; }
     if (ReportVisible()) { *why = "action report"; return false; }
     if (IngameAlertVisible()) { *why = "alert box"; return false; }
+    if (ui::IntermissionVisible() || Lp1FlowBusy()) { *why = "LP1 flow (closing demos / InterMission screen)"; return false; }
     if (!Lp1MissionPlayer()) { *why = "no player"; return false; }
     return true;
 }
@@ -384,6 +387,7 @@ void Lp1HintsFrame(double now) {
             if (g_delayLeft <= 0.f) Show(now);
             break;
         case Up:
+            if (ui::IntermissionVisible()) { Release("the InterMission screen came up (it owns the screen and the input)"); break; }
             if (g_dismiss.exchange(false)) {
                 g_state = Closing;
                 g_closeAt = now + 10.0 / 30.0;   // LP1 state 4: 10 frames more, then SYS_EXPOSITION_NOW clears

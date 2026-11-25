@@ -26,6 +26,7 @@
 #include "../lp1/mission.h"
 #include "../lp1/lp1_marks.h"   // Results 2026-11-08: Lp1MarksResetRun
 #include "../lp1/lp1_hints.h"   // LP1's hint screens hold the game with the same pause call
+#include "../lp1/lp1_flow.h"    // Flow 2026-11-24: Lp1FlowFrame
 #include "../door/json.h"
 #include "../rebuild/rebuild.h"
 #include <algorithm>
@@ -1374,6 +1375,7 @@ bool IngameVisible() { return g_np && g_enabled && (g_open || g_closing || g_fai
 
 void IngameGameThread() {
     AlertTick();  // LP2's alert / confirm boxes -> ours ([UI] NewAlerts)
+    Lp1FlowFrame();  // Flow 2026-11-24: LP1's flow between missions (demos, InterMission screen; lp1\lp1_flow.cpp)
     int hintReq = g_hintReq.exchange(-1);  // door ui.hint: the same path a message post takes
     if (hintReq >= 0) OnHint(hintReq, "door");
     if (!g_np) return;

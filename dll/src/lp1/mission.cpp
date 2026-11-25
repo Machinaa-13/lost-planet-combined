@@ -28,6 +28,7 @@
 #include "../dev/spawn.h"  // SpawnUnitNow: stand-in for broken boss classes
 #include "../door/json.h"
 #include "mission.h"
+#include "lp1_flow.h"   // Flow 2026-11-24
 #include "lp1_voice.h"  // Chime 2026-11-02: Lp1VoiceOnShow / Lp1VoiceInstall
 #include "lp1_s223_extra.h"  // Script3 2026-11-03: Lp1S223ExtraInstall, LP1 HUD prompts (Lp1ExtraOverlayWanted / Draw)
 #include "lp1_demo.h"  // Cine 2026-11-03: LP1 cut-scenes (Lp1DemoInstall, Lp1DemoOverlayWanted / Draw)
@@ -867,7 +868,8 @@ bool ReportTakesClear() {
 void EnterClear(double now) {
     g_cleared = true;
     g_clearedAt = now;
-    if (g_st.lastOfMission && ReportTakesClear()) Lp1DemoMissionEnd(g_st.mission, "mission clear");   // Cine 2026-11-03: LP1 flow demos (Mission 0: d22x02, d70000); with our own panel the stage hooks stop, so only with the Action Report
+    if (g_st.lastOfMission && ReportTakesClear() && Lp1FlowDemosAtClear(g_st.mission)) Lp1DemoMissionEnd(g_st.mission, "mission clear");   // Flow 2026-11-24: from Mission 1 on the demos follow the report (lp1_flow.cpp)
+    // Cine 2026-11-03: LP1 flow demos (Mission 0: d22x02, d70000); with our own panel the stage hooks stop, so only with the Action Report
     if (g_st.lastOfMission && ReportTakesClear()) {
         Event("MISSION %d COMPLETE (%s): the Action Report takes it", g_st.mission, g_st.missionName.c_str());
     } else if (g_st.lastOfMission) {
@@ -927,6 +929,8 @@ void Lp1MissionInstall() {
     { void Lp1MarksInstall(); Lp1MarksInstall(); }   // Results 2026-11-08: LP1 target marks (lp1_marks.cpp), [LP1Test] TargetMarks
     { void Lp1DoorSfxInstall(); Lp1DoorSfxInstall(); }   // Gait 2026-11-08: LP1 door sounds OM_8317 / OM_8318 (lp1_doorsfx.cpp), [LP1Test] DoorSfx
     { void Lp1NpcAimInstall(); Lp1NpcAimInstall(); }     // Gait 2026-11-08: squad aim follows the way they move (lp1_npcaim.cpp), [LP1Test] NpcAim
+    Lp1FlowInstall();      // Flow 2026-11-24: LP1 AI partners host rule + LP1's flow between missions (lp1_flow.cpp)
+    { void Lp1VsOnlyInstall(); Lp1VsOnlyInstall(); }     // End0: s223 after the gate, on foot with no T-ENG = death (lp1_vsonly.cpp), [LP1Test] VsOnlyRule
     std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);
@@ -1418,6 +1422,7 @@ bool Lp1MissionOverlayWanted() {
 }
 
 void Lp1MissionDraw() {
+    if (Lp1IntermissionNow().up) return;   // Flow 2026-11-24: nothing of the stage (radio line, prompts) over the InterMission screen
     Lp1DemoDraw();   // Cine 2026-11-03: LP1 cut-scene subtitles / fades (lp1_demo.cpp; own lock, no mission lock)
     std::string text, panel;
     bool showPanel, armed = false;

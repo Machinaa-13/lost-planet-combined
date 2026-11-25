@@ -6,6 +6,7 @@
 #include "ui_custom.h"     // Tailor 2026-11-02: loadout screen over the customize room
 #include "ui_volume.h"     // Volume 2026-11-07
 #include "ui_cutscene.h"   // Cine2 2026-11-08: HUD hidden in cut-scenes
+#include "ui_intermission.h"  // Flow 2026-11-24: LP1's InterMission screen between missions
 #include <dxgi.h>
 #include <d3d11.h>
 
@@ -98,7 +99,7 @@ bool UiVisible() {
     bool on = InTitle() || StartStatus(nullptr) == StartState::Running || CustomInRoom();  // Tailor 2026-11-02: + the customize room
     bool ig = IngameVisible();  // Atrium 2026-11-02: our in-game pause menu (ui_ingame.cpp)
     bool tab = TabVisible();    // Atrium 2026-11-02: hold-Tab scoreboard + map (ui_tab.cpp; no input capture)
-    bool al = IngameAlertVisible() || ReportVisible() || Lp1HintCardModal();  // Atrium 2026-11-02: LP2's alert boxes in our style; the Action Report; LP1's hint screens (solo)
+    bool al = IngameAlertVisible() || ReportVisible() || IntermissionVisible() || Lp1HintCardModal();  // Atrium 2026-11-02 (Flow 2026-11-24: + the InterMission screen; Hint 2026-11-24: + LP1's solo hint page): LP2's alert boxes in our style; the Action Report
     SetHideFlash(on || ig || tab || al);
     bool ew = EmoteWheelVisible();  // Tailor 2026-11-02: the emote wheel takes the mouse while it is up
     SetCapture(on || ig || ew || al);
@@ -127,6 +128,13 @@ void UiDraw(IDXGISwapChain* sc) {
     }
     float W = (float)d.BufferDesc.Width, H = (float)d.BufferDesc.Height;
     bool starting = StartStatus(nullptr) == StartState::Running;
+    if (IntermissionVisible() && !IngameAlertVisible()) {  // Flow 2026-11-24: LP1's InterMission screen (it covers the stage)
+        InputFrame in;
+        if (!OverlayOpen()) InputBegin(W, H, dt, &in);
+        IntermissionFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
+        if (MenuWantsFrame()) MenuFrame(ImGui::GetBackgroundDrawList(), W, H, dt, InputFrame());  // toasts (Saving...)
+        return;
+    }
     if (ReportVisible() && !IngameAlertVisible()) {  // Atrium 2026-11-02: Action Report over LP2's (hidden) results flow
         InputFrame in;
         if (!OverlayOpen()) InputBegin(W, H, dt, &in);

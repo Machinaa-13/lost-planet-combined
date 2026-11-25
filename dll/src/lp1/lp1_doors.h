@@ -10,8 +10,10 @@
 //   flag    s111 uOm8300 (the hive's ENTRANCE): opens when mission [5] 0x2000000 (KIND 13 NO 6) is set; setonload:
 //           LP1's uAk40 sets it in its set-up (slot 52 0x0079E9D0) when the stage's units are created, so we set it
 //           at stage load and the door is open when you arrive. Never closes.
-//   vsgate  s223 uOm8318 mode 1: when your controlled unit is a VS: Lp1MissionRequestClear("uOm8318") (LP1's flow
-//           advance 0x0065EB50), 1.5 s later it opens (LP1: rises 5 m), then mission [5] 0x800000 (KIND 13 NO 8).
+//   vsgate  s223 uOm8318 mode 1: when your controlled unit is a VS it triggers (LP1's flow advance 0x0065EB50 there
+//           only preloads d22x02: the mission goes on), 1.5 s later it opens (LP1: rises 5 m), then mission [5]
+//           0x800000 (KIND 13 NO 8). Mission 0 ends later, at Green Eye's cmd 0x10 (lp1_ak10.cpp; End0 2026-11-08).
+//           [LP1Test] VsGateClear=1 = the old clear at boarding (Hatch's reading; tables with clear=1).
 //   lift / sink / near: uOm8318 modes 0 / 2 and uOm8300's proximity door (other stages; not used in Missions 0/1).
 // Switches: LPC.ini [LP1Test] Doors=1 (default; 0 = none drawn, no push), DoorMirror=1 (uOm8317 flag mirror),
 // DoorPush=1 (the closed-door push-out).
