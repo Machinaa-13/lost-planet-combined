@@ -268,7 +268,9 @@ def bake(stages, out_root, all8604=False, log=print):
 
 
 # the group-0 structures the Green Eye's attacks break in LP1 (parity s223-WC05, Akfix's trigger side): baked too
-AKFIX_8604 = {"s223": ()}
+# Akfix 2026-11-24: the 3 group-0 NEVEC structures the group-100 Green Eye breaks on its walk (LP1, Parity s223-OB10):
+# door 9 (11807, -53286), door 10 (8067, -52246), door 8 (8042, -54051) (lpc\s223\doors.txt numbers)
+AKFIX_8604 = {"s223": (8, 9, 10)}
 
 
 # ---------------------------------------------------------------- effects
