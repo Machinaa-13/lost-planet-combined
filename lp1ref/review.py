@@ -24,7 +24,9 @@ Analyze (always after a capture, or alone with --side analyze): per view pair, a
     edges there = "more structure in LP1" -> something missing in ours, or the reverse) and both sides' mean luma;
   - flat detector: large near-white (luma > 235, local std < 3) or near-black (luma < 10) patches in one picture that
     are not flat in the other (white-out snow, flat-white models, black holes);
-  - outputs per view: <view>_sheet.png (LP1 / ours / heat map with numbered boxes), <view>_r<n>.png (close-ups of the top
+  - FLIP (Rig 2026-11-24, NVIDIA's perceptual difference, work\tools\flipdiff.py): mean / p95 / % over 0.5 per view and
+    <view>_flip.png; unlike D it counts grading, colour and blur too, so D low + FLIP high = a grading / look difference;
+  - outputs per view: <view>_sheet.png (LP1 / ours / heat map with numbered boxes / FLIP map), <view>_r<n>.png (close-ups of the top
     regions, LP1 left, ours right), and per stage metrics.json, index.html and findings_template.md (numbers filled in,
     judgement left to the reviewer: what / where / severity / owner).
 The reviewing agent then reads the sheets (they are images) and writes the findings (notes\visual-review.md).
@@ -578,11 +580,16 @@ def write_sheet(stage, view, lp1_path, ours_path, m, D, outdir, mask):
         dr3.rectangle(b, outline=col, width=2)
         dr3.text((b[0] + 4, b[1] + 2), str(i + 1), fill=col, font=fb)
     bar = 26
-    sheet = Image.new("RGB", (SW, 3 * (SH + bar)), (18, 18, 18))
+    panels = [(p1, "LP1  %s %s" % (stage, view)), (p2, "OURS  (HUD hidden; LP1's HUD masked)"),
+              (p3, "difference (shape/layout, grading ignored)  score %s  %s" % (m["score"], " ".join(m["flags"]) or ""))]
+    fl = m.get("flip")   # Rig 2026-11-24: NVIDIA FLIP map (looks different, grading included; LP1's HUD not masked)
+    if fl and fl.get("map") and os.path.exists(fl["map"]):
+        panels.append((Image.open(fl["map"]).convert("RGB").resize((SW, SH), Image.BILINEAR),
+                       "FLIP (perceptual, grading included; HUD not masked)  mean %.3f  p95 %.3f  %.1f %% over 0.5" % (
+                           fl["mean"], fl["p95"], fl["pct_over_05"])))
+    sheet = Image.new("RGB", (SW, len(panels) * (SH + bar)), (18, 18, 18))
     dr = ImageDraw.Draw(sheet)
-    for k, (p, label) in enumerate(((p1, "LP1  %s %s" % (stage, view)), (p2, "OURS  (HUD hidden; LP1's HUD masked)"),
-                                    (p3, "difference (shape/layout, grading ignored)  score %s  %s" % (
-                                        m["score"], " ".join(m["flags"]) or "")))):
+    for k, (p, label) in enumerate(panels):
         y = k * (SH + bar)
         dr.text((8, y + 3), label, fill=(230, 230, 230), font=fs)
         sheet.paste(p, (0, y + bar))
@@ -623,6 +630,26 @@ def write_sheet(stage, view, lp1_path, ours_path, m, D, outdir, mask):
     return sp, crops
 
 
+def flip_batch(jobs):
+    """Rig 2026-11-24: NVIDIA FLIP per pair (work\tools\flipdiff.py, runs in tools\venv-compare): perceptual difference
+    INCLUDING grading / colour / blur, next to D (which ignores grading). jobs: [(lp1, ours, map_png)] -> {ours: result}"""
+    import subprocess, tempfile
+    tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "flipdiff.py")
+    if not jobs or not os.path.exists(tool):
+        return {}
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump([list(j) for j in jobs], f)
+    try:
+        r = subprocess.run([sys.executable, tool, "batch", f.name], capture_output=True, text=True, timeout=1800,
+                           creationflags=0x08000000)
+        return {x["ours"]: x for x in json.loads(r.stdout.strip().splitlines()[-1])}
+    except Exception as e:
+        print("FLIP skipped:", e)
+        return {}
+    finally:
+        os.remove(f.name)
+
+
 def analyze_stage(stage):
     outdir = os.path.join(OUTROOT, stage)
     lj, oj = os.path.join(outdir, "lp1.json"), os.path.join(outdir, "ours.json")
@@ -633,6 +660,9 @@ def analyze_stage(stage):
     mask, mask_how = hud_mask(lp1_imgs)
     res = {"stage": stage, "analyzed": time.strftime("%Y-%m-%d %H:%M"), "hud_mask": mask_how,
            "lp1_run": l1.get("started"), "ours_run": ou.get("started"), "views": {}}
+    flips = flip_batch([(l1["views"][v]["img"], ou["views"][v]["img"], os.path.join(outdir, "%s_flip.png" % v))
+                        for v in names if l1["views"].get(v, {}).get("img") and ou["views"].get(v, {}).get("img")
+                        and os.path.exists(l1["views"][v]["img"]) and os.path.exists(ou["views"][v]["img"])])
     for v in names:
         a, b = l1["views"].get(v, {}).get("img"), ou["views"].get(v, {}).get("img")
         pose = (ou["views"].get(v) or l1["views"].get(v))["pose"]
@@ -641,11 +671,14 @@ def analyze_stage(stage):
                                "regions": [], "lp1": a, "ours": b}
             continue
         m, D, _, _ = analyze_pair(a, b, mask)
+        fl = flips.get(b)
+        if fl and "mean" in fl:   # Rig 2026-11-24: FLIP mean / p95 / % of pixels over 0.5 and its map
+            m["flip"] = {k: fl[k] for k in ("mean", "p95", "pct_over_05", "map") if k in fl}
         sp, crops = write_sheet(stage, v, a, b, m, D, outdir, mask)
         m.update(pose=pose, lp1=a, ours=b, sheet=sp, closeups=crops)
         res["views"][v] = m
-        print("%s %-22s score %6.1f  mean D %.3f  regions %d  %s" % (stage, v, m["score"], m["mean_D"],
-                                                                     len(m["regions"]), " ".join(m["flags"])))
+        print("%s %-22s score %6.1f  mean D %.3f  FLIP %s  regions %d  %s" % (
+            stage, v, m["score"], m["mean_D"], m.get("flip", {}).get("mean", "-"), len(m["regions"]), " ".join(m["flags"])))
     json.dump(res, open(os.path.join(outdir, "metrics.json"), "w"), indent=1)
     write_template(stage, res, outdir)
     write_index(stage, res, outdir)
@@ -671,7 +704,10 @@ def write_template(stage, res, outdir):
                "- pose: `view %s %s %s`" % (v, " ".join("%g" % x for x in m["pose"]), 50),
                "- flags: %s" % (" ".join(m.get("flags", [])) or "none"),
                "- equalised SSIM %s, mean D %s, %s %% of the frame over the threshold, mean luma LP1 %s / ours %s" % (
-                   m.get("ssim_eq"), m.get("mean_D"), m.get("pct_over_T"), m.get("luma_lp1"), m.get("luma_ours"))]
+                   m.get("ssim_eq"), m.get("mean_D"), m.get("pct_over_T"), m.get("luma_lp1"), m.get("luma_ours")),
+               "- FLIP mean %s, p95 %s, %s %% of pixels over 0.5 (perceptual, grading included)" % (
+                   m.get("flip", {}).get("mean", "-"), m.get("flip", {}).get("p95", "-"),
+                   m.get("flip", {}).get("pct_over_05", "-"))]
         for i, r in enumerate(m.get("regions", [])[:9]):
             md.append("  - region %d: %s, %s, %.1f %% of the frame, D %.2f, %s (luma LP1 %s / ours %s)" % (
                 i + 1, r["kind"], r["where"], r["area_pct"], r["D"], r["hint"], r["luma_lp1"], r["luma_ours"]))
@@ -686,7 +722,8 @@ def write_index(stage, res, outdir):
          "table{border-collapse:collapse}h2{border-top:1px solid #444;padding-top:8px}</style>"
          "<h1>%s: LP1 vs ours at %s</h1><p>HUD mask: %s</p>" % (stage, stage, "5120x1440", html.escape(res["hud_mask"]))]
     for v, m in order:
-        h.append("<h2>%s: score %s %s</h2>" % (html.escape(v), m.get("score", 0), html.escape(" ".join(m.get("flags", [])))))
+        h.append("<h2>%s: score %s, FLIP %s %s</h2>" % (html.escape(v), m.get("score", 0), m.get("flip", {}).get("mean", "-"),
+                                                     html.escape(" ".join(m.get("flags", [])))))
         if m.get("sheet"):
             h.append('<img src="%s">' % os.path.basename(m["sheet"]))
         h.append("<table><tr><th>#</th><th>kind</th><th>where</th><th>area %</th><th>D</th><th>hint</th></tr>")
