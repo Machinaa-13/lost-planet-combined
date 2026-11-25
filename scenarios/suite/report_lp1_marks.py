@@ -10,6 +10,8 @@ import os
 import sys
 import time
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))  # Flow 2026-11-24: the suite's _flow.py
 from _flow import skip_demos   # Flow 2026-11-24
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

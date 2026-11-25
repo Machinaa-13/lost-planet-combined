@@ -30,8 +30,8 @@ bool g_all = false;        // the whole text shows (typed out or skipped)
 int g_lastSeenMission = 0; // door: last mission shown
 Lp1ObjState g_rd;
 bool g_haveRd = false;
-constexpr float kTextStart = 1.2f;   // LP1: the title and "Mission 01" at ~1-2 s, the text after
-constexpr float kCharsPerSec = 75.f; // LP1: ~330 characters typed by ~6 s
+constexpr float kTextStart = 2.0f;   // LP1: the title and "Mission 01" by 2 s, the text from ~2 s
+constexpr float kCharsPerSec = 69.f; // LP1: ~275 characters typed by 6 s (Mission 01: all ~358 by ~7.2 s)
 
 std::vector<std::string> Wrap(Font f, const std::string& text, float w) {
     std::vector<std::string> out;
@@ -128,11 +128,19 @@ void IntermissionFrame(ImDrawList* dl, float W, float H, float dt, const InputFr
     AccentLine(dl, ImVec2(tx, hy + FontSize(Font::Title) * 1.3f), H * 0.2f, a);
     Text(dl, Font::Small, ImVec2(tx, H * 0.12f), Alpha(col::OrangeText, a), "LOST PLANET  -  BRIEFING");
 
+    {   // the panel fits the whole briefing (laid out in full, so it doesn't grow while the text types)
+        float lh0 = FontSize(Font::Body) * 1.28f, ind0 = H * 0.028f, need = FontSize(Font::Item) * 1.45f;
+        const std::string* tx[3] = {&g_rd.rdObjective, &g_rd.rdDestination, &g_rd.rdOther};
+        for (int i = 0; g_haveRd && i < 3; i++)
+            if (!tx[i]->empty()) need += lh0 * (1 + (float)Wrap(Font::Body, *tx[i], pw - ind0).size()) + H * 0.012f;
+        if (!g_haveRd) need += lh0 * 2.f;
+        bottom = fminf(H * 0.80f, fmaxf(top + H * 0.30f, top + need + pad));
+    }
     Panel(dl, ImVec2(px - pad, top - pad), ImVec2(px + pw + pad, bottom), a);
     float y = top;
     char mline[32];
     sprintf_s(mline, "MISSION %02d", im.mission);
-    float ta = fminf(1.f, fmaxf(0.f, (g_t - 0.4f) * 3.f)) * a;
+    float ta = fminf(1.f, fmaxf(0.f, (g_t - 0.9f) * 3.f)) * a;
     Text(dl, Font::Item, ImVec2(px, y), Alpha(col::Ice, ta), mline, FontSize(Font::Item) * 0.08f);
     if (g_haveRd && !g_rd.rdTitle.empty()) {
         float mw = TextWidth(Font::Item, mline, FontSize(Font::Item) * 0.08f);

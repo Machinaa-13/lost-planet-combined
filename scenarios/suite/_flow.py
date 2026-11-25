@@ -41,7 +41,7 @@ def skip_demos(s, seconds):
                 seen.append(name)
             s.sleep(1.0)
             s.call("mission", "demo", "skip")
-        if s.read("ui.report", 0) == 1 or s.read("ui.intermission", 0):
+        if s.read("ui.intermission", 0):
             break
         s.sleep(0.25)
     return seen

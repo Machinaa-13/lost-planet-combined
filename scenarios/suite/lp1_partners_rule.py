@@ -39,7 +39,8 @@ def run(s):
     s.check("you respawn (no partners, no game over)", r.get("ok"), took=r.get("elapsed_s"))
     if r.get("ok"):
         s.sleep(2.0)
-        s.check("alive after the respawn", s.player().get("life", 0) > 0, life=s.player().get("life"))
+        life = s.read("player.mLife", -1)
+        s.check("alive after the respawn", life > 0, life=life)
     # rule on: partners come back at the next stage load
     s.ini("Rules.Lp1Partners", "On")
     s.warp("lp1 104")
@@ -48,8 +49,12 @@ def run(s):
     p = party(s)
     s.number("partners_on", made)
     s.check("s104 rule on: three AI partners", made == 3 and len(p) == 4, made=made, party=[u.get("class") for u in p])
-    # LP2 chapter with the rule off: LP2's partners stay
+    # LP2 chapter with the rule off: LP2's partners stay (from an LP1 stage without partners: they come back)
     s.ini("Rules.Lp1Partners", "Off")
+    s.warp("lp1 104")
+    s.sleep(1.0)
+    s.check("s104 rule off again: no AI partners", s.read("lp1.partnersmade", -2) == 0 and len(party(s)) == 1,
+            made=s.read("lp1.partnersmade", -2))
     s.warp("lp2 1 1")
     s.sleep(2.0)
     made = s.read("lp1.partnersmade", -2)

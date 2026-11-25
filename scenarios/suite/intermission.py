@@ -6,6 +6,8 @@ Ours: the boss dies -> clear -> the Action Report within ~1 s (no demo before it
 -> our InterMission screen for Mission 2 -> START MISSION -> s102. Also the door test screen (ui.intermission N)."""
 import time
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))  # Flow 2026-11-24: the suite's _flow.py
 from _flow import shotui, skip_demos
 
 NAME = "Mission 1 clear: report at LP1's result moment, then d11x00, InterMission 02, START loads s102"

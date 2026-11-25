@@ -9,11 +9,23 @@ import time
 NAME = "Mission 0 clear: closing demos, no Action Report, InterMission 01, START loads s104"
 NEEDS = None
 TAGS = ("lp1", "flow", "report", "ui")
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))  # Flow 2026-11-24: the suite's _flow.py
 from _flow import shotui, skip_demos
 
 
 def run(s):
     s.warp("lp1 223")
+    # a fresh s223 start plays LP1's opening (d22x06, d22x00) first: skip it, then clear
+    t0 = time.time()
+    while time.time() - t0 < 30:
+        d = s.call("mission", "demo", "status")
+        if d.get("state") == "playing":
+            s.call("mission", "demo", "skip")
+        elif d.get("state") in (None, "idle", "off") and time.time() - t0 > 3:
+            break
+        s.sleep(0.5)
+    s.sleep(2.0)
     seq = s.event_seq()
     s.ok("mission", "clear")
     c = s.wait_event("lp1_clear", since=seq, timeout=10)

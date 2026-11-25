@@ -6,6 +6,8 @@ next mission's stage (s102, Mission02) loads -> the report closes.
 (s223's `mission clear` isn't used: its closing cut-scene holds the report.)"""
 import time
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))  # Flow 2026-11-24: the suite's _flow.py
 from _flow import skip_demos   # Flow 2026-11-24
 
 NAME = "LP1 clear: Action Report opens, no LP2 rank, NEXT LEVEL loads the next mission"
