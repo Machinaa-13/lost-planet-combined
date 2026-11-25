@@ -63,6 +63,21 @@ SRWLOCK g_qLock = SRWLOCK_INIT;
 std::vector<Step> g_q;
 volatile LONG g_calls, g_steps;
 
+// Crumble 2026-11-24: the roof Akrid's draw mask while it is hidden (LP1: not drawn until step 5)
+struct SavedMask { u8* unit; DWORD m[2]; };
+SavedMask g_mask[4];
+void HideRoofAkrid(u8* self, bool hide) {
+    SavedMask* e = nullptr;
+    for (auto& x : g_mask) if (x.unit == self) e = &x;
+    if (hide) {
+        if (!e) for (auto& x : g_mask) if (!x.unit) { e = &x; e->unit = self; Rd(self + 0x158, &e->m[0]); Rd(self + 0x15C, &e->m[1]); break; }
+        if (e) { __try { *(DWORD*)(self + 0x158) = 0; *(DWORD*)(self + 0x15C) = 0; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+    } else if (e) {
+        __try { *(DWORD*)(self + 0x158) = e->m[0]; *(DWORD*)(self + 0x15C) = e->m[1]; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        e->unit = nullptr;
+    }
+}
+
 void __fastcall hkEntrance(u8* self) {
     if (g_on <= 0 || !Lp1BossStageUp()) { oEntrance(self); return; }
     u8 s0 = 0; float t0 = 0;
@@ -72,7 +87,9 @@ void __fastcall hkEntrance(u8* self) {
     Rd(self + kOffStep, &s1); Rd(self + kOffTimer, &t1);
     // Crumble 2026-11-24 (s104-WC02): LP1 creates the roof Akrid hidden at its wake and draws it only at step 5, when it
     // breaks through (game\LP1o: draw bit off 0.34 -> 4.63 s); ours sat visible on the glass. Hidden until step 5.
-    if (s1 < 5 && g_hideRoof) { unsigned f = 0; if (Rd(self + 4, &f) && (f & 0x800u)) { __try { *(unsigned*)(self + 4) = f & ~0x800u; } __except (EXCEPTION_EXECUTE_HANDLER) {} } }
+    // LP2 sets the Draw bit (+4 0x800) again every frame, so the model's mesh-group draw mask (uModel +0x158 / +0x15C,
+    // one bit per group; lp1_ak10.cpp) is emptied instead and given back at step 5.
+    if (g_hideRoof) HideRoofAkrid(self, s1 < 5);
     InterlockedIncrement(&g_calls);
     int to = -1;
     if (s1 != s0) to = s1;
@@ -294,6 +311,7 @@ void OnFrame(const char* stage, double now, float) {
 }
 
 void OnUnload(const char*) {
+    for (auto& x : g_mask) x.unit = nullptr;   // Crumble 2026-11-24
     SetUak01Gate(false);
     for (auto& l : g_live) Kill(l.unit);
     g_live.clear();

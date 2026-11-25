@@ -46,7 +46,7 @@ typedef unsigned char u8;
 constexpr DWORD kPlanetResource = 0x018D0CCC, kPlanetUnit = 0x018D0CD0, kEffectMgr = 0x018DE7F0;
 u8* const kModelDti = (u8*)0x018E16D0;
 constexpr uintptr_t kGetResource = 0x0049FE10, kRelease = 0x0049E4A0, kSpawn = 0x008424A0;
-constexpr uintptr_t kEflGetDTI = 0x0067FA10, kTexGetDTI = 0x00544790, kEanGetDTI = 0x00756080;
+constexpr uintptr_t kEflGetDTI = 0x0067FA10, kTexGetDTI = 0x00544790, kEanGetDTI = 0x00756080, kModelGetDTI = 0x00545A60;
 constexpr uintptr_t kAk00Emerge = 0x00A03210;     // LP2 uAk00 state 5 (LP1 uAk00::state05 0x00734500): out of the snow
 constexpr int kObjLine = 26, kAkLine = 13;
 using GetResource_t = void*(__fastcall*)(void* self, void* edx, void* dti, const char* path, uint32_t flags);
@@ -168,9 +168,9 @@ void LoadFx() {
         char a[64] = {}, b[400] = {};
         if (sscanf_s(line, "res %63s %399s", a, (unsigned)sizeof a, b, (unsigned)sizeof b) == 2) {
             res++;
-            bool tex = !strcmp(a, "rTexture");
-            if (!FileThere(b, tex ? L".tex" : L".ean")) continue;
-            void* r = GetRes(DtiFrom(tex ? kTexGetDTI : kEanGetDTI), b);
+            bool tex = !strcmp(a, "rTexture"), mod = !strcmp(a, "rModel");   // rModel: Puff's type-5 model particles
+            if (!FileThere(b, tex ? L".tex" : mod ? L".mod" : L".ean")) continue;
+            void* r = GetRes(DtiFrom(tex ? kTexGetDTI : mod ? kModelGetDTI : kEanGetDTI), b);
             if (r) { g_held.push_back(r); ok++; }
         } else if (sscanf_s(line, "set %399s", b, (unsigned)sizeof b) == 1) {
             Fx x; x.path = b;
@@ -354,20 +354,19 @@ void RoofPiece() {
     float bd = 1e30f;
     for (int guard = 0; u && guard < 8192; guard++) {
         DWORD type = 0; float p[3];
-        if (Rd(u + 0x1C, &type) && type == 0x06860100 && Rd(u + 0x30, &p[0]) && Rd(u + 0x34, &p[1]) && Rd(u + 0x38, &p[2])) {
+        if (Rd(u + 0x1C, &type) && (type & 0xFFFFFF00u) == 0x06860100u && Rd(u + 0x30, &p[0]) && Rd(u + 0x34, &p[1]) && Rd(u + 0x38, &p[2])) {
             float d = sqrtf((p[0] - want[0]) * (p[0] - want[0]) + (p[1] - want[1]) * (p[1] - want[1]) + (p[2] - want[2]) * (p[2] - want[2]));
             if (d < bd) { bd = d; best = u; }
         }
         if (!Rd(u + 0xC, &u)) break;
     }
     if (!best || bd > 150.f) { Event("s104 roof: no uOm8601 within 1.5 m of LP1's (nearest %.0f cm)", bd); return; }
-    // uCharacterBase mLife is an accessor (getter 0x009B6F80, setter 0x009B6FA0: thiscall (float), RET 4; dev\cheats.cpp)
-    using GetLife_t = float(__thiscall*)(void*);
-    using SetLife_t = void(__thiscall*)(void*, float);
-    float life = -1;
+    // LP1's killed uOm8601 goes to act (3, x) (rno 0x00010301, game\LP1o), the act LP1 / LP2 also request for the
+    // falling roof pieces (uOm8601 vfunc_92 0x00D2CBD0: vtable +0xE8 setActionRequest(3, 0)): its Havok fall / break
+    using ReqAct_t = void(__thiscall*)(void*, int, int);
     bool ok = true;
-    __try { life = ((GetLife_t)0x009B6F80)(best); ((SetLife_t)0x009B6FA0)(best, 0.f); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
-    Event("s104 roof: LP2 uOm8601 %p (%.0f cm from LP1's) life %.0f -> 0 %s (LP1 kills it 2.3 s after 13/1)", best, bd, life, ok ? "" : "FAILED");
+    __try { ((ReqAct_t)(*(void***)best)[0xE8 / 4])(best, 3, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
+    Event("s104 roof: LP2 uOm8601 %p (%.0f cm from LP1's) act (3, 0) %s (LP1 breaks it 2.3 s after 13/1)", best, bd, ok ? "requested" : "FAILED");
 }
 
 void OnLoad(const char* stage) {
