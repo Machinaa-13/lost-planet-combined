@@ -36,6 +36,8 @@ constexpr uintptr_t kResMgr = 0x018D0CCC;          // g_sPlanetResource
 constexpr uintptr_t kEflGetDTI = 0x0067FA10;       // rEffectList::getDTI: mov eax, &DTI; ret
 constexpr uintptr_t kTexGetDTI = 0x00544790;       // rTexture::getDTI
 constexpr uintptr_t kEanGetDTI = 0x00756080;       // rEffectAnim::getDTI
+constexpr uintptr_t kModGetDTI = 0x00545A60;       // rModel::getDTI (Puff 2026-11-24: LP1 type-5 effect models)
+uintptr_t ResGetDti(const std::string& cls) { return cls == "rTexture" ? kTexGetDTI : cls == "rModel" ? kModGetDTI : kEanGetDTI; }   // Puff 2026-11-24
 constexpr uintptr_t kSpawn = 0x008424A0;           // sPlanetEffectVFR: create uPlanetEffectVFR(efl, pos, euler, ?, loopFrame), RET 0x14
 constexpr uintptr_t kEffectMgr = 0x018DE7F0;       // g_sPlanetEffectVFR
 constexpr int kEffectLine = 0x30;                  // move line the spawn registers on
@@ -108,8 +110,10 @@ volatile float g_cullSample[2][4];          // last tested sprite (x, y, z, weig
 // exact LP2 shift that gives LP1's depth is dk / (d + k), k = bias (1 + 1/near), d = the sprite's view depth: written
 // per sprite at submit time for our LP1 units only ([LP1Test] FxLp1DepthOffset=1; 0 = LP2's rule; door fx test lp1bias).
 constexpr int kBiasUnits = 48;
+constexpr int kDemoUnits = 24;             // Cine4 2026-11-25: cut-scene effect units with LP1 GPU flakes (rows kBiasUnits + k)
+constexpr int kTabUnits = kBiasUnits + kDemoUnits;
 struct BiasUnit { uintptr_t base, end; int row; };   // row = set index (Blizzard 2026-11-24: g_gpuFlags)
-BiasUnit g_biasTab[2][kBiasUnits]; volatile LONG g_biasTabN[2], g_biasCur;   // our LP1 effect units (instances array)
+BiasUnit g_biasTab[2][kTabUnits]; volatile LONG g_biasTabN[2], g_biasCur;   // our LP1 effect units (instances array)
 int g_biasOn = -1;                          // [LP1Test] FxLp1DepthOffset
 DWORD g_tlsPrim = TLS_OUT_OF_INDEXES;       // per draw worker: drawType0's ECX (its +0xC14 = CBViewProjectionEx data)
 volatile LONG g_biasFixed, g_biasBehind, g_biasNoView;
@@ -136,6 +140,15 @@ int g_gpuOn = -1;                           // 0 off, 1 LP1, 2 Small ([Display] 
 int g_flakeOpacity = 100;                   // [Display] WeatherOpacity, percent
 float g_flakeSmall = 0.75f, g_flakeNear0 = 150.f, g_flakeNear1 = 400.f;   // [LP1Test] FxFlakeSmallScale / FxFlakeNear0 / 1
 volatile LONG g_gpuScaled, g_gpuFadedNear; volatile float g_gpuLastK;
+// Cine4 2026-11-25: LP1 cut-scenes (lp1_demo.cpp) draw their flakes from units LP2's scheduler spawns, not from our stage
+// sets, so the rule above didn't reach them (d22x06's snow). lp1_demo hands over its timeline's effect units every frame
+// (Lp1FxDemoUnits); the ones whose effect list has a line in lpc\fx\demo\<demo>\gpu.txt (lp1_demo_fx.py) join the table
+// as rows kBiasUnits + k with these flags. Size / near fade / opacity only: Flicker2's depth-offset rule stays stage-only.
+uint8_t g_demoGpu[kDemoUnits][4096];
+struct DemoGpuUnit { uintptr_t unit, efl; };
+DemoGpuUnit g_demoUnits[kDemoUnits]; int g_demoN;
+std::string g_demoGpuName;                                       // the demo whose gpu.txt is loaded
+std::vector<std::pair<std::string, std::vector<uint16_t>>> g_demoGpuList;   // effect list name (lower case) -> elements
 
 float IndoorCell(const Indoor& d, int i, int j, float y) {   // as lp1_interior.cpp CellWeight: < 0 = no entry
     if (i < 0 || j < 0 || i >= d.nx || j >= d.nz) return -1.f;
@@ -373,7 +386,7 @@ bool FileThere(const char* path, const wchar_t* ext) {
 }
 
 void* LoadRes(uintptr_t getDti, const char* path) {
-    const wchar_t* ext = getDti == kTexGetDTI ? L".tex" : getDti == kEanGetDTI ? L".ean" : L".efl";
+    const wchar_t* ext = getDti == kTexGetDTI ? L".tex" : getDti == kEanGetDTI ? L".ean" : getDti == kModGetDTI ? L".mod" : L".efl";   // Puff 2026-11-24: .mod
     // everything but archive effect paths must exist as a loose file
     if ((_strnicmp(path, "effect\\", 7) || strchr(path, '.')) && !FileThere(path, ext)) { Log("lp1 fx: missing %s%ls (not loaded)", path, ext); return nullptr; }
     void* dti = DtiFrom(getDti);
@@ -388,7 +401,7 @@ void LoadDeps() {   // once per stage load; references are kept (the files stay 
     int ok = 0;
     for (Res& r : g_res) {
         if (r.res) { ok++; continue; }
-        r.res = LoadRes(r.cls == "rTexture" ? kTexGetDTI : kEanGetDTI, r.path.c_str());
+        r.res = LoadRes(ResGetDti(r.cls), r.path.c_str());   // Puff 2026-11-24: + rModel
         if (r.res) ok++; else Log("lp1 fx: %s %s did not load", r.cls.c_str(), r.path.c_str());
     }
     Log("lp1 fx: %d / %zu textures + anims loaded", ok, g_res.size());
@@ -703,7 +716,7 @@ void CullFlags(size_t row, Set& s) {
 }
 
 void BiasFrame() {   // Flicker2 2026-11-24: our LP1 units for the depth-offset rule (main thread, every mission frame)
-    BiasUnit t[kBiasUnits];
+    BiasUnit t[kTabUnits];
     int n = 0;
     if (g_biasOn > 0 || g_gpuOn >= 0)   // Blizzard 2026-11-24: also for the GPU flake size rule
         for (size_t i = 0; i < g_sets.size() && n < kBiasUnits; i++) {
@@ -714,6 +727,13 @@ void BiasFrame() {   // Flicker2 2026-11-24: our LP1 units for the depth-offset 
                 if (b && c) t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230, (int)i};
             } __except (EXCEPTION_EXECUTE_HANDLER) {}
         }
+    for (int k = 0; k < g_demoN && g_gpuOn >= 0; k++) {   // Cine4 2026-11-25: cut-scene units with LP1 GPU flakes
+        __try {
+            u8* u = (u8*)g_demoUnits[k].unit;
+            u8* b = *(u8**)(u + 0x1CC); unsigned c = *(uint16_t*)(u + 0x1C0);
+            if (b && c) t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230, kBiasUnits + k};
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
     LONG cur = g_biasCur;
     if (n == g_biasTabN[cur] && !memcmp(g_biasTab[cur], t, n * sizeof(BiasUnit))) return;
     LONG nx = cur ^ 1;
@@ -946,7 +966,7 @@ bool Lp1FxSpawnHit(const char* efl, const float pos[3], const float from[3]) {
             fclose(f);
         }
         int ok = 0;
-        for (Res& r : g_evRes) { r.res = LoadRes(r.cls == "rTexture" ? kTexGetDTI : kEanGetDTI, r.path.c_str()); ok += r.res != nullptr; }
+        for (Res& r : g_evRes) { r.res = LoadRes(ResGetDti(r.cls), r.path.c_str()); ok += r.res != nullptr; }   // Puff 2026-11-24: + rModel
         Log("lp1 fx: event hit effects: %d / %zu textures + anims loaded (lpc\\fx\\unit\\ev_fx.txt)", ok, g_evRes.size());
     }
     void*& res = g_evEfl[efl];
@@ -1118,7 +1138,7 @@ static void Lp1DepthOffset(uint32_t* recs, int n) {
     if (!ip) return;
     LONG cur = g_biasCur, cn = g_biasTabN[cur];
     const BiasUnit* bu = nullptr;
-    for (LONG k = 0; k < cn && k < kBiasUnits; k++)
+    for (LONG k = 0; k < cn && k < kTabUnits; k++)
         if (ip >= g_biasTab[cur][k].base && ip < g_biasTab[cur][k].end) { bu = &g_biasTab[cur][k]; break; }
     if (!bu) return;
     __try {
@@ -1126,7 +1146,9 @@ static void Lp1DepthOffset(uint32_t* recs, int n) {
         const float* vx = prim ? (const float*)(*(uintptr_t*)(prim + 0xC14) & ~(uintptr_t)0xF) : nullptr;   // CBViewProjectionEx
         if (!vx) { InterlockedIncrement(&g_biasNoView); return; }
         unsigned el = (unsigned)((ip - bu->base) / 0x230);   // Blizzard 2026-11-24: LP1 GPU flake size (see g_gpuFlags)
-        if (g_gpuOn >= 0 && bu->row >= 0 && bu->row < kBiasUnits && el < 4096 && g_gpuFlags[bu->row][el]) {
+        const uint8_t* gf = bu->row < 0 ? nullptr : bu->row < kBiasUnits ? g_gpuFlags[bu->row]
+                          : bu->row < kTabUnits ? g_demoGpu[bu->row - kBiasUnits] : nullptr;   // Cine4 2026-11-25: + demo rows
+        if (g_gpuOn >= 0 && gf && el < 4096 && gf[el]) {
             // Flake 2026-11-25: Small / LP1 size, near fade (Small), opacity (see g_gpuFlags)
             float p00 = vx[32], p11 = vx[32 + 5];
             float k = g_gpuOn == 1 ? (p00 > 0.01f ? (p11 / p00) / (16.f / 9.f) : 1.f) : g_flakeSmall;
@@ -1164,7 +1186,7 @@ static void Lp1DepthOffset(uint32_t* recs, int n) {
                 InterlockedIncrement(&g_gpuScaled);
             }
         }
-        if (g_biasOn <= 0) return;
+        if (g_biasOn <= 0 || bu->row >= kBiasUnits) return;   // Cine4 2026-11-25: demo rows: flake rule only
         const float* ax = vx + 16 + 8;    // fViewI row 2: the camera's z axis (points back toward the viewer)
         const float* cp = vx + 16 + 12;   // fViewI row 3: the camera position
         float p22 = vx[32 + 10], p32 = vx[32 + 14];   // fProj: near = P32 / P22
@@ -1240,6 +1262,68 @@ void ProbePresent() {   // one row per Present while the probe runs
     fprintf(g_probeFile, "\n");
     memset(g_pCnt, 0, sizeof g_pCnt); g_pSeq = 0; memset(g_pCtx, 0, sizeof g_pCtx); memset(g_pCtxN, 0, sizeof g_pCtxN); memset(g_pUnitRecs, 0, sizeof g_pUnitRecs);
     if (--g_probeLeft <= 0) { fclose(g_probeFile); g_probeFile = nullptr; }
+}
+
+// Cine4 2026-11-25 (game thread, every frame of a loaded LP1 stage; n = 0 when no cut-scene plays): the cut-scene's
+// effect units (uEffect, mpEffectList at +0xF0 (getter 0x005AD4D0), its path at res +4) -> the ones with LP1 GPU flakes join BiasFrame's table.
+static uintptr_t DemoUnitList(uintptr_t u, char* path, size_t n) {   // the unit's mpEffectList (+0xF0) and its path
+    __try {
+        uintptr_t efl = *(uintptr_t*)(u + 0xF0);
+        if (efl) { strncpy(path, (const char*)(efl + 4), n - 1); path[n - 1] = 0; }
+        return efl;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+void Lp1FxDemoUnits(const char* demo, void* const* units, int n) {
+    std::string name = demo && n > 0 ? demo : "";
+    if (name != g_demoGpuName) {
+        g_demoGpuName = name;
+        g_demoGpuList.clear();
+        g_demoN = 0;
+        if (!name.empty()) {
+            std::wstring file = g_gameDir + L"\\nativePC\\lpc\\fx\\demo\\" + std::wstring(name.begin(), name.end()) + L"\\gpu.txt";
+            if (FILE* f = _wfopen(file.c_str(), L"rb")) {
+                char line[4096];
+                while (fgets(line, sizeof(line), f)) {
+                    char key[128] = {};
+                    int at = 0;
+                    if (sscanf_s(line, "%127s %n", key, (unsigned)sizeof(key), &at) < 1 || !at) continue;
+                    std::vector<uint16_t> idx;
+                    for (const char* q = line + at; *q;) {
+                        char* e = nullptr; long v = strtol(q, &e, 10);
+                        if (e == q) break;
+                        if (v >= 0 && v < 4096) idx.push_back((uint16_t)v);
+                        q = *e == ',' ? e + 1 : e;
+                    }
+                    for (char* c = key; *c; c++) *c = (char)tolower((unsigned char)*c);
+                    if (!idx.empty()) g_demoGpuList.push_back({key, idx});
+                }
+                fclose(f);
+            }
+            Log("lp1 fx: demo %s: %zu effect lists with LP1 GPU flakes (gpu.txt)", name.c_str(), g_demoGpuList.size());
+        }
+    }
+    if (g_demoGpuList.empty()) { g_demoN = 0; return; }
+    int m = 0;
+    for (int i = 0; i < n && m < kDemoUnits; i++) {
+        uintptr_t u = (uintptr_t)units[i];
+        char path[128] = {};
+        uintptr_t efl = DemoUnitList(u, path, sizeof(path));
+        if (!efl || !path[0]) continue;
+        const char* base = strrchr(path, '\\'); base = base ? base + 1 : path;
+        std::string key(base);
+        for (char& c : key) c = (char)tolower((unsigned char)c);
+        for (auto& e : g_demoGpuList) {
+            if (e.first != key) continue;
+            if (g_demoUnits[m].unit != u || g_demoUnits[m].efl != efl || m >= g_demoN) {   // a new list on this row
+                memset(g_demoGpu[m], 0, sizeof g_demoGpu[m]);
+                for (uint16_t v : e.second) g_demoGpu[m][v] = 1;
+                g_demoUnits[m] = {u, efl};
+            }
+            m++;
+            break;
+        }
+    }
+    g_demoN = m;
 }
 
 // Flake 2026-11-25: Settings > DISPLAY, live. which 0 = WeatherParticles (0 off, 1 LP1, 2 Small), 1 = WeatherOpacity %
@@ -1510,6 +1594,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         j["draw_record_capacity"] = (double)g_submitCap; j["draw_record_peak_use"] = (double)g_submitPeak; g_submitPeak = 0;   // > 0: sprites were skipped for lack of primitive buffer
         j["gpu_flake_size"] = (double)g_gpuOn; j["gpu_flake_k"] = (double)g_gpuLastK; j["gpu_flake_submits"] = (double)InterlockedExchange(&g_gpuScaled, 0);   // Blizzard 2026-11-24
         j["weather_particles"] = std::string(g_gpuOn == 1 ? "LP1" : g_gpuOn == 2 ? "Small" : "Off"); j["weather_opacity"] = (double)g_flakeOpacity; j["gpu_flake_near_faded"] = (double)InterlockedExchange(&g_gpuFadedNear, 0);   // Flake 2026-11-25
+        j["demo_gpu_units"] = (double)g_demoN; j["demo_gpu_lists"] = (double)g_demoGpuList.size();   // Cine4 2026-11-25
         j["freecam_weather"] = (double)g_freecamWeather;
         j["lp1_depth_offset"] = (double)g_biasOn; j["depth_offset_sprites"] = (double)InterlockedExchange(&g_biasFixed, 0);   // Flicker2 2026-11-24
         j["depth_offset_behind"] = (double)InterlockedExchange(&g_biasBehind, 0); j["depth_offset_noview"] = (double)InterlockedExchange(&g_biasNoView, 0);

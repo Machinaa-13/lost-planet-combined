@@ -29,6 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "tools", "xfs"))
 import mtlib, lp1_esl as E, lp2_efl as L, lp1_tex
+import lp1_fxtypes as PT   # Puff 2026-11-24: LP1 element types 5 / 15 and trail mode 1
 
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
 SRC2 = os.path.join(mtlib.ROOT, "source-files", "LP2")
@@ -138,7 +139,9 @@ class Lp1Set:
             o = R(body, i * 0x40, "I")
             inst = dict(elem=o, group=R(body, i * 0x40 + 4, "i"), material=R(body, i * 0x40 + 8, "i"),
                         delay=R(body, i * 0x40 + 0x14, "hH"), pos=R(body, i * 0x40 + 0x20, "3f"),
-                        rot=R(body, i * 0x40 + 0x30, "3f"))
+                        rot=R(body, i * 0x40 + 0x30, "3f"),
+                        joint=R(body, i * 0x40 + 0x0C, "i"),   # Puff 2026-11-24: owner joint (element joints, demos)
+                        axis=body[i * 0x40 + 0x11])            # Puff 2026-11-24: base axis, 6 = the owner's direction
             self.instances.append(inst)
             if o not in self.elements:
                 self.elements[o] = Lp1Element(body, o)
@@ -449,13 +452,15 @@ class Converter:
         t = el.type
         if os.environ.get("LP1FX_SKIP_TYPES") and str(t) in os.environ["LP1FX_SKIP_TYPES"].split(","):
             return None, "type %d skipped (LP1FX_SKIP_TYPES, test)" % t
-        if t not in (0, 9, 1, 2, 12, 14) and not force_sprite:
+        if t not in (0, 9, 1, 2, 12, 14) + PT.TYPES and not force_sprite:   # Puff 2026-11-24: + PT.TYPES
             return None, "type %d" % t
+        if t != 1 and not force_sprite and el.f(0x78, "I") & 0x400 and PT.REFRACT_SPRITES_SKIP:   # Puff 2026-11-24
+            return None, "type %d with LP1's refraction technique (renderFlags 0x400): heat distortion, not drawn" % t
         if t == 1 and TRAILS_LP2 and not force_sprite and el.f(0x78, "I") & 0x400 and not REFRACT_WHITE:   # Flake4 2026-11-08
             # LP1 renderFlags 0x400 = technique bit 1 with a normal-map cell (lp2000 row 2); drawn as colour it is a
             # rainbow ribbon. REFRACT_WHITE draws it as colour x the cell's alpha instead (texture_white)
             return None, "type 1 trail with LP1's refraction technique (renderFlags 0x400)"
-        if t == 1 and TRAILS_LP2 and not force_sprite and el.b[el.o + 0xB1] != 0:   # Flake4 2026-11-08
+        if t == 1 and TRAILS_LP2 and not force_sprite and el.b[el.o + 0xB1] not in ((0, 1) if PT.TRAIL1 else (0,)):   # Flake4 2026-11-08 (Puff 2026-11-24: mode 1)
             # LP1 build modes 1 (a fixed polyline from the element's points, 0x004E3730) and 2 (0x004E3920) differ from
             # LP2's modes of the same number (LP2 mode 1 reads a 0x6C-byte parameter block at draw +0x1B0 and crashed
             # in 0x005CD6E0 with our empty one); only mode 0 (the same code in both games) is ported
@@ -492,6 +497,11 @@ class Converter:
         ip = inst["pos"]
         L.setf(c, 0x030, "3f", ip[0] + off[0], ip[1] + off[1], ip[2] + off[2])
         L.setf(c, 0x040, "4f", *quat_y(ry))
+        if getattr(self, "element_joints", False) and inst.get("joint", -1) >= 0:   # Puff 2026-11-24
+            # LP1 puts each instance on its own joint of the owner (ESL instance +0x0C); LP2's element common +0x3C is
+            # the same thing (element instance +0x3C -> uEffect::parentJointMatrix 0x005B8CD0 on the unit's mpParent).
+            # Without it a set's instances all sat on the record's one mParentNo (d22x01_14_a: joints 43 / 45 / 47 / 49)
+            L.setf(c, 0x03C, "i", inst["joint"] & 0xFF)
         attach = struct.unpack_from("<I", c, 0x70)[0]
         attach = (attach & ~0xF0) | ((2 if world_pos else 0) << 4)   # posMode 2 = scenery (unit at origin), 0 = follow unit
         L.setf(c, 0x070, "I", attach)
@@ -598,7 +608,7 @@ class Converter:
         L.setf(d, 0x058, "f", frame_speed)
         L.setf(d, 0x05C, "f", 0.0)
         refract = t == 1 and el.f(0x78, "I") & 0x400   # Flake4 2026-11-08: see texture_white
-        L.setf(d, 0x070, "s64", (self.texture_white if refract else self.texture)(el.textures[0]) if el.textures else "")
+        L.setf(d, 0x070, "s64", (self.texture_white if refract else self.texture)(el.textures[0]) if el.textures and t not in PT.TYPES else "")   # Puff 2026-11-24: not for 5 / 15
         if refract:   # a see-through shimmer in LP1, not an opaque sheet: alpha and brightness scaled (by eye vs LP1)
             for q in (0x048, 0x04C):
                 col = struct.unpack_from("<I", d, q)[0]
@@ -622,7 +632,12 @@ class Converter:
         mk = el.mk
         mo = el.motion
         warn = None
-        if mo is None or mk == 0 or mk > 4:
+        m7 = PT.motion7(self, el, tpl.motion1) if mk in (7, 10) and mo is not None else None   # Puff 2026-11-24
+        if m7 is not None:   # LP1 motion kinds 7 / 10: along a path from the emitter (see lp1_fxtypes.motion7)
+            m, lk, warn = m7
+            if inst.get("axis") == 6 and not world_pos:   # owner direction: attach posMode PT.M7_POSMODE (motion7)
+                L.setf(c, 0x070, "I", (struct.unpack_from("<I", c, 0x70)[0] & ~0xF0) | PT.M7_POSMODE << 4)
+        elif mo is None or mk == 0 or mk > 4:
             if mk in (5, 8):
                 ring = self.strip_ring(E.cstr(b[mo + 0x30:mo + 0x70]), b[mo + 0x70])
                 if ring:
@@ -666,6 +681,8 @@ class Converter:
             else:
                 L.setf(m, 0x40, "ff", *pair(b, mo + 0x18))      # damping per tick
             L.setf(m, 0x48, "HH", 0, 0)
+        if t in PT.TYPES and not force_sprite:   # Puff 2026-11-24: models (LP2 kind 5) and point lights (kind 10)
+            return PT.finish(self, inst, el, c, d, env, m, ek, lk, warn)
         if force_sprite:
             ek = 1
             env = bytearray(struct.pack("<HHHHHHHH", 0, 0, 65535, 0, 0, 0, 0, 0))
@@ -674,6 +691,10 @@ class Converter:
             warn = (warn + "; " if warn else "") + "type %d drawn as sprites" % t
         if t == 1 and TRAILS_LP2 and not force_sprite:   # Flake4 2026-11-08
             d = trail_block(d, b, o)
+            if b[o + 0xB1] == 1:   # Puff 2026-11-24: build mode 1 (fixed polyline) -> LP2 history mode 1
+                d, c, why = PT.trail_mode1(self, inst, el, d, c)
+                if d is None:
+                    return None, why
             warn = "; ".join(w for w in (warn or "").split("; ") if w and "drawn as sprites" not in w) or None
             el2 = L.Element([2, 1, ek, lk], [bytes(c), bytes(d), bytes(env) if ek else None, bytes(m)])
             return el2, warn
@@ -780,7 +801,7 @@ def draw_order(els, core=False, key_base=None):
             print("  warning: %d elements > SCENERY_KEY_SLOT %d (keys spill into the next set's band)" % (n, SCENERY_KEY_SLOT))
         for rank, i in enumerate(order):
             el = els[i]
-            if not el.blocks[1] or len(el.blocks[1]) < 0x18:
+            if not el.blocks[1] or len(el.blocks[1]) < 0x18 or el.kinds[1] == 10:   # Puff 2026-11-24: not lights
                 continue
             d = bytearray(el.blocks[1])
             f04 = struct.unpack_from("<I", d, 0x04)[0]
@@ -792,7 +813,7 @@ def draw_order(els, core=False, key_base=None):
             el.blocks[1] = bytes(d)
         return els
     for i, el in enumerate(els):
-        if not el.blocks[1] or len(el.blocks[1]) < 0x18:
+        if not el.blocks[1] or len(el.blocks[1]) < 0x18 or el.kinds[1] == 10:   # Puff 2026-11-24: not lights
             continue
         d = bytearray(el.blocks[1])
         f04 = struct.unpack_from("<I", d, 0x04)[0]
