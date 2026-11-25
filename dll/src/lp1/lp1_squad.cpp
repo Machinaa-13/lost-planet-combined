@@ -450,7 +450,8 @@ bool SafeFire(void* think, u8* u, int slot) {
 // a member's gun stayed on its 4 s timer after the first shot (LP2w 2026-11-24: 238 fire calls, 1 shot).
 using WpTick_t = void(__fastcall*)(u8* wp, void* edx);
 void WeaponTick(u8* u) {
-    for (int s = 0; s < 8; s++) {
+    for (int s = 0; s < 2; s++) {   // the guns only: ticking the anchor (slot 6) while we drive kept a member pinned
+                                    // (squad_facing: #2 stood at z -50076 running into nothing)
         u8* wp = nullptr;
         if (!Rd(u + 0x1688 + s * 4, &wp) || !wp) continue;
         __try { ((WpTick_t)0x00C7A790)(wp, nullptr); ((WpTick_t)(*(void***)wp)[0x5C4 / 4])(wp, nullptr); } __except (EXCEPTION_EXECUTE_HANDLER) {}
