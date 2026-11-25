@@ -11,3 +11,10 @@ void Lp1CrumbleInstall();   // Lp1MissionInstall (mission.cpp, one call)
 bool Lp1CrumbleBreak(int n, const char* cls, const float pos[3], float yawDeg, bool quiet);
 void Lp1CrumbleReset(int n);   // "mission break <n> reset": the door's own model back
 namespace door { struct Json; Json CrumbleCommand(const std::vector<std::string>& args, const std::string& agent); }
+// Crumble2 2026-11-24: LP1's break pieces live in LP2's Havok (lp1_crumble_live.cpp; [LP1Test] CrumbleLive=1).
+// Lp1CrumbleBreak tries it first for uOm863f / uOm8604; false (+ why) = the flipbook / approximate bake as before.
+void Lp1CrumbleLiveInstall();
+bool Lp1CrumbleLiveOn();
+bool Lp1CrumbleLiveBreak(int n, const char* cls, const float pos[3], float yawDeg, std::string* why);
+void Lp1CrumbleLiveReset(int n);
+void Lp1CrumbleLiveJson(door::Json& j);
