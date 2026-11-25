@@ -56,7 +56,7 @@ def copy_pids(copy):
     exe = os.path.join(ml.GAME, copy, "LP2DX11.exe").lower()
     out = subprocess.run(["powershell", "-NoProfile", "-Command",
                           "Get-CimInstance Win32_Process -Filter \"Name='LP2DX11.exe'\" | ForEach-Object { "
-                          "\"$($_.ProcessId)|$($_.ExecutablePath)\" }"], capture_output=True, text=True).stdout
+                          "\"$($_.ProcessId)|$($_.ExecutablePath)\" }"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     pids = []
     for l in out.splitlines():
         if "|" in l:
@@ -385,7 +385,7 @@ class Smoke:
             return True
         r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                             os.path.join(ml.WORK, "gamecopy", "install_build.ps1"), "-Build", self.build, "-Copy",
-                            self.copy], capture_output=True, text=True)
+                            self.copy], capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.say("install: %s" % (r.stdout.strip() or r.stderr.strip()))
         return r.returncode == 0
 
@@ -406,11 +406,12 @@ class Smoke:
         own_warp = not warp or before_gameplay is not None or not os.path.exists(script)
         self.res["launcher"] = "start_copy.ps1" if os.path.exists(script) else "smoke.py (CreateProcess, no activate)"
         if os.path.exists(script):
+            self.launched = True   # from here on quit() closes the copy even if this method dies before the pid
             args = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Copy", self.copy,
                     "-GuardSeconds", "15", "-Guard"]
             if not own_warp:
                 args += ["-Warp", "direct 1 8", "-WarpDelay", "10"]
-            pr = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            pr = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
             for l in pr.stdout:
                 if l.strip():
                     self.say("start_copy: " + l.strip())
@@ -577,7 +578,7 @@ class Smoke:
         out = os.path.join(ml.SCRATCH, "scenarios-%s-%s.json" % (self.copy, datetime.datetime.now().strftime("%H%M%S")))
         t0 = time.time()
         p = subprocess.run([sys.executable, run, os.path.join(base, "scenarios", "suite"), "--copy", self.copy,
-                            "--tags", tags, "--json", out, "--agent", AGENT], capture_output=True, text=True,
+                            "--tags", tags, "--json", out, "--agent", AGENT], capture_output=True, text=True, encoding="utf-8", errors="replace",
                            cwd=base)
         last = [l for l in (p.stdout or "").splitlines() if l.strip()]
         r.update(json=out, load_s=round(time.time() - t0, 1), summary=last[-1] if last else "", exit=p.returncode)
@@ -687,7 +688,7 @@ class Smoke:
         ex = exclude.get(stop) or exclude.get("*")
         if ex:
             args += ["-Exclude", ";".join(",".join(str(v) for v in q) for q in ex)]
-        p = subprocess.run(args, capture_output=True, text=True)
+        p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
         try:
             d = json.loads(p.stdout.strip().splitlines()[-1])
         except Exception:
@@ -790,8 +791,7 @@ class Smoke:
                     self.mover.stop = True
                 time.sleep(2)
         finally:
-            if self.pid and alive(self.pid):
-                self.quit()
+            self.quit()   # also when start-up died before the pid was known (quit finds it)
             shutil.copyfile(bak, ini)
             os.remove(bak)
             self.res["crash_files_at_end"] = sorted(self.crash_files() - getattr(self, "crash0", set()))
@@ -814,6 +814,15 @@ class Smoke:
         return "\n".join(lines)
 
     def quit(self):
+        if not self.pid and getattr(self, "launched", False):
+            # lead 2026-11-24: a crash inside start() (decoding start_copy's output with Chris's Discord title in it)
+            # left the copy running: no pid yet. preflight made sure no LP2DX11.exe of this copy ran before, so
+            # the one running now is the one this smoke started.
+            pids = copy_pids(self.copy)
+            if len(pids) == 1:
+                self.pid = pids[0]
+                self.say("quit: the copy's pid wasn't known yet (start-up interrupted): pid %d from the process list"
+                         % self.pid)
         if not self.pid or not alive(self.pid):
             return "not running"
         if self.keep:

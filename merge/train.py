@@ -9,7 +9,7 @@
 A train (holds the gate lock once):
   1. members: the names given (their branch tips, in the order given), or with no names every team/* branch that
      asked (--queue; the commit recorded then) plus every branch whose last gate result is READY within
-     --ready-hours (default 24; the commit that was READY), oldest request / result first. Only branch flow: a
+     --ready-hours (default 24; the commit that was READY; --queue-only: requests only), oldest request / result first. Only branch flow: a
      mark-flow teammate (no team/<name>) is refused and stays on the single path (gate.py <Name> --marks).
   2. merges them one after another onto main, each one a --no-ff merge commit like a single gate run makes
      ("Merge team/x (X): n commit(s)"), built in git's object store (git merge-tree + commit-tree: no checkout per
@@ -214,7 +214,7 @@ def _pid_alive(pid):
     if not pid:
         return False
     import subprocess
-    out = subprocess.run(["tasklist", "/FI", "PID eq %d" % int(pid), "/NH"], capture_output=True, text=True).stdout
+    out = subprocess.run(["tasklist", "/FI", "PID eq %d" % int(pid), "/NH"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     return str(pid) in out
 
 
@@ -270,7 +270,7 @@ def pick_members(a, main):
                                         q.get("requested", ""), q.get("scenarios", ""))
         horizon = time.time() - a.ready_hours * 3600
         gd = os.path.join(ml.SCRATCH, "gate")
-        for d in (os.listdir(gd) if os.path.isdir(gd) else []):
+        for d in (os.listdir(gd) if os.path.isdir(gd) and not getattr(a, "queue_only", False) else []):
             g = _read_json(os.path.join(gd, d, "gate.json"))
             if not g or g.get("flow") not in ("branch", "train") or not str(g.get("verdict", "")).startswith("READY"):
                 continue

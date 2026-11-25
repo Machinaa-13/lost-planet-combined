@@ -499,6 +499,8 @@ def _args():
     tr.add_argument("--note", help="--queue: a line for the lead")
     tr.add_argument("--ready-hours", type=float, default=24.0, help="--train without names: READY gate results "
                     "this recent are taken (default 24)")
+    tr.add_argument("--queue-only", action="store_true", help="--train without names: only queue requests, no "
+                    "READY results")
     tr.add_argument("--serial-builds", action="store_true", help="--train: default and split one after the other")
     tr.add_argument("--no-branch-scenarios", action="store_true", help="--train: don't add the members' queued "
                     "--scenarios tags to the smoke")
@@ -576,7 +578,7 @@ def _locked_main():
             try:
                 held = open(lock, encoding="utf-8").read().strip()
                 pid = int(held.split()[0])
-                alive = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"], capture_output=True, text=True).stdout
+                alive = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
                 if str(pid) not in alive:
                     os.remove(lock); continue   # stale lock from a run that died
             except (OSError, ValueError, IndexError):
