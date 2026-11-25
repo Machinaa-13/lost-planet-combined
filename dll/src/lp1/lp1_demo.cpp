@@ -287,11 +287,12 @@ std::string BaseName(const char* name) {
 }
 
 // ---------------------------------------------------------------- state
-enum class St { Idle, FadeOut, Playing, Ending, FadeIn };
+enum class St { Idle, FadeOut, Playing, Ending, FadeIn, Hold };
 const char* StName(St s) {
     switch (s) {
     case St::Idle: return "idle"; case St::FadeOut: return "fade out"; case St::Playing: return "playing";
     case St::Ending: return "ending"; case St::FadeIn: return "fade in";
+    case St::Hold: return "hold black";
     }
     return "?";
 }
@@ -305,6 +306,15 @@ const std::vector<int> kSceneryLines = {35, 44, 48};   // uScr scenery, effects,
 std::vector<std::string> g_queue;   // demos that follow the playing one (LP1's flow: d22x06 -> d22x00, d22x02 -> d70000)
 bool g_chain = false;               // the next demo starts from black with the world still hidden
 bool g_missionEnd = false;          // Cine2 2026-11-08: the playing list is a mission's end (no stage music after it)
+// Cine5 2026-11-25 (s223-VI11): after a mission's closing demos LP1 goes from black straight to its InterMission
+// screen; ours faded the stage back in first (~1 s of the s223 bay, camera inside the parked VS) and the screen then
+// faded in over it. Hold: the world is given back under black and the flow goes on (not busy); the black stays until
+// the next screen is drawn (Lp1DemoScreenUp from mission.cpp's draw), which then fades in from black. [LP1Test]
+// DemoHoldBlack=0 = the old fade back in.
+bool g_holdBlack = true;
+std::atomic<bool> g_screenUp{false};   // the flow's next screen (InterMission) drew: the hold ends
+std::atomic<bool> g_holding{false};    // Lp1DemoHolding (ui_intermission: fade in from black)
+constexpr double kHoldMax = 5.0;       // no screen came (door-played list, flow off): fade back in after this
 bool g_intro = true;                // [LP1Test] DemoIntro: Mission 0's opening demos on a fresh s223 load
 std::vector<BYTE*> g_pending;      // references of a dropped demo, released a second later (Step)
 double g_pendingAt = 0;
@@ -586,6 +596,7 @@ void Drop(const char* why) {
     g_strq = nullptr;
     g_pendingAt = NowS();
     g_black = 0;
+    g_holding = false;   // Cine5 2026-11-25
     g_subIdx = -1;
     SetState(St::Idle);
 }
@@ -674,6 +685,25 @@ void Step(float dt) {
             }
             ShowWorld();
             g_shotCam.hideHud = g_savedHud;
+            if (g_missionEnd && g_holdBlack) {   // Cine5 2026-11-25: LP1 goes from black to the next screen
+                g_screenUp = false;
+                g_holding = true;
+                Note("mission end: black held for the flow's next screen");
+                SetState(St::Hold);
+            } else SetState(St::FadeIn);
+        }
+        return;
+    case St::Hold:
+        g_black = 1.f;
+        if (g_screenUp.exchange(false)) {
+            Note("mission end: the next screen is up after %.2f s of black", t);
+            g_black = 0;
+            g_holding = false;
+            g_missionEnd = false;
+            SetState(St::Idle);
+        } else if (t >= kHoldMax) {
+            Note("mission end: no screen after %.1f s of black: fade back in", t);
+            g_holding = false;
             SetState(St::FadeIn);
         }
         return;
@@ -743,6 +773,7 @@ void Lp1DemoInstall() {
     g_intro = IniInt(L"LP1Test", L"DemoIntro", 1) != 0;
     g_debug = IniInt(L"LP1Test", L"DemoDebug", 0);
     g_orphanFix = IniInt(L"LP1Test", L"DemoOrphanFix", 1) != 0;   // Cine2 2026-11-06
+    g_holdBlack = IniInt(L"LP1Test", L"DemoHoldBlack", 1) != 0;   // Cine5 2026-11-25
     g_stageShadow = IniInt(L"LP1Test", L"DemoStageShadow", 0) != 0;   // Cine2 2026-11-08
     wchar_t buf[256];
     std::wstring ini = g_gameDir + L"\\LPC.ini";
@@ -823,8 +854,11 @@ bool Lp1DemoMissionEnd(int mission, const char* who) {
 bool Lp1DemoBusy() {
     std::lock_guard<std::mutex> l(g_m);
     if (g_stale || !InGameScene()) return false;
-    return g_st != St::Idle || !g_queue.empty();
+    return (g_st != St::Idle && g_st != St::Hold) || !g_queue.empty();   // Cine5 2026-11-25: Hold lets the flow go on
 }
+
+void Lp1DemoScreenUp() { g_screenUp = true; }   // Cine5 2026-11-25 (Present thread, no lock)
+bool Lp1DemoHolding() { return g_holding; }     // Cine5 2026-11-25 (any thread, no lock)
 
 const char* Lp1DemoLookName() {   // Cine2 2026-11-07 (game thread)
     static char name[32];

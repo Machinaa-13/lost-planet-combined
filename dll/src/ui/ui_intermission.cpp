@@ -21,11 +21,14 @@
 #include <string>
 #include <vector>
 
+bool Lp1DemoHolding();   // lp1\lp1_demo.h (Cine5 2026-11-25)
+
 namespace ui {
 namespace {
 
 int g_mission = -1;        // the mission the screen was set up for
 float g_t = 0.f;           // seconds on screen (UI time)
+bool g_fromBlack = false;  // Cine5 2026-11-25: came up over the black held after a mission's closing demos (LP1: from black)
 bool g_all = false;        // the whole text shows (typed out or skipped)
 int g_lastSeenMission = 0; // door: last mission shown
 Lp1ObjState g_rd;
@@ -68,7 +71,7 @@ void Diamond(ImDrawList* dl, float x, float cy, float r, ImU32 c) {
 
 // LP1's picture with the fill rule (Chris 2026-10-30: "if it doesn't fit then we blur")
 void Background(ImDrawList* dl, float W, float H, float a) {
-    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(0, 0, 0, (int)(255 * a)));
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(0, 0, 0, g_fromBlack ? 255 : (int)(255 * a)));
     ID3D11ShaderResourceView* pic = UiPicture("lp1\\intermission\\itmbg_00.png");
     ID3D11ShaderResourceView* blur = UiPicture("lp1\\intermission\\itmbg_00_blur.png");
     if (pic) {
@@ -98,6 +101,7 @@ void IntermissionFrame(ImDrawList* dl, float W, float H, float dt, const InputFr
         g_mission = im.mission;
         g_lastSeenMission = im.mission;
         g_t = 0.f;
+        g_fromBlack = Lp1DemoHolding();   // Cine5 2026-11-25 (lp1_demo.cpp: the closing demos' black is still up)
         g_all = false;
         g_rd = Lp1ObjState();
         g_haveRd = Lp1RundownFor(im.mission, &g_rd);

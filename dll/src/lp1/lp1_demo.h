@@ -39,6 +39,10 @@ const char* Lp1DemoLookName();               // Cine2 2026-11-07: the demo on sc
 // ---- overlay (mission.cpp Lp1MissionOverlayWanted / Lp1MissionDraw, Present thread)
 bool Lp1DemoOverlayWanted();
 void Lp1DemoDraw();
+void Lp1DemoScreenUp();                      // Cine5 2026-11-25: the flow's next screen (InterMission) drew: a
+                                             // mission end's held black can go (mission.cpp Lp1MissionDraw)
+bool Lp1DemoHolding();                       // Cine5 2026-11-25: black held after a mission's closing demos
+                                             // (ui_intermission: fade in from black, as LP1)
 
 // ---- door (mission_door.cpp): mission demo [status] | demo play <name> | demo skip
 door::Json Lp1DemoJson();
