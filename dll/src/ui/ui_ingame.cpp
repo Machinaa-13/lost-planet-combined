@@ -25,6 +25,7 @@
 #include "../dev/warp.h"
 #include "../lp1/mission.h"
 #include "../lp1/lp1_marks.h"   // Results 2026-11-08: Lp1MarksResetRun
+#include "../lp1/lp1_hints.h"   // LP1's hint screens hold the game with the same pause call
 #include "../lp1/lp1_flow.h"    // Flow 2026-11-24: Lp1FlowFrame
 #include "../door/json.h"
 #include "../rebuild/rebuild.h"
@@ -170,7 +171,7 @@ void __fastcall hkPdaOpen(u8* ctrl, void* edx) {
     if (!g_np || !g_enabled) return;
     u8* p = PdaOf(LocalChar(0));
     if (!p || before || !PdaRequested(p)) return;
-    if (g_open || g_closing) { TakePdaRequest(p); return; }  // ours is (still) up: the PDA stays shut
+    if (g_open || g_closing || Lp1HintModal()) { TakePdaRequest(p); return; }  // ours (or LP1's solo hint screen) is up: the PDA stays shut
     if (OverlayOpen() || !InGameplay()) return;               // let LP2 do what it does (e.g. tutorial PDA)
     static int logged;
     if (logged < 12) {
@@ -1408,6 +1409,7 @@ void IngameGameThread() {
     // pause / unpause: LP2's own calls (offline only; the pause itself checks the network flag too)
     bool want = g_wantPause && g_open;
     if (g_action != 0) want = false;
+    if (Lp1HintWantsPause()) want = true;   // LP1's hint screen is up (lp1_hints.cpp): LP1 pauses the game for it
     if (want && !g_paused && !Online() && InGameplay()) {
         if (CallSafe(0x00F29700)) { g_paused = true; Log("ingame: game paused (0x00F29700)"); }
     } else if (!want && g_paused) {

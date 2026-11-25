@@ -263,14 +263,24 @@ bool InZone(const FlagZone& z, const float p[3]) {
 void ZoneLevelFrame() {
     float me[3];
     if (!g_zoneLevel || g_flagZones.empty() || !PlayerPos(me)) return;
+    // Hint 2026-11-24 (parity s223-HU13): LP1 runs the overlapping zones within one frame (h18 clears 0/5, h19 sets it
+    // again), so what anyone sees after the frame is the last zone's word. Writing each step made the flag flicker
+    // (clear + set, logged, every frame): only the frame's end result is applied now, once, by the zone that decides it.
+    struct Net { int kind, no, ctrl, index; };
+    Net net[16];
+    int n = 0;
     for (auto& z : g_flagZones) {
         if (!InZone(z, me)) continue;
-        bool now = Lp1MissionTest(z.kind, z.no);
-        if (now != (z.ctrl == 1)) {
-            char who[48];
-            _snprintf_s(who, _TRUNCATE, "h%d (LP1 every frame inside)", z.index);
-            Lp1MissionFlag(z.kind, z.no, z.ctrl, who);
-        }
+        int i = 0;
+        while (i < n && !(net[i].kind == z.kind && net[i].no == z.no)) i++;
+        if (i == n) { if (n == 16) continue; n++; }
+        net[i] = {z.kind, z.no, z.ctrl, z.index};
+    }
+    for (int i = 0; i < n; i++) {
+        if (Lp1MissionTest(net[i].kind, net[i].no) == (net[i].ctrl == 1)) continue;
+        char who[48];
+        _snprintf_s(who, _TRUNCATE, "h%d (LP1 every frame inside)", net[i].index);
+        Lp1MissionFlag(net[i].kind, net[i].no, net[i].ctrl, who);
     }
 }
 

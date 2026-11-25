@@ -12,6 +12,8 @@
 #include "../ui/ui_custom.h"  // Tailor 2026-11-02: loadout screen fields (custom.*)
 #include "../ui/ui_keys.h"    // Keys 2026-11-02: settings pages / keybinds fields (keys.*)
 #include "../dev/bgcopy.h"   // Gate 2026-11-06: background copies (input.*)
+#include "../lp1/lp1_hints.h"  // Hint 2026-11-24: lp1.hint*
+#include "../ui/ui.h"          // Hint 2026-11-24: ui.capturing
 #include "../ui/ui_intermission.h"  // Flow 2026-11-24: LP1's InterMission screen (ui.intermission*)
 #include "../lp1/lp1_flow.h"         // Flow 2026-11-24: LP1 AI partners rule (lp1.partners*)
 #include <cmath>
@@ -129,6 +131,20 @@ bool SetLp1Partners(double v) { ui::IniWrite(L"Rules", L"Lp1Partners", v != 0 ? 
 bool GetLp1PartnersMade(double* v) { *v = Lp1PartnersMade(); return true; }
 bool GetLp1FlowBusy(double* v) { *v = Lp1FlowBusy() ? 1 : 0; return true; }
 bool NoSet(double) { return false; }
+// Hint 2026-11-24: LP1's hint screens (lp1\lp1_hints.cpp); writes run at the safe point (game thread)
+bool GetLp1Hint(double* v) { return Lp1HintDoorGet("page", v); }
+bool SetLp1Hint(double v) { return Lp1HintDoorSet("page", v); }
+bool GetLp1HintState(double* v) { return Lp1HintDoorGet("state", v); }
+bool GetLp1HintShown(double* v) { return Lp1HintDoorGet("shown", v); }
+bool GetLp1HintUp(double* v) { return Lp1HintDoorGet("upSeconds", v); }
+bool GetLp1HintQueued(double* v) { return Lp1HintDoorGet("queued", v); }
+bool SetLp1HintClose(double v) { return Lp1HintDoorSet("close", v); }
+bool GetLp1HintClose(double* v) { *v = 0; return true; }
+bool GetLp1HintCoop(double* v) { return Lp1HintDoorGet("coop", v); }
+bool SetLp1HintCoop(double v) { return Lp1HintDoorSet("coop", v); }
+bool GetLp1HintCoopCard(double* v) { return Lp1HintDoorGet("coopCard", v); }
+bool GetLp1HintHumans(double* v) { return Lp1HintDoorGet("humans", v); }
+bool GetUiCapturing(double* v) { *v = UiCapturing() ? 1 : 0; return true; }   // Hint 2026-11-24
 // Clock 2026-11-06: door time control (door\clock.cpp), read-only time.* fields for `door.py wait`
 extern "C" bool LpcClockField(const char* name, double* v);  // Clock 2026-11-06 (C linkage: this is the anonymous namespace)
 #define CLOCKF(n) bool GetTm_##n(double* v) { return LpcClockField(#n, v); }            // Clock 2026-11-06
@@ -155,6 +171,7 @@ BGF(gated) BGF(front) BGF(backgroundInput) BGF(noActivate) BGF(droppedMouse) BGF
 BGF(droppedRumble) BGF(blockedCursor) BGF(blockedFocus) BGF(handBacks) BGF(activations) BGF(clickActivations) BGF(xinputHooked)
 BGF(sinks) BGF(armed) BGF(selfTest) BGF(blockedClip) BGF(blockedCursorPos) BGF(blockedHide)
 BGF(yieldFps) BGF(chrisRunning)  // Smooth 2026-11-06
+BGF(hidden) BGF(raisesBlocked) BGF(hangReports)  // Guard2 2026-11-24
 bool SetBg_selfTest(double v) { return BgCopyDoorSet("selfTest", v); }
 #undef BGF
 // Mouse 2026-11-07: the cursor owner (mouseclip.cpp)
@@ -345,6 +362,17 @@ const Field kFields[] = {
     {"ui.lp1rank", nullptr, 0, T::Fn, -1, 4, false, "ui", "the LP1 report's rank (ours; 0 S .. 4 D), -1 none", GetUiLp1Rank, NoSet},
     {"ui.marks", nullptr, 0, T::Fn, 0, 65535, false, "ui", "LP1 target marks found in the run the report shows (bit n = letter n of the mission's word)", GetUiMarks, NoSet},
     {"lp1.marks", nullptr, 0, T::Fn, 0, 65535, false, "lp1", "LP1 target marks found in this mission run so far (bit n = letter n)", GetUiMarksNow, NoSet},
+    // Hint 2026-11-24: LP1's hint screens
+    {"lp1.hint", nullptr, 0, T::Fn, 1, 9, true, "lp1", "LP1 hint page on screen (-1 none); write N = show page N (test, no flags; shows when the game may stop)", GetLp1Hint, SetLp1Hint},
+    {"lp1.hintClose", nullptr, 0, T::Fn, 1, 1, true, "lp1", "write 1 = close the LP1 hint page (as A / Enter)", GetLp1HintClose, SetLp1HintClose},
+    {"lp1.hintState", nullptr, 0, T::Fn, 0, 3, false, "lp1", "LP1 hint screen: 0 idle, 1 LP1's delay, 2 up (game held), 3 closing (0.33 s)", GetLp1HintState, NoSet},
+    {"lp1.hintShown", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 hint pages shown since the start", GetLp1HintShown, NoSet},
+    {"lp1.hintQueued", nullptr, 0, T::Fn, 0, 99, false, "lp1", "LP1 hint pages waiting (cut-scene, pause menu, LP1's delay)", GetLp1HintQueued, NoSet},
+    {"lp1.hintUpSeconds", nullptr, 0, T::Fn, -1, 1e9, false, "lp1", "how long the last LP1 hint page was up (s, -1 none yet)", GetLp1HintUp, NoSet},
+    {"lp1.hintCoop", nullptr, 0, T::Fn, -1, 1, true, "lp1", "read: LP1 hints run in co-op mode now (online or 2+ humans); write -1 auto, 0 never, 1 always (test the co-op card alone)", GetLp1HintCoop, SetLp1HintCoop},
+    {"lp1.hintCoopCard", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the LP1 hint page on screen is a co-op card (local, no pause, no hold, input to the game)", GetLp1HintCoopCard, NoSet},
+    {"ui.capturing", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = our UI takes the keyboard / mouse / pad from the game now (menus, solo LP1 hint pages)", GetUiCapturing, NoSet},
+    {"lp1.humans", nullptr, 0, T::Fn, 0, 16, false, "lp1", "human players (sGameManager mPlayerNum - sNetRuleMediator aiSlot)", GetLp1HintHumans, NoSet},
     // Flow 2026-11-24: LP1's InterMission screen, the flow between missions, the LP1 AI partners host rule
     {"ui.intermission", nullptr, 0, T::Fn, 0, 11, true, "ui", "LP1 InterMission screen: read = mission shown (0 = not up); write N = show mission N's (test, no mission behind it), 0 = close the test one (Flow 2026-11-24)", GetUiIm, SetUiIm},
     {"ui.intermissiontyped", nullptr, 0, T::Fn, 1, 1, true, "ui", "1 = the briefing text is all on screen; write 1 = show all now (as the first press)", GetUiImTyped, SetUiImShowAll},
@@ -430,6 +458,9 @@ const Field kFields[] = {
     {"input.selfTest", nullptr, 0, T::Fn, 1, 1, true, "input", "write 1 (copy in the background) = feed fake mouse / keys / pad / cursor calls through the gate; read = bits passed, 0xFF all (LPC.log line), -1 not run", GetBg_selfTest, SetBg_selfTest},
     {"input.yieldFps", nullptr, 0, T::Fn, 0, 0, false, "input", "Smooth 2026-11-06: the frame cap this copy runs at because Chris's game\\LP2 runs ([Dev] YieldFps, default 60); 0 = none", GetBg_yieldFps, NoSet},
     {"input.chrisRunning", nullptr, 0, T::Fn, 0, 0, false, "input", "Smooth 2026-11-06: 1 = Chris's game (the un-renamed sPlanetMain mutex) is running", GetBg_chrisRunning, NoSet},
+    {"input.hidden", nullptr, 0, T::Fn, 0, 0, false, "input", "Guard2 2026-11-24: 1 = the window is a tool window that never activates ([Dev] HideWindow=1): not in Alt+Tab / taskbar, kept at the bottom of the z-order", GetBg_hidden, NoSet},
+    {"input.raisesBlocked", nullptr, 0, T::Fn, 0, 0, false, "input", "Guard2 2026-11-24: z-order changes of the window that were sent to the bottom instead (HideWindow=1)", GetBg_raisesBlocked, NoSet},
+    {"input.hangReports", nullptr, 0, T::Fn, 0, 0, false, "input", "Guard2 2026-11-24: hang reports written (no frame for [Dev] HangReport s: crash\\<time>-hang.txt + .dmp)", GetBg_hangReports, NoSet},
     // Mouse 2026-11-07: the cursor owner (mouseclip.cpp, notes\engine\input.md "Cursor owner")
     {"input.confine", nullptr, 0, T::Fn, 0, 1, true, "input", "[Mouse] ConfineCursor: 1 = the cursor is confined to the game window while it is in front (live switch; not saved)", GetMc_confine, SetMc_confine},
     {"input.simulateActive", nullptr, 0, T::Fn, 0, 1, true, "input", "1 = run the clip logic as if this copy were in front, on a virtual clip (input.simClip*): never the real one, never the foreground", GetMc_simulateActive, SetMc_simulateActive},
