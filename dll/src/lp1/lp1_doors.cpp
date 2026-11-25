@@ -18,6 +18,7 @@
 #include "lp1_doors.h"
 #include <cmath>
 #include <cstdio>
+#include <algorithm>
 #include <map>
 #include <mutex>
 #include <string>
@@ -70,6 +71,15 @@ struct Door {
     float mat[16] = {};       // model -> world (row-major, row vectors), from doors.txt mat= and pos=
     bool haveMat = false;
     bool loose = false;       // Crumble 2026-11-24: breaking (lp1_crumble.cpp flipbook): drawn, no push-out
+    // Hive2 2026-11-24: moving doors as flipbooks (lp1-port\lp1_iris.py): anim=<path %03d> nanim=N animdur=<s>, frame 0
+    // closed .. N-1 open; closeon=1: the flag CLOSES the door (s111's iris); se=<bank>:<request> as it shuts
+    std::string anim, seBank;
+    int nanim = 0, seReq = -1;
+    float animdur = 1.f;
+    bool closeon = false;
+    std::vector<void*> frames;   // our references (rModel), nullptr = not loaded yet
+    int nextLoad = 0, shown = -1;
+    float apos = -1.f;            // 0 closed .. 1 open; -1 = snap to the state at the first frame
 };
 
 std::recursive_mutex g_lock;
@@ -165,8 +175,19 @@ void LoadTable(const std::string& stage) {
             else if (k == "speed") d.speed = (float)atof(v.c_str());
             else if (k == "delay") d.delay = (float)atof(v.c_str());
             else if (k == "range") d.range = (float)atof(v.c_str());
+            else if (k == "anim") d.anim = v;                                  // Hive2 2026-11-24
+            else if (k == "nanim") d.nanim = atoi(v.c_str());
+            else if (k == "animdur") d.animdur = (float)atof(v.c_str());
+            else if (k == "closeon") d.closeon = atoi(v.c_str()) != 0;
+            else if (k == "se") { size_t c = v.find(':'); if (c != std::string::npos) { d.seBank = v.substr(0, c); d.seReq = atoi(v.c_str() + c + 1); } }
         }
         d.mat[12] = d.pos[0]; d.mat[13] = d.pos[1]; d.mat[14] = d.pos[2]; d.mat[15] = 1.f;
+        {   // Hive2 2026-11-24: the frame path must hold exactly one %03d
+            size_t pc = d.anim.find('%');
+            bool ok = pc != std::string::npos && d.anim.compare(pc, 4, "%03d") == 0 && d.anim.find('%', pc + 1) == std::string::npos;
+            if (!ok || d.nanim < 2 || d.nanim > 400 || !(d.animdur > 0.f)) { d.anim.clear(); d.nanim = 0; }
+            else d.frames.assign(d.nanim, nullptr);
+        }
         if (d.n > 0 && !d.model.empty() && !d.kind.empty() && d.haveMat) g_doors.push_back(d);
     }
     fclose(f);
@@ -291,6 +312,76 @@ void ToLocal(const float* m, const float p[3], float l[3]) {
     }
 }
 
+// ---------------------------------------------------------------- Hive2 2026-11-24: flipbook doors + the door's SE
+std::string FramePath(const Door& d, int k) { char b[300]; _snprintf_s(b, _TRUNCATE, d.anim.c_str(), k); return b; }
+void ReleaseFrames(Door& d) {
+    for (void*& m : d.frames) { SafeRelease(m); m = nullptr; }
+    d.nextLoad = 0; d.shown = -1;
+}
+// a few frames per mission frame (all of them share the door's textures, loaded by Create first); the one needed now
+// is loaded at once
+void StepAnim(Door& d, float dt) {
+    if (!d.nanim || !d.unit) return;
+    float target = d.state == 3 ? 1.f : 0.f;
+    if (d.apos < 0.f) d.apos = target;
+    else if (d.apos != target) {
+        float step = dt / d.animdur;
+        d.apos = d.apos < target ? (std::min)(target, d.apos + step) : (std::max)(target, d.apos - step);
+    }
+    int want = (int)floorf(d.apos * (d.nanim - 1) + 0.5f);
+    if (want < 0) want = 0;
+    if (want >= d.nanim) want = d.nanim - 1;
+    if (!d.frames[want]) d.frames[want] = SafeGetModel(FramePath(d, want).c_str());
+    for (int i = 0; i < 4 && d.nextLoad < d.nanim; d.nextLoad++) {
+        if (d.frames[d.nextLoad]) continue;
+        d.frames[d.nextLoad] = SafeGetModel(FramePath(d, d.nextLoad).c_str());
+        if (!d.frames[d.nextLoad]) Event("door %d: frame %s didn't load (lp1_doors.py, relink)", d.n, FramePath(d, d.nextLoad).c_str());
+        i++;
+    }
+    if (want != d.shown && d.frames[want] && SafeSetModel(d.unit, d.frames[want])) {
+        if (d.shown < 0 || want == 0 || want == d.nanim - 1)
+            Event("door %d (%s) shows frame %d of %d (%s)", d.n, d.cls.c_str(), want, d.nanim, want == 0 ? "closed" : want == d.nanim - 1 ? "open" : "moving");
+        d.shown = want;
+    }
+}
+BYTE** const kSound = (BYTE**)0x0185289C;            // sPlanet2Sound* (lp1_voice.cpp)
+using SePlay_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, int a4, int a5);   // 0x00577010, RET 0x14
+std::map<std::string, void*> g_seBanks;
+void* RawRes(void* dti, const char* path) {
+    __try {
+        u8* sr = Ptr(kPlanetResource);
+        return sr ? ((GetResource_t)0x0049FE10)(sr, nullptr, dti, path, 1) : nullptr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+void* SeBank(const std::string& bank) {
+    auto it = g_seBanks.find(bank);
+    if (it != g_seBanks.end()) return it->second;
+    std::string path = "lpc\\voice\\" + bank;
+    void* srq = nullptr;
+    std::wstring w(path.begin(), path.end());
+    DWORD a1 = GetFileAttributesW((g_gameDir + L"\\nativePC\\" + w + L".spc").c_str());
+    DWORD a2 = GetFileAttributesW((g_gameDir + L"\\nativePC\\" + w + L".srq").c_str());
+    // LP2 makes a resource file it can't open a fatal error: check the files first; the package before the request
+    if (a1 != INVALID_FILE_ATTRIBUTES && a2 != INVALID_FILE_ATTRIBUTES && RawRes((void*)0x018E241C, path.c_str()))
+        srq = RawRes((void*)0x018E19F0, path.c_str());
+    Event("SE bank %s %s", path.c_str(), srq ? "ok" : "missing (work\\lp1-port\\lp1_doorsfx.py; relink the copy)");
+    g_seBanks[bank] = srq;
+    return srq;
+}
+void PlayDoorSe(Door& d) {
+    if (d.seBank.empty() || d.seReq < 0) return;
+    u8* me = (u8*)Lp1MissionPlayer();
+    float p[3];
+    if (!me || !Rd(me + 0x30, &p[0]) || !Rd(me + 0x34, &p[1]) || !Rd(me + 0x38, &p[2])) return;
+    float dist = sqrtf((p[0] - d.pos[0]) * (p[0] - d.pos[0]) + (p[1] - d.pos[1]) * (p[1] - d.pos[1]) + (p[2] - d.pos[2]) * (p[2] - d.pos[2]));
+    if (dist > 4000.f) { Event("door %d: %s request %d quiet (%.0f m away)", d.n, d.seBank.c_str(), d.seReq, dist / 100.f); return; }
+    void* r = SeBank(d.seBank);
+    bool ok = false;
+    __try { BYTE* snd = *kSound; if (snd && r) { ((SePlay_t)0x00577010)(snd, nullptr, (BYTE*)r, d.seReq, -1, 0, 0); ok = true; } }
+    __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
+    Event("door %d: LP1 SE %s request %d %s (%.0f m away)", d.n, d.seBank.c_str(), d.seReq, ok ? "played" : "failed", dist / 100.f);
+}
+
 bool Blocking(const Door& d) {
     if (!d.unit || d.hidden) return false;
     if (d.kind == "prop") return false;   // Stage2 2026-11-07: LP1-only props (lp1_doors.py PROPS) are drawn only, no push-out
@@ -381,6 +472,7 @@ void StepDoor(Door& d, double now, float dt) {
                 Lp1MissionFlag(d.loadKind, d.loadNo, 1, "doors: LP1's uAk40 set-up 0x0079E9D0 sets it at stage load (s111)");
         }
         wantOpen = d.flagKind >= 0 && Lp1MissionTest(d.flagKind, d.flagNo);
+        if (d.closeon) wantOpen = !wantOpen;   // Hive2 2026-11-24: s111's iris: open until 13/6, then it shuts
     } else if (d.kind == "vsgate") {
         if (d.state == 0 && PlayerInVs()) Trigger(d, now, "your unit is a VS (LP1 0x0087BAA0 mode 1)");
         wantOpen = d.state > 0;
@@ -403,15 +495,17 @@ void StepDoor(Door& d, double now, float dt) {
     if (wantOpen && d.state == 0) Trigger(d, now, d.force == 1 ? "door command" : "its LP1 condition");
     if (!wantOpen && d.state != 0 && !(d.kind == "vsgate" && d.force != 0)) {
         if (d.state == 3) Event("door %d closed again", d.n);
+        if (d.state == 3 && d.closeon && d.apos >= 0.f) PlayDoorSe(d);   // Hive2: LP1 0x008839A0 plays request 12 as it shuts
         d.state = 0;
     }
     if (d.state == 1 && now - d.trigAt >= d.delay) {
         d.state = 3;
-        Event("door %d open (hidden, collision off)", d.n);
+        Event("door %d open (%s, collision off)", d.n, d.nanim ? "open frame" : "hidden");   // Hive2: flipbook doors stay drawn
         if (d.setKind >= 0) Lp1MissionFlag(d.setKind, d.setNo, 1, "doors: LP1 sets it when the gate is up");
     }
-    bool hide = d.state == 3;
+    bool hide = d.state == 3 && !d.nanim;   // Hive2: a flipbook door shows its open frame instead
     if (hide != d.hidden) { d.hidden = hide; SetDraw(d.unit, !hide); }
+    StepAnim(d, dt > 0.f && dt < 0.25f ? dt : 0.f);
     PushAll(d);
 }
 
@@ -451,7 +545,7 @@ void OnFrame(const char* stage, double now, float dt) {
     for (auto& d : g_doors) {
         if (d.unit && (g_frames & 31) == 0 && !OnLine(kScrLine, d.unit)) {
             Event("door %d: our uScr %p is gone (area reloaded?); placing it again", d.n, d.unit);
-            d.unit = nullptr; d.hidden = false;
+            d.unit = nullptr; d.hidden = false; d.shown = -1;   // Hive2: the flipbook frame goes on again
         }
         if (!d.unit) Create(d);
         StepDoor(d, now, dt);
@@ -461,6 +555,7 @@ void OnFrame(const char* stage, double now, float dt) {
 void OnUnload(const char*) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     // the area is reloaded by then: LP2 deleted every unit of the old area; just forget ours
+    for (auto& d : g_doors) ReleaseFrames(d);   // Hive2: our references to the flipbook frames
     g_doors.clear();
     g_mirror.clear();
     g_stage.clear();
