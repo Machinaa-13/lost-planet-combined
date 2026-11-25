@@ -575,7 +575,8 @@ void WatchBossAndClear(double now) {
     bool clear = Lp1MissionTest(15, 31);
     if (clear && !g_clearSeen) {
         g_clearSeen = true;
-        if (g_mission >= 1) {
+        // Flow2 2026-11-25 (Chris: a report after every mission, even LP1): the prologue's Action Report gets it too
+        if (g_mission >= 1 || ReportTakesClear()) {
             if (!FadeRunning()) StartFade(0.5f, nullptr, now);
             // Cine2 2026-11-06 (Chris: "the results music starts the moment the boss dies"): in LP1 the clear cut-scene
             // (d11x00, its own soundtrack) plays first and the results theme belongs to the result screen. With the
