@@ -197,11 +197,16 @@ class Stage:
         r = bytearray(seg_record(tpl, z, 1, se=(path, z["SUCCESS SE REQUEST NO"])))
         # zones of one generator count as one (LP2 0x00F51050: the first one entered starts, the last one left stops).
         # LP1's generator 0 = "none"; in LP2 every record has one, and Echo's ambience zones use 0 too, so an LP1
-        # generator-0 SE zone shared the ambience's counter and never started (s111's hall EF_HAMUSHI1, LP2m 17:45):
-        # generator-0 SE zones get their own number (100 + their LP1 zone index).
+        # generator-0 SE zone shared the ambience's counter and never started (s111's hall EF_HAMUSHI1, LP2m 17:45);
+        # generator-0 SE zones get their own number: the next unused one above the stage's own (the generator's counter
+        # array is per generator number; small numbers keep it small).
         gen = z.get("SUCCESS GENERATOR NO", 0) or 0
         if not gen:
-            gen = 100 + z.get("_index", len(self.man.get("se_zones", [])))
+            if not hasattr(self, "next_gen"):
+                from lp1_sound import lp1_seg
+                self.next_gen = 1 + max([zz.get("SUCCESS GENERATOR NO", 0) or 0 for zz in lp1_seg(self.stage)] + [0])
+            gen = self.next_gen
+            self.next_gen += 1
         struct.pack_into("<i", r, 4 * 0xA7, gen)
         self.man.setdefault("se_zones", []).append(dict(bank=name, request=z["SUCCESS SE REQUEST NO"], generator=gen,
                                                         check="%08x" % z["CHECK"]))

@@ -566,6 +566,20 @@ void Lp1DoorsInstall() {
 }
 
 Json Lp1DoorsJson() {
+    // Hive2 2026-11-24: the door pipe thread used to call Lp1MissionTest (the mission lock) while holding g_lock, and the
+    // game thread calls our OnFrame (g_lock) while holding the mission lock: a deadlock (LP2m 17:47, a "mission doors" read
+    // right after a warp; game thread stuck in OnFrame's lock). The flag bits are read first, without g_lock.
+    std::map<std::pair<int, int>, bool> flagNow;
+    {
+        std::vector<std::pair<int, int>> want;
+        {
+            std::lock_guard<std::recursive_mutex> l0(g_lock);
+            for (auto& d : g_doors) if (d.flagKind >= 0) want.push_back({d.flagKind, d.flagNo});
+            for (auto& x : g_mirror) want.push_back({x.kind, x.no});
+        }
+        for (auto& w : want) flagNow[w] = Lp1MissionTest(w.first, w.second);
+    }
+    auto test = [&](int k, int no) { auto it = flagNow.find({k, no}); return it != flagNow.end() && it->second; };
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Json j = Json::Object();
     j["ok"] = true;
@@ -586,7 +600,7 @@ Json Lp1DoorsJson() {
         e["drawn"] = d.unit && !d.hidden;
         e["force"] = d.force < 0 ? "auto" : d.force ? "open" : "closed";
         e["pushes"] = d.pushes;
-        if (d.flagKind >= 0) { _snprintf_s(b, _TRUNCATE, "%d:%d = %d", d.flagKind, d.flagNo, Lp1MissionTest(d.flagKind, d.flagNo) ? 1 : 0); e["flag"] = b; }
+        if (d.flagKind >= 0) { _snprintf_s(b, _TRUNCATE, "%d:%d = %d", d.flagKind, d.flagNo, test(d.flagKind, d.flagNo) ? 1 : 0); e["flag"] = b; }
         if (d.failed) e["error"] = d.why;
         if (d.haveMat) { Json m = Json::Array(); for (int i = 0; i < 16; i++) m.push(Json((double)d.mat[i])); e["matrix"] = m; }
         u8* me = (u8*)Lp1MissionPlayer();
@@ -601,7 +615,7 @@ Json Lp1DoorsJson() {
     Json m = Json::Array();
     for (auto& x : g_mirror) {
         Json e = Json::Object();
-        e["kind"] = x.kind; e["no"] = x.no; e["lp1"] = Lp1MissionTest(x.kind, x.no); e["writes"] = x.writes;
+        e["kind"] = x.kind; e["no"] = x.no; e["lp1"] = test(x.kind, x.no); e["writes"] = x.writes;
         m.push(e);
     }
     j["mirror"] = m;
