@@ -39,6 +39,12 @@ LIGHTS = ON and os.environ.get("LP1FX_LIGHTS", "1") != "0"
 TRAIL1 = ON and os.environ.get("LP1FX_TRAIL1", "1") != "0"
 TYPES = tuple(t for t, on in ((5, MODELS), (15, LIGHTS)) if on)
 LIGHT_SCALE = float(os.environ.get("LP1FX_LIGHT_SCALE", "1.0"))   # brightness multiplier for converted lights (A/B)
+# LP1 renderFlags 0x400 on a sprite / quad = technique bit 1 (0x004D89A0): the picture behind is bent through a
+# normal-map cell (heat haze under the VS thrusters: d22x02_v04 / v05 / v06 60A0 / 62C0, lp4000 seq 17, alpha 81 x 2.0;
+# d22x00 3, d22x02 7 elements). LP2 has no such technique for our elements: drawn as colour they were the big white
+# blobs under d22x02's thrusters (f200, work\scratch\puff\shots\thruster_iso2.png); LP1 shows only a faint shimmer.
+# Skipped (LP1FX_REFRACT_SPRITES=1 draws them as before). Trails keep Flake4's white-texture treatment.
+REFRACT_SPRITES_SKIP = os.environ.get("LP1FX_REFRACT_SPRITES", "0") != "1"
 
 # LP2's own elements of the same kinds in the borrowed area (source-files\LP2\arcXmlTmpPC\aArea_1_08.arc), used as
 # templates for the fields we don't map (read at conversion time; nothing of them is stored in our files' source).

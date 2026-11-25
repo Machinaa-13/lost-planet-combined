@@ -444,6 +444,8 @@ class Converter:
             return None, "type %d skipped (LP1FX_SKIP_TYPES, test)" % t
         if t not in (0, 9, 1, 2, 12, 14) + PT.TYPES and not force_sprite:   # Puff 2026-11-24: + PT.TYPES
             return None, "type %d" % t
+        if t != 1 and not force_sprite and el.f(0x78, "I") & 0x400 and PT.REFRACT_SPRITES_SKIP:   # Puff 2026-11-24
+            return None, "type %d with LP1's refraction technique (renderFlags 0x400): heat distortion, not drawn" % t
         if t == 1 and TRAILS_LP2 and not force_sprite and el.f(0x78, "I") & 0x400 and not REFRACT_WHITE:   # Flake4 2026-11-08
             # LP1 renderFlags 0x400 = technique bit 1 with a normal-map cell (lp2000 row 2); drawn as colour it is a
             # rainbow ribbon. REFRACT_WHITE draws it as colour x the cell's alpha instead (texture_white)

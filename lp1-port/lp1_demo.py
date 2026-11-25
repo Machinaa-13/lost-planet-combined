@@ -996,12 +996,14 @@ def build(name, models_done):
     if DEMO_FX:   # Cine2 2026-11-08: an actor's mEffectEmitter groups as uPlanetEffectEmitter records parented to it
         rkind = next((s.recs[j][0] & 0xFFFF for j in range(s.n) if s.ttype(j) == 0xA), 0x0A) | 0x10000
         n_em = 0
+        em_sets = set()   # Puff 2026-11-24: sets on actor emitters (lp1_demo_fx gives their elements their own joints)
         for i in keep:
             for g in s.children(i):
                 if s.ttype(g) != 5 or s.name(g) != "mEffectEmitter":
                     continue
                 kids = [k for k in s.children(g) if s.name(k) in EMITTER_FIELDS]
                 sv = [v for k in kids if s.name(k) == "mpSetDataList" for v in s.values(k)]
+                em_sets.update(v[1] for v in sv if isinstance(v, tuple))   # Puff 2026-11-24
                 if not any(isinstance(v, tuple) and map_res(v[0], v[1], "") for v in sv):
                     report["dropped"].append("%s emitter %d (effect sets not converted yet)" % (s.name(i), s.recs[g][3]))
                     continue
@@ -1013,6 +1015,7 @@ def build(name, models_done):
                 report["objects"].append("%s emitter %d (mEffectEmitter -> uPlanetEffectEmitter)" % (s.name(i), s.recs[g][3]))
         if n_em:
             print("    %d effect emitters" % n_em)
+        files[os.path.join(out_dir, "fx_emitter_sets.txt")] = ("".join(x + "\n" for x in sorted(em_sets))).encode("latin1")   # Puff 2026-11-24
     sdl = w.save()
     files[os.path.join(out_dir, name + ".sdl")] = sdl
     # ---- subtitles: uPublicReq with mReqId 0 (LP1 message request: mParam[0] = msg_eng_01 number, shown while mIsSet)

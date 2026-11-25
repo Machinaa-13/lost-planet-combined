@@ -32,7 +32,13 @@ def convert_demo(demo, game, log=print):
     cv = X.Converter("s223", lpc, log)
     cv.arcs = [mtlib.Arc(p) for p in D.demo_arcs(demo)]
     cv.light_group = D.lp2_light_group   # Puff 2026-11-24: LP1 type-15 lights light the demo's (shifted) groups
-    cv.element_joints = os.environ.get("LP1FX_ELEMENT_JOINTS", "0") == "1"   # Puff 2026-11-24: off (Cine2: LP2 +0x3C lost the joint-50 breath)
+    # Puff 2026-11-24: per-element joints (ESL instance +0x0C -> element common +0x3C) only for the sets of actor
+    # mEffectEmitter groups (lp1_demo.py fx_emitter_sets.txt: d22x02's VS thruster jets sat inside the body without them);
+    # records (uEffectEdit) get Cine2's per-joint copies instead (+0x3C there lost d22x01's joint-50 breath).
+    # LP1FX_ELEMENT_JOINTS=1 all sets, 0 none, emitters (default)
+    ej_mode = os.environ.get("LP1FX_ELEMENT_JOINTS", "emitters")
+    em_txt = os.path.join(lpc, "demo", demo, "fx_emitter_sets.txt")
+    em_sets = {l.strip().lower() for l in open(em_txt, encoding="latin1") if l.strip()} if os.path.exists(em_txt) else set()
     core = os.path.join(X.SRC1, "core.arc")
     if os.path.exists(core):
         cv.arcs.append(mtlib.Arc(core))
@@ -49,6 +55,7 @@ def convert_demo(demo, game, log=print):
         # snowflakes fill the screen as big blobs (d22x06)
         joints = [struct.unpack_from("<i", d, 0x20 + 0x40 * k + 0x0C)[0] for k in range(len(s.instances))]
         cv.unit_sets = any(j >= 0 for j in joints)
+        cv.element_joints = ej_mode == "1" or (ej_mode == "emitters" and esl.lower() in em_sets)   # Puff 2026-11-24
         els, why = [], {}
         by_joint = {}                    # Cine2 2026-11-24: kept elements per joint group (see groups.json below)
         for k_inst, inst in enumerate(s.instances):
