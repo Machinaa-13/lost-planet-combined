@@ -185,11 +185,15 @@ def props2_extra(stage, cls, rec, kind, extra):
 # are walked on through their OBJA box (cObjAdj), not stage collision; LP2 has no such object here, so the box becomes
 # its own walk collision (rCollision, ScrList mType 2 slot WALK_SLOT, walk) and the DLL switches that slot off when the
 # bridge collapses (sCollision 0x004C0AB0, the id from g_sScrEditData +0x1CC0 + slot * 4: what aArea_5_04 does).
-WALK_FROM_OBJA = {"uOm8637"}
+WALK_FROM_OBJA = {"uOm8637": 2, "uOm863f": 3}   # class -> ScrList walk slot (Ledge 2026-11-24: + s223's glass hatch)
 WALK_SLOT = 2
+# Ledge 2026-11-24: LP1 stands on s223's glass hatch uOm863f (door 2, over the h22 shaft) until it shatters on 14/2 (the
+# leader works the lock): measured in game\LP1h, walked across it at y 1496 before 14/2, fell into the shaft after. Its
+# own slot, so its break (lp1_break.cpp, breakflag 14:2) switches only the hatch off, not the catwalks (slot 2, 13/24).
+WALK_NAME = {2: "walk_props", 3: "walk_props3"}
 
 
-def props2_walk(stage, nat, out_root, boxes, dry):
+def props2_walk(stage, nat, out_root, boxes, dry, slot=WALK_SLOT, redirect_rels=None):
     """boxes: [(door n, OBJA (min, max) model space, 16-float matrix)] -> lpc\\<stage>\\doors\\walk_props.sbc (one part
     per box) and the stage's ScrList gets a walk row for it in slot WALK_SLOT (once). Returns (path, report)."""
     if not boxes:
@@ -214,10 +218,10 @@ def props2_walk(stage, nat, out_root, boxes, dry):
         p.npoly, p.nvert = 12, 8
         s.parts.append(p)
     s.rebuild()
-    rel = B.join(("lpc", stage, "doors", "walk_props"))
+    rel = B.join(("lpc", stage, "doors", WALK_NAME.get(slot, "walk_props%d" % slot)))
     write(os.path.join(nat, rel + ".sbc"), s.write(), dry)
     # the stage's ScrList (the one its redirect table names): one walk row for our file
-    rep = dict(file=rel + ".sbc", boxes=[n for n, _, _ in boxes], slot=WALK_SLOT)
+    rep = dict(file=rel + ".sbc", boxes=[n for n, _, _ in boxes], slot=slot)
     tab = os.path.join(out_root, "redirect_env_full_%s.txt" % stage)
     line = next((l for l in open(tab, encoding="latin1").read().splitlines() if l.startswith("rScrList\t")), None) if os.path.exists(tab) else None
     if not line:
@@ -228,8 +232,9 @@ def props2_walk(stage, nat, out_root, boxes, dry):
     # the stage's tables (lp1_break.cpp Lp1BreakPrefix): env_mod.py rewrites redirect_env_full_<stage>.txt, and its
     # 18:46 rewrite had dropped the line (the catwalks weren't walkable in game\LP2 any more)
     dtab = os.path.join(out_root, stage, "doors", "redirect_doors.txt")
-    write(dtab, ("# LP1 doors / props of %s (lp1_doors.py, Props2): their own collision files\r\nrCollision\t%s\t%s\r\n"
-                 % (stage, rel, rel)).encode("latin1"), dry)
+    rels = (redirect_rels or []) + [rel]   # Ledge 2026-11-24: one line per walk file (slots 2 and 3)
+    write(dtab, (("# LP1 doors / props of %s (lp1_doors.py, Props2): their own collision files\r\n" % stage) +
+                 "".join("rCollision\t%s\t%s\r\n" % (x, x) for x in rels)).encode("latin1"), dry)
     rep["redirect"] = dtab
     sl = os.path.join(nat, line.split("\t")[2] + ".rsl")
     j = xfs8.to_json(xfs8.XFS(open(sl, "rb").read()))
@@ -237,11 +242,11 @@ def props2_walk(stage, nat, out_root, boxes, dry):
     if any(r and r.get("mType") == 2 and (r.get("mListName") or "").lower() == rel.lower() for r in rows):
         rep["scrlist"] = "already has the row: " + sl
         return rel, rep
-    if any(r and r.get("mType") == 2 and r.get("mPara1") == WALK_SLOT for r in rows):
-        rep["scrlist"] = "slot %d taken in %s: not added" % (WALK_SLOT, sl)
+    if any(r and r.get("mType") == 2 and r.get("mPara1") == slot for r in rows):
+        rep["scrlist"] = "slot %d taken in %s: not added" % (slot, sl)
         return rel, rep
     k = next(i for i, r in enumerate(rows[:256]) if r and not r.get("mType"))
-    rows[k].update(mType=2, mListName=rel, mPara1=WALK_SLOT, mPara2=1, mPara3=0, mPara4=0)
+    rows[k].update(mType=2, mListName=rel, mPara1=slot, mPara2=1, mPara3=0, mPara4=0)
     write(sl, xfs8.from_json(j), dry)
     rep["scrlist"] = "row %d added to %s" % (k, sl)
     return rel, rep
@@ -648,8 +653,8 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
         if cls in WALK_FROM_OBJA:   # Props2 2026-11-08: LP1 walks on its OBJA box -> our walk collision slot
             ob2 = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
             if ob2 and oba_box(ob2.data):
-                walk_boxes.append((n, oba_box(ob2.data), mat))
-                extra = dict(extra, walkslot=WALK_SLOT)
+                walk_boxes.append((n, oba_box(ob2.data), mat, WALK_FROM_OBJA[cls]))
+                extra = dict(extra, walkslot=WALK_FROM_OBJA[cls])
         wpath = B.join(("lpc", stage, "doors", "door%d_%s" % (n, mname)))       # this door's model, baked into world space
         write(os.path.join(nat, wpath + ".mod"), bake(local, mat), dry)
         rep["files"].append(wpath + ".mod")
@@ -660,10 +665,13 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
             ",".join("%.6f" % x for x in mat[:12]), ",".join(str(x) for x in r["userData"][:4]), ex))
         rep["doors"].append(dict(n=n, kind=kind, cls=cls, rec="Om[%d]" % r["index"], pos=[round(x, 1) for x in r["pos"]],
                                  angle=r["angle"], box=box, userData=r["userData"][:4], model=wpath, local_model=mpath, model_report=mrep, **extra))
-    wrel, wrep = props2_walk(stage, nat, out_root, walk_boxes, dry)   # Props2 2026-11-08
-    if wrel:
-        lines.append("# walk collision %s (ScrList slot %d): %s" % (wrel, WALK_SLOT, wrep.get("scrlist")))
-        rep["walk"] = wrep
+    rels = []   # Props2 2026-11-08; Ledge 2026-11-24: one walk file per slot
+    for slot in sorted({b[3] for b in walk_boxes}):
+        wrel, wrep = props2_walk(stage, nat, out_root, [b[:3] for b in walk_boxes if b[3] == slot], dry, slot, rels)
+        if wrel:
+            rels.append(wrel)
+            lines.append("# walk collision %s (ScrList slot %d): %s" % (wrel, slot, wrep.get("scrlist")))
+            rep["walk" if slot == WALK_SLOT else "walk%d" % slot] = wrep
     # LP2-native LP1 doors (uOm8317, kept by lp1_osf.py) read LP2's own mission words; the runtime mirrors the bits
     mir = mirror_bits(stage)
     for k, no, why in mir:

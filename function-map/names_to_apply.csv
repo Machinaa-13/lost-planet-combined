@@ -34126,3 +34126,13 @@ address,kind,namespace,name,confidence,evidence
 0x008de410,function,uCtrlCamera,widenFovWithPitch,high,"Optic 2026-11-08: end of mode 1 (FUN_008F6DD0); writes uCamera +0x30 = FOV widened beyond 20/10 deg sight pitch up to 60 / 52 (human) or 45 / 40; measured 45 -> 52 at -50, 60 at +60"
 0x008dd500,function,uCtrlCamera::ViewControl,stepBlend,medium,Optic 2026-11-08: called from applyViewParams 0x008E8A60 while ViewControl mRno (+0xA64) == 1; mParamNow = Old -> Next blend; the camera then turns the sight by the pivot move (12 deg per zoom with our CenterOfsX 0)
 0x00c4ac30,function,uHuman,vfunc_536_aimBlendFromShootTarget,medium,"Gait 2026-11-08: blends the upper-body aim motions (table 0x014D6F88, 4 layers) from the yaw angle to mShootTargetPos (+0x1600) and mElevationAngle (+0x141C); a squad member driven with its brain paused kept its old mShootTargetPos and ran with the gun turned back (lp1_npcaim.cpp)"
+0x00c46840,function,uHuman,vfunc_379_actLedgeAnchorFire,high,"Ledge 2026-11-24: mode-0 act 0x45 (mode0Steps +0x5ec): motion 0x54, anchor act (0,10); LP1 0x00834770"
+0x00c5e840,function,uHuman,vfunc_468_actLedgeAnchorShot,high,"Ledge 2026-11-24: act 0x46 (+0x750): anchor (0,2) at mShootTargetPos; LP1 0x00834800"
+0x00c5e990,function,uHuman,vfunc_469_actLedgeHang,high,"Ledge 2026-11-24: act 0x47 (+0x754): mUCharFlag0 bit 29, mAnchorLength = |joint 0x13 - anchor|, motion 0x6D at end; LP1 0x00840B40"
+0x00c468e0,function,uHuman,vfunc_470_actWireLand,high,Ledge 2026-11-24: act 0x48 (+0x758): landing off the wire (motion 0x53 / 0x0C by fall speed -40); LP1 0x008348A0
+0x0091f4f0,function,cThinkHuman,setLedgePoint,high,"Ledge 2026-11-24: think +0x1630 = the ledge ray hit (onFootStep 4 rays, task 0x13); LP1 0x006D6DF0 (unit +0xD50)"
+0x0091f520,function,cThinkHuman,getLedgePoint,high,Ledge 2026-11-24: reads +0x1630 for task 0x13 (anchor target); LP1 0x006D0820
+0x0083f980,function,sPlanetCollision,lineTest,high,"Ledge 2026-11-24: thiscall(g_sPlanetCollision; line[8], hit[4], plane, 0, list, mask, -1, -1, 0, 1, 0), RET 0x2C; list 2 = bullet; used by onFootStep ledge rays (mask 0x40800); lp1_ledge.cpp calls it"
+0x00a86140,function,cRope,setNode,high,"Ledge 2026-11-24: thiscall(rope; node, vec) writes node*0x70 + nodes(+4) at +0x10/+0x20/+0x30; uWp00 rope at +0x2294, node 15 = anchor end"
+0x00a861a0,function,cRope,getNode,high,"Ledge 2026-11-24: thiscall(rope; out, node) reads (node*7 + 2 + rope+8)*0x10; uWp00::vfunc_53 sets the stuck anchor's pos from node 15 every frame"
+0x00c88070,function,uWp00,stick,medium,"Ledge 2026-11-24: anchor sticks (act 3/4 by surface angle), pos = hit - 21 cm along the flight, mStatus |= 0x800000, rope nodes set; LP1 0x0084A600"
