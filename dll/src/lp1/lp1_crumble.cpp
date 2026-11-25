@@ -224,7 +224,11 @@ bool PlayFx(const std::string& name, const float pos[3], float yawRad) {
             __try { u = ((Spawn_t)kSpawn)(mgr, x.res, p, r, 0, 0.f); } __except (EXCEPTION_EXECUTE_HANDLER) { u = nullptr; }
         }
         if (u) { g_fxSpawned++; g_live.push_back({u, g_now + FxLife(name)}); } else g_fxFailed++;
-        Event("LP1 effect %s at %.0f %.0f %.0f: %s", name.c_str(), pos[0], pos[1], pos[2], u ? "spawned" : "FAILED");
+        if (pos[0] == 0.f && pos[1] == 0.f && pos[2] == 0.f)   // Crumble2: a stage set (s22302): its elements are world-placed
+            Event("LP1 effect %s (world-placed stage set, spawned at the origin as LP1 does; its elements carry LP1's world positions): %s",
+                  name.c_str(), u ? "spawned" : "FAILED");
+        else
+            Event("LP1 effect %s at %.0f %.0f %.0f: %s", name.c_str(), pos[0], pos[1], pos[2], u ? "spawned" : "FAILED");
         return u != nullptr;
     }
     Event("LP1 effect %s: not converted (lpc\\crumble\\fx.txt)", name.c_str());
@@ -426,7 +430,10 @@ static void PlayBreakFx(const std::vector<std::string>& fx, const float pos[3], 
             bool have = me && Rd(me + 0x30, &px);
             PlayFx(have && pos[0] <= px ? "om860402" : "om860401", pos, yawDeg * 3.14159265f / 180.f);
         } else if (f == "s22302") {
-            const float o[3] = {0, 0, 0};   // a world-placed stage set: its instances carry LP1 world positions
+            // a world-placed stage set: LP1 uOm863f::update spawns 0x050001A9 at (0, 0, 0) too (FUN_0067C1C0 with a zero
+            // vector); its one element sits at LP1's world position under the hatch (17447 1397 -53744, posMode 2 =
+            // scenery) in the converted lpc\crumble\s22302.efl, so the steam shows at the hatch
+            const float o[3] = {0, 0, 0};
             PlayFx(f, o, 0.f);
         } else {
             PlayFx(f, pos, yawDeg * 3.14159265f / 180.f);
