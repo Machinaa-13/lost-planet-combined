@@ -95,12 +95,18 @@ int main(int argc, char **argv)
     g_log = fopen(logp, "a");
     if (!g_log) return 3;
     int secs = argc > 1 ? atoi(argv[1]) : 300;
-    if (secs <= 0 || secs > 1800) secs = 300;
+    /* Rig 2026-11-24: argument 3 "ttd" = a Time Travel Debugging recording will attach (work/tools/ttd_record.ps1). LP1 then
+       runs ~10x slower, so the time limit may go up to 2 h; LP1RIG_TTD=1 tells the guard DLL to switch off Windows' ghost
+       window. Every safety kill rule stays as it is (none of them looks at speed or "not responding"). */
+    bool ttd = argc > 3 && !_stricmp(argv[3], "ttd");
+    if (ttd) SetEnvironmentVariableA("LP1RIG_TTD", "1");
+    if (secs <= 0 || secs > (ttd ? 7200 : 1800)) secs = 300;
     DeleteFileA(stopp);
 
     RECT vs = { GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), 0, 0 };
     vs.right = vs.left + GetSystemMetrics(SM_CXVIRTUALSCREEN); vs.bottom = vs.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
     RECT c0; GetClipCursor(&c0);
+    if (ttd) Log("TTD mode: time limit up to 2 h, no ghost window (LP1RIG_TTD=1)");   /* Rig 2026-11-24 */
     Log("lp1safe start: %d s, virtual screen (%ld %ld %ld %ld), clip now (%ld %ld %ld %ld)", secs, vs.left, vs.top, vs.right, vs.bottom,
         c0.left, c0.top, c0.right, c0.bottom);
     /* another game window of Chris's (e.g. an LP2 copy in front) may clip the cursor to itself: that clip is the
