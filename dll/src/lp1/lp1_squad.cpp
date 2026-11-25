@@ -201,6 +201,7 @@ struct Member {
     int vsLeg = 0;                           // Squad3 2026-11-24: the squad VS's LP1 route (VsFrame)
     bool vsMoving = false;
     double vsLegAt = 0;
+    float slide = 0.f;                       // Squad5 2026-11-25: walk speed (cm/s) we move it at ourselves (0 = its acts move it)
     double stuckSince = 0;                   // Squad3 2026-11-24: blocked since (the fallback)
     double settleUntil = 0;                  // Squad3 2026-11-24: stopping after a move, brain back after
     float stuckPos[3] = {};
@@ -399,7 +400,8 @@ int DriveStep(Member& m, float dt, double now) {
     // Squad3 2026-11-24: a drop (LP1 act 0x4500 off h22's ledge: the goal lies 30 m below): once it falls, no more drive,
     // so it drops about straight down as LP1's do (LP1 lands 1.5 m from the edge; running on, ours landed 7 m out on a
     // strip it couldn't leave); landed = arrived
-    if (m.goal[1] < m.startY - 1000.f && p[1] < m.startY - 60.f) {
+    // (not a VS: LP1's squad VS run on while they fall off the gate platform, 18 m out in 2 s, game\LP1i / End0 runs)
+    if (!m.vs && m.goal[1] < m.startY - 1000.f && p[1] < m.startY - 60.f) {   // Squad5 2026-11-25: !m.vs
         unsigned short a0 = 0;
         Rd(m.unit + 0xB78, &a0);
         if ((a0 & 0xFF) == 0 && ((a0 >> 8) == 1 || (a0 >> 8) == 2)) SafeReq(m.unit, 0, 0);
@@ -421,7 +423,9 @@ int DriveStep(Member& m, float dt, double now) {
     // walls and ended in a teleport). The path's last point is g itself: the checks below then work as before.
     bool corner = false;
     if (g_nav && Lp1SquadNavReady() && g[1] - p[1] <= 250.f) {   // a goal up a grapple: the grapple logic below
-        if (!m.pathTried || Dist3(m.pathGoal, g) > 50.f) {
+        // Squad5 2026-11-25: not while a jump is under way: a script jump (LP1 ACT 0x0400 out of the split-up pit) that
+        // falls back short was planned from mid-air on the floor above (no jump step), walked into the pit wall for 6 s
+        if ((!m.pathTried || Dist3(m.pathGoal, g) > 50.f) && now >= m.jumpUntil) {
             bool up = false;
             m.pathTried = true;
             memcpy(m.pathGoal, g, sizeof(m.pathGoal));
@@ -462,6 +466,10 @@ int DriveStep(Member& m, float dt, double now) {
     Rd(m.unit + 0xB78, &act);
     int want = m.run ? 2 : 1;
     if (now >= m.jumpUntil && ((act & 0xFF) != 0 || (act >> 8) != want)) SafeReq(m.unit, 0, want);   // Squad3: not mid-jump
+    if (m.slide > 0.f && dt > 0.f && d > 1.f) {   // Squad5 2026-11-25: a VS its acts don't move (see kVsRoutes): LP1's speed
+        float sp = m.slide * (m.run ? 1.8f : 1.f) * dt, f = sp < d ? sp / d : 1.f;
+        Wr(m.unit + 0x30, p[0] + (g[0] - p[0]) * f); Wr(m.unit + 0x38, p[2] + (g[2] - p[2]) * f);
+    }
     // stuck = the unit itself hasn't moved 50 cm in 2.5 s (the goal may change every frame while following)
     if (!m.lastProgress || Dist2(p, m.progPos) > 50.f) {
         memcpy(m.progPos, p, sizeof(p));
@@ -593,10 +601,13 @@ bool FightFrame(Member& m, float dt, double now) {
 //   then wait 11/5 and 13/26 and fight Green Eye (their fight dashes are not ported: LP2's VS brain fights).
 // We drive the VS like a member (brain paused, LP2 walk / run acts, the walk path) and give the brain back after.
 struct VsLeg { float p[3]; bool run; };
-struct VsRoute { int recordId; VsLeg pt0; VsLeg out[2]; };
+// slide: the uVs08 stand-in is LP2's uVs00, whose walk / run acts barely move it without a pilot's stick (Squad5
+// 2026-11-25, LP2w: 0.5 m/s, in the bay not at all), so we move it at LP1's speeds (game\LP1i: uVs08 walks 4.7 m/s,
+// runs ~8.5 m/s) with its walk / run motion playing; it walks off the bay's 4.76 m drop and falls as LP1's does.
+struct VsRoute { int recordId; VsLeg pt0; VsLeg out[2]; float slide; };
 const VsRoute kVsRoutes[] = {
-    {5, {{254.f, 1721.f, -53100.f}, false}, {{{1500.f, 69.f, -49606.f}, true}, {{2510.f, 63.f, -49235.f}, true}}},    // uVs08
-    {7, {{678.f, 1721.f, -53352.f}, false}, {{{670.f, 67.f, -50647.f}, true}, {{3184.f, 56.f, -51500.f}, false}}},    // uVs04
+    {5, {{254.f, 1721.f, -53100.f}, false}, {{{1500.f, 69.f, -49606.f}, true}, {{2510.f, 63.f, -49235.f}, true}}, 470.f},    // uVs08
+    {7, {{678.f, 1721.f, -53352.f}, false}, {{{670.f, 67.f, -50647.f}, true}, {{3184.f, 56.f, -51500.f}, false}}, 0.f},    // uVs04
 };
 int g_vsRoute = 1;   // [LP1Test] SquadVsRoute
 void StartMove(Member& m, const float goal[3], bool run);
@@ -609,6 +620,7 @@ void VsFrame(Member& m, float dt, double now) {
     int want = Lp1MissionTest(13, 8) ? 2 : Lp1MissionTest(13, 21) ? 1 : 0;
     if ((want == 1 && m.vsLeg == 0) || (want == 2 && m.vsLeg < 2)) {
         m.vsLeg = want;
+        m.slide = r->slide;
         const VsLeg& l = m.vsLeg == 1 ? r->pt0 : r->out[m.vsLeg - 2];
         StartMove(m, l.p, l.run);
         m.pathTried = false;
@@ -637,6 +649,7 @@ void VsFrame(Member& m, float dt, double now) {
         }
         if (m.vsLeg == 3) m.vsLeg = 4;
         m.vsMoving = false;
+        if (m.vsLeg == 1) { SafeReq(m.unit, 0, 0); return; }   // Squad5 2026-11-25: LP1 waits at point 0 for 13/8 (LP2's brain walked it 4.6 m on)
         ResumeBrain(m);
     }
 }
@@ -957,6 +970,9 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
         if (m.driving) {
             int r = DriveStep(m, dt, now);
             if ((r == 2 || r == 3) && WantsAnchor(m, p, m.goal, now) && TryAnchor(m, m.goal, now)) break;   // Squad2 2026-11-08: r 3 = at a spot
+            // Squad5 2026-11-25: blocked within the hold slack of its hold point (a 50 cm step, a crate, a mate): it is
+            // there; it ran in place for 3-9 s before (s223 second half, LP2w tour)
+            if (r == 2 && Dist2(p, m.goal) < g_holdSlack) r = 1;
             if (r == 2 && (g_stuckTp == 2 || Fallback(m, m.goal, now, "back to its hold point"))) { if (g_stuckTp == 2) Teleport(m, m.goal, YawOf(m.unit)); r = 1; }
             else if (r == 2 && g_stuckTp == 1) { m.lastProgress = 0; break; }   // Squad3 2026-11-24: keep at it
             if (r == 1 || r == 2) ResumeBrain(m);   // Squad2 2026-11-08: not on r 3 (waiting for the wire)
