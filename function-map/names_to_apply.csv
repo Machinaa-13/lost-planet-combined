@@ -34136,6 +34136,11 @@ address,kind,namespace,name,confidence,evidence
 0x005d0f60,function,uEffect,trailMode1Points,high,"Puff 2026-11-24: history = matrix(scale, angles) x the element's points at draw +0x220 (vec4 x particle +0xF points)"
 0x00601120,function,uEffect,drawType6Mesh,medium,"Puff 2026-11-24: case 6 drawer, switch on draw +0x170 & 0xF (modes 0-5, 3 with +0x177): LP1 type 10's (3D ring / sphere mesh) successor"
 0x005c5810,function,uEffect,initParticleType6Mesh,medium,"Puff 2026-11-24: kind 6 init (draw +0x170.. +0x256 mesh parameters), LP1 type 10's successor"
+0x0090f8a0,function,cThink,fireWeaponSlot,high,"Squad3 2026-11-24: __thiscall(think; unit, slot | flags << 8) RET 8; cThink::vfunc_31 cmd 0x6000003E; unit +0xD84 bit 20 and weapon +0x2104 / +0x210C <= 0 -> fire request unit +0x1643 |= 1 << slot (+0x1656 = slot >> 8) or reload request on an empty magazine (0x009052D0), then weapon vtable +0x5C0; = LP1 cmd 0x60000021 0x006C54B0"
+0x00c7a790,function,uWeapon,tickTimer,high,Squad3 2026-11-24: __thiscall(weapon) weapon +0x2104 -= mTrueDeltaTime while > 0; called per hand slot by cThink::vfunc_07 0x00916A40 (with weapon vtable +0x5C4): a paused brain leaves its unit's guns on their timers
+0x009007f0,function,uCharacterBase,setTargetPos,high,"Squad3 2026-11-24: __thiscall(unit; float* pos, slot) mTargetPos[slot] (+0x1480 + slot * 0x10) = pos; the point a weapon slot's shot goes to (uHuman::vfunc_463 copies mShootTargetPos there before firing slot 1)"
+0x009052d0,function,cThink,requestReload,medium,"Squad3 2026-11-24: (unit, slot) unit +0xD84 bit 20 -> +0x1642 = 0, +0x1655 |= 1 << slot (reload request); from fireWeaponSlot on an empty magazine"
+0x00900910,function,uCharacterBase,requestFire,medium,"Squad3 2026-11-24: __thiscall(unit; slot) RET 4: unit +0x1643 |= 1 << slot, then 0x009BA2A0"
 0x00e2a8b0,function,uShellA3,stepSphere,high,"Akfix 2026-11-24: kinds 1/5/6/7/9/0xE..0x12: node centre = pos, radius += dt x growth (LP1 0x00916630)"
 0x00e2a5b0,function,uShellA3,stepFollowOwner,high,"Akfix 2026-11-24: kinds 2/10: capsule from pos to owner pos + (+0x1430), dies when owner +0x1120 & p7 is 0; new hit id every 10 frames"
 0x00b14b10,function,uAkrid,lifeGlowColour,high,"Akfix 2026-11-24: (out, material, life ratio, x): per-class colour curves vtable +0x6BC..+0x6C8 (uAk09 family: 227, 100, 0, x3 at full life)"
@@ -34170,3 +34175,6 @@ address,kind,namespace,name,confidence,evidence
 0x0084db50,function,sPlanetMain,setGameInfoFlagBit,high,"thiscall(bit): mGameInfoFlag (+0x14598) |= 0x80000000 >> bit, then event 0x109; setupSessionPlayers calls it with 2 (bit 0x20000000 = session players set up) (Flow 2026-11-24)"
 0x00828ca0,function,sNetRuleMediator,fillAiMember,high,"thiscall(slot): member record slot (+0x148 + slot*0x7C) as an AI partner: name from CYBORG table, story part codes; called by setupSessionPlayers for the first aiSlot (+0x72) slots (Flow 2026-11-24)"
 0x007dec10,function,sNetRuleMediator,setMemberRecord,high,"thiscall(record*, slot): copies a 0x7C record into slot (+0x148 + slot*0x7C); record +0x64 (byte 0x19*4) 0 = inactive name cleared; setupSessionPlayers uses it for non-AI slots (Flow 2026-11-24)"
+0x00d0c870,function,,spawnCartridge,high,"cdecl (weapon, kind, matrix, mode, float) caller cleans 0x14: set record 0x017D4B80 -> cObjSetControl::spawnOm 0x00F82970, +0x2060 kind, 0x00D0B990, +0xD7C |= 0x40000000, +0x2062 mode, +0x2070 param; LP1 0x0087B120 (Gloss)"
+0x00d0b990,function,uOm8201,setupFromMatrix,high,thiscall(matrix) RET 4; table 0x017D4540 = LP1's 0x00CB2E40 byte for byte (Gloss)
+0x00d0b7f0,function,uOm8201,loadResources,high,"cResMan 0x0188D4F8: model\om\om8201, om8206, om8202, model\sh\sh17 (Gloss)"

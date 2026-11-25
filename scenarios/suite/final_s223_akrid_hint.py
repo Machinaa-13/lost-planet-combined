@@ -39,7 +39,8 @@ def run(s):
     # Hint 2026-11-24: page 2 now shows (3 s after 2/1) and holds the game until closed, as LP1's does (Enter there)
     up = s.wait("lp1.hintState", "==", 2, timeout=6)
     s.check("hint page 2 up and holding the game", up.get("ok") and s.read("lp1.hint") == 2)
-    s.ok("write", "lp1.hintClose", 1)
+    if s.read("lp1.hintState") == 2:   # Squad3 2026-11-24: close it the way Hint.md says (only a page that is up can be closed;
+        s.ok("write", "lp1.hintClose", 1)   # without lpc\lp1_hints.json in the copy no page shows: python lp1-port\lp1_hints.py --copy LP2<x>)
     s.wait("lp1.hintState", "==", 0, timeout=3)
     seq = s.event_seq()
     s.teleport(11900, 69, -53750, settle=0.5)  # h0: 13/12 -> quake -> 13/1 -> s0 (we stand inside it) wakes group 10

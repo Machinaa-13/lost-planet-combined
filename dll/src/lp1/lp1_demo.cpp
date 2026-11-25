@@ -759,7 +759,7 @@ void Lp1DemoInstall() {
     Log("lp1 demo: installed (Demos=%d, DemoAspect=%d, DemoSkip=%d, %zu hide lines)", g_on, g_aspect, g_skipOn, g_hideLines.size());
 }
 
-void Lp1DemoFrame(float dt) { Step(dt); }   // mission.cpp Lp1MissionFrame, every frame of a loaded LP1 stage
+void Lp1DemoFrame(float dt) { Step(dt); Lp1DemoFogFrame(); }   // Fog 2026-11-24: + the demo's LP1 fog (lp1_demofog.cpp)   // mission.cpp Lp1MissionFrame, every frame of a loaded LP1 stage
 
 bool Lp1DemoHas(const char* name) {
     std::string n = BaseName(name);
@@ -832,6 +832,14 @@ const char* Lp1DemoLookName() {   // Cine2 2026-11-07 (game thread)
     bool on = !g_stale && g_demo.hasLook && (g_st == St::FadeOut || g_st == St::Playing || g_st == St::Ending);
     strncpy_s(name, on ? g_demo.name.c_str() : "", _TRUNCATE);
     return name;
+}
+
+bool Lp1DemoNow(char* name, size_t n, float* frame) {   // Fog 2026-11-24 (game thread): lp1_demofog.cpp
+    std::lock_guard<std::mutex> l(g_m);
+    if (g_stale || g_st != St::Playing || !g_sched) return false;
+    strncpy_s(name, n, g_demo.name.c_str(), _TRUNCATE);
+    *frame = SchedFrame(g_sched);
+    return *frame >= 0.f;
 }
 
 int Lp1DemoSkipCount() { return g_skipCount.load(); }   // Cine2 2026-11-08 (any thread)

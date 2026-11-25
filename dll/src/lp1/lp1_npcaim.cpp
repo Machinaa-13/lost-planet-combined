@@ -94,6 +94,7 @@ void OnFrame(const char*, double now, float) {
         void* think = nullptr;
         if (!Rd(it->second + 0x38, &think)) continue;
         if (think) { g_brain++; g_mine[u].wrote = false; continue; }   // its brain runs: LP2 aims
+        if (Lp1SquadFighting(h)) { g_mine[u].wrote = false; continue; }  // Squad3 2026-11-24: an LP1 fight aims at its target
         DWORD st = 0;
         Rd(u + 0xCC0, &st);
         if (st & 0xC00000) { g_wire++; continue; }    // on the anchor wire: leave its target alone

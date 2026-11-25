@@ -54,6 +54,20 @@ bool Lp1SquadTeleport(int handle, const float pos[3], float yawDeg, const char* 
 bool Lp1SquadDespawn(int handle, const char* who);                      // remove this member's unit
 bool Lp1SquadWake(int handle, const char* who);                         // wake its group (Lp1MissionWake)
 
+// ---- fights (Squad3 2026-11-24): LP1's squad fights are their think scripts (lp1_events.cpp runs them); these carry
+// the LP1 commands out on the LP2 body. Real LP1 s223 (game\LP1i): the squad lands from the h22 ledge, picks the
+// tutorial Akrid, advances on it firing (acts 0x7800 run / 0x7200 walk) and fires 10-shot bursts standing; first shot
+// 5.8 s after group 20 wakes, dead at 11.6 s. A member in a fight has its LP2 brain paused (it held the target but never
+// fired) and aims / fires / turns / advances only on these calls; it goes back to its mode 1 s after the last one.
+bool Lp1SquadHasTarget(int handle, int kind);                  // LP1 cond 0x60000034 n: a target of that kind (3 = Akrid) known
+bool Lp1SquadSelectTarget(int handle, int kind, float pos[3]); // LP1 cmd 0x60000025 n: pick it (nearest); pos = its position
+bool Lp1SquadAimAt(int handle, float upCm, float aim[3]);      // LP1 NPC cmd 3 n: aim at the target + n cm (aim = that point)
+bool Lp1SquadFire(int handle, int slot);                       // LP1 cmd 0x60000021 n: fire weapon slot n this frame
+bool Lp1SquadAdvance(int handle, int how);                     // LP1 act 0x7800 (2 run) / 0x7200 (1 walk) on the target; 0 = stand
+bool Lp1SquadFaceTarget(int handle);                           // LP1 act 0x1100 in a fight: turn to the target
+bool Lp1SquadFighting(int handle);
+bool Lp1SquadJump(int handle);                                 // LP1 act 0x0400: jump (up a low step on the way)                             // in a fight now (npcaim leaves its aim alone)
+
 // ---- plumbing
 void Lp1SquadInstall();                                   // from Lp1MissionInstall (mission.cpp)
 std::string Lp1SquadPrefix(const std::string& stage);     // from Lp1MissionPrefix: "lpc\redirect_squad_s223.txt" or ""

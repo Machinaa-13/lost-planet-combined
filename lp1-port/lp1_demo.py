@@ -139,6 +139,12 @@ EMITTER_FIELDS = {"mEmitFlag", "mpSetDataList", "mControlFlag", "mJointNo", "mJo
 # LP1 bloom -> LP2: colour = LP1 colour x BloomScale (EnableBloom 0: none); LP1's threshold is on the tone-mapped
 # picture, LP2's on the exposed HDR one: threshold = LP1 x BLOOM_T_SCALE + BLOOM_T_ADD (tuned on d11x00 against LP1)
 BLOOM_T_SCALE, BLOOM_T_ADD, BLOOM_GAIN = 1.0, 0.5, 1.0 / 3   # door tests: d11x00 f1633 (colour 1.8 -> 0.6), d70000 f3164 (+0.2 blew Wayne out white; +0.5 = LP1)
+# Fog 2026-11-24 (glows too faint, faces must not wash out): LP1's bright pass is soft, b = h / (h + mBloomOffset) per
+# channel (XfFilter ps 0x488c8; offset 8..25 per demo, threshold 0), x mBloomColor x BloomScale: about h x colour x
+# scale / offset for everything below the offset. LP2's (Lp2Shader PS_BloomExtraction) is a hard knee: c x (max - thr)
+# / max. BLOOM_OFFSET_GAIN > 0: LP2 colour = LP1 colour x scale x BLOOM_OFFSET_GAIN / offset and threshold = LP1 x
+# BLOOM_T_SCALE + BLOOM_OFFSET_T (a linear response like LP1's low end); 0 = Cine2's 11-08 rule above.
+BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_BLOOM", "0,0.5").split(",")]
 DEMO_FX = True                   # False = no effect records (the old behaviour)
 DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as is (-1 = the old negation)
 
@@ -369,6 +375,9 @@ def far_lod_meshes(d, skin):
     return {mi for mi, me in enumerate(skin.meshes) if not mask[mi] & 1 and me["group"] in near}
 
 
+FLAT_NM_FILL, FLAT_NM = True, "lpc_flat_NM"   # Fog 2026-11-24: see convert_model
+
+
 def convert_model(src, path, out_dir, rel_dir):
     """LP1 skinned MOD -> LP2 MOD(s) on the model's own LP1 skeleton + its textures.
     Returns ([model bytes, ...] (more than one when LP1's model has more vertices than one LP2 model can index:
@@ -381,6 +390,16 @@ def convert_model(src, path, out_dir, rel_dir):
     # palettes: LP1 keeps 32 slots per palette and some vertices use slots past the count with tiny weights (hm90
     # mesh 23: slot 28 of 25, weight 2/255): the unused slots are 0 = the root
     skin.pals = [list(pl) + [0] * (32 - len(pl)) for pl in skin.pals]
+    # Fog 2026-11-24 (d22x00 / d22x02 cockpit monitors dark): opaque LP1 materials without a normal map get LP2's
+    # normal-map bit (0x4000, below) but nothing in slot 1, so LP2 lit them black: omc017's green screens (materials 4 /
+    # 5, omc017_BM-02 / -03). They get a flat normal map (LP1 lights them with the vertex normals). FLAT_NM_FILL = False
+    # = the old behaviour.
+    if FLAT_NM_FILL:
+        need = [i for i, w in enumerate(skin.mats) if (w[0] & 0xFF) == 0x43 and w[6] and not w[7]]
+        if need:
+            skin.m.textures = list(skin.m.textures) + [path.rsplit(B, 1)[0] + B + FLAT_NM]
+            for i in need:
+                skin.mats[i][7] = len(skin.m.textures)
     # vertex buffer segments: mesh +0x14 = byte offset of the mesh's vertices in the vertex buffer (the face rigs
     # hm90 / hm94 split theirs; bodies have 0 everywhere); indices and vertexStart count from there. lp1_geo /
     # lp1_char read every mesh from the buffer start (fine for the bodies they convert).
@@ -522,6 +541,9 @@ def convert_model(src, path, out_dir, rel_dir):
     t_tex1 = mtlib.lp1_type_id("rTexture")
     for t in sorted(texs_used):
         base = t.split(B)[-1]
+        if base == FLAT_NM:   # Fog 2026-11-24: ours, see FLAT_NM_FILL
+            files[os.path.join(out_dir, base + ".tex")] = stage_mod.flat_normal_tex()
+            continue
         tsrc = src.get(model_dir + B + base, typ=t_tex1) or src.find_texture(base)
         if tsrc is None:
             print("    texture %s missing (not in %s)" % (base, os.path.basename(src.path)))
@@ -977,10 +999,14 @@ def build(name, models_done):
             if nm == "mBloomColor":
                 sc, scf = s.field(obj, "BloomScale")
                 en, enf = s.field(obj, "EnableBloom")
-                vals = b"".join(struct.pack("<4f", *([c * at(sc, scf, f, 1.0) * BLOOM_GAIN * (1 if at(en, enf, f, 1) else 0)
+                of, off = s.field(obj, "mBloomOffset")   # Fog 2026-11-24
+                def gain(f):
+                    return BLOOM_OFFSET_GAIN / max(1.0, at(of, off, f, 20.0)) if BLOOM_OFFSET_GAIN > 0 else BLOOM_GAIN
+                vals = b"".join(struct.pack("<4f", *([c * at(sc, scf, f, 1.0) * gain(f) * (1 if at(en, enf, f, 1) else 0)
                                                       for c in v[:3]] + [0.0])) for v, f in zip(s.values(j), fr))
             else:
-                vals = struct.pack("<%df" % len(fr), *[v * BLOOM_T_SCALE + BLOOM_T_ADD for v in s.values(j)])
+                vals = struct.pack("<%df" % len(fr), *[v * BLOOM_T_SCALE + (BLOOM_OFFSET_T if BLOOM_OFFSET_GAIN > 0 else BLOOM_T_ADD)
+                                                       for v in s.values(j)])
         if oc == "uImagePlaneFilter" and nm in ("mpTexture", "mPos", "mScale") and placed:   # Cine2 2026-11-08
             obj = s.recs[j][1]
             fr = [x & 0xFFFFFF for x in s.keys(j)] or [0]
@@ -1227,6 +1253,8 @@ def build(name, models_done):
         lj = json.load(open(lk)).get(name)
         if lj:
             txt = ["# LP1 look of %s (Cine2, lp1_demo_look.json): %s" % (name, lj.get("note", ""))]
+            if lj.get("lum"):   # Fog 2026-11-24: the demo's own fixed exposure (refit without the stage fog, regrade.py)
+                txt.append("lum %.4g" % lj["lum"])
             for k, ch in enumerate("RGB"):
                 txt.append("out %s %s %s" % (ch, " ".join("%.4f" % x for x in lj["xs"]), " ".join("%.4f" % y for y in lj["out"][k])))
             files[os.path.join(out_dir, "lp1_look.txt")] = ("\n".join(txt) + "\n").encode("ascii")
