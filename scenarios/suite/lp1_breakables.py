@@ -80,7 +80,9 @@ def run(s):
                 text=ev.get("event", {}).get("text", "")[:200])
         s.wait_frames(10)
         d = next(x for x in s.ok("mission", "doors")["doors"] if x["n"] == n)
-        s.check("s104: broken panel hidden, no collision (doorway free)", not d["drawn"] and not d["blocking"], state=d["state"])
+        # Crumble 2026-11-24: with LP1's break sequence (lp1_crumble) the panel falls and lies ~7 s before it goes
+        falling = any(p["n"] == n for p in s.ok("mission", "crumble").get("playing", []))
+        s.check("s104: broken panel hidden or falling (lp1_crumble), no collision (doorway free)", (not d["drawn"] or falling) and not d["blocking"], state=d["state"], falling=falling)
         s.ok("mission", "break", n, "reset")
         s.wait_frames(10)
         d = next(x for x in s.ok("mission", "doors")["doors"] if x["n"] == n)

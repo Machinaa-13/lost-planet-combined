@@ -11,6 +11,7 @@
 #include "lpc.h"
 #include <d3d11.h>
 #include <dxgi.h>
+#include "dev/rdoc.h"  // Rig 2026-11-24: RenderDoc in test copies
 #include <cstdio>
 
 static HWND g_mainWnd;
@@ -209,5 +210,7 @@ void WindowInstall() {
     HookIat(exe, "USER32.dll", "SetWindowPos", (void*)hkSetWindowPos, (void**)&oSetWindowPos);
     HookIat(exe, "KERNEL32.dll", "GetPrivateProfileStringA", (void*)hkGetPrivateProfileStringA, (void**)&oGetPrivateProfileStringA);
     HookIat(exe, "KERNEL32.dll", "WritePrivateProfileStringA", (void*)hkWritePrivateProfileStringA, (void**)&oWritePrivateProfileStringA);
-    HookIat(exe, "d3d11.dll", "D3D11CreateDeviceAndSwapChain", (void*)hkD3D11CreateDeviceAndSwapChain, (void**)&oCreateDevSC);
+    // RenderDoc (dev\rdoc.cpp) re-patches this import slot on every LoadLibrary, so with it loaded we hook its hook
+    if (!RdocHookCreateDevice((void*)hkD3D11CreateDeviceAndSwapChain, (void**)&oCreateDevSC))
+        HookIat(exe, "d3d11.dll", "D3D11CreateDeviceAndSwapChain", (void*)hkD3D11CreateDeviceAndSwapChain, (void**)&oCreateDevSC);
 }
