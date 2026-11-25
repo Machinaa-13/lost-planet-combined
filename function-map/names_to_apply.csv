@@ -34168,3 +34168,7 @@ address,kind,namespace,name,confidence,evidence
 0x00d0c870,function,,spawnCartridge,high,"cdecl (weapon, kind, matrix, mode, float) caller cleans 0x14: set record 0x017D4B80 -> cObjSetControl::spawnOm 0x00F82970, +0x2060 kind, 0x00D0B990, +0xD7C |= 0x40000000, +0x2062 mode, +0x2070 param; LP1 0x0087B120 (Gloss)"
 0x00d0b990,function,uOm8201,setupFromMatrix,high,thiscall(matrix) RET 4; table 0x017D4540 = LP1's 0x00CB2E40 byte for byte (Gloss)
 0x00d0b7f0,function,uOm8201,loadResources,high,"cResMan 0x0188D4F8: model\om\om8201, om8206, om8202, model\sh\sh17 (Gloss)"
+0x0049e450,function,sResource,addRef,high,Hang 2026-11-25: EAX=sResource ESI=res; enters sResource+4 when +0x1C or 0x018DE3A5; DebugBreak if res+0x44 < 1; ++res+0x44; called by queueSe 0x0057D670 / 0x0057D740 on the queued request
+0x0057d740,function,sSound,queueStream,high,"Hang 2026-11-25: stream queue (0x80 x 0x34 at +0x3B4E0, count +0x3CEE4) under lock +0x3CEF0; called by stream start 0x005778F0 and stopStreamVoice 0x00577D80"
+0x0045c480,function,sMain,parallelFor,medium,"Hang 2026-11-25: worker-pool run: sets 0x018DE3A5/0x018DE3A7, signals worker events +0x140D0, runs its own share (0x0045C5D0), WaitForMultipleObjects INFINITE; called by sUnit::moveAllLines"
+0x0049e500,function,sResource,loaderThread,medium,"Hang 2026-11-25: thread proc: pops the async load list +0x1404C (count +0x1504C) under sResource+4 when MT, Sleep(1) when empty, loads"

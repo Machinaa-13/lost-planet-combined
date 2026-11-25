@@ -19,6 +19,7 @@
 #include "../dev/warp.h"      // Cine2 2026-11-24: WarpStatus (a skip during a stage change drops the demo)
 #include "../dev/shotcam.h"   // g_shotCam.hideHud: skip LP2's Flash draws (HUD) while a demo plays
 #include "mission.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: guarded release / stream calls give LP2's locks back
 #include "lp1_demo.h"
 #include "lp1_voice.h"         // Chime: Lp1MusicFade (the stage music goes quiet under the demo's soundtrack)
 #include "imgui.h"
@@ -100,7 +101,11 @@ BYTE* LoadRes(BYTE* dti, const char* path) {
         return sr ? GetResource(sr, nullptr, dti, path, 1) : nullptr;
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 demo: getResource fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
 }
-void SafeRelease(BYTE* r) { __try { if (r) Release(r); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+// Hang 2026-11-25: LP2's release / stream calls run inside the sResource / sSound locks; a fault must give them back
+void SafeRelease(BYTE* r) {
+    Lp2LockSnap snap;
+    __try { if (r) Release(r); } __except (Lp2LockFilter(GetExceptionCode())) { Lp2LockHeal(snap, "lp1 demo release"); }
+}
 BYTE* SafePlay(const char* path) {
     __try { return PlaySched(path, kSchedLine, 0, 0); }
     __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 demo: scheduler start fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
@@ -118,8 +123,9 @@ void SafeKill(BYTE* u) {
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 demo: scheduler kill fault %08X", GetExceptionCode()); }
 }
 bool SafeStream(BYTE* res, int req) {
+    Lp2LockSnap snap;
     __try { BYTE* s = *kSound; if (!s || !res) return false; StreamRequest(s, nullptr, res, req, -1, 0, 0); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFilter(GetExceptionCode())) { Lp2LockHeal(snap, "lp1 demo stream request"); return false; }
 }
 BYTE** ViewportCamera() {
     BYTE* c = nullptr;
