@@ -34136,3 +34136,6 @@ address,kind,namespace,name,confidence,evidence
 0x00a86140,function,cRope,setNode,high,"Ledge 2026-11-24: thiscall(rope; node, vec) writes node*0x70 + nodes(+4) at +0x10/+0x20/+0x30; uWp00 rope at +0x2294, node 15 = anchor end"
 0x00a861a0,function,cRope,getNode,high,"Ledge 2026-11-24: thiscall(rope; out, node) reads (node*7 + 2 + rope+8)*0x10; uWp00::vfunc_53 sets the stuck anchor's pos from node 15 every frame"
 0x00c88070,function,uWp00,stick,medium,"Ledge 2026-11-24: anchor sticks (act 3/4 by surface angle), pos = hit - 21 cm along the flight, mStatus |= 0x800000, rope nodes set; LP1 0x0084A600"
+0x0084db50,function,sPlanetMain,setGameInfoFlagBit,high,"thiscall(bit): mGameInfoFlag (+0x14598) |= 0x80000000 >> bit, then event 0x109; setupSessionPlayers calls it with 2 (bit 0x20000000 = session players set up) (Flow 2026-11-24)"
+0x00828ca0,function,sNetRuleMediator,fillAiMember,high,"thiscall(slot): member record slot (+0x148 + slot*0x7C) as an AI partner: name from CYBORG table, story part codes; called by setupSessionPlayers for the first aiSlot (+0x72) slots (Flow 2026-11-24)"
+0x007dec10,function,sNetRuleMediator,setMemberRecord,high,"thiscall(record*, slot): copies a 0x7C record into slot (+0x148 + slot*0x7C); record +0x64 (byte 0x19*4) 0 = inactive name cleared; setupSessionPlayers uses it for non-AI slots (Flow 2026-11-24)"

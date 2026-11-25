@@ -13,7 +13,7 @@ lpc\\fx\\demo\\<demo>\\fx.txt (`res <class> <path>` lines: lp1_demo.py puts them
 anims before the lists). Then `lp1_demo.py build <demo> --out <copy>` writes the effect records (they are only written
 for sets whose .efl exists). Report: lpc\\fx\\demo\\<demo>\\fx_report.json (elements kept / skipped and why).
 """
-import json, os, sys
+import json, os, struct, sys
 import mtlib
 import lp1_demo as D
 import lp1_effects as X
@@ -34,16 +34,22 @@ def convert_demo(demo, game, log=print):
     core = os.path.join(X.SRC1, "core.arc")
     if os.path.exists(core):
         cv.arcs.append(mtlib.Arc(core))
-    cv.unit_sets = True                  # no blanket near fade: cut-scene close-ups put effects right at the camera
     rep = dict(demo=demo, sets={}, missing=[])
+    groups = {}
     for esl in sets:
         d = cv.find(X.T_ESL, esl)
         if d is None:
             rep["missing"].append(esl)
             continue
         s = X.Lp1Set(esl, d)
+        # sets on a joint (instance +0x0C >= 0: lamps, arm lights, muzzle flashes) keep no near-camera fade (close-ups);
+        # world sets (no joint: snow, fog, sky, dust) get LP1's near fade as on the stages, else the camera's own
+        # snowflakes fill the screen as big blobs (d22x06)
+        joints = [struct.unpack_from("<i", d, 0x20 + 0x40 * k + 0x0C)[0] for k in range(len(s.instances))]
+        cv.unit_sets = any(j >= 0 for j in joints)
         els, why = [], {}
-        for inst in s.instances:
+        by_joint = {}                    # Cine2 2026-11-24: kept elements per joint group (see groups.json below)
+        for k_inst, inst in enumerate(s.instances):
             try:
                 el2, w = cv.element(inst, s.elements[inst["elem"]], world_pos=False)
             except Exception as ex:      # noqa: BLE001 - one odd element must not stop the set
@@ -51,17 +57,27 @@ def convert_demo(demo, game, log=print):
             if el2:
                 blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF); el2.blocks[0] = bytes(blk)
                 els.append(el2)
+                by_joint.setdefault(max(joints[k_inst], 0), []).append(el2)
             else:
                 why[w] = why.get(w, 0) + 1
         base = esl.split(B)[-1]
         if els:
             cv.write(X.PREFIX + "demo" + B + demo + B + base + ".efl", L.build(X.draw_order(els)))
-        rep["sets"][base] = dict(instances=len(s.instances), kept=len(els), skipped=why)
+        # Cine2 2026-11-24 (LP1 0x00509210): LP1 puts each ESL instance on its own joint (instance +0x0C; -1 = the
+        # unit's joint = the record's mJntNo, default 0). An LP2 unit has one parent joint, so a set whose instances
+        # name several joints is also written once per joint (<set>_j<joint>.efl); lp1_demo.py gives a record that
+        # uses it one effect unit per joint (groups.json). d22x01_02_a: the eye glows on joint 52, the rest on 0.
+        if len(by_joint) > 1:
+            for jg, sub in sorted(by_joint.items()):
+                cv.write(X.PREFIX + "demo" + B + demo + B + base + "_j%d.efl" % jg, L.build(X.draw_order(sub)))
+        groups[base] = sorted(by_joint)
+        rep["sets"][base] = dict(instances=len(s.instances), kept=len(els), skipped=why, joints=sorted(by_joint))
     res = []
     for r in cv.resources:
         if r not in res:
             res.append(r)
     cv.write(X.PREFIX + "demo" + B + demo + B + "fx.txt", ("".join("res %s %s\n" % r for r in res)).encode("latin1"))
+    cv.write(X.PREFIX + "demo" + B + demo + B + "groups.json", json.dumps(groups, indent=1).encode("utf-8"))
     cv.write(X.PREFIX + "demo" + B + demo + B + "fx_report.json", json.dumps(rep, indent=1).encode("utf-8"))
     kept = sum(1 for v in rep["sets"].values() if v["kept"])
     log("%s: %d / %d sets with elements (%d elements kept, %d skipped), %d missing, %d textures / anims" % (
