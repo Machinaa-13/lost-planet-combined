@@ -29,6 +29,10 @@ unsigned g_jumpsUsed;
 // the triangles just ahead of it; the planner then avoids them (this stage, all members)
 std::vector<char> g_avoid;
 unsigned g_blocks;
+// vertices on the mesh's rim (an edge without a neighbour: a wall, a drop, a cut): only those portal ends keep off by
+// 40 cm. Inside a floor that lp1_squadnav.py bisected around walls (60 cm triangles) the portals stay whole, so the
+// path doesn't zigzag through every edge's middle (Squad4).
+std::vector<char> g_rimV;
 std::string g_stage, g_status = "no nav";
 std::mutex g_lock;
 unsigned g_plans, g_fails;
@@ -114,6 +118,13 @@ bool LoadFile(const std::wstring& path, std::string* why) {
     fclose(f);
     g_j.assign(g_t.size(), {});
     g_avoid.assign(g_t.size(), 0);
+    g_rimV.assign(g_v.size() / 3, 0);
+    for (auto& t : g_t)
+        for (int e = 0; e < 3; e++) {
+            bool has = false;
+            for (int k = 0; k < t.n; k++) if (t.ne[k] == e) has = true;
+            if (!has) for (int k = 0; k < 2; k++) { int vi = t.v[(e + k) % 3]; if (vi >= 0 && vi < (int)g_rimV.size()) g_rimV[vi] = 1; }
+        }
     for (auto& x : jl) if (x.first >= 0 && x.first < (int)g_t.size() && x.second.to >= 0 && x.second.to < (int)g_t.size()) g_j[x.first].push_back(x.second);
     int nv = (int)g_v.size() / 3;
     for (auto& t : g_t) {
@@ -273,13 +284,18 @@ bool Lp1SquadNavPath(const float from[3], const float to[3], std::vector<Lp1NavP
         memcpy(pa, V(t.v[e]), 12);
         memcpy(pb, V(t.v[(e + 1) % 3]), 12);
         float len = Dxz(pa, pb);
-        if (len > 100.f) {   // keep 40 cm off the portal's ends (the walls)
-            float f = 40.f / len, da[3], db[3];
-            for (int k = 0; k < 3; k++) { da[k] = pa[k] + (pb[k] - pa[k]) * f; db[k] = pb[k] + (pa[k] - pb[k]) * f; }
-            memcpy(pa, da, 12); memcpy(pb, db, 12);
-        } else {
+        int va = t.v[e], vb = t.v[(e + 1) % 3];
+        bool ra = va < (int)g_rimV.size() && g_rimV[va], rb = vb < (int)g_rimV.size() && g_rimV[vb];
+        if (ra && rb && len <= 100.f) {   // a narrow portal between two walls: its middle
             float m[3] = {(pa[0] + pb[0]) * 0.5f, (pa[1] + pb[1]) * 0.5f, (pa[2] + pb[2]) * 0.5f};
             memcpy(pa, m, 12); memcpy(pb, m, 12);
+        } else if (len > 1.f && (ra || rb)) {   // keep 40 cm off the portal's ends at the walls (rim vertices only)
+            float one = fmaxf(0.f, fminf(40.f, len - 10.f));
+            float fa = ra ? (rb ? 40.f : one) / len : 0.f;
+            float fb = rb ? (ra ? 40.f : one) / len : 0.f;
+            float da[3], db[3];
+            for (int k = 0; k < 3; k++) { da[k] = pa[k] + (pb[k] - pa[k]) * fa; db[k] = pb[k] + (pa[k] - pb[k]) * fb; }
+            memcpy(pa, da, 12); memcpy(pb, db, 12);
         }
         Portal P;
         if (Area2(t.c, pa, pb) > 0.f) { memcpy(P.l, pa, 12); memcpy(P.r, pb, 12); }   // valid funnel: area2(apex, left, right) > 0
@@ -301,6 +317,11 @@ void Lp1SquadNavBlocked(const float p[3], const float ahead[3]) {
         float q[3] = {p[0] + dx / len * s, p[1], p[2] + dz / len * s};
         int t = Locate(q);
         if (t >= 0 && t != here && t < (int)g_avoid.size() && !g_avoid[t]) { g_avoid[t] = 1; g_blocks++; }
+        // the mesh is bisected to 60 cm triangles near walls (Squad4): mark the small ones around the point too, or
+        // the next plan just steps one triangle aside
+        if (t >= 0)
+            for (int i = 0; i < (int)g_t.size(); i++)
+                if (i != here && !g_avoid[i] && Dxz(g_t[i].c, q) < 60.f && fabsf(g_t[i].c[1] - q[1]) < 150.f) { g_avoid[i] = 1; g_blocks++; }
     }
 }
 
