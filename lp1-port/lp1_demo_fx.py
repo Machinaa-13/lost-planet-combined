@@ -37,6 +37,7 @@ def convert_demo(demo, game, log=print):
         cv.arcs.append(mtlib.Arc(core))
     rep = dict(demo=demo, sets={}, missing=[])
     groups = {}
+    gsets = {}           # Cine2 2026-11-24: set -> {instance group: its joints} (group_sets.json)
     for esl in sets:
         d = cv.find(X.T_ESL, esl)
         if d is None:
@@ -47,6 +48,8 @@ def convert_demo(demo, game, log=print):
         # world sets (no joint: snow, fog, sky, dust) get LP1's near fade as on the stages, else the camera's own
         # snowflakes fill the screen as big blobs (d22x06)
         joints = [struct.unpack_from("<i", d, 0x20 + 0x40 * k + 0x0C)[0] for k in range(len(s.instances))]
+        igroups = [inst["group"] for inst in s.instances]     # Cine2 2026-11-24: ESL instance +0x04
+        kept = []                                             # (instance index, element) of the kept ones
         cv.unit_sets = any(j >= 0 for j in joints)
         els, why = [], {}
         by_joint = {}                    # Cine2 2026-11-24: kept elements per joint group (see groups.json below)
@@ -70,6 +73,7 @@ def convert_demo(demo, game, log=print):
                     rep["held"] = rep.get("held", 0) + 1
                 el2.blocks[0] = bytes(blk)
                 els.append(el2)
+                kept.append((k_inst, el2))
                 by_joint.setdefault(max(joints[k_inst], 0), []).append(el2)
             else:
                 why[w] = why.get(w, 0) + 1
@@ -84,6 +88,26 @@ def convert_demo(demo, game, log=print):
             for jg, sub in sorted(by_joint.items()):
                 cv.write(X.PREFIX + "demo" + B + demo + B + base + "_j%d.efl" % jg, L.build(X.draw_order(sub)))
         groups[base] = sorted(by_joint)
+        # Cine2 2026-11-24 (Puff: d22x01 f712's dark puffs): LP1 keeps only the instances whose group (ESL +0x04)
+        # is -1 or the record's mGroupNo (LP1 0x004D7EB0); d22x01_15_s is used by G-eye_ashimoto (group 1) and
+        # building_smk0 (group 2) with different instances. A set whose kept instances carry several groups is also
+        # written once per group (<set>_g<group>.efl, the group's instances + the -1 ones), each split by joint
+        # again when it has several (<set>_g<group>_j<joint>.efl); lp1_demo.py picks the record's group.
+        gs = sorted({g for g in igroups if g >= 0})
+        if gs and len(set(igroups)) > 1:
+            gsets[base] = {}
+            for g in gs:
+                sub = [(k, e) for k, e in kept if igroups[k] in (-1, g)]
+                if not sub:
+                    continue
+                cv.write(X.PREFIX + "demo" + B + demo + B + base + "_g%d.efl" % g, L.build(X.draw_order([e for _, e in sub])))
+                bj = {}
+                for k, e in sub:
+                    bj.setdefault(max(joints[k], 0), []).append(e)
+                if len(bj) > 1:
+                    for jg, sj in sorted(bj.items()):
+                        cv.write(X.PREFIX + "demo" + B + demo + B + base + "_g%d_j%d.efl" % (g, jg), L.build(X.draw_order(sj)))
+                gsets[base][str(g)] = sorted(bj)
         rep["sets"][base] = dict(instances=len(s.instances), kept=len(els), skipped=why, joints=sorted(by_joint))
     res = []
     for r in cv.resources:
@@ -91,6 +115,7 @@ def convert_demo(demo, game, log=print):
             res.append(r)
     cv.write(X.PREFIX + "demo" + B + demo + B + "fx.txt", ("".join("res %s %s\n" % r for r in res)).encode("latin1"))
     cv.write(X.PREFIX + "demo" + B + demo + B + "groups.json", json.dumps(groups, indent=1).encode("utf-8"))
+    cv.write(X.PREFIX + "demo" + B + demo + B + "group_sets.json", json.dumps(gsets, indent=1).encode("utf-8"))
     cv.write(X.PREFIX + "demo" + B + demo + B + "fx_report.json", json.dumps(rep, indent=1).encode("utf-8"))
     kept = sum(1 for v in rep["sets"].values() if v["kept"])
     log("%s: %d / %d sets with elements (%d elements kept, %d skipped), %d missing, %d textures / anims" % (
