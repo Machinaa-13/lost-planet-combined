@@ -3,3 +3,5 @@
 #include <string>
 void Lp1LedgeInstall();            // from Lp1MissionInstall (mission.cpp)
 std::string Lp1LedgeStatus();      // one line for the door ("mission ledge"), any thread
+// the rim corner the current ledge hang's wire bends over (anchor = where the anchor sits now); false when none
+bool Lp1LedgeRimCorner(const float anchor[3], float corner[3]);

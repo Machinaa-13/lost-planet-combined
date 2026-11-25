@@ -318,6 +318,12 @@ address,kind,namespace,name,confidence,evidence
 0x008434B0,function,uHm00,zoomIn,high,"Optic 2026-11-08: zoom level + 1, wraps to 0 (the first-person entry)"
 0x008434F0,function,uHm00,zoomOut,high,"Optic 2026-11-08: zoom level - 1, wraps to the last"
 0x006EEB30,function,cThinkNpc,moveTargetAhead,medium,"Gait 2026-11-08: unit +0xC80 (move target) = position + 10 m along the facing turned by the short angle argument (cThinkNpc command 4)"
+0x006E2930,function,cThinkNpcVs08,eventCommand,high,"Squad3 2026-11-24: vfunc_22; cmd 1 n = move target from its stack table (point 0 254 1721 -53100, 1 1500 69 -49606, 2 2510 63 -49235, 3 2600 63 -51744 ...), 7 n requestAction(2, n); script root 0x00C7517C (vfunc_30 0x006E20C0)"
+0x006E1B70,function,cThinkNpcVs04,eventCommand,high,"Squad3 2026-11-24: vfunc_22; cmd 1 n move target (0 678 1721 -53352, 1 670 67 -50647, 2 3184 56 -51500); script root 0x00C74BB0 (vfunc_30 0x006E1B50)"
+0x006E2810,function,cThinkNpcVs,cond,high,"Squad3 2026-11-24: vfunc_21; 0 near the move target (+0xC80) < b, 1 flag 11/b (+0x10420), 2 flag 13/b (+0x10428), 3 0x006E1EB0, else cThink::condition"
+0x006C54B0,function,cThink,fireWeaponSlot,high,"Squad3 2026-11-24: cmd 0x60000021 n: unit +0xD72 |= 1 << n, +0xD85 = n >> 8 when weapon (+0xDB0 + n * 4) +0x1928 <= 0; = LP2 0x0090F8A0"
+0x006C5570,function,cThink,selectTarget,high,"Squad3 2026-11-24: cmd 0x60000025 n: think +0x38 = target list slot n (think +0x4C + n * 4; 3 = Akrid), unit +0xC80 = its position, +0xDAC = it"
+0x006C4810,function,cThink,condHasTarget,high,"Squad3 2026-11-24: cond 0x60000034 n: target list slot n (think +0x4C + n * 4) non-null"
 0x0083e560,function,uHuman,mode0Dispatch,high,"Ledge 2026-11-24: switch on unit +0x16 (act) -> vtable act slots: 0x40 +0x5A8, 0x41 +0x5B8, 0x42 +0x5AC, 0x43 +0x5B0, 0x44 +0x5B4, 0x45 +0x5BC, 0x46 +0x740, 0x47 +0x744, 0x48 +0x748, 0x49 +0x5C0, 0x2C +0x720"
 0x006d8e50,function,cThinkPlHm,onFootStep,high,"Ledge 2026-11-24: player on-foot brain step: fall start (unit vfunc_90 100 cm) -> act 0x0A + 15-frame window; in it, drop > 8 m (vfunc_62) and one of 4 horizontal 5 m rays (list 2, mask 0x43800) -> ledge point +0xD50, think vfunc_42 (act 0x45). = LP2 cThink::onFootStep 0x00928DE0"
 0x006d7760,function,cThinkPlHm,onFootStepAlt,medium,"Ledge 2026-11-24: same as 0x006D8E50 for the other stance (FUN_006C34F0 true), 30-frame window"
@@ -366,6 +372,16 @@ address,kind,namespace,name,confidence,evidence
 0x0065EB50,function,,lp1_flowPreloadNext,high,"End0 2026-11-08 (same function as lp1_flowAdvance; a second name for the conflict list): only a PRELOAD of flow row +n (B/M: lp1_stagePreload; d: queues the demo), all inside if (this +0x22B5A); the row advance itself is flowNextRow 0x0069DAD0. Callers: sAreaHit::actStagePreload (SUCCESS 0x4), uOm8318 mode 1. Real LP1: boarding the s223 VS does not end Mission 0"
 0x006ABD40,function,uControl,s223GateUpOnFootTest,medium,"End0 2026-11-08: true in s222 / s224, and in s223 mission 0 once mission [5] 0x800000 (13/8, the gate is up); used only by 0x006AC470"
 0x006AC470,function,uControl,vsOnlyLifeRule,medium,"End0 2026-11-08: the controlled unit on foot (+0xB85 1) with +0xD90 bit 6 while 0x006ABD40 is true -> life (+0x1218) = 0. Real LP1 game\LP1u run 1: thrown out of the VS after the gate rose = instant death, MISSION FAILED"
+0x0046E4A0,function,sShader,setDistanceFogStart,high,"Fog 2026-11-24: sShader property mDistanceFogStart setter (createProperty 0x0046F1EF); writes sCamera [0x00D47AD8]+0x1E0 = viewport 0 mFogStart"
+0x0046E520,function,sShader,setDistanceFogEnd,high,"Fog 2026-11-24: sShader property mDistanceFogEnd setter; writes sCamera [0x00D47AD8]+0x1E4 = viewport 0 mFogEnd"
+0x0087B120,function,,spawnCartridge,high,"cdecl (kind, joint matrix, mode, param): copies set record 0x00CB3280, createFromSetRecord 0x009ABCB0, sets uOm8201 +0x17D0 kind, 0x0087A460 setup, +0x17D2 mode, +0x17E0 param; callers: uWp01/02/05/41/44/45/50 vfunc_349, uPublicReq kind 3 (Gloss)"
+0x0087A460,function,uOm8201,setupFromMatrix,high,"thiscall(matrix): position = matrix x table[kind] offset, velocity from table 0x00CB2E40 (17 x 0x40: offset, velocity, bounces, life, resist, gravity, spin) with random 0..63/255 (Gloss)"
+0x00850370,function,uWeapon,armCartridge,high,"vfunc_362 of uWp01/02/05/44/45/50: mCartridgeNum +0x194D = 1, interval +0x1950 / +0x1954 = 1 frame (Gloss)"
+0x00844410,function,uWeapon,noCartridge,high,vfunc_362 base: mCartridgeNum / intervals = 0 (Gloss)
+0x0084E080,function,uWp01,ejectCartridge,high,"vfunc_349 (machine gun): spawnCartridge(0, eject joint matrix, 0, 0) unless remote (Gloss)"
+0x0084E840,function,uWp02,ejectCartridge,high,vfunc_349 (rifle): spawnCartridge kind 0 (Gloss)
+0x00850680,function,uWp05,ejectCartridge,high,vfunc_349 (shotgun): spawnCartridge kind 0x10 (Gloss)
+0x008539D0,function,uWp41,ejectCartridge,high,vfunc_349 (VS gun): kinds 1 / 2 / 3 by mode +0x18FC / +0x1900 (Gloss)
 0x0044A170,function,sGpuParticle,drawBatch,medium,"Blizzard 2026-11-24: sets the GPU particle constants per batch: PatternSize = (x, y, cell, cell * viewport width / 1280), gXfScreen = (W, H, 1 / W, 1 / H), ViewZ / DepthBlend; draws XfPrimGpuParticle (VS 000_400, GS 003_11fc): flake clip-space size = scale * cell * 102.4, resolution / aspect / FOV independent"
 0x004D89A0,function,uEffectEdit,drawFlagsFromRender,medium,"Blizzard 2026-11-24: element renderFlags (+0x78) -> draw flags: 0x10 -> 0x100 (gXfPrimDepthBlend near fade), sign bit -> 8, 0x200 -> 2, 0x2000 -> 0x1000, 0x400 -> 1, softDepth (+0xAF) -> 0x200/0x400/0x800; callers 0x004D86F0, uPlanetEffectMark::vfunc_05, uShellEffect0C::vfunc_09"
 0x0046FB20,function,,registerXfGlobals,medium,"Blizzard 2026-11-24: registers the shader constant handles gXfScreenOfs [0x00D47C4C], gXfScreenScale [0x00D47DC8], gXfScreen [0x00D47E68], gXfView, gXfProj ..."
