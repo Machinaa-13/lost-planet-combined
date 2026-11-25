@@ -119,6 +119,7 @@ DROP_FIELDS.update({"uRadialBlurFilter": {"mPass", "mPriority", "mTransMode", "m
 # neither and drew nothing in LP2 (mColor 0)
 EXTRA_FIELDS["uRadialBlurFilter"] = [("mMode", 0x00010606, struct.pack("<i", 3)),
                                      ("mColor", 0x00011507, struct.pack("<4f", 1.0, 1.0, 1.0, 1.0))]
+SPLIT_FX_JOINTS = os.environ.get("LP1FX_SPLIT_JOINTS", "1") == "1"   # Cine2 2026-11-24 (0 = the 11-24 majority joint)
 KEEP_FIELDS = {"uEffectEdit": {"mpSetDataList"}, "uEffectGenerator": {"mpSetDataList"}}   # despite DROP_FIELDS["*"]
 KEEP_ONLY = {"uToneMapFilter": {"Move", "Trans", "Fix", "mBloomThreshold", "mBloomOffset", "mBloomColor"}}
 RENAME = {("uToneMapFilter", "mBloomThreshold"): "mBloomThrethold", ("uToneMapFilter", "mBloomOffset"): "mBloomDispersion",
@@ -587,6 +588,11 @@ def build(name, models_done):
             ps = ln.split()
             if len(ps) == 3 and ps[0] == "res":
                 preload_tex.append((ps[1], ps[2]))
+    # Cine2 2026-11-24: per set, the joints its ESL instances sit on (lp1_demo_fx.py groups.json; -1 counted as 0, the
+    # record's default mJntNo); a set with several has one <set>_j<joint>.efl per joint
+    fx_groups_p = os.path.join(GAME, "lpc", "fx", "demo", name, "groups.json")
+    fx_groups = json.load(open(fx_groups_p)) if DEMO_FX and os.path.exists(fx_groups_p) else {}
+    fx_group = [None]                                  # the joint group of the effect-unit copy being written
 
     def map_res(cls, path, obj_cls):
         """LP1 resource -> (LP2 class, our path) or None (not converted)."""
@@ -595,6 +601,13 @@ def build(name, models_done):
             p = fx_rel + path.split(B)[-1]
             if not DEMO_FX or not os.path.exists(os.path.join(GAME, p + ".efl")):
                 return None
+            g = fx_group[0]
+            if g is not None:
+                gl = fx_groups.get(path.split(B)[-1], [0])
+                if g not in gl:
+                    return None                        # this set has nothing on the copy's joint
+                if len(gl) > 1:
+                    p += "_j%d" % g
             if ("rEffectList", p) not in preload:
                 preload.append(("rEffectList", p))
             return "rEffectList", p
@@ -706,6 +719,7 @@ def build(name, models_done):
                 return len(md["parts"])
         return 1
 
+    fx_copies = {}       # Cine2 2026-11-24: effect record -> the joints of its per-joint copies
     # pass 1: which objects we keep (and their new indices are assigned in order as we write)
     keep = []
     for i in s.objects():
@@ -812,12 +826,20 @@ def build(name, models_done):
                         if got:
                             jn = max(got, key=got.get)
                     js.append(jn)
-                if any(x >= 0 for x in js):
+                if SPLIT_FX_JOINTS:
+                    # Cine2 2026-11-24 (LP1 0x00509210: every ESL instance on its own joint, -1 = the record's
+                    # mJntNo, default 0): one effect unit per joint the record's sets use, each on that joint
+                    # (mParentNo) with the set's elements for it (map_res picks <set>_j<joint>; a set without
+                    # instances there is None for that copy). Replaces the per-key majority joint below.
+                    gs = sorted({g for v in sv if isinstance(v, tuple) for g in fx_groups.get(v[1].split(B)[-1], [0])})
+                    fx_copies[i] = gs or [0]
+                    recs.append((("mParentNo", 0x00010606, [struct.pack("<i", g) for g in fx_copies[i]]), None))
+                elif any(x >= 0 for x in js):
                     kj = next(j for j in s.children(i) if s.name(j) == "mpSetDataList")
                     keys = s.d[s.recs[kj][4]:s.recs[kj][4] + 4 * s.count(kj)]
                     recs.append((("mParentNo", (len(js) << 16) | 0x0606, struct.pack("<%di" % len(js), *js), keys), None))
         newidx[i] = pos
-        copies = parts_of(i)
+        copies = len(fx_copies[i]) if i in fx_copies else parts_of(i)
         pos += copies * (1 + sum(1 + (len(k) if k else 0) for _, k in recs))
         plan.append((i, recs, copies))
 
@@ -947,6 +969,7 @@ def build(name, models_done):
     for i, recs, copies in plan:
         for cp in range(copies):
             cur_part[0] = cp
+            fx_group[0] = fx_copies[i][cp] if i in fx_copies else None
             c = s.cls(i)
             lp2c = CLASS_MAP[c]
             line = s.recs[i][1]
@@ -960,7 +983,8 @@ def build(name, models_done):
             report["objects"].append("%s (%s -> %s)" % (s.name(i), c, lp2c) + (" part %d" % (cp + 1) if cp else ""))
             for j, kids in recs:
                 if isinstance(j, tuple):
-                    w.add(j[1], idx, j[0], 0, j[3] if len(j) > 3 else struct.pack("<I", 0), j[2])
+                    w.add(j[1], idx, j[0], 0, j[3] if len(j) > 3 else struct.pack("<I", 0),
+                          j[2][cp] if isinstance(j[2], list) else j[2])
                 elif kids is None:
                     emit_field(j, idx)
                 else:
@@ -968,6 +992,7 @@ def build(name, models_done):
                     for k in kids:
                         emit_field(k, g)
         cur_part[0] = 0
+        fx_group[0] = None
     if DEMO_FX:   # Cine2 2026-11-08: an actor's mEffectEmitter groups as uPlanetEffectEmitter records parented to it
         rkind = next((s.recs[j][0] & 0xFFFF for j in range(s.n) if s.ttype(j) == 0xA), 0x0A) | 0x10000
         n_em = 0
