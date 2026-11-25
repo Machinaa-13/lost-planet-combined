@@ -540,6 +540,10 @@ def convert_collision(a, arc, man):
             import lp1_hkx
             tris, verts = lp1_hkx.triangles_of([x.data for x in tamas])
             hkx, st = lp1_hkx.build(tris, verts, broadphase_for=verts)
+            if getattr(a, "hkx_lp1", False):   # Map 2026-11-25: LP1's own havokdata mesh + MOPP, one body (lp1_mopp.py)
+                import lp1_mopp
+                hkx, (hv, ht, _, code) = lp1_mopp.from_hav(lp1_mopp.lp1_hav(a.stage))
+                st = dict(bodies=1, triangles=len(ht), vertices=len(hv), mopp_bytes=len(code), from_lp1_hav=True)
             chk = lp1_hkx.check(hkx)
             if chk["bad"]:
                 raise RuntimeError("hkx: %s" % chk["bad"][:3])
@@ -554,6 +558,9 @@ def main():
     ap.add_argument("--template", default="aArea_1_01")
     ap.add_argument("--walk-area", default="aArea_1_08", help="area for the walk test ('' = skip)")
     ap.add_argument("--out", default=GAME_LPC)
+    ap.add_argument("--hkx-lp1", action="store_true",
+                    help="Havok floor from LP1's own havokdata/havNNN (one body + LP1's MOPP, lp1_mopp.py) instead of "
+                         "lp1_hkx's chunked bodies from the bullet SBC (Map 2026-11-25; A/B)")
     a = ap.parse_args()
     arc = mtlib.Arc(os.path.join(SRC1, a.stage + ".arc"))
     man = dict(stage=a.stage, template=a.template, converted=[], staged=[], missing=[])
