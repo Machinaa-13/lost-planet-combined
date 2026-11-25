@@ -121,13 +121,23 @@ volatile LONG g_biasFixed, g_biasBehind, g_biasNoView;
 // so a flake's clip-space width is size x cell x 102.4 whatever the resolution, aspect or FOV (only 1 / w shrinks it).
 // LP2 sprites (our conversion) are world-sized: clip width = world size x P00. So at Hor+ 32:9 LP1's flakes are twice
 // as big against the scene as at 16:9 (measured in game\LP1d: 1600x900 vs 3840x1080, same pose), and they don't grow
-// when the camera zooms. lp1_effects.py's TYPE9_SCALE matches LP1 at 16:9 with a 50 degree vertical FOV (P00 1.2063);
-// here every sprite of an element converted from type 9 (fx.txt "gpu" lines) gets its size x 1.2063 / P00 at submit
-// time (vertex +0x18, s16 = size x 256 - 32768). [LP1Test] FxGpuFlakeSize=1; door fx test gpusize 0|1.
-constexpr float kGpuFlakeP00 = 1.2063f;
+// when the camera zooms. lp1_effects.py's TYPE9_SCALE matches LP1 at 16:9 with a 50 degree vertical FOV.
+// Flake 2026-11-25: Blizzard's factor 1.2063 / P00 used OUR FOV; LP1 always draws at FOV 50, so at Chris's FOV 71 32:9 it
+// gave 3.06x (LP1: 2.0x) and the flakes were huge. Chris then asked for small, unobtrusive flakes ("they clip with enemies
+// and block line of sight"), so this is a personal setting now, [Display] WeatherParticles (Settings > DISPLAY):
+//   Small (default): world-sized, x FxFlakeSmallScale (0.75: ours were ~1.26x LP1's linear size at 16:9, Blizzard's blob
+//                    test) -> about LP1's 16:9 size or smaller at ANY aspect / FOV (a wider FOV only makes them smaller);
+//                    plus a near fade: alpha 0 within FxFlakeNear0 cm of the camera, full from FxFlakeNear1 cm.
+//   LP1: LP1's clip-space rule against LP1's FOV-50 world: x aspect / (16/9), aspect = P11 / P00 (FOV-independent):
+//        2.0 at 32:9, 1.0 at 16:9. No near fade (LP1 has none for type 9).
+// [Display] WeatherOpacity (10..100 %) scales the flakes' alpha in both modes. Applied in place to the frame's sprite
+// vertices at submit time, once per sprite (vertex +0x18, s16 = size x 256 - 32768; alpha = vertex +0xF).
+// Door: fx test gpusize 0 (off: converted size) | 1 (LP1) | 2 (Small).
 uint8_t g_gpuFlags[kBiasUnits][4096];       // [set][element] 1 = converted from an LP1 type-9 GPU flake
-int g_gpuOn = -1;                           // [LP1Test] FxGpuFlakeSize
-volatile LONG g_gpuScaled; volatile float g_gpuLastK;
+int g_gpuOn = -1;                           // 0 off, 1 LP1, 2 Small ([Display] WeatherParticles)
+int g_flakeOpacity = 100;                   // [Display] WeatherOpacity, percent
+float g_flakeSmall = 0.75f, g_flakeNear0 = 150.f, g_flakeNear1 = 400.f;   // [LP1Test] FxFlakeSmallScale / FxFlakeNear0 / 1
+volatile LONG g_gpuScaled, g_gpuFadedNear; volatile float g_gpuLastK;
 
 float IndoorCell(const Indoor& d, int i, int j, float y) {   // as lp1_interior.cpp CellWeight: < 0 = no entry
     if (i < 0 || j < 0 || i >= d.nx || j >= d.nz) return -1.f;
@@ -697,7 +707,7 @@ void CullFlags(size_t row, Set& s) {
 void BiasFrame() {   // Flicker2 2026-11-24: our LP1 units for the depth-offset rule (main thread, every mission frame)
     BiasUnit t[kBiasUnits];
     int n = 0;
-    if (g_biasOn > 0 || g_gpuOn > 0)   // Blizzard 2026-11-24: also for the GPU flake size rule
+    if (g_biasOn > 0 || g_gpuOn >= 0)   // Blizzard 2026-11-24: also for the GPU flake size rule
         for (size_t i = 0; i < g_sets.size() && n < kBiasUnits; i++) {
             Set& s = g_sets[i];
             if (!s.unit || s.muted) continue;
@@ -1118,19 +1128,41 @@ static void Lp1DepthOffset(uint32_t* recs, int n) {
         const float* vx = prim ? (const float*)(*(uintptr_t*)(prim + 0xC14) & ~(uintptr_t)0xF) : nullptr;   // CBViewProjectionEx
         if (!vx) { InterlockedIncrement(&g_biasNoView); return; }
         unsigned el = (unsigned)((ip - bu->base) / 0x230);   // Blizzard 2026-11-24: LP1 GPU flake size (see g_gpuFlags)
-        if (g_gpuOn > 0 && bu->row >= 0 && bu->row < kBiasUnits && el < 4096 && g_gpuFlags[bu->row][el]) {
-            float p00 = vx[32];
-            float k = p00 > 0.01f ? kGpuFlakeP00 / p00 : 1.f;
+        if (g_gpuOn >= 0 && bu->row >= 0 && bu->row < kBiasUnits && el < 4096 && g_gpuFlags[bu->row][el]) {
+            // Flake 2026-11-25: Small / LP1 size, near fade (Small), opacity (see g_gpuFlags)
+            float p00 = vx[32], p11 = vx[32 + 5];
+            float k = g_gpuOn == 1 ? (p00 > 0.01f ? (p11 / p00) / (16.f / 9.f) : 1.f) : g_flakeSmall;
             if (k > 4.f) k = 4.f;
             g_gpuLastK = k;
-            if (k < 0.999f || k > 1.001f) {
+            bool fade = g_gpuOn == 2 && g_flakeNear1 > 0.f;
+            unsigned op = (unsigned)(g_flakeOpacity < 0 ? 0 : g_flakeOpacity > 100 ? 100 : g_flakeOpacity) * 256 / 100;
+            const float* ax = vx + 16 + 8;    // fViewI row 2: the camera's z axis (points back toward the viewer)
+            const float* cp = vx + 16 + 12;   // fViewI row 3: the camera position
+            bool scale = k < 0.999f || k > 1.001f;
+            if (scale || fade || op < 256) {
+                LONG nearN = 0;
                 for (int i = 0; i < n; i++) {
                     u8* v = (u8*)(uintptr_t)recs[i * 10 + 5];
                     if (!v || recs[i * 10 + 7] != 4) continue;
-                    int sz = (int)((*(int16_t*)(v + 0x18) + 32768) * k + 0.5f) - 32768;
-                    if (sz > 32767) sz = 32767;
-                    for (int q = 0; q < 4; q++) *(int16_t*)(v + q * 0x20 + 0x18) = (int16_t)sz;
+                    if (scale) {
+                        int sz = (int)((*(int16_t*)(v + 0x18) + 32768) * k + 0.5f) - 32768;
+                        if (sz > 32767) sz = 32767;
+                        for (int q = 0; q < 4; q++) *(int16_t*)(v + q * 0x20 + 0x18) = (int16_t)sz;
+                    }
+                    unsigned keep = op;
+                    if (fade) {
+                        const float* p = (const float*)v;
+                        float d = (cp[0] - p[0]) * ax[0] + (cp[1] - p[1]) * ax[1] + (cp[2] - p[2]) * ax[2];   // view depth (cm)
+                        if (d < g_flakeNear1) {
+                            float t = d <= g_flakeNear0 ? 0.f : (d - g_flakeNear0) / (g_flakeNear1 - g_flakeNear0);
+                            keep = (unsigned)(keep * t * t * (3.f - 2.f * t));   // smoothstep
+                            nearN++;
+                        }
+                    }
+                    if (keep < 256)
+                        for (int q = 0; q < 4; q++) v[q * 0x20 + 0xF] = (u8)((v[q * 0x20 + 0xF] * keep) >> 8);
                 }
+                if (nearN) InterlockedExchangeAdd(&g_gpuFadedNear, nearN);
                 InterlockedIncrement(&g_gpuScaled);
             }
         }
@@ -1212,6 +1244,10 @@ void ProbePresent() {   // one row per Present while the probe runs
     if (--g_probeLeft <= 0) { fclose(g_probeFile); g_probeFile = nullptr; }
 }
 
+// Flake 2026-11-25: Settings > DISPLAY, live. which 0 = WeatherParticles (0 off, 1 LP1, 2 Small), 1 = WeatherOpacity %
+int Lp1FxWeatherValue(int which) { return which == 0 ? g_gpuOn : g_flakeOpacity; }
+void Lp1FxWeatherSet(int which, int v) { if (which == 0) g_gpuOn = v < 0 ? 0 : v > 2 ? 2 : v; else g_flakeOpacity = v < 0 ? 0 : v > 100 ? 100 : v; }
+
 void Lp1FxInstall() {
     static bool done;
     if (done) return;
@@ -1239,7 +1275,17 @@ void Lp1FxInstall() {
     int tvb = GetPrivateProfileIntW(L"LP1Test", L"FxTempVBMB", 8, ini.c_str());
     if (tvb > 2 && tvb <= 32) PatchImm(0x0085602E, 0x00200000, (uint32_t)tvb << 20, "temporary vertex buffer per frame");
     g_biasOn = GetPrivateProfileIntW(L"LP1Test", L"FxLp1DepthOffset", 1, ini.c_str());   // Flicker2 2026-11-24
-    g_gpuOn = GetPrivateProfileIntW(L"LP1Test", L"FxGpuFlakeSize", 1, ini.c_str());     // Blizzard 2026-11-24
+    {   // Flake 2026-11-25: weather particles = a personal setting (see g_gpuFlags); [LP1Test] FxGpuFlakeSize is retired
+        wchar_t w[32] = {};
+        GetPrivateProfileStringW(L"Display", L"WeatherParticles", L"Small", w, 32, ini.c_str());
+        g_gpuOn = !_wcsicmp(w, L"LP1") ? 1 : !_wcsicmp(w, L"Off") ? 0 : 2;
+        g_flakeOpacity = GetPrivateProfileIntW(L"Display", L"WeatherOpacity", 100, ini.c_str());
+        GetPrivateProfileStringW(L"LP1Test", L"FxFlakeSmallScale", L"0.75", w, 32, ini.c_str()); g_flakeSmall = (float)_wtof(w);
+        GetPrivateProfileStringW(L"LP1Test", L"FxFlakeNear0", L"150", w, 32, ini.c_str()); g_flakeNear0 = (float)_wtof(w);
+        GetPrivateProfileStringW(L"LP1Test", L"FxFlakeNear1", L"400", w, 32, ini.c_str()); g_flakeNear1 = (float)_wtof(w);
+        if (!(g_flakeSmall > 0.05f && g_flakeSmall <= 4.f)) g_flakeSmall = 0.75f;
+        if (g_flakeNear1 < g_flakeNear0 + 1.f) g_flakeNear1 = g_flakeNear0 + 1.f;
+    }
     g_tlsPrim = TlsAlloc();
     Lp1MissionAddHook(&kHook);
     HookCode((void*)0x00712560, (void*)PrimChunkDetour, (void**)&oPrimChunk, "lp1 fx: prim chunk counter");
@@ -1465,6 +1511,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         j["temp_vb_size"] = (double)g_tvbSize; j["temp_vb_peak_use"] = (double)g_tvbPeak; j["temp_vb_full_frames"] = (double)g_tvbFull; j["temp_vb_frames"] = (double)g_tvbFrames; g_tvbPeak = g_tvbFull = g_tvbFrames = 0;   // Flake2 2026-11-06
         j["draw_record_capacity"] = (double)g_submitCap; j["draw_record_peak_use"] = (double)g_submitPeak; g_submitPeak = 0;   // > 0: sprites were skipped for lack of primitive buffer
         j["gpu_flake_size"] = (double)g_gpuOn; j["gpu_flake_k"] = (double)g_gpuLastK; j["gpu_flake_submits"] = (double)InterlockedExchange(&g_gpuScaled, 0);   // Blizzard 2026-11-24
+        j["weather_particles"] = std::string(g_gpuOn == 1 ? "LP1" : g_gpuOn == 2 ? "Small" : "Off"); j["weather_opacity"] = (double)g_flakeOpacity; j["gpu_flake_near_faded"] = (double)InterlockedExchange(&g_gpuFadedNear, 0);   // Flake 2026-11-25
         j["freecam_weather"] = (double)g_freecamWeather;
         j["lp1_depth_offset"] = (double)g_biasOn; j["depth_offset_sprites"] = (double)InterlockedExchange(&g_biasFixed, 0);   // Flicker2 2026-11-24
         j["depth_offset_behind"] = (double)InterlockedExchange(&g_biasBehind, 0); j["depth_offset_noview"] = (double)InterlockedExchange(&g_biasNoView, 0);
@@ -1557,7 +1604,8 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         else if (what == "inst") g_noInstWrite = v == 0;
         else if (what == "freecamweather") g_freecamWeather = v != 0 ? 1 : 0;   // Blizzard 2026-11-24 (see Camera)
         else if (what == "lp1bias") g_biasOn = v != 0 ? 1 : 0;
-        else if (what == "gpusize") g_gpuOn = v != 0 ? 1 : 0;   // Blizzard 2026-11-24: LP1 GPU flake size rule on / off   // Flicker2 2026-11-24: LP1 depth offset rule on / off (A/B)
+        else if (what == "gpusize") g_gpuOn = v < 0 ? 0 : v > 2 ? 2 : v;   // Blizzard 2026-11-24 / Flake 2026-11-25: 0 off, 1 LP1, 2 Small   // Flicker2 2026-11-24: LP1 depth offset rule on / off (A/B)
+        else if (what == "opacity") g_flakeOpacity = v < 0 ? 0 : v > 100 ? 100 : v;   // Flake 2026-11-25: flake alpha %, 0 = none (scenario)
         else if (what == "ray") g_tileRay = v != 0;   // Flake4 2026-11-08: LP1 camera ray for the core tiles
         else if (what == "push") {   // fx test push <cm> <elements "0,3">
             float cm = (float)atof(arg(2).c_str()); std::string l = arg(3);
