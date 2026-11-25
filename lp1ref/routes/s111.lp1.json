@@ -1,76 +1,76 @@
 {
  "stage": "s111",
  "from": "work\\scratch\\walk\\s111\\lp1.json",
- "lp1_run": "2026-11-08 16:43:06",
+ "lp1_run": "2026-11-24 17:51:22",
  "legs": {
   "0": {
    "name": "start -> spawn zone s1 (groups [5])",
    "reached": true,
    "seconds": 2.0,
    "speed_mps": 3.71,
-   "progress_cm": 753
+   "progress_cm": 755
   },
   "1": {
    "name": "spawn zone s1 (groups [5]) -> zone h1 (msg)",
    "reached": true,
    "seconds": 0.7,
-   "speed_mps": 2.7,
-   "progress_cm": 194
+   "speed_mps": 2.74,
+   "progress_cm": 197
   },
   "2": {
    "name": "zone h1 (msg) -> zone h0 (cont,filter)",
    "reached": true,
    "seconds": 0.3,
-   "speed_mps": 0.73,
-   "progress_cm": 22
+   "speed_mps": 0.75,
+   "progress_cm": 23
   },
   "3": {
    "name": "zone h0 (cont,filter) -> spawn zone s3 (groups [7])",
    "reached": false,
-   "seconds": 68.4,
-   "speed_mps": 1.33,
-   "progress_cm": 9073
+   "seconds": 35.2,
+   "speed_mps": 2.59,
+   "progress_cm": 9140
   },
   "4": {
    "name": "spawn zone s3 (groups [7]) -> checkpoint 2",
    "reached": true,
    "seconds": 26.6,
    "speed_mps": 3.68,
-   "progress_cm": 9776
+   "progress_cm": 9764
   },
   "5": {
    "name": "checkpoint 2 -> spawn zone s0 (groups [6])",
    "reached": true,
    "seconds": 1.9,
-   "speed_mps": 3.18,
-   "progress_cm": 613
+   "speed_mps": 3.09,
+   "progress_cm": 598
   },
   "6": {
    "name": "spawn zone s0 (groups [6]) -> zone h2 (cont)",
    "reached": true,
-   "seconds": 2.5,
-   "speed_mps": 3.07,
-   "progress_cm": 781
+   "seconds": 2.4,
+   "speed_mps": 3.11,
+   "progress_cm": 761
   },
   "7": {
    "name": "zone h2 (cont) -> exit: boss uAk40",
    "reached": false,
-   "seconds": 25.0,
-   "speed_mps": 0.3,
-   "progress_cm": 750
+   "seconds": 12.1,
+   "speed_mps": 0.65,
+   "progress_cm": 793
   },
   "8": {
    "name": "hive entrance (start to the nests)",
    "reached": false,
-   "seconds": 56.2,
-   "speed_mps": 1.58,
-   "progress_cm": 8864
+   "seconds": 31.4,
+   "speed_mps": 2.83,
+   "progress_cm": 8870
   },
   "9": {
    "name": "hive hall (nests to the boss hall)",
    "reached": false,
-   "seconds": 65.6,
-   "speed_mps": 1.06,
+   "seconds": 24.4,
+   "speed_mps": 2.86,
    "progress_cm": 6970
   }
  }

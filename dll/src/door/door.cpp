@@ -10,6 +10,7 @@
 #include "../dev/dig.h"      // Cache 2026-11-02: dig piles
 #include "../dev/devroom.h"  // Lab 2026-11-03: the dev room, party off/on, spawn at pads
 #include "../dev/frametimes.h"  // Smooth 2026-11-06: read frametimes / frametimes reset
+#include "../dev/rdoc.h"  // Rig 2026-11-24: rdoc status|capture
 #include <cmath>
 #include "../rebuild/rebuild.h"
 #include <sddl.h>
@@ -61,6 +62,7 @@ const char* kHelp =
     "fx status|on|off|reload|spawn <efl> [x y z]; "  // Flake 2026-11-04
     "time pause [all]|resume|step [N] [dt]|scale <0.05..8>|uncap on|off|read; "  // Clock 2026-11-06
     "read frametimes; frametimes reset; "  // Smooth 2026-11-06
+    "rdoc status|capture [name] [frames]; "  // Rig 2026-11-24 ([Dev] RenderDoc=1 copies)
     "read player.<field>|unit:<ref>.<field>|@g_<global>.<field>|@0xADDR:<Class>.<field> (-> follows pointers); fields-of <class|player|unit:ref> [filter]; "  // Probe 2026-11-06
     "units [--kind HVAOW|all] [--near M] [--class uEm*|uHuman] [--fields a,b] [--limit N] [--line N] [--dead]; events [since <seq>|seq] [--kind k1,k2*] [--match k=v] [--limit N]; probe status; "  // Probe 2026-11-06
     "dev room [preset]|light <preset>|pose <name> [m]|stand|clear|time pause|resume|<x>|weapon <class>|status; party off|on|status; warp dev [preset]";  // Lab 2026-11-03
@@ -292,6 +294,7 @@ Json Handle(const Json& req) {
         };
         return submit(j);
     }
+    if (cmd == "rdoc") return RdocCommand(args);  // Rig 2026-11-24: RenderDoc capture (src/dev/rdoc.cpp)
     if (cmd == "frametimes") return FrameTimesCommand(Lower(arg(0)));  // Smooth 2026-11-06: frametimes [read|reset]
     if (cmd == "time") return ClockCommand(args, agent, unsafe);  // Clock 2026-11-06: time control (src\door\clock.cpp)
     if (cmd == "fx") return FxCommand(args, agent);  // Flake 2026-11-04: LP1 effects (src\lp1\lp1_fx.cpp)

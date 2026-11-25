@@ -3,6 +3,7 @@ r"""LP1 door client (Mirror 2026-11-06): talk to real LP1 through \\.\pipe\lp1-d
 
     python work\lp1ref\lp1door.py [-c] <command> [args...]       one command, prints the JSON answer
     python work\lp1ref\lp1door.py start [seconds]                 safe start (checks, save backup, lp1safe.exe)
+        ... start [seconds] [audio[=0.0001]] [ttd] [apitrace=<file.trace>]   outside tools (Rig 2026-11-24, start())
     python work\lp1ref\lp1door.py stop                            STOP file -> watchdog kills LP1 -> save restored
     python work\lp1ref\lp1door.py newgame [row|stage]             title -> New Game -> (row / stage's mission)
     python work\lp1ref\lp1door.py warp <stage> [checkpoint]       s104 / 104 / 0x104; checkpoint 0 = stage start, 1.. = continue points
@@ -234,9 +235,34 @@ def _install_rig():
             print("installed rig %s into game\\%s" % (n, INSTANCE))
 
 
-def start(seconds=900, wait=60, agent=None):
+# Rig 2026-11-24: apitrace's D3D10 wrapper DLLs (tools\apitrace, MIT) in a copy, so lp1safe still starts LP1 the usual
+# way and every D3D10 / DXGI call goes into a .trace (notes\tool-scout.md "Installed tools"). Only while asked for:
+# start() takes them out again on every start without apitrace. Never in game\LP1ref (set_instance refuses it).
+APITRACE_DIR = os.path.join(ROOT, "tools", "apitrace", "apitrace-14.0-win32")
+APITRACE_FILES = ("dxgitrace.dll", "dxgi.dll", "d3d10.dll", "d3d10_1.dll")
+
+
+def apitrace_files(on):
+    """put apitrace's wrappers into this copy (on=True) or take them out; returns the ones there now"""
+    for n in APITRACE_FILES:
+        dst = os.path.join(RUN, n)
+        if on:
+            src = os.path.join(APITRACE_DIR, "lib", "wrappers", n)
+            if os.path.exists(src) and (not os.path.exists(dst) or os.path.getsize(dst) != os.path.getsize(src)):
+                shutil.copy2(src, dst)
+        elif os.path.exists(dst):
+            os.remove(dst)
+    return [n for n in APITRACE_FILES if os.path.exists(os.path.join(RUN, n))]
+
+
+def start(seconds=900, wait=60, agent=None, audio=None, ttd=False, apitrace=None):
     """Safe start of this instance: refuses while Chris's game runs, while this instance runs, or with work\\STOP;
-    its own save folder (seeded once); lp1safe.exe <seconds> <instance> in the background; claims the door."""
+    its own save folder (seeded once); lp1safe.exe <seconds> <instance> in the background; claims the door.
+    Rig 2026-11-24, outside tools (all off by default):
+      audio=0.0001   LP1's own audio session at that level from its first sound + DirectSound global focus, for
+                     work\\tools\\audio_compare.py (Chris hears nothing; the recording is scaled back up);
+      ttd=True       lp1safe "ttd": time limit up to 7200 s, no ghost window (work\\tools\\ttd_record.ps1 attaches);
+      apitrace=path  apitrace's D3D10 wrappers in this copy, trace written to path (.trace); without it they're removed."""
     if chris_running():
         raise RuntimeError("Chris's game (game\\LP2) is running: LP1 must not start")
     if not os.path.exists(os.path.join(RUN, "LostPlanetDX10.exe")):
@@ -253,12 +279,22 @@ def start(seconds=900, wait=60, agent=None):
     if os.path.exists(stop_file):
         os.remove(stop_file)
     _install_rig()
+    tracing = apitrace_files(bool(apitrace))   # Rig 2026-11-24: wrappers only when asked for
+    env = dict(os.environ)
+    for k in ("LP1RIG_AUDIO", "LP1RIG_TTD", "TRACE_FILE"):
+        env.pop(k, None)
+    if audio:
+        env["LP1RIG_AUDIO"] = str(float(audio))
+    if apitrace:
+        env["TRACE_FILE"] = os.path.abspath(apitrace)
+        print("apitrace: %s in game\\%s, trace -> %s" % (", ".join(tracing), INSTANCE, env["TRACE_FILE"]))
     agent = agent or os.environ.get("LPC_AGENT", "anon")
     with open(OWNER, "w") as f:   # Mirror 2026-11-07: whose this instance is (lp1door.owner(); stale when LP1 is gone)
         f.write("%s pid %d %s" % (agent, os.getpid(), time.strftime("%H:%M:%S")))
     log0 = _log_len()
     safe = os.path.join(build_dir(), "lp1safe.exe")
-    subprocess.Popen([safe, str(int(seconds)), INSTANCE], cwd=RUN, creationflags=0x00000008)  # DETACHED_PROCESS
+    subprocess.Popen([safe, str(int(seconds)), INSTANCE] + (["ttd"] if ttd else []), cwd=RUN, env=env,
+                     creationflags=0x00000008)  # DETACHED_PROCESS
     t0 = time.time()
     while time.time() - t0 < wait:
         if door_open():
@@ -648,8 +684,11 @@ def main(argv):
         for n, running, o in instances():
             print("%-7s %s %s" % (n, "running" if running else "free", o))
         return 0
-    if c == "start":
-        start(int(argv[1]) if len(argv) > 1 else 900)
+    if c == "start":   # Rig 2026-11-24: start [seconds] [audio[=level]] [ttd] [apitrace=<file.trace>]
+        secs = int(argv[1]) if len(argv) > 1 and argv[1].isdigit() else 900
+        opt = {a.split("=")[0]: (a.split("=", 1)[1] if "=" in a else True) for a in argv[1:] if not a.isdigit()}
+        start(secs, audio=(0.0001 if opt.get("audio") is True else opt.get("audio")), ttd=bool(opt.get("ttd")),
+              apitrace=opt.get("apitrace"))
         return 0
     if c == "stop":
         stop()

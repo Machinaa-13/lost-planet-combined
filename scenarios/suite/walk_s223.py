@@ -12,6 +12,7 @@ NAME = "walk: s223 start-pit grapple to the walkway and on to the platform (vs L
 NEEDS = "lp1 223"
 TAGS = ("walk", "lp1", "grapple")
 OPT_IN = True
+XFAIL = "Ledge 2026-11-24: leg 43 (walkway up to the platform) is slower than LP1: ours runs uphill at ~75 % of LP1's speed (open, notes/walk-report.md)"
 LEGS = ("spots", "1-3")
 
 

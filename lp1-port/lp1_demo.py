@@ -615,6 +615,17 @@ def build(name, models_done):
     fx_groups_p = os.path.join(GAME, "lpc", "fx", "demo", name, "groups.json")
     fx_groups = json.load(open(fx_groups_p)) if DEMO_FX and os.path.exists(fx_groups_p) else {}
     fx_group = [None]                                  # the joint group of the effect-unit copy being written
+    # Cine2 2026-11-24: per set, its instance groups (ESL +0x04) and their joints (lp1_demo_fx.py group_sets.json);
+    # a record with mGroupNo g >= 0 uses <set>_g<g> (LP1 0x004D7EB0 keeps the instances of group g and -1)
+    fx_gsets_p = os.path.join(GAME, "lpc", "fx", "demo", name, "group_sets.json")
+    fx_gsets = json.load(open(fx_gsets_p)) if DEMO_FX and os.path.exists(fx_gsets_p) else {}
+    fx_recgroup = [None]                               # the mGroupNo of the effect record being written
+
+    def set_joints(base, g):
+        """the joints of set <base> as record group g sees it (None / -1 = all instances)"""
+        if g is not None and g >= 0 and base in fx_gsets:
+            return fx_gsets[base].get(str(g), [])
+        return fx_groups.get(base, [0])
 
     def map_res(cls, path, obj_cls):
         """LP1 resource -> (LP2 class, our path) or None (not converted)."""
@@ -623,9 +634,15 @@ def build(name, models_done):
             p = fx_rel + path.split(B)[-1]
             if not DEMO_FX or not os.path.exists(os.path.join(GAME, p + ".efl")):
                 return None
+            base = path.split(B)[-1]
+            rg = fx_recgroup[0]
+            if rg is not None and rg >= 0 and base in fx_gsets:
+                if str(rg) not in fx_gsets[base]:
+                    return None                        # no instance of the record's group
+                p += "_g%d" % rg
             g = fx_group[0]
             if g is not None:
-                gl = fx_groups.get(path.split(B)[-1], [0])
+                gl = set_joints(base, rg)
                 if g not in gl:
                     return None                        # this set has nothing on the copy's joint
                 if len(gl) > 1:
@@ -742,6 +759,14 @@ def build(name, models_done):
         return 1
 
     fx_copies = {}       # Cine2 2026-11-24: effect record -> the joints of its per-joint copies
+
+    def rec_group(i):
+        """Cine2 2026-11-24: an effect record's mGroupNo (its last value >= 0; None = all instances)"""
+        if s.cls(i) not in EFFECT_CLASSES:
+            return None
+        gv, _ = s.field(i, "mGroupNo")
+        gv = [v for v in (gv or []) if isinstance(v, int) and v >= 0]
+        return gv[-1] if gv else None
     # pass 1: which objects we keep (and their new indices are assigned in order as we write)
     keep = []
     for i in s.objects():
@@ -853,7 +878,7 @@ def build(name, models_done):
                     # mJntNo, default 0): one effect unit per joint the record's sets use, each on that joint
                     # (mParentNo) with the set's elements for it (map_res picks <set>_j<joint>; a set without
                     # instances there is None for that copy). Replaces the per-key majority joint below.
-                    gs = sorted({g for v in sv if isinstance(v, tuple) for g in fx_groups.get(v[1].split(B)[-1], [0])})
+                    gs = sorted({g for v in sv if isinstance(v, tuple) for g in set_joints(v[1].split(B)[-1], rec_group(i))})
                     fx_copies[i] = gs or [0]
                     recs.append((("mParentNo", 0x00010606, [struct.pack("<i", g) for g in fx_copies[i]]), None))
                 elif any(x >= 0 for x in js):
@@ -996,6 +1021,7 @@ def build(name, models_done):
         for cp in range(copies):
             cur_part[0] = cp
             fx_group[0] = fx_copies[i][cp] if i in fx_copies else None
+            fx_recgroup[0] = rec_group(i)
             c = s.cls(i)
             lp2c = CLASS_MAP[c]
             line = s.recs[i][1]
@@ -1019,6 +1045,7 @@ def build(name, models_done):
                         emit_field(k, g)
         cur_part[0] = 0
         fx_group[0] = None
+        fx_recgroup[0] = None
     if DEMO_FX:   # Cine2 2026-11-08: an actor's mEffectEmitter groups as uPlanetEffectEmitter records parented to it
         rkind = next((s.recs[j][0] & 0xFFFF for j in range(s.n) if s.ttype(j) == 0xA), 0x0A) | 0x10000
         n_em = 0
