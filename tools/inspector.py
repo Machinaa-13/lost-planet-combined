@@ -457,9 +457,19 @@ def build(stage, parity_base, objset="auto"):
         "start_groups": sorted({0} | {int(g) for g in (mj.get("start_groups") or [])}),
         "live": live, "seen": seen, "seen_err": seen_err, "run": run_info,
         "checklist": checklist(stage),
+        "audit": audit_verdicts(stage),
         "generated": __import__("time").strftime("%Y-%m-%d %H:%M"),
     }
     return data
+
+
+def audit_verdicts(stage):
+    """audit.py's verdicts for this stage (work\\scratch\\audit\\<stage>.json), if it has run: the page colours each
+    difference by verdict and shows the reasoning on click (Auditor 2026-11-25)."""
+    try:
+        return jload(os.path.join(ROOT, "work", "scratch", "audit", stage + ".json")).get("page") or []
+    except (OSError, ValueError):
+        return []
 
 
 def page(data):
@@ -519,6 +529,8 @@ code{font:11px Consolas,monospace;color:#b8c7d6}pre{white-space:pre-wrap;font:11
 #tip{position:absolute;pointer-events:none;background:#000c;padding:3px 6px;border-radius:3px;font-size:12px;display:none;white-space:nowrap}
 #hud{position:absolute;left:8px;bottom:6px;color:var(--dim);font-size:11px;pointer-events:none}
 .small{font-size:11px;color:var(--dim)}
+.v-GAP{background:#ff4d5e}.v-REMAP{background:#6fa8ff}.v-NOISE{background:#6b7682}.v-UNVERIFIED{background:#ffc94a}
+.why{border-left:3px solid var(--acc);padding:2px 6px;margin:4px 0;background:#0d1115}
 </style></head><body>
 <div id="app">
 <div id="left">
@@ -541,7 +553,8 @@ code{font:11px Consolas,monospace;color:#b8c7d6}pre{white-space:pre-wrap;font:11
 <h2>Legend</h2>
 <div class="small"><span class="tag t-missing">missing</span> LP1 only<br><span class="tag t-extra">extra</span> ours only<br>
 <span class="tag t-moved">moved</span> &gt; 1 m apart<br><span class="tag t-class">class</span> wrong class<br><span class="tag t-remap">remap</span> known class remap<br>
-<span class="tag t-group">group</span> other group<br>circle = LP1, square = ours; ring colour = difference</div>
+<span class="tag t-group">group</span> other group<br>circle = LP1, square = ours; ring colour = difference
+<div id="vlegend"></div></div>
 <h2>Keys</h2><div class="small">drag = pan, wheel = zoom, click = details, F = fit</div>
 </div>
 <div id="mapwrap"><svg id="map"><g id="vp"><g id="g_nav"></g><g id="g_zone"></g><g id="g_live"></g><g id="g_rec"></g><g id="g_pin"></g><g id="g_sel"></g></g></svg>
@@ -642,7 +655,20 @@ function drawNav(){const g=$('g_nav');g.innerHTML='';if(!$('L_nav').checked||!D.
  Object.keys(buckets).forEach(b=>{const l=22+b*5;el('path',{d:buckets[b].join(''),fill:`hsl(210,14%,${l}%)`,stroke:`hsl(210,14%,${l+6}%)`,'data-sw':0.5},g)});}
 function recVisible(r){if(!kon[r.k])return false;const gv=$('grp').value;if(gv!==''&&String(r.grp)!==gv)return false;
  if(!yok(r.pos[1]))return false;if($('L_diff').checked&&r.diff&&r.diff[0]==='same')return false;return true;}
-function diffCol(r){if(!r.diff)return null;for(const d of ['missing','extra','class','moved','group','remap'])if(r.diff.includes(d))return DCOL[d];return null;}
+// ---------- audit.py verdicts (Auditor): ring colour = verdict when the audit has run
+const VCOL={GAP:'#ff4d5e',REMAP:'#6fa8ff',NOISE:'#6b7682',UNVERIFIED:'#ffc94a'};
+const AUD=D.audit||[];const audRec={};const audKey={};
+AUD.forEach(a=>{if(a.link&&(a.link.t==='lp1'||a.link.t==='ours'))(audRec[a.link.t+':'+a.link.id]=audRec[a.link.t+':'+a.link.id]||[]).push(a);audKey[a.key]=a;});
+if(AUD.length)$('vlegend').innerHTML='<br>ring = verdict (audit.py): '+Object.keys(VCOL).map(v=>`<span class="tag v-${v}">${v}</span>`).join(' ');
+function recAudit(side,n){const l=audRec[side+':'+n];if(!l)return null;const o=['GAP','UNVERIFIED','REMAP','NOISE'];return l.slice().sort((a,b)=>o.indexOf(a.v)-o.indexOf(b.v))[0];}
+function liveAudit(side,u){const parked=Math.abs(u.pos[0])+Math.abs(u.pos[2])<50||u.pos[1]<-10000;
+ const why=parked?' (parked)':(side==='ours'&&u.dormant?' (dormant)':'');return audKey['live '+u.cls+' g'+u.grp+' '+side+' '+u.diff+why]||null;}
+function audBlock(a){if(!a)return '';return `<div class="why"><span class="tag v-${a.v}">${a.v}</span> ${esc(a.why||'')}`+
+ (a.cite&&a.cite.length?`<div class="small">source: ${esc(a.cite.join('; '))}</div>`:'')+(a.settle?`<div class="small">would settle it: ${esc(a.settle)}</div>`:'')+
+ (a.owner?`<div class="small">owner: ${esc(a.owner)}</div>`:'')+(a.rows&&a.rows.length?'<div class="small">rows: '+a.rows.map(r=>{const n=D.checklist.findIndex(c=>c.id===r);return n>=0?L('row',n,r):esc(r)}).join(', ')+'</div>':'')+
+ (a.ev&&a.ev.length?`<div class="small">evidence: ${esc(a.ev.join('; '))}</div>`:'')+'</div>';}
+function diffCol(r){if(AUD.length&&r.diff&&r.diff[0]!=='same'){const a=recAudit(r.side,r.side==='lp1'?D.lp1.indexOf(r):D.ours.indexOf(r));if(a)return VCOL[a.v];}
+ if(!r.diff)return null;for(const d of ['missing','extra','class','moved','group','remap'])if(r.diff.includes(d))return DCOL[d];return null;}
 function recLabel(r){return (r.side==='lp1'?'LP1 ':'ours ')+r.k+'['+r.i+'] '+r.cls+' g'+r.grp+(r.diff?' — '+r.diff.join(', '):'');}
 function drawRecs(){const g=$('g_rec');g.innerHTML='';
  const lb=$('L_lbl').checked;
@@ -672,7 +698,7 @@ function drawZones(){const g=$('g_zone');g.innerHTML='';const lb=$('L_lbl').chec
 function drawLive(){const g=$('g_live');g.innerHTML='';if(!$('L_live').checked)return;const sn=D.live&&D.live[$('snap').value];if(!sn)return;
  ['lp1','ours'].forEach(side=>sn[side].forEach((u,n)=>{if(u.k&&kon[u.k]===false)return;if(!yok(u.pos[1]))return;
   if($('L_diff').checked&&u.diff==='same')return;if(liveHidden(u))return;
-  const col=side==='lp1'?'var(--lp1)':'var(--ours)';const dc=DCOL[u.diff];
+  const col=side==='lp1'?'var(--lp1)':'var(--ours)';const la=u.diff!=='same'?liveAudit(side,u):null;const dc=la?VCOL[la.v]:DCOL[u.diff];
   const e=el('path',{d:`M${u.pos[0]} ${u.pos[2]}`,stroke:dc||col,'data-sw':side==='lp1'?9:6,'stroke-linecap':side==='lp1'?'round':'square',opacity:0.8},g);
   clickable(e,()=>select({t:'live',side,id:n}),(side==='lp1'?'LP1 live ':'ours live ')+u.cls+' g'+u.grp+' — '+u.diff);}));}
 function liveHidden(u){if($('L_dorm').checked&&(u.dormant||Math.abs(u.pos[0])+Math.abs(u.pos[2])<50))return true;const gv=$('grp').value;return gv!==''&&String(u.grp)!==gv;}
@@ -733,6 +759,7 @@ function groupSummary(g){const a=D.lp1.filter(r=>r.grp===g),b=D.ours.filter(r=>r
  const cnt=l=>{const c={};l.forEach(r=>c[r.cls]=(c[r.cls]||0)+1);return Object.entries(c).map(([k,v])=>v>1?k+'×'+v:k).join(' ')||'none';};
  return `LP1: ${esc(cnt(a))} | ours: ${esc(cnt(b))}`;}
 function recDetail(r,n){let h=`<h2>${r.side==='lp1'?'LP1':'ours'} ${esc(r.k)}[${r.i}] ${esc(r.cls)}</h2>`;
+ h+=audBlock(recAudit(r.side,r.side==='lp1'?D.lp1.indexOf(r):D.ours.indexOf(r)));
  h+=(r.diff||[]).map(d=>`<span class="tag t-${d}">${d}</span>`).join('')+(r.moved_cm?` ${(r.moved_cm/100).toFixed(1)} m`:'');
  h+=`<div>group ${grpLink(r.grp)} · id ${r.id} · pos (${r.pos.map(Math.round).join(', ')}) · yaw ${r.yaw}</div>`;
  if(r.src)h+=`<div class="small">from ${esc(r.src)}</div>`;
@@ -756,7 +783,9 @@ function groupWho(g){const st=(D.start_groups||[0]).includes(g);let h='<ul class
  return h+'</ul>'+(D.run?'<div>group wake seen: '+seen('group '+g)+'</div>':'');}
 function zoneSetters(z){let h='';[z.flag1,z.flag2].filter(f=>f&&f.ctrl).forEach(f=>{const k=fk(f),s=flags[k];
  if(s&&s.set.length)h+=`<div class="small">${esc(k)} set by: `+s.set.map(n=>n.t==='zone'?L('zone',n.id,n.id):n.t==='script'?L('script',n.id,n.id):L('ours',n.id,'door #'+D.ours[n.id].door)).join(', ')+'</div>';});return h;}
-function zoneDetail(z){let h=`<h2>zone ${esc(z.id)} (${z.src==='hit'?'AreaHit':'AreaSet'})</h2>`;
+function evAudits(t,id){return AUD.filter(a=>a.link&&a.link.t===t&&String(a.link.id)===String(id));}
+function evBlock(t,id){const l=evAudits(t,id);return l.length?'<h2>Audit</h2>'+l.map(a=>`<div><b>${esc(a.key)}</b>: ${esc(a.title)}</div>`+audBlock(a)).join(''):'';}
+function zoneDetail(z){let h=`<h2>zone ${esc(z.id)} (${z.src==='hit'?'AreaHit':'AreaSet'})</h2>`+evBlock('zone',z.id);
  h+=`<div class="small">CHECK 0x${z.check.toString(16)} SUCCESS 0x${z.success.toString(16)} · y ${z.y}..${Math.round(z.y+z.h)} · centre (${z.c.map(Math.round).join(', ')})</div>`;
  const need=[];if(z.flag1)need.push(L('flag',fk(z.flag1),fk(z.flag1))+(z.flag1.ctrl?' set':' clear'));if(z.flag2)need.push(L('flag',fk(z.flag2),fk(z.flag2))+(z.flag2.ctrl?' set':' clear'));
  if(z.check&2)need.push('action button');if(z.check&0x10)need.push('player in a VS');
@@ -765,7 +794,7 @@ function zoneDetail(z){let h=`<h2>zone ${esc(z.id)} (${z.src==='hit'?'AreaHit':'
  const rows=D.checklist.map((r,n)=>[r,n]).filter(([r])=>r.zones.includes(z.id));
  if(rows.length)h+='<h2>Checklist rows</h2>'+rows.map(([r,n])=>`<div>${L('row',n,r.id)} <span class="tag t-${r.status.split(' ')[0]}">${esc(r.status.split(' ')[0])}</span></div>`).join('');
  return h;}
-function flagDetail(k){const f=flags[k]||{set:[],need:[]};let h=`<h2>flag ${esc(k)}</h2><div class="small">LP1 (KIND, NO): 0..7 global words, 8..15 mission words [0..7]</div>`;
+function flagDetail(k){const f=flags[k]||{set:[],need:[]};let h=`<h2>flag ${esc(k)}</h2>`+evBlock('flag',k)+`<div class="small">LP1 (KIND, NO): 0..7 global words, 8..15 mission words [0..7]</div>`;
  h+=`<div>seen set: ${seen('flag '+k+'=1')}</div>`;
  h+='<h2>Set by</h2><ul class="chain">'+(f.set.map(n=>n.t==='zone'?`<li>${esc(n.op)} by zone ${L('zone',n.id,n.id)}${seen('zone '+n.id)}<div class="small">${esc(zoneTip(zoneById[n.id]))}</div></li>`:n.t==='script'?`<li>${esc(n.op)} by ${L('script',n.id,n.id)} at ${esc(n.a)}</li>`:`<li>${esc(n.op)} by ${L('ours',n.id,'door #'+D.ours[n.id].door+' '+D.ours[n.id].cls)}</li>`).join('')||'<li class="small">nothing in the stage data (NPC / boss scripts or the C++ stage code may)</li>')+'</ul>';
  h+='<h2>Waiting on it</h2>'+flagWaiters(k,1,new Set());return h;}
@@ -776,31 +805,41 @@ function scriptDetail(id){const s=D.scripts.find(x=>x.id===id);if(!s)return '<di
   if(x.op==='teleportPlayer')note='  ; ('+x.args.slice(0,3).map(v=>v>0x7fffffff?v-0x100000000:v).join(', ')+')';
   h+=esc(x.a+'  '+x.op.padEnd(14)+a.join(' ')+note)+'\n';});
  return h+'</pre>';}
-function groupDetail(g){let h=`<h2>group ${g}</h2>`+groupWho(g)+'<h2>Members</h2>';
+function groupDetail(g){let h=`<h2>group ${g}</h2>`+evBlock('group',g)+groupWho(g)+'<h2>Members</h2>';
  const rows=D.lp1.map((r,n)=>['lp1',r,n]).concat(D.ours.map((r,n)=>['ours',r,n]).filter(([,r])=>r.lp1==null)).filter(([,r])=>r.grp===g);
  h+=rows.map(([s,r,n])=>`<div class="item" data-t="${s}" data-id="${n}">${s==='lp1'?'LP1':'ours'} ${esc(r.k)}[${r.i}] ${esc(r.cls)} ${(r.diff||[]).map(d=>`<span class="tag t-${d}">${d}</span>`).join('')}</div>`).join('');
  return h;}
-function liveDetail(s){const u=D.live[$('snap').value][s.side][s.id];return `<h2>${s.side==='lp1'?'LP1':'ours'} live unit (snap ${esc($('snap').value)})</h2><div>${esc(u.cls)} ${esc(u.ref||'')} group ${u.grp} life ${u.life} <span class="tag t-${u.diff}">${u.diff}</span></div><div>pos (${u.pos.map(Math.round).join(', ')})${u.dormant?' dormant':''}</div>`;}
+function liveDetail(s){const u=D.live[$('snap').value][s.side][s.id];return `<h2>${s.side==='lp1'?'LP1':'ours'} live unit (snap ${esc($('snap').value)})</h2>`+audBlock(u.diff!=='same'?liveAudit(s.side,u):null)+`<div>${esc(u.cls)} ${esc(u.ref||'')} group ${u.grp} life ${u.life} <span class="tag t-${u.diff}">${u.diff}</span></div><div>pos (${u.pos.map(Math.round).join(', ')})${u.dormant?' dormant':''}</div>`;}
 function rowDetail(n){const r=D.checklist[n];return `<h2>${esc(r.id)} <span class="tag t-${r.status.split(' ')[0]}">${esc(r.status)}</span></h2><div>${esc(r.text)}</div>`+(r.zones.length?'<div>zones: '+r.zones.map(z=>zoneById[z]?L('zone',z,z):esc(z)).join(', ')+'</div>':'');}
 // ---------- side panel
-const TABS=[['detail','Details'],['diffs','Differences'],['zones','Zones'],['groups','Groups'],['flags','Flags'],['scripts','Scripts'],['rows','Checklist']];
+const TABS=[['detail','Details'],['audit','Audit'],['diffs','Differences'],['zones','Zones'],['groups','Groups'],['flags','Flags'],['scripts','Scripts'],['rows','Checklist']];
 let TAB='diffs';
 $('tabs').innerHTML=TABS.map(([k,n])=>`<button data-tab="${k}">${n}</button>`).join('');
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)showTab(b.dataset.tab)});
 $('pane').addEventListener('click',e=>{const it=e.target.closest('.item');if(!it||e.target.closest('a.lk'))return;let id=it.dataset.id;const t=it.dataset.t;
+ if(t==='aud'){const a=AUD[+id],k=a.link;if(k&&k.t==='live'){$('snap').value=k.snap;$('L_live').checked=true;redraw();SEL={t:'live',side:k.side,id:k.id};}
+  else if(k)SEL={t:k.t,id:k.id};if(k){drawSel();const p=hiPts();if(p.length)center(p[0][0],p[0][1]);}
+  SEL={t:'aud',id:+id};drawSel();showTab('detail');return;}
  if(t==='lp1'||t==='ours'||t==='group'||t==='row'||t==='live')id=+id;const s={t,id};if(t==='live'){s.side=it.dataset.side;$('L_live').checked=true;redraw();}select(s,true);});
 function showTab(t){TAB=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('pane').innerHTML=render(t);}
 function render(t){
  if(t==='detail'){if(!SEL)return '<div class="small">Click something on the map or in a list.</div>';
   const s=SEL;if(s.t==='lp1')return recDetail(D.lp1[s.id]);if(s.t==='ours')return recDetail(D.ours[s.id]);if(s.t==='zone')return zoneDetail(zoneById[s.id]);
+  if(s.t==='aud'){const a=AUD[s.id];return `<h2>${esc(a.key)}</h2><div>${esc(a.title)}</div>`+audBlock(a);}
   if(s.t==='flag')return flagDetail(s.id);if(s.t==='group')return groupDetail(s.id);if(s.t==='script')return scriptDetail(s.id);if(s.t==='live')return liveDetail(s);if(s.t==='row')return rowDetail(s.id);return '';}
+ if(t==='audit'){if(!AUD.length)return '<div class="small">No audit yet: run python work\\tools\\audit.py '+esc(D.stage)+' (it rewrites this page with a verdict for every difference).</div>';
+  const cnt={};AUD.forEach(a=>cnt[a.v]=(cnt[a.v]||0)+1);
+  let h='<div class="small">audit.py verdicts: '+Object.keys(VCOL).map(v=>`<span class="tag v-${v}">${v} ${cnt[v]||0}</span>`).join('')+'</div>';
+  ['GAP','UNVERIFIED','REMAP','NOISE'].forEach(v=>{const l=AUD.map((a,i)=>[a,i]).filter(([a])=>a.v===v).sort((x,y)=>y[0].vis-x[0].vis);if(!l.length)return;
+   h+=`<h2>${v} (${l.length})</h2>`+l.map(([a,i])=>`<div class="item" data-t="aud" data-id="${i}"><span class="tag v-${a.v}">${a.v}</span> ${esc(a.title)}<div class="small">${esc(a.why||'')}${a.owner?' · '+esc(a.owner):''}</div></div>`).join('');});
+  return h;}
  if(t==='diffs'){const RANK={missing:0,extra:1,class:2,moved:3,group:4,remap:5};
   const a=D.lp1.map((r,n)=>['lp1',r,n]).filter(([,r])=>r.diff[0]!=='same').concat(D.ours.map((r,n)=>['ours',r,n]).filter(([,r])=>r.diff[0]==='extra'))
    .sort((x,y)=>Math.min(...x[1].diff.map(d=>RANK[d]??9))-Math.min(...y[1].diff.map(d=>RANK[d]??9)));
   const cnt={};a.forEach(([,r])=>r.diff.forEach(d=>cnt[d]=(cnt[d]||0)+1));
   let h=`<div class="small">${D.lp1.length} LP1 records, ${D.ours.length} ours; `+Object.entries(cnt).map(([k,v])=>`<span class="tag t-${k}">${k} ${v}</span>`).join('')+'</div>';
   h+='<h2>Placements (ObjSet + doors.txt)</h2>';
-  return h+a.map(([s,r,n])=>`<div class="item" data-t="${s}" data-id="${n}">${s==='lp1'?'LP1':'ours'} ${esc(r.k)}[${r.i}] ${esc(r.cls)} g${r.grp} ${r.diff.map(d=>`<span class="tag t-${d}">${d}</span>`).join('')}${r.why?'<div class="small">'+esc(r.why)+'</div>':''}</div>`).join('')+liveDiffs();}
+  return h+a.map(([s,r,n])=>`<div class="item" data-t="${s}" data-id="${n}">${s==='lp1'?'LP1':'ours'} ${esc(r.k)}[${r.i}] ${esc(r.cls)} g${r.grp} ${r.diff.map(d=>`<span class="tag t-${d}">${d}</span>`).join('')}${(()=>{const a=recAudit(s,n);return a?` <span class="tag v-${a.v}">${a.v}</span>`:''})()}${r.why?'<div class="small">'+esc(r.why)+'</div>':''}</div>`).join('')+liveDiffs();}
  if(t==='zones')return D.zones.map(z=>`<div class="item" data-t="zone" data-id="${z.id}"><b>${z.id}</b> ${esc(zoneTip(z).slice(z.id.length))}${seen('zone '+z.id)}</div>`).join('');
  if(t==='groups'){const gs=[...groups].sort((a,b)=>a-b);return gs.map(g=>`<div class="item" data-t="group" data-id="${g}"><b>group ${g}</b> ${groupSummary(g)}${seen('group '+g)}</div>`).join('');}
  if(t==='flags')return Object.keys(flags).sort((a,b)=>{const[x1,y1]=a.split('/').map(Number),[x2,y2]=b.split('/').map(Number);return x1-x2||y1-y2}).map(k=>`<div class="item" data-t="flag" data-id="${k}"><b>${k}</b> set by ${flags[k].set.length}, waited on by ${flags[k].need.length}${seen('flag '+k+'=1')}</div>`).join('');
