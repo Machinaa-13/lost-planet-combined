@@ -141,6 +141,7 @@ BGF(gated) BGF(front) BGF(backgroundInput) BGF(noActivate) BGF(droppedMouse) BGF
 BGF(droppedRumble) BGF(blockedCursor) BGF(blockedFocus) BGF(handBacks) BGF(activations) BGF(clickActivations) BGF(xinputHooked)
 BGF(sinks) BGF(armed) BGF(selfTest) BGF(blockedClip) BGF(blockedCursorPos) BGF(blockedHide)
 BGF(yieldFps) BGF(chrisRunning)  // Smooth 2026-11-06
+BGF(hidden) BGF(raisesBlocked)  // Guard2 2026-11-24
 bool SetBg_selfTest(double v) { return BgCopyDoorSet("selfTest", v); }
 #undef BGF
 // Mouse 2026-11-07: the cursor owner (mouseclip.cpp)
@@ -407,6 +408,8 @@ const Field kFields[] = {
     {"input.selfTest", nullptr, 0, T::Fn, 1, 1, true, "input", "write 1 (copy in the background) = feed fake mouse / keys / pad / cursor calls through the gate; read = bits passed, 0xFF all (LPC.log line), -1 not run", GetBg_selfTest, SetBg_selfTest},
     {"input.yieldFps", nullptr, 0, T::Fn, 0, 0, false, "input", "Smooth 2026-11-06: the frame cap this copy runs at because Chris's game\\LP2 runs ([Dev] YieldFps, default 60); 0 = none", GetBg_yieldFps, NoSet},
     {"input.chrisRunning", nullptr, 0, T::Fn, 0, 0, false, "input", "Smooth 2026-11-06: 1 = Chris's game (the un-renamed sPlanetMain mutex) is running", GetBg_chrisRunning, NoSet},
+    {"input.hidden", nullptr, 0, T::Fn, 0, 0, false, "input", "Guard2 2026-11-24: 1 = the window is a tool window that never activates ([Dev] HideWindow=1): not in Alt+Tab / taskbar, kept at the bottom of the z-order", GetBg_hidden, NoSet},
+    {"input.raisesBlocked", nullptr, 0, T::Fn, 0, 0, false, "input", "Guard2 2026-11-24: z-order changes of the window that were sent to the bottom instead (HideWindow=1)", GetBg_raisesBlocked, NoSet},
     // Mouse 2026-11-07: the cursor owner (mouseclip.cpp, notes\engine\input.md "Cursor owner")
     {"input.confine", nullptr, 0, T::Fn, 0, 1, true, "input", "[Mouse] ConfineCursor: 1 = the cursor is confined to the game window while it is in front (live switch; not saved)", GetMc_confine, SetMc_confine},
     {"input.simulateActive", nullptr, 0, T::Fn, 0, 1, true, "input", "1 = run the clip logic as if this copy were in front, on a virtual clip (input.simClip*): never the real one, never the foreground", GetMc_simulateActive, SetMc_simulateActive},
