@@ -22,13 +22,14 @@
 //   (alpha 0, as most demos key it: no stage fog under the demo in LP1, so the area's fog curve goes flat 0).
 //   noise fog:    start = dStart, end = dStart + (dEnd - dStart) / (mean fbm x alpha), mCurve identity; LP1's height
 //                 term as LP2's height fog (hEnd likewise): LP1's mean, with LP2's own max(height, distance).
-//   Colours x [LP1Test] DemoFogColorScale (material) / DemoFogNoiseColorScale (noise), measured against real LP1.
+//   Colours x [LP1Test] DemoFogColorScale (material, 0.5) / DemoFogNoiseColorScale (noise, 1.0): LP1 fogs materials
+//   before its x0.5 HDR encode and noise-fogs the encoded buffer; our converted scenery already carries that 0.5.
 //
 // Data: nativePC\lpc\demo\<demo>\fog.txt (work\lp1-port\lp1_demo_fog.py), lines
 //   mat <frame> <lerp 0|1> r g b a start end
 //   noise <frame> <lerp 0|1> r g b a dStart dEnd hStart hEnd texScale bias
 // A line holds from its frame (lerp 1: toward the next line of its kind). No file = the area's own fog.
-// LPC.ini [LP1Test]: DemoFog=1 (0 = off), DemoFogColorScale=1.0, DemoFogNoiseColorScale=1.0, DemoFogRender=0
+// LPC.ini [LP1Test]: DemoFog=1 (0 = off), DemoFogColorScale=0.5, DemoFogNoiseColorScale=1.0, DemoFogRender=0
 // (uFog mRenderType: 0 material fog, 1 post pass), DemoFogType=4, DemoFogHeight=1 (LP1's height term as LP2's height fog; 0 = distance only).
 // Door: demofog [status] | set <dtype> <ctype> <r> <g> <b> <dens> <start> <end> [render] (manual, any scene; for
 // tests) | off (manual off) | tune <name> <value> | reload
@@ -72,7 +73,7 @@ Draw_t oDraw;
 std::mutex g_m;
 std::map<std::string, Track> g_tracks;
 int g_on = 1, g_render = 0, g_height = 0;
-float g_matScale = 1.f, g_noiseScale = 1.f;
+float g_matScale = 0.5f, g_noiseScale = 1.f;
 bool g_manual = false;
 Params g_man;
 // status (game thread writes, door reads under g_m)
@@ -333,7 +334,7 @@ void Lp1DemoFogInstall() {
     g_render = IniInt(L"DemoFogRender", 0);
     g_height = IniInt(L"DemoFogHeight", 1);
     g_type = IniInt(L"DemoFogType", 4) == 1 ? 1 : 4;
-    g_matScale = IniF(L"DemoFogColorScale", 1.f);
+    g_matScale = IniF(L"DemoFogColorScale", 0.5f);
     g_noiseScale = IniF(L"DemoFogNoiseColorScale", 1.f);
     HookCode((void*)kColorFogMove, (void*)hkMove, (void**)&oMove, "uColorFog::vfunc_07 0x006E3180 (LP1 demo fog)");
     HookCode((void*)kColorFogDraw, (void*)hkDraw, (void**)&oDraw, "uColorFog::vfunc_09 0x006E3340 (LP1 demo fog)");
