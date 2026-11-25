@@ -145,7 +145,7 @@ void LeaderWire() {
 
 void VsFrame(const char*, double, float) {
     LeaderWire();
-    if (!g_vs08 || g_vsTries > 3) return;
+    if (!g_vs08 || g_vs08 >= 3 || g_vsTries > 3) return;
     for (int h = 0, n = Lp1SquadCount(); h < n; h++) {
         Lp1SquadMember m{};
         if (!Lp1SquadGet(h, &m) || !m.vs || !m.present || !m.unit || m.unit == g_vsUnit) continue;
@@ -174,8 +174,89 @@ void VsFrame(const char*, double, float) {
         return;
     }
 }
+// Squad4 2026-11-24: Lp1Vs08Model=3 = LP1's vs08 as the unit's model from its creation on. The per-unit swap above
+// sets mpModel after set-up, but the VS keeps drawing vs00: the class resource step that gives a new unit its model
+// (FUN_00F8F380, thiscall(cResMan; unit), RET 4: unit vfunc +0x44 with the class model = cResItem (cResMan +4) +0x18,
+// then holder +0xC = unit vfunc +0x10) is followed by the rest of uVs00::vfunc_41 0x00B3FDE0 (parts, motion,
+// collision...) built from that model. uVs00's constructor points unit +0xB70 at its cResMan 0x0186ABA8, and its class
+// resources load during the creation (the holder is still empty when createVsWithArms starts). So: our
+// cObjSetControl::createVsWithArms 0x00F81FD0 hook (cdecl, the ObjSet record) marks the creation of the squad's uVs08
+// stand-in (record list 1, id 5 on s223 = unit +0x1170 0x000103ED) and remembers the unit; its class resource step
+// runs later (uVs00::vfunc_41 0x00B3FDE0, thiscall, RET 0, when the unit is set up): we hook that too, and while it
+// runs for that unit the model step for uVs00's cResMan hands out LP1's vs08 as the class model; the class model (and
+// holder +0xC) goes back when vfunc_41 returns. Every other uVs00 (yours) gets LP2's vs00 as before.
+using CreateVs_t = int*(__cdecl*)(u8* rec);
+CreateVs_t oCreateVs;
+using ApplyModel_t = int(__fastcall*)(u8* resman, void* edx, u8* unit);
+ApplyModel_t oApplyModel;
+std::vector<void*> g_vsHeld;   // our references (model + textures) for this stage
+void* g_wantModel;             // LP1's vs08 (held), for the marked unit
+u8* g_markUnit;                // the squad's uVs08 stand-in, until its vfunc_41 ran
+u8* g_curUnit;                 // vfunc_41 running for the marked unit
+using Vfunc41_t = bool(__fastcall*)(u8* self, void* edx);
+Vfunc41_t oVs00Res;
+u8* g_swapHolder; void* g_swapOld; unsigned g_swapOldC; bool g_swapped;
+u8* const kVs00ResMan = (u8*)0x0186ABA8;
+bool IsSquadVs08(u8* rec) {
+    __try { return rec[0x19] == 2 && rec[0x1A] == 0 && *(unsigned short*)rec == 1 && *(int*)(rec + 0x110) == 5; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+int __fastcall hkApplyModel(u8* resman, void* edx, u8* unit) {
+    if (g_wantModel && g_curUnit && unit == g_curUnit && resman == kVs00ResMan && !g_swapped) {
+        __try {
+            u8* holder = *(u8**)(resman + 4);
+            if (holder && *(void**)(holder + 0x18)) {
+                g_swapHolder = holder;
+                g_swapOld = *(void**)(holder + 0x18);
+                g_swapOldC = *(unsigned*)(holder + 0xC);
+                *(void**)(holder + 0x18) = g_wantModel;
+                g_swapped = true;
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    return oApplyModel(resman, edx, unit);
+}
+void SwapBack() {
+    if (!g_swapped) return;
+    __try { *(void**)(g_swapHolder + 0x18) = g_swapOld; *(unsigned*)(g_swapHolder + 0xC) = g_swapOldC; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    g_swapped = false;
+}
+int* __cdecl hkCreateVs(u8* rec) {
+    if (g_vs08 < 3 || !IsSquadVs08(rec) || !Lp1TablesLoaded() || Lp1MissionStage() != "s223") return oCreateVs(rec);
+    std::vector<void*> held;
+    for (auto& t : ModelTextures(kVs08Model)) if (void* r = SafeRes((void*)0x018E16B0, t.c_str())) held.push_back(r);
+    void* model = SafeRes((void*)0x018E16D0, kVs08Model);
+    if (!model) {
+        for (void* r : held) SafeRelease(r);
+        Lp1MissionLog("squadlook: %s didn't load (run work\\lp1-port\\lp1_vs08.py): uVs08 keeps LP2's vs00 look", kVs08Model);
+        return oCreateVs(rec);
+    }
+    int* u = oCreateVs(rec);
+    held.push_back(model);
+    for (void* r : held) g_vsHeld.push_back(r);
+    g_wantModel = model;
+    g_markUnit = (u8*)u;
+    Lp1MissionLog("squadlook: LP1's uVs08 (record #5) created: unit %p; LP1's vs08 waits for its set-up", u);
+    return u;
+}
+bool __fastcall hkVs00Res(u8* self, void* edx) {
+    if (!g_markUnit || self != g_markUnit) return oVs00Res(self, edx);
+    g_curUnit = self;
+    bool r = oVs00Res(self, edx);
+    bool did = g_swapped;
+    void* cls = g_swapOld;
+    SwapBack();
+    g_curUnit = nullptr;
+    g_markUnit = nullptr;
+    void* now = nullptr;
+    RdU(self + 0xE0, (unsigned*)&now);
+    Lp1MissionLog("squadlook: LP1's uVs08 set up %s: unit %p, mpModel %p (vs08 %p, class vs00 %p), resources %s", did ? "with LP1's vs08 as its model" :
+                  "WITHOUT the swap (uVs00's model step not seen)", self, now, g_wantModel, cls, r ? "ok" : "FAILED");
+    return r;
+}
+void ReleaseHeld() { for (void* r : g_vsHeld) SafeRelease(r); g_vsHeld.clear(); }
 void VsLoad(const char*) { g_vsUnit = nullptr; g_vsTries = 0; }
-void VsUnload(const char*) { g_vsUnit = nullptr; g_vsTries = 0; }
+void VsUnload(const char*) { g_vsUnit = nullptr; g_vsTries = 0; g_markUnit = nullptr; g_wantModel = nullptr; ReleaseHeld(); }
 const Lp1StageHook kVsHook = {"squadlook", nullptr, VsLoad, VsFrame, nullptr, VsUnload};
 
 }  // namespace
@@ -190,6 +271,11 @@ void Lp1SquadLookInstall() {
     g_leaderWire = GetPrivateProfileIntW(L"LP1Test", L"Lp1LeaderWire", 2, ini.c_str());
     if (g_leaderWire == 2) Log("lp1 squadlook: uHm04 update -> uHm41's (wire stuck bit): %s", PatchLeaderUpdate() ? "ok" : "FAILED (exe differs)");   // default off: see the note above
     Lp1MissionAddHook(&kVsHook);
+    if (g_vs08 >= 3) {
+        HookCode((void*)0x00F81FD0, (void*)hkCreateVs, (void**)&oCreateVs, "createVsWithArms 0x00F81FD0 (LP1 uVs08 model, Squad4)");
+        HookCode((void*)0x00F8F380, (void*)hkApplyModel, (void**)&oApplyModel, "class model step 0x00F8F380 (LP1 uVs08 model, Squad4)");
+        HookCode((void*)0x00B3FDE0, (void*)hkVs00Res, (void**)&oVs00Res, "uVs00::vfunc_41 0x00B3FDE0 (LP1 uVs08 model, Squad4)");
+    }
     if (*kBound != 0x15) { Log("lp1 squadlook: 0x00F81B68 is 0x%02X, not 0x15: grenade swap off (exe differs)", *kBound); return; }
     if (g_grenade) HookCode((void*)0x00F81980, (void*)hkCreateHm, (void**)&oCreateHm, "createHmWithArms 0x00F81980 (LP1 uWp08 grenade)");
     Log("lp1 squadlook: [LP1Test] Lp1Grenade=%d Lp1Vs08Model=%d", g_grenade, g_vs08);

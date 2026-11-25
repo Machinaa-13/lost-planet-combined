@@ -82,7 +82,14 @@ def run(s):
     s.ok("mission", "flag", "14", "2", "1")
     s.sleep(1.0)
     b = [o for o in s.ok("mission", "break").get("objects", []) if o.get("cls") == "uOm863f"]
-    s.check("hatch broken on 14/2", b and b[0].get("broken") and not b[0].get("drawn"), got=b and (b[0].get("broken"), b[0].get("drawn")))
+    # Crumble2 2026-11-24: the hatch breaks as LP1 (lp1_crumble): either live Havok pieces (the stand-in is hidden at
+    # once, a live host draws the pieces) or the recorded flipbook (the stand-in stays drawn with the frames until
+    # LP1's removal at 8.67 s); both count as broken
+    cr = s.call("mission", "crumble")
+    n = b[0].get("n") if b else None
+    seq = any(p.get("n") == n for p in cr.get("playing", [])) or         any(h.get("n") == n and not h.get("finished") for h in (cr.get("live") or {}).get("hosts", []))
+    s.check("hatch broken on 14/2", b and b[0].get("broken") and (not b[0].get("drawn") or seq),
+            got=b and (b[0].get("broken"), b[0].get("drawn"), "LP1 break playing" if seq else "-"))
 
     # 3. walk off the edge: auto anchor, hang at the rim
     side.teleport([17460, 1490, -53560])

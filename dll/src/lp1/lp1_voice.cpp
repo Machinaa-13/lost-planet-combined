@@ -614,7 +614,8 @@ void WatchBossAndClear(double now) {
     bool clear = Lp1MissionTest(15, 31);
     if (clear && !g_clearSeen) {
         g_clearSeen = true;
-        if (g_mission >= 1) {
+        // Flow2 2026-11-25 (Chris: a report after every mission, even LP1): the prologue's Action Report gets it too
+        if (g_mission >= 1 || ReportTakesClear()) {
             if (!FadeRunning()) StartFade(0.5f, nullptr, now);
             // Cine2 2026-11-06 (Chris: "the results music starts the moment the boss dies"): in LP1 the clear cut-scene
             // (d11x00, its own soundtrack) plays first and the results theme belongs to the result screen. With the
@@ -905,6 +906,12 @@ bool Lp1AudioCue(const char* name) {
     if (w0 == "fade") return Lp1MusicFade(words.size() > 1 ? (float)atof(words[1].c_str()) : 2.f);
     if (w0 == "stop") return Lp1MusicFade(0.f);
     if (w0 == "bgm" && words.size() > 1) return Lp1MusicBgm(atoi(words[1].c_str()));
+    if (w0 == "se3d" && words.size() > 2) {   // Sound 2026-11-24: se3d <bank> <request> [metres ahead]: a positional LP1 bank at you
+        bool Lp1ObjSfxTest(const char* bank, int req, float metres);
+        bool ok = Lp1ObjSfxTest(words[1].c_str(), atoi(words[2].c_str()), words.size() > 3 ? (float)atof(words[3].c_str()) : 0.f);
+        Event("cue se3d %s %s: %s", words[1].c_str(), words[2].c_str(), ok ? "played" : "FAILED");
+        return ok;
+    }
     if (w0 == "voice" && words.size() > 2) return Lp1VoicePlay(atoi(words[1].c_str()), atoi(words[2].c_str()));
     if (w0 == "click" && words.size() > 1) {
         for (auto& r : g_rows) if (r.mission == Lp1MissionNumber()) { Click(&r, atoi(words[1].c_str())); Event("cue click %s", words[1].c_str()); return true; }
