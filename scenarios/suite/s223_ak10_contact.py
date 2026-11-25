@@ -9,7 +9,7 @@ broken."""
 # Akfix 2026-11-24
 NAME = "Green Eye's body contact: lunge end kills, 20 m beside doesn't, group 100 kills soldiers / breaks structures"
 NEEDS = None
-TAGS = ("lp1", "mission", "s223", "ak10", "akfix")
+TAGS = ("lp1", "mission", "s223", "ak10", "akfix", "reach")
 XFAIL = None
 
 
@@ -84,3 +84,8 @@ def run(s):
     s.number("other_structures_broken", len(others))
     s.check("group 100 kills >= 1 squad soldier by contact (LP1: 2)", len(soldiers) >= 1, n=len(soldiers))
     s.check("doors 8 / 9 / 10 broken (LP1's three)", broken == {8, 9, 10}, broken=sorted(broken), others=others)
+    # Tough3 2026-11-25 (s223-EN14): LP1 kills only soldiers on the ground floor; with the shapes' whole radius ours
+    # killed one on the catwalk 35 m away / 12.6 m up (y 1331) in this same run
+    import re
+    ys = [float(m.group(1)) for x in soldiers for m in [re.search(r"\(group 100\) at \S+ (\S+) \S+ killed", x)] if m]
+    s.check("no squad soldier killed on the catwalks (y > 500; LP1: ground floor only)", all(y < 500 for y in ys), y=ys)

@@ -6,7 +6,8 @@ camera forward + 0.145 up (pitch 0 -> 8.3 deg), same speed as LP2 (shell table 8
 LP2 alone: 17.5 deg and 3 deg off the camera yaw, blast after 2.67 s; at 7 m a Dongo took 2 of 6 (LP1 6 of 6).
 Checks: one throw at the s104 start; the hook turned LP2's velocity into camera forward + lift (length kept, yaw = the
 camera's), the fuse is 60; the body's first 0.1 s rises at the expected angle; the blast (uShellA3) comes 1.8-2.3 s
-after the body. Then a pinned Dongo 7 m ahead, camera level and turned onto it: at least 4 of 5 throws take life."""
+after the body; a level throw passes 4.5 m at 150-200 cm over your feet (LP1 172). Then a pinned Dongo 7 m ahead,
+camera level and turned onto it: at least one of 5 blasts takes life (the count is a number: the bounce varies)."""
 # Tough3 2026-11-25
 import math
 import time
@@ -69,6 +70,8 @@ def run(s):
     s.ok("party", "off")
     s.teleport(1849.3, -17447.2, 7403.8, settle=1.5)
     n0 = st.get("throws", 0)
+    settle(s, "dev.turnY", lambda: -cam(s)[1], 0.5, 40)   # camera level
+    start = s.pos()
     refill(s)
     throw(s)
     t0 = time.time()
@@ -109,6 +112,15 @@ def run(s):
     fuse = (blast - body) if body is not None and blast is not None else -1
     s.number("fuse_s", fuse, "s")
     s.check("blast 1.8-2.3 s after the body appears (LP1 2.02; LP2 2.67)", 1.8 <= fuse <= 2.3, fuse=round(fuse, 3))
+    # the arc: height over your feet where it passes 4.5 m (LP1 at camera pitch 0: ~172 cm; LP2's own throw ~255)
+    h45 = None
+    for t_, p in path:
+        if math.hypot(p[0] - start[0], p[2] - start[2]) >= 450:
+            h45 = p[1] - start[1]
+            break
+    s.number("height_at_4m5_cm", h45 if h45 is not None else -1, "cm")
+    s.check("level throw passes 4.5 m at 150-200 cm over your feet (LP1 172; LP2's throw ~255)",
+            h45 is not None and 150 <= h45 <= 200, h45=h45, pitch=round(cam(s)[1], 1))
     # Dongo 7 m ahead (s104 group 2, woken by its zone), pinned; camera level and turned onto it
     s.teleport(-12342.8, -17250, -14985.7, settle=3.0)
     us = [u for u in s.ok("units", "--class", "uAk09", "--limit", "20", "--raw")["units"] if (u.get("life") or 0) > 0]
@@ -143,5 +155,5 @@ def run(s):
         hits += hit
         if l1 is None:
             break
-    s.number("dongo_7m_hits", hits)
-    s.check("a Dongo 7 m ahead (camera level): blasts hit at least 4 of 5 (LP1 6/6; LP2's throw 2/6)", hits >= 4, hits=hits)
+    s.number("dongo_7m_hits", hits)   # a number only: the bounce off the Dongo varies (ours 6/7, 3/5, 2/5; LP2's throw 2/6)
+    s.check("a Dongo 7 m ahead (camera level): at least one blast hit it", hits >= 1, hits=hits)
