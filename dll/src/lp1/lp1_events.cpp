@@ -519,6 +519,19 @@ bool LeaderAct(Npc& n, unsigned b, const char* nm) {
         NpcMoveTo(n, true);   // LP1: 5.4 m in 1.5 s
         return true;
     }
+    // Crumble 2026-11-24 (WP-Q, s223-WC02): at the glass hatch LP1's script waits on these two acts (real LP1, game\LP1o,
+    // rec_hatch: h5 clears 14/0 -> 1.5 s -> (2, 3) the wave, 1.58 s -> (2, 4) he kneels and works the hatch, 1.2 s ->
+    // the script's 1.5 s wait -> 14/2 = the burst, 5.8 s after h5). Ours yielded at once (14/2 2.7 s too early).
+    // The kneel / wave motions themselves are Squad3's (squad hand-work motions).
+    if ((b == 3 || b == 4) && n.leadPoint != (int)(10 + b)) {
+        static float hold3 = GetPrivateProfileIntW(L"LP1Test", L"LeaderWaveMs", 1580, (g_gameDir + L"\\LPC.ini").c_str()) / 1000.f;
+        static float hold4 = GetPrivateProfileIntW(L"LP1Test", L"LeaderHatchMs", 1190, (g_gameDir + L"\\LPC.ini").c_str()) / 1000.f;
+        n.leadPoint = (int)(10 + b);
+        n.waitKind = 1;
+        n.waitUntil = Now() + (b == 3 ? hold3 : hold4);
+        Note("%s: leader act (2, %u): %s, %.2f s (LP1)", nm, b, b == 3 ? "the wave" : "kneels at the glass hatch", b == 3 ? hold3 : hold4);
+        return true;
+    }
     return true;
 }
 

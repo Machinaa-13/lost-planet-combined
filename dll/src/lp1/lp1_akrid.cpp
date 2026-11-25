@@ -71,7 +71,7 @@ volatile LONG g_fixed, g_rolled;
 long g_nestKids, g_batches, g_ak31Kids;
 
 struct V3 { float x, y, z; };
-struct Nest { double seen = -1, last = -1; bool batched = false; };
+struct Nest { double seen = -1, last = -1; bool batched = false; int burst = 0; };
 std::unordered_map<u8*, Nest> g_nestState;
 
 template <class T> bool Rd(const void* p, T* out) {
@@ -100,6 +100,11 @@ bool SafeCanGen(u8* u, bool* out) { __try { *out = ((CanGen_t)kCanGen)(u); retur
 bool SafeGenChild(u8* u, unsigned type, unsigned* out) {
     __try { *out = ((GenChild_t)kGenChild)(u, type, 1); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
+using Ak0DChild_t = bool(__fastcall*)(u8* unit);                            // 0x00A44F90 = LP1 FUN_0076DB70 (one child)
+constexpr uintptr_t kAk0DChild = 0x00A44F90;
+float g_trickle = 0.51f, g_trickleRest = 2.5f;   // [LP1Test] Lp1NestTrickle / Lp1NestTrickleRest (Akfix)
+long g_trickleKids;
+bool SafeAk0DChild(u8* u, bool* ok) { __try { *ok = ((Ak0DChild_t)kAk0DChild)(u); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 bool SafeAct2(u8* u) { __try { ((Act_t)(*(void***)u)[94])(u); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 bool SafePlay(u8* u, unsigned mot, float blend, float speed) {
     __try { ((PlayMot_t)(*(void***)u)[0x38C / 4])(u, nullptr, mot, blend, 0.f, speed, 4); return true; }
@@ -148,10 +153,37 @@ void NestFrame(u8* u, uintptr_t vt, double now) {
     if (!Rd(u + 0x18, &act) || (act & 0xFF) == 0) return;                             // set-up (vfunc_52) not run yet
     Nest& n = g_nestState[u];
     if (n.seen < 0) n.seen = now;
+    if (vt == kVtAk0D && Rd(u + 0x1194, &target) && target) {
+        // Akfix 2026-11-24: LP1's uAk0D think acts at the wake with or without a target (batch for types 1 / 2, act
+        // 0x102 bursts for type 0). LP2's think with a target batches every type, later (Parity's s223 tour: group 41's
+        // 12 came 15 s after the wake, group 30's 23 at once). A uAk0D on an LP1 stage never keeps a target here.
+        __try { *(u8**)(u + 0x1194) = nullptr; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+        target = nullptr;
+    }
     if (!Rd(u + 0x1194, &target) || target) return;                                    // LP2's think has it
     if (((act >> 8) & 0xFFFF) != 0) return;                                            // busy: act / mode not 0 / 0
     u8 type = 0;
     Rd(u + 0x2350, &type);                                                             // mGeneratorType (both classes)
+    // Akfix 2026-11-24: LP1's uAk0D think (cThinkEmAk0D 0x006E7400) asks for the batch (2, 0) only for types 1 / 2;
+    // a type-0 uAk0D runs act 0x102 (LP1 FUN_0076DE20 = LP2 FUN_00A45310): one child, then up to 4 per act, and the
+    // think asks again. s223 group 30 (2 uAk0D, type 0), measured in Parity's LP1 run: one child per nest every
+    // 0.51 s, 4 per burst, the next burst ~2.2-2.9 s later (ours made all 23 at the wake).
+    if (vt == kVtAk0D && type == 0) {
+        if (now - n.seen < 0.3) return;
+        if (n.last >= 0 && now - n.last < (n.burst >= 4 ? g_trickleRest : g_trickle)) return;
+        if (n.last >= 0 && !InRange(u)) return;
+        if (n.burst >= 4) n.burst = 0;
+        bool ok = false;
+        if (!SafeAk0DChild(u, &ok) || !ok) { n.last = now; n.burst = 4; return; }   // full / budget spent: rest, then try again
+        n.last = now;
+        n.burst++;
+        g_nestKids++;
+        g_trickleKids++;
+        float speed = 1.f;
+        Rd(u + 0xD4C, &speed);
+        SafePlay(u, 3, 0.f, speed);                                                     // LP2's own child motion (FUN_00A45310)
+        return;
+    }
     bool batch = vt == kVtAk0D || type == 1;
     if (batch) {
         if (n.batched || now - n.seen < 0.3) return;
@@ -392,6 +424,11 @@ void Lp1AkridInstall() {
     GetPrivateProfileStringW(L"LP1Test", L"Lp1NestInterval", L"2.8", iv, 32, ini.c_str());
     g_interval = (float)_wtof(iv);
     if (g_interval < 0.2f) g_interval = 0.2f;
+    GetPrivateProfileStringW(L"LP1Test", L"Lp1NestTrickle", L"0.51", iv, 32, ini.c_str());
+    g_trickle = (float)_wtof(iv);
+    if (g_trickle < 0.1f) g_trickle = 0.1f;
+    GetPrivateProfileStringW(L"LP1Test", L"Lp1NestTrickleRest", L"2.5", iv, 32, ini.c_str());
+    g_trickleRest = (float)_wtof(iv);
     if (g_sizes > 0)
         HookCode((void*)kRoll, (void*)hkRoll, (void**)&oRoll, "Akrid size roll 0x00B15180 (uAk0B: LP1 never rolls, Kin2)");
     Lp1MissionAddHook(&kHook);
