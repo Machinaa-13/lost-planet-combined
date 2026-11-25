@@ -551,12 +551,30 @@ void Despawn(int g, int ctrl, const char* who) {
 }
 
 // ---------------------------------------------------------------- messages
+}  // namespace
+// Sound 2026-11-24 (m01-HU12, WP-O): LP1's page wait (sMessage 0x00673120 state 4) takes the frame step off twice per
+// update, so a page whose wait code (0x109) is n frames stays n / 60 s on screen, not n / 30 s. Measured in LP1
+// (lp1door radio voice events = page starts): message 3 (350) 5.88 s, 65 (240) 4.04 s, 58 (280 + 350) 4.71 + 5.88 s,
+// 48 page 0 (240) 4.04 s. The next queued message (and its voice) starts then. [LP1Test] RadioPageHalf=0 = old n / 30.
+float Lp1RadioPageScale() {
+    static int half = -1;
+    if (half < 0) half = GetPrivateProfileIntW(L"LP1Test", L"RadioPageHalf", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
+    return half ? 0.5f : 1.f;
+}
+namespace {
 void Show(int kind, int no, const char* who) {
     char key[24];
     _snprintf_s(key, _TRUNCATE, "%d:%d", kind, no);
     auto it = g_st.msgs.find(key);
     if (it == g_st.msgs.end() || it->second.pages.empty()) { Event("%s: message %s (text not converted)", who, key); return; }
-    for (auto& p : it->second.pages) g_subs.push_back({p.text, it->second.speaker, p.seconds, key});
+    // Sound 2026-11-24: LP1 doesn't queue a message again while it is the last one in the queue (shown or waiting;
+    // sMessage request 0x00670840: same number + queued bit 0x80 -> refused)
+    if (!g_subs.empty() ? g_subs.back().key == key : (g_curUntil != 0 && g_cur.key == key)) {
+        Event("%s: message %s is already the last in the radio queue: LP1 doesn't queue it again", who, key);
+        return;
+    }
+    float scale = Lp1RadioPageScale();
+    for (auto& p : it->second.pages) g_subs.push_back({p.text, it->second.speaker, p.seconds * scale, key});
     Lp1VoiceOnShow(kind, no);   // Chime 2026-11-02: LP1's voice for it, starting with its first page (lp1_voice.cpp)
     std::string first = it->second.pages[0].text;
     for (auto& c : first) if (c == '\n') c = ' ';
@@ -938,10 +956,12 @@ void Lp1MissionInstall() {
     { void Lp1NpcAimInstall(); Lp1NpcAimInstall(); }     // Gait 2026-11-08: squad aim follows the way they move (lp1_npcaim.cpp), [LP1Test] NpcAim
     { void Lp1ViscullInstall(); Lp1ViscullInstall(); }   // Flicker2 2026-11-24: LP1's 200 m object draw range (lp1_viscull.cpp), [LP1Test] Lp1DrawRange
     Lp1FlowInstall();      // Flow 2026-11-24: LP1 AI partners host rule + LP1's flow between missions (lp1_flow.cpp)
+    { void Lp1CueLogInstall(); Lp1CueLogInstall(); }     // Sound 2026-11-24: cue log door events (lp1_cuelog.cpp), [LP1Test] CueLog
     { void Lp1VsOnlyInstall(); Lp1VsOnlyInstall(); }     // End0: s223 after the gate, on foot with no T-ENG = death (lp1_vsonly.cpp), [LP1Test] VsOnlyRule
     { void Lp1AkfixInstall(); Lp1AkfixInstall(); }       // Akfix 2026-11-24: s223 tutorial Akrid entrance SE (lp1_akfix.cpp), [LP1Test] Ak09Tojo
     { void Lp1TengInstall(); Lp1TengInstall(); }         // Thermal: THERMAL ENERGY host rule, LP1 drain / heal / empty gauge (lp1_teng.cpp), [Rules] ThermalEnergy
     { void Lp1LedgeInstall(); Lp1LedgeInstall(); }       // Ledge 2026-11-24: ledge rappel, the wire catches the rim (lp1_ledge.cpp), [LP1Test] LedgeRim
+    { void Lp1CasingsInstall(); Lp1CasingsInstall(); }   // Gloss 2026-11-24: LP1 cartridge cases uOm8201 (lp1_casings.cpp), [LP1Test] Lp1Casings
     { void Lp1MoveInstall(); Lp1MoveInstall(); }         // Ledge 2026-11-24: LP1 slopes / wire rules (lp1_move.cpp), [LP1Test] Lp1Move, [Rules] Movement
     std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
@@ -1539,6 +1559,15 @@ void Lp1MissionLog(const char* fmt, ...) {
 }
 void Lp1MissionWake(int group, const char* who) { std::lock_guard<std::recursive_mutex> l(g_lock); if (g_loaded) Spawn(group, who && *who ? who : "hook"); }
 void Lp1MissionDelete(int group, int ctrl, const char* who) { std::lock_guard<std::recursive_mutex> l(g_lock); if (g_loaded) Despawn(group, ctrl ? ctrl : 1, who && *who ? who : "hook"); }
+int Lp1MissionPages(int kind, int no, float* firstSeconds) {   // Sound 2026-11-24 (lp1_voice.cpp's clicks)
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    char key[24];
+    _snprintf_s(key, _TRUNCATE, "%d:%d", kind, no);
+    auto it = g_st.msgs.find(key);
+    if (it == g_st.msgs.end() || it->second.pages.empty()) return 0;
+    if (firstSeconds) *firstSeconds = it->second.pages[0].seconds * Lp1RadioPageScale();
+    return (int)it->second.pages.size();
+}
 void Lp1MissionShowMessage(int kind, int no, const char* who) { std::lock_guard<std::recursive_mutex> l(g_lock); Show(kind, no, who && *who ? who : "hook"); }
 void Lp1MissionRequestClear(const char* who) {
     std::lock_guard<std::recursive_mutex> l(g_lock);

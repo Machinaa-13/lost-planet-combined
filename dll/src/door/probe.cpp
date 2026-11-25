@@ -1316,6 +1316,8 @@ void ProbeNoteLog(const char* line) {
     j["line"] = s;
     Ev("log_error", j);
 }
+// Sound 2026-11-24: other modules' door events (lp1\lp1_cuelog.cpp: cue_se / cue_stream ...; lp1_voice.cpp: lp1_audio)
+void ProbeEvent(const char* kind, const Json& data) { Ev(kind, data); }
 
 }  // namespace door
 
