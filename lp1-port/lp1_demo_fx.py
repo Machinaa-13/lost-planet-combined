@@ -21,6 +21,10 @@ import lp2_efl as L
 
 B = chr(92)
 HOLD_TO_SET_END = os.environ.get("LP1FX_HOLD", "1") == "1"   # Cine2 2026-11-24 (0 = particles end with LP2's emitter)
+# Cine3 2026-11-24: LP1's GPU flakes (type 9) have a clip-space size (Blizzard, effects.md); the stages' TYPE9_SCALE 2
+# matches LP1 at 16:9 / 50 degrees, but the demos' snow (d22x06_20_s .. 23_s) drew far bigger than LP1's under the demo
+# cameras. Scale for the demo sets (default: the stages' value)
+DEMO_T9_SCALE = os.environ.get("LP1FX_DEMO_T9_SCALE")
 
 
 def convert_demo(demo, game, log=print):
@@ -31,6 +35,8 @@ def convert_demo(demo, game, log=print):
         return None
     sets = [l.strip() for l in open(sets_txt, encoding="latin1") if l.strip()]
     cv = X.Converter("s223", lpc, log)
+    if DEMO_T9_SCALE:                     # Cine3 2026-11-24
+        X.TYPE9_SCALE = float(DEMO_T9_SCALE)
     cv.arcs = [mtlib.Arc(p) for p in D.demo_arcs(demo)]
     cv.light_group = D.lp2_light_group   # Puff 2026-11-24: LP1 type-15 lights light the demo's (shifted) groups
     # Puff 2026-11-24: per-element joints (ESL instance +0x0C -> element common +0x3C) only for the sets of actor
