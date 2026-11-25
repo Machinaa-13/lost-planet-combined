@@ -213,6 +213,8 @@ def build_segs(stage, out, man, zones, amb_req, music_req):
     t = templates()
     table = seq_table()
     se_recs, bgm_recs, skipped = [], [], collections.Counter()
+    import lp1_hivesound as HS                    # Hive2 2026-11-24: LP1 SE zones (SUCCESS 1) and reverb zones (8)
+    hs = HS.Stage(stage, out, man, lp1_arc(stage))
     amb_path = "lpc\\%s\\sound\\amb" % stage
     for z in zones:
         suc = z["SUCCESS"]
@@ -230,12 +232,17 @@ def build_segs(stage, out, man, zones, amb_req, music_req):
             else:
                 skipped["stream zone for a missing track %s" % nm] += 1
         if suc & 1:
-            skipped["SE (LP1 file %d)" % z["SUCCESS SE REQUEST SND FILE NO"]] += 1
-        if suc & 8:
-            skipped["reverb"] += 1
+            rec = hs.se_record(seg_record, t["seg_se"], z)   # Hive2 2026-11-24
+            if rec:
+                se_recs.append(rec)
+            else:
+                skipped["SE (LP1 file %d)" % z["SUCCESS SE REQUEST SND FILE NO"]] += 1
         if suc & 0x80:
             skipped["volume/reverb curves"] += 1
-    lines = []
+    lines = hs.reverb(seg_record, zones, HS.lp1_reverb_presets(lp1_arc(stage)))   # Hive2 2026-11-24: rv.seg + reverb.rev
+    if not lines:
+        skipped["reverb"] += sum(1 for z in zones if z["SUCCESS"] & 8)
+    lines += hs.lines                              # Hive2: the SE banks' identity lines (loaded with flag 1)
     for kind, recs, lp2 in (("se", se_recs, "Sound\\seg\\SE\\%s_se" % AREA),
                             ("bgm", bgm_recs, "Sound\\seg\\BGM\\%s_bgm" % AREA)):
         if not recs:

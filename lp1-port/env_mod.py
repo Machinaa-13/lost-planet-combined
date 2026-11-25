@@ -328,8 +328,9 @@ def point_light_template():
     return s, best[0], best[1]
 
 
-def point_light_items(points, pos_base):
-    """Records (Sdl.encode 'foreign' items) for LP1 point lights, appended at output position pos_base."""
+def point_light_items(points, pos_base, scale=1.0):
+    """Records (Sdl.encode 'foreign' items) for LP1 point lights, appended at output position pos_base. scale: the
+    object light gain (Lumen4 2026-11-24: LIGHT_SCALE, as the sun / hemisphere)."""
     tpl, oi, fields = point_light_template()
     items = []
     for p in points:
@@ -341,7 +342,7 @@ def point_light_items(points, pos_base):
             if nm == "mGroup" and "mGroup" in p:
                 it["val"] = struct.pack("<I", int(p["mGroup"][0]) & 0xFFFFFFFF)
             elif nm == "mColor":
-                it["val"] = f4(p["mColor"][0], p["mColor"][1], p["mColor"][2], 0.0)
+                it["val"] = f4(p["mColor"][0] * scale, p["mColor"][1] * scale, p["mColor"][2] * scale, 0.0)
             elif nm == "mPos":
                 it["val"] = f4(p["mPos"][0], p["mPos"][1], p["mPos"][2], 0.0)
             elif nm in ("mStart", "mEnd") and nm in p:
@@ -350,7 +351,7 @@ def point_light_items(points, pos_base):
     return items
 
 
-def patch_light(d, env, scale, points=()):
+def patch_light(d, env, scale, points=(), point_scale=1.0):
     s = stage_mod.Sdl(d)
     setval, log = {}, []
     sun = find(s, "OBJ_Light", "uInfiniteLight")
@@ -379,8 +380,9 @@ def patch_light(d, env, scale, points=()):
         if i == sun_fields[-1]:
             keep.append(dict(src=src, owner=sun, val=struct.pack("<f", env["sun"]["diffuse"])))
     if points:
-        keep += point_light_items(points, len(keep))
-        log.append("point lights: %d from LP1 (uPointLight objects copied from 4-10's Light scheduler)" % len(points))
+        keep += point_light_items(points, len(keep), point_scale)
+        log.append("point lights: %d from LP1 (uPointLight objects copied from 4-10's Light scheduler), colour x %g" % (
+            len(points), point_scale))
     return s.encode(keep, setval=setval), log
 
 
@@ -430,6 +432,18 @@ EXPOSURE_FIX = {
     "s104": dict(lum=2.3, midgray=0.45),
     "s111": dict(lum=2.0, midgray=0.45),
 }
+# Lumen4 2026-11-24: LP1's own fog on these stages ("off" filters otherwise keep 1-08's eased distance curve and the
+# fog colour x1). LP1 fogs per pixel in XfMaterialStandard: f = clamp((d - start) / (end - start), 0, density), colour
+# lerp before its x0.5 HDR encode (LP1 ps: min(t, gXfFogColor.w); sCamera::Viewport vfunc_05 0x0042FC5D sets
+# gXfFogFactor = (start, 0, 1 / (end - start)) and gXfFogColor = (rgb, density)): a linear ramp that stops at the
+# density, where 1-08's ease curve x density reaches it only at the far end. LP2's post fog needs the colour x2
+# (Lumen2, s223). Measured on s104's 31 look views (fit residual against real LP1, work\scratch\lumen4\fogeval):
+# top-quarter (sky / distance) error 23.6 -> 17.9 levels, luma 12.5 -> 12.2. s223 (dense teal fog starting 50 m
+# behind the camera) came out worse with it (luma 6.5 -> 10.5 on its 9 views), s111 (density 0.25) the same, so only
+# s104 has it. Changing it changes the stage's neutral image, so its LP1 look (lp1_look_fit.json) is refitted with it;
+# Mission 2 stages keep theirs (Chris 2026-11-24: Missions 0 / 1 first, others no worse).
+LP1_FOG_STAGES = {"s104"}
+LP1_FOG_GAIN = 2.0
 LP1_LOOK_EXPOSURE = 2.48
 LP1_LOOK_FOG_GAIN = 2.0
 LP1_LOOK_XS = [0.0, 0.02, 0.05, 0.09, 0.14, 0.22, 0.4, 1.0]
@@ -508,7 +522,7 @@ def lp1_look_curve(lv, c):
     return LP1_LOOK_XS, ys
 
 
-def patch_filter(d, env, filters="off", midgray=None, lum=None):
+def patch_filter(d, env, filters="off", midgray=None, lum=None, lp1_fog=False):
     """Fog (all SceneBox layouts) plus the post filters. filters: "off" (Chris, 2026-11-01: "just remove filters"):
     every filter in 1-08's Filter scheduler neutral: colour correctors' mEnable 0, tone curves and tone-map adjust
     curve identity, bloom threshold 1000, depth-of-field blur limits 0; the tone-mapping operator itself stays (LP2
@@ -592,6 +606,15 @@ def patch_filter(d, env, filters="off", midgray=None, lum=None):
                        lv, LP1_LOOK_MIDGRAY or tm.get("mMiddleGray", 0) * LP1_LOOK_EXPOSURE, tm.get("mMiddleGray", 0), LP1_LOOK_EXPOSURE,
                        thr, k, fog_gain) + ("; exposure fixed: luminance %s" % (LP1_LOOK_LUM,) if LP1_LOOK_LUM else ""))
     fc = env["fog"]["color"]
+    if lp1_fog and filters != "lp1":   # Lumen4 2026-11-24 (LP1_FOG_STAGES)
+        fog_gain = LP1_FOG_GAIN
+        D = min(1.0, max(0.05, fc[3]))
+        xs = [0, D / 4, D / 2, 3 * D / 4, D, D + (1 - D) / 3, D + 2 * (1 - D) / 3, 1]
+        cv = curve_val(xs, [min(x / D, 1.0) for x in xs])
+        for i, r in enumerate(s.recs):
+            if s.name(r) == "mDistanceCurve":
+                setval[i] = cv
+        log.append("LP1 fog: distance curve min(t / %.2f, 1) (x density = LP1's clamp(t, 0, density)), colour x%.1f" % (D, fog_gain))
     fc = [x * fog_gain for x in fc[:3]] + [fc[3]]
     n = 0
     for i, r in enumerate(s.recs):
@@ -775,6 +798,12 @@ def main():
     # wrecks, rubble, barrels, Akrid (notes\visual-review.md P1). Matched against real LP1 in s123 / s104 (Tex.md).
     ap.add_argument("--light-scale", type=float, default=LIGHT_SCALE)
     ap.add_argument("--no-point-lights", action="store_true", help="leave LP1's point lights out (job 06 adds them)")
+    # Lumen4 2026-11-24: LP1's x0.5 HDR encode ends every dynamic light's contribution, point lights included; Tex's
+    # 0.5 covered only the sun / hemisphere, so the 0x2000 point lights (s223: 33, up to colour 10) stayed at x1 and
+    # burned characters under them (s223 s3) while the sun / hemisphere left them dark elsewhere
+    ap.add_argument("--lp1-fog", dest="lp1_fog", action="store_true", default=None, help="LP1's fog curve / colour (LP1_FOG_STAGES)")
+    ap.add_argument("--no-lp1-fog", dest="lp1_fog", action="store_false", help="1-08's eased fog curve, colour x1")
+    ap.add_argument("--point-light-scale", type=float, default=None, help="LP1 point light gain (default: --light-scale)")
     # job 06 look fixes (Lumen, notes\lp1-look.md §4-§6)
     ap.add_argument("--midgray", type=float, default=None,
                     help="tone-map middle grey (default 0.45 with --filters off, else 1-08's; 0 = keep 1-08's; "
@@ -824,7 +853,8 @@ def main():
     lt = tpl("Light", "Light_windows")
     sl = lp1_stage_lights(a.stage, env["frame"])
     rep["lp1_stage_lights"] = dict(points=len(sl["points"]), effect_hemi=sl["effect_hemi"])
-    data, log = patch_light(lt.data, env, a.light_scale, [] if a.no_point_lights else sl["points"])
+    data, log = patch_light(lt.data, env, a.light_scale, [] if a.no_point_lights else sl["points"],
+                            a.light_scale if a.point_light_scale is None else a.point_light_scale)
     outs.append((lt.name, "lpc\\%s\\env\\Light_%s" % (a.stage, a.area), data)); rep["log"] += log
     ft = tpl("Filter", "Filter_windows")
     if a.filters == "auto":   # Lumen2 2026-11-03: LP1's measured look where it was checked against real LP1
@@ -839,7 +869,8 @@ def main():
         fix = dict(fix, midgray=a.fix_midgray)
     if fix.get("midgray") and a.midgray is None:
         midgray = fix["midgray"]
-    data, log = patch_filter(ft.data, env, filters=a.filters, midgray=midgray, lum=fix.get("lum"))
+    data, log = patch_filter(ft.data, env, filters=a.filters, midgray=midgray, lum=fix.get("lum"),
+                             lp1_fog=a.stage in LP1_FOG_STAGES if a.lp1_fog is None else a.lp1_fog)
     outs.append((ft.name, "lpc\\%s\\env\\Filter_%s" % (a.stage, a.area), data)); rep["log"] += log
     et = tpl("Effect", "Efc_360")
     data, log = patch_effect(et.data, drop_weather=not weather, effect_hemi=sl["effect_hemi"], drop_rt_demo=a.drop_rt_demo)

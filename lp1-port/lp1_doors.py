@@ -46,7 +46,10 @@ def door_rule(stage, cls, rec):
     ud = rec["userData"]
     if cls == "uOm8300":
         if ud[1] == 2:
-            return None, "broken door (userData[1] 2): always open in LP1, no collision; not drawn (its open pose needs LP1's motion 0)"
+            # Hive2 2026-11-24: LP1 init 0x00881170 puts userData[1] 2 at motion 0's frame 0 (the bind pose = the membrane
+            # CLOSED over the hole), collision on, update off: a closed membrane that never moves (seen in game\LP1r:
+            # s111 Om[0] high on the hall wall glows closed). Drawn as it is (bind pose), never opens.
+            return "static", dict(what="closed_membrane")
         if ud[1] == 0:
             # Stage2 2026-11-07: s102's two shutters (userData 50, 0, 1). LP1 init 0x00881170 sets a pose and collision
             # only for userData[1] 1 / 2, and updateDoor 0x008839A0 does nothing unless it is 1 (3: FUN_00881B70).
@@ -64,7 +67,12 @@ def door_rule(stage, cls, rec):
             # set-up (and 13/6) comes with the boss group 6's wake (zone s0, inside the hive), and the closed iris does not
             # stop you: walking from (763, 1220, -30923) you pass it into the hall, h2 and s0 fire, then it opens. So: drawn
             # closed, walk-through (walk=1: no push-out), opens on 13/6; no setonload (lp1_final.cpp sets 13/6 at the wake).
-            return "flag", dict(flag="13:6", walk=1)
+            # Hive2 2026-11-24: and the other way round: frame 0 / the bind pose is the CLOSED membrane, motion 0's last
+            # frame is OPEN (bones pulled to the rim). LP1's init holds userData[1] 1 at the last frame (open, collision
+            # off), and 13/6 plays motion 0 backwards x2 (1.33 s): the iris CLOSES behind you at the boss wake and stays
+            # shut in s111 (game\LP1r, work\scratch\hive2\lp1\iris_open_sheet.jpg). closeon=1: open until the flag,
+            # then the closing flipbook (lp1_iris.py) and the push-out. The SE (OM_8300 request 12) plays at the trigger.
+            return "flag", dict(flag="13:6", closeon=1, se="OM_8300:12")
         return "near", dict(range=600)   # proximity door (s112/s113/s412); runtime: opens in front within 6 m
     if cls == "uOm8318":
         if ud[0] == 1:
@@ -398,7 +406,7 @@ def grey_lm_tex(grey):
     return stage_mod.tex_solid(19, 1, struct.pack("<HHI", col, col, 0))
 
 
-def convert_model(lp1_data, tex_prefix, lm_path, cm_path, flat_nm, black_mm):
+def convert_model(lp1_data, tex_prefix, lm_path, cm_path, flat_nm, black_mm, pose=None):
     """LP1 object MOD (skinned v0x99, any bone count) -> LP2 static MOD v0xC5 in the bind pose (model space), one
     lightmap-template material per LP1 material (BM / NM / MM from LP1, LM = lm_path, CM = cm_path)."""
     skin = Lp1ObjSkin(lp1_data)
@@ -446,6 +454,8 @@ def convert_model(lp1_data, tex_prefix, lm_path, cm_path, flat_nm, black_mm):
         remap, P, N = {}, {}, {}
         for k in used:
             v = skin.vertex(k, me["pal"])
+            if pose is not None:   # Hive2 2026-11-24: a posed (animated) frame, lp1_iris.py
+                v["p"] = pose(k, me["pal"], v["p"])
             n = len(allp)
             remap[k] = n
             t = lp1_mod._fix_tangent(v["n"], v["t"])
@@ -712,6 +722,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
         wpath = B.join(("lpc", stage, "doors", "door%d_%s" % (n, mname)))       # this door's model, baked into world space
         write(os.path.join(nat, wpath + ".mod"), bake(local, mat), dry)
         rep["files"].append(wpath + ".mod")
+        extra = hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry)   # Hive2 2026-11-24
         f = lambda v: ",".join("%.1f" % x for x in v)
         ex = " ".join("%s=%s" % (k, v) for k, v in extra.items())
         lines.append("door %d kind=%s cls=%s rec=Om[%d] model=%s pos=%s ang=%s box=%s,%s mat=%s ud=%s %s" % (
@@ -741,6 +752,36 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
         rep["files"].append("lpc\\%s\\doors.txt" % stage)
         write(os.path.join(out_root, stage, "doors_report.json"), json.dumps(rep, indent=1, default=str).encode(), dry)
     return rep
+
+
+def hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry):
+    """Hive2 2026-11-24: moving doors as flipbooks (lp1_iris.py): the uOm8300 iris (LP1 motion 0, closed -> open
+    frames) and the uOm8318 gate (rises 5 m at 30 cm per 1/30 s = 0.56 s). anim=<path with %03d> nanim=N
+    animdur=<s for closed -> open>; frame 0 = closed, N-1 = open."""
+    import lp1_iris
+    prefix = B.join(("lpc", stage, "doors", "door%d_%s_a" % (n, mname)))
+    if cls == "uOm8300" and kind == "flag":
+        md = find_entry(packs, B.join(("model", "om", mname, mname)), T_MODEL1)
+        lm = find_entry(packs, B.join(("motion", "om", mname, mname)), lp1_iris.T_LMT1)
+        if md is None or lm is None:
+            return extra
+        sub = lambda name: (scr + B + name) if scr else None
+        args = ("lpc" + B, B.join(("lpc", "doors", mname, "lpc_door_LM")), sub("lpc_area_CM"), sub("lpc_flat_NM"),
+                sub("lpc_black_MM"))
+        frames = lp1_iris.iris_frames(sys.modules[__name__], md.data, lm.data, args, n=41)
+        for k, (f, data) in enumerate(frames):
+            write(os.path.join(nat, prefix + "%03d.mod" % k), bake(data, mat), dry)
+        rep["files"].append(prefix + "000..%03d.mod" % (len(frames) - 1))
+        # LP1: 80 motion frames at speed 2 = 40 frames of 1/30 s
+        return dict(extra, anim=prefix + "%03d", nanim=len(frames), animdur="%.3f" % ((frames[-1][0] + 1) / 2.0 / 30.0))
+    if cls == "uOm8318" and kind in ("vsgate", "lift", "sink"):
+        rise = float(extra.get("rise", 500))
+        steps = max(2, int(round(abs(rise) / 30.0)) + 1)             # LP1 30 cm per frame
+        for k in range(steps):
+            write(os.path.join(nat, prefix + "%03d.mod" % k), bake(local, lp1_iris.rise_matrix(mat, rise * k / (steps - 1))), dry)
+        rep["files"].append(prefix + "000..%03d.mod" % (steps - 1))
+        return dict(extra, anim=prefix + "%03d", nanim=steps, animdur="%.3f" % ((steps - 1) / 30.0))
+    return extra
 
 
 def mirror_bits(stage):
