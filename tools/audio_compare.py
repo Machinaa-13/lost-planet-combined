@@ -79,10 +79,16 @@ def lp1_pid(instance):
 class Recording:
     """audiorec in the background; ready() once the copy's session is turned down"""
 
-    def __init__(self, pid, seconds, out, level=0.0001):
-        self.out, self.level = out, level
+    def __init__(self, pid, seconds, out, level=0.0001, hold=0):
+        """hold > 0 (Ear 2026-11-25): the recorder runs up to seconds + hold and ends on stop(), so the copy's
+        session stays at -80 dB until the caller has put its MasterVolume back (see mute_then_stop)"""
+        self.out, self.level, self.seconds = out, level, seconds
         os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-        self.p = subprocess.Popen([REC, str(pid), str(seconds), out, "--session-volume", str(level)],
+        self.stopfile = os.path.abspath(out) + ".stop"
+        if os.path.exists(self.stopfile):
+            os.remove(self.stopfile)
+        self.p = subprocess.Popen([REC, str(pid), str(seconds + hold), out, "--session-volume", str(level)] +
+                                  (["--stop", self.stopfile] if hold else []),
                                   stdout=subprocess.PIPE, creationflags=NO_WINDOW)
         line = self.p.stdout.readline().decode().strip()
         self.first = json.loads(line) if line else {"ready": False}
@@ -90,8 +96,13 @@ class Recording:
             self.p.kill()
             raise RuntimeError("recorder not ready (no audio session of pid %s turned down?): %s" % (pid, line))
 
+    def stop(self):
+        open(self.stopfile, "w").write("stop")
+
     def finish(self):
         line = self.p.communicate(timeout=3700)[0].decode().strip().splitlines()[-1]
+        if os.path.exists(self.stopfile):
+            os.remove(self.stopfile)
         res = json.loads(line)
         if self.level and self.level < 1:   # back to full scale
             import soundfile as sf
@@ -102,10 +113,26 @@ class Recording:
         return res
 
 
+def mute_then_stop(instance, rec, tries=30):
+    """Ear 2026-11-25: put the copy's MasterVolume back to 0 WHILE the recorder still holds its session at -80 dB,
+    and only then stop the recorder. A hung game thread refuses door writes ("didn't reach the safe point"): retry
+    for ~60 s; if it still isn't muted, keep the session held (the recorder runs on to its hold limit) and say so.
+    (s223 tour 2026-11-25: the copy hung, the write failed, ~40 s of its looping audio came back after the stop.)"""
+    for _ in range(tries):
+        door(instance, "write", "ini:Audio.MasterVolume", "0")
+        if str(door(instance, "read", "ini:Audio.MasterVolume").get("value")) in ("0", "0.0"):
+            rec.stop()
+            return True
+        time.sleep(2)
+    sys.stderr.write("WARNING: %s is NOT muted (door writes refused: hung?). The recorder keeps its session at -80 dB "
+                     "until its hold time ends: stop the copy (your pid) before that." % instance + chr(10))
+    return False
+
+
 def record_lp2(instance, seconds, out, level):
     pid = lp2_pid(instance)
     mv = door(instance, "read", "ini:Audio.MasterVolume").get("value")
-    rec = Recording(pid, seconds, out, level)
+    rec = Recording(pid, seconds, out, level, hold=600)
     raised = False
     if str(mv) in ("0", "0.0"):
         door(instance, "write", "ini:Audio.MasterVolume", "100")
@@ -379,11 +406,15 @@ def main(argv):
         secs = float(opts["seconds"])
         if "lp2" in opts:
             rec, raised = record_lp2(opts["lp2"], secs, opts["out"], level)
+            t0 = time.time()
             try:
-                res = rec.finish()
+                time.sleep(max(0.0, secs - (time.time() - t0)))
             finally:
                 if raised:
-                    door(opts["lp2"], "write", "ini:Audio.MasterVolume", "0")
+                    mute_then_stop(opts["lp2"], rec)
+                else:
+                    rec.stop()
+            res = rec.finish()
         else:
             res = Recording(int(opts["pid"]), secs, opts["out"], level).finish()
         print(json.dumps(res, indent=1)); return 0 if res.get("ok") else 1
@@ -394,10 +425,13 @@ def main(argv):
         r1 = Recording(p1, secs, os.path.join(out, "lp1.wav"), level)
         r2, raised = record_lp2(opts["lp2"], secs, os.path.join(out, "ours.wav"), level)
         try:
-            a, b = r1.finish(), r2.finish()
+            a = r1.finish()
         finally:
             if raised:
-                door(opts["lp2"], "write", "ini:Audio.MasterVolume", "0")
+                mute_then_stop(opts["lp2"], r2)
+            else:
+                r2.stop()
+        b = r2.finish()
         res = compare(os.path.join(out, "lp1.wav"), os.path.join(out, "ours.wav"), out, float(opts.get("tol", 0.08)))
         res["recordings"] = [a, b]
         json.dump(res, open(os.path.join(out, "report.json"), "w"), indent=1)

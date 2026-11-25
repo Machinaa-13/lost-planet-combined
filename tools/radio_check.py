@@ -49,6 +49,8 @@ if os.path.normcase(sys.executable) != os.path.normcase(VENV_PY) and os.path.exi
 import numpy as np          # noqa: E402
 
 STAGE_PART = {"s223": "m0"}   # fallback when the table's stages column is "*"
+HALLUCINATIONS = ("subscribe", "thank you for watching", "thanks for watching", "my channel", "♪",
+                  "[music]", "(music)", "[blank_audio]")
 
 
 # ------------------------------------------------------------------ table
@@ -138,9 +140,20 @@ def transcribe(rec, out_dir, t_from=0.0, t_to=None, band=True, prompt=None, thre
                 cur["t1"] = round(te, 2)
         if cur:
             wl.append(cur)
-    wl = [w for w in wl if words(w["w"])]
+    # whisper on game audio: music turns into stock phrases, and a line can be repeated at the start of the next
+    # 30 s window. Drop both (the s223 tour 2026-11-25: "Finish it off." again at 30.00 s, cue log: spoken once).
+    keep, drop = [], []
+    for s in segs:
+        low = s["text"].lower()
+        rep = keep and words(s["text"]) == words(keep[-1]["text"]) and abs(((s["t0"] - t_from) % 30.0)) < 0.05
+        if not words(s["text"]) or any(h in low for h in HALLUCINATIONS) or rep:
+            drop.append(s)
+        else:
+            keep.append(s)
+    segs = keep
+    wl = [w for w in wl if words(w["w"]) and not any(d["t0"] <= w["t0"] < d["t1"] for d in drop)]
     res = {"recording": os.path.abspath(rec), "from_s": t_from, "to_s": t_to, "band": band, "prompt": prompt,
-           "model": os.path.basename(MODEL), "segments": segs, "words": wl}
+           "model": os.path.basename(MODEL), "segments": segs, "words": wl, "dropped": drop}
     json.dump(res, open(os.path.join(out_dir, "transcript.json"), "w", encoding="utf-8"), indent=1)
     open(os.path.join(out_dir, "transcript.txt"), "w", encoding="utf-8").write(
         "\n".join("%7.2f %7.2f  %s" % (s["t0"], s["t1"], s["text"]) for s in segs) + "\n")
@@ -271,14 +284,15 @@ def check(lp1_tr, ours_tr, stage, part=None, out_dir=None, offset="auto", tol=1.
         stage, part, len(voiced), lp1_tr, (" vs ours %s" % ours_tr) if B else ""),
         "offset ours = LP1 %+.2f s (%s), tolerance %.1f s" % (dt, how, tol),
         "counts: %s" % ", ".join("%s %d" % kv for kv in sorted(counts.items())), "",
-        " msg  LP1 t (ratio)        ours t (ratio)       status / subtitle"]
+        " msg  %-19s  %-19s  status / subtitle" % (("LP1 t (ratio)", "ours t (ratio)") if B else ("heard t (ratio)", ""))]
     for row in res["lines"]:
         fa = " ".join("%.1f(%.2f)" % (h["t"], h["ratio"]) for h in row["lp1"]) or "-"
         fb = " ".join("%.1f(%.2f)" % (h["t"], h["ratio"]) for h in row["ours"]) or "-"
         L.append("%4d  %-19s  %-19s  %s | %s" % (row["message"], fa[:19], fb[:19], row["status"], row["text"][:70]))
     for side, key in (("LP1", "unmatched_lp1"), ("ours", "unmatched_ours")):
         if res[key]:
-            L += ["", "speech in %s matching no table line (LP2 voices / grunts / whisper noise on music):" % side]
+            L += ["", "speech in %s matching no table line (LP2 voices / grunts / whisper noise on music):" % (
+                side if B else "the recording")]
             L += ["  %7.2f %7.2f  %s" % (s["t0"], s["t1"], s["text"]) for s in res[key]]
     open(os.path.join(out_dir, "radio_check.txt"), "w", encoding="utf-8").write("\n".join(L) + "\n")
     print("\n".join(L))
