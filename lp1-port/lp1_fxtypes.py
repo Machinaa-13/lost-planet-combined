@@ -37,7 +37,8 @@ ON = os.environ.get("LP1FX_PUFF", "1") != "0"
 MODELS = ON and os.environ.get("LP1FX_MODELS", "1") != "0"
 LIGHTS = ON and os.environ.get("LP1FX_LIGHTS", "1") != "0"
 TRAIL1 = ON and os.environ.get("LP1FX_TRAIL1", "1") != "0"
-TYPES = tuple(t for t, on in ((5, MODELS), (15, LIGHTS)) if on)
+MESHES = ON and os.environ.get("LP1FX_MESHES", "1") != "0"
+TYPES = tuple(t for t, on in ((5, MODELS), (15, LIGHTS), (10, MESHES)) if on)
 LIGHT_SCALE = float(os.environ.get("LP1FX_LIGHT_SCALE", "1.0"))   # brightness multiplier for converted lights (A/B)
 # LP1 renderFlags 0x400 on a sprite / quad = technique bit 1 (0x004D89A0): the picture behind is bent through a
 # normal-map cell (heat haze under the VS thrusters: d22x02_v04 / v05 / v06 60A0 / 62C0, lp4000 seq 17, alpha 81 x 2.0;
@@ -51,6 +52,7 @@ REFRACT_SPRITES_SKIP = os.environ.get("LP1FX_REFRACT_SPRITES", "0") != "1"
 TPL_SRC = {"model": ("d000_walk00", 0, 5),           # efm_CORE\efm_0001 smoke ball of LP2's own opening demo
            "light": ("rt_a901_b_01b_01", 5, 10),     # a point light (0x80 block)
            "trail1": ("d000_vs_lamp", 8, 1),         # a VS lamp beam: history mode 1 with a 2-point polyline
+           "mesh": ("d000_vs_lamp", 0, 6),           # a VS lamp cone: kind 6 mesh, mode 1
            "efm_mat": ("efm_8000", None, None)}      # an LP2 effect model (its material words +0x30.. as template)
 _tpl = {}
 
@@ -91,6 +93,8 @@ def finish(cv, inst, el, c, d, env, m, ek, lk, warn):
         return L.Element([2, 5, ek, lk], [bytes(c), d5, bytes(env) if ek else None, bytes(m)]), warn
     if el.type == 15:
         return L.Element([2, 10, ek, lk], [bytes(c), light_block(cv, el), bytes(env) if ek else None, bytes(m)]), warn
+    if el.type == 10:
+        return L.Element([2, 6, ek, lk], [bytes(c), mesh_block(cv, el, d), bytes(env) if ek else None, bytes(m)]), warn
     return None, "type %d" % el.type
 
 
@@ -248,6 +252,78 @@ def efm_model(cv, lp1_path):
                                                      triangles=len(out.indices) // 3, textures=len(out.textures)))
     done[key] = p2
     return p2
+
+
+# ------------------------------------------------------------------ type 10: 3D ring / cone / sphere meshes
+def mesh_block(cv, el, d):
+    """LP1 type 10 -> LP2 kind 6 draw block (0x260). d = the converter's sprite prefix (blend, colours, envelope colour
+    mode, depth bias, soft byte); the type-10 fields go in here.
+    LP1 (lp1_esl TYPE10, init 0x004E1C90, builder 0x00504CF0, 4 drawers by +0x16C) and LP2 (init 0x005C5810, drawer
+    0x00601120 by draw +0x170 & 0xF, builder 0x00631860) share the mesh part: +0x180..+0x18F segment / ring counts and
+    ranges are the same words in both (except the ring count, LP2 = LP1 + 1); the shape values come in the same order: LP1 +0x190 / +0x198 / +0x1A0 / +0x1A8 /
+    +0x1B0 / +0x1B8 (P0, P1, P0 speed, P1 speed, P2, P3) -> LP2 +0x1F0 / +0x1F8 / +0x200 / +0x208 / +0x210 / +0x218
+    (+0x220 / +0x228 = P2 / P3 speeds, which LP1 doesn't have). Draw mode LP1 +0x16C -> LP2 +0x170 low nibble, ring axis
+    +0x16D -> bits 4-7. Size x / y / z LP1 +0xD0 / +0xE0 / +0xF0 (+ speeds +0xD8..) -> LP2 +0x190 / +0x198 / +0x1A0
+    (+0x1A8..), angles +0x100 (s16) / spin +0x110 -> +0x1C0 / +0x1D8 (radians, +0x174 bit 20 = spin on), uniform scale
+    +0xC0 / +0xC8 -> +0x20 / +0x28, anim +0x11C seq / +0x11E start / +0x168 flags / +0x120 .efa -> the prefix's anim
+    fields, tail colours +0x170 / +0x174 (+0x178 on) -> +0x178 / +0x17C (+0x172). +0x230..+0x23F stay LP2's (0, pi, 1, 1
+    in every LP2 block)."""
+    X = _X()
+    b, o = el.b, el.o
+    tpl = templates()["mesh"]
+    t = bytearray(d[:0x170]) + bytearray(tpl[0x170:0x260])
+    L.setf(t, 0x020, "ff", *X.pair(b, o + 0xC0))
+    L.setf(t, 0x028, "ff", *X.pair(b, o + 0xC8))
+    L.setf(t, 0x03C, "f", 1.0)
+    # anim / texture (the sprite path read type 0's offsets)
+    efa_path = E.cstr(b[o + 0x120:o + 0x160])
+    efa = cv.efa(efa_path) if efa_path else None
+    seq, seqr, st, str_ = b[o + 0x11C], b[o + 0x11D], b[o + 0x11E], b[o + 0x11F]
+    sf, rm = b[o + 0x168], b[o + 0x169]
+    anim = 0
+    if sf & 0x80:
+        anim |= 1 | (8 if (efa and efa.oneshot(seq)) else 2)
+    if sf & 0x01: anim |= 4
+    if sf & 0x04: anim |= 0x100
+    if sf & 0x08: anim |= 0x200
+    if rm & 0x04: anim |= 0x400
+    if rm & 0x08: anim |= 0x800
+    L.setf(t, 0x050, "H", anim)
+    L.setf(t, 0x052, "BB", seq, seqr)
+    if efa:
+        u = efa.uniform_ticks(seq) or 1
+        L.setf(t, 0x054, "HH", efa.expanded_index(seq, st), str_ * u)
+    else:
+        L.setf(t, 0x054, "HH", st, str_)
+    L.setf(t, 0x058, "ff", 1.0, 0.0)
+    L.setf(t, 0x070, "s64", cv.texture(el.textures[0]) if el.textures else "")
+    L.setf(t, 0x0B0, "s64", ""); L.setf(t, 0x0F0, "s64", "")
+    L.setf(t, 0x130, "s64", (X.PREFIX + efa_path) if efa else "")
+    L.setf(t, 0x030, "II", 0, 0)
+    L.setf(t, 0x042, "HH", 0, 0)
+    # mesh
+    f170 = struct.unpack_from("<I", t, 0x170)[0]
+    L.setf(t, 0x170, "I", (f170 & ~0xFF) | (b[o + 0x16C] & 0xF) | (b[o + 0x16D] & 0xF) << 4)
+    t[0x172] = 1 if b[o + 0x178] else 0
+    spin = any(struct.unpack_from("<6h", b, o + 0x110))
+    f174 = struct.unpack_from("<I", t, 0x174)[0] & ~0x00300000
+    L.setf(t, 0x174, "I", f174 | (0x00100000 if spin else 0))
+    L.setf(t, 0x178, "I", X.rgba(el.f(0x174, "4B")))
+    L.setf(t, 0x17C, "I", X.rgba(el.f(0x170, "4B")))
+    t[0x180:0x190] = b[o + 0x180:o + 0x190]
+    # ring count: LP1 builds +0x188 + 1 rings (builder 0x00504CF0: (u16 +0x188) + 1), LP2 builds +0x188 rings (0x00631860:
+    # 1 / (float)+0x188). LP1's visor / lamp rings store 0 -> LP2 drew nothing (1/0).
+    L.setf(t, 0x188, "H", (struct.unpack_from("<H", b, o + 0x188)[0] + 1) & 0xFFFF)
+    for k in range(3):
+        L.setf(t, 0x190 + 8 * k, "ff", *X.pair(b, o + 0xD0 + 0x10 * k))
+        L.setf(t, 0x1A8 + 8 * k, "ff", *X.pair(b, o + 0xD8 + 0x10 * k))
+        L.setf(t, 0x1C0 + 8 * k, "ff", *X.ang_pair(b, o + 0x100 + 4 * k))
+        L.setf(t, 0x1D8 + 8 * k, "ff", *X.ang_pair(b, o + 0x110 + 4 * k))
+    for k in range(6):
+        L.setf(t, 0x1F0 + 8 * k, "ff", *X.pair(b, o + 0x190 + 8 * k))
+    L.setf(t, 0x220, "ffff", 0.0, 0.0, 0.0, 0.0)
+    t[0x240:0x260] = bytes(0x20)
+    return bytes(t)
 
 
 # ------------------------------------------------------------------ motion kinds 7 / 10: along a path from the emitter
