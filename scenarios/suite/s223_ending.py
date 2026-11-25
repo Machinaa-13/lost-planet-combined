@@ -63,6 +63,21 @@ def skip_demos(s, rounds=40):
         s.sleep(0.5)
 
 
+def close_report(s):
+    """the Action Report's NEXT (on to s104): back in gameplay, report down"""
+    if s.call("read", "ui.report").get("value"):
+        s.call("write", "ui.reportaction", 1)
+        s.wait("ui.report", "==", 0, timeout=30)
+        t0 = time.time()
+        while time.time() - t0 < 60:
+            try:
+                s.pos()
+                break
+            except Exception:
+                time.sleep(1.0)
+        s.sleep(3.0)
+
+
 def tour(s, legs):
     for name, x, y, z, wait in legs:
         s.teleport(x, y, z, settle=wait)
@@ -110,6 +125,7 @@ def run(s):
     s.cleanups.append(lambda: s.party(True))
     # a clean first run: Mission 0's flags survive a warp to the same mission (a checkpoint past h31 would make it LP1's
     # restart case: 13/24, Green Eye group 110), so load another mission first
+    close_report(s)   # an Action Report left up by an earlier run would hide the "no report too early" checks
     s.warp("lp1 104")
     s.warp("lp1 223")
     skip_demos(s)
@@ -128,9 +144,20 @@ def run(s):
     while time.time() - t0 < 120 and not f10.get("ok"):
         skip_demos(s, 4)
         f10 = wait_flag(s, seq1, 13, 10, 1)
-    s.check("second half (13/10: Green Eye's lunge, d22x01, teleport)", f10.get("ok"), waited=round(time.time() - t0, 1))
+        try:
+            p = s.pos()   # the event's teleport after d22x01 (LP1 0x00CBB560: 14400 56 -54500) = 13/10 a moment later
+        except Exception:   # no gameplay camera while the cut-scene plays
+            continue
+        if math.hypot(p[0] - 14400, p[2] + 54500) < 150:
+            s.sleep(1.0)
+            break
+    s.number("s0_to_13_10_wait", round(time.time() - t0, 1), " s")
     s.call("mission", "tut", "look", "1")               # the view test 13/18 (Script's stand-in for the camera check)
     tour(s, SECOND)
+    # 13/10's own log line isn't always among the lp1_log events after the d22x01 skip; zone s5 waking group 100 (it
+    # needs 13/10: Green Eye #2 + the second-half squad) proves the second half
+    awake = s.call("mission", "status").get("groups_awake", [])
+    s.check("second half (13/10 -> s5 woke group 100: Green Eye #2)", f10.get("ok") or 100 in awake, awake=awake)
     s.check("h31: 13/23 (VS bay, checkpoint)", wait_flag(s, seq0, 13, 23, 5).get("ok"))
     ak = s.call("mission", "ak10")
     s.number("ak10_units", len(ak.get("units", [])) if isinstance(ak.get("units"), list) else ak.get("count"))
@@ -174,7 +201,7 @@ def run(s):
     s.teleport(*HALL, settle=1.0)
 
     # 3. Green Eye script 12: 13/26, walk north, lunge, cmd 0x10 = the clear
-    f26 = wait_flag(s, seq, 13, 26, 10)
+    f26 = wait_flag(s, seq, 13, 26, 60)   # first run: Green Eye #2 reaches script 12 ~31 s after 11/5 (LP1 31.5 s)
     s.check("Green Eye script 12 sets 13/26 after 11/5", f26.get("ok"))
     clr = s.wait_event("lp1_log", since=seq, timeout=120, text="*uAk10*cmd 0x10*requestMissionClear*")
     s.check("the mission clear comes from Green Eye's cmd 0x10 (LP1 0x006E8440)", clr.get("ok"))
@@ -199,4 +226,4 @@ def run(s):
     s.check("the Action Report comes after the end cut-scenes", bool(up.get("met")), waited=up.get("elapsed_s"))
     st = s.call("mission", "status")
     s.check("mission 0 cleared", st.get("cleared") is True and st.get("mission") == 0)
-    s.cleanups.append(lambda: s.call("mission", "close"))
+    s.cleanups.append(lambda: close_report(s))
