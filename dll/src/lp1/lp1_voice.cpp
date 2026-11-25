@@ -865,6 +865,12 @@ bool Lp1AudioCue(const char* name) {
     if (w0 == "fade") return Lp1MusicFade(words.size() > 1 ? (float)atof(words[1].c_str()) : 2.f);
     if (w0 == "stop") return Lp1MusicFade(0.f);
     if (w0 == "bgm" && words.size() > 1) return Lp1MusicBgm(atoi(words[1].c_str()));
+    if (w0 == "se3d" && words.size() > 2) {   // Sound 2026-11-24: se3d <bank> <request> [metres ahead]: a positional LP1 bank at you
+        bool Lp1ObjSfxTest(const char* bank, int req, float metres);
+        bool ok = Lp1ObjSfxTest(words[1].c_str(), atoi(words[2].c_str()), words.size() > 3 ? (float)atof(words[3].c_str()) : 0.f);
+        Event("cue se3d %s %s: %s", words[1].c_str(), words[2].c_str(), ok ? "played" : "FAILED");
+        return ok;
+    }
     if (w0 == "voice" && words.size() > 2) return Lp1VoicePlay(atoi(words[1].c_str()), atoi(words[2].c_str()));
     if (w0 == "click" && words.size() > 1) {
         for (auto& r : g_rows) if (r.mission == Lp1MissionNumber()) { Click(&r, atoi(words[1].c_str())); Event("cue click %s", words[1].c_str()); return true; }
