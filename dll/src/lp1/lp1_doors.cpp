@@ -467,6 +467,15 @@ const Lp1StageHook kHook = {"doors", nullptr, OnLoad, OnFrame, nullptr, OnUnload
 
 }  // namespace
 
+// Flicker2 2026-11-24: lp1_viscull.cpp (LP1's 200 m draw rule) needs our door units and whether the door logic
+// itself wants them hidden. Called on the game thread inside the mission frame (same lock order as OnFrame).
+int Lp1DoorsUnits(void** units, bool* hidden, float* pos, int max) {   // pos: 3 floats per door (its LP1 record position; the uScr itself sits at the origin)
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    int n = 0;
+    for (auto& d : g_doors) if (d.unit && n < max) { units[n] = d.unit; hidden[n] = d.hidden; for (int k = 0; k < 3; k++) pos[n * 3 + k] = d.pos[k]; n++; }
+    return n;
+}
+
 void Lp1DoorsInstall() {
     static bool done;
     if (done) return;
@@ -477,6 +486,12 @@ void Lp1DoorsInstall() {
 }
 
 Json Lp1DoorsJson() {
+    // Flicker2 2026-11-24: the mission flag words first, without our lock. The game thread holds the mission lock
+    // while it runs our OnFrame (which takes ours); asking Lp1MissionTest under our lock from the pipe thread was the
+    // lock-order deadlock Props2 found (it froze game\LP2u's mission frame during a scenario, 2026-11-24).
+    unsigned words[24];
+    for (int k = 0; k < 24; k++) words[k] = Lp1MissionWord(k);
+    auto test = [&](int kind, int no) { return kind >= 0 && kind < 24 && no >= 0 && no < 32 && (words[kind] & (0x80000000u >> no)) != 0; };
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Json j = Json::Object();
     j["ok"] = true;
@@ -497,7 +512,7 @@ Json Lp1DoorsJson() {
         e["drawn"] = d.unit && !d.hidden;
         e["force"] = d.force < 0 ? "auto" : d.force ? "open" : "closed";
         e["pushes"] = d.pushes;
-        if (d.flagKind >= 0) { _snprintf_s(b, _TRUNCATE, "%d:%d = %d", d.flagKind, d.flagNo, Lp1MissionTest(d.flagKind, d.flagNo) ? 1 : 0); e["flag"] = b; }
+        if (d.flagKind >= 0) { _snprintf_s(b, _TRUNCATE, "%d:%d = %d", d.flagKind, d.flagNo, test(d.flagKind, d.flagNo) ? 1 : 0); e["flag"] = b; }
         if (d.failed) e["error"] = d.why;
         if (d.haveMat) { Json m = Json::Array(); for (int i = 0; i < 16; i++) m.push(Json((double)d.mat[i])); e["matrix"] = m; }
         u8* me = (u8*)Lp1MissionPlayer();
@@ -512,7 +527,7 @@ Json Lp1DoorsJson() {
     Json m = Json::Array();
     for (auto& x : g_mirror) {
         Json e = Json::Object();
-        e["kind"] = x.kind; e["no"] = x.no; e["lp1"] = Lp1MissionTest(x.kind, x.no); e["writes"] = x.writes;
+        e["kind"] = x.kind; e["no"] = x.no; e["lp1"] = test(x.kind, x.no); e["writes"] = x.writes;
         m.push(e);
     }
     j["mirror"] = m;
