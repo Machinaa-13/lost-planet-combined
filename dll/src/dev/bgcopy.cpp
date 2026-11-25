@@ -57,6 +57,13 @@ int g_guardSec = 30;    // [Dev] NoActivateGuard
 int g_hide = 0;
 constexpr DWORD kHideEx = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
 std::atomic<long> g_raisesBlocked, g_styleKept;
+// [Dev] HangReport (Guard2 2026-11-24; seconds, default 20 in copies, 0 = off): if no frame reaches Present for that
+// long, crash.cpp writes crash\<time>-hang.txt (all threads' stacks) + .dmp once; again only after frames came back.
+// Why: Parity's LP2x froze at 17:39:10 five seconds after Chris's Alt+Tab activated it, and left nothing to look at.
+int g_hangSec = 0;
+int g_testHangSec = 0;  // [Debug] TestHang=N: stall one frame N s after the start (tests the report)
+std::atomic<long> g_frames, g_hangReports;
+volatile ULONGLONG g_lastActivationMs;
 ULONGLONG g_startMs;
 HWND g_mainWnd;
 WNDPROC g_oldProc;
@@ -385,6 +392,7 @@ LRESULT CALLBACK SubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_ACTIVATE && LOWORD(w) == WA_INACTIVE) { g_armed = false; PostMessageW(h, kSinkMsg, 0, 0); }
     if (m == WM_ACTIVATE && LOWORD(w) != WA_INACTIVE) {
         g_activations++;
+        g_lastActivationMs = GetTickCount64();
         HWND from = (HWND)l;
         bool click = LOWORD(w) == WA_CLICKACTIVE || GetTickCount64() - g_clickMs < 1500;
         bool shell = ShellUi(from) || ShellUi(g_prevFgAny);
@@ -552,7 +560,49 @@ static void YieldCheck() {
 }
 int BgCopyYieldFps() { return (int)g_yieldNow; }
 
+// Guard2 2026-11-24: the frame watchdog (see g_hangSec)
+void CrashHangReport(const char* detail);  // crash.cpp
+static int AppActiveByte() {  // LP2's own "window active" flag, sApp +0x20 (set by WM_ACTIVATEAPP / WM_NCACTIVATE)
+    __try {
+        BYTE* app = *(BYTE**)0x018D0CC0;
+        return app ? app[0x20] : -1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return -2; }
+}
+static DWORD WINAPI HangWatch(void*) {
+    long last = -1;
+    ULONGLONG since = GetTickCount64();
+    bool reported = false;
+    for (;;) {
+        Sleep(1000);
+        long f = g_frames.load();
+        ULONGLONG now = GetTickCount64();
+        if (f != last) {
+            if (reported) Log("bgcopy: frames again after %.1f s without one (hang report above)", (now - since) / 1000.0);
+            last = f; since = now; reported = false;
+            continue;
+        }
+        if (reported || f <= 0 || now - since < (ULONGLONG)g_hangSec * 1000ULL) continue;
+        reported = true;
+        g_hangReports++;
+        char d[400];
+        ULONGLONG la = g_lastActivationMs;
+        _snprintf_s(d, _TRUNCATE, "no frame for %.0f s (frame %ld); this copy in front %d, LP2 active byte %d, activations %ld "
+                    "(last %s%.1f s ago), hand-backs %ld, hidden %d, Chris's game running %ld",
+                    (now - since) / 1000.0, f, BgCopyFront() ? 1 : 0, AppActiveByte(), g_activations.load(),
+                    la ? "" : "never, ", la ? (now - la) / 1000.0 : 0.0, g_handBacks.load(),
+                    g_mainWnd && (GetWindowLongW(g_mainWnd, GWL_EXSTYLE) & kHideEx) == kHideEx ? 1 : 0, (long)g_chrisRunning);
+        Log("bgcopy: HANG: %s: writing a hang report", d);
+        CrashHangReport(d);
+    }
+}
+
 void BgCopyFrame() {
+    g_frames++;  // Guard2 2026-11-24: frame watchdog
+    if (g_testHangSec > 0 && GetTickCount64() - g_startMs > (ULONGLONG)g_testHangSec * 1000ULL) {  // [Debug] TestHang=N
+        g_testHangSec = 0;
+        Log("bgcopy: [Debug] TestHang: this frame stalls for %d s on purpose", g_hangSec + 5);
+        Sleep((DWORD)(g_hangSec + 5) * 1000);
+    }
     bool front = BgCopyFront();
     if (!front) {
         HWND fg = GetForegroundWindow();
@@ -589,6 +639,9 @@ void BgCopyInstall() {
     g_noActivate = GetPrivateProfileIntW(L"Dev", L"NoActivate", 0, ini.c_str());
     g_guardSec = GetPrivateProfileIntW(L"Dev", L"NoActivateGuard", 30, ini.c_str());
     g_hide = g_noActivate ? GetPrivateProfileIntW(L"Dev", L"HideWindow", 1, ini.c_str()) : 0;  // Guard2 2026-11-24
+    g_hangSec = g_noActivate ? GetPrivateProfileIntW(L"Dev", L"HangReport", 20, ini.c_str()) : 0;  // Guard2 2026-11-24
+    if (g_hangSec > 0) CloseHandle(CreateThread(nullptr, 0, HangWatch, nullptr, 0, nullptr));
+    if (g_hangSec > 0) g_testHangSec = GetPrivateProfileIntW(L"Debug", L"TestHang", 0, ini.c_str());
     g_startMs = GetTickCount64();
     g_yieldIni = GetPrivateProfileIntW(L"Dev", L"YieldFps", 60, ini.c_str());  // Smooth 2026-11-06
     {  // Smooth 2026-11-06
@@ -722,6 +775,7 @@ bool BgCopyDoorGet(const char* n, double* v) {
     else if (!strcmp(n, "sinks")) *v = g_sinks;
     else if (!strcmp(n, "hidden")) *v = g_hide && g_mainWnd && (GetWindowLongW(g_mainWnd, GWL_EXSTYLE) & kHideEx) == kHideEx ? 1 : 0;  // Guard2 2026-11-24
     else if (!strcmp(n, "raisesBlocked")) *v = g_raisesBlocked;  // Guard2 2026-11-24
+    else if (!strcmp(n, "hangReports")) *v = g_hangReports;  // Guard2 2026-11-24
     else if (!strcmp(n, "armed")) *v = g_armed ? 1 : 0;
     else if (!strcmp(n, "selfTest")) *v = g_selfTest;
     else if (!strcmp(n, "yieldFps")) *v = g_yieldNow;          // Smooth 2026-11-06
