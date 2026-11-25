@@ -612,7 +612,7 @@ OM_STAGES = {"s104"}
 # words, and fEnvMapPower = MIRROR_GAIN (matched against real LP1 at 8 views, notes\lp1-missions.md "Gloss").
 # Skipped (old matte floor) while the cube file doesn't exist. --no-mirror-floors turns it off.
 MIRROR_FLOOR_STAGES = {"s223"}
-MIRROR_GAIN = float(os.environ.get("LPC_MIRROR_GAIN", "1.0"))
+MIRROR_GAIN = float(os.environ.get("LPC_MIRROR_GAIN", "4.0"))   # 1 / 6 / 4 tried; 4 with the 256 / gamma 1.8 cube
 
 
 def mirror_floor_materials(mdl, rep, stage, root):

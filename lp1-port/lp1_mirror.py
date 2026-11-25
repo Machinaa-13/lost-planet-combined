@@ -20,7 +20,7 @@ parallax (one centre per mirror), moving things (characters, effects), and LP1's
     python lp1_mirror.py capture <copy> [--stage s223]       shoot the 6 faces of every mirror of the stage in a running
                                                              copy (door: free camera, fov 90, HUD / party / player hidden)
                                                              -> work\scratch\mirror_faces\<stage>\<rt name>\px.png ...
-    python lp1_mirror.py build [--stage s223] [--out <game>\nativePC\lpc] [--size 128] [--blur 1.0] [--gamma 2.2]
+    python lp1_mirror.py build [--stage s223] [--out <game>\nativePC\lpc] [--size 256] [--blur 0.6] [--gamma 1.8]
                                                              faces -> lpc\scr\stage2\<stage>\lpc_<rt name>_CM.tex
                                                              (BC3 cube, LP2 TEX v0x87 type 6, the stage's SH block)
 stage_mod.py then puts the cube in the _CM slot of every material whose LP1 _AM is that mirror target
@@ -153,7 +153,7 @@ def oriented_faces(d):
             "py": f["py"][::-1, :], "ny": f["ny"][::-1, :]}
 
 
-def build_cube(d, sh_from, size=128, blur=1.0, gamma=2.2, down_rgb=None):
+def build_cube(d, sh_from, size=256, blur=0.6, gamma=1.8, down_rgb=None):
     """Face shots (display colours) -> LP2 cube TEX. Colours go back to linear with gamma (the shader adds the cube
     to albedo x light before the tone map) and are stored as they are (alpha 1: rgb / a = rgb); the strength is
     the material's fEnvMapPower (stage_mod.MIRROR_GAIN). blur = Gaussian sigma in output texels (LP1's mBlur 0.002-0.0025 of its 512
@@ -188,7 +188,7 @@ def cube_path(stage, rt):
     return "lpc\\scr\\stage2\\%s\\lpc_%s_CM" % (stage, rt)
 
 
-def build(stage, out, size=128, blur=1.0, gamma=2.2):
+def build(stage, out, size=256, blur=0.6, gamma=1.8):
     root = os.path.dirname(out)
     sh_src = os.path.join(root, "lpc", "scr", "stage2", stage, "lpc_area_CM.tex")
     sh_from = open(sh_src, "rb").read() if os.path.exists(sh_src) else None
@@ -215,9 +215,9 @@ def main():
     ap.add_argument("copy", nargs="?")
     ap.add_argument("--stage", default="s223")
     ap.add_argument("--out", default=GAME_LPC)
-    ap.add_argument("--size", type=int, default=128)
-    ap.add_argument("--blur", type=float, default=1.0)
-    ap.add_argument("--gamma", type=float, default=2.2)
+    ap.add_argument("--size", type=int, default=256)
+    ap.add_argument("--blur", type=float, default=0.6)
+    ap.add_argument("--gamma", type=float, default=1.8)
     a = ap.parse_args()
     if a.cmd == "capture":
         if not a.copy or a.copy == "LP2":
