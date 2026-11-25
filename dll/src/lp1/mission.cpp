@@ -904,6 +904,7 @@ std::string Lp1GrapplePrefix(const std::string& stage);   // Squad2 2026-11-08: 
 void Lp1MissionInstall() {
     Lp1GuardsInstall();    // Havok body guard for LP1 classes (uAk40)
     Lp1BossInstall();      // Hive 2026-11-02: the real uAk40 (lp1_boss.cpp)
+    { void Lp1DoorLampsInstall(); Lp1DoorLampsInstall(); }   // Hive2 2026-11-24: LP1 door lamps (lp1_doorlamps.cpp), [LP1Test] DoorLamps
     Lp1SquadInstall();     // Squad1 2026-11-02: Wayne's squad, LP1 friendly NPCs (lp1_squad.cpp)
     Lp1DoorsInstall();     // Hatch 2026-11-02: LP1 doors uOm83xx + uOm8317 flag mirror (lp1_doors.cpp)
     Lp1EventsInstall();    // Script 2026-11-02: LP1 real-time events, s223 squad scripts, cScr223 (lp1_events.cpp)

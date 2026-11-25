@@ -13150,7 +13150,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x008d78f0,108,FUN_008d78f0,,DEFAULT,0,3,3,0,,,game,default (no library evidence),,
 0x008d7960,72,FUN_008d7960,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x008d79b0,72,FUN_008d79b0,,DEFAULT,0,3,2,0,,,game,default (no library evidence),,
-0x008d7a00,62,FUN_008d7a00,,DEFAULT,0,15,2,0,,,game,default (no library evidence),,
+0x008d7a00,62,countBossKill,sInfoManager,USER_DEFINED,0,15,2,0,,,game,default (no library evidence),,
 0x008d7a40,272,FUN_008d7a40,,DEFAULT,0,5,2,0,,,game,default (no library evidence),,
 0x008d7b50,6,getDTI,uControl,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uControl getdti,,
 0x008d7b60,127,FUN_008d7b60,,DEFAULT,0,6,2,0,,,game,default (no library evidence),,
@@ -36659,15 +36659,15 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f50100,22,FUN_00f50100,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x00f50120,388,FUN_00f50120,,DEFAULT,0,3,7,0,,,game,default (no library evidence),,
 0x00f502b0,343,FUN_00f502b0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
-0x00f50410,270,FUN_00f50410,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
+0x00f50410,270,zoneStart,uSoundSeGenerator,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x00f50520,229,FUN_00f50520,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x00f50610,208,vfunc_03,uSoundSeGenerator,USER_DEFINED,0,0,3,2,Info:LPC MT DTI,resource | mpSeGenerator | mPlPos | mPlAng,game,MT vtable uPlanet2SeGenerator slot 3,Sound,class uSoundSeGenerator
 0x00f506e0,780,FUN_00f506e0,,DEFAULT,0,1,8,0,,,game,default (no library evidence),,
 0x00f509f0,48,dtor,uSoundSeGenerator,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uSoundSeGenerator slot 0,Sound,class uSoundSeGenerator
-0x00f50a20,573,FUN_00f50a20,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
+0x00f50a20,573,zoneInside,uSoundSeGenerator,USER_DEFINED,0,2,2,0,,,game,default (no library evidence),,
 0x00f50c70,207,FUN_00f50c70,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x00f50d40,773,FUN_00f50d40,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
-0x00f51050,757,FUN_00f51050,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
+0x00f51050,757,updateZones,uSoundSeGenerator,USER_DEFINED,0,1,6,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x00f51350,70,vfunc_06,uSoundSeGenerator,USER_DEFINED,0,1,2,1,Info:LPC MT DTI,,game,MT vtable uSoundSeGenerator slot 6,Sound,class uSoundSeGenerator
 0x00f513a0,4,FUN_00f513a0,,DEFAULT,0,0,0,1,Analysis:Found Code,,havok,RTTI vtable hkSimpleLocalFrame,,
 0x00f513b0,59,FUN_00f513b0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Sound,all 1 callers are Sound

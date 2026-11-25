@@ -1,0 +1,168 @@
+// LP1 door lamps (Hive2, 2026-11-24; parity s223-OB01, WP-K). Data: work\lp1-port\lp1_doorlamps.py.
+//
+// LP1's uOm8317::update 0x0087CF70 lights the door's warning lamps while a door moves: FUN_0067C1C0(id, 0, 0, door,
+// joint 0xFF, synchro bit, ..) with 0x5000161 / 0x5000162 = effect\sl_OM\om831700 group 0 / 1 (synchro bits 2 / 1) and
+// 0x5000163 / 0x5000164 = om831701 group 0 / 1 (bits 8 / 4). A synchro effect lives while its bit is set in the door's
+// mSynchroFlag. LP2's uOm8317::vfunc_53 0x00D0CE60 is the same code minus the effect (and SE) calls, but it still sets
+// the bits (uCharacter mSynchroFlag +0x1120, class_fields.csv). So: every mission frame, for each uOm8317 (vtable
+// 0x0156C2A8) and bit, a set bit spawns our converted list (lpc\fx\unit\lamp_<set>_g<group>.efl, elements relative to the
+// emitter) at the door (position +0x30, rotation quaternion +0x40 copied to the effect unit each frame, so it rides
+// with a rising door), and a bit that stays clear for 3 frames kills it. [LP1Test] DoorLamps=1 (0 = off).
+#include "../lpc.h"
+#include "mission.h"
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+typedef unsigned char u8;
+using GetResource_t = void*(__fastcall*)(void* self, void* edx, void* dti, const char* path, uint32_t flags);
+using Spawn_t = u8*(__thiscall*)(void* mgr, void* efl, const float* pos, const float* rot, uint32_t p4, float loopFrame);
+using Kill_t = void(__thiscall*)(u8* unit);
+constexpr uintptr_t kGetResource = 0x0049FE10, kResMgr = 0x018D0CCC, kPlanetUnit = 0x018D0CD0;
+constexpr uintptr_t kEflGetDTI = 0x0067FA10, kTexGetDTI = 0x00544790, kEanGetDTI = 0x00756080;   // lp1_fx.cpp
+constexpr uintptr_t kSpawn = 0x008424A0, kEffectMgr = 0x018DE7F0;
+constexpr int kEffectLine = 0x30;
+constexpr DWORD kOm8317Vtable = 0x0156C2A8;
+constexpr int kSynchro = 0x1120;
+
+struct Lamp { int bit; const char* efl; };
+const Lamp kLamps[4] = {{2, "lpc\\fx\\unit\\lamp_om831700_g0"}, {1, "lpc\\fx\\unit\\lamp_om831700_g1"},
+                        {8, "lpc\\fx\\unit\\lamp_om831701_g0"}, {4, "lpc\\fx\\unit\\lamp_om831701_g1"}};
+
+template <class T> bool Rd(const void* p, T* out) {
+    __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+int g_on = -1;
+bool g_loaded;
+void* g_efl[4];
+std::vector<void*> g_res;
+struct Live { u8* fx = nullptr; int quiet = 0; };
+std::map<std::pair<u8*, int>, Live> g_live;   // (door, lamp index) -> effect unit
+int g_spawned, g_failed;
+
+bool FileThere(const std::string& rel, const wchar_t* ext) {
+    std::wstring w(rel.begin(), rel.end());
+    DWORD a = GetFileAttributesW((g_gameDir + L"\\nativePC\\" + w + ext).c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+void* DtiFrom(uintptr_t getDti) {   // the getDTI stub is "mov eax, imm32; ret"
+    __try { const u8* q = (const u8*)getDti; return q[0] == 0xB8 ? *(void**)(q + 1) : nullptr; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+void* LoadRes(uintptr_t getDti, const std::string& path) {
+    const wchar_t* ext = getDti == kTexGetDTI ? L".tex" : getDti == kEanGetDTI ? L".ean" : L".efl";
+    if (!FileThere(path, ext)) return nullptr;   // a missing file is fatal to LP2's loader
+    void* dti = DtiFrom(getDti);
+    void* mgr = nullptr;
+    if (!dti || !Rd((void*)kResMgr, &mgr) || !mgr) return nullptr;
+    __try { return ((GetResource_t)kGetResource)(mgr, nullptr, dti, path.c_str(), 1); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+}
+void LoadAll() {
+    g_loaded = true;
+    std::wstring file = g_gameDir + L"\\nativePC\\lpc\\fx\\unit\\lamps_fx.txt";
+    int ok = 0, n = 0;
+    if (FILE* f = _wfopen(file.c_str(), L"rb")) {   // textures / anims first: the list asks for them cache-only
+        char line[512], cls[32], path[300];
+        while (fgets(line, sizeof(line), f))
+            if (sscanf_s(line, "res %31s %299s", cls, (unsigned)sizeof(cls), path, (unsigned)sizeof(path)) == 2) {
+                n++;
+                if (void* r = LoadRes(!strcmp(cls, "rTexture") ? kTexGetDTI : kEanGetDTI, path)) { g_res.push_back(r); ok++; }
+            }
+        fclose(f);
+    }
+    int lists = 0;
+    for (int i = 0; i < 4; i++) if ((g_efl[i] = LoadRes(kEflGetDTI, kLamps[i].efl))) lists++;
+    Lp1MissionLog("hive2: LP1 door lamps: %d / 4 effect lists, %d / %d textures + anims (lpc\\fx\\unit\\lamps_fx.txt; "
+                  "work\\lp1-port\\lp1_doorlamps.py)", lists, ok, n);
+}
+bool FxAlive(u8* fx) {
+    u8* su = nullptr;
+    u8* e = nullptr;
+    if (!fx || !Rd((void*)kPlanetUnit, &su) || !su || !Rd(su + 0x20 + kEffectLine * 0x18 + 0xC, &e)) return false;
+    for (int guard = 0; e && guard < 16384; guard++) {
+        if (e == fx) return true;
+        if (!Rd(e + 0xC, &e)) break;
+    }
+    return false;
+}
+void FxKill(u8* fx) {
+    if (!FxAlive(fx)) return;
+    __try { ((Kill_t)(*(void***)fx)[12])(fx); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+void FxFollow(u8* fx, u8* door) {
+    __try { memcpy(fx + 0x30, door + 0x30, 12); memcpy(fx + 0x40, door + 0x40, 16); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+u8* FxSpawn(void* efl, u8* door) {
+    void* mgr = nullptr;
+    float p[4] = {}, r[4] = {};
+    if (!Rd((void*)kEffectMgr, &mgr) || !mgr || !efl || !Rd(door + 0x30, &p[0]) || !Rd(door + 0x34, &p[1]) || !Rd(door + 0x38, &p[2])) return nullptr;
+    u8* u = nullptr;
+    __try { u = ((Spawn_t)kSpawn)(mgr, efl, p, r, 0, 0.f); } __except (EXCEPTION_EXECUTE_HANDLER) { u = nullptr; }
+    if (u) FxFollow(u, door);
+    return u;
+}
+
+template <class F> void EachDoor(F f) {
+    u8* su = nullptr;
+    if (!Rd((void*)kPlanetUnit, &su) || !su) return;
+    for (int line = 0; line < 48; line++) {
+        u8* u = nullptr;
+        Rd(su + 0x20 + line * 0x18 + 0xC, &u);
+        for (int n = 0; u && n < 8192; n++) {
+            DWORD vt = 0, fl = 0;
+            if (Rd(u, &vt) && vt == kOm8317Vtable && Rd(u + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2)) f(u);
+            if (!Rd(u + 0xC, &u)) break;
+        }
+    }
+}
+
+void OnFrame(const char*, double, float) {
+    if (g_on <= 0) return;
+    bool any = false;
+    EachDoor([&](u8* door) {
+        any = true;
+        DWORD sync = 0;
+        if (!Rd(door + kSynchro, &sync)) return;
+        for (int i = 0; i < 4; i++) {
+            auto key = std::make_pair(door, i);
+            auto it = g_live.find(key);
+            bool on = (sync & kLamps[i].bit) != 0;
+            if (on) {
+                if (!g_loaded) LoadAll();
+                if (it == g_live.end() || !FxAlive(it->second.fx)) {
+                    u8* fx = FxSpawn(g_efl[i], door);
+                    if (fx) { g_live[key] = Live{fx, 0}; if (g_spawned++ < 12) Lp1MissionLog("hive2: door %p lamp %s on (synchro bit %d)", door, kLamps[i].efl + 12, kLamps[i].bit); }
+                    else if (g_failed++ < 3) Lp1MissionLog("hive2: door %p lamp %s didn't spawn (list %p)", door, kLamps[i].efl + 12, g_efl[i]);
+                } else {
+                    it->second.quiet = 0;
+                    FxFollow(it->second.fx, door);
+                }
+            } else if (it != g_live.end()) {
+                if (++it->second.quiet >= 3) { FxKill(it->second.fx); g_live.erase(it); }
+                else FxFollow(it->second.fx, door);
+            }
+        }
+    });
+    (void)any;
+}
+void OnUnload(const char*) {
+    g_live.clear();   // the area's units (and our effects) are gone with it
+}
+const Lp1StageHook kHook = {"hive2: LP1 door lamps", nullptr, nullptr, OnFrame, nullptr, OnUnload};
+
+}  // namespace
+
+void Lp1DoorLampsInstall() {
+    static bool done;
+    if (done) return;
+    done = true;
+    g_on = GetPrivateProfileIntW(L"LP1Test", L"DoorLamps", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    Lp1MissionAddHook(&kHook);
+    Log("lp1 door lamps: %s ([LP1Test] DoorLamps; lpc\\fx\\unit\\lamp_*.efl from work\\lp1-port\\lp1_doorlamps.py)", g_on > 0 ? "on" : "off");
+}

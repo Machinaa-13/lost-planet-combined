@@ -457,6 +457,11 @@ void BossFrame(const char* stage, double now, float) {
     if (InterlockedExchange(&g_clearWanted, 0))
         Lp1MissionRequestClear("hive2: uAk40 actDie 0x00A6E290 step 1 (LP1 requestMissionClear 4 s after the carcass)");
     if (stage) HideAsleepBoss(stage, now);
+    {   // Hive2: the drop assist runs on a worker thread; its count goes to the mission log here (scenarios read it)
+        static LONG seen;
+        LONG d = g_drops;
+        if (d != seen) { seen = d; Lp1MissionLog("hive2: uAk40 drop attack on you (drop assist after %.1f s of crawling or a hit; %ld so far)", g_dropEvery, d); }
+    }
     // Hive2 2026-11-24: the ice carcass uOm4023 (uOmBossDieIce) is lit by the LP1 stage's light group 0x2000 (LP1's
     // hemisphere x 1.5, env_mod.py), which turns LP2's ice shader into polished chrome; LP1's shards are matte white.
     // As Kin2's frozen Akrid (lp1_akrid.cpp IceFrame): LP2's character rig 0x10000 instead. [LP1Test] BossIceLight=1.
