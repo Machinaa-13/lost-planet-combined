@@ -333,6 +333,23 @@ void AdjustThrow(u8* self) {
     g_lastThrow = r;
     g_throws++;
 }
+// Tough3 2026-11-25 (m01-PF14): the machine gun's rate as LP1's on LP1 stages. LP1 uWp01: one shot (and one case)
+// every 0.109 s (28 cases in 3 s held, LP1h, s104 start: 3 units at its 120 fps); LP2's uWp30 sets mShootInterval
+// (uWeapon +0x2104, counts down in 1/30 s units) to 4.0 per shot = 0.133 s (23 cases in 3 s). Every uWp30 on an LP1
+// stage (you, the squad, enemy soldiers): when its interval jumps up (a new shot), it is scaled by [LP1Test] MgRateScale
+// (0.818 = LP1's 0.109 s / LP2's 0.1335 s; after: 28 cases in 3 s, 0.110 s apart; 1 = LP2's). Cases stay one per
+// shot (lp1_casings.cpp), as in LP1. Door `mission tough throw mg <scale>`.
+float g_mgScale = 0.818f;
+long g_mgShots;
+std::unordered_map<u8*, float> g_mgLast;
+void MgRate(u8* w) {
+    float v = 0.f;
+    if (!Rd(w + 0x2104, &v) || !std::isfinite(v)) return;
+    auto it = g_mgLast.find(w);
+    float last = it == g_mgLast.end() ? v : it->second;
+    if (v > last + 1.f && v > 1.f && v < 30.f) { v *= g_mgScale; Wr<float>(w + 0x2104, v); g_mgShots++; }
+    g_mgLast[w] = v;
+}
 void __fastcall hkShell52(u8* self, void* edx) {
     if (g_lp1Stage && g_throwOn) {
         __try { AdjustThrow(self); } __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -391,6 +408,7 @@ void OnUnload(const char*) {
     g_units.clear();
     g_stage.clear();
     g_lastLife.clear();
+    g_mgLast.clear();   // Tough3
     g_lp1Stage = false;
     g_pin = nullptr;
 }
@@ -451,6 +469,7 @@ void OnFrame(const char* stage, double now, float) {
         for (int guard = 0; u && guard < 4000; guard++) {
             u8 cat = 0;
             if (Enemy(u) || (Rd(u + 0x1F, &cat) && cat == 1)) Wrap151(u);   // Tough2: attacker capture
+            if (g_mgScale > 0.f && g_mgScale != 1.f) { DWORD ty = 0; if (Rd(u + 0x1C, &ty) && ty == 0x04300000) MgRate(u); }   // Tough3
             if (Enemy(u)) {
                 auto it = g_units.find(u);
                 DWORD type = 0;
@@ -509,6 +528,7 @@ void Lp1ToughInstall() {
         wchar_t b[32];
         GetPrivateProfileStringW(L"LP1Test", L"GrenadeLift", L"0.145", b, 32, ini.c_str()); g_throwLift = (float)_wtof(b);
         GetPrivateProfileStringW(L"LP1Test", L"GrenadeFuse", L"60", b, 32, ini.c_str()); g_throwFuse = (float)_wtof(b);
+        GetPrivateProfileStringW(L"LP1Test", L"MgRateScale", L"0.818", b, 32, ini.c_str()); g_mgScale = (float)_wtof(b);
     }
     if (g_throwOn) HookCode((void*)0x00DF11A0, (void*)hkShell52, (void**)&oShell52, "uShell01::vfunc_52 0x00DF11A0 (LP1 grenade throw, Tough3)");
     Log("lp1 tough: [LP1Test] Toughness=%d (LP1 stages only: lpc\\lp1_toughness.ini + co-op health per unit)", g_on);
@@ -566,6 +586,8 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
         for (int i = 0; i < 3; i++) { a.push(g_lastThrow.spdIn[i]); b.push(g_lastThrow.spdOut[i]); f.push(g_lastThrow.camFwd[i]); }
         j["ok"] = true; j["on"] = g_throwOn; j["hooked"] = oShell52 != nullptr; j["lift"] = g_throwLift; j["fuse"] = g_throwFuse;
         j["throws"] = (double)g_throws; j["seen"] = (double)g_throwsSeen; j["last_in"] = a; j["last_out"] = b; j["last_cam"] = f;
+        j["mg_scale"] = g_mgScale; j["mg_shots"] = (double)g_mgShots;   // Tough3: MG rate
+        if (args.size() > 3 && args[2] == "mg") { g_mgScale = (float)atof(args[3].c_str()); j["mg_scale"] = g_mgScale; }
         j["last_fuse_in"] = g_lastThrow.fuseIn; j["last_fuse_out"] = g_lastThrow.fuseOut; j["last_type"] = (double)g_lastThrow.type;
         return j;
     }
