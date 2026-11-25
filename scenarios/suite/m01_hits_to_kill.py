@@ -29,7 +29,7 @@ def run(s):
     s.ok("cheat", "notarget", "on")
     st = s.call("mission", "tough")
     if not st.get("ttk"):
-        s.check("lpc\lp1_toughness.ini installed (python lp1-port/lp1_toughness.py)", False, status=st)
+        s.check("lpc/lp1_toughness.ini installed (python lp1-port/lp1_toughness.py)", False, status=st)
         return
     s.check("[Weak] uAk09 on shape 0 (LP1 x5 = 50 per MG hit on its back)", str(st.get("weak", {}).get("uAk09", "")).startswith("0.833"),
             weak=st.get("weak"))
