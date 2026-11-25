@@ -98,14 +98,14 @@ bool UiVisible() {
     bool on = InTitle() || StartStatus(nullptr) == StartState::Running || CustomInRoom();  // Tailor 2026-11-02: + the customize room
     bool ig = IngameVisible();  // Atrium 2026-11-02: our in-game pause menu (ui_ingame.cpp)
     bool tab = TabVisible();    // Atrium 2026-11-02: hold-Tab scoreboard + map (ui_tab.cpp; no input capture)
-    bool al = IngameAlertVisible() || ReportVisible() || Lp1HintCardVisible();  // Atrium 2026-11-02: LP2's alert boxes in our style; the Action Report; LP1's hint screens
+    bool al = IngameAlertVisible() || ReportVisible() || Lp1HintCardModal();  // Atrium 2026-11-02: LP2's alert boxes in our style; the Action Report; LP1's hint screens (solo)
     SetHideFlash(on || ig || tab || al);
     bool ew = EmoteWheelVisible();  // Tailor 2026-11-02: the emote wheel takes the mouse while it is up
     SetCapture(on || ig || ew || al);
     // with the new menus nothing needs the Windows arrow over the game window: our menus draw their own cursor (Chris
     // still saw it "in the back of the game" during gameplay, where LP2's sCursor re-shows it every frame)
     SystemCursorHidden(true);
-    return on || ig || tab || al || TabCardVisible() || EmoteEnabled() || IngameHintVisible() || MenuWantsFrame() || HudWantsFrame() || ReloadBarWanted();  // Snap: + active reload bar; Vista 2026-11-02: + the in-game HUD; Atrium: + hint cards
+    return on || ig || tab || al || Lp1HintCardVisible() || TabCardVisible() || EmoteEnabled() || IngameHintVisible() || MenuWantsFrame() || HudWantsFrame() || ReloadBarWanted();  // Snap: + active reload bar; Vista 2026-11-02: + the in-game HUD; Atrium: + hint cards
 }
 
 void UiDraw(IDXGISwapChain* sc) {
@@ -140,7 +140,7 @@ void UiDraw(IDXGISwapChain* sc) {
         IngameAlertFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
         return;
     }
-    if (!InTitle() && !starting && Lp1HintCardVisible()) {  // LP1's hint screen (ui_lp1hint.cpp): holds the game, no HUD under it
+    if (!InTitle() && !starting && Lp1HintCardModal()) {  // LP1's hint screen (ui_lp1hint.cpp): holds the game, no HUD under it
         InputFrame in;
         if (!OverlayOpen()) InputBegin(W, H, dt, &in);
         Lp1HintFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
@@ -172,6 +172,11 @@ void UiDraw(IDXGISwapChain* sc) {
         IngameHintFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Atrium 2026-11-02: hint cards (message posts)
         TabCardFrame(ImGui::GetBackgroundDrawList(), W, H, dt);     // Atrium 2026-11-02: "data post activated" map card
         ReloadBarFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Snap 2026-11-02: active reload bar (ui_reload.cpp)
+        if (Lp1HintCardVisible() && !EmoteWheelVisible()) {  // LP1's hint page in co-op: over the HUD, input stays with the game
+            InputFrame hin;
+            if (!OverlayOpen()) InputBegin(W, H, dt, &hin);
+            Lp1HintFrame(ImGui::GetBackgroundDrawList(), W, H, dt, hin);
+        }
         {  // Tailor 2026-11-02: emote wheel (tap / hold the emote key)
             InputFrame ein;
             if (EmoteWheelVisible() && !OverlayOpen()) InputBegin(W, H, dt, &ein);

@@ -111,7 +111,7 @@ std::string Plain(std::string s) {   // LP1's "<G0>:Back to Game" -> "Back to Ga
     return s;
 }
 
-bool g_aWas, g_xWas;
+bool g_aWas, g_xWas, g_lmbWas;
 float g_lastAge = 99.f;
 bool KeyEdge(int vk, bool* was) {
     DWORD pid = 0;
@@ -128,6 +128,7 @@ bool KeyEdge(int vk, bool* was) {
 using namespace ui;
 
 bool Lp1HintCardVisible() { return g_enabled && Lp1HintVisible(); }
+bool Lp1HintCardModal() { return g_enabled && Lp1HintModal(); }
 
 void Lp1HintFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in) {
     Lp1HintPage pg;
@@ -140,16 +141,20 @@ void Lp1HintFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& 
     fade = closing ? fmaxf(0.f, fade - dt * 3.f) : fminf(1.f, fade + dt * 6.f);
     float a = fade;
     // input (LP1 0x009590D0 state 3: pad A, mouse left, Enter, the A key; ours + Space / Start as accept)
-    bool aKey = KeyEdge('A', &g_aWas), xKey = KeyEdge('X', &g_xWas);
+    // co-op (Chris 2026-11-24): a local card that doesn't take the input; the same keys close it and also reach the
+    // game (Space jumps, a click fires); the mouse isn't ours there, so the left button is read directly
+    const bool coop = Lp1HintCoopCard();
+    bool aKey = KeyEdge('A', &g_aWas), xKey = KeyEdge('X', &g_xWas), lmb = KeyEdge(VK_LBUTTON, &g_lmbWas);
+    bool click = coop ? lmb : in.click;
     if (!closing && age > 0.15f) {
-        if ((in.nav & NavAccept) || in.click || aKey)
-            Lp1HintDismiss(in.click ? "left click" : aKey ? "the A key" : in.pad ? "pad A" : "Enter / Space");
+        if ((in.nav & NavAccept) || click || aKey)
+            Lp1HintDismiss(click ? "left click" : aKey ? "the A key" : in.pad ? "pad A" : "Enter / Space");
         else if ((pg.page == 7 || pg.page == 8) && (in.rclick || xKey || (in.nav & (NavPrev | NavNext)))) Lp1HintFlip();
     }
     const Lp1HintText& tx = Lp1HintStrings();
     bool kb = !in.pad;
     // the game dimmed (LP1: black at 0xB0 over the whole screen)
-    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, (int)(176 * a)));
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, (int)((coop ? 70 : 176) * a)));  // co-op: you still see the fight
     // LP1's 1280 x 720 layout in the middle 16:9
     float s = fminf(W / 1280.f, H / 720.f), ox = (W - 1280.f * s) * 0.5f, oy = (H - 720.f * s) * 0.5f;
     auto P = [&](float x, float y) { return ImVec2(ox + x * s, oy + y * s + (1.f - a) * 12.f * s); };
@@ -226,7 +231,12 @@ void Lp1HintFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& 
         DrawGlyph(dl, 2, false, x2, fy, fs, a);
         Text(dl, Font::Body, ImVec2(x2 + GlyphWidth(2, false, fs) + fs * 0.3f, fy), Alpha(col::Ice, a), other.c_str());
     }
-    if (in.showCursor) {   // the mouse can close it too: our cursor
+    if (coop) {   // co-op: say why nothing stopped
+        const char* note = "CO-OP: THE GAME KEEPS RUNNING";
+        Text(dl, Font::Small, ImVec2(P(1136, 0).x - TextWidth(Font::Small, note, FontSize(Font::Small) * 0.15f), P(0, 98).y),
+             Alpha(col::Ice, a * 0.8f), note, FontSize(Font::Small) * 0.15f);
+    }
+    if (!coop && in.showCursor) {   // the mouse can close it too: our cursor
         ImVec2 m(in.mouseX, in.mouseY);
         dl->AddTriangleFilled(m, ImVec2(m.x, m.y + 18.f * s), ImVec2(m.x + 12.f * s, m.y + 13.f * s), Alpha(col::Ice, a));
     }

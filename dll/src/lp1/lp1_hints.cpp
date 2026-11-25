@@ -17,6 +17,14 @@
 //     uVs04 -> 4, seen in game\LP1g): 0 / 0x50 -> 1/5 (PTX-140), 1 / 0x51 -> 1/3 (GTB-22), 3 / 0x13 / 0x53 -> 1/6
 //     (GAB-25M), 4 / 0x31 / 0x54 / 0x81 -> 1/2 (GTF-11), 6 / 0x56 / 0x16 / 0x66 -> 1/4 (GTF-13M), 8 -> 1/8 (PTX-140),
 //     7 -> 1/7 (L-P-9999) when its userData[11] is 0. uVs05 (s104) has none.
+//
+// Co-op (Chris 2026-11-24: "local card, no pause"; a session with 2+ human players, or [LP1Test] HintCoop=1 / door
+// lp1.hintCoop 1 to try it alone): the page shows only on the machine of the player it belongs to, never pauses, holds
+// no scripting, and doesn't take the input (your character keeps moving: the safer choice in a live fight; the same
+// keys close it and also reach the game). Who gets which page: player-owned triggers (your data post capture, your VS
+// ride) -> only you, straight to the local queue (not through the shared hint flags, which a host sync would copy to
+// everyone); world triggers (global 1/1, the tutorial Akrid) -> every player who hasn't seen it. "Seen once" in co-op =
+// this player's own list, LPCStats.ini [Lp1HintsSeen] (written for every page shown, solo too).
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_hints.h"
@@ -147,6 +155,32 @@ std::atomic<ULONGLONG> g_tick;        // GetTickCount64 of the last Lp1HintsFram
 std::atomic<ULONGLONG> g_upTick, g_closeTick;
 int g_shown, g_closed;
 double g_lastUpSeconds = -1;          // how long the last card was up (door)
+std::atomic<bool> g_curCoop;          // the page on screen is a co-op card (no pause, no hold, no input capture)
+int g_coopForce = -1;                 // [LP1Test] HintCoop / door lp1.hintCoop: -1 auto, 0 never, 1 always (test)
+constexpr unsigned kWorldBits = 0x40000000u;   // global[1] bits that are world triggers: 1/1 (the tutorial Akrid)
+
+int Humans() {   // sGameManager mPlayerNum (+0x254) - sNetRuleMediator aiSlot (+0x72), as lp1_match.cpp
+    u8* gm = nullptr;
+    u8* rule = nullptr;
+    u8 n = 1, ai = 0;
+    if (!Rd((void*)kGameManager, &gm) || !gm || !Rd(gm + 0x254, &n)) return 1;
+    if (Rd((void*)0x01852850, &rule) && rule) Rd(rule + 0x72, &ai);
+    return (int)n - (int)ai;
+}
+bool Coop() { return g_coopForce >= 0 ? g_coopForce == 1 : (Online() || Humans() >= 2); }
+
+// this player's own "seen once" list (co-op decides by it; written for every page shown)
+bool SeenLocal(int page) {
+    wchar_t k[16];
+    swprintf_s(k, L"%d", page);
+    return GetPrivateProfileIntW(L"Lp1HintsSeen", k, 0, (g_gameDir + L"\\LPCStats.ini").c_str()) != 0;
+}
+void MarkSeenLocal(int page) {
+    wchar_t k[16];
+    swprintf_s(k, L"%d", page);
+    WritePrivateProfileStringW(L"Lp1HintsSeen", k, L"1", (g_gameDir + L"\\LPCStats.ini").c_str());
+}
+int LocalPlayerIndex() { u8* rec = nullptr; signed char i = -1; return Rd((void*)0x01852078, &rec) && rec && Rd(rec + 10, &i) ? i : -1; }
 
 bool MayShow(std::string* why) {
     if (!g_loaded) { *why = "no data"; return false; }
@@ -161,15 +195,18 @@ bool MayShow(std::string* why) {
 }
 
 void Show(double now) {
+    g_curCoop = Coop();
     g_state = Up;
     g_page = g_cur.page;
     g_upAt = now;
     g_upTick = GetTickCount64();
     g_dismiss = false;
     g_shown++;
+    if (g_cur.bit >= 0) MarkSeenLocal(g_cur.page);   // door tests (bit -1) don't count
     auto it = g_pages.find(g_cur.page);
     Lp1MissionLog("hints: LP1 hint page %d \"%s\" shown (%s)%s", g_cur.page, it != g_pages.end() ? it->second.title.c_str() : "?",
-                  g_cur.why.c_str(), Online() ? "; online: the game keeps running" : "; game paused until A / Enter / Space / click");
+                  g_cur.why.c_str(), g_curCoop ? "; co-op: local card, the game keeps running, input stays with the game"
+                                               : "; game paused until A / Enter / Space / click");
 }
 
 void Release(const char* why) {   // back to idle, the game goes on
@@ -186,8 +223,16 @@ u8* g_lastMe;
 bool g_lastInVs;
 bool g_vsPrimed;                      // first look after a load: a VS you already sit in (restart) is no new ride
 
-void SetWanted(int bit, const char* who) {
-    if (bit < 0 || bit > 8 || Lp1MissionTest(1, bit)) return;
+bool Queue(int page, int bit, const char* why);
+void SetWanted(int bit, const char* who) {   // a player-owned trigger of THIS player
+    if (bit < 0 || bit > 8) return;
+    if (Coop()) {   // co-op: only this player's card, never the shared flags (a host sync would show it to everyone)
+        int page = g_bitPage[bit];
+        if (SeenLocal(page)) { Lp1MissionLog("hints: co-op: %s: page %d seen before on this profile", who, page); return; }
+        Queue(page, bit, who);
+        return;
+    }
+    if (Lp1MissionTest(1, bit)) return;
     Lp1MissionFlag(1, bit, 1, who);
 }
 
@@ -201,7 +246,14 @@ void WatchPosts() {   // uOm7100::captureUpdate 0x00878011
         auto it = g_postGroup.find(u);
         int was = it == g_postGroup.end() ? (g_postsSeen ? -1 : grp) : it->second;
         g_postGroup[u] = grp;
-        if (grp < 0 || was >= 0 || Online()) continue;
+        if (grp < 0 || was >= 0) continue;
+        int first = -1;
+        Rd(u + 0x20B4, &first);   // mFirstTouchPlayer: the player who took it (LP1 checks the local slot)
+        int me = LocalPlayerIndex();
+        if (first >= 0 && me >= 0 && first != me) {
+            Lp1MissionLog("hints: data post %d captured by player %d, not you (%d): no hint here", i + 1, first, me);
+            continue;
+        }
         int ud3 = 0;
         Rd(u + 0xB94, &ud3);   // ObjSet userData[3] (LP2 userData[0] at +0xB88)
         if (Lp1MissionNumber() == 0 && ud3 == 2) {
@@ -232,7 +284,7 @@ void WatchVs() {   // FUN_006ACFD0: the local player gets into a VS
     u8* me = (u8*)Lp1MissionPlayer();
     u8 cat = 0;
     bool inVs = me && Rd(me + 0x1F, &cat) && cat == 2;
-    if (g_vsPrimed && inVs && (!g_lastInVs || me != g_lastMe) && !Online()) {
+    if (g_vsPrimed && inVs && (!g_lastInVs || me != g_lastMe)) {
         const char* cls = ClassName(me);
         int bit = VsBit(cls, me);
         if (bit >= 0) {
@@ -259,6 +311,11 @@ void OnFrame(const char*, double, float) {
     if (!g_on) return;
     WatchPosts();
     WatchVs();
+    if (Coop()) {   // world triggers: each player who hasn't seen the page (also when a host sync brings 1/n with 2/n)
+        unsigned w = Lp1MissionWord(1) & kWorldBits;
+        for (int n = 0; n < 9; n++)
+            if ((w & (0x80000000u >> n)) && !SeenLocal(g_bitPage[n])) Queue(g_bitPage[n], n, "co-op: world hint 1/n set");
+    }
 }
 void OnUnload(const char* stage) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
@@ -275,17 +332,32 @@ const Lp1StageHook kHook = {"hints: LP1 hint setters (data post 1/0, VS ride 1/n
 void Lp1HintsInstall() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"Hints", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     if (g_on) Load();
+    g_coopForce = GetPrivateProfileIntW(L"LP1Test", L"HintCoop", -1, (g_gameDir + L"\\LPC.ini").c_str());
     Lp1MissionAddHook(&kHook);
     Log("lp1 hints: LP1 hint screens %s ([LP1Test] Hints)", g_on ? "on" : "off");
 }
 
-bool Lp1HintRequest(int page, int bit, const char* why) {
-    std::lock_guard<std::recursive_mutex> l(g_lock);
+namespace {
+bool Queue(int page, int bit, const char* why) {
     if (!g_on) return false;
     if (!g_pages.count(page)) { Lp1MissionLog("hints: LP1 hint page %d asked for (%s): no text for it", page, why ? why : ""); return false; }
     for (auto& r : g_queue) if (r.page == page) return true;
+    if (g_state != Idle && g_cur.page == page) return true;   // already on its way / on screen
     g_queue.push_back({page, bit, why ? why : ""});
     return true;
+}
+}  // namespace
+
+bool Lp1HintRequest(int page, int bit, const char* why) {   // the shared hint flags (lp1_final.cpp globalHints), door tests
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (bit >= 0 && Coop()) {
+        if (!((0x80000000u >> bit) & kWorldBits)) {   // player-owned: the owner's machine queued it itself (SetWanted)
+            Lp1MissionLog("hints: co-op: page %d from the shared flag 1/%d skipped (a player-owned hint: its player's own card)", page, bit);
+            return false;
+        }
+        if (SeenLocal(page)) { Lp1MissionLog("hints: co-op: page %d seen before on this profile", page); return false; }
+    }
+    return Queue(page, bit, why);
 }
 
 void Lp1HintsFrame(double now) {
@@ -326,25 +398,30 @@ void Lp1HintsFrame(double now) {
     }
 }
 
-bool Lp1HintHolding() { int s = g_state; return s == Up || s == Closing; }
+namespace {
+bool CardUp() { int s = g_state; return s == Up || s == Closing; }
+}
+bool Lp1HintHolding() { return CardUp() && !g_curCoop; }   // co-op cards hold nothing
 
 // ---------------------------------------------------------------- UI side
-bool Lp1HintVisible() { return Lp1HintHolding() && g_page >= 0; }
+bool Lp1HintVisible() { return CardUp() && g_page >= 0; }
+bool Lp1HintModal() { return Lp1HintVisible() && !g_curCoop; }
+bool Lp1HintCoopCard() { return Lp1HintVisible() && g_curCoop; }
 
 bool Lp1HintWantsPause() {
-    if (!Lp1HintHolding()) return false;
-    if (GetTickCount64() - g_tick > 3000) {   // our frame stopped running (stage gone, warp): never keep the game held
+    if (!CardUp()) return false;
+    if (GetTickCount64() - g_tick > 3000) {   // our frame stopped running (stage gone, warp): never let a card hang
         std::lock_guard<std::recursive_mutex> l(g_lock);
-        if (Lp1HintHolding()) Release("released: the mission frame stopped");
+        if (CardUp()) Release("released: the mission frame stopped");
         return false;
     }
-    return !Online();
+    return !g_curCoop && !Online();
 }
 
 bool Lp1HintView(Lp1HintPage* page, float* age, bool* closing) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     int p = g_page;
-    if (!Lp1HintHolding() || p < 0) return false;
+    if (!CardUp() || p < 0) return false;
     auto it = g_pages.find(p);
     if (it == g_pages.end()) return false;
     *page = it->second;
@@ -380,7 +457,11 @@ bool Lp1HintPageText(int page, Lp1HintPage* out) {
 // ---------------------------------------------------------------- door
 bool Lp1HintDoorGet(const char* what, double* v) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
-    if (!strcmp(what, "page")) { *v = Lp1HintHolding() ? g_page.load() : -1; return true; }
+    if (!strcmp(what, "page")) { *v = Lp1HintVisible() ? g_page.load() : -1; return true; }
+    if (!strcmp(what, "coop")) { *v = Coop() ? 1 : 0; return true; }           // the session counts as co-op now
+    if (!strcmp(what, "coopForce")) { *v = g_coopForce; return true; }
+    if (!strcmp(what, "coopCard")) { *v = Lp1HintVisible() && g_curCoop ? 1 : 0; return true; }
+    if (!strcmp(what, "humans")) { *v = Humans(); return true; }
     if (!strcmp(what, "state")) { *v = g_state; return true; }
     if (!strcmp(what, "queued")) { *v = (double)g_queue.size(); return true; }
     if (!strcmp(what, "shown")) { *v = g_shown; return true; }
@@ -393,6 +474,14 @@ bool Lp1HintDoorSet(const char* what, double v) {
     if (!strcmp(what, "page")) {   // show LP1 page N now (test: no flags; the normal rules for when it may show)
         int p = (int)v;
         return p >= 1 && p <= 9 && Lp1HintRequest(p, -1, "door test");
+    }
+    if (!strcmp(what, "coop")) {   // -1 auto (online or 2+ humans), 0 never, 1 always (test the co-op card alone)
+        int c = (int)v;
+        if (c < -1 || c > 1) return false;
+        std::lock_guard<std::recursive_mutex> l(g_lock);
+        g_coopForce = c;
+        Lp1MissionLog("hints: co-op mode %s (door)", c < 0 ? "auto" : c ? "forced on" : "forced off");
+        return true;
     }
     if (!strcmp(what, "close")) {
         if (v == 0 || g_state != Up) return false;

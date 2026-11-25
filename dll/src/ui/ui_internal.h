@@ -136,6 +136,7 @@ bool IngameCapturing();
 void IngameAlertFrame(ImDrawList* dl, float w, float h, float dt, const ui::InputFrame& in);  // Atrium 2026-11-02
 void ReportFrame(ImDrawList* dl, float w, float h, float dt, const ui::InputFrame& in);       // Atrium 2026-11-02 (ui_report.cpp)
 bool Lp1HintCardVisible();                                                                     // LP1's hint screens (ui_lp1hint.cpp)
+bool Lp1HintCardModal();                                                                       // solo: modal (co-op: an overlay, input to the game)
 void Lp1HintFrame(ImDrawList* dl, float w, float h, float dt, const ui::InputFrame& in);      // (modal: pauses, takes the input)
 namespace ui {
 ::ID3D11ShaderResourceView* UiPicture(const std::string& rel);  // Atrium 2026-11-02: lpc\ui\<rel>.png, cached (ui_pictures.cpp)

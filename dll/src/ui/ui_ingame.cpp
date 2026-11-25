@@ -170,7 +170,7 @@ void __fastcall hkPdaOpen(u8* ctrl, void* edx) {
     if (!g_np || !g_enabled) return;
     u8* p = PdaOf(LocalChar(0));
     if (!p || before || !PdaRequested(p)) return;
-    if (g_open || g_closing || Lp1HintVisible()) { TakePdaRequest(p); return; }  // ours (or LP1's hint screen) is up: the PDA stays shut
+    if (g_open || g_closing || Lp1HintModal()) { TakePdaRequest(p); return; }  // ours (or LP1's solo hint screen) is up: the PDA stays shut
     if (OverlayOpen() || !InGameplay()) return;               // let LP2 do what it does (e.g. tutorial PDA)
     static int logged;
     if (logged < 12) {

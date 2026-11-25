@@ -7,6 +7,8 @@
 // globalHints (lp1_final.cpp mirrors it) asks for page n -> 1..7, 7 -> 9, 8 -> 6; the page shows after LP1's delay
 // (page 2 3 s, page 9 1 s, others at once), never during a cut-scene, pauses the game (sUnit lines 0..24, 29, 30 =
 // LP2's own pause here) until A / Enter / Space / the A key / left click, then 0.33 s later the game goes on.
+// Co-op (2+ humans, Chris 2026-11-24): a local card on the owner's machine only, no pause, no hold, input not taken;
+// "seen once" per player = LPCStats.ini [Lp1HintsSeen]. [LP1Test] HintCoop=-1 auto / 0 / 1 (test), door lp1.hintCoop.
 #pragma once
 #include <string>
 #include <vector>
@@ -31,6 +33,8 @@ struct Lp1HintPage {
 };
 struct Lp1HintText { std::string back, prev, next, defaultSetting; float padPoint[10][2] = {}; bool havePoint[10] = {}; };
 bool Lp1HintVisible();                         // the card is on screen (up or fading out)
+bool Lp1HintModal();                           // solo card: takes the input, the game is paused (ui_main.cpp)
+bool Lp1HintCoopCard();                        // co-op card: local, no pause, no hold, the input stays with the game
 bool Lp1HintWantsPause();                      // ui_ingame.cpp IngameGameThread: LP2's pause while the card is up
 bool Lp1HintView(Lp1HintPage* page, float* age, bool* closing);   // the page on screen now (copy)
 const Lp1HintText& Lp1HintStrings();           // "Back to Game" etc. in the player's language (fixed after install)

@@ -13,6 +13,7 @@
 #include "../ui/ui_keys.h"    // Keys 2026-11-02: settings pages / keybinds fields (keys.*)
 #include "../dev/bgcopy.h"   // Gate 2026-11-06: background copies (input.*)
 #include "../lp1/lp1_hints.h"  // Hint 2026-11-24: lp1.hint*
+#include "../ui/ui.h"          // Hint 2026-11-24: ui.capturing
 #include <cmath>
 #include <cstddef>
 
@@ -125,6 +126,11 @@ bool GetLp1HintUp(double* v) { return Lp1HintDoorGet("upSeconds", v); }
 bool GetLp1HintQueued(double* v) { return Lp1HintDoorGet("queued", v); }
 bool SetLp1HintClose(double v) { return Lp1HintDoorSet("close", v); }
 bool GetLp1HintClose(double* v) { *v = 0; return true; }
+bool GetLp1HintCoop(double* v) { return Lp1HintDoorGet("coop", v); }
+bool SetLp1HintCoop(double v) { return Lp1HintDoorSet("coop", v); }
+bool GetLp1HintCoopCard(double* v) { return Lp1HintDoorGet("coopCard", v); }
+bool GetLp1HintHumans(double* v) { return Lp1HintDoorGet("humans", v); }
+bool GetUiCapturing(double* v) { *v = UiCapturing() ? 1 : 0; return true; }   // Hint 2026-11-24
 // Clock 2026-11-06: door time control (door\clock.cpp), read-only time.* fields for `door.py wait`
 extern "C" bool LpcClockField(const char* name, double* v);  // Clock 2026-11-06 (C linkage: this is the anonymous namespace)
 #define CLOCKF(n) bool GetTm_##n(double* v) { return LpcClockField(#n, v); }            // Clock 2026-11-06
@@ -348,6 +354,10 @@ const Field kFields[] = {
     {"lp1.hintShown", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 hint pages shown since the start", GetLp1HintShown, NoSet},
     {"lp1.hintQueued", nullptr, 0, T::Fn, 0, 99, false, "lp1", "LP1 hint pages waiting (cut-scene, pause menu, LP1's delay)", GetLp1HintQueued, NoSet},
     {"lp1.hintUpSeconds", nullptr, 0, T::Fn, -1, 1e9, false, "lp1", "how long the last LP1 hint page was up (s, -1 none yet)", GetLp1HintUp, NoSet},
+    {"lp1.hintCoop", nullptr, 0, T::Fn, -1, 1, true, "lp1", "read: LP1 hints run in co-op mode now (online or 2+ humans); write -1 auto, 0 never, 1 always (test the co-op card alone)", GetLp1HintCoop, SetLp1HintCoop},
+    {"lp1.hintCoopCard", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the LP1 hint page on screen is a co-op card (local, no pause, no hold, input to the game)", GetLp1HintCoopCard, NoSet},
+    {"ui.capturing", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = our UI takes the keyboard / mouse / pad from the game now (menus, solo LP1 hint pages)", GetUiCapturing, NoSet},
+    {"lp1.humans", nullptr, 0, T::Fn, 0, 16, false, "lp1", "human players (sGameManager mPlayerNum - sNetRuleMediator aiSlot)", GetLp1HintHumans, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
