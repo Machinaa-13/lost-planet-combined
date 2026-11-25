@@ -21,7 +21,8 @@ What the doors are in LP1 (LostPlanetDX10.exe; notes\\lp1-missions.md "LP1 doors
     collision (+0x10FC) switched off; closed = both on.
   uOm8318 (vtable 0x00BCC7E8): a 6.9 m x 5.5 m NEVEC gate (1 bone; slot 53 0x0087BAA0). userData[0] = mode:
     0 rises 5 m while mission [6] bit userData[1] is set, sinks when clear; 1 (s223): when the player's controlled
-    unit is a VS (unit +0xB85 = category 2) -> flow advance (1, 1) at once (0x0065EB50: Mission 0 ends), 1.5 s later
+    unit is a VS (unit +0xB85 = category 2) -> flow advance (1, 1) at once (0x0065EB50: only a preload of the next
+    flow row, d22x02; Mission 0 does NOT end here, End0 2026-11-08), 1.5 s later
     rises 5 m at 30 cm/frame, then sets mission [5] 0x800000; 2 sinks 10 m on the data-box flag userData[1].
 We place the model as our own uScr (LP2 scenery unit) at the LP1 record's position/angle, and the DLL keeps you out
 of the door's box while it is closed (own push-out; LP2's object collision isn't used).
@@ -76,7 +77,10 @@ def door_rule(stage, cls, rec):
     if cls == "uOm8318":
         if ud[0] == 1:
             # LP1 0x0087BAA0 mode 1: board a VS -> flow advance; +1.5 s rise 5 m at 30/frame; then mission [5] 0x800000
-            return "vsgate", dict(rise=500, speed=900, delay=1.5, setflag="13:8", clear=1)
+            # End0 2026-11-08: the "flow advance" 0x0065EB50 only preloads the next row (d22x02); it does not end Mission 0
+            # (real LP1, game\LP1u: the mission goes on through the gate until Green Eye's cThinkEmAk10 cmd 0x10). clear=0;
+            # the DLL ignores clear=1 unless [LP1Test] VsGateClear=1.
+            return "vsgate", dict(rise=500, speed=900, delay=1.5, setflag="13:8", clear=0)
         if ud[0] == 0:
             return "lift", dict(flag="14:%d" % ud[1], rise=500, speed=600)
         if ud[0] == 2:
@@ -195,11 +199,43 @@ def props2_extra(stage, cls, rec, kind, extra):
 # bridge collapses (sCollision 0x004C0AB0, the id from g_sScrEditData +0x1CC0 + slot * 4: what aArea_5_04 does).
 WALK_FROM_OBJA = {"uOm8637"}
 WALK_SLOT = 2
+# Flicker2 2026-11-24 (WP-D, parity s223-CO02 / OB03): s223's 12 uOm8604 NEVEC structures stop you at their LP1
+# push box (rObjAdj "OBJA", cObjAdj: box 1 = 13.7 x 20.7 x 18.7 m body, box 2 = the 7.3 x 1.8 x 11.4 m roof block; LP1
+# stops you at (12538, 75, -53760) beside structure 9 = its box edge + your radius). Their invisible partner uOm8606
+# only carries rHit shapes (6 deck slabs for bullets), no push box. Each structure breaks on its own, so each gets its
+# own walk collision file and ScrList slot (WALK_SEP_FIRST..); lp1_break.cpp switches that slot off when it breaks
+# (door line key walkslot=, as the catwalks).
+WALK_SEPARATE = {"uOm8604"}
+WALK_SEP_FIRST = 3
+WALK_SEP_LAST = 15
 
 
-def props2_walk(stage, nat, out_root, boxes, dry):
+def oba_boxes(d):
+    """Flicker2 2026-11-24: every box of an LP1 OBJA (v 0x20060531): u32 count at +8, 0x38-byte records from +0x10
+    (+0x0C radius, +0x10 corner a, +0x1C corner b). Returns [(min, max)] in model space, inflated by r (not in y)."""
+    if d[:4] != b"OBJA":
+        return []
+    n = struct.unpack_from("<I", d, 8)[0]
+    out = []
+    for i in range(n):
+        o = 0x10 + 0x38 * i
+        if o + 0x28 > len(d):
+            break
+        r = struct.unpack_from("<f", d, o + 0x0C)[0]
+        a = struct.unpack_from("<3f", d, o + 0x10)
+        b = struct.unpack_from("<3f", d, o + 0x1C)
+        out.append(([min(a[k], b[k]) - (r if k != 1 else 0) for k in range(3)],
+                    [max(a[k], b[k]) + (r if k != 1 else 0) for k in range(3)]))
+    return out
+
+
+def props2_walk(stage, nat, out_root, boxes, dry, name="walk_props", slot=None, redirect=None):
     """boxes: [(door n, OBJA (min, max) model space, 16-float matrix)] -> lpc\\<stage>\\doors\\walk_props.sbc (one part
-    per box) and the stage's ScrList gets a walk row for it in slot WALK_SLOT (once). Returns (path, report)."""
+    per box) and the stage's ScrList gets a walk row for it in slot WALK_SLOT (once). Returns (path, report).
+    Flicker2 2026-11-24: name / slot for one file per structure; redirect = list collecting every file for the
+    stage's redirect_doors.txt (the caller writes it), None = write it here with this file only (as before)."""
+    if slot is None:
+        slot = WALK_SLOT
     if not boxes:
         return None, None
     import lp1_sbc
@@ -222,10 +258,12 @@ def props2_walk(stage, nat, out_root, boxes, dry):
         p.npoly, p.nvert = 12, 8
         s.parts.append(p)
     s.rebuild()
-    rel = B.join(("lpc", stage, "doors", "walk_props"))
+    rel = B.join(("lpc", stage, "doors", name))
     write(os.path.join(nat, rel + ".sbc"), s.write(), dry)
     # the stage's ScrList (the one its redirect table names): one walk row for our file
-    rep = dict(file=rel + ".sbc", boxes=[n for n, _, _ in boxes], slot=WALK_SLOT)
+    rep = dict(file=rel + ".sbc", boxes=[n for n, _, _ in boxes], slot=slot)
+    if redirect is not None:
+        redirect.append(rel)
     tab = os.path.join(out_root, "redirect_env_full_%s.txt" % stage)
     line = next((l for l in open(tab, encoding="latin1").read().splitlines() if l.startswith("rScrList\t")), None) if os.path.exists(tab) else None
     if not line:
@@ -236,8 +274,8 @@ def props2_walk(stage, nat, out_root, boxes, dry):
     # the stage's tables (lp1_break.cpp Lp1BreakPrefix): env_mod.py rewrites redirect_env_full_<stage>.txt, and its
     # 18:46 rewrite had dropped the line (the catwalks weren't walkable in game\LP2 any more)
     dtab = os.path.join(out_root, stage, "doors", "redirect_doors.txt")
-    write(dtab, ("# LP1 doors / props of %s (lp1_doors.py, Props2): their own collision files\r\nrCollision\t%s\t%s\r\n"
-                 % (stage, rel, rel)).encode("latin1"), dry)
+    if redirect is None:
+        write_redirect(stage, out_root, [rel], dry)
     rep["redirect"] = dtab
     sl = os.path.join(nat, line.split("\t")[2] + ".rsl")
     j = xfs8.to_json(xfs8.XFS(open(sl, "rb").read()))
@@ -245,14 +283,24 @@ def props2_walk(stage, nat, out_root, boxes, dry):
     if any(r and r.get("mType") == 2 and (r.get("mListName") or "").lower() == rel.lower() for r in rows):
         rep["scrlist"] = "already has the row: " + sl
         return rel, rep
-    if any(r and r.get("mType") == 2 and r.get("mPara1") == WALK_SLOT for r in rows):
-        rep["scrlist"] = "slot %d taken in %s: not added" % (WALK_SLOT, sl)
+    if any(r and r.get("mType") == 2 and r.get("mPara1") == slot for r in rows):
+        rep["scrlist"] = "slot %d taken in %s: not added" % (slot, sl)
         return rel, rep
     k = next(i for i, r in enumerate(rows[:256]) if r and not r.get("mType"))
-    rows[k].update(mType=2, mListName=rel, mPara1=WALK_SLOT, mPara2=1, mPara3=0, mPara4=0)
+    rows[k].update(mType=2, mListName=rel, mPara1=slot, mPara2=1, mPara3=0, mPara4=0)
     write(sl, xfs8.from_json(j), dry)
     rep["scrlist"] = "row %d added to %s" % (k, sl)
     return rel, rep
+
+
+def write_redirect(stage, out_root, rels, dry):
+    """Flicker2 2026-11-24: lpc\\<stage>\\doors\\redirect_doors.txt with every collision file of the stage's props
+    (the DLL puts it in front of the stage's tables, lp1_break.cpp Lp1BreakPrefix)."""
+    dtab = os.path.join(out_root, stage, "doors", "redirect_doors.txt")
+    body = "# LP1 doors / props of %s (lp1_doors.py, Props2): their own collision files\r\n" % stage
+    body += "".join("rCollision\t%s\t%s\r\n" % (r, r) for r in rels)
+    write(dtab, body.encode("latin1"), dry)
+    return dtab
 
 
 def props2_texture_wanted(t, nat):
@@ -604,6 +652,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
              "# mirror <kind> <no>: an LP1 flag bit our runtime copies into LP2's own flag word (LP2-native uOm8317 doors)"]
     done_models = {}
     walk_boxes = []   # Props2 2026-11-08
+    sep_walk = []     # Flicker2 2026-11-24: (door n, [boxes], matrix, slot) per WALK_SEPARATE object
     n = 0
     for cls, r in recs:
         kind, extra = door_rule(stage, cls, r)
@@ -655,6 +704,13 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
         mpath, box, mrep, local = done_models[mname]
         n += 1
         mat = lp1_matrix(r["pos"], r["angle"])
+        if cls in WALK_SEPARATE:    # Flicker2 2026-11-24: one walk collision file + slot per structure
+            ob3 = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
+            bxs = oba_boxes(ob3.data) if ob3 else []
+            slot = WALK_SEP_FIRST + len(sep_walk)
+            if bxs and slot <= WALK_SEP_LAST:
+                sep_walk.append((n, bxs, mat, slot))
+                extra = dict(extra, walkslot=slot)
         if cls in WALK_FROM_OBJA:   # Props2 2026-11-08: LP1 walks on its OBJA box -> our walk collision slot
             ob2 = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
             if ob2 and oba_box(ob2.data):
@@ -671,10 +727,18 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
             ",".join("%.6f" % x for x in mat[:12]), ",".join(str(x) for x in r["userData"][:4]), ex))
         rep["doors"].append(dict(n=n, kind=kind, cls=cls, rec="Om[%d]" % r["index"], pos=[round(x, 1) for x in r["pos"]],
                                  angle=r["angle"], box=box, userData=r["userData"][:4], model=wpath, local_model=mpath, model_report=mrep, **extra))
-    wrel, wrep = props2_walk(stage, nat, out_root, walk_boxes, dry)   # Props2 2026-11-08
+    rels = []         # Flicker2 2026-11-24: every walk collision file of the stage -> redirect_doors.txt
+    wrel, wrep = props2_walk(stage, nat, out_root, walk_boxes, dry, redirect=rels)   # Props2 2026-11-08
     if wrel:
         lines.append("# walk collision %s (ScrList slot %d): %s" % (wrel, WALK_SLOT, wrep.get("scrlist")))
         rep["walk"] = wrep
+    for dn, bxs, mt, slot in sep_walk:   # Flicker2 2026-11-24
+        r2, rp2 = props2_walk(stage, nat, out_root, [(dn, b, mt) for b in bxs], dry, name="walk_door%d" % dn, slot=slot, redirect=rels)
+        if r2:
+            lines.append("# walk collision %s (ScrList slot %d, door %d): %s" % (r2, slot, dn, rp2.get("scrlist")))
+            rep.setdefault("walk_separate", []).append(rp2)
+    if rels:
+        write_redirect(stage, out_root, rels, dry)
     # LP2-native LP1 doors (uOm8317, kept by lp1_osf.py) read LP2's own mission words; the runtime mirrors the bits
     mir = mirror_bits(stage)
     for k, no, why in mir:

@@ -8669,7 +8669,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007deb90,22,FUN_007deb90,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
 0x007debb0,42,FUN_007debb0,,DEFAULT,0,13,1,0,,,game,default (no library evidence),,
 0x007debe0,34,FUN_007debe0,,DEFAULT,0,9,0,0,,,game,default (no library evidence),,
-0x007dec10,153,FUN_007dec10,,DEFAULT,0,23,4,0,,,game,default (no library evidence),,
+0x007dec10,153,setMemberRecord,sNetRuleMediator,USER_DEFINED,0,23,4,0,,,game,default (no library evidence),,
 0x007decb0,80,FUN_007decb0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Network,all 1 callers are Network
 0x007ded00,18,FUN_007ded00,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x007ded20,6,getDTI,uSurroundBackFilter,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uSurroundBackFilter getdti,Rendering,class uSurroundBackFilter
@@ -9677,7 +9677,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00828870,713,FUN_00828870,,DEFAULT,0,3,7,0,,,game,default (no library evidence),,
 0x00828b50,231,FUN_00828b50,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Network,all 1 callers are Network
 0x00828c40,91,FUN_00828c40,,DEFAULT,0,3,2,0,,CYBORG,game,default (no library evidence),,
-0x00828ca0,736,FUN_00828ca0,,DEFAULT,0,6,6,0,,CYBORG,game,default (no library evidence),,
+0x00828ca0,736,fillAiMember,sNetRuleMediator,USER_DEFINED,0,6,6,0,,CYBORG,game,default (no library evidence),,
 0x00828f90,418,FUN_00828f90,,DEFAULT,0,3,2,0,,,game,default (no library evidence),,
 0x00829150,40,FUN_00829150,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00829180,343,FUN_00829180,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
@@ -10298,7 +10298,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0084db20,7,FUN_0084db20,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
 0x0084db30,7,FUN_0084db30,,DEFAULT,0,12,0,0,,,game,default (no library evidence),,
 0x0084db40,7,FUN_0084db40,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
-0x0084db50,110,FUN_0084db50,,DEFAULT,0,64,3,0,,,game,default (no library evidence),,
+0x0084db50,110,setGameInfoFlagBit,sPlanetMain,USER_DEFINED,0,64,3,0,,,game,default (no library evidence),,
 0x0084dbc0,110,clearArea,,USER_DEFINED,0,66,3,0,,,game,default (no library evidence),,
 0x0084dc30,110,FUN_0084dc30,,DEFAULT,0,4,3,0,,,game,default (no library evidence),,
 0x0084dca0,110,FUN_0084dca0,,DEFAULT,0,13,3,0,,,game,default (no library evidence),,

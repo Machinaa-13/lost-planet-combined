@@ -86,7 +86,7 @@ std::string g_stage;
 std::vector<Door> g_doors;
 struct Mirror { int kind, no; unsigned lastLp2 = 2; int writes = 0; std::string why; };
 std::vector<Mirror> g_mirror;
-int g_on = -1, g_mirrorOn = 1, g_pushOn = 1;
+int g_on = -1, g_mirrorOn = 1, g_pushOn = 1, g_vsgateClear = 0;   // VsGateClear: End0 2026-11-08
 int g_frames = 0;
 double g_now = 0;   // the mission runtime's clock (onFrame)
 std::vector<std::string> g_events;
@@ -108,6 +108,7 @@ void ReadIni() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"Doors", 1, ini.c_str());
     g_mirrorOn = GetPrivateProfileIntW(L"LP1Test", L"DoorMirror", 1, ini.c_str());
     g_pushOn = GetPrivateProfileIntW(L"LP1Test", L"DoorPush", 1, ini.c_str());
+    g_vsgateClear = GetPrivateProfileIntW(L"LP1Test", L"VsGateClear", 0, ini.c_str());
 }
 
 bool Vec3(const std::string& s, float* v, int n) {
@@ -445,7 +446,12 @@ void Trigger(Door& d, double now, const char* why) {
     d.state = 1;
     d.trigAt = now;
     Event("door %d (%s) triggered: %s", d.n, d.cls.c_str(), why);
-    if (d.kind == "vsgate" && d.clear) Lp1MissionRequestClear("uOm8318");   // LP1: flow advance (1, 1) at once
+    // End0 2026-11-08: LP1's uOm8318 calls lp1_flowAdvance 0x0065EB50 (1, 1) here, which only PRELOADS the next flow row
+    // (d22x02; on PC not even that: it needs +0x22B5A). It does not end Mission 0: in real LP1 (game\LP1u) the mission
+    // goes on after boarding (gate up, out through it, Green Eye) until cThinkEmAk10 cmd 0x10 (lp1_ak10.cpp). The old
+    // clear-at-boarding is kept behind [LP1Test] VsGateClear=1 (default 0) for tests that want the short way.
+    if (d.kind == "vsgate" && d.clear && g_vsgateClear) Lp1MissionRequestClear("uOm8318");
+    else if (d.kind == "vsgate") Event("door %d (uOm8318): VS boarded: LP1 preloads d22x02 only; the gate rises in %.1f s, the mission goes on", d.n, d.delay);
 }
 
 void StepDoor(Door& d, double now, float dt) {
@@ -556,6 +562,15 @@ const Lp1StageHook kHook = {"doors", nullptr, OnLoad, OnFrame, nullptr, OnUnload
 
 }  // namespace
 
+// Flicker2 2026-11-24: lp1_viscull.cpp (LP1's 200 m draw rule) needs our door units and whether the door logic
+// itself wants them hidden. Called on the game thread inside the mission frame (same lock order as OnFrame).
+int Lp1DoorsUnits(void** units, bool* hidden, float* pos, int max) {   // pos: 3 floats per door (its LP1 record position; the uScr itself sits at the origin)
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    int n = 0;
+    for (auto& d : g_doors) if (d.unit && n < max) { units[n] = d.unit; hidden[n] = d.hidden; for (int k = 0; k < 3; k++) pos[n * 3 + k] = d.pos[k]; n++; }
+    return n;
+}
+
 void Lp1DoorsInstall() {
     static bool done;
     if (done) return;
@@ -566,20 +581,12 @@ void Lp1DoorsInstall() {
 }
 
 Json Lp1DoorsJson() {
-    // Hive2 2026-11-24: the door pipe thread used to call Lp1MissionTest (the mission lock) while holding g_lock, and the
-    // game thread calls our OnFrame (g_lock) while holding the mission lock: a deadlock (LP2m 17:47, a "mission doors" read
-    // right after a warp; game thread stuck in OnFrame's lock). The flag bits are read first, without g_lock.
-    std::map<std::pair<int, int>, bool> flagNow;
-    {
-        std::vector<std::pair<int, int>> want;
-        {
-            std::lock_guard<std::recursive_mutex> l0(g_lock);
-            for (auto& d : g_doors) if (d.flagKind >= 0) want.push_back({d.flagKind, d.flagNo});
-            for (auto& x : g_mirror) want.push_back({x.kind, x.no});
-        }
-        for (auto& w : want) flagNow[w] = Lp1MissionTest(w.first, w.second);
-    }
-    auto test = [&](int k, int no) { auto it = flagNow.find({k, no}); return it != flagNow.end() && it->second; };
+    // Flicker2 2026-11-24: the mission flag words first, without our lock. The game thread holds the mission lock
+    // while it runs our OnFrame (which takes ours); asking Lp1MissionTest under our lock from the pipe thread was the
+    // lock-order deadlock Props2 found (it froze game\LP2u's mission frame during a scenario, 2026-11-24).
+    unsigned words[24];
+    for (int k = 0; k < 24; k++) words[k] = Lp1MissionWord(k);
+    auto test = [&](int kind, int no) { return kind >= 0 && kind < 24 && no >= 0 && no < 32 && (words[kind] & (0x80000000u >> no)) != 0; };
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Json j = Json::Object();
     j["ok"] = true;
@@ -660,7 +667,34 @@ bool Lp1DoorCommandNow(int n, const std::string& what, std::string* result, std:
 // test helper for the s223 end (door "mission board"): what LP2's AI does to get a partner into a VS
 // (cThink 0x00902560): uCharacterBase::setRideReservedVs 0x009B5EC0 (thiscall (vs): +0x1790 mpRideReservedVs), then
 // the action request vfunc_58 (+0xE8, (mode 2, step 0) = ride: walk to the VS and get in; uHuman::vfunc_599..601)
+// End0 2026-11-08: the player's own ride path. LP2's uCtrlPlayer boards through cThink::commandRideVs 0x00902560
+// (thiscall think, unit, vs; RET 8): think task 2 (+0x9C) = ride, +0xBC = the VS, then requestAction (2, 0),
+// setRideReservedVs and resetWeaponsForRide (seen in Chris's log at his own boarding). Without the task state the
+// player's controller cancels the bare ride request (Hatch's first try below, kept as the fallback).
+u8* PlayerThink(u8* me) {
+    // the player's controller (uCtrlPlayer: +0x38 mpThink, +0x40 the unit) sits on its own move line, not on the NPC
+    // controllers' line 22: look on every line for a unit whose +0x40 is you and whose +0x38 is an object with an exe vtable
+    u8* su = Ptr(kPlanetUnit);
+    for (int line = 0; su && line < 48; line++) {
+        u8* c = nullptr;
+        Rd(su + 0x20 + line * 0x18 + 0xC, &c);
+        for (int guard = 0; c && guard < 4000; guard++) {
+            u8* chr = nullptr; u8* think = nullptr; DWORD vt = 0;
+            if (c != me && Rd(c + 0x40, &chr) && chr == me && Rd(c + 0x38, &think) && think && Rd(think, &vt) &&
+                vt >= 0x00400000 && vt < 0x02000000) return think;
+            if (!Rd(c + 0xC, &c)) break;
+        }
+    }
+    return nullptr;
+}
+bool SafeRide(u8* think, u8* me, u8* vs) {
+    __try {
+        ((void(__fastcall*)(void*, void*, void*, void*))0x00902560)(think, nullptr, me, vs);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 bool SafeBoard(u8* me, u8* vs) {
+    if (u8* think = PlayerThink(me)) return SafeRide(think, me, vs);
     __try {
         ((void(__fastcall*)(void*, void*, void*))0x009B5EC0)(me, nullptr, vs);
         ((void(__fastcall*)(void*, void*, int, int))Slot(me, 0xE8))(me, nullptr, 2, 0);
@@ -691,9 +725,11 @@ bool Lp1DoorBoardNow(std::string* result, std::string* why) {
         }
     }
     if (!best) { *why = "no VS unit in the area"; return false; }
+    u8* think = PlayerThink(me);
     if (!SafeBoard(me, best)) { *why = "ride request faulted (caught)"; return false; }
-    char b[160];
-    _snprintf_s(b, _TRUNCATE, "ride requested: VS %p (type 0x%08X, line %d) %.0f cm away", best, bid, bline, sqrtf(bd));
+    char b[200];
+    _snprintf_s(b, _TRUNCATE, "ride requested: VS %p (type 0x%08X, line %d) %.0f cm away (%s)", best, bid, bline, sqrtf(bd),
+                think ? "cThink::commandRideVs, the player's own ride" : "bare ride request: your think wasn't found");
     *result = b;
     Event("%s", b);
     return true;
