@@ -136,6 +136,16 @@ int main(int argc, char **argv)
         g_pid = pi.dwProcessId; g_found = NULL; EnumWindows(EnumCb, 0);
         if (g_found) { GetClientRect(g_found, &lr); POINT o = { 0, 0 }; ClientToScreen(g_found, &o);
             OffsetRect(&lr, o.x, o.y); lpRect = true; }
+        /* lead 2026-11-24 (Chris: "make lp1 not focus my screen"): keep LP1's window at the bottom of the z-order every
+           poll, so it never shows over Chris's game even before the guard DLL's hooks are in */
+        bool aboveFg = false;   /* only when LP1 sits above the foreground window (no z-order ping-pong between copies) */
+        if (g_found && fg && fgpid != pi.dwProcessId)
+            for (HWND w = GetWindow(g_found, GW_HWNDNEXT); w; w = GetWindow(w, GW_HWNDNEXT)) if (w == fg) { aboveFg = true; break; }
+        if (aboveFg) {
+            static int pushes;
+            SetWindowPos(g_found, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            if (pushes++ < 5) Log("%5lu ms  pushed LP1's window to the bottom of the z-order", el);
+        }
         /* a clip is fine when it is the whole screen, the start baseline, or the client rect of the foreground
            window of another process (that game clipping the cursor to itself) */
         RECT fr = { 0 };
