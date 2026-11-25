@@ -232,7 +232,7 @@ bool LoadData(const std::string& stage, Data& d) {
 }
 
 // ---------------------------------------------------------------- game-thread queue (flags, music, shake, log)
-struct Deferred { int what; int a, b; std::string text; };   // what: 0 log, 1 flag set, 2 bgm, 3 shake
+struct Deferred { int what; int a, b; std::string text; };   // what: 0 log, 1 flag set, 2 bgm, 3 shake, 4 se, 5 clear
 std::mutex g_qLock;
 std::deque<Deferred> g_q;
 void Defer(int what, int a, int b, const std::string& text) {
@@ -420,6 +420,7 @@ void Stomp(Unit& s, int joint) {
 // LP1 SE requests (0x0067ECE0 / 0x0067BE40 with category << 24 | request): uAk10's own bank AK_1000 below 0x100,
 // the Akrid common bank AK_COMMON_00 from 0x100 (lp1_ak10.py converts both into lpc\voice). 2D, on the game thread.
 bool g_se = true;   // [LP1Test] Ak10Se
+bool g_clear = true;   // [LP1Test] Ak10Clear: cThinkEmAk10 cmd 0x10 = requestMissionClear (End0 2026-11-08)
 void Se(Unit& s, DWORD id) {
     if (!g_se) return;
     int req = (int)(id & 0xFFFF);
@@ -691,7 +692,14 @@ bool Command(Unit& s, DWORD cmd, DWORD arg) {
     }
     case 0xE: Defer(1, 13, 13, "ak10: uAk10's attack done (LP1 cThinkEmAk10 cmd 0xE 0x006E83B0)"); return false;
     case 0xF: Defer(2, 7, 0, "ak10: LP1 cThinkEmAk10 cmd 0xF (0x006E8400): playBgm(-1, 7)"); return false;
-    case 0x10: DLog("ak10 #%d: cmd 0x10 (0x006E8440: sPlanetMain +0x2B2 += 1, not mirrored)", s.id); return false;
+    // End0 2026-11-08: 0x006E8440 is an inlined sPlanetMain::requestMissionClear (+0x2B2 is the clear request counter that
+    // cInfoGame::checkMissionClear 0x009A42E0 turns into mission [7] 0x1). It is what ends Mission 0 in LP1: script 12
+    // (after 11/5) walks Green Eye up to the hall behind the VS gate (z >= -50810), lunges (ACTW 1802), then cmd 0x10.
+    // Real LP1 (game\LP1u): the clear came 37 s after 13/26, then d22x02. [LP1Test] Ak10Clear=0 = only log it (old).
+    case 0x10:
+        if (g_clear) Defer(5, s.id, 0, "");
+        else DLog("ak10 #%d: cmd 0x10 (0x006E8440: requestMissionClear) ignored ([LP1Test] Ak10Clear=0)", s.id);
+        return false;
     case 0x6000002B: Defer(1, 13, (int)(arg & 31), "ak10: think cmd 0x6000002B"); return false;
     case 0x6000002A: Defer(1, 11, (int)(arg & 31), "ak10: think cmd 0x6000002A"); return false;
     case 0x6000002C: Defer(1, 14, (int)(arg & 31), "ak10: think cmd 0x6000002C"); return false;
@@ -1075,6 +1083,13 @@ void OnFrame(const char*, double, float) {
             Lp1AudioCue(b);
             break;
         }
+        case 5: {   // cThinkEmAk10 cmd 0x10 = LP1's requestMissionClear (End0 2026-11-08)
+            char b[160];
+            _snprintf_s(b, _TRUNCATE, "uAk10 #%d cmd 0x10 (LP1 0x006E8440, requestMissionClear)", d.a);
+            Lp1MissionRequestClear(b);
+            AddLog(std::string("ak10: ") + b + ": the mission ends here (LP1's Mission 0 end)");
+            break;
+        }
         case 3: {
             float amp[3] = {10.f, 24.f, 10.f};   // the s223 quake's own shake size (event op 0x17 "10 24 10")
             Lp1ExtraShake(amp, (unsigned)d.a, 0.9f, 4);
@@ -1165,6 +1180,7 @@ void Lp1Ak10Install() {
     g_shells = GetPrivateProfileIntW(L"LP1Test", L"Ak10Shells", 1, ini.c_str()) != 0;
     g_armour = GetPrivateProfileIntW(L"LP1Test", L"Ak10Armour", 1, ini.c_str()) != 0;
     g_se = GetPrivateProfileIntW(L"LP1Test", L"Ak10Se", 1, ini.c_str()) != 0;
+    g_clear = GetPrivateProfileIntW(L"LP1Test", L"Ak10Clear", 1, ini.c_str()) != 0;
     Lp1MissionAddHook(&kHook);
     if (!g_on) { Log("lp1 ak10: off ([LP1Test] Ak10=0): s223 uses the timed 13/13 stand-in"); return; }
     g_patched = PatchVtable();

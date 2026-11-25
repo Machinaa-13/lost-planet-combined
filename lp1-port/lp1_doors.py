@@ -21,7 +21,8 @@ What the doors are in LP1 (LostPlanetDX10.exe; notes\\lp1-missions.md "LP1 doors
     collision (+0x10FC) switched off; closed = both on.
   uOm8318 (vtable 0x00BCC7E8): a 6.9 m x 5.5 m NEVEC gate (1 bone; slot 53 0x0087BAA0). userData[0] = mode:
     0 rises 5 m while mission [6] bit userData[1] is set, sinks when clear; 1 (s223): when the player's controlled
-    unit is a VS (unit +0xB85 = category 2) -> flow advance (1, 1) at once (0x0065EB50: Mission 0 ends), 1.5 s later
+    unit is a VS (unit +0xB85 = category 2) -> flow advance (1, 1) at once (0x0065EB50: only a preload of the next
+    flow row, d22x02; Mission 0 does NOT end here, End0 2026-11-08), 1.5 s later
     rises 5 m at 30 cm/frame, then sets mission [5] 0x800000; 2 sinks 10 m on the data-box flag userData[1].
 We place the model as our own uScr (LP2 scenery unit) at the LP1 record's position/angle, and the DLL keeps you out
 of the door's box while it is closed (own push-out; LP2's object collision isn't used).
@@ -68,7 +69,10 @@ def door_rule(stage, cls, rec):
     if cls == "uOm8318":
         if ud[0] == 1:
             # LP1 0x0087BAA0 mode 1: board a VS -> flow advance; +1.5 s rise 5 m at 30/frame; then mission [5] 0x800000
-            return "vsgate", dict(rise=500, speed=900, delay=1.5, setflag="13:8", clear=1)
+            # End0 2026-11-08: the "flow advance" 0x0065EB50 only preloads the next row (d22x02); it does not end Mission 0
+            # (real LP1, game\LP1u: the mission goes on through the gate until Green Eye's cThinkEmAk10 cmd 0x10). clear=0;
+            # the DLL ignores clear=1 unless [LP1Test] VsGateClear=1.
+            return "vsgate", dict(rise=500, speed=900, delay=1.5, setflag="13:8", clear=0)
         if ud[0] == 0:
             return "lift", dict(flag="14:%d" % ud[1], rise=500, speed=600)
         if ud[0] == 2:

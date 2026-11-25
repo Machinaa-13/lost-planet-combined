@@ -13,7 +13,7 @@ lpc\\fx\\demo\\<demo>\\fx.txt (`res <class> <path>` lines: lp1_demo.py puts them
 anims before the lists). Then `lp1_demo.py build <demo> --out <copy>` writes the effect records (they are only written
 for sets whose .efl exists). Report: lpc\\fx\\demo\\<demo>\\fx_report.json (elements kept / skipped and why).
 """
-import json, os, sys
+import json, os, struct, sys
 import mtlib
 import lp1_demo as D
 import lp1_effects as X
@@ -34,7 +34,6 @@ def convert_demo(demo, game, log=print):
     core = os.path.join(X.SRC1, "core.arc")
     if os.path.exists(core):
         cv.arcs.append(mtlib.Arc(core))
-    cv.unit_sets = True                  # no blanket near fade: cut-scene close-ups put effects right at the camera
     rep = dict(demo=demo, sets={}, missing=[])
     for esl in sets:
         d = cv.find(X.T_ESL, esl)
@@ -42,6 +41,11 @@ def convert_demo(demo, game, log=print):
             rep["missing"].append(esl)
             continue
         s = X.Lp1Set(esl, d)
+        # sets on a joint (instance +0x0C >= 0: lamps, arm lights, muzzle flashes) keep no near-camera fade (close-ups);
+        # world sets (no joint: snow, fog, sky, dust) get LP1's near fade as on the stages, else the camera's own
+        # snowflakes fill the screen as big blobs (d22x06)
+        joints = [struct.unpack_from("<i", d, 0x20 + 0x40 * k + 0x0C)[0] for k in range(len(s.instances))]
+        cv.unit_sets = any(j >= 0 for j in joints)
         els, why = [], {}
         for inst in s.instances:
             try:
