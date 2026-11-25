@@ -590,6 +590,7 @@ static void Install()
     MH_CreateHook((void *)0x006808A0, (void *)hkFatal, (void **)&oFatal);
     MH_CreateHook((void *)(UINT_PTR)LP1_WNDPROC, (void *)hkWndProc, (void **)&oWndProc);
     MH_CreateHook((void *)(UINT_PTR)LP1_CAM_GETVIEW, (void *)hkGetView, (void **)&oGetView);
+    { void RigInstall(); RigInstall(); }   // Rig 2026-11-24: LP1RIG_AUDIO / LP1RIG_TTD (lp1rig.cpp)
     DoorInstall();   // Mirror 2026-11-06: the LP1 door pipe (lp1door.cpp)
     MH_EnableHook(MH_ALL_HOOKS);
     HookXInput(GetModuleHandleA("xinput1_3.dll"));
