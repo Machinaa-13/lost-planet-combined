@@ -361,14 +361,14 @@ const void* Lp2AttackData(DWORD lp1) {
     ReleaseSRWLockExclusive(&g_lp2DataLock);
     return r;
 }
-u8* SpawnShellRaw(u8* owner, const float* from, const float* to, const void* data, int kind, int p7) {
+u8* SpawnShellRaw(u8* owner, const float* from, const float* to, const void* data, int kind, int p7, float radius = -1.f) {
     __declspec(align(16)) float a[4] = {from[0], from[1], from[2], 0.f}, b[4] = {to[0], to[1], to[2], 0.f};
     __try {
         void* al = *(void**)0x0184FBDC;
         if (!al) return nullptr;
         void* mem = ((Alloc_t)(*(void***)al)[0x14 / 4])(al, nullptr, 0x1470, 0x10);
         if (!mem) return nullptr;
-        u8* sh = ((ShellCtor_t)0x00E2BB50)(mem, nullptr, a, b, owner, owner, data, kind, p7, 0, -1.f);
+        u8* sh = ((ShellCtor_t)0x00E2BB50)(mem, nullptr, a, b, owner, owner, data, kind, p7, 0, radius);
         if (!sh) return nullptr;
         u8 cs = owner[0xCD0];
         sh[0xCD0] = cs;
@@ -397,6 +397,13 @@ void Attack(Unit& s, const char* what, DWORD lp1Data, const float* from, const f
          sh ? "LP2 shell 0x05A30000" : (g_shells ? "spawn FAILED" : "off (Ak10Shells=0)"), sh);
     if (sh) g_attackSeq++;
 }
+// test volumes (door "mission ak10 strike <kind> <p7> <radius|-1> <dx> <dy> <dz> [data]"): owned by the first
+// Green Eye host, centred on you + (dx, dy, dz) cm, LP1 data 0x00CA4288 (lunge) unless given. Game thread (OnFrame).
+struct StrikeReq { int kind, p7; float radius, off[3]; DWORD data; };
+std::mutex g_strikeLock;
+std::deque<StrikeReq> g_strikes;
+std::string g_strikeLast;
+void DoStrike(const StrikeReq& r);
 void AttackAtJoint(Unit& s, const char* what, DWORD lp1Data, int joint, int kind) {
     float p[3] = {};
     JointPos(s.unit, joint, p);
@@ -1010,9 +1017,35 @@ void OnLoad(const char* stage) {
                         : "ak10: off for " + g_stage + ": " + why);
 }
 
+bool UnitLife(u8* u, float* life);
+void DoStrike(const StrikeReq& r) {
+    u8* me = (u8*)Lp1MissionPlayer();
+    float p[3] = {};
+    if (!me || !Rd(me + 0x30, &p[0]) || !Rd(me + 0x34, &p[1]) || !Rd(me + 0x38, &p[2])) { g_strikeLast = "no player"; return; }
+    u8* owner = g_count.load() > 0 ? g_u[0].unit : nullptr;
+    if (!owner) { g_strikeLast = "no Green Eye host"; return; }
+    const void* d = Lp2AttackData(r.data);
+    if (!d) { g_strikeLast = "no data block"; return; }
+    float at[3] = {p[0] + r.off[0], p[1] + r.off[1], p[2] + r.off[2]};
+    float life = 0.f;
+    UnitLife(me, &life);
+    u8* sh = SpawnShellRaw(owner, at, at, d, r.kind, r.p7, r.radius);
+    if (sh) g_attackSeq++;
+    char b[240];
+    _snprintf_s(b, _TRUNCATE, "ak10: test strike kind %d p7 %d radius %.0f data 0x%08lX at you + (%.0f, %.0f, %.0f): shell %p, your life %.0f",
+                r.kind, r.p7, r.radius, r.data, r.off[0], r.off[1], r.off[2], sh, life);
+    g_strikeLast = b;
+    AddLog(b);
+}
+
 void WatchPlayer();
 void OnFrame(const char*, double, float) {
     if (!g_active.load()) return;
+    {
+        std::deque<StrikeReq> q;
+        { std::lock_guard<std::mutex> l(g_strikeLock); q.swap(g_strikes); }
+        for (auto& r : q) DoStrike(r);
+    }
     g_w11 = Lp1MissionWord(11);
     g_w13 = Lp1MissionWord(13);
     u8* me = (u8*)Lp1MissionPlayer();
@@ -1148,6 +1181,19 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
     j["stage"] = g_stage;
     j["steps"] = (double)g_steps.load();
     j["set_13_13"] = g_set1313;
+    if (args.size() >= 2 && _stricmp(args[1].c_str(), "strike") == 0) {   // test only (see StrikeReq)
+        StrikeReq r = {9, 0, -1.f, {0.f, 100.f, 0.f}, 0x00CA4288};
+        if (args.size() > 2) r.kind = atoi(args[2].c_str());
+        if (args.size() > 3) r.p7 = atoi(args[3].c_str());
+        if (args.size() > 4) r.radius = (float)atof(args[4].c_str());
+        for (int i = 0; i < 3; i++) if (args.size() > 5 + (size_t)i) r.off[i] = (float)atof(args[5 + i].c_str());
+        if (args.size() > 8) r.data = HexOf(args[8]);
+        { std::lock_guard<std::mutex> l(g_strikeLock); if (g_strikes.size() < 16) g_strikes.push_back(r); }
+        j["queued"] = true;
+        j["last"] = g_strikeLast;
+        return j;
+    }
+    if (args.size() >= 2 && _stricmp(args[1].c_str(), "last") == 0) { j["last"] = g_strikeLast; }
     {
         AcquireSRWLockShared(&g_dataLock);
         j["data"] = g_d.ok ? std::string("lpc\\s223\\ak10\\ak10_s223.json") : g_d.why;
