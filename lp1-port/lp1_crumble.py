@@ -415,9 +415,50 @@ def write(path, data):
     os.replace(tmp, path)
 
 
+# ---------------------------------------------------------------- live Havok (Crumble round 2, 2026-11-24): LP1's own break data
+# LP1's pieces are Capcom link-collision layouts (rHavokLinkCollisionLayout, XFS: per joint a list of primitive shapes:
+# mShape / mSetPos / mSize / mRadius / mWeight / damping / friction / restitution / mSetAng), one file per joint
+# (tool\Havok\LinkCollision\om8604_NNN, om863f_NNN). LP2's class has the SAME property list (checked against LP2's own
+# tool\Havok\LinkCollision\om86d5\om86d5_00), so lp1_xfs's v4 -> v8 conversion (class ids remapped) is all it takes;
+# LP2's shape factory (0x0080D260 / locked 0x0080E310) builds the bodies from them.
+LINK_CLASSES = ("uOm863f", "uOm8604")
+
+
+def links(out_root, stages=("s223",), log=print):
+    import lp1_doors as D, lp1_xfs
+    sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
+    import xfs8
+    nat = os.path.dirname(out_root)
+    lp1_id = mtlib.lp1_type_id("rHavokLinkCollisionLayout")
+    rep = {}
+    for stage in stages:
+        packs, recs = D.lp1_records(stage)
+        for cls in LINK_CLASSES:
+            m = cls[1:].lower()
+            got = []
+            for p in packs:
+                a = mtlib.Arc(os.path.join(mtlib.ROOT, "source-files", "LP1", p + ".arc"))
+                for e in a.entries:
+                    nm = e.name.lower().split(B)[-1]
+                    if e.type == lp1_id and nm.startswith(m + "_"):
+                        d2, _cls = lp1_xfs.convert(e.data)
+                        x = xfs8.XFS(d2)
+                        j = xfs8.to_json(x)
+                        shapes = j["root"]["mpLayoutInfoList"]
+                        rel = B.join(("lpc", "crumble", "link", m, nm))
+                        write(os.path.join(nat, rel + ".hlc"), d2)
+                        got.append((int(nm.split("_")[-1]), len(shapes), sum(s["p->mWeight"] for s in shapes)))
+            got.sort()
+            rep[cls] = got
+            log("%s %s: %d link-collision layouts (joints %s .. %s), %d shapes, mass %.0f -> lpc/crumble/link/%s/" % (
+                stage, cls, len(got), got[0][0] if got else "-", got[-1][0] if got else "-", sum(g[1] for g in got),
+                sum(g[2] for g in got), m))
+    return rep
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["extract", "bake", "fx", "all"])
+    ap.add_argument("cmd", choices=["extract", "bake", "fx", "all", "links"])
     ap.add_argument("stages", nargs="*")
     ap.add_argument("--out", default=GAME_LPC)
     ap.add_argument("--all8604", action="store_true")
@@ -428,6 +469,8 @@ def main():
         bake(a.stages or ["s223", "s104"], a.out, a.all8604)
     if a.cmd in ("fx", "all"):
         fx(a.out)
+    if a.cmd == "links":
+        links(a.out, a.stages or ["s223"])
 
 
 if __name__ == "__main__":
