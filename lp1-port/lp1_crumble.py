@@ -1,4 +1,4 @@
-"""LP1 break / collapse sequences for Missions 0 / 1 (Crumble, 2026-11-24; WP-Q, parity rows s223-WC02 / WC04,
+r"""LP1 break / collapse sequences for Missions 0 / 1 (Crumble, 2026-11-24; WP-Q, parity rows s223-WC02 / WC04,
 s104-WC02 / WC03 / WC04 / WC07). Read by work\\dll\\src\\lp1\\lp1_crumble.cpp.
 
 Our LP1 objects are lp1_doors.py stand-ins: a scenery uScr per object whose model is baked into world space (a scenery
@@ -8,14 +8,21 @@ object's own model skinned by the joint world matrices LP1 had at that moment, b
 uScr's model by the time since the break.
 
 Where the motion comes from:
-  * recorded in real LP1 (game\\LP1o, the LP1 door's `rec` command, lp1ref\\crumble_rec.py): every joint's world matrix
-    per frame from the break on. `extract` turns a raw recording into crumble_data\\<name>.npz (our measured data, no
-    Capcom bytes); `bake` re-applies it relative to each object of the class (J_local = J_rec x U_rec^-1, then x the
-    object's own matrix), so one recording serves every structure.
-      hatch  uOm863f  game\\LP1o 2026-11-24, 14/2 at h5 + 5.8 s: 5 glass pieces fly, removed 260 frames (8.67 s) later,
-             the last 20 frames fade (LP1 FUN_0087CCA0: alpha x 0.9 per frame).
-      nevec  uOm8604  game\\LP1o 2026-11-24, the group-50 structure at (13466, 125, -58061) when the Green Eye appears:
-             90 of 157 joints move from +0.0 to +4.3 s, the unit's draw bit goes off at +4.42 s.
+  * recorded from the PLAYER'S OWN LP1 (an LP1 copy under lp1safe, the LP1 door's `rec` command):
+        python work\lp1ref\crumble_rec.py record [--lp1 LP1x]    (~6 min: s223 to the hatch and on to the Green Eye)
+        python work\lp1-port\lp1_crumble.py extract              (-> lp1-port\crumble_data\hatch.npz, nevec.npz)
+    every joint's world matrix per frame from the break on. These copy LP1's animation: crumble_data\ is git-ignored
+    and never committed (Chris / lead 2026-11-24); the same holds for anything recorded from LP1 at run time. `bake`
+    re-applies a recording relative to each object of the class (J_local = J_rec x U_rec^-1, then x the object's own
+    matrix), so one recording serves every structure.
+      hatch  uOm863f  14/2 at h5 + 5.8 s: 5 glass pieces fly, removed 260 frames (8.67 s) later, the last 20 frames fade
+             (LP1 FUN_0087CCA0: alpha x 0.9 per frame).
+      nevec  uOm8604  the group-50 structure at (13466, 125, -58061) when the Green Eye appears: 90 of 157 joints move
+             from +0.0 to +4.3 s, the unit's draw bit goes off at +4.42 s.
+  * without a recording (the shell, which never runs LP1): `simulate` builds an APPROXIMATE break from LP1's own model
+    and break code (deterministic ballistic pieces, see the function); bake says APPROXIMATE per door in crumble.txt.
+    An exact replay from LP1's files alone isn't feasible: the motion is LP1's Havok run (link-collision bodies,
+    contacts, the Green Eye pushing through), which needs a physics engine; there is no LMT motion for it.
   * computed, where LP1 couldn't be recorded: uOm8653 (LP1 vfunc_63 0x008E2B20: one Havok body pushed along the hit
     direction, 200 frames lying, then alpha - 0.02 per frame, removed): a 7 m panel tipping about its bottom edge away
     from the shooter (rigid plate, g = 980 cm/s^2), two directions.
@@ -32,7 +39,7 @@ Writes (new files only):
   lpc\\<stage>\\crumble\\d<n>_<k>.mod        frames (world space)
   lpc\\crumble\\<name>.efl, lpc\\crumble\\fx.txt (res lines: textures / anims the lists use)
 
-    python lp1_crumble.py extract                       (from work\\scratch\\crumble\\lp1\\*, our recordings)
+    python lp1_crumble.py extract                       (work\scratch\crumble\lp1\* recordings -> crumble_data\*.npz, local only)
     python lp1_crumble.py bake [stage ...] [--out <lpc>] [--all8604]
     python lp1_crumble.py fx [--out <lpc>]
 """
@@ -172,6 +179,91 @@ def bake_frames(local, vbones, bind, joints_seq, target, log=print, step=1):
     return out
 
 
+# ---------------------------------------------------------------- without a recording (the shell, no LP1 run)
+# Chris / lead 2026-11-24: what LP1 records at run time is LP1's animation and stays out of git; the shell can't run LP1.
+# Exact replay needs LP1's Havok run (the link collisions' bodies + contacts + the Green Eye pushing through): not
+# reproducible offline without a physics engine. This builds an APPROXIMATE break from LP1's own model (bone layout,
+# piece centres) and LP1's break code numbers, deterministic (seeded per class):
+#   hatch (uOm863f update 0x00880040): pieces 1..5 leave along (piece - (pos.y - 10)) x 1.2 (LP1 push 30; ~3 m/s here), gravity,
+#     they land on the floor round the hole (hatch half size 145 x 155 cm) and lie; removed at 8.67 s (260 frames).
+#   NEVEC (uOm8604): every piece above 1 m topples outward from the centre and falls to the base, the top ones first;
+#     LP1 hides the unit at 4.42 s.
+def simulate(rec, bind, local, vbones, g=980.0):
+    import numpy as np
+    rng = np.random.default_rng(863 if rec == "hatch" else 8604)
+    B = [np.array(m, dtype=np.float64).reshape(4, 4) for m in bind]
+    nb = len(B)
+    # piece centre per bone = mean of its vertices (model space), from the converted local model
+    import lp1_mod
+    mdl = lp1_mod.Lp2Model(local)
+    P = np.array([struct.unpack_from("<3f", mdl.vb, 28 * i) for i in range(len(mdl.vb) // 28)])
+    cen = np.array([b[3, :3] for b in B])
+    cnt = np.zeros(nb)
+    acc = np.zeros((nb, 3))
+    for i, bl in enumerate(vbones):
+        b = max(bl, key=lambda x: x[1])[0]
+        acc[b] += P[i]; cnt[b] += 1
+    for b in range(nb):
+        if cnt[b]:
+            cen[b] = acc[b] / cnt[b]
+    if rec == "hatch":
+        fps, dur = 30.0, 8.67
+        moving = list(range(1, nb))
+        v0, spin = {}, {}
+        for b in moving:
+            d = cen[b] - np.array([0, -10.0, 0])
+            d /= max(np.linalg.norm(d), 1e-6)
+            v0[b] = d * 1.2 * 250 + np.array([0, 150.0, 0])   # cm/s (LP1 lands them within ~1.5 m of the hole)
+            spin[b] = rng.normal(0, 4.0, 3)    # rad/s
+        floor = lambda p: 0.0 if (abs(p[0]) > 145 or abs(p[2]) > 155) else -1400.0
+        delay = {b: 0.0 for b in moving}
+    else:
+        fps, dur = 10.0, 4.42
+        moving = [b for b in range(1, nb) if cen[b][1] > 100]
+        top = max(cen[b][1] for b in moving) if moving else 1.0
+        v0, spin, delay = {}, {}, {}
+        for b in moving:
+            out = np.array([cen[b][0], 0, cen[b][2]])
+            out = out / max(np.linalg.norm(out), 1e-6)
+            v0[b] = out * rng.uniform(150, 600) + np.array([0, rng.uniform(0, 200), 0])
+            spin[b] = rng.normal(0, 1.5, 3)
+            delay[b] = 0.6 * (1 - cen[b][1] / top) + rng.uniform(0, 0.2)
+        floor = lambda p: 0.0
+    frames = []
+    n = int(round(dur * fps)) + 1
+    for k in range(n):
+        t = k / fps
+        J = [b.copy() for b in B]
+        for b in moving:
+            tt = max(0.0, t - delay[b])
+            p0 = cen[b]
+            # ballistic until the floor; then it lies where it landed
+            v = v0[b]
+            a = -g
+            # time to hit floor: p0.y + v.y tt + a/2 tt^2 = floor
+            fl = floor(p0 + v * 0.3)
+            disc = v[1] ** 2 - 2 * a * (p0[1] - fl)
+            th = (-v[1] - np.sqrt(max(disc, 0))) / a if disc >= 0 else tt
+            th = max(th, 0.0)
+            te = min(tt, th)
+            pos = p0 + v * te + np.array([0, 0.5 * a * te * te, 0])
+            ang = spin[b] * te
+            th_ = np.linalg.norm(ang)
+            R = np.eye(3)
+            if th_ > 1e-6:
+                kx = ang / th_
+                K = np.array([[0, -kx[2], kx[1]], [kx[2], 0, -kx[0]], [-kx[1], kx[0], 0]])
+                R = np.eye(3) + np.sin(th_) * K + (1 - np.cos(th_)) * K @ K
+            # world = bind_b moved: rotate about the piece centre, then move the centre (row vectors)
+            M = np.eye(4)
+            M[:3, :3] = R.T
+            T1 = np.eye(4); T1[3, :3] = -p0
+            T2 = np.eye(4); T2[3, :3] = pos
+            J[b] = B[b] @ T1 @ M @ T2
+        frames.append(np.stack(J))
+    return np.stack(frames), fps
+
+
 def door_lines(out_root, stage):
     p = os.path.join(out_root, stage, "doors.txt")
     doors = []
@@ -240,12 +332,21 @@ def bake(stages, out_root, all8604=False, log=print):
             U = np.array(door_matrix(d), dtype=np.float64).reshape(4, 4)
             sets = []
             if "rec" in spec:
-                z = np.load(os.path.join(DATA, spec["rec"] + ".npz"))
-                J = z["joints"].astype(np.float64).reshape(z["joints"].shape[0], -1, 4, 4)
-                fps = float(z["fps"])
-                Urec = np.linalg.inv(np.array(bind[0], dtype=np.float64).reshape(4, 4)) @ z["first"].astype(np.float64).reshape(-1, 4, 4)[0]
+                recp = os.path.join(DATA, spec["rec"] + ".npz")
+                if os.path.exists(recp):
+                    z = np.load(recp)
+                    J = z["joints"].astype(np.float64).reshape(z["joints"].shape[0], -1, 4, 4)
+                    fps = float(z["fps"])
+                    Urec = np.linalg.inv(np.array(bind[0], dtype=np.float64).reshape(4, 4)) @ z["first"].astype(np.float64).reshape(-1, 4, 4)[0]
+                    how = "LP1 recording %s" % recp
+                else:   # no recording from the player's LP1: the approximate fall from LP1's model + break code
+                    J, fps = simulate(spec["rec"], bind, local, vbones)
+                    Urec = np.eye(4)
+                    how = "APPROXIMATE (no %s: python work\\lp1ref\\crumble_rec.py record, then lp1_crumble.py extract)" % recp
                 Jt = J @ np.linalg.inv(Urec) @ U
                 sets.append(("", Jt.reshape(Jt.shape[0], -1, 16), fps))
+                lines.append("# door %d (%s): %s" % (d["n"], cls, how))
+                log("%s door %d %s: %s" % (stage, d["n"], cls, how))
             else:
                 box = [float(x) for x in d["box"].split(",")]
                 fps = spec["fps"]

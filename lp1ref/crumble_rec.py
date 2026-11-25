@@ -138,16 +138,100 @@ def gotos(stage, until=None, after=None):
     return out
 
 
+# ---------------------------------------------------------------- recording plans (Crumble 2026-11-24, lead's follow-up)
+# What LP1 records at run time is LP1's own animation: it never goes in git. `record` regenerates it from the player's
+# LP1 copy into work\scratch\crumble\lp1\<plan>\ (rec_<plan>.bin + events.json); lp1-port\lp1_crumble.py extract then
+# writes lp1-port\crumble_data\*.npz (git-ignored). Same plans as the 2026-11-24 runs in game\LP1o.
+RAW = os.path.join(ROOT, "work", "scratch", "crumble", "lp1")
+
+
+# s223 tour points (the compare tour's zone spots, Parity's events\s223.txt): start -> the hatch, the hatch -> h0
+S223_TO_HATCH = [(19500, 30, -49350), (19450, 30, -49205), (18900, 30, -49000), (17855, 40, -49192), (17100, 100, -48950), (17074, 100, -48754), (17064, 1443, -50021), (17590, 1518, -50455), (17585, 1518, -50465), (17475, 1518, -50850), (17448, 1518, -52000)]
+S223_HATCH_TO_H0 = [(17448, 1518, -52500), (17475, 1518, -52720), (17465, 1250, -53735), (17017, -37, -54000), (16900, -14, -53500), (16842, -27, -55753), (16895, -2, -56125), (16862, 7, -56208), (15675, 101, -55700), (13425, 86, -54925), (13250, 86, -54802), (13402, 102, -54006), (12477, 102, -54292), (12477, 102, -54292), (12450, 86, -53769)]
+S223_AFTER_HATCH = [(17448, 1518, -52500), (17475, 1518, -52720)]   # h4 (13/4), h9 (13/11)
+
+
+def _flags14(L):
+    m = L.call("flags").get("mission", [])
+    return int(m[6], 16) if len(m) > 6 else 0
+
+
+def _plan_hatch(L, C, lp, out):
+    """s223: the leader's walk to the hatch; h5 again once his 14/0 is set; record the hatch + leader 25 s"""
+    lp.load("s223")
+    for p in S223_TO_HATCH:
+        lp.goto(p); time.sleep(1.8); lp.recover(None)
+    t = time.time()
+    while not (_flags14(L) & 0x80000000) and time.time() - t < 20:     # the leader works the lock: 14/0
+        time.sleep(0.5)
+    print(L.call("rec", "start", "hatch", 119 * 25, "class=uOm863f", "class=uHm04"))
+    for _ in range(12):                                                  # h5 clears 14/0 (the hatch walk starts)
+        if not (_flags14(L) & 0x80000000):
+            break
+        lp.goto([17448, 1518, -52000]); time.sleep(1.0)
+    for p in S223_AFTER_HATCH:
+        lp.goto(p); time.sleep(1.0)
+    t = time.time()
+    while not (_flags14(L) & 0x20000000) and time.time() - t < 30:     # 14/2 = the burst
+        time.sleep(0.1)
+    time.sleep(10.0)                                                     # LP1 removes it 8.67 s later
+    print(L.call("rec", "stop"))
+
+
+def _plan_nevec(L, C, lp, out):
+    """s223 on from the hatch to h0: the quake, 13/1 and the Green Eye; record the two group-50 structures 15 s"""
+    for p in S223_HATCH_TO_H0:
+        lp.goto(p); time.sleep(1.8); r = lp.recover(None)
+    print(L.call("rec", "start", "nevec2", 119 * 15, "class=uOm8604@14344,125,-58060,3500", "class=uOm8606@14344,125,-58060,3500"))
+    t = time.time()
+    while time.time() - t < 12:                                          # teleports can fail while you hang on a ledge
+        L.call("teleport", 11900, 69, -53750); time.sleep(1.5)
+        if any(e.get("kind") == "lp1_group_woken" and e.get("group") == 10 for e in L.call("events", "--limit", "60").get("events", [])):
+            break
+    time.sleep(12.0)
+    print(L.call("rec", "stop"))
+
+
+PLANS = {"hatch": (_plan_hatch, "hatch"), "nevec": (_plan_nevec, "nevec2")}
+
+
+def record(instance, plans):
+    import shutil
+    import lp1door as L
+    import compare as C
+    L.set_instance(instance)
+    C.AGENT = os.environ.get("LPC_AGENT", "crumble")
+    lp = C.Lp1()
+    try:
+        for name in plans:
+            fn, raw = PLANS[name]
+            out = os.path.join(RAW, raw)
+            os.makedirs(out, exist_ok=True)
+            seq = L.call("events", "seq")["seq"] if L.door_open() else 0
+            fn(L, C, lp, out)
+            src = os.path.join(L.RUN, "shots", "rec_%s.bin" % raw)
+            shutil.copy(src, out)
+            json.dump(L.call("events", "since", seq, "--limit", "0"), open(os.path.join(out, "events.json"), "w"), indent=1)
+            print("%s: %s" % (name, os.path.join(out, "rec_%s.bin" % raw)))
+    finally:
+        if L.door_open():
+            L.stop()
+
+
 def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd")
     ap.add_argument("arg", nargs="?")
     ap.add_argument("--unit")
+    ap.add_argument("--lp1", default=os.environ.get("LP1_INSTANCE", "LP1o"))
+    ap.add_argument("--plans", default="hatch,nevec")
     a = ap.parse_args(argv)
     if a.cmd == "dump":
         dump(a.arg, a.unit)
+    elif a.cmd == "record":
+        record(a.lp1, [x for x in a.plans.split(",") if x])
     else:
-        ap.error("unknown command (plans are driven from crumble_plans.py in work\\scratch\\crumble)")
+        ap.error("commands: dump <rec.bin> [--unit cls] | record [--lp1 LP1x] [--plans hatch,nevec]")
 
 
 if __name__ == "__main__":
