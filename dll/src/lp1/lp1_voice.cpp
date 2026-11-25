@@ -39,6 +39,8 @@
 #include <vector>
 
 using door::Json;
+namespace door { void ProbeEvent(const char* kind, const Json& data); }   // door/probe.cpp (Sound 2026-11-24)
+void Lp1CueLogFrame();                                                     // lp1_cuelog.cpp (Sound 2026-11-24)
 
 namespace {
 
@@ -224,7 +226,8 @@ std::string g_stage;            // the LP1 stage our per-stage state belongs to
 int g_mission = -1;
 BYTE* g_stageStrq = nullptr;    // our reference on lpc\<stage>\sound\bgm (released on stage change)
 bool g_stageStrqTried = false;
-struct Item { int kind, no; const Row* row; double start, total, voiceEnd = 0; int step = 0; bool direct = false; };
+struct Item { int kind, no; const Row* row; double start, total, voiceEnd = 0; int step = 0; bool direct = false;
+              double click4 = 0, click4b = 0; };   // Sound 2026-11-24: LP1's request-4 clicks (Tick)
 std::deque<Item> g_items;       // mirrors mission.cpp's subtitle queue
 double g_queueEnd = 0;
 struct Line { BYTE* res = nullptr; int req = -1; double until = 0; std::string what; } g_line;
@@ -236,6 +239,7 @@ bool g_ak10Music = false;         // s223: BGM00007 started for uAk10
 double g_resultsAt = 0;          // the results theme waits for a running fade (or it would fade too)
 bool g_resultsArmed = false;      // Cine2 2026-11-06: mission clear seen; the theme starts when the Action Report opens
 std::set<u8*> g_ak00Engaged;
+std::set<u8*> g_bgm5Owners;       // Sound 2026-11-24: uAk00 that played BGM 5 (their death fades it, LP1 0x0072DBA0)
 double g_nextUnitScan = 0;
 
 void Event(const char* fmt, ...) {
@@ -245,6 +249,7 @@ void Event(const char* fmt, ...) {
     _vsnprintf_s(b, _TRUNCATE, fmt, a);
     va_end(a);
     Log("lp1 voice: %s", b);
+    { Json j = Json::Object(); j["text"] = std::string(b); door::ProbeEvent("lp1_audio", j); }   // Sound 2026-11-24: cue lists
     g_events.push_back(b);
     while (g_events.size() > 30) g_events.pop_front();
 }
@@ -261,7 +266,8 @@ const Row* FindRow(int kind, int no) {
     for (auto& r : g_rows) if (r.mission == m && r.msg == no && InList(r.stages, st)) return &r;
     return nullptr;
 }
-float PageSeconds(int no) { auto it = g_pageSec.find(no); return it == g_pageSec.end() ? 6.f : it->second; }
+// Sound 2026-11-24: page_seconds.txt sums the wait codes at n / 30 s; LP1 shows a page n / 60 s (mission.cpp)
+float PageSeconds(int no) { auto it = g_pageSec.find(no); return (it == g_pageSec.end() ? 6.f : it->second) * Lp1RadioPageScale(); }
 
 void StopLine() {
     if (g_line.res) SafeSeStop(g_line.res, g_line.req);
@@ -313,6 +319,7 @@ void OnStage(const std::string& st, double now) {
     g_mission = Lp1MissionNumber();
     g_bossSeen = g_bossDown = g_clearSeen = false;
     g_ak00Engaged.clear();
+    g_bgm5Owners.clear();
     g_ak10Music = false;
     g_fadeN = 0;
     g_resultsAt = 0;
@@ -340,7 +347,7 @@ struct FadeVoice { BYTE* res; int a, b; float start; };
 FadeVoice g_fade[16];
 int g_fadeN = 0;
 double g_fadeT0 = 0, g_fadeLen = 0;
-int CollectL1(FadeVoice* out, int max, BYTE* except) {
+int CollectL1(FadeVoice* out, int max, BYTE* except, int onlyReq = -1) {
     int k = 0;
     __try {
         BYTE* snd = *kSound;
@@ -352,6 +359,7 @@ int CollectL1(FadeVoice* out, int max, BYTE* except) {
             if (!((st != 0 && ss != 2) || ss == 1 || ss == 5)) continue;
             BYTE* r = *(BYTE**)(v + 0x4E8);
             if (!r || r == except || *(int*)(v + 0x2C) != kGroupL1) continue;
+            if (onlyReq >= 0 && *(int*)(v + 0x20) != onlyReq) continue;   // Sound 2026-11-24: one track (FadeTrack)
             out[k++] = FadeVoice{r, *(int*)(v + 0x1C), *(int*)(v + 0x24), *(float*)(v + 0x78)};
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -370,6 +378,22 @@ int StartFade(float seconds, BYTE* except, double now) {
     g_fadeLen = seconds;
     if (seconds <= 0.f) { for (int i = 0; i < g_fadeN; i++) SafeVoiceStop(g_fade[i]); int n = g_fadeN; g_fadeN = 0; return n; }
     return g_fadeN;
+}
+// Sound 2026-11-24: fade only one LP1 track of this stage (LP1 fadeBgm on its slot); joins a running fade
+bool FadeTrack(int bgmNo, float seconds, double now) {
+    auto it = g_music.find(g_stage);
+    if (it == g_music.end()) return false;
+    for (auto& t : it->second) {
+        if (t.bgm != bgmNo) continue;
+        FadeVoice f[16];
+        int k = CollectL1(f, 16, nullptr, t.request);
+        if (!k) { Event("fade BGM%05d: not playing", bgmNo); return false; }
+        if (g_fadeN) { for (int i = 0; i < k && g_fadeN < 16; i++) g_fade[g_fadeN++] = f[i]; }   // rides the running fade
+        else { for (int i = 0; i < k; i++) g_fade[i] = f[i]; g_fadeN = k; g_fadeT0 = now; g_fadeLen = seconds; }
+        Event("fade BGM%05d over %.1f s (%d voice(s))", bgmNo, seconds, k);
+        return true;
+    }
+    return false;
 }
 void FadeTick(double now) {
     if (!g_fadeN) return;
@@ -472,6 +496,11 @@ bool GroupAwake(int g) {
 
 // s104: LP1's uAk00 family starts BGM 5 (on its slot 2) when it appears (states 5 / 0x10, 0x00734500 / 0x00734C90).
 // LP2 runs its own uAk00 code, so we take "woken, alive and within 40 m of you" as the appearance, once per unit.
+// Sound 2026-11-24 (WP-H, s104-AU03): LP1's state05 plays it only for variant 6 (unit +0xB88; s104's mound / parking lot
+// uAk00, group 41); variant 5 (the roof Akrid, group 42) plays it when it lands (state10 step 7: lp1_audit.cpp calls
+// Lp1MusicLayer); the 40 m rule started it ~6 s early at the wake. Each unit that played it (flag +0x232B) fades it
+// out over 30 frames when it dies (uAk00::vfunc_326 0x0072DBA0) or goes away (dtor 0x00728F90: fadeBgm(2, 0, 30, 1)):
+// LP1 s104 tour, group 41 deleted by zone 5 -> BGM00005 off 1 s later. WatchAk00Owners does that.
 void WatchAk00(double now) {
     if (now < g_nextUnitScan) return;
     g_nextUnitScan = now + 0.25;
@@ -482,6 +511,7 @@ void WatchAk00(double now) {
     EachUnit([&](u8* u, int) {
         DWORD t = 0;
         if (hit || !Rd(u + 0x1C, &t) || (t & 0xFFFFFF00) != 0x03000000 || g_ak00Engaged.count(u) || !Alive(u)) return;
+        if ((t & 0xFF) != 6) return;   // Sound 2026-11-24: LP1 state05 checks variant 6 (the roof one, 5, plays at its landing)
         u8 g = 0xFF;
         Rd(u + 0xCD1, &g);
         if (!GroupAwake(g)) return;
@@ -494,6 +524,19 @@ void WatchAk00(double now) {
     g_ak00Engaged.insert(hit);
     Event("s104: uAk00 %p woke within 40 m: LP1 plays BGM00005 here (its own slot 2, over the stage track)", hit);
     StartBgm(5, false, now);
+    g_bgm5Owners.insert(hit);
+}
+// Sound 2026-11-24: a uAk00 that played BGM 5 fades it out (1 s) when it dies or is deleted (LP1 0x0072DBA0 / 0x00728F90)
+void WatchAk00Owners(double now) {
+    if (g_bgm5Owners.empty()) return;
+    std::set<u8*> alive;
+    EachUnit([&](u8* u, int) { if (g_bgm5Owners.count(u) && Alive(u)) alive.insert(u); });
+    for (auto it = g_bgm5Owners.begin(); it != g_bgm5Owners.end();) {
+        if (alive.count(*it)) { ++it; continue; }
+        Event("s104: uAk00 %p that played BGM00005 is dead / gone: LP1 fadeBgm(2, 0, 30, 1)", *it);
+        it = g_bgm5Owners.erase(it);
+        FadeTrack(5, 1.f, now);
+    }
 }
 
 // s223: LP1's uAk10 (group 10, woken by AreaSet s0 once mission [5].1 is set) gets think command 0xF, which plays
@@ -548,12 +591,30 @@ void Tick(double now) {
             if (now > it.start + it.total) { it.step = 3; }   // missed while the game didn't update: skip it
             else {
                 it.step = 1;
-                if (it.row) { StartLine(it.row, now); it.voiceEnd = now + it.row->voice; }
+                if (it.row) {
+                    StartLine(it.row, now);
+                    it.voiceEnd = now + it.row->voice;
+                    // Sound 2026-11-24 (LP1 uIdMessage00::vfunc_15_update 0x0095CC70): the end click (request 4) waits
+                    // for isSePlaying(line) == 0, which is already true a few frames after the line was requested
+                    // (the SE queue hasn't started it yet): LP1 clicks 0.14 s after every line starts (measured on 8
+                    // lines in s104 / s223), not at its end. A later page of the same message re-arms it while the
+                    // line still plays: then it clicks again when the line ends (+0.4 s; s104 58 / 48).
+                    it.click4 = now + 0.14;
+                    float first = 0.f;
+                    if (Lp1MissionPages(it.kind, it.no, &first) > 1 && it.row->voiced && it.row->voice > first)
+                        it.click4b = it.voiceEnd + 0.4;
+                }
             }
         }
-        if (it.step == 1 && it.row && now >= it.voiceEnd) { Click(it.row, 4); it.step = 2; }   // LP1 0x0095C310
+        if (it.step >= 1 && it.row && it.click4 && now >= it.click4) { Click(it.row, 4); it.click4 = 0; }   // LP1 0x0095C310
+        if (it.step >= 1 && it.row && it.click4b && now >= it.click4b) { Click(it.row, 4); it.click4b = 0; }
         if (it.step >= 1 && now >= it.start + it.total) {                                      // window closes
-            if (it.row && it.step < 3) Click(it.row, it.row->close);                            // LP1 0x0095C4E0
+            // Sound 2026-11-24: LP1's close click (0x0095C4E0) plays when no message is up any more; a queued message
+            // that starts at once keeps the window open (s104: no click between 58 and 65, 65 and 45)
+            bool next = false;
+            for (size_t k = i + 1; k < g_items.size(); k++)
+                if (g_items[k].start <= it.start + it.total + 0.1) { next = true; break; }
+            if (it.row && it.step < 3 && !next) Click(it.row, it.row->close);
             it.step = 3;
         }
         if (it.step == 3) { g_items.erase(g_items.begin() + i); continue; }
@@ -626,6 +687,7 @@ void Lp1VoiceReportOpened() {
 
 void Lp1VoiceFrame() {
     InitOnce();
+    Lp1CueLogFrame();   // Sound 2026-11-24: stream voice starts / ends as door events
     if (!g_on || !Lp1MissionOn()) return;
     double now = Now();
     std::string st = Lp1MissionStage();
@@ -635,7 +697,7 @@ void Lp1VoiceFrame() {
     FadeTick(now);
     WatchZones(now);
     WatchBossAndClear(now);
-    if (st == "s104") WatchAk00(now);
+    if (st == "s104") { WatchAk00(now); WatchAk00Owners(now); }
     if (st == "s223") WatchS223(now);
 }
 
@@ -666,6 +728,29 @@ bool Lp1VoicePlay(int kind, int no) {
 }
 void Lp1VoiceStop() { if (g_init) StopLine(); }
 float Lp1VoiceSeconds(int kind, int no) { InitOnce(); const Row* r = FindRow(kind, no); return r && r->voiced ? r->voice : 0.f; }
+
+// Sound 2026-11-24: LP1 uAk00::state05 / state10: playBgm(2, 5); 0x006913a0(2, 0x7F, 0, 0); 0x0068f080(2, 0). On a
+// slot that already plays the track playBgm returns early (the level call puts it back to full; ours keeps its level).
+bool Lp1MusicLayer(int bgmNo, void* owner) {
+    if (owner && bgmNo == 5) g_bgm5Owners.insert((u8*)owner);   // its death fades the track (LP1 +0x232B)
+    InitOnce();
+    if (!g_on || g_stage.empty()) return false;
+    double now = Now();
+    auto it = g_music.find(g_stage);
+    if (it == g_music.end()) return false;
+    for (auto& t : it->second) {
+        if (t.bgm != bgmNo) continue;
+        BYTE* res = StageStrq();
+        if (res && StreamPlaying(res, t.request)) {
+            Event("layer BGM%05d: already plays (LP1 playBgm(2, %d) returns early there)", bgmNo, bgmNo);
+            return true;
+        }
+        Event("layer BGM%05d: LP1 playBgm(2, %d) on slot 2 (over the stage track)", bgmNo, bgmNo);
+        return StartRequest(t.request, false, now);
+    }
+    Event("layer BGM%05d is not one of %s's tracks", bgmNo, g_stage.c_str());
+    return false;
+}
 
 bool Lp1MusicBgm(int bgmNo) {
     InitOnce();
