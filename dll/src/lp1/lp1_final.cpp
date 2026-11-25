@@ -6,8 +6,8 @@
 //    (0x009CDD80) every frame while system flags 0x6000000 are clear: global[1] (KIND 1) bit n = "hint wanted", global[2]
 //    (KIND 2) bit n = "hint shown". The first n (0..8) with 1/n set and 2/n clear: 2/n is set and the exposition screen
 //    (uIdExposition00) is asked for page (n = 0..6 -> 1..7, 7 -> 9, 8 -> 6) through FUN_006687F0 (page, 1, 0). One per
-//    frame. That screen pauses LP1 (sUnit lines 0..24) until A is pressed. We set 2/n and log the page; there is no
-//    exposition screen in our build yet (open item for the UI), so nothing pauses.
+//    frame. That screen pauses LP1 (sUnit lines 0..24) until A is pressed. We set 2/n and log the page; Hint
+//    2026-11-24: lp1_hints.cpp shows it (our card, LP2's pause) and holds our LP1 scripting meanwhile.
 //    s223: the tutorial Akrid's damage reaction (cThinkEmAk09::damageReaction 0x006E5C20, mission 0) sets 13/15 AND
 //    1/1 (global[1] 0x40000000) = page 2 "Thermal Energy (T-ENG) and the Harmonizer". Our stand-in for 13/15 is in
 //    stage_s223.cpp; here 1/1 follows it.
@@ -27,6 +27,7 @@
 //    (13/1, LP1's "pieces appear and drop"), so nothing of group 42 shows early.
 #include "../lpc.h"
 #include "mission.h"
+#include "lp1_hints.h"   // Hint 2026-11-24
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -100,7 +101,8 @@ void GlobalHints() {
             S(2, n, who);
             g_hints++;
             Lp1MissionLog("final: LP1 tutorial hint 1/%d -> 2/%d: LP1 shows exposition page %d here and pauses until A "
-                          "(uIdExposition00; not drawn in our build)", n, n, kPage[n]);
+                          "(uIdExposition00; ours: lp1_hints.cpp)", n, n, kPage[n]);
+            Lp1HintRequest(kPage[n], n, who);   // Hint 2026-11-24: drawn by our UI, the game held until it is closed
             return;   // one per frame, like LP1
         }
     }
