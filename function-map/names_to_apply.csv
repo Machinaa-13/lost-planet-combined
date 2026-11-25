@@ -34130,6 +34130,19 @@ address,kind,namespace,name,confidence,evidence
 0x00e2a5b0,function,uShellA3,stepFollowOwner,high,"Akfix 2026-11-24: kinds 2/10: capsule from pos to owner pos + (+0x1430), dies when owner +0x1120 & p7 is 0; new hit id every 10 frames"
 0x00b14b10,function,uAkrid,lifeGlowColour,high,"Akfix 2026-11-24: (out, material, life ratio, x): per-class colour curves vtable +0x6BC..+0x6C8 (uAk09 family: 227, 100, 0, x3 at full life)"
 0x00b163c0,function,uAkrid,setLifeGlow,high,Akfix 2026-11-24: lifeGlowColour -> setMaterialGlow unless damage-flash bits (+0xCC0 4/8/0x10); LP2's version of LP1 0x007BBB20
+0x004934d0,function,sRender,loadPerfFunctions,high,LoadLibraryA(d3d9.dll) then GetProcAddress D3DPERF_GetStatus/SetOptions/BeginEvent/EndEvent/SetMarker into 0x018DE7D0..E0; called once from sRender::sRender (Rig 2026-11-24)
+0x018de7d0,label,,g_pD3DPERF_GetStatus,high,sRender::initDevice: non-zero -> fatal ERR0A Failed to initialize PIX (anti-PIX); RenderDoc makes it non-zero (Rig 2026-11-24)
+0x018de7d4,label,,g_pD3DPERF_SetOptions,high,called first in sRender::initDevice (Rig 2026-11-24)
+0x018de7cc,label,,g_hD3D9Perf,high,HMODULE of d3d9.dll loaded by 0x004934D0 (Rig 2026-11-24)
+0x009c3ca0,function,uCharacterBase,updateEnergy,high,"Thermal 2026-11-24: port of LP1 0x0070E4D0 (RET 4): pending +0x18E8 at 4.5 x mTrueDeltaTime, over-time drain from table 0x017B8DB0 / 0x017B8DF8 [+0x13C8] (humans: <= 1.5 -> 0, so LP2 has no on-foot drain; uVs05 idle ~0.4 / s); hooked by lp1_teng.cpp"
+0x009c3ac0,function,uCharacterBase,addEnergy,high,"Thermal 2026-11-24: port of LP1 0x00701AB0: mEnergy += delta (x2 with +0xCC4 bit 0x10000), < 1 -> 0, stats for the local players 0x01852068 / 0x0185206C"
+0x00c778c0,function,uHuman,healDriver,high,Thermal 2026-11-24: port of LP1 0x00842980 (RET 4): +0x21CC state 0 0x00C54E50 -> 1 delay +0x21D8 (0x01873954 = 90 ticks) -> 2 step 0x00C54FC0 -> 3 cool-down +0x21D4 (0x01875580) -> 0
+0x00c54e50,function,uHuman,healStartTest,high,"Thermal 2026-11-24 (RET 4): player-side, offline, alive, life / max < 0x0187513C (1.0), T-ENG left, not 0x009B5360 / 0x009B5390 / 0x009B53C0"
+0x00c54ee0,function,uHuman,healEnterDelay,high,"Thermal 2026-11-24: state 1, +0x21D8 = 0x01873954 (90 ticks; 30 on Easy in one mode)"
+0x00c76d60,function,uHuman,healBegin,high,"Thermal 2026-11-24: state 2, timer +0x21D0 = 0x01874CC4 (1.0), heal effect 0x00C6E760, +0xCC4 |= 0x100"
+0x00c54fc0,function,uHuman,healStep,high,"Thermal 2026-11-24 (RET 4; char second): per-difficulty heal / cost tables x mTrueDeltaTime; LP2 Normal measured: +2.4 % of life / s for 18 T-ENG / s, below 30 % +1.2 % / s for 54 / s"
+0x00c55340,function,uHuman,healEnd,high,"Thermal 2026-11-24: vfunc +0x114(0, 0x100), state 3, cool-down +0x21D4 = 0x01875580"
+0x00c76e00,function,uHuman,surviveBigHit,high,"Thermal 2026-11-24: port of LP1 0x0083D5B0: hit >= 0x0187384C (0.3) of max with T-ENG -> life 1, muteki +60, heal at once"
 0x00f51050,function,uSoundSeGenerator,updateZones,medium,"Hive2 2026-11-24: per zone: CHECK 0x80000000 + condition (vtable+0x48), CHECK bit 1 = always-on emitter (counted, 0x00F50D40), else inside test 0x00F50A20; shape 1 zones count per GENERATOR NO (+0x32C): first entered starts (0x00F50410), last left stops (0x00F50520); shape 3 every frame"
 0x00f50a20,function,uSoundSeGenerator,zoneInside,medium,Hive2 2026-11-24: shape 1 = convex quad test from corners 0 and 2 + height band (corner y .. +Height0); shape 2 never; shape 3 line
 0x00f50410,function,uSoundSeGenerator,zoneStart,medium,"Hive2 2026-11-24: SUCCESS 1 -> SE request (vtable+0x64 res, request, this, &mPlPos); 2 stream; 4 curve; 8 SET REVERB (vtable+0x58); 0x20 sequence; 0x80 sub mixer"
