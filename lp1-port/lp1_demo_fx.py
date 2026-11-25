@@ -31,6 +31,8 @@ def convert_demo(demo, game, log=print):
     sets = [l.strip() for l in open(sets_txt, encoding="latin1") if l.strip()]
     cv = X.Converter("s223", lpc, log)
     cv.arcs = [mtlib.Arc(p) for p in D.demo_arcs(demo)]
+    cv.light_group = D.lp2_light_group   # Puff 2026-11-24: LP1 type-15 lights light the demo's (shifted) groups
+    cv.element_joints = os.environ.get("LP1FX_ELEMENT_JOINTS", "1") != "0"   # Puff 2026-11-24: each instance on its joint
     core = os.path.join(X.SRC1, "core.arc")
     if os.path.exists(core):
         cv.arcs.append(mtlib.Arc(core))

@@ -46,6 +46,7 @@ constexpr uintptr_t kEntrance = 0x00A03B00;
 constexpr uintptr_t kPlanetMain = 0x018D08AC;      // g_sMain: LP1 mission word [n] (LP2 copy) at +0x14638 + 4n
 constexpr uintptr_t kGetResource = 0x0049FE10, kResMgr = 0x018D0CCC;
 constexpr uintptr_t kEflGetDTI = 0x0067FA10, kTexGetDTI = 0x00544790, kEanGetDTI = 0x00756080;
+constexpr uintptr_t kModGetDTI = 0x00545A60;   // rModel::getDTI (Puff 2026-11-24: s10422's glass shard models)
 constexpr uintptr_t kSpawn = 0x008424A0, kEffectMgr = 0x018DE7F0;
 constexpr int kEffectLine = 0x30;
 constexpr int kOffStep = 0x1B, kOffTimer = 0xB80;  // LP2 unit: act step byte, the state's frame timer (param_1[0x2e0])
@@ -100,7 +101,7 @@ bool FileThere(const std::string& rel, const wchar_t* ext) {
     return GetFileAttributesW(w.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 void* LoadRes(uintptr_t getDti, const std::string& path) {
-    const wchar_t* ext = getDti == kTexGetDTI ? L".tex" : getDti == kEanGetDTI ? L".ean" : L".efl";
+    const wchar_t* ext = getDti == kTexGetDTI ? L".tex" : getDti == kEanGetDTI ? L".ean" : getDti == kModGetDTI ? L".mod" : L".efl";   // Puff 2026-11-24: .mod
     if (!FileThere(path, ext)) { Log("lp1 audit: missing %s%ls (not loaded)", path.c_str(), ext); return nullptr; }
     void* dti = DtiFrom(getDti);
     void* mgr = nullptr;
@@ -146,7 +147,7 @@ void LoadFx(const char* stage) {
         char a[64] = {}, b[400] = {};
         if (sscanf_s(line, "res %63s %399s", a, (unsigned)sizeof a, b, (unsigned)sizeof b) == 2) {
             res++;
-            void* r = LoadRes(!strcmp(a, "rTexture") ? kTexGetDTI : kEanGetDTI, b);
+            void* r = LoadRes(!strcmp(a, "rTexture") ? kTexGetDTI : !strcmp(a, "rModel") ? kModGetDTI : kEanGetDTI, b);   // Puff 2026-11-24: + rModel
             if (r) { g_held.push_back(r); ok++; }
         } else if (sscanf_s(line, "set %399s", b, (unsigned)sizeof b) == 1) {
             Fx x; x.path = b;

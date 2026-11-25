@@ -36,6 +36,8 @@ constexpr uintptr_t kResMgr = 0x018D0CCC;          // g_sPlanetResource
 constexpr uintptr_t kEflGetDTI = 0x0067FA10;       // rEffectList::getDTI: mov eax, &DTI; ret
 constexpr uintptr_t kTexGetDTI = 0x00544790;       // rTexture::getDTI
 constexpr uintptr_t kEanGetDTI = 0x00756080;       // rEffectAnim::getDTI
+constexpr uintptr_t kModGetDTI = 0x00545A60;       // rModel::getDTI (Puff 2026-11-24: LP1 type-5 effect models)
+uintptr_t ResGetDti(const std::string& cls) { return cls == "rTexture" ? kTexGetDTI : cls == "rModel" ? kModGetDTI : kEanGetDTI; }   // Puff 2026-11-24
 constexpr uintptr_t kSpawn = 0x008424A0;           // sPlanetEffectVFR: create uPlanetEffectVFR(efl, pos, euler, ?, loopFrame), RET 0x14
 constexpr uintptr_t kEffectMgr = 0x018DE7F0;       // g_sPlanetEffectVFR
 constexpr int kEffectLine = 0x30;                  // move line the spawn registers on
@@ -332,7 +334,7 @@ bool FileThere(const char* path, const wchar_t* ext) {
 }
 
 void* LoadRes(uintptr_t getDti, const char* path) {
-    const wchar_t* ext = getDti == kTexGetDTI ? L".tex" : getDti == kEanGetDTI ? L".ean" : L".efl";
+    const wchar_t* ext = getDti == kTexGetDTI ? L".tex" : getDti == kEanGetDTI ? L".ean" : getDti == kModGetDTI ? L".mod" : L".efl";   // Puff 2026-11-24: .mod
     // everything but archive effect paths must exist as a loose file
     if ((_strnicmp(path, "effect\\", 7) || strchr(path, '.')) && !FileThere(path, ext)) { Log("lp1 fx: missing %s%ls (not loaded)", path, ext); return nullptr; }
     void* dti = DtiFrom(getDti);
@@ -347,7 +349,7 @@ void LoadDeps() {   // once per stage load; references are kept (the files stay 
     int ok = 0;
     for (Res& r : g_res) {
         if (r.res) { ok++; continue; }
-        r.res = LoadRes(r.cls == "rTexture" ? kTexGetDTI : kEanGetDTI, r.path.c_str());
+        r.res = LoadRes(ResGetDti(r.cls), r.path.c_str());   // Puff 2026-11-24: + rModel
         if (r.res) ok++; else Log("lp1 fx: %s %s did not load", r.cls.c_str(), r.path.c_str());
     }
     Log("lp1 fx: %d / %zu textures + anims loaded", ok, g_res.size());
@@ -856,7 +858,7 @@ bool Lp1FxSpawnHit(const char* efl, const float pos[3], const float from[3]) {
             fclose(f);
         }
         int ok = 0;
-        for (Res& r : g_evRes) { r.res = LoadRes(r.cls == "rTexture" ? kTexGetDTI : kEanGetDTI, r.path.c_str()); ok += r.res != nullptr; }
+        for (Res& r : g_evRes) { r.res = LoadRes(ResGetDti(r.cls), r.path.c_str()); ok += r.res != nullptr; }   // Puff 2026-11-24: + rModel
         Log("lp1 fx: event hit effects: %d / %zu textures + anims loaded (lpc\\fx\\unit\\ev_fx.txt)", ok, g_evRes.size());
     }
     void*& res = g_evEfl[efl];
