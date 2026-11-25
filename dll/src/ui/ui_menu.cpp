@@ -91,13 +91,13 @@ const RuleDef kRules[] = {
     {L"EnemyScaling", "ENEMY SCALING", {"Auto", "Off"}, 2, false, "Co-op: more enemies for more players."},
     // Akfix 2026-11-24 (Chris, notes\coop-scaling.md): co-op enemy HEALTH on Lost Planet missions only, per unit
     // (src\lp1\lp1_tough.cpp reads them live through HostRule(): a guest gets the host's values)
-    {L"CoopHealthPerPlayer", "CO-OP ENEMY HEALTH", {"+50% per player", "+25% per player", "+75% per player", "+100% per player", "Off"}, 5, true,
+    {L"CoopHealthPerPlayer", "CO-OP ENEMY HEALTH", {"+50% per player", "+25% per player", "+100% per player", "Off"}, 4, true,
      "Lost Planet missions: enemy health grows with every extra player (2 players = 1.5x at +50%). Enemies keep their "
      "share of health when someone joins or leaves. Lost Planet 2 chapters keep Capcom's own tuning.",
-     {"0.5", "0.25", "0.75", "1", "0"}},
-    {L"CoopBotWeight", "AI PARTNERS COUNT AS", {"Half a player", "No player", "A quarter player", "Three quarters", "A full player"}, 5, true,
+     {"0.5", "0.25", "1", "0"}},
+    {L"CoopBotWeight", "AI PARTNERS COUNT AS", {"Half a player", "No player", "A quarter player", "A full player"}, 4, true,
      "How much each AI partner adds to the co-op enemy health above (Lost Planet missions only).",
-     {"0.5", "0", "0.25", "0.75", "1"}},
+     {"0.5", "0", "0.25", "1"}},
     // Thermal 2026-11-24 (Chris: T-ENG drain is a modifier choice; the host's applies to everyone): src\lp1\lp1_teng.cpp
     {L"ThermalEnergy", "THERMAL ENERGY", {"Normal", "LP1 drain", "Infinite"}, 3, true,
      "Normal: LP2's rules. LP1 drain: LP1's rules in both campaigns: T-ENG runs down all the time (3 a second on "
