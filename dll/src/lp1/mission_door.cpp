@@ -32,6 +32,7 @@
 namespace door {
 
 Json DemoCommand(const std::vector<std::string>& args, const std::string& agent);   // Cine 2026-11-03 (lp1_demo.cpp)
+Json ToughCommand(const std::vector<std::string>& args, const std::string& agent);  // Akfix 2026-11-24 (lp1_tough.cpp)
 
 Json MissionCommand(const std::vector<std::string>& args, const std::string& agent) {
     auto arg = [&](size_t i) { return i < args.size() ? args[i] : std::string(); };
@@ -39,6 +40,7 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
     if (sub.empty() || sub == "status" || sub == "flags" || sub == "zones") return Lp1MissionJson(sub.empty() ? "status" : sub);
     if (sub == "doors") return Lp1DoorsJson();   // Hatch 2026-11-02
     if (sub == "ak10") return Ak10Command(args, agent);   // Ak10 2026-11-03: LP1 uAk10 status (lp1_ak10.cpp)
+    if (sub == "tough") return ToughCommand(args, agent);   // Akfix 2026-11-24: LP1 toughness / co-op health (lp1_tough.cpp)
     if (sub == "grapple") return Lp1GrappleJson();        // Squad2 2026-11-08: AI grapple spots / events (lp1_grapple.cpp)
     if (sub == "crumble") return CrumbleCommand(args, agent); // Crumble 2026-11-24: LP1 break sequences (lp1_crumble.cpp)
     if (sub == "break") return BreakCommand(args, agent); // Props2 2026-11-08: LP1 breakables (lp1_break.cpp)
