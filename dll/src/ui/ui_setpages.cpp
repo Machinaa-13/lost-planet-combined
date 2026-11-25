@@ -362,6 +362,15 @@ const PRow kDisplay[] = {
     {"LP1 FILTER COLOUR", "How much of LP1's colour (saturation / tint) change the filter uses. 1.00 = all, 0.50 = half.", 0,
      V { sprintf_s(o, n, "%.2f", Lp1LookFilterValue(2)); },
      S { float v = Step(Lp1LookFilterValue(2), d, 0.05f, 0.f, 1.f); WriteF(L"LP1Look", L"FilterSaturation", v); Lp1LookFilterSet(2, v); }, nullptr},
+    // Flake 2026-11-25 (Chris: "Those snow particles, just make them small and unobtrusive. They clip with enemies and
+    // block line of sight."): [Display] WeatherParticles / WeatherOpacity, src\lp1\lp1_fx.cpp, live
+    {"WEATHER PARTICLES", "LP1 campaign snow flakes. Small: small at any screen shape and field of view, and none right in "
+                          "front of the camera. LP1: the original game's size (they grow on wide screens).", 0,
+     V { Put(o, n, Lp1FxWeatherValue(0) == 1 ? "LP1" : "Small"); },
+     S { (void)d; int v = Lp1FxWeatherValue(0) == 1 ? 2 : 1; IniWrite(L"Display", L"WeatherParticles", v == 1 ? "LP1" : "Small"); Lp1FxWeatherSet(0, v); }, nullptr},
+    {"WEATHER PARTICLE OPACITY", "How strongly the LP1 campaign's snow flakes show. 100% = full.", 0,
+     V { sprintf_s(o, n, "%d%%", Lp1FxWeatherValue(1)); },
+     S { int v = Lp1FxWeatherValue(1) + d * 10; v = v < 10 ? 10 : v > 100 ? 100 : v; WriteI(L"Display", L"WeatherOpacity", v); Lp1FxWeatherSet(1, v); }, nullptr},
     // Expo 2026-11-07: LP2's own picture rows (src\exposure.cpp)
     HEADER("LP2"),
     {"EXPOSURE (LP2)", "LP2 campaign and its cut-scenes: scene exposure before tone mapping, in camera stops (EV), like a "
