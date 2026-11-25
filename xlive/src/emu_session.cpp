@@ -8,9 +8,14 @@
 //   ctx, props    the host's user contexts/properties at create time ("id:value,..."), used as search filters
 //   qos           hex of the host's XNetQosListen data (LP2 can carry session details there)
 //   host          host's display name
+//   rules         the host's LPC.ini [Rules] ("Key=Value\n...", host rules such as THERMAL ENERGY; Thermal 2026-11-24)
 // Joining: XSessionCreate without the HOST flag (LP2 does this after a search or an invite) joins the lobby whose
 // session id matches. LP2's own member protocol, host migration and drop handling run unchanged on top.
 // Invites: platform JoinRequested -> join the lobby -> XN_LIVE_INVITE_ACCEPTED -> XInviteGetAcceptedInfo.
+// Host rules (Thermal 2026-11-24): our dinput8.dll puts its [Rules] into the process environment variable
+// LPC_HOST_RULES_OUT; a host publishes it as lobby data "rules" (WriteLobby, and again when it changes). A client
+// in a session with a lobby gets LPC_HOST_RULES_IN = "v1\n" + the host's rules (removed when it isn't one), which
+// dinput8.dll reads (src\lp1\lp1_teng.cpp HostRule). Environment variables: no extra exports or ordinals.
 // System Link over Steam: LAN broadcasts go to the other members of our lobbies, so a friend who accepted an invite
 // also finds the host through LP2's System Link search.
 #include "emu.h"
@@ -131,6 +136,14 @@ static void ReadLobby(uint64_t lobby) {
     g_lobbies[lobby] = v;
 }
 
+static std::string HostRulesOut() {   // Thermal 2026-11-24: set by dinput8.dll
+    static char buf[16384];
+    DWORD n = GetEnvironmentVariableA("LPC_HOST_RULES_OUT", buf, sizeof(buf));
+    return n > 0 && n < sizeof(buf) ? std::string(buf, n) : std::string();
+}
+static std::string g_rulesPublished;   // Thermal 2026-11-24: what our host lobbies carry
+static std::string g_rulesIn = "-";    // Thermal 2026-11-24: what LPC_HOST_RULES_IN holds ("-" = never set)
+
 static void WriteLobby(Session* s) {
     IPlatform* p = P();
     if (!p || !s->lobby || p->LobbyOwner(s->lobby) != p->SelfId()) return;
@@ -160,6 +173,8 @@ static void WriteLobby(Session* s) {
     p->LobbySetData(s->lobby, "ctx", c);
     p->LobbySetData(s->lobby, "props", pr);
     p->LobbySetData(s->lobby, "host", p->SelfName());
+    g_rulesPublished = HostRulesOut();   // Thermal 2026-11-24: host rules
+    p->LobbySetData(s->lobby, "rules", g_rulesPublished);
     std::string qos = LocalQosBlob(&s->info.sessionID);
     p->LobbySetData(s->lobby, "qos", Hex(qos.data(), qos.size()));
 }
@@ -646,7 +661,23 @@ void SessionsFrame() {
             if (s->host && s->lobby && p->LobbyOwner(s->lobby) == p->SelfId()) {
                 std::string cur = p->LobbyGetData(s->lobby, "info");
                 if (cur != Hex(&s->info, sizeof(s->info))) WriteLobby(s);
+                else if (HostRulesOut() != g_rulesPublished) {   // Thermal 2026-11-24: the host changed a rule
+                    g_rulesPublished = HostRulesOut();
+                    p->LobbySetData(s->lobby, "rules", g_rulesPublished);
+                    Logf("emu: host rules republished (%u bytes)", (unsigned)g_rulesPublished.size());
+                }
             }
+        }
+        // Thermal 2026-11-24: a client hands the host's rules to dinput8.dll
+        std::string in;
+        bool client = false;
+        for (auto& kv : g_sess)
+            if (!kv.second->host && kv.second->lobby) { client = true; in = "v1\n" + p->LobbyGetData(kv.second->lobby, "rules"); break; }
+        if (!client) in.clear();
+        if (in != g_rulesIn) {
+            SetEnvironmentVariableA("LPC_HOST_RULES_IN", client ? in.c_str() : nullptr);
+            if (client || g_rulesIn != "-") Logf("emu: host rules for dinput8: %s (%u bytes)", client ? "the host's" : "none (not a client)", (unsigned)in.size());
+            g_rulesIn = in;
         }
     }
 }

@@ -1,6 +1,7 @@
 // Dev door: named fields (read / write with type and range checks), raw memory reads, LPC.ini values, composite reads
 // (scene, player, camera, fps, party, status) and the per-frame sanity check the rollback watch uses.
 // Offsets come from our structs (game\types.h, feel\feel.h) and the notes they cite; add new ones to kFields.
+#include "../lp1/lp1_teng.h"  // Thermal 2026-11-24: teng.* fields (TengDoorGet)
 #include "door_internal.h"
 #include "../feel/feel.h"
 #include "../game/types.h"
@@ -144,6 +145,9 @@ BGF(yieldFps) BGF(chrisRunning)  // Smooth 2026-11-06
 bool SetBg_selfTest(double v) { return BgCopyDoorSet("selfTest", v); }
 #undef BGF
 // Mouse 2026-11-07: the cursor owner (mouseclip.cpp)
+// Thermal 2026-11-24: THERMAL ENERGY host rule read-outs (src\lp1\lp1_teng.cpp)
+#define TENGF(n) bool GetTeng_##n(double* v) { return TengDoorGet("teng." #n, v); }
+TENGF(mode) TENGF(fromHost) TENGF(level) TENGF(drained) TENGF(emptyLoss) TENGF(healLife) TENGF(healEnergy) TENGF(heals) TENGF(steps)
 #define MCF(n) bool GetMc_##n(double* v) { return MouseClipDoorGet(#n, v); }
 MCF(confine) MCF(simulateActive) MCF(simulateLoss) MCF(clipTest) MCF(clipMode) MCF(clipHeld) MCF(clipOurs) MCF(clipBy)
 MCF(clipCaller) MCF(clipLastNull) MCF(clipL) MCF(clipT) MCF(clipR) MCF(clipB) MCF(clipNowL) MCF(clipNowT) MCF(clipNowR)
@@ -303,6 +307,15 @@ const Field kFields[] = {
     {"cheat.energy", nullptr, 0, T::Fn, 0, 1, true, "player", "infinite T-ENG: mEnergy kept at mEnergyMax", GetEnergy, SetEnergy},
     {"cheat.notarget", nullptr, 0, T::Fn, 0, 1, true, "player", "notarget: enemies' target searches and getTarget skip you (on foot and your VS)", GetNoTarget, SetNoTarget},  // Ghost 2026-11-06
     {"cheat.notargetHits", nullptr, 0, T::Fn, 0, 0, false, "player", "notarget: times an enemy search / target answer skipped you since the start", GetNoTargetHits, NoSet},  // Ghost 2026-11-06
+    {"teng.mode", nullptr, 0, T::Fn, 0, 0, false, "player", "THERMAL ENERGY rule in force: 0 Normal (LP2), 1 LP1 drain, 2 Infinite ([Rules] ThermalEnergy; a co-op guest: the host's)", GetTeng_mode, NoSet},  // Thermal 2026-11-24
+    {"teng.fromHost", nullptr, 0, T::Fn, 0, 0, false, "player", "1 = the rule came from the session host (co-op guest)", GetTeng_fromHost, NoSet},  // Thermal 2026-11-24
+    {"teng.level", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 difficulty level for the drain (0 Easy .. 3 Extreme, from LP2's difficulty)", GetTeng_level, NoSet},  // Thermal 2026-11-24
+    {"teng.drained", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: T-ENG taken over time since the start", GetTeng_drained, NoSet},  // Thermal 2026-11-24
+    {"teng.emptyLoss", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: life lost with an empty gauge since the start", GetTeng_emptyLoss, NoSet},  // Thermal 2026-11-24
+    {"teng.healLife", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: life healed from T-ENG since the start", GetTeng_healLife, NoSet},  // Thermal 2026-11-24
+    {"teng.healEnergy", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: T-ENG spent on healing since the start", GetTeng_healEnergy, NoSet},  // Thermal 2026-11-24
+    {"teng.heals", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: heals started", GetTeng_heals, NoSet},  // Thermal 2026-11-24
+    {"teng.steps", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: 120 Hz LP1 steps run", GetTeng_steps, NoSet},  // Thermal 2026-11-24
     // chapter shots (dev\shotcam.cpp, Lens 2026-11-02)
     {"shot.hideHud", "shot", (int)offsetof(ShotCam, hideHud), T::B8, 0, 1, true, "shot", "skip every Flash draw (HUD, reticle, subtitles, menus)"},
     {"fx.weather", nullptr, 0, T::Fn, 0, 1, true, "fx", "weather effect drawn (1) or skipped (0): uPlanetEffectVFRWeather draw, vtable slot 9", GetWeather, SetWeather},
