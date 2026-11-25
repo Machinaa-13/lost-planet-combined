@@ -318,13 +318,19 @@ def build(stage):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    force = "--force" in sys.argv
+    global LPC
+    argv = list(sys.argv[1:])
+    if "--out" in argv:   # Hive2 2026-11-24: a game copy's nativePC\lpc (default game\LP2's)
+        k = argv.index("--out")
+        LPC = argv[k + 1]
+        del argv[k:k + 2]
+    args = [a for a in argv if not a.startswith("--")]
+    force = "--force" in argv
     stages = args or stages_all()
     prog = {}
     if os.path.exists(PROGRESS):
         prog = json.load(open(PROGRESS))
-    tools = max(os.path.getmtime(os.path.join(HERE, f)) for f in ("lp1_sound.py", "lp1_sound_strq.py", "lp1_sound_fmt.py", "lp1_sound_amb.py"))
+    tools = max(os.path.getmtime(os.path.join(HERE, f)) for f in ("lp1_sound.py", "lp1_sound_strq.py", "lp1_sound_fmt.py", "lp1_sound_amb.py", "lp1_hivesound.py"))
     for st in stages:
         if os.path.exists(STOP):
             print("STOP file found, stopping before", st)

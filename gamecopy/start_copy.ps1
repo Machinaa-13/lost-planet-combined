@@ -95,8 +95,9 @@ public static class GateWin {
     public static bool ShellUi(IntPtr h) {
         if (h == IntPtr.Zero || !IsWindow(h)) return false;
         string c = Class(h), t = Title(h);
+        // Guard2 2026-11-24: ForegroundStaging = explorer's hidden window that Windows 11's Alt+Tab hands the foreground through
         foreach (var k in new[] { "XamlExplorerHostIslandWindow", "MultitaskingViewFrame", "TaskSwitcherWnd", "TaskSwitcherOverlayWnd",
-                                  "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "TaskListThumbnailWnd" })
+                                  "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "TaskListThumbnailWnd", "ForegroundStaging" })
             if (string.Equals(c, k, StringComparison.OrdinalIgnoreCase)) return true;
         return t == "Task Switching" || t == "Task View";
     }
@@ -115,6 +116,8 @@ public static class GateWin {
         }
         return false;
     }
+    // Guard2 2026-11-24: the DLL made the window a tool window that never activates ([Dev] HideWindow=1): not in Alt+Tab
+    public static bool Hidden(IntPtr h) { return h != IntPtr.Zero && (GetWindowLongW(h, -20) & 0x08000080) == 0x08000080; }
     // HWND_BOTTOM; NOSIZE | NOMOVE | NOACTIVATE | NOOWNERZORDER | ASYNCWINDOWPOS
     public static void Sink(IntPtr h) { SetWindowPos(h, new IntPtr(1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x200 | 0x4000); }
 }
@@ -157,7 +160,8 @@ function Watch([int]$gamePid, [int]$until, $prev, [bool]$strict = $true) {
                 $episode = $f.H
                 $clicked = ((Get-Date) - $clickMs).TotalMilliseconds -lt 1500
                 $shell = [GateWin]::ShellUi($prevAny.H)
-                if ($clicked -or ($shell -and -not $strict)) {
+                # Guard2 2026-11-24: a copy hidden from Alt+Tab / taskbar can't be the user's pick there: always strict
+                if ($clicked -or ($shell -and -not $strict -and -not [GateWin]::Hidden($f.H))) {
                     Say ("copy window in front by the user ({0}): allowed (the DLL reads input only after a click into it)" -f $(if ($clicked) { 'click on it' } else { "from '$($prevAny.Title)'" }))
                 } else {
                     $ok = [GateWin]::PushBack($f.H, $prev.H); $pushes++
@@ -261,5 +265,11 @@ if (-not (Get-Process -Id $gamePid -ErrorAction SilentlyContinue)) {  # Hush 202
 }
 $after = Fg
 $front = $after.Pid -eq $gamePid
+# Guard2 2026-11-24: is the copy's window out of Alt+Tab and the taskbar (a DLL build with [Dev] HideWindow)?
+try { $mw = (Get-Process -Id $gamePid -ErrorAction Stop).MainWindowHandle } catch { $mw = [IntPtr]::Zero }
+if ($mw -ne [IntPtr]::Zero) {
+    if ([GateWin]::Hidden($mw)) { Say "window $mw is hidden from Alt+Tab and the taskbar (tool window, never activates)" }
+    else { Say "WARNING: window $mw is IN Alt+Tab and on the taskbar (DLL build without Guard2's HideWindow, or [Dev] HideWindow=0): install a current build" }
+}
 Say ("result: pid {0}, {1} push-back(s) in {2} s, foreground now pid {3} '{4}' ({5})" -f $gamePid, $pushes, $watchFor, $after.Pid, $after.Title, $(if ($front) { 'THIS COPY' } else { 'not this copy' }))
 if ($front) { exit 3 } else { exit 0 }
