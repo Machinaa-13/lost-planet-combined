@@ -133,6 +133,12 @@ def decode_grey(lp2_tex):
     return w, h, out
 
 
+# Lumen4 2026-11-24 (WP-L): stage -> {index of an LP1 group-2 point light: [lightmap name parts] or None (everywhere)}
+# NOT to bake (A/B: --drop-point-light N). Measured on s111 (14 look views, notes\lp1-look.md "WP-L"): light 0 by the
+# sac (-1092, 2075, -29429, colour 2.65 / 2.12 / 2.43, end 4410) lights the sac's outer skin pink-white (b05 +25 % over
+# LP1) and washes out the hive core (b04 +38 %); dropped everywhere: b05 -10 %, b04 +15 %, but the boss chamber's floor
+# shares s111_03_LM_HQ and goes darker (cp2 45 -> 40, LP1 75). Left empty until the bake tests occlusion.
+POINT_LIGHT_DROP = {}
 POINT_LIGHT_FALLOFF = 2.0   # (1 - (d - start) / (end - start)) ** this; LP1's own curve isn't traced (1.0 washed s111 out)
 
 
@@ -844,10 +850,17 @@ def bake_point_lights(a, root, model_paths, man):
     lights = [(tuple(p["mPos"][:3]), tuple(p["mColor"][:3]), float(p.get("mStart", (0.0,))[0]), float(p.get("mEnd", (0.0,))[0]))
               for p in pts if int(p.get("mGroup", (2,))[0]) & 2]
     lights = [L for L in lights if L[3] > L[2] >= 0 and max(L[1]) > 0]
-    man["point_lights_baked"] = dict(lights=len(lights), of=len(pts), lightmaps={})
+    # Lumen4 2026-11-24 (WP-L): POINT_LIGHT_DROP[stage] = {light index: [lightmap name parts] or None (= everywhere)}
+    drop = dict(POINT_LIGHT_DROP.get(a.stage, {}))
+    for i in getattr(a, "drop_point_light", None) or []:
+        drop[i] = None
+    def lights_for(lm):
+        n = lm.lower()
+        return [L for i, L in enumerate(lights) if not (i in drop and (drop[i] is None or any(x.lower() in n for x in drop[i])))]
+    man["point_lights_baked"] = dict(lights=len(lights), of=len(pts), lightmaps={}, dropped={str(k): v for k, v in drop.items()})
     if not lights:
         return
-    tag = hashlib.md5((repr(lights) + repr(POINT_LIGHT_FALLOFF)).encode()).hexdigest()[:10]
+    tag = hashlib.md5((repr(lights) + repr(POINT_LIGHT_FALLOFF) + (repr(sorted(drop.items(), key=str)) if drop else "")).encode()).hexdigest()[:10]
     cache_p = os.path.join(mtlib.WORK, "scratch", "lp1port-B", "bake_cache.json")
     cache = json.load(open(cache_p)) if os.path.exists(cache_p) else {}
     by_lm = {}
@@ -887,7 +900,7 @@ def bake_point_lights(a, root, model_paths, man):
             continue
         if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
             sys.exit("work\\STOP present: stopped before the point-light pass of %s (re-run to resume)" % lm)
-        add = point_light_adds(size, tris, lights)
+        add = point_light_adds(size, tris, lights_for(lm))
         if not add:
             continue
         om = decode_grey(open(info["omp"], "rb").read()) if info["omp"] else None
@@ -978,6 +991,7 @@ def main():
     ap.add_argument("--flat-ocean", action="store_true", help="old flat lightmap sea plane even for OCEAN_LOOK_STAGES")
     ap.add_argument("--no-lodcull", action="store_true", help="keep LP1 far-LOD triangles for LODCULL_STAGES (Drift2)")
     ap.add_argument("--no-deepsnow", action="store_true", help="don't lower the deep-snow drifts for DEEPSNOW_STAGES (Drift2)")
+    ap.add_argument("--drop-point-light", type=int, action="append", help="index of an LP1 point light not to bake (A/B)")
     ap.add_argument("--no-om", action="store_true", help="don't bake _OM for OM_STAGES (Lumen2 2026-11-03)")
     ap.add_argument("--point-lights", action="store_true",
                     help="bake LP1's scenery point lights even for NO_POINT_LIGHT_STAGES (Lumen2 2026-11-03)")
