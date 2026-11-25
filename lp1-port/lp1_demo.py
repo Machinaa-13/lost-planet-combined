@@ -109,6 +109,16 @@ CLASS_MAP.update({"uDOFFilter": "uDOFFilter", "uToneMapFilter": "uBloomFilter",
 DROP_FIELDS.update({"uDOFFilter": {"mPass", "mPriority", "mTransMode"},
                     "uEffectEdit": {"mGroupNo", "mDirectionVec", "mDirectionFlag", "Sleep"},
                     "uEffectGenerator": {"mGroupNo", "mDirectionVec", "mDirectionFlag", "Sleep"}})
+# Cine2 2026-11-24 (audit #8): LP1's radial blur (d70000's wake-up, d22x00's charge, d22x01's Green Eye) as LP2's own
+# uRadialBlurFilter (same field names). Not converted: LP1's uMotionBlurFilter (Chris has motion blur off by default,
+# cut-scenes included: feel\blur.cpp) and uFeedbackBlurFilter (d22x01: mapped to LP2's class with LP2's view /
+# pass / priority it drew nothing in the shots; left out until it can be checked).
+CLASS_MAP.update({"uRadialBlurFilter": "uRadialBlurFilter"})
+DROP_FIELDS.update({"uRadialBlurFilter": {"mPass", "mPriority", "mTransMode", "mDeltaTime", "mMode"}})
+# LP2's own radial blurs (event_lp2 rt_a901, e310) all set mMode 3 and mColor (1, 1, 1, 1); LP1's records have
+# neither and drew nothing in LP2 (mColor 0)
+EXTRA_FIELDS["uRadialBlurFilter"] = [("mMode", 0x00010606, struct.pack("<i", 3)),
+                                     ("mColor", 0x00011507, struct.pack("<4f", 1.0, 1.0, 1.0, 1.0))]
 KEEP_FIELDS = {"uEffectEdit": {"mpSetDataList"}, "uEffectGenerator": {"mpSetDataList"}}   # despite DROP_FIELDS["*"]
 KEEP_ONLY = {"uToneMapFilter": {"Move", "Trans", "Fix", "mBloomThreshold", "mBloomOffset", "mBloomColor"}}
 RENAME = {("uToneMapFilter", "mBloomThreshold"): "mBloomThrethold", ("uToneMapFilter", "mBloomOffset"): "mBloomDispersion",
@@ -337,6 +347,22 @@ LOD_NEAR, LOD_FAR = 200000, 400000   # MOD +0x70 / +0x74 (cm)
 VERTEX_LIMIT = 60000      # LP2 MOD indices are u16 (lp1_char.build_model asserts 0xFFFF per vertex run)
 
 
+DROP_FAR_LOD = True      # GreenEye 2026-11-24: False = the old behaviour (LP1's near and far LOD sets both drawn)
+
+
+def far_lod_meshes(d, skin):
+    """GreenEye 2026-11-24: LP1 mesh +5 = LOD mask (0x01 near, 0xFE far, 0xFF both; notes\\engine\\rendering.md).
+    LP1 draws one set by distance; LP2 can't switch, so both sets were drawn on top of each other (ak10, ak09, vs04,
+    vs46: coarse far surfaces poking through the near ones). The far meshes of a mesh group that has a near mesh
+    are dropped; a group drawn only in the far set keeps it."""
+    if not DROP_FAR_LOD:
+        return set()
+    o_mesh = skin.m.o_mesh
+    mask = [d[o_mesh + 0x34 * mi + 5] for mi in range(len(skin.meshes))]
+    near = {me["group"] for mi, me in enumerate(skin.meshes) if mask[mi] & 1}
+    return {mi for mi, me in enumerate(skin.meshes) if not mask[mi] & 1 and me["group"] in near}
+
+
 def convert_model(src, path, out_dir, rel_dir):
     """LP1 skinned MOD -> LP2 MOD(s) on the model's own LP1 skeleton + its textures.
     Returns ([model bytes, ...] (more than one when LP1's model has more vertices than one LP2 model can index:
@@ -355,6 +381,9 @@ def convert_model(src, path, out_dir, rel_dir):
     geo = skin.m
     for mi, me in enumerate(skin.meshes):
         off = struct.unpack_from("<I", d, geo.o_mesh + 0x34 * mi + 0x14)[0] // 32
+        # GreenEye 2026-11-24: + mesh +0x24 = the vertex base of models over 65,536 vertices (ak10: 65458 from mesh
+        # 58 on, as lp1_ak10_model.py); without it those meshes took other meshes' vertices (shards over the Green Eye)
+        off += struct.unpack_from("<I", d, geo.o_mesh + 0x34 * mi + 0x24)[0]
         me["seg"] = off
         me["vstart"] += off
     plain_tris = geo.triangles
@@ -446,7 +475,7 @@ def convert_model(src, path, out_dir, rel_dir):
             v["w"] = sorted(((bid, w / tot) for bid, w in acc.items()), key=lambda x: -x[1])[:4]
             vcache[(mi, k)] = v
         return vcache[(mi, k)]
-    drop = lp1_char.overlay_meshes(skin)
+    drop = lp1_char.overlay_meshes(skin) | far_lod_meshes(d, skin)
     chunks, cur, cnt = [], [], 0
     for mi, me in enumerate(skin.meshes):
         if mi in drop:
@@ -541,6 +570,7 @@ def build(name, models_done):
     src = Source(name)
     sdl_path = "event" + B + name + B + name
     s = Sdl9(src.get(sdl_path, b"SDL\0"))
+    colour_space = any(s.cls(i) == "uColorSpaceFilter" for i in s.objects())   # Cine2 2026-11-24 (see map_res)
     out_dir = os.path.join(OUT, name)
     rel = REL + name + B
     files, report = {}, dict(name=name, source=os.path.basename(src.path), frames=s.frames, objects=[], dropped=[],
@@ -650,7 +680,15 @@ def build(name, models_done):
                 import lp1_tex
                 base = path.split(B)[-1]
                 p = rel + base
-                files[os.path.join(out_dir, base + ".tex")] = lp1_tex.convert(data, base)[0]
+                tex = lp1_tex.convert(data, base)[0]
+                if colour_space and lp1_tex.parse_lp2(tex)["format"] == 19:
+                    # Cine2 2026-11-24 (audit: d22x00's archive footage in colour): LP1 turns its archive stills grey
+                    # with a uColorSpaceFilter (on exactly while they show); LP2 has no such filter, so the stills
+                    # are converted grey with LP1's slight cool tint (measured on the LP1 frames: ~0.95 : 1 : 1.03)
+                    import lp1_texdec
+                    o = struct.unpack_from("<I", tex, 0x14)[0]
+                    tex = tex[:o] + lp1_texdec.desaturate_dxt1(tex[o:])
+                files[os.path.join(out_dir, base + ".tex")] = tex
                 preload_tex.append(("rTexture", p))
                 return cls, p
             return cls, "white16x16_OM"            # LP2's own white texture (its fades use it)
