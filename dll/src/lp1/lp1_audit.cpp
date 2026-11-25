@@ -300,6 +300,7 @@ void OnFrame(const char* stage, double now, float) {
         case 4: Se(4); PlayFx("s10425", now); break;                  // step 3
         case 5: PlayFx("s10415", now); PlayFx("s10422", now); Se(6); break;   // step 4: the glass bursts
         case 7: Se(8); break;                                         // step 6: the fall
+        case 8: Lp1MusicLayer(5, s.unit); break;                              // Sound 2026-11-24: step 7 lands: playBgm(2, 5) (WP-H)
         case 109: Se(10); break;                                      // step 9's timer
         default: break;
         }

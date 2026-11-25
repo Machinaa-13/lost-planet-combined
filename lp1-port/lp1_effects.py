@@ -275,7 +275,13 @@ QUAD_MIN_LIFE = 30   # ... unless they live at least a second (s10410's slow sky
 # 5.12 m) those blobs are gone: whole-frame flashes 1-5 -> 0 per 330 turning frames. The remaining region changes
 # follow the camera's uneven per-frame steps. Not for the unit sets (foot snow at the player's feet, 3-4 m from the
 # camera, would fade).
-NEAR_FADE_ALL = True
+# Blizzard 2026-11-24: LP1's rule by default for stage sets: only elements with renderFlags 0x10 get the near fade
+# (LP1 0x004D89A0: 0x10 -> draw flag 0x100 = gXfPrimDepthBlend, sPrim near fade 256 / 512 cm). s104's GPU flakes
+# (type 9, renderFlags 0) and the haze puffs of the tile in front (renderFlags 2) have none in LP1: near flakes are
+# drawn as LP1 draws them. The flicker Flake fixed with the blanket fade had other causes found later (the temp vertex
+# buffer, Flake2; the depth offset, Flicker2): flicker_s104 checked with LP1's rule. LP1FX_NEAR_FADE_ALL=1 = the old
+# blanket fade. Cut-scene sets (lp1_demo_fx.py) keep it (cv.near_fade_all, Cine2's d22x06 camera snow).
+NEAR_FADE_ALL = os.environ.get("LP1FX_NEAR_FADE_ALL", "0") == "1"
 TYPE9_ALPHA = 1.0
 SHAPE_MAP = {0: 1, 5: 2, 6: 3, 1: 5, 3: 4, 4: 6, 2: 7, 7: 7}     # LP1 shape -> LP2 shapeKind
 
@@ -522,7 +528,7 @@ class Converter:
         # LP2's sPrimitive defaults are the same 256 / 512); 0x2000 = skip LP2's tone map (the template's haze has
         # it; LP1 sprites go through LP1's tone map like everything else, so it is cleared)
         f04 = struct.unpack_from("<I", d, 0x04)[0] & ~0x2004
-        if (NEAR_FADE_ALL and not getattr(self, "unit_sets", False)) or el.f(0x78, "I") & 0x10:
+        if ((NEAR_FADE_ALL or getattr(self, "near_fade_all", False)) and not getattr(self, "unit_sets", False)) or el.f(0x78, "I") & 0x10:
             f04 |= 0x4
         L.setf(d, 0x004, "I", f04)
         L.setf(d, 0x00C, "i", el.f(0x74, "h"))
@@ -691,6 +697,7 @@ class Converter:
             if fi + ho + fo < QUAD_MIN_LIFE:
                 return None, "type %d quad of size %.1f living %d ticks: a screen-filling strobe as a sprite (skipped)" % (t, size[0], fi + ho + fo)
         el2 = L.Element([2, 0, ek, lk], [bytes(c), bytes(d), bytes(env) if ek else None, bytes(m)])
+        el2.lp1_gpu = t == 9 and not force_sprite   # Blizzard 2026-11-24: fx.txt "gpu" (LP1's clip-space flake size, lp1_fx.cpp)
         return el2, warn
 
 
@@ -836,7 +843,9 @@ def split_big(el2):
         b = bytearray(c)
         L.setf(b, 0x008, "H", -(-m // n))
         L.setf(b, 0x0A8, "HH", max(1, (base + i) // n), (rnd + i) // n)
-        out.append(L.Element(list(el2.kinds), [bytes(b)] + list(el2.blocks[1:])))
+        e3 = L.Element(list(el2.kinds), [bytes(b)] + list(el2.blocks[1:]))
+        e3.lp1_gpu = getattr(el2, "lp1_gpu", False)   # Blizzard 2026-11-24
+        out.append(e3)
     return out
 
 
@@ -921,6 +930,7 @@ def convert_stage(stage, out, only=None, log=print):
     cv = Converter(stage, out, log)
     lines = ["# lp1_fx list for %s (lp1_effects.py, Flake). Generated; do not edit." % stage,
              "# set <efl> <kind scenery|core> <cullDist cm, 0 = none> <prewarm ticks> <flags: 1 horizontal cull>",
+             "# gpu <i,j,...>                           elements converted from LP1 type-9 GPU flakes (LP1's clip-space size)",
              "# group <bit> <x> <y> <z> <radius>        scenery: elements of that group bit are near this point",
              "# tile <bit> <ox> <oy> <oz> <half>         core: tile offset in the camera-yaw frame, half size (zone test)",
              "# res <class> <path>                       loaded (flag 1) before any set is spawned",
@@ -998,6 +1008,9 @@ def convert_stage(stage, out, only=None, log=print):
             cv.write(rel + ".efl", L.build(draw_order(els, kind == "core", None if kind == "core" else (BACKDROP_KEY_BASE if backdrop(els) else SCENERY_KEY_BASE) + SCENERY_KEY_SLOT * (scen_no - 1))))
             body.append("set %s %s %.0f %d %d" % (rel, kind, cull, pre, int(r.get("mPara3") or 0) & 1))
             body += extra
+            gpu = [str(i) for i, e in enumerate(els) if getattr(e, "lp1_gpu", False)]   # Blizzard 2026-11-24
+            if gpu:
+                body.append("gpu " + ",".join(gpu))
         cv.report["sets"].append(dict(set=name, kind=kind, instances=len(s.instances), elements=len(els),
                                       skipped=skipped, notes=sorted(set(warns))))
         for k2, v2 in skipped.items():

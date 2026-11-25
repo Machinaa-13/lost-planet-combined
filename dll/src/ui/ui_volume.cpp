@@ -31,6 +31,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <cmath>
+#include <string>
+
+std::string Lp1MissionStage();   // lp1\mission.cpp: "s104" while an LP1 stage's mission data is loaded (Sound 2026-11-24)
 
 namespace ui {
 namespace {
@@ -64,6 +68,15 @@ bool g_active;
 volatile bool g_ready;          // the per-voice values below are set
 volatile float g_voiceSe;       // voice-bank SE voices: SE scene scale x VOICE (0 while LP2 mutes SE)
 volatile float g_demoBgm;       // LP1 cut-scene soundtracks: BGM scene scale x VOICE
+// Sound 2026-11-24: LP1 stages are mixed as loud as real LP1 where LP2 lets us. Measured with process loopback
+// (work\tools\audio_gain.py: the same Ogg / wave fitted in 4 s windows; LP1k vs LP2v, s104 start / radio 40):
+// LP1 plays BGM00002 at -3.1 dB of the file, ours at -10.9 dB; the radio line 6..8 dB under LP1's; the ambience
+// bed ~12 dB under (our baked loop is also a power-preserving mix of LP1's 2-4 overlapping waves). LP2 caps a
+// stream voice's gain at 1.9953 (+6 dB: +7 / +10 / +6 with a +6 dB STRQ level all measured -4.9 dB), so the music
+// stays 1.8 dB under LP1. [Audio] Lp1StageGainDb (default 6) on every voice while an LP1 stage is up,
+// Lp1AmbienceGainDb (default 6.3) on top for the ambience beds (lpc\<stage>\sound\SEQ_BGS_* packages).
+volatile float g_lp1Gain = 1.f, g_lp1AmbGain = 1.f;
+float g_lp1Db = 6.f, g_lp1AmbDb = 6.3f;
 
 // What the door can read (address in LPC.log). Written by the game thread (Apply) and the sound thread (CatGain).
 struct VolStats {
@@ -90,6 +103,9 @@ void ReadIni(bool log) {
     bool m = IniInt(L"Audio", L"MuteWhenUnfocused", 1) != 0;
     if (log && m != g_muteUnfocused) Log("audio: [Audio] MuteWhenUnfocused %d -> %d", (int)g_muteUnfocused, (int)m);
     g_muteUnfocused = m;
+    float d = (float)atof(IniStr(L"Audio", L"Lp1StageGainDb", "6").c_str()), da = (float)atof(IniStr(L"Audio", L"Lp1AmbienceGainDb", "6.3").c_str());
+    if (log && (d != g_lp1Db || da != g_lp1AmbDb)) Log("audio: [Audio] Lp1StageGainDb %.1f, Lp1AmbienceGainDb %.1f", d, da);
+    g_lp1Db = d; g_lp1AmbDb = da;
 }
 
 double Now() {
@@ -117,6 +133,9 @@ bool VoiceBank(BYTE* v) {
     return strstr(p, "\\hm_voice\\") || strstr(p, "\\pl_voice\\") || strstr(p, "\\vs_voice\\") || strstr(p, "\\rv\\") ||
            !strncmp(p, "lpc\\voice\\", 10);
 }
+bool AmbienceBank(const char* p) {   // lpc\s104\sound\seq_bgs_1040 (lower case)
+    return !strncmp(p, "lpc\\s", 5) && strstr(p, "\\sound\\seq_bgs") != nullptr;
+}
 bool DemoStream(BYTE* v) {
     char p[68];
     return PathOf(*(BYTE**)(v + kStRequest), p) && !strncmp(p, "lpc\\demo\\", 9);
@@ -129,6 +148,14 @@ extern "C" float __cdecl VolCatGain(BYTE* v) {
     if (cat > 5) return total * 0.f;   // LP2: unknown category = 0
     float m = *(float*)(s + kMasters + 4 * cat);
     int kind = 0;
+    float lp1 = g_lp1Gain;   // Sound 2026-11-24: 1 outside LP1 stages
+    if (lp1 != 1.f && g_lp1AmbGain != 1.f) {
+        uintptr_t off = (uintptr_t)(v - s);
+        char p[68];
+        if (off >= kSeVoices && off < kSeVoices + kSeVoiceN * kSeVoiceSize && (off - kSeVoices) % kSeVoiceSize == 0 &&
+            PathOf(*(BYTE**)(v + kSePackage), p) && AmbienceBank(p))
+            lp1 *= g_lp1AmbGain;
+    }
     if (g_ready && (cat == 0 || cat == 1)) {
         uintptr_t off = (uintptr_t)(v - s);
         if (cat == 0 && off >= kSeVoices && off < kSeVoices + kSeVoiceN * kSeVoiceSize && (off - kSeVoices) % kSeVoiceSize == 0) {
@@ -139,7 +166,7 @@ extern "C" float __cdecl VolCatGain(BYTE* v) {
     }
     g_stats.gainCalls[kind]++;
     g_stats.lastM[kind] = m;
-    return total * m;
+    return total * m * lp1;
 }
 
 // LP2 calls it with the voice in EAX and takes the result from XMM0; it clobbers only ECX and XMM1, and its callers
@@ -205,6 +232,14 @@ void __fastcall hkApply(BYTE* snd) {
     SetSystem(snd, nullptr, m[4], 0);
     SetEvent(snd, nullptr, m[5], 0);
     g_voiceSe = mute ? 0.f : base[0] * voice;
+    bool lp1Stage = !menu && !Lp1MissionStage().empty();   // Sound 2026-11-24
+    g_lp1Gain = lp1Stage ? powf(10.f, g_lp1Db / 20.f) : 1.f;
+    g_lp1AmbGain = lp1Stage ? powf(10.f, g_lp1AmbDb / 20.f) : 1.f;
+    static int lp1Logged = -1;
+    if ((int)lp1Stage != lp1Logged) {
+        lp1Logged = (int)lp1Stage;
+        Log("audio: LP1 stage gain %s (%+.1f dB, ambience %+.1f dB on top)", lp1Stage ? "on" : "off", g_lp1Db, g_lp1AmbDb);
+    }
     g_demoBgm = base[1] * voice;
     g_ready = true;
     for (int k = 0; k < 6; k++) g_stats.masters[k] = m[k];
