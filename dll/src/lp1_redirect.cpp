@@ -49,6 +49,8 @@
 
 std::string Lp1CharsTables();      // lead 2026-11-02: src\lp1\lp1_chars.cpp (LP1 character tables, CHARACTERS rule)
 std::string Lp1AkridTables();      // Kin2 2026-11-07: src\lp1\lp1_akrid.cpp (LP1 Akrid models: lpc\akrid\)
+std::string Lp1BossTables();       // Hive2 2026-11-24: src\lp1\lp1_boss.cpp (LP1 rock-rain textures: lpc\boss\)
+std::string Lp1BossStageTable(const std::string& tables);   // Hive2 2026-11-24: src\lp1\lp1_boss.cpp
 
 namespace {
 
@@ -253,6 +255,12 @@ bool Lp1SetTable(const std::string& tables) {
             if (LoadTable(g_gameDir + L"\\nativePC\\" + wt, fresh)) Log("lp1: extra table %s (+%zu keys)", t.c_str(), fresh.size() - keys);
             else Log("lp1: extra table not found: %s", t.c_str());
         }
+    if (!fresh.empty()) {   // Hive2 2026-11-24: a stage's own extra table (src\lp1\lp1_boss.cpp: lpc\boss\redirect_<stage>.txt)
+        std::string st = Lp1BossStageTable(tables);
+        size_t keys = fresh.size();
+        if (!st.empty() && LoadTable(g_gameDir + L"\\nativePC\\" + std::wstring(st.begin(), st.end()), fresh))
+            Log("lp1: stage extra table %s (+%zu keys)", st.c_str(), fresh.size() - keys);
+    }
     AcquireSRWLockExclusive(&g_mapLock);
     g_map.swap(fresh);
     g_tableNames = tables;
@@ -286,6 +294,8 @@ void Lp1RedirectInstall() {
         std::string ch = Lp1CharsTables();
         std::string ak = Lp1AkridTables();   // Kin2 2026-11-07: LP1 Akrid models, appended like the characters
         if (!ak.empty()) ch += (ch.empty() ? "" : ";") + ak;
+        std::string boss = Lp1BossTables();   // Hive2 2026-11-24: LP1 rock-rain / boss textures (src\lp1\lp1_boss.cpp)
+        if (!boss.empty()) ch += (ch.empty() ? "" : ";") + boss;
         for (auto& t : SplitList(ch, ';'))
             if (Lower(g_extraTables).find(Lower(t)) == std::string::npos) g_extraTables += (g_extraTables.empty() ? "" : ";") + t;
     }
