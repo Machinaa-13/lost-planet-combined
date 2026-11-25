@@ -17933,8 +17933,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009c35a0,195,FUN_009c35a0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
 0x009c3670,553,FUN_009c3670,,DEFAULT,0,1,4,0,,,game,default (no library evidence),,
 0x009c3900,434,FUN_009c3900,,DEFAULT,0,1,6,0,,,game,default (no library evidence),,
-0x009c3ac0,475,FUN_009c3ac0,,DEFAULT,0,28,6,0,,,game,default (no library evidence),,
-0x009c3ca0,928,FUN_009c3ca0,,DEFAULT,0,1,10,0,,,game,default (no library evidence),,
+0x009c3ac0,475,addEnergy,uCharacterBase,USER_DEFINED,0,28,6,0,,,game,default (no library evidence),,
+0x009c3ca0,928,updateEnergy,uCharacterBase,USER_DEFINED,0,1,10,0,,,game,default (no library evidence),,
 0x009c4040,574,FUN_009c4040,,DEFAULT,0,3,1,0,,,game,default (no library evidence),,
 0x009c4280,100,FUN_009c4280,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x009c42f0,311,FUN_009c42f0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),AI,all 1 callers are AI
@@ -25694,15 +25694,15 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c54d00,141,FUN_00c54d00,,DEFAULT,0,6,5,0,,,game,default (no library evidence),Player,all 6 callers are Player
 0x00c54d90,89,vfunc_668,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 668,Player,class uHuman
 0x00c54df0,88,vfunc_80,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 80,Player,class uHuman
-0x00c54e50,143,FUN_00c54e50,,DEFAULT,0,2,4,0,,,game,default (no library evidence),,
-0x00c54ee0,81,FUN_00c54ee0,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
+0x00c54e50,143,healStartTest,uHuman,USER_DEFINED,0,2,4,0,,,game,default (no library evidence),,
+0x00c54ee0,81,healEnterDelay,uHuman,USER_DEFINED,0,2,2,0,,,game,default (no library evidence),,
 0x00c54f40,27,vfunc_674,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 674,Player,class uHuman
 0x00c54f60,35,FUN_00c54f60,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00c54f90,35,FUN_00c54f90,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x00c54fc0,791,FUN_00c54fc0,,DEFAULT,0,1,17,0,,,game,default (no library evidence),,
+0x00c54fc0,791,healStep,uHuman,USER_DEFINED,0,1,17,0,,,game,default (no library evidence),,
 0x00c552e0,38,vfunc_503,uHuman,USER_DEFINED,0,0,1,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 503,Player,class uHuman
 0x00c55310,46,vfunc_504,uHuman,USER_DEFINED,0,0,1,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 504,Player,class uHuman
-0x00c55340,48,FUN_00c55340,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
+0x00c55340,48,healEnd,uHuman,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),,
 0x00c55370,32,vfunc_676,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 676,Player,class uHuman
 0x00c55390,35,FUN_00c55390,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00c553c0,28,FUN_00c553c0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
@@ -25931,12 +25931,12 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c76760,1152,vfunc_236,uHuman,USER_DEFINED,0,0,8,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 236,Player,class uHuman
 0x00c76be0,351,vfunc_200,uHuman,USER_DEFINED,0,0,4,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 200,Player,class uHuman
 0x00c76d40,21,FUN_00c76d40,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Network,all 1 callers are Network
-0x00c76d60,79,FUN_00c76d60,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
+0x00c76d60,79,healBegin,uHuman,USER_DEFINED,0,2,1,0,,,game,default (no library evidence),,
 0x00c76db0,79,vfunc_675,uHuman,USER_DEFINED,0,0,1,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 675,Player,class uHuman
-0x00c76e00,181,FUN_00c76e00,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00c76e00,181,surviveBigHit,uHuman,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00c76ec0,21,FUN_00c76ec0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00c76ee0,2384,vfunc_52,uHuman,USER_DEFINED,0,6,33,1,Info:LPC MT DTI,2dd 2ddP7ZZ(22(22222	 | 2dd 2ddPIZZ(22(22222  | 2d22222dZ22Z22d22222 | 2d22222dU22Z22d22222,game,MT vtable uHuman slot 52,Player,class uHuman
-0x00c778c0,308,FUN_00c778c0,,DEFAULT,0,1,9,0,,,game,default (no library evidence),,
+0x00c778c0,308,healDriver,uHuman,USER_DEFINED,0,1,9,0,,,game,default (no library evidence),,
 0x00c77a20,8,FUN_00c77a20,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x00c77a30,91,FUN_00c77a30,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
 0x00c77a90,35,FUN_00c77a90,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
