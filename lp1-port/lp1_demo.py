@@ -541,6 +541,7 @@ def build(name, models_done):
     src = Source(name)
     sdl_path = "event" + B + name + B + name
     s = Sdl9(src.get(sdl_path, b"SDL\0"))
+    colour_space = any(s.cls(i) == "uColorSpaceFilter" for i in s.objects())   # Cine2 2026-11-24 (see map_res)
     out_dir = os.path.join(OUT, name)
     rel = REL + name + B
     files, report = {}, dict(name=name, source=os.path.basename(src.path), frames=s.frames, objects=[], dropped=[],
@@ -650,7 +651,15 @@ def build(name, models_done):
                 import lp1_tex
                 base = path.split(B)[-1]
                 p = rel + base
-                files[os.path.join(out_dir, base + ".tex")] = lp1_tex.convert(data, base)[0]
+                tex = lp1_tex.convert(data, base)[0]
+                if colour_space and lp1_tex.parse_lp2(tex)["format"] == 19:
+                    # Cine2 2026-11-24 (audit: d22x00's archive footage in colour): LP1 turns its archive stills grey
+                    # with a uColorSpaceFilter (on exactly while they show); LP2 has no such filter, so the stills
+                    # are converted grey with LP1's slight cool tint (measured on the LP1 frames: ~0.95 : 1 : 1.03)
+                    import lp1_texdec
+                    o = struct.unpack_from("<I", tex, 0x14)[0]
+                    tex = tex[:o] + lp1_texdec.desaturate_dxt1(tex[o:])
+                files[os.path.join(out_dir, base + ".tex")] = tex
                 preload_tex.append(("rTexture", p))
                 return cls, p
             return cls, "white16x16_OM"            # LP2's own white texture (its fades use it)
