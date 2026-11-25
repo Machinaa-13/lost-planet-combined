@@ -566,8 +566,15 @@ def convert_ak10_model(lp1_mod, tex_prefix):
     # (+0x14 = the byte offset of the mesh's vertex block, as lp1_mod.py; 0 in ak10)
     vbase = [struct.unpack_from("<I", lp1_mod, skin.m.o_mesh + 0x34 * mi + 0x14)[0] // 32
              + struct.unpack_from("<I", lp1_mod, skin.m.o_mesh + 0x34 * mi + 0x24)[0] for mi in range(len(skin.meshes))]
-    tris = [(mi, tuple(k + vbase[mi] for k in t)) for mi, me in enumerate(skin.meshes) for t in skin.m.triangles(me)]
+    # LP1's two LOD sets (mesh +5: 0x01 near, 0xFE far): LP2 can't switch between them, so both were drawn (ak10: 114
+    # meshes, 57+ the far set: shards / doubled skin). Akfix 2026-11-24: the far meshes of a mesh group that also has
+    # near meshes are left out, the rule GreenEye gave lp1_demo.py (lp1_demo.far_lod_meshes, DROP_FAR_LOD).
+    import lp1_demo
+    drop = lp1_demo.far_lod_meshes(lp1_mod, skin)
+    tris = [(mi, tuple(k + vbase[mi] for k in t)) for mi, me in enumerate(skin.meshes) if mi not in drop
+            for t in skin.m.triangles(me)]
     data, rep = build_model_runs(skin, ref, tris, vert, tex_prefix, tangents=True, all_bones=True)
+    rep["far_lod_dropped"] = len(drop)
     rep["bones_detail"] = [dict(index=i, id=bid, parent=None if skin.par[i] == 255 else skin.ids[skin.par[i]],
                                 world=[round(x, 1) for x in skin.world[i]]) for i, bid in enumerate(skin.ids)]
     rep["mesh_groups"] = sorted({me["group"] for me in skin.meshes})
@@ -623,7 +630,7 @@ def build(out_root, dry=False):
     probs = lp1_char.check(mod)
     files["ak10.mod"] = mod
     rep["ak10"] = dict(check=probs or "ok", **{k: mrep[k] for k in ("meshes", "triangles", "vertices", "textures",
-                                                                    "materials", "size", "bbox")})
+                                                                    "materials", "size", "bbox", "far_lod_dropped")})
     if os.path.exists(STOP):
         print("STOP file: stopping after ak10.mod")
     else:
