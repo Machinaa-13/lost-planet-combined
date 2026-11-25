@@ -64,7 +64,11 @@ def skip_demos(s, rounds=40):
 
 
 def close_report(s):
-    """the Action Report's NEXT (on to s104): back in gameplay, report down"""
+    """the InterMission screen's START (Flow 2026-11-24; was the Action Report's NEXT): on to s104, back in gameplay"""
+    if s.call("read", "ui.intermission").get("value"):
+        s.call("write", "ui.intermissionstart", 1)
+        s.wait("ui.intermission", "==", 0, timeout=40)
+        s.sleep(3.0)
     if s.call("read", "ui.report").get("value"):
         s.call("write", "ui.reportaction", 1)
         s.wait("ui.report", "==", 0, timeout=30)
@@ -222,8 +226,11 @@ def run(s):
     skip_demos(s)
     s.sleep(2.0)
     skip_demos(s)
-    up = s.wait("ui.report", "==", 1, timeout=40)
-    s.check("the Action Report comes after the end cut-scenes", bool(up.get("met")), waited=up.get("elapsed_s"))
+    # Flow 2026-11-24 (Chris: no report after the prologue, as in LP1): the InterMission screen for Mission 1 instead
+    up = s.wait("ui.intermission", "==", 1, timeout=40)
+    s.check("InterMission 01 comes after the end cut-scenes (LP1: no result screen after the prologue)", bool(up.get("met")),
+            waited=up.get("elapsed_s"))
+    s.check("no Action Report after the prologue", not s.call("read", "ui.report").get("value"))
     st = s.call("mission", "status")
     s.check("mission 0 cleared", st.get("cleared") is True and st.get("mission") == 0)
     s.cleanups.append(lambda: close_report(s))
