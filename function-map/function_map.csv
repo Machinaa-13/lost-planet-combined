@@ -13899,7 +13899,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0091faf0,766,FUN_0091faf0,,DEFAULT,0,1,6,0,,,game,default (no library evidence),,
 0x0091fdf0,1471,FUN_0091fdf0,,DEFAULT,0,1,12,0,,,game,default (no library evidence),,
 0x009203d0,244,crouch,cThink,USER_DEFINED,0,2,2,0,,,game,default (no library evidence),,
-0x009204d0,109,FUN_009204d0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
+0x009204d0,109,startGrenadeThrow,cThink,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),,
 0x00920540,83,FUN_00920540,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x009205a0,44,FUN_009205a0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x009205d0,44,FUN_009205d0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
@@ -14683,7 +14683,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009386f0,62,vfunc_51_actionPressed,cThinkPlayer,USER_DEFINED,0,0,0,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 51,AI,class cThinkPlayer
 0x00938730,101,vfunc_54_gunSwapPressed,cThinkPlayer,USER_DEFINED,0,0,1,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 54,AI,class cThinkPlayer
 0x009387a0,331,vfunc_55_tengSwapPressed,cThinkPlayer,USER_DEFINED,0,0,3,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 55,AI,class cThinkPlayer
-0x009388f0,203,vfunc_52,cThinkPlayer,USER_DEFINED,0,0,2,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 52,AI,class cThinkPlayer
+0x009388f0,203,vfunc_52_swapPressed,cThinkPlayer,USER_DEFINED,0,0,2,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 52,AI,class cThinkPlayer
 0x009389c0,203,vfunc_53,cThinkPlayer,USER_DEFINED,0,0,2,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 53,AI,class cThinkPlayer
 0x00938a90,161,vfunc_56_meleePressed,cThinkPlayer,USER_DEFINED,0,0,1,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 56,AI,class cThinkPlayer
 0x00938b40,58,vfunc_57_melee2Pressed,cThinkPlayer,USER_DEFINED,0,0,0,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 57,AI,class cThinkPlayer
@@ -25689,7 +25689,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c54b80,37,vfunc_202,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 202,Player,class uHuman
 0x00c54bb0,37,vfunc_205,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 205,Player,class uHuman
 0x00c54be0,88,FUN_00c54be0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
-0x00c54c40,55,FUN_00c54c40,,DEFAULT,0,3,2,0,,,game,default (no library evidence),,
+0x00c54c40,55,leftGrenadeCount,uCharacterBase,USER_DEFINED,0,3,2,0,,,game,default (no library evidence),,
 0x00c54c80,117,FUN_00c54c80,,DEFAULT,0,1,4,0,,,game,default (no library evidence),Player,all 1 callers are Player
 0x00c54d00,141,FUN_00c54d00,,DEFAULT,0,6,5,0,,,game,default (no library evidence),Player,all 6 callers are Player
 0x00c54d90,89,vfunc_668,uHuman,USER_DEFINED,0,0,0,104,Info:LPC MT DTI,,game,MT vtable uHm00 slot 668,Player,class uHuman
@@ -25979,7 +25979,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c7a7d0,7,vfunc_415,uWeapon,USER_DEFINED,0,0,0,72,Info:LPC MT DTI,,game,MT vtable uWp6E slot 415,Weapons,class uWeapon
 0x00c7a7e0,7,vfunc_416,uWeapon,USER_DEFINED,0,0,0,72,Info:LPC MT DTI,,game,MT vtable uWp6E slot 416,Weapons,class uWeapon
 0x00c7a7f0,7,vfunc_417,uWeapon,USER_DEFINED,0,0,0,72,Info:LPC MT DTI,,game,MT vtable uWp6E slot 417,Weapons,class uWeapon
-0x00c7a800,29,FUN_00c7a800,,DEFAULT,0,31,0,0,,,game,default (no library evidence),,
+0x00c7a800,29,grenadeCount,uWeapon,USER_DEFINED,0,31,0,0,,,game,default (no library evidence),,
 0x00c7a820,40,getAmmo,uWeapon,USER_DEFINED,0,35,0,0,,,game,default (no library evidence),,
 0x00c7a850,18,vfunc_381,uWeapon,USER_DEFINED,0,0,0,56,Info:LPC MT DTI,,game,MT vtable uWp6E slot 381,Weapons,class uWeapon
 0x00c7a870,22,vfunc_382,uWeapon,USER_DEFINED,0,0,0,56,Info:LPC MT DTI,,game,MT vtable uWp6E slot 382,Weapons,class uWeapon

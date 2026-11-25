@@ -34181,3 +34181,7 @@ address,kind,namespace,name,confidence,evidence
 0x00d0c870,function,,spawnCartridge,high,"cdecl (weapon, kind, matrix, mode, float) caller cleans 0x14: set record 0x017D4B80 -> cObjSetControl::spawnOm 0x00F82970, +0x2060 kind, 0x00D0B990, +0xD7C |= 0x40000000, +0x2062 mode, +0x2070 param; LP1 0x0087B120 (Gloss)"
 0x00d0b990,function,uOm8201,setupFromMatrix,high,thiscall(matrix) RET 4; table 0x017D4540 = LP1's 0x00CB2E40 byte for byte (Gloss)
 0x00d0b7f0,function,uOm8201,loadResources,high,"cResMan 0x0188D4F8: model\om\om8201, om8206, om8202, model\sh\sh17 (Gloss)"
+0x009204d0,function,cThink,startGrenadeThrow,medium,Tough2 2026-11-25: called by actionStep 0x00921F20 after the grenade press (record +0x3C0 0x200) and a count > 0; true -> think vfunc +0xB4; door watch: true on each throw
+0x00c54c40,function,uCharacterBase,leftGrenadeCount,high,"Tough2 2026-11-25: +0x168C item, type model 0x08 or 0x15..0x19 -> FUN_00C7A800 (uWeapon +0x20FC u16); else -1"
+0x00c7a800,function,uWeapon,grenadeCount,medium,Tough2 2026-11-25: returns +0x20FC u16 unless +0x2184 link says otherwise; refilling +0x20FC lets the throw repeat
+0x009388f0,function,cThinkPlayer,vfunc_52_swapPressed,low,"Tough2 2026-11-25: vfunc_52, gates 0x0090C880 (swap / T-ENG step) in actionStep; +0x3C4 0x10000 or +0x3B8 0x2000 with +0x3C0 0x100"

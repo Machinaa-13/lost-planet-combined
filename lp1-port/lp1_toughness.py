@@ -35,6 +35,25 @@ LP2_PER_LP1 = 0.1   # MG damage per body hit: ours 10 / LP1 100
 WEAK = {
     "uAk09": (5.0, 6.0, (0,)),
 }
+# Blasts (Tough2, 2026-11-25): <shell class>@<LP2 damage> -> LP1 damage / 10, flat (LP2's weak multiplier taken out).
+# LP1 hand grenade (G): 1300 in each of 6 blast hits on a pinned Dongo (LP1h rig hitlog, data 0x514) = 6 to kill 7500.
+# Ours uWp15 (dev.fire 2): uShellA3 owned by you, 120 in every blast hit (x6 = 600 on the Dongo's back shape 0).
+BLAST = {
+    "uShellA3@120": 1300 * 0.1,   # LP2 hand grenade blast -> LP1's 130: 6 to kill a 750 Dongo, as LP1
+}
+# Akrid attacks on humans (you, partners) on LP1 stages: <attacker class>=<factor> (attacker = the shell / unit that
+# hit, or its owner). factor = (LP1 damage / 10) / ours damage per attack, measured (see MELEE_EVIDENCE).
+# Measured 2026-11-25 (Tough2): LP1 = LP1h rig hitlog on you (work\scratch	ough2\lp1_melee2.py, s104), ours = LP2x
+# `mission tough dmglog` on you (ours_melee2.py, s104), damage per attack:
+#   uAk09 Dongo   LP1 400 (x5) / 500 (x1)   ours 60 / 75 (acts 0x0102 / 0x0107)   -> 40/60 = 50/75 = 0.6667
+#   uAk0B Sepia   LP1 120 (Akfix, 7 bites)  ours 45                               -> 12/45 = 0.2667
+#   uAk01 Trilid  LP1 80 (x2)               ours 32 (x4)                          -> 8/32 = 0.25
+# Not measured (factor 1 = LP2's): uAk00 Chryatis, uAk40 boss; the Green Eye's lunge is lethal in both (Akfix).
+MELEE = {
+    "uAk09": 40.0 / 60.0,
+    "uAk0B": 12.0 / 45.0,
+    "uAk01": 8.0 / 32.0,
+}
 
 
 def table():
@@ -43,7 +62,8 @@ def table():
 
 def weak_table():
     # a hair above LP1 / ours: LP2 truncates the scaled damage (10 x 0.833333 x 6 = 49.99 -> 49, LP1 500 / 10 = 50)
-    return {c: "%.5f:%s" % (l1 / l2 + 5e-5, ",".join(str(x) for x in sh)) for c, (l1, l2, sh) in WEAK.items()}
+    # third field: LP2's own multiplier (lp1_tough.cpp takes it back out of a blast hit)
+    return {c: "%.5f:%s:%g" % (l1 / l2 + 5e-5, ",".join(str(x) for x in sh), l2) for c, (l1, l2, sh) in WEAK.items()}
 
 
 def main():
@@ -57,6 +77,10 @@ def main():
     lines += ["%s=%g" % (c, f) for c, f in sorted(t.items())]
     lines += ["", "; LP1 weak-point multiplier / ours, on ours' weak shapes: <class>=<scale>:<shape>[,<shape>...] (Tough)", "[Weak]"]
     lines += ["%s=%s" % (c, v) for c, v in sorted(weak_table().items())]
+    lines += ["", "; LP1 blast damage / 10, flat, on LP1-stage enemies: <shell>@<LP2 damage>=<damage> (Tough2)", "[Blast]"]
+    lines += ["%s=%g" % (k, v) for k, v in sorted(BLAST.items())]
+    lines += ["", "; Akrid attacks on humans on LP1 stages: <attacker class>=<factor> (Tough2)", "[Melee]"]
+    lines += ["%s=%.5f" % (k, v) for k, v in sorted(MELEE.items())]
     text = "\r\n".join(lines) + "\r\n"
     print(text)
     if not a.dry:
