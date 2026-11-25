@@ -134,6 +134,12 @@ EMITTER_FIELDS = {"mEmitFlag", "mpSetDataList", "mControlFlag", "mJointNo", "mJo
 # LP1 bloom -> LP2: colour = LP1 colour x BloomScale (EnableBloom 0: none); LP1's threshold is on the tone-mapped
 # picture, LP2's on the exposed HDR one: threshold = LP1 x BLOOM_T_SCALE + BLOOM_T_ADD (tuned on d11x00 against LP1)
 BLOOM_T_SCALE, BLOOM_T_ADD, BLOOM_GAIN = 1.0, 0.5, 1.0 / 3   # door tests: d11x00 f1633 (colour 1.8 -> 0.6), d70000 f3164 (+0.2 blew Wayne out white; +0.5 = LP1)
+# Fog 2026-11-24 (glows too faint, faces must not wash out): LP1's bright pass is soft, b = h / (h + mBloomOffset) per
+# channel (XfFilter ps 0x488c8; offset 8..25 per demo, threshold 0), x mBloomColor x BloomScale: about h x colour x
+# scale / offset for everything below the offset. LP2's (Lp2Shader PS_BloomExtraction) is a hard knee: c x (max - thr)
+# / max. BLOOM_OFFSET_GAIN > 0: LP2 colour = LP1 colour x scale x BLOOM_OFFSET_GAIN / offset and threshold = LP1 x
+# BLOOM_T_SCALE + BLOOM_OFFSET_T (a linear response like LP1's low end); 0 = Cine2's 11-08 rule above.
+BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_BLOOM", "0,0.5").split(",")]
 DEMO_FX = True                   # False = no effect records (the old behaviour)
 DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as is (-1 = the old negation)
 
@@ -905,10 +911,14 @@ def build(name, models_done):
             if nm == "mBloomColor":
                 sc, scf = s.field(obj, "BloomScale")
                 en, enf = s.field(obj, "EnableBloom")
-                vals = b"".join(struct.pack("<4f", *([c * at(sc, scf, f, 1.0) * BLOOM_GAIN * (1 if at(en, enf, f, 1) else 0)
+                of, off = s.field(obj, "mBloomOffset")   # Fog 2026-11-24
+                def gain(f):
+                    return BLOOM_OFFSET_GAIN / max(1.0, at(of, off, f, 20.0)) if BLOOM_OFFSET_GAIN > 0 else BLOOM_GAIN
+                vals = b"".join(struct.pack("<4f", *([c * at(sc, scf, f, 1.0) * gain(f) * (1 if at(en, enf, f, 1) else 0)
                                                       for c in v[:3]] + [0.0])) for v, f in zip(s.values(j), fr))
             else:
-                vals = struct.pack("<%df" % len(fr), *[v * BLOOM_T_SCALE + BLOOM_T_ADD for v in s.values(j)])
+                vals = struct.pack("<%df" % len(fr), *[v * BLOOM_T_SCALE + (BLOOM_OFFSET_T if BLOOM_OFFSET_GAIN > 0 else BLOOM_T_ADD)
+                                                       for v in s.values(j)])
         if oc == "uImagePlaneFilter" and nm in ("mpTexture", "mPos", "mScale") and placed:   # Cine2 2026-11-08
             obj = s.recs[j][1]
             fr = [x & 0xFFFFFF for x in s.keys(j)] or [0]
