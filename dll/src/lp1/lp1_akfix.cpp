@@ -7,17 +7,34 @@
 // Here: on s223, the first frame a uAk09 is awake (cUnit +0xD80 bit 21 clear, set-up done: +0x18 low byte set), the
 // converted bank plays request 0 (lp1_audit.py writes lpc\voice\EF_AK09_TOJO; Lp1AudioCue "se EF_AK09_TOJO 0", 2D as
 // every converted LP1 SE). Once per unit. [LP1Test] Ak09Tojo=1 (0 = off).
+//
+// s111-VI02: the boss's glowing sac. It is uAk40's own model (ak15, material 2: the abdomen sac, `_TM` glow, file glow
+// colour (0.72, 0.59, 0) in LP1 and LP2 alike). Both games scale that colour per frame by life (the Akrid glow table,
+// LP2 uAkrid +0x2318 / LP1 +0x1A1C, read by LP2 uAkrid::vfunc_77 0x00B16230 / LP1 uAkrid::vfunc_216 0x007BB950):
+//   LP1 (uAk09 update 0x00754B00, also uAk15 / uAk40's) FUN_007BBB20(material 2, life ratio r):
+//       f = clamp((r - 0.2) x 1.25, 0, 1), table = (255, 255 f, 255 f, intensity (2 - r) x 3) -> scale (a, a f, a f)
+//       = white x 3 at full life: a bright yellow sac, going red and brighter as it is hurt.
+//   LP2 (uAk09::vfunc_53 0x00A24070 -> FUN_00B163C0 -> FUN_00B14B10) uses LP2's Dongo colour curves (vtable +0x6BC..
+//       +0x6C8): (227, 100, 0) x 3 at full life: the dull orange sac ours showed (measured 210 / 106 / 40 vs LP1's 238 /
+//       198 / 96 in the same view).
+// Here: vfunc_77 is hooked; for a uAk40 (type 0x0340xxxx) on an LP1 stage, material 2 gets LP1's value. [LP1Test]
+// Ak40Glow=1 (0 = LP2's).
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_voice.h"
 #include <unordered_set>
+
+bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up (aArea_1_08 + an LP1 table set)
 
 namespace {
 
 using u8 = unsigned char;
 constexpr DWORD kPlanetUnit = 0x018D0CD0;   // g_sPlanetUnit: line i at +0x20 + 0x18 i, first unit +0xC
 constexpr int kAkridLine = 23;
-bool g_tojo = true;
+bool g_tojo = true, g_ak40Glow = true;
+float g_glowGain[3] = {1.f, 1.f, 1.f};   // [LP1Test] Ak40GlowGain=r,g,b on top of LP1's value (re-read every 2 s)
+double g_gainRead;
+long g_glowCalls;
 std::unordered_set<u8*> g_seen;
 long g_played;
 
@@ -27,6 +44,18 @@ template <class T> bool Rd(const void* p, T* out) {
 
 void OnLoad(const char*) { g_seen.clear(); }
 void OnUnload(const char*) { g_seen.clear(); }
+
+void ReadGain(double now) {
+    if (now - g_gainRead < 2.0) return;
+    g_gainRead = now;
+    wchar_t b[64] = {};
+    GetPrivateProfileStringW(L"LP1Test", L"Ak40GlowGain", L"1,1,1", b, 64, (g_gameDir + L"\\LPC.ini").c_str());
+    float v[3] = {1.f, 1.f, 1.f};
+    if (swscanf_s(b, L"%f,%f,%f", &v[0], &v[1], &v[2]) == 3)
+        for (int i = 0; i < 3; i++) g_glowGain[i] = v[i] >= 0.f && v[i] < 20.f ? v[i] : 1.f;
+}
+
+void OnFrameAny(const char*, double now, float) { ReadGain(now); }
 
 void OnFrame(const char*, double, float) {
     if (!g_tojo) return;
@@ -50,11 +79,35 @@ void OnFrame(const char*, double, float) {
     }
 }
 
+// ---- uAk40 sac glow (LP2 uAkrid::vfunc_77 0x00B16230: thiscall (float* out, unsigned material), RET 8)
+using Glow_t = float*(__fastcall*)(u8* self, void* edx, float* out, unsigned mat);
+Glow_t oGlow;
+using GetLife_t = float(__thiscall*)(u8*);   // 0x009B6F80 (life is stored XOR-ed)
+float* __fastcall hkGlow(u8* self, void* edx, float* out, unsigned mat) {
+    float* r = oGlow(self, edx, out, mat);
+    if (!g_ak40Glow || mat != 2 || !out) return r;
+    DWORD type = 0;
+    if (!Rd(self + 0x1C, &type) || (type & 0xFFFF0000) != 0x03400000 || !Lp1BossStageUp()) return r;
+    float life = 0.f, maxl = 0.f;
+    __try { life = ((GetLife_t)0x009B6F80)(self); } __except (EXCEPTION_EXECUTE_HANDLER) { return r; }
+    Rd(self + 0x18D4, &maxl);
+    float ratio = maxl != 0.f ? life / maxl : 0.f;
+    float f = ratio < 0.2f ? 0.f : (ratio - 0.2f) * 1.25f;
+    if (f > 1.f) f = 1.f;
+    if (f < 0.f) f = 0.f;
+    float a = ((1.f - ratio) + 1.f) * 3.f;   // LP1 table: (255, 255 f, 255 f, a) -> x a / 255
+    out[0] = a * g_glowGain[0]; out[1] = f * a * g_glowGain[1]; out[2] = f * a * g_glowGain[2]; out[3] = 0.f;
+    g_glowCalls++;
+    return r;
+}
+
 const Lp1StageHook kHook = {"akfix (s223 sounds)", "s223", OnLoad, OnFrame, nullptr, OnUnload};
+const Lp1StageHook kHook111 = {"akfix (s111 boss glow gain)", "s111", nullptr, OnFrameAny, nullptr, nullptr};
 
 }  // namespace
 
 long Lp1AkfixTojoPlayed() { return g_played; }
+long Lp1AkfixGlowCalls() { return g_glowCalls; }
 
 void Lp1AkfixInstall() {
     static bool done;
@@ -62,6 +115,11 @@ void Lp1AkfixInstall() {
     done = true;
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_tojo = GetPrivateProfileIntW(L"LP1Test", L"Ak09Tojo", 1, ini.c_str()) != 0;
+    g_ak40Glow = GetPrivateProfileIntW(L"LP1Test", L"Ak40Glow", 1, ini.c_str()) != 0;
     Lp1MissionAddHook(&kHook);
-    Log("lp1 akfix: [LP1Test] Ak09Tojo=%d (s223 tutorial Akrid entrance SE)", g_tojo);
+    Lp1MissionAddHook(&kHook111);
+    ReadGain(1e9);
+    bool hooked = g_ak40Glow && HookCode((void*)0x00B16230, (void*)hkGlow, (void**)&oGlow, "uAkrid::vfunc_77 0x00B16230 (uAk40 sac glow as LP1, Akfix)");
+    Log("lp1 akfix: [LP1Test] Ak09Tojo=%d (s223 tutorial Akrid entrance SE), Ak40Glow=%d (s111 boss sac glow as LP1%s)", g_tojo,
+        g_ak40Glow, g_ak40Glow ? (hooked ? ", hooked" : ", HOOK FAILED") : "");
 }
