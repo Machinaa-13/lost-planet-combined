@@ -14,7 +14,14 @@ if ($Copy -ieq 'LP2' -or $Copy -ieq 'LP1ref') { throw "never game\$Copy" }
 $exe = if ($Copy -like 'LP1*') { 'LostPlanetDX10.exe' } else { 'LP2DX11.exe' }
 $want = (Join-Path $root "game\$Copy\$exe").ToLower()
 $p = Get-CimInstance Win32_Process -Filter "Name='$exe'" | Where-Object { $_.ExecutablePath -and ([IO.Path]::GetFullPath($_.ExecutablePath)).ToLower() -eq $want } | Select-Object -First 1
-if (-not $p) { throw "$Copy is not running ($want)" }
+# checked right after elevation (a UAC prompt can take a while; lp1safe may have stopped the copy meanwhile)
+if (-not $p) {
+    Write-Host ""
+    Write-Host "copy is not running: game\$Copy has no $exe now (it was stopped, or ended, before the recording could attach)." -ForegroundColor Red
+    Write-Host "Nothing was recorded. Ask the agent to start game\$Copy again, then run this command again."
+    exit 3
+}
+"$Copy is running: pid $($p.ProcessId), started $($p.CreationDate)"
 $out = Join-Path $root 'work\scratch\ttd'
 New-Item -ItemType Directory -Force $out | Out-Null
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -22,7 +29,9 @@ $file = Join-Path $out "${Copy}_$stamp.run"
 $eula = @(); if ($AcceptEula) { $eula = @('-accepteula') }
 "attaching TTD to $Copy pid $($p.ProcessId) for $Seconds s -> $file (max $MaxMB MB)"
 $rec = Start-Process -FilePath $ttd -ArgumentList ($eula + @('-noUI', '-maxFile', "$MaxMB", '-out', "`"$file`"", '-attach', "$($p.ProcessId)")) -NoNewWindow -PassThru
-Start-Sleep -Seconds $Seconds
+Start-Sleep -Seconds 2
+if (-not (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue)) { Write-Host "copy is not running any more (pid $($p.ProcessId) ended)" -ForegroundColor Red }
+Start-Sleep -Seconds ([Math]::Max(0, $Seconds - 2))
 & $ttd -stop $p.ProcessId | Out-Host
 $rec.WaitForExit(60000) | Out-Null
 Get-ChildItem $out -Filter "${Copy}_$stamp*" | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
