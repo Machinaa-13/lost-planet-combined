@@ -286,7 +286,7 @@ const Field kFields[] = {
     {"feel.sprintTeng", "feel", FEEL(sprintTeng), T::F32, 0, 1000, true, "feel", "[Rules] SprintTeng: T-ENG per second of sprint (0 = free)"},
     {"feel.rollsChained", "feel", FEEL(rollsChained), T::U32, 0, 0, false, "player", "rolls started by DoubleRoll so far"},
     {"feel.sprintTengUsed", "feel", FEEL(sprintTengUsed), T::F32, 0, 0, false, "player", "T-ENG the sprint has cost so far"},
-    {"dev.fire", "feel", FEEL(devFire), T::U8, 0, 1, true, "player", "test input: 1 = fire button held for your character"},
+    {"dev.fire", "feel", FEEL(devFire), T::U8, 0, 2, true, "player", "test input: 1 = fire button held for your character, 2 = the grenade button held (Tough)"},
     // Visor 2026-11-05: first-person camera (feel\firstperson.cpp)
     {"feel.firstPerson", "feel", FEEL(firstPerson), T::B8, 0, 1, true, "feel", "[Feel] FirstPerson: first-person view on foot"},
     {"feel.fpKey", "feel", FEEL(fpKey), T::I32, 0, 255, true, "feel", "[Controls] FirstPersonKey as a VK code (0 = unbound)"},
