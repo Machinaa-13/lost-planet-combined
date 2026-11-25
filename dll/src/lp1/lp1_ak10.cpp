@@ -385,16 +385,19 @@ void Shell(Unit& s, const char* what, const float* at) {
 }
 std::atomic<long> g_attackSeq{0};   // bumped by each spawned attack volume (unit thread); OnFrame watches the player
 // an LP1 attack volume from `from` to `to` with LP1's data block `lp1Data`, as LP2's own shell
-void Attack(Unit& s, const char* what, DWORD lp1Data, const float* from, const float* to, int kind, int p7) {
+// radius: -1 = the data's (+0x2C), else this radius in cm (the lunge: LP1's measured reach, see actLunge below)
+void Attack(Unit& s, const char* what, DWORD lp1Data, const float* from, const float* to, int kind, int p7, float radius = -1.f) {
     const void* d = Lp2AttackData(lp1Data);
     if (CheatGet("notarget")) {  // Ghost 2026-11-06: notarget = the Green Eye's attack volumes aren't spawned
         DLog("ak10 #%d: attack %s skipped (cheat notarget)", s.id, what);
         return;
     }
-    u8* sh = (g_shells && d) ? SpawnShellRaw(s.unit, from, to, d, kind, p7) : nullptr;
-    DLog("ak10 #%d: attack %s (LP1 data 0x%08lX, kind 0x%X) (%.0f, %.0f, %.0f) -> (%.0f, %.0f, %.0f), player %.0f m from the unit: %s %p",
-         s.id, what, lp1Data, kind, from[0], from[1], from[2], to[0], to[1], to[2], DistToPlayer(s.unit) / 100.f,
-         sh ? "LP2 shell 0x05A30000" : (g_shells ? "spawn FAILED" : "off (Ak10Shells=0)"), sh);
+    u8* sh = (g_shells && d) ? SpawnShellRaw(s.unit, from, to, d, kind, p7, radius) : nullptr;
+    float r[3] = {};
+    Rd(s.unit + 0x30, &r[0]); Rd(s.unit + 0x34, &r[1]); Rd(s.unit + 0x38, &r[2]);
+    DLog("ak10 #%d: attack %s (LP1 data 0x%08lX, kind 0x%X, radius %s) (%.0f, %.0f, %.0f) -> (%.0f, %.0f, %.0f), unit at (%.0f, %.0f, %.0f), player %.0f m from the unit: %s %p",
+         s.id, what, lp1Data, kind, radius < 0.f ? "data" : std::to_string((int)radius).c_str(), from[0], from[1], from[2], to[0], to[1], to[2],
+         r[0], r[1], r[2], DistToPlayer(s.unit) / 100.f, sh ? "LP2 shell 0x05A30000" : (g_shells ? "spawn FAILED" : "off (Ak10Shells=0)"), sh);
     if (sh) g_attackSeq++;
 }
 // test volumes (door "mission ak10 strike <kind> <p7> <radius|-1> <dx> <dy> <dz> [data]"): owned by the first
@@ -408,6 +411,17 @@ void AttackAtJoint(Unit& s, const char* what, DWORD lp1Data, int joint, int kind
     float p[3] = {};
     JointPos(s.unit, joint, p);
     Attack(s, what, lp1Data, p, p, kind, 0);
+}
+// The lunge's attack volume (LP1 uAk10::actLunge 0x007785B0: kind 9 sphere, data 0x00CA4288, at joint 9, 8 frames).
+// Real LP1 (game\LP1m, Akfix 2026-11-24, work\scratch\akfix\lp1_lunge_*): the volume kills the player up to ~22 m
+// from its centre (15 m beside the lunge path: killed; 17.5 / 20 / 30 m: not hit), though its data radius (+0x2C)
+// is 45 m; LP2's sphere with the data radius hit (and with Ak10Lethal killed) everyone within 45 m. So the radius is
+// LP1's measured reach, [consts] lunge_radius (default 2250 cm). LP1's joint 9 is the body joint straight above the
+// root (x / z = the unit's, y +6.2 m), measured at the volume's frame.
+void Lunge(Unit& s) {
+    float p[3] = {};
+    JointPos(s.unit, 9, p);
+    Attack(s, "lunge (joint 9)", 0x00CA4288, p, p, 9, 0, g_d.K("lunge_radius", 2250.f));
 }
 // stomp events: LP1 FUN_007740D0(pos, 40 frames, 200, pad 30000 / 10000) = camera shake + pad vibration at the joint
 void Stomp(Unit& s, int joint) {
@@ -462,6 +476,11 @@ void EndBusy(Unit& s) { s.busy = false; s.done = true; }
 
 void StepAct(Unit& s, float dt) {
     u8* u = s.unit;
+    // LP1's act timers count sPlanetMain +0x68, 60 fps frames (0.5 per update at 120 fps; measured in game\LP1m: the
+    // lunge's 8-frame timer ran out after 16 updates, 4 motion frames), LP2's unit dt (+0x14) counts 30 fps frames
+    // (0.25 at 120 fps). Timers ported from LP1 therefore run on dt x 2 (Akfix 2026-11-24: the lunge volume came 4
+    // motion frames / 10 m late, the catwalk hit twice as late).
+    const float dt60 = dt * g_d.K("lp1_frame_scale", 2.f);
     const float b20 = g_d.K("blend20", 20.f), b30 = g_d.K("blend30", 30.f), b15 = g_d.K("blend15", 15.f), b25 = g_d.K("blend25", 25.f);
     const float bt = g_d.K("blend_turn", 40.f);
     switch (s.mode) {
@@ -543,7 +562,7 @@ void StepAct(Unit& s, float dt) {
             }
             case 3: s.step = 4; return;
             case 4: s.timer = b15; s.step = 5; return;
-            case 5: s.timer -= dt; if (s.timer <= 0.f) s.step = 6; return;
+            case 5: s.timer -= dt60; if (s.timer <= 0.f) s.step = 6; return;
             case 6: {   // the walkway hit: one long volume (0x00CA42C8, kind 0xD) along the catwalk you climb
                 float a[3], b[3];
                 if (s.act == 0x15) { a[0] = b[0] = g_d.P(0x00B7C50C); a[1] = b[1] = g_d.P(0x00B7C508); a[2] = g_d.P(0x00B7C4B4); b[2] = g_d.P(0x00B7C4B0); }
@@ -571,8 +590,8 @@ void StepAct(Unit& s, float dt) {
         case 0x18:   // 0x007785B0: the lunge (0x31 from frame 39, no blend); 8 frames in: attack shell at joint 9
             if (s.step == 0) { Play(s, 0x31, 0.f, g_d.K("act18_start", 39.f), 4); s.busy = true; s.timer = g_d.K("attack_delay", 8.f); s.step = 1; }
             else if (s.step == 1) {
-                s.timer -= dt;
-                if (s.timer <= 0.f) { AttackAtJoint(s, "lunge (joint 9)", 0x00CA4288, 9, 9); s.step = 2; }
+                s.timer -= dt60;
+                if (s.timer <= 0.f) { Lunge(s); s.step = 2; }
             }
             if (s.step >= 1 && Finished(u)) { EndBusy(s); s.step = 3; }
             return;
