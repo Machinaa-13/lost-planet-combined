@@ -85,11 +85,17 @@ static CreateDevice_t oCreateDevice;
 // mouse still reads as nothing. Buffered reads of the mouse get the same counts at most once per frame.
 volatile int g_mouseDX, g_mouseDY;
 volatile unsigned g_mouseReads;          // mouse state / data reads that carried injected counts
-// Akfix 2026-11-24: injected mouse buttons (door `mouse btn <0..2> <0|1>`: 0 left = fire, 1 right, 2 middle), held until
-// released by the door; given to LP1's own mouse reads only (state: rgbButtons; buffered: one press / release event per
-// change). The real mouse buttons still read as nothing.
-volatile int g_mouseBtn[3];
+// Tough 2026-11-24 (from Akfix's draft): injected mouse buttons, inside LP1's process only. Door `mouse btn <left|right|
+// middle|0..2> <down|up|click [frames]>`, ref commands `mbtn <0..2> [frames] [delay]` / `mhold <0..2> 0|1`. Given to
+// LP1's own mouse reads: state reads get rgbButtons, buffered reads one press / release event per change. The real
+// mouse buttons still read as nothing; the desktop never sees any of it.
+volatile int g_mouseBtn[3];              // held by the door / mhold (until up)
+static volatile int g_btnClick[3];       // frames left of a timed press (mbtn / click)
+static volatile int g_btnDelay[3];       // frames before that press starts
+volatile unsigned g_btnEvents;           // press / release events and state reads that carried a pressed button
 static int g_btnSent[3];                 // what the buffered reads last reported
+static int BtnDown(int b) { return g_mouseBtn[b] || (g_btnClick[b] > 0 && g_btnDelay[b] <= 0); }
+void MouseClick(int b, int frames, int delay) { if (b >= 0 && b < 3) { g_btnDelay[b] = delay; g_btnClick[b] = frames > 0 ? frames : 1; } }
 static IDirectInputDevice8A *g_mouseDev;
 static const GUID kSysMouse = { 0x6F1D2B60, 0xD5A0, 0x11CF, { 0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00 } };
 static HRESULT STDMETHODCALLTYPE hkGetDeviceState(IDirectInputDevice8A *d, DWORD n, LPVOID out)
@@ -98,8 +104,8 @@ static HRESULT STDMETHODCALLTYPE hkGetDeviceState(IDirectInputDevice8A *d, DWORD
     if (n == sizeof(DIMOUSESTATE) || n == sizeof(DIMOUSESTATE2)) {                 // mouse: only injected counts
         memset(out, 0, n);
         DIMOUSESTATE *m = (DIMOUSESTATE *)out; m->lX = g_mouseDX; m->lY = g_mouseDY;
-        for (int b = 0; b < 3; b++) m->rgbButtons[b] = g_mouseBtn[b] ? 0x80 : 0;   // Akfix 2026-11-24
         if (g_mouseDX || g_mouseDY) g_mouseReads++;
+        for (int b = 0; b < 3; b++) if (BtnDown(b)) { m->rgbButtons[b] = 0x80; g_btnEvents++; }   // Tough 2026-11-24
         return DI_OK;
     }
     return oGetDeviceState(d, n, out);                                               // pads: foreground only
@@ -116,14 +122,14 @@ static HRESULT STDMETHODCALLTYPE hkGetDeviceData(IDirectInputDevice8A *d, DWORD 
         LPDIDEVICEOBJECTDATA o2 = (LPDIDEVICEOBJECTDATA)((BYTE *)o + sz); o2->dwOfs = DIMOFS_Y; o2->dwData = (DWORD)g_mouseDY;
         *n = 2; g_mouseReads++;
     }
-    if (d == g_mouseDev && o && n && sz >= sizeof(DIDEVICEOBJECTDATA) && !(f & DIGDD_PEEK)) {   // Akfix 2026-11-24: buttons
+    if (d == g_mouseDev && o && n && sz >= sizeof(DIDEVICEOBJECTDATA) && !(f & DIGDD_PEEK)) {   // Tough 2026-11-24: buttons
         for (int b = 0; b < 3 && *n < cap; b++) {
-            int want = g_mouseBtn[b] ? 1 : 0;
+            int want = BtnDown(b) ? 1 : 0;
             if (want == g_btnSent[b]) continue;
             LPDIDEVICEOBJECTDATA e = (LPDIDEVICEOBJECTDATA)((BYTE *)o + sz * *n);
             memset(e, 0, sz);
-            e->dwOfs = DIMOFS_BUTTON0 + b; e->dwData = want ? 0x80 : 0; e->dwTimeStamp = GetTickCount();
-            g_btnSent[b] = want; (*n)++;
+            e->dwOfs = DIMOFS_BUTTON0 + b; e->dwData = want ? 0x80 : 0; e->dwTimeStamp = GetTickCount(); e->dwSequence = g_frame;
+            g_btnSent[b] = want; (*n)++; g_btnEvents++;
         }
     }
     return DI_OK;
@@ -254,6 +260,12 @@ static void Command(char *line)
     } else if (!strcmp(c, "hold")) {    // hold <dik> 0|1
         char *a = strtok(0, " \t\r\n"), *b = strtok(0, " \t\r\n");
         if (a) g_keys[ParseHex(a) & 0xFF] = (b && atoi(b)) ? 0x80 : 0;
+    } else if (!strcmp(c, "mbtn")) {    // Tough 2026-11-24: mbtn <0 left|1 right|2 middle> [frames 6] [delay 0]
+        char *a = strtok(0, " \t\r\n"), *b = strtok(0, " \t\r\n"), *d = strtok(0, " \t\r\n");
+        if (a) { MouseClick(atoi(a), b ? atoi(b) : 6, d ? atoi(d) : 0); Log("mbtn %s", a); }
+    } else if (!strcmp(c, "mhold")) {   // Tough 2026-11-24: mhold <0..2> 0|1
+        char *a = strtok(0, " \t\r\n"), *b = strtok(0, " \t\r\n");
+        if (a && atoi(a) >= 0 && atoi(a) < 3) g_mouseBtn[atoi(a)] = (b && atoi(b)) ? 1 : 0;
     } else if (!strcmp(c, "cam")) {     // cam px py pz tx ty tz [fov] | cam off
         char *a = strtok(0, " \t\r\n");
         if (a && !strcmp(a, "off")) { g_cam = false; Log("cam off"); return; }
@@ -343,6 +355,10 @@ static void StepInput()
         if (k.frames > 0) { g_keys[k.dik & 0xFF] = 0x80; k.frames--; i++; continue; }
         g_keys[k.dik & 0xFF] = 0;
         g_press[i] = g_press[--g_npress];
+    }
+    for (int b = 0; b < 3; b++) {   // Tough 2026-11-24: timed mouse button presses
+        if (g_btnDelay[b] > 0) g_btnDelay[b]--;
+        else if (g_btnClick[b] > 0) g_btnClick[b]--;
     }
 }
 
