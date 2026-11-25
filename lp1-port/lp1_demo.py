@@ -120,6 +120,11 @@ DROP_FIELDS.update({"uRadialBlurFilter": {"mPass", "mPriority", "mTransMode", "m
 EXTRA_FIELDS["uRadialBlurFilter"] = [("mMode", 0x00010606, struct.pack("<i", 3)),
                                      ("mColor", 0x00011507, struct.pack("<4f", 1.0, 1.0, 1.0, 1.0))]
 SPLIT_FX_JOINTS = os.environ.get("LP1FX_SPLIT_JOINTS", "1") == "1"   # Cine2 2026-11-24 (0 = the 11-24 majority joint)
+# Cine3 2026-11-24: the instance group per set key (records) and per group key (actor emitters); 0 = Cine2's one group
+# per record (its last mGroupNo), emitters all instances
+KEY_GROUPS = os.environ.get("LP1FX_KEY_GROUPS", "1") == "1"
+SPLIT_JNT_RECORDS = os.environ.get("LP1FX_SPLIT_JNT_RECORDS", "1") == "1"   # Cine3 2026-11-24: records with mJntNo too
+TRANS_SETS = os.environ.get("LP1FX_TRANS_SETS", "0") == "1"   # Cine3 2026-11-24: 1 = an effect record's set is off while its Trans is 0 (test: LP2 already hides a Trans-0 effect unit, d22x01 f843 eye glow; it keeps simulating it)
 KEEP_FIELDS = {"uEffectEdit": {"mpSetDataList"}, "uEffectGenerator": {"mpSetDataList"}}   # despite DROP_FIELDS["*"]
 KEEP_ONLY = {"uToneMapFilter": {"Move", "Trans", "Fix", "mBloomThreshold", "mBloomOffset", "mBloomColor"}}
 RENAME = {("uToneMapFilter", "mBloomThreshold"): "mBloomThrethold", ("uToneMapFilter", "mBloomOffset"): "mBloomDispersion",
@@ -621,10 +626,23 @@ def build(name, models_done):
     fx_gsets = json.load(open(fx_gsets_p)) if DEMO_FX and os.path.exists(fx_gsets_p) else {}
     fx_recgroup = [None]                               # the mGroupNo of the effect record being written
 
+    def set_group(base, g):
+        """Cine3 2026-11-24: the group_sets.json key of set <base> for a record of group g: None = all instances
+        (g None / -1, or a set without groups), "<g>", "n" (only the set's -1 instances: no instance has group g),
+        or False (LP1 keeps no instance)"""
+        if g is None or g < 0 or base not in fx_gsets:
+            return None
+        if str(g) in fx_gsets[base]:
+            return str(g)
+        return "n" if "n" in fx_gsets[base] else False
+
     def set_joints(base, g):
         """the joints of set <base> as record group g sees it (None / -1 = all instances)"""
-        if g is not None and g >= 0 and base in fx_gsets:
-            return fx_gsets[base].get(str(g), [])
+        k = set_group(base, g)
+        if k is False:
+            return []
+        if k is not None:
+            return fx_gsets[base].get(k, [])
         return fx_groups.get(base, [0])
 
     def map_res(cls, path, obj_cls):
@@ -636,10 +654,11 @@ def build(name, models_done):
                 return None
             base = path.split(B)[-1]
             rg = fx_recgroup[0]
-            if rg is not None and rg >= 0 and base in fx_gsets:
-                if str(rg) not in fx_gsets[base]:
-                    return None                        # no instance of the record's group
-                p += "_g%d" % rg
+            gk = set_group(base, rg)                   # Cine3 2026-11-24: "n" = the set's -1 instances alone
+            if gk is False:
+                return None                            # no instance of the record's group
+            if gk is not None:
+                p += "_g" + gk
             g = fx_group[0]
             if g is not None:
                 gl = set_joints(base, rg)
@@ -761,12 +780,36 @@ def build(name, models_done):
     fx_copies = {}       # Cine2 2026-11-24: effect record -> the joints of its per-joint copies
 
     def rec_group(i):
-        """Cine2 2026-11-24: an effect record's mGroupNo (its last value >= 0; None = all instances)"""
+        """Cine2 2026-11-24: an effect record's mGroupNo (its last value >= 0; None = all instances).
+        Cine3 2026-11-24: only used when LP1FX_KEY_GROUPS=0; mGroupNo is keyed (d22x02 e02: set 173 at 2071 with
+        group 0, again at 2220 with group 1), so the group now goes per set key (fx_keygroups / group_at)"""
         if s.cls(i) not in EFFECT_CLASSES:
             return None
         gv, _ = s.field(i, "mGroupNo")
         gv = [v for v in (gv or []) if isinstance(v, int) and v >= 0]
         return gv[-1] if gv else None
+
+    fx_keygroups = [None]   # Cine3 2026-11-24: (values, frames) of the mGroupNo of the record / emitter being written
+
+    def group_at(gf, f):
+        """Cine3 2026-11-24: mGroupNo at frame f (step; LP1 builds a set's instances with the group of its start)"""
+        if not gf or not gf[0]:
+            return None
+        g = -1
+        for x, k in zip(gf[0], gf[1] or []):
+            if k <= f:
+                g = x
+        return g if isinstance(g, int) and g >= 0 else None
+
+    def set_keys(i):
+        """Cine3 2026-11-24: [(set base, group)] of an effect record's mpSetDataList keys"""
+        sv, sf = s.field(i, "mpSetDataList")
+        gf = s.field(i, "mGroupNo") if KEY_GROUPS else None
+        out = []
+        for v, f in zip(sv or [], sf or []):
+            if isinstance(v, tuple):
+                out.append((v[1].split(B)[-1], group_at(gf, f) if KEY_GROUPS else rec_group(i)))
+        return out
     # pass 1: which objects we keep (and their new indices are assigned in order as we write)
     keep = []
     for i in s.objects():
@@ -878,13 +921,30 @@ def build(name, models_done):
                     # mJntNo, default 0): one effect unit per joint the record's sets use, each on that joint
                     # (mParentNo) with the set's elements for it (map_res picks <set>_j<joint>; a set without
                     # instances there is None for that copy). Replaces the per-key majority joint below.
-                    gs = sorted({g for v in sv if isinstance(v, tuple) for g in set_joints(v[1].split(B)[-1], rec_group(i))})
+                    gs = sorted({g for b, rg in set_keys(i) for g in set_joints(b, rg)})   # Cine3: per set key
                     fx_copies[i] = gs or [0]
                     recs.append((("mParentNo", 0x00010606, [struct.pack("<i", g) for g in fx_copies[i]]), None))
                 elif any(x >= 0 for x in js):
                     kj = next(j for j in s.children(i) if s.name(j) == "mpSetDataList")
                     keys = s.d[s.recs[kj][4]:s.recs[kj][4] + 4 * s.count(kj)]
                     recs.append((("mParentNo", (len(js) << 16) | 0x0606, struct.pack("<%di" % len(js), *js), keys), None))
+            elif mv and any(mv) and jv and sv and SPLIT_FX_JOINTS and SPLIT_JNT_RECORDS:
+                # Cine3 2026-11-24: a record WITH mJntNo whose sets have instances on their own joints (LP1 0x00509210
+                # puts an instance with joint >= 0 on that joint, only the -1 ones on the record's mJntNo): d22x01
+                # G_eye_ashi (mJntNo 51, set 14_a on the leg joints 43 / 45 / 47 / 49: the dark smoke at the Green
+                # Eye's feet, f712), d22x00 AK_yodare1 / 1b (30_a: one instance on 47). We drew the whole set on
+                # mJntNo. One copy per joint as above; the joint-0 copy (lp1_demo_fx counts -1 as 0) keeps the
+                # record's own keyed mJntNo (none of these sets has real joint-0 instances).
+                gs = sorted({g for b, rg in set_keys(i) for g in set_joints(b, rg)})
+                if gs and gs != [0]:
+                    kj = next(j for j in s.children(i) if s.name(j) == "mJntNo")
+                    recs = [(j, k) for j, k in recs if j != kj]
+                    kk = s.d[s.recs[kj][4]:s.recs[kj][4] + 4 * s.count(kj)] if s.recs[kj][4] else struct.pack("<I", 0)
+                    fx_copies[i] = gs
+                    recs.append((("mParentNo",
+                                  [s.recs[kj][0] if g == 0 else 0x00010606 for g in gs],
+                                  [s.values_raw(kj) if g == 0 else struct.pack("<i", g) for g in gs],
+                                  [kk if g == 0 else struct.pack("<I", 0) for g in gs]), None))
         newidx[i] = pos
         copies = len(fx_copies[i]) if i in fx_copies else parts_of(i)
         pos += copies * (1 + sum(1 + (len(k) if k else 0) for _, k in recs))
@@ -911,10 +971,13 @@ def build(name, models_done):
         elif t == 0xB:                                 # resource
             kind = (kind & 0xFFFF00FF) | 0x8000
             vv = []
-            for v in s.values(j):
+            kf = [x & 0xFFFFFF for x in s.keys(j)] or [0]
+            for kk, v in enumerate(s.values(j)):
                 if v is None:
                     vv.append(0)
                     continue
+                if fx_keygroups[0] is not None and s.name(j) == "mpSetDataList":
+                    fx_recgroup[0] = group_at(fx_keygroups[0], kf[min(kk, len(kf) - 1)])   # Cine3 2026-11-24
                 m = map_res(v[0], v[1], s.cls(s.recs[j][1]) if s.ttype(s.recs[j][1]) in (2, 3) else "")
                 vv.append(w.res(*m) if m else 0)
             vals = struct.pack("<%dI" % len(vv), *vv)
@@ -959,6 +1022,56 @@ def build(name, models_done):
                     vals = b"".join(struct.pack("<4f", *(full if (obj, f) in placed else v)) for v, f in zip(s.values(j), fr))
         nm = RENAME.get((ctx or oc, nm), nm)   # Cine2 2026-11-08
         return w.add(kind, owner, nm, s.recs[j][3], keys, vals)
+
+    def emit_emitter_sets(j, owner, gf, tf=None, ctx="emitter", group_keys=True):
+        """Cine3 2026-11-24: an actor mEffectEmitter's mpSetDataList with the instance group of each moment. LP1's
+        emitter group keys its mGroupNo apart from its set (d22x02 ae04: set 055 from 216, groups 1 / 2 / 4 at 216 /
+        219 / 245; ae01: set 182 from 2274, groups 2 / 1 / 2): each emission keeps the instances of the group it is
+        made with (LP1 0x004D7EB0). The list gets a key at every group change while a set is on, naming the set's
+        file for that group (<set>_g<g>, _gn, or none); keys that would repeat the list before them are left out.
+        Also used for effect records (ctx = their class, group_keys False: the group of each set key) with tf = their
+        Trans track (LP1FX_TRANS_SETS): while Trans is 0 the list is none (LP2 kept emitting a set LP1 has switched
+        off, d22x06 efc-kaminari02: set 52_s from 0 under Trans 0 until 804)."""
+        sk = s.keys(j)
+        sv = s.values(j)
+        sframes = {x & 0xFFFFFF for x in sk}
+        extra = set(gf[1] or []) if gf and group_keys else set()
+        if tf and tf[0]:
+            extra |= set(tf[1] or [])
+        pts = []
+        rg0 = fx_recgroup[0]
+        for f in sorted(sframes | extra):
+            v, flag = None, 0
+            for x, kk in zip(sv, sk):
+                if (kk & 0xFFFFFF) <= f:
+                    v, flag = x, kk & 0xFF000000
+            if f not in sframes and not isinstance(v, tuple):
+                continue
+            on = True
+            if tf and tf[0]:
+                tv = 1
+                for x, kk in zip(tf[0], tf[1]):
+                    if kk <= f:
+                        tv = x
+                on = bool(tv)
+            if gf:
+                fkey = f
+                if not group_keys:      # records: the group of the set key at or before f
+                    fkey = max([k for k in sframes if k <= f] or [f])
+                fx_recgroup[0] = group_at(gf, fkey)
+            m = map_res(v[0], v[1], "") if isinstance(v, tuple) and on else None
+            fx_recgroup[0] = rg0
+            ref = w.res(*m) if m else 0
+            if pts and f not in sframes and pts[-1][1] == ref:
+                continue
+            if pts and pts[-1][0] & 0xFFFFFF == f:
+                pts[-1] = (f | flag, ref)
+                continue
+            pts.append((f | flag, ref))
+        kind = (s.recs[j][0] & 0xFFFF00FF & 0xFFFF) | 0x8000 | (len(pts) << 16)
+        return w.add(kind, owner, RENAME.get((ctx, s.name(j)), s.name(j)), s.recs[j][3],
+                     struct.pack("<%dI" % len(pts), *[p[0] for p in pts]),
+                     struct.pack("<%dI" % len(pts), *[p[1] for p in pts]))
 
     # Cine2 2026-11-08 (audit: d70000's "Two weeks later...." tiled over the whole screen): LP2's image plane draws a
     # full-screen quad and maps the picture with its UVs scaled by 1 / mScale (wrapping), so a picture LP1 placed small
@@ -1021,7 +1134,8 @@ def build(name, models_done):
         for cp in range(copies):
             cur_part[0] = cp
             fx_group[0] = fx_copies[i][cp] if i in fx_copies else None
-            fx_recgroup[0] = rec_group(i)
+            fx_recgroup[0] = None if KEY_GROUPS else rec_group(i)
+            fx_keygroups[0] = s.field(i, "mGroupNo") if KEY_GROUPS and s.cls(i) in EFFECT_CLASSES else None
             c = s.cls(i)
             lp2c = CLASS_MAP[c]
             line = s.recs[i][1]
@@ -1035,8 +1149,13 @@ def build(name, models_done):
             report["objects"].append("%s (%s -> %s)" % (s.name(i), c, lp2c) + (" part %d" % (cp + 1) if cp else ""))
             for j, kids in recs:
                 if isinstance(j, tuple):
-                    w.add(j[1], idx, j[0], 0, j[3] if len(j) > 3 else struct.pack("<I", 0),
+                    w.add(j[1][cp] if isinstance(j[1], list) else j[1], idx, j[0], 0,
+                          (j[3][cp] if isinstance(j[3], list) else j[3]) if len(j) > 3 else struct.pack("<I", 0),
                           j[2][cp] if isinstance(j[2], list) else j[2])
+                elif kids is None and c in EFFECT_CLASSES and s.name(j) == "mpSetDataList" and (KEY_GROUPS or TRANS_SETS):
+                    # Cine3 2026-11-24: per-key groups + Trans as the set list (emit_emitter_sets)
+                    emit_emitter_sets(j, idx, s.field(i, "mGroupNo") if KEY_GROUPS else None,
+                                      s.field(i, "Trans") if TRANS_SETS else None, c, False)
                 elif kids is None:
                     emit_field(j, idx)
                 else:
@@ -1046,26 +1165,35 @@ def build(name, models_done):
         cur_part[0] = 0
         fx_group[0] = None
         fx_recgroup[0] = None
+        fx_keygroups[0] = None
     if DEMO_FX:   # Cine2 2026-11-08: an actor's mEffectEmitter groups as uPlanetEffectEmitter records parented to it
         rkind = next((s.recs[j][0] & 0xFFFF for j in range(s.n) if s.ttype(j) == 0xA), 0x0A) | 0x10000
         n_em = 0
+        em_sets = set()   # Puff 2026-11-24: sets on actor emitters (lp1_demo_fx gives their elements their own joints)
         for i in keep:
             for g in s.children(i):
                 if s.ttype(g) != 5 or s.name(g) != "mEffectEmitter":
                     continue
                 kids = [k for k in s.children(g) if s.name(k) in EMITTER_FIELDS]
                 sv = [v for k in kids if s.name(k) == "mpSetDataList" for v in s.values(k)]
+                em_sets.update(v[1] for v in sv if isinstance(v, tuple))   # Puff 2026-11-24
                 if not any(isinstance(v, tuple) and map_res(v[0], v[1], "") for v in sv):
                     report["dropped"].append("%s emitter %d (effect sets not converted yet)" % (s.name(i), s.recs[g][3]))
                     continue
                 e = w.add(s.recs[i][0], 9, "%s_fx%d" % (s.name(i), s.recs[g][3]), mtlib.type_id("uPlanetEffectEmitter"))
                 w.add(rkind, e, "mpParent", 0, struct.pack("<I", 0), struct.pack("<i", newidx[i]))
+                gk = next((k for k in s.children(g) if s.name(k) == "mGroupNo"), None)
+                gf = (s.values(gk), [x & 0xFFFFFF for x in s.keys(gk)]) if KEY_GROUPS and gk is not None else None
                 for k in kids:
-                    emit_field(k, e, "emitter")
+                    if gf and s.name(k) == "mpSetDataList":
+                        emit_emitter_sets(k, e, gf)
+                    else:
+                        emit_field(k, e, "emitter")
                 n_em += 1
                 report["objects"].append("%s emitter %d (mEffectEmitter -> uPlanetEffectEmitter)" % (s.name(i), s.recs[g][3]))
         if n_em:
             print("    %d effect emitters" % n_em)
+        files[os.path.join(out_dir, "fx_emitter_sets.txt")] = ("".join(x + "\n" for x in sorted(em_sets))).encode("latin1")   # Puff 2026-11-24
     sdl = w.save()
     files[os.path.join(out_dir, name + ".sdl")] = sdl
     # ---- subtitles: uPublicReq with mReqId 0 (LP1 message request: mParam[0] = msg_eng_01 number, shown while mIsSet)

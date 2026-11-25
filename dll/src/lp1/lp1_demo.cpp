@@ -790,7 +790,27 @@ void Lp1DemoInstall() {
     Log("lp1 demo: installed (Demos=%d, DemoAspect=%d, DemoSkip=%d, %zu hide lines)", g_on, g_aspect, g_skipOn, g_hideLines.size());
 }
 
-void Lp1DemoFrame(float dt) { Step(dt); Lp1DemoFogFrame(); }   // Fog 2026-11-24: + the demo's LP1 fog (lp1_demofog.cpp)   // mission.cpp Lp1MissionFrame, every frame of a loaded LP1 stage
+// Cine4 2026-11-25: the playing timeline's effect units (scheduler slots: +0x24 count, +0x38 table of 0x34, kind 2 =
+// unit at +8) -> lp1_fx, which sizes the LP1 GPU flakes among them by [Display] WeatherParticles (d22x06's snow)
+void DemoGpuUnits() {
+    void* units[128]; int n = 0;
+    std::string name;
+    {
+        std::lock_guard<std::mutex> l(g_m);
+        int cnt = 0; BYTE* tab = nullptr;
+        if (g_sched && g_st == St::Playing && Rd(g_sched + 0x24, &cnt) && Rd(g_sched + 0x38, &tab) && tab && cnt > 0) {
+            name = g_demo.name;
+            for (int i = 0; i < cnt && i < 4096 && n < 128; i++) {
+                uint8_t kind = 0; BYTE* u = nullptr;
+                if (!Rd(tab + 0x34 * i + 4, &kind) || kind != 2 || !Rd(tab + 0x34 * i + 8, &u) || !u) continue;
+                if (Derives(u, kDtiEffect)) units[n++] = u;
+            }
+        }
+    }
+    Lp1FxDemoUnits(name.c_str(), units, n);
+}
+
+void Lp1DemoFrame(float dt) { Step(dt); DemoGpuUnits(); Lp1DemoFogFrame(); }   // Fog 2026-11-24: + the demo's LP1 fog (lp1_demofog.cpp)   // mission.cpp Lp1MissionFrame, every frame of a loaded LP1 stage
 
 bool Lp1DemoHas(const char* name) {
     std::string n = BaseName(name);
