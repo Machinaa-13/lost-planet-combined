@@ -1047,6 +1047,8 @@ def build(name, models_done):
         lj = json.load(open(lk)).get(name)
         if lj:
             txt = ["# LP1 look of %s (Cine2, lp1_demo_look.json): %s" % (name, lj.get("note", ""))]
+            if lj.get("lum"):   # Fog 2026-11-24: the demo's own fixed exposure (refit without the stage fog, regrade.py)
+                txt.append("lum %.4g" % lj["lum"])
             for k, ch in enumerate("RGB"):
                 txt.append("out %s %s %s" % (ch, " ".join("%.4f" % x for x in lj["xs"]), " ".join("%.4f" % y for y in lj["out"][k])))
             files[os.path.join(out_dir, "lp1_look.txt")] = ("\n".join(txt) + "\n").encode("ascii")
