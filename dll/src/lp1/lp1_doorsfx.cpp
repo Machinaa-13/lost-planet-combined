@@ -68,9 +68,9 @@ bool NativeFile(const std::string& rel) {
     return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
 }
 BYTE* RawGet(BYTE* dti, const char* path) {
-    Lp2LockSnap lp2snap61;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    Lp2LockSnap lp2snap70;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { BYTE* sr = *kPlanetResource; return sr ? GetResource(sr, nullptr, dti, path, 1) : nullptr; }
-    __except (Lp2LockFault(GetExceptionCode(), lp2snap61, "lp1_doorsfx.cpp:61")) { return nullptr; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap70, "lp1_doorsfx.cpp:70")) { return nullptr; }
 }
 BYTE* BankOf(int i) {
     Bank& b = g_bank[i];
@@ -96,8 +96,9 @@ BYTE* BankP(int i) {   // Sound 2026-11-24
     return b.srq;
 }
 bool PlayAt(BYTE* r, int req, const float* pos) {
+    Lp2LockSnap lp2snap97;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { BYTE* s = *kSound; if (!s || !r) return false; float p[4] = {pos[0], pos[1], pos[2], 0.f}; SePlayAt(s, nullptr, r, req, -1, p, 0, 0); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap97, "lp1_doorsfx.cpp:97")) { return false; }
 }
 // at: the sounding unit (its mPos +0x30) for the positional bank; nullptr / no bank: the 2D bank
 bool Play(int bank, int req, u8* at = nullptr) {
@@ -105,17 +106,17 @@ bool Play(int bank, int req, u8* at = nullptr) {
     if (at && BankP(bank) && Rd(at + 0x30, &pos[0]) && Rd(at + 0x34, &pos[1]) && Rd(at + 0x38, &pos[2]))
         return PlayAt(BankP(bank), req, pos);
     BYTE* r = BankOf(bank);
-    Lp2LockSnap lp2snap78;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    Lp2LockSnap lp2snap106;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { BYTE* s = *kSound; if (!s || !r) return false; SePlay(s, nullptr, r, req, -1, 0, 0); return true; }
-    __except (Lp2LockFault(GetExceptionCode(), lp2snap78, "lp1_doorsfx.cpp:78")) { return false; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap106, "lp1_doorsfx.cpp:106")) { return false; }
 }
 void Stop(int bank, int req) {
     BYTE* r = BankOf(bank);
-    Lp2LockSnap lp2snap83;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
-    __try { BYTE* s = *kSound; if (s && r) SeStop(s, nullptr, r, req, -1, 1); } __except (Lp2LockFault(GetExceptionCode(), lp2snap83, "lp1_doorsfx.cpp:83")) {}
+    Lp2LockSnap lp2snap111;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { BYTE* s = *kSound; if (s && r) SeStop(s, nullptr, r, req, -1, 1); } __except (Lp2LockFault(GetExceptionCode(), lp2snap111, "lp1_doorsfx.cpp:111")) {}
     BYTE* p = g_bankP[bank].srq;   // Sound 2026-11-24: and the positional one
-    Lp2LockSnap lp2snap85;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
-    __try { BYTE* s = *kSound; if (s && p) SeStop(s, nullptr, p, req, -1, 1); } __except (Lp2LockFault(GetExceptionCode(), lp2snap85, "lp1_doorsfx.cpp:85")) {}
+    Lp2LockSnap lp2snap113;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { BYTE* s = *kSound; if (s && p) SeStop(s, nullptr, p, req, -1, 1); } __except (Lp2LockFault(GetExceptionCode(), lp2snap113, "lp1_doorsfx.cpp:113")) {}
 }
 
 // ---------------------------------------------------------------- uOm8317

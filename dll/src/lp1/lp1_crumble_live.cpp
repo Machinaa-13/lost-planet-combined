@@ -35,6 +35,7 @@
 #include "mission.h"
 #include "lp1_crumble.h"
 #include "lp1_demo.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -145,13 +146,15 @@ bool FileThere(const std::string& rel, const wchar_t* ext) {
 void* GetRes(void* dti, const std::string& path) {
     u8* mgr = Ptr(kPlanetResource);
     if (!dti || !mgr) return nullptr;
+    Lp2LockSnap lp2snap148;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { return ((GetResource_t)kGetResource)(mgr, nullptr, dti, path.c_str(), 1); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap148, "lp1_crumble_live.cpp:148")) { return nullptr; }
 }
 void Release(void* res) {
     u8* mgr = Ptr(kPlanetResource);
     if (!mgr || !res) return;
-    __try { ((Release_t)kRelease)(mgr, nullptr, res); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    Lp2LockSnap lp2snap154;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Release_t)kRelease)(mgr, nullptr, res); } __except (Lp2LockFault(GetExceptionCode(), lp2snap154, "lp1_crumble_live.cpp:154")) {}
 }
 std::vector<std::string> ModelTextures(const std::string& model) {   // .mod texture list (+0x1C count, +0x2C offset)
     std::vector<std::string> out;
@@ -260,25 +263,29 @@ void* MakeBody(Host& h, int boneId, const float jointPos[3]) {
     void* lay = boneId >= 0 && boneId < (int)h.def->layouts.size() ? h.def->layouts[boneId] : nullptr;
     if (!hk || !lay) return nullptr;
     float p[4] = {jointPos[0], jointPos[1], jointPos[2], 0};
+    Lp2LockSnap lp2snap263;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         return ((BodyFromLayout_t)kBodyFromLayout)(hk, nullptr, h.material, lay, -1.f, p, h.euler, 0x200, -1.f, -1.f, -1.f, -1.f);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap263, "lp1_crumble_live.cpp:263")) { return nullptr; }
 }
 void PushBody(void* body, const float v[3], const float point[3], float force) {
     void* hk = Hk();
     if (!hk || !body) return;
     float vv[4] = {v[0], v[1], v[2], 0}, pp[4] = {point[0], point[1], point[2], 0};
-    __try { ((Push_t)kPush)(hk, nullptr, vv, pp, force, body); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    Lp2LockSnap lp2snap271;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Push_t)kPush)(hk, nullptr, vv, pp, force, body); } __except (Lp2LockFault(GetExceptionCode(), lp2snap271, "lp1_crumble_live.cpp:271")) {}
 }
 bool ReadBody(void* body, float pos[4], float q[4]) {
     void* hk = Hk();
     if (!hk || !body) return false;
-    __try { ((ReadBody_t)kReadBody)(hk, nullptr, pos, q, body); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap276;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((ReadBody_t)kReadBody)(hk, nullptr, pos, q, body); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap276, "lp1_crumble_live.cpp:276")) { return false; }
 }
 void RemoveBody(void** body) {
     void* hk = Hk();
     if (!hk || !*body) { *body = nullptr; return; }
-    __try { ((RemoveBody_t)kRemoveBody)(hk, nullptr, body); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    Lp2LockSnap lp2snap281;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((RemoveBody_t)kRemoveBody)(hk, nullptr, body); } __except (Lp2LockFault(GetExceptionCode(), lp2snap281, "lp1_crumble_live.cpp:281")) {}
     *body = nullptr;
 }
 
@@ -442,7 +449,7 @@ void Remove(Host& h, const char* why, bool bodies_too = true) {
     int bodies = 0;
     for (auto& b : h.bodies) if (b) { if (bodies_too) RemoveBody(&b); else b = nullptr; bodies++; }
     bool killed = false;
-    if (OnLine(h.unit)) { __try { ((Kill_t)(*(void***)h.unit)[12])(h.unit, nullptr); killed = true; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+    if (OnLine(h.unit)) { Lp2LockSnap lp2snap445; __try { ((Kill_t)(*(void***)h.unit)[12])(h.unit, nullptr); killed = true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap445, "lp1_crumble_live.cpp:445")) {} }
     g_removed++;
     Event("door %d (%s): removed at %.2f s (%s): %d bodies %s, unit %s; %d frames, max piece travel %.0f cm",
           h.n, h.def ? h.def->cls.c_str() : "?", g_now - h.t0, why, bodies, bodies_too ? "freed" : "left to the world release", killed ? "killed" : "already gone", h.frames, h.spread);
@@ -529,6 +536,7 @@ bool Lp1CrumbleLiveBreak(int n, const char* cls, const float pos[3], float yawDe
     h.euler[1] = yawDeg * 3.14159265f / 180.f;
     u8* u = nullptr;
     bool ok = false;
+    Lp2LockSnap lp2snap532;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u = (u8*)((NewInstance_t)kNewPlanetModel)(kPlanetModelDti, nullptr);
         if (u) {
@@ -542,7 +550,7 @@ bool Lp1CrumbleLiveBreak(int n, const char* cls, const float pos[3], float yawDe
             u8* su = Ptr(kPlanetUnit);
             ok = su && ((AddUnit_t)kAddUnit)(su, nullptr, (unsigned)g_line, u);
         }
-    } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap532, "lp1_crumble_live.cpp:532")) { ok = false; }
     if (!ok) { ReleaseSRWLockExclusive(&g_lock); *why = u ? "addUnitToLine failed" : "uPlanetModel newInstance failed"; return false; }
     h.unit = u;
     g_made++;

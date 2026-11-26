@@ -84,16 +84,16 @@ template <class T> bool Wr(void* p, T v) {
 u8* Ptr(DWORD a) { u8* p = nullptr; Rd((void*)a, &p); return p; }
 bool SafeLife(u8* u, float* out) { __try { *out = GetLife(u); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 bool SafeReq(u8* u, int mode, int step) {
-    Lp2LockSnap lp2snap84;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
-    __try { ((ReqAct_t)(*(void***)u)[0xE8 / 4])(u, nullptr, mode, step); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap84, "lp1_squad.cpp:84")) { return false; }
+    Lp2LockSnap lp2snap85;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((ReqAct_t)(*(void***)u)[0xE8 / 4])(u, nullptr, mode, step); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap85, "lp1_squad.cpp:85")) { return false; }
 }
 bool SafeEuler(u8* u, float yawRad) {
     __declspec(align(16)) float e[4] = {0.f, yawRad, 0.f, 0.f};
     __try { SetEuler(u, nullptr, e); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 bool SafeKill(u8* u) {
-    Lp2LockSnap lp2snap91;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
-    __try { ((Kill_t)(*(void***)u)[12])(u, nullptr); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap91, "lp1_squad.cpp:91")) { return false; }
+    Lp2LockSnap lp2snap92;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Kill_t)(*(void***)u)[12])(u, nullptr); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap92, "lp1_squad.cpp:92")) { return false; }
 }
 // LP2's scripted grapple: uHuman::vfunc_502 (vtable +0x7D8, thiscall, no args; the FSM command "Event Anchor Shoot"
 // 0x01029410) fires the anchor weapon in hand slot 6 (uWp00, every human has one) at uCharacterBase::mShootTargetPos
@@ -101,7 +101,7 @@ bool SafeKill(u8* u) {
 using Anchor_t = void(__fastcall*)(u8* self, void* edx);
 using ClearStatus_t = void(__fastcall*)(u8* self, void* edx, DWORD lo, DWORD hi);   // uCharacter::vfunc_69 0x008CD260, RET 8
 bool SafeAnchorShoot(u8* u, const float tgt[3]) {
-    Lp2LockSnap lp2snap99;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    Lp2LockSnap lp2snap100;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         float* st = (float*)(u + 0x1600);
         st[0] = tgt[0]; st[1] = tgt[1]; st[2] = tgt[2]; st[3] = 0.f;
@@ -110,11 +110,11 @@ bool SafeAnchorShoot(u8* u, const float tgt[3]) {
         // LP2 reels the human up to the anchor like the player's grapple. Clear it (vtable +0x114 = clear status bits)
         ((ClearStatus_t)(*(void***)u)[0x114 / 4])(u, nullptr, 0x400000, 0);
         return true;
-    } __except (Lp2LockFault(GetExceptionCode(), lp2snap99, "lp1_squad.cpp:99")) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap100, "lp1_squad.cpp:100")) { return false; }
 }
 bool SafeAnchorReturn(u8* u) {
-    Lp2LockSnap lp2snap110;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
-    __try { ((Anchor_t)0x00C5F790)(u, nullptr); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap110, "lp1_squad.cpp:110")) { return false; }
+    Lp2LockSnap lp2snap111;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Anchor_t)0x00C5F790)(u, nullptr); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap111, "lp1_squad.cpp:111")) { return false; }
 }
 const char* Sym(DWORD a) { DWORD off = 0; const char* s = SymbolNear(a, &off); return s && off == 0 ? s : nullptr; }
 
@@ -531,8 +531,8 @@ void WeaponTick(u8* u) {
                                     // (squad_facing: #2 stood at z -50076 running into nothing)
         u8* wp = nullptr;
         if (!Rd(u + 0x1688 + s * 4, &wp) || !wp) continue;
-        Lp2LockSnap lp2snap505;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
-        __try { ((WpTick_t)0x00C7A790)(wp, nullptr); ((WpTick_t)(*(void***)wp)[0x5C4 / 4])(wp, nullptr); } __except (Lp2LockFault(GetExceptionCode(), lp2snap505, "lp1_squad.cpp:505")) {}
+        Lp2LockSnap lp2snap506;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+        __try { ((WpTick_t)0x00C7A790)(wp, nullptr); ((WpTick_t)(*(void***)wp)[0x5C4 / 4])(wp, nullptr); } __except (Lp2LockFault(GetExceptionCode(), lp2snap506, "lp1_squad.cpp:506")) {}
     }
 }
 bool AliveChar(u8* u) { float l = 0.f; return u && Alive(u) && SafeLife(u, &l) && l > 0.f; }
@@ -700,8 +700,8 @@ float Lp1LifeOf(u8* t) {   // LP1 class lives (Parity's LP1 snapshots, Akfix's l
 }
 using SetLife_t = void(__fastcall*)(u8* self, void* edx, float life);   // uCharacterBase::setLife 0x009B6FA0, RET 4
 bool SafeSetLife(u8* u, float v) {
-    Lp2LockSnap lp2snap651;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
-    __try { ((SetLife_t)0x009B6FA0)(u, nullptr, v); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap651, "lp1_squad.cpp:651")) { return false; }
+    Lp2LockSnap lp2snap669;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((SetLife_t)0x009B6FA0)(u, nullptr, v); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap669, "lp1_squad.cpp:669")) { return false; }
 }
 void FightDamage(double now) {
     if (g_dmgScale == 1.f && !g_dmgLp1) return;

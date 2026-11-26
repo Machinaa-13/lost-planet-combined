@@ -8,6 +8,7 @@
 // Switch: [LP1Test] ObjectSfx=1 (0 = off). Door command: none (LPC.log "lp1 objsfx:" lines; door event cue_se).
 #include "../lpc.h"
 #include "mission.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -48,8 +49,9 @@ bool NativeFile(const std::string& rel) {
     return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
 }
 BYTE* RawGet(BYTE* dti, const char* path) {
+    Lp2LockSnap lp2snap51;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { BYTE* sr = *kPlanetResource; return sr ? GetResource(sr, nullptr, dti, path, 1) : nullptr; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap51, "lp1_objsfx.cpp:51")) { return nullptr; }
 }
 BYTE* Bank() {
     if (!g_tried) {
@@ -63,8 +65,9 @@ BYTE* Bank() {
 }
 bool PlayAt(int req, const float* p) {
     BYTE* r = Bank();
+    Lp2LockSnap lp2snap66;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { BYTE* s = *kSound; if (!s || !r) return false; float q[4] = {p[0], p[1], p[2], 0.f}; SePlayAt(s, nullptr, r, req, -1, q, 0, 0); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap66, "lp1_objsfx.cpp:66")) { return false; }
 }
 bool CopyPath64(const BYTE* res, char* out) {
     __try { memcpy(out, res + 4, 64); out[64] = 0; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -140,8 +143,9 @@ void Lp1ObjSfxInstall() {
 // lpc\voice\sound\ (OM_8601P, OM_8317P, ...) at your position + m metres along x, to check it is heard and fades
 namespace {
 bool PlayRaw(BYTE* r, int req, const float* p) {
+    Lp2LockSnap lp2snap143;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { BYTE* s = *kSound; if (!s || !r) return false; SePlayAt(s, nullptr, r, req, -1, p, 0, 0); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap143, "lp1_objsfx.cpp:143")) { return false; }
 }
 }  // namespace
 bool Lp1ObjSfxTest(const char* bank, int req, float metres) {

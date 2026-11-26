@@ -134,19 +134,19 @@ bool FileThere(const std::string& rel, const wchar_t* ext) {
 void* GetRes(void* dti, const std::string& path) {
     u8* mgr = Ptr(kPlanetResource);
     if (!dti || !mgr) return nullptr;
-    Lp2LockSnap lp2snap135;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    Lp2LockSnap lp2snap136;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { return ((GetResource_t)kGetResource)(mgr, nullptr, dti, path.c_str(), 1); }
-    __except (Lp2LockFault(GetExceptionCode(), lp2snap135, "lp1_crumble.cpp:135")) { return nullptr; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap136, "lp1_crumble.cpp:136")) { return nullptr; }
 }
 void Release(void* res) {
     u8* mgr = Ptr(kPlanetResource);
     if (!mgr || !res) return;
-    Lp2LockSnap lp2snap141;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
-    __try { ((Release_t)kRelease)(mgr, nullptr, res); } __except (Lp2LockFault(GetExceptionCode(), lp2snap141, "lp1_crumble.cpp:141")) {}
+    Lp2LockSnap lp2snap142;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Release_t)kRelease)(mgr, nullptr, res); } __except (Lp2LockFault(GetExceptionCode(), lp2snap142, "lp1_crumble.cpp:142")) {}
 }
 bool SetModel(u8* u, void* m) {
-    Lp2LockSnap lp2snap144;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
-    __try { ((SetModel_t)(*(void***)u)[0x44 / 4])(u, nullptr, m); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap144, "lp1_crumble.cpp:144")) { return false; }
+    Lp2LockSnap lp2snap145;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((SetModel_t)(*(void***)u)[0x44 / 4])(u, nullptr, m); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap145, "lp1_crumble.cpp:145")) { return false; }
 }
 std::string FramePath(const Seq& s, int k) {
     char b[300];
@@ -208,8 +208,8 @@ bool UnitOnLine(u8* unit, int line) {
 }
 void KillFx(u8* unit) {
     if (!UnitOnLine(unit, kEffectLine)) return;
-    Lp2LockSnap lp2snap206;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
-    __try { ((Kill_t)(*(void***)unit)[12])(unit); } __except (Lp2LockFault(GetExceptionCode(), lp2snap206, "lp1_crumble.cpp:206")) {}
+    Lp2LockSnap lp2snap207;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Kill_t)(*(void***)unit)[12])(unit); } __except (Lp2LockFault(GetExceptionCode(), lp2snap207, "lp1_crumble.cpp:207")) {}
 }
 void StepFx() {
     for (size_t i = 0; i < g_live.size();) {
@@ -226,8 +226,8 @@ bool PlayFx(const std::string& name, const float pos[3], float yawRad) {
         u8* u = nullptr;
         if (x.res && mgr) {
             float p[4] = {pos[0], pos[1], pos[2], 0}, r[4] = {0, yawRad, 0, 0};
-            Lp2LockSnap lp2snap223;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
-            __try { u = ((Spawn_t)kSpawn)(mgr, x.res, p, r, 0, 0.f); } __except (Lp2LockFault(GetExceptionCode(), lp2snap223, "lp1_crumble.cpp:223")) { u = nullptr; }
+            Lp2LockSnap lp2snap224;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+            __try { u = ((Spawn_t)kSpawn)(mgr, x.res, p, r, 0, 0.f); } __except (Lp2LockFault(GetExceptionCode(), lp2snap224, "lp1_crumble.cpp:224")) { u = nullptr; }
         }
         if (u) { g_fxSpawned++; g_live.push_back({u, g_now + FxLife(name)}); } else g_fxFailed++;
         if (pos[0] == 0.f && pos[1] == 0.f && pos[2] == 0.f)   // Crumble2: a stage set (s22302): its elements are world-placed
@@ -376,8 +376,8 @@ void RoofPiece() {
     // falling roof pieces (uOm8601 vfunc_92 0x00D2CBD0: vtable +0xE8 setActionRequest(3, 0)): its Havok fall / break
     using ReqAct_t = void(__thiscall*)(void*, int, int);
     bool ok = true;
-    Lp2LockSnap lp2snap368;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
-    __try { ((ReqAct_t)(*(void***)best)[0xE8 / 4])(best, 3, 0); } __except (Lp2LockFault(GetExceptionCode(), lp2snap368, "lp1_crumble.cpp:368")) { ok = false; }
+    Lp2LockSnap lp2snap373;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((ReqAct_t)(*(void***)best)[0xE8 / 4])(best, 3, 0); } __except (Lp2LockFault(GetExceptionCode(), lp2snap373, "lp1_crumble.cpp:373")) { ok = false; }
     Event("s104 roof: LP2 uOm8601 %p (%.0f cm from LP1's) act (3, 0) %s (LP1 breaks it 2.3 s after 13/1)", best, bd, ok ? "requested" : "FAILED");
 }
 
