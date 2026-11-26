@@ -173,6 +173,14 @@ class Ours:
         return out
 
     def goto(self, p):
+        # Sound 2026-11-24: an LP1 hint page (Hint's lp1_hints.cpp, as LP1's uIdExposition00) holds the game until A;
+        # close it as the LP1 side does (Final 2026-11-08), else every later teleport fails ("not available now")
+        try:
+            if int(D.call("read", "lp1.hintState", instance=self.copy, agent=AGENT).get("value", 0)) == 2:
+                D.call("write", "lp1.hintClose", "1", instance=self.copy, agent=AGENT)
+                time.sleep(0.5)
+        except Exception:
+            pass
         self.c("teleport", *p[:3])
 
     def recover(self, stage):

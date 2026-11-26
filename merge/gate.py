@@ -497,6 +497,10 @@ def _args():
     tr.add_argument("--unqueue", action="store_true", help="<Name>: take the queue request back")
     tr.add_argument("--queue-list", action="store_true", help="show the queue and the running train")
     tr.add_argument("--note", help="--queue: a line for the lead")
+    tr.add_argument("--data", action="append", metavar="CMD", help="--queue, repeatable: a converter the branch's "
+                    "scenarios need, as run from the work folder without --out (e.g. \"python lp1-port/lp1_audit.py\"); "
+                    "the train runs it from the merge result with --out <smoke copy>\\nativePC\\lpc before the smoke "
+                    "and lists it for game\\LP2")
     tr.add_argument("--ready-hours", type=float, default=24.0, help="--train without names: READY gate results "
                     "this recent are taken (default 24)")
     tr.add_argument("--queue-only", action="store_true", help="--train without names: only queue requests, no "

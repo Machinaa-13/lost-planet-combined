@@ -203,6 +203,7 @@ static void UnitEv(const char *kind, const Known &k, DWORD addr)
     if (k.group >= 0) j.num("group", k.group);
     Event(kind, j);
 }
+static volatile bool g_hitLog;   // Tough 2026-11-24: `hitlog on` (unit_hit / lp1_damage events)
 static void Scan()
 {
     std::vector<U> out;
@@ -238,6 +239,11 @@ static void Scan()
                 j.str("ref", r).str("class", k.cls).num("group", u.group).str("rno", Hex(u.rno)).str("was", Hex(k.rno)).vec("pos", u.pos);
                 Event("unit_state", j); k.rnoT = now; k.rno = u.rno;
             } else if (k.k == 'O') k.rno = u.rno;
+            if (g_hitLog && k.chr && u.life < k.life && k.life > 0) {   // Tough 2026-11-24
+                J j; char r[16]; _snprintf(r, 16, "u%d", k.ref);
+                j.str("ref", r).str("class", k.cls).num("was", k.life).num("life", u.life).num("d", k.life - u.life).num("lifeMax", u.lifeMax).bl("you", u.addr == me);
+                Event("unit_hit", j);
+            }
             k.life = u.life; memcpy(k.pos, u.pos, 12); k.group = u.group;
         }
         u.ref = it->second.ref;
@@ -576,12 +582,59 @@ static void RecFrame()
     if (--g_rec.left <= 0) { fclose(f); g_rec.f = 0; g_rec.on = false; }
 }
 
+// ------------------------------------------------------------------ Tough 2026-11-24: damage log + unit pin (hits-to-kill tests)
+// `hitlog on|off`: every call of LP1's damage core uCharacter::damageCore 0x00716950 (thiscall (this; a, hit, attacker,
+// c), RET 0x10, returns the damage in EAX; hit +0x90 = the hit shape's attack data, +0x94 its kind) becomes an event
+// `lp1_damage` (target / attacker class and ref, the returned damage, life before, the attack data words), and every
+// character whose life drops between two frames an event `unit_hit` (was, life, d). `pin <uN> x y z [yaw] | pin off`:
+// the unit's position (and facing) written every frame, speed zero (test targets stand still). Dev rig only.
+static DWORD g_pinUnit; static float g_pinPos[3], g_pinYaw; static bool g_pinYawOn;
+typedef int(__fastcall *DamageCore_t)(DWORD self, DWORD edx, DWORD a, DWORD hit, DWORD att, DWORD c);
+static DamageCore_t oDamageCore;
+static int RefOf(DWORD u) { auto it = g_known.find(u); return it != g_known.end() ? it->second.ref : 0; }
+static int __fastcall hkDamageCore(DWORD self, DWORD edx, DWORD a, DWORD hit, DWORD att, DWORD c)
+{
+    float before = g_hitLog ? F(self + U_LIFE) : 0.f;
+    int r = oDamageCore(self, edx, a, hit, att, c);
+    if (!g_hitLog) return r;
+    J j; char rf[16];
+    _snprintf(rf, 16, "u%d", RefOf(self)); j.str("ref", rf).str("class", ClassOf(D(self)).name).num("life", before).num("lifeMax", F(self + U_LIFEMAX));
+    j.num("damage", (double)r).num("damage_f", (double)*(float *)&r);
+    if (att && Readable_(att)) { _snprintf(rf, 16, "u%d", RefOf(att)); j.str("att", rf).str("att_class", ClassOf(D(att)).name);
+        DWORD par = D(att + 0x100); if (par && Readable_(par)) j.str("att_parent", ClassOf(D(par)).name); }
+    j.str("a", Hex(a)).num("c", (double)(c & 0xFF));
+    DWORD sd = hit ? D(hit + 0x90) : 0;
+    j.num("hit_kind", hit ? (double)D(hit + 0x94) : -1);
+    if (sd && Readable_(sd)) {
+        std::string w; char b[16];
+        for (int i = 0; i < 24; i++) { _snprintf(b, 16, "%s%08X", i ? " " : "", D(sd + i * 4)); w += b; }
+        j.str("data", Hex(sd)).str("words", w).num("w50", F(sd + 0x50));
+    }
+    if (hit && Readable_(hit)) {
+        std::string w; char b[16];
+        for (int i = 0; i < 40; i++) { _snprintf(b, 16, "%s%08X", i ? " " : "", D(hit + i * 4)); w += b; }
+        j.str("hit", Hex(hit)).str("hit_words", w);
+    }
+    Event("lp1_damage", j);
+    return r;
+}
+static void PinFrame()
+{
+    DWORD u = g_pinUnit;
+    if (!u) return;
+    if (!Alive(u)) { g_pinUnit = 0; return; }
+    Wr(u + U_POS, g_pinPos, 12); Wr(u + U_OLDPOS, g_pinPos, 12);
+    float z[3] = { 0, 0, 0 }; Wr(u + U_SPD, z, 12);
+    if (g_pinYawOn) { float h = g_pinYaw * 0.5f * 0.01745329f; float q[4] = { 0, sinf(h), 0, cosf(h) }; Wr(u + U_QUAT, q, 16); }
+}
+
 // called from lp1ref.cpp's PeekMessageA hook (LP1's main thread, between frames)
 static unsigned g_mainFrame = ~0u;
 void DoorMain()
 {
     if (g_frame != g_mainFrame) {
         g_mainFrame = g_frame;
+        PinFrame();   // Tough 2026-11-24
         Scan();
         Cheats();
         RecFrame();   // Crumble 2026-11-24
@@ -784,7 +837,7 @@ static std::string Command(const std::string &line0)
             "time pause|resume|step [N]|status | god on|off | notarget on|off | energy on|off | kill <uN|group N|class pat> [hard] | "
             "flag <kind> <no> [0|1|2] | nav row <R>|cancel|status | mission result <n> | jump <stage hex> x y z yaw | "
             "key <dik> [frames] [delay] | hold <dik> 0|1 | ref <lp1ref.cmd line> | poke <addr> <u32|f:x|b:x> | "
-            "mouse [dx dy] | face <yaw> [reset] | camreset");
+            "hitlog on|off | pin <uN> x y z [yaw]|off | mouse [dx dy] | mouse btn <left|right|middle> <down|up|click> [frames] | mouse wheel <n> | face <yaw> [reset] | camreset");
         return j.done();
     }
     if (c == "status") return Status();
@@ -965,9 +1018,42 @@ static std::string Command(const std::string &line0)
     // (position untouched), with `reset` the camera behind it (as camreset)
     if (c == "mouse") {
         extern volatile int g_mouseDX, g_mouseDY; extern volatile unsigned g_mouseReads;
+        extern volatile int g_mouseBtn[3]; extern volatile unsigned g_btnEvents; void MouseClick(int b, int frames, int delay);
+        if (arg(1) == "wheel") {   // Tough 2026-11-24: mouse wheel <notches> (+ = away from you), one read each
+            void MouseWheel(int notches); int n = a.size() > 2 ? atoi(arg(2).c_str()) : 1; MouseWheel(n);
+            J j; j.bl("ok", true).num("wheel", n); return j.done();
+        }
+        if (arg(1) == "btn") {
+            // Tough 2026-11-24: `mouse btn <left|right|middle|0..2> <down|up|click> [frames 6]` (down = held until up;
+            // click = pressed for <frames> LP1 frames). Injected into LP1's own DirectInput mouse reads only (lp1ref.cpp)
+            std::string w = arg(2), how = a.size() > 3 ? arg(3) : "click";
+            int b = w == "left" ? 0 : w == "right" ? 1 : w == "middle" ? 2 : (w.size() == 1 && w[0] >= '0' && w[0] <= '2') ? w[0] - '0' : -1;
+            if (b < 0) return Err("mouse btn <left|right|middle> <down|up|click> [frames]");
+            if (how == "down" || how == "1") g_mouseBtn[b] = 1;
+            else if (how == "up" || how == "0") g_mouseBtn[b] = 0;
+            else if (how == "click") MouseClick(b, a.size() > 4 ? atoi(arg(4).c_str()) : 6, 0);
+            else return Err("mouse btn <left|right|middle> <down|up|click> [frames]");
+            J j; j.bl("ok", true).num("btn", b).str("how", how).num("held", g_mouseBtn[b]).num("events", g_btnEvents); return j.done();
+        }
         if (a.size() > 2) { g_mouseDX = atoi(arg(1).c_str()); g_mouseDY = atoi(arg(2).c_str()); }
         else if (a.size() > 1) { g_mouseDX = atoi(arg(1).c_str()); g_mouseDY = 0; }
-        J j; j.bl("ok", true).num("dx", g_mouseDX).num("dy", g_mouseDY).num("reads", g_mouseReads); return j.done();
+        J j; j.bl("ok", true).num("dx", g_mouseDX).num("dy", g_mouseDY).num("reads", g_mouseReads)
+            .num("btn0", g_mouseBtn[0]).num("btn1", g_mouseBtn[1]).num("btn2", g_mouseBtn[2]).num("btn_events", g_btnEvents); return j.done();
+    }
+    if (c == "hitlog") {   // Tough 2026-11-24: hitlog on|off (lp1_damage + unit_hit events)
+        if (a.size() > 1) g_hitLog = arg(1) == "on" || arg(1) == "1";
+        J j; j.bl("ok", true).bl("on", g_hitLog); return j.done();
+    }
+    if (c == "pin") {      // Tough 2026-11-24: pin <uN> x y z [yaw] | pin off | pin (status)
+        if (arg(1) == "off") { g_pinUnit = 0; J j; j.bl("ok", true).bl("pinned", false); return j.done(); }
+        if (a.size() < 5) { J j; j.bl("ok", true).str("unit", Hex(g_pinUnit)).vec("pos", g_pinPos); return j.done(); }
+        int ref = atoi(arg(1).c_str() + (arg(1)[0] == 'u' ? 1 : 0));
+        float p[3] = { fl(2), fl(3), fl(4) }; bool yawOn = a.size() > 5; float yaw = yawOn ? fl(5) : 0.f;
+        return RunJob([=]() {
+            DWORD u = FindUnitByRef(ref); if (!u || !Alive(u)) return StaleRef(ref);
+            g_pinUnit = 0; memcpy(g_pinPos, p, 12); g_pinYaw = yaw; g_pinYawOn = yawOn; g_pinUnit = u; PinFrame();
+            J j; j.bl("ok", true).str("unit", Hex(u)).str("class", ClassOf(D(u)).name).vec("pos", p).num("yaw", yaw); return j.done();
+        });
     }
     if (c == "face") {
         if (a.size() < 2) return Err("face <yaw> [reset]");
@@ -1091,6 +1177,7 @@ void DoorInstall()
     MH_CreateHook((void *)0x0047D020, (void *)hkSeReq, (void **)&oSeReq);
     MH_CreateHook((void *)0x0047D070, (void *)hkSeReq1, (void **)&oSeReq1);
     MH_CreateHook((void *)0x0047D0A0, (void *)hkSeReq2, (void **)&oSeReq2);
+    MH_CreateHook((void *)0x00716950, (void *)hkDamageCore, (void **)&oDamageCore);   // Tough 2026-11-24: hitlog (RET 0x10)
     CloseHandle(CreateThread(0, 0, PipeThread, 0, 0, 0));
     RefLog("door: %s open (local only)", PipeName());
 }

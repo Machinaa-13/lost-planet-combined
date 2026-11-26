@@ -698,7 +698,7 @@
  "known": {
   "music demo:d22x06": "LP1 plays d22x06 as a flow row before the stage loads (outside the cut); ours in the stage",
   "se EF_AK09_TOJO:0": "s223-EN13 tutorial Akrid entrance SE (Akfix)",
-  "voice 9": "s223-AU09 LP1 never shows message 9 (unexplained)",
+  "voice 9": "tour artifact: LP1 skips message 9 when the tour TELEPORTS into h17; walked in, LP1 shows and speaks it (LP1k 2026-11-24, work/scratch/sound/msg9/run1.log) as ours does",
   "se OM_8317:12": "s223 doors open at other steps / LP1 positional (Gait, s223-AU06)",
   "se OM_8317:13": "same",
   "se OM_8604:12": "NEVEC structures broken by the squad / Green Eye (Flicker2 WP-D, Squad3)",
@@ -725,7 +725,7 @@
  },
  "known_steps": {
   "17": "s223-FL16 h11 'Finish it off.' never fires in ours (Squad3)",
-  "33": "message 9's clicks (s223-AU09)",
+  "33": "message 9's clicks: LP1 skips the message after this teleport (walked in it plays it)",
   "35": "LP1's h15 fires 1.7 s after this teleport (its area part loads), ours at once",
   "36": "LP1's radio window closes at this teleport"
  }

@@ -353,6 +353,7 @@ struct Npc {
     unsigned root = 0;
     std::vector<Frame> calls;
     float regs[16] = {};
+    double regT[16] = {};   // Squad4 2026-11-24: when REG-DT / REG+DT last counted the register (real time)
     int waitKind = 0;            // 0 none, 1 time, 2 move
     double waitUntil = 0;
     float target[3] = {}, vpos[3] = {}, vgoal[3] = {}, vspeed = 0;
@@ -769,12 +770,21 @@ void NpcStep(Npc& n, float dt30) {
             break;
         }
         case 0x14: fr.pc = 0; fr.blocks.clear(); return;     // RESTART this function
-        case 0x15: if (a[0] < 16) n.regs[a[0]] = (float)(int)a[1]; fr.pc++; break;
-        case 0x16: if (a[0] < 16) n.regs[a[0]] = (float)((rand() % ((a[1] >> 16) + 1)) + (a[1] & 0xFFFF)); fr.pc++; break;
+        case 0x15: if (a[0] < 16) { n.regs[a[0]] = (float)(int)a[1]; n.regT[a[0]] = now; } fr.pc++; break;
+        case 0x16: if (a[0] < 16) { n.regs[a[0]] = (float)((rand() % ((a[1] >> 16) + 1)) + (a[1] & 0xFFFF)); n.regT[a[0]] = now; } fr.pc++; break;
         case 0x17: if (a[0] < 16) n.regs[a[0]] += (float)(int)a[1]; fr.pc++; break;
         case 0x18: if (a[0] < 16) { n.regs[a[0]] -= (float)(int)a[1]; if (n.regs[a[0]] < 0) n.regs[a[0]] = 0; } fr.pc++; break;
-        case 0x21: if (a[0] < 16) n.regs[a[0]] += (float)(int)a[1] * dt30; fr.pc++; break;
-        case 0x22: if (a[0] < 16) { n.regs[a[0]] -= (float)(int)a[1] * dt30; if (n.regs[a[0]] < 0) n.regs[a[0]] = 0; } fr.pc++; break;
+        // REG+DT / REG-DT count LP1's delta time (30 per second). LP1 runs them once a frame (WAITF 1 = the next frame);
+        // ours waits 1/30 s real time on WAITF 1, so one frame's dt30 per loop counted a 6-7 s REGRND wait (C73080,
+        // the split-up) as ~25 s. Squad4 2026-11-24: count the real time since the register was last set / counted.
+        case 0x21: case 0x22: if (a[0] < 16) {
+            double el = n.regT[a[0]] > 0 ? now - n.regT[a[0]] : dt30 / 30.0;
+            if (el < 0 || el > 1.0) el = dt30 / 30.0;
+            n.regT[a[0]] = now;
+            float d = (float)(int)a[1] * (float)(el * 30.0);
+            n.regs[a[0]] += in.op == 0x21 ? d : -d;
+            if (n.regs[a[0]] < 0) n.regs[a[0]] = 0;
+        } fr.pc++; break;
         case 0x19: {   // SWITCH reg
             int v = a[0] < 16 ? (int)floorf(n.regs[a[0]] + 0.5f) : 0;
             int target = -1, def = -1;

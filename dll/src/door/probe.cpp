@@ -313,7 +313,7 @@ std::mutex g_em;
 std::deque<Json> g_ev;
 unsigned long long g_evSeq = 1;
 double g_t0;
-const size_t kEvMax = 4096;
+const size_t kEvMax = 16384;   // Sound 2026-11-24: was 4096 (a 7-min s223 tour with cue events dropped its first teleports)
 
 void Ev(const char* kind, Json data = Json::Object()) {
     if (!DoorEnabled()) return;

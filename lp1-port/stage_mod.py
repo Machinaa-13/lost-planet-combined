@@ -142,6 +142,11 @@ def decode_grey(lp2_tex):
 #     too dark (b07 -40 %, cp2 45 vs 75, s0 43 vs 82); now b07 +12 %, cp2 79, s0 82. Look error 10.2 -> 9.0.
 POINT_LIGHT_DROP = {"s111": {0: None}}
 POINT_LIGHT_FALLOFF_STAGES = {"s111": 1.0}
+# Map 2026-11-25: stage -> LP1 point lights baked WITH shadows (lp1_lightocc: a shadow cube per light against the stage's
+# own triangles). A/B: --occlude-point-light N (implies baking N even if POINT_LIGHT_DROP drops it). LP1's point lights
+# are unshadowed at runtime, so only lights whose unshadowed bake leaks through walls go here (s111's light 0 by the sac:
+# its outer skin; lights 1 / 2 sit above the roof / inside a rock pocket and would go dark with shadows).
+POINT_LIGHT_OCCLUDE = {}
 POINT_LIGHT_FALLOFF_DEFAULT = POINT_LIGHT_FALLOFF = 2.0   # (1 - (d - start) / (end - start)) ** this; LP1's own curve isn't traced (1.0 washed s111 out)
 
 
@@ -900,13 +905,21 @@ def bake_point_lights(a, root, model_paths, man):
     drop = dict(POINT_LIGHT_DROP.get(a.stage, {}))
     for i in getattr(a, "drop_point_light", None) or []:
         drop[i] = None
+    # Map 2026-11-25: lights baked with shadows (POINT_LIGHT_OCCLUDE / --occlude-point-light)
+    occl = set(POINT_LIGHT_OCCLUDE.get(a.stage, set())) | set(getattr(a, "occlude_point_light", None) or [])
+    for i in occl:
+        drop.pop(i, None)
     def lights_for(lm):
         n = lm.lower()
         return [L for i, L in enumerate(lights) if not (i in drop and (drop[i] is None or any(x.lower() in n for x in drop[i])))]
     man["point_lights_baked"] = dict(lights=len(lights), of=len(pts), lightmaps={}, dropped={str(k): v for k, v in drop.items()})
     if not lights:
         return
-    tag = hashlib.md5((repr(lights) + repr(POINT_LIGHT_FALLOFF) + (repr(sorted(drop.items(), key=str)) if drop else "")).encode()).hexdigest()[:10]
+    tag = hashlib.md5((repr(lights) + repr(POINT_LIGHT_FALLOFF) + (repr(sorted(drop.items(), key=str)) if drop else "")
+                       + ("|occ" + repr(sorted(occl)) if occl else "")).encode()).hexdigest()[:10]
+    occ_tris, occ_cubes = None, {}
+    if occl:
+        man["point_lights_baked"]["occluded"] = sorted(occl)
     cache_p = os.path.join(mtlib.WORK, "scratch", "lp1port-B", "bake_cache.json")
     cache = json.load(open(cache_p)) if os.path.exists(cache_p) else {}
     by_lm = {}
@@ -915,6 +928,10 @@ def bake_point_lights(a, root, model_paths, man):
         if not os.path.exists(f):
             continue
         mdl = lp1_mod.Lp2Model(open(f, "rb").read())
+        if occl:   # Map: every model's triangles shadow the occluded lights
+            import lp1_lightocc
+            t = lp1_lightocc.stage_triangles([mdl])
+            occ_tris = t if occ_tris is None else lp1_lightocc.np.concatenate([occ_tris, t])
         for me in mdl.meshes:
             if me["vfmt"] not in (lp1_mod.VF_LM, lp1_mod.VF_LM_AM):
                 continue
@@ -946,7 +963,15 @@ def bake_point_lights(a, root, model_paths, man):
             continue
         if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
             sys.exit("work\\STOP present: stopped before the point-light pass of %s (re-run to resume)" % lm)
-        add = point_light_adds(size, tris, lights_for(lm))
+        if occl:   # Map: shadows for the lights in occl (indices into lights, before lights_for's drop)
+            import lp1_lightocc
+            keep = lights_for(lm)
+            idx = [lights.index(L) for L in keep]
+            add = lp1_lightocc.point_light_adds(size, tris, keep, occ_tris, falloff=POINT_LIGHT_FALLOFF,
+                                                occlude={j for j, i in enumerate(idx) if i in occl},
+                                                cubes=occ_cubes.setdefault(tuple(idx), {}))
+        else:
+            add = point_light_adds(size, tris, lights_for(lm))
         if not add:
             continue
         om = decode_grey(open(info["omp"], "rb").read()) if info["omp"] else None
@@ -1038,6 +1063,8 @@ def main():
     ap.add_argument("--no-lodcull", action="store_true", help="keep LP1 far-LOD triangles for LODCULL_STAGES (Drift2)")
     ap.add_argument("--no-deepsnow", action="store_true", help="don't lower the deep-snow drifts for DEEPSNOW_STAGES (Drift2)")
     ap.add_argument("--drop-point-light", type=int, action="append", help="index of an LP1 point light not to bake (A/B)")
+    ap.add_argument("--occlude-point-light", type=int, action="append",
+                    help="index of an LP1 point light to bake with shadows (Map 2026-11-25, lp1_lightocc; A/B)")
     ap.add_argument("--point-light-falloff", type=float, default=None, help="A/B: POINT_LIGHT_FALLOFF for this run (default 2.0)")
     ap.add_argument("--no-mirror-floors", dest="mirror_floors", action="store_false",
                     help="leave LP1's mirror floors matte (MIRROR_FLOOR_STAGES; Gloss 2026-11-24)")

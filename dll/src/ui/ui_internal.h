@@ -138,6 +138,14 @@ void ReportFrame(ImDrawList* dl, float w, float h, float dt, const ui::InputFram
 bool Lp1HintCardVisible();                                                                     // LP1's hint screens (ui_lp1hint.cpp)
 bool Lp1HintCardModal();                                                                       // solo: modal (co-op: an overlay, input to the game)
 void Lp1HintFrame(ImDrawList* dl, float w, float h, float dt, const ui::InputFrame& in);      // (modal: pauses, takes the input)
+// Continue 2026-11-25: LP1's death -> MISSION FAILED -> Retry / Restart / Quit on LP1 stages (ui_lp1continue.cpp)
+bool Lp1ContinueCapturing();                                                                   // from the death until the reload: input held
+bool Lp1ContinueWantsPause();                                                                  // the screen is up: the stage holds (LP1: no play behind it)
+bool Lp1ContinueVisible();                                                                     // the screen or its fades are drawn
+void Lp1ContinueFrame(ImDrawList* dl, float w, float h, float dt, const ui::InputFrame& in);
+void Lp1ContinueGameThread();                                                                  // IngameGameThread
+bool Lp1ContinueDoorGet(const char* what, double* v);                                          // ui.lp1continue*
+bool Lp1ContinueDoorSet(const char* what, double v);
 namespace ui {
 ::ID3D11ShaderResourceView* UiPicture(const std::string& rel);  // Atrium 2026-11-02: lpc\ui\<rel>.png, cached (ui_pictures.cpp)
 int ConfirmBox(ImDrawList* dl, float W, float H, float a, float t, const std::string& text, int type, int* sel,
