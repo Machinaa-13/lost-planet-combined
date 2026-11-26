@@ -11,6 +11,11 @@ XFAIL = None
 
 
 def run(s):
+    # Tough3 2026-11-26: leave the copy as the next scenario expects it (god / notarget off, party on); god left on
+    # here made lp1_partners_rule.py's `mission die` fail in train 20261125-171609
+    s.cleanups.append(lambda: s.call("party", "on"))
+    s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
+    s.cleanups.append(lambda: s.call("cheat", "god", "off"))
     s.cleanups.append(lambda: s.call("write", "dev.fire", "0"))
     s.warp("lp1 104")
     s.ok("cheat", "god", "on")

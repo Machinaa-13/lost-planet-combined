@@ -3,7 +3,7 @@ on LP1 stages an Akrid's attack takes LP1's damage / 10 (your life LP1 1000 = ou
 <attacker class>=<factor> scales the hit (attacker from the slot-151 wrapper; a shell counts as its owner).
 Measured LP1 (LP1h rig hitlog) vs ours (dmglog): Dongo 400 / 500 vs 60 / 75, Sepia 120 vs 45, Trilid 80 vs 32.
 Check (fresh s104, group 4 woken by its zone, you stand at the nest 30 s with god off): every Trilid hit on you is
-8 (LP1 80 / 10), and at least one came. Then god on again."""
+8 (LP1 80 / 10), and at least one came. Ends with god / notarget off, party on (Tough3)."""
 # Tough2 2026-11-25
 NAME = "Akrid melee on you on LP1 stages = LP1 / 10 (Trilid bite 8)"
 NEEDS = None
@@ -12,7 +12,10 @@ XFAIL = None
 
 
 def run(s):
-    s.cleanups.append(lambda: s.call("cheat", "god", "on"))
+    # Tough3 2026-11-26: end with god / notarget off and the party back (was god ON for the next scenario)
+    s.cleanups.append(lambda: s.call("party", "on"))
+    s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
+    s.cleanups.append(lambda: s.call("cheat", "god", "off"))
     s.cleanups.append(lambda: s.call("mission", "tough", "dmglog", "off"))
     s.warp("lp1 104")
     if not (s.call("mission", "tough").get("melee_rules") or 0):
