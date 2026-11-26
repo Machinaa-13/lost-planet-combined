@@ -13,11 +13,14 @@ reference: LP1's mesh stays as it is, each LP1 bone maps to the LP2 bone with th
 parent, and the bind pose is LP2's, so LP2's uVs00 motions drive it.
 
 Writes (new files only):
-  lpc\\vs\\vs08\\vs08_full.mod       LP2 skinned MOD v0xC5 on LP2's vs00 skeleton (all 57 bones)
-  lpc\\vs\\vs08\\vs08_*.tex          its textures (lp1_tex; DXT1 '_NM' that aren't normal maps -> flat, like lp1_char)
-  lpc\\vs\\vs08\\report.json
-The DLL (work\\dll\\src\\lp1\\lp1_squadlook.cpp) puts this model on the one uVs00 that stands in for LP1's uVs08
-(lp1_squad.py VS_REMAP_LP1) when its unit is created; the player's own uVs00 keeps LP2's model.
+  lpc\\vs\\<name>\\<name>_full.mod   LP2 MOD v0xC5 on LP2's vs00 skeleton (all 57 bones), in LP2 vs00's own rigid VS layout
+                                  (VsModel 2026-11-25, --layout rigid, the default; see build_rigid)
+  lpc\\vs\\<name>\\<name>_*.tex      its textures (lp1_tex; DXT1 '_NM' that aren't normal maps -> flat, like lp1_char)
+  lpc\\vs\\<name>\\report.json
+Data for the DLL: run both  `lp1_vs08.py`  and  `lp1_vs08.py --model vs00`  (into game\\LP2, or --out <copy>\\nativePC\\lpc).
+work\\dll\\src\\lp1\\lp1_squadlook.cpp hands the models out in uVs00's set-up on LP1 stages: vs08 to the squad's uVs08
+stand-in (lp1_squad.py VS_REMAP_LP1, record 5 on s223; [LP1Test] Lp1Vs08Model=3), vs00 to every other uVs00 (your bay VS,
+LP1's tan vs00; [LP1Test] Lp1Vs00Model=1).
 """
 import argparse, collections, json, math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
