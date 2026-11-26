@@ -17,6 +17,11 @@ python work\scenarios\run.py work\scenarios\suite\post_tap.py --copy LP2y     on
   1 otherwise, 2 when the copy couldn't start. Stops between scenarios when `work\STOP` exists.
 - **Cleanup.** Every `s.write(...)` (and `s.ini(...)`) is undone at the end of its scenario; `s.cleanups` run first
   (party back on, keys released ...).
+- **Clean start** (Safety 2026-11-26). Before every scenario the runner resets `cheat god off`, `cheat notarget off`,
+  `party on` (only what differs is written) and logs one line, `reset: clean (...)` or `reset: set god off, party on`
+  (JSON: `"reset"`). A scenario that needs god / notarget / party off still turns them on itself; it can no longer leak
+  them into the next scenario (train 2026-11-26: god left on made lp1_partners_rule.py's `mission die` fail). Still add
+  your own cleanups: a single-scenario run, or the last one of a run, isn't followed by a reset.
 
 **Opt-in scenarios** (Walker 2026-11-08): a scenario with `OPT_IN = True` (the long walking tests) runs only when
 `--tags` or `--only` picks it (`--tags walk`; the merge gate: `gate.py <Name> --scenarios walk`), never in a plain
