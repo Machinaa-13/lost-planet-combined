@@ -26,6 +26,8 @@ def run(s):
         return
     base = d[0]["lifeMax"]
     s.number("dongo_max_solo", base)
+    # Tough3 2026-11-26: only enemies are scaled; your own life / max stay LP2's at any player count
+    me_max, me_life = s.read("@player+0x18D4:f32", -1), s.read("player.mLife", -1)
     ttk = s.call("mission", "tough").get("ttk", {})
     if "uAk09" in ttk:   # lpc\lp1_toughness.ini installed: LP1's machine-gun hits-to-kill (LP1 7500 / 100 = 75 x ours 10)
         s.check("Dongo max = LP1 7500 / 10 (75 MG body hits as LP1)", abs(base - 750) < 1, max=base)
@@ -41,6 +43,9 @@ def run(s):
     u = [x for x in dongos(s) if x["ref"] == ref]
     ok = bool(u) and abs(u[0]["lifeMax"] - 2.5 * base) < 1 and abs(u[0]["life"] - 1.25 * base) < 2
     s.check("3 humans + 2 bots: x2.5, the half-life Dongo keeps half", ok, unit=u[:1], want_max=2.5 * base)
+    me_max2, me_life2 = s.read("@player+0x18D4:f32", -1), s.read("player.mLife", -1)
+    s.check("your own life is not scaled (enemies only)", me_max > 0 and abs(me_max2 - me_max) < 0.01 and
+            abs(me_life2 - me_life) < 0.01, max=(me_max, me_max2), life=(me_life, me_life2))
     s.ok("mission", "tough", "auto")
     s.sleep(1.5)
     s.check("auto (solo, no bots): class max again", abs(dongos(s)[0]["lifeMax"] - base) < 1)
