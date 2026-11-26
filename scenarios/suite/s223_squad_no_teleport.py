@@ -8,7 +8,7 @@ Now: walk paths on the stage's nav mesh (lpc\\s223\\squad\\nav.txt, lp1_squadnav
 SquadStuckTeleport=1 = only a last resort: stuck > 4 s and out of your view (each one logged)."""
 NAME = "s223 squad moves: no teleports of ours, split-up flags 14/10..15 on LP1's timing"
 NEEDS = None
-TAGS = ("lp1", "s223", "squad")
+TAGS = ("lp1", "s223", "squad", "squad5")   # squad5: this one alone (Mend: queued with team/vsmodel)
 XFAIL = None
 
 import os
