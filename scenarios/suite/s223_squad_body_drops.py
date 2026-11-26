@@ -28,13 +28,21 @@ def run(s):
     t0 = time.time()
     s.sleep(6.0)
     ev = s.events(seq, "unit_killed,unit_removed,unit_spawned,lp1_log")
-    killed = [e for e in ev if e.get("kind") == "unit_killed" and e.get("class") == "uHm41"]
+    killed = [e for e in ev if e.get("kind") == "unit_killed" and e.get("class") == "uHm41"
+              and math.dist(e.get("pos") or P, P) < 600]
     tk = killed[0]["t"] if killed else None
-    gone = [e for e in ev if e.get("kind") == "unit_removed" and (e.get("class") or "").startswith("uWp")]
-    body = [e for e in ev if e.get("kind") == "unit_removed" and e.get("class") == "uHm41"]
+    def near(e, r=600):   # other units come and go at the stage start too (anchors, a restart's members); a carried
+        q = e.get("pos") or (0, 0, 0)   # weapon has no position of its own (0, 0, 0)
+        return (q == [0, 0, 0] or tuple(q) == (0, 0, 0) or math.dist(q, P) < r) and (tk is None or e.get("t", 0) >= tk)
+    gone = [e for e in ev if e.get("kind") == "unit_removed" and (e.get("class") or "").startswith("uWp") and near(e)]
+    body = [e for e in ev if e.get("kind") == "unit_removed" and e.get("class") == "uHm41" and near(e)]
     spawned = [e for e in ev if e.get("kind") == "unit_spawned" and (e.get("class") or "").startswith("uWp")
                and math.dist(e.get("pos") or (0, 0, 0), P) < 1500]
     lines = [e.get("text") for e in ev if "squaddrop:" in (e.get("text") or "")]
+    if os.environ.get("VSMODEL_DEBUG"):
+        for e in ev:
+            if e.get("kind") != "lp1_log" or "squaddrop" in (e.get("text") or ""):
+                print("   ev", e.get("t"), e.get("kind"), e.get("class"), e.get("pos"), (e.get("text") or "")[:60])
     s.check("its weapons were removed", len(gone) >= 2, removed=[e.get("class") for e in gone], log=lines)
     if tk is not None and gone:
         dt = gone[0]["t"] - tk

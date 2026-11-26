@@ -48,7 +48,24 @@ def unit_addr(s, ref):
     return int(r["addr"], 16) - 0x40 if r.get("ok") else None
 
 
+def layout(copy, name):
+    """the first mesh's vertex format of lpc/vs/<name>/<name>_full.mod in the copy (0xC31F2014 / 0xDB7DA00D = rigid)"""
+    import struct
+    f = os.path.join(r"D:\Lost Planet Combined\game", copy, "nativePC", "lpc", "vs", name, name + "_full.mod")
+    try:
+        with open(f, "rb") as fh:
+            d = fh.read()
+        o_mesh = struct.unpack_from("<I", d, 0x30)[0]          # header +0x30 = mesh table
+        return struct.unpack_from("<I", d, o_mesh + 0x14)[0]   # mesh +0x14 = vertex format
+    except Exception:  # noqa
+        return None
+
+
 def run(s):
+    for name in ("vs08", "vs00"):
+        v = layout(s.copy, name)
+        s.check("lpc/vs/%s is in LP2's rigid VS layout (lp1_vs08.py%s)" % (name, " --model vs00" if name == "vs00" else ""),
+                v in (0xC31F2014, 0xDB7DA00D), vfmt=hex(v) if v else None)
     seq = s.event_seq()
     s.call("cheat", "notarget", "on")
     s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
