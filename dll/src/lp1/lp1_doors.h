@@ -24,7 +24,10 @@
 namespace door { struct Json; }
 
 void Lp1DoorsInstall();                                    // src\lp1\mission.cpp Lp1MissionInstall()
-door::Json Lp1DoorsJson();                                 // door "mission doors" (any thread)
+// Doors 2026-11-25 (s223-OB11): uOm8317 update hook (lp1_doorsfx.cpp): true = skip this update; after an area exit the
+// doors wait until the flag mirror has synced LP2's words ([LP1Test] DoorHold=1).
+bool Lp1DoorsHoldUpdate();
+door::Json Lp1DoorsJson();                               // door "mission doors" (any thread)
 // door "mission door <n> open|close|auto|fire" (game thread, at the safe point). open/close force the state until
 // "auto"; fire = what LP1's trigger does (flag: sets the flag; vsgate: as if you boarded a VS).
 bool Lp1DoorCommandNow(int n, const std::string& what, std::string* result, std::string* why);

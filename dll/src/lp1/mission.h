@@ -27,6 +27,7 @@ void Lp1MissionPanel();                                     // overlay.cpp: F11 
 // ---- for the door (mission_door.cpp). Json-returning reads are safe from any thread; *Now() calls run on the game
 // thread (door jobs at the safe point).
 namespace door { struct Json; }
+unsigned Lp1MissionEventsSince(unsigned since, std::vector<std::string>* out);   // Doors 2026-11-25: numbered event lines
 door::Json Lp1MissionJson(const std::string& what);         // "status", "flags", "zones"
 bool Lp1MissionOn();
 bool Lp1MissionGauge();                                      // [Rules] BattleGauge (host rule; default 0 on LP1 stages)
@@ -70,6 +71,7 @@ void Lp1MissionShowMessage(int kind, int no, const char* who);   // a radio line
 void Lp1MissionRequestClear(const char* who);                // mission [7] bit 0x1 (requestMissionClear / flow advance)
 int Lp1MissionPages(int kind, int no, float* firstSeconds);   // Sound 2026-11-24: pages of a converted message (0 = none), page 0's time (LP1 scale)
 float Lp1RadioPageScale();                                   // Sound 2026-11-24: LP1 page wait = n / 60 s (0.5), [LP1Test] RadioPageHalf
+bool Lp1PostAsleep(const void* unit);                         // Doors 2026-11-25 (lp1_postgate.cpp): an object of an unwoken group (LP1 hasn't made it)
 std::string Lp1MissionStage();                               // "s223" while a stage's mission data is loaded, else ""
 int Lp1MissionNumber();                                      // LP1 mission number of the loaded stage (-1 = none)
 void* Lp1MissionPlayer();                                    // the unit the camera follows (your character), or nullptr
