@@ -21,8 +21,8 @@
 #include "lp1_squad.h"
 #include "lp1_squadnav.h"  // Squad3 2026-11-24: walk paths for scripted moves
 #include "lp1_grapple.h"   // Squad2 2026-11-08: grapple spots (a goal up a ledge: run to the spot's foot, wire to its rim)
-#include "lp1_sqgrapple.h"  // Board 2026-11-25: LP1's full grapple motion (fire, pull, hang, climb over)
 #include "../ui/enemy_names.h"   // Squad4 2026-11-24: the target's class (LP1 life) for the squad's LP1 rounds
+#include "lp1_sqgrapple.h"  // Board 2026-11-25: LP1's full grapple motion (fire, pull, hang, climb over)
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
