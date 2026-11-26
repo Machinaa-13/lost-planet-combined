@@ -891,7 +891,7 @@ bool ReportTakesClear() {
 void EnterClear(double now) {
     g_cleared = true;
     g_clearedAt = now;
-    if (g_st.lastOfMission && ReportTakesClear() && Lp1FlowDemosAtClear(g_st.mission)) Lp1DemoMissionEnd(g_st.mission, "mission clear");   // Flow 2026-11-24: from Mission 1 on the demos follow the report (lp1_flow.cpp)
+    if (g_st.lastOfMission && ReportTakesClear() && Lp1FlowDemosAtClear(g_st.mission)) Lp1DemoMissionEnd(g_st.mission, "mission clear");   // Flow 2026-11-24 / Flow2 11-25: with LP1's flow on, every mission's demos follow the report (lp1_flow.cpp)
     // Cine 2026-11-03: LP1 flow demos (Mission 0: d22x02, d70000); with our own panel the stage hooks stop, so only with the Action Report
     if (g_st.lastOfMission && ReportTakesClear()) {
         Event("MISSION %d COMPLETE (%s): the Action Report takes it", g_st.mission, g_st.missionName.c_str());
@@ -957,6 +957,7 @@ void Lp1MissionInstall() {
     { void Lp1NpcAimInstall(); Lp1NpcAimInstall(); }     // Gait 2026-11-08: squad aim follows the way they move (lp1_npcaim.cpp), [LP1Test] NpcAim
     { void Lp1ViscullInstall(); Lp1ViscullInstall(); }   // Flicker2 2026-11-24: LP1's 200 m object draw range (lp1_viscull.cpp), [LP1Test] Lp1DrawRange
     Lp1FlowInstall();      // Flow 2026-11-24: LP1 AI partners host rule + LP1's flow between missions (lp1_flow.cpp)
+    { void Lp1ObjSfxInstall(); Lp1ObjSfxInstall(); }     // Sound 2026-11-24: LP1 object sounds LP2 leaves out (lp1_objsfx.cpp), [LP1Test] ObjectSfx
     { void Lp1CueLogInstall(); Lp1CueLogInstall(); }     // Sound 2026-11-24: cue log door events (lp1_cuelog.cpp), [LP1Test] CueLog
     { void Lp1VsOnlyInstall(); Lp1VsOnlyInstall(); }     // End0: s223 after the gate, on foot with no T-ENG = death (lp1_vsonly.cpp), [LP1Test] VsOnlyRule
     { void Lp1AkfixInstall(); Lp1AkfixInstall(); }       // Akfix 2026-11-24: s223 tutorial Akrid entrance SE (lp1_akfix.cpp), [LP1Test] Ak09Tojo
@@ -1088,6 +1089,10 @@ void Lp1MissionFrame() {
     Lp1DemoFrame(dt);   // Cine 2026-11-03: cut-scenes step every stage frame (also dead / jumping / panel up: a death
                         // during a demo waited for a demo that waited for the hooks)
     if (g_dead || g_jump.active || g_panel) return;
+    // Continue 2026-11-25 (s223-FL18, Play): LP1 runs no stage under its InterMission screen. Ours keeps the old stage
+    // loaded behind it until START: no zones (h31's checkpoint fired 3 s in), no radio, no stage hooks meanwhile (the
+    // game is paused too: ui_ingame.cpp). The next stage's load above still runs; zones start when the screen is gone.
+    if (Lp1IntermissionNow().up) return;
     if (now - g_loadedAt < 0.5) return;
     { void Lp1MoveFrame(double); Lp1MoveFrame(now); }   // Ledge 2026-11-24: LP1 slopes / wire (lp1_move.cpp), before zones can stop the frame
     const bool hintHold = Lp1HintHolding();   // LP1: SYS_EXPOSITION_NOW pauses sUnit lines 0..24 (events, NPCs, enemies); zones still fire
@@ -1409,6 +1414,45 @@ bool Lp1MissionRestartNow(std::string* why) {
     g_jump.why = "restart from " + cp.from;
     g_loadExits = ~0u;   // the same stage reloads: treat it as a fresh load
     Event("restart from checkpoint %s (%s): flags restored, reloading", cp.from.c_str(), cp.stage.c_str());
+    return true;
+}
+
+// Continue 2026-11-25: LP1's MISSION FAILED > Restart ("Restart the mission from the beginning": LP1 result 4, the
+// mission's flow rows again) and the pause menu's RESTART MISSION on LP1 stages. The mission's first stage, with the
+// checkpoint forgotten, so the load counts as a mission start (flags, checkpoint and gauge reset) and not as a retry
+// (a reload of the same stage used to go back to the checkpoint, e.g. s223 past h31).
+double Lp1MissionLoadedAt() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded ? g_loadedAt : 0.0; }   // Continue 2026-11-25
+
+bool Lp1MissionRestartMissionNow(std::string* why) {
+    std::string first;
+    {
+        std::lock_guard<std::recursive_mutex> l(g_lock);
+        if (!g_loaded) { *why = "no LP1 stage loaded"; return false; }
+        if (g_st.firstOfMission) first = g_st.name;
+        else {
+            WIN32_FIND_DATAW fd;
+            HANDLE h = FindFirstFileW((g_gameDir + L"\\nativePC\\lpc\\s*").c_str(), &fd);
+            if (h != INVALID_HANDLE_VALUE) {
+                do {
+                    if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || wcslen(fd.cFileName) != 4) continue;
+                    char n[8] = {};
+                    for (int i = 0; i < 4; i++) n[i] = (char)fd.cFileName[i];
+                    StageData sd;
+                    std::string w;
+                    if (LoadStage(n, &sd, &w) && sd.mission == g_st.mission && sd.firstOfMission) { first = n; break; }
+                } while (FindNextFileW(h, &fd));
+                FindClose(h);
+            }
+        }
+        if (first.empty()) { *why = "no first stage found for mission " + std::to_string(g_st.mission); return false; }
+    }
+    if (!WarpToLp1(StageDec(first), why)) return false;
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    g_cp = Checkpoint();
+    g_jump.active = false;
+    g_cleared = g_panel = false;
+    g_missionNo = -1;   // the load is a mission start: flags, checkpoint, gauge
+    Event("restart mission %d from its first stage %s: flags and checkpoint reset, loading", g_st.mission, first.c_str());
     return true;
 }
 

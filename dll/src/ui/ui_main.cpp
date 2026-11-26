@@ -100,13 +100,14 @@ bool UiVisible() {
     bool ig = IngameVisible();  // Atrium 2026-11-02: our in-game pause menu (ui_ingame.cpp)
     bool tab = TabVisible();    // Atrium 2026-11-02: hold-Tab scoreboard + map (ui_tab.cpp; no input capture)
     bool al = IngameAlertVisible() || ReportVisible() || IntermissionVisible() || Lp1HintCardModal();  // Atrium 2026-11-02 (Flow 2026-11-24: + the InterMission screen; Hint 2026-11-24: + LP1's solo hint page): LP2's alert boxes in our style; the Action Report
-    SetHideFlash(on || ig || tab || al);
+    bool lc = Lp1ContinueVisible();  // Continue 2026-11-25: LP1's MISSION FAILED screen (ui_lp1continue.cpp)
+    SetHideFlash(on || ig || tab || al || lc);
     bool ew = EmoteWheelVisible();  // Tailor 2026-11-02: the emote wheel takes the mouse while it is up
-    SetCapture(on || ig || ew || al);
+    SetCapture(on || ig || ew || al || Lp1ContinueCapturing());  // Continue: from the death on (LP2's respawn press never reaches the game)
     // with the new menus nothing needs the Windows arrow over the game window: our menus draw their own cursor (Chris
     // still saw it "in the back of the game" during gameplay, where LP2's sCursor re-shows it every frame)
     SystemCursorHidden(true);
-    return on || ig || tab || al || Lp1HintCardVisible() || TabCardVisible() || EmoteEnabled() || IngameHintVisible() || MenuWantsFrame() || HudWantsFrame() || ReloadBarWanted();  // Snap: + active reload bar; Vista 2026-11-02: + the in-game HUD; Atrium: + hint cards
+    return on || ig || tab || al || lc || Lp1ContinueCapturing() || Lp1HintCardVisible() || TabCardVisible() || EmoteEnabled() || IngameHintVisible() || MenuWantsFrame() || HudWantsFrame() || ReloadBarWanted();  // Snap: + active reload bar; Vista 2026-11-02: + the in-game HUD; Atrium: + hint cards
 }
 
 void UiDraw(IDXGISwapChain* sc) {
@@ -146,6 +147,12 @@ void UiDraw(IDXGISwapChain* sc) {
         InputFrame in;
         if (!OverlayOpen()) InputBegin(W, H, dt, &in);
         IngameAlertFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
+        return;
+    }
+    if (!InTitle() && !starting && Lp1ContinueVisible()) {  // Continue 2026-11-25: LP1's MISSION FAILED (no HUD under it)
+        InputFrame in;
+        if (!OverlayOpen()) InputBegin(W, H, dt, &in);
+        Lp1ContinueFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
         return;
     }
     if (!InTitle() && !starting && Lp1HintCardModal()) {  // LP1's hint screen (ui_lp1hint.cpp): holds the game, no HUD under it

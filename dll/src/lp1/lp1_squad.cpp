@@ -21,6 +21,7 @@
 #include "lp1_squad.h"
 #include "lp1_squadnav.h"  // Squad3 2026-11-24: walk paths for scripted moves
 #include "lp1_grapple.h"   // Squad2 2026-11-08: grapple spots (a goal up a ledge: run to the spot's foot, wire to its rim)
+#include "../ui/enemy_names.h"   // Squad4 2026-11-24: the target's class (LP1 life) for the squad's LP1 rounds
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -646,12 +647,29 @@ void VsFrame(Member& m, float dt, double now) {
 // is shooting at it (a member's round went out in the last 0.4 s); 1 = LP2's damage. Only targets of LP1 script fights.
 float g_dmgScale = 4.5f;
 std::map<u8*, float> g_tgtLife;
+// Squad4 2026-11-24: [LP1Test] SquadDamage=1 (default): a squad round that hits takes LP1's share of the target's life,
+// SquadRoundLp1 (127, LP1's round on its uAk09) / the class's LP1 life, of the unit's CURRENT max life (+0x18D4). So
+// hits-to-kill are LP1's (7500 / 127 = 59 rounds) whatever LP2's round does and whatever life Akfix's / Tough's
+// toughness table (lp1_tough.cpp) gives the unit: nothing stacks. A life drop while the squad fired counts as
+// round(drop / the smallest drop seen on that target) rounds (1..3: rounds landing in the same frame). Classes without
+// an LP1 life here keep SquadDamageScale. SquadDamage=0 = SquadDamageScale for all (Squad3's way).
+int g_dmgLp1 = 1;
+float g_roundLp1 = 127.f;
+std::map<u8*, float> g_tgtMinDrop;
+unsigned g_lp1Rounds;
+float Lp1LifeOf(u8* t) {   // LP1 class lives (Parity's LP1 snapshots, Akfix's lp1_toughness.py)
+    const char* c = "";
+    __try { c = EnemyClassName(t); } __except (EXCEPTION_EXECUTE_HANDLER) { c = ""; }
+    static const struct { const char* c; float life; } k[] = {{"uAk09", 7500.f}, {"uAk00", 18000.f}, {"uAk0D", 1500.f}, {"uAk0E", 1500.f}, {"uAk0B", 180.f}};
+    for (auto& x : k) if (c && strcmp(c, x.c) == 0) return x.life;
+    return 0.f;
+}
 using SetLife_t = void(__fastcall*)(u8* self, void* edx, float life);   // uCharacterBase::setLife 0x009B6FA0, RET 4
 bool SafeSetLife(u8* u, float v) {
     __try { ((SetLife_t)0x009B6FA0)(u, nullptr, v); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 void FightDamage(double now) {
-    if (g_dmgScale == 1.f) return;
+    if (g_dmgScale == 1.f && !g_dmgLp1) return;
     for (auto& m : g_m) {
         if (!m.fightTgt || !FightActive(m, now)) continue;
         u8* t = m.fightTgt;
@@ -663,7 +681,18 @@ void FightDamage(double now) {
         if (life < last && last > 0.f) {
             bool squadShot = false;
             for (auto& o : g_m) if (o.fightTgt == t && now - o.lastShotAt < 0.4) squadShot = true;
-            if (squadShot) {
+            float lp1Life = squadShot && g_dmgLp1 ? Lp1LifeOf(t) : 0.f, maxL = 0.f;
+            if (lp1Life > 0.f && Rd(t + 0x18D4, &maxL) && maxL > 0.f) {   // Squad4: LP1's rounds
+                float drop = last - life, &mn = g_tgtMinDrop[t];
+                if (mn <= 0.f || drop < mn) mn = drop;
+                int rounds = (int)floorf(drop / mn + 0.5f);
+                if (rounds < 1) rounds = 1;
+                if (rounds > 3) rounds = 3;
+                float nl = last - rounds * maxL * g_roundLp1 / lp1Life;
+                if (nl < 0.f) nl = 0.f;
+                if (SafeSetLife(t, nl)) life = nl;
+                g_lp1Rounds += rounds;
+            } else if (squadShot && g_dmgScale != 1.f) {
                 float nl = life - (g_dmgScale - 1.f) * (last - life);
                 if (nl < 0.f) nl = 0.f;
                 if (SafeSetLife(t, nl)) life = nl;
@@ -1274,6 +1303,8 @@ void Lp1SquadInstall() {
     g_catchUp = IniF(L"SquadCatchUp", g_catchUp);
     g_aimCap = IniF(L"SquadAimCap", g_aimCap);   // Squad3 2026-11-24
     g_dmgScale = IniF(L"SquadDamageScale", g_dmgScale);   // Squad3 2026-11-24
+    g_dmgLp1 = (int)IniF(L"SquadDamage", (float)g_dmgLp1);   // Squad4 2026-11-24: LP1's rounds (see FightDamage)
+    g_roundLp1 = IniF(L"SquadRoundLp1", g_roundLp1);
     g_fallbackSec = IniF(L"SquadFallbackSeconds", g_fallbackSec);   // Squad3 2026-11-24
     g_jumpAct = (int)IniF(L"SquadJumpAct", (float)g_jumpAct);   // Squad3 2026-11-24
     Lp1MissionAddHook(&kHook);
@@ -1298,7 +1329,7 @@ Json Lp1SquadJson() {
     o["brainsHandedOut"] = (int)g_subs;
     o["nav"] = Lp1SquadNavStatus();   // Squad3 2026-11-24
     o["teleportsOurs"] = (int)g_tpFallback; o["jumps"] = (int)g_jumps; o["paths"] = (int)g_paths;
-    o["stuckTeleport"] = g_stuckTp; o["damageScale"] = g_dmgScale; o["fallbacks"] = (int)g_fallbacks;
+    o["stuckTeleport"] = g_stuckTp; o["damageScale"] = g_dmgScale; o["damageLp1"] = g_dmgLp1; o["lp1Rounds"] = (int)g_lp1Rounds; o["fallbacks"] = (int)g_fallbacks;
     Json arr = Json::Array();
     for (int i = 0; i < (int)g_m.size(); i++) {
         Member& m = g_m[i];

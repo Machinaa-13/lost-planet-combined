@@ -144,8 +144,9 @@ static void DevFire(BYTE* think) {  // dev door dev.fire: the fire button held (
     BYTE* rec = Record(think);
     bool on = g_set.devFire != 0;
     if (rec && on) {
-        *(uint32_t*)(rec + 0x3B8) |= 0x100;
-        if (!g_firePrev) *(uint32_t*)(rec + 0x3C0) |= 0x100;
+        uint32_t bit = g_set.devFire == 2 ? 0x200 : 0x100;   // Tough 2026-11-24: 2 = the grenade button (map entry 8)
+        *(uint32_t*)(rec + 0x3B8) |= bit;
+        if (!g_firePrev) *(uint32_t*)(rec + 0x3C0) |= bit;
     }
     g_firePrev = on;
 }

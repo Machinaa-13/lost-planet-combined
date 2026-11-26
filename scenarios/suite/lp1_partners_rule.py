@@ -35,7 +35,14 @@ def run(s):
     s.ok("mission", "die")
     d = s.wait_event("player_died", since=seq, timeout=15)
     s.check("death without partners", d.get("ok"))
-    r = s.wait_event("player_respawned", since=seq, timeout=60)
+    # Continue 2026-11-25: an LP1 death shows LP1's MISSION FAILED screen (ui.lp1continue 2); Retry = back at the checkpoint
+    c = s.wait("ui.lp1continue", "==", 2, timeout=15)
+    if c.get("ok"):
+        s.sleep(1.6)
+        s.ok("write", "ui.lp1continue", 1)
+        r = s.wait("ui.lp1continue", "==", 0, timeout=45)
+    else:
+        r = s.wait_event("player_respawned", since=seq, timeout=60)
     s.check("you respawn (no partners, no game over)", r.get("ok"), took=r.get("elapsed_s"))
     if r.get("ok"):
         s.sleep(2.0)
