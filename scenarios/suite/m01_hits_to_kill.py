@@ -24,6 +24,9 @@ def lives(s):
 
 
 def run(s):
+    # Tough3 2026-11-26: god / notarget off again at the end (they stayed on for the next scenario)
+    s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
+    s.cleanups.append(lambda: s.call("cheat", "god", "off"))
     s.warp("lp1 104")
     s.ok("cheat", "god", "on")
     s.ok("cheat", "notarget", "on")

@@ -9298,7 +9298,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00808480,305,FUN_00808480,,DEFAULT,0,4,4,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x008085c0,169,FUN_008085c0,,DEFAULT,0,13,3,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x00808670,169,setBodyPosition,sHavok,USER_DEFINED,0,19,3,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
-0x00808720,169,FUN_00808720,,DEFAULT,0,6,3,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
+0x00808720,169,setBodyLinearVelocity,sHavok,USER_DEFINED,0,6,3,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x008087d0,169,FUN_008087d0,,DEFAULT,0,1,3,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x00808880,242,pushBodyAtPoint,sHavok,USER_DEFINED,0,47,3,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x00808980,88,FUN_00808980,,DEFAULT,0,2,2,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
@@ -32499,7 +32499,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00df0b30,34,newInstance,uShell01::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI uShell01 new_instance,Weapons,class uShell01::MyDTI
 0x00df0b60,64,FUN_00df0b60,,DEFAULT,0,8,1,0,,,game,default (no library evidence),Weapons,all 8 callers are Weapons
 0x00df0ba0,1536,vfunc_03,uShell01,USER_DEFINED,0,8,2,2,Info:LPC MT DTI,Shell01 | Shell01 Param | mMoveTimer | mChangeCtrlTimer | mNoHitSeTimer | mDir | mSpeed | mAcceleration | mExplosionVec | mEmHitJntNo | mEmHitJntOfs | mIsForce | mIsEfcChange | mHavokAngularDamp | mIsCustomAngularDamp | mAfterReleaseDispOffTimer | mAfterReleaseDispOffFlag | mResMan,havok,string: Havok,,
-0x00df11a0,3528,vfunc_52,uShell01,USER_DEFINED,0,5,15,9,Info:LPC MT DTI,,game,MT vtable uShell01 slot 52,Weapons,class uShell01
+0x00df11a0,3528,vfunc_52_release,uShell01,USER_DEFINED,0,5,15,9,Info:LPC MT DTI,,game,MT vtable uShell01 slot 52,Weapons,class uShell01
 0x00df2130,576,vfunc_53,uShell01,USER_DEFINED,0,1,9,7,Info:LPC MT DTI,,game,MT vtable uShell01 slot 53,Weapons,class uShell01
 0x00df23d0,2186,vfunc_105,uShell01,USER_DEFINED,0,0,12,12,Info:LPC MT DTI,,game,MT vtable uShell01 slot 105,Weapons,class uShell01
 0x00df2cb0,1141,FUN_00df2cb0,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
