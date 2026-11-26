@@ -15,6 +15,7 @@
 #include "../lpc.h"
 #include "../door/json.h"
 #include "mission.h"
+#include "lp1_vsboard.h"   // Board 2026-11-25
 #include "lp1_doors.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
@@ -487,7 +488,7 @@ void StepDoor(Door& d, double now, float dt) {
         wantOpen = d.flagKind >= 0 && Lp1MissionTest(d.flagKind, d.flagNo);
         if (d.closeon) wantOpen = !wantOpen;   // Hive2 2026-11-24: s111's iris: open until 13/6, then it shuts
     } else if (d.kind == "vsgate") {
-        if (d.state == 0 && PlayerInVs()) Trigger(d, now, "your unit is a VS (LP1 0x0087BAA0 mode 1)");
+        if (d.state == 0 && PlayerInVs() && !Lp1VsRideIn()) Trigger(d, now, "your unit is a VS (LP1 0x0087BAA0 mode 1)");   // Board 2026-11-25: after the ride-in, as LP1
         wantOpen = d.state > 0;
     } else if (d.kind == "static" || d.kind == "prop") {   // Stage2 2026-11-07: + prop (never opens / never removed)
         wantOpen = false;   // Match 2026-11-07: s104's uOm8653 warehouse door: closed until broken (breaking: open item)
