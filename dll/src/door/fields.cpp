@@ -191,6 +191,7 @@ LKF(healed) LKF(faults) LKF(heldIdle)
 // Thermal 2026-11-24: THERMAL ENERGY host rule read-outs (src\lp1\lp1_teng.cpp)
 #define TENGF(n) bool GetTeng_##n(double* v) { return TengDoorGet("teng." #n, v); }
 TENGF(mode) TENGF(fromHost) TENGF(level) TENGF(drained) TENGF(emptyLoss) TENGF(healLife) TENGF(healEnergy) TENGF(heals) TENGF(steps)
+TENGF(startSets) TENGF(startWas)   // Flow3 2026-11-25
 #define MCF(n) bool GetMc_##n(double* v) { return MouseClipDoorGet(#n, v); }
 MCF(confine) MCF(simulateActive) MCF(simulateLoss) MCF(clipTest) MCF(clipMode) MCF(clipHeld) MCF(clipOurs) MCF(clipBy)
 MCF(clipCaller) MCF(clipLastNull) MCF(clipL) MCF(clipT) MCF(clipR) MCF(clipB) MCF(clipNowL) MCF(clipNowT) MCF(clipNowR)
@@ -359,6 +360,8 @@ const Field kFields[] = {
     {"teng.healEnergy", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: T-ENG spent on healing since the start", GetTeng_healEnergy, NoSet},  // Thermal 2026-11-24
     {"teng.heals", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: heals started", GetTeng_heals, NoSet},  // Thermal 2026-11-24
     {"teng.steps", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: 120 Hz LP1 steps run", GetTeng_steps, NoSet},  // Thermal 2026-11-24
+    {"teng.startSets", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 start T-ENG (1000) set at a mission start / Retry: how many times", GetTeng_startSets, NoSet},  // Flow3 2026-11-25
+    {"teng.startWas", nullptr, 0, T::Fn, 0, 0, false, "player", "T-ENG just before the last LP1 start value (-1 = none yet)", GetTeng_startWas, NoSet},  // Flow3 2026-11-25
     // chapter shots (dev\shotcam.cpp, Lens 2026-11-02)
     {"shot.hideHud", "shot", (int)offsetof(ShotCam, hideHud), T::B8, 0, 1, true, "shot", "skip every Flash draw (HUD, reticle, subtitles, menus)"},
     {"fx.weather", nullptr, 0, T::Fn, 0, 1, true, "fx", "weather effect drawn (1) or skipped (0): uPlanetEffectVFRWeather draw, vtable slot 9", GetWeather, SetWeather},

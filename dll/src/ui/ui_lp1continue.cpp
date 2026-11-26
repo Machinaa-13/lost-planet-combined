@@ -160,6 +160,20 @@ void Lp1ContinueGameThread() {
         float life = 0.f;
         bool up = g_seenLoad && WarpStatus() != WarpState::Loading && !Lp1MissionStage().empty() && me && Life(me, &life) && life > 0.f;
         if (up && !g_readyAt) g_readyAt = now;
+        // Flow3 2026-11-25: Restart replays LP1's rows before the mission (lp1_flow: Mission 1 d70000 -> InterMission01)
+        // over the reloaded first stage: stay black until the demo draws or the InterMission screen is up
+        if (g_sel == 1 && g_readyAt && Lp1FlowBusy()) {
+            char dn[32];
+            float fr = -1.f;
+            if (Lp1IntermissionNow().up || Lp1DemoNow(dn, sizeof(dn), &fr)) {
+                g_lastControlS = now - g_pickAt;
+                g_lastTotalS = now - g_deathAt;
+                Log("lp1 continue: restart: LP1's rows before the mission took over (%s) %.2f s after the pick",
+                    Lp1IntermissionNow().up ? "InterMission" : dn, g_lastControlS);
+                Enter(Idle, "restart rows playing");
+            } else if (now - g_t0 > 40) Enter(Idle, "the restart rows didn't start in 40 s");
+            return;
+        }
         if (g_readyAt && now - g_readyAt >= kSettle) {   // the runtime moves you to the checkpoint 0.5 s after the load
             Enter(FadeIn, "in the stage again");
             g_lastControlS = now - g_pickAt;

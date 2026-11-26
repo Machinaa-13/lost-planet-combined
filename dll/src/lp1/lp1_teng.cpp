@@ -38,6 +38,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <atomic>
 
 #pragma intrinsic(_ReturnAddress)
 
@@ -194,11 +195,38 @@ Track& T(u8* u) {
 // stats for the door / scenario
 struct Stats { double drained = 0, emptyLoss = 0, healLife = 0, healEnergy = 0; int heals = 0, steps = 0; } g_st;
 
+// ---- Flow3 2026-11-25: LP1's start T-ENG after a rebuild of your character (mission start, Retry)
+constexpr float kLp1StartEnergy = 1000.f;
+std::atomic<ULONGLONG> g_startAt{0};   // 0 = nothing armed
+std::string g_startWhy;
+int g_startSets = 0;
+float g_startWas = -1.f;
+bool LifeOf(u8* u, float* out) {   // uCharacterBase mLife getter 0x009B6F80 (stored XORed)
+    using GetLife_t = float(__thiscall*)(void*);
+    __try { *out = ((GetLife_t)0x009B6F80)(u); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+void ApplyStart(u8* u) {
+    float e = 0, emax = 0, life = 0;
+    u8 cat = 0;
+    if (!Rd(u + kCat, &cat) || cat != 1 || !Rd(u + kEnergy, &e) || !Rd(u + kEnergyMax, &emax) || !LifeOf(u, &life) || !(life > 0.f))
+        return;   // not your character on foot / not alive yet: try again next update
+    g_startAt = 0;
+    float v = emax > 0.f && emax < kLp1StartEnergy ? emax : kLp1StartEnergy;
+    Wr(u + kEnergy, v);
+    g_startWas = e;
+    g_startSets++;
+    Log("teng: LP1 start value: T-ENG %.0f -> %.0f (%s; LP1 rebuilds your character, cInfoGame::loadContinue 0x009A3940)",
+        e, v, g_startWhy.c_str());
+}
+
 // ---- 0x009C3CA0 LP2's energy update (thiscall, one stack arg, RET 4)
 typedef int(__fastcall* Energy_t)(u8*, void*, int);
 Energy_t oEnergy;
 int __fastcall hkEnergy(u8* u, void* edx, int a) {
     if (!IsLocal(u)) return oEnergy(u, edx, a);   // every unit comes through here: the cheap test first
+    if (ULONGLONG at = g_startAt.load()) {   // Flow3: the start value once, after LP2's own update this frame
+        if (GetTickCount64() >= at) { int r = oEnergy(u, edx, a); ApplyStart(u); return r; }
+    }
     TengMode m = TengModeNow();
     if (m == TengMode::Normal) return oEnergy(u, edx, a);
     float e0 = 0, p0 = 0;
@@ -366,7 +394,15 @@ bool TengDoorGet(const char* name, double* v) {
     if (!strcmp(name, "teng.healEnergy")) { *v = g_st.healEnergy; return true; }
     if (!strcmp(name, "teng.heals")) { *v = g_st.heals; return true; }
     if (!strcmp(name, "teng.steps")) { *v = g_st.steps; return true; }
+    if (!strcmp(name, "teng.startSets")) { *v = g_startSets; return true; }   // Flow3: LP1 start values set
+    if (!strcmp(name, "teng.startWas")) { *v = g_startWas; return true; }     // Flow3: T-ENG before the last one
+    if (!strcmp(name, "teng.startArmed")) { *v = g_startAt.load() ? 1 : 0; return true; }
     return false;
+}
+
+void Lp1TengStartValue(const char* why, double delay) {
+    g_startWhy = why ? why : "?";
+    g_startAt = GetTickCount64() + (ULONGLONG)(delay * 1000.0);
 }
 
 void Lp1TengInstall() {

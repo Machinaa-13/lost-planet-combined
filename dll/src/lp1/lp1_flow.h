@@ -32,6 +32,14 @@ bool Lp1FlowBusy();                    // ui_report.cpp: the flow owns the clear
 bool Lp1FlowNext(int mission);         // ui_report.cpp: NEXT LEVEL on an LP1 report: demos, intermission, next mission
 void Lp1FlowFrame();                   // ui IngameGameThread (game thread): runs the steps above
 
+// ---- restart (Flow3, 2026-11-25): LP1's "Restart the mission from the beginning" (MISSION FAILED > Restart, result 4)
+// goes back to the first flow row of the mission's group (row word bits 20..23 = mission): Mission 1 -> d70000 ->
+// InterMission01 -> s104, Mission 2 -> d11x00 -> InterMission02 -> s102. Mission 0's group starts with d22x06 ->
+// d22x00, which a fresh s223 plays by itself (lp1_demo.cpp), so mission 0 needs no entry here.
+// Call right after Lp1MissionRestartMissionNow succeeded (game thread): once the mission's first stage is in, the flow
+// plays the demos and the InterMission screen over it (held: paused, no zones); START closes the screen (no load).
+bool Lp1FlowRestartMission(int mission);   // false = nothing to replay for this mission (or the flow is off / busy)
+
 // ---- the InterMission screen (ui\ui_intermission.cpp draws it; any thread)
 struct Lp1Intermission {
     bool up = false;

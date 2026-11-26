@@ -13,3 +13,9 @@ bool TengModeFromHost();         // true when the value came from the session ho
 // "rules"); a guest's HostRule() answers from that copy, everyone else from their own LPC.ini. "" = not set.
 std::string HostRule(const char* key, bool* fromHost = nullptr);
 bool TengDoorGet(const char* name, double* v);   // door fields teng.* (door/fields.cpp)
+
+// Flow3 2026-11-25: LP1 builds your character anew at a mission start and after MISSION FAILED > Retry
+// (cInfoGame::loadContinue 0x009A3940 keeps no T-ENG): T-ENG 1000 (measured, game\LP1e). mission.cpp arms it at such a
+// load; the next energy update of your character (at least `delay` s later) sets it (capped at mEnergyMax).
+void Lp1TengStartValue(const char* why, double delay = 0.6);
+
