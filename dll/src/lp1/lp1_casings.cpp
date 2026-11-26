@@ -96,6 +96,12 @@ std::vector<std::string> ModelTextures(const char* model) {   // the .mod's text
 void* Model(int g) {   // game thread; loaded once per session (we keep the reference)
     if (!g_tried[g]) {
         g_tried[g] = true;
+        // No .mod on disk (lp1_casing.py not run into this copy): don't even ask getResource for it.
+        std::wstring file = g_gameDir + L"\\nativePC\\" + std::wstring(kModels[g], kModels[g] + strlen(kModels[g])) + L".mod";
+        if (GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            Log("lp1 casings: model %s MISSING (run lp1_casing.py); cases of this kind are skipped", kModels[g]);
+            return nullptr;
+        }
         for (const std::string& t : ModelTextures(kModels[g])) SafeRes((void*)0x018E16B0, t.c_str());   // rTexture
         g_model[g] = SafeRes((void*)0x018E16D0, kModels[g]);                                            // rModel
         Log("lp1 casings: model %s %s", kModels[g], g_model[g] ? "loaded" : "MISSING (run lp1_casing.py)");
@@ -150,13 +156,20 @@ void __fastcall hkEject(u8* w) {
     if (g_on && Lp1TablesLoaded()) {
         int kind = Lp1Kind(w);
         if (kind >= 0) {
+            // Fail-safe (Tough2): a uOm8201 without a model crashes the game shortly after it spawns (LP2 ships an
+            // empty uOm8201.arc), so the model comes first and a missing model skips the case.
+            void* mdl = Model(ModelGroup(kind));
+            if (!mdl) {
+                long k = InterlockedIncrement(&g_nomodel);
+                if (k == 1 || k % 100 == 0) Log("lp1 casings: kind %d skipped (no model), %ld so far", kind, k);
+                return;
+            }
             void* m = EjectMatrix(w);
             u8* u = m ? SpawnCase(w, kind, m) : nullptr;
             long n;
             if (u) {
                 n = InterlockedIncrement(&g_spawned);
-                void* mdl = Model(ModelGroup(kind));
-                if (!mdl || !SetModel(u, mdl)) InterlockedIncrement(&g_nomodel);
+                if (!SetModel(u, mdl)) InterlockedIncrement(&g_nomodel);
             } else {
                 n = InterlockedIncrement(&g_failed);
             }

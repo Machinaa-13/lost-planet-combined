@@ -134,7 +134,27 @@ TYPE2.update({
     0x1D8: ('2f', 'scaleYVel', 'per frame'),
     0x1E0: ('4f', 'f1E0', '? (1,1,1,1 typical)'),
 })
-TYPE5 = {0x050: ('s64', 'model', 'rModel path')}
+TYPE5 = {o: DRAW_PREFIX[o] for o in DRAW_PREFIX if o < 0x50}   # Puff 2026-11-24: model particles (init 0x005C4BC0)
+TYPE5.update({
+    0x050: ('s64', 'model', 'rModel path'),
+    0x090: ('6f', 'scaleXYZ', 'per-axis scale (base, rand) x 3'),
+    0x0A8: ('6f', 'scaleXYZVel', 'per frame'),
+    0x0C0: ('6f', 'angles', 'radians (base, rand) x 3'),
+    0x0D8: ('6f', 'angleVel', 'per frame, used when 0xFC bit 24 (bit 25 random sign)'),
+    0x0F0: ('hex', 'meshGroup', 'bits 0-3 / 4-7 order / basis, 12-21 mesh group base, 22-31 group rand'),
+    0x0F4: ('f', 'groupMax', 'clamp for a curve-chosen group'),
+    0x0FC: ('hex', 'flagsFC', 'bit 24 angle speed on, bit 25 random sign, bit 26 camera distance'),
+})
+TYPE10 = {   # Puff 2026-11-24: point / spot light per particle (init 0x005C7B70, light 0x005F14C0)
+    0x008: ('hex', 'lightGroup', 'uLight mGroup'),
+    0x018: ('2f', 'brightness', 'colour = RGB * A * brightness / 65025'),
+    0x020: ('2f', 'scale', 'base, rand'), 0x028: ('2f', 'scaleVel', ''),
+    0x040: ('hex', 'lightAttr', 'low byte -> uLight mAttr (| 0x40)'),
+    0x044: ('2B', 'colourMode', 'low nibble random lerp, 0x10 per channel; byte 0x45 low nibble 1 = spot light'),
+    0x048: ('hex', 'colour0', 'RGBA'), 0x04C: ('hex', 'colour1', 'RGBA'),
+    0x050: ('2f', 'start', 'mStart = start * scale (cm)'), 0x058: ('2f', 'startVel', ''),
+    0x060: ('2f', 'end', 'mEnd = end * scale (cm)'), 0x068: ('2f', 'endVel', ''),
+}
 ENVELOPE = {  # kinds 1 (alpha) / 2 (RGB)
     0x0: ('2H', 'fadeIn', 'frames base, rand'),
     0x4: ('2H', 'hold', 'frames base, rand (0 = skip)'),
@@ -165,7 +185,11 @@ TYPE8.update({
 # Motion kind 2 (0x50): like kind 1 but 0x40 is a per-frame DAMPING factor (vel *= d, speed *= d), no accel. FUN_005bcbe0 / FUN_005ea9e0.
 MOTION2 = dict(MOTION1)
 MOTION2[0x40] = ('2f', 'damping', 'velocity multiplier per frame base, rand (LP1 vel *= d)')
-DRAW_TABLES = {0: TYPE0, 2: TYPE2, 5: TYPE5, 8: TYPE8, 1: DRAW_PREFIX, 3: DRAW_PREFIX, 0xC: DRAW_PREFIX, 0xD: DRAW_PREFIX}
+DRAW_TABLES = {0: TYPE0, 2: TYPE2, 5: TYPE5, 8: TYPE8, 1: DRAW_PREFIX, 3: DRAW_PREFIX, 0xC: DRAW_PREFIX, 0xD: DRAW_PREFIX,
+               10: TYPE10}   # Puff 2026-11-24: + 10
+# Puff 2026-11-24: kind 1 history mode 1 (draw byte 0x170 = 1, 0x005CD6E0 / 0x005D0F60): parameter block at +0x1B0
+# (0x70: scale x/y/z pairs, scale speed pairs, angle pairs, angle speed pairs, +0x60 flags (bits 4-7 / 8-11 order / basis,
+# 0x1000 angle speed, 0x2000 random sign), +0x68 / +0x6C curve offsets), then draw byte 0x171 points (vec4) at +0x220
 
 # Blend index (draw byte 0x12 low nibble -> prim dword0 bits 5..; sPrimitive::vfunc_18 0x00675690 picks cBlendState
 # handle at sPrimitive+0x128+i*4, +14 = colour-write-RGB-only variant). Descs read from Lp2Shader_11.mfx.

@@ -165,11 +165,14 @@ def norm_ours(ev, stage):
         elif k == "cue_se" or k == "cue_sev":
             bank = bank_of(e.get("path"))
             req = e.get("request")
+            if p.startswith("lpc\\voice\\sound\\") and bank.upper().endswith("P"):
+                bank = bank[:-1]   # lp1_se3d.py's positional copy of LP1 bank X is XP
             if bank.upper().startswith("RV_"):
                 if req in (1, 3, 4):
                     key = ("click", str(req))
             elif bank.upper().startswith("SEQ_BGS") or "\\sound\\amb" in p:
-                key = ("amb", bank.upper())
+                if k == "cue_sev":   # the bed's voice (its package); the zone's request (amb.srq) says the same
+                    key = ("amb", bank.upper())
             elif k == "cue_se" and not unit_bank(bank):
                 key = ("se", "%s:%s" % (bank.upper(), req))
             elif k == "cue_sev" and not p.startswith("lpc\\"):

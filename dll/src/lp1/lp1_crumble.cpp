@@ -97,6 +97,7 @@ bool g_fxLoaded = false;
 int g_on = -1, g_fxOn = 1, g_moundOn = 1, g_roofOn = 1, g_roofDelayMs = 2300, g_preload = 4;
 double g_now = 0, g_roofAt = -1;
 bool g_roofDone = false;
+std::vector<int> g_hideNext;   // Crumble2: doors whose live break started: stand-in hidden (no collision) next frame
 int g_swaps = 0, g_fxSpawned = 0, g_fxFailed = 0, g_mounds = 0;
 
 void Event(const char* fmt, ...) {
@@ -229,7 +230,11 @@ bool PlayFx(const std::string& name, const float pos[3], float yawRad) {
             __try { u = ((Spawn_t)kSpawn)(mgr, x.res, p, r, 0, 0.f); } __except (Lp2LockFault(GetExceptionCode(), lp2snap223, "lp1_crumble.cpp:223")) { u = nullptr; }
         }
         if (u) { g_fxSpawned++; g_live.push_back({u, g_now + FxLife(name)}); } else g_fxFailed++;
-        Event("LP1 effect %s at %.0f %.0f %.0f: %s", name.c_str(), pos[0], pos[1], pos[2], u ? "spawned" : "FAILED");
+        if (pos[0] == 0.f && pos[1] == 0.f && pos[2] == 0.f)   // Crumble2: a stage set (s22302): its elements are world-placed
+            Event("LP1 effect %s (world-placed stage set, spawned at the origin as LP1 does; its elements carry LP1's world positions): %s",
+                  name.c_str(), u ? "spawned" : "FAILED");
+        else
+            Event("LP1 effect %s at %.0f %.0f %.0f: %s", name.c_str(), pos[0], pos[1], pos[2], u ? "spawned" : "FAILED");
         return u != nullptr;
     }
     Event("LP1 effect %s: not converted (lpc\\crumble\\fx.txt)", name.c_str());
@@ -381,6 +386,7 @@ void OnLoad(const char* stage) {
     if (g_on < 0) ReadIni();
     ReleaseAll();
     g_plays.clear();
+    g_hideNext.clear();
     g_stage = stage ? stage : "";
     g_roofAt = -1;
     g_roofDone = false;
@@ -391,7 +397,13 @@ void OnFrame(const char* stage, double now, float) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     if (!g_on || g_stage != (stage ? stage : "")) return;
     g_now = now;
-    if (!g_fxLoaded && (!g_seqs.empty() || g_stage == "s104")) LoadFx();
+    if (!g_fxLoaded && (!g_seqs.empty() || g_stage == "s104" || g_stage == "s223")) LoadFx();
+    for (int n : g_hideNext) {
+        std::string res, err;
+        bool hidden = Lp1DoorCommandNow(n, "open", &res, &err);
+        Event("door %d: stand-in %s (live break: the pieces are LP1's own Havok bodies now)", n, hidden ? "hidden, no collision" : err.c_str());
+    }
+    g_hideNext.clear();
     Preload();
     StepPlays();
     StepFx();
@@ -416,9 +428,41 @@ const Lp1StageHook kHook = {"crumble", nullptr, OnLoad, OnFrame, nullptr, OnUnlo
 
 }  // namespace
 
+// LP1's break effects of a class (the seq's fx list; the same names when the break runs live)
+static void PlayBreakFx(const std::vector<std::string>& fx, const float pos[3], float yawDeg) {
+    for (auto& f : fx) {
+        if (f == "om8604side") {   // LP1 0x008A4530: 0xCB (om860402) when the structure's x <= the player's, else 0xCA
+            u8* me = (u8*)Lp1MissionPlayer();
+            float px = 0;
+            bool have = me && Rd(me + 0x30, &px);
+            PlayFx(have && pos[0] <= px ? "om860402" : "om860401", pos, yawDeg * 3.14159265f / 180.f);
+        } else if (f == "s22302") {
+            // a world-placed stage set: LP1 uOm863f::update spawns 0x050001A9 at (0, 0, 0) too (FUN_0067C1C0 with a zero
+            // vector); its one element sits at LP1's world position under the hatch (17447 1397 -53744, posMode 2 =
+            // scenery) in the converted lpc\crumble\s22302.efl, so the steam shows at the hatch
+            const float o[3] = {0, 0, 0};
+            PlayFx(f, o, 0.f);
+        } else {
+            PlayFx(f, pos, yawDeg * 3.14159265f / 180.f);
+        }
+    }
+}
+
 bool Lp1CrumbleBreak(int n, const char* cls, const float pos[3], float yawDeg, bool quiet) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     if (g_on <= 0 || quiet) return false;
+    // Crumble2 2026-11-24: LP1's own pieces in LP2's Havok (lp1_crumble_live.cpp); the stand-in is hidden (no
+    // collision) on the next frame, the host draws the pieces from now on
+    if (Lp1CrumbleLiveOn() && (!strcmp(cls, "uOm863f") || !strcmp(cls, "uOm8604"))) {
+        std::string why;
+        if (Lp1CrumbleLiveBreak(n, cls, pos, yawDeg, &why)) {
+            g_hideNext.push_back(n);
+            static const std::vector<std::string> kHatchFx = {"sh0100", "s22302"}, kNevecFx = {"om8604side"};
+            PlayBreakFx(!strcmp(cls, "uOm863f") ? kHatchFx : kNevecFx, pos, yawDeg);
+            return true;
+        }
+        Event("door %d (%s): no live break (%s): LP1's recorded / approximate sequence instead", n, cls, why.c_str());
+    }
     // the panel falls away from the shooter (= you): two baked directions, local +z / -z of the panel
     Seq* pick = nullptr;
     int nseq = 0;
@@ -455,24 +499,13 @@ bool Lp1CrumbleBreak(int n, const char* cls, const float pos[3], float yawDeg, b
     for (auto* m : pick->models) loaded += m != nullptr;
     Event("door %d (%s) breaks: LP1's sequence %s (%d frames at %g fps, %d loaded%s)", n, cls, pick->frames.c_str(), pick->nframes,
           pick->fps, loaded, pick->dir ? (pick->dir > 0 ? ", falls to +z" : ", falls to -z") : "");
-    for (auto& f : pick->fx) {
-        if (f == "om8604side") {   // LP1 0x008A4530: 0xCB (om860402) when the structure's x <= the player's, else 0xCA
-            u8* me = (u8*)Lp1MissionPlayer();
-            float px = 0;
-            bool have = me && Rd(me + 0x30, &px);
-            PlayFx(have && pos[0] <= px ? "om860402" : "om860401", pos, yawDeg * 3.14159265f / 180.f);
-        } else if (f == "s22302") {
-            const float o[3] = {0, 0, 0};   // a world-placed stage set: its instances carry LP1 world positions
-            PlayFx(f, o, 0.f);
-        } else {
-            PlayFx(f, pos, yawDeg * 3.14159265f / 180.f);
-        }
-    }
+    PlayBreakFx(pick->fx, pos, yawDeg);
     return true;
 }
 
 void Lp1CrumbleReset(int n) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
+    Lp1CrumbleLiveReset(n);
     for (size_t i = 0; i < g_plays.size(); i++) if (g_plays[i].n == n) { g_plays.erase(g_plays.begin() + i); break; }
     std::string model;
     u8* u = (u8*)Lp1DoorUnit(n, &model);
@@ -488,6 +521,7 @@ void Lp1CrumbleInstall() {
     done = true;
     ReadIni();
     Lp1MissionAddHook(&kHook);
+    Lp1CrumbleLiveInstall();   // Crumble2 2026-11-24
     if (g_on > 0 && g_moundOn > 0) HookCode((void*)kAk00Emerge, (void*)hkEmerge, (void**)&oEmerge, "uAk00 out of the snow 0x00A03210 (LP1 state05 effect, Crumble)");
     Log("lp1 crumble: %s ([LP1Test] Crumble=%d CrumbleFx=%d CrumbleMound=%d CrumbleRoofPiece=%d; door 'mission crumble')",
         g_on > 0 ? "on" : "off", g_on, g_fxOn, g_moundOn, g_roofOn);
@@ -522,6 +556,7 @@ Json CrumbleCommand(const std::vector<std::string>&, const std::string&) {
     for (auto& s : g_events) ev.push(Json(s));
     j["events"] = ev;
     j["fx"] = (double)g_fx.size();
+    Lp1CrumbleLiveJson(j);   // Crumble2 2026-11-24
     return j;
 }
 }  // namespace door

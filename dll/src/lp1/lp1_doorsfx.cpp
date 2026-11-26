@@ -42,6 +42,14 @@ using SeStop_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int
 const GetResource_t GetResource = (GetResource_t)0x0049FE10;
 const SePlay_t SePlay = (SePlay_t)0x00577010;
 const SeStop_t SeStop = (SeStop_t)0x005776E0;
+// Sound 2026-11-24 (s223-AU06): LP1 plays the door sounds AT the door (LP1 0x0047D070, its "request at a position");
+// LP2's own is sSound 0x00577060 (thiscall res, request, owner, const float pos[4], a, b; RET 0x18; queue type 1
+// sub 1, the position copied). With the positional banks of work\lp1-port\lp1_se3d.py (lpc\voice\sound\OM_8317P /
+// OM_8318P: 3D requests) a door is heard where it is and fades with distance as LP1's; without them, the old 2D
+// banks within DoorSfxRange. [LP1Test] DoorSfx3D=1 (0 = always the 2D banks).
+using SePlayAt_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, const float* pos, int a5, int a6);
+const SePlayAt_t SePlayAt = (SePlayAt_t)0x00577060;
+bool g_3d = true;
 
 bool g_on = true;
 float g_range = 4000.f;
@@ -49,6 +57,7 @@ std::mutex g_lock;
 
 struct Bank { BYTE* srq = nullptr; bool tried = false; };
 Bank g_bank[2];   // 0 OM_8317, 1 OM_8318
+Bank g_bankP[2];  // Sound 2026-11-24: the positional ones (lpc\voice\sound\OM_8317P / OM_8318P)
 
 template <class T> bool Rd(const void* p, T* out) {
     __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -75,7 +84,26 @@ BYTE* BankOf(int i) {
     }
     return b.srq;
 }
-bool Play(int bank, int req) {
+BYTE* BankP(int i) {   // Sound 2026-11-24
+    Bank& b = g_bankP[i];
+    if (!b.tried) {
+        b.tried = true;
+        std::string path = i ? "lpc\\voice\\sound\\OM_8318P" : "lpc\\voice\\sound\\OM_8317P";
+        if (g_3d && NativeFile(path + ".spc") && NativeFile(path + ".srq") && RawGet(kSpacDti, path.c_str()))
+            b.srq = RawGet(kSreqDti, path.c_str());
+        Log("lp1 doorsfx: positional bank %s %s", path.c_str(), b.srq ? "ok" : g_3d ? "missing (work\\lp1-port\\lp1_se3d.py): 2D banks" : "off ([LP1Test] DoorSfx3D=0)");
+    }
+    return b.srq;
+}
+bool PlayAt(BYTE* r, int req, const float* pos) {
+    __try { BYTE* s = *kSound; if (!s || !r) return false; float p[4] = {pos[0], pos[1], pos[2], 0.f}; SePlayAt(s, nullptr, r, req, -1, p, 0, 0); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+// at: the sounding unit (its mPos +0x30) for the positional bank; nullptr / no bank: the 2D bank
+bool Play(int bank, int req, u8* at = nullptr) {
+    float pos[3];
+    if (at && BankP(bank) && Rd(at + 0x30, &pos[0]) && Rd(at + 0x34, &pos[1]) && Rd(at + 0x38, &pos[2]))
+        return PlayAt(BankP(bank), req, pos);
     BYTE* r = BankOf(bank);
     Lp2LockSnap lp2snap78;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { BYTE* s = *kSound; if (!s || !r) return false; SePlay(s, nullptr, r, req, -1, 0, 0); return true; }
@@ -85,6 +113,9 @@ void Stop(int bank, int req) {
     BYTE* r = BankOf(bank);
     Lp2LockSnap lp2snap83;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { BYTE* s = *kSound; if (s && r) SeStop(s, nullptr, r, req, -1, 1); } __except (Lp2LockFault(GetExceptionCode(), lp2snap83, "lp1_doorsfx.cpp:83")) {}
+    BYTE* p = g_bankP[bank].srq;   // Sound 2026-11-24: and the positional one
+    Lp2LockSnap lp2snap85;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { BYTE* s = *kSound; if (s && p) SeStop(s, nullptr, p, req, -1, 1); } __except (Lp2LockFault(GetExceptionCode(), lp2snap85, "lp1_doorsfx.cpp:85")) {}
 }
 
 // ---------------------------------------------------------------- uOm8317
@@ -151,14 +182,14 @@ void __fastcall hkUpdate(u8* self, void* edx) {
     DWORD mode = 0;
     Rd(self + 0xB88, &mode);   // mUserWork_0
     float dist = DistToPlayer(self);
-    bool inRange = dist <= g_range;
+    bool inRange = dist <= g_range || BankP(0) != nullptr;   // Sound 2026-11-24: positional = LP1's own fall-off
     if (what == 1) {
-        if (inRange) Play(0, 12);
+        if (inRange) Play(0, 12, self);
         Note("uOm8317 %p (mode %u) starts %s at %.0f cm: OM_8317 request 12 %s (%.0f m away)", self, mode,
              dv > 0 ? "rising" : "lowering", o, inRange ? "played" : "quiet", dist / 100.f);
     } else {
         Stop(0, 12);
-        if (inRange) Play(0, 13);
+        if (inRange) Play(0, 13, self);
         Note("uOm8317 %p (mode %u) stopped at %.0f cm: OM_8317 request 13 %s", self, mode, o, inRange ? "played" : "quiet");
     }
     std::lock_guard<std::mutex> l(g_lock);
@@ -220,6 +251,7 @@ void Lp1DoorSfxInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"DoorSfx", 1, ini.c_str()) != 0;
     g_range = (float)GetPrivateProfileIntW(L"LP1Test", L"DoorSfxRange", 40, ini.c_str()) * 100.f;
+    g_3d = GetPrivateProfileIntW(L"LP1Test", L"DoorSfx3D", 1, ini.c_str()) != 0;   // Sound 2026-11-24
     if (!g_on) { Log("lp1 doorsfx: off ([LP1Test] DoorSfx=0)"); return; }
     Lp1MissionAddHook(&kHook);
     HookCode((void*)0x00D0CE60, (void*)hkUpdate, (void**)&oUpdate, "uOm8317::vfunc_53 0x00D0CE60 (LP1 door sounds, Gait)");

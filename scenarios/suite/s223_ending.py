@@ -53,8 +53,21 @@ def wait_flag(s, seq, kind, no, timeout):
     return s.wait_event("lp1_log", since=seq, timeout=timeout, text="*flag kind %d no %d set*" % (kind, no))
 
 
+def close_hint(s):
+    """Flow2 2026-11-25: Hint's LP1 hint pages (2 at the tutorial Akrid, 1 at a data post, 6 at the VS) hold the game
+    until A, as in LP1; close one as a player would (each shows once per profile)"""
+    st = s.call("read", "lp1.hintState").get("value")
+    if st not in (1, 2):
+        return False
+    s.wait("lp1.hintState", "==", 2, timeout=4)
+    s.call("write", "lp1.hintClose", 1)
+    s.wait("lp1.hintState", "==", 0, timeout=3)
+    return True
+
+
 def skip_demos(s, rounds=40):
     for _ in range(rounds):
+        close_hint(s)
         d = s.call("mission", "demo")
         if d.get("state") == "playing":
             s.call("mission", "demo", "skip")
@@ -129,7 +142,7 @@ def run(s):
     s.cleanups.append(lambda: s.party(True))
     # a clean first run: Mission 0's flags survive a warp to the same mission (a checkpoint past h31 would make it LP1's
     # restart case: 13/24, Green Eye group 110), so load another mission first
-    close_report(s)   # an Action Report left up by an earlier run would hide the "no report too early" checks
+    close_report(s)   # an Action Report / InterMission left up by an earlier run would hide the "no report too early" checks
     s.warp("lp1 104")
     s.warp("lp1 223")
     skip_demos(s)
@@ -181,6 +194,9 @@ def run(s):
             time.sleep(0.2)
     finally:
         s.call("write", "dev.keys", 0)
+    t_h = time.time()
+    while time.time() - t_h < 4 and not close_hint(s):   # page 6 (PTX-140) comes with the boarding
+        time.sleep(0.2)
     s.check("you are in the VS (action key behind the bay VS)", vs, player=s.call("read", "player").get("class"))
     trig = s.wait_event("lp1_log", since=seq, timeout=4, text="*uOm8318*VS boarded*")
     s.check("uOm8318 triggered by the boarding (LP1: preload only)", trig.get("ok"))
@@ -200,6 +216,7 @@ def run(s):
         s.number("board_to_13_8", up["event"]["t"] - trig["event"]["t"], " s")
 
     # 2. through the gate: h23 13/19, 10 s later 11/5
+    close_hint(s)
     s.teleport(*BEFORE_GATE, settle=2.0)
     trail = walk(s, (480, 1745, -51900), 15)
     p = s.pos()
@@ -223,22 +240,29 @@ def run(s):
         s.check("13/26 -> clear within 15..90 s (LP1 37 s)", 15 <= dt <= 90, dt=dt)
     s.shot()
 
-    # 4. then d22x02 and the report (not before the clear: checked above; not over the cut-scene: here)
-    demo, t0 = {}, time.time()
-    while time.time() - t0 < 10 and demo.get("state") != "playing":
-        demo = s.call("mission", "demo")
-        s.sleep(0.3)
-    s.check("d22x02 plays after the clear (LP1: flow row 3)", demo.get("state") == "playing" and "d22x02" in json.dumps(demo),
+    # 4. Flow2 2026-11-25 (Chris: "an after action report after every mission, even LP1"): our Action Report at the
+    # clear (LP1's result moment, 0.2 s), no cut-scene before it; NEXT -> d22x02 -> d70000 -> InterMission 01
+    w = s.wait("ui.report", "==", 1, timeout=10)
+    s.check("the Action Report comes up at the clear", bool(w.get("met")), took=w.get("elapsed_s"))
+    demo = s.call("mission", "demo")
+    s.check("no cut-scene before the report (d22x02 follows NEXT)", demo.get("state") != "playing",
             demo={k: demo.get(k) for k in ("state", "name", "demo", "frame")})
-    s.check("no report over the cut-scene", not s.call("read", "ui.report").get("value"))
-    skip_demos(s)
-    s.sleep(2.0)
-    skip_demos(s)
-    # Flow 2026-11-24 (Chris: no report after the prologue, as in LP1): the InterMission screen for Mission 1 instead
+    s.sleep(2.0)   # an LP1 report takes input after 1.5 s
+    s.call("write", "ui.reportaction", 1)
+    seen, t0 = [], time.time()
+    while time.time() - t0 < 60 and not s.call("read", "ui.intermission").get("value"):
+        demo = s.call("mission", "demo")
+        name = demo.get("demo") or demo.get("name") or ""
+        if demo.get("state") == "playing" and name:
+            if name not in seen:
+                seen.append(name)
+            s.sleep(1.0)
+            s.call("mission", "demo", "skip")
+        s.sleep(0.25)
+    s.check("NEXT plays d22x02 then d70000 (LP1: flow rows 3, 4)", seen[:2] == ["d22x02", "d70000"], seen=seen)
     up = s.wait("ui.intermission", "==", 1, timeout=40)
-    s.check("InterMission 01 comes after the end cut-scenes (LP1: no result screen after the prologue)", bool(up.get("met")),
-            waited=up.get("elapsed_s"))
-    s.check("no Action Report after the prologue", not s.call("read", "ui.report").get("value"))
+    s.check("InterMission 01 comes after the end cut-scenes", bool(up.get("met")), waited=up.get("elapsed_s"))
+    s.check("the report is gone", not s.call("read", "ui.report").get("value"))
     st = s.call("mission", "status")
     s.check("mission 0 cleared", st.get("cleared") is True and st.get("mission") == 0)
     s.cleanups.append(lambda: close_report(s))
