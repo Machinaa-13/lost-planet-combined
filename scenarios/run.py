@@ -10,6 +10,8 @@
   checks and numbers; one JSON file (default work\\scratch\\scenarios\\run-<copy>-<time>.json).
 - Exit code: 0 when nothing FAILed or ERRORed (XFAIL / XPASS are fine), 1 otherwise, 2 when the copy couldn't start.
 - Stops cleanly between scenarios when work\\STOP exists.
+- Before each scenario the runner resets god off, notarget off, party on (only what differs; logged as "reset: ...",
+  kept in the JSON as "reset"), so a scenario that leaves them on can't break the next one (Safety, 2026-11-26).
 """
 import argparse
 import ctypes
@@ -160,11 +162,43 @@ def find(target):
     return [target]
 
 
+def reset_state(copy, agent):
+    """Safety 2026-11-26: every scenario starts with god off, notarget off, party on. Scenarios that turn these on
+    without a cleanup (s223_doors, s223_ending, nest_counts...) used to leak them into the next one (god on made
+    lp1_partners_rule.py's `mission die` read life > 0 in a train). Only what differs is written; one line per scenario.
+    Never fails the run: a door that can't answer (no player yet) is logged and the scenario goes on."""
+    done, notes = [], []
+
+    def call(*a):
+        return door.call(*a, instance=copy, agent=agent)
+    try:
+        for cheat in ("god", "notarget"):
+            r = call("read", "cheat." + cheat)
+            if not r.get("ok"):
+                notes.append("cheat.%s unreadable (%s)" % (cheat, r.get("error")))
+                continue
+            if r.get("value"):
+                w = call("cheat", cheat, "off")
+                done.append("%s off%s" % (cheat, "" if w.get("ok") else " FAILED (%s)" % w.get("error")))
+        r = call("party", "status")
+        if not r.get("ok"):
+            notes.append("party status unreadable (%s)" % r.get("error"))
+        elif r.get("off"):
+            w = call("party", "on")
+            done.append("party on%s" % ("" if w.get("ok") else " FAILED (%s)" % w.get("error")))
+    except ConnectionError as e:
+        notes.append("door: %s" % e)
+    say("    reset: %s%s" % ("set " + ", ".join(done) if done else "clean (god off, notarget off, party on)",
+                             "; " + "; ".join(notes) if notes else ""))
+    return {"changed": done, "notes": notes}
+
+
 def run_one(path, copy, agent):
     m = load(path)
     name = getattr(m, "NAME", os.path.basename(path))
     xfail = getattr(m, "XFAIL", None)
     say("- %s (%s)%s" % (name, os.path.basename(path), " [known: %s]" % xfail if xfail else ""))
+    reset = reset_state(copy, agent)
     s = lib.S(copy, agent=agent, log=say)
     t0 = time.time()
     err = None
@@ -196,7 +230,7 @@ def run_one(path, copy, agent):
     nums = " ".join("%s=%s%s" % (k, v[0], v[1]) for k, v in s.numbers.items())
     say("  %s %s (%.1f s) %s" % (verdict, name, time.time() - t0, nums))
     return {"scenario": os.path.basename(path), "name": name, "verdict": verdict, "error": err, "xfail": xfail,
-            "seconds": round(time.time() - t0, 1),
+            "seconds": round(time.time() - t0, 1), "reset": reset,
             "checks": [{"name": c[0], "ok": c[1], **{k: v for k, v in c[2].items()}} for c in s.checks],
             "numbers": {k: v[0] for k, v in s.numbers.items()}}
 

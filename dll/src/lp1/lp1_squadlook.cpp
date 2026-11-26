@@ -87,6 +87,22 @@ std::vector<std::string> ModelTextures(const char* model) {   // the .mod's text
     fclose(f);
     return out;
 }
+// Safety 2026-11-26: LP2's loader makes a file it can't open a fatal error ("Failed open file ...vs08_full.mod", exit
+// 0x4C504601 in a copy without lp1_vs08.py's output). Same rule as lp1_casings.cpp: no .mod or a missing texture on disk
+// = don't ask getResource at all; the unit keeps LP2's vs00 (one LPC.log line per model and run).
+bool NativeFileThere(const std::string& rel) {
+    std::wstring w(rel.begin(), rel.end());
+    return GetFileAttributesW((g_gameDir + L"\\nativePC\\" + w).c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+bool ModelFilesThere(const char* model, std::string* missing) {
+    std::string mod = std::string(model) + ".mod";
+    if (!NativeFileThere(mod)) { *missing = mod; return false; }
+    for (auto& t : ModelTextures(model)) {
+        std::string tex = t.find('.') == std::string::npos ? t + ".tex" : t;
+        if (!NativeFileThere(tex)) { *missing = tex; return false; }
+    }
+    return true;
+}
 bool RdU(const void* p, unsigned* out) {
     __try { *out = *(const unsigned*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
@@ -150,6 +166,13 @@ void VsFrame(const char*, double, float) {
         if (!Lp1SquadGet(h, &m) || !m.vs || !m.present || !m.unit || m.unit == g_vsUnit) continue;
         unsigned type = 0;
         if (!RdU((unsigned char*)m.unit + 0x1C, &type) || (type & 0xFFFF0000) != 0x02000000) continue;   // the uVs00 stand-in (uVs04 is LP1's own uVs04)
+        std::string missing;
+        if (!ModelFilesThere(kVs08Model, &missing)) {
+            g_vsTries = 4;   // no retries this stage
+            g_vsUnit = m.unit;
+            Lp1MissionLog("squadlook: %s MISSING (run work\\lp1-port\\lp1_vs08.py): uVs08 keeps LP2's vs00 look", missing.c_str());
+            return;
+        }
         std::vector<void*> held;
         for (auto& t : ModelTextures(kVs08Model)) if (void* r = SafeRes((void*)0x018E16B0, t.c_str())) held.push_back(r);
         void* model = SafeRes((void*)0x018E16D0, kVs08Model);
@@ -218,6 +241,12 @@ void* HeldModelFor(int i) {
     HeldModel& h = g_held[i];
     if (h.model || h.tried) return h.model;
     h.tried = true;
+    std::string missing;
+    if (!ModelFilesThere(h.path, &missing)) {   // Safety 2026-11-26: fail-safe, see NativeFileThere
+        Log("lp1 squadlook: %s MISSING (run work\\lp1-port\\lp1_vs08.py%s): LP2's vs00 look stays", missing.c_str(),
+            i ? " --model vs00" : "");
+        return nullptr;
+    }
     for (auto& t : ModelTextures(h.path)) SafeRes((void*)0x018E16B0, t.c_str());   // textures first; kept (our reference)
     h.model = SafeRes((void*)0x018E16D0, h.path);
     if (!h.model)
