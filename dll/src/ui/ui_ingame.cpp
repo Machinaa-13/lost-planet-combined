@@ -1380,6 +1380,7 @@ bool IngameVisible() { return g_np && g_enabled && (g_open || g_closing || g_fai
 
 void IngameGameThread() {
     AlertTick();  // LP2's alert / confirm boxes -> ours ([UI] NewAlerts)
+    Lp1ContinueGameThread();  // Continue 2026-11-25: LP1's death -> MISSION FAILED (ui_lp1continue.cpp)
     Lp1FlowFrame();  // Flow 2026-11-24: LP1's flow between missions (demos, InterMission screen; lp1\lp1_flow.cpp)
     int hintReq = g_hintReq.exchange(-1);  // door ui.hint: the same path a message post takes
     if (hintReq >= 0) OnHint(hintReq, "door");
@@ -1415,6 +1416,8 @@ void IngameGameThread() {
     bool want = g_wantPause && g_open;
     if (g_action != 0) want = false;
     if (Lp1HintWantsPause()) want = true;   // LP1's hint screen is up (lp1_hints.cpp): LP1 pauses the game for it
+    if (Lp1ContinueWantsPause()) want = true;
+    { Lp1Intermission im = Lp1IntermissionNow(); if (im.up && !im.starting) want = true; }   // Continue 2026-11-25 (s223-FL18): no stage play under the InterMission screen; START unpauses before the load   // Continue 2026-11-25: LP1's MISSION FAILED holds the stage (and LP2's respawn timer)
     if (want && !g_paused && !Online() && InGameplay()) {
         if (CallSafe(0x00F29700)) { g_paused = true; Log("ingame: game paused (0x00F29700)"); }
     } else if (!want && g_paused) {
@@ -1438,7 +1441,8 @@ void IngameGameThread() {
         } else if (act == 3) {
             StatsChapterReset("restart mission");
             if (lp1) Lp1MarksResetRun("restart mission");   // Results 2026-11-08: LP1 target marks: a new run
-            if (lp1) ok = WarpToLp1Table(Lp1CurrentTable(), &why);
+            if (lp1 && Lp1MissionOn()) ok = Lp1MissionRestartMissionNow(&why);   // Continue 2026-11-25: the mission's first stage, not a retry
+            else if (lp1) ok = WarpToLp1Table(Lp1CurrentTable(), &why);
             else {
                 int first = MissionStartArea(ep, area, nullptr, nullptr);
                 ok = WarpToLp2(ep, first > 0 ? first : area, &why);
@@ -1463,6 +1467,7 @@ void IngameGameThread() {
 }
 
 bool IngameDoorGet(const char* what, double* v) {
+    if (Lp1ContinueDoorGet(what, v)) return true;  // Continue 2026-11-25
     if (!strcmp(what, "pause")) { *v = g_open ? 1 : 0; return true; }
     if (!strcmp(what, "paused")) { *v = g_paused ? 1 : 0; return true; }
     if (!strcmp(what, "tab")) { *v = g_sel; return true; }
@@ -1478,6 +1483,7 @@ bool IngameDoorGet(const char* what, double* v) {
 }
 
 bool IngameDoorSet(const char* what, double v) {
+    if (!strncmp(what, "lp1continue", 11)) return Lp1ContinueDoorSet(what, v);  // Continue 2026-11-25
     if (!strcmp(what, "hint")) { if (!g_hintsOn || v < 0 || v > 20) return false; g_hintReq = (int)v; return true; }
     if (!g_np) return false;
     if (!strcmp(what, "pause")) {
