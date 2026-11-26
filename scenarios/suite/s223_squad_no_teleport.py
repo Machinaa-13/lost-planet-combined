@@ -8,7 +8,7 @@ Now: walk paths on the stage's nav mesh (lpc\\s223\\squad\\nav.txt, lp1_squadnav
 SquadStuckTeleport=1 = only a last resort: stuck > 4 s and out of your view (each one logged)."""
 NAME = "s223 squad moves: no teleports of ours, split-up flags 14/10..15 on LP1's timing"
 NEEDS = None
-TAGS = ("lp1", "s223", "squad")
+TAGS = ("lp1", "s223", "squad", "squad5")   # squad5: this one alone (Mend: queued with team/vsmodel)
 XFAIL = None
 
 import os
@@ -45,6 +45,10 @@ def run(s):
     s.check("all six split-up flags 14/10..15", all(v is not None for v in late.values()), flags=late)
     s.check("the last within 25 s of 14/1 (LP1 7.6..15.3 s; before: 34 s)", worst <= 25.0, worst=worst, flags=late)
     s.number("fallbacks", sq.get("fallbacks", -1))
+    # Squad5 2026-11-25: LP1's window (game\LP1i 7.6..15.3 s) and no fallback at all (the glass hatch box stopped
+    # every member at z -52691 before; LP2w x3: worst 14.8 / 13.6 / 14.4 s, 0 fallbacks)
+    s.check("the last inside LP1's window (<= 16 s of 14/1)", worst <= 16.0, worst=worst, flags=late)
+    s.check("no fallback teleports (lead: drive them to zero)", sq.get("fallbacks", 1) == 0, fallbacks=sq.get("fallbacks"))
     s.check("no teleport of ours except the logged out-of-view fallbacks", sq.get("teleportsOurs", 1) == sq.get("fallbacks", 0),
             teleports=sq.get("teleportsOurs"), fallbacks=sq.get("fallbacks"))
     s.check("members jumped (LP1 act 0x0400) on their way", sq.get("jumps", 0) >= 1, n=sq.get("jumps"))

@@ -209,6 +209,10 @@ WALK_SLOT = 2
 # until 14/2 shatters it (the leader works the lock), then you drop into the shaft and the ledge rappel catches you.
 # Door 2 comes first, so it takes slot 3 and the 12 structures 4..15 (s223's ScrList has no slot 15 row).
 WALK_SEPARATE = {"uOm8604", "uOm863f"}
+# Squad5 2026-11-25: uOm863f's OBJA box 2 (9.7 x 4.5 x 8.6 m over the corridor north of the hatch, z -53602..-52742)
+# is no push box in LP1: the squad's LP1 hatch points (17581 -53433, 17414 -53432, ...) and your way to the hatch lie
+# inside it. As walk collision it stopped every member running south at z -52691 (fallback teleports). Box 1 only.
+WALK_SEP_BOXES = {"uOm863f": (0,)}
 WALK_SEP_FIRST = 3
 WALK_SEP_LAST = 15
 
@@ -723,6 +727,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
         if cls in WALK_SEPARATE:    # Flicker2 2026-11-24: one walk collision file + slot per structure
             ob3 = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
             bxs = oba_boxes(ob3.data) if ob3 else []
+            bxs = [x for i, x in enumerate(bxs) if i in WALK_SEP_BOXES.get(cls, range(len(bxs)))]   # Squad5 2026-11-25
             slot = WALK_SEP_FIRST + len(sep_walk)
             if bxs and slot <= WALK_SEP_LAST:
                 sep_walk.append((n, bxs, mat, slot))
