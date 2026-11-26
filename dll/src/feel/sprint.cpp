@@ -26,6 +26,7 @@
 // In a Vital Suit the camera follows the VS (category 02): no sprint. Everyone else (AI, puppets) is untouched.
 #include "feel.h"
 #include "rules.h"  // Stride2 2026-11-05: movement host rules
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstring>
 #include <cstdio>
@@ -293,10 +294,11 @@ static char __fastcall hkHumanThink(BYTE* self, void* edx, BYTE* think, void* a2
             if (!roll) jump = ((char(__thiscall*)(BYTE*))vt[0xEC / 4])(think) != 0;
         } __except (EXCEPTION_EXECUTE_HANDLER) {}
         if (jump || roll) {
+            Lp2LockSnap lp2snap296;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
             __try {
                 ((void(__thiscall*)(BYTE*))(*(void***)think)[0x184 / 4])(think);  // end the dash task
                 *(uint32_t*)(u + 0x370) |= 0x40000000;
-            } __except (EXCEPTION_EXECUTE_HANDLER) { return oHumanThink(self, edx, think, a2, u); }
+            } __except (Lp2LockFault(GetExceptionCode(), lp2snap296, "sprint.cpp:296")) { return oHumanThink(self, edx, think, a2, u); }
             g_active = false;
             if (g_set.diagnostics) Log("feel: sprint: %s pressed mid-sprint: dash task ended for the on-foot step", roll ? "roll" : "jump");
             return 0;

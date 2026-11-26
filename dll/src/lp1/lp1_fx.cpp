@@ -14,6 +14,7 @@
 #include "../lpc.h"
 #include "mission.h"
 #include "../dev/freecam.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <algorithm>
 #include <intrin.h>
 #include <cmath>
@@ -392,8 +393,9 @@ void* LoadRes(uintptr_t getDti, const char* path) {
     void* dti = DtiFrom(getDti);
     void* mgr = *(void**)kResMgr;
     if (!dti || !mgr) return nullptr;
+    Lp2LockSnap lp2snap372;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { return ((GetResource_t)kGetResource)(mgr, nullptr, dti, path, 1); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap372, "lp1_fx.cpp:372")) { return nullptr; }
 }
 void* LoadEfl(const char* path) { return LoadRes(kEflGetDTI, path); }
 
@@ -411,8 +413,9 @@ u8* Spawn(void* efl, const float pos[3], int loop) {
     void* mgr = *(void**)kEffectMgr;
     if (!mgr || !efl) return nullptr;
     float p[4] = {pos[0], pos[1], pos[2], 0}, r[4] = {0, 0, 0, 0};
+    Lp2LockSnap lp2snap391;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { return ((Spawn_t)kSpawn)(mgr, efl, p, r, 0, (float)loop); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap391, "lp1_fx.cpp:391")) { return nullptr; }
 }
 
 bool UnitAlive(u8* unit) {  // still on its move line (the area may have freed it)
@@ -428,7 +431,8 @@ bool UnitAlive(u8* unit) {  // still on its move line (the area may have freed i
 
 void Kill(u8* unit) {
     if (!UnitAlive(unit)) return;
-    __try { ((Kill_t)(*(void***)unit)[12])(unit); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    Lp2LockSnap lp2snap408;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Kill_t)(*(void***)unit)[12])(unit); } __except (Lp2LockFault(GetExceptionCode(), lp2snap408, "lp1_fx.cpp:408")) {}
 }
 
 // Blizzard 2026-11-24: LP1's camera weather follows LP1's GAME camera, also while a free camera shows another view
@@ -952,7 +956,8 @@ int Lp1WeatherZoneState(); bool Lp1WeatherMasked();   // Flake4 2026-11-08: lp1_
 // The effect is yawed to face back along the shot (LP1 passes the direction from -> to; how its emitters use it is
 // not decoded: approximation). [LP1Test] EventEffects (lp1_stage2.cpp) switches the whole op.
 static u8* SpawnRot(void* mgr, void* res, const float* p, const float* r) {   // Flake4 2026-11-08 (no C++ objects: __try)
-    __try { return ((Spawn_t)kSpawn)(mgr, res, p, r, 0, 0.f); } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    Lp2LockSnap lp2snap925;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { return ((Spawn_t)kSpawn)(mgr, res, p, r, 0, 0.f); } __except (Lp2LockFault(GetExceptionCode(), lp2snap925, "lp1_fx.cpp:925")) { return nullptr; }
 }
 bool Lp1FxSpawnHit(const char* efl, const float pos[3], const float from[3]) {
     if (!efl || !*efl || g_enabled <= 0) return false;

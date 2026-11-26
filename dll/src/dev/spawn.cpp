@@ -32,6 +32,7 @@
 #include "../rebuild/rebuild.h"
 #include "spawn.h"
 #include "imgui.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -277,6 +278,7 @@ struct GroupSwap {
 };
 
 char CallSpawner(int kind, u8* rec, u8* hm, u8** unit, u8** ctrl) {
+    Lp2LockSnap lp2snap280;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         switch (kind) {
         case 0: return SpawnHm(rec, unit, ctrl, -1, -1);
@@ -285,7 +287,7 @@ char CallSpawner(int kind, u8* rec, u8* hm, u8** unit, u8** ctrl) {
         case 3: return SpawnOm(rec, unit, ctrl);
         case 4: return SpawnWp(rec, unit);
         }
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap280, "spawn.cpp:280")) { return -1; }
     return 0;
 }
 
@@ -298,7 +300,8 @@ bool SafeAttach(u8* me, u8* w, int slot) {
     __try { AttachWeapon(me, nullptr, w, slot, 0); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 bool SafeKill(u8* u) {  // vtable slot 12 = kill (state -> 3; its line deletes it)
-    __try { ((Kill_t)(*(void***)u)[12])(u, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap301;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Kill_t)(*(void***)u)[12])(u, nullptr); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap301, "spawn.cpp:301")) { return false; }
 }
 
 int KindOfCategory(DWORD id) {

@@ -8,6 +8,7 @@
 // 2 = acts + LP1's climb arc (default).
 #include "lp1_sqgrapple.h"
 #include "mission.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <map>
 #include <mutex>
@@ -39,28 +40,32 @@ template <class T> bool Wr(void* p, T v) {
 }
 using ReqAct_t = void(__fastcall*)(u8* self, void* edx, int mode, int step);   // uCharacter vtable +0xE8 (vfunc_58)
 bool Req(u8* u, int mode, int step) {
-    __try { ((ReqAct_t)(*(void***)u)[0xE8 / 4])(u, nullptr, mode, step); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap42;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((ReqAct_t)(*(void***)u)[0xE8 / 4])(u, nullptr, mode, step); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap42, "lp1_sqgrapple.cpp:42")) { return false; }
 }
 using SetEuler_t = void(__fastcall*)(u8* coord, void* edx, const float* euler);   // 0x00677B00, RET 4 (radians)
 bool Face(u8* u, float yawRad) {
     __declspec(align(16)) float e[4] = {0.f, yawRad, 0.f, 0.f};
-    __try { ((SetEuler_t)0x00677B00)(u, nullptr, e); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap47;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((SetEuler_t)0x00677B00)(u, nullptr, e); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap47, "lp1_sqgrapple.cpp:47")) { return false; }
 }
 // LP2's scripted anchor shot, as lp1_squad.cpp's SafeAnchorShoot: uHuman::vfunc_502 (vtable +0x7D8) at mShootTargetPos
 // (+0x1600), then clear the scripted-swing bit 0x400000 (vtable +0x114) so LP2 pulls the body up the wire
 using Anchor_t = void(__fastcall*)(u8* self, void* edx);
 using ClearStatus_t = void(__fastcall*)(u8* self, void* edx, DWORD lo, DWORD hi);
 bool Shoot(u8* u, const float tgt[3]) {
+    Lp2LockSnap lp2snap54;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         float* st = (float*)(u + 0x1600);
         st[0] = tgt[0]; st[1] = tgt[1]; st[2] = tgt[2]; st[3] = 0.f;
         ((Anchor_t)(*(void***)u)[0x7D8 / 4])(u, nullptr);
         ((ClearStatus_t)(*(void***)u)[0x114 / 4])(u, nullptr, 0x400000, 0);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap54, "lp1_sqgrapple.cpp:54")) { return false; }
 }
 bool AnchorReturn(u8* u) {   // uHuman 0x00C5F790 "Event Anchor Return"
-    __try { ((Anchor_t)0x00C5F790)(u, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap63;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Anchor_t)0x00C5F790)(u, nullptr); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap63, "lp1_sqgrapple.cpp:63")) { return false; }
 }
 bool Hit(u8* u, float hit[3]) {   // the anchor uWp00 in hand slot 6: mHitPos +0x2210
     u8* w = nullptr;
@@ -95,7 +100,8 @@ using PlayMotion_t = void(__fastcall*)(u8* self, void* edx, int motion, float bl
 bool PlayMotion(u8* u, int motion) {
     float spd = 1.f;
     Rd(u + 0xD4C, &spd);   // uCharacter::mBaseMotSpd
-    __try { ((PlayMotion_t)(*(void***)u)[0x38C / 4])(u, nullptr, motion, 10.f, 0, spd, 4); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap98;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((PlayMotion_t)(*(void***)u)[0x38C / 4])(u, nullptr, motion, 10.f, 0, spd, 4); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap98, "lp1_sqgrapple.cpp:98")) { return false; }
 }
 }
 

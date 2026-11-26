@@ -15,6 +15,7 @@
 #include "enemy_names.h"
 #include "../lpc.h"
 #include "../lp1/mission.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -115,6 +116,7 @@ int Episode() {
 bool DtiName(const void* obj, char* out, int n) {
     out[0] = 0;
     if (!obj) return false;
+    Lp2LockSnap lp2snap118;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = BYTE*(__fastcall*)(const void*, void*);
         BYTE* dti = ((GetDTI_t)(*(void***)obj)[4])(obj, nullptr);
@@ -122,7 +124,7 @@ bool DtiName(const void* obj, char* out, int n) {
         if (!s) return false;
         strncpy_s(out, n, s, _TRUNCATE);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { out[0] = 0; return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap118, "enemy_names.cpp:118")) { out[0] = 0; return false; }
 }
 
 bool ReadId(const void* unit, uint32_t* id) {
@@ -132,6 +134,7 @@ bool ReadId(const void* unit, uint32_t* id) {
 using MsgGet_t = const char*(__thiscall*)(void*, const char*, int, int);
 bool MsgCopy(const char* table, int id, char* out, size_t cap) {  // LP2's message lookup 0x0077B280 (Tailor's notes)
     out[0] = 0;
+    Lp2LockSnap lp2snap135;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         void* fl = *(void**)0x018E0860;
         if (!fl) return false;
@@ -141,7 +144,7 @@ bool MsgCopy(const char* table, int id, char* out, size_t cap) {  // LP2's messa
         for (; s[n] && n < cap - 1; n++) out[n] = s[n];
         out[n] = 0;
         return n > 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { out[0] = 0; return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap135, "enemy_names.cpp:135")) { out[0] = 0; return false; }
 }
 
 }  // namespace

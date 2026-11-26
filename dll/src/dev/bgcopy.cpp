@@ -562,6 +562,7 @@ int BgCopyYieldFps() { return (int)g_yieldNow; }
 
 // Guard2 2026-11-24: the frame watchdog (see g_hangSec)
 void CrashHangReport(const char* detail);  // crash.cpp
+#include "../lp2_locks.h"  // Hang 2026-11-25: lock owners in the hang report
 static int AppActiveByte() {  // LP2's own "window active" flag, sApp +0x20 (set by WM_ACTIVATEAPP / WM_NCACTIVATE)
     __try {
         BYTE* app = *(BYTE**)0x018D0CC0;
@@ -584,13 +585,19 @@ static DWORD WINAPI HangWatch(void*) {
         if (reported || f <= 0 || now - since < (ULONGLONG)g_hangSec * 1000ULL) continue;
         reported = true;
         g_hangReports++;
-        char d[400];
+        char d[700];
         ULONGLONG la = g_lastActivationMs;
         _snprintf_s(d, _TRUNCATE, "no frame for %.0f s (frame %ld); this copy in front %d, LP2 active byte %d, activations %ld "
                     "(last %s%.1f s ago), hand-backs %ld, hidden %d, Chris's game running %ld",
                     (now - since) / 1000.0, f, BgCopyFront() ? 1 : 0, AppActiveByte(), g_activations.load(),
                     la ? "" : "never, ", la ? (now - la) / 1000.0 : 0.0, g_handBacks.load(),
                     g_mainWnd && (GetWindowLongW(g_mainWnd, GWL_EXSTYLE) & kHideEx) == kHideEx ? 1 : 0, (long)g_chrisRunning);
+        {   // Hang 2026-11-25: who holds LP2's sound / resource locks (a leaked one freezes the job workers)
+            char locks[300];
+            Lp2LockOwners(locks, sizeof(locks));
+            strncat_s(d, "; LP2 locks: ", _TRUNCATE);
+            strncat_s(d, locks, _TRUNCATE);
+        }
         Log("bgcopy: HANG: %s: writing a hang report", d);
         CrashHangReport(d);
     }
