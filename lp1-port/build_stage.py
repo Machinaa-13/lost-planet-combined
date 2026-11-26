@@ -558,9 +558,11 @@ def main():
     ap.add_argument("--template", default="aArea_1_01")
     ap.add_argument("--walk-area", default="aArea_1_08", help="area for the walk test ('' = skip)")
     ap.add_argument("--out", default=GAME_LPC)
-    ap.add_argument("--hkx-lp1", action="store_true",
-                    help="Havok floor from LP1's own havokdata/havNNN (one body + LP1's MOPP, lp1_mopp.py) instead of "
-                         "lp1_hkx's chunked bodies from the bullet SBC (Map 2026-11-25; A/B)")
+    # Lead 2026-11-26: LP1's own Havok floor is the default (grenade bounce / rest match LP1; Chris's 1:1 standing order)
+    ap.add_argument("--hkx-lp1", dest="hkx_lp1", action="store_true", default=True,
+                    help="Havok floor from LP1's own havokdata/havNNN (one body + LP1's MOPP, lp1_mopp.py); the default")
+    ap.add_argument("--hkx-sbc", dest="hkx_lp1", action="store_false",
+                    help="old floor: lp1_hkx's chunked bodies from the bullet SBC (Map 2026-11-25 A/B)")
     a = ap.parse_args()
     arc = mtlib.Arc(os.path.join(SRC1, a.stage + ".arc"))
     man = dict(stage=a.stage, template=a.template, converted=[], staged=[], missing=[])
