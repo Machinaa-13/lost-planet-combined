@@ -4,7 +4,7 @@ in it after the closing demos and LP2 fades a VS that holds the camera. LP1 neve
 closing demos it goes from black straight to its InterMission screen. Ours faded the stage back in (0.5 s, HUD and all)
 and the screen faded in over it ~1 s later. Now lp1_demo holds the black ("hold black", not busy, so the flow goes on)
 until the InterMission screen draws; the screen fades in from black ([LP1Test] DemoHoldBlack=0 = the old fade).
-Checks: Mission 0's clear from the bay -> d22x02, d70000 skipped -> the demo state never goes "fade in" after the last
+Checks: Mission 0's clear from the bay -> Action Report -> NEXT (Flow2's order) -> d22x02, d70000 skipped -> the demo state never goes "fade in" after the last
 demo, it is "hold black" until the screen is up, then idle; the screen comes up."""
 import os as _os, sys as _sys
 import time
@@ -17,9 +17,18 @@ TAGS = ("cine5", "demo", "flow")
 XFAIL = None
 
 
+def _leave_flow(s):
+    # the clear leaves LP1's flow on the InterMission screen (the stage paused under it; ui.intermission 0 closes only
+    # the door's test screen): START MISSION as a player would, so the next scenario's warp isn't held
+    if s.read("lp1.flowbusy", 0):
+        if s.read("ui.intermission", 0):
+            s.call("write", "ui.intermissionstart", 1)
+        s.wait("lp1.flowbusy", "==", 0, timeout=40)
+
+
 def run(s):
     s.warp("lp1 223")
-    s.cleanups.append(lambda: s.call("write", "ui.intermission", 0))
+    s.cleanups.append(lambda: _leave_flow(s))
     for i in range(60):   # the stage's opening demos (fresh s223) first
         d = s.call("mission", "demo", "status")
         if d.get("state") == "idle":
@@ -29,6 +38,11 @@ def run(s):
         s.sleep(0.5)
     s.teleport(845, 2198, -55154, settle=1.0)   # Play's spot: next to the parked VS in the bay
     s.ok("mission", "clear")
+    # Flow2 2026-11-25 (on main): Mission 0's clear opens our Action Report first; its NEXT plays d22x02, d70000
+    w = s.wait("ui.report", "==", 1, timeout=10)
+    s.check("Action Report up at the clear", w.get("met"), took=w.get("elapsed_s"))
+    s.sleep(2.0)   # an LP1 report takes input after 1.5 s
+    s.ok("write", "ui.reportaction", 1)
     seen, states = [], []
     t0 = time.time()
     while time.time() - t0 < 60:
