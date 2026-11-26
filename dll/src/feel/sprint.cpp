@@ -421,6 +421,9 @@ static char __fastcall hkKeyHeld(BYTE* pad, void* edx, uint32_t vk) {
             return 1;
     }
     if ((g_set.devKeys2 & 1) && (uint16_t)vk == 'Z') return 1;  // Optic 2026-11-08: dev.keys2 1 = Z (zoom in / aim)
+    // Pace 2026-11-25: 2 = Space (jump, also in a VS), 4 = V (LP2's dash key), for the VS speed tests
+    if ((g_set.devKeys2 & 2) && (uint16_t)vk == VK_SPACE) return 1;
+    if ((g_set.devKeys2 & 4) && (uint16_t)vk == 'V') return 1;
     return oKeyHeld(pad, edx, vk);
 }
 

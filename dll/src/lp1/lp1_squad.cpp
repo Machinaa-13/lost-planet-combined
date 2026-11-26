@@ -22,6 +22,7 @@
 #include "lp1_squadnav.h"  // Squad3 2026-11-24: walk paths for scripted moves
 #include "lp1_grapple.h"   // Squad2 2026-11-08: grapple spots (a goal up a ledge: run to the spot's foot, wire to its rim)
 #include "../ui/enemy_names.h"   // Squad4 2026-11-24: the target's class (LP1 life) for the squad's LP1 rounds
+#include "lp1_sqgrapple.h"  // Board 2026-11-25: LP1's full grapple motion (fire, pull, hang, climb over)
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdarg>
@@ -206,6 +207,7 @@ struct Member {
     int vsLeg = 0;                           // Squad3 2026-11-24: the squad VS's LP1 route (VsFrame)
     bool vsMoving = false;
     double vsLegAt = 0;
+    float slide = 0.f;                       // Squad5 2026-11-25: walk speed (cm/s) we move it at ourselves (0 = its acts move it)
     double stuckSince = 0;                   // Squad3 2026-11-24: blocked since (the fallback)
     double settleUntil = 0;                  // Squad3 2026-11-24: stopping after a move, brain back after
     float stuckPos[3] = {};
@@ -404,7 +406,8 @@ int DriveStep(Member& m, float dt, double now) {
     // Squad3 2026-11-24: a drop (LP1 act 0x4500 off h22's ledge: the goal lies 30 m below): once it falls, no more drive,
     // so it drops about straight down as LP1's do (LP1 lands 1.5 m from the edge; running on, ours landed 7 m out on a
     // strip it couldn't leave); landed = arrived
-    if (m.goal[1] < m.startY - 1000.f && p[1] < m.startY - 60.f) {
+    // (not a VS: LP1's squad VS run on while they fall off the gate platform, 18 m out in 2 s, game\LP1i / End0 runs)
+    if (!m.vs && m.goal[1] < m.startY - 1000.f && p[1] < m.startY - 60.f) {   // Squad5 2026-11-25: !m.vs
         unsigned short a0 = 0;
         Rd(m.unit + 0xB78, &a0);
         if ((a0 & 0xFF) == 0 && ((a0 >> 8) == 1 || (a0 >> 8) == 2)) SafeReq(m.unit, 0, 0);
@@ -426,7 +429,9 @@ int DriveStep(Member& m, float dt, double now) {
     // walls and ended in a teleport). The path's last point is g itself: the checks below then work as before.
     bool corner = false;
     if (g_nav && Lp1SquadNavReady() && g[1] - p[1] <= 250.f) {   // a goal up a grapple: the grapple logic below
-        if (!m.pathTried || Dist3(m.pathGoal, g) > 50.f) {
+        // Squad5 2026-11-25: not while a jump is under way: a script jump (LP1 ACT 0x0400 out of the split-up pit) that
+        // falls back short was planned from mid-air on the floor above (no jump step), walked into the pit wall for 6 s
+        if ((!m.pathTried || Dist3(m.pathGoal, g) > 50.f) && now >= m.jumpUntil) {
             bool up = false;
             m.pathTried = true;
             memcpy(m.pathGoal, g, sizeof(m.pathGoal));
@@ -462,11 +467,29 @@ int DriveStep(Member& m, float dt, double now) {
         return 0;
     }
     PauseBrain(m);
-    TurnToward(m, yaw, dt, 540.f);
     unsigned short act = 0;
     Rd(m.unit + 0xB78, &act);
+    {   // Squad5 2026-11-25: facing away (> 100 deg): turn on the spot first. Running while turning at 540 deg/s ran a
+        // 2 m loop the wrong way (the leader after his climb over the rail went 2 m north before heading south; Board)
+        float e = yaw - YawOf(m.unit);
+        while (e > 180.f) e -= 360.f;
+        while (e < -180.f) e += 360.f;
+        // (scripted moves only, 2 m or more out: following you off a ledge the goal swings behind it at the edge and it
+        // turned there for good; s223_ai_grapple's walk back down)
+        if (!m.vs && m.mode != kLp1SquadFollow && d > 200.f && fabsf(e) > 100.f && now >= m.jumpUntil) {
+            TurnToward(m, yaw, dt, 720.f);
+            if ((act & 0xFF) != 0 || (act >> 8) != 0) SafeReq(m.unit, 0, 0);
+            if (m.lastProgress) m.lastProgress = now;   // turning is progress
+            return 0;
+        }
+    }
+    TurnToward(m, yaw, dt, 540.f);
     int want = m.run ? 2 : 1;
     if (now >= m.jumpUntil && ((act & 0xFF) != 0 || (act >> 8) != want)) SafeReq(m.unit, 0, want);   // Squad3: not mid-jump
+    if (m.slide > 0.f && dt > 0.f && d > 1.f) {   // Squad5 2026-11-25: a VS its acts don't move (see kVsRoutes): LP1's speed
+        float sp = m.slide * (m.run ? 1.8f : 1.f) * dt, f = sp < d ? sp / d : 1.f;
+        Wr(m.unit + 0x30, p[0] + (g[0] - p[0]) * f); Wr(m.unit + 0x38, p[2] + (g[2] - p[2]) * f);
+    }
     // stuck = the unit itself hasn't moved 50 cm in 2.5 s (the goal may change every frame while following)
     if (!m.lastProgress || Dist2(p, m.progPos) > 50.f) {
         memcpy(m.progPos, p, sizeof(p));
@@ -599,10 +622,13 @@ bool FightFrame(Member& m, float dt, double now) {
 //   then wait 11/5 and 13/26 and fight Green Eye (their fight dashes are not ported: LP2's VS brain fights).
 // We drive the VS like a member (brain paused, LP2 walk / run acts, the walk path) and give the brain back after.
 struct VsLeg { float p[3]; bool run; };
-struct VsRoute { int recordId; VsLeg pt0; VsLeg out[2]; };
+// slide: the uVs08 stand-in is LP2's uVs00, whose walk / run acts barely move it without a pilot's stick (Squad5
+// 2026-11-25, LP2w: 0.5 m/s, in the bay not at all), so we move it at LP1's speeds (game\LP1i: uVs08 walks 4.7 m/s,
+// runs ~8.5 m/s) with its walk / run motion playing; it walks off the bay's 4.76 m drop and falls as LP1's does.
+struct VsRoute { int recordId; VsLeg pt0; VsLeg out[2]; float slide; };
 const VsRoute kVsRoutes[] = {
-    {5, {{254.f, 1721.f, -53100.f}, false}, {{{1500.f, 69.f, -49606.f}, true}, {{2510.f, 63.f, -49235.f}, true}}},    // uVs08
-    {7, {{678.f, 1721.f, -53352.f}, false}, {{{670.f, 67.f, -50647.f}, true}, {{3184.f, 56.f, -51500.f}, false}}},    // uVs04
+    {5, {{254.f, 1721.f, -53100.f}, false}, {{{1500.f, 69.f, -49606.f}, true}, {{2510.f, 63.f, -49235.f}, true}}, 470.f},    // uVs08
+    {7, {{678.f, 1721.f, -53352.f}, false}, {{{670.f, 67.f, -50647.f}, true}, {{3184.f, 56.f, -51500.f}, false}}, 0.f},    // uVs04
 };
 int g_vsRoute = 1;   // [LP1Test] SquadVsRoute
 void StartMove(Member& m, const float goal[3], bool run);
@@ -615,6 +641,7 @@ void VsFrame(Member& m, float dt, double now) {
     int want = Lp1MissionTest(13, 8) ? 2 : Lp1MissionTest(13, 21) ? 1 : 0;
     if ((want == 1 && m.vsLeg == 0) || (want == 2 && m.vsLeg < 2)) {
         m.vsLeg = want;
+        m.slide = r->slide;
         const VsLeg& l = m.vsLeg == 1 ? r->pt0 : r->out[m.vsLeg - 2];
         StartMove(m, l.p, l.run);
         m.pathTried = false;
@@ -643,6 +670,7 @@ void VsFrame(Member& m, float dt, double now) {
         }
         if (m.vsLeg == 3) m.vsLeg = 4;
         m.vsMoving = false;
+        if (m.vsLeg == 1) { SafeReq(m.unit, 0, 0); return; }   // Squad5 2026-11-25: LP1 waits at point 0 for 13/8 (LP2's brain walked it 4.6 m on)
         ResumeBrain(m);
     }
 }
@@ -718,7 +746,8 @@ void FightDamage(double now) {
 bool StartAnchor(Member& m, const float aim[3], const float land[3], double now) {
     if (!g_anchor || !Present(m) || m.vs) return false;
     PauseBrain(m);
-    if (!SafeAnchorShoot(m.unit, aim)) { ResumeBrain(m); return false; }
+    if (Lp1SqGrapAnim()) Lp1SqGrapAim(m.unit, m.recordId, aim, now);   // Board 2026-11-25: LP1 aims 0.4 s, then fires
+    else if (!SafeAnchorShoot(m.unit, aim)) { ResumeBrain(m); return false; }
     m.anchoring = true;
     m.anchorAt = now;
     m.anchorSeen = 0;
@@ -738,6 +767,24 @@ bool AnchorHit(Member& m, float hit[3]) {
 float Dist3(const float a[3], const float b[3]) { float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2]; return sqrtf(dx * dx + dy * dy + dz * dz); }
 // 0 still going, 1 on the ledge, 2 failed (the caller falls back to a teleport to anchorLand)
 int AnchorStep(Member& m, double now) {
+    Lp1SqGrapTrace(m.unit, m.recordId, now);   // Board 2026-11-25
+    if (Lp1SqGrapFinishing(m.unit)) {         // Board 2026-11-25: hang + climb over (LP1 0x2600 / 0x2800), then on
+        if (!Lp1SqGrapFinishStep(m.unit, now)) return 0;
+        Lp1SqGrapForget(m.unit);
+        m.anchoring = false;
+        SafeReq(m.unit, 0, 0);
+        ResumeBrain(m);
+        m.lastProgress = 0;
+        return 1;
+    }
+    int pre = Lp1SqGrapPreStep(m.unit, now);   // Board 2026-11-25: 1 aiming, 2 fired now, 3 shot faulted, 4 at the rim
+    if (pre == 1) return 0;
+    if (pre == 2 || pre == 3) {
+        m.anchorAt = pre == 2 ? now : now - 10.0;
+        Pos(m.unit, m.anchorFrom);
+        m.anchorMaxY = m.anchorFrom[1];
+        m.anchorRiseAt = now;
+    }
     DWORD st = 0;
     Rd(m.unit + 0xCC0, &st);
     float p[3] = {}, hit[3] = {};
@@ -750,13 +797,21 @@ int AnchorStep(Member& m, double now) {
     if (p[1] > m.anchorMaxY + 5.f) { m.anchorMaxY = p[1]; m.anchorRiseAt = now; }
     float need = m.anchorLand[1] - m.anchorFrom[1], rose = m.anchorMaxY - m.anchorFrom[1];
     AnchorHit(m, hit);
-    if (stuck && age > 0.3 && now - m.anchorRiseAt > 0.25 && rose > 120.f) {   // reeled up as far as it goes
+    if ((stuck && age > 0.3 && now - m.anchorRiseAt > 0.25 && rose > 120.f) || pre == 4) {   // reeled up as far as it goes (Board: || at the rim)
         if (rose >= 0.5f * need) result = 1;
         else { result = 2; why = "the wire stuck too low"; }
     } else if (age > 4.0) { result = 2; why = stuck ? "still not up after 4 s" : "the wire didn't stick"; }
     else if (age > 1.5 && !stuck) { result = 2; why = "the wire didn't stick"; }
     if (!result) return 0;
-    if (st & 0xC00000) SafeAnchorReturn(m.unit);
+    if ((st & 0xC00000) && !(result == 1 && Lp1SqGrapAnim())) SafeAnchorReturn(m.unit);   // Board: LP1 hangs on the wire
+    if (result == 1 && Lp1SqGrapAnim()) {   // Board 2026-11-25: LP1 hangs and climbs over the rim instead of a placement
+        float to[3] = {m.anchorLand[0], m.anchorLand[1] + 20.f, m.anchorLand[2]};
+        Event("member #%d grappled up in %.1f s (wire at %.0f %.0f %.0f) -> climbs onto %.0f %.0f %.0f", m.recordId, age,
+              hit[0], hit[1], hit[2], to[0], to[1], to[2]);
+        Lp1SqGrapFinishBegin(m.unit, m.recordId, to, now);
+        return 0;
+    }
+    Lp1SqGrapForget(m.unit);
     m.anchoring = false;
     if (result == 1) {
         float yaw = atan2f(m.anchorLand[0] - p[0], m.anchorLand[2] - p[2]) * 180.f / kPi;
@@ -907,6 +962,10 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
             Event("member #%d moved to %.0f %.0f %.0f instead", m.recordId, m.anchorLand[0], m.anchorLand[1], m.anchorLand[2]);
         }
         bool onward = m.viaSpot && r == 1 && Dist2(m.anchorLand, m.goal) > 2.f * g_arrive;   // Squad2 2026-11-08: up a spot, the goal further on
+        // Squad5 2026-11-25: up on the goal's floor within 5 m of it = there. LP1's leader climbs over AT his move target
+        // (16240 963 -48377) and walks south from it; our spot's rim is 3.7 m south of it, so he walked 2-4 m north to
+        // the target and turned back south for his walkway legs (Board's test).
+        if (onward && fabsf(m.anchorLand[1] - m.goal[1]) < 100.f && Dist2(m.anchorLand, m.goal) < 500.f) onward = false;
         if (m.viaSpot && r == 2) m.spotFailAt = now;                                         // Squad2 2026-11-08
         if (r) m.viaSpot = false;                                                            // Squad2 2026-11-08
         if (r && m.mode == kLp1SquadMove && !onward) {                                       // Squad2 2026-11-08: && !onward
@@ -964,6 +1023,9 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
         if (m.driving) {
             int r = DriveStep(m, dt, now);
             if ((r == 2 || r == 3) && WantsAnchor(m, p, m.goal, now) && TryAnchor(m, m.goal, now)) break;   // Squad2 2026-11-08: r 3 = at a spot
+            // Squad5 2026-11-25: blocked within the hold slack of its hold point (a 50 cm step, a crate, a mate): it is
+            // there; it ran in place for 3-9 s before (s223 second half, LP2w tour)
+            if (r == 2 && Dist2(p, m.goal) < g_holdSlack) r = 1;
             if (r == 2 && (g_stuckTp == 2 || Fallback(m, m.goal, now, "back to its hold point"))) { if (g_stuckTp == 2) Teleport(m, m.goal, YawOf(m.unit)); r = 1; }
             else if (r == 2 && g_stuckTp == 1) { m.lastProgress = 0; break; }   // Squad3 2026-11-24: keep at it
             if (r == 1 || r == 2) ResumeBrain(m);   // Squad2 2026-11-08: not on r 3 (waiting for the wire)
@@ -1051,6 +1113,7 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
     g_nav = GetPrivateProfileIntW(L"LP1Test", L"SquadNav", g_nav, ini.c_str());   // Squad3 2026-11-24
     g_vsRoute = GetPrivateProfileIntW(L"LP1Test", L"SquadVsRoute", g_vsRoute, ini.c_str());   // Squad3 2026-11-24
     g_anchor = GetPrivateProfileIntW(L"LP1Test", L"SquadGrapple", g_anchor, ini.c_str());
+    Lp1SqGrapLoad(ini.c_str());   // Board 2026-11-25
     GetPrivateProfileStringW(L"LP1Test", L"SquadMode", L"hold", b, 32, ini.c_str());
     g_defaultMode = !_wcsicmp(b, L"free") ? kLp1SquadFree : !_wcsicmp(b, L"follow") ? kLp1SquadFollow : kLp1SquadHold;
 }

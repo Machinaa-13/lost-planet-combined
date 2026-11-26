@@ -27,6 +27,7 @@
 #include "../dev/warp.h"
 #include "../dev/spawn.h"  // SpawnUnitNow: stand-in for broken boss classes
 #include "../door/json.h"
+#include "lp1_teng.h"   // Flow3: Lp1TengStartValue
 #include "mission.h"
 #include "lp1_flow.h"   // Flow 2026-11-24
 #include "lp1_voice.h"  // Chime 2026-11-02: Lp1VoiceOnShow / Lp1VoiceInstall
@@ -199,6 +200,11 @@ std::string g_panelText;
 double g_clearedAt;
 std::string g_lastEvent;         // last thing that happened (for the panel / status)
 std::deque<std::string> g_events;
+// Doors 2026-11-25 (parity s223-FL18): every line, numbered, for the door's lp1_log events (Lp1MissionEventsSince).
+// The door polled the last 30 lines every 0.25 s and lost lines when more than 30 came in one poll (a stage load
+// logs ~40): s223's "zone h30 fired" 0.5 s after the load was never seen by Parity's tours.
+std::deque<std::string> g_eventsAll;
+unsigned g_eventCount;
 double g_lastFrame;
 bool g_prefixUsed;               // the mission AreaSet table is in front for the stage now loaded
 std::string g_prefixStage;
@@ -217,6 +223,9 @@ void Event(const char* fmt, ...) {  // under g_lock: log + keep the last 30 for 
     g_lastEvent = b;
     g_events.push_back(b);
     while (g_events.size() > 30) g_events.pop_front();
+    g_eventsAll.push_back(b);
+    g_eventCount++;
+    while (g_eventsAll.size() > 400) g_eventsAll.pop_front();
 }
 
 std::wstring Wide(const std::string& s) {
@@ -852,7 +861,10 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
         u8* im = Ptr(kInfoManager);
         int gauge = 0;
         g_gaugeStart = (im && Rd(im + kBattleGauge, &gauge) && gauge > 0) ? gauge : 2500;
+        retry = true;   // Flow3 2026-11-25: a mission start rebuilds your character too (T-ENG below)
     }
+    // Flow3 2026-11-25: LP1 makes your character anew at a mission start and at a continue (Retry): T-ENG 1000
+    if (retry) Lp1TengStartValue(g_jump.active ? "retry" : "mission start");
     g_st = s;
     g_loaded = true;
     g_loadedAt = now;
@@ -957,8 +969,10 @@ void Lp1MissionInstall() {
     { void Lp1FinalInstall(); Lp1FinalInstall(); }   // Final 2026-11-08: audit fixes: LP1 hint flags, s111 13/6 at the boss wake, s104 13/2 / roof pieces (lp1_final.cpp), [LP1Test] FinalFixes
     { void Lp1MarksInstall(); Lp1MarksInstall(); }   // Results 2026-11-08: LP1 target marks (lp1_marks.cpp), [LP1Test] TargetMarks
     { void Lp1DoorSfxInstall(); Lp1DoorSfxInstall(); }   // Gait 2026-11-08: LP1 door sounds OM_8317 / OM_8318 (lp1_doorsfx.cpp), [LP1Test] DoorSfx
+    { void Lp1SquadDropInstall(); Lp1SquadDropInstall(); }   // VsModel 2026-11-25: a dead squad soldier's body + weapons go at 2.27 s, no pickups (lp1_squaddrop.cpp), [LP1Test] SquadBodyDrops
     { void Lp1NpcAimInstall(); Lp1NpcAimInstall(); }     // Gait 2026-11-08: squad aim follows the way they move (lp1_npcaim.cpp), [LP1Test] NpcAim
-    { void Lp1ViscullInstall(); Lp1ViscullInstall(); }   // Flicker2 2026-11-24: LP1's 200 m object draw range (lp1_viscull.cpp), [LP1Test] Lp1DrawRange
+    { void Lp1ViscullInstall(); Lp1ViscullInstall(); }
+    { void Lp1PostGateInstall(); Lp1PostGateInstall(); }   // Doors 2026-11-25: the HUD skips an unwoken group's data post (lp1_postgate.cpp), [LP1Test] PostWakeGate   // Flicker2 2026-11-24: LP1's 200 m object draw range (lp1_viscull.cpp), [LP1Test] Lp1DrawRange
     Lp1FlowInstall();      // Flow 2026-11-24: LP1 AI partners host rule + LP1's flow between missions (lp1_flow.cpp)
     { void Lp1ObjSfxInstall(); Lp1ObjSfxInstall(); }     // Sound 2026-11-24: LP1 object sounds LP2 leaves out (lp1_objsfx.cpp), [LP1Test] ObjectSfx
     { void Lp1CueLogInstall(); Lp1CueLogInstall(); }     // Sound 2026-11-24: cue log door events (lp1_cuelog.cpp), [LP1Test] CueLog
@@ -967,8 +981,10 @@ void Lp1MissionInstall() {
     { void Lp1ToughInstall(); Lp1ToughInstall(); }       // Akfix 2026-11-24: LP1 time-to-kill + co-op health per unit, LP1 stages only (lp1_tough.cpp), [LP1Test] Toughness
     { void Lp1TengInstall(); Lp1TengInstall(); }         // Thermal: THERMAL ENERGY host rule, LP1 drain / heal / empty gauge (lp1_teng.cpp), [Rules] ThermalEnergy
     { void Lp1LedgeInstall(); Lp1LedgeInstall(); }       // Ledge 2026-11-24: ledge rappel, the wire catches the rim (lp1_ledge.cpp), [LP1Test] LedgeRim
+    { void Lp1VsBoardInstall(); Lp1VsBoardInstall(); }   // Board 2026-11-25: LP1's VS entry (follow camera, gate / hint after the ride-in), [LP1Test] VsBoardLp1
     { void Lp1CasingsInstall(); Lp1CasingsInstall(); }   // Gloss 2026-11-24: LP1 cartridge cases uOm8201 (lp1_casings.cpp), [LP1Test] Lp1Casings
     { void Lp1MoveInstall(); Lp1MoveInstall(); }         // Ledge 2026-11-24: LP1 slopes / wire rules (lp1_move.cpp), [LP1Test] Lp1Move, [Rules] Movement
+    { void Lp1VsMoveInstall(); Lp1VsMoveInstall(); }     // Pace 2026-11-25: LP1 stages: no LP2 area 1-08 prologue VS walk (lp1_vsmove.cpp), [LP1Test] VsMoveLp1
     std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);
@@ -1281,6 +1297,14 @@ Json Lp1MissionJson(const std::string& what) {
     return j;
 }
 
+// Doors 2026-11-25: lines logged after line number SINCE (count so far returned; lines before the kept 400 are gone)
+unsigned Lp1MissionEventsSince(unsigned since, std::vector<std::string>* out) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    unsigned first = g_eventCount - (unsigned)g_eventsAll.size();
+    if (out) for (unsigned i = since > first ? since : first; i < g_eventCount; i++) out->push_back(g_eventsAll[i - first]);
+    return g_eventCount;
+}
+
 bool Lp1MissionFireNow(const std::string& zone, std::string* what, std::string* why) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     if (!g_loaded) { *why = "no mission stage loaded"; return false; }
@@ -1505,7 +1529,7 @@ bool Lp1MissionOverlayWanted() {
 }
 
 void Lp1MissionDraw() {
-    if (Lp1IntermissionNow().up) return;   // Flow 2026-11-24: nothing of the stage (radio line, prompts) over the InterMission screen
+    if (Lp1IntermissionNow().up) { Lp1DemoScreenUp(); return; }   // Flow 2026-11-24: nothing of the stage (radio line, prompts) over the InterMission screen; Cine5 2026-11-25: ends a held black
     Lp1DemoDraw();   // Cine 2026-11-03: LP1 cut-scene subtitles / fades (lp1_demo.cpp; own lock, no mission lock)
     std::string text, panel;
     bool showPanel, armed = false;

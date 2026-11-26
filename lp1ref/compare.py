@@ -183,6 +183,19 @@ class Ours:
             pass
         self.c("teleport", *p[:3])
 
+    def recover(self, stage):
+        """Doors 2026-11-25: our LP1 hint screen (lp1_hints.cpp, since Hint 2026-11-24) holds the scripting like LP1's
+        exposition page until A: close it like a player (the LP1 side presses Enter), else the tour stalls at s223's
+        T-ENG page (no 13/1, no group 10 for the rest of the run)."""
+        try:
+            if int(float(self.c("read", "lp1.hintState").get("value", 0))) == 2:
+                self.c("write", "lp1.hintClose", 1)
+                time.sleep(1.0)
+                return "closed our LP1 hint screen (lp1.hintClose)"
+        except Exception:
+            pass
+        return None
+
     def units(self, near=0):
         a = ["units", "--kind", KINDS, "--limit", "0", "--raw"]
         if near:

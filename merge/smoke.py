@@ -224,7 +224,7 @@ def start_plain(gdir):
 # three levels deeper). The folders they use are copied from the checkout under test into a folder next to the
 # teammates' worktrees: <project>\work-gatescen (lab clones: <project>\<clone>-gatescen). Only the gate writes it,
 # under the gate lock; it's wiped and refilled on every scenario run.
-SCEN_DIRS = ("scenarios", "door", "lp1ref", "gamecopy", "lp1-port")
+SCEN_DIRS = ("scenarios", "door", "lp1ref", "gamecopy", "lp1-port", "structure", "motion")   # --data converters read these (lp1_doors.py: structure\lp1\mission_tables.csv, motion\lmt.py; Mend)
 SCEN_STAGE = os.path.join(ml.ROOT, os.path.basename(ml.WORK) + "-gatescen")
 _STAGE_MARK = ".gate-scenario-stage"
 

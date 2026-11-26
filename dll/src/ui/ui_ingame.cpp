@@ -1441,7 +1441,12 @@ void IngameGameThread() {
         } else if (act == 3) {
             StatsChapterReset("restart mission");
             if (lp1) Lp1MarksResetRun("restart mission");   // Results 2026-11-08: LP1 target marks: a new run
-            if (lp1 && Lp1MissionOn()) ok = Lp1MissionRestartMissionNow(&why);   // Continue 2026-11-25: the mission's first stage, not a retry
+            if (lp1 && Lp1MissionOn()) {
+                int m = Lp1MissionNumber();
+                ok = Lp1MissionRestartMissionNow(&why);   // Continue 2026-11-25: the mission's first stage, not a retry
+                // Flow3 2026-11-25: then LP1's rows before the mission over it (Mission 1: d70000, InterMission01)
+                if (ok && Lp1FlowRestartMission(m)) Log("ingame: restart mission %d: LP1's rows before it follow the load", m);
+            }
             else if (lp1) ok = WarpToLp1Table(Lp1CurrentTable(), &why);
             else {
                 int first = MissionStartArea(ep, area, nullptr, nullptr);

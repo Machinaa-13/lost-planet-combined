@@ -20,6 +20,7 @@
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_doorsfx.h"
+#include "lp1_doors.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdarg>
@@ -161,6 +162,7 @@ float DistToPlayer(u8* u) {
 using Update_t = void(__fastcall*)(u8* self, void* edx);
 Update_t oUpdate;
 void __fastcall hkUpdate(u8* self, void* edx) {
+    if (Lp1DoorsHoldUpdate()) return;   // Doors 2026-11-25 (s223-OB11): wait for the flag mirror after an area reload
     oUpdate(self, edx);
     if (!g_on || Lp1MissionStage().empty()) return;
     float o = 0.f;
@@ -253,7 +255,8 @@ void Lp1DoorSfxInstall() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"DoorSfx", 1, ini.c_str()) != 0;
     g_range = (float)GetPrivateProfileIntW(L"LP1Test", L"DoorSfxRange", 40, ini.c_str()) * 100.f;
     g_3d = GetPrivateProfileIntW(L"LP1Test", L"DoorSfx3D", 1, ini.c_str()) != 0;   // Sound 2026-11-24
-    if (!g_on) { Log("lp1 doorsfx: off ([LP1Test] DoorSfx=0)"); return; }
-    Lp1MissionAddHook(&kHook);
+    // Doors 2026-11-25: the update hook stays in with DoorSfx=0 (it carries lp1_doors' reload hold; sounds stay off)
+    if (!g_on) Log("lp1 doorsfx: off ([LP1Test] DoorSfx=0)");
+    else Lp1MissionAddHook(&kHook);
     HookCode((void*)0x00D0CE60, (void*)hkUpdate, (void**)&oUpdate, "uOm8317::vfunc_53 0x00D0CE60 (LP1 door sounds, Gait)");
 }

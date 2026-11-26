@@ -121,7 +121,7 @@ void __fastcall hkRequestArea(void* self, void* edx, unsigned episode, unsigned 
 }
 
 // ---------------------------------------------------------------- flow
-enum class St { Idle, Demos, Intermission, Loading };
+enum class St { Idle, Demos, Intermission, Loading, RestartWait };   // RestartWait: Flow3, a restart's stage load
 std::mutex g_m;
 St g_st = St::Idle;
 int g_mission = -1;        // the mission that was cleared
@@ -132,12 +132,15 @@ double g_cueAt = 0;        // when to start the intermission theme (0 = done)
 std::string g_fromStage;   // the stage the flow started in (the load of another one ends it)
 std::atomic<bool> g_startReq{false};
 bool g_test = false;       // door test screen (no mission behind it)
+bool g_restart = false;    // Flow3: a mission restart: the stage is in already, START only closes the screen
+double g_restartLoad = 0;  // Flow3: Lp1MissionLoadedAt() when the restart was asked (a new value = its load)
+std::string g_restartDemos;   // Flow3: the rows before the intermission ("d70000")
 int g_on = -1;
 
 double Now() { return GetTickCount64() / 1000.0; }
 
 void Enter(St s, const char* why) {
-    static const char* const kName[] = {"idle", "demos", "intermission", "loading"};
+    static const char* const kName[] = {"idle", "demos", "intermission", "loading", "restart load"};
     Log("lp1 flow: %s -> %s (%s; mission %d, intermission %d)", kName[(int)g_st], kName[(int)s], why, g_mission, g_imMission);
     g_st = s;
     g_t0 = Now();
@@ -205,7 +208,7 @@ void Lp1FlowFrame() {
     if (g_st == St::Idle) return;
     double now = Now(), in = now - g_t0;
     const char* scene = CurrentScene();
-    if (scene && !strcmp(scene, "aTitle")) { Log("lp1 flow: title is up: flow reset"); g_st = St::Idle; return; }
+    if (scene && !strcmp(scene, "aTitle")) { Log("lp1 flow: title is up: flow reset"); g_st = St::Idle; g_restart = false; return; }
     std::string stage = Lp1MissionStage();
     switch (g_st) {
     case St::Demos:
@@ -217,11 +220,26 @@ void Lp1FlowFrame() {
         if (g_cueAt && now >= g_cueAt) { g_cueAt = 0; Lp1AudioCue("intermission"); }
         if (g_startReq.exchange(false)) {
             if (g_test) { Log("lp1 flow: test intermission closed by START"); g_st = St::Idle; break; }
+            if (g_restart) {   // Flow3: a restart loaded the mission's first stage before the rows: just play
+                Lp1MusicFade(2.f);
+                g_restart = false;
+                Log("lp1 flow: START MISSION after the restart rows: %s (already in) plays", stage.c_str());
+                g_st = St::Idle;
+                break;
+            }
             std::string why;
             Lp1MusicFade(2.f);
             if (Lp1MissionNextNow(&why)) Enter(St::Loading, "START MISSION");
             else { Log("lp1 flow: START MISSION: %s: screen closed", why.c_str()); g_st = St::Idle; }
         }
+        break;
+    case St::RestartWait:   // Flow3: the restart's load of the mission's first stage, then its rows over it
+        if (Lp1MissionLoadedAt() > g_restartLoad && !stage.empty() && Lp1MissionPlayer() && in > 0.3) {
+            g_fromStage = stage;
+            if (!g_restartDemos.empty() && Lp1DemoPlayList(g_restartDemos.c_str(), "lp1 flow: mission restart (LP1 result 4)"))
+                Enter(St::Demos, "restart: the mission's rows from the start of its group");
+            else Enter(St::Intermission, "restart: no demo before the intermission");
+        } else if (in > 40) { Log("lp1 flow: the restart's stage didn't load in 40 s: rows skipped"); g_st = St::Idle; g_restart = false; }
         break;
     case St::Loading:
         // the screen stays up over the old stage until the next one is in play (LP1: 1.4 s from START to gameplay)
@@ -247,6 +265,22 @@ void Lp1IntermissionStart(const char* who) {
     if (g_st != St::Intermission || g_startReq) return;
     g_startReq = true;
     Log("lp1 flow: START MISSION (%s), mission %d", who ? who : "?", g_imMission);
+}
+
+bool Lp1FlowRestartMission(int mission) {
+    std::lock_guard<std::mutex> l(g_m);
+    if (!Lp1FlowOn() || g_st != St::Idle || !HasIntermission(mission)) return false;
+    // LP1's flow table 0x00B57D58: the rows of a mission's group (word bits 20..23) before its InterMission are the
+    // previous mission's closing demo that belongs to this group: group 1 = d70000 (row 4), group 2 = d11x00 (row 7)
+    g_restartDemos = mission == 1 ? "d70000" : mission == 2 ? "d11x00" : "";
+    g_mission = mission - 1;
+    g_imMission = mission;
+    g_test = false;
+    g_restart = true;
+    g_restartLoad = Lp1MissionLoadedAt();
+    g_fromStage = Lp1MissionStage();
+    Enter(St::RestartWait, "mission restart (LP1: Restart the mission from the beginning)");
+    return true;
 }
 
 bool Lp1IntermissionTest(int mission) {

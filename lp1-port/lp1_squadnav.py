@@ -15,8 +15,21 @@ ROOT = r"D:\Lost Planet Combined"
 GAME = os.path.join(ROOT, "game", "LP2")
 
 
+def _rel(p, root):
+    try:
+        return os.path.relpath(p, root)
+    except ValueError:   # another drive
+        return p
+
+
+def lpc_of(root):
+    """root = a game folder (its nativePC\lpc) or, for --out, an lpc folder itself (the train's --data convention)."""
+    sub = os.path.join(root, "nativePC", "lpc")
+    return sub if os.path.isdir(os.path.join(root, "nativePC")) or not os.path.isdir(root) else root
+
+
 def find_mesh(root, stage):
-    lpc = os.path.join(root, "nativePC", "lpc", stage)
+    lpc = os.path.join(lpc_of(root), stage)
     for p in (os.path.join(lpc, "grapple", "Navi.lnv"),):
         if os.path.exists(p):
             return p
@@ -365,7 +378,7 @@ def run(stage, root, walls=True):
     if walls:
         col = load_walls(stage)
         V, P = cut_walls(V, P, col)
-    out_dir = os.path.join(root, "nativePC", "lpc", stage, "squad")
+    out_dir = os.path.join(lpc_of(root), stage, "squad")
     os.makedirs(out_dir, exist_ok=True)
     p = os.path.join(out_dir, "nav.txt")
     if os.path.exists(p) and os.stat(p).st_nlink > 1:   # never write through a hard link into another copy
@@ -374,7 +387,7 @@ def run(stage, root, walls=True):
     jumps = jump_links(V, P, col=col)
     with open(p + ".tmp", "w", newline="\r\n") as f:
         f.write("# Squad3 2026-11-24: %s walk graph for lp1_squadnav.cpp (lp1_squadnav.py, from %s%s)\n" % (
-            stage, os.path.relpath(src, root), "; cut by LP1's walk-collision walls, Squad4" if col else ""))
+            stage, _rel(src, root), "; cut by LP1's walk-collision walls, Squad4" if col else ""))
         f.write("# V x y z  |  T v0 v1 v2 attr n (neighbour localEdge) x n   (edge e = v[e] -> v[e+1]; directed)\n")
         f.write("counts %d %d\n" % (len(V), len(P)))
         for v in V:
@@ -390,14 +403,15 @@ def run(stage, root, walls=True):
             f.write("J %d %d %d %d %.1f %.1f %.1f %.1f %.1f %.1f\n" % ((ti, ei, tj, ej) + tuple(take) + tuple(land)))
     os.replace(p + ".tmp", p)
     print("wrote %s: %d vertices, %d triangles (%d grapple-link triangles, %d jump steps) from %s" % (
-        os.path.relpath(p, root), len(V), len(P), links, len(jumps), os.path.relpath(src, root)))
+        _rel(p, root), len(V), len(P), links, len(jumps), _rel(src, root)))
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("stage")
     ap.add_argument("--root", default=GAME)
-    ap.add_argument("--out", help="a game copy to write into instead of --root: a name (LP2w) or a folder")
+    ap.add_argument("--out", help="a game copy to write into instead of --root: a name (LP2w), its folder, or an "
+                    "lpc folder (no nativePC inside: the train's --data --out)")
     ap.add_argument("--no-walls", action="store_true", help="keep the mesh as it is (Squad3's nav.txt, no wall cuts)")
     a = ap.parse_args()
     if os.path.exists(os.path.join(ROOT, "work", "STOP")):

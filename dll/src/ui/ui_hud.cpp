@@ -1440,6 +1440,7 @@ int ReadPosts(const State& s, Post* out, int max) {
         for (int i = 0; i < cnt && i < 16 && n < max; i++) {
             BYTE* u = ((BYTE**)(gm + 0x52A0))[i];
             if (!u || u[0x1F] != 6) continue;  // a data post object (category 06; its unit kind bits are 0, not 1/2)
+            if (Lp1PostAsleep(u)) continue;     // Doors 2026-11-25: LP1 hasn't made it (s223's group-70 restart post)
             float* q = (float*)(u + 0xD0);
             float dx = q[0] - s.pos[0], dz = q[2] - s.pos[2];
             out[n].yaw = atan2f(dx, dz);
