@@ -8,6 +8,7 @@
 // Step 2 (later): play the swap on the upper-body motion layer like a reload, so the legs keep running too.
 // Keyboard only for now: a controller's left stick isn't read here yet.
 #include "feel.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <intrin.h>
 
@@ -303,11 +304,12 @@ static int ActGate(void* self, void* edx, void* a1, BYTE* think, BYTE* u) {
     uint32_t* ev = (uint32_t*)(u + 0x370);
     if (*ev & kFreeToAct) return oActGate(self, edx, a1, think, u);
     bool gun = false, teng = false;
+    Lp2LockSnap lp2snap306;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         void** vt = *(void***)think;
         gun = ((Pressed_t)vt[0xD8 / 4])(think, u) != 0;
         teng = ((Pressed_t)vt[0xDC / 4])(think, u) != 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return oActGate(self, edx, a1, think, u); }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap306, "swapmove.cpp:306")) { return oActGate(self, edx, a1, think, u); }
     if (!gun && !teng) return oActGate(self, edx, a1, think, u);
     if (g_set.diagnostics && Now() - g_gateLogT > 0.2) {
         g_gateLogT = Now();
@@ -338,11 +340,12 @@ static void HangSwapFrame(BYTE* m) {
         return;
     }
     bool gun = false, teng = false;
+    Lp2LockSnap lp2snap341;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         void** vt = *(void***)g_think;
         gun = ((Pressed_t)vt[0xD8 / 4])(g_think, m) != 0;
         teng = ((Pressed_t)vt[0xDC / 4])(g_think, m) != 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { g_think = nullptr; return; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap341, "swapmove.cpp:341")) { g_think = nullptr; return; }
     bool gunEdge = gun && !gunWas, tengEdge = teng && !tengWas;
     gunWas = gun; tengWas = teng;
     if (!gunEdge && !tengEdge) return;
@@ -370,11 +373,12 @@ static void SprintSwapFrame(BYTE* m) {
         return;
     }
     bool gun = false, teng = false;
+    Lp2LockSnap lp2snap373;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         void** vt = *(void***)g_think;
         gun = ((Pressed_t)vt[0xD8 / 4])(g_think, m) != 0;
         teng = ((Pressed_t)vt[0xDC / 4])(g_think, m) != 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { g_think = nullptr; return; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap373, "swapmove.cpp:373")) { g_think = nullptr; return; }
     bool gunEdge = gun && !gunWas, tengEdge = teng && !tengWas;
     gunWas = gun; tengWas = teng;
     if (!gunEdge && !tengEdge) return;

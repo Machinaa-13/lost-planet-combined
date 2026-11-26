@@ -24,6 +24,7 @@
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_ledge.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -67,8 +68,9 @@ bool Line(const float a[3], const float b[3], float hit[3]) {
     float line[8] = {a[0], a[1], a[2], 0, b[0], b[1], b[2], 0};
     float h[4] = {0, 0, 0, 0}, pl[8] = {0};
     int r = 0;
+    Lp2LockSnap lp2snap70;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { r = ((LineTest_t)kLineTest)(col, nullptr, line, h, pl, 0, kList, kMask, -1, -1, nullptr, 1, 0); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap70, "lp1_ledge.cpp:70")) { return false; }
     if (!r) return false;
     hit[0] = h[0]; hit[1] = h[1]; hit[2] = h[2];
     return true;

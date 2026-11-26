@@ -16,6 +16,7 @@
 #include "../door/json.h"
 #include "mission.h"
 #include "lp1_doors.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdio>
 #include <algorithm>
@@ -208,23 +209,26 @@ bool OnLine(int line, u8* unit) {
 }
 
 void* SafeGetModel(const char* path) {
+    Lp2LockSnap lp2snap211;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* sr = Ptr(kPlanetResource);
         if (!sr) return nullptr;
         return ((GetResource_t)0x0049FE10)(sr, nullptr, kModelDti, path, 1);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap211, "lp1_doors.cpp:211")) { return nullptr; }
 }
 void SafeRelease(void* res) {
+    Lp2LockSnap lp2snap218;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* sr = Ptr(kPlanetResource);
         if (sr && res) ((Release_t)0x0049E4A0)(sr, nullptr, res);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap218, "lp1_doors.cpp:218")) {}
 }
 // new uScr showing the model, on line 35. It stays at the origin with no rotation: found in game, a scenery uScr with
 // a non-identity transform draws nothing (the lightmap scenery shader takes vertex positions as world positions), so
 // lp1_doors.py bakes each door's LP1 placement into its own model. nullptr + why on failure.
 u8* SafeCreate(void* model, std::string* why) {
     u8* u = nullptr;
+    Lp2LockSnap lp2snap228;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u = (u8*)((NewInstance_t)0x00DD2B20)(kScrDti, nullptr);
         if (!u) { *why = "uScr newInstance returned null"; return nullptr; }
@@ -232,13 +236,15 @@ u8* SafeCreate(void* model, std::string* why) {
         u8* su = Ptr(kPlanetUnit);
         if (!su || !((AddUnit_t)0x004A1900)(su, nullptr, kScrLine, u)) { *why = "addUnitToLine failed"; return nullptr; }
         return u;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { *why = "faulted while creating the uScr (caught)"; return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap228, "lp1_doors.cpp:228")) { *why = "faulted while creating the uScr (caught)"; return nullptr; }
 }
 bool SafeSetModel(u8* u, void* m) {
-    __try { ((SetModel_t)Slot(u, 0x44))(u, nullptr, m); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap238;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((SetModel_t)Slot(u, 0x44))(u, nullptr, m); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap238, "lp1_doors.cpp:238")) { return false; }
 }
 bool SafeKill(u8* u) {
-    __try { ((VoidV_t)Slot(u, 0x30))(u, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap241;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((VoidV_t)Slot(u, 0x30))(u, nullptr); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap241, "lp1_doors.cpp:241")) { return false; }
 }
 void SetDraw(u8* u, bool on) {
     unsigned f = 0;
@@ -252,11 +258,12 @@ void SetDraw(u8* u, bool on) {
 // the .mod lists (header +0x1C count, +0x2C offset, 64-byte paths) ourselves first; the model's own request then
 // finds it cached and takes its own reference, and ours is released.
 void* SafeGetTex(const char* path) {
+    Lp2LockSnap lp2snap255;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* sr = Ptr(kPlanetResource);
         if (!sr) return nullptr;
         return ((GetResource_t)0x0049FE10)(sr, nullptr, (void*)0x018E16B0, path, 1);   // rTexture DTI
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap255, "lp1_doors.cpp:255")) { return nullptr; }
 }
 std::vector<std::string> ModelTextures(const std::string& model) {
     std::vector<std::string> out;
@@ -348,10 +355,11 @@ BYTE** const kSound = (BYTE**)0x0185289C;            // sPlanet2Sound* (lp1_voic
 using SePlay_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, int a4, int a5);   // 0x00577010, RET 0x14
 std::map<std::string, void*> g_seBanks;
 void* RawRes(void* dti, const char* path) {
+    Lp2LockSnap lp2snap351;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* sr = Ptr(kPlanetResource);
         return sr ? ((GetResource_t)0x0049FE10)(sr, nullptr, dti, path, 1) : nullptr;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap351, "lp1_doors.cpp:351")) { return nullptr; }
 }
 void* SeBank(const std::string& bank) {
     auto it = g_seBanks.find(bank);
@@ -377,8 +385,9 @@ void PlayDoorSe(Door& d) {
     if (dist > 4000.f) { Event("door %d: %s request %d quiet (%.0f m away)", d.n, d.seBank.c_str(), d.seReq, dist / 100.f); return; }
     void* r = SeBank(d.seBank);
     bool ok = false;
+    Lp2LockSnap lp2snap380;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { BYTE* snd = *kSound; if (snd && r) { ((SePlay_t)0x00577010)(snd, nullptr, (BYTE*)r, d.seReq, -1, 0, 0); ok = true; } }
-    __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap380, "lp1_doors.cpp:380")) { ok = false; }
     Event("door %d: LP1 SE %s request %d %s (%.0f m away)", d.n, d.seBank.c_str(), d.seReq, ok ? "played" : "failed", dist / 100.f);
 }
 
@@ -709,11 +718,12 @@ bool SafeRide(u8* think, u8* me, u8* vs) {
 }
 bool SafeBoard(u8* me, u8* vs) {
     if (u8* think = PlayerThink(me)) return SafeRide(think, me, vs);
+    Lp2LockSnap lp2snap712;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         ((void(__fastcall*)(void*, void*, void*))0x009B5EC0)(me, nullptr, vs);
         ((void(__fastcall*)(void*, void*, int, int))Slot(me, 0xE8))(me, nullptr, 2, 0);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap712, "lp1_doors.cpp:712")) { return false; }
 }
 bool Lp1DoorBoardNow(std::string* result, std::string* why) {
     std::lock_guard<std::recursive_mutex> l(g_lock);

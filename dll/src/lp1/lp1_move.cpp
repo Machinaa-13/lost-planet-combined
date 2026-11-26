@@ -24,6 +24,7 @@
 #include "mission.h"
 #include "lp1_move.h"
 #include "lp1_ledge.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -67,8 +68,9 @@ bool Line(const float a[3], const float b[3]) {
     void* col = nullptr;
     if (!Rd((const void*)kPlanetCollision, &col) || !col) return false;
     float line[8] = {a[0], a[1], a[2], 0, b[0], b[1], b[2], 0}, h[4] = {0}, pl[8] = {0};
+    Lp2LockSnap lp2snap70;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { return ((LineTest_t)kLineTest)(col, nullptr, line, h, pl, 0, 1, 0x185000, -1, -1, nullptr, 1, 0) != 0; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap70, "lp1_move.cpp:70")) { return false; }
 }
 
 u8* Anchor(u8* h) {   // LP2 FUN_009B6060

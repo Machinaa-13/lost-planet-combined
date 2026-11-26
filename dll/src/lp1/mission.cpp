@@ -37,6 +37,7 @@
 #include "lp1_hints.h"  // Hint 2026-11-24: LP1's hint screens (Lp1HintsFrame, Lp1HintHolding)
 #include "imgui.h"
 #include "../ui/ui_internal.h"  // the LPC UI fonts (ui::GetFont), when [UI] NewMenus loaded them
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -82,7 +83,8 @@ bool SafeGroupAction(u8* info) {
     __try { GroupAction(Ptr(kAreaSetGlobal), nullptr, info); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 bool SafeSpawnGroup(void* ctrl, unsigned g, char* res) {
-    __try { *res = SpawnGroup(ctrl, nullptr, g, 0, 0, 0); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap85;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { *res = SpawnGroup(ctrl, nullptr, g, 0, 0, 0); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap85, "mission.cpp:85")) { return false; }
 }
 bool SafeLife(u8* u, float* out) {
     __try { *out = GetLife(u); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -450,7 +452,8 @@ void ClearLpBits(int g) {
 }
 
 bool HardKill(u8* u) {  // vtable slot 12 = kill (state 3; its line deletes it), as dev\spawn.cpp SpawnKillNow
-    __try { ((void(__fastcall*)(u8*, void*))(*(void***)u)[12])(u, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap453;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((void(__fastcall*)(u8*, void*))(*(void***)u)[12])(u, nullptr); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap453, "mission.cpp:453")) { return false; }
 }
 bool Broken(const std::string& cls) {
     std::string k = "," + cls + ",";
@@ -1354,7 +1357,8 @@ static int StageDec(const std::string& stage) {  // "s111" -> 111 (WarpToLp1 tak
 // test kills: every live unit of a group (or the bosses' groups, g = -1) gets life 0 through the game's setter (a real
 // death: the setter calls the unit's vfunc +0x230); hard = vtable slot 12 kill instead (state 3, no death sequence)
 static bool SafeKill12(u8* u) {
-    __try { ((void(__fastcall*)(u8*, void*))(*(void***)u)[12])(u, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap1352;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((void(__fastcall*)(u8*, void*))(*(void***)u)[12])(u, nullptr); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap1352, "mission.cpp:1352")) { return false; }
 }
 bool Lp1MissionKillGroupNow(int g, bool hard, std::string* what, std::string* why) {
     std::lock_guard<std::recursive_mutex> l(g_lock);

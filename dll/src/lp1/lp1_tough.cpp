@@ -19,6 +19,7 @@
 #include "mission.h"
 #include "lp1_teng.h"
 #include "../ui/enemy_names.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <vector>
 #include <algorithm>
 #include <cmath>
@@ -46,8 +47,8 @@ template <class T> bool Rd(const void* p, T* out) {
 template <class T> bool Wr(void* p, T v) {
     __try { *(T*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
-bool LifeGet(u8* u, float* v) { __try { *v = ((GetLife_t)0x009B6F80)(u); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
-bool LifeSet(u8* u, float v) { __try { ((SetLife_t)0x009B6FA0)(u, v); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+bool LifeGet(u8* u, float* v) { Lp2LockSnap lp2snap48; __try { *v = ((GetLife_t)0x009B6F80)(u); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap48, "lp1_tough.cpp:48")) { return false; } }
+bool LifeSet(u8* u, float v) { Lp2LockSnap lp2snap49; __try { ((SetLife_t)0x009B6FA0)(u, v); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap49, "lp1_tough.cpp:49")) { return false; } }
 
 struct Tracked { float baseMax = 0.f, ttk = 1.f, applied = 1.f; DWORD type = 0; };
 std::unordered_map<u8*, Tracked> g_units;

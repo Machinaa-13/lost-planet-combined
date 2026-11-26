@@ -6,6 +6,7 @@
 // The camera: devreecam.cpp (door `freecam on|off|pose|read`). Dev builds only (fields live in the door).
 #include "../lpc.h"
 #include "shotcam.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <map>
 #include <string>
 
@@ -36,11 +37,12 @@ void ShotCamFrame(void* ctrlCamera) {
 // RET 4; uEffect::vfunc_09 builds the particle vertices). ShotHideClass swaps slot 9 of that class's vtable for a
 // stub that skips the draw while the class is hidden; the stub looks the original up by the object's vtable.
 static const char* UnitClass(uint8_t* obj) {
+    Lp2LockSnap lp2snap39;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = uint8_t*(__fastcall*)(void*, void*);
         uint8_t* dti = ((GetDTI_t)(*(void***)obj)[4])(obj, nullptr);
         return dti ? *(const char**)(dti + 4) : "?";
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return "?"; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap39, "shotcam.cpp:39")) { return "?"; }
 }
 
 static uint8_t* LineFirst(int line) {

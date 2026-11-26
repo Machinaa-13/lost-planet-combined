@@ -29,6 +29,7 @@
 #include "../lp1/lp1_flow.h"    // Flow 2026-11-24: Lp1FlowFrame
 #include "../door/json.h"
 #include "../rebuild/rebuild.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -62,11 +63,12 @@ bool g_failRelease;
 std::atomic<int> g_hintReq{-1};     // door ui.hint N (game thread runs it)
 std::atomic<bool> g_failFake;       // door ui.failtest
 bool RequestGameOver() {            // 0x007F3060 (__thiscall on sGameManager, request bit; 1 = GAME_OVER), RET 4
+    Lp2LockSnap lp2snap65;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using Req_t = void(__thiscall*)(void*, int);
         ((Req_t)0x007F3060)(*(void**)0x018520C0, 1);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap65, "ui_ingame.cpp:65")) { return false; }
 }
 std::atomic<int> g_sel{RResume};
 int g_focus;                        // 0 = the row list, 1 = the content (settings)
@@ -116,15 +118,16 @@ void GmEpArea(int* ep, int* area) {
 bool Lp1Stage() { int e, a; GmEpArea(&e, &a); return e == 1 && a == 8 && Lp1TablesLoaded(); }
 
 using Void_t = void(__cdecl*)();
-bool CallSafe(DWORD addr) { __try { ((Void_t)addr)(); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+bool CallSafe(DWORD addr) { Lp2LockSnap lp2snap119; __try { ((Void_t)addr)(); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap119, "ui_ingame.cpp:119")) { return false; } }
 bool ChangeScene(DWORD dti) {  // sPlanetArea vtable +0x24 (vfunc_09 0x0083C6D0, __thiscall, 1 arg)
+    Lp2LockSnap lp2snap121;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* area = *(u8**)0x018D0CD4;
         if (!area) return false;
         using F = void(__thiscall*)(void*, void*);
         ((F)(*(void***)area)[9])(area, (void*)dti);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap121, "ui_ingame.cpp:121")) { return false; }
 }
 
 void Open(const char* why) {
@@ -245,6 +248,7 @@ float g_hintT = -1.f;               // seconds left on screen (< 0 = none)
 using MsgGetT_t = const char*(__thiscall*)(void*, const char*, int, int);
 bool MsgCopy(const char* table, int id, char* out, size_t cap) {  // game thread; LP2's own lookup
     out[0] = 0;
+    Lp2LockSnap lp2snap248;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         void* fl = *(void**)0x018E0860;
         if (!fl || !table) return false;
@@ -254,7 +258,7 @@ bool MsgCopy(const char* table, int id, char* out, size_t cap) {  // game thread
         for (; s[n] && n < cap - 1; n++) out[n] = s[n];
         out[n] = 0;
         return n > 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { out[0] = 0; return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap248, "ui_ingame.cpp:248")) { out[0] = 0; return false; }
 }
 bool KeyboardGlyphs() { u8* fl = nullptr; int v = 0; return Rd((void*)0x018E0860, &fl) && fl && Rd(fl + 0x484, &v) && v == 1; }
 
@@ -480,6 +484,7 @@ u8* FindGameClose() {
     return nullptr;
 }
 bool GameCloseAnswer(bool yes) {  // game thread
+    Lp2LockSnap lp2snap483;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         if (yes) { u8* m = *(u8**)0x018D08AC; if (!m) return false; m[0x14878] = 1; return true; }
         u8* s = FindGameClose();
@@ -492,7 +497,7 @@ bool GameCloseAnswer(bool yes) {  // game thread
         u8* im = *(u8**)0x01852238;  // no screen (not opened yet): just withdraw the request
         if (im) im[0x9F20] = 0;
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap483, "ui_ingame.cpp:483")) { return false; }
 }
 constexpr int kGameCloseId = 0x10000;  // our id for it (MsgAlert ids are < 0x100)
 

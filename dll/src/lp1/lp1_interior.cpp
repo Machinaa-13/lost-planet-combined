@@ -33,6 +33,7 @@
 #include "../door/door_internal.h"
 #include "../lpc.h"
 #include "lp1_demo.h"   // Cine2 2026-11-07: Lp1DemoLookName (an LP1 cut-scene's own grade while it plays)
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -400,11 +401,12 @@ float DeltaSeconds() {
 }
 
 const char* UnitClass(uint8_t* obj) {
+    Lp2LockSnap lp2snap403;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = uint8_t*(__fastcall*)(void*, void*);
         uint8_t* dti = ((GetDTI_t)(*(void***)obj)[4])(obj, nullptr);
         return dti ? *(const char**)(dti + 4) : "?";
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return "?"; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap403, "lp1_interior.cpp:403")) { return "?"; }
 }
 
 // the live uPlanetColorCorrectFilter: re-walked on its move line every frame (a unit freed by an area change is never

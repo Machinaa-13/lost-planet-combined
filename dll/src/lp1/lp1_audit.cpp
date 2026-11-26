@@ -26,6 +26,7 @@
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_voice.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -127,16 +128,18 @@ void* LoadRes(uintptr_t getDti, const std::string& path) {
     void* mgr = nullptr;
     Rd((void*)kResMgr, &mgr);
     if (!dti || !mgr) return nullptr;
+    Lp2LockSnap lp2snap129;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { return ((GetResource_t)kGetResource)(mgr, nullptr, dti, path.c_str(), 1); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap129, "lp1_audit.cpp:129")) { return nullptr; }
 }
 u8* SpawnAtOrigin(void* efl) {
     void* mgr = nullptr;
     Rd((void*)kEffectMgr, &mgr);
     if (!mgr || !efl) return nullptr;
     float p[4] = {0, 0, 0, 0}, r[4] = {0, 0, 0, 0};
+    Lp2LockSnap lp2snap137;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { return ((Spawn_t)kSpawn)(mgr, efl, p, r, 0, 0.f); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap137, "lp1_audit.cpp:137")) { return nullptr; }
 }
 bool UnitAlive(u8* unit) {
     if (!unit) return false;
@@ -150,7 +153,8 @@ bool UnitAlive(u8* unit) {
 }
 void Kill(u8* unit) {
     if (!UnitAlive(unit)) return;
-    __try { ((Kill_t)(*(void***)unit)[12])(unit); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    Lp2LockSnap lp2snap152;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Kill_t)(*(void***)unit)[12])(unit); } __except (Lp2LockFault(GetExceptionCode(), lp2snap152, "lp1_audit.cpp:152")) {}
 }
 
 void LoadFx(const char* stage) {

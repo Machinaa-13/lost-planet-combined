@@ -13,6 +13,7 @@
 //   re-broadcast (+0x2064 = 1). We call that: in solo it is exactly a dig; in co-op the other players would not see it.
 #include "../lpc.h"
 #include "dig.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <algorithm>
 #include <cmath>
 
@@ -26,11 +27,12 @@ const GetLife_t GetLife = (GetLife_t)0x009B6F80;
 using MoundSetLife_t = void(__fastcall*)(void*, void*, int);  // __thiscall, RET 4
 
 const char* UnitClass(uint8_t* obj) {
+    Lp2LockSnap lp2snap29;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = uint8_t*(__fastcall*)(void*, void*);
         uint8_t* dti = ((GetDTI_t)(*(void***)obj)[4])(obj, nullptr);
         return dti ? *(const char**)(dti + 4) : "?";
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return "?"; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap29, "dig.cpp:29")) { return "?"; }
 }
 uint8_t* LineFirst(int line) {
     __try {
@@ -67,11 +69,12 @@ bool Fill(uint8_t* u, const char* cls, const float* from, DigMound& m) {
 }
 
 bool CallSetLife(void* mound, int life) {
+    Lp2LockSnap lp2snap70;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         auto fn = (MoundSetLife_t)(*(void***)mound)[kSlotSetLife];
         fn(mound, nullptr, life);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap70, "dig.cpp:70")) { return false; }
 }
 
 }  // namespace
