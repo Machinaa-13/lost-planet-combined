@@ -958,6 +958,7 @@ void Lp1MissionInstall() {
     ProbeLp1Install();     // Probe 2026-11-06: door event ring hook (door/probe.cpp)
     Lp1AuditInstall();     // Audit 2026-11-06: s104 roof Akrid SE / effects / flags (lp1_audit.cpp), [LP1Test] Entrances
     Lp1MatchInstall();     // Match 2026-11-07: LP1 difficulty sets userData[15] (lp1_match.cpp), [LP1Test] DifficultySets
+    { void Lp1ObjWakeInstall(); Lp1ObjWakeInstall(); }   // Objects 2026-11-26: LP1 objects of a group made at its wake (lp1_objwake.cpp), [LP1Test] ObjWakeSpawn
     Lp1ObjectivesInstall(); // Brief 2026-11-07: LP1 objective steps (lp1_objectives.cpp, lpc\lp1_objectives.json)
     Lp1LP2ClearInstall();  // Fence 2026-11-07: LP2 area clear gate (lp1_lp2clear.cpp), [LP1Test] LP2ClearGate
     Lp1AkridInstall();     // Kin2 2026-11-07: LP1 Akrid looks / sizes / nests (lp1_akrid.cpp), [LP1Test] Lp1Akrid*
