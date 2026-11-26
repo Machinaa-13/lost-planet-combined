@@ -417,9 +417,136 @@ def write(path, data):
     os.replace(tmp, path)
 
 
+# ---------------------------------------------------------------- live Havok (Crumble round 2, 2026-11-24): LP1's own break data
+# LP1's pieces are Capcom link-collision layouts (rHavokLinkCollisionLayout, XFS: per joint a list of primitive shapes:
+# mShape / mSetPos / mSize / mRadius / mWeight / damping / friction / restitution / mSetAng), one file per joint
+# (tool\Havok\LinkCollision\om8604_NNN, om863f_NNN). LP2's class has the SAME property list (checked against LP2's own
+# tool\Havok\LinkCollision\om86d5\om86d5_00), so lp1_xfs's v4 -> v8 conversion (class ids remapped) is all it takes;
+# LP2's shape factory (0x0080D260 / locked 0x0080E310) builds the bodies from them.
+LINK_CLASSES = ("uOm863f", "uOm8604")
+
+
+def links(out_root, stages=("s223",), log=print):
+    import lp1_doors as D, lp1_xfs
+    sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
+    import xfs8
+    nat = os.path.dirname(out_root)
+    lp1_id = mtlib.lp1_type_id("rHavokLinkCollisionLayout")
+    rep = {}
+    for stage in stages:
+        packs, recs = D.lp1_records(stage)
+        for cls in LINK_CLASSES:
+            m = cls[1:].lower()
+            got = []
+            for p in packs:
+                a = mtlib.Arc(os.path.join(mtlib.ROOT, "source-files", "LP1", p + ".arc"))
+                for e in a.entries:
+                    nm = e.name.lower().split(B)[-1]
+                    if e.type == lp1_id and nm.startswith(m + "_"):
+                        d2, _cls = lp1_xfs.convert(e.data)
+                        x = xfs8.XFS(d2)
+                        j = xfs8.to_json(x)
+                        shapes = j["root"]["mpLayoutInfoList"]
+                        rel = B.join(("lpc", "crumble", "link", m, nm))
+                        write(os.path.join(nat, rel + ".hlc"), d2)
+                        got.append((int(nm.split("_")[-1]), len(shapes), sum(s["p->mWeight"] for s in shapes)))
+            got.sort()
+            rep[cls] = got
+            log("%s %s: %d link-collision layouts (joints %s .. %s), %d shapes, mass %.0f -> lpc/crumble/link/%s/" % (
+                stage, cls, len(got), got[0][0] if got else "-", got[-1][0] if got else "-", sum(g[1] for g in got),
+                sum(g[2] for g in got), m))
+    return rep
+
+
+# ---------------------------------------------------------------- live Havok, step 2 (Crumble2, 2026-11-24): the pieces' model
+# LP1 draws the broken object as its own skinned model (one bone per piece; mesh group N = bone ID N = link layout
+# file N) with the joints written from the Havok bodies each frame. We convert that model to an LP2 skinned MOD on
+# its own skeleton (lp1_demo.convert_model, GreenEye's LP1 -> LP2 converter: ids, parents, local matrices as LP1),
+# keeping only the mesh groups LP1 shows after the break (the intact object stays our door stand-in until then):
+#   uOm863f update 0x00880040: mask |= 0x3F, &= ~0x21 -> groups 1..4 (0 = the intact pane, 5 hidden)
+#   uOm8604 variant 4 0x008A7B90 / variant 0 0x008A6900, state 0: groups 0 / 1 (intact) hidden, every even group
+#           and every group > 122 hidden -> the odd groups 3..121 (the even ones <= 122 still get bodies, unseen)
+LIVE = {
+    "uOm863f": dict(keep=lambda g: g in (1, 2, 3, 4)),
+    "uOm8604": dict(keep=lambda g: g % 2 == 1 and 3 <= g <= 121),
+}
+
+
+class _StageSource:
+    """lp1_demo.convert_model's source interface over a stage's LP1 packs (+ core)."""
+    def __init__(self, packs):
+        self.path = ",".join(packs)
+        self.arcs = [mtlib.Arc(os.path.join(mtlib.ROOT, "source-files", "LP1", p + ".arc")) for p in packs + ["core"]
+                     if os.path.exists(os.path.join(mtlib.ROOT, "source-files", "LP1", p + ".arc"))]
+
+    def get(self, path, magic=None, typ=None):
+        for a in self.arcs:
+            for e in a.entries:
+                if e.name.lower() == path.lower() and (magic is None or e.data[:len(magic)] == magic) and \
+                        (typ is None or e.type == typ):
+                    return e.data
+        return None
+
+    def find_texture(self, base):
+        t = mtlib.lp1_type_id("rTexture")
+        for a in self.arcs:
+            for e in a.entries:
+                if e.type == t and e.name.split(B)[-1].lower() == base.lower():
+                    return e.data
+        return None
+
+
+def live_models(out_root, stage="s223", log=print):
+    import lp1_demo, lp1_doors as D
+    nat = os.path.dirname(out_root)
+    packs, recs = D.lp1_records(stage)
+    src = _StageSource(packs)
+    rep = {}
+    orig = lp1_demo.far_lod_meshes
+    for cls, spec in LIVE.items():
+        m = cls[1:].lower()
+        path = "model\\om\\%s\\%s" % (m, m)
+        keep = spec["keep"]
+        # convert_model drops far-LOD meshes through lp1_demo.far_lod_meshes: the groups LP1 hides after the break
+        # are dropped the same way
+        lp1_demo.far_lod_meshes = lambda d, skin, keep=keep: orig(d, skin) | {
+            mi for mi, me in enumerate(skin.meshes) if not keep(me["group"])}
+        try:
+            rel = B.join(("lpc", "crumble", "live", m))
+            mods, texs, mrep = lp1_demo.convert_model(src, path, os.path.join(nat, rel), rel)
+        finally:
+            lp1_demo.far_lod_meshes = orig
+        if len(mods) != 1:
+            raise ValueError("%s: %d model parts (expected 1)" % (cls, len(mods)))
+        write(os.path.join(nat, rel, m + ".mod"), mods[0])
+        for fn, data in texs.items():
+            write(fn, data)
+        rep[cls] = dict(model=rel + B + m, vertices=mrep["vertices"], bones=len(mrep["bone_ids"]),
+                        textures=len(texs), size=len(mods[0]))
+        log("%s: %s.mod (%d bones, %d vertices, %d textures, %.1f KB)" % (cls, rel + B + m, len(mrep["bone_ids"]),
+                                                                         mrep["vertices"], len(texs), len(mods[0]) / 1e3))
+    lines = ["# LP1's break pieces, live in LP2's Havok (work\\lp1-port\\lp1_crumble.py live, Crumble2). Read by",
+             "# work\\dll\\src\\lp1\\lp1_crumble_live.cpp. Generated from the player's own LP1 files: never commit.",
+             "# live <cls> model=<rModel> link=<rHavokLinkCollisionLayout, %03d = bone ID> first=<id> last=<id>"]
+    for cls in LIVE:
+        m = cls[1:].lower()
+        got = rep.get(cls)
+        if not got:
+            continue
+        ids = sorted(int(f.split("_")[-1].split(".")[0]) for f in os.listdir(os.path.join(nat, "lpc", "crumble", "link", m))
+                     if f.endswith(".hlc")) if os.path.isdir(os.path.join(nat, "lpc", "crumble", "link", m)) else []
+        if not ids:
+            log("%s: no link layouts (run lp1_crumble.py links first)" % cls)
+            continue
+        lines.append("live %s model=%s link=lpc\\crumble\\link\\%s\\%s_%%03d first=%d last=%d" % (
+            cls, got["model"], m, m, ids[0], ids[-1]))
+    write(os.path.join(out_root, "crumble", "live.txt"), ("\r\n".join(lines) + "\r\n").encode())
+    return rep
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["extract", "bake", "fx", "all"])
+    ap.add_argument("cmd", choices=["extract", "bake", "fx", "all", "links", "live"])
     ap.add_argument("stages", nargs="*")
     ap.add_argument("--out", default=GAME_LPC)
     ap.add_argument("--all8604", action="store_true")
@@ -430,6 +557,10 @@ def main():
         bake(a.stages or ["s223", "s104"], a.out, a.all8604)
     if a.cmd in ("fx", "all"):
         fx(a.out)
+    if a.cmd in ("links", "live"):
+        links(a.out, a.stages or ["s223"])
+    if a.cmd == "live":
+        live_models(a.out, (a.stages or ["s223"])[0])
 
 
 if __name__ == "__main__":

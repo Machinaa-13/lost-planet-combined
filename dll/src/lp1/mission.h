@@ -38,6 +38,8 @@ bool Lp1MissionWordNow(int kind, unsigned value, unsigned* oldWord, std::string*
 bool Lp1MissionReloadNow(std::string* what, std::string* why);   // re-read mission.json (flags kept)
 bool Lp1MissionDieNow(std::string* why);                    // your character's life to 0 (test deaths)
 bool Lp1MissionRestartNow(std::string* why);                // back to the last checkpoint (flag snapshot + warp)
+double Lp1MissionLoadedAt();                                 // Continue 2026-11-25: when the current stage loaded (0 = none): a new load = a new value
+bool Lp1MissionRestartMissionNow(std::string* why);         // Continue 2026-11-25: the mission from its first stage (flags reset)
 bool Lp1MissionNextNow(std::string* why);                   // clear panel: on to the next mission's first stage
 void Lp1MissionClosePanel();
 bool Lp1MissionSayNow(int kind, int no, std::string* why);  // show a radio message (test)

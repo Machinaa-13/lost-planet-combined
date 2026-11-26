@@ -173,23 +173,13 @@ bool Lp1FlowOn() {
     return g_on == 1;
 }
 
-bool Lp1FlowDemosAtClear(int mission) { return !Lp1FlowOn() || mission == 0; }
-bool Lp1FlowReportFor(int mission) { return !Lp1FlowOn() || mission != 0; }
+// Chris 2026-11-25 ("an after action report after every mission, even LP1"): the prologue gets the report too, so with
+// the flow on every mission's closing demos follow the report's NEXT (Lp1FlowNext); the flow off plays them at the clear
+bool Lp1FlowDemosAtClear(int) { return !Lp1FlowOn(); }
 
 bool Lp1FlowBusy() {
     std::lock_guard<std::mutex> l(g_m);
     return g_st != St::Idle;
-}
-
-void Lp1FlowAfterClear(int mission) {
-    std::lock_guard<std::mutex> l(g_m);
-    if (g_st != St::Idle) return;
-    g_mission = mission;
-    g_imMission = mission + 1;
-    g_fromStage = Lp1MissionStage();
-    g_test = false;
-    Enter(HasIntermission(g_imMission) ? St::Intermission : St::Loading, "prologue cleared, its closing demos done");
-    if (g_st == St::Loading) { std::string why; if (!Lp1MissionNextNow(&why)) Log("lp1 flow: next mission: %s", why.c_str()); }
 }
 
 bool Lp1FlowNext(int mission) {

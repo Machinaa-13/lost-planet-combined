@@ -257,6 +257,15 @@ def stage_scenarios(checkout):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(src, dst)
         n += 1
+    # gitignored files the tree under test doesn't have (converter data, e.g. lp1-port\crumble_data): the main
+    # checkout's (Train 2026-11-24: --data converters run from here too)
+    for rel in ml.git(ml.WORK, "ls-files", "--others", "--ignored", "--exclude-standard", "--", *SCEN_DIRS).splitlines():
+        if not rel or "__pycache__" in rel:
+            continue
+        src, dst = os.path.join(ml.WORK, rel), os.path.join(SCEN_STAGE, rel)
+        if os.path.isfile(src) and not os.path.exists(dst):
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copyfile(src, dst)
     if not os.path.exists(os.path.join(SCEN_STAGE, "scenarios", "run.py")):
         raise RuntimeError("no scenarios\\run.py in %s" % checkout)
     return SCEN_STAGE
@@ -582,6 +591,16 @@ class Smoke:
                            cwd=base)
         last = [l for l in (p.stdout or "").splitlines() if l.strip()]
         r.update(json=out, load_s=round(time.time() - t0, 1), summary=last[-1] if last else "", exit=p.returncode)
+        # per scenario (Train 2026-11-24: a train's bisect judges each failed scenario on its own)
+        try:
+            with open(out, encoding="utf-8") as f:
+                rj = json.load(f)
+            r["ran"] = [x.get("scenario") for x in rj.get("results", [])]
+            r["failed"] = [{"scenario": x.get("scenario"), "verdict": x.get("verdict"), "name": x.get("name")}
+                           for x in rj.get("results", []) if x.get("verdict") in ("FAIL", "ERROR")]
+        except (OSError, ValueError):
+            if any(l.strip() == "no scenarios" for l in last):
+                r["no_scenarios"] = True
         if p.returncode != 0:
             r["reasons"].append("scenarios exit %d: %s" % (p.returncode, r["summary"][:200]))
         r["verdict"] = "PASS" if not r["reasons"] else "FAIL"

@@ -1,6 +1,7 @@
 """LP1's uVs08 (the squad leader's VS in s223) on LP2's uVs00 (Props2, 2026-11-08; audit #8). Python 3 stdlib only.
 
-python lp1_vs08.py [--out <game>\\nativePC\\lpc] [--dry]
+python lp1_vs08.py [--out <game>\\nativePC\\lpc] [--model vs08|vs00] [--dry]
+  (Squad4: --model vs00 = LP1's own vs00, the player's tan VS in s223 (s223-VI10) -> lpc\\vs\\vs00\\vs00_full)
 
 LP1 uVs08 is a variant of LP1's vs00 (the open-cockpit VS): its model model\\vs\\vs08\\vs08 (m00_s220.arc, 77 bones,
 65,901 vertices) has vs00's skeleton plus two hand bones (100 / 101 on the arms). LP2's uVs00 draws LP2's own copy of
@@ -87,28 +88,33 @@ def convert(lp1_data, prefix):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=GAME_LPC)
+    ap.add_argument("--model", default="vs08", choices=("vs08", "vs00"),
+                    help="vs00 (Squad4): LP1's own vs00 (the player's tan VS in s223) -> lpc/vs/vs00/vs00_full")
     ap.add_argument("--dry", action="store_true")
     a = ap.parse_args()
-    out_dir = os.path.join(a.out, "vs", "vs08")
-    lp1 = K.lp1_resource(LP1_ARC, LP1_MODEL, mtlib.lp1_type_id("rModel"))
-    data, rep = convert(lp1, OUT_REL)
+    name = a.model
+    lp1_model = B.join(("model", "vs", name, name))
+    out_rel = B.join(("lpc", "vs", name)) + B
+    out_dir = os.path.join(a.out, "vs", name)
+    lp1 = K.lp1_resource(LP1_ARC, lp1_model, mtlib.lp1_type_id("rModel"))
+    data, rep = convert(lp1, out_rel)
     problems = K.check(data)
-    files = {"vs08_full.mod": data}
+    files = {name + "_full.mod": data}
     flat = []
     for t in rep["textures"]:
         base = t.split(B)[-1]
-        src = K.lp1_resource(LP1_ARC, B.join(("model", "vs", "vs08", base)), mtlib.lp1_type_id("rTexture"))
+        src = K.lp1_resource(LP1_ARC, B.join(("model", "vs", name, base)), mtlib.lp1_type_id("rTexture"))
         files[base + ".tex"], tinfo = lp1_tex.convert(src, base)
         if "_NM" in base.upper() and (src[0x14:0x18] != b"DXT5" or (src[6] >> 4) != 3):
             files[base + ".tex"] = stage_mod.flat_normal_tex()
             flat.append(base)
         elif tinfo.get("scale_lost"):
             files[base + ".tex"] = K.bake_colour_scale(files[base + ".tex"], tinfo["scale"][:3])
-    rep2 = dict(source="%s:%s" % (LP1_ARC, LP1_MODEL), lp2_skeleton="%s:%s" % (B.join(LP2_ARC), LP2_MODEL),
+    rep2 = dict(source="%s:%s" % (LP1_ARC, lp1_model), lp2_skeleton="%s:%s" % (B.join(LP2_ARC), LP2_MODEL),
                 vertices=rep.get("vertices"), triangles=rep.get("triangles"), bones=len(rep.get("bones", [])),
                 textures=rep["textures"], flat_normal=flat, check=problems, dropped_meshes=rep["dropped_meshes"],
                 bones_map=rep["bones_map"])
-    print("vs08_full.mod: %d bytes, %s vertices, %s triangles, %d bones, %d textures, check %s" % (
+    print(name + "_full.mod: %d bytes, %s vertices, %s triangles, %d bones, %d textures, check %s" % (
         len(data), rep.get("vertices"), rep.get("triangles"), len(rep.get("bones", [])), len(rep["textures"]),
         problems[:3] or "ok"))
     if a.dry:

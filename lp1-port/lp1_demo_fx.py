@@ -21,6 +21,10 @@ import lp2_efl as L
 
 B = chr(92)
 HOLD_TO_SET_END = os.environ.get("LP1FX_HOLD", "1") == "1"   # Cine2 2026-11-24 (0 = particles end with LP2's emitter)
+# Cine4 2026-11-25 (see convert_demo): "1" all record sets, "0" none, else a comma list of sets. Default: the d22x00
+# soldiers' helmet lamps (07_h / 41_h on joint 10): f1331 visor glow on the lenses as LP1. All sets on cost d22x00 f4843's
+# muzzle flash, d22x02 f185's jet glows and d11x00 f1041's sparkles (work\scratch\cine4\ojoint_*.jpg)
+OFFSET_JOINTS = os.environ.get("LP1FX_OFFSET_JOINTS", "d22x00_07_h,d22x00_41_h")
 
 
 def convert_demo(demo, game, log=print):
@@ -32,10 +36,26 @@ def convert_demo(demo, game, log=print):
     sets = [l.strip() for l in open(sets_txt, encoding="latin1") if l.strip()]
     cv = X.Converter("s223", lpc, log)
     cv.arcs = [mtlib.Arc(p) for p in D.demo_arcs(demo)]
+    cv.light_group = D.lp2_light_group   # Puff 2026-11-24: LP1 type-15 lights light the demo's (shifted) groups
+    # Puff 2026-11-24: per-element joints (ESL instance +0x0C -> element common +0x3C) only for the sets of actor
+    # mEffectEmitter groups (lp1_demo.py fx_emitter_sets.txt: d22x02's VS thruster jets sat inside the body without them);
+    # records (uEffectEdit) get Cine2's per-joint copies instead (+0x3C there lost d22x01's joint-50 breath).
+    # LP1FX_ELEMENT_JOINTS=1 all sets, 0 none, emitters (default)
+    ej_mode = os.environ.get("LP1FX_ELEMENT_JOINTS", "emitters")
+    em_txt = os.path.join(lpc, "demo", demo, "fx_emitter_sets.txt")
+    em_sets = {l.strip().lower() for l in open(em_txt, encoding="latin1") if l.strip()} if os.path.exists(em_txt) else set()
     core = os.path.join(X.SRC1, "core.arc")
     if os.path.exists(core):
         cv.arcs.append(mtlib.Arc(core))
     rep = dict(demo=demo, sets={}, missing=[])
+    gpu = []             # Cine4 2026-11-25: "<efl> i,j": elements converted from LP1 type-9 GPU flakes, per written file
+
+    def put(name, lst):  # one demo .efl (+ its gpu line: lp1_fx sizes these flakes by [Display] WeatherParticles)
+        lst = X.draw_order(lst)
+        cv.write(X.PREFIX + "demo" + B + demo + B + name, L.build(lst))
+        idx = [str(i) for i, e in enumerate(lst) if getattr(e, "lp1_gpu", False)]
+        if idx:
+            gpu.append("%s %s\n" % (name[:-4].lower(), ",".join(idx)))
     groups = {}
     gsets = {}           # Cine2 2026-11-24: set -> {instance group: its joints} (group_sets.json)
     for esl in sets:
@@ -51,10 +71,19 @@ def convert_demo(demo, game, log=print):
         igroups = [inst["group"] for inst in s.instances]     # Cine2 2026-11-24: ESL instance +0x04
         kept = []                                             # (instance index, element) of the kept ones
         cv.unit_sets = any(j >= 0 for j in joints)
+        cv.element_joints = ej_mode == "1" or (ej_mode == "emitters" and esl.lower() in em_sets)   # Puff 2026-11-24
         cv.near_fade_all = True   # Blizzard 2026-11-24: stage sets follow LP1's renderFlags 0x10 now; demo world sets keep the blanket fade
         els, why = [], {}
         by_joint = {}                    # Cine2 2026-11-24: kept elements per joint group (see groups.json below)
+        set_ej = cv.element_joints
+        oj_set = OFFSET_JOINTS == "1" or (OFFSET_JOINTS != "0" and esl.split(B)[-1].lower() in OFFSET_JOINTS.lower().split(","))
         for k_inst, inst in enumerate(s.instances):
+            # Cine4 2026-11-25: a record's per-joint copy only moves the unit to the joint; LP2 doesn't turn the
+            # instance offset by the joint's rotation (d22x00_07_h's visor lamps at (+-4.2, 5.2, 14) on joint 10 sat
+            # behind the head). LP1FX_OFFSET_JOINTS=1: instances on a joint WITH an offset get element +0x3C (the
+            # joint's full matrix); zero-offset ones (d22x01's joint-50 breath, where +0x3C lost it) stay as before
+            cv.element_joints = set_ej or (oj_set and joints[k_inst] >= 0
+                                           and sum(c * c for c in inst["pos"]) > 1.0)
             try:
                 el2, w = cv.element(inst, s.elements[inst["elem"]], world_pos=False)
             except Exception as ex:      # noqa: BLE001 - one odd element must not stop the set
@@ -80,34 +109,47 @@ def convert_demo(demo, game, log=print):
                 why[w] = why.get(w, 0) + 1
         base = esl.split(B)[-1]
         if els:
-            cv.write(X.PREFIX + "demo" + B + demo + B + base + ".efl", L.build(X.draw_order(els)))
+            put(base + ".efl", els)
         # Cine2 2026-11-24 (LP1 0x00509210): LP1 puts each ESL instance on its own joint (instance +0x0C; -1 = the
         # unit's joint = the record's mJntNo, default 0). An LP2 unit has one parent joint, so a set whose instances
         # name several joints is also written once per joint (<set>_j<joint>.efl); lp1_demo.py gives a record that
         # uses it one effect unit per joint (groups.json). d22x01_02_a: the eye glows on joint 52, the rest on 0.
         if len(by_joint) > 1:
             for jg, sub in sorted(by_joint.items()):
-                cv.write(X.PREFIX + "demo" + B + demo + B + base + "_j%d.efl" % jg, L.build(X.draw_order(sub)))
+                put(base + "_j%d.efl" % jg, sub)
         groups[base] = sorted(by_joint)
         # Cine2 2026-11-24 (Puff: d22x01 f712's dark puffs): LP1 keeps only the instances whose group (ESL +0x04)
         # is -1 or the record's mGroupNo (LP1 0x004D7EB0); d22x01_15_s is used by G-eye_ashimoto (group 1) and
         # building_smk0 (group 2) with different instances. A set whose kept instances carry several groups is also
         # written once per group (<set>_g<group>.efl, the group's instances + the -1 ones), each split by joint
         # again when it has several (<set>_g<group>_j<joint>.efl); lp1_demo.py picks the record's group.
+        # Cine3 2026-11-24: also for sets whose instances all share one group (a record of another group keeps none
+        # of them in LP1), and "n" = the -1 instances alone (what a record whose group no instance has keeps:
+        # d22x02_041 / 061 are group 1 + -1, used by records of group -1 and 0)
         gs = sorted({g for g in igroups if g >= 0})
-        if gs and len(set(igroups)) > 1:
+        if gs:
             gsets[base] = {}
-            for g in gs:
-                sub = [(k, e) for k, e in kept if igroups[k] in (-1, g)]
-                if not sub:
-                    continue
-                cv.write(X.PREFIX + "demo" + B + demo + B + base + "_g%d.efl" % g, L.build(X.draw_order([e for _, e in sub])))
+            sub = [(k, e) for k, e in kept if igroups[k] == -1]
+            if sub:
+                put(base + "_gn.efl", [e for _, e in sub])
                 bj = {}
                 for k, e in sub:
                     bj.setdefault(max(joints[k], 0), []).append(e)
                 if len(bj) > 1:
                     for jg, sj in sorted(bj.items()):
-                        cv.write(X.PREFIX + "demo" + B + demo + B + base + "_g%d_j%d.efl" % (g, jg), L.build(X.draw_order(sj)))
+                        put(base + "_gn_j%d.efl" % jg, sj)
+                gsets[base]["n"] = sorted(bj)
+            for g in gs:
+                sub = [(k, e) for k, e in kept if igroups[k] in (-1, g)]
+                if not sub:
+                    continue
+                put(base + "_g%d.efl" % g, [e for _, e in sub])
+                bj = {}
+                for k, e in sub:
+                    bj.setdefault(max(joints[k], 0), []).append(e)
+                if len(bj) > 1:
+                    for jg, sj in sorted(bj.items()):
+                        put(base + "_g%d_j%d.efl" % (g, jg), sj)
                 gsets[base][str(g)] = sorted(bj)
         rep["sets"][base] = dict(instances=len(s.instances), kept=len(els), skipped=why, joints=sorted(by_joint))
     res = []
@@ -115,6 +157,8 @@ def convert_demo(demo, game, log=print):
         if r not in res:
             res.append(r)
     cv.write(X.PREFIX + "demo" + B + demo + B + "fx.txt", ("".join("res %s %s\n" % r for r in res)).encode("latin1"))
+    # Cine4 2026-11-25: read by lp1_demo.cpp (DemoGpuUnits) -> lp1_fx.cpp Lp1FxDemoUnits (Flake's Small / LP1 flake size)
+    cv.write(X.PREFIX + "demo" + B + demo + B + "gpu.txt", "".join(gpu).encode("latin1"))
     cv.write(X.PREFIX + "demo" + B + demo + B + "groups.json", json.dumps(groups, indent=1).encode("utf-8"))
     cv.write(X.PREFIX + "demo" + B + demo + B + "group_sets.json", json.dumps(gsets, indent=1).encode("utf-8"))
     cv.write(X.PREFIX + "demo" + B + demo + B + "fx_report.json", json.dumps(rep, indent=1).encode("utf-8"))

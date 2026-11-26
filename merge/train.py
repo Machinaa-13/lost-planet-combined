@@ -17,6 +17,11 @@ A train (holds the gate lock once):
      itself or only with an earlier member). A branch adding a forbidden file type is dropped too.
   3. checks the combined result once: hooks --diff against main, build default + split (in parallel by default),
      one smoke (+ the union of the members' --scenarios tags, + --hud if asked).
+     Before the smoke, the members' --data converters (--queue --data "<cmd>") run from the merge result with --out
+     an empty folder of the smoke copy; their files are then copied into <copy>\\nativePC\\lpc (never through the
+     copy's hard links into game\\LP2). A failing one drops its member at once. merge.ps1 lists them for game\\LP2.
+     Smoke failures are judged per stop / per scenario: a prefix without a scenario can't fail it, and a scenario
+     main itself fails is left out (WARN) instead of stopping the train.
   4. a failing check -> bisect over the chain's prefixes (each prefix = main + the first k members, already merged:
      nothing is merged again) to the first member whose prefix fails; it is dropped with the reason, the members after
      it are merged again onto the last good prefix, and the checks run again on the new tip. Results are cached by
@@ -144,6 +149,13 @@ def queue_add(a):
         print("gate.py --queue: NOT queued: %s conflicts with main now in %s.\nRun team.ps1 update -Name %s, resolve "
               "on your branch, commit, queue again." % (branch, ", ".join(files), name))
         return 2
+    data = []
+    for c in (getattr(a, "data", None) or []):
+        why = data_cmd_problem(c)
+        if why:
+            print("gate.py --queue: NOT queued: --data \"%s\": %s" % (c, why))
+            return 2
+        data.append(c.strip())
     notes = []
     wt = ml.worktree_of(branch)
     if wt and os.path.isdir(wt):
@@ -154,13 +166,17 @@ def queue_add(a):
     p = os.path.join(QUEUE, branch[len(ml.TEAM_PREFIX):] + ".json")
     old = _read_json(p)
     entry = {"name": ml.canon(name) or name, "branch": branch, "sha": tip, "requested": now(), "status": "queued",
-             "ahead": ahead, "commits": subjects(main, tip), "scenarios": a.scenarios or "", "note": a.note or ""}
+             "ahead": ahead, "commits": subjects(main, tip), "scenarios": a.scenarios or "", "note": a.note or "",
+             "data": data}
     _write_json(p, entry)
     print("queued %s at %s (%d commit(s) not in main%s). The next train (gate.py --train) takes exactly this "
           "commit; later commits need --queue again." % (branch, tip[:7], ahead,
                                                           ", replaces the request for %s" % old["sha"][:7] if old else ""))
     for s in entry["commits"]:
         print("  " + s)
+    for c in data:
+        print("  data: %s --out <smoke copy>\\nativePC\\lpc   (run by the train before the smoke, from the merge "
+              "result; the lead runs it into game\\LP2 at install)" % c)
     for n in notes:
         print("NOTE " + n)
     st = _read_json(STATUS)
@@ -197,6 +213,8 @@ def queue_list(a=None):
             q.get("name"), q["branch"], q["sha"][:7], q.get("requested"), st,
             (": " + q["reason"]) if q.get("reason") and st == "dropped" else "",
             ("  (branch has %d newer commit(s): --queue again to take them)" % newer) if newer else ""))
+        for c in q.get("data") or []:
+            print("             data: %s" % c)
         if q.get("last_train"):
             print("             last train %s: %s" % (q["last_train"], q.get("last_result", "")))
     st = _read_json(STATUS)
@@ -230,10 +248,35 @@ def running_train_with(branch):
 
 
 # ---------------------------------------------------------------- members
+def data_cmd_problem(c):
+    """Why a --data command can't be taken (None = fine). The train appends --out <smoke copy>\\nativePC\\lpc itself,
+    so the command must not choose its own output, and never names Chris's game\\LP2."""
+    c = (c or "").strip()
+    if not c:
+        return "empty"
+    if re.search(r"(^|\s)--out\b", c):
+        return "leave --out away: the train adds --out <smoke copy>\\nativePC\\lpc (and the lead game\\LP2's at install)"
+    if re.search(r"game[\\/]+LP2(?![A-Za-z0-9])", c, re.I):
+        return "names game\\LP2 (Chris's copy)"
+    if re.search(r"[&|<>^]", c):
+        return "one plain command please (no &, |, <, >, ^)"
+    return None
+
+
+def data_cmdline(c, out):
+    """The command as run: a leading 'python' becomes this Python; --out appended."""
+    c = c.strip()
+    m = re.match(r"^(python3?|py)(\.exe)?\s+", c, re.I)
+    if m:
+        c = '"%s" %s' % (sys.executable, c[m.end():])
+    return '%s --out "%s"' % (c, out)
+
+
 class Member:
-    def __init__(self, name, branch, sha, source, when, scenarios=""):
+    def __init__(self, name, branch, sha, source, when, scenarios="", data=None):
         self.name, self.branch, self.sha, self.source, self.when = name, branch, sha, source, when
         self.scenarios = scenarios or ""
+        self.data = list(data or [])   # --data converter commands (queue); run before the smoke
         self.status = "in"          # in / dropped / skipped
         self.reason = ""
         self.merge = None           # this member's merge commit in the current chain
@@ -243,7 +286,7 @@ class Member:
     def d(self):
         return {"name": self.name, "branch": self.branch, "sha": self.sha, "source": self.source, "when": self.when,
                 "status": self.status, "reason": self.reason, "merge": self.merge, "commits": self.commits,
-                "files": len(self.files), "scenarios": self.scenarios}
+                "files": len(self.files), "scenarios": self.scenarios, "data": self.data}
 
 
 def pick_members(a, main):
@@ -258,7 +301,7 @@ def pick_members(a, main):
                 skipped.append("%s: no branch %s (mark flow stays on gate.py %s --marks)" % (n, br, n))
                 continue
             q = _read_json(os.path.join(QUEUE, br[len(ml.TEAM_PREFIX):] + ".json")) or {}
-            out.append(Member(proper_name(n), br, tip, "named", now(), q.get("scenarios", "")))
+            out.append(Member(proper_name(n), br, tip, "named", now(), q.get("scenarios", ""), q.get("data")))
     else:
         cands = {}
         for q in queue_entries():
@@ -267,7 +310,7 @@ def pick_members(a, main):
                     q["branch"], q.get("last_train"), q.get("reason", "")[:120]))
                 continue
             cands[q["branch"]] = Member(q.get("name") or proper_name(q["branch"]), q["branch"], q["sha"], "queue",
-                                        q.get("requested", ""), q.get("scenarios", ""))
+                                        q.get("requested", ""), q.get("scenarios", ""), q.get("data"))
         horizon = time.time() - a.ready_hours * 3600
         gd = os.path.join(ml.SCRATCH, "gate")
         for d in (os.listdir(gd) if os.path.isdir(gd) and not getattr(a, "queue_only", False) else []):
@@ -283,7 +326,8 @@ def pick_members(a, main):
                 continue
             if t < horizon:
                 continue
-            cands[br] = Member(g.get("name") or d, br, tip, "ready", g.get("started"), g.get("scenarios") or "")
+            cands[br] = Member(g.get("name") or d, br, tip, "ready", g.get("started"), g.get("scenarios") or "",
+                                g.get("data"))
         out = sorted(cands.values(), key=lambda m: (m.when or "", m.name.lower()))
     keep = []
     for m in out:
@@ -340,6 +384,7 @@ class Train:
                       "smokes": 0, "smoke_s": 0.0, "bisect_steps": 0, "rounds": 0}
         self.log = []
         self.verdict = None
+        self.main_fails = set()  # smoke failure keys main itself has (its own failing scenarios): not counted
         self.stage = "start"
         self.warns = []
 
@@ -541,26 +586,102 @@ class Train:
                     tags.append(x.strip())
         return ",".join(tags)
 
-    def check_smoke(self, commit, kind="default"):
+    def members_in(self, commit):
+        """Active members whose merge is part of commit (a prefix of the chain, or the tip)."""
+        return [m for m in self.active() if m.merge and (m.merge == commit or is_ancestor(m.merge, commit))]
+
+    def run_data(self, commit):
+        """The --data converter commands of the members in commit, from the merge result (staged at project depth,
+        like the scenarios), each with --out (see below). Returns {"data:<branch>": detail} of the
+        ones that failed (that member's own fault: dropped without a bisect)."""
+        import subprocess
+        import smoke
+        todo = [(m, c) for m in self.members_in(commit) for c in m.data]
+        if not todo:
+            return {}
+        if smoke.copy_pids(self.a.copy):
+            raise Abort("game\\%s runs: no --data run into it" % self.a.copy)
+        import shutil
+        self.checkout(commit)
+        stage = smoke.stage_scenarios(self.a.wt)
+        lpc = os.path.join(ml.GAME, self.a.copy, "nativePC", "lpc")
+        # A copy's nativePC\lpc files are HARD LINKS into game\LP2's (make_game_copy / relink.py): a converter
+        # writing one in place would change Chris's game. So each command writes into an empty folder of the copy,
+        # and its files are then put into lpc by copy + os.replace (a new file; game\LP2's stays as it was).
+        out = os.path.join(ml.GAME, self.a.copy, "nativePC", "lpc-train-data")
+        fails = {}
+        for i, (m, c) in enumerate(todo):
+            if os.path.isdir(out):
+                shutil.rmtree(out)
+            os.makedirs(out)
+            why = data_cmd_problem(c)
+            line = data_cmdline(c, out)
+            if why:
+                fails["data:" + m.branch] = "--data \"%s\": %s" % (c, why)
+                continue
+            t = time.time()
+            try:
+                r = subprocess.run(line, shell=True, cwd=stage, capture_output=True, text=True, encoding="utf-8",
+                                   errors="replace", timeout=1800, creationflags=0x08000000)  # CREATE_NO_WINDOW
+                rc, text = r.returncode, (r.stdout or "") + (r.stderr or "")
+                said = ([l for l in (r.stdout or "").splitlines() if l.strip()] or
+                        [l for l in (r.stderr or "").splitlines() if l.strip() and "Warning" not in l])
+            except subprocess.TimeoutExpired:
+                rc, text = -1, "timed out after 30 min"
+                said = [text]
+            lp = os.path.join(self.out, "data-%s-%d.log" % (m.branch.replace("/", "_"), i))
+            with open(lp, "w", encoding="utf-8") as f:
+                f.write(line + "\n\n" + text)
+            self.stats["data_runs"] = self.stats.get("data_runs", 0) + 1
+            self.say("  data (%s): %s -> exit %d in %.0f s (%s)" % (m.branch, line, rc, time.time() - t, lp))
+            if rc != 0:
+                last = said[-3:]   # its own last words (stdout), not Python warnings
+                fails["data:" + m.branch] = "--data \"%s\" failed (exit %d): %s" % (c, rc, " | ".join(last)[:300])
+                continue
+            placed = 0
+            for dp, _, fs in os.walk(out):
+                for f in fs:
+                    src = os.path.join(dp, f)
+                    dst = os.path.join(lpc, os.path.relpath(src, out))
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    tmp = dst + ".train-tmp"
+                    shutil.copyfile(src, tmp)
+                    os.replace(tmp, dst)     # never writes through a hard link
+                    placed += 1
+            self.say("    %d file(s) put into game\\%s\\nativePC\\lpc" % (placed, self.a.copy))
+            m.data_files = placed
+        if os.path.isdir(out):
+            shutil.rmtree(out)
+        return fails
+
+    def smoke_fails(self, commit, kind="default"):
+        """({failure keys}, {key: detail}) of one smoke of commit. Keys: 'stop:<stop>', 'scen:<file>' (one per failed
+        scenario of the tree under test: a scenario the tree doesn't have can't fail in it), 'crash', 'data:<branch>',
+        'build'. Memoised per tree; a clean result is cached for 3 h."""
         import gate
         import smoke
         tree = tree_of(commit)
         tags = self.scenario_tags()
-        key = ("smoke-%s|%s|%s|%s" % (kind, self.a.copy, self.a.stops or smoke.DEFAULT_STOPS, tags), tree)
+        data = "|".join("%s:%s" % (m.branch, c) for m in self.members_in(commit) for c in m.data)
+        key = ("smoke-%s|%s|%s|%s|%s" % (kind, self.a.copy, self.a.stops or smoke.DEFAULT_STOPS, tags, data), tree)
         if key in self.memo:
             return self.memo[key]
         c = self.cache.get(tree, {}).get(key[0])
         if c and c.get("ok") and time.time() - c.get("t", 0) < SMOKE_TTL:
             self.say("  smoke %s of %s: PASS (cached, %s)" % (kind, tree[:7], c.get("at")))
-            self.memo[key] = (True, "")
+            self.memo[key] = (set(), {})
             return self.memo[key]
         ok, why = self.check_build(commit, (kind,))
         if not ok:
-            return False, why
+            return {"build"}, {"build": why}
         pids = gate.chris_playing()
         if pids:
             raise Abort("smoke not run (game\\LP2 running, pid %s): run the train again when it's closed, or "
                         "--no-smoke for a build-only train" % pids)
+        dfails = self.run_data(commit)
+        if dfails:
+            self.memo[key] = (set(dfails), dfails)
+            return self.memo[key]
         self.checkout(commit)   # the scenario suite comes from this tree (stage_scenarios)
         sm = smoke.Smoke(self.a.copy, self.build_dirs(tree)[kind], True, self.a.stops or smoke.DEFAULT_STOPS)
         sm.scenarios = tags or None
@@ -577,14 +698,33 @@ class Train:
         if rc == 2:
             raise Abort("smoke couldn't run on %s (%s): not a branch's fault, nothing dropped" % (
                 self.a.copy, sm.res.get("reason") or sm.res.get("verdict")))
-        reasons = ["%s: %s" % (s["stop"], "; ".join(s["reasons"])) for s in sm.res["stops"] if s["verdict"] != "PASS"]
+        fails = {}
+        for st in sm.res["stops"]:
+            if st["verdict"] == "PASS":
+                continue
+            if st["stop"] == "scenarios" and st.get("failed"):
+                for f in st["failed"]:
+                    fails["scen:" + f["scenario"]] = "scenario %s %s (%s)" % (f["scenario"], f["verdict"],
+                                                                              (f.get("name") or "")[:80])
+            elif st["stop"] == "scenarios" and st.get("no_scenarios"):
+                self.say("  (no scenario of this tree has the tags %s)" % tags)
+            else:
+                fails["stop:" + st["stop"]] = "%s: %s" % (st["stop"], "; ".join(st["reasons"]))
         if sm.res.get("exit_crash"):
-            reasons.append("crash file at exit: %s" % ", ".join(sm.res.get("crash_files_at_end") or []))
-        res = (rc == 0, "" if rc == 0 else "smoke %s FAIL (%s)" % (kind, "; ".join(reasons)[:600]))
-        self.memo[key] = res
-        self.cache.setdefault(tree, {})[key[0]] = {"ok": rc == 0, "at": now(), "t": time.time(), "json": jp}
+            fails["crash"] = "crash file at exit: %s" % ", ".join(sm.res.get("crash_files_at_end") or [])
+        self.memo[key] = (set(fails), fails)
+        self.cache.setdefault(tree, {})[key[0]] = {"ok": not fails, "at": now(), "t": time.time(), "json": jp}
         self.save_cache()
-        return res
+        return self.memo[key]
+
+    def check_smoke(self, commit, kind="default", only=None):
+        """(ok, detail). only: judge just these failure keys (the bisect: the tip's failures; main's own scenario
+        failures left out)."""
+        keys, det = self.smoke_fails(commit, kind)
+        keys = keys - self.main_fails
+        if only is not None:
+            keys = keys & only
+        return not keys, "smoke %s FAIL (%s)" % (kind, "; ".join(det[k] for k in sorted(keys))[:600]) if keys else ""
 
     def check_hud(self, commit):
         import smoke
@@ -673,6 +813,22 @@ class Train:
                     failing = tuple(k for k in ("default", "split") if not self.memo[("build-" + k, tree_of(tip))][0])
                     fn = lambda c, f=failing: self.check_build(c, f)  # noqa: E731
                     name = "build " + "+".join(failing)
+            elif name.startswith("smoke"):
+                kind = name.split()[1]
+                keys, dets = self.smoke_fails(tip, kind)
+                keys = keys - self.main_fails
+                data = sorted(k for k in keys if k.startswith("data:"))
+                if data:   # a member's own --data command failed: its fault, no bisect
+                    first = min(i for i, m in enumerate(self.active()) if "data:" + m.branch in data)
+                    for m in list(self.active()):
+                        if "data:" + m.branch in data:
+                            self.drop(m, dets["data:" + m.branch])
+                    self.merge_from(first)
+                    return False
+                ok = not keys
+                det = "smoke %s FAIL (%s)" % (kind, "; ".join(dets[k] for k in sorted(keys))[:600]) if keys else ""
+                # the bisect judges only the tip's failures, and a scenario a prefix doesn't have can't fail there
+                fn = lambda c, k_=kind, f=frozenset(keys): self.check_smoke(c, k_, only=f)  # noqa: E731
             else:
                 ok, det = fn(tip)
             if ok:
@@ -680,6 +836,17 @@ class Train:
                 continue
             self.say("FAILED on the train tip: %s" % det[:300])
             k, why = self.bisect(name, fn)
+            if k is None and name.startswith("smoke"):
+                mkeys = (self.smoke_fails(self.main, kind)[0] - self.main_fails) & set(keys)
+                scen = {x for x in mkeys if x.startswith("scen:")}
+                if scen and scen == mkeys:
+                    # main itself fails these scenarios: not the train's doing. Leave them out and judge the rest.
+                    self.main_fails |= scen
+                    self.warns.append("main %s itself fails %s: left out of this train's verdict" % (
+                        self.main[:7], ", ".join(sorted(x[5:] for x in scen))))
+                    self.say("main itself fails %s: those don't count against any member; checking the rest" %
+                             ", ".join(sorted(x[5:] for x in scen)))
+                    return False
             if k is None:
                 raise Abort("main itself (%s) fails the %s check: %s. Nothing dropped." % (self.main[:7], name, why[:300]))
             m = self.active()[k - 1]
@@ -732,6 +899,14 @@ class Train:
                   "again\" }" % (ml.MAIN_BRANCH, self.main, ml.MAIN_BRANCH),
                   "git -C $w merge --ff-only %s" % tip,
                   "git -C $w log --oneline --first-parent -%d" % (len(act) + 1)]
+        # --data converters of the members (the train ran them into the smoke copy): for game\LP2 at install
+        data = [{"branch": m.branch, "cmd": c,
+                 "for_lp2": data_cmdline(c, os.path.join(ml.GAME, "LP2", "nativePC", "lpc")).replace(
+                     '"%s"' % sys.executable, "python", 1)} for m in act for c in m.data]
+        if data:
+            lines += ["# data for game\\LP2 when you install this main (the train ran them into game\\%s from the merge "
+                      "result; run them from the main checkout after the fast-forward):" % a.copy,
+                      "#   cd \"%s\"" % ml.WORK] + ["#   %s    # %s" % (d["for_lp2"], d["branch"]) for d in data]
         cmds = "\n".join(lines)
         mp = os.path.join(self.out, "merge.ps1")
         with open(mp, "w", encoding="utf-8") as f:
@@ -741,7 +916,8 @@ class Train:
         ml.git(ml.WORK, "update-ref", "refs/gate-train/last", tip)
         self.verdict = "READY: %d branch(es), %d dropped" % (len(act), sum(m.status == "dropped" for m in self.members))
         res = self.save()
-        res.update(merge_ps1=mp, ff_blockers=blockers, ncommits=ncommits)
+        res.update(merge_ps1=mp, ff_blockers=blockers, ncommits=ncommits, data=data,
+                   main_fails=sorted(self.main_fails))
         _write_json(os.path.join(self.out, "train.json"), res)
         _write_json(os.path.join(TRAIN_DIR, "last.json"), res)
         self.member_results(tip)
@@ -783,7 +959,7 @@ class Train:
             g = {"name": m.name, "flow": "train", "train": self.id, "branch": m.branch, "tip": m.sha,
                  "base": self.main, "started": datetime.datetime.fromtimestamp(self.t0).isoformat(timespec="seconds"),
                  "verdict": ("READY (merge train %s)" % self.id) if ready else "NOT READY: " + m.reason,
-                 "merge": tip if ready else None, "commits": m.commits, "scenarios": m.scenarios,
+                 "merge": tip if ready else None, "commits": m.commits, "scenarios": m.scenarios, "data": m.data,
                  "merge_ps1": os.path.join(self.out, "merge.ps1") if ready else None,
                  "seconds": round(time.time() - self.t0, 1)}
             _write_json(os.path.join(ml.SCRATCH, "gate", m.name, "gate.json"), g)

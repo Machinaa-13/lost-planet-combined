@@ -1,4 +1,4 @@
-"""Flow 2026-11-24: helpers for the flow scenarios (m0_no_report.py, intermission.py)."""
+"""Flow 2026-11-24: helpers for the flow scenarios (m0_report.py, intermission.py)."""
 import os
 import shutil
 import time

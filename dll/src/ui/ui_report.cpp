@@ -20,7 +20,7 @@
 #include "../lp1/mission.h"
 #include "../lp1/lp1_voice.h"   // Cine2 2026-11-06: Lp1VoiceReportOpened (LP1 results theme with the report)
 #include "../lp1/lp1_marks.h"   // Results 2026-11-08: LP1 target marks
-#include "../lp1/lp1_flow.h"    // Flow 2026-11-24: LP1's flow between missions (no report after the prologue, intermission)
+#include "../lp1/lp1_flow.h"    // Flow 2026-11-24: LP1's flow between missions (report, closing demos, intermission)
 #include "ui_map.h"             // Results 2026-11-08: MapRecordRank (best LP1 rank per stage, Atlas3)
 #include "../door/json.h"
 #include "../rebuild/rebuild.h"
@@ -442,15 +442,8 @@ void ReportGameThread() {  // dev\warp.cpp hkAreaMove via IngameGameThread
         lastLp1 = now;
         door::Json j = Lp1MissionJson("status");
         bool cleared = j.flag("cleared");
-        int mission = (int)j.num("mission", -1);
-        // Flow 2026-11-24 (Chris: no report after the prologue): LP1's prologue has no result screen; once its closing
-        // demos (d22x02, d70000) are done the flow goes on to the InterMission screen
-        if (cleared && !g_wasCleared && !Lp1FlowReportFor(mission)) {
-            Log("report: LP1 prologue (mission %d) cleared: no Action Report (LP1 has no result screen there)", mission);
-            Lp1FlowAfterClear(mission);
-            g_wasCleared = true;
-            cleared = false;
-        }
+        // Flow2 2026-11-25 (Chris: "an after action report after every mission, even LP1"): the prologue (Mission 0) gets
+        // the report too, at the same moment; its closing demos (d22x02, d70000) follow NEXT (Lp1FlowNext)
         // lead 2026-11-03 (Chris: "the game ends abruptly"): the report opens [UI] ReportDelay seconds (default 10)
         // after the LP1 clear, so the boss's death / the gate rising / the music play out first.
         // Flow 2026-11-24 (Chris: "at the moment LP1 shows its result"): with LP1's flow on, LP1's result screen comes up
