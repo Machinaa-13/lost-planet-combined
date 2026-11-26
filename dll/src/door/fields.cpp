@@ -92,6 +92,13 @@ bool GetUiPartnerKills(double* v) { return IngameDoorGet("partnerKills", v); }
 bool GetUiHint(double* v) { return IngameDoorGet("hint", v); }
 bool SetUiHint(double v) { return IngameDoorSet("hint", v); }
 bool GetUiFailed(double* v) { return IngameDoorGet("failed", v); }
+// Continue 2026-11-25: LP1's MISSION FAILED screen (ui_lp1continue.cpp)
+bool GetUiLp1Cont(double* v) { return IngameDoorGet("lp1continue", v); }
+bool SetUiLp1Cont(double v) { return IngameDoorSet("lp1continue", v); }
+bool GetUiLp1ContSel(double* v) { return IngameDoorGet("lp1continuesel", v); }
+bool GetUiLp1ContScreen(double* v) { return IngameDoorGet("lp1continuescreen", v); }
+bool GetUiLp1ContControl(double* v) { return IngameDoorGet("lp1continuecontrol", v); }
+bool GetUiLp1ContTotal(double* v) { return IngameDoorGet("lp1continuetotal", v); }
 bool SetUiFailTest(double v) { return IngameDoorSet("failtest", v); }
 bool SetUiFailSel(double v) { return IngameDoorSet("failsel", v); }
 bool GetUiObjective(double* v) { return IngameDoorGet("objective", v); }   // Brief 2026-11-07
@@ -399,6 +406,11 @@ const Field kFields[] = {
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
     {"ui.failed", nullptr, 0, T::Fn, 0, 1, true, "level", "read: our mission-failed screen is up; write 1 = LP2's own game-over request (test)", GetUiFailed, SetUiFailTest},
+    {"ui.lp1continue", nullptr, 0, T::Fn, 0, 6, true, "level", "LP1 death screen phase: 0 none, 1 dying (2.3 s), 2 MISSION FAILED, 3 confirm, 4 fade out, 5 loading, 6 fade in; write 1 Retry / 2 Restart / 3 Quit (confirmed) (Continue 2026-11-25)", GetUiLp1Cont, SetUiLp1Cont},
+    {"ui.lp1continuesel", nullptr, 0, T::Fn, 0, 2, false, "level", "LP1 death screen: the row selected (0 Retry, 1 Restart, 2 Quit)", GetUiLp1ContSel, NoSet},
+    {"ui.lp1continuescreen", nullptr, 0, T::Fn, -1, 1e9, false, "level", "last LP1 death: seconds from the death to the screen (-1 none yet)", GetUiLp1ContScreen, NoSet},
+    {"ui.lp1continuecontrol", nullptr, 0, T::Fn, -1, 1e9, false, "level", "last LP1 death: seconds from the pick to control again", GetUiLp1ContControl, NoSet},
+    {"ui.lp1continuetotal", nullptr, 0, T::Fn, -1, 1e9, false, "level", "last LP1 death: seconds from the death to control again", GetUiLp1ContTotal, NoSet},
     {"ui.failsel", nullptr, 0, T::Fn, 0, 2, true, "level", "mission-failed screen pick: 0 restart checkpoint, 1 restart mission, 2 quit to menu", GetUiFailed, SetUiFailSel},
     {"ui.action", nullptr, 0, T::Fn, 1, 4, true, "level", "pause menu action without the confirm: 1 resume 2 restart checkpoint 3 restart mission 4 quit to menu", GetUiAction, SetUiAction},
     {"ui.paused", nullptr, 0, T::Fn, 0, 0, false, "ui", "the game is paused by our menu (LP2's pause 0x00F29700 called)", GetUiPaused, NoSet},
