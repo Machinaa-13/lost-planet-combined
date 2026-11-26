@@ -31,6 +31,7 @@
 #include "../lp1/mission.h"  // Lp1MissionBosses (LP1 boss bars)
 #include "enemy_names.h"     // Cine2 2026-11-06: EnemyDisplayName (the boss bar's name, Obit's table)
 #include "ui_obit.h"         // Obit 2026-11-06: who killed you (killer names in LP2's kill notices)
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -168,6 +169,7 @@ struct SeenMovie { void* p; char cls[40]; ULONGLONG drawTick; };
 SeenMovie g_seen[96];
 SRWLOCK g_seenLock = SRWLOCK_INIT;
 bool DtiName(void* obj, char* out, int n) {
+    Lp2LockSnap lp2snap171;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = BYTE*(__fastcall*)(void*, void*);
         BYTE* dti = ((GetDTI_t)(*(void***)obj)[4])(obj, nullptr);
@@ -175,7 +177,7 @@ bool DtiName(void* obj, char* out, int n) {
         if (!s) return false;
         strncpy_s(out, n, s, _TRUNCATE);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap171, "ui_hud.cpp:171")) { return false; }
 }
 SeenMovie* Seen(void* movie, bool draw) {  // the entry for a movie (added on first sight)
     AcquireSRWLockExclusive(&g_seenLock);
@@ -1603,6 +1605,7 @@ float DrawCompass(const State& s) {
 // LP1 bosses come from Forge's mission runtime (Lp1MissionBosses). Name, thin bar, the number, a lingering chunk.
 using GetF_t = float(__thiscall*)(void*);
 bool BossLife(BYTE* u, float* cur, float* max) {  // plain C under __try
+    Lp2LockSnap lp2snap1605;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         if (!IsUnit(u)) return false;
         void** vt = *(void***)u;
@@ -1611,7 +1614,7 @@ bool BossLife(BYTE* u, float* cur, float* max) {  // plain C under __try
         if (!(b > 0.f)) return false;
         *cur = a < 0.f ? 0.f : a; *max = b;
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap1605, "ui_hud.cpp:1605")) { return false; }
 }
 // Cine2 2026-11-06 (Chris: "the boss doesn't have a name"): the name LP1 / LP2 show for that enemy, in the game's
 // language, from Obit's table (enemy_names.cpp: s111 uAk40 "Giant Dongo", s223's uAk20 host "Green Eye"); plain C under

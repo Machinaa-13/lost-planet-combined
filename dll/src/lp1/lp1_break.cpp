@@ -17,6 +17,7 @@
 #include "lp1_voice.h"
 #include "lp1_break.h"
 #include "lp1_crumble.h"   // Crumble 2026-11-24: LP1 break sequences
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -210,8 +211,9 @@ bool WalkSlot(int slot, bool on, int* idOut) {
     int id = -1;
     if (!sed || !col || !Rd(sed + 0x1CC0 + slot * 4, &id) || id == -1) return false;
     if (idOut) *idOut = id;
+    Lp2LockSnap lp2snap213;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { ((SetSlot_t)0x004C0AB0)(col, nullptr, (unsigned)id, on ? 1 : 0); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap213, "lp1_break.cpp:213")) { return false; }
 }
 
 // ---------------------------------------------------------------- break
@@ -236,7 +238,8 @@ bool SpawnFx(const std::string& path, const float p[3]) {
     if (!res || !mgr) return false;
     float pos[4] = {p[0], p[1], p[2], 0}, rot[4] = {0, 0, 0, 0};
     u8* fx = nullptr;
-    __try { fx = ((SpawnFx_t)kSpawnFx)(mgr, res, pos, rot, 0, 0.f); } __except (EXCEPTION_EXECUTE_HANDLER) { fx = nullptr; }
+    Lp2LockSnap lp2snap239;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { fx = ((SpawnFx_t)kSpawnFx)(mgr, res, pos, rot, 0, 0.f); } __except (Lp2LockFault(GetExceptionCode(), lp2snap239, "lp1_break.cpp:239")) { fx = nullptr; }
     return fx != nullptr;
 }
 
@@ -443,7 +446,8 @@ void Rocks(u8* me) {
             if (d < 300.f) {
                 const float v[3] = {3.6f, 3.5f, 3.4f};
                 bool ok = true;
-                __try { ((RockShake_t)kRockShake)(u, 14.f, v, 1); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
+                Lp2LockSnap lp2snap446;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+                __try { ((RockShake_t)kRockShake)(u, 14.f, v, 1); } __except (Lp2LockFault(GetExceptionCode(), lp2snap446, "lp1_break.cpp:446")) { ok = false; }
                 if (ok) Wr(u + 0x208C, 2);
                 g_rocks++;
                 Event("uOm862e %p at %.0f %.0f %.0f: you came within 3 m (%.0f cm): breaks (LP1 0x008DD3F0)%s", u, q[0], q[1], q[2], d, ok ? "" : " - shake call faulted");

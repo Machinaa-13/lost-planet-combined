@@ -4,6 +4,7 @@
 #include "ui_objective.h"
 #include "../lp1/mission.h"
 #include "../lp1/lp1_objectives.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <atomic>
 #include <cfloat>
 #include <cmath>
@@ -39,6 +40,7 @@ int Lp2ObjectiveNo() {
 using MsgGet_t = const char*(__thiscall*)(void*, const char*, int, int);
 bool MsgRaw(const char* table, int id, char* out, size_t cap) {   // LP2's own lookup 0x0077B280 (g_sPlanetFlash, table, id, 0x16 = current language)
     out[0] = 0;
+    Lp2LockSnap lp2snap42;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         void* fl = *(void**)0x018E0860;
         if (!fl) return false;
@@ -47,7 +49,7 @@ bool MsgRaw(const char* table, int id, char* out, size_t cap) {   // LP2's own l
         if (s) for (; s[n] && n < cap - 1; n++) out[n] = s[n];
         out[n] = 0;
         return n > 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { out[0] = 0; return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap42, "ui_objective.cpp:42")) { out[0] = 0; return false; }
 }
 std::string Msg(const char* table, int id) {
     char out[512];

@@ -12,6 +12,7 @@
 // screen (0x00F180A0) uses.
 #include "ui_internal.h"
 #include "ui_custom.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -105,6 +106,7 @@ bool RawChangeScene(DWORD dti) {
 }
 // the uHmCustom of the running aCustomize scene (top of sPlanetArea's scene stack +0x34 = uIdCustomize, +0x344 = model)
 BYTE* RawRoomModel() {
+    Lp2LockSnap lp2snap108;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         BYTE* pa = *(BYTE**)0x018D0CD4;
         if (!pa) return nullptr;
@@ -120,7 +122,7 @@ BYTE* RawRoomModel() {
         BYTE* hm = *(BYTE**)(ui + 0x344);
         if (!hm || (*(uint32_t*)(hm + 4) & 7) == 0) return nullptr;
         return hm;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap108, "ui_custom.cpp:108")) { return nullptr; }
 }
 bool RawSetPart(BYTE* hm, int slot, uint32_t code) {
     __try { ((void(__thiscall*)(void*, int, uint32_t, int))kSetPart)(hm, slot, code, 1); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }

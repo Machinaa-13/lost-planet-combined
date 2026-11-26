@@ -17,6 +17,7 @@
 #include "ui_ingame.h"
 #include "../lpc.h"
 #include "../rebuild/rebuild.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdio>
 #include <mutex>
@@ -63,11 +64,12 @@ template <class T> bool Rd(const void* p, T* out) {
     __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 const char* ClassOf(u8* u) {  // getDTI = vtable slot 4; MtDTI name at +4
+    Lp2LockSnap lp2snap66;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = u8*(__fastcall*)(void*, void*);
         u8* dti = ((GetDTI_t)(*(void***)u)[4])(u, nullptr);
         return dti ? *(const char**)(dti + 4) : "?";
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return "?"; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap66, "ui_stats.cpp:66")) { return "?"; }
 }
 
 struct UnitRec { u8* u; DWORD type; float life; u8* hitBy; };

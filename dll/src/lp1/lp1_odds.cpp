@@ -20,6 +20,7 @@
 #include "../dev/cheats.h"
 #include "mission.h"
 #include "lp1_odds.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -293,6 +294,7 @@ u8* NearestAkrid(const float* at) {
 }
 u8* SpawnVolume(u8* owner, const float* at, const void* data, int kind, int p7) {
     __declspec(align(16)) float a[4] = {at[0], at[1], at[2], 0.f};
+    Lp2LockSnap lp2snap296;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         void* al = *(void**)0x0184FBDC;
         if (!al) return nullptr;
@@ -307,7 +309,7 @@ u8* SpawnVolume(u8* owner, const float* at, const void* data, int kind, int p7) 
         else *(DWORD*)(sh + 0xCC0) |= 0x80000000u;
         ((int(__fastcall*)(void*, void*, unsigned, void*))0x004A1900)(*(void**)0x018D0CD0, nullptr, 0x2A, sh);
         return sh;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap296, "lp1_odds.cpp:296")) { return nullptr; }
 }
 void DoStrike(int kind) {
     u8* me = (u8*)Lp1MissionPlayer();
@@ -342,10 +344,11 @@ void DropAnchor(u8* u) {
     if (!Rd(u + 0x16A0, &w) || !w || !Rd(w + 0x1C, &wt) || (wt & 0xFFFF0000) != 0x04000000) return;
     u8* parent = nullptr;
     if (!Rd(w + 0x24, &parent) || parent != u) return;   // only its own anchor
+    Lp2LockSnap lp2snap345;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         *(u8**)(u + 0x16A0) = nullptr;
         ((void(__fastcall*)(u8*, void*))(*(void***)w)[0x30 / 4])(w, nullptr);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap345, "lp1_odds.cpp:345")) { return; }
     long n = InterlockedIncrement(&g_anchorsRemoved);
     if (n <= 3 || (n % 50) == 0) Event("enemy anchor uWp00 %p of %s %p removed (LP1's soldiers have none; %ld so far)", w, EnemyClassName(u), u, n);
 }
@@ -441,8 +444,9 @@ float SegDist(const float* p, const float* a, const float* b, float* axis) {
     return sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
 }
 bool SafeAction(u8* u, int mode, int act) {   // vtable +0xE8 (vfunc_58): action request (mode, act), as lp1_doors.cpp's board
+    Lp2LockSnap lp2snap444;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { ((void(__fastcall*)(u8*, void*, int, int))(*(void***)u)[0xE8 / 4])(u, nullptr, mode, act); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap444, "lp1_odds.cpp:444")) { return false; }
 }
 std::vector<u8*> PartyHumans() {
     std::vector<u8*> out;
@@ -542,23 +546,27 @@ std::vector<Spin> g_spins;
 int g_spinFrames;
 
 void* SafeGetRes(void* dti, const char* path) {
+    Lp2LockSnap lp2snap545;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* sr = Ptr(kPlanetResource);
         if (!sr) return nullptr;
         return ((GetResource_t)0x0049FE10)(sr, nullptr, dti, path, 1);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap545, "lp1_odds.cpp:545")) { return nullptr; }
 }
 void SafeRelease(void* res) {
+    Lp2LockSnap lp2snap552;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* sr = Ptr(kPlanetResource);
         if (sr && res) ((Release_t)0x0049E4A0)(sr, nullptr, res);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap552, "lp1_odds.cpp:552")) {}
 }
 void SetDrawOff(u8* u) { unsigned f = 0; if (Rd(u + 4, &f) && (f & 0x800u)) Wr(u + 4, f & ~0x800u); }   // cUnit +4 bit 0x800 = Draw
 bool SafeSetModel(u8* u, void* m) {
-    __try { ((SetModel_t)(*(void***)u)[0x44 / 4])(u, nullptr, m); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap559;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((SetModel_t)(*(void***)u)[0x44 / 4])(u, nullptr, m); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap559, "lp1_odds.cpp:559")) { return false; }
 }
 u8* SafeNewScr(void* model, std::string* why) {
+    Lp2LockSnap lp2snap562;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* u = (u8*)((NewInstance_t)0x00DD2B20)(kScrDti, nullptr);
         if (!u) { *why = "uScr newInstance returned null"; return nullptr; }
@@ -566,7 +574,7 @@ u8* SafeNewScr(void* model, std::string* why) {
         u8* su = Ptr(kPlanetUnit);
         if (!su || !((AddUnit_t)0x004A1900)(su, nullptr, kScrLine, u)) { *why = "addUnitToLine failed"; return nullptr; }
         return u;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { *why = "faulted while creating the uScr (caught)"; return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap562, "lp1_odds.cpp:562")) { *why = "faulted while creating the uScr (caught)"; return nullptr; }
 }
 bool OnLine(int line, u8* unit) {
     u8* su = Ptr(kPlanetUnit);

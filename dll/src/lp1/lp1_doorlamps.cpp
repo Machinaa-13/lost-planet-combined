@@ -10,6 +10,7 @@
 // with a rising door), and a bit that stays clear for 3 frames kills it. [LP1Test] DoorLamps=1 (0 = off).
 #include "../lpc.h"
 #include "mission.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -60,8 +61,9 @@ void* LoadRes(uintptr_t getDti, const std::string& path) {
     void* dti = DtiFrom(getDti);
     void* mgr = nullptr;
     if (!dti || !Rd((void*)kResMgr, &mgr) || !mgr) return nullptr;
+    Lp2LockSnap lp2snap63;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { return ((GetResource_t)kGetResource)(mgr, nullptr, dti, path.c_str(), 1); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap63, "lp1_doorlamps.cpp:63")) { return nullptr; }
 }
 void LoadAll() {
     g_loaded = true;
@@ -93,7 +95,8 @@ bool FxAlive(u8* fx) {
 }
 void FxKill(u8* fx) {
     if (!FxAlive(fx)) return;
-    __try { ((Kill_t)(*(void***)fx)[12])(fx); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    Lp2LockSnap lp2snap96;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Kill_t)(*(void***)fx)[12])(fx); } __except (Lp2LockFault(GetExceptionCode(), lp2snap96, "lp1_doorlamps.cpp:96")) {}
 }
 void FxFollow(u8* fx, u8* door) {
     __try { memcpy(fx + 0x30, door + 0x30, 12); memcpy(fx + 0x40, door + 0x40, 16); } __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -103,7 +106,8 @@ u8* FxSpawn(void* efl, u8* door) {
     float p[4] = {}, r[4] = {};
     if (!Rd((void*)kEffectMgr, &mgr) || !mgr || !efl || !Rd(door + 0x30, &p[0]) || !Rd(door + 0x34, &p[1]) || !Rd(door + 0x38, &p[2])) return nullptr;
     u8* u = nullptr;
-    __try { u = ((Spawn_t)kSpawn)(mgr, efl, p, r, 0, 0.f); } __except (EXCEPTION_EXECUTE_HANDLER) { u = nullptr; }
+    Lp2LockSnap lp2snap106;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { u = ((Spawn_t)kSpawn)(mgr, efl, p, r, 0, 0.f); } __except (Lp2LockFault(GetExceptionCode(), lp2snap106, "lp1_doorlamps.cpp:106")) { u = nullptr; }
     if (u) FxFollow(u, door);
     return u;
 }

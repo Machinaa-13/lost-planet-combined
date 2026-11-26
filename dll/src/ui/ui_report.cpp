@@ -24,6 +24,7 @@
 #include "ui_map.h"             // Results 2026-11-08: MapRecordRank (best LP1 rank per stage, Atlas3)
 #include "../door/json.h"
 #include "../rebuild/rebuild.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -104,6 +105,7 @@ bool UnitLive(const u8* u) {  // MT unit pointer still alive (what LP2 checks be
 // score), the row's member slot = byte +0x2C8 + 0x7C i + 0x3C. Score = 0x00E7DA10 (__thiscall (row slot), RET 4; reads
 // only). Thresholds: table 0x017E39A0, 5 ints per row (area key ep << 8 | area, S / A / B / C minimum), row 0 = default.
 bool ReadRank(u8* ar, int* rank, int* score, int* next) {
+    Lp2LockSnap lp2snap107;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* net = *(u8**)0x01852144;
         using Slot_t = unsigned(__fastcall*)(void*);
@@ -129,7 +131,7 @@ bool ReadRank(u8* ar, int* rank, int* score, int* next) {
         *score = sc;
         *next = r == 0 ? -1 : use[r];  // use[1..4] = S, A, B, C minimum: rank r's better neighbour is use[r]
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap107, "ui_report.cpp:107")) { return false; }
 }
 // At a chapter end (sMain mGameInfoFlag +0x14598 bit 0x400: LP2 shows uIdChapterResult), LP2's chapter rank: 0x00EC29B0
 // (no args, plain RET; Atlas3 'computeRank'; uIdChapterResult::vfunc_05 stores it as the chapter's best rank): the
@@ -147,6 +149,7 @@ int ChapterRank() {
 // Network clean-up LP2's own exits do before switching scenes (aCampaignResult states 2-4): 0x0085D560 on
 // g_sPlanetNetwork, then its vtable +0x20; +0x113439 = 0
 void ResultsNetExit() {
+    Lp2LockSnap lp2snap150;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* net = *(u8**)0x01852144;
         if (!net) return;
@@ -154,16 +157,17 @@ void ResultsNetExit() {
         using V_t = void(__thiscall*)(void*);
         if (((B_t)0x0085D560)(net)) ((V_t)(*(void***)net)[8])(net);
         net[0x113439] = 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap150, "ui_report.cpp:150")) {}
 }
 bool ToTitle() {
+    Lp2LockSnap lp2snap160;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* area = *(u8**)0x018D0CD4;
         if (!area) return false;
         using F = void(__thiscall*)(void*, void*);
         ((F)(*(void***)area)[9])(area, (void*)0x01855294);  // aTitle::DTI
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap160, "ui_report.cpp:160")) { return false; }
 }
 const char* Scene() { const char* s = CurrentScene(); return s ? s : ""; }
 // Results 2026-11-06: an LP1 stage is loaded now (every LP1 stage borrows aArea_1_08 with LP1 tables). Forge's mission
@@ -512,12 +516,13 @@ bool ReportDoor(const char* what, double v) {
     if (!strcmp(what, "open")) { Open(v == 1); g_test = true; return true; }  // test: show it now (1 = as for LP1)
     if (!strcmp(what, "action")) { if (!g_up || v < 1 || v > 3) return false; g_req = (int)v; return true; }
     if (!strcmp(what, "results")) {  // test: LP2's own results scene from gameplay (sPlanetArea vtable +0x24, aCampaignResult)
+        Lp2LockSnap lp2snap522;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
         __try {
             u8* area = *(u8**)0x018D0CD4;
             using F = void(__thiscall*)(void*, void*);
             ((F)(*(void***)area)[9])(area, (void*)0x01854D70);
             return true;
-        } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+        } __except (Lp2LockFault(GetExceptionCode(), lp2snap522, "ui_report.cpp:522")) { return false; }
     }
     if (!strcmp(what, "clear")) {  // Results 2026-11-06, test: end this area the way LP2's area scripts do
         // clearArea 0x0084DBC0 (__thiscall on g_sMain 0x018D08AC, bit index; RET 4): bit 0 -> the results flow

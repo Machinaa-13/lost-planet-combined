@@ -34,6 +34,7 @@
 #include "../ui/ui.h"
 #include "../ui/ui_intermission.h"   // Flow 2026-11-24: never over the InterMission screen
 #include "lp1_flow.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -54,10 +55,11 @@ template <class T> bool Rd(const void* p, T* out) {
 }
 const char* ClassName(const u8* u) {   // getDTI = vtable slot 4; MtDTI name at +4
     using GetDTI_t = u8*(__fastcall*)(const void*, void*);
+    Lp2LockSnap lp2snap57;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         u8* dti = ((GetDTI_t)(*(void***)u)[4])(u, nullptr);
         return dti ? *(const char**)(dti + 4) : "";
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return ""; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap57, "lp1_hints.cpp:57")) { return ""; }
 }
 bool Online() {
     u8* net = nullptr;

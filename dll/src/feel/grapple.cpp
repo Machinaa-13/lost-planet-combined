@@ -24,6 +24,7 @@
 //    pressed and the aim has a grapple point in range, we make the same shot call LP2's on-foot step makes
 //    (FUN_00923AF0(think, unit, slot 6), through Snap's hook so a reload is cancelled as on the ground).
 #include "feel.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstring>
 
@@ -163,6 +164,7 @@ static double g_rollBuf;
 static void DoubleRollAfter(void* ctx, BYTE* think, BYTE* u) {
     (void)ctx;
     if (!g_set.doubleRoll) { g_rollBuf = 0; return; }
+    Lp2LockSnap lp2snap165;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         bool rolling = u[0xB78] == 0 && u[0xB79] == 0x0D;
         float f = *(float*)(u + 0x2A0 + 0x18);
@@ -191,7 +193,7 @@ static void DoubleRollAfter(void* ctx, BYTE* think, BYTE* u) {
         g_rollBuf = 0;
         g_set.rollsChained++;
         Log("feel: double roll: next roll started (%s, frame %.1f)", rolling ? "in the roll's window" : "after the roll", f);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { g_rollBuf = 0; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap165, "grapple.cpp:165")) { g_rollBuf = 0; }
 }
 
 static char __fastcall hkPlHmThink(BYTE* think, void* edx, void* ctx, BYTE* u) {
@@ -207,13 +209,15 @@ static char __fastcall hkPlHmThink(BYTE* think, void* edx, void* ctx, BYTE* u) {
         if (GrappleShootState(u) && (u[0xB79] == 0x25 || u[0xB79] == 0x26)) think[0x148] &= ~1;
     }
     if (u && u == g_me && think && GrappleShootState(u) && ReelStep(u[0xB79]) && *(BYTE**)(u + 0x1688)) {
+        Lp2LockSnap lp2snap209;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
         __try {
             short s = ((Shoot_t)0x00923AF0)(ctx, nullptr, think, u, 0, 0);  // reloadcancel.cpp hkShoot adds the bit
             if (s > 0) *(int*)(think + 0xA0) = 1;  // as LP2's own shot calls do (on-foot / anchor-out / hang steps)
-        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        } __except (Lp2LockFault(GetExceptionCode(), lp2snap209, "grapple.cpp:209")) {}
     }
     if (u && u == g_me && think) DoubleRollAfter(ctx, think, u);  // round 7
     if (!(g_set.grappleChain || g_set.grappleAfterFlip) || !u || u != g_me || !think) return r;
+    Lp2LockSnap lp2snap216;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         BYTE* rec = Record(think);
         bool pressed = rec && (*(uint32_t*)(rec + 0x3C0) & 4);  // vfunc_38's slot-6 (anchor) press bit
@@ -237,7 +241,7 @@ static char __fastcall hkPlHmThink(BYTE* think, void* edx, void* ctx, BYTE* u) {
             g_set.grappleChains++;
         }
         Log("feel: grapple chain: fired from act %02X%02X -> %d (%.0f cm)", u[0xB78], step, s, d);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap216, "grapple.cpp:216")) {}
     return r;
 }
 
