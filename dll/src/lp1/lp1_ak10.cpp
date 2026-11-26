@@ -35,6 +35,7 @@
 #include "lp1_voice.h"
 #include "lp1_s223_extra.h"
 #include "../dev/cheats.h"  // Ghost 2026-11-06: notarget
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <atomic>
 #include <cstdarg>
 #include <cmath>
@@ -100,8 +101,9 @@ template <class F> void EachOnLine(int line, F f) {
 bool Alive(u8* u) { DWORD fl = 0; return Rd(u + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2); }
 bool Dormant(u8* u) { DWORD d = 0; return !Rd(u + 0xD80, &d) || ((d >> 21) & 1); }
 bool SafePlay(u8* u, unsigned mot, float blend, float start, float speed, unsigned attr) {
+    Lp2LockSnap lp2snap103;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { ((PlayMot_t)(*(void***)u)[0x38C / 4])(u, nullptr, mot, blend, start, speed, attr); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap103, "lp1_ak10.cpp:103")) { return false; }
 }
 float YawOf(u8* u) {   // radians, forward (sin, 0, cos)
     float q[4] = {0, 0, 0, 1};
@@ -368,6 +370,7 @@ const void* Lp2AttackData(DWORD lp1) {
 }
 u8* SpawnShellRaw(u8* owner, const float* from, const float* to, const void* data, int kind, int p7, float radius = -1.f) {
     __declspec(align(16)) float a[4] = {from[0], from[1], from[2], 0.f}, b[4] = {to[0], to[1], to[2], 0.f};
+    Lp2LockSnap lp2snap370;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         void* al = *(void**)0x0184FBDC;
         if (!al) return nullptr;
@@ -382,7 +385,7 @@ u8* SpawnShellRaw(u8* owner, const float* from, const float* to, const void* dat
         ((AddLine_t)0x004A1900)(*(void**)0x018D0CD0, nullptr, 0x2A, sh);
         *(DWORD*)(owner + 0x1120) |= 2;
         return sh;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap370, "lp1_ak10.cpp:370")) { return nullptr; }
 }
 void Shell(Unit& s, const char* what, const float* at) {
     if (at) DLog("ak10 #%d: LP1 shell %s at (%.0f, %.0f, %.0f), player %.0f m away (not ported)", s.id, what, at[0], at[1], at[2], DistToPlayer(s.unit) / 100.f);
@@ -1055,7 +1058,8 @@ void AddLog(const std::string& s) {
 }
 
 bool SafeKill12(u8* u) {
-    __try { ((Slot_t)(*(void***)u)[12])(u, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap1045;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Slot_t)(*(void***)u)[12])(u, nullptr); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap1045, "lp1_ak10.cpp:1045")) { return false; }
 }
 
 void Scan() {
@@ -1210,16 +1214,18 @@ void OnFrame(const char*, double, float) {
 
 using GetLife_t = float(__thiscall*)(u8*);   // 0x009B6F80 (life is stored XOR-ed)
 bool UnitLife(u8* u, float* life) {
-    __try { *life = ((GetLife_t)0x009B6F80)(u); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap1200;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { *life = ((GetLife_t)0x009B6F80)(u); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap1200, "lp1_ak10.cpp:1200")) { return false; }
 }
 bool PlayerState(float* life, int* mode, int* act) {
     u8* me = (u8*)Lp1MissionPlayer();
     if (!me) return false;
+    Lp2LockSnap lp2snap1205;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         *life = ((GetLife_t)0x009B6F80)(me);
         *mode = me[0x19]; *act = me[0x1A];
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap1205, "lp1_ak10.cpp:1205")) { return false; }
 }
 long g_seenSeq;
 double g_watchUntil;

@@ -24,6 +24,7 @@
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_ledge.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -58,6 +59,8 @@ bool g_on = true;
 bool g_done = false;          // this ledge sequence handled
 unsigned g_seqs, g_moved, g_kept, g_failed;
 std::string g_last = "none yet";
+bool g_hasCorner = false;     // the rim corner the wire bends over (this hang), for lp1_move.cpp
+float g_corner[3], g_cornerAnchor[3];
 
 bool Line(const float a[3], const float b[3], float hit[3]) {
     void* col = nullptr;
@@ -65,8 +68,9 @@ bool Line(const float a[3], const float b[3], float hit[3]) {
     float line[8] = {a[0], a[1], a[2], 0, b[0], b[1], b[2], 0};
     float h[4] = {0, 0, 0, 0}, pl[8] = {0};
     int r = 0;
+    Lp2LockSnap lp2snap70;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { r = ((LineTest_t)kLineTest)(col, nullptr, line, h, pl, 0, kList, kMask, -1, -1, nullptr, 1, 0); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap70, "lp1_ledge.cpp:70")) { return false; }
     if (!r) return false;
     hit[0] = h[0]; hit[1] = h[1]; hit[2] = h[2];
     return true;
@@ -131,6 +135,8 @@ void Rim(u8* me, u8* anchor) {
     if (ok && JointPos(me, 0x13, J)) { len = Dist(J, N); Wr(me + kAnchorLength, len); }   // LP1 / LP2 act 0x47 init
     if (!ok) { g_failed++; g_last = "anchor write failed"; return; }
     g_moved++;
+    for (int i = 0; i < 3; i++) { g_corner[i] = best[i]; g_cornerAnchor[i] = N[i]; }
+    g_hasCorner = true;
     _snprintf_s(b, _TRUNCATE, "wire caught the rim: anchor (%.0f %.0f %.0f) -> (%.0f %.0f %.0f), wire %.0f cm (you at %.0f %.0f %.0f)",
                 A[0], A[1], A[2], N[0], N[1], N[2], len, P[0], P[1], P[2]);
     g_last = b;
@@ -144,7 +150,11 @@ void OnFrame(const char*, double, float) {
     DWORD rno = 0;
     if (!me || !Rd(me + 0x18, &rno)) return;
     int mode = (rno >> 8) & 0xFF, act = (rno >> 16) & 0xFF;
-    if (mode != 0 || (act != 0x45 && act != 0x46 && act != 0x47)) { g_done = false; return; }
+    if (mode != 0 || (act != 0x45 && act != 0x46 && act != 0x47)) {
+        g_done = false;
+        if (act < 0x41 || act > 0x49) g_hasCorner = false;   // off the wire: the bend is gone
+        return;
+    }
     if (g_done || act != 0x47) return;
     u8* a = Anchor(me);
     DWORD st = 0;
@@ -157,6 +167,15 @@ void OnFrame(const char*, double, float) {
 const Lp1StageHook kHook = {"ledge: LP1 wire catches the rim", nullptr, nullptr, OnFrame, nullptr, nullptr};
 
 }  // namespace
+
+bool Lp1LedgeRimCorner(const float anchor[3], float corner[3]) {
+    std::lock_guard<std::mutex> l(g_lock);
+    if (!g_hasCorner) return false;
+    float dx = anchor[0] - g_cornerAnchor[0], dy = anchor[1] - g_cornerAnchor[1], dz = anchor[2] - g_cornerAnchor[2];
+    if (dx * dx + dy * dy + dz * dz > 60.f * 60.f) return false;   // another anchor shot since (the stuck anchor drifts a few cm)
+    for (int i = 0; i < 3; i++) corner[i] = g_corner[i];
+    return true;
+}
 
 std::string Lp1LedgeStatus() {
     std::lock_guard<std::mutex> l(g_lock);

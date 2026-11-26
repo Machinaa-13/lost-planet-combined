@@ -23,7 +23,15 @@ TAGS = ("lp1", "mission", "player", "collision", "ledge")
 XFAIL = None
 
 
+def unhint(s):
+    """LP1's hint pages (Hint, lp1_hints) pause the game: close one like a player (door lp1.hintClose)"""
+    if s.read("lp1.hintState", 0) == 2:
+        s.call("write", "lp1.hintClose", 1)
+        s.sleep(0.3)
+
+
 def act(s):
+    unhint(s)
     r = s.read("player.mRno", 0)
     return (int(r) >> 16) & 0xFF
 
@@ -43,12 +51,19 @@ def run(s):
     s.ok("cheat", "god", "on"); s.cleanups.append(lambda: s.call("cheat", "god", "off"))
     s.ok("cheat", "notarget", "on"); s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
     s.party(False); s.cleanups.append(lambda: s.party(True))
+    s.ini("Rules.Movement", "Hybrid")   # the default: LP1 feel on LP1 stages (lp1_move.cpp off only with LP2)
     s.warp("lp1 223")
     s.call("mission", "demo", "skip"); s.sleep(1.0); s.call("mission", "demo", "skip")
     side = W.Ours(s.copy, s.agent)
     s.cleanups.append(side.release)
     s.cleanups.append(lambda: s.call("mission", "flag", "14", "2", "0"))
 
+    for _ in range(6):   # still on a wire from an earlier run: off it (a teleport alone doesn't take you off it)
+        if act(s) not in (0x25, 0x26, 0x27, 0x28, 0x41, 0x42, 0x43, 0x44, 0x47):
+            break
+        side.press("grapple")
+        s.sleep(1.5)
+        s.teleport(17460, 1520, -53000, settle=1.0)
     # 1. the glass hatch holds you before 14/2 (LP1: walked across at y 1496)
     s.ok("mission", "flag", "14", "2", "0")
     s.ok("mission", "break", "2", "reset")
@@ -67,7 +82,14 @@ def run(s):
     s.ok("mission", "flag", "14", "2", "1")
     s.sleep(1.0)
     b = [o for o in s.ok("mission", "break").get("objects", []) if o.get("cls") == "uOm863f"]
-    s.check("hatch broken on 14/2", b and b[0].get("broken") and not b[0].get("drawn"), got=b and (b[0].get("broken"), b[0].get("drawn")))
+    # Crumble2 2026-11-24: the hatch breaks as LP1 (lp1_crumble): either live Havok pieces (the stand-in is hidden at
+    # once, a live host draws the pieces) or the recorded flipbook (the stand-in stays drawn with the frames until
+    # LP1's removal at 8.67 s); both count as broken
+    cr = s.call("mission", "crumble")
+    n = b[0].get("n") if b else None
+    seq = any(p.get("n") == n for p in cr.get("playing", [])) or         any(h.get("n") == n and not h.get("finished") for h in (cr.get("live") or {}).get("hosts", []))
+    s.check("hatch broken on 14/2", b and b[0].get("broken") and (not b[0].get("drawn") or seq),
+            got=b and (b[0].get("broken"), b[0].get("drawn"), "LP1 break playing" if seq else "-"))
 
     # 3. walk off the edge: auto anchor, hang at the rim
     side.teleport([17460, 1490, -53560])
@@ -100,14 +122,28 @@ def run(s):
         s.check("you hang and swing under the rim like LP1 (x 17313..17471; LP2 alone went to 16990)",
                 min(xs) > 17250 and max(xs) < 17560, x=[round(min(xs)), round(max(xs))])
 
-    # 4. S reels out, W reels up (LP1: ~590 cm/s out)
+    # 4. S reels out (LP1 ~590 cm/s) and stops at LP1's 1200 cm wire, above the floor (LP1 feet y 117; floor 72)
+    unhint(s)
     y0 = s.pos()[1]
-    side.w("dev.keys", 64); s.sleep(1.5); side.w("dev.keys", 0)
+    side.w("dev.keys", 64); s.sleep(1.5)
     y1 = s.pos()[1]
     s.number("reel_out_cm_per_s", round((y0 - y1) / 1.5))
     s.check("S lowers you on the wire (LP1 ~590 cm/s)", 450 <= (y0 - y1) / 1.5 <= 750, cm_per_s=round((y0 - y1) / 1.5))
-    side.w("dev.keys", 1); s.sleep(1.5); side.w("dev.keys", 0)
-    y2 = s.pos()[1]
-    s.check("W reels you up", y2 - y1 > 200, rose_cm=round(y2 - y1))
+    s.sleep(3.0); unhint(s)
+    side.w("dev.keys", 0)
+    yb, ab = s.pos()[1], act(s)
+    s.number("bottom_y", round(yb))
+    s.check("you stop hanging above the floor, still on the wire (LP1: y 117, act 0x44/0x42; lp1_move.cpp 1200 cm)",
+            100 < yb < 200 and ab in (0x42, 0x44), y=round(yb), act="0x%02X" % ab)
+    # 5. W reels up, and under this rim you can't climb out (LP1: the rope bends over the rim, 54 cm > 50)
+    side.w("dev.keys", 1)
+    seen, t0, top = set(), time.time(), 0
+    while time.time() - t0 < 7.0:
+        seen.add(act(s)); top = max(top, s.pos()[1]); s.sleep(0.05)
+    side.w("dev.keys", 0)
+    s.number("top_y", round(top))
+    s.check("W reels you up to the top (LP1 y 1297)", 1200 < top < 1350, top=round(top))
+    s.check("no climb out of h22's shaft (LP1 stays on the wire; LP2 climbed, 0x49)", 0x49 not in seen,
+            acts=sorted("0x%02X" % a for a in seen))
     side.press("grapple")   # let go
     s.sleep(1.0)

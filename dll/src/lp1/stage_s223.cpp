@@ -54,6 +54,8 @@ bool g_actInput;               // LP1 unit +0xD90 bit 29 (door "mission tut act"
 bool g_wireSeen;               // Script3 2026-11-03: last Lp1PlayerOnWire() (for the log)
 bool g_lookInput;              // door "mission tut look 1": you turned the camera to -Z (the view test passes)
 float g_akLife0 = -1.f;        // group 20 Akrid: life when first seen
+float g_akLifeLast = -1.f;     // Squad3 2026-11-24: its last life (first-hit log)
+bool g_akHitRule = false;      // Squad3 2026-11-24: [LP1Test] S223AkridHitFlag (13/15 on the first hit instead of the death)
 bool g_akSeen;
 double g_ak10Since;
 std::string g_last = "not loaded";
@@ -111,7 +113,9 @@ int GroupUnits(int group, float* minLife) {
         for (int k = 0; u && k < 8192; k++) {
             DWORD fl = 0;
             u8 g = 0xFF;
-            if (Rd(u + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2) && Rd(u + 0xCD1, &g) && g == group) {
+            u8 cat = 0;   // Squad3 2026-11-24: Akrid only (category 3): group 20 also holds units whose life reads 0 at the
+                          // wake, which set 13/15 2 s after the wake with nobody shooting (LP2w 2026-11-24 16:47)
+            if (Rd(u + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2) && Rd(u + 0xCD1, &g) && g == group && Rd(u + 0x1F, &cat) && cat == 3) {
                 float life = 0;
                 if (SafeLife(u, &life)) { n++; if (life < *minLife) *minLife = life; }
             }
@@ -126,7 +130,7 @@ int GroupUnits(int group, float* minLife) {
 void OnLoad(const char*) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     g_t14c = 150.f; g_t150 = 300.f; g_t154 = 90.f; g_once158 = false;   // cScr223 load 0x009C5FD0
-    g_akLife0 = -1.f; g_akSeen = false; g_ak10Since = 0;
+    g_akLife0 = -1.f; g_akSeen = false; g_ak10Since = 0; g_akLifeLast = 1e30f;
     g_last = "loaded";
     Lp1MissionLog("s223: cScr223 port on (timers 150 / 300 / 90; door 'mission tut act 1' = LP1 unit bit 29)");
 }
@@ -185,7 +189,12 @@ void OnFrame(const char*, double now, float dt) {
         int n = GroupUnits(20, &life);
         if (n) {
             if (!g_akSeen) { g_akSeen = true; g_akLife0 = life; Lp1MissionLog("s223: tutorial Akrid (group 20) up, life %.0f", life); }
-            else if (life < g_akLife0) { Lp1MissionLog("s223: tutorial Akrid hit (life %.0f -> %.0f): 13/15 (LP1 cThinkEmAk09 0x006E5C20)", g_akLife0, life); S(13, 15, "s223 Akrid hit"); }
+            // Squad3 2026-11-24: LP1 sets 13/15 when it dies (real LP1 game\LP1i: life 7500 -> 409 under the squad's fire with
+            // 13/15 clear, then 13/15 in the frame of its death; Mirror's and Gait's runs the same). [LP1Test] S223AkridHitFlag=1 =
+            // the old rule (first hit)
+            else if (life <= 0.f || (g_akHitRule && life < g_akLife0)) { Lp1MissionLog("s223: tutorial Akrid %s (life %.0f -> %.0f): 13/15 (LP1 cThinkEmAk09 0x006E5C20)", life <= 0.f ? "down" : "hit", g_akLife0, life); S(13, 15, "s223 Akrid hit"); }
+            else if (life < g_akLifeLast) { if (g_akLifeLast >= g_akLife0) Lp1MissionLog("s223: tutorial Akrid first hit (life %.0f -> %.0f)", g_akLife0, life); }
+            g_akLifeLast = life;
         } else if (g_akSeen) { Lp1MissionLog("s223: tutorial Akrid gone: 13/15"); S(13, 15, "s223 Akrid down"); }
     }
     // stand-in: 13/13 after uAk10's attack (LP1-only class)
@@ -208,6 +217,7 @@ const Lp1StageHook kHook = {"s223 tutorial (cScr223)", "s223", OnLoad, OnFrame, 
 void Lp1S223Install() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"S223", 1, ini.c_str()) != 0;
+    g_akHitRule = GetPrivateProfileIntW(L"LP1Test", L"S223AkridHitFlag", 0, ini.c_str()) != 0;   // Squad3 2026-11-24
     wchar_t w[32] = {};
     GetPrivateProfileStringW(L"LP1Test", L"S223Ak10Seconds", L"8", w, 32, ini.c_str());
     g_ak10Seconds = (float)_wtof(w);

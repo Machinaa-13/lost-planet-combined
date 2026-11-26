@@ -19,6 +19,7 @@
 #include "../dev/warp.h"      // Cine2 2026-11-24: WarpStatus (a skip during a stage change drops the demo)
 #include "../dev/shotcam.h"   // g_shotCam.hideHud: skip LP2's Flash draws (HUD) while a demo plays
 #include "mission.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: guarded release / stream calls give LP2's locks back
 #include "lp1_demo.h"
 #include "lp1_voice.h"         // Chime: Lp1MusicFade (the stage music goes quiet under the demo's soundtrack)
 #include "imgui.h"
@@ -95,15 +96,21 @@ bool NativeFile(const std::string& rel) {
     return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
 }
 BYTE* LoadRes(BYTE* dti, const char* path) {
+    Lp2LockSnap lp2snap99;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         BYTE* sr = *kPlanetResource;
         return sr ? GetResource(sr, nullptr, dti, path, 1) : nullptr;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 demo: getResource fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap99, "lp1_demo.cpp:99")) { Log("lp1 demo: getResource fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
 }
-void SafeRelease(BYTE* r) { __try { if (r) Release(r); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+// Hang 2026-11-25: LP2's release / stream calls run inside the sResource / sSound locks; a fault must give them back
+void SafeRelease(BYTE* r) {
+    Lp2LockSnap snap;
+    __try { if (r) Release(r); } __except (Lp2LockFilter(GetExceptionCode())) { Lp2LockHeal(snap, "lp1 demo release"); }
+}
 BYTE* SafePlay(const char* path) {
+    Lp2LockSnap lp2snap110;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { return PlaySched(path, kSchedLine, 0, 0); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 demo: scheduler start fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap110, "lp1_demo.cpp:110")) { Log("lp1 demo: scheduler start fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
 }
 bool UnitAlive(BYTE* u) {   // cUnit +4 low 3 bits: 1 / 2 = alive (3 / 4 = dying)
     uint32_t f = 0;
@@ -111,15 +118,17 @@ bool UnitAlive(BYTE* u) {   // cUnit +4 low 3 bits: 1 / 2 = alive (3 / 4 = dying
     return (f & 7) == 1 || (f & 7) == 2;
 }
 void SafeKill(BYTE* u) {
+    Lp2LockSnap lp2snap119;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         if (!UnitAlive(u)) return;
         Kill_t k = (*(Kill_t**)u)[0x30 / 4];
         k(u, nullptr);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 demo: scheduler kill fault %08X", GetExceptionCode()); }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap119, "lp1_demo.cpp:119")) { Log("lp1 demo: scheduler kill fault %08X", GetExceptionCode()); }
 }
 bool SafeStream(BYTE* res, int req) {
+    Lp2LockSnap snap;
     __try { BYTE* s = *kSound; if (!s || !res) return false; StreamRequest(s, nullptr, res, req, -1, 0, 0); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFilter(GetExceptionCode())) { Lp2LockHeal(snap, "lp1 demo stream request"); return false; }
 }
 BYTE** ViewportCamera() {
     BYTE* c = nullptr;
@@ -163,10 +172,11 @@ bool StageChanging() {
 
 // Cine2 2026-11-06: class of a live unit (getDTI = vtable slot 4, MtDTI name +4, parent +0x10)
 BYTE* UnitDti(BYTE* u) {
+    Lp2LockSnap lp2snap172;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = BYTE*(__fastcall*)(void*, void*);
         return ((GetDTI_t)(*(void***)u)[4])(u, nullptr);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap172, "lp1_demo.cpp:172")) { return nullptr; }
 }
 const char* DtiName(BYTE* dti) {
     const char* n = nullptr;
@@ -759,7 +769,27 @@ void Lp1DemoInstall() {
     Log("lp1 demo: installed (Demos=%d, DemoAspect=%d, DemoSkip=%d, %zu hide lines)", g_on, g_aspect, g_skipOn, g_hideLines.size());
 }
 
-void Lp1DemoFrame(float dt) { Step(dt); }   // mission.cpp Lp1MissionFrame, every frame of a loaded LP1 stage
+// Cine4 2026-11-25: the playing timeline's effect units (scheduler slots: +0x24 count, +0x38 table of 0x34, kind 2 =
+// unit at +8) -> lp1_fx, which sizes the LP1 GPU flakes among them by [Display] WeatherParticles (d22x06's snow)
+void DemoGpuUnits() {
+    void* units[128]; int n = 0;
+    std::string name;
+    {
+        std::lock_guard<std::mutex> l(g_m);
+        int cnt = 0; BYTE* tab = nullptr;
+        if (g_sched && g_st == St::Playing && Rd(g_sched + 0x24, &cnt) && Rd(g_sched + 0x38, &tab) && tab && cnt > 0) {
+            name = g_demo.name;
+            for (int i = 0; i < cnt && i < 4096 && n < 128; i++) {
+                uint8_t kind = 0; BYTE* u = nullptr;
+                if (!Rd(tab + 0x34 * i + 4, &kind) || kind != 2 || !Rd(tab + 0x34 * i + 8, &u) || !u) continue;
+                if (Derives(u, kDtiEffect)) units[n++] = u;
+            }
+        }
+    }
+    Lp1FxDemoUnits(name.c_str(), units, n);
+}
+
+void Lp1DemoFrame(float dt) { Step(dt); DemoGpuUnits(); Lp1DemoFogFrame(); }   // Fog 2026-11-24: + the demo's LP1 fog (lp1_demofog.cpp)   // mission.cpp Lp1MissionFrame, every frame of a loaded LP1 stage
 
 bool Lp1DemoHas(const char* name) {
     std::string n = BaseName(name);
@@ -832,6 +862,14 @@ const char* Lp1DemoLookName() {   // Cine2 2026-11-07 (game thread)
     bool on = !g_stale && g_demo.hasLook && (g_st == St::FadeOut || g_st == St::Playing || g_st == St::Ending);
     strncpy_s(name, on ? g_demo.name.c_str() : "", _TRUNCATE);
     return name;
+}
+
+bool Lp1DemoNow(char* name, size_t n, float* frame) {   // Fog 2026-11-24 (game thread): lp1_demofog.cpp
+    std::lock_guard<std::mutex> l(g_m);
+    if (g_stale || g_st != St::Playing || !g_sched) return false;
+    strncpy_s(name, n, g_demo.name.c_str(), _TRUNCATE);
+    *frame = SchedFrame(g_sched);
+    return *frame >= 0.f;
 }
 
 int Lp1DemoSkipCount() { return g_skipCount.load(); }   // Cine2 2026-11-08 (any thread)

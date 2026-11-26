@@ -37,6 +37,7 @@
 #include "lp1_hints.h"  // Hint 2026-11-24: LP1's hint screens (Lp1HintsFrame, Lp1HintHolding)
 #include "imgui.h"
 #include "../ui/ui_internal.h"  // the LPC UI fonts (ui::GetFont), when [UI] NewMenus loaded them
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -82,7 +83,8 @@ bool SafeGroupAction(u8* info) {
     __try { GroupAction(Ptr(kAreaSetGlobal), nullptr, info); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 bool SafeSpawnGroup(void* ctrl, unsigned g, char* res) {
-    __try { *res = SpawnGroup(ctrl, nullptr, g, 0, 0, 0); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap85;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { *res = SpawnGroup(ctrl, nullptr, g, 0, 0, 0); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap85, "mission.cpp:85")) { return false; }
 }
 bool SafeLife(u8* u, float* out) {
     __try { *out = GetLife(u); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -450,7 +452,8 @@ void ClearLpBits(int g) {
 }
 
 bool HardKill(u8* u) {  // vtable slot 12 = kill (state 3; its line deletes it), as dev\spawn.cpp SpawnKillNow
-    __try { ((void(__fastcall*)(u8*, void*))(*(void***)u)[12])(u, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap453;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((void(__fastcall*)(u8*, void*))(*(void***)u)[12])(u, nullptr); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap453, "mission.cpp:453")) { return false; }
 }
 bool Broken(const std::string& cls) {
     std::string k = "," + cls + ",";
@@ -891,7 +894,7 @@ bool ReportTakesClear() {
 void EnterClear(double now) {
     g_cleared = true;
     g_clearedAt = now;
-    if (g_st.lastOfMission && ReportTakesClear() && Lp1FlowDemosAtClear(g_st.mission)) Lp1DemoMissionEnd(g_st.mission, "mission clear");   // Flow 2026-11-24: from Mission 1 on the demos follow the report (lp1_flow.cpp)
+    if (g_st.lastOfMission && ReportTakesClear() && Lp1FlowDemosAtClear(g_st.mission)) Lp1DemoMissionEnd(g_st.mission, "mission clear");   // Flow 2026-11-24 / Flow2 11-25: with LP1's flow on, every mission's demos follow the report (lp1_flow.cpp)
     // Cine 2026-11-03: LP1 flow demos (Mission 0: d22x02, d70000); with our own panel the stage hooks stop, so only with the Action Report
     if (g_st.lastOfMission && ReportTakesClear()) {
         Event("MISSION %d COMPLETE (%s): the Action Report takes it", g_st.mission, g_st.missionName.c_str());
@@ -937,6 +940,7 @@ void Lp1MissionInstall() {
     Lp1S223ExtraInstall(); // Script3 2026-11-03: event rumble/shake/camera, NPC conditions, LP1 HUD prompts (lp1_s223_extra.cpp)
     Lp1VoiceInstall();     // Chime 2026-11-02: LP1 radio voices + audio cues (lp1_voice.cpp), [LP1Test] Voices
     Lp1DemoInstall();      // Cine 2026-11-03: LP1 cut-scenes (lp1_demo.cpp), [LP1Test] Demos
+    Lp1DemoFogInstall();   // Fog 2026-11-24: LP1 cut-scene fog on uColorFog (lp1_demofog.cpp), [LP1Test] DemoFog
     Lp1Ak10Install();      // Ak10 2026-11-03: LP1 uAk10 (Green Eye) in s223 (lp1_ak10.cpp), [LP1Test] Ak10
     Lp1FxInstall();        // Flake 2026-11-04: LP1 effects (lp1_fx.cpp), [LP1Test] Effects
     ProbeLp1Install();     // Probe 2026-11-06: door event ring hook (door/probe.cpp)
@@ -956,6 +960,7 @@ void Lp1MissionInstall() {
     { void Lp1NpcAimInstall(); Lp1NpcAimInstall(); }     // Gait 2026-11-08: squad aim follows the way they move (lp1_npcaim.cpp), [LP1Test] NpcAim
     { void Lp1ViscullInstall(); Lp1ViscullInstall(); }   // Flicker2 2026-11-24: LP1's 200 m object draw range (lp1_viscull.cpp), [LP1Test] Lp1DrawRange
     Lp1FlowInstall();      // Flow 2026-11-24: LP1 AI partners host rule + LP1's flow between missions (lp1_flow.cpp)
+    { void Lp1ObjSfxInstall(); Lp1ObjSfxInstall(); }     // Sound 2026-11-24: LP1 object sounds LP2 leaves out (lp1_objsfx.cpp), [LP1Test] ObjectSfx
     { void Lp1CueLogInstall(); Lp1CueLogInstall(); }     // Sound 2026-11-24: cue log door events (lp1_cuelog.cpp), [LP1Test] CueLog
     { void Lp1VsOnlyInstall(); Lp1VsOnlyInstall(); }     // End0: s223 after the gate, on foot with no T-ENG = death (lp1_vsonly.cpp), [LP1Test] VsOnlyRule
     { void Lp1AkfixInstall(); Lp1AkfixInstall(); }       // Akfix 2026-11-24: s223 tutorial Akrid entrance SE (lp1_akfix.cpp), [LP1Test] Ak09Tojo
@@ -963,6 +968,7 @@ void Lp1MissionInstall() {
     { void Lp1TengInstall(); Lp1TengInstall(); }         // Thermal: THERMAL ENERGY host rule, LP1 drain / heal / empty gauge (lp1_teng.cpp), [Rules] ThermalEnergy
     { void Lp1LedgeInstall(); Lp1LedgeInstall(); }       // Ledge 2026-11-24: ledge rappel, the wire catches the rim (lp1_ledge.cpp), [LP1Test] LedgeRim
     { void Lp1CasingsInstall(); Lp1CasingsInstall(); }   // Gloss 2026-11-24: LP1 cartridge cases uOm8201 (lp1_casings.cpp), [LP1Test] Lp1Casings
+    { void Lp1MoveInstall(); Lp1MoveInstall(); }         // Ledge 2026-11-24: LP1 slopes / wire rules (lp1_move.cpp), [LP1Test] Lp1Move, [Rules] Movement
     std::lock_guard<std::recursive_mutex> l(g_lock);
     InitOnce();
     Log("lp1 mission: %s ([LP1Test] Mission; door 'mission'; respawn at checkpoint %d)", g_on ? "ON" : "off", g_autoRespawnTp);
@@ -1087,6 +1093,7 @@ void Lp1MissionFrame() {
                         // during a demo waited for a demo that waited for the hooks)
     if (g_dead || g_jump.active || g_panel) return;
     if (now - g_loadedAt < 0.5) return;
+    { void Lp1MoveFrame(double); Lp1MoveFrame(now); }   // Ledge 2026-11-24: LP1 slopes / wire (lp1_move.cpp), before zones can stop the frame
     const bool hintHold = Lp1HintHolding();   // LP1: SYS_EXPOSITION_NOW pauses sUnit lines 0..24 (events, NPCs, enemies); zones still fire
 
     bool stop = false;
@@ -1346,7 +1353,8 @@ static int StageDec(const std::string& stage) {  // "s111" -> 111 (WarpToLp1 tak
 // test kills: every live unit of a group (or the bosses' groups, g = -1) gets life 0 through the game's setter (a real
 // death: the setter calls the unit's vfunc +0x230); hard = vtable slot 12 kill instead (state 3, no death sequence)
 static bool SafeKill12(u8* u) {
-    __try { ((void(__fastcall*)(u8*, void*))(*(void***)u)[12])(u, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    Lp2LockSnap lp2snap1352;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((void(__fastcall*)(u8*, void*))(*(void***)u)[12])(u, nullptr); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap1352, "mission.cpp:1352")) { return false; }
 }
 bool Lp1MissionKillGroupNow(int g, bool hard, std::string* what, std::string* why) {
     std::lock_guard<std::recursive_mutex> l(g_lock);

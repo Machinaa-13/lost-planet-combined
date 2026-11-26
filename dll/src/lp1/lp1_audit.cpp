@@ -26,6 +26,7 @@
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_voice.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -46,6 +47,7 @@ constexpr uintptr_t kEntrance = 0x00A03B00;
 constexpr uintptr_t kPlanetMain = 0x018D08AC;      // g_sMain: LP1 mission word [n] (LP2 copy) at +0x14638 + 4n
 constexpr uintptr_t kGetResource = 0x0049FE10, kResMgr = 0x018D0CCC;
 constexpr uintptr_t kEflGetDTI = 0x0067FA10, kTexGetDTI = 0x00544790, kEanGetDTI = 0x00756080;
+constexpr uintptr_t kModGetDTI = 0x00545A60;   // rModel::getDTI (Puff 2026-11-24: s10422's glass shard models)
 constexpr uintptr_t kSpawn = 0x008424A0, kEffectMgr = 0x018DE7F0;
 constexpr int kEffectLine = 0x30;
 constexpr int kOffStep = 0x1B, kOffTimer = 0xB80;  // LP2 unit: act step byte, the state's frame timer (param_1[0x2e0])
@@ -120,22 +122,24 @@ bool FileThere(const std::string& rel, const wchar_t* ext) {
     return GetFileAttributesW(w.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 void* LoadRes(uintptr_t getDti, const std::string& path) {
-    const wchar_t* ext = getDti == kTexGetDTI ? L".tex" : getDti == kEanGetDTI ? L".ean" : L".efl";
+    const wchar_t* ext = getDti == kTexGetDTI ? L".tex" : getDti == kEanGetDTI ? L".ean" : getDti == kModGetDTI ? L".mod" : L".efl";   // Puff 2026-11-24: .mod
     if (!FileThere(path, ext)) { Log("lp1 audit: missing %s%ls (not loaded)", path.c_str(), ext); return nullptr; }
     void* dti = DtiFrom(getDti);
     void* mgr = nullptr;
     Rd((void*)kResMgr, &mgr);
     if (!dti || !mgr) return nullptr;
+    Lp2LockSnap lp2snap129;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { return ((GetResource_t)kGetResource)(mgr, nullptr, dti, path.c_str(), 1); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap129, "lp1_audit.cpp:129")) { return nullptr; }
 }
 u8* SpawnAtOrigin(void* efl) {
     void* mgr = nullptr;
     Rd((void*)kEffectMgr, &mgr);
     if (!mgr || !efl) return nullptr;
     float p[4] = {0, 0, 0, 0}, r[4] = {0, 0, 0, 0};
+    Lp2LockSnap lp2snap137;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { return ((Spawn_t)kSpawn)(mgr, efl, p, r, 0, 0.f); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap137, "lp1_audit.cpp:137")) { return nullptr; }
 }
 bool UnitAlive(u8* unit) {
     if (!unit) return false;
@@ -149,7 +153,8 @@ bool UnitAlive(u8* unit) {
 }
 void Kill(u8* unit) {
     if (!UnitAlive(unit)) return;
-    __try { ((Kill_t)(*(void***)unit)[12])(unit); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    Lp2LockSnap lp2snap152;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { ((Kill_t)(*(void***)unit)[12])(unit); } __except (Lp2LockFault(GetExceptionCode(), lp2snap152, "lp1_audit.cpp:152")) {}
 }
 
 void LoadFx(const char* stage) {
@@ -166,7 +171,7 @@ void LoadFx(const char* stage) {
         char a[64] = {}, b[400] = {};
         if (sscanf_s(line, "res %63s %399s", a, (unsigned)sizeof a, b, (unsigned)sizeof b) == 2) {
             res++;
-            void* r = LoadRes(!strcmp(a, "rTexture") ? kTexGetDTI : kEanGetDTI, b);
+            void* r = LoadRes(!strcmp(a, "rTexture") ? kTexGetDTI : !strcmp(a, "rModel") ? kModGetDTI : kEanGetDTI, b);   // Puff 2026-11-24: + rModel
             if (r) { g_held.push_back(r); ok++; }
         } else if (sscanf_s(line, "set %399s", b, (unsigned)sizeof b) == 1) {
             Fx x; x.path = b;

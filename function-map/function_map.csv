@@ -1578,7 +1578,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0045c3b0,71,vfunc_14,sMain,USER_DEFINED,0,0,1,2,Info:LPC MT DTI,XFramework Scene 1.0,game,MT vtable sMain slot 14,,
 0x0045c400,39,vfunc_15,sMain,USER_DEFINED,0,0,1,2,Info:LPC MT DTI,XFramework Config 1.0,game,MT vtable sMain slot 15,,
 0x0045c430,71,vfunc_16,sMain,USER_DEFINED,0,0,1,2,Info:LPC MT DTI,XFramework Config 1.0,game,MT vtable sMain slot 16,,
-0x0045c480,322,FUN_0045c480,,DEFAULT,0,15,5,0,,,game,default (no library evidence),,
+0x0045c480,322,parallelFor,sMain,USER_DEFINED,0,15,5,0,,,game,default (no library evidence),,
 0x0045c5d0,354,FUN_0045c5d0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
 0x0045c750,186,FUN_0045c750,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
 0x0045c810,136,FUN_0045c810,,DEFAULT,0,1,2,0,,,game,default (no library evidence),AI,all 1 callers are AI
@@ -2064,9 +2064,9 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0049e150,280,FUN_0049e150,,DEFAULT,0,0,6,0,,%s\remote.xml | RemoteInfo,game,default (no library evidence),,
 0x0049e270,83,FUN_0049e270,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x0049e2d0,378,FUN_0049e2d0,,DEFAULT,0,2,7,0,,,game,default (no library evidence),,
-0x0049e450,70,FUN_0049e450,,DEFAULT,0,84,3,0,,,game,default (no library evidence),,
+0x0049e450,70,addRef,sResource,USER_DEFINED,0,84,3,0,,,game,default (no library evidence),,
 0x0049e4a0,96,vfunc_13_releaseResource,sResource,USER_DEFINED,0,1,3,1,Info:LPC MT DTI,,game,MT vtable sResource slot 13,Area loading,class sResource
-0x0049e500,1051,FUN_0049e500,,DEFAULT,0,0,14,0,,,game,default (no library evidence),,
+0x0049e500,1051,loaderThread,sResource,USER_DEFINED,0,0,14,0,,,game,default (no library evidence),,
 0x0049e930,40,FUN_0049e930,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x0049e960,65,FUN_0049e960,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x0049e9b0,120,FUN_0049e9b0,,DEFAULT,0,11,1,0,,,game,default (no library evidence),,
@@ -3608,7 +3608,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0057d230,875,FUN_0057d230,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x0057d5a0,193,FUN_0057d5a0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),Sound,all 2 callers are Sound
 0x0057d670,198,FUN_0057d670,,DEFAULT,0,28,3,0,,,game,default (no library evidence),,
-0x0057d740,198,FUN_0057d740,,DEFAULT,0,17,3,0,,,game,default (no library evidence),,
+0x0057d740,198,queueStream,sSound,USER_DEFINED,0,17,3,0,,,game,default (no library evidence),,
 0x0057d810,142,FUN_0057d810,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
 0x0057d8a0,112,FUN_0057d8a0,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
 0x0057d910,765,FUN_0057d910,,DEFAULT,0,4,1,0,,,game,default (no library evidence),,
@@ -4372,7 +4372,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005b8e20,612,FUN_005b8e20,,DEFAULT,0,1,28,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005b90f0,1159,FUN_005b90f0,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005b9580,3273,FUN_005b9580,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
-0x005ba250,7335,FUN_005ba250,,DEFAULT,0,2,39,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
+0x005ba250,7335,initParticle,uEffect,USER_DEFINED,0,2,39,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
 0x005bbfa0,381,FUN_005bbfa0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005bc120,193,FUN_005bc120,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005bc1f0,279,FUN_005bc1f0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
@@ -4397,12 +4397,12 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005c2dc0,3541,FUN_005c2dc0,,DEFAULT,0,3,12,0,,,game,default (no library evidence),,
 0x005c3bb0,2366,FUN_005c3bb0,,DEFAULT,0,1,17,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005c4540,1579,FUN_005c4540,,DEFAULT,0,1,16,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
-0x005c4bc0,3121,FUN_005c4bc0,,DEFAULT,0,1,12,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
-0x005c5810,5123,FUN_005c5810,,DEFAULT,0,1,12,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
+0x005c4bc0,3121,initParticleType5Model,uEffect,USER_DEFINED,0,1,12,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
+0x005c5810,5123,initParticleType6Mesh,uEffect,USER_DEFINED,0,1,12,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005c6c40,1250,FUN_005c6c40,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005c7130,1431,FUN_005c7130,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005c76e0,1163,FUN_005c76e0,,DEFAULT,0,1,8,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
-0x005c7b70,2230,FUN_005c7b70,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
+0x005c7b70,2230,initParticleType10Light,uEffect,USER_DEFINED,0,1,6,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005c8440,127,FUN_005c8440,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005c84c0,3364,FUN_005c84c0,,DEFAULT,0,1,11,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005c9210,4792,FUN_005c9210,,DEFAULT,0,1,14,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
@@ -4426,7 +4426,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005d0b30,981,FUN_005d0b30,,DEFAULT,0,3,3,0,,,game,default (no library evidence),,
 0x005d0f10,49,FUN_005d0f10,,DEFAULT,0,3,1,0,,,game,default (no library evidence),,
 0x005d0f50,16,vfunc_47,uEffect,USER_DEFINED,0,0,1,15,Info:LPC MT DTI,,game,MT vtable uEffect slot 47,Rendering,class uEffect
-0x005d0f60,925,FUN_005d0f60,,DEFAULT,0,3,1,0,,,game,default (no library evidence),,
+0x005d0f60,925,trailMode1Points,uEffect,USER_DEFINED,0,3,1,0,,,game,default (no library evidence),,
 0x005d1300,969,FUN_005d1300,,DEFAULT,0,3,2,0,,,game,default (no library evidence),,
 0x005d16d0,1085,FUN_005d16d0,,DEFAULT,0,3,2,0,,,game,default (no library evidence),,
 0x005d1b10,1539,FUN_005d1b10,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
@@ -4558,9 +4558,9 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005f0660,184,FUN_005f0660,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005f0720,286,FUN_005f0720,,DEFAULT,0,6,6,0,,,game,default (no library evidence),Rendering,all 6 callers are Rendering
 0x005f0860,381,FUN_005f0860,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
-0x005f09e0,240,FUN_005f09e0,,DEFAULT,0,1,11,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
+0x005f09e0,240,postMoveElements,uEffect,USER_DEFINED,0,1,11,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005f0b20,2444,FUN_005f0b20,,DEFAULT,0,1,7,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
-0x005f14c0,1512,FUN_005f14c0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
+0x005f14c0,1512,updateLightType10,uEffect,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005f1ab0,1450,FUN_005f1ab0,,DEFAULT,0,1,9,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005f2080,1435,FUN_005f2080,,DEFAULT,0,1,9,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005f2640,1425,FUN_005f2640,,DEFAULT,0,1,9,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
@@ -4572,7 +4572,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005f62f0,1169,FUN_005f62f0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005f6790,199,FUN_005f6790,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005f6860,188,FUN_005f6860,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
-0x005f6920,201,FUN_005f6920,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
+0x005f6920,201,lightUnitForParticle,uEffect,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005f69f0,153,FUN_005f69f0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005f6a90,204,FUN_005f6a90,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005f6b60,1322,vfunc_63,uEffect,USER_DEFINED,0,0,7,15,Info:LPC MT DTI,,game,MT vtable uEffect slot 63,Rendering,class uEffect
@@ -4587,8 +4587,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005fac00,11900,FUN_005fac00,,DEFAULT,0,2,21,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
 0x005fda80,3818,FUN_005fda80,,DEFAULT,0,2,15,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
 0x005fe980,3531,FUN_005fe980,,DEFAULT,0,2,14,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
-0x005ff760,6555,FUN_005ff760,,DEFAULT,0,2,10,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
-0x00601120,134,FUN_00601120,,DEFAULT,0,2,7,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
+0x005ff760,6555,drawType5Model,uEffect,USER_DEFINED,0,2,10,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
+0x00601120,134,drawType6Mesh,uEffect,USER_DEFINED,0,2,7,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
 0x006011c0,4617,FUN_006011c0,,DEFAULT,0,2,12,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
 0x006023e0,742,FUN_006023e0,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x006026d0,3937,FUN_006026d0,,DEFAULT,0,2,15,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
@@ -9300,13 +9300,13 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00808670,169,setBodyPosition,sHavok,USER_DEFINED,0,19,3,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x00808720,169,setBodyLinearVelocity,sHavok,USER_DEFINED,0,6,3,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x008087d0,169,FUN_008087d0,,DEFAULT,0,1,3,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
-0x00808880,242,FUN_00808880,,DEFAULT,0,47,3,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
+0x00808880,242,pushBodyAtPoint,sHavok,USER_DEFINED,0,47,3,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x00808980,88,FUN_00808980,,DEFAULT,0,2,2,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x008089e0,172,FUN_008089e0,,DEFAULT,0,1,3,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x00808a90,128,setMotionType,sHavok,USER_DEFINED,0,10,3,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x00808b10,146,FUN_00808b10,,DEFAULT,0,5,2,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x00808bb0,153,FUN_00808bb0,,DEFAULT,0,4,2,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
-0x00808c50,211,FUN_00808c50,,DEFAULT,0,41,2,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
+0x00808c50,211,readBodyPose,sHavok,USER_DEFINED,0,41,2,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x00808d30,133,FUN_00808d30,,DEFAULT,0,3,2,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x00808dc0,133,getBodyPosition,sHavok,USER_DEFINED,0,8,2,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
 0x00808e50,316,castRay,sHavok,USER_DEFINED,0,8,3,0,,,havok,address region between havok functions 0x00808180 and 0x00809fb0,,
@@ -9344,7 +9344,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0080d260,3605,createShape,sHavok,USER_DEFINED,0,2,27,0,,,game,default (no library evidence),,
 0x0080e0a0,231,FUN_0080e0a0,,DEFAULT,0,4,4,0,,,game,default (no library evidence),,
 0x0080e190,379,createWorld,sHavok,USER_DEFINED,0,3,14,0,,,game,default (no library evidence),,
-0x0080e310,231,FUN_0080e310,,DEFAULT,0,49,4,0,,,game,default (no library evidence),,
+0x0080e310,231,bodyFromLinkLayoutLocked,sHavok,USER_DEFINED,0,49,4,0,,,game,default (no library evidence),,
 0x0080e400,99,FUN_0080e400,,DEFAULT,0,15,3,0,,,game,default (no library evidence),,
 0x0080e470,72,FUN_0080e470,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x0080e4e0,1245,FUN_0080e4e0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
@@ -13527,13 +13527,13 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00900770,21,FUN_00900770,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00900790,44,FUN_00900790,,DEFAULT,0,18,0,0,,,game,default (no library evidence),,
 0x009007c0,41,FUN_009007c0,,DEFAULT,0,7,0,0,,,game,default (no library evidence),,
-0x009007f0,45,FUN_009007f0,,DEFAULT,0,25,0,0,,,game,default (no library evidence),,
+0x009007f0,45,setTargetPos,uCharacterBase,USER_DEFINED,0,25,0,0,,,game,default (no library evidence),,
 0x00900820,45,FUN_00900820,,DEFAULT,0,5,0,0,,,game,default (no library evidence),,
 0x00900850,35,FUN_00900850,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x00900880,41,FUN_00900880,,DEFAULT,0,9,1,0,,,game,default (no library evidence),,
 0x009008b0,41,FUN_009008b0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x009008e0,44,FUN_009008e0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
-0x00900910,26,FUN_00900910,,DEFAULT,0,24,1,0,,,game,default (no library evidence),,
+0x00900910,26,requestFire,uCharacterBase,USER_DEFINED,0,24,1,0,,,game,default (no library evidence),,
 0x00900930,44,FUN_00900930,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
 0x00900960,41,FUN_00900960,,DEFAULT,0,5,0,0,,,game,default (no library evidence),,
 0x00900990,17,FUN_00900990,,DEFAULT,0,12,0,0,,,game,default (no library evidence),,
@@ -13660,7 +13660,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009050c0,315,FUN_009050c0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00905200,94,FUN_00905200,,DEFAULT,0,6,2,0,,,game,default (no library evidence),,
 0x00905260,100,FUN_00905260,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
-0x009052d0,42,FUN_009052d0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
+0x009052d0,42,requestReload,cThink,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),,
 0x00905300,148,FUN_00905300,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x009053a0,365,FUN_009053a0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),AI,all 2 callers are AI
 0x00905510,76,FUN_00905510,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
@@ -13732,7 +13732,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0090ebb0,433,FUN_0090ebb0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x0090ed70,1898,FUN_0090ed70,,DEFAULT,0,1,6,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x0090f6d0,464,FUN_0090f6d0,,DEFAULT,0,2,3,0,,,game,default (no library evidence),AI,all 2 callers are AI
-0x0090f8a0,144,FUN_0090f8a0,,DEFAULT,0,3,3,0,,,game,default (no library evidence),,
+0x0090f8a0,144,fireWeaponSlot,cThink,USER_DEFINED,0,3,3,0,,,game,default (no library evidence),,
 0x0090f930,855,vfunc_33_applyTargetToUnit,cThink,USER_DEFINED,0,7,6,998,Info:LPC MT DTI,,game,MT vtable cThink slot 33,AI,class cThink
 0x0090fc90,278,FUN_0090fc90,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x0090fdb0,190,targetWorstGrudge,cThink,USER_DEFINED,0,4,2,0,,,game,default (no library evidence),,
@@ -25974,7 +25974,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c79da0,11,FUN_00c79da0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00c79db0,1548,vfunc_413,uWeapon,USER_DEFINED,0,0,4,72,Info:LPC MT DTI,,game,MT vtable uWp6E slot 413,Weapons,class uWeapon
 0x00c7a690,244,vfunc_412,uWeapon,USER_DEFINED,0,0,1,72,Info:LPC MT DTI,,game,MT vtable uWp6E slot 412,Weapons,class uWeapon
-0x00c7a790,39,FUN_00c7a790,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
+0x00c7a790,39,tickTimer,uWeapon,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),,
 0x00c7a7c0,7,vfunc_423,uWeapon,USER_DEFINED,0,0,0,55,Info:LPC MT DTI,,game,MT vtable uWp6E slot 423,Weapons,class uWeapon
 0x00c7a7d0,7,vfunc_415,uWeapon,USER_DEFINED,0,0,0,72,Info:LPC MT DTI,,game,MT vtable uWp6E slot 415,Weapons,class uWeapon
 0x00c7a7e0,7,vfunc_416,uWeapon,USER_DEFINED,0,0,0,72,Info:LPC MT DTI,,game,MT vtable uWp6E slot 416,Weapons,class uWeapon

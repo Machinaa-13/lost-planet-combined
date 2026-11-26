@@ -29,6 +29,7 @@
 #include "freecam.h"
 #include "spawn.h"
 #include "shotcam.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -147,11 +148,12 @@ u8* ControllerOf(u8* unit, int line) {  // uControl: the driven unit at +0x40 (u
     return found;
 }
 const char* ClassOf(u8* obj) {
+    Lp2LockSnap lp2snap150;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = u8*(__fastcall*)(void*, void*);
         u8* dti = ((GetDTI_t)(*(void***)obj)[4])(obj, nullptr);
         return dti ? *(const char**)(dti + 4) : "?";
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return "?"; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap150, "devroom.cpp:150")) { return "?"; }
 }
 bool PosOf(u8* u, float p[3]) {
     __try { memcpy(p, u + 0x30, 12); return std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]); }

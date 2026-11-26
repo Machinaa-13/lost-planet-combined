@@ -150,6 +150,33 @@ TYPE5 = {   # rModel particles (partial; 0x004E09D0)
     0x110: ('6h', 'spin', '3x (base, +-rand) s16 per tick [C]'),
     0x11C: ('2B', 'motionNo', '(base, rand) model motion id (searched in the model motion list) [C]'),
     0x120: ('64s', 'modelPath', 'rModel [C 0x00493AC0]'),
+    # Puff 2026-11-24: +0x10C axis / +0x10D order of the angle block (motion-header layout, 0x004E50E0); +0x11C is a
+    # mesh GROUP id (first mesh of that group in the model's mesh list, 0x004E09D0) -> LP2 kind 5 draw +0xF0
+    0x10C: ('B', 'axis', 'angle block base axis [C]'), 0x10D: ('B', 'rotOrder', '[C]'),
+}
+TYPE15 = {   # Puff 2026-11-24: point light per particle (uPointLight); init 0x004E2B40, light 0x004E65C0 / 0x004F0F10
+    0xAA: ('H', 'lightGroup', 'light mGroup (LP1 bits: 2 scenery, 4 squad, 8 Akrid, 16 humans, 64 eyes) [C]'),
+    0xC0: ('B', 'lightAttr', 'light mAttr (| 0x40) [C]'),
+    0xD0: ('2f', 'start', '(base, +-) mStart = start * scale, cm [C]'), 0xD8: ('2f', 'startSpeed', 'per tick [C]'),
+    0xE0: ('2f', 'end', '(base, +-) mEnd = end * scale, cm [C]'), 0xE8: ('2f', 'endSpeed', 'per tick [C]'),
+    0xF0: ('2f', 'scale', '(base, +-) [C]'), 0xF8: ('2f', 'scaleSpeed', 'per tick [C]'),
+}
+TYPE10 = {   # Puff 2026-11-24: parametric 3D mesh (rings x segments); init 0x004E1C90, draw 0x004F6A50 (LP2 kind 6 is its successor)
+    0xC0: ('2f', 'scale', '(base, +-) [C]'), 0xC8: ('2f', 'scaleSpeed', '[C]'),
+    0xD0: ('2f', 'sizeX', '[C]'), 0xD8: ('2f', 'sizeXSpeed', '[C]'), 0xE0: ('2f', 'sizeY', '[C]'),
+    0xE8: ('2f', 'sizeYSpeed', '[C]'), 0xF0: ('2f', 'sizeZ', '[C]'), 0xF8: ('2f', 'sizeZSpeed', '[C]'),
+    0x100: ('6h', 'angles', '3 x (base, +-) s16 [C]'), 0x10C: ('B', 'axis', '[C]'), 0x10D: ('B', 'rotOrder', '[C]'),
+    0x110: ('6h', 'spin', '[C]'), 0x11C: ('2B', 'animSeq', '[C]'), 0x11E: ('2B', 'animStart', '[C]'),
+    0x120: ('64s', 'animPath', 'rEffectAnimation [C]'), 0x160: ('2f', 'uvScale', '[G]'),
+    0x168: ('B', 'spriteFlags', '[C]'), 0x169: ('B', 'spriteRandMask', '[C]'), 0x16A: ('B', 'animSeqMax', '[C]'),
+    0x16C: ('B', 'drawMode', '0..3: drawers 0x004FE310 / 0x004FF410 / 0x00501800 / 0x00502900 [C]'),
+    0x16D: ('B', 'meshAxis', '0 / 1 / 2: which axis the rings run along [C 0x00504CF0]'),
+    0x170: ('4B', 'tailColorA', '[C]'), 0x174: ('4B', 'tailColorB', '[C]'), 0x178: ('B', 'tailColorOn', '[C]'),
+    0x180: ('H', 'segments', 'around (U) [C]'), 0x184: ('H', 'segFirst', '[C]'), 0x186: ('H', 'segLast', '[C]'),
+    0x188: ('H', 'rings', 'along (V) - 1 [C]'), 0x18C: ('H', 'ringFirst', '[C]'), 0x18E: ('H', 'ringLast', '[C]'),
+    0x190: ('2f', 'radiusA', '-> particle +0x80 [L]'), 0x198: ('2f', 'radiusA2', '[L]'),
+    0x1A0: ('2f', 'lengthA', '-> particle +0x120 [L]'), 0x1A8: ('2f', 'lengthA2', '[L]'),
+    0x1B0: ('2f', 'radiusB', '-> particle +0x88 [L]'), 0x1B8: ('2f', 'radiusB2', '[L]'),
 }
 
 TYPE12 = dict(TYPE0); TYPE12.update({   # glow sprite with view-cone + distance fade (+ optional occlusion); init 0x004DDEC0, draw 0x004F6B30
@@ -236,10 +263,16 @@ MOTION5 = dict(MOTION_HDR); MOTION5.update({   # kinds 5/8: follow an rEffectStr
 MOTION6 = dict(MOTION_HDR); MOTION6.update({   # kinds 6/9: init 0x004DCB20, tick 0x004EBA90 (brief)
     0x10: ('2H', 'ticks', '(base, rand) ticks in this mode [C]; behaviour 0x004DDD80 not decoded [?]'),
 })
-MOTION7 = {   # kinds 7/10 (no direction header): init 0x004DD050, tick 0x004EC0D0 (brief)
-    0x00: ('2f', 'speed', '(base, +-) [C]'), 0x08: ('2f', 'accel', '(base, +-) [C]'),
-    0x10: ('2f', 'v10', '(base, +-) -> state +0x30 [?]'), 0x18: ('2H', 'ticks', '(base, rand) [C]'),
-    # rest -> 0x004DDAE0 (not decoded)
+MOTION7 = {   # kinds 7/10: along a path from the emitter; init 0x004DD050, path 0x004E42C0 / 0x004E4340, position 0x004DDAE0, tick 0x004EC0D0 (Puff 2026-11-24)
+    0x00: ('2f', 'speed', '(base, +-) cm/tick along the path [C]'), 0x08: ('2f', 'accel', '(base, +-) speed += per tick [C]'),
+    0x10: ('2f', 'startDist', '(base, +-) start distance on the path [C]'), 0x18: ('2H', 'ticks', '(base, rand) ticks on the path [C]'),
+    0x1C: ('B', 'releaseMode', 'at the path end: 0 fly on (last direction x speed), 1 last displacement, 2 stay [C]'),
+    0x1D: ('B', 'pathPoints', 'points of the path (element instance +0xB8 buffer, 0x30 each + 0x50) [C 0x00508ED0]'),
+    0x20: ('2f', 'releaseGravity', '[C]'), 0x28: ('2f', 'releaseWindK', '[L]'),
+    0x30: ('2f', 'pathLength', '(base, +-) cm, split into pathPoints - 1 segments [C]'),
+    0x38: ('6f', 'pathBend', '3 x (base, +-) used by the bent path (+0x68) [L]'),
+    0x50: ('16s', 'pathAxis', 'motion-header layout: angles, axis +0x5C (4 = +Z), order +0x5D, useParent +0x5F [C 0x004D2CC0]'),
+    0x68: ('B', 'pathBent', '!= 0: bent path with the angles at +0x70 [C]'),
 }
 
 COLLISION = {   # +0x30 in kinds 2/4/9 (0xA0); 0x004DD3B0, 0x004EDC40
@@ -334,6 +367,8 @@ def parse(path, out=sys.stdout, notes=False):
         elif t == 12: w(dump_table('type 12 block', TYPE12, body, o, indent='      ', notes=notes))
         elif t == 7: w(dump_table('type 7 block', TYPE7, body, o, indent='      ', notes=notes))
         elif t == 9: w(dump_table('type 9 block', TYPE9, body, o, indent='      ', notes=notes))
+        elif t == 15: w(dump_table('type 15 block (point light, Puff)', TYPE15, body, o, indent='      ', notes=notes))
+        elif t == 10: w(dump_table('type 10 block (3D mesh, Puff)', TYPE10, body, o, indent='      ', notes=notes))
         q = o + TYPE_SIZE[t]
         if FADE_SIZE[fk]:
             w(dump_table('fade block (kind %d)' % fk, FADE, body, q, indent='      ', notes=notes))

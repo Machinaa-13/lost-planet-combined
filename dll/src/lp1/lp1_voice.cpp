@@ -29,6 +29,7 @@
 #include "mission.h"
 #include "lp1_voice.h"
 #include "lp1_ak10.h"
+#include "../lp2_locks.h"   // Hang 2026-11-25: LP2 locks left held by a fault in a guarded sound call
 #include "lp1_demo.h"   // Sound 2026-11-24: Lp1DemoBusy (OpeningHush)   // lead 2026-11-03: Lp1Ak10Active (the real uAk10 plays its own music)
 #include <cstdarg>
 #include <cstdint>
@@ -93,27 +94,33 @@ bool NativeFile(const std::string& rel) {
     return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
 }
 BYTE* RawGetResource(BYTE* dti, const char* path) {
+    Lp2LockSnap lp2snap97;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         BYTE* sr = *kPlanetResource;
         return sr ? GetResource(sr, nullptr, dti, path, 1) : nullptr;   // flag 1: load our loose file now
-    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("lp1 voice: getResource fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap97, "lp1_voice.cpp:97")) { Log("lp1 voice: getResource fault %08X (%s)", GetExceptionCode(), path); return nullptr; }
 }
 BYTE* LoadRes(BYTE* dti, const std::string& path, const char* ext) {
     // LP2 makes a resource file it can't open a fatal error ("Failed open file"): check first
     if (!NativeFile(path + ext)) { Log("lp1 voice: %s%s missing (run work\\lp1-port\\lp1_voice.py; relink the copy)", path.c_str(), ext); return nullptr; }
     return RawGetResource(dti, path.c_str());
 }
+// Hang 2026-11-25: LP2's sound calls hold the sSound queue lock and the sResource lock; a fault inside them (addRef
+// DebugBreak()s on a freed request) must give those back, or the next sound job freezes the game (lp2_locks.h)
 bool SafeSePlay(BYTE* res, int req) {
+    Lp2LockSnap snap;
     __try { BYTE* s = *kSound; if (!s || !res) return false; SePlay(s, nullptr, res, req, -1, 0, 0); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFilter(GetExceptionCode())) { Lp2LockHeal(snap, "lp1 voice SE play"); return false; }
 }
 bool SafeSeStop(BYTE* res, int req) {
+    Lp2LockSnap snap;
     __try { BYTE* s = *kSound; if (!s || !res) return false; SeStop(s, nullptr, res, req, -1, 1); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFilter(GetExceptionCode())) { Lp2LockHeal(snap, "lp1 voice SE stop"); return false; }
 }
 bool SafeStream(BYTE* res, int req) {
+    Lp2LockSnap snap;
     __try { BYTE* s = *kSound; if (!s || !res) return false; StreamRequest(s, nullptr, res, req, -1, 0, 0); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __except (Lp2LockFilter(GetExceptionCode())) { Lp2LockHeal(snap, "lp1 voice stream request"); return false; }
 }
 bool StreamPlaying(BYTE* res, int req) {   // a stream voice of this request is busy (start requests only)
     __try {
@@ -298,7 +305,8 @@ void Click(const Row* r, int req) {
 }
 
 void ReleaseStage() {
-    if (g_stageStrq) { __try { Release(g_stageStrq); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+    Lp2LockSnap snap;
+    if (g_stageStrq) { __try { Release(g_stageStrq); } __except (Lp2LockFilter(GetExceptionCode())) { Lp2LockHeal(snap, "lp1 voice release"); } }
     g_stageStrq = nullptr;
     g_stageStrqTried = false;
 }
@@ -374,12 +382,36 @@ int CollectL1(FadeVoice* out, int max, BYTE* except, int onlyReq = -1) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return k;
 }
+// Hang 2026-11-25: a fade keeps raw request pointers for its whole length, but the request is only alive while its
+// voice holds it (+0x4E8): a voice that ends by itself under the fade (d22x01's soundtrack tail when uAk10's BGM 7
+// cross-fades at "Wayne! Over here!") releases it, and LP2 frees it. The level / stop calls queue that request and
+// addRef it (0x0049E450: DebugBreak on a refcount < 1) inside the sSound queue + sResource locks: the fault, caught
+// here, left both locks held and the next frame hung (game\LP2u 20261125-142844, LP2s 142236 / 143808). So each
+// call first checks the voice still plays that request, and a fault gives the locks back.
+bool VoiceStillHolds(const FadeVoice& f) {
+    __try {
+        BYTE* snd = *kSound;
+        uint32_t n = snd ? *(uint32_t*)(snd + kVoiceCount) : 0;
+        if (n > 16) n = 16;
+        for (uint32_t i = 0; i < n; i++) {
+            BYTE* v = snd + kVoices + i * kVoiceSize;
+            uint32_t st = *(uint32_t*)(v + 0x10), ss = *(uint32_t*)(v + 0x14);
+            if (!((st != 0 && ss != 2) || ss == 1 || ss == 5)) continue;
+            if (*(BYTE**)(v + 0x4E8) == f.res && *(int*)(v + 0x1C) == f.a && *(int*)(v + 0x24) == f.b) return true;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return false;
+}
+int g_fadeGone = 0;   // fade voices that ended by themselves (dropped, not touched)
 void SafeVoiceLevel(const FadeVoice& f, float level) {
+    Lp2LockSnap snap;
     __try { BYTE* s = *kSound; if (s) ((VoiceLevel_t)(*(void***)s)[11])(s, nullptr, f.res, f.a, f.b, level); }
-    __except (EXCEPTION_EXECUTE_HANDLER) {}
+    __except (Lp2LockFilter(GetExceptionCode())) { Lp2LockHeal(snap, "lp1 voice fade level"); }
 }
 void SafeVoiceStop(const FadeVoice& f) {
-    __try { BYTE* s = *kSound; if (s) StreamStop(s, nullptr, f.res, f.a, f.b, 1); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    Lp2LockSnap snap;
+    __try { BYTE* s = *kSound; if (s) StreamStop(s, nullptr, f.res, f.a, f.b, 1); }
+    __except (Lp2LockFilter(GetExceptionCode())) { Lp2LockHeal(snap, "lp1 voice stream stop"); }
 }
 int StartFade(float seconds, BYTE* except, double now) {
     g_fadeN = CollectL1(g_fade, 16, except);
@@ -405,6 +437,13 @@ bool FadeTrack(int bgmNo, float seconds, double now) {
     return false;
 }
 void FadeTick(double now) {
+    if (!g_fadeN) return;
+    for (int i = 0; i < g_fadeN;) {   // Hang 2026-11-25: voices that ended under the fade are no longer ours to touch
+        if (VoiceStillHolds(g_fade[i])) { i++; continue; }
+        g_fadeGone++;
+        Event("fade: a voice (request %p, %d/%d) ended by itself under the fade: dropped", g_fade[i].res, g_fade[i].a, g_fade[i].b);
+        g_fade[i] = g_fade[--g_fadeN];
+    }
     if (!g_fadeN) return;
     double k = g_fadeLen > 0 ? 1.0 - (now - g_fadeT0) / g_fadeLen : 0.0;
     if (k <= 0.0) { for (int i = 0; i < g_fadeN; i++) SafeVoiceStop(g_fade[i]); g_fadeN = 0; return; }
@@ -575,7 +614,8 @@ void WatchBossAndClear(double now) {
     bool clear = Lp1MissionTest(15, 31);
     if (clear && !g_clearSeen) {
         g_clearSeen = true;
-        if (g_mission >= 1) {
+        // Flow2 2026-11-25 (Chris: a report after every mission, even LP1): the prologue's Action Report gets it too
+        if (g_mission >= 1 || ReportTakesClear()) {
             if (!FadeRunning()) StartFade(0.5f, nullptr, now);
             // Cine2 2026-11-06 (Chris: "the results music starts the moment the boss dies"): in LP1 the clear cut-scene
             // (d11x00, its own soundtrack) plays first and the results theme belongs to the result screen. With the
@@ -721,6 +761,7 @@ void Lp1VoiceFrame() {
     OnStage(st, now);
     if (st.empty()) return;
     Tick(now);
+    Lp2LockCheckIdle("lp1 voice frame");   // Hang 2026-11-25: a lock leaked by an unguarded path shows in LPC.log
     FadeTick(now);
     OpeningHush();
     WatchZones(now);
@@ -865,6 +906,12 @@ bool Lp1AudioCue(const char* name) {
     if (w0 == "fade") return Lp1MusicFade(words.size() > 1 ? (float)atof(words[1].c_str()) : 2.f);
     if (w0 == "stop") return Lp1MusicFade(0.f);
     if (w0 == "bgm" && words.size() > 1) return Lp1MusicBgm(atoi(words[1].c_str()));
+    if (w0 == "se3d" && words.size() > 2) {   // Sound 2026-11-24: se3d <bank> <request> [metres ahead]: a positional LP1 bank at you
+        bool Lp1ObjSfxTest(const char* bank, int req, float metres);
+        bool ok = Lp1ObjSfxTest(words[1].c_str(), atoi(words[2].c_str()), words.size() > 3 ? (float)atof(words[3].c_str()) : 0.f);
+        Event("cue se3d %s %s: %s", words[1].c_str(), words[2].c_str(), ok ? "played" : "FAILED");
+        return ok;
+    }
     if (w0 == "voice" && words.size() > 2) return Lp1VoicePlay(atoi(words[1].c_str()), atoi(words[2].c_str()));
     if (w0 == "click" && words.size() > 1) {
         for (auto& r : g_rows) if (r.mission == Lp1MissionNumber()) { Click(&r, atoi(words[1].c_str())); Event("cue click %s", words[1].c_str()); return true; }

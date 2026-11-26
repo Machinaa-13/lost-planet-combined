@@ -26,6 +26,10 @@ Analyze (always after a capture, or alone with --side analyze): per view pair, a
     are not flat in the other (white-out snow, flat-white models, black holes);
   - FLIP (Rig 2026-11-24, NVIDIA's perceptual difference, work\tools\flipdiff.py): mean / p95 / % over 0.5 per view and
     <view>_flip.png; unlike D it counts grading, colour and blur too, so D low + FLIP high = a grading / look difference;
+  - screen regions (Ear 2026-11-25): brightness / contrast / saturation / warmth / detail / D per band on the RAW
+    pictures (sky = top third, floor = bottom 30 %, centre = middle quarter x 25-85 % height, effects = D > T_REGION):
+    "region_scores" + a one-line "region_summary" per view ("sky +20 % brighter; floor matches; ..."), also in the
+    findings template and index.html. --outroot DIR reads / writes <DIR>\<stage>\ instead of work\scratch\review;
   - outputs per view: <view>_sheet.png (LP1 / ours / heat map with numbered boxes / FLIP map), <view>_r<n>.png (close-ups of the top
     regions, LP1 left, ours right), and per stage metrics.json, index.html and findings_template.md (numbers filled in,
     judgement left to the reviewer: what / where / severity / owner).
@@ -540,7 +544,82 @@ def analyze_pair(lp1_path, ours_path, mask):
     if abs(m["luma_lp1"] - m["luma_ours"]) > 40:
         flags.append("EXPOSURE %+d" % (m["luma_ours"] - m["luma_lp1"]))
     m["flags"] = flags
+    m["region_scores"], m["region_summary"] = region_scores(A1, A2, D, valid)
     return m, D, A1, A2
+
+
+# Ear 2026-11-25: per screen region scores on the RAW pictures (not equalised), so a finding can read "sky +20 %
+# brighter, floor matches" without opening the sheet. Bands in fractions of the 32:9 frame (x0, y0, x1, y1).
+SCREEN_REGIONS = [("sky", "sky / upper band", (0.0, 0.0, 1.0, 0.33)),
+                  ("floor", "floor / lower band", (0.0, 0.70, 1.0, 1.0)),
+                  ("centre", "centre / characters", (0.375, 0.25, 0.625, 0.85))]
+
+
+def region_scores(A1, A2, D, valid):
+    """brightness / contrast / saturation / warmth / detail / structure per band, plus an 'effects' mask (where the
+    structural difference map D is over T_REGION: snow, fog particles, sparks, missing or extra objects). Positive % =
+    ours has more than LP1. A band 'matches' when brightness is within 8 %, contrast within 15 %, saturation within 20 %,
+    and its mean D stays under 0.6 x the region threshold."""
+    np = _np()
+    from scipy import ndimage as ndi
+    Y1, Y2 = luma(A1), luma(A2)
+
+    def sat(A):
+        mx, mn = A.max(axis=2), A.min(axis=2)
+        return (mx - mn) / np.maximum(mx, 1.0)
+
+    S1, S2 = sat(A1), sat(A2)
+    G1, G2 = ndi.gaussian_gradient_magnitude(Y1, 1.0), ndi.gaussian_gradient_magnitude(Y2, 1.0)
+    masks = []
+    for key, name, (x0, y0, x1, y1) in SCREEN_REGIONS:
+        mk = np.zeros_like(valid)
+        mk[int(y0 * AH):int(y1 * AH), int(x0 * AW):int(x1 * AW)] = True
+        masks.append((key, name, mk & valid))
+    fx = (D > T_REGION) & valid
+    masks.append(("effects", "effects mask (difference map D > %.2f)" % T_REGION, fx))
+
+    def pct(a, b):
+        return round(100.0 * (b - a) / max(abs(a), 1.0), 1)
+
+    out, words = {}, []
+    for key, name, mk in masks:
+        n = int(mk.sum())
+        if n < 20:
+            out[key] = {"name": name, "pct_of_frame": round(100.0 * n / (AW * AH), 2), "empty": True}
+            continue
+        l1, l2 = float(Y1[mk].mean()), float(Y2[mk].mean())
+        c1, c2 = float(Y1[mk].std()), float(Y2[mk].std())
+        s1, s2 = float(S1[mk].mean()), float(S2[mk].mean())
+        w1 = float((A1[..., 0][mk] - A1[..., 2][mk]).mean())   # warmth: red minus blue, 0..255 units
+        w2 = float((A2[..., 0][mk] - A2[..., 2][mk]).mean())
+        g1, g2 = float(G1[mk].mean()), float(G2[mk].mean())
+        r = {"name": name, "pct_of_frame": round(100.0 * n / (AW * AH), 1),
+             "luma_lp1": round(l1, 1), "luma_ours": round(l2, 1), "brightness_pct": pct(l1, l2),
+             "contrast_pct": pct(c1, c2), "saturation_pct": pct(s1 * 100, s2 * 100),
+             "warmth_lp1": round(w1, 1), "warmth_ours": round(w2, 1), "detail_pct": pct(g1, g2),
+             "mean_D": round(float(D[mk].mean()), 3)}
+        bits = []
+        if abs(r["brightness_pct"]) >= 8:
+            bits.append("%+.0f %% %s" % (r["brightness_pct"], "brighter" if r["brightness_pct"] > 0 else "darker"))
+        if abs(r["contrast_pct"]) >= 15:
+            bits.append("contrast %+.0f %%" % r["contrast_pct"])
+        if abs(r["saturation_pct"]) >= 20:
+            bits.append("saturation %+.0f %%" % r["saturation_pct"])
+        if abs(w2 - w1) >= 8:
+            bits.append("warmer" if w2 > w1 else "cooler")
+        if abs(r["detail_pct"]) >= 30:
+            bits.append("detail %+.0f %%" % r["detail_pct"])
+        if key != "effects" and r["mean_D"] >= 0.6 * T_REGION:
+            bits.append("shapes differ (D %.2f)" % r["mean_D"])
+        r["matches"] = not bits
+        r["summary"] = ", ".join(bits) if bits else "matches"
+        out[key] = r
+        label = {"sky": "sky", "floor": "floor", "centre": "centre", "effects": "effects area"}[key]
+        if key == "effects":
+            words.append("%s %.1f %% of the frame%s" % (label, r["pct_of_frame"], (" (" + r["summary"] + ")") if bits else ""))
+        else:
+            words.append("%s %s" % (label, r["summary"]))
+    return out, "; ".join(words)
 
 
 def _font(size):
@@ -679,6 +758,7 @@ def analyze_stage(stage):
         res["views"][v] = m
         print("%s %-22s score %6.1f  mean D %.3f  FLIP %s  regions %d  %s" % (
             stage, v, m["score"], m["mean_D"], m.get("flip", {}).get("mean", "-"), len(m["regions"]), " ".join(m["flags"])))
+        print("    %s" % m.get("region_summary", ""))
     json.dump(res, open(os.path.join(outdir, "metrics.json"), "w"), indent=1)
     write_template(stage, res, outdir)
     write_index(stage, res, outdir)
@@ -708,6 +788,8 @@ def write_template(stage, res, outdir):
                "- FLIP mean %s, p95 %s, %s %% of pixels over 0.5 (perceptual, grading included)" % (
                    m.get("flip", {}).get("mean", "-"), m.get("flip", {}).get("p95", "-"),
                    m.get("flip", {}).get("pct_over_05", "-"))]
+        if m.get("region_summary"):   # Ear 2026-11-25
+            md.append("- screen regions (ours vs LP1, raw pictures): %s" % m["region_summary"])
         for i, r in enumerate(m.get("regions", [])[:9]):
             md.append("  - region %d: %s, %s, %.1f %% of the frame, D %.2f, %s (luma LP1 %s / ours %s)" % (
                 i + 1, r["kind"], r["where"], r["area_pct"], r["D"], r["hint"], r["luma_lp1"], r["luma_ours"]))
@@ -724,6 +806,8 @@ def write_index(stage, res, outdir):
     for v, m in order:
         h.append("<h2>%s: score %s, FLIP %s %s</h2>" % (html.escape(v), m.get("score", 0), m.get("flip", {}).get("mean", "-"),
                                                      html.escape(" ".join(m.get("flags", [])))))
+        if m.get("region_summary"):   # Ear 2026-11-25
+            h.append("<p><b>Screen regions:</b> %s</p>" % html.escape(m["region_summary"]))
         if m.get("sheet"):
             h.append('<img src="%s">' % os.path.basename(m["sheet"]))
         h.append("<table><tr><th>#</th><th>kind</th><th>where</th><th>area %</th><th>D</th><th>hint</th></tr>")
@@ -749,7 +833,12 @@ def main():
                                        "copies keep dying at loads (Failed open file ... .arc 3; 2026-11-08)")
     ap.add_argument("--settle", type=float, default=4.0)
     ap.add_argument("--fresh", action="store_true", help="capture again even when <side>.json exists")
+    ap.add_argument("--outroot", help="folder holding <stage>\\ (default work\\scratch\\review): re-analyse a copy of "
+                                      "someone's shots without overwriting their metrics (Ear 2026-11-25)")
     a = ap.parse_args()
+    global OUTROOT
+    if a.outroot:
+        OUTROOT = os.path.abspath(a.outroot)
     import lp1door as L
     stages = [L.norm_stage(s) for s in a.stages]
 

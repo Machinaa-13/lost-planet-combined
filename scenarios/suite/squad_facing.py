@@ -50,8 +50,13 @@ def run(s):
     s.check("member #2 is there and awake", m.get("present") and m.get("awake"), m=m.get("pos"))
     if not m.get("awake"):
         return
-    p0 = m["pos"]
-    s.teleport(p0[0], p0[1] + 30, p0[2] - 400, settle=1.0)   # beside its run, on the same walkway
+    # Squad3 2026-11-24: member #2 spawns between the closed lock door (z -50290) and a wall 1.1 m north of it: the run
+    # north was into that wall (it only passed through the stuck teleport, off by default now). Put it on the long
+    # straight walkway south of the door (the player's h4..h9 tour line) and run 9 m south and back there.
+    s.ok("mission", "squad", "tp", "#2", "17448", "1490", "-51200", "180")
+    s.sleep(1.0)
+    p0 = [17448.0, 1490.0, -51200.0]
+    s.teleport(p0[0], p0[1] + 30, p0[2] + 400, settle=1.0)   # behind its run, on the same walkway
     ref = None
     want = int(str(m.get("unit", "0")), 16)
     for u in s.units("--kind", "H", "--limit", "0", "--raw"):
@@ -63,7 +68,7 @@ def run(s):
     worst_body = worst_aim = 0.0
     moving = 0
     bodies = []
-    for leg, dz in ((1, 900.0), (2, -900.0)):   # run 9 m one way, then back: the second run turns it around
+    for leg, dz in ((1, -900.0), (2, 900.0)):   # run 9 m one way, then back (Squad3 2026-11-24: south first)
         goal = (p0[0], p0[1], p0[2] + dz if leg == 1 else p0[2])
         s.ok("mission", "squad", "move", "#2", "%.0f" % goal[0], "%.0f" % goal[1], "%.0f" % goal[2])
         last = None

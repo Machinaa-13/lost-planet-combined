@@ -25,6 +25,7 @@
 // constants are taken per instance at creation, uBaseModel::mpMaterials), copying a whole material from a modified
 // model copy. The light group is what makes them dark.
 #include "lpc.h"
+#include "lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <string>
 #include <vector>
 
@@ -96,27 +97,30 @@ void LoadPairs() {
 }
 
 BYTE* Get(const char* path, uint32_t flags) {
+    Lp2LockSnap lp2snap99;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         BYTE* sr = *kPlanetResource;
         if (!sr) return nullptr;
         return (BYTE*)((GetResource_t)0x0049FE10)(sr, nullptr, kTextureDti, path, flags);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap99, "lp1_snowmound.cpp:99")) { return nullptr; }
 }
 
 BYTE* GetModel(const char* path) {
+    Lp2LockSnap lp2snap107;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         BYTE* sr = *kPlanetResource;
         if (!sr) return nullptr;
         return (BYTE*)((GetResource_t)0x0049FE10)(sr, nullptr, kModelDti, path, 0x80);  // resident: cache only
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap107, "lp1_snowmound.cpp:107")) { return nullptr; }
 }
 BYTE* FindMeshes(BYTE* mdl, uint32_t mask, uint32_t verts, int* where) {
     for (int i = 0; i < 0x220; i += 4) {
+        Lp2LockSnap lp2snap115;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
         __try {
             BYTE* blk = *(BYTE**)(mdl + i);
             if ((uintptr_t)blk < 0x10000 || ((uintptr_t)blk & 3)) continue;
             if (*(uint16_t*)blk == mask && *(uint16_t*)(blk + 2) == verts) { *where = i; return blk; }
-        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        } __except (Lp2LockFault(GetExceptionCode(), lp2snap115, "lp1_snowmound.cpp:115")) {}
     }
     return nullptr;
 }
@@ -180,11 +184,12 @@ void Swap(bool on) {
 
 // ---- light group of the live mounds (sPlanetUnit move lines, walked as dev\shotcam.cpp / dev\dig.cpp do)
 const char* UnitClass(BYTE* obj) {
+    Lp2LockSnap lp2snap183;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         using GetDTI_t = BYTE*(__fastcall*)(void*, void*);
         BYTE* dti = ((GetDTI_t)(*(void***)obj)[4])(obj, nullptr);
         return dti ? *(const char**)(dti + 4) : "?";
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return "?"; }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap183, "lp1_snowmound.cpp:183")) { return "?"; }
 }
 BYTE* LineFirst(int line) {
     __try {
