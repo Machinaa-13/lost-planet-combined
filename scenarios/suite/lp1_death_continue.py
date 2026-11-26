@@ -9,6 +9,9 @@ zones and groups after it are undone), no countdown, nothing moves behind the sc
   s223: checkpoint h31 (fired by the door) -> 13/30 -> die at the start: Retry puts you at h31's continue point
         (407, 2197, -55358), 13/23 (set by h31) kept, 13/30 cleared."""
 import math
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from _flow import skip_demos  # Flow3 2026-11-25
 
 NAME = "LP1 death: MISSION FAILED screen, Retry from the checkpoint with LP1's state rules, Restart (s104, s223)"
 NEEDS = None
@@ -66,9 +69,24 @@ def run(s):
     s.check("group 41 (woken after the checkpoint) asleep again", 41 not in st["groups_awake"], awake=st["groups_awake"])
     w = flagword(s, 13)
     s.check("13/30 (set after the checkpoint) cleared", not (w & 0x2), word=hex(w))
-    # Restart: the mission's first stage, flags reset
+    # Flow3 2026-11-25: LP1 builds your character anew at a continue: T-ENG 1000 (ours had LP2's stage value)
+    s.check("Retry: T-ENG 1000 (LP1 loadContinue: new character)", abs(s.read("player.mEnergy", -1) - 1000) < 30,
+            teng=s.read("player.mEnergy", -1))
+    # Restart: LP1 result 4 goes back to the first row of the mission's group (Mission 1: d70000 -> InterMission01 ->
+    # s104); ours reloads the first stage, then plays the rows over it (Flow3 2026-11-25)
     s.ok("mission", "flag", 13, 30, 1)
     die_and_pick(s, 2, "s104 restart")
+    demos = skip_demos(s, 60)
+    s.check("Restart: LP1's d70000 plays before the mission (as LP1's flow row 4)", "d70000" in demos, demos=demos)
+    w = s.wait("ui.intermission", "==", 1, timeout=20)
+    s.check("Restart: then the InterMission screen for Mission 1", w.get("met"), took=w.get("elapsed_s"))
+    s.ok("write", "ui.intermissiontyped", 1)
+    s.sleep(0.5)
+    s.ok("write", "ui.intermissionstart", 1)
+    w = s.wait("ui.intermission", "==", 0, timeout=15)
+    s.check("Restart: START closes it (s104 is in)", w.get("met"))
+    s.sleep(1.5)   # the player reads "not in gameplay" for a moment after the unpause
+    s.check("Restart: T-ENG 1000 at the mission start", abs(s.read("player.mEnergy", -1) - 1000) < 30, teng=s.read("player.mEnergy", -1))
     st = s.ok("mission", "status")
     s.check("Restart: s104 again, checkpoint from its start", st["stage"] == "s104" and st["checkpoint"].get("valid"), stage=st["stage"],
             cp=st["checkpoint"])
@@ -95,3 +113,87 @@ def run(s):
     s.check("at h31's continue point (407, 2197, -55358)", dist(p, [407.0, 2197.0, -55358.0]) < 300, pos=p)
     w = flagword(s, 13)
     s.check("13/23 (h31's own flag) kept, 13/30 cleared", (w & 0x100) and not (w & 0x2), word=hex(w))
+
+
+# ---- Flow3 2026-11-25 (m01-FL21, Play): LP1's continue clears every unit and makes the stage's base set again; zones
+# fire again (s104's h1 radio 40 after each of 6 continues, s111's radio 50 after each of 3, 10.4 s after the arrival);
+# Akrid come back as their zones wake the groups again. Ours: Retry reloads the stage (Lp1MissionRestartNow), the zones
+# are new (unfired), the radio done bits come from the checkpoint's flag snapshot.
+def alive(s, g):
+    return s.ok("mission", "status")["group_units"].get(str(g), {}).get("alive", 0)
+
+
+def base_set(s):
+    """the stage's placed objects and VSs (uOm* / uVs* in the door's per-line class count); group 0's unit count also
+    holds effects and shots, which come and go"""
+    import re
+    txt = s.ok("units").get("units", "")
+    return sum(int(n) for c, n in re.findall(r"\b(u(?:Om|Vs)[0-9A-Fa-f]+) (\d+)", txt))
+
+
+def rebuild(s):
+    s.warp("lp1 104")
+    s.sleep(2.0)
+    base = base_set(s)
+    seq = s.event_seq()
+    s.teleport(588.4, -18357.4 + 50, 7832.9, settle=1.0)
+    e = s.wait_event("lp1_log", since=seq, timeout=8, text="*zone h1 fired*")
+    s.check("s104: h1 (radio 40) fires at the first visit", e.get("ok"))
+    s.ok("mission", "fire", "s7")
+    s.sleep(1.5)
+    g41 = alive(s, 41)
+    s.ok("mission", "kill", 41)
+    s.sleep(2.0)
+    left = alive(s, 41)
+    s.check("s104: group 41 killed before the death", left < g41, before=g41, after=left)
+    for n in range(2):   # LP1: every continue (Play: radio 40 after each of 6)
+        die_and_pick(s, 1, "s104 rebuild retry %d" % (n + 1))
+        now = base_set(s)
+        s.check("s104 retry %d: the stage's base set made again (uOm / uVs: %d, fresh load %d)" % (n + 1, now, base),
+                base > 0 and now == base, now=now, base=base)
+        z = [x for x in s.ok("mission", "zones")["zones"] if x["zone"] == "h1"][0]
+        s.check("s104 retry %d: h1 armed again" % (n + 1), not z["fired"], zone=z)
+        seq = s.event_seq()
+        s.teleport(588.4, -18357.4 + 50, 7832.9, settle=1.0)
+        e = s.wait_event("lp1_log", since=seq, timeout=8, text="*zone h1 fired*")
+        s.check("s104 retry %d: h1 (radio 40) fires again" % (n + 1), e.get("ok"))
+        s.ok("mission", "fire", "s7")
+        s.sleep(1.5)
+        back = alive(s, 41)
+        s.check("s104 retry %d: group 41's Akrid are back when s7 wakes it (%d alive)" % (n + 1, back), back >= g41, back=back, first=g41)
+        s.ok("mission", "kill", 41)
+        s.sleep(1.0)
+    # s111: radio 50 after the arrival, again after a Retry
+    seq = s.event_seq()
+    s.warp("lp1 111")
+    e = s.wait_event("lp1_log", since=seq, timeout=25, text="*radio 33:50*")
+    s.check("s111: radio 50 after the arrival", e.get("ok"))
+    s.sleep(2.0)
+    seq = s.event_seq()
+    die_and_pick(s, 1, "s111 retry")
+    e = s.wait_event("lp1_log", since=seq, timeout=25, text="*radio 33:50*")
+    s.check("s111 retry: radio 50 again (LP1: after each of 3 continues)", e.get("ok"))
+
+
+_run_continue = run
+
+
+def restart_m0(s):
+    """Mission 0's Restart: LP1's group-0 rows are d22x06 -> d22x00 -> Mission00 (flow table rows 0..2); a fresh s223
+    plays both itself (lp1_demo.cpp), so the restart needs no flow entry"""
+    s.warp("lp1 223")
+    skip_demos(s, 40)
+    s.sleep(1.0)
+    die_and_pick(s, 2, "s223 restart")
+    demos = skip_demos(s, 40)
+    s.check("s223 Restart: LP1's rows 0..1 play again (d22x06, d22x00)", demos[:2] == ["d22x06", "d22x00"], demos=demos)
+    s.check("s223 Restart: no InterMission screen (Mission 0 has none)", s.read("ui.intermission", 0) == 0)
+    st = s.ok("mission", "status")
+    # the stage start's own continue zone h30 may already have fired (it sits on the start point)
+    s.check("s223 Restart: s223 from its start", st["stage"] == "s223" and st["checkpoint"].get("from") in ("stage start", "h30"), cp=st["checkpoint"])
+
+
+def run(s):   # noqa: F811  (Flow3: Continue's checks, then the stage rebuild and Mission 0's restart)
+    _run_continue(s)
+    rebuild(s)
+    restart_m0(s)
