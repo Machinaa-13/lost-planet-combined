@@ -121,6 +121,15 @@ def model_block(cv, el):
     L.setf(d, 0x018, "ff", *X.pair(b, o + 0xB8))                 # brightness
     L.setf(d, 0x020, "ff", *X.pair(b, o + 0xC0))                 # uniform scale
     L.setf(d, 0x028, "ff", *X.pair(b, o + 0xC8))
+    sc = el.curve(6) if X.curves_on(cv) else None
+    if sc:
+        # Cine6 2026-11-26: LP1 key curve 6 = the uniform scale over the particle's life (0x004E09D0 reads table +0x18
+        # instead of +0xC0). d22x01_03_s's freeze-road ice shards grow 1 -> 6 in 3 ticks; we drew them at +0xC0's
+        # 0.6, a tenth of LP1's size, hidden in the road (LP1 f440 / f476: a wall of ice). LP2 gets the curve's
+        # final value (the grow-in is 0.1 s).
+        v, r = sc[-1][1], abs(sc[-1][2])
+        L.setf(d, 0x020, "ff", v - r, 2.0 * r)
+        L.setf(d, 0x028, "ff", 0.0, 0.0)
     L.setf(d, 0x030, "II", 0, 0)                                 # no curves
     L.setf(d, 0x038, "I", b[o + 0xAF] if X.SOFT_PARTICLES else 0)
     L.setf(d, 0x03C, "f", 1.0)

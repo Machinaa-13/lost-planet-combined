@@ -53,6 +53,13 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
         r["status"] = Lp1LedgeStatus() + " | " + Lp1MoveStatus();
         return r;
     }
+    if (sub == "vs") {   // VsMove 2026-11-26: your VS on LP1 stages: walk / turn speed / take-off carry (lp1_vsmove.cpp)
+        std::string Lp1VsMoveStatus();
+        Json r = Json::Object();
+        r["ok"] = true;
+        r["status"] = Lp1VsMoveStatus();
+        return r;
+    }
     if (sub == "doorsfx" || sub == "npcaim") {   // Gait 2026-11-08: door sounds / squad aim status (lp1_doorsfx.cpp, lp1_npcaim.cpp)
         Json r = Json::Object();
         r["ok"] = true;
