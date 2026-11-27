@@ -538,6 +538,10 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
             rep["warnings"].append("LP1 mesh %d: stride %d prim %d not handled" % (n, me["stride"], me["prim"]))
             continue
         kind, vf, stride = mat_tpl[me["material"]]
+        if lp1_lod == "near" and m.d[m.o_mesh + 0x34 * n + 5] == 0xFE:
+            # Hive3 2026-11-26: LP1's far set left out (see the LOD mask below)
+            rep["dropped"]["LP1 far-LOD mesh (0xFE) left out: near set only, always drawn"] += 1
+            continue
         tris = m.triangles(me)
         if not tris:
             continue
@@ -613,8 +617,14 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
         # only". That is right where the near set covers the far one (s111_s: with both drawn, its far shell lay over
         # the near one as a pinwheel of triangles). Elsewhere (s104 uwamono7 / souko_soto / zimen2, s102_10, s121)
         # LP1's far meshes also hold geometry the near set lacks, which LP1 shows from afar; there both stay drawn.
+        # Hive3 2026-11-26 (s111): lp1_lod="near": the far set is left out above and the near set gets 0xFF. With the masks
+        # mapped, LP2 drew s111_s's FAR set at every s111 view (A/B in LP2m: zeroing the 0x0E meshes' pass mask took the
+        # sac, the boss chamber's ceiling and walls away; zeroing the 0x01 meshes changed nothing): LP2 switches by the
+        # header distances (+0x70, 1000 / 3000) from the model's centre, and the hive dome is far bigger than that. So
+        # ours showed LP1's coarse distant shell (shallow nest holes, a601-flat lighting, material x0.9) where LP1 shows
+        # its near set (deep holes; the chamber's x3.0 / x3.5 lightmap materials).
         use_lod = USE_LP1_LOD if lp1_lod is None else lp1_lod
-        lod = {0x01: 0x01, 0xFE: 0x0E}.get(lod1, 0xFF) if use_lod else 0xFF
+        lod = 0xFF if lp1_lod == "near" else ({0x01: 0x01, 0xFE: 0x0E}.get(lod1, 0xFF) if use_lod else 0xFF)
         out.meshes.append(dict(mask=mask, vcount=cnt, packed=(me["group"] & 0xFFF) | (mat << 12) | (lod << 24),
                                b8=1, order=order if kind in ("lightmap_am", "alpha_blend") else 0, stride=stride, prim=3,
                                vstart=first, voff=voffs[key], vfmt=vf, istart=len(out.indices), icount=len(idx),
