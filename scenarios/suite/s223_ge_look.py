@@ -34,7 +34,7 @@ def run(s):
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
     s.cleanups.append(lambda: s.call("mission", "tough", "pin", "off"))
     s.warp("lp1 104")
-    s.warp("lp1 223")
+    s.warp("lp1 223", fresh=True)   # a mission start: an earlier scenario may leave s223 at a late checkpoint
     skip_demos(s)
     s.ok("cheat", "god", "on")
     s.ok("cheat", "notarget", "on")
