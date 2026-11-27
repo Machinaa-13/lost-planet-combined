@@ -358,6 +358,15 @@ const Field kFields[] = {
     {"fp.near", "feel", FEEL(fpNearNow), T::F32, 0, 0, false, "camera", "near plane in use in first person, cm"},
     {"dev.turnY", "feel", FEEL(devTurnY), T::F32, -2000, 2000, true, "player", "test input: fake mouse pitch, degrees per second (+ = mouse down)"},
     {"dev.rstick", "feel", FEEL(devRStick), T::I32, -32767, 32767, true, "player", "test input: right stick x held (+-32767, + = right) through the game's pad path (pad dead zone, curve, speed); 0 = off (VsMove)"},
+    // VsMove2 2026-11-26: raw mouse path test input + counters (feel.cpp MouseCounts, mouse.cpp hkSight, sprint.cpp dev.turn); write 0 to reset
+    {"dev.mouseRaw", "feel", FEEL(devMouseRaw), T::I32, -2000, 2000, true, "player", "test input: raw mouse x counts added to sMouse lX (x its scale) in every camera update, read by the raw camera turn like a real mouse; 0 = off (VsMove2)"},
+    {"feel.mouseReads", "feel", FEEL(mouseReads), T::U32, 0, 4e9, true, "player", "camera updates that got dev.mouseRaw counts (VsMove2)"},
+    {"feel.sightCalls", "feel", FEEL(sightCalls), T::U32, 0, 4e9, true, "player", "camera sight updates (hkSight) so far (VsMove2)"},
+    {"feel.sightCounts", "feel", FEEL(sightCounts), T::F32, -1e9, 1e9, true, "player", "mouse x counts the raw camera turn used, signed sum (VsMove2)"},
+    {"feel.sightYaw", "feel", FEEL(sightYaw), T::F32, -1e9, 1e9, true, "player", "yaw degrees the raw camera turn applied, signed sum (VsMove2)"},
+    {"feel.turnCounts", "feel", FEEL(turnCounts), T::F32, -1e9, 1e9, true, "player", "counts dev.turn asked for, signed sum (VsMove2)"},
+    {"feel.zoomBase", "feel", FEEL(zoomBase), T::F32, 0, 0, false, "camera", "the follow mode's unzoomed zoomNow the mouse sensitivity is relative to (1 on foot, 1.40625 in a VS) (VsMove2)"},
+    {"feel.turnLost", "feel", FEEL(turnLost), T::F32, -1e9, 1e9, true, "player", "dev.turn counts dropped before a camera update used them (VsMove2)"},
     // dev tools (dev.cpp)
     {"dev.fly", nullptr, 0, T::Fn, 0, 1, true, "player", "F5 fly on/off", GetFly, SetFly},
     {"dev.speed", nullptr, 0, T::Fn, 0, 3, true, "player", "F6 speed level 0..3 = x1/x2/x4/x8", GetSpeed, SetSpeed},

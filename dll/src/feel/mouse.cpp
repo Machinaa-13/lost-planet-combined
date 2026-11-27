@@ -50,6 +50,16 @@ static float ZoomNow(uint8_t* cam) {
     float z = *(float*)(cam + kZoomNow);
     return z > 0.01f ? z : 1.f;
 }
+// VsMove2 2026-11-26: the follow mode's unzoomed zoomNow: 1 on foot (as before); in a VS (1.40625) followed while the zoom
+// level is 0 (not sniper; so the on-foot -> VS camera blend and a zoom-out blend count as unzoomed), kept while zoomed in.
+static float g_zoomBase = 1.f;
+static float ZoomRelative(uint8_t* cam) {
+    float z = ZoomNow(cam);
+    if (!IsVS(cam)) g_zoomBase = 1.f;  // on foot as before: the unzoomed view is 1 (shoulder aim may raise zoomNow at level 0)
+    else if (cam[kZoomLevel] == 0 && cam[kZoomSniper] == 0) g_zoomBase = z;
+    g_set.zoomBase = g_zoomBase;
+    return g_zoomBase > 0.01f ? z / g_zoomBase : z;
+}
 static bool Aiming(uint8_t* cam) {
     return cam[kZoomLevel] != 0 || cam[kZoomSniper] != 0 || ZoomNow(cam) > 1.01f;
 }
@@ -164,6 +174,7 @@ static void __fastcall hkSight(SightControl* sc, void* edx, float* basis, float*
     }
     float dx = 0.f, dy = 0.f;
     bool haveMouse = MouseCounts(&dx, &dy);
+    g_set.sightCalls++;  // VsMove2 2026-11-26: door feel.sightCalls
     uint32_t mode = *(uint32_t*)(cam + kCamMode);
     if (g_set.diagnostics) Diagnose(sc, cam, dx);
     if (g_set.lockedReticle) sc->margin = 0.f;
@@ -188,7 +199,11 @@ static void __fastcall hkSight(SightControl* sc, void* edx, float* basis, float*
     // degrees per count for this situation
     float sens = IsVS(cam) ? g_set.sensVS : g_set.sensFoot;
     if (!IsVS(cam) && Aiming(cam)) sens = g_set.sensAim;
-    if (g_set.aimScaleWithZoom && ZoomNow(cam) > 1.01f) sens /= ZoomNow(cam);
+    // VsMove2 2026-11-26: divide by the zoom relative to the mode's own unzoomed view. A VS camera sits at zoomNow
+    // 1.40625 with no zoom at all (zoom level 0: LP2's VS view is 32 deg against 45), so dividing by zoomNow itself
+    // turned VSSensitivity 0.05 into 0.0356 deg per count (door dev.turn / dev.mouseRaw in uVs04: 0.71 of the asked rate).
+    float zoomRel = ZoomRelative(cam);
+    if (g_set.aimScaleWithZoom && zoomRel > 1.01f) sens /= zoomRel;
     float yawDeg = dx * sens;                    // right = positive (same sign as the game's stick x)
     float pitchDeg = -dy * sens * g_set.yScale;  // mouse forward (lY < 0) = look up, as the game's stick y
     if (sc->reversePad & 1) pitchDeg = -pitchDeg;  // the game's own invert options
@@ -202,6 +217,8 @@ static void __fastcall hkSight(SightControl* sc, void* edx, float* basis, float*
     } else if (yawDeg != 0.f || pitchDeg != 0.f) {
         RotateSight(sc, cam, basis, sight, center, yawDeg, pitchDeg);
     }
+    g_set.sightCounts += dx;  // VsMove2 2026-11-26: door feel.sightCounts / feel.sightYaw (what the raw path turned)
+    g_set.sightYaw += yawDeg;
     oSight(sc, edx, basis, sight, p4, center, tgtDist, zoom, cam);  // zero stick: limits, distance, flags
     if (dx != 0.f || dy != 0.f) sc->padMoveFlag = 1;  // the player is turning (stops auto-centering)
 }

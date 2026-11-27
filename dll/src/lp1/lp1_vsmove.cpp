@@ -15,8 +15,25 @@
 // 0x00B19742 `mov ecx, 0x108`, step 1 at 0x00B29928 `mov eax, 0x108`) compare against 0xFFFF instead (no such area),
 // so the walk is LP2's normal one, which is LP1's. Restored when the LP1 stage goes away: LP2's own 1-08 keeps its
 // prologue walk, every other LP2 chapter never had the special case.
+//
+// VsMove2 2026-11-26 (Chris: "for the VS, if LP2 movement is better keep it, and camera"): every LP1 VS rule here
+// follows the host rule [Rules] VsMovement (Movement = the MOVEMENT preset, the default; or Hybrid / LP2 / LP1):
+//   rule                        LP1   LP2   Hybrid (the lead's picks)
+//   turn cap 256 (VsTurnLp1)    LP1   LP2   LP1 (LP2's 127 deg/s leaves the body behind the mouse)
+//   stick curve (VsStickLp1)    LP1   LP2   LP1
+//   walk start (VsStartLp1)     LP1   LP2   LP2 (snappier)
+//   uVs04 stop (VsStopLp1)      LP1   LP2   LP1 (no 1-2 m slide)
+//   jump-from-walk (VsCarryLp1) LP1   LP2   LP2 (keeps the momentum)
+//   door boxes (VsDoorLp1)      LP1   LP2   LP1 (LP1's door collision holds a VS as an upright cylinder: s111 east dip)
+//   landing (VsLandLp1)         LP1   LP2   LP1 (faster)
+//   capsule (VsShapeLp1)        LP1   LP2   LP1 (LP1's maps were built for it)
+//   walk speed (VsMoveLp1)      on in all three: LP2's walk is LP1's; only the borrowed area 1-08's prologue walk goes
+//   VS camera                   LP2's in all three (the personal [Camera] Lp1CameraStyle is the LP1 one)
+// An [LP1Test] / [Feel] key present in LPC.ini still wins (dev override). Read at every stage load and once a second.
 #include "../lpc.h"
 #include "mission.h"
+#include "lp1_teng.h"      // HostRule
+#include "../feel/feel.h"  // feel::g_set.vsStickLp1 (mouse.cpp reads it)
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -149,36 +166,47 @@ bool Lp1Shape(u8 type, float* r, float* h) {
     if (type == 4 || type == 5) { *r = 150.f; *h = 180.f; return true; }
     return false;
 }
+bool g_turnWritten = false, g_shapeWritten = false;   // VsMove2: what we changed in the unit you sit in
+const char* PresetName();
 void TurnLeave() {
     if (g_turnUnit) {   // the frame you leave it: still the unit you sat in
-        Wr(g_turnUnit + 0x13C6, g_turnOld);
-        if (g_shapeOld[0] > 0.f) { Wr(g_turnUnit + 0xEB0, g_shapeOld[0]); Wr(g_turnUnit + 0xEB4, g_shapeOld[1]); }
+        if (g_turnWritten) Wr(g_turnUnit + 0x13C6, g_turnOld);
+        if (g_shapeWritten && g_shapeOld[0] > 0.f) { Wr(g_turnUnit + 0xEB0, g_shapeOld[0]); Wr(g_turnUnit + 0xEB4, g_shapeOld[1]); }
     }
+    g_turnWritten = g_shapeWritten = false;
     g_turnUnit = nullptr;
     g_shapeOld[0] = g_shapeOld[1] = 0.f;
 }
 void Turn(u8* me, bool vs) {
-    if ((!g_turnLp1 && !g_shapeOn) || !vs) { TurnLeave(); return; }
+    if (!vs) { TurnLeave(); return; }   // VsMove2: stays in the unit with both off, so a rule change gives LP2's values back
     u8 type = 0;
     Rd(me + 0x1E, &type);
     float lr = 0, lh = 0;
-    bool shape = g_shapeOn && Lp1Shape(type, &lr, &lh);
+    bool lp1Shape = Lp1Shape(type, &lr, &lh);
+    bool shape = g_shapeOn && lp1Shape;
     if (me != g_turnUnit) {
         TurnLeave();
         if (!Rd(me + 0x13C6, &g_turnOld)) return;
         g_turnUnit = me;
-        if (shape) { Rd(me + 0xEB0, &g_shapeOld[0]); Rd(me + 0xEB4, &g_shapeOld[1]); }
-        Lp1MissionLog("vs move: your VS (type %02X) turns at %d (LP2 %d: %.0f -> %.0f deg/s), capsule %s (LP2 %.0f / %.0f)", type,
+        g_turnWritten = g_shapeWritten = false;
+        if (lp1Shape) { Rd(me + 0xEB0, &g_shapeOld[0]); Rd(me + 0xEB4, &g_shapeOld[1]); }
+        Lp1MissionLog("vs move: your VS (type %02X) turns at %d (LP2 %d: %.0f -> %.0f deg/s), capsule %s (LP2 %.0f / %.0f); VS rules %s", type,
                       g_turnLp1 ? g_turnLp1 : g_turnOld, g_turnOld, g_turnOld * 360.0 / 4096 * 30,
                       (g_turnLp1 ? g_turnLp1 : g_turnOld) * 360.0 / 4096 * 30, shape ? "LP1's 150 / 180" : "LP2's",
-                      g_shapeOld[0], g_shapeOld[1]);
+                      g_shapeOld[0], g_shapeOld[1], PresetName());
     }
     short v = 0;
-    if (g_turnLp1 && Rd(me + 0x13C6, &v) && v != (short)g_turnLp1) { Wr(me + 0x13C6, (short)g_turnLp1); g_turnWrites++; }
+    if (g_turnLp1 && Rd(me + 0x13C6, &v) && v != (short)g_turnLp1) { Wr(me + 0x13C6, (short)g_turnLp1); g_turnWrites++; g_turnWritten = true; }
+    else if (!g_turnLp1 && g_turnWritten) { Wr(me + 0x13C6, g_turnOld); g_turnWritten = false; }   // VsMove2: the rule went to LP2's
     float r = 0, h = 0;
     if (shape && g_shapeOld[0] > 0.f && Rd(me + 0xEB0, &r) && Rd(me + 0xEB4, &h) && (r != lr || h != lh)) {
         Wr(me + 0xEB0, lr);
         Wr(me + 0xEB4, lh);
+        g_shapeWritten = true;
+    } else if (!shape && g_shapeWritten && g_shapeOld[0] > 0.f) {
+        Wr(me + 0xEB0, g_shapeOld[0]);
+        Wr(me + 0xEB4, g_shapeOld[1]);
+        g_shapeWritten = false;
     }
 }
 
@@ -191,7 +219,9 @@ void Turn(u8* me, bool vs) {
 // direction is taken back (sideways and vertical moves, e.g. sliding down a rock face, stay); in a jump only up to the
 // fading walk's share (last walk speed x the layer's remaining blend weight), so the take-off motion's own creep stays
 // (LP1 uVs00, s223 bay: 34 cm in 0.3 s; ours was 214). [LP1Test] VsCarryLp1=1.
-int g_carryOn = 1;
+int g_carryOn = 1;   // walk -> jump take-back (VsCarryLp1)
+int g_stopOn = 1;    // VsMove2: walk -> stand take-back for uVs04 (VsStopLp1; was part of VsCarryLp1)
+int g_doorOn = 1;    // VsMove2: LP1 door boxes hold a VS as an upright cylinder (VsDoorLp1; lp1_doors.cpp PushVsCylinder)
 struct Carry {
     u8* unit = nullptr;
     unsigned short act = 0xFFFF, winAct = 0;
@@ -205,7 +235,7 @@ Carry g_c;
 unsigned g_carryWins = 0, g_carryFrames = 0;
 float g_carryCm = 0, g_carryLastCm = 0;
 void CarryFrame(u8* me, bool vs, double now) {
-    if (!g_carryOn || !vs) { g_c = Carry(); return; }
+    if ((!g_carryOn && !g_stopOn) || !vs) { g_c = Carry(); return; }
     unsigned short act = 0;
     float p[3];
     u8 type = 0;
@@ -227,7 +257,7 @@ void CarryFrame(u8* me, bool vs, double now) {
             if (dt > 0.001 && dt < 0.1) g_c.speed = g_c.speed > 0.f ? 0.7f * g_c.speed + 0.3f * (float)(l / dt) : (float)(l / dt);
         }
     }
-    if (g_c.act == 0x0200 && act != 0x0200 && (act == 0x0300 || (act == 0x0000 && type == 4)) &&
+    if (g_c.act == 0x0200 && act != 0x0200 && ((act == 0x0300 && g_carryOn) || (act == 0x0000 && type == 4 && g_stopOn)) &&
         (g_c.dir[0] != 0.f || g_c.dir[1] != 0.f)) {
         g_c.win = true; g_c.winAct = act; g_c.t0 = now; g_carryWins++; g_carryLastCm = 0;
     }
@@ -260,7 +290,9 @@ void CarryFrame(u8* me, bool vs, double now) {
     for (int i = 0; i < 3; i++) g_c.prev[i] = p[i];
 }
 
+double g_rulesAt = 0;
 void OnFrame(const char*, double now, float) {
+    if (now - g_rulesAt > 1.0 || now < g_rulesAt) { g_rulesAt = now; ReadIni(); ApplyStart(true); }   // VsMove2: a host rule change mid-stage
     if (g_on && !g_sites[0].patched && g_ok) Apply(true, "LP1 stage frame");
     if (g_landOn) Landing();
     u8* me = (u8*)Lp1MissionPlayer();
@@ -278,23 +310,51 @@ const Lp1StageHook kHook = {"vs move: LP1 VS walk / turn / take-off (Pace, VsMov
 }  // namespace
 
 bool Lp1VsMoveActive() { return g_sites[0].patched; }
+bool Lp1VsDoorCylinder() { return g_doorOn != 0; }   // VsMove2: lp1_doors.cpp
 unsigned Lp1VsLandFrames() { return g_landFrames; }
 std::string Lp1VsMoveStatus() {   // VsMove 2026-11-26: door `read lp1.vsMove`
-    char b[320];
-    _snprintf_s(b, _TRUNCATE, "walk %s, uVs04 start %s, capsule %s; turn %d (%s, %u writes); carry %s: %u windows, %u frames, %.0f cm taken back (last %.0f); landing %u",
-                g_sites[0].patched ? "LP1" : "LP2", g_startPatched ? "LP1" : "LP2", g_shapeOld[0] > 0.f ? "LP1" : "LP2", g_turnLp1, g_turnUnit ? "in your VS" : "not in a VS", g_turnWrites,
-                g_carryOn ? "on" : "off", g_carryWins, g_carryFrames, g_carryCm, g_carryLastCm, g_landFrames);
+    char b[480];
+    _snprintf_s(b, _TRUNCATE, "VS rules %s; walk %s, uVs04 start %s, capsule %s; turn %d (%s, %u writes); jump carry %s, uVs04 stop %s: %u windows, %u frames, %.0f cm taken back (last %.0f); door cylinder %s; landing %s (%u); stick %s",
+                PresetName(), g_sites[0].patched ? "LP1" : "LP2", g_startPatched ? "LP1" : "LP2", g_shapeWritten ? "LP1" : (g_shapeOn ? "LP1 (not written)" : "LP2"), g_turnLp1, g_turnUnit ? "in your VS" : "not in a VS", g_turnWrites,
+                g_carryOn ? "LP1" : "LP2", g_stopOn ? "LP1" : "LP2", g_carryWins, g_carryFrames, g_carryCm, g_carryLastCm, g_doorOn ? "LP1" : "LP2",
+                g_landOn ? "LP1" : "LP2", g_landFrames, feel::g_set.vsStickLp1 ? "LP1" : "LP2");
     return b;
 }
 
 namespace {
+// VsMove2 2026-11-26: the VS movement preset (table at the top). [Rules] VsMovement = Movement (follow [Rules] Movement,
+// the default) / Hybrid / LP1 / LP2; a co-op guest gets the host's through HostRule().
+enum Preset { kHybrid = 0, kLp1 = 1, kLp2 = 2 };
+Preset g_preset = kHybrid;
+Preset ParsePreset(const std::string& v, Preset def) {
+    if (_stricmp(v.c_str(), "LP1") == 0) return kLp1;
+    if (_stricmp(v.c_str(), "LP2") == 0) return kLp2;
+    if (_stricmp(v.c_str(), "Hybrid") == 0) return kHybrid;
+    return def;
+}
+// an [LP1Test] / [Feel] key written in LPC.ini wins over the preset (dev override)
+int IniOr(const wchar_t* sec, const wchar_t* key, int presetValue) {
+    int v = GetPrivateProfileIntW(sec, key, -12345, (g_gameDir + L"\\LPC.ini").c_str());
+    return v == -12345 ? presetValue : v;
+}
 void ReadIni() {
-    g_turnLp1 = GetPrivateProfileIntW(L"LP1Test", L"VsTurnLp1", 256, (g_gameDir + L"\\LPC.ini").c_str());
-    g_carryOn = GetPrivateProfileIntW(L"LP1Test", L"VsCarryLp1", 1, (g_gameDir + L"\\LPC.ini").c_str());
-    g_shapeOn = GetPrivateProfileIntW(L"LP1Test", L"VsShapeLp1", 1, (g_gameDir + L"\\LPC.ini").c_str());
-    g_startOn = GetPrivateProfileIntW(L"LP1Test", L"VsStartLp1", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    std::string vm = HostRule("VsMovement");
+    Preset p = ParsePreset(HostRule("Movement"), kHybrid);
+    if (!vm.empty() && _stricmp(vm.c_str(), "Movement") != 0) p = ParsePreset(vm, p);
+    if (p != g_preset) Lp1MissionLog("vs move: VS rules %s -> %s", PresetName(), p == kLp1 ? "LP1" : p == kLp2 ? "LP2" : "Hybrid");
+    g_preset = p;
+    bool lp1 = p == kLp1, hyb = p == kHybrid;
+    g_turnLp1 = IniOr(L"LP1Test", L"VsTurnLp1", lp1 || hyb ? 256 : 0);
+    g_shapeOn = IniOr(L"LP1Test", L"VsShapeLp1", lp1 || hyb);
+    g_startOn = IniOr(L"LP1Test", L"VsStartLp1", lp1);
+    g_stopOn = IniOr(L"LP1Test", L"VsStopLp1", lp1 || hyb);
+    g_carryOn = IniOr(L"LP1Test", L"VsCarryLp1", lp1);
+    g_doorOn = IniOr(L"LP1Test", L"VsDoorLp1", lp1 || hyb);
+    g_landOn = IniOr(L"LP1Test", L"VsLandLp1", lp1 || hyb);
+    feel::g_set.vsStickLp1 = IniOr(L"Feel", L"VsStickLp1", lp1 || hyb) != 0;
     if (g_turnLp1 < 0 || g_turnLp1 > 4096) g_turnLp1 = 256;
 }
+const char* PresetName() { return g_preset == kLp1 ? "LP1" : g_preset == kLp2 ? "LP2" : "Hybrid"; }
 }  // namespace
 
 void Lp1VsMoveInstall() {
@@ -302,8 +362,7 @@ void Lp1VsMoveInstall() {
     if (done) return;
     done = true;
     g_on = GetPrivateProfileIntW(L"LP1Test", L"VsMoveLp1", 1, (g_gameDir + L"\\LPC.ini").c_str());
-    g_landOn = GetPrivateProfileIntW(L"LP1Test", L"VsLandLp1", 1, (g_gameDir + L"\\LPC.ini").c_str());
-    ReadIni();   // VsMove: VsTurnLp1 / VsCarryLp1 / VsShapeLp1 / VsStartLp1
+    ReadIni();   // VsMove2: the VS movement preset + the dev overrides (VsTurnLp1 ... VsLandLp1, [Feel] VsStickLp1)
     Lp1MissionAddHook(&kHook);
-    Log("lp1 vs move: %s ([LP1Test] VsMoveLp1=%d): on LP1 stages the VS walks without LP2's area 1-08 prologue walk", g_on ? "on" : "off", g_on);
+    Log("lp1 vs move: %s ([LP1Test] VsMoveLp1=%d): on LP1 stages the VS walks without LP2's area 1-08 prologue walk; VS rules %s", g_on ? "on" : "off", g_on, PresetName());
 }

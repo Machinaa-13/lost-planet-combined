@@ -473,3 +473,4 @@ address,kind,namespace,name,confidence,evidence
 0x009c0aa0,function,cScrAdj,createProperty,high,"VsMove 2026-11-26: mRadius +0xA0, mHeight +0xA4 (LP2 +0xB0 / +0xB4); in uCharacter at +0xF50; uVs04/05 150/180, uVs00/08 180/120, uVsE3 150/100"
 0x00453480,function,sPad,readXInput,medium,"VsMove 2026-11-26: per-pad read: type +7 0 = detect again every 1 s (0x004531D0), 2 = DirectInput, else XInputGetState"
 0x00453860,function,sPad,detectXInput,medium,"VsMove 2026-11-26: XInputGetCapabilities; subtype -> +7 via table 0x00CD2578 (subtype 1 gamepad -> 3 = XInput)"
+0x0043F170,function,sCollision,capsuleAdjust,medium,"VsMove2 2026-11-26: cScrAdj::adjust (0x009C1270) sweeps the unit capsule (foot + radius +0xA0 .. + height +0xA4, mask +0xB0) against stage faces with it; the VS ground support over s111's east dip comes from here (not yet ported)"

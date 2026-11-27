@@ -6,7 +6,10 @@ Real LP1 (game\LP1t, s111 uVs04, same start points; work\scratch\vsmove\lp1_*.js
   564: LP2's uVs04 start motions 0x04 / 0x02); let go of W: 1..16 cm on (ours 84..177).
 - W + Space at 1 s: 6 cm in the first 0.3 s of the jump (ours ~100), 471 cm at 1.2 s.
 - capsule (cScrAdj) radius 150 / height 180 (LP2 180 / 120).
-Fixes: lp1_vsmove.cpp ([LP1Test] VsTurnLp1 / VsStartLp1 / VsCarryLp1 / VsShapeLp1), feel\mouse.cpp ([Feel] VsStickLp1)."""
+Fixes: lp1_vsmove.cpp ([LP1Test] VsTurnLp1 / VsStartLp1 / VsCarryLp1 / VsShapeLp1), feel\mouse.cpp ([Feel] VsStickLp1).
+VsMove2 2026-11-26: these are the VS movement preset LP1 now ([Rules] VsMovement=LP1, written for the run); the default
+Hybrid keeps LP2's walk start and jump-from-walk carry (snappier / keeps the momentum) and LP1's turn, stick, stop,
+landing, capsule: checked at the end."""
 import math
 import time
 
@@ -153,6 +156,7 @@ def run(s):
         s.cleanups.append(lambda f=f: s.call("write", f, 0))
     s.party(False)
     s.cleanups.append(lambda: s.party(True))
+    s.ini("Rules.VsMovement", "LP1")   # VsMove2: the LP1 preset (all LP1 rules); read again once a second
     s.warp("lp1 111")
     s.sleep(2.0)
     hint(s)
@@ -206,3 +210,30 @@ def run(s):
     s.number("takeoff_carry_cm", round(c03), " cm in 0.3 s (LP1 6, LP2 ~100)")
     s.check("jump from a walk: under 40 cm in the first 0.3 s (LP1 6)", c03 <= 40, carry=round(c03))
     s.check("1.2 s into the jump: ~471 cm (LP1) within 50", abs(c12 - 471) <= 50, d=round(c12))
+
+    # VsMove2 2026-11-26: the default preset Hybrid = LP2's walk start and jump carry, LP1's turn / stop / capsule
+    s.ini("Rules.VsMovement", "Hybrid")
+    s.sleep(1.5)
+    st = str((s.call("mission", "vs") or {}).get("status", ""))
+    s.check("VS rules follow [Rules] VsMovement (Hybrid)", "VS rules Hybrid" in st, status=st[:80])
+    s.check("Hybrid: turn speed stays LP1's 256", s.read("player.mTurnSpeed", 0) == 256)
+    rows = walk(s, 2.5)
+    i0 = next(i for i, r in enumerate(rows) if r[2] == 0x200)
+    h05 = math.dist(rows[i0][1][::2], at(rows, i0, 0.5)[1][::2])
+    i1 = next(i for i in range(i0, len(rows)) if rows[i][2] != 0x200)
+    hslide = math.dist(rows[i1][1][::2], rows[-1][1][::2])
+    s.number("hybrid_walk_05s_cm", round(h05), " cm (LP2's start motions ~257, LP1 181)")
+    s.check("Hybrid: LP2's snappier walk start (over 220 cm at 0.5 s)", h05 > 220, d05=round(h05))
+    s.check("Hybrid: LP1's stop (within 40 cm)", hslide <= 40, slide=round(hslide))
+    st2 = {"d": 0}
+    def jump2(t):
+        if st2["d"] == 0 and t >= 1.0:
+            s.call("write", "dev.keys2", 2); st2["d"] = 1
+        if st2["d"] == 1 and t >= 1.25:
+            s.call("write", "dev.keys2", 0); st2["d"] = 2
+    rows = walk(s, 3.0, extra=jump2)
+    j0 = next((i for i, r in enumerate(rows) if r[2] == 0x300), None)
+    if j0 is not None:
+        hc = math.dist(rows[j0][1][::2], at(rows, j0, 0.3)[1][::2])
+        s.number("hybrid_takeoff_carry_cm", round(hc), " cm in 0.3 s (LP2 ~100, LP1 6)")
+        s.check("Hybrid: LP2's jump keeps the walk's momentum (over 50 cm in 0.3 s)", hc > 50, carry=round(hc))
