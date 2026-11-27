@@ -113,7 +113,7 @@ volatile float g_cullSample[2][4];          // last tested sprite (x, y, z, weig
 constexpr int kBiasUnits = 48;
 constexpr int kDemoUnits = 24;             // Cine4 2026-11-25: cut-scene effect units with LP1 GPU flakes (rows kBiasUnits + k)
 constexpr int kTabUnits = kBiasUnits + kDemoUnits;
-struct BiasUnit { uintptr_t base, end; int row; };   // row = set index (Blizzard 2026-11-24: g_gpuFlags)
+struct BiasUnit { uintptr_t base, end; int row; bool core; };   // row = set index (Blizzard 2026-11-24: g_gpuFlags); core = camera weather (Lumen6)
 BiasUnit g_biasTab[2][kTabUnits]; volatile LONG g_biasTabN[2], g_biasCur;   // our LP1 effect units (instances array)
 int g_biasOn = -1;                          // [LP1Test] FxLp1DepthOffset
 DWORD g_tlsPrim = TLS_OUT_OF_INDEXES;       // per draw worker: drawType0's ECX (its +0xC14 = CBViewProjectionEx data)
@@ -146,6 +146,15 @@ float g_flakeSmall = 0.75f, g_flakeNear0 = 150.f, g_flakeNear1 = 400.f;   // [LP
 // flatter look the same blobs read 1.6x: the blob measure follows the grade, so judge it with the shipped look.
 float g_flakeLp1 = 1.0f;
 volatile LONG g_gpuScaled, g_gpuFadedNear; volatile float g_gpuLastK;
+// Lumen6 2026-11-26: Small also keeps the camera weather's haze puffs (core sets, the elements that are not flakes) out of
+// the first metres in front of the lens: alpha smoothstep 0 at FxHazeNear0 cm view depth -> full at FxHazeNear1. LP1
+// itself fades five of its six haze groups that way (renderFlags 0x10 -> DepthBlend 256 / 512 cm, converted to LP2's
+// flags04 0x4); only the front tile's puffs (3 m ahead, renderFlags 2) have no fade, so in Small the front tile gets the
+// same fade and a puff can't sit as a grey veil right in front of the camera. LP1 mode: LP1's own rule, unchanged.
+// [LP1Test] FxHazeNear0 / FxHazeNear1 (default 256 / 512, LP1's DepthBlend distances); FxHazeNear1 = 0 = off. Door:
+// fx test hazenear <cm1> (0 = off), fx status haze_near_faded.
+float g_hazeNear0 = 256.f, g_hazeNear1 = 512.f;
+volatile LONG g_hazeFadedNear;
 // Cine4 2026-11-25: LP1 cut-scenes (lp1_demo.cpp) draw their flakes from units LP2's scheduler spawns, not from our stage
 // sets, so the rule above didn't reach them (d22x06's snow). lp1_demo hands over its timeline's effect units every frame
 // (Lp1FxDemoUnits); the ones whose effect list has a line in lpc\fx\demo\<demo>\gpu.txt (lp1_demo_fx.py) join the table
@@ -733,14 +742,14 @@ void BiasFrame() {   // Flicker2 2026-11-24: our LP1 units for the depth-offset 
             if (!s.unit || s.muted) continue;
             __try {
                 u8* b = *(u8**)(s.unit + 0x1CC); unsigned c = *(uint16_t*)(s.unit + 0x1C0);
-                if (b && c) t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230, (int)i};
+                if (b && c) t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230, (int)i, s.core};
             } __except (EXCEPTION_EXECUTE_HANDLER) {}
         }
     for (int k = 0; k < g_demoN && g_gpuOn >= 0; k++) {   // Cine4 2026-11-25: cut-scene units with LP1 GPU flakes
         __try {
             u8* u = (u8*)g_demoUnits[k].unit;
             u8* b = *(u8**)(u + 0x1CC); unsigned c = *(uint16_t*)(u + 0x1C0);
-            if (b && c) t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230, kBiasUnits + k};
+            if (b && c) t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230, kBiasUnits + k, false};
         } __except (EXCEPTION_EXECUTE_HANDLER) {}
     }
     LONG cur = g_biasCur;
@@ -1205,6 +1214,23 @@ static void Lp1DepthOffset(uint32_t* recs, int n) {
                 if (nearN) InterlockedExchangeAdd(&g_gpuFadedNear, nearN);
                 InterlockedIncrement(&g_gpuScaled);
             }
+        } else if (g_gpuOn == 2 && bu->core && g_hazeNear1 > 0.f) {
+            // Lumen6 2026-11-26: Small: the camera weather's haze puffs fade in front of the lens (see g_hazeNear0)
+            const float* ax = vx + 16 + 8;
+            const float* cp = vx + 16 + 12;
+            LONG nearN = 0;
+            for (int i = 0; i < n; i++) {
+                u8* v = (u8*)(uintptr_t)recs[i * 10 + 5];
+                if (!v || recs[i * 10 + 7] != 4) continue;
+                const float* p = (const float*)v;
+                float d = (cp[0] - p[0]) * ax[0] + (cp[1] - p[1]) * ax[1] + (cp[2] - p[2]) * ax[2];
+                if (d >= g_hazeNear1) continue;
+                float t = d <= g_hazeNear0 ? 0.f : (d - g_hazeNear0) / (g_hazeNear1 - g_hazeNear0);
+                unsigned keep = (unsigned)(256.f * t * t * (3.f - 2.f * t));
+                for (int q = 0; q < 4; q++) v[q * 0x20 + 0xF] = (u8)((v[q * 0x20 + 0xF] * keep) >> 8);
+                nearN++;
+            }
+            if (nearN) InterlockedExchangeAdd(&g_hazeFadedNear, nearN);
         }
         if (g_biasOn <= 0 || bu->row >= kBiasUnits) return;   // Cine4 2026-11-25: demo rows: flake rule only
         const float* ax = vx + 16 + 8;    // fViewI row 2: the camera's z axis (points back toward the viewer)
@@ -1389,6 +1415,9 @@ void Lp1FxInstall() {
         GetPrivateProfileStringW(L"LP1Test", L"FxFlakeLp1Scale", L"1.0", w, 32, ini.c_str()); g_flakeLp1 = (float)_wtof(w);   // Lumen5 2026-11-26
         if (!(g_flakeLp1 > 0.05f && g_flakeLp1 <= 4.f)) g_flakeLp1 = 1.0f;
         if (g_flakeNear1 < g_flakeNear0 + 1.f) g_flakeNear1 = g_flakeNear0 + 1.f;
+        GetPrivateProfileStringW(L"LP1Test", L"FxHazeNear0", L"256", w, 32, ini.c_str()); g_hazeNear0 = (float)_wtof(w);   // Lumen6 2026-11-26
+        GetPrivateProfileStringW(L"LP1Test", L"FxHazeNear1", L"512", w, 32, ini.c_str()); g_hazeNear1 = (float)_wtof(w);
+        if (g_hazeNear1 > 0.f && g_hazeNear1 < g_hazeNear0 + 1.f) g_hazeNear1 = g_hazeNear0 + 1.f;
     }
     g_tlsPrim = TlsAlloc();
     Lp1MissionAddHook(&kHook);
@@ -1616,6 +1645,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         j["draw_record_capacity"] = (double)g_submitCap; j["draw_record_peak_use"] = (double)g_submitPeak; g_submitPeak = 0;   // > 0: sprites were skipped for lack of primitive buffer
         j["gpu_flake_size"] = (double)g_gpuOn; j["gpu_flake_k"] = (double)g_gpuLastK; j["gpu_flake_submits"] = (double)InterlockedExchange(&g_gpuScaled, 0);   // Blizzard 2026-11-24
         j["weather_particles"] = std::string(g_gpuOn == 1 ? "LP1" : g_gpuOn == 2 ? "Small" : "Off"); j["weather_opacity"] = (double)g_flakeOpacity; j["gpu_flake_lp1_scale"] = (double)g_flakeLp1;j["gpu_flake_near_faded"] = (double)InterlockedExchange(&g_gpuFadedNear, 0);   // Flake 2026-11-25
+        j["haze_near"] = (double)g_hazeNear1; j["haze_near_faded"] = (double)InterlockedExchange(&g_hazeFadedNear, 0);   // Lumen6 2026-11-26
         j["demo_gpu_units"] = (double)g_demoN; j["demo_gpu_lists"] = (double)g_demoGpuList.size();   // Cine4 2026-11-25
         j["freecam_weather"] = (double)g_freecamWeather;
         j["lp1_depth_offset"] = (double)g_biasOn; j["depth_offset_sprites"] = (double)InterlockedExchange(&g_biasFixed, 0);   // Flicker2 2026-11-24
@@ -1712,6 +1742,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         else if (what == "gpusize") g_gpuOn = v < 0 ? 0 : v > 2 ? 2 : v;   // Blizzard 2026-11-24 / Flake 2026-11-25: 0 off, 1 LP1, 2 Small   // Flicker2 2026-11-24: LP1 depth offset rule on / off (A/B)
         else if (what == "opacity") g_flakeOpacity = v < 0 ? 0 : v > 100 ? 100 : v;   // Flake 2026-11-25: flake alpha %, 0 = none (scenario)
         else if (what == "lp1scale") { float f = (float)atof(arg(2).c_str()); if (f > 0.05f && f <= 4.f) g_flakeLp1 = f; }   // Lumen5 2026-11-26: LP1-mode flake scale (A/B)
+        else if (what == "hazenear") { float f = (float)atof(arg(2).c_str()); g_hazeNear1 = f > 0.f ? (std::max)(f, g_hazeNear0 + 1.f) : 0.f; }   // Lumen6 2026-11-26: Small haze near fade (0 = off)
         else if (what == "ray") g_tileRay = v != 0;   // Flake4 2026-11-08: LP1 camera ray for the core tiles
         else if (what == "push") {   // fx test push <cm> <elements "0,3">
             float cm = (float)atof(arg(2).c_str()); std::string l = arg(3);
