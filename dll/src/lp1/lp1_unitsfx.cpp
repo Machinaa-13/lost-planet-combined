@@ -7,11 +7,11 @@
 // joint, int material; RET 0xC; the same function in uHuman / uHm41 / uFighter). LP2's plays its own material bank
 // (0x00834DD0) and the costume's leg bank (HM_2600_LEG_A ...); LP2's uHm41 (our squad) plays nothing.
 // On an LP1 stage, for your character and the squad (uHm41 vtable 0x01514690), ours does LP1's 0x00690CF0 instead:
-//   n = (local player ? 2 : 0) | (LP1 joint 3 = LP2 joint 4 ? 1 : 0); local player = unit +0x18 / +0x19 / +0x1A ==
-//       1 / 0 / 2 (LP1 uFighter::vfunc_382 0x00718BA0 on +0x14..+0x16; LP2 reads the same three bytes in vfunc_332);
+//   n = (LP1 joint 3 = LP2 joint 4 ? 1 : 0), LP1's "+ 2" (uFighter::vfunc_382 0x00718BA0: cUnit mRno == 1 / 0 / 2) left
+//       out: rare in LP1, true for every walking unit in LP2 (see the hook);
 //   the class's foot bank (MT_FOOT_BOOTS for you, MT_FOOT_HM41 for the squad) request n, and the stage's material bank
-//   for the LP1 floor material under the foot (LP1's Havok ray 10 cm above to 100 cm below the contact, the material
-//   word of LP1's havsNNN = floormat.bin) request 0x10 + n; both random sets of LP1's own DNRS;
+//   for the LP1 floor material under the foot (LP1's Havok ray from ~60 cm above to ~115 cm below the contact, the
+//   material word of LP1's havsNNN = floormat.bin) request 0x10 + n; both random sets of LP1's own DNRS;
 //   the class's slot-0 bank request `step` (128): LP1's walk / run motions ask for it within a frame of each
 //   foot-down. It doesn't exist in HM_4100 / is kind 0 in HM_0000, so LP1 plays nothing there; ours asks the same
 //   (same cue rows, same silence).
@@ -142,14 +142,16 @@ bool LoadFloor(const std::string& stage) {
     if (!ok) g_floor = Floor();
     return ok;
 }
-// LP1's material ray (0x00661760): from 10 cm above the contact down to 100 cm below; the first triangle it meets
+// LP1's material ray (0x00661760, called by 0x0070FB00): from 10 cm above its ground test's start (50 cm up from the
+// foot) to 100 cm below its end (15 cm + down): about 60 cm above to 115 cm below the contact; the first triangle hit.
+// (Our feet stand on the walk collision, which on s223's walkways is up to ~30 cm under LP1's Havok surface.)
 int FloorMaterial(float x, float y, float z) {
     const Floor& F = g_floor;
     if (!F.nx) return -1;
     int gx = (int)floorf((x - F.x0) / F.cell), gz = (int)floorf((z - F.z0) / F.cell);
     if (gx < 0 || gz < 0 || gx >= (int)F.nx || gz >= (int)F.nz) return -1;
     size_t k = (size_t)gz * F.nx + gx;
-    float top = y + 10.f, bot = y - 100.f, best = -1e30f;
+    float top = y + 60.f, bot = y - 115.f, best = -1e30f;
     int mat = -1;
     for (uint32_t i = F.start[k]; i < F.start[k + 1]; i++) {
         const uint32_t* t = &F.t[(size_t)F.ref[i] * 4];
@@ -231,6 +233,11 @@ void __fastcall hkFootSe(u8* self, void* edx, const float* pos, int joint, int m
     if (!k) { oFootSe(self, edx, pos, joint, material); return; }
     float p[3];
     if (!Rd(pos, &p[0]) || !Rd(pos + 1, &p[1]) || !Rd(pos + 2, &p[2])) return;
+    // The height: the unit's own (its root stands on the floor). For the squad LP2 hands over a contact ~75 cm under
+    // the floor on s223's walkways and ramps (its ground test's end point: LP1's walk SBC there is 1489, LP2's point
+    // 1414; s223 run b), which put LP1's material ray under the floor.
+    float uy = 0;
+    if (Rd(self + 0x34, &uy) && fabsf(uy - p[1]) < 200.f) p[1] = uy;
     if (squad) {
         u8* me = (u8*)Lp1MissionPlayer();
         float m[3];
@@ -239,15 +246,16 @@ void __fastcall hkFootSe(u8* self, void* edx, const float* pos, int joint, int m
             if (dx * dx + dy * dy + dz * dz > g_cull * g_cull) { g_culled++; return; }
         }
     }
-    u8 b18 = 0, b19 = 0, b1a = 0;
-    Rd(self + 0x18, &b18); Rd(self + 0x19, &b19); Rd(self + 0x1A, &b1a);
-    int n = ((b18 == 1 && b19 == 0 && b1a == 2) ? 2 : 0) | (joint == 4 ? 1 : 0);
+    // LP1 adds 2 when uFighter::vfunc_382 (cUnit mRno == 1 / 0 / 2) holds; in LP1's logs that is rare (s223: never,
+    // squad or Wayne; s104: a few of Wayne's steps) while LP2's mRno is 1 / 0 / 2 for every unit walking normally,
+    // so the bytes don't mean the same here: ours keeps LP1's usual 0 / 1 (open: which LP1 state that is).
+    int n = joint == 4 ? 1 : 0;
     g_steps++;
     if (squad) g_squadSteps++;
     PlayAt(k->foot, n, p);
     int mat = FloorMaterial(p[0], p[1], p[2]);
     if (mat >= 0 && !g_material[mat].empty()) PlayAt(g_material[mat], 0x10 + n, p);
-    else g_noMat++;
+    else if (++g_noMat <= 8) Log("lp1 unitsfx: %s step at %.0f %.0f %.0f: no LP1 floor material %d (%s)", squad ? "squad" : "your", p[0], p[1], p[2], mat, mat < 0 ? "ray missed" : "no bank");
     if (g_step >= 0) { float q[3] = {p[0], p[1] + 90.f, p[2]}; PlayAt(k->se0, g_step, q); }
 }
 
