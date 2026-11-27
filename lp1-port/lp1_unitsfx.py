@@ -1,0 +1,404 @@
+r"""LP1 unit sounds for our LP1 stages (Sound5, 2026-11-26; parity m01-AU07 / AU09, s223-AU10): footsteps, the
+class banks a unit's motions ask for, LP1's floor materials. Python 3 stdlib only.
+
+    python work\lp1-port\lp1_unitsfx.py [--out <game copy>\nativePC\lpc] [stage ...]   (default s223 s104 s111)
+    python work\lp1-port\lp1_unitsfx.py --info s223                                   (what LP1 has, no files)
+
+What LP1 does (LostPlanetDX10.exe; names in work\function-map\lp1_names.csv):
+  * Footsteps. uCharacter's foot check 0x00715A80 (per foot joint, LP2's twin uHuman::vfunc_236 0x00C76760) finds the
+    foot on the ground (0x0070FB00: 50 cm up / 15 cm down from the foot) and the floor MATERIAL with a Havok ray from
+    10 cm above to 100 cm below the contact (0x00661930 / 0x00661760). The stage's Havok mesh (havokdata\havNNN) has
+    no materials; they sit in a second resource of the same name, havokdata\havsNNN (type 0x5435D27B): one u32 per
+    mesh triangle, low byte = material number. Then 0x00690CF0(unit, joint, material) plays two SEs at the foot
+    (type 1 sub 2 = attached to the joint), each at volume 0.8:
+      - the unit kind's FOOT bank (MT_FOOT_*): request (local player ? 2 : 0) | (joint id 3 ? 1 : 0), local player
+        = uFighter::vfunc_382 0x00718BA0 (unit +0x14 / +0x15 / +0x16 = 1 / 0 / 2; LP2 +0x18..+0x1A);
+      - the stage's MATERIAL bank for that number (ScrList mType 9 rows with para 2, para2 = material number:
+        s223 3 MT_METAL, 0 MT_SNOW, 2 MT_CONC, 6 MT_GLASS): request 0x10 + the same 0..3.
+    Those requests are random sets (request kind 4 -> DNRS set): MT_FOOT_HM41 0 = 23 / 24 (50 / 50), ...
+  * Motion SEs. uCharacter::vfunc_44 0x006FFFF0 -> 0x0068DDF0: each event bit 16..31 that turns on in the motion's
+    event group 1 (LMT motion +0x78: 32 u16 ids + runs) looks up the exe's table 0x00C6B8C8 (3 bytes per id: SE slot
+    | volume index << 4, request, joint | 0x80 = at the joint's position, else attached) and plays the class's SE
+    slot (unit +0xB80 -> +4 -> +0x64[slot]: uHm41 slot 0 HM_4100, 3 HM_COMMON_00; Wayne 0 HM_0000, 3 HM_COMMON_00).
+    hm00_motion's walk / run cycles (4..6, 8..10) ask for slot 0 request 128 within one frame of each foot-down
+    (group 1 bits 0 / 1). HM_4100 has no request 128 and HM_0000's 128 is kind 0: in LP1 that request is SILENT
+    (the cue log still lists it: 218 x HM_4100 128 on a s223 tour). We ask for it the same way (same cue rows, same
+    silence).
+  * DNRS (rSoundRandom) is the same format in both games (v2, 140-byte sets: -1, index, 16 x (request, weight %)).
+    LP2 picks a set through an SREQ request of kind 4 (+0x34 = set index; 0x005789B0 / 0x0057D5A0) and needs the
+    .srd in the cache first (the SREQ loader asks with flag 0x80): the DLL loads .spc, .srd, then .srq.
+
+Writes (new files only) under <out>\<stage>\sound\:
+  unit\<BANK>.spc / .srd / .srq   LP1 banks as 3D LP2 banks (lp1_hivesound.py's template; kind-4 requests kept)
+  floormat.bin                    LP1 Havok mesh triangles + material byte on a 4 m grid (format below)
+  unitsfx.txt                     banks, classes, materials, step request (read by src\lp1\lp1_unitsfx.cpp)
+floormat.bin: 'LPFM', u32 1, u32 nvert, u32 ntri, f32 x0, f32 z0, f32 cell, u32 nx, u32 nz, then f32 xyz[nvert] (cm),
+  u32 a, b, c, material [ntri], u32 cellStart[nx * nz + 1], u32 tri[...] (triangles overlapping each cell).
+"""
+import argparse, collections, json, os, struct, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import mtlib  # noqa: E402
+import lp1_sound_fmt as F  # noqa: E402
+import lp1_hivesound as HS  # noqa: E402
+
+SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
+EXE = os.path.join(SRC1, "LostPlanetDX10.exe")
+STOP = os.path.join(mtlib.WORK, "STOP")
+B = chr(92)
+T_HAVS = 0x5435D27B          # LP1 havokdata\havsNNN (per-triangle material words)
+CELL = 400.0                 # floormat grid cell, cm
+VOICE_LIMIT = 4              # request +0x18: voices of one request at once (the template's 1 cuts a squad's steps)
+
+# stage -> archives to search (stage first, then its mission archive, then core_eng), the classes LP1 places there
+STAGES = {"s223": dict(arcs=("s223", "m00_s220"), classes=("player", "uHm41")),
+          "s104": dict(arcs=("s104", "m10_s100"), classes=("player",)),
+          "s111": dict(arcs=("s111", "m10_s110"), classes=("player",))}
+CORE = "core_eng"
+# LP1 class -> SE slot 0 bank, slot 3 bank, foot bank (class loaders 0x008230B0 Wayne, 0x0082A390 uHm41)
+CLASSES = {"player": dict(se0="HM" + B + "HM_0000" + B + "HM_0000", se3="HM_COMMON" + B + "HM_COMMON_00" + B + "HM_COMMON_00",
+                          foot="MT_FOOT" + B + "MT_FOOT_BOOTS" + B + "MT_FOOT_BOOTS"),
+           "uHm41": dict(se0="HM" + B + "HM_4100" + B + "HM_4100", se3="HM_COMMON" + B + "HM_COMMON_00" + B + "HM_COMMON_00",
+                         foot="MT_FOOT" + B + "MT_FOOT_HM41" + B + "MT_FOOT_HM41")}
+MOTION = "motion" + B + "hm" + B + "hm00" + B + "hm00_motion"   # both classes' motion slot 0
+LOCO = (4, 5, 6, 8, 9, 10)   # hm00 walk / run cycles
+
+
+def bank_name(path):
+    return path.split(B)[-1].upper()
+
+
+class Sources:
+    def __init__(self, stage):
+        self.names = list(STAGES[stage]["arcs"]) + [CORE]
+        self.arcs = {}
+
+    def arc(self, n):
+        if n not in self.arcs:
+            self.arcs[n] = mtlib.Arc(os.path.join(SRC1, n + ".arc"))
+        return self.arcs[n]
+
+    def find(self, rel, magic):
+        """first archive (stage, mission, core) with soundn\\se\\<rel> of that magic -> (bytes, arc name)"""
+        want = ("soundn" + B + "se" + B + rel).lower()
+        for n in self.names:
+            for e in self.arc(n).entries:
+                if e.name.lower() == want and e.data[:4] == magic:
+                    return e.data, n
+        return None, None
+
+    def entry(self, name, typ=None, magic=None):
+        for n in self.names:
+            for e in self.arc(n).entries:
+                if e.name.lower() == name.lower() and (typ is None or e.type == typ) and (magic is None or e.data[:4] == magic):
+                    return e.data, n
+        return None, None
+
+
+# ------------------------------------------------------------------ banks
+_rnd_tpl = None
+
+
+def random_template():
+    """an LP2 kind-4 (random) request: LP2's uHm40 EM_CarpetBagger_A bank (read only)"""
+    global _rnd_tpl
+    if _rnd_tpl is None:
+        p = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "arcLp2Xml", "autoArc", "uHm40.arc")
+        for e in mtlib.Arc(p).entries:
+            if e.data[:4] == b"SREQ":
+                for r in F.Sreq(e.data).requests:
+                    if struct.unpack_from("<I", r, 8)[0] == 4:
+                        _rnd_tpl = bytes(r)
+                        break
+            if _rnd_tpl:
+                break
+    if not _rnd_tpl:
+        raise SystemExit("no LP2 random request template")
+    return _rnd_tpl
+
+
+def build_bank(stage, rel, src, outdir, man):
+    """LP1 bank soundn\\se\\<rel> -> <outdir>\\<NAME>.spc / .srd / .srq (3D). Returns the LP2 package path or None."""
+    name = bank_name(rel)
+    spc, a1 = src.find(rel, b"SPAC")
+    if spc is None and rel.lower().startswith("mt" + B + "mt_havok_hard_metal"):
+        spc, a1 = src.find("MT" + B + "MT_HAVOK_HARD_METAL" + B + "MT_HAVOK_HARD_MATAL", b"SPAC")   # LP1's own spelling
+    srq, a2 = src.find(rel, b"SREQ")
+    dnrs, a3 = src.find(rel, b"DNRS")
+    if spc is None or srq is None:
+        man["missing"].append(rel)
+        print("  %s: %s missing (SPAC %s, SREQ %s)" % (stage, rel, a1, a2))
+        return None
+    t = HS.templates()
+    rt = random_template()
+    m, ver, nw, npg, nsp, opg, osp, opool = struct.unpack_from("<4s7I", spc)
+    o, pool, waves = 0x20, opool, []
+    for i in range(nw):
+        if struct.unpack_from("<i", spc, o)[0] == -1:
+            waves.append(None)
+            o += 4
+            continue
+        inf = F.fwse_info(spc[o:o + 0x28])
+        n = inf["size"] - inf["header"]
+        waves.append(dict(info=inf, data=spc[pool:pool + n]))
+        pool += n
+        o += inf["header"]
+    progs = [struct.unpack_from("<5I", spc, opg + 0x14 * i) for i in range(npg)]
+    splits = [struct.unpack_from("<II", spc, osp + 0x2C * i) + (struct.unpack_from("<I", spc, osp + 0x2C * i + 0x28)[0],)
+              for i in range(nsp)]
+    p2 = F.Spac()
+    for w in waves:
+        if w is None:
+            p2.waves.append([None, b""])
+            continue
+        pcm = F.fwse_decode(w["data"], w["info"]["samples"])
+        n = (len(pcm) + 127) // 128 * 128
+        pcm = list(pcm) + [0] * (n - len(pcm))
+        data = F.msadpcm_encode(pcm)
+        ls, le = w["info"]["loop"]
+        loop = (ls, le) if 0 <= ls < le <= len(pcm) else None
+        p2.waves.append([F.riff_header(F.msadpcm_fmt(w["info"]["rate"]), len(data), loop, t["smpl"]), data])
+    for pid, nsplit, vol, _z, _rt in progs:
+        p = bytearray(t["program"])
+        struct.pack_into("<IIf", p, 0, pid, nsplit, HS._db(vol))
+        struct.pack_into("<I", p, 16, 0)
+        p2.programs.append(bytes(p))
+    for pid, sno, wi in splits:
+        s = bytearray(t["split"])
+        struct.pack_into("<IIf", s, 0, pid, sno, 0.0)
+        struct.pack_into("<I", s, 0x28, wi)
+        p2.splits.append(bytes(s))
+    path = B.join(("lpc", stage, "sound", "unit", name))
+    q1 = F.Sreq(srq)
+    q2 = F.Sreq()
+    q2.version, q2.h6 = 18, t["h6"]
+    q2.packages = [path]
+    q2.random = path if dnrs is not None else None
+    rows = collections.Counter()
+    nsets = struct.unpack_from("<I", dnrs, 8)[0] if dnrs is not None else 0
+    for r in q1.requests:
+        no = struct.unpack_from("<H", r, 0)[0]
+        kind = r[8]
+        if kind == 1:
+            pg, sp = struct.unpack_from("<HH", r, 0x1E)
+            b = bytearray(t["req"])
+            struct.pack_into("<H", b, 0, no)
+            struct.pack_into("<h", b, 0x12, 0x100 + no)       # own group per request (the template's way)
+            struct.pack_into("<I", b, 0x18, VOICE_LIMIT)
+            struct.pack_into("<HH", b, 0x1E, pg, sp)
+            struct.pack_into("<i", b, 0x28, struct.unpack_from("<i", r, 0x28)[0])   # pitch (cents)
+            struct.pack_into("<ii", b, 0x90, 0, -1)
+            struct.pack_into("<I", b, 0x98, 0)
+            q2.requests.append(bytes(b))
+            rows["play"] += 1
+        elif kind == 4 and r[0x34] < nsets:
+            b = bytearray(rt)
+            struct.pack_into("<H", b, 0, no)
+            b[0x34] = r[0x34]
+            q2.requests.append(bytes(b))
+            rows["random"] += 1
+        else:
+            rows["kind%d dropped" % kind] += 1     # kind 0 = nothing (LP2's dispatcher ignores it as well)
+    pd, qd = p2.save(), q2.save()
+    assert F.Spac(pd).save() == pd and F.Sreq(qd).save() == qd
+    if dnrs is not None and struct.unpack_from("<I", dnrs, 4)[0] != 2:
+        raise SystemExit("%s: DNRS version %d (expected 2)" % (rel, struct.unpack_from("<I", dnrs, 4)[0]))
+    HS._write(os.path.join(outdir, name + ".spc"), pd)
+    if dnrs is not None:
+        HS._write(os.path.join(outdir, name + ".srd"), bytes(dnrs))
+    HS._write(os.path.join(outdir, name + ".srq"), qd)
+    man["banks"][name] = dict(lp1=rel, arcs=[a1, a2, a3], package=path, waves=len(waves), sets=nsets, requests=dict(rows))
+    print("  %s: %-14s %3d waves, %s, %d random sets (%s)" % (stage, name, len(waves), dict(rows), nsets, a2))
+    return path
+
+
+# ------------------------------------------------------------------ data from LP1's code / motions
+class PE:
+    def __init__(self, p):
+        self.d = open(p, "rb").read()
+        pe = struct.unpack_from("<I", self.d, 0x3C)[0]
+        n, opt = struct.unpack_from("<H", self.d, pe + 6)[0], struct.unpack_from("<H", self.d, pe + 20)[0]
+        self.base = struct.unpack_from("<I", self.d, pe + 24 + 28)[0]
+        self.secs = []
+        o = pe + 24 + opt
+        for _ in range(n):
+            vs, va, rs, raw = struct.unpack_from("<IIII", self.d, o + 8)
+            self.secs.append((va, vs, raw, rs))
+            o += 40
+
+    def read(self, addr, n):
+        rva = addr - self.base
+        for va, vs, raw, rs in self.secs:
+            if va <= rva < va + max(vs, rs) and rva - va + n <= rs:
+                return self.d[raw + rva - va:raw + rva - va + n]
+        raise KeyError(hex(addr))
+
+
+def step_requests(src):
+    """hm00_motion's walk / run: slot-0 requests whose event bit turns on within 1 frame of a foot-down -> Counter"""
+    import lp1_lmt
+    d, _ = src.entry(MOTION, magic=b"LMT\0")
+    if d is None:
+        for n in ("m00_s220", "core_eng", "core"):
+            for e in mtlib.Arc(os.path.join(SRC1, n + ".arc")).entries:
+                if e.name.lower() == MOTION.lower() and e.data[:4] == b"LMT\0":
+                    d = e.data
+                    break
+            if d:
+                break
+    pe = PE(EXE)
+    raw = pe.read(0x00C6B8C8, 0x1838 * 3)
+    ms = lp1_lmt.load(d)
+    c = collections.Counter()
+    for mi in LOCO:
+        ids, runs = ms[mi].events[1]
+        u = struct.unpack("<32H", ids)
+        f, prev, on = 0, 0, collections.defaultdict(list)
+        for bits, n in (runs or []):
+            for b in range(32):
+                if bits & (1 << b) and not prev & (1 << b):
+                    on[b].append(f)
+            prev, f = bits, f + n
+        downs = on[0] + on[1]
+        for b in range(16, 32):
+            if not u[b] or u[b] >= 0x1838:
+                continue
+            slot, req, joint = raw[3 * u[b]] & 15, raw[3 * u[b] + 1], raw[3 * u[b] + 2]
+            for fr in on[b]:
+                if slot == 0 and any(abs(fr - x) <= 1 for x in downs):
+                    c[(req, joint & 0x3F)] += 1
+    return c
+
+
+def scr_materials(src, stage):
+    import lp1_sound_inv as I
+    rows = I.scrlist_rows(src.arc(STAGES[stage]["arcs"][0]))
+    mats, feet = {}, {}
+    for r in rows:
+        if r["mType"] == 9 and r["p"][0] == 2:
+            mats[int(r["p"][1])] = r["name"]
+        if r["mType"] == 9 and r["p"][0] == 1:
+            feet[int(r["p"][1])] = r["name"]
+    return mats, feet
+
+
+def floormat(src, stage, path):
+    import lp1_mopp as M
+    hav = M.lp1_hav(stage)
+    verts, tris, _info, _code = M.hav_read(hav)
+    words, _ = src.entry(B.join(("havokdata", "havs" + stage[1:])), typ=T_HAVS)
+    if words is None:
+        raise SystemExit("%s: no havokdata\\havs%s" % (stage, stage[1:]))
+    nw = len(words) // 4
+    if nw != len(tris):
+        raise SystemExit("%s: %d material words for %d triangles" % (stage, nw, len(tris)))
+    mat = [w & 0xFF for w in struct.unpack("<%dI" % nw, words)]
+    vc = [(x * 100.0, y * 100.0, z * 100.0) for x, y, z in verts]
+    xs = [v[0] for v in vc]
+    zs = [v[2] for v in vc]
+    x0, z0 = min(xs) - 1, min(zs) - 1
+    nx, nz = int((max(xs) - x0) // CELL) + 1, int((max(zs) - z0) // CELL) + 1
+    cells = collections.defaultdict(list)
+    for i, (a, b, c) in enumerate(tris):
+        tx = (vc[a][0], vc[b][0], vc[c][0])
+        tz = (vc[a][2], vc[b][2], vc[c][2])
+        for gx in range(int((min(tx) - x0) // CELL), int((max(tx) - x0) // CELL) + 1):
+            for gz in range(int((min(tz) - z0) // CELL), int((max(tz) - z0) // CELL) + 1):
+                cells[gz * nx + gx].append(i)
+    out = bytearray(struct.pack("<4sIIIfffII", b"LPFM", 1, len(vc), len(tris), x0, z0, CELL, nx, nz))
+    for v in vc:
+        out += struct.pack("<3f", *v)
+    for (a, b, c), m in zip(tris, mat):
+        out += struct.pack("<4I", a, b, c, m)
+    start, flat = [], []
+    for k in range(nx * nz):
+        start.append(len(flat))
+        flat.extend(cells.get(k, ()))
+    start.append(len(flat))
+    out += struct.pack("<%dI" % len(start), *start)
+    out += struct.pack("<%dI" % len(flat), *flat)
+    HS._write(path, bytes(out))
+    return dict(triangles=len(tris), grid=[nx, nz], refs=len(flat), materials=dict(collections.Counter(mat)), bytes=len(out))
+
+
+# ------------------------------------------------------------------ main
+def build_stage(stage, out, man):
+    src = Sources(stage)
+    sdir = os.path.join(out, stage, "sound")
+    udir = os.path.join(sdir, "unit")
+    sm = man["stages"][stage] = dict(banks=[], classes={}, materials={})
+    mats, feet = scr_materials(src, stage)
+    lines = ["# generated by work\\lp1-port\\lp1_unitsfx.py (Sound5): LP1 unit sounds of " + stage,
+             "# bank <NAME> <package> | class <who> se0 <NAME> se3 <NAME> foot <NAME> | material <no> <NAME> |"
+             " step <request> <LP1 joint> (slot 0 at each foot-down: hm00 walk / run)"]
+    built = {}
+
+    def bank(rel):
+        nm = bank_name(rel)
+        if nm not in built:
+            built[nm] = build_bank(stage, rel, src, udir, man)
+            if built[nm]:
+                lines.append("bank %s %s" % (nm, built[nm]))
+                sm["banks"].append(nm)
+        return nm if built[nm] else "-"
+
+    for who in STAGES[stage]["classes"]:
+        c = CLASSES[who]
+        sm["classes"][who] = dict(se0=bank(c["se0"]), se3=bank(c["se3"]), foot=bank(c["foot"]))
+        lines.append("class %s se0 %s se3 %s foot %s" % (who, sm["classes"][who]["se0"], sm["classes"][who]["se3"],
+                                                        sm["classes"][who]["foot"]))
+    for no in sorted(mats):
+        nm = bank(mats[no])
+        sm["materials"][no] = nm
+        lines.append("material %d %s" % (no, nm))
+    if feet:
+        sm["foot_rows"] = feet     # ScrList foot banks (para 1): none in M0 / M1
+    st = step_requests(src)
+    sm["step"] = {"%d@%d" % k: v for k, v in st.items()}
+    if st:
+        (req, joint), _n = st.most_common(1)[0]
+        lines.append("step %d %d" % (req, joint))
+    sm["floor"] = floormat(src, stage, os.path.join(sdir, "floormat.bin"))
+    txt = ("\r\n".join(lines) + "\r\n").encode("latin1")
+    HS._write(os.path.join(sdir, "unitsfx.txt"), txt)
+    print("  %s: floormat %s, materials %s, step %s" % (stage, sm["floor"]["grid"], sm["materials"], dict(st)))
+
+
+def info(stage):
+    src = Sources(stage)
+    mats, feet = scr_materials(src, stage)
+    print(stage, "materials", mats, "foot rows", feet)
+    print("step requests (hm00 walk / run, slot 0 at foot-downs):", dict(step_requests(src)))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("stages", nargs="*")
+    ap.add_argument("--out", default=os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc"))
+    ap.add_argument("--info", action="store_true")
+    a = ap.parse_args()
+    stages = a.stages or list(STAGES)
+    for s in stages:
+        if s not in STAGES:
+            raise SystemExit("unknown stage %s (have %s)" % (s, ", ".join(STAGES)))
+    if a.info:
+        for s in stages:
+            info(s)
+        return
+    man = {"generated_by": "work\\lp1-port\\lp1_unitsfx.py (Sound5)", "banks": {}, "missing": [], "stages": {}}
+    for s in stages:
+        if os.path.exists(STOP):
+            print("work\\STOP: stopping before", s)
+            break
+        print(s)
+        build_stage(s, a.out, man)
+    os.makedirs(a.out, exist_ok=True)
+    mp = os.path.join(a.out, "voice", "manifest_unitsfx.json")
+    os.makedirs(os.path.dirname(mp), exist_ok=True)
+    with open(mp + ".tmp", "w") as f:
+        json.dump(man, f, indent=1)
+    os.replace(mp + ".tmp", mp)
+
+
+if __name__ == "__main__":
+    main()

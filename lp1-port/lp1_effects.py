@@ -61,6 +61,21 @@ def pair(b, off):
 SPEED_CURVE = os.environ.get("LP1FX_SPEED_CURVE", "demo")
 
 
+# Cine7 2026-11-26: LP1 draws an element in the pass its header byte +0x03 names (0x004D86F0: 3 -> 5, 0 -> 6, 2 -> 7,
+# 1 -> 10), passes in that order, depth-sorted only inside a pass. d22x01 f712: the dark puffs (G-eye_ashimoto, layer 1 =
+# pass 10) draw over the smoke haze (building_smk2, layer 2 = pass 7) in LP1; sorted by depth alone ours put the haze
+# over them and the puffs vanished. draw_order turns the pass into a sort-key band: rank x PASS_STEP cm (positive =
+# drawn earlier), big sprites +PASS_BIG inside a band. "demo" (default) = cut-scene sets, "all", "0" = off
+PASS_ORDER = os.environ.get("LP1FX_PASS_ORDER", "demo")
+PASS_RANK = {3: 3, 0: 2, 2: 1, 1: 0}   # LP1 layer -> bands drawn first .. last (passes 5, 6, 7, 10)
+PASS_STEP = 8000.0
+PASS_BIG = 4000.0
+
+
+def pass_order(cv):
+    return PASS_ORDER == "all" or (PASS_ORDER == "demo" and getattr(cv, "demo_sets", False))
+
+
 def curves_on(cv):
     """Cine6 2026-11-26: LP1 key curves (speed 13, type-5 scale 6) for this converter's sets (SPEED_CURVE)"""
     return SPEED_CURVE == "all" or (SPEED_CURVE == "demo" and getattr(cv, "demo_sets", False))
@@ -189,6 +204,26 @@ class Lp1Element:
         if n < 1 or n > 16 or cid != idx:
             return None
         keys = [R(b, q + x + 8 + 12 * k, "Iff") for k in range(n)]
+        if any(keys[k + 1][0] < keys[k][0] for k in range(n - 1)):
+            return None
+        return keys
+
+    def shape_curve(self):
+        """Cine7 2026-11-26: LP1 key curve 1 = the emitter shape parameters (+0x10, 6 floats) over the element's emit
+        ticks: n keys of (u32 tick, 6 f32), 28 bytes each (d22x01_03_s's freeze road: box x 0+-200 / z 0+-200 at tick 0
+        -> x -100+-400 / z 200+-2000 at tick 30, the ice running 20 m down the road). None when absent."""
+        b, o = self.b, self.o
+        if not R(b, o + 0x98, "I"):
+            return None
+        q = (o + E.TYPE_SIZE[self.type] + E.FADE_SIZE[self.fk] + E.MOTION_SIZE[self.mk] + 0x10 * b[o + 0xC]
+             + 0xC0 * b[o + 0xB0])
+        x = R(b, q + 4, "I")
+        if not x or q + x + 8 > len(b):
+            return None
+        n, cid = R(b, q + x, "2I")
+        if n < 1 or n > 16 or cid != 1 or q + x + 8 + 28 * n > len(b):
+            return None
+        keys = [(R(b, q + x + 8 + 28 * k, "I"), R(b, q + x + 12 + 28 * k, "6f")) for k in range(n)]
         if any(keys[k + 1][0] < keys[k][0] for k in range(n - 1)):
             return None
         return keys
@@ -521,6 +556,66 @@ class Converter:
 
     # -- one LP1 instance -> one LP2 element
     def element(self, inst, el, world_pos=True, force_sprite=None):
+        el2, warn = self._element(inst, el, world_pos, force_sprite)
+        if el2 is not None and pass_order(self):
+            el2.lp1_layer = el.b[el.o + 3]   # Cine7 2026-11-26: LP1 draw pass (draw_order)
+        return el2, warn
+
+    SHAPE_SLICES = 6
+
+    def shape_slices(self, inst, el, el2):
+        """Cine7 2026-11-26: LP1 key curve 1 (the emitter shape over the emit ticks, Lp1Element.shape_curve) for
+        cut-scene sets (curves_on). LP2's emitter shape is fixed, so the element is written as SHAPE_SLICES copies, each
+        emitting one slice of the emit ticks (delay = slice start, its share of the cycles) from the box the curve has at
+        the slice's middle; each slice holds its particles as much longer as it stops emitting earlier (LP1 fade
+        'hold while emitting' holds until the whole element stops). Box shapes (0 / 5 / 6) only. Returns [el2] when the
+        element has no shape curve."""
+        keys = el.shape_curve() if curves_on(self) else None
+        b, o = el.b, el.o
+        if not keys or b[o + 0x28] not in (0, 5, 6) or el2 is None or not el2.blocks[0]:
+            return [el2]
+        loops, _ = el.f(0x84, "2H")
+        emit, _ = el.f(0x88, "2H")
+        wait, _ = el.f(0x8C, "2H")
+        per = max(1, emit + wait)
+        if not loops:
+            return [el2]
+        n = min(self.SHAPE_SLICES, loops)
+        total = loops * per
+        rate = sum(el.f(0x80, "2H"))
+        out = []
+        local = el.points[0] if el.points else (0.0, 0.0, 0.0)
+        ry = inst["rot"][1]
+        ip = inst["pos"]
+        start_loop = 0
+        for k in range(n):
+            nl = loops * (k + 1) // n - start_loop
+            t0, t1 = start_loop * per, (start_loop + nl) * per
+            p = [curve_at([(kk[0], kk[1][i], 0.0) for kk in keys], (t0 + t1) / 2.0) for i in range(6)]
+            c = bytearray(el2.blocks[0])
+            off = rot_y((local[0] + p[0], local[1] + p[2], local[2] + p[4]), ry)
+            L.setf(c, 0x030, "3f", ip[0] + off[0], ip[1] + off[1], ip[2] + off[2])
+            L.setf(c, 0x090, "6f", abs(p[1]), 0.0, abs(p[3]), 0.0, abs(p[5]), 0.0)
+            dl, dr = struct.unpack_from("<HH", c, 0x074)
+            L.setf(c, 0x074, "HH", dl + t0, dr)
+            L.setf(c, 0x0AC, "HH", nl, 0)
+            L.setf(c, 0x008, "H", min(65000, max(1, rate * max(1, emit) * nl * 3 // 2)))
+            blocks = [bytes(c)] + list(el2.blocks[1:])
+            env = el2.blocks[2]
+            if env and len(env) >= 8 and total - t1 > 0:
+                e = bytearray(env)
+                h, hr = struct.unpack_from("<HH", e, 4)
+                L.setf(e, 0x004, "HH", min(65535, h + total - t1), hr)
+                blocks[2] = bytes(e)
+            e3 = L.Element(list(el2.kinds), blocks)
+            for a in ("lp1_gpu", "lp1_layer"):
+                if hasattr(el2, a):
+                    setattr(e3, a, getattr(el2, a))
+            out.append(e3)
+            start_loop += nl
+        return out
+
+    def _element(self, inst, el, world_pos=True, force_sprite=None):
         t = el.type
         if os.environ.get("LP1FX_SKIP_TYPES") and str(t) in os.environ["LP1FX_SKIP_TYPES"].split(","):
             return None, "type %d skipped (LP1FX_SKIP_TYPES, test)" % t
@@ -919,7 +1014,10 @@ def draw_order(els, core=False, key_base=None):
         if f04 & 3:
             continue
         off = SORT_STEP * (n - 1 - i)
-        if core:
+        layer = getattr(el, "lp1_layer", None)
+        if layer is not None and not core:   # Cine7 2026-11-26: LP1 pass bands (PASS_ORDER)
+            off += PASS_RANK.get(layer, 2) * PASS_STEP + (PASS_BIG if size(el) >= BIG_SIZE else 0.0)
+        elif core:
             k = sizes.index(size(el))
             off += CORE_TOP if k == 0 and tiers > 1 else SORT_BASE_CORE + CORE_TIER * (tiers - 1 - k)
         elif size(el) >= BIG_SIZE:
@@ -950,6 +1048,8 @@ def split_big(el2):
         L.setf(b, 0x0A8, "HH", max(1, (base + i) // n), (rnd + i) // n)
         e3 = L.Element(list(el2.kinds), [bytes(b)] + list(el2.blocks[1:]))
         e3.lp1_gpu = getattr(el2, "lp1_gpu", False)   # Blizzard 2026-11-24
+        if hasattr(el2, "lp1_layer"):
+            e3.lp1_layer = el2.lp1_layer   # Cine7 2026-11-26
         out.append(e3)
     return out
 
