@@ -10687,7 +10687,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0086d940,324,FUN_0086d940,,DEFAULT,0,1,10,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x0086da90,35,dtor,sSceneBox2,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sSceneBox2 slot 0,,
 0x0086dac0,479,FUN_0086dac0,,DEFAULT,0,8,1,0,,,game,default (no library evidence),,
-0x0086dcc0,317,FUN_0086dcc0,,DEFAULT,0,1,5,0,,,game,default (no library evidence),,
+0x0086dcc0,317,effectColorAt,sSceneBox2,USER_DEFINED,0,1,5,0,,,game,default (no library evidence),,
 0x0086de00,197,FUN_0086de00,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
 0x0086ded0,187,FUN_0086ded0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
 0x0086df90,193,FUN_0086df90,,DEFAULT,0,4,3,0,,,game,default (no library evidence),,
@@ -32356,7 +32356,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ddce60,789,FUN_00ddce60,,DEFAULT,0,7,7,0,,,game,default (no library evidence),,
 0x00ddd180,275,FUN_00ddd180,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x00ddd2a0,727,FUN_00ddd2a0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
-0x00ddd580,478,FUN_00ddd580,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
+0x00ddd580,478,colorCheck,uPlanetEffectVFR,USER_DEFINED,0,2,2,0,,,game,default (no library evidence),,
 0x00ddd760,116,FUN_00ddd760,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x00ddd7e0,68,set_mColorCheckJntNo,uPlanetEffectVFR,USER_DEFINED,0,0,1,0,,,game,default (no library evidence),,
 0x00ddd830,884,FUN_00ddd830,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons

@@ -34197,3 +34197,5 @@ address,kind,namespace,name,confidence,evidence
 0x009388f0,function,cThinkPlayer,vfunc_52_swapPressed,low,"Tough2 2026-11-25: vfunc_52, gates 0x0090C880 (swap / T-ENG step) in actionStep; +0x3C4 0x10000 or +0x3B8 0x2000 with +0x3C0 0x100"
 0x00df11a0,function,uShell01,vfunc_52_release,medium,"Tough3 2026-11-25: vfunc_52; Havok shell types: creates the body (0x0080E310), velocity = mSpd +0xC30 via 0x00808720, then clears mSpd; hooked by lp1_tough hkShell52 (LP1 grenade arc)"
 0x00808720,function,sHavok,setBodyLinearVelocity,low,"Tough3 2026-11-25: (vec, body): hkpMotion (body+0xE0) vtable +0x4C with the vector as is; uShell01::release passes mSpd"
+0x0086dcc0,function,sSceneBox2,effectColorAt,high,"Geo 2026-11-26: (pos, 0) -> content-type-4 zone record + 0xB0 (+8 colour bytes, +0xC intensity, +0x10 rate) or 0; flag +0x16D0 bit 0; only caller 0x00DDD580; RET 8"
+0x00ddd580,function,uPlanetEffectVFR,colorCheck,high,"Geo 2026-11-26: __fastcall(unit): position (joint / parent / own) -> sSceneBox2::effectColorAt -> +0x1E8 colour bytes + flag bit 24, +0x1EC intensity x 255, +0x1F0 rate; called from vfunc_07 every +0x270 s"
