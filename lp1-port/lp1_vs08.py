@@ -255,7 +255,7 @@ def check_rigid(d):
 
 def convert(lp1_data, prefix, rigid=True, mat_mode="lp1"):
     ref = vs_reference()
-    skin = K.Lp1Skin(lp1_data)
+    skin = K.Lp1Skin(lp1_data, absolute=True)   # Geo 2026-11-26: meshes 376-378 sit past vs08's 65,289 base
     bmap, how = {}, {}
     for i, bid in enumerate(skin.ids):          # parents before children in LP1's list
         if bid in ref:
