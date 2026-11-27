@@ -18,6 +18,8 @@
 #include "../ui/ui.h"          // Hint 2026-11-24: ui.capturing
 #include "../ui/ui_intermission.h"  // Flow 2026-11-24: LP1's InterMission screen (ui.intermission*)
 #include "../lp1/lp1_flow.h"         // Flow 2026-11-24: LP1 AI partners rule (lp1.partners*)
+#include "../lp1/lp1_squaddrop.h"    // Drops 2026-11-26: squad weapon drops rule (lp1.squaddrops*)
+#include "../lp1/lp1_pickups.h"     // Pickup 2026-11-26: LP1 pickup rules (lp1.pickup*)
 #include <cmath>
 #include <cstddef>
 
@@ -138,6 +140,12 @@ bool SetUiImStart(double v) { (void)v; return ui::IntermissionDoorSet("start", 1
 bool GetLp1Partners(double* v) { *v = Lp1PartnersRule() ? 1 : 0; return true; }
 bool SetLp1Partners(double v) { ui::IniWrite(L"Rules", L"Lp1Partners", v != 0 ? "On" : "Off"); return true; }
 bool GetLp1PartnersMade(double* v) { *v = Lp1PartnersMade(); return true; }
+bool GetLp1SquadDrops(double* v) { *v = Lp1SquadDropsRule() ? 1 : 0; return true; }
+bool SetLp1SquadDrops(double v) { ui::IniWrite(L"Rules", L"SquadDrops", v != 0 ? "On" : "LP1"); return true; }
+bool GetLp1SquadDropped(double* v) { return Lp1SquadDropsDoorGet("dropped", v); }
+bool GetLp1PickupMg(double* v) { return Lp1PickupsDoorGet("mgRounds", v); }
+bool GetLp1PickupOffers(double* v) { return Lp1PickupsDoorGet("offers", v); }
+bool GetLp1PickupGrenades(double* v) { return Lp1PickupsDoorGet("grenades", v); }
 bool GetLp1FlowBusy(double* v) { *v = Lp1FlowBusy() ? 1 : 0; return true; }
 bool NoSet(double) { return false; }
 // Hint 2026-11-24: LP1's hint screens (lp1\lp1_hints.cpp); writes run at the safe point (game thread)
@@ -264,7 +272,7 @@ const Field kFields[] = {
     {"feel.reloadThroughJump", "feel", FEEL(reloadThroughJump), T::B8, 0, 1, true, "feel", "[Feel] ReloadThroughJump"},
     {"feel.grappleInAir", "feel", FEEL(grappleInAir), T::B8, 0, 1, true, "feel", "[Feel] GrappleInAir"},
     {"feel.activeReload", "feel", FEEL(activeReload), T::B8, 0, 1, true, "feel", "[Rules] ActiveReload (host rule)"},
-    {"rc.press", "feel", FEEL(rcPress), T::U8, 0, 8, true, "player", "test input for your character: 1 gun swap 2 T-ENG 3 melee 4 roll 5 jump 6 grapple 7 reload 8 reload key again (active reload)"},
+    {"rc.press", "feel", FEEL(rcPress), T::U8, 0, 9, true, "player", "test input for your character: 1 gun swap 2 T-ENG 3 melee 4 roll 5 jump 6 grapple 7 reload 8 reload key again (active reload) 9 action / pick up (command 0x18)"},
     {"rc.state", "feel", FEEL(rcState), T::U8, 0, 0, false, "player", "1 = your character is reloading (mStatus 0x1000)"},
     {"rc.progress", "feel", FEEL(rcProgress), T::F32, 0, 0, false, "player", "reload motion progress 0..1"},
     {"rc.last", "feel", FEEL(rcLast), T::U8, 0, 0, false, "player", "last reload cancel: 1 swap 2 melee 3 roll 4 grapple 5 other action 6 jump; +16 = magazine kept"},
@@ -410,6 +418,11 @@ const Field kFields[] = {
     {"lp1.flowbusy", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = LP1's flow runs a clear (closing demos / InterMission screen / loading the next mission)", GetLp1FlowBusy, NoSet},
     {"lp1.partners", nullptr, 0, T::Fn, 0, 1, true, "lp1", "host rule [Rules] Lp1Partners: AI partners on LP1 stages (0 off = Wayne alone, default; 1 on); applies at the next stage load", GetLp1Partners, SetLp1Partners},
     {"lp1.partnersmade", nullptr, 0, T::Fn, -1, 16, false, "lp1", "AI partners the last area set-up built (sGameManager +0x50188; -1 none seen)", GetLp1PartnersMade, NoSet},
+    {"lp1.squaddrops", nullptr, 0, T::Fn, 0, 1, true, "lp1", "host rule [Rules] SquadDrops: what a dead LP1 squad soldier leaves (1 On = his MG + grenades as pickups, default; 0 LP1 = gone with the body at 2.27 s)", GetLp1SquadDrops, SetLp1SquadDrops},
+    {"lp1.squaddropped", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "squad weapons dropped as pickups by the SquadDrops rule since the start", GetLp1SquadDropped, NoSet},
+    {"lp1.pickupMgRounds", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "MG rounds taken off what players carry on LP1 stages (aArea_1_08 kept them: endless MG) since the start", GetLp1PickupMg, NoSet},
+    {"lp1.pickupOffers", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "same-weapon pickup tests answered yes by LP1's rule (carried < max) on LP1 stages since the start", GetLp1PickupOffers, NoSet},
+    {"lp1.pickupGrenades", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "uWp08 grenade pickups made as uWp15 on LP1 stages since the start", GetLp1PickupGrenades, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},

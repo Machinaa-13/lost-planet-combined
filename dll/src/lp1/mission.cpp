@@ -970,7 +970,8 @@ void Lp1MissionInstall() {
     { void Lp1FinalInstall(); Lp1FinalInstall(); }   // Final 2026-11-08: audit fixes: LP1 hint flags, s111 13/6 at the boss wake, s104 13/2 / roof pieces (lp1_final.cpp), [LP1Test] FinalFixes
     { void Lp1MarksInstall(); Lp1MarksInstall(); }   // Results 2026-11-08: LP1 target marks (lp1_marks.cpp), [LP1Test] TargetMarks
     { void Lp1DoorSfxInstall(); Lp1DoorSfxInstall(); }   // Gait 2026-11-08: LP1 door sounds OM_8317 / OM_8318 (lp1_doorsfx.cpp), [LP1Test] DoorSfx
-    { void Lp1SquadDropInstall(); Lp1SquadDropInstall(); }   // VsModel 2026-11-25: a dead squad soldier's body + weapons go at 2.27 s, no pickups (lp1_squaddrop.cpp), [LP1Test] SquadBodyDrops
+    { void Lp1SquadDropInstall(); Lp1SquadDropInstall(); }   // VsModel 2026-11-25 / Drops 2026-11-26: what a dead squad soldier leaves (lp1_squaddrop.cpp), host rule [Rules] SquadDrops On (pickups) / LP1
+    { void Lp1PickupsInstall(); Lp1PickupsInstall(); }   // Pickup 2026-11-26: LP1 stages: finite MG rounds, LP1's same-weapon pickup rule, uWp08 pickups as uWp15 (lp1_pickups.cpp)
     { void Lp1NpcAimInstall(); Lp1NpcAimInstall(); }     // Gait 2026-11-08: squad aim follows the way they move (lp1_npcaim.cpp), [LP1Test] NpcAim
     { void Lp1ViscullInstall(); Lp1ViscullInstall(); }
     { void Lp1PostGateInstall(); Lp1PostGateInstall(); }   // Doors 2026-11-25: the HUD skips an unwoken group's data post (lp1_postgate.cpp), [LP1Test] PostWakeGate   // Flicker2 2026-11-24: LP1's 200 m object draw range (lp1_viscull.cpp), [LP1Test] Lp1DrawRange

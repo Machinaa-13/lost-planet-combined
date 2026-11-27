@@ -217,6 +217,11 @@ const PRow kGameplay[] = {
                         "On = LP2's AI partners. Takes effect at the next stage start or checkpoint restart.", 0,
      V { Put(o, n, _stricmp(IniStr(L"Rules", L"Lp1Partners", "Off").c_str(), "On") ? "Off" : "On"); },
      S { (void)d; IniWrite(L"Rules", L"Lp1Partners", _stricmp(IniStr(L"Rules", L"Lp1Partners", "Off").c_str(), "On") ? "On" : "Off"); }, nullptr},
+    // Drops 2026-11-26: the squad weapon drops host rule (MODIFIERS) here too, read live by lp1\lp1_squaddrop.cpp
+    {"SQUAD WEAPON DROPS", "Host rule. Lost Planet missions: On = a fallen squad soldier drops his machine gun and grenades "
+                           "as pickups; LP1 = LP1's rule, his weapons vanish with the body. Applies to the next death.", 0,
+     V { Put(o, n, _stricmp(IniStr(L"Rules", L"SquadDrops", "On").c_str(), "LP1") ? "On" : "LP1"); },
+     S { (void)d; IniWrite(L"Rules", L"SquadDrops", _stricmp(IniStr(L"Rules", L"SquadDrops", "On").c_str(), "LP1") ? "LP1" : "On"); }, nullptr},
     {"PARTNER CATCH-UP", "AI partners left far behind are moved up to you (offline).", 1,
      V { OnOff(o, n, IniInt(L"Coop", L"PartnerCatchUp", 1) != 0); },
      S { (void)d; IniWrite(L"Coop", L"PartnerCatchUp", IniInt(L"Coop", L"PartnerCatchUp", 1) ? "0" : "1"); }, nullptr},

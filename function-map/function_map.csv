@@ -13186,7 +13186,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x008d9540,270,FUN_008d9540,,DEFAULT,0,1,6,0,,,game,default (no library evidence),,
 0x008d9650,270,FUN_008d9650,,DEFAULT,0,1,6,0,,,game,default (no library evidence),,
 0x008d9760,645,FUN_008d9760,,DEFAULT,0,1,13,0,,,game,default (no library evidence),,
-0x008d99f0,250,FUN_008d99f0,,DEFAULT,0,2,6,0,,,game,default (no library evidence),Player,all 2 callers are Player
+0x008d99f0,250,dropAllWeaponsOnDeath,uControl,USER_DEFINED,0,2,6,0,,,game,default (no library evidence),Player,all 2 callers are Player
 0x008d9af0,1555,FUN_008d9af0,,DEFAULT,0,2,13,0,,,game,default (no library evidence),,
 0x008da380,1091,switchControlledUnit,uControl,USER_DEFINED,0,3,12,0,,,game,default (no library evidence),,
 0x008da970,1051,FUN_008da970,,DEFAULT,0,3,9,0,,,game,default (no library evidence),,
@@ -14724,7 +14724,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0093a830,212,vfunc_182,cThinkPlayer,USER_DEFINED,0,0,1,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 182,AI,class cThinkPlayer
 0x0093a910,555,vfunc_73,cThinkPlayer,USER_DEFINED,0,0,1,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 73,AI,class cThinkPlayer
 0x0093ab60,228,vfunc_74_rollPressed,cThinkPlayer,USER_DEFINED,0,0,2,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 74,AI,class cThinkPlayer
-0x0093ac50,918,vfunc_158,cThinkPlayer,USER_DEFINED,0,0,1,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 158,AI,class cThinkPlayer
+0x0093ac50,918,vfunc_158_specPressed,cThinkPlayer,USER_DEFINED,0,0,1,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 158,AI,class cThinkPlayer
 0x0093aff0,57,FUN_0093aff0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x0093b040,105,FUN_0093b040,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x0093b180,36,vfunc_184,cThinkPlayer,USER_DEFINED,0,0,1,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 184,AI,class cThinkPlayer
@@ -17701,7 +17701,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009b5ee0,20,FUN_009b5ee0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Player,all 1 callers are Player
 0x009b5f00,49,FUN_009b5f00,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x009b5f40,67,resetWeaponsForRide,uCharacterBase,USER_DEFINED,0,37,0,0,,,game,default (no library evidence),,
-0x009b5f90,112,FUN_009b5f90,,DEFAULT,0,5,0,0,,,game,default (no library evidence),,
+0x009b5f90,112,isSameWeaponInSlot,uCharacterBase,USER_DEFINED,0,5,0,0,,,game,default (no library evidence),,
 0x009b6000,26,FUN_009b6000,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Network,all 1 callers are Network
 0x009b6020,60,FUN_009b6020,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x009b6060,66,FUN_009b6060,,DEFAULT,0,27,0,0,,,game,default (no library evidence),,
@@ -25989,7 +25989,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c7a980,131,FUN_00c7a980,,DEFAULT,0,6,0,0,,,game,default (no library evidence),,
 0x00c7aa20,505,addBullets,uWeapon,USER_DEFINED,0,4,0,0,,,game,default (no library evidence),,
 0x00c7ac90,45,canShoot,uWeapon,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
-0x00c7acc0,297,FUN_00c7acc0,,DEFAULT,0,5,1,0,,,game,default (no library evidence),,
+0x00c7acc0,297,needsAmmo,uWeapon,USER_DEFINED,0,5,1,0,,,game,default (no library evidence),,
 0x00c7ae30,62,FUN_00c7ae30,,DEFAULT,0,94,0,0,,,game,default (no library evidence),,
 0x00c7ae70,184,FUN_00c7ae70,,DEFAULT,0,5,0,0,,,game,default (no library evidence),Weapons,all 5 callers are Weapons
 0x00c7af30,94,FUN_00c7af30,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
