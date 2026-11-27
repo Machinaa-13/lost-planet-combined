@@ -73,7 +73,7 @@ def stage_triangles(stage):
             if any(k in base for k in SKIP_MODELS) or base in sky:
                 used.append("sky " + e.name)      # Lumen3 2026-11-07: also a sky dome inside a scenery model (s102_2)
                 continue
-            m = lp1_geo.Lp1Model(e.data)
+            m = lp1_geo.Lp1Model(e.data, absolute=True)   # Geo 2026-11-26: +14 / +24 vertex bases (s104 uwamono6 / 8 ...)
             bb = m.bbox
             if max(bb[3] - bb[0], bb[5] - bb[2]) > 100000.0 and base.startswith("enkei"):   # far backdrop (s104)
                 continue
@@ -186,12 +186,44 @@ for el in (60.0, 35.0):
         RAYS.append((math.cos(a), math.sin(a), math.tan(math.radians(el)), 1.0))
 
 
+# Geo 2026-11-26: a roof strip at most BEAM_CELLS cells wide with open sky on both opposite sides (x or z) is a beam /
+# truss, not a roof: the cell counts as open sky. s104's open truss hall (uwamono6 / 8, x -14800..-7000) came out as
+# 2 m stripes of inside / outside once lp1_geo read its meshes past the 62,405 vertex base (before, those meshes took
+# other meshes' vertices and roofed the hall with stray triangles). 0 = the old rule (only the cell itself).
+BEAM_CELLS = 2
+
+
+def covered(g, k, y, walls=False):
+    """something strictly above the eye in cell k (k < 0 = outside the grid = open); walls=True: anything reaching
+    above the eye counts (a neighbour that is a wall is not open sky)"""
+    if walls:
+        return k >= 0 and any(hi > y + 30.0 and lo < y + RANGE for lo, hi in g.iv.get(k, ()))
+    return k >= 0 and any(y + 30.0 < lo < y + RANGE for lo, hi in g.iv.get(k, ()))
+
+
+def beam(g, x, y, z):
+    if not BEAM_CELLS:
+        return False
+    c = g.cell
+    for dx, dz in ((1, 0), (0, 1)):
+        open_side = []
+        for sgn in (1, -1):
+            d = next((n for n in range(1, BEAM_CELLS + 1)
+                      if not covered(g, g.idx(x + sgn * dx * n * c, z + sgn * dz * n * c), y, True)), None)
+            open_side.append(d)
+        if None not in open_side and open_side[0] + open_side[1] - 1 <= BEAM_CELLS:
+            return True
+    return False
+
+
 def blocked(g, x, y, z, top):
     """0 when the sky is open straight above (outside, whatever the walls around), else the fraction of the 16 tilted
     rays that hit something (under a roof: 1 deep inside, lower near doorways, low under an awning)"""
     tot = hit = 0.0
     k0 = g.idx(x, z)
-    if not any(y + 30.0 < lo < y + RANGE for lo, hi in g.iv.get(k0, ())):   # strictly above the eye
+    if not covered(g, k0, y):
+        return 0.0
+    if beam(g, x, y, z):
         return 0.0
     for dx, dz, slope, w in RAYS[1:]:
         tot += w
