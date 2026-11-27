@@ -34201,6 +34201,7 @@ address,kind,namespace,name,confidence,evidence
 0x0056f4a0,function,sSound,setStereoMatrix,medium,"Sound4 2026-11-26: voice EAX, level XMM1: +0xF8/+0xFC = +0x110/+0x114 x +0x184 x level, then clampOutputMatrix; voice +0xA0 == 2 (0x0056ECE0)"
 0x0056ece0,function,sSound,applyVoiceLevel,medium,Sound4 2026-11-26: CatGain x param x +0x78 / +0x84 / +0x8C -> 3D matrix (0x0056F5E0) or 2D by +0xA0 (1 / 2 / 6 channels)
 0x00d57b90,function,uOm862e,vfunc_96_break,high,"Sound4 2026-11-26: LP2 twin of LP1 uOm862e::vfunc_63 0x008DF0A0 (pieces by kind +0xB90 & 0xFF, Havok body removed); plays no SE. Hooked by lp1_objsfx.cpp (s111 OM_8633 12)"
+0x009b1860,function,uCharacter,vfunc_52_lightGroupSetup,high,"VsLook 2026-11-26: mLightGroup +0x14C &= ~1 |= 0x2000, then by unit category (FUN_009AAD10 of mUnitParam): 1 |= 0x10000, 2 (VS) |= 0x200000, 3 |= 0x1000000; ORs onto what is there (notes/engine/rendering.md uBaseModel light groups)"
 0x008d99f0,function,uControl,dropAllWeaponsOnDeath,medium,"called by uControl::vfunc_21 (death) for a human; loops slots 0-7, skips side (+0xCD0) 2/3 and models 0 / 0x0A, dropWeapon(slot, 0) (Drops 2026-11-26)"
 0x00c7acc0,function,uWeapon,needsAmmo,medium,(ammo +0x20FE vs max) below full -> 1; aArea_1_08 / 1_14: held model 0x30 / 0x41 never (Drops 2026-11-26)
 0x009b5f90,function,uCharacterBase,isSameWeaponInSlot,medium,"compares type id (cat, model, sub) of mpWp[slot] (+0x1688) with the given weapon; used by uFighter::vfunc_65 pickup offer (Drops 2026-11-26)"
