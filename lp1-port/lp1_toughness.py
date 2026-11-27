@@ -24,6 +24,7 @@ LIVES = {
     "uAk0D": (1500, 240),     # nest
     "uAk0E": (1500, 300),     # nest
     "uAk0B": (180, 24),       # Sepia
+    "uAk20": (29800, 480),    # Green Eye (s223's uAk10 runs on a uAk20 host; Tough4): LP1 life 29800 (LP1h unit read)
 }
 LP2_PER_LP1 = 0.1   # MG damage per body hit: ours 10 / LP1 100
 
@@ -53,6 +54,32 @@ MELEE = {
     "uAk09": 40.0 / 60.0,
     "uAk0B": 12.0 / 45.0,
     "uAk01": 8.0 / 32.0,
+    # Tough4 2026-11-26: uAk00 (s104 group 41) per act, LP1h rig hitlog on you (lp1_melee4.py, 4 runs, ~8 min) vs LP2x
+    # dmglog with the attacker's act (ours_melee4.py). Both games run the same think script (same act numbers / lengths).
+    #   act (1,0) / (1,1): LP1 400 at +2.8 s    ours 60   -> 40/60
+    #   act (1,2) / (1,3): LP1 700 at +1.9 s    ours 90   -> 70/90   (or a 0-damage knock wave: both games)
+    #   act (1,0xA) / (1,0xB) (mirror pair, 2.7 s in both): LP1 500 at +0.9 s, ours 75 at +0.8 s -> 50/75
+    #   act (1,0x10):      LP1 300 at +1.95 s   ours 45   -> 30/45   (after up to 3 knock waves: both games)
+    #   act (1,9) circling at ~4 m: LP1 never hits (minutes beside it); ours hit 80 at 3.6 m -> -1 = the hit is dropped
+    # Timing / reach match (same acts, lengths, hit moments: (1,1) +2.8 s both; hits 5.7-9.9 m from its root in both).
+    "uAk00": 40.0 / 60.0,
+    "uAk00@1.2": 70.0 / 90.0,
+    "uAk00@1.3": 70.0 / 90.0,
+    "uAk00@1.9": -1,
+    # uAk40 (s111 boss): LP1 800 (acts (1,6) / (1,0x40) / (1,0x42)) and touch 50 = ours 80 / 5 already (factor 1);
+    # ours' (1,2) / (1,4) hit 60, LP1's not seen to hit in 2 runs (6 min): left at LP2's value.
+}
+
+
+# Green Eye weak points (Tough4, 2026-11-26): LP1 uAk10::damageFilter 0x00774390 sends a hit on shape 0x30..0x37 to
+# part 0..7 and 0x38..0x3B to parts 11..8 (damage capped by the part's life; a broken part takes nothing), 0x3C / 0x3D
+# take the whole damage, every other shape none. Part lives read from LP1h (uAk10 +0x1124 -> +0x38, s223 group 10 and
+# 100): 2200 2000 1800 1600 2200 2000 1800 1600 1400 1400 1400 1400. LP1 MG on a weak point: 100 per hit (94-103 at
+# 15 m, x1 = a Dongo body hit), so a weak point breaks after 14-22 MG hits; the 12 parts hold 20800 < its 29800 life.
+# Ours' hit shapes are LP1's (lp1_ak10.py converts ak10's HIT 1:1), lp1_tough.cpp applies this per hit (LP2 scale /10).
+PARTS = {
+    "uAk20": ([2200, 2000, 1800, 1600, 2200, 2000, 1800, 1600, 1400, 1400, 1400, 1400],
+              {0x30 + i: i for i in range(8)} | {0x38: 11, 0x39: 10, 0x3A: 9, 0x3B: 8, 0x3C: -1, 0x3D: -1}),
 }
 
 
@@ -79,8 +106,12 @@ def main():
     lines += ["%s=%s" % (c, v) for c, v in sorted(weak_table().items())]
     lines += ["", "; LP1 blast damage / 10, flat, on LP1-stage enemies: <shell>@<LP2 damage>=<damage> (Tough2)", "[Blast]"]
     lines += ["%s=%g" % (k, v) for k, v in sorted(BLAST.items())]
-    lines += ["", "; Akrid attacks on humans on LP1 stages: <attacker class>=<factor> (Tough2)", "[Melee]"]
-    lines += ["%s=%.5f" % (k, v) for k, v in sorted(MELEE.items())]
+    lines += ["", "; LP1 part lives / 10 (weak points capped per part) and hit shape -> part (-1 = whole damage), others 0 (Tough4)", "[Parts]"]
+    lines += ["%s=%s" % (c, ",".join("%g" % (v * LP2_PER_LP1) for v in lv)) for c, (lv, sh) in sorted(PARTS.items())]
+    lines += ["[PartShapes]"]
+    lines += ["%s=%s" % (c, ",".join("%d:%d" % kv for kv in sorted(sh.items()))) for c, (lv, sh) in sorted(PARTS.items())]
+    lines += ["", "; Akrid attacks on humans on LP1 stages: <attacker class>[@<mode>.<step>]=<factor> (Tough2, Tough4)", "[Melee]"]
+    lines += ["%s=%.5f" % (k, v) if v >= 0 else "%s=-1" % k for k, v in sorted(MELEE.items())]
     text = "\r\n".join(lines) + "\r\n"
     print(text)
     if not a.dry:

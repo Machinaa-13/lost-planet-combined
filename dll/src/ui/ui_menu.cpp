@@ -98,6 +98,12 @@ const RuleDef kRules[] = {
     {L"CoopBotWeight", "AI PARTNERS COUNT AS", {"Half a player", "No player", "A quarter player", "A full player"}, 4, true,
      "How much each AI partner adds to the co-op enemy health above (Lost Planet missions only).",
      {"0.5", "0", "0.25", "1"}},
+    // Tough4 2026-11-26 (Chris: enemy hit reactions are a host rule, default LP1): src\lp1\lp1_ak10.cpp reads it live
+    // through HostRule() at each Green Eye lunge (LP1: its 45 m stagger ring as in LP1; LP2: LP2's own reactions only)
+    {L"EnemyHitReactions", "ENEMY HIT REACTIONS", {"LP1", "LP2"}, 2, true,
+     "Lost Planet missions: how you and your squad react to enemy attacks. LP1 (as in LP1): the Green Eye's lunge "
+     "staggers everyone within 45 m, beyond the part that kills. LP2: only Lost Planet 2's own reactions.",
+     {"LP1", "LP2"}},
     // Thermal 2026-11-24 (Chris: T-ENG drain is a modifier choice; the host's applies to everyone): src\lp1\lp1_teng.cpp
     {L"ThermalEnergy", "THERMAL ENERGY", {"Normal", "LP1 drain", "Infinite"}, 3, true,
      "Normal: LP2's rules. LP1 drain: LP1's rules in both campaigns: T-ENG runs down all the time (3 a second on "
