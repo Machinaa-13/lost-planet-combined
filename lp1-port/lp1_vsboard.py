@@ -19,7 +19,7 @@ and writes (new files only):
   lpc\\motion\\lp1_vspark_vs.lmt   LP1 vs00_mot slots 0x74 / 0x75 (parked + the hood closing during the entry, then the
                                   VS's own 0x0105 settle), bone IDs kept (lp1_vs08.py puts LP1's VS mesh on LP2 vs00's
                                   skeleton by the same IDs), IK goals kept.
-The DLL (src\\lp1\\lp1_vspilot.cpp) puts them in motion bank 0xE of your character / the LP1 stage uVs00 and plays
+The DLL (src\\lp1\\lp1_vspilot.cpp) puts them in motion bank 0xD of your character / the LP1 stage uVs00 and plays
 them instead of LP2's bank-4 ride motions / LP2's vs00 0x74 / 0x75 ([LP1Test] VsPilotLp1, VsParkPoseLp1).
 """
 import argparse, os, sys

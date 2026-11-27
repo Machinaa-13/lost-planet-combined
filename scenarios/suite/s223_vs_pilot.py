@@ -15,7 +15,7 @@ NEEDS = None
 TAGS = ("lp1", "s223", "s104", "vs", "vspilot")
 XFAIL = None
 BAY_VS = (715, 2198, -55034)
-BANK_E = 0xE
+BANK_E = 0xD   # lp1_vspilot.cpp kBank
 
 
 def skip_demos(s):

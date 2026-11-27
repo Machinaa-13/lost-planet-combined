@@ -14,11 +14,12 @@
 // motions pose the VS LP2's way (bones 0 / 4 / 8 / 9 / 10 / 14: upright body, arms hanging at the sides).
 // Here ([LP1Test] VsPilotLp1=1 / VsParkPoseLp1=1; data lp1-port\lp1_vsboard.py -> lpc\motion\lp1_vsride_hm.lmt /
 // lp1_vspark_vs.lmt):
-//   - LP1's motion lists go into motion bank 0xE (uModel +0xAD4[14], free on humans and VSs; setter 0x00522370) of your
+//   - LP1's motion lists go into motion bank 0xD (uModel +0xAD4[13]: humans use 0-9, A / B in some areas, Leader's
+//     lp1_leadermot.cpp E on the squad leader; free on VSs; setter 0x00522370; only into an empty slot) of your
 //     character and of each LP1 stage uVs00;
 //   - uModel::playMotion 0x004F29B0 (thiscall(layer, motion, blend, start, speed, attr), RET 0x18): a human in act
-//     mode 0x22 asking for a bank-4 ride motion we have (0x40D / 0x40E / 0x413 / 0x472 / 0x474) gets LP1's (0xE..), an
-//     LP1 stage uVs00 asking for 0x074 / 0x075 gets LP1's 0xE74 / 0xE75 (frame, speed, attr unchanged);
+//     mode 0x22 asking for a bank-4 ride motion we have (0x40D / 0x40E / 0x413 / 0x472 / 0x474) gets LP1's (0xD..), an
+//     LP1 stage uVs00 asking for 0x074 / 0x075 gets LP1's 0xD74 / 0xD75 (frame, speed, attr unchanged);
 //   - uHuman::vfunc_600 (RET): after LP2's step, a human playing our ride motion stands at its VS's origin with its yaw,
 //     as LP1's 0x00838CE0 does; LP2's own switch hides him at the end (finishRideIn, (5, 0), line 15) as LP1 does.
 #include "../lpc.h"
@@ -34,7 +35,7 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 constexpr uintptr_t kPlanetResource = 0x018D0CCC, kGetResource = 0x0049FE10, kSetMotionList = 0x00522370;
 u8* const kDtiMotionList = (u8*)0x018E2F00;
-constexpr int kBank = 0xE;
+constexpr int kBank = 0xD;
 constexpr unsigned kVs00Type = 0x02000000;
 const char* const kHmList = "lpc\\motion\\lp1_vsride_hm";
 const char* const kVsList = "lpc\\motion\\lp1_vspark_vs";
@@ -152,6 +153,8 @@ void* LoadList(const char* path) {
 }
 bool InstallBank(u8* model, void* res) {
     if (!res || HasBank(model, res)) return res != nullptr;
+    void* cur = nullptr;
+    if (!Rd(model + 0xAD4 + 4 * kBank, &cur) || cur) return false;   // someone else's list there: leave it (and LP2's motion)
     using Set_t = void(__fastcall*)(u8* self, void* edx, void* res, int bank);
     Lp2LockSnap snap;
     __try { ((Set_t)kSetMotionList)(model, nullptr, res, kBank); }
