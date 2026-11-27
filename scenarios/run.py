@@ -11,7 +11,9 @@
 - Exit code: 0 when nothing FAILed or ERRORed (XFAIL / XPASS are fine), 1 otherwise, 2 when the copy couldn't start.
 - Stops cleanly between scenarios when work\\STOP exists.
 - Before each scenario the runner resets god off, notarget off, party on (only what differs; logged as "reset: ...",
-  kept in the JSON as "reset"), so a scenario that leaves them on can't break the next one (Safety, 2026-11-26).
+  kept in the JSON as "reset"), so a scenario that leaves them on can't break the next one (Safety, 2026-11-26),
+  and sends `mission fresh`: the scenario's first LP1 warp is a mission start, not a retry to a checkpoint an earlier
+  scenario left (Flow4, 2026-11-26).
 """
 import argparse
 import ctypes
@@ -186,6 +188,12 @@ def reset_state(copy, agent):
         elif r.get("off"):
             w = call("party", "on")
             done.append("party on%s" % ("" if w.get("ok") else " FAILED (%s)" % w.get("error")))
+        # Flow4 2026-11-26: the scenario's first LP1 warp is a mission start. A warp to the stage you are on goes back
+        # to its checkpoint (LP1's retry): after lp1_intermission_hold / lp1_death_continue left s223 at h31 (13/23),
+        # s223_doors / s223_doors_start came up with the doors shut and no h30.
+        r = call("mission", "fresh")
+        if not r.get("ok"):
+            notes.append("mission fresh: %s" % r.get("error"))
     except ConnectionError as e:
         notes.append("door: %s" % e)
     say("    reset: %s%s" % ("set " + ", ".join(done) if done else "clean (god off, notarget off, party on)",

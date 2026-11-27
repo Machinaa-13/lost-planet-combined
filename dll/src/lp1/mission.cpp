@@ -1485,6 +1485,18 @@ bool Lp1MissionRestartMissionNow(std::string* why) {
     return true;
 }
 
+// Flow4 2026-11-26: door "mission fresh". A warp to the stage you are on goes back to its checkpoint (a retry, LP1's
+// continue rules); after a test that left s223's checkpoint at h31 (13/23 carried) the next scenario's "fresh" s223
+// came up with the doors shut and no h30. This forgets the checkpoint and the mission, so the next LP1 load (any
+// stage) is a mission start: flags, checkpoint and gauge reset, as after a warp from another mission.
+void Lp1MissionForget() {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    g_cp = Checkpoint();
+    g_jump.active = false;
+    g_missionNo = -1;
+    Event("mission forgotten (door 'mission fresh'): the next LP1 load is a mission start");
+}
+
 bool Lp1MissionNextNow(std::string* why) {
     std::string next, mission;
     {

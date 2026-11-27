@@ -88,10 +88,15 @@ class S:
     def units(self, *args):
         return self.ok("units", *(args or ("list",)))["units"]
 
-    def warp(self, where, timeout=60.0):
-        """'dev' / 'dev 104' / 'lp1 104' / 'lp2 1 1'; waits for the load (warp done + your character readable)"""
+    def warp(self, where, timeout=60.0, fresh=False):
+        """'dev' / 'dev 104' / 'lp1 104' / 'lp2 1 1'; waits for the load (warp done + your character readable).
+        fresh=True (LP1 stages, Flow4 2026-11-26): the load is a mission start (flags, checkpoint reset), also when you
+        are on that stage already: a plain warp to the stage you are on goes back to its checkpoint (LP1's retry), so a
+        scenario after one that left s223 at h31 got 13/23 carried and the doors shut."""
         p = where.split()
         a = ["dev"] + p[1:] if p[0] == "dev" else p
+        if fresh and p[0] == "lp1":
+            self.ok("mission", "fresh")
         seq = self.event_seq()
         self.ok("warp", *a)
         w = door.wait_load(timeout=timeout, instance=self.copy, agent=self.agent)
