@@ -75,10 +75,13 @@ AKRID = {"uAk00": (0x0300, "ak00" + B + "ak00_mot", "AK" + B + "AK_0000" + B + "
          "uAk0D": (0x030D, "ak0d" + B + "ak0d", "AK" + B + "AK_0D00" + B + "AK_0D00"),
          "uAk0E": (0x030E, "ak0d" + B + "ak0d", "AK" + B + "AK_0E00" + B + "AK_0E00"),
          "uAk10": (0x0320, "ak10" + B + "ak10", "AK" + B + "AK_1000" + B + "AK_1000"),   # ours: an LP2 uAk20 body
-         "uAk15": (0x0315, "ak15" + B + "ak15", "AK" + B + "AK_1500" + B + "AK_1500")}
+         "uAk15": (0x0315, "ak15" + B + "ak15", "AK" + B + "AK_1500" + B + "AK_1500"),
+         # the s111 boss: ours is LP2's uAk40 (type 0x0340, derived from uAk15, LP2's arc runs motionkk15k15);
+         # LP1 plays AK_1500 for it (tour: 77 rows)
+         "uAk40": (0x0340, "ak15" + B + "ak15", "AK" + B + "AK_1500" + B + "AK_1500")}
 STAGE_AKRID = {"s223": ("uAk01", "uAk09", "uAk0D", "uAk0E", "uAk10"),
                "s104": ("uAk00", "uAk01", "uAk09", "uAk0B", "uAk0D", "uAk0E"),
-               "s111": ("uAk01", "uAk0B", "uAk0D", "uAk0E", "uAk15")}
+               "s111": ("uAk01", "uAk0B", "uAk0D", "uAk0E", "uAk15", "uAk40")}
 MISSION_ARCS = ("m00_s220", "m10_s100", "m10_s110", "core_eng", "core")
 LOCO = (4, 5, 6, 8, 9, 10)   # hm00 walk / run cycles
 

@@ -100,7 +100,7 @@ std::map<std::string, AkClass> g_akrid;
 std::vector<std::string> g_drop;              // LP2 banks LP1 classes replace here (lower case paths)
 struct UnitMot { int mot = -1; float frame = 0; unsigned seen = 0; };
 std::map<u8*, UnitMot> g_unitMot;
-unsigned g_tick, g_motSe, g_dropped;
+unsigned g_tick, g_motSe, g_dropped, g_vsSteps;
 // Sound6 2026-11-26: which LP2 motions your character and the squad play (layer 0), for the LP2 -> LP1 motion map:
 // per (who, motion) the number of starts; logged at the stage's end ("lp1 unitsfx: motions")
 std::map<std::pair<int, int>, unsigned> g_humMot;
@@ -267,6 +267,8 @@ void OnUnload(const char*) {
     ReleaseAll();
     g_banks.clear(); g_classes.clear(); g_stage.clear(); g_floor = Floor();
     g_akType.clear(); g_akrid.clear(); g_drop.clear(); g_unitMot.clear();
+    Log("lp1 unitsfx: VS steps %u", g_vsSteps);
+    g_vsSteps = 0;
     Log("lp1 unitsfx: unloaded (%u steps, %u squad, %u without a material, %u culled, %u SE requests; %u Akrid motion SEs, %u LP2 SEs dropped)",
         g_steps, g_squadSteps, g_noMat, g_culled, g_plays, g_motSe, g_dropped);
 }
@@ -352,12 +354,33 @@ void OnFrame(const char*, double now, float) {
 }
 const Lp1StageHook kHook = {"unit sounds (Sound5)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 
+// Sound6 2026-11-26: a VS's steps (uVitalSuit's slot 332 is the same 0x009B7C40): LP1's 0x00690CF0 VS branch = the
+// floor material's bank request 0x15 + (joint & 1) (LP1 adds 2 under mRno 1 / 0 / 2 as for humans: left out the same
+// way); no foot bank. LP1 s223 tour: MT_METAL 21 / 22 under the VS. LP2's own VS steps are not played on LP1 stages.
+bool VsStep(u8* self, const float* pos, int joint) {
+    float p[3];
+    if (!Rd(pos, &p[0]) || !Rd(pos + 1, &p[1]) || !Rd(pos + 2, &p[2])) return true;
+    float uy = 0;
+    if (Rd(self + 0x34, &uy) && fabsf(uy - p[1]) < 300.f) p[1] = uy;
+    u8* me = (u8*)Lp1MissionPlayer();
+    float m[3];
+    if (me != self && me && Rd(me + 0x30, &m[0]) && Rd(me + 0x34, &m[1]) && Rd(me + 0x38, &m[2])) {
+        float dx = p[0] - m[0], dy = p[1] - m[1], dz = p[2] - m[2];
+        if (dx * dx + dy * dy + dz * dz > g_cull * g_cull) { g_culled++; return true; }
+    }
+    int mat = FloorMaterial(p[0], p[1], p[2]);
+    g_vsSteps++;
+    if (mat >= 0 && !g_material[mat].empty()) PlayAt(g_material[mat], 0x15 + (joint & 1), p);
+    return true;
+}
+
 void __fastcall hkFootSe(u8* self, void* edx, const float* pos, int joint, int material) {
     const Klass* k = nullptr;
     bool squad = false;
     if (g_on && !g_stage.empty() && self && pos) {
-        DWORD vt = 0;
+        DWORD vt = 0, ty = 0;
         Rd(self, &vt);
+        if (Rd(self + 0x1C, &ty) && (ty >> 24) == 2 && VsStep(self, pos, joint)) return;   // a VS
         void* me = Lp1MissionPlayer();
         auto it = g_classes.end();
         if ((void*)self == me) it = g_classes.find("player");
