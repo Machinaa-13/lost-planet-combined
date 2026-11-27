@@ -15,8 +15,20 @@ def run(s):
     s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
     s.party(False)
     s.cleanups.append(lambda: s.party(True))
-    s.warp("lp1 223")
-    s.ok("mission", "flag", 1, 1, 0)           # Hint 2026-11-24: global hint flags last the session (LP1: the profile)
+    # Flow4 2026-11-26: a mission start (a plain same-stage warp goes back to whatever checkpoint an earlier scenario
+    # left, e.g. h29 with 13/1 set: h0 then never fires), and its opening demos skipped (the hint page waits under them)
+    s.warp("lp1 223", fresh=True)
+    for _ in range(40):
+        d = s.call("mission", "demo")
+        if d.get("state") in ("playing", "fade out"):
+            s.call("mission", "demo", "skip")
+            s.sleep(1.0)
+            continue
+        if d.get("state") in (None, "idle"):
+            break
+        s.sleep(0.5)
+    s.sleep(1.0)
+    s.ok("mission", "flag", 1, 1, 0)          # Hint 2026-11-24: global hint flags last the session (LP1: the profile)
     s.ok("mission", "flag", 2, 1, 0)
     seq = s.event_seq()
     s.ok("mission", "flag", 14, 2, 1)          # the leader's step before s1 (zone s1 needs 14/2)

@@ -587,7 +587,8 @@ void EndBusy(Unit& s) { s.busy = false; s.done = true; }
 
 void StepAct(Unit& s, float dt) {
     u8* u = s.unit;
-    // (all of them: lunge delay, catwalk wait, path walk + end wait of 0x13 / 0x14, the 0x17 hold; script ops 0x21 / 0x22)
+    // (all of them: lunge delay, catwalk wait, path walk + end wait of 0x13 / 0x14, the 0x17 hold; script ops 0x21 / 0x22
+    // were too until Flow4 2026-11-26 measured them at 30 fps frames: RunScript, script_frame_scale)
     // LP1's act timers count sPlanetMain +0x68, 60 fps frames (0.5 per update at 120 fps; measured in game\LP1m: the
     // lunge's 8-frame timer ran out after 16 updates, 4 motion frames), LP2's unit dt (+0x14) counts 30 fps frames
     // (0.25 at 120 fps). Timers ported from LP1 therefore run on dt x 2 (Akfix 2026-11-24: the lunge volume came 4
@@ -902,9 +903,12 @@ void RunScript(Unit& s, float dt) {
         case 0x15: if (in.a[0] < 16) s.reg[in.a[0]] = (float)(int)in.a[1]; fr.pc++; break;
         case 0x17: if (in.a[0] < 16) s.reg[in.a[0]] += (float)(int)in.a[1]; fr.pc++; break;
         case 0x18: if (in.a[0] < 16) s.reg[in.a[0]] -= (float)(int)in.a[1]; fr.pc++; break;
-        case 0x21: if (in.a[0] < 16) s.reg[in.a[0]] += (float)(int)in.a[1] * dt * g_d.K("lp1_frame_scale", 2.f); fr.pc++; break;
+        // Flow4 2026-11-26: the script's register timers (REG+DT / REG-DT) count 30 fps frames in LP1: variant 0's
+        // REG 4 = 60 ran out 1.98 s after the lunge (game\LP1r), not 1.0 s; group 100's 150-frame wait 5 s. Act timers
+        // stay on lp1_frame_scale (Akfix's frame-step measurement). json const script_frame_scale (default 1).
+        case 0x21: if (in.a[0] < 16) s.reg[in.a[0]] += (float)(int)in.a[1] * dt * g_d.K("script_frame_scale", 1.f); fr.pc++; break;
         case 0x22:
-            if (in.a[0] < 16) { s.reg[in.a[0]] -= (float)(int)in.a[1] * dt * g_d.K("lp1_frame_scale", 2.f); if (s.reg[in.a[0]] < 0.f) s.reg[in.a[0]] = 0.f; }
+            if (in.a[0] < 16) { s.reg[in.a[0]] -= (float)(int)in.a[1] * dt * g_d.K("script_frame_scale", 1.f); if (s.reg[in.a[0]] < 0.f) s.reg[in.a[0]] = 0.f; }
             fr.pc++;
             break;
         case 0xC: case 0x1D: fr.pc++; break;
@@ -940,7 +944,11 @@ void Step(Unit& s) {
         StartAct(s, 0, 0);
         s.done = true;
     }
-    RunScript(s, dt);
+    // Flow4 2026-11-26 (s223-TI03): LP1's think runs its script only while the unit's act isn't busy (cThinkEnemy::vfunc_06
+    // 0x006FDA30: slot 41 -> cThinkEmAk10::script only when unit +0xBEC bit 0x100 is clear, or think +0x20EC is set by
+    // slot 47). So an ACT (no wait) on a busy act holds the script until that act ends: variant 0's lunge (1.34 s), then
+    // ACT 0 + the 60-frame wait, then cmd 0xE = 13/13 (LP1 game\LP1r: 3.36 s after the spawn; ours ran on at once: 1.0 s).
+    if (!s.busy || g_d.K("think_runs_busy", 0.f) != 0.f) RunScript(s, dt);
     if (s.req && (!s.busy)) {
         bool same = s.reqMode == s.mode && s.reqAct == s.act && (s.loop || !s.done);
         if (!same) StartAct(s, s.reqMode, s.reqAct);
