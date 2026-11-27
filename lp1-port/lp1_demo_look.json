@@ -43,7 +43,52 @@
    ]
   ],
   "pairs": 16,
-  "note": "16 pairs; luma LP1 55.3, ours 57.9 -> 56.0; sat LP1 0.32, ours 0.26 -> 0.35"
+  "note": "16 pairs; luma LP1 55.3, ours 57.9 -> 56.0; sat LP1 0.32, ours 0.26 -> 0.35",
+  "pre": {
+   "xs": [
+    0.0,
+    0.04,
+    0.1,
+    0.2,
+    0.33,
+    0.5,
+    0.72,
+    1.0
+   ],
+   "ys": [
+    [
+     0.0525,
+     0.0879,
+     0.1502,
+     0.2461,
+     0.39,
+     0.5107,
+     0.6124,
+     0.7641
+    ],
+    [
+     0.0525,
+     0.0879,
+     0.1502,
+     0.2461,
+     0.39,
+     0.5107,
+     0.6124,
+     0.7641
+    ],
+    [
+     0.0525,
+     0.0879,
+     0.1502,
+     0.2461,
+     0.39,
+     0.5107,
+     0.6124,
+     0.7641
+    ]
+   ],
+   "note": "Cine8 2026-11-26: our raw picture -> LP1's before its level correct (luma quantiles over 29 matched frames, work\\scratch\\cine8\tools\fitpre.py)"
+  }
  },
  "d22x06": {
   "xs": [
@@ -90,7 +135,52 @@
   ],
   "pairs": 5,
   "note": "5 pairs, fog per LP1 (no stage fog); lum 1.86: luma LP1 104.7, raw 121.2 -> 107.8; sat LP1 0.39, raw 0.10 -> 0.37",
-  "lum": 1.864
+  "lum": 1.864,
+  "pre": {
+   "xs": [
+    0.0,
+    0.04,
+    0.1,
+    0.2,
+    0.33,
+    0.5,
+    0.72,
+    1.0
+   ],
+   "ys": [
+    [
+     0.0831,
+     0.0867,
+     0.1201,
+     0.2825,
+     0.4353,
+     0.671,
+     0.7739,
+     0.8865
+    ],
+    [
+     0.0831,
+     0.0867,
+     0.1201,
+     0.2825,
+     0.4353,
+     0.671,
+     0.7739,
+     0.8865
+    ],
+    [
+     0.0831,
+     0.0867,
+     0.1201,
+     0.2825,
+     0.4353,
+     0.671,
+     0.7739,
+     0.8865
+    ]
+   ],
+   "note": "Cine8 2026-11-26: our raw picture -> LP1's before its level correct (luma quantiles over 7 matched frames, work\\scratch\\cine8\tools\fitpre.py)"
+  }
  },
  "d22x01": {
   "xs": [
@@ -184,7 +274,52 @@
   ],
   "pairs": 18,
   "note": "18 pairs, fog per LP1 (no stage fog); lum 2.09: luma LP1 76.7, raw 84.6 -> 78.4; sat LP1 0.33, raw 0.13 -> 0.32",
-  "lum": 2.0886
+  "lum": 2.0886,
+  "pre": {
+   "xs": [
+    0.0,
+    0.04,
+    0.1,
+    0.2,
+    0.33,
+    0.5,
+    0.72,
+    1.0
+   ],
+   "ys": [
+    [
+     0.0,
+     0.0,
+     0.1051,
+     0.232,
+     0.449,
+     0.7003,
+     0.7449,
+     0.795
+    ],
+    [
+     0.0,
+     0.0,
+     0.1051,
+     0.232,
+     0.449,
+     0.7003,
+     0.7449,
+     0.795
+    ],
+    [
+     0.0,
+     0.0,
+     0.1051,
+     0.232,
+     0.449,
+     0.7003,
+     0.7449,
+     0.795
+    ]
+   ],
+   "note": "Cine8 2026-11-26: our raw picture -> LP1's before its level correct (luma quantiles over 20 matched frames, work\\scratch\\cine8\tools\fitpre.py)"
+  }
  },
  "d70000": {
   "xs": [
@@ -231,7 +366,52 @@
   ],
   "pairs": 6,
   "note": "6 pairs, fog per LP1 (no stage fog); lum 2.1: luma LP1 95.0, raw 93.7 -> 95.0; sat LP1 0.31, raw 0.20 -> 0.28",
-  "lum": 2.103
+  "lum": 2.103,
+  "pre": {
+   "xs": [
+    0.0,
+    0.04,
+    0.1,
+    0.2,
+    0.33,
+    0.5,
+    0.72,
+    1.0
+   ],
+   "ys": [
+    [
+     0.0,
+     0.0546,
+     0.1526,
+     0.2683,
+     0.4189,
+     0.6328,
+     0.7415,
+     0.9256
+    ],
+    [
+     0.0,
+     0.0546,
+     0.1526,
+     0.2683,
+     0.4189,
+     0.6328,
+     0.7415,
+     0.9256
+    ],
+    [
+     0.0,
+     0.0546,
+     0.1526,
+     0.2683,
+     0.4189,
+     0.6328,
+     0.7415,
+     0.9256
+    ]
+   ],
+   "note": "Cine8 2026-11-26: our raw picture -> LP1's before its level correct (luma quantiles over 26 matched frames, work\\scratch\\cine8\tools\fitpre.py)"
+  }
  },
  "d11x00": {
   "xs": [
@@ -277,6 +457,8 @@
    ]
   ],
   "pairs": 6,
-  "note": "6 pairs; luma LP1 90.5, ours 79.1 -> 89.5; sat LP1 0.38, ours 0.19 -> 0.37"
+  "note": "6 pairs; luma LP1 90.5, ours 79.1 -> 89.5; sat LP1 0.38, ours 0.19 -> 0.37",
+  "grade": "fit",
+  "grade_note": "Cine8 2026-11-26: LP1's exact level correct is further from LP1 here (s111's hive cave renders much redder than LP1's before the grade): the fitted curves stay"
  }
 }

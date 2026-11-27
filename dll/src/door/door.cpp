@@ -58,7 +58,7 @@ const char* kHelp =
     "mission status|flags|zones|fire <h3|s5>|flag <kind> <no> <0|1|2>|clear|reload|on|off|die|restart|next|close|say <kind> <no>; "  // Forge 2026-11-02
     "dig [list] | dig once|out [range_cm]; "  // Cache 2026-11-02
     "lights units <class>|status|zone|...; "  // Lumen2 2026-11-03
-    "interior [status]|force <0..1|off>|reload; "  // Lumen3 2026-11-06: LP1 filter inside interiors
+    "interior [status]|force <0..1|off>|reload|raw on|off; "  // Lumen3 2026-11-06: LP1 filter inside interiors
     "demofog [status]|set <dtype> <ctype> <r> <g> <b> <dens> <start> <end> [render]|off|tune <name> <v>|reload; "  // Fog 2026-11-24: LP1 cut-scene fog
     "fx status|on|off|reload|spawn <efl> [x y z]; "  // Flake 2026-11-04
     "zonecolor [status]|at <x> <y> <z>|reload; "  // Geo 2026-11-26: LP1 SceneBox effect colour per zone
