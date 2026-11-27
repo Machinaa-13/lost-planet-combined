@@ -63,8 +63,10 @@ def run(s):
                         faded=st.get("gpu_flake_near_faded"))
     s.check("Small: same flake factor at FOV 50 and 71", abs(ks[("Small", 50)] - ks[("Small", 71)]) < 1e-3
             and ks[("Small", 71)] <= 1.0, k50=ks[("Small", 50)], k71=ks[("Small", 71)], want="equal, <= 1")
+    # Lumen5 2026-11-26: x [LP1Test] FxFlakeLp1Scale (0.79 = 1 / 1.26, the converter's TYPE9_SCALE overshoot)
+    lp1_k *= float(status(s).get("gpu_flake_lp1_scale", 1.0))
     for fov in (50, 71):
-        s.check("LP1: factor = aspect / (16/9) at FOV %d" % fov, abs(ks[("LP1", fov)] - min(lp1_k, 4.0)) < 0.02,
+        s.check("LP1: factor = aspect / (16/9) x FxFlakeLp1Scale at FOV %d" % fov, abs(ks[("LP1", fov)] - min(lp1_k, 4.0)) < 0.02,
                 k=ks[("LP1", fov)], want=round(lp1_k, 3))
 
     # flake coverage at Chris's FOV 71: % of pixels a mode's flakes change (opacity 100 vs 0), paused
