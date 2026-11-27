@@ -61,6 +61,8 @@ CMD_POS = {  # cThinkEmAk10 commands 0xA / 0xB / 0xC (0x006E8260 / 82D0 / 8340):
     "A": [0x00B67A7C, None], "B": [0x00B67A7C, 0x00B67A80], "C": [0x00B67A88, 0x00B67A84],
 }
 SHELL_DATA = (0x00CA4188, 0x00CA4288, 0x00CA4248, 0x00CA42C8)   # stomp, lunge, fixed-point lines (0x15 / 0x16) x2
+ATTACK_ENTRIES, ATTACK_ENTRY_COUNT = 0x00CA1E90, 11   # uAk10 parameter block +0x1128: attack entries 0..10 (Crumble2)
+FOOT_SHAPES = tuple(range(0x27, 0x30)) + (0x3E,)       # hit shapes footEffects arms (0x00779060) (Crumble2)
 CONSTS = {  # floats the acts use (uAk10 code), by address
     "blend20": 0x00C5CF24, "blend30": 0x00C5D064, "blend15": 0x00C5D158, "blend25": 0x00B5C6BC, "blend_turn": 0x00C5CF14,
     "attack_delay": 0x00C5CED0, "act17_hold": 0x00C5CED4, "act4_switch_frame": 0x00B75F88, "act18_free_frame": 0x00B74F1C,
@@ -127,7 +129,18 @@ def brain_data(pe):
     shells = {"%08X" % a: pe.raw(a, 0x40).hex() for a in SHELL_DATA}
     points = {"%08X" % a: round(f32(pe, a), 3) for a in range(0x00B7C4B0, 0x00B7C510, 4)}
     consts = {k: round(f32(pe, a), 4) for k, a in CONSTS.items()}
-    return dict(records=recs, tables=tables, cmd_pos=cmdpos, consts=consts, shell_data=shells, points=points)
+    # Crumble2 2026-11-26: what the Green Eye does to the NEVEC structures. uAk10::footEffects (0x007813C0) arms hit
+    # shapes 0x27..0x2F / 0x3E during each motion's attack window (event group 0 bit 2; the kind = the group's u16 id 2)
+    # with entries of the parameter block uAk10 +0x1128 (0x28 bytes each, LP1 0x00CA1E90); only entries whose target word
+    # (+0x20) has bit 31 damage a uOm8604. The shapes come from LP1's HIT list (collision\ak\ak10\ak10, 52 bytes each).
+    entries = pe.raw(ATTACK_ENTRIES, 0x28 * ATTACK_ENTRY_COUNT).hex()
+    hit, _ = lp1_collision()
+    foot = []
+    if hit:
+        n = struct.unpack_from("<I", hit, 8)[0]
+        foot = [{"index": i, "hex": hit[12 + 52 * i:12 + 52 * (i + 1)].hex()} for i in FOOT_SHAPES if i < n]
+    return dict(records=recs, tables=tables, cmd_pos=cmdpos, consts=consts, shell_data=shells, points=points,
+                attack_entries={"addr": "%08X" % ATTACK_ENTRIES, "count": ATTACK_ENTRY_COUNT, "hex": entries}, foot_shapes=foot)
 
 
 def make_records(template, host):

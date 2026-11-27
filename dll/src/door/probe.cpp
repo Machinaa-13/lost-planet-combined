@@ -279,6 +279,9 @@ struct UEnt {
     bool isChar = false, lifeOk = false, dead = false;
     float life = 0, pos[3] = {};
     unsigned long long seen = 0, born = 0;
+    uint32_t rno = 0;          // objects: cUnit +0x18 (LP1's door logs its changes as unit_state; Crumble2 2026-11-26)
+    bool rnoOk = false;
+    double rnoT = 0;
 };
 struct Grave { int cls; char kind; double t; float pos[3]; bool killed; };
 std::mutex g_um;
@@ -369,7 +372,7 @@ void Scan() {
     uint8_t* me = (uint8_t*)PlayerUnit();
     uint32_t key = 0;
     bool haveKey = LifeKey(&key);
-    std::vector<Json> spawned, killed, removed;
+    std::vector<Json> spawned, killed, removed, states;
     std::map<char, int> spawnedKinds, removedKinds;
     {
         std::lock_guard<std::mutex> l(g_um);
@@ -387,7 +390,11 @@ void Scan() {
                 UEnt e;
                 e.addr = s.a; e.vt = s.vt; e.cls = s.cls; e.serial = ++g_serial; e.born = sc;
                 e.kind = KindOf(s.cls);
-                e.isChar = g_t.idCharBase >= 0 && IsA(s.cls, g_t.idCharBase) && (e.kind == 'H' || e.kind == 'V' || e.kind == 'A');
+                // objects too (Crumble2 2026-11-26): LP2's uOm are uCharacters with a life, and LP1's door logs their
+                // kills (a breakable whose life runs out), so a tour compares object breaks on both sides
+                // (type id 0x06xxxxxx = the uOm family; LPC.types doesn't chain them to uCharacterBase)
+                e.isChar = e.kind == 'O' || (g_t.idCharBase >= 0 && IsA(s.cls, g_t.idCharBase) &&
+                                             (e.kind == 'H' || e.kind == 'V' || e.kind == 'A'));
                 it = g_units.emplace(s.a, e).first;
                 g_bySerial[e.serial] = s.a;
                 if (Tracked(e.kind)) {
@@ -410,13 +417,30 @@ void Scan() {
                         bool was = e.lifeOk && e.life > 0;
                         e.life = f;
                         e.lifeOk = true;
-                        if (was && f <= 0 && !e.dead) {
+                        float mx = 1.f;   // an object without a life (LP1: lifeMax 0) is never "killed" (LP1's door rule)
+                        if (e.kind == 'O' && !RdT(s.a + 0x18D4, &mx)) mx = 0.f;
+                        if (was && f <= 0 && !e.dead && mx > 0.f) {
                             e.dead = true;
                             Json j = UnitJ(e);
                             if (s.a == me) j["player"] = true;
                             killed.push_back(j);
                         } else if (f > 0) e.dead = false;
                     }
+                }
+            }
+            if (e.kind == 'O') {   // Crumble2 2026-11-26: as LP1's door: rno changes of objects, 0.25 s apart
+                uint32_t r = 0;
+                if (RdT(s.a + 0x18, &r)) {
+                    double nowT = Now();
+                    if (e.rnoOk && r != e.rno && nowT - e.rnoT > 0.25) {
+                        Json j = UnitJ(e);
+                        j["rno"] = Hex(r);
+                        j["was"] = Hex(e.rno);
+                        states.push_back(j);
+                        e.rnoT = nowT;
+                    }
+                    e.rno = r;
+                    e.rnoOk = true;
                 }
             }
         }
@@ -467,6 +491,7 @@ void Scan() {
     };
     if (!many("units_appeared", spawned, spawnedKinds)) for (auto& j : spawned) Ev("unit_spawned", j);
     for (auto& j : killed) Ev("unit_killed", j);
+    for (auto& j : states) Ev("unit_state", j);
     if (!many("units_cleared", removed, removedKinds)) for (auto& j : removed) Ev("unit_removed", j);
     g_scanMs = (Now() - t0) * 1000.0;
     g_scanMaxMs = (std::max)(g_scanMaxMs * 0.999, g_scanMs);

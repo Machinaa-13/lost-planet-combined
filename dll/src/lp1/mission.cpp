@@ -986,6 +986,7 @@ void Lp1MissionInstall() {
     Lp1AkridInstall();     // Kin2 2026-11-07: LP1 Akrid looks / sizes / nests (lp1_akrid.cpp), [LP1Test] Lp1Akrid*
     Lp1GrappleInstall();   // Squad2 2026-11-08: AI grapple, nav-mesh anchor links + squad spots (lp1_grapple.cpp), [LP1Test] GrappleNav
     { void Lp1BreakInstall(); Lp1BreakInstall(); }   // Props2 2026-11-08: LP1 breakables (lp1_break.cpp), [LP1Test] Breakables
+    { void Lp1RocksInstall(); Lp1RocksInstall(); }       // Crumble2 2026-11-26: uOm862e family timers on LP1's clock (lp1_rocks.cpp), [LP1Test] RockClock
     { void Lp1CrumbleInstall(); Lp1CrumbleInstall(); }   // Crumble 2026-11-24: LP1 break / collapse sequences (lp1_crumble.cpp), [LP1Test] Crumble
     { void Lp1OddsInstall(); Lp1OddsInstall(); }     // Odds 2026-11-08: windmill rotors, damage zones, Green Eye damage, deaths watch (lp1_odds.cpp)
     { void Lp1HintsInstall(); Lp1HintsInstall(); }   // Hint 2026-11-24: LP1 hint screens drawn + paused (lp1_hints.cpp), [LP1Test] Hints

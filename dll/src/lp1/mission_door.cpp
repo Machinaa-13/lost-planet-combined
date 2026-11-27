@@ -46,6 +46,7 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
     if (sub == "grapple") return Lp1GrappleJson();        // Squad2 2026-11-08: AI grapple spots / events (lp1_grapple.cpp)
     if (sub == "crumble") return CrumbleCommand(args, agent); // Crumble 2026-11-24: LP1 break sequences (lp1_crumble.cpp)
     if (sub == "break") return BreakCommand(args, agent); // Props2 2026-11-08: LP1 breakables (lp1_break.cpp)
+    if (sub == "rocks") { door::Json Lp1RocksJson(); return Lp1RocksJson(); }   // Crumble2 2026-11-26: rock clock (lp1_rocks.cpp)
     if (sub == "odds") return Lp1OddsCommand(args);              // Odds 2026-11-08: rotors, damage gates, deaths (lp1_odds.cpp)
     if (sub == "ledge") {   // Ledge 2026-11-24: ledge rappel rim status (lp1_ledge.cpp)
         Json r = Json::Object();

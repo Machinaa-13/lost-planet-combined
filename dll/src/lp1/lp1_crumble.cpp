@@ -378,7 +378,16 @@ void RoofPiece() {
     bool ok = true;
     Lp2LockSnap lp2snap373;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { ((ReqAct_t)(*(void***)best)[0xE8 / 4])(best, 3, 0); } __except (Lp2LockFault(GetExceptionCode(), lp2snap373, "lp1_crumble.cpp:373")) { ok = false; }
-    Event("s104 roof: LP2 uOm8601 %p (%.0f cm from LP1's) act (3, 0) %s (LP1 breaks it 2.3 s after 13/1)", best, bd, ok ? "requested" : "FAILED");
+    // Crumble2 2026-11-26: LP1 kills it there (life 100 -> 0, unit_killed in every tour, then rno 0x00010301): its life
+    // to 0 too (uCharacterBase mLife +0x18D8, XOR the net-rule key *(0x01852850) +0x1F58), so it is a kill on both sides
+    bool dead = false;
+    if (ok) {
+        u8* med = Ptr(0x01852850);
+        DWORD key = 0, zero = 0;
+        if (med && Rd(med + 0x1F58, &key)) { zero ^= key; dead = Wr(best + 0x18D8, zero); }
+    }
+    Event("s104 roof: LP2 uOm8601 %p (%.0f cm from LP1's) act (3, 0) %s%s (LP1 breaks it 2.3 s after 13/1)", best, bd, ok ? "requested" : "FAILED",
+          dead ? ", life 0" : "");
 }
 
 void OnLoad(const char* stage) {
