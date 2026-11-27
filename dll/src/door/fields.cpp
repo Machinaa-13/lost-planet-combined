@@ -19,6 +19,7 @@
 #include "../ui/ui_intermission.h"  // Flow 2026-11-24: LP1's InterMission screen (ui.intermission*)
 #include "../lp1/lp1_flow.h"         // Flow 2026-11-24: LP1 AI partners rule (lp1.partners*)
 #include "../lp1/lp1_squaddrop.h"    // Drops 2026-11-26: squad weapon drops rule (lp1.squaddrops*)
+#include "../teng_supplier.h"         // Supplier 2026-11-26: T-ENG SUPPLIER rule (teng.supplier*)
 #include <cmath>
 #include <cstddef>
 
@@ -142,6 +143,10 @@ bool GetLp1PartnersMade(double* v) { *v = Lp1PartnersMade(); return true; }
 bool GetLp1SquadDrops(double* v) { *v = Lp1SquadDropsRule() ? 1 : 0; return true; }
 bool SetLp1SquadDrops(double v) { ui::IniWrite(L"Rules", L"SquadDrops", v != 0 ? "On" : "LP1"); return true; }
 bool GetLp1SquadDropped(double* v) { return Lp1SquadDropsDoorGet("dropped", v); }
+bool SetTengSupplier(double v) { ui::IniWrite(L"Rules", L"TEngSupplier", v != 0 ? "On" : "Off"); return true; }   // Supplier 2026-11-26
+#define SUPPLIERF(n) bool GetSup_##n(double* v) { return TengSupplierDoorGet("teng." #n, v); }
+SUPPLIERF(supplier) SUPPLIERF(supplierSlot) SUPPLIERF(supplierBlocked) SUPPLIERF(supplierRemoved) SUPPLIERF(supplierGiven)
+SUPPLIERF(supplierRetired) SUPPLIERF(supplierPending)
 bool GetLp1FlowBusy(double* v) { *v = Lp1FlowBusy() ? 1 : 0; return true; }
 bool NoSet(double) { return false; }
 // Hint 2026-11-24: LP1's hint screens (lp1\lp1_hints.cpp); writes run at the safe point (game thread)
@@ -416,6 +421,14 @@ const Field kFields[] = {
     {"lp1.partnersmade", nullptr, 0, T::Fn, -1, 16, false, "lp1", "AI partners the last area set-up built (sGameManager +0x50188; -1 none seen)", GetLp1PartnersMade, NoSet},
     {"lp1.squaddrops", nullptr, 0, T::Fn, 0, 1, true, "lp1", "host rule [Rules] SquadDrops: what a dead LP1 squad soldier leaves (1 On = his MG + grenades as pickups, default; 0 LP1 = gone with the body at 2.27 s)", GetLp1SquadDrops, SetLp1SquadDrops},
     {"lp1.squaddropped", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "squad weapons dropped as pickups by the SquadDrops rule since the start", GetLp1SquadDropped, NoSet},
+    // Supplier 2026-11-26: the T-ENG SUPPLIER host rule (teng_supplier.cpp)
+    {"teng.supplier", nullptr, 0, T::Fn, 0, 1, true, "player", "host rule [Rules] TEngSupplier: players carry LP2's T-ENG Supplier (1 On, default; 0 Off = none at spawn / respawn, taken away mid-game)", GetSup_supplier, SetTengSupplier},
+    {"teng.supplierSlot", nullptr, 0, T::Fn, -2, 7, false, "player", "the slot your T-ENG Supplier is in (5 stowed, 1 in hand; -1 none, -2 not in gameplay)", GetSup_supplierSlot, NoSet},
+    {"teng.supplierBlocked", nullptr, 0, T::Fn, 0, 1e6, false, "player", "spawns (level start / restart) made without the supplier by the rule", GetSup_supplierBlocked, NoSet},
+    {"teng.supplierRetired", nullptr, 0, T::Fn, 0, 1e6, false, "player", "respawns whose carried-over supplier the rule removed", GetSup_supplierRetired, NoSet},
+    {"teng.supplierRemoved", nullptr, 0, T::Fn, 0, 1e6, false, "player", "suppliers taken from you mid-game (rule turned Off)", GetSup_supplierRemoved, NoSet},
+    {"teng.supplierGiven", nullptr, 0, T::Fn, 0, 1e6, false, "player", "suppliers given back (rule turned On: at once or at a respawn)", GetSup_supplierGiven, NoSet},
+    {"teng.supplierPending", nullptr, 0, T::Fn, 0, 1, false, "player", "1 = a rule change waits to be applied to you (supplier in your hand, not standing, or not in gameplay)", GetSup_supplierPending, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},

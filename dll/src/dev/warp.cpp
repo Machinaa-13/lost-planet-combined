@@ -29,6 +29,7 @@
 #include <cstdio>
 #include <cstring>
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSettle after our frame work
+#include "../teng_supplier.h"  // Supplier 2026-11-26: T-ENG SUPPLIER rule, mid-game changes
 
 bool Lp1SetTable(const std::string& tables);  // lp1_redirect.cpp
 std::string Lp1CurrentTable();
@@ -745,6 +746,7 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     Lp1InteriorFrame();  // Lumen3 2026-11-06: LP1 filter inside interiors (src\lp1\lp1_interior.cpp), [LP1Look] InteriorFilter=1
     Lp1SnowMoundFrame();  // Cache 2026-11-02: snow-coloured dig mounds in LP1 stages (src\lp1_snowmound.cpp), [LP1Test] SnowMounds=1
     CustomGameThread();  // Tailor 2026-11-02: loadout screen commits + LP2 save request (ui\ui_custom.cpp)
+    TengSupplierFrame();  // Supplier 2026-11-26: [Rules] TEngSupplier changed mid-game (src\teng_supplier.cpp)
     IngameGameThread();  // Atrium 2026-11-02: in-game pause menu: pause/unpause, restarts, quit, stats (ui\ui_ingame.cpp)
     MusicGameThread();   // Chorus 2026-11-02: menu music (ui\ui_music.cpp)
     ui::KeysGameThread();  // Keys 2026-11-02: LP2 key binds -> LP2's config, live map and save (ui\ui_keys.cpp)
