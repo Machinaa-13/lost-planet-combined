@@ -196,7 +196,35 @@ extern "C" HRESULT WINAPI Proxy_DirectInput8Create(HINSTANCE h, DWORD v, REFIID 
 // ------------------------------------------------------------------ XInput: no real pads
 typedef DWORD(WINAPI *XInputGetState_t)(DWORD, void *);
 static XInputGetState_t oXInputGetState;
-static DWORD WINAPI hkXInputGetState(DWORD i, void *s) { return ERROR_DEVICE_NOT_CONNECTED; }
+// VsMove 2026-11-26: an injected pad for turn tests (door `pad rx ry [lx ly [buttons]]`, `pad on|off`). Real pads stay
+// ignored. Off (the default): every pad reads "not connected", as before. On: pad 0 is a connected gamepad (subtype 1)
+// whose sticks / buttons are only the injected values; it stays connected until LP1 quits (an unplug would make LP1
+// stop for its "controller disconnected" handling), so `pad off` only centres it.
+volatile int g_padOn, g_padRX, g_padRY, g_padLX, g_padLY, g_padButtons;
+volatile unsigned g_padReads;
+static DWORD g_padPacket;
+static DWORD WINAPI hkXInputGetState(DWORD i, void *s)
+{
+    if (!g_padOn || i != 0 || !s) return ERROR_DEVICE_NOT_CONNECTED;
+    BYTE *b = (BYTE *)s;
+    memset(b, 0, 16);
+    *(DWORD *)b = ++g_padPacket;
+    *(WORD *)(b + 4) = (WORD)g_padButtons;
+    *(SHORT *)(b + 8) = (SHORT)g_padLX; *(SHORT *)(b + 10) = (SHORT)g_padLY;
+    *(SHORT *)(b + 12) = (SHORT)g_padRX; *(SHORT *)(b + 14) = (SHORT)g_padRY;
+    if (g_padRX || g_padRY || g_padLX || g_padLY) g_padReads++;
+    return ERROR_SUCCESS;
+}
+typedef DWORD(WINAPI *XInputGetCapabilities_t)(DWORD, DWORD, void *);
+static XInputGetCapabilities_t oXInputGetCapabilities;
+static DWORD WINAPI hkXInputGetCapabilities(DWORD i, DWORD, void *c)
+{
+    if (!g_padOn || i != 0 || !c) return ERROR_DEVICE_NOT_CONNECTED;
+    memset(c, 0, 20);
+    ((BYTE *)c)[0] = 1;   // XINPUT_DEVTYPE_GAMEPAD
+    ((BYTE *)c)[1] = 1;   // XINPUT_DEVSUBTYPE_GAMEPAD (LP1 table 0x00CD2578: subtype 1 = XInput pad)
+    return ERROR_SUCCESS;
+}
 typedef HMODULE(WINAPI *LoadLibraryA_t)(LPCSTR);
 static LoadLibraryA_t oLoadLibraryA;
 static void HookXInput(HMODULE m)
@@ -204,6 +232,8 @@ static void HookXInput(HMODULE m)
     if (!m || oXInputGetState) return;
     void *f = (void *)GetProcAddress(m, "XInputGetState");
     if (f && MH_CreateHook(f, (void *)hkXInputGetState, (void **)&oXInputGetState) == MH_OK) { MH_EnableHook(f); Log("XInputGetState blocked"); }
+    void *g = (void *)GetProcAddress(m, "XInputGetCapabilities");   // VsMove 2026-11-26: real pads never detected
+    if (g && MH_CreateHook(g, (void *)hkXInputGetCapabilities, (void **)&oXInputGetCapabilities) == MH_OK) { MH_EnableHook(g); Log("XInputGetCapabilities: injected pad only"); }
 }
 static HMODULE WINAPI hkLoadLibraryA(LPCSTR n)
 {
