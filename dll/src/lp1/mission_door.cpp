@@ -9,6 +9,7 @@
 //   mission on | off                          the [LP1Test] Mission switch, live (the AreaSet table from the next warp)
 //   mission die                               your character's life to 0 (death / respawn tests; god mode off)
 //   mission restart                           back to the last checkpoint (flag snapshot + warp + teleport)
+//   mission fresh                             forget checkpoint + mission: the next LP1 load is a mission start
 //   mission next | close                      the clear panel: on to the next mission / stay
 //   mission say <kind> <no>                   show a radio message (test)
 //   mission gauge on|off                      Battle Gauge host rule ([Rules] BattleGauge), live
@@ -50,6 +51,13 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
         Json r = Json::Object();
         r["ok"] = true;
         r["status"] = Lp1LedgeStatus() + " | " + Lp1MoveStatus();
+        return r;
+    }
+    if (sub == "vs") {   // VsMove 2026-11-26: your VS on LP1 stages: walk / turn speed / take-off carry (lp1_vsmove.cpp)
+        std::string Lp1VsMoveStatus();
+        Json r = Json::Object();
+        r["ok"] = true;
+        r["status"] = Lp1VsMoveStatus();
         return r;
     }
     if (sub == "doorsfx" || sub == "npcaim") {   // Gait 2026-11-08: door sounds / squad aim status (lp1_doorsfx.cpp, lp1_npcaim.cpp)
@@ -125,6 +133,14 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
             Lp1MissionSetGauge(on);
             a.oldv = was ? "on" : "off"; a.newv = on ? "on" : "off";
             a.undo = [was](std::string*) { Lp1MissionSetGauge(was); return true; };
+            return Step::Done;
+        };
+    } else if (sub == "fresh") {   // Flow4 2026-11-26: the next LP1 load is a mission start (test setup)
+        j.area = "level";
+        j.apply = [](Applied& a, std::string*) -> Step {
+            Lp1MissionForget();
+            a.oldv = "-"; a.newv = "checkpoint + mission forgotten: the next LP1 load is a mission start";
+            a.watchSeconds = 0;
             return Step::Done;
         };
     } else if (sub == "die") {
@@ -212,7 +228,7 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
     } else {
         Json e = Json::Object();
         e["ok"] = false;
-        e["error"] = "mission status|flags|zones|fire <h3|s5>|flag <kind> <no> <0|1|2>|flag <kind> 0x<word>|clear|reload|on|off|die|restart|next|close|say <kind> <no>|kill <group|boss> [hard]|gauge on|off";
+        e["error"] = "mission status|flags|zones|fire <h3|s5>|flag <kind> <no> <0|1|2>|flag <kind> 0x<word>|clear|reload|on|off|die|restart|fresh|next|close|say <kind> <no>|kill <group|boss> [hard]|gauge on|off";
         return e;
     }
     return Submit(j);

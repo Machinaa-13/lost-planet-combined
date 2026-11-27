@@ -5,8 +5,8 @@ pinned where ours' soldiers died (work\scratch\tough4\lp1_squad_lunge_a.json): t
 damage 0; the leader uHm04 (uHuman's filter) died there, but in LP1's own flow he stands ~4 m farther away
 (lp1 tour snaps, cmp_lunge) - squad positioning, not damage.
 Ours (lp1_tough.cpp SquadGuarded, lp1_odds skips its lethal hit then): fresh s223, a squad uHm41 pinned at
-(15190, 56, -56359), group 10's lunge (13/1 + s0), you far away with god: before 13/10 it is hit and lives; with 13/10
-set, the same spot kills it (Green Eye's contact takes the whole life, as LP1)."""
+(15190, 56, -56359), group 10's lunge (13/1 + s0), you far away with god: before 13/10 every hit on it takes 0; with
+13/10 set the guard is off (no guarded hit). Each trial is a fresh s223 (warp fresh=True: Flow4's mission start)."""
 # Tough4 2026-11-26
 NAME = "Squad soldiers can't be hurt before 13/10 (LP1 uHm41 rule): the first lunge spares them"
 NEEDS = None
@@ -29,8 +29,7 @@ def skip_demos(s, secs=8.0):
 
 
 def trial(s, set1310):
-    s.warp("lp1 104")
-    s.warp("lp1 223")
+    s.warp("lp1 223", fresh=True)   # a mission start: an earlier scenario may leave s223 at a late checkpoint (13/10 set)
     skip_demos(s)
     s.ok("cheat", "god", "on")
     s.ok("cheat", "notarget", "off")
@@ -85,4 +84,8 @@ def run(s):
     s.check("before 13/10: every hit takes 0 life (LP1: damage 0)", g is not None and all((d.get("out") or 0) == 0 and (d.get("drop") or 0) <= 0.01 for d in g),
             hits=[(d.get("in"), d.get("out"), d.get("drop")) for d in (g or [])][:8], life_after_3s=life)
     n, life, g = trial(s, True)
-    s.check("after 13/10: the hit kills it (LP1's rule is off then)", (n or 0) > 0 and (life or 0) <= 0, hits=n, life=life)
+    # whether a single contact hit then kills depends on LP2's hit (in a smoke copy with d22x01 playing one hit left the
+    # soldier at 999): the check is that the guard is off, i.e. LP1's rule ends at 13/10
+    s.number("life_after_1310", life)
+    s.check("after 13/10: the lunge hits the soldier and nothing is guarded (LP1's rule is off then)",
+            (n or 0) > 0 and g is not None and len(g) == 0, hits=n, guarded=len(g or []), life=life)

@@ -152,7 +152,8 @@ struct Flags {
     unsigned global[8] = {}, mission[16] = {};
     std::map<int, unsigned> other;   // KIND 0x18.. (system, status, stop, data box): ours only, nothing reads them yet
 };
-struct Checkpoint { bool valid = false; std::string stage, from; float pos[3] = {}, angle = 0; Flags flags; };
+struct Checkpoint { bool valid = false; std::string stage, from; float pos[3] = {}, angle = 0; Flags flags;
+                    std::set<int> woken; };   // Flow4 2026-11-26: ObjSet groups awake at the checkpoint (LP1's enemy-set words)
 struct Subtitle { std::string text; int speaker = -1; float seconds = 0; std::string key; };
 
 std::recursive_mutex g_lock;   // recursive: stage hooks (Lp1StageHook) call the API from inside Lp1MissionFrame
@@ -181,6 +182,12 @@ double g_loadedAt;
 int g_missionNo = -1;
 Flags g_flags;
 std::set<int> g_spawned, g_deleted, g_rearm;
+// Flow4 2026-11-26 (m01-FL21, game\LP1r lp1_h31_retry.json): LP1's continue restores the enemy-set words of its
+// checkpoint snapshot (cInfoGame::loadContinue 0x009A3940) but makes only the stage's base set: a group woken BEFORE the
+// checkpoint keeps its bit, so its spawn zone never wakes it again and its units stay gone (s223 Retry at h31: groups
+// 50 / 60 / 90 / 41 gone, 0x00402008 / 0x20 still set). Those groups are 'spent' here: Spawn() refuses them.
+std::set<int> g_spent;
+bool g_spentOn = true;   // [LP1Test] ContinueSpentGroups (0 = every group can wake again after a continue)
 Checkpoint g_cp;
 struct Jump { bool active = false; std::string stage; float pos[3] = {}, angle = 0; bool hasPos = false; double at = 0; std::string why; } g_jump;
 double g_teleportAt;             // pending teleport (after a load / respawn) to g_tpPos
@@ -249,6 +256,7 @@ void InitOnce() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"Mission", 1, ini.c_str()) != 0;
     g_autoRespawnTp = GetPrivateProfileIntW(L"LP1Test", L"MissionRespawnAtCheckpoint", 1, ini.c_str()) != 0;
+    g_spentOn = GetPrivateProfileIntW(L"LP1Test", L"ContinueSpentGroups", 1, ini.c_str()) != 0;   // Flow4 2026-11-26
     g_respawnDelay = GetPrivateProfileIntW(L"LP1Test", L"MissionRespawnDelayMs", 150, ini.c_str()) / 1000.f;
     wchar_t w[256] = {};
     GetPrivateProfileStringW(L"LP1Test", L"MissionBrokenBosses", L"", w, 256, ini.c_str());   // Hive 2026-11-02: was L"uAk40"
@@ -473,6 +481,10 @@ bool Broken(const std::string& cls) {
 // floorY: the waking zone's floor (mPosY), where a stand-in is put down (LP1's s111 boss hangs 17 m above it)
 void Spawn(int g, const char* who, float floorY = NAN) {
     if (g_spawned.count(g)) return;
+    if (g_spent.count(g)) {   // Flow4 2026-11-26: woken before the checkpoint of this continue (LP1: bit kept, no units)
+        Event("%s: group %d was awake at the checkpoint: not made again after the continue (LP1)", who, g);
+        return;
+    }
     std::string why;
     if (g_rearm.count(g)) {
         ClearLpBits(g);
@@ -639,6 +651,8 @@ void SetCheckpoint(const float pos[3], float angle, const std::string& from) {
     g_cp.angle = angle;
     g_cp.flags = g_flags;
     g_cp.from = from;
+    g_cp.woken = g_spawned;   // Flow4 2026-11-26
+    g_cp.woken.insert(g_spent.begin(), g_spent.end());
     Event("checkpoint %s at %.0f %.0f %.0f (%.0f deg), flags saved", from.c_str(), pos[0], pos[1], pos[2], angle);
 }
 
@@ -675,7 +689,7 @@ bool Execute(Zone& z, const char* how) {
     z.fires++;
     if (z.src == 's' && !(z.success & 0x40) && (!how || !*how)) {   // a spawn zone whose groups are all done: say nothing
         bool change = false;
-        for (int g : z.groups) change |= z.objCtrl == 0 ? !g_spawned.count(g) : !g_deleted.count(g);
+        for (int g : z.groups) change |= z.objCtrl == 0 ? !g_spawned.count(g) && !g_spent.count(g) : !g_deleted.count(g);
         if (!change) return true;
     }
     std::string n = z.Name() + (how && *how ? std::string(" (") + how + ")" : "");
@@ -874,6 +888,13 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
     g_postGroup.clear();   // lead 2026-11-02: data posts (WatchPosts)
     g_postsSeen = false;
     g_spawned.insert(0);   // LP2 wakes group 0 when the ObjSet loads (0x008798F0); LP1's start groups = group 0
+    // Flow4 2026-11-26: a continue (Retry / checkpoint reload) keeps the groups awake at the checkpoint spent (g_spent)
+    g_spent.clear();
+    if (retry && g_jump.active && g_cp.valid && g_cp.stage == stage && g_spentOn) {
+        std::string list;
+        for (int g : g_cp.woken) if (g != 0) { g_spent.insert(g); list += " " + std::to_string(g); }
+        if (!g_spent.empty()) Event("continue from %s: group(s)%s were awake at the checkpoint: LP1 doesn't make them again", g_cp.from.c_str(), list.c_str());
+    }
     g_dead = false;
     g_lastMe = nullptr;
     g_prefixUsed = g_prefixStage == stage;
@@ -978,6 +999,7 @@ void Lp1MissionInstall() {
     { void Lp1PostGateInstall(); Lp1PostGateInstall(); }   // Doors 2026-11-25: the HUD skips an unwoken group's data post (lp1_postgate.cpp), [LP1Test] PostWakeGate   // Flicker2 2026-11-24: LP1's 200 m object draw range (lp1_viscull.cpp), [LP1Test] Lp1DrawRange
     Lp1FlowInstall();      // Flow 2026-11-24: LP1 AI partners host rule + LP1's flow between missions (lp1_flow.cpp)
     { void Lp1ObjSfxInstall(); Lp1ObjSfxInstall(); }     // Sound 2026-11-24: LP1 object sounds LP2 leaves out (lp1_objsfx.cpp), [LP1Test] ObjectSfx
+    { void Lp1UnitSfxInstall(); Lp1UnitSfxInstall(); }   // Sound5 2026-11-26: LP1 footsteps / unit banks for you and the squad (lp1_unitsfx.cpp), [LP1Test] UnitSfx
     { void Lp1CueLogInstall(); Lp1CueLogInstall(); }     // Sound 2026-11-24: cue log door events (lp1_cuelog.cpp), [LP1Test] CueLog
     { void Lp1VsOnlyInstall(); Lp1VsOnlyInstall(); }     // End0: s223 after the gate, on foot with no T-ENG = death (lp1_vsonly.cpp), [LP1Test] VsOnlyRule
     { void Lp1AkfixInstall(); Lp1AkfixInstall(); }       // Akfix 2026-11-24: s223 tutorial Akrid entrance SE (lp1_akfix.cpp), [LP1Test] Ak09Tojo
@@ -1204,6 +1226,9 @@ Json Lp1MissionJson(const std::string& what) {
     Json dl = Json::Array();
     for (int g : g_deleted) dl.push(Json(g));
     j["groups_deleted"] = dl;
+    Json spent = Json::Array();   // Flow4 2026-11-26: awake at the checkpoint of the last continue, not made again
+    for (int g : g_spent) spent.push(Json(g));
+    j["groups_spent"] = spent;
     Json cp = Json::Object();
     cp["valid"] = g_cp.valid;
     if (g_cp.valid) {
@@ -1485,6 +1510,18 @@ bool Lp1MissionRestartMissionNow(std::string* why) {
     g_missionNo = -1;   // the load is a mission start: flags, checkpoint, gauge
     Event("restart mission %d from its first stage %s: flags and checkpoint reset, loading", g_st.mission, first.c_str());
     return true;
+}
+
+// Flow4 2026-11-26: door "mission fresh". A warp to the stage you are on goes back to its checkpoint (a retry, LP1's
+// continue rules); after a test that left s223's checkpoint at h31 (13/23 carried) the next scenario's "fresh" s223
+// came up with the doors shut and no h30. This forgets the checkpoint and the mission, so the next LP1 load (any
+// stage) is a mission start: flags, checkpoint and gauge reset, as after a warp from another mission.
+void Lp1MissionForget() {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    g_cp = Checkpoint();
+    g_jump.active = false;
+    g_missionNo = -1;
+    Event("mission forgotten (door 'mission fresh'): the next LP1 load is a mission start");
 }
 
 bool Lp1MissionNextNow(std::string* why) {

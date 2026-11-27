@@ -1049,6 +1049,19 @@ static std::string Command(const std::string &line0)
         J j; j.bl("ok", true).num("dx", g_mouseDX).num("dy", g_mouseDY).num("reads", g_mouseReads)
             .num("btn0", g_mouseBtn[0]).num("btn1", g_mouseBtn[1]).num("btn2", g_mouseBtn[2]).num("btn_events", g_btnEvents); return j.done();
     }
+    if (c == "pad") {   // VsMove 2026-11-26: injected pad 0 (lp1ref.cpp): pad on | off | rx ry [lx ly [buttons]] | (status)
+        extern volatile int g_padOn, g_padRX, g_padRY, g_padLX, g_padLY, g_padButtons; extern volatile unsigned g_padReads;
+        if (arg(1) == "on") g_padOn = 1;
+        else if (arg(1) == "off") { g_padRX = g_padRY = g_padLX = g_padLY = g_padButtons = 0; }   // stays connected
+        else if (a.size() > 2) {
+            g_padOn = 1;
+            g_padRX = atoi(arg(1).c_str()); g_padRY = atoi(arg(2).c_str());
+            if (a.size() > 4) { g_padLX = atoi(arg(3).c_str()); g_padLY = atoi(arg(4).c_str()); }
+            if (a.size() > 5) g_padButtons = (int)strtol(arg(5).c_str(), nullptr, 0);
+        }
+        J j; j.bl("ok", true).num("on", g_padOn).num("rx", g_padRX).num("ry", g_padRY).num("lx", g_padLX).num("ly", g_padLY)
+            .num("buttons", g_padButtons).num("reads", g_padReads); return j.done();
+    }
     if (c == "hitlog") {   // Tough 2026-11-24: hitlog on|off (lp1_damage + unit_hit events)
         if (a.size() > 1) g_hitLog = arg(1) == "on" || arg(1) == "1";
         J j; j.bl("ok", true).bl("on", g_hitLog); return j.done();

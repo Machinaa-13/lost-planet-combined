@@ -2,13 +2,20 @@
 # its loaded dinput8.dll can't be overwritten: it's renamed to dinput8.dll.oldN first (recorded in LPC.installed),
 # and the new build takes effect at that copy's next start.
 # Example: install_build.ps1 -Build work\scratch\keel\build -Copy LP2c
-param([Parameter(Mandatory)][string]$Build, [ValidatePattern('^LP2[a-z]?$')][string]$Copy = 'LP2')
+# Lead 2026-11-26: refuses a copy whose game is running (twice today a teammate installed into another teammate's running
+# copy). -Running installs anyway (only into YOUR OWN running copy, e.g. before a restart); the rename path below then applies.
+param([Parameter(Mandatory)][string]$Build, [ValidatePattern('^LP2[a-z]?$')][string]$Copy = 'LP2', [switch]$Running)
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 if (-not [IO.Path]::IsPathRooted($Build)) { $Build = Join-Path $root $Build }
 $g = Join-Path $root "game\$Copy"
 if (-not (Test-Path "$Build\dinput8.dll")) { throw "$Build\dinput8.dll not found" }
 if (-not (Test-Path "$g\LP2DX11.exe")) { throw "game\$Copy not found" }
+$live = @(Get-CimInstance Win32_Process -Filter "Name='LP2DX11.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.ExecutablePath -and ((Split-Path $_.ExecutablePath -Parent) -ieq (Resolve-Path $g).Path) })
+if ($live.Count -and -not $Running) {
+    throw "game\$Copy is running (pid $($live[0].ProcessId)): someone is using it. Pick a copy nobody runs, or pass -Running if it is your own."
+}
 try { Copy-Item "$Build\dinput8.dll" "$g\dinput8.dll" -ErrorAction Stop; $how = "copied" }
 catch {
     $n = 1; while (Test-Path "$g\dinput8.dll.old$n") { $n++ }
