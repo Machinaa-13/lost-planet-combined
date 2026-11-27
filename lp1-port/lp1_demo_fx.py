@@ -106,9 +106,11 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                     L.setf(blk, 0xB4, "HH", 0, 0)
                     rep["held"] = rep.get("held", 0) + 1
                 el2.blocks[0] = bytes(blk)
-                els.append(el2)
-                kept.append((k_inst, el2))
-                by_joint.setdefault(max(joints[k_inst], 0), []).append(el2)
+                # Cine7 2026-11-26: LP1 key curve 1 (emitter shape over the emit ticks) -> slices (shape_slices)
+                for e3 in cv.shape_slices(inst, s.elements[inst["elem"]], el2):
+                    els.append(e3)
+                    kept.append((k_inst, e3))
+                    by_joint.setdefault(max(joints[k_inst], 0), []).append(e3)
             else:
                 why[w] = why.get(w, 0) + 1
         base = esl.split(B)[-1]
