@@ -86,6 +86,8 @@ void __fastcall hkSePlayAt(BYTE* snd, void* edx, BYTE* res, int req, int owner, 
     if (res && Lp1ObjSfxSubst(res, req, pos)) return;
     bool Lp1UnitSfxDrop(const BYTE* res);   // Sound6 2026-11-26 (lp1_unitsfx.cpp)
     if (res && Lp1UnitSfxDrop(res)) return;
+    bool Lp1UnitSfxSubst(const BYTE* res, int req, const float* pos);   // Sound7 2026-11-26: LP2 requests LP1's replace (lp1_unitsfx.cpp)
+    if (res && Lp1UnitSfxSubst(res, req, pos)) return;
     if (g_on && Lp1MissionOn() && res) {
         std::string p = Path(res);
         char k[96];
