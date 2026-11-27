@@ -171,8 +171,20 @@ def stage_s223(s):
             break
         s.call("mission", "demo", "skip")
         s.sleep(2)
-    s.ok("mission", "restart")
-    s.sleep(8)
+    # Flow4 2026-11-26: a fresh s223, not `mission restart`: the lunge spot lies in h29, whose checkpoint is then taken
+    # after group 10's wake, and a continue doesn't make a group again that was awake at its checkpoint (LP1's restored
+    # enemy-set bits; mission.cpp ContinueSpentGroups)
+    s.warp("lp1 223", fresh=True)
+    t0 = time.time()
+    while time.time() - t0 < 20:   # the fresh-start demos again
+        d = s.call("mission", "demo")
+        if d.get("state") in ("playing", "fade out"):
+            s.call("mission", "demo", "skip")
+            s.sleep(2)
+            continue
+        if time.time() - t0 > 6:
+            break
+        s.sleep(0.5)
     n1 = os.path.getsize(log)
     lunge(s)
     off = phase(s, "s223 off", 15, 60)

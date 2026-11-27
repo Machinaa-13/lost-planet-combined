@@ -44,7 +44,7 @@ def run(s):
     s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
     s.party(False)
     s.cleanups.append(lambda: s.party(True))
-    s.warp("lp1 223")
+    s.warp("lp1 223", fresh=True)   # Flow4 2026-11-26: a mission start, also after a scenario that left a later checkpoint
     for _ in range(40):   # a fresh start plays LP1's opening cut-scenes: skip them as a player would
         d = s.call("mission", "demo")
         if d.get("state") == "playing":
