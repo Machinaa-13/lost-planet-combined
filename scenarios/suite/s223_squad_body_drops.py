@@ -110,8 +110,8 @@ def run(s):
                                                                    and e.get("ref") in [w["ref"] for w in picks]])
     body_gone(s, "On", ev2, tk2, near2)
     # LP2 offers the grenade pickup (uFighter mpBtnActWep +0x1FA8 = it) once you have thrown one of yours, from where
-    # you can stand next to it (the walkway's south edge, where the members stand, is not walkable for you). The MG:
-    # LP2 never offers an MG pickup on LP1 stages while you carry one (aArea_1_08's rule, 0x00C7ACC0); not checked.
+    # you can stand next to it (the walkway's south edge, where the members stand, is not walkable for you). The MG
+    # pickup (offered since Pickup 2026-11-26 lifted aArea_1_08's endless-MG rule on LP1 stages): lp1_pickups.py.
     g = [w for w in picks if w["class"] in GRENADES]
     if g:
         s.call("cheat", "god", "on")

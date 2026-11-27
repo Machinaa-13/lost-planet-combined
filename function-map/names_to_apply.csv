@@ -34200,3 +34200,4 @@ address,kind,namespace,name,confidence,evidence
 0x008d99f0,function,uControl,dropAllWeaponsOnDeath,medium,"called by uControl::vfunc_21 (death) for a human; loops slots 0-7, skips side (+0xCD0) 2/3 and models 0 / 0x0A, dropWeapon(slot, 0) (Drops 2026-11-26)"
 0x00c7acc0,function,uWeapon,needsAmmo,medium,(ammo +0x20FE vs max) below full -> 1; aArea_1_08 / 1_14: held model 0x30 / 0x41 never (Drops 2026-11-26)
 0x009b5f90,function,uCharacterBase,isSameWeaponInSlot,medium,"compares type id (cat, model, sub) of mpWp[slot] (+0x1688) with the given weapon; used by uFighter::vfunc_65 pickup offer (Drops 2026-11-26)"
+0x0093ac50,function,cThinkPlayer,vfunc_158_specPressed,medium,"thiscall(spec, spec2), RET 8: this->mSpec (+0x230/+0x234) & bits, with pad / owner checks; FUN_00942760 (VS) asks 0x10 / 0x08 before cThink::pickUpWeapon (Pickup 2026-11-26)"

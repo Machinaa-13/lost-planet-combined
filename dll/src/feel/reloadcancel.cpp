@@ -510,6 +510,13 @@ static char __fastcall hkRollPressed(BYTE* think, void* edx) {  // cThinkPlayer:
     if (g_forceRoll && think == g_think) return 1;
     return oRollPressed(think, edx);
 }
+static uint32_t g_forceSpec;   // rc.press 9: cThinkPlayer::vfunc_158 answers true for these spec bits (your brain only)
+using Spec_t = char(__fastcall*)(BYTE* think, void* edx, uint32_t spec, uint32_t spec2);
+static Spec_t oSpec;
+static char __fastcall hkSpec(BYTE* think, void* edx, uint32_t spec, uint32_t spec2) {
+    if (g_forceSpec && think == g_think && (spec & g_forceSpec)) return 1;
+    return oSpec(think, edx, spec, spec2);
+}
 static char __fastcall hkCmd(void* obj, void* edx, int id) {
     if (g_forceCmd >= 0 && obj == g_myCmdObj && id == g_forceCmd) return 1;
     return oCmd(obj, edx, id);
@@ -534,6 +541,7 @@ static void __fastcall hkThinkUpd(BYTE* think, void* edx, void* a1, BYTE* u) {
         } else {
             g_forceCmd = -1;
             g_forceRoll = false;
+            g_forceSpec = 0;
             g_addHeld = g_addTrig = g_addPc = 0;
         }
     }
@@ -555,7 +563,7 @@ static void __fastcall hkThinkUpd(BYTE* think, void* edx, void* a1, BYTE* u) {
     }
 }
 static void StartPress(int what) {
-    static const char* kName[] = {"", "gun swap", "T-ENG swap", "melee", "roll", "jump", "grapple", "reload", "reload again"};
+    static const char* kName[] = {"", "gun swap", "T-ENG swap", "melee", "roll", "jump", "grapple", "reload", "reload again", "action / pick up"};
     g_forceCmd = -1; g_addHeld = g_addTrig = g_addPc = 0;
     g_pressFrames = 2;
     switch (what) {
@@ -567,9 +575,14 @@ static void StartPress(int what) {
     case 6: g_addTrig = 4; g_addHeld = 4; g_pressFrames = 3; break;     // vfunc_38 slot 6 (anchor)
     case 7: g_pendingReload = true; g_pressFrames = 0; break;          // set after the brain's update (hkThinkUpd)
     case 8: g_activeDoorPress = true; g_pressFrames = 0; break;   // active reload (hkThinkUpd)
+    case 9:   // pick up (Pickup 2026-11-26): cThinkPlayer::vfunc_158 0x0093AC50 (thiscall (spec, spec2), RET 8), the
+              // button test FUN_00942760 asks with 0x10 before LP2's pick-up of the hand weapon (cThink::pickUpWeapon)
+        g_forceCmd = 0x18; g_forceSpec = 0x10; g_pressFrames = 30;
+        if (!oSpec) HookCode((void*)0x0093AC50, (void*)hkSpec, (void**)&oSpec, "cThinkPlayer::vfunc_158 button test (door rc.press 9)");
+        break;
     default: g_pressFrames = 0; return;
     }
-    Log("feel: door rc.press %d (%s)", what, what < 9 ? kName[what] : "?");
+    Log("feel: door rc.press %d (%s)", what, what < 10 ? kName[what] : "?");
 }
 
 void ReloadCancelFrame(BYTE* m) {
