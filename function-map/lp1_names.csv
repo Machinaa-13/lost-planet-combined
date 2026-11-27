@@ -486,3 +486,6 @@ address,kind,namespace,name,confidence,evidence
 0x009c0aa0,function,cScrAdj,createProperty,high,"VsMove 2026-11-26: mRadius +0xA0, mHeight +0xA4 (LP2 +0xB0 / +0xB4); in uCharacter at +0xF50; uVs04/05 150/180, uVs00/08 180/120, uVsE3 150/100"
 0x00453480,function,sPad,readXInput,medium,"VsMove 2026-11-26: per-pad read: type +7 0 = detect again every 1 s (0x004531D0), 2 = DirectInput, else XInputGetState"
 0x00453860,function,sPad,detectXInput,medium,"VsMove 2026-11-26: XInputGetCapabilities; subtype -> +7 via table 0x00CD2578 (subtype 1 gamepad -> 3 = XInput)"
+0x004D86F0,function,uEffectEdit,setupElementInstance,medium,"Cine7 2026-11-26: element instance draw setup: instance +0x3C = drawFlagsFromRender, +0x1C = draw pass from element header +3 (1 -> 10, 2 -> 7 (6 in one mode), 3 -> 5, else 6); pass passed to 0x00455D90 by the sprite drawer 0x004F1BB0"
+0x004564B0,function,sPrim,selectPrimTechnique,medium,"Cine7 2026-11-26: XfPrim technique index from draw flags: fog (off / colour / alpha by blend top nibble), PRIM_EX (soft 0x200 -> 2, 0x400 -> 5, 0x800 -> 6, 0x100 -> 3), base / normal / mask maps, bilinear; every XfPrim PS ends rgb x 0.5"
+0x00455D90,function,sPrim,beginPrim,low,"Cine7 2026-11-26: takes the draw pass (instance +0x1C) as its second argument, returns the prim context used by the sprite drawers"
