@@ -2,6 +2,16 @@
 r"""Mission auditor: a verdict for every LP1-vs-ours difference, and an audit of the parity checklist (Auditor, 2026-11-25).
 
     python work\tools\audit.py s223 s104 s111 [--out DIR] [--no-page] [--summary notes\lp1-m01-audit.md]
+           [--parity-run RUN] [--sound-run RUN] [--review DIR] [--repeats RUN,RUN,...]
+
+Run selectors (Retour 2026-11-26): by default each source is the newest by file time; --parity-run / --sound-run /
+--review pin one run. --repeats names the Parity runs of the same tour repeated (each with lp1.json, ours.json and
+cues.md): a timing difference becomes GAP only when it has the same sign in every run and is larger than the measured
+pace spread (each side's own run-to-run spread), NOISE when it stays inside it or another run matches LP1 within 2 s
+(tour drift), else UNVERIFIED; a one-sided event / cue that the other side shows in some run is tour-dependent
+(UNVERIFIED). Example (Retour's runs on main):
+    python work\tools\audit.py --parity-run run3_retour_d --sound-run run6 --review work\scratch\retour\review
+           --repeats run3_retour_a,run3_retour_b,run3_retour_c,run3_retour_d
 
 For each stage it takes every difference the mission inspector (inspector.py) finds, plus the evidence that already
 exists, and gives each one a verdict:
@@ -61,6 +71,10 @@ NOISE_S = 2 * FRAME + 0.005       # +-2-frame capture
 GAP_S = 2.0                       # Parity's timeline tolerance ("later / earlier by more than 2.0 s")
 PARKED_Y = -10000.0               # LP2 pools park units ~200 m below the map
 SWARM = {"uAk00", "uAk01", "uAk0B", "uAk0D", "uAk0E", "uAk09"}   # small Akrid that run around in groups
+# run selectors (Retour 2026-11-26; --parity-run / --sound-run / --review / --repeats): None = the newest run
+SOUND_RUN = None      # folder name under work\scratch\sound (or a path) holding <stage>\cues.md
+REVIEW_DIR = None     # folder holding <stage>\metrics.json (review.py --outroot)
+REPEATS = []          # Parity run folders (names under work\scratch\parity, or paths) of the same tour, for the spread
 VIS = {"msg": 8, "voice": 8, "music": 8, "hint": 8, "zone": 5, "se": 5, "group": 5, "kill": 4, "flag": 3,
        "row": 2, "cue": 5, "Vs": 7, "Hm": 7, "Ak": 6, "Om": 5, "Wp": 3, "view": 6}
 
@@ -126,6 +140,10 @@ RULES = [
          why="tour artifact: LP1 drops message 9 \"Don't fall behind.\" when the tour teleports straight into zone h17; "
              "walked in, LP1 shows and speaks it as ours does",
          cite="s223-AU09 (MATCH, real play: work\\scratch\\sound\\msg9\\run1.log)"),
+    dict(src="event", key=r"^flag (13/15|13/5|1/1|2/1)=1 timing$", stage="s223", verdict="NOISE",
+         why="set in the tutorial Akrid's death frame on both sides; when it dies follows the squad's fight: 11.8-11.9 s "
+             "after its wake in ours, 11.0-15.6 s in LP1 (3 tours each), so the tour-step time moves with it",
+         cite="s223-FL06 / s223-SQ04 (Retour 2026-11-26: work\\scratch\\parity\\run3_retour_*\\s223)"),
     dict(src="cue", key=r"^cue music demo:", side="ours", verdict="UNVERIFIED",
          why="ours logs the cut-scene's music cue; LP1's lp1door hook may not see a demo's own sound track",
          cite="Cine2 (music after cut-scenes), lp1door music hook",
@@ -376,7 +394,7 @@ TOK = [
     ("flag", re.compile(r"(?<![\w/.:])(\d{1,2}/\d{1,2})(?![\w/.])")),
     ("msg", re.compile(r"(?<![\w:./])(\d{1,2}:\d{1,2})(?![\w:])")),
     ("bgm", re.compile(r"\bBGM\d{5}\b")),
-    ("se", re.compile(r"\b(?:EF|OM|AK|HM|RV|SYSTEM)_[A-Z0-9_]+\b")),
+    ("se", re.compile(r"\b(?:EF|OM|AK|HM|RV|SYSTEM|MT|WP)_[A-Z0-9_]+\b")),   # MT / WP: m01-AU07 / AU08 banks (Retour)
     ("voice", re.compile(r"\bvoice (\d{1,3})\b")),
     ("view", re.compile(r"\b(cp\d|start|a_[a-z_]+|z_[a-z_]+)\b")),
 ]
@@ -456,7 +474,11 @@ def newest(pattern_dirs, name):
 
 def sound_cues(stage):
     """Newest Sound cues.md of the stage: [(cue, lp1 count, ours count)] for the rows marked differs."""
-    b = newest(glob.glob(os.path.join(SCRATCH, "sound", "run*", stage)), "cues.md")
+    if SOUND_RUN:
+        b = newest([os.path.join(SOUND_RUN if os.path.isabs(SOUND_RUN) else os.path.join(SCRATCH, "sound", SOUND_RUN),
+                                 stage)], "cues.md")
+    else:
+        b = newest(glob.glob(os.path.join(SCRATCH, "sound", "run*", stage)), "cues.md")
     if not b:
         return None, []
     out = []
@@ -468,6 +490,13 @@ def sound_cues(stage):
 
 
 def review_metrics(stage):
+    if REVIEW_DIR:
+        b = newest([os.path.join(REVIEW_DIR if os.path.isabs(REVIEW_DIR) else os.path.join(ROOT, REVIEW_DIR), stage)],
+                   "metrics.json")
+        try:
+            return (b, jload(b[1])) if b else (None, None)
+        except (OSError, ValueError):
+            return b, None
     dirs = [d for d in glob.glob(os.path.join(SCRATCH, "**", stage), recursive=True) if os.path.isdir(d)]
     after = [d for d in dirs if "before" not in d.lower()]     # a before / after pair: the after side is the build
     b = newest(after or dirs, "metrics.json")
@@ -712,6 +741,143 @@ def ev_link(k):
     if m:
         return {"t": "group", "id": int(m.group(1))}
     return None
+
+
+def step_timing(k, ev, pairs, steps):
+    """(ours - LP1, LP1 offset, ours offset) of key k's first time, both measured from arriving at the paired tour
+    step (as event_items), or None when k is on one side only / its LP1 step has no ours partner."""
+    L, O = ev["lp1"], ev["ours"]
+    if k not in L or k not in O:
+        return None
+    oj = pairs.get(L[k][2])
+    if oj is None:
+        return None
+    ours_off = O[k][1] - (steps["ours"][oj][1] - steps["ours"][0][1])
+    return ours_off - L[k][3], L[k][3], ours_off
+
+
+def repeat_stats(stage):
+    """Per event key over the REPEATS runs (same tour, LP1 and ours each run again): how many runs saw it on each
+    side, and its timing (ours - LP1, plus each side's own offset) per run. {key: {...}}, [run dirs used]."""
+    out, used = {}, []
+    for r in REPEATS:
+        d = os.path.join(r if os.path.isabs(r) else os.path.join(inspector.PARITY, r), stage)
+        a, b = os.path.join(d, "lp1.json"), os.path.join(d, "ours.json")
+        if not (os.path.exists(a) and os.path.exists(b)):
+            continue
+        try:
+            ev, pairs, steps = tour_events(jload(a), jload(b), stage)
+        except (OSError, ValueError, KeyError, IndexError):
+            continue
+        used.append(d)
+        for k in set(ev["lp1"]) | set(ev["ours"]):
+            x = out.setdefault(k, {"lp1": 0, "ours": 0, "lp1_n": [], "ours_n": [], "rel": [], "lp1_off": [],
+                                   "ours_off": []})
+            x["lp1"] += k in ev["lp1"]
+            x["ours"] += k in ev["ours"]
+            x["lp1_n"].append(ev["lp1"][k][0] if k in ev["lp1"] else 0)
+            x["ours_n"].append(ev["ours"][k][0] if k in ev["ours"] else 0)
+            tm = step_timing(k, ev, pairs, steps)
+            if tm:
+                x["rel"].append(round(tm[0], 2))
+                x["lp1_off"].append(round(tm[1], 2))
+                x["ours_off"].append(round(tm[2], 2))
+    return out, used
+
+
+def repeat_cues(stage):
+    """{cue: [(lp1 n, ours n) per repeat run]} from each REPEATS run's own cues.md (cues.py --out <run>\\<stage>\\cues.md)."""
+    out, used = collections.defaultdict(list), []
+    for r in REPEATS:
+        p = os.path.join(r if os.path.isabs(r) else os.path.join(inspector.PARITY, r), stage, "cues.md")
+        if not os.path.exists(p):
+            continue
+        seen = set()
+        for line in open(p, encoding="utf-8", errors="replace"):
+            if line.startswith("## Per tour step"):
+                break
+            m = re.match(r"^\|\s*([a-z_]+ [^|]+?)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|", line)
+            if m and m.group(1) not in seen:
+                seen.add(m.group(1))
+                out[m.group(1)].append((int(m.group(2)), int(m.group(3))))
+        for k in out:
+            if k not in seen:
+                out[k].append((0, 0))
+        used.append(p)
+    return out, used
+
+
+def apply_repeats(items, stats, cues, n_runs, n_cue_runs):
+    """After judging: with the same tour repeated, a timing difference is judged against the measured pace spread
+    (each side's own run-to-run spread of the same key), and a one-sided event / cue seen on both sides in some runs
+    is tour-dependent, not a GAP."""
+    for it in items:
+        if it["src"] == "event" and n_runs >= 2:
+            k = it["key"]
+            if k.endswith(" timing"):
+                x = stats.get(k[:-7])
+                if not x or len(x["rel"]) < 2 or it["verdict"] in ("NOISE", "REMAP"):   # logger / clock rules stay
+                    continue
+                rel_, lo, oo = x["rel"], x["lp1_off"], x["ours_off"]
+                spread = max(max(lo) - min(lo), max(oo) - min(oo))
+                tol = max(spread, 0.35) + NOISE_S
+                txt = "%d runs: ours - LP1 %s s; pace spread %.2f s (LP1 %s, ours %s)" % (
+                    len(rel_), "/".join("%+.2f" % v for v in rel_), spread, "/".join("%.2f" % v for v in lo),
+                    "/".join("%.2f" % v for v in oo))
+                it["repeats"] = txt
+                same_sign = all(v > 0 for v in rel_) or all(v < 0 for v in rel_)
+                if same_sign and min(abs(v) for v in rel_) > tol:
+                    old = it["why"] if it["verdict"] == "GAP" else ""
+                    it["verdict"] = "GAP"
+                    it["why"] = "consistent over the repeats and beyond the pace spread: " + txt + \
+                        ("; " + old if old else "")
+                    it["settle"] = ""
+                elif max(abs(v) for v in rel_) <= tol:
+                    it["verdict"] = "NOISE"
+                    it["why"] = "inside the measured pace spread: " + txt
+                    it["settle"] = ""
+                elif spread > GAP_S and min(abs(v) for v in rel_) <= GAP_S:
+                    near = sum(1 for v in rel_ if abs(v) <= GAP_S)
+                    it["verdict"] = "NOISE"
+                    it["why"] = ("tour drift: within %.1f s of LP1 in %d of %d runs; in the others it came at another "
+                                 "tour step (" % (GAP_S, near, len(rel_))) + txt + ")"
+                    it["settle"] = ""
+                else:
+                    it["verdict"] = "UNVERIFIED"
+                    it["why"] = "varies between runs of the same tour: " + txt
+                    it["settle"] = "a fixed-position check (stand at the spot, no teleports) on both sides"
+            elif not k.endswith(" count") and it.get("side") in ("lp1", "ours"):
+                x = stats.get(k)
+                if not x:
+                    continue
+                other = "ours" if it["side"] == "lp1" else "lp1"
+                txt = "LP1 in %d / ours in %d of %d runs" % (x["lp1"], x["ours"], n_runs)
+                it["repeats"] = txt
+                it["title"] += " [%s]" % txt
+                if x[other] and it["verdict"] == "GAP":
+                    it["verdict"] = "UNVERIFIED"
+                    it["why"] = "tour-dependent (%s); %s" % (txt, it["why"])
+                    it["settle"] = "the step where it happens, walked instead of teleported, on both sides"
+                elif not x[other] and x[it["side"]] == n_runs:
+                    it["why"] = (it["why"] + "; " if it["why"] else "") + "every run: " + txt
+                    if it["verdict"] == "UNVERIFIED" and it.get("kind") == "kill" and it["side"] == "lp1" and n_runs >= 3:
+                        # LP1 breaks / kills it in every repeat of the same tour, ours never: not fight luck any more
+                        # (ours-only kills stay UNVERIFIED: our silent deletes s5 / s9 / s2 are logged as kills)
+                        it["verdict"] = "GAP"
+                        it["settle"] = ""
+        elif it["src"] == "cue" and n_cue_runs >= 2:
+            cue = it["key"][4:]
+            runs = cues.get(cue)
+            if not runs:
+                continue
+            diff = sum(1 for a, o in runs if a != o)
+            txt = "differs in %d of %d runs (%s)" % (diff, len(runs), ", ".join("%d/%d" % r for r in runs))
+            it["repeats"] = txt
+            it["title"] += " [%s]" % txt
+            if diff < len(runs) and it["verdict"] == "GAP":
+                it["verdict"] = "UNVERIFIED"
+                it["why"] = "tour-dependent (%s); %s" % (txt, it["why"])
+                it["settle"] = "the step where it happens, walked instead of teleported, on both sides"
 
 
 def cue_items(stage):
@@ -1152,6 +1318,16 @@ def run(stages, out, page=True):
         cues, cue_src = cue_items(st)
         if cues:   # Sound's cue list is the audio evidence; drop the event log's audio items it covers
             ev = [it for it in ev if it.get("kind") not in ("voice", "music", "se") or it["key"].endswith(" timing")]
+            # a radio message's count: LP1 logs it once and each subtitle page as a voice, ours each page as a
+            # message; when the cue list's voice / page rows of that message match, the count is the logger (Retour)
+            differs = {it["key"][4:] for it in cues}
+            for it in ev:
+                m = re.match(r"^msg \d+:(\d+) count$", it["key"])
+                if m and it["verdict"] is None and "voice " + m.group(1) not in differs and \
+                        not any(d.startswith("page %s/" % m.group(1)) for d in differs):
+                    it.update(verdict="NOISE", why="logger: LP1 logs a message once (its pages as voices), ours each "
+                              "page; the cue list's voice %s / page rows match" % m.group(1),
+                              cite=["%s (voice / page rows)" % rel(cue_src[1])])
         for it in items:      # live snaps come from the same Parity run as the events
             if it["src"] == "live" and not it.get("ev_time"):
                 it["ev_time"] = ev_time
@@ -1171,6 +1347,12 @@ def run(stages, out, page=True):
             srcs["merged after the Parity run"] = ", ".join("%s %s" % x for x in stale_merges[:20]) + \
                 (" (+%d more)" % (len(stale_merges) - 20) if len(stale_merges) > 20 else "")
         judge(items, rows, st, ev_time)
+        if REPEATS:
+            rs, rs_used = repeat_stats(st)
+            rc, rc_used = repeat_cues(st)
+            apply_repeats(items, rs, rc, len(rs_used), len(rc_used))
+            srcs["repeats (pace spread)"] = "%d tour runs (%s); cue lists from %d" % (
+                len(rs_used), ", ".join("`%s`" % rel(x) for x in rs_used), len(rc_used))
         items_by_stage[st] = items
         srcs_by_stage[st] = srcs
         for n, it in enumerate(items):
@@ -1299,7 +1481,20 @@ def main(argv=None):
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--summary", default=SUMMARY, help="summary notes file ('' = none)")
     ap.add_argument("--no-page", action="store_true", help="don't rewrite the inspector pages")
+    ap.add_argument("--parity-run", help="Parity run folder (name under work\\scratch\\parity, or a path) for the live "
+                                         "snaps + events (default: the newest run of each stage with both sides)")
+    ap.add_argument("--sound-run", help="Sound run folder (name under work\\scratch\\sound, or a path) holding "
+                                        "<stage>\\cues.md (default: the newest)")
+    ap.add_argument("--review", help="review.py output root holding <stage>\\metrics.json (default: the newest anywhere)")
+    ap.add_argument("--repeats", help="comma-separated Parity run folders of the same tour (incl. --parity-run): timing "
+                                      "is judged against their measured pace spread, one-sided events / cues seen on "
+                                      "both sides in some runs become tour-dependent")
     a = ap.parse_args(argv)
+    global SOUND_RUN, REVIEW_DIR, REPEATS
+    inspector.RUN = a.parity_run
+    SOUND_RUN = a.sound_run
+    REVIEW_DIR = a.review
+    REPEATS = [x.strip() for x in (a.repeats or "").split(",") if x.strip()]
     stages = [s.lower() for s in a.stages]
     ibs, sbs, aud, head, secs = run(stages, a.out, page=not a.no_page)
     for st, items in ibs.items():
