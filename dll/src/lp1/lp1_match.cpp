@@ -31,6 +31,8 @@
 #include <cstring>
 
 bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up (aArea_1_08 + an LP1 table set)
+bool Lp1ObjWakeOn();                       // lp1_objwake.cpp (Objects 2026-11-26): objects of a group made at its wake
+bool Lp1ObjWakeDefer(int kind, void* rec);
 
 namespace {
 
@@ -94,6 +96,7 @@ bool Refused(int kind, u8* rec) {
 
 template <int K> int __cdecl hkSpawn(u8* rec, void* a, void* b, int c, int d) {
     if (Refused(K, rec)) { InterlockedIncrement(&g_refused[K]); return 0; }
+    if (Lp1ObjWakeDefer(K, rec)) return 0;   // made later, at its group's wake (lp1_objwake.cpp)
     InterlockedIncrement(&g_allowed[K]);
     return oSpawn[K](rec, a, b, c, d);
 }
@@ -112,6 +115,12 @@ const Lp1StageHook kHook = {"match: LP1 difficulty sets (userData[15])", nullptr
 
 }  // namespace
 
+// lp1_objwake.cpp: LP2's own spawner for a record (kind 3 Om / 4 Wp), past our gates; 0 = not made / no hook
+int Lp1MatchSpawnOriginal(int kind, void* rec, void** unit) {
+    if (kind < 0 || kind > 4 || !oSpawn[kind]) return 0;
+    return oSpawn[kind]((u8*)rec, unit, nullptr, -1, -1);
+}
+
 void Lp1MatchInstall() {
     static bool done;
     if (done) return;
@@ -121,7 +130,7 @@ void Lp1MatchInstall() {
     g_tiersPerPlayer = GetPrivateProfileIntW(L"LP1Test", L"CoopTiersPerPlayer", 1, ini.c_str());
     g_tiersMax = GetPrivateProfileIntW(L"LP1Test", L"CoopTiersMax", 2, ini.c_str());
     g_playersOverride = GetPrivateProfileIntW(L"LP1Test", L"CoopPlayers", 0, ini.c_str());
-    if (g_gate > 0) {
+    if (g_gate > 0 || Lp1ObjWakeOn()) {   // lp1_objwake.cpp uses the same hooks
         static const uintptr_t kAddr[5] = {0x00F825C0, 0x00F83DB0, 0x00F82730, 0x00F82970, 0x00F82BD0};
         void* hk[5] = {(void*)hkSpawn<0>, (void*)hkSpawn<1>, (void*)hkSpawn<2>, (void*)hkSpawn<3>, (void*)hkSpawn<4>};
         for (int k = 0; k < 5; k++) {
@@ -129,7 +138,7 @@ void Lp1MatchInstall() {
             snprintf(what, sizeof what, "cObjSetControl spawn%s 0x%08X (LP1 difficulty sets, Match)", kKind[k], (unsigned)kAddr[k]);
             HookCode((void*)kAddr[k], hk[k], (void**)&oSpawn[k], what);
         }
-        Lp1MissionAddHook(&kHook);
+        if (g_gate > 0) Lp1MissionAddHook(&kHook);
     }
     Log("lp1 match: [LP1Test] DifficultySets=%d CoopTiersPerPlayer=%d CoopTiersMax=%d CoopPlayers=%d",
         g_gate, g_tiersPerPlayer, g_tiersMax, g_playersOverride);

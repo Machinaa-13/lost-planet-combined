@@ -196,9 +196,12 @@ def u8n(x):
 
 # ------------------------------------------------------------------ LP1 skinned model
 class Lp1Skin:
-    def __init__(self, d):
+    def __init__(self, d, absolute=False):
+        """absolute=True (Geo 2026-11-26): meshes' vstart and m.triangles() in buffer vertex numbers (mesh +14 / +24
+        base added; fk00's meshes and every model over 65,536 vertices need it). Default = as before (lp1_demo,
+        lp1_ak10_model, lp1_akrid add the base themselves)."""
         self.d = d
-        m = self.m = lp1_geo.Lp1Model(d)
+        m = self.m = lp1_geo.Lp1Model(d, absolute=absolute)
         nb = m.bones
         if not nb:
             raise ValueError("LP1 model has no bones (scenery: use lp1_mod.py)")
@@ -549,7 +552,7 @@ def convert(lp1_data, tex_prefix, skeleton="pl00", split=True, drop=None, keep_o
     report. tex_prefix + LP1 texture base name = the texture path written into the model. code = the LP2 story part
     code the parts replace (their attach joints follow it; Grip 2026-11-02)."""
     ref = reference_skeleton()
-    skin = Lp1Skin(lp1_data)
+    skin = Lp1Skin(lp1_data, absolute=True)
     allowed = PL00 if skeleton == "pl00" else set(ref)
     bmap, how = map_bones(skin, allowed)
     drop = set(drop or ())
@@ -1244,7 +1247,7 @@ def build(names, out_root, dry=False):
 # ------------------------------------------------------------------ dump / selftest
 def dump(d):
     if struct.unpack_from("<H", d, 4)[0] in (0x98, 0x99):
-        s = Lp1Skin(d)
+        s = Lp1Skin(d, absolute=True)
         print("LP1 MOD v%x bones %d palettes %s meshes %d mats %d" % (s.m.version, len(s.ids), [len(p) for p in s.pals],
                                                                       len(s.meshes), len(s.mats)))
         bmap, how = map_bones(s, set(reference_skeleton()))
