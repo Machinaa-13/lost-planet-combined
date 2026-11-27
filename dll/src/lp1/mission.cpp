@@ -955,6 +955,7 @@ void Lp1MissionInstall() {
     Lp1DemoFogInstall();   // Fog 2026-11-24: LP1 cut-scene fog on uColorFog (lp1_demofog.cpp), [LP1Test] DemoFog
     Lp1Ak10Install();      // Ak10 2026-11-03: LP1 uAk10 (Green Eye) in s223 (lp1_ak10.cpp), [LP1Test] Ak10
     Lp1FxInstall();        // Flake 2026-11-04: LP1 effects (lp1_fx.cpp), [LP1Test] Effects
+    { void Lp1ZoneColorInstall(); Lp1ZoneColorInstall(); }   // Geo 2026-11-26: LP1 SceneBox effect colour per zone (lp1_zonecolor.cpp), [LP1Test] ZoneEffectColor
     ProbeLp1Install();     // Probe 2026-11-06: door event ring hook (door/probe.cpp)
     Lp1AuditInstall();     // Audit 2026-11-06: s104 roof Akrid SE / effects / flags (lp1_audit.cpp), [LP1Test] Entrances
     Lp1MatchInstall();     // Match 2026-11-07: LP1 difficulty sets userData[15] (lp1_match.cpp), [LP1Test] DifficultySets
@@ -971,6 +972,7 @@ void Lp1MissionInstall() {
     { void Lp1MarksInstall(); Lp1MarksInstall(); }   // Results 2026-11-08: LP1 target marks (lp1_marks.cpp), [LP1Test] TargetMarks
     { void Lp1DoorSfxInstall(); Lp1DoorSfxInstall(); }   // Gait 2026-11-08: LP1 door sounds OM_8317 / OM_8318 (lp1_doorsfx.cpp), [LP1Test] DoorSfx
     { void Lp1SquadDropInstall(); Lp1SquadDropInstall(); }   // VsModel 2026-11-25 / Drops 2026-11-26: what a dead squad soldier leaves (lp1_squaddrop.cpp), host rule [Rules] SquadDrops On (pickups) / LP1
+    { void Lp1PickupsInstall(); Lp1PickupsInstall(); }   // Pickup 2026-11-26: LP1 stages: finite MG rounds, LP1's same-weapon pickup rule, uWp08 pickups as uWp15 (lp1_pickups.cpp)
     { void Lp1NpcAimInstall(); Lp1NpcAimInstall(); }     // Gait 2026-11-08: squad aim follows the way they move (lp1_npcaim.cpp), [LP1Test] NpcAim
     { void Lp1ViscullInstall(); Lp1ViscullInstall(); }
     { void Lp1PostGateInstall(); Lp1PostGateInstall(); }   // Doors 2026-11-25: the HUD skips an unwoken group's data post (lp1_postgate.cpp), [LP1Test] PostWakeGate   // Flicker2 2026-11-24: LP1's 200 m object draw range (lp1_viscull.cpp), [LP1Test] Lp1DrawRange

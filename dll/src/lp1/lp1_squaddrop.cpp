@@ -15,10 +15,8 @@
 //   The squad's uWp08 grenades are swapped for LP2's uWp15 first (LP2 never offered a uWp08 pickup in our tests; SwapGrenade).
 //   The body is still hidden at 2.27 s as in LP1 (cUnit +4 bit 0x800 cleared); the dropped pickups are separate units
 //   and stay. Not on a co-op guest: there the host's unit drops (not tested in co-op yet).
-//   LP2's pickup rule (uFighter::vfunc_65 0x009DB4C0): a pickup of a weapon you already carry is offered only while
-//   that weapon's ammo is below full (0x00C7ACC0), and in aArea_1_08 / 1_14 (every LP1 stage borrows 1_08) a held
-//   uWp30 / uWp41 never counts as below full: so while you carry an MG the dropped MG is not offered (the same for
-//   the stages' own MG pickups); the grenades are, once you have thrown one.
+//   Picking them up: a pickup of a weapon you already carry is offered while you carry fewer rounds than its
+//   maximum; on LP1 stages lp1_pickups.cpp lifts aArea_1_08's endless-MG rule for that (Pickup 2026-11-26).
 // - LP1 (LP1's rule): LP1 (game\LP1i, s223, lp1door `kill` on two group-50 uHm41, 2026-11-25) removes the body and ALL
 //   its carried weapons (uWp01 MG, uWp08 grenade, uWp00 anchor) together 2.27 s after the death (unit_killed t 91.48 ->
 //   unit_removed x4 t 93.75; second kill 124.17 -> 126.44), no pickup. Ours: 2.27 s after we first see it dead, its
