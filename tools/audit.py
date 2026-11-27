@@ -860,6 +860,11 @@ def apply_repeats(items, stats, cues, n_runs, n_cue_runs):
                     it["settle"] = "the step where it happens, walked instead of teleported, on both sides"
                 elif not x[other] and x[it["side"]] == n_runs:
                     it["why"] = (it["why"] + "; " if it["why"] else "") + "every run: " + txt
+                    if it["verdict"] == "UNVERIFIED" and it.get("kind") == "kill" and it["side"] == "lp1" and n_runs >= 3:
+                        # LP1 breaks / kills it in every repeat of the same tour, ours never: not fight luck any more
+                        # (ours-only kills stay UNVERIFIED: our silent deletes s5 / s9 / s2 are logged as kills)
+                        it["verdict"] = "GAP"
+                        it["settle"] = ""
         elif it["src"] == "cue" and n_cue_runs >= 2:
             cue = it["key"][4:]
             runs = cues.get(cue)
