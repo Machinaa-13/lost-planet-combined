@@ -88,6 +88,23 @@ std::map<std::string, Bank> g_banks;
 std::map<std::string, Klass> g_classes;
 std::string g_material[256];
 int g_step = -1;
+// Sound6 2026-11-26: Akrid motion SEs (LP1 playMotionSe 0x0068DDF0 by LP1's motion number and frame)
+struct MotEv { int frame, slot, req, joint, atpos; };
+struct AkClass {
+    std::string se0, se3;
+    std::map<int, int> remap;                 // our motion -> LP1's (uAk0D / uAk0E: lp1_akrid.AK0D_SLOTS)
+    std::map<int, std::vector<MotEv>> ev;     // LP1 motion -> events in frame order
+};
+std::map<int, std::string> g_akType;          // unit type word >> 16 -> class
+std::map<std::string, AkClass> g_akrid;
+std::vector<std::string> g_drop;              // LP2 banks LP1 classes replace here (lower case paths)
+struct UnitMot { int mot = -1; float frame = 0; unsigned seen = 0; };
+std::map<u8*, UnitMot> g_unitMot;
+unsigned g_tick, g_motSe, g_dropped;
+// Sound6 2026-11-26: which LP2 motions your character and the squad play (layer 0), for the LP2 -> LP1 motion map:
+// per (who, motion) the number of starts; logged at the stage's end ("lp1 unitsfx: motions")
+std::map<std::pair<int, int>, unsigned> g_humMot;
+std::map<u8*, int> g_humLast;
 Floor g_floor;
 unsigned g_steps, g_squadSteps, g_noMat, g_culled, g_plays;
 double g_lastSummary;
@@ -183,6 +200,8 @@ void OnLoad(const char* stage) {
     g_banks.clear(); g_classes.clear();
     for (auto& m : g_material) m.clear();
     g_step = -1;
+    g_akType.clear(); g_akrid.clear(); g_drop.clear(); g_unitMot.clear();
+    g_motSe = g_dropped = 0;
     g_stage = stage ? stage : "";
     g_steps = g_squadSteps = g_noMat = g_culled = g_plays = 0;
     g_lastSummary = 0;
@@ -197,23 +216,138 @@ void OnLoad(const char* stage) {
             { g_classes[a] = Klass{c, h}; continue; }   // class <who> se0 <A> se3 <B> foot <C>
         if (sscanf_s(line, "material %d %63s", &n, a, 64) == 2 && n >= 0 && n < 256) { g_material[n] = a; continue; }
         if (sscanf_s(line, "step %d %d", &n, &j) == 2) { g_step = n; continue; }
+        {   // akrid <cls> type <hex> se0 <A> se3 <B> [remap ours:lp1:frames,...]
+            char t[16] = {0}, r[256] = {0};
+            int k = sscanf_s(line, "akrid %63s type %15s se0 %63s se3 %63s remap %255s", a, 64, t, 16, c, 64, d, 64, r, 256);
+            if (k >= 4) {
+                AkClass& K = g_akrid[a];
+                K.se0 = c; K.se3 = d;
+                g_akType[(int)strtoul(t, nullptr, 16)] = a;
+                for (char* q = r; k == 5 && *q;) {
+                    int x = 0, y = 0, z = 0;
+                    if (sscanf_s(q, "%d:%d:%d", &x, &y, &z) == 3) K.remap[x] = y;
+                    char* comma = strchr(q, ',');
+                    if (!comma) break;
+                    q = comma + 1;
+                }
+                std::string lp2 = std::string("sound\\se\\ak\\") + c + "\\" + c;   // LP2's own class bank of that name
+                for (auto& ch : lp2) ch = (char)tolower((unsigned char)ch);
+                if (strcmp(a, "uAk10") == 0) lp2 = "sound\\se\\ak\\ak_2000\\ak_2000";       // ours: an LP2 uAk20 body
+                if (strcmp(c, "-") != 0) g_drop.push_back(lp2);
+                continue;
+            }
+            MotEv m{};
+            int mot = 0;
+            if (sscanf_s(line, "mse %63s %d %d %d %d %d %d", a, 64, &mot, &m.frame, &m.slot, &m.req, &m.joint, &m.atpos) == 7)
+                { g_akrid[a].ev[mot].push_back(m); continue; }
+        }
     }
     fclose(f);
     bool fl = LoadFloor(g_stage);
     int mats = 0;
     for (auto& m : g_material) mats += !m.empty();
-    Log("lp1 unitsfx: %s: %zu banks, %zu classes, %d materials, step request %d, floor %s (%zu triangles)", g_stage.c_str(),
-        g_banks.size(), g_classes.size(), mats, g_step, fl ? "ok" : "MISSING", g_floor.t.size() / 4);
+    size_t nev = 0;
+    for (auto& kv : g_akrid) for (auto& m : kv.second.ev) nev += m.second.size();
+    Log("lp1 unitsfx: %s: %zu banks, %zu classes, %d materials, step request %d, floor %s (%zu triangles), %zu Akrid classes "
+        "(%zu motion SEs), %zu LP2 banks replaced", g_stage.c_str(), g_banks.size(), g_classes.size(), mats, g_step,
+        fl ? "ok" : "MISSING", g_floor.t.size() / 4, g_akrid.size(), nev, g_drop.size());
 }
 void OnUnload(const char*) {
+    if (!g_humMot.empty()) {
+        std::string a[2];
+        for (auto& kv : g_humMot) {
+            char b[32];
+            _snprintf_s(b, _TRUNCATE, " %X:%u", kv.first.second, kv.second);
+            a[kv.first.first] += b;
+        }
+        Log("lp1 unitsfx: motions (LP2 number:starts) you:%s", a[0].c_str());
+        Log("lp1 unitsfx: motions (LP2 number:starts) squad:%s", a[1].c_str());
+        g_humMot.clear(); g_humLast.clear();
+    }
     ReleaseAll();
     g_banks.clear(); g_classes.clear(); g_stage.clear(); g_floor = Floor();
-    Log("lp1 unitsfx: unloaded (%u steps, %u squad, %u without a material, %u culled, %u SE requests)", g_steps, g_squadSteps, g_noMat, g_culled, g_plays);
+    g_akType.clear(); g_akrid.clear(); g_drop.clear(); g_unitMot.clear();
+    Log("lp1 unitsfx: unloaded (%u steps, %u squad, %u without a material, %u culled, %u SE requests; %u Akrid motion SEs, %u LP2 SEs dropped)",
+        g_steps, g_squadSteps, g_noMat, g_culled, g_plays, g_motSe, g_dropped);
+}
+u8* Ptr(DWORD a) { u8* p = nullptr; Rd((void*)a, &p); return p; }
+template <class F> void EachUnit(F f) {   // sPlanetUnit move lines (as lp1_objsfx.cpp)
+    u8* su = Ptr(0x018D0CD0);
+    if (!su) return;
+    for (int line = 0; line < 48; line++) {
+        u8* u = nullptr;
+        Rd(su + 0x20 + line * 0x18 + 0xC, &u);
+        for (int n = 0; u && n < 8192; n++) {
+            f(u);
+            u8* next = nullptr;
+            if (!Rd(u + 0xC, &next)) break;
+            u = next;
+        }
+    }
+}
+bool JointPos(u8* u, int id, float out[3]) {   // LP1 0x006A1BD0 by joint id -> LP2 +0x258 id map, +0x254 joints (0x90)
+    u8* remap = nullptr; u8* J = nullptr; u8 idx = 0xFF;
+    if (!Rd(u + 0x258, &remap) || !Rd(u + 0x254, &J) || !remap || !J || !Rd(remap + (id & 0xFF), &idx) || idx == 0xFF) return false;
+    return Rd(J + idx * 0x90 + 0x80, &out[0]) && Rd(J + idx * 0x90 + 0x84, &out[1]) && Rd(J + idx * 0x90 + 0x88, &out[2]);
+}
+// One unit's layer-0 motion (+0x2A4 number, +0x2B8 frame): every LP1 event whose frame it passed since the last update
+void MotionSe(u8* u, const AkClass& K) {
+    unsigned short mot = 0xFFFF; float fr = 0.f;
+    if (!Rd(u + 0x2A4, &mot) || !Rd(u + 0x2B8, &fr) || (mot >> 8) != 0) return;   // bank 0 only (the class's own list)
+    UnitMot& st = g_unitMot[u];
+    st.seen = g_tick;
+    int m = mot;
+    auto rm = K.remap.find(m);
+    int lp1 = rm != K.remap.end() ? rm->second : m;
+    float from = st.mot == m ? st.frame : -1.f;
+    bool wrap = st.mot == m && fr + 0.5f < st.frame;
+    st.mot = m; st.frame = fr;
+    auto it = K.ev.find(lp1);
+    if (it == K.ev.end()) return;
+    float p0[3];
+    if (!Rd(u + 0x30, &p0[0]) || !Rd(u + 0x34, &p0[1]) || !Rd(u + 0x38, &p0[2])) return;
+    for (const MotEv& e : it->second) {
+        float f = (float)e.frame;
+        bool hit = wrap ? (f > from || f <= fr) : (f > from && f <= fr);
+        if (!hit) continue;
+        float p[3] = {p0[0], p0[1], p0[2]};
+        float j[3];
+        if (JointPos(u, e.joint, j) && fabsf(j[0] - p0[0]) + fabsf(j[1] - p0[1]) + fabsf(j[2] - p0[2]) < 6000.f)
+            { p[0] = j[0]; p[1] = j[1]; p[2] = j[2]; }
+        static const std::string none;
+        const std::string& bank = e.slot == 0 ? K.se0 : e.slot == 3 ? K.se3 : none;
+        if (PlayAt(bank, e.req, p)) g_motSe++;
+    }
 }
 void OnFrame(const char*, double now, float) {
-    if (g_stage.empty() || now - g_lastSummary < 60.0) return;
-    if (g_lastSummary > 0 && g_steps)
-        Log("lp1 unitsfx: %s: %u steps (%u squad), %u without a material, %u culled, %u SE requests", g_stage.c_str(), g_steps, g_squadSteps, g_noMat, g_culled, g_plays);
+    if (g_stage.empty()) return;
+    if (g_on && !g_akType.empty()) {
+        g_tick++;
+        EachUnit([&](u8* u) {
+            DWORD t = 0;
+            if (!Rd(u + 0x1C, &t) || (t >> 24) != 3) return;   // Akrid
+            auto c = g_akType.find((int)((t >> 16) & 0xFFFF));
+            if (c == g_akType.end()) return;
+            auto k = g_akrid.find(c->second);
+            if (k != g_akrid.end()) MotionSe(u, k->second);
+        });
+        for (auto it = g_unitMot.begin(); it != g_unitMot.end();) it = it->second.seen == g_tick ? std::next(it) : g_unitMot.erase(it);
+    }
+    if (g_on) {   // human motion census (squad = uHm41 vtable, you)
+        u8* me = (u8*)Lp1MissionPlayer();
+        EachUnit([&](u8* u) {
+            DWORD vt = 0;
+            if (!Rd(u, &vt) || (vt != kVtHm41 && u != me)) return;
+            unsigned short mot = 0xFFFF;
+            if (!Rd(u + 0x2A4, &mot)) return;
+            int& last = g_humLast[u];
+            if (last != (int)mot + 1) { last = (int)mot + 1; g_humMot[{u == me ? 0 : 1, (int)mot}]++; }
+        });
+    }
+    if (now - g_lastSummary < 60.0) return;
+    if (g_lastSummary > 0 && (g_steps || g_motSe))
+        Log("lp1 unitsfx: %s: %u steps (%u squad), %u without a material, %u culled, %u SE requests; %u Akrid motion SEs (%zu units), %u LP2 SEs dropped",
+            g_stage.c_str(), g_steps, g_squadSteps, g_noMat, g_culled, g_plays, g_motSe, g_unitMot.size(), g_dropped);
     g_lastSummary = now;
 }
 const Lp1StageHook kHook = {"unit sounds (Sound5)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
@@ -259,7 +393,32 @@ void __fastcall hkFootSe(u8* self, void* edx, const float* pos, int joint, int m
     if (g_step >= 0) { float q[3] = {p[0], p[1] + 90.f, p[2]}; PlayAt(k->se0, g_step, q); }
 }
 
+// Sound6 2026-11-26: LP2's own class banks of the Akrid classes above (sound\se\AK\AK_0100\AK_0100, ...; the uAk10
+// body's AK_2000) are dropped on LP1 stages: LP1's motion SEs play instead. Their attached requests go through
+// 0x00577090 (type 1 sub 2: res, request, owner, unit, joint, a, b; RET 0x1C; LP2's motion SE 0x00834760 / 0x00834B30);
+// lp1_cuelog.cpp's hooks on 0x00577010 / 0x00577060 ask Lp1UnitSfxDrop too.
+using SeAttach_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, void* unit, int joint, int a6, int a7);
+SeAttach_t oSeAttach = nullptr;
+bool CopyPath(const BYTE* res, char* p) {
+    __try { memcpy(p, res + 4, 64); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool DropRes(const BYTE* res) {
+    if (!g_on || g_drop.empty() || !res) return false;
+    char p[65] = {0};
+    if (!CopyPath(res, p)) return false;
+    for (char* q = p; *q; q++) *q = (char)tolower((unsigned char)*q);
+    for (const std::string& d : g_drop)
+        if (d == p) { g_dropped++; return true; }
+    return false;
+}
+void __fastcall hkSeAttach(BYTE* snd, void* edx, BYTE* res, int req, int owner, void* unit, int joint, int a6, int a7) {
+    if (DropRes(res)) return;
+    oSeAttach(snd, edx, res, req, owner, unit, joint, a6, a7);
+}
+
 }  // namespace
+
+bool Lp1UnitSfxDrop(const BYTE* res) { return DropRes(res); }
 
 void Lp1UnitSfxInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
@@ -268,5 +427,7 @@ void Lp1UnitSfxInstall() {
     if (!g_on) { Log("lp1 unitsfx: off ([LP1Test] UnitSfx=0)"); return; }
     bool ok = HookCode((void*)0x009B7C40, (void*)hkFootSe, (void**)&oFootSe, "uCharacterBase::vfunc_332 0x009B7C40 (LP1 footsteps, Sound5)");
     if (ok) Lp1MissionAddHook(&kHook);
+    bool at = HookCode((void*)0x00577090, (void*)hkSeAttach, (void**)&oSeAttach, "sSound SE request attached 0x00577090 (LP2 Akrid banks dropped on LP1 stages, Sound6)");
+    Log("lp1 unitsfx: LP1 Akrid motion SEs %s", at ? "on" : "on (LP2's own class banks NOT dropped: hook failed)");
     Log("lp1 unitsfx: %s ([LP1Test] UnitSfx: LP1 footsteps / step request for you and the squad on LP1 stages)", ok ? "on" : "NOT HOOKED");
 }

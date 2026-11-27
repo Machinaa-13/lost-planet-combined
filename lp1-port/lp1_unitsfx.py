@@ -61,6 +61,25 @@ CLASSES = {"player": dict(se0="HM" + B + "HM_0000" + B + "HM_0000", se3="HM_COMM
            "uHm41": dict(se0="HM" + B + "HM_4100" + B + "HM_4100", se3="HM_COMMON" + B + "HM_COMMON_00" + B + "HM_COMMON_00",
                          foot="MT_FOOT" + B + "MT_FOOT_HM41" + B + "MT_FOOT_HM41")}
 MOTION = "motion" + B + "hm" + B + "hm00" + B + "hm00_motion"   # both classes' motion slot 0
+# Sound6 2026-11-26: Akrid classes whose motion SEs ours plays from LP1's own tables (playMotionSe 0x0068DDF0): LP1
+# class -> (unit type word >> 16 in ours, motion list, SE slot 0 bank; slot 3 is AK_COMMON_00 for all of them: class
+# loaders 0x00728C10 uAk00, 0x00735750 uAk01, 0x00757EB0 uAk09, 0x00763DF0 uAk0B, 0x0076D1C0 uAk0D, 0x0076E150 uAk0E,
+# 0x00773910 uAk10, 0x0079F610 uAk15). Ours plays LP1's motion numbers on these bodies: LP2's own uAk00 / uAk01 / uAk09
+# / uAk15 lists are LP1's (same frame counts at the same index: 74 / 76, 20 / 20, 68 / 70, 76 / 78), uAk0B / uAk10 run
+# LP1's converted lists (lpckridk0b, lpck10k10), uAk0D / uAk0E LP1's ak0d through lp1_akrid.AK0D_SLOTS.
+AK_COMMON = "AK_COMMON" + B + "AK_COMMON_00" + B + "AK_COMMON_00"
+AKRID = {"uAk00": (0x0300, "ak00" + B + "ak00_mot", "AK" + B + "AK_0000" + B + "AK_0000"),
+         "uAk01": (0x0301, "ak01" + B + "ak01", "AK" + B + "AK_0100" + B + "AK_0100"),
+         "uAk09": (0x0309, "ak09" + B + "ak09", "AK" + B + "AK_0900" + B + "AK_0900"),
+         "uAk0B": (0x030B, "ak0B" + B + "ak0B", "AK" + B + "AK_0B00" + B + "AK_0B00"),
+         "uAk0D": (0x030D, "ak0d" + B + "ak0d", "AK" + B + "AK_0D00" + B + "AK_0D00"),
+         "uAk0E": (0x030E, "ak0d" + B + "ak0d", "AK" + B + "AK_0E00" + B + "AK_0E00"),
+         "uAk10": (0x0320, "ak10" + B + "ak10", "AK" + B + "AK_1000" + B + "AK_1000"),   # ours: an LP2 uAk20 body
+         "uAk15": (0x0315, "ak15" + B + "ak15", "AK" + B + "AK_1500" + B + "AK_1500")}
+STAGE_AKRID = {"s223": ("uAk01", "uAk09", "uAk0D", "uAk0E", "uAk10"),
+               "s104": ("uAk00", "uAk01", "uAk09", "uAk0B", "uAk0D", "uAk0E"),
+               "s111": ("uAk01", "uAk0B", "uAk0D", "uAk0E", "uAk15")}
+MISSION_ARCS = ("m00_s220", "m10_s100", "m10_s110", "core_eng", "core")
 LOCO = (4, 5, 6, 8, 9, 10)   # hm00 walk / run cycles
 
 
@@ -270,6 +289,37 @@ def step_requests(src):
     return c
 
 
+def find_lmt(src, rel):
+    d, _ = src.entry(rel, magic=b"LMT\0")
+    if d is None:
+        for n in MISSION_ARCS:
+            for e in mtlib.Arc(os.path.join(SRC1, n + ".arc")).entries:
+                if e.name.lower() == rel.lower() and e.data[:4] == b"LMT\0":
+                    return e.data
+    return d
+
+
+def motion_events(d, raw):
+    """LP1 LMT v0x28 -> {motion: [(frame, slot, request, joint, at_pos)]}: event group 1 bits 16..31 turning on"""
+    import lp1_lmt
+    out = {}
+    for mi, m in enumerate(lp1_lmt.load(d)):
+        if m is None:
+            continue
+        ids, runs = m.events[1]
+        u = struct.unpack("<32H", ids)
+        f, prev, ev = 0, 0, []
+        for bits, n in (runs or []):
+            for b in range(16, 32):
+                if bits & (1 << b) and not prev & (1 << b) and u[b] and u[b] < 0x1838:
+                    e = raw[3 * u[b]:3 * u[b] + 3]
+                    ev.append((f, e[0] & 15, e[1], e[2] & 0x3F, 1 if e[2] & 0x80 else 0))
+            prev, f = bits, f + n
+        if ev:
+            out[mi] = (m.frames, ev)
+    return out
+
+
 def scr_materials(src, stage):
     import lp1_sound_inv as I
     rows = I.scrlist_rows(src.arc(STAGES[stage]["arcs"][0]))
@@ -358,10 +408,34 @@ def build_stage(stage, out, man):
     if st:
         (req, joint), _n = st.most_common(1)[0]
         lines.append("step %d %d" % (req, joint))
+    # Sound6 2026-11-26: Akrid motion SEs
+    raw = PE(EXE).read(0x00C6B8C8, 0x1838 * 3)
+    sm["akrid"] = {}
+    for cls in STAGE_AKRID.get(stage, ()):
+        tw, mot, se0 = AKRID[cls]
+        d = find_lmt(src, B.join(("motion", "ak", mot)))
+        if d is None:
+            print("  %s: %s motion list %s missing" % (stage, cls, mot))
+            continue
+        ev = motion_events(d, raw)
+        b0, b3 = bank(se0), bank(AK_COMMON)
+        remap = ""
+        if cls in ("uAk0D", "uAk0E"):
+            import lp1_akrid
+            remap = " remap " + ",".join("%d:%d:%d" % (k, v[0], v[1] or 0) for k, v in sorted(lp1_akrid.AK0D_SLOTS.items()))
+        lines.append("akrid %s type %04X se0 %s se3 %s%s" % (cls, tw, b0, b3, remap))
+        n = 0
+        for mi in sorted(ev):
+            frames, evs = ev[mi]
+            for fr, slot, req, joint, atpos in evs:
+                lines.append("mse %s %d %d %d %d %d %d" % (cls, mi, fr, slot, req, joint, atpos))
+                n += 1
+        sm["akrid"][cls] = dict(motions=len(ev), events=n, se0=b0)
     sm["floor"] = floormat(src, stage, os.path.join(sdir, "floormat.bin"))
     txt = ("\r\n".join(lines) + "\r\n").encode("latin1")
     HS._write(os.path.join(sdir, "unitsfx.txt"), txt)
-    print("  %s: floormat %s, materials %s, step %s" % (stage, sm["floor"]["grid"], sm["materials"], dict(st)))
+    print("  %s: floormat %s, materials %s, step %s, akrid %s" % (stage, sm["floor"]["grid"], sm["materials"], dict(st),
+          {k: v["events"] for k, v in sm["akrid"].items()}))
 
 
 def info(stage):

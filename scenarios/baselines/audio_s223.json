@@ -14,7 +14,8 @@
   "music demo:d22x00",
   "music BGM00006",
   "music_off BGM00006",
-  "music demo:d22x01"
+  "music demo:d22x01",
+  "music BGM00007"
  ],
  "check_cats": [
   "music",
@@ -728,5 +729,8 @@
   "33": "message 9's clicks: LP1 skips the message after this teleport (walked in it plays it)",
   "35": "LP1's h15 fires 1.7 s after this teleport (its area part loads), ours at once",
   "36": "LP1's radio window closes at this teleport"
+ },
+ "notes": {
+  "music BGM00007": "Sound6 2026-11-26: starts at the end of d22x01, which the tour skips (LP1: Esc through lp1door ~1.4 s after the teleport; ours: door 'mission demo skip' at once, 0.0-0.5 s): its time after the step is the driver's skip latency"
  }
 }
