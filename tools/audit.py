@@ -818,9 +818,15 @@ def apply_repeats(items, stats, cues, n_runs, n_cue_runs):
                     it["why"] = "consistent over the repeats and beyond the pace spread: " + txt + \
                         ("; " + old if old else "")
                     it["settle"] = ""
-                elif sum(abs(v) for v in rel_) / len(rel_) <= tol or (not same_sign and max(abs(v) for v in rel_) <= GAP_S):
+                elif max(abs(v) for v in rel_) <= tol:
                     it["verdict"] = "NOISE"
                     it["why"] = "inside the measured pace spread: " + txt
+                    it["settle"] = ""
+                elif spread > GAP_S and min(abs(v) for v in rel_) <= GAP_S:
+                    near = sum(1 for v in rel_ if abs(v) <= GAP_S)
+                    it["verdict"] = "NOISE"
+                    it["why"] = ("tour drift: within %.1f s of LP1 in %d of %d runs; in the others it came at another "
+                                 "tour step (" % (GAP_S, near, len(rel_))) + txt + ")"
                     it["settle"] = ""
                 else:
                     it["verdict"] = "UNVERIFIED"
@@ -1293,6 +1299,16 @@ def run(stages, out, page=True):
         cues, cue_src = cue_items(st)
         if cues:   # Sound's cue list is the audio evidence; drop the event log's audio items it covers
             ev = [it for it in ev if it.get("kind") not in ("voice", "music", "se") or it["key"].endswith(" timing")]
+            # a radio message's count: LP1 logs it once and each subtitle page as a voice, ours each page as a
+            # message; when the cue list's voice / page rows of that message match, the count is the logger (Retour)
+            differs = {it["key"][4:] for it in cues}
+            for it in ev:
+                m = re.match(r"^msg \d+:(\d+) count$", it["key"])
+                if m and it["verdict"] is None and "voice " + m.group(1) not in differs and \
+                        not any(d.startswith("page %s/" % m.group(1)) for d in differs):
+                    it.update(verdict="NOISE", why="logger: LP1 logs a message once (its pages as voices), ours each "
+                              "page; the cue list's voice %s / page rows match" % m.group(1),
+                              cite=["%s (voice / page rows)" % rel(cue_src[1])])
         for it in items:      # live snaps come from the same Parity run as the events
             if it["src"] == "live" and not it.get("ev_time"):
                 it["ev_time"] = ev_time
