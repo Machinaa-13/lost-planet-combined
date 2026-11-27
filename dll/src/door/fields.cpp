@@ -18,6 +18,7 @@
 #include "../ui/ui.h"          // Hint 2026-11-24: ui.capturing
 #include "../ui/ui_intermission.h"  // Flow 2026-11-24: LP1's InterMission screen (ui.intermission*)
 #include "../lp1/lp1_flow.h"         // Flow 2026-11-24: LP1 AI partners rule (lp1.partners*)
+#include "../lp1/lp1_squaddrop.h"    // Drops 2026-11-26: squad weapon drops rule (lp1.squaddrops*)
 #include <cmath>
 #include <cstddef>
 
@@ -138,6 +139,9 @@ bool SetUiImStart(double v) { (void)v; return ui::IntermissionDoorSet("start", 1
 bool GetLp1Partners(double* v) { *v = Lp1PartnersRule() ? 1 : 0; return true; }
 bool SetLp1Partners(double v) { ui::IniWrite(L"Rules", L"Lp1Partners", v != 0 ? "On" : "Off"); return true; }
 bool GetLp1PartnersMade(double* v) { *v = Lp1PartnersMade(); return true; }
+bool GetLp1SquadDrops(double* v) { *v = Lp1SquadDropsRule() ? 1 : 0; return true; }
+bool SetLp1SquadDrops(double v) { ui::IniWrite(L"Rules", L"SquadDrops", v != 0 ? "On" : "LP1"); return true; }
+bool GetLp1SquadDropped(double* v) { return Lp1SquadDropsDoorGet("dropped", v); }
 bool GetLp1FlowBusy(double* v) { *v = Lp1FlowBusy() ? 1 : 0; return true; }
 bool NoSet(double) { return false; }
 // Hint 2026-11-24: LP1's hint screens (lp1\lp1_hints.cpp); writes run at the safe point (game thread)
@@ -410,6 +414,8 @@ const Field kFields[] = {
     {"lp1.flowbusy", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = LP1's flow runs a clear (closing demos / InterMission screen / loading the next mission)", GetLp1FlowBusy, NoSet},
     {"lp1.partners", nullptr, 0, T::Fn, 0, 1, true, "lp1", "host rule [Rules] Lp1Partners: AI partners on LP1 stages (0 off = Wayne alone, default; 1 on); applies at the next stage load", GetLp1Partners, SetLp1Partners},
     {"lp1.partnersmade", nullptr, 0, T::Fn, -1, 16, false, "lp1", "AI partners the last area set-up built (sGameManager +0x50188; -1 none seen)", GetLp1PartnersMade, NoSet},
+    {"lp1.squaddrops", nullptr, 0, T::Fn, 0, 1, true, "lp1", "host rule [Rules] SquadDrops: what a dead LP1 squad soldier leaves (1 On = his MG + grenades as pickups, default; 0 LP1 = gone with the body at 2.27 s)", GetLp1SquadDrops, SetLp1SquadDrops},
+    {"lp1.squaddropped", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "squad weapons dropped as pickups by the SquadDrops rule since the start", GetLp1SquadDropped, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
