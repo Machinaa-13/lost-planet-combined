@@ -17576,7 +17576,7 @@ uCtrlCamera,0x008f82e0,uCtrlCamera::vfunc_06_frameUpdate,971,0,37,logic,todo,,,C
 ,0x009b13d0,FUN_009b13d0,22,59,1,logic,capcom,,,untagged,
 ,0x009b13f0,uCharacter::MyDTI::newInstance,34,0,2,trivial,capcom,,,Characters (shared),
 ,0x009b1420,FUN_009b1420,1019,2,13,logic,capcom,,,untagged,
-,0x009b1860,uCharacter::vfunc_52,1253,2,3,logic,capcom,,,Characters (shared),
+,0x009b1860,uCharacter::vfunc_52_lightGroupSetup,1253,2,3,logic,capcom,,,Characters (shared),
 ,0x009b1f00,uCharacter::vfunc_09,1535,4,12,logic,capcom,,,Characters (shared),
 ,0x009b25b0,FUN_009b25b0,882,1,2,logic,capcom,,,untagged,
 ,0x009b2930,findNearestHuman,864,1,6,logic,capcom,,,untagged,
