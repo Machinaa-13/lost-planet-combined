@@ -37,6 +37,7 @@ def convert_demo(demo, game, log=print):
     cv = X.Converter("s223", lpc, log)
     cv.arcs = [mtlib.Arc(p) for p in D.demo_arcs(demo)]
     cv.light_group = D.lp2_light_group   # Puff 2026-11-24: LP1 type-15 lights light the demo's (shifted) groups
+    cv.demo_sets = True                  # Cine6 2026-11-26: LP1 speed curves (lp1_effects SPEED_CURVE "demo")
     # Puff 2026-11-24: per-element joints (ESL instance +0x0C -> element common +0x3C) only for the sets of actor
     # mEffectEmitter groups (lp1_demo.py fx_emitter_sets.txt: d22x02's VS thruster jets sat inside the body without them);
     # records (uEffectEdit) get Cine2's per-joint copies instead (+0x3C there lost d22x01's joint-50 breath).
