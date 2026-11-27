@@ -946,6 +946,8 @@ bool Lp1FxOwnsWeather() { return g_active && g_enabled > 0; }
 // Flake3 2026-11-07: lp1_weather.cpp: LP1's ScrList for this stage has no core weather set (s121): LP1 has no falling snow
 // there at all, so 1-08's LP2 weather stays hidden too. [LP1Test] FxIndoorCull=0 = the old behaviour.
 bool Lp1FxNoLp1Weather() { return g_cullOn > 0 && g_stageCore == 0; }
+// Sound4 2026-11-26: ground.bin's height for lp1_objsfx.cpp (s111 drips land there); -1e9 = no ground / not loaded
+float Lp1FxGroundAt(float x, float z) { return GroundAt(x, z); }
 bool Lp1EventEffect(unsigned n, const char* who);   // Flake4 2026-11-08: lp1_stage2.cpp (door fx event)
 int Lp1WeatherZoneState(); bool Lp1WeatherMasked();   // Flake4 2026-11-08: lp1_weather.cpp
 
