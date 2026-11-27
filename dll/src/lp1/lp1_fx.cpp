@@ -948,6 +948,14 @@ bool Lp1FxOwnsWeather() { return g_active && g_enabled > 0; }
 bool Lp1FxNoLp1Weather() { return g_cullOn > 0 && g_stageCore == 0; }
 // Sound4 2026-11-26: ground.bin's height for lp1_objsfx.cpp (s111 drips land there); -1e9 = no ground / not loaded
 float Lp1FxGroundAt(float x, float z) { return GroundAt(x, z); }
+// Geo 2026-11-26: lp1_zonecolor.cpp: the live units of LP1's stage sets (core weather + scenery sets). LP1 never gives
+// these its SceneBox effect colour (setupTiles / uPlanetEffectField skip the zone-colour constructors). Game thread.
+int Lp1FxUnits(void** out, int max) {
+    int n = 0;
+    for (const Set& s : g_sets)
+        if (s.unit && n < max) out[n++] = s.unit;
+    return n;
+}
 bool Lp1EventEffect(unsigned n, const char* who);   // Flake4 2026-11-08: lp1_stage2.cpp (door fx event)
 int Lp1WeatherZoneState(); bool Lp1WeatherMasked();   // Flake4 2026-11-08: lp1_weather.cpp
 

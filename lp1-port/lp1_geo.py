@@ -16,9 +16,16 @@ MOD v0x99 (rModel load 0x004A1B90 accepts 0x99 and 0x98):
   meshes 0x34 each at meshOffset (meshCount records; more data follows up to vertexOffset, not decoded):
     +00 u16 group  +02 u16 material  +04 u8 lod  +05 u8 0xFF  +08 u8 vertexStride  +09 u8 vertexFormat
     +0C u16 vertexCount  +0E u16 lastIndex  +10 u32 vertexStart  +1C u32 indexStart  +20 u32 indexCount
-    +28 u8 primitive (6 = strip)  +2A u16 baseVertex
+    +14 u32 vertex byte offset  +24 u32 base vertex  +28 u8 primitive (5 / 6 / 7: all strips)  +2A u16 = vertexStart
   stage vertex (stride 32, format 4): f32 pos[3], u8x4 normal, u8x4 tangent, f16 uv[2], f16 lightmapUV[2], u8x4 colour
-  indices: u16 triangle strips, absolute vertex numbers.
+  indices: u16 triangle strips (degenerate-stitched), relative to the mesh's vertex base
+  me["vbase"] = +14 / stride + +24: index 0's vertex number in the whole vertex buffer (Geo 2026-11-26). Models over
+  65,536 vertices need it (s223-00 / -01: +24 = 63284 / 64439 / 128114 ...; s104 uwamono6 / 8; vs08 meshes 376-378;
+  ak10 / ak02 / vs33); +14 is used by the face rigs (hm90-95, fk00) and some s104 scenery (souko_naka, tenzyou).
+  vertexStart / vertexCount are relative to it as well. triangles(me) keeps relative numbers (the callers that already
+  add the base themselves: lp1_mod, lp1_demo, lp1_ak10_model, lp1_akrid, lp1_fxtypes, qa_render_model);
+  triangles(me, absolute=True) and vertices(me) give buffer vertex numbers. No LP1 model uses a 0xFFFF strip cut
+  (all 486 checked, lp1_geo_check.py); if one did, the winding restarts even after it (D3D10 strip-cut rule).
 
 SBC1 (rCollision load 0x0048FD20):
   +00 'SBC1' +04 u32 fileSize +08 u16 6, u16 1, u16 1, u8 1, u8 depth  +10 u32 partOffset +14 u32 faceOffset
@@ -38,7 +45,10 @@ def half(h):
 
 
 class Lp1Model:
-    def __init__(self, d):
+    def __init__(self, d, absolute=False):
+        """absolute=True (Geo 2026-11-26): mesh "vstart" and triangles() are buffer vertex numbers (base added);
+        default: as before, relative to each mesh's base (callers that add +14 / +24 themselves keep working)."""
+        self.absolute = absolute
         if d[:4] != b"MOD\0":
             raise ValueError("not a MOD")
         self.version, self.bones, self.nmesh, self.nmat = struct.unpack_from("<HHHH", d, 4)
@@ -55,6 +65,12 @@ class Lp1Model:
             self.meshes.append(dict(group=r[0], material=r[1], lod=r[2], stride=r[5], vfmt=r[6], flags=r[7],
                                     vcount=r[8], last=r[9], vstart=r[10], istart=r[13], icount=r[14],
                                     prim=r[16], base=r[18]))
+        for n, me in enumerate(self.meshes):
+            o14, b24 = struct.unpack_from("<I", d, self.o_mesh + 0x34 * n + 0x14)[0],                 struct.unpack_from("<I", d, self.o_mesh + 0x34 * n + 0x24)[0]
+            me["vbase"] = o14 // max(1, me["stride"]) + b24
+            me["vstart_rel"] = me["vstart"]
+            if absolute:
+                me["vstart"] += me["vbase"]
         self.d = d
 
     def vertex(self, i, stride=32):
@@ -63,15 +79,32 @@ class Lp1Model:
         u, v = struct.unpack_from("<HH", self.d, o + 20)
         return (x, y, z), (half(u), half(v))
 
-    def triangles(self, m):
+    def triangles(self, m, absolute=None):
+        """the mesh's strip as triangles (degenerates dropped). Vertex numbers are relative to the mesh's vertex base
+        (me["vbase"]) unless absolute (default: the model's own absolute flag). Parity counts from the strip start and from every 0xFFFF cut (Geo 2026-11-26:
+        it used to count across a cut; no LP1 model has one, so no output changed)."""
         idx = struct.unpack_from("<%dH" % m["icount"], self.d, self.o_ib + 2 * m["istart"])
+        add = m.get("vbase", 0) if (self.absolute if absolute is None else absolute) else 0
         tris = []
-        for k in range(len(idx) - 2):
-            a, b, c = idx[k], idx[k + 1], idx[k + 2]
-            if a == b or b == c or a == c or 0xFFFF in (a, b, c):
+        k = 0                                   # position in the current strip
+        for i in range(len(idx) - 2):
+            a, b, c = idx[i], idx[i + 1], idx[i + 2]
+            if a == 0xFFFF:
+                k = 0
                 continue
-            tris.append((a, b, c) if k % 2 == 0 else (b, a, c))
+            if 0xFFFF in (b, c):
+                k += 1
+                continue
+            if not (a == b or b == c or a == c):
+                t = (a, b, c) if k % 2 == 0 else (b, a, c)
+                tris.append(tuple(x + add for x in t) if add else t)
+            k += 1
         return tris
+
+    def vertices(self, m):
+        """buffer vertex numbers of the mesh's vertex range (vertexStart / vertexCount + its base)"""
+        b = m.get("vbase", 0) + m.get("vstart_rel", m["vstart"])
+        return range(b, b + m["vcount"])
 
     def summary(self):
         c = collections.Counter((m["stride"], m["vfmt"], m["prim"], m["lod"]) for m in self.meshes)
@@ -89,7 +122,7 @@ class Lp1Model:
                 if m["stride"] != 32:
                     continue
                 f.write("g mesh%03d_mat%02d_lod%d\n" % (n, m["material"], m["lod"]))
-                for a, b, c in self.triangles(m):
+                for a, b, c in self.triangles(m, absolute=True):
                     f.write("f %d/%d %d/%d %d/%d\n" % (a + 1, a + 1, b + 1, b + 1, c + 1, c + 1))
 
 
