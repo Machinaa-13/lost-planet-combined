@@ -32,6 +32,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cmath>
+#include <cfloat>   // _finite (Sound4: matrix clamp)
 #include <string>
 
 std::string Lp1MissionStage();   // lp1\mission.cpp: "s104" while an LP1 stage's mission data is loaded (Sound 2026-11-24)
@@ -77,6 +78,16 @@ volatile float g_demoBgm;       // LP1 cut-scene soundtracks: BGM scene scale x 
 // Lp1AmbienceGainDb (default 6.3) on top for the ambience beds (lpc\<stage>\sound\SEQ_BGS_* packages).
 volatile float g_lp1Gain = 1.f, g_lp1AmbGain = 1.f;
 float g_lp1Db = 6.f, g_lp1AmbDb = 6.3f;
+// Sound4 2026-11-26: the last ~1.9 dB of LP1's music. The +6 dB cap is 0x0056FC20: it clamps a voice's output matrix
+// (voice +0xF8, 6 floats) and its reverb send (+0x88) to [0, 2.0] after the level (CatGain x section level x pan) went
+// in (0x0056ECE0 -> 0x0056F4A0 for a 2-channel stream: L / R = +0x110 / +0x114 x +0x184 x level). XAudio2 itself
+// takes matrix values up to 2^24. So an LP1 music stream voice (STRQ lpc\<stage>\sound\bgm, lpc\voice\cues) gets
+// [Audio] Lp1MusicExtraDb (default 1.9: ours -4.9 / -5.0 dB of the Ogg vs LP1 -3.0 / -3.1, s104 / s223) on top of
+// Lp1StageGainDb, and its matrix cap is Lp1MusicCap (default 4.0, +12 dB). Everything else keeps LP2's 2.0.
+volatile float g_lp1MusicGain = 1.f;
+float g_lp1MusicDb = 1.9f, g_lp1MusicCapCfg = 4.f;
+volatile float g_lp1MusicCap = 2.f;   // 2.0 outside LP1 stages
+bool g_matrixHooked;
 
 // What the door can read (address in LPC.log). Written by the game thread (Apply) and the sound thread (CatGain).
 struct VolStats {
@@ -90,6 +101,8 @@ struct VolStats {
     float lastM[3];                // the category factor used last time per kind (before the total)
     uint32_t menu, mute, bgMuted;  // menu music up, LP2's SE mute, LP2 asked for the background mute
     int32_t lp2Bgm, lp2Se;         // LP2's own option percentages (not used; for the notes)
+    uint32_t musicCalls, clampCalls, clampLp1;   // Sound4: LP1 music gain applied / matrix clamps / with the LP1 cap
+    float clampLast[2];            // the last LP1 music voice's matrix L / R after the clamp
 } g_stats;
 
 int Clamp(int v) { return v < 0 ? 0 : v > 100 ? 100 : v; }
@@ -106,6 +119,12 @@ void ReadIni(bool log) {
     float d = (float)atof(IniStr(L"Audio", L"Lp1StageGainDb", "6").c_str()), da = (float)atof(IniStr(L"Audio", L"Lp1AmbienceGainDb", "6.3").c_str());
     if (log && (d != g_lp1Db || da != g_lp1AmbDb)) Log("audio: [Audio] Lp1StageGainDb %.1f, Lp1AmbienceGainDb %.1f", d, da);
     g_lp1Db = d; g_lp1AmbDb = da;
+    float dm = (float)atof(IniStr(L"Audio", L"Lp1MusicExtraDb", "1.9").c_str());
+    float cap = (float)atof(IniStr(L"Audio", L"Lp1MusicCap", "4.0").c_str());
+    if (cap < 2.f) cap = 2.f;
+    if (cap > 16.f) cap = 16.f;
+    if (log && (dm != g_lp1MusicDb || cap != g_lp1MusicCapCfg)) Log("audio: [Audio] Lp1MusicExtraDb %.1f, Lp1MusicCap %.2f", dm, cap);
+    g_lp1MusicDb = dm; g_lp1MusicCapCfg = cap;
 }
 
 double Now() {
@@ -140,6 +159,15 @@ bool DemoStream(BYTE* v) {
     char p[68];
     return PathOf(*(BYTE**)(v + kStRequest), p) && !strncmp(p, "lpc\\demo\\", 9);
 }
+bool Lp1MusicStream(BYTE* v) {   // Sound4 2026-11-26: LP1 stage music (lp1_sound.py / lp1_voice.py cue tracks)
+    char p[68];
+    if (!PathOf(*(BYTE**)(v + kStRequest), p)) return false;
+    return (!strncmp(p, "lpc\\s", 5) && strstr(p, "\\sound\\bgm")) || !strncmp(p, "lpc\\voice\\cues", 14);
+}
+bool StreamVoice(BYTE* s, BYTE* v) {
+    uintptr_t off = (uintptr_t)(v - s);
+    return v > s && off >= kStVoices && off < kStVoices + kStVoiceN * kStVoiceSize && (off - kStVoices) % kStVoiceSize == 0;
+}
 
 extern "C" float __cdecl VolCatGain(BYTE* v) {
     BYTE* s = *(BYTE**)kSoundPtr;
@@ -162,6 +190,7 @@ extern "C" float __cdecl VolCatGain(BYTE* v) {
             if (VoiceBank(v)) { m = g_voiceSe; kind = 1; }
         } else if (cat == 1 && off >= kStVoices && off < kStVoices + kStVoiceN * kStVoiceSize && (off - kStVoices) % kStVoiceSize == 0) {
             if (DemoStream(v)) { m = g_demoBgm; kind = 2; }
+            else if (g_lp1MusicGain != 1.f && Lp1MusicStream(v)) { lp1 *= g_lp1MusicGain; g_stats.musicCalls++; }   // Sound4
         }
     }
     g_stats.gainCalls[kind]++;
@@ -204,6 +233,64 @@ __declspec(naked) void hkCatGain() {
     }
 }
 
+// Sound4 2026-11-26: 0x0056FC20, LP2's output-matrix clamp. EDI = voice + 0xF8 (6 floats), [esp+4] = voice + 0x88
+// (send level), RET 4; clobbers EAX / ECX / EDX (its _finite call), XMM0 / XMM1. Same rule as LP2 (a non-zero value
+// that isn't finite -> 0, else [0, cap]) with cap 2.0, except an LP1 music stream voice on an LP1 stage (cap
+// Lp1MusicCap).
+extern "C" void __cdecl VolMatrixClamp(float* m, float* send) {
+    float cap = 2.f;
+    float lc = g_lp1MusicCap;
+    g_stats.clampCalls++;
+    if (lc > 2.f) {
+        __try {
+            BYTE* s = *(BYTE**)kSoundPtr;
+            BYTE* v = (BYTE*)m - 0xF8;
+            if (s && (BYTE*)send == v + 0x88 && StreamVoice(s, v) && Lp1MusicStream(v)) {
+                cap = lc;
+                g_stats.clampLp1++;
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    auto one = [cap](float& x) {
+        if (x != 0.f || x != x) {
+            if (!_finite(x)) x = 0.f;
+            else if (x > cap) x = cap;
+            else if (x < 0.f) x = 0.f;
+        }
+    };
+    for (int i = 0; i < 6; i++) one(m[i]);
+    one(*send);
+    if (cap > 2.f) { g_stats.clampLast[0] = m[0]; g_stats.clampLast[1] = m[1]; }
+}
+void* oMatrixClamp;
+__declspec(naked) void hkMatrixClamp() {
+    __asm {
+        pushad                      // EDI, ESI, EBX and the rest come back as they were
+        sub esp, 0x60
+        movups [esp + 0x00], xmm2
+        movups [esp + 0x10], xmm3
+        movups [esp + 0x20], xmm4
+        movups [esp + 0x30], xmm5
+        movups [esp + 0x40], xmm6
+        movups [esp + 0x50], xmm7
+        mov eax, [esp + 0x60 + 0x20 + 4]   // the send pointer (above pushad's 0x20 and the return address)
+        push eax
+        push edi
+        call VolMatrixClamp
+        add esp, 8
+        movups xmm2, [esp + 0x00]
+        movups xmm3, [esp + 0x10]
+        movups xmm4, [esp + 0x20]
+        movups xmm5, [esp + 0x30]
+        movups xmm6, [esp + 0x40]
+        movups xmm7, [esp + 0x50]
+        add esp, 0x60
+        popad
+        xorps xmm0, xmm0
+        ret 4
+    }
+}
+
 // ---------------------------------------------------------------- per sound update (game thread)
 bool MenuUp() {
     __try { return InTitle() || CustomMenuUp(); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -235,10 +322,13 @@ void __fastcall hkApply(BYTE* snd) {
     bool lp1Stage = !menu && !Lp1MissionStage().empty();   // Sound 2026-11-24
     g_lp1Gain = lp1Stage ? powf(10.f, g_lp1Db / 20.f) : 1.f;
     g_lp1AmbGain = lp1Stage ? powf(10.f, g_lp1AmbDb / 20.f) : 1.f;
+    g_lp1MusicGain = lp1Stage && g_matrixHooked ? powf(10.f, g_lp1MusicDb / 20.f) : 1.f;   // Sound4 2026-11-26
+    g_lp1MusicCap = lp1Stage && g_matrixHooked ? g_lp1MusicCapCfg : 2.f;
     static int lp1Logged = -1;
     if ((int)lp1Stage != lp1Logged) {
         lp1Logged = (int)lp1Stage;
-        Log("audio: LP1 stage gain %s (%+.1f dB, ambience %+.1f dB on top)", lp1Stage ? "on" : "off", g_lp1Db, g_lp1AmbDb);
+        Log("audio: LP1 stage gain %s (%+.1f dB, ambience %+.1f dB, LP1 music %+.1f dB with matrix cap %.2f on top)",
+            lp1Stage ? "on" : "off", g_lp1Db, g_lp1AmbDb, g_matrixHooked ? g_lp1MusicDb : 0.f, g_lp1MusicCapCfg);
     }
     g_demoBgm = base[1] * voice;
     g_ready = true;
@@ -288,6 +378,9 @@ void VolumeInstall() {
     bool b = a && HookCode((void*)kCatGain, (void*)hkCatGain, &oCatGain, "sSound voice category gain 0x0056FE80 ([Audio] VoiceVolume)");
     bool c = a && HookCode((void*)kSetTotal, (void*)hkSetTotal, (void**)&oSetTotal, "sSound total volume 0x00575CF0 ([Audio] MasterVolume, MuteWhenUnfocused)");
     g_active = a && b && c;
+    // Sound4 2026-11-26: LP1 music past LP2's +6 dB matrix cap ([Audio] Lp1MusicCap; <= 2 = LP2's cap, no hook)
+    if (b && g_lp1MusicCapCfg > 2.f)
+        g_matrixHooked = HookCode((void*)0x0056FC20, (void*)hkMatrixClamp, &oMatrixClamp, "sSound output matrix clamp 0x0056FC20 ([Audio] Lp1MusicCap, Sound4)");
     Log("audio: volumes %s: master %d, music %d, effects %d, voice %d, menu music %d, mute when unfocused %d%s%s; stats at 0x%p",
         g_active ? "on" : "NOT ALL HOOKED", g_vol[0], g_vol[1], g_vol[2], g_vol[3], g_vol[4], (int)g_muteUnfocused,
         g_keepBgMute && !g_neverBgMute ? " (background copy: LP2's background mute kept)" : "",
