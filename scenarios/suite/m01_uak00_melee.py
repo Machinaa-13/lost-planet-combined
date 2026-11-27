@@ -23,8 +23,7 @@ def run(s):
     s.cleanups.append(lambda: s.call("mission", "tough", "dmglog", "off"))
     s.cleanups.append(lambda: s.call("write", "player.mLife", "100", unsafe=True))
     s.cleanups.append(lambda: s.call("write", "player.mLifeMax", "100", unsafe=True))
-    s.warp("lp1 111")
-    s.warp("lp1 104")
+    s.warp("lp1 104", fresh=True)   # a mission start (Flow4): group 41 asleep, s7 not yet fired
     st = s.call("mission", "tough")
     if not (st.get("melee_rules") or 0) >= 4:
         s.check("[Melee] uAk00 rules installed (python lp1-port/lp1_toughness.py)", False, melee_rules=st.get("melee_rules"))

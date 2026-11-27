@@ -38,8 +38,7 @@ def run(s):
     s.cleanups.append(lambda: s.call("write", "dev.fire", "0"))
     s.cleanups.append(lambda: s.call("mission", "tough", "pin", "off"))
     s.cleanups.append(lambda: s.call("mission", "tough", "dmglog", "off"))
-    s.warp("lp1 104")
-    s.warp("lp1 223")
+    s.warp("lp1 223", fresh=True)   # a mission start (Flow4): not a later checkpoint
     skip_demos(s)
     st = s.call("mission", "tough")
     if not st.get("part_rules"):

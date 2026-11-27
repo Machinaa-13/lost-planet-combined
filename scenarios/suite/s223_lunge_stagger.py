@@ -27,8 +27,7 @@ def skip_demos(s, secs=8.0):
 
 def trial(s, x, z):
     """fresh s223, you at (x, z), group 10 woken (13/1 + s0): (lunged, reacted, died, staggers counted)"""
-    s.warp("lp1 104")
-    s.warp("lp1 223")
+    s.warp("lp1 223", fresh=True)   # a mission start (Flow4): not a later checkpoint
     skip_demos(s)
     s.call("cheat", "god", "off")
     s.call("cheat", "notarget", "off")
