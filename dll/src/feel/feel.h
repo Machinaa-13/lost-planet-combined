@@ -71,6 +71,8 @@ struct Settings {
     float grappleRange = 1.75f;    // [Feel] GrappleRange: <= 10 = times LP2's 1100 cm, > 10 = cm (1 = LP2)
     bool grappleChain = true;      // [Feel] GrappleChain: fire the grapple again after a grapple jump / from a hang jump
     float devTurnY = 0.f;          // dev door dev.turnY: fake mouse pitch, degrees per second (tests)
+    int32_t devRStick = 0;         // VsMove 2026-11-26: dev door dev.rstick: fake right stick x (+-32767) through the pad path (tests)
+    bool vsStickLp1 = true;        // VsMove 2026-11-26: [Feel] VsStickLp1: LP1's VS stick yaw curve / full-tilt ramp on LP1 stages (mouse.cpp)
     float devMouseDy = 0.f;        // fake mouse counts (y) for the next MouseCounts()
     uint32_t camTurnsBlocked = 0;  // read-only (door feel.camTurnsBlocked): LP2 camera turns CameraFree stopped
     float grappleRangeCm = 1100.f; // read-only (door feel.grappleRangeCm): the range in use, cm

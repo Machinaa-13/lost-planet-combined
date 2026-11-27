@@ -91,11 +91,76 @@ static void Diagnose(SightControl* sc, uint8_t* cam, float dx) {
     (void)dx;
 }
 
+// VsMove 2026-11-26 (parity m01-PF11): rotate the sight about the pivot as the game's stick code does (yaw about the
+// basis up axis or mCameraUp by -angle, pitch about the basis right axis by +angle); the raw mouse uses it too
+static void RotateSight(SightControl* sc, uint8_t* cam, float* basis, float* sight, float* center, float yawDeg, float pitchDeg) {
+    V3 up = Norm(sc->forceAxisY ? Load((float*)(cam + kCamUp)) : Load(basis + 4));
+    V3 right = Norm(Load(basis + 0));
+    V3 v{sight[0] - center[0], sight[1] - center[1], sight[2] - center[2]};
+    v = Rotate(v, up, -yawDeg * kDegToRad);
+    v = Rotate(v, right, pitchDeg * kDegToRad);
+    sight[0] = center[0] + v.x;
+    sight[1] = center[1] + v.y;
+    sight[2] = center[2] + v.z;
+}
+
+// VsMove 2026-11-26 (parity m01-PF11): LP1's VS stick turn on LP1 stages. Real LP1 (game\LP1t, s111 uVs04 / injected
+// XInput pad, right stick x held 1.5 s): 16000 -> 5 deg/s, 20000 -> 13, 24000 -> 27, 28000 -> 48 (steady), full tilt
+// 85 deg/s rising to ~172 within 0.5 s. LP2's VS camera (same test, dev.rstick): 12 / 22 / 35 / 51, full tilt a flat 75.
+// LP1's curve is ~85 x s^3.7 (s = stick / 32767; fits all four within 1.5 deg/s) plus a full-tilt ramp of ~175 deg/s per
+// second up to 172. In a VS on an LP1 stage (LP1 VS walk on: lp1_vsmove's 1-08 walk immediate reads 0xFFFF) with a pad
+// as the input, the stick's yaw is turned by that model here and the game's own stick yaw is zeroed (pitch stays the
+// game's). The mouse is untouched (raw). [Feel] VsStickLp1=1.
+static bool Lp1VsStage() {
+    __try { return *(uint32_t*)0x00B19743 == 0xFFFF; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+static float g_vsRamp;  // seconds held at full tilt
+static float Lp1VsStickYaw(SightControl* sc, uint8_t* cam) {
+    if (!g_set.vsStickLp1 || !IsVS(cam) || LastInputWasPc() || *(uint32_t*)(cam + kCamMode) == 0x0B || !Lp1VsStage()) {
+        g_vsRamp = 0.f;
+        return 0.f;
+    }
+    int32_t x = sc->padX;
+    sc->padX = 0;
+    float s = fabsf((float)x) / 32767.f;
+    if (s > 1.f) s = 1.f;
+    float dt = MainDelta() / 29.97f;
+    if (!(dt > 0.f) || dt > 0.25f) dt = 0.f;
+    float rate = 85.f * powf(s, 3.7f);
+    if (s >= 0.95f) {
+        g_vsRamp += dt;
+        rate = 85.f + 175.f * g_vsRamp;
+        if (rate > 172.f) rate = 172.f;
+    } else {
+        g_vsRamp = 0.f;
+    }
+    float yaw = (x < 0 ? -rate : rate) * dt;
+    if (sc->reversePad & 2) yaw = -yaw;
+    return yaw;
+}
+
 static void __fastcall hkSight(SightControl* sc, void* edx, float* basis, float* sight, float* p4, float* center,
                                float tgtDist, float zoom, uint8_t* cam) {
     if (!sc || !cam || !sight || !center || !basis) {
         oSight(sc, edx, basis, sight, p4, center, tgtDist, zoom, cam);
         return;
+    }
+    uint8_t* pad = nullptr;
+    uint8_t padWasPc = 0;
+    if (g_set.devRStick != 0) {  // VsMove 2026-11-26: dev.rstick = a pad's right stick through the game's pad path (tests)
+        pad = PlanetPad();
+        if (pad) { padWasPc = pad[0xB2C]; pad[0xB2C] = 0; }   // sPlanetPad::trackInputSource keeps 0 while no key / mouse moves
+        int32_t v = g_set.devRStick;
+        sc->padX = v < -32767 ? -32767 : v > 32767 ? 32767 : v;
+        sc->padY = 0;
+    }
+    struct PadBack {   // the forced pad input source goes back whichever way we leave
+        uint8_t* p; uint8_t v;
+        ~PadBack() { if (p) p[0xB2C] = v; }
+    } padBack{pad, padWasPc};
+    {
+        float sy = Lp1VsStickYaw(sc, cam);   // LP1's VS stick yaw on LP1 stages (pad only)
+        if (sy != 0.f) { RotateSight(sc, cam, basis, sight, center, sy, 0.f); sc->padMoveFlag = 1; }
     }
     float dx = 0.f, dy = 0.f;
     bool haveMouse = MouseCounts(&dx, &dy);
@@ -135,16 +200,7 @@ static void __fastcall hkSight(SightControl* sc, void* edx, float* basis, float*
         sc->gunYawDeg += yawDeg;
         sc->gunPitchDeg += pitchDeg;
     } else if (yawDeg != 0.f || pitchDeg != 0.f) {
-        // rotate the sight about the pivot exactly as the game's stick code does: yaw about the basis up axis
-        // (or mCameraUp) by -angle, then pitch about the basis right axis (row 0) by +angle
-        V3 up = Norm(sc->forceAxisY ? Load((float*)(cam + kCamUp)) : Load(basis + 4));
-        V3 right = Norm(Load(basis + 0));
-        V3 v{sight[0] - center[0], sight[1] - center[1], sight[2] - center[2]};
-        v = Rotate(v, up, -yawDeg * kDegToRad);
-        v = Rotate(v, right, pitchDeg * kDegToRad);
-        sight[0] = center[0] + v.x;
-        sight[1] = center[1] + v.y;
-        sight[2] = center[2] + v.z;
+        RotateSight(sc, cam, basis, sight, center, yawDeg, pitchDeg);
     }
     oSight(sc, edx, basis, sight, p4, center, tgtDist, zoom, cam);  // zero stick: limits, distance, flags
     if (dx != 0.f || dy != 0.f) sc->padMoveFlag = 1;  // the player is turning (stops auto-centering)
