@@ -31,6 +31,8 @@
 
 using door::Json;
 
+bool Lp1SquadGuarded(void* u);   // lp1_tough.cpp (Tough4): LP1's squad uHm41 guard
+
 namespace {
 
 typedef unsigned char u8;
@@ -231,7 +233,7 @@ float __fastcall hkHumanDamage(u8* self, void* edx, void* a, u8* hit, u8* attack
     // knock-down), so we take the whole life after it, as LP1 does. Stomps (no flag, damage 0) stay as they are.
     bool lethal = (w[6] & 0x50000000u) || (w[6] == 0x00010131u && w[7] == 0x200u);
     bool god = CheatGet("god") && self == (u8*)Lp1MissionPlayer();
-    if (g_lethalOn && lethal && !god && after > 0 && Lp1MissionOn()) {
+    if (g_lethalOn && lethal && !god && after > 0 && Lp1MissionOn() && !Lp1SquadGuarded(self)) {   // Tough4: LP1's squad guard
         SafeSetLife(self, 0.f);
         LifeOf(self, &after);
         long n = InterlockedIncrement(&g_lethal);

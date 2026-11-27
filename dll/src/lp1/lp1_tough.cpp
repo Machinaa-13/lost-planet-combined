@@ -245,6 +245,22 @@ thread_local u8* t_att151;
 thread_local u8* t_hit151;   // Tough4: the hit record of the same call (+0x180 = the attacking unit)
 thread_local float t_partCap = -1.f;   // Tough4: the part-capped damage slot 174 gave this hit (< 0 = no part rule)
 bool PartUnit(u8* u);
+// Tough4 2026-11-26 (Retour item 3: the first lunge killed the leader + 3-5 squad soldiers in ours, none in LP1).
+// LP1 uHm41's slot 146 (0x0082ABB0, the human damage filter): a uHm41 on team 2 (+0xD86, the squad) takes 0 damage
+// while mission [5] (KIND 13) bit 0x200000 = 13/10 is clear; uHm04 (the leader) uses uHuman's (no such rule). LP1h:
+// squad pinned where ours died (Retour runs a-d) during group 10's lunge: the 3 uHm41 got Green Eye's contact hits
+// (data +0x18 0x10000020) with damage 0, the leader 9999 (dead). 13/10 comes with group 100 (whose contact kills 2
+// soldiers in LP1). Ours: the same rule on LP1 stages for an allied uHm41 (control status +0xCD0 != 3): life given back
+// after the hit (the hit itself, its knock, stays). [LP1Test] SquadGuard=1.
+bool g_squadGuard = true;
+long g_squadGuarded;
+bool SquadGuarded(u8* self) {
+    if (!g_lp1Stage || !g_squadGuard) return false;
+    u8 cat = 0, cs = 0;
+    if (!Rd(self + 0x1F, &cat) || cat != 1 || !Rd(self + 0xCD0, &cs) || cs == 3) return false;
+    if (ClassName(self) != "uHm41") return false;
+    return !Lp1MissionTest(13, 10);
+}
 float __fastcall hk151(u8* self, void* edx, void* a, u8* hit, void* b, void* c) {
     V151_t o = nullptr;
     {
@@ -258,13 +274,19 @@ float __fastcall hk151(u8* self, void* edx, void* a, u8* hit, void* b, void* c) 
     t_att151 = (u8*)b; t_hit151 = hit;
     float before = -1.f, after = -1.f;
     unsigned seq0 = g_dmgSeq;
-    bool watch = g_lp1Stage && (g_dmgLog || PartUnit(self));
+    bool guard = SquadGuarded(self);
+    bool watch = g_lp1Stage && (g_dmgLog || guard || PartUnit(self));
     if (watch) LifeGet(self, &before);
     t_partCap = -1.f;
     float r = o(self, edx, a, hit, b, c);
     float cap = t_partCap;
     t_partCap = -1.f;
     t_att151 = prev; t_hit151 = prevHit;
+    if (watch && LifeGet(self, &after) && guard && before > 0.f && after < before) {
+        LifeSet(self, before);   // Tough4: LP1's squad uHm41 takes no damage before 13/10
+        after = before;
+        g_squadGuarded++;
+    }
     if (watch && LifeGet(self, &after)) {
         // Tough4: a Green Eye hit: the life lost is the part-capped value (LP2's distance falloff after slot 174 kept)
         if (cap >= 0.f && before > 0.f) {
@@ -389,6 +411,7 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
         if (m == g_melee.end()) m = g_melee.find(att);
         if (m == g_melee.end() && !rootCls.empty()) m = g_melee.find(rootCls);
         if (m != g_melee.end()) { res = m->second < 0.f ? 0.f : out * m->second; g_meleeHits++; rule = "melee " + m->first; }
+        if (SquadGuarded(self)) { res = 0.f; g_squadGuarded++; rule = "squad guard (13/10 clear)"; }   // Tough4
     }
     if (g_dmgLog) {
         if (g_dmg.size() > 20000) g_dmg.erase(g_dmg.begin(), g_dmg.begin() + 5000);
@@ -658,6 +681,8 @@ const Lp1StageHook kHook = {"toughness (Akfix)", nullptr, OnLoad, OnFrame, nullp
 
 }  // namespace
 
+bool Lp1SquadGuarded(void* u) { return SquadGuarded((u8*)u); }   // Tough4: lp1_odds skips its lethal hit then
+
 void Lp1ToughInstall() {
     static bool done;
     if (done) return;
@@ -677,6 +702,7 @@ void Lp1ToughInstall() {
     }
     // Tough3 2026-11-25: LP1's grenade throw for you on LP1 stages (hkShell52 above)
     g_throwOn = GetPrivateProfileIntW(L"LP1Test", L"GrenadeThrow", 1, ini.c_str()) != 0;
+    g_squadGuard = GetPrivateProfileIntW(L"LP1Test", L"SquadGuard", 1, ini.c_str()) != 0;   // Tough4
     {
         wchar_t b[32];
         GetPrivateProfileStringW(L"LP1Test", L"GrenadeLift", L"0.145", b, 32, ini.c_str()); g_throwLift = (float)_wtof(b);
@@ -794,6 +820,7 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
     // Tough4: Green Eye parts
     j["part_rules"] = (double)g_parts.size(); j["part_hits"] = (double)g_partHits; j["parts_broken"] = (double)g_partBroken;
     j["armour_hits"] = (double)g_armourHits; j["melee_blocked"] = (double)g_meleeBlocked; j["part_held"] = (double)g_partHeld;
+    j["squad_guard"] = g_squadGuard; j["squad_guarded"] = (double)g_squadGuarded;
     Json pl = Json::Object();
     for (auto& kv : g_partLeft) {
         char ad[16]; sprintf_s(ad, "0x%08X", (unsigned)(uintptr_t)kv.first);
