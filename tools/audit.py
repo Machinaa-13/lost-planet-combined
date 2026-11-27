@@ -130,6 +130,10 @@ RULES = [
          why="tour artifact: LP1 drops message 9 \"Don't fall behind.\" when the tour teleports straight into zone h17; "
              "walked in, LP1 shows and speaks it as ours does",
          cite="s223-AU09 (MATCH, real play: work\\scratch\\sound\\msg9\\run1.log)"),
+    dict(src="event", key=r"^flag (13/15|13/5|1/1|2/1)=1 timing$", stage="s223", verdict="NOISE",
+         why="set in the tutorial Akrid's death frame on both sides; when it dies follows the squad's fight: 11.8-11.9 s "
+             "after its wake in ours, 11.0-15.6 s in LP1 (3 tours each), so the tour-step time moves with it",
+         cite="s223-FL06 / s223-SQ04 (Retour 2026-11-26: work\\scratch\\parity\\run3_retour_*\\s223)"),
     dict(src="cue", key=r"^cue music demo:", side="ours", verdict="UNVERIFIED",
          why="ours logs the cut-scene's music cue; LP1's lp1door hook may not see a demo's own sound track",
          cite="Cine2 (music after cut-scenes), lp1door music hook",
@@ -380,7 +384,7 @@ TOK = [
     ("flag", re.compile(r"(?<![\w/.:])(\d{1,2}/\d{1,2})(?![\w/.])")),
     ("msg", re.compile(r"(?<![\w:./])(\d{1,2}:\d{1,2})(?![\w:])")),
     ("bgm", re.compile(r"\bBGM\d{5}\b")),
-    ("se", re.compile(r"\b(?:EF|OM|AK|HM|RV|SYSTEM)_[A-Z0-9_]+\b")),
+    ("se", re.compile(r"\b(?:EF|OM|AK|HM|RV|SYSTEM|MT|WP)_[A-Z0-9_]+\b")),   # MT / WP: m01-AU07 / AU08 banks (Retour)
     ("voice", re.compile(r"\bvoice (\d{1,3})\b")),
     ("view", re.compile(r"\b(cp\d|start|a_[a-z_]+|z_[a-z_]+)\b")),
 ]
