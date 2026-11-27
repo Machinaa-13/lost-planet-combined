@@ -14695,7 +14695,7 @@ uCtrlCamera,0x008f82e0,uCtrlCamera::vfunc_06_frameUpdate,971,0,37,logic,todo,,,C
 ,0x0093a830,cThinkPlayer::vfunc_182,212,0,1,logic,capcom,,,AI,
 ,0x0093a910,cThinkPlayer::vfunc_73,555,0,1,logic,capcom,,,AI,
 ,0x0093ab60,cThinkPlayer::vfunc_74_rollPressed,228,0,2,logic,capcom,,,AI,
-,0x0093ac50,cThinkPlayer::vfunc_158,918,0,1,logic,capcom,,,AI,
+,0x0093ac50,cThinkPlayer::vfunc_158_specPressed,918,0,1,logic,capcom,,,AI,
 ,0x0093aff0,FUN_0093aff0,57,1,0,logic,capcom,,,AI,
 ,0x0093b040,FUN_0093b040,105,1,0,logic,capcom,,,AI,
 ,0x0093b180,cThinkPlayer::vfunc_184,36,0,1,logic,capcom,,,AI,
