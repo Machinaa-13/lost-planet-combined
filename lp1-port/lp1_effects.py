@@ -878,9 +878,13 @@ def scenebox_zones(stage):
                 on = 1 if (o["SUCCESS WEATHER TYPE GENERATOR"] or o["SUCCESS WEATHER TYPE SCROLL"]) else 0
                 wd = o["SUCCESS WIND DIRECTION"]
                 c = " ".join("%.1f %.1f" % (o["p->mSetPos%d" % k][0], o["p->mSetPos%d" % k][2]) for k in range(4))
-                out.append("zone %d %.1f %.1f %d %d %.3f %.4f %.4f %.4f %s" % (
+                # Geo 2026-11-26: + effect colour bytes, intensity, rate (SUCCESS 0x80; lp1_zonecolor.cpp). The older
+                # readers (lp1_fx.cpp / lp1_weather.cpp) scan 17 fields and ignore the rest.
+                col = bytes(o["SUCCESS EFFECT COLOR"])[:3]
+                out.append("zone %d %.1f %.1f %d %d %.3f %.4f %.4f %.4f %s %d %d %d %.3f %.3f" % (
                     o["PRIORITY"], o["p->mPosY"], o["p->mPosY"] + o["p->mHeight"], o["SUCCESS"], on,
-                    o["SUCCESS WIND FORCE"], wd[0], wd[1], wd[2], c))
+                    o["SUCCESS WIND FORCE"], wd[0], wd[1], wd[2], c, col[0], col[1], col[2],
+                    o["SUCCESS EFFECT INTENSITY"], o["SUCCESS EFFECT RATE"]))
     return out
 
 
@@ -940,7 +944,7 @@ def convert_stage(stage, out, only=None, log=print):
              "# group <bit> <x> <y> <z> <radius>        scenery: elements of that group bit are near this point",
              "# tile <bit> <ox> <oy> <oz> <half>         core: tile offset in the camera-yaw frame, half size (zone test)",
              "# res <class> <path>                       loaded (flag 1) before any set is spawned",
-             "# zone <prio> <y0> <y1> <SUCCESS mask> <weather 0|1> <wind force> <wind dir xyz> <x0 z0 .. x3 z3>  (LP1 SceneBox)"]
+             "# zone <prio> <y0> <y1> <SUCCESS mask> <weather 0|1> <wind force> <wind dir xyz> <x0 z0 .. x3 z3> <effect r g b> <intensity> <rate>  (LP1 SceneBox)"]
     body = []
     scen_no = 0
     for r in scrlist_sets(stage):

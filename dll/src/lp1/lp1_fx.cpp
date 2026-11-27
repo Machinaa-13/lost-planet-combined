@@ -946,6 +946,14 @@ bool Lp1FxOwnsWeather() { return g_active && g_enabled > 0; }
 // Flake3 2026-11-07: lp1_weather.cpp: LP1's ScrList for this stage has no core weather set (s121): LP1 has no falling snow
 // there at all, so 1-08's LP2 weather stays hidden too. [LP1Test] FxIndoorCull=0 = the old behaviour.
 bool Lp1FxNoLp1Weather() { return g_cullOn > 0 && g_stageCore == 0; }
+// Geo 2026-11-26: lp1_zonecolor.cpp: the live units of LP1's stage sets (core weather + scenery sets). LP1 never gives
+// these its SceneBox effect colour (setupTiles / uPlanetEffectField skip the zone-colour constructors). Game thread.
+int Lp1FxUnits(void** out, int max) {
+    int n = 0;
+    for (const Set& s : g_sets)
+        if (s.unit && n < max) out[n++] = s.unit;
+    return n;
+}
 bool Lp1EventEffect(unsigned n, const char* who);   // Flake4 2026-11-08: lp1_stage2.cpp (door fx event)
 int Lp1WeatherZoneState(); bool Lp1WeatherMasked();   // Flake4 2026-11-08: lp1_weather.cpp
 

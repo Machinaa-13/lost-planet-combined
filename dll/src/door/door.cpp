@@ -28,6 +28,7 @@ Json LightsCommand(const std::vector<std::string>& args, const std::string& agen
 Json InteriorCommand(const std::vector<std::string>& args, const std::string& agent);  // Lumen3 2026-11-06: src\lp1\lp1_interior.cpp
 Json DemoFogCommand(const std::vector<std::string>& args, const std::string& agent);  // Fog 2026-11-24: src\lp1\lp1_demofog.cpp
 Json FxCommand(const std::vector<std::string>& args, const std::string& agent);  // Flake 2026-11-04: src\lp1\lp1_fx.cpp
+Json ZoneColorCommand(const std::vector<std::string>& args, const std::string& agent);  // Geo 2026-11-26: src\lp1\lp1_zonecolor.cpp
 Json ClockCommand(const std::vector<std::string>& args, const std::string& agent, bool unsafe);  // Clock 2026-11-06: src\door\clock.cpp
 Json ClockRead();                                                                    // Clock 2026-11-06
 void ClockOnRelease(const std::string& agent, const std::string& area);             // Clock 2026-11-06
@@ -60,6 +61,7 @@ const char* kHelp =
     "interior [status]|force <0..1|off>|reload; "  // Lumen3 2026-11-06: LP1 filter inside interiors
     "demofog [status]|set <dtype> <ctype> <r> <g> <b> <dens> <start> <end> [render]|off|tune <name> <v>|reload; "  // Fog 2026-11-24: LP1 cut-scene fog
     "fx status|on|off|reload|spawn <efl> [x y z]; "  // Flake 2026-11-04
+    "zonecolor [status]|at <x> <y> <z>|reload; "  // Geo 2026-11-26: LP1 SceneBox effect colour per zone
     "time pause [all]|resume|step [N] [dt]|scale <0.05..8>|uncap on|off|read; "  // Clock 2026-11-06
     "read frametimes; frametimes reset; "  // Smooth 2026-11-06
     "rdoc status|capture [name] [frames]; "  // Rig 2026-11-24 ([Dev] RenderDoc=1 copies)
@@ -298,6 +300,7 @@ Json Handle(const Json& req) {
     if (cmd == "frametimes") return FrameTimesCommand(Lower(arg(0)));  // Smooth 2026-11-06: frametimes [read|reset]
     if (cmd == "time") return ClockCommand(args, agent, unsafe);  // Clock 2026-11-06: time control (src\door\clock.cpp)
     if (cmd == "fx") return FxCommand(args, agent);  // Flake 2026-11-04: LP1 effects (src\lp1\lp1_fx.cpp)
+    if (cmd == "zonecolor") return ZoneColorCommand(args, agent);  // Geo 2026-11-26: LP1 zone effect colour (src\lp1\lp1_zonecolor.cpp)
     if (cmd == "lights") return LightsCommand(args, agent);  // Lumen2 2026-11-03: LP1 look (src\lp1\lp1_lights.cpp)
     if (cmd == "demofog") return DemoFogCommand(args, agent);  // Fog 2026-11-24: LP1 cut-scene fog (src\lp1\lp1_demofog.cpp)
     if (cmd == "interior") return InteriorCommand(args, agent);  // Lumen3 2026-11-06: LP1 filter inside (src\lp1\lp1_interior.cpp)
