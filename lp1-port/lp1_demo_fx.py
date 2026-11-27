@@ -27,9 +27,12 @@ HOLD_TO_SET_END = os.environ.get("LP1FX_HOLD", "1") == "1"   # Cine2 2026-11-24 
 OFFSET_JOINTS = os.environ.get("LP1FX_OFFSET_JOINTS", "d22x00_07_h,d22x00_41_h")
 
 
-def convert_demo(demo, game, log=print):
+def convert_demo(demo, game, log=print, lpc_out=None):
     lpc = os.path.join(game, "lpc")
-    sets_txt = os.path.join(lpc, "demo", demo, "fx_sets.txt")
+    lpc_in = lpc
+    if lpc_out:   # Cine6 2026-11-26: the merge train's --out <copy>\nativePC\lpc-train-data (an empty folder in lpc layout)
+        lpc_in, lpc = os.path.join(os.path.dirname(os.path.abspath(lpc_out)), "lpc"), lpc_out
+    sets_txt = os.path.join(lpc_in, "demo", demo, "fx_sets.txt")
     if not os.path.exists(sets_txt):
         log("%s: no fx_sets.txt (run lp1_demo.py build first)" % demo)
         return None
@@ -43,7 +46,7 @@ def convert_demo(demo, game, log=print):
     # records (uEffectEdit) get Cine2's per-joint copies instead (+0x3C there lost d22x01's joint-50 breath).
     # LP1FX_ELEMENT_JOINTS=1 all sets, 0 none, emitters (default)
     ej_mode = os.environ.get("LP1FX_ELEMENT_JOINTS", "emitters")
-    em_txt = os.path.join(lpc, "demo", demo, "fx_emitter_sets.txt")
+    em_txt = os.path.join(lpc_in, "demo", demo, "fx_emitter_sets.txt")
     em_sets = {l.strip().lower() for l in open(em_txt, encoding="latin1") if l.strip()} if os.path.exists(em_txt) else set()
     core = os.path.join(X.SRC1, "core.arc")
     if os.path.exists(core):
@@ -173,18 +176,29 @@ def convert_demo(demo, game, log=print):
 def main(argv):
     if argv and argv[0] in ("-h", "--help"):
         print(__doc__); return 0
+    lpc_out = None
     if "--out" in argv:       # a test copy (game\LP2x); without --out: game\LP2 (the lead, Chris's game closed)
         k = argv.index("--out")
         copy = argv[k + 1]
-        assert copy != "LP2" and copy.startswith("LP2"), "--out takes a test copy (LP2b..LP2z)"
         argv = argv[:k] + argv[k + 2:]
+        if os.path.isabs(copy):
+            # Cine6 2026-11-26: the merge train's data folder (<copy>\nativePC\lpc-train-data, lpc layout); the set
+            # lists (lp1_demo.py build's fx_sets.txt) are read from that copy's own nativePC\lpc
+            lpc_out = os.path.abspath(copy)
+            chris = os.path.join(mtlib.ROOT, "game", "LP2") + os.sep
+            assert not lpc_out.lower().startswith(chris.lower()), "--out never into game\\LP2"
+            copy = "LP2"   # unused for writing (game below only names the copy for messages)
+        else:
+            assert copy != "LP2" and copy.startswith("LP2"), "--out takes a test copy (LP2b..LP2z)"
     else:
         copy = "LP2"
     game = os.path.join(mtlib.ROOT, "game", copy, "nativePC")
     demos = argv or ["d22x06", "d22x00", "d22x01", "d22x02", "d70000", "d11x00"]
+    bad = 0
     for d in demos:
-        convert_demo(d, game)
-    return 0
+        if convert_demo(d, game, lpc_out=lpc_out) is None and lpc_out:
+            bad += 1
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":
