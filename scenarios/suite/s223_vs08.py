@@ -17,6 +17,9 @@ import _squad3 as Q  # noqa: E402
 
 
 def run(s):
+    # VsLook 2026-11-26: an LP1 stage first, so the door's lp1_log feed is running before s223's units are set up (its
+    # first poll only takes a baseline: on a fresh start the set-up lines of the first LP1 load were never events)
+    s.warp("lp1 104")
     seq = s.event_seq()
     Q.start(s)
     on = None
