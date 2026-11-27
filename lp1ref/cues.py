@@ -177,6 +177,8 @@ def norm_ours(ev, stage):
                 key = ("se", "%s:%s" % (bank.upper(), req))
             elif k == "cue_sev" and not p.startswith("lpc\\"):
                 key = ("bank", bank.upper())    # an LP2 bank (its own units, footsteps, weapons)
+            elif k == "cue_se" and "\\sound\\unit\\" in p.lower():
+                key = ("bank", bank.upper())    # Sound5: an LP1 unit bank (lp1_unitsfx.py); counts: unitcues.py
         elif k == "lp1_audio":
             m = SPEAK.search(e.get("text", ""))
             if m:
