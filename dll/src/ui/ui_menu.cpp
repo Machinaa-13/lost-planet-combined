@@ -87,6 +87,14 @@ const RuleDef kRules[] = {
      "LP1: LP1's own rule: his weapons vanish with the body 2.3 s after he falls, nothing to pick up. In both the "
      "body goes after 2.3 s, as in LP1. The host's choice applies to every player.",
      {"On", "LP1"}},
+    // Supplier 2026-11-26 (Chris: be able to remove the T-ENG Supplier): read live by teng_supplier.cpp (a guest gets
+    // the host's)
+    {L"TEngSupplier", "T-ENG SUPPLIER", {"On", "Off"}, 2, true,
+     "Both campaigns: LP2's T-ENG Supplier (the Energy Supplier in your equipment). On: every player carries it, as in "
+     "LP2. Off: players spawn and respawn without it and the equipment switch skips it; AI partners keep theirs. "
+     "Changed mid-game it is taken away or given back at once (if it is in your hand, when you put it away). The "
+     "host's choice applies to every player.",
+     {"On", "Off"}},
     // Tailor 2026-11-02 (Chris): spawn with your loadout; read at every spawn by ui\ui_loadout.cpp
     {L"Loadouts", "LOADOUTS", {"Found", "All", "Off"}, 3, true,
      "Every spawn and respawn starts with your loadout (Loadout > WEAPONS: primary, secondary, grenades). Found: only "

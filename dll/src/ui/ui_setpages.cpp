@@ -222,6 +222,11 @@ const PRow kGameplay[] = {
                            "as pickups; LP1 = LP1's rule, his weapons vanish with the body. Applies to the next death.", 0,
      V { Put(o, n, _stricmp(IniStr(L"Rules", L"SquadDrops", "On").c_str(), "LP1") ? "On" : "LP1"); },
      S { (void)d; IniWrite(L"Rules", L"SquadDrops", _stricmp(IniStr(L"Rules", L"SquadDrops", "On").c_str(), "LP1") ? "LP1" : "On"); }, nullptr},
+    // Supplier 2026-11-26: the T-ENG SUPPLIER host rule (MODIFIERS) here too, read live by teng_supplier.cpp
+    {"T-ENG SUPPLIER", "Host rule, both campaigns. On = every player carries LP2's T-ENG Supplier; Off = none at spawn or "
+                       "respawn, and taken away now (if in your hand, when you put it away). AI partners keep theirs.", 0,
+     V { Put(o, n, _stricmp(IniStr(L"Rules", L"TEngSupplier", "On").c_str(), "Off") ? "On" : "Off"); },
+     S { (void)d; IniWrite(L"Rules", L"TEngSupplier", _stricmp(IniStr(L"Rules", L"TEngSupplier", "On").c_str(), "Off") ? "Off" : "On"); }, nullptr},
     {"PARTNER CATCH-UP", "AI partners left far behind are moved up to you (offline).", 1,
      V { OnOff(o, n, IniInt(L"Coop", L"PartnerCatchUp", 1) != 0); },
      S { (void)d; IniWrite(L"Coop", L"PartnerCatchUp", IniInt(L"Coop", L"PartnerCatchUp", 1) ? "0" : "1"); }, nullptr},
