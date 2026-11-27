@@ -56,6 +56,55 @@ def pair(b, off):
     return (v - r, 2.0 * r)
 
 
+# Cine6 2026-11-26 (see the motion kind 1 branch): LP1 speed curves. "demo" (default) = cut-scene sets only (checked
+# against LP1 in d22x01); "all" = stage sets too (core hm__01/02/03/05, wp0301, wp4200, vs__05: not checked); "0" = off
+SPEED_CURVE = os.environ.get("LP1FX_SPEED_CURVE", "demo")
+
+
+def curves_on(cv):
+    """Cine6 2026-11-26: LP1 key curves (speed 13, type-5 scale 6) for this converter's sets (SPEED_CURVE)"""
+    return SPEED_CURVE == "all" or (SPEED_CURVE == "demo" and getattr(cv, "demo_sets", False))
+
+
+def curve_at(keys, t):
+    """LP1 key curve value at tick t (constant before the first key / after the last, linear between)"""
+    if t <= keys[0][0]:
+        return keys[0][1]
+    for (t0, v0, _), (t1, v1, _) in zip(keys, keys[1:]):
+        if t <= t1:
+            return v0 + (v1 - v0) * (t - t0) / float(max(1, t1 - t0))
+    return keys[-1][1]
+
+
+def curve_path(keys, life, accel, push):
+    """Cine6 2026-11-26: LP1's motion with a speed curve (0x004EA980 + moveKind1) for one particle that starts along
+    its base axis: each tick v = |v|-normalised x curve(age), pos += v, v += accel along the axis + (0, push, 0).
+    -> per-tick motion along the axis and up (lists of length life)."""
+    vx, vy = 1.0, 0.0
+    along, up = [], []
+    for t in range(int(life)):
+        n = math.hypot(vx, vy) or 1.0
+        s = curve_at(keys, t)
+        vx, vy = vx / n * s, vy / n * s
+        along.append(vx)
+        up.append(vy)
+        vx += accel
+        vy += push
+    return along, up
+
+
+def line_fit(vs):
+    """least-squares line through vs[0..n-1]: (value at 0, change per tick), never running below 0 before the end"""
+    ts = list(range(len(vs)))
+    mt, mv = sum(ts) / len(ts), sum(vs) / len(vs)
+    den = sum((t - mt) ** 2 for t in ts)
+    a = sum((t - mt) * (v - mv) for t, v in zip(ts, vs)) / den if den else 0.0
+    s0 = mv - a * mt
+    if s0 + a * len(vs) < 0.0:
+        a = -s0 / len(vs)
+    return s0, a
+
+
 def ang_pair(b, off):
     """LP1 s16 (base, +-r), 4096 = 360 deg -> LP2 radians (base - r, 2r)."""
     v, r = R(b, off, "2h")
@@ -120,6 +169,29 @@ class Lp1Element:
 
     def f(self, off, fmt):
         return R(self.b, self.o + off, fmt)
+
+    def curve(self, idx):
+        """Cine6 2026-11-26: LP1 per-element key curve idx, or None. The element's key data follows its textures
+        (size o + 0x98): 20 u32 offsets (0 = none), each curve u32 n, u32 id, n keys of (u32 tick, f32 value, f32
+        +-random). LP1 uses them when the element instance has +0x9C bit 25 (0x004DB0D0 / 0x004EA980), which d22x01's
+        15_s instances all have at run time (read in the LP1c copy) although the file's header byte 3 differs (1 / 2): the
+        key data being there is the test used here. Index 13 = particle speed over its life (motion kinds 1 / 2: LP1
+        sets |velocity| to it every tick)."""
+        b, o = self.b, self.o
+        if not R(b, o + 0x98, "I") or idx >= 20:
+            return None
+        q = (o + E.TYPE_SIZE[self.type] + E.FADE_SIZE[self.fk] + E.MOTION_SIZE[self.mk] + 0x10 * b[o + 0xC]
+             + 0xC0 * b[o + 0xB0])
+        x = R(b, q + 4 * idx, "I")
+        if not x or q + x + 8 > len(b):
+            return None
+        n, cid = R(b, q + x, "2I")
+        if n < 1 or n > 16 or cid != idx:
+            return None
+        keys = [R(b, q + x + 8 + 12 * k, "Iff") for k in range(n)]
+        if any(keys[k + 1][0] < keys[k][0] for k in range(n - 1)):
+            return None
+        return keys
 
     @property
     def efa(self):
@@ -681,6 +753,33 @@ class Converter:
             else:
                 L.setf(m, 0x40, "ff", *pair(b, mo + 0x18))      # damping per tick
             L.setf(m, 0x48, "HH", 0, 0)
+            sc = el.curve(13) if lk == 1 and curves_on(self) else None
+            if sc:
+                # Cine6 2026-11-26 (d22x01 f716's smoke haze, building_smk2 / 15_s): with a speed curve LP1 sets the
+                # velocity to dir x curve(age) every tick (0x004EA980) and only then adds the acceleration (+0x18 along
+                # dir, -gravity +0x20 on y): the push is constant and turns the velocity toward it instead of speeding
+                # it up. LP2's gravity accumulated: the haze rose 33 m in 80 ticks (LP1 7.5 m). LP2 has no curve: LP1's
+                # rule is run here for one particle over its life (fade in + hold + out); if it mostly rises (smoke),
+                # base axis +Y with its mean rise per tick as the speed and no LP2 gravity; else (d22x00_17_a's
+                # 100 cm/tick landing burst) the axis stays, speed + accel = the line fitted to the along-axis motion,
+                # the rise as LP2 gravity over the life. LP1FX_SPEED_CURVE=0 = the old rule.
+                life = 60
+                if el.fade is not None and el.fk in (1, 2, 3, 4):
+                    fi, _, ho, _, fo, _ = struct.unpack_from("<6H", b, el.fade)
+                    life = max(8, fi + ho + fo)
+                grav = R(b, mo + 0x20, "f")
+                along, up = curve_path(sc, life, R(b, mo + 0x18, "f"), -grav)
+                rng = sum(abs(k[2]) for k in sc) / len(sc)
+                if grav < 0.0 and sum(up) > sum(along):
+                    s0, acc = sum(up) / life, 0.0
+                    L.setf(m, 0x04, "I", (struct.unpack_from("<I", m, 4)[0] & ~0xF00) | 2 << 8)
+                    L.setf(m, 0x30, "ff", 0.0, 0.0)
+                else:
+                    s0, acc = line_fit(along)
+                    L.setf(m, 0x30, "ff", -2.0 * sum(up) / float(life * life), 0.0)
+                L.setf(m, 0x28, "ff", max(0.0, s0 - rng), 2.0 * rng)
+                L.setf(m, 0x40, "ff", acc, 0.0)
+                warn = "LP1 speed curve -> %.2f %+.3f/tick" % (s0, acc)
         if t in PT.TYPES and not force_sprite:   # Puff 2026-11-24: models (LP2 kind 5) and point lights (kind 10)
             return PT.finish(self, inst, el, c, d, env, m, ek, lk, warn)
         if force_sprite:
@@ -878,9 +977,13 @@ def scenebox_zones(stage):
                 on = 1 if (o["SUCCESS WEATHER TYPE GENERATOR"] or o["SUCCESS WEATHER TYPE SCROLL"]) else 0
                 wd = o["SUCCESS WIND DIRECTION"]
                 c = " ".join("%.1f %.1f" % (o["p->mSetPos%d" % k][0], o["p->mSetPos%d" % k][2]) for k in range(4))
-                out.append("zone %d %.1f %.1f %d %d %.3f %.4f %.4f %.4f %s" % (
+                # Geo 2026-11-26: + effect colour bytes, intensity, rate (SUCCESS 0x80; lp1_zonecolor.cpp). The older
+                # readers (lp1_fx.cpp / lp1_weather.cpp) scan 17 fields and ignore the rest.
+                col = bytes(o["SUCCESS EFFECT COLOR"])[:3]
+                out.append("zone %d %.1f %.1f %d %d %.3f %.4f %.4f %.4f %s %d %d %d %.3f %.3f" % (
                     o["PRIORITY"], o["p->mPosY"], o["p->mPosY"] + o["p->mHeight"], o["SUCCESS"], on,
-                    o["SUCCESS WIND FORCE"], wd[0], wd[1], wd[2], c))
+                    o["SUCCESS WIND FORCE"], wd[0], wd[1], wd[2], c, col[0], col[1], col[2],
+                    o["SUCCESS EFFECT INTENSITY"], o["SUCCESS EFFECT RATE"]))
     return out
 
 
@@ -940,7 +1043,7 @@ def convert_stage(stage, out, only=None, log=print):
              "# group <bit> <x> <y> <z> <radius>        scenery: elements of that group bit are near this point",
              "# tile <bit> <ox> <oy> <oz> <half>         core: tile offset in the camera-yaw frame, half size (zone test)",
              "# res <class> <path>                       loaded (flag 1) before any set is spawned",
-             "# zone <prio> <y0> <y1> <SUCCESS mask> <weather 0|1> <wind force> <wind dir xyz> <x0 z0 .. x3 z3>  (LP1 SceneBox)"]
+             "# zone <prio> <y0> <y1> <SUCCESS mask> <weather 0|1> <wind force> <wind dir xyz> <x0 z0 .. x3 z3> <effect r g b> <intensity> <rate>  (LP1 SceneBox)"]
     body = []
     scen_no = 0
     for r in scrlist_sets(stage):

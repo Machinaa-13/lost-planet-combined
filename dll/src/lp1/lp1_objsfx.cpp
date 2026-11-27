@@ -129,15 +129,77 @@ void OnFrame(const char* stage, double now, float) {
 }
 void OnUnload(const char*) { g_pieces.clear(); g_pending.clear(); g_s104Up = false; }
 const Lp1StageHook kHook = {"object sounds (Sound)", "s104", OnLoad, OnFrame, nullptr, OnUnload};
-const Lp1StageHook kHook111 = {"object sounds s111 (Sound)", "s111", [](const char*) { g_s111Up = true; }, nullptr, nullptr,
-                               [](const char*) { g_s111Up = false; }};
+
+// Sound4 2026-11-26: s111's water drips (work\lp1-port\lp1_drips.py: LP1's effect s11103 has 14 drop emitters; a drop
+// landing raises effect event 1 and uPlanetEffectField::vfunc_35 0x00901F90 plays EF_SUITEKI 0 at the hit point).
+// LP2's effects run the drops but raise nothing, so each emitter drops here: every DripMin..DripMax s (default 2.5 ..
+// 5.5: LP1's log shows >= 1 a second over the stage, capped by the logger; the per-emitter period isn't read from
+// the effect yet = APPROXIMATE) at the ground under it (lp1_fx.cpp's ground.bin; 15 m down when there is none),
+// lpc\voice\sound\EF_SUITEKIP request 0 (lp1_se3d.py). Switch [LP1Test] HiveDrips=1.
+bool PlayRaw(BYTE* r, int req, const float* p);              // below
+BYTE* Bank3d(const char* path, BYTE** slot, bool* tried);    // below
+}  // namespace
+float Lp1FxGroundAt(float x, float z);   // lp1_fx.cpp
+namespace {
+struct Drip { float p[4]; double next; };
+std::vector<Drip> g_drips;
+bool g_dripsOn = true;
+float g_dripMin = 2.5f, g_dripMax = 5.5f;
+BYTE* g_dripBank = nullptr;
+bool g_dripTried = false;
+unsigned g_dripN = 0;
+unsigned g_rng = 0x5d4c3b2a;
+float Rand01() { g_rng = g_rng * 1664525u + 1013904223u; return (g_rng >> 8) / 16777216.f; }
+void OnLoad111(const char*) {
+    g_s111Up = true;
+    g_drips.clear();
+    g_dripBank = nullptr; g_dripTried = false;
+    if (!g_dripsOn) return;
+    FILE* f = _wfopen((g_gameDir + L"\\nativePC\\lpc\\s111\\sound\\drips.txt").c_str(), L"rb");
+    if (!f) { Log("lp1 objsfx: s111 drips: no lpc\\s111\\sound\\drips.txt (work\\lp1-port\\lp1_drips.py)"); return; }
+    char line[256];
+    while (fgets(line, sizeof line, f)) {
+        Drip d{};
+        if (sscanf_s(line, "drip %f %f %f", &d.p[0], &d.p[1], &d.p[2]) == 3) { d.next = -1; g_drips.push_back(d); }
+    }
+    fclose(f);
+    Log("lp1 objsfx: s111 drips: %zu LP1 drop emitters (EF_SUITEKI 0 every %.1f..%.1f s each)", g_drips.size(), g_dripMin, g_dripMax);
+}
+void OnFrame111(const char* stage, double now, float) {
+    if (!g_on || g_drips.empty() || !stage || strcmp(stage, "s111")) return;
+    for (Drip& d : g_drips) {
+        if (d.next < 0) {   // first frame: land where the drop under it would (ground.bin is loaded by now)
+            float g = Lp1FxGroundAt(d.p[0], d.p[2]);
+            d.p[1] = (g > -1e8f && g < d.p[1]) ? g : d.p[1] - 1500.f;
+            d.next = now + g_dripMin + Rand01() * (g_dripMax - g_dripMin);
+            continue;
+        }
+        if (now < d.next) continue;
+        d.next = now + g_dripMin + Rand01() * (g_dripMax - g_dripMin);
+        BYTE* r = Bank3d("lpc\\voice\\sound\\EF_SUITEKIP", &g_dripBank, &g_dripTried);
+        if (r && PlayRaw(r, 0, d.p)) g_dripN++;
+    }
+}
+const Lp1StageHook kHook111 = {"object sounds s111 (Sound)", "s111", OnLoad111, OnFrame111, nullptr,
+                               [](const char*) { g_s111Up = false; g_drips.clear(); }};
 
 }  // namespace
 
 void Lp1ObjSfxInstall() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"ObjectSfx", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
+    {   // Sound4 2026-11-26: s111 drips
+        std::wstring ini = g_gameDir + L"\\LPC.ini";
+        g_dripsOn = GetPrivateProfileIntW(L"LP1Test", L"HiveDrips", 1, ini.c_str()) != 0;
+        wchar_t b[32];
+        GetPrivateProfileStringW(L"LP1Test", L"DripMin", L"2.5", b, 32, ini.c_str()); g_dripMin = (float)_wtof(b);
+        GetPrivateProfileStringW(L"LP1Test", L"DripMax", L"5.5", b, 32, ini.c_str()); g_dripMax = (float)_wtof(b);
+        if (g_dripMin < 0.2f) g_dripMin = 0.2f;
+        if (g_dripMax < g_dripMin) g_dripMax = g_dripMin;
+    }
     if (g_on) { Lp1MissionAddHook(&kHook); Lp1MissionAddHook(&kHook111); }
     Log("lp1 objsfx: %s ([LP1Test] ObjectSfx: s104 roof pieces OM_8601 12 / 13, positional)", g_on ? "on" : "off");
+    void Lp1ObjSfxInstallRocks();   // Sound4 2026-11-26 (below)
+    Lp1ObjSfxInstallRocks();
 }
 // Sound 2026-11-24: door "mission audio cue se3d <bank> <request> [m]" (lp1_voice.cpp): any positional LP1 bank of
 // lpc\voice\sound\ (OM_8601P, OM_8317P, ...) at your position + m metres along x, to check it is heard and fades
@@ -167,11 +229,73 @@ bool Lp1ObjSfxTest(const char* bank, int req, float metres) {
 // s111: LP2's uOm860f (the hive nests) plays its own bank sound\se\OM\OM_860F request 0 where LP1's plays its
 // OM_860F request 12 (LP1k run3: 4 x 12 by the nests): on s111 LP2's request becomes LP1's, at the same position.
 // Returns true when LP2's request is handled here (dropped or replaced).
+namespace {
+BYTE* g_knock = nullptr;    // lpc\voice\sound\OM_860EP (Sound4)
+BYTE* g_rock = nullptr;     // lpc\voice\sound\OM_8633P (Sound4)
+bool g_knockTried = false, g_rockTried = false;
+unsigned g_knocks, g_rocks;
+BYTE* Bank3d(const char* path, BYTE** slot, bool* tried) {
+    if (!*slot && !*tried) {
+        *tried = true;
+        if (NativeFile(std::string(path) + ".spc") && NativeFile(std::string(path) + ".srq") && RawGet(kSpacDti, path))
+            *slot = RawGet(kSreqDti, path);
+        Log("lp1 objsfx: bank %s %s", path, *slot ? "ok" : "missing (work\\lp1-port\\lp1_se3d.py; relink the copy)");
+    }
+    return *slot;
+}
+
+// Sound4 2026-11-26 (s111-AU, Retour's run6: LP1 OM_8633 12 x4 at the boss's rocks, ours none): LP1's uOm862e family
+// break (uOm862e::vfunc_63 0x008DF0A0; uOm8633 = the boss's falling rock, uOm8634 its pieces, both load OM\OM_8633 as
+// SE slot 0) ends with "if the stage is 0x111: SE slot 0 request 12 at the rock" (0x0068D550, positional), except for
+// kinds 5..8 with userWork bit 0x40000000 and kinds > 8 (they leave before it). LP2's own break, uOm862e::vfunc_96
+// 0x00D57B90 (thiscall, no args, plain RET; +0x1A set = already broken; +0xB90 = the same kind word), plays nothing.
+// Hooked: after LP2's break, on s111, LP1's OM_8633 12 at the rock (lpc\voice\sound\OM_8633P, lp1_se3d.py).
+using RockBreak_t = void(__fastcall*)(u8* self, void* edx);
+RockBreak_t oRockBreak = nullptr;
+void __fastcall hkRockBreak(u8* self, void* edx) {
+    u8 done = 1;
+    DWORD kind = 0;
+    bool ok = g_on && g_s111Up && Rd(self + 0x1A, &done) && !done && Rd(self + 0xB90, &kind);
+    oRockBreak(self, edx);
+    if (!ok) return;
+    DWORD k = kind & 0xFF;
+    if (k > 8 || (k >= 5 && (kind & 0x40000000))) return;
+    float p[4] = {0, 0, 0, 0};
+    if (!Rd(self + 0x30, &p[0]) || !Rd(self + 0x34, &p[1]) || !Rd(self + 0x38, &p[2])) return;
+    BYTE* r = Bank3d("lpc\\voice\\sound\\OM_8633P", &g_rock, &g_rockTried);
+    if (!r) return;
+    Lp2LockSnap snap;
+    __try { BYTE* s = *kSound; if (s) { SePlayAt(s, nullptr, r, 12, -1, p, 0, 0); g_rocks++; } }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_objsfx.cpp rock")) { return; }
+    Log("lp1 objsfx: s111 rock %p breaks (kind %u): OM_8633 request 12 at %.0f %.0f %.0f (%u)", self, (unsigned)k, p[0], p[1], p[2], g_rocks);
+}
+}  // namespace
+
+void Lp1ObjSfxInstallRocks() {
+    if (!g_on) return;
+    bool ok = HookCode((void*)0x00D57B90, (void*)hkRockBreak, (void**)&oRockBreak, "uOm862e::vfunc_96 0x00D57B90 (LP1 s111 rock break SE, Sound4)");
+    Log("lp1 objsfx: s111 rock breaks -> LP1 OM_8633 12 %s", ok ? "on" : "NOT HOOKED");
+}
+
 bool Lp1ObjSfxSubst(const BYTE* res, int req, const float* pos) {
     if (!g_on || (!g_s104Up && !g_s111Up)) return false;
     char p[65] = {0};
     if (!CopyPath64(res, p)) return false;
     if (g_s104Up && req == 80 && _stricmp(p, "sound\\se\\om\\om_8601\\om_8601") == 0) return true;
+    // Sound4 2026-11-26 (s104-AU06, run6 on main): s104's knocked props uOm860e exist in ours now (LP2's class); LP2's
+    // asks its bank sound\se\OM\OM_860E for request 1 when one is knocked (ours 709.0 / 711.3 s, 1 s before it goes)
+    // and 2 once; LP1's uOm860e (state 0x00010301 = knocked) plays only its OM_860E request 12 at the prop, nothing at
+    // the kill (0x00010401) or the removal. So on s104: LP2's 1 -> LP1's 12 at the same place, LP2's 2 dropped.
+    if (g_s104Up && (req == 1 || req == 2) && _stricmp(p, "sound\\se\\om\\om_860e\\om_860e") == 0) {
+        BYTE* r = Bank3d("lpc\\voice\\sound\\OM_860EP", &g_knock, &g_knockTried);
+        if (!r) return false;   // no LP1 bank: LP2's sound stays
+        if (req == 1) {
+            float q[4] = {pos ? pos[0] : 0.f, pos ? pos[1] : 0.f, pos ? pos[2] : 0.f, 0.f};
+            PlayRaw(r, 12, q);
+            g_knocks++;
+        }
+        return true;
+    }
     if (g_s111Up && req == 0 && _stricmp(p, "sound\\se\\om\\om_860f\\om_860f") == 0) {
         if (!g_nest) {
             const char* path = "lpc\\voice\\sound\\OM_860FP";

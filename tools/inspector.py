@@ -227,10 +227,17 @@ def match(lp1, ours, remaps):
 
 
 # ------------------------------------------------------------------ live units (Parity)
+RUN = None   # run selector (Retour 2026-11-26): a run folder name under base (or a path to one); None = the newest
+
+
 def parity_run(stage, base):
-    """The newest Parity compare run of the stage that has both sides with snaps."""
+    """The newest Parity compare run of the stage that has both sides with snaps (only the RUN folder when set)."""
     best = None
-    for d in glob.glob(os.path.join(base, "*", stage)) + glob.glob(os.path.join(ROOT, "work", "scratch", "compare", stage)):
+    if RUN:
+        cands = [os.path.join(RUN if os.path.isabs(RUN) else os.path.join(base, RUN), stage)]
+    else:
+        cands = glob.glob(os.path.join(base, "*", stage)) + glob.glob(os.path.join(ROOT, "work", "scratch", "compare", stage))
+    for d in cands:
         a, b = os.path.join(d, "lp1.json"), os.path.join(d, "ours.json")
         if not (os.path.exists(a) and os.path.exists(b)):
             continue
