@@ -225,13 +225,23 @@ bool LoadData(const std::string& stage, Data& d) {
             if (b.size() == 0x40) d.shells[HexOf(kv.first)] = b;
         }
     if (const Json* pt = j.get("points")) for (auto& kv : pt->o) d.pts[HexOf(kv.first)] = (float)kv.second.n;
-    {   // Crumble2 2026-11-26: attack entries + foot shapes (lp1_ak10.py brain_data)
+    {   // Crumble2 2026-11-26: attack entries + foot shapes (lpc\<stage>\ak10\ak10_foot.json, lp1_ak10_foot.py)
+        Json jf;
+        std::wstring fp = g_gameDir + L"\\nativePC\\lpc\\" + std::wstring(stage.begin(), stage.end()) + L"\\ak10\\ak10_foot.json";
+        std::string ft;
+        if (FILE* ff = _wfopen(fp.c_str(), L"rb")) {
+            char fb[8192];
+            size_t fn;
+            while ((fn = fread(fb, 1, sizeof(fb), ff)) > 0) ft.append(fb, fn);
+            fclose(ff);
+        }
+        if (ft.empty() || !Json::parse(ft, jf)) jf = Json::Object();
         auto bytes = [](const std::string& h) {
             std::vector<unsigned char> b;
             for (size_t i = 0; i + 1 < h.size(); i += 2) b.push_back((unsigned char)strtoul(h.substr(i, 2).c_str(), nullptr, 16));
             return b;
         };
-        if (const Json* ae = j.get("attack_entries")) {
+        if (const Json* ae = jf.get("attack_entries")) {
             std::vector<unsigned char> b = bytes(ae->str("hex"));
             for (size_t o = 0; o + 0x28 <= b.size(); o += 0x28) {
                 std::vector<DWORD> w(10);
@@ -239,7 +249,7 @@ bool LoadData(const std::string& stage, Data& d) {
                 d.entries.push_back(w);
             }
         }
-        if (const Json* fs2 = j.get("foot_shapes"))
+        if (const Json* fs2 = jf.get("foot_shapes"))
             for (auto& x : fs2->a) {
                 std::vector<unsigned char> b = bytes(x.str("hex"));
                 if (b.size() != 52) continue;

@@ -43,9 +43,10 @@ def run(s):
             s.call("mission", "demo", "skip")
         s.sleep(0.5)
         t += 0.5
-    ev = s.events(seq)
-    texts = [e.get("text", "") for e in ev if e.get("kind") == "lp1_log"]
-    wake = [e["t"] for e in ev if e.get("kind") == "lp1_log" and "ak10 #2: script 5" in e.get("text", "")]
+    logs = s.events(seq, "lp1_log")
+    texts = [e.get("text", "") for e in logs]
+    ev = s.events(seq, "unit_killed")
+    wake = [e["t"] for e in logs if "ak10 #2: script 5" in e.get("text", "")]
     s.check("the group-100 Green Eye woke", bool(wake))
     w = wake[0] if wake else 0.0
     kills = {}
