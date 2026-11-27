@@ -34212,3 +34212,8 @@ address,kind,namespace,name,confidence,evidence
 0x0093ac50,function,cThinkPlayer,vfunc_158_specPressed,medium,"thiscall(spec, spec2), RET 8: this->mSpec (+0x230/+0x234) & bits, with pad / owner checks; FUN_00942760 (VS) asks 0x10 / 0x08 before cThink::pickUpWeapon (Pickup 2026-11-26)"
 0x0086dcc0,function,sSceneBox2,effectColorAt,high,"Geo 2026-11-26: (pos, 0) -> content-type-4 zone record + 0xB0 (+8 colour bytes, +0xC intensity, +0x10 rate) or 0; flag +0x16D0 bit 0; only caller 0x00DDD580; RET 8"
 0x00ddd580,function,uPlanetEffectVFR,colorCheck,high,"Geo 2026-11-26: __fastcall(unit): position (joint / parent / own) -> sSceneBox2::effectColorAt -> +0x1E8 colour bytes + flag bit 24, +0x1EC intensity x 255, +0x1F0 rate; called from vfunc_07 every +0x270 s"
+0x00c21610,function,uHm04,vfunc_94_actMode2Gestures,high,"LP2 port of LP1 uHm04 0x00824950 (steps 0-8, plays bank 3); hooked by lp1_leadermot.cpp (Leader 2026-11-26)"
+0x00c210e0,function,uHm04,act2Step1_kneelLock,high,port of LP1 0x00824570 (blend/lerp 10) (Leader)
+0x00c21290,function,uHm04,act2Step2_kneelHatch,high,port of LP1 0x008246F0 (Leader)
+0x00c21340,function,uHm04,act2Step3_standUp,high,port of LP1 0x00824780 (Leader)
+0x00c213c0,function,uHm04,act2Step4_backOff,high,"port of LP1 0x008247F0, plays LP2 0x10F (Leader)"

@@ -53,6 +53,7 @@ bool Lp1SquadSetMode(int handle, int mode, const char* who);            // Free 
 bool Lp1SquadTeleport(int handle, const float pos[3], float yawDeg, const char* who);
 bool Lp1SquadDespawn(int handle, const char* who);                      // remove this member's unit
 bool Lp1SquadWake(int handle, const char* who);                         // wake its group (Lp1MissionWake)
+bool Lp1SquadGesture(int handle, bool on, const char* who);             // Leader 2026-11-26: an LP1 gesture owns the body (lp1_leadermot.cpp)
 
 // ---- fights (Squad3 2026-11-24): LP1's squad fights are their think scripts (lp1_events.cpp runs them); these carry
 // the LP1 commands out on the LP2 body. Real LP1 s223 (game\LP1i): the squad lands from the h22 ledge, picks the
