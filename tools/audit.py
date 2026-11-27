@@ -2,6 +2,16 @@
 r"""Mission auditor: a verdict for every LP1-vs-ours difference, and an audit of the parity checklist (Auditor, 2026-11-25).
 
     python work\tools\audit.py s223 s104 s111 [--out DIR] [--no-page] [--summary notes\lp1-m01-audit.md]
+           [--parity-run RUN] [--sound-run RUN] [--review DIR] [--repeats RUN,RUN,...]
+
+Run selectors (Retour 2026-11-26): by default each source is the newest by file time; --parity-run / --sound-run /
+--review pin one run. --repeats names the Parity runs of the same tour repeated (each with lp1.json, ours.json and
+cues.md): a timing difference becomes GAP only when it has the same sign in every run and is larger than the measured
+pace spread (each side's own run-to-run spread), NOISE when it stays inside it or another run matches LP1 within 2 s
+(tour drift), else UNVERIFIED; a one-sided event / cue that the other side shows in some run is tour-dependent
+(UNVERIFIED). Example (Retour's runs on main):
+    python work\tools\audit.py --parity-run run3_retour_d --sound-run run6 --review work\scratch\retour\review
+           --repeats run3_retour_a,run3_retour_b,run3_retour_c,run3_retour_d
 
 For each stage it takes every difference the mission inspector (inspector.py) finds, plus the evidence that already
 exists, and gives each one a verdict:
