@@ -472,3 +472,6 @@ address,kind,namespace,name,confidence,evidence
 0x004E6740,function,uEffectEdit,tickSpriteList,high,"Cine6 2026-11-26: type 0/12 element instance: for each particle age +1, then 0x004E6CD0"
 0x004E6CD0,function,uEffectEdit,tickSpriteParticle,medium,"Cine6 2026-11-26: moveParticle, then fade 0x004EC620, colour / size keys"
 0x004DADF0,function,uEffectEdit,initFadeKind1,medium,"Cine6 2026-11-26: fade kinds 1/2 envelope init (u16 in / hold / out +- random from the fade block at instance +0x84)"
+0x004D86F0,function,uEffectEdit,setupElementInstance,medium,"Cine7 2026-11-26: element instance draw setup: instance +0x3C = drawFlagsFromRender, +0x1C = draw pass from element header +3 (1 -> 10, 2 -> 7 (6 in one mode), 3 -> 5, else 6); pass passed to 0x00455D90 by the sprite drawer 0x004F1BB0"
+0x004564B0,function,sPrim,selectPrimTechnique,medium,"Cine7 2026-11-26: XfPrim technique index from draw flags: fog (off / colour / alpha by blend top nibble), PRIM_EX (soft 0x200 -> 2, 0x400 -> 5, 0x800 -> 6, 0x100 -> 3), base / normal / mask maps, bilinear; every XfPrim PS ends rgb x 0.5"
+0x00455D90,function,sPrim,beginPrim,low,"Cine7 2026-11-26: takes the draw pass (instance +0x1C) as its second argument, returns the prim context used by the sprite drawers"
