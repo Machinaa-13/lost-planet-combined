@@ -119,6 +119,19 @@ std::map<std::string, WeakRule> g_weak;
 // [Melee] <what hit>=<factor>: a hit from it on a human (you, partners) on an LP1 stage is scaled (LP1 Akrid attacks).
 std::map<std::string, float> g_blast, g_melee;
 long g_blastHits, g_meleeHits;
+// Tough5 2026-11-26: distance falloff as LP1's. Both damage cores scale a shot fired by a human / VS beyond 10 m by
+// max(0, 1 - k x d x 0.001) (d = the shell's start -> the target's hit point, cm): LP2 0x009D49F8..0x009D4A80 after slot
+// 174 with k = shell +0xD54 data +0x2C, LP1 0x00716C4C with k = the shot data +0x24 (uShellEffect +0x128 / uShellModel
+// +0x1128; LP1's table 0x00CB5018, 0x40 per shot type: MG 0.15, shotgun pellets 0.15, VS gatling 0.05, grenade blast 0).
+// [Falloff] <what hit>@<LP2 damage>=<LP1 k> (the [Blast] key form): on a tracked LP1-stage enemy, for that one call the
+// shell's +0xD54 points at a copy of its data with LP1's k, so LP2's own distance code (its exact hit point) gives LP1's
+// curve. Put back as soon as the core returns (slot-151 wrapper). [LP1Test] Falloff=1; door `mission tough falloff`.
+std::map<std::string, float> g_falloff;
+bool g_falloffOn = true;
+long g_falloffHits;
+std::map<std::pair<uintptr_t, float>, u8*> g_falloffData;   // (LP2 data, LP1 k) -> our copy (kept for the session)
+thread_local u8* t_foShell;       // the shell whose +0xD54 was swapped in this core call (0 = none)
+thread_local uintptr_t t_foOrig;  // its own data pointer
 // Tough4 2026-11-26: [Melee] keys may name the attacker's act: <class>@<mode>.<step> (decimal) wins over <class>; an
 // LP2 class with several attacks gets LP1's damage per attack (uAk00 / uAk40 hit you with different LP1 entries).
 // Green Eye weak points as LP1 (uAk10::damageFilter 0x00774390 -> part life 0x00701D00 / 0x00701D30): hit shapes
@@ -128,12 +141,36 @@ long g_blastHits, g_meleeHits;
 //   [Parts] <class>=<life>,<life>,...          [PartShapes] <class>=<shape>:<part|-1 whole>,...  (shapes not listed: 0)
 struct PartRule { std::vector<float> lives; std::map<int, int> shapes; };
 std::map<std::string, PartRule> g_parts;
+// Tough5 2026-11-26: the Green Eye's look and weak-point gating as LP1 (uAk10, LP1h measured + LostPlanetDX10.exe).
+// - Model group draw bits (LP1 unit +0x12C, LP2 uBaseModel +0x158, one bit per mesh group; ours' ak10.mod keeps LP1's
+//   group ids): uAk10::setup 0x0077D990 keeps 0x0403FFFF / 0xFFFFFC00 (groups 0..17 and 26: intact body and sacs;
+//   18..25 / 37..40 = the broken sacs, 27..31 the shell-opening frames, 32..36 the inner sacs, 41 the core: hidden).
+//   lp1_ak10.cpp used to draw every group (broken sacs, opening frames and core on top of the intact body).
+// - A part's break (0x00781460, record 0x00CA6C00 + part x 0x20: part, shape, wait, group off, group on, ...): its
+//   shape is switched off and, `wait` LP1 frames (1/30 s) later, the intact group hidden and the broken one shown
+//   (LP1h: part 0 0x0403FFFF -> 0x0443BFFF 0.41-0.60 s after its break flag).
+// - Stages (uAk10::vfunc_53 0x0077EB10, +0x1CC0): shapes 0x30..0x37 (parts 0..7) only at first; 0x38..0x3B and the
+//   core 0x3C / 0x3D are off (setup). All 8 broken -> stage 1: the shell opens (0x007744F0: groups 26..31 one after
+//   the other, 2 LP1 frames each), then each unbroken part 11..8 shows group 36..33 and its shape 0x38..0x3B goes on.
+//   Parts 8..11 broken -> stage 2: group 9 hidden, 41 (core) shown, shapes 0x3C / 0x3D on.
+// Not ported (no LP1 ak10 effects / SE in ours yet): the break effects (records +0x18 / +0x1C: 0x82.., 0x92..), the
+// stage effects 0x5000064..68 / 0x89 and the break SE 0x35. lpc\lp1_toughness.ini [PartBreak] / [PartMask];
+// [LP1Test] GreenEyeLook=1 (0 = every group drawn, every weak shape live from the start).
+struct BreakRec { int part = 0, shape = 0, wait = 0, off = -1, on = -1; };
+std::map<std::string, std::vector<BreakRec>> g_breaks;
+std::map<std::string, std::pair<DWORD, DWORD>> g_partMask;
+struct GeLook { DWORD w[2] = {~0u, ~0u}; int stage = 0; int openCtr = 0; float openAcc = 0.f; bool broken[16] = {};
+                bool shapeOn[64] = {}; struct Due { double t; int off, on; }; std::vector<Due> due; double last = -1; };
+std::unordered_map<u8*, GeLook> g_ge;
+bool g_geLookOn = true;
+long g_geSwaps, g_geGated, g_geStage1, g_geStage2;
 std::unordered_map<u8*, std::vector<float>> g_partLeft;   // per unit: life left in each part (LP2 scale)
 std::unordered_map<u8*, float> g_partLife;   // per unit: the life it should have (only part-capped hits lower it)
 long g_partHeld;   // frames where LP2 had taken more life than the parts allow (given back)
 long g_partHits, g_partBroken, g_armourHits, g_meleeBlocked;
 struct DmgRec { unsigned seq; double t; u8* u; std::string cls; float in, out; int shape; DWORD flags; std::string att;
-               int attAct = -1; float attDist = -1.f; std::string words; std::string rule; float drop = -1.f; };   // Tough4: + act / distance / hit words / rule
+               int attAct = -1; float attDist = -1.f; std::string words; std::string rule; float drop = -1.f;   // Tough4: + act / distance / hit words / rule
+               float k2 = -1.f, k1 = -1.f, shotDist = -1.f; };   // Tough5: LP2's / LP1's falloff k, shell start -> target root
 std::vector<DmgRec> g_dmg;
 unsigned g_dmgSeq = 1;
 bool g_dmgLog, g_dmgWords;   // Tough4: `dmglog on words` also keeps the hit record's words
@@ -194,10 +231,38 @@ void LoadTable() {
         }
     }
     for (auto it = g_parts.begin(); it != g_parts.end();) it = it->second.lives.empty() ? g_parts.erase(it) : std::next(it);
+    // Tough5: [PartBreak] <class>=<part>:<shape>:<wait>:<off>:<on>,...   [PartMask] <class>=<word0>,<word1>
+    g_breaks.clear();
+    g_partMask.clear();
+    for (int sec = 0; sec < 2; sec++) {
+        n = GetPrivateProfileSectionW(sec ? L"PartMask" : L"PartBreak", buf, 8192, p.c_str());
+        for (wchar_t* k = buf; k < buf + n && *k; k += wcslen(k) + 1) {
+            std::string kv;
+            for (wchar_t* c = k; *c; c++) kv += (char)*c;
+            size_t eq = kv.find('=');
+            if (eq == std::string::npos) continue;
+            std::string cls = kv.substr(0, eq);
+            if (sec == 1) {
+                char* e = nullptr;
+                DWORD a = strtoul(kv.c_str() + eq + 1, &e, 0);
+                DWORD b = (e && *e == ',') ? strtoul(e + 1, nullptr, 0) : ~0u;
+                g_partMask[cls] = {a, b};
+                continue;
+            }
+            for (size_t i = eq + 1; i < kv.size();) {
+                BreakRec r;
+                if (sscanf_s(kv.c_str() + i, "%d:%i:%d:%d:%d", &r.part, &r.shape, &r.wait, &r.off, &r.on) == 5) g_breaks[cls].push_back(r);
+                size_t c = kv.find(',', i);
+                if (c == std::string::npos) break;
+                i = c + 1;
+            }
+        }
+    }
     g_blast.clear();
     g_melee.clear();
-    for (int sec = 0; sec < 2; sec++) {
-        n = GetPrivateProfileSectionW(sec ? L"Melee" : L"Blast", buf, 8192, p.c_str());
+    g_falloff.clear();   // Tough5
+    for (int sec = 0; sec < 3; sec++) {
+        n = GetPrivateProfileSectionW(sec == 2 ? L"Falloff" : sec ? L"Melee" : L"Blast", buf, 8192, p.c_str());
         for (wchar_t* k = buf; k < buf + n && *k; k += wcslen(k) + 1) {
             std::string kv;
             for (wchar_t* c = k; *c; c++) kv += (char)*c;
@@ -206,6 +271,7 @@ void LoadTable() {
             float f = (float)atof(kv.c_str() + eq + 1);
             if (sec == 0 && f > 0.f && f < 100000.f) g_blast[kv.substr(0, eq)] = f;
             if (sec == 1 && f >= -1.f && f < 100.f) g_melee[kv.substr(0, eq)] = f;   // Tough4: -1 = no hit at all
+            if (sec == 2 && f >= 0.f && f <= 1.f) g_falloff[kv.substr(0, eq)] = f;   // Tough5: LP1's k
         }
     }
 }
@@ -278,7 +344,11 @@ float __fastcall hk151(u8* self, void* edx, void* a, u8* hit, void* b, void* c) 
     bool watch = g_lp1Stage && (g_dmgLog || guard || PartUnit(self));
     if (watch) LifeGet(self, &before);
     t_partCap = -1.f;
+    u8* foPrev = t_foShell;
+    t_foShell = nullptr;
     float r = o(self, edx, a, hit, b, c);
+    if (t_foShell) { Wr<uintptr_t>(t_foShell + 0xD54, t_foOrig); }   // Tough5: the shell's own data back (LP1 k used once)
+    t_foShell = foPrev;
     float cap = t_partCap;
     t_partCap = -1.f;
     t_att151 = prev; t_hit151 = prevHit;
@@ -324,6 +394,72 @@ void Wrap151(u8* u) {   // game thread
 bool PartUnit(u8* u) {   // Tough4: a tracked LP1-stage enemy whose class has [Parts] (the Green Eye)
     std::lock_guard<std::recursive_mutex> l(g_lock);
     return !g_parts.empty() && g_units.count(u) && g_parts.count(ClassName(u));
+}
+// Tough5: the Green Eye's LP1 look / weak-shape stages (see g_breaks). Caller holds g_lock.
+GeLook* GeGet(u8* u) {
+    if (!g_geLookOn || !g_lp1Stage) return nullptr;
+    std::string cls = ClassName(u);
+    auto mk = g_partMask.find(cls);
+    if (mk == g_partMask.end() || !g_breaks.count(cls)) return nullptr;
+    auto it = g_ge.find(u);
+    if (it != g_ge.end()) return &it->second;
+    GeLook& g = g_ge[u];
+    g.w[0] = mk->second.first; g.w[1] = mk->second.second;
+    for (auto& r : g_breaks[cls]) if (r.part < 8 && r.shape >= 0 && r.shape < 64) g.shapeOn[r.shape] = true;   // 0x30..0x37 (setup)
+    return &g;
+}
+void GeBit(GeLook& g, int grp, bool on) {
+    if (grp < 0 || grp >= 64) return;
+    DWORD& w = g.w[grp >> 5];
+    DWORD b = 1u << (grp & 31);
+    w = on ? (w | b) : (w & ~b);
+}
+void GeBreak(u8* u, int part, double now) {   // a part's life reached 0 (LP1 0x00781460)
+    GeLook* g = GeGet(u);
+    if (!g || part < 0 || part >= 16 || g->broken[part]) return;
+    g->broken[part] = true;
+    for (auto& r : g_breaks[ClassName(u)]) {
+        if (r.part != part) continue;
+        if (r.shape >= 0 && r.shape < 64) g->shapeOn[r.shape] = false;
+        g->due.push_back({now + r.wait / 30.0, r.off, r.on});
+    }
+}
+bool GeShapeLive(u8* u, int shape) {   // false: LP1 has this hit shape switched off now (the hit takes nothing)
+    GeLook* g = GeGet(u);
+    if (!g || shape < 0x30 || shape > 0x3D) return true;
+    if (shape >= 0x3C) return g->stage >= 2;
+    return g->shapeOn[shape];
+}
+void GeFrame(u8* u, double now) {
+    GeLook* g = GeGet(u);
+    if (!g) return;
+    double dt = g->last < 0 ? 0.0 : now - g->last;
+    if (dt < 0 || dt > 1.0) dt = 0.0;
+    g->last = now;
+    for (size_t i = 0; i < g->due.size();) {
+        if (now >= g->due[i].t) { GeBit(*g, g->due[i].off, false); GeBit(*g, g->due[i].on, true); g_geSwaps++; g->due.erase(g->due.begin() + i); }
+        else i++;
+    }
+    if (g->stage == 0) {
+        bool all = true;
+        for (int i = 0; i < 8; i++) all = all && g->broken[i];
+        if (all) { g->stage = 1; g->openCtr = 0; g->openAcc = 0.f; g_geStage1++; Lp1MissionLog("tough: Green Eye %p: legs' weak points all broken -> stage 1 (shell opens)", u); }
+    } else if (g->stage == 1) {
+        bool all = true;
+        for (int i = 8; i < 12; i++) all = all && g->broken[i];
+        if (all) {   // LP1 0x0077EB10: stage 2, the core
+            g->stage = 2; g_geStage2++;
+            GeBit(*g, 9, false); GeBit(*g, 41, true);
+            Lp1MissionLog("tough: Green Eye %p: inner weak points all broken -> stage 2 (core open)", u);
+        } else {   // LP1 0x007744F0: groups 26..31 one by one, 2 LP1 frames each, then the inner sacs of unbroken parts
+            g->openAcc += (float)(dt * 30.0);
+            if (g->openAcc >= 2.f) { g->openCtr = (std::min)(g->openCtr + 1, 6); g->openAcc = 0.f; }
+            for (int grp = 26; grp <= 32; grp++) GeBit(*g, grp, false);
+            if (g->openCtr != 6) GeBit(*g, 26 + g->openCtr, true);
+            else for (int p = 8; p < 12; p++)
+                if (!g->broken[p]) { GeBit(*g, 33 + (p - 8), true); g->shapeOn[0x3B - (p - 8)] = true; }   // part 8 -> 33 / 0x3B .. 11 -> 36 / 0x38
+        }
+    }
 }
 using V174_t = float(__fastcall*)(u8* self, void* edx, float dmg, int shape, u8* hit);
 V174_t oV174Ak09, oV174Ak00, oV174Ak0B, oV174Base;
@@ -373,7 +509,9 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
                     if (s == (shape & 0xFF)) { res = (res + 0.01f) / it->second.lp2mult; break; }   // LP2 truncates
         } else if (pr != g_parts.end()) {   // Tough4: LP1 part lives (Green Eye)
             auto sh = pr->second.shapes.find(shape & 0xFF);
-            if (sh == pr->second.shapes.end()) { res = 0.f; g_armourHits++; rule = "armour"; t_partCap = 0.f; }
+            if (sh != pr->second.shapes.end() && !GeShapeLive(self, shape & 0xFF)) {   // Tough5: LP1 has it switched off now
+                res = 0.f; g_geGated++; rule = "shape off (LP1 stage)"; t_partCap = 0.f;
+            } else if (sh == pr->second.shapes.end()) { res = 0.f; g_armourHits++; rule = "armour"; t_partCap = 0.f; }
             else if (sh->second < 0) { res = in; rule = "whole"; t_partCap = in; }
             else {
                 auto& left = g_partLeft[self];
@@ -387,7 +525,7 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
                 if (res < 0.f) res = 0.f;
                 if (part < (int)left.size()) {
                     left[part] -= res;
-                    if (cap > 0.f && left[part] <= 0.f) { g_partBroken++; Lp1MissionLog("tough: %s %p part %d broken", cls.c_str(), self, part); }
+                    if (cap > 0.f && left[part] <= 0.f) { g_partBroken++; Lp1MissionLog("tough: %s %p part %d broken", cls.c_str(), self, part); GeBreak(self, part, g_frameNow); }
                 }
                 g_partHits++;
                 char r[32]; sprintf_s(r, "part %d", part); rule = r;
@@ -413,6 +551,31 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
         if (m != g_melee.end()) { res = m->second < 0.f ? 0.f : out * m->second; g_meleeHits++; rule = "melee " + m->first; }
         if (SquadGuarded(self)) { res = 0.f; g_squadGuarded++; rule = "squad guard (13/10 clear)"; }   // Tough4
     }
+    // Tough5: LP1's distance falloff k for this shot (see g_falloff); LP2's own falloff runs after this virtual returns
+    float k2 = -1.f, k1 = -1.f, shotDist = -1.f;
+    {
+        u8 ca = 0; uintptr_t dp = 0;
+        if (a && Rd(a + 0x1F, &ca) && ca == 5 && Rd(a + 0xD54, &dp) && dp) {
+            Rd((u8*)dp + 0x2C, &k2);
+            float sp[3] = {};
+            for (int i = 0; i < 3; i++) Rd(a + 0x13E0 + 4 * i, &sp[i]);
+            float dx = sp[0] - Pos(self, 0), dy = sp[1] - Pos(self, 1), dz = sp[2] - Pos(self, 2);
+            shotDist = std::sqrt(dx * dx + dy * dy + dz * dz);
+            char key[96];
+            sprintf_s(key, "%s@%d", att.c_str(), (int)(in + 0.5f));
+            auto fo = tracked && g_falloffOn && in > 0.f ? g_falloff.find(key) : g_falloff.end();
+            if (fo != g_falloff.end() && fo->second != k2 && !t_foShell) {
+                k1 = fo->second;
+                u8*& copy = g_falloffData[{dp, k1}];
+                if (!copy) {
+                    copy = new u8[0x100];
+                    for (int i = 0; i < 0x40; i++) { DWORD v = 0; Rd((u8*)dp + 4 * i, &v); memcpy(copy + 4 * i, &v, 4); }
+                    memcpy(copy + 0x2C, &k1, 4);
+                }
+                if (Wr<uintptr_t>(a + 0xD54, (uintptr_t)copy)) { t_foShell = a; t_foOrig = dp; g_falloffHits++; }
+            }
+        }
+    }
     if (g_dmgLog) {
         if (g_dmg.size() > 20000) g_dmg.erase(g_dmg.begin(), g_dmg.begin() + 5000);
         DWORD fl = 0;
@@ -420,6 +583,7 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
         DmgRec d{g_dmgSeq++, Lp1Now(), self, cls, in, res, shape, fl, rootCls.empty() ? att : att + "<" + rootCls};
         d.attAct = attAct;
         d.rule = rule;
+        d.k2 = k2; d.k1 = k1; d.shotDist = shotDist;   // Tough5
         if (au) { float dx = Pos(au, 0) - Pos(self, 0), dy = Pos(au, 1) - Pos(self, 1), dz = Pos(au, 2) - Pos(self, 2); d.attDist = std::sqrt(dx * dx + dy * dy + dz * dz); }
         if (g_dmgWords && t_hit151) {   // the hit record's first 0x190 bytes (attack data hunting)
             char w[12];
@@ -558,6 +722,7 @@ void OnLoad(const char* stage) {
     g_units.clear();
     g_partLeft.clear();   // Tough4
     g_partLife.clear();
+    g_ge.clear();   // Tough5
     g_stage = stage ? stage : "";
     g_lp1Stage = !g_stage.empty();
     LoadTable();
@@ -568,6 +733,7 @@ void OnUnload(const char*) {
     g_units.clear();
     g_partLeft.clear();   // Tough4
     g_partLife.clear();
+    g_ge.clear();   // Tough5
     g_stage.clear();
     g_lastLife.clear();
     g_mgLast.clear();   // Tough3
@@ -637,7 +803,7 @@ void OnFrame(const char* stage, double now, float) {
                 auto it = g_units.find(u);
                 DWORD type = 0;
                 Rd(u + 0x1C, &type);
-                if (it != g_units.end() && it->second.type != type) { g_units.erase(it); it = g_units.end(); g_partLeft.erase(u); g_partLife.erase(u); }   // slot reused
+                if (it != g_units.end() && it->second.type != type) { g_units.erase(it); it = g_units.end(); g_partLeft.erase(u); g_partLife.erase(u); g_ge.erase(u); }   // slot reused
                 if (it == g_units.end()) {
                     Tracked t;
                     t.type = type;
@@ -663,6 +829,7 @@ void OnFrame(const char* stage, double now, float) {
                 // outside slot 151's call (MG on its armour while weak points are hit: 469 lost for 188 of part
                 // hits); give that back every frame
                 if (!g_parts.empty() && g_parts.count(ClassName(u))) {
+                    GeFrame(u, now);   // Tough5: LP1's part-break look / weak-shape stages
                     float lf = 0.f;
                     if (LifeGet(u, &lf)) {
                         auto pl = g_partLife.find(u);
@@ -681,7 +848,16 @@ const Lp1StageHook kHook = {"toughness (Akfix)", nullptr, OnLoad, OnFrame, nullp
 
 }  // namespace
 
-bool Lp1SquadGuarded(void* u) { return SquadGuarded((u8*)u); }   // Tough4: lp1_odds skips its lethal hit then
+bool Lp1SquadGuarded(void* u) { return SquadGuarded((u8*)u); }
+// Tough5: the Green Eye's model group draw bits as LP1 (lp1_ak10.cpp writes them to uBaseModel +0x158 / +0x15C every
+// frame); false = no LP1 data for this unit (draw every group, as before)
+bool Lp1ToughDrawMask(void* u, unsigned* w0, unsigned* w1) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    GeLook* g = GeGet((u8*)u);
+    if (!g) return false;
+    *w0 = g->w[0]; *w1 = g->w[1];
+    return true;
+}   // Tough4: lp1_odds skips its lethal hit then
 
 void Lp1ToughInstall() {
     static bool done;
@@ -703,6 +879,8 @@ void Lp1ToughInstall() {
     // Tough3 2026-11-25: LP1's grenade throw for you on LP1 stages (hkShell52 above)
     g_throwOn = GetPrivateProfileIntW(L"LP1Test", L"GrenadeThrow", 1, ini.c_str()) != 0;
     g_squadGuard = GetPrivateProfileIntW(L"LP1Test", L"SquadGuard", 1, ini.c_str()) != 0;   // Tough4
+    g_falloffOn = GetPrivateProfileIntW(L"LP1Test", L"Falloff", 1, ini.c_str()) != 0;   // Tough5: LP1's distance falloff
+    g_geLookOn = GetPrivateProfileIntW(L"LP1Test", L"GreenEyeLook", 1, ini.c_str()) != 0;   // Tough5: LP1's part-break look / stages
     {
         wchar_t b[32];
         GetPrivateProfileStringW(L"LP1Test", L"GrenadeLift", L"0.145", b, 32, ini.c_str()); g_throwLift = (float)_wtof(b);
@@ -741,10 +919,35 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
             x["shape"] = (double)(d.shape & 0xFF); x["flags"] = (double)d.flags; x["att"] = d.att;
             x["t"] = d.t; x["att_act"] = (double)d.attAct; x["att_dist"] = d.attDist; x["rule"] = d.rule;   // Tough4
             x["drop"] = d.drop;
+            x["k2"] = d.k2; x["k1"] = d.k1; x["shot_dist"] = d.shotDist;   // Tough5: falloff
             if (!d.words.empty()) x["words"] = d.words;
             a.push(x);
         }
         j["ok"] = true; j["next"] = (double)g_dmgSeq; j["calls"] = a; return j;
+    }
+    if (args.size() > 1 && args[1] == "falloff") {   // Tough5: falloff [on|off] (LP1's k per [Falloff] key; off = LP2's)
+        if (args.size() > 2 && args[2] == "on") g_falloffOn = true;
+        if (args.size() > 2 && args[2] == "off") g_falloffOn = false;
+        Json j = Json::Object(), r = Json::Object();
+        for (auto& kv : g_falloff) r[kv.first] = kv.second;
+        j["ok"] = true; j["on"] = g_falloffOn; j["rules"] = r; j["hits"] = (double)g_falloffHits;
+        j["copies"] = (double)g_falloffData.size();
+        return j;
+    }
+    if (args.size() > 3 && args[1] == "gebreak") {   // Tough5 test: gebreak <unit addr> <part>: the part's life to 0 + LP1's break
+        u8* u = (u8*)(uintptr_t)strtoul(args[2].c_str(), nullptr, 0);
+        int part = atoi(args[3].c_str());
+        Json j = Json::Object();
+        GeLook* g = GeGet(u);
+        j["ok"] = g != nullptr;
+        if (!g) { j["error"] = "no Green Eye look data for that unit (LP1 stage, [PartMask] / [PartBreak], GreenEyeLook=1)"; return j; }
+        auto& left = g_partLeft[u];
+        auto pr = g_parts.find(ClassName(u));
+        if (left.empty() && pr != g_parts.end()) for (float v : pr->second.lives) left.push_back(v);
+        if (part >= 0 && part < (int)left.size()) left[part] = 0.f;
+        GeBreak(u, part, g_frameNow);
+        j["stage"] = (double)g->stage;
+        return j;
     }
     if (args.size() > 1 && args[1] == "hits") {
         unsigned since = args.size() > 3 && args[2] == "since" ? (unsigned)strtoul(args[3].c_str(), nullptr, 0) : 0;
@@ -821,6 +1024,20 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
     j["part_rules"] = (double)g_parts.size(); j["part_hits"] = (double)g_partHits; j["parts_broken"] = (double)g_partBroken;
     j["armour_hits"] = (double)g_armourHits; j["melee_blocked"] = (double)g_meleeBlocked; j["part_held"] = (double)g_partHeld;
     j["squad_guard"] = g_squadGuard; j["squad_guarded"] = (double)g_squadGuarded;
+    j["ge_look"] = g_geLookOn; j["ge_swaps"] = (double)g_geSwaps; j["ge_gated"] = (double)g_geGated;   // Tough5
+    j["ge_stage1"] = (double)g_geStage1; j["ge_stage2"] = (double)g_geStage2;
+    {
+        Json ga = Json::Object();
+        for (auto& kv : g_ge) {
+            char ad[16], w[32]; sprintf_s(ad, "0x%08X", (unsigned)(uintptr_t)kv.first);
+            sprintf_s(w, "%08lX %08lX", kv.second.w[0], kv.second.w[1]);
+            Json x = Json::Object(); x["stage"] = (double)kv.second.stage; x["mask"] = std::string(w);
+            x["open"] = (double)kv.second.openCtr; x["pending"] = (double)kv.second.due.size();
+            ga[ad] = x;
+        }
+        j["ge"] = ga;
+    }
+    j["falloff"] = g_falloffOn; j["falloff_rules"] = (double)g_falloff.size(); j["falloff_hits"] = (double)g_falloffHits;   // Tough5
     Json pl = Json::Object();
     for (auto& kv : g_partLeft) {
         char ad[16]; sprintf_s(ad, "0x%08X", (unsigned)(uintptr_t)kv.first);

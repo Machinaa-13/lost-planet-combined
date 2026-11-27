@@ -601,7 +601,16 @@ static int __fastcall hkDamageCore(DWORD self, DWORD edx, DWORD a, DWORD hit, DW
     _snprintf(rf, 16, "u%d", RefOf(self)); j.str("ref", rf).str("class", ClassOf(D(self)).name).num("life", before).num("lifeMax", F(self + U_LIFEMAX));
     j.num("damage", (double)r).num("damage_f", (double)*(float *)&r);
     if (att && Readable_(att)) { _snprintf(rf, 16, "u%d", RefOf(att)); j.str("att", rf).str("att_class", ClassOf(D(att)).name);
-        DWORD par = D(att + 0x100); if (par && Readable_(par)) j.str("att_parent", ClassOf(D(par)).name); }
+        DWORD par = D(att + 0x100); if (par && Readable_(par)) j.str("att_parent", ClassOf(D(par)).name);
+        // Tough5 2026-11-26: the core's distance falloff inputs (0x00716C4C..0x00716CE0): a uShellEffect's start
+        // +0x140 and shot data +0x128 (falloff k = data +0x24), a uShellModel's +0x1770 / +0x1128; the owner's category
+        // (+0xB85: falloff only for 1 / 2); the start -> target-root distance (the core uses the hit joint).
+        float sp[3] = {}, tp[3] = {}; Rd(att + 0x140, sp, 12); Rd(self + U_POS, tp, 12);
+        DWORD d128 = D(att + 0x128);
+        if (d128 && Readable_(d128)) j.num("k128", F(d128 + 0x24)).str("d128", Hex(d128));
+        if (par && Readable_(par)) j.num("own_cat", (double)(*(unsigned char *)(par + U_CAT)));
+        j.vec("s140", sp).vec("tpos", tp);
+        j.num("dist140", sqrt((sp[0] - tp[0]) * (sp[0] - tp[0]) + (sp[1] - tp[1]) * (sp[1] - tp[1]) + (sp[2] - tp[2]) * (sp[2] - tp[2]))); }
     j.str("a", Hex(a)).num("c", (double)(c & 0xFF));
     DWORD sd = hit ? D(hit + 0x90) : 0;
     j.num("hit_kind", hit ? (double)D(hit + 0x94) : -1);
