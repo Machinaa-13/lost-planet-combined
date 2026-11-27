@@ -231,7 +231,14 @@ void Event(const char* fmt, ...) {
     if (g_events.size() > 30) g_events.erase(g_events.begin());
 }
 
-double Now() { static LARGE_INTEGER f = {}; if (!f.QuadPart) QueryPerformanceFrequency(&f); LARGE_INTEGER c; QueryPerformanceCounter(&c); return (double)c.QuadPart / f.QuadPart; }
+double WallNow() { static LARGE_INTEGER f = {}; if (!f.QuadPart) QueryPerformanceFrequency(&f); LARGE_INTEGER c; QueryPerformanceCounter(&c); return (double)c.QuadPart / f.QuadPart; }
+// Squad6 2026-11-26: the squad's clock is game time, advanced only in OnFrame (mission.cpp skips the stage hooks while a
+// hint page holds the game, LP1's SYS_EXPOSITION_NOW). On wall time a page read for 4 s+ came back with every moving
+// member "stuck" since before the page (2.5 s without progress) and the out-of-view fallback could put them at their
+// goals at once; fight / advance windows ran out under the page too. [LP1Test] SquadGameClock=1 (0 = wall time).
+double g_sqClock = 1000.0;   // never 0: several fields use 0 = unset
+bool g_sqGameClock = true;
+double Now() { return g_sqGameClock ? g_sqClock : WallNow(); }
 
 // ---------------------------------------------------------------- the brain
 void* __cdecl hkThinkFactory(DWORD id) {
@@ -1110,6 +1117,7 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
     g_side = GetPrivateProfileIntW(L"LP1Test", L"SquadSide", g_side, ini.c_str());
     g_drive = GetPrivateProfileIntW(L"LP1Test", L"SquadDrive", g_drive, ini.c_str());
     g_stuckTp = GetPrivateProfileIntW(L"LP1Test", L"SquadStuckTeleport", g_stuckTp, ini.c_str());
+    g_sqGameClock = GetPrivateProfileIntW(L"LP1Test", L"SquadGameClock", 1, ini.c_str()) != 0;   // Squad6 2026-11-26
     g_nav = GetPrivateProfileIntW(L"LP1Test", L"SquadNav", g_nav, ini.c_str());   // Squad3 2026-11-24
     g_vsRoute = GetPrivateProfileIntW(L"LP1Test", L"SquadVsRoute", g_vsRoute, ini.c_str());   // Squad3 2026-11-24
     g_anchor = GetPrivateProfileIntW(L"LP1Test", L"SquadGrapple", g_anchor, ini.c_str());
@@ -1138,6 +1146,8 @@ void OnLoad(const char* stage) {
 }
 void OnFrame(const char*, double now, float dt) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (dt > 0.f && dt < 0.5f) g_sqClock += dt;   // Squad6 2026-11-26: game time (see Now())
+    if (g_sqGameClock) now = g_sqClock;
     if (!g_active || g_m.empty()) return;
     if (now - g_lastScan > 0.5) { Scan(); g_lastScan = now; }
     else for (auto& m : g_m) if (m.unit && !Alive(m.unit)) { Scan(); break; }
