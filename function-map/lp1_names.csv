@@ -472,3 +472,9 @@ address,kind,namespace,name,confidence,evidence
 0x006D05C0,function,cThinkScript,run,medium,"Flow4 2026-11-26: steps the script: WAITF counter +0xDEC, timed wait +0xDF0 (x sPlanetMain+0x68), then ops until a yield (max +0xF90)"
 0x006CF9B0,function,cThinkScript,opRegAddDt,high,"Flow4 2026-11-26: op 0x21: reg[a] += b * sPlanetMain+0x68 (1.0 if +0x10EC4)"
 0x006CFA10,function,cThinkScript,opRegSubDt,high,"Flow4 2026-11-26: op 0x22: reg[a] -= b * sPlanetMain+0x68, clamped at 0; LP1 measured 60 in 1.98 s (30 per s)"
+
+0x00779060,function,uAk10,armFootShapes,high,"thiscall (active, newId, kind): arms hit shapes 0x27..0x2F / 0x3E with attack entries of +0x1128 by kind (s223 +0x2BE2: 1 -> 5 / 6, 4 -> 7 / 8, 3 -> 5, 2 -> 1, 5 -> 4, 6 -> 0, 7 -> 9); called by footEffects (Crumble2 2026-11-26)"
+0x00774170,function,uAk10,armHitShape,high,"thiscall (shape, active, newId, hitId, entry): hit shape +0x87 = active; with newId +0x98 = hit id + attack data from +0x1128 + entry * 0x28 (Crumble2 2026-11-26)"
+0x00778F90,function,uAk10,disarmFootShapes,high,"hit shapes 0x27..0x2F / 0x3E: +0x87 = 0 (Crumble2 2026-11-26)"
+0x00CA1E90,label,,uAk10_attackEntries,high,"uAk10 parameter block (+0x1128): 11 attack entries x 0x28 (damage, ..., +0x20 target word: bit 31 = damages uOm8604) (Crumble2 2026-11-26)"
+0x008DD570,function,uOm862e,updateTimer,medium,"state update: body made, life timer +0xB9C -= sPlanetMain +0x68; at 0 action 4 (break); < 20 kinds 5..12 fade (Crumble2 2026-11-26)"
