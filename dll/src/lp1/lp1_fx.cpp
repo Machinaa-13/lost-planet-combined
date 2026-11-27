@@ -140,10 +140,11 @@ uint8_t g_gpuFlags[kBiasUnits][4096];       // [set][element] 1 = converted from
 int g_gpuOn = -1;                           // 0 off, 1 LP1, 2 Small ([Display] WeatherParticles)
 int g_flakeOpacity = 100;                   // [Display] WeatherOpacity, percent
 float g_flakeSmall = 0.75f, g_flakeNear0 = 150.f, g_flakeNear1 = 400.f;   // [LP1Test] FxFlakeSmallScale / FxFlakeNear0 / 1
-// Lumen5 2026-11-26: LP1 mode x FxFlakeLp1Scale (0.79). TYPE9_SCALE (converter) leaves our flakes ~1.26x LP1's linear size
-// at 16:9 (Blizzard's blob test, the reason for Small's 0.75); aspect / (16/9) kept that 1.26x at 32:9: near-flake blob
-// area p90 1.6x real LP1's at Eye's s104 review views s0 / s1 / s3 / s4 / h8 (sqrt = 1.27x linear). 0.79 = 1 / 1.26.
-float g_flakeLp1 = 0.79f;
+// Lumen5 2026-11-26: LP1 mode x [LP1Test] FxFlakeLp1Scale (default 1.0 = LP1's size; door fx test lp1scale for A/B).
+// Measured against Eye's s104 LP1 shots with the refitted s104 look (near-flake blob area p90 at s0 / s1 / s2 / s3 / s4 /
+// s8 / h8): x1.0 -> 0.97 of LP1's, x0.89 -> 0.97, x0.79 -> 0.83; flake coverage 0.62 / 0.45 / 0.48 of LP1's. Under the old,
+// flatter look the same blobs read 1.6x: the blob measure follows the grade, so judge it with the shipped look.
+float g_flakeLp1 = 1.0f;
 volatile LONG g_gpuScaled, g_gpuFadedNear; volatile float g_gpuLastK;
 // Cine4 2026-11-25: LP1 cut-scenes (lp1_demo.cpp) draw their flakes from units LP2's scheduler spawns, not from our stage
 // sets, so the rule above didn't reach them (d22x06's snow). lp1_demo hands over its timeline's effect units every frame
@@ -1383,8 +1384,8 @@ void Lp1FxInstall() {
         GetPrivateProfileStringW(L"LP1Test", L"FxFlakeNear0", L"150", w, 32, ini.c_str()); g_flakeNear0 = (float)_wtof(w);
         GetPrivateProfileStringW(L"LP1Test", L"FxFlakeNear1", L"400", w, 32, ini.c_str()); g_flakeNear1 = (float)_wtof(w);
         if (!(g_flakeSmall > 0.05f && g_flakeSmall <= 4.f)) g_flakeSmall = 0.75f;
-        GetPrivateProfileStringW(L"LP1Test", L"FxFlakeLp1Scale", L"0.79", w, 32, ini.c_str()); g_flakeLp1 = (float)_wtof(w);   // Lumen5 2026-11-26
-        if (!(g_flakeLp1 > 0.05f && g_flakeLp1 <= 4.f)) g_flakeLp1 = 0.79f;
+        GetPrivateProfileStringW(L"LP1Test", L"FxFlakeLp1Scale", L"1.0", w, 32, ini.c_str()); g_flakeLp1 = (float)_wtof(w);   // Lumen5 2026-11-26
+        if (!(g_flakeLp1 > 0.05f && g_flakeLp1 <= 4.f)) g_flakeLp1 = 1.0f;
         if (g_flakeNear1 < g_flakeNear0 + 1.f) g_flakeNear1 = g_flakeNear0 + 1.f;
     }
     g_tlsPrim = TlsAlloc();
