@@ -34197,6 +34197,10 @@ address,kind,namespace,name,confidence,evidence
 0x009388f0,function,cThinkPlayer,vfunc_52_swapPressed,low,"Tough2 2026-11-25: vfunc_52, gates 0x0090C880 (swap / T-ENG step) in actionStep; +0x3C4 0x10000 or +0x3B8 0x2000 with +0x3C0 0x100"
 0x00df11a0,function,uShell01,vfunc_52_release,medium,"Tough3 2026-11-25: vfunc_52; Havok shell types: creates the body (0x0080E310), velocity = mSpd +0xC30 via 0x00808720, then clears mSpd; hooked by lp1_tough hkShell52 (LP1 grenade arc)"
 0x00808720,function,sHavok,setBodyLinearVelocity,low,"Tough3 2026-11-25: (vec, body): hkpMotion (body+0xE0) vtable +0x4C with the vector as is; uShell01::release passes mSpd"
+0x0056fc20,function,sSound,clampOutputMatrix,high,"Sound4 2026-11-26: EDI = voice+0xF8 (6 matrix floats), [esp+4] = voice+0x88 send; NaN/inf -> 0, [0, 2.0]; RET 4. The +6 dB cap on LP1 music (ui_volume.cpp hook, engine/sound.md)"
+0x0056f4a0,function,sSound,setStereoMatrix,medium,"Sound4 2026-11-26: voice EAX, level XMM1: +0xF8/+0xFC = +0x110/+0x114 x +0x184 x level, then clampOutputMatrix; voice +0xA0 == 2 (0x0056ECE0)"
+0x0056ece0,function,sSound,applyVoiceLevel,medium,Sound4 2026-11-26: CatGain x param x +0x78 / +0x84 / +0x8C -> 3D matrix (0x0056F5E0) or 2D by +0xA0 (1 / 2 / 6 channels)
+0x00d57b90,function,uOm862e,vfunc_96_break,high,"Sound4 2026-11-26: LP2 twin of LP1 uOm862e::vfunc_63 0x008DF0A0 (pieces by kind +0xB90 & 0xFF, Havok body removed); plays no SE. Hooked by lp1_objsfx.cpp (s111 OM_8633 12)"
 0x008d99f0,function,uControl,dropAllWeaponsOnDeath,medium,"called by uControl::vfunc_21 (death) for a human; loops slots 0-7, skips side (+0xCD0) 2/3 and models 0 / 0x0A, dropWeapon(slot, 0) (Drops 2026-11-26)"
 0x00c7acc0,function,uWeapon,needsAmmo,medium,(ammo +0x20FE vs max) below full -> 1; aArea_1_08 / 1_14: held model 0x30 / 0x41 never (Drops 2026-11-26)
 0x009b5f90,function,uCharacterBase,isSameWeaponInSlot,medium,"compares type id (cat, model, sub) of mpWp[slot] (+0x1688) with the given weapon; used by uFighter::vfunc_65 pickup offer (Drops 2026-11-26)"
