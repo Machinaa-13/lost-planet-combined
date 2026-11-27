@@ -8,9 +8,9 @@
 // through: while such a record spawns, the lower bound's immediate (0x00F81B68) is 0x08 instead of 0x15.
 // [LP1Test] Lp1Grenade=1 (default; 0 = LP2's uWp15 as before). Only while an LP1 table is loaded (Lp1TablesLoaded).
 //
-// LP1's uVs08 (the leader's VS, a vs00 variant with a closed cockpit) stands in as LP2's uVs00 (lp1_squad.py
-// VS_REMAP_LP1; it was uVs04). Its look: lp1_vs08.py converts LP1's vs08 onto LP2's vs00 skeleton (57 bones, the same
-// IDs) as lpc\vs\vs08\vs08_full. The class model (model\vs\vs25\vs00) is shared with the player's own uVs00, so no
+// LP1's uVs08 (the leader's VS) stands in as LP2's uVs00 (lp1_squad.py VS_REMAP_LP1; it was uVs04). Its look:
+// lp1_vs08.py converts LP1's VS models onto LP2's vs00 skeleton (57 bones, the same IDs). Note LP1's crossed table
+// (VsLook 2026-11-26, see g_held): class uVs08 draws the model file vs00, class uVs00 the file vs08. The class model (model\vs\vs25\vs00) is shared with the player's own uVs00, so no
 // redirect: once the squad's uVs00 exists we load the model (textures first, rModel flag 1) and set it on that one
 // unit with uPlanetModel::vfunc_17 (+0x44, thiscall(model): uModel::vfunc_17 0x004E9D80 keeps the joint arrays when the
 // new model has the same joint count, +0x250 vs model +0x64). [LP1Test] Lp1Vs08Model=1 (old test mode).
@@ -58,6 +58,7 @@ int g_vs08 = 0;
 void* g_vsUnit = nullptr;       // the unit we gave LP1's vs08 (this stage)
 int g_vsTries = 0;
 const char* const kVs08Model = "lpc\\vs\\vs08\\vs08_full";
+const char* const kSquadVsModel = "lpc\\vs\\vs00\\vs00_full";   // VsLook 2026-11-26: LP1's class uVs08 draws model vs00 (see g_held)
 using GetRes_t = void*(__fastcall*)(void* self, void* edx, void* dti, const char* path, uint32_t flags);
 using Release_t = void(__fastcall*)(void* self, void* edx, void* res);
 using SetModel_t = void(__fastcall*)(void* self, void* edx, void* model);
@@ -167,19 +168,19 @@ void VsFrame(const char*, double, float) {
         unsigned type = 0;
         if (!RdU((unsigned char*)m.unit + 0x1C, &type) || (type & 0xFFFF0000) != 0x02000000) continue;   // the uVs00 stand-in (uVs04 is LP1's own uVs04)
         std::string missing;
-        if (!ModelFilesThere(kVs08Model, &missing)) {
+        if (!ModelFilesThere(kSquadVsModel, &missing)) {
             g_vsTries = 4;   // no retries this stage
             g_vsUnit = m.unit;
-            Lp1MissionLog("squadlook: %s MISSING (run work\\lp1-port\\lp1_vs08.py): uVs08 keeps LP2's vs00 look", missing.c_str());
+            Lp1MissionLog("squadlook: %s MISSING (run work\\lp1-port\\lp1_vs08.py --model vs00): uVs08 keeps LP2's vs00 look", missing.c_str());
             return;
         }
         std::vector<void*> held;
-        for (auto& t : ModelTextures(kVs08Model)) if (void* r = SafeRes((void*)0x018E16B0, t.c_str())) held.push_back(r);
-        void* model = SafeRes((void*)0x018E16D0, kVs08Model);
+        for (auto& t : ModelTextures(kSquadVsModel)) if (void* r = SafeRes((void*)0x018E16B0, t.c_str())) held.push_back(r);
+        void* model = SafeRes((void*)0x018E16D0, kSquadVsModel);
         g_vsTries++;
         if (!model) {
             for (void* r : held) SafeRelease(r);
-            Lp1MissionLog("squadlook: %s didn't load (run work\\lp1-port\\lp1_vs08.py): uVs08 keeps LP2's vs00 look", kVs08Model);
+            Lp1MissionLog("squadlook: %s didn't load (run work\\lp1-port\\lp1_vs08.py --model vs00): uVs08 keeps LP2's vs00 look", kSquadVsModel);
             g_vsUnit = m.unit;
             return;
         }
@@ -192,7 +193,7 @@ void VsFrame(const char*, double, float) {
         for (void* r : held) SafeRelease(r);
         g_vsUnit = m.unit;
         Lp1MissionLog("squadlook: LP1's uVs08 (record #%d, uVs00 %p): %s (%u joints, model %u)", m.recordId, m.unit,
-                      ok ? "LP1 vs08 model set" : "model NOT set (joint counts differ or the call faulted)", joints, mj);
+                      ok ? "LP1 model vs00 set" : "model NOT set (joint counts differ or the call faulted)", joints, mj);
         return;
     }
 }
@@ -217,14 +218,23 @@ u8* const kVs00ResMan = (u8*)0x0186ABA8;
 // VsModel 2026-11-25: LP1's VS models on every uVs00 of an LP1 stage. lp1_vs08.py now writes them in LP2 vs00's own
 // rigid layout (the 4-weight human layout drew nothing: LP1's VS materials say rigid 0x82, so the shader wants LP2's
 // VS input layout; Squad4's "cockpit pod" was LP2's own separate piece). The squad's uVs08 stand-in (record 5 on s223,
-// marked by createVsWithArms) gets lpc\vs\vs08\vs08_full ([LP1Test] Lp1Vs08Model=3, the default now), every other
-// uVs00 (your bay VS in s223: LP1's tan vs00, s223-VI10) lpc\vs\vs00\vs00_full ([LP1Test] Lp1Vs00Model=1). 0 = LP2's vs00.
+// marked by createVsWithArms) gets LP1 class uVs08's model ([LP1Test] Lp1Vs08Model=3, the default now), every other
+// uVs00 (your bay VS in s223, s223-VI10) LP1 class uVs00's model ([LP1Test] Lp1Vs00Model=1). 0 = LP2's vs00.
+// Which file is which: g_held below (VsLook 2026-11-26: uVs08 -> lpc\vs\vs00\vs00_full, uVs00 -> lpc\vs\vs08\vs08_full).
 // Our references (model + textures) are taken once and kept for the whole run: the units never outlive them, and a
 // restart reuses the loaded model.
+// VsLook 2026-11-26 (s223-VI10, the "tint"): LP1's class -> model table is crossed. LP1's uVs00 class resources
+// (uVs00::vfunc_32 -> 0x007CDFF0) load model\vs\vs08\vs08 (tan, "08 80" markings) and LP1's uVs08 (uVs08::vfunc_32 ->
+// 0x00801210) model\vs\vs00\vs00 (grey-white); both use motion\vs\vs00\vs00_mot. Live LP1 s223 agrees: the bay uVs00's
+// 9 materials sample vs08_BM-00 / -01, the squad uVs08's 8 materials vs00_BM-00 / -01. So the bay VS gets the vs08 file
+// and the squad's uVs08 stand-in the vs00 file (before: the other way round, which read as "LP1 is tan, ours white").
 int g_vs00 = 1;
 const char* const kVs00Model = "lpc\\vs\\vs00\\vs00_full";
-struct HeldModel { const char* path; void* model; bool tried; };
-HeldModel g_held[2] = {{kVs08Model, nullptr, false}, {kVs00Model, nullptr, false}};
+const char* const kUvs08ClassModel = kVs00Model;   // LP1 class uVs08 (the squad's VS) draws model vs00
+const char* const kUvs00ClassModel = kVs08Model;   // LP1 class uVs00 (your bay VS) draws model vs08
+struct HeldModel { const char* path; const char* convert; void* model; bool tried; };
+HeldModel g_held[2] = {{kUvs08ClassModel, " --model vs00", nullptr, false}, {kUvs00ClassModel, "", nullptr, false}};
+int g_vsLight = 1;             // [LP1Test] Lp1VsLightGroup (VsLook 2026-11-26), see hkVs00Res
 u8* g_markUnit;                // the squad's uVs08 stand-in, until its vfunc_41 ran
 void* g_wantModel;             // the model the unit in vfunc_41 gets
 u8* g_curUnit;                 // vfunc_41 running for that unit
@@ -244,14 +254,14 @@ void* HeldModelFor(int i) {
     std::string missing;
     if (!ModelFilesThere(h.path, &missing)) {   // Safety 2026-11-26: fail-safe, see NativeFileThere
         Log("lp1 squadlook: %s MISSING (run work\\lp1-port\\lp1_vs08.py%s): LP2's vs00 look stays", missing.c_str(),
-            i ? " --model vs00" : "");
+            h.convert);
         return nullptr;
     }
     for (auto& t : ModelTextures(h.path)) SafeRes((void*)0x018E16B0, t.c_str());   // textures first; kept (our reference)
     h.model = SafeRes((void*)0x018E16D0, h.path);
     if (!h.model)
         Lp1MissionLog("squadlook: %s didn't load (run work\\lp1-port\\lp1_vs08.py%s): LP2's vs00 look stays", h.path,
-                      i ? " --model vs00" : "");
+                      h.convert);
     return h.model;
 }
 bool IsSquadVs08(u8* rec) {
@@ -306,10 +316,31 @@ bool __fastcall hkVs00Res(u8* self, void* edx) {
     if (did) InterlockedIncrement(&g_vsSwaps[which]);
     void* now = nullptr;
     RdU(self + 0xE0, (unsigned*)&now);
-    Lp1MissionLog("squadlook: %s set up %s: unit %p, mpModel %p (LP1 model %p, class vs00 %p), resources %s",
-                  which ? "a uVs00 (LP1 vs00)" : "LP1's uVs08", did ? "with LP1's model" : "WITHOUT the swap (uVs00's model step not seen)",
-                  self, now, model, cls, r ? "ok" : "FAILED");
+    Lp1MissionLog("squadlook: %s set up %s %s: unit %p, mpModel %p (LP1 model %p, class vs00 %p), resources %s",
+                  which ? "a uVs00 (LP1 uVs00)" : "LP1's uVs08", did ? "with LP1's model" : "WITHOUT the swap (uVs00's model step not seen)",
+                  g_held[which].path, self, now, model, cls, r ? "ok" : "FAILED");
     return r;
+}
+// VsLook 2026-11-26: LP1 lights its VSs with the humans' light set (LP1 uModel +0x120 mLightGroup = 0x2002 on the bay
+// uVs00, the squad uVs08, uVs04 and every human in s223). Ours had LP2's VS rig 0x202000 against our LP1 humans' 0x12000
+// (the set Lumen tuned against LP1). uCharacter::vfunc_52 0x009B1860 builds the group in the set-up (|= 0x2000, then
+// by category: human |= 0x10000, VS |= 0x200000); uVs00::vfunc_52 0x00B44630 (thiscall, plain RET) calls it. After it,
+// a uVs00 wearing one of our LP1 models (+0xE0 = a held model) gets 0x12000; LP2 keeps it (also through boarding).
+// [LP1Test] Lp1VsLightGroup=1 (0 = LP2's 0x202000).
+using Vs52_t = void(__fastcall*)(u8* self, void* edx);
+Vs52_t oVs52;
+volatile LONG g_vsLights;
+void __fastcall hkVs52(u8* self, void* edx) {
+    oVs52(self, edx);
+    if (!g_vsLight) return;
+    __try {
+        void* m = *(void**)(self + 0xE0);
+        if (m && (m == g_held[0].model || m == g_held[1].model)) {
+            *(unsigned*)(self + 0x14C) = 0x12000;
+            if (InterlockedIncrement(&g_vsLights) <= 8)
+                Lp1MissionLog("squadlook: uVs00 %p (LP1 model) light group 0x12000 (LP1: VSs share the humans' lights)", self);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 void VsLoad(const char*) { g_vsUnit = nullptr; g_vsTries = 0; }
 void VsUnload(const char*) { g_vsUnit = nullptr; g_vsTries = 0; g_markUnit = nullptr; }
@@ -325,6 +356,7 @@ void Lp1SquadLookInstall() {
     g_grenade = GetPrivateProfileIntW(L"LP1Test", L"Lp1Grenade", 1, ini.c_str());
     g_vs08 = GetPrivateProfileIntW(L"LP1Test", L"Lp1Vs08Model", 3, ini.c_str());   // VsModel 2026-11-25: 3 by default
     g_vs00 = GetPrivateProfileIntW(L"LP1Test", L"Lp1Vs00Model", 1, ini.c_str());
+    g_vsLight = GetPrivateProfileIntW(L"LP1Test", L"Lp1VsLightGroup", 1, ini.c_str());
     g_leaderWire = GetPrivateProfileIntW(L"LP1Test", L"Lp1LeaderWire", 2, ini.c_str());
     if (g_leaderWire == 2) Log("lp1 squadlook: uHm04 update -> uHm41's (wire stuck bit): %s", PatchLeaderUpdate() ? "ok" : "FAILED (exe differs)");   // default off: see the note above
     Lp1MissionAddHook(&kVsHook);
@@ -332,8 +364,9 @@ void Lp1SquadLookInstall() {
         HookCode((void*)0x00F81FD0, (void*)hkCreateVs, (void**)&oCreateVs, "createVsWithArms 0x00F81FD0 (LP1 uVs08 model, Squad4)");
         HookCode((void*)0x00F8F380, (void*)hkApplyModel, (void**)&oApplyModel, "class model step 0x00F8F380 (LP1 uVs08 model, Squad4)");
         HookCode((void*)0x00B3FDE0, (void*)hkVs00Res, (void**)&oVs00Res, "uVs00::vfunc_41 0x00B3FDE0 (LP1 uVs08 model, Squad4)");
+        if (g_vsLight) HookCode((void*)0x00B44630, (void*)hkVs52, (void**)&oVs52, "uVs00::vfunc_52 0x00B44630 (LP1 VS light group, VsLook)");
     }
     if (*kBound != 0x15) { Log("lp1 squadlook: 0x00F81B68 is 0x%02X, not 0x15: grenade swap off (exe differs)", *kBound); return; }
     if (g_grenade) HookCode((void*)0x00F81980, (void*)hkCreateHm, (void**)&oCreateHm, "createHmWithArms 0x00F81980 (LP1 uWp08 grenade)");
-    Log("lp1 squadlook: [LP1Test] Lp1Grenade=%d Lp1Vs08Model=%d Lp1Vs00Model=%d", g_grenade, g_vs08, g_vs00);
+    Log("lp1 squadlook: [LP1Test] Lp1Grenade=%d Lp1Vs08Model=%d Lp1Vs00Model=%d Lp1VsLightGroup=%d", g_grenade, g_vs08, g_vs00, g_vsLight);
 }
