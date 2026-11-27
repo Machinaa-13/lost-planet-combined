@@ -16,7 +16,10 @@ def start(s):
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
     s.party(False)
     s.cleanups.append(lambda: s.party(True))
-    s.warp("lp1 223")
+    # Flow4 2026-11-26: a mission start, also when an earlier scenario left s223 at a later checkpoint: a plain
+    # same-stage warp is a continue, and after h31 the squad (group 50) stays asleep (LP1: groups awake at the
+    # checkpoint are not made again), so its members neither die nor drop (s223_squad_body_drops after s223_retry_h31_groups)
+    s.warp("lp1 223", fresh=True)
     for _ in range(60):   # a fresh start plays LP1's opening cut-scenes: skip them as a player would
         d = s.call("mission", "demo")
         if d.get("state") == "playing":
