@@ -1,6 +1,10 @@
 """LP1's uVs08 (the squad leader's VS in s223) on LP2's uVs00 (Props2, 2026-11-08; audit #8). Python 3 stdlib only.
 
-python lp1_vs08.py [--out <game>\\nativePC\\lpc] [--model vs08|vs00] [--dry]
+python lp1_vs08.py [--out <game>\\nativePC\\lpc] [--model vs08|vs00|vs05|vs04|vse3] [--env-cube lp1|none|r,g,b,scale] [--dry]
+  (VsModel2 2026-11-26: --model vs05 / vs04 / vse3 = LP1's uVs05 / uVs04 / uVsE3 models with ALL of LP1's bones (LP2's
+   class skeleton + LP1's extras, see lp1_reference()); src\\lp1\\lp1_vsmodels.cpp hands them out on LP1 stages. Every
+   model also gets its own neutral environment cube lp1_env_CM in the materials' _CM slot (ENV_CUBE; --env-cube none =
+   the old output). DATA: run all five: --model vs08 (default), vs00, vs05, vs04, vse3.)
   (Squad4: --model vs00 = LP1's own vs00, the player's tan VS in s223 (s223-VI10) -> lpc\\vs\\vs00\\vs00_full)
 
 LP1 uVs08 is a variant of LP1's vs00 (the open-cockpit VS): its model model\\vs\\vs08\\vs08 (m00_s220.arc, 77 bones,
@@ -36,9 +40,24 @@ LP2_ARC, LP2_MODEL = ("arcLp2Xml", "autoArc", "uVs00.arc"), B.join(("model", "vs
 OUT_REL = B.join(("lpc", "vs", "vs08")) + B
 
 
-def vs_reference():
-    """LP2's vs00 skeleton by bone ID, in the shape lp1_char.build_model wants (parent, local, mirror, world)."""
-    d = K._arc_entry(K._lp2_file(*LP2_ARC), LP2_MODEL, K.T_MODEL2)
+# VsModel2 2026-11-26: LP1's other Mission 0 / 1 VSs. name -> (LP1 archive, LP2 class archive, LP2 class model, layout,
+# lp1_bones). layout: "rigid" = LP2 vs00's 2-weight VS layout (LP1 materials 0x82), "rigid1" = LP2's 1-weight VS layout
+# (0x81: vs04 / vs05 / vse3 in LP2), "skin4" = the 4-weight layout (LP1's vs04 / vs05 materials say 0x83, so the shader
+# wants it). lp1_bones: keep every LP1 bone (LP2's class skeleton first, in LP2's order, then LP1's extra bones in LP1's
+# order), so no LP1 part is welded to a parent it doesn't have in LP1 (see lp1_reference()).
+MODELS = {
+    "vs08": ("m00_s220", LP2_ARC, LP2_MODEL, "rigid", False),
+    "vs00": ("m00_s220", LP2_ARC, LP2_MODEL, "rigid", False),
+    "vs05": ("m10_s100", ("arcLp2Xml", "autoArc", "uVs05.arc"), B.join(("model", "vs", "vs22", "vs05")), "skin4", True),
+    "vs04": ("m10_s100", ("arcLp2Xml", "autoArc", "uVs04.arc"), B.join(("model", "vs", "vs23", "vs04")), "skin4", True),
+    "vse3": ("m10_s100", ("arcLp2Xml", "autoArc", "uVsE3.arc"), B.join(("model", "vs", "vse3", "vse3")), "rigid1", True),
+}
+
+
+def vs_reference(lp2_arc=LP2_ARC, lp2_model=LP2_MODEL):
+    """An LP2 VS class skeleton by bone ID (default LP2's vs00), in the shape lp1_char.build_model wants (parent, local,
+    mirror, world)."""
+    d = K._arc_entry(K._lp2_file(*lp2_arc), lp2_model, K.T_MODEL2)
     src = K.Lp2Bones(d)
     ref = collections.OrderedDict()
     for i, (bid, par, mir, _z, _f, _l, _x, _y, _zz) in enumerate(src.info):
@@ -47,6 +66,63 @@ def vs_reference():
     for bid, r in ref.items():   # parents come first
         r["world"] = r["local"] if r["parent"] is None else K.mat_mul(r["local"], ref[r["parent"]]["world"])
     return ref
+
+
+def lp1_reference(skin, lp2ref):
+    """VsModel2 2026-11-26: LP2's class skeleton + every LP1 bone it lacks.
+
+    Why (measured in real LP1, s104 uVs05 walk / jump / land / strafe, joints read with the game paused,
+    work\\scratch\\vsmodel2\\lp1_vs05_joints2.json): LP1 moves a VS's bones in three ways, and LP2 still does all three
+    the same way once the bones exist in the model:
+      - motion tracks: LP2's vs04 / vs05 motion lists are LP1's (same slots, same frames, the same tracks for bones
+        14..26, e.g. the shoulder / arm joints 17 / 18 / 21 / 22), but LP2's own vs22\\vs05 / vs23\\vs04 skeletons
+        don't have those bones, so the tracks did nothing;
+      - code: the leg pistons 29/30 and 33/34 are aimed at each other after the motion (LP1 uVs04::vfunc_321 /
+        uVs05::vfunc_53 -> 0x007CBAD0; LP2 the same calls, uVitalSuit::vfunc_88 0x00B672C0 / uVs05::vfunc_53 ->
+        0x00B37E50), by joint ID;
+      - nothing: the other extras (feet 44..46 / 50..52, struts 41..43 / 47..49, 28 / 32, shoulder pods 37 / 38)
+        keep their bind pose under their LP1 parent (0.00 deg / 0.00 cm change in every sample).
+    So the model needs LP1's bones with LP1's parents: LP2's bones keep LP2's order (indices LP2 code may use) and
+    bind; a shared ID takes LP1's parent and bind instead when LP1 weights vertices to it and its LP1 parent differs
+    (vs04's 39 / 40: LP1 parent 0, LP2 hips 1 / 6); LP1-only IDs follow in LP1's order (parents first)."""
+    ref = collections.OrderedDict((bid, dict(r)) for bid, r in lp2ref.items())
+    used = set()
+    for me in skin.meshes:
+        pal = skin.pals[me["pal"]] if me["pal"] < len(skin.pals) else []
+        for b in pal:
+            if b < len(skin.ids):
+                used.add(skin.ids[b])
+    pid = {bid: (skin.ids[skin.par[i]] if skin.par[i] != 255 else None) for i, bid in enumerate(skin.ids)}
+    mid = {bid: (skin.ids[skin.binfo[i][2]] if skin.binfo[i][2] != 255 else None) for i, bid in enumerate(skin.ids)}
+    loc = {bid: skin.loc[i] for i, bid in enumerate(skin.ids)}
+    how = {}
+    for bid in skin.ids:
+        if bid in ref:
+            if bid in used and pid[bid] != ref[bid]["parent"] and pid[bid] in ref:
+                ref[bid].update(parent=pid[bid], local=loc[bid])
+                how[bid] = "lp1 parent %s (LP2 %s)" % (pid[bid], lp2ref[bid]["parent"])
+            continue
+        ref[bid] = dict(parent=pid[bid], local=loc[bid], mirror=mid[bid])
+        how[bid] = "lp1 extra"
+    # parents before children (a re-parented shared bone may now come before its new parent)
+    order, seen = [], set()
+
+    def visit(b):
+        if b in seen:
+            return
+        p = ref[b]["parent"]
+        if p is not None:
+            visit(p)
+        seen.add(b)
+        order.append(b)
+    for b in list(ref):
+        visit(b)
+    ref = collections.OrderedDict((b, ref[b]) for b in order)
+    for bid, r in ref.items():
+        if r.get("mirror") is not None and r["mirror"] not in ref:
+            r["mirror"] = None
+        r["world"] = r["local"] if r["parent"] is None else K.mat_mul(r["local"], ref[r["parent"]]["world"])
+    return ref, how
 
 
 # ------------------------------------------------------------------ LP2's VS mesh layout (VsModel, 2026-11-25)
@@ -62,6 +138,12 @@ def vs_reference():
 # LP1's vs00 / vs08 are rigid too (65,575 of 65,707 vertices one bone, the rest two), so nothing is lost.
 VF_VS_COLOUR, VF_VS_SHADOW = 0xC31F2014, 0xDB7DA00D
 LP2_VS_LOD = (2000, 5000, 3, 0)
+# VsModel2 2026-11-26: LP2's 1-weight VS layout (materials 0x81: LP2's own vs04 / vs05 / vse3, LP1's vse3), read off
+# LP2's vse3 / vs22\vs05:
+#   0x01CB8011 (20 B, b8 0x09): s16[3] pos, u16 joint (model bone index), u8[4] normal (w 0x7F), u8[4] tangent, f16[2] uv
+#   0xB098300C (12 B, b8 0x09, shadow casters): s16[3] pos, u16 joint, u8[4] normal (w 0xFF)
+VF_VS1_COLOUR, VF_VS1_SHADOW = 0x01CB8011, 0xB098300C
+LP2_VS1_LOD = (1000, 3000, 3, 0)
 
 
 def vs_template_materials():
@@ -72,8 +154,10 @@ def vs_template_materials():
     return m.mats[4], m.mats[1]
 
 
-def build_rigid(skin, ref, tris, vert, tex_prefix, mat_mode="lp1"):
-    """One LP2 VS model in LP2 vs00's own layout (all of LP2's vs00 skeleton, rigid / 2-weight vertices)."""
+def build_rigid(skin, ref, tris, vert, tex_prefix, mat_mode="lp1", one=False):
+    """One LP2 VS model in LP2 vs00's own layout (all of LP2's vs00 skeleton, rigid / 2-weight vertices);
+    one=True (VsModel2): LP2's 1-weight VS layout (0x01CB8011 / 0xB098300C) for 0x81 materials."""
+    COL, SHD = (VF_VS1_COLOUR, VF_VS1_SHADOW) if one else (VF_VS_COLOUR, VF_VS_SHADOW)
     blist = list(ref)
     bidx = {bid: i for i, bid in enumerate(blist)}
     mats_used = sorted({skin.meshes[mi]["material"] for mi, _ in tris})
@@ -110,8 +194,8 @@ def build_rigid(skin, ref, tris, vert, tex_prefix, mat_mode="lp1"):
     by_mesh = collections.OrderedDict()
     for mi, t in tris:
         by_mesh.setdefault(mi, []).append(t)
-    runs = {VF_VS_COLOUR: bytearray(), VF_VS_SHADOW: bytearray()}
-    counts = {VF_VS_COLOUR: 0, VF_VS_SHADOW: 0}
+    runs = {COL: bytearray(), SHD: bytearray()}
+    counts = {COL: 0, SHD: 0}
     meshes, boxes, indices = [], [], []
     furthest = collections.defaultdict(float)
     group_pts = collections.defaultdict(list)
@@ -119,7 +203,7 @@ def build_rigid(skin, ref, tris, vert, tex_prefix, mat_mode="lp1"):
     for mi in order:
         me = skin.meshes[mi]
         shadow = skin.is_shadow(me["material"])
-        fmt = VF_VS_SHADOW if shadow else VF_VS_COLOUR
+        fmt = SHD if shadow else COL
         local, verts = {}, []
         for t in by_mesh[mi]:
             for k in t:
@@ -143,7 +227,12 @@ def build_rigid(skin, ref, tris, vert, tex_prefix, mat_mode="lp1"):
                     furthest[bid] = max(furthest[bid], math.dist(v["p"], world[bid][12:15]))
             group_pts[me["group"]].append(v["p"])
             nrm = bytes(v["n"][:3])
-            if shadow:
+            if one:
+                buf += struct.pack("<3hH", *qq, j0) + nrm + (b"\xff" if shadow else b"\x7f")
+                if not shadow:
+                    tan = bytes(v["t"][:3]) + b"\xff" if v["t"][:3] != b"\xff\xff\xff" else b"\xc8\xc8\xc8\xff"
+                    buf += tan + struct.pack("<HH", K.f16(v["uv"][0]), K.f16(v["uv"][1]))
+            elif shadow:
                 buf += struct.pack("<3hBB", *qq, j0, j1) + nrm + b"\0"
                 buf += struct.pack("<HH", K.f16(w[0][1]), K.f16(w[1][1]))
             else:
@@ -162,14 +251,16 @@ def build_rigid(skin, ref, tris, vert, tex_prefix, mat_mode="lp1"):
         boxes += mesh_boxes
         meshes.append(dict(mask=0xFFFF, vcount=len(verts),
                            packed=(me["group"] & 0xFFF) | (mat_map[me["material"]] << 12) | (0xFF << 24),
-                           b8=0x11, order=me["order"], stride=16 if shadow else 24, prim=3, vstart=first, voff=fmt,
+                           b8=0x09 if one else 0x11, order=me["order"],
+                           stride=(12 if shadow else 20) if one else (16 if shadow else 24), prim=3, vstart=first,
+                           voff=fmt,
                            vfmt=fmt, istart=istart, icount=len(indices) - istart, ibase=0, nbox=len(mesh_boxes),
                            batch=len(meshes), imin=first, imax=first + len(verts) - 1, ptr=0))
-    run_off = {VF_VS_COLOUR: 0, VF_VS_SHADOW: len(runs[VF_VS_COLOUR])}
+    run_off = {COL: 0, SHD: len(runs[COL])}
     for m in meshes:
         m["voff"] = run_off[m["voff"]]
-    vb = bytes(runs[VF_VS_COLOUR]) + bytes(runs[VF_VS_SHADOW])
-    assert counts[VF_VS_COLOUR] <= 0xFFFF and counts[VF_VS_SHADOW] <= 0xFFFF
+    vb = bytes(runs[COL]) + bytes(runs[SHD])
+    assert counts[COL] <= 0xFFFF and counts[SHD] <= 0xFFFF
     groups = []
     for gid in sorted(group_pts):
         P = group_pts[gid]
@@ -202,7 +293,7 @@ def build_rigid(skin, ref, tris, vert, tex_prefix, mat_mode="lp1"):
                        len(indices) // 3, len(vb), len(textures), len(groups), o_bone, o_group, o_tex, o_mesh,
                        o_vb, o_ib, 0)
     out += struct.pack("<4f", *(centre + (radius,))) + struct.pack("<4f", *(mn + (0.0,)))
-    out += struct.pack("<4f", *(mx + (0.0,))) + struct.pack("<4I", *LP2_VS_LOD)
+    out += struct.pack("<4f", *(mx + (0.0,))) + struct.pack("<4I", *(LP2_VS1_LOD if one else LP2_VS_LOD))
     assert len(out) == 0x80
     out += bones
     for g in groups:
@@ -221,9 +312,56 @@ def build_rigid(skin, ref, tris, vert, tex_prefix, mat_mode="lp1"):
     out += vb
     out += struct.pack("<%dH" % len(indices), *indices)
     rep = dict(bones=blist, meshes=len(meshes), triangles=len(tris), vertices=nvert, textures=textures,
-               materials=len(materials), size=len(out), bbox=[round(x, 1) for x in mn + mx], layout="rigid",
+               materials=len(materials), size=len(out), bbox=[round(x, 1) for x in mn + mx],
+               layout="rigid1" if one else "rigid",
                mat_mode=mat_mode)
     return bytes(out), rep
+
+
+# ------------------------------------------------------------------ LP1's environment reflection (VsModel2, 2026-11-26)
+# LP2's VS pixel shader adds tEnvMap(reflect) x fEnvMapPower (word 19) x fresnel (words 16 / 17, LP1's own) x mask; with
+# no cube in the material's _CM slot (slot 6 = word 9) LP2 binds its area cube (1-08's teal room), which gave our LP1 VSs
+# a blue-purple sheen on dark metal (VsLook). A material's own cube wins (tested: a red cube in slot 6 turned the whole
+# VS red), so our LP1 VS materials get their own neutral cube. LP1 reflects system\texture\XfEnvCube, which LP1's
+# uEnvMap re-renders every 60 frames around the player (s104: unit at line 30, +0x9C parent = you, centre +185, near 1,
+# far 500,000, +0x88 interval 0x3C); measured against real LP1 (s104 parked uVs05, front view, legs / torso boxes), its
+# effect on the VS is a near-neutral white at about 1.2 x: legs LP1 (77, 96, 105) / ours (74, 89, 100) (no cube: (48,
+# 63, 75)), torso (68, 80, 80) / (71, 82, 90) (no cube (46, 58, 67)). BC3 alpha = 1 / scale (the shader divides by a).
+ENV_CUBE = (255, 255, 255, 1.2)       # r, g, b, scale
+
+
+def env_cube_tex(r=255, g=255, b=255, scale=1.2, size=8):
+    """LP2 TEX v0x87 cube (type 6, 6 faces, one mip, BC3 = format 32), one colour; alpha = 1 / scale; zero SH block."""
+    n = (size // 4) * (size // 4)
+    c = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
+    a = max(1, min(255, int(round(255 / max(scale, 1.0)))))
+    block = bytes([a, a]) + bytes(6) + struct.pack("<HHI", c, c, 0)
+    hdr = b"TEX\0" + struct.pack("<I", 0x87) + struct.pack("<I", 6 | (1 << 4) | (6 << 9) | (size << 17))
+    hdr += struct.pack("<I", size | (1 << 13)) + struct.pack("<I", 32) + b"\0" * 0x6C
+    face = block * n
+    start = len(hdr) + 4 * 6
+    return hdr + b"".join(struct.pack("<I", start + len(face) * i) for i in range(6)) + face * 6
+
+
+def add_env_cube(d, cube_rel):
+    """Our MOD with `cube_rel` appended to its texture list and set in every colour material's _CM slot (word 9)."""
+    d = bytearray(d)
+    hdr = list(struct.unpack_from("<HHHHIIIIIIIIIIIII", d, 4))
+    ntex, nmat, o_tex = hdr[8], hdr[3], hdr[12]
+    ins = o_tex + 64 * ntex
+    d[ins:ins] = cube_rel.encode("latin1").ljust(64, b"\0")
+    hdr[8] += 1
+    for k in (13, 14, 15):           # o_mesh, o_vb, o_ib follow the texture names
+        hdr[k] += 64
+    struct.pack_into("<HHHHIIIIIIIIIIIII", d, 4, *hdr)
+    mo = ins + 64
+    for i in range(nmat):
+        w = list(struct.unpack_from("<40I", d, mo + 0xA0 * i))
+        if (w[0] & 0xFF) == 7 and not any(w[3:12]):   # shadow casters
+            continue
+        w[9] = ntex + 1
+        struct.pack_into("<40I", d, mo + 0xA0 * i, *w)
+    return bytes(d)
 
 
 def check_rigid(d):
@@ -240,7 +378,9 @@ def check_rigid(d):
             probs.append("mesh %d indices" % n)
         for k in range(me["vstart"], me["vstart"] + me["vcount"]):
             o = m.o_vb + me["voff"] + me["stride"] * k
-            if me["vfmt"] == VF_VS_COLOUR:
+            if me["vfmt"] in (VF_VS1_COLOUR, VF_VS1_SHADOW):
+                j, w = [struct.unpack_from("<H", d, o + 6)[0]], [1.0]
+            elif me["vfmt"] == VF_VS_COLOUR:
                 w0 = struct.unpack_from("<h", d, o + 6)[0] / 32767
                 j = [K.half(x) for x in struct.unpack_from("<HH", d, o + 20)]
                 w = [w0, 1 - w0 if w0 < 0.9999 else 0.0]
@@ -253,12 +393,23 @@ def check_rigid(d):
     return probs
 
 
-def convert(lp1_data, prefix, rigid=True, mat_mode="lp1"):
-    ref = vs_reference()
+def convert(lp1_data, prefix, rigid=True, mat_mode="lp1", model="vs08", layout=None):
+    _arc1, lp2_arc, lp2_model, _lay, lp1_bones = MODELS[model]
+    layout = layout or ("rigid" if rigid else "skin4")
+    ref = vs_reference(lp2_arc, lp2_model)
     skin = K.Lp1Skin(lp1_data, absolute=True)   # Geo 2026-11-26: meshes 376-378 sit past vs08's 65,289 base
     bmap, how = {}, {}
+    ref_how, bind_off = {}, {}
+    if lp1_bones:                               # VsModel2: LP1's whole skeleton (lp1_reference)
+        lp2ref = ref
+        ref, ref_how = lp1_reference(skin, lp2ref)
+        for i, bid in enumerate(skin.ids):      # shared bones on LP2's bind: how far LP1's bind is from it
+            if bid in lp2ref and bid not in ref_how:
+                bind_off[bid] = round(math.dist(skin.world[i], ref[bid]["world"][12:15]), 2)
     for i, bid in enumerate(skin.ids):          # parents before children in LP1's list
-        if bid in ref:
+        if bid in ref and bid in ref_how:
+            bmap[i], how[i] = bid, ref_how[bid]
+        elif bid in ref:
             bmap[i], how[i] = bid, "same id"
         else:
             p = skin.par[i]
@@ -286,11 +437,13 @@ def convert(lp1_data, prefix, rigid=True, mat_mode="lp1"):
                 bad.append(mi)
                 break
     tris = [(mi, t) for mi, me in enumerate(skin.meshes) if mi not in bad for t in skin.m.triangles(me)]
-    if rigid:
-        data, rep = build_rigid(skin, ref, tris, vert, prefix, mat_mode)
+    if layout in ("rigid", "rigid1"):
+        data, rep = build_rigid(skin, ref, tris, vert, prefix, mat_mode, one=layout == "rigid1")
     else:
         data, rep = K.build_model(skin, ref, tris, vert, prefix, True, all_bones=True)
+        rep["layout"] = "skin4"
     rep["dropped_meshes"] = bad
+    rep["bind_offsets"] = {str(b): o for b, o in bind_off.items() if o > 0.05}
     rep["bones_map"] = [dict(lp1_id=skin.ids[i], lp2_id=bmap[i], how=how[i]) for i in range(len(skin.ids))]
     return data, rep
 
@@ -298,36 +451,55 @@ def convert(lp1_data, prefix, rigid=True, mat_mode="lp1"):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=GAME_LPC)
-    ap.add_argument("--model", default="vs08", choices=("vs08", "vs00"),
-                    help="vs00 (Squad4): LP1's own vs00 (the player's tan VS in s223) -> lpc/vs/vs00/vs00_full")
-    ap.add_argument("--layout", default="rigid", choices=("rigid", "skin4"),
-                    help="rigid (default, VsModel): LP2 vs00's own VS layout; skin4: the human layout (draws nothing on a VS)")
+    ap.add_argument("--model", default="vs08", choices=tuple(MODELS),
+                    help="vs00 (Squad4): LP1's own vs00 (the player's tan VS in s223) -> lpc/vs/vs00/vs00_full; "
+                         "vs05 / vs04 / vse3 (VsModel2): LP1's uVs05 / uVs04 / uVsE3 with all of LP1's bones")
+    ap.add_argument("--layout", default=None, choices=("rigid", "rigid1", "skin4"),
+                    help="default per model (MODELS): rigid = LP2 vs00's 2-weight VS layout (LP1 materials 0x82: vs08 / "
+                         "vs00), rigid1 = LP2's 1-weight VS layout (0x81: vse3), skin4 = the 4-weight layout (0x83: vs04 / "
+                         "vs05; a layout the materials don't say draws nothing)")
     ap.add_argument("--mat", default="lp1", choices=("lp1", "lp2"),
                     help="lp1: LP1's material words (lp1_char rule); lp2: LP2 vs00's material blocks with LP1's textures")
+    ap.add_argument("--env-cube", default="lp1",
+                    help="lp1 (default, VsModel2): the materials' own neutral cube (ENV_CUBE, LP1's measured reflection) "
+                         "in the _CM slot; r,g,b,scale for another; none = no cube (LP2 binds its area cube: the old sheen)")
     ap.add_argument("--dry", action="store_true")
     a = ap.parse_args()
     name = a.model
+    lp1_arc, lp2_arc, lp2_model, layout, _all = MODELS[name]
+    layout = a.layout or layout
     lp1_model = B.join(("model", "vs", name, name))
     out_rel = B.join(("lpc", "vs", name)) + B
     out_dir = os.path.join(a.out, "vs", name)
-    lp1 = K.lp1_resource(LP1_ARC, lp1_model, mtlib.lp1_type_id("rModel"))
-    data, rep = convert(lp1, out_rel, a.layout == "rigid", a.mat)
-    problems = check_rigid(data) if a.layout == "rigid" else K.check(data)
+    lp1 = K.lp1_resource(lp1_arc, lp1_model, mtlib.lp1_type_id("rModel"))
+    data, rep = convert(lp1, out_rel, layout != "skin4", a.mat, model=name, layout=layout)
+    problems = check_rigid(data) if layout != "skin4" else K.check(data)
     files = {name + "_full.mod": data}
+    if a.env_cube != "none":
+        env = ENV_CUBE if a.env_cube == "lp1" else tuple(float(x) for x in a.env_cube.split(","))
+        cube_rel = out_rel + "lp1_env_CM"
+        data = add_env_cube(data, cube_rel)
+        problems += check_rigid(data) if layout != "skin4" else K.check(data)
+        files = {name + "_full.mod": data, "lp1_env_CM.tex": env_cube_tex(int(env[0]), int(env[1]), int(env[2]), env[3])}
+        rep["textures"] = list(rep["textures"])
     flat = []
     for t in rep["textures"]:
         base = t.split(B)[-1]
-        src = K.lp1_resource(LP1_ARC, B.join(("model", "vs", name, base)), mtlib.lp1_type_id("rTexture"))
+        if base == "lp1_env_CM":
+            continue
+        src = K.lp1_resource(lp1_arc, B.join(("model", "vs", name, base)), mtlib.lp1_type_id("rTexture"))
         files[base + ".tex"], tinfo = lp1_tex.convert(src, base)
         if "_NM" in base.upper() and (src[0x14:0x18] != b"DXT5" or (src[6] >> 4) != 3):
             files[base + ".tex"] = stage_mod.flat_normal_tex()
             flat.append(base)
         elif tinfo.get("scale_lost"):
             files[base + ".tex"] = K.bake_colour_scale(files[base + ".tex"], tinfo["scale"][:3])
-    rep2 = dict(source="%s:%s" % (LP1_ARC, lp1_model), lp2_skeleton="%s:%s" % (B.join(LP2_ARC), LP2_MODEL),
+    rep2 = dict(source="%s:%s" % (lp1_arc, lp1_model), lp2_skeleton="%s:%s" % (B.join(lp2_arc), lp2_model),
                 vertices=rep.get("vertices"), triangles=rep.get("triangles"), bones=len(rep.get("bones", [])),
                 textures=rep["textures"], flat_normal=flat, check=problems, dropped_meshes=rep["dropped_meshes"],
-                bones_map=rep["bones_map"], layout=a.layout, mat=a.mat)
+                bones_map=rep["bones_map"], layout=layout, mat=a.mat, env_cube=a.env_cube)
+    if _all:
+        rep2.update(bone_ids=rep.get("bones"), bind_offsets=rep.get("bind_offsets"))
     print(name + "_full.mod: %d bytes, %s vertices, %s triangles, %d bones, %d textures, check %s" % (
         len(data), rep.get("vertices"), rep.get("triangles"), len(rep.get("bones", [])), len(rep["textures"]),
         problems[:3] or "ok"))

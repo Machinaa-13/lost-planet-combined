@@ -24,6 +24,9 @@
 #include <string>
 #include <vector>
 
+void* Lp1VsModelsApply(unsigned char* resman, unsigned char* unit);   // VsModel2: lp1_vsmodels.cpp
+bool Lp1VsModelsWanted();
+
 namespace {
 
 typedef unsigned char u8;
@@ -269,6 +272,7 @@ bool IsSquadVs08(u8* rec) {
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 int __fastcall hkApplyModel(u8* resman, void* edx, u8* unit) {
+    if (Lp1VsModelsApply(resman, unit)) return oApplyModel(resman, edx, unit);   // VsModel2: uVs04 / uVs05 / uVsE3 (lp1_vsmodels.cpp)
     if (g_wantModel && g_curUnit && unit == g_curUnit && resman == kVs00ResMan && !g_swapped) {
         __try {
             u8* holder = *(u8**)(resman + 4);
@@ -360,7 +364,7 @@ void Lp1SquadLookInstall() {
     g_leaderWire = GetPrivateProfileIntW(L"LP1Test", L"Lp1LeaderWire", 2, ini.c_str());
     if (g_leaderWire == 2) Log("lp1 squadlook: uHm04 update -> uHm41's (wire stuck bit): %s", PatchLeaderUpdate() ? "ok" : "FAILED (exe differs)");   // default off: see the note above
     Lp1MissionAddHook(&kVsHook);
-    if (g_vs08 >= 3 || g_vs00) {
+    if (g_vs08 >= 3 || g_vs00 || Lp1VsModelsWanted()) {   // VsModel2: lp1_vsmodels.cpp uses the model step hook too
         HookCode((void*)0x00F81FD0, (void*)hkCreateVs, (void**)&oCreateVs, "createVsWithArms 0x00F81FD0 (LP1 uVs08 model, Squad4)");
         HookCode((void*)0x00F8F380, (void*)hkApplyModel, (void**)&oApplyModel, "class model step 0x00F8F380 (LP1 uVs08 model, Squad4)");
         HookCode((void*)0x00B3FDE0, (void*)hkVs00Res, (void**)&oVs00Res, "uVs00::vfunc_41 0x00B3FDE0 (LP1 uVs08 model, Squad4)");

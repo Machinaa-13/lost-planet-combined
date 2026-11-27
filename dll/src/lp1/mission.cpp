@@ -955,6 +955,7 @@ void Lp1MissionInstall() {
     Lp1DemoFogInstall();   // Fog 2026-11-24: LP1 cut-scene fog on uColorFog (lp1_demofog.cpp), [LP1Test] DemoFog
     Lp1Ak10Install();      // Ak10 2026-11-03: LP1 uAk10 (Green Eye) in s223 (lp1_ak10.cpp), [LP1Test] Ak10
     Lp1FxInstall();        // Flake 2026-11-04: LP1 effects (lp1_fx.cpp), [LP1Test] Effects
+    { void Lp1VsModelsInstall(); Lp1VsModelsInstall(); }   // VsModel2 2026-11-26: LP1 models for uVs04 / uVs05 / uVsE3 (lp1_vsmodels.cpp), [LP1Test] Lp1VsModels
     { void Lp1ZoneColorInstall(); Lp1ZoneColorInstall(); }   // Geo 2026-11-26: LP1 SceneBox effect colour per zone (lp1_zonecolor.cpp), [LP1Test] ZoneEffectColor
     ProbeLp1Install();     // Probe 2026-11-06: door event ring hook (door/probe.cpp)
     Lp1AuditInstall();     // Audit 2026-11-06: s104 roof Akrid SE / effects / flags (lp1_audit.cpp), [LP1Test] Entrances

@@ -470,3 +470,6 @@ address,kind,namespace,name,confidence,evidence
 0x00902750,function,uPlanetEffectEdit,ctorZoneColor3,medium,"Geo 2026-11-26: as 0x008FF7B0 for FUN_0067B260 (attached effects); zone colour at mask 0x80"
 0x00696A70,function,sSceneBox,weatherTypeAtPlayer,medium,"Geo 2026-11-26: sSceneBox::vfunc_06: local player position -> zone field 2 -> sSceneBox +0x8A6C (weather type)"
 0x00696190,function,sSceneBox,fogAtCamera,medium,"Geo 2026-11-26: sSceneBox::vfunc_06: zone field 4 (fog start / end / colour) at the camera (+2 m, +4 m along the view); no M0/M1 zone sets it"
+0x007CBAD0,function,uVitalSuit,aimJointPair,high,"VsModel2 2026-11-26: thiscall(unit; type, jointA, jointB): both joints' world rotation (+0x50) from posA - posB with world up (leg pistons 29/30, 33/34); callers uVs04::vfunc_321, uVs05::vfunc_53, 0x007D48A0"
+0x007E8A60,function,uVs04,aimPistons,high,"VsModel2 2026-11-26: uVs04::vfunc_321 (slot 321, called from uCharacter::vfunc_49 after the joints): 0x007CBAD0(0,29,30), (0,33,34), then 0x005C5530"
+0x007000B0,function,uCharacter,moveModel,medium,"VsModel2 2026-11-26: uCharacter::vfunc_49: slots 20, 13 (uModel::vfunc_13 joints) or cUnit::vfunc_13, 21, 14, 321 (post-joint adjust)"
