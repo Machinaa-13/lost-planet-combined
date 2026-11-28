@@ -67,14 +67,16 @@ def board(s, vs_class, pick, label, want_idx, frames_lp1):
     s.write("dev.keys", 0)
     rows = []
     try:
-        for i in range(24):
+        for i in range(80):
             act = (rv(s, hb + 0xB78) or 0) & 0xFFFF
             mot, fr = layer0(s, hb)
             w = joint0_world(s, hb) if act == 0x122 else None
             rows.append((i, act, mot, fr, w, rv(s, hb + 0x24) or 0))
             if act == 5:
                 break
-            s.step(12)
+            # Board3 2026-11-28: 12 updates (6 motion frames) a step, 2 near the end: a 6-frame grid saw 48.5 of the
+            # climb's last frame 54 (55 frames) or 54.5 already hidden, depending on where the pause fell
+            s.step(12 if fr < frames_lp1 - 8 else 2)
     finally:
         s.resume()
     ride = [r for r in rows if r[1] == 0x122]
@@ -90,7 +92,8 @@ def board(s, vs_class, pick, label, want_idx, frames_lp1):
     s.check("%s: the pilot rides the VS as its child (LP2's link kept)" % label, all(r[5] == vb for r in ride), parent=hex(ride[0][5]))
     last = max(r[3] for r in ride)
     s.number("%s_climb_frames" % label, round(last, 1), " motion frames seen (LP1 %d)" % frames_lp1)
-    s.check("%s: the climb runs to its end (LP1 %d frames) before the pilot is hidden" % (label, frames_lp1), last >= frames_lp1 - 6, last=last)
+    s.check("%s: the climb runs to its end (LP1 %d frames: last frame %d) before the pilot is hidden" % (label, frames_lp1, frames_lp1 - 1),
+            last >= frames_lp1 - 1.5, last=last)
     gone = [r for r in rows if r[1] == 5]
     s.check("%s: then hidden in the VS (act 5), as LP1 at the switch" % label, bool(gone))
 

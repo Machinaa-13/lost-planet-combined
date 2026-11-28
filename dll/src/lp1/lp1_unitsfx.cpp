@@ -513,6 +513,14 @@ bool Lp1UnitSfxSubst(const BYTE* res, int req, const float* pos) {
     return false;
 }
 
+// Board3 2026-11-28: one of your character's LP1 motion SEs (slot 0 = the player's se0 bank, HM_0000) at a position; lp1_vspilot.cpp plays LP1's climb / get-off motion SEs through it
+bool Lp1UnitSfxPlayerSe(int slot, int req, const float* pos) {
+    if (!g_on || g_stage.empty() || !pos) return false;
+    auto it = g_classes.find("player");
+    if (it == g_classes.end()) return false;
+    return slot == 0 && PlayAt(it->second.se0, req, pos);   // (the class row's se3 isn't kept; LP1's climb / get-off SEs are all slot 0)
+}
+
 void Lp1UnitSfxInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"UnitSfx", 1, ini.c_str()) != 0;

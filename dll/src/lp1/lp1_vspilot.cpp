@@ -29,6 +29,10 @@
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <vector>
+#include <cstdio>
+
+bool Lp1UnitSfxPlayerSe(int slot, int req, const float* pos);   // lp1_unitsfx.cpp (Board3)
 
 namespace {
 typedef unsigned char u8;
@@ -53,7 +57,7 @@ bool WrN(void* p, const void* in, size_t n) {
     __try { memcpy(p, in, n); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
-int g_pilot = 1, g_park = 1;
+int g_pilot = 1, g_park = 1, g_exit = 1;   // g_exit: Board3's get-off ([LP1Test] VsExitLp1)
 std::atomic<void*> g_hmRes{nullptr}, g_vsRes{nullptr};   // our own references (getResource), kept for the session
 bool g_triedLoad = false;
 int g_swapsHm = 0, g_swapsVs = 0, g_placed = 0, g_installs = 0;
@@ -61,6 +65,10 @@ int g_swapsHm = 0, g_swapsVs = 0, g_placed = 0, g_installs = 0;
 // slots of LP1's lists we carry (same slot numbers as LP2's bank 4 / bank 0)
 bool HmSlot(unsigned i) { return i == 0x0D || i == 0x0E || i == 0x13 || i == 0x72 || i == 0x74; }
 bool VsSlot(unsigned i) { return i == 0x74 || i == 0x75; }
+// Board3: LP2's get-off motions (bank 0, uHuman::vfunc_602) -> LP1's (hm00_motion, in our bank 0xD)
+int ExitSlot(unsigned i) { return i == 0x04 ? 0x10 : i == 0x05 ? 0x17 : i == 0x09 ? 0x15 : i == 0x0C ? 0x18 : -1; }
+int g_swapsExit = 0;
+unsigned g_exitBlend = 0;
 
 bool IsHuman(const u8* u) { u8 c = 0; return Rd(u + 0x1F, &c) && c == 1; }
 bool IsLp1Vs00(const u8* u) {
@@ -84,7 +92,16 @@ PlayMotion_t oPlayMotion = nullptr;
 int __fastcall hkPlayMotion(u8* self, void* edx, int layer, unsigned motion, unsigned blend, float start, float speed, unsigned attr) {
     if (layer == 0 && motion != 0xFFFF && self && Lp1TablesLoaded()) {
         unsigned bank = (motion >> 8) & 0xF, idx = motion & 0xFF;
-        if (g_pilot && bank == 4 && HmSlot(idx) && IsHuman(self)) {
+        int ex = (g_exit && g_pilot && bank == 0) ? ExitSlot(idx) : -1;
+        if (ex >= 0 && IsHuman(self)) {
+            u8 mode = 0, step = 0;
+            if (Rd(self + 0x19, &mode) && mode == 0x22 && Rd(self + 0x1A, &step) && step == 3 && HasBank(self, g_hmRes.load())) {
+                motion = (unsigned)((kBank << 8) | ex);
+                if (ex == 0x10) start = 6.f;   // LP1 0x008394A0 plays the jump from frame 6 (blend 5)
+                g_swapsExit++;
+                g_exitBlend = blend;
+            }
+        } else if (g_pilot && bank == 4 && HmSlot(idx) && IsHuman(self)) {
             u8 mode = 0;
             if (Rd(self + 0x19, &mode) && mode == 0x22) {
                 if (HasBank(self, g_hmRes.load())) {
@@ -163,7 +180,102 @@ bool InstallBank(u8* model, void* res) {
     return HasBank(model, res);
 }
 
-int g_placedLogged = 0, g_swapsHmLogged = 0, g_swapsVsLogged = 0;
+// ---- getting out (Board3 2026-11-28, [LP1Test] VsExitLp1=1, LP1 stages)
+// LP2's get-off: cThinkPlVs (FUN_00942760: think button 4 + FUN_00F75140 "may ride off") -> FUN_009027F0: VS act
+// (0x22, 5) (kneels, 0.9 s) and pilot (0x22, 4); cThinkPlayer::vfunc_63 0x00939A30 (thiscall, RET; "the ride-off may
+// finish") then lets the think put the pilot at the VS's get-off joint (vtable +0x6C8) with its facing and request
+// (0x22, 3) (uHuman::vfunc_602 0x00C4DB90: jump motion 4, in the air 5 with mSpd = facing x 5, land 0x0C / 9).
+//   - LP1's FUN_009A4320 (the same check as LP2's 0x00F75140) refuses the get-off on s222 / s224, and on s223 when your
+//     VS is a uVs00 (type 0) or type 0x50: Mission 0's bay VS can't be left (real LP1: no key gets you out; Board2).
+//     Ours let you jump out and walk back into the bay. Hooked: same answers on LP1 stages for your own VS.
+//   - vfunc_63 for a VS with +0x2398 (uVs04 / uVs05 / uVsf0, LP2's co-op ride wait) answers yes only when a co-op
+//     partner holds a button (think mActObjFlag bit 13 + cPlayer +0x3C0 bit 0). Offline that never comes: s104's uVs05
+//     stayed kneeling in (0x22, 5) with you hidden in (0x22, 4) for good (seen on LP2f). LP1 has no such wait: on LP1
+//     stages we answer as LP2 does for a VS without the wait (VS act (1, 0x22, 5)).
+constexpr int kGameModeOff = 0x256;   // sGameManager mGameMode (1 = online session)
+int g_exitRefused = 0, g_exitWaitSkips = 0;
+using MayRideOff_t = unsigned char(__stdcall*)(u8* vs);
+MayRideOff_t oMayRideOff = nullptr;
+bool Lp1RefusesRideOff(u8* vs) {   // LP1 FUN_009A4320 for your own VS
+    std::string st = Lp1MissionStage();
+    if (st == "s222" || st == "s224") return true;
+    if (st != "s223") return false;
+    u8 cat = 0, type = 0;
+    if (!Rd(vs + 0x1F, &cat) || cat != 2 || !Rd(vs + 0x1E, &type)) return false;
+    return type == 0x00 || type == 0x50;
+}
+unsigned char __stdcall hkMayRideOff(u8* vs) {
+    unsigned char r = oMayRideOff(vs);
+    if (!r || !g_exit || !vs || !Lp1MissionOn() || vs != (u8*)Lp1MissionPlayer()) return r;
+    if (!Lp1RefusesRideOff(vs)) return r;
+    g_exitRefused++;
+    return 0;
+}
+using Think63_t = unsigned(__fastcall*)(void* think, void* edx);
+Think63_t oThink63 = nullptr;
+unsigned __fastcall hkThink63(void* think, void* edx) {
+    unsigned r = oThink63(think, edx);
+    if ((r & 0xFF) || !g_exit || !think || !Lp1MissionOn()) return r;
+    u8* vs = nullptr;
+    unsigned kind = 0, cc0 = 0;
+    u8 wait = 0, rno = 0, mode = 0, step = 0, gm = 0;
+    if (!Rd((u8*)think + 0xBC, &vs) || !vs || !Rd(vs + 4, &kind) || ((kind & 7) != 1 && (kind & 7) != 2)) return r;
+    if (!Rd(vs + 0x2398, &wait) || !wait || !Rd(vs + 0xCC0, &cc0) || !Rd(vs + 0x18, &rno) || !Rd(vs + 0x19, &mode) ||
+        !Rd(vs + 0x1A, &step))
+        return r;
+    u8* gman = nullptr;
+    if (Rd((void*)0x018520C0, &gman) && gman && Rd(gman + kGameModeOff, &gm) && gm == 1) return r;   // online: LP2's own wait
+    if ((cc0 & 0x100) && !(rno == 1 && mode == 0x22 && step == 4)) return r;
+    if (!(rno == 1 && mode == 0x22 && step == 5)) return r;
+    g_exitWaitSkips++;
+    return (r & ~0xFFu) | 1;
+}
+
+void LogRefused() {   // (std::string: outside OnFrame's __try)
+    Lp1MissionLog("vs exit: get-off refused as in LP1 (FUN_009A4320: %s, your VS can't be left), %d so far", Lp1MissionStage().c_str(), g_exitRefused);
+}
+
+// ---- LP1's motion SEs of the climb and the get-off (Board3 2026-11-28): our bank-0xD motions carry LP2's motion events
+// (LP2's SE table has no entry for them); LP1 plays HM_0000 requests by frame (LP1 playMotionSe 0x0068DDF0, event group 1
+// bits 16..31 -> table 0x00C6B8C8). lp1_vsboard.py lists them (lpc\motion\lp1_vsride_se.txt); played for every human
+// whose layer 0 runs one of them, through lp1_unitsfx.cpp's player bank (the stage's HM_0000).
+struct RideSe { int slot, frame, seSlot, req; };
+std::vector<RideSe> g_rideSe;
+struct SeTrack { u8* unit; unsigned short mot; float frame; unsigned seen; };
+SeTrack g_seTrack[8];
+unsigned g_seTick = 0;
+int g_sePlayed = 0, g_sePlayedLogged = 0;
+void LoadRideSe() {
+    g_rideSe.clear();
+    FILE* f = _wfopen((g_gameDir + L"\\nativePC\\lpc\\motion\\lp1_vsride_se.txt").c_str(), L"rb");
+    if (!f) return;
+    char line[256];
+    while (fgets(line, sizeof line, f)) {
+        RideSe r{};
+        int joint = 0, atpos = 0;
+        if (sscanf_s(line, "se %d %d %d %d %d %d", &r.slot, &r.frame, &r.seSlot, &r.req, &joint, &atpos) == 6) g_rideSe.push_back(r);
+    }
+    fclose(f);
+}
+void RideSeFor(u8* u) {
+    unsigned short mot = 0xFFFF;
+    float fr = 0.f;
+    if (!Rd(u + 0x2A4, &mot) || ((mot >> 8) & 0xF) != kBank || !Rd(u + 0x2B8, &fr)) return;
+    SeTrack* t = nullptr;
+    for (auto& x : g_seTrack) if (x.unit == u) { t = &x; break; }
+    if (!t) for (auto& x : g_seTrack) if (!x.unit || g_seTick - x.seen > 30) { x = SeTrack{u, 0xFFFF, 0.f, 0}; t = &x; break; }
+    if (!t) return;
+    float from = t->mot == mot && g_seTick - t->seen <= 2 ? t->frame : -1.f;
+    t->mot = mot; t->frame = fr; t->seen = g_seTick;
+    float p[3];
+    u8* par = nullptr;
+    const u8* at = Rd(u + 0x24, &par) && par ? par : u;   // the climbing pilot sits at (0, 0, 0) under his VS
+    if (!RdN(at + 0x30, p, sizeof p)) return;
+    for (const RideSe& r : g_rideSe)
+        if (r.slot == (mot & 0xFF) && r.frame > from && r.frame <= fr + 0.001f && Lp1UnitSfxPlayerSe(r.seSlot, r.req, p)) g_sePlayed++;
+}
+
+int g_placedLogged = 0, g_swapsHmLogged = 0, g_swapsVsLogged = 0, g_swapsExitLogged = 0;
 double g_lastScan = -1;
 constexpr DWORD kPlanetUnit = 0x018D0CD0;      // sPlanetUnit (move lines), as mission.cpp's EachUnit
 template <class F> void EachUnit(F f) {
@@ -190,6 +302,7 @@ void OnFrame(const char*, double now, float) {
         g_triedLoad = true;
         if (g_pilot) g_hmRes = LoadList(kHmList);
         if (g_park) g_vsRes = LoadList(kVsList);
+        if (g_exit || g_pilot) LoadRideSe();
         Lp1MissionLog("vs pilot: LP1's VS entry motions %s, parked VS motions %s (lp1_vsboard.py)",
                       g_hmRes.load() ? "loaded" : (g_pilot ? "MISSING" : "off"), g_vsRes.load() ? "loaded" : (g_park ? "MISSING" : "off"));
     }
@@ -199,6 +312,29 @@ void OnFrame(const char*, double now, float) {
         g_swapsHmLogged = g_swapsHm; g_swapsVsLogged = g_swapsVs;
     }
     if (!g_placed) g_placedLogged = 0;
+    if (!g_rideSe.empty()) {
+        g_seTick++;
+        EachUnit([](u8* u) { if (IsHuman(u)) RideSeFor(u); });
+        if (g_sePlayed != g_sePlayedLogged) {
+            g_sePlayedLogged = g_sePlayed;
+            Lp1MissionLog("vs pilot: LP1's climb / get-off motion SEs played: %d (lp1_vsride_se.txt, HM_0000)", g_sePlayed);
+        }
+    }
+    if (g_swapsExit != g_swapsExitLogged) {
+        g_swapsExitLogged = g_swapsExit;
+        Lp1MissionLog("vs exit: LP1's get-off motions played: %d (hm00 0x10 / 0x17 / 0x15 / 0x18; LP2 blend 0x%08X)", g_swapsExit, g_exitBlend);
+    }
+    static int refusedLogged, waitLogged;
+    static double refusedAt = -10;
+    if (g_exitRefused != refusedLogged && now - refusedAt > 2.0) {
+        refusedAt = now;
+        LogRefused();
+        refusedLogged = g_exitRefused;
+    }
+    if (g_exitWaitSkips != waitLogged) {
+        waitLogged = g_exitWaitSkips;
+        Lp1MissionLog("vs exit: VS with LP2's co-op ride wait (+0x2398) lets you out as in LP1 (no partner button needed; %d)", g_exitWaitSkips);
+    }
     // your character (on foot) carries LP1's climb motions before you press the action key
     u8* me = (u8*)Lp1MissionPlayer();
     if (g_pilot && me && IsHuman(me) && g_hmRes.load()) InstallBank(me, g_hmRes.load());
@@ -244,7 +380,13 @@ void Lp1VsPilotInstall() {
         HookCode((void*)0x004F29B0, (void*)hkPlayMotion, (void**)&oPlayMotion, "uModel::playMotion 0x004F29B0 (LP1 VS entry / parked motions, Board2)");
     if (g_pilot)
         HookCode((void*)0x00C75100, (void*)hkStep600, (void**)&oStep600, "uHuman::vfunc_600 0x00C75100 (the pilot at the VS's origin, Board2)");
+    g_exit = GetPrivateProfileIntW(L"LP1Test", L"VsExitLp1", 1, ini.c_str());
+    if (g_exit) {
+        HookCode((void*)0x00F75140, (void*)hkMayRideOff, (void**)&oMayRideOff, "may-ride-off 0x00F75140 (LP1 s223 bay VS: no get-off, Board3)");
+        HookCode((void*)0x00939A30, (void*)hkThink63, (void**)&oThink63, "cThinkPlayer::vfunc_63 0x00939A30 (ride-off without a co-op wait, Board3)");
+    }
     Lp1MissionAddHook(&kHook);
     Log("lp1 vs pilot: pilot %s ([LP1Test] VsPilotLp1=%d), parked pose %s ([LP1Test] VsParkPoseLp1=%d)", g_pilot ? "on" : "off", g_pilot,
         g_park ? "on" : "off", g_park);
+    Log("lp1 vs exit: %s ([LP1Test] VsExitLp1=%d)", g_exit ? "on" : "off", g_exit);
 }
