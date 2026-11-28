@@ -21447,7 +21447,7 @@ uCtrlCamera,0x008f82e0,uCtrlCamera::vfunc_06_frameUpdate,971,0,37,logic,todo,,,C
 ,0x00b37540,uVitalSuit::vfunc_649,759,0,5,logic,capcom,,,Vital Suits,
 ,0x00b37850,uVitalSuit::vfunc_650,1051,0,7,logic,capcom,,,Vital Suits,
 ,0x00b37d80,uVitalSuit::vfunc_653,198,0,1,logic,capcom,,,Vital Suits,
-,0x00b37e50,FUN_00b37e50,1558,3,5,logic,capcom,,,untagged,
+,0x00b37e50,uVitalSuit::aimJointPair,1558,3,5,logic,capcom,,,untagged,
 ,0x00b384e0,uVitalSuit::vfunc_662,2206,0,19,logic,capcom,,,Vital Suits,
 ,0x00b38ec0,uVitalSuit::vfunc_330,162,0,2,logic,capcom,,,Vital Suits,
 ,0x00b38f70,uVitalSuit::vfunc_164,1052,0,8,logic,capcom,,,Vital Suits,
