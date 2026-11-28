@@ -1430,6 +1430,7 @@ bool Lp1SquadSetMode(int h, int mode, const char* who) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Member* m = g_active ? At(h) : nullptr;
     if (!m || !Present(*m) || mode < kLp1SquadFree || mode > kLp1SquadFollow || (m->vs && mode != kLp1SquadFree)) return false;
+    if (m->gesture) { m->gesture = false; SafeReq(m->unit, 0, 0); }   // Squad8 2026-11-28: a mode ends an LP1 gesture (a member's hand signal)
     if (m->driving) ResumeBrain(*m);
     if (mode == kLp1SquadHold) Pos(m->unit, m->goal);
     m->mode = mode;

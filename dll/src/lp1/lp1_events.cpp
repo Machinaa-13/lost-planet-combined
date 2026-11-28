@@ -734,7 +734,9 @@ bool NpcCmd(Npc& n, unsigned cmd, unsigned b) {
             Lp1UnitSfxSquadAct(n.handle, ((b & 0xFF) << 8) | 2, nullptr);
             // Squad8 2026-11-28: and LP1's hand-signal motion (lp1_leadermot.cpp StepMember: uHm41 0x0082AC30's steps
             // 0x10..0x16 on LP1's hm04 list); the script waits while 0x12 / 0x13 / 0x14 / 0x16 are busy, as for the leader
-            if (b >= 0x10 && b <= 0x16 && Lp1LeaderMotOn()) {
+            static int hs = GetPrivateProfileIntW(L"LP1Test", L"SquadHandSignals", 1, (g_gameDir + L"\\LPC.ini").c_str());
+            // 1 = the signals 0x11..0x16; 2 = also 0x10's random idle (it pauses the brain while it plays: s223_squad_no_teleport lost a member)
+            if (b >= (hs >= 2 ? 0x10u : 0x11u) && b <= 0x16 && hs && Lp1LeaderMotOn()) {
                 bool busyKind = b == 0x12 || b == 0x13 || b == 0x14 || b == 0x16;
                 if (Lp1LeaderGestureStep(n.handle) == (int)b) { if (busyKind) NpcWaitGesture(n); }
                 else if (Lp1LeaderGesture(n.handle, (int)b, nullptr, nm)) {
