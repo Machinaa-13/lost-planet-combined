@@ -1556,42 +1556,42 @@
    "pre": [
     [
      0.0,
-     0.08002,
-     0.19165,
-     0.42073,
-     0.54857,
-     0.67236,
-     0.73338,
-     0.78278,
-     0.82264,
-     0.86058,
-     0.93944
+     0.0738,
+     0.18062,
+     0.41091,
+     0.53346,
+     0.66216,
+     0.74077,
+     0.75062,
+     0.76046,
+     0.77031,
+     0.79
     ],
     [
      0.0,
-     0.07793,
-     0.20674,
-     0.43713,
-     0.57778,
-     0.68738,
-     0.76373,
-     0.80055,
-     0.81854,
-     0.84008,
-     0.88035
+     0.07464,
+     0.19019,
+     0.42187,
+     0.5715,
+     0.67166,
+     0.76477,
+     0.77077,
+     0.77677,
+     0.78277,
+     0.79477
     ],
     [
      0.0,
-     0.08565,
-     0.19353,
-     0.4326,
-     0.608,
-     0.70697,
-     0.79352,
-     0.82696,
-     0.85429,
-     0.88162,
-     0.93627
+     0.07143,
+     0.18407,
+     0.41422,
+     0.60042,
+     0.69531,
+     0.79024,
+     0.79624,
+     0.80224,
+     0.80824,
+     0.82024
     ]
    ],
    "xs": [
@@ -1604,7 +1604,7 @@
     0.76,
     1.0
    ],
-   "note": "Lumen7 2026-11-28: outside = LP1's own s100env uLevelCorrectFilter (m10_s100: inWhite 150, outWhite 180, gamma 0.5 / 0.6 / 0.65) over a pre curve: CDF per channel of our identity-look picture (fixed exposure 2.0, LP1 material fog min(t, 0.7) x 0.5) onto LP1's picture before its level correct, over 22 views (6 scene-only pairs s4 / s1 / s8 x 2 yaws with the weather hidden in both + the outdoor review views); the 'out' CDF curves above are unused."
+   "note": "Lumen7 2026-11-28: outside = LP1's own s100env uLevelCorrectFilter (m10_s100: inWhite 150, outWhite 180, gamma 0.5 / 0.6 / 0.65) over a pre curve: CDF per channel of our identity-look picture (fixed exposure 2.0, LP1 material fog min(t, 0.7) x 1) onto LP1's picture before its level correct, 22 views (6 scene-only pairs s4 / s1 / s8 x 2 yaws with the weather hidden in both + the outdoor review views); above x 0.5 it rises linearly to 0.79 at 1 (at least +0.03 per channel) (LP1 clips at 0.833: our lit slopes, s12 / s7, come out flatter and brighter than LP1's and would clip). The 'out' CDF curves above are unused."
   }
  },
  "s111": {

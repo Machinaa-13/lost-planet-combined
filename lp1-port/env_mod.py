@@ -447,11 +447,13 @@ LP1_FOG_STAGES = {"s104"}
 # reads; hiding uColorFog's post pass changes nothing), and the table variants never read fFogDensity (Fog's shader
 # reflection): the amount is the curve itself. min(t / density, 1) therefore reached 1.0 at 130 m and stayed there,
 # with the colour x2 brighter than the lit snow: the far sea and the icebergs went white within ~300 m. LP1 is
-# f = min(t, density) of its plain colour, before its x0.5 HDR encode, and our scenery already carries that 0.5
-# (env_mod --light-scale), so the material fog colour is LP1's x 0.5 (as lp1_demofog's DemoFogColorScale 0.5).
-# LP1_FOG_OLD=1 = Lumen4's curve / colour x2.
+# f = min(t, density) of its plain colour, mixed before its x0.5 HDR encode. s104's scenery is lightmap-lit, and our
+# lightmap path has no x0.5 (--light-scale only scales the dynamic lights), so LP1's own colour x1 keeps LP1's fog /
+# scenery ratio. Measured (25 review views, LP1 grade, work\scratch\lumen7): x0.5 left the far sea / sky too dark
+# (z_roof_top luma 120, LP1 154), x1 134 with the iceberg and grey sea as LP1's; x2 + the old curve: white.
+# LP1_FOG_OLD=1 = Lumen4's curve / colour x2; LP1_FOG_GAIN overrides the colour gain.
 LP1_FOG_OLD = os.environ.get("LP1_FOG_OLD") == "1"
-LP1_FOG_GAIN = 2.0 if LP1_FOG_OLD else float(os.environ.get("LP1_FOG_GAIN", "0.5"))
+LP1_FOG_GAIN = 2.0 if LP1_FOG_OLD else float(os.environ.get("LP1_FOG_GAIN", "1.0"))
 LP1_LOOK_EXPOSURE = 2.48
 LP1_LOOK_FOG_GAIN = 2.0
 LP1_LOOK_XS = [0.0, 0.02, 0.05, 0.09, 0.14, 0.22, 0.4, 1.0]
