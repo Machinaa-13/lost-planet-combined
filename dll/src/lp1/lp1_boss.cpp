@@ -320,6 +320,7 @@ float g_dropEvery = 3.6f;   // Hive2 2026-11-24: LP1 measured 3.6 s of crawling 
 struct Crawl { BYTE* unit; double since; float life; BYTE rno; };
 Crawl g_crawl[4];
 volatile LONG g_drops;
+volatile LONG g_dropLent;   // Board3: frames the drop bit was lent but the drop didn't start
 
 bool WantDrop(BYTE* self, const char** why) {
     if (!g_dropAssist || !Lp1StageUp()) return false;
@@ -372,9 +373,16 @@ void __fastcall hkAk40Act94(BYTE* self, void* edx) {
         __try { if (!had) self[0xEB8] &= (BYTE)~1; } __except (EXCEPTION_EXECUTE_HANDLER) {}
         BYTE rno = 0;
         __try { rno = self[0x1B]; } __except (EXCEPTION_EXECUTE_HANDLER) {}
-        LONG k = InterlockedIncrement(&g_drops);
-        if (k <= 20 || k % 50 == 0)
-            Log("lp1 boss: uAk40 %p drop attack (%s), step now %u, %ld so far", self, why, rno, k);
+        // Board3 2026-11-28: count a drop only when it starts (step 2 -> 3). The bit is lent every frame until then, and
+        // the old count of lent frames read as "28,900 drop attacks" in one session (VsMove2) where the boss dropped once
+        // per crawl; frames the drop didn't start are counted apart.
+        if (rno != 2) {
+            LONG k = InterlockedIncrement(&g_drops);
+            if (k <= 20 || k % 50 == 0)
+                Log("lp1 boss: uAk40 %p drop attack (%s), step now %u, %ld so far (%ld frames lent without a drop)", self, why, rno, k, g_dropLent);
+        } else {
+            InterlockedIncrement(&g_dropLent);
+        }
     }
 }
 void __fastcall hkAk40Act96(BYTE* self, void* edx) {
