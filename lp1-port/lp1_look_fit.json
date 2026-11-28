@@ -1511,7 +1511,101 @@
     ]
    }
   },
-  "note": "CDF match ours (neutral = identity look, fixed exposure 2.0, LP1 fog x2, our LP1 weather at the game camera with the player on LP1 stand points 3 m behind the free camera, as the real-LP1 shots) -> real LP1 (lp1); rs11 dropped (camera in the snow); Lumen5 2026-11-26 (was fitted on shots with the camera weather around the free camera)"
+  "note": "CDF match ours (neutral = identity look, fixed exposure 2.0, LP1 fog x2, our LP1 weather at the game camera with the player on LP1 stand points 3 m behind the free camera, as the real-LP1 shots) -> real LP1 (lp1); rs11 dropped (camera in the snow); Lumen5 2026-11-26 (was fitted on shots with the camera weather around the free camera)",
+  "lp1grade": {
+   "lc": {
+    "inB": [
+     0,
+     0,
+     0
+    ],
+    "inW": [
+     150,
+     150,
+     150
+    ],
+    "gamma": [
+     0.5,
+     0.6,
+     0.65
+    ],
+    "outB": [
+     0,
+     0,
+     0
+    ],
+    "outW": [
+     180,
+     180,
+     180
+    ]
+   },
+   "pre_xs": [
+    0.0,
+    0.05,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    1.0
+   ],
+   "pre": [
+    [
+     0.0,
+     0.08002,
+     0.19165,
+     0.42073,
+     0.54857,
+     0.67236,
+     0.73338,
+     0.78278,
+     0.82264,
+     0.86058,
+     0.93944
+    ],
+    [
+     0.0,
+     0.07793,
+     0.20674,
+     0.43713,
+     0.57778,
+     0.68738,
+     0.76373,
+     0.80055,
+     0.81854,
+     0.84008,
+     0.88035
+    ],
+    [
+     0.0,
+     0.08565,
+     0.19353,
+     0.4326,
+     0.608,
+     0.70697,
+     0.79352,
+     0.82696,
+     0.85429,
+     0.88162,
+     0.93627
+    ]
+   ],
+   "xs": [
+    0.0,
+    0.07,
+    0.16,
+    0.28,
+    0.42,
+    0.57,
+    0.76,
+    1.0
+   ],
+   "note": "Lumen7 2026-11-28: outside = LP1's own s100env uLevelCorrectFilter (m10_s100: inWhite 150, outWhite 180, gamma 0.5 / 0.6 / 0.65) over a pre curve: CDF per channel of our identity-look picture (fixed exposure 2.0, LP1 material fog min(t, 0.7) x 0.5) onto LP1's picture before its level correct, over 22 views (6 scene-only pairs s4 / s1 / s8 x 2 yaws with the weather hidden in both + the outdoor review views); the 'out' CDF curves above are unused."
+  }
  },
  "s111": {
   "xs": [
