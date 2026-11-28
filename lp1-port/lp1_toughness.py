@@ -12,7 +12,7 @@ LP1 lives: Parity's LP1 tour snapshots (work\scratch\parity\run1\*\lp1.json). Cl
 (uAk01: one hit in both, uAk40: 30000 / 10 = 3000 = ours) are left out (1.0). The Green Eye (uAk20 host, only weak
 points take damage) and the weak-point multipliers (LP1 x5, LP2 x6 on uAk09) are not in this table yet; nor the
 shotgun / grenades / VS gatling (not measured: their LP1 / LP2 ratio may differ from the MG's)."""
-import argparse, os, sys
+import argparse, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mtlib  # noqa: E402
@@ -66,9 +66,47 @@ MELEE = {
     "uAk00@1.2": 70.0 / 90.0,
     "uAk00@1.3": 70.0 / 90.0,
     "uAk00@1.9": -1,
-    # uAk40 (s111 boss): LP1 800 (acts (1,6) / (1,0x40) / (1,0x42)) and touch 50 = ours 80 / 5 already (factor 1);
-    # ours' (1,2) / (1,4) hit 60, LP1's not seen to hit in 2 runs (6 min): left at LP2's value.
+    # uAk40 (s111 boss): LP1 800 (acts (1,6) / (1,0x40) / (1,0x42)) and touch 50 = ours 80 / 5 already (factor 1).
+    # Tough5 2026-11-26: acts (1,2) / (1,4) do hit in LP1 too, for 600 (= ours 60, factor 1): uAk15's mode-1 acts 0..5
+    # (0x00759F10) play motions 0x32..0x35 / 0x45 / 0x46, and each motion's group-0 events switch hit shapes on with an
+    # attack record (uCharacter::vfunc_208 0x00700F60: bits 8..15 -> id = shape << 8 | record, table unit +0x1128 =
+    # 0x00CA2B18 for uAk40: records 0 / 1 = 600, 2 / 3 = 800, 4 = touch 50). ak15.lmt motion 0x34 (act 2): shape 0x1B
+    # with record 1 (600) frames 30..40; 0x45 (act 4): shapes 0x1C / 0x1B with records 0 / 1 (600) frames 38..48. LP2's
+    # ak15.lmt has the same events and ours hits 60 in both acts (Tough4): already LP1 / 10. LP1's runs only never had
+    # you in reach of those shapes. (Checked the method on uAk09: act (1,2) -> record 1 = 400, as LP1h measured.)
+    # uAk00 act (1,3) (Tough5): motion 0x34 (0x00B70920; LP2's uAk00::vfunc_93 table 0x01420CE8 too) with record 1 =
+    # 700 on frames 86..91, the same record as (1,2) (motion 0x35): LP1 700, ours 90 in both -> 70/90 is right.
 }
+
+
+# Distance falloff (Tough5, 2026-11-26). Both damage cores scale a human's / VS's shot beyond 10 m by
+# max(0, 1 - k x d x 0.001) (d cm, shell start -> hit point). LP1's k = its shot table 0x00CB5018 (0x40 per shot type,
+# +0x24; uWp01 MG type 0, uWp05 shotgun pellet 7, uWp41 VS gatling 10; uShellEffect00 +0x128 -> entry), read here from
+# LostPlanetDX10.exe. LP2's k (shell +0xD54 data +0x2C) measured on LP2x (work\scratch\tough5\ours_falloff_*.json):
+# MG uShell00@10 0.12, shotgun pellet uShell00@8 0.15, gatling uShell00@13 0.05, grenade blast uShellA3@120 0 (LP1's
+# uShellEffectA3 blast: 0, LP1h rig). Key = <what hit>@<LP2 damage> (the [Blast] form) -> LP1's k; equal k = no change.
+# LP1 measured (LP1h rig hitlog, MG on a Dongo, damage per hit at 5 / 10 / 15 / 20 / 30 m): 100 100 80 75 58.
+FALLOFF = {   # key -> (LP1 shot type in 0x00CB5018, or a fixed k)
+    "uShell00@10": 0,    # MG (LP2 0.12 -> LP1 0.15)
+    "uShell00@8": 7,     # shotgun pellet (0.15 both)
+    "uShell00@13": 10,   # VS gatling (0.05 both)
+    "uShellA3@120": 0.0,   # hand grenade blast (0 both: flat)
+}
+LP1_SHOT_TABLE = 0x00CB5018
+
+
+def falloff_table():
+    pe = mtlib.PE(mtlib.LP1_EXE)
+    out = {}
+    for k, v in FALLOFF.items():
+        if isinstance(v, float):
+            out[k] = v
+            continue
+        raw = pe.raw(LP1_SHOT_TABLE + v * 0x40 + 0x24, 4)
+        if raw is None:
+            raise SystemExit("LP1 shot table not readable in %s" % mtlib.LP1_EXE)
+        out[k] = round(struct.unpack("<f", raw)[0], 4)
+    return out
 
 
 # Green Eye weak points (Tough4, 2026-11-26): LP1 uAk10::damageFilter 0x00774390 sends a hit on shape 0x30..0x37 to
@@ -81,6 +119,33 @@ PARTS = {
     "uAk20": ([2200, 2000, 1800, 1600, 2200, 2000, 1800, 1600, 1400, 1400, 1400, 1400],
               {0x30 + i: i for i in range(8)} | {0x38: 11, 0x39: 10, 0x3A: 9, 0x3B: 8, 0x3C: -1, 0x3D: -1}),
 }
+
+
+# Green Eye look and weak-shape stages (Tough5, 2026-11-26), read from LostPlanetDX10.exe:
+# - break records 0x00CA6C00 (0x20 each: part, hit shape, wait in LP1 frames, mesh group hidden, mesh group shown,
+#   joint bits, effect, effect; uAk10::vfunc_151 0x00783B00 -> 0x00781460), 12 used;
+# - the setup's draw bits: uAk10::setup 0x0077D990 `AND [ESI+0x12C], imm` at 0x0077DA9A / `AND [ESI+0x130], imm` at
+#   0x0077DAA4 (0x0403FFFF / 0xFFFFFC00). LP1h checked: group 10 / 100 units read 0x0403FFFF / 0xFFFFFC00, part 0's
+#   break -> 0x0443BFFF 0.41-0.60 s later. lp1_tough.cpp runs the stages (shell opening, inner sacs, core) itself.
+GE_BREAKS = 0x00CA6C00
+GE_MASK_INSNS = ((0x0077DA9A, bytes.fromhex("81a62c010000")), (0x0077DAA4, bytes.fromhex("81a630010000")))
+
+
+def green_eye_tables():
+    pe = mtlib.PE(mtlib.LP1_EXE)
+    recs = []
+    for i in range(12):
+        part, shape, wait, off, on, joints, efa, efb = struct.unpack("<8i", pe.raw(GE_BREAKS + i * 0x20, 0x20))
+        if part != i or not 0x30 <= shape <= 0x3B:
+            raise SystemExit("Green Eye break record %d unexpected in %s" % (i, mtlib.LP1_EXE))
+        recs.append("%d:0x%02X:%d:%d:%d" % (part, shape, wait, off, on))
+    mask = []
+    for va, op in GE_MASK_INSNS:
+        b = pe.raw(va, 10)
+        if b[:6] != op:
+            raise SystemExit("uAk10 setup mask instruction at 0x%08X unexpected" % va)
+        mask.append("0x%08X" % struct.unpack_from("<I", b, 6)[0])
+    return {"uAk20": ",".join(recs)}, {"uAk20": ",".join(mask)}
 
 
 def table():
@@ -110,6 +175,13 @@ def main():
     lines += ["%s=%s" % (c, ",".join("%g" % (v * LP2_PER_LP1) for v in lv)) for c, (lv, sh) in sorted(PARTS.items())]
     lines += ["[PartShapes]"]
     lines += ["%s=%s" % (c, ",".join("%d:%d" % kv for kv in sorted(sh.items()))) for c, (lv, sh) in sorted(PARTS.items())]
+    brk, msk = green_eye_tables()
+    lines += ["", "; Green Eye part breaks (LP1 0x00CA6C00): <part>:<shape>:<wait LP1 frames>:<group off>:<group on>, and the setup's group draw bits (Tough5)", "[PartBreak]"]
+    lines += ["%s=%s" % kv for kv in sorted(brk.items())]
+    lines += ["[PartMask]"]
+    lines += ["%s=%s" % kv for kv in sorted(msk.items())]
+    lines += ["", "; LP1's distance falloff k (1 - k x m beyond 10 m) per shot: <what hit>@<LP2 damage>=<LP1 k> (Tough5)", "[Falloff]"]
+    lines += ["%s=%g" % (k, v) for k, v in sorted(falloff_table().items())]
     lines += ["", "; Akrid attacks on humans on LP1 stages: <attacker class>[@<mode>.<step>]=<factor> (Tough2, Tough4)", "[Melee]"]
     lines += ["%s=%.5f" % (k, v) if v >= 0 else "%s=-1" % k for k, v in sorted(MELEE.items())]
     text = "\r\n".join(lines) + "\r\n"

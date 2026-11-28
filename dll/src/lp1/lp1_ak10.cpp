@@ -52,6 +52,7 @@
 using door::Json;
 
 bool Lp1TablesLoaded();   // lp1_redirect.cpp
+bool Lp1ToughDrawMask(void* u, unsigned* w0, unsigned* w1);   // lp1_tough.cpp (Tough5): LP1's group draw bits
 
 namespace {
 
@@ -1100,7 +1101,9 @@ void Step(Unit& s) {
     // mesh group draw mask (uModel +0x158 / +0x15C, one bit per model group): uAk20's set-up (0x00A826E0) hides groups
     // 7 / 8 / 10 (its own variants: +0x158 &= ~0x780, |= 0x200 for mUserWork_3 0); LP1's uAk10 draws every group
     // (7 = the head's glowing core, 8 = body plates, 10 = a weak point)
-    Wr<DWORD>(u + 0x158, 0xFFFFFFFFu); Wr<DWORD>(u + 0x15C, 0xFFFFFFFFu);
+    // Tough5 2026-11-26: not every group: LP1's setup keeps 0x0403FFFF / 0xFFFFFC00 (broken sacs, shell-opening
+    // frames, inner sacs and core hidden until their weak points break: lp1_tough.cpp Lp1ToughDrawMask)
+    { unsigned m0 = 0xFFFFFFFFu, m1 = 0xFFFFFFFFu; Lp1ToughDrawMask(u, &m0, &m1); Wr<DWORD>(u + 0x158, m0); Wr<DWORD>(u + 0x15C, m1); }
     Armour(s);
     unsigned ev = Events0Raw(u);
     const unsigned evWas = s.evPrev;
