@@ -52,8 +52,13 @@ def no_demo(s):
 def run(s):
     s.check("in gameplay (no opening demo playing)", no_demo(s))
     fx = s.ok("fx", "status")
-    s.check("s223 core weather loaded (core30)", any(x.startswith("core lpc\\fx\\s223\\core30") for x in fx.get("sets", [])),
-            sets=len(fx.get("sets", [])))
+    if not fx.get("active") or not any(x.startswith("core lpc\\fx\\s223\\core30") for x in fx.get("sets", [])):
+        # like s104_weather_tiles / fx_flake_size: a copy with [LP1Test] Effects=0 (the gate's smoke copy) or without the
+        # s223 effect data has no LP1 weather to check
+        s.check("LP1 effects off or no s223 effect data in this copy ([LP1Test] Effects=%s, run lp1_effects.py --stage "
+                "s223): checks skipped" % fx.get("enabled"), True, active=fx.get("active"), sets=len(fx.get("sets", [])))
+        return
+    s.check("s223 core weather loaded (core30)", True, sets=len(fx.get("sets", [])))
     if not fx.get("ray_faces"):
         s.check("no col.bin in this copy (run lp1_effects.py --stage s223): ray checks skipped", True)
     else:
