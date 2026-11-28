@@ -1278,6 +1278,18 @@ def ray_collision(stage):
 UNIT_SETS = [   # (LP1 archive, ESL, our name, materialNo filter, groupNo filter)  LP1 0x0083CF40 / 0x0067D9E0
     ("core.arc", "effect" + B + "sl_HM" + B + "hm__00", "foot_snow", 0, None),        # foot puff, ordinary snow
     ("core.arc", "effect" + B + "sl_HM" + B + "hm__00", "foot_deepsnow", 100, None),  # foot puff, deep snow (variant 100)
+    # SnowFeel 2026-11-28 (lp1_snowfeel.cpp): LP1 0x0067ECE0 ids, path table 0x00C6A1B8; deep snow -> variant 100 (case 3 / 0xC
+    # / 0xE of its switch set materialVariant's second argument)
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__50", "squad_snow", 0, None),       # others' steps (0x4000002B / 31)
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__50", "squad_deepsnow", 100, None),
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__01", "jump_snow", 0, None),        # jump take-off (0x4000027)
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__01", "jump_deepsnow", 100, None),
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__02", "land_snow", 0, None),        # landing (0x4000028)
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__02", "land_deepsnow", 100, None),
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__05", "roll_snow", 0, None),        # roll, motion 0x2A event 0x10 (0x400002A)
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__05", "roll_deepsnow", 100, None),
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__03", "down_snow", 0, None),        # knock-down landing (0x4000029; not spawned yet)
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__03", "down_deepsnow", 100, None),
 ]
 
 
