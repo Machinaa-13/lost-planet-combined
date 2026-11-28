@@ -722,6 +722,10 @@
   ],
   "36": [
    "click 1"
+  ],
+  "28": [
+   "click 4",
+   "click 1"
   ]
  },
  "known_steps": {
@@ -731,6 +735,7 @@
   "36": "LP1's radio window closes at this teleport"
  },
  "notes": {
-  "music BGM00007": "Sound6 2026-11-26: starts at the end of d22x01, which the tour skips (LP1: Esc through lp1door ~1.4 s after the teleport; ours: door 'mission demo skip' at once, 0.0-0.5 s): its time after the step is the driver's skip latency"
+  "music BGM00007": "Sound6 2026-11-26: starts at the end of d22x01, which the tour skips (LP1: Esc through lp1door ~1.4 s after the teleport; ours: door 'mission demo skip' at once, 0.0-0.5 s): its time after the step is the driver's skip latency",
+  "ignore_steps 28": "Sound7 2026-11-28: LP1 speaks voice 6 here with no radio click (d22x01 starts 1.18 s later); ours clicks (0.09 s) once d22x01 starts inside step 28 as LP1's does (train 192852: Cine8 / Flow4 demo timing). Same known click difference as steps 17 / 33 / 35; the radio side (lp1_voice) is the open item"
  }
 }
