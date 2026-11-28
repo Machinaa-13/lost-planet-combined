@@ -57,6 +57,25 @@ void InputBegin(float w, float h, float dt, InputFrame* out);  // gather everyth
 void InputReset();                         // forget held keys (on screen switches)
 void SetCapture(bool on);                  // keep keyboard / mouse / pad away from the game
 
+// Menus 2026-11-28 (Chris: "Scrolling while hovering causes it to change - you should be pressing it, then you would
+// be allowed to scroll or change it with direction keys"). Every "< value >" row list (campaign lobby, MODIFIERS,
+// the settings pages of the main and the pause menu) follows one rule:
+//   - the mouse wheel over a list moves the highlight (the view follows); it never changes a value ...
+//   - ... except on the row being EDITED: a click on a value row starts editing it (the value box lights up, the
+//     arrows turn bright); then the wheel and Left / Right change it. A click on it again, Enter / A, Esc / B / right
+//     click, a click elsewhere or moving to another row ends editing.
+//   - a click on the < or > arrow steps the value once (a deliberate press), without editing.
+//   - keyboard Left / Right and the D-pad / stick change the highlighted row's value directly, as before.
+int WheelSteps(float wheel);               // notches -> whole steps (+ = up; a part notch counts as one)
+void ValueEditMark();                      // a list has a row in the editing state this frame (key hints read it)
+bool ValueEditingNow();
+void ValueChanged();                       // a value row changed (door menu.changes counts them)
+// value box behind a row's value: lit while editing; returns the arrow colour to use
+ImU32 ValueBox(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha, bool editing, float H);
+// door menu.hit*: where the lists drew their rows last frame (tests click / wheel at real row positions)
+enum HitList { HitCampaign = 1, HitModifiers = 2, HitSettings = 3, HitPause = 4 };  // HitPause: the pause menu's left list
+void HitRow(int list, int row, float x0, float y0, float x1, float y1, float vx0, float vx1, float lx, float rx);
+
 // ---------------------------------------------------------------- video backdrop (ui_backdrop.cpp)
 // Copies the title video from the back buffer each frame and draws it with the fill rule: same aspect = as is,
 // otherwise centered at 16:9 with blurred, stretched copies of itself filling the sides.
@@ -79,6 +98,8 @@ void GameKeyboardPoll();                   // game thread, once per keyboard pol
 
 struct StageEntry {
     std::string label;     // shown in the list
+    std::string shortName; // Menus 2026-11-28: the lobby's STAGE value ("Mission 1: A World of Ice - part 2"); "" = label
+    std::string stageId;   // LP1: "s104" (matches a [UI] LastStage written before the names changed)
     std::string detail;    // description line
     int game = 2;          // 1 = Lost Planet (LP1 stage in LP2), 2 = Lost Planet 2
     int episode = 1, area = 8;  // LP2 area to load (LP1 stages: the area they borrow)
@@ -132,6 +153,11 @@ void SettingsStep(int i, int d);
 // Atrium 2026-11-02: in-game pause menu (ui_ingame.cpp; public part in ui_ingame.h)
 void IngameFrame(ImDrawList* dl, float w, float h, float dt, const InputFrame& in);
 bool IngameCapturing();
+// Menus 2026-11-28: the pause menu's MODIFIERS page (ui_menu.cpp's rule list; the host rule CHANGE RULES MID-GAME = On)
+bool PauseRulesShown(bool* readOnly);      // the page exists now; *readOnly = we are a guest (the host's rules)
+bool PauseRulesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, float a, float dt, float x, float y, float w,
+                     float bottom, float H, bool active);   // true = the mouse used the list
+void PauseRulesOpen();
 }  // namespace ui
 void IngameAlertFrame(ImDrawList* dl, float w, float h, float dt, const ui::InputFrame& in);  // Atrium 2026-11-02
 void ReportFrame(ImDrawList* dl, float w, float h, float dt, const ui::InputFrame& in);       // Atrium 2026-11-02 (ui_report.cpp)

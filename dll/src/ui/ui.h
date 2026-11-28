@@ -41,3 +41,9 @@ int EmoteGameMouseButton();    // ... or the mouse button index (3 / 4) when it 
 // Vista 2026-11-02: HUD damage numbers. Called by dev\cheats.cpp's mLife setter hook (game thread) when a unit's life
 // drops; does nothing unless [UI] NewHud=1 and DamageNumbers=1.
 void UiHudLifeChanged(void* unit, float before, float after);
+
+// Menus 2026-11-28: door menu.* (ui_menu.cpp): injected test input for our menus and their state
+namespace ui {
+bool MenuDoorGet(const char* what, double* v);
+bool MenuDoorSet(const char* what, double v);
+}

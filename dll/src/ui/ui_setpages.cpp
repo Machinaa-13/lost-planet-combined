@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 
 void TabReloadKeys();   // ui_tab.cpp: re-read [Controls] ScoreboardKey / ScoreboardPad
 
@@ -179,54 +180,17 @@ const PRow kCamera[] = {
 // ---------------------------------------------------------------- GAMEPLAY (personal feel; host rules are MODIFIERS)
 const PRow kGameplay[] = {
     HEADER("FEEL"),
-    {"SWAP WHILE MOVING", "Keep your momentum through weapon and thermal-energy swaps.", 1,
-     V { OnOff(o, n, feel::g_set.swapWhileMoving); },  // Stride2 2026-11-05: these rows write the [Rules] (MODIFIERS) keys now
-     S { (void)d; auto& s = feel::g_set; s.swapWhileMoving = s.swapUpperBody = !s.swapWhileMoving; IniWrite(L"Rules", L"SwapWhileMoving", s.swapWhileMoving ? "On" : "Off"); }, nullptr},
+    // Menus 2026-11-28 (Chris: host modifiers are set in the campaign lobby ONLY): the [Rules] rows that were here
+    // (swap while moving / sprinting, reload canceling / through a jump, grapple in the air / range / chain, shoot while
+    // grappling, sprint any direction, LP1 AI partners, squad weapon drops, T-ENG supplier) live only in MODIFIERS now.
     {"SWAP IN THE AIR", "Swap weapons mid-jump (and in other moves), on the upper body.", 0, V { OnOff(o, n, feel::g_set.swapInAir); },
      S { (void)d; auto& s = feel::g_set; s.swapInAir = !s.swapInAir; IniWrite(L"Feel", L"SwapInAir", s.swapInAir ? "1" : "0"); }, nullptr},
-    {"RELOAD CANCELING", "A swap, T-ENG, melee, roll or grapple cancels a reload at once; past 60% of the reload you keep "
-                         "the new magazine.", 0, V { OnOff(o, n, feel::g_set.reloadCancel); },
-     S { (void)d; auto& s = feel::g_set; s.reloadCancel = !s.reloadCancel; IniWrite(L"Rules", L"ReloadCancel", s.reloadCancel ? "On" : "Off"); }, nullptr},
-    {"RELOAD THROUGH A JUMP", "A jump doesn't stop the reload: the upper body keeps reloading.", 0, V { OnOff(o, n, feel::g_set.reloadThroughJump); },
-     S { (void)d; auto& s = feel::g_set; s.reloadThroughJump = !s.reloadThroughJump; IniWrite(L"Rules", L"ReloadThroughJump", s.reloadThroughJump ? "On" : "Off"); }, nullptr},
-    {"GRAPPLE IN THE AIR", "Fire the grapple mid-jump when the reticle is on a grapple point.", 0, V { OnOff(o, n, feel::g_set.grappleInAir); },
-     S { (void)d; auto& s = feel::g_set; s.grappleInAir = !s.grappleInAir; IniWrite(L"Rules", L"GrappleInAir", s.grappleInAir ? "On" : "Off"); }, nullptr},
-    // Stride2 2026-11-03: omni sprint, grapple range / chain (feel\sprint.cpp, feel\grapple.cpp)
-    {"SPRINT ANY DIRECTION", "Sprint with any movement key or stick direction, not only forward.", 0, V { OnOff(o, n, feel::g_set.sprintOmni); },
-     S { (void)d; auto& s = feel::g_set; s.sprintOmni = !s.sprintOmni; IniWrite(L"Rules", L"SprintOmni", s.sprintOmni ? "On" : "Off"); }, nullptr},
-    {"GRAPPLE RANGE", "How far the grapple reaches. LP2's own is 11 m.", 0,
-     V { float r = feel::g_set.grappleRange; sprintf_s(o, n, "%.0f m", (r <= 10.f ? 1100.f * r : r) / 100.f); },
-     S { auto& s = feel::g_set; float r = s.grappleRange > 10.f ? s.grappleRange / 1100.f : s.grappleRange;
-         s.grappleRange = Step(r, d, 0.25f, 1.f, 3.f); WriteF(L"Rules", L"GrappleRange", s.grappleRange); }, nullptr},
-    {"GRAPPLE CHAIN", "Fire the grapple again as you hop off the top of a grapple pull.", 0, V { OnOff(o, n, feel::g_set.grappleChain); },
-     S { (void)d; auto& s = feel::g_set; s.grappleChain = !s.grappleChain; IniWrite(L"Rules", L"GrappleChain", s.grappleChain ? "On" : "Off"); }, nullptr},
-    // Stride2 2026-11-03 round 6: swap while sprinting, shoot while grappling
-    {"SWAP WHILE SPRINTING", "Swap weapons or T-ENG during a sprint without stopping it.", 0, V { OnOff(o, n, feel::g_set.sprintSwap); },
-     S { (void)d; auto& s = feel::g_set; s.sprintSwap = !s.sprintSwap; IniWrite(L"Rules", L"SprintSwap", s.sprintSwap ? "On" : "Off"); }, nullptr},
-    {"SHOOT WHILE GRAPPLING", "Aim and fire while the grapple reels you in, as you hop off the top and while hanging.", 0,
-     V { OnOff(o, n, feel::g_set.grappleShoot); },
-     S { (void)d; auto& s = feel::g_set; s.grappleShoot = !s.grappleShoot; IniWrite(L"Rules", L"GrappleShoot", s.grappleShoot ? "On" : "Off"); }, nullptr},
     // Post2 2026-11-06: data posts (feel\datapost.cpp), personal
     {"DATA POST: HOLD TO ACTIVATE", "Holding the action key or button at a data post captures it as fast as tapping quickly. "
                                     "Off: LP2's own (a held key counts once, so you have to tap).", 0,
      V { OnOff(o, n, feel::g_set.dataPostHold); },
      S { (void)d; auto& s = feel::g_set; s.dataPostHold = !s.dataPostHold; IniWrite(L"Feel", L"DataPostHold", s.dataPostHold ? "1" : "0"); }, nullptr},
     HEADER("PARTNERS AND HINTS"),
-    // Flow 2026-11-24: the LP1 AI partners host rule (MODIFIERS) here too, so the host can change it mid-game
-    {"LP1 AI PARTNERS", "Host rule. Lost Planet missions: Off (as in LP1) = Wayne alone plus Mission 0's scripted squad; "
-                        "On = LP2's AI partners. Takes effect at the next stage start or checkpoint restart.", 0,
-     V { Put(o, n, _stricmp(IniStr(L"Rules", L"Lp1Partners", "Off").c_str(), "On") ? "Off" : "On"); },
-     S { (void)d; IniWrite(L"Rules", L"Lp1Partners", _stricmp(IniStr(L"Rules", L"Lp1Partners", "Off").c_str(), "On") ? "On" : "Off"); }, nullptr},
-    // Drops 2026-11-26: the squad weapon drops host rule (MODIFIERS) here too, read live by lp1\lp1_squaddrop.cpp
-    {"SQUAD WEAPON DROPS", "Host rule. Lost Planet missions: On = a fallen squad soldier drops his machine gun and grenades "
-                           "as pickups; LP1 = LP1's rule, his weapons vanish with the body. Applies to the next death.", 0,
-     V { Put(o, n, _stricmp(IniStr(L"Rules", L"SquadDrops", "On").c_str(), "LP1") ? "On" : "LP1"); },
-     S { (void)d; IniWrite(L"Rules", L"SquadDrops", _stricmp(IniStr(L"Rules", L"SquadDrops", "On").c_str(), "LP1") ? "LP1" : "On"); }, nullptr},
-    // Supplier 2026-11-26: the T-ENG SUPPLIER host rule (MODIFIERS) here too, read live by teng_supplier.cpp
-    {"T-ENG SUPPLIER", "Host rule, both campaigns. On = every player carries LP2's T-ENG Supplier; Off = none at spawn or "
-                       "respawn, and taken away now (if in your hand, when you put it away). AI partners keep theirs.", 0,
-     V { Put(o, n, _stricmp(IniStr(L"Rules", L"TEngSupplier", "On").c_str(), "Off") ? "On" : "Off"); },
-     S { (void)d; IniWrite(L"Rules", L"TEngSupplier", _stricmp(IniStr(L"Rules", L"TEngSupplier", "On").c_str(), "Off") ? "Off" : "On"); }, nullptr},
     {"PARTNER CATCH-UP", "AI partners left far behind are moved up to you (offline).", 1,
      V { OnOff(o, n, IniInt(L"Coop", L"PartnerCatchUp", 1) != 0); },
      S { (void)d; IniWrite(L"Coop", L"PartnerCatchUp", IniInt(L"Coop", L"PartnerCatchUp", 1) ? "0" : "1"); }, nullptr},
@@ -413,6 +377,7 @@ int g_sel[PCount] = {1, 1, 0, 1, 0, 0, 0};
 int g_top[PCount];
 bool g_swallow;     // a rebind just ended: no navigation until every key is let go
 int g_lastPage = -1;
+int g_edit = -1, g_editPage = -1;  // Menus 2026-11-28: the row being edited (click-to-edit) and its page
 
 int RowCount(int p) { return p == PKeybinds ? KeysRowCount() : kPages[p].n; }
 void View(int p, int i, SetRowView* v) {
@@ -445,6 +410,7 @@ void DoStep(int p, int i, int d) {
     const PRow& r = kPages[p].rows[i];
     if (!r.step || r.applies == 2 || (r.grey && r.grey())) return;
     r.step(d);
+    ValueChanged();  // Menus 2026-11-28: door menu.changes
     char b[96] = "";
     if (r.value) r.value(b, sizeof(b));
     Log("settings: %s = %s", r.label, b);
@@ -484,6 +450,7 @@ bool SettingsPagesStep(int d) {
     return true;
 }
 bool SettingsPagesBusy() { return KeysCapturing(); }
+int SettingsPagesEditRow() { return g_editPage == g_page ? g_edit : -1; }
 
 bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, float a, float dt, float H, float x, float y,
                         float w, float bottom, float helpX, float helpY, float helpW, bool active) {
@@ -571,16 +538,36 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
     int& top = g_top[page];
     int delta = 0;
     bool accept = false;
+    // Menus 2026-11-28: click-to-edit (ui_internal.h). The wheel over the list moves the highlight; a click on a value
+    // row edits it (lit value box), then the wheel / Left / Right change it; < > clicks step once; Left / Right on the
+    // keyboard / pad change the highlighted row directly. Rows without arrows (KEYBINDS, actions) act on a click.
+    if (g_editPage != page) { g_edit = -1; g_editPage = page; }
+    auto move = [&](int d) { int s = sel; for (int k = 0; k < n; k++) { s = (s + n + d) % n; if (Selectable(page, s)) break; } sel = s; };
+    bool follow = false;
     if (active && !capturing && n > 0) {
-        if (nv & NavUp) { int s = sel; for (int k = 0; k < n; k++) { s = (s + n - 1) % n; if (Selectable(page, s)) break; } sel = s; }
-        if (nv & NavDown) { int s = sel; for (int k = 0; k < n; k++) { s = (s + 1) % n; if (Selectable(page, s)) break; } sel = s; }
+        if (nv & NavUp) { move(-1); follow = true; }
+        if (nv & NavDown) { move(1); follow = true; }
         delta = (nv & NavLeft) ? -1 : (nv & NavRight) ? 1 : 0;
         accept = (nv & NavAccept) != 0;
         *nav &= ~(NavUp | NavDown | NavLeft | NavRight | NavAccept);
     }
+    if (g_edit >= 0 && (g_edit != sel || capturing || !active))
+        g_edit = -1;   // moved to another row (or the pause menu's focus went elsewhere)
+    if (g_edit >= 0 && (accept || (nv & NavBack))) {   // Enter / A, Esc / B / right click: done editing (Back stays here)
+        Log("settings: editing done (%s)", accept ? "enter" : "back");
+        g_edit = -1;
+        accept = false;
+        *nav &= ~NavBack;
+    }
     bool overList = Inside(in, ImVec2(x - H * 0.02f, y0), ImVec2(x + w, listBottom));
-    if (n > visible && overList && in.wheel != 0.f && !capturing) top -= (int)(in.wheel * 3.f);
-    else if (active && !capturing && (nv & (NavUp | NavDown))) {
+    int ws = capturing ? 0 : WheelSteps(in.wheel);
+    if (ws && g_edit >= 0) delta = ws > 0 ? 1 : -1;                     // editing: the wheel changes the value
+    else if (ws && overList && n > 0) {                                 // else it moves the highlight
+        for (int k = 0; k < abs(ws); k++) move(ws > 0 ? -1 : 1);
+        follow = true;
+        used = true;
+    }
+    if (follow) {
         if (sel < top + 1) top = sel - 1;
         if (sel >= top + visible - 1) top = sel - visible + 2;
     }
@@ -589,6 +576,7 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
     float right = x + w - H * 0.02f;
     float col2 = page == PKeybinds ? H * 0.15f : 0.f;  // controller column
     SetRowView selView;
+    bool clickUsed = false;
     for (int i = top; i < n && i < top + visible; i++) {
         SetRowView v;
         View(page, i, &v);
@@ -600,12 +588,14 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
         }
         ImVec2 p0(x - H * 0.012f, ry - H * 0.004f), p1(x + w, ry + rowH - H * 0.006f);
         bool hov = !capturing && Inside(in, p0, p1);
-        if (hov && (in.mouseMoved || in.click || in.wheel != 0.f)) { sel = i; used = true; }
+        if (hov && in.mouseMoved && g_edit < 0) { sel = i; used = true; }   // hover highlights (not while editing)
         bool isSel = (active || used) && i == sel;
         if (isSel) {
             selView = v;
             dl->AddRectFilled(p0, p1, Alpha(IM_COL32(255, 122, 26, 55), a));
             dl->AddRectFilled(ImVec2(p0.x - H * 0.005f, p0.y), ImVec2(p0.x, p1.y), Alpha(col::Orange, a));
+        } else if (hov) {
+            dl->AddRectFilled(p0, p1, Alpha(IM_COL32(255, 122, 26, 22), a));   // hover glow
         }
         float ty2 = ry + (rowH - H * 0.006f - fs) * 0.5f - H * 0.002f;
         ImU32 lc = v.grey ? col::Muted : isSel ? col::OrangeText : col::Ice;
@@ -617,6 +607,8 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
         val = TextWidth(rf, val.c_str()) > vmax ? val.substr(0, 14) + "..." : val;
         float vw = TextWidth(rf, val.c_str());
         float vx = v.keycaps ? vRight - vw - pad * 2.f : vRight - (v.arrows ? aw * 2.f : 0.f) - vw;
+        bool editing = g_edit == i;
+        float lxA = -1.f, rxA = -1.f;
         if (v.keycaps) {
             bool blinkOn = !v.blink || fmodf((float)ImGui::GetTime(), 0.8f) < 0.5f;
             if (val != "-" && !v.blink) {
@@ -630,23 +622,38 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
                 Text(dl, Font::Small, ImVec2(right - w2, ty2 + (fs - FontSize(Font::Small)) * 0.5f), Alpha(v.grey ? col::Muted : col::IceDim, a), v.value2.c_str());
             }
         } else if (!val.empty()) {
+            ImVec2 l0(vx - aw * 2.f, ty2), r0(vRight - aw, ty2);
+            ImU32 ac = Alpha(col::Orange, a);
+            if (isSel && v.arrows) ac = ValueBox(dl, ImVec2(l0.x - aw * 0.6f, p0.y + H * 0.003f), ImVec2(vRight + aw * 0.6f, p1.y - H * 0.003f), a, editing, H);
             Text(dl, rf, ImVec2(vx, ty2), Alpha(v.grey ? col::Muted : isSel ? col::Ice : v.warn ? col::OrangeText : col::IceDim, a), val.c_str());
+            if (v.arrows) { lxA = l0.x + aw * 0.5f; rxA = r0.x + aw * 0.5f; }
             if (isSel && v.arrows) {
-                ImVec2 l0(vx - aw * 2.f, ty2), r0(vRight - aw, ty2);
-                Text(dl, rf, l0, Alpha(col::Orange, a), "<");
-                Text(dl, rf, r0, Alpha(col::Orange, a), ">");
-                if (in.click && Inside(in, ImVec2(l0.x - aw, l0.y), ImVec2(l0.x + aw * 2.f, l0.y + fs))) { delta = -1; hov = false; }
-                if (in.click && Inside(in, ImVec2(r0.x - aw, r0.y), ImVec2(r0.x + aw * 2.f, r0.y + fs))) { delta = 1; hov = false; }
+                Text(dl, rf, l0, ac, "<");
+                Text(dl, rf, r0, ac, ">");
+                if (in.click && Inside(in, ImVec2(l0.x - aw, l0.y), ImVec2(l0.x + aw * 2.f, l0.y + fs))) { delta = -1; hov = false; clickUsed = true; }
+                if (in.click && Inside(in, ImVec2(r0.x - aw, r0.y), ImVec2(r0.x + aw * 2.f, r0.y + fs))) { delta = 1; hov = false; clickUsed = true; }
             }
         }
+        HitRow(HitSettings, i, p0.x, p0.y, p1.x, p1.y, v.keycaps || val.empty() ? 0.f : vx, v.keycaps || val.empty() ? 0.f : vx + vw, lxA, rxA);
         float lmax = vx - x - H * 0.02f - (v.arrows && isSel ? aw * 2.f : 0.f);
         std::string lab = v.label;
         while (lab.size() > 3 && TextWidth(rf, lab.c_str(), fs * 0.04f) > lmax) lab.pop_back();
         if (lab.size() < v.label.size()) lab += "...";
         Text(dl, rf, ImVec2(x, ty2), Alpha(lc, a), lab.c_str(), fs * 0.04f);
-        if (hov && in.click) { sel = i; accept = true; }
-        if (hov && in.wheel != 0.f && n <= visible && v.arrows) delta = in.wheel > 0 ? 1 : -1;
+        if (hov && in.click) {
+            clickUsed = true;
+            sel = i;
+            used = true;
+            if (v.arrows && !v.keycaps) {   // a value row: start (or end) editing; nothing changes yet
+                g_edit = editing ? -1 : i;
+                Log("settings: %s %s", v.label.c_str(), g_edit >= 0 ? "editing" : "editing done (click)");
+            } else {
+                accept = true;              // KEYBINDS rebind, actions
+            }
+        }
     }
+    if (in.click && !clickUsed && g_edit >= 0) { g_edit = -1; Log("settings: editing done (click elsewhere)"); }
+    if (g_edit >= 0) ValueEditMark();
     if (page == PKeybinds && n > 0) {  // column titles over the keybinds
         float hy = stripBottom + H * 0.018f;
         const char* t1 = "KEY";
@@ -669,7 +676,7 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
     // ---- help
     if (!active && !used && compact) {
         Wrapped(dl, Font::Small, ImVec2(x, listBottom + H * 0.02f), Alpha(col::Muted, a),
-                "Press ENTER / A or click a row to change settings. Q / E (LB / RB): pages.", w);
+                "ENTER / A or a click on a row to change settings (click, then the wheel or < >). Q / E (LB / RB): pages.", w);
         return used;
     }
     float hx = compact ? x : helpX, hy = compact ? listBottom + H * 0.015f : helpY, hw = compact ? w : helpW;

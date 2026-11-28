@@ -33,4 +33,7 @@ void Lp1ObjectivesInstall();          // Lp1MissionInstall (marked): reads the d
 void Lp1ObjectivesTick();             // game thread, every frame (ui IngameGameThread); evaluates every 0.25 s
 bool Lp1ObjectivesNow(Lp1ObjState* out);   // any thread: copy of the last evaluation
 bool Lp1RundownFor(int mission, Lp1ObjState* out);   // Flow 2026-11-24: mission N's intermission rundown (rd* fields)
-bool Lp1ObjectivesReload(std::string* why);   // re-read lpc\lp1_objectives.json (door / tests)
+bool Lp1ObjectivesReload(std::string* why);
+// Menus 2026-11-28: LP1's own title of mission 0..11 ("Prologue", "A World of Ice" ...; LP1's mission select, msg_eng_00
+// #359 + m), "" when the data has none. The campaign lobby names LP1 stages with it.
+std::string Lp1MissionTitle(int mission);   // re-read lpc\lp1_objectives.json (door / tests)

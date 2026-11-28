@@ -15,6 +15,10 @@
 #include "../dev/warp.h"
 #include "../dev/shotcam.h"  // Lens 2026-11-02: door shot.hideHud
 #include "ui_cutscene.h"   // Cine2 2026-11-08
+#include "../lp1/lp1_objectives.h"  // Menus 2026-11-28: Lp1MissionTitle (LP1's own mission names)
+#include <map>
+#include <cctype>
+#include <cstdlib>
 #include <atomic>
 #include <cstdio>
 
@@ -101,6 +105,45 @@ void BuildStageLists(std::vector<StageEntry>* lp1, std::vector<StageEntry>* lp2)
         }
         fclose(f);
     }
+    // Menus 2026-11-28 (Chris: "Mission 0: NEVEC Research Facility (?) ..." looks messy): stages.txt's mission titles
+    // are the PDA's (one of them a guess, marked "(?)"; Mission 1's "Akrid Hive" is its destination line). Use LP1's own
+    // mission names (LP1's mission select: Prologue, A World of Ice, Stronghold Assault ...; lpc\lp1_objectives.json
+    // from the player's LP1), drop "(?)", and give the lobby row a short name without the place and stage id.
+    // "Mission 6 A: <title> - part 2 - Dome interior (s222)": prefix, title, " - part K", " - place", " (sNNN)".
+    {
+        std::map<std::string, int> parts;  // "Mission 6 A" -> stages in it
+        auto prefixOf = [](const std::string& l) { size_t c = l.find(':'); return c == std::string::npos ? std::string() : l.substr(0, c); };
+        for (auto& e : *lp1) { std::string p = prefixOf(e.label); if (!p.empty()) parts[p]++; }
+        for (auto& e : *lp1) {
+            size_t op = e.label.rfind(" (s");
+            if (op != std::string::npos && e.label.back() == ')') e.stageId = e.label.substr(op + 2, e.label.size() - op - 3);
+            std::string prefix = prefixOf(e.label);
+            if (prefix.rfind("Mission ", 0) != 0) {  // "extra - Snowfield (s211)": as it is, without "(?)"
+                size_t q = e.label.find(" (?)");
+                if (q != std::string::npos) e.label.erase(q, 4);
+                continue;
+            }
+            int m = atoi(prefix.c_str() + 8);
+            std::string rest = e.label.substr(prefix.size() + 1);          // " <title> - part K - place (sNNN)"
+            size_t pp = rest.find(" - part ");
+            std::string tail = pp == std::string::npos ? std::string() : rest.substr(pp);   // " - part K - place (sNNN)"
+            std::string title = pp == std::string::npos ? rest : rest.substr(0, pp);
+            while (!title.empty() && title[0] == ' ') title.erase(0, 1);
+            size_t q = title.find(" (?)");
+            if (q != std::string::npos) title.erase(q, 4);
+            std::string own = Lp1MissionTitle(m);
+            if (!own.empty()) title = own;
+            std::string partText;  // " - part K" (only when the mission has more than one stage)
+            if (!tail.empty()) {
+                size_t k = 8;  // after " - part "
+                while (k < tail.size() && isdigit((unsigned char)tail[k])) k++;
+                if (parts[prefix] > 1) partText = tail.substr(0, k);
+                else tail = tail.substr(k);  // one stage: "Mission 0: Prologue - Metal facility (s223)"
+            }
+            e.label = prefix + ": " + title + tail;
+            e.shortName = prefix + ": " + title + partText;
+        }
+    }
     // LP2: the area table (0x017465F8, 194 x 16 bytes: flags, episode, part, chapter, link, info, name).
     // One entry per chapter (episode + part): its first playable area. Part 0 of episode 1 is the prologue mission.
     unsigned progress = CampaignProgress();
@@ -168,7 +211,7 @@ bool StartCampaign(const StageEntry& st, int difficulty, bool pad, std::string* 
     char d[8];
     sprintf_s(d, "%d", difficulty);
     IniWrite(L"UI", L"LastGame", st.game == 1 ? "1" : "2");
-    IniWrite(L"UI", L"LastStage", st.label.c_str());
+    IniWrite(L"UI", L"LastStage", st.label.c_str());  // (Menus 2026-11-28: matched by label, or by its "(sNNN)" id)
     IniWrite(L"UI", L"LastDifficulty", d);
     Log("ui: start %s (game %d, episode %d, area %d, table %s, difficulty %d = LP2 %d, %s, %s) through Warp",
         st.label.c_str(), st.game, st.episode, st.area, st.lp1Table.empty() ? "-" : st.lp1Table.c_str(), difficulty,

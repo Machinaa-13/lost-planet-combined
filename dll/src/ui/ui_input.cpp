@@ -10,6 +10,8 @@
 #include <dinput.h>
 #include <xinput.h>
 #include <atomic>
+#include <cmath>
+#include <cstring>
 
 namespace ui {
 
@@ -113,12 +115,88 @@ static unsigned VkNav() {
 }
 static unsigned g_vkPrev;
 
+// ---------------------------------------------------------------- Menus 2026-11-28: click-to-edit value rows
+static unsigned g_frameNo, g_editMark = ~0u;
+static std::atomic<long> g_changes;
+int WheelSteps(float wheel) {
+    if (wheel == 0.f) return 0;
+    int s = (int)roundf(wheel);
+    return s != 0 ? s : wheel > 0.f ? 1 : -1;
+}
+void ValueEditMark() { g_editMark = g_frameNo; }
+bool ValueEditingNow() { return g_editMark == g_frameNo; }
+void ValueChanged() { g_changes++; }
+
+// door menu.hit*: the rows the lists drew (this frame -> g_hitLast at the next InputBegin)
+struct RowHitRec { int list, row; float x0, y0, x1, y1, vx0, vx1, lx, rx; };
+static RowHitRec g_hitCur[96], g_hitLast[96];
+static int g_hitCurN, g_hitLastN;
+static SRWLOCK g_hitLock = SRWLOCK_INIT;
+static int g_hitList = HitModifiers, g_hitRow;
+void HitRow(int list, int row, float x0, float y0, float x1, float y1, float vx0, float vx1, float lx, float rx) {
+    if (g_hitCurN < 96) g_hitCur[g_hitCurN++] = {list, row, x0, y0, x1, y1, vx0, vx1, lx, rx};
+}
+
+// door menu.* test input (never real input): absolute cursor, clicks, wheel notches, nav presses; taken by the next
+// InputBegin as if it came from the mouse / keyboard / controller
+static std::atomic<bool> g_injPos;
+static std::atomic<long> g_injX, g_injY, g_injWheel;  // wheel in 1/120 notches
+static std::atomic<unsigned> g_injClicks, g_injNav;
+static std::atomic<int> g_injPad{-1};
+
+bool InputDoorGet(const char* w, double* v) {
+    if (!strcmp(w, "mx")) { *v = g_cx; return true; }
+    if (!strcmp(w, "my")) { *v = g_cy; return true; }
+    if (!strcmp(w, "changes")) { *v = (double)g_changes.load(); return true; }
+    if (!strcmp(w, "editing")) { *v = g_editMark + 1 >= g_frameNo && g_editMark != ~0u ? 1 : 0; return true; }
+    if (!strcmp(w, "hitList")) { *v = g_hitList; return true; }
+    if (!strcmp(w, "hitRow")) { *v = g_hitRow; return true; }
+    if (!strncmp(w, "hit", 3)) {  // hitY / hitX / hitVX / hitLX / hitRX / hitShown of (hitList, hitRow), -1 = not drawn
+        AcquireSRWLockShared(&g_hitLock);
+        const RowHitRec* r = nullptr;
+        for (int i = 0; i < g_hitLastN; i++) if (g_hitLast[i].list == g_hitList && g_hitLast[i].row == g_hitRow) r = &g_hitLast[i];
+        double out = -1;
+        if (r) {
+            if (!strcmp(w, "hitShown")) out = 1;
+            else if (!strcmp(w, "hitY")) out = (r->y0 + r->y1) * 0.5;
+            else if (!strcmp(w, "hitX")) out = r->x0 + (r->x1 - r->x0) * 0.2;  // on the label
+            else if (!strcmp(w, "hitVX")) out = r->vx1 > r->vx0 ? (r->vx0 + r->vx1) * 0.5 : -1;
+            else if (!strcmp(w, "hitLX")) out = r->lx;
+            else if (!strcmp(w, "hitRX")) out = r->rx;
+        } else if (!strcmp(w, "hitShown")) out = 0;
+        ReleaseSRWLockShared(&g_hitLock);
+        *v = out;
+        return true;
+    }
+    return false;
+}
+bool InputDoorSet(const char* w, double v) {
+    if (!strcmp(w, "mx")) { g_injX = (long)v; g_injY = (long)g_cy; g_injPos = true; return true; }
+    if (!strcmp(w, "my")) { g_injY = (long)v; if (!g_injPos) g_injX = (long)g_cx; g_injPos = true; return true; }
+    if (!strcmp(w, "click")) { g_injClicks |= 1; return true; }
+    if (!strcmp(w, "rclick")) { g_injClicks |= 2; return true; }
+    if (!strcmp(w, "wheel")) { g_injWheel += (long)(v * 120.0); return true; }
+    if (!strcmp(w, "nav")) { g_injNav |= (unsigned)v; g_injPad = 0; return true; }       // keyboard-style press
+    if (!strcmp(w, "padNav")) { g_injNav |= (unsigned)v; g_injPad = 1; return true; }    // controller-style press
+    if (!strcmp(w, "hitList")) { g_hitList = (int)v; return true; }
+    if (!strcmp(w, "hitRow")) { g_hitRow = (int)v; return true; }
+    return false;
+}
+
 void InputBegin(float w, float h, float dt, InputFrame* out) {
     InputFrame f;
     static float xiWait;
     if (!g_xinputDone && (xiWait += dt) > 1.f) { xiWait = 0; TryHookXInput(); }
+    g_frameNo++;
+    AcquireSRWLockExclusive(&g_hitLock);
+    memcpy(g_hitLast, g_hitCur, sizeof(RowHitRec) * g_hitCurN);
+    g_hitLastN = g_hitCurN;
+    g_hitCurN = 0;
+    ReleaseSRWLockExclusive(&g_hitLock);
     g_kbPressed = 0;  // (DirectInput keys: not used for navigation, see VkNav)
     unsigned vk = VkNav();
+    unsigned injNav = g_injNav.exchange(0);
+    int injPad = g_injPad.exchange(-1);
     unsigned pressed = vk & ~g_vkPrev;
     g_vkPrev = vk;
     g_kbHeld = vk;
@@ -137,13 +215,22 @@ void InputBegin(float w, float h, float dt, InputFrame* out) {
         g_holdTime = g_repeatTime = 0;
     }
     g_heldPrev = held;
-    f.nav = pressed;
+    f.nav = pressed | injNav;  // Menus 2026-11-28: + door test presses
     f.held = held;
 
-    long dx = g_dx.exchange(0), dy = g_dy.exchange(0), wh = g_wheel.exchange(0);
-    unsigned clicks = g_mouseClicks.exchange(0);
+    long dx = g_dx.exchange(0), dy = g_dy.exchange(0), wh = g_wheel.exchange(0) + g_injWheel.exchange(0);
+    unsigned clicks = g_mouseClicks.exchange(0) | g_injClicks.exchange(0);
     float speed = h / 1000.f;
     if (g_cx < 0) { g_cx = w * 0.5f; g_cy = h * 0.5f; }
+    if (g_injPos.exchange(false)) {  // door menu.mx / my: the cursor jumps there (counts as a mouse move)
+        g_cx = (float)g_injX.load(); g_cy = (float)g_injY.load();
+        g_cx = g_cx < 0 ? 0 : g_cx > w - 1 ? w - 1 : g_cx;
+        g_cy = g_cy < 0 ? 0 : g_cy > h - 1 ? h - 1 : g_cy;
+        f.mouseMoved = true;
+        g_idleCursor = 0;
+        g_lastPad = false;
+    }
+    if (wh) g_idleCursor = 0;  // a wheel turn is mouse use (the cursor shows, so the wheel finds the list under it)
     if (dx || dy) {
         g_cx += dx * speed; g_cy += dy * speed;
         g_cx = g_cx < 0 ? 0 : g_cx > w - 1 ? w - 1 : g_cx;
@@ -156,6 +243,7 @@ void InputBegin(float w, float h, float dt, InputFrame* out) {
     }
     if (clicks) { g_idleCursor = 0; g_lastPad = false; }
     if (pressed && !padEdge) g_lastPad = false;
+    if (injNav) g_lastPad = injPad == 1;
     f.mouseX = g_cx; f.mouseY = g_cy;
     f.click = (clicks & 1) != 0;
     f.rclick = (clicks & 2) != 0;

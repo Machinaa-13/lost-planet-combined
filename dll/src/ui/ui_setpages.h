@@ -39,6 +39,7 @@ bool SettingsPagesBusy();               // a rebind is waiting for its key (call
 int SettingsPagesSel();                 // Expo 2026-11-07: the selected row of the page showing (door keys.sel)
 bool SettingsPagesSelect(int row);      // Expo 2026-11-07: select a row (headers refused), scrolls to it
 bool SettingsPagesStep(int d);          // Expo 2026-11-07: left (-1) / right (+1) on the selected row, as the menu does
+int SettingsPagesEditRow();             // Menus 2026-11-28: the row being edited (click-to-edit), -1 none
 
 // in-game hint mode row (ui_ingame.cpp, Atrium's [UI] Hints)
 bool IngameHintsRowAvailable();
