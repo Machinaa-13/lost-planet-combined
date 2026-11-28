@@ -20,7 +20,7 @@ source-files\\LP2\\nativePC\\arcLp2Xml\\autoArc\\<area>_scr.arc. Writes only new
 Idempotent; re-running rewrites the same outputs. The texture .tex files themselves come from build_stage.py (track A
 / job 04) and must already exist under lpc\\scr\\stage1\\<stage>\\.
 """
-import argparse, json, os, struct, sys
+import argparse, hashlib, json, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mtlib, lp1_mod
@@ -596,6 +596,9 @@ def void_colour(fc):
 # one (pinwheel of triangles on the inside walls). LP1 models with LOD masks: s102_10, s104 (11 models), s111_s,
 # s113, s121; s104 / s102 / s121 have far-only geometry, so they keep both sets.
 LP1_LOD_MODELS = {"scr\\stage1\\s111\\s111_s", "scr\\stage1\\s113\\s113"}
+# Hive3 2026-11-26: of those, models converted with LP1's near set only (far meshes left out, near meshes on every LP2
+# LOD level): LP2 picked the far set for s111_s at every s111 view (lp1_mod.convert lp1_lod="near" note).
+LP1_NEAR_ONLY_MODELS = {"scr\\stage1\\s111\\s111_s"}
 # Drift2 2026-11-08: post-passes on the written models (run at the end of main(), after the manifest):
 #  - lp1_lodcull.py: far-LOD (0xFE) triangles that lie within 6 m of near geometry are not drawn. s104's far snow
 #    (zimen2 mesh 8) bulged up to 2.8 m over the near snow in front of the parking passage: Chris's "hill at the
@@ -609,7 +612,12 @@ DEEPSNOW_STAGES = {"s104"}
 # (reference shots from game\LP1run at matched views, notes\lp1-look.md "s223 lighting (Lumen2)") shows no light at
 # all from its three magenta "mura" lights (e.g. the far wall of the start room); our bake painted magenta pools there.
 # --point-lights forces the bake anyway.
-NO_POINT_LIGHT_STAGES = {"s223"}
+NO_POINT_LIGHT_STAGES = {"s223", "s111"}
+# Hive3 2026-11-26 (s111-VI rows): s111 too. Real LP1 (LP1r, door pokes of the three uPointLight units, group 2, colour
+# x0 and x30, 8 matched views): the rock, floor, walls and ceiling don't change at all; only units (egg pods, VSs, the
+# sac) do. LP1's scenery is lit by its lightmaps alone; the bake of lights 1 / 2 (pink, from above the boss chamber,
+# unshadowed) was what made ours pinker, brighter and lit the insides of the nest holes. Evidence:
+# work\scratch\hive3\lp1exp\sheet_lp1_base_boost1_boost0.jpg, notes\lp1-look.md "s111 hive look (Hive3)".
 
 # Lumen2 2026-11-03: stages whose LP1 _OM occlusion is baked into the lightmaps by default (--om). s104: real LP1 at 8
 # matched views is far darker inside (open hall grating, garage) than our unoccluded bake; with the _OM the interiors
@@ -1027,6 +1035,106 @@ def bake_all(arc1, root, textures, a, man):
     return baked
 
 
+# Hive3 2026-11-26 (s111 look): stages whose lightmaps are baked per LP1 material, with LP1's own lightmap term:
+#   LM.rgb * LM.a * range * gXfLightMapScale (material +0x50) * lerp(1, OM, material +0x6C)   (lp1-look.md §1 / §3)
+# instead of one bake per lightmap at a601's flat 1.2. s111's materials sharing s111_03_LM_HQ go from x0.8 (sac,
+# chamber walls) to x3.0 / x3.5 (the boss chamber floor and the core glow), the cave is x0.74 / x0.82. The material's
+# LP2 scale stays the template's (1.2, x the headroom below), so the stage keeps its overall level for the look fit.
+# Headroom (off: LP1_MATERIAL_LM_HEADROOM_MAX 1.0): a variant whose p99.9 texel is above 1 can be baked divided by it
+# (BC1 holds 0..1) with the material's +0x50 multiplied by it. Baking the scale into the texels also keeps low values'
+# colour (s111's chamber lightmap is ~0.12 before x3.5: BC1 turned
+# (255, 243, 222) x 0.12 grey). The _OM term only with --om / OM_STAGES, as for the shared bake: s111 A/B (25 views,
+# fitted look, LP2m): without it mean |luma - LP1| 7.6, with it 9.2 (start tunnel darker, BC1 speckle in the chamber).
+LP1_MATERIAL_LM_STAGES = {"s111"}
+# Headroom cap: A/B in LP2m (fitted look, 12 views): 1.0 -> mean |luma - LP1| 7.0, 2.5 -> 7.6, 5.0 -> 7.4; above 1 the
+# chamber floor (0.12 x 3.5 = 0.42) is stored lower and BC1 paints green / purple blotches into it; the clipped core
+# texels (x3.5 up to 4.9) didn't make LP1's glowing ceiling patch any brighter either (bloom / effects). So 1.0 = off.
+LP1_MATERIAL_LM_HEADROOM_MAX = 1.0
+
+
+def _lm_peak(src, scale, om, blend, q=0.999):
+    """q-quantile of rgb * a * scale * occ over the top mip of a converted LP1 lightmap (BC3 / BC1)"""
+    a, b, c, fmt = struct.unpack_from("<IIII", src, 4)
+    w, h = (b >> 17) & 0x1FFF, c & 0x1FFF
+    bc1 = fmt != 32
+    off = struct.unpack_from("<I", src, 0x14)[0]
+    bs = 8 if bc1 else 16
+    bw = max(1, (w + 3) // 4)
+    vals = []
+    for k in range(bw * max(1, (h + 3) // 4)):
+        blk = (_dxt1_block if bc1 else _dxt5_block)(src[off + bs * k:off + bs * k + bs])
+        bx, by = (k % bw) * 4, (k // bw) * 4
+        for i, ((r, g, bb), al) in enumerate(blk):
+            x, y = min(w - 1, bx + i % 4), min(h - 1, by + i // 4)
+            occf = 1.0
+            if om:
+                ow, oh, og = om
+                occf = 1.0 + blend * (og[min(oh - 1, y * oh // h) * ow + min(ow - 1, x * ow // w)] / 255.0 - 1.0)
+            vals.append(max(r, g, bb) / 255.0 * (al if not bc1 else 255) / 255.0 * scale * occf)
+    vals.sort()
+    return vals[min(len(vals) - 1, int(q * len(vals)))]
+
+
+def lp1_material_lightmaps(e, mdl, rep, root, a, man):
+    """Hive3 2026-11-26: per-material lightmaps for LP1_MATERIAL_LM_STAGES (see above). Returns the new model bytes."""
+    m1 = lp1_mod.lp1_geo.Lp1Model(e.data)
+    mats1 = lp1_mod.lp1_materials(m1)
+    f32 = lambda u: struct.unpack("<f", struct.pack("<I", u))[0]
+    u32 = lambda x: struct.unpack("<I", struct.pack("<f", x))[0]
+    cache_p = os.path.join(mtlib.WORK, "scratch", "lp1port-B", "bake_cache.json")
+    os.makedirs(os.path.dirname(cache_p), exist_ok=True)
+    cache = json.load(open(cache_p)) if os.path.exists(cache_p) else {}
+    done, rows = {}, man.setdefault("lp1_material_lightmaps", {})
+    for w2, mr in zip(mdl.materials, rep["materials"]):
+        li = w2[3 + lp1_mod.SLOT_LM]
+        t = mdl.textures[li - 1] if li else None
+        if mr["kind"] == "unlit" or not t or t not in BAKE_INFO:
+            continue
+        info = BAKE_INFO[t]
+        raw1 = mats1[mr["lp1"]]["raw"]
+        names = [m1.textures[k - 1] if k else None for k in mats1[mr["lp1"]]["slots"]]
+        s = f32(raw1[0x50 // 4])
+        om = names[8] if len(names) > 8 and names[8] and "_OM" in names[8].upper() and a.om else None
+        omp = os.path.join(root, "lpc", om + ".tex") if om else None
+        if omp and not os.path.exists(omp):
+            om = omp = None
+        blend = f32(raw1[0x6C // 4]) if om else 0.0
+        if not (0.01 < s < 50.0):
+            s = 1.0
+        key = (t, round(s, 4), om, round(blend, 4))
+        if key not in done:
+            src = open(info["src"], "rb").read()
+            omg = decode_grey(open(omp, "rb").read()) if omp else None
+            scale = info["scale"] * s
+            ck = "%s|%s|%s|%.4f|%.4f|%s|%g|lp1mat2" % (info["src"], om, os.path.getmtime(info["src"]), scale, blend,
+                                                     os.path.getmtime(omp) if omp else 0, LP1_MATERIAL_LM_HEADROOM_MAX)
+            dst_rel = "%s_m%s" % (t, hashlib.md5(ck.encode()).hexdigest()[:6])
+            dst = os.path.join(root, dst_rel + ".tex")
+            if cache.get(dst, {}).get("key") == ck and os.path.exists(dst):
+                hr = cache[dst]["headroom"]
+            else:
+                if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
+                    sys.exit("work\\STOP present: stopped before the per-material bake of %s (re-run to resume)" % t)
+                hr = min(LP1_MATERIAL_LM_HEADROOM_MAX, max(1.0, _lm_peak(src, scale, omg, blend)))
+                write(dst, bake_lightmap(src, scale / hr, omg, blend))
+                cache[dst] = dict(key=ck, headroom=hr)
+                json.dump(cache, open(cache_p, "w"), indent=0)
+                print("per-material lightmap", dst_rel, "LP1 scale %.3f OM %s blend %.2f headroom %.2f" % (s, om, blend, hr))
+            done[key] = (dst_rel, hr)
+            man["files"].append(dst_rel + ".tex")
+        dst_rel, hr = done[key]
+        if dst_rel not in mdl.textures:
+            mdl.textures.append(dst_rel)
+        w2[3 + lp1_mod.SLOT_LM] = mdl.textures.index(dst_rel) + 1
+        for c in range(3):
+            w2[20 + c] = u32(f32(w2[20 + c]) * hr)
+        rows["%s#%d" % (e.name, mr["lp1"])] = dict(lightmap=dst_rel, lp1_scale=round(s, 3), om=om, blend=round(blend, 3),
+                                                  headroom=round(hr, 3))
+    # lightmaps no material uses any more stay listed (harmless); the model's texture table only gains entries
+    mdl.tex_raw = None
+    return mdl.encode()
+
+
 # ------------------------------------------------------------------ main
 def main():
     ap = argparse.ArgumentParser()
@@ -1075,6 +1183,8 @@ def main():
     ap.add_argument("--no-mirror-floors", dest="mirror_floors", action="store_false",
                     help="leave LP1's mirror floors matte (MIRROR_FLOOR_STAGES; Gloss 2026-11-24)")
     ap.add_argument("--no-om", action="store_true", help="don't bake _OM for OM_STAGES (Lumen2 2026-11-03)")
+    ap.add_argument("--no-lp1-material-lm", action="store_true",
+                    help="LP1_MATERIAL_LM_STAGES: one bake per lightmap at a601's scale, as before (Hive3 2026-11-26)")
     ap.add_argument("--point-lights", action="store_true",
                     help="bake LP1's scenery point lights even for NO_POINT_LIGHT_STAGES (Lumen2 2026-11-03)")
     a = ap.parse_args()
@@ -1163,13 +1273,17 @@ def main():
         data, rep = lp1_mod.convert(e.data, "lpc\\", flat_nm=flat_nm, black_mm=black_mm, black_cm=black_cm,
                                     lp1_consts=a.lp1_consts, lm_scale_mult=2.0 if a.lm_headroom else 1.0,
                                     soft_alpha=soft_alpha, white_lm=white_lm,
-                                    lp1_lod=(not a.both_lods and e.name.lower() in LP1_LOD_MODELS) or None)
+                                    lp1_lod=("near" if not a.both_lods and e.name.lower() in LP1_NEAR_ONLY_MODELS else
+                                             (not a.both_lods and e.name.lower() in LP1_LOD_MODELS) or None))
         mdl = lp1_mod.Lp2Model(data)
         if not a.raw_lightmaps:
             baked = bake_all(arc1, root, mdl.textures, a, man)
             mdl.textures = [baked.get(t, t) for t in mdl.textures]
             mdl.tex_raw = None
             data = mdl.encode()
+            if a.stage.lower() in LP1_MATERIAL_LM_STAGES and not a.no_lp1_material_lm:   # Hive3 2026-11-26
+                data = lp1_material_lightmaps(e, mdl, rep, root, a, man)
+                mdl = lp1_mod.Lp2Model(data)
         if a.stage.lower() in MIRROR_FLOOR_STAGES and a.mirror_floors:   # Gloss 2026-11-24 (s223-VI03)
             mats1 = lp1_mod.lp1_materials(lp1_mod.lp1_geo.Lp1Model(e.data))
             for mr in rep["materials"]:
