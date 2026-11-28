@@ -5,7 +5,8 @@ their letter. Checks: the table is loaded and matched, the street saloon at k3 (
 om8613_BM-00 (snowy), the garage saloon at k0 (-9907, -18335, 1068) keeps om8613_BM-02 (clean), the garage drum at
 (-11376, -18335, 474) draws om860e_BM-03 (rust), and the mark at (-7318, -17544, 10262) draws om7003_BM-19 ('T' of
 EARTH) instead of dummy_BM. lp1_osf.py sinks that mark with the lowered drift (lp1_deepsnow.object_sink): its foot
-~40 cm under its LP1 record (-17543.6), half the coin in the snow as in LP1; the k3 wreck is not sunk."""
+~40 cm under its LP1 record (-17543.6), half the coin in the snow as in LP1; the k3 wreck settles onto LP1's
+walk surface (+43 cm, as LP1's Havok) and goes down with the drift (-33 cm) (SnowCover2)."""
 NAME = "s104 LP1 base maps (snowy wrecks, drums, marks)"
 NEEDS = None
 TAGS = ("lp1", "s104", "snowcover")
@@ -52,8 +53,9 @@ def run(s):
             continue
         if cls == "uOm7003":
             s.check("the mark sits in the lowered drift (y < record - 20 cm)", best["pos"][1] < pos[1] - 20, y=best["pos"][1])
-        if cls == "uOm8613" and pos[1] > -18000:
-            s.check("the street wreck is not sunk (Havok body)", abs(best["pos"][1] - pos[1]) < 5, y=best["pos"][1])
+        if cls == "uOm8613" and pos[1] > -18000:   # SnowCover2: settled as LP1 (+43), then down with the drift (-33)
+            s.check("the street wreck settled as LP1 and sunk with the drift", abs(best["pos"][1] - -17358) < 10,
+                    y=best["pos"][1])
         got = base_map(s, int(best["addr"], 16))
         s.check("%s at (%.0f %.0f %.0f) draws %s" % (cls, pos[0], pos[1], pos[2], want), got.lower().endswith(want.lower()),
                 got=got)

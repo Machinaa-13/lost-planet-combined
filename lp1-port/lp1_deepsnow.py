@@ -223,6 +223,39 @@ def object_sink(stage, x, y, z, max_drop=60.0, radius=RADIUS):
     return field.drop(x, fl[0], z)
 
 
+# SnowCover2 2026-11-28: LP1's wrecks are Havok bodies that settle at the start: measured in real LP1 (s104, LP1o, all
+# 11 uOm8613 / uOm8602): each ends on the first walk surface (any up-facing tamas face but the bullets-only 0x80000100
+# one) from 30 cm below to 50 cm above its record (k3 +43, k5 +36, k7 +26, k4 +6, a garage saloon -20), and stays put
+# when there is none (k8: the deep face is 56 cm up). LP2's copies stay at the record. lp1_osf.py (CAR_SETTLE).
+_walk_grids = {}
+
+
+def settle_height(stage, x, y, z, below=30.0, above=50.0):
+    """the walk surface an LP1 wreck at (x, y, z) settles on, or None"""
+    if stage not in _walk_grids:
+        col = tamas(stage)
+        g = None
+        if col is not None:
+            tris = []
+            for f in col.faces:
+                if f[3] == FLUFF:
+                    continue
+                a, b, c = (col.verts[f[k]] for k in range(3))
+                u = [b[i] - a[i] for i in range(3)]
+                v = [c[i] - a[i] for i in range(3)]
+                n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+                ln = math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2) or 1.0
+                if abs(n[1]) / ln > 0.5:
+                    tris.append((a, b, c))
+            g = Grid(tris) if tris else None
+        _walk_grids[stage] = g
+    g = _walk_grids[stage]
+    if g is None:
+        return None
+    hs = [h for h in g.heights(x, z) if -below <= h - y <= above]
+    return max(hs) if hs else None
+
+
 def scr_dir(out_root, stage):
     for n in range(1, 7):
         d = os.path.join(out_root, "scr", "stage%d" % n, stage)

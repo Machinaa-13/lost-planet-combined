@@ -396,6 +396,8 @@ LIFT_INTERACTIVE_OM = {"uOm7100"}
 OSF_ONLY = False
 SNOW_SINK = True   # SnowCover 2026-11-28: objects in a lowered drift go down with it (lp2_fixups; --no-snow-sink)
 SNOW_SINK_CLASSES = {"uOm7003"}   # target marks (static); measured against LP1 on s104
+CAR_SETTLE = True   # SnowCover2 2026-11-28: wrecks settle onto the walk surface like LP1's Havok bodies (--no-car-settle)
+CAR_SETTLE_CLASSES = {"uOm8613", "uOm8602", "uOm8614", "uOm8615", "uOm8644"}
 # Fence 2026-11-07: records / AreaSet zones go to every stage of the pack whose footprint contains them (assign(),
 # overlap=True); --no-pack-overlap = the old one-stage-per-item assignment
 PACK_OVERLAP = True
@@ -562,14 +564,33 @@ def lp2_fixups(stage, j, log):
     # marks half buried). Only SNOW_SINK_CLASSES: LP1's wrecks / drums are Havok bodies that settle onto the walk face
     # (sunk with the drift they went too deep: k3 / k5 to the windows), and LP2 puts pickups 35 cm over their record
     # anyway (a sunk dig pile showed as a hole). --no-snow-sink = off.
+    # SnowCover2 2026-11-28: LP1's wrecks settle (Havok) onto the walk surface near their record at the start; LP2's
+    # stay at the record (lp1_deepsnow.settle_height, measured on all 11 s104 cars). Settled first, then sunk with the
+    # drift like the marks (both keep LP1's height against LP1's drawn snow). --no-car-settle = off.
+    import lp1_deepsnow
+    settled = set()
+    if CAR_SETTLE:
+        n_set = collections.Counter()
+        for r in j["sets"]["Om"]:
+            name = name_of(osf.id_from_json(r["unit"]["class"]))
+            if name not in CAR_SETTLE_CLASSES:
+                continue
+            x, y, z = [float(v) for v in r["position"][:3]]
+            h = lp1_deepsnow.settle_height(stage, x, y, z)
+            settled.add(id(r))
+            if h is not None and abs(h - y) >= 1.0:
+                r["position"] = [x, round(h, 1), z]
+                n_set[name] += 1
+        for c, n in n_set.most_common():
+            out["settled onto LP1 ground (Havok wreck): %s" % c] += n
     if SNOW_SINK:
-        import stage_mod, lp1_deepsnow
+        import stage_mod
         if stage.lower() in stage_mod.DEEPSNOW_STAGES:
             sunk = collections.Counter()
             for k in ("Om",):
                 for r in j["sets"][k]:
                     name = name_of(osf.id_from_json(r["unit"]["class"]))
-                    if name not in SNOW_SINK_CLASSES or id(r) in lifted_ids:
+                    if (name not in SNOW_SINK_CLASSES and id(r) not in settled) or id(r) in lifted_ids:
                         continue
                     x, y, z = [float(v) for v in r["position"][:3]]
                     d = lp1_deepsnow.object_sink(stage, x, y, z)
@@ -945,12 +966,15 @@ def main():
                          "VS (default), weapons = weapons only, off = they lie on the ground")
     ap.add_argument("--no-snow-sink", action="store_true",   # SnowCover 2026-11-28
                     help="don't lower objects / pickups in a lowered deep-snow drift (lp1_deepsnow.object_sink)")
+    ap.add_argument("--no-car-settle", action="store_true",   # SnowCover2 2026-11-28
+                    help="leave wrecks at their LP1 record (LP1 settles them onto the walk surface)")
     a = ap.parse_args()
     stages = a.stages or [s for s, _ in qa_inventory.stage_list()]
     summary = {}
-    global LIFT_MODE, OSF_ONLY, DIG_PILES, PACK_OVERLAP, GROUP_WHOLE, SNOW_SINK
+    global LIFT_MODE, OSF_ONLY, DIG_PILES, PACK_OVERLAP, GROUP_WHOLE, SNOW_SINK, CAR_SETTLE
     GROUP_WHOLE = not a.no_group_whole   # Kin2 2026-11-07
     SNOW_SINK = not a.no_snow_sink       # SnowCover 2026-11-28
+    CAR_SETTLE = not a.no_car_settle     # SnowCover2 2026-11-28
     LIFT_MODE = a.lift
     DIG_PILES = a.dig_piles
     OSF_ONLY = a.osf_only
