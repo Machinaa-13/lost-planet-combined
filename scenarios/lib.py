@@ -36,6 +36,7 @@ class S:
         self.numbers = {}
         self.undo_ids = []    # door change ids to undo at the end (s.write(..., keep=False))
         self.cleanups = []    # callables run at the end
+        self.warps = []       # Runner 2026-11-28: what each LP1 warp was ("lp1 223: on s223 at checkpoint h31 -> mission start")
 
     # ---------------------------------------------------------------- door
     def call(self, cmd, *args, **opts):
@@ -88,20 +89,69 @@ class S:
     def units(self, *args):
         return self.ok("units", *(args or ("list",)))["units"]
 
-    def warp(self, where, timeout=60.0, fresh=False):
+    def lp1_where(self):
+        """(stage, checkpoint 'from', mission) of the LP1 mission runtime now, ("", "", None) when none is loaded"""
+        st = self.call("mission", "status")
+        if not st.get("ok", True) or st.get("error"):
+            return "", "", None
+        stage = st.get("stage") or ""
+        cp = st.get("checkpoint") or {}
+        frm = (cp.get("from") or "") if cp.get("valid") and cp.get("stage") == stage else ""
+        return ("" if stage == "(none)" else stage), frm, st.get("mission")
+
+    def warp(self, where, timeout=60.0, fresh=None, demos=False):
         """'dev' / 'dev 104' / 'lp1 104' / 'lp2 1 1'; waits for the load (warp done + your character readable).
-        fresh=True (LP1 stages, Flow4 2026-11-26): the load is a mission start (flags, checkpoint reset), also when you
-        are on that stage already: a plain warp to the stage you are on goes back to its checkpoint (LP1's retry), so a
-        scenario after one that left s223 at h31 got 13/23 carried and the doors shut."""
+
+        LP1 stages (Runner 2026-11-28, after Flow4's fresh=True 2026-11-26). A plain warp to the LP1 stage you are on is
+        LP1's checkpoint Retry (flags restored from the checkpoint, groups awake at it stay spent), not a mission start:
+        a scenario after one that left s223 at h31 got 13/23 carried, the doors shut, the squad asleep.
+          fresh=None (default): a mission start whenever the warp would otherwise reload a checkpoint (you are on that
+                 stage and its checkpoint is there; or the load turns out a reload anyway, checkpoint "arrival from
+                 reload of <stage> (retry)": then it is sent again fresh). Any other warp is left as it is (another mission = a start; a stage of the mission
+                 you are in = its flags carried, as LP1's stage jumps).
+          fresh=True: always a mission start (door 'mission fresh' first).
+          fresh=False: never: the warp is LP1's checkpoint Retry when you are on that stage (continue / retry tests).
+          demos=False (default): an LP1 mission start from this warp plays no opening cut-scenes (s223's d22x06 /
+                 d22x00; door 'mission demo nointro', one shot for this load), so a scenario starts in the same state
+                 first after a copy start or after another s223 scenario. demos=True: they play as for a player.
+        Each LP1 warp is logged ("warp lp1 223: on s223 at checkpoint h31 -> mission start") and kept in self.warps."""
         p = where.split()
         a = ["dev"] + p[1:] if p[0] == "dev" else p
-        if fresh and p[0] == "lp1":
-            self.ok("mission", "fresh")
+        lp1 = p[0] == "lp1" and len(p) >= 2
+        want = ("s%d" % int(p[1])) if lp1 and p[1].isdigit() else ""
+        note = None
+        if lp1:
+            stage, frm, _ = self.lp1_where()
+            retry = bool(want) and stage == want and bool(frm)
+            if fresh or (fresh is None and retry):
+                self.ok("mission", "fresh")
+                note = ("on %s at checkpoint %s -> mission start" % (stage, frm)) if retry else "mission start (fresh=True)"
+            elif retry:
+                note = "on %s at checkpoint %s -> LP1 Retry (fresh=False)" % (stage, frm)
+            else:
+                note = "from %s" % (stage or "no LP1 stage")
+            if not demos:
+                self.call("mission", "demo", "nointro")   # an older build answers an error: harmless
         seq = self.event_seq()
         self.ok("warp", *a)
         w = door.wait_load(timeout=timeout, instance=self.copy, agent=self.agent)
         if not w.get("ok"):
             raise ScenarioError("warp %s: %s" % (where, w.get("error")))
+        if lp1 and fresh is None and "mission start" not in note and "(retry)" in self.lp1_where()[1]:
+            # the runtime took it as a checkpoint reload after all (its checkpoint now reads "arrival from reload of
+            # <stage> (retry): ..."; mission.cpp OnStageLoaded): once more, fresh
+            note += "; the load was a checkpoint reload: again fresh"
+            self.ok("mission", "fresh")
+            if not demos:
+                self.call("mission", "demo", "nointro")
+            seq = self.event_seq()
+            self.ok("warp", *a)
+            w = door.wait_load(timeout=timeout, instance=self.copy, agent=self.agent)
+            if not w.get("ok"):
+                raise ScenarioError("warp %s: %s" % (where, w.get("error")))
+        if lp1:
+            self.log("    warp %s: %s" % (where, note))
+            self.warps.append("%s: %s" % (where, note))
         if p[0] == "lp1":
             # the LP1 mission runtime puts you on the checkpoint ~0.2 s after the load and checks again 1.5 s later
             # ("you moved N cm from the checkpoint after the teleport: again"): a teleport before that is undone

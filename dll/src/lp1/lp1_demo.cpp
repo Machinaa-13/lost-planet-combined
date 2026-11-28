@@ -326,6 +326,9 @@ std::atomic<bool> g_screenUp{false};   // the flow's next screen (InterMission) 
 std::atomic<bool> g_holding{false};    // Lp1DemoHolding (ui_intermission: fade in from black)
 constexpr double kHoldMax = 5.0;       // no screen came (door-played list, flow off): fade back in after this
 bool g_intro = true;                // [LP1Test] DemoIntro: Mission 0's opening demos on a fresh s223 load
+// Runner 2026-11-28: door 'mission demo nointro' (scenarios\lib.py warp, demos=False): the NEXT LP1 stage load plays no
+// opening demos (one shot, consumed by that load whatever the stage; expires after 120 s). A test start, not LP1's flow.
+double g_noIntroUntil = 0;          // NowS() deadline; 0 = none pending (under g_m)
 std::vector<BYTE*> g_pending;      // references of a dropped demo, released a second later (Step)
 double g_pendingAt = 0;
 int g_debug = 0;                    // [LP1Test] DemoDebug (tests): 1 no stream stop / 4 no scheduler end, on a drop
@@ -741,6 +744,12 @@ void OnLoad(const char* stage) {
         std::lock_guard<std::mutex> l(g_m);
         if (g_st != St::Idle || g_stale) { g_stale = false; Drop("a stage loaded"); }
     }
+    bool noIntro = false;   // Runner 2026-11-28: door 'mission demo nointro', consumed by this load (any stage)
+    {
+        std::lock_guard<std::mutex> l(g_m);
+        noIntro = g_noIntroUntil > 0 && NowS() < g_noIntroUntil;
+        g_noIntroUntil = 0;
+    }
     if (!g_on || !g_intro || !stage || _stricmp(stage, "s223")) return;
     if (Lp1MissionWord(13) || Lp1MissionWord(14)) return;
     {   // a checkpoint restart (also one at the stage start, all flags 0) doesn't replay the opening: only a mission
@@ -749,6 +758,11 @@ void OnLoad(const char* stage) {
         const Json* cp = st.get("checkpoint");
         std::string from = cp ? cp->str("from") : std::string();
         if (from != "stage start") { Log("lp1 demo: s223 loaded from checkpoint '%s': no opening demos", from.c_str()); return; }
+    }
+    if (noIntro) {
+        std::lock_guard<std::mutex> l(g_m);
+        Note("s223 mission start: opening demos not played (door 'mission demo nointro': a test start)");
+        return;
     }
     std::lock_guard<std::mutex> l(g_m);
     if (g_st != St::Idle) return;
@@ -982,6 +996,7 @@ Json Lp1DemoJson() {
     Json j = Json::Object();
     j["ok"] = true;
     j["demos_on"] = g_on;
+    j["nointro_pending"] = g_noIntroUntil > 0 && NowS() < g_noIntroUntil;   // Runner 2026-11-28
     j["state"] = StName(g_st);
     j["demo"] = g_demo.name;
     j["who"] = g_who;
@@ -1069,10 +1084,19 @@ Json DemoCommand(const std::vector<std::string>& args, const std::string& agent)
     } else if (sub == "skip") {
         std::string who = "door " + agent;
         j.apply = [who](Applied& a, std::string*) -> Step { Lp1DemoSkip(who.c_str()); a.oldv = "-"; a.newv = "skipped"; a.watchSeconds = 0; return Step::Done; };
+    } else if (sub == "nointro") {   // Runner 2026-11-28: the next LP1 stage load plays no opening demos (one shot)
+        j.apply = [](Applied& a, std::string*) -> Step {
+            std::lock_guard<std::mutex> l(g_m);
+            a.oldv = g_noIntroUntil > 0 ? "pending" : "-";
+            g_noIntroUntil = NowS() + 120.0;
+            a.newv = "the next LP1 stage load plays no opening demos (one shot, 120 s)";
+            a.watchSeconds = 0;
+            return Step::Done;
+        };
     } else {
         Json e = Json::Object();
         e["ok"] = false;
-        e["error"] = "mission demo [status] | demo play <name> | demo skip";
+        e["error"] = "mission demo [status] | demo play <name> | demo skip | demo nointro";
         return e;
     }
     return Submit(j);
