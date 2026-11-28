@@ -102,6 +102,11 @@ const RuleDef kRules[] = {
      "spawn weapons, as in LP2 / LP1."},
     {L"Movement", "MOVEMENT", {"Hybrid", "LP2", "LP1"}, 3, false,
      "Hybrid: LP2 mobility with LP1-style fewer knockdowns. LP2 or LP1: that game's feel."},
+    // VsMove2 2026-11-26 (Chris: "for the VS, if LP2 movement is better keep it, and camera"): lp1\lp1_vsmove.cpp
+    {L"VsMovement", "VS MOVEMENT", {"Same as Movement", "Hybrid", "LP2", "LP1"}, 4, true,
+     "Vital Suits on Lost Planet missions. Hybrid: LP1's turn speed, stick, stop, landing and collision with LP2's "
+     "snappier walk start and jumps that keep your momentum. LP2 or LP1: that game's VS handling. The VS camera is LP2's.",
+     {"Movement", "Hybrid", "LP2", "LP1"}},
     {L"EnemyScaling", "ENEMY SCALING", {"Auto", "Off"}, 2, false, "Co-op: more enemies for more players."},
     // Akfix 2026-11-24 (Chris, notes\coop-scaling.md): co-op enemy HEALTH on Lost Planet missions only, per unit
     // (src\lp1\lp1_tough.cpp reads them live through HostRule(): a guest gets the host's values)

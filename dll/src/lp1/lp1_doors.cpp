@@ -27,6 +27,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+bool Lp1VsDoorCylinder();   // VsMove2 2026-11-26: lp1_vsmove.cpp (the VS door-cylinder rule)
 
 using door::Json;
 
@@ -72,6 +73,7 @@ struct Door {
     bool hidden = false, flagSet = false;
     int pushes = 0;
     std::map<u8*, int> side;  // per pushed unit: which side of the door it was on (+1 / -1 local z)
+    std::map<u8*, float> vsLastY;  // VsMove2 2026-11-26: per VS, its height after the last door check (PushVsCylinder)
     float mat[16] = {};       // model -> world (row-major, row vectors), from doors.txt mat= and pos=
     bool haveMat = false;
     bool loose = false;       // Crumble 2026-11-24: breaking (lp1_crumble.cpp flipbook): drawn, no push-out
@@ -404,10 +406,77 @@ bool Blocking(const Door& d) {
     return d.state != 3;   // LP1 switches the door's collision off when it opens (+0xF40 / +0x10FC)
 }
 
+// VsMove2 2026-11-26 (parity m01-PF11, the s111 "east dip"): LP1's object adjust (cObjAdj, the door's OBJA box) holds a
+// VS off the door as an upright cylinder of the VS's own cScrAdj radius: real LP1 (game\LP1t, s111 uVs04 walking east
+// along the rock face over the closed door 2, uOm8300 tilted 35 deg, its -z face looking 35 deg up) keeps the VS's foot
+// 1.0 x 150 x the face's horizontal share outside the face (foot local z -121..-154 = rim at -30 for r 145..151) and the
+// VS rides 120 cm above the dip there (y 1575..1590). Ours pushed a point 200 cm up by r 160 horizontally only (a tilted
+// door doesn't lift you), so the VS slid down into the dip (y 1446, foot local z -76). For a VS (category 2) the box
+// keeps the cylinder's nearest rim out of the face: a drop into it is given back, the rest goes out sideways; radius / height
+// are the VS's own (mScrAdj +0xEB0 / +0xEB4, capsule = height + 2 radius). Rule: Lp1VsDoorCylinder() (lp1_vsmove.cpp,
+// the VS capsule rule: LP1 / Hybrid; [LP1Test] VsDoorLp1).
+bool PushVsCylinder(Door& d, u8* u, const float p[3]) {
+    float R = 0, H = 0;
+    if (!Rd(u + 0xEB0, &R) || !Rd(u + 0xEB4, &H) || !(R > 10.f && R < 400.f) || !(H > 0.f && H < 1000.f)) return false;
+    const float* fw = d.mat + 8;   // local z in world space
+    float fl = sqrtf(fw[0] * fw[0] + fw[1] * fw[1] + fw[2] * fw[2]);
+    if (fl < 1e-6f) return false;
+    float n[3] = {fw[0] / fl, fw[1] / fl, fw[2] / fl};
+    float hl = sqrtf(n[0] * n[0] + n[2] * n[2]);
+    float Ht = H + 2.f * R;
+    float l[3];
+    ToLocal(d.mat, p, l);
+    int& side = d.side[u];
+    if (!side) side = l[2] >= 0.5f * (d.bmin[2] + d.bmax[2]) ? 1 : -1;
+    // the cylinder's nearest point to the face on its side: the rim towards the door, at the bottom or the top
+    float toward = side > 0 ? -1.f : 1.f;   // +1 = towards +z (you are on the -z side)
+    float yNear = (toward * n[1] > 0.f) ? Ht : 0.f;
+    float lzNear = l[2] + toward * R * hl + yNear * n[1];   // local z moves 1:1 along the unit normal
+    float q[3] = {p[0], p[1] + yNear, p[2]};
+    if (hl > 1e-4f) { q[0] += toward * R * n[0] / hl; q[2] += toward * R * n[2] / hl; }
+    float lq[3];
+    ToLocal(d.mat, q, lq);
+    bool overFace = lq[0] > d.bmin[0] && lq[0] < d.bmax[0] && lq[1] > d.bmin[1] && lq[1] < d.bmax[1];
+    float pen = side > 0 ? d.bmax[2] - lzNear : lzNear - d.bmin[2];
+    if (!overFace || pen <= 0.f) {   // clear of the face: the side follows the cylinder's axis
+        side = l[2] >= 0.5f * (d.bmin[2] + d.bmax[2]) ? 1 : -1;
+        d.vsLastY[u] = p[1];
+        return true;
+    }
+    // LP1 keeps the VS's height on the face (y 1575..1591 over the dip while it walks along) and slides it off the face
+    // sideways: the part of this frame's drop that went into the face is given back (up to the drop: no climbing), the
+    // rest goes out horizontally along the face's normal (as the push for everyone else)
+    float m[3] = {side > 0 ? n[0] : -n[0], side > 0 ? n[1] : -n[1], side > 0 ? n[2] : -n[2]};   // out of the face
+    float np[3] = {p[0], p[1], p[2]};
+    auto it = d.vsLastY.find(u);
+    float drop = it != d.vsLastY.end() ? it->second - p[1] : 0.f;
+    if (m[1] > 0.1f && drop > 0.f && drop < 60.f) {
+        float lift = pen / m[1];
+        if (lift > drop) lift = drop;
+        np[1] += lift;
+        pen -= lift * m[1];
+    }
+    float hm = sqrtf(m[0] * m[0] + m[2] * m[2]);
+    if (pen > 0.f && hm > 1e-3f) {
+        float k = (pen + 0.5f) / hm;   // horizontal unit (m.x, m.z) / hm moves local z by hm per cm
+        np[0] += m[0] / hm * k;
+        np[2] += m[2] / hm * k;
+    }
+    d.vsLastY[u] = np[1];
+    Wr(u + 0x30, np[0]); Wr(u + 0x34, np[1]); Wr(u + 0x38, np[2]);
+    if (d.pushes++ < 5 || (d.pushes % 200) == 0)
+        Event("door %d keeps VS %p out (cylinder r %.0f, push %d): %.0f %.0f %.0f -> %.0f %.0f %.0f", d.n, u, R, d.pushes, p[0], p[1], p[2], np[0], np[1], np[2]);
+    return true;
+}
+
 void PushUnit(Door& d, u8* u, float radius, float height) {
     float p[3];
     if (!Rd(u + 0x30, &p[0]) || !Rd(u + 0x34, &p[1]) || !Rd(u + 0x38, &p[2])) return;
     if (!std::isfinite(p[0]) || !std::isfinite(p[1]) || !std::isfinite(p[2])) return;
+    {   // VsMove2 2026-11-26: a VS against the box as LP1's upright cylinder (above)
+        u8 cat = 0;
+        if (Rd(u + 0x1F, &cat) && cat == 2 && Lp1VsDoorCylinder() && PushVsCylinder(d, u, p)) return;
+    }
     float c[3] = {p[0], p[1] + height * 0.5f, p[2]}, l[3];
     ToLocal(d.mat, c, l);
     float r = radius, hy = height * 0.5f;
