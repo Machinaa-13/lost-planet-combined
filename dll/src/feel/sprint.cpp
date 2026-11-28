@@ -758,8 +758,10 @@ void SprintFrame(void* ctrlCamera) {
             float dts = lastT ? (float)(t - lastT) : 0.f;
             lastT = t;
             (void)carry;
-            if (g_set.devTurn != 0.f && dts > 0.f && dts < 0.25f && g_set.sensFoot > 0.f)
-                g_set.devMouseDx = g_set.devTurn * dts / g_set.sensFoot;  // counts, consumed by MouseCounts (feel.cpp)
+            // VsMove 2026-11-26: in a VS the mouse turns at [Mouse] VSSensitivity (mouse.cpp), so dev.turn uses it too
+            float sens = (m && m[0x1F] == 0x02 && g_set.sensVS > 0.f) ? g_set.sensVS : g_set.sensFoot;
+            if (g_set.devTurn != 0.f && dts > 0.f && dts < 0.25f && sens > 0.f)
+                g_set.devMouseDx = g_set.devTurn * dts / sens;  // counts, consumed by MouseCounts (feel.cpp)
             if (g_set.devTurnY != 0.f && dts > 0.f && dts < 0.25f && g_set.sensFoot > 0.f)  // Stride2: dev.turnY (pitch)
                 g_set.devMouseDy = g_set.devTurnY * dts / g_set.sensFoot;
         }

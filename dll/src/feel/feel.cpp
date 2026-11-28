@@ -39,6 +39,7 @@ void LoadSettings() {
     s.sensFoot = Num(L"Mouse", L"Sensitivity", s.sensFoot);
     s.sensAim = Num(L"Mouse", L"AimSensitivity", s.sensAim);
     s.sensVS = Num(L"Mouse", L"VSSensitivity", s.sensVS);
+    s.vsStickLp1 = Flag(L"Feel", L"VsStickLp1", s.vsStickLp1);   // VsMove 2026-11-26
     s.aimScaleWithZoom = Flag(L"Mouse", L"AimScaleWithZoom", s.aimScaleWithZoom);
     s.yScale = Num(L"Mouse", L"VerticalScale", s.yScale);
     s.invertY = Flag(L"Mouse", L"InvertY", s.invertY);
