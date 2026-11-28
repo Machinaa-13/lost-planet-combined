@@ -142,55 +142,81 @@ struct Watch { const u8* unit; bool wire; double since; float from[3]; float max
 Watch g_watch[8];
 
 // Squad8 2026-11-28 (Chris, Mission 0: "not all of them are grappling up to the ledge at the beginning"): one of the three
-// partners often fell back from the start's walkway (LP2w: "off the wire after 1.1 s at 16345 677 -48754: +6.1 m",
-// up to 4 tries). Its anchor had flown OVER the walkway's rim and stuck on the wall behind it (16193 1763 -48825), so
-// LP2 pulled it into the slab's underside and it let go. LP2's anchor (0x00C89AB0) tests only its head each update
-// (~60 cm a step) and skips the rim's thin face (y 870..941 at x 16418); LP1's anchor flight (uWp00 act 2, 0x0084BEE0)
-// tests the wire, the line from the hand to the head, and sticks on the rim (lp1_ledge.cpp has the same LP1 rule for
-// your own ledge rappel). So while a partner's anchor flies (mStatus 0x400000 without 0x800000) the line from its hand
-// (+130 cm) to the head is tested like LP1's wire (lineTest 0x0083F980, bullet list 2, mask 0x40800); once it meets
-// geometry more than 30 cm short of the head, the head is put on that point (3 cm in along its flight), where LP2's own
-// head test sticks it the next update. [LP1Test] PartnerWireRim=1 (0 = LP2's flight).
-int g_wireRim = 1;
-long g_rimFixes;
-using LineTest_t = int(__fastcall*)(void* col, void* edx, const float* line, float* hit, float* plane, int p4, int list,
-                                    unsigned mask, int p7, int p8, unsigned* p9, int p10, int p11);
-bool WireLine(const float a[3], const float b[3], float hit[3]) {
-    void* col = nullptr;
-    if (!Rd((const void*)0x018DE7E4, &col) || !col) return false;
-    float line[8] = {a[0], a[1], a[2], 0, b[0], b[1], b[2], 0}, h[4] = {0, 0, 0, 0}, pl[8] = {0};
-    int r = 0;
+// partners often fell back from the start's walkway, up to 4 tries (LP2w: "off the wire after 1.1 s at 16345 677 -48754:
+// +6.1 m"). s223's walkway is a slab over open space: its rim face is y 870..941 at x 16418, the wall 1.8 m further in.
+// LP2's pull takes the body straight at the anchor; when the anchor flew over the rim (LP2's anchor 0x00C89AB0 tests only
+// its head, ~60 cm a step: 16193 1763 -48825 on the back wall) or the partner fired from close to the wall, the body runs
+// into the slab's underside about 2.5 m under the rim (y 650..725), stops rising and LP2 lets go. LP1 has no partners;
+// LP1's own grapple ends with the climb over the rim (act 0x2800). So a partner whose rise stalls on the wire under a
+// grapple spot's rim climbs over onto that spot's landing like Board's squad climb (LP2 act (0, 0x28), LP1's 1.25 s arc,
+// 2.8 m over), the wire taken back. [LP1Test] PartnerClimbAssist=1 (0 = LP2's own pull only).
+int g_climbAssist = 1;
+long g_assists;
+double GameT(double wall) {   // sPlanetMain +0x14804 (game time, 29.97 per s), as lp1_sqgrapple.cpp
+    u8* m = nullptr;
+    float t = 0.f;
+    if (Rd((void*)0x018D08AC, &m) && m && Rd(m + 0x14804, &t) && t > 0.f) return t / 29.97;
+    return wall;
+}
+struct Assist { const u8* unit; double t0; float from[3], land[3]; double lastRise; float topY; };
+Assist g_assist[8];
+template <class T> bool Wr(void* p, T v) { __try { *(T*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+using ReqAct_t = void(__fastcall*)(const u8* self, void* edx, int mode, int step);   // uCharacter vtable +0xE8
+using AnchorRet_t = void(__fastcall*)(const u8* self, void* edx);                    // uHuman 0x00C5F790 "Anchor Return"
+void SafeReqAct(const u8* u, int mode, int step) {
     Lp2LockSnap lp2snap;
-    __try { r = ((LineTest_t)0x0083F980)(col, nullptr, line, h, pl, 0, 2, 0x40800, -1, -1, nullptr, 1, 0); }
-    __except (Lp2LockFault(GetExceptionCode(), lp2snap, "lp1_grapple.cpp:WireLine")) { return false; }
-    if (!r) return false;
-    hit[0] = h[0]; hit[1] = h[1]; hit[2] = h[2];
-    return true;
+    __try { ((ReqAct_t)(*(void***)u)[0xE8 / 4])(u, nullptr, mode, step); } __except (Lp2LockFault(GetExceptionCode(), lp2snap, "lp1_grapple.cpp:req")) {}
 }
-u8* AnchorOf(const u8* h) {   // LP2 FUN_009B6060: the live hand weapon whose data starts with 0x10 (uWp00)
-    for (int i = 0; i < 8; i++) {
-        u8* w = nullptr; DWORD fl = 0; u8* data = nullptr; u8 kind = 0;
-        if (!Rd(h + 0x1688 + i * 4, &w) || !w || !Rd(w + 4, &fl) || ((fl & 7) != 1 && (fl & 7) != 2)) continue;
-        if (Rd(w + 0x2184, &data) && data && Rd(data, &kind) && kind == 0x10) return w;
+void SafeAnchorReturn(const u8* u) {
+    Lp2LockSnap lp2snap;
+    __try { ((AnchorRet_t)0x00C5F790)(u, nullptr); } __except (Lp2LockFault(GetExceptionCode(), lp2snap, "lp1_grapple.cpp:ret")) {}
+}
+void SetPosU(const u8* u, const float p[3]) { for (int i = 0; i < 3; i++) Wr((void*)(u + 0x30 + i * 4), p[i]); for (int i = 0; i < 3; i++) Wr((void*)(u + 0xC30 + i * 4), 0.f); }
+bool PartnerClimbing(const u8* u) { for (auto& x : g_assist) if (x.unit == u && x.t0 > 0) return true; return false; }
+// a partner on the wire this frame: start the climb when its rise stalled under a spot's rim; true while it climbs
+bool PartnerClimb(const u8* u, DWORD st, Watch* w, double wall) {
+    double now = GameT(wall);
+    Assist* a = nullptr;
+    for (auto& x : g_assist) if (x.unit == u) { a = &x; break; }
+    if (a && a->t0 > 0) {   // climbing over (LP1 0x2800: 1.25 s arc, then it stands on the ledge)
+        float s = (float)((now - a->t0) / 1.25);
+        if (s >= 1.f) { SetPosU(u, a->land); SafeReqAct(u, 0, 0); a->unit = nullptr; a->t0 = 0; InterlockedIncrement(&g_partnerUps);
+                        Note("partner %s climbed over onto %.0f %.0f %.0f (assist)", ClassName(u), a->land[0], a->land[1], a->land[2]); return true; }
+        float p[3];
+        for (int i = 0; i < 3; i++) p[i] = a->from[i] + (a->land[i] - a->from[i]) * s;
+        p[1] += 4.f * 280.f * s * (1.f - s);
+        SetPosU(u, p);
+        return true;
     }
-    return nullptr;
-}
-void PartnerWireRim(const u8* u, DWORD st) {
-    if (!g_wireRim || !(st & 0x400000) || (st & 0x800000)) return;
-    u8* a = AnchorOf(u);
-    float p[3], head[3], hit[3];
-    if (!a || !Pos(u, p) || !Pos(a, head)) return;
-    float hand[3] = {p[0], p[1] + 130.f, p[2]};
-    float d = Dist3(hand, head);
-    if (d < 50.f || !WireLine(hand, head, hit) || Dist3(hit, head) < 30.f) return;
-    float to[3];
-    for (int i = 0; i < 3; i++) to[i] = hit[i] + (head[i] - hand[i]) / d * 3.f;
-    bool ok = true;
-    for (int i = 0; i < 3; i++) { __try { *(float*)(a + 0x30 + i * 4) = to[i]; } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; } }
-    if (!ok) return;
-    InterlockedIncrement(&g_rimFixes);
-    Note("partner %s: its anchor flew past a rim (head %.0f %.0f %.0f): put on it at %.0f %.0f %.0f (LP1's wire test)",
-         ClassName(u), head[0], head[1], head[2], to[0], to[1], to[2]);
+    if (!g_climbAssist || !(st & 0x800000)) { if (a) a->unit = nullptr; return false; }
+    float p[3];
+    if (!Pos(u, p)) return false;
+    if (!a) { for (auto& x : g_assist) if (!x.unit) { a = &x; break; } if (!a) return false; *a = Assist{u, 0, {}, {}, now, p[1]}; }
+    bool rising = p[1] > a->topY + 5.f;
+    if (rising) { a->topY = p[1]; a->lastRise = now; }
+    if (p[1] - w->from[1] < 150.f) return false;   // hardly left the floor
+    const Lp1GrappleSpot* best = nullptr;   // the spot whose rim it hangs under (xz within 4 m, rim above it)
+    float bd = 400.f;
+    for (auto& s : g_spots) {
+        float dx = s.aim[0] - p[0], dz = s.aim[2] - p[2], d = sqrtf(dx * dx + dz * dz);
+        if (d < bd && s.aim[1] - p[1] > 100.f && s.aim[1] - p[1] < 600.f) { bd = d; best = &s; }
+    }
+    if (!best) return false;
+    // stalled under the rim, or already pulled in past the rim's face (under the slab: LP2 lets go the moment it meets
+    // the underside, the anchor sits on the wall behind)
+    float nx = best->foot[0] - best->aim[0], nz = best->foot[2] - best->aim[2], nl = sqrtf(nx * nx + nz * nz);
+    bool past = nl > 1.f && ((p[0] - best->aim[0]) * nx + (p[2] - best->aim[2]) * nz) / nl < 10.f;
+    if (!past && (rising || now - a->lastRise < 0.08)) return false;   // still rising outside the rim
+    memcpy(a->from, p, sizeof(p));
+    memcpy(a->land, best->land, sizeof(a->land));
+    a->land[1] += 10.f;
+    a->t0 = now;
+    InterlockedIncrement(&g_assists);
+    SafeAnchorReturn(u);
+    SafeReqAct(u, 0, 0x28);
+    Note("partner %s stalled on the wire at %.0f %.0f %.0f under spot %d's rim (%.0f cm short): climbs over (LP1 0x2800)",
+         ClassName(u), p[0], p[1], p[2], best->n, best->aim[1] - p[1]);
+    return true;
 }
 
 void WatchPartners(double now) {
@@ -206,10 +232,10 @@ void WatchPartners(double now) {
             if (w) {
                 DWORD st = 0;
                 Rd(u + 0xCC0, &st);
-                PartnerWireRim(u, st);   // Squad8 2026-11-28
                 float p[3] = {};
                 Pos(u, p);
                 bool wire = (st & 0xC00000) != 0;
+                if ((wire || PartnerClimbing(u)) && w->wire && PartnerClimb(u, st, w, now)) { u = next; continue; }   // Squad8 2026-11-28
                 if (wire && !w->wire) {
                     w->wire = true; w->since = now; memcpy(w->from, p, sizeof(p)); w->maxY = p[1];
                     Note("partner %s fires the anchor at %.0f %.0f %.0f", ClassName(u), p[0], p[1], p[2]);
@@ -288,7 +314,7 @@ void Lp1GrappleInstall() {
     done = true;
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_nav = GetPrivateProfileIntW(L"LP1Test", L"GrappleNav", 1, ini.c_str()) != 0;
-    g_wireRim = GetPrivateProfileIntW(L"LP1Test", L"PartnerWireRim", 1, ini.c_str());   // Squad8 2026-11-28
+    g_climbAssist = GetPrivateProfileIntW(L"LP1Test", L"PartnerClimbAssist", 1, ini.c_str());   // Squad8 2026-11-28
     Lp1MissionAddHook(&kHook);
     if (GetPrivateProfileIntW(L"LP1Test", L"GrappleLog", 1, ini.c_str()))
         HookCode((void*)0x00FB6F80, (void*)hkAimLink, (void**)&oAimLink, "partner anchor-link aim 0x00FB6F80 (log only)");
@@ -304,7 +330,7 @@ Json Lp1GrappleJson() {
     o["aims"] = (int)g_aims;          // LP2's AI chose a link and aimed (FUN_00FB6F80 true)
     o["finds"] = (int)g_finds;        // squad routes through a spot
     o["partnerUps"] = (int)g_partnerUps;
-    o["partnerRimFixes"] = (int)g_rimFixes;   // Squad8 2026-11-28
+    o["partnerClimbAssists"] = (int)g_assists;   // Squad8 2026-11-28
     Json arr = Json::Array();
     for (auto& s : g_spots) {
         Json r = Json::Object();

@@ -73,6 +73,7 @@ WpDraw_t oWp08Draw;
 void* volatile g_heldWp[32];
 volatile LONG g_heldN;
 volatile LONG g_wpSkipped;
+LONG g_wpLogged;   // once per stage load (VsLoad)
 void __fastcall hkWp08Draw(void* self, void* edx, void* arg) {
     LONG n = g_heldN;
     for (LONG i = 0; i < n && i < 32; i++)
@@ -94,8 +95,7 @@ void HeldGrenades() {   // game thread, every mission frame: the uWp08s in the s
     }
     for (LONG i = 0; i < k; i++) g_heldWp[i] = found[i];
     InterlockedExchange(&g_heldN, k);
-    static LONG logged;
-    if (k && !logged && g_wpSkipped) { logged = 1; Lp1MissionLog("squadlook: %ld squad-held uWp08 grenade(s) not drawn (LP1 shows none in the hand)", k); }
+    if (k && !g_wpLogged && g_wpSkipped) { g_wpLogged = 1; Lp1MissionLog("squadlook: %ld squad-held uWp08 grenade(s) not drawn (LP1 shows none in the hand)", k); }
 }
 bool PatchWp08Draw() {
     void** slot = &kWp08Vtable[9];
@@ -399,7 +399,7 @@ void __fastcall hkVs52(u8* self, void* edx) {
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
-void VsLoad(const char*) { g_vsUnit = nullptr; g_vsTries = 0; }
+void VsLoad(const char*) { g_vsUnit = nullptr; g_vsTries = 0; g_wpLogged = 0; }
 void VsUnload(const char*) { g_vsUnit = nullptr; g_vsTries = 0; g_markUnit = nullptr; InterlockedExchange(&g_heldN, 0); }
 const Lp1StageHook kVsHook = {"squadlook", nullptr, VsLoad, VsFrame, nullptr, VsUnload};
 
