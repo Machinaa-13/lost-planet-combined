@@ -25,7 +25,9 @@ def leader(s):
 
 
 def logs(s, seq, text):
-    return [e for e in s.events(seq, "lp1_log") if text in e.get("text", "")]
+    # filtered in the DLL: a stage load writes hundreds of lp1_log lines, an unfiltered read is cut at the default limit
+    r = s.call("events", "since", seq, "--kind", "lp1_log", "--match", "text=*%s*" % text, "--limit", "4000")
+    return [e for e in r.get("events", []) if text in e.get("text", "")]
 
 
 def secs(s, seq, text):
@@ -53,8 +55,16 @@ def run(s):
     s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
     s.party(False)
     s.cleanups.append(lambda: s.party(True))
-    seq0 = s.event_seq()
-    s.warp("lp1 223")
+    # a mission start: a plain warp to the stage you are on retries its checkpoint (a scenario before this one may leave
+    # s223 past the split-up, the leader's script then never runs its start: train 20261126-1928 after s223_ge_look)
+    import inspect
+    if "fresh" in inspect.signature(s.warp).parameters:
+        seq0 = s.event_seq()
+        s.warp("lp1 223", fresh=True)
+    else:
+        s.warp("lp1 104")
+        seq0 = s.event_seq()
+        s.warp("lp1 223")
     for _ in range(40):
         d = s.call("mission", "demo")
         if d.get("state") == "playing":
