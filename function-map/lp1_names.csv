@@ -566,3 +566,15 @@ address,kind,namespace,name,confidence,evidence
 0x007CBAD0,function,uVitalSuit,aimJointPair,high,"VsModel2 2026-11-26: thiscall(unit; type, jointA, jointB): both joints' world rotation (+0x50) from posA - posB with world up (leg pistons 29/30, 33/34); callers uVs04::vfunc_321, uVs05::vfunc_53, 0x007D48A0"
 0x007E8A60,function,uVs04,aimPistons,high,"VsModel2 2026-11-26: uVs04::vfunc_321 (slot 321, called from uCharacter::vfunc_49 after the joints): 0x007CBAD0(0,29,30), (0,33,34), then 0x005C5530"
 0x007000B0,function,uCharacter,moveModel,medium,"VsModel2 2026-11-26: uCharacter::vfunc_49: slots 20, 13 (uModel::vfunc_13 joints) or cUnit::vfunc_13, 21, 14, 321 (post-joint adjust)"
+0x008233B0,function,uHm00,updateSnowCover,high,SnowFeel 2026-11-28: timer +0x1AD4 += ticks; >10: counter +0x1AD8 +1 while mEnvironment +0xB8E bit 2 else -1 (0..255); 0 hides groups 45-51 (+0x130 & 0xFE000); counter -> mMaterialTransparency[7] +0x12D7 (hm00-06 snow layer alpha); skipped while +0xBEC & 0x1C
+0x00823650,function,uHm00,appearSnowFull,high,"SnowFeel 2026-11-28: from uHuman::vfunc_543 / 544 (acts 4/0x0E, 4/0x10): snow layer shown, counter +0x1AD8 = 255, timer 0"
+0x00693FE0,function,sSceneBox,snowsOnPlayer,high,SnowFeel 2026-11-28: stages 0x104/0x141/0x204/0x810: player zone weather +0x8A6C; 0x122/0x131/0x132/0x201/0x820: + sSceneBox +0x40 >= 50; else false; 0x0069DBA0 stages excluded
+0x0069DBA0,function,,isNoSnowStage,medium,"SnowFeel 2026-11-28: stage word 0x401-0x402, 0x411-0x413, 0x501-0x502 -> true (no snow build-up there)"
+0x007017F0,function,uCharacter,setEnvironment,high,"SnowFeel 2026-11-28: mEnvironment +0xB8E = (Havok material +0xFFC == 1 ? 8 : 0) | (arg == 0 ? 5 : 0); bit 2 = snowing on you, bit 3 = deep snow; from uCtrlPlayer::vfunc_19 / uControl::vfunc_19"
+0x007025B0,function,uCharacter,footPlantEffect,medium,"SnowFeel 2026-11-28: foot effect id (vtable 0x384: uHuman 0x4000026 you / 0x400002B others) at the contact with the floor material, then vtable 0x374 (uHuman::vfunc_221: footprint + id 0x4000030/31)"
+0x00702660,function,uCharacter,footEventEffect,medium,"SnowFeel 2026-11-28: material 0 (ordinary snow) only: the foot effect id once more, then vtable 0x378"
+0x00715950,function,uCharacter,jointGroundEffect,high,"SnowFeel 2026-11-28: (mark kind 0x70000000/1/2, effect id, joint, k): joint position -> ground ray 0x0070FE40 -> 0x0067ECE0 at the hit (+ createFootMark for kinds 0/1); used by roll (hm__05), knock-down (hm__03), VS steps"
+0x00830D20,function,uHuman,actRoll,medium,"SnowFeel 2026-11-28: motion 0x2A (44 frames, 512 cm); group-1 event 0x10 (frame 15) -> hm__05 (0x400002A; water 0x400011A) at vtable 0x39C's joint"
+0x0083CF40,function,uHuman,footEffectId,high,"SnowFeel 2026-11-28: vfunc_225: water 0x4000116 (hm__46), you 0x4000026 (hm__00), others 0x400002B (hm__50)"
+0x0083CF80,function,uHuman,bodyHitEffectId,high,"SnowFeel 2026-11-28: vfunc_228: 0x4000029 (hm__03), water 0x4000119"
+0x0083CE80,function,uHuman,footMarkAndPuff,high,"SnowFeel 2026-11-28: vfunc_221 (joint, id, material, pos, ..): if joint = left / right foot (vtable 0x394 / 0x398): createFootMark(0/1) + 0x0067ECE0(0x4000030 you / 0x31 others)"

@@ -107,7 +107,7 @@ MATCH_CM = 4.5   # an LP1 extra bone takes an LP2 extra bone's ID if their bind 
 
 # Characters (LP1 archive, model path) and where they go in LP2. See notes\lp1-characters.md.
 CHARS = {
-    "wayne": dict(arc="core", model=r"model\hm\hm00\hm00", what="Wayne Holden (LP1 player, uHm00)"),
+    "wayne": dict(arc="core", model=r"model\hm\hm00\hm00", what="Wayne Holden (LP1 player, uHm00)", snow=True),
     "hm46": dict(arc="m00_s220", model=r"model\hm\hm46\hm46", what="LP1 squad soldier (uHm41 default model)"),
     "hm44": dict(arc="m00_s220", model=r"model\hm\hm44\hm44", what="LP1 squad officer (uHm04's model)"),
     "hm41": dict(arc="s223", model=r"model\hm\hm41\hm41", what="LP1 squad soldier, high detail (s223)"),
@@ -546,8 +546,21 @@ def overlay_meshes(skin):
     return out
 
 
+def snow_layer_meshes(skin):
+    """SnowFeel 2026-11-28: the blended part of the overlay layer = LP1's snow on Wayne (hm00 meshes 57-63, groups
+    45-51, material 19 = hm00-06_BM / NM / MM, LP1 render flags 0x8081C083: blended). LP1 shows it while the snow
+    counter uHm00 +0x1AD8 is above 0 (parts bits of groups 45-51, LP1 0x008233B0) with alpha counter / 255 (the
+    material's mMaterialTransparency slot, uCharacter::vfunc_19 0x0070A900). The shadow copies of the same layer
+    (material 1, meshes 23-27) stay dropped. Our run time: src/lp1/lp1_snowfeel.cpp."""
+    return {i for i in overlay_meshes(skin)
+            if (skin.mats[skin.meshes[i]["material"]][0] & 0xFF) == 0x83 and not skin.is_shadow(skin.meshes[i]["material"])}
+
+
+SNOW_LAYER = os.environ.get("LP1CHAR_SNOW", "1") != "0"   # SnowFeel 2026-11-28: 0 = drop Wayne's snow layer (as before)
+
+
 def convert(lp1_data, tex_prefix, skeleton="pl00", split=True, drop=None, keep_overlay=False, tangents=True,
-            code="2600", name=""):
+            code="2600", name="", snow_layer=False):
     """LP1 skinned MOD -> {part name: LP2 MOD bytes} (parts hd/bd/bk/lg when split, else {"full": ...}) and a
     report. tex_prefix + LP1 texture base name = the texture path written into the model. code = the LP2 story part
     code the parts replace (their attach joints follow it; Grip 2026-11-02)."""
@@ -557,7 +570,7 @@ def convert(lp1_data, tex_prefix, skeleton="pl00", split=True, drop=None, keep_o
     bmap, how = map_bones(skin, allowed)
     drop = set(drop or ())
     if not keep_overlay:
-        drop |= overlay_meshes(skin)
+        drop |= overlay_meshes(skin) - (snow_layer_meshes(skin) if snow_layer else set())   # SnowFeel 2026-11-28
     rep = dict(bones=[dict(lp1_index=i, lp1_id=skin.ids[i], lp2_id=bmap[i], how=how[i],
                            lp1_pos=[round(x, 2) for x in skin.world[i]]) for i in range(len(skin.ids))],
                dropped_meshes=sorted(drop), parts={})
@@ -1146,8 +1159,9 @@ def build(names, out_root, dry=False):
         data = lp1_resource(c["arc"], c["model"], t_mod1)
         prefix = lpc_rel + name + B
         code = next((k for k, v in PART_SWAPS.items() if v == name), "2600")   # Grip 2026-11-02: attach joints
-        parts, rep = convert(data, prefix, skeleton="pl00", split=True, code=code, name=name)
-        whole, rep2 = convert(data, prefix, skeleton="full", split=False)
+        snow = bool(c.get("snow")) and SNOW_LAYER   # SnowFeel 2026-11-28: Wayne's LP1 snow layer kept
+        parts, rep = convert(data, prefix, skeleton="pl00", split=True, code=code, name=name, snow_layer=snow)
+        whole, rep2 = convert(data, prefix, skeleton="full", split=False, snow_layer=snow)
         files = {}
         for p, d in parts.items():
             files[name + "_" + p + ".mod"] = d
@@ -1293,6 +1307,10 @@ def main():
         if "--out" in a:
             out = a[a.index("--out") + 1]
         names = [x for x in a[1:] if not x.startswith("--") and x != out] or list(CHARS)
+        # SnowFeel 2026-11-28: the merge train appends --out <copy>\nativePC\lpc-train-data (an lpc root): the
+        # characters go into its char\ folder, as they do under game\LP2\nativePC\lpc\char
+        if os.path.basename(os.path.normpath(out)).lower() in ("lpc", "lpc-train-data"):
+            out = os.path.join(out, "char")
         build(names, out, dry="--dry" in a)
     elif cmd == "convert":
         skel = a[a.index("--skeleton") + 1] if "--skeleton" in a else "pl00"
