@@ -1256,20 +1256,64 @@ def convert_stage(stage, out, only=None, log=print):
 # back tile are off, at s1 tile 6 and one back tile; the atari set gives the same tiles (s8 exactly, s1 but one back
 # tile), tama gave none / 1, 7. atari's own invisible walls / caps (0x80080000, 0x80004000) fail the mask.
 # LP1FX_RAY_TAMA=1 = the old tama set.
+# Indoor 2026-11-28: both halves of that were half right. (1) The list mask 2 is the BULLET collision (tama), from the
+# stage's own rScrList: cScr::load 0x009CB680 registers every mType-2 row through 0x009C9B90 -> sCollision add-slot
+# 0x00438680, slot +0x0C = mask = mPara2 1 -> 1, 2 -> 2, other -> 3; every M0 / M1 / M2 stage lists atari with mPara2 1 and
+# tama with 2. (2) The face filter is not `attr & 0x63000`: 0x0043AFB0 takes q = 0x63000 & 0x3FFFFF00, flips it
+# (q ^= 0x3FFFFF00) for a face with bit 31 set, and hits when attr & 0x3FFFFF00 & q. So tama's snow ground (0x80000100 /
+# 0x80000200 / 0x80000800 / 0x80010000) DOES block (that is why tile 6 under the camera is off in LP1), and the special
+# faces whose own bits are inside 0x63000 (s223 tama 0x80040000, atari's 0x80080000 / 0x80004000 caps) don't. atari only
+# matched at s104 because it has the ground too; it has no ceilings in s223's facility (3,422 faces vs tama's 26,832), so
+# every indoor tile there counted as open sky = core30 snowing inside the building (Chris, 2026-11-28).
+# LP1FX_RAY_SET=atari|tama|list (default list = LP1's rule); LP1FX_RAY_TAMA=1 = Flake4's tama with the plain & mask.
 RAY_ATTR = 0x63000
 RAY_TAMA = os.environ.get("LP1FX_RAY_TAMA") == "1"
+RAY_SET = os.environ.get("LP1FX_RAY_SET", "list").lower()
+RAY_LIST_MASK = 2   # uPlanetEffectWeather::tick 0x009042C0: FUN_0043AE50(seg, 0, 2, 0x63000)
+
+
+def ray_face_hits(attr, want=RAY_ATTR):
+    """LP1 0x0043AFB0's per-face attribute test for a query mask (sCollision attrFilterTraverse)."""
+    q = want & 0x3FFFFF00
+    if attr & 0x80000000:
+        q ^= 0x3FFFFF00
+    return (attr & 0x3FFFFF00 & q) != 0
+
+
+def ray_collision_sets(stage):
+    """[(rCollision entry, list mask)] the weather ray tests: the stage's rScrList mType-2 rows whose mask (from mPara2,
+    as 0x009CB680) has bit RAY_LIST_MASK. Falls back to the names (tama = bullet = 2) when the list names none."""
+    import xfs8
+    a = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    by = {e.name.lower(): e for e in a.entries if e.type == mtlib.lp1_type_id("rCollision")}
+    out = []
+    for e in a.entries:
+        if e.type != T_RSL:
+            continue
+        for r in xfs8.XFS(e.data).root["mpArray"]:
+            if r and r.get("mType") == 2 and (r.get("mListName") or "").lower() in by:
+                p2 = r.get("mPara2")
+                mask = 1 if p2 == 1 else 2 if p2 == 2 else 3
+                out.append((by[r["mListName"].lower()], mask))
+    if not out:
+        out = [(e, 2 if "tama" in n else 1) for n, e in by.items()]
+    return out
 
 
 def ray_collision(stage):
     import lp1_geo
     out = []
-    want = "tama" if RAY_TAMA else "atari"
-    for e in mtlib.Arc(os.path.join(SRC1, stage + ".arc")).entries:
-        if e.type != mtlib.lp1_type_id("rCollision") or want not in e.name.lower():
-            continue
+    if RAY_TAMA:
+        sets, rule = [e for e in ray_collision_sets(stage) if "tama" in e[0].name.lower()], False
+    elif RAY_SET in ("atari", "tama"):
+        sets, rule = [e for e in ray_collision_sets(stage) if RAY_SET in e[0].name.lower()], RAY_SET == "tama"
+    else:
+        sets, rule = [e for e in ray_collision_sets(stage) if e[1] & RAY_LIST_MASK], True
+    for e, _mask in sets:
         c = lp1_geo.Lp1Collision(e.data)
         for k, f in enumerate(c.faces):
-            if f[3] & RAY_ATTR and c.parts[c.face_part[k]]["part_id"] == -1:
+            ok = ray_face_hits(f[3]) if rule else bool(f[3] & RAY_ATTR)
+            if ok and c.parts[c.face_part[k]]["part_id"] == -1:
                 out.append(struct.pack("<9f", *c.verts[f[0]], *c.verts[f[1]], *c.verts[f[2]]))
     return struct.pack("<4sI", b"COL1", len(out)) + b"".join(out) if out else None
 

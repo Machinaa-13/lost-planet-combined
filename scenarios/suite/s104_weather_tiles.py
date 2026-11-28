@@ -3,6 +3,8 @@ VI02 / VI08 / VI09). LP1 stops a weather tile when the segment camera -> tile ce
 faces with attribute & 0x63000); ours used the bullet collision (tama), whose snow ground (0x80000100 / 0x80000200)
 never passes the mask, so the tile under the camera and the tiles into a slope kept putting haze between the camera
 and the ground. lp1_effects.py ray_collision (col.bin) now uses atari.
+Indoor 2026-11-28: LP1's list mask 2 is tama after all (rScrList mPara2 2), with LP1's special-face attribute rule
+(0x0043AFB0), under which tama's snow faces DO block; col.bin holds that set now and gives the same s8 tiles.
 Ground truth (real LP1 in game\\LP1d, live haze counts per tile unit, work\\scratch\\lumen6\\lp1_count.py): at review view
 s8 with the game camera looking the free camera's way (yaw -135) LP1 has tiles 1, 6, 7, 8 and one back tile off,
 tile 0 / 3 / 4 / 5 on. Checks the same here (fx indoor status core_tiles_on bits), plus the Small haze near fade.
