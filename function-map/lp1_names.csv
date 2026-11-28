@@ -507,3 +507,6 @@ address,kind,namespace,name,confidence,evidence
 0x008418D0,function,uHuman,actRideSit,medium,"Board2 2026-11-26: vfunc_504 act (2, 0x0F): plays the VS's slot 434 motion (uVs00 0x870, uVitalSuit 0x800), blend 5"
 0x008394A0,function,uHuman,actGetOffJump,medium,"Board2 2026-11-26: vfunc_505 act (2, 0x10): motion 0x10 (blend 5, start 6), then 0x17 in the air (speed x5 up), landing 0x15 (fall <= -40) / 0x18"
 0x0082EE70,function,uHm00,loadExtraMotionBanks,medium,"Board2 2026-11-26: registers motion banks 1 motion\hm\hm00\hm00_01, 2 hm00_02, 8 motion\hm\hmE0\hmE0 (FUN_009AE430(path, bank)); called at the end of uHm00's resource list 0x008230B0 (bank 0 hm00_motion)"
+0x007CBAD0,function,uVitalSuit,aimJointPair,high,"VsModel2 2026-11-26: thiscall(unit; type, jointA, jointB): both joints' world rotation (+0x50) from posA - posB with world up (leg pistons 29/30, 33/34); callers uVs04::vfunc_321, uVs05::vfunc_53, 0x007D48A0"
+0x007E8A60,function,uVs04,aimPistons,high,"VsModel2 2026-11-26: uVs04::vfunc_321 (slot 321, called from uCharacter::vfunc_49 after the joints): 0x007CBAD0(0,29,30), (0,33,34), then 0x005C5530"
+0x007000B0,function,uCharacter,moveModel,medium,"VsModel2 2026-11-26: uCharacter::vfunc_49: slots 20, 13 (uModel::vfunc_13 joints) or cUnit::vfunc_13, 21, 14, 321 (post-joint adjust)"
