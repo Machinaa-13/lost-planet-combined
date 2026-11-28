@@ -1004,10 +1004,13 @@ void Lp1MissionInstall() {
     { void Lp1CueLogInstall(); Lp1CueLogInstall(); }     // Sound 2026-11-24: cue log door events (lp1_cuelog.cpp), [LP1Test] CueLog
     { void Lp1VsOnlyInstall(); Lp1VsOnlyInstall(); }     // End0: s223 after the gate, on foot with no T-ENG = death (lp1_vsonly.cpp), [LP1Test] VsOnlyRule
     { void Lp1AkfixInstall(); Lp1AkfixInstall(); }       // Akfix 2026-11-24: s223 tutorial Akrid entrance SE (lp1_akfix.cpp), [LP1Test] Ak09Tojo
+    { void Lp1Ak09RunInstall(); Lp1Ak09RunInstall(); }   // Squad6 2026-11-26: s223 tutorial Akrid entrance act (lp1_ak09run.cpp), [LP1Test] Ak09EntranceAct
     { void Lp1ToughInstall(); Lp1ToughInstall(); }       // Akfix 2026-11-24: LP1 time-to-kill + co-op health per unit, LP1 stages only (lp1_tough.cpp), [LP1Test] Toughness
     { void Lp1TengInstall(); Lp1TengInstall(); }         // Thermal: THERMAL ENERGY host rule, LP1 drain / heal / empty gauge (lp1_teng.cpp), [Rules] ThermalEnergy
     { void Lp1LedgeInstall(); Lp1LedgeInstall(); }       // Ledge 2026-11-24: ledge rappel, the wire catches the rim (lp1_ledge.cpp), [LP1Test] LedgeRim
     { void Lp1VsBoardInstall(); Lp1VsBoardInstall(); }   // Board 2026-11-25: LP1's VS entry (follow camera, gate / hint after the ride-in), [LP1Test] VsBoardLp1
+    { void Lp1LeaderMotInstall(); Lp1LeaderMotInstall(); }   // Leader 2026-11-26: the s223 leader's LP1 gestures (lp1_leadermot.cpp), [LP1Test] LeaderGestures
+    { void Lp1VsPilotInstall(); Lp1VsPilotInstall(); }   // Board2 2026-11-26: LP1's pilot climbing into the VS, LP1's parked VS pose (lp1_vspilot.cpp), [LP1Test] VsPilotLp1 / VsParkPoseLp1
     { void Lp1CasingsInstall(); Lp1CasingsInstall(); }   // Gloss 2026-11-24: LP1 cartridge cases uOm8201 (lp1_casings.cpp), [LP1Test] Lp1Casings
     { void Lp1MoveInstall(); Lp1MoveInstall(); }         // Ledge 2026-11-24: LP1 slopes / wire rules (lp1_move.cpp), [LP1Test] Lp1Move, [Rules] Movement
     { void Lp1VsMoveInstall(); Lp1VsMoveInstall(); }     // Pace 2026-11-25: LP1 stages: no LP2 area 1-08 prologue VS walk (lp1_vsmove.cpp), [LP1Test] VsMoveLp1
