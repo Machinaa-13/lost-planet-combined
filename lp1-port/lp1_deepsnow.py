@@ -192,6 +192,37 @@ class DropField:
         return acc / sw if sw else 0.0
 
 
+# SnowCover 2026-11-28: objects keep LP1's depth in the drift. LP1 places its target marks at the deep-snow face and
+# draws the drift there at the 0x80000100 face 30-40 cm higher, so they stand half in the snow (s104's mark at
+# (-7318, -17544, 10262): its foot 36 cm under the drawn snow, the coin 57 cm tall). convert_stage() lowers the drawn
+# drift by the drop field; without the same drop under them the objects came out on top of the snow (Chris, 11-28:
+# "some of them should be in snow"). object_sink() = how far our drawn snow moved above a placement: the drop at the
+# lowest fluff face from 60 cm below to 150 cm above it (0 outside a drift). Used by lp1_osf.py (SNOW_SINK, target
+# marks only: wrecks / drums are Havok bodies that settle on LP1's walk face, pickups sit 35 cm over their record).
+_sink_fields = {}
+
+
+def object_sink(stage, x, y, z, max_drop=60.0, radius=RADIUS):
+    if stage not in _sink_fields:
+        col = tamas(stage)
+        f = None
+        if col is not None:
+            static = [k for k, p in enumerate(col.parts) if p.get("part_id", -1) == -1] or [0]
+            fp = col.face_part if len(col.face_part) == len(col.faces) else [static[0]] * len(col.faces)
+            deep = [tuple(col.verts[q[k]] for k in range(3)) for q, p in zip(col.faces, fp) if q[3] == DEEP and p in static]
+            fluff = [tuple(col.verts[q[k]] for k in range(3)) for q, p in zip(col.faces, fp) if q[3] == FLUFF and p in static]
+            if deep and fluff:
+                f = DropField(Grid(deep), Grid(fluff), max_drop, radius)
+        _sink_fields[stage] = f
+    field = _sink_fields[stage]
+    if field is None:
+        return 0.0
+    fl = sorted(h for h in field.gf.heights(x, z) if y - 60.0 <= h <= y + 150.0)
+    if not fl or not any(h <= fl[0] + 2.0 for h in field.gd.heights(x, z)):
+        return 0.0
+    return field.drop(x, fl[0], z)
+
+
 def scr_dir(out_root, stage):
     for n in range(1, 7):
         d = os.path.join(out_root, "scr", "stage%d" % n, stage)

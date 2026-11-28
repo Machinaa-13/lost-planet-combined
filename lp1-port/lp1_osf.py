@@ -394,6 +394,8 @@ LIFT_MIN, LIFT_MAX, REST_TOL = 30.0, 250.0, 50.0
 LIFT_MODE = "interactive"
 LIFT_INTERACTIVE_OM = {"uOm7100"}
 OSF_ONLY = False
+SNOW_SINK = True   # SnowCover 2026-11-28: objects in a lowered drift go down with it (lp2_fixups; --no-snow-sink)
+SNOW_SINK_CLASSES = {"uOm7003"}   # target marks (static); measured against LP1 on s104
 # Fence 2026-11-07: records / AreaSet zones go to every stage of the pack whose footprint contains them (assign(),
 # overlap=True); --no-pack-overlap = the old one-stage-per-item assignment
 PACK_OVERLAP = True
@@ -535,6 +537,7 @@ def lp2_fixups(stage, j, log):
                 out["uOm7100 numbered / respawn point set"] += 1
                 pi += 1
     lifted = []
+    lifted_ids = set()
     for k in ("Om", "Vs", "Wp"):
         for r in j["sets"][k]:
             if not lift_candidate(k, name_of(osf.id_from_json(r["unit"]["class"]))):
@@ -551,8 +554,30 @@ def lp2_fixups(stage, j, log):
                 h = min(above)
                 r["position"] = [x, round(h, 1), z]
                 lifted.append((name_of(osf.id_from_json(r["unit"]["class"])), round(h - y)))
+                lifted_ids.add(id(r))   # SnowCover 2026-11-28: not sunk below
     for c, n in collections.Counter(c for c, _ in lifted).most_common():
         out["lifted onto LP1 ground: %s" % c] += n
+    # SnowCover 2026-11-28: on stages whose drawn drift stage_mod lowers (lp1_deepsnow, DEEPSNOW_STAGES) the static
+    # objects in the drift go down by the same amount, so they stay as deep in the snow as LP1 draws them (s104's target
+    # marks half buried). Only SNOW_SINK_CLASSES: LP1's wrecks / drums are Havok bodies that settle onto the walk face
+    # (sunk with the drift they went too deep: k3 / k5 to the windows), and LP2 puts pickups 35 cm over their record
+    # anyway (a sunk dig pile showed as a hole). --no-snow-sink = off.
+    if SNOW_SINK:
+        import stage_mod, lp1_deepsnow
+        if stage.lower() in stage_mod.DEEPSNOW_STAGES:
+            sunk = collections.Counter()
+            for k in ("Om",):
+                for r in j["sets"][k]:
+                    name = name_of(osf.id_from_json(r["unit"]["class"]))
+                    if name not in SNOW_SINK_CLASSES or id(r) in lifted_ids:
+                        continue
+                    x, y, z = [float(v) for v in r["position"][:3]]
+                    d = lp1_deepsnow.object_sink(stage, x, y, z)
+                    if d >= 1.0:
+                        r["position"] = [x, round(y - d, 1), z]
+                        sunk[name] += 1
+            for c, n in sunk.most_common():
+                out["sunk with the lowered drift snow: %s" % c] += n
     for key, n in sorted(out.items()):
         log.append("fixup: %s x%d" % (key, n))
     return dict(out)
@@ -918,11 +943,14 @@ def main():
     ap.add_argument("--dig-piles", choices=("on", "weapons", "off"), default="on",
                     help="LP1's buried pickups (userData[3] = dig count) become LP2 snow mounds to dig: on = weapons and "
                          "VS (default), weapons = weapons only, off = they lie on the ground")
+    ap.add_argument("--no-snow-sink", action="store_true",   # SnowCover 2026-11-28
+                    help="don't lower objects / pickups in a lowered deep-snow drift (lp1_deepsnow.object_sink)")
     a = ap.parse_args()
     stages = a.stages or [s for s, _ in qa_inventory.stage_list()]
     summary = {}
-    global LIFT_MODE, OSF_ONLY, DIG_PILES, PACK_OVERLAP, GROUP_WHOLE
+    global LIFT_MODE, OSF_ONLY, DIG_PILES, PACK_OVERLAP, GROUP_WHOLE, SNOW_SINK
     GROUP_WHOLE = not a.no_group_whole   # Kin2 2026-11-07
+    SNOW_SINK = not a.no_snow_sink       # SnowCover 2026-11-28
     LIFT_MODE = a.lift
     DIG_PILES = a.dig_piles
     OSF_ONLY = a.osf_only
