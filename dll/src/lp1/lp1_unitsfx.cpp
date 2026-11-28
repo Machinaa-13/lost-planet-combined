@@ -99,6 +99,15 @@ std::map<int, std::string> g_akType;          // unit type word >> 16 -> class
 std::map<std::string, AkClass> g_akrid;
 std::vector<std::string> g_drop;              // LP2 banks LP1 classes replace here (lower case paths)
 struct UnitMot { int mot = -1; float frame = 0; unsigned seen = 0; };
+// Sound7 2026-11-26: Akrid deaths (LP1 uAkrid vfunc_326 when it goes down, vfunc_327 when it is gone) and LP2 SE
+// requests that LP1's own replace on LP1 stages (the machine gun's WP_10)
+struct Death { int slot = 3, dying = -1, dead = -1; };
+std::map<std::string, Death> g_death;
+struct AkLife { std::string cls; float pos[3] = {0, 0, 0}; bool down = false; unsigned seen = 0; };
+std::map<u8*, AkLife> g_akLife;
+struct Subst { std::string lp2; int req; std::string b1; int r1; std::string b2; int r2; };
+std::vector<Subst> g_subst;
+unsigned g_deaths, g_substN;
 std::map<u8*, UnitMot> g_unitMot;
 unsigned g_tick, g_motSe, g_dropped, g_vsSteps;
 // Sound6 2026-11-26: which LP2 motions your character and the squad play (layer 0), for the LP2 -> LP1 motion map:
@@ -200,7 +209,7 @@ void OnLoad(const char* stage) {
     g_banks.clear(); g_classes.clear();
     for (auto& m : g_material) m.clear();
     g_step = -1;
-    g_akType.clear(); g_akrid.clear(); g_drop.clear(); g_unitMot.clear();
+    g_akType.clear(); g_akrid.clear(); g_drop.clear(); g_unitMot.clear(); g_death.clear(); g_akLife.clear(); g_subst.clear();
     g_motSe = g_dropped = 0;
     g_stage = stage ? stage : "";
     g_steps = g_squadSteps = g_noMat = g_culled = g_plays = 0;
@@ -236,6 +245,18 @@ void OnLoad(const char* stage) {
                 if (strcmp(c, "-") != 0) g_drop.push_back(lp2);
                 continue;
             }
+            {   // death <cls> <slot> <dying> <dead>; subst <lp2 path> <req> <bank1|-> <req1> <bank2|-> <req2>
+                Death D;
+                if (sscanf_s(line, "death %63s %d %d %d", a, 64, &D.slot, &D.dying, &D.dead) == 4) { g_death[a] = D; continue; }
+                Subst S{};
+                char p2[128] = {0}, x[64] = {0}, y[64] = {0};
+                if (sscanf_s(line, "subst %127s %d %63s %d %63s %d", p2, 128, &S.req, x, 64, &S.r1, y, 64, &S.r2) == 6) {
+                    S.lp2 = p2; S.b1 = x; S.b2 = y;
+                    for (auto& ch : S.lp2) ch = (char)tolower((unsigned char)ch);
+                    g_subst.push_back(S);
+                    continue;
+                }
+            }
             MotEv m{};
             int mot = 0;
             if (sscanf_s(line, "mse %63s %d %d %d %d %d %d", a, 64, &mot, &m.frame, &m.slot, &m.req, &m.joint, &m.atpos) == 7)
@@ -266,8 +287,9 @@ void OnUnload(const char*) {
     }
     ReleaseAll();
     g_banks.clear(); g_classes.clear(); g_stage.clear(); g_floor = Floor();
-    g_akType.clear(); g_akrid.clear(); g_drop.clear(); g_unitMot.clear();
-    Log("lp1 unitsfx: VS steps %u", g_vsSteps);
+    g_akType.clear(); g_akrid.clear(); g_drop.clear(); g_unitMot.clear(); g_death.clear(); g_akLife.clear(); g_subst.clear();
+    Log("lp1 unitsfx: VS steps %u, Akrid deaths %u, LP2 requests replaced %u", g_vsSteps, g_deaths, g_substN);
+    g_deaths = g_substN = 0;
     g_vsSteps = 0;
     Log("lp1 unitsfx: unloaded (%u steps, %u squad, %u without a material, %u culled, %u SE requests; %u Akrid motion SEs, %u LP2 SEs dropped)",
         g_steps, g_squadSteps, g_noMat, g_culled, g_plays, g_motSe, g_dropped);
@@ -293,6 +315,12 @@ bool JointPos(u8* u, int id, float out[3]) {   // LP1 0x006A1BD0 by joint id -> 
     return Rd(J + idx * 0x90 + 0x80, &out[0]) && Rd(J + idx * 0x90 + 0x84, &out[1]) && Rd(J + idx * 0x90 + 0x88, &out[2]);
 }
 // One unit's layer-0 motion (+0x2A4 number, +0x2B8 frame): every LP1 event whose frame it passed since the last update
+bool LifeOf(u8* u, float* out) {   // 0x009B6F80 (as lp1_squad.cpp's GetLife), thiscall, float
+    using GetLife_t = float(__thiscall*)(u8*);
+    Lp2LockSnap snap;
+    __try { *out = ((GetLife_t)0x009B6F80)(u); return true; }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_unitsfx.cpp LifeOf")) { return false; }
+}
 void MotionSe(u8* u, const AkClass& K) {
     unsigned short mot = 0xFFFF; float fr = 0.f;
     if (!Rd(u + 0x2A4, &mot) || !Rd(u + 0x2B8, &fr) || (mot >> 8) != 0) return;   // bank 0 only (the class's own list)
@@ -332,7 +360,31 @@ void OnFrame(const char*, double now, float) {
             if (c == g_akType.end()) return;
             auto k = g_akrid.find(c->second);
             if (k != g_akrid.end()) MotionSe(u, k->second);
+            auto d = g_death.find(c->second);
+            if (d != g_death.end() && k != g_akrid.end()) {
+                AkLife& L = g_akLife[u];
+                L.cls = c->second; L.seen = g_tick;
+                Rd(u + 0x30, &L.pos[0]); Rd(u + 0x34, &L.pos[1]); Rd(u + 0x38, &L.pos[2]);
+                float life = 1.f;
+                if (!L.down && LifeOf(u, &life) && life <= 0.f) {
+                    L.down = true;
+                    unsigned char var = 0;
+                    Rd(u + 0xB88, &var);   // uAk09: variants 16..18 die without it (LP1 0x00757D60)
+                    bool skip = c->second == "uAk09" && var >= 0x10 && var <= 0x12;
+                    if (!skip && PlayAt(d->second.slot == 0 ? k->second.se0 : k->second.se3, d->second.dying, L.pos)) g_deaths++;
+                }
+            }
         });
+        for (auto it = g_akLife.begin(); it != g_akLife.end();) {
+            if (it->second.seen == g_tick) { ++it; continue; }
+            if (it->second.down) {   // gone after it died: LP1's vfunc_327
+                auto d = g_death.find(it->second.cls);
+                auto k = g_akrid.find(it->second.cls);
+                if (d != g_death.end() && k != g_akrid.end())
+                    PlayAt(d->second.slot == 0 ? k->second.se0 : k->second.se3, d->second.dead, it->second.pos);
+            }
+            it = g_akLife.erase(it);
+        }
         for (auto it = g_unitMot.begin(); it != g_unitMot.end();) it = it->second.seen == g_tick ? std::next(it) : g_unitMot.erase(it);
     }
     if (g_on) {   // human motion census (squad = uHm41 vtable, you)
@@ -442,6 +494,24 @@ void __fastcall hkSeAttach(BYTE* snd, void* edx, BYTE* res, int req, int owner, 
 }  // namespace
 
 bool Lp1UnitSfxDrop(const BYTE* res) { return DropRes(res); }
+// Sound7 2026-11-26: an LP2 SE request at a position that LP1's own replace on LP1 stages (lp1_cuelog.cpp's 0x00577060
+// hook asks first): true = handled (LP1's played instead, or dropped)
+bool Lp1UnitSfxSubst(const BYTE* res, int req, const float* pos) {
+    if (!g_on || g_subst.empty() || !res) return false;
+    char p[65] = {0};
+    if (!CopyPath(res, p)) return false;
+    for (char* q = p; *q; q++) *q = (char)tolower((unsigned char)*q);
+    for (const Subst& S : g_subst) {
+        if (S.req != req || S.lp2 != p) continue;
+        float q[3] = {0, 0, 0};
+        if (pos) { Rd(pos, &q[0]); Rd(pos + 1, &q[1]); Rd(pos + 2, &q[2]); }
+        if (S.r1 >= 0) PlayAt(S.b1, S.r1, q);
+        if (S.r2 >= 0) PlayAt(S.b2, S.r2, q);
+        g_substN++;
+        return true;
+    }
+    return false;
+}
 
 void Lp1UnitSfxInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";

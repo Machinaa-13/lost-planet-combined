@@ -82,6 +82,8 @@ AKRID = {"uAk00": (0x0300, "ak00" + B + "ak00_mot", "AK" + B + "AK_0000" + B + "
 STAGE_AKRID = {"s223": ("uAk01", "uAk09", "uAk0D", "uAk0E", "uAk10"),
                "s104": ("uAk00", "uAk01", "uAk09", "uAk0B", "uAk0D", "uAk0E"),
                "s111": ("uAk01", "uAk0B", "uAk0D", "uAk0E", "uAk15", "uAk40")}
+DEATHS = {"uAk01": (3, 0x16, 0x17), "uAk09": (3, 0x1A, 0x1B), "uAk10": (0, 0x36, 0x37)}
+WEAPON_STAGES = ("s223", "s104", "s111")
 MISSION_ARCS = ("m00_s220", "m10_s100", "m10_s110", "core_eng", "core")
 LOCO = (4, 5, 6, 8, 9, 10)   # hm00 walk / run cycles
 
@@ -434,6 +436,22 @@ def build_stage(stage, out, man):
                 lines.append("mse %s %d %d %d %d %d %d" % (cls, mi, fr, slot, req, joint, atpos))
                 n += 1
         sm["akrid"][cls] = dict(motions=len(ev), events=n, se0=b0)
+    # Sound7 2026-11-26: Akrid deaths (LP1 uAkrid vfunc_326 = dying, vfunc_327 = dead: uAk01 0x00736640 / 0x0073C720
+    # slot 3 request 0x16 / 0x17 (0x1F / 0x20 in the air), uAk09 0x00757D60 / 0x00757E00 slot 3 0x1A (variants 16..18:
+    # none) / 0x1B (0x21 / 0x22 in the air), uAk10 0x00773EF0 / 0x00781B20 slot 0 0x36 / 0x37). Ours: the ground ones.
+    for cls, (slot, a, b) in DEATHS.items():
+        if cls in sm["akrid"]:
+            lines.append("death %s %d %d %d" % (cls, slot, a, b))
+    # Sound7 2026-11-26: the machine gun. LP1 uWp01::vfunc_347 0x0084DB90 (a shot) plays its slot 0 (WP_0100) request 1
+    # at the muzzle, and its bullet class (uShellModel12, the WP_COMMON_00 slot of the gun's loader 0x0084D5D0 ->
+    # 0x00933DF0) WP_COMMON_00 request 0 at the gun (LP1 tour: 29 / 29 per shot). LP2's gun (bank WP_10) asks for
+    # requests 24 + 29 + 34 together per shot: on LP1 stages 24 becomes LP1's two, 29 / 34 go.
+    if stage in WEAPON_STAGES:
+        g0, g3 = bank(B.join(("WP", "WP_0100", "WP_0100"))), bank(B.join(("WP_COMMON", "WP_COMMON_00", "WP_COMMON_00")))
+        lp2 = B.join(("sound", "se", "wp", "wp_10", "wp_10"))
+        lines.append("subst %s 24 %s 1 %s 0" % (lp2, g0, g3))
+        lines.append("subst %s 29 - -1 - -1" % lp2)
+        lines.append("subst %s 34 - -1 - -1" % lp2)
     sm["floor"] = floormat(src, stage, os.path.join(sdir, "floormat.bin"))
     txt = ("\r\n".join(lines) + "\r\n").encode("latin1")
     HS._write(os.path.join(sdir, "unitsfx.txt"), txt)
