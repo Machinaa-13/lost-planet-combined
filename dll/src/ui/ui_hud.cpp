@@ -725,6 +725,7 @@ void DrawWeapons(const State& s, float dt) {
             ArmAmmo(sl.unit, &count, &inf);
             // LP2's own 'unlimited' state for this slot (colour 6): e.g. 1-08 / 1-14 make the machine gun (0x30) and the
             // VS gatling (0x41) unlimited, the 400 rounds at +0x20FE then never drop (Chris saw a frozen "400")
+            // (AmmoHud 2026-11-28: on LP1 stages lp1_pickups.cpp turns that off for the MG, whose rounds count again)
             if (sl.color == 6) inf = true;
             float ty2 = by - FontSize(Font::Title);
             if (inf) {
@@ -1768,6 +1769,18 @@ void DrawDamageNumbers() {
     }
 }
 }  // namespace
+
+// AmmoHud 2026-11-28: door hud.handColor / hud.handCount: what LP2's weapon panel feed gives the hand slot (cockpit
+// +0x97 colour: 6 = "unlimited", drawn as the infinity sign; +0xA0 rounds), the values both HUDs show
+bool HudAmmoDoorGet(const char* name, double* v) {
+    BYTE* c = g_cockpit;
+    if (!c || Now() - g_cockpitTick > 1000) return false;
+    __try {
+        if (!strcmp(name, "handColor")) { *v = c[0x97]; return true; }
+        if (!strcmp(name, "handCount")) { *v = *(int*)(c + 0xA0); return true; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return false;
+}
 
 // Cine2 2026-11-08: for ui_cutscene.cpp (HUD hidden in cut-scenes, subtitles kept)
 int g_hudSubsEnd = -1;   // HudFrame: vertex index where the subtitle lines end this frame (-1 = no HUD frame)

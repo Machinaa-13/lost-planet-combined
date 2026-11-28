@@ -122,10 +122,62 @@ u8* __cdecl hkSpawnWpPickup(u8* rec) {
     return u;
 }
 
+// The HUD (AmmoHud 2026-11-28, Chris on s104: "it says I have infinite ammo here but it seems like I don't"): LP2's
+// weapon panel feed 0x00ED51D0 (uIdCockpitGFx, the cockpit slot colours +0x97.. / +0xAC.. that LP2's Flash HUD and
+// our ui_hud.cpp read) gives a held model 0x30 or 0x41 colour 6 ("unlimited", drawn as the infinity sign) in
+// aArea_1_08 / 1_14, from the same Capcom rule: right slots at 0x00ED571A (CMP AL,0x30 / JZ / CMP AL,0x41), left
+// slots at 0x00ED5BB0. On LP1 stages the 0x30 of both compares becomes 0xFF (no weapon has model 0xFF), so the MG
+// gets its normal colours and count; the VS gatling (0x41) keeps its infinity sign. Put back outside LP1 stages.
+constexpr uintptr_t kHudCmp[2] = {0x00ED571A, 0x00ED5BB0};   // 3C 30 (CMP AL,0x30)
+bool g_hudPatched = false;
+long g_hudPatches = 0;
+bool PatchHud(bool on) {
+    const u8 want = on ? 0xFF : 0x30;
+    for (uintptr_t a : kHudCmp) {   // (a swapped-in module finds its predecessor's bytes: already right is fine)
+        u8 op = 0, imm = 0;
+        if (!Rd((void*)a, &op) || !Rd((void*)(a + 1), &imm) || op != 0x3C || (imm != 0x30 && imm != 0xFF)) {
+            Log("lp1 pickups: HUD patch at %08X: bytes %02X %02X, not the expected compare: left alone", (unsigned)a, op, imm);
+            return false;
+        }
+    }
+    for (uintptr_t a : kHudCmp) {
+        if (*(volatile u8*)(a + 1) == want) continue;
+        DWORD old = 0;
+        if (!VirtualProtect((void*)(a + 1), 1, PAGE_EXECUTE_READWRITE, &old)) return false;
+        *(volatile u8*)(a + 1) = want;
+        VirtualProtect((void*)(a + 1), 1, old, &old);
+    }
+    FlushInstructionCache(GetCurrentProcess(), (void*)kHudCmp[0], kHudCmp[1] - kHudCmp[0] + 2);
+    g_hudPatched = on;
+    if (on) InterlockedIncrement(&g_hudPatches);
+    return true;
+}
+
+// The patch follows the stage at every panel update (the mission runtime's unload doesn't run when you go to an LP2
+// chapter): a naked pre-hook on 0x00ED51D0 (callers may keep registers across it) saves ECX / EDX, syncs, jumps on.
+void* oPanel = nullptr;
+bool g_hudFailed = false;
+void __stdcall SyncHud() {
+    bool want = Lp1BossStageUp();
+    if (want != g_hudPatched && !g_hudFailed && !PatchHud(want)) g_hudFailed = true;
+}
+__declspec(naked) void hkPanel() {
+    __asm {
+        push ecx
+        push edx
+        call SyncHud
+        pop edx
+        pop ecx
+        jmp dword ptr [oPanel]
+    }
+}
+
 void OnLoad(const char* stage) {
-    if (g_on)
-        Lp1MissionLog("pickups: %s: MG rounds counted %ld, same-weapon offers %ld, uWp08 grenade pickups made as uWp15 %ld "
-                      "(so far)", stage, g_mgRounds, g_offers, g_grenades);
+    if (!g_on) return;
+    bool hud = PatchHud(true);
+    Lp1MissionLog("pickups: %s: MG rounds counted %ld, same-weapon offers %ld, uWp08 grenade pickups made as uWp15 %ld "
+                  "(so far); HUD MG count %s", stage, g_mgRounds, g_offers, g_grenades,
+                  hud ? "shown (1_08 infinity sign off for the MG)" : "PATCH FAILED (infinity sign stays)");
 }
 const Lp1StageHook kHook = {"pickups", nullptr, OnLoad, nullptr, nullptr, nullptr};
 
@@ -135,6 +187,7 @@ bool Lp1PickupsDoorGet(const char* name, double* v) {
     if (!strcmp(name, "mgRounds")) { *v = (double)g_mgRounds; return true; }
     if (!strcmp(name, "offers")) { *v = (double)g_offers; return true; }
     if (!strcmp(name, "grenades")) { *v = (double)g_grenades; return true; }
+    if (!strcmp(name, "hudPatched")) { *v = g_hudPatched ? 1 : 0; return true; }   // AmmoHud 2026-11-28
     return false;
 }
 
@@ -149,6 +202,7 @@ void Lp1PickupsInstall() {
         HookCode((void*)kNeedsAmmo, (void*)hkNeedsAmmo, (void**)&oNeedsAmmo, "uWeapon::needsAmmo 0x00C7ACC0 (LP1 pickups, Pickup)");
         HookCode((void*)kSpawnWpPickup, (void*)hkSpawnWpPickup, (void**)&oSpawnWpPickup,
                  "cObjSetControl::spawnWpPickup 0x00F82580 (uWp08 -> uWp15 on LP1 stages, Pickup)");
+        HookCode((void*)0x00ED51D0, (void*)hkPanel, &oPanel, "LP2 weapon panel feed 0x00ED51D0 (MG infinity sign on LP1 stages, AmmoHud)");
         Lp1MissionAddHook(&kHook);
     }
     Log("lp1 pickups: [LP1Test] PickupRules=%d (LP1 stages: finite MG rounds, LP1's same-weapon pickup rule, uWp08 pickups as uWp15)", g_on);
