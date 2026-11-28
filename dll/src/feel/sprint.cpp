@@ -498,6 +498,13 @@ static void RulesLive() {  // [Rules] Sprint / [Controls] keys, re-read when LPC
     WideCharToMultiByte(CP_UTF8, 0, w, -1, a8, sizeof(a8), nullptr, nullptr);
     g_set.crouchKey = ParseKeyName(a8, 'C');
     g_set.crouchToggle = GetPrivateProfileIntW(L"Controls", L"CrouchToggle", 1, ini.c_str()) != 0;
+    {  // Roll 2026-11-28: [Controls] CrouchRollDelay, [Feel] SwapAfterRoll, live
+        GetPrivateProfileStringW(L"Controls", L"CrouchRollDelay", L"0.18", w, 64, ini.c_str());
+        float d = (float)_wtof(w);
+        g_set.crouchRollDelay = (d >= 0.f && d <= 2.f) ? d : 0.18f;
+        GetPrivateProfileStringW(L"Feel", L"SwapAfterRoll", L"1", w, 64, ini.c_str());
+        g_set.swapAfterRoll = _wtof(w) != 0.0;
+    }
     {  // Stride2 2026-11-05: the MOVEMENT modifiers (rules.h), live
         Settings o = g_set;
         ReadMovementRules(g_set, ini.c_str());
@@ -685,28 +692,49 @@ static void Trace(BYTE* cam, BYTE* m, double t) {
 }
 
 // crouch key (main thread): press edge -> toggle, or a roll when moving; CrouchToggle=0 -> held = crouched
+// Roll 2026-11-28 (Chris: "crouched, W and C right away rolls you instantly; it should be a time frame where it allows
+// you to roll or just get out of crouch"): from crouch the crouch key rolls only when the move keys have already been
+// held for [Controls] CrouchRollDelay (0.18 s) of real time (QPC, so the same at any frame rate); a quicker W + C just
+// stands you up. Standing, a press while moving still rolls at once. LP2's own controls (CrouchKey=0: hold Left
+// Shift, C = roll, jump while crouched = roll) and LP1's (hold L-Ctrl, jump while crouched = roll) never come here.
 static bool g_crouchKeyPrev;
+static double g_moveSince;  // when the move keys went down (0 = not held)
 static void CrouchInput(BYTE* m) {
     bool pcInput = LastInputWasPc();
     g_crouchKeyUsed = g_set.crouchKey != 0 && pcInput && m[0x1F] == 0x01;
-    if (!g_crouchKeyUsed) { g_crouchOn = false; g_crouchKeyPrev = false; return; }
-    bool focus = Focused();
+    if (!g_crouchKeyUsed) { g_crouchOn = false; g_crouchKeyPrev = false; g_moveSince = 0; return; }
+    bool real = Focused();
+    g_keysDevOnly = !real && (g_set.devKeys & 0x5F) != 0;  // Roll: dev.keys = a keyboard in front (as in Wanted)
+    bool focus = real || g_keysDevOnly;
     bool down = (focus && Key(g_set.crouchKey)) || g_set.crouchForce != 0;
     bool moving = (focus && (Key('W') || Key('A') || Key('S') || Key('D'))) || g_set.sprintForce >= 2;
+    g_keysDevOnly = false;
+    double now = Now();
+    if (!moving) g_moveSince = 0;
+    else if (!g_moveSince) g_moveSince = now;
     if (g_set.crouchForce) g_set.crouchForce = 0;  // dev door: one press
     bool edge = down && !g_crouchKeyPrev;
     g_crouchKeyPrev = down && focus;  // a door press releases on its own next frame
-    if (!g_set.crouchToggle) {  // hold to crouch; a press while moving rolls instead
-        if (edge && moving) g_rollReq = true;
+    float held = moving ? (float)(now - g_moveSince) : 0.f;
+    if (edge) g_set.crouchMoveHeld = held;
+    if (!g_set.crouchToggle) {  // hold to crouch; a press while moving rolls instead (only from standing: held = crouched)
+        if (edge && moving) { g_rollReq = true; g_set.crouchRolls++; }
         g_crouchOn = down && !(edge && moving);
         return;
     }
     if (edge) {
-        if (moving && m[kAct] == 0) {
+        bool fromCrouch = g_crouchOn;
+        if (moving && m[kAct] == 0 && (!fromCrouch || held >= g_set.crouchRollDelay)) {
             g_rollReq = true;  // the roll; the crouch state stays as it was (LP2 rolls from crouch too)
+            g_set.crouchRolls++;
+            if (g_set.diagnostics && fromCrouch) Log("feel: crouch key from crouch after moving %.2f s: roll", held);
         } else {
             g_crouchOn = !g_crouchOn;
-            if (g_set.diagnostics) Log("feel: crouch %s (toggle)", g_crouchOn ? "on" : "off");
+            if (fromCrouch && moving) g_set.crouchStands++;
+            if (g_set.diagnostics && fromCrouch && moving)
+                Log("feel: crouch off (toggle): moved only %.2f s < CrouchRollDelay %.2f s, so no roll", held, g_set.crouchRollDelay);
+            else if (g_set.diagnostics)
+                Log("feel: crouch %s (toggle)", g_crouchOn ? "on" : "off");
         }
     }
     if (InDash(m) && g_active && g_crouchOn) {  // sprinting stands you up

@@ -28,6 +28,7 @@ static bool SwapStep(uint8_t mode, uint8_t step) {
 }
 
 static bool MoveKeyHeld() {
+    if (g_set.devKeys & (1 | 4 | 8 | 64)) return true;  // Roll 2026-11-28: dev door dev.keys W / A / D / S (test copies)
     DWORD pid = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);
     if (pid != GetCurrentProcessId() || OverlayOpen()) return false;
@@ -119,12 +120,58 @@ static bool TengMotionReady() {  // our 0x1F8 / 0x1F9 exist only through the ban
 static double g_swapEnd;     // when our last swap finished
 static double g_swapLogT;    // last diagnostic line during a swap
 
+// ---- swap pressed during a roll (Roll 2026-11-28, Chris: "the body contorts and the swap happens mid-roll")
+// LP2's roll (0, 0x0D; prone 0x51) opens the action step's free-to-act window (0x20000000) only from frame 36 of 41,
+// so LP2 itself drops a swap press during most of a roll. Our swap-in-air path (ActGate below) forced the window for
+// the press and started our upper-body swap (0x99C / 0x1F8 / 0x1F9 on layer 4) on top of the roll's full-body motion:
+// the torso twisted against the roll. Now, with SwapWhileMoving on and [Feel] SwapAfterRoll=1 (default), a gun or
+// T-ENG swap pressed during a roll, or while a DoubleRoll press waits for the next roll, is remembered instead (the
+// newest press wins) and started as soon as the roll is over: at the brain's next action step the swap check
+// (cThinkPlayer::vfunc_54 gun 0x00938730 / vfunc_55 T-ENG 0x009387A0, both __thiscall(unit), RET 4) answers "pressed"
+// for that one call, so LP2's own action step starts it with all its usual checks (running -> our upper-body swap,
+// standing -> LP2's full-body one). A press not started within 0.5 s after the roll is dropped.
+static bool Rolling(BYTE* u) { return u[0xB78] == 0 && (u[0xB79] == 0x0D || u[0xB79] == 0x51); }
+static bool HoldSwaps() { return g_set.swapWhileMoving && g_set.swapAfterRoll; }
+static int g_bufSlot = -1;         // the held-back swap: 0 gun (from 7), 1 T-ENG (from 5); -1 none
+static double g_bufWaitT;          // last time the roll (or a pending double roll) was still going
+static volatile int g_forcePress;  // 1 gun / 2 T-ENG: the pressed check says yes during this one action step
+static BYTE* volatile g_forceThink;
+static volatile DWORD g_forceTid;
+using PressedHk_t = char(__fastcall*)(BYTE* think, void* edx, BYTE* unit);
+static PressedHk_t oGunPressed, oTengPressed;
+static char __fastcall hkGunPressed(BYTE* think, void* edx, BYTE* u) {
+    if (g_forcePress == 1 && think == g_forceThink && GetCurrentThreadId() == g_forceTid) return 1;
+    return oGunPressed(think, edx, u);
+}
+static char __fastcall hkTengPressed(BYTE* think, void* edx, BYTE* u) {
+    if (g_forcePress == 2 && think == g_forceThink && GetCurrentThreadId() == g_forceTid) return 1;
+    return oTengPressed(think, edx, u);
+}
+static void HoldSwap(BYTE* u, int slot, const char* how) {
+    if (g_bufSlot < 0) g_set.swapsBuffered++;
+    if (g_set.diagnostics && g_bufSlot != slot)
+        Log("feel: %s swap pressed during a roll (act %02X%02X, frame %.1f, %s): held until the roll ends",
+            slot == 1 ? "T-ENG" : "gun", u[0xB79], u[0xB78], *(float*)(u + 0x2A0 + 0x18), how);
+    g_bufSlot = slot;
+    g_bufWaitT = Now();
+}
+
 static unsigned __fastcall hkStartSwap(BYTE* think, void* edx, BYTE* u, unsigned slot, unsigned from) {
     if (u == g_model && think) g_think = think;
     // The brain calls this again on the next frame (first test, 2026-11-01: our swap started, then 9 ms later the
     // original ran and put the body into the full-body swap anyway). While ours runs, and briefly after, swallow
     // repeats for the same character instead of letting the original start a second swap.
     if (u == g_swapUnit && g_swapPhase && ((slot & 0xFF) == 0 || slot == 1)) return 1;
+    // Roll 2026-11-28: during a roll (incl. LP2's own window from roll frame 36) the swap waits for the roll's end
+    if (u == g_model && HoldSwaps() && ((slot & 0xFF) == 0 || slot == 1) && (Rolling(u) || DoubleRollPending())) {
+        HoldSwap(u, slot == 1 ? 1 : 0, "swap start");
+        return 1;
+    }
+    if (u == g_model && g_forcePress && g_bufSlot >= 0 && GetCurrentThreadId() == g_forceTid) {  // the held-back swap starts
+        g_bufSlot = -1;
+        g_set.swapsAfterRoll++;
+        if (g_set.diagnostics) Log("feel: held-back %s swap starts after the roll (act %02X%02X)", slot == 1 ? "T-ENG" : "gun", u[0xB79], u[0xB78]);
+    }
     if (u == g_model && ((slot & 0xFF) == 0 || slot == 1) && Now() - g_swapEnd < 0.15) {
         DWORD off = 0;
         const char* sym = SymbolNear((DWORD)(uintptr_t)_ReturnAddress(), &off);
@@ -135,7 +182,17 @@ static unsigned __fastcall hkStartSwap(BYTE* think, void* edx, BYTE* u, unsigned
     // also in any action that isn't plain movement (mode != 0), e.g. hanging from the grapple (Chris 2026-11-02:
     // the brain does start the swap there, but the full-body original can't play on the wire)
     bool busy = u[0xB78] != 0 && g_set.swapInAir;
-    bool mine = u == g_model && (g_carryReady || g_inAir || busy) && g_swapPhase == 0 &&
+    // Roll 2026-11-28: a held-back swap starts as the roll ends, when the measured speed has dropped (the roll's root
+    // motion slows to a stop): still a swap on the move if the stick (WASD or the pad) is pushed
+    bool afterRoll = false;
+    if (u == g_model && g_forcePress && GetCurrentThreadId() == g_forceTid && think) {
+        uint8_t n = think[0x84];  // mPlNo -> cPlayer, +0x430 = left stick magnitude (>= 12000 = moving)
+        BYTE* pl = n < 16 ? ((BYTE**)0x01852080)[n] : nullptr;
+        afterRoll = pl && *(uint32_t*)(pl + 0x430) >= 12000;
+    }
+    // Roll 2026-11-28: only with SwapWhileMoving on (SwapMoveFrame, which plays and ends our swap, is off without it:
+    // a T-ENG swap mid-jump then stayed "running" for good and swallowed every later swap)
+    bool mine = g_set.swapWhileMoving && u == g_model && (g_carryReady || g_inAir || busy || afterRoll) && g_swapPhase == 0 &&
                 (teng ? g_set.swapUpperTeng && (from & 0xFF) == 5 && Wp(u, 5) && !(u[0xD86] & 1) && TengMotionReady()
                       : g_set.swapUpperBody && (slot & 0xFF) == 0 && (from & 0xFF) == 7 && Wp(u, 7));
     if (teng && u == g_model && g_set.diagnostics)
@@ -167,6 +224,23 @@ static void SwapUpperFrame(BYTE* m) {  // camera update, main thread
     if (g_swapPhase == 0) return;
     if (m != g_swapUnit) { g_swapPhase = 0; g_swapUnit = nullptr; return; }  // character changed (death, VS, area)
     double t = Now() - g_swapStart;
+    // Roll 2026-11-28: a roll started during our swap (LP2's roll request clears layers 4-7, so the swap motion is
+    // gone). Before the put-away point the weapon would pop into the hand mid-roll without a motion: the swap is
+    // started over after the roll instead. After it the new weapon is already in hand; only the draw is cut.
+    if (Rolling(m) && HoldSwaps()) {
+        if (g_swapPhase == 1) {
+            g_bufSlot = g_swapTeng ? 1 : 0;
+            g_bufWaitT = Now();
+            g_set.swapsBuffered++;
+        }
+        if (g_set.diagnostics)
+            Log("feel: roll during the %s swap at %.2f s: %s", g_swapTeng ? "T-ENG" : "gun", t,
+                g_swapPhase == 1 ? "started over after the roll" : "already in hand, draw cut");
+        g_swapEnd = Now();
+        g_swapPhase = 0;
+        g_swapUnit = nullptr;
+        return;
+    }
     if (g_set.diagnostics && t - g_swapLogT >= 0.1) {  // what stops you: action, speed, layers 0 and 4
         g_swapLogT = t;
         float* spd = (float*)(m + 0xC30);
@@ -292,15 +366,45 @@ static int ActGate(void* self, void* edx, void* a1, BYTE* think, BYTE* u);
 // Snap 2026-11-02: during a reload the action step returns at once (mStatus 0x1000); reloadcancel.cpp hides the
 // reload for the call and, if an action started (incl. our upper-body swap), ends the reload (feel.h RcGate*)
 static int __fastcall hkActGate(void* self, void* edx, void* a1, BYTE* think, BYTE* u) {
+    // Roll 2026-11-28: a swap held back during a roll starts in the first action step after it (see HoldSwap)
+    bool fire = false;
+    if (g_bufSlot >= 0 && u && u == g_model && think) {
+        if (!HoldSwaps() || Now() - g_bufWaitT > 0.5) {
+            if (g_set.diagnostics) Log("feel: held-back %s swap dropped (%s)", g_bufSlot == 1 ? "T-ENG" : "gun",
+                                       HoldSwaps() ? "no chance to start within 0.5 s of the roll's end" : "switched off");
+            if (HoldSwaps()) g_set.swapsDropped++;
+            g_bufSlot = -1;
+        } else if (!Rolling(u) && !DoubleRollPending() && u[0xB78] == 0 && !g_swapPhase) {
+            fire = true;
+            g_forceThink = think;
+            g_forceTid = GetCurrentThreadId();
+            g_forcePress = g_bufSlot == 1 ? 2 : 1;
+        }
+    }
     bool rc = u == g_model && think && RcGateBegin(u);
     int phase = g_swapPhase;
     int r = ActGate(self, edx, a1, think, u);
     if (rc) RcGateEnd(u, r, phase == 0 && g_swapPhase != 0);
+    if (fire) g_forcePress = 0;  // not started this step (another action, a reload ...): tried again next step
     return r;
 }
 static int ActGate(void* self, void* edx, void* a1, BYTE* think, BYTE* u) {
     if (u == g_model) { g_gateSeenT = Now(); g_think = think; }
-    if (!g_set.swapInAir || u != g_model || !think || g_swapPhase) return oActGate(self, edx, a1, think, u);
+    if (u == g_model && think && HoldSwaps() && (Rolling(u) || DoubleRollPending())) {
+        // Roll 2026-11-28: no forced free-to-act window during a roll; a swap press there is held back for the end
+        bool gun = false, teng = false;
+        Lp2LockSnap lp2snapRoll;
+        __try {
+            void** vt = *(void***)think;
+            gun = ((Pressed_t)vt[0xD8 / 4])(think, u) != 0;
+            teng = !gun && ((Pressed_t)vt[0xDC / 4])(think, u) != 0;
+        } __except (Lp2LockFault(GetExceptionCode(), lp2snapRoll, "swapmove.cpp:roll")) {}
+        if (gun || teng) HoldSwap(u, teng ? 1 : 0, "action step");
+        else g_bufWaitT = Now();  // still rolling: keep a held-back swap
+        return oActGate(self, edx, a1, think, u);
+    }
+    if (!g_set.swapInAir || !g_set.swapWhileMoving || u != g_model || !think || g_swapPhase)
+        return oActGate(self, edx, a1, think, u);
     uint32_t* ev = (uint32_t*)(u + 0x370);
     if (*ev & kFreeToAct) return oActGate(self, edx, a1, think, u);
     bool gun = false, teng = false;
@@ -424,6 +528,9 @@ void SwapMoveInstall() {
     HookCode((void*)0x0090CA60, (void*)hkStartSwap, (void**)&oStartSwap, "cThink start weapon swap 0x0090CA60");
     HookCode((void*)0x00C5F230, (void*)hkUpper498, (void**)&oUpper498, "uHuman::vfunc_498 T-ENG upper body 0x00C5F230");  // Stride2
     HookCode((void*)0x00921F20, (void*)hkActGate, (void**)&oActGate, "cThink action gate 0x00921F20 (swap mid-jump, reload cancel)");
+    // Roll 2026-11-28: a swap held back during a roll is started through LP2's own swap checks
+    HookCode((void*)0x00938730, (void*)hkGunPressed, (void**)&oGunPressed, "cThinkPlayer::vfunc_54 gun swap pressed 0x00938730 (swap after roll)");
+    HookCode((void*)0x009387A0, (void*)hkTengPressed, (void**)&oTengPressed, "cThinkPlayer::vfunc_55 T-ENG swap pressed 0x009387A0 (swap after roll)");
 }
 
 }  // namespace feel
@@ -434,6 +541,16 @@ void SwapMoveFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main thr
     __try {
         BYTE* m = *(BYTE**)((BYTE*)ctrlCamera + kCamModel);
         ReloadCancelFrame(m);  // Snap 2026-11-02
+        if (m && Rolling(m)) {  // Roll 2026-11-28: an upper-body swap motion over a roll = the contortion Chris saw
+            uint16_t l4 = *(uint16_t*)(Layer(m, 4) + 4);
+            if (l4 == kSwapUpper || l4 == kTengUpper || l4 == kTengUpperB || l4 == 0x146) {
+                if (!g_set.swapRollFrames && g_set.diagnostics) Log("feel: WARNING swap motion %#x on layer 4 during a roll", l4);
+                g_set.swapRollFrames++;
+            }
+            if (g_bufSlot >= 0) g_bufWaitT = Now();
+        } else if (m && g_bufSlot >= 0 && DoubleRollPending()) {
+            g_bufWaitT = Now();
+        }
         if (!g_on || !g_set.swapWhileMoving) return;  // Stride2 2026-11-05: live rule
         double t = Now();
         if (!m || m != g_model) { g_model = m; g_lastT = 0; g_vel[0] = g_vel[1] = 0; g_carrying = false; }

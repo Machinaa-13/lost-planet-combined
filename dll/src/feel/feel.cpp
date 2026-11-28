@@ -64,7 +64,10 @@ void LoadSettings() {
         if (!(s.sprintSpeed >= 0.5f && s.sprintSpeed <= 2.f)) s.sprintSpeed = 1.12f;
         s.crouchKey = ParseKeyName(Str(L"Controls", L"CrouchKey", L"C"), 'C');
         s.crouchToggle = Flag(L"Controls", L"CrouchToggle", s.crouchToggle);
+        s.crouchRollDelay = Num(L"Controls", L"CrouchRollDelay", s.crouchRollDelay);  // Roll 2026-11-28
+        if (!(s.crouchRollDelay >= 0.f && s.crouchRollDelay <= 2.f)) s.crouchRollDelay = 0.18f;
     }
+    s.swapAfterRoll = Flag(L"Feel", L"SwapAfterRoll", s.swapAfterRoll);  // Roll 2026-11-28
     {  // Snap 2026-11-02: reload canceling / grapple mid-air (reloadcancel.cpp); [Rules] ActiveReload is a host rule
         s.reloadCancel = Flag(L"Feel", L"ReloadCancel", s.reloadCancel);
         s.reloadCancelPoint = Num(L"Feel", L"ReloadCancelPoint", s.reloadCancelPoint);
