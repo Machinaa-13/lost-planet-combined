@@ -453,7 +453,7 @@ const Field kFields[] = {
     {"lp1.pickupGrenades", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "uWp08 grenade pickups made as uWp15 on LP1 stages since the start", GetLp1PickupGrenades, NoSet},
     {"lp1.basemapSwaps", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "material slots given LP1's per-placement base map (snowy wrecks, drum colours, target-mark letters) since the start", GetLp1BasemapSwaps, NoSet},
     {"lp1.basemapUnits", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "units of this LP1 stage matched to a basemaps.txt line in the last scan", GetLp1BasemapUnits, NoSet},
-    {"lp1.pickupSolid", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "draws of ground weapons / target marks made solid (LP2 fades them near the camera) on LP1 stages since the start", GetLp1PickupSolid, NoSet},
+    {"lp1.pickupSolid", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "draws of target marks (and ground weapons with [LP1Test] PickupSolid=1) made solid on LP1 stages (LP2 fades them near the camera) since the start", GetLp1PickupSolid, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},

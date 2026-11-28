@@ -22,7 +22,14 @@ CASES = [   # class, position, the base map LP1 draws there
 
 
 def u32(s, a):
-    return int(s.read("@0x%X:u32" % a, 0)) & 0xFFFFFFFF
+    # many reads in a row: the door pipe is now and then briefly busy ("no door at ..."); retry those
+    for i in range(6):
+        try:
+            return int(s.read("@0x%X:u32" % a, 0)) & 0xFFFFFFFF
+        except Exception:
+            if i == 5:
+                raise
+            s.sleep(0.3)
 
 
 def base_map(s, addr):
