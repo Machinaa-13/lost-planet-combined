@@ -663,6 +663,12 @@ def mirror_floor_materials(mdl, rep, stage, root):
 # keeps the old flat lightmap plane (which draws black in game)
 OCEAN_LOOK_STAGES = {"s104"}
 OCEAN_BRIGHT = 0.5   # matched to real LP1's near sea (bottom of the s104 shore views); dark end 0.4 x this; the far sea is LP2's fog
+# Lumen6 2026-11-26: s104's near sea (s6 / shore views) looked like a soft grey blotch texture; LP1 shows a bright
+# blue-white sea with crisp dark-outlined wave cells and white rims. lp1_ocean_tex.ocean_lp1_tex bakes LP1's XfWater
+# look (three summed wave-map octaves 1x / 4x / 4x, the sky reflection crossing the horizon) at 4x resolution, bright
+# end OCEAN_LP1_BRIGHT x LP1's reflection colour. LP1_OCEAN_OLD=1 = Lumen2's ocean_base_tex.
+OCEAN_LP1_STAGES = {"s104"}
+OCEAN_LP1_BRIGHT = 0.62
 
 
 def sdl_selftest(d):
@@ -1304,8 +1310,13 @@ def main():
                 pk = mtlib.Arc(os.path.join(SRC1, oc["pack"]))
                 wv = next(x.data for x in pk.entries if x.name == oc["normal"] and x.type == mtlib.lp1_type_id("rTexture"))
                 k = OCEAN_BRIGHT * oc["amounts"][1] * oc["amounts"][2] / 1.5
-                write(os.path.join(root, ocean_bm + ".tex"), lp1_ocean_tex.ocean_base_tex(
-                    wv, [c * 0.4 * k for c in oc["reflection"]], oc["reflection"], k, 1.0))
+                if a.stage in OCEAN_LP1_STAGES and os.environ.get("LP1_OCEAN_OLD") != "1":   # Lumen6 2026-11-26
+                    k = OCEAN_LP1_BRIGHT
+                    write(os.path.join(root, ocean_bm + ".tex"), lp1_ocean_tex.ocean_lp1_tex(
+                        wv, [c * k * 0.45 for c in oc["reflection"]], oc["reflection"], k))
+                else:
+                    write(os.path.join(root, ocean_bm + ".tex"), lp1_ocean_tex.ocean_base_tex(
+                        wv, [c * 0.4 * k for c in oc["reflection"]], oc["reflection"], k, 1.0))
                 sx = (cl(oc["x1"]) - cl(oc["x0"])) / (oc["x1"] - oc["x0"])
                 sz = (cl(oc["z1"]) - cl(oc["z0"])) / (oc["z1"] - oc["z0"])
                 data = lp1_mod.make_plane_model(cl(oc["x0"]), cl(oc["z0"]), cl(oc["x1"]), cl(oc["z1"]), oc["y"], ocean_bm,

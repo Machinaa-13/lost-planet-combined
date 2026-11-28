@@ -1245,18 +1245,28 @@ def convert_stage(stage, out, only=None, log=print):
 
 # Flake4 2026-11-08: LP1 switches a core weather tile off when the segment camera (+30 cm towards the tile) -> tile
 # centre hits collision: uPlanetEffectWeather::tick 0x009042C0 -> FUN_0043AE50(seg, 0, 2, 0x63000) (sCollision, faces
-# whose attribute has any of 0x63000; 0x3FFFFF00 = ordinary walls / floors). Every static (part -1) face of the stage's
-# bullet collision (tama) with such an attribute -> lpc\fx\<stage>\col.bin for lp1_fx.cpp: 'COL1', u32 n, n x 9 f32.
+# whose attribute has any of 0x63000; 0x3FFFFF00 = ordinary walls / floors). Every static (part -1) face of such a
+# collision with such an attribute -> lpcx\<stage>\col.bin for lp1_fx.cpp: 'COL1', u32 n, n x 9 f32.
+# Lumen6 2026-11-26: the collision is the WALK collision (atari), not the bullet one (tama). FUN_0043AE50's 2 is a
+# slot mask over sCollision's 32 resource slots (0x0043B7D0: slot +0x0C & mask), and tama's snow ground carries material
+# attributes (0x80000100 snow, 0x80000200 deep snow) that never pass 0x63000, so with tama the tiles under / into the
+# snow stayed on: the tile below the camera (tile 6, -5 m) and the ones in a slope kept emitting haze between the
+# camera and the ground (s104 s1 / s8 / s4: an even grey veil over the near ground where LP1 is crisp). Read live in
+# real LP1 (game\LP1d, per-tile live haze counts, work\scratch\lumen6\lp1_count.py): at s8 tiles 1, 6, 7, 8 and one
+# back tile are off, at s1 tile 6 and one back tile; the atari set gives the same tiles (s8 exactly, s1 but one back
+# tile), tama gave none / 1, 7. atari's own invisible walls / caps (0x80080000, 0x80004000) fail the mask.
+# LP1FX_RAY_TAMA=1 = the old tama set.
 RAY_ATTR = 0x63000
+RAY_TAMA = os.environ.get("LP1FX_RAY_TAMA") == "1"
 
 
 def ray_collision(stage):
     import lp1_geo
     out = []
+    want = "tama" if RAY_TAMA else "atari"
     for e in mtlib.Arc(os.path.join(SRC1, stage + ".arc")).entries:
-        if e.type != mtlib.lp1_type_id("rCollision") or "tama" not in e.name.lower():
-            continue   # the bullet collision only: the walk collision (atari) also has invisible walls and sky caps, which
-                       # switched every tile off at s102's start (LP1 shows flakes there); FUN_0043AE50's list 2 (assumed tama)
+        if e.type != mtlib.lp1_type_id("rCollision") or want not in e.name.lower():
+            continue
         c = lp1_geo.Lp1Collision(e.data)
         for k, f in enumerate(c.faces):
             if f[3] & RAY_ATTR and c.parts[c.face_part[k]]["part_id"] == -1:

@@ -30,3 +30,95 @@ def ocean_base_tex(waves, deep, reflection, bright=1.0, contrast=0.6, light=(0.5
             col = [max(0.0, min(1.0, (deep[c] + (reflection[c] * bright - deep[c]) * t))) for c in range(3)]
             d[p], d[p + 1], d[p + 2], d[p + 3] = (int(col[2] * 255), int(col[1] * 255), int(col[0] * 255), 255)
     return stage_mod.bgra_to_bc1(bytes(d))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Lumen6 2026-11-26: LP1's look of the near sea (s104 s6 / shore views: a bright blue-white sea with crisp dark-outlined
+# wave cells and white rims; ours was a soft grey blotch texture). From LP1's XfWater ocean pixel shader (shader10.arc
+# XfWater, the PS with XfWaterNormalMapSampler + XfWaterCubeMapSampler): the normal is the SUM of three samples of the
+# wave map, one at the texture scale and two at 4x (vertex shader: o5.zw / o6.xy = 4 x uv + scroll), and the colour is
+# mostly the reflection of LP1's sky cube along reflect(view, normal) x reflection colour x amount x (1 + HDR). Where a
+# wave tilts the reflected ray under the horizon the cube gives the dark lower half (the crisp dark outlines); right at
+# the horizon the bright haze band (the white rims). A static base map can't follow the view, so this bakes that
+# reflection for one typical view (OCEAN_VIEW_ELEV degrees down, the height of the s104 shore / roof views over the sea)
+# at 4x the wave map's resolution (the 4x octaves need it). Old bake: ocean_base_tex (LP1_OCEAN_LOOK=0 in stage_mod).
+OCEAN_VIEW_ELEV = 9.0
+OCEAN_SKY_TINT = (0.86, 0.97, 1.12)   # LP1's sky cube is blue-white where its reflection colour is grey (0.67 / 0.69 / 0.73)
+
+
+def _tex_bgra_levels(levels, like):
+    """LP2 TEX format 39 from BGRA8 levels (bytes, largest first, square), header fields copied from `like` (a format-39
+    TEX made by lp1_tex.convert)."""
+    n = len(levels)
+    size = int((len(levels[0]) // 4) ** 0.5)
+    a, b, c, fmt = struct.unpack_from("<IIII", like, 4)
+    b = (b & ~((31 << 4) | (0x1FFF << 17))) | (n << 4) | (size << 17)
+    c = (c & ~0x1FFF) | size
+    hdr = bytearray(like[:0x14])
+    struct.pack_into("<III", hdr, 8, b, c, 39)
+    start = 0x14 + 4 * n
+    table, body = bytearray(), bytearray()
+    for lv in levels:
+        table += struct.pack("<I", start + len(body))
+        body += lv
+    return bytes(hdr + table + body)
+
+
+def ocean_lp1_tex(waves, deep, reflection, bright=1.0, size=1024, elev=None, mips=9):
+    """BC1 base map (size x size, one texture repeat) with LP1's 3-octave wave normal and a sky reflection baked for a
+    view `elev` degrees down. bright = LP1's reflection colour multiplier (the plane is unlit: this is the final colour
+    before LP2's look). deep = the colour the reflected ray sees under the horizon."""
+    import numpy as np
+    out, info = lp1_tex.convert(waves, "ocean_waves")
+    if info["lp2_format"] != lp1_tex.FMT_BGRA8:
+        raise ValueError("expected an uncompressed normal map, got format %d" % info["lp2_format"])
+    w = info["w"]
+    off = struct.unpack_from("<I", out, 0x14)[0]
+    img = np.frombuffer(out, np.uint8, w * w * 4, off).reshape(w, w, 4).astype(np.float32) / 255.0
+    nx = (img[..., 2] - 0.517647) * 2.0          # LP1 PS: (r, g) - (0.517647, 0.509804), x 2; z = sqrt(1 - x^2 - y^2)
+    ny = (img[..., 1] - 0.509804) * 2.0
+
+    def sample(u, v, ch):                         # bilinear, wrapping (u, v in texels of the 256 map)
+        u0 = np.floor(u).astype(np.int64); v0 = np.floor(v).astype(np.int64)
+        fu, fv = u - u0, v - v0
+        u0 %= w; v0 %= w; u1 = (u0 + 1) % w; v1 = (v0 + 1) % w
+        return (ch[v0, u0] * (1 - fu) * (1 - fv) + ch[v0, u1] * fu * (1 - fv) + ch[v1, u0] * (1 - fu) * fv
+                + ch[v1, u1] * fu * fv)
+
+    t = (np.arange(size, dtype=np.float32) + 0.5) / size
+    U, V = np.meshgrid(t, t)
+    sx = sy = sz = 0.0
+    for k, (du, dv) in ((1, (0.0, 0.0)), (4, (0.37, 0.61)), (4, (0.71, 0.13))):
+        u, v = (U * k + du) * w, (V * k + dv) * w
+        x, y = sample(u, v, nx), sample(u, v, ny)
+        z = np.sqrt(np.maximum(0.0, 1.0 - x * x - y * y))
+        sx, sy, sz = sx + x, sy + y, sz + z
+    ln = np.sqrt(sx * sx + sy * sy + sz * sz)
+    N = (sx / ln, sz / ln, sy / ln)               # world: y up
+    e = np.radians(OCEAN_VIEW_ELEV if elev is None else elev)
+    Vx, Vy, Vz = 0.0, np.sin(e), -np.cos(e)       # toward the eye
+    d = N[0] * Vx + N[1] * Vy + N[2] * Vz
+    Ry = 2 * d * N[1] - Vy                        # reflected ray, up component
+    # LP1's sky cube seen from the sea: overcast white-blue above, a bright haze band at the horizon, the cube's darker
+    # lower half below. Where the reflected ray crosses the horizon LP1 shows a thin dark-blue line with a white rim on
+    # the sky side (s6 / shore views): drawn as such (dark line +-RIM_DARK, white band RIM_WHITE above it); under the
+    # horizon only a little darker than the sky (the cube's lower half is the bright snow / fog, not a black sea).
+    rim = np.exp(-((Ry - 0.03) / 0.03) ** 2)
+    line = np.exp(-(Ry / 0.010) ** 2)
+    col = []
+    for c in range(3):
+        sky = reflection[c] * bright * OCEAN_SKY_TINT[c]
+        hi = sky * (1.0 + 0.45 * rim)
+        lo = deep[c] + (sky - deep[c]) * 0.75
+        base = np.where(Ry > 0, hi, lo)
+        col.append(base + (deep[c] - base) * line)
+    rgb = np.clip(np.stack(col, -1), 0, 1)
+    levels = []
+    cur = rgb
+    for m in range(mips):
+        bgra = np.concatenate([cur[..., ::-1], np.ones(cur.shape[:2] + (1,), np.float32)], -1)
+        levels.append((bgra * 255 + 0.5).astype(np.uint8).tobytes())
+        if cur.shape[0] <= 4:
+            break
+        cur = cur.reshape(cur.shape[0] // 2, 2, cur.shape[1] // 2, 2, 3).mean((1, 3))
+    return stage_mod.bgra_to_bc1(_tex_bgra_levels(levels, out))
