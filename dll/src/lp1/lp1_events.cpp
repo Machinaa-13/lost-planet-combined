@@ -696,7 +696,12 @@ bool NpcCmd(Npc& n, unsigned cmd, unsigned b) {
     case 1: if ((t = Tab("npc_move", b))) memcpy(n.target, t->data(), 12); n.ledgeWalk = false; return false;   // Script3 2026-11-03: ledgeWalk reset
     case 2: if ((t = Tab("npc_look", b))) memcpy(n.look, t->data(), 12); return false;   // Script3 2026-11-03: LP1 +0xD20
     case 8: if ((t = Tab("npc_look8", b))) memcpy(n.look, t->data(), 12); return false;  // Script3 2026-11-03: LP1 0x00C72180 table
-    case 0xB: if (n.leader && g_npcStage == "s223") return LeaderAct(n, b, nm); return true;   // Gait 2026-11-08: requestAction(2, b)
+    case 0xB: if (n.leader && g_npcStage == "s223") return LeaderAct(n, b, nm);   // Gait 2026-11-08: requestAction(2, b)
+        if (!n.virt && n.handle >= 0) {   // Sound8 2026-11-28: a member's act (2, b): LP1 uHm41 0x0082AC30's motion sounds
+            void Lp1UnitSfxSquadAct(int handle, unsigned act, const float* target);
+            Lp1UnitSfxSquadAct(n.handle, ((b & 0xFF) << 8) | 2, nullptr);
+        }
+        return true;
     case 9: return true;   // weapon / action requests (LP1 returns 1: yield)
     case 0xF: Lp1MissionFlag(13, (int)b & 31, 1, nm); return false;
     case 0x10: Lp1MissionFlag(14, (int)b & 31, 1, nm); return false;
@@ -816,6 +821,10 @@ void NpcStep(Npc& n, float dt30) {
         case 9:                             // ACT (action request; one update). 0x25xx: the leader's climb / run to
             fr.pc++;                        // its move target (0x00C71938 ACT 2500/2600/2800): a blocking move here
             NpcEndGesture(n, nm);           // Leader 2026-11-26: a new act ends the leader's LP1 gesture (ACT 0 = stand)
+            if (!n.virt && n.handle >= 0) {   // Sound8 2026-11-28: the LP1 motion sounds of a turn / ledge drop (lp1_unitsfx.cpp)
+                void Lp1UnitSfxSquadAct(int handle, unsigned act, const float* target);
+                Lp1UnitSfxSquadAct(n.handle, a[0], Lp1SquadFighting(n.handle) ? nullptr : n.target);   // a fight's turn: to the target
+            }
             if ((a[0] & 0xFF) == 0 && ((a[0] >> 8) & 0xFF) == 0x25) NpcMoveTo(n, true);
             if (!n.virt && n.handle >= 0 && Lp1SquadFighting(n.handle)) {   // Squad3 2026-11-24: acts inside a fight loop
                 unsigned hi = (a[0] >> 8) & 0xFF;   // LP1 0x78 run / 0x72 walk on the target firing, 0x11 turn to it, 0 stand
@@ -868,6 +877,10 @@ void NpcStep(Npc& n, float dt30) {
             fr.pc++;
             NpcEndGesture(n, nm);           // Leader 2026-11-26
             unsigned hi = (a[0] >> 8) & 0xFF;
+            if (!n.virt && n.handle >= 0) {   // Sound8 2026-11-28: the LP1 motion sounds of a turn / ledge drop (lp1_unitsfx.cpp)
+                void Lp1UnitSfxSquadAct(int handle, unsigned act, const float* target);
+                Lp1UnitSfxSquadAct(n.handle, a[0], Lp1SquadFighting(n.handle) ? nullptr : n.target);   // a fight's turn: to the target
+            }
             if ((a[0] & 0xFF) == 0 && (hi == 0x13 || hi == 0x14)) NpcMoveTo(n, hi == 0x14);
             else {
                 if (a[0] == 0x400 && !n.virt && n.handle >= 0) Lp1SquadJump(n.handle);   // Squad3 2026-11-24: LP1 jump (ACTW 400)

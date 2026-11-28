@@ -86,6 +86,37 @@ DEATHS = {"uAk01": (3, 0x16, 0x17), "uAk09": (3, 0x1A, 0x1B), "uAk10": (0, 0x36,
 WEAPON_STAGES = ("s223", "s104", "s111")
 MISSION_ARCS = ("m00_s220", "m10_s100", "m10_s110", "core_eng", "core")
 LOCO = (4, 5, 6, 8, 9, 10)   # hm00 walk / run cycles
+# Sound8 2026-11-28: human action sounds. LP1 humans play motions from these banks (uHm41 / uHm04 class loaders
+# 0x0082A390 / 0x008240D0 + 0x0082EE70: 0 hm00_motion, 1 hm00_01, 2 hm00_02, 3 hm04 (squad only), 8 hmE0); motion
+# number = bank << 8 | index. Each motion's SE events (group 1 bits 16..31 -> exe table 0x00C6B8C8) as "hmse" rows.
+HUMAN_BANKS = ((0, "motion" + B + "hm" + B + "hm00" + B + "hm00_motion"), (1, "motion" + B + "hm" + B + "hm00" + B + "hm00_01"),
+               (3, "motion" + B + "hm" + B + "hm04" + B + "hm04"), (8, "motion" + B + "hm" + B + "hmE0" + B + "hmE0"))
+# Which LP1 motion an action plays, from LP1's act code, matched to LP2's port of the same act (LP2 kept LP1's act
+# numbers and their branches; its motions have other numbers, so a rule keys on LP2's motion where LP1 branches):
+#   amot <who> <mode> <step> <sub> <LP2 layer-0 motion> <LP1 motion> <LP1 start frame>
+#   who: H = any human we sound (you + squad), P = you, S = squad (uHm41 / uHm04); sub -1 = any;
+#   motion -1 = when the act starts (LP2's set-up step 0 becomes 1 in the same update, so "sub 0" is never seen)
+# - jump (0, 4): LP1 0x00830430: crouch 0x10 from frame 6, air 0x17, landing 0x15 when the fall speed <= -40 else 0x18.
+#   LP2 0x00C432D0 (uHuman::vfunc_338): crouch 4, air 5 / 0x8C, landing 9 (<= -40) / 0xC: LP2's landing motion says
+#   which LP1 landing it is.
+# - fall (0, 0xA): LP1 0x008308D0: 0x13 (0xE4 with a weapon flag) from frame 20, landing 0x15 (<= -40) / 0x14 (0xE5);
+#   LP2 0x00C71980: 7 / 0x204 from 20, 0x8C, landing 9 / 0xC / 0x205.
+# - turn (0, 0x11): LP1 uHuman::vfunc_345 0x00830F20: 0xC / 0xD (<= 0x500 of 0x10000), 0xE / 0xF (more);
+#   LP2 0x00C44740: 0 / 1, 2 / 3. The squad's script turns (ACT 0x1100) are played from lp1_events.cpp.
+# - climb over a rim (0, 0x28): LP1 0x00832BF0: 0x17 (0xE4), landing 0xA8 (<= -40) / 0x18; LP2 uHuman::vfunc_454
+#   0x00C722A0: 5, 0x8C, landing 9 / 0xC. Hang at the rim (0, 0x26): LP1 uHuman::vfunc_450 0x008325F0 0xA6.
+# - ledge hang + drop (0, 0x45): LP1 uHuman 0x00834770 plays 0xA9, uHm (uHm41 / uHm04) uHm::actWireHang 0x00824330
+#   0x318 (both then fall (0, 0xA)). The squad's script ACT 0x4500 is played from lp1_events.cpp (ours walks off).
+# - squad act mode 2 (uHm41::vfunc_94 LP1 0x0082AC30 / LP2 0x00C37BA0, uHm04 LP1 0x00824950 / LP2 0x00C21610): LP2's
+#   port plays the same bank-3 numbers (0x310..0x31C): the DLL plays LP1 hm04 0x3NN for an LP2 0x3NN on a squad body.
+HUMAN_RULES = (
+    ("H", 0, 4, -1, 4, 0x10, 6), ("H", 0, 4, -1, 9, 0x15, 0), ("H", 0, 4, -1, 0xC, 0x18, 0),
+    ("H", 0, 0xA, -1, 7, 0x13, 20), ("H", 0, 0xA, -1, 0x204, 0xE4, 20),
+    ("H", 0, 0xA, -1, 9, 0x15, 0), ("H", 0, 0xA, -1, 0xC, 0x14, 0), ("H", 0, 0xA, -1, 0x205, 0xE5, 0),
+    ("H", 0, 0x11, -1, 0, 0xC, 0), ("H", 0, 0x11, -1, 1, 0xD, 0), ("H", 0, 0x11, -1, 2, 0xE, 0), ("H", 0, 0x11, -1, 3, 0xF, 0),
+    ("H", 0, 0x28, -1, 9, 0xA8, 0), ("H", 0, 0x28, -1, 0xC, 0x18, 0), ("H", 0, 0x26, -1, -1, 0xA6, 0),
+    ("P", 0, 0x45, -1, -1, 0xA9, 0), ("S", 0, 0x45, -1, -1, 0x318, 0),
+)
 
 
 def bank_name(path):
@@ -442,6 +473,14 @@ def build_stage(stage, out, man):
     for cls, (slot, a, b) in DEATHS.items():
         if cls in sm["akrid"]:
             lines.append("death %s %d %d %d" % (cls, slot, a, b))
+    # Sound8 2026-11-28: LP1 uAk01's part break (slot 164 0x00735B80, hit data +0x94 == 1: the shot broke the part the
+    # hit shape belongs to) plays AK_COMMON_00 0 + 7 and its own AK_0100 0x46 + 0x47 at the part; in LP1 every uAk01
+    # goes down by it (s223 tour: 15 breaks, 15 deaths), so ours plays them with the going-down request.
+    if "uAk01" in sm["akrid"]:
+        lines.append("dsfx uAk01 3 0 3 7 0 70 0 71")
+    # LP2's own Akrid common bank (its deaths / hits; LP1's AK_COMMON_00 rows replace it on LP1 stages)
+    if sm["akrid"]:
+        lines.append("drop sound" + B + "se" + B + "AK_COMMON" + B + "AK_COMMON")
     # Sound7 2026-11-26: the machine gun. LP1 uWp01::vfunc_347 0x0084DB90 (a shot) plays its slot 0 (WP_0100) request 1
     # at the muzzle, and its bullet class (uShellModel12, the WP_COMMON_00 slot of the gun's loader 0x0084D5D0 ->
     # 0x00933DF0) WP_COMMON_00 request 0 at the gun (LP1 tour: 29 / 29 per shot). LP2's gun (bank WP_10) asks for
@@ -449,9 +488,30 @@ def build_stage(stage, out, man):
     if stage in WEAPON_STAGES:
         g0, g3 = bank(B.join(("WP", "WP_0100", "WP_0100"))), bank(B.join(("WP_COMMON", "WP_COMMON_00", "WP_COMMON_00")))
         lp2 = B.join(("sound", "se", "wp", "wp_10", "wp_10"))
-        lines.append("subst %s 24 %s 1 %s 0" % (lp2, g0, g3))
+        # Sound8 2026-11-28: WP_COMMON_00 0 is LP1's bullet hit (uShellEffect00::vfunc_42 / 43 at the hit point,
+        # with the material's request 6): the DLL plays it at each hit ("impact"), not with the shot
+        lines.append("subst %s 24 %s 1 - -1" % (lp2, g0))
+        lines.append("impact %s" % g3)
         lines.append("subst %s 29 - -1 - -1" % lp2)
         lines.append("subst %s 34 - -1 - -1" % lp2)
+    # Sound8 2026-11-28: the grapple wire (every human's anchor uWp00: slot 0 WP_0000, loader 0x00848B40)
+    lines.append("anchor %s" % bank(B.join(("WP", "WP_0000", "WP_0000"))))
+    # Sound8 2026-11-28: human action sounds (squad / Wayne): LP1's motion SE tables of the human banks + the rules
+    # that say which LP1 motion an action plays (decoded from LP1's act code, see HUMAN_RULES)
+    n = 0
+    for bno, rel in HUMAN_BANKS:
+        d = find_lmt(src, rel)
+        if d is None:
+            print("  %s: human motion bank %d (%s) missing" % (stage, bno, rel))
+            continue
+        for mi, (frames, evs) in sorted(motion_events(d, raw).items()):
+            for fr, slot, req, joint, atpos in evs:
+                if slot in (0, 3):
+                    lines.append("hmse %d %d %d %d %d %d %d %d" % (bno, mi, frames, fr, slot, req, joint, atpos))
+                    n += 1
+    for r in HUMAN_RULES:
+        lines.append("amot " + " ".join(str(x) for x in r))
+    sm["human"] = dict(events=n, rules=len(HUMAN_RULES))
     sm["floor"] = floormat(src, stage, os.path.join(sdir, "floormat.bin"))
     txt = ("\r\n".join(lines) + "\r\n").encode("latin1")
     HS._write(os.path.join(sdir, "unitsfx.txt"), txt)
