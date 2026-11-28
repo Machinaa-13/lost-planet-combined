@@ -214,6 +214,7 @@ struct Member {
     float stuckPos[3] = {};
     float startY = 0.f, lastY = 0.f;         // Squad3 2026-11-24: a drop move (goal far below): where it started / last frame
     bool gesture = false;                    // Leader 2026-11-26: an LP1 gesture (lp1_leadermot.cpp) owns the body
+    bool lp1Shot = false;                    // Squad8 2026-11-28: LP1's ACT 0x2500 from where it stands (Lp1SquadGrappleTo)
 };
 std::recursive_mutex g_lock;
 std::vector<Member> g_m;
@@ -813,6 +814,23 @@ int AnchorStep(Member& m, double now) {
     else if (age > 1.5 && !stuck) { result = 2; why = "the wire didn't stick"; }
     if (!result) return 0;
     if ((st & 0xC00000) && !(result == 1 && Lp1SqGrapAnim())) SafeAnchorReturn(m.unit);   // Board: LP1 hangs on the wire
+    // Squad8 2026-11-28: LP1's own shot (ACT 0x2500 from where it stood): it climbs over where the wire hit, 1.4 m on in the
+    // shot's direction (LP1 s223 leader: hang 16468 882 -48450 -> on the walkway 16331 940 -48457), at the goal's floor, on
+    // the line to its move target and never past it (a wire over the rim hit the wall behind the walkway, and 1.4 m past
+    // that he climbed into the wall and fell: LP2w 12:2x, NpcShotUp 150)
+    if (result == 1 && m.lp1Shot && (hit[0] != 0.f || hit[2] != 0.f)) {
+        float dx = m.goal[0] - m.anchorFrom[0], dz = m.goal[2] - m.anchorFrom[2], l = sqrtf(dx * dx + dz * dz);
+        if (l > 1.f) {
+            float hx = hit[0] - m.anchorFrom[0], hz = hit[2] - m.anchorFrom[2];
+            float along = (hx * dx + hz * dz) / l + 140.f;   // the hit's distance along the line, + 1.4 m
+            if (hit[1] > m.goal[1] - 20.f || along > l) along = l;   // over the rim, or past the target: the target
+            m.anchorLand[0] = m.anchorFrom[0] + dx / l * along;
+            m.anchorLand[2] = m.anchorFrom[2] + dz / l * along;
+            m.anchorLand[1] = m.goal[1];
+        }
+        Event("member #%d: LP1's wire hit %.0f %.0f %.0f: climbs over onto %.0f %.0f %.0f", m.recordId, hit[0], hit[1], hit[2],
+              m.anchorLand[0], m.anchorLand[1], m.anchorLand[2]);
+    }
     if (result == 1 && Lp1SqGrapAnim()) {   // Board 2026-11-25: LP1 hangs and climbs over the rim instead of a placement
         float to[3] = {m.anchorLand[0], m.anchorLand[1] + 20.f, m.anchorLand[2]};
         Event("member #%d grappled up in %.1f s (wire at %.0f %.0f %.0f) -> climbs onto %.0f %.0f %.0f", m.recordId, age,
@@ -916,6 +934,7 @@ bool CatchUpSpot(const float mp[3], double now, int skip, float out[3]) {
 }
 void StartMove(Member& m, const float goal[3], bool run) {
     m.fightTgt = nullptr;   // Squad3 2026-11-24: a scripted move ends a fight (LP1's fight loops end before their moves)
+    m.lp1Shot = false;      // Squad8 2026-11-28
     m.stuckSince = 0;
     { float p[3]; if (Pos(m.unit, p)) { m.startY = p[1]; m.lastY = p[1]; } }
     m.advance = 0;
@@ -1223,6 +1242,61 @@ bool Lp1SquadMoveTo(int h, const float pos[3], bool run, const char* who) {
     m->pathTried = false;   // Squad3 2026-11-24: plan anew
     m->replans = 0;
     Event("%s: member #%d %s to %.0f %.0f %.0f", Who(who), m->recordId, run ? "runs" : "walks", pos[0], pos[1], pos[2]);
+    return true;
+}
+// Squad8 2026-11-28: LP1's ACT 0x2500 (cThinkNpc, after ACT 0x1100 turned it to its move target): the wire goes out from
+// where the member stands, at the move target, and it climbs over where the wire hit. Real LP1 s223 leader (Squad2's
+// lp1_leader.out, Squad6's lp1_tour1.json): fires from his (2, 0) spot 17133 70 -48420 (npc_move[1]), the wire hits
+// 16468 882 -48450, inside the walkway rail's gap (z -48707 .. -48357, the broken part), he climbs over onto 16331 940
+// -48457. Ours ran 4.9 m south-west to lp1_grapple.py's spot 9 (foot 16768 70 -48732) and went up over the rail post
+// at z -48732. The aim: the target + aimUp cm (LP1's NPC aim height; the line from his hand then meets the rim inside
+// the gap). A shot that doesn't stick falls back to the old move (spot routing). [LP1Test] SquadLp1Shot=1.
+// LP2's scripted anchor shot (uHuman::vfunc_502) puts the anchor AT mShootTargetPos (no flight, no collision: Pace), so
+// the wire's end is found first the way LP1's flying wire finds it: sPlanetCollision::lineTest 0x0083F980 (bullet list 2,
+// mask 0x40800, as lp1_ledge.cpp / LP1's wire test) from the hand (+130 cm) through the aim point, up to 1.5x as far.
+bool WireLine(const float a[3], const float b[3], float hit[3]) {
+    using LineTest_t = int(__fastcall*)(void* col, void* edx, const float* line, float* hit, float* plane, int p4, int list,
+                                        unsigned mask, int p7, int p8, unsigned* p9, int p10, int p11);
+    void* col = nullptr;
+    if (!Rd((const void*)0x018DE7E4, &col) || !col) return false;
+    float line[8] = {a[0], a[1], a[2], 0, b[0], b[1], b[2], 0}, h[4] = {0, 0, 0, 0}, pl[8] = {0};
+    int r = 0;
+    Lp2LockSnap lp2snap;
+    __try { r = ((LineTest_t)0x0083F980)(col, nullptr, line, h, pl, 0, 2, 0x40800, -1, -1, nullptr, 1, 0); }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap, "lp1_squad.cpp:WireLine")) { return false; }
+    if (!r) return false;
+    hit[0] = h[0]; hit[1] = h[1]; hit[2] = h[2];
+    return true;
+}
+bool Lp1SquadGrappleTo(int h, const float target[3], float aimUp, const char* who) {
+    static int on = GetPrivateProfileIntW(L"LP1Test", L"SquadLp1Shot", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Member* m = g_active ? At(h) : nullptr;
+    float p[3];
+    if (!on || !g_anchor || !m || !target || !Present(*m) || m->vs || m->anchoring || !Pos(m->unit, p)) return false;
+    if (target[1] - p[1] < 250.f || Dist3(p, target) > 2200.f) return false;   // not up a floor / out of the wire's reach
+    m->gesture = false;
+    StartMove(*m, target, true);
+    m->mode = kLp1SquadMove;
+    m->pathTried = false;
+    m->replans = 0;
+    m->hasSpot = m->viaSpot = false;
+    float aim[3] = {target[0], target[1] + aimUp, target[2]};
+    {   // where LP1's wire would stick: the first wall / rim on the line (the walkway rim at x 16418, 80 cm under its floor)
+        float hand[3] = {p[0], p[1] + 130.f, p[2]}, farPt[3], hit[3];
+        for (int i = 0; i < 3; i++) farPt[i] = hand[i] + (aim[i] - hand[i]) * 1.5f;
+        if (!WireLine(hand, farPt, hit) || Dist3(hand, hit) > 2200.f) {
+            Event("%s: member #%d: LP1's wire from here at %.0f %.0f %.0f meets nothing: the old move", Who(who), m->recordId, aim[0], aim[1], aim[2]);
+            return false;
+        }
+        float d = Dist3(hand, hit);
+        for (int i = 0; i < 3; i++) aim[i] = hit[i] - (hit[i] - hand[i]) / d * 10.f;   // 10 cm short, on our side of it
+    }
+    double now = Now();
+    m->lastAnchor = now;
+    if (!StartAnchor(*m, aim, target, now)) return false;
+    m->lp1Shot = true;
+    Event("%s: member #%d fires the wire from where it stands at %.0f %.0f %.0f (LP1 ACT 0x2500)", Who(who), m->recordId, aim[0], aim[1], aim[2]);
     return true;
 }
 bool Lp1SquadFace(int h, float yawDeg, const char* who) {

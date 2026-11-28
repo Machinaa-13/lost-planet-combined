@@ -141,6 +141,58 @@ u8* LineFirst(int line) {
 struct Watch { const u8* unit; bool wire; double since; float from[3]; float maxY; };
 Watch g_watch[8];
 
+// Squad8 2026-11-28 (Chris, Mission 0: "not all of them are grappling up to the ledge at the beginning"): one of the three
+// partners often fell back from the start's walkway (LP2w: "off the wire after 1.1 s at 16345 677 -48754: +6.1 m",
+// up to 4 tries). Its anchor had flown OVER the walkway's rim and stuck on the wall behind it (16193 1763 -48825), so
+// LP2 pulled it into the slab's underside and it let go. LP2's anchor (0x00C89AB0) tests only its head each update
+// (~60 cm a step) and skips the rim's thin face (y 870..941 at x 16418); LP1's anchor flight (uWp00 act 2, 0x0084BEE0)
+// tests the wire, the line from the hand to the head, and sticks on the rim (lp1_ledge.cpp has the same LP1 rule for
+// your own ledge rappel). So while a partner's anchor flies (mStatus 0x400000 without 0x800000) the line from its hand
+// (+130 cm) to the head is tested like LP1's wire (lineTest 0x0083F980, bullet list 2, mask 0x40800); once it meets
+// geometry more than 30 cm short of the head, the head is put on that point (3 cm in along its flight), where LP2's own
+// head test sticks it the next update. [LP1Test] PartnerWireRim=1 (0 = LP2's flight).
+int g_wireRim = 1;
+long g_rimFixes;
+using LineTest_t = int(__fastcall*)(void* col, void* edx, const float* line, float* hit, float* plane, int p4, int list,
+                                    unsigned mask, int p7, int p8, unsigned* p9, int p10, int p11);
+bool WireLine(const float a[3], const float b[3], float hit[3]) {
+    void* col = nullptr;
+    if (!Rd((const void*)0x018DE7E4, &col) || !col) return false;
+    float line[8] = {a[0], a[1], a[2], 0, b[0], b[1], b[2], 0}, h[4] = {0, 0, 0, 0}, pl[8] = {0};
+    int r = 0;
+    Lp2LockSnap lp2snap;
+    __try { r = ((LineTest_t)0x0083F980)(col, nullptr, line, h, pl, 0, 2, 0x40800, -1, -1, nullptr, 1, 0); }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap, "lp1_grapple.cpp:WireLine")) { return false; }
+    if (!r) return false;
+    hit[0] = h[0]; hit[1] = h[1]; hit[2] = h[2];
+    return true;
+}
+u8* AnchorOf(const u8* h) {   // LP2 FUN_009B6060: the live hand weapon whose data starts with 0x10 (uWp00)
+    for (int i = 0; i < 8; i++) {
+        u8* w = nullptr; DWORD fl = 0; u8* data = nullptr; u8 kind = 0;
+        if (!Rd(h + 0x1688 + i * 4, &w) || !w || !Rd(w + 4, &fl) || ((fl & 7) != 1 && (fl & 7) != 2)) continue;
+        if (Rd(w + 0x2184, &data) && data && Rd(data, &kind) && kind == 0x10) return w;
+    }
+    return nullptr;
+}
+void PartnerWireRim(const u8* u, DWORD st) {
+    if (!g_wireRim || !(st & 0x400000) || (st & 0x800000)) return;
+    u8* a = AnchorOf(u);
+    float p[3], head[3], hit[3];
+    if (!a || !Pos(u, p) || !Pos(a, head)) return;
+    float hand[3] = {p[0], p[1] + 130.f, p[2]};
+    float d = Dist3(hand, head);
+    if (d < 50.f || !WireLine(hand, head, hit) || Dist3(hit, head) < 30.f) return;
+    float to[3];
+    for (int i = 0; i < 3; i++) to[i] = hit[i] + (head[i] - hand[i]) / d * 3.f;
+    bool ok = true;
+    for (int i = 0; i < 3; i++) { __try { *(float*)(a + 0x30 + i * 4) = to[i]; } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; } }
+    if (!ok) return;
+    InterlockedIncrement(&g_rimFixes);
+    Note("partner %s: its anchor flew past a rim (head %.0f %.0f %.0f): put on it at %.0f %.0f %.0f (LP1's wire test)",
+         ClassName(u), head[0], head[1], head[2], to[0], to[1], to[2]);
+}
+
 void WatchPartners(double now) {
     const u8* me = (const u8*)Lp1MissionPlayer();
     int n = 0;
@@ -154,6 +206,7 @@ void WatchPartners(double now) {
             if (w) {
                 DWORD st = 0;
                 Rd(u + 0xCC0, &st);
+                PartnerWireRim(u, st);   // Squad8 2026-11-28
                 float p[3] = {};
                 Pos(u, p);
                 bool wire = (st & 0xC00000) != 0;
@@ -235,6 +288,7 @@ void Lp1GrappleInstall() {
     done = true;
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_nav = GetPrivateProfileIntW(L"LP1Test", L"GrappleNav", 1, ini.c_str()) != 0;
+    g_wireRim = GetPrivateProfileIntW(L"LP1Test", L"PartnerWireRim", 1, ini.c_str());   // Squad8 2026-11-28
     Lp1MissionAddHook(&kHook);
     if (GetPrivateProfileIntW(L"LP1Test", L"GrappleLog", 1, ini.c_str()))
         HookCode((void*)0x00FB6F80, (void*)hkAimLink, (void**)&oAimLink, "partner anchor-link aim 0x00FB6F80 (log only)");
@@ -250,6 +304,7 @@ Json Lp1GrappleJson() {
     o["aims"] = (int)g_aims;          // LP2's AI chose a link and aimed (FUN_00FB6F80 true)
     o["finds"] = (int)g_finds;        // squad routes through a spot
     o["partnerUps"] = (int)g_partnerUps;
+    o["partnerRimFixes"] = (int)g_rimFixes;   // Squad8 2026-11-28
     Json arr = Json::Array();
     for (auto& s : g_spots) {
         Json r = Json::Object();
