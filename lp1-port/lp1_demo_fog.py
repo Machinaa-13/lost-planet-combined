@@ -1,6 +1,7 @@
 """LP1 cut-scene fog keys -> nativePC\\lpc\\demo\\<demo>\\fog.txt for the DLL (Fog, 2026-11-24). Python 3 stdlib only.
 
   python lp1_demo_fog.py [d22x01 ...] [--out LP2x]     (default: the six Mission 0/1 demos, game\\LP2)
+  python lp1_demo_fog.py [d22x01 ...] --out <folder>   (Cine8: the merge train's data folder, lpc layout)
   python lp1_demo_fog.py --list [demo ...]             print the keys, write nothing
 
 LP1 demos fog in two ways (notes\\engine\\rendering.md "LP1 cut-scene fog (Fog)"):
@@ -16,6 +17,8 @@ Lines (a line holds from its frame; lerp 1 = toward the next line of its kind, L
 The DLL (src\\lp1\\lp1_demofog.cpp) maps them onto LP2's uColorFog every frame while the demo plays.
 It also writes each demo's grade lpc\\demo\\<demo>\\lp1_look.txt from lp1_demo_look.json (as lp1_demo.py build does):
 with the stage fog gone the grades were refit (work\\scratch\\fog\\regrade.py: a fixed exposure 'lum' + curves).
+Cine8 2026-11-26: the grade is LP1's own level correct per frame now (lp1_demo_grade.py); the fitted curves stay in
+the file as the fallback for an older DLL.
 """
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -137,6 +140,14 @@ def main(argv):
     listing = "--list" in argv
     names = [a for a in argv if not a.startswith("--")] or lp1_demo.MISSION0
     base = os.path.join(mtlib.ROOT, "game", out_copy or "LP2", "nativePC", "lpc", "demo")
+    train = False
+    if out_copy and os.path.isabs(out_copy):
+        # Cine8 2026-11-26: the merge train's data folder (<copy>\nativePC\lpc-train-data, lpc layout, empty at first)
+        chris = os.path.join(mtlib.ROOT, "game", "LP2") + os.sep
+        assert not os.path.abspath(out_copy).lower().startswith(chris.lower()), "--out never into game\\LP2"
+        base, train = os.path.join(os.path.abspath(out_copy), "demo"), True
+    elif out_copy:
+        assert out_copy != "LP2" and out_copy.startswith("LP2"), "--out takes a test copy (LP2b..LP2z) or a folder"
     for n in names:
         if os.path.exists(STOP):
             print("STOP file: stopping before", n)
@@ -147,6 +158,8 @@ def main(argv):
             print("\n".join(lines) if lines else "(no fog keys)")
             continue
         d = os.path.join(base, n)
+        if train:
+            os.makedirs(d, exist_ok=True)
         if not os.path.isdir(d):
             print("%s: %s missing (convert the demo first: lp1_demo.py build %s)" % (n, d, n))
             continue
@@ -157,17 +170,14 @@ def main(argv):
             f.write(body)
         os.replace(tmp, p)   # a new file identity: never write through a hard link into another copy
         print("%s: %d fog keys -> %s" % (n, len(lines), p))
-        # the demo's grade (lp1_demo_look.json, refit for LP1's fog state; the same text lp1_demo.py build writes)
-        lj = json.load(open(LOOK)).get(n) if os.path.exists(LOOK) else None
-        if lj:
-            txt = ["# LP1 look of %s (Cine2, lp1_demo_look.json): %s" % (n, lj.get("note", ""))]
-            if lj.get("lum"):
-                txt.append("lum %.4g" % lj["lum"])
-            for k, ch in enumerate("RGB"):
-                txt.append("out %s %s %s" % (ch, " ".join("%.4f" % x for x in lj["xs"]), " ".join("%.4f" % y for y in lj["out"][k])))
+        # the demo's grade: Cine8 2026-11-26: LP1's own level correct per frame (lp1_demo_grade.py; the same text
+        # lp1_demo.py build writes)
+        import lp1_demo_grade
+        txt = lp1_demo_grade.look_text(n)
+        if txt:
             p = os.path.join(d, "lp1_look.txt")
             with open(p + ".tmp", "w", newline="\n") as f:
-                f.write("\n".join(txt) + "\n")
+                f.write(txt)
             os.replace(p + ".tmp", p)
             print("%s: grade -> %s" % (n, p))
     return 0

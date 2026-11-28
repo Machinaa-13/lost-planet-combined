@@ -499,3 +499,10 @@ address,kind,namespace,name,confidence,evidence
 0x0068BD10,function,,setFootSe,high,"Sound5 2026-11-26: thiscall (kind, res): 0x00C70170[kind] (0x10 B: handle, +8 left-foot joint id 3) = foot bank; ScrList mType 9 para 1 rows (0x0068CC50), class slots 0x009AE940"
 0x0068EA10,function,,playTableSeAttached,high,"Sound5 2026-11-26: (index, kind | request << 8, volume, owner, unit, joint): kind 1 foot table 0x00C70170, 0 / 2 material table 0x00CD31B0; SE attached (0x0047D0A0) + volume (type 4 sub 3, 0x0047D160)"
 0x00718BA0,function,uFighter,vfunc_382_isRno102,high,Sound5 2026-11-26: cUnit mRno bytes +0x14 / +0x15 / +0x16 == 1 / 0 / 2; playFootstepSe adds 2 to the request then (rare in LP1 logs)
+0x005835F0,function,uLevelCorrectFilter,setInputBlack,high,"Cine8 2026-11-26: property setter of mInputBlack: +0x20..+0x2C = value x (1/255); same pattern for mInputWhite 0x00583690 (+0x30), mOutputBlack 0x00583730 (+0x50), mOutputWhite 0x005837D0 (+0x60); mInputGamma +0x40 raw"
+0x00583690,function,uLevelCorrectFilter,setInputWhite,high,Cine8 2026-11-26: +0x30 = value / 255 (see 0x005835F0)
+0x00583730,function,uLevelCorrectFilter,setOutputBlack,high,Cine8 2026-11-26: +0x50 = value / 255
+0x005837D0,function,uLevelCorrectFilter,setOutputWhite,high,Cine8 2026-11-26: +0x60 = value / 255
+0x006A5590,function,uPlanetActorModel,freezeStart,high,"Cine8 2026-11-26: on mFreezeSet: mFreezeTimeNow +0x1014 = mFreezeTimeMax +0x1010, sphere radius +0xFA0 / band +0xFA4 = 0, mIceTransparency +0xFC4 = 0; ice textures (+0xFEC..) into the freeze slots +0xFE0..+0xFE8 (carbon ones when mIsCarbon +0x1005), fresnel 0.05, specular 16, normal factor 15"
+0x006A5660,function,uPlanetActorModel,freezeStep,high,Cine8 2026-11-26: mFreezeTimeNow -= delta; mIceTransparency = 1 - now / max (ramp over 5 frames); false when done
+0x006A65E0,function,uPlanetActorModel,drawFreeze,medium,"Cine8 2026-11-26: second draw of the model's meshes with cMaterialFreeze (XfMaterialFreeze: ice map colour + env reflection through the ice mask, alpha = ice alpha x transparency), after the normal draw (vfunc_09 0x006A6EB0)"

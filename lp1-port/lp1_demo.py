@@ -727,6 +727,10 @@ def build(name, models_done):
             parts = models_done[mname]["parts"]
             for pp in parts:
                 preload.append(("rModel", pp))
+            if freeze_part[0] is not None and cur_part[0] == freeze_part[0]:   # Cine8 2026-11-26: LP1's freeze look
+                ip = ice_path(mname, parts[0])
+                if ip:
+                    return cls, ip
             return cls, parts[min(cur_part[0], len(parts) - 1)]
         if cls in ("rFacialAnimation", "rFacialPattern"):
             # Cine2 2026-11-06: LP1's face animation (per-frame pattern weights, the lip sync baked in) and the face
@@ -768,6 +772,45 @@ def build(name, models_done):
         return None
 
     cur_part = [0]       # which part of a split model the object record being written gets
+    freeze_part = [None]   # Cine8 2026-11-26: the copy of a freezing actor that draws its frozen look
+
+    def ice_path(mname, part):
+        """Cine8 2026-11-26: the frozen copy of a converted model (lp1_demo_freeze.py): <model>_ice.mod + its base
+        maps with LP1's ice blended in; None = can't (the model's files aren't there)."""
+        import lp1_demo_freeze as Z
+        key = mname + Z.SUFFIX
+        if key not in models_done:
+            models_done[key] = None
+            mp = os.path.join(OUT, "model", part.split(B)[-1] + ".mod")
+            mod = files.get(mp) or (open(mp, "rb").read() if os.path.exists(mp) else None)
+            ice = src.find_texture(Z.ICE_MAP)
+            if mod is None or ice is None:
+                print("    %s: no frozen copy (model or LP1's %s missing)" % (mname, Z.ICE_MAP))
+                return None
+            grid = Z.ice_grid(ice)
+            rename, texs = {}, []
+            for t in Z.base_maps(mod):
+                base = t.split(B)[-1]
+                tp = os.path.join(OUT, "model", mname, base + ".tex")
+                tex = files.get(tp) or (open(tp, "rb").read() if os.path.exists(tp) else None)
+                fz = Z.frozen_texture(tex, grid) if tex else None
+                if fz is None:
+                    continue
+                files[os.path.join(OUT, "model", mname, base + Z.SUFFIX + ".tex")] = fz
+                rename[t] = t + Z.SUFFIX
+                texs.append(t + Z.SUFFIX)
+            ip = REL + "model" + B + key
+            files[os.path.join(OUT, "model", key + ".mod")] = Z.ice_model(mod, rename)
+            models_done[key] = dict(path=ip, textures=texs)
+            print("    %s: frozen copy %s (%d base maps with LP1's ice)" % (mname, ip, len(texs)))
+        md = models_done[key]
+        if md is None:
+            return None
+        for t in md["textures"]:
+            if ("rTexture", t) not in preload_tex:
+                preload_tex.append(("rTexture", t))
+        preload.append(("rModel", md["path"]))
+        return md["path"]
 
     def parts_of(i):
         vals, _ = s.field(i, "mpModel")
@@ -778,6 +821,7 @@ def build(name, models_done):
         return 1
 
     fx_copies = {}       # Cine2 2026-11-24: effect record -> the joints of its per-joint copies
+    freeze_copy = {}     # Cine8 2026-11-26: actor record -> the copy index of its frozen look
 
     def rec_group(i):
         """Cine2 2026-11-24: an effect record's mGroupNo (its last value >= 0; None = all instances).
@@ -945,8 +989,35 @@ def build(name, models_done):
                                   [s.recs[kj][0] if g == 0 else 0x00010606 for g in gs],
                                   [s.values_raw(kj) if g == 0 else struct.pack("<i", g) for g in gs],
                                   [kk if g == 0 else struct.pack("<I", 0) for g in gs]), None))
+        if c == "uPlanetActorModel" and parts_of(i) == 1:
+            # Cine8 2026-11-26: LP1's freeze (mFreezeSet, d22x01's troopers): a second copy of the actor with the frozen
+            # model (ice_path), drawn while mFreezeSet is on; the plain copy is hidden meanwhile. Trans of both =
+            # LP1's Trans and / and-not mFreezeSet, keyed at the union of both tracks' keys.
+            import lp1_demo_freeze as Z
+            fv, ff = s.field(i, "mFreezeSet")
+            tj = next((j for j, k in recs if not isinstance(j, tuple) and k is None and s.name(j) == "Trans"), None)
+            if Z.ENABLED and fv and any(fv) and tj is not None:
+                tv, tf = s.field(i, "Trans")
+
+                def step(vals, frames, f, d):
+                    v = d
+                    for x, k in zip(vals or [], frames or []):
+                        if k <= f:
+                            v = x
+                    return v
+                fs = sorted(set(tf or [0]) | set(ff) | {0})
+                fs = [f for f in fs if f < s.frames]
+                on = [step(tv, tf, f, 1) for f in fs]
+                frz = [step(fv, ff, f, 0) for f in fs]
+                kw = (len(fs) << 16) | (s.recs[tj][0] & 0xFFFF)
+                keys = struct.pack("<%dI" % len(fs), *fs)
+                recs = [(j, k) for j, k in recs if j != tj]
+                recs.append((("Trans", [kw, kw], [bytes(1 if a and not z else 0 for a, z in zip(on, frz)),
+                                                  bytes(1 if a and z else 0 for a, z in zip(on, frz))], [keys, keys]), None))
+                freeze_copy[i] = 1
+                report["objects"].append("%s frozen copy (mFreezeSet %s)" % (s.name(i), list(zip(ff, fv))))
         newidx[i] = pos
-        copies = len(fx_copies[i]) if i in fx_copies else parts_of(i)
+        copies = len(fx_copies[i]) if i in fx_copies else parts_of(i) + (1 if i in freeze_copy else 0)
         pos += copies * (1 + sum(1 + (len(k) if k else 0) for _, k in recs))
         plan.append((i, recs, copies))
 
@@ -1133,6 +1204,7 @@ def build(name, models_done):
     for i, recs, copies in plan:
         for cp in range(copies):
             cur_part[0] = cp
+            freeze_part[0] = freeze_copy.get(i)   # Cine8 2026-11-26
             fx_group[0] = fx_copies[i][cp] if i in fx_copies else None
             fx_recgroup[0] = None if KEY_GROUPS else rec_group(i)
             fx_keygroups[0] = s.field(i, "mGroupNo") if KEY_GROUPS and s.cls(i) in EFFECT_CLASSES else None
@@ -1163,6 +1235,7 @@ def build(name, models_done):
                     for k in kids:
                         emit_field(k, g)
         cur_part[0] = 0
+        freeze_part[0] = None
         fx_group[0] = None
         fx_recgroup[0] = None
         fx_keygroups[0] = None
@@ -1248,16 +1321,11 @@ def build(name, models_done):
     # Cine2 2026-11-07: LP1's grade of this cut-scene (lp1_demo_look.json: tone curves fitted on matched LP1 / ours
     # frames, work\scratch\cine2\fit_demo_look.py) as lp1_look.txt (lp1_look.py's format); lp1_interior.cpp uses it
     # instead of the stage's look while the demo plays (LP1's cut-scenes are much bluer and brighter than ours)
-    lk = os.path.join(HERE, "lp1_demo_look.json")
-    if os.path.exists(lk):
-        lj = json.load(open(lk)).get(name)
-        if lj:
-            txt = ["# LP1 look of %s (Cine2, lp1_demo_look.json): %s" % (name, lj.get("note", ""))]
-            if lj.get("lum"):   # Fog 2026-11-24: the demo's own fixed exposure (refit without the stage fog, regrade.py)
-                txt.append("lum %.4g" % lj["lum"])
-            for k, ch in enumerate("RGB"):
-                txt.append("out %s %s %s" % (ch, " ".join("%.4f" % x for x in lj["xs"]), " ".join("%.4f" % y for y in lj["out"][k])))
-            files[os.path.join(out_dir, "lp1_look.txt")] = ("\n".join(txt) + "\n").encode("ascii")
+    # Cine8 2026-11-26: + LP1's own level correct per frame (lp1_demo_grade.py; the fitted curves stay as a fallback)
+    import lp1_demo_grade
+    look = lp1_demo_grade.look_text(name)
+    if look:
+        files[os.path.join(out_dir, "lp1_look.txt")] = look.encode("ascii")
     for p, d in files.items():
         write(p, d)
     report["files"] = len(files)
@@ -1306,9 +1374,17 @@ def main(argv):
         if "--out" in names:   # Cine2 2026-11-06: build into a game copy's nativePC (game\<copy>; new files replace links)
             k = names.index("--out")
             copy = names[k + 1]
-            assert copy != "LP2" and copy.startswith("LP2"), "--out takes a test copy (LP2b..LP2z)"
-            GAME = os.path.join(mtlib.ROOT, "game", copy, "nativePC")
-            OUT = os.path.join(GAME, "lpc", "demo")
+            if os.path.isabs(copy):
+                # Cine8 2026-11-26: the merge train's data folder (<copy>\nativePC\lpc-train-data, lpc layout): the
+                # demo's files go there, the copy's own nativePC is read (effect lists, scenery)
+                chris = os.path.join(mtlib.ROOT, "game", "LP2") + os.sep
+                assert not os.path.abspath(copy).lower().startswith(chris.lower()), "--out never into game\\LP2"
+                GAME = os.path.dirname(os.path.abspath(copy))
+                OUT = os.path.join(os.path.abspath(copy), "demo")
+            else:
+                assert copy != "LP2" and copy.startswith("LP2"), "--out takes a test copy (LP2b..LP2z) or a folder"
+                GAME = os.path.join(mtlib.ROOT, "game", copy, "nativePC")
+                OUT = os.path.join(GAME, "lpc", "demo")
             names = names[:k] + names[k + 2:]
         names = names or [n for n in MISSION0 if demo_arcs(n)]
         models = {}

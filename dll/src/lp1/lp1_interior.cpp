@@ -72,6 +72,14 @@ struct Look {                            // Lumen3 2026-11-07: lp1_look.txt
     // <r> <g> <b>" = LP1's bloom (uBloomFilter mBloomThrethold +0x50, mBloomColor +0x60; the Filter data has it off)
     float charRig = 1.f, charStage = 1.f;
     float bloomThr = 0.f, bloomCol[3] = {1.f, 1.f, 1.f};
+    // Cine8 2026-11-26: a cut-scene's own LP1 grade, exactly ("grade lp1"): LP1's uLevelCorrectFilter keys per frame
+    // ("lc <frame> <lerp> inBlack rgb, inWhite rgb, gamma rgb, outBlack rgb, outWhite rgb", LP1 units 0..255) turned
+    // into the tone curves (LcCurves), no FilterGamma / FilterSaturation shaping; "pre R|G|B x0..x7 y0..y7" = our
+    // picture -> LP1's picture before its grade (default identity).
+    bool lp1Grade = false, havePre = false;
+    struct LcKey { float f; int lerp; float v[15]; };
+    std::vector<LcKey> lc;
+    float preX[3][8], preY[3][8];
 };
 Look g_look;
 int g_lp1 = 1;                           // [LP1Look] LP1Filter
@@ -233,7 +241,7 @@ void LoadLook(const std::wstring& dir, const std::string& stage) {   // Lumen3 2
     FILE* c = _wfopen((dir + L"lp1_look.txt").c_str(), L"rb");
     if (!c) { Log("lp1 look: %s: no env\\lp1_look.txt (LP1Filter has nothing to apply)", stage.c_str()); return; }
     char line[1024];
-    int got = 0, gotIn = 0;
+    int got = 0, gotIn = 0, gotPre = 0;
     bool gotWin = false;
     while (fgets(line, sizeof(line), c)) {
         char kind[8] = {}, ch = 0;
@@ -248,6 +256,18 @@ void LoadLook(const std::wstring& dir, const std::string& stage) {   // Lumen3 2
             if (v[0] > 0.f && v[0] < 1000.f) { g_look.bloomThr = v[0]; for (int i = 0; i < 3; i++) g_look.bloomCol[i] = v[1 + i]; }
             continue;
         }
+        if (!strncmp(line, "grade lp1", 9)) { g_look.lp1Grade = true; continue; }   // Cine8 2026-11-26
+        {
+            Look::LcKey k{};
+            float lf = 0.f;
+            if (sscanf_s(line, "lc %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f", &k.f, &lf, &k.v[0], &k.v[1],
+                         &k.v[2], &k.v[3], &k.v[4], &k.v[5], &k.v[6], &k.v[7], &k.v[8], &k.v[9], &k.v[10], &k.v[11],
+                         &k.v[12], &k.v[13], &k.v[14]) == 17) {
+                k.lerp = lf != 0.f;
+                if (g_look.lc.empty() || k.f >= g_look.lc.back().f) g_look.lc.push_back(k);
+                continue;
+            }
+        }
         char wz[4] = {};
         if (sscanf_s(line, "w %3s %f %f %f %f %f %f %f %f", wz, 4, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7]) == 9) {
             memcpy(!strcmp(wz, "in") ? g_look.wIn : g_look.wOut, v, 8 * sizeof(float));
@@ -260,18 +280,31 @@ void LoadLook(const std::wstring& dir, const std::string& stage) {   // Lumen3 2
         const char* p = ch ? strchr("RGB", ch) : nullptr;
         if (!p) continue;
         int k = (int)(p - "RGB");
+        if (!strcmp(kind, "pre")) {   // Cine8 2026-11-26
+            for (int i = 0; i < 8; i++) { g_look.preX[k][i] = v[i]; g_look.preY[k][i] = v[8 + i]; }
+            gotPre |= 1 << k;
+            continue;
+        }
         bool in = !strcmp(kind, "in");
         if (!in && strcmp(kind, "out")) continue;
         for (int i = 0; i < 8; i++) { g_look.x[k][i] = v[i]; (in ? g_look.in : g_look.out)[k][i] = v[8 + i]; }
         (in ? gotIn : got) |= 1 << k;
     }
     fclose(c);
+    g_look.havePre = gotPre == 7;   // Cine8 2026-11-26
+    if (g_look.lp1Grade && g_look.lc.empty()) g_look.lp1Grade = false;
+    if (g_look.lp1Grade && got != 7) {   // the exact grade needs no fitted curves: identity as the fallback
+        for (int k = 0; k < 3; k++) for (int i = 0; i < 8; i++) g_look.x[k][i] = g_look.out[k][i] = i / 7.f;
+        got = 7;
+    }
     if (got != 7) { Log("lp1 look: %s: lp1_look.txt without out R/G/B curves", stage.c_str()); g_look = Look(); return; }
     g_look.haveIn = gotIn == 7;
     if (!g_look.haveIn) memcpy(g_look.in, g_look.out, sizeof(g_look.in));
     g_look.have = true;
-    Log("lp1 look: %s: curves out%s, exposure %s %.2f; [LP1Look] LP1Filter=%d strength %.2f", stage.c_str(),
-        g_look.haveIn ? " + in" : "", g_look.lum > 0.f ? "fixed" : "kept", g_look.lum, g_lp1, g_lp1Strength);
+    Log("lp1 look: %s: curves out%s, exposure %s %.2f; [LP1Look] LP1Filter=%d strength %.2f%s", stage.c_str(),
+        g_look.haveIn ? " + in" : "", g_look.lum > 0.f ? "fixed" : "kept", g_look.lum, g_lp1, g_lp1Strength,
+        g_look.lp1Grade ? (", LP1 grade: " + std::to_string(g_look.lc.size()) + " level-correct keys" +
+                           (g_look.havePre ? " + pre curves" : "")).c_str() : "");
 }
 
 void Load(const std::string& stage) {
@@ -625,6 +658,73 @@ void RestoreBase() {   // put the scheduler's curves back before forgetting them
 // exposure kept. Afterwards the stage's look comes back. true = this frame is the demo's.
 std::string g_demoLook, g_demoStage;
 Look g_stageLook;
+
+// Cine8 2026-11-26: LP1's uLevelCorrectFilter (draw 0x00582CF0, XfFilter PS "FilterColorCorrect"; setters 0x005835F0
+// etc. divide the property values by 255): t = sat((x - inBlack) / (inWhite - inBlack) x (outWhite - outBlack) +
+// outBlack), out = t ^ (1 / gamma). Note the output levels come BEFORE the gamma.
+volatile int g_demoRaw;            // door "interior raw on": identity curves under a cut-scene (its picture before the grade)
+float g_gradeFrame = -1.f;         // the demo frame the LP1 grade was last built for
+float g_gradeLc[15];
+
+float LcEval(const float* v, int c, float x) {
+    float inB = v[c] / 255.f, inW = v[3 + c] / 255.f, g = v[6 + c], oB = v[9 + c] / 255.f, oW = v[12 + c] / 255.f;
+    float d = inW - inB;
+    if (fabsf(d) < 1e-6f) d = 1e-6f;
+    float t = (std::min)(1.f, (std::max)(0.f, (x - inB) / d * (oW - oB) + oB));
+    if (g <= 1e-4f) return t >= 1.f ? 1.f : 0.f;
+    return t > 0.f ? powf(t, 1.f / g) : 0.f;
+}
+
+void LcAt(float fr, float out[15]) {   // LP1 key semantics: hold, or (key flag) linear toward the next key
+    const auto& ks = g_look.lc;
+    size_t i = 0;
+    for (size_t k = 0; k < ks.size(); k++) if (ks[k].f <= fr) i = k;
+    memcpy(out, ks[i].v, sizeof(ks[i].v));
+    if (ks[i].lerp && i + 1 < ks.size() && ks[i + 1].f > ks[i].f && fr >= ks[i].f) {
+        float t = (std::min)(1.f, (fr - ks[i].f) / (ks[i + 1].f - ks[i].f));
+        for (int j = 0; j < 15; j++) out[j] += (ks[i + 1].v[j] - out[j]) * t;
+    }
+}
+
+float PreEval(int c, float x) {
+    return g_look.havePre ? EvalBase(g_look.preX[c], g_look.preY[c], x) : x;
+}
+
+// the tone curves of LP1's grade at demo frame fr: 8 points per channel, dense where the power curve bends, with
+// points at the input levels where LP1's output leaves 0 / reaches 1 (flat parts stay flat)
+void BuildLp1Grade(float fr) {
+    float v[15] = {};
+    if (!g_look.lc.empty()) LcAt(fr, v);
+    memcpy(g_gradeLc, v, sizeof(v));
+    g_gradeFrame = fr;
+    for (int c = 0; c < 3; c++) {
+        float xs[8];
+        if (g_demoRaw) {
+            for (int i = 0; i < 8; i++) xs[i] = i / 7.f;
+            for (int i = 0; i < 8; i++) { g_look.sx[c][i] = xs[i]; g_look.sOut[c][i] = g_look.sIn[c][i] = xs[i]; }
+            continue;
+        }
+        float inB = v[c] / 255.f, d = (v[3 + c] - v[c]) / 255.f, oB = v[9 + c] / 255.f, oW = v[12 + c] / 255.f;
+        float lo = 0.f, hi = 1.f;
+        if (!g_look.havePre && fabsf(oW - oB) > 1e-4f && fabsf(d) > 1e-6f) {
+            lo = (std::min)(1.f, (std::max)(0.f, inB - oB * d / (oW - oB)));
+            hi = (std::min)(1.f, (std::max)(0.f, inB + (1.f - oB) * d / (oW - oB)));
+            if (hi < lo + 0.05f) { lo = 0.f; hi = 1.f; }
+        }
+        bool head = lo > 0.002f, tail = hi < 0.998f;
+        int n = 8 - head - tail, k = 0;
+        if (head) xs[k++] = 0.f;
+        for (int i = 0; i < n; i++) xs[k++] = lo + (hi - lo) * powf(i / (float)(n - 1), 1.4f);
+        if (tail) xs[k++] = 1.f;
+        for (int i = 0; i < 8; i++) {
+            float y = LcEval(v, c, PreEval(c, xs[i]));
+            if (i && y < g_look.sOut[c][i - 1]) y = g_look.sOut[c][i - 1];
+            g_look.sx[c][i] = xs[i];
+            g_look.sOut[c][i] = g_look.sIn[c][i] = y;
+        }
+    }
+}
+
 bool DemoLookStep() {
     const char* dm = Lp1DemoLookName();
     std::string want = dm ? dm : "";
@@ -638,13 +738,21 @@ bool DemoLookStep() {
             if (g_look.lum <= 0.f) g_look.lum = lum;
         }
         Reshape();
+        g_gradeFrame = -1.f;   // Cine8 2026-11-26
         g_demoLook = want;
         Log("lp1 look: %s", want.empty() ? "cut-scene over: the stage's look again" : ("cut-scene " + want + ": its own grade").c_str());
     }
     if (want.empty() || !g_look.have || !g_lp1) return false;
     const char* area = CurrentArea();
     if (!area || _stricmp(area, "aArea_1_08")) return false;
+    if (g_reshape) { g_reshape = false; Reshape(); }   // Cine8 2026-11-26: after "interior raw off"
     Exposure(true);
+    if (g_look.lp1Grade || g_demoRaw) {   // Cine8 2026-11-26: LP1's own grade at this frame (or none: raw)
+        char nm[64];
+        float fr;
+        if (Lp1DemoNow(nm, sizeof(nm), &fr)) g_gradeFrame = fr;
+        BuildLp1Grade(g_gradeFrame < 0.f ? 0.f : g_gradeFrame);
+    }
     uint8_t* u = FindUnit();
     if (u) ApplyLook(u, 0.f);
     return true;
@@ -739,8 +847,12 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
         Log("lp1 interior: door force %s (%s)", v.c_str(), agent.c_str());
     } else if (sub == "reload") {
         g_reload = true;
+    } else if (sub == "raw") {   // Cine8 2026-11-26: a cut-scene's picture before its grade (identity tone curves)
+        g_demoRaw = Lower(arg(1)) != "off";
+        if (!g_demoRaw) g_reshape = true;
+        Log("lp1 look: door raw %s (%s)", g_demoRaw ? "on" : "off", agent.c_str());
     } else if (!sub.empty() && sub != "status") {
-        j["ok"] = false; j["error"] = "interior [status] | force <0..1|off> | reload";
+        j["ok"] = false; j["error"] = "interior [status] | force <0..1|off> | reload | raw on|off";
         return j;
     }
     j["ok"] = true;
@@ -773,6 +885,16 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
     j["filter_saturation"] = g_fSat;
     j["charlight"] = std::to_string(g_look.charRig) + " " + std::to_string(g_look.charStage);   // Lumen3 2026-11-08
     j["bloom_threshold"] = g_look.bloomThr;
+    j["raw"] = (int)g_demoRaw;                               // Cine8 2026-11-26: LP1 cut-scene grade
+    j["lp1_grade"] = g_look.lp1Grade;
+    j["lp1_grade_keys"] = (unsigned)g_look.lc.size();
+    j["lp1_grade_pre"] = g_look.havePre;
+    j["grade_frame"] = g_gradeFrame;
+    {
+        Json lc = Json::Array();
+        for (float x : g_gradeLc) lc.push(Json(x));
+        j["grade_lc"] = lc;
+    }
     j["owned_blocks"] = (unsigned)g_owned.size();
     j["owned_writes"] = g_ownWrites;
     if (g_unit) {
