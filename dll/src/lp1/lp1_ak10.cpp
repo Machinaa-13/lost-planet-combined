@@ -37,6 +37,7 @@
 #include "lp1_s223_extra.h"
 #include "../dev/cheats.h"  // Ghost 2026-11-06: notarget
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "lp1_teng.h"       // Tough4: HostRule (EnemyHitReactions)
 #include <atomic>
 #include <cstdarg>
 #include <cmath>
@@ -318,6 +319,7 @@ struct Unit {
     int mode = 0, act = 0, step = 0;
     bool busy = false, done = true, started = false;
     float timer = 0.f;
+    float stagTimer = -1.f;           // Tough4: LP1 frames until the lunge's stagger ring (< 0 = none pending)
     unsigned evPrev = 0, evNew = 0;   // layer-0 event bits (LP2 unit +0x370): previous update / rising this update
     bool loop = false;                // looping act (idle, walk): asking for it again doesn't restart it
     // path acts (0x13 / 0x14 / 0x17): LP1 +0x2BB0 aim point, +0x2BC0 table, +0x2BC8 speed, +0x2BCC along, +0x2BD0 seg len
@@ -656,6 +658,25 @@ void Lunge(Unit& s) {
     JointPos(s.unit, 9, p);
     Attack(s, "lunge (joint 9)", 0x00CA4288, p, p, 9, 0, g_d.K("lunge_radius", 2250.f));
 }
+// Tough4 2026-11-26: LP1's lunge stagger. Real LP1 (LP1h, hitlog, fresh s223, group 10; work\scratch\tough4 files
+// lp1_stagger_*.json): beyond the lethal ~22.5 m the same volume (0x00CA4288, data radius 4500) still hits everyone
+// up to 45 m from joint 9 with 0 damage: you go to act (3, 0x0B) (stagger, ~1.5-2.4 s), 0.38 s after the act starts
+// (23 LP1 frames; the lethal hits come at 8). 30 m beside / 40 m ahead: staggered; 60 m ahead: nothing. Ours spawns
+// the lethal part only (radius 2250), so this is a second volume at joint 9 with LP1's stomp data (0x00CA4188: damage
+// 0, no lethal mark; ours' reaction = LP2's stagger (3, 0x13)), radius [consts] lunge_stagger_radius (4500), at
+// lunge_stagger_frame (23) LP1 frames into the act. Host rule [Rules] EnemyHitReactions: LP1 (default) / LP2 (none).
+bool HitReactionsLp1() {
+    std::string v = HostRule("EnemyHitReactions");
+    return !(v == "LP2" || v == "lp2");
+}
+long g_staggers;
+void LungeStagger(Unit& s) {
+    if (!HitReactionsLp1()) { DLog("ak10 #%d: lunge stagger skipped (host rule EnemyHitReactions=LP2)", s.id); return; }
+    float p[3] = {};
+    JointPos(s.unit, 9, p);
+    Attack(s, "lunge stagger (joint 9)", 0x00CA4188, p, p, 9, 0, g_d.K("lunge_stagger_radius", 4500.f));
+    g_staggers++;
+}
 // stomp events: LP1 FUN_007740D0(pos, 40 frames, 200, pad 30000 / 10000) = camera shake + pad vibration at the joint
 void Stomp(Unit& s, int joint) {
     float p[3] = {};
@@ -823,10 +844,17 @@ void StepAct(Unit& s, float dt) {
             }
             return;
         case 0x18:   // 0x007785B0: the lunge (0x31 from frame 39, no blend); 8 frames in: attack shell at joint 9
-            if (s.step == 0) { Play(s, 0x31, 0.f, g_d.K("act18_start", 39.f), 4); s.busy = true; s.timer = g_d.K("attack_delay", 8.f); s.step = 1; }
+            if (s.step == 0) {
+                Play(s, 0x31, 0.f, g_d.K("act18_start", 39.f), 4); s.busy = true; s.timer = g_d.K("attack_delay", 8.f); s.step = 1;
+                s.stagTimer = g_d.K("lunge_stagger_frame", 23.f);   // Tough4
+            }
             else if (s.step == 1) {
                 s.timer -= dt60;
                 if (s.timer <= 0.f) { Lunge(s); s.step = 2; }
+            }
+            if (s.stagTimer >= 0.f && s.step >= 1) {   // Tough4: LP1's stagger ring
+                s.stagTimer -= dt60;
+                if (s.stagTimer <= 0.f && s.step >= 2) { s.stagTimer = -1.f; LungeStagger(s); }
             }
             if (s.step >= 1 && Finished(u)) { EndBusy(s); s.step = 3; }
             return;
@@ -1511,6 +1539,7 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
         if (args.size() > 3) g_volumeScale = (float)atof(args[3].c_str());
     }
     j["contact_scale"] = g_contactScale; j["volume_scale"] = g_volumeScale;
+    j["lunge_staggers"] = (double)g_staggers; j["hit_reactions"] = HitReactionsLp1() ? "LP1" : "LP2";   // Tough4
     {
         AcquireSRWLockShared(&g_dataLock);
         j["data"] = g_d.ok ? std::string("lpc\\s223\\ak10\\ak10_s223.json") : g_d.why;

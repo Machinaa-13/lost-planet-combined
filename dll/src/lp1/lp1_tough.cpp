@@ -119,10 +119,26 @@ std::map<std::string, WeakRule> g_weak;
 // [Melee] <what hit>=<factor>: a hit from it on a human (you, partners) on an LP1 stage is scaled (LP1 Akrid attacks).
 std::map<std::string, float> g_blast, g_melee;
 long g_blastHits, g_meleeHits;
-struct DmgRec { unsigned seq; double t; u8* u; std::string cls; float in, out; int shape; DWORD flags; std::string att; };
+// Tough4 2026-11-26: [Melee] keys may name the attacker's act: <class>@<mode>.<step> (decimal) wins over <class>; an
+// LP2 class with several attacks gets LP1's damage per attack (uAk00 / uAk40 hit you with different LP1 entries).
+// Green Eye weak points as LP1 (uAk10::damageFilter 0x00774390 -> part life 0x00701D00 / 0x00701D30): hit shapes
+// 0x30..0x37 -> parts 0..7, 0x38..0x3B -> parts 11..8, damage capped by the part's life (a broken part takes nothing),
+// 0x3C / 0x3D whole damage, every other shape 0 (armour). LP1 MG on a weak point: 100 (x1, as on a Dongo's body);
+// part lives (LP1 0x1124 +0x38): 2200 2000 1800 1600 2200 2000 1800 1600 1400 1400 1400 1400 (/10 here).
+//   [Parts] <class>=<life>,<life>,...          [PartShapes] <class>=<shape>:<part|-1 whole>,...  (shapes not listed: 0)
+struct PartRule { std::vector<float> lives; std::map<int, int> shapes; };
+std::map<std::string, PartRule> g_parts;
+std::unordered_map<u8*, std::vector<float>> g_partLeft;   // per unit: life left in each part (LP2 scale)
+std::unordered_map<u8*, float> g_partLife;   // per unit: the life it should have (only part-capped hits lower it)
+long g_partHeld;   // frames where LP2 had taken more life than the parts allow (given back)
+long g_partHits, g_partBroken, g_armourHits, g_meleeBlocked;
+struct DmgRec { unsigned seq; double t; u8* u; std::string cls; float in, out; int shape; DWORD flags; std::string att;
+               int attAct = -1; float attDist = -1.f; std::string words; std::string rule; float drop = -1.f; };   // Tough4: + act / distance / hit words / rule
 std::vector<DmgRec> g_dmg;
 unsigned g_dmgSeq = 1;
-bool g_dmgLog;
+bool g_dmgLog, g_dmgWords;   // Tough4: `dmglog on words` also keeps the hit record's words
+double g_frameNow;            // Tough4: the mission time of the last frame (dmglog "t", same clock as hitlog's)
+double Lp1Now() { return g_frameNow; }
 volatile bool g_lp1Stage;   // an LP1 stage's mission is loaded (OnLoad .. OnUnload)
 long g_weakHits;
 
@@ -158,6 +174,26 @@ void LoadTable() {
         }
         if (r.scale > 0.01f && r.scale < 100.f && !r.shapes.empty()) g_weak[kv.substr(0, eq)] = r;
     }
+    g_parts.clear();   // Tough4
+    for (int sec = 0; sec < 2; sec++) {
+        n = GetPrivateProfileSectionW(sec ? L"PartShapes" : L"Parts", buf, 8192, p.c_str());
+        for (wchar_t* k = buf; k < buf + n && *k; k += wcslen(k) + 1) {
+            std::string kv;
+            for (wchar_t* c = k; *c; c++) kv += (char)*c;
+            size_t eq = kv.find('=');
+            if (eq == std::string::npos) continue;
+            PartRule& r = g_parts[kv.substr(0, eq)];
+            for (size_t i = eq + 1; i < kv.size();) {
+                if (sec == 0) r.lives.push_back((float)atof(kv.c_str() + i));
+                else { int sh = (int)strtol(kv.c_str() + i, nullptr, 0); size_t c = kv.find(':', i);
+                       if (c != std::string::npos) r.shapes[sh] = atoi(kv.c_str() + c + 1); }
+                size_t c = kv.find(',', i);
+                if (c == std::string::npos) break;
+                i = c + 1;
+            }
+        }
+    }
+    for (auto it = g_parts.begin(); it != g_parts.end();) it = it->second.lives.empty() ? g_parts.erase(it) : std::next(it);
     g_blast.clear();
     g_melee.clear();
     for (int sec = 0; sec < 2; sec++) {
@@ -169,7 +205,7 @@ void LoadTable() {
             if (eq == std::string::npos) continue;
             float f = (float)atof(kv.c_str() + eq + 1);
             if (sec == 0 && f > 0.f && f < 100000.f) g_blast[kv.substr(0, eq)] = f;
-            if (sec == 1 && f >= 0.f && f < 100.f) g_melee[kv.substr(0, eq)] = f;
+            if (sec == 1 && f >= -1.f && f < 100.f) g_melee[kv.substr(0, eq)] = f;   // Tough4: -1 = no hit at all
         }
     }
 }
@@ -187,9 +223,44 @@ std::string ObjClass(u8* p) {
 // the uHuman jump are already code-hooked by feeleloadcancel.cpp and lp1_odds.cpp). The wrapper only remembers the
 // attacker for the slot-174 hooks below and calls the slot's previous value.
 using V151_t = float(__fastcall*)(u8* self, void* edx, void* a, u8* hit, void* b, void* c);
+// Tough4 2026-11-26: [Melee] <class>@<mode>.<step>=-1: that act's hits on a human (you, partners, squad) are dropped
+// before LP2's damage entry runs (no damage, no knock), on LP1 stages only. LP1h, s104 group 41: uAk00 circles you in
+// act (1, 9) at ~4 m for minutes and never hits; LP2's same act hit for 80 (at 3.6 m) with a knock-down.
+bool MeleeBlocked(u8* self, u8* att) {
+    if (!g_lp1Stage || !att) return false;
+    u8 cs = 0, ca = 0, m = 0, st = 0;
+    if (!Rd(self + 0x1F, &cs) || cs != 1 || !Rd(att + 0x1F, &ca) || ca < 1 || ca > 3) return false;
+    if (!Rd(att + 0xB78, &m) || !Rd(att + 0xB79, &st)) return false;
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    char k[96];
+    sprintf_s(k, "%s@%d.%d", ObjClass(att).c_str(), m, st);
+    auto it = g_melee.find(k);
+    if (it == g_melee.end() || it->second >= 0.f) return false;
+    g_meleeBlocked++;
+    return true;
+}
 std::map<uintptr_t, V151_t> g_orig151;   // vtable -> previous slot 151
 std::recursive_mutex g_vtLock;
 thread_local u8* t_att151;
+thread_local u8* t_hit151;   // Tough4: the hit record of the same call (+0x180 = the attacking unit)
+thread_local float t_partCap = -1.f;   // Tough4: the part-capped damage slot 174 gave this hit (< 0 = no part rule)
+bool PartUnit(u8* u);
+// Tough4 2026-11-26 (Retour item 3: the first lunge killed the leader + 3-5 squad soldiers in ours, none in LP1).
+// LP1 uHm41's slot 146 (0x0082ABB0, the human damage filter): a uHm41 on team 2 (+0xD86, the squad) takes 0 damage
+// while mission [5] (KIND 13) bit 0x200000 = 13/10 is clear; uHm04 (the leader) uses uHuman's (no such rule). LP1h:
+// squad pinned where ours died (Retour runs a-d) during group 10's lunge: the 3 uHm41 got Green Eye's contact hits
+// (data +0x18 0x10000020) with damage 0, the leader 9999 (dead). 13/10 comes with group 100 (whose contact kills 2
+// soldiers in LP1). Ours: the same rule on LP1 stages for an allied uHm41 (control status +0xCD0 != 3): life given back
+// after the hit (the hit itself, its knock, stays). [LP1Test] SquadGuard=1.
+bool g_squadGuard = true;
+long g_squadGuarded;
+bool SquadGuarded(u8* self) {
+    if (!g_lp1Stage || !g_squadGuard) return false;
+    u8 cat = 0, cs = 0;
+    if (!Rd(self + 0x1F, &cat) || cat != 1 || !Rd(self + 0xCD0, &cs) || cs == 3) return false;
+    if (ClassName(self) != "uHm41") return false;
+    return !Lp1MissionTest(13, 10);
+}
 float __fastcall hk151(u8* self, void* edx, void* a, u8* hit, void* b, void* c) {
     V151_t o = nullptr;
     {
@@ -198,10 +269,40 @@ float __fastcall hk151(u8* self, void* edx, void* a, u8* hit, void* b, void* c) 
         if (it != g_orig151.end()) o = it->second;
     }
     if (!o) return 0.f;   // never: only patched vtables reach here
-    u8* prev = t_att151;
-    t_att151 = (u8*)b;
+    if (MeleeBlocked(self, (u8*)b)) return 0.f;   // Tough4: an attack LP1 never lands (e.g. uAk00's circling act (1, 9))
+    u8* prev = t_att151; u8* prevHit = t_hit151;
+    t_att151 = (u8*)b; t_hit151 = hit;
+    float before = -1.f, after = -1.f;
+    unsigned seq0 = g_dmgSeq;
+    bool guard = SquadGuarded(self);
+    bool watch = g_lp1Stage && (g_dmgLog || guard || PartUnit(self));
+    if (watch) LifeGet(self, &before);
+    t_partCap = -1.f;
     float r = o(self, edx, a, hit, b, c);
-    t_att151 = prev;
+    float cap = t_partCap;
+    t_partCap = -1.f;
+    t_att151 = prev; t_hit151 = prevHit;
+    if (watch && LifeGet(self, &after) && guard && before > 0.f && after < before) {
+        LifeSet(self, before);   // Tough4: LP1's squad uHm41 takes no damage before 13/10
+        after = before;
+        g_squadGuarded++;
+    }
+    if (watch && LifeGet(self, &after)) {
+        // Tough4: a Green Eye hit: the life lost is the part-capped value (LP2's distance falloff after slot 174 kept)
+        if (cap >= 0.f && before > 0.f) {
+            float d = before - after;
+            if (d > cap + 0.01f) { after = before - cap; LifeSet(self, after); d = cap; }
+            if (d < 0.f) d = 0.f;
+            std::lock_guard<std::recursive_mutex> l(g_lock);
+            auto it = g_partLife.find(self);
+            if (it != g_partLife.end()) it->second -= d;
+        }
+        if (g_dmgLog) {
+            std::lock_guard<std::recursive_mutex> l(g_lock);
+            for (auto it = g_dmg.rbegin(); it != g_dmg.rend() && it->seq >= seq0; ++it)
+                if (it->u == self) { it->drop = before - after; break; }
+        }
+    }
     return r;
 }
 void Wrap151(u8* u) {   // game thread
@@ -220,6 +321,10 @@ void Wrap151(u8* u) {   // game thread
         (unsigned)vt, (unsigned)cur);
 }
 
+bool PartUnit(u8* u) {   // Tough4: a tracked LP1-stage enemy whose class has [Parts] (the Green Eye)
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    return !g_parts.empty() && g_units.count(u) && g_parts.count(ClassName(u));
+}
 using V174_t = float(__fastcall*)(u8* self, void* edx, float dmg, int shape, u8* hit);
 V174_t oV174Ak09, oV174Ak00, oV174Ak0B, oV174Base;
 float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
@@ -241,34 +346,86 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
     }
     std::string rootCls = root && root != a ? ObjClass(root) : "";
     std::string cls = human ? (self == Me() ? "you" : ClassName(self)) : ClassName(self);
+    // Tough4: the attacking unit (the resolved owner / attacker if a unit, else the hit record's +0x180) and its act
+    u8* au = nullptr;
+    {
+        u8 c = 0;
+        if (root && Rd(root + 0x1F, &c) && c >= 1 && c <= 3) au = root;
+        else if (a && Rd(a + 0x1F, &c) && c >= 1 && c <= 3) au = a;
+        else if (t_hit151 && Rd(t_hit151 + 0x180, &au) && au && (au == self || !Rd(au + 0x1F, &c) || c < 1 || c > 3)) au = nullptr;
+    }
+    int attAct = -1;
+    { u8 m = 0, st = 0; if (au && Rd(au + 0xB78, &m) && Rd(au + 0xB79, &st)) attAct = m * 256 + st; }
+    std::string rule;
     float res = out;
     if (tracked) {
         char key[96];
         sprintf_s(key, "%s@%d", att.c_str(), (int)(in + 0.5f));
         auto b = in > 0.f ? g_blast.find(key) : g_blast.end();
+        auto pr = g_parts.find(cls);
         if (b != g_blast.end()) {
             res = b->second;
             g_blastHits++;
+            rule = "blast";
             auto it = g_weak.find(cls);
             if (it != g_weak.end() && it->second.lp2mult > 0.f)
                 for (int s : it->second.shapes)
                     if (s == (shape & 0xFF)) { res = (res + 0.01f) / it->second.lp2mult; break; }   // LP2 truncates
+        } else if (pr != g_parts.end()) {   // Tough4: LP1 part lives (Green Eye)
+            auto sh = pr->second.shapes.find(shape & 0xFF);
+            if (sh == pr->second.shapes.end()) { res = 0.f; g_armourHits++; rule = "armour"; t_partCap = 0.f; }
+            else if (sh->second < 0) { res = in; rule = "whole"; t_partCap = in; }
+            else {
+                auto& left = g_partLeft[self];
+                if (left.empty()) {
+                    float k = g_units[self].applied;
+                    for (float v : pr->second.lives) left.push_back(v * (k > 0.f ? k : 1.f));
+                }
+                int part = sh->second;
+                float cap = part < (int)left.size() ? left[part] : 0.f;
+                res = in < cap ? in : cap;
+                if (res < 0.f) res = 0.f;
+                if (part < (int)left.size()) {
+                    left[part] -= res;
+                    if (cap > 0.f && left[part] <= 0.f) { g_partBroken++; Lp1MissionLog("tough: %s %p part %d broken", cls.c_str(), self, part); }
+                }
+                g_partHits++;
+                char r[32]; sprintf_s(r, "part %d", part); rule = r;
+                t_partCap = res;
+            }
         } else {
             auto it = g_weak.find(cls);
             if (it != g_weak.end())
                 for (int s : it->second.shapes)
-                    if (s == (shape & 0xFF)) { res = out * it->second.scale; g_weakHits++; break; }
+                    if (s == (shape & 0xFF)) { res = out * it->second.scale; g_weakHits++; rule = "weak"; break; }
         }
     } else {
-        auto m = g_melee.find(att);
+        // Tough4: <class>@<mode>.<step> first (the attacker's act), then <class>
+        auto m = g_melee.end();
+        if (attAct >= 0) {
+            char k[96];
+            sprintf_s(k, "%s@%d.%d", att.c_str(), attAct >> 8, attAct & 0xFF);
+            m = g_melee.find(k);
+            if (m == g_melee.end() && !rootCls.empty()) { sprintf_s(k, "%s@%d.%d", rootCls.c_str(), attAct >> 8, attAct & 0xFF); m = g_melee.find(k); }
+        }
+        if (m == g_melee.end()) m = g_melee.find(att);
         if (m == g_melee.end() && !rootCls.empty()) m = g_melee.find(rootCls);
-        if (m != g_melee.end()) { res = out * m->second; g_meleeHits++; }
+        if (m != g_melee.end()) { res = m->second < 0.f ? 0.f : out * m->second; g_meleeHits++; rule = "melee " + m->first; }
+        if (SquadGuarded(self)) { res = 0.f; g_squadGuarded++; rule = "squad guard (13/10 clear)"; }   // Tough4
     }
     if (g_dmgLog) {
         if (g_dmg.size() > 20000) g_dmg.erase(g_dmg.begin(), g_dmg.begin() + 5000);
         DWORD fl = 0;
         if (hit) Rd(hit + 0x58, &fl);
-        g_dmg.push_back({g_dmgSeq++, 0.0, self, cls, in, res, shape, fl, rootCls.empty() ? att : att + "<" + rootCls});
+        DmgRec d{g_dmgSeq++, Lp1Now(), self, cls, in, res, shape, fl, rootCls.empty() ? att : att + "<" + rootCls};
+        d.attAct = attAct;
+        d.rule = rule;
+        if (au) { float dx = Pos(au, 0) - Pos(self, 0), dy = Pos(au, 1) - Pos(self, 1), dz = Pos(au, 2) - Pos(self, 2); d.attDist = std::sqrt(dx * dx + dy * dy + dz * dz); }
+        if (g_dmgWords && t_hit151) {   // the hit record's first 0x190 bytes (attack data hunting)
+            char w[12];
+            for (int i = 0; i < 0x64; i++) { DWORD v = 0; Rd(t_hit151 + 4 * i, &v); sprintf_s(w, "%08lX ", v); d.words += w; }
+        }
+        g_dmg.push_back(d);
     }
     return res;
 }
@@ -399,6 +556,8 @@ void Apply(u8* u, Tracked& t, float scale, bool keepFraction) {
 void OnLoad(const char* stage) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     g_units.clear();
+    g_partLeft.clear();   // Tough4
+    g_partLife.clear();
     g_stage = stage ? stage : "";
     g_lp1Stage = !g_stage.empty();
     LoadTable();
@@ -407,6 +566,8 @@ void OnLoad(const char* stage) {
 void OnUnload(const char*) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     g_units.clear();
+    g_partLeft.clear();   // Tough4
+    g_partLife.clear();
     g_stage.clear();
     g_lastLife.clear();
     g_mgLast.clear();   // Tough3
@@ -447,6 +608,7 @@ void TestFrame(double now) {   // Tough 2026-11-24: pin + hit log (door tests on
 
 void OnFrame(const char* stage, double now, float) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
+    g_frameNow = now;   // Tough4
     TestFrame(now);
     if (!g_on) return;
     if (now - g_rulesRead > 1.0) {
@@ -475,7 +637,7 @@ void OnFrame(const char* stage, double now, float) {
                 auto it = g_units.find(u);
                 DWORD type = 0;
                 Rd(u + 0x1C, &type);
-                if (it != g_units.end() && it->second.type != type) { g_units.erase(it); it = g_units.end(); }   // slot reused
+                if (it != g_units.end() && it->second.type != type) { g_units.erase(it); it = g_units.end(); g_partLeft.erase(u); g_partLife.erase(u); }   // slot reused
                 if (it == g_units.end()) {
                     Tracked t;
                     t.type = type;
@@ -495,6 +657,19 @@ void OnFrame(const char* stage, double now, float) {
                 } else if (std::fabs(it->second.applied - g_coop) > 1e-4f) {
                     Apply(u, it->second, g_coop, true);
                     g_rescaled++;
+                    g_partLife.erase(u);   // Tough4: re-read below at the new max
+                }
+                // Tough4: a part unit (Green Eye) loses life only through part-capped hits: LP2 also takes life
+                // outside slot 151's call (MG on its armour while weak points are hit: 469 lost for 188 of part
+                // hits); give that back every frame
+                if (!g_parts.empty() && g_parts.count(ClassName(u))) {
+                    float lf = 0.f;
+                    if (LifeGet(u, &lf)) {
+                        auto pl = g_partLife.find(u);
+                        if (pl == g_partLife.end()) g_partLife[u] = lf;
+                        else if (lf > 0.f && lf < pl->second - 0.01f) { LifeSet(u, pl->second); g_partHeld++; }
+                        else if (lf > pl->second) pl->second = lf;   // healed / rescaled by its class
+                    }
                 }
             }
             if (!Rd(u + 0xC, &u)) break;
@@ -505,6 +680,8 @@ void OnFrame(const char* stage, double now, float) {
 const Lp1StageHook kHook = {"toughness (Akfix)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 
 }  // namespace
+
+bool Lp1SquadGuarded(void* u) { return SquadGuarded((u8*)u); }   // Tough4: lp1_odds skips its lethal hit then
 
 void Lp1ToughInstall() {
     static bool done;
@@ -525,6 +702,7 @@ void Lp1ToughInstall() {
     }
     // Tough3 2026-11-25: LP1's grenade throw for you on LP1 stages (hkShell52 above)
     g_throwOn = GetPrivateProfileIntW(L"LP1Test", L"GrenadeThrow", 1, ini.c_str()) != 0;
+    g_squadGuard = GetPrivateProfileIntW(L"LP1Test", L"SquadGuard", 1, ini.c_str()) != 0;   // Tough4
     {
         wchar_t b[32];
         GetPrivateProfileStringW(L"LP1Test", L"GrenadeLift", L"0.145", b, 32, ini.c_str()); g_throwLift = (float)_wtof(b);
@@ -548,8 +726,9 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
     }
     if (args.size() > 1 && args[1] == "dmglog") {   // the slot-174 calls on tracked LP1-stage enemies
         std::string v = args.size() > 2 ? args[2] : "";
-        if (v == "on") g_dmgLog = true; else if (v == "off") g_dmgLog = false; else if (v == "clear") g_dmg.clear();
-        Json j = Json::Object(); j["ok"] = true; j["on"] = g_dmgLog; j["next"] = (double)g_dmgSeq; return j;
+        if (v == "on") { g_dmgLog = true; g_dmgWords = args.size() > 3 && args[3] == "words"; }
+        else if (v == "off") g_dmgLog = false; else if (v == "clear") g_dmg.clear();
+        Json j = Json::Object(); j["ok"] = true; j["on"] = g_dmgLog; j["next"] = (double)g_dmgSeq; j["now"] = g_frameNow; return j;
     }
     if (args.size() > 1 && args[1] == "dmg") {
         unsigned since = args.size() > 3 && args[2] == "since" ? (unsigned)strtoul(args[3].c_str(), nullptr, 0) : 0;
@@ -560,6 +739,9 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
             char ad[16]; sprintf_s(ad, "0x%08X", (unsigned)(uintptr_t)d.u);
             x["seq"] = (double)d.seq; x["unit"] = std::string(ad); x["class"] = d.cls; x["in"] = d.in; x["out"] = d.out;
             x["shape"] = (double)(d.shape & 0xFF); x["flags"] = (double)d.flags; x["att"] = d.att;
+            x["t"] = d.t; x["att_act"] = (double)d.attAct; x["att_dist"] = d.attDist; x["rule"] = d.rule;   // Tough4
+            x["drop"] = d.drop;
+            if (!d.words.empty()) x["words"] = d.words;
             a.push(x);
         }
         j["ok"] = true; j["next"] = (double)g_dmgSeq; j["calls"] = a; return j;
@@ -635,6 +817,18 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
     j["weak_hits"] = (double)g_weakHits;
     j["blast_hits"] = (double)g_blastHits; j["melee_hits"] = (double)g_meleeHits;   // Tough2
     j["blast_rules"] = (double)g_blast.size(); j["melee_rules"] = (double)g_melee.size();
+    // Tough4: Green Eye parts
+    j["part_rules"] = (double)g_parts.size(); j["part_hits"] = (double)g_partHits; j["parts_broken"] = (double)g_partBroken;
+    j["armour_hits"] = (double)g_armourHits; j["melee_blocked"] = (double)g_meleeBlocked; j["part_held"] = (double)g_partHeld;
+    j["squad_guard"] = g_squadGuard; j["squad_guarded"] = (double)g_squadGuarded;
+    Json pl = Json::Object();
+    for (auto& kv : g_partLeft) {
+        char ad[16]; sprintf_s(ad, "0x%08X", (unsigned)(uintptr_t)kv.first);
+        Json v = Json::Array();
+        for (float f : kv.second) v.push(f);
+        pl[ad] = v;
+    }
+    j["parts_left"] = pl;
     return j;
 }
 }  // namespace door
