@@ -53,6 +53,8 @@ SePlay_t oSePlay = nullptr;
 std::mutex g_seLock;
 std::map<std::string, double> g_seLast;
 void __fastcall hkSePlay(BYTE* snd, void* edx, BYTE* res, int req, int owner, int a4, int a5) {
+    bool Lp1UnitSfxDrop(const BYTE* res);   // Sound6 2026-11-26: LP2 class banks LP1's motion SEs replace (lp1_unitsfx.cpp)
+    if (res && Lp1UnitSfxDrop(res)) return;
     if (g_on && Lp1MissionOn() && res) {
         std::string p = Path(res);
         char k[96];
@@ -82,6 +84,8 @@ void __fastcall hkSePlayAt(BYTE* snd, void* edx, BYTE* res, int req, int owner, 
     // Sound 2026-11-24: LP2 sounds LP1 replaces on its stages (not logged: lp1_objsfx.cpp: LP2's own uOm8601 request 80)
     bool Lp1ObjSfxSubst(const BYTE* res, int req, const float* pos);
     if (res && Lp1ObjSfxSubst(res, req, pos)) return;
+    bool Lp1UnitSfxDrop(const BYTE* res);   // Sound6 2026-11-26 (lp1_unitsfx.cpp)
+    if (res && Lp1UnitSfxDrop(res)) return;
     if (g_on && Lp1MissionOn() && res) {
         std::string p = Path(res);
         char k[96];
