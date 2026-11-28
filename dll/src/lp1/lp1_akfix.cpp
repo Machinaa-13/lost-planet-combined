@@ -23,6 +23,7 @@
 #include "mission.h"
 #include "lp1_voice.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "lp1_greeneye.h"   // GreenEye 2026-11-28
 #include <unordered_set>
 
 bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up (aArea_1_08 + an LP1 table set)
@@ -86,6 +87,7 @@ Glow_t oGlow;
 using GetLife_t = float(__thiscall*)(u8*);   // 0x009B6F80 (life is stored XOR-ed)
 float* __fastcall hkGlow(u8* self, void* edx, float* out, unsigned mat) {
     float* r = oGlow(self, edx, out, mat);
+    if (out && Lp1GreenEyeGlow(self, mat, out)) return r;   // GreenEye 2026-11-28: the Green Eye's sacs / core (lp1_greeneye.cpp)
     if (!g_ak40Glow || mat != 2 || !out) return r;
     DWORD type = 0;
     if (!Rd(self + 0x1C, &type) || (type & 0xFFFF0000) != 0x03400000 || !Lp1BossStageUp()) return r;
@@ -121,7 +123,7 @@ void Lp1AkfixInstall() {
     Lp1MissionAddHook(&kHook);
     Lp1MissionAddHook(&kHook111);
     ReadGain(1e9);
-    bool hooked = g_ak40Glow && HookCode((void*)0x00B16230, (void*)hkGlow, (void**)&oGlow, "uAkrid::vfunc_77 0x00B16230 (uAk40 sac glow as LP1, Akfix)");
+    bool hooked = HookCode((void*)0x00B16230, (void*)hkGlow, (void**)&oGlow, "uAkrid::vfunc_77 0x00B16230 (uAk40 sac glow as LP1, Akfix; + the Green Eye, GreenEye)");   // GreenEye 2026-11-28: always (Lp1GreenEyeGlow)
     Log("lp1 akfix: [LP1Test] Ak09Tojo=%d (s223 tutorial Akrid entrance SE), Ak40Glow=%d (s111 boss sac glow as LP1%s)", g_tojo,
         g_ak40Glow, g_ak40Glow ? (hooked ? ", hooked" : ", HOOK FAILED") : "");
 }
