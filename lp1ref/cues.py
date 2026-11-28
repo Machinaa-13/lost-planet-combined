@@ -45,7 +45,7 @@ def bgm_of_path(p):
     return "BGM" + m.group(1).upper() if m else None
 
 
-UNIT_BANK = re.compile(r"^(AK|HM|VS|WP|MT|PL|EM|NPC)_|_VOICE|^SE_", re.I)
+UNIT_BANK = re.compile(r"^(AK|HM|VS|WP|SH|MT|PL|EM|NPC)_|_VOICE|^SE_", re.I)
 
 
 def unit_bank(bank):
@@ -392,6 +392,26 @@ def check(base, ours_ev, stage, tol=None):
             if e[2] == m[2] and abs(e[1] - m[1]) <= 1:
                 diffs.remove(m); diffs.remove(e); extra.remove(e)
                 break
+    # Sound6 2026-11-26: the same across a step boundary when the other side's copy isn't a diff of its own (it sits in
+    # a step whose ignore_steps hides it, or the step pairing put it elsewhere): a cue extra in ours that LP1 has one
+    # step before / after, or missing in ours that ours has one step before / after, moved with the teleport (the zone
+    # fired just before / after it: s223 voice 8 at the end of step 34 vs LP1's step 35, s223 d22x01 at the end of step
+    # 27 vs LP1's 28, s104 page 48/1 0.1 s into step 18 vs LP1's 4.05 s into 17, s111 click 1)
+    base_keys = [{"%s %s" % (x[1], x[2]) for x in st["cues"]} for st in base["steps"]]
+    jof = dict(pairs)
+    ours_keys = [{"%s %s" % (x[1], x[2]) for x in c} for _, c in ours]
+
+    def near_ours(i, key):
+        js = {jof.get(i)} | {jof.get(i - 1), jof.get(i + 1)}
+        js |= {j + d for j in list(js) if j is not None for d in (-1, 1)}
+        return any(j is not None and 0 <= j < len(ours_keys) and key in ours_keys[j] for j in js)
+
+    for d in list(diffs):
+        key = d[2].split(" #")[0]
+        if d[0] == "EXTRA" and any(0 <= s < len(base_keys) and key in base_keys[s] for s in (d[1] - 1, d[1] + 1)):
+            diffs.remove(d)
+        elif d[0] == "MISSING" and near_ours(d[1], key):
+            diffs.remove(d)
     return {"paired": len(pairs), "steps": len(lp1), "diffs": [tuple(d) for d in diffs]}
 
 

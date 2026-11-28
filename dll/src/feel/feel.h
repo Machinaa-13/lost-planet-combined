@@ -141,6 +141,15 @@ struct Settings {
     float lp1CamFovWant = 0.f;     // set by camera.cpp: the mode's FOV for the LP1 style (0 = LP1 style not in use)
     uint8_t lp1CamDbg = 0;         // door lp1cam.dbg (tests): 1 no FOV write, 2 no parameters, 4 no pitch limits, 8 no sight move, 16 game's blends run
     float lp1CamFovBase = 0.f;     // set by camera.cpp: the game's FOV without zoom (45 on foot, the VS block's normal Fov)
+    // VsMove2 2026-11-26: mouse path test input + counters (door dev.mouseRaw, feel.sight* / feel.turn*; mouse.cpp)
+    int32_t devMouseRaw = 0;       // dev door dev.mouseRaw: raw counts added to sMouse's lX in every camera update (tests; feel.cpp MouseCounts)
+    uint32_t mouseReads = 0;       // read-only: camera updates that got dev.mouseRaw counts
+    uint32_t sightCalls = 0;       // read-only: SightControl updates seen by hkSight
+    float sightCounts = 0.f;       // read-only: mouse x counts the raw path turned the camera by (sum, signed)
+    float sightYaw = 0.f;          // read-only: yaw degrees the raw path applied (sum, signed)
+    float turnCounts = 0.f;        // read-only: counts dev.turn asked for (sum, signed)
+    float turnLost = 0.f;          // read-only: dev.turn counts dropped before a camera update used them
+    float zoomBase = 1.f;          // read-only: the follow mode's unzoomed zoomNow the mouse sensitivity is relative to (mouse.cpp)
 };
 #ifdef LPC_MODULE  // Keel (job 08): in lpc_game.dll the settings live in the host, so the menus and the module share them
 Settings& SharedSettings();

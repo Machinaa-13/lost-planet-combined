@@ -4,6 +4,7 @@
 #include "rules.h"  // Stride2 2026-11-05
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 
 namespace feel {
@@ -160,7 +161,12 @@ bool MouseCounts(float* dx, float* dy) {
     if (!m) return false;
     float scale = *(float*)(m + 0x9C);
     if (!(scale > 0.f)) scale = 1.f;
-    *dx = (float)*(int32_t*)(m + 0x2C) / scale;
+    int32_t raw = *(int32_t*)(m + 0x2C);
+    // VsMove2 2026-11-26: dev door dev.mouseRaw = whole raw counts in this frame's sMouse lX (as DirectInput's read puts
+    // them there, x the scale). A background copy's sMouse never reads DirectInput (sMouse::vfunc_06 0x00693320 skips
+    // readDirectInput while the app isn't active), so the test counts go in here, where every camera update reads them.
+    if (g_set.devMouseRaw != 0) { raw += (int32_t)(g_set.devMouseRaw * scale); g_set.mouseReads++; }
+    *dx = (float)raw / scale;
     *dy = (float)*(int32_t*)(m + 0x30) / scale;
     if (g_set.devMouseDx != 0.f) { *dx += g_set.devMouseDx; g_set.devMouseDx = 0.f; }  // Stride: dev door dev.turn
     if (g_set.devMouseDy != 0.f) { *dy += g_set.devMouseDy; g_set.devMouseDy = 0.f; }  // Stride2: dev door dev.turnY

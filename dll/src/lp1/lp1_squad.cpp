@@ -24,6 +24,7 @@
 #include "../ui/enemy_names.h"   // Squad4 2026-11-24: the target's class (LP1 life) for the squad's LP1 rounds
 #include "lp1_sqgrapple.h"  // Board 2026-11-25: LP1's full grapple motion (fire, pull, hang, climb over)
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "lp1_leadermot.h"  // Leader 2026-11-26: the leader's LP1 gestures (door "squad gesture")
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -212,6 +213,7 @@ struct Member {
     double settleUntil = 0;                  // Squad3 2026-11-24: stopping after a move, brain back after
     float stuckPos[3] = {};
     float startY = 0.f, lastY = 0.f;         // Squad3 2026-11-24: a drop move (goal far below): where it started / last frame
+    bool gesture = false;                    // Leader 2026-11-26: an LP1 gesture (lp1_leadermot.cpp) owns the body
 };
 std::recursive_mutex g_lock;
 std::vector<Member> g_m;
@@ -231,7 +233,14 @@ void Event(const char* fmt, ...) {
     if (g_events.size() > 30) g_events.erase(g_events.begin());
 }
 
-double Now() { static LARGE_INTEGER f = {}; if (!f.QuadPart) QueryPerformanceFrequency(&f); LARGE_INTEGER c; QueryPerformanceCounter(&c); return (double)c.QuadPart / f.QuadPart; }
+double WallNow() { static LARGE_INTEGER f = {}; if (!f.QuadPart) QueryPerformanceFrequency(&f); LARGE_INTEGER c; QueryPerformanceCounter(&c); return (double)c.QuadPart / f.QuadPart; }
+// Squad6 2026-11-26: the squad's clock is game time, advanced only in OnFrame (mission.cpp skips the stage hooks while a
+// hint page holds the game, LP1's SYS_EXPOSITION_NOW). On wall time a page read for 4 s+ came back with every moving
+// member "stuck" since before the page (2.5 s without progress) and the out-of-view fallback could put them at their
+// goals at once; fight / advance windows ran out under the page too. [LP1Test] SquadGameClock=1 (0 = wall time).
+double g_sqClock = 1000.0;   // never 0: several fields use 0 = unset
+bool g_sqGameClock = true;
+double Now() { return g_sqGameClock ? g_sqClock : WallNow(); }
 
 // ---------------------------------------------------------------- the brain
 void* __cdecl hkThinkFactory(DWORD id) {
@@ -955,6 +964,7 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     if (m.vs) { if (Awake(m)) VsFrame(m, dt, now); return; }   // Squad3 2026-11-24: the squad VS's LP1 route, else its brain
     if (!Awake(m)) return;
     if (m.driving) WeaponTick(m.unit);   // Squad3 2026-11-24: the paused brain's weapon tick
+    if (m.gesture) return;               // Leader 2026-11-26: LP1's act (2, n) plays; no drive, no hold-return
     if (m.anchoring) {
         int r = AnchorStep(m, now);
         if (r == 2 && (m.mode == kLp1SquadMove || m.mode == kLp1SquadHold) && g_stuckTp == 2) {   // fallback: put it there (Squad3: old mode 2)
@@ -1110,6 +1120,7 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
     g_side = GetPrivateProfileIntW(L"LP1Test", L"SquadSide", g_side, ini.c_str());
     g_drive = GetPrivateProfileIntW(L"LP1Test", L"SquadDrive", g_drive, ini.c_str());
     g_stuckTp = GetPrivateProfileIntW(L"LP1Test", L"SquadStuckTeleport", g_stuckTp, ini.c_str());
+    g_sqGameClock = GetPrivateProfileIntW(L"LP1Test", L"SquadGameClock", 1, ini.c_str()) != 0;   // Squad6 2026-11-26
     g_nav = GetPrivateProfileIntW(L"LP1Test", L"SquadNav", g_nav, ini.c_str());   // Squad3 2026-11-24
     g_vsRoute = GetPrivateProfileIntW(L"LP1Test", L"SquadVsRoute", g_vsRoute, ini.c_str());   // Squad3 2026-11-24
     g_anchor = GetPrivateProfileIntW(L"LP1Test", L"SquadGrapple", g_anchor, ini.c_str());
@@ -1138,6 +1149,8 @@ void OnLoad(const char* stage) {
 }
 void OnFrame(const char*, double now, float dt) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (dt > 0.f && dt < 0.5f) g_sqClock += dt;   // Squad6 2026-11-26: game time (see Now())
+    if (g_sqGameClock) now = g_sqClock;
     if (!g_active || g_m.empty()) return;
     if (now - g_lastScan > 0.5) { Scan(); g_lastScan = now; }
     else for (auto& m : g_m) if (m.unit && !Alive(m.unit)) { Scan(); break; }
@@ -1204,6 +1217,7 @@ bool Lp1SquadMoveTo(int h, const float pos[3], bool run, const char* who) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Member* m = g_active ? At(h) : nullptr;
     if (!m || !pos || !Present(*m) || m->vs) return false;
+    m->gesture = false;   // Leader 2026-11-26: a move ends an LP1 gesture
     StartMove(*m, pos, run);
     m->mode = kLp1SquadMove;
     m->pathTried = false;   // Squad3 2026-11-24: plan anew
@@ -1228,6 +1242,27 @@ bool Lp1SquadSetMode(int h, int mode, const char* who) {
     if (mode == kLp1SquadHold) Pos(m->unit, m->goal);
     m->mode = mode;
     Event("%s: member #%d mode %s", Who(who), m->recordId, ModeName(mode));
+    return true;
+}
+// Leader 2026-11-26: an LP1 gesture (the leader's act (2, n), lp1_leadermot.cpp) owns the body: brain paused, no drive.
+// Off: stand (act 0), the brain back, hold where it is now.
+bool Lp1SquadGesture(int h, bool on, const char* who) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Member* m = g_active ? At(h) : nullptr;
+    if (!m || !Present(*m) || m->vs) return false;
+    if (on == m->gesture) return true;
+    if (on) {
+        if (m->anchoring) return false;
+        PauseBrain(*m);
+        m->gesture = true;
+        m->path.clear();
+    } else {
+        m->gesture = false;
+        if (m->driving) ResumeBrain(*m); else SafeReq(m->unit, 0, 0);
+        Pos(m->unit, m->goal);
+        m->mode = kLp1SquadHold;
+    }
+    Event("%s: member #%d gesture %s", Who(who), m->recordId, on ? "on (brain paused)" : "off (stand, hold here)");
     return true;
 }
 bool Lp1SquadTeleport(int h, const float pos[3], float yawDeg, const char* who) {
@@ -1510,6 +1545,10 @@ bool Lp1SquadCommandNow(const std::string& line, std::string* what, std::string*
             }
         }
         else if (a[0] == "wake") r = Lp1SquadWake(h, "door");
+        else if (a[0] == "gesture") {   // Leader 2026-11-26 (test): "gesture <who> <step>|end": LP1's leader act (2, step)
+            if (a.size() > 2 && a[2] == "end") { Lp1LeaderGestureEnd(h, "door"); r = true; }
+            else r = Lp1LeaderGesture(h, (int)f(2), nullptr, "door");
+        }
         else if (a[0] == "anchor" || a[0] == "anchorret") {   // test: grapple to x y z (lands there) / take the wire back
             std::lock_guard<std::recursive_mutex> l(g_lock);
             Member* m = At(h);

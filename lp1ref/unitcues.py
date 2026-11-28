@@ -3,13 +3,13 @@ r"""Unit-bank cue counts, LP1 vs ours (Sound5, 2026-11-26): footsteps, class ban
     python work\lp1ref\unitcues.py <lp1.json> <ours.json> [--stage s223] [--banks MT_,HM_] [--md out.md]
 
 cues.py lists unit banks once per stage ("bank" rows); this counts their requests: LP1's lp1_se_req events (lp1door,
-one per bank + request per 0.25 s) against ours' cue_se (lp1_cuelog.cpp, same rule) of LP1 banks we play
+one per bank + request per second for unit sounds) against ours' cue_se (lp1_cuelog.cpp, same rule) of LP1 banks we play
 (lpc\<stage>\sound\unit\<BANK>, lpc\voice\sound\<BANK>P) and cue_sev voices of LP2's own unit banks (LP2 names, so
 they show up as "LP2 only"). Both files are compare.py outputs (lp1.json / ours.json) or door event dumps.
 """
 import argparse, collections, json, os, re, sys
 
-UNIT = re.compile(r"^(AK|HM|VS|WP|MT|PL|EM|NPC)_|_VOICE|^SE_", re.I)
+UNIT = re.compile(r"^(AK|HM|VS|WP|SH|MT|PL|EM|NPC)_|_VOICE|^SE_", re.I)
 
 
 def events(path):
@@ -52,7 +52,7 @@ def ours_counts(evs):
         k, p = e.get("kind"), (e.get("path") or "")
         b = bank_of(p)
         pl = p.lower()
-        if k == "cue_se" and ("\\sound\\unit\\" in pl or pl.startswith("lpc\\voice\\sound\\")):
+        if k == "cue_se" and ("\\sound\\unit\\" in pl or pl.startswith("lpc\\voice\\")):   # + lp1_ak10's 2D lpc\voice\AK_1000
             if pl.startswith("lpc\\voice\\sound\\") and b.endswith("P"):
                 b = b[:-1]
             if UNIT.search(b):
