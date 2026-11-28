@@ -671,14 +671,25 @@ bool LeaderWatchCmd(Npc& n, unsigned cmd, const char* nm) {
     if (!n.hasHome) { memcpy(n.home, p, 12); n.hasHome = true; }
     memcpy(n.wander, p, 12);   // LP1: no floor there = his own spot
     int r = (int)g_leaderWatchR;
+    // Squad7 2026-11-28: the rounds where LP1's go. LP1 (0x006C5710) takes home + (rand % R, 0, rand % R), keeps it when a
+    // floor ray hits there, and the leader walks / runs straight at it (acts 0x7200 / 0x7800, no path finding), sliding
+    // along walls. Real LP1 (Squad6's LP1x and Squad3's LP1i tours after 14/1, Tough4's LP1 s0 / s9 snaps): every round
+    // ends in the alley north of his post, x 15588..15730 (home 15632), z -55681..-53400 (up to ~23 m north): the walls
+    // east of the alley turn every eastward point into a run up the alley. Our walk mesh lacks those walls (Squad3), so
+    // neither a straight-reach rule (Squad6: the alley needs 2-3 corners from the post, his rounds stayed within 7 m east
+    // of it) nor a replay of LP1's straight walk on the mesh (LP2z lunge2..4: onto the east floor and into the pit, or
+    // stuck at the alley mouth) gives LP1's rounds. Here: LP1's z offset (rand % R), the x offset LP1's walls leave
+    // (rand % 100: its measured spread), reached on the walk path if that stays on his floor (corners within 1.5 m of
+    // his height: never through the pit) and is no longer than 1.5 x the straight line + 3 m; else his own spot.
     for (int tries = 0; tries < 6 && r > 0; tries++) {
-        float q[3] = {n.home[0] + (float)(rand() % r), n.home[1], n.home[2] + (float)(rand() % r)};
+        float q[3] = {n.home[0] + (float)(rand() % 100), n.home[1], n.home[2] + (float)(rand() % r)};
         std::vector<Lp1NavPoint> path;
         bool up = false;
-        if (Lp1SquadNavReady() && Lp1SquadNavPath(p, q, &path, &up) && !up && path.size() == 1) {   // straight reach only
-            memcpy(n.wander, path.back().p, 12);
-            break;
-        }
+        if (!Lp1SquadNavReady() || !Lp1SquadNavPath(p, q, &path, &up) || up || path.empty()) continue;
+        float len = 0.f, from[3] = {p[0], p[1], p[2]};
+        bool level = true;
+        for (auto& c : path) { len += Dist(from, c.p); memcpy(from, c.p, 12); if (fabsf(c.p[1] - n.home[1]) > 150.f) level = false; }
+        if (level && len <= 1.5f * Dist(p, q) + 300.f) { memcpy(n.wander, path.back().p, 12); break; }
     }
     n.wanderOn = true;
     n.wanderMoving = false;

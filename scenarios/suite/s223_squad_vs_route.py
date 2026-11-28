@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _squad3 as Q  # noqa: E402
 
-PT0 = {5: (254, 1721, -53100), 7: (678, 1721, -53352)}
+PT0 = {5: (254, 1721, -53100), 7: (689, 1722, -53411)}   # Squad7 2026-11-28: uVs04 stops where LP1i's does (s223_vs04_leg)
 START = {5: (228, 2184, -54715), 7: (694, 2184, -54210)}
 
 
