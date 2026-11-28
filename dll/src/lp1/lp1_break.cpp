@@ -61,6 +61,7 @@ struct Obj {
     float yaw = 0;       // Crumble 2026-11-24: ang= y (deg)
     int walkSlot = -1;   // its own walk collision slot (lp1_doors.py WALK_FROM_OBJA: s223's catwalks)
     bool zone = false;
+    bool akridOnly = false;   // Crumble4 2026-11-28: uOm8637 bridges: only an Akrid's bit-31 hit shape breaks it (LP1)
     float zx0 = 0, zx1 = 0, zz0 = 0, zz1 = 0;
     // runtime
     bool broken = false;
@@ -80,6 +81,10 @@ std::map<std::string, void*> g_fxRes;
 std::vector<std::string> g_events;
 int g_on = -1, g_bullet = 10, g_blast = 300, g_meleeDmg = 50, g_rockNear = 1, g_log = 1, g_fxOn = 1;
 int g_frames = 0, g_rocks = 0, g_totalHits = 0;
+// Crumble4 2026-11-28: shots don't damage s223's NEVEC structures (real LP1, game\LP1o hitlog over 100 s of the squad
+// firing at the group-100 Green Eye beside them: not one damageCore call on a uOm8604 from a shot; ours broke doors 12 /
+// 13 / 9 with 10 squad or player bullets each). [LP1Test] BreakStructureBullets=0 (1 = Props2's 10 per bullet).
+int g_structBullets = 0;
 long g_ak10Ignored = 0, g_footHits = 0;   // Crumble2 2026-11-26: Green Eye volumes without LP1's structure bit / foot shape hits
 double g_now = 0, g_loadAt = -1;
 int g_meleeKey = -1;
@@ -105,6 +110,7 @@ void ReadIni() {
     g_rockNear = GetPrivateProfileIntW(L"LP1Test", L"BreakRockNear", 1, ini.c_str());
     g_log = GetPrivateProfileIntW(L"LP1Test", L"BreakLog", 1, ini.c_str());
     g_fxOn = GetPrivateProfileIntW(L"LP1Test", L"BreakFx", 1, ini.c_str());
+    g_structBullets = GetPrivateProfileIntW(L"LP1Test", L"BreakStructureBullets", 0, ini.c_str());   // Crumble4
 }
 
 // ---------------------------------------------------------------- table (the doors.txt lines with breakable=1)
@@ -153,6 +159,10 @@ void LoadTable(const std::string& stage) {
             }
         }
         o.mat[12] = o.pos[0]; o.mat[13] = o.pos[1]; o.mat[14] = o.pos[2]; o.mat[15] = 1.f;
+        // Crumble4 2026-11-28 (Chris: "bridges aren't breaking apart when Green Eye is in contact"): LP1's uOm8637 has life 1;
+        // the group-100 Green Eye's shape 0x3E (entry 8 / 6, target bit 31) kills it (game\LP1o: +64.6 / +85.1 s after its
+        // wake, then action 4, sinking, removed 6.7 s later); other hits only wobble it (vfunc_62). 13/24 still collapses it.
+        if (o.cls == "uOm8637") { o.akridOnly = true; if (o.lifeMax <= 0) o.life = o.lifeMax = 1.f; }
         if (breakable && haveMat && o.n > 0) g_objs.push_back(o);
     }
     fclose(f);
@@ -274,7 +284,7 @@ void Break(Obj& o, const char* why, bool quiet = false) {
     }
     // Crumble2 2026-11-26: the stand-in is not an LP2 unit of LP1's class, so the door's unit scan never sees this
     // break; LP1's door logs a breakable with a life as unit_killed (its class, its position) -> the same event here
-    if (o.lifeMax > 0 && !quiet) {
+    if (o.lifeMax > 0 && !quiet && (!o.akridOnly || o.life <= 0)) {   // a bridge's 13/24 collapse is no kill in LP1
         Json j = Json::Object();
         j["ref"] = "door" + std::to_string(o.n);
         j["class"] = o.cls;
@@ -294,9 +304,10 @@ void Break(Obj& o, const char* why, bool quiet = false) {
 
 void Damage(Obj& o, float dmg, const char* what, int kind) {
     if (o.broken || o.lifeMax <= 0) return;
+    if (o.akridOnly && kind != 3) return;   // Crumble4: shots / blasts / melee only wobble a bridge in LP1
     o.hits++;
     g_totalHits++;
-    if (kind == 0) o.bullets++; else if (kind == 1) o.blasts++; else o.melee++;
+    if (kind == 0) o.bullets++; else if (kind == 1) o.blasts++; else o.melee++;   // 2 your melee, 3 an Akrid's hit shape
     o.life -= dmg;
     if (o.hits <= 3 || (o.hits % 25) == 0 || o.life <= 0)
         Event("door %d (%s) hit by %s: -%.0f, life %.0f / %.0f", o.n, o.cls.c_str(), what, dmg, o.life, o.lifeMax);
@@ -366,7 +377,7 @@ void Shells() {
                             s.hit.insert(o.n);
                             char w[64];
                             _snprintf_s(w, _TRUNCATE, "a shot (shell type 0x%08lX)", type);
-                            Damage(o, (float)g_bullet, w, 0);
+                            if (o.cls != "uOm8604" || g_structBullets) Damage(o, (float)g_bullet, w, 0);
                         }
                     }
                 }
@@ -386,7 +397,7 @@ void Shells() {
                 if (SegHits(o, s.last, end, 5.f)) {
                     char w[64];
                     _snprintf_s(w, _TRUNCATE, "a shot's last step (shell type 0x%08lX)", s.type);
-                    Damage(o, (float)g_bullet, w, 0);
+                    if (o.cls != "uOm8604" || g_structBullets) Damage(o, (float)g_bullet, w, 0);
                     s.hit.insert(o.n);
                 }
             }
@@ -637,7 +648,7 @@ int Lp1BreakShape(const float* a, const float* b, float r, float dmg, unsigned m
         n++;
         char w[200];
         _snprintf_s(w, _TRUNCATE, "%s, radius %.0f cm, %.0f cm from the box", what ? what : "an Akrid hit shape", r, best);
-        Damage(o, dmg, w, 2);
+        Damage(o, dmg, w, 3);
     }
     return n;
 }
