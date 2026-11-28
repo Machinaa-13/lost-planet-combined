@@ -140,6 +140,11 @@ uint8_t g_gpuFlags[kBiasUnits][4096];       // [set][element] 1 = converted from
 int g_gpuOn = -1;                           // 0 off, 1 LP1, 2 Small ([Display] WeatherParticles)
 int g_flakeOpacity = 100;                   // [Display] WeatherOpacity, percent
 float g_flakeSmall = 0.75f, g_flakeNear0 = 150.f, g_flakeNear1 = 400.f;   // [LP1Test] FxFlakeSmallScale / FxFlakeNear0 / 1
+// Lumen5 2026-11-26: LP1 mode x [LP1Test] FxFlakeLp1Scale (default 1.0 = LP1's size; door fx test lp1scale for A/B).
+// Measured against Eye's s104 LP1 shots with the refitted s104 look (near-flake blob area p90 at s0 / s1 / s2 / s3 / s4 /
+// s8 / h8): x1.0 -> 0.97 of LP1's, x0.89 -> 0.97, x0.79 -> 0.83; flake coverage 0.62 / 0.45 / 0.48 of LP1's. Under the old,
+// flatter look the same blobs read 1.6x: the blob measure follows the grade, so judge it with the shipped look.
+float g_flakeLp1 = 1.0f;
 volatile LONG g_gpuScaled, g_gpuFadedNear; volatile float g_gpuLastK;
 // Cine4 2026-11-25: LP1 cut-scenes (lp1_demo.cpp) draw their flakes from units LP2's scheduler spawns, not from our stage
 // sets, so the rule above didn't reach them (d22x06's snow). lp1_demo hands over its timeline's effect units every frame
@@ -1166,7 +1171,7 @@ static void Lp1DepthOffset(uint32_t* recs, int n) {
         if (g_gpuOn >= 0 && gf && el < 4096 && gf[el]) {
             // Flake 2026-11-25: Small / LP1 size, near fade (Small), opacity (see g_gpuFlags)
             float p00 = vx[32], p11 = vx[32 + 5];
-            float k = g_gpuOn == 1 ? (p00 > 0.01f ? (p11 / p00) / (16.f / 9.f) : 1.f) : g_flakeSmall;
+            float k = g_gpuOn == 1 ? (p00 > 0.01f ? (p11 / p00) / (16.f / 9.f) : 1.f) * g_flakeLp1 : g_flakeSmall;
             if (k > 4.f) k = 4.f;
             g_gpuLastK = k;
             bool fade = g_gpuOn == 2 && g_flakeNear1 > 0.f;
@@ -1381,6 +1386,8 @@ void Lp1FxInstall() {
         GetPrivateProfileStringW(L"LP1Test", L"FxFlakeNear0", L"150", w, 32, ini.c_str()); g_flakeNear0 = (float)_wtof(w);
         GetPrivateProfileStringW(L"LP1Test", L"FxFlakeNear1", L"400", w, 32, ini.c_str()); g_flakeNear1 = (float)_wtof(w);
         if (!(g_flakeSmall > 0.05f && g_flakeSmall <= 4.f)) g_flakeSmall = 0.75f;
+        GetPrivateProfileStringW(L"LP1Test", L"FxFlakeLp1Scale", L"1.0", w, 32, ini.c_str()); g_flakeLp1 = (float)_wtof(w);   // Lumen5 2026-11-26
+        if (!(g_flakeLp1 > 0.05f && g_flakeLp1 <= 4.f)) g_flakeLp1 = 1.0f;
         if (g_flakeNear1 < g_flakeNear0 + 1.f) g_flakeNear1 = g_flakeNear0 + 1.f;
     }
     g_tlsPrim = TlsAlloc();
@@ -1608,7 +1615,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         j["temp_vb_size"] = (double)g_tvbSize; j["temp_vb_peak_use"] = (double)g_tvbPeak; j["temp_vb_full_frames"] = (double)g_tvbFull; j["temp_vb_frames"] = (double)g_tvbFrames; g_tvbPeak = g_tvbFull = g_tvbFrames = 0;   // Flake2 2026-11-06
         j["draw_record_capacity"] = (double)g_submitCap; j["draw_record_peak_use"] = (double)g_submitPeak; g_submitPeak = 0;   // > 0: sprites were skipped for lack of primitive buffer
         j["gpu_flake_size"] = (double)g_gpuOn; j["gpu_flake_k"] = (double)g_gpuLastK; j["gpu_flake_submits"] = (double)InterlockedExchange(&g_gpuScaled, 0);   // Blizzard 2026-11-24
-        j["weather_particles"] = std::string(g_gpuOn == 1 ? "LP1" : g_gpuOn == 2 ? "Small" : "Off"); j["weather_opacity"] = (double)g_flakeOpacity; j["gpu_flake_near_faded"] = (double)InterlockedExchange(&g_gpuFadedNear, 0);   // Flake 2026-11-25
+        j["weather_particles"] = std::string(g_gpuOn == 1 ? "LP1" : g_gpuOn == 2 ? "Small" : "Off"); j["weather_opacity"] = (double)g_flakeOpacity; j["gpu_flake_lp1_scale"] = (double)g_flakeLp1;j["gpu_flake_near_faded"] = (double)InterlockedExchange(&g_gpuFadedNear, 0);   // Flake 2026-11-25
         j["demo_gpu_units"] = (double)g_demoN; j["demo_gpu_lists"] = (double)g_demoGpuList.size();   // Cine4 2026-11-25
         j["freecam_weather"] = (double)g_freecamWeather;
         j["lp1_depth_offset"] = (double)g_biasOn; j["depth_offset_sprites"] = (double)InterlockedExchange(&g_biasFixed, 0);   // Flicker2 2026-11-24
@@ -1704,6 +1711,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         else if (what == "lp1bias") g_biasOn = v != 0 ? 1 : 0;
         else if (what == "gpusize") g_gpuOn = v < 0 ? 0 : v > 2 ? 2 : v;   // Blizzard 2026-11-24 / Flake 2026-11-25: 0 off, 1 LP1, 2 Small   // Flicker2 2026-11-24: LP1 depth offset rule on / off (A/B)
         else if (what == "opacity") g_flakeOpacity = v < 0 ? 0 : v > 100 ? 100 : v;   // Flake 2026-11-25: flake alpha %, 0 = none (scenario)
+        else if (what == "lp1scale") { float f = (float)atof(arg(2).c_str()); if (f > 0.05f && f <= 4.f) g_flakeLp1 = f; }   // Lumen5 2026-11-26: LP1-mode flake scale (A/B)
         else if (what == "ray") g_tileRay = v != 0;   // Flake4 2026-11-08: LP1 camera ray for the core tiles
         else if (what == "push") {   // fx test push <cm> <elements "0,3">
             float cm = (float)atof(arg(2).c_str()); std::string l = arg(3);

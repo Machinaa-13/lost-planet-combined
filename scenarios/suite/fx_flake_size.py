@@ -12,7 +12,7 @@ Needs the s104 effect data with "gpu" lines (lp1_effects.py --stage s104)."""
 import os, sys
 NAME = "LP1 snow flakes: Small / LP1 size at FOV 50 and 71 (s104)"
 NEEDS = "lp1 104"
-TAGS = ("lp1", "render", "fx")
+TAGS = ("lp1", "render", "fx", "flakesize")
 XFAIL = None
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lp1-port"))
@@ -63,8 +63,10 @@ def run(s):
                         faded=st.get("gpu_flake_near_faded"))
     s.check("Small: same flake factor at FOV 50 and 71", abs(ks[("Small", 50)] - ks[("Small", 71)]) < 1e-3
             and ks[("Small", 71)] <= 1.0, k50=ks[("Small", 50)], k71=ks[("Small", 71)], want="equal, <= 1")
+    # Lumen5 2026-11-26: x [LP1Test] FxFlakeLp1Scale (default 1.0; a tuning knob for LP1 mode)
+    lp1_k *= float(status(s).get("gpu_flake_lp1_scale", 1.0))
     for fov in (50, 71):
-        s.check("LP1: factor = aspect / (16/9) at FOV %d" % fov, abs(ks[("LP1", fov)] - min(lp1_k, 4.0)) < 0.02,
+        s.check("LP1: factor = aspect / (16/9) x FxFlakeLp1Scale at FOV %d" % fov, abs(ks[("LP1", fov)] - min(lp1_k, 4.0)) < 0.02,
                 k=ks[("LP1", fov)], want=round(lp1_k, 3))
 
     # flake coverage at Chris's FOV 71: % of pixels a mode's flakes change (opacity 100 vs 0), paused
