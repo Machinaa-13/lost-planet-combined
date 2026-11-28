@@ -32,10 +32,12 @@
 #include "../door/json.h"
 #include "mission.h"
 #include "lp1_ak10.h"
+#include "lp1_break.h"   // Crumble2 2026-11-26: Lp1BreakShape (foot shapes vs the NEVEC structures)
 #include "lp1_voice.h"
 #include "lp1_s223_extra.h"
 #include "../dev/cheats.h"  // Ghost 2026-11-06: notarget
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "lp1_teng.h"       // Tough4: HostRule (EnemyHitReactions)
 #include <atomic>
 #include <cstdarg>
 #include <cmath>
@@ -50,6 +52,7 @@
 using door::Json;
 
 bool Lp1TablesLoaded();   // lp1_redirect.cpp
+bool Lp1ToughDrawMask(void* u, unsigned* w0, unsigned* w1);   // lp1_tough.cpp (Tough5): LP1's group draw bits
 
 namespace {
 
@@ -144,6 +147,10 @@ struct Data {
     std::map<std::string, float> c;
     std::map<DWORD, std::vector<unsigned char>> shells;   // LP1 attack data blocks (0x40 bytes) by LP1 address
     std::map<DWORD, float> pts;                           // LP1 floats 0x00B7C4B0..0x00B7C50C (acts 0x15 / 0x16)
+    // Crumble2 2026-11-26: footEffects (see FootShapes): LP1's attack entries (+0x1128, 0x00CA1E90) and hit shapes
+    std::vector<std::vector<DWORD>> entries;              // 10 words each
+    struct Foot { int idx = -1, kind = 0, j0 = 0, j1 = 0; float r = 0.f, p0[3] = {}, p1[3] = {}; };
+    std::vector<Foot> foot;
     float P(DWORD a) const { auto it = pts.find(a); return it == pts.end() ? 0.f : it->second; }
     float K(const char* k, float d) const { auto it = c.find(k); return it == c.end() ? d : it->second; }
 };
@@ -220,6 +227,43 @@ bool LoadData(const std::string& stage, Data& d) {
             if (b.size() == 0x40) d.shells[HexOf(kv.first)] = b;
         }
     if (const Json* pt = j.get("points")) for (auto& kv : pt->o) d.pts[HexOf(kv.first)] = (float)kv.second.n;
+    {   // Crumble2 2026-11-26: attack entries + foot shapes (lpc\<stage>\ak10\ak10_foot.json, lp1_ak10_foot.py)
+        Json jf;
+        std::wstring fp = g_gameDir + L"\\nativePC\\lpc\\" + std::wstring(stage.begin(), stage.end()) + L"\\ak10\\ak10_foot.json";
+        std::string ft;
+        if (FILE* ff = _wfopen(fp.c_str(), L"rb")) {
+            char fb[8192];
+            size_t fn;
+            while ((fn = fread(fb, 1, sizeof(fb), ff)) > 0) ft.append(fb, fn);
+            fclose(ff);
+        }
+        if (ft.empty() || !Json::parse(ft, jf)) jf = Json::Object();
+        auto bytes = [](const std::string& h) {
+            std::vector<unsigned char> b;
+            for (size_t i = 0; i + 1 < h.size(); i += 2) b.push_back((unsigned char)strtoul(h.substr(i, 2).c_str(), nullptr, 16));
+            return b;
+        };
+        if (const Json* ae = jf.get("attack_entries")) {
+            std::vector<unsigned char> b = bytes(ae->str("hex"));
+            for (size_t o = 0; o + 0x28 <= b.size(); o += 0x28) {
+                std::vector<DWORD> w(10);
+                memcpy(w.data(), b.data() + o, 0x28);
+                d.entries.push_back(w);
+            }
+        }
+        if (const Json* fs2 = jf.get("foot_shapes"))
+            for (auto& x : fs2->a) {
+                std::vector<unsigned char> b = bytes(x.str("hex"));
+                if (b.size() != 52) continue;
+                DWORD w[13];
+                memcpy(w, b.data(), 52);
+                Data::Foot f;
+                f.idx = (int)x.num("index", -1);
+                f.kind = (int)(w[1] & 0xFF); f.j0 = (int)((w[1] >> 8) & 0xFF); f.j1 = (int)((w[1] >> 16) & 0xFF);
+                memcpy(&f.r, &w[5], 4); memcpy(f.p0, &w[6], 12); memcpy(f.p1, &w[9], 12);
+                d.foot.push_back(f);
+            }
+    }
     if (const Json* r = j.get("records"))
         for (auto& x : r->a) {
             Data::Rec rc = {};
@@ -276,6 +320,7 @@ struct Unit {
     int mode = 0, act = 0, step = 0;
     bool busy = false, done = true, started = false;
     float timer = 0.f;
+    float stagTimer = -1.f;           // Tough4: LP1 frames until the lunge's stagger ring (< 0 = none pending)
     unsigned evPrev = 0, evNew = 0;   // layer-0 event bits (LP2 unit +0x370): previous update / rising this update
     bool loop = false;                // looping act (idle, walk): asking for it again doesn't restart it
     // path acts (0x13 / 0x14 / 0x17): LP1 +0x2BB0 aim point, +0x2BC0 table, +0x2BC8 speed, +0x2BCC along, +0x2BD0 seg len
@@ -286,6 +331,12 @@ struct Unit {
     float contactT = 0.f, contactPos[3] = {}, contactLast[3] = {};
     bool contactInit = false;
     long contactArms = 0;
+    // foot shapes (FootShapes, Crumble2 2026-11-26): last attack kind, per shape its attack entry / hit id (-1 = never set)
+    int footKind = 0;
+    int footEntry[16] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+    unsigned footId[16] = {};
+    bool footOn[16] = {};
+    long footWindows = 0;
     // armour (LP1 uAk10 slot 146 0x00774390: only hit shapes 0x30..0x3D take damage)
     volatile LONG weakHits = 0, armourHits = 0;
     float lifePrev = -1.f;
@@ -508,10 +559,124 @@ void BodyContact(Unit& s, float dt60) {
         DLog("ak10 #%d: body contact armed (%d volumes, root speed %.0f cm/s, act (%d, 0x%02X)), %ld so far", s.id, n, speed, s.mode, s.act, s.contactArms);
 }
 
+// ---- foot shapes (Crumble2 2026-11-26, s223-WC05 / OB10: what the Green Eye does to the NEVEC structures).
+// LP1 uAk10::footEffects (0x007813C0), every update: kind = the current motion's event group 0 u16 id 2 (LP1 +0x3E0 ->
+// +4; ours: host +0x360 -> +4), window = layer-0 event bit 2 (LP1 +0x3E8, previous +0x3F0; ours +0x370). A kind change
+// disarms every shape (0x00778F90); window on: 0x00779060(active, new id at the window's start, kind) arms hit shapes
+// 0x27..0x2F / 0x3E with attack entries of uAk10 +0x1128 (LP1 0x00CA1E90) by kind (s223 = +0x2BE2: kind 1 -> 5, the
+// joint-9 shapes 0x27 / 0x29 / 0x3E 6; kind 4 -> 7 / 8; 3 -> 5; 2 -> 1; 5 -> 4; 6 -> 0; 7 -> 9); window off: disarm.
+// Measured in LP1 (game\LP1o, hitlog, work\scratch\crumble2b\ge_tour1*): a uOm8604 takes damage only from hits whose
+// entry target word (+0x20) has bit 31 (entries 1..4, 6, 8, 9): 2500 / 3500 from 0x29 / 0x27 / 0x3E, 0 from every
+// other shape (5 / 7: 0x10 only), the body contact (entry 10: target 1 = soldiers), the lunge / stomp / catwalk
+// volumes (0x10). Ours: the structures are lp1_break's stand-ins, so the armed shapes are tested against them there
+// (Lp1BreakShape, game thread), not spawned as LP2 volumes (their 0x10 hits would reach LP2's own objects).
+// Shape geometry: the HIT list + uAk10::setup (0x0077D990) overrides (0x27 radius 1187; 0x2A..0x2D radius / joints / points).
+struct FootHit { float a[3], b[3], r; DWORD dmg, mask; unsigned key; int id, shape, kind, entry; };
+std::mutex g_footLock;
+std::deque<FootHit> g_footQ;
+bool g_foot = true;   // [LP1Test] Ak10FootShapes
+long g_footTests = 0, g_footQueued = 0;
+std::atomic<unsigned> g_footSeq{1};
+int FootEntry(int kind, int shape, bool s223, unsigned motion) {
+    const bool b = shape == 0x27 || shape == 0x29 || shape == 0x3E;   // the joint-9 group
+    switch (kind) {
+    case 1: return (shape == 0x28 || (shape >= 0x2A && shape <= 0x2F) || b) ? (s223 ? (b ? 6 : 5) : 1) : -1;
+    case 2: return (shape >= 0x2A && shape <= 0x2F) ? 1 : -1;
+    case 3: return (shape == 0x28 || (shape >= 0x2A && shape <= 0x2E) || b) ? (s223 ? 5 : 1) : -1;
+    case 4: return (shape == 0x28 || (shape >= 0x2A && shape <= 0x2E) || b) ? (s223 ? (b ? 8 : 7) : 3) : -1;
+    case 5: return ((shape >= 0x27 && shape <= 0x2F) || shape == 0x3E) ? 4 : -1;
+    case 6:
+        if (motion == 0x30) return (shape == 0x2B || shape == 0x2D || shape == 0x2E || shape == 0x2F) ? 0 : -1;
+        return (shape == 0x28 || (shape >= 0x2A && shape <= 0x2E) || b) ? 0 : -1;
+    case 7: return ((shape >= 0x28 && shape <= 0x2E) || shape == 0x3E) ? 9 : -1;
+    default: return -1;
+    }
+}
+Data::Foot FootGeom(const Data::Foot& f) {
+    Data::Foot g = f;
+    auto set = [&](float r, int j0, int j1, float a0, float a1, float a2, float b0, float b1, float b2) {
+        g.r = r; g.j0 = j0; g.j1 = j1; g.p0[0] = a0; g.p0[1] = a1; g.p0[2] = a2; g.p1[0] = b0; g.p1[1] = b1; g.p1[2] = b2;
+    };
+    switch (f.idx) {   // uAk10::setup 0x0077D990 (+0x74 radius, +0x84 / +0x85 joints, +0x40 / +0x50 points)
+    case 0x27: g.r = 1187.f; break;
+    case 0x2A: set(675.f, 0x30, 0x10, 525.f, -315.f, -300.f, 110.f, -81.f, 0.f); break;
+    case 0x2B: set(604.f, 0x14, 0x24, 109.f, -153.f, 0.f, 0.f, 0.f, 0.f); break;
+    case 0x2C: set(675.f, 0x2E, 0x0E, -525.f, -315.f, -300.f, -261.f, -98.f, -307.f); break;
+    case 0x2D: set(604.f, 0x12, 0x22, -109.f, -153.f, 0.f, 0.f, 0.f, 0.f); break;
+    }
+    return g;
+}
+void FootShapes(Unit& s, unsigned ev, unsigned prev) {
+    if (!g_foot || g_d.entries.size() < 10 || g_d.foot.empty()) return;
+    u8* rec = nullptr;
+    unsigned short kind = 0, motion = 0;
+    if (Rd(s.unit + 0x360, &rec) && rec) Rd(rec + 4, &kind);
+    Rd(s.unit + 0x2A4, &motion);
+    const bool s223 = g_stage == "s223";
+    const int nf = (int)g_d.foot.size() < 16 ? (int)g_d.foot.size() : 16;
+    if (kind != s.footKind) for (int i = 0; i < nf; i++) s.footOn[i] = false;   // 0x00778F90
+    if (!(ev & 4)) {
+        for (int i = 0; i < nf; i++) s.footOn[i] = false;
+        s.footKind = kind;
+        return;
+    }
+    const bool fresh = !(prev & 4);
+    unsigned idA = 0, idB = 0;
+    if (fresh) { idA = g_footSeq++; idB = s223 && (kind == 1 || kind == 4) ? g_footSeq++ : idA; s.footWindows++; }
+    int armed = 0;
+    for (int i = 0; i < nf; i++) {
+        const Data::Foot& f = g_d.foot[i];
+        int e = FootEntry(kind, f.idx, s223, motion);
+        if (e < 0) continue;
+        s.footOn[i] = true;
+        if (fresh) {
+            s.footEntry[i] = e;
+            s.footId[i] = (f.idx == 0x27 || f.idx == 0x29 || f.idx == 0x3E) ? idB : idA;
+        }
+        armed++;
+    }
+    s.footKind = kind;
+    if (fresh && g_log && (s.footWindows <= 12 || (s.footWindows % 25) == 0))
+        DLog("ak10 #%d: attack window kind %u (motion 0x%02X, act (%d, 0x%02X)): %d foot shapes armed (LP1 footEffects 0x007813C0)",
+             s.id, kind, motion, s.mode, s.act, armed);
+    for (int i = 0; i < nf; i++) {
+        if (!s.footOn[i] || s.footEntry[i] < 0 || s.footEntry[i] >= (int)g_d.entries.size()) continue;
+        const std::vector<DWORD>& en = g_d.entries[s.footEntry[i]];
+        if (!(en[8] & 0x80000000u)) continue;   // can't damage a structure (LP1: 0 from such hits)
+        Data::Foot g = FootGeom(g_d.foot[i]);
+        FootHit h = {};
+        if (!JointXform(s.unit, g.j0, g.p0, h.a)) continue;
+        if (g.kind == 1) { if (!JointXform(s.unit, g.j1, g.p1, h.b)) continue; }
+        else memcpy(h.b, h.a, sizeof(h.a));
+        h.r = g.r; h.dmg = en[0]; h.mask = en[8]; h.key = s.footId[i]; h.id = s.id; h.shape = g.idx; h.kind = kind; h.entry = s.footEntry[i];
+        std::lock_guard<std::mutex> l(g_footLock);
+        if (g_footQ.size() < 256) { g_footQ.push_back(h); g_footQueued++; }
+    }
+}
+
 void Lunge(Unit& s) {
     float p[3] = {};
     JointPos(s.unit, 9, p);
     Attack(s, "lunge (joint 9)", 0x00CA4288, p, p, 9, 0, g_d.K("lunge_radius", 2250.f));
+}
+// Tough4 2026-11-26: LP1's lunge stagger. Real LP1 (LP1h, hitlog, fresh s223, group 10; work\scratch\tough4 files
+// lp1_stagger_*.json): beyond the lethal ~22.5 m the same volume (0x00CA4288, data radius 4500) still hits everyone
+// up to 45 m from joint 9 with 0 damage: you go to act (3, 0x0B) (stagger, ~1.5-2.4 s), 0.38 s after the act starts
+// (23 LP1 frames; the lethal hits come at 8). 30 m beside / 40 m ahead: staggered; 60 m ahead: nothing. Ours spawns
+// the lethal part only (radius 2250), so this is a second volume at joint 9 with LP1's stomp data (0x00CA4188: damage
+// 0, no lethal mark; ours' reaction = LP2's stagger (3, 0x13)), radius [consts] lunge_stagger_radius (4500), at
+// lunge_stagger_frame (23) LP1 frames into the act. Host rule [Rules] EnemyHitReactions: LP1 (default) / LP2 (none).
+bool HitReactionsLp1() {
+    std::string v = HostRule("EnemyHitReactions");
+    return !(v == "LP2" || v == "lp2");
+}
+long g_staggers;
+void LungeStagger(Unit& s) {
+    if (!HitReactionsLp1()) { DLog("ak10 #%d: lunge stagger skipped (host rule EnemyHitReactions=LP2)", s.id); return; }
+    float p[3] = {};
+    JointPos(s.unit, 9, p);
+    Attack(s, "lunge stagger (joint 9)", 0x00CA4188, p, p, 9, 0, g_d.K("lunge_stagger_radius", 4500.f));
+    g_staggers++;
 }
 // stomp events: LP1 FUN_007740D0(pos, 40 frames, 200, pad 30000 / 10000) = camera shake + pad vibration at the joint
 void Stomp(Unit& s, int joint) {
@@ -680,10 +845,17 @@ void StepAct(Unit& s, float dt) {
             }
             return;
         case 0x18:   // 0x007785B0: the lunge (0x31 from frame 39, no blend); 8 frames in: attack shell at joint 9
-            if (s.step == 0) { Play(s, 0x31, 0.f, g_d.K("act18_start", 39.f), 4); s.busy = true; s.timer = g_d.K("attack_delay", 8.f); s.step = 1; }
+            if (s.step == 0) {
+                Play(s, 0x31, 0.f, g_d.K("act18_start", 39.f), 4); s.busy = true; s.timer = g_d.K("attack_delay", 8.f); s.step = 1;
+                s.stagTimer = g_d.K("lunge_stagger_frame", 23.f);   // Tough4
+            }
             else if (s.step == 1) {
                 s.timer -= dt60;
                 if (s.timer <= 0.f) { Lunge(s); s.step = 2; }
+            }
+            if (s.stagTimer >= 0.f && s.step >= 1) {   // Tough4: LP1's stagger ring
+                s.stagTimer -= dt60;
+                if (s.stagTimer <= 0.f && s.step >= 2) { s.stagTimer = -1.f; LungeStagger(s); }
             }
             if (s.step >= 1 && Finished(u)) { EndBusy(s); s.step = 3; }
             return;
@@ -929,13 +1101,17 @@ void Step(Unit& s) {
     // mesh group draw mask (uModel +0x158 / +0x15C, one bit per model group): uAk20's set-up (0x00A826E0) hides groups
     // 7 / 8 / 10 (its own variants: +0x158 &= ~0x780, |= 0x200 for mUserWork_3 0); LP1's uAk10 draws every group
     // (7 = the head's glowing core, 8 = body plates, 10 = a weak point)
-    Wr<DWORD>(u + 0x158, 0xFFFFFFFFu); Wr<DWORD>(u + 0x15C, 0xFFFFFFFFu);
+    // Tough5 2026-11-26: not every group: LP1's setup keeps 0x0403FFFF / 0xFFFFFC00 (broken sacs, shell-opening
+    // frames, inner sacs and core hidden until their weak points break: lp1_tough.cpp Lp1ToughDrawMask)
+    { unsigned m0 = 0xFFFFFFFFu, m1 = 0xFFFFFFFFu; Lp1ToughDrawMask(u, &m0, &m1); Wr<DWORD>(u + 0x158, m0); Wr<DWORD>(u + 0x15C, m1); }
     Armour(s);
     unsigned ev = Events0Raw(u);
+    const unsigned evWas = s.evPrev;
     s.evNew = ev & ~s.evPrev;
     s.evPrev = ev;
     StepAct(s, dt);
     if (g_stage == "s223") BodyContact(s, dt * g_d.K("lp1_frame_scale", 2.f));
+    FootShapes(s, ev, evWas);   // Crumble2 2026-11-26
     Wr<u8>(u + 0x19, (u8)s.mode); Wr<u8>(u + 0x1A, (u8)s.act); Wr<u8>(u + 0x1B, (u8)s.step);
     g_steps++;
 }
@@ -1183,6 +1359,16 @@ void OnFrame(const char*, double, float) {
         g_playerOk = true;
     }
     Scan();
+    {   // Crumble2 2026-11-26: the armed foot shapes (unit step) against the structures (lp1_break, game thread)
+        std::deque<FootHit> q;
+        { std::lock_guard<std::mutex> l(g_footLock); q.swap(g_footQ); }
+        for (auto& h : q) {
+            char w[128];
+            _snprintf_s(w, _TRUNCATE, "the Green Eye #%d (LP1 hit shape 0x%02X, attack kind %d, entry %d: %lu)", h.id, h.shape, h.kind, h.entry, h.dmg);
+            Lp1BreakShape(h.a, h.b, h.r, (float)h.dmg, h.mask, h.key, w);
+            g_footTests++;
+        }
+    }
     for (auto& l : g_pendingLog) AddLog(l);
     g_pendingLog.clear();
     WatchPlayer();
@@ -1275,6 +1461,17 @@ const Lp1StageHook kHook = {"uAk10 (Ak10)", "s223", OnLoad, OnFrame, nullptr, On
 
 }  // namespace
 
+// Crumble2 2026-11-26: is `data` one of our LP1 Green Eye attack data blocks (an LP2 shell's +0xD54)? Then *mask = its
+// LP1 target word (LP1 +0x20 = LP2 +0x28): lp1_break gives a structure damage from it only with bit 31, as LP1.
+bool Lp1Ak10DataMask(const void* data, unsigned* mask) {
+    const unsigned char* p = (const unsigned char*)data;
+    bool ours = p == g_bodyData;
+    for (int i = 0; i < 8 && !ours; i++) ours = p == g_lp2Data[i];
+    if (!ours) return false;
+    if (mask) memcpy(mask, p + 0x28, 4);
+    return true;
+}
+
 std::string Lp1Ak10Prefix(const std::string& stage, bool squadOn) {
     if (!g_on || stage.empty()) return "";
     for (int pass = 0; pass < 2; pass++) {
@@ -1301,6 +1498,7 @@ void Lp1Ak10Install() {
     g_trace = GetPrivateProfileIntW(L"LP1Test", L"Ak10Trace", 0, ini.c_str()) != 0;
     g_shells = GetPrivateProfileIntW(L"LP1Test", L"Ak10Shells", 1, ini.c_str()) != 0;
     g_contact = GetPrivateProfileIntW(L"LP1Test", L"Ak10Contact", 1, ini.c_str()) != 0;
+    g_foot = GetPrivateProfileIntW(L"LP1Test", L"Ak10FootShapes", 1, ini.c_str()) != 0;   // Crumble2 2026-11-26
     {   // Tough3 2026-11-25: LP1's reach (half radius) for the body shapes and the catwalk hits
         wchar_t b[32];
         GetPrivateProfileStringW(L"LP1Test", L"Ak10ContactScale", L"0.5", b, 32, ini.c_str()); g_contactScale = (float)_wtof(b);
@@ -1344,6 +1542,7 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
         if (args.size() > 3) g_volumeScale = (float)atof(args[3].c_str());
     }
     j["contact_scale"] = g_contactScale; j["volume_scale"] = g_volumeScale;
+    j["lunge_staggers"] = (double)g_staggers; j["hit_reactions"] = HitReactionsLp1() ? "LP1" : "LP2";   // Tough4
     {
         AcquireSRWLockShared(&g_dataLock);
         j["data"] = g_d.ok ? std::string("lpc\\s223\\ak10\\ak10_s223.json") : g_d.why;

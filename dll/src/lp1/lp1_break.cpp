@@ -17,6 +17,7 @@
 #include "lp1_voice.h"
 #include "lp1_break.h"
 #include "lp1_crumble.h"   // Crumble 2026-11-24: LP1 break sequences
+#include "lp1_ak10.h"      // Crumble2 2026-11-26: Lp1Ak10DataMask (the Green Eye's volumes)
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdio>
@@ -27,6 +28,7 @@
 #include <vector>
 
 using door::Json;
+namespace door { void ProbeEvent(const char* kind, const Json& data); }   // door/probe.cpp (Crumble2 2026-11-26)
 
 namespace {
 
@@ -63,6 +65,7 @@ struct Obj {
     // runtime
     bool broken = false;
     int hits = 0, bullets = 0, blasts = 0, melee = 0;
+    std::set<unsigned> akridKeys;   // Crumble2 2026-11-26: LP1 hit ids that already hit it (Lp1BreakShape)
     double brokeAt = -1;
 };
 struct ShellSeen { float last[3] = {}, step[3] = {}; DWORD type = 0; int frame = 0; std::set<int> hit; };
@@ -77,6 +80,7 @@ std::map<std::string, void*> g_fxRes;
 std::vector<std::string> g_events;
 int g_on = -1, g_bullet = 10, g_blast = 300, g_meleeDmg = 50, g_rockNear = 1, g_log = 1, g_fxOn = 1;
 int g_frames = 0, g_rocks = 0, g_totalHits = 0;
+long g_ak10Ignored = 0, g_footHits = 0;   // Crumble2 2026-11-26: Green Eye volumes without LP1's structure bit / foot shape hits
 double g_now = 0, g_loadAt = -1;
 int g_meleeKey = -1;
 
@@ -268,6 +272,20 @@ void Break(Obj& o, const char* why, bool quiet = false) {
         bool w = WalkSlot(o.walkSlot, false, &id);
         Event("door %d: walk collision slot %d (id %d) %s", o.n, o.walkSlot, id, w ? "off" : "NOT switched (no id)");
     }
+    // Crumble2 2026-11-26: the stand-in is not an LP2 unit of LP1's class, so the door's unit scan never sees this
+    // break; LP1's door logs a breakable with a life as unit_killed (its class, its position) -> the same event here
+    if (o.lifeMax > 0 && !quiet) {
+        Json j = Json::Object();
+        j["ref"] = "door" + std::to_string(o.n);
+        j["class"] = o.cls;
+        j["k"] = "O";
+        Json p = Json::Array();
+        for (int i = 0; i < 3; i++) p.push(Json(floorf(o.pos[i] * 10.f + 0.5f) / 10.f));
+        j["pos"] = p;
+        if (o.grp >= 0) j["group"] = o.grp;
+        j["standin"] = true;
+        door::ProbeEvent("unit_killed", j);
+    }
     Event("door %d (%s) BROKEN: %s; life %.0f / %.0f after %d hit(s) (%d bullet, %d blast, %d melee); SE %s %s, effect %s %s; %s",
           o.n, o.cls.c_str(), why, o.life, o.lifeMax, o.hits, o.bullets, o.blasts, o.melee, o.se.empty() ? "-" : o.se.c_str(),
           se ? "played" : "not played", o.fx.empty() ? "-" : o.fx.c_str(), fx ? "spawned" : "not spawned",
@@ -310,6 +328,16 @@ void Shells() {
                     u8* data = nullptr;
                     if (!Pos(u, 0x1430, to)) memcpy(to, p, 12);
                     if (Rd(u + 0xD54, &data) && data) { float rr = 0; if (Rd(data + 0x44, &rr) && rr > 1.f && rr < 5000.f) r = rr; }
+                    // Crumble2 2026-11-26: the Green Eye's own volumes (body contact, lunge, stomp, catwalk hits) carry LP1's
+                    // target word; LP1 gives a uOm8604 damage only from entries with bit 31 (none of these: target 1 / 0x10),
+                    // its foot shapes do that (Lp1BreakShape)
+                    unsigned ak10Mask = 0;
+                    if (data && Lp1Ak10DataMask(data, &ak10Mask) && !(ak10Mask & 0x80000000u)) {
+                        if (fresh) g_ak10Ignored++;
+                        memcpy(s.last, p, 12);
+                        u = next;
+                        continue;
+                    }
                     if (fresh) freshA3.push_back(u);   // matched with projectiles that ended this frame, below
                     for (auto& o : g_objs) {
                         if (o.broken || o.lifeMax <= 0 || s.hit.count(o.n)) continue;
@@ -508,6 +536,8 @@ Json StatusJson() {
         j["bullet"] = g_bullet; j["explosion"] = g_blast; j["melee"] = g_meleeDmg;
         j["hits"] = g_totalHits;
         j["rocks_broken_near"] = g_rocks;
+        j["ak10_volumes_ignored"] = (double)g_ak10Ignored;   // Crumble2: Green Eye volumes without LP1's structure bit
+        j["ak10_foot_hits"] = (double)g_footHits;          // Crumble2: its foot shapes that hit a structure
         j["shells_tracked"] = (double)g_shells.size();
         objs = g_objs;
         events = g_events;
@@ -586,6 +616,32 @@ std::string Lp1BreakPrefix(const std::string& stage) {
     return rel;
 }
 
+// Crumble2 2026-11-26: an LP1 hit shape of an Akrid (the Green Eye's foot shapes, lp1_ak10.cpp FootShapes) armed this
+// frame: capsule a..b (a == b: sphere) of radius r (cm) against every breakable's box. LP1 (uOm8604 via damageCore
+// 0x00716950): damage only when the attack entry's target word has bit 31, once per hit id (key) and object. Game thread.
+int Lp1BreakShape(const float* a, const float* b, float r, float dmg, unsigned mask, unsigned key, const char* what) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (!g_on || !(mask & 0x80000000u) || dmg <= 0.f) return 0;
+    int n = 0;
+    for (auto& o : g_objs) {
+        if (o.broken || o.lifeMax <= 0 || o.akridKeys.count(key)) continue;
+        float best = 1e30f;
+        for (int k = 0; k <= 8; k++) {
+            float q[3] = {a[0] + (b[0] - a[0]) * k / 8.f, a[1] + (b[1] - a[1]) * k / 8.f, a[2] + (b[2] - a[2]) * k / 8.f};
+            float dd = BoxDist(o, q);
+            if (dd < best) best = dd;
+        }
+        if (best > r) continue;
+        o.akridKeys.insert(key);
+        g_footHits++;
+        n++;
+        char w[200];
+        _snprintf_s(w, _TRUNCATE, "%s, radius %.0f cm, %.0f cm from the box", what ? what : "an Akrid hit shape", r, best);
+        Damage(o, dmg, w, 2);
+    }
+    return n;
+}
+
 void Lp1BreakInstall() {
     static bool done;
     if (done) return;
@@ -642,7 +698,7 @@ Json BreakCommand(const std::vector<std::string>& args, const std::string& agent
             if (what == "hit") Damage(o, dmg > 0 ? dmg : (float)g_bullet, "a door command", 0);
             else if (what == "break") Break(o, "door command");
             else {
-                o.broken = false; o.life = o.lifeMax; o.hits = o.bullets = o.blasts = o.melee = 0;
+                o.broken = false; o.life = o.lifeMax; o.hits = o.bullets = o.blasts = o.melee = 0; o.akridKeys.clear();
                 std::string res, err;
                 Lp1CrumbleReset(o.n);   // Crumble 2026-11-24
                 Lp1DoorCommandNow(o.n, "auto", &res, &err);
