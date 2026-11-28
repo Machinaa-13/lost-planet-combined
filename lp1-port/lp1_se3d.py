@@ -25,7 +25,11 @@ BANKS = [("m00_s220", "OM\\OM_8317\\OM_8317", "OM_8317P"),   # s223 doors (motor
          ("m10_s100", "OM\\om_8601\\om_8601", "OM_8601P"),   # s104 roof pieces (12 fall, 13 land)
          ("m10_s100", "OM\\om_860e\\om_860e", "OM_860EP"),   # s104 knocked props (12)
          ("s104", "EF\\EF_WATER\\EF_WATER", "EF_WATERP"),
-         ("m10_s110", "OM\\om_860f\\om_860f", "OM_860FP")]   # s111 hive nests (12)   # s104 water (22: a uAk09 falls into the water)
+         ("m10_s110", "OM\\om_860f\\om_860f", "OM_860FP"),   # s111 hive nests (12)   # s104 water (22: a uAk09 falls into the water)
+         # Sound4 2026-11-26: s111 the boss's rocks / pieces break (12, uOm862e::vfunc_63 0x008DF0A0 on stage 0x111);
+         # s111 water drips (0, effect s11103's drops landing: uPlanetEffectField::vfunc_35 0x00901F90)
+         ("m10_s110", "OM\\OM_8633\\OM_8633", "OM_8633P"),
+         ("s111", "EF\\EF_SUITEKI\\EF_SUITEKI", "EF_SUITEKIP")]
 
 
 def find(arc, path):
