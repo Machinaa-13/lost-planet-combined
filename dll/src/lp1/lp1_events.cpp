@@ -494,7 +494,7 @@ bool NpcCond(Npc& n, unsigned c, unsigned b, unsigned v) {
 
 // Leader 2026-11-26: a later act of the leader ends his LP1 gesture (LP1: the next requestAction replaces it)
 void NpcEndGesture(Npc& n, const char* nm) {
-    if (n.leader && !n.virt && n.handle >= 0 && Lp1LeaderGestureStep(n.handle) >= 0) Lp1LeaderGestureEnd(n.handle, nm);
+    if (!n.virt && n.handle >= 0 && Lp1LeaderGestureStep(n.handle) >= 0) Lp1LeaderGestureEnd(n.handle, nm);   // Squad8: members too
 }
 void NpcMoveTo(Npc& n, bool run) {
     char nm[64];
@@ -732,6 +732,16 @@ bool NpcCmd(Npc& n, unsigned cmd, unsigned b) {
         if (!n.virt && n.handle >= 0) {   // Sound8 2026-11-28: a member's act (2, b): LP1 uHm41 0x0082AC30's motion sounds
             void Lp1UnitSfxSquadAct(int handle, unsigned act, const float* target);
             Lp1UnitSfxSquadAct(n.handle, ((b & 0xFF) << 8) | 2, nullptr);
+            // Squad8 2026-11-28: and LP1's hand-signal motion (lp1_leadermot.cpp StepMember: uHm41 0x0082AC30's steps
+            // 0x10..0x16 on LP1's hm04 list); the script waits while 0x12 / 0x13 / 0x14 / 0x16 are busy, as for the leader
+            if (b >= 0x10 && b <= 0x16 && Lp1LeaderMotOn()) {
+                bool busyKind = b == 0x12 || b == 0x13 || b == 0x14 || b == 0x16;
+                if (Lp1LeaderGestureStep(n.handle) == (int)b) { if (busyKind) NpcWaitGesture(n); }
+                else if (Lp1LeaderGesture(n.handle, (int)b, nullptr, nm)) {
+                    Note("%s: hand signal (2, 0x%X) (LP1 motion 0x%X)", nm, b, b == 0x11 ? 0x319 : b == 0x12 ? 0x31A : b == 0x13 ? 0x31B : b >= 0x14 ? 0x31C : 0x310);
+                    if (busyKind) NpcWaitGesture(n);
+                }
+            }
         }
         return true;
     case 9: return true;   // weapon / action requests (LP1 returns 1: yield)
