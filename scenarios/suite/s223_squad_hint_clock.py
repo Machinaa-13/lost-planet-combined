@@ -53,7 +53,9 @@ class HeldFlags(Q.Flags):
 
 def run(s):
     Q.start(s)
-    for kind in (2, 1):   # page 2 shows once per session (global 2/1 = seen): clear it so the page comes up again
+    # Squad7 2026-11-28: 1/1 first: clearing 2/1 while 1/1 is still set (an earlier scenario killed the Akrid in this
+    # session) let lp1_final show page 2 at once (1/1 -> 2/1) and the scenario held that one instead
+    for kind in (1, 2):   # page 2 shows once per session (global 2/1 = seen): clear it so the page comes up again
         s.call("mission", "flag", str(kind), "1", "0")
     fl = HeldFlags(s)
     Q.walk(s, Q.TO_S1 + Q.AFTER, fl)
