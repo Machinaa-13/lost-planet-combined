@@ -66,7 +66,9 @@ def run(s):
     s.call("cheat", "god", "on")
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
     seq = s.event_seq()
-    s.warp("lp1 223")
+    # Flow4 2026-11-26: a mission start even when an earlier scenario left s223's checkpoint past 13/23 (h31): a plain
+    # warp would go back to that checkpoint (doors shut, no h30), which is LP1's retry rule (step 5), not a fresh load
+    s.warp("lp1 223", fresh=True)
     skip_demos(s)
     s.sleep(2.0)
     check_doors(s, "1. load", True)
