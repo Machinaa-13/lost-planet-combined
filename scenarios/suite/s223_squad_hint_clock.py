@@ -53,7 +53,11 @@ class HeldFlags(Q.Flags):
 
 def run(s):
     Q.start(s)
-    for kind in (2, 1):   # page 2 shows once per session (global 2/1 = seen): clear it so the page comes up again
+    # page 2 shows once per session (global 2/1 = seen): clear it so the page comes up again. Runner 2026-11-28: 1/1
+    # (wanted) first, then 2/1: clearing 2/1 first left 1/1 set and unseen for a frame, so globalHints showed page 2
+    # at once (3.2 s into the tour, held 6 s: "game -2.0 s" in train 20261128-104248). 1/1 + 2/1 are set at the start
+    # whenever an earlier scenario saw page 2 (a mission start keeps seen hints; a checkpoint Retry used to roll back).
+    for kind in (1, 2):
         s.call("mission", "flag", str(kind), "1", "0")
     fl = HeldFlags(s)
     Q.walk(s, Q.TO_S1 + Q.AFTER, fl)
