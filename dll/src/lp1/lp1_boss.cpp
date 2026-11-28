@@ -32,6 +32,7 @@
 
 #include "mission.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "../dev/cheats.h"   // VsMove2 2026-11-28: CheatGet("notarget")
 
 bool Lp1TablesLoaded();   // lp1_redirect.cpp
 
@@ -322,6 +323,9 @@ volatile LONG g_drops;
 
 bool WantDrop(BYTE* self, const char** why) {
     if (!g_dropAssist || !Lp1StageUp()) return false;
+    // VsMove2 2026-11-28: the dev cheat notarget (tests) keeps the boss off you too: the assist dropped it onto a VS
+    // under test every 3.6 s (vs_turn_carry's stop slide 96 cm in a train smoke, act 0x0103 knock)
+    if (CheatGet("notarget")) return false;
     DWORD vt = 0; float life = 0.f; BYTE grp = 0, act = 0, rno = 0;
     __try {
         vt = *(DWORD*)self;
