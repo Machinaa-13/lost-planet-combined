@@ -97,6 +97,8 @@ bool g_fxLoaded = false;
 int g_on = -1, g_fxOn = 1, g_moundOn = 1, g_roofOn = 1, g_roofDelayMs = 2300, g_preload = 4;
 double g_now = 0, g_roofAt = -1;
 bool g_roofDone = false;
+u8* g_roofUnit = nullptr;   // Crumble2 2026-11-26: the broken piece, until its life is set to 0 (in its act 3)
+double g_roofUnitAt = 0;
 std::vector<int> g_hideNext;   // Crumble2: doors whose live break started: stand-in hidden (no collision) next frame
 int g_swaps = 0, g_fxSpawned = 0, g_fxFailed = 0, g_mounds = 0;
 
@@ -350,6 +352,20 @@ void __fastcall hkEmerge(u8* self) {
 
 // ---------------------------------------------------------------- s104 roof landing: the group-0 uOm8601
 void RoofPiece() {
+    if (g_roofUnit) {   // Crumble2 2026-11-26: once LP2 runs its act 3 (rno byte 1 = 3), life 0 as LP1 (a kill)
+        u8* u = g_roofUnit;
+        DWORD f = 0, typ = 0;
+        u8 act = 0;
+        bool alive = Rd(u + 4, &f) && ((f & 7) == 1 || (f & 7) == 2) && Rd(u + 0x1C, &typ) && (typ & 0xFFFFFF00u) == 0x06860100u;
+        if (!alive || g_now - g_roofUnitAt > 3.0) { g_roofUnit = nullptr; Event("s104 roof: piece %p %s before its act 3: life left", u, alive ? "never got" : "gone"); }
+        else if (Rd(u + 0x19, &act) && act == 3) {
+            u8* med = Ptr(0x01852850);
+            DWORD key = 0, zero = 0;
+            bool dead = med && Rd(med + 0x1F58, &key) && Wr(u + 0x18D8, zero ^ key);
+            Event("s104 roof: piece %p in its act 3 after %.2f s: life 0 %s (LP1 kills it there)", u, g_now - g_roofUnitAt, dead ? "set" : "NOT set");
+            g_roofUnit = nullptr;
+        }
+    }
     if (g_roofDone || !g_roofOn || g_stage != "s104") return;
     if (g_roofAt < 0) {
         if (Lp1MissionTest(13, 1)) { g_roofAt = g_now + g_roofDelayMs / 1000.0; Event("s104 13/1: the group-0 uOm8601 breaks in %.1f s (LP1)", g_roofDelayMs / 1000.0); }
@@ -378,6 +394,10 @@ void RoofPiece() {
     bool ok = true;
     Lp2LockSnap lp2snap373;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { ((ReqAct_t)(*(void***)best)[0xE8 / 4])(best, 3, 0); } __except (Lp2LockFault(GetExceptionCode(), lp2snap373, "lp1_crumble.cpp:373")) { ok = false; }
+    // Crumble2 2026-11-26: LP1 kills it there (life 100 -> 0, unit_killed in every tour, then rno 0x00010301): its life
+    // to 0 too (uCharacterBase mLife +0x18D8, XOR the net-rule key *(0x01852850) +0x1F58), but only once LP2 runs the act:
+    // set in the same frame as the request, LP2's own life check sometimes kept the piece standing (crumble_s104_roof)
+    if (ok) { g_roofUnit = best; g_roofUnitAt = g_now; }
     Event("s104 roof: LP2 uOm8601 %p (%.0f cm from LP1's) act (3, 0) %s (LP1 breaks it 2.3 s after 13/1)", best, bd, ok ? "requested" : "FAILED");
 }
 
@@ -390,6 +410,7 @@ void OnLoad(const char* stage) {
     g_stage = stage ? stage : "";
     g_roofAt = -1;
     g_roofDone = false;
+    g_roofUnit = nullptr;
     if (!g_on) { g_seqs.clear(); return; }
     LoadTable(g_stage);
 }

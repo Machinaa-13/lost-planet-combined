@@ -26,4 +26,7 @@
 #include <vector>
 
 void Lp1BreakInstall();                                     // Lp1MissionInstall (mission.cpp, one marked call)
+// Crumble2 2026-11-26: an Akrid's LP1 hit shape (capsule a..b, radius r cm) armed this frame with LP1 attack data (damage,
+// target word, hit id): breakables inside it take the damage when the target word has bit 31, once per hit id (game thread)
+int Lp1BreakShape(const float* a, const float* b, float r, float dmg, unsigned mask, unsigned key, const char* what);
 namespace door { struct Json; Json BreakCommand(const std::vector<std::string>& args, const std::string& agent); }

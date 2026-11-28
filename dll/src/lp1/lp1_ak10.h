@@ -15,5 +15,8 @@ void Lp1Ak10Install();                                       // Lp1MissionInstal
 std::string Lp1Ak10Prefix(const std::string& stage, bool squadOn);
 // true while the real uAk10 runs in this s223 load (its LP1 script sets 13/13): stage_s223.cpp's stand-in stays off
 bool Lp1Ak10Active();
+// Crumble2 2026-11-26: data = one of our LP1 Green Eye attack data blocks? *mask = its LP1 target word (bit 31 = it
+// damages a structure)
+bool Lp1Ak10DataMask(const void* data, unsigned* mask);
 
 namespace door { struct Json; Json Ak10Command(const std::vector<std::string>& args, const std::string& agent); }
