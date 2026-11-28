@@ -21,6 +21,7 @@
 #include "../lp1/lp1_squaddrop.h"    // Drops 2026-11-26: squad weapon drops rule (lp1.squaddrops*)
 #include "../teng_supplier.h"         // Supplier 2026-11-26: T-ENG SUPPLIER rule (teng.supplier*)
 #include "../lp1/lp1_pickups.h"     // Pickup 2026-11-26: LP1 pickup rules (lp1.pickup*)
+#include "../lp1/lp1_basemaps.h"
 #include <cmath>
 #include <cstddef>
 
@@ -151,6 +152,8 @@ SUPPLIERF(supplierRetired) SUPPLIERF(supplierPending)
 bool GetLp1PickupMg(double* v) { return Lp1PickupsDoorGet("mgRounds", v); }
 bool GetLp1PickupOffers(double* v) { return Lp1PickupsDoorGet("offers", v); }
 bool GetLp1PickupGrenades(double* v) { return Lp1PickupsDoorGet("grenades", v); }
+bool GetLp1BasemapSwaps(double* v) { return Lp1BaseMapsDoorGet("swaps", v); }
+bool GetLp1BasemapUnits(double* v) { return Lp1BaseMapsDoorGet("units", v); }
 bool GetLp1FlowBusy(double* v) { *v = Lp1FlowBusy() ? 1 : 0; return true; }
 bool NoSet(double) { return false; }
 // Hint 2026-11-24: LP1's hint screens (lp1\lp1_hints.cpp); writes run at the safe point (game thread)
@@ -446,6 +449,8 @@ const Field kFields[] = {
     {"lp1.pickupMgRounds", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "MG rounds taken off what players carry on LP1 stages (aArea_1_08 kept them: endless MG) since the start", GetLp1PickupMg, NoSet},
     {"lp1.pickupOffers", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "same-weapon pickup tests answered yes by LP1's rule (carried < max) on LP1 stages since the start", GetLp1PickupOffers, NoSet},
     {"lp1.pickupGrenades", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "uWp08 grenade pickups made as uWp15 on LP1 stages since the start", GetLp1PickupGrenades, NoSet},
+    {"lp1.basemapSwaps", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "material slots given LP1's per-placement base map (snowy wrecks, drum colours, target-mark letters) since the start", GetLp1BasemapSwaps, NoSet},
+    {"lp1.basemapUnits", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "units of this LP1 stage matched to a basemaps.txt line in the last scan", GetLp1BasemapUnits, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
