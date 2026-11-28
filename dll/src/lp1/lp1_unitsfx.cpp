@@ -555,7 +555,7 @@ const Klass* HumKlass(u8* u, char* who) {
     return it != g_classes.end() ? &it->second : nullptr;
 }
 void HumBegin(u8* u, HumPlay& H, int lp1, float start, bool real, double now) {
-    if (H.lp1 == lp1 && now - H.at < 0.25) return;          // the same LP1 motion asked twice (script + act watcher)
+    if (H.lp1 == lp1) return;   // that LP1 motion still runs: LP1 never restarts a running act (vfunc_71 0x0070D4F0)
     if (g_humSe.find(lp1) == g_humSe.end()) return;   // no SE events in it: an LP1 motion with sounds goes on (the drop's 0x318)
     H.lp1 = lp1; H.frame = start; H.prev = start - 0.5f; H.real = real; H.at = now;
     g_humStarts++;
