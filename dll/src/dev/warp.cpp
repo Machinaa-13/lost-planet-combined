@@ -750,6 +750,7 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     IngameGameThread();  // Atrium 2026-11-02: in-game pause menu: pause/unpause, restarts, quit, stats (ui\ui_ingame.cpp)
     MusicGameThread();   // Chorus 2026-11-02: menu music (ui\ui_music.cpp)
     ui::KeysGameThread();  // Keys 2026-11-02: LP2 key binds -> LP2's config, live map and save (ui\ui_keys.cpp)
+    UiHudGameThread();     // Nameplates 2026-11-28: partners' line of sight for the HUD nameplates (ui\ui_hud.cpp)
     PollCommandFile();
     Tick(self);
     Lp2LockSettle(lockSnap, "our frame work (warp hkAreaMove)");
