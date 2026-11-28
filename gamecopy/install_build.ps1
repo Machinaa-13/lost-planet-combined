@@ -4,7 +4,8 @@
 # Example: install_build.ps1 -Build work\scratch\keel\build -Copy LP2c
 # Lead 2026-11-26: refuses a copy whose game is running (twice today a teammate installed into another teammate's running
 # copy). -Running installs anyway (only into YOUR OWN running copy, e.g. before a restart); the rename path below then applies.
-param([Parameter(Mandatory)][string]$Build, [ValidatePattern('^LP2[a-z]?$')][string]$Copy = 'LP2', [switch]$Running)
+# Lead 2026-11-28 (third collision): a copy with a CLAIM.txt is refused unless -Claimant <YourName> appears in it.
+param([Parameter(Mandatory)][string]$Build, [ValidatePattern('^LP2[a-z]?$')][string]$Copy = 'LP2', [switch]$Running, [string]$Claimant = '')
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 if (-not [IO.Path]::IsPathRooted($Build)) { $Build = Join-Path $root $Build }
@@ -13,6 +14,13 @@ if (-not (Test-Path "$Build\dinput8.dll")) { throw "$Build\dinput8.dll not found
 if (-not (Test-Path "$g\LP2DX11.exe")) { throw "game\$Copy not found" }
 $live = @(Get-CimInstance Win32_Process -Filter "Name='LP2DX11.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.ExecutablePath -and ((Split-Path $_.ExecutablePath -Parent) -ieq (Resolve-Path $g).Path) })
+$claimFile = Join-Path $g "CLAIM.txt"
+if (Test-Path $claimFile) {
+    $claim = (Get-Content $claimFile -Raw -ErrorAction SilentlyContinue)
+    if (-not $Claimant -or $claim -notmatch [regex]::Escape($Claimant)) {
+        throw "game\$Copy is claimed: $($claim.Trim()). Pick another copy, or pass -Claimant <YourName> if the claim is yours."
+    }
+}
 if ($live.Count -and -not $Running) {
     throw "game\$Copy is running (pid $($live[0].ProcessId)): someone is using it. Pick a copy nobody runs, or pass -Running if it is your own."
 }
