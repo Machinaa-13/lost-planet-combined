@@ -71,3 +71,16 @@ def run(s):
     s.check("jump take-off and landing seen", d["jumps"] >= 1 and d["landings"] >= 1, **d)
     s.check("roll seen", d["rolls"] >= 1, **d)
     s.check("no effect failed to spawn (lp1_effects.py --stage s104: lpc\\fx\\unit\\*_snow.efl)", d["spawn_failed"] == 0, **d)
+
+    # SnowFeel2 2026-11-28: other floors (LP1 floor material -> materialVariant: the warehouse concrete is LP1 material 2
+    # -> foot_v2) and footprints on ordinary snow (LP1 material 0: the mound at -18000 -4500)
+    for name, pos, key in (("concrete", (-10500, -18250, 0), "other_floor_steps"), ("ordinary snow", (-18000, -16300, -4500), "prints")):
+        a = status(s)
+        s.teleport(*pos, settle=2.0)
+        s.write("dev.keys", 1); s.sleep(1.6); s.write("dev.keys", 0); s.sleep(0.4)
+        b = status(s)
+        n = b.get(key, 0) - (a.get(key, 0) if b.get("steps", 0) >= a.get("steps", 0) else 0)
+        s.number(key, n)
+        s.check("%s: %s" % (name, "LP1's floor-variant puffs (foot_v2)" if key == "other_floor_steps" else "LP1 footprints (print_l / _r)"),
+                n > 0 and b.get("spawn_failed", 0) == a.get("spawn_failed", 0), n=n, floors=b.get("step_floor_materials"),
+                failed=b.get("spawn_failed"), floor_file=b.get("floor_file"))

@@ -31,6 +31,11 @@
 //    and spawns lp1_effects.py's lpc\fx\unit\{foot,squad}_{snow,deepsnow}.efl; acts (+0xB78: mode low byte, step
 //    high byte) give the jump (0 / 3, 4), landing (out of 3 / 4 / 0x0A) and roll (0 / 0x0D, 0x51: LP1's frame 15 of
 //    44 = 0.47 s of LP2's 41-frame roll). lp1_fx's distance-walked foot puffs (FootFrame) are off while this runs.
+// SnowFeel2 2026-11-28: footprints (hm__10 you / hm__51 others as LP2 kind-2 ground quads, lpc\fx\unit\print*_l|r, on
+//    ordinary snow = variant 0; the foot by the contact's side of the body), knock-down landing (act (3, 0x11): hm__03
+//    when the body is back on the floor and 20 frames later), and every floor LP1 has a variant for (LP1's Havok
+//    material from lpc\<stage>\sound\floormat.bin -> materialVariant(m, 1): <kind>_v1 / 2 / 4 / 9 / 10 / 11 / 12).
+//    [LP1Test] SnowPrints=1, SnowPrintsSwap=0.
 // Switches: [LP1Test] SnowFeel=1 (all), SnowCover=1 (the layer), SnowKick=1 (the effects), SnowStepSpawns=0 (0 = LP1's
 // 3 / 2 per step; n = fixed). Door: snowfeel [status] | cover <0..255|auto> | rate <ticks>.
 #include "../door/door_internal.h"
@@ -90,6 +95,8 @@ template <class F> void EachOnLine(int line, F f) {
 // ---- settings / state
 bool g_on = true, g_coverOn = true, g_kickOn = true;
 int g_stepSpawns = 0;          // 0 = LP1's rule
+bool g_printsOn = true;        // SnowFeel2: LP1's footprints ([LP1Test] SnowPrints)
+bool g_printsSwap = false;     // SnowFeel2: left / right prints swapped ([LP1Test] SnowPrintsSwap)
 float g_rate = 10.f;           // LP1: one counter step per 10 ticks
 int g_forceCover = -1;         // door: fixed counter (-1 = LP1's rule)
 std::string g_stage;
@@ -98,7 +105,7 @@ bool g_loaded = false;
 
 struct Cover { int counter = 0; float acc = 0.f; bool snowing = false; int parts = 0; int mats = 0; };
 std::map<u8*, Cover> g_cover;  // per human wearing Wayne's parts
-struct Kick { unsigned short act = 0; bool air = false; double rollAt = 0; double seen = 0; };
+struct Kick { unsigned short act = 0; bool air = false; double rollAt = 0; double seen = 0; bool down = false, downAir = false; double downAt = 0; };
 std::map<u8*, Kick> g_kick;
 std::map<DWORD, FootSe_t> g_vtOrig;   // patched class vtables -> original slot 332
 unsigned g_steps = 0, g_stepFx = 0, g_jumps = 0, g_lands = 0, g_rolls = 0, g_spawnFail = 0, g_layerWrites = 0;
@@ -109,6 +116,8 @@ void ReadIni() {
     g_coverOn = GetPrivateProfileIntW(L"LP1Test", L"SnowCover", 1, ini.c_str()) != 0;
     g_kickOn = GetPrivateProfileIntW(L"LP1Test", L"SnowKick", 1, ini.c_str()) != 0;
     g_stepSpawns = GetPrivateProfileIntW(L"LP1Test", L"SnowStepSpawns", 0, ini.c_str());
+    g_printsOn = GetPrivateProfileIntW(L"LP1Test", L"SnowPrints", 1, ini.c_str()) != 0;
+    g_printsSwap = GetPrivateProfileIntW(L"LP1Test", L"SnowPrintsSwap", 0, ini.c_str()) != 0;
     if (g_stepSpawns < 0 || g_stepSpawns > 8) g_stepSpawns = 0;
 }
 
@@ -213,10 +222,107 @@ void CoverFrame(float ticks) {
 }
 
 // ---- snow kicked up
-const char* Variant(int m) { return m == 1 ? "deepsnow" : "snow"; }
-void SpawnAt(const char* kind, int m, const float p[3], float yaw, int n) {
-    char efl[96];
-    _snprintf_s(efl, _TRUNCATE, "lpc\\fx\\unit\\%s_%s", kind, Variant(m));
+// SnowFeel2 2026-11-28: LP1's floor material under the step (the same lpc\<stage>\sound\floormat.bin as Sound5's
+// footsteps: LP1's Havok triangles + material byte; LP1's ray 60 cm above to 115 cm below), turned into the effect
+// variant by sPlanetEffect::materialVariant 0x0067B2E0 (second argument 1, which every id here uses); snow.bin when
+// there is no floor file. Variants the sets have: 0 (ordinary snow), 100 (deep), 1 / 2 / 4 / 9 / 10 / 11 / 12.
+struct Floor { float x0 = 0, z0 = 0, cell = 1; uint32_t nx = 0, nz = 0; std::vector<float> v; std::vector<uint32_t> t, start, ref; } g_floor;
+bool LoadFloor(const std::string& stage) {
+    g_floor = Floor();
+    FILE* f = _wfopen((g_gameDir + L"\\nativePC\\lpc\\" + std::wstring(stage.begin(), stage.end()) + L"\\sound\\floormat.bin").c_str(), L"rb");
+    if (!f) return false;
+    struct { char m[4]; uint32_t ver, nv, nt; float x0, z0, cell; uint32_t nx, nz; } h;
+    bool ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.m, "LPFM", 4) && h.ver == 1 && h.nx && h.nz &&
+              (uint64_t)h.nx * h.nz < 4000000 && h.nv < 4000000 && h.nt < 4000000;
+    if (ok) {
+        g_floor.x0 = h.x0; g_floor.z0 = h.z0; g_floor.cell = h.cell; g_floor.nx = h.nx; g_floor.nz = h.nz;
+        g_floor.v.resize((size_t)h.nv * 3); g_floor.t.resize((size_t)h.nt * 4); g_floor.start.resize((size_t)h.nx * h.nz + 1);
+        ok = fread(g_floor.v.data(), 4, g_floor.v.size(), f) == g_floor.v.size() &&
+             fread(g_floor.t.data(), 4, g_floor.t.size(), f) == g_floor.t.size() &&
+             fread(g_floor.start.data(), 4, g_floor.start.size(), f) == g_floor.start.size();
+        if (ok) { g_floor.ref.resize(g_floor.start.back()); ok = fread(g_floor.ref.data(), 4, g_floor.ref.size(), f) == g_floor.ref.size(); }
+        for (size_t i = 0; ok && i < g_floor.t.size(); i += 4) ok = g_floor.t[i] < h.nv && g_floor.t[i + 1] < h.nv && g_floor.t[i + 2] < h.nv;
+        for (size_t i = 0; ok && i < g_floor.ref.size(); i++) ok = g_floor.ref[i] < h.nt;
+    }
+    fclose(f);
+    if (!ok) g_floor = Floor();
+    return ok;
+}
+int FloorAt(float x, float y, float z, float* height, float* ny = nullptr) {   // LP1 Havok material byte (-1 = none), floor height
+    const Floor& F = g_floor;
+    if (!F.nx) return -1;
+    int gx = (int)floorf((x - F.x0) / F.cell), gz = (int)floorf((z - F.z0) / F.cell);
+    if (gx < 0 || gz < 0 || gx >= (int)F.nx || gz >= (int)F.nz) return -1;
+    size_t k = (size_t)gz * F.nx + gx;
+    float top = y + 60.f, bot = y - 115.f, best = -1e30f;
+    int mat = -1;
+    float bestNy = 1.f;
+    for (uint32_t i = F.start[k]; i < F.start[k + 1]; i++) {
+        const uint32_t* t = &F.t[(size_t)F.ref[i] * 4];
+        const float* a = &F.v[(size_t)t[0] * 3]; const float* b = &F.v[(size_t)t[1] * 3]; const float* c = &F.v[(size_t)t[2] * 3];
+        float d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+        if (fabsf(d) < 1e-6f) continue;
+        float u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / d;
+        float v = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / d;
+        if (u < -1e-4f || v < -1e-4f || u + v > 1.0001f) continue;
+        float hh = a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]);
+        if (hh <= top && hh >= bot && hh > best) {
+            best = hh; mat = (int)(t[3] & 0xFF);
+            float e1[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, e2[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+            float n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
+            float L = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            bestNy = L > 0.f ? fabsf(n[1]) / L : 1.f;
+        }
+    }
+    if (height && mat >= 0) *height = best;
+    if (ny) *ny = bestNy;
+    return mat;
+}
+int MaterialVariant(int m) {   // LP1 sPlanetEffect::materialVariant(m, 1) 0x0067B2E0
+    if (m < 0) return -1;
+    if (m == 0 || m == 8) return 0;
+    if (m == 1) return 100;
+    if (m == 2 || m == 4 || m == 5 || m == 0xF || m == 0x11 || m == 0x12 || m == 0x1F) return 2;
+    if (m == 3 || m == 0xB || m == 0xC || (m >= 0x14 && m <= 0x19) || (m >= 0x1B && m <= 0x1E) || m == 0x20 || m == 0x22 || m == 0x23) return 3;
+    if (m == 6 || m == 7) return 8;
+    if (m == 9 || m == 0xFF) return 5;
+    if (m == 10) return 12;
+    if (m == 0x13 || m == 0xFD) return 7;
+    if (m == 0x1A || m == 0x21) return 6;
+    if (m == 0x24) return 10;
+    if (m == 0x25) return 11;
+    if (m == 0x26) return 9;
+    if (m == 0x27) return 4;
+    return 1;
+}
+// the floor under p: LP1 raw material (-1 none), effect variant (-1 = LP1 spawns nothing), height
+struct Ground { int raw = -1, variant = -1; float y = 0, ny = 1.f; };
+Ground GroundAt(const float p[3]) {
+    Ground g;
+    g.y = p[1];
+    if (g_floor.nx) {
+        g.raw = FloorAt(p[0], p[1], p[2], &g.y, &g.ny);
+        g.variant = MaterialVariant(g.raw);
+    } else {
+        int m = Lp1FxSnowAt(p);   // no floor file: snow.bin (0 snow, 1 deep)
+        g.raw = m;
+        g.variant = m < 0 ? -1 : m == 1 ? 100 : 0;
+    }
+    switch (g.variant) { case 0: case 100: case 1: case 2: case 4: case 9: case 10: case 11: case 12: break; default: g.variant = -1; }
+    return g;
+}
+const char* VariantName(int v, char* buf, size_t n) {
+    if (v == 0) return "snow";
+    if (v == 100) return "deepsnow";
+    _snprintf_s(buf, n, _TRUNCATE, "v%d", v);
+    return buf;
+}
+unsigned g_prints = 0, g_downs = 0, g_otherFloor = 0;
+std::map<int, unsigned> g_rawSeen;   // LP1 raw floor material per step (door status)
+void SpawnAt(const char* kind, int variant, const float p[3], float yaw, int n) {
+    if (variant < 0) return;
+    char efl[96], vb[8];
+    _snprintf_s(efl, _TRUNCATE, "lpc\\fx\\unit\\%s_%s", kind, VariantName(variant, vb, sizeof vb));
     for (int k = 0; k < n; k++) {
         if (Lp1FxSpawnUnit(efl, p, yaw)) g_stepFx++;
         else g_spawnFail++;
@@ -228,16 +334,33 @@ void __fastcall hkFoot(u8* self, void* edx, const float* pos, int joint, int mat
     if (Rd(self, &vt)) { auto it = g_vtOrig.find(vt); if (it != g_vtOrig.end()) orig = it->second; }
     if (g_on && g_kickOn && g_loaded && pos) {
         bool squad = false;
-        float p[3];
-        if (IsHuman(self, &squad) && Rd(pos, &p[0]) && Rd(pos + 1, &p[1]) && Rd(pos + 2, &p[2])) {
-            float uy = 0;
-            if (Rd(self + 0x34, &uy) && fabsf(uy - p[1]) < 200.f) p[1] = uy;   // LP2's contact can sit under the floor (Sound5)
-            int m = Lp1FxSnowAt(p);
+        float p[3], u[3];
+        if (IsHuman(self, &squad) && Rd(pos, &p[0]) && Rd(pos + 1, &p[1]) && Rd(pos + 2, &p[2]) && Pos(self, u)) {
+            if (fabsf(u[1] - p[1]) < 200.f) p[1] = u[1];   // LP2's contact can sit under the floor (Sound5)
+            Ground g = GroundAt(p);
             g_steps++;
-            if (m >= 0) {
+            g_rawSeen[g.raw]++;
+            if (g.variant >= 0) {
                 bool you = (void*)self == Lp1MissionPlayer();
-                int n = g_stepSpawns ? g_stepSpawns : (m == 0 ? 3 : 2);
-                SpawnAt(you ? "foot" : "squad", m, p, Yaw(self), n);
+                float yaw = Yaw(self);
+                // LP1: 0x007025B0 + uHuman::vfunc_221 = 2 spawns, + 0x00702660 on raw material 0
+                int n = g_stepSpawns ? g_stepSpawns : (g.raw == 0 ? 3 : 2);
+                SpawnAt(you ? "foot" : "squad", g.variant, p, yaw, n);
+                if (g.variant != 0 && g.variant != 100) g_otherFloor++;
+                // createFootMark 0x0067D9E0 -> uPlanetEffectMark (hm__10 / hm__51): materialVariant(material, 1); the sets
+                // only have variant 0 (ordinary snow). Real LP1 (LP1r, s104 start, deep snow): no prints, only the lumps.
+                if (g.variant == 0 && g_printsOn) {
+                    // which foot: the contact's side of the body (LP1 group 0 / 1 = vtable 0x394 / 0x398's foot)
+                    float rx = -cosf(yaw), rz = sinf(yaw);   // facing (sin, cos); LP2 model right side = -x
+                    bool right = (p[0] - u[0]) * rx + (p[2] - u[2]) * rz > 0.f;
+                    // our prints lie flat (LP2 kind 2, emitter yaw only): on a slope lift them by the slope over the
+                    // print's half length so they don't sink into the snow (approximation; LP1's mark is not decoded)
+                    float ny = (std::max)(g.ny, 0.5f), lift = 18.f * sqrtf(1.f - ny * ny) / ny;
+                    float q[3] = {p[0], (std::max)(g.y, u[1] - 5.f) + 1.f + lift, p[2]};
+                    char efl[64];
+                    _snprintf_s(efl, _TRUNCATE, "lpc\\fx\\unit\\%s_%s", you ? "print" : "printsq", (right != g_printsSwap) ? "r" : "l");
+                    if (Lp1FxSpawnUnit(efl, q, yaw)) g_prints++; else g_spawnFail++;
+                }
             }
         }
     }
@@ -266,24 +389,42 @@ void KickUnit(u8* u, double now) {
     float p[3];
     if (!Pos(u, p)) return;
     float yaw = Yaw(u);
-    int m = Lp1FxSnowAt(p);
+    Ground g = GroundAt(p);
     if (act != k.act) {
         if (mode == 0 && (step == 3 || step == 4) && !(pmode == 0 && (pstep == 3 || pstep == 4))) {   // take-off
             g_jumps++;
-            if (m >= 0) SpawnAt("jump", m, p, yaw, 1);
+            SpawnAt("jump", g.variant, p, yaw, 1);
         }
         if (Airborne(k.act) && !Airborne(act)) {   // landing (LP1: jump act step 2, on the ground)
             g_lands++;
-            if (m >= 0) SpawnAt("land", m, p, yaw, 1);
+            SpawnAt("land", g.variant, p, yaw, 1);
         }
         if (mode == 0 && (step == 0x0D || step == 0x51) && !(pmode == 0 && pstep == step)) k.rollAt = now + 15.0 / 30.0 * 41.0 / 44.0;
+        // any damage act (mode 3; LP2's knock-down is (3, 0x11), Ak10's lunge): armed until the act ends
+        if (mode == 3 && pmode != 3) { k.down = true; k.downAir = false; }
+        if (mode != 3) k.down = false;
         k.act = act;
     }
     if (k.rollAt && now >= k.rollAt) {   // LP1 roll motion 0x2A, event 0x10 at frame 15: the body meets the ground
         k.rollAt = 0;
         g_rolls++;
-        if (m >= 0) SpawnAt("roll", m, p, yaw, 1);
+        SpawnAt("roll", g.variant, p, yaw, 1);
     }
+    // SnowFeel2 2026-11-28: knock-down. LP2 damage acts (mode 3; a plain (3, 0x11) request is a stagger on the spot,
+    // the blow's own push makes it a flight); LP1 0x0083C310: flight motion 0x70 / 0x71, then the landing
+    // 0x72 / 0x73 whose event 8 at frames 0 and 20 spawns hm__03 (uCharacter::vfunc_223 0x00717460): when the blown
+    // body is back on the floor, and 20 frames later
+    if (k.down && g.raw >= 0) {
+        float above = p[1] - g.y;
+        if (above > 30.f) k.downAir = true;
+        else if (k.downAir && above < 15.f) {
+            k.down = k.downAir = false;
+            g_downs++;
+            SpawnAt("down", g.variant, p, yaw, 1);
+            k.downAt = now + 20.0 / 30.0;
+        }
+    }
+    if (k.downAt && now >= k.downAt) { k.downAt = 0; SpawnAt("down", g.variant, p, yaw, 1); }
 }
 void KickFrame(double now) {
     EachOnLine(kLineParty, [&](u8* u) { PatchVtable(u); KickUnit(u, now); });
@@ -298,6 +439,10 @@ void OnLoad(const char* stage) {
     g_stageNo = (g_stage.size() == 4 && g_stage[0] == 's') ? (int)strtoul(g_stage.c_str() + 1, nullptr, 16) : 0;
     g_cover.clear(); g_kick.clear();
     g_steps = g_stepFx = g_jumps = g_lands = g_rolls = g_spawnFail = g_layerWrites = 0;
+    g_prints = g_downs = g_otherFloor = 0;
+    g_rawSeen.clear();
+    bool fl = LoadFloor(g_stage);   // SnowFeel2: LP1 floor materials (else snow.bin)
+    Log("lp1 snowfeel: %s floor materials: %s", g_stage.c_str(), fl ? "floormat.bin" : "none (snow.bin only)");
     g_loaded = g_on;
     Lp1FxFootExternal(g_on && g_kickOn);
     Log("lp1 snowfeel: %s (stage rule %d): snow on Wayne %s, kicked-up snow %s", g_stage.c_str(), StageRule(g_stageNo),
@@ -315,6 +460,12 @@ void OnUnload(const char*) {
     g_loaded = false;
     g_cover.clear(); g_kick.clear();
     Lp1FxFootExternal(false);
+}
+using ReqAct_t = void(__thiscall*)(void* unit, int mode, int step);   // action request, vtable +0xE8 (as lp1_squad)
+bool ReqAct(void* u, int mode, int step) {
+    Lp2LockSnap snap;
+    __try { ((ReqAct_t)(*(void***)u)[0xE8 / 4])(u, mode, step); return true; }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_snowfeel.cpp ReqAct")) { return false; }
 }
 const Lp1StageHook kHook = {"snow feel (SnowFeel)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 
@@ -338,10 +489,13 @@ Json SnowFeelCommand(const std::vector<std::string>& args, const std::string& ag
     } else if (sub == "rate" && args.size() > 1) {
         float r = (float)atof(args[1].c_str());
         if (r > 0.f && r < 1000.f) g_rate = r;
+    } else if (sub == "act" && args.size() > 2) {   // test: an LP2 action request on your character (3 0x11 = knock-down)
+        void* me = Lp1MissionPlayer();
+        j["requested"] = me && ReqAct(me, (int)strtol(args[1].c_str(), nullptr, 0), (int)strtol(args[2].c_str(), nullptr, 0));
     } else if (sub == "reload") {
         ReadIni();
     } else if (sub != "status") {
-        j["ok"] = false; j["error"] = "snowfeel [status] | cover <0..255|auto> | rate <ticks> | reload"; return j;
+        j["ok"] = false; j["error"] = "snowfeel [status] | cover <0..255|auto> | rate <ticks> | act <mode> <step> | reload"; return j;
     }
     j["enabled"] = g_on; j["cover_on"] = g_coverOn; j["kick_on"] = g_kickOn; j["loaded"] = g_loaded;
     j["stage"] = Json(g_stage); j["stage_rule"] = StageRule(g_stageNo);
@@ -356,6 +510,9 @@ Json SnowFeelCommand(const std::vector<std::string>& args, const std::string& ag
     if (!g_cover.empty()) j["counter"] = (double)g_cover.begin()->second.counter;
     j["steps"] = (double)g_steps; j["step_effects"] = (double)g_stepFx; j["spawn_failed"] = (double)g_spawnFail;
     j["jumps"] = (double)g_jumps; j["landings"] = (double)g_lands; j["rolls"] = (double)g_rolls;
+    j["prints"] = (double)g_prints; j["knockdowns"] = (double)g_downs; j["other_floor_steps"] = (double)g_otherFloor;
+    { Json fm = Json::Object(); for (auto& kv : g_rawSeen) { char b[16]; _snprintf_s(b, _TRUNCATE, "%d", kv.first); fm[b] = (double)kv.second; } j["step_floor_materials"] = fm; }
+    j["floor_file"] = g_floor.nx != 0; j["prints_on"] = g_printsOn;
     j["layer_writes"] = (double)g_layerWrites; j["vtables"] = (double)g_vtOrig.size();
     return j;
 }

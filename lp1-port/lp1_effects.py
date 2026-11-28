@@ -1278,19 +1278,67 @@ def ray_collision(stage):
 UNIT_SETS = [   # (LP1 archive, ESL, our name, materialNo filter, groupNo filter)  LP1 0x0083CF40 / 0x0067D9E0
     ("core.arc", "effect" + B + "sl_HM" + B + "hm__00", "foot_snow", 0, None),        # foot puff, ordinary snow
     ("core.arc", "effect" + B + "sl_HM" + B + "hm__00", "foot_deepsnow", 100, None),  # foot puff, deep snow (variant 100)
-    # SnowFeel 2026-11-28 (lp1_snowfeel.cpp): LP1 0x0067ECE0 ids, path table 0x00C6A1B8; deep snow -> variant 100 (case 3 / 0xC
-    # / 0xE of its switch set materialVariant's second argument)
-    ("core.arc", "effect" + B + "sl_HM" + B + "hm__50", "squad_snow", 0, None),       # others' steps (0x4000002B / 31)
-    ("core.arc", "effect" + B + "sl_HM" + B + "hm__50", "squad_deepsnow", 100, None),
-    ("core.arc", "effect" + B + "sl_HM" + B + "hm__01", "jump_snow", 0, None),        # jump take-off (0x4000027)
-    ("core.arc", "effect" + B + "sl_HM" + B + "hm__01", "jump_deepsnow", 100, None),
-    ("core.arc", "effect" + B + "sl_HM" + B + "hm__02", "land_snow", 0, None),        # landing (0x4000028)
-    ("core.arc", "effect" + B + "sl_HM" + B + "hm__02", "land_deepsnow", 100, None),
-    ("core.arc", "effect" + B + "sl_HM" + B + "hm__05", "roll_snow", 0, None),        # roll, motion 0x2A event 0x10 (0x400002A)
-    ("core.arc", "effect" + B + "sl_HM" + B + "hm__05", "roll_deepsnow", 100, None),
-    ("core.arc", "effect" + B + "sl_HM" + B + "hm__03", "down_snow", 0, None),        # knock-down landing (0x4000029; not spawned yet)
-    ("core.arc", "effect" + B + "sl_HM" + B + "hm__03", "down_deepsnow", 100, None),
 ]
+# SnowFeel 2026-11-28 (lp1_snowfeel.cpp): LP1 0x0067ECE0 ids, path table 0x00C6A1B8; deep snow -> variant 100 (case 3 / 0xC
+# / 0xE of its switch set materialVariant's second argument). foot = you (0x4000026 / 30), squad = others (0x400002B / 31),
+# jump 0x4000027, land 0x4000028, roll 0x400002A (motion 0x2A event 0x10), down 0x4000029 (knock-down landing).
+# SnowFeel2 2026-11-28: every floor variant the sets have (sPlanetEffect::materialVariant 0x0067B2E0 of the LP1 Havok
+# material, second argument 1): <kind>_v<n> for 1 / 2 / 4 / 9 / 10 / 11 / 12 (0 = _snow, 100 = _deepsnow as before), and
+# the footprints (createFootMark 0x0067D9E0: hm__10 you / hm__51 others, ordinary snow = variant 0 only; group 0 / 1 =
+# the two feet) as LP2 oriented ground quads (quad_lp2).
+UNIT_KINDS = [("hm__00", "foot"), ("hm__50", "squad"), ("hm__01", "jump"), ("hm__02", "land"), ("hm__05", "roll"),
+              ("hm__03", "down")]
+UNIT_VARIANTS = [(0, "snow"), (100, "deepsnow"), (1, "v1"), (2, "v2"), (4, "v4"), (9, "v9"), (10, "v10"), (11, "v11"),
+                 (12, "v12")]
+for _esl, _kind in UNIT_KINDS:
+    for _v, _vn in UNIT_VARIANTS:
+        if _esl == "hm__00" and _v in (0, 100):
+            continue
+        UNIT_SETS.append(("core.arc", "effect" + B + "sl_HM" + B + _esl, "%s_%s" % (_kind, _vn), _v, None))
+UNIT_SETS += [
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__10", "print_l", 0, 0),    # your footprints, ~14 s
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__10", "print_r", 0, 1),
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__51", "printsq_l", 0, 0),  # others' footprints, ~7 s
+    ("core.arc", "effect" + B + "sl_HM" + B + "hm__51", "printsq_r", 0, 1),
+]
+QUAD_SCALE = float(os.environ.get("LP1FX_QUAD_SCALE", "1"))   # SnowFeel2: LP1 half width / height -> LP2 scaleX / Y
+# SnowFeel2 2026-11-28: LP1 lights its footprints with the _PM normal map; LP2's quad is unlit. LP1's own colour (182, 186,
+# 189) is kept ("0"); LP1FX_PRINT_TINT=r,g,b overrides it (test knob: e.g. darker / bluer if they read too faint).
+PRINT_TINT = os.environ.get("LP1FX_PRINT_TINT", "0")
+
+
+def quad_lp2(el2, lp1el, tint=None):
+    """SnowFeel2 2026-11-28: an LP1 type-2 quad lying flat (plane 2 = XZ, normal Y; footprints) -> LP2 draw kind 2
+    (oriented quad, the layout of LP2's own ground rings, e.g. aArea_1_01 hit_sh06_ikd_vs_grenad_chaku element 51:
+    orient 0x642 = flat, emitter axes; rot = 3 x (base, rand) radians; scaleX / scaleY = the quad's size; size 1).
+    The common / envelope / motion blocks stay the sprite conversion's. Other planes stay sprites (no LP2 sample)."""
+    b, o = lp1el.b, lp1el.o
+    if lp1el.type not in (2, 14) or b[o + 0x14C] not in (2, 3):
+        return el2
+    d0 = bytearray(el2.blocks[1])
+    d = bytearray(0x1F0)
+    d[:0x170] = d0[:0x170]
+    L.setf(d, 0x020, "ff", 1.0, 0.0)                                    # size 1: the quad is scaleX x scaleY
+    L.setf(d, 0x038, "I", 0)   # no soft-particle depth fade: a quad lying on the floor would fade to nothing
+    L.setf(d, 0x028, "ff", 0.0, 0.0)
+    rot = []
+    for k in range(3):
+        rot += list(ang_pair(b, o + 0x140 + 4 * k))
+    L.setf(d, 0x170, "6f", *rot)
+    L.setf(d, 0x188, "6f", 0, 0, 0, 0, 0, 0)
+    L.setf(d, 0x1A0, "I", 0x642)
+    L.setf(d, 0x1A4, "f", 1.0)
+    w, h = pair(b, o + 0x120), pair(b, o + 0x128)
+    L.setf(d, 0x1C0, "ff", w[0] * QUAD_SCALE, w[1] * QUAD_SCALE)
+    L.setf(d, 0x1C8, "ff", h[0] * QUAD_SCALE, h[1] * QUAD_SCALE)
+    L.setf(d, 0x1D0, "ff", *pair(b, o + 0x130))
+    L.setf(d, 0x1D8, "ff", *pair(b, o + 0x138))
+    L.setf(d, 0x1E0, "4f", 1.0, 1.0, 1.0, 1.0)
+    if tint:
+        a = d[0x4B]
+        col = tint[0] | tint[1] << 8 | tint[2] << 16 | a << 24
+        L.setf(d, 0x048, "I", col); L.setf(d, 0x04C, "I", col)
+    return L.Element([el2.kinds[0], 2, el2.kinds[2], el2.kinds[3]], [el2.blocks[0], bytes(d), el2.blocks[2], el2.blocks[3]])
 
 
 def convert_unit_sets(out, log=print):
@@ -1310,8 +1358,13 @@ def convert_unit_sets(out, log=print):
                 continue
             el2, why = cv.element(inst, s.elements[inst["elem"]])
             if el2:
+                tint = [int(x) for x in PRINT_TINT.split(",")] if name.startswith("print") and PRINT_TINT != "0" else None
+                el2 = quad_lp2(el2, s.elements[inst["elem"]], tint)   # SnowFeel2 2026-11-28
                 blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF); el2.blocks[0] = bytes(blk)
                 els.append(el2)
+        if not els:   # SnowFeel2 2026-11-28: LP1 spawns nothing for this variant (no instances): no file
+            log("unit %-14s %s materialNo %s: no elements (not written)" % (name, esl, mat))
+            continue
         cv.write(PREFIX + "unit" + B + name + ".efl", L.build(draw_order(els)))
         log("unit %-14s %s materialNo %s: %d elements" % (name, esl, mat, len(els)))
     cv.write(PREFIX + "unit" + B + "fx.txt", (chr(10).join("res %s %s" % r for r in cv.resources) + chr(10)).encode())
