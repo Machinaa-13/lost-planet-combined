@@ -14,7 +14,7 @@ import walk as W  # noqa: E402
 
 NAME = "s223 uOm8604 structures: LP1 push-box collision, gone when broken"
 NEEDS = "lp1 223"
-TAGS = ("lp1", "s223", "collision", "walk")
+TAGS = ("lp1", "s223", "collision", "walk", "structures")
 LP1_STOP = (12538.0, 75.0, -53760.0)
 LEGS = [
     {"name": "outside +x into structure 9", "kind": "spot", "start": [12900, 86, -53769],
@@ -25,6 +25,12 @@ LEGS = [
 
 
 def walk(s, side, leg):
+    # Crumble3 2026-11-28: the legs cross h0 / h29 / s5, which start the Green Eye chain (13/12 ... 13/10, group 100);
+    # since Flow4 put its acts on LP1's clock, the group-100 Green Eye's turn (wake + 19 s, LP1 18.9) sweeps the legs'
+    # area exactly during the "broken" walks and shoves the walker. Structures, not the Green Eye, are tested here:
+    # delete its groups (the stage script's group delete) before every leg.
+    for g in (10, 100):
+        s.call("mission", "delete", g)
     side.teleport(leg["start"])
     yaw = W.yaw_to(leg["points"][0], leg["points"][1])
     for _ in range(40):
