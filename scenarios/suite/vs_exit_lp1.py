@@ -30,7 +30,14 @@ def skip_demos(s):
 
 
 def rv(s, addr, t="u32"):
-    return s.read("@0x%X:%s" % (addr, t))
+    # the exit is sampled in a tight loop: a door pipe busy for a moment ("no door") is retried, not an error
+    for k in range(10):
+        try:
+            return s.read("@0x%X:%s" % (addr, t))
+        except Exception as e:
+            if "no door" not in str(e) or k == 9:
+                raise
+            time.sleep(0.05)
 
 
 def act(s, a):
@@ -120,6 +127,7 @@ def run(s):
             rows.append((round(t, 2), a, m))
         if a == 0 and len(rows) > 2:
             break
+        time.sleep(0.01)
     s.write("dev.keys", 0)
     s.log("    exit: " + ", ".join("%.2f %04X %03X" % r for r in rows))
     def first(cond):
