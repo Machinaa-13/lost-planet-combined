@@ -1018,6 +1018,54 @@ bool Lp1FxSpawnHit(const char* efl, const float pos[3], const float from[3]) {
     return u != nullptr;
 }
 
+// GreenEye 2026-11-28: unit effects on another unit's joint (lp1_greeneye.cpp: the Green Eye's break / stage effects,
+// lpc\fx\ak10 from lp1_ak10_fx.py). The list's "res" lines (textures / anims / models) are loaded once per file and
+// kept; the effect unit is spawned at the parent, then parented (uCoord mpParent +0x24 = the unit, mParentNo +0x28 =
+// the joint ID, local position 0): LP2 then follows the joint (elements with common +0x3C use their own joint ID).
+std::map<std::string, std::vector<Res>> g_unitRes;
+bool Lp1FxLoadResList(const char* rel) {
+    if (!rel || !*rel) return false;
+    auto it = g_unitRes.find(rel);
+    if (it != g_unitRes.end()) return !it->second.empty();
+    std::vector<Res>& v = g_unitRes[rel];
+    std::wstring file = g_gameDir + L"\\nativePC\\" + std::wstring(rel, rel + strlen(rel));
+    if (FILE* f = _wfopen(file.c_str(), L"rb")) {
+        char line[512], a[260], b[32];
+        while (fgets(line, sizeof(line), f))
+            if (sscanf_s(line, "res %31s %259s", b, (unsigned)sizeof(b), a, (unsigned)sizeof(a)) == 2) { Res r; r.cls = b; r.path = a; v.push_back(r); }
+        fclose(f);
+    }
+    int ok = 0;
+    for (Res& r : v) { r.res = LoadRes(ResGetDti(r.cls), r.path.c_str()); ok += r.res != nullptr; }
+    Log("lp1 fx: unit effects %s: %d / %zu textures + anims + models loaded", rel, ok, v.size());
+    return !v.empty();
+}
+static bool ReadPos(u8* u, float* pos) {
+    __try { pos[0] = *(float*)(u + 0x30); pos[1] = *(float*)(u + 0x34); pos[2] = *(float*)(u + 0x38); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+static void Parent(u8* u, void* parent, int joint) {   // no C++ objects: __try
+    __try {
+        *(void**)(u + 0x24) = parent;
+        *(u8*)(u + 0x28) = (u8)joint;
+        float* p = (float*)(u + 0x30); p[0] = p[1] = p[2] = 0.f;
+        float* q = (float*)(u + 0x40); q[0] = q[1] = q[2] = 0.f; q[3] = 1.f;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+void* Lp1FxSpawnOn(const char* efl, void* parent, int joint) {
+    if (!efl || !*efl || !parent || g_enabled <= 0) return nullptr;
+    void*& res = g_evEfl[efl];
+    if (!res) res = LoadEfl(efl);
+    float pos[3] = {};
+    if (!res || !ReadPos((u8*)parent, pos)) { g_evFailed++; return nullptr; }
+    u8* u = Spawn(res, pos, 0);
+    if (!u) { g_evFailed++; return nullptr; }
+    Parent(u, parent, joint);
+    g_evSpawned++;
+    return u;
+}
+bool Lp1FxUnitLive(void* u) { return UnitAlive((u8*)u); }
+void Lp1FxEnd(void* u) { Kill((u8*)u); }
+
 // LP2 makes every uPlanetEffectVFR and all its particles from one 8 MB "EffectVFR" heap (FUN_0084CE10 at start-up,
 // PUSH 0x800000 at 0x0084CE8A); a unit whose block doesn't fit dies at once. LP1's own weather alone needs more
 // (core00 ~24K particles). Per-frame sprite vertices come from a 1 MB-per-context primitive buffer (0x0085630E,

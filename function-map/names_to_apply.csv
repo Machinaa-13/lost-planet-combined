@@ -34239,3 +34239,4 @@ address,kind,namespace,name,confidence,evidence
 0x00b67050,function,uVitalSuit,vfunc_428_rideMotionPick,high,"Board2 2026-11-26: vfunc_428 of uVs04 / uVs05 family: 0x40D / 0x40E by side (angle < 0 / >= 0), 0x413 when mRideWaitType == 2 (= LP1 0x007ECAA0)"
 0x00522370,function,uModel,setMotionList,high,"Board2 2026-11-26: thiscall(rMotionList*, bank), RET 8: releases +0xAD4[bank], addRefs (0x0049E450) and stores the new list, marks every motion layer for rebind (+0x2A8 |= 2)"
 0x00b37e50,function,uVitalSuit,aimJointPair,high,"VsModel2 2026-11-26: LP2 copy of LP1 0x007CBAD0: thiscall(unit; type, jointA, jointB), joints by ID through the remap; callers uVitalSuit::vfunc_88 0x00B672C0, uVs05::vfunc_53, uVs01::vfunc_88"
+0x00f9e7b0,function,cHitList,updateCollision,high,"GreenEye 2026-11-28: LP2 copy of LP1 0x009B65A0: node +0x177 set -> in the collision (+0x184 kind 0 0x00F9E5C0, 1, 2 0x00F9E6F0), else removed (vtable +0x14); +0x178 registered"
