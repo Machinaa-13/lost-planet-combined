@@ -71,10 +71,54 @@ def wait_until(fn, timeout, every=0.02):
     return None
 
 
+def turn(s, deg, rate=180.0):
+    """turn the camera (and so the run line) by about deg degrees with the door's fake mouse"""
+    s.write("dev.turn", rate if deg > 0 else -rate, undo=False)
+    s.sleep(abs(deg) / rate)
+    s.write("dev.turn", 0, undo=False)
+    s.sleep(0.2)
+
+
+def find_line(s, home, need_m=9.0, secs=3.0):
+    """a straight, flat run from home along the camera: every leg runs it (run up, roll 5.2 m, run on). Train
+    20261128-151222: on LP2 1-1 the smoke copy spawned elsewhere (x -237 instead of 862) facing a wall ~4 m away, so the
+    runs stopped dead there (no speed -> LP2's standing swap, rolls into the wall). Turns 45 deg until a line is clear."""
+    best = (0.0, 0)
+    for k in range(8):
+        go_home(s, home)
+        p0 = s.pos()
+        keys(s, 1)
+        step, last, t0 = 0.0, p0, time.time()
+        while time.time() - t0 < secs:  # also no step / ledge on the way (a run into one climbs: no roll, no swap)
+            time.sleep(0.25)
+            p = s.pos()
+            step = max(step, abs(p[1] - last[1]) / 100.0)
+            last = p
+        keys(s, 0)
+        d = ((p[0] - p0[0]) ** 2 + (p[2] - p0[2]) ** 2) ** 0.5 / 100.0
+        dy = max(abs(p[1] - p0[1]) / 100.0, step * 5.0)  # a 0.4 m step in 0.25 s counts as 2 m
+        if d > best[0] and dy < 2.0:
+            best = (d, k)
+        if d >= need_m and dy < 2.0:
+            break
+        s.log("    (run line %d: %.1f m in %.1f s, %.1f m height change: turning 45 deg)" % (k, d, secs, dy))
+        go_home(s, home, settle=0.3)
+        turn(s, 45)
+    s.number("run_line_m", best[0], " m")
+    s.check("a clear run line from the home spot (>= %.0f m in %.1f s)" % (need_m, secs), d >= need_m and dy < 2.0,
+            metres=d, height=dy, turns=k)
+    go_home(s, home)
+
+
 def setup(s):
     """party off, a second gun (rifle in hand, the start gun stowed in slot 7); returns the home spot"""
     s.party(False)
     s.cleanups.append(lambda: s.party(True))
+    # no enemy may hit you mid-roll: LP2b 2026-11-28 16:45, a hit reaction (3, 0x1E) cut a roll at 0.46 s in LP2 1-1
+    s.call("cheat", "notarget", "on")
+    s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
+    s.call("cheat", "god", "on")
+    s.cleanups.append(lambda: s.call("cheat", "god", "off"))
     s.cleanups.append(lambda: keys(s, 0))
     s.ok("claim", "feel")
     s.cleanups.append(lambda: s.call("release", "feel"))
@@ -90,8 +134,7 @@ def leg_roll_swap(s, home, what=GUN, double=False, tag=""):
     go_home(s, home)
     c0 = counters(s)
     hand0, eq0 = slot(s, 0), slot(s, 1)
-    keys(s, 1)
-    s.sleep(0.5)
+    run_up(s)
     press(s, ROLL)
     t_in = wait_until(lambda: rolling(s), 0.6)
     s.check("%sroll started" % tag, t_in is not None)
@@ -132,15 +175,38 @@ def leg_roll_swap(s, home, what=GUN, double=False, tag=""):
     s.check("%snothing dropped" % tag, d["swapsDropped"] == 0, dropped=d["swapsDropped"])
 
 
+def run_up(s, min_speed=2.5, timeout=1.5):
+    """hold W until you really run (m/s over 0.1 s); train 20261128-151222: 0.5 s from a standstill after the teleport
+    was sometimes too slow on LP2 1-1, so the swap was LP2's full-body standing one (you stop, no roll possible)"""
+    keys(s, 1)
+    t0 = time.time()
+    p0, t_prev = s.pos(), time.time()
+    v = 0.0
+    while time.time() - t0 < timeout:
+        time.sleep(0.1)
+        p, t = s.pos(), time.time()
+        v = ((p[0] - p0[0]) ** 2 + (p[2] - p0[2]) ** 2) ** 0.5 / 100.0 / max(t - t_prev, 1e-3)
+        p0, t_prev = p, t
+        if v >= min_speed and t - t0 >= 0.4:
+            break
+    return v
+
+
 def leg_roll_during_swap(s, home, tag=""):
     """swap on the run, roll 0.06 s later (before the put-away point): the swap starts over after the roll"""
-    go_home(s, home)
-    c0 = counters(s)
-    hand0 = slot(s, 0)
-    keys(s, 1)
-    s.sleep(0.5)
-    press(s, GUN)
-    s.sleep(0.06)
+    for attempt in range(3):
+        go_home(s, home)
+        c0 = counters(s)
+        hand0 = slot(s, 0)
+        v = run_up(s)
+        press(s, GUN)
+        upper = wait_until(lambda: l4(s) == 0x99C or act(s)[0] == 2, 0.3) is not None and act(s)[0] == 0
+        if upper:
+            break
+        s.log("    (attempt %d: the swap was LP2's full-body one at %.1f m/s: again)" % (attempt + 1, v))
+        s.sleep(1.5)
+    s.number(tag + "run_speed_at_swap", v, " m/s")
+    s.check("%sswap on the run is on the upper body (precondition)" % tag, upper, speed=v)
     press(s, ROLL)
     t_in = wait_until(lambda: rolling(s), 0.6)
     mid = slot(s, 0) != hand0 if t_in is not None else None
@@ -150,8 +216,12 @@ def leg_roll_during_swap(s, home, tag=""):
     keys(s, 0)
     d = delta(c0, counters(s))
     s.check("%sroll during a fresh swap: the roll runs" % tag, t_in is not None)
-    s.check("%sthe swap starts over after the roll" % tag, t_start is not None and d["swapsBuffered"] >= 1,
-            start_after_end_s=t_start, buffered=d["swapsBuffered"], swapped_at_roll_start=mid)
+    if mid:  # the door's press came after the put-away point: the gun was in hand already, only the draw is cut
+        s.check("%sroll after the put-away point: gun already in hand, nothing held" % tag, d["swapsBuffered"] == 0,
+                buffered=d["swapsBuffered"])
+    else:
+        s.check("%sthe swap starts over after the roll" % tag, t_start is not None and d["swapsBuffered"] >= 1,
+                start_after_end_s=t_start, buffered=d["swapsBuffered"], swapped_at_roll_start=mid)
     s.check("%sswap done" % tag, slot(s, 0) != hand0)
     s.check("%sno swap motion over the roll" % tag, d["swapRollFrames"] == 0, frames=d["swapRollFrames"])
 

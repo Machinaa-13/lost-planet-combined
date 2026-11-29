@@ -15,6 +15,7 @@ START = (1849.5, -17447.2, 7404.7)  # s104 start, flat (move_run.py)
 def run(s):
     R.setup(s)
     home = START
+    R.find_line(s, home)
     R.leg_roll_swap(s, home, R.GUN, tag="gun: ")
     R.leg_roll_swap(s, home, R.GUN, double=True, tag="double roll: ")
     R.leg_roll_swap(s, home, R.TENG, tag="T-ENG: ")

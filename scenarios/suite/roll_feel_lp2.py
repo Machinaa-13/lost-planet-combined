@@ -13,10 +13,15 @@ NAME = "roll: swap held until the roll ends, crouch key from crouch (LP2 1-1)"
 NEEDS = "lp2 1 1"
 TAGS = ("roll", "feel")
 XFAIL = None
+HOME = (862.6, -5349.9, 35894.3)  # LP2 1-1 default spawn
 
 
 def run(s):
-    home = R.setup(s)
+    R.setup(s)
+    # not the spawn: Chris-like copies spawn at x -237 in front of a 0.8 m step (train 20261128-151222); this spot
+    # (the default spawn) has ~11 m of gentle slope along the start camera
+    home = HOME
+    R.find_line(s, home)
     R.leg_roll_swap(s, home, R.GUN, tag="gun: ")
     R.leg_roll_swap(s, home, R.TENG, tag="T-ENG: ")
     R.leg_roll_swap(s, home, R.TENG, tag="T-ENG back: ")

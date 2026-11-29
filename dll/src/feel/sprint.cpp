@@ -376,6 +376,8 @@ constexpr int kPlTrgHi = 0x3C4;
 constexpr uint32_t kCrouchHeld = 0x20, kRollTrg = 0x8000000;
 static volatile bool g_crouchOn;      // toggle state (or the key held, CrouchToggle=0)
 static volatile bool g_rollReq;       // a crouch-key press while moving: roll in the next on-foot step
+static double g_rollReqT;             // Roll 2026-11-28: when it was pressed; kept up to kRollReqKeep until a roll starts
+constexpr double kRollReqKeep = 0.25; // s: LP2's gate rolls only inside the base motion's 0x40000000 window
 static volatile bool g_crouchKeyUsed; // our crouch key is configured and the keyboard is the input
 using CrouchStep_t = void(__fastcall*)(void* ctx, void* edx, BYTE* think, BYTE* unit);
 static CrouchStep_t oCrouchStep;
@@ -391,9 +393,17 @@ static void __fastcall hkCrouchStep(void* ctx, void* edx, BYTE* think, BYTE* u) 
             oldLo = *lo;
             *lo = g_crouchOn ? (oldLo | kCrouchHeld) : (oldLo & ~kCrouchHeld);  // Left Shift no longer crouches
             if (g_rollReq) {
-                g_rollReq = false;
-                *(uint32_t*)(pl + kPlTrgHi) |= kRollTrg;  // the gate (next) sees LP2's own roll press
-                if (g_set.diagnostics) Log("feel: crouch key pressed while moving: roll");
+                // Roll 2026-11-28: the press is kept (raised again every on-foot step) until the roll starts or for
+                // 0.25 s: a press that landed in a motion without the gate's window (standing up, the first frames
+                // after a landing / teleport, crouch-walk start) was lost before (train 20261128-151222, LP2 1-1)
+                bool rollNow = u[kAct] == 0 && (u[kAct + 1] == 0x0D || u[kAct + 1] == 0x51);
+                double age = Now() - g_rollReqT;
+                if (rollNow || age > kRollReqKeep) {
+                    if (g_set.diagnostics) Log("feel: crouch-key roll %s after %.3f s", rollNow ? "started" : "not possible (dropped)", age);
+                    g_rollReq = false;
+                } else {
+                    *(uint32_t*)(pl + kPlTrgHi) |= kRollTrg;  // the gate (next) sees LP2's own roll press
+                }
             }
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { pl = nullptr; }
@@ -718,7 +728,7 @@ static void CrouchInput(BYTE* m) {
     float held = moving ? (float)(now - g_moveSince) : 0.f;
     if (edge) g_set.crouchMoveHeld = held;
     if (!g_set.crouchToggle) {  // hold to crouch; a press while moving rolls instead (only from standing: held = crouched)
-        if (edge && moving) { g_rollReq = true; g_set.crouchRolls++; }
+        if (edge && moving) { g_rollReq = true; g_rollReqT = Now(); g_set.crouchRolls++; }
         g_crouchOn = down && !(edge && moving);
         return;
     }
@@ -726,6 +736,7 @@ static void CrouchInput(BYTE* m) {
         bool fromCrouch = g_crouchOn;
         if (moving && m[kAct] == 0 && (!fromCrouch || held >= g_set.crouchRollDelay)) {
             g_rollReq = true;  // the roll; the crouch state stays as it was (LP2 rolls from crouch too)
+            g_rollReqT = Now();
             g_set.crouchRolls++;
             if (g_set.diagnostics && fromCrouch) Log("feel: crouch key from crouch after moving %.2f s: roll", held);
         } else {
