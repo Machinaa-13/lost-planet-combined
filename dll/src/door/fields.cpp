@@ -21,6 +21,7 @@
 #include "../lp1/lp1_squaddrop.h"    // Drops 2026-11-26: squad weapon drops rule (lp1.squaddrops*)
 #include "../teng_supplier.h"         // Supplier 2026-11-26: T-ENG SUPPLIER rule (teng.supplier*)
 #include "../lp1/lp1_pickups.h"     // Pickup 2026-11-26: LP1 pickup rules (lp1.pickup*)
+namespace ui { bool HudAmmoDoorGet(const char* name, double* v); }   // AmmoHud 2026-11-28 (ui_hud.cpp: hud.hand*)
 #include <cmath>
 #include <cstddef>
 
@@ -116,6 +117,15 @@ bool SetUiAlert(double v) { return IngameAlertDoor("alert", v); }
 bool SetUiAlertTest(double v) { return IngameAlertDoor("alerttest", v); }
 bool SetUiAlertDump(double v) { return IngameAlertDoor("alertdump", v); }
 bool SetUiPostTest(double v) { return TabPostTest(v); }
+// Nameplates 2026-11-28: partner nameplates (ui\ui_hud.cpp UiHudPlates)
+bool GetHudPlates(double* v) { *v = UiHudPlates(0); return true; }
+bool GetHudPlatesBehind(double* v) { *v = UiHudPlates(1); return true; }
+bool GetHudLp2TagsSkipped(double* v) { *v = UiHudPlates(2); return true; }
+bool GetHudLp2TagsShown(double* v) { *v = UiHudPlates(3); return true; }
+bool GetHudTeamRuleOff(double* v) { *v = UiHudPlates(4); return true; }
+bool GetHudPlatesMode(double* v) { *v = UiHudPlates(5); return true; }
+bool GetHudRayTest(double* v) { *v = UiHudPlates(6); return true; }
+bool SetHudRayTest(double v) { if (v) UiHudRayTest(); return true; }
 bool GetUiPostCard(double* v) { *v = TabCardVisible() ? 1 : 0; return true; }
 bool SetUiPostCard(double v) { return TabCardTest(v); }
 bool GetUiReport(double* v) { *v = ReportVisible() ? 1 : 0; return true; }
@@ -151,6 +161,9 @@ SUPPLIERF(supplierRetired) SUPPLIERF(supplierPending)
 bool GetLp1PickupMg(double* v) { return Lp1PickupsDoorGet("mgRounds", v); }
 bool GetLp1PickupOffers(double* v) { return Lp1PickupsDoorGet("offers", v); }
 bool GetLp1PickupGrenades(double* v) { return Lp1PickupsDoorGet("grenades", v); }
+bool GetLp1PickupHud(double* v) { return Lp1PickupsDoorGet("hudPatched", v); }   // AmmoHud 2026-11-28
+bool GetHudHandColor(double* v) { return ui::HudAmmoDoorGet("handColor", v); }   // AmmoHud 2026-11-28
+bool GetHudHandCount(double* v) { return ui::HudAmmoDoorGet("handCount", v); }
 bool GetLp1FlowBusy(double* v) { *v = Lp1FlowBusy() ? 1 : 0; return true; }
 bool NoSet(double) { return false; }
 // Hint 2026-11-24: LP1's hint screens (lp1\lp1_hints.cpp); writes run at the safe point (game thread)
@@ -394,6 +407,13 @@ const Field kFields[] = {
     {"ui.pause", nullptr, 0, T::Fn, 0, 1, true, "ui", "our in-game pause menu open (1) / closed (0); opening pauses the game (solo)", GetUiPause, SetUiPause},
     {"ui.tab", nullptr, 0, T::Fn, 0, 9, true, "ui", "pause menu row: 0 resume 1 objectives 2 challenges 3 stats 4 scoreboard 5 hints 6 settings 7 restart checkpoint 8 restart mission 9 quit", GetUiTab, SetUiTab},
     {"ui.tabmap", nullptr, 0, T::Fn, 0, 1, true, "ui", "hold-Tab scoreboard + map: 1 = as if Tab were held, 0 = released (read = on screen)", GetUiTabMap, SetUiTabMap},
+    {"hud.plates", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: our partner nameplates drawn last frame (new HUD)", GetHudPlates, NoSet},
+    {"hud.platesBehind", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: of those, behind a wall (LP2 sight ray from the camera)", GetHudPlatesBehind, NoSet},
+    {"hud.lp2TagsSkipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: LP2 name tag calls (0x008B27F0, per player per frame) skipped for ours", GetHudLp2TagsSkipped, NoSet},
+    {"hud.lp2TagsShown", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: LP2 name tag calls passed to LP2 (new HUD off)", GetHudLp2TagsShown, NoSet},
+    {"hud.teamRuleOff", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: 1 = LP2's area 1-08 name tag team rule is off (LP1 stage, new HUD off)", GetHudTeamRuleOff, NoSet},
+    {"hud.platesMode", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: [UI] PartnerNames 0 Off / 1 Aimed / 2 Always", GetHudPlatesMode, NoSet},
+    {"hud.rayTest", nullptr, 0, T::Fn, 0, 1, true, "ui", "Nameplates 2026-11-28: write 1 = one sight ray (the nameplates' wall test) from 1 m above you to 4 m below; read 1 blocked / 0 clear / -1 failed / -9 not run", GetHudRayTest, SetHudRayTest},
     {"ui.objective", nullptr, 0, T::Fn, -1, 69, true, "ui", "current objective: LP2 = its number (PDA +0x1BE4, MsgGJ 0x684+n, -1 none), LP1 = the current step row; write (LP2 test) = set the PDA number as LP2's radio window does (Brief 2026-11-07)", GetUiObjective, SetUiObjective},
     {"ui.objectiveSince", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "seconds since the current objective changed (-1 never; the UPDATED pulse shows for 8 s) (Brief 2026-11-07)", GetUiObjectiveSince, NoSet},
     {"ui.briefing", nullptr, 0, T::Fn, 0, 0, false, "ui", "LP1 mission number whose intermission rundown (BRIEFING) the Tab / Start menu show, 0 = none (LP2, the prologue) (Brief 2026-11-08)", GetUiBriefing, NoSet},
@@ -446,6 +466,9 @@ const Field kFields[] = {
     {"lp1.pickupMgRounds", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "MG rounds taken off what players carry on LP1 stages (aArea_1_08 kept them: endless MG) since the start", GetLp1PickupMg, NoSet},
     {"lp1.pickupOffers", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "same-weapon pickup tests answered yes by LP1's rule (carried < max) on LP1 stages since the start", GetLp1PickupOffers, NoSet},
     {"lp1.pickupGrenades", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "uWp08 grenade pickups made as uWp15 on LP1 stages since the start", GetLp1PickupGrenades, NoSet},
+    {"lp1.pickupHud", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the HUD's 1_08 infinity sign is off for the MG (LP1 stage up; lp1_pickups.cpp)", GetLp1PickupHud, NoSet},
+    {"hud.handColor", nullptr, 0, T::Fn, 0, 255, false, "ui", "the hand weapon slot colour LP2's weapon panel feed gives the HUDs (cockpit +0x97; 6 = unlimited: infinity sign)", GetHudHandColor, NoSet},
+    {"hud.handCount", nullptr, 0, T::Fn, -1, 1e6, false, "ui", "the hand weapon rounds both HUDs show (cockpit +0xA0)", GetHudHandCount, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
