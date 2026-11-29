@@ -171,6 +171,13 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
             a.oldv = "-"; a.newv = what;
             return Step::Done;
         };
+    } else if (sub == "delete") {   // Crumble3 2026-11-28: mission delete <group>: the stage script's group delete (AreaSet CTRL 1), for tests
+        int g = atoi(arg(1).c_str());
+        j.apply = [g](Applied& a, std::string*) -> Step {
+            Lp1MissionDelete(g, 1, "door mission delete");
+            a.oldv = "-"; a.newv = "group " + std::to_string(g) + " deleted";
+            return Step::Done;
+        };
     } else if (sub == "close") {
         j.apply = [](Applied& a, std::string*) -> Step { Lp1MissionClosePanel(); a.oldv = "-"; a.newv = "panel closed"; return Step::Done; };
     } else if (sub == "say") {
@@ -230,7 +237,7 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
     } else {
         Json e = Json::Object();
         e["ok"] = false;
-        e["error"] = "mission status|flags|zones|fire <h3|s5>|flag <kind> <no> <0|1|2>|flag <kind> 0x<word>|clear|reload|on|off|die|restart|fresh|next|close|say <kind> <no>|kill <group|boss> [hard]|gauge on|off";
+        e["error"] = "mission status|flags|zones|fire <h3|s5>|flag <kind> <no> <0|1|2>|flag <kind> 0x<word>|clear|reload|on|off|die|restart|fresh|next|close|say <kind> <no>|kill <group|boss> [hard]|delete <group>|gauge on|off";
         return e;
     }
     return Submit(j);

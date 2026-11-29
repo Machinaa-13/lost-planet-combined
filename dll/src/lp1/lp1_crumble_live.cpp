@@ -97,7 +97,10 @@ std::vector<Def> g_defs;
 struct Host {
     u8* unit = nullptr;
     Def* def = nullptr;
-    int n = 0, kind = 0;             // kind 0 = uOm863f, 1 = uOm8604 variant 4
+    int n = 0, kind = 0;             // kind 0 = uOm863f, 1 = uOm8604 variant 4, 2 = uOm8637 (Crumble5)
+    float tilt = 0;                  // uOm8637: LP1 +0xBA0 (the unit's tilt towards the break centre)
+    float last[kMaxBones][7] = {};   // uOm8637: each piece's last pose (kept once LP1 has dropped the bodies)
+    bool haveLast[kMaxBones] = {};
     int state = 0;                   // LP1 +0x16: 0 = bodies not made yet
     float timer = 0, radius = 0, dt = 0;
     float pos[4] = {}, euler[3] = {}, centre[4] = {};
@@ -120,6 +123,8 @@ std::string g_stage;
 double g_now = 0;
 int g_made = 0, g_removed = 0;
 std::vector<std::string> g_events;
+struct HitAt { float p[3]; double t; };
+std::vector<std::pair<int, HitAt>> g_hitAt;   // Crumble5: door n -> where its breaking hit landed
 
 void Event(const char* fmt, ...) {
     char b[512];
@@ -261,6 +266,8 @@ void* Hk() { return Ptr(kHavok); }
 void* MakeBody(Host& h, int boneId, const float jointPos[3]) {
     void* hk = Hk();
     void* lay = boneId >= 0 && boneId < (int)h.def->layouts.size() ? h.def->layouts[boneId] : nullptr;
+    // Crumble5: uOm8637 loads om8637_00 into all 20 of its layout slots (LP1 0x008A4B00)
+    if (!lay && h.kind == 2 && !h.def->layouts.empty()) lay = h.def->layouts[h.def->first];
     if (!hk || !lay) return nullptr;
     float p[4] = {jointPos[0], jointPos[1], jointPos[2], 0};
     Lp2LockSnap lp2snap263;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
@@ -325,6 +332,7 @@ bool Piece(Host& h, int boneId, float scale, const float* from) {
     h.bodies[boneId] = b;
     h.nBodies++;
     memcpy(h.start[boneId], jp, 12);
+    if (scale <= 0.f) return true;   // Crumble5: uOm8637's first bodies get no push
     float d[3] = {jp[0] - from[0], jp[1] - from[1], jp[2] - from[2]};
     Norm(d);
     d[0] *= scale; d[1] *= scale; d[2] *= scale;
@@ -366,6 +374,63 @@ void Step(Host& h) {
         h.timer -= dt;
         if (h.timer <= 0.f) h.finish = true;
         else if (h.timer < 20.f && h.fadeAt < 0) h.fadeAt = g_now;
+        return;
+    }
+    if (h.kind == 2) {   // Crumble5 2026-11-28: uOm8637::vfunc_63 0x008AA1E0 (s223's catwalk bridges)
+        if (h.state == 0) {
+            // centre C = the hit position (LP1 damage info, else the unit), radius 3 m: bodies, no push; timer 200
+            h.radius = 300.f;
+            for (int id = 1; id < 0x15; id++) {
+                u8* j = Joint(h.unit, id);
+                float jp[3];
+                if (!j || !JointPos(j, jp)) continue;
+                float dx = jp[0] - h.centre[0], dy = jp[1] - h.centre[1], dz = jp[2] - h.centre[2];
+                if (dx * dx + dy * dy + dz * dz < 90000.f) Piece(h, id, 0.f, h.centre);
+            }
+            h.timer = 200.f;
+            h.tilt = 0.0001f;
+            h.state = 1;
+            Event("door %d (uOm8637): %d plank bodies within 3 m of the hit at %.0f %.0f %.0f", h.n, h.nBodies, h.centre[0], h.centre[1], h.centre[2]);
+        }
+        if (h.state == 1 && h.timer < 180.f) h.state = 2;               // LP1: its hit shapes off
+        if (h.radius < 1500.f) h.radius += dt * 50.f;                     // the collapse spreads 50 cm per frame
+        if (h.timer >= 150.f && h.timer < 160.f) {                       // the bridge tilts towards C
+            h.tilt = h.tilt >= 0.06f ? 0.06f : h.tilt * dt * 1.12f;
+            float dir[3] = {h.centre[0] - h.pos[0], h.centre[1] - h.pos[1], h.centre[2] - h.pos[2]};
+            Norm(dir);
+            Wr(h.unit + 0x40, dir[2] * h.tilt);
+            Wr(h.unit + 0x48, -(dir[0] * h.tilt));
+        }
+        if (h.timer > 22.f) {
+            for (int id = 1; id < 0x15; id++) {
+                u8* j = Joint(h.unit, id);
+                if (!j) continue;
+                if (!h.bodies[id]) {
+                    float jp[3];
+                    if (!JointPos(j, jp)) continue;
+                    float dx = h.centre[0] - jp[0], dy = h.centre[1] - jp[1], dz = h.centre[2] - jp[2];
+                    if (dx * dx + dy * dy + dz * dz < h.radius * h.radius) Piece(h, id, 0.53f, h.centre);
+                } else {
+                    float p[4], q[4];
+                    if (ReadBody(h.bodies[id], p, q)) {
+                        WriteJoint(j, p, q);
+                        memcpy(h.last[id], p, 12); memcpy(h.last[id] + 3, q, 16); h.haveLast[id] = true;
+                        float dd = sqrtf((p[0] - h.start[id][0]) * (p[0] - h.start[id][0]) + (p[1] - h.start[id][1]) * (p[1] - h.start[id][1]) +
+                                         (p[2] - h.start[id][2]) * (p[2] - h.start[id][2]));
+                        if (dd > h.spread) h.spread = dd;
+                    }
+                }
+            }
+        } else {
+            // LP1 drops the bodies at 20..22 and fades the rest out (+0xC44 - 0.5 per frame); the planks stay where they fell
+            for (int id = 1; id < 0x15; id++) {
+                if (h.bodies[id]) RemoveBody(&h.bodies[id]);
+                u8* j = Joint(h.unit, id);
+                if (j && h.haveLast[id]) { float p[4] = {h.last[id][0], h.last[id][1], h.last[id][2], 0}; WriteJoint(j, p, h.last[id] + 3); }
+            }
+        }
+        h.timer -= dt;
+        if (h.timer <= 0.f) h.finish = true;   // LP1: slot 57 (removed) at 0: 200 frames = 6.67 s
         return;
     }
     // uOm8604 variant 4 (0x008A7B90)
@@ -514,7 +579,7 @@ bool Lp1CrumbleLiveBreak(int n, const char* cls, const float pos[3], float yawDe
     Def* d = FindDef(cls);
     if (!d) { *why = "no live entry (lpc\\crumble\\live.txt)"; return false; }
     if (!LoadDef(*d)) { *why = "resources missing"; return false; }
-    int kind = !strcmp(cls, "uOm863f") ? 0 : 1;
+    int kind = !strcmp(cls, "uOm863f") ? 0 : !strcmp(cls, "uOm8637") ? 2 : 1;
     if (kind == 1) {   // only LP1's variant 4 is ported (s223's group-50 pair: kinds 1 / 13); the others keep the bake
         int v = DoorVariant(n);
         if (v != 4) { char b[96]; _snprintf_s(b, _TRUNCATE, "uOm8604 break variant %d (only variant 4 is ported live)", v); *why = b; return false; }
@@ -530,9 +595,10 @@ bool Lp1CrumbleLiveBreak(int n, const char* cls, const float pos[3], float yawDe
     *slot = Host();
     Host& h = *slot;
     h.def = d; h.n = n; h.kind = kind; h.t0 = g_now;
-    h.material = kind == 0 ? -1 : 2;
+    h.material = kind == 0 ? -1 : kind == 2 ? 22 : 2;   // LP1 +0xB70: uOm8604 table 0x00CB1EF8 -> 2, uOm8637 0x00CB2208 -> 22
     memcpy(h.pos, pos, 12);
     memcpy(h.centre, pos, 12);
+    for (auto& hp : g_hitAt) if (hp.first == n) { if (g_now - hp.second.t < 1.0) memcpy(h.centre, hp.second.p, 12); hp.first = -1; }
     h.euler[1] = yawDeg * 3.14159265f / 180.f;
     u8* u = nullptr;
     bool ok = false;
@@ -556,8 +622,14 @@ bool Lp1CrumbleLiveBreak(int n, const char* cls, const float pos[3], float yawDe
     g_made++;
     ReleaseSRWLockExclusive(&g_lock);
     Event("door %d (%s) breaks LIVE: uPlanetModel %p on line %d with %s, %s at %.0f %.0f %.0f yaw %.0f", n, cls, u, g_line,
-          d->model.c_str(), kind == 0 ? "LP1 uOm863f::update" : "LP1 uOm8604 variant 4", pos[0], pos[1], pos[2], yawDeg);
+          d->model.c_str(), kind == 0 ? "LP1 uOm863f::update" : kind == 2 ? "LP1 uOm8637::vfunc_63" : "LP1 uOm8604 variant 4", pos[0], pos[1], pos[2], yawDeg);
     return true;
+}
+
+void Lp1CrumbleHitAt(int n, const float p[3]) {   // Crumble5 2026-11-28 (game thread)
+    for (auto& hp : g_hitAt) if (hp.first == n || hp.first < 0) { hp.first = n; memcpy(hp.second.p, p, 12); hp.second.t = g_now; return; }
+    HitAt h; memcpy(h.p, p, 12); h.t = g_now;
+    g_hitAt.push_back({n, h});
 }
 
 void Lp1CrumbleLiveReset(int n) {

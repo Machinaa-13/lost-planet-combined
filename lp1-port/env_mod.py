@@ -443,7 +443,17 @@ EXPOSURE_FIX = {
 # s104 has it. Changing it changes the stage's neutral image, so its LP1 look (lp1_look_fit.json) is refitted with it;
 # Mission 2 stages keep theirs (Chris 2026-11-24: Missions 0 / 1 first, others no worse).
 LP1_FOG_STAGES = {"s104"}
-LP1_FOG_GAIN = 2.0
+# Lumen7 2026-11-28: what fogs s104 is LP2's MATERIAL fog (the fog table every scenery / sea / backdrop / sprite shader
+# reads; hiding uColorFog's post pass changes nothing), and the table variants never read fFogDensity (Fog's shader
+# reflection): the amount is the curve itself. min(t / density, 1) therefore reached 1.0 at 130 m and stayed there,
+# with the colour x2 brighter than the lit snow: the far sea and the icebergs went white within ~300 m. LP1 is
+# f = min(t, density) of its plain colour, mixed before its x0.5 HDR encode. s104's scenery is lightmap-lit, and our
+# lightmap path has no x0.5 (--light-scale only scales the dynamic lights), so LP1's own colour x1 keeps LP1's fog /
+# scenery ratio. Measured (25 review views, LP1 grade, work\scratch\lumen7): x0.5 left the far sea / sky too dark
+# (z_roof_top luma 120, LP1 154), x1 134 with the iceberg and grey sea as LP1's; x2 + the old curve: white.
+# LP1_FOG_OLD=1 = Lumen4's curve / colour x2; LP1_FOG_GAIN overrides the colour gain.
+LP1_FOG_OLD = os.environ.get("LP1_FOG_OLD") == "1"
+LP1_FOG_GAIN = 2.0 if LP1_FOG_OLD else float(os.environ.get("LP1_FOG_GAIN", "1.0"))
 LP1_LOOK_EXPOSURE = 2.48
 LP1_LOOK_FOG_GAIN = 2.0
 LP1_LOOK_XS = [0.0, 0.02, 0.05, 0.09, 0.14, 0.22, 0.4, 1.0]
@@ -610,11 +620,13 @@ def patch_filter(d, env, filters="off", midgray=None, lum=None, lp1_fog=False):
         fog_gain = LP1_FOG_GAIN
         D = min(1.0, max(0.05, fc[3]))
         xs = [0, D / 4, D / 2, 3 * D / 4, D, D + (1 - D) / 3, D + 2 * (1 - D) / 3, 1]
-        cv = curve_val(xs, [min(x / D, 1.0) for x in xs])
+        ys = [min(x / D, 1.0) for x in xs] if LP1_FOG_OLD else [min(x, D) for x in xs]   # Lumen7 2026-11-28
+        cv = curve_val(xs, ys)
         for i, r in enumerate(s.recs):
             if s.name(r) == "mDistanceCurve":
                 setval[i] = cv
-        log.append("LP1 fog: distance curve min(t / %.2f, 1) (x density = LP1's clamp(t, 0, density)), colour x%.1f" % (D, fog_gain))
+        log.append("LP1 fog: distance curve %s (LP1's clamp(t, 0, density); the table fog ignores the density), colour x%.1f" % (
+            ("min(t / %.2f, 1)" if LP1_FOG_OLD else "min(t, %.2f)") % D, fog_gain))
     fc = [x * fog_gain for x in fc[:3]] + [fc[3]]
     n = 0
     for i, r in enumerate(s.recs):

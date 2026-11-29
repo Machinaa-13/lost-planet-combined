@@ -568,6 +568,19 @@ bool LeaderAct(Npc& n, unsigned b, const char* nm) {
             NpcEndGesture(n, nm);   // Leader 2026-11-26
             if (!n.virt && n.handle >= 0 && Lp1SquadMoveTo(n.handle, to, true, nm)) {   // LP1 goes at 3.78 m/s: our run
                 Note("%s: leader act (2, %u): runs to %.0f %.0f %.0f and waits there (LP1)", nm, b, to[0], to[1], to[2]);
+                // Crumble4 2026-11-28 (Chris: "that man hatch explodes randomly"): LP1's script waits while the act is busy,
+                // and (2, 2) is the run to the hatch + the kneel there. Ours went on at once: with you quick to h5 the
+                // leader started (2, 3) / (2, 4) 4.5 m short of the hatch and 14/2 burst it with nobody at it (his
+                // 11:57:08 run). Now the script waits for the arrival and the (2, 2) kneel, as LP1.
+                if (b == 2 && Lp1LeaderMotOn()) {
+                    float p[3];
+                    NpcPos(n, p);
+                    float dx = to[0] - p[0], dz = to[2] - p[2];
+                    memcpy(n.gestureTo, to, 12);
+                    n.gestureAfterMove = 2;
+                    n.waitKind = 2;
+                    n.waitUntil = NpcNow() + sqrtf(dx * dx + dz * dz) / 300.f + 8.0;
+                }
                 return true;
             }
         }

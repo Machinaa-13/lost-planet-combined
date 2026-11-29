@@ -29,6 +29,7 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
 Json DemoFogCommand(const std::vector<std::string>& args, const std::string& agent);  // Fog 2026-11-24: src\lp1\lp1_demofog.cpp
 Json FxCommand(const std::vector<std::string>& args, const std::string& agent);  // Flake 2026-11-04: src\lp1\lp1_fx.cpp
 Json ZoneColorCommand(const std::vector<std::string>& args, const std::string& agent);
+Json SnowFeelCommand(const std::vector<std::string>& args, const std::string& agent);  // SnowFeel 2026-11-28: src\lp1\lp1_snowfeel.cpp
 Json VsModelCommand(const std::vector<std::string>& args, const std::string& agent);  // VsModel2 2026-11-26: src\lp1\lp1_vsmodels.cpp  // Geo 2026-11-26: src\lp1\lp1_zonecolor.cpp
 Json ClockCommand(const std::vector<std::string>& args, const std::string& agent, bool unsafe);  // Clock 2026-11-06: src\door\clock.cpp
 Json MemWatchCommand(const std::vector<std::string>& args);  // Crash 2026-11-28: src\door\memwatch.cpp (hardware data watchpoints)
@@ -65,6 +66,7 @@ const char* kHelp =
     "demofog [status]|set <dtype> <ctype> <r> <g> <b> <dens> <start> <end> [render]|off|tune <name> <v>|reload; "  // Fog 2026-11-24: LP1 cut-scene fog
     "fx status|on|off|reload|spawn <efl> [x y z]; "  // Flake 2026-11-04
     "zonecolor [status]|at <x> <y> <z>|reload; "
+    "snowfeel [status]|cover <0..255|auto>|rate <ticks>|reload; "  // SnowFeel 2026-11-28: snow on Wayne, kicked-up snow
     "vsmodel [status]|joints <unit addr|you>; "  // VsModel2 2026-11-26: LP1 VS models, joint dump  // Geo 2026-11-26: LP1 SceneBox effect colour per zone
     "time pause [all]|resume|step [N] [dt]|scale <0.05..8>|uncap on|off|read; "  // Clock 2026-11-06
     "read frametimes; frametimes reset; "  // Smooth 2026-11-06
@@ -305,6 +307,7 @@ Json Handle(const Json& req) {
     if (cmd == "time") return ClockCommand(args, agent, unsafe);  // Clock 2026-11-06: time control (src\door\clock.cpp)
     if (cmd == "fx") return FxCommand(args, agent);  // Flake 2026-11-04: LP1 effects (src\lp1\lp1_fx.cpp)
     if (cmd == "vsmodel") return VsModelCommand(args, agent);  // VsModel2 2026-11-26: LP1 VS models (src\lp1\lp1_vsmodels.cpp)
+    if (cmd == "snowfeel") return SnowFeelCommand(args, agent);  // SnowFeel 2026-11-28: src\lp1\lp1_snowfeel.cpp
     if (cmd == "zonecolor") return ZoneColorCommand(args, agent);  // Geo 2026-11-26: LP1 zone effect colour (src\lp1\lp1_zonecolor.cpp)
     if (cmd == "lights") return LightsCommand(args, agent);  // Lumen2 2026-11-03: LP1 look (src\lp1\lp1_lights.cpp)
     if (cmd == "demofog") return DemoFogCommand(args, agent);  // Fog 2026-11-24: LP1 cut-scene fog (src\lp1\lp1_demofog.cpp)
