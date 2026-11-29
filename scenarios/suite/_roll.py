@@ -62,7 +62,7 @@ def go_home(s, home, settle=0.8):
     s.teleport(*home, settle=settle)
 
 
-def wait_until(fn, timeout, every=0.02):
+def wait_until(fn, timeout, every=0.04):
     t0 = time.time()
     while time.time() - t0 < timeout:
         if fn():
