@@ -343,6 +343,7 @@ struct Unit {
     float lifePrev = -1.f;
     bool dying = false;               // GreenEye2 2026-11-29: life reached 0 -> LP1's death act (4, 0) (Death below)
     float deathT = 0.f;               // seconds since then
+    volatile LONG coreHit = 0;        // GreenEye2 test (door `mission ak10 core`): next step = the core's last hit
     long weakTotal = 0, armourTotal = 0;
     float absorbed = 0.f;
     // status
@@ -1197,7 +1198,13 @@ bool Ours(u8* self, Unit** out) {
 using Slot178_t = int(__fastcall*)(u8* self, void* edx, void* hit);
 Slot178_t g_orig178;
 bool g_armour = true;
-bool g_death = true;   // GreenEye2 2026-11-29: [LP1Test] GreenEyeDeath (0 = never dies, as before)
+// GreenEye2 2026-11-29: [LP1Test] GreenEyeDeath: 1 (default) = LP1's death on LP1 stages other than s223, where the
+// Green Eye is a boss fight; 0 = never; 2 = also on s223 (test). Design (Chris 2026-11-29): the Green Eye is NOT
+// killable in Mission 0 (s223): its parts / halos / T-ENG drops stay, the core can be shot, life keeps the floor of 1.
+// (LP1 itself could kill it there at stage 2, and nothing else would end Mission 0: its clear is the Green Eye's own
+// script cmd 0x10, and no requestMissionClear caller handles a dead uAk10.) Door `mission ak10 death 0|1|2`.
+int g_death = 1;
+bool DeathHere() { return g_death == 2 || (g_death == 1 && g_stage != "s223"); }
 long g_deaths = 0;
 float LifeGet(u8* u) {
     __try { return ((float(__thiscall*)(u8*))0x009B6F80)(u); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1.f; }
@@ -1228,6 +1235,7 @@ void Armour(Unit& s) {
     if (!g_armour) return;
     float life = LifeGet(s.unit);
     LONG weak = InterlockedExchange(&s.weakHits, 0), arm = InterlockedExchange(&s.armourHits, 0);
+    if (InterlockedExchange(&s.coreHit, 0)) { LifeSet(s.unit, 0.5f); life = 0.5f; weak++; }   // GreenEye2 test: as a weak hit to 0.5
     s.weakTotal += weak; s.armourTotal += arm;
     if (life < 0.f) return;
     if (s.lifePrev >= 0.f && life < s.lifePrev && !weak && life > -1e6f) {
@@ -1244,7 +1252,7 @@ void Armour(Unit& s) {
     // old floor of 1.
     if (life < 1.f && life > -1e6f && !s.dying) {
         Lp1GeState ge;
-        if (g_death && Lp1ToughGeState(s.unit, &ge) && ge.stage == 2) {
+        if (DeathHere() && Lp1ToughGeState(s.unit, &ge) && ge.stage == 2) {
             LifeSet(s.unit, 0.f);
             life = 0.f;
             s.dying = true;
@@ -1596,7 +1604,7 @@ void Lp1Ak10Install() {
     }
     BodyDataInit();
     g_armour = GetPrivateProfileIntW(L"LP1Test", L"Ak10Armour", 1, ini.c_str()) != 0;
-    g_death = GetPrivateProfileIntW(L"LP1Test", L"GreenEyeDeath", 1, ini.c_str()) != 0;   // GreenEye2 2026-11-29
+    g_death = GetPrivateProfileIntW(L"LP1Test", L"GreenEyeDeath", 1, ini.c_str());   // GreenEye2 2026-11-29 (see DeathHere)
     g_se = GetPrivateProfileIntW(L"LP1Test", L"Ak10Se", 1, ini.c_str()) != 0;
     g_clear = GetPrivateProfileIntW(L"LP1Test", L"Ak10Clear", 1, ini.c_str()) != 0;
     Lp1MissionAddHook(&kHook);
@@ -1632,7 +1640,7 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
         u8* u = (u8*)(uintptr_t)strtoul(args[2].c_str(), nullptr, 0);  // (life to 0.5 as a weak hit would leave it: Armour then
         AcquireSRWLockShared(&g_uLock);                                // runs LP1's death at stage 2, the floor of 1 before)
         Unit* s = Find(u);
-        if (s) { InterlockedIncrement(&s->weakHits); LifeSet(u, 0.5f); }
+        if (s) InterlockedExchange(&s->coreHit, 1);   // applied in the unit's own step (Armour): no race with other life writers
         ReleaseSRWLockShared(&g_uLock);
         j["core_hit"] = s != nullptr;
     }
@@ -1641,7 +1649,8 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
         if (args.size() > 3) g_volumeScale = (float)atof(args[3].c_str());
     }
     j["contact_scale"] = g_contactScale; j["volume_scale"] = g_volumeScale;
-    j["deaths"] = (double)g_deaths;   // GreenEye2
+    if (args.size() >= 3 && _stricmp(args[1].c_str(), "death") == 0) g_death = atoi(args[2].c_str());   // GreenEye2 test switch
+    j["deaths"] = (double)g_deaths; j["death_mode"] = (double)g_death; j["death_here"] = DeathHere();   // GreenEye2
     j["lunge_staggers"] = (double)g_staggers; j["hit_reactions"] = HitReactionsLp1() ? "LP1" : "LP2";   // Tough4
     {
         AcquireSRWLockShared(&g_dataLock);
