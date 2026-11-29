@@ -172,6 +172,7 @@ struct Member {
     void* pausedThink = nullptr;
     float faceYaw = 0.f;
     bool facing = false;
+    float faceRate = 360.f;    // Squad9 2026-11-29: deg/s of the facing turn (Lp1SquadTurn: LP1's act 0x1100 time)
     bool sided = false, logged = false;
     double lastProgress = 0, busyUntil = 0, lastCatchUp = 0;
     int stuckCount = 0, slot = 0;
@@ -211,6 +212,7 @@ struct Member {
     double vsLegAt = 0;
     float slide = 0.f;                       // Squad5 2026-11-25: walk speed (cm/s) we move it at ourselves (0 = its acts move it)
     double stuckSince = 0;                   // Squad3 2026-11-24: blocked since (the fallback)
+    bool holdAfterJump = false;              // Squad9 2026-11-29: a script jump from Hold: hold where it lands
     double settleUntil = 0;                  // Squad3 2026-11-24: stopping after a move, brain back after
     float stuckPos[3] = {};
     float startY = 0.f, lastY = 0.f;         // Squad3 2026-11-24: a drop move (goal far below): where it started / last frame
@@ -972,6 +974,7 @@ bool CatchUpSpot(const float mp[3], double now, int skip, float out[3]) {
 void StartMove(Member& m, const float goal[3], bool run) {
     m.fightTgt = nullptr;   // Squad3 2026-11-24: a scripted move ends a fight (LP1's fight loops end before their moves)
     m.lp1Shot = false;      // Squad8 2026-11-28
+    m.holdAfterJump = false;   // Squad9 2026-11-29
     m.stuckSince = 0;
     { float p[3]; if (Pos(m.unit, p)) { m.startY = p[1]; m.lastY = p[1]; } }
     m.advance = 0;
@@ -1142,6 +1145,11 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     }
     case kLp1SquadHold: {
         if (m.driving && now < m.settleUntil) break;   // Squad3 2026-11-24: settling after a move
+        if (m.holdAfterJump) {   // Squad9 2026-11-29: a script jump (LP1 ACTW 0x400) from here: no drive back to the
+            if (now < m.jumpUntil) break;   // take-off while in the air; then this is the hold point
+            m.holdAfterJump = false;
+            Pos(m.unit, m.goal);
+        }
         u8* tgt = nullptr;
         Rd(m.unit + 0x1194, &tgt);
         if (tgt) m.busyUntil = now + 2.0;   // fighting: let the brain place itself
@@ -1217,8 +1225,10 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     default:
         if (m.driving) ResumeBrain(m);
     }
-    if (m.facing && !m.driving) {
-        TurnToward(m, m.faceYaw, dt, 360.f);
+    // Squad9 2026-11-29: also while still driving in Hold (the 0.6 s settle after an arrival): LP1's turn before the
+    // next leg starts right at the arrival (Lp1SquadTurn)
+    if (m.facing && (!m.driving || m.mode == kLp1SquadHold)) {
+        TurnToward(m, m.faceYaw, dt, m.faceRate);
         float d = m.faceYaw - YawOf(m.unit);
         while (d > 180.f) d -= 360.f;
         while (d < -180.f) d += 360.f;
@@ -1423,7 +1433,29 @@ bool Lp1SquadFace(int h, float yawDeg, const char* who) {
     if (!m || !Present(*m)) return false;
     m->faceYaw = yawDeg;
     m->facing = true;
+    m->faceRate = 360.f;
     Event("%s: member #%d faces %.0f deg", Who(who), m->recordId, yawDeg);
+    return true;
+}
+// Squad9 2026-11-29: LP1's act 0x1100 outside a fight: the member stands and turns to its move target before the next
+// leg (run / jump) starts; the leg waits for it (lp1_events.cpp NpcLegTurn). The turn takes `seconds` (LP1's time).
+bool Lp1SquadTurn(int h, float yawDeg, float seconds, const char* who) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Member* m = g_active ? At(h) : nullptr;
+    if (!m || !Present(*m) || m->vs) return false;
+    float e = yawDeg - YawOf(m->unit);
+    while (e > 180.f) e -= 360.f;
+    while (e < -180.f) e += 360.f;
+    if (m->mode == kLp1SquadMove) {   // still on a leg: stop there (the script moved on: LP1's next act replaces it)
+        float p[3];
+        if (Pos(m->unit, p)) memcpy(m->goal, p, sizeof(p));
+        m->mode = kLp1SquadHold;
+        if (m->driving) { SafeReq(m->unit, 0, 0); m->settleUntil = Now() + 0.6; }
+    }
+    m->faceYaw = yawDeg;
+    m->facing = true;
+    m->faceRate = seconds > 0.05f ? (fabsf(e) / (seconds * 0.8f) > 90.f ? fabsf(e) / (seconds * 0.8f) : 90.f) : 720.f;   // done a little before the time
+    Event("%s: member #%d turns %.0f deg to %.0f in %.2f s (LP1 act 0x1100)", Who(who), m->recordId, e, yawDeg, seconds);
     return true;
 }
 bool Lp1SquadSetMode(int h, int mode, const char* who) {
@@ -1554,13 +1586,22 @@ bool Lp1SquadFaceTarget(int h) {
 }
 // LP1 act 0x0400 (mode 0 step 4): the squad's jump, e.g. up the 1.3 m step out of s223's pit to hm41_move[0x3C]
 // (C73080 "ACTW 400" right after turning to it). LP2 humans have the same act: (0, [LP1Test] SquadJumpAct = 4).
-bool Lp1SquadJump(int h) {
+bool Lp1SquadJump(int h, const float* faceTo) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Member* m = Fighter(h);
     if (!m || !g_jumpAct) return false;
     double now = Now();
     if (now < m->jumpUntil) return true;
     PauseBrain(*m);
+    // Squad9 2026-11-29: LP1's ACTW 0x400 comes after its act 0x1100 turned the member to the move target (s223 split-up:
+    // out of the pit toward hm41_move[0x3C]); ours jumped along the run it came in on (south) and fell back into the pit
+    if (faceTo) {
+        float q[3];
+        if (Pos(m->unit, q) && (faceTo[0] - q[0]) * (faceTo[0] - q[0]) + (faceTo[2] - q[2]) * (faceTo[2] - q[2]) > 100.f)
+            SafeEuler(m->unit, atan2f(faceTo[0] - q[0], faceTo[2] - q[2]));
+        m->facing = false;
+    }
+    if (m->mode == kLp1SquadHold) m->holdAfterJump = true;   // Squad9: hold where it lands, not back at the take-off
     bool ok = SafeReq(m->unit, 0, g_jumpAct);
     m->jumpUntil = now + 1.2;
     m->lastProgress = 0;

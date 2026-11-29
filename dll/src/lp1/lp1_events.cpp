@@ -392,6 +392,7 @@ struct Npc {
     float home[3] = {}, wander[3] = {};
     bool hasHome = false, wanderOn = false, wanderMoving = false;
     double wanderSince = 0;
+    double turnBusyUntil = 0;    // Squad9 2026-11-29: LP1's act 0x1100 (turn to the move target) is busy until then
 };
 std::vector<Npc> g_npcs;
 std::string g_npcStage;
@@ -420,6 +421,8 @@ void NpcMoveTo(Npc& n, bool run);   // Script3 2026-11-03: used by condition 3 b
 float g_ledgeOut = 150.f;          // Squad3 2026-11-24: [LP1Test] NpcLedgeOut (cm past the ledge point)
 float g_npcShotUp = 60.f;          // Squad8 2026-11-28: [LP1Test] NpcShotUp (cm over the move target an ACT 0x2500 wire aims)
 int g_leaderAtFoot = 1;            // Squad8 2026-11-28: [LP1Test] LeaderStartAtFoot (see LeaderAct (2, 0))
+int g_npcLegTurn = 1;              // Squad9 2026-11-29: [LP1Test] NpcLegTurn (a member's leg starts with LP1's act 0x1100 turn)
+float g_npcJumpSec = 1.58f;        // Squad9 2026-11-29: [LP1Test] NpcJumpSeconds (LP1's ACTW 0x400 act length)
 bool g_npcLedge = true;             // Script3 2026-11-03: [LP1Test] NpcLedge (condition 3 walks to the ledge, ACT 0x45xx drops)
 
 bool NpcCond(Npc& n, unsigned c, unsigned b, unsigned v) {
@@ -778,6 +781,35 @@ void NpcRestartRoot(Npc& n) {
     n.calls.push_back(f);
 }
 
+// Squad9 2026-11-29: LP1's ACT 0x1100 is a turn act, and the next ACTW (a run / walk leg, the jump) starts when it ends.
+// Real LP1 s223 split-up (Squad6's game\LP1x tour, 0.25 s samples, six members): before every leg and before the jump
+// out of the pit the member stands in act 0x1100 for 0.5-0.75 s (turns of 45-69 deg) / 0.75-1.0 s (138-163 deg), 25 of 25
+// legs (the scripts ask for it whenever the member is more than 45 / 113 LP1 units = 4 / 10 deg off: IFNOT 9 0x2D / 0x71,
+// yawAngleTo 4096 per turn); ACTW 0x400 lasts 1.5-1.75 s. Ours turned at once (NpcFace) and ran / jumped the same
+// frame along the way it came in: the jump out of the pit went south and fell back in, and the walk path's own jump from
+// there stuck 5-7 s at the pit wall (14/10 20.1 s after 14/1, 2 of 20 runs).
+void NpcTurnAct(Npc& n, const char* nm) {
+    Lp1SquadMember m;
+    if (!Lp1SquadGet(n.handle, &m) || !m.present || !m.alive) return;
+    float dx = n.target[0] - m.pos[0], dz = n.target[2] - m.pos[2];
+    if (dx * dx + dz * dz < 100.f) return;
+    float want = atan2f(dx, dz) * 180.f / 3.14159265f, e = want - m.yaw;
+    while (e > 180.f) e -= 360.f;
+    while (e < -180.f) e += 360.f;
+    float secs = 0.45f + fabsf(e) / 450.f;   // LP1x: ~0.55 s at 50 deg, ~0.8 s at 155 deg; never under 0.5 s
+    if (secs < 0.5f) secs = 0.5f;
+    if (Lp1SquadTurn(n.handle, want, secs, nm)) n.turnBusyUntil = NpcNow() + secs;
+}
+// true = the ACTW waits for the turn act (it runs again after it)
+bool NpcTurnBusy(Npc& n, bool leg) {
+    if (!g_npcLegTurn || !leg || n.leader || n.virt || n.handle < 0) return false;
+    double now = NpcNow();
+    if (now >= n.turnBusyUntil) return false;
+    n.waitKind = 1;
+    n.waitUntil = n.turnBusyUntil;
+    return true;
+}
+
 // one think update: run until a yield (LP1 0x006CFBD0 returns 1)
 void NpcStep(Npc& n, float dt30) {
     char nm[64];
@@ -905,7 +937,10 @@ void NpcStep(Npc& n, float dt30) {
             }
             if (a[0] == 0x400 && !n.virt && n.handle >= 0) Lp1SquadJump(n.handle);   // Squad3 2026-11-24: LP1 jump
             if ((a[0] & 0xFF) == 0 && ((a[0] >> 8) & 0xFF) == 0x11 && !n.leader && !n.virt && n.handle >= 0)
-                NpcFace(n, n.target, nm);   // Squad3 2026-11-24: LP1 act 0x1100 = turn to the move target (members too)
+            {   // Squad3 2026-11-24: LP1 act 0x1100 = turn to the move target (members too)
+                if (g_npcLegTurn) NpcTurnAct(n, nm);   // Squad9 2026-11-29: a turn act with LP1's time; the next ACTW waits
+                else NpcFace(n, n.target, nm);
+            }
             if ((a[0] & 0xFF) == 0 && ((a[0] >> 8) & 0xFF) == 0x28 && n.leader && g_npcStage == "s223" && !n.virt && n.handle >= 0 &&
                 GetPrivateProfileIntW(L"LP1Test", L"LeaderActs", 1, (g_gameDir + L"\\LPC.ini").c_str())) {
                 // Gait 2026-11-08: LP1's leader walks on after his climb onto the walkway (act 0x2800 -> 0x7800, real LP1
@@ -939,17 +974,18 @@ void NpcStep(Npc& n, float dt30) {
             }
             return;
         case 0xA: {                         // ACTW: action and wait; 0x13xx / 0x14xx = walk / run to the move target
+            unsigned hi = (a[0] >> 8) & 0xFF;
+            if (NpcTurnBusy(n, (a[0] & 0xFF) == 0 && (hi == 0x13 || hi == 0x14 || hi == 0x04))) return;   // Squad9: after LP1's turn act
             fr.pc++;
             NpcEndGesture(n, nm);           // Leader 2026-11-26
-            unsigned hi = (a[0] >> 8) & 0xFF;
             if (!n.virt && n.handle >= 0) {   // Sound8 2026-11-28: the LP1 motion sounds of a turn / ledge drop (lp1_unitsfx.cpp)
                 void Lp1UnitSfxSquadAct(int handle, unsigned act, const float* target);
                 Lp1UnitSfxSquadAct(n.handle, a[0], Lp1SquadFighting(n.handle) ? nullptr : n.target);   // a fight's turn: to the target
             }
             if ((a[0] & 0xFF) == 0 && (hi == 0x13 || hi == 0x14)) NpcMoveTo(n, hi == 0x14);
             else {
-                if (a[0] == 0x400 && !n.virt && n.handle >= 0) Lp1SquadJump(n.handle);   // Squad3 2026-11-24: LP1 jump (ACTW 400)
-                n.waitKind = 1; n.waitUntil = now + 1.0;
+                if (a[0] == 0x400 && !n.virt && n.handle >= 0) Lp1SquadJump(n.handle, g_npcLegTurn && !n.leader ? n.target : nullptr);   // Squad3 2026-11-24: LP1 jump (ACTW 400); Squad9: at the move target
+                n.waitKind = 1; n.waitUntil = now + (a[0] == 0x400 && g_npcLegTurn && !n.leader ? g_npcJumpSec : 1.0);   // Squad9: LP1's jump act time
             }
             return;
         }
@@ -1171,6 +1207,8 @@ void Lp1EventsInstall() {
     g_ledgeOut = (float)GetPrivateProfileIntW(L"LP1Test", L"NpcLedgeOut", 150, ini.c_str());   // Squad3 2026-11-24
     g_npcShotUp = (float)GetPrivateProfileIntW(L"LP1Test", L"NpcShotUp", 60, ini.c_str());     // Squad8 2026-11-28
     g_leaderAtFoot = GetPrivateProfileIntW(L"LP1Test", L"LeaderStartAtFoot", 1, ini.c_str());   // Squad8 2026-11-28
+    g_npcLegTurn = GetPrivateProfileIntW(L"LP1Test", L"NpcLegTurn", 1, ini.c_str());          // Squad9 2026-11-29
+    { wchar_t jb[32]; GetPrivateProfileStringW(L"LP1Test", L"NpcJumpSeconds", L"1.58", jb, 32, ini.c_str()); g_npcJumpSec = (float)_wtof(jb); }   // Squad9
     g_npcGameClock = GetPrivateProfileIntW(L"LP1Test", L"NpcGameClock", 1, ini.c_str()) != 0;   // Squad6 2026-11-26
     g_leaderWatch = GetPrivateProfileIntW(L"LP1Test", L"LeaderWatch", 1, ini.c_str()) != 0;      // Squad6 2026-11-26
     g_leaderWatchR = (float)GetPrivateProfileIntW(L"LP1Test", L"LeaderWatchCm", 2400, ini.c_str());

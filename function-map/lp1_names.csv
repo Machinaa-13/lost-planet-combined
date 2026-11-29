@@ -630,3 +630,5 @@ address,kind,namespace,name,confidence,evidence
 0x0083CF40,function,uHuman,footEffectId,high,"SnowFeel 2026-11-28: vfunc_225: water 0x4000116 (hm__46), you 0x4000026 (hm__00), others 0x400002B (hm__50)"
 0x0083CF80,function,uHuman,bodyHitEffectId,high,"SnowFeel 2026-11-28: vfunc_228: 0x4000029 (hm__03), water 0x4000119"
 0x0083CE80,function,uHuman,footMarkAndPuff,high,"SnowFeel 2026-11-28: vfunc_221 (joint, id, material, pos, ..): if joint = left / right foot (vtable 0x394 / 0x398): createFootMark(0/1) + 0x0067ECE0(0x4000030 you / 0x31 others)"
+0x007007B0,function,uCoord,yawAngleToPoint,medium,"thiscall (unit; point*): yawAngleTo(unit +0x40 quat, unit +0x30 pos, point), 4096 per turn; cThinkNpc cond 9 (facing the move target within b) (Squad9 2026-11-29)"
+0x00686170,function,uCharacter,getTargetPoint,medium,"thiscall (unit; out*): copies unit +0xC80..+0xC88 (the NPC move / turn target point) (Squad9 2026-11-29)"

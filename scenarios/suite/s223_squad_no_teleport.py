@@ -47,7 +47,16 @@ def run(s):
     s.number("fallbacks", sq.get("fallbacks", -1))
     # Squad5 2026-11-25: LP1's window (game\LP1i 7.6..15.3 s) and no fallback at all (the glass hatch box stopped
     # every member at z -52691 before; LP2w x3: worst 14.8 / 13.6 / 14.4 s, 0 fallbacks)
-    s.check("the last inside LP1's window (<= 16 s of 14/1)", worst <= 16.0, worst=worst, flags=late)
+    # Squad9 2026-11-29: LP1's window from all seven LP1 runs we have (relative to 14/1): first flag 7.6..11.2 s, last
+    # 14.1..17.8 s (LP1i 7.6-15.3, Parity run 1 11.2-14.1, Squad6's LP1x 9.5-17.8, Retour a-d 8.3-15.2 / 9.5-14.7 /
+    # 9.9-15.9 / 8.3-17.4). Ours before team/squad9 (20 runs): first 6.4..7.1, last 12.5..20.1 (a script jump out of the
+    # pit that fell back in, then the walk path's jump stuck at the pit wall). Each leg now starts with LP1's act 0x1100
+    # turn and the jump lasts LP1's 1.58 s (NpcLegTurn / NpcJumpSeconds).
+    first = min([v for v in late.values() if v is not None] or [0])
+    s.number("split_up_after_14_1_first", first, " s")
+    s.check("the last inside LP1's window (<= 18.5 s of 14/1; LP1 14.1..17.8)", worst <= 18.5, worst=worst, flags=late)
+    # (the first is a number only: when all six roll LP1's 0-1 s wait (1 in 64) ours gives 6.8-7.0 s; LP1's seven runs
+    # never had that)
     s.check("no fallback teleports (lead: drive them to zero)", sq.get("fallbacks", 1) == 0, fallbacks=sq.get("fallbacks"))
     s.check("no teleport of ours except the logged out-of-view fallbacks", sq.get("teleportsOurs", 1) == sq.get("fallbacks", 0),
             teleports=sq.get("teleportsOurs"), fallbacks=sq.get("fallbacks"))
