@@ -9,6 +9,7 @@ nativePC\\lpc\\<stage>\\env\\lp1_look.txt for the DLL (src\\lp1\\lp1_interior.cp
     in  R|G|B x0..x7 y0..y7      inside (lp1_interior.py's zones; the DLL blends them over 0.75 s)
     charlight <rig> <stage>      scale of the lights on characters (LOOK_EXTRA)
     bloom <thr> <r> <g> <b>      LP1's bloom (LOOK_EXTRA)
+    adapt <k> <Mref> <Mlo> <Mhi> <tau>   LP1's per-view exposure around lum (LOOK_EXTRA; Lumen8 2026-11-29)
     w out|in w0..w7              the zone's pixel mass at the 8 x points: [LP1Look] FilterGamma keeps the mean
                                  output luma (brightness) with it
 
@@ -54,7 +55,14 @@ LOOK_EXTRA = {
     # Lumen4 2026-11-24: Mission 1 the same way: LP1's player is a dark silhouette in s104's blizzard and s111's caves,
     #   ours at rig 1 was lit pale (s111 start 2.4 x LP1's mean luma, 0.9 x at 0.3; crops scratch\lumen4\crops104 / 111)
     "s104": dict(charlight=(0.3, 1.0)),
-    "s111": dict(bloom=(0.8, 1.2, 1.2, 1.2), charlight=(0.3, 1.0)),
+    # Lumen8 2026-11-29: LP1's per-view exposure. LP1's uToneMapFilter (s111: mMiddleGray 0.22, limits 0.18 .. 1.1)
+    #   adapts: picture x mid / clamp(La). La measured in real LP1 (LP1r) at 30 views by pinning min = max = X in the
+    #   same paused frame (work\scratch\lumen8\lp1exp.py / lafit.py): La 0.19 .. 0.33 (dark tunnel near the 0.18
+    #   floor, core view b04 0.33). Against LP2's own measured mAvgLuminance M (+0x44, the inverse of the scene
+    #   luminance) at the same views: La = max(0.21, 0.607 M^-0.6), rms 0.088 in log (constant: 0.119). So the
+    #   exposure is lum x (min(M, 5.87) / 5.28)^0.6: 5.87 = where LP1 reaches its floor, 5.28 = the geometric mean over
+    #   the look fit's 20 views (the fit's average brightness stays). tau 0.5 s.
+    "s111": dict(bloom=(0.8, 1.2, 1.2, 1.2), charlight=(0.3, 1.0), adapt=(0.6, 5.28, 0.5, 5.87, 0.5)),
 }
 
 
@@ -130,6 +138,8 @@ def text(stage, fit, identity=False):
         lines.append("charlight %g %g" % ex["charlight"])
     if ex.get("bloom"):
         lines.append("bloom %g %g %g %g" % ex["bloom"])
+    if ex.get("adapt") and not identity:   # Lumen8 2026-11-29 (the identity file = the fit input: fixed lum)
+        lines.append("adapt %g %g %g %g %g" % ex["adapt"])
     for zone, key in (("out", "out"), ("in", "inside")):
         for c, ys in zip("RGB", fit[key]):
             ys = xs if identity else ys
