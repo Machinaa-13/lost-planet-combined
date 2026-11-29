@@ -66,10 +66,62 @@ def stage_lum(stage, fit):
     return fit.get("lum")
 
 
+# Lumen7 2026-11-28: LP1's own grade outside. A CDF fit of our hazy frames onto LP1's learned a concave top (our snow
+# and the camera-weather haze squeezed into 180-200: an even grey veil), where LP1's uLevelCorrectFilter is convex there
+# (gain inWhite / outWhite, then x^(1 / gamma) per channel: it spreads the top, so LP1's haze reads as bright patches over
+# crisp snow). "lp1grade" in lp1_look_fit.json = LP1's level-correct values + a "pre" curve (our identity-look picture
+# -> LP1's picture before its level correct, CDF per channel on scene-only frames: weather hidden in both games); the
+# outside curves are LP1's formula over the pre curve at "xs" (the DLL keeps one x set per channel for out and in, so
+# the inside curves and the pixel-mass weights are resampled at those points). Fit: work\scratch\lumen7\mkgrade.py.
+def lc_eval(lc, c, x):
+    inB, inW, oB, oW = lc["inB"][c] / 255.0, lc["inW"][c] / 255.0, lc["outB"][c] / 255.0, lc["outW"][c] / 255.0
+    t = min(1.0, max(0.0, (x - inB) / (inW - inB) * (oW - oB) + oB))
+    return t ** (1.0 / lc["gamma"][c]) if t > 0 else 0.0
+
+
+def interp(x, xs, ys):
+    if x <= xs[0]:
+        return ys[0]
+    for i in range(len(xs) - 1):
+        if x <= xs[i + 1]:
+            d = xs[i + 1] - xs[i]
+            return ys[i] + (ys[i + 1] - ys[i]) * ((x - xs[i]) / d if d > 1e-9 else 1.0)
+    return ys[-1]
+
+
+def rebin(w, old, new):
+    """pixel mass at the old x points -> the new ones (split linearly between the two nearest new points)"""
+    out = [0.0] * len(new)
+    for x, m in zip(old, w):
+        for i in range(len(new) - 1):
+            if x <= new[i + 1] or i == len(new) - 2:
+                t = min(1.0, max(0.0, (x - new[i]) / (new[i + 1] - new[i])))
+                out[i] += m * (1 - t); out[i + 1] += m * t
+                break
+    return out
+
+
+def with_lp1_grade(fit):
+    g = fit.get("lp1grade")
+    if not g:
+        return fit
+    old, xs = fit.get("xs", XS), g["xs"]
+    f = dict(fit, xs=xs)
+    f["out"] = [[min(1.0, lc_eval(g["lc"], c, interp(x, g["pre_xs"], g["pre"][c]))) for x in xs] for c in range(3)]
+    f["inside"] = [[interp(x, old, ys) for x in xs] for ys in fit["inside"]]
+    for k in ("w_out", "w_in"):
+        if fit.get(k):
+            f[k] = rebin(fit[k], old, xs)
+    return f
+
+
 def text(stage, fit, identity=False):
     lum = stage_lum(stage, fit)
+    if not identity:
+        fit = with_lp1_grade(fit)
     xs = fit.get("xs", XS)
     lines = ["# LP1 look for %s (lp1_look.py, Lumen3 2026-11-07): %s" % (stage, "identity curves (fit input)" if identity else fit.get("note", "")),
+             *(["# " + fit["lp1grade"]["note"]] if fit.get("lp1grade") and not identity else []),
              "# views %s; dropped %s" % (" ".join(fit.get("views", [])), " ".join(fit.get("dropped", [])) or "none")]
     if lum:
         lines.append("lum %g" % lum)
