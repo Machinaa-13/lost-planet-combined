@@ -26,13 +26,22 @@ def curves(s):
 def run(s):
     st0 = s.ok("interior", "status")
     g0, f0 = st0.get("filter_gamma", 0.75), st0.get("filter_saturation", 0.5)
+    s.cleanups.append(lambda: s.call("interior", "reload"))   # Lumen8 2026-11-29: runs last: the restored look live at once
     s.cleanups.append(lambda: s.call("write", "ini:LP1Look.FilterGamma", "%g" % g0))
     s.cleanups.append(lambda: s.call("write", "ini:LP1Look.FilterSaturation", "%g" % f0))
     s.cleanups.append(lambda: s.call("interior", "force", "off"))
     s.call("write", "ini:LP1Look.FilterGamma", "1")
     s.call("write", "ini:LP1Look.FilterSaturation", "1")
     s.ok("interior", "force", "0")
-    s.sleep(2.0)
+    # Lumen8 2026-11-29: the DLL reads these ini keys every 10 s; a copy carrying Chris's 0.4 / 0.1 (the train's smoke
+    # copy) was checked at his look after 2 s. Reload the look and wait until the full look is live.
+    s.ok("interior", "reload")
+    for _ in range(30):
+        s.sleep(0.5)
+        st = s.ok("interior", "status")
+        if st.get("filter_gamma") == 1 and st.get("filter_saturation") == 1 and st.get("curves"):
+            break
+    s.sleep(1.0)
     st, c = curves(s)
     s.check("look loaded with an outside curve", bool(st.get("look")) and len(c) == 3, why=st.get("why"))
     if len(c) != 3:
