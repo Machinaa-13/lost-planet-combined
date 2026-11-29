@@ -635,3 +635,14 @@ address,kind,namespace,name,confidence,evidence
 0x00756480,function,uAk09,onPartHit,high,"Sound9 2026-11-29: uAk09 vtable slot 164 (hit data +0x94 == 1, node +0x90): shape index (0x009B2CE0) 0 -> AK_COMMON_00 0 at the hit, 1..0x14 -> 13 (joint 0x73), 0x15..0x18 -> 14 if unit +0x1148 & 0x20 else 13; slot 3 via 0x0068D550"
 0x009B2CE0,function,cHitList,shapeIndex,high,"Sound9 2026-11-29: index of a hit entry in the list (+4 array, +0x14 count), -1 if none; LP2 0x00F99140"
 0x009AE8F0,function,,seSlotToMaterial,medium,"Sound9 2026-11-29: (slot, unit, material): puts the class's SE slot into the stage material table 0x00CD31B0[material] (0x0068BDB0); uOm862e::vfunc_32 does (7 = MT_HAVOK_ROCK, unit, 0xF) on every stage but 0x111"
+0x00779550,function,uAk10,dropTengAtShape,high,"GreenEye2 2026-11-29: (shape) -> FUN_00863900(shape centre, 0x28A, (centre - jointPos(4)) x 10, 4, 600); called first in the part break 0x00781460"
+0x00863900,function,,dropTeng,high,"GreenEye2 2026-11-29: (pos, amount, dir, count) -> count pickups (record 0x00CB2AB0, +0x40 amount split, +0xB8A = 600), dir + 0.6 random spread; LP2 0x00CE3FE0"
+0x00781220,function,uAk10,actMode4Die,high,"GreenEye2 2026-11-29: death act 0: motion 0x6F, fadeBgm(-1,0,30,1), foot shapes off (0x00778F90), busy; motion end -> 0x00703000"
+0x00703000,function,uCharacter,startIceCarcass,high,"GreenEye2 2026-11-29: act (4, 0xE) step 0 (the common Akrid carcass 0x00703250 / 0x007035B0)"
+0x00778F90,function,uAk10,footShapesOff,high,GreenEye2 2026-11-29: hit shapes 0x27..0x2E +0x87 = 0
+0x004EE1E0,function,,effectStripEmitPoint,high,"GreenEye2 2026-11-29: per particle: point of the element's rEffectStrip line (flags 0x20 / 1 / 2 / random), -> 0x00498910 with the owner when flags 0x40"
+0x00498910,function,rEffectStrip,pointOnOwner,high,"GreenEye2 2026-11-29: strip point + normal -> world, skinned by the owner (0x0049B720) or the unit's joint (+0xC1)"
+0x004E3FF0,function,,effectType6Build,high,"GreenEye2 2026-11-29: type-6 element particle init: 0x004E4170 path, points copied (type 6 = type-1 ribbon on a generated straight path)"
+0x004E4170,function,,effectType6PathInit,high,"GreenEye2 2026-11-29: path length +0x150 +- +0x154 / segments, -> path builder 0x004E4340"
+0x00C521C8,label,,str_gXfLightMapScale,high,GreenEye2 2026-11-29: name of shader param slot 0x00D47DA4 (the character glow colour = XfSamplerLightMap scale)
+0x00D47DA4,label,,g_paramLightMapScale,high,GreenEye2 2026-11-29: shader param slot of gXfLightMapScale (set 0x00470780; written by uCharacter::vfunc_19 0x0070A900)

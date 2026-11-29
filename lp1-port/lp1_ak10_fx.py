@@ -25,6 +25,21 @@ What LP1 does (notes\\engine\\lp1.md "Green Eye break effects, sound, glow, shap
 - Instances sit on their own joint (ESL instance +0x0C, joint ID through the model's ID table; -1 = the effect's
   joint 0): element common +0x3C here (LP2 uEffect::parentJointMatrix 0x005B8CD0 -> uModel::vfunc_16 0x004ECBF0, the
   same ID table), the unit parented to the Green Eye.
+- Strip emitters (GreenEye2, 2026-11-29): nearly every Green Eye element emits from a line of LP1's rEffectStrip
+  effect\\em_AK\\em_ak1000 (element +0x30 path, +0x70 line, +0x71 mode, +0x72 flags), not from its shape. LP1
+  0x004EE1E0 picks a point of the line per particle (flags 0x20 random line, 1 / 2 sequential, else random point) and
+  0x00498910 places it: flag 0x40 = on the owner (the Green Eye) - the point is a skinned vertex (x y z, 4 joint IDs,
+  normal, 4 weights; joints 0..9 / 51 / 52 of ak10) moved by the owner's joints (0x0049B720) - else on the unit
+  matrix. The old conversion ignored the strip: every such particle came out at the Green Eye's joint 0, i.e. inside
+  the body (the orange halo fans of ak1020 = lines 35..42 at the sacs beside the head; the burst rays; the drips).
+  Now: the element sits on the line's main joint (most weight; +0x3C), its emitter at the line's bind-pose centre in
+  that joint's frame (ak10's bind rotations are identity) and a box over the line's extent (strip_place below).
+  LP1H_STRIPS=0 = the old placement.
+- Hold (GreenEye2): LP1's fade 'hold while the emitter runs' (+0xC) keeps a finite emitter's particles (ak1020's
+  halo fans: loops 1, emit 1 tick) as long as the effect lives, which the keep mask decides. LP2's envelope hold
+  flag only holds while the emitter emits; GreenEye's "loops 0 / wait 0xFFFF" did not hold them (LP2x: the fans died
+  after their 45-tick fade, cycles 1). Now such elements get an envelope hold of 0xFFFF ticks (36 min) instead and the
+  DLL ends the unit when the mask drops (LP1H_OLD=1 = GreenEye's rule).
 """
 import argparse, json, os, struct, sys
 
@@ -98,6 +113,73 @@ def glow_lines():
     return ["# glow <material id> <LP1 file glow colour r g b> (x LP1's glow table scale = what LP2 is given)"] + out
 
 
+STRIP_T = None
+
+
+def strip_lines(cv, path):
+    """LP1 rEffectStrip ('EFS', 0x20060725): +0x10 line count, +0x20 line offsets (from +0x20); a line = u32 count,
+    u32 (?), then count x 0x20-byte points: x y z f32, 4 joint IDs (u8), normal f32 x 3, 4 weights (u8)
+    (0x00498910: position at point +0, normal at +0x10)."""
+    global STRIP_T
+    if STRIP_T is None:
+        STRIP_T = mtlib.lp1_type_id("rEffectStrip")
+    d = cv.find(STRIP_T, path) if path else None
+    if not d or d[:4] != b"EFS\0":
+        return None
+    n = struct.unpack_from("<I", d, 0x10)[0]
+    out = []
+    for line in range(n):
+        base = 0x20 + struct.unpack_from("<I", d, 0x20 + 4 * line)[0]
+        cnt = struct.unpack_from("<I", d, base)[0]
+        pts = []
+        for i in range(cnt):
+            r = d[base + 8 + 0x20 * i: base + 8 + 0x20 * i + 0x20]
+            pts.append((struct.unpack_from("<3f", r, 0), list(r[12:16]), list(r[28:32])))
+        out.append(pts)
+    return out
+
+
+def bind_positions():
+    """ak10's joint ID -> bind-pose world position (LP1 model; rotations are identity in its bind pose)"""
+    import lp1_char, lp1_ak10_model as A
+    skin = lp1_char.Lp1Skin(A.lp1_res(A.MODEL, A.T_MOD1))
+    for w in skin.wmat:
+        if any(abs(w[k] - (1.0 if k in (0, 5, 10) else 0.0)) > 1e-3 for k in (0, 1, 2, 4, 5, 6, 8, 9, 10)):
+            raise SystemExit("ak10 bind pose has a rotated joint: strip_place needs the full inverse")
+    return {skin.ids[i]: tuple(skin.wmat[i][12:15]) for i in range(len(skin.ids))}
+
+
+def strip_place(blk, lel, strips, bind):
+    """Put a strip-emitting element (LP1 flags 0x40: on the owner) on its line: main joint, centre, box. Returns the
+    line used, or None (no strip / not on the owner / unknown line)."""
+    import lp2_efl as L2
+    o, b = lel.o, lel.b
+    path = b[o + 0x30:o + 0x70].split(b"\0")[0].decode("latin1").lower()
+    if not path or not b[o + 0x72] & 0x40 or not strips.get(path):
+        return None
+    lines = strips[path]
+    line = b[o + 0x70]
+    if b[o + 0x72] & 0x20 or line >= len(lines) or not lines[line]:
+        return None   # random line (not in the Green Eye's sets) / bad index: leave the shape emitter
+    P = lines[line]
+    w = {}
+    for _, js, ws in P:
+        for j, k in zip(js, ws):
+            if k:
+                w[j] = w.get(j, 0) + k
+    joint = max(w, key=w.get) if w else 0
+    if joint not in bind:
+        return None
+    c = [sum(p[0][k] for p in P) / len(P) for k in range(3)]
+    ext = [max(p[0][k] for p in P) - min(p[0][k] for p in P) for k in range(3)]
+    jp = bind[joint]
+    L2.setf(blk, 0x030, "3f", c[0] - jp[0], c[1] - jp[1], c[2] - jp[2])
+    L2.setf(blk, 0x03C, "i", joint & 0xFF)
+    L2.setf(blk, 0x090, "6f", ext[0] / 2, 0.0, ext[1] / 2, 0.0, ext[2] / 2, 0.0)
+    L2.setf(blk, 0x0C8, "B", 1 if any(e > 1.0 for e in ext) else 0)   # LP2 shapeKind 1 = box (SHAPE_MAP[0]); 0 = point
+    return line
+
+
 def efl_name(path, group):
     return "%s_g%s" % (path.split(B)[-1].lower(), "all" if group < 0 else group)
 
@@ -109,9 +191,13 @@ def convert(out, dry=False, log=print):
     cv = X.Converter(ARC, out, log)
     cv.unit_sets = True        # no blanket near fade (unit sets, as the foot puffs / hit effects)
     cv.element_joints = True   # element common +0x3C = the instance's joint (written below for -1 too)
+    cv.type6_sprites = os.environ.get("LP1H_TYPE6", "1") != "0"        # GreenEye2: LP1 type 6 rays / streaks as stretched sprites
+    cv.trail_mode2_sprites = os.environ.get("LP1H_TRAIL2", "1") != "0"  # GreenEye2: ak1040's build-mode-2 trail as sprites
     need = {}                  # (path, group) -> name
 
     keep = set()               # sets created with a keep mask (they live until the DLL ends them)
+    strips = {}                # GreenEye2: rEffectStrip path -> lines (strip_place)
+    bind = bind_positions() if os.environ.get("LP1H_STRIPS", "1") != "0" else None
 
     def want(eid, mask=0):
         if not eid:
@@ -154,14 +240,28 @@ def convert(out, dry=False, log=print):
             lel = s.elements[inst["elem"]]
             if (path, group) in keep and lel.fade is not None and lel.b[lel.fade + 0xC] and struct.unpack_from("<H", blk, 0x0AC)[0]:
                 # LP1 fade 'hold while the emitter runs' (fade +0xC): LP1's uEffectEdit keeps such a particle as long as
-                # the keep mask holds; LP2 ends a unit after its emit cycles (and with it the hold). One cycle, then an
-                # endless wait: the emitter never finishes, the held particle stays until the DLL ends the unit.
-                L2.setf(blk, 0x0AC, "HH", 0, 0)
-                L2.setf(blk, 0x0B4, "HH", 0xFFFF, 0)
+                # the keep mask holds. LP2's envelope hold flag only holds while the emitter emits (GreenEye2: LP2x,
+                # the halo fans died after fade-in + fade-out with loops 0 / wait 0xFFFF), so the envelope holds
+                # 0xFFFF ticks instead and the DLL ends the unit when the mask drops. LP1H_OLD=1: GreenEye's rule.
+                if os.environ.get("LP1H_OLD") == "1":
+                    L2.setf(blk, 0x0AC, "HH", 0, 0)
+                    L2.setf(blk, 0x0B4, "HH", 0xFFFF, 0)
+                elif el2.blocks[2] and len(el2.blocks[2]) >= 0x10:
+                    env = bytearray(el2.blocks[2])
+                    L2.setf(env, 0x004, "HH", 0xFFFF, 0)
+                    env[0xE] &= 0xFE
+                    el2.blocks[2] = bytes(env)
                 rep.setdefault("held", 0)
                 rep["held"] += 1
             L2.setf(blk, 0, "I", 0xFFFFFFFF)
             L2.setf(blk, 0x03C, "i", inst["joint"] & 0xFF)
+            if bind is not None:   # GreenEye2: LP1's strip emitter (see the module doc)
+                sp = lel.b[lel.o + 0x30:lel.o + 0x70].split(b"\0")[0].decode("latin1").lower()
+                if sp and sp not in strips:
+                    strips[sp] = strip_lines(cv, sp)
+                if strip_place(blk, lel, strips, bind) is not None:
+                    rep.setdefault("strip_placed", 0)
+                    rep["strip_placed"] += 1
             el2.blocks[0] = bytes(blk)
             els += X.split_big(el2)
         rel = B.join(("lpc", "fx", "ak10", name + ".efl"))

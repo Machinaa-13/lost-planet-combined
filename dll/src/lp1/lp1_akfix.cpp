@@ -19,6 +19,12 @@
 //       198 / 96 in the same view).
 // Here: vfunc_77 is hooked; for a uAk40 (type 0x0340xxxx) on an LP1 stage, material 2 gets LP1's value. [LP1Test]
 // Ak40Glow=1 (0 = LP2's).
+// GreenEye2 2026-11-29: LP1 hands the shader the table's scale TIMES the material's own colour: uCharacter::vfunc_19
+// 0x0070A900 loads material +0x60 / +0x64 / +0x68 (the file's glow floats 20..22) and MULSS-es them by vfunc_216's
+// scale (0x0070A9A9..0x0070AA02). LP2's uCharacter::vfunc_24 0x009AF090 instead STORES vfunc_77's value into +0x60..
+// +0x68, so returning the scale alone replaced ak15's (0.72, 0.59, 0) with white x 3. Now: scale x file colour, as
+// LP1 ([LP1Test] Ak40GlowFile=0.72,0.59,0; Ak40GlowMul=1, 0 = the scale alone as before). The Green Eye does the
+// same in lp1_greeneye.cpp (Lp1GreenEyeGlow).
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_voice.h"
@@ -35,6 +41,8 @@ constexpr DWORD kPlanetUnit = 0x018D0CD0;   // g_sPlanetUnit: line i at +0x20 + 
 constexpr int kAkridLine = 23;
 bool g_tojo = true, g_ak40Glow = true;
 float g_glowGain[3] = {1.f, 1.f, 1.f};   // [LP1Test] Ak40GlowGain=r,g,b on top of LP1's value (re-read every 2 s)
+float g_glowFile[3] = {0.72f, 0.59f, 0.f};   // [LP1Test] Ak40GlowFile: ak15 material 2's file glow colour (LP1 = LP2)
+bool g_glowMul = true;                        // [LP1Test] Ak40GlowMul (GreenEye2 2026-11-29)
 double g_gainRead;
 long g_glowCalls;
 std::unordered_set<u8*> g_seen;
@@ -101,6 +109,7 @@ float* __fastcall hkGlow(u8* self, void* edx, float* out, unsigned mat) {
     if (f < 0.f) f = 0.f;
     float a = ((1.f - ratio) + 1.f) * 3.f;   // LP1 table: (255, 255 f, 255 f, a) -> x a / 255
     out[0] = a * g_glowGain[0]; out[1] = f * a * g_glowGain[1]; out[2] = f * a * g_glowGain[2]; out[3] = 0.f;
+    if (g_glowMul) for (int i = 0; i < 3; i++) out[i] *= g_glowFile[i];   // LP1 0x0070A900: scale x material +0x60
     g_glowCalls++;
     return r;
 }
@@ -120,10 +129,18 @@ void Lp1AkfixInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_tojo = GetPrivateProfileIntW(L"LP1Test", L"Ak09Tojo", 1, ini.c_str()) != 0;
     g_ak40Glow = GetPrivateProfileIntW(L"LP1Test", L"Ak40Glow", 1, ini.c_str()) != 0;
+    g_glowMul = GetPrivateProfileIntW(L"LP1Test", L"Ak40GlowMul", 1, ini.c_str()) != 0;
+    {
+        wchar_t b[64] = {};
+        GetPrivateProfileStringW(L"LP1Test", L"Ak40GlowFile", L"0.72,0.59,0", b, 64, ini.c_str());
+        float v[3];
+        if (swscanf_s(b, L"%f,%f,%f", &v[0], &v[1], &v[2]) == 3) for (int i = 0; i < 3; i++) g_glowFile[i] = v[i];
+    }
     Lp1MissionAddHook(&kHook);
     Lp1MissionAddHook(&kHook111);
     ReadGain(1e9);
     bool hooked = HookCode((void*)0x00B16230, (void*)hkGlow, (void**)&oGlow, "uAkrid::vfunc_77 0x00B16230 (uAk40 sac glow as LP1, Akfix; + the Green Eye, GreenEye)");   // GreenEye 2026-11-28: always (Lp1GreenEyeGlow)
-    Log("lp1 akfix: [LP1Test] Ak09Tojo=%d (s223 tutorial Akrid entrance SE), Ak40Glow=%d (s111 boss sac glow as LP1%s)", g_tojo,
-        g_ak40Glow, g_ak40Glow ? (hooked ? ", hooked" : ", HOOK FAILED") : "");
+    Log("lp1 akfix: [LP1Test] Ak09Tojo=%d (s223 tutorial Akrid entrance SE), Ak40Glow=%d (s111 boss sac glow as LP1%s), "
+        "Ak40GlowMul=%d (x file colour %.2f %.2f %.2f)", g_tojo, g_ak40Glow, g_ak40Glow ? (hooked ? ", hooked" : ", HOOK FAILED") : "",
+        g_glowMul, g_glowFile[0], g_glowFile[1], g_glowFile[2]);
 }
