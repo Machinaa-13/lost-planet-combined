@@ -43,7 +43,7 @@ def run(s):
     # the layer shows: free camera on Wayne, time paused, counter 0 vs 255
     s.ok("dev", "pose", "front", "2.2"); s.cleanups.append(lambda: s.call("dev", "pose", "off"))
     s.pause(); s.cleanups.append(s.resume); s.sleep(1.0)
-    s.call("snowfeel", "cover", 0); s.sleep(0.5); a = s.shot(); s.sleep(0.4)
+    s.call("snowfeel", "cover", 0); s.sleep(0.5); a = s.shot(); s.sleep(1.1)   # shot names are per second (Lumen8)
     s.call("snowfeel", "cover", 255); s.sleep(0.5); b = s.shot(); s.sleep(0.4)
     A, B = I.small(a), I.small(b)
     w, h = 320, 180   # Wayne stands in the middle third

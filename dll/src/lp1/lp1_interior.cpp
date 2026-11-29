@@ -23,6 +23,8 @@
 //   nativePC\lpc\<stage>\env\lp1_look.txt (work\lp1-port\lp1_look.py, fitted on matched views of real LP1):
 //     lum <L>                      fixed exposure: uToneMapControl mMinLuminance +0xC0 = mMaxLuminance +0xC4 = L
 //     out R|G|B x0..x7 y0..y7      tone curves outside; in R|G|B ... inside (same x points; no "in" = "out")
+//     adapt <k> <Mref> <Mlo> <Mhi> <tau>  (Lumen8 2026-11-29) LP1's per-view exposure around lum (see Look::adK);
+//                                  [LP1Look] Adapt=1 (0 = fixed lum); door: interior adapt <k> <Mref> <Mlo> <Mhi> <tau> | on | off
 //   [LP1Look] LP1Filter=1 (default; 0 = the 2026-11-06 look above), LP1FilterStrength=1.0 (0..1.5, toward the
 //   scheduler's own curves), per stage LP1Filter_s104 / LP1FilterStrength_s104. The inside / outside weight and its
 //   blend are the ones above. Switches (Lumen3 2026-11-07): LP1Filter=0 = no LP1 look at all (the 11-06 inside-only
@@ -63,6 +65,15 @@ struct Data {
 struct Look {                            // Lumen3 2026-11-07: lp1_look.txt
     bool have = false, haveIn = false;
     float lum = 0.f;                     // fixed exposure (0 = leave the scheduler's)
+    // Lumen8 2026-11-29: "adapt <k> <Mref> <Mlo> <Mhi> <tau>" = LP1's per-view exposure (its uToneMapFilter: picture x
+    // mMiddleGray / clamp(adapted scene luminance, mMinLimit, mMaxLimit)). LP2 measures the inverse of the scene
+    // luminance (uToneMapControl mAvgLuminance[0] +0x44 = M: dark view big); the exposure written as min = max is
+    // lum x (clamp(M_smoothed, Mlo, Mhi) / Mref)^k, M smoothed over tau seconds of game time. k = 0: fixed (as before).
+    float adK = 0.f, adRef = 1.f, adLo = 0.f, adHi = 1e9f, adTau = 0.5f;
+    // Lumen8 2026-11-29: "ocean <u> <v>" = LP1's OceanWater mBumpSpeed_X / _Z (repeats per second): the converted sea
+    // (stage_mod's unlit plane, base map ...lpc_ocean_BM) scrolls its texture like LP1's first wave octave
+    bool ocean = false;
+    float oceanSpeed[2] = {0.f, 0.f};
     float x[3][8], out[3][8], in[3][8];
     float sx[3][8], sOut[3][8], sIn[3][8];   // with FilterGamma / FilterSaturation
     bool haveW = false;
@@ -91,6 +102,17 @@ uint8_t* g_tm;                           // uToneMapControl whose exposure we fi
 int g_tmLine = -1;
 float g_tmOrig[2];                       // its own mMinLuminance / mMaxLuminance
 bool g_tmOurs;
+int g_adapt = 1;                         // Lumen8 2026-11-29: [LP1Look] Adapt (0 = the look's fixed lum)
+int g_adaptDoor = -1;                    // door "interior adapt on|off" (-1 = the ini's; the ini re-read every 10 s keeps it)
+float g_adM = -1.f, g_adLum = 0.f;       // smoothed mAvgLuminance[0], the exposure last written
+// Lumen8 2026-11-29: the scrolling sea (Look::ocean)
+int g_oceanOn = 1;                       // [LP1Test] OceanWaves (0 = static, as before)
+float g_oceanSpeedK = 1.f;               // [LP1Test] OceanWaveSpeed (x LP1's mBumpSpeed)
+uint8_t* g_oceanUnit;                    // the uScr holding the sea
+int g_oceanLine = -1;
+uint8_t* g_oceanMat;                     // its cLP2Material (+0xD0 UVOffset0)
+float g_oceanT;                          // game seconds (paused = still)
+unsigned g_oceanWrites;
 
 Data g_d;
 std::string g_table, g_stage;
@@ -154,6 +176,15 @@ void ReadIni() {
     float fg = IniF(L"FilterGamma", 0.75f), fs = IniF(L"FilterSaturation", 0.5f);
     g_fGamma = (fg >= 0.f && fg <= 1.5f) ? fg : 0.5f;
     g_fSat = (fs >= 0.f && fs <= 1.5f) ? fs : 0.5f;
+    g_adapt = IniF(L"Adapt", 1.f) != 0.f;   // Lumen8 2026-11-29
+    {   // Lumen8 2026-11-29: the sea's waves ([LP1Test], live within 10 s)
+        wchar_t b[32];
+        GetPrivateProfileStringW(L"LP1Test", L"OceanWaves", L"1", b, 32, Ini().c_str());
+        g_oceanOn = _wtoi(b) != 0;
+        GetPrivateProfileStringW(L"LP1Test", L"OceanWaveSpeed", L"1", b, 32, Ini().c_str());
+        float k = (float)_wtof(b);
+        g_oceanSpeedK = (k >= 0.f && k <= 10.f) ? k : 1.f;
+    }
 }
 
 // Lumen3 2026-11-07: the filter curves with FilterGamma / FilterSaturation applied. Per x point: luma curve
@@ -247,6 +278,16 @@ void LoadLook(const std::wstring& dir, const std::string& stage) {   // Lumen3 2
         char kind[8] = {}, ch = 0;
         float v[16];
         if (sscanf_s(line, "lum %f", &v[0]) == 1) { if (v[0] > 0.f && v[0] < 50.f) g_look.lum = v[0]; continue; }
+        if (sscanf_s(line, "ocean %f %f", &v[0], &v[1]) == 2) {   // Lumen8 2026-11-29
+            if (fabsf(v[0]) < 10.f && fabsf(v[1]) < 10.f) { g_look.ocean = true; g_look.oceanSpeed[0] = v[0]; g_look.oceanSpeed[1] = v[1]; }
+            continue;
+        }
+        if (sscanf_s(line, "adapt %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4]) == 5) {   // Lumen8 2026-11-29
+            if (v[0] >= 0.f && v[0] <= 2.f && v[1] > 0.f && v[2] >= 0.f && v[3] > v[2] && v[4] >= 0.f && v[4] < 30.f) {
+                g_look.adK = v[0]; g_look.adRef = v[1]; g_look.adLo = v[2]; g_look.adHi = v[3]; g_look.adTau = v[4];
+            }
+            continue;
+        }
         if (sscanf_s(line, "charlight %f %f", &v[0], &v[1]) == 2) {   // Lumen3 2026-11-08
             if (v[0] >= 0.f && v[0] <= 4.f) g_look.charRig = v[0];
             if (v[1] >= 0.f && v[1] <= 4.f) g_look.charStage = v[1];
@@ -525,13 +566,31 @@ void Exposure(bool on) {   // Lumen3 2026-11-07
     ExposureWrite(on);
 }
 
+// Lumen8 2026-11-29: the exposure for this frame: the look's lum, or LP1's per-view adaptation around it ("adapt")
+float ExposureLum() {
+    float lum = g_look.lum;
+    if (!(g_adaptDoor >= 0 ? g_adaptDoor : g_adapt) || g_look.adK <= 0.f) { g_adM = -1.f; return lum; }
+    float m = *(float*)(g_tm + 0x44);    // mAvgLuminance[0]: measured every frame, before the clamp
+    if (!std::isfinite(m) || m <= 0.f) m = g_adM > 0.f ? g_adM : g_look.adRef;
+    if (g_adM <= 0.f) g_adM = m;
+    else {
+        float dt = DeltaSeconds();
+        float a = g_look.adTau > 1e-3f ? 1.f - expf(-dt / g_look.adTau) : 1.f;
+        g_adM += (m - g_adM) * a;
+    }
+    float c = (std::min)(g_look.adHi, (std::max)(g_look.adLo, g_adM));
+    return lum * powf(c / g_look.adRef, g_look.adK);
+}
+
 void ExposureWrite(bool on) {
     __try {
         float* l = (float*)(g_tm + 0xC0);
         if (on) {
             if (!g_tmOurs) { g_tmOrig[0] = l[0]; g_tmOrig[1] = l[1]; g_tmOurs = true; }
-            if (l[0] != g_look.lum) l[0] = g_look.lum;
-            if (l[1] != g_look.lum) l[1] = g_look.lum;
+            float lum = ExposureLum();   // Lumen8 2026-11-29
+            g_adLum = lum;
+            if (l[0] != lum) l[0] = lum;
+            if (l[1] != lum) l[1] = lum;
         } else {
             l[0] = g_tmOrig[0]; l[1] = g_tmOrig[1]; g_tmOurs = false;
         }
@@ -568,6 +627,60 @@ void Own(uint8_t* u, int line, int off, int n, int mode, const float* v) {
     if (memcmp(cur, want, n * 4) && WriteF(u + off, want, n)) g_ownWrites++;
     memcpy(o->written, want, n * 4);
     o->seen = true;
+}
+
+// ---------------------------------------------------------------- Lumen8 2026-11-29: the sea's waves move
+// LP1's XfWater VS scrolls its wave map: uv x scale + t x mBumpSpeed (plus two finer octaves at 2x / 4x the scale moving
+// 4x / 8x as far; t = XfWaterTime mod 100). Our sea is a baked base map on an unlit plane (stage_mod OCEAN_LP1_STAGES);
+// its instance material's UVOffset0 (cMaterialStandard +0xD0, set_UVOffset0 0x00540EB0; the unlit sky-pass shader
+// reads it, tested live) scrolls it at LP1's first-octave speed. Found by the base map's path (rTexture +4).
+bool OceanMatOf(uint8_t* u, uint8_t** mat) {
+    __try {
+        uint8_t** arr = *(uint8_t***)(u + 0x124);
+        unsigned n = *(unsigned*)(u + 0x128);
+        if (!arr || n > 64) return false;
+        for (unsigned i = 0; i < n; i++) {
+            uint8_t* m = arr[i];
+            uint8_t* t = m ? *(uint8_t**)(m + 0x20) : nullptr;
+            if (!t) continue;
+            const char* p = (const char*)(t + 4);
+            size_t L = strnlen(p, 120);
+            if (L >= 12 && !_stricmp(p + L - 12, "lpc_ocean_BM")) { *mat = m; return true; }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return false;
+}
+
+void OceanWrite(float u, float v) {
+    __try {
+        float* o = (float*)(g_oceanMat + 0xD0);
+        o[0] = u; o[1] = v;
+        g_oceanWrites++;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g_oceanMat = nullptr; g_oceanUnit = nullptr; }
+}
+
+void Ocean(bool on) {
+    on = on && g_oceanOn && g_look.ocean;
+    if (g_oceanUnit && !(g_oceanLine >= 0 && OnLine(g_oceanUnit, g_oceanLine))) { g_oceanUnit = nullptr; g_oceanMat = nullptr; }
+    if (!on) {
+        if (g_oceanMat) { OceanWrite(0.f, 0.f); g_oceanMat = nullptr; g_oceanUnit = nullptr; }
+        return;
+    }
+    if (!g_oceanMat) {
+        if (g_tick % 60) return;
+        std::vector<std::pair<uint8_t*, int>> us;
+        Lp1LightsFind("uScr", us);
+        for (auto& [u, line] : us) {
+            uint8_t* m = nullptr;
+            if (OceanMatOf(u, &m)) { g_oceanUnit = u; g_oceanLine = line; g_oceanMat = m; break; }
+        }
+        if (!g_oceanMat) return;
+        Log("lp1 look: %s: the sea scrolls at %.3f / %.3f repeats per second (x%.2f)", g_stage.c_str(),
+            g_look.oceanSpeed[0], g_look.oceanSpeed[1], g_oceanSpeedK);
+    }
+    g_oceanT = fmodf(g_oceanT + DeltaSeconds(), 1000.f);   // 0.1 x 1000 s = whole repeats: no jump at the wrap
+    float u = g_look.oceanSpeed[0] * g_oceanSpeedK * g_oceanT, v = g_look.oceanSpeed[1] * g_oceanSpeedK * g_oceanT;
+    OceanWrite(u - floorf(u), v - floorf(v));
 }
 
 void LooksExtra(bool on) {
@@ -792,6 +905,7 @@ void Lp1InteriorFrame() {
         Reshape();   // Lumen3 2026-11-07
         g_unit = nullptr; g_wrote = false; g_line = -1; g_ours = false;
         g_w = g_target = g_applied = 0.f;
+        g_oceanUnit = nullptr; g_oceanMat = nullptr; g_oceanLine = -1;   // Lumen8 2026-11-29
     }
     if (DemoLookStep()) return;   // Cine2 2026-11-07
     if (!g_d.have) { Exposure(false); LooksExtra(false); return; }
@@ -802,6 +916,7 @@ void Lp1InteriorFrame() {
     const bool look = g_lp1 && g_look.have;   // Lumen3 2026-11-07: LP1's look everywhere
     Exposure(look);
     LooksExtra(look);   // Lumen3 2026-11-08: character lights, LP1 bloom
+    Ocean(look);        // Lumen8 2026-11-29: the sea's waves move
 
     g_camOk = CameraPos(g_cam);
     float t = g_force >= 0.f ? g_force : (g_camOk ? TargetAt(g_cam) : -1.f);
@@ -847,12 +962,26 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
         Log("lp1 interior: door force %s (%s)", v.c_str(), agent.c_str());
     } else if (sub == "reload") {
         g_reload = true;
+    } else if (sub == "adapt") {   // Lumen8 2026-11-29: interior adapt <k> <Mref> <Mlo> <Mhi> <tau> | on | off (test)
+        std::string v = Lower(arg(1));
+        if (v == "on" || v == "off") g_adaptDoor = v == "on";
+        else if (v == "ini") g_adaptDoor = -1;
+        else {
+            float k = (float)atof(arg(1).c_str()), r = (float)atof(arg(2).c_str()), lo = (float)atof(arg(3).c_str());
+            float hi = (float)atof(arg(4).c_str()), tau = (float)atof(arg(5).c_str());
+            if (!(k >= 0.f && k <= 2.f && r > 0.f && lo >= 0.f && hi > lo && tau >= 0.f && tau < 30.f)) {
+                j["ok"] = false; j["error"] = "interior adapt <k> <Mref> <Mlo> <Mhi> <tau> | on | off | ini"; return j;
+            }
+            g_look.adK = k; g_look.adRef = r; g_look.adLo = lo; g_look.adHi = hi; g_look.adTau = tau;
+        }
+        Log("lp1 look: door adapt %s k %.3f ref %.3f clamp %.2f..%.2f tau %.2f (%s)", (g_adaptDoor >= 0 ? g_adaptDoor : g_adapt) ? "on" : "off", g_look.adK,
+            g_look.adRef, g_look.adLo, g_look.adHi, g_look.adTau, agent.c_str());
     } else if (sub == "raw") {   // Cine8 2026-11-26: a cut-scene's picture before its grade (identity tone curves)
         g_demoRaw = Lower(arg(1)) != "off";
         if (!g_demoRaw) g_reshape = true;
         Log("lp1 look: door raw %s (%s)", g_demoRaw ? "on" : "off", agent.c_str());
     } else if (!sub.empty() && sub != "status") {
-        j["ok"] = false; j["error"] = "interior [status] | force <0..1|off> | reload | raw on|off";
+        j["ok"] = false; j["error"] = "interior [status] | force <0..1|off> | reload | raw on|off | adapt ...";
         return j;
     }
     j["ok"] = true;
@@ -881,6 +1010,16 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
     j["look_lum"] = g_look.lum;
     j["look_active"] = g_lp1 && g_look.have;
     j["exposure_fixed"] = g_tmOurs;
+    j["adapt"] = (g_adaptDoor >= 0 ? g_adaptDoor : g_adapt) && g_look.adK > 0.f;
+    j["adapt_door"] = g_adaptDoor;                // Lumen8 2026-11-29: LP1's per-view exposure
+    j["adapt_k"] = g_look.adK;
+    j["adapt_ref"] = g_look.adRef;
+    j["adapt_M"] = g_adM;
+    j["exposure_lum"] = g_adLum;
+    j["ocean"] = g_look.ocean && g_oceanOn;                  // Lumen8 2026-11-29: the sea's waves
+    j["ocean_found"] = g_oceanMat != nullptr;
+    j["ocean_writes"] = g_oceanWrites;
+    j["ocean_t"] = g_oceanT;
     j["filter_gamma"] = g_fGamma;                            // Lumen3 2026-11-07: [LP1Look] FilterGamma / FilterSaturation
     j["filter_saturation"] = g_fSat;
     j["charlight"] = std::to_string(g_look.charRig) + " " + std::to_string(g_look.charStage);   // Lumen3 2026-11-08

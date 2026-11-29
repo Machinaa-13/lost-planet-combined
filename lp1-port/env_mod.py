@@ -167,7 +167,8 @@ def lp1_ocean(stage):
                        if m.decode("latin1").lower() in texs), None)
         return dict(x0=pos[0], z0=pos[2], x1=pos[0] + sx, z1=pos[2] + sz, y=pos[1], colour=[min(1.0, c) for c in col],
                     deep=deep[:3], shallow=shallow[:3], reflection=refl[:3], amounts=[wa, ra, hdr], pack=os.path.basename(pack),
-                    normal=normal, tex_scale=[g("mTextureScale_X", [30.0])[0], g("mTextureScale_Z", [40.0])[0]])
+                    normal=normal, tex_scale=[g("mTextureScale_X", [30.0])[0], g("mTextureScale_Z", [40.0])[0]],
+                    bump_speed=[g("mBumpSpeed_X", [0.0])[0], g("mBumpSpeed_Z", [0.0])[0]])   # Lumen8 2026-11-29
     return None
 
 
@@ -328,9 +329,18 @@ def point_light_template():
     return s, best[0], best[1]
 
 
-def point_light_items(points, pos_base, scale=1.0):
+# Lumen8 2026-11-29: LP1's group-2 point lights light LP1's units (Hive3's door pokes in real LP1: x30 lit the egg pods,
+# the VSs and the boss sac, no scenery). Our units carry LP2's object bit 0x2000 (eggs 0x2000, nests 0x1002000, humans /
+# LP1-model VSs 0x12000), not LP1's 2, so a group-2 light reached nothing (LP2's lightmapped scenery ignores point
+# lights anyway, Horizon). On these stages the lights also get 0x2000: the s111 eggs at s0 +17 % (120 / 51 / 18 ->
+# 140 / 60 / 22), the VSs and Wayne in the chamber lit the same way. Checked against LP1 on s111 only.
+UNIT_POINT_LIGHT_STAGES = {"s111"}
+
+
+def point_light_items(points, pos_base, scale=1.0, unit_bit=False):
     """Records (Sdl.encode 'foreign' items) for LP1 point lights, appended at output position pos_base. scale: the
-    object light gain (Lumen4 2026-11-24: LIGHT_SCALE, as the sun / hemisphere)."""
+    object light gain (Lumen4 2026-11-24: LIGHT_SCALE, as the sun / hemisphere). unit_bit: LP1 group 2 also as LP2's
+    unit group 0x2000 (UNIT_POINT_LIGHT_STAGES)."""
     tpl, oi, fields = point_light_template()
     items = []
     for p in points:
@@ -340,7 +350,10 @@ def point_light_items(points, pos_base, scale=1.0):
             nm = tpl.name(tpl.recs[f])
             it = dict(foreign=(tpl, f), owner_pos=pos)
             if nm == "mGroup" and "mGroup" in p:
-                it["val"] = struct.pack("<I", int(p["mGroup"][0]) & 0xFFFFFFFF)
+                g = int(p["mGroup"][0]) & 0xFFFFFFFF
+                if unit_bit and g & 2:   # Lumen8 2026-11-29
+                    g |= 0x2000
+                it["val"] = struct.pack("<I", g)
             elif nm == "mColor":
                 it["val"] = f4(p["mColor"][0] * scale, p["mColor"][1] * scale, p["mColor"][2] * scale, 0.0)
             elif nm == "mPos":
@@ -351,7 +364,7 @@ def point_light_items(points, pos_base, scale=1.0):
     return items
 
 
-def patch_light(d, env, scale, points=(), point_scale=1.0):
+def patch_light(d, env, scale, points=(), point_scale=1.0, unit_bit=False):
     s = stage_mod.Sdl(d)
     setval, log = {}, []
     sun = find(s, "OBJ_Light", "uInfiniteLight")
@@ -380,9 +393,9 @@ def patch_light(d, env, scale, points=(), point_scale=1.0):
         if i == sun_fields[-1]:
             keep.append(dict(src=src, owner=sun, val=struct.pack("<f", env["sun"]["diffuse"])))
     if points:
-        keep += point_light_items(points, len(keep), point_scale)
-        log.append("point lights: %d from LP1 (uPointLight objects copied from 4-10's Light scheduler), colour x %g" % (
-            len(points), point_scale))
+        keep += point_light_items(points, len(keep), point_scale, unit_bit)
+        log.append("point lights: %d from LP1 (uPointLight objects copied from 4-10's Light scheduler), colour x %g%s" % (
+            len(points), point_scale, ", group 2 also lights units (0x2000)" if unit_bit else ""))
     return s.encode(keep, setval=setval), log
 
 
@@ -866,7 +879,8 @@ def main():
     sl = lp1_stage_lights(a.stage, env["frame"])
     rep["lp1_stage_lights"] = dict(points=len(sl["points"]), effect_hemi=sl["effect_hemi"])
     data, log = patch_light(lt.data, env, a.light_scale, [] if a.no_point_lights else sl["points"],
-                            a.light_scale if a.point_light_scale is None else a.point_light_scale)
+                            a.light_scale if a.point_light_scale is None else a.point_light_scale,
+                            a.stage in UNIT_POINT_LIGHT_STAGES)
     outs.append((lt.name, "lpc\\%s\\env\\Light_%s" % (a.stage, a.area), data)); rep["log"] += log
     ft = tpl("Filter", "Filter_windows")
     if a.filters == "auto":   # Lumen2 2026-11-03: LP1's measured look where it was checked against real LP1

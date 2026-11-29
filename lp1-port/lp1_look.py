@@ -9,6 +9,8 @@ nativePC\\lpc\\<stage>\\env\\lp1_look.txt for the DLL (src\\lp1\\lp1_interior.cp
     in  R|G|B x0..x7 y0..y7      inside (lp1_interior.py's zones; the DLL blends them over 0.75 s)
     charlight <rig> <stage>      scale of the lights on characters (LOOK_EXTRA)
     bloom <thr> <r> <g> <b>      LP1's bloom (LOOK_EXTRA)
+    adapt <k> <Mref> <Mlo> <Mhi> <tau>   LP1's per-view exposure around lum (adapt_line; Lumen8 2026-11-29)
+    ocean <u> <v>                LP1's OceanWater mBumpSpeed: the converted sea's texture scrolls (Lumen8 2026-11-29)
     w out|in w0..w7              the zone's pixel mass at the 8 x points: [LP1Look] FilterGamma keeps the mean
                                  output luma (brightness) with it
 
@@ -56,6 +58,58 @@ LOOK_EXTRA = {
     "s104": dict(charlight=(0.3, 1.0)),
     "s111": dict(bloom=(0.8, 1.2, 1.2, 1.2), charlight=(0.3, 1.0)),
 }
+
+
+# Lumen8 2026-11-29 (Chris 2026-11-29: "LP1 auto exposure on LP1 maps"; LP2 chapters keep LP2's own): LP1's per-view
+# exposure on every LP1 stage with a look. LP1's uToneMapFilter adapts: picture x mMiddleGray / clamp(La, mMinLimit,
+# mMaxLimit) (s111 0.22 / 0.18 / 1.1, s104 0.6 / 0.35 / 1.0, s223 0.25 / 0.12 / 1.0: the stage's env scheduler, read here
+# with env_mod.lp1_env). La measured in real LP1 (LP1r) by pinning min = max = X in the same paused frame
+# (work\scratch\lumen8\lp1exp.py / lafit.py / fitall.py) against LP2's own measured mAvgLuminance M (uToneMapControl
+# +0x44, the inverse of the scene luminance) at the same views: La = clamp(c x M^-k, floor, ceil).
+#   s111 (30 views): k 0.6, c 0.607, floor 0.21 (log rms 0.088; constant 0.119); with k = 1: c 1.105, rms 0.090
+#   s104 (25 views): k 0.85, c 0.951, floor 0.415 (rms 0.086; constant 0.207); with k = 1: c 1.041, rms 0.088
+#   s223 (12 views): k 1, c 1.17, floor 0.12 = mMinLimit (rms 0.035): only cp1 / s0 (the lit rooms) above the floor
+# LP1's own law is k = 1 (Reinhard). Stages without an LP1 measurement (Mission 2): k 1, c 1.10 (the three stages' c at
+# k = 1), floor / ceil = the stage's own mMinLimit / mMaxLimit. The DLL line: exposure = lum x (clamp(M, Mlo, Mhi) /
+# Mref)^k, Mlo = (c / ceil)^(1 / k), Mhi = (c / floor)^(1 / k); Mref = the geometric mean of clamp(M) over the stage's
+# review views in ours (ADAPT_MREF, measured with work\scratch\lumen8vg111.py; the look fit was made at the fixed
+# exposure, so its average brightness stays).
+# [LP1Look] Adapt=0 = the fixed exposure everywhere.
+ADAPT_GENERIC = dict(k=1.0, c=1.10)
+ADAPT_FIT = {"s111": dict(k=0.6, c=0.607, floor=0.21, mref=5.28),
+             "s104": dict(k=0.85, c=0.951, floor=0.415, mref=2.304),
+             "s223": dict(k=1.0, c=1.17, floor=0.12, mref=9.12)}
+# Mission 2 (not checked against LP1; per-view swing -0.9 .. +0.9 EV with LP1's limits): the geometric mean of clamp(M)
+# over the stage's review views (lp1ref\views\<stage>.txt) in ours, 2026-11-29
+ADAPT_MREF = {"s102": 2.19, "s105": 2.51, "s106": 2.44, "s121": 6.92, "s123": 2.45, "s124": 1.78}
+ADAPT_TAU = 0.5
+# Share of LP1's measured swing (x k in the line). The look fits were made at the fixed exposure against real LP1, so
+# where our scene's room-to-room contrast already differs from LP1's raw one the full law double-counts: s223's lit rooms
+# (cp1 / s0) matched LP1 at the fixed exposure and went 68 / 61 -> 48 / 47 (LP1 70 / 61) with the full law; s104's lit
+# slopes went 15-25 levels under LP1 while its dark views came up to LP1's. Tuned on the review views (1 = LP1's law).
+ADAPT_STRENGTH = {"s104": 0.5, "s223": 0.25, "s111": 1.0}
+ADAPT_STRENGTH_DEFAULT = 0.5   # Mission 2 (not reviewed with the adaptation on): half LP1's swing, as s104
+
+
+def adapt_line(stage, lum):
+    try:
+        tm = env_mod.lp1_env(stage).get("tonemap") or {}
+    except Exception:   # noqa: BLE001 (no LP1 env scheduler for the stage: no adaptation)
+        return None
+    if not tm.get("mMinLimit") or not tm.get("mMaxLimit"):
+        return None
+    f = ADAPT_FIT.get(stage)
+    g = ADAPT_GENERIC
+    k = f["k"] if f else g["k"]
+    c = f["c"] if f else g["c"]
+    floor = f["floor"] if f else tm["mMinLimit"]
+    ceil = tm["mMaxLimit"]
+    lo, hi = (c / ceil) ** (1.0 / k), (c / floor) ** (1.0 / k)
+    mref = f["mref"] if f else ADAPT_MREF.get(stage)
+    if not mref:   # no M measured in ours: no adaptation (a guessed Mref would shift the whole stage)
+        return None
+    k_line = k * ADAPT_STRENGTH.get(stage, ADAPT_STRENGTH_DEFAULT)   # the clamp points stay LP1's (where La meets its limits)
+    return "adapt %g %g %g %g %g" % (round(k_line, 3), round(mref, 3), round(lo, 3), round(hi, 3), ADAPT_TAU)
 
 
 def stage_lum(stage, fit):
@@ -130,6 +184,14 @@ def text(stage, fit, identity=False):
         lines.append("charlight %g %g" % ex["charlight"])
     if ex.get("bloom"):
         lines.append("bloom %g %g %g %g" % ex["bloom"])
+    al = adapt_line(stage, lum) if not identity else None   # Lumen8 2026-11-29 (identity = the fit input: fixed lum)
+    if al:
+        lines.append(al)
+    # Lumen8 2026-11-29: the converted sea (stage_mod's unlit ocean plane) scrolls at LP1's OceanWater mBumpSpeed
+    if stage in env_mod.stage_mod.OCEAN_LOOK_STAGES:
+        oc = env_mod.lp1_ocean(stage)
+        if oc and oc.get("normal") and any(oc.get("bump_speed", [0, 0])):
+            lines.append("ocean %g %g" % tuple(oc["bump_speed"]))
     for zone, key in (("out", "out"), ("in", "inside")):
         for c, ys in zip("RGB", fit[key]):
             ys = xs if identity else ys
