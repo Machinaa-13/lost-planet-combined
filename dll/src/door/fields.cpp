@@ -116,6 +116,15 @@ bool SetUiAlert(double v) { return IngameAlertDoor("alert", v); }
 bool SetUiAlertTest(double v) { return IngameAlertDoor("alerttest", v); }
 bool SetUiAlertDump(double v) { return IngameAlertDoor("alertdump", v); }
 bool SetUiPostTest(double v) { return TabPostTest(v); }
+// Nameplates 2026-11-28: partner nameplates (ui\ui_hud.cpp UiHudPlates)
+bool GetHudPlates(double* v) { *v = UiHudPlates(0); return true; }
+bool GetHudPlatesBehind(double* v) { *v = UiHudPlates(1); return true; }
+bool GetHudLp2TagsSkipped(double* v) { *v = UiHudPlates(2); return true; }
+bool GetHudLp2TagsShown(double* v) { *v = UiHudPlates(3); return true; }
+bool GetHudTeamRuleOff(double* v) { *v = UiHudPlates(4); return true; }
+bool GetHudPlatesMode(double* v) { *v = UiHudPlates(5); return true; }
+bool GetHudRayTest(double* v) { *v = UiHudPlates(6); return true; }
+bool SetHudRayTest(double v) { if (v) UiHudRayTest(); return true; }
 bool GetUiPostCard(double* v) { *v = TabCardVisible() ? 1 : 0; return true; }
 bool SetUiPostCard(double v) { return TabCardTest(v); }
 bool GetUiReport(double* v) { *v = ReportVisible() ? 1 : 0; return true; }
@@ -394,6 +403,13 @@ const Field kFields[] = {
     {"ui.pause", nullptr, 0, T::Fn, 0, 1, true, "ui", "our in-game pause menu open (1) / closed (0); opening pauses the game (solo)", GetUiPause, SetUiPause},
     {"ui.tab", nullptr, 0, T::Fn, 0, 9, true, "ui", "pause menu row: 0 resume 1 objectives 2 challenges 3 stats 4 scoreboard 5 hints 6 settings 7 restart checkpoint 8 restart mission 9 quit", GetUiTab, SetUiTab},
     {"ui.tabmap", nullptr, 0, T::Fn, 0, 1, true, "ui", "hold-Tab scoreboard + map: 1 = as if Tab were held, 0 = released (read = on screen)", GetUiTabMap, SetUiTabMap},
+    {"hud.plates", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: our partner nameplates drawn last frame (new HUD)", GetHudPlates, NoSet},
+    {"hud.platesBehind", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: of those, behind a wall (LP2 sight ray from the camera)", GetHudPlatesBehind, NoSet},
+    {"hud.lp2TagsSkipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: LP2 name tag calls (0x008B27F0, per player per frame) skipped for ours", GetHudLp2TagsSkipped, NoSet},
+    {"hud.lp2TagsShown", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: LP2 name tag calls passed to LP2 (new HUD off)", GetHudLp2TagsShown, NoSet},
+    {"hud.teamRuleOff", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: 1 = LP2's area 1-08 name tag team rule is off (LP1 stage, new HUD off)", GetHudTeamRuleOff, NoSet},
+    {"hud.platesMode", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: [UI] PartnerNames 0 Off / 1 Aimed / 2 Always", GetHudPlatesMode, NoSet},
+    {"hud.rayTest", nullptr, 0, T::Fn, 0, 1, true, "ui", "Nameplates 2026-11-28: write 1 = one sight ray (the nameplates' wall test) from 1 m above you to 4 m below; read 1 blocked / 0 clear / -1 failed / -9 not run", GetHudRayTest, SetHudRayTest},
     {"ui.objective", nullptr, 0, T::Fn, -1, 69, true, "ui", "current objective: LP2 = its number (PDA +0x1BE4, MsgGJ 0x684+n, -1 none), LP1 = the current step row; write (LP2 test) = set the PDA number as LP2's radio window does (Brief 2026-11-07)", GetUiObjective, SetUiObjective},
     {"ui.objectiveSince", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "seconds since the current objective changed (-1 never; the UPDATED pulse shows for 8 s) (Brief 2026-11-07)", GetUiObjectiveSince, NoSet},
     {"ui.briefing", nullptr, 0, T::Fn, 0, 0, false, "ui", "LP1 mission number whose intermission rundown (BRIEFING) the Tab / Start menu show, 0 = none (LP2, the prologue) (Brief 2026-11-08)", GetUiBriefing, NoSet},
