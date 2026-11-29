@@ -200,6 +200,10 @@ CUSTOMF(storageBusy) CUSTOMF(names) CUSTOMF(dirty) CUSTOMF(entries) CUSTOMF(emot
 KEYSF(page) KEYSF(idx) KEYSF(row) KEYSF(next) KEYSF(cfg) KEYSF(live) KEYSF(ed) KEYSF(save) KEYSF(reset) KEYSF(dump)
 KEYSF(sel) KEYSF(step)   // Expo 2026-11-07
 #undef KEYSF
+// our menus' test input and state (ui_menu.cpp, Menus 2026-11-28)
+#define MENUF(n) bool GetMn_##n(double* v) { return ui::MenuDoorGet(#n, v); } bool SetMn_##n(double v) { return ui::MenuDoorSet(#n, v); }
+MENUF(mx) MENUF(my) MENUF(click) MENUF(rclick) MENUF(wheel) MENUF(nav) MENUF(padNav) MENUF(changes) MENUF(editing) MENUF(hitList) MENUF(hitRow) MENUF(hitShown) MENUF(hitY) MENUF(hitX) MENUF(hitVX) MENUF(hitLX) MENUF(hitRX) MENUF(screen) MENUF(sel) MENUF(edit) MENUF(top) MENUF(value)
+#undef MENUF
 // background copies (dev\bgcopy.cpp, Gate 2026-11-06)
 #define BGF(n) bool GetBg_##n(double* v) { return BgCopyDoorGet(#n, v); }
 BGF(gated) BGF(front) BGF(backgroundInput) BGF(noActivate) BGF(droppedMouse) BGF(droppedKeys) BGF(droppedPad)
@@ -405,7 +409,29 @@ const Field kFields[] = {
     {"coop.engage", nullptr, 0, T::Fn, 0.25, 5, true, "coop", "[Coop] PartnerEngageRange live: x on the AI partners' cCharParam view / detection range (1 = LP2's own)", GetEngage, SetEngage},
     // in-game pause menu (ui\ui_ingame.cpp, Atrium 2026-11-02; needs [UI] NewPause=1)
     {"ui.pause", nullptr, 0, T::Fn, 0, 1, true, "ui", "our in-game pause menu open (1) / closed (0); opening pauses the game (solo)", GetUiPause, SetUiPause},
-    {"ui.tab", nullptr, 0, T::Fn, 0, 9, true, "ui", "pause menu row: 0 resume 1 objectives 2 challenges 3 stats 4 scoreboard 5 hints 6 settings 7 restart checkpoint 8 restart mission 9 quit", GetUiTab, SetUiTab},
+    {"ui.tab", nullptr, 0, T::Fn, 0, 10, true, "ui", "pause menu row: 0 resume 1 objectives 2 challenges 3 stats 4 scoreboard 5 hints 6 settings 7 modifiers (CHANGE RULES MID-GAME on) 8 restart checkpoint 9 restart mission 10 quit", GetUiTab, SetUiTab},
+    {"menu.mx", nullptr, 0, T::Fn, -1, 99999, true, "ui", "menu test cursor x in pixels (write: the cursor jumps there = a mouse move)", GetMn_mx, SetMn_mx},
+    {"menu.my", nullptr, 0, T::Fn, -1, 99999, true, "ui", "menu test cursor y in pixels", GetMn_my, SetMn_my},
+    {"menu.click", nullptr, 0, T::Fn, 1, 1, true, "ui", "1 = a left click at the cursor (test input, never real input)", GetMn_click, SetMn_click},
+    {"menu.rclick", nullptr, 0, T::Fn, 1, 1, true, "ui", "1 = a right click (= Back)", GetMn_rclick, SetMn_rclick},
+    {"menu.wheel", nullptr, 0, T::Fn, -20, 20, true, "ui", "mouse wheel notches at the cursor (+ = up)", GetMn_wheel, SetMn_wheel},
+    {"menu.nav", nullptr, 0, T::Fn, 1, 511, true, "ui", "keyboard-style press, Nav bits: 1 up 2 down 4 left 8 right 16 accept 32 back 64 tab 128 prev 256 next", GetMn_nav, SetMn_nav},
+    {"menu.padNav", nullptr, 0, T::Fn, 1, 511, true, "ui", "the same as a controller press (pad key hints)", GetMn_padNav, SetMn_padNav},
+    {"menu.changes", nullptr, 0, T::Fn, 0, 0, false, "ui", "value rows changed so far (lobby, modifiers, settings pages)", GetMn_changes, NoSet},
+    {"menu.editing", nullptr, 0, T::Fn, 0, 0, false, "ui", "1 = a value row is in the click-to-edit state", GetMn_editing, NoSet},
+    {"menu.hitList", nullptr, 0, T::Fn, 1, 4, true, "ui", "row geometry list: 1 campaign lobby 2 modifiers (lobby or pause page) 3 settings pages 4 pause menu rows (ui.tab numbers)", GetMn_hitList, SetMn_hitList},
+    {"menu.hitRow", nullptr, 0, T::Fn, 0, 200, true, "ui", "row geometry: row index in hitList", GetMn_hitRow, SetMn_hitRow},
+    {"menu.hitShown", nullptr, 0, T::Fn, 0, 0, false, "ui", "1 = (hitList, hitRow) was drawn last frame", GetMn_hitShown, NoSet},
+    {"menu.hitY", nullptr, 0, T::Fn, 0, 0, false, "ui", "that row's centre y (-1 not drawn)", GetMn_hitY, NoSet},
+    {"menu.hitX", nullptr, 0, T::Fn, 0, 0, false, "ui", "a point on that row's label", GetMn_hitX, NoSet},
+    {"menu.hitVX", nullptr, 0, T::Fn, 0, 0, false, "ui", "that row's value centre x (-1 none)", GetMn_hitVX, NoSet},
+    {"menu.hitLX", nullptr, 0, T::Fn, 0, 0, false, "ui", "that row's < arrow x (-1 none)", GetMn_hitLX, NoSet},
+    {"menu.hitRX", nullptr, 0, T::Fn, 0, 0, false, "ui", "that row's > arrow x (-1 none)", GetMn_hitRX, NoSet},
+    {"menu.screen", nullptr, 0, T::Fn, 0, 3, true, "ui", "our menu screen: 0 main 1 campaign 2 settings 3 modifiers 4 stage list 5 loadout (write 0..3 at the title)", GetMn_screen, SetMn_screen},
+    {"menu.sel", nullptr, 0, T::Fn, 0, 0, false, "ui", "selected row of the screen showing", GetMn_sel, NoSet},
+    {"menu.edit", nullptr, 0, T::Fn, 0, 0, false, "ui", "row being edited (click-to-edit), -1 none", GetMn_edit, NoSet},
+    {"menu.top", nullptr, 0, T::Fn, 0, 0, false, "ui", "first row shown (modifiers, stage list)", GetMn_top, NoSet},
+    {"menu.value", nullptr, 0, T::Fn, 0, 0, false, "ui", "the selected row's value index (modifiers: option; campaign: game / stage / difficulty)", GetMn_value, NoSet},
     {"ui.tabmap", nullptr, 0, T::Fn, 0, 1, true, "ui", "hold-Tab scoreboard + map: 1 = as if Tab were held, 0 = released (read = on screen)", GetUiTabMap, SetUiTabMap},
     {"hud.plates", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: our partner nameplates drawn last frame (new HUD)", GetHudPlates, NoSet},
     {"hud.platesBehind", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: of those, behind a wall (LP2 sight ray from the camera)", GetHudPlatesBehind, NoSet},

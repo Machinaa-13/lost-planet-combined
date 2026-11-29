@@ -225,6 +225,12 @@ bool Lp1ObjectivesNow(Lp1ObjState* out) {
     return g_state.valid;
 }
 
+// Menus 2026-11-28: the mission title for the campaign lobby's stage names
+std::string Lp1MissionTitle(int mission) {
+    std::lock_guard<std::mutex> l(g_lock);
+    return mission >= 0 && mission < 12 ? g_missions[mission].title : std::string();
+}
+
 // Flow 2026-11-24: one mission's intermission rundown (the InterMission screen between missions, ui_intermission.cpp)
 bool Lp1RundownFor(int mission, Lp1ObjState* out) {
     std::lock_guard<std::mutex> l(g_lock);
