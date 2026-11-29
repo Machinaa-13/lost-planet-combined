@@ -101,6 +101,10 @@ def run(s):
                 human_act=hex(act(s, hb)))
         r = s.wait_event("lp1_log", since=seq, timeout=2, text="*get-off refused as in LP1*")
         s.check("s223: refusal logged", r.get("ok"))
+    # boarding the bay VS set LP1's once-only hint flags 1/5 and 2/5 (PTX-140): give them back, so a later scenario that
+    # boards it (s223_vs_board's "hint 1/5 after boarding") sees a first boarding again
+    s.call("mission", "flag", 1, 5, 0)
+    s.call("mission", "flag", 2, 5, 0)
 
     # 2. s104 uVs05: LP1's get-off
     s.warp("lp1 104")

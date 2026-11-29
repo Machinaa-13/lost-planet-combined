@@ -257,20 +257,31 @@ void LoadRideSe() {
     }
     fclose(f);
 }
+bool SePos(u8* u, float* p) {
+    u8* par = nullptr;
+    const u8* at = Rd(u + 0x24, &par) && par ? par : u;   // the climbing pilot sits at (0, 0, 0) under his VS
+    return RdN(at + 0x30, p, 3 * sizeof(float));
+}
 void RideSeFor(u8* u) {
     unsigned short mot = 0xFFFF;
     float fr = 0.f;
-    if (!Rd(u + 0x2A4, &mot) || ((mot >> 8) & 0xF) != kBank || !Rd(u + 0x2B8, &fr)) return;
+    if (!Rd(u + 0x2A4, &mot) || !Rd(u + 0x2B8, &fr)) return;
+    bool ours = ((mot >> 8) & 0xF) == kBank;
     SeTrack* t = nullptr;
     for (auto& x : g_seTrack) if (x.unit == u) { t = &x; break; }
+    if (!t && !ours) return;
     if (!t) for (auto& x : g_seTrack) if (!x.unit || g_seTick - x.seen > 30) { x = SeTrack{u, 0xFFFF, 0.f, 0}; t = &x; break; }
     if (!t) return;
+    float p[3];
+    // a motion of ours that ended between two looks (LP1's jump 0x10 runs frames 6..8, its SEs are at 7): the events it
+    // passed after the last look still play, as LP1's per-update check would have
+    if (t->mot != mot && t->mot != 0xFFFF && g_seTick - t->seen <= 2 && SePos(u, p))
+        for (const RideSe& r : g_rideSe)
+            if (r.slot == (t->mot & 0xFF) && r.frame > t->frame && Lp1UnitSfxPlayerSe(r.seSlot, r.req, p)) g_sePlayed++;
+    if (!ours) { t->mot = 0xFFFF; t->seen = g_seTick; return; }
     float from = t->mot == mot && g_seTick - t->seen <= 2 ? t->frame : -1.f;
     t->mot = mot; t->frame = fr; t->seen = g_seTick;
-    float p[3];
-    u8* par = nullptr;
-    const u8* at = Rd(u + 0x24, &par) && par ? par : u;   // the climbing pilot sits at (0, 0, 0) under his VS
-    if (!RdN(at + 0x30, p, sizeof p)) return;
+    if (!SePos(u, p)) return;
     for (const RideSe& r : g_rideSe)
         if (r.slot == (mot & 0xFF) && r.frame > from && r.frame <= fr + 0.001f && Lp1UnitSfxPlayerSe(r.seSlot, r.req, p)) g_sePlayed++;
 }
