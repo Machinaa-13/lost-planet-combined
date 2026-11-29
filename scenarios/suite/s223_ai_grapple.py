@@ -82,7 +82,9 @@ def run(s):
     ev += [e for e in s.ok("mission", "squad").get("events", []) if e not in ev]
     s.number("leader_up_s", up if up is not None else -1, " s")
     s.check("leader reached the walkway", up is not None, pos=lead.get("pos"))
-    s.check("leader went by a grapple spot", any("at grapple spot" in e for e in ev))
+    # Squad8 2026-11-28: LP1 fires the wire from where the leader stands (his (2, 0) spot), not from a generated spot
+    s.check("leader fired LP1's wire (from where he stands, or via a grapple spot)",
+            any("fires the wire from where it stands" in e or "at grapple spot" in e for e in ev))
     s.check("leader grappled (no teleport fallback)", any("grappled up" in e for e in ev) and
             not any("instead" in e or "stuck" in e for e in ev), last=ev[-4:])
     # Gait 2026-11-08: real LP1 (game\LP1s) walks him on after the climb, down the walkway and up the ramp to his

@@ -56,6 +56,58 @@ int* __cdecl hkCreateHm(u8* rec, void* a2, void* a3) {
     return u;
 }
 
+// ---------------------------------------------------------------- the grenade isn't drawn in the hand (Squad8 2026-11-28)
+// Chris, Mission 0 (11-28): the squad soldiers "are holding their gun but also holding another object too". It is the
+// uWp08 above: LP2 draws a carried uWp08 at the left hand (LP2's variant-0 uWp08 model, a big black grenade pack) next
+// to the MG; the door's `hideclass uWp08 on` removes exactly that object (LP2w shots 20261128-121533 / -121534). LP1's
+// squad carries the grenade without showing it. So on LP1 stages a uWp08 in a squad human's weapon slots (uHuman +0x1688
+// + 4 * slot; the squad: slot 1) isn't drawn: uWp08's vtable slot 9 (draw, 0x009B1F00, thiscall (arg), RET 4; uWp15..19
+// have their own vtables) skips the weapons on a list rebuilt every mission frame from the squad's slots. The class
+// stays uWp08 (s223-SQ01) and Drops' body drops (uWp08 -> uWp15 pickups) are untouched: a dropped weapon is no longer
+// in a slot. [LP1Test] Lp1GrenadeHidden=1 (0 = drawn as before).
+bool RdU(const void* p, unsigned* out);
+int g_grenadeHidden = 1;
+void** const kWp08Vtable = (void**)0x01528788;
+using WpDraw_t = void(__fastcall*)(void* self, void* edx, void* arg);
+WpDraw_t oWp08Draw;
+void* volatile g_heldWp[32];
+volatile LONG g_heldN;
+volatile LONG g_wpSkipped;
+LONG g_wpLogged;   // once per stage load (VsLoad)
+void __fastcall hkWp08Draw(void* self, void* edx, void* arg) {
+    LONG n = g_heldN;
+    for (LONG i = 0; i < n && i < 32; i++)
+        if (g_heldWp[i] == self) { InterlockedIncrement(&g_wpSkipped); return; }
+    oWp08Draw(self, edx, arg);
+}
+void HeldGrenades() {   // game thread, every mission frame: the uWp08s in the squad humans' slots
+    if (!g_grenadeHidden || !oWp08Draw) return;
+    void* found[32];
+    LONG k = 0;
+    for (int h = 0, n = Lp1SquadCount(); h < n && k < 32; h++) {
+        Lp1SquadMember m{};
+        if (!Lp1SquadGet(h, &m) || m.vs || !m.present || !m.unit) continue;
+        for (int s = 0; s < 8 && k < 32; s++) {
+            unsigned w = 0, vt = 0;
+            if (RdU((u8*)m.unit + 0x1688 + 4 * s, &w) && w && RdU((void*)(uintptr_t)w, &vt) && vt == (unsigned)(uintptr_t)kWp08Vtable)
+                found[k++] = (void*)(uintptr_t)w;
+        }
+    }
+    for (LONG i = 0; i < k; i++) g_heldWp[i] = found[i];
+    InterlockedExchange(&g_heldN, k);
+    if (k && !g_wpLogged && g_wpSkipped) { g_wpLogged = 1; Lp1MissionLog("squadlook: %ld squad-held uWp08 grenade(s) not drawn (LP1 shows none in the hand)", k); }
+}
+bool PatchWp08Draw() {
+    void** slot = &kWp08Vtable[9];
+    if (*slot != (void*)0x009B1F00) return false;   // another build, or patched already
+    DWORD old = 0;
+    if (!VirtualProtect(slot, 4, PAGE_READWRITE, &old)) return false;
+    oWp08Draw = (WpDraw_t)*slot;
+    *slot = (void*)hkWp08Draw;
+    VirtualProtect(slot, 4, old, &old);
+    return true;
+}
+
 // ---------------------------------------------------------------- uVs08's look
 int g_vs08 = 0;
 void* g_vsUnit = nullptr;       // the unit we gave LP1's vs08 (this stage)
@@ -164,6 +216,7 @@ void LeaderWire() {
 
 void VsFrame(const char*, double, float) {
     LeaderWire();
+    HeldGrenades();   // Squad8 2026-11-28
     if (!g_vs08 || g_vs08 >= 3 || g_vsTries > 3) return;
     for (int h = 0, n = Lp1SquadCount(); h < n; h++) {
         Lp1SquadMember m{};
@@ -346,8 +399,8 @@ void __fastcall hkVs52(u8* self, void* edx) {
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
-void VsLoad(const char*) { g_vsUnit = nullptr; g_vsTries = 0; }
-void VsUnload(const char*) { g_vsUnit = nullptr; g_vsTries = 0; g_markUnit = nullptr; }
+void VsLoad(const char*) { g_vsUnit = nullptr; g_vsTries = 0; g_wpLogged = 0; }
+void VsUnload(const char*) { g_vsUnit = nullptr; g_vsTries = 0; g_markUnit = nullptr; InterlockedExchange(&g_heldN, 0); }
 const Lp1StageHook kVsHook = {"squadlook", nullptr, VsLoad, VsFrame, nullptr, VsUnload};
 
 }  // namespace
@@ -358,6 +411,8 @@ void Lp1SquadLookInstall() {
     done = true;
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_grenade = GetPrivateProfileIntW(L"LP1Test", L"Lp1Grenade", 1, ini.c_str());
+    g_grenadeHidden = GetPrivateProfileIntW(L"LP1Test", L"Lp1GrenadeHidden", 1, ini.c_str());   // Squad8 2026-11-28
+    if (g_grenadeHidden) Log("lp1 squadlook: squad-held uWp08 not drawn (LP1 carries it unseen): %s", PatchWp08Draw() ? "ok" : "FAILED (uWp08 vtable slot 9 differs)");
     g_vs08 = GetPrivateProfileIntW(L"LP1Test", L"Lp1Vs08Model", 3, ini.c_str());   // VsModel 2026-11-25: 3 by default
     g_vs00 = GetPrivateProfileIntW(L"LP1Test", L"Lp1Vs00Model", 1, ini.c_str());
     g_vsLight = GetPrivateProfileIntW(L"LP1Test", L"Lp1VsLightGroup", 1, ini.c_str());

@@ -235,7 +235,8 @@ int g_mission = -1;
 BYTE* g_stageStrq = nullptr;    // our reference on lpc\<stage>\sound\bgm (released on stage change)
 bool g_stageStrqTried = false;
 struct Item { int kind, no; const Row* row; double start, total, voiceEnd = 0; int step = 0; bool direct = false;
-              double click4 = 0, click4b = 0; };   // Sound 2026-11-24: LP1's request-4 clicks (Tick)
+              double click4 = 0, click4b = 0;   // Sound 2026-11-24: LP1's request-4 clicks (Tick)
+              bool deferred = false; };          // Sound8 2026-11-28: started while the radio window was frozen (no voice)
 std::deque<Item> g_items;       // mirrors mission.cpp's subtitle queue
 double g_queueEnd = 0;
 struct Line { BYTE* res = nullptr; int req = -1; double until = 0; std::string what; } g_line;
@@ -251,6 +252,20 @@ std::set<u8*> g_bgm5Owners;       // Sound 2026-11-24: uAk00 that played BGM 5 (
 bool g_openingHush = false;      // Sound 2026-11-24: OpeningHush (s223 opening demos)
 double g_stageT0 = 0;
 double g_nextUnitScan = 0;
+// Sound8 2026-11-28: LP1's radio window is frozen while a puppet demo runs. cEventExecPuppetDemo::update 0x009A1910 sets
+// sPlanetMain +0x103B4 bit 0x200000 from its first update (the request, before its fade out and s223's 120-unit wait)
+// to its end (state 6, after the fade back in); uIdMessage00::vfunc_14 0x0095C2D0 returns false then, so
+// uIdMessage00::vfunc_15_update (voices, the request-4 click, the close click) doesn't run. sMessage itself goes on
+// (its gate is +0x103B0 & 0x4080000): messages still start and end, unheard. vfunc_14 keeps latching the newest
+// message that starts (+0x30 / +0x32), and when the window runs again it plays that voice (late), then clicks the
+// close if no message is up any more (+0x28: the window was open). s223 message 6 (h14, 0.07 s before 13/13 starts
+// d22x01) therefore has no click 4 in LP1, message 9 (during d22x01) is never heard, message 8 (at its end) speaks
+// 1.0 s after it is shown (the fade back in).
+bool g_radioFrozen = false;
+const Row* g_latched = nullptr;   // the newest message that started frozen (its voice plays at the thaw)
+double g_latchedStart = 0;
+const Row* g_closeRow = nullptr;  // a close click that fell into the freeze
+bool RadioFrozen() { return Lp1DemoBusy(); }
 
 void Event(const char* fmt, ...) {
     char b[400];
@@ -299,7 +314,11 @@ void Click(const Row* r, int req) {
     // Sound 2026-11-24: LP1's radio clicks come from uIdMessage00::vfunc_15_update, which only clicks while sMessage
     // shows the window; sMessage stops updating under a demo (sPlanetMain +0x103B0 & 0x4080000): s223 message 6 (zone
     // with 13/12, d22x01 1.1 s later) has its voice but no click in LP1
-    if (Lp1DemoPlaying()) { Event("click %d skipped: a cut-scene plays (LP1's radio window doesn't update under demos)", req); return; }
+    if (RadioFrozen()) {   // Sound8 2026-11-28: from the demo's request to the end of its fade back in (LP1 +0x103B4 0x200000)
+        if (req != 4) g_closeRow = r;
+        Event("click %d skipped: a cut-scene runs (LP1's radio window doesn't update from a demo's request to its fade back in)", req);
+        return;
+    }
     Bank* b = GetBank(r->bank);
     if (b && SafeSePlay(b->srq, req)) g_clicks++;
 }
@@ -328,6 +347,7 @@ void OnStage(const std::string& st, double now) {
     if (!g_stage.empty()) Event("stage %s gone: line stopped, %d queued item(s) dropped", g_stage.c_str(), (int)g_items.size());
     StopLine();
     g_items.clear();
+    g_latched = nullptr; g_closeRow = nullptr; g_radioFrozen = false;   // Sound8 2026-11-28
     g_queueEnd = 0;
     ReleaseStage();
     g_stage = st;
@@ -634,10 +654,31 @@ void WatchBossAndClear(double now) {
 }
 
 void Tick(double now) {
+    bool frozen = RadioFrozen();   // Sound8 2026-11-28: LP1's frozen radio window (see g_radioFrozen)
+    if (g_radioFrozen && !frozen) {
+        Item* up = nullptr;
+        for (Item& it : g_items) if (it.step >= 1 && it.step < 3 && it.row) { up = &it; }
+        if (g_latched) {
+            Event("radio window runs again: the voice of message %d (started under the demo) plays now", g_latched->msg);
+            StartLine(g_latched, now);
+            if (up && up->row == g_latched && up->start == g_latchedStart) {
+                up->voiceEnd = now + g_latched->voice; up->deferred = false;
+            }
+        }
+        if (up) up->click4 = now + 0.14;
+        else if (g_closeRow) Click(g_closeRow, g_closeRow->close);
+        g_latched = nullptr; g_closeRow = nullptr;
+    }
+    g_radioFrozen = frozen;
     for (size_t i = 0; i < g_items.size();) {
         Item& it = g_items[i];
         if (it.step == 0 && now >= it.start) {
             if (now > it.start + it.total) { it.step = 3; }   // missed while the game didn't update: skip it
+            else if (frozen && it.row) {   // Sound8 2026-11-28: shown unheard; the window latches it for the thaw
+                it.step = 1; it.deferred = true;
+                g_latched = it.row; g_latchedStart = it.start;
+                Event("%s message %d starts while a cut-scene runs: no voice now (LP1's radio window is frozen)", it.row->part.c_str(), it.row->msg);
+            }
             else {
                 it.step = 1;
                 if (it.row) {
