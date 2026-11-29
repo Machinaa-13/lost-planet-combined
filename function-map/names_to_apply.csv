@@ -34267,3 +34267,5 @@ address,kind,namespace,name,confidence,evidence
 0x008674d0,function,sPlanetUnit,threadJob,high,"walks the +0x2C lines (count +0x620), calls unit vfunc 13 (+0x34) on units in state 1/2; run by sPlanetUnit's own thread (Crash 2026-11-28)"
 0x00867b40,function,sPlanetUnit,threadProc,high,"thread start from sPlanetUnit ctor: wait event +0x128EB0, lock +4, threadJob, set event +0x128EB4 (Crash 2026-11-28)"
 0x004b86f0,function,sCollision,updateNodesJob,medium,"job: for each entry of list param, FUN_004b19d0 (node world matrices from owner vfunc 7) (Crash 2026-11-28)"
+0x00ce3fe0,function,,dropTeng,high,"LP1 0x00863900 (pos, amount, dir, count, life): count T-ENG pickups via 0x00ce3c70 (GreenEye2 2026-11-29)"
+0x00ce3c70,function,,spawnTengPickup,high,"uOm7000 from record 0x017D2A90 through cObjSetControl::spawnOm, +0xB74 = life (GreenEye2 2026-11-29)"
