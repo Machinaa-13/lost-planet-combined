@@ -166,12 +166,40 @@ bool Lp1Shape(u8 type, float* r, float* h) {
     if (type == 4 || type == 5) { *r = 150.f; *h = 180.f; return true; }
     return false;
 }
-bool g_turnWritten = false, g_shapeWritten = false;   // VsMove2: what we changed in the unit you sit in
+bool g_turnWritten = false, g_shapeWritten = false;   // VsMove2: what we changed in the unit you sat in
+unsigned g_turnExits = 0;   // Crash 2026-11-28: AreaExitCount() when g_turnUnit was taken
+unsigned g_turnDropped = 0;
 const char* PresetName();
+// Crash 2026-11-28: g_turnUnit is a raw pointer to the VS you sat in. A stage change while you sit in it (warp, a
+// death -> Retry in the VS, a mission end) frees the VS with its area, and this file only hears of it in the NEW stage
+// (onUnload runs from the first mission frame after the load). Writing the old turn speed / capsule back then put
+// LP2's own turn speed (short at +0x13C6: 48 / 72) and 180.0 / 120.0 (+0xEB0 / +0xEB4) into freed memory, i.e. into whatever the new stage
+// had put there: the uOm860e dtor / releaseResource crashes (0x00480000 = short 0x48 at +2), the cHitTree node with
+// 180.0 / 120.0 in its count / array words (FUN_004b19d0), units drawn with smashed model data. Write back only into
+// the same area instance's unit, still on a move line and still a VS; otherwise just forget it (it is gone).
+bool TurnUnitLive(u8* u) {
+    if (!u || AreaExitCount() != g_turnExits) return false;
+    u8* su = nullptr;
+    if (!Rd((void*)0x018D0CD0, &su) || !su) return false;   // g_sPlanetUnit: lines +0x20, 0x18 each, head / next +0xC
+    for (int line = 0; line < 64; line++) {
+        u8* x = nullptr;
+        Rd(su + 0x20 + line * 0x18 + 0xC, &x);
+        for (int n = 0; x && n < 8192; n++) {
+            if (x == u) { u8 cat = 0; DWORD fl = 0; return Rd(u + 0x1F, &cat) && cat == 2 && Rd(u + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2); }
+            if (!Rd(x + 0xC, &x)) break;
+        }
+    }
+    return false;
+}
 void TurnLeave() {
-    if (g_turnUnit) {   // the frame you leave it: still the unit you sat in
-        if (g_turnWritten) Wr(g_turnUnit + 0x13C6, g_turnOld);
-        if (g_shapeWritten && g_shapeOld[0] > 0.f) { Wr(g_turnUnit + 0xEB0, g_shapeOld[0]); Wr(g_turnUnit + 0xEB4, g_shapeOld[1]); }
+    if (g_turnUnit && (g_turnWritten || g_shapeWritten)) {   // the frame you leave it: still the unit you sat in?
+        if (TurnUnitLive(g_turnUnit)) {
+            if (g_turnWritten) Wr(g_turnUnit + 0x13C6, g_turnOld);
+            if (g_shapeWritten && g_shapeOld[0] > 0.f) { Wr(g_turnUnit + 0xEB0, g_shapeOld[0]); Wr(g_turnUnit + 0xEB4, g_shapeOld[1]); }
+        } else {
+            g_turnDropped++;
+            Lp1MissionLog("vs move: your VS %p went with its area (stage change while in it): its turn speed / capsule not written back", g_turnUnit);
+        }
     }
     g_turnWritten = g_shapeWritten = false;
     g_turnUnit = nullptr;
@@ -188,6 +216,7 @@ void Turn(u8* me, bool vs) {
         TurnLeave();
         if (!Rd(me + 0x13C6, &g_turnOld)) return;
         g_turnUnit = me;
+        g_turnExits = AreaExitCount();
         g_turnWritten = g_shapeWritten = false;
         if (lp1Shape) { Rd(me + 0xEB0, &g_shapeOld[0]); Rd(me + 0xEB4, &g_shapeOld[1]); }
         Lp1MissionLog("vs move: your VS (type %02X) turns at %d (LP2 %d: %.0f -> %.0f deg/s), capsule %s (LP2 %.0f / %.0f); VS rules %s", type,

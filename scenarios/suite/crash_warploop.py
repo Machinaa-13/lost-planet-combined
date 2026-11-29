@@ -1,0 +1,176 @@
+r"""Crash 2026-11-28: stage changes never corrupt memory (notes\engine\units-and-characters.md "Stage teardown: no
+stale writes (Crash)"). Today's crashes at LP1 stage changes (uOm860e::dtor, releaseResource 0x00480000, cHitTree
+node FUN_004b19d0 with 180.0 / 120.0, the sPlanetUnit thread, uModel draw of a fresh s223 VS weapon) were one bug:
+lp1_vsmove.cpp wrote your old VS's turn speed / capsule back into the VS AFTER the stage change had freed it.
+
+The loop: s104 <-> s223 <-> s111 warps, boarding the stage's VS before most of them (the crash path), a death in a VS
+-> Retry, a door-spawned VS + first person -> same-stage reload (LP2p's path), and Mission 0's end -> report ->
+InterMission 01 -> s104. With the door's free quarantine on (src\dev\quarantine.cpp: freed units held back, filled
+with a pattern, any later write into one is a stale write), every step checks: 0 stale writes, the game still
+answers, no new crash report. ~30 stage loads, ~12 min. Opt-in (tags crash, warploop)."""
+import os
+import time
+
+NAME = "stage changes: s104 / s223 / s111 warps (in and out of VSs), death in a VS -> Retry, Mission 0 end -> s104: no stale writes, no crash"
+NEEDS = None
+TAGS = ("crash", "warploop")
+OPT_IN = True
+XFAIL = None
+BAY_VS = (715, 2198, -55034)   # s223 bay uVs00 (s223_vs_pilot.py)
+
+
+def crash_files(s):
+    d = os.path.join(s.call("status").get("game_dir", ""), "crash")
+    try:
+        return set(f for f in os.listdir(d) if f.endswith(".txt"))
+    except OSError:
+        return set()
+
+
+def skip(s, secs=14):
+    t0 = time.time()
+    while time.time() - t0 < secs:
+        d = s.call("mission", "demo", "status")
+        if d.get("state") == "playing":
+            s.call("mission", "demo", "skip")
+        elif time.time() - t0 > 4:
+            return
+        s.sleep(0.5)
+
+
+def board(s, cls, pick=lambda u: True):
+    vs = [u for u in s.units("--class", cls, "--raw") if pick(u)]
+    if not vs:
+        return False
+    V = vs[0]["pos"]
+    s.call("write", "lp1.hintClose", 1)
+    s.teleport(V[0], V[1] + 40, V[2] - 170, settle=1.5)
+    s.call("write", "dev.keys", 128)
+    s.sleep(0.4)
+    s.call("write", "dev.keys", 0)
+    t0 = time.time()
+    while time.time() - t0 < 6:
+        me = [u for u in s.units("--class", cls, "--raw") if u.get("you")]
+        if me:
+            s.sleep(1.0)
+            return True
+        s.sleep(0.3)
+    return False
+
+
+class Loop:
+    def __init__(self, s):
+        self.s, self.n, self.boarded, self.bad = s, 0, 0, []
+        self.crash0 = crash_files(s)
+
+    def step(self, what):
+        s = self.s
+        self.n += 1
+        alive = s.call("ping").get("ok", False)
+        q = s.call("quarantine")
+        new = sorted(crash_files(s) - self.crash0)
+        hits = int(q.get("hits", 0) or 0) if q.get("ok") else 0
+        s.log("    %2d %-46s alive %s, stale writes %d, held %d, new crash %s" % (self.n, what, alive, hits, int(q.get("held_total", 0) or 0), new))
+        if not alive or new or hits:
+            self.bad.append((self.n, what, alive, hits, new, q.get("hit_lines", [])[:3]))
+        return alive and not new
+
+    def warp(self, where, fresh=True):
+        self.s.warp(where, fresh=fresh, timeout=90)
+        skip(self.s)
+        return self.step("warp " + where + (" (fresh)" if fresh else " (retry)"))
+
+
+def run(s):
+    q = s.call("quarantine", "on")
+    hooked = bool(q.get("ok") and q.get("hooked") and q.get("on"))
+    s.number("quarantine_on", 1 if hooked else 0, "")   # off (old build / no [Dev] NoActivate): crashes only
+    if not hooked:
+        s.log("    quarantine not available (%s): checking crashes and the door only" % q.get("error", "not hooked"))
+    s.cleanups.append(lambda: s.call("quarantine", "off"))
+    s.call("cheat", "god", "on")
+    s.call("cheat", "notarget", "on")
+    s.cleanups.append(lambda: s.call("cheat", "god", "off"))
+    s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
+    s.cleanups.append(lambda: s.call("write", "dev.keys", 0))
+    s.cleanups.append(lambda: s.call("write", "ui.intermission", 0))
+    s.party(False)
+    s.cleanups.append(lambda: s.party(True))
+    L = Loop(s)
+    ok = True
+    # 1. warps between the Mission 0 / 1 stages, in and out of their VSs (8 rounds = 24 loads)
+    for r in range(8):
+        if not ok:
+            break
+        ok = L.warp("lp1 104")
+        if ok and r % 4 != 3:
+            L.boarded += board(s, "uVs05")
+            s.call("write", "dev.keys", 1)   # walk the VS a little
+            s.sleep(1.0)
+            s.call("write", "dev.keys", 0)
+        ok = ok and L.warp("lp1 223")
+        if ok and r % 2 == 0:
+            L.boarded += board(s, "uVs00", lambda u: abs(u["pos"][2] - BAY_VS[2]) < 100)
+        ok = ok and L.warp("lp1 111")
+        if ok and r % 2 == 1:
+            L.boarded += board(s, "uVs04")
+    # 2. a death in the VS -> MISSION FAILED -> Retry (the same stage reloads with you out of it)
+    if ok:
+        s.ini("LP1Test.Lp1Continue", 1)
+        ok = L.warp("lp1 104")
+        if ok and board(s, "uVs05"):
+            L.boarded += 1
+            s.call("cheat", "god", "off")
+            s.call("mission", "die")
+            w = s.wait("ui.lp1continue", "==", 2, timeout=20)
+            if w.get("ok"):
+                s.call("write", "ui.lp1continue", 1)
+                s.wait("ui.lp1continue", "==", 0, timeout=45)
+            s.call("cheat", "god", "on")
+            s.sleep(2.0)
+            ok = L.step("death in the VS -> Retry")
+    # 3. LP2p's path: a door-spawned VS, first person, boarded, then the same stage reloaded
+    if ok:
+        p = s.pos()
+        s.write("feel.firstPerson", 1)
+        s.call("spawn", "uVs05", p[0] - 400, p[1], p[2] + 100)
+        s.sleep(1.0)
+        L.boarded += board(s, "uVs05", lambda u: abs(u["pos"][0] - (p[0] - 400)) < 300)
+        s.write("feel.firstPerson", 0)
+        ok = L.warp("lp1 104", fresh=False)
+        ok = ok and L.warp("lp1 104")
+    # 4. Mission 0's end: clear -> Action Report -> NEXT -> d22x02 / d70000 -> InterMission 01 -> START -> s104
+    if ok:
+        ok = L.warp("lp1 223")
+        if ok:
+            L.boarded += board(s, "uVs00", lambda u: abs(u["pos"][2] - BAY_VS[2]) < 100)
+            s.call("mission", "clear")
+            if s.wait("ui.report", "==", 1, timeout=15).get("met"):
+                s.sleep(2.0)
+                s.call("write", "ui.reportaction", 1)
+                t0 = time.time()
+                while time.time() - t0 < 60 and s.read("ui.intermission", 0) != 1:
+                    d = s.call("mission", "demo", "status")
+                    if d.get("state") == "playing":
+                        s.call("mission", "demo", "skip")
+                    s.sleep(0.5)
+                s.call("write", "ui.intermissiontyped", 1)
+                s.sleep(1.0)
+                seq = s.event_seq()
+                s.call("write", "ui.intermissionstart", 1)
+                ev = s.wait_event("lp1_stage_loaded", since=seq, timeout=40)
+                s.check("Mission 0 end -> InterMission 01 -> s104", ev.get("ok") and ev.get("event", {}).get("stage") == "s104",
+                        event=ev.get("event"))
+                s.sleep(4.0)
+                ok = L.step("Mission 0 end -> InterMission -> s104")
+            else:
+                s.check("Mission 0 end: the Action Report came up", False)
+    # 5. one more stage change after it all (a stale write shows at the NEXT teardown too)
+    if ok:
+        ok = L.warp("lp1 111")
+    s.number("stage_changes", L.n, "")
+    s.number("vs_boarded", L.boarded, "")
+    s.check("the VSs were boarded (the crash path ran)", L.boarded >= 8, boarded=L.boarded)
+    s.check("about 30 stage changes ran", L.n >= 28, steps=L.n)
+    s.check("no stale write into a freed unit, no crash, the game answers after every stage change", not L.bad and ok,
+            bad=L.bad[:4])

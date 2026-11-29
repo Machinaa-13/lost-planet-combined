@@ -31,6 +31,8 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent); 
 Json ZoneColorCommand(const std::vector<std::string>& args, const std::string& agent);
 Json VsModelCommand(const std::vector<std::string>& args, const std::string& agent);  // VsModel2 2026-11-26: src\lp1\lp1_vsmodels.cpp  // Geo 2026-11-26: src\lp1\lp1_zonecolor.cpp
 Json ClockCommand(const std::vector<std::string>& args, const std::string& agent, bool unsafe);  // Clock 2026-11-06: src\door\clock.cpp
+Json MemWatchCommand(const std::vector<std::string>& args);  // Crash 2026-11-28: src\door\memwatch.cpp (hardware data watchpoints)
+Json QuarantineCommand(const std::vector<std::string>& args);  // Crash 2026-11-28: src\dev\quarantine.cpp ([Dev] FreeQuarantine)
 Json ClockRead();                                                                    // Clock 2026-11-06
 void ClockOnRelease(const std::string& agent, const std::string& area);             // Clock 2026-11-06
 unsigned long long ClockNoteCommand(const std::string& agent, const std::string& line);  // Clock 2026-11-06: command ring
@@ -53,7 +55,7 @@ const char* kHelp =
     "read <field|@base+0xOFF:type|ini:Sec.Key|scene|player|camera|fps|party|status|fields|errors>; "
     "write <field|ini:Sec.Key|@addr> <value> [--unsafe]; teleport x y z; fly on|off; speed 0-3; cheat god|energy|notarget on|off; give <class|nick> [hand|ground]; spawn <class> [x y z] [manned] | list; freecam on|off|seed|pose px py pz tx ty tz [fov]|far N|read; "
     "warp lp1 <stage> | lp2 <ep> <ch> | table <file> | reload | cancel | status | levels; shot; "
-    "rebuild list | rebuild <name|group> on|off; watch <addr|name> <seconds> [args=N] [this=BYTES] [max=N]; watches; watch-stop <id>; "
+    "rebuild list | rebuild <name|group> on|off; watch <addr|name> <seconds> [args=N] [this=BYTES] [max=N]; watches; watch-stop <id>; memwatch <addr> [1|2|4] [w|rw] [seconds] | off; quarantine [on|off]; "
     "claim <area> [seconds]; release <area|all>; claims; log [n] [agent]; undo <id>; undo-last [agent]; "
     "reload-module [path]; module; errors; status; ping; "
     "mission status|flags|zones|fire <h3|s5>|flag <kind> <no> <0|1|2>|clear|reload|on|off|die|restart|next|close|say <kind> <no>; "  // Forge 2026-11-02
@@ -510,6 +512,8 @@ Json Handle(const Json& req) {
         if (!why.empty()) return Err(why);
         return r;
     }
+    if (cmd == "quarantine") return QuarantineCommand(args);  // Crash 2026-11-28: freed units held back, stale writes logged
+    if (cmd == "memwatch") return MemWatchCommand(args);  // Crash 2026-11-28: DR0..DR3 data watchpoints on every thread
     if (cmd == "watches") { Json j = Ok(); j["watches"] = WatchList(); return j; }
     if (cmd == "watch-stop") return WatchStop(atoi(arg(0).c_str()));
 
