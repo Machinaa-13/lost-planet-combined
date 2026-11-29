@@ -966,7 +966,10 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
         if (!g) { j["error"] = "no Green Eye look data for that unit (LP1 stage, [PartMask] / [PartBreak], GreenEyeLook=1)"; return j; }
         auto& left = g_partLeft[u];
         auto pr = g_parts.find(ClassName(u));
-        if (left.empty() && pr != g_parts.end()) for (float v : pr->second.lives) left.push_back(v);
+        if (left.empty() && pr != g_parts.end()) {   // GreenEye2 2026-11-29: scaled like the damage path (was unscaled:
+            float k = g_units[u].applied;              // the other parts' glow ratio read 1 / k after a test break)
+            for (float v : pr->second.lives) left.push_back(v * (k > 0.f ? k : 1.f));
+        }
         if (part >= 0 && part < (int)left.size()) left[part] = 0.f;
         GeBreak(u, part, g_frameNow);
         j["stage"] = (double)g->stage;

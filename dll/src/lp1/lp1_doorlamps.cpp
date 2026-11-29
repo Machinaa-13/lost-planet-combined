@@ -42,7 +42,9 @@ int g_on = -1, g_light = 1;
 bool g_loaded;
 void* g_efl[4];
 std::vector<void*> g_res;
-struct Live { u8* fx = nullptr; int quiet = 0; };
+// exits: AreaExitCount() at the spawn. Effects (and doors) come back at the same addresses after a stage change, so an
+// entry of an earlier area instance is never killed or moved (Crash.md; GreenEye2 2026-11-29).
+struct Live { u8* fx = nullptr; int quiet = 0; unsigned exits = AreaExitCount(); };
 std::map<std::pair<u8*, int>, Live> g_live;   // (door, lamp index) -> effect unit
 int g_spawned, g_failed;
 
@@ -83,18 +85,18 @@ void LoadAll() {
     Lp1MissionLog("hive2: LP1 door lamps: %d / 4 effect lists, %d / %d textures + anims (lpc\\fx\\unit\\lamps_fx.txt; "
                   "work\\lp1-port\\lp1_doorlamps.py)", lists, ok, n);
 }
-bool FxAlive(u8* fx) {
+bool FxAlive(u8* fx, unsigned exits) {
     u8* su = nullptr;
     u8* e = nullptr;
-    if (!fx || !Rd((void*)kPlanetUnit, &su) || !su || !Rd(su + 0x20 + kEffectLine * 0x18 + 0xC, &e)) return false;
+    if (!fx || exits != AreaExitCount() || !Rd((void*)kPlanetUnit, &su) || !su || !Rd(su + 0x20 + kEffectLine * 0x18 + 0xC, &e)) return false;
     for (int guard = 0; e && guard < 16384; guard++) {
         if (e == fx) return true;
         if (!Rd(e + 0xC, &e)) break;
     }
     return false;
 }
-void FxKill(u8* fx) {
-    if (!FxAlive(fx)) return;
+void FxKill(u8* fx, unsigned exits) {
+    if (!FxAlive(fx, exits)) return;
     Lp2LockSnap lp2snap96;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { ((Kill_t)(*(void***)fx)[12])(fx); } __except (Lp2LockFault(GetExceptionCode(), lp2snap96, "lp1_doorlamps.cpp:96")) {}
 }
@@ -143,18 +145,18 @@ void OnFrame(const char*, double, float) {
             bool on = (sync & kLamps[i].bit) != 0;
             if (on) {
                 if (!g_loaded) LoadAll();
-                if (it == g_live.end() || !FxAlive(it->second.fx)) {
+                if (it == g_live.end() || !FxAlive(it->second.fx, it->second.exits)) {
                     bool fresh = it == g_live.end();   // log a lamp coming on, not its re-spawns (a set ends after ~0.33 s)
                     u8* fx = FxSpawn(g_efl[i], door);
-                    if (fx) { g_live[key] = Live{fx, 0}; g_spawned++; if (fresh) Lp1MissionLog("hive2: door %p lamp %s on (synchro bit %d)", door, kLamps[i].efl + 12, kLamps[i].bit); }
+                    if (fx) { g_live[key] = Live{fx, 0, AreaExitCount()}; g_spawned++; if (fresh) Lp1MissionLog("hive2: door %p lamp %s on (synchro bit %d)", door, kLamps[i].efl + 12, kLamps[i].bit); }
                     else if (g_failed++ < 3) Lp1MissionLog("hive2: door %p lamp %s didn't spawn (list %p)", door, kLamps[i].efl + 12, g_efl[i]);
                 } else {
                     it->second.quiet = 0;
-                    FxFollow(it->second.fx, door);
+                    FxFollow(it->second.fx, door);   // alive = this area instance's (FxAlive above)
                 }
             } else if (it != g_live.end()) {
-                if (++it->second.quiet >= 3) { FxKill(it->second.fx); g_live.erase(it); Lp1MissionLog("hive2: door %p lamp %s off", door, kLamps[i].efl + 12); }
-                else FxFollow(it->second.fx, door);
+                if (++it->second.quiet >= 3) { FxKill(it->second.fx, it->second.exits); g_live.erase(it); Lp1MissionLog("hive2: door %p lamp %s off", door, kLamps[i].efl + 12); }
+                else if (FxAlive(it->second.fx, it->second.exits)) FxFollow(it->second.fx, door);
             }
         }
     });

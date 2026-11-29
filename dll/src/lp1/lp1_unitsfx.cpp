@@ -147,6 +147,22 @@ unsigned g_wireN;
 std::string g_impactCommon;    // WP_COMMON_00
 unsigned g_impacts, g_impactNoMat, g_unitHits;
 double g_lastSummary;
+// Sound9 2026-11-29: debris contacts (MT_HAVOK_ROCK), Akrid part hits (AK_COMMON_00 0 / 13 / 14), VS motion SEs (below)
+std::string g_havokBank;
+struct HkQ { std::string bank; int req; float p[3]; };
+std::vector<HkQ> g_hkQ;                       // contacts come from inside the Havok step: played at the next frame
+SRWLOCK g_hkLock = SRWLOCK_INIT;
+unsigned g_hkContacts, g_hkSounded, g_hkWorld, g_hkNoMat, g_hkLogged;
+struct AkHitRow { int slot = 3, r0 = -1, rp = -1, rf = -1; };
+std::map<std::string, AkHitRow> g_akHit;
+unsigned g_akHits, g_akHitShape[4];
+struct VsCls { std::string se0, lp2; std::map<int, std::pair<int, int>> frames; std::map<int, std::vector<MotEv>> ev; };
+std::map<int, VsCls> g_vs;                    // our VS type word >> 16 -> LP1 class data
+std::map<u8*, UnitMot> g_vsMot;
+unsigned g_vsSe, g_vsDropped;
+std::string g_vsVoice;                        // vsvoice <path prefix> (lower case): LP2's VS voice, dropped for VS
+std::string g_seTrace;                        // [LP1Test] SeTrace=<path part>: log who asks LP2 for it (research)
+std::map<std::string, unsigned> g_traceSeen;
 
 BYTE* BankRes(const std::string& name) {
     auto it = g_banks.find(name);
@@ -261,6 +277,14 @@ void OnLoad(const char* stage) {
     g_motSe = g_dropped = 0;
     g_humSe.clear(); g_amot.clear(); g_humPlay.clear(); g_humSeN = g_humStarts = 0;   // Sound8 2026-11-28
     g_anchorBank.clear(); g_impactCommon.clear(); g_anchorSt.clear(); g_wireN = g_impacts = g_impactNoMat = g_unitHits = 0;
+    {   // Sound9 2026-11-29
+        AcquireSRWLockExclusive(&g_hkLock);
+        g_havokBank.clear(); g_hkQ.clear();
+        ReleaseSRWLockExclusive(&g_hkLock);
+        g_hkContacts = g_hkSounded = g_hkWorld = g_hkNoMat = g_hkLogged = 0;
+        g_akHit.clear(); g_akHits = 0; memset(g_akHitShape, 0, sizeof g_akHitShape);
+        g_vs.clear(); g_vsMot.clear(); g_vsSe = g_vsDropped = 0; g_vsVoice.clear();
+    }
     g_stage = stage ? stage : "";
     g_steps = g_squadSteps = g_noMat = g_culled = g_plays = 0;
     g_lastSummary = 0;
@@ -271,6 +295,30 @@ void OnLoad(const char* stage) {
         char a[64] = {0}, b[256] = {0}, c[64] = {0}, d[64] = {0}, e[64] = {0}, g[64] = {0}, h[64] = {0}, w[64] = {0};
         int n = 0, j = 0;
         if (sscanf_s(line, "bank %63s %255s", a, 64, b, 256) == 2) { g_banks[a].path = b; continue; }
+        {   // Sound9 2026-11-29: havok <BANK> | akhit <cls> <slot> <shape 0> <parts> <flagged parts> |
+            // vsclass <type> <BANK> <LP2 bank> | vmot <type> <motion> <LP1 frames> <LP2 frames> |
+            // vmse <type> <motion> <frame> <request> <joint> <atpos>
+            int t = 0, m = 0, x = 0, y = 0, z = 0, w2 = 0;
+            AkHitRow H;
+            if (sscanf_s(line, "havok %63s", a, 64) == 1) { g_havokBank = a; continue; }
+            if (sscanf_s(line, "vsvoice %255s", b, 256) == 1) {
+                g_vsVoice = b;
+                for (auto& ch : g_vsVoice) ch = (char)tolower((unsigned char)ch);
+                continue;
+            }
+            if (sscanf_s(line, "akhit %63s %d %d %d %d", a, 64, &H.slot, &H.r0, &H.rp, &H.rf) == 5) { g_akHit[a] = H; continue; }
+            if (sscanf_s(line, "vsclass %x %63s %255s", &t, c, 64, b, 256) == 3) {
+                VsCls& V = g_vs[t];
+                V.se0 = c; V.lp2 = b;
+                for (auto& ch : V.lp2) ch = (char)tolower((unsigned char)ch);
+                continue;
+            }
+            if (sscanf_s(line, "vmot %x %d %d %d", &t, &m, &x, &y) == 4) { g_vs[t].frames[m] = {x, y}; continue; }
+            if (sscanf_s(line, "vmse %x %d %d %d %d %d", &t, &m, &x, &y, &z, &w2) == 6) {
+                g_vs[t].ev[m].push_back(MotEv{x, 0, y, z, w2});
+                continue;
+            }
+        }
         if (sscanf_s(line, "class %63s %63s %63s %63s %63s %63s %63s", a, 64, w, 64, c, 64, d, 64, e, 64, g, 64, h, 64) == 7)
             { g_classes[a] = Klass{c, h, e}; continue; }   // class <who> se0 <A> se3 <B> foot <C>
         if (sscanf_s(line, "material %d %63s", &n, a, 64) == 2 && n >= 0 && n < 256) { g_material[n] = a; continue; }
@@ -350,6 +398,10 @@ void OnLoad(const char* stage) {
         "(%zu motion SEs), %zu LP2 banks replaced", g_stage.c_str(), g_banks.size(), g_classes.size(), mats, g_step,
         fl ? "ok" : "MISSING", g_floor.t.size() / 4, g_akrid.size(), nev, g_drop.size());
     Log("lp1 unitsfx: %s: human action sounds: %zu LP1 motions with SE events, %zu act rules", g_stage.c_str(), g_humSe.size(), g_amot.size());
+    size_t vev = 0;
+    for (auto& kv : g_vs) for (auto& m : kv.second.ev) vev += m.second.size();
+    Log("lp1 unitsfx: %s: debris contacts %s, Akrid part hits %zu classes, VS motion SEs %zu classes (%zu events)",   // Sound9
+        g_stage.c_str(), g_havokBank.empty() ? "-" : g_havokBank.c_str(), g_akHit.size(), g_vs.size(), vev);
 }
 void OnUnload(const char*) {
     for (auto& h : g_held) if (!h.until) h.until = GetTickCount64() + 15000;   // Board3: after the stage's voices
@@ -378,6 +430,13 @@ void OnUnload(const char*) {
         g_humStarts, g_humSeN, g_wireN, g_impacts, g_impactNoMat, g_unitHits);
     g_humSe.clear(); g_amot.clear(); g_humPlay.clear(); g_anchorBank.clear(); g_impactCommon.clear(); g_anchorSt.clear();
     Log("lp1 unitsfx: VS steps %u, Akrid deaths %u, LP2 requests replaced %u", g_vsSteps, g_deaths, g_substN);
+    Log("lp1 unitsfx: debris contacts %u (%u sounded, %u on the ground, %u without an LP1 material); Akrid part hits %u "
+        "(shape 0: %u, parts: %u, flagged parts: %u); VS motion SEs %u, LP2 VS motion SEs dropped %u",   // Sound9
+        g_hkContacts, g_hkSounded, g_hkWorld, g_hkNoMat, g_akHits, g_akHitShape[0], g_akHitShape[1], g_akHitShape[2], g_vsSe, g_vsDropped);
+    AcquireSRWLockExclusive(&g_hkLock);
+    g_havokBank.clear(); g_hkQ.clear();
+    ReleaseSRWLockExclusive(&g_hkLock);
+    g_akHit.clear(); g_vs.clear(); g_vsMot.clear(); g_vsVoice.clear();
     g_deaths = g_substN = 0;
     g_vsSteps = 0;
     Log("lp1 unitsfx: unloaded (%u steps, %u squad, %u without a material, %u culled, %u SE requests; %u Akrid motion SEs, %u LP2 SEs dropped)",
@@ -665,9 +724,221 @@ void HumanFrame(double now, float dt) {
     for (auto it = g_anchorSt.begin(); it != g_anchorSt.end();) it = it->second.seen == g_tick ? std::next(it) : g_anchorSt.erase(it);
 }
 
+// ---------------------------------------------------------------- Sound9 2026-11-29: debris contacts (s104 MT_HAVOK_ROCK)
+// LP1 uOm862e::vfunc_29 0x008DD790 (the rock family uOm862e / uOm8633 / uOm8634: a Havok contact, every stage but 0x111)
+// calls 0x006906D0(contact, unit +0xB70, 1.0). The contact (sHavok's buffer, 0x90 bytes; LP2 fills the same layout in
+// 0x008068F0 / 0x00806D70): +0x10 contact points this step, +0x14 bit 0 / 1 = side A / B is the static mesh (LP1 shape
+// type 0x18, LP2 10 = MOPP; that side's material 0 in LP2, the triangle's havs word in LP1), +0x18 Havok steps since
+// the listener's last contact, +0x1C / +0x20 materials, +0x24 / +0x28 masses, +0x30 / +0x40 velocities (cm/s), +0x70
+// the point. LP1's rule: none unless +0x18 >= 11 (a new contact: kind 1 if more than 2 points, else 0) or == 1 (a
+// lasting one: kind 4), none when |vA| + |vB| < 200; request = kind * 3 + (masses < 100 ? 0 : < 300 ? 1 : 2) of the
+// object's material bank (s104: material 0xF = MT_HAVOK_ROCK); the static side plays its own floor material's
+// request 0 (LP1 code 2). Neither static: only the side whose material is the object's own (one sound).
+// LP2's twin uOm862e::vfunc_35 0x00D57650 (thiscall unit, contact, sHavok +0x3C; RET 8; slot 35 of the three
+// vtables, called by sHavok 0x00805F50 after the step) plays nothing: hooked, the sounds are queued and played at the
+// next mission frame (not from inside the Havok step), the static side's material from floormat.bin at the point.
+bool CopyPath(const BYTE* res, char* p);   // below
+using OmContact_t = void(__fastcall*)(u8* self, void* edx, u8* c, int a2);
+OmContact_t oOmContact = nullptr;
+float Len3(const float* v) { return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
+void QueueSe(const std::string& bank, int req, const float* p) {
+    AcquireSRWLockExclusive(&g_hkLock);
+    if (g_hkQ.size() < 256) g_hkQ.push_back(HkQ{bank, req, {p[0], p[1], p[2]}});
+    ReleaseSRWLockExclusive(&g_hkLock);
+}
+void HavokContact(u8* self, u8* c) {
+    uint32_t cnt = 0, flags = 0, dt = 0, matA = 0, matB = 0;
+    float mA = 0, mB = 0, vA[3] = {0, 0, 0}, vB[3] = {0, 0, 0}, p[3];
+    void *bA = nullptr, *bB = nullptr, *own = nullptr;
+    if (!Rd(c + 0x10, &cnt) || !Rd(c + 0x14, &flags) || !Rd(c + 0x18, &dt) || !Rd(c + 0x1C, &matA) || !Rd(c + 0x20, &matB) ||
+        !Rd(c + 0x24, &mA) || !Rd(c + 0x28, &mB) || !Rd(c + 4, &bA) || !Rd(c + 8, &bB)) return;
+    for (int i = 0; i < 3; i++) if (!Rd(c + 0x30 + 4 * i, &vA[i]) || !Rd(c + 0x40 + 4 * i, &vB[i]) || !Rd(c + 0x70 + 4 * i, &p[i])) return;
+    Rd(self + 0xB50, &own);
+    g_hkContacts++;
+    float sA = Len3(vA), sB = Len3(vB);
+    int kind = dt >= 0xB ? (cnt > 2 ? 1 : 0) : dt == 1 ? 4 : -1;
+    // LP2 marks only a MOPP side as static; a fixed body without a velocity and a mass counts too (LP1's static mesh)
+    bool wA = (flags & 1) || (mA == 0.f && sA == 0.f), wB = (flags & 2) || (mB == 0.f && sB == 0.f);
+    if (g_hkLogged < 12) {
+        g_hkLogged++;
+        DWORD vt = 0;
+        Rd(self, &vt);
+        Log("lp1 unitsfx: contact of %p (vt %08X, body %p): A %p mat %u mass %.1f v %.0f | B %p mat %u mass %.1f v %.0f | "
+            "points %u flags %X steps %u at %.0f %.0f %.0f", self, (unsigned)vt, own, bA, matA, mA, sA, bB, matB, mB, sB, cnt,
+            flags, dt, p[0], p[1], p[2]);
+    }
+    if (kind < 0 || sA + sB < 200.f || !(p[0] == p[0])) return;
+    unsigned mass = (unsigned)(mA + mB + 0.5f);
+    int req = kind * 3 + (mass < 100 ? 0 : mass < 300 ? 1 : 2);
+    g_hkSounded++;
+    QueueSe(g_havokBank, req, p);
+    if (wA || wB) {
+        g_hkWorld++;
+        int mat = NearMaterial(p, 100.f);
+        if (mat >= 0 && mat < 256 && !g_material[mat].empty()) QueueSe(g_material[mat], 0, p);
+        else g_hkNoMat++;
+    }
+}
+void __fastcall hkOmContact(u8* self, void* edx, u8* c, int a2) {
+    if (g_on && c && self) {
+        bool on = false;
+        AcquireSRWLockShared(&g_hkLock);
+        on = !g_havokBank.empty();
+        ReleaseSRWLockShared(&g_hkLock);
+        if (on) HavokContact(self, c);
+    }
+    oOmContact(self, edx, c, a2);
+}
+void FlushContacts() {
+    std::vector<HkQ> q;
+    AcquireSRWLockExclusive(&g_hkLock);
+    q.swap(g_hkQ);
+    ReleaseSRWLockExclusive(&g_hkLock);
+    for (const HkQ& e : q) PlayAt(e.bank, e.req, e.p);
+}
+
+// ---------------------------------------------------------------- Sound9 2026-11-29: Akrid part hits (AK_COMMON_00 0 / 13 / 14)
+// LP1 uAk09 slot 164 0x00756480 (hit data +0x94 == 1, +0x90 the hit node): the shape's index in the unit's hit list
+// (0x009B2CE0): 0 -> AK_COMMON_00 0 (with the blood effect, 0x007BB450), 1..0x14 -> 13 (0x007016A0, joint 0x73),
+// 0x15..0x18 -> 14 when unit +0x1148 & 0x20, else 13; at the hit point (0x0068D550 slot 3). LP2's twin
+// uAk09::vfunc_178 0x00A2A8B0 (thiscall unit, hit; RET 4): hit +0x184 == 1, node +0x180 (point at +0x20), the index from
+// cHitList::shapeIndex 0x00F99140 (thiscall unit +0x10D0, hit; RET 4), the flag at +0x1138 (mMomentFlag); its own
+// sounds are LP2's AK_COMMON (dropped on LP1 stages). Hooked: LP1's request by LP1's rule.
+using AkHit_t = void(__fastcall*)(u8* self, void* edx, u8* hit);
+AkHit_t oAkHit = nullptr;
+using ShapeIndex_t = int(__fastcall*)(u8* list, void* edx, u8* hit);
+int ShapeIndex(u8* self, u8* hit) {
+    Lp2LockSnap snap;
+    __try { return ((ShapeIndex_t)0x00F99140)(self + 0x10D0, nullptr, hit); }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_unitsfx.cpp ShapeIndex")) { return -1; }
+}
+void __fastcall hkAkHit(u8* self, void* edx, u8* hit) {
+    int req = -1, cls = 0;
+    float p[3] = {0, 0, 0};
+    std::string bank;
+    if (g_on && !g_stage.empty() && !g_akHit.empty() && self && hit) {
+        DWORD ty = 0;
+        int st = 0;
+        u8* node = nullptr;
+        auto t = Rd(self + 0x1C, &ty) ? g_akType.find((int)(ty >> 16)) : g_akType.end();
+        auto h = t != g_akType.end() ? g_akHit.find(t->second) : g_akHit.end();
+        auto k = t != g_akType.end() ? g_akrid.find(t->second) : g_akrid.end();
+        if (h != g_akHit.end() && k != g_akrid.end() && Rd(hit + 0x184, &st) && st == 1 && Rd(hit + 0x180, &node) && node &&
+            Rd(node + 0x20, &p[0]) && Rd(node + 0x24, &p[1]) && Rd(node + 0x28, &p[2])) {
+            int sh = ShapeIndex(self, hit);
+            uint32_t mf = 0;
+            Rd(self + 0x1138, &mf);
+            if (sh == 0) { req = h->second.r0; cls = 0; }
+            else if (sh >= 1 && sh <= 0x14) { req = h->second.rp; cls = 1; }
+            else if (sh >= 0x15 && sh <= 0x18) { bool f = (mf & 0x20) != 0; req = f ? h->second.rf : h->second.rp; cls = f ? 2 : 1; }
+            bank = h->second.slot == 0 ? k->second.se0 : k->second.se3;
+        }
+    }
+    oAkHit(self, edx, hit);
+    if (req >= 0 && PlayAt(bank, req, p)) { g_akHits++; g_akHitShape[cls]++; }
+}
+
+// ---------------------------------------------------------------- Sound9 2026-11-29: VS motion SEs
+// LP1's VS classes play their motions' SE events like every unit (playMotionSe 0x0068DDF0, slot 0 = the class bank:
+// uVs00 / uVs08 VS_0000, uVs04 / uVs05 VS_0400). Our VS bodies are LP2's uVs00 / uVs04 / uVs05 running LP2's lists of
+// the same numbering (frame counts equal at most indices; elsewhere LP1's event frames are scaled by LP1 / LP2
+// length), or LP1's own vs00_mot motions in bank 0xD (Board2's parked / entry 0x74 / 0x75: LP1's numbers and frames).
+// LP2's own VS class bank (sound\se\vs\vs_0000 ..) asked for a VS through the attached request is dropped on LP1 stages.
+void VsMotionSe(u8* u, const VsCls& V) {
+    unsigned short mot = 0xFFFF;
+    float fr = 0.f;
+    if (!Rd(u + 0x2A4, &mot) || !Rd(u + 0x2B8, &fr)) return;
+    int bk = mot >> 8, ix = mot & 0xFF;
+    UnitMot& st = g_vsMot[u];
+    st.seen = g_tick;
+    if (bk != 0 && bk != 0xD) { st.mot = -1; return; }
+    float lf = fr;
+    if (bk == 0) {
+        auto f = V.frames.find(ix);
+        if (f != V.frames.end() && f->second.first > 0 && f->second.second > 0 && f->second.first != f->second.second)
+            lf = fr * (float)f->second.first / (float)f->second.second;
+    }
+    float from = st.mot == (int)mot ? st.frame : -1.f;
+    bool wrap = st.mot == (int)mot && lf + 0.5f < st.frame;
+    st.mot = mot; st.frame = lf;
+    auto it = V.ev.find(ix);
+    if (it == V.ev.end()) return;
+    float p0[3];
+    if (!Rd(u + 0x30, &p0[0]) || !Rd(u + 0x34, &p0[1]) || !Rd(u + 0x38, &p0[2])) return;
+    for (const MotEv& e : it->second) {
+        float f = (float)e.frame;
+        if (!(wrap ? (f > from || f <= lf) : (f > from && f <= lf))) continue;
+        float p[3] = {p0[0], p0[1] + 200.f, p0[2]}, j[3];
+        if (JointPos(u, e.joint, j) && fabsf(j[0] - p0[0]) + fabsf(j[1] - p0[1]) + fabsf(j[2] - p0[2]) < 3000.f)
+            { p[0] = j[0]; p[1] = j[1]; p[2] = j[2]; }
+        if (PlayAt(V.se0, e.req, p)) g_vsSe++;
+    }
+}
+bool VsDrop(const BYTE* res, void* unit) {
+    if (g_vs.empty() || !unit) return false;
+    DWORD ty = 0;
+    if (!Rd((const BYTE*)unit + 0x1C, &ty) || (ty >> 24) != 2) return false;
+    auto v = g_vs.find((int)(ty >> 16));
+    if (v == g_vs.end()) return false;
+    char p[65] = {0};
+    if (!CopyPath(res, p)) return false;
+    for (char* q = p; *q; q++) *q = (char)tolower((unsigned char)*q);
+    // LP2's own class bank, and LP2's VS computer voice (sound\se\VS_VOICE\..: LP1 has no VS voice bank at all)
+    if (v->second.lp2 != p && (g_vsVoice.empty() || strncmp(p, g_vsVoice.c_str(), g_vsVoice.size()) != 0)) return false;
+    g_vsDropped++;
+    return true;
+}
+
+// ---------------------------------------------------------------- Sound9 2026-11-29: SE trace (research)
+// [LP1Test] SeTrace=<part of a bank path>: every LP2 SE request on an LP1 stage whose bank path holds it is logged once per
+// (path, request, callers) with the return addresses found on the stack (values in LP2's code right after a CALL):
+// who asks for it, when a stack walk can't (frame-pointer-less code).
+__declspec(noinline) int ScanCallers(uintptr_t* out, int max) {
+    volatile uintptr_t marker = 0;
+    const uintptr_t* sp = (const uintptr_t*)&marker;
+    int n = 0;
+    for (int i = 0; i < 600 && n < max; i++) {
+        uintptr_t v = 0;
+        if (!Rd(sp + i, &v)) break;
+        if (v < 0x00401000 || v >= 0x01300000) continue;
+        u8 b5 = 0, b6 = 0, b2 = 0, b3 = 0;
+        bool call = (Rd((const u8*)v - 5, &b5) && b5 == 0xE8) || (Rd((const u8*)v - 6, &b6) && b6 == 0xFF) ||
+                    (Rd((const u8*)v - 2, &b2) && b2 == 0xFF) || (Rd((const u8*)v - 3, &b3) && b3 == 0xFF);
+        if (call) out[n++] = v;
+    }
+    return n;
+}
+void SeTrace(const BYTE* res, int req, void* unit, const char* via) {
+    if (g_seTrace.empty() || g_stage.empty() || !res || g_traceSeen.size() > 400) return;
+    char p[65] = {0};
+    if (!CopyPath(res, p)) return;
+    std::string lp = p;
+    for (auto& ch : lp) ch = (char)tolower((unsigned char)ch);
+    if (lp.find(g_seTrace) == std::string::npos || lp.compare(0, 4, "lpc\\") == 0) return;   // LP2's banks only
+    uintptr_t a[10] = {};
+    int n = ScanCallers(a, 10);
+    std::string k = lp + "#" + std::to_string(req) + via;
+    char b[16];
+    for (int i = 1; i < n && i < 7; i++) { _snprintf_s(b, _TRUNCATE, " %08X", (unsigned)a[i]); k += b; }
+    if (g_traceSeen[k]++) return;
+    DWORD ty = 0;
+    if (unit) Rd((const BYTE*)unit + 0x1C, &ty);
+    Log("lp1 unitsfx: trace %s #%d unit %p type %08X:%s", p, req, unit, (unsigned)ty, k.c_str() + lp.size());
+}
+
 void OnFrame(const char*, double now, float dt) {
     if (!g_held.empty()) ReleaseHeld(false);   // Board3
     if (g_stage.empty()) return;
+    if (g_on) FlushContacts();                 // Sound9
+    if (g_on && !g_vs.empty()) {               // Sound9: VS motion SEs
+        EachUnit([&](u8* u) {
+            DWORD t = 0;
+            if (!Rd(u + 0x1C, &t) || (t >> 24) != 2) return;
+            auto v = g_vs.find((int)(t >> 16));
+            if (v != g_vs.end()) VsMotionSe(u, v->second);
+        });
+        for (auto it = g_vsMot.begin(); it != g_vsMot.end();) it = it->second.seen == g_tick ? std::next(it) : g_vsMot.erase(it);
+    }
     if (g_on && !g_akType.empty()) {
         g_tick++;
         EachUnit([&](u8* u) {
@@ -821,13 +1092,18 @@ bool DropRes(const BYTE* res) {
     return false;
 }
 void __fastcall hkSeAttach(BYTE* snd, void* edx, BYTE* res, int req, int owner, void* unit, int joint, int a6, int a7) {
+    if (g_on && res) SeTrace(res, req, unit, " attached");   // Sound9 (research, [LP1Test] SeTrace)
     if (DropRes(res)) return;
+    if (g_on && res && VsDrop(res, unit)) return;           // Sound9: LP2's VS motion SEs (LP1's play instead)
     oSeAttach(snd, edx, res, req, owner, unit, joint, a6, a7);
 }
 
 }  // namespace
 
-bool Lp1UnitSfxDrop(const BYTE* res) { return DropRes(res); }
+bool Lp1UnitSfxDrop(const BYTE* res) {
+    if (g_on && res) SeTrace(res, -1, nullptr, " plain");   // Sound9 (research): lp1_cuelog's 0x00577010 / 0x00577060
+    return DropRes(res);
+}
 // Sound7 2026-11-26: an LP2 SE request at a position that LP1's own replace on LP1 stages (lp1_cuelog.cpp's 0x00577060
 // hook asks first): true = handled (LP1's played instead, or dropped)
 bool Lp1UnitSfxSubst(const BYTE* res, int req, const float* pos) {
@@ -931,5 +1207,17 @@ void Lp1UnitSfxInstall() {
     Log("lp1 unitsfx: LP1 bullet hit sounds %s%s", im ? "on" : "NOT HOOKED", uh ? "" : " (unit hits NOT HOOKED)");
     bool at = HookCode((void*)0x00577090, (void*)hkSeAttach, (void**)&oSeAttach, "sSound SE request attached 0x00577090 (LP2 Akrid banks dropped on LP1 stages, Sound6)");
     Log("lp1 unitsfx: LP1 Akrid motion SEs %s", at ? "on" : "on (LP2's own class banks NOT dropped: hook failed)");
+    // Sound9 2026-11-29: debris contacts (uOm862e family), uAk09 part hits; VS motion SEs need no hook (OnFrame) but the
+    // drop of LP2's VS bank rides on the 0x00577090 hook above
+    bool hc = HookCode((void*)0x00D57650, (void*)hkOmContact, (void**)&oOmContact, "uOm862e::vfunc_35 0x00D57650 (LP1 debris contact SEs, Sound9)");
+    bool ah = HookCode((void*)0x00A2A8B0, (void*)hkAkHit, (void**)&oAkHit, "uAk09::vfunc_178 0x00A2A8B0 (LP1 Akrid part-hit SEs, Sound9)");
+    Log("lp1 unitsfx: LP1 debris contact SEs %s, Akrid part hits %s, VS motion SEs on%s", hc ? "on" : "NOT HOOKED", ah ? "on" : "NOT HOOKED",
+        at ? "" : " (LP2's VS bank NOT dropped)");
+    {
+        wchar_t w[128] = {0};
+        GetPrivateProfileStringW(L"LP1Test", L"SeTrace", L"", w, 128, ini.c_str());
+        for (wchar_t* q = w; *q; q++) g_seTrace += (char)towlower(*q);
+        if (!g_seTrace.empty()) Log("lp1 unitsfx: SE trace on for bank paths with '%s' ([LP1Test] SeTrace)", g_seTrace.c_str());
+    }
     Log("lp1 unitsfx: %s ([LP1Test] UnitSfx: LP1 footsteps / step request for you and the squad on LP1 stages)", ok ? "on" : "NOT HOOKED");
 }

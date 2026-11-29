@@ -24,6 +24,8 @@
 #include <vector>
 #include <map>     // Flake2 2026-11-06: fx keys
 #include <tuple>
+#include <iterator>
+#include <unordered_map>
 
 namespace {
 
@@ -424,7 +426,16 @@ void LoadDeps() {   // once per stage load; references are kept (the files stay 
     Log("lp1 fx: %d / %zu textures + anims loaded", ok, g_res.size());
 }
 
-u8* Spawn(void* efl, const float pos[3], int loop) {
+// Effects come back at the SAME addresses after a stage change (pooled), so "still on the effect line" alone may be a
+// new effect of the new area (Crash.md). Every unit this file spawns is kept with AreaExitCount() at its spawn; a unit of
+// an earlier area instance is never alive to us (never killed, moved or written). GreenEye2 2026-11-29.
+std::unordered_map<u8*, unsigned> g_spawnExits;
+unsigned g_spawnExitsAt = ~0u;
+void SpawnExitsSync() {
+    unsigned ex = AreaExitCount();
+    if (ex != g_spawnExitsAt) { g_spawnExits.clear(); g_spawnExitsAt = ex; }   // every older entry is of a gone area
+}
+u8* SpawnRaw(void* efl, const float pos[3], int loop) {
     void* mgr = *(void**)kEffectMgr;
     if (!mgr || !efl) return nullptr;
     float p[4] = {pos[0], pos[1], pos[2], 0}, r[4] = {0, 0, 0, 0};
@@ -432,8 +443,27 @@ u8* Spawn(void* efl, const float pos[3], int loop) {
     __try { return ((Spawn_t)kSpawn)(mgr, efl, p, r, 0, (float)loop); }
     __except (Lp2LockFault(GetExceptionCode(), lp2snap391, "lp1_fx.cpp:391")) { return nullptr; }
 }
+bool OnEffectLine(u8* unit);
+u8* Spawn(void* efl, const float pos[3], int loop) {
+    u8* u = SpawnRaw(efl, pos, loop);
+    if (u) {
+        SpawnExitsSync();
+        if (g_spawnExits.size() > 2048)   // footstep puffs end by themselves: drop the ones gone from the line
+            for (auto it = g_spawnExits.begin(); it != g_spawnExits.end();) it = OnEffectLine(it->first) ? std::next(it) : g_spawnExits.erase(it);
+        g_spawnExits[u] = g_spawnExitsAt;
+    }
+    return u;
+}
 
-bool UnitAlive(u8* unit) {  // still on its move line (the area may have freed it)
+bool UnitAlive(u8* unit) {  // ours, of this area instance, and still on its move line (the area may have freed it)
+    if (!unit) return false;
+    SpawnExitsSync();
+    auto it = g_spawnExits.find(unit);
+    if (it == g_spawnExits.end() || it->second != AreaExitCount()) return false;
+    return OnEffectLine(unit);
+}
+
+bool OnEffectLine(u8* unit) {
     if (!unit) return false;
     __try {
         u8* su = *(u8**)0x018D0CD0;  // g_sPlanetUnit: move lines at +0x20, 0x18 each, first unit +0xC, next unit +0xC

@@ -109,6 +109,29 @@ HUMAN_BANKS = ((0, "motion" + B + "hm" + B + "hm00" + B + "hm00_motion"), (1, "m
 #   0x318 (both then fall (0, 0xA)). The squad's script ACT 0x4500 is played from lp1_events.cpp (ours walks off).
 # - squad act mode 2 (uHm41::vfunc_94 LP1 0x0082AC30 / LP2 0x00C37BA0, uHm04 LP1 0x00824950 / LP2 0x00C21610): LP2's
 #   port plays the same bank-3 numbers (0x310..0x31C): the DLL plays LP1 hm04 0x3NN for an LP2 0x3NN on a squad body.
+# Sound9 2026-11-29: debris contacts. LP1 uOm862e::vfunc_29 0x008DD790 (a Havok contact of the rock family uOm862e /
+# uOm8633 / uOm8634, every stage but 0x111) -> 0x006906D0(contact, the unit's material +0xB70, 1.0): request = kind * 3
+# + mass class from the stage material bank of the contact's side (MT_HAVOK_ROCK = material 0xF, registered by the
+# family's loader 0x008DD040: SE slot 7 -> 0x009AE8F0(7, unit, 0xF)); the static side (MOPP) plays its own material's
+# request 0. The DLL (lp1_unitsfx.cpp HavokContact) hooks LP2's twin uOm862e::vfunc_35 0x00D57650.
+HAVOK_STAGES = {"s104": "MT" + B + "MT_HAVOK_ROCK" + B + "MT_HAVOK_ROCK"}
+# Sound9 2026-11-29: the generic Akrid part hit. LP1 uAk09 slot 164 0x00756480 (hit data +0x94 == 1): shape 0 ->
+# AK_COMMON_00 0, shapes 1..0x14 -> 13, 0x15..0x18 -> 14 when unit +0x1148 & 0x20 (LP2 +0x1138) else 13, at the hit;
+# LP2's twin uAk09::vfunc_178 0x00A2A8B0 (hit +0x184 == 1, cHitList::shapeIndex 0x00F99140).
+AK_HITS = {"uAk09": (3, 0, 13, 14)}
+# Sound9 2026-11-29: VS motion SEs (LP1 playMotionSe, as Akrid / humans): LP1 class -> (our type word >> 16, LP1 motion
+# list, LP2 list of the LP2 class our body is (arcLp2Xml\autoArc\<arc>, entry), LP1 slot-0 bank (class loaders: uVs00
+# 0x007CDFF0 / uVs08 0x00801210 VS_0000, uVs04 0x007E8600 and uVs05 0x007EC7D0 VS_0400), LP2's own class bank (dropped
+# for VS motion SEs on LP1 stages). LP1's uVs08 is our uVs00 (lp1_squad.py / lp1_vs08.py): same list, same bank.
+VS_CLASSES = {
+    "uVs00": (0x0200, "motion" + B + "vs" + B + "vs00" + B + "vs00_mot", ("uVs00.arc", "motion" + B + "vs" + B + "vs00" + B + "vs00_00"),
+              "VS" + B + "VS00" + B + "VS_0000", "sound" + B + "se" + B + "vs" + B + "vs_0000" + B + "vs_0000"),
+    "uVs04": (0x0204, "motion" + B + "vs" + B + "vs04" + B + "vs04_mot", ("uVs04.arc", "motion" + B + "vs" + B + "vs04" + B + "vs04_mot"),
+              "VS" + B + "VS04" + B + "VS_0400", "sound" + B + "se" + B + "vs" + B + "vs_0400" + B + "vs_0400"),
+    "uVs05": (0x0205, "motion" + B + "vs" + B + "vs05" + B + "vs05_mot", ("uVs05.arc", "motion" + B + "vs" + B + "vs05" + B + "vs05_mot"),
+              "VS" + B + "VS04" + B + "VS_0400", "sound" + B + "se" + B + "vs" + B + "vs_0500" + B + "vs_0500"),
+}
+STAGE_VS = {"s223": ("uVs00", "uVs04"), "s104": ("uVs05", "uVs04"), "s111": ("uVs04",)}
 HUMAN_RULES = (
     ("H", 0, 4, -1, 4, 0x10, 6), ("H", 0, 4, -1, 9, 0x15, 0), ("H", 0, 4, -1, 0xC, 0x18, 0),
     ("H", 0, 0xA, -1, 7, 0x13, 20), ("H", 0, 0xA, -1, 0x204, 0xE4, 20),
@@ -512,6 +535,54 @@ def build_stage(stage, out, man):
     for r in HUMAN_RULES:
         lines.append("amot " + " ".join(str(x) for x in r))
     sm["human"] = dict(events=n, rules=len(HUMAN_RULES))
+    # Sound9 2026-11-29: debris contacts (uOm862e family), Akrid part hits, VS motion SEs (see HAVOK_STAGES / AK_HITS /
+    # VS_CLASSES above)
+    if stage in HAVOK_STAGES:
+        hb = bank(HAVOK_STAGES[stage])
+        if hb != "-":
+            lines.append("havok %s" % hb)
+    for cls, (slot, r0, rp, rf) in AK_HITS.items():
+        if cls in sm["akrid"]:
+            lines.append("akhit %s %d %d %d %d" % (cls, slot, r0, rp, rf))
+    sm["vs"] = {}
+    if STAGE_VS.get(stage):
+        # LP2's VS computer voice (VS_VO_MALE_A01 / VS_VO_FEMALE_A01 at boarding / get-off): LP1 has no VS voice bank
+        lines.append("vsvoice sound" + B + "se" + B + "vs_voice" + B)
+    for cls in STAGE_VS.get(stage, ()):
+        tw, rel, (arc2, rel2), se0, lp2bank = VS_CLASSES[cls]
+        d = find_lmt(src, rel)
+        if d is None:
+            print("  %s: %s motion list %s missing" % (stage, cls, rel))
+            continue
+        b0 = bank(se0)
+        if b0 == "-":
+            continue
+        import lp1_lmt
+        import lp1_char as K
+        f1 = [m.frames if m else 0 for m in lp1_lmt.load(d)]
+        f2 = []
+        try:
+            sys.path.insert(0, os.path.join(os.path.dirname(HERE), "motion"))
+            import lmt as lmt2
+            a2 = mtlib.Arc(K._lp2_file("arcLp2Xml", "autoArc", arc2))
+            for e in a2.entries:
+                if e.name.lower() == rel2.lower() and e.data[:4] == b"LMT\0":
+                    f2 = [m.frames if m else 0 for m in lmt2.LMT(e.data).motions]
+                    break
+        except (OSError, KeyError, ValueError) as x:
+            print("  %s: %s LP2 list %s unreadable (%s): LP1 frames used as they are" % (stage, cls, rel2, x))
+        lines.append("vsclass %04X %s %s" % (tw, b0, lp2bank))
+        ev = motion_events(d, raw)
+        n = 0
+        for mi in sorted(ev):
+            frames, evs = ev[mi]
+            lines.append("vmot %04X %d %d %d" % (tw, mi, frames, f2[mi] if mi < len(f2) else 0))
+            for fr, slot, req, joint, atpos in evs:
+                if slot == 0:
+                    lines.append("vmse %04X %d %d %d %d %d" % (tw, mi, fr, req, joint, atpos))
+                    n += 1
+        same = sum(1 for i in ev if i < len(f2) and f2[i] == f1[i])
+        sm["vs"][cls] = dict(se0=b0, motions=len(ev), events=n, lp2_same_frames=same, lp2_list=bool(f2))
     sm["floor"] = floormat(src, stage, os.path.join(sdir, "floormat.bin"))
     txt = ("\r\n".join(lines) + "\r\n").encode("latin1")
     HS._write(os.path.join(sdir, "unitsfx.txt"), txt)

@@ -38,6 +38,12 @@ def run(s):
     s.cleanups.append(lambda: s.call("write", "dev.fire", "0"))
     s.cleanups.append(lambda: s.call("mission", "tough", "pin", "off"))
     s.cleanups.append(lambda: s.call("mission", "tough", "dmglog", "off"))
+    # GreenEye2 2026-11-29: the LP1 numbers below are solo numbers. With LP1 AI partners on, the co-op enemy health
+    # (CoopHealthPerPlayer / CoopBotWeight host rules, lp1_tough.cpp) scales the Green Eye's life and part lives by the
+    # co-op factor (Chris's copy: 1 + 3 bots x 0.5 x 0.5 = 1.75: life 5215, part 1 = 35 hits), which is design. The test
+    # forces the solo factor (door `mission tough humans 1 bots 0`) and gives the copy's own rule back afterwards.
+    s.cleanups.append(lambda: s.call("mission", "tough", "auto"))
+    s.ok("mission", "tough", "humans", "1", "bots", "0")
     s.warp("lp1 223", fresh=True)   # a mission start (Flow4): not a later checkpoint
     skip_demos(s)
     st = s.call("mission", "tough")
@@ -66,6 +72,9 @@ def run(s):
     if not ge:
         return
     addr, tp = ge["addr"], ge["pos"]
+    coop = s.call("mission", "tough").get("coop")
+    s.number("coop_factor", coop)
+    s.check("co-op enemy health factor forced to solo (1.0)", coop is not None and abs(coop - 1.0) < 1e-3, coop=coop)
     s.number("life_max", ge.get("lifeMax"))
     s.check("its life is LP1's / 10 (29800 -> 2980)", abs((ge.get("lifeMax") or 0) - 2980) < 1, life=ge.get("life"), max=ge.get("lifeMax"))
     q = [s.read("@%s+0x%X:f32" % (addr, 0x40 + 4 * i)) for i in range(4)]
