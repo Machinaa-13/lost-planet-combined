@@ -21,6 +21,8 @@
 #include "../lp1/lp1_squaddrop.h"    // Drops 2026-11-26: squad weapon drops rule (lp1.squaddrops*)
 #include "../teng_supplier.h"         // Supplier 2026-11-26: T-ENG SUPPLIER rule (teng.supplier*)
 #include "../lp1/lp1_pickups.h"     // Pickup 2026-11-26: LP1 pickup rules (lp1.pickup*)
+#include "../lp1/lp1_basemaps.h"
+#include "../lp1/lp1_pickuplook.h"
 namespace ui { bool HudAmmoDoorGet(const char* name, double* v); }   // AmmoHud 2026-11-28 (ui_hud.cpp: hud.hand*)
 #include <cmath>
 #include <cstddef>
@@ -161,6 +163,9 @@ SUPPLIERF(supplierRetired) SUPPLIERF(supplierPending)
 bool GetLp1PickupMg(double* v) { return Lp1PickupsDoorGet("mgRounds", v); }
 bool GetLp1PickupOffers(double* v) { return Lp1PickupsDoorGet("offers", v); }
 bool GetLp1PickupGrenades(double* v) { return Lp1PickupsDoorGet("grenades", v); }
+bool GetLp1BasemapSwaps(double* v) { return Lp1BaseMapsDoorGet("swaps", v); }
+bool GetLp1BasemapUnits(double* v) { return Lp1BaseMapsDoorGet("units", v); }
+bool GetLp1PickupSolid(double* v) { return Lp1PickupLookDoorGet("solid", v); }
 bool GetLp1PickupHud(double* v) { return Lp1PickupsDoorGet("hudPatched", v); }   // AmmoHud 2026-11-28
 bool GetHudHandColor(double* v) { return ui::HudAmmoDoorGet("handColor", v); }   // AmmoHud 2026-11-28
 bool GetHudHandCount(double* v) { return ui::HudAmmoDoorGet("handCount", v); }
@@ -492,6 +497,9 @@ const Field kFields[] = {
     {"lp1.pickupMgRounds", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "MG rounds taken off what players carry on LP1 stages (aArea_1_08 kept them: endless MG) since the start", GetLp1PickupMg, NoSet},
     {"lp1.pickupOffers", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "same-weapon pickup tests answered yes by LP1's rule (carried < max) on LP1 stages since the start", GetLp1PickupOffers, NoSet},
     {"lp1.pickupGrenades", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "uWp08 grenade pickups made as uWp15 on LP1 stages since the start", GetLp1PickupGrenades, NoSet},
+    {"lp1.basemapSwaps", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "material slots given LP1's per-placement base map (snowy wrecks, drum colours, target-mark letters) since the start", GetLp1BasemapSwaps, NoSet},
+    {"lp1.basemapUnits", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "units of this LP1 stage matched to a basemaps.txt line in the last scan", GetLp1BasemapUnits, NoSet},
+    {"lp1.pickupSolid", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "draws of target marks (and ground weapons with [LP1Test] PickupSolid=1) made solid on LP1 stages (LP2 fades them near the camera) since the start", GetLp1PickupSolid, NoSet},
     {"lp1.pickupHud", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the HUD's 1_08 infinity sign is off for the MG (LP1 stage up; lp1_pickups.cpp)", GetLp1PickupHud, NoSet},
     {"hud.handColor", nullptr, 0, T::Fn, 0, 255, false, "ui", "the hand weapon slot colour LP2's weapon panel feed gives the HUDs (cockpit +0x97; 6 = unlimited: infinity sign)", GetHudHandColor, NoSet},
     {"hud.handCount", nullptr, 0, T::Fn, -1, 1e6, false, "ui", "the hand weapon rounds both HUDs show (cockpit +0xA0)", GetHudHandCount, NoSet},

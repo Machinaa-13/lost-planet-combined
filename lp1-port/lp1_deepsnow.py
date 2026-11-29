@@ -192,6 +192,70 @@ class DropField:
         return acc / sw if sw else 0.0
 
 
+# SnowCover 2026-11-28: objects keep LP1's depth in the drift. LP1 places its target marks at the deep-snow face and
+# draws the drift there at the 0x80000100 face 30-40 cm higher, so they stand half in the snow (s104's mark at
+# (-7318, -17544, 10262): its foot 36 cm under the drawn snow, the coin 57 cm tall). convert_stage() lowers the drawn
+# drift by the drop field; without the same drop under them the objects came out on top of the snow (Chris, 11-28:
+# "some of them should be in snow"). object_sink() = how far our drawn snow moved above a placement: the drop at the
+# lowest fluff face from 60 cm below to 150 cm above it (0 outside a drift). Used by lp1_osf.py (SNOW_SINK, target
+# marks only: wrecks / drums are Havok bodies that settle on LP1's walk face, pickups sit 35 cm over their record).
+_sink_fields = {}
+
+
+def object_sink(stage, x, y, z, max_drop=60.0, radius=RADIUS):
+    if stage not in _sink_fields:
+        col = tamas(stage)
+        f = None
+        if col is not None:
+            static = [k for k, p in enumerate(col.parts) if p.get("part_id", -1) == -1] or [0]
+            fp = col.face_part if len(col.face_part) == len(col.faces) else [static[0]] * len(col.faces)
+            deep = [tuple(col.verts[q[k]] for k in range(3)) for q, p in zip(col.faces, fp) if q[3] == DEEP and p in static]
+            fluff = [tuple(col.verts[q[k]] for k in range(3)) for q, p in zip(col.faces, fp) if q[3] == FLUFF and p in static]
+            if deep and fluff:
+                f = DropField(Grid(deep), Grid(fluff), max_drop, radius)
+        _sink_fields[stage] = f
+    field = _sink_fields[stage]
+    if field is None:
+        return 0.0
+    fl = sorted(h for h in field.gf.heights(x, z) if y - 60.0 <= h <= y + 150.0)
+    if not fl or not any(h <= fl[0] + 2.0 for h in field.gd.heights(x, z)):
+        return 0.0
+    return field.drop(x, fl[0], z)
+
+
+# SnowCover2 2026-11-28: LP1's wrecks are Havok bodies that settle at the start: measured in real LP1 (s104, LP1o, all
+# 11 uOm8613 / uOm8602): each ends on the first walk surface (any up-facing tamas face but the bullets-only 0x80000100
+# one) from 30 cm below to 50 cm above its record (k3 +43, k5 +36, k7 +26, k4 +6, a garage saloon -20), and stays put
+# when there is none (k8: the deep face is 56 cm up). LP2's copies stay at the record. lp1_osf.py (CAR_SETTLE).
+_walk_grids = {}
+
+
+def settle_height(stage, x, y, z, below=30.0, above=50.0):
+    """the walk surface an LP1 wreck at (x, y, z) settles on, or None"""
+    if stage not in _walk_grids:
+        col = tamas(stage)
+        g = None
+        if col is not None:
+            tris = []
+            for f in col.faces:
+                if f[3] == FLUFF:
+                    continue
+                a, b, c = (col.verts[f[k]] for k in range(3))
+                u = [b[i] - a[i] for i in range(3)]
+                v = [c[i] - a[i] for i in range(3)]
+                n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+                ln = math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2) or 1.0
+                if abs(n[1]) / ln > 0.5:
+                    tris.append((a, b, c))
+            g = Grid(tris) if tris else None
+        _walk_grids[stage] = g
+    g = _walk_grids[stage]
+    if g is None:
+        return None
+    hs = [h for h in g.heights(x, z) if -below <= h - y <= above]
+    return max(hs) if hs else None
+
+
 def scr_dir(out_root, stage):
     for n in range(1, 7):
         d = os.path.join(out_root, "scr", "stage%d" % n, stage)
