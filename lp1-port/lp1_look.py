@@ -62,7 +62,9 @@ LOOK_EXTRA = {
     #   floor, core view b04 0.33). Against LP2's own measured mAvgLuminance M (+0x44, the inverse of the scene
     #   luminance) at the same views: La = max(0.21, 0.607 M^-0.6), rms 0.088 in log (constant: 0.119). So the
     #   exposure is lum x (min(M, 5.87) / 5.28)^0.6: 5.87 = where LP1 reaches its floor, 5.28 = the geometric mean over
-    #   the look fit's 20 views (the fit's average brightness stays). tau 0.5 s.
+    #   the look fit's 20 views (the fit's average brightness stays). 4.6 (the chamber views at the fit's exposure)
+    #   was tried: start / cp1 / s1 / boss right, but the hall / nest views 14-22 levels over LP1 (review FLIP 0.361,
+    #   |luma| 9.4 vs 0.348 / 6.8 at 5.28). tau 0.5 s.
     "s111": dict(bloom=(0.8, 1.2, 1.2, 1.2), charlight=(0.3, 1.0), adapt=(0.6, 5.28, 0.5, 5.87, 0.5)),
 }
 
