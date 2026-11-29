@@ -257,7 +257,9 @@ using GetResource_t = void*(__fastcall*)(void* self, void* edx, void* dti, const
 using Spawn_t = u8*(__thiscall*)(void* mgr, void* efl, const float* pos, const float* rot, uint32_t p4, float loopFrame);
 using Kill_t = void(__thiscall*)(u8* unit);
 constexpr int kMaxGlows = 4;
-struct Frozen { u8* fx[kMaxGlows] = {}; double tried = -1; bool seen = false; };
+// exits: AreaExitCount() when the glows were spawned. Effects come back at the same addresses after a stage change, so a
+// glow of an earlier area instance is never killed or moved (Crash.md; GreenEye2 2026-11-29).
+struct Frozen { u8* fx[kMaxGlows] = {}; double tried = -1; bool seen = false; unsigned exits = AreaExitCount(); };
 std::unordered_map<u8*, Frozen> g_frozen;
 void* g_coreRes = nullptr;
 bool g_coreLooked = false;
@@ -276,8 +278,8 @@ void* CoreRes() {
     Lp1MissionLog("akrid: frozen Akrid core glow %s %s", kCoreEfl, g_coreRes ? "found" : "not loaded here (no glow)");
     return g_coreRes;
 }
-bool FxAlive(u8* fx) {
-    if (!fx) return false;
+bool FxAlive(u8* fx, unsigned exits) {
+    if (!fx || exits != AreaExitCount()) return false;
     u8* su = nullptr;
     u8* e = nullptr;
     if (!Rd((void*)kPlanetUnit, &su) || !su || !Rd(su + 0x20 + kEffectLine * 0x18 + 0xC, &e)) return false;
@@ -287,8 +289,8 @@ bool FxAlive(u8* fx) {
     }
     return false;
 }
-void FxKill(u8* fx) {
-    if (!FxAlive(fx)) return;
+void FxKill(u8* fx, unsigned exits) {
+    if (!FxAlive(fx, exits)) return;
     Lp2LockSnap lp2snap287;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { ((Kill_t)(*(void***)fx)[12])(fx); } __except (Lp2LockFault(GetExceptionCode(), lp2snap287, "lp1_akrid.cpp:287")) {}
 }
@@ -313,6 +315,7 @@ void IceFrame(u8* u, double now) {
         __try { *(uint32_t*)(u + 0x14C) = (grp & ~0x2000u) | 0x10000u; g_iceFixed++; } __except (EXCEPTION_EXECUTE_HANDLER) {}
     }
     Frozen& fz = g_frozen[u];
+    if (fz.exits != AreaExitCount()) fz = Frozen();   // an entry of a gone area (its unit and glows went with it)
     fz.seen = true;
     if (g_iceAlpha >= 0 && g_iceAlpha < 255) {
         uint32_t f2 = 0, b20 = 0;
@@ -332,7 +335,7 @@ void IceFrame(u8* u, double now) {
     int want = g_iceCore < kMaxGlows ? g_iceCore : kMaxGlows;
     int missing = -1;
     for (int i = 0; i < want; i++) {
-        if (FxAlive(fz.fx[i])) {
+        if (FxAlive(fz.fx[i], fz.exits)) {
             __try { float* q = (float*)(fz.fx[i] + 0x30); q[0] = p.x; q[1] = p.y; q[2] = p.z; } __except (EXCEPTION_EXECUTE_HANDLER) {}
         } else if (missing < 0) {
             missing = i;
@@ -355,12 +358,12 @@ void IceFrame(u8* u, double now) {
 
 void IceSweep() {   // frozen units gone (shattered, deleted) or thawed: their glow goes too
     for (auto it = g_frozen.begin(); it != g_frozen.end();) {
-        if (!it->second.seen) { for (u8* fx : it->second.fx) FxKill(fx); it = g_frozen.erase(it); }
+        if (!it->second.seen) { for (u8* fx : it->second.fx) FxKill(fx, it->second.exits); it = g_frozen.erase(it); }
         else { it->second.seen = false; ++it; }
     }
 }
 void IceClear() {
-    for (auto& kv : g_frozen) for (u8* fx : kv.second.fx) FxKill(fx);
+    for (auto& kv : g_frozen) for (u8* fx : kv.second.fx) FxKill(fx, kv.second.exits);
     g_frozen.clear();
     g_coreRes = nullptr;   // the reference stays with the stage's cache (released when the area unloads its archive)
     g_coreLooked = false;
