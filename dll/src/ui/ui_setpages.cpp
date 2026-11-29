@@ -240,6 +240,7 @@ const PRow kGameplay[] = {
 
 // ---------------------------------------------------------------- HUD ([UI] Hud*, read live by ui_hud.cpp)
 const char* kRet[] = {"Cross", "Dot", "Circle", "Off"};
+const char* kNames[] = {"Always", "Aimed", "Off"};  // Nameplates 2026-11-28: [UI] PartnerNames
 const PRow kHud[] = {
     {"NEW HUD", "Our HUD in place of LP2's cockpit HUD. The options below are for it.", 1,
      V { OnOff(o, n, IniInt(L"UI", L"NewHud", 0) != 0); },
@@ -270,6 +271,12 @@ const PRow kHud[] = {
      S { HudFlag(L"HudCompass", 1, d); }, nullptr},
     {"DATA POST NOTICE", "A small DATA POST SECURED under the compass when your side takes a post (the post always glows).", 0,  // Brief 2026-11-08
      V { OnOff(o, n, IniInt(L"UI", L"ObjectiveNotice", 1) != 0); }, S { HudFlag(L"ObjectiveNotice", 1, d); }, nullptr},
+    // Nameplates 2026-11-28: names over partners (ui_hud.cpp DrawNameplates); LP2's own name tags are hidden with the new HUD
+    {"PARTNER NAMES", "Names over your partners (AI and co-op) with their colour mark, and a life bar when they are hurt. "
+                      "Always: whenever they are in view (dimmer far away and behind walls). Aimed: only while your "
+                      "reticle is on them, or when they need help. Off: none.", 0,
+     V { Put(o, n, kNames[Pick(IniStr(L"UI", L"PartnerNames", "Always"), kNames, 3)]); },
+     S { Hud(L"PartnerNames", kNames[Cycle(Pick(IniStr(L"UI", L"PartnerNames", "Always"), kNames, 3), d, 3)]); }, nullptr},
     {"BUTTON PROMPTS", "Our prompt cards on objects (with your keys). Off: LP2's.", 0, V { OnOff(o, n, IniInt(L"UI", L"HudPrompts", 1) != 0); },
      S { HudFlag(L"HudPrompts", 1, d); }, nullptr},
     HEADER("TEXT AND ACCESSIBILITY"),

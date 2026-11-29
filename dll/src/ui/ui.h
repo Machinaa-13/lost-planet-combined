@@ -41,3 +41,8 @@ int EmoteGameMouseButton();    // ... or the mouse button index (3 / 4) when it 
 // Vista 2026-11-02: HUD damage numbers. Called by dev\cheats.cpp's mLife setter hook (game thread) when a unit's life
 // drops; does nothing unless [UI] NewHud=1 and DamageNumbers=1.
 void UiHudLifeChanged(void* unit, float before, float after);
+// Nameplates 2026-11-28: partner nameplates. UiHudGameThread from dev\warp.cpp hkAreaMove (game thread): line of
+// sight rays; UiHudPlates(what) for the door's hud.* fields (ui_hud.cpp UiHudPlates lists them).
+void UiHudGameThread();
+int UiHudPlates(int what);
+void UiHudRayTest();
