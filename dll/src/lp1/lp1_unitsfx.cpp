@@ -164,6 +164,24 @@ BYTE* BankRes(const std::string& name) {
     }
     return b.srq;
 }
+// Board3 2026-11-28: banks held for Lp1UnitSfxPlayerSe's longer climb / get-off SEs: our own reference taken at the first
+// play on a stage and given back 15 s after that stage unloads (a voice still playing when OnUnload's ReleaseAll freed
+// the bank: two crashes at a warp right after a climb, sResource::releaseResource / a stage object's first update)
+struct HeldBank { BYTE* spc; BYTE* srd; BYTE* srq; ULONGLONG until; };
+std::vector<HeldBank> g_held;
+bool g_heldThisStage = false;
+void ReleaseHeld(bool all) {
+    ULONGLONG t = GetTickCount64();
+    for (size_t i = 0; i < g_held.size();) {
+        HeldBank& h = g_held[i];
+        if (all || (h.until && t >= h.until)) {
+            RawRelease(h.srq); RawRelease(h.srd); RawRelease(h.spc);
+            g_held.erase(g_held.begin() + i);
+        } else {
+            i++;
+        }
+    }
+}
 void ReleaseAll() {
     for (auto& kv : g_banks) {
         RawRelease(kv.second.srq); RawRelease(kv.second.srd); RawRelease(kv.second.spc);
@@ -334,6 +352,8 @@ void OnLoad(const char* stage) {
     Log("lp1 unitsfx: %s: human action sounds: %zu LP1 motions with SE events, %zu act rules", g_stage.c_str(), g_humSe.size(), g_amot.size());
 }
 void OnUnload(const char*) {
+    for (auto& h : g_held) if (!h.until) h.until = GetTickCount64() + 15000;   // Board3: after the stage's voices
+    g_heldThisStage = false;
     if (!g_humMot.empty()) {
         std::string a[2];
         for (auto& kv : g_humMot) {
@@ -646,6 +666,7 @@ void HumanFrame(double now, float dt) {
 }
 
 void OnFrame(const char*, double now, float dt) {
+    if (!g_held.empty()) ReleaseHeld(false);   // Board3
     if (g_stage.empty()) return;
     if (g_on && !g_akType.empty()) {
         g_tick++;
@@ -824,6 +845,25 @@ bool Lp1UnitSfxSubst(const BYTE* res, int req, const float* pos) {
         return true;
     }
     return false;
+}
+
+// Board3 2026-11-28: one of your character's LP1 motion SEs (slot 0 = the player's se0 bank, HM_0000) at a position; lp1_vspilot.cpp plays LP1's climb / get-off motion SEs through it
+bool Lp1UnitSfxPlayerSe(int slot, int req, const float* pos) {
+    if (!g_on || g_stage.empty() || !pos) return false;
+    auto it = g_classes.find("player");
+    if (it == g_classes.end()) return false;
+    if (slot != 0) return false;   // (the class row's se3 isn't kept; LP1's climb / get-off SEs are all slot 0)
+    if (!g_heldThisStage) {        // our own reference to the bank for as long as its voices may play (see HeldBank)
+        g_heldThisStage = true;
+        auto bk = g_banks.find(it->second.se0);
+        if (bk != g_banks.end() && BankRes(it->second.se0)) {
+            const std::string& p = bk->second.path;
+            HeldBank h{RawGet(kSpacDti, p.c_str()), NativeFile(p + ".srd") ? RawGet(kSrndDti, p.c_str()) : nullptr,
+                       RawGet(kSreqDti, p.c_str()), 0};
+            g_held.push_back(h);
+        }
+    }
+    return PlayAt(it->second.se0, req, pos);
 }
 
 // Sound8 2026-11-28: an LP1 script act of a squad member (lp1_events.cpp ACT / ACTW) whose LP1 motion ours doesn't

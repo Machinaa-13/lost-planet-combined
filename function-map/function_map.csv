@@ -13596,7 +13596,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00902560,85,commandRideVs,cThink,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),,
 0x009025c0,121,FUN_009025c0,,DEFAULT,0,3,3,0,,,game,default (no library evidence),AI,all 3 callers are AI
 0x009026f0,246,finishRideIn,cThink,USER_DEFINED,0,4,5,0,,,game,default (no library evidence),,
-0x009027f0,445,FUN_009027f0,,DEFAULT,0,8,6,0,,,game,default (no library evidence),,
+0x009027f0,445,startRideOff,cThink,USER_DEFINED,0,8,6,0,,,game,default (no library evidence),,
 0x00902a90,66,FUN_00902a90,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x00902ae0,149,FUN_00902ae0,,DEFAULT,0,2,2,0,,,game,default (no library evidence),AI,all 2 callers are AI
 0x00902b90,81,FUN_00902b90,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
@@ -14699,7 +14699,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00939780,288,vfunc_65,cThinkPlayer,USER_DEFINED,0,0,2,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 65,AI,class cThinkPlayer
 0x009398c0,97,vfunc_66,cThinkPlayer,USER_DEFINED,0,0,1,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 66,AI,class cThinkPlayer
 0x00939940,236,vfunc_161_canFinishRideIn,cThinkPlayer,USER_DEFINED,0,0,0,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 161,AI,class cThinkPlayer
-0x00939a30,237,vfunc_63,cThinkPlayer,USER_DEFINED,0,0,0,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 63,AI,class cThinkPlayer
+0x00939a30,237,vfunc_63_canFinishRideOff,cThinkPlayer,USER_DEFINED,0,0,0,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 63,AI,class cThinkPlayer
 0x00939b20,71,vfunc_64,cThinkPlayer,USER_DEFINED,0,0,0,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 64,AI,class cThinkPlayer
 0x00939b70,134,vfunc_69,cThinkPlayer,USER_DEFINED,0,0,1,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 69,AI,class cThinkPlayer
 0x00939c00,52,vfunc_70,cThinkPlayer,USER_DEFINED,0,0,0,190,Info:LPC MT DTI,,game,MT vtable cThinkPlayer slot 70,AI,class cThinkPlayer
@@ -14915,7 +14915,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00942360,31,FUN_00942360,,DEFAULT,0,7,0,0,,,game,default (no library evidence),AI,all 7 callers are AI
 0x00942380,745,vfunc_193,cThinkPlVs,USER_DEFINED,0,1,3,124,Info:LPC MT DTI,,game,MT vtable cThinkPlVs slot 193,AI,class cThinkPlVs
 0x00942720,62,vfunc_195,cThinkPlVs,USER_DEFINED,0,0,0,123,Info:LPC MT DTI,,game,MT vtable cThinkPlVs slot 195,AI,class cThinkPlVs
-0x00942760,1421,FUN_00942760,,DEFAULT,0,3,16,0,,,game,default (no library evidence),AI,all 3 callers are AI
+0x00942760,1421,getOffInput,cThinkPlVs,USER_DEFINED,0,3,16,0,,,game,default (no library evidence),AI,all 3 callers are AI
 0x00942fd0,86,vfunc_190,cThinkPlVs,USER_DEFINED,0,1,1,111,Info:LPC MT DTI,,game,MT vtable cThinkPlVs slot 190,AI,class cThinkPlVs
 0x00943030,759,vfunc_121,cThinkPlVs,USER_DEFINED,0,0,5,143,Info:LPC MT DTI,,game,MT vtable cThinkPlVs slot 121,AI,class cThinkPlVs
 0x009434a0,92,vfunc_19,cThinkPlVs,USER_DEFINED,0,1,0,53,Info:LPC MT DTI,,game,MT vtable cThinkPlVs slot 19,AI,class cThinkPlVs
@@ -37082,7 +37082,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f74ee0,318,FUN_00f74ee0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
 0x00f750d0,32,FUN_00f750d0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00f750f0,67,FUN_00f750f0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x00f75140,119,FUN_00f75140,,DEFAULT,0,5,1,0,,,game,default (no library evidence),AI,all 5 callers are AI
+0x00f75140,119,mayRideOff,,USER_DEFINED,0,5,1,0,,,game,default (no library evidence),AI,all 5 callers are AI
 0x00f751c0,146,FUN_00f751c0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
 0x00f75260,20,FUN_00f75260,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Mission logic (FSM),all 1 callers are Mission logic (FSM)
 0x00f75280,543,FUN_00f75280,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Mission logic (FSM),all 1 callers are Mission logic (FSM)
