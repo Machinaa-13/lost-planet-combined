@@ -868,9 +868,10 @@ int SnowAt(const float p[3]) {
 
 // LP1 spawns hm__00 at the planted foot on every step (0x00715A80); approximated by distance walked: a step every
 // 80 cm (walk) / 125 cm (run), alternating feet 12 cm to the side.
+bool g_footExternal;   // SnowFeel 2026-11-28: lp1_snowfeel.cpp spawns the puffs on LP2's real foot contacts instead
 void FootFrame(double now) {
     u8* pl = (u8*)Lp1MissionPlayer();
-    if (!pl || g_snow.empty()) { g_haveFoot = false; return; }
+    if (!pl || g_snow.empty() || g_footExternal) { g_haveFoot = false; return; }
     float p[3];
     __try { const float* q = (const float*)(pl + 0x30); p[0] = q[0]; p[1] = q[1]; p[2] = q[2]; }
     __except (EXCEPTION_EXECUTE_HANDLER) { return; }
@@ -991,6 +992,23 @@ int Lp1WeatherZoneState(); bool Lp1WeatherMasked();   // Flake4 2026-11-08: lp1_
 static u8* SpawnRot(void* mgr, void* res, const float* p, const float* r) {   // Flake4 2026-11-08 (no C++ objects: __try)
     Lp2LockSnap lp2snap925;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { return ((Spawn_t)kSpawn)(mgr, res, p, r, 0, 0.f); } __except (Lp2LockFault(GetExceptionCode(), lp2snap925, "lp1_fx.cpp:925")) { return nullptr; }
+}
+// SnowFeel 2026-11-28 (lp1_snowfeel.cpp): zone weather at a position (-1 = no zones), the snow.bin ground, a unit effect
+// (lpc\fx\unit\*.efl, textures from lpc\fx\unit\fx.txt loaded at the stage load) spawned with a yaw, foot puffs handover.
+int Lp1FxWeatherAtPos(float x, float y, float z) { if (!g_active || g_zones.empty()) return -1; return WeatherAt(x, y, z) ? 1 : 0; }
+int Lp1FxSnowAt(const float p[3]) { return g_active ? SnowAt(p) : -1; }
+void Lp1FxFootExternal(bool on) { g_footExternal = on; }
+bool Lp1FxSpawnUnit(const char* efl, const float pos[3], float yaw) {
+    static std::map<std::string, void*> cache;
+    static std::string cacheStage;
+    if (!efl || !*efl || g_enabled <= 0 || !g_active) return false;
+    if (cacheStage != g_stage) { cache.clear(); cacheStage = g_stage; }   // resources go with the stage's
+    auto it = cache.find(efl);
+    void* res = it != cache.end() ? it->second : (cache[efl] = LoadEfl(efl));
+    void* mgr = *(void**)kEffectMgr;
+    if (!res || !mgr) return false;
+    float p[4] = {pos[0], pos[1], pos[2], 0}, r[4] = {0, yaw, 0, 0};
+    return SpawnRot(mgr, res, p, r) != nullptr;
 }
 bool Lp1FxSpawnHit(const char* efl, const float pos[3], const float from[3]) {
     if (!efl || !*efl || g_enabled <= 0) return false;
