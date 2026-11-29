@@ -21,6 +21,7 @@
 #include "../ui/enemy_names.h"
 #include "../dev/freecam.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "lp1_greeneye.h"   // GreenEye 2026-11-28: break / stage effects, SE, glow, shapes
 #include <vector>
 #include <algorithm>
 #include <cmath>
@@ -423,6 +424,7 @@ void GeBreak(u8* u, int part, double now) {   // a part's life reached 0 (LP1 0x
         if (r.shape >= 0 && r.shape < 64) g->shapeOn[r.shape] = false;
         g->due.push_back({now + r.wait / 30.0, r.off, r.on});
     }
+    Lp1GreenEyeOnBreak(u, part);   // GreenEye 2026-11-28: LP1's break SE + effects
 }
 bool GeShapeLive(u8* u, int shape) {   // false: LP1 has this hit shape switched off now (the hit takes nothing)
     GeLook* g = GeGet(u);
@@ -443,7 +445,7 @@ void GeFrame(u8* u, double now) {
     if (g->stage == 0) {
         bool all = true;
         for (int i = 0; i < 8; i++) all = all && g->broken[i];
-        if (all) { g->stage = 1; g->openCtr = 0; g->openAcc = 0.f; g_geStage1++; Lp1MissionLog("tough: Green Eye %p: legs' weak points all broken -> stage 1 (shell opens)", u); }
+        if (all) { g->stage = 1; g->openCtr = 0; g->openAcc = 0.f; g_geStage1++; Lp1MissionLog("tough: Green Eye %p: legs' weak points all broken -> stage 1 (shell opens)", u); Lp1GreenEyeOnStage(u, 1); }
     } else if (g->stage == 1) {
         bool all = true;
         for (int i = 8; i < 12; i++) all = all && g->broken[i];
@@ -451,6 +453,7 @@ void GeFrame(u8* u, double now) {
             g->stage = 2; g_geStage2++;
             GeBit(*g, 9, false); GeBit(*g, 41, true);
             Lp1MissionLog("tough: Green Eye %p: inner weak points all broken -> stage 2 (core open)", u);
+            Lp1GreenEyeOnStage(u, 2);   // GreenEye 2026-11-28
         } else {   // LP1 0x007744F0: groups 26..31 one by one, 2 LP1 frames each, then the inner sacs of unbroken parts
             g->openAcc += (float)(dt * 30.0);
             if (g->openAcc >= 2.f) { g->openCtr = (std::min)(g->openCtr + 1, 6); g->openAcc = 0.f; }
@@ -856,6 +859,26 @@ bool Lp1ToughDrawMask(void* u, unsigned* w0, unsigned* w1) {
     GeLook* g = GeGet((u8*)u);
     if (!g) return false;
     *w0 = g->w[0]; *w1 = g->w[1];
+    return true;
+}
+// GreenEye 2026-11-28: the Green Eye's LP1 part state for lp1_greeneye.cpp (glow, keep masks, hit shapes)
+bool Lp1ToughGeState(void* unit, Lp1GeState* out) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    u8* u = (u8*)unit;
+    GeLook* g = GeGet(u);
+    if (!g || !out) return false;
+    out->stage = g->stage;
+    auto pr = g_parts.find(ClassName(u));
+    auto lf = g_partLeft.find(u);
+    auto tr = g_units.find(u);
+    float k = tr != g_units.end() && tr->second.applied > 0.f ? tr->second.applied : 1.f;
+    for (int p = 0; p < 12; p++) {
+        out->broken[p] = g->broken[p];
+        float full = pr != g_parts.end() && p < (int)pr->second.lives.size() ? pr->second.lives[p] * k : 0.f;
+        float left = lf != g_partLeft.end() && p < (int)lf->second.size() ? lf->second[p] : full;   // no hit yet = whole
+        out->ratio[p] = g->broken[p] ? 0.f : full > 0.f ? (std::max)(0.f, (std::min)(1.f, left / full)) : 1.f;
+    }
+    for (int s = 0; s < 64; s++) out->shapeOn[s] = GeShapeLive(u, s);
     return true;
 }   // Tough4: lp1_odds skips its lethal hit then
 

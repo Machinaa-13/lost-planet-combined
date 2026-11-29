@@ -10024,7 +10024,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0083f420,324,sPlanetCollision,sPlanetCollision,USER_DEFINED,0,2,4,0,Info:LPC MT DTI,,game,MT DTI sPlanetCollision ctor,,
 0x0083f570,76,dtor,sPlanetCollision,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sPlanetCollision slot 0,,
 0x0083f5c0,477,vfunc_03,sPlanetCollision,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,PlanetCollision | mDebugColor | mDisplayIndex | Show Model | Show Model Triangle,game,MT vtable sPlanetCollision slot 3,,
-0x0083f7a0,192,FUN_0083f7a0,,DEFAULT,0,19,2,0,,,game,default (no library evidence),,
+0x0083f7a0,192,sightRay,sPlanetCollision,USER_DEFINED,0,19,2,0,,,game,default (no library evidence),,
 0x0083f860,282,FUN_0083f860,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x0083f980,419,lineTest,sPlanetCollision,USER_DEFINED,0,81,4,0,,,game,default (no library evidence),,
 0x0083fb30,508,FUN_0083fb30,,DEFAULT,0,4,4,0,,,game,default (no library evidence),,
@@ -12559,8 +12559,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x008b1a90,6,getDTI,uBattleMessage,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uBattleMessage getdti,UI/Flash,class uBattleMessage
 0x008b1aa0,3182,vfunc_03,uBattleMessage,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,ABILITY_ICON_SIZE | BlurXY | BlurTime | BlurTimer | FTimer0 | WPGRno | WPGFlag | Rank | LastRank | RankNum | VoiceIconOnTimer | isRevive | isDispWPG | Message Test,game,MT vtable uBattleMessage slot 3,UI/Flash,class uBattleMessage
 0x008b2710,219,FUN_008b2710,,DEFAULT,0,3,3,0,,,game,default (no library evidence),,
-0x008b27f0,4247,FUN_008b27f0,,DEFAULT,0,1,30,0,,<CHAT_ATTACH> | <CHAT_TALK> | %d:  | %02d:  | <STAR_RED> | <STAR_BLUE> | MsgNickname |  %s  |  %d  | <ABL01>,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x008b3890,625,FUN_008b3890,,DEFAULT,0,1,13,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x008b27f0,4247,drawPlayerNameTag,uBattleMessage,USER_DEFINED,0,1,30,0,,<CHAT_ATTACH> | <CHAT_TALK> | %d:  | %02d:  | <STAR_RED> | <STAR_BLUE> | MsgNickname |  %s  |  %d  | <ABL01>,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x008b3890,625,drawPlayerScorePopup,uBattleMessage,USER_DEFINED,0,1,13,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x008b3b10,120,FUN_008b3b10,,DEFAULT,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x008b3ba0,966,FUN_008b3ba0,,DEFAULT,0,1,9,0,,,game,default (no library evidence),,
 0x008b4050,2280,buildKillRecord,uBattleMessage,USER_DEFINED,0,1,14,0,,,game,default (no library evidence),,
@@ -12704,12 +12704,12 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x008be6a0,111,uMessage2,uMessage2,USER_DEFINED,0,2,3,0,Info:LPC MT DTI,flash\system\MessageSystemPC,game,MT DTI uMessage2 ctor,UI/Flash,class uMessage2
 0x008be710,6,getDTI,uMessage2,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uMessage2 getdti,UI/Flash,class uMessage2
 0x008be760,148,FUN_008be760,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
-0x008be800,743,FUN_008be800,,DEFAULT,0,1,5,0,,createMessage,game,default (no library evidence),Input,all 1 callers are Input
+0x008be800,743,invokeCreateMessage,uMessage2,USER_DEFINED,0,1,5,0,,createMessage,game,default (no library evidence),Input,all 1 callers are Input
 0x008beaf0,233,FUN_008beaf0,,DEFAULT,0,1,5,0,,updateMessage,game,default (no library evidence),Input,all 1 callers are Input
 0x008bebe0,39,newInstance,uMessage2::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI uMessage2 new_instance,UI/Flash,class uMessage2::MyDTI
 0x008bec10,169,FUN_008bec10,,DEFAULT,0,1,3,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x008becc0,253,vfunc_05,uMessage2,USER_DEFINED,0,0,5,1,Info:LPC MT DTI,,game,MT vtable uMessage2 slot 5,UI/Flash,class uMessage2
-0x008bedc0,603,FUN_008bedc0,,DEFAULT,0,2,9,0,,destroyMessage | IGame.setEnableMouse,game,default (no library evidence),Input,string 'Mouse'
+0x008bedc0,603,updateMessages,uMessage2,USER_DEFINED,0,2,9,0,,destroyMessage | IGame.setEnableMouse,game,default (no library evidence),Input,string 'Mouse'
 0x008bf030,1125,FUN_008bf030,,DEFAULT,0,6,5,0,,,game,default (no library evidence),,
 0x008bf4a0,324,FUN_008bf4a0,,DEFAULT,0,2,5,0,,,game,default (no library evidence),,
 0x008bf5f0,111,vfunc_40,uMessage2,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uMessage2 slot 40,UI/Flash,class uMessage2
