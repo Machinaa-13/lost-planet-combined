@@ -619,20 +619,34 @@ class Converter:
         t = el.type
         if os.environ.get("LP1FX_SKIP_TYPES") and str(t) in os.environ["LP1FX_SKIP_TYPES"].split(","):
             return None, "type %d skipped (LP1FX_SKIP_TYPES, test)" % t
+        # GreenEye2 2026-11-29 (opt-in per converter, lp1_ak10_fx.py sets both): LP1 type 6 = a type-1 ribbon whose
+        # points are a straight generated path (init 0x004DE910 -> 0x004E3FF0 / 0x004E4170: length +0x150 +- +0x154
+        # cm in +0x0D segments, path 0x004E4340), drawn by the type-1 drawers (uEffectEdit::vfunc_09 cases 1 / 6:
+        # 0x004F2A70 / 0x004F2DB0); trail build mode 2 (0x004E3920) is not decoded either. With type6_sprites /
+        # trail_mode2_sprites they go the type-1 sprite way (head width as the size, random roll); a type-6 sprite
+        # is stretched to its path length (aspect) so it reads as LP1's ray / streak through the emit point.
+        trail_sprite = (t == 6 and getattr(self, "type6_sprites", False)) or \
+            (t == 1 and getattr(self, "trail_mode2_sprites", False) and el.b[el.o + 0xB1] == 2)
+        ray = t == 6 and trail_sprite
+        if trail_sprite:
+            t = 1
+        trails_lp2 = TRAILS_LP2 and not trail_sprite
         if t not in (0, 9, 1, 2, 12, 14) + PT.TYPES and not force_sprite:   # Puff 2026-11-24: + PT.TYPES
             return None, "type %d" % t
         if t != 1 and not force_sprite and el.f(0x78, "I") & 0x400 and PT.REFRACT_SPRITES_SKIP:   # Puff 2026-11-24
             return None, "type %d with LP1's refraction technique (renderFlags 0x400): heat distortion, not drawn" % t
-        if t == 1 and TRAILS_LP2 and not force_sprite and el.f(0x78, "I") & 0x400 and not REFRACT_WHITE:   # Flake4 2026-11-08
+        if t == 1 and trails_lp2 and not force_sprite and el.f(0x78, "I") & 0x400 and not REFRACT_WHITE:   # Flake4 2026-11-08
             # LP1 renderFlags 0x400 = technique bit 1 with a normal-map cell (lp2000 row 2); drawn as colour it is a
             # rainbow ribbon. REFRACT_WHITE draws it as colour x the cell's alpha instead (texture_white)
             return None, "type 1 trail with LP1's refraction technique (renderFlags 0x400)"
-        if t == 1 and TRAILS_LP2 and not force_sprite and el.b[el.o + 0xB1] not in ((0, 1) if PT.TRAIL1 else (0,)):   # Flake4 2026-11-08 (Puff 2026-11-24: mode 1)
+        if t == 1 and trails_lp2 and not force_sprite and el.b[el.o + 0xB1] not in ((0, 1) if PT.TRAIL1 else (0,)):   # Flake4 2026-11-08 (Puff 2026-11-24: mode 1)
             # LP1 build modes 1 (a fixed polyline from the element's points, 0x004E3730) and 2 (0x004E3920) differ from
             # LP2's modes of the same number (LP2 mode 1 reads a 0x6C-byte parameter block at draw +0x1B0 and crashed
             # in 0x005CD6E0 with our empty one); only mode 0 (the same code in both games) is ported
             return None, "type 1 trail build mode %d (not ported)" % el.b[el.o + 0xB1]
-        if t == 1 and TRAILS_LP2 and not force_sprite:   # Flake4 2026-11-08: LP2's own trail type (see trail_block)
+        if t == 1 and trails_lp2 and not force_sprite:   # Flake4 2026-11-08: LP2's own trail type (see trail_block)
+            pass
+        elif t == 1 and trail_sprite:   # GreenEye2 2026-11-29 (see above)
             pass
         elif t == 1 and el.b[el.o + 0xAD] + 1 == D3D_ONE:
             # additive trails (s111's flying insects, glow streaks) drawn as sprites came out as blue-white blobs
@@ -750,8 +764,13 @@ class Converter:
         if rm & 0x08: anim |= 0x800
         if t in (1, 2, 14) and efa and efa.rects and size[0] > 0:
             # LP1 sizes for these are cm, LP2 sprite size scales the frame: halfH = size * h / 2
-            h = efa.rects[efa.seqs[seq][0][0] if seq < len(efa.seqs) and efa.seqs[seq] else 0][3] or 1
+            rect = efa.rects[efa.seqs[seq][0][0] if seq < len(efa.seqs) and efa.seqs[seq] else 0]
+            h = rect[3] or 1
             k = 2.0 / h
+            if ray:   # GreenEye2: halfW = size * aspect * w / 2 = half the path length (LP1 +0x150 base +- +0x154)
+                ln = el.f(0x150, "f") + 0.5 * abs(el.f(0x154, "f"))
+                if ln > 0.0 and rect[2]:
+                    aspect = (min(15.9, (ln / 2.0) / size[0] * h / rect[2]), 0.0)
             size, sizev = (size[0] * k, size[1] * k), (sizev[0] * k, sizev[1] * k)
         if force_sprite:                                            # flare sub-sprite at the light
             size, sizev = (force_sprite["size"], 0.0), (0.0, 0.0)
@@ -883,7 +902,7 @@ class Converter:
             warn = "type 7 flare: the sprites at the light only"
         elif t not in (0, 9, 12):
             warn = (warn + "; " if warn else "") + "type %d drawn as sprites" % t
-        if t == 1 and TRAILS_LP2 and not force_sprite:   # Flake4 2026-11-08
+        if t == 1 and trails_lp2 and not force_sprite:   # Flake4 2026-11-08
             d = trail_block(d, b, o)
             if b[o + 0xB1] == 1:   # Puff 2026-11-24: build mode 1 (fixed polyline) -> LP2 history mode 1
                 d, c, why = PT.trail_mode1(self, inst, el, d, c)

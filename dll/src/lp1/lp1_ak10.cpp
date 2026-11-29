@@ -38,6 +38,7 @@
 #include "../dev/cheats.h"  // Ghost 2026-11-06: notarget
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include "lp1_teng.h"       // Tough4: HostRule (EnemyHitReactions)
+#include "lp1_greeneye.h"   // GreenEye2 2026-11-29: Lp1ToughGeState (death only at stage 2)
 #include <atomic>
 #include <cstdarg>
 #include <cmath>
@@ -340,6 +341,8 @@ struct Unit {
     // armour (LP1 uAk10 slot 146 0x00774390: only hit shapes 0x30..0x3D take damage)
     volatile LONG weakHits = 0, armourHits = 0;
     float lifePrev = -1.f;
+    bool dying = false;               // GreenEye2 2026-11-29: life reached 0 -> LP1's death act (4, 0) (Death below)
+    float deathT = 0.f;               // seconds since then
     long weakTotal = 0, armourTotal = 0;
     float absorbed = 0.f;
     // status
@@ -733,6 +736,58 @@ void StartAct(Unit& s, int mode, int act) {
 }
 void EndBusy(Unit& s) { s.busy = false; s.done = true; }
 
+// GreenEye2 2026-11-29: the Green Eye's death, LP1 uAk10::actMode4 0x00781AC0:
+//   act 0 (0x00781220): step 0: motion 0x6F (blend 20, attr 4), sBgm::fadeBgm(-1, 0, 30, 1), foot shapes 0x27..0x2E
+//     off (0x00778F90: +0x87 = 0), busy; step 1: when the motion has ended, 0x00703000 -> act 0xE.
+//   act 0xE / 0xF: the common Akrid ice carcass (0x00703250(25, 3500, 450, 2) / 0x007035B0(2)).
+// LP2 has the same carcass code on every uCharacterBase: vtable +0x504 (slot 321, 0x009CA1D0: freeze, the T-ENG drop,
+// thaw / shatter) and +0x508 (slot 322), called by LP2's Akrid from their mode-4 acts with LP1's very arguments (uAk08::
+// vfunc_96 0x00A20B20: acts 0x16 / 0x17). So: act 0 is ported here, then LP2's carcass runs on the host as act 0x16 /
+// 0x17 (LP2's own numbering; LP2 steps +0x1B and moves 0x16 -> 0x17 itself, we follow its fields).
+using Carcass4_t = void(__fastcall*)(u8* self, void* edx, float a, float b, float c, float d);
+using Carcass1_t = void(__fastcall*)(u8* self, void* edx, float a);
+bool SafeCarcass(u8* u, int act) {
+    Lp2LockSnap snap;
+    __try {
+        void** vt = *(void***)u;
+        if (act == 0x16) ((Carcass4_t)vt[0x504 / 4])(u, nullptr, 25.f, 3500.f, 450.f, 2.f);
+        else ((Carcass1_t)vt[0x508 / 4])(u, nullptr, 2.f);
+        return true;
+    } __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_ak10.cpp SafeCarcass")) { return false; }
+}
+void FootShapesOff(u8* u) {   // LP1 0x00778F90: shapes 0x27..0x2E +0x87 = 0 -> LP2 hit list node +0x177
+    u8* arr = nullptr; DWORD cnt = 0;
+    if (!Rd(u + 0x10D4, &arr) || !Rd(u + 0x10E4, &cnt) || !arr || cnt > 256) return;
+    for (int sh = 0x27; sh <= 0x2E && (DWORD)sh < cnt; sh++) {
+        u8* node = nullptr;
+        if (Rd(arr + 4 * sh, &node) && node) Wr<u8>(node + 0x177, 0);
+    }
+}
+void StepDeath(Unit& s, float dt) {
+    u8* u = s.unit;
+    s.deathT += dt / 30.f;
+    if (s.act == 0) {
+        if (s.step == 0) {
+            Play(s, 0x6F, 20.f, 0.f, 4);
+            Defer(6, 30, 0, "ak10: LP1 death: sBgm::fadeBgm(-1, 0, 30, 1)");
+            FootShapesOff(u);
+            s.busy = true;
+            s.step = 1;
+        } else if (s.step == 1) {
+            FootShapesOff(u);
+            if (Finished(u) && s.deathT > 0.2f) { s.act = 0x16; s.step = 0; s.timer = 0.f; DLog("ak10 #%d: death motion 0x6F ended: ice carcass (LP2 slot 321)", s.id); }
+        }
+        return;
+    }
+    if (s.act == 0x16 || s.act == 0x17) {
+        Wr<u8>(u + 0x19, 4); Wr<u8>(u + 0x1A, (u8)s.act); Wr<u8>(u + 0x1B, (u8)s.step);
+        if (!SafeCarcass(u, s.act)) { DLog("ak10 #%d: carcass act 0x%02X faulted (caught)", s.id, s.act); return; }
+        u8 m = 4, a = (u8)s.act, st = (u8)s.step;   // LP2 moves its own act / step on
+        Rd(u + 0x19, &m); Rd(u + 0x1A, &a); Rd(u + 0x1B, &st);
+        s.mode = m; s.act = a; s.step = st;
+    }
+}
+
 void StepAct(Unit& s, float dt) {
     u8* u = s.unit;
     // (all of them: lunge delay, catwalk wait, path walk + end wait of 0x13 / 0x14, the 0x17 hold; script ops 0x21 / 0x22
@@ -745,6 +800,9 @@ void StepAct(Unit& s, float dt) {
     const float b20 = g_d.K("blend20", 20.f), b30 = g_d.K("blend30", 30.f), b15 = g_d.K("blend15", 15.f), b25 = g_d.K("blend25", 25.f);
     const float bt = g_d.K("blend_turn", 40.f);
     switch (s.mode) {
+    case 4:   // GreenEye2 2026-11-29: LP1 uAk10::actMode4 0x00781AC0 (death)
+        StepDeath(s, dt);
+        return;
     case 0:   // LP1 0x00773B00: act 0 = uAkrid's idle (vtable +0x528)
         if (s.step == 0) { Play(s, 0, b20, 0.f, 0); s.step = 1; }
         s.done = true;
@@ -1096,7 +1154,8 @@ void Step(Unit& s) {
     // 0x006FDA30: slot 41 -> cThinkEmAk10::script only when unit +0xBEC bit 0x100 is clear, or think +0x20EC is set by
     // slot 47). So an ACT (no wait) on a busy act holds the script until that act ends: variant 0's lunge (1.34 s), then
     // ACT 0 + the 60-frame wait, then cmd 0xE = 13/13 (LP1 game\LP1r: 3.36 s after the spawn; ours ran on at once: 1.0 s).
-    if (!s.busy || g_d.K("think_runs_busy", 0.f) != 0.f) RunScript(s, dt);
+    if (!s.dying && (!s.busy || g_d.K("think_runs_busy", 0.f) != 0.f)) RunScript(s, dt);   // GreenEye2: a dead think runs nothing
+    if (s.dying) s.req = false;
     if (s.req && (!s.busy)) {
         bool same = s.reqMode == s.mode && s.reqAct == s.act && (s.loop || !s.done);
         if (!same) StartAct(s, s.reqMode, s.reqAct);
@@ -1114,6 +1173,7 @@ void Step(Unit& s) {
     s.evNew = ev & ~s.evPrev;
     s.evPrev = ev;
     StepAct(s, dt);
+    if (s.dying) { g_steps++; return; }   // GreenEye2: dead: no body contact / foot attacks; the carcass owns +0x19..+0x1B
     if (g_stage == "s223") BodyContact(s, dt * g_d.K("lp1_frame_scale", 2.f));
     FootShapes(s, ev, evWas);   // Crumble2 2026-11-26
     Wr<u8>(u + 0x19, (u8)s.mode); Wr<u8>(u + 0x1A, (u8)s.act); Wr<u8>(u + 0x1B, (u8)s.step);
@@ -1137,6 +1197,8 @@ bool Ours(u8* self, Unit** out) {
 using Slot178_t = int(__fastcall*)(u8* self, void* edx, void* hit);
 Slot178_t g_orig178;
 bool g_armour = true;
+bool g_death = true;   // GreenEye2 2026-11-29: [LP1Test] GreenEyeDeath (0 = never dies, as before)
+long g_deaths = 0;
 float LifeGet(u8* u) {
     __try { return ((float(__thiscall*)(u8*))0x009B6F80)(u); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1.f; }
 }
@@ -1175,7 +1237,30 @@ void Armour(Unit& s) {
     }
     // s223's scripts have no death for it (the event script deletes group 10; groups 100 / 110 outlive the stage) and
     // LP1 caps weak-point damage by each part's life (parts break, then take nothing): never let it die here
-    if (life < 1.f && life > -1e6f) { LifeSet(s.unit, 1.f); life = 1.f; }
+    // GreenEye2 2026-11-29: ... except as LP1 does. uAk10::damageFilter 0x00774390 lets hits on the core shapes 0x3C /
+    // 0x3D through whole (they are on only at stage 2, all 12 parts broken); the parts hold 20800 of its 29800 life,
+    // so in LP1 the Green Eye dies when the core takes the last 9000 (LP1's uCharacter death -> act mode 4,
+    // uAk10::actMode4 0x00781AC0). Then: LP1's death (StepAct mode 4). Before stage 2, or with GreenEyeDeath=0: the
+    // old floor of 1.
+    if (life < 1.f && life > -1e6f && !s.dying) {
+        Lp1GeState ge;
+        if (g_death && Lp1ToughGeState(s.unit, &ge) && ge.stage == 2) {
+            LifeSet(s.unit, 0.f);
+            life = 0.f;
+            s.dying = true;
+            s.deathT = 0.f;
+            s.req = false;
+            StartAct(s, 4, 0);
+            g_deaths++;
+            char t[160];
+            _snprintf_s(t, _TRUNCATE, "ak10 #%d (group %d): life 0 at stage 2 (core): LP1's death (motion 0x6F, then the ice carcass)", s.id, s.group);
+            Defer(0, 0, 0, t);
+        } else {
+            LifeSet(s.unit, 1.f);
+            life = 1.f;
+        }
+    }
+    if (s.dying && life > 0.f) LifeSet(s.unit, 0.f), life = 0.f;   // nothing heals it back (LP2's own regen, test pokes)
     s.lifePrev = life;
 }
 
@@ -1387,6 +1472,7 @@ void OnFrame(const char*, double, float) {
             AddLog(d.text + " -> " + std::to_string(d.a) + "/" + std::to_string(d.b));
             break;
         case 2: { bool ok = Lp1MusicBgm(d.a); AddLog(d.text + (ok ? " (started)" : " (not one of this stage's tracks / voices off)")); break; }
+        case 6: { bool ok = Lp1MusicFade(d.a / 30.f); AddLog(d.text + (ok ? " (faded)" : " (no LP1 track playing / voices off)")); break; }   // GreenEye2
         case 4: {
             char b[64];
             _snprintf_s(b, _TRUNCATE, "se %s %d", d.b ? "AK_COMMON_00" : "AK_1000", d.a);
@@ -1510,6 +1596,7 @@ void Lp1Ak10Install() {
     }
     BodyDataInit();
     g_armour = GetPrivateProfileIntW(L"LP1Test", L"Ak10Armour", 1, ini.c_str()) != 0;
+    g_death = GetPrivateProfileIntW(L"LP1Test", L"GreenEyeDeath", 1, ini.c_str()) != 0;   // GreenEye2 2026-11-29
     g_se = GetPrivateProfileIntW(L"LP1Test", L"Ak10Se", 1, ini.c_str()) != 0;
     g_clear = GetPrivateProfileIntW(L"LP1Test", L"Ak10Clear", 1, ini.c_str()) != 0;
     Lp1MissionAddHook(&kHook);
@@ -1541,11 +1628,20 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
         return j;
     }
     if (args.size() >= 2 && _stricmp(args[1].c_str(), "last") == 0) { j["last"] = g_strikeLast; }
+    if (args.size() >= 3 && _stricmp(args[1].c_str(), "core") == 0) {   // GreenEye2 test: core <unit> = the core's last hit
+        u8* u = (u8*)(uintptr_t)strtoul(args[2].c_str(), nullptr, 0);  // (life to 0.5 as a weak hit would leave it: Armour then
+        AcquireSRWLockShared(&g_uLock);                                // runs LP1's death at stage 2, the floor of 1 before)
+        Unit* s = Find(u);
+        if (s) { InterlockedIncrement(&s->weakHits); LifeSet(u, 0.5f); }
+        ReleaseSRWLockShared(&g_uLock);
+        j["core_hit"] = s != nullptr;
+    }
     if (args.size() >= 2 && _stricmp(args[1].c_str(), "reach") == 0) {   // Tough3: reach <contact scale> <volume scale>
         if (args.size() > 2) g_contactScale = (float)atof(args[2].c_str());
         if (args.size() > 3) g_volumeScale = (float)atof(args[3].c_str());
     }
     j["contact_scale"] = g_contactScale; j["volume_scale"] = g_volumeScale;
+    j["deaths"] = (double)g_deaths;   // GreenEye2
     j["lunge_staggers"] = (double)g_staggers; j["hit_reactions"] = HitReactionsLp1() ? "LP1" : "LP2";   // Tough4
     {
         AcquireSRWLockShared(&g_dataLock);
@@ -1586,6 +1682,7 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
         float life = 0.f; int pm = 0, pa = 0;
         if (s.unit && UnitLife(s.unit, &life)) e["life"] = life;
         e["hits_weak"] = (double)s.weakTotal; e["hits_armour"] = (double)s.armourTotal; e["armour_absorbed"] = s.absorbed;
+        e["dying"] = s.dying; e["death_t"] = s.deathT;   // GreenEye2 2026-11-29
         us.push(e);
     }
     ReleaseSRWLockShared(&g_uLock);

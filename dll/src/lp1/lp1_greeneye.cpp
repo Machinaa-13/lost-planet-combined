@@ -30,8 +30,19 @@
 //    lets shots through. LP2's hit list does the same with node +0x177 (0x00F9E7B0); the shapes were all on, so a
 //    broken sac / the hidden inner sacs / core caught bullets for 0 damage. Ours writes +0x177 = LP1's state for
 //    shapes 0x30..0x3D every frame (unit +0x10D0 hit list: +4 nodes, +0x14 count).
-// Switches [LP1Test]: GreenEyeFx=1, GreenEyeSe=1, GreenEyeGlow=1, GreenEyeShapes=1 (0 = Tough5's state). Door:
-// `mission greeneye [fx <efl> [joint]]`.
+// 6. T-ENG (GreenEye2, 2026-11-29): every part break also drops LP1's thermal energy: 0x00781460 -> FUN_00779550(shape)
+//    = FUN_00863900(shape centre, 0x28A, (centre - joint 4) normalised x 10, 4, 600): 650 T-ENG in 4 pickups (162, 162,
+//    162, 164) flung out along that direction with a 0.6 random spread (0x009EFEC0), each a T-ENG pickup (record
+//    0x00CB2AB0) with +0xB8A = 600. LP2 has the same function: FUN_00CE3FE0(pos, amount, dir, count, life) (cdecl;
+//    0x00CE3C70 spawns LP2's T-ENG pickup uOm7000 from record 0x017D2A90, +0xB74 = life; LP2's own default 600 =
+//    0x0140D600). Ours calls it with LP1's numbers at the break. [LP1Test] GreenEyeTeng=1.
+// 7. Death (GreenEye2): lp1_ak10.cpp ports LP1's death act (motion 0x6F, then LP2's ice carcass). LP1 ends a unit's
+//    effects whose keep mask is 0 only when the unit dies (uPlanetEffectEdit::vfunc_20 0x00900E30): ours too now (the
+//    masked ones go with the keep bits, 0 once life is 0).
+// Effects come back at the same addresses after a stage change: every pointer here is kept with its area instance
+// (AreaExitCount, Crash.md) and dropped when it is not this one.
+// Switches [LP1Test]: GreenEyeFx=1, GreenEyeSe=1, GreenEyeGlow=1, GreenEyeShapes=1 (0 = Tough5's state), GreenEyeTeng=1.
+// Door: `mission greeneye [fx <efl> [unit]]`.
 #include "../lpc.h"
 #include "../door/json.h"
 #include "mission.h"
@@ -46,6 +57,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <iterator>
 
 using door::Json;
 
@@ -70,7 +82,8 @@ template <class T> bool Wr(void* p, T v) {
     __try { *(T*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
-bool g_fxOn = true, g_seOn = true, g_glowOn = true, g_shapesOn = true;
+bool g_fxOn = true, g_seOn = true, g_glowOn = true, g_shapesOn = true, g_tengOn = true;
+long g_teng = 0, g_tengFail = 0;
 struct Rec { int part = -1, shape = 0, wait = 0; std::string now, later; DWORD mask = 0; };
 struct StageFx { int stage; std::string efl; DWORD mask; };
 Rec g_rec[12];
@@ -79,12 +92,12 @@ int g_seReq = 0x35;
 float g_col[16][3]; DWORD g_hasCol;   // LP1's file glow colour per material id (ak10_fx.txt "glow" lines)
 bool g_data, g_dataTried, g_resLoaded;
 
-struct Ev { u8* u; int kind; int a; std::string efl; };   // kind 0 break, 1 stage, 2 test spawn
+struct Ev { u8* u; int kind; int a; std::string efl; unsigned exits = AreaExitCount(); };   // kind 0 break, 1 stage, 2 test spawn
 std::mutex g_q;
 std::vector<Ev> g_ev;
-struct Due { double t; u8* u; int part; };
+struct Due { double t; u8* u; int part; unsigned exits = AreaExitCount(); };
 std::vector<Due> g_due;
-struct Live { u8* fx; u8* owner; DWORD mask; std::string efl; double t; };
+struct Live { u8* fx; u8* owner; DWORD mask; std::string efl; double t; unsigned exits = AreaExitCount(); };
 std::vector<Live> g_live;
 struct Ge { float glow[16][3] = {}; DWORD set = 0; DWORD bits = 0; float life = -1.f; int stage = 0; bool flagSet = false; };
 std::unordered_map<u8*, Ge> g_ge;
@@ -184,10 +197,42 @@ bool ShapeCentre(u8* u, int shape, float out[3]) {
     return true;
 }
 
+// LP1 0x006A1BD0 jointPos by joint ID -> LP2 +0x258 ID table, +0x254 joints (0x90 each, world translation +0x80)
+bool JointPos(u8* u, int id, float out[3]) {
+    u8* remap = nullptr; u8* J = nullptr; u8 idx = 0xFF;
+    if (!Rd(u + 0x258, &remap) || !Rd(u + 0x254, &J) || !remap || !J || !Rd(remap + (id & 0xFF), &idx) || idx == 0xFF) return false;
+    return Rd(J + idx * 0x90 + 0x80, &out[0]) && Rd(J + idx * 0x90 + 0x84, &out[1]) && Rd(J + idx * 0x90 + 0x88, &out[2]);
+}
+using TengDrop_t = char(__cdecl*)(const float* pos, unsigned amount, const float* dir, unsigned count, unsigned life);
+bool SafeTengDrop(const float* pos, const float* dir) {
+    Lp2LockSnap snap;
+    __try { return ((TengDrop_t)0x00CE3FE0)(pos, 0x28A, dir, 4, 600) != 0; }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_greeneye.cpp TengDrop")) { return false; }
+}
+void TengDrop(u8* u, int part, const float c[3]) {   // LP1 FUN_00779550 (see 6. at the top)
+    if (!g_tengOn) return;
+    float j4[3], d[3];
+    if (!JointPos(u, 4, j4)) { g_tengFail++; return; }
+    for (int i = 0; i < 3; i++) d[i] = c[i] - j4[i];
+    float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (l < 1e-3f) { d[0] = 0.f; d[1] = 1.f; d[2] = 0.f; l = 1.f; }
+    for (int i = 0; i < 3; i++) d[i] = d[i] / l * 10.f;
+    float pos[4] = {c[0], c[1], c[2], 0.f}, dir[4] = {d[0], d[1], d[2], 0.f};
+    bool ok = SafeTengDrop(pos, dir);
+    if (ok) g_teng++; else g_tengFail++;
+    Lp1MissionLog("greeneye: %p part %d broken: T-ENG 650 in 4 pickups at (%.0f, %.0f, %.0f) %s (LP1 FUN_00779550 -> LP2 0x00CE3FE0)",
+                  u, part, c[0], c[1], c[2], ok ? "dropped" : "NOT dropped");
+}
+
 void OnBreakNow(u8* u, int part) {
     g_breaks++;
     if (part < 0 || part >= 12 || g_rec[part].part != part) return;
     const Rec& r = g_rec[part];
+    {   // GreenEye2: LP1 0x00781460 drops the T-ENG first (FUN_00779550), at the shape's centre
+        float c[3];
+        if (ShapeCentre(u, r.shape, c)) TengDrop(u, part, c);
+        else { g_tengFail++; Lp1MissionLog("greeneye: %p part %d: shape 0x%02X not found: no T-ENG drop", u, part, r.shape); }
+    }
     if (g_seOn) {   // LP1 0x00781460: FUN_0068D550(slot 0, 0x35, unit, shape centre, unit, 1)
         float p[3];
         if (!ShapeCentre(u, r.shape, p) && !(Rd(u + 0x30, &p[0]) && Rd(u + 0x34, &p[1]) && Rd(u + 0x38, &p[2]))) p[0] = p[1] = p[2] = 0.f;
@@ -233,16 +278,31 @@ void OnUnload(const char*) {
     g_ge.clear(); g_live.clear(); g_due.clear();
 }
 
+bool OnAkridLine(u8* unit) {   // GreenEye2: the unit is still on the Akrid line (not freed / deleted)
+    u8* su = nullptr;
+    if (!unit || !Rd((void*)kPlanetUnit, &su) || !su) return false;
+    u8* u = nullptr;
+    Rd(su + 0x20 + kAkridLine * 0x18 + 0xC, &u);
+    for (int n = 0; u && n < 4000; n++) {
+        if (u == unit) return true;
+        if (!Rd(u + 0xC, &u)) break;
+    }
+    return false;
+}
+
 void OnFrame(const char*, double now, float) {
     g_now = now;
+    const unsigned exits = AreaExitCount();
     std::vector<Ev> ev;
     { std::lock_guard<std::mutex> q(g_q); ev.swap(g_ev); }
     for (const Ev& e : ev) {
+        if (e.exits != exits || !OnAkridLine(e.u)) continue;   // GreenEye2: queued before a stage change / unit gone
         if (e.kind == 0) OnBreakNow(e.u, e.a);
         else if (e.kind == 1) OnStageNow(e.u, e.a);
         else Spawn(e.u, e.efl, 0, "door test");
     }
     for (size_t i = 0; i < g_due.size();) {
+        if (g_due[i].exits != exits || !OnAkridLine(g_due[i].u)) { g_due.erase(g_due.begin() + i); continue; }   // GreenEye2
         if (now >= g_due[i].t) {
             const Rec& r = g_rec[g_due[i].part];
             char what[32];
@@ -282,15 +342,20 @@ void OnFrame(const char*, double now, float) {
             u = next;
         }
     }
+    {   // GreenEye2 2026-11-29: forget Green Eyes gone from the Akrid line (deleted / dead), so nothing uses their pointer
+        std::lock_guard<std::mutex> l(g_geLock);
+        for (auto it = g_ge.begin(); it != g_ge.end();) it = bits.count(it->first) ? std::next(it) : g_ge.erase(it);
+    }
     // keep masks (uPlanetEffectEdit::vfunc_20): an effect with a mask lives while it matches its owner's bits
     std::vector<Live> end;
     {
         std::lock_guard<std::mutex> l(g_geLock);
         for (size_t i = 0; i < g_live.size();) {
             Live& L = g_live[i];
-            bool live = Lp1FxUnitLive(L.fx);
+            bool live = L.exits == exits && Lp1FxUnitLive(L.fx);   // GreenEye2: only this area instance's (Crash.md)
             auto b = bits.find(L.owner);
-            bool keep = live && (!L.mask || (b != bits.end() && (b->second & L.mask)));
+            // GreenEye2: LP1 ends an effect without a mask only when its unit dies (keep bits 0 = dead / gone)
+            bool keep = live && (L.mask ? (b != bits.end() && (b->second & L.mask)) : (b != bits.end() ? b->second != 0 : OnAkridLine(L.owner)));
             if (live && !keep) end.push_back(L);
             if (!keep) g_live.erase(g_live.begin() + i); else i++;
         }
@@ -340,19 +405,26 @@ void Lp1GreenEyeInstall() {
     g_seOn = GetPrivateProfileIntW(L"LP1Test", L"GreenEyeSe", 1, ini.c_str()) != 0;
     g_glowOn = GetPrivateProfileIntW(L"LP1Test", L"GreenEyeGlow", 1, ini.c_str()) != 0;
     g_shapesOn = GetPrivateProfileIntW(L"LP1Test", L"GreenEyeShapes", 1, ini.c_str()) != 0;
+    g_tengOn = GetPrivateProfileIntW(L"LP1Test", L"GreenEyeTeng", 1, ini.c_str()) != 0;   // GreenEye2 2026-11-29
     Lp1MissionAddHook(&kHook);
-    Log("lp1 greeneye: [LP1Test] GreenEyeFx=%d GreenEyeSe=%d GreenEyeGlow=%d GreenEyeShapes=%d (s223 Green Eye weak points as LP1)",
-        g_fxOn, g_seOn, g_glowOn, g_shapesOn);
+    Log("lp1 greeneye: [LP1Test] GreenEyeFx=%d GreenEyeSe=%d GreenEyeGlow=%d GreenEyeShapes=%d GreenEyeTeng=%d (s223 Green Eye weak points as LP1)",
+        g_fxOn, g_seOn, g_glowOn, g_shapesOn, g_tengOn);
 }
 
 namespace door {
 Json GreenEyeCommand(const std::vector<std::string>& args, const std::string&) {
     Json j = Json::Object();
-    if (args.size() > 2 && args[1] == "fx") {   // test: fx <efl> -> spawned on the first Green Eye at the next frame
+    if (args.size() > 2 && args[1] == "fx") {   // test: fx <efl> [unit] -> spawned on that (else the first) Green Eye at the next frame
         std::lock_guard<std::mutex> l(g_geLock);
         if (g_ge.empty()) { j["ok"] = false; j["error"] = "no Green Eye seen this stage"; return j; }
+        u8* who = g_ge.begin()->first;
+        if (args.size() > 3) {
+            u8* want = (u8*)(uintptr_t)strtoul(args[3].c_str(), nullptr, 0);
+            if (!g_ge.count(want)) { j["ok"] = false; j["error"] = "not a Green Eye seen this frame: " + args[3]; return j; }
+            who = want;
+        }
         std::lock_guard<std::mutex> q(g_q);
-        g_ev.push_back({g_ge.begin()->first, 2, 0, args[2]});
+        g_ev.push_back({who, 2, 0, args[2]});
         j["ok"] = true; j["queued"] = args[2];
         return j;
     }
@@ -360,12 +432,14 @@ Json GreenEyeCommand(const std::vector<std::string>& args, const std::string&) {
         bool v = args[i + 1] == "on";
         if (args[i] == "fx") g_fxOn = v; else if (args[i] == "se") g_seOn = v;
         else if (args[i] == "glow") g_glowOn = v; else if (args[i] == "shapes") g_shapesOn = v;
+        else if (args[i] == "teng") g_tengOn = v;
     }
     j["ok"] = true;
     j["fx"] = g_fxOn; j["se"] = g_seOn; j["glow"] = g_glowOn; j["shapes"] = g_shapesOn; j["data"] = g_data;
     j["spawned"] = (double)g_spawned; j["spawn_failed"] = (double)g_spawnFail; j["ended"] = (double)g_ended;
     j["se_played"] = (double)g_se; j["se_failed"] = (double)g_seFail; j["shape_writes"] = (double)g_shapeWrites;
     j["glow_calls"] = (double)g_glowCalls; j["breaks"] = (double)g_breaks; j["stages"] = (double)g_stages;
+    j["teng"] = g_tengOn; j["teng_drops"] = (double)g_teng; j["teng_failed"] = (double)g_tengFail;
     Json ms = Json::Array();
     std::lock_guard<std::mutex> l(g_geLock);
     for (unsigned m : g_matsSeen) ms.push((double)m);
