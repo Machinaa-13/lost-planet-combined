@@ -109,7 +109,7 @@ void __fastcall hkEntrance(u8* self) {
 // ---------------------------------------------------------------- effects (lpc\fx\event\<stage>\fx.txt)
 struct Fx { std::string name, path; void* res = nullptr; };
 std::vector<Fx> g_fx;
-struct Live { u8* unit; double until; };
+struct Live { u8* unit; double until; unsigned exits = AreaExitCount(); };   // Crash 2026-11-28: its area instance
 std::vector<Live> g_live;
 std::vector<void*> g_held;   // textures / anims the lists use (LP2 asks for them cache-only), kept while the stage is up
 
@@ -249,7 +249,7 @@ unsigned* Lp2Word(int kind) {
 void OnLoad(const char* stage) {
     SetUak01Gate(true);
     if (g_on <= 0) return;
-    for (auto& l : g_live) Kill(l.unit);
+    for (auto& l : g_live) if (l.exits == AreaExitCount()) Kill(l.unit);   // Crash 2026-11-28: after a stage change the slot may hold a new effect
     g_live.clear();
     g_held.clear();   // references from the old stage: the area unload freed them with the rest
     AcquireSRWLockExclusive(&g_qLock); g_q.clear(); ReleaseSRWLockExclusive(&g_qLock);
@@ -311,7 +311,7 @@ void OnFrame(const char* stage, double now, float) {
     }
     // 3. our effect units end after 12 s (LP1's one-shot sets; a looping element would otherwise stay)
     for (size_t i = 0; i < g_live.size();) {
-        if (now >= g_live[i].until) { Kill(g_live[i].unit); g_live.erase(g_live.begin() + i); }
+        if (now >= g_live[i].until) { if (g_live[i].exits == AreaExitCount()) Kill(g_live[i].unit); g_live.erase(g_live.begin() + i); }
         else i++;
     }
 }
@@ -319,7 +319,7 @@ void OnFrame(const char* stage, double now, float) {
 void OnUnload(const char*) {
     for (auto& x : g_mask) x.unit = nullptr;   // Crumble 2026-11-24
     SetUak01Gate(false);
-    for (auto& l : g_live) Kill(l.unit);
+    for (auto& l : g_live) if (l.exits == AreaExitCount()) Kill(l.unit);   // Crash 2026-11-28: after a stage change the slot may hold a new effect
     g_live.clear();
     g_fx.clear();
     g_held.clear();

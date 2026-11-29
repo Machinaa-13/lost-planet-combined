@@ -34245,3 +34245,10 @@ address,kind,namespace,name,confidence,evidence
 0x008be800,function,uMessage2,invokeCreateMessage,high,"Nameplates 2026-11-28: uPlanetFlash::invoke 'createMessage' with 25 args from a message record (+4 id, +0x10 text, +0x14/+0x18 x/y ...)"
 0x008bedc0,function,uMessage2,updateMessages,medium,"Nameplates 2026-11-28: walks the message list +0x198 (flags +0xC: 0x100 create, 0x200 destroy ...), called from uMessage2::vfunc_06; marks every message 0x200 (destroy) at the end: messages not re-queued each frame go"
 0x0083f7a0,function,sPlanetCollision,sightRay,high,"Nameplates 2026-11-28: __thiscall(sPlanetCollision g 0x018DE7E4; float seg[8] from,0,to,0; ignore unit; 1; mask; -1; -1; char; int) RET 0x20, true = blocked; cCharParam::inViewRange uses mask 0x187400; tested: you+1m -> -4m blocked, LP1 s104 warehouse wall blocks"
+0x009a8170,function,uCharacter,dtorBody,high,"sets uCharacter::vftable, kills +0x12F4 uDynamicSbc via its vfunc 12, MtObject/cScrAdj member dtors; tail of uCharacterBase dtor body (Crash 2026-11-28)"
+0x009bd8b0,function,uCharacterBase,dtorBody,high,"sets uCharacterBase::vftable, releases +0x1EFC..+0x1F10 resources, dtors +0x1900 SE bank holder, JMP uCharacter dtorBody (Crash 2026-11-28)"
+0x00f940c0,function,cUnitSeBanks,dtor,medium,vtable 0x016459D4 object at uCharacterBase+0x1900: releases its 6 sound bank resources +4..+0x18; methods play SEs (0x00834xxx) (Crash 2026-11-28)
+0x00d400d0,function,uOm860e,dtorBody,high,"sets uOm860e::vftable, removes Havok body +0xB50, cResMan::clear 0x0188EF00, then uOm86XX dtor (Crash 2026-11-28)"
+0x008674d0,function,sPlanetUnit,threadJob,high,"walks the +0x2C lines (count +0x620), calls unit vfunc 13 (+0x34) on units in state 1/2; run by sPlanetUnit's own thread (Crash 2026-11-28)"
+0x00867b40,function,sPlanetUnit,threadProc,high,"thread start from sPlanetUnit ctor: wait event +0x128EB0, lock +4, threadJob, set event +0x128EB4 (Crash 2026-11-28)"
+0x004b86f0,function,sCollision,updateNodesJob,medium,"job: for each entry of list param, FUN_004b19d0 (node world matrices from owner vfunc 7) (Crash 2026-11-28)"
