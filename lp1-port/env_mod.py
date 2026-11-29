@@ -167,7 +167,8 @@ def lp1_ocean(stage):
                        if m.decode("latin1").lower() in texs), None)
         return dict(x0=pos[0], z0=pos[2], x1=pos[0] + sx, z1=pos[2] + sz, y=pos[1], colour=[min(1.0, c) for c in col],
                     deep=deep[:3], shallow=shallow[:3], reflection=refl[:3], amounts=[wa, ra, hdr], pack=os.path.basename(pack),
-                    normal=normal, tex_scale=[g("mTextureScale_X", [30.0])[0], g("mTextureScale_Z", [40.0])[0]])
+                    normal=normal, tex_scale=[g("mTextureScale_X", [30.0])[0], g("mTextureScale_Z", [40.0])[0]],
+                    bump_speed=[g("mBumpSpeed_X", [0.0])[0], g("mBumpSpeed_Z", [0.0])[0]])   # Lumen8 2026-11-29
     return None
 
 

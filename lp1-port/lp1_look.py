@@ -10,6 +10,7 @@ nativePC\\lpc\\<stage>\\env\\lp1_look.txt for the DLL (src\\lp1\\lp1_interior.cp
     charlight <rig> <stage>      scale of the lights on characters (LOOK_EXTRA)
     bloom <thr> <r> <g> <b>      LP1's bloom (LOOK_EXTRA)
     adapt <k> <Mref> <Mlo> <Mhi> <tau>   LP1's per-view exposure around lum (LOOK_EXTRA; Lumen8 2026-11-29)
+    ocean <u> <v>                LP1's OceanWater mBumpSpeed: the converted sea's texture scrolls (Lumen8 2026-11-29)
     w out|in w0..w7              the zone's pixel mass at the 8 x points: [LP1Look] FilterGamma keeps the mean
                                  output luma (brightness) with it
 
@@ -140,6 +141,11 @@ def text(stage, fit, identity=False):
         lines.append("bloom %g %g %g %g" % ex["bloom"])
     if ex.get("adapt") and not identity:   # Lumen8 2026-11-29 (the identity file = the fit input: fixed lum)
         lines.append("adapt %g %g %g %g %g" % ex["adapt"])
+    # Lumen8 2026-11-29: the converted sea (stage_mod's unlit ocean plane) scrolls at LP1's OceanWater mBumpSpeed
+    if stage in env_mod.stage_mod.OCEAN_LOOK_STAGES:
+        oc = env_mod.lp1_ocean(stage)
+        if oc and oc.get("normal") and any(oc.get("bump_speed", [0, 0])):
+            lines.append("ocean %g %g" % tuple(oc["bump_speed"]))
     for zone, key in (("out", "out"), ("in", "inside")):
         for c, ys in zip("RGB", fit[key]):
             ys = xs if identity else ys
