@@ -79,7 +79,7 @@ def run(s):
     check_doors(s, "2. 13/23", False)
 
     seq = s.event_seq()
-    s.warp("lp1 223")
+    s.warp("lp1 223", fresh=False)   # Runner 2026-11-28: LP1's Retry on purpose (lib.warp's default is a mission start)
     skip_demos(s)
     s.sleep(2.0)
     check_doors(s, "3. s223 reloaded after 13/23", True)
@@ -99,7 +99,7 @@ def run(s):
     s.sleep(1.0)
     s.ok("mission", "fire", "h30")   # takes a checkpoint now (flags saved with 13/23)
     s.sleep(0.5)
-    s.warp("lp1 223")                # reload -> back to that checkpoint, flags restored
+    s.warp("lp1 223", fresh=False)   # reload -> back to that checkpoint, flags restored (LP1's Retry on purpose)
     skip_demos(s)
     s.sleep(2.0)
     check_doors(s, "5. reload to a checkpoint saved after 13/23", False)
