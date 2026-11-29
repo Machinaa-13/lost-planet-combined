@@ -21,6 +21,7 @@
 #include "../lp1/lp1_squaddrop.h"    // Drops 2026-11-26: squad weapon drops rule (lp1.squaddrops*)
 #include "../teng_supplier.h"         // Supplier 2026-11-26: T-ENG SUPPLIER rule (teng.supplier*)
 #include "../lp1/lp1_pickups.h"     // Pickup 2026-11-26: LP1 pickup rules (lp1.pickup*)
+namespace ui { bool HudAmmoDoorGet(const char* name, double* v); }   // AmmoHud 2026-11-28 (ui_hud.cpp: hud.hand*)
 #include <cmath>
 #include <cstddef>
 
@@ -160,6 +161,9 @@ SUPPLIERF(supplierRetired) SUPPLIERF(supplierPending)
 bool GetLp1PickupMg(double* v) { return Lp1PickupsDoorGet("mgRounds", v); }
 bool GetLp1PickupOffers(double* v) { return Lp1PickupsDoorGet("offers", v); }
 bool GetLp1PickupGrenades(double* v) { return Lp1PickupsDoorGet("grenades", v); }
+bool GetLp1PickupHud(double* v) { return Lp1PickupsDoorGet("hudPatched", v); }   // AmmoHud 2026-11-28
+bool GetHudHandColor(double* v) { return ui::HudAmmoDoorGet("handColor", v); }   // AmmoHud 2026-11-28
+bool GetHudHandCount(double* v) { return ui::HudAmmoDoorGet("handCount", v); }
 bool GetLp1FlowBusy(double* v) { *v = Lp1FlowBusy() ? 1 : 0; return true; }
 bool NoSet(double) { return false; }
 // Hint 2026-11-24: LP1's hint screens (lp1\lp1_hints.cpp); writes run at the safe point (game thread)
@@ -462,6 +466,9 @@ const Field kFields[] = {
     {"lp1.pickupMgRounds", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "MG rounds taken off what players carry on LP1 stages (aArea_1_08 kept them: endless MG) since the start", GetLp1PickupMg, NoSet},
     {"lp1.pickupOffers", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "same-weapon pickup tests answered yes by LP1's rule (carried < max) on LP1 stages since the start", GetLp1PickupOffers, NoSet},
     {"lp1.pickupGrenades", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "uWp08 grenade pickups made as uWp15 on LP1 stages since the start", GetLp1PickupGrenades, NoSet},
+    {"lp1.pickupHud", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the HUD's 1_08 infinity sign is off for the MG (LP1 stage up; lp1_pickups.cpp)", GetLp1PickupHud, NoSet},
+    {"hud.handColor", nullptr, 0, T::Fn, 0, 255, false, "ui", "the hand weapon slot colour LP2's weapon panel feed gives the HUDs (cockpit +0x97; 6 = unlimited: infinity sign)", GetHudHandColor, NoSet},
+    {"hud.handCount", nullptr, 0, T::Fn, -1, 1e6, false, "ui", "the hand weapon rounds both HUDs show (cockpit +0xA0)", GetHudHandCount, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
