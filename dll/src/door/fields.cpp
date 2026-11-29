@@ -333,6 +333,16 @@ const Field kFields[] = {
     {"feel.lp2Dash", "feel", FEEL(lp2Dash), T::B8, 0, 1, true, "feel", "[Rules] LP2Dash: LP2's own 5 s on-foot dash (off = only our sprint)"},
     {"feel.sprintTeng", "feel", FEEL(sprintTeng), T::F32, 0, 1000, true, "feel", "[Rules] SprintTeng: T-ENG per second of sprint (0 = free)"},
     {"feel.rollsChained", "feel", FEEL(rollsChained), T::U32, 0, 0, false, "player", "rolls started by DoubleRoll so far"},
+    // Roll 2026-11-28: swap during a roll waits for its end, roll out of crouch only after moving a moment
+    {"feel.swapAfterRoll", "feel", FEEL(swapAfterRoll), T::B8, 0, 1, true, "feel", "[Feel] SwapAfterRoll: a swap pressed during a roll starts right after it (0 = old: upper-body swap over the roll)"},
+    {"feel.crouchRollDelay", "feel", FEEL(crouchRollDelay), T::F32, 0, 2, true, "feel", "[Controls] CrouchRollDelay: crouched, the crouch key rolls only after moving this many seconds (else stands up); 0 = at once"},
+    {"feel.swapsBuffered", "feel", FEEL(swapsBuffered), T::U32, 0, 0, false, "player", "swap presses held back during a roll so far"},
+    {"feel.swapsAfterRoll", "feel", FEEL(swapsAfterRoll), T::U32, 0, 0, false, "player", "held-back swaps started after the roll so far"},
+    {"feel.swapsDropped", "feel", FEEL(swapsDropped), T::U32, 0, 0, false, "player", "held-back swaps dropped (no start within 0.5 s of the roll's end)"},
+    {"feel.swapRollFrames", "feel", FEEL(swapRollFrames), T::U32, 0, 0, false, "player", "camera updates with an upper-body swap motion on layer 4 during a roll (the contortion; should stay 0)"},
+    {"feel.crouchStands", "feel", FEEL(crouchStands), T::U32, 0, 0, false, "player", "crouch-key presses from crouch while moving that stood you up (moved < CrouchRollDelay)"},
+    {"feel.crouchRolls", "feel", FEEL(crouchRolls), T::U32, 0, 0, false, "player", "crouch-key presses that rolled"},
+    {"feel.crouchMoveHeld", "feel", FEEL(crouchMoveHeld), T::F32, 0, 0, false, "player", "seconds the move keys had been held at the last crouch-key press"},
     {"feel.sprintTengUsed", "feel", FEEL(sprintTengUsed), T::F32, 0, 0, false, "player", "T-ENG the sprint has cost so far"},
     {"dev.fire", "feel", FEEL(devFire), T::U8, 0, 2, true, "player", "test input: 1 = fire button held for your character, 2 = the grenade button held (Tough)"},
     // Visor 2026-11-05: first-person camera (feel\firstperson.cpp)

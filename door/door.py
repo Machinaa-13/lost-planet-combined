@@ -38,7 +38,11 @@ def call(cmd, *args, instance=None, agent=None, timeout=60.0, **opts):
             f = open(path, "r+b", buffering=0)
             break
         except FileNotFoundError:
-            raise ConnectionError(f"no door at {path} (game not running, or [Dev] Door=0)")
+            # Roll 2026-11-28: also the short gap while the server has no listening instance (fast polling clients
+            # got "no door" from a running game: roll_feel_lp1 on LP2b, 20:44); give a real game 1 s to listen again
+            if time.time() > deadline - 4:
+                raise ConnectionError(f"no door at {path} (game not running, or [Dev] Door=0)")
+            time.sleep(0.05)
         except OSError:  # all pipe instances busy: the server makes a new one at once
             if time.time() > deadline:
                 raise ConnectionError(f"door {path} busy")

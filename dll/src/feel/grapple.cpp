@@ -161,6 +161,7 @@ static void DevFire(BYTE* think) {  // dev door dev.fire: the fire button held (
 // the way LP2's gate starts one: turn toward the stick (FUN_009BEDB0, limit 0x800), setEuler, request (0, 0x0D)
 // through FUN_00901CC0, think vfunc +0xB4(unit, 1). Needs the stick pushed, like LP2's roll.
 static double g_rollBuf;
+bool DoubleRollPending() { return g_set.doubleRoll && g_rollBuf != 0 && Now() - g_rollBuf <= 0.6; }  // Roll 2026-11-28
 static void DoubleRollAfter(void* ctx, BYTE* think, BYTE* u) {
     (void)ctx;
     if (!g_set.doubleRoll) { g_rollBuf = 0; return; }

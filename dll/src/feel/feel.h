@@ -150,6 +150,17 @@ struct Settings {
     float turnCounts = 0.f;        // read-only: counts dev.turn asked for (sum, signed)
     float turnLost = 0.f;          // read-only: dev.turn counts dropped before a camera update used them
     float zoomBase = 1.f;          // read-only: the follow mode's unzoomed zoomNow the mouse sensitivity is relative to (mouse.cpp)
+    // Roll 2026-11-28 (Chris: a swap during a roll contorts the body; crouched + W + C rolls at once): swapmove.cpp,
+    // sprint.cpp; notes\mouse-camera-feel.md "Swap during a roll, roll out of crouch"
+    bool swapAfterRoll = true;     // [Feel] SwapAfterRoll: a swap pressed during a roll (or a double roll) waits and starts right after it
+    float crouchRollDelay = 0.18f; // [Controls] CrouchRollDelay: crouched, the crouch key rolls only after moving this long (s); else it stands you up (0 = roll at once)
+    uint32_t swapsBuffered = 0;    // read-only: swap presses held back during a roll
+    uint32_t swapsAfterRoll = 0;   // read-only: held-back swaps started after the roll
+    uint32_t swapsDropped = 0;     // read-only: held-back swaps that never got a chance to start (0.5 s after the roll)
+    uint32_t swapRollFrames = 0;   // read-only: camera updates with an upper-body swap motion on layer 4 during a roll (should stay 0)
+    uint32_t crouchStands = 0;     // read-only: crouch-key presses from crouch while moving that stood you up (moved < CrouchRollDelay)
+    uint32_t crouchRolls = 0;      // read-only: crouch-key presses that rolled
+    float crouchMoveHeld = 0.f;    // read-only: seconds the move keys had been held at the last crouch-key press
 };
 #ifdef LPC_MODULE  // Keel (job 08): in lpc_game.dll the settings live in the host, so the menus and the module share them
 Settings& SharedSettings();
@@ -170,6 +181,7 @@ void GrappleCamera(uint8_t* ctrlCamera);  // grapple.cpp (round 6b): the camera'
 float GrappleRangeCm();   // grapple.cpp: [Feel] GrappleRange in cm
 bool SprintSwapActive();  // swapmove.cpp (Stride2 2026-11-03): our upper-body swap runs and [Feel] SprintSwap is on
 bool GrappleShootState(uint8_t* unit);  // grapple.cpp: your character in a grapple step where GrappleShoot lets you fire
+bool DoubleRollPending();  // grapple.cpp (Roll 2026-11-28): a DoubleRoll press is kept and the next roll hasn't started yet
 // reloadcancel.cpp (Snap 2026-11-02), driven from swapmove.cpp
 void ReloadCancelInstall();
 void ReloadCancelFrame(uint8_t* model);            // camera update, after SwapUpperFrame
