@@ -513,6 +513,19 @@ bool Lp1UnitSfxSubst(const BYTE* res, int req, const float* pos) {
     return false;
 }
 
+// GreenEye 2026-11-28: one of an LP1 Akrid's own SE slots (0 = its class bank, 3 = AK_COMMON_00; unitsfx.txt "akrid"
+// rows) at a position: lp1_greeneye.cpp's part-break SE (LP1 0x00781460: uAk10 slot 0 request 0x35 at the shape).
+// Game thread. false = UnitSfx off, the class has no row here, or the bank is missing.
+bool Lp1UnitSfxPlayClass(void* unit, int slot, int req, const float* pos) {
+    DWORD ty = 0;
+    if (!g_on || !unit || !pos || !Rd((const BYTE*)unit + 0x1C, &ty)) return false;
+    auto t = g_akType.find((int)(ty >> 16));
+    if (t == g_akType.end()) return false;
+    auto k = g_akrid.find(t->second);
+    if (k == g_akrid.end()) return false;
+    return PlayAt(slot == 0 ? k->second.se0 : slot == 3 ? k->second.se3 : std::string(), req, pos);
+}
+
 void Lp1UnitSfxInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"UnitSfx", 1, ini.c_str()) != 0;
