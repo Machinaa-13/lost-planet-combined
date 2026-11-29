@@ -83,6 +83,12 @@ ADAPT_FIT = {"s111": dict(k=0.6, c=0.607, floor=0.21, mref=5.28),
 # over the stage's review views (lp1ref\views\<stage>.txt) in ours, 2026-11-29
 ADAPT_MREF = {"s102": 2.19, "s105": 2.51, "s106": 2.44, "s121": 6.92, "s123": 2.45, "s124": 1.78}
 ADAPT_TAU = 0.5
+# Share of LP1's measured swing (x k in the line). The look fits were made at the fixed exposure against real LP1, so
+# where our scene's room-to-room contrast already differs from LP1's raw one the full law double-counts: s223's lit rooms
+# (cp1 / s0) matched LP1 at the fixed exposure and went 68 / 61 -> 48 / 47 (LP1 70 / 61) with the full law; s104's lit
+# slopes went 15-25 levels under LP1 while its dark views came up to LP1's. Tuned on the review views (1 = LP1's law).
+ADAPT_STRENGTH = {"s104": 0.5, "s223": 0.25, "s111": 1.0}
+ADAPT_STRENGTH_DEFAULT = 0.5   # Mission 2 (not reviewed with the adaptation on): half LP1's swing, as s104
 
 
 def adapt_line(stage, lum):
@@ -102,7 +108,8 @@ def adapt_line(stage, lum):
     mref = f["mref"] if f else ADAPT_MREF.get(stage)
     if not mref:   # no M measured in ours: no adaptation (a guessed Mref would shift the whole stage)
         return None
-    return "adapt %g %g %g %g %g" % (round(k, 3), round(mref, 3), round(lo, 3), round(hi, 3), ADAPT_TAU)
+    k_line = k * ADAPT_STRENGTH.get(stage, ADAPT_STRENGTH_DEFAULT)   # the clamp points stay LP1's (where La meets its limits)
+    return "adapt %g %g %g %g %g" % (round(k_line, 3), round(mref, 3), round(lo, 3), round(hi, 3), ADAPT_TAU)
 
 
 def stage_lum(stage, fit):
