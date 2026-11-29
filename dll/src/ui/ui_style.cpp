@@ -58,6 +58,16 @@ void AccentLine(ImDrawList* dl, ImVec2 a, float w, float alpha) {
     dl->AddRectFilled(a, ImVec2(a.x + w, a.y + t), Alpha(col::Orange, alpha * 0.92f));
 }
 
+// Menus 2026-11-28: the value box of a "< value >" row. Editing: lit (orange fill, orange frame) and bright arrows;
+// selected but not editing: no box, the arrows dimmer (they still step once on a click).
+ImU32 ValueBox(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha, bool editing, float H) {
+    if (!editing) return Alpha(col::Orange, alpha * 0.55f);
+    float r = H * 0.003f;
+    dl->AddRectFilled(a, b, Alpha(IM_COL32(255, 122, 26, 70), alpha), r);
+    dl->AddRect(a, b, Alpha(col::Orange, alpha), r, 0, fmaxf(1.f, H * 0.0014f));
+    return Alpha(IM_COL32(255, 214, 170, 255), alpha);
+}
+
 float Approach(float cur, float target, float speed, float dt) {
     float k = 1.f - expf(-speed * dt);
     float v = cur + (target - cur) * k;

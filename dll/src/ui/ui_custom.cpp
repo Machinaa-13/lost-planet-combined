@@ -970,7 +970,9 @@ void CustomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         float ty2 = y + (Y.rowH - H * 0.006f - FontSize(Font::Body)) * 0.5f;
         ImVec2 p0(Y.lx - H * 0.012f, y), p1(Y.lx + Y.lw, y + Y.rowH);
         bool hov = Inside(in, p0, p1);
-        if (hov && in.mouseMoved && rsel != i) { rsel = i; g_focus = 0; }
+        // Menus 2026-11-28 (Chris: "press to be in the menu, so if I hover over something else it doesn't switch my menus
+        // on me"): hovering a row only glows; a click (or the keys) opens its choices on the right
+        if (hov && i != rsel) dl->AddRectFilled(p0, ImVec2(p1.x - H * 0.008f, p1.y - H * 0.006f), Alpha(IM_COL32(255, 122, 26, 22), a));
         if (hov && in.click) {
             Kind k = rows[i].kind;
             if (k == kSymbol || k == kNickShow || k == kCampaign || k == kPresetCopy) {  // toggles act on the click

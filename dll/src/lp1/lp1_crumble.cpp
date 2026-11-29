@@ -474,12 +474,12 @@ bool Lp1CrumbleBreak(int n, const char* cls, const float pos[3], float yawDeg, b
     if (g_on <= 0 || quiet) return false;
     // Crumble2 2026-11-24: LP1's own pieces in LP2's Havok (lp1_crumble_live.cpp); the stand-in is hidden (no
     // collision) on the next frame, the host draws the pieces from now on
-    if (Lp1CrumbleLiveOn() && (!strcmp(cls, "uOm863f") || !strcmp(cls, "uOm8604"))) {
+    if (Lp1CrumbleLiveOn() && (!strcmp(cls, "uOm863f") || !strcmp(cls, "uOm8604") || !strcmp(cls, "uOm8637"))) {   // Crumble5: + bridges
         std::string why;
         if (Lp1CrumbleLiveBreak(n, cls, pos, yawDeg, &why)) {
             g_hideNext.push_back(n);
             static const std::vector<std::string> kHatchFx = {"sh0100", "s22302"}, kNevecFx = {"om8604side"};
-            PlayBreakFx(!strcmp(cls, "uOm863f") ? kHatchFx : kNevecFx, pos, yawDeg);
+            if (strcmp(cls, "uOm8637")) PlayBreakFx(!strcmp(cls, "uOm863f") ? kHatchFx : kNevecFx, pos, yawDeg);   // (LP1's om863700: not converted)
             return true;
         }
         Event("door %d (%s): no live break (%s): LP1's recorded / approximate sequence instead", n, cls, why.c_str());

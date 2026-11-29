@@ -384,6 +384,8 @@ struct Npc {
     std::vector<std::vector<float>> legs;   // a walk in legs (the leader's walk after his climb, LP1 act 0x7800)
     size_t leg = 0;
     int gestureAfterMove = -1;   // Leader 2026-11-26: the (2, n) gesture to start when the current move ends
+    bool footPending = false;    // Squad8 2026-11-28: put the leader at his (2, 0) spot once he wakes (LeaderStartAtFoot)
+    float footAt[3] = {}, footYaw = 0.f;
     float gestureTo[3] = {};     // Leader 2026-11-26: where (2, 1) slides him (LP1 +0xC80)
     // Squad6 2026-11-26: the s223 leader's watch loop after the split-up (0x00C71C48, mode 4): CMD D 0 = home here,
     // cThink cmd 0x60000018 = a random point in [home, home + R) (x and z), acts 0x7200 / 0x7800 walk / run there
@@ -416,6 +418,8 @@ void NpcName(const Npc& n, char* b, size_t sz) {
 
 void NpcMoveTo(Npc& n, bool run);   // Script3 2026-11-03: used by condition 3 below
 float g_ledgeOut = 150.f;          // Squad3 2026-11-24: [LP1Test] NpcLedgeOut (cm past the ledge point)
+float g_npcShotUp = 60.f;          // Squad8 2026-11-28: [LP1Test] NpcShotUp (cm over the move target an ACT 0x2500 wire aims)
+int g_leaderAtFoot = 1;            // Squad8 2026-11-28: [LP1Test] LeaderStartAtFoot (see LeaderAct (2, 0))
 bool g_npcLedge = true;             // Script3 2026-11-03: [LP1Test] NpcLedge (condition 3 walks to the ledge, ACT 0x45xx drops)
 
 bool NpcCond(Npc& n, unsigned c, unsigned b, unsigned v) {
@@ -490,7 +494,7 @@ bool NpcCond(Npc& n, unsigned c, unsigned b, unsigned v) {
 
 // Leader 2026-11-26: a later act of the leader ends his LP1 gesture (LP1: the next requestAction replaces it)
 void NpcEndGesture(Npc& n, const char* nm) {
-    if (n.leader && !n.virt && n.handle >= 0 && Lp1LeaderGestureStep(n.handle) >= 0) Lp1LeaderGestureEnd(n.handle, nm);
+    if (!n.virt && n.handle >= 0 && Lp1LeaderGestureStep(n.handle) >= 0) Lp1LeaderGestureEnd(n.handle, nm);   // Squad8: members too
 }
 void NpcMoveTo(Npc& n, bool run) {
     char nm[64];
@@ -561,18 +565,48 @@ bool LeaderAct(Npc& n, unsigned b, const char* nm) {
     if (!on) return true;
     const std::vector<float>* t = nullptr;
     if (b == 0 || b == 2) {
+        bool first = n.leadPoint < 0;   // Squad8 2026-11-28
         if (n.leadPoint != (int)b && (t = Tab("npc_move", b == 0 ? 1 : 2))) {
             n.leadPoint = (int)b;
             float to[3] = {(*t)[0], (*t)[1], (*t)[2]};
             if (b == 2 && !Lp1MissionTest(14, 2)) { to[0] = 17444.f; to[1] = 1489.f; to[2] = -53600.f; }   // short of the closed hatch
+            // Squad8 2026-11-28: LP1's leader already stands at npc_move[1] when s223's gameplay starts (LP1 runs its NPC scripts
+            // under the opening demos, ours freezes every unit there: lp1_demo.cpp). Real LP1 (lp1_tour1.json, lp1_leader.out):
+            // t = 0 at 17133 70 -48420 in act (2, 0). Ours woke at the fade-in at his ObjSet spot 18182 8 -49262 and ran 13 m
+            // toward you, with a nav jump step up the 66 cm lip at 17617 -49168 (Chris: "jumps randomly when you start").
+            // The first (2, 0) of a stage load puts him there (under the fade-in). [LP1Test] LeaderStartAtFoot=1.
+            // (The script says (2, 0) while he still sleeps under the demo: the placement waits for his wake, below.)
+            if (b == 0 && first && !n.virt && n.handle >= 0 && g_leaderAtFoot) {
+                float p[3];
+                NpcPos(n, p);
+                float dx = to[0] - p[0], dz = to[2] - p[2];
+                if (dx * dx + dz * dz > 300.f * 300.f) { n.footPending = true; memcpy(n.footAt, to, 12); n.footYaw = atan2f(dx, dz) * 180.f / 3.14159265f; }
+            }
             NpcEndGesture(n, nm);   // Leader 2026-11-26
             if (!n.virt && n.handle >= 0 && Lp1SquadMoveTo(n.handle, to, true, nm)) {   // LP1 goes at 3.78 m/s: our run
                 Note("%s: leader act (2, %u): runs to %.0f %.0f %.0f and waits there (LP1)", nm, b, to[0], to[1], to[2]);
+                // Crumble4 2026-11-28 (Chris: "that man hatch explodes randomly"): LP1's script waits while the act is busy,
+                // and (2, 2) is the run to the hatch + the kneel there. Ours went on at once: with you quick to h5 the
+                // leader started (2, 3) / (2, 4) 4.5 m short of the hatch and 14/2 burst it with nobody at it (his
+                // 11:57:08 run). Now the script waits for the arrival and the (2, 2) kneel, as LP1.
+                if (b == 2 && Lp1LeaderMotOn()) {
+                    float p[3];
+                    NpcPos(n, p);
+                    float dx = to[0] - p[0], dz = to[2] - p[2];
+                    memcpy(n.gestureTo, to, 12);
+                    n.gestureAfterMove = 2;
+                    n.waitKind = 2;
+                    n.waitUntil = NpcNow() + sqrtf(dx * dx + dz * dz) / 300.f + 8.0;
+                }
                 return true;
             }
         }
         // Leader 2026-11-26: LP1 says CMD B 0 / 2 every loop; the act (the waiting loop / the kneel) once he stands there
         Lp1SquadMember m;
+        if (b == 0 && n.footPending && !n.virt && n.handle >= 0 && Lp1SquadGet(n.handle, &m) && m.awake) {   // Squad8 2026-11-28
+            n.footPending = false;
+            if (m.mode == kLp1SquadMove) NpcWarp(n, n.footAt, n.footYaw);   // woken (the fade-in): he is there, as in LP1
+        }
         if (!n.virt && n.handle >= 0 && Lp1SquadGet(n.handle, &m) && m.mode == kLp1SquadMove) return true;
         NpcGesture(n, b, nullptr, nm);
         return true;
@@ -650,14 +684,25 @@ bool LeaderWatchCmd(Npc& n, unsigned cmd, const char* nm) {
     if (!n.hasHome) { memcpy(n.home, p, 12); n.hasHome = true; }
     memcpy(n.wander, p, 12);   // LP1: no floor there = his own spot
     int r = (int)g_leaderWatchR;
+    // Squad7 2026-11-28: the rounds where LP1's go. LP1 (0x006C5710) takes home + (rand % R, 0, rand % R), keeps it when a
+    // floor ray hits there, and the leader walks / runs straight at it (acts 0x7200 / 0x7800, no path finding), sliding
+    // along walls. Real LP1 (Squad6's LP1x and Squad3's LP1i tours after 14/1, Tough4's LP1 s0 / s9 snaps): every round
+    // ends in the alley north of his post, x 15588..15730 (home 15632), z -55681..-53400 (up to ~23 m north): the walls
+    // east of the alley turn every eastward point into a run up the alley. Our walk mesh lacks those walls (Squad3), so
+    // neither a straight-reach rule (Squad6: the alley needs 2-3 corners from the post, his rounds stayed within 7 m east
+    // of it) nor a replay of LP1's straight walk on the mesh (LP2z lunge2..4: onto the east floor and into the pit, or
+    // stuck at the alley mouth) gives LP1's rounds. Here: LP1's z offset (rand % R), the x offset LP1's walls leave
+    // (rand % 100: its measured spread), reached on the walk path if that stays on his floor (corners within 1.5 m of
+    // his height: never through the pit) and is no longer than 1.5 x the straight line + 3 m; else his own spot.
     for (int tries = 0; tries < 6 && r > 0; tries++) {
-        float q[3] = {n.home[0] + (float)(rand() % r), n.home[1], n.home[2] + (float)(rand() % r)};
+        float q[3] = {n.home[0] + (float)(rand() % 100), n.home[1], n.home[2] + (float)(rand() % r)};
         std::vector<Lp1NavPoint> path;
         bool up = false;
-        if (Lp1SquadNavReady() && Lp1SquadNavPath(p, q, &path, &up) && !up && path.size() == 1) {   // straight reach only
-            memcpy(n.wander, path.back().p, 12);
-            break;
-        }
+        if (!Lp1SquadNavReady() || !Lp1SquadNavPath(p, q, &path, &up) || up || path.empty()) continue;
+        float len = 0.f, from[3] = {p[0], p[1], p[2]};
+        bool level = true;
+        for (auto& c : path) { len += Dist(from, c.p); memcpy(from, c.p, 12); if (fabsf(c.p[1] - n.home[1]) > 150.f) level = false; }
+        if (level && len <= 1.5f * Dist(p, q) + 300.f) { memcpy(n.wander, path.back().p, 12); break; }
     }
     n.wanderOn = true;
     n.wanderMoving = false;
@@ -696,7 +741,24 @@ bool NpcCmd(Npc& n, unsigned cmd, unsigned b) {
     case 1: if ((t = Tab("npc_move", b))) memcpy(n.target, t->data(), 12); n.ledgeWalk = false; return false;   // Script3 2026-11-03: ledgeWalk reset
     case 2: if ((t = Tab("npc_look", b))) memcpy(n.look, t->data(), 12); return false;   // Script3 2026-11-03: LP1 +0xD20
     case 8: if ((t = Tab("npc_look8", b))) memcpy(n.look, t->data(), 12); return false;  // Script3 2026-11-03: LP1 0x00C72180 table
-    case 0xB: if (n.leader && g_npcStage == "s223") return LeaderAct(n, b, nm); return true;   // Gait 2026-11-08: requestAction(2, b)
+    case 0xB: if (n.leader && g_npcStage == "s223") return LeaderAct(n, b, nm);   // Gait 2026-11-08: requestAction(2, b)
+        if (!n.virt && n.handle >= 0) {   // Sound8 2026-11-28: a member's act (2, b): LP1 uHm41 0x0082AC30's motion sounds
+            void Lp1UnitSfxSquadAct(int handle, unsigned act, const float* target);
+            Lp1UnitSfxSquadAct(n.handle, ((b & 0xFF) << 8) | 2, nullptr);
+            // Squad8 2026-11-28: and LP1's hand-signal motion (lp1_leadermot.cpp StepMember: uHm41 0x0082AC30's steps
+            // 0x10..0x16 on LP1's hm04 list); the script waits while 0x12 / 0x13 / 0x14 / 0x16 are busy, as for the leader
+            static int hs = GetPrivateProfileIntW(L"LP1Test", L"SquadHandSignals", 1, (g_gameDir + L"\\LPC.ini").c_str());
+            // 1 = the signals 0x11..0x16; 2 = also 0x10's random idle (it pauses the brain while it plays: s223_squad_no_teleport lost a member)
+            if (b >= (hs >= 2 ? 0x10u : 0x11u) && b <= 0x16 && hs && Lp1LeaderMotOn()) {
+                bool busyKind = b == 0x12 || b == 0x13 || b == 0x14 || b == 0x16;
+                if (Lp1LeaderGestureStep(n.handle) == (int)b) { if (busyKind) NpcWaitGesture(n); }
+                else if (Lp1LeaderGesture(n.handle, (int)b, nullptr, nm)) {
+                    Note("%s: hand signal (2, 0x%X) (LP1 motion 0x%X)", nm, b, b == 0x11 ? 0x319 : b == 0x12 ? 0x31A : b == 0x13 ? 0x31B : b >= 0x14 ? 0x31C : 0x310);
+                    if (busyKind) NpcWaitGesture(n);
+                }
+            }
+        }
+        return true;
     case 9: return true;   // weapon / action requests (LP1 returns 1: yield)
     case 0xF: Lp1MissionFlag(13, (int)b & 31, 1, nm); return false;
     case 0x10: Lp1MissionFlag(14, (int)b & 31, 1, nm); return false;
@@ -816,7 +878,19 @@ void NpcStep(Npc& n, float dt30) {
         case 9:                             // ACT (action request; one update). 0x25xx: the leader's climb / run to
             fr.pc++;                        // its move target (0x00C71938 ACT 2500/2600/2800): a blocking move here
             NpcEndGesture(n, nm);           // Leader 2026-11-26: a new act ends the leader's LP1 gesture (ACT 0 = stand)
-            if ((a[0] & 0xFF) == 0 && ((a[0] >> 8) & 0xFF) == 0x25) NpcMoveTo(n, true);
+            if (!n.virt && n.handle >= 0) {   // Sound8 2026-11-28: the LP1 motion sounds of a turn / ledge drop (lp1_unitsfx.cpp)
+                void Lp1UnitSfxSquadAct(int handle, unsigned act, const float* target);
+                Lp1UnitSfxSquadAct(n.handle, a[0], Lp1SquadFighting(n.handle) ? nullptr : n.target);   // a fight's turn: to the target
+            }
+            if ((a[0] & 0xFF) == 0 && ((a[0] >> 8) & 0xFF) == 0x25) {
+                // Squad8 2026-11-28: LP1's ACT 0x2500 fires the wire from where it stands at the move target (the s223 leader
+                // from his (2, 0) spot, through the walkway rail's gap); the old run to a generated grapple spot is the fallback
+                if (!n.virt && n.handle >= 0 && Lp1SquadGrappleTo(n.handle, n.target, g_npcShotUp, nm)) {
+                    n.waitKind = 2;
+                    n.waitUntil = NpcNow() + 12.0;
+                    Note("%s: fires the wire from here at %.0f %.0f %.0f + %.0f cm (LP1 ACT 0x2500)", nm, n.target[0], n.target[1], n.target[2], g_npcShotUp);
+                } else NpcMoveTo(n, true);
+            }
             if (!n.virt && n.handle >= 0 && Lp1SquadFighting(n.handle)) {   // Squad3 2026-11-24: acts inside a fight loop
                 unsigned hi = (a[0] >> 8) & 0xFF;   // LP1 0x78 run / 0x72 walk on the target firing, 0x11 turn to it, 0 stand
                 if (hi == 0x78 || hi == 0x72) Lp1SquadAdvance(n.handle, hi == 0x78 ? 2 : 1);
@@ -868,6 +942,10 @@ void NpcStep(Npc& n, float dt30) {
             fr.pc++;
             NpcEndGesture(n, nm);           // Leader 2026-11-26
             unsigned hi = (a[0] >> 8) & 0xFF;
+            if (!n.virt && n.handle >= 0) {   // Sound8 2026-11-28: the LP1 motion sounds of a turn / ledge drop (lp1_unitsfx.cpp)
+                void Lp1UnitSfxSquadAct(int handle, unsigned act, const float* target);
+                Lp1UnitSfxSquadAct(n.handle, a[0], Lp1SquadFighting(n.handle) ? nullptr : n.target);   // a fight's turn: to the target
+            }
             if ((a[0] & 0xFF) == 0 && (hi == 0x13 || hi == 0x14)) NpcMoveTo(n, hi == 0x14);
             else {
                 if (a[0] == 0x400 && !n.virt && n.handle >= 0) Lp1SquadJump(n.handle);   // Squad3 2026-11-24: LP1 jump (ACTW 400)
@@ -1091,6 +1169,8 @@ void Lp1EventsInstall() {
     g_npcOn = GetPrivateProfileIntW(L"LP1Test", L"NpcScripts", 1, ini.c_str()) != 0;
     g_npcLedge = GetPrivateProfileIntW(L"LP1Test", L"NpcLedge", 1, ini.c_str()) != 0;   // Script3 2026-11-03
     g_ledgeOut = (float)GetPrivateProfileIntW(L"LP1Test", L"NpcLedgeOut", 150, ini.c_str());   // Squad3 2026-11-24
+    g_npcShotUp = (float)GetPrivateProfileIntW(L"LP1Test", L"NpcShotUp", 60, ini.c_str());     // Squad8 2026-11-28
+    g_leaderAtFoot = GetPrivateProfileIntW(L"LP1Test", L"LeaderStartAtFoot", 1, ini.c_str());   // Squad8 2026-11-28
     g_npcGameClock = GetPrivateProfileIntW(L"LP1Test", L"NpcGameClock", 1, ini.c_str()) != 0;   // Squad6 2026-11-26
     g_leaderWatch = GetPrivateProfileIntW(L"LP1Test", L"LeaderWatch", 1, ini.c_str()) != 0;      // Squad6 2026-11-26
     g_leaderWatchR = (float)GetPrivateProfileIntW(L"LP1Test", L"LeaderWatchCm", 2400, ini.c_str());

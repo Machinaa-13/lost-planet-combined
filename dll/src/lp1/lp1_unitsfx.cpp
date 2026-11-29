@@ -22,7 +22,9 @@
 #include "../lpc.h"
 #include "mission.h"
 #include "../lp2_locks.h"
+#include "lp1_squad.h"   // Sound8 2026-11-28: the squad's script acts (Lp1UnitSfxSquadAct)
 #include <cmath>
+#include <intrin.h>   // Sound8 2026-11-28: _ReturnAddress
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -39,6 +41,9 @@ BYTE* const kSreqDti = (BYTE*)0x018E19F0;            // rSoundRequest::DTI
 BYTE* const kSpacDti = (BYTE*)0x018E241C;            // rSoundPackage::DTI
 BYTE* const kSrndDti = (BYTE*)0x018E23FC;            // rSoundRandom::DTI (.srd)
 constexpr DWORD kVtHm41 = 0x01514690;                // uHm41::vftable
+constexpr DWORD kVtHm04 = 0x014DDE88;                // Sound8 2026-11-28: uHm04::vftable (the s223 leader: LP1's uHm04 loads
+                                                     // the same HM_4100 / HM_COMMON_00 / MT_FOOT_HM41 banks, 0x008240D0)
+bool IsSquadVt(DWORD vt) { return vt == kVtHm41 || vt == kVtHm04; }
 using GetResource_t = BYTE*(__fastcall*)(BYTE* self, void* edx, BYTE* dti, const char* path, uint32_t flags);
 using Release_t = void(__fastcall*)(BYTE* res);
 using SePlayAt_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, const float* pos, int a5, int a6);
@@ -76,7 +81,7 @@ struct Bank {
     BYTE* spc = nullptr; BYTE* srd = nullptr; BYTE* srq = nullptr;
     bool tried = false;
 };
-struct Klass { std::string se0, foot; };
+struct Klass { std::string se0, foot, se3; };   // Sound8 2026-11-28: + se3 (HM_COMMON_00)
 struct Floor {
     std::vector<float> v;          // xyz (cm)
     std::vector<uint32_t> t;       // a, b, c, material
@@ -101,7 +106,7 @@ std::vector<std::string> g_drop;              // LP2 banks LP1 classes replace h
 struct UnitMot { int mot = -1; float frame = 0; unsigned seen = 0; };
 // Sound7 2026-11-26: Akrid deaths (LP1 uAkrid vfunc_326 when it goes down, vfunc_327 when it is gone) and LP2 SE
 // requests that LP1's own replace on LP1 stages (the machine gun's WP_10)
-struct Death { int slot = 3, dying = -1, dead = -1; };
+struct Death { int slot = 3, dying = -1, dead = -1; std::vector<std::pair<int, int>> extra; };   // Sound8: + LP1's part break
 std::map<std::string, Death> g_death;
 struct AkLife { std::string cls; float pos[3] = {0, 0, 0}; bool down = false; unsigned seen = 0; };
 std::map<u8*, AkLife> g_akLife;
@@ -116,6 +121,31 @@ std::map<std::pair<int, int>, unsigned> g_humMot;
 std::map<u8*, int> g_humLast;
 Floor g_floor;
 unsigned g_steps, g_squadSteps, g_noMat, g_culled, g_plays;
+// Sound8 2026-11-28: human action sounds (you + the squad): LP1's motion SE events of the human banks (hm00_motion 0,
+// hm00_01 1, hm04 3, hmE0 8; motion = bank << 8 | index) and the rules that say which LP1 motion an LP2 action is
+struct HumEv { int frame, slot, req, joint, atpos; };
+struct HumMot { int frames = 0; std::vector<HumEv> ev; };
+std::map<int, HumMot> g_humSe;                // LP1 motion -> events in frame order
+struct AmRule { char who; int mode, step, sub, lp2, lp1; float start; };
+std::vector<AmRule> g_amot;
+struct HumPlay {                              // one unit: its LP2 act / motion as last seen, the LP1 motion we sound
+    int mode = -1, step = -1, sub = -1, mot = -1;
+    int lp1 = -1; float frame = 0, prev = 0; bool real = false; double at = 0;
+    double turnAt = -10;                      // the last script turn (LP1 never restarts a running act)
+    float dropY = 0, lastY = 0; bool dropping = false;   // after a script ledge drop: wait for the landing
+    unsigned seen = 0;
+};
+std::map<u8*, HumPlay> g_humPlay;
+std::map<std::string, unsigned> g_humActs;    // census "who mode step sub mot" -> count (logged at the unload)
+unsigned g_humSeN, g_humStarts;
+double g_humNow;                              // the last frame's time (mission clock)
+// Sound8 2026-11-28: the grapple wire / bullet hits (below)
+std::string g_anchorBank;
+struct AnchorSt { int step = -2; unsigned seen = 0; };
+std::map<u8*, AnchorSt> g_anchorSt;
+unsigned g_wireN;
+std::string g_impactCommon;    // WP_COMMON_00
+unsigned g_impacts, g_impactNoMat, g_unitHits;
 double g_lastSummary;
 
 BYTE* BankRes(const std::string& name) {
@@ -211,6 +241,8 @@ void OnLoad(const char* stage) {
     g_step = -1;
     g_akType.clear(); g_akrid.clear(); g_drop.clear(); g_unitMot.clear(); g_death.clear(); g_akLife.clear(); g_subst.clear();
     g_motSe = g_dropped = 0;
+    g_humSe.clear(); g_amot.clear(); g_humPlay.clear(); g_humSeN = g_humStarts = 0;   // Sound8 2026-11-28
+    g_anchorBank.clear(); g_impactCommon.clear(); g_anchorSt.clear(); g_wireN = g_impacts = g_impactNoMat = g_unitHits = 0;
     g_stage = stage ? stage : "";
     g_steps = g_squadSteps = g_noMat = g_culled = g_plays = 0;
     g_lastSummary = 0;
@@ -222,9 +254,11 @@ void OnLoad(const char* stage) {
         int n = 0, j = 0;
         if (sscanf_s(line, "bank %63s %255s", a, 64, b, 256) == 2) { g_banks[a].path = b; continue; }
         if (sscanf_s(line, "class %63s %63s %63s %63s %63s %63s %63s", a, 64, w, 64, c, 64, d, 64, e, 64, g, 64, h, 64) == 7)
-            { g_classes[a] = Klass{c, h}; continue; }   // class <who> se0 <A> se3 <B> foot <C>
+            { g_classes[a] = Klass{c, h, e}; continue; }   // class <who> se0 <A> se3 <B> foot <C>
         if (sscanf_s(line, "material %d %63s", &n, a, 64) == 2 && n >= 0 && n < 256) { g_material[n] = a; continue; }
         if (sscanf_s(line, "step %d %d", &n, &j) == 2) { g_step = n; continue; }
+        if (sscanf_s(line, "anchor %63s", a, 64) == 1) { g_anchorBank = a; continue; }   // Sound8 2026-11-28
+        if (sscanf_s(line, "impact %63s", a, 64) == 1) { g_impactCommon = a; continue; }  // Sound8 2026-11-28
         {   // akrid <cls> type <hex> se0 <A> se3 <B> [remap ours:lp1:frames,...]
             char t[16] = {0}, r[256] = {0};
             int k = sscanf_s(line, "akrid %63s type %15s se0 %63s se3 %63s remap %255s", a, 64, t, 16, c, 64, d, 64, r, 256);
@@ -247,13 +281,38 @@ void OnLoad(const char* stage) {
             }
             {   // death <cls> <slot> <dying> <dead>; subst <lp2 path> <req> <bank1|-> <req1> <bank2|-> <req2>
                 Death D;
-                if (sscanf_s(line, "death %63s %d %d %d", a, 64, &D.slot, &D.dying, &D.dead) == 4) { g_death[a] = D; continue; }
+                if (sscanf_s(line, "death %63s %d %d %d", a, 64, &D.slot, &D.dying, &D.dead) == 4) { D.extra = g_death[a].extra; g_death[a] = D; continue; }
+                {   // Sound8 2026-11-28: dsfx <cls> <slot> <req> ... (played with the dying request); drop <LP2 bank path>
+                    int sl[4] = {0}, rq[4] = {0};
+                    int k2 = sscanf_s(line, "dsfx %63s %d %d %d %d %d %d %d %d", a, 64, &sl[0], &rq[0], &sl[1], &rq[1], &sl[2], &rq[2], &sl[3], &rq[3]);
+                    if (k2 >= 3) { for (int i = 0; i < (k2 - 1) / 2; i++) g_death[a].extra.push_back({sl[i], rq[i]}); continue; }
+                    char dp[128] = {0};
+                    if (sscanf_s(line, "drop %127s", dp, 128) == 1) { std::string x = dp; for (auto& ch : x) ch = (char)tolower((unsigned char)ch); g_drop.push_back(x); continue; }
+                }
                 Subst S{};
                 char p2[128] = {0}, x[64] = {0}, y[64] = {0};
                 if (sscanf_s(line, "subst %127s %d %63s %d %63s %d", p2, 128, &S.req, x, 64, &S.r1, y, 64, &S.r2) == 6) {
                     S.lp2 = p2; S.b1 = x; S.b2 = y;
                     for (auto& ch : S.lp2) ch = (char)tolower((unsigned char)ch);
                     g_subst.push_back(S);
+                    continue;
+                }
+            }
+            {   // Sound8 2026-11-28: hmse <bank> <index> <frames> <frame> <slot> <req> <joint> <atpos>; amot <who> ...
+                int bk = 0, ix = 0, fs = 0;
+                HumEv h{};
+                if (sscanf_s(line, "hmse %d %d %d %d %d %d %d %d", &bk, &ix, &fs, &h.frame, &h.slot, &h.req, &h.joint, &h.atpos) == 8) {
+                    HumMot& M = g_humSe[(bk << 8) | ix];
+                    M.frames = fs;
+                    M.ev.push_back(h);
+                    continue;
+                }
+                AmRule R{};
+                char w[8] = {0};
+                int lp1 = 0, st = 0;
+                if (sscanf_s(line, "amot %7s %d %d %d %d %d %d", w, 8, &R.mode, &R.step, &R.sub, &R.lp2, &lp1, &st) == 7) {
+                    R.who = w[0]; R.lp1 = lp1; R.start = (float)st;
+                    g_amot.push_back(R);
                     continue;
                 }
             }
@@ -272,6 +331,7 @@ void OnLoad(const char* stage) {
     Log("lp1 unitsfx: %s: %zu banks, %zu classes, %d materials, step request %d, floor %s (%zu triangles), %zu Akrid classes "
         "(%zu motion SEs), %zu LP2 banks replaced", g_stage.c_str(), g_banks.size(), g_classes.size(), mats, g_step,
         fl ? "ok" : "MISSING", g_floor.t.size() / 4, g_akrid.size(), nev, g_drop.size());
+    Log("lp1 unitsfx: %s: human action sounds: %zu LP1 motions with SE events, %zu act rules", g_stage.c_str(), g_humSe.size(), g_amot.size());
 }
 void OnUnload(const char*) {
     if (!g_humMot.empty()) {
@@ -288,6 +348,15 @@ void OnUnload(const char*) {
     ReleaseAll();
     g_banks.clear(); g_classes.clear(); g_stage.clear(); g_floor = Floor();
     g_akType.clear(); g_akrid.clear(); g_drop.clear(); g_unitMot.clear(); g_death.clear(); g_akLife.clear(); g_subst.clear();
+    if (!g_humActs.empty()) {   // Sound8 2026-11-28: census of the act / motion changes of you and the squad
+        std::string a;
+        for (auto& kv : g_humActs) { char b[64]; _snprintf_s(b, _TRUNCATE, " [%s]:%u", kv.first.c_str(), kv.second); a += b; }
+        Log("lp1 unitsfx: human acts (who mode step sub LP2motion -> LP1motion):%s", a.c_str());
+        g_humActs.clear();
+    }
+    Log("lp1 unitsfx: human action sounds: %u LP1 motions started, %u SE requests; grapple wire %u; bullet hits %u (%u without an LP1 material), on units %u",
+        g_humStarts, g_humSeN, g_wireN, g_impacts, g_impactNoMat, g_unitHits);
+    g_humSe.clear(); g_amot.clear(); g_humPlay.clear(); g_anchorBank.clear(); g_impactCommon.clear(); g_anchorSt.clear();
     Log("lp1 unitsfx: VS steps %u, Akrid deaths %u, LP2 requests replaced %u", g_vsSteps, g_deaths, g_substN);
     g_deaths = g_substN = 0;
     g_vsSteps = 0;
@@ -349,7 +418,234 @@ void MotionSe(u8* u, const AkClass& K) {
         if (PlayAt(bank, e.req, p)) g_motSe++;
     }
 }
-void OnFrame(const char*, double now, float) {
+
+// ---------------------------------------------------------------- Sound8 2026-11-28: the grapple wire (WP_0000)
+// LP1: the anchor uWp00 (every human's hand slot 6) plays its slot-0 bank WP_0000 from its own acts (mode 0 handler
+// 0x0084C770): step 1 (0x0084B700) / 2 (0x0084BEE0) the shot, request 0 at the anchor; steps 3 / 4 (0x00848D00), 5
+// (0x00848D70), 6 (0x008496E0) it sticks, request 10 attached; the human's pull act (0, 0x25) (0x0083EEF0) plays
+// WP_0000 13 when the pull starts (motion 0x9B -> 0x9C) and 14 when it arrives (0x9D); uHuman::vfunc_265 0x00835E60
+// plays 12 when the anchor comes back while it was out (ours: the anchor's step 8, its return). LP2's uWp00 is a port
+// with the same steps; LP2's pull (0, 0x25) uHuman::vfunc_373 0x00C5C4C0 plays 0x4B (= LP1 0x9C, also at speed x 2)
+// and 0x4C (= 0x9D).
+void AnchorFrame(u8* human, char who, int mode, int step, int mot, bool motChanged) {
+    if (g_anchorBank.empty()) return;
+    float hp[3];
+    if (!Rd(human + 0x30, &hp[0]) || !Rd(human + 0x34, &hp[1]) || !Rd(human + 0x38, &hp[2])) return;
+    if (motChanged && mode == 0 && step == 0x25 && (mot == 0x4B || mot == 0x4C)) {
+        float q[3] = {hp[0], hp[1] + 120.f, hp[2]};
+        if (PlayAt(g_anchorBank, mot == 0x4B ? 13 : 14, q)) g_wireN++;
+    }
+    u8* w = nullptr;
+    if (!Rd(human + 0x16A0, &w) || !w) return;
+    u8 wm = 0xFF, ws = 0xFF;
+    if (!Rd(w + 0x19, &wm) || !Rd(w + 0x1A, &ws)) return;
+    AnchorSt& A = g_anchorSt[w];
+    A.seen = g_tick;
+    int cur = wm == 0 ? ws : -1;
+    if (cur == A.step) return;
+    int prev = A.step;
+    A.step = cur;
+    if (prev == -2) return;                                  // first look at this anchor
+    float p[3];
+    if (!Rd(w + 0x30, &p[0]) || !Rd(w + 0x34, &p[1]) || !Rd(w + 0x38, &p[2])) return;
+    int req = -1;
+    if (cur == 1 || cur == 2 || cur == 11) req = (prev == 1 && cur == 2) ? -1 : 0;   // one shot (1 goes on to 2 in flight;
+                                                         // 11 = LP2's scripted shot, uHuman::vfunc_502: the squad's grapple)
+    else if (cur >= 3 && cur <= 6) req = 10;
+    else if (cur == 8 && prev >= 1 && prev <= 6) req = 12;
+    char k[48];
+    _snprintf_s(k, _TRUNCATE, "%c anchor %d -> %d (WP_0000 %d)", who, prev, cur, req);
+    if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+    if (req >= 0 && PlayAt(g_anchorBank, req, p)) g_wireN++;
+}
+
+// ---------------------------------------------------------------- Sound8 2026-11-28: bullet impacts by LP1's floor material
+// LP1 uShellEffect00::vfunc_42 0x00908880 (a shell hits the scene) / vfunc_43 0x00908D70 plays WP_COMMON_00 0 at the hit
+// and 0x0068E8B0(material, 0): the stage's material bank (table 0x00CD31B0) request 6 at the hit, the material from the
+// Havok triangle the shell's ray hit. LP2's uShell00::vfunc_94 0x00DEC8A0 plays its own material bank (sPlanet2Sound
+// +0x41A44[material], 0x00834DD0 thiscall (kind, request, owner, pos), RET 0x10; requests 10 / 0xF) and its common kind
+// 0x43 (0x19 .. 0x1C), kind 9 for water. On LP1 stages ours plays LP1's instead: the LP1 triangle nearest to the hit
+// (floormat.bin, within 40 cm) -> its material's bank request 6, and WP_COMMON_00 0 (LP1's ricochet, once per hit).
+using MatSe_t = void(__fastcall*)(BYTE* snd, void* edx, unsigned kind, int req, void* owner, const float* pos);
+MatSe_t oMatSe = nullptr;
+float Dot3(const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+float TriDist2(const float* q, const float* A, const float* Bv, const float* C) {   // Ericson's closest point on a triangle
+    float ab[3], ac[3], ap[3], bp[3], cq[3], cp[3];
+    for (int c = 0; c < 3; c++) { ab[c] = Bv[c] - A[c]; ac[c] = C[c] - A[c]; ap[c] = q[c] - A[c]; bp[c] = q[c] - Bv[c]; cq[c] = q[c] - C[c]; }
+    float d1 = Dot3(ab, ap), d2 = Dot3(ac, ap), d3 = Dot3(ab, bp), d4 = Dot3(ac, bp), d5 = Dot3(ab, cq), d6 = Dot3(ac, cq);
+    float va = d3 * d6 - d5 * d4, vb = d5 * d2 - d1 * d6, vc = d1 * d4 - d3 * d2;
+    if (d1 <= 0 && d2 <= 0) { for (int c = 0; c < 3; c++) cp[c] = A[c]; }
+    else if (d3 >= 0 && d4 <= d3) { for (int c = 0; c < 3; c++) cp[c] = Bv[c]; }
+    else if (vc <= 0 && d1 >= 0 && d3 <= 0) { float v = d1 / (d1 - d3); for (int c = 0; c < 3; c++) cp[c] = A[c] + v * ab[c]; }
+    else if (d6 >= 0 && d5 <= d6) { for (int c = 0; c < 3; c++) cp[c] = C[c]; }
+    else if (vb <= 0 && d2 >= 0 && d6 <= 0) { float w = d2 / (d2 - d6); for (int c = 0; c < 3; c++) cp[c] = A[c] + w * ac[c]; }
+    else if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) {
+        float w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        for (int c = 0; c < 3; c++) cp[c] = Bv[c] + w * (C[c] - Bv[c]);
+    } else {
+        float den = va + vb + vc;
+        if (fabsf(den) < 1e-12f) return 1e30f;
+        float v = vb / den, w = vc / den;
+        for (int c = 0; c < 3; c++) cp[c] = A[c] + ab[c] * v + ac[c] * w;
+    }
+    float e = 0;
+    for (int c = 0; c < 3; c++) e += (q[c] - cp[c]) * (q[c] - cp[c]);
+    return e;
+}
+int NearMaterial(const float* q, float maxD) {
+    const Floor& F = g_floor;
+    if (!F.nx) return -1;
+    int gx = (int)floorf((q[0] - F.x0) / F.cell), gz = (int)floorf((q[2] - F.z0) / F.cell);
+    float best = maxD * maxD;
+    int mat = -1;
+    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+        int x = gx + dx, z = gz + dz;
+        if (x < 0 || z < 0 || x >= (int)F.nx || z >= (int)F.nz) continue;
+        size_t k = (size_t)z * F.nx + x;
+        for (uint32_t i = F.start[k]; i < F.start[k + 1]; i++) {
+            const uint32_t* t = &F.t[(size_t)F.ref[i] * 4];
+            float e = TriDist2(q, &F.v[(size_t)t[0] * 3], &F.v[(size_t)t[1] * 3], &F.v[(size_t)t[2] * 3]);
+            if (e < best) { best = e; mat = (int)(t[3] & 0xFF); }
+        }
+    }
+    return mat;
+}
+// LP1 uShellEffect00::vfunc_43 0x00908D70 (a shell hits a unit) plays WP_COMMON_00 0 there as well; LP2's
+// uShell00::vfunc_93 0x00DEB4B0 (thiscall pos, dir, unit, material; RET 0x10) plays nothing but water
+using ShellHitUnit_t = void(__fastcall*)(u8* self, void* edx, float* pos, float* dir, int unit, unsigned mat);
+ShellHitUnit_t oShellHitUnit = nullptr;
+void __fastcall hkShellHitUnit(u8* self, void* edx, float* pos, float* dir, int unit, unsigned mat) {
+    oShellHitUnit(self, edx, pos, dir, unit, mat);
+    if (!g_on || g_stage.empty() || g_impactCommon.empty() || !pos) return;
+    float q[3];
+    if (Rd(pos, &q[0]) && Rd(pos + 1, &q[1]) && Rd(pos + 2, &q[2]) && PlayAt(g_impactCommon, 0, q)) g_unitHits++;
+}
+void __fastcall hkMatSe(BYTE* snd, void* edx, unsigned kind, int req, void* owner, const float* pos) {
+    uintptr_t ra = (uintptr_t)_ReturnAddress();
+    if (g_on && !g_stage.empty() && g_floor.nx && ra >= 0x00DEC8A0 && ra < 0x00DEDFBD && kind != 9) {
+        if (kind == 0x43) return;   // LP2's common hit sound: LP1's WP_COMMON_00 0 plays with the material below
+        float q[3];
+        if (!pos || !Rd(pos, &q[0]) || !Rd(pos + 1, &q[1]) || !Rd(pos + 2, &q[2])) return;
+        int mat = NearMaterial(q, 40.f);
+        g_impacts++;
+        if (!g_impactCommon.empty()) PlayAt(g_impactCommon, 0, q);
+        if (mat >= 0 && mat < 256 && !g_material[mat].empty()) PlayAt(g_material[mat], 6, q);
+        else if (++g_impactNoMat <= 8) Log("lp1 unitsfx: bullet hit at %.0f %.0f %.0f: no LP1 material within 40 cm (%d)", q[0], q[1], q[2], mat);
+        return;
+    }
+    oMatSe(snd, edx, kind, req, owner, pos);
+}
+
+
+// ---------------------------------------------------------------- Sound8 2026-11-28: human action sounds
+// LP1 plays a human's action sounds from the motion it runs (playMotionSe 0x0068DDF0, as for Akrid); ours runs LP2's
+// motions, so the LP1 motion of each action comes from LP1's act code (rules from lp1_unitsfx.py HUMAN_RULES; the
+// squad's mode-2 acts play the same bank-3 numbers in LP2's port; the leader's LP1 gestures (lp1_leadermot.cpp) play
+// LP1's own motions on bank 0xE). We run that LP1 motion's frames on our clock (30 per second of game time) from the
+// moment the action starts and play its SE events at LP1's frames, at the event's joint.
+bool HumJoint(u8* u, int lp1Joint, float out[3]) {   // LP1 human joint id -> LP2's (lp1_char.py CORE: 0 -> 0, n -> n + 1)
+    return JointPos(u, lp1Joint == 0 ? 0 : lp1Joint + 1, out);
+}
+const Klass* HumKlass(u8* u, char* who) {
+    DWORD vt = 0;
+    Rd(u, &vt);
+    auto it = g_classes.end();
+    if ((void*)u == Lp1MissionPlayer()) { it = g_classes.find("player"); *who = 'P'; }
+    else if (IsSquadVt(vt)) { it = g_classes.find("uHm41"); *who = 'S'; }
+    return it != g_classes.end() ? &it->second : nullptr;
+}
+void HumBegin(u8* u, HumPlay& H, int lp1, float start, bool real, double now) {
+    if (H.lp1 == lp1) return;   // that LP1 motion still runs: LP1 never restarts a running act (vfunc_71 0x0070D4F0)
+    if (g_humSe.find(lp1) == g_humSe.end()) return;   // no SE events in it: an LP1 motion with sounds goes on (the drop's 0x318)
+    H.lp1 = lp1; H.frame = start; H.prev = start - 0.5f; H.real = real; H.at = now;
+    g_humStarts++;
+}
+void HumFire(u8* u, const Klass& K, HumPlay& H) {
+    auto it = g_humSe.find(H.lp1);
+    if (it == g_humSe.end()) { H.lp1 = -1; return; }
+    float p0[3];
+    if (!Rd(u + 0x30, &p0[0]) || !Rd(u + 0x34, &p0[1]) || !Rd(u + 0x38, &p0[2])) return;
+    for (const HumEv& e : it->second.ev) {
+        float f = (float)e.frame;
+        if (!(f > H.prev && f <= H.frame)) continue;
+        float p[3] = {p0[0], p0[1] + 100.f, p0[2]}, j[3];
+        if (HumJoint(u, e.joint, j) && fabsf(j[0] - p0[0]) + fabsf(j[1] - p0[1]) + fabsf(j[2] - p0[2]) < 1000.f)
+            { p[0] = j[0]; p[1] = j[1]; p[2] = j[2]; }
+        const std::string& bank = e.slot == 0 ? K.se0 : K.se3;
+        if (e.slot != 0 && e.slot != 3) continue;
+        if (PlayAt(bank, e.req, p)) g_humSeN++;
+    }
+    H.prev = H.frame;
+    if (H.frame >= (float)it->second.frames) H.lp1 = -1;     // the LP1 motion is over
+}
+// a rule with an LP2 motion fires when that motion starts inside the act; one without (-1) when the act starts
+int HumRule(char who, int mode, int step, int sub, int mot, bool actChanged, bool motChanged, float* start) {
+    int best = -1;
+    for (const AmRule& r : g_amot) {
+        if (r.mode != mode || r.step != step || (r.who != 'H' && r.who != who) || (r.sub >= 0 && r.sub != sub)) continue;
+        if (r.lp2 >= 0 && r.lp2 == mot && motChanged) { *start = r.start; return r.lp1; }
+        if (r.lp2 < 0 && actChanged) { *start = r.start; best = r.lp1; }
+    }
+    return best;
+}
+void HumanFrame(double now, float dt) {
+    g_humNow = now;
+    if (g_humSe.empty()) return;
+    EachUnit([&](u8* u) {
+        char who = 0;
+        const Klass* K = HumKlass(u, &who);
+        if (!K) return;
+        u8 rno[3] = {0, 0, 0};
+        unsigned short mot = 0xFFFF;
+        float fr = 0.f;
+        if (!Rd(u + 0x19, &rno[0]) || !Rd(u + 0x1A, &rno[1]) || !Rd(u + 0x1B, &rno[2]) || !Rd(u + 0x2A4, &mot)) return;
+        Rd(u + 0x2B8, &fr);
+        HumPlay& H = g_humPlay[u];
+        H.seen = g_tick;
+        bool act = H.mode != rno[0] || H.step != rno[1], sub = act || H.sub != rno[2], mc = H.mot != (int)mot;
+        if (sub || mc) {
+            int lp1 = -1;
+            float start = 0.f;
+            bool real = false;
+            if ((mot >> 8) == 0xE && who == 'S') { lp1 = (mot & 0xFF) == 4 ? 4 : 0x300 | (mot & 0xFF); real = true; }   // the leader's LP1 bank
+            else if ((mot >> 8) == 3 && who == 'S' && mc) lp1 = mot;                     // mode-2 port: LP1's numbers
+            else lp1 = HumRule(who, rno[0], rno[1], rno[2], mot, act, mc, &start);
+            // LP1's stand (0, 0) uHuman::vfunc_330 0x0082F220, local player only: when the turn in place (layer-0 motion 1 /
+            // 2) stops or turns back, 0xB0 / 0xB1 (the stop). LP2's stand 0x00C41DF0 has no stop motion; its turns in
+            // place are 0x103 / 0x104 (lp1_motmatch.py: the turn pair, side by pose too close to call). Ours: you, in
+            // (0, 0), leaving 0x104 -> 0xB0, 0x103 -> 0xB1 (the side from the s104 tour: LP1 5 x 0xB0 / 1 x 0xB1, ours
+            // 6 x 0x104 / 0 x 0x103).
+            if (lp1 < 0 && who == 'P' && rno[0] == 0 && rno[1] == 0 && mc && (H.mot == 0x103 || H.mot == 0x104) && mot != 0x103 && mot != 0x104)
+                lp1 = H.mot == 0x104 ? 0xB0 : 0xB1;
+            char k[48];
+            _snprintf_s(k, _TRUNCATE, "%c %d %X %d %X -> %X", who, rno[0], rno[1], rno[2], mot, lp1 < 0 ? 0xFFFF : lp1);
+            if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+            if (lp1 >= 0) HumBegin(u, H, lp1, real ? fr : start, real, now);
+            H.mode = rno[0]; H.step = rno[1]; H.sub = rno[2]; H.mot = mot;
+        }
+        AnchorFrame(u, who, rno[0], rno[1], mot, mc);   // Sound8: the grapple wire
+        if (H.dropping) {   // LP1: 0x318, then the fall (0, 0xA): 0x13 and on the floor 0x14 (s223 h22: all soft, LP1 tour)
+            float y = 0;
+            Rd(u + 0x34, &y);
+            if (H.dropY - y > 200.f && fabsf(y - H.lastY) < 0.5f) {
+                H.dropping = false;
+                char k[48];
+                _snprintf_s(k, _TRUNCATE, "S drop landing -> 14");
+                g_humActs[k]++;
+                HumBegin(u, H, 0x14, 0.f, false, now);
+            } else if (now - H.at > 8.0) H.dropping = false;
+            H.lastY = y;
+        }
+        if (H.lp1 < 0) return;
+        if (H.real) { if ((mot >> 8) != 0xE) { H.lp1 = -1; return; } H.frame = fr; if (fr + 0.5f < H.prev) H.prev = -0.5f; }
+        else H.frame += dt * 30.f;
+        HumFire(u, *K, H);
+    });
+    for (auto it = g_humPlay.begin(); it != g_humPlay.end();) it = it->second.seen == g_tick ? std::next(it) : g_humPlay.erase(it);
+    for (auto it = g_anchorSt.begin(); it != g_anchorSt.end();) it = it->second.seen == g_tick ? std::next(it) : g_anchorSt.erase(it);
+}
+
+void OnFrame(const char*, double now, float dt) {
     if (g_stage.empty()) return;
     if (g_on && !g_akType.empty()) {
         g_tick++;
@@ -372,6 +668,7 @@ void OnFrame(const char*, double now, float) {
                     Rd(u + 0xB88, &var);   // uAk09: variants 16..18 die without it (LP1 0x00757D60)
                     bool skip = c->second == "uAk09" && var >= 0x10 && var <= 0x12;
                     if (!skip && PlayAt(d->second.slot == 0 ? k->second.se0 : k->second.se3, d->second.dying, L.pos)) g_deaths++;
+                    for (auto& x : d->second.extra) PlayAt(x.first == 0 ? k->second.se0 : k->second.se3, x.second, L.pos);   // Sound8
                 }
             }
         });
@@ -387,11 +684,12 @@ void OnFrame(const char*, double now, float) {
         }
         for (auto it = g_unitMot.begin(); it != g_unitMot.end();) it = it->second.seen == g_tick ? std::next(it) : g_unitMot.erase(it);
     }
+    if (g_on) { if (g_akType.empty()) g_tick++; HumanFrame(now, dt); }   // Sound8 2026-11-28
     if (g_on) {   // human motion census (squad = uHm41 vtable, you)
         u8* me = (u8*)Lp1MissionPlayer();
         EachUnit([&](u8* u) {
             DWORD vt = 0;
-            if (!Rd(u, &vt) || (vt != kVtHm41 && u != me)) return;
+            if (!Rd(u, &vt) || (!IsSquadVt(vt) && u != me)) return;
             unsigned short mot = 0xFFFF;
             if (!Rd(u + 0x2A4, &mot)) return;
             int& last = g_humLast[u];
@@ -436,7 +734,7 @@ void __fastcall hkFootSe(u8* self, void* edx, const float* pos, int joint, int m
         void* me = Lp1MissionPlayer();
         auto it = g_classes.end();
         if ((void*)self == me) it = g_classes.find("player");
-        else if (vt == kVtHm41) { it = g_classes.find("uHm41"); squad = true; }
+        else if (IsSquadVt(vt)) { it = g_classes.find("uHm41"); squad = true; }   // Sound8: + the leader (uHm04)
         if (it != g_classes.end()) k = &it->second;
     }
     if (!k) { oFootSe(self, edx, pos, joint, material); return; }
@@ -477,11 +775,26 @@ SeAttach_t oSeAttach = nullptr;
 bool CopyPath(const BYTE* res, char* p) {
     __try { memcpy(p, res + 4, 64); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
+std::map<std::string, unsigned> g_akcTrace;   // Sound8 2026-11-28 (research): who in LP2 asks for AK_COMMON on LP1 stages
+void TraceAkCommon(const char* path) {
+    if (g_stage.empty() || !strstr(path, "ak_common") || g_akcTrace.size() >= 40) return;
+    void* fr[12] = {};
+    USHORT n = CaptureStackBackTrace(1, 12, fr, nullptr);
+    std::string k;
+    for (USHORT i = 0; i < n; i++) {
+        uintptr_t a = (uintptr_t)fr[i];
+        if (a < 0x00400000 || a > 0x01400000) continue;   // LP2's code only
+        char b[16]; _snprintf_s(b, _TRUNCATE, " %08X", (unsigned)a); k += b;
+    }
+    if (g_akcTrace[k]++ == 0) Log("lp1 unitsfx: AK_COMMON request from LP2:%s", k.c_str());
+}
 bool DropRes(const BYTE* res) {
-    if (!g_on || g_drop.empty() || !res) return false;
+    if (!g_on || !res) return false;
     char p[65] = {0};
     if (!CopyPath(res, p)) return false;
     for (char* q = p; *q; q++) *q = (char)tolower((unsigned char)*q);
+    TraceAkCommon(p);
+    if (g_drop.empty()) return false;
     for (const std::string& d : g_drop)
         if (d == p) { g_dropped++; return true; }
     return false;
@@ -513,6 +826,46 @@ bool Lp1UnitSfxSubst(const BYTE* res, int req, const float* pos) {
     return false;
 }
 
+// Sound8 2026-11-28: an LP1 script act of a squad member (lp1_events.cpp ACT / ACTW) whose LP1 motion ours doesn't
+// run as an LP2 act: ACT 0x1100 (turn to the move target: LP1 uHuman::vfunc_345 0x00830F20 plays 0xC / 0xD for a turn
+// of up to 0x500 / 0x10000 of a circle, else 0xE / 0xF, by side) and ACT 0x4500 (hang from the ledge and drop: uHm::
+// actWireHang 0x00824330 plays 0x318). Turns pass the point the member turns to.
+void Lp1UnitSfxSquadAct(int handle, unsigned act, const float* target) {
+    if (!g_on || g_stage.empty() || g_humSe.empty()) return;
+    Lp1SquadMember m{};
+    if (!Lp1SquadGet(handle, &m) || !m.unit || m.vs || !m.alive) return;
+    u8* u = (u8*)m.unit;
+    HumPlay& H = g_humPlay[u];
+    H.seen = g_tick;
+    double now = g_humNow;
+    int lp1 = -1;
+    if ((act & 0xFF) == 0 && (act >> 8) == 0x45) {
+        lp1 = 0x318;
+        H.dropping = true; H.dropY = m.pos[1]; H.lastY = m.pos[1];
+    }
+    else if ((act & 0xFF) == 0 && (act >> 8) == 0x11 && target) {
+        if (now - H.turnAt < 0.85) return;   // LP1's turn (0xC..0xF, 17..25 frames) still runs: not restarted
+        H.turnAt = now;
+        float dx = target[0] - m.pos[0], dz = target[2] - m.pos[2];
+        if (dx * dx + dz * dz < 100.f) return;
+        float d = atan2f(dx, dz) * 180.f / 3.14159265f - m.yaw;
+        while (d > 180.f) d -= 360.f;
+        while (d < -180.f) d += 360.f;
+        bool big = fabsf(d) > 0x500 * 360.f / 65536.f;
+        lp1 = big ? (d <= 0.f ? 0xE : 0xF) : (d <= 0.f ? 0xC : 0xD);
+    }
+    else if ((act & 0xFF) == 2 && !m.leader) {   // CMD B n (requestAction(2, n)) of a member: uHm41::vfunc_94 LP1 0x0082AC30
+        unsigned st = act >> 8;                    // 0x11..0x14: 0x319..0x31C (0x10: 0x310..0x314 by random, no SE rows)
+        if (st >= 0x11 && st <= 0x14) lp1 = 0x308 + st;
+        else if (st == 0x15) lp1 = 0x31C;          // 0x0082A790: 0x31C from 0 (0x16, 0x0082A860, goes on with it)
+    }
+    if (lp1 < 0) return;
+    char k[48];
+    _snprintf_s(k, _TRUNCATE, "S script %04X -> %X", act, lp1);
+    g_humActs[k]++;
+    HumBegin(u, H, lp1, 0.f, false, now);
+}
+
 // GreenEye 2026-11-28: one of an LP1 Akrid's own SE slots (0 = its class bank, 3 = AK_COMMON_00; unitsfx.txt "akrid"
 // rows) at a position: lp1_greeneye.cpp's part-break SE (LP1 0x00781460: uAk10 slot 0 request 0x35 at the shape).
 // Game thread. false = UnitSfx off, the class has no row here, or the bank is missing.
@@ -533,6 +886,9 @@ void Lp1UnitSfxInstall() {
     if (!g_on) { Log("lp1 unitsfx: off ([LP1Test] UnitSfx=0)"); return; }
     bool ok = HookCode((void*)0x009B7C40, (void*)hkFootSe, (void**)&oFootSe, "uCharacterBase::vfunc_332 0x009B7C40 (LP1 footsteps, Sound5)");
     if (ok) Lp1MissionAddHook(&kHook);
+    bool im = HookCode((void*)0x00834DD0, (void*)hkMatSe, (void**)&oMatSe, "sPlanet2Sound material SE 0x00834DD0 (LP1 bullet hits by LP1 floor material, Sound8)");
+    bool uh = HookCode((void*)0x00DEB4B0, (void*)hkShellHitUnit, (void**)&oShellHitUnit, "uShell00::vfunc_93 0x00DEB4B0 (LP1 WP_COMMON_00 0 on unit hits, Sound8)");
+    Log("lp1 unitsfx: LP1 bullet hit sounds %s%s", im ? "on" : "NOT HOOKED", uh ? "" : " (unit hits NOT HOOKED)");
     bool at = HookCode((void*)0x00577090, (void*)hkSeAttach, (void**)&oSeAttach, "sSound SE request attached 0x00577090 (LP2 Akrid banks dropped on LP1 stages, Sound6)");
     Log("lp1 unitsfx: LP1 Akrid motion SEs %s", at ? "on" : "on (LP2's own class banks NOT dropped: hook failed)");
     Log("lp1 unitsfx: %s ([LP1Test] UnitSfx: LP1 footsteps / step request for you and the squad on LP1 stages)", ok ? "on" : "NOT HOOKED");

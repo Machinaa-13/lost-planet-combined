@@ -13,6 +13,7 @@
 #include "ui_setpages.h"  // Keys 2026-11-02: settings pages + keybinds
 #include "ui_map.h"  // Atlas3 2026-11-06: mission map (Campaign MAP view, ranks in the list)
 #include "../feel/feel.h"
+#include "../lp1/lp1_teng.h"  // Menus 2026-11-28: HostRule (the pause menu's MODIFIERS page, guests read the host's)
 #include <cmath>
 #include <cstdio>
 
@@ -62,7 +63,14 @@ struct RuleDef {
 // Stride2 2026-11-05: a section heading row in the list (not selectable)
 #define RULE_HEADER(t) {nullptr, t, {""}, 0, false, ""}
 const RuleDef kRules[] = {
-    {L"BattleGauge", "BATTLE GAUGE", {"Default", "On", "Off"}, 3, true,
+    // Menus 2026-11-28 (Chris: host modifiers are set in the lobby only - "maybe we can have that as a modifier too"):
+    // On gives the host's pause menu a MODIFIERS page with these same rows (guests see the host's, read-only)
+    {L"MidGameRules", "CHANGE RULES MID-GAME", {"Off", "On"}, 2, true,
+     "Off: the host rules are set here in the lobby only. On: the host's pause menu also has a MODIFIERS page with "
+     "these same rules, to change them during the game (each rule applies as its own description says). Guests see the "
+     "host's rules there, read-only.",
+     {"Off", "On"}},
+    {L"BattleGauge","BATTLE GAUGE", {"Default", "On", "Off"}, 3, true,
      "LP2's battle gauge. Default: off in LP1 stages, on in LP2 chapters. Applies in LP1 Mission 1 so far.",
      {"Default", "1", "0"}},
     {L"FriendlyFire", "FRIENDLY FIRE", {"Blowback", "Lethal", "Off"}, 3, true,
@@ -346,6 +354,7 @@ unsigned KeyHints(ImDrawList* dl, const InputFrame& in, const Hint* hints, int n
 }
 
 bool g_mapView = true;  // Atlas3 2026-11-06: Campaign shows the mission map ([UI] CampaignMap, Tab / pad Back toggles)
+int g_campEdit = -1;    // Menus 2026-11-28: the lobby row being edited (-1 none)
 bool g_mapViewRead;     // Atlas3 2026-11-06: [UI] CampaignMap read (once)
 bool g_mapCompactTest;  // Atlas3 2026-11-06: dev, [UI] DebugScreen=CampaignMapCompact: the Action Report size of the map
 unsigned StandardHints(ImDrawList* dl, const InputFrame& in, float a, bool back) {
@@ -353,14 +362,32 @@ unsigned StandardHints(ImDrawList* dl, const InputFrame& in, float a, bool back)
     Hint pad[] = {{"A", "Select", NavAccept}, {"B", "Back", NavBack}, {"D-PAD", "Move", 0}, {"BACK", "Map", NavTab}};
     Hint* h = in.pad ? pad : kb;
     if (!back) { h[1] = h[2]; return KeyHints(dl, in, h, 2, a); }
+    // Menus 2026-11-28: the value-row screens (lobby, MODIFIERS, settings): Left / Right change the highlighted value;
+    // with the mouse, a click edits a row (then the wheel changes it). While a row is being edited: how to finish.
+    if (ValueEditingNow()) {
+        Hint ed[] = {{"ENTER", "Done", 0}, {"ESC", "Done", 0}, {"WHEEL", "Change", 0}, {"< >", "Change", 0}};  // (not clickable: a click already ends editing)
+        Hint edPad[] = {{"A", "Done", 0}, {"B", "Done", 0}, {"D-PAD", "Change", 0}};
+        return in.pad ? KeyHints(dl, in, edPad, 3, a) : KeyHints(dl, in, ed, 4, a);
+    }
+    h[2].label = "Move / Change";
     if (g_screen == Screen::Campaign && !g_modOpen) {  // Atlas3 2026-11-06: the map / picture switch
         h[3].label = g_mapView ? "Picture" : "Map";
-        return KeyHints(dl, in, h, 4, a);
+        if (in.pad) return KeyHints(dl, in, h, 4, a);
+        Hint c[] = {h[0], h[1], h[2], {"CLICK", "Edit value", 0}, h[3]};
+        return KeyHints(dl, in, c, 5, a);
     }
-    return KeyHints(dl, in, h, 3, a);
+    if (in.pad) return KeyHints(dl, in, h, 3, a);
+    Hint c[] = {h[0], h[1], h[2], {"CLICK", "Edit value", 0}};
+    return KeyHints(dl, in, c, 4, a);
 }
 
 void BuildLists();
+// Menus 2026-11-28: [UI] LastStage written before the LP1 names changed still finds its stage by the "(sNNN)" id
+bool SameStage(const StageEntry& e, const std::string& last) {
+    if (e.label == last) return true;
+    return !e.stageId.empty() && last.size() > e.stageId.size() + 2 &&
+           last.compare(last.size() - e.stageId.size() - 2, std::string::npos, "(" + e.stageId + ")") == 0;
+}
 std::string ContinueLine() {
     std::string stage = IniStr(L"UI", L"LastStage", "");
     int game = IniInt(L"UI", L"LastGame", 0), diff = IniInt(L"UI", L"LastDifficulty", 1);
@@ -368,7 +395,7 @@ std::string ContinueLine() {
     if (!stage.empty()) {  // Relay 2026-11-02 (lead): the game comes from the stage itself, not from LastGame
         BuildLists();
         for (auto& e : g_lp2) if (e.label == stage) game = 2;
-        for (auto& e : g_lp1) if (e.label == stage) game = 1;
+        for (auto& e : g_lp1) if (SameStage(e, stage)) { game = 1; stage = e.label; }  // Menus 2026-11-28: renamed labels
     }
     if (stage.empty()) {
         unsigned p = CampaignProgress();
@@ -409,7 +436,7 @@ void BuildLists() {
     for (int i = 0; i < (int)g_lp1.size(); i++)
         if (g_lp1[i].lp1Table == LoadedLp1Table()) g_stage[1] = i;
     for (int i = 0; i < (int)g_lp1.size(); i++)  // Relay 2026-11-02: the last LP1 stage started from here wins
-        if (lastGame == 1 && g_lp1[i].label == last) { g_stage[1] = i; break; }
+        if (lastGame == 1 && SameStage(g_lp1[i], last)) { g_stage[1] = i; break; }
     g_game = lastGame == 1 || (lastGame == 0 && !LoadedLp1Table().empty()) ? 1 : 2;
     if (g_lp1.empty()) g_game = 2;
     Log("ui: %zu LP1 stages, %zu LP2 chapters (progress %u, LP1 table loaded: %s)", g_lp1.size(), g_lp2.size(), prog,
@@ -543,92 +570,163 @@ void StageList(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, floa
 
 // Halo-style modifiers: one row per rule with < value >, the selected rule's description below; rules without an
 // effect yet are greyed with "coming later" (the whole plan shows, nothing pretends). Saved to [Rules] at once.
-void ModifiersPanel(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, float dt, float px) {
+// Menus 2026-11-28: click-to-edit (ui_internal.h): the wheel moves the highlight; a click on a rule edits it (lit value
+// box), then the wheel / Left / Right change it; a click on < or > steps once; keyboard / pad Left / Right as before.
+// The same list is the pause menu's MODIFIERS page when the host has CHANGE RULES MID-GAME on (HostRulesFrame).
+int g_modEdit = -1;   // the rule being edited (-1 none)
+int g_modTop;         // first row shown
+int RuleIndexOf(int i, std::string v) {   // an LPC.ini / host value -> the option index (ReadRules' rules)
+    const RuleDef& r = kRules[i];
+    if (v == "1" && r.n == 2 && !strcmp(r.opts[0], "On")) v = "On";
+    if (v == "0" && r.n == 2 && !strcmp(r.opts[1], "Off")) v = "Off";
+    if (v == "1" && r.n == 2 && !strcmp(r.opts[1], "On")) v = "On";
+    if (v == "0" && r.n == 2 && !strcmp(r.opts[0], "Off")) v = "Off";
+    int k0 = 0;
+    for (int k = 0; k < r.n; k++)
+        if (v == r.opts[k] || (r.ini[k] && v == r.ini[k])) k0 = k;
+    return k0;
+}
+// The rule list inside x .. x + w, y .. bottom (help under it). lobby: the lobby look (sliding bar, BACK row, Back
+// closes the panel); else the pause menu page (Back is the caller's; while editing it only ends editing).
+// readOnly: a guest's view of the host's rules. Returns true when the mouse used the list.
+bool RulesList(ImDrawList* dl, const InputFrame& in, unsigned* navp, float a, float dt, float x, float y0, float w,
+               float bottom, float H, bool lobby, bool readOnly, bool active) {
     ReadRules();
-    const int n = kRuleN + 1;  // + BACK
-    // Stride2 2026-11-05: 30 rows with the MOVEMENT section: fixed row height, the list scrolls (selection kept in
-    // view; mouse wheel over the list scrolls, over a selected row's value it changes it), heading rows skipped
+    unsigned nav = active ? *navp : 0;
+    const int n = kRuleN + (lobby ? 1 : 0);  // + BACK in the lobby
     auto isHead = [&](int i) { return i < kRuleN && !kRules[i].key; };
-    static int top = 0;
-    float w = L.panelW, y0 = L.H * 0.27f, rowH = L.H * 0.045f;
-    int vis = (int)((L.H * 0.70f - y0) / rowH);
+    auto editable = [&](int i) { return !readOnly && i < kRuleN && kRules[i].key && kRules[i].live && kRules[i].n > 1; };
+    int value[kRuleN];
+    for (int i = 0; i < kRuleN; i++)
+        value[i] = readOnly && kRules[i].key ? RuleIndexOf(i, [&] { char k[64]; WideCharToMultiByte(CP_UTF8, 0, kRules[i].key, -1, k, 64, nullptr, nullptr);
+                                                                  std::string v = HostRule(k); return v.empty() ? std::string(kRules[i].opts[0]) : v; }())
+                                              : g_rule[i];
+    int& top = g_modTop;
+    bool used = false;
+    float rowH = H * 0.045f, helpH = lobby ? 0.f : H * 0.16f;
+    int vis = (int)((bottom - helpH - y0) / rowH);
     if (vis < 4) vis = 4;
-    Text(dl, Font::Body, ImVec2(px, L.H * 0.225f), Alpha(col::IceDim, a), Fit(Font::Body, "MODIFIERS  -  HOST RULES", w, FontSize(Font::Body) * 0.05f).c_str(),
-         FontSize(Font::Body) * 0.05f);
+    if (g_modSel >= n) g_modSel = 0;
     if (isHead(g_modSel)) g_modSel = (g_modSel + 1) % n;
-    if (nav & NavUp) { do g_modSel = (g_modSel + n - 1) % n; while (isHead(g_modSel)); }
-    if (nav & NavDown) { do g_modSel = (g_modSel + 1) % n; while (isHead(g_modSel)); }
-    int delta = (nav & NavLeft) ? -1 : (nav & NavRight) ? 1 : 0;
+    auto move = [&](int d) { int s = g_modSel; do s = (s + n + d) % n; while (isHead(s)); g_modSel = s; };
+    if (nav & NavUp) move(-1);
+    if (nav & NavDown) move(1);
+    int delta = readOnly ? 0 : (nav & NavLeft) ? -1 : (nav & NavRight) ? 1 : 0;
     bool accept = (nav & NavAccept) != 0;
-    bool overList = in.mouseX >= px - L.H * 0.014f && in.mouseX <= px + w && in.mouseY >= y0 && in.mouseY <= y0 + vis * rowH;
-    if (overList && in.wheel != 0.f) {
-        bool onSel = false;  // the wheel over the selected row's value changes it, elsewhere it scrolls
-        float sy = y0 + (g_modSel - top) * rowH;
-        if (g_modSel >= top && g_modSel < top + vis && in.mouseY >= sy && in.mouseY < sy + rowH && in.mouseX > px + w * 0.45f)
-            onSel = true;
-        if (onSel && g_modSel < kRuleN) delta = in.wheel > 0 ? 1 : -1;
-        else top += in.wheel > 0 ? -1 : 1;
-    } else {
+    bool back = (nav & NavBack) != 0;
+    if (active) *navp &= ~(NavUp | NavDown | NavLeft | NavRight | NavAccept);
+    if (g_modEdit >= 0 && (g_modEdit != g_modSel || !active && !lobby)) g_modEdit = -1;   // moved to another row
+    if (g_modEdit >= 0 && (accept || back)) {   // Enter / A, Esc / B / right click: done editing (Back stays here)
+        Log("ui: editing done (%s)", accept ? "enter" : "back");
+        g_modEdit = -1;
+        accept = back = false;
+        *navp &= ~NavBack;
+    }
+    bool overList = Inside(in, ImVec2(x - H * 0.014f, y0), ImVec2(x + w, y0 + vis * rowH));
+    int ws = WheelSteps(in.wheel);
+    bool follow = (nav & (NavUp | NavDown)) != 0;
+    if (ws && g_modEdit >= 0) delta = ws > 0 ? 1 : -1;            // editing: the wheel changes the value
+    else if (ws && overList) { for (int k = 0; k < abs(ws); k++) move(ws > 0 ? -1 : 1); follow = true; used = true; }  // else it moves
+    if (follow) {
         if (g_modSel < top) top = g_modSel - (g_modSel > 0 && isHead(g_modSel - 1) ? 1 : 0);
         if (g_modSel >= top + vis) top = g_modSel - vis + 1;
     }
     if (top > n - vis) top = n - vis;
     if (top < 0) top = 0;
     auto rowY = [&](int i) { return y0 + (i - top) * rowH; };
-    if (g_modSel >= top && g_modSel < top + vis) SelectionBar(dl, px, rowY(g_modSel), w, a, dt);
-    float fh = FontSize(Font::Body);
-    if (top > 0) Text(dl, Font::Small, ImVec2(px + w - L.H * 0.03f, y0 - L.H * 0.03f), Alpha(col::Orange, a), "^");
-    if (top + vis < n) Text(dl, Font::Small, ImVec2(px + w - L.H * 0.03f, y0 + vis * rowH - L.H * 0.005f), Alpha(col::Orange, a), "v");
+    bool showSel = active || lobby;
+    if (showSel && g_modSel >= top && g_modSel < top + vis) {
+        if (lobby) SelectionBar(dl, x, rowY(g_modSel), w, a, dt);
+        else {
+            float sy = rowY(g_modSel) - H * 0.004f;
+            dl->AddRectFilled(ImVec2(x - H * 0.012f, sy), ImVec2(x + w, sy + rowH), Alpha(IM_COL32(255, 122, 26, 55), a));
+            dl->AddRectFilled(ImVec2(x - H * 0.017f, sy), ImVec2(x - H * 0.012f, sy + rowH), Alpha(col::Orange, a));
+        }
+    }
+    Font rf = lobby ? Font::Body : Font::Small;
+    float fh = FontSize(rf);
+    if (top > 0) Text(dl, Font::Small, ImVec2(x + w - H * 0.03f, y0 - H * 0.03f), Alpha(col::Orange, a), "^");
+    if (top + vis < n) Text(dl, Font::Small, ImVec2(x + w - H * 0.03f, y0 + vis * rowH - H * 0.005f), Alpha(col::Orange, a), "v");
+    bool clickUsed = false;
     for (int i = top; i < n && i < top + vis; i++) {
         float y = rowY(i);
         if (isHead(i)) {
-            Text(dl, Font::Small, ImVec2(px, y + L.H * 0.012f), Alpha(col::Orange, a), kRules[i].label, FontSize(Font::Small) * 0.12f);
-            dl->AddLine(ImVec2(px, y + rowH - L.H * 0.008f), ImVec2(px + w, y + rowH - L.H * 0.008f), Alpha(col::IceDim, a * 0.4f));
+            Text(dl, Font::Small, ImVec2(x, y + H * 0.012f), Alpha(col::Orange, a), kRules[i].label, FontSize(Font::Small) * 0.12f);
+            dl->AddLine(ImVec2(x, y + rowH - H * 0.008f), ImVec2(x + w, y + rowH - H * 0.008f), Alpha(col::IceDim, a * 0.4f));
             continue;
         }
-        bool sel = i == g_modSel;
-        ImVec2 p0(px - L.H * 0.014f, y - L.H * 0.004f), p1(px + w, y + rowH - L.H * 0.004f);
+        bool sel = showSel && i == g_modSel;
+        ImVec2 p0(x - H * 0.014f, y - H * 0.004f), p1(x + w, y + rowH - H * 0.004f);
         bool hov = Inside(in, p0, p1);
-        if (hov && in.mouseMoved) g_modSel = i;
-        if (i == kRuleN) {
-            Text(dl, Font::Body, ImVec2(px, y + L.H * 0.004f), Alpha(sel ? col::OrangeText : col::Ice, a), "BACK", fh * 0.05f);
-            if (hov && in.click) { g_modSel = i; accept = true; }
+        if (hov && in.mouseMoved && g_modEdit < 0) { g_modSel = i; used = true; }   // hover highlights (not while editing)
+        if (hov && !sel) dl->AddRectFilled(p0, p1, Alpha(IM_COL32(255, 122, 26, 22), a));   // hover glow
+        float ty = y + (rowH - H * 0.008f - fh) * 0.5f;
+        if (i == kRuleN) {  // lobby: BACK
+            Text(dl, rf, ImVec2(x, ty), Alpha(sel ? col::OrangeText : col::Ice, a), "BACK", fh * 0.05f);
+            HitRow(HitModifiers, i, p0.x, p0.y, p1.x, p1.y, 0, 0, -1, -1);
+            if (hov && in.click) { g_modSel = i; g_modEdit = -1; accept = true; clickUsed = true; }
             continue;
         }
         const RuleDef& r = kRules[i];
+        bool editing = g_modEdit == i;
         ImU32 lc = !r.live ? col::Muted : sel ? col::OrangeText : col::Ice;
-        float right = px + w - L.H * 0.03f, aw = TextWidth(Font::Body, ">");
-        std::string v = r.live ? r.opts[g_rule[i]] : std::string(r.opts[g_rule[i]]) + "  (coming later)";
-        v = Fit(Font::Body, v, w * 0.45f);
-        float vw = TextWidth(Font::Body, v.c_str()), vx = right - aw * 2.f - vw;
-        Text(dl, Font::Body, ImVec2(px, y + L.H * 0.004f), Alpha(lc, a), Fit(Font::Body, r.label, vx - px - L.H * 0.04f, fh * 0.05f).c_str(),
-             fh * 0.05f);
-        Text(dl, Font::Body, ImVec2(vx, y + L.H * 0.004f), Alpha(!r.live ? col::Muted : sel ? col::Ice : col::IceDim, a), v.c_str());
-        if (sel && r.live && r.n > 1) {
-            ImVec2 l0(vx - aw * 2.f, y + L.H * 0.004f), r0(right - aw, y + L.H * 0.004f);
-            Text(dl, Font::Body, l0, Alpha(col::Orange, a), "<");
-            Text(dl, Font::Body, r0, Alpha(col::Orange, a), ">");
-            if (in.click && Inside(in, ImVec2(l0.x - aw, l0.y), ImVec2(l0.x + aw * 2.f, l0.y + fh))) { delta = -1; hov = false; }
-            if (in.click && Inside(in, ImVec2(r0.x - aw, r0.y), ImVec2(r0.x + aw * 2.f, r0.y + fh))) { delta = 1; hov = false; }
+        float right = x + w - H * 0.03f, aw = TextWidth(rf, ">");
+        std::string v = r.live ? r.opts[value[i]] : std::string(r.opts[value[i]]) + "  (coming later)";
+        v = Fit(rf, v, w * 0.45f);
+        float vw = TextWidth(rf, v.c_str()), vx = right - aw * 2.f - vw;
+        Text(dl, rf, ImVec2(x, ty), Alpha(lc, a), Fit(rf, r.label, vx - x - H * 0.04f, fh * 0.05f).c_str(), fh * 0.05f);
+        ImU32 ac = Alpha(col::Orange, a);
+        if (sel && editable(i))
+            ac = ValueBox(dl, ImVec2(vx - aw * 2.6f, y + H * 0.001f), ImVec2(right + aw * 1.6f, y + rowH - H * 0.007f), a, editing, H);
+        Text(dl, rf, ImVec2(vx, ty), Alpha(!r.live ? col::Muted : sel ? col::Ice : col::IceDim, a), v.c_str());
+        ImVec2 l0(vx - aw * 2.f, ty), r0(right - aw, ty);
+        HitRow(HitModifiers, i, p0.x, p0.y, p1.x, p1.y, vx, vx + vw, editable(i) ? l0.x + aw * 0.5f : -1, editable(i) ? r0.x + aw * 0.5f : -1);
+        if (sel && editable(i)) {
+            Text(dl, rf, l0, ac, "<");
+            Text(dl, rf, r0, ac, ">");
+            if (in.click && Inside(in, ImVec2(l0.x - aw, l0.y), ImVec2(l0.x + aw * 2.f, l0.y + fh))) { delta = -1; hov = false; clickUsed = true; }
+            if (in.click && Inside(in, ImVec2(r0.x - aw, r0.y), ImVec2(r0.x + aw * 2.f, r0.y + fh))) { delta = 1; hov = false; clickUsed = true; }
         }
-        if (hov && in.click) { g_modSel = i; accept = true; }
+        if (hov && in.click) {   // a click on the row: start (or end) editing it; nothing changes yet
+            clickUsed = true;
+            used = true;
+            g_modSel = i;
+            g_modEdit = editing || !editable(i) ? -1 : i;
+            Log("ui: rule %ls %s", r.key, g_modEdit >= 0 ? "editing" : "editing done (click)");
+        }
     }
-    if (g_modSel < kRuleN && kRules[g_modSel].key && (delta || accept)) {
+    if (clickUsed && !lobby) used = true;
+    if (in.click && !clickUsed && g_modEdit >= 0) { g_modEdit = -1; Log("ui: editing done (click elsewhere)"); }
+    if (g_modEdit >= 0) ValueEditMark();
+    if (!readOnly && g_modSel < kRuleN && kRules[g_modSel].key && (delta || accept)) {
         const RuleDef& r = kRules[g_modSel];
         if (r.live && r.n > 1) {
             g_rule[g_modSel] = (g_rule[g_modSel] + (delta ? delta : 1) + r.n) % r.n;
             IniWrite(L"Rules", r.key, r.ini[g_rule[g_modSel]] ? r.ini[g_rule[g_modSel]] : r.opts[g_rule[g_modSel]]);
-            Log("ui: rule %ls = %s", r.key, r.opts[g_rule[g_modSel]]);
+            Log("ui: rule %ls = %s%s", r.key, r.opts[g_rule[g_modSel]], lobby ? "" : " (mid-game)");
+            ValueChanged();
         }
     }
     // description under the list
-    float hy = y0 + vis * rowH + L.H * 0.02f;
-    if (g_modSel < kRuleN && kRules[g_modSel].key) {
+    float hy = y0 + vis * rowH + H * 0.02f;
+    if (g_modSel < kRuleN && kRules[g_modSel].key && showSel) {
         const RuleDef& r = kRules[g_modSel];
-        hy += Wrapped(dl, Font::Small, ImVec2(px, hy), Alpha(col::IceDim, a), r.help, w) + L.H * 0.008f;
-        if (!r.live) Wrapped(dl, Font::Small, ImVec2(px, hy), Alpha(col::Muted, a), "Coming later: shown so the plan is visible; it has no effect yet.", w);
+        hy += Wrapped(dl, Font::Small, ImVec2(x, hy), Alpha(col::IceDim, a), r.help, w) + H * 0.008f;
+        if (!r.live) hy += Wrapped(dl, Font::Small, ImVec2(x, hy), Alpha(col::Muted, a), "Coming later: shown so the plan is visible; it has no effect yet.", w) + H * 0.008f;
     }
-    if ((accept && g_modSel == kRuleN) || (nav & NavBack)) { g_modOpen = false; InputReset(); }
+    if (readOnly) Wrapped(dl, Font::Small, ImVec2(x, hy), Alpha(col::OrangeText, a), "The host's rules (read-only: only the host changes them).", w);
+    if (lobby && ((accept && g_modSel == kRuleN) || back)) { g_modOpen = false; g_modEdit = -1; InputReset(); }
+    return used;
+}
+void ModifiersPanel(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, float dt, float px) {
+    float w = L.panelW;
+    Text(dl, Font::Body, ImVec2(px, L.H * 0.225f), Alpha(col::IceDim, a), Fit(Font::Body, "MODIFIERS  -  HOST RULES", w, FontSize(Font::Body) * 0.05f).c_str(),
+         FontSize(Font::Body) * 0.05f);
+    // Stride2 2026-11-05: 30 rows with the MOVEMENT section: fixed row height, the list scrolls (selection kept in
+    // view), heading rows skipped
+    float y0 = L.H * 0.27f, rowH = L.H * 0.045f;
+    int vis = (int)((L.H * 0.70f - y0) / rowH);
+    RulesList(dl, in, &nav, a, dt, px, y0, w, y0 + vis * rowH + rowH * 0.5f, L.H, true, false, true);
 }
 
 // Atlas3 2026-11-06: the right side of Campaign: the stage picture panel, or the mission map (ui_map.h; Tab / pad Back
@@ -690,77 +788,106 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
     }
     StageEntry* st = CurStage();
     const int rows = 6, kStart = 5;  // Relay 2026-11-02: + MODIFIERS; Tailor 2026-11-02: + LOADOUT, CHARACTER moved into MODIFIERS
-    if (nav & NavUp) g_campSel = (g_campSel + rows - 1) % rows;
-    if (nav & NavDown) g_campSel = (g_campSel + 1) % rows;
+    // Menus 2026-11-28: GAME / STAGE / DIFFICULTY are value rows (click-to-edit, ui_internal.h; STAGE's click opens its
+    // list, the list is its editor); MODIFIERS and LOADOUT are plain entries that open their pages (Chris: "modifiers and
+    // loadout shouldn't display anything, it just makes it look messy"); START starts.
+    auto isValue = [&](int i) { return i <= 2; };
+    auto move = [&](int d) { g_campSel = (g_campSel + rows + d) % rows; };
+    if (nav & NavUp) move(-1);
+    if (nav & NavDown) move(1);
     int delta = (nav & NavLeft) ? -1 : (nav & NavRight) ? 1 : 0;
+    if (!isValue(g_campSel)) delta = 0;
     bool accept = (nav & NavAccept) != 0;
+    bool back = (nav & NavBack) != 0;
+    if (g_campEdit >= 0 && g_campEdit != g_campSel) g_campEdit = -1;
+    if (g_campEdit >= 0 && (accept || back)) { Log("ui: editing done (%s)", accept ? "enter" : "back"); g_campEdit = -1; accept = back = false; }
     float y0 = L.H * 0.30f, w = L.panelW;
-    char val[6][160];
-    sprintf_s(val[0], "%s", g_game == 1 ? "LOST PLANET" : "LOST PLANET 2");
-    sprintf_s(val[1], "%s", st ? st->label.c_str() : "(none)");
-    sprintf_s(val[2], "%s", kDiff[g_diff]);
-    int changed = RulesChanged();
-    {  // Tailor 2026-11-02: the summary names who you play as (the CHARACTERS rule), then how many rules changed
-        int ci = 0;
-        for (int i = 0; i < kRuleN; i++) if (kRules[i].key && !wcscmp(kRules[i].key, L"Characters")) ci = i;
-        const char* who = g_rule[ci] == 0 ? "Own soldiers" : "Story characters";
-        int others = changed - (g_rule[ci] != 0);
-        if (others) sprintf_s(val[3], "%s, %d changed", who, others); else sprintf_s(val[3], "%s", who);
-    }
-    sprintf_s(val[4], "%s", IniInt(L"UI", L"NewCustom", 1) ? "Soldier, weapons, emotes" : "Coming soon");  // Tailor 2026-11-02
-    const char* labels[] = {"GAME", "STAGE", "DIFFICULTY", "MODIFIERS", "LOADOUT", "START"};
     float rowY[rows];
     for (int i = 0; i < rows; i++) rowY[i] = y0 + i * L.rowH + (i == kStart ? L.rowH * 0.4f : 0.f);
+    {  // the wheel: changes the edited row's value, else moves the highlight
+        int ws = WheelSteps(in.wheel);
+        if (ws && g_campEdit >= 0) delta = ws > 0 ? 1 : -1;
+        else if (ws && Inside(in, ImVec2(px - L.H * 0.014f, y0 - L.H * 0.01f), ImVec2(px + w, rowY[rows - 1] + L.rowH)))
+            for (int k = 0; k < abs(ws); k++) move(ws > 0 ? -1 : 1);
+    }
+    char val[3][160];
+    sprintf_s(val[0], "%s", g_game == 1 ? "LOST PLANET" : "LOST PLANET 2");
+    sprintf_s(val[1], "%s", st ? (st->shortName.empty() ? st->label : st->shortName).c_str() : "(none)");
+    sprintf_s(val[2], "%s", kDiff[g_diff]);
+    const char* labels[] = {"GAME", "STAGE", "DIFFICULTY", "MODIFIERS", "LOADOUT", "START"};
     std::string cannot;
     bool can = CanStart(&cannot) && st && !st->locked;  // Start is gated on Warp (title screen or gameplay only)
     if (st && st->locked && cannot.empty()) cannot = "Not unlocked yet: reach this chapter in the campaign first.";
     SelectionBar(dl, px, rowY[g_campSel], w, a, dt);
+    bool clickUsed = false;
     for (int i = 0; i < rows; i++) {
         bool hov = false;
-        bool click = ListItem(dl, in, px, rowY[i], w, labels[i], i == g_campSel, a, &hov, i != kStart || can);
-        if (hov && in.mouseMoved) g_campSel = i;
-        if (i < kStart) {
-            // value, right-aligned in the row, with < > arrows on the selected row (clickable)
-            std::string s = val[i];
-            float maxW = w * 0.62f;
-            if (TextWidth(Font::Body, s.c_str()) > maxW) {
-                while (s.size() > 4 && TextWidth(Font::Body, (s + "...").c_str()) > maxW) s.pop_back();
-                s += "...";
-            }
+        bool sel = i == g_campSel;
+        if (!sel && Inside(in, ImVec2(px - L.H * 0.014f, rowY[i] - L.H * 0.008f), ImVec2(px + w, rowY[i] + L.H * 0.05f)))
+            dl->AddRectFilled(ImVec2(px - L.H * 0.014f, rowY[i] - L.H * 0.008f), ImVec2(px + w, rowY[i] + L.H * 0.05f),
+                              Alpha(IM_COL32(255, 122, 26, 22), a));  // hover glow
+        bool click = ListItem(dl, in, px, rowY[i], w, labels[i], sel, a, &hov, i != kStart || can);
+        if (hov && in.mouseMoved && g_campEdit < 0) g_campSel = i;
+        float lx1 = px + TextWidth(Font::Item, labels[i], FontSize(Font::Item) * 0.04f);
+        if (isValue(i)) {
+            // value, right-aligned in the row, with < > arrows on the selected row (clickable); the stage name is fitted
+            // to the room between the label and the arrows (shorter forms first, "..." only as the last resort)
             float aw = TextWidth(Font::Body, ">");
+            float right = px + w - L.H * 0.03f;
+            float maxW = right - aw * 2.f - (lx1 + L.H * 0.035f);
+            std::string s = val[i];
+            if (i == 1 && TextWidth(Font::Body, s.c_str()) > maxW && s.rfind("Mission ", 0) == 0) s = "M" + s.substr(8);
+            if (i == 1 && TextWidth(Font::Body, s.c_str()) > maxW) { size_t p = s.find(" - part "); if (p != std::string::npos) s = s.substr(0, p) + " (" + s.substr(p + 8) + ")"; }
+            s = Fit(Font::Body, s, maxW);
             float vw = TextWidth(Font::Body, s.c_str());
-            float vx = px + w - L.H * 0.03f - vw - aw * 2.f;
+            float vx = right - vw - aw * 2.f;
             float vy = rowY[i] + (FontSize(Font::Item) - FontSize(Font::Body)) * 0.6f;
-            bool sel = i == g_campSel;
-            ImU32 vc = sel ? col::Ice : col::IceDim;
-            Text(dl, Font::Body, ImVec2(vx, vy), Alpha(vc, a), s.c_str());
+            bool editing = g_campEdit == i;
+            ImVec2 l0(vx - aw * 2.f, vy), r0(right - aw, vy);
+            ImU32 ac = Alpha(col::Orange, a);
+            if (sel) ac = ValueBox(dl, ImVec2(l0.x - aw * 0.6f, rowY[i] - L.H * 0.004f), ImVec2(right + aw * 1.6f, rowY[i] + L.H * 0.046f), a, editing, L.H);
+            Text(dl, Font::Body, ImVec2(vx, vy), Alpha(sel ? col::Ice : col::IceDim, a), s.c_str());
+            HitRow(HitCampaign, i, px, rowY[i] - L.H * 0.008f, px + w, rowY[i] + L.H * 0.05f, vx, vx + vw, l0.x + aw * 0.5f, r0.x + aw * 0.5f);
             if (sel) {
-                ImVec2 l0(vx - aw * 2.f, vy), r0(px + w - L.H * 0.03f - aw, vy);
-                Text(dl, Font::Body, l0, Alpha(col::Orange, a), "<");
-                Text(dl, Font::Body, r0, Alpha(col::Orange, a), ">");
+                Text(dl, Font::Body, l0, ac, "<");
+                Text(dl, Font::Body, r0, ac, ">");
                 float fh = FontSize(Font::Body);
-                if (in.click && Inside(in, ImVec2(l0.x - aw, l0.y), ImVec2(l0.x + aw * 2.f, l0.y + fh))) { delta = -1; click = false; }
-                if (in.click && Inside(in, ImVec2(r0.x - aw, r0.y), ImVec2(r0.x + aw * 2.f, r0.y + fh))) { delta = 1; click = false; }
+                if (in.click && Inside(in, ImVec2(l0.x - aw, l0.y), ImVec2(l0.x + aw * 2.f, l0.y + fh))) { delta = -1; click = false; clickUsed = true; }
+                if (in.click && Inside(in, ImVec2(r0.x - aw, r0.y), ImVec2(r0.x + aw * 2.f, r0.y + fh))) { delta = 1; click = false; clickUsed = true; }
             }
+            if (click) {  // a click on GAME / DIFFICULTY starts (or ends) editing it; on STAGE it opens the list
+                clickUsed = true;
+                g_campSel = i;
+                if (i == 1) { accept = true; g_campEdit = -1; }
+                else { g_campEdit = editing ? -1 : i; Log("ui: campaign row %d %s", i, g_campEdit >= 0 ? "editing" : "editing done (click)"); }
+                click = false;
+            }
+        } else {
+            HitRow(HitCampaign, i, px, rowY[i] - L.H * 0.008f, px + w, rowY[i] + L.H * 0.05f, 0, 0, -1, -1);
         }
-        if (click) { g_campSel = i; accept = true; }
+        if (click) { g_campSel = i; accept = true; clickUsed = true; }
     }
+    if (in.click && !clickUsed && g_campEdit >= 0) { g_campEdit = -1; Log("ui: editing done (click elsewhere)"); }
+    if (g_campEdit >= 0) ValueEditMark();
     if (g_campSel >= rows) g_campSel = kStart;
     if (delta || (accept && g_campSel != kStart)) {
         g_campMsg.clear();
         if (g_campSel == 0) {
-            if (!g_lp1.empty()) g_game = g_game == 1 ? 2 : 1;
+            if (!g_lp1.empty()) { g_game = g_game == 1 ? 2 : 1; ValueChanged(); Log("ui: campaign game = %d", g_game); }
         } else if (g_campSel == 1) {
             auto& l = List(g_game);
             if (accept && !delta) { g_listOpen = true; g_listSel = g_stage[g_game]; g_listTop = 0; InputReset(); }
-            else if (!l.empty()) g_stage[g_game] = (g_stage[g_game] + delta + (int)l.size()) % (int)l.size();
+            else if (!l.empty()) { g_stage[g_game] = (g_stage[g_game] + delta + (int)l.size()) % (int)l.size(); ValueChanged(); Log("ui: campaign stage = %s", l[g_stage[g_game]].label.c_str()); }
         } else if (g_campSel == 2) {
             g_diff = (g_diff + (delta ? delta : 1) + 4) % 4;
-        } else if (g_campSel == 3) {
+            ValueChanged();
+            Log("ui: campaign difficulty = %s", kDiff[g_diff]);
+        } else if (g_campSel == 3 && accept) {
             g_modOpen = true;
             g_modSel = 0;
+            g_modEdit = -1;
             InputReset();
-        } else if (g_campSel == 4 && accept && !delta) {  // Tailor 2026-11-02: our loadout screen; Back returns here
+        } else if (g_campSel == 4 && accept) {  // Tailor 2026-11-02: our loadout screen; Back returns here
             if (IniInt(L"UI", L"NewCustom", 1)) { CustomOpen(); return; }
             Toast("Loadout & customization is coming soon.");
         }
@@ -781,10 +908,11 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
     if (!can && !cannot.empty()) fy += Wrapped(dl, Font::Small, ImVec2(px, fy), Alpha(col::OrangeText, a), cannot.c_str(), w) + L.H * 0.01f;
     else fy += L.rowH * 0.75f;
     const char* foot = g_campSel == 3 ? "Host rules: who you play as (CHARACTERS), loadouts, friendly fire and more."
+                     : g_campSel == 4 ? "Your soldier, weapons and emotes."
                      : "Solo for now. Starts straight from here, no LP2 menus.";
     Wrapped(dl, Font::Small, ImVec2(px, fy), Alpha(col::Muted, a), foot, w);
     CampaignRight(dl, in, a, st);  // Atlas3 2026-11-06: map or picture
-    if (nav & NavBack) Open(Screen::Main);
+    if (back) Open(Screen::Main);
 }
 
 // ---------------------------------------------------------------- settings screen
@@ -1157,6 +1285,63 @@ void MenuFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in)
     }
     NotifyDraw(dl, W, H, dt);
     if (title || starting) Cursor(dl, in);
+}
+
+// Menus 2026-11-28: the pause menu's MODIFIERS page (CHANGE RULES MID-GAME = On; ui_ingame.cpp)
+bool PauseRulesShown(bool* readOnly) {
+    bool guest = false;
+    std::string v = HostRule("MidGameRules", &guest);
+    if (readOnly) *readOnly = guest;
+    return !_stricmp(v.c_str(), "On") || v == "1";
+}
+bool PauseRulesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, float a, float dt, float x, float y, float w,
+                     float bottom, float H, bool active) {
+    bool ro = false;
+    PauseRulesShown(&ro);
+    return RulesList(dl, in, nav, a, dt, x, y, w, bottom, H, false, ro, active);
+}
+void PauseRulesOpen() { g_modEdit = -1; g_modTop = 0; if (g_modSel >= kRuleN) g_modSel = 0; }
+
+// Menus 2026-11-28: door menu.* (tests by injected input in a hidden copy, never real input). Input: mx / my (cursor),
+// click / rclick, wheel N (notches, + up), nav / padNav (Nav bits: 1 up 2 down 4 left 8 right 16 accept 32 back),
+// hitList / hitRow + hitY / hitX / hitVX / hitLX / hitRX / hitShown (where that row was drawn), changes (value changes
+// so far), editing (a row is being edited). State: screen (0 main 1 campaign 2 settings 3 modifiers 4 stage list 5
+// loadout; write 1 / 2 / 3 at the title opens it), sel, edit, top, value (the selected row's value index).
+bool InputDoorGet(const char* w, double* v);  // ui_input.cpp
+bool InputDoorSet(const char* w, double v);
+int MenuScreenNow() {
+    if (CustomActive()) return 5;
+    if (g_screen == Screen::Settings) return 2;
+    if (g_screen == Screen::Campaign) return g_modOpen ? 3 : g_listOpen ? 4 : 1;
+    return 0;
+}
+bool MenuDoorGet(const char* w, double* v) {
+    if (InputDoorGet(w, v)) return true;
+    int s = MenuScreenNow();
+    if (!strcmp(w, "screen")) { *v = s; return true; }
+    if (!strcmp(w, "sel")) { *v = s == 3 ? g_modSel : s == 1 ? g_campSel : s == 2 ? SettingsPagesSel() : s == 4 ? g_listSel : g_mainSel; return true; }
+    if (!strcmp(w, "edit")) { *v = s == 3 ? g_modEdit : s == 1 ? g_campEdit : s == 2 ? SettingsPagesEditRow() : -1; return true; }
+    if (!strcmp(w, "top")) { *v = s == 3 ? g_modTop : s == 4 ? g_listTop : -1; return true; }
+    if (!strcmp(w, "value")) {
+        if (s == 3) { *v = g_modSel < kRuleN ? g_rule[g_modSel] : -1; return true; }
+        if (s == 1) { *v = g_campSel == 0 ? g_game : g_campSel == 1 ? g_stage[g_game] : g_campSel == 2 ? g_diff : -1; return true; }
+        *v = -1;
+        return true;
+    }
+    return false;
+}
+bool MenuDoorSet(const char* w, double v) {
+    if (InputDoorSet(w, v)) return true;
+    if (!strcmp(w, "screen")) {
+        if (!InTitle()) return false;
+        int s = (int)v;
+        if (s == 0) { Open(Screen::Main); g_modOpen = false; return true; }
+        if (s == 1) { Open(Screen::Campaign); g_modOpen = false; return true; }
+        if (s == 2) { Open(Screen::Settings); return true; }
+        if (s == 3) { Open(Screen::Campaign); ReadRules(); g_modOpen = true; g_modSel = 0; g_modEdit = -1; g_modTop = 0; return true; }
+        return false;
+    }
+    return false;
 }
 
 void MenuSetBlurHooked(bool on) { g_blurHooked = on; }
