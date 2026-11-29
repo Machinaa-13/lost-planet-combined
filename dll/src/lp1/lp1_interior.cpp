@@ -103,6 +103,7 @@ int g_tmLine = -1;
 float g_tmOrig[2];                       // its own mMinLuminance / mMaxLuminance
 bool g_tmOurs;
 int g_adapt = 1;                         // Lumen8 2026-11-29: [LP1Look] Adapt (0 = the look's fixed lum)
+int g_adaptDoor = -1;                    // door "interior adapt on|off" (-1 = the ini's; the ini re-read every 10 s keeps it)
 float g_adM = -1.f, g_adLum = 0.f;       // smoothed mAvgLuminance[0], the exposure last written
 // Lumen8 2026-11-29: the scrolling sea (Look::ocean)
 int g_oceanOn = 1;                       // [LP1Test] OceanWaves (0 = static, as before)
@@ -568,7 +569,7 @@ void Exposure(bool on) {   // Lumen3 2026-11-07
 // Lumen8 2026-11-29: the exposure for this frame: the look's lum, or LP1's per-view adaptation around it ("adapt")
 float ExposureLum() {
     float lum = g_look.lum;
-    if (!g_adapt || g_look.adK <= 0.f) { g_adM = -1.f; return lum; }
+    if (!(g_adaptDoor >= 0 ? g_adaptDoor : g_adapt) || g_look.adK <= 0.f) { g_adM = -1.f; return lum; }
     float m = *(float*)(g_tm + 0x44);    // mAvgLuminance[0]: measured every frame, before the clamp
     if (!std::isfinite(m) || m <= 0.f) m = g_adM > 0.f ? g_adM : g_look.adRef;
     if (g_adM <= 0.f) g_adM = m;
@@ -963,16 +964,17 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
         g_reload = true;
     } else if (sub == "adapt") {   // Lumen8 2026-11-29: interior adapt <k> <Mref> <Mlo> <Mhi> <tau> | on | off (test)
         std::string v = Lower(arg(1));
-        if (v == "on" || v == "off") g_adapt = v == "on";
+        if (v == "on" || v == "off") g_adaptDoor = v == "on";
+        else if (v == "ini") g_adaptDoor = -1;
         else {
             float k = (float)atof(arg(1).c_str()), r = (float)atof(arg(2).c_str()), lo = (float)atof(arg(3).c_str());
             float hi = (float)atof(arg(4).c_str()), tau = (float)atof(arg(5).c_str());
             if (!(k >= 0.f && k <= 2.f && r > 0.f && lo >= 0.f && hi > lo && tau >= 0.f && tau < 30.f)) {
-                j["ok"] = false; j["error"] = "interior adapt <k> <Mref> <Mlo> <Mhi> <tau> | on | off"; return j;
+                j["ok"] = false; j["error"] = "interior adapt <k> <Mref> <Mlo> <Mhi> <tau> | on | off | ini"; return j;
             }
             g_look.adK = k; g_look.adRef = r; g_look.adLo = lo; g_look.adHi = hi; g_look.adTau = tau;
         }
-        Log("lp1 look: door adapt %s k %.3f ref %.3f clamp %.2f..%.2f tau %.2f (%s)", g_adapt ? "on" : "off", g_look.adK,
+        Log("lp1 look: door adapt %s k %.3f ref %.3f clamp %.2f..%.2f tau %.2f (%s)", (g_adaptDoor >= 0 ? g_adaptDoor : g_adapt) ? "on" : "off", g_look.adK,
             g_look.adRef, g_look.adLo, g_look.adHi, g_look.adTau, agent.c_str());
     } else if (sub == "raw") {   // Cine8 2026-11-26: a cut-scene's picture before its grade (identity tone curves)
         g_demoRaw = Lower(arg(1)) != "off";
@@ -1008,7 +1010,8 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
     j["look_lum"] = g_look.lum;
     j["look_active"] = g_lp1 && g_look.have;
     j["exposure_fixed"] = g_tmOurs;
-    j["adapt"] = g_adapt && g_look.adK > 0.f;                // Lumen8 2026-11-29: LP1's per-view exposure
+    j["adapt"] = (g_adaptDoor >= 0 ? g_adaptDoor : g_adapt) && g_look.adK > 0.f;
+    j["adapt_door"] = g_adaptDoor;                // Lumen8 2026-11-29: LP1's per-view exposure
     j["adapt_k"] = g_look.adK;
     j["adapt_ref"] = g_look.adRef;
     j["adapt_M"] = g_adM;

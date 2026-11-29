@@ -59,7 +59,7 @@ def run(s):
     s.cleanups.append(lambda: s.call("freecam", "off"))
     s.ok("freecam", "on")
     got, fixed, lum = {}, {}, {}
-    s.cleanups.append(lambda: s.call("interior", "adapt", "on"))
+    s.cleanups.append(lambda: s.call("interior", "adapt", "ini"))
     for v in VIEWS:
         r = ref.get(v)
         if not r:
@@ -67,7 +67,8 @@ def run(s):
             continue
         s.ok("freecam", "pose", *r["pose"])
         for adapt in ("off", "on"):   # Lumen8 2026-11-29: fixed exposure (the fit's input) / LP1's per-view exposure
-            s.ok("interior", "adapt", adapt)
+            s.ok("interior", "adapt", adapt)   # a door override: the ini re-read (every 10 s) keeps it
+            s.check("interior adapt %s took" % adapt, bool(s.ok("interior").get("adapt")) == (adapt == "on"))
             s.sleep(2.5)   # shot file names are per second: views >= 2.5 s apart; adaptation settles (tau 0.5 s)
             f = s.shot()
             for _ in range(40):   # the shot is written a moment later
