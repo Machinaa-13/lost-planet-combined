@@ -34,7 +34,7 @@ Free_t oFree;
 bool g_on;
 double g_hold = 8.0;
 
-struct Held { u8* p; size_t n; double t; std::string cls; bool hit; };
+struct Held { u8* p; size_t n; double t; std::string cls; bool hit; u8* next; };   // next: the next block's header
 std::mutex g_l;
 std::deque<Held> g_held;
 size_t g_bytes;
@@ -94,11 +94,14 @@ void ScanUnits() {
     if (g_classAt.size() > 200000) g_classAt = m;
 }
 
+// the allocator links blocks inside freed space too (seen: the own header address, the next header's address at
+// +0xC4 of a 0xF0 block): a word that holds one of those two is its bookkeeping, not a stale write
+bool Bookkeeping(const Held& h, DWORD v) { return v == (DWORD)(uintptr_t)(h.p - 0x20) || v == (DWORD)(uintptr_t)h.next; }
 void ReleaseOne(Held& h) {   // under g_l
     if (!h.hit) {
         const DWORD* w = (const DWORD*)h.p;
         for (size_t i = 0; i < h.n / 4; i++) {
-            if (w[i] != kPattern && w[i] != (DWORD)(uintptr_t)(h.p - 0x20)) {   // the allocator's footer = its header address
+            if (w[i] != kPattern && !Bookkeeping(h, w[i])) {
                 char b[256];
                 snprintf(b, sizeof b, "quarantine: write into freed %s %p +0x%X (block 0x%X bytes) seen at its release: %08X",
                          h.cls.c_str(), h.p, (unsigned)(i * 4), (unsigned)h.n, (unsigned)w[i]);
@@ -129,10 +132,10 @@ void __fastcall hkFree(void* self, void* edx, void* ptr) {
     u8* nextHdr = nullptr;
     if (!Rd(p - 0x10, &units) || units < 3 || units > 0x4000 || !Rd(p - 0x1C, &nextHdr) || nextHdr <= p ||
         (size_t)(nextHdr - p) > (size_t)units * 16) { oFree(self, edx, ptr); return; }
-    // the last 0x20 bytes are the allocator's footer (its header address and free-list links, written when a
-    // neighbour changes): not checked
-    if ((size_t)(nextHdr - p) < 0x30) { oFree(self, edx, ptr); return; }
-    size_t n = ((size_t)(nextHdr - p) - 0x20) & ~(size_t)3;
+    // the end of a block is the allocator's boundary tag (its header address, free-list links: written when the
+    // NEXT block is freed / split; seen at 0x10..0x2C before the next header): the last 0x40 bytes are not checked
+    if ((size_t)(nextHdr - p) < 0x60) { oFree(self, edx, ptr); return; }
+    size_t n = ((size_t)(nextHdr - p) - 0x40) & ~(size_t)3;
     std::string cls;
     {
         std::lock_guard<std::mutex> l(g_cl);
@@ -144,7 +147,7 @@ void __fastcall hkFree(void* self, void* edx, void* ptr) {
     if (!Fill(p, n)) { oFree(self, edx, ptr); return; }
     std::lock_guard<std::mutex> l(g_l);
     double now = Now();
-    g_held.push_back({p, n, now, cls, false});
+    g_held.push_back({p, n, now, cls, false, nextHdr});
     g_bytes += n;
     g_heldN++;
     while (!g_held.empty() && (now - g_held.front().t > g_hold || g_bytes > kMaxBytes)) {
@@ -165,7 +168,7 @@ DWORD WINAPI Helper(void*) {
                 if (h.hit) continue;
                 const DWORD* w = (const DWORD*)h.p;
                 for (size_t i = 0; i < h.n / 4; i++) {
-                    if (w[i] == kPattern || w[i] == (DWORD)(uintptr_t)(h.p - 0x20)) continue;   // allocator footer
+                    if (w[i] == kPattern || Bookkeeping(h, w[i])) continue;
                     h.hit = true;
                     char b[256];
                     snprintf(b, sizeof b, "quarantine: write into freed %s %p +0x%X (block 0x%X bytes, freed %.2f s ago): %08X",

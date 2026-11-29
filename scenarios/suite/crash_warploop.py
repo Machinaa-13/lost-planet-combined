@@ -60,7 +60,7 @@ def board(s, cls, pick=lambda u: True):
 
 class Loop:
     def __init__(self, s):
-        self.s, self.n, self.boarded, self.bad = s, 0, 0, []
+        self.s, self.n, self.boarded, self.bad, self.seen = s, 0, 0, [], 0
         self.crash0 = crash_files(s)
 
     def step(self, what):
@@ -70,9 +70,15 @@ class Loop:
         q = s.call("quarantine")
         new = sorted(crash_files(s) - self.crash0)
         hits = int(q.get("hits", 0) or 0) if q.get("ok") else 0
-        s.log("    %2d %-46s alive %s, stale writes %d, held %d, new crash %s" % (self.n, what, alive, hits, int(q.get("held_total", 0) or 0), new))
-        if not alive or new or hits:
-            self.bad.append((self.n, what, alive, hits, new, q.get("hit_lines", [])[:3]))
+        lines = q.get("hit_lines", []) or []
+        fresh_hits = lines[self.seen:]   # only the stale writes this stage change added
+        self.seen = len(lines)
+        s.log("    %2d %-46s alive %s, stale writes %d (total %d), held %d, new crash %s" % (self.n, what, alive, len(fresh_hits), hits, int(q.get("held_total", 0) or 0), new))
+        for h in fresh_hits:
+            s.log("       " + h)
+        if not alive or new or fresh_hits:
+            self.bad.append((self.n, what, alive, len(fresh_hits), new, fresh_hits[:3]))
+            self.crash0 |= set(new)
         return alive and not new
 
     def warp(self, where, fresh=True):

@@ -109,6 +109,7 @@ struct Host {
     void* bodies[kMaxBones] = {};
     int nBodies = 0, frames = 0, pushes = 0, failed = 0;
     bool finish = false, finished = false;
+    unsigned exits = 0;              // Crash 2026-11-28: AreaExitCount() when the unit was taken
     uint32_t frozenBits = 0;         // move / draw bits we took away while a demo hides the world
     float firstSpeed = 0;
     float spread = 0;                // max distance of a piece from its start (cm), for the door
@@ -514,7 +515,8 @@ void Remove(Host& h, const char* why, bool bodies_too = true) {
     int bodies = 0;
     for (auto& b : h.bodies) if (b) { if (bodies_too) RemoveBody(&b); else b = nullptr; bodies++; }
     bool killed = false;
-    if (OnLine(h.unit)) { Lp2LockSnap lp2snap445; __try { ((Kill_t)(*(void***)h.unit)[12])(h.unit, nullptr); killed = true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap445, "lp1_crumble_live.cpp:445")) {} }
+    // Crash 2026-11-28: after a stage change (onUnload runs in the new stage) the address may hold a NEW unit
+    if (h.exits == AreaExitCount() && OnLine(h.unit)) { Lp2LockSnap lp2snap445; __try { ((Kill_t)(*(void***)h.unit)[12])(h.unit, nullptr); killed = true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap445, "lp1_crumble_live.cpp:445")) {} }
     g_removed++;
     Event("door %d (%s): removed at %.2f s (%s): %d bodies %s, unit %s; %d frames, max piece travel %.0f cm",
           h.n, h.def ? h.def->cls.c_str() : "?", g_now - h.t0, why, bodies, bodies_too ? "freed" : "left to the world release", killed ? "killed" : "already gone", h.frames, h.spread);
@@ -619,6 +621,7 @@ bool Lp1CrumbleLiveBreak(int n, const char* cls, const float pos[3], float yawDe
     } __except (Lp2LockFault(GetExceptionCode(), lp2snap532, "lp1_crumble_live.cpp:532")) { ok = false; }
     if (!ok) { ReleaseSRWLockExclusive(&g_lock); *why = u ? "addUnitToLine failed" : "uPlanetModel newInstance failed"; return false; }
     h.unit = u;
+    h.exits = AreaExitCount();
     g_made++;
     ReleaseSRWLockExclusive(&g_lock);
     Event("door %d (%s) breaks LIVE: uPlanetModel %p on line %d with %s, %s at %.0f %.0f %.0f yaw %.0f", n, cls, u, g_line,
