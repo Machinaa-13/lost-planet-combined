@@ -425,7 +425,7 @@ def write(path, data):
 # (tool\Havok\LinkCollision\om8604_NNN, om863f_NNN). LP2's class has the SAME property list (checked against LP2's own
 # tool\Havok\LinkCollision\om86d5\om86d5_00), so lp1_xfs's v4 -> v8 conversion (class ids remapped) is all it takes;
 # LP2's shape factory (0x0080D260 / locked 0x0080E310) builds the bodies from them.
-LINK_CLASSES = ("uOm863f", "uOm8604")
+LINK_CLASSES = ("uOm863f", "uOm8604", "uOm8637")   # Crumble5 2026-11-28: + s223's catwalk bridges
 
 
 def links(out_root, stages=("s223",), log=print):
@@ -449,7 +449,8 @@ def links(out_root, stages=("s223",), log=print):
                         x = xfs8.XFS(d2)
                         j = xfs8.to_json(x)
                         shapes = j["root"]["mpLayoutInfoList"]
-                        rel = B.join(("lpc", "crumble", "link", m, nm))
+                        # Crumble5: three-digit file numbers (the DLL reads <m>_%03d; LP1's bridge layout is om8637_00)
+                        rel = B.join(("lpc", "crumble", "link", m, "%s_%03d" % (m, int(nm.split("_")[-1]))))
                         write(os.path.join(nat, rel + ".hlc"), d2)
                         got.append((int(nm.split("_")[-1]), len(shapes), sum(s["p->mWeight"] for s in shapes)))
             got.sort()
@@ -471,6 +472,8 @@ def links(out_root, stages=("s223",), log=print):
 LIVE = {
     "uOm863f": dict(keep=lambda g: g in (1, 2, 3, 4)),
     "uOm8604": dict(keep=lambda g: g % 2 == 1 and 3 <= g <= 121),
+    # Crumble5 2026-11-28: uOm8637 vfunc_63 0x008AA1E0: mask &= ~1 and groups 1..20 on (the planks; 0 = the intact bridge)
+    "uOm8637": dict(keep=lambda g: 1 <= g <= 20, path="scr\\stage2\\s223\\om8637"),
 }
 
 
@@ -507,7 +510,7 @@ def live_models(out_root, stage="s223", log=print):
     orig = lp1_demo.far_lod_meshes
     for cls, spec in LIVE.items():
         m = cls[1:].lower()
-        path = "model\\om\\%s\\%s" % (m, m)
+        path = spec.get("path") or "model\\om\\%s\\%s" % (m, m)
         keep = spec["keep"]
         # convert_model drops far-LOD meshes through lp1_demo.far_lod_meshes: the groups LP1 hides after the break
         # are dropped the same way

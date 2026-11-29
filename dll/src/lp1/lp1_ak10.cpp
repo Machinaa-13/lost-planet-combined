@@ -608,6 +608,10 @@ Data::Foot FootGeom(const Data::Foot& f) {
 }
 void FootShapes(Unit& s, unsigned ev, unsigned prev) {
     if (!g_foot || g_d.entries.size() < 10 || g_d.foot.empty()) return;
+    // Crumble3 2026-11-28: cheat notarget = no Green Eye attacks at all (as BodyContact / Attack): scenarios that test the
+    // structures themselves (s223_structures: break / reset by door) run with it on, and the group-100 Green Eye their
+    // walks wake broke door 9 under them (its LP1 break at the wake + 19.5 s)
+    if (CheatGet("notarget")) { for (auto& on : s.footOn) on = false; s.footKind = 0; return; }
     u8* rec = nullptr;
     unsigned short kind = 0, motion = 0;
     if (Rd(s.unit + 0x360, &rec) && rec) Rd(rec + 4, &kind);
