@@ -32,6 +32,7 @@
 #include "enemy_names.h"     // Cine2 2026-11-06: EnemyDisplayName (the boss bar's name, Obit's table)
 #include "ui_obit.h"         // Obit 2026-11-06: who killed you (killer names in LP2's kill notices)
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -66,6 +67,7 @@ struct HudSettings {
     bool prompts = true;      // HudPrompts: our world-anchored action prompts + data posts (LP2's "other" movie hidden)
     bool subs = true;         // HudSubtitles: our dialog / cutscene subtitle lines (LP2's call window hidden)
     float subSize = 1.f;      // HudSubtitleSize
+    int plates = 2;           // Nameplates 2026-11-28: [UI] PartnerNames 0 Off / 1 Aimed / 2 Always (names over partners)
     std::string hide;         // HudHide: other Flash movie classes our HUD replaces (",uBattleMessage,..." form)
 } S;
 
@@ -478,7 +480,8 @@ State Read() {
     return s;
 }
 
-struct Partner { char name[32]; float life, lifeMax; bool vs, help; float dist; float yaw; bool hasPos; };
+struct Partner { char name[32]; float life, lifeMax; bool vs, help; float dist; float yaw; bool hasPos;
+                 BYTE* unit; int rec, idx; float wpos[3]; };  // Nameplates 2026-11-28: + unit, record / player index, world pos
 
 // Partners = the other player records (sGameManager's 16 at 0x01852080; +10 player index, +0x480 uCtrlPlayer,
 // whose +0x40 is the unit that player controls: the human, or the VS they drive). No 4-player limit.
@@ -501,6 +504,9 @@ int ReadPartners(const State& st, Partner* out, int max) {
             const char* nm = nr && idx >= 0 && idx < 16 ? (const char*)(nr + 0x174 + idx * 0x7C) : nullptr;
             if (nm && nm[0]) strncpy_s(p.name, nm, _TRUNCATE);
             else sprintf_s(p.name, "P%d", idx + 1);
+            p.unit = body;
+            p.rec = r;
+            p.idx = idx;
             p.vs = body[0x1F] == 2;
             p.lifeMax = *(float*)(body + 0x18D4);
             if (p.lifeMax <= 0.f) p.lifeMax = 1.f;
@@ -508,6 +514,7 @@ int ReadPartners(const State& st, Partner* out, int max) {
             // world position = the translation of the unit's world matrix (+0xD0; mPos +0x30 is local to the parent
             // for riders: LP2's own reticle code reads +0xD0 too)
             float* q = (float*)(body + 0xD0);
+            memcpy(p.wpos, q, 12);
             float dx = q[0] - st.pos[0], dy = q[1] - st.pos[1], dz = q[2] - st.pos[2];
             p.dist = sqrtf(dx * dx + dy * dy + dz * dz) / 100.f;
             p.yaw = atan2f(dx, dz);
@@ -725,6 +732,7 @@ void DrawWeapons(const State& s, float dt) {
             ArmAmmo(sl.unit, &count, &inf);
             // LP2's own 'unlimited' state for this slot (colour 6): e.g. 1-08 / 1-14 make the machine gun (0x30) and the
             // VS gatling (0x41) unlimited, the 400 rounds at +0x20FE then never drop (Chris saw a frozen "400")
+            // (AmmoHud 2026-11-28: on LP1 stages lp1_pickups.cpp turns that off for the MG, whose rounds count again)
             if (sl.color == 6) inf = true;
             float ty2 = by - FontSize(Font::Title);
             if (inf) {
@@ -993,6 +1001,8 @@ float DrawBattleGauge(const State& s, float dt) {
     return FontSize(Font::Small) + h + Px(22);
 }
 
+ImU32 SlotColor(int idx);                              // Nameplates 2026-11-28 (below)
+void SlotMark(ImVec2 c, float r, ImU32 col, float a);
 void DrawPartners(const State& s, float dt, float top) {
     Partner p[16];
     int n = ReadPartners(s, p, 16);
@@ -1011,6 +1021,7 @@ void DrawPartners(const State& s, float dt, float top) {
         if (p[i].dist < 2000.f) sprintf_s(d, "%.0f m", p[i].dist);
         else strcpy_s(d, "--");  // parked off the map (e.g. riding a scripted transport)
         HText(Font::Small, ImVec2(x, y), Alpha(col::Ice, a), p[i].name, Px(1.f));
+        SlotMark(ImVec2(x - Px(10), y + FontSize(Font::Small) * 0.55f), Px(4), SlotColor(p[i].idx), a);  // Nameplates 2026-11-28: same mark as the nameplate
         HText(Font::Small, ImVec2(x + bw, y), Alpha(col::Ice, a), d, 0, 1.f);
         if (p[i].help) {
             float pa = Pulse(1.5f);
@@ -1045,7 +1056,10 @@ bool Project(const float w[3], float* sx, float* sy) {
     float rl = sqrtf(r[0] * r[0] + r[2] * r[2]);
     if (rl < 1e-4f) return false;
     r[0] /= rl; r[2] /= rl;
-    float u[3] = {f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]};
+    // Nameplates 2026-11-28: up = right x forward (was forward x right = DOWN: everything projected was mirrored about
+    // the screen's middle line; with a level camera at chest height it went unseen for prompts at 1.2 m. Checked with
+    // nameplates: 2 m up drew at the partners' hips, now above their heads)
+    float u[3] = {r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]};
     float d[3] = {w[0] - p[0], w[1] - p[1], w[2] - p[2]};
     float z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
     if (z < 10.f) return false;  // behind the camera
@@ -1056,6 +1070,225 @@ bool Project(const float w[3], float* sx, float* sy) {
     *sx = F.W * 0.5f * (1.f + x / (z * th * aspect));
     *sy = F.H * 0.5f * (1.f - y / (z * th));
     return true;
+}
+
+// ---------------------------------------------------------------- partner nameplates (Nameplates 2026-11-28)
+// LP2's own name tags ("3: Death Summer", cyan Flash text): uBattleMessage::vfunc_09 (draw, 0x008B5410) calls
+// 0x008B27F0 (__thiscall(viewport, char player), RET 8) for each of the 16 players; it builds "<index+1>: <name>" and
+// queues it as a uMessage2 message of style 0x303 (rebuilt every frame; one not re-queued is destroyed). Campaign
+// rule (mGameMode 0): every player but you gets one, EXCEPT in area 1-08 (and 1-14 past a point, sGameManager
+// +0x5070C), where only players whose index has your parity get one (0x008B2A16: the chapter's two teams 1+3 / 2+4).
+// LP1 stages run in the borrowed area 1-08: you are index 0, so only partner index 2 ("3: Death Summer") showed.
+// New HUD on: LP2's tags are skipped and ours drawn (DrawNameplates). New HUD off: on LP1 stages the 1-08 rule is
+// turned off (the compare's 0x108 becomes 0x7F08, one byte at 0x008B2A18), so every partner gets LP2's tag.
+std::atomic<unsigned> g_lp2TagsSkipped, g_lp2TagsShown;
+std::atomic<int> g_platesDrawn, g_platesBehind, g_parityPatched;
+using NameTag_t = void(__fastcall*)(BYTE* self, void* edx, int viewport, int player);
+NameTag_t oNameTag;
+void SetParityRule(bool lp2Rule) {  // byte 0x01 (LP2's own 0x108 = area 1-08) or 0x7F (no area matches)
+    BYTE want = lp2Rule ? 0x01 : 0x7F;
+    BYTE* at = (BYTE*)0x008B2A18;
+    if (*at == want) return;
+    if (*at != 0x01 && *at != 0x7F) return;  // not the code we know: leave it alone
+    DWORD old;
+    if (VirtualProtect(at, 1, PAGE_EXECUTE_READWRITE, &old)) {
+        *at = want;  // one byte of an immediate: either value is a whole, valid instruction
+        VirtualProtect(at, 1, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), at, 1);
+        g_parityPatched = lp2Rule ? 0 : 1;
+        Log("hud: LP2 name tags: area 1-08 team rule %s", lp2Rule ? "back on (LP2 chapter)" : "off (LP1 stage: every partner gets a tag)");
+    }
+}
+void __fastcall hkNameTag(BYTE* self, void* edx, int viewport, int player) {
+    if (S.on) { g_lp2TagsSkipped++; return; }  // ours draw (or PartnerNames=Off: none)
+    SetParityRule(!Lp1TablesLoaded());
+    g_lp2TagsShown++;
+    oNameTag(self, edx, viewport, player);
+}
+
+// line of sight camera -> partner, on the game thread (UiHudGameThread): LP2's own sight ray, the one its AI uses in
+// cCharParam::inViewRange (0x00F5A420): 0x0083F7A0 __thiscall(sPlanetCollision g 0x018DE7E4; float seg[8] = from xyz,
+// 0, to xyz, 0; ignore unit 0; 1; mask 0x187400; -1; -1; char 1; 0), RET 0x20; true = blocked.
+struct Los { BYTE* unit; int vis; ULONGLONG tick; };
+Los g_los[16];  // by player record index; written on the game thread, read on the Present thread (plain values)
+float PlateLift(bool vs) { return vs ? 400.f : 190.f; }  // cm above the unit's origin where its plate sits
+bool SightRay(void* coll, float* seg, bool* blocked) {
+    using Ray_t = char(__thiscall*)(void*, float*, void*, int, unsigned, int, int, char, int);
+    Lp2LockSnap lp2snap;
+    __try {
+        *blocked = ((Ray_t)0x0083F7A0)(coll, seg, nullptr, 1, 0x187400u, -1, -1, 1, 0) != 0;
+        return true;
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap, "ui_hud.cpp:SightRay")) { return false; }
+}
+// door hud.rayTest (write 1): one sight ray from 1 m above your character to 4 m below it (through the floor) on the
+// next game-thread frame; read = 1 blocked, 0 clear, -1 failed, -9 not run. Checks the ray on any stage.
+std::atomic<int> g_rayTestReq{0}, g_rayTest{-9};
+void RayTestFrame() {
+    if (!g_rayTestReq.exchange(0)) return;
+    BYTE* c = g_cockpit;
+    float seg[8] = {};
+    void* coll = nullptr;
+    __try {
+        BYTE* rec = c ? *(BYTE**)(c + 0x2C) : nullptr;
+        BYTE* ctrl = rec ? *(BYTE**)(rec + 0x480) : nullptr;
+        BYTE* body = IsUnit(ctrl) ? *(BYTE**)(ctrl + 0x40) : nullptr;
+        coll = *(void**)0x018DE7E4;
+        if (!IsUnit(body) || !coll) { g_rayTest = -1; return; }
+        float* q = (float*)(body + 0xD0);
+        seg[0] = seg[4] = q[0]; seg[2] = seg[6] = q[2];
+        seg[1] = q[1] + 100.f; seg[5] = q[1] - 400.f;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g_rayTest = -1; return; }
+    bool blocked = false;
+    g_rayTest = SightRay(coll, seg, &blocked) ? (blocked ? 1 : 0) : -1;
+    Log("hud: sight ray test (you +1 m -> -4 m): %d", g_rayTest.load());
+}
+void PlatesGameThread() {
+    RayTestFrame();
+    if (!S.on || S.plates == 0 || !g_cockpit || Now() - g_cockpitTick > 500) return;
+    static unsigned frame;
+    if (++frame % 3) return;  // all partners every third frame (at most 15 short rays)
+    void* cc = rb::CameraIfFresh();
+    if (!cc) return;
+    float eye[3];
+    BYTE* mine;
+    void* coll;
+    struct Job { int r; BYTE* unit; float to[3]; } jobs[16];
+    int n = 0;
+    __try {
+        BYTE* cam = *(BYTE**)((BYTE*)cc + 0x50);
+        if (!cam) return;
+        memcpy(eye, cam + 0x40, 12);
+        coll = *(void**)0x018DE7E4;
+        if (!coll) return;
+        mine = *(BYTE**)(g_cockpit.load() + 0x2C);
+        for (int r = 0; r < 16; r++) {
+            BYTE* rec = ((BYTE**)0x01852080)[r];
+            if (!rec || rec == mine) continue;
+            BYTE* ctrl = *(BYTE**)(rec + 0x480);
+            if (!IsUnit(ctrl)) continue;
+            BYTE* body = *(BYTE**)(ctrl + 0x40);
+            if (!IsUnit(body) || (body[0x1F] != 1 && body[0x1F] != 2)) continue;
+            Job& j = jobs[n++];
+            j.r = r;
+            j.unit = body;
+            memcpy(j.to, body + 0xD0, 12);
+            j.to[1] += PlateLift(body[0x1F] == 2) - 45.f;  // the head (VS: the cockpit), just under the plate
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    for (int i = 0; i < n; i++) {
+        Job& j = jobs[i];
+        float seg[8] = {eye[0], eye[1], eye[2], 0.f, j.to[0], j.to[1], j.to[2], 0.f};
+        bool blocked = false;
+        if (!SightRay(coll, seg, &blocked)) continue;
+        g_los[j.r].unit = j.unit;
+        g_los[j.r].vis = blocked ? 0 : 1;
+        g_los[j.r].tick = Now();
+    }
+}
+
+// slot colours: Okabe-Ito (apart for every kind of colour blindness), by LP2's player index (the number LP2 put in
+// front of the name: index + 1)
+ImU32 SlotColor(int idx) {
+    static const ImU32 k[8] = {IM_COL32(230, 159, 0, 255),   IM_COL32(86, 180, 233, 255), IM_COL32(0, 158, 115, 255),
+                               IM_COL32(240, 228, 66, 255),  IM_COL32(204, 121, 167, 255), IM_COL32(0, 114, 178, 255),
+                               IM_COL32(213, 94, 0, 255),    IM_COL32(200, 200, 200, 255)};
+    return k[(idx < 0 ? 0 : idx) & 7];
+}
+void SlotMark(ImVec2 c, float r, ImU32 col, float a) {  // a small diamond with a dark rim
+    float o = r + fmaxf(1.f, Px(1.5f));
+    F.dl->AddQuadFilled(ImVec2(c.x, c.y - o), ImVec2(c.x + o, c.y), ImVec2(c.x, c.y + o), ImVec2(c.x - o, c.y), Alpha(kShadow, a));
+    F.dl->AddQuadFilled(ImVec2(c.x, c.y - r), ImVec2(c.x + r, c.y), ImVec2(c.x, c.y + r), ImVec2(c.x - r, c.y), Alpha(col, a));
+}
+
+// Our nameplates, Halo style: [diamond in the slot colour] Name, ice white with a dark outline; a thin life bar under
+// it only while that partner is hurt; orange HELP / DOWN when they need you. Constant size (reads the same at 16:9 and
+// 32:9; no clamping to the screen edge: the compass shows partners off screen). Full within 25 m, 40 % at 90 m, gone
+// at 200 m; behind a wall (LP2's sight ray) 40 % and name only. PartnerNames=Aimed: only while the reticle is on (or
+// near) the partner, held 1 s, and always while they need help.
+struct PlateMem { BYTE* unit = nullptr; float a = 0.f, occ = 0.f, aim = 0.f; };
+PlateMem g_plateMem[16];
+void DrawNameplates(const State& s, float dt) {
+    int drawn = 0, behind = 0;
+    struct Plate { const Partner* p; float x, y, w, h, a, occ; } pl[16];
+    int np = 0;
+    Partner p[16];
+    int n = S.plates ? ReadPartners(s, p, 16) : 0;
+    bool seen[16] = {};
+    float fs = FontSize(Font::Small);
+    for (int i = 0; i < n; i++) {
+        const Partner& q = p[i];
+        if (q.rec < 0 || q.rec >= 16) continue;
+        PlateMem& m = g_plateMem[q.rec];
+        seen[q.rec] = true;
+        if (m.unit != q.unit) m = PlateMem{}, m.unit = q.unit;
+        float target = 0.f, x = 0.f, y = 0.f;
+        float w[3] = {q.wpos[0], q.wpos[1] + PlateLift(q.vs), q.wpos[2]};
+        bool onScreen = q.hasPos && q.dist < 200.f && Project(w, &x, &y) && x > -Px(100) && x < F.W + Px(100) && y > 0.f && y < F.H;
+        if (onScreen) {
+            float k = (q.dist - 25.f) / 65.f;
+            k = k < 0.f ? 0.f : k > 1.f ? 1.f : k;
+            target = 1.f - 0.6f * k;
+            if (q.dist > 150.f) target *= (200.f - q.dist) / 50.f;
+            if (S.plates == 1) {  // Aimed: the reticle (screen centre) near the partner's chest
+                float cw[3] = {q.wpos[0], q.wpos[1] + (q.vs ? 200.f : 110.f), q.wpos[2]}, cx, cy;
+                float rad = fmaxf(Px(70), F.H * 0.07f);
+                bool aimed = Project(cw, &cx, &cy) && fabsf(cx - F.W * 0.5f) < rad && fabsf(cy - F.H * 0.5f) < rad * 1.4f;
+                m.aim = aimed || q.help ? 1.f : m.aim - dt;
+                if (m.aim <= 0.f) target = 0.f;
+            }
+        }
+        const Los& l = g_los[q.rec];
+        bool fresh = l.unit == q.unit && Now() - l.tick < 1000;
+        m.occ = Approach(m.occ, fresh && !l.vis ? 1.f : 0.f, 6.f, dt);
+        m.a = Approach(m.a, target, target > m.a ? 10.f : 5.f, dt);
+        float a = m.a * (1.f - 0.6f * m.occ);
+        if (a < 0.02f || !onScreen) continue;
+        float nameW = TextWidth(Font::Small, q.name, Px(0.5f));
+        float mark = Px(5), gap = Px(7);
+        Plate& t = pl[np++];
+        t.p = &q;
+        t.w = mark * 2.f + gap + nameW;
+        t.h = fs + Px(6);
+        t.x = floorf(x - t.w * 0.5f);
+        t.y = floorf(y - t.h);
+        t.a = a;
+        t.occ = m.occ;
+    }
+    for (int r = 0; r < 16; r++) if (!seen[r]) g_plateMem[r] = PlateMem{};
+    // nearest first keep their place; farther plates that would overlap move up a row (bunched-up squads)
+    for (int i = 0; i < np; i++)
+        for (int j = i + 1; j < np; j++)
+            if (pl[j].p->dist < pl[i].p->dist) std::swap(pl[i], pl[j]);
+    for (int i = 1; i < np; i++)
+        for (int tries = 0; tries < 4; tries++) {
+            bool hit = false;
+            for (int j = 0; j < i; j++)
+                if (pl[i].x < pl[j].x + pl[j].w + Px(6) && pl[j].x < pl[i].x + pl[i].w + Px(6) &&
+                    pl[i].y < pl[j].y + pl[j].h && pl[j].y < pl[i].y + pl[i].h) { pl[i].y = pl[j].y - pl[i].h; hit = true; }
+            if (!hit) break;
+        }
+    for (int i = np - 1; i >= 0; i--) {  // far ones first, the nearest on top
+        const Plate& t = pl[i];
+        const Partner& q = *t.p;
+        float mark = Px(5), gap = Px(7);
+        SlotMark(ImVec2(t.x + mark, t.y + fs * 0.55f), mark, SlotColor(q.idx), t.a);
+        HText(Font::Small, ImVec2(t.x + mark * 2.f + gap, t.y), Alpha(col::Ice, t.a), q.name, Px(0.5f));
+        float frac = q.life / q.lifeMax;
+        float under = 1.f - t.occ;  // the bar and the help tag only with a clear view
+        if (q.help && under > 0.05f) {
+            float pa = Pulse(1.5f);
+            HText(Font::Small, ImVec2(t.x + t.w + Px(10), t.y), Alpha(col::Orange, t.a * under * pa), q.life <= 0.f ? "DOWN" : "HELP", Px(1.5f));
+        }
+        if ((frac < 0.995f || q.help) && under > 0.05f) {
+            float bw = fmaxf(t.w, Px(60)), bx = t.x + (t.w - bw) * 0.5f;
+            ImU32 c = frac < 0.3f ? kRed : col::Ice;
+            Bar(ImVec2(bx, t.y + fs + Px(3)), bw, fmaxf(2.f, Px(3)), frac, frac, c, c, t.a * under, 1);
+        }
+        drawn++;
+        if (t.occ > 0.5f) behind++;
+    }
+    g_platesDrawn = drawn;
+    g_platesBehind = behind;
 }
 
 // the key / button for an LP2 action tag ("<ACT_YACT>"): LP2's own input icon table (sPlanetFlash +0x4A0, +0x24 ->
@@ -1769,6 +2002,18 @@ void DrawDamageNumbers() {
 }
 }  // namespace
 
+// AmmoHud 2026-11-28: door hud.handColor / hud.handCount: what LP2's weapon panel feed gives the hand slot (cockpit
+// +0x97 colour: 6 = "unlimited", drawn as the infinity sign; +0xA0 rounds), the values both HUDs show
+bool HudAmmoDoorGet(const char* name, double* v) {
+    BYTE* c = g_cockpit;
+    if (!c || Now() - g_cockpitTick > 1000) return false;
+    __try {
+        if (!strcmp(name, "handColor")) { *v = c[0x97]; return true; }
+        if (!strcmp(name, "handCount")) { *v = *(int*)(c + 0xA0); return true; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return false;
+}
+
 // Cine2 2026-11-08: for ui_cutscene.cpp (HUD hidden in cut-scenes, subtitles kept)
 int g_hudSubsEnd = -1;   // HudFrame: vertex index where the subtitle lines end this frame (-1 = no HUD frame)
 const char* HudMovieClass(void* movie) {   // a non-cockpit Flash movie's class (noted by HudFlashDraw), or ""
@@ -1837,6 +2082,9 @@ void HudReloadSettings() {
     std::string hide = "," + IniStr(L"UI", L"HudHide", S.subs ? "uIdCall,uIdCinesco" : "") + ",";
     for (size_t p; (p = hide.find(' ')) != std::string::npos;) hide.erase(p, 1);
     if (hide != S.hide) S.hide = hide;
+    // Nameplates 2026-11-28: names over partners (ours; LP2's own name tags are skipped with the new HUD)
+    std::string pn = IniStr(L"UI", L"PartnerNames", "Always");
+    S.plates = !_stricmp(pn.c_str(), "Off") || pn == "0" ? 0 : !_stricmp(pn.c_str(), "Aimed") ? 1 : 2;
 }
 
 void HudInstall() {
@@ -1847,6 +2095,8 @@ void HudInstall() {
     Log("ui: new HUD %s ([UI] NewHud), scale %.2f, %s, reticle %d, keep LP2 movies 0x%X%s", S.on ? "on" : "off", S.scale,
         S.edge ? "edge" : "center", S.reticle, S.keep, S.debug ? ", tap log on" : "");
     ObitInstall();  // Obit 2026-11-06: death records (killer names); the notice rewrite needs the Flash tap below
+    // Nameplates 2026-11-28: LP2's name tags: skipped with the new HUD (ours draw), else every partner gets one on LP1 stages
+    HookCode((void*)0x008B27F0, (void*)hkNameTag, (void**)&oNameTag, "uBattleMessage player name tag 0x008B27F0 (hud)");
     if (!S.on && !S.debug) return;
     if (S.debug) {
         g_tapLog = _wfsopen((g_gameDir + L"\\hud-tap.log").c_str(), L"w", _SH_DENYNO);  // readable while the game runs
@@ -1994,6 +2244,7 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
     bool life = s.drawn[MLife], weapon = s.drawn[MWeapon], target = s.drawn[MTarget], camp = s.drawn[MCampaign];
     bool scope = s.drawn[MScope] || s.drawn[MScope2] || s.drawn[MTrainScope];
     if (life) DrawVignette(s);
+    if (life) DrawNameplates(s, dt); else g_platesDrawn = 0, g_platesBehind = 0;  // Nameplates 2026-11-28: under the rest
     if (target && !scope && !(S.keep & (1u << MTarget))) DrawReticle(s, dt);
     if (life && s.life > 0.f) DrawDamage(s);
     if (life) DrawVitals(s, dt);
@@ -2014,4 +2265,24 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
 void UiHudLifeChanged(void* unit, float before, float after) {
     using namespace ui;
     ui::HudLifeChanged((BYTE*)unit, before, after);
+}
+
+// Nameplates 2026-11-28: dev\warp.cpp hkAreaMove (game thread): the partners' line of sight for our nameplates
+void UiHudGameThread() { ui::PlatesGameThread(); }
+void UiHudRayTest() { ui::g_rayTestReq = 1; ui::g_rayTest = -9; }  // door hud.rayTest
+// door hud.* fields: 0 our plates drawn last frame, 1 of them behind a wall, 2 LP2 name tags skipped (count),
+// 3 LP2 name tags passed to LP2 (count), 4 the area 1-08 team rule is off (LP1 stage), 5 PartnerNames 0/1/2,
+// 6 the last hud.rayTest result
+int UiHudPlates(int what) {
+    using namespace ui;
+    switch (what) {
+        case 0: return g_platesDrawn;
+        case 1: return g_platesBehind;
+        case 2: return (int)g_lp2TagsSkipped.load();
+        case 3: return (int)g_lp2TagsShown.load();
+        case 4: return g_parityPatched;
+        case 5: return S.plates;
+        case 6: return g_rayTest;
+        default: return 0;
+    }
 }

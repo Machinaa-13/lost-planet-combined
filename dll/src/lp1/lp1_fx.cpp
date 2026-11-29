@@ -311,6 +311,7 @@ float g_colX0, g_colZ0; int g_colNx, g_colNz;
 const float kColCell = 400.f;
 volatile LONG g_rayBlocked, g_rayTests;
 int g_tileRay = -1;   // [LP1Test] FxTileRay (-1 = not read yet)
+int g_tileRayInZone = -1;   // Indoor 2026-11-28: [LP1Test] FxTileRayInZone (ray / corners only for a tile centre in a weather zone)
 bool ColLoaded() { return !g_col.empty(); }
 
 void LoadCol(const std::string& stage) {
@@ -594,11 +595,19 @@ unsigned WantBits(const Set& s, const float cam[3], const float yaw[2]) {
         // ([LP1Test] FxCoreNoZones=1; 0 = off as before).
         static int s_noZones = -1;
         if (s_noZones < 0) s_noZones = GetPrivateProfileIntW(L"LP1Test", L"FxCoreNoZones", 1, (g_gameDir + L"\\LPC.ini").c_str());
-        if (s_rule && !g_nWeatherZones && !(s_noZones && s_ray && ColLoaded())) return 0;
+        // Indoor 2026-11-28: LP1 tests the corners and the camera ray only when the tile CENTRE is in a zone that sets the
+        // weather (0x009042C0: FUN_00695EE0(.., 2, centre) false = no such zone -> the tile stays on, nothing else is
+        // tested). s223 / s111 have no weather zone at all, so LP1 runs all 11 tiles everywhere there, indoors too (read
+        // live in real LP1 at 7 s223 indoor spots: 11 of 11 tile units emitting). Flake4's FxCoreNoZones path ran them
+        // "where the camera ray reaches" instead. [LP1Test] FxTileRayInZone=1 (default) = LP1's rule; 0 = the old one.
+        int& s_inZone = g_tileRayInZone;   // (door: fx test rayzone 0|1)
+        if (s_inZone < 0) s_inZone = GetPrivateProfileIntW(L"LP1Test", L"FxTileRayInZone", 1, (g_gameDir + L"\\LPC.ini").c_str());
+        if (s_rule && !g_nWeatherZones && !(s_noZones && (s_inZone || (s_ray && ColLoaded())))) return 0;
         auto ok = [](float x, float y, float z) { if (s_rule) { const Zone* q = ZoneFor(x, y, z, 2); return !q || q->on; } return WeatherAt(x, y, z); };
         for (size_t k = 0; k < s.tiles.size(); k++) {
             const Tile& t = s.tiles[k];
             float cx = cam[0] + t.ox * yaw[1] + t.oz * yaw[0], cz = cam[2] - t.ox * yaw[0] + t.oz * yaw[1], cy = cam[1] + t.oy;
+            if (s_rule && s_inZone && !ZoneFor(cx, cy, cz, 2)) { bits |= 1u << k; continue; }   // Indoor 2026-11-28 (see above)
             bool on = !s_rule || ok(cx, cy, cz);   // (cy > GroundAt(cx, cz) tested: it switched s104's start blizzard off; LP1's ray is from the camera)
             for (int c = 0; c < 8 && on; c++)
                 on = ok(cx + ((c & 1) ? t.half : -t.half), cy + ((c & 2) ? t.half : -t.half), cz + ((c & 4) ? t.half : -t.half));
@@ -1008,6 +1017,54 @@ bool Lp1FxSpawnHit(const char* efl, const float pos[3], const float from[3]) {
     if (u) g_evSpawned++; else g_evFailed++;
     return u != nullptr;
 }
+
+// GreenEye 2026-11-28: unit effects on another unit's joint (lp1_greeneye.cpp: the Green Eye's break / stage effects,
+// lpc\fx\ak10 from lp1_ak10_fx.py). The list's "res" lines (textures / anims / models) are loaded once per file and
+// kept; the effect unit is spawned at the parent, then parented (uCoord mpParent +0x24 = the unit, mParentNo +0x28 =
+// the joint ID, local position 0): LP2 then follows the joint (elements with common +0x3C use their own joint ID).
+std::map<std::string, std::vector<Res>> g_unitRes;
+bool Lp1FxLoadResList(const char* rel) {
+    if (!rel || !*rel) return false;
+    auto it = g_unitRes.find(rel);
+    if (it != g_unitRes.end()) return !it->second.empty();
+    std::vector<Res>& v = g_unitRes[rel];
+    std::wstring file = g_gameDir + L"\\nativePC\\" + std::wstring(rel, rel + strlen(rel));
+    if (FILE* f = _wfopen(file.c_str(), L"rb")) {
+        char line[512], a[260], b[32];
+        while (fgets(line, sizeof(line), f))
+            if (sscanf_s(line, "res %31s %259s", b, (unsigned)sizeof(b), a, (unsigned)sizeof(a)) == 2) { Res r; r.cls = b; r.path = a; v.push_back(r); }
+        fclose(f);
+    }
+    int ok = 0;
+    for (Res& r : v) { r.res = LoadRes(ResGetDti(r.cls), r.path.c_str()); ok += r.res != nullptr; }
+    Log("lp1 fx: unit effects %s: %d / %zu textures + anims + models loaded", rel, ok, v.size());
+    return !v.empty();
+}
+static bool ReadPos(u8* u, float* pos) {
+    __try { pos[0] = *(float*)(u + 0x30); pos[1] = *(float*)(u + 0x34); pos[2] = *(float*)(u + 0x38); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+static void Parent(u8* u, void* parent, int joint) {   // no C++ objects: __try
+    __try {
+        *(void**)(u + 0x24) = parent;
+        *(u8*)(u + 0x28) = (u8)joint;
+        float* p = (float*)(u + 0x30); p[0] = p[1] = p[2] = 0.f;
+        float* q = (float*)(u + 0x40); q[0] = q[1] = q[2] = 0.f; q[3] = 1.f;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+void* Lp1FxSpawnOn(const char* efl, void* parent, int joint) {
+    if (!efl || !*efl || !parent || g_enabled <= 0) return nullptr;
+    void*& res = g_evEfl[efl];
+    if (!res) res = LoadEfl(efl);
+    float pos[3] = {};
+    if (!res || !ReadPos((u8*)parent, pos)) { g_evFailed++; return nullptr; }
+    u8* u = Spawn(res, pos, 0);
+    if (!u) { g_evFailed++; return nullptr; }
+    Parent(u, parent, joint);
+    g_evSpawned++;
+    return u;
+}
+bool Lp1FxUnitLive(void* u) { return UnitAlive((u8*)u); }
+void Lp1FxEnd(void* u) { Kill((u8*)u); }
 
 // LP2 makes every uPlanetEffectVFR and all its particles from one 8 MB "EffectVFR" heap (FUN_0084CE10 at start-up,
 // PUSH 0x800000 at 0x0084CE8A); a unit whose block doesn't fit dies at once. LP1's own weather alone needs more
@@ -1637,6 +1694,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         j["ray_faces"] = (double)g_col.size();   // Flake4 2026-11-08: LP1 camera ray (core tiles)
         j["ray_tests"] = (double)InterlockedExchange(&g_rayTests, 0);
         j["ray_blocked"] = (double)InterlockedExchange(&g_rayBlocked, 0);
+        j["ray_in_zone_only"] = (double)g_tileRayInZone;   // Indoor 2026-11-28
         j["core_tiles_on"] = (double)__popcnt(g_coreTileBits);
         j["prim_chunk_calls"] = (double)g_chunkCalls;
         j["prim_chunk_failed"] = (double)g_chunkFails;
@@ -1744,6 +1802,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         else if (what == "lp1scale") { float f = (float)atof(arg(2).c_str()); if (f > 0.05f && f <= 4.f) g_flakeLp1 = f; }   // Lumen5 2026-11-26: LP1-mode flake scale (A/B)
         else if (what == "hazenear") { float f = (float)atof(arg(2).c_str()); g_hazeNear1 = f > 0.f ? (std::max)(f, g_hazeNear0 + 1.f) : 0.f; }   // Lumen6 2026-11-26: Small haze near fade (0 = off)
         else if (what == "ray") g_tileRay = v != 0;   // Flake4 2026-11-08: LP1 camera ray for the core tiles
+        else if (what == "rayzone") g_tileRayInZone = v != 0;   // Indoor 2026-11-28: LP1's no-zone rule on / off
         else if (what == "push") {   // fx test push <cm> <elements "0,3">
             float cm = (float)atof(arg(2).c_str()); std::string l = arg(3);
             for (Set& s : g_sets) if (s.core) {
