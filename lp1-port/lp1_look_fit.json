@@ -1511,7 +1511,101 @@
     ]
    }
   },
-  "note": "CDF match ours (neutral = identity look, fixed exposure 2.0, LP1 fog x2, our LP1 weather at the game camera with the player on LP1 stand points 3 m behind the free camera, as the real-LP1 shots) -> real LP1 (lp1); rs11 dropped (camera in the snow); Lumen5 2026-11-26 (was fitted on shots with the camera weather around the free camera)"
+  "note": "CDF match ours (neutral = identity look, fixed exposure 2.0, LP1 fog x2, our LP1 weather at the game camera with the player on LP1 stand points 3 m behind the free camera, as the real-LP1 shots) -> real LP1 (lp1); rs11 dropped (camera in the snow); Lumen5 2026-11-26 (was fitted on shots with the camera weather around the free camera)",
+  "lp1grade": {
+   "lc": {
+    "inB": [
+     0,
+     0,
+     0
+    ],
+    "inW": [
+     150,
+     150,
+     150
+    ],
+    "gamma": [
+     0.5,
+     0.6,
+     0.65
+    ],
+    "outB": [
+     0,
+     0,
+     0
+    ],
+    "outW": [
+     180,
+     180,
+     180
+    ]
+   },
+   "pre_xs": [
+    0.0,
+    0.05,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    1.0
+   ],
+   "pre": [
+    [
+     0.0,
+     0.0738,
+     0.18062,
+     0.41091,
+     0.53346,
+     0.66216,
+     0.74077,
+     0.75062,
+     0.76046,
+     0.77031,
+     0.79
+    ],
+    [
+     0.0,
+     0.07464,
+     0.19019,
+     0.42187,
+     0.5715,
+     0.67166,
+     0.76477,
+     0.77077,
+     0.77677,
+     0.78277,
+     0.79477
+    ],
+    [
+     0.0,
+     0.07143,
+     0.18407,
+     0.41422,
+     0.60042,
+     0.69531,
+     0.79024,
+     0.79624,
+     0.80224,
+     0.80824,
+     0.82024
+    ]
+   ],
+   "xs": [
+    0.0,
+    0.07,
+    0.16,
+    0.28,
+    0.42,
+    0.57,
+    0.76,
+    1.0
+   ],
+   "note": "Lumen7 2026-11-28: outside = LP1's own s100env uLevelCorrectFilter (m10_s100: inWhite 150, outWhite 180, gamma 0.5 / 0.6 / 0.65) over a pre curve: CDF per channel of our identity-look picture (fixed exposure 2.0, LP1 material fog min(t, 0.7) x 1) onto LP1's picture before its level correct, 22 views (6 scene-only pairs s4 / s1 / s8 x 2 yaws with the weather hidden in both + the outdoor review views); above x 0.5 it rises linearly to 0.79 at 1 (at least +0.03 per channel) (LP1 clips at 0.833: our lit slopes, s12 / s7, come out flatter and brighter than LP1's and would clip). The 'out' CDF curves above are unused."
+  }
  },
  "s111": {
   "xs": [

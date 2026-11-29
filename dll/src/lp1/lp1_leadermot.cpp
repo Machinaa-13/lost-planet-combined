@@ -31,6 +31,8 @@ constexpr int kMode = 0x19, kStep = 0x1A, kSub = 0x1B;    // cUnit rno bytes (LP
 constexpr int kStatus = 0xCC0;                            // LP2's port sets 0x100 here while busy (LP1 +0xBEC)
 constexpr int kL0Motion = 0x2A4, kL0State = 0x2A8, kL0Attr = 0x2AA, kL0Frame = 0x2B8;   // uModel layer 0
 constexpr int kBaseSpd = 0xD4C;                           // uCharacter::mBaseMotSpd (LP1 +0xC08)
+constexpr int kUserWork6 = 0xBA0;                         // Squad8: uCharacter::mUserWork_6 (uHm41's idle pick)
+constexpr DWORD kTypeHm04 = 0x01040000, kTypeHm41 = 0x01410000;
 
 std::mutex g_l;
 struct G {
@@ -159,8 +161,53 @@ bool Step(u8* u, G& g, u8 step, u8 sub) {
     }
     return false;
 }
+// Squad8 2026-11-28: the squad members' hand signals (CMD B 0x10..0x16 of their scripts = requestAction(2, n); Sound8
+// plays their LP1 sounds). LP1 uHm41's mode-2 handler 0x0082AC30 plays the same hm04 bank 3 as the leader's (uHm41
+// class resources 0x0082A390: motion\hm\hm04\hm04 as bank 3), so our list (bank 0xE) serves them too:
+//   0x10 a random idle (mUserWork_6 % 3: 1 -> 0x312 / 0x313, 2 -> 0x314, else 0x310 / 0x311), once, not busy
+//   0x11 0x319 once (FUN_0082AA40: blend 10, not busy); 0x12 / 0x13 / 0x14 0x31A / 0x31B (attr 4) / 0x31C, busy until
+//   it ends (FUN_0082A9C0); 0x15 0x31C held between frames 18 and 28 (+-0.2 speed, 0x0082A790); 0x16 0x31C on from where
+//   it is, busy until it ends (0x0082A860). LP2's port (uHm41::vfunc_94 0x00C37BA0) is the same code on LP2's bank 3.
+bool StepMember(u8* u, G& g, u8 step, u8 sub) {
+    auto next = [&](u8 s) { Wr<u8>(u + kSub, s); };
+    switch (step) {
+    case 0x10: case 0x11:
+        if (sub == 0) {
+            int m = 0x319;
+            if (step == 0x10) {
+                unsigned w = 0;
+                Rd(u + kUserWork6, &w);
+                m = w % 3 == 1 ? 0x312 + (rand() & 1) : w % 3 == 2 ? 0x314 : 0x310 + (rand() & 1);
+            }
+            Play(u, Mot(m), 10.f, 0.f, 1.f, 0); next(1); g.plays++;
+        }
+        return true;
+    case 0x12: case 0x13: case 0x14: case 0x16:
+        if (sub == 0) {
+            int m = step == 0x12 ? 0x31A : step == 0x13 ? 0x31B : 0x31C;
+            float from = 0.f;
+            unsigned short cur = 0;
+            if (step == 0x16 && Rd(u + kL0Motion, &cur) && cur == (unsigned short)Mot(0x31C)) from = Frame(u);
+            SetBusy(u);
+            Play(u, Mot(m), 10.f, from, 1.f, step == 0x12 || step == 0x14 ? 0 : 4);
+            next(1); g.plays++;
+        } else if (sub == 1 && Ended(u)) ClearBusy(u);
+        return true;
+    case 0x15: {
+        float f = Frame(u);
+        if (sub == 0) { Play(u, Mot(0x31C), 10.f, 0.f, 1.f, 4); next(1); g.plays++; }
+        else if (sub == 1 && f >= 28.f) { Play(u, Mot(0x31C), 10.f, 28.f, -0.2f, 4); next(2); }
+        else if (sub == 2 && f <= 18.f) { Play(u, Mot(0x31C), 10.f, 18.f, 0.2f, 4); next(1); }
+        return true;
+    }
+    }
+    return false;   // LP2's port (its steps 1..6 are uHm41's own)
+}
+Mode2_t oMode2M = nullptr;   // Squad8 2026-11-28: uHm41::vfunc_94 0x00C37BA0 (the members)
+bool IsMember(u8* u) { DWORD t = 0; return Rd(u + 0x1C, &t) && (t & 0xFFFF0000) == kTypeHm41; }
 void __fastcall hkMode2(u8* self, void* edx) {
     g_hookCalls++;
+    bool member = IsMember(self);   // Squad8 2026-11-28
     bool ours = false;
     if (g_on && self) {
         std::lock_guard<std::mutex> l(g_l);
@@ -175,11 +222,11 @@ void __fastcall hkMode2(u8* self, void* edx) {
                 g.seen = true;
                 Lp1MissionLog("leader gesture (2, %d): the body runs it (+%.2f s game time)", g.step, GameNow() - g.gat);
             }
-            ours = Step(self, g, step, sub);
+            ours = member ? StepMember(self, g, step, sub) : Step(self, g, step, sub);   // Squad8 2026-11-28: members
         }
     }
     if (ours) { g_ours++; return; }
-    oMode2(self, edx);
+    (member ? oMode2M : oMode2)(self, edx);
 }
 
 // ---------------------------------------------------------------- the leader's body: our motion list as bank 0xE
@@ -187,7 +234,7 @@ u8* LeaderBody(int handle, Lp1SquadMember* out = nullptr) {
     Lp1SquadMember m;
     if (!Lp1SquadGet(handle, &m) || !m.present || !m.alive || m.vs || !m.unit) return nullptr;
     DWORD t = 0;
-    if (!Rd((u8*)m.unit + 0x1C, &t) || (t & 0xFFFF0000) != 0x01040000) return nullptr;   // LP2's uHm04 only
+    if (!Rd((u8*)m.unit + 0x1C, &t) || ((t & 0xFFFF0000) != kTypeHm04 && (t & 0xFFFF0000) != kTypeHm41)) return nullptr;   // uHm04 (the leader); Squad8: uHm41 (members)
     if (out) *out = m;
     return (u8*)m.unit;
 }
@@ -315,6 +362,8 @@ void Lp1LeaderMotInstall() {
     done = true;
     g_on = GetPrivateProfileIntW(L"LP1Test", L"LeaderGestures", 1, (g_gameDir + L"\\LPC.ini").c_str());
     if (g_on) g_hooked = HookCode((void*)0x00C21610, (void*)hkMode2, (void**)&oMode2, "uHm04::vfunc_94 0x00C21610 (act mode 2: LP1's leader gestures, Leader)");
+    if (g_on && g_hooked && GetPrivateProfileIntW(L"LP1Test", L"SquadHandSignals", 1, (g_gameDir + L"\\LPC.ini").c_str()))   // Squad8 2026-11-28
+        HookCode((void*)0x00C37BA0, (void*)hkMode2, (void**)&oMode2M, "uHm41::vfunc_94 0x00C37BA0 (act mode 2: LP1's squad hand signals, Squad8)");
     Lp1MissionAddHook(&kHook);
     Log("lp1 leader: gestures %s ([LP1Test] LeaderGestures=%d): LP1's uHm04 act mode 2 with LP1's hm04 motions (%s.lmt, bank 0x%X)",
         g_on && g_hooked ? "on" : "off", g_on, kPath, kBank);

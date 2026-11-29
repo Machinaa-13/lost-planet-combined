@@ -119,6 +119,7 @@ static void Init() {
     IntroInstall();
     QuickStartInstall();  // LPC.ini [Dev] QuickStart: play the menu path into a level (src/dev)
     DoorInstall();     // dev door ([Dev] Door=1): local control pipe for agents (src/door, notes\door.md)  (before the hooks that ask DoorEnabled)
+    { void QuarantineInstall(); QuarantineInstall(); }  // Crash 2026-11-28: [Dev] FreeQuarantine (src/dev/quarantine.cpp): use-after-free finder
     WarpInstall();        // Warp: load a level now (F11 picker, overlay "Load now", API for the main menu) (src/dev)
 #ifdef LPC_SPLIT_HOST
     ModuleHostInit();  // split build: lpc_game.dll (feel hooks, dev fly/speed, party, rebuilt functions) from a versioned copy (src/module)

@@ -7,8 +7,7 @@
   "se OM_8317:12",
   "se OM_8317:13",
   "se OM_8604:12",
-  "se OM_863F:12",
-  "voice 9"
+  "se OM_863F:12"
  ],
  "timing_ignore": [
   "music demo:d22x00",
@@ -736,6 +735,6 @@
  },
  "notes": {
   "music BGM00007": "Sound6 2026-11-26: starts at the end of d22x01, which the tour skips (LP1: Esc through lp1door ~1.4 s after the teleport; ours: door 'mission demo skip' at once, 0.0-0.5 s): its time after the step is the driver's skip latency",
-  "ignore_steps 28": "Sound7 2026-11-28: LP1 speaks voice 6 here with no radio click (d22x01 starts 1.18 s later); ours clicks (0.09 s) once d22x01 starts inside step 28 as LP1's does (train 192852: Cine8 / Flow4 demo timing). Same known click difference as steps 17 / 33 / 35; the radio side (lp1_voice) is the open item"
+  "ignore_steps 28": "Sound8 2026-11-28: the rule is LP1's now (lp1_voice.cpp: the radio window is frozen from a demo's request to the end of its fade back in, LP1 sPlanetMain +0x103B4 bit 0x200000 / uIdMessage00::vfunc_14). Whether the click 4 0.14 s after voice 6 plays depends only on when 13/13 requests d22x01 after the h14 teleport: LP1's tour 0.08 s (its step 27 lasted 4.30 s), ours 0.5 s (4.01 s steps; 13/12 -> 13/13 4.39 s LP1, 4.27-4.52 s ours). A tour-phase difference, kept ignored; voice 9 (under d22x01) is no longer ignored: ours stays silent as LP1"
  }
 }

@@ -50,9 +50,10 @@ bool g_paused;                      // game thread: we called the pause
 bool g_needRelease;                 // ignore Accept / Back until they are let go (the key that opened us)
 float g_appear;
 
-enum Row { RResume, RObjectives, RChallenges, RStats, RScoreboard, RHints, RSettings, RRestartCp, RRestartMission, RQuit, RCount };
+// Menus 2026-11-28: + MODIFIERS (only while the host rule CHANGE RULES MID-GAME is On; hidden otherwise)
+enum Row { RResume, RObjectives, RChallenges, RStats, RScoreboard, RHints, RSettings, RModifiers, RRestartCp, RRestartMission, RQuit, RCount };
 const char* kRowName[RCount] = {"RESUME", "OBJECTIVES", "CHALLENGES", "STATS", "SCOREBOARD", "HINTS", "SETTINGS",
-                                "RESTART CHECKPOINT", "RESTART MISSION", "QUIT TO MENU"};
+                                "MODIFIERS", "RESTART CHECKPOINT", "RESTART MISSION", "QUIT TO MENU"};
 // mission failed (our screen over LP2's aGameOver; shares the restart / quit actions above)
 std::atomic<bool> g_failed;         // aGameOver is up and ours shows
 std::atomic<bool> g_failBusy;       // an action was chosen; waiting for the scene to move on
@@ -938,6 +939,14 @@ void SettingsPanel(ImDrawList* dl, float x, float y, float w, float a, const Inp
         g_focus = 1;
     if (busy || SettingsPagesBusy()) *nav &= ~NavBack;  // Esc / B cancelled a rebind: stay here
 }
+// Menus 2026-11-28: the host rules mid-game (the lobby's MODIFIERS rows; guests: the host's, read-only)
+void ModifiersPagePanel(ImDrawList* dl, float x, float y, float w, float a, const InputFrame& in, unsigned* nav) {
+    bool ro = false;
+    PauseRulesShown(&ro);
+    Heading(dl, x, y, ro ? "MODIFIERS  -  HOST'S RULES" : "MODIFIERS  -  HOST RULES", a);
+    if (PauseRulesFrame(dl, in, nav, a, ImGui::GetIO().DeltaTime, x, y + L.H * 0.085f, w, L.bottom, L.H, g_focus == 1))
+        g_focus = 1;
+}
 const char* ActionHelp(int row, bool* can, std::string* why) {
     *can = true;
     bool online = Online();
@@ -1000,11 +1009,21 @@ void ConfirmPanel(ImDrawList* dl, float x, float y, float w, float a, const Inpu
 
 void Hints(ImDrawList* dl, const InputFrame& in, float a) {
     struct H { const char* k; const char* l; };
-    H kb[] = {{"ENTER", "Select"}, {"ESC", g_focus || g_confirm >= 0 ? "Back" : "Resume"}, {"ARROWS", "Move"}};
-    H pd[] = {{"A", "Select"}, {"B", g_focus || g_confirm >= 0 ? "Back" : "Resume"}, {"D-PAD", "Move"}};
+    H kb[] = {{"ENTER", "Select"}, {"ESC", g_focus || g_confirm >= 0 ? "Back" : "Resume"}, {"ARROWS", "Move"}, {"CLICK", "Edit value"}};
+    H pd[] = {{"A", "Select"}, {"B", g_focus || g_confirm >= 0 ? "Back" : "Resume"}, {"D-PAD", "Move"}, {"", ""}};
+    int nh = 3;
+    // Menus 2026-11-28: value pages (SETTINGS, MODIFIERS): Left / Right change the highlighted value; a click edits a row
+    // (then the wheel changes it); while editing, how to finish
+    bool values = g_confirm < 0 && (g_sel == RSettings || g_sel == RModifiers);
+    if (values) { kb[2].l = "Move / Change"; pd[2].l = "Move / Change"; nh = in.pad ? 3 : 4; }
+    if (ValueEditingNow()) {
+        kb[0] = {"ENTER", "Done"}; kb[1] = {"ESC", "Done"}; kb[2] = {"WHEEL", "Change"}; kb[3] = {"< >", "Change"};
+        pd[0] = {"A", "Done"}; pd[1] = {"B", "Done"}; pd[2] = {"D-PAD", "Change"};
+        nh = in.pad ? 3 : 4;
+    }
     H* h = in.pad ? pd : kb;
     float x = L.colX, y = L.H * 0.92f, pad = L.H * 0.006f, fs = FontSize(Font::Small);
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < nh; i++) {
         float kw = TextWidth(Font::Small, h[i].k) + pad * 2.f;
         dl->AddRect(ImVec2(x, y - pad * 0.5f), ImVec2(x + kw, y + fs + pad * 0.5f), Alpha(col::IceDim, a * 0.8f), L.H * 0.003f);
         Text(dl, Font::Small, ImVec2(x + pad, y), Alpha(col::Ice, a), h[i].k);
@@ -1122,22 +1141,36 @@ void IngameFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     std::string sub = Online() ? "Co-op: the game keeps running" : "Solo: the game is paused";
     Text(dl, Font::Small, ImVec2(x, L.top + L.H * 0.06f), Alpha(col::Muted, a), Fit(Font::Small, sub, L.colW).c_str());
     float rowH = L.H * 0.052f, y0 = L.top + L.H * 0.12f;
-    auto rowY = [&](int i) { return y0 + i * rowH + (i >= RRestartCp ? rowH * 0.45f : 0.f); };
+    // Menus 2026-11-28: MODIFIERS shows only while the host rule CHANGE RULES MID-GAME is On
+    bool modsShown = PauseRulesShown(nullptr);
+    auto shown = [&](int i) { return i != RModifiers || modsShown; };
+    auto slot = [&](int i) { int k = 0; for (int j = 0; j < i; j++) k += shown(j) ? 1 : 0; return k; };
+    auto rowY = [&](int i) { return y0 + slot(i) * rowH + (i >= RRestartCp ? rowH * 0.45f : 0.f); };
     int sel = g_sel;
+    if (!shown(sel)) { sel = RSettings; g_focus = 0; }
     if (g_confirm < 0 && g_focus == 0) {
-        if (nav & NavUp) sel = (sel + RCount - 1) % RCount;
-        if (nav & NavDown) sel = (sel + 1) % RCount;
+        if (nav & NavUp) do sel = (sel + RCount - 1) % RCount; while (!shown(sel));
+        if (nav & NavDown) do sel = (sel + 1) % RCount; while (!shown(sel));
         if (sel == RStats && (nav & (NavLeft | NavRight))) g_statsLifetime = !g_statsLifetime;
     }
     bool accept = g_confirm < 0 && g_focus == 0 && (nav & NavAccept);
+    int hovRow = -1;
     for (int i = 0; i < RCount; i++) {
+        if (!shown(i)) continue;
         float ry = rowY(i);
         ImVec2 p0(x - L.H * 0.014f, ry - L.H * 0.008f), p1(x + L.colW, ry + rowH - L.H * 0.01f);
         bool hov = g_confirm < 0 && Inside(in, p0, p1);
-        if (hov && in.mouseMoved) { sel = i; g_focus = 0; }
-        if (hov && in.click) { sel = i; g_focus = 0; accept = true; }
+        // Menus 2026-11-28 (Chris: "press to be in the menu, so if I hover over something else it doesn't switch my
+        // menus on me"): hovering only glows; a click opens the page (and on the open page's row: its action)
+        if (hov) hovRow = i;
+        HitRow(HitPause, i, p0.x, p0.y, p1.x, p1.y, 0, 0, -1, -1);
+        if (hov && in.click) { bool was = sel == i; sel = i; g_focus = 0; accept = i != RStats || was; Log("ingame: clicked %s", kRowName[i]); }
     }
-    if (sel != g_sel) { g_sel = sel; g_scroll = 0; }
+    if (sel != g_sel) { g_sel = sel; g_scroll = 0; if (sel == RModifiers) PauseRulesOpen(); }
+    if (hovRow >= 0 && hovRow != sel) {
+        float hy = rowY(hovRow) - L.H * 0.008f;
+        dl->AddRectFilled(ImVec2(x - L.H * 0.014f, hy), ImVec2(x + L.colW, hy + rowH - L.H * 0.002f), Alpha(IM_COL32(255, 122, 26, 22), a));
+    }
     if (g_barY < 0.f) g_barY = rowY(sel);
     g_barY = Approach(g_barY, rowY(sel), 22.f, dt);
     {
@@ -1146,6 +1179,7 @@ void IngameFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         dl->AddRectFilled(ImVec2(x - L.H * 0.02f, y0b), ImVec2(x - L.H * 0.014f, y0b + hb), Alpha(col::Orange, a));
     }
     for (int i = 0; i < RCount; i++) {
+        if (!shown(i)) continue;
         bool can = true;
         std::string why;
         if (i >= RRestartCp) ActionHelp(i, &can, &why);
@@ -1157,6 +1191,7 @@ void IngameFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         switch (sel) {
             case RResume: Close("Resume"); return;
             case RSettings: g_focus = 1; InputReset(); break;
+            case RModifiers: g_focus = 1; InputReset(); break;  // Menus 2026-11-28
             case RStats: g_statsLifetime = !g_statsLifetime; break;
             case RRestartCp: case RRestartMission: case RQuit: g_confirm = sel; g_confirmSel = 1; InputReset(); break;
             default: break;
@@ -1175,6 +1210,7 @@ void IngameFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         case RScoreboard: ScoreboardPanel(dl, cx, cy, cw, a); break;
         case RHints: HintsPanel(dl, cx, cy, cw, a, in); break;
         case RSettings: SettingsPanel(dl, cx, cy, cw, a, in, &nav); break;
+        case RModifiers: ModifiersPagePanel(dl, cx, cy, cw, a, in, &nav); break;  // Menus 2026-11-28
         default: {
             bool can;
             std::string why;

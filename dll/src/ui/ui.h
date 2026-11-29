@@ -46,3 +46,9 @@ void UiHudLifeChanged(void* unit, float before, float after);
 void UiHudGameThread();
 int UiHudPlates(int what);
 void UiHudRayTest();
+
+// Menus 2026-11-28: door menu.* (ui_menu.cpp): injected test input for our menus and their state
+namespace ui {
+bool MenuDoorGet(const char* what, double* v);
+bool MenuDoorSet(const char* what, double v);
+}

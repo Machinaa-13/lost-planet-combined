@@ -33,6 +33,36 @@ constexpr int kLineControl = 22;
 constexpr float kPi = 3.14159265f;
 
 bool g_on = true;
+bool g_idle = true;        // Squad8 2026-11-28: [LP1Test] NpcIdleAim
+unsigned g_idleAimed;
+// Squad8 2026-11-28: the brain writes its aim point in its own update (cThinkEmHm40::vfunc_07 0x009706E0, thiscall
+// (arg, unit), RET 8), after our mission frame. So the idle aim is also written right after that update returns, for
+// the units OnFrame picked this frame (lock-free list). (uHuman::vfunc_536, Gait's "aim layer", never runs for them.)
+template <class T> bool Rd(const void* p, T* out);
+template <class T> bool Wr(void* p, T v);
+u8* volatile g_idleUnits[16];
+volatile LONG g_idleN;
+volatile LONG g_thinkHits;
+using Think07_t = int(__fastcall*)(void* self, void* edx, void* a2, u8* unit);
+Think07_t oThink07;
+int __fastcall hkThink07(void* self, void* edx, void* a2, u8* unit) {
+    int r = oThink07(self, edx, a2, unit);
+    LONG n = g_idleN;
+    for (LONG i = 0; unit && i < n && i < 16; i++) {
+        if (g_idleUnits[i] != unit) continue;
+        float p[3], q[4] = {};
+        if (Rd(unit + 0x30, &p[0]) && Rd(unit + 0x34, &p[1]) && Rd(unit + 0x38, &p[2])) {
+            for (int k = 0; k < 4; k++) Rd(unit + 0x40 + k * 4, &q[k]);
+            float y = atan2f(2.f * (q[0] * q[2] + q[3] * q[1]), 1.f - 2.f * (q[0] * q[0] + q[1] * q[1]));
+            float aim[4] = {p[0] + 1000.f * sinf(y), p[1] + 150.f, p[2] + 1000.f * cosf(y), 0.f};
+            for (int k = 0; k < 4; k++) Wr(unit + 0x1600 + k * 4, aim[k]);
+            Wr(unit + 0x141C, 0.f);
+            InterlockedIncrement(&g_thinkHits);
+        }
+        break;
+    }
+    return r;
+}
 std::mutex g_lock;
 std::map<void*, u8*> g_ctrl;   // unit -> its controller (line 22: controller +0x40 = unit)
 struct Mine { float aim[3] = {}; double backOffUntil = 0; bool wrote = false; };
@@ -75,6 +105,7 @@ void OnLoad(const char*) {
     g_ctrl.clear();
     g_mine.clear();
     g_lastScan = 0;
+    InterlockedExchange(&g_idleN, 0);   // Squad8 2026-11-28
 }
 
 void OnFrame(const char*, double now, float) {
@@ -85,6 +116,8 @@ void OnFrame(const char*, double now, float) {
     if (now - g_lastScan > 0.5) { ScanControllers(); g_lastScan = now; }
     g_frames++;
     int aimed = 0;
+    u8* idle[16];
+    LONG nIdle = 0;
     for (int h = 0; h < n; h++) {
         Lp1SquadMember m;
         if (!Lp1SquadGet(h, &m) || !m.present || !m.awake || !m.alive || m.vs || !m.unit) continue;
@@ -93,7 +126,28 @@ void OnFrame(const char*, double now, float) {
         if (it == g_ctrl.end()) continue;
         void* think = nullptr;
         if (!Rd(it->second + 0x38, &think)) continue;
-        if (think) { g_brain++; g_mine[u].wrote = false; continue; }   // its brain runs: LP2 aims
+        if (think) {   // its brain runs: LP2 aims
+            g_brain++;
+            g_mine[u].wrote = false;
+            // Squad8 2026-11-28 (Chris, Mission 0: "looking in random directions"): with no target LP2's soldier brain
+            // (cThinkEmHm40) sweeps its aim point left and right every few seconds (LP2w, members #1..#3 holding on the
+            // lock platform: +0x1600 swung 20-30 deg each way, body yaw fixed). LP1's idle squad stands looking and
+            // aiming the way it faces. So a member standing with its brain and no target (+0x1194) aims ahead of its body.
+            u8* tgt = nullptr;
+            Rd(u + 0x1194, &tgt);
+            unsigned short act = 0xFFFF;
+            Rd(u + 0xB78, &act);
+            if (!g_idle || tgt || Lp1SquadFighting(h) || act != 0) continue;
+            float p[3];
+            if (!Rd(u + 0x30, &p[0]) || !Rd(u + 0x34, &p[1]) || !Rd(u + 0x38, &p[2])) continue;
+            float y = YawRad(u);
+            float aim[4] = {p[0] + 1000.f * sinf(y), p[1] + 150.f, p[2] + 1000.f * cosf(y), 0.f};
+            for (int i = 0; i < 4; i++) Wr(u + 0x1600 + i * 4, aim[i]);
+            Wr(u + 0x141C, 0.f);
+            g_idleAimed++;
+            if (nIdle < 16) idle[nIdle++] = u;
+            continue;
+        }
         if (Lp1SquadFighting(h)) { g_mine[u].wrote = false; continue; }  // Squad3 2026-11-24: an LP1 fight aims at its target
         DWORD st = 0;
         Rd(u + 0xCC0, &st);
@@ -120,6 +174,8 @@ void OnFrame(const char*, double now, float) {
         w.wrote = true;
         aimed++;
     }
+    for (LONG i = 0; i < nIdle; i++) g_idleUnits[i] = idle[i];
+    InterlockedExchange(&g_idleN, nIdle);
     g_aimed += aimed;
     g_lastAimed = aimed;
 }
@@ -130,15 +186,17 @@ const Lp1StageHook kHook = {"squad aim (Gait)", nullptr, OnLoad, OnFrame, nullpt
 
 std::string Lp1NpcAimStatus() {
     std::lock_guard<std::mutex> l(g_lock);
-    char b[200];
-    _snprintf_s(b, _TRUNCATE, "npcaim %s: %u frames, %u member-frames aimed ahead (now %d), %u with their brain, %u on the wire, %u anchor shots left alone",
-                g_on ? "on" : "off", g_frames, g_aimed, g_lastAimed, g_brain, g_wire, g_backoffs);
+    char b[300];
+    _snprintf_s(b, _TRUNCATE, "npcaim %s: %u frames, %u member-frames aimed ahead (now %d), %u with their brain (%u idle aimed ahead, %ld after the brain), %u on the wire, %u anchor shots left alone",
+                g_on ? "on" : "off", g_frames, g_aimed, g_lastAimed, g_brain, g_idleAimed, (long)g_thinkHits, g_wire, g_backoffs);
     return b;
 }
 
 void Lp1NpcAimInstall() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"NpcAim", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
+    g_idle = GetPrivateProfileIntW(L"LP1Test", L"NpcIdleAim", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;   // Squad8 2026-11-28
     if (!g_on) { Log("lp1 npcaim: off ([LP1Test] NpcAim=0)"); return; }
     Lp1MissionAddHook(&kHook);
-    Log("lp1 npcaim: on (squad members driven by our code aim where they go)");
+    if (g_idle) HookCode((void*)0x009706E0, (void*)hkThink07, (void**)&oThink07, "cThinkEmHm40::vfunc_07 0x009706E0 (squad idle aim, Squad8)");
+    Log("lp1 npcaim: on (squad members driven by our code aim where they go; idle ones ahead: %d)", g_idle ? 1 : 0);
 }

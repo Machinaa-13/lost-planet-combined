@@ -17,4 +17,7 @@ void Lp1CrumbleLiveInstall();
 bool Lp1CrumbleLiveOn();
 bool Lp1CrumbleLiveBreak(int n, const char* cls, const float pos[3], float yawDeg, std::string* why);
 void Lp1CrumbleLiveReset(int n);
+// Crumble5 2026-11-28: where the hit that breaks door n landed (LP1 uses its damage info position as the break centre;
+// uOm8637's collapse spreads from it). Call right before the break; without it the object's own position is used.
+void Lp1CrumbleHitAt(int n, const float p[3]);
 void Lp1CrumbleLiveJson(door::Json& j);
