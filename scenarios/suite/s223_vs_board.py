@@ -64,6 +64,12 @@ def run(s):
     s.warp("lp1 104")
     s.warp("lp1 223")
     skip_demos(s)
+    # Runner 2026-11-28: hint 1/5 is global (a mission start keeps wanted + seen pairs): after hint_s223 (page 6 shown)
+    # it was still set and boarding set nothing. Before, that scenario's last warp was a checkpoint Retry that rolled the
+    # global words back; now it is a mission start. Clear it here: 1/5 (wanted) first, then 2/5 (seen); the other
+    # order leaves 1/5 without 2/5 for a frame and LP1's globalHints shows page 6 at once (it did, 11-28 LP2n).
+    for kind in (1, 2):
+        s.call("mission", "flag", str(kind), "5", "0")
     s.sleep(2.0)
     seq = s.event_seq()
     rows = board(s, (BAY_VS[0], BAY_VS[1] + 40, BAY_VS[2] - 170), 5.0)

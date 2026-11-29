@@ -34,9 +34,9 @@ def run(s):
     s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
     s.party(False)
     s.cleanups.append(lambda: s.party(True))
-    st = s.call("mission", "status")
-    if st.get("stage") != "s223":
-        s.warp("lp1 223")
+    # Runner 2026-11-28: always a fresh s223 (it used to keep whatever s223 state an earlier scenario left: after one
+    # that ended past h31 the squad was spent / asleep); lib.warp makes a same-stage warp a mission start
+    s.warp("lp1 223")
     for _ in range(40):
         d = s.call("mission", "demo")
         if d.get("state") == "playing":

@@ -47,12 +47,26 @@ def run(s):
 
 Helpers on `s` (`lib.py`): `call` / `ok` (raises on an error answer), `read(target)` (fields, struct paths
 `player.mLife`, `unit:u17.mPos`, `@g_sCamera.mPause`, raw `@addr:type`), `write(target, value, unsafe=)`, `ini(key, v)`,
-`pos()`, `teleport(x, y, z, settle=)`, `units(*args)`, `warp(where)` (waits for the load; for LP1 stages also for the
-mission's checkpoint teleport + 2 s, else your teleport is undone), `party(on)`, `pause()` / `resume()` / `step(n)` /
+`pos()`, `teleport(x, y, z, settle=)`, `units(*args)`, `warp(where, fresh=None, demos=False)` (waits for the load; for
+LP1 stages also for the mission's checkpoint teleport + 2 s, else your teleport is undone; see "LP1 warps" below), `party(on)`, `pause()` / `resume()` / `step(n)` /
 `time(...)`, `shot()`, `wait(target, op, value)`, `wait_frames(n)`, `event_seq()`, `wait_event(kind, since=, **match)`,
 `events(since)`, `snap(name, *targets)` / `diff(name, tol)`, `sample(fn, seconds)`, `number(name, v, unit)`,
 `check(name, cond, **details)`. Door features they use: `notes\door.md` ("Reads by field name ...", "Time control",
 "wait").
+
+## LP1 warps: a mission start, never an inherited checkpoint (Runner, 2026-11-28)
+
+A plain warp to the LP1 stage you are on is LP1's checkpoint Retry (flags from the checkpoint, groups awake at it not made
+again). That made s223 scenarios fail by order (after one that left s223 at h31 / zone s5). Now `s.warp("lp1 <n>")`:
+- `fresh=None` (default): a mission start (`mission fresh`) whenever it would otherwise be that Retry (you are on the stage
+  and its checkpoint is there; checked again after the load). Warps to another stage are as before (another mission =
+  a start; a stage of the same mission carries its flags).
+- `fresh=False`: keep LP1's Retry, for scenarios that test it (s223_doors_start steps 3 and 5). `fresh=True`: always fresh.
+- `demos=False` (default): the load plays no opening cut-scenes (`mission demo nointro`, one shot), first after a copy
+  start or not. `demos=True` lets s223's d22x06 / d22x00 play. Skip loops in older scenarios stay harmless.
+- Each LP1 warp logs `warp lp1 223: on s223 at checkpoint h31 -> mission start` and is kept in `s.warps`. The runner logs
+  each scenario's start (`start: s223, mission 0, checkpoint h31, 13 = 0x...`) and puts "start" and "warps" in the JSON.
+- `run.py --only a,b,c` runs in the order given (to replay an order that failed).
 
 ## The suite (ported from teammates' scripts)
 

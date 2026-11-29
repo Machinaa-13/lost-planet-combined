@@ -44,5 +44,6 @@ void Lp1DemoScreenUp();                      // Cine5 2026-11-25: the flow's nex
 bool Lp1DemoHolding();                       // Cine5 2026-11-25: black held after a mission's closing demos
                                              // (ui_intermission: fade in from black, as LP1)
 
-// ---- door (mission_door.cpp): mission demo [status] | demo play <name> | demo skip
+// ---- door (mission_door.cpp): mission demo [status] | demo play <name> | demo skip | demo nointro (Runner 2026-11-28:
+//      the next LP1 stage load plays no opening demos; one shot, 120 s; scenarios\lib.py warp sends it by default)
 door::Json Lp1DemoJson();

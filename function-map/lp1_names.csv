@@ -646,3 +646,5 @@ address,kind,namespace,name,confidence,evidence
 0x004E4170,function,,effectType6PathInit,high,"GreenEye2 2026-11-29: path length +0x150 +- +0x154 / segments, -> path builder 0x004E4340"
 0x00C521C8,label,,str_gXfLightMapScale,high,GreenEye2 2026-11-29: name of shader param slot 0x00D47DA4 (the character glow colour = XfSamplerLightMap scale)
 0x00D47DA4,label,,g_paramLightMapScale,high,GreenEye2 2026-11-29: shader param slot of gXfLightMapScale (set 0x00470780; written by uCharacter::vfunc_19 0x0070A900)
+0x007007B0,function,uCoord,yawAngleToPoint,medium,"thiscall (unit; point*): yawAngleTo(unit +0x40 quat, unit +0x30 pos, point), 4096 per turn; cThinkNpc cond 9 (facing the move target within b) (Squad9 2026-11-29)"
+0x00686170,function,uCharacter,getTargetPoint,medium,"thiscall (unit; out*): copies unit +0xC80..+0xC88 (the NPC move / turn target point) (Squad9 2026-11-29)"

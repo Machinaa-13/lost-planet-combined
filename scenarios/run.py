@@ -12,6 +12,11 @@
 - Stops cleanly between scenarios when work\\STOP exists.
 - Before each scenario the runner resets god off, notarget off, party on (only what differs; logged as "reset: ...",
   kept in the JSON as "reset"), so a scenario that leaves them on can't break the next one (Safety, 2026-11-26).
+- It also logs where the scenario starts ("start: s223, mission 0, checkpoint h31, 13 = 0x...", from `mission status`;
+  JSON "start") and what each LP1 warp of the scenario was (lib.py warp: "lp1 223: on s223 at checkpoint h31 -> mission
+  start"; JSON "warps"). An LP1 warp to the stage you are on starts the mission fresh by default (lib.py, Runner
+  2026-11-28): no scenario inherits the checkpoint an earlier one left; retry tests pass fresh=False.
+- --only a,b,c runs them in that order (a name ending in "_" is a prefix: its files sorted, at its place).
 """
 import argparse
 import ctypes
@@ -193,12 +198,51 @@ def reset_state(copy, agent):
     return {"changed": done, "notes": notes}
 
 
+def start_state(copy, agent):
+    """Runner 2026-11-28: where the scenario starts: the LP1 stage, mission, checkpoint and its flag word 13 (s223's
+    13/23 = 0x100 is the 'past h31' bit that broke s223 scenarios after a late one). One line; never fails the run."""
+    def call(*a):
+        return door.call(*a, instance=copy, agent=agent)
+    out = {}
+    try:
+        st = call("mission", "status")
+        if st.get("ok", True) and not st.get("error"):
+            cp = st.get("checkpoint") or {}
+            out = {"stage": st.get("stage"), "mission": st.get("mission"),
+                   "checkpoint": cp.get("from") if cp.get("valid") else None,
+                   "checkpoint_stage": cp.get("stage") if cp.get("valid") else None,
+                   "groups_spent": st.get("groups_spent") or []}
+            if st.get("stage") not in (None, "", "(none)"):
+                fl = call("mission", "flags")
+                m = fl.get("mission") if fl.get("ok", True) else None
+                if m and len(m) > 5:
+                    out["flags13"] = m[5]
+        else:
+            out = {"error": st.get("error")}
+        a = call("status")
+        out["area"] = a.get("area") or a.get("scene")
+    except ConnectionError as e:
+        out["error"] = "door: %s" % e
+    if out.get("stage") in (None, "", "(none)"):
+        line = "no LP1 stage (area %s)" % out.get("area")
+    else:
+        line = "%s, mission %s, checkpoint %s%s%s" % (
+            out.get("stage"), out.get("mission"), out.get("checkpoint") or "none",
+            ", 13 = %s" % out["flags13"] if "flags13" in out else "",
+            ", groups spent %s" % out["groups_spent"] if out.get("groups_spent") else "")
+    if out.get("error"):
+        line += " (%s)" % out["error"]
+    say("    start: " + line)
+    return out
+
+
 def run_one(path, copy, agent):
     m = load(path)
     name = getattr(m, "NAME", os.path.basename(path))
     xfail = getattr(m, "XFAIL", None)
     say("- %s (%s)%s" % (name, os.path.basename(path), " [known: %s]" % xfail if xfail else ""))
     reset = reset_state(copy, agent)
+    start = start_state(copy, agent)
     s = lib.S(copy, agent=agent, log=say)
     t0 = time.time()
     err = None
@@ -230,7 +274,7 @@ def run_one(path, copy, agent):
     nums = " ".join("%s=%s%s" % (k, v[0], v[1]) for k, v in s.numbers.items())
     say("  %s %s (%.1f s) %s" % (verdict, name, time.time() - t0, nums))
     return {"scenario": os.path.basename(path), "name": name, "verdict": verdict, "error": err, "xfail": xfail,
-            "seconds": round(time.time() - t0, 1), "reset": reset,
+            "seconds": round(time.time() - t0, 1), "reset": reset, "start": start, "warps": list(getattr(s, "warps", [])),
             "checks": [{"name": c[0], "ok": c[1], **{k: v for k, v in c[2].items()}} for c in s.checks],
             "numbers": {k: v[0] for k, v in s.numbers.items()}}
 
@@ -247,10 +291,16 @@ def main():
     a = ap.parse_args()
     paths = find(a.target)
     if a.only:
-        want = set(x.strip() for x in a.only.split(","))
+        want = [x.strip() for x in a.only.split(",") if x.strip()]
         # Post2 2026-11-06: a name ending in "_" is a prefix (--only post_ = every post_*.py)
+        # Runner 2026-11-28: in the order given (scenario order matters: what one leaves is where the next starts)
         base = lambda p: os.path.splitext(os.path.basename(p))[0]
-        paths = [p for p in paths if base(p) in want or any(w.endswith("_") and base(p).startswith(w) for w in want)]
+        picked = []
+        for w in want:
+            for p in paths:
+                if (base(p) == w or (w.endswith("_") and base(p).startswith(w))) and p not in picked:
+                    picked.append(p)
+        paths = picked
     if a.tags:
         want = set(x.strip() for x in a.tags.split(","))
         paths = [p for p in paths if want & set(getattr(load(p), "TAGS", ()))]

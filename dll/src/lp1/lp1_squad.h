@@ -68,7 +68,8 @@ bool Lp1SquadFire(int handle, int slot);                       // LP1 cmd 0x6000
 bool Lp1SquadAdvance(int handle, int how);                     // LP1 act 0x7800 (2 run) / 0x7200 (1 walk) on the target; 0 = stand
 bool Lp1SquadFaceTarget(int handle);                           // LP1 act 0x1100 in a fight: turn to the target
 bool Lp1SquadFighting(int handle);
-bool Lp1SquadJump(int handle);                                 // LP1 act 0x0400: jump (up a low step on the way)                             // in a fight now (npcaim leaves its aim alone)
+bool Lp1SquadJump(int handle, const float* faceTo = nullptr);  // LP1 act 0x0400: jump (up a low step on the way); faceTo: jump toward it (Squad9)
+bool Lp1SquadTurn(int handle, float yawDeg, float seconds, const char* who);   // Squad9 2026-11-29: LP1 act 0x1100 out of a fight: turn on the spot in `seconds`
 
 // ---- plumbing
 void Lp1SquadInstall();                                   // from Lp1MissionInstall (mission.cpp)
