@@ -342,6 +342,7 @@ Json Handle(const Json& req) {
             Json a = Json::Array(), b = Json::Array();
             for (int i = 0; i < 3; i++) { a.push(Json((double)p.pos[i])); b.push(Json((double)p.target[i])); }
             j["pos"] = a; j["target"] = b; j["fov"] = (double)p.fov;
+            j["quakeHeld"] = (double)FreeCamQuakesHeld();   // Crumble6 2026-11-29: frames a camera shake was undone
             return j;
         }
         std::vector<float> v;

@@ -90,6 +90,16 @@ static void __fastcall hkUpdate(void* self, void* edx, void* arg) {
     ShotCamFrame(self);   // Lens 2026-11-02: door shot.hideParty
 }
 
+// Crumble6 2026-11-29: LP2's camera shake 0x008F3BD0 (fastcall on uCtrlCamera, plain RET; called at the end of
+// uCtrlCamera::vfunc_06 0x008F82E0, after the update above): the free camera's pose goes back over the shaken one
+// (the shake is scaled by the camera's distance from your character: +-4 m at 160 m, s111-VI21).
+using Quake_t = void(__fastcall*)(void*);
+static Quake_t oQuake;
+static void __fastcall hkQuake(void* self) {
+    oQuake(self);
+    FreeCamQuakeAfter(self);
+}
+
 // ---------------------------------------------------------------- results
 struct Stat { unsigned samples = 0, mismatches = 0; std::string first; };
 static CRITICAL_SECTION g_lock;
@@ -221,6 +231,8 @@ void InstallAll() {
     g_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (verify || DevEnabled() || DoorEnabled() || FirstPersonNeedsCameraHook())  // the dev door reads the camera / player through it; Visor 2026-11-05: first person
         HookCode((void*)0x008EA630, (void*)hkUpdate, (void**)&oUpdate, "camera update 0x008EA630 (situations, dev tools)");
+    if (DevEnabled() || DoorEnabled())   // Crumble6 2026-11-29: the free camera stays still through a camera shake
+        HookCode((void*)0x008F3BD0, (void*)hkQuake, (void**)&oQuake, "camera shake 0x008F3BD0 (free camera holds its pose, Crumble6)");
     int used = 0;
     for (Info* i : Registry()) {
         wchar_t group[64], name[96];
