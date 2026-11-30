@@ -15,6 +15,7 @@
 #include "../door/json.h"
 #include "mission.h"
 #include <cstdint>
+#include <intrin.h>   // Tracer 2026-11-29: _AddressOfReturnAddress
 #include <cstdio>
 #include <map>
 #include <mutex>
@@ -47,6 +48,7 @@ SePlay_t oSePlay = nullptr;
 std::mutex g_seLock;
 std::map<std::string, double> g_seLast;
 void __fastcall hkSePlay(BYTE* snd, void* edx, BYTE* res, int req, int owner, int a4, int a5) {
+    { void TracerNoteCaller(void*); TracerNoteCaller(_AddressOfReturnAddress()); }   // Tracer 2026-11-29: exact caller for door `who` (dev/tracer.cpp)
     // Sound6 2026-11-26: LP2 class banks LP1's motion SEs replace (lp1_unitsfx.cpp); Sound10: + the request number
     bool Lp1UnitSfxDropReq(const BYTE* res, int req, bool at);
     if (res && Lp1UnitSfxDropReq(res, req, false)) return;
@@ -76,6 +78,7 @@ void __fastcall hkSePlay(BYTE* snd, void* edx, BYTE* res, int req, int owner, in
 using SePlayAt_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, const float* pos, int a5, int a6);
 SePlayAt_t oSePlayAt = nullptr;
 void __fastcall hkSePlayAt(BYTE* snd, void* edx, BYTE* res, int req, int owner, const float* pos, int a5, int a6) {
+    { void TracerNoteCaller(void*); TracerNoteCaller(_AddressOfReturnAddress()); }   // Tracer 2026-11-29: exact caller for door `who` (dev/tracer.cpp)
     void Lp1SoundLoopNoteRequest(const void* res, int req);   // Loop 2026-11-29: lp1_soundloop.cpp (a fresh request of a bank)
     if (res) Lp1SoundLoopNoteRequest(res, req);
     // Sound 2026-11-24: LP2 sounds LP1 replaces on its stages (not logged: lp1_objsfx.cpp: LP2's own uOm8601 request 80)

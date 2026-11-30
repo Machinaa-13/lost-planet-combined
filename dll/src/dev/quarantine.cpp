@@ -209,10 +209,30 @@ void QuarantineInstall() {
         g_hold, (unsigned)kPattern);
 }
 
+// Tracer 2026-11-29: the blocks held now, for the stale-pointer sweep (dev\tracer.cpp): data [lo, hi) (up to the next
+// block's header), the class that lived there, seconds since its free. Returns the count (at most max).
+struct QuarantineBlock { DWORD lo, hi; double freedAgo; char cls[48]; };
+int QuarantineSnapshot(QuarantineBlock* out, int max, bool* on, long* heldTotal) {
+    if (on) *on = g_on && oFree;
+    std::lock_guard<std::mutex> l(g_l);
+    if (heldTotal) *heldTotal = g_heldN;
+    int n = 0;
+    double now = Now();
+    for (const Held& h : g_held) {
+        if (n >= max) break;
+        QuarantineBlock& q = out[n++];
+        q.lo = (DWORD)(uintptr_t)h.p; q.hi = (DWORD)(uintptr_t)h.next; q.freedAgo = now - h.t;
+        strncpy_s(q.cls, h.cls.c_str(), _TRUNCATE);
+    }
+    return n;
+}
+
 namespace door {
+Json StaleSweepCommand(const std::vector<std::string>& args);   // Tracer 2026-11-29: dev\tracer.cpp ("quarantine sweep")
 Json QuarantineCommand(const std::vector<std::string>& args) {
     door::Json j = door::Json::Object();
     std::string a = args.empty() ? "" : door::Lower(args[0]);
+    if (a == "sweep") return StaleSweepCommand(args);   // Tracer 2026-11-29
     if (a == "off") g_on = false;
     else if (a == "on" && oFree) g_on = true;
     j["ok"] = true;

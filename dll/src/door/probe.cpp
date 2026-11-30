@@ -1227,6 +1227,20 @@ Json StatusJ() {
 }  // namespace
 
 // ================================================================ door-facing API (door.cpp / fields.cpp, marked lines)
+// Tracer 2026-11-29: a unit ref / address -> the live unit and its class (door `who u123`, `quarantine sweep plant`)
+bool ProbeUnitRef(const std::string& ref, uint8_t** addr, std::string* cls, std::string* why) {
+    int c = -1;
+    uint32_t serial = 0;
+    if (!TypesReady(why) || !UnitByRef(ref, addr, &c, &serial, why)) return false;
+    if (cls) *cls = c >= 0 ? g_t.c[c].name : "?";
+    return true;
+}
+std::string ProbeClassName(const void* obj) {   // Tracer 2026-11-29: class of an object by its vtable ("" = unknown)
+    std::string why;
+    if (!obj || !TypesReady(&why)) return "";
+    int c = ClassOfObject((const uint8_t*)obj);
+    return c >= 0 ? g_t.c[c].name : "";
+}
 bool ProbeIsPath(const std::string& name) {
     if (name.empty()) return false;
     if (name.rfind("unit:", 0) == 0) return true;

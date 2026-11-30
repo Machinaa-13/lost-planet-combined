@@ -68552,6 +68552,11 @@ address,kind,namespace,name,confidence,evidence
 0x00ce3c70,function,,spawnTengPickup,high,"uOm7000 from record 0x017D2A90 through cObjSetControl::spawnOm, +0xB74 = life (GreenEye2 2026-11-29)"
 0x00834890,function,sPlanet2Sound,playSeAt,medium,"Loop 2026-11-29: (res, request, owner, pos, unitKind): request offset by unit kind (0x0082BCD0), positional SE 0x00577060 (+ 0x008345C0); the MG shot helper 0x00CCF7D0 goes through it"
 0x00cd1f00,function,,mgShotSe,medium,"Loop 2026-11-29: the MG shot SE: request 2 (0x00834890 kind 2) when the owner is local / a test flag, else WP_10 24 / 29 / 34 (or 41 / 46 / 51 when owner +0xCD0 == 3 and +0xCE2 != 1) through 0x00CCF7D0"
+0x0057d740,function,sSound,queueStream,high,"twin of sSound::queueSe 0x0057D670: EAX = request, 9 stack args, RET 0x24, enters +0x3CEF0, stores into the 0x80 x 0x34 stream queue at +0x3B4E0 (count +0x3CEE4); called by the stream request 0x005778F0 (type 1) and the stream stop / level wrappers (Tracer 2026-11-29)"
+0x005778f0,function,sSound,requestStream,high,"thiscall (rSoundStreamRequest*, request, owner, 0, 0), RET 0x14: queueStream type 1 sub 0; title / area BGM / jukebox (notes\engine\sound.md; Tracer 2026-11-29)"
+0x00577060,function,sSound,requestSeAt,high,"thiscall (rSoundRequest*, request, owner, const float pos[4], a, b), RET 0x18: queueSe type 1 sub 1 (notes\engine\sound.md 'SE at a position'; Tracer 2026-11-29)"
+0x00577090,function,sSound,requestSeAttached,high,"thiscall (rSoundRequest*, request, owner, unit, joint, a, b), RET 0x1C: queueSe type 1 sub 2, unit + joint in the 16-byte position (Tracer 2026-11-29)"
+0x00ddfb80,function,uPlanetEffectVFR,uPlanetEffectVFR2,high,"calls uEffect::uEffect then writes vtable 0x01609BB8 (uPlanetEffectVFR); 9 callers incl. sPlanetEffectVFR::createEffect; the uEffect ctor's only caller in live s104 traces (Tracer 2026-11-29)"
 address,kind,namespace,name,confidence,evidence
 0x004010d0,function,cSystem,getDTI,high,"mov eax, &cSystem::DTI; ret"
 0x00401500,function,sNetworkLibraryXbox,vfunc_22,high,vtable slot 22 of sNetworkLibraryXbox

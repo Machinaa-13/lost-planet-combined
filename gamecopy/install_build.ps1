@@ -38,4 +38,10 @@ if (Test-Path "$Build\LPC.sym") { Copy-Item "$Build\LPC.sym" "$g\LPC.sym" -Error
 if ($Copy -ne 'LP2' -and (Test-Path "$Build\LPC.types") -and (Test-Path "$g\LPC.types")) { Remove-Item "$g\LPC.types" -Force -ErrorAction SilentlyContinue }  # Smooth 2026-11-06
 if (Test-Path "$Build\LPC.types") { Copy-Item "$Build\LPC.types" "$g\LPC.types" -ErrorAction SilentlyContinue }  # Probe 2026-11-06
 foreach ($m in Get-ChildItem "$Build\lpc_*.dll" -ErrorAction SilentlyContinue) { Copy-Item $m.FullName (Join-Path $g $m.Name) -ErrorAction SilentlyContinue }
+# Tracer 2026-11-29: our PDBs next to the DLLs, so door `who` / `quarantine sweep` / watch --stack name our own frames and
+# globals (dev\tracer.cpp loads them from the game folder, never from the build folder: a PDB held open there would
+# make the next build fail). The module's PDB has a per-build name (mod\lpc_game_HHMMSS.pdb): the newest one.
+if (Test-Path "$Build\dinput8.pdb") { Copy-Item "$Build\dinput8.pdb" "$g\dinput8.pdb" -ErrorAction SilentlyContinue }
+$modPdb = Get-ChildItem "$Build\mod\lpc_game_*.pdb" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+if ($modPdb) { Copy-Item $modPdb.FullName (Join-Path $g $modPdb.Name) -ErrorAction SilentlyContinue }
 "installed $Build into game\$Copy ($how)"
