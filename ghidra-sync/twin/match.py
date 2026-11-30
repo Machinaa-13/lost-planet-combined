@@ -9,6 +9,7 @@ Inputs (made by run_twin.py, all under work\\scratch\\twin\\ unless noted):
   work\\ghidra-sync\\merged_lp2.csv / merged_lp1.csv    Ledger's one names source (falls back to function_map.csv /
                                                        lp1_names.csv when missing)
 Passes (each accepts only one-to-one pairs; later passes see only still-unmatched functions):
+  hand           (round 2) function-map\\twin_hand.csv: pairs teammates found by hand (seeds; left out with --no-hand)
   dti            getDTI / MyDTI::newInstance / ctor of the same MT class name
   vtable         per class, LP1 and LP2 vtables aligned by dynamic programming (slots may shift between versions);
                  a pair needs the majority of its votes on both sides
@@ -17,19 +18,24 @@ Passes (each accepts only one-to-one pairs; later passes see only still-unmatche
   bsim           mutual best BSim neighbour among unmatched functions, with a margin over the runner-up
   exact_mnemonic identical mnemonic sequence, unique on both sides (VT "exact function mnemonics")
   callgraph      callees (DP-aligned in call order) and callers of matched pairs (VT "function reference")
+  callgap        (round 2) the only unmatched callee between the same two matched calls, voted by >= 2 matched
+                 callers, no similarity floor: catches functions LP2 rewrote (class/role check still applies)
+  bsim_class     (round 2) BSim mutual best >= 0.5 inside the same MT class pair (medium / low only)
+  vtgap          (round 2) vtable slots between two matched slots, same gap size on both sides, paired by position
   dataref        functions referencing the same matched globals (VT "data reference"); globals matched through pairs
   thunk          jump thunks whose targets are a matched pair
 Library code (LP2 bucket msvc / havok / scaleform / dx_other / static_init) goes through the same passes with stricter
 thresholds and is labelled with its bucket.
 Outputs (work\\function-map\\): lp1_from_lp2.csv, lp2_from_lp1.csv, lp1_lp2_pairs.csv, lp1_lp2_classes.csv;
          report in scratch\\twin\\match_report.txt
-Usage: python match.py
+Usage: python match.py [--no-hand]   (--no-hand: validation run without the hand seeds, pair list into scratch only)
 """
 import collections, csv, glob, math, os, re, sys, time
 
 ROOT = r"D:\Lost Planet Combined"
-WORK = os.path.join(ROOT, "work")
-SCR = os.path.join(WORK, "scratch", "twin")
+# the work tree this script lives in (main checkout or a teammate worktree); scratch is always the main one (gitignored)
+WORK = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SCR = os.path.join(ROOT, "work", "scratch", "twin")
 FM = os.path.join(WORK, "function-map")
 SYNC = os.path.join(WORK, "ghidra-sync")
 csv.field_size_limit(10 ** 9)
@@ -38,6 +44,7 @@ DEFAULT_RE = re.compile(r"^(FUN|thunk_FUN|LAB|DAT|SUB|UNK|switchD|caseD|PTR)_[0-
 STRUCT_RE = re.compile(r"^(vfunc_\d+|shared_[0-9a-f]+|thunk_vfunc_\d+)$")
 VF_RE = re.compile(r"^vfunc_(\d+)(_.*)?$")
 T0 = time.time()
+NO_HAND = "--no-hand" in sys.argv
 
 
 def say(*a):
@@ -138,7 +145,7 @@ def load_names_lp2(F2):
         if r.get("kind", "function") != "function":
             continue
         nm = r["name"]
-        if not nm or DEFAULT_RE.match(nm) or nm.startswith("thunk_FUN_") or "ledgerTest" in nm:
+        if not nm or DEFAULT_RE.match(nm) or nm.startswith("thunk_FUN_") or "ledgerTest" in nm or r.get("origin") == "twin":
             continue
         names[H(r["address"])] = (r["namespace"], nm, os.path.basename(src))
     return names
@@ -152,7 +159,8 @@ def load_names_lp1(F1):
     for p in [os.path.join(FM, "lp1_names.csv"), os.path.join(SYNC, "merged_lp1.csv")]:
         if os.path.exists(p):
             for r in rd(p):
-                if r.get("kind", "function") == "function" and r["name"] and "ledgerTest" not in r["name"]:
+                if (r.get("kind", "function") == "function" and r["name"] and "ledgerTest" not in r["name"]
+                        and r.get("origin") != "twin"):  # our own earlier output must not count as an existing name
                     names[H(r["address"])] = (r["namespace"], r["name"], os.path.basename(p))
     return names
 
@@ -296,7 +304,7 @@ def lp1_struct_names(dti1, slots1, parent1, F1):
 
 
 # ---------------------------------------------------------------- matcher
-STRONG = {"dti", "vtable", "exact_bytes", "unique_string", "thunk"}
+STRONG = {"dti", "vtable", "exact_bytes", "unique_string", "thunk", "hand"}
 TEMPLATE_ROLES = {"dtor", "newInstance", "ctor", "getDTI"}
 
 
@@ -376,6 +384,8 @@ class Matcher:
         sig = min(f1.selfsig, f2.selfsig) if f1.vec is not None and f2.vec is not None else 0
         if method == "dti":
             return 0.99
+        if method == "hand":
+            return 0.99
         if method == "thunk":
             return 0.97
         if method == "exact_bytes":
@@ -390,6 +400,15 @@ class Matcher:
             if support >= 2:
                 return min(0.99, 0.90 + 0.03 * support + 0.05 * max(0.0, s - 0.3))
             return 0.92 if s >= 0.8 else (0.8 if s >= 0.5 else 0.7)
+        if method == "bsim_class":
+            return max(0.0, min(0.89, 0.6 + 0.6 * (s - 0.5)))  # never applied by itself (medium at best)
+        if method in ("callgap", "vtgap"):
+            # Twin round 2: the only candidate in the same gap between already-matched calls, voted by several
+            # matched callers; code may have changed a lot (hand-found pairs like the sSound SE requests)
+            c = 0.55 + 0.1 * min(support, 4) + 0.15 * max(0.0, s - 0.5)
+            if small < 6:
+                c -= 0.1
+            return max(0.0, min(0.97, c))
         base = {"bsim": 0.55, "exact_mnemonic": 0.7, "callgraph": 0.5, "dataref": 0.5}.get(method, 0.5)
         c = base + 0.45 * max(0.0, (s - 0.6) / 0.4)
         if method in ("callgraph", "dataref"):
@@ -415,9 +434,14 @@ class Matcher:
             self.rejected[method] += 1
             return False
         f1, f2 = self.F1[a], self.F2[b]
+        if method in ("callgap", "vtgap"):
+            lo, hi = sorted((max(f1.size, 1), max(f2.size, 1)))
+            if hi > 6 * lo or (lo <= 8 and hi > 24):  # a getter vs a big function: not the same thing
+                self.rejected[method + "_size"] += 1
+                return False
         m = ("lib_" + method) if self.lib(b) else method
         c = self.conf(method, s, support, f1, f2)
-        if self.one_sided_virtual(a, b):
+        if method != "hand" and self.one_sided_virtual(a, b):
             c = min(c, 0.84)  # never applied automatically (medium at best)
             m += "_1v"
         self.m12[a], self.m21[b] = b, a
@@ -620,6 +644,91 @@ def dp_align(A, B, F1, F2, thr):
 
 
 
+def vtgap_votes(M, slots1, slots2, F1, F2):
+    """Twin round 2: per class pair, both vtables aligned on slots whose functions are already a pair; a gap
+    between two such anchors with the same number (1..4) of slots on both sides pairs its free slots by position.
+    Votes from every class pair (inherited slots vote in many classes), purity 60% like the vtable pass."""
+    votes = collections.Counter()
+    tot1, tot2 = collections.Counter(), collections.Counter()
+    for c1, c2 in M.classmap.items():
+        A, B = slots1.get(c1, []), slots2.get(c2, [])
+        if not A or not B:
+            continue
+        pos2 = {}
+        for j, y in enumerate(B):
+            pos2.setdefault(y, j)
+        anchors, last = [], -1
+        for i, x in enumerate(A):
+            y = M.m12.get(x) if x is not None else None
+            j = pos2.get(y) if y is not None else None
+            if j is not None and j > last:
+                anchors.append((i, j))
+                last = j
+        if not anchors:
+            continue
+        anchors.append((len(A), len(B)))
+        for (i0, j0), (i1, j1) in zip(anchors, anchors[1:]):
+            if i1 - i0 != j1 - j0 or not 2 <= i1 - i0 <= 5:
+                continue
+            for x, y in zip(A[i0 + 1:i1], B[j0 + 1:j1]):
+                if x is None or y is None or x not in F1 or y not in F2:
+                    continue
+                tot1[x] += 1
+                tot2[y] += 1
+                if M.free1(x) and M.free2(y):
+                    votes[(x, y)] += 1
+    out = {}
+    for (x, y), k in votes.items():
+        if k * 10 >= tot1[x] * 6 and k * 10 >= tot2[y] * 6:
+            out[(x, y)] = (sim(F1[x], F2[y]), k + 1)  # +1: the slot position itself is evidence
+    return out
+
+
+def callgap_votes(M, F1, F2, min_conf=0.75):
+    """Twin round 2 (VT "function reference" without a similarity floor): for every matched pair whose
+    confidence is >= min_conf, align both callee lists on their already-matched callees; where a gap between two
+    anchors holds the same number (1..3) of unmatched callees on both sides, they pair up by position. Returns
+    {(a, b): (sim, votes)} with votes counted once per voting pair, plus the total votes per side for purity."""
+    votes = collections.Counter()
+    tot1, tot2 = collections.Counter(), collections.Counter()
+    for a, b in list(M.m12.items()):
+        if M.info[a][3] < min_conf:
+            continue
+        A = [x for x in dict.fromkeys(F1[a].callees) if x in F1]
+        B = [y for y in dict.fromkeys(F2[b].callees) if y in F2]
+        if not A or not B:
+            continue
+        pos2 = {y: j for j, y in enumerate(B)}
+        anchors, last = [], -1
+        for i, x in enumerate(A):
+            y = M.m12.get(x)
+            j = pos2.get(y) if y is not None else None
+            if j is not None and j > last:
+                anchors.append((i, j))
+                last = j
+        anchors = [(-1, -1)] + anchors + [(len(A), len(B))]
+        seen = set()
+        for (i0, j0), (i1, j1) in zip(anchors, anchors[1:]):
+            U1 = [x for x in A[i0 + 1:i1] if M.free1(x)]
+            U2 = [y for y in B[j0 + 1:j1] if M.free2(y)]
+            if not U1 or not U2:
+                continue
+            if len(U1) == len(U2) and len(U1) <= 3:
+                for x, y in zip(U1, U2):
+                    if (x, y) not in seen:
+                        seen.add((x, y))
+                        votes[(x, y)] += 1
+            for x in U1:
+                tot1[x] += 1
+            for y in U2:
+                tot2[y] += 1
+    out = {}
+    for (x, y), k in votes.items():
+        if k >= 2 and k * 10 >= tot1[x] * 6 and k * 10 >= tot2[y] * 6:
+            out[(x, y)] = (sim(F1[x], F2[y]), k)
+    return out
+
+
 def main():
     say("loading exports")
     F1 = load_funcs(os.path.join(SCR, "export", "lp1_funcs.tsv"))
@@ -678,6 +787,17 @@ def main():
             n += 1
     stats["dti"] = n
     say("dti: %d" % n)
+
+    # ---- pass hand (Twin round 2): pairs teammates verified by hand (function-map/twin_hand.csv, kind exact);
+    # they seed the call-graph passes. `python match.py --no-hand` leaves them out (twins.py measures precision on
+    # that run: scratch/twin/pairs_nohand.csv)
+    n = 0
+    if not NO_HAND and os.path.exists(os.path.join(FM, "twin_hand.csv")):
+        for r in rd(os.path.join(FM, "twin_hand.csv")):
+            a, b = H(r["lp1_addr"]), H(r["lp2_addr"])
+            if r.get("kind") == "exact" and a in F1 and b in F2 and M.accept(a, b, "hand", sim(F1[a], F2[b]), 1, check=False):
+                n += 1
+    stats["hand"] = n
 
     # ---- pass vtable (same class names)
     n, nv = vtable_pass(M, [(c, c) for c in common], slots1, slots2, F1, F2)
@@ -794,6 +914,16 @@ def main():
                     cand[(a, b)] = (s, 1)
         nb = M.resolve(cand, "bsim", 0.70, margin=0.04)
         stats["bsim"] = stats.get("bsim", 0) + nb
+        # Twin round 2: weaker BSim mutual best when both functions sit in the SAME MT class (by each game's own
+        # vtables, through the class map): the class narrows the field, so 0.5 similarity is enough (medium / low)
+        candc = {}
+        for (a, b), v in cand.items():
+            c1, c2 = cls_of(struct1.get(a)), cls_of(struct2.get(b))
+            if c1 and c2 and M.classmap.get(c1) == c2 and min(F1[a].ninstr, F2[b].ninstr) >= 8:
+                candc[(a, b)] = v
+        nbc = M.resolve(candc, "bsim_class", 0.50, margin=0.05, lib_extra=0.0)
+        stats["bsim_class"] = stats.get("bsim_class", 0) + nbc
+        nb += nbc
         if it == 0:
             mn1, mn2 = uniq("mmd5", F1, 12), uniq("mmd5", F2, 12)
             n = 0
@@ -827,6 +957,12 @@ def main():
         cand2 = {k: v for k, v in cand.items() if v[1] >= 2}
         nc += M.resolve(cand2, "callgraph", 0.5, margin=0.0, min_support=2)
         stats["callgraph"] = stats.get("callgraph", 0) + nc
+        ng = M.resolve(callgap_votes(M, F1, F2), "callgap", 0.0, margin=0.0, min_support=2, lib_extra=0.0)
+        stats["callgap"] = stats.get("callgap", 0) + ng
+        nv = M.resolve(vtgap_votes(M, slots1, slots2, F1, F2), "vtgap", 0.3, margin=0.0, min_support=2, lib_extra=0.0)
+        stats["vtgap"] = stats.get("vtgap", 0) + nv
+        nc += nv
+        nc += ng
         # dataref: globals matched through pairs (same-length global lists), then functions sharing them
         gv = collections.Counter()
         for a, b in M.m12.items():
@@ -887,6 +1023,13 @@ def main():
                 n += 1
     stats["thunk"] = n
     say("thunk: %d; total matched %d; rejected by class/role check: %s" % (n, len(M.m12), dict(M.rejected)))
+    if NO_HAND:  # validation run: only the pair list, into scratch
+        wcsv(os.path.join(SCR, "pairs_nohand.csv"), ["lp1_address", "lp2_address", "method", "similarity", "confidence", "band"],
+             [{"lp1_address": "0x%08X" % a, "lp2_address": "0x%08X" % b, "method": M.info[a][0],
+               "similarity": "%.3f" % M.info[a][1], "confidence": "%.2f" % M.info[a][3], "band": band(M.info[a][3])}
+              for a, b in sorted(M.m12.items())])
+        say("--no-hand: wrote %s only" % os.path.join(SCR, "pairs_nohand.csv"))
+        return
     write_classmap(M, set(common))
     write_outputs(M, F1, F2, names1, names2, struct1, bucket2, stats, slots1, slots2)
 
@@ -895,6 +1038,15 @@ def write_classmap(M, common):
     rows = [{"lp1_class": c1, "lp2_class": c2, "how": "same name" if c1 in common else "learned"}
             for c1, c2 in sorted(M.classmap.items())]
     wcsv(os.path.join(FM, "lp1_lp2_classes.csv"), ["lp1_class", "lp2_class", "how"], rows)
+
+
+def names_ok(method, c, s):
+    """a name moves across only at high confidence; a gap-voted pair (callgap / vtgap) whose code differs a lot
+    (similarity < 0.5) is the right twin but may do something else now (LP1 MT19937 vs LP2 xorshift128 rand):
+    no name transfer, the pair stays in twins.csv"""
+    if c < 0.9:
+        return False
+    return not (("callgap" in method or "vtgap" in method) and s < 0.5)
 
 
 def band(c):
@@ -939,7 +1091,13 @@ def write_outputs(M, F1, F2, names1, names2, struct1, bucket2, stats, slots1, sl
         r = {"lp1_address": "0x%08X" % a, "lp2_address": "0x%08X" % b, "name": name, "namespace": ns,
              "method": method, "similarity": "%.3f" % s, "confidence": "%.2f" % c, "band": band(c),
              "support": sup, "bucket": bk, "name_source": src, "lp2_name": ("%s::%s" % n2[:2]) if n2 else "",
-             "lp1_name": ("%s::%s" % names1[a][:2]) if a in names1 else "", "apply": "yes" if c >= 0.9 else "no"}
+             "lp1_name": ("%s::%s" % names1[a][:2]) if a in names1 else "", "apply": "yes" if names_ok(method, c, s) else "no"}
+        if r["apply"] == "no" and st1:
+            # the pair is not sure enough to carry LP2's meaning, but LP1's own MT structure is true whatever the
+            # pair's band (round 1 applied these too)
+            r["name"], r["namespace"], r["name_source"], r["apply"] = st1[1], st1[0], "lp1_dti", "yes"
+        elif src == "lp1_dti":
+            r["apply"] = "yes"
         rows_all.append(r)
         if name and not (a in names1 and not DEFAULT_RE.match(names1[a][1])):
             rows.append(r)  # LP1 names that already exist stay (Ledger's merge decides on conflicts)
@@ -959,7 +1117,7 @@ def write_outputs(M, F1, F2, names1, names2, struct1, bucket2, stats, slots1, sl
                     nm = "%s_%s" % (n2[1], sem)
                 rev.append({"lp2_address": "0x%08X" % b, "lp1_address": "0x%08X" % a, "name": nm, "namespace": ns2,
                             "method": method, "similarity": "%.3f" % s, "confidence": "%.2f" % c, "band": band(c),
-                            "apply": "yes" if c >= 0.9 else "no",
+                            "apply": "yes" if names_ok(method, c, s) else "no",
                             "lp2_current": ("%s::%s" % n2[:2]) if n2 else F2[b].name, "lp1_origin": n1[2]})
     # LP1-only structural names (classes LP2 lacks or functions not matched)
     for a, st in sorted(struct1.items()):
