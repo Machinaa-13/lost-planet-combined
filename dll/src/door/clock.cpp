@@ -477,6 +477,7 @@ extern "C" bool LpcClockField(const char* name, double* v) {  // fields.cpp: tim
 Json ClockCommand(const std::vector<std::string>& args, const std::string& agent, bool unsafe) {
     auto err = [](const std::string& e) { Json j = Json::Object(); j["ok"] = false; j["error"] = e; return j; };
     std::string sub = args.size() ? Lower(args[0]) : "";
+    if (sub == "freeze") sub = "pause"; else if (sub == "unfreeze") sub = "resume"; else if (sub == "slow") sub = "scale";  // Rewind aliases
     std::string a1 = args.size() > 1 ? Lower(args[1]) : "";
     const char* usage = "time pause [all] | resume | step [N] [dt] | scale <0.05..8> | uncap on|off | "
                         "speed <0.25..8> [step dt] | speed off | draw <1..8> | seed <n> | read";

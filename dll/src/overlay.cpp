@@ -319,6 +319,7 @@ static void Panel() {
 
     QuickStartPanel();
     Lp1MissionPanel();  // Forge 2026-11-02: LP1 mission runtime
+    { void RewindPanelHost(); RewindPanelHost(); }  // Rewind: save-states / history / time (door/rewind.cpp)
     CampaignPanel();
 
     // raw table picker for developers: closed by default, the Quick start stage picker is the normal way

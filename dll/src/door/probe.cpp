@@ -1360,6 +1360,30 @@ std::string ProbeEventsRecent(double seconds, int maxN, int* n) {
     return out;
 }
 
+// Rewind 2026-11-30 (src\door\rewind.cpp): what a unit is (vtable -> LPC.types; no game code) and its door ref.
+// kind: H V A W S O E C or '-'; isChar: has uCharacterBase's life (+0x18D8) / motion layers.
+bool ProbeUnitInfo(const void* u, char* kind, bool* isChar, std::string* cls) {
+    std::string why;
+    if (!TypesReady(&why)) return false;
+    int c = ClassOfObject((const uint8_t*)u);
+    if (c < 0) return false;
+    char k = KindOf(c);
+    if (kind) *kind = k;
+    if (isChar) *isChar = k == 'O' || (g_t.idCharBase >= 0 && IsA(c, g_t.idCharBase) && (k == 'H' || k == 'V' || k == 'A'));
+    if (cls) *cls = g_t.c[c].name;
+    return true;
+}
+uint32_t ProbeSerialOf(const void* u) {  // 0 = not seen by the unit scan yet
+    std::lock_guard<std::mutex> l(g_um);
+    auto it = g_units.find((uint8_t*)u);
+    return it == g_units.end() ? 0 : it->second.serial;
+}
+bool ProbeUnitAddr(const std::string& ref, uint8_t** addr, std::string* why) {
+    int cls = -1;
+    uint32_t serial = 0;
+    return UnitByRef(ref, addr, &cls, &serial, why);
+}
+
 }  // namespace door
 
 // ================================================================ LP1 mission hook (registered from Lp1MissionInstall)

@@ -46,6 +46,8 @@ bool ProbeWants(const std::string& cmd, const std::vector<std::string>& args, co
 Json ProbeCommand(const std::string& cmd, const std::vector<std::string>& args, const Json& req, const std::string& agent);  // Probe
 void ProbeSafePoint();                                                              // Probe 2026-11-06
 void ProbeNoteLog(const char* line);                                                // Probe 2026-11-06
+Json RewindCommand(const std::string& cmd, const std::vector<std::string>& args, const std::string& agent);  // Rewind: src/door/rewind.cpp
+void RewindSafePoint();
 Json BugReportCommand(const std::vector<std::string>& args, const std::string& agent);  // Report 2026-11-29: src\dev\bugreport.cpp (bug report key)
 
 namespace {
@@ -70,7 +72,8 @@ const char* kHelp =
     "zonecolor [status]|at <x> <y> <z>|reload; "
     "snowfeel [status]|cover <0..255|auto>|rate <ticks>|reload; "  // SnowFeel 2026-11-28: snow on Wayne, kicked-up snow
     "vsmodel [status]|joints <unit addr|you>; "  // VsModel2 2026-11-26: LP1 VS models, joint dump  // Geo 2026-11-26: LP1 SceneBox effect colour per zone
-    "time pause [all]|resume|step [N] [dt]|scale <0.05..8>|uncap on|off|read; "  // Clock 2026-11-06
+    "time pause [all]|resume|step [N] [dt]|scale <0.05..8>|uncap on|off|read (freeze = pause, unfreeze = resume, slow <x> = scale); "  // Clock 2026-11-06
+    "state save|load|diff <name>|list|hash|drop <name|all>; anim <ref|you> [status]|frame <f> [layer]|release|replay [speed]|scrub <from> <to> [speed]; rewind <s>|on|off|status; snapshot take|restore|status|drop ([Dev] FullSnapshot=1); "  // Rewind
     "read frametimes; frametimes reset; "  // Smooth 2026-11-06
     "read memory|faults|spikes|netlog; memory [log]; faults [test]; spikes [read N|test <ms>|reset|selftest [N]]; netlog [status|on|off|tail N]; debugkit; "  // DebugKit 2026-11-29
     "rdoc status|capture [name] [frames]; "  // Rig 2026-11-24 ([Dev] RenderDoc=1 copies)
@@ -310,6 +313,7 @@ Json Handle(const Json& req) {
     if (cmd == "rdoc") return RdocCommand(args);  // Rig 2026-11-24: RenderDoc capture (src/dev/rdoc.cpp)
     if (DebugKitWants(cmd)) return DebugKitCommand(cmd, args);  // DebugKit 2026-11-29: memory, faults, spikes, netlog (dev\debugkit.cpp)
     if (cmd == "frametimes") return FrameTimesCommand(Lower(arg(0)));  // Smooth 2026-11-06: frametimes [read|reset]
+    if (cmd == "state" || cmd == "anim" || cmd == "rewind" || cmd == "snapshot") return RewindCommand(cmd, args, agent);  // Rewind: save-states, anim, history
     if (cmd == "time") return ClockCommand(args, agent, unsafe);  // Clock 2026-11-06: time control (src\door\clock.cpp)
     if (cmd == "fx") return FxCommand(args, agent);  // Flake 2026-11-04: LP1 effects (src\lp1\lp1_fx.cpp)
     if (cmd == "vsmodel") return VsModelCommand(args, agent);  // VsModel2 2026-11-26: LP1 VS models (src\lp1\lp1_vsmodels.cpp)
@@ -700,6 +704,7 @@ void DoorSafePoint() {
     if (!door::g_on) return;
     ClockSafePoint();  // Turbo 2026-11-29: `time draw <k>` (src\door\clock.cpp); first, away from the others' lines
     double t0 = FtNowMs();  // Smooth 2026-11-06: safe-point time per frame (dev\frametimes.cpp)
+    door::RewindSafePoint();  // Rewind: held anim layers + the 30 s history ring (off unless rewind on / [Dev] RewindRing=1); before the jobs so they see this frame
     door::GateSafePoint();
     static int probe = GetPrivateProfileIntW(L"Smooth", L"Probe", 1, (g_gameDir + L"\\LPC.ini").c_str());  // Smooth 2026-11-06 bisect switch: [Smooth] Probe=0 = no unit scan / event polls
     if (probe) door::ProbeSafePoint();  // Probe 2026-11-06: unit scan + event polls (src/door/probe.cpp)
