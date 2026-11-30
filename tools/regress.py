@@ -19,10 +19,11 @@ A run (default: main's tip), all on one copy claimed through Pipeline's pool.py 
   4. scenarios on the same running game: crash_warploop_lite (8 stage loads in and out of VSs, quarantine: stale
      writes) + every scenario tagged quick (door_probe, move_run, post_tap, s111_chain)
   5. compare with the baseline (work\scratch\baselines\regress\current.json; gitignored, game pictures):
-       views     FLIP mean vs the baseline shot above max(0.05, the baseline's own pass-to-pass FLIP + 0.04), or a flat
-                 black / white patch the baseline doesn't have, or an exposure move > 12 luma -> WORSE
+       views     FLIP mean vs the baseline shot above max(0.05, the baseline's own pass-to-pass FLIP + 0.04), or the
+                 near-black / white share of the frame up > 10 points, or an exposure move > 12 luma -> WORSE
        cues      a category count outside the baseline passes' range by more than max(2, 25 %), or a cue the baseline
-                 had in every pass missing now -> WORSE (new cue keys: listed, not counted)
+                 had in every pass missing now -> WORSE (a stage that lost one runs once more first and it counts
+                 only when both passes show it; new cue keys: listed, not counted)
        log       more new ERROR lines in a stage than the baseline + 3 -> WORSE
        scenarios PASS (or XFAIL) in the baseline, FAIL / ERROR now -> WORSE; any new crash / hang report -> WORSE
 Output: work\scratch\regress\<id>\report.md + result.json (+ shots), work\scratch\regress\latest.md. Exit 0 OK (or
