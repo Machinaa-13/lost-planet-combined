@@ -26,6 +26,7 @@
 //
 // Also here: the door command ring (the last 50 commands of every agent, reads too; a crash report ends with it).
 #include "door_internal.h"
+#include "../dev/debugkit.h"  // DebugKit 2026-11-29: DK_SCOPE
 #include "../dev/warp.h"
 #include "../dev/frametimes.h"  // Smooth 2026-11-06: limiter wait per frame
 #include "../dev/bgcopy.h"      // Smooth 2026-11-06: BgCopyYieldFps
@@ -283,6 +284,7 @@ void __fastcall hkStopBits(void* self) {
 
 void __fastcall hkHavokStep(void* self, void* edx) {
     if (g.frozenNow) return;  // no hkpWorld step, no release timer while frozen
+    DK_SCOPE("lp2: havok step");  // DebugKit 2026-11-29: spike watch (dev\spikewatch.cpp)
     oHavokStep(self, edx);
 }
 

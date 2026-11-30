@@ -6,6 +6,7 @@
 // UI draw, the game's frame limiter wait (Clock's frame-timer hook, door on only) and the real Present call.
 #include "lpc.h"
 #include "dev/frametimes.h"
+#include "dev/debugkit.h"  // DebugKit 2026-11-29: spike watch (frame boundary, scopes, blame)
 #include <algorithm>
 #include <mutex>
 #include <vector>
@@ -56,7 +57,7 @@ double g_presentMs = 0;            // the real Present of the previous frame
 double g_catWin[FT_COUNT + 1], g_catWinMax[FT_COUNT + 1];  // window sums / max per frame (last = present)
 unsigned g_logLinesWin = 0;
 
-struct Spike { double atMs; SYSTEMTIME wall; unsigned long long frame; double ms, median; double cat[FT_COUNT + 1]; std::string scene; };
+struct Spike { double atMs; SYSTEMTIME wall; unsigned long long frame; double ms, median; double cat[FT_COUNT + 1]; std::string scene; unsigned long long dkSeq; };
 std::vector<Spike> g_spikes;   // newest last, at most 200
 constexpr size_t kSpikesMax = 200;
 }  // namespace
@@ -76,12 +77,19 @@ void FrameTimesInstall() {
 }
 
 void FrameTimesAdd(int cat, double ms) {
+    if (DkSpikeOn() && cat >= 0 && cat < FT_COUNT) {  // DebugKit 2026-11-29: the same parts in the spike watch's frame
+        static const char* const kName[FT_COUNT] = {"log writes", "door safe point", "overlay / UI draw", "frame limiter"};
+        DkScopeNamed(kName[cat], ms, cat == FT_LIMITER ? "lp2: " : "ours: ");
+    }
     if (!g_on || cat < 0 || cat >= FT_COUNT) return;
     InterlockedExchangeAdd64(&g_cat[cat], (LONG64)(ms * 1000.0));
     if (cat == FT_LOG) g_logLinesWin++;
 }
 
-void FrameTimesPresentEnd(double ms) { if (g_on) g_presentMs = ms; }
+void FrameTimesPresentEnd(double ms) {
+    if (DkSpikeOn()) DkScopeNamed("present (GPU / DWM wait)", ms, "lp2: ");  // DebugKit 2026-11-29
+    if (g_on) g_presentMs = ms;
+}
 
 static void SummaryLine(double now) {  // called with g_m held
     const Stats& w = g_win;
@@ -112,6 +120,8 @@ static void SummaryLine(double now) {  // called with g_m held
 }
 
 void FrameTimesPresentBegin() {
+    unsigned long long dkSeq = DkFrameSeq();  // DebugKit 2026-11-29: the frame that ends here
+    DkFrameBoundary();                        // DebugKit 2026-11-29: spike watch frame boundary (dev\spikewatch.cpp)
     if (!g_on) return;
     double now = FtNowMs();
     double cat[FT_COUNT + 1];
@@ -151,6 +161,7 @@ void FrameTimesPresentBegin() {
         for (int i = 0; i <= FT_COUNT; i++) s.cat[i] = cat[i];
         const char* sc = CurrentScene();
         s.scene = sc ? sc : "";
+        s.dkSeq = dkSeq;  // DebugKit 2026-11-29
         g_spikes.push_back(s);
         if (g_spikes.size() > kSpikesMax) g_spikes.erase(g_spikes.begin());
     }
@@ -213,6 +224,10 @@ door::Json FrameTimesRead() {
         e["limiter"] = std::floor(s.cat[FT_LIMITER] * 100 + 0.5) / 100;
         e["present"] = std::floor(s.cat[FT_COUNT] * 100 + 0.5) / 100;
         e["scene"] = s.scene;
+        if (DkSpikeOn()) {  // DebugKit 2026-11-29: where LP2 spent it (spike watch; only frames over [Dev] SpikeMs)
+            door::Json b = DkBlameFor(s.dkSeq);
+            if (b.type != door::Json::Null) e["blame"] = b;
+        }
         sp.push(e);
     }
     j["spikes"] = sp;
