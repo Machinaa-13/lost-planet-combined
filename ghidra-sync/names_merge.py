@@ -82,7 +82,18 @@ def decide(cur, cand):
 def _rows(path):
     if not os.path.exists(path):
         return []
-    return list(csv.DictReader(open(path, encoding="utf-8")))
+    # lead 2026-11-30: tolerate a repeated header row and exact duplicate rows (two merges duplicated
+    # names_to_apply.csv; a second header made int(r["address"], 16) fail and LPC.sym silently stale)
+    out, seen = [], set()
+    for r in csv.DictReader(open(path, encoding="utf-8")):
+        if all((v or "") == k for k, v in r.items() if k is not None):
+            continue
+        key = tuple(sorted((k, v) for k, v in r.items() if k is not None))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(r)
+    return out
 
 
 def harvested(game):

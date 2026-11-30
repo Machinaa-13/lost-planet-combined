@@ -87,6 +87,8 @@ int g_frames = 0, g_rocks = 0, g_totalHits = 0;
 // registered on one, and LP1's grenade (uShellEffectA3 1300, target 0x4) and shotgun (0x1) carry neither bit.
 // [LP1Test] BreakStructureWeapons=0 (1 = Props2's 10 per bullet / 300 per blast / 50 per melee).
 int g_structWeapons = 0;
+long g_knockIgnored = 0;   // Crumble6 2026-11-29: knock-only volumes (attack data damage 0) seen and ignored
+int g_knockRule = 1;       // [LP1Test] BreakKnockVolumes=0 (1 = the old rule: every uShellA3 is a blast)
 long g_ak10Ignored = 0, g_footHits = 0;   // Crumble2 2026-11-26: Green Eye volumes without LP1's structure bit / foot shape hits
 double g_now = 0, g_loadAt = -1;
 int g_meleeKey = -1;
@@ -113,6 +115,7 @@ void ReadIni() {
     g_log = GetPrivateProfileIntW(L"LP1Test", L"BreakLog", 1, ini.c_str());
     g_fxOn = GetPrivateProfileIntW(L"LP1Test", L"BreakFx", 1, ini.c_str());
     g_structWeapons = GetPrivateProfileIntW(L"LP1Test", L"BreakStructureWeapons", 0, ini.c_str());   // Crumble4 / Crumble5
+    g_knockRule = GetPrivateProfileIntW(L"LP1Test", L"BreakKnockVolumes", 0, ini.c_str()) ? 0 : 1;   // Crumble6 2026-11-29
 }
 
 // ---------------------------------------------------------------- table (the doors.txt lines with breakable=1)
@@ -346,6 +349,22 @@ void Shells() {
                     // target word; LP1 gives a uOm8604 damage only from entries with bit 31 (none of these: target 1 / 0x10),
                     // its foot shapes do that (Lp1BreakShape)
                     unsigned ak10Mask = 0;
+                    // Crumble6 2026-11-29: a knock-only volume (attack data damage 0: the roof Akrid's landing, r 28.6 m, the
+                    // Akrids' attack volumes, LP1 target 0x10) does no damage to an object in LP1 (hitlog: uOm8653 / 860e /
+                    // 8601 / 8613 got 0 from each); it only knocks them. Ours gave every uShellA3 BreakExplosion: the landing
+                    // took 300 off both s104 panels, a uAk09's volume the rest (both broken in every tour, LP1 never).
+                    // Shell data (+0xD54; 0x00F9E9C0 copies it into the hit's attack data): +0x00 f32 damage, +0x18 kind,
+                    // +0x28 target word.
+                    float admg = -1.f;
+                    unsigned atgt = 0;
+                    bool knock = g_knockRule && data && Rd(data, &admg) && admg == 0.f;
+                    if (data) Rd(data + 0x28, &atgt);
+                    if (knock) {
+                        if (fresh) g_knockIgnored++;
+                        memcpy(s.last, p, 12);
+                        u = next;
+                        continue;
+                    }
                     if (data && Lp1Ak10DataMask(data, &ak10Mask) && !(ak10Mask & 0x80000000u)) {
                         if (fresh) g_ak10Ignored++;
                         memcpy(s.last, p, 12);
@@ -364,7 +383,7 @@ void Shells() {
                         if (best <= r) {
                             s.hit.insert(o.n);
                             char w[96];
-                            _snprintf_s(w, _TRUNCATE, "an explosion (uShellA3, radius %.0f cm, %.0f cm from the box)", r, best);
+                            _snprintf_s(w, _TRUNCATE, "an explosion (uShellA3, radius %.0f cm, %.0f cm from the box; data damage %.0f, target 0x%X)", r, best, admg, atgt);
                             Damage(o, (float)g_blast, w, 1);
                         }
                     }
@@ -550,6 +569,7 @@ Json StatusJson() {
         j["bullet"] = g_bullet; j["explosion"] = g_blast; j["melee"] = g_meleeDmg;
         j["hits"] = g_totalHits;
         j["rocks_broken_near"] = g_rocks;
+        j["knock_volumes_ignored"] = (double)g_knockIgnored;   // Crumble6: attack data damage 0 (LP1: knocks, no damage)
         j["ak10_volumes_ignored"] = (double)g_ak10Ignored;   // Crumble2: Green Eye volumes without LP1's structure bit
         j["ak10_foot_hits"] = (double)g_footHits;          // Crumble2: its foot shapes that hit a structure
         j["shells_tracked"] = (double)g_shells.size();
