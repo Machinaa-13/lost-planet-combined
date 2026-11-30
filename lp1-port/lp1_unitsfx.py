@@ -517,6 +517,24 @@ def build_stage(stage, out, man):
         lines.append("impact %s" % g3)
         lines.append("subst %s 29 - -1 - -1" % lp2)
         lines.append("subst %s 34 - -1 - -1" % lp2)
+        # Sound10 2026-11-29: LP2's shot helper 0x00CD1F00 asks for 41 + 46 + 51 instead of 24 + 29 + 34 when the
+        # owner's +0xCD0 == 3 and +0xCE2 != 1 (the same shot, another set): the same LP1 shot, the other two go
+        lines.append("subst %s 41 %s 1 - -1" % (lp2, g0))
+        lines.append("subst %s 46 - -1 - -1" % lp2)
+        lines.append("subst %s 51 - -1 - -1" % lp2)
+        # ... and its continuous-fire loops, attached to the shooter (uWp30::vfunc_450 0x00CCFD60 -> 0x00CCB6D0: three
+        # layers per fire mode, cases 0..2 = 21 / 26 / 31 .. 23 / 28 / 33, cases 3..5 (the squad's) = 38 / 43 / 48 ..
+        # 40 / 45 / 50; request 1 in its other branch, 0x00CCA710(1)). LP1's uWp01 has no fire loop (each shot is its
+        # WP_0100 1, above): on LP1 stages they go (the DLL applies "subst" rows to attached requests too)
+        for r in (1, 21, 22, 23, 26, 27, 28, 31, 32, 33, 38, 39, 40, 43, 44, 45, 48, 49, 50):
+            lines.append("subst %s %d - -1 - -1" % (lp2, r))
+    # Sound10 2026-11-29: LP2's own player / human banks (parity m01-AU09: LP1 none): the player voice
+    # (sound\se\PL_VOICE\EPn\..., every LP2 character's), the costume foley (sound\se\HM\HM_2600\BODY_A / LEG_A, ...)
+    # and LP2's human common bank (sound\se\HM_COMMON). LP1's Wayne / squad / leader play only their LP1 banks
+    # (HM_0000 / HM_4100, HM_COMMON_00, MT_FOOT_*: rows above), so on LP1 stages LP2's are dropped (the DLL matches the
+    # request's path prefix: plain, positional and attached requests).
+    for pre in (("sound", "se", "pl_voice", ""), ("sound", "se", "hm", ""), ("sound", "se", "hm_common", "")):
+        lines.append("dropprefix " + B.join(pre))
     # Sound8 2026-11-28: the grapple wire (every human's anchor uWp00: slot 0 WP_0000, loader 0x00848B40)
     lines.append("anchor %s" % bank(B.join(("WP", "WP_0000", "WP_0000"))))
     # Sound8 2026-11-28: human action sounds (squad / Wayne): LP1's motion SE tables of the human banks + the rules
