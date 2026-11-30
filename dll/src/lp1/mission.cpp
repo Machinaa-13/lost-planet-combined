@@ -1013,6 +1013,8 @@ void Lp1MissionInstall() {
     Lp1GrappleInstall();   // Squad2 2026-11-08: AI grapple, nav-mesh anchor links + squad spots (lp1_grapple.cpp), [LP1Test] GrappleNav
     { void Lp1BreakInstall(); Lp1BreakInstall(); }   // Props2 2026-11-08: LP1 breakables (lp1_break.cpp), [LP1Test] Breakables
     { void Lp1CrumbleInstall(); Lp1CrumbleInstall(); }   // Crumble 2026-11-24: LP1 break / collapse sequences (lp1_crumble.cpp), [LP1Test] Crumble
+    { void Lp1ObjDmgInstall(); Lp1ObjDmgInstall(); }   // Crumble6 2026-11-29: object hit log (lp1_objdmg.cpp), [LP1Test] ObjDmgLog
+    { void Lp1LostInstall(); Lp1LostInstall(); }       // Crumble6 2026-11-30: LP1 lost-target rule (lp1_lost.cpp), [LP1Test] Lp1LostTarget
     { void Lp1OddsInstall(); Lp1OddsInstall(); }     // Odds 2026-11-08: windmill rotors, damage zones, Green Eye damage, deaths watch (lp1_odds.cpp)
     { void Lp1HintsInstall(); Lp1HintsInstall(); }   // Hint 2026-11-24: LP1 hint screens drawn + paused (lp1_hints.cpp), [LP1Test] Hints
     { void Lp1FinalInstall(); Lp1FinalInstall(); }   // Final 2026-11-08: audit fixes: LP1 hint flags, s111 13/6 at the boss wake, s104 13/2 / roof pieces (lp1_final.cpp), [LP1Test] FinalFixes

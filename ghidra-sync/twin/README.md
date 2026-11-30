@@ -65,3 +65,35 @@ vector; 1.0 for exact bytes); `confidence` 0-1 per method (calibrated on hand ch
 | `match.py` | the matcher: passes, one-to-one resolution, class/role checks, names, outputs |
 | `check.py` | consistency checks: class agreement, already-known names |
 | `validate.py` | hand-check helper: `sample`, `decomp`, `show`, `tally` (verdicts in `scratch\twin\validation.csv`) |
+
+## Round 2 (2026-11-30): twins.csv, twin.py, new passes, hand-found pairs
+
+```
+python match.py --no-hand   # validation run without the hand seeds -> scratch\twin\pairs_nohand.csv only (~40 s)
+python match.py             # the real run (~40 s)
+python twins.py             # twins.csv, twins_changed.csv, twins_coverage.csv, twins_report.txt (~5 s)
+```
+
+New passes in `match.py` (each one-to-one, class/role check as before):
+
+| Pass | What | Band |
+|---|---|---|
+| `hand` | `work\function-map\twin_hand.csv` (kind `exact`): pairs teammates found by hand. Seeds for the call-graph passes; add a row when you confirm a twin by hand | high (0.99) |
+| `callgap` | VT "function reference" without a similarity floor: in a matched pair (confidence >= 0.75), the callees between the same two matched calls pair up by position when both gaps hold 1-3 free functions; needs >= 2 voting pairs and 60% purity. Finds the twins LP2 rewrote (LP1's MT19937 rand vs LP2's xorshift128, timers with new branches). Size guard: no getter vs big function | by votes: 2 medium, 4+ high |
+| `vtgap` | the same on vtables: per class pair, slots between two matched slots, same gap size (1-4) on both sides | by votes |
+| `bsim_class` | BSim mutual best >= 0.5 when both functions sit in the same MT class pair | medium / low only |
+
+Names: a `callgap` / `vtgap` pair with BSim similarity < 0.5 carries no LP2 name to LP1 (the twin may do something
+else now); LP1's own structural names (`lp1_dti`) are applied whatever the pair's band. LP1 names that came from Twin
+itself (origin `twin` in `merged_lp1.csv`) are never read back as "existing" names.
+
+`twins.py` outputs (`work\function-map\`):
+
+| File | What |
+|---|---|
+| `twins.csv` | lp1_addr, lp2_addr, score (= confidence), method, lp1_name, lp2_name, band, class + vtable slot in each game, sizes, similarity, bucket, `changed`, `change_note` |
+| `twins_changed.csv` | high / medium pairs whose code differs notably (instructions +-25%, calls added / dropped through the pair map, strings), with a weight; the hints where LP2 changed LP1's logic |
+| `twins_coverage.csv` | per LP1 class (LP1 vtables, else the LP2 twin's class, else LP2's code bucket): functions, high / medium / low / unmatched |
+| `twins_report.txt` | totals and the verdict on every hand-found pair (judged on the `--no-hand` run) |
+
+Agents: `python work\tools\twin.py <addr|name> [--lp1|--lp2]` (see its docstring).

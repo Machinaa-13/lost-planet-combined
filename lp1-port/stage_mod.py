@@ -578,15 +578,21 @@ NO_FOG_COLOUR = (0.015, 0.015, 0.018, 0.0)
 # Thin: s111 0.25, s412 0.2 (s121 / s222 / s612 have black fog anyway). Unchecked in LP1: s113 0.625, s411 0.7.
 VOID_FOG_DENSITY = True
 VOID_DENSE = 0.5
+# Lumen9 2026-11-29 (s223-VI, Retour2's "s3 lights walls LP1 leaves black"): indoor stages whose void is LP1's black clear
+# colour although their fog is dense. s223 (fog density 0.92): real LP1 (LP1r, review view s3, 2026-11-29) shows pure
+# black past the catwalk's edge where nothing is drawn; ours showed the teal fog-coloured backdrop there (63 / 83 / 86).
+# s123's pale fog sky (Tex) is an outdoor stage; s223 has no sky at all. Black void textures alone are not enough
+# (LP2 fogs the sky pass: 0 / 0 / 0 domes still drew teal), so these stages get no backdrop and no LP2 domes (main()).
+VOID_BLACK_STAGES = {"s223"}
 # lead 2026-11-08: Tex's lit _HQ base-map bake (used below, never defined in Tex's commit); LPC_LIT_HQ=0 turns it off
 LIT_HQ_BASEMAPS = os.environ.get("LPC_LIT_HQ", "1") != "0"
 
 
-def void_colour(fc):
+def void_colour(fc, stage=None):
     """Linear RGB of the void in a stage without an LP1 sky (fog colour fc, alpha = density)."""
     if fc[3] <= 0:
         return NO_FOG_COLOUR
-    if VOID_FOG_DENSITY and fc[3] < VOID_DENSE:
+    if (VOID_FOG_DENSITY and fc[3] < VOID_DENSE) or (stage or "").lower() in VOID_BLACK_STAGES:
         return (0.0, 0.0, 0.0, fc[3])                 # LP1's clear colour
     return tuple(fc[:4])
 
@@ -1453,7 +1459,13 @@ def main():
     # radius 30 km, inside LP2's 40 km far plane). LP1's sky domes are open hemispheres placed in the world, not around
     # the camera; above their rim, past the edge of the backdrop models, or outside LP2's 349k domes (stages far from
     # the origin) LP2 showed its black clear colour where LP1 shows its own (sCamera::Viewport mClearColor).
-    if not a.no_backdrop:
+    # Lumen9 2026-11-29: VOID_BLACK_STAGES get neither the backdrop nor LP2's domes (below): LP2's material fog paints
+    # any sky-pass geometry in the fog colour (s223 density 0.92: a black-textured backdrop still came out teal), and
+    # LP2 clears to black, as LP1 does.
+    void_black = a.stage.lower() in VOID_BLACK_STAGES
+    if void_black:
+        man["void"] = "black (VOID_BLACK_STAGES): no backdrop, no LP2 sky domes; LP2's black clear colour shows"
+    if not a.no_backdrop and not void_black:
         import env_mod
         fc = env_mod.lp1_env(a.stage)["fog"]["color"]
         # colour: with an LP1 sky, the mean colour along the sky dome's lowest rim (the void then continues the
@@ -1477,7 +1489,7 @@ def main():
         # as distant haze
         fog_b = srgb_bytes(fc) if fc[3] > 0 else srgb_bytes(NO_FOG_COLOUR)
         if not (sky_path or scenery_sky):             # no LP1 sky: LP1's void (Tex 2026-11-08, void_colour)
-            fog_b = srgb_bytes(void_colour(fc))
+            fog_b = srgb_bytes(void_colour(fc, a.stage))
         top = rim or fog_b
         if rim and fc[3] > 0 and max(fog_b) < 24:
             # black LP1 fog (s141) under a lit sky: a black lower half reads as a hole; use the rim colour, darker
@@ -1513,7 +1525,7 @@ def main():
     # domes stay but their two textures are redirected to one plain texture in LP1's fog colour (a601_01's pole cap
     # drew the dark disc and wedge at the zenith; 1-08's own dense fog normally hides it).
     sky_mode = "lp1_sky_model" if sky_path else "lp1_sky_in_scenery" if scenery_sky else "fog_dome"
-    keep_names = ("\0",) if sky_mode == "lp1_sky_in_scenery" else ("_01", "_04")
+    keep_names = ("\0",) if (sky_mode == "lp1_sky_in_scenery" or void_black) else ("_01", "_04")   # Lumen9: + void_black
     sdl, info = patch_scr(tpl.data, model_paths[0], a.keep_lp2, keep_names=keep_names, sky_path=sky_path,
                           extra_models=[mp for mp in model_paths[1:] if mp != sky_path])
     sky_lines = []
@@ -1522,7 +1534,7 @@ def main():
         fc = env_mod.lp1_env(a.stage)["fog"]["color"]
         fog_tex = stage_dir + "\\lpc_fogsky_BM"
         # Horizon: LP1 fog off (density 0) -> near-black, not the unused fog colour (s611's white block)
-        write(os.path.join(root, fog_tex + ".tex"), fog_sky_tex(void_colour(fc)))   # Tex 2026-11-08
+        write(os.path.join(root, fog_tex + ".tex"), fog_sky_tex(void_colour(fc, a.stage)))   # Tex 2026-11-08 (Lumen9: + stage)
         man["files"].append(fog_tex + ".tex")
         for o in info:
             if o["now"] and o["lp2"] and o["now"] == o["lp2"]:

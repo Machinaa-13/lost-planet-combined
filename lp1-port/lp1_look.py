@@ -87,7 +87,13 @@ ADAPT_TAU = 0.5
 # where our scene's room-to-room contrast already differs from LP1's raw one the full law double-counts: s223's lit rooms
 # (cp1 / s0) matched LP1 at the fixed exposure and went 68 / 61 -> 48 / 47 (LP1 70 / 61) with the full law; s104's lit
 # slopes went 15-25 levels under LP1 while its dark views came up to LP1's. Tuned on the review views (1 = LP1's law).
-ADAPT_STRENGTH = {"s104": 0.5, "s223": 0.25, "s111": 1.0}
+# Lumen9 2026-11-29: s104 refitted with the adaptation on (identity curves + LP1's law at strength 1: pre curve and inside
+# curves from rv_IA, work\\scratch\\lumen9\\fit9.py), so s104 runs LP1's full law: review 155.6 / 0.371 / 8.3 ->
+# 116.6 / 0.364 / 6.4 (score sum / FLIP / |luma|). s223 stays at 0.25: refitted the same way at strength 1 it got worse
+# (53.1 / 0.298 / 8.6 -> 57.2 / 0.308 / 10.7): LP1's law darkens the lit rooms (cp1 / s0 62 / 57 -> 47 / 47, LP1 70 / 61)
+# while our dark corridors stay brighter and more contrasty than LP1's (start p95 76-84 vs 50, std 20-24 vs 13), so no
+# single curve fits both: a lighting difference between rooms, not the grade.
+ADAPT_STRENGTH = {"s104": 1.0, "s223": 0.25, "s111": 1.0}
 ADAPT_STRENGTH_DEFAULT = 0.5   # Mission 2 (not reviewed with the adaptation on): half LP1's swing, as s104
 
 

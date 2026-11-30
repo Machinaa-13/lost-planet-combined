@@ -66,6 +66,32 @@ bool FreeCamSeedFromGame() {
 
 void FreeCamSetFar(float farPlane) { g_far = farPlane > 0.f ? farPlane : 0.f; }
 
+// Crumble6 2026-11-29: LP2's camera shake 0x008F3BD0 (end of uCtrlCamera::vfunc_06, after the update) offsets pos and
+// target by the quake times |pos - pivot (+0xE0)| / ViewControl PosDist (+0xAC4) and writes them with SetCameraLook
+// 0x008DEB50 (pos, target, up). For the follow camera that ratio is ~1; for a free camera far from the character it is
+// 40+ (s111 hive entry, 160 m away: the boss's stomps moved the eye +-4 m, under the floor -> a black slab in the
+// tour / review shots). While the free camera is on, its pose goes back over the shaken one.
+static volatile LONG g_quakeHeld;
+unsigned FreeCamQuakesHeld() { return (unsigned)g_quakeHeld; }
+void FreeCamQuakeAfter(void* ctrlCamera) {
+    if (g_on == 0) return;
+    __try {
+        uint8_t* view = ctrlCamera ? *(uint8_t**)((uint8_t*)ctrlCamera + 0x50) : nullptr;
+        if (!view) return;
+        float* p = (float*)(view + 0x40);
+        float* u = (float*)(view + 0x50);
+        float* t = (float*)(view + 0x60);
+        FreeCamPose pose = FreeCamGetPose();
+        bool moved = false;
+        for (int i = 0; i < 3; i++) {
+            if (p[i] != pose.pos[i] || t[i] != pose.target[i]) moved = true;
+            p[i] = pose.pos[i]; t[i] = pose.target[i];
+        }
+        u[0] = 0.f; u[1] = 1.f; u[2] = 0.f;
+        if (moved) InterlockedIncrement(&g_quakeHeld);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
 void FreeCamBefore(void* ctrlCamera) {
     __try {
         uint8_t* view = ctrlCamera ? *(uint8_t**)((uint8_t*)ctrlCamera + 0x50) : nullptr;
