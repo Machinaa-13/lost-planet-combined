@@ -17,8 +17,15 @@ set MH=third_party\minhook
 set IG=third_party\imgui
 set MHSRC=%MH%\src\buffer.c %MH%\src\hook.c %MH%\src\trampoline.c %MH%\src\hde\hde32.c
 set IGSRC=%IG%\imgui.cpp %IG%\imgui_draw.cpp %IG%\imgui_tables.cpp %IG%\imgui_widgets.cpp %IG%\imgui_impl_dx11.cpp
+rem Report 2026-11-29: the commit this build is made from, for bug reports (src\dev\bugreport.cpp): short sha, "+dirty"
+rem when dll\src has uncommitted changes, "unknown" outside git
+set GITSHA=unknown
+set GITDIRTY=
+for /f %%s in ('git -C "%~dp0." rev-parse --short HEAD 2^>nul') do set GITSHA=%%s
+for /f %%s in ('git -C "%~dp0." status --porcelain --untracked-files=no -- src 2^>nul') do set GITDIRTY=+dirty
+set GITSHA=%GITSHA%%GITDIRTY%
 rem /EHa: a crash inside a shadow-verified rebuilt function is caught (catch(...)) instead of killing the game
-set CFLAGS=/nologo /O2 /MT /Zi /EHa /std:c++17 /W3 /DNDEBUG /D_CRT_SECURE_NO_WARNINGS /I src /I %MH%\include /I %IG%
+set CFLAGS=/nologo /O2 /MT /Zi /EHa /std:c++17 /W3 /DNDEBUG /D_CRT_SECURE_NO_WARNINGS /DLPC_GIT_SHA=\"%GITSHA%\" /I src /I %MH%\include /I %IG%
 set LIBS=user32.lib kernel32.lib dbghelp.lib dxgi.lib d3d11.lib d3dcompiler.lib dxguid.lib ole32.lib windowscodecs.lib advapi32.lib shell32.lib
 if /i "%~2"=="split" goto split
 if /i "%~2"=="module" goto module

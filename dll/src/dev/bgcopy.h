@@ -11,6 +11,11 @@ void BgCopyFrame();     // overlay.cpp Present hook, every frame (XInput hooks, 
 
 bool BgCopyFront();     // the foreground window belongs to this process
 bool BgInputGated();    // [Dev] BackgroundInput=0 and not in front: real input is being dropped
+// Report 2026-11-29: the bug report's note box (ui\ui_bugnote.cpp). While swallowing, GetAsyncKeyState / GetKeyState /
+// GetKeyboardState read every key as up for the whole process; the box reads the real ones with these (0 while gated).
+void BgCopySwallowKeys(bool on);
+SHORT BgCopyKeyRaw(int vk);       // GetAsyncKeyState, unswallowed
+SHORT BgCopyKeyStateRaw(int vk);  // GetKeyState, unswallowed (Caps Lock toggle bit)
 
 // called by the existing input hooks right after the real read; they zero / drop the data while gated.
 // kind: 1 mouse, 2 keyboard, 0 other DirectInput device

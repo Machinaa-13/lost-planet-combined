@@ -81,7 +81,7 @@ def lp1_bank(arc, name):
     return spc, srq
 
 
-def build_bank(stage, arc, name, out, man, zone_loops=True):
+def build_bank(stage, arc, name, out, man, zone_loops=False):
     """LP1 SE package + request list -> lpc\\<stage>\\sound\\<name>.spc / .srq. Returns the LP2 path or None."""
     spc, srq = lp1_bank(arc, name)
     if spc is None or srq is None:
@@ -109,6 +109,12 @@ def build_bank(stage, arc, name, out, man, zone_loops=True):
     # Loop 2026-11-29: kind 1 is LP1's ordinary "play" (every one-shot has it: footsteps, OM_860E 12, WP_0000 0 ...);
     # LP1 loops a wave only by its own FWSE loop points. The whole-wave loop is kept for this file's own zone banks
     # (zone_loops=True, Hive2's hive / s104 ambience zones); lp1_se3d.py's one-shot banks pass zone_loops=False.
+    # Sound10 2026-11-29: the zone banks too (default False now). LP1's seg zone SE action (sSeGenerator::vfunc_06
+    # 0x006994E0 -> 0x00698F00 -> 0x00697520) plays its request ONCE at the player (+50 cm) when the zone is entered
+    # (it sets CHECK 0x10, which disarms the zone until you leave it), and nothing stops it on the way out; the waves of
+    # EF_HAMUSHI1 / 2 and EF_NADARE have no FWSE loop points (-1, -1): they are one-shots in LP1. LP2's generator plays
+    # the request on entry the same way and on leaving only its "out" SE (0x00F50520: none in our records), so with the
+    # whole-wave loop ours kept one going for ever. EF_TAKI (s111 waterfalls) keeps LP1's own loop points.
     q1 = F.Sreq(srq)
     split_wave = {(pid, sno): wi for pid, sno, wi in splits}
     loop_waves = set()
