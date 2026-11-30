@@ -15,6 +15,7 @@
 #include "dev/bgcopy.h"  // Gate 2026-11-06: background copies (input gate, no focus grabs)
 #include "dev/frametimes.h"  // Smooth 2026-11-06: frame-time recorder
 #include "dev/rdoc.h"        // Rig 2026-11-24: [Dev] RenderDoc=1 in test copies
+#include "dev/debugkit.h"    // DebugKit 2026-11-29: memory watch, first-chance log, CRT hooks, spike watch, net log
 void ModuleHostInit();   // module\modhost.cpp (split build)
 #include "ui/ui.h"  // LPC UI
 #include <unknwn.h>
@@ -102,6 +103,7 @@ static void Init() {
     SymbolsLoad(g_gameDir + L"\\LPC.sym");
     MH_STATUS mh = MH_Initialize();  // CrashInstall may already have done it
     if (mh != MH_OK && mh != MH_ERROR_ALREADY_INITIALIZED) { Log("ERROR: MinHook init failed"); return; }
+    DebugKitInstall();  // DebugKit 2026-11-29: [Dev] MemWatch / FirstChance / CrtHooks / SpikeWatch / NetLog (src/dev/debugkit.cpp)
     RdocInstall();  // Rig 2026-11-24: RenderDoc before any D3D hook ([Dev] RenderDoc, default 0; never game\LP2)
     LanguageInstall();
     SaveBackupInstall();  // before the game touches its save (savebak.cpp)

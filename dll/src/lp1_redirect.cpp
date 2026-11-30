@@ -37,6 +37,7 @@
 // the LP1 path, so a later non-redirected request for the LP2 path gets LP2's own resource. No change needed.
 //
 #include "lpc.h"
+#include "dev/debugkit.h"  // DebugKit 2026-11-29: getResource timing for the spike watch
 #include "shell/fileuse.h"  // Hearth (job 08 B): file-use log for the shell
 #include "lp1/mission.h"    // Forge 2026-11-02: Lp1MissionPrefix (LP1 mission mode)
 #include <cctype>
@@ -166,7 +167,18 @@ void LogHit(const char* fmt, const char* cls, const char* path, const char* to, 
     if (log) Log(fmt, cls, path, to, what);
 }
 
+void* __fastcall hkGetResourceBody(void* self, void* edx, BYTE* dti, const char* path, uint32_t flags);
+// DebugKit 2026-11-29: the spike watch times the outermost getResource call of each thread (class, path, flags)
 void* __fastcall hkGetResource(void* self, void* edx, BYTE* dti, const char* path, uint32_t flags) {
+    if (!DkResourceTiming()) return hkGetResourceBody(self, edx, dti, path, flags);
+    static thread_local int depth;
+    double t0 = depth++ ? 0.0 : FtNowMs();
+    void* r = hkGetResourceBody(self, edx, dti, path, flags);
+    if (--depth == 0 && t0 != 0.0) DkNoteResource(DtiName(dti), path, flags, FtNowMs() - t0);
+    return r;
+}
+
+void* __fastcall hkGetResourceBody(void* self, void* edx, BYTE* dti, const char* path, uint32_t flags) {
     if (path && FileUseOn()) FileUseResource(DtiName(dti), path, false);  // Hearth (job 08 B): file-use log
     if (path && g_logRequests > 0 && (g_logFilter.empty() || Lower(path).find(g_logFilter) != std::string::npos)) {
         const char* cls = DtiName(dti);
