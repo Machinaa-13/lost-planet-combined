@@ -11,6 +11,7 @@
 #include "../dev/devroom.h"  // Lab 2026-11-03: the dev room, party off/on, spawn at pads
 #include "../dev/frametimes.h"  // Smooth 2026-11-06: read frametimes / frametimes reset
 #include "../dev/rdoc.h"  // Rig 2026-11-24: rdoc status|capture
+#include "../dev/debugkit.h"  // DebugKit 2026-11-29: memory / faults / spikes / netlog
 #include <cmath>
 #include "../rebuild/rebuild.h"
 #include <sddl.h>
@@ -70,6 +71,7 @@ const char* kHelp =
     "vsmodel [status]|joints <unit addr|you>; "  // VsModel2 2026-11-26: LP1 VS models, joint dump  // Geo 2026-11-26: LP1 SceneBox effect colour per zone
     "time pause [all]|resume|step [N] [dt]|scale <0.05..8>|uncap on|off|read; "  // Clock 2026-11-06
     "read frametimes; frametimes reset; "  // Smooth 2026-11-06
+    "read memory|faults|spikes|netlog; memory [log]; faults [test]; spikes [read N|test <ms>|reset]; netlog [status|on|off|tail N]; debugkit; "  // DebugKit 2026-11-29
     "rdoc status|capture [name] [frames]; "  // Rig 2026-11-24 ([Dev] RenderDoc=1 copies)
     "read player.<field>|unit:<ref>.<field>|@g_<global>.<field>|@0xADDR:<Class>.<field> (-> follows pointers); fields-of <class|player|unit:ref> [filter]; "  // Probe 2026-11-06
     "units [--kind HVAOW|all] [--near M] [--class uEm*|uHuman] [--fields a,b] [--limit N] [--line N] [--dead]; events [since <seq>|seq] [--kind k1,k2*] [--match k=v] [--limit N]; probe status; "  // Probe 2026-11-06
@@ -150,6 +152,8 @@ Json Handle(const Json& req) {
         if (what == "module") { Json j = ModuleStatus(); j["ok"] = true; return j; }
         if (what == "time") return ClockRead();  // Clock 2026-11-06
         if (what == "frametimes") return FrameTimesRead();  // Smooth 2026-11-06 (dev\frametimes.cpp)
+        if (what == "memory" || what == "faults" || what == "spikes" || what == "netlog")  // DebugKit 2026-11-29 (dev\debugkit.cpp)
+            return DebugKitCommand(what, std::vector<std::string>(args.begin() + 1, args.end()));
         bool found;
         Json c = ReadComposite(Lower(what), &found);
         if (found) { c["ok"] = true; return c; }
@@ -303,6 +307,7 @@ Json Handle(const Json& req) {
         return submit(j);
     }
     if (cmd == "rdoc") return RdocCommand(args);  // Rig 2026-11-24: RenderDoc capture (src/dev/rdoc.cpp)
+    if (DebugKitWants(cmd)) return DebugKitCommand(cmd, args);  // DebugKit 2026-11-29: memory, faults, spikes, netlog (dev\debugkit.cpp)
     if (cmd == "frametimes") return FrameTimesCommand(Lower(arg(0)));  // Smooth 2026-11-06: frametimes [read|reset]
     if (cmd == "time") return ClockCommand(args, agent, unsafe);  // Clock 2026-11-06: time control (src\door\clock.cpp)
     if (cmd == "fx") return FxCommand(args, agent);  // Flake 2026-11-04: LP1 effects (src\lp1\lp1_fx.cpp)

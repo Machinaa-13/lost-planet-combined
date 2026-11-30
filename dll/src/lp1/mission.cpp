@@ -29,6 +29,7 @@
 #include "../door/json.h"
 #include "lp1_teng.h"   // Flow3: Lp1TengStartValue
 #include "mission.h"
+#include "../dev/debugkit.h"  // DebugKit 2026-11-29: per-hook frame time for the spike watch
 #include "lp1_flow.h"   // Flow 2026-11-24
 #include "lp1_voice.h"  // Chime 2026-11-02: Lp1VoiceOnShow / Lp1VoiceInstall
 #include "lp1_s223_extra.h"  // Script3 2026-11-03: Lp1S223ExtraInstall, LP1 HUD prompts (Lp1ExtraOverlayWanted / Draw)
@@ -1156,7 +1157,12 @@ void Lp1MissionFrame() {
             if (RadioStep(r, dt)) { shown = true; if (r.sets >= 0) g_flags.mission[8] |= Bit(r.sets); }
         }
     }
-    EachHook(g_st.name, [&](const Lp1StageHook* h) { if (h->onFrame) h->onFrame(g_st.name.c_str(), now, dt); });
+    EachHook(g_st.name, [&](const Lp1StageHook* h) {
+        if (!h->onFrame) return;
+        double dk0 = DkSpikeOn() ? FtNowMs() : 0.0;  // DebugKit 2026-11-29: time per stage hook (spike watch)
+        h->onFrame(g_st.name.c_str(), now, dt);
+        if (dk0 != 0.0) DkScopeNamed(h->name, FtNowMs() - dk0, "ours: lp1 hook ");
+    });
     WatchBosses(now);
     if (ClearBit() && !g_cleared) EnterClear(now);
 }

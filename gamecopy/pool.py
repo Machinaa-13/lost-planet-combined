@@ -35,6 +35,8 @@ def _root():
 ROOT = _root()
 GAME = os.path.join(ROOT, "game")
 RESERVED = ("LP2", "LP2p", "LP2q", "LP2z")
+MAX_WHILE_CHRIS = 2      # test copies (LP2 + LP1) running at once while Chris's game\\LP2 runs (start_copy.ps1 waits too)
+CHRIS = os.environ.get("LPC_YIELD_TEST_CHRIS") or "LP2"   # tests only: another copy plays "Chris"
 COPY_RX = re.compile(r"^LP2[b-z]$")
 TAG = "[pool.py]"
 
@@ -56,6 +58,30 @@ def running():
             name = os.path.basename(os.path.dirname(path.strip()))
             res.setdefault(name, []).append(int(pid))
     return res
+
+
+def busy():
+    """(Chris's pids, [running test copies]): LP2DX11.exe of game\\LP2 (Chris), of game\\LP2b..LP2z, and
+    LostPlanetDX10.exe of game\\LP1* (the LP1 copies)."""
+    out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                          "Get-CimInstance Win32_Process -Filter \"Name='LP2DX11.exe' OR Name='LostPlanetDX10.exe'\" | "
+                          "ForEach-Object { \"$($_.ProcessId)|$($_.ExecutablePath)\" }"],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    chris, tests = [], []
+    g = os.path.normcase(os.path.abspath(GAME))
+    for l in out.splitlines():
+        if "|" not in l:
+            continue
+        pid, path = l.split("|", 1)
+        d = os.path.dirname(path.strip())
+        if os.path.normcase(os.path.dirname(d)) != g:
+            continue
+        n = os.path.basename(d)
+        if n.lower() == CHRIS.lower() and path.strip().lower().endswith("lp2dx11.exe"):
+            chris.append(int(pid))
+        elif COPY_RX.match(n) or n.upper().startswith("LP1"):
+            tests.append(n)
+    return chris, tests
 
 
 def read_claim(copy):
@@ -117,6 +143,11 @@ def claim(name, why="", prefer=None, exclude=(), allow=()):
     may take as well (the merge train's own shards); exclude: never these."""
     if not re.match(r"^[A-Za-z][A-Za-z0-9 _.-]*$", name or ""):
         raise ValueError("bad claimant name %r" % name)
+    chris, tests = busy()
+    if chris and len(tests) >= MAX_WHILE_CHRIS:
+        raise PoolBusy("Chris's game\\%s runs (pid %s) and %d test copies already run (%s): no more while he plays "
+                       "(max %d; DebugKit: copies starve his CPU). Try again when one closes." % (
+                           CHRIS, chris, len(tests), ", ".join(tests), MAX_WHILE_CHRIS))
     run = running()
     cands = []
     for c in copies():
@@ -134,6 +165,10 @@ def claim(name, why="", prefer=None, exclude=(), allow=()):
             continue
         return c
     return None
+
+
+class PoolBusy(Exception):
+    pass
 
 
 def release(copy, name=None, force=False):
@@ -171,7 +206,11 @@ def main(argv=None):
     l.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     if a.cmd == "claim":
-        got = claim(a.name, a.why, a.prefer)
+        try:
+            got = claim(a.name, a.why, a.prefer)
+        except PoolBusy as e:
+            print("pool.py: " + str(e), file=sys.stderr)
+            return 1
         if not got:
             print("pool.py: no free copy (pool.py list shows who has which)", file=sys.stderr)
             return 1

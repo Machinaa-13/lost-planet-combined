@@ -880,7 +880,11 @@ class Train:
             if os.path.exists(os.path.join(ml.GAME, c, "LP2DX11.exe")) and self._take(c, run):
                 copies.append(c)
         while len(copies) < want:
-            c = pool.claim(CLAIMANT, "train %s" % self.id, exclude=tuple(copies))
+            try:
+                c = pool.claim(CLAIMANT, "train %s" % self.id, exclude=tuple(copies))
+            except pool.PoolBusy as e:
+                self.say("  pool: %s" % e)
+                c = None
             if not c:
                 self.say("  no more idle copies in the pool (gamecopy\\pool.py list)")
                 break
