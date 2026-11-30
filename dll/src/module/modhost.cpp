@@ -222,6 +222,7 @@ const char* CurrentAreaC() { return CurrentArea(); }
 void CheatsFrameC(void* c) { CheatsFrame(c); }
 void FreeCamBeforeC(void* c) { FreeCamBefore(c); }
 void FreeCamAfterC(void* c) { FreeCamAfter(c); }
+void FreeCamQuakeAfterC(void* c) { FreeCamQuakeAfter(c); }   // Crumble6 2026-11-29
 void ShotCamFrameC(void* c) { ShotCamFrame(c); }
 bool CheatGetC(const char* n) { return CheatGet(n); }
 const char* SymbolNearC(DWORD a, DWORD* o) { return SymbolNear(a, o); }
@@ -248,6 +249,7 @@ const HSym kHostSyms[] = {
     {"CheatsFrame", (void*)&CheatsFrameC},
     {"FreeCamBefore", (void*)&FreeCamBeforeC},
     {"FreeCamAfter", (void*)&FreeCamAfterC},
+    {"FreeCamQuakeAfter", (void*)&FreeCamQuakeAfterC},   // Crumble6 2026-11-29
     {"ShotCamFrame", (void*)&ShotCamFrameC},
     {"CheatGet", (void*)&CheatGetC},
     {"feel::SharedSettings", (void*)&SharedSettingsC},
