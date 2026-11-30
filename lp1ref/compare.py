@@ -100,6 +100,25 @@ def parse_views(path, stage):
     return steps
 
 
+def drain_ring(call, side, buf):
+    """Read a door's event ring from side.seq on into buf (Retour2 2026-11-29). side.seq moves past what was read.
+    Returns (buf, lost): lost = the door's own 'lost' note when events fell out of the ring before we read them."""
+    lost = getattr(side, "lost", None)
+    seq = side.seq
+    while True:
+        r = call("events", "since", seq, "--limit", 2000)
+        if r.get("lost") and not lost:
+            lost = r["lost"]
+        ev = r.get("events", [])
+        buf += ev
+        if ev:
+            seq = ev[-1]["seq"] + 1
+        if not ev or not r.get("more"):
+            break
+    side.seq = seq
+    return buf, lost
+
+
 # ---------------------------------------------------------------- the two sides
 class Ours:
     name = "ours"
@@ -125,6 +144,7 @@ class Ours:
 
     def load(self, stage):
         seq = self.seq = self.c("events", "seq")["next"]   # events from before the warp on: the stage's own start
+        self.buf, self.lost = [], None
         self.log0 = os.path.getsize(self.logpath()) if os.path.exists(self.logpath()) else 0
         a = self.c("warp", "lp1", stage[1:])
         if not a.get("ok"):
@@ -283,16 +303,15 @@ class Ours:
             return self.c("mission", "kill", args[1])
         return {"ok": False, "error": "ours: kill <class> not supported (mission kill <group|boss>)"}
 
+    def drain(self):
+        """Retour2 2026-11-29: read the ring as the tour goes (run_side calls this after every step). Since the LP1
+        unit sound banks (Sound5..9) a s104 tour makes ~16,000 cue_sev events, more than the door's 16,384 ring: read
+        only at the end, the stage's first ~80 s (zones, groups, flags, music) had fallen out."""
+        self.buf, self.lost = drain_ring(self.c, self, getattr(self, "buf", []))
+
     def events(self):
-        out, seq = [], self.seq
-        while True:
-            r = self.c("events", "since", seq, "--limit", 2000)
-            ev = r.get("events", [])
-            out += ev
-            if not ev or not r.get("more"):
-                break
-            seq = ev[-1]["seq"] + 1
-        return out + self.log_events()
+        self.drain()
+        return list(self.buf) + self.log_events()
 
     def status(self):
         return self.c("status")
@@ -306,6 +325,7 @@ class Lp1:
         if L.door_open() and not L.mine(AGENT):
             raise RuntimeError("LP1 is running for someone else (%s): one LP1 at a time, try later" % (L.owner() or "unknown"))
         self.seq = L.call("events", "seq")["seq"] if L.door_open() else 0   # include the load's own events
+        self.buf, self.lost = [], None
         if not L.door_open():
             L.start(1500, agent=AGENT)
             L.newgame(stage=stage)
@@ -389,16 +409,13 @@ class Lp1:
     def kill(self, args):
         return L.call("kill", *args)
 
+    def drain(self):
+        """Retour2 2026-11-29: the LP1 door's ring read as the tour goes, as Ours.drain."""
+        self.buf, self.lost = drain_ring(L.call, self, getattr(self, "buf", []))
+
     def events(self):
-        out, seq = [], self.seq
-        while True:
-            r = L.call("events", "since", seq, "--limit", 2000)
-            ev = r.get("events", [])
-            out += ev
-            if not ev or not r.get("more"):
-                break
-            seq = ev[-1]["seq"] + 1
-        return out
+        self.drain()
+        return list(self.buf)
 
     def status(self):
         return L.call("status")
@@ -436,8 +453,13 @@ def run_side(side, stage, steps, outdir, settle):
             except Exception as e:  # noqa: BLE001
                 res.setdefault("walks", {})[st[1]] = {"error": str(e)}
         res["steps"].append(list(st[:2]) if k != "goto" else ["goto", st[1]])
+        if hasattr(side, "drain"):
+            side.drain()
     res["status"] = side.status()
     res["events"] = side.events()
+    if getattr(side, "lost", None):
+        res.setdefault("notes", []).append("events lost: %s" % side.lost)
+        print("%s: WARNING events lost: %s" % (side.name, side.lost))
     res["seconds"] = round(time.time() - t0, 1)
     with open(os.path.join(outdir, "%s.json" % side.name), "w") as f:
         json.dump(res, f, indent=1)
