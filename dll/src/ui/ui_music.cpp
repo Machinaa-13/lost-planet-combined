@@ -24,6 +24,7 @@
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <algorithm>
 #include <cstdint>
+#include <intrin.h>   // Tracer 2026-11-29: _AddressOfReturnAddress
 #include <cstdio>
 #include <cstring>
 #include <random>
@@ -300,6 +301,7 @@ void LogVoices() {  // what the stream voices play, when it changes (the test ev
 }
 
 void __fastcall hkStreamRequest(BYTE* snd, void* edx, BYTE* res, int req, int owner, int a, int b) {
+    { void TracerNoteCaller(void*); TracerNoteCaller(_AddressOfReturnAddress()); }   // Tracer 2026-11-29: exact caller for door `who` (dev/tracer.cpp)
     if (res && g_ownTitle) {
         char p[68];
         if (ResPath(res, p, sizeof(p)) && _strnicmp(p, "lpc\\menu\\", 9) != 0) {

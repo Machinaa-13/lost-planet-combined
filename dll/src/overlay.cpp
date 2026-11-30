@@ -319,6 +319,7 @@ static void Panel() {
     QuickStartPanel();
     Lp1MissionPanel();  // Forge 2026-11-02: LP1 mission runtime
     CampaignPanel();
+    { void TracerPanel(); TracerPanel(); }  // Tracer 2026-11-29: Sounds & effects (src\dev\tracer.cpp)
 
     // raw table picker for developers: closed by default, the Quick start stage picker is the normal way
     if (!ImGui::CollapsingHeader("Advanced: raw LP1 table file (applies on restart)")) { ImGui::End(); return; }

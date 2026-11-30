@@ -3511,8 +3511,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00576e90,67,set_mpSoundDirectionalSet,sSound,USER_DEFINED,0,3,1,0,,,game,default (no library evidence),,
 0x00576ee0,292,FUN_00576ee0,,DEFAULT,0,1,4,0,,,game,default (no library evidence),,
 0x00577010,66,FUN_00577010,,DEFAULT,0,6,1,0,,,game,default (no library evidence),,
-0x00577060,44,FUN_00577060,,DEFAULT,0,4,1,0,,,game,default (no library evidence),,
-0x00577090,74,FUN_00577090,,DEFAULT,0,3,1,0,,,game,default (no library evidence),,
+0x00577060,44,requestSeAt,sSound,USER_DEFINED,0,4,1,0,,,game,default (no library evidence),,
+0x00577090,74,requestSeAttached,sSound,USER_DEFINED,0,3,1,0,,,game,default (no library evidence),,
 0x005770e0,41,FUN_005770e0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
 0x00577110,121,FUN_00577110,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00577190,121,FUN_00577190,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
@@ -3540,7 +3540,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00577840,63,FUN_00577840,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x00577880,7,get_SeVoiceNum,sSound,USER_DEFINED,0,3,0,0,,,game,default (no library evidence),Sound,all 3 callers are Sound
 0x00577890,95,set_SeVoiceNum,sSound,USER_DEFINED,0,1,4,0,Analysis:Found Code,,game,default (no library evidence),Sound,all 1 callers are Sound
-0x005778f0,66,FUN_005778f0,,DEFAULT,0,4,1,0,,,game,default (no library evidence),,
+0x005778f0,66,requestStream,sSound,USER_DEFINED,0,4,1,0,,,game,default (no library evidence),,
 0x00577940,44,FUN_00577940,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x00577970,74,FUN_00577970,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x005779c0,41,FUN_005779c0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
@@ -32369,7 +32369,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ddf920,203,vfunc_79,uPlanetEffectVFR,USER_DEFINED,0,1,3,8,Info:LPC MT DTI,,game,MT vtable uPlanetEffectCamera slot 79,Rendering,class uPlanetEffectVFR
 0x00ddf9f0,132,FUN_00ddf9f0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
 0x00ddfa80,246,uPlanetEffectVFR,uPlanetEffectVFR,USER_DEFINED,0,17,3,0,Info:LPC MT DTI,,game,MT DTI uPlanetEffectVFR ctor,Rendering,class uPlanetEffectVFR
-0x00ddfb80,349,FUN_00ddfb80,,DEFAULT,0,9,4,0,,,game,default (no library evidence),,
+0x00ddfb80,349,uPlanetEffectVFR2,uPlanetEffectVFR,USER_DEFINED,0,9,4,0,,,game,default (no library evidence),,
 0x00ddfce0,445,vfunc_32,uPlanetEffectVFR,USER_DEFINED,0,0,3,11,Info:LPC MT DTI,,game,MT vtable uPlanetEffectCamera slot 32,Rendering,class uPlanetEffectVFR
 0x00ddfea0,34,newInstance,uPlanetEffectVFR::MyDTI,USER_DEFINED,0,0,1,0,Info:LPC MT DTI,,game,MT DTI uPlanetEffectVFR new_instance,Rendering,class uPlanetEffectVFR::MyDTI
 0x00ddfed0,6,getDTI,uPlanetEffectVFRWaterSurf,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uPlanetEffectVFRWaterSurf getdti,Rendering,class uPlanetEffectVFRWaterSurf

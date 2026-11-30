@@ -9,6 +9,11 @@
 // records the result and returns to the real caller. Stubs and records are never freed, so a call still in flight
 // when the watch ends returns safely. Frames abandoned by an exception unwinding past them are dropped by comparing
 // stack addresses. The hook is installed and removed on the game thread at the safe point (gatekeeper job).
+// Tracer 2026-11-29: --if <cond> (up to 4, all must hold; only matching calls are recorded; `calls` still counts every
+// call, `matched` the recorded ones): ecx|edx|argN (N = 0.. the stack argument as in the line's args[]) with =, != or
+// ~ (the argument points to text containing it: an MT resource path at +4, or a plain string), the value hex / decimal
+// / float ("arg1=12", "arg0~om_860ep", "ecx!=0"). --stack N (1..8): the caller chain (return addresses scanned from the
+// stack, as memwatch / the tracer do) in each line as "stack", named with LPC.sym / our PDB.
 #include "door_internal.h"
 #include "MinHook.h"
 #include <cstdio>
@@ -16,6 +21,8 @@
 #include <map>
 
 void* HostSlotTrampoline(void* target);  // module\modhost.cpp (split build) / door\later.cpp (single: null)
+int TracerScanStack(const DWORD* sp, DWORD first, DWORD* out, int max);   // Tracer 2026-11-29: dev\tracer.cpp (--stack)
+std::string TracerFrameName(DWORD a);                                    // Tracer 2026-11-29
 
 namespace door {
 
@@ -27,14 +34,21 @@ struct Rec {
     double t;
     DWORD tid, ecx, edx, caller;
     DWORD args[kMaxArgs];
+    DWORD stack[8];   // Tracer 2026-11-29: --stack N
+    int nstack;
     DWORD eax, edxOut;
     double st0;
     bool hasSt0, done;
     uint8_t thisBefore[kMaxThis], thisAfter[kMaxThis];
 };
 
+struct Cond { int what = 0; int op = 0; DWORD v = 0; bool isFloat = false; float f = 0; char text[64] = ""; };   // Tracer: --if
 struct Watch {
     int id = 0;
+    Cond conds[4];      // Tracer 2026-11-29: what 0 ecx, 1 edx, 2 + N arg N; op 0 =, 1 !=, 2 ~ (text)
+    int ncond = 0, stackN = 0;
+    volatile LONG matched = 0;
+    std::string condText;
     int slot = 0;
     DWORD target = 0;
     std::string agent, name;
@@ -72,6 +86,31 @@ void CopyGuarded(void* dst, const void* src, int n) {
     __try { memcpy(dst, src, n); } __except (EXCEPTION_EXECUTE_HANDLER) { memset(dst, 0xCD, n); }
 }
 
+// Tracer 2026-11-29: --if
+bool TextHas(DWORD p, const char* want) {   // want is lower case
+    char b[128];
+    for (int pass = 0; pass < 2; pass++) {
+        const char* s = (const char*)(uintptr_t)(pass == 0 ? p + 4 : p);
+        int n = 0;
+        __try { for (; n < 127 && s[n]; n++) b[n] = (char)tolower((unsigned char)s[n]); } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; }
+        b[n] = 0;
+        if (n && strstr(b, want)) return true;
+    }
+    return false;
+}
+bool CondsHold(const Watch* w, const DWORD* st) {
+    for (int i = 0; i < w->ncond; i++) {
+        const Cond& c = w->conds[i];
+        DWORD v = c.what == 0 ? st[7] : c.what == 1 ? st[6] : st[11 + (c.what - 2)];
+        bool eq;
+        if (c.op == 2) eq = TextHas(v, c.text);
+        else if (c.isFloat) { float f; memcpy(&f, &v, 4); eq = f - c.f < 1e-4f && c.f - f < 1e-4f; }
+        else eq = v == c.v;
+        if (c.op == 1 ? eq : !eq) return false;
+    }
+    return true;
+}
+
 }  // namespace
 
 void WatchLeave();  // below (naked)
@@ -84,6 +123,8 @@ extern "C" void* __cdecl WatchEnterC(DWORD* st) {
     void* tramp = sl.tramp;
     if (!w || !w->active) { SetLastError(le); return tramp; }
     InterlockedIncrement(&w->count);
+    if (w->ncond && !CondsHold(w, st)) { SetLastError(le); return tramp; }   // Tracer 2026-11-29: --if
+    if (w->ncond) InterlockedIncrement(&w->matched);
     if (w->stored < w->max) {
         LONG i = InterlockedIncrement(&w->stored) - 1;
         if (i < w->max) {
@@ -94,6 +135,7 @@ extern "C" void* __cdecl WatchEnterC(DWORD* st) {
             r->edx = st[6];
             r->caller = st[10];
             for (int k = 0; k < w->nargs; k++) r->args[k] = st[11 + k];
+            r->nstack = w->stackN ? TracerScanStack(&st[11], st[10], r->stack, w->stackN) : 0;   // Tracer 2026-11-29
             if (w->thisBytes && r->ecx) CopyGuarded(r->thisBefore, (void*)r->ecx, w->thisBytes);
             Shadow* s = MyShadow();
             DWORD entryEsp = (DWORD)&st[10];
@@ -216,6 +258,11 @@ Json RecJson(const Watch& w, const Rec& r) {
         j["returned"] = false;
     }
     if (w.thisBytes) j["this_before"] = Bytes(r.thisBefore, w.thisBytes);
+    if (r.nstack) {   // Tracer 2026-11-29: --stack N
+        Json s = Json::Array();
+        for (int k = 0; k < r.nstack; k++) s.push(TracerFrameName(r.stack[k]));
+        j["stack"] = s;
+    }
     return j;
 }
 
@@ -256,6 +303,7 @@ DWORD WINAPI WriteThread(void* p) {
     s["seconds"] = w->seconds;
     if (w->viaTrampoline) s["note"] = "the module hooks this function: recorded on the game's original code (its trampoline)";
     s["calls"] = (long)w->count;
+    if (w->ncond) { s["matched"] = (long)w->matched; s["if"] = w->condText; }   // Tracer 2026-11-29
     s["recorded"] = n;
     s["returned"] = returned;
     s["per_second"] = w->seconds > 0 ? w->count / w->seconds : 0;
@@ -323,7 +371,7 @@ Json WatchStart(const std::string& agent, const Json& req, std::string* why) {
     if (t.size() > 2 && t[0] == '0' && (t[1] == 'x' || t[1] == 'X')) target = strtoul(t.c_str(), nullptr, 16);
     else if (!(target = SymbolFind(t.c_str()))) target = strtoul(t.c_str(), nullptr, 16);
     if (!target || !Executable(target)) { *why = "not a function address (or name from LPC.sym): " + t; return Json(); }
-    double seconds = args.size() > 1 ? atof(args[1].c_str()) : 5.0;
+    double seconds = args.size() > 1 && args[1].rfind("--", 0) != 0 ? atof(args[1].c_str()) : 5.0;   // (Tracer: "--if" right after the target)
     if (seconds <= 0 || seconds > 300) { *why = "seconds: 0 .. 300"; return Json(); }
     auto w = new Watch;
     w->target = target;
@@ -335,6 +383,35 @@ Json WatchStart(const std::string& agent, const Json& req, std::string* why) {
     if (w->nargs < 0 || w->nargs > kMaxArgs) { *why = "nargs: 0 .. 8"; delete w; return Json(); }
     if (w->thisBytes < 0 || w->thisBytes > kMaxThis) { *why = "this: 0 .. 64 bytes"; delete w; return Json(); }
     if (w->max < 1 || w->max > 20000) { *why = "max: 1 .. 20000"; delete w; return Json(); }
+    // Tracer 2026-11-29: --if <cond> (also --if=<cond>) and --stack N (also --stack=N)
+    std::vector<std::string> conds;
+    if (!req.str("if").empty()) conds.push_back(req.str("if"));
+    if (req.num("stack", 0) > 0) w->stackN = (int)req.num("stack", 0);
+    for (size_t i = 1; i < args.size(); i++) {
+        if (args[i] == "--if" && i + 1 < args.size()) conds.push_back(args[++i]);
+        else if (args[i] == "--stack" && i + 1 < args.size()) w->stackN = atoi(args[++i].c_str());
+    }
+    if (w->stackN < 0 || w->stackN > 8) { *why = "stack: 1 .. 8 frames"; delete w; return Json(); }
+    for (auto& c : conds) {
+        if (w->ncond >= 4) { *why = "at most 4 --if conditions"; delete w; return Json(); }
+        Cond& C = w->conds[w->ncond];
+        std::string l = Lower(c);
+        size_t p = l.find_first_of("!=~");
+        std::string what = l.substr(0, p);
+        if (p == std::string::npos) { *why = "--if <ecx|edx|argN><=|!=|~><value>: " + c; delete w; return Json(); }
+        C.op = l[p] == '~' ? 2 : l[p] == '!' ? 1 : 0;
+        std::string val = l.substr(p + (C.op == 1 ? 2 : 1));
+        if (C.op == 1 && (p + 1 >= l.size() || l[p + 1] != '=')) { *why = "--if: use != for not-equal: " + c; delete w; return Json(); }
+        if (what == "ecx") C.what = 0;
+        else if (what == "edx") C.what = 1;
+        else if (what.rfind("arg", 0) == 0 && what.size() > 3 && isdigit((unsigned char)what[3]) && atoi(what.c_str() + 3) < 16) C.what = 2 + atoi(what.c_str() + 3);
+        else { *why = "--if: ecx, edx or arg0..arg15: " + c; delete w; return Json(); }
+        if (C.op == 2) strncpy_s(C.text, val.c_str(), _TRUNCATE);
+        else if (val.find('.') != std::string::npos) { C.isFloat = true; C.f = (float)atof(val.c_str()); }
+        else C.v = (DWORD)strtoll(val.c_str(), nullptr, 0);
+        w->condText += (w->condText.empty() ? "" : " and ") + c;
+        w->ncond++;
+    }
     w->recs = (Rec*)VirtualAlloc(nullptr, sizeof(Rec) * w->max, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!w->recs) { *why = "out of memory"; delete w; return Json(); }
 

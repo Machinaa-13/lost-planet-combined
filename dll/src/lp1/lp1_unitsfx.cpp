@@ -1153,6 +1153,7 @@ bool DropRes(const BYTE* res) {
     return false;
 }
 void __fastcall hkSeAttach(BYTE* snd, void* edx, BYTE* res, int req, int owner, void* unit, int joint, int a6, int a7) {
+    { void TracerNoteCaller(void*); TracerNoteCaller(_AddressOfReturnAddress()); }   // Tracer 2026-11-29: exact caller for door `who` (dev/tracer.cpp)
     if (g_on && res) SeTrace(res, req, unit, " attached");   // Sound9 (research, [LP1Test] SeTrace)
     if (DropRes(res)) return;
     if (g_on && res && VsDrop(res, unit)) return;           // Sound9: LP2's VS motion SEs (LP1's play instead)

@@ -135,19 +135,25 @@ bool ParseSpac(const std::vector<uint8_t>& d, std::vector<Wave>* waves, std::map
     }
     return true;
 }
+void LoadBank(const std::string& path, BankInfo& B);
 BankInfo& Info(const std::string& path) {
     auto it = g_bankInfo.find(path);
     if (it != g_bankInfo.end()) return it->second;
     BankInfo& B = g_bankInfo[path];
+    LoadBank(path, B);
+    return B;
+}
+// (Tracer 2026-11-29: split from Info so the F11 sound panel can read lengths without touching g_bankInfo)
+void LoadBank(const std::string& path, BankInfo& B) {
     std::vector<uint8_t> q, s;
     std::vector<Wave> waves;
     std::map<std::pair<int, int>, int> splits;
     if (!ReadFile(path + ".srq", &q) || !ReadFile(path + ".spc", &s) || !ParseSpac(s, &waves, &splits)) {
         Log("lp1 soundloop: %s: bank files not read (not watched)", path.c_str());
-        return B;
+        return;
     }
     uint32_t n = 0;
-    if (q.size() < 0x34 || memcmp(q.data(), "SREQ", 4) || !Get(q, 8, &n) || n > 65536) return B;
+    if (q.size() < 0x34 || memcmp(q.data(), "SREQ", 4) || !Get(q, 8, &n) || n > 65536) return;
     for (uint32_t i = 0; i < n; i++) {
         size_t r = 0x34 + 0xA0 * (size_t)i;
         uint16_t no = 0, pg = 0, sp = 0;
@@ -167,7 +173,7 @@ BankInfo& Info(const std::string& path) {
         B.anyLoop |= R.loop;
     }
     B.ok = true;
-    return B;
+    return;
 }
 std::string Lower(const char* p) {
     std::string s(p);
@@ -366,4 +372,14 @@ bool Lp1SoundLoopDoorSet(const char* name, double v) {
         return true;
     }
     return false;
+}
+
+// Tracer 2026-11-29: the wave length of each request of one of our banks (lower-case path without extension, as Info)
+// for the F11 "Sounds & effects" panel (dev\tracer.cpp keeps its own cache). Reads the files only: any thread.
+bool Lp1SoundLoopBankLengths(const char* path, std::map<int, std::pair<float, bool>>* out) {
+    if (!path || !out) return false;
+    BankInfo B;
+    LoadBank(Lower(path), B);
+    for (auto& kv : B.req) (*out)[kv.first] = {kv.second.seconds, kv.second.loop};
+    return B.ok;
 }
