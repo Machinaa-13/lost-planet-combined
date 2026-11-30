@@ -111,7 +111,7 @@ def run(s):
     st = wait_saved(s, n + 1)
     n += 1
     f = fields(st.get("last", ""))
-    s.check("in the pause menu: menu named, your position still there", "pause menu" in f.get("Menus", "") and " cm" in f.get("Player", ""),
+    s.check("in the pause menu: menu named, your position still there", "pause menu" in f.get("Menus", "") and "(cm" in f.get("Player", ""),
             menus=f.get("Menus"), player=f.get("Player"))
     s.write("ui.tab", 6, undo=False)
     s.sleep(0.5)
