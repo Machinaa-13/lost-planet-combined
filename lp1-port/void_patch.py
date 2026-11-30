@@ -21,7 +21,7 @@ def patch(tree, stage, dry=False):
     if man.get("sky_mode", {}).get("mode") != "fog_dome":
         return "%s: has an LP1 sky (%s): unchanged" % (stage, man.get("sky_mode", {}).get("mode"))
     fc = env_mod.lp1_env(stage)["fog"]["color"]
-    vc = stage_mod.void_colour(fc)
+    vc = stage_mod.void_colour(fc, stage)   # Lumen9 2026-11-29: VOID_BLACK_STAGES
     root = os.path.dirname(tree)
     out = []
     fs = man.get("fog_sky", {}).get("texture")
