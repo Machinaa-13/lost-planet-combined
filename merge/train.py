@@ -39,6 +39,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "gamecopy"))  # pool.py
 import mergelib as ml  # noqa: E402
 import hooks  # noqa: E402
 
@@ -50,6 +51,156 @@ BUILDS = os.path.join(TRAIN_DIR, "builds")
 KEEP_BUILDS = 12
 SMOKE_TTL = 3 * 3600
 TRAILER = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+# Pipeline 2026-11-29: sharded smokes, retries, flakes, per-scenario memo (notes\merge-and-install.md)
+FLAKES = os.path.join(ml.SCRATCH, "flakes.json")      # scenarios that failed and then passed on a fresh copy
+CLAIMANT = "merge-train"                             # CLAIM.txt name on the copies a train uses
+SHARD_COPIES = ("LP2q",)                             # tried after --copy; then gamecopy\pool.py picks idle copies
+STOP_SECONDS = 25.0                                  # a level stop's usual time (for the shard balance)
+BOOT_SECONDS = 45.0                                  # one copy start until gameplay (retries cost one each)
+
+
+def scenario_durations():
+    """{scenario file: median seconds} from the newest smoke / train scenario results (scratch\\merge\\scenarios-*)."""
+    import glob
+    import statistics
+    files = sorted(glob.glob(os.path.join(ml.SCRATCH, "scenarios-*.json")), key=os.path.getmtime)[-200:]
+    seen = {}
+    for p in files:
+        d = _read_json(p) or {}
+        for r in d.get("results", []):
+            if r.get("scenario") and isinstance(r.get("seconds"), (int, float)):
+                seen.setdefault(r["scenario"], []).append(r["seconds"])
+    return {k: statistics.median(v[-10:]) for k, v in seen.items()}
+
+
+def balance(files, n, durations, first_load=0.0):
+    """LPT split of scenario files over n shards (shard 0 also does the level stops: first_load s). Each shard keeps
+    the suite's order (what one scenario leaves is where the next starts). Returns [[files]] (empty shards kept)."""
+    order = {f: i for i, f in enumerate(files)}
+    loads = [first_load] + [0.0] * (n - 1)
+    out = [[] for _ in range(n)]
+    for f in sorted(files, key=lambda f: -durations.get(f, 60.0)):
+        i = min(range(n), key=lambda k: loads[k])
+        out[i].append(f)
+        loads[i] += durations.get(f, 60.0) + 3.0
+    return [sorted(o, key=lambda f: order[f]) for o in out]
+
+
+def record_flake(train_id, tree, scen, first, retry):
+    fl = _read_json(FLAKES, {}) or {}
+    fl.setdefault("scenarios", {})
+    e = fl["scenarios"].setdefault(scen, {"count": 0, "confirmed_fails": 0, "events": []})
+    ev = {"at": now(), "train": train_id, "tree": tree[:12], "first": first, "retry": retry}
+    if retry.get("verdict") in ("PASS", "XPASS", "XFAIL"):
+        e["count"] += 1
+        ev["kind"] = "flake"
+    else:
+        e["confirmed_fails"] += 1
+        ev["kind"] = "failed twice"
+    e["events"] = (e["events"] + [ev])[-20:]
+    e["last"] = ev["at"]
+    fl["updated"] = now()
+    _write_json(FLAKES, fl)
+
+
+def recent_flakes(days=7):
+    """[(scenario, flakes in the last days)] most first."""
+    fl = (_read_json(FLAKES, {}) or {}).get("scenarios", {})
+    horizon = (datetime.datetime.now() - datetime.timedelta(days=days)).isoformat(timespec="seconds")
+    out = []
+    for k, e in fl.items():
+        n = sum(1 for ev in e.get("events", []) if ev.get("kind") == "flake" and ev.get("at", "") >= horizon)
+        if n:
+            out.append((k, n))
+    return sorted(out, key=lambda x: (-x[1], x[0]))
+
+
+def flakes_list(a=None):
+    """gate.py --flakes"""
+    fl = (_read_json(FLAKES, {}) or {}).get("scenarios", {})
+    if not fl:
+        print("no flaky scenario recorded yet (%s)" % FLAKES)
+        return 0
+    print("scenarios that failed in a train smoke and were retried once on a fresh copy (%s):" % FLAKES)
+    print("  %-40s %6s %13s  %s" % ("scenario", "flakes", "failed twice", "last"))
+    for k, e in sorted(fl.items(), key=lambda kv: (-kv[1].get("count", 0), kv[0])):
+        print("  %-40s %6d %13d  %s" % (k, e.get("count", 0), e.get("confirmed_fails", 0), e.get("last", "")))
+        for ev in e.get("events", [])[-3:]:
+            print("      %s train %s: %s on %s -> retry %s on %s" % (
+                ev.get("at"), ev.get("train"), (ev.get("first") or {}).get("verdict"), (ev.get("first") or {}).get("copy"),
+                (ev.get("retry") or {}).get("verdict"), (ev.get("retry") or {}).get("copy")))
+    return 0
+
+
+def lpc_dir(copy):
+    return os.path.join(ml.GAME, copy, "nativePC", "lpc")
+
+
+def placed_path(copy):
+    return os.path.join(TRAIN_DIR, "placed-%s.json" % copy)
+
+
+def put_file(src, dst):
+    """A train's file into a copy: copy + os.replace (a new file; never writes through the copy's hard link into
+    game\\LP2)."""
+    import shutil
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    tmp = dst + ".train-tmp"
+    shutil.copyfile(src, tmp)
+    os.replace(tmp, dst)
+
+
+def link_from_lp2(copy, rel):
+    """The copy's lpc\\rel back to a hard link to game\\LP2's file (or removed when game\\LP2 has none)."""
+    a, b = os.path.join(lpc_dir("LP2"), rel), os.path.join(lpc_dir(copy), rel)
+    if os.path.exists(b):
+        os.remove(b)
+    if os.path.exists(a):
+        os.makedirs(os.path.dirname(b), exist_ok=True)
+        os.link(a, b)
+        return "linked"
+    return "removed"
+
+
+def local_files(copy):
+    """{rel: (mtime, game\\LP2 mtime or None)} of the copy's lpc files that are NOT hard links to game\\LP2's."""
+    src, dst = lpc_dir("LP2"), lpc_dir(copy)
+    out = {}
+    for dp, _, fs in os.walk(dst):
+        for f in fs:
+            b = os.path.join(dp, f)
+            rel = os.path.relpath(b, dst)
+            if rel.endswith(".train-tmp"):
+                continue
+            a = os.path.join(src, rel)
+            try:
+                sb = os.stat(b)
+                sa = os.stat(a) if os.path.exists(a) else None
+            except OSError:
+                continue
+            if sa is None or sa.st_ino != sb.st_ino:
+                out[rel] = (sb.st_mtime, sa.st_mtime if sa else None)
+    return out
+
+
+def relink(copy):
+    """relink.py's job in-process: every stale / missing lpc file of the copy becomes a link to game\\LP2's.
+    Returns (stale, new)."""
+    src, dst = lpc_dir("LP2"), lpc_dir(copy)
+    n = new = 0
+    for dp, _, fs in os.walk(src):
+        for f in fs:
+            a = os.path.join(dp, f)
+            b = os.path.join(dst, os.path.relpath(a, src))
+            if not os.path.exists(b):
+                os.makedirs(os.path.dirname(b), exist_ok=True)
+                os.link(a, b)
+                new += 1
+            elif os.stat(a).st_ino != os.stat(b).st_ino:
+                os.remove(b)
+                os.link(a, b)
+                n += 1
+    return n, new
 
 
 def now():
@@ -156,6 +307,13 @@ def queue_add(a):
             print("gate.py --queue: NOT queued: --data \"%s\": %s" % (c, why))
             return 2
         data.append(c.strip())
+    manual = []
+    for c in (getattr(a, "manual", None) or []):
+        why = manual_cmd_problem(c)
+        if why:
+            print("gate.py --queue: NOT queued: --manual \"%s\": %s" % (c, why))
+            return 2
+        manual.append(c.strip())
     notes = []
     wt = ml.worktree_of(branch)
     if wt and os.path.isdir(wt):
@@ -167,7 +325,7 @@ def queue_add(a):
     old = _read_json(p)
     entry = {"name": ml.canon(name) or name, "branch": branch, "sha": tip, "requested": now(), "status": "queued",
              "ahead": ahead, "commits": subjects(main, tip), "scenarios": a.scenarios or "", "note": a.note or "",
-             "data": data}
+             "data": data, "manual": manual}
     _write_json(p, entry)
     print("queued %s at %s (%d commit(s) not in main%s). The next train (gate.py --train) takes exactly this "
           "commit; later commits need --queue again." % (branch, tip[:7], ahead,
@@ -177,6 +335,9 @@ def queue_add(a):
     for c in data:
         print("  data: %s --out <smoke copy>\\nativePC\\lpc   (run by the train before the smoke, from the merge "
               "result; the lead runs it into game\\LP2 at install)" % c)
+    for c in manual:
+        print("  manual: %s   (NOT run by the train: the lead's install.py runs it into game\\LP2, in its place "
+              "in the install order)" % c)
     for n in notes:
         print("NOTE " + n)
     st = _read_json(STATUS)
@@ -215,6 +376,8 @@ def queue_list(a=None):
             ("  (branch has %d newer commit(s): --queue again to take them)" % newer) if newer else ""))
         for c in q.get("data") or []:
             print("             data: %s" % c)
+        for c in q.get("manual") or []:
+            print("             manual: %s" % c)
         if q.get("last_train"):
             print("             last train %s: %s" % (q["last_train"], q.get("last_result", "")))
     st = _read_json(STATUS)
@@ -225,6 +388,10 @@ def queue_list(a=None):
     last = _read_json(os.path.join(TRAIN_DIR, "last.json"))
     if last:
         print("last train %s: %s" % (last.get("id"), last.get("verdict")))
+    fl = recent_flakes(days=3)
+    if fl:
+        print("flaky scenarios (failed, then passed on a retry) in the last 3 days: %s   (gate.py --flakes)" % ", ".join(
+            "%s x%d" % (k, n) for k, n in fl[:8]))
     return 0
 
 
@@ -263,6 +430,23 @@ def data_cmd_problem(c):
     return None
 
 
+def manual_cmd_problem(c):
+    """Why a --manual command can't be taken (None = fine). Manual steps run only at install, into game\\LP2, from
+    the lead's clean checkout (work\\merge\\install.py decides --out per converter), never by the train."""
+    c = (c or "").strip()
+    if not c:
+        return "empty"
+    if re.search(r"(^|\s)--out\b", c):
+        return "leave --out away: install.py adds it where a converter needs it"
+    if re.search(r"game[\\/]+LP2", c, re.I):
+        return "names a game folder: install.py runs it into game\\LP2 itself"
+    if re.search(r"[&|<>^]", c):
+        return "one plain command please (no &, |, <, >, ^)"
+    if not re.match(r"^(python3?|py)(\.exe)?\s+\S+\.py\b", c, re.I):
+        return "write it as run from the work folder: python lp1-port/<converter>.py <args>"
+    return None
+
+
 def data_cmdline(c, out):
     """The command as run: a leading 'python' becomes this Python; --out appended."""
     c = c.strip()
@@ -273,10 +457,11 @@ def data_cmdline(c, out):
 
 
 class Member:
-    def __init__(self, name, branch, sha, source, when, scenarios="", data=None):
+    def __init__(self, name, branch, sha, source, when, scenarios="", data=None, manual=None):
         self.name, self.branch, self.sha, self.source, self.when = name, branch, sha, source, when
         self.scenarios = scenarios or ""
         self.data = list(data or [])   # --data converter commands (queue); run before the smoke
+        self.manual = list(manual or [])   # --manual install steps (Pipeline 2026-11-29): listed, never run here
         self.status = "in"          # in / dropped / skipped
         self.reason = ""
         self.merge = None           # this member's merge commit in the current chain
@@ -286,7 +471,7 @@ class Member:
     def d(self):
         return {"name": self.name, "branch": self.branch, "sha": self.sha, "source": self.source, "when": self.when,
                 "status": self.status, "reason": self.reason, "merge": self.merge, "commits": self.commits,
-                "files": len(self.files), "scenarios": self.scenarios, "data": self.data}
+                "files": len(self.files), "scenarios": self.scenarios, "data": self.data, "manual": self.manual}
 
 
 def pick_members(a, main):
@@ -301,7 +486,8 @@ def pick_members(a, main):
                 skipped.append("%s: no branch %s (mark flow stays on gate.py %s --marks)" % (n, br, n))
                 continue
             q = _read_json(os.path.join(QUEUE, br[len(ml.TEAM_PREFIX):] + ".json")) or {}
-            out.append(Member(proper_name(n), br, tip, "named", now(), q.get("scenarios", ""), q.get("data")))
+            out.append(Member(proper_name(n), br, tip, "named", now(), q.get("scenarios", ""), q.get("data"),
+                              q.get("manual")))
     else:
         cands = {}
         for q in queue_entries():
@@ -310,7 +496,7 @@ def pick_members(a, main):
                     q["branch"], q.get("last_train"), q.get("reason", "")[:120]))
                 continue
             cands[q["branch"]] = Member(q.get("name") or proper_name(q["branch"]), q["branch"], q["sha"], "queue",
-                                        q.get("requested", ""), q.get("scenarios", ""), q.get("data"))
+                                        q.get("requested", ""), q.get("scenarios", ""), q.get("data"), q.get("manual"))
         horizon = time.time() - a.ready_hours * 3600
         gd = os.path.join(ml.SCRATCH, "gate")
         for d in (os.listdir(gd) if os.path.isdir(gd) and not getattr(a, "queue_only", False) else []):
@@ -327,7 +513,7 @@ def pick_members(a, main):
             if t < horizon:
                 continue
             cands[br] = Member(g.get("name") or d, br, tip, "ready", g.get("started"), g.get("scenarios") or "",
-                                g.get("data"))
+                                g.get("data"), g.get("manual"))
         out = sorted(cands.values(), key=lambda m: (m.when or "", m.name.lower()))
     keep = []
     for m in out:
@@ -387,6 +573,15 @@ class Train:
         self.main_fails = set()  # smoke failure keys main itself has (its own failing scenarios): not counted
         self.stage = "start"
         self.warns = []
+        # Pipeline 2026-11-29
+        self.copies = None       # smoke copies of this train: [--copy, LP2q, pool copies...] (acquire_copies)
+        self.claimed = []        # copies this train wrote a CLAIM.txt into (released at the end)
+        self.bad_copies = []     # copies that couldn't start a smoke (left out for the rest of the train)
+        self.unit = {}           # (kind, tree, data, "stop:x" | "scen:x" | "crash") -> (ok, detail): per-scenario memo
+        self.scen_lists = {}     # (tree, tags) -> [scenario files] of that tree's suite
+        self.flaky = []          # this train's flakes: (scenario, first copy, retry copy)
+        self.durations = None
+        self.stats.update(shard_runs=0, retries=0, flakes=0, units_cached=0)
 
     # -- bookkeeping
     def say(self, s):
@@ -405,7 +600,7 @@ class Train:
         self.save()
 
     def save(self):
-        res = {"id": self.id, "main": self.main, "verdict": self.verdict, "stage": self.stage,
+        res = {"id": self.id, "main": self.main, "verdict": self.verdict, "stage": self.stage, "copies": self.copies,
                "seconds": round(time.time() - self.t0, 1), "members": [m.d() for m in self.members],
                "stats": self.stats, "warnings": self.warns, "args": {k: v for k, v in vars(self.a).items()}}
         if self.active():
@@ -590,25 +785,151 @@ class Train:
         """Active members whose merge is part of commit (a prefix of the chain, or the tip)."""
         return [m for m in self.active() if m.merge and (m.merge == commit or is_ancestor(m.merge, commit))]
 
-    def run_data(self, commit):
+    # -- smoke copies (Pipeline 2026-11-29)
+    def _take(self, copy, run, required=False):
+        """Claims copy for this train (CLAIM.txt 'merge-train ...'). A stale merge-train claim (a train that died: the
+        gate lock means only one train runs) is taken over. Returns True when the copy is ours to use."""
+        import pool
+        import smoke
+        why = None
+        claim = pool.read_claim(copy)
+        if run.get(copy):
+            why = "runs (pid %s)" % run[copy]
+        elif claim and not claim.lower().startswith(CLAIMANT):
+            why = "claimed: %s" % claim[:100]
+        if why is None:
+            if not claim:
+                if not pool.write_claim(copy, CLAIMANT, "train %s" % self.id):
+                    why = "claimed just now by someone else"
+                else:
+                    self.claimed.append(copy)
+            elif copy not in self.claimed:
+                self.claimed.append(copy)   # our own stale claim: released at the end
+        if why is None:
+            pre = smoke.Smoke(copy).preflight()
+            if pre:
+                why = pre
+        if why:
+            if copy in self.claimed:
+                pool.release(copy, CLAIMANT, force=True)
+                self.claimed.remove(copy)
+            if required:
+                raise Abort("smoke copy game\\%s can't be used: %s" % (copy, why))
+            self.say("  shard copy game\\%s not used: %s" % (copy, why))
+            return False
+        return True
+
+    def acquire_copies(self):
+        """The train's smoke copies, once: --copy (required), then LP2q, then idle copies from gamecopy\\pool.py,
+        up to --shards. Each one claimed (CLAIM.txt), its lpc data made the same as --copy's (refresh_data)."""
+        if self.copies is not None:
+            return [c for c in self.copies if c not in self.bad_copies]
+        import pool
+        a = self.a
+        want = max(1, int(getattr(a, "shards", 1) or 1))
+        run = pool.running()
+        copies = []
+        self._take(a.copy, run, required=True)
+        copies.append(a.copy)
+        extra = [c.strip() for c in (getattr(a, "shard_copies", None) or "").split(",") if c.strip()] or list(SHARD_COPIES)
+        for c in extra:
+            if len(copies) >= want:
+                break
+            if c in copies or c == "LP2" or c == "LP2z":
+                continue
+            if os.path.exists(os.path.join(ml.GAME, c, "LP2DX11.exe")) and self._take(c, run):
+                copies.append(c)
+        while len(copies) < want:
+            try:
+                c = pool.claim(CLAIMANT, "train %s" % self.id, exclude=tuple(copies))
+            except pool.PoolBusy as e:
+                self.say("  pool: %s" % e)
+                c = None
+            if not c:
+                self.say("  no more idle copies in the pool (gamecopy\\pool.py list)")
+                break
+            self.claimed.append(c)
+            if self._take(c, pool.running()):
+                copies.append(c)
+        self.copies = copies
+        self.say("  smoke copies: %s (%d shard(s)%s)" % (", ".join("game\\" + c for c in copies), len(copies),
+                                                        "" if len(copies) >= want else ", %d asked" % want))
+        self.refresh_data()
+        self.status()
+        return list(copies)
+
+    def release_copies(self):
+        import pool
+        for c in list(self.claimed):
+            if c != self.a.copy and os.path.isdir(lpc_dir(c)):
+                try:   # a shard copy goes back to game\LP2's data (the next user of a pool copy expects that)
+                    n, new = relink(c)
+                    if n or new:
+                        self.say("  game\\%s relinked to game\\LP2's data (%d stale, %d new)" % (c, n, new))
+                except OSError as e:
+                    self.say("  WARN relink game\\%s: %s" % (c, e))
+            ok, msg = pool.release(c, CLAIMANT, force=True)
+            if not ok:
+                self.say("  WARN " + msg)
+            self.claimed.remove(c)
+
+    def refresh_data(self):
+        """Every shard copy gets --copy's lpc data: game\\LP2's files (hard links) + what earlier trains put into --copy
+        and isn't in game\\LP2 yet (merged, not installed). In --copy itself, a train file older than game\\LP2's
+        (installed since) or placed by a member that is neither in main nor in this train (dropped) goes back to
+        game\\LP2's file first."""
+        prim = self.a.copy
+        man = _read_json(placed_path(prim), {}) or {}
+        branches = {m.branch for m in self.members}
+        main = self.main
+        undone = []
+        loc = local_files(prim)
+        for rel, (mt, lp2mt) in list(loc.items()):
+            info = man.get(rel.replace("\\", "/")) or {}
+            why = None
+            if lp2mt is not None and lp2mt > mt:
+                why = "game\\LP2's is newer"
+            elif info.get("sha") and info.get("branch") not in branches and ml.rev(ml.WORK, info["sha"]) and \
+                    not is_ancestor(info["sha"], main):
+                why = "from %s (not in main)" % info.get("branch")
+            if why:
+                link_from_lp2(prim, rel)
+                man.pop(rel.replace("\\", "/"), None)
+                loc.pop(rel)
+                undone.append(why)
+        if undone:
+            _write_json(placed_path(prim), man)
+            self.say("  game\\%s: %d earlier train file(s) back to game\\LP2's (%s)" % (
+                prim, len(undone), ", ".join(sorted(set(undone)))[:200]))
+        for c in self.copies[1:]:
+            n, new = relink(c)
+            for rel in loc:
+                put_file(os.path.join(lpc_dir(prim), rel), os.path.join(lpc_dir(c), rel))
+            self.say("  game\\%s: data = game\\%s's (relinked %d stale / %d new, %d train file(s) copied)" % (
+                c, prim, n, new, len(loc)))
+
+    def run_data(self, commit, stage=None):
         """The --data converter commands of the members in commit, from the merge result (staged at project depth,
-        like the scenarios), each with --out (see below). Returns {"data:<branch>": detail} of the
-        ones that failed (that member's own fault: dropped without a bisect)."""
+        like the scenarios), each with --out (see below), its files put into every smoke copy. Returns
+        {"data:<branch>": detail} of the ones that failed (that member's own fault: dropped without a bisect)."""
         import subprocess
         import smoke
         todo = [(m, c) for m in self.members_in(commit) for c in m.data]
         if not todo:
             return {}
-        if smoke.copy_pids(self.a.copy):
-            raise Abort("game\\%s runs: no --data run into it" % self.a.copy)
+        copies = self.acquire_copies()
+        for cp in copies:
+            if smoke.copy_pids(cp):
+                raise Abort("game\\%s runs: no --data run into it" % cp)
         import shutil
-        self.checkout(commit)
-        stage = smoke.stage_scenarios(self.a.wt)
-        lpc = os.path.join(ml.GAME, self.a.copy, "nativePC", "lpc")
+        if stage is None:
+            self.checkout(commit)
+            stage = smoke.stage_scenarios(self.a.wt)
         # A copy's nativePC\lpc files are HARD LINKS into game\LP2's (make_game_copy / relink.py): a converter
         # writing one in place would change Chris's game. So each command writes into an empty folder of the copy,
         # and its files are then put into lpc by copy + os.replace (a new file; game\LP2's stays as it was).
         out = os.path.join(ml.GAME, self.a.copy, "nativePC", "lpc-train-data")
+        man = _read_json(placed_path(self.a.copy), {}) or {}
         fails = {}
         for i, (m, c) in enumerate(todo):
             if os.path.isdir(out):
@@ -642,35 +963,68 @@ class Train:
             for dp, _, fs in os.walk(out):
                 for f in fs:
                     src = os.path.join(dp, f)
-                    dst = os.path.join(lpc, os.path.relpath(src, out))
-                    os.makedirs(os.path.dirname(dst), exist_ok=True)
-                    tmp = dst + ".train-tmp"
-                    shutil.copyfile(src, tmp)
-                    os.replace(tmp, dst)     # never writes through a hard link
+                    rel = os.path.relpath(src, out)
+                    for cp in copies:
+                        put_file(src, os.path.join(lpc_dir(cp), rel))
+                    man[rel.replace("\\", "/")] = {"branch": m.branch, "sha": m.sha, "train": self.id, "at": now()}
                     placed += 1
-            self.say("    %d file(s) put into game\\%s\\nativePC\\lpc" % (placed, self.a.copy))
+            self.say("    %d file(s) put into %s" % (placed, ", ".join("game\\%s\\nativePC\\lpc" % cp for cp in copies)))
             m.data_files = placed
+        _write_json(placed_path(self.a.copy), man)
         if os.path.isdir(out):
             shutil.rmtree(out)
         return fails
 
-    def smoke_fails(self, commit, kind="default"):
-        """({failure keys}, {key: detail}) of one smoke of commit. Keys: 'stop:<stop>', 'scen:<file>' (one per failed
-        scenario of the tree under test: a scenario the tree doesn't have can't fail in it), 'crash', 'data:<branch>',
-        'build'. Memoised per tree; a clean result is cached for 3 h."""
+    def scenario_list(self, tree, tags, stage):
+        """The scenario files of the staged tree's suite that the tags pick (run.py --list; a tree whose run.py has no
+        --list yet is listed by this tool's own run.py)."""
+        import subprocess
+        key = (tree, tags)
+        if key in self.scen_lists:
+            return self.scen_lists[key]
+        if not tags:
+            self.scen_lists[key] = []
+            return []
+        suite = os.path.join(stage, "scenarios", "suite")
+        mine = os.path.join(os.path.dirname(ml.HERE), "scenarios", "run.py")
+        lst = None
+        for run in (os.path.join(stage, "scenarios", "run.py"), mine):
+            r = subprocess.run([sys.executable, run, suite, "--tags", tags, "--list"], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", cwd=stage, creationflags=0x08000000)
+            try:
+                lst = json.loads((r.stdout or "").strip().splitlines()[-1])
+                if isinstance(lst, list):
+                    break
+            except (ValueError, IndexError):
+                lst = None
+        if lst is None:
+            raise Abort("couldn't list the scenarios of %s for tags %s" % (tree[:7], tags))
+        self.scen_lists[key] = lst
+        return lst
+
+    def smoke_fails(self, commit, kind="default", only=None):
+        """({failure keys}, {key: detail}) of a smoke of commit. Keys: 'stop:<stop>', 'scen:<file>' (one per failed
+        scenario of the tree under test: a scenario the tree doesn't have can't fail in it), 'stop:scenarios' (the
+        runner failed without a per-scenario verdict), 'crash', 'data:<branch>', 'build'.
+        only (the bisect): run just those stops / scenarios. Every stop / scenario result is memoised per
+        (tree, data commands), so a prefix the bisect checked before isn't run again for the same stop / scenario
+        even when the train's tag set changed after a drop (Pipeline 2026-11-29). A whole clean result is also
+        cached for 3 h across runs."""
         import gate
         import smoke
         tree = tree_of(commit)
         tags = self.scenario_tags()
         data = "|".join("%s:%s" % (m.branch, c) for m in self.members_in(commit) for c in m.data)
+        stops = [s.strip() for s in (self.a.stops or smoke.DEFAULT_STOPS).split(",") if s.strip()]
         key = ("smoke-%s|%s|%s|%s|%s" % (kind, self.a.copy, self.a.stops or smoke.DEFAULT_STOPS, tags, data), tree)
-        if key in self.memo:
-            return self.memo[key]
-        c = self.cache.get(tree, {}).get(key[0])
-        if c and c.get("ok") and time.time() - c.get("t", 0) < SMOKE_TTL:
-            self.say("  smoke %s of %s: PASS (cached, %s)" % (kind, tree[:7], c.get("at")))
-            self.memo[key] = (set(), {})
-            return self.memo[key]
+        if only is None:
+            if key in self.memo:
+                return self.memo[key]
+            c = self.cache.get(tree, {}).get(key[0])
+            if c and c.get("ok") and time.time() - c.get("t", 0) < SMOKE_TTL:
+                self.say("  smoke %s of %s: PASS (cached, %s)" % (kind, tree[:7], c.get("at")))
+                self.memo[key] = (set(), {})
+                return self.memo[key]
         ok, why = self.check_build(commit, (kind,))
         if not ok:
             return {"build"}, {"build": why}
@@ -678,49 +1032,220 @@ class Train:
         if pids:
             raise Abort("smoke not run (game\\LP2 running, pid %s): run the train again when it's closed, or "
                         "--no-smoke for a build-only train" % pids)
-        dfails = self.run_data(commit)
-        if dfails:
-            self.memo[key] = (set(dfails), dfails)
-            return self.memo[key]
-        self.checkout(commit)   # the scenario suite comes from this tree (stage_scenarios)
-        sm = smoke.Smoke(self.a.copy, self.build_dirs(tree)[kind], True, self.a.stops or smoke.DEFAULT_STOPS)
-        sm.scenarios = tags or None
-        sm.scenario_tree = self.a.wt
-        t = time.time()
-        rc = sm.run()
-        dt = time.time() - t
-        self.stats["smokes"] += 1
-        self.stats["smoke_s"] += dt
-        sm.res["events"] = sm.events
-        jp = os.path.join(self.out, "smoke-%s-%s.json" % (kind, tree[:7]))
-        _write_json(jp, sm.res)
-        self.say(sm.summary())
-        if rc == 2:
-            raise Abort("smoke couldn't run on %s (%s): not a branch's fault, nothing dropped" % (
-                self.a.copy, sm.res.get("reason") or sm.res.get("verdict")))
+        stage = None
+
+        def staged():   # the scenario suite (and the --data converters) of this tree, staged once per call
+            self.checkout(commit)
+            return smoke.stage_scenarios(self.a.wt)
+        if (tree, tags) not in self.scen_lists and tags:
+            stage = staged()
+        scens = self.scenario_list(tree, tags, stage)
+        if only is not None:
+            force_all = "crash" in only
+            if not force_all:
+                if "stop:scenarios" not in only:
+                    scens = [f for f in scens if "scen:" + f in only]
+                stops = [s for s in stops if "stop:" + s in only]
+        else:
+            force_all = False
+        ukey = lambda u: (kind, tree, data, u)  # noqa: E731
+        todo_stops = [s for s in stops if force_all or ukey("stop:" + s) not in self.unit]
+        todo_scens = [f for f in scens if force_all or ukey("scen:" + f) not in self.unit]
+        cached = len(stops) + len(scens) - len(todo_stops) - len(todo_scens)
+        if cached:
+            self.stats["units_cached"] += cached
+            self.say("  smoke %s of %s: %d stop(s) / scenario(s) already known for this tree, not run again" % (
+                kind, tree[:7], cached))
+        if todo_stops or todo_scens:
+            stage = stage or staged()
+            dfails = self.run_data(commit, stage)
+            if dfails:
+                return set(dfails), dfails
+            self.run_sharded(commit, kind, tree, data, stage, todo_stops, todo_scens, tags)
         fails = {}
-        for st in sm.res["stops"]:
-            if st["verdict"] == "PASS":
+        for u in ["stop:" + s for s in stops] + ["scen:" + f for f in scens] + ["stop:scenarios", "crash"]:
+            r = self.unit.get(ukey(u))
+            if r and not r[0]:
+                fails[u] = r[1]
+        res = (set(fails), fails)
+        if only is None:
+            self.memo[key] = res
+            self.cache.setdefault(tree, {})[key[0]] = {"ok": not fails, "at": now(), "t": time.time()}
+            self.save_cache()
+        return res
+
+    def _shard_smoke(self, copy, build, stops, files, stage, label):
+        import smoke
+        sm = smoke.Smoke(copy, build, True, ",".join(stops))
+        sm.scenarios = label if files else None
+        sm.scenario_files = list(files) or None
+        sm.scenario_stage = stage
+        sm.scenario_tree = self.a.wt
+        sm.claimant = CLAIMANT
+        sm.tag = "[%s] " % copy
+        return sm
+
+    def _run_smokes(self, jobs):
+        """jobs: [Smoke]; runs them at once (one thread each). Returns [(sm, rc)]."""
+        import threading
+        out = [None] * len(jobs)
+
+        def go(i, sm):
+            try:
+                rc = sm.run()
+            except SystemExit as e:      # check_stop inside a stop: the STOP file
+                rc = 3 if e.code == 3 else 2
+                sm.res["reason"] = "stopped (%s)" % e
+            except Exception as e:  # noqa: BLE001
+                rc = 2
+                sm.res["reason"] = "smoke died: %s: %s" % (type(e).__name__, e)
+                try:
+                    sm.quit()
+                except Exception:  # noqa: BLE001
+                    pass
+            sm.res["events"] = sm.events
+            out[i] = (sm, rc)
+        th = [threading.Thread(target=go, args=(i, sm), daemon=True) for i, sm in enumerate(jobs)]
+        for t in th:
+            t.start()
+            time.sleep(2.0)   # start_copy calls a few seconds apart (each watches the foreground at its start)
+        for t in th:
+            t.join()
+        self.stats["shard_runs"] += len(jobs)
+        if any(rc == 3 for _, rc in out):
+            ml.check_stop("smoke")
+        return out
+
+    def run_sharded(self, commit, kind, tree, data, stage, stops, scens, tags):
+        """Runs these level stops + scenarios of commit over the train's copies at once (shard 0 does the stops),
+        retries every failed scenario once on a freshly started copy, records the results per stop / scenario in
+        self.unit. A copy that can't start is left out and its share is run again on the others; when none can
+        start: Abort (environment, not a branch's fault)."""
+        build = self.build_dirs(tree)[kind]
+        if self.durations is None:
+            self.durations = scenario_durations()
+        t0 = time.time()
+        ukey = lambda u: (kind, tree, data, u)  # noqa: E731
+        pend_stops, pend_scens = list(stops), list(scens)
+        first = {}      # scenario -> {"verdict", "copy", "json"} of its first run
+        while pend_stops or pend_scens:
+            copies = self.acquire_copies()
+            if not copies:
+                raise Abort("no smoke copy could start (left out: %s)" % ", ".join(self.bad_copies))
+            n = max(1, min(len(copies), len(pend_scens) + (1 if pend_stops else 0)))
+            split = balance(pend_scens, n, self.durations, STOP_SECONDS * len(pend_stops))
+            jobs = []
+            for i in range(n):
+                st = pend_stops if i == 0 else []
+                if not st and not split[i]:
+                    continue
+                jobs.append(self._shard_smoke(copies[i], build, st, split[i], stage,
+                                              "%s shard %d/%d" % (tags or "stops", i + 1, n)))
+            self.say("  smoke %s of %s on %d copy(ies) at once: %s" % (kind, commit[:7], len(jobs), "; ".join(
+                "%s: %d stop(s) + %d scenario(s)" % (sm.copy, len(sm.stops), len(sm.scenario_files or []))
+                for sm in jobs)))
+            results = self._run_smokes(jobs)
+            pend_stops, pend_scens = [], []
+            for sm, rc in results:
+                jp = os.path.join(self.out, "smoke-%s-%s-%s.json" % (kind, tree[:7], sm.copy))
+                _write_json(jp, sm.res)
+                self.say(sm.summary())
+                if rc == 2:
+                    self.bad_copies.append(sm.copy)
+                    self.warns.append("game\\%s couldn't run a smoke (%s): left out of this train" % (
+                        sm.copy, sm.res.get("reason") or sm.res.get("verdict")))
+                    self.say("  game\\%s couldn't run its share (%s): left out; its share goes to the other copies" % (
+                        sm.copy, sm.res.get("reason") or sm.res.get("verdict")))
+                    pend_stops += list(sm.stops)
+                    pend_scens += list(sm.scenario_files or [])
+                    continue
+                self._take_results(sm, ukey, first)
+            if not self.acquire_copies() and (pend_stops or pend_scens):
+                raise Abort("smoke couldn't run on any copy (%s): not a branch's fault, nothing dropped" % (
+                    ", ".join(self.bad_copies)))
+        # retries: every failed scenario once more, each on a freshly started copy (another copy when there is one)
+        failed = [f for f in scens if ukey("scen:" + f) in self.unit and not self.unit[ukey("scen:" + f)][0]]
+        if failed and not getattr(self.a, "no_retry", False):
+            self.retry(commit, kind, tree, data, stage, build, failed, first, ukey)
+        self.stats["smokes"] += 1
+        self.stats["smoke_s"] += time.time() - t0
+
+    def _take_results(self, sm, ukey, first):
+        for st in sm.res.get("stops", []):
+            if st["stop"] == "scenarios":
+                for r in st.get("results") or []:
+                    f = r.get("scenario")
+                    ok = r.get("verdict") in ("PASS", "XPASS", "XFAIL")
+                    self.unit[ukey("scen:" + f)] = (ok, "" if ok else "scenario %s %s (%s, game\\%s)" % (
+                        f, r.get("verdict"), (r.get("name") or "")[:80], sm.copy))
+                    first.setdefault(f, {"verdict": r.get("verdict"), "copy": sm.copy, "json": st.get("json")})
+                    if isinstance(r.get("seconds"), (int, float)):
+                        self.durations[f] = r["seconds"]
+                if st["verdict"] != "PASS" and not st.get("results") and not st.get("no_scenarios"):
+                    self.unit[ukey("stop:scenarios")] = (False, "scenarios on game\\%s: %s" % (
+                        sm.copy, "; ".join(st.get("reasons") or [])[:300]))
+                elif st.get("no_scenarios"):
+                    self.say("  (no scenario of this tree has the tags %s)" % sm.scenarios)
                 continue
-            if st["stop"] == "scenarios" and st.get("failed"):
-                for f in st["failed"]:
-                    fails["scen:" + f["scenario"]] = "scenario %s %s (%s)" % (f["scenario"], f["verdict"],
-                                                                              (f.get("name") or "")[:80])
-            elif st["stop"] == "scenarios" and st.get("no_scenarios"):
-                self.say("  (no scenario of this tree has the tags %s)" % tags)
-            else:
-                fails["stop:" + st["stop"]] = "%s: %s" % (st["stop"], "; ".join(st["reasons"]))
+            ok = st["verdict"] == "PASS"
+            self.unit[ukey("stop:" + st["stop"])] = (ok, "" if ok else "%s: %s" % (st["stop"], "; ".join(st["reasons"])))
         if sm.res.get("exit_crash"):
-            fails["crash"] = "crash file at exit: %s" % ", ".join(sm.res.get("crash_files_at_end") or [])
-        self.memo[key] = (set(fails), fails)
-        self.cache.setdefault(tree, {})[key[0]] = {"ok": not fails, "at": now(), "t": time.time(), "json": jp}
-        self.save_cache()
-        return self.memo[key]
+            self.unit[ukey("crash")] = (False, "crash file at exit on game\\%s: %s" % (
+                sm.copy, ", ".join(sm.res.get("crash_files_at_end") or [])))
+
+    def retry(self, commit, kind, tree, data, stage, build, failed, first, ukey):
+        """Each failed scenario once more on a freshly started copy (Pipeline 2026-11-29: a scenario that passes
+        then is a flake: it doesn't count, it goes into flakes.json; one that fails again counts)."""
+        copies = self.acquire_copies()
+        self.say("  retry: %d failed scenario(s) once more, each on a fresh start: %s" % (len(failed), ", ".join(failed)))
+        queue = list(failed)
+        while queue:
+            jobs = []
+            used = set()
+            for f in list(queue):
+                if len(jobs) >= len(copies):
+                    break
+                # prefer a copy other than the one it failed on
+                pick = [c for c in copies if c not in used and c != first.get(f, {}).get("copy")] or \
+                       [c for c in copies if c not in used]
+                if not pick:
+                    break
+                used.add(pick[0])
+                jobs.append(self._shard_smoke(pick[0], build, [], [f], stage, "retry %s" % f))
+                queue.remove(f)
+            if not jobs:
+                break
+            for sm, rc in self._run_smokes(jobs):
+                f = sm.scenario_files[0]
+                self.stats["retries"] += 1
+                _write_json(os.path.join(self.out, "retry-%s-%s-%s.json" % (kind, tree[:7], os.path.splitext(f)[0])),
+                            sm.res)
+                v = None
+                for st in sm.res.get("stops", []):
+                    for r in st.get("results") or []:
+                        if r.get("scenario") == f:
+                            v = r.get("verdict")
+                if rc == 2 or v is None:
+                    self.say("  retry %s on game\\%s: couldn't run (%s): the first result counts" % (
+                        f, sm.copy, sm.res.get("reason") or sm.res.get("verdict")))
+                    continue
+                retry = {"verdict": v, "copy": sm.copy}
+                record_flake(self.id, tree, f, first.get(f, {}), retry)
+                if v in ("PASS", "XPASS", "XFAIL"):
+                    self.unit[ukey("scen:" + f)] = (True, "")
+                    self.stats["flakes"] += 1
+                    self.flaky.append((f, first.get(f, {}).get("copy"), sm.copy))
+                    self.say("  FLAKY %s: %s on game\\%s, %s on a fresh game\\%s -> counts as passed (flakes.json)" % (
+                        f, first.get(f, {}).get("verdict"), first.get(f, {}).get("copy"), v, sm.copy))
+                else:
+                    old = self.unit[ukey("scen:" + f)][1]
+                    self.unit[ukey("scen:" + f)] = (False, old + "; again %s on a fresh game\\%s" % (v, sm.copy))
+                    self.say("  retry %s: %s again on a fresh game\\%s -> counts" % (f, v, sm.copy))
 
     def check_smoke(self, commit, kind="default", only=None):
         """(ok, detail). only: judge just these failure keys (the bisect: the tip's failures; main's own scenario
-        failures left out)."""
-        keys, det = self.smoke_fails(commit, kind)
+        failures left out); only those stops / scenarios are run."""
+        keys, det = self.smoke_fails(commit, kind, only=only)
         keys = keys - self.main_fails
         if only is not None:
             keys = keys & only
@@ -837,7 +1362,7 @@ class Train:
             self.say("FAILED on the train tip: %s" % det[:300])
             k, why = self.bisect(name, fn)
             if k is None and name.startswith("smoke"):
-                mkeys = (self.smoke_fails(self.main, kind)[0] - self.main_fails) & set(keys)
+                mkeys = (self.smoke_fails(self.main, kind, only=frozenset(keys))[0] - self.main_fails) & set(keys)
                 scen = {x for x in mkeys if x.startswith("scen:")}
                 if scen and scen == mkeys:
                     # main itself fails these scenarios: not the train's doing. Leave them out and judge the rest.
@@ -909,6 +1434,12 @@ class Train:
             lines += ["# data for game\\LP2 when you install this main (the train ran them into game\\%s from the merge "
                       "result; run them from the main checkout after the fast-forward):" % a.copy,
                       "#   cd \"%s\"" % ml.WORK] + ["#   %s    # %s" % (d["for_lp2"], d["branch"]) for d in data]
+        manual = [{"branch": m.branch, "cmd": c} for m in act for c in m.manual]
+        if manual:
+            lines += ["# manual install steps (--queue --manual; NOT run by the train): work\\merge\\install.py runs them "
+                      "into game\\LP2 in its order"] + ["#   %s    # %s" % (d["cmd"], d["branch"]) for d in manual]
+        lines += ["# then the install (build, DLL, data, relink, smoke): python \"%s\" --dry-run, then without "
+                  "--dry-run" % os.path.join(ml.WORK, "merge", "install.py")]
         cmds = "\n".join(lines)
         mp = os.path.join(self.out, "merge.ps1")
         with open(mp, "w", encoding="utf-8") as f:
@@ -918,18 +1449,23 @@ class Train:
         ml.git(ml.WORK, "update-ref", "refs/gate-train/last", tip)
         self.verdict = "READY: %d branch(es), %d dropped" % (len(act), sum(m.status == "dropped" for m in self.members))
         res = self.save()
-        res.update(merge_ps1=mp, ff_blockers=blockers, ncommits=ncommits, data=data,
-                   main_fails=sorted(self.main_fails))
+        res.update(merge_ps1=mp, ff_blockers=blockers, ncommits=ncommits, data=data, manual=manual,
+                   main_fails=sorted(self.main_fails), flaky=self.flaky, copies=self.copies or [a.copy])
         _write_json(os.path.join(self.out, "train.json"), res)
         _write_json(os.path.join(TRAIN_DIR, "last.json"), res)
         self.member_results(tip)
         s = self.stats
-        self.say("\n==== merge train %s: %s (%.0f s; %d build(s) = %.0f s cpu / %.0f s wall, %d smoke(s) = %.0f s, "
-                 "%d bisect step(s))" % (self.id, self.verdict, time.time() - self.t0, s["builds"], s["build_s"],
-                                         s["build_wall_s"], s["smokes"], s["smoke_s"], s["bisect_steps"]))
+        self.say("\n==== merge train %s: %s (%.0f s; %d build(s) = %.0f s cpu / %.0f s wall, %d smoke(s) = %.0f s "
+                 "on %d copies, %d bisect step(s), %d retry(ies), %d flake(s), %d result(s) reused)" % (
+                     self.id, self.verdict, time.time() - self.t0, s["builds"], s["build_s"], s["build_wall_s"],
+                     s["smokes"], s["smoke_s"], len(self.copies or [a.copy]), s["bisect_steps"], s.get("retries", 0),
+                     s.get("flakes", 0), s.get("units_cached", 0)))
         self.print_members()
         for w_ in self.warns:
             self.say("WARN " + w_)
+        for f, c1, c2 in self.flaky:
+            self.say("FLAKY %s: failed on game\\%s, passed on a fresh game\\%s (not counted; gate.py --flakes)" % (
+                f, c1, c2))
         if blockers:
             self.say("\nREADY, but the fast-forward is blocked right now:")
             for b in blockers:
@@ -962,6 +1498,7 @@ class Train:
                  "base": self.main, "started": datetime.datetime.fromtimestamp(self.t0).isoformat(timespec="seconds"),
                  "verdict": ("READY (merge train %s)" % self.id) if ready else "NOT READY: " + m.reason,
                  "merge": tip if ready else None, "commits": m.commits, "scenarios": m.scenarios, "data": m.data,
+                 "manual": m.manual,
                  "merge_ps1": os.path.join(self.out, "merge.ps1") if ready else None,
                  "seconds": round(time.time() - self.t0, 1)}
             _write_json(os.path.join(ml.SCRATCH, "gate", m.name, "gate.json"), g)
@@ -993,6 +1530,10 @@ def run_train(a):
     try:
         return _run(t)
     finally:
+        try:
+            t.release_copies()
+        except Exception as e:  # noqa: BLE001
+            print("WARN releasing the train's copies: %s (gamecopy\\pool.py list)" % e)
         try:
             st = _read_json(STATUS)
             if st and st.get("pid") == os.getpid():

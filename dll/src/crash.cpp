@@ -26,6 +26,9 @@ static const UINT kExitFatalBox = 0x4C504601, kExitException = 0x4C504602;
 static thread_local int t_boxDepth;  // MessageBoxA -> MessageBoxExA ... : only the outermost hook acts
 static void SilentExitNote(const char* kind, const char* text, UINT code);
 std::string DoorCommandTail();  // Clock 2026-11-06: door\clock.cpp, the last 50 door commands
+std::string DebugKitCrashTail();  // DebugKit 2026-11-29: dev\debugkit.cpp, the last first-chance faults + memory
+bool DkInOurCode(DWORD v);        // DebugKit 2026-11-29
+bool DkAfterCall(DWORD r);
 
 // Clock 2026-11-06: the minidump is written by its own thread (MiniDumpWriteDump on the faulting thread's stack can
 // fail or hang); the handler waits at most kDumpWaitMs for it. At most kDumpsKept .dmp files stay in crash\.
@@ -155,6 +158,7 @@ static void WriteReport(const char* reason, const char* detail, EXCEPTION_POINTE
     }
     r += DoorCrashSummary();  // dev door: the last changes and which agents made them
     r += DoorCommandTail();   // Clock 2026-11-06: and the last 50 door commands (reads too)
+    r += DebugKitCrashTail(); // DebugKit 2026-11-29: swallowed faults right before this, address space
     HANDLE f = CreateFileW((base + L".txt").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (f != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(f, r.data(), (DWORD)r.size(), &w, nullptr); CloseHandle(f); }
 
@@ -340,6 +344,29 @@ static void WINAPI hkExitProcess(UINT code) {
     oExitProcess(code);
 }
 
+// DebugKit 2026-11-29: a report from a CRT failure hook (purecall, terminate, invalid parameter, abort, runtime
+// error exit; dev\debugkit.cpp), written before the CRT ends the process its own way. The stack: CaptureStackBackTrace,
+// plus a scan for return addresses when LP2's frame-pointer-less code stops the walk early.
+void CrashReportNow(const char* reason, const char* detail) {
+    MouseClipRelease();
+    void* frames[48];
+    int n = CaptureStackBackTrace(1, 48, frames, nullptr);
+    if (n < 6) {
+        DWORD* sp = (DWORD*)_AddressOfReturnAddress();
+        DWORD stack[512];
+        SIZE_T got = 0;
+        if (!ReadProcessMemory(GetCurrentProcess(), sp, stack, sizeof(stack), &got))
+            ReadProcessMemory(GetCurrentProcess(), sp, stack, 256, &got);
+        for (SIZE_T i = 0; i < got / 4 && n < 48; i++) {
+            void* v = (void*)(uintptr_t)stack[i];
+            bool dup = false;
+            for (int k = 0; k < n; k++) dup |= frames[k] == v;
+            if (!dup && DkInOurCode(stack[i]) && DkAfterCall(stack[i])) frames[n++] = v;
+        }
+    }
+    WriteReport(reason, detail, nullptr, nullptr, frames, n);
+}
+
 static DWORD WINAPI TestCrashThread(void* p) {
     Sleep((DWORD)(UINT_PTR)p * 1000);
     Log("Debug TestCrash: writing to address 0 on purpose");
@@ -354,6 +381,15 @@ static DWORD WINAPI TestFatalBoxThread(void* p) {
     Sleep((DWORD)(UINT_PTR)p * 1000);
     Log("Debug TestFatalBox: raising a 'Fatal error.' box on purpose");
     MessageBoxA(nullptr, "Failed open file. (LPC [Debug] TestFatalBox)\n", "Fatal error.", MB_TOPMOST);
+    return 0;
+}
+
+// DebugKit 2026-11-29: [Debug] TestPurecall=N: N s after the start, call LP2's own __purecall (0x01224E1D), as a
+// pure virtual call on a destroyed object would: the purecall report, then the CRT's R6025 exit.
+static DWORD WINAPI TestPurecallThread(void* p) {
+    Sleep((DWORD)(UINT_PTR)p * 1000);
+    Log("Debug TestPurecall: calling LP2's __purecall on purpose");
+    ((void(__cdecl*)())0x01224E1D)();
     return 0;
 }
 
@@ -388,6 +424,8 @@ void CrashInstall() {
     }
     int secs = GetPrivateProfileIntW(L"Debug", L"TestCrash", 0, ini.c_str());
     if (secs > 0) CloseHandle(CreateThread(nullptr, 0, TestCrashThread, (void*)(UINT_PTR)secs, 0, nullptr));
+    int pc = GetPrivateProfileIntW(L"Debug", L"TestPurecall", 0, ini.c_str());  // DebugKit 2026-11-29: LP2's __purecall on purpose
+    if (pc > 0) CloseHandle(CreateThread(nullptr, 0, TestPurecallThread, (void*)(UINT_PTR)pc, 0, nullptr));
     int box = GetPrivateProfileIntW(L"Debug", L"TestFatalBox", 0, ini.c_str());
     if (box > 0) CloseHandle(CreateThread(nullptr, 0, TestFatalBoxThread, (void*)(UINT_PTR)box, 0, nullptr));
     Log("crash handler installed (reports in crash\\)");
@@ -470,6 +508,7 @@ void CrashHangReport(const char* detail) {
     }
     r += DoorCrashSummary();
     r += DoorCommandTail();
+    r += DebugKitCrashTail();  // DebugKit 2026-11-29
     HANDLE f = CreateFileW((base + L".txt").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (f != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(f, r.data(), (DWORD)r.size(), &w, nullptr); CloseHandle(f); }
     HANDLE d = CreateFileW((base + L".dmp").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
