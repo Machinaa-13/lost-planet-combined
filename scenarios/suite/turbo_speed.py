@@ -33,11 +33,10 @@ def run(s):
             rate > 1.3 or (fps < 200 and abs(rate - fps * 0.25 / 29.97) < 0.25), rate=round(rate, 2), fps=round(fps))
     s.check("1. test clock follows game time (within 5 %)", abs((c1 - c0) - (g1 - g0)) <= 0.05 * (g1 - g0) + 0.05,
             test_clock=round(c1 - c0, 2), game=round(g1 - g0, 2))
-    s.ok("teleport", "0", "0", "200")
-    ev = s.events(seq)
-    s.check("1. events carry gt (game seconds)", any("gt" in e for e in ev) or not ev, n=len(ev))
     r = s.call("time", "seed", "7")
     s.check("2. time seed 7 accepted", r.get("ok"), new=r.get("new"))
+    ev = s.events(max(1, seq - 200))   # the ring's newest events (the warp's at least)
+    s.check("1. events carry gt (game seconds)", bool(ev) and all("gt" in e for e in ev[-50:]), n=len(ev))
     s.ok("time", "speed", "off")
     time.sleep(1.5)
     a = s.call("time")
