@@ -649,3 +649,4 @@ address,kind,namespace,name,confidence,evidence
 0x007007B0,function,uCoord,yawAngleToPoint,medium,"thiscall (unit; point*): yawAngleTo(unit +0x40 quat, unit +0x30 pos, point), 4096 per turn; cThinkNpc cond 9 (facing the move target within b) (Squad9 2026-11-29)"
 0x00686170,function,uCharacter,getTargetPoint,medium,"thiscall (unit; out*): copies unit +0xC80..+0xC88 (the NPC move / turn target point) (Squad9 2026-11-29)"
 0x0068D830,function,,playSeAttachedByName,high,"Loop 2026-11-29: (bank name under SoundN\se, request, owner, unit, -1, unit, 1): getResource + sSound requestSe2 0x0047D0A0 (attached); WP_0000 13 / 14 of the wire pull; skipped while sPlanetMain +0x103B4 & 0x4000"
+0x00655D30,function,,getContinuePoint,medium,"Flow5 2026-11-29: (pos* out, angle* out): copies the continue position (global 0x00CD2EF4 +0x4A0..+0x4A8) and angle (+0x4B0..+0x4B8); used by rearmGroupsAtContinue 0x0065B050 (notes\lp1-rules\stage-scripts.md section 13)"
