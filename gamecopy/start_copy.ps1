@@ -10,13 +10,16 @@
 # - -Warp "<text>": after -WarpDelay s (default 10) writes <text> into the copy's LPC.warp (e.g. "direct 1 8")
 # Output: one line per event and a last line "result: ..."; also appended to game\<copy>\focus-guard.log.
 # Exit codes: 0 ok (never in front, or pushed back), 1 refused, 3 the copy still holds the foreground at the end,
-# 4 the game exited during the start (the line says how: "exited: fatal <LP2's box text>" for a silent fatal).
+# 4 the game exited during the start (the line says how: "exited: fatal <LP2's box text>" for a silent fatal),
+# 5 Chris's game ran and 2 test copies were still running after -MaxWait s (Pipeline 2026-11-29, see CopyState below:
+#   while Chris plays, test copies run at BelowNormal priority and no 3rd one starts).
 # - a -Warp "direct ..." clears a stale [LP1Test] Redirect first (backup in LPC.redirect.bak; -KeepRedirect keeps it)
 # The user's own ways in are allowed (a click on the copy's window, Alt+Tab / Task View / taskbar): Chris can look at a
 # copy. While the copy is in the background it is kept below the window in front (never next in Alt+Tab's list).
 param([Parameter(Mandatory)][ValidatePattern('^LP2[b-z]$')][string]$Copy,
       [int]$GuardSeconds = 30, [switch]$Guard, [string]$Warp = '', [int]$WarpDelay = 10, [switch]$KeepRedirect,
-      [int]$WatchPid = 0)   # internal: -WatchPid <pid> = only the watch loop (the -Guard background process)
+      [int]$WatchPid = 0,   # internal: -WatchPid <pid> = only the watch loop (the -Guard background process)
+      [int]$MaxWait = 3600) # Pipeline 2026-11-29: s to wait while Chris plays and 2 test copies run (then exit 5)
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $g = Join-Path $root "game\$Copy"
@@ -140,6 +143,55 @@ function ExitText([int]$p) {
 }
 
 function CopyPids { @(Get-CimInstance Win32_Process -Filter "Name='LP2DX11.exe'" | Where-Object { $_.ExecutablePath -ieq $exe } | ForEach-Object { [int]$_.ProcessId }) }
+
+# Pipeline 2026-11-29 (DebugKit: test-copy frame spikes were CPU starvation, PC 83-100 % busy; Chris's own 150-554 ms
+# stutters may come from our copies). While Chris's game\LP2\LP2DX11.exe runs:
+#  - every test copy (game\LP2b..LP2z LP2DX11.exe, game\LP1* LostPlanetDX10.exe) runs at $YieldPriority (BelowNormal:
+#    Chris's Normal threads always win the CPU) and goes back to Normal when he closes it: the -Guard watcher of every
+#    copy checks every 3 s (all copies, also ones started before this change; idempotent across watchers)
+#  - a 3rd test copy doesn't start: start_copy waits (at most -MaxWait s, then exit 5) while 2 already run
+# (The DLL also caps a copy to [Dev] YieldFps = 60 fps while Chris plays: bgcopy.cpp.) Logged in focus-guard.log.
+$YieldPriority = 'BelowNormal'
+$MaxCopiesWhileChris = if ($env:LPC_YIELD_TEST_MAX) { [int]$env:LPC_YIELD_TEST_MAX } else { 2 }
+$yieldOnly = @(if ($env:LPC_YIELD_TEST_ONLY) { $env:LPC_YIELD_TEST_ONLY -split ',' })   # tests only: touch / count just these copies
+$chrisName = if ($env:LPC_YIELD_TEST_CHRIS) { $env:LPC_YIELD_TEST_CHRIS } else { 'LP2' }   # tests only: another copy plays 'Chris'
+$gameRoot = [IO.Path]::GetFullPath((Join-Path $root 'game'))
+function CopyState {
+    $chris = @(); $tests = @()
+    foreach ($p in @(Get-Process -Name LP2DX11, LostPlanetDX10 -ErrorAction SilentlyContinue)) {
+        $path = $null; try { $path = $p.Path } catch {}
+        if (-not $path) { continue }
+        $dir = Split-Path $path -Parent
+        if ((Split-Path $dir -Parent) -ine $gameRoot) { continue }
+        $n = Split-Path $dir -Leaf
+        if ($yieldOnly.Count -and $n -ine $chrisName -and $yieldOnly -notcontains $n) { continue }
+        if ($n -ieq $chrisName -and $p.ProcessName -ieq 'LP2DX11') { $chris += $p }
+        elseif ($n -match '^LP2[b-z]$' -or $n -match '^LP1') { $tests += [pscustomobject]@{ P = $p; Name = $n } }
+    }
+    [pscustomobject]@{ Chris = $chris; Tests = $tests }
+}
+$script:yieldNext = [datetime]::MinValue; $script:yieldOn = $null
+function YieldCheck {
+    if ((Get-Date) -lt $script:yieldNext) { return }
+    $script:yieldNext = (Get-Date).AddSeconds(3)
+    try {
+        $s = CopyState
+        $on = $s.Chris.Count -gt 0
+        $want = if ($on) { $YieldPriority } else { 'Normal' }
+        $changed = @()
+        foreach ($t in $s.Tests) {
+            $cur = $null; try { $cur = [string]$t.P.PriorityClass } catch { continue }
+            # back to Normal only from the yield priority (never undo someone's own High / Idle)
+            if ($on -and $cur -eq 'Normal') { try { $t.P.PriorityClass = $want; $changed += "$($t.Name) $($t.P.Id)" } catch {} }
+            elseif (-not $on -and $cur -eq $YieldPriority) { try { $t.P.PriorityClass = 'Normal'; $changed += "$($t.Name) $($t.P.Id)" } catch {} }
+        }
+        if ($changed.Count -or $script:yieldOn -ne $on) {
+            if ($on) { Say ("Chris's game runs (pid {0}): test copies at {1}{2}" -f ($s.Chris.Id -join ','), $YieldPriority, $(if ($changed.Count) { ': ' + ($changed -join ', ') } else { ' (already)' })) }
+            elseif ($null -ne $script:yieldOn) { Say ("Chris's game closed: test copies back to Normal{0}" -f $(if ($changed.Count) { ': ' + ($changed -join ', ') } else { '' })) }
+        }
+        $script:yieldOn = $on
+    } catch { }
+}
 function Fg { $h = [GateWin]::GetForegroundWindow(); [pscustomobject]@{ H = $h; Pid = [GateWin]::Pid($h); Title = [GateWin]::Title($h) } }
 
 # the watch: returns the number of push-backs; $until = seconds (-1 = while the game runs). One decision per time the
@@ -154,6 +206,7 @@ function Watch([int]$gamePid, [int]$until, $prev, [bool]$strict = $true) {
         if ($until -ge 0 -and ((Get-Date) - $t0).TotalSeconds -ge $until) { break }
         $gp = Get-Process -Id $gamePid -ErrorAction SilentlyContinue
         if (-not $gp) { Say "game pid $gamePid ended: $(ExitText $gamePid)"; break }
+        YieldCheck
         $f = Fg
         if ($f.Pid -eq $gamePid) {
             if ($episode -ne $f.H) {
@@ -231,6 +284,21 @@ if ($Warp -match '^\s*direct\b' -and -not $KeepRedirect) {
         Say "LPC.ini [LP1Test] Redirect cleared for '$Warp' (was '$old'; saved in LPC.redirect.bak; -KeepRedirect keeps it)"
     }
 }
+
+# Pipeline 2026-11-29: while Chris plays, at most $MaxCopiesWhileChris test copies run: wait for one to end
+$waitT0 = Get-Date; $waitSaid = $false
+while ($true) {
+    $s = CopyState
+    if (-not $s.Chris.Count -or $s.Tests.Count -lt $MaxCopiesWhileChris) { break }
+    $waited = [int]((Get-Date) - $waitT0).TotalSeconds
+    if (-not $waitSaid) {
+        Say ("Chris's game runs (pid {0}) and {1} test copies already run ({2}): waiting (at most {3} s) instead of starting another" -f ($s.Chris.Id -join ','), $s.Tests.Count, (($s.Tests | ForEach-Object { $_.Name }) -join ', '), $MaxWait)
+        $waitSaid = $true
+    }
+    if ($waited -ge $MaxWait) { Say "refused: still $($s.Tests.Count) test copies running while Chris plays after $waited s"; exit 5 }
+    Start-Sleep -Seconds 10
+}
+if ($waitSaid) { Say ("waited {0} s: starting now" -f [int]((Get-Date) - $waitT0).TotalSeconds) }
 
 $before = Fg
 $gamePid = [GateWin]::Start($exe, $g)
