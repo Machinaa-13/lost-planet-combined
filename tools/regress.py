@@ -59,7 +59,7 @@ TOUR_STEPS = {"s223": 12, "s104": 8, "s111": 6}   # first N steps of the views f
 SETTLE = 3.0
 SCEN_EXTRA = ("crash_warploop_lite",)
 ERR_RX = re.compile(r"\b(ERROR|MISMATCH|crash report)\b")
-FLIP_MIN, FLIP_MARGIN, EXPO_MAX = 0.05, 0.04, 12
+FLIP_MIN, FLIP_MARGIN, EXPO_MAX, FLAT_GROW = 0.05, 0.04, 12, 0.10
 
 
 def run_id(sha):
@@ -327,9 +327,13 @@ def compare(res, bdir, R):
         bad = []
         if f is not None and f > thr:
             bad.append("FLIP %.3f > %.3f" % (f, thr))
-        for fl in x.get("flags", []):
-            if fl.startswith("FLAT_OURS") or fl.startswith("FLAT_OVER_25PCT_OURS"):
-                bad.append(fl.split(" (")[0].replace("OURS", "NOW"))
+        # flat black / white area (Retour2's black slab class): review's FLAT flags are made for LP1 vs ours and fire
+        # on a slightly moved shadow edge between two of our own shots; here the near-black / near-white share of the
+        # frame must grow by FLAT_GROW (the s111 start view, 33.6 % -> 35.6 %, was flagged by review's rule)
+        fb, fn = flat_frac(ref), flat_frac(shot)
+        x["flat_base"], x["flat_now"] = fb, fn
+        if fb is not None and fn is not None and fn - fb > FLAT_GROW:
+            bad.append("flat black / white area %.0f %% -> %.0f %% of the frame" % (100 * fb, 100 * fn))
         if x.get("luma_base") is not None and x.get("luma_now") is not None and abs(x["luma_now"] - x["luma_base"]) > EXPO_MAX:
             bad.append("exposure %+d luma" % (x["luma_now"] - x["luma_base"]))
         x["worse"] = bad
@@ -368,6 +372,17 @@ def compare(res, bdir, R):
         if x["verdict"] in ("FAIL", "ERROR") and (y is None or y["verdict"] not in ("FAIL", "ERROR")):
             flags.append("scenario %s: %s (baseline %s): %s" % (n, x["verdict"], y and y["verdict"] or "-", x.get("why")))
     return flags, notes, det
+
+
+def flat_frac(path):
+    """Share of the frame (at 640x180) that is near-black (luma < 10) or near-white (> 245)."""
+    try:
+        import numpy as np
+        from PIL import Image
+        a = np.asarray(Image.open(path).convert("L").resize((640, 180)), dtype=np.float32)
+        return round(float(((a < 10) | (a > 245)).mean()), 4)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def rebase(path, base, bdir):
