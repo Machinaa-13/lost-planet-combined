@@ -1028,8 +1028,13 @@ class Train:
         if pids:
             raise Abort("smoke not run (game\\LP2 running, pid %s): run the train again when it's closed, or "
                         "--no-smoke for a build-only train" % pids)
-        self.checkout(commit)   # the scenario suite (and the --data converters) come from this tree
-        stage = smoke.stage_scenarios(self.a.wt)
+        stage = None
+
+        def staged():   # the scenario suite (and the --data converters) of this tree, staged once per call
+            self.checkout(commit)
+            return smoke.stage_scenarios(self.a.wt)
+        if (tree, tags) not in self.scen_lists and tags:
+            stage = staged()
         scens = self.scenario_list(tree, tags, stage)
         if only is not None:
             force_all = "crash" in only
@@ -1048,6 +1053,7 @@ class Train:
             self.say("  smoke %s of %s: %d stop(s) / scenario(s) already known for this tree, not run again" % (
                 kind, tree[:7], cached))
         if todo_stops or todo_scens:
+            stage = stage or staged()
             dfails = self.run_data(commit, stage)
             if dfails:
                 return set(dfails), dfails
