@@ -34,6 +34,7 @@
 
 void Lp1SoundLoopHold(const void* res, int req, int owner, bool on);   // lp1_soundloop.cpp (Loop 2026-11-29)
 void Lp1SoundLoopStopAll(const char* why);
+bool Lp1UnitSfxSubst(const BYTE* res, int req, const float* pos);   // below (Sound10: also for attached requests)
 
 namespace {
 
@@ -106,6 +107,11 @@ struct AkClass {
 std::map<int, std::string> g_akType;          // unit type word >> 16 -> class
 std::map<std::string, AkClass> g_akrid;
 std::vector<std::string> g_drop;              // LP2 banks LP1 classes replace here (lower case paths)
+// Sound10 2026-11-29: dropprefix <path prefix>: every LP2 bank under it (LP2's player voices sound\se\pl_voice\, the
+// costume foley sound\se\hm\ (HM_2600_BODY_A / LEG_A ...), LP2's human common bank sound\se\hm_common\): LP1's
+// characters have their own (HM_0000 / HM_4100 / HM_COMMON_00 / MT_FOOT_*), so LP2's are dropped on LP1 stages
+std::vector<std::string> g_dropPrefix;
+unsigned g_droppedPrefix;
 struct UnitMot { int mot = -1; float frame = 0; unsigned seen = 0; };
 // Sound7 2026-11-26: Akrid deaths (LP1 uAkrid vfunc_326 when it goes down, vfunc_327 when it is gone) and LP2 SE
 // requests that LP1's own replace on LP1 stages (the machine gun's WP_10)
@@ -148,6 +154,8 @@ std::string g_anchorBank;
 struct AnchorSt { int step = -2; unsigned seen = 0; };
 std::map<u8*, AnchorSt> g_anchorSt;
 unsigned g_wireN;
+unsigned g_anchorHits, g_anchorNoMat;         // Sound10 2026-11-29: the anchor's material request 6 when it sticks
+int NearMaterial(const float* q, float maxD);  // below (bullet hits)
 std::string g_impactCommon;    // WP_COMMON_00
 unsigned g_impacts, g_impactNoMat, g_unitHits;
 double g_lastSummary;
@@ -302,6 +310,7 @@ void OnLoad(const char* stage) {
     g_step = -1;
     g_akType.clear(); g_akrid.clear(); g_drop.clear(); g_unitMot.clear(); g_death.clear(); g_akLife.clear(); g_subst.clear();
     g_motSe = g_dropped = 0;
+    g_dropPrefix.clear(); g_droppedPrefix = 0;   // Sound10
     g_humSe.clear(); g_amot.clear(); g_humPlay.clear(); g_humSeN = g_humStarts = 0;   // Sound8 2026-11-28
     g_anchorBank.clear(); g_impactCommon.clear(); g_anchorSt.clear(); g_wireN = g_impacts = g_impactNoMat = g_unitHits = 0;
     {   // Sound9 2026-11-29
@@ -380,6 +389,12 @@ void OnLoad(const char* stage) {
                     int k2 = sscanf_s(line, "dsfx %63s %d %d %d %d %d %d %d %d", a, 64, &sl[0], &rq[0], &sl[1], &rq[1], &sl[2], &rq[2], &sl[3], &rq[3]);
                     if (k2 >= 3) { for (int i = 0; i < (k2 - 1) / 2; i++) g_death[a].extra.push_back({sl[i], rq[i]}); continue; }
                     char dp[128] = {0};
+                    if (sscanf_s(line, "dropprefix %127s", dp, 128) == 1) {   // Sound10 2026-11-29 (before "drop": its
+                        std::string x = dp;                                      // pattern matches "dropprefix" too)
+                        for (auto& ch : x) ch = (char)tolower((unsigned char)ch);
+                        g_dropPrefix.push_back(x);
+                        continue;
+                    }
                     if (sscanf_s(line, "drop %127s", dp, 128) == 1) { std::string x = dp; for (auto& ch : x) ch = (char)tolower((unsigned char)ch); g_drop.push_back(x); continue; }
                 }
                 Subst S{};
@@ -424,6 +439,7 @@ void OnLoad(const char* stage) {
     Log("lp1 unitsfx: %s: %zu banks, %zu classes, %d materials, step request %d, floor %s (%zu triangles), %zu Akrid classes "
         "(%zu motion SEs), %zu LP2 banks replaced", g_stage.c_str(), g_banks.size(), g_classes.size(), mats, g_step,
         fl ? "ok" : "MISSING", g_floor.t.size() / 4, g_akrid.size(), nev, g_drop.size());
+    for (const std::string& d : g_dropPrefix) Log("lp1 unitsfx: %s: LP2 banks under %s dropped (LP1's own play instead)", g_stage.c_str(), d.c_str());   // Sound10
     Log("lp1 unitsfx: %s: human action sounds: %zu LP1 motions with SE events, %zu act rules", g_stage.c_str(), g_humSe.size(), g_amot.size());
     size_t vev = 0;
     for (auto& kv : g_vs) for (auto& m : kv.second.ev) vev += m.second.size();
@@ -458,6 +474,8 @@ void OnUnload(const char*) {
     }
     Log("lp1 unitsfx: human action sounds: %u LP1 motions started, %u SE requests; grapple wire %u; bullet hits %u (%u without an LP1 material), on units %u",
         g_humStarts, g_humSeN, g_wireN, g_impacts, g_impactNoMat, g_unitHits);
+    Log("lp1 unitsfx: anchor hits (material request 6) %u, %u without an LP1 material within 50 cm", g_anchorHits, g_anchorNoMat);   // Sound10
+    g_anchorHits = g_anchorNoMat = 0;
     g_humSe.clear(); g_amot.clear(); g_humPlay.clear(); g_anchorBank.clear(); g_impactCommon.clear(); g_anchorSt.clear();
     Log("lp1 unitsfx: VS steps %u, Akrid deaths %u, LP2 requests replaced %u", g_vsSteps, g_deaths, g_substN);
     Log("lp1 unitsfx: debris contacts %u (%u sounded, %u on the ground, %u without an LP1 material); Akrid part hits %u "
@@ -471,6 +489,8 @@ void OnUnload(const char*) {
     g_vsSteps = 0;
     Log("lp1 unitsfx: unloaded (%u steps, %u squad, %u without a material, %u culled, %u SE requests; %u Akrid motion SEs, %u LP2 SEs dropped)",
         g_steps, g_squadSteps, g_noMat, g_culled, g_plays, g_motSe, g_dropped);
+    Log("lp1 unitsfx: LP2 player / human bank requests dropped %u (dropprefix rows)", g_droppedPrefix);   // Sound10
+    g_dropPrefix.clear(); g_droppedPrefix = 0;
 }
 u8* Ptr(DWORD a) { u8* p = nullptr; Rd((void*)a, &p); return p; }
 template <class F> void EachUnit(F f) {   // sPlanetUnit move lines (as lp1_objsfx.cpp)
@@ -592,6 +612,16 @@ void AnchorFrame(u8* human, HumPlay& H, char who, int mode, int step, int mot, b
     char k[48];
     _snprintf_s(k, _TRUNCATE, "%c anchor %d -> %d (WP_0000 %d)", who, prev, cur, req);
     if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+    // Sound10 2026-11-29 (m01-AU07: LP1's MT_GLASS 6 in s223 is the anchor hitting the glass hatch; LP1's MT_METAL 6 x
+    // ~9 per tour are anchor hits too): LP1's anchor sticking (uWp00 0x0084A600) finds the surface's material with a ray
+    // +-50 cm along the shot (0x007024A0) and plays 0x0068E930(material, 0x600, 0.8, anchor): the stage's material bank
+    // request 6 at the anchor (21 cm back from the hit), just before WP_0000 10. Ours: the LP1 triangle nearest to the
+    // anchor (floormat.bin, within 50 cm) when it sticks after its flight.
+    if (cur >= 3 && cur <= 6 && (prev == 1 || prev == 2 || prev == 11)) {
+        int mat = NearMaterial(p, 50.f);
+        if (mat >= 0 && mat < 256 && !g_material[mat].empty() && PlayAt(g_material[mat], 6, p)) g_anchorHits++;
+        else g_anchorNoMat++;
+    }
     if (req >= 0 && PlayAt(g_anchorBank, req, p)) g_wireN++;
 }
 
@@ -1147,6 +1177,8 @@ bool DropRes(const BYTE* res) {
     if (!CopyPath(res, p)) return false;
     for (char* q = p; *q; q++) *q = (char)tolower((unsigned char)*q);
     TraceAkCommon(p);
+    for (const std::string& d : g_dropPrefix)   // Sound10 2026-11-29: LP2's player voice / costume foley / HM_COMMON
+        if (strncmp(p, d.c_str(), d.size()) == 0) { g_dropped++; g_droppedPrefix++; return true; }
     if (g_drop.empty()) return false;
     for (const std::string& d : g_drop)
         if (d == p) { g_dropped++; return true; }
@@ -1156,6 +1188,14 @@ void __fastcall hkSeAttach(BYTE* snd, void* edx, BYTE* res, int req, int owner, 
     if (g_on && res) SeTrace(res, req, unit, " attached");   // Sound9 (research, [LP1Test] SeTrace)
     if (DropRes(res)) return;
     if (g_on && res && VsDrop(res, unit)) return;           // Sound9: LP2's VS motion SEs (LP1's play instead)
+    // Sound10 2026-11-29: "subst" rows for attached requests too (LP2's machine-gun fire loops WP_10 1 / 21..23 /
+    // 26..28 / 31..33 / 38..40 / 43..45 / 48..50 of uWp30::vfunc_450: LP1's gun has no fire loop, only its per-shot
+    // WP_0100 1): LP1's replacement at the unit (the gun), or nothing
+    if (g_on && res && unit) {
+        float up[3] = {0, 0, 0};
+        Rd((const BYTE*)unit + 0x30, &up[0]); Rd((const BYTE*)unit + 0x34, &up[1]); Rd((const BYTE*)unit + 0x38, &up[2]);
+        if (::Lp1UnitSfxSubst(res, req, up)) return;
+    }
     oSeAttach(snd, edx, res, req, owner, unit, joint, a6, a7);
 }
 
@@ -1164,6 +1204,20 @@ void __fastcall hkSeAttach(BYTE* snd, void* edx, BYTE* res, int req, int owner, 
 bool Lp1UnitSfxDrop(const BYTE* res) {
     if (g_on && res) SeTrace(res, -1, nullptr, " plain");   // Sound9 (research): lp1_cuelog's 0x00577010 / 0x00577060
     return DropRes(res);
+}
+// Sound10 2026-11-29: the same with the request number (lp1_cuelog's hooks: SeTrace shows it; via " plain" = 0x00577010,
+// " at" = 0x00577060)
+bool Lp1UnitSfxDropReq(const BYTE* res, int req, bool at) {
+    if (g_on && res) SeTrace(res, req, nullptr, at ? " at" : " plain");
+    return DropRes(res);
+}
+// Sound10 2026-11-29: one request of a bank named in unitsfx.txt ("bank <NAME> ..." rows: WP_COMMON_00, OM_860E, ...)
+// at a position. Game thread. false = UnitSfx off, no LP1 stage data, no such bank here, or its files are missing.
+bool Lp1UnitSfxPlayBank(const char* name, int req, const float* pos) {
+    if (!g_on || g_stage.empty() || !name || !pos) return false;
+    float p[3] = {0, 0, 0};
+    if (!Rd(pos, &p[0]) || !Rd(pos + 1, &p[1]) || !Rd(pos + 2, &p[2])) return false;
+    return PlayAt(name, req, p);
 }
 // Sound7 2026-11-26: an LP2 SE request at a position that LP1's own replace on LP1 stages (lp1_cuelog.cpp's 0x00577060
 // hook asks first): true = handled (LP1's played instead, or dropped)

@@ -18,6 +18,7 @@
 #include "dev/debugkit.h"    // DebugKit 2026-11-29: memory watch, first-chance log, CRT hooks, spike watch, net log
 void ModuleHostInit();   // module\modhost.cpp (split build)
 #include "ui/ui.h"  // LPC UI
+#include "dev/bugreport.h"  // Report 2026-11-29: bug report key (F9)
 #include <unknwn.h>
 #include "MinHook.h"
 
@@ -136,6 +137,7 @@ static void Init() {
     PartyInstall();    // same camera update
 #endif
     ShotInstall();     // F12 screenshot (drawn from the overlay's Present hook)
+    BugReportInstall();  // Report 2026-11-29: [Dev] ReportKey (F9) bug report -> reports\ (dev\bugreport.cpp)
     UiInstall();       // LPC UI: our front-end menus over the title scene, [UI] NewMenus (src/ui)
     ExposureInstall();  // Expo 2026-11-07: [Display] Exposure / Gamma, Settings > DISPLAY (src/exposure.cpp)
 #ifndef LPC_SPLIT_HOST

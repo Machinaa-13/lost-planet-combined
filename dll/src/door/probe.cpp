@@ -1340,6 +1340,21 @@ void ProbeNoteLog(const char* line) {
 }
 // Sound 2026-11-24: other modules' door events (lp1\lp1_cuelog.cpp: cue_se / cue_stream ...; lp1_voice.cpp: lp1_audio)
 void ProbeEvent(const char* kind, const Json& data) { Ev(kind, data); }
+// Report 2026-11-29: the bug report's events.jsonl (src\dev\bugreport.cpp): the last `seconds` of the ring, one JSON line
+// each, oldest first, at most maxN (the newest kept); *n = how many
+std::string ProbeEventsRecent(double seconds, int maxN, int* n) {
+    std::lock_guard<std::mutex> l(g_em);
+    double from = (Now() - g_t0) - seconds;
+    std::vector<const Json*> pick;
+    for (auto it = g_ev.rbegin(); it != g_ev.rend() && (int)pick.size() < maxN; ++it) {
+        if (it->num("t") < from) break;
+        pick.push_back(&*it);
+    }
+    std::string out;
+    for (auto it = pick.rbegin(); it != pick.rend(); ++it) { out += (*it)->dump(); out += "\n"; }
+    if (n) *n = (int)pick.size();
+    return out;
+}
 
 // Rewind 2026-11-30 (src\door\rewind.cpp): what a unit is (vtable -> LPC.types; no game code) and its door ref.
 // kind: H V A W S O E C or '-'; isChar: has uCharacterBase's life (+0x18D8) / motion layers.
