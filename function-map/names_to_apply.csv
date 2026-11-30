@@ -34275,3 +34275,8 @@ address,kind,namespace,name,confidence,evidence
 0x00ce3c70,function,,spawnTengPickup,high,"uOm7000 from record 0x017D2A90 through cObjSetControl::spawnOm, +0xB74 = life (GreenEye2 2026-11-29)"
 0x00834890,function,sPlanet2Sound,playSeAt,medium,"Loop 2026-11-29: (res, request, owner, pos, unitKind): request offset by unit kind (0x0082BCD0), positional SE 0x00577060 (+ 0x008345C0); the MG shot helper 0x00CCF7D0 goes through it"
 0x00cd1f00,function,,mgShotSe,medium,"Loop 2026-11-29: the MG shot SE: request 2 (0x00834890 kind 2) when the owner is local / a test flag, else WP_10 24 / 29 / 34 (or 41 / 46 / 51 when owner +0xCD0 == 3 and +0xCE2 != 1) through 0x00CCF7D0"
+0x008f3bd0,function,uCtrlCamera,applyQuake,high,"Crumble6 2026-11-29: fastcall (uCtrlCamera), plain RET, called at the end of vfunc_06 0x008F82E0: QuakeControl::AnyActive -> 0x008E07E0 quake offsets (+0x1D0 pos / +0x1E0 target) x |pos - +0xE0| / ViewControl PosDist (+0xAC4), then SetCameraLook 0x008DEB50"
+0x008756b0,function,sVibMgr,requestQuake,high,"Crumble6 2026-11-29: thiscall (vibmgr, player, vec3* amp, s16 frames, decay, prio) slot 0x60 at +0xD0 (LP1 0x00699EA0, Script3)"
+0x00875880,function,sVibMgr,requestQuakeAt,medium,"Crumble6 2026-11-29: positional quake per local player, amplitude x min(1, radius / |player - pos|)"
+0x009d6970,function,uCharacterBase,applyDamage,high,"Crumble6 2026-11-29: damage core: hit record +0x10DC (+0x30 attacker handle), calls the victim's vfunc_153 (+0x264: (hit index, float* damage, record + 0x20, 0)) before the life drop (vfunc +0x228)"
+0x00f9e9c0,function,cHit,copyAttackData,high,"Crumble6 2026-11-29: shell data -> hit attack data: +0x30 <- [0] f32 damage, +0x48..+0x5C <- [6..11] (kind +0x48, target word +0x58)"

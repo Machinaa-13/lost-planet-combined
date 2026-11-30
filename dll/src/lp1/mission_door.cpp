@@ -36,6 +36,7 @@ namespace door {
 Json DemoCommand(const std::vector<std::string>& args, const std::string& agent);   // Cine 2026-11-03 (lp1_demo.cpp)
 Json ToughCommand(const std::vector<std::string>& args, const std::string& agent);  // Akfix 2026-11-24 (lp1_tough.cpp)
 Json GreenEyeCommand(const std::vector<std::string>& args, const std::string& agent);  // GreenEye 2026-11-28 (lp1_greeneye.cpp)
+Json ObjDmgCommand(const std::vector<std::string>& args, const std::string& agent);  // Crumble6 2026-11-29 (lp1_objdmg.cpp)
 
 Json MissionCommand(const std::vector<std::string>& args, const std::string& agent) {
     auto arg = [&](size_t i) { return i < args.size() ? args[i] : std::string(); };
@@ -48,6 +49,7 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
     if (sub == "grapple") return Lp1GrappleJson();        // Squad2 2026-11-08: AI grapple spots / events (lp1_grapple.cpp)
     if (sub == "crumble") return CrumbleCommand(args, agent); // Crumble 2026-11-24: LP1 break sequences (lp1_crumble.cpp)
     if (sub == "break") return BreakCommand(args, agent); // Props2 2026-11-08: LP1 breakables (lp1_break.cpp)
+    if (sub == "objdmg") return ObjDmgCommand(args, agent); // Crumble6 2026-11-29: LP1 object damage rule (lp1_objdmg.cpp)
     if (sub == "odds") return Lp1OddsCommand(args);              // Odds 2026-11-08: rotors, damage gates, deaths (lp1_odds.cpp)
     if (sub == "ledge") {   // Ledge 2026-11-24: ledge rappel rim status (lp1_ledge.cpp)
         Json r = Json::Object();
