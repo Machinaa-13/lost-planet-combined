@@ -532,8 +532,9 @@ def claim_copies(n, log, why, prefer=(), exclude=()):
         if pool is not None:
             try:
                 pick = pool.claim(CLAIMANT, why, prefer=pref, exclude=tuple(tried))
-            except TypeError:
-                pick = pool.claim(CLAIMANT, why, pref)
+            except Exception as e:  # noqa: BLE001 (pool.PoolBusy: Chris plays and 2 test copies run)
+                log("pool.py: no copy now: %s" % e)
+                break
         else:
             pick = _claim_builtin(why, pref, tuple(tried))
         if not pick:
@@ -727,11 +728,11 @@ def scenario_files(tree_path):
 
 
 def known_durations():
-    """{scenario: seconds} from the newest scenario JSONs under scratch (the nightly's own first): shard estimates."""
+    """{scenario: seconds} for the shard estimates: Pipeline's train.scenario_durations() (median of the last 10
+    smoke / train results) first, then the idle runner's own newest results for scenarios the trains never ran."""
     import glob
     best = {}
-    files = glob.glob(os.path.join(NIGHT_ROOT, "*", "suite", "*.json")) + \
-        glob.glob(os.path.join(ml.SCRATCH, "scenarios-*.json")) + glob.glob(os.path.join(ml.SCRATCH, "train", "*", "*.json"))
+    files = glob.glob(os.path.join(NIGHT_ROOT, "*", "suite", "*.json"))
     files.sort(key=lambda p: os.path.getmtime(p))
     for p in files:
         j = read_json(p)
@@ -741,4 +742,19 @@ def known_durations():
         for r in res:
             if isinstance(r, dict) and r.get("scenario") and r.get("seconds") and r.get("verdict") in ("PASS", "FAIL", "XFAIL", "XPASS"):
                 best[r["scenario"].replace(".py", "")] = float(r["seconds"])
+    try:
+        import train
+        for k, v in train.scenario_durations().items():
+            best[k.replace(".py", "")] = float(v)
+    except Exception:  # noqa: BLE001 (an older train.py)
+        pass
     return best
+
+
+def record_flake(cycle, tree, scen, first, retry):
+    """Pipeline's scratch\\merge\\flakes.json (gate.py --flakes): the idle runner's retries count there too."""
+    try:
+        import train
+        train.record_flake("idle-" + cycle, tree, scen if scen.endswith(".py") else scen + ".py", first, retry)
+    except Exception:  # noqa: BLE001
+        pass

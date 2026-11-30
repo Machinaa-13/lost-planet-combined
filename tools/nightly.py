@@ -332,6 +332,11 @@ class Cycle:
             self.log("%s: %s %s: no JSON (%s): %d verdicts from the log" % (c.name, sub, cid, rc, sum(
                 1 for r in res if not r.get("salvaged_missing"))))
             c.stop()   # a hung game: start it again for the next job
+        if retry:   # into Pipeline's flakes.json too (gate.py --flakes)
+            first = self.p.get("results", {}).get(cid, {})
+            for r in res:
+                N.record_flake(self.id, N.tree_of(self.p["sha"]), cid, {"verdict": first.get("verdict"),
+                               "copy": first.get("copy")}, {"verdict": r["verdict"], "copy": c.name})
         with self.lock:
             store = self.p["retries" if retry else "results"]
             for r in res:
