@@ -570,7 +570,7 @@ const Field kFields[] = {
     // Keys 2026-11-02: settings pages + KEYBINDS (ui\ui_keys.cpp). Key ids: VK code, 1 / 2 / 4 = left / right / middle
     // mouse, 5 / 6 = Mouse 4 / 5, 256 / 257 = wheel up / down, 0 = none
     {"keys.page", nullptr, 0, T::Fn, 0, 6, true, "ui", "settings page: 0 controls 1 keybinds 2 camera 3 gameplay 4 hud 5 audio 6 display", GetKy_page, SetKy_page},
-    {"keys.idx", nullptr, 0, T::Fn, 0, 106, true, "ui", "action for keys.row / keys.cfg / keys.live / keys.ed: LP2 config entry 0..44, or 100 + ours (0 sprint 1 crouch 2 emote wheel 3 scoreboard 4 screenshot 5 photo 6 dev menu)", GetKy_idx, SetKy_idx},
+    {"keys.idx", nullptr, 0, T::Fn, 0, 108, true, "ui", "action for keys.row / keys.cfg / keys.live / keys.ed: LP2 config entry 0..44, or 100 + ours (0 sprint 1 crouch 2 emote wheel 3 scoreboard 4 screenshot 5 photo 6 dev menu 7 first person 8 bug report; Report 2026-11-29: was 0..106)", GetKy_idx, SetKy_idx},
     {"keys.row", nullptr, 0, T::Fn, 1, 1, true, "ui", "write 1 = start rebinding the keys.idx action (KEYBINDS page showing); read = row being rebound (-1 none)", GetKy_row, SetKy_row},
     {"keys.next", nullptr, 0, T::Fn, 1, 257, true, "ui", "test input during a rebind: the next key pressed (key id; 27 = Esc cancels, 8 = Backspace unbinds)", GetKy_row, SetKy_next},
     {"keys.cfg", nullptr, 0, T::Fn, 0, 0, false, "ui", "LP2's key config for keys.idx (sInfoManager +0x68 + 4 idx), as a key id", GetKy_cfg, NoSet},

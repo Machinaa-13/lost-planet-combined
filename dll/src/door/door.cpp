@@ -45,6 +45,7 @@ bool ProbeWants(const std::string& cmd, const std::vector<std::string>& args, co
 Json ProbeCommand(const std::string& cmd, const std::vector<std::string>& args, const Json& req, const std::string& agent);  // Probe
 void ProbeSafePoint();                                                              // Probe 2026-11-06
 void ProbeNoteLog(const char* line);                                                // Probe 2026-11-06
+Json BugReportCommand(const std::vector<std::string>& args, const std::string& agent);  // Report 2026-11-29: src\dev\bugreport.cpp (bug report key)
 
 namespace {
 
@@ -439,6 +440,7 @@ Json Handle(const Json& req) {
         j["note"] = "one capture per consecutive Present; PNGs are written by worker threads (allow ~1 s)";
         return j;
     }
+    if (cmd == "report") return BugReportCommand(args, agent);  // Report 2026-11-29: report [key|type <text>|enter|esc|status|now [note]]
     if (cmd == "shot" || cmd == "screenshot") {
         std::string path;
         HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -707,6 +709,20 @@ void DoorNoteLog(const char* line) {
     }
 }
 std::string DoorCrashSummary() { return door::g_on ? door::CrashSummaryInternal() : std::string(); }
+
+// Report 2026-11-29: the bug report's state reads (src\dev\bugreport.cpp, its worker thread). Only read-only commands, the
+// same answers an agent gets through the pipe; works with the door off too (no pipe, no events then).
+door::Json DoorReadForReport(const std::string& line) {
+    door::Json req = door::FromText(line, "report");
+    std::string cmd = door::Lower(req.str("cmd"));
+    std::string a0;
+    if (const door::Json* a = req.get("args")) if (!a->a.empty()) a0 = door::Lower(a->a[0].s);
+    bool ok = cmd == "status" || cmd == "read" ||
+              (cmd == "mission" && (a0 == "status" || a0 == "flags" || a0 == "demo" || a0 == "vs")) ||
+              (cmd == "party" && a0 == "status") || (cmd == "time" && a0 == "read") || (cmd == "frametimes" && a0 == "read");
+    if (!ok) return door::Err("not a read: " + line);
+    try { return door::Handle(req); } catch (...) { return door::Err("exception reading " + line); }
+}
 
 bool DoorSubmitText(const std::string& line, const std::string& agent, std::string* why) {
     if (!door::g_on) { if (why) *why = "door off"; return false; }
