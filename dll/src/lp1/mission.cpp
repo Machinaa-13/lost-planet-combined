@@ -262,7 +262,6 @@ void InitOnce() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"Mission", 1, ini.c_str()) != 0;
     g_autoRespawnTp = GetPrivateProfileIntW(L"LP1Test", L"MissionRespawnAtCheckpoint", 1, ini.c_str()) != 0;
     g_spentOn = GetPrivateProfileIntW(L"LP1Test", L"ContinueSpentGroups", 1, ini.c_str()) != 0;   // Flow4 2026-11-26
-    g_rearmOn = GetPrivateProfileIntW(L"LP1Test", L"ContinueRearm", 1, ini.c_str()) != 0;          // Flow5 2026-11-29
     g_respawnDelay = GetPrivateProfileIntW(L"LP1Test", L"MissionRespawnDelayMs", 150, ini.c_str()) / 1000.f;
     wchar_t w[256] = {};
     GetPrivateProfileStringW(L"LP1Test", L"MissionBrokenBosses", L"", w, 256, ini.c_str());   // Hive 2026-11-02: was L"uAk40"
@@ -905,6 +904,7 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
     // clears the listed groups' enemy-set bits again, so their zones wake them once more (applied whether or not the
     // group was awake at the checkpoint, as LP1 clears the bit either way)
     g_rearmedAtContinue.clear();
+    g_rearmOn = GetPrivateProfileIntW(L"LP1Test", L"ContinueRearm", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;   // read per continue (scenario on / off halves)
     if (retry && g_jump.active && g_cp.valid && g_cp.stage == stage && g_rearmOn) {
         int gs[4];
         float d = 0;
