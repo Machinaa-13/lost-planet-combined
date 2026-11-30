@@ -37,6 +37,14 @@ Merge trains + queue (Train, 2026-11-24; train.py, notes\\merge.md "Merge trains
   A single run waiting for the lock says so when a running train already holds its branch (--skip-if-in-train:
   exit 0 then). --parallel-builds: a single run builds default + split at once with cl /MP (~22 s instead of ~210 s).
   --scenarios runs the suite of the merge result (staged in <project>\\work-gatescen), not main's.
+
+Pipeline 2026-11-29 (notes\\merge-and-install.md):
+  gate.py <Name> --queue --manual "python lp1-port/env_mod.py --stage s111 --area aArea_1_08"   an install-only step
+  gate.py --train [--shards 3] [--shard-copies LP2q] [--no-retry]   smoke + scenarios split over 3 copies at once;
+      a failed scenario runs once more on a fresh copy (pass = flake, not counted); the bisect runs only the failing
+      stops / scenarios and never repeats one already known for that tree
+  gate.py --flakes                                                  the flaky scenarios
+  python work\\merge\\install.py [--dry-run]                         the lead's one-command install into game\\LP2
 """
 import argparse
 import datetime
@@ -501,6 +509,18 @@ def _args():
                     "scenarios need, as run from the work folder without --out (e.g. \"python lp1-port/lp1_audit.py\"); "
                     "the train runs it from the merge result with --out <smoke copy>\\nativePC\\lpc before the smoke "
                     "and lists it for game\\LP2")
+    tr.add_argument("--manual", action="append", metavar="CMD", help="--queue, repeatable (Pipeline 2026-11-29): an "
+                    "install step the train can't run (needs game\\LP2's files, e.g. \"python lp1-port/env_mod.py "
+                    "--stage s111 --area aArea_1_08\"), as run from the work folder without --out; install.py runs it "
+                    "into game\\LP2 in its order (stage_mod -> env_mod -> lp1_doors -> lp1_hkx_floor -> the rest -> "
+                    "char / demo / fx)")
+    tr.add_argument("--shards", type=int, default=3, help="--train (Pipeline 2026-11-29): smoke copies at once: "
+                    "--copy, LP2q, then idle copies from gamecopy\\pool.py (default 3; 1 = one copy as before)")
+    tr.add_argument("--shard-copies", metavar="LIST", help="--train: the copies tried after --copy (default LP2q), "
+                    "before the pool")
+    tr.add_argument("--no-retry", action="store_true", help="--train: a failed scenario counts at once (default: "
+                    "once more on a fresh copy; a pass then = a flake, scratch\\merge\\flakes.json)")
+    tr.add_argument("--flakes", action="store_true", help="show the flaky scenarios recorded by trains")
     tr.add_argument("--ready-hours", type=float, default=24.0, help="--train without names: READY gate results "
                     "this recent are taken (default 24)")
     tr.add_argument("--queue-only", action="store_true", help="--train without names: only queue requests, no "
@@ -511,7 +531,7 @@ def _args():
     tr.add_argument("--skip-if-in-train", action="store_true", help="single run: if a running train already holds "
                     "this branch's tip, say so and exit 0 instead of waiting for the lock")
     a = ap.parse_args()
-    if a.train is None and not a.queue_list and not a.name and not a.branch:
+    if a.train is None and not a.queue_list and not a.flakes and not a.name and not a.branch:
         ap.error("give a teammate name or --branch team/<name> (or --train / --queue-list)")
     if a.train is not None and a.name:
         a.train = [a.name] + a.train   # gate.py A --train B
@@ -561,8 +581,10 @@ def _train_note(a, said):
 
 def _locked_main():
     a = _args()
-    if a.queue or a.unqueue or a.queue_list:   # never waits for the lock
+    if a.queue or a.unqueue or a.queue_list or a.flakes:   # never waits for the lock
         import train
+        if a.flakes:
+            sys.exit(train.flakes_list(a))
         if a.queue_list:
             sys.exit(train.queue_list(a))
         sys.exit(train.queue_remove(a) if a.unqueue else train.queue_add(a))
