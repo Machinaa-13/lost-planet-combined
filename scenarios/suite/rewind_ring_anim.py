@@ -20,6 +20,18 @@ def skip_demos(s):
         s.sleep(0.5)
 
 
+def pos(s, wait=5.0):
+    """your position; None while there is no gameplay camera (an s223 event camera / hint for a moment)"""
+    t0 = time.time()
+    while True:
+        p = s.call("read", "player")
+        if p.get("available") and p.get("pos"):
+            return p["pos"]
+        if time.time() - t0 > wait:
+            return None
+        time.sleep(0.1)
+
+
 def layer0(s, ref):
     r = s.call("anim", ref)
     L = [l for l in (r.get("layers") or []) if l.get("layer") == 0]
@@ -42,11 +54,12 @@ def run(s):
 
     # 1. time aliases
     s.ok("time", "freeze")
-    f0 = s.read("time.frames")
+    s.sleep(0.2)
+    f0 = s.read("time.updates")
     s.sleep(0.5)
-    f1 = s.read("time.frames")
+    f1 = s.read("time.updates")
     s.ok("time", "step", 3)
-    f2 = s.read("time.frames")
+    f2 = s.read("time.updates")
     s.ok("time", "unfreeze")
     s.ok("time", "slow", 0.5)
     sc = s.read("time.scale")
@@ -58,7 +71,7 @@ def run(s):
     L = layer0(s, "you")
     s.check("anim you: layer 0 has a motion", bool(L.get("motion")), layer=L)
     s.ok("anim", "you", "frame", 5)
-    s.wait_frames(15)
+    s.wait("time.updates", ">=", s.read("time.updates") + 15)
     held = layer0(s, "you")
     s.ok("anim", "you", "release")
     s.check("anim frame 5: held at 5 for 15 updates", abs(held.get("frame", -1) - 5) < 0.01 and held.get("held"), layer=held)
@@ -89,7 +102,9 @@ def run(s):
     t0 = time.time()
     spawned = False
     while time.time() - t0 < 9:
-        samples.append((time.time(), s.pos()))
+        p = pos(s, 0)
+        if p:
+            samples.append((time.time(), p))
         if not spawned and time.time() - t0 > 6:
             s.call("spawn", "uAk0D")
             spawned = True
@@ -106,7 +121,7 @@ def run(s):
     got = rw.get("rewound_s", 0)
     want_t = t_end - got
     best = min(samples, key=lambda x: abs(x[0] - want_t))
-    p = s.pos()
+    p = pos(s) or [1e9, 1e9, 1e9]
     err = math.sqrt(sum((p[i] - best[1][i]) ** 2 for i in range(3)))
     s.ok("time", "unfreeze")
     s.sleep(1.0)

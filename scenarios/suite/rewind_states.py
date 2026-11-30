@@ -120,7 +120,7 @@ def run(s):
     s.cleanups.append(lambda: s.call("time", "resume"))
     s.cleanups.append(lambda: s.call("state", "drop", "all"))
     skip_demos(s)
-    s.sleep(1.5)
+    s.sleep(3.0)   # the squad / their weapons settle on their move lines ~2 s after a stage load
     crash0 = crash_files(s)
     seen = len(q.get("hit_lines", []) or []) if hooked else 0
     passes, worst, bad, total_hits = 0, 0, [], 0
@@ -130,11 +130,11 @@ def run(s):
         if acts[c % 3] is vs_ride and s.lp1_where()[0] != "s104":
             s.warp("lp1 104")
             skip_demos(s)
-            s.sleep(1.5)
+            s.sleep(3.0)
         elif acts[c % 3] is not vs_ride and s.lp1_where()[0] != "s223":
             s.warp("lp1 223")
             skip_demos(s)
-            s.sleep(1.5)
+            s.sleep(3.0)
         if os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "STOP")):
             break
         skip_demos(s)
@@ -175,6 +175,8 @@ def run(s):
                   L.get("killed_new"), L.get("recreated", 0), L.get("motions_replayed"), L.get("line_changed_kept", 0),
                   saved_hash, "==" if d.get("hash_now") == saved_hash else "!= " + str(d.get("hash_now")),
                   "ok" if ok else "BAD %s" % (ld.get("error") or d.get("list") or new or hits)))
+        if L.get("line_changed_kept"):
+            s.log("       left alone (move line changed since the save): %s" % L.get("line_changed_list"))
         if ok:
             passes += 1
         else:

@@ -453,11 +453,12 @@ Json DiffSave(const Save& s, int maxList) {
     std::unordered_map<u8*, const Live*> now;
     for (auto& l : g_live) now[l.u] = &l;
     Json list = Json::Array();
-    int differ = 0, gone = 0, same = 0;
+    int differ = 0, gone = 0, same = 0, lineChanged = 0;
     uint64_t h = 1469598103934665603ull;
     for (auto& r : s.units) {
         auto it = now.find(r.u);
         if (it == now.end() || it->second->vt != r.vt) { gone++; continue; }
+        if (r.line >= 0 && it->second->line != r.line) { lineChanged++; continue; }   // left alone by a load
         UnitRec c;
         Capture(r.u, r.vt, it->second->vi, it->second->line, key, haveKey, &c);
         h = HashRec(h, c);
@@ -493,6 +494,7 @@ Json DiffSave(const Save& s, int maxList) {
     j["same"] = same;
     j["differ"] = differ;
     j["gone"] = gone;
+    if (lineChanged) j["line_changed"] = lineChanged;
     j["new"] = extra;
     j["hash_now"] = Hex64(h);
     j["hash_saved"] = Hex64(s.hash);
@@ -508,7 +510,7 @@ Json DiffSave(const Save& s, int maxList) {
 // ================================================================ rolling history
 struct RingEnt { u8* u; uint32_t vt; float pos[3], quat[4]; uint8_t rno[3]; uint8_t kind; uint16_t act; uint16_t mot; float frame, life; int16_t line; };
 struct RingFrame { double gameT = 0; unsigned exits = 0; std::vector<RingEnt> e; unsigned flags[24]; uint8_t groups[32]; bool lp1 = false, groupsOk = false; };
-constexpr int kRingFrames = 1800;          // 30 s at 60 updates/s; trimmed by game time
+constexpr int kRingFrames = 1860;          // 30 s at <= 60 records per game second; trimmed by game time
 constexpr size_t kRingUnits = 384;
 constexpr double kRingSeconds = 30.0;
 std::mutex g_rm;
@@ -525,8 +527,10 @@ void RingRecord() {
     double fr = 0;
     if (!LpcClockField("frames", &fr)) return;
     uint32_t f = (uint32_t)fr;
-    if (f == g_lastFrames) return;   // no game update since the last record (paused / menus)
+    if (f == g_lastFrames) return;   // no game update since the last record (menus)
     g_lastFrames = f;
+    double paused = 0;
+    if (LpcClockField("paused", &paused) && paused != 0) return;   // the frame counter runs on while frozen
     if (AreaExitCount() != g_ringExits) { RingClear(); g_ringExits = AreaExitCount(); }
     double t0 = Now();
     u8* m = nullptr;
@@ -534,6 +538,8 @@ void RingRecord() {
     if (Rd((void*)kPlanetMain, &m) && m) { Rd(m + 0x68, &dt); Rd(m + 0x38, &fps); }
     if (!(fps > 1.f) || !std::isfinite(dt) || dt < 0 || dt > 10) { dt = 1.f; fps = 29.97f; }
     g_gameT += dt / fps;
+    if (g_ringCount > 0 && g_gameT - g_ring[g_ringHead].gameT < 1.0 / 61.0 &&
+        g_ring[g_ringHead].exits == g_ringExits) return;   // at most ~60 records per game second (120 fps copies)
     uint32_t key = 0;
     bool haveKey = LifeKey(&key);
     Walk(&g_live);
@@ -709,6 +715,71 @@ Json LayersJ(u8* u) {
 Json ErrJ(const std::string& e) { Json j = Json::Object(); j["ok"] = false; j["error"] = e; return j; }
 Json OkJ() { Json j = Json::Object(); j["ok"] = true; return j; }
 
+// ---- held layers: re-applied at every safe point (the unit's act plays new motions / clears attr 0x10 every few frames)
+struct Hold { u8* u; uint32_t vt; unsigned exits; int layer; uint32_t mot; uint16_t attr; float frame, dt; bool advanced; };
+std::vector<Hold> g_holds;   // game thread only (door jobs + RewindSafePoint)
+uint32_t g_holdFrames = 0xFFFFFFFF;
+Hold* HoldFind(u8* u, int layer) {
+    for (auto& h : g_holds) if (h.u == u && h.layer == layer) return &h;
+    return nullptr;
+}
+void HoldApply(const Hold& h) {
+    u8* L = h.u + oLayers + h.layer * kLayer;
+    uint32_t cur = 0;
+    if (!Rd(L + lMot, &cur)) return;
+    if ((cur & 0xFFFF) != (h.mot & 0xFFFF)) PlayMotion(h.u, h.layer, h.mot & 0xFFFF, h.frame, 0.f, h.attr | 0x10);
+    Wr(L + lFrame, h.frame);
+    Wr(L + lAttr, (uint16_t)(h.attr | 0x10));
+}
+bool HoldSet(u8* u, int layer, float f, std::string* why) {
+    u8* L = u + oLayers + layer * kLayer;
+    Hold h = {};
+    h.u = u; h.layer = layer; h.frame = f; h.exits = AreaExitCount(); h.dt = 1.f;
+    if (!Rd(u, &h.vt) || !Rd(L + lMot, &h.mot) || !Rd(L + lAttr, &h.attr)) { *why = "can't read the layer"; return false; }
+    if ((h.mot & 0xFFFF) == 0xFFFF) { *why = "no motion on layer " + std::to_string(layer); return false; }
+    h.attr &= ~0x10;
+    if (Hold* o = HoldFind(u, layer)) { h.mot = o->mot; h.attr = o->attr; *o = h; HoldApply(*o); return true; }
+    g_holds.push_back(h);
+    HoldApply(h);
+    return true;
+}
+int HoldRelease(u8* u, int layer) {
+    int n = 0;
+    for (auto it = g_holds.begin(); it != g_holds.end();) {
+        if (it->u == u && (layer < 0 || it->layer == layer)) {
+            uint32_t vt = 0;
+            if (it->exits == AreaExitCount() && Rd(u, &vt) && vt == it->vt)
+                Wr(u + oLayers + it->layer * kLayer + lAttr, (uint16_t)(it->attr & ~0x10));
+            it = g_holds.erase(it);
+            n++;
+        } else ++it;
+    }
+    return n;
+}
+void HoldsFrame() {
+    if (g_holds.empty()) return;
+    double fr = 0;
+    LpcClockField("frames", &fr);
+    double paused = 0;
+    LpcClockField("paused", &paused);
+    bool upd = (uint32_t)fr != g_holdFrames && paused == 0;
+    g_holdFrames = (uint32_t)fr;
+    for (auto it = g_holds.begin(); it != g_holds.end();) {
+        uint32_t vt = 0, fl = 0;
+        if (it->exits != AreaExitCount() || !Rd(it->u, &vt) || vt != it->vt || !Rd(it->u + oFlags, &fl) || (fl & 7) != 2) {
+            it = g_holds.erase(it);   // the unit went away: forget it, never write
+            continue;
+        }
+        if (upd) {
+            float dt = 1.f;
+            if (Rd(it->u + oDt, &dt) && std::isfinite(dt) && dt >= 0.f && dt < 10.f) it->dt = dt;
+            it->advanced = true;
+        }
+        HoldApply(*it);
+        ++it;
+    }
+}
+
 Json AnimCommand(const std::vector<std::string>& args, const std::string& agent) {
     const char* usage = "anim <ref|you> [status] | frame <f> [layer] | release [layer] | replay [speed] | scrub <from> <to> [speed] | compare";
     if (args.size() >= 1 && Lower(args[0]) == "compare")
@@ -734,21 +805,25 @@ Json AnimCommand(const std::vector<std::string>& args, const std::string& agent)
     Job job;
     job.agent = agent; job.kind = "anim"; job.area = "rewind"; job.target = ref + " " + sub;
     if (sub == "frame" || sub == "release") {
-        float f = args.size() > 2 ? (float)atof(args[2].c_str()) : 0.f;
-        int layer = args.size() > 3 ? atoi(args[3].c_str()) : 0;
-        if (sub == "release") layer = args.size() > 2 ? atoi(args[2].c_str()) : 0;
-        if (layer < 0 || layer > 7) return ErrJ("layer 0..7");
-        if (sub == "frame" && args.size() < 3) return ErrJ("anim <ref> frame <f> [layer]");
+        int layer = 0;
+        float f = 0.f;
+        if (sub == "frame") {
+            if (args.size() < 3) return ErrJ("anim <ref> frame <f> [layer]");
+            f = (float)atof(args[2].c_str());
+            layer = args.size() > 3 ? atoi(args[3].c_str()) : 0;
+        } else layer = args.size() > 2 ? atoi(args[2].c_str()) : -1;   // release: all layers
+        if (layer < -1 || layer > 7) return ErrJ("layer 0..7");
         bool hold = sub == "frame";
         job.apply = [ref, f, layer, hold](Applied& ap, std::string* why) -> Step {
             u8* u = nullptr;
             if (!ResolveUnit(ref, &u, why)) return Step::Failed;
-            u8* L = u + oLayers + layer * kLayer;
-            uint16_t attr = 0; float old = 0;
-            if (!Rd(L + lAttr, &attr) || !Rd(L + lFrame, &old)) { *why = "can't read the layer"; return Step::Failed; }
-            ap.oldv = Fmt("%.2f", old);
-            if (hold) { Wr(L + lFrame, f); Wr(L + lAttr, (uint16_t)(attr | 0x10)); ap.newv = Fmt("%.2f held", f); }
-            else { Wr(L + lAttr, (uint16_t)(attr & ~0x10)); ap.newv = "released"; }
+            if (hold) {
+                if (!HoldSet(u, layer, f, why)) return Step::Failed;
+                ap.newv = Fmt("%.2f held", f);
+            } else {
+                int n = HoldRelease(u, layer);
+                ap.newv = std::to_string(n) + " released";
+            }
             ap.watchSeconds = 2;
             ap.extra["layers"] = LayersJ(u);
             return Step::Done;
@@ -773,43 +848,34 @@ Json AnimCommand(const std::vector<std::string>& args, const std::string& agent)
         return Submit(job);
     }
     if (sub == "scrub") {
-        if (args.size() < 4) return ErrJ("anim <ref> scrub <from> <to> [speed frames/update, default 1]");
+        if (args.size() < 4) return ErrJ("anim <ref> scrub <from> <to> [speed: motion frames per 1/30 s game time, default 1]");
         float from = (float)atof(args[2].c_str()), to = (float)atof(args[3].c_str());
         float sp = args.size() > 4 ? (float)atof(args[4].c_str()) : 1.f;
-        if (!(sp > 0.f && sp <= 30.f)) return ErrJ("speed 0..30 frames per game update");
-        struct Ctx { bool started = false; u8* u = nullptr; uint32_t vt = 0, mot = 0; uint16_t attr = 0; float f = 0; unsigned exits = 0; double t0 = 0; uint32_t lastFrames = 0; };
+        if (!(sp > 0.f && sp <= 30.f)) return ErrJ("speed 0..30 motion frames per 1/30 s");
+        struct Ctx { bool started = false; u8* u = nullptr; double t0 = 0; };
         auto c = std::make_shared<Ctx>();
         job.timeout = 20.0 + std::fabs(to - from) / sp / 10.0;
         job.apply = [ref, from, to, sp, c](Applied& ap, std::string* why) -> Step {
             if (!c->started) {
                 if (!ResolveUnit(ref, &c->u, why)) return Step::Failed;
+                if (!HoldSet(c->u, 0, from, why)) return Step::Failed;
                 c->started = true;
-                c->exits = AreaExitCount();
-                Rd(c->u, &c->vt);
-                Rd(c->u + oLayers + lMot, &c->mot);
-                Rd(c->u + oLayers + lAttr, &c->attr);
-                c->f = from;
                 c->t0 = Now();
-                double fr = 0;
-                LpcClockField("frames", &fr);
-                c->lastFrames = (uint32_t)fr;
+                return Step::Again;
             }
-            uint32_t vt = 0;
-            if (AreaExitCount() != c->exits || !Rd(c->u, &vt) || vt != c->vt) { *why = "the unit went away"; return Step::Failed; }
-            u8* L = c->u + oLayers;
-            uint32_t mot = 0;
-            Rd(L + lMot, &mot);
-            if ((mot & 0xFFFF) != (c->mot & 0xFFFF)) PlayMotion(c->u, 0, c->mot & 0xFFFF, c->f, 0.f, c->attr | 0x10);   // its act moved on: hold ours
-            Wr(L + lFrame, c->f);
-            Wr(L + lAttr, (uint16_t)(c->attr | 0x10));
-            double fr = 0;
-            LpcClockField("frames", &fr);
-            if ((uint32_t)fr != c->lastFrames) { c->lastFrames = (uint32_t)fr; c->f += from <= to ? sp : -sp; }
-            bool done = from <= to ? c->f > to : c->f < to;
+            Hold* h = HoldFind(c->u, 0);
+            if (!h) { *why = "the unit went away (or anim release)"; return Step::Failed; }
+            if (!h->advanced) return Step::Again;   // no game update since the last step (frozen)
+            h->advanced = false;
+            float step = sp * h->dt;
+            h->frame += from <= to ? step : -step;
+            bool done = from <= to ? h->frame >= to : h->frame <= to;
             if (done || Now() - c->t0 > 600) {
-                Wr(L + lFrame, to);
-                Wr(L + lAttr, (uint16_t)(c->attr & ~0x10));
+                h->frame = to;
+                HoldApply(*h);
+                HoldRelease(c->u, 0);
                 ap.newv = Fmt("scrubbed to %.2f", to);
+                ap.extra["seconds"] = Now() - c->t0;
                 ap.watchSeconds = 2;
                 return Step::Done;
             }
@@ -844,10 +910,13 @@ Json StateCommand(const std::vector<std::string>& args, const std::string& agent
     Job job;
     job.agent = agent; job.kind = "state"; job.area = "rewind"; job.target = sub + " " + name;
     if (sub == "save") {
-        job.apply = [name](Applied& ap, std::string* why) -> Step {
+        auto tries = std::make_shared<int>(0);
+        job.apply = [name, tries](Applied& ap, std::string* why) -> Step {
             WarpState ws = WarpStatus();
             if (ws == WarpState::Menus || ws == WarpState::Loading) { *why = "a warp is running"; return Step::Failed; }
-            if (!PlayerUnit()) { *why = "not in gameplay"; return Step::Failed; }
+            // the gameplay camera (PlayerUnit) is missing for single frames now and then (120-fps copies, event
+            // cameras): wait up to ~1 s of safe points before giving up
+            if (!PlayerUnit()) { if (++*tries < 120) return Step::Again; *why = "not in gameplay"; return Step::Failed; }
             auto s = TakeSave(name);
             { std::lock_guard<std::mutex> l(g_sm); g_saves[name] = s; }
             ap.newv = name;
@@ -862,9 +931,11 @@ Json StateCommand(const std::vector<std::string>& args, const std::string& agent
         std::shared_ptr<Save> s;
         { std::lock_guard<std::mutex> l(g_sm); auto it = g_saves.find(name); if (it != g_saves.end()) s = it->second; }
         if (!s) return ErrJ("no save '" + name + "' (state list)");
-        job.apply = [s](Applied& ap, std::string* why) -> Step {
+        auto tries = std::make_shared<int>(0);
+        job.apply = [s, tries](Applied& ap, std::string* why) -> Step {
             WarpState ws = WarpStatus();
             if (ws == WarpState::Menus || ws == WarpState::Loading) { *why = "a warp is running"; return Step::Failed; }
+            if (!PlayerUnit() && s->player) { if (++*tries < 120) return Step::Again; }   // see save
             auto before = TakeSave("_before_load");   // undo = back to the moment of the load
             bool ok = false;
             Json r = LoadSave(*s, why, &ok);
@@ -953,6 +1024,7 @@ void RewindSafePoint() {   // door.cpp DoorSafePoint (game thread)
         g_ringExits = AreaExitCount();
     }
     if (g_ringOn && PlayerUnit()) RingRecord();
+    HoldsFrame();
 }
 
 // ---- F11 overlay (Present thread): reads the save list, runs commands on a worker thread (never waits here)

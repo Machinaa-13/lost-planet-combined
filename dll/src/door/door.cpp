@@ -701,9 +701,9 @@ void DoorInstall() {
 void DoorSafePoint() {
     if (!door::g_on) return;
     double t0 = FtNowMs();  // Smooth 2026-11-06: safe-point time per frame (dev\frametimes.cpp)
+    door::RewindSafePoint();  // Rewind: held anim layers + the 30 s history ring (off unless rewind on / [Dev] RewindRing=1); before the jobs so they see this frame
     door::GateSafePoint();
     static int probe = GetPrivateProfileIntW(L"Smooth", L"Probe", 1, (g_gameDir + L"\\LPC.ini").c_str());  // Smooth 2026-11-06 bisect switch: [Smooth] Probe=0 = no unit scan / event polls
-    door::RewindSafePoint();  // Rewind: 30 s history ring (off unless rewind on / [Dev] RewindRing=1)
     if (probe) door::ProbeSafePoint();  // Probe 2026-11-06: unit scan + event polls (src/door/probe.cpp)
     FrameTimesAdd(FT_SAFE, FtNowMs() - t0);  // Smooth 2026-11-06
 }
