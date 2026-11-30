@@ -19,6 +19,7 @@
 #include "spawn.h"  // Armory 2026-11-02
 #include "devroom.h"  // Lab 2026-11-03
 #include "../lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime
+#include "debugkit.h"  // DebugKit 2026-11-29: DK_SCOPE per-frame cost scopes (spike watch)
 #include "../ui/ui_ingame.h"  // Atrium 2026-11-02: in-game pause menu
 #include "../ui/ui_custom.h"  // Tailor 2026-11-02: loadout screen (CustomGameThread)
 #include "../ui/ui_keys.h"    // Keys 2026-11-02: KeysGameThread
@@ -735,26 +736,28 @@ void __fastcall hkAreaExit(BYTE* self, void* edx) {
 
 void __fastcall hkAreaMove(BYTE* self, void* edx) {
     Lp2LockSnap lockSnap;   // Hang 2026-11-25: a lock our frame work leaks is given back before LP2's update
-    SpawnFrame();     // Armory 2026-11-02: queued spawn / give-weapon requests (dev\spawn.cpp)
-    DevRoomFrame();   // Lab 2026-11-03: dev room party off / light switch (dev\devroom.cpp)
-    DoorSafePoint();  // dev door: queued changes are applied here, one per frame, before the area update
-    Lp1MissionFrame();  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission.cpp), [LP1Test] Mission=1
-    Lp1VoiceFrame();    // Chime 2026-11-02: LP1 radio voices + audio cues (src\lp1\lp1_voice.cpp), [LP1Test] Voices=1
-    Lp1WeatherFrame();  // Horizon 2026-11-02: LP1 per-zone weather (src\lp1_weather.cpp), [LP1Test] Weather=1
-    Lp1SceneryFrame();  // Horizon 2026-11-02: LP1 scripted scenery (src\lp1_scenery.cpp), [LP1Test] SceneryRules=1
-    Lp1LightsFrame();   // Lumen2 2026-11-04: [LP1Look] Brightness (src\lp1\lp1_lights.cpp)
-    Lp1InteriorFrame();  // Lumen3 2026-11-06: LP1 filter inside interiors (src\lp1\lp1_interior.cpp), [LP1Look] InteriorFilter=1
-    Lp1SnowMoundFrame();  // Cache 2026-11-02: snow-coloured dig mounds in LP1 stages (src\lp1_snowmound.cpp), [LP1Test] SnowMounds=1
-    CustomGameThread();  // Tailor 2026-11-02: loadout screen commits + LP2 save request (ui\ui_custom.cpp)
-    TengSupplierFrame();  // Supplier 2026-11-26: [Rules] TEngSupplier changed mid-game (src\teng_supplier.cpp)
-    IngameGameThread();  // Atrium 2026-11-02: in-game pause menu: pause/unpause, restarts, quit, stats (ui\ui_ingame.cpp)
-    MusicGameThread();   // Chorus 2026-11-02: menu music (ui\ui_music.cpp)
-    ui::KeysGameThread();  // Keys 2026-11-02: LP2 key binds -> LP2's config, live map and save (ui\ui_keys.cpp)
-    UiHudGameThread();     // Nameplates 2026-11-28: partners' line of sight for the HUD nameplates (ui\ui_hud.cpp)
-    PollCommandFile();
-    Tick(self);
+    DkGameThread();   // DebugKit 2026-11-29: the spike watch samples this thread in late frames
+    { DK_SCOPE("ours: debugkit test spike (door)"); SpikeSafePoint(); }  // DebugKit 2026-11-29: door spikes test <ms>
+    { DK_SCOPE("ours: SpawnFrame"); SpawnFrame(); }     // Armory 2026-11-02: queued spawn / give-weapon requests (dev\spawn.cpp)
+    { DK_SCOPE("ours: DevRoomFrame"); DevRoomFrame(); }   // Lab 2026-11-03: dev room party off / light switch (dev\devroom.cpp)
+    { DK_SCOPE("ours: door safe point (all)"); DoorSafePoint(); }  // dev door: queued changes are applied here, one per frame, before the area update
+    { DK_SCOPE("ours: Lp1MissionFrame"); Lp1MissionFrame(); }  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission.cpp), [LP1Test] Mission=1
+    { DK_SCOPE("ours: Lp1VoiceFrame"); Lp1VoiceFrame(); }    // Chime 2026-11-02: LP1 radio voices + audio cues (src\lp1\lp1_voice.cpp), [LP1Test] Voices=1
+    { DK_SCOPE("ours: Lp1WeatherFrame"); Lp1WeatherFrame(); }  // Horizon 2026-11-02: LP1 per-zone weather (src\lp1_weather.cpp), [LP1Test] Weather=1
+    { DK_SCOPE("ours: Lp1SceneryFrame"); Lp1SceneryFrame(); }  // Horizon 2026-11-02: LP1 scripted scenery (src\lp1_scenery.cpp), [LP1Test] SceneryRules=1
+    { DK_SCOPE("ours: Lp1LightsFrame"); Lp1LightsFrame(); }   // Lumen2 2026-11-04: [LP1Look] Brightness (src\lp1\lp1_lights.cpp)
+    { DK_SCOPE("ours: Lp1InteriorFrame"); Lp1InteriorFrame(); }  // Lumen3 2026-11-06: LP1 filter inside interiors (src\lp1\lp1_interior.cpp), [LP1Look] InteriorFilter=1
+    { DK_SCOPE("ours: Lp1SnowMoundFrame"); Lp1SnowMoundFrame(); }  // Cache 2026-11-02: snow-coloured dig mounds in LP1 stages (src\lp1_snowmound.cpp), [LP1Test] SnowMounds=1
+    { DK_SCOPE("ours: CustomGameThread"); CustomGameThread(); }  // Tailor 2026-11-02: loadout screen commits + LP2 save request (ui\ui_custom.cpp)
+    { DK_SCOPE("ours: TengSupplierFrame"); TengSupplierFrame(); }  // Supplier 2026-11-26: [Rules] TEngSupplier changed mid-game (src\teng_supplier.cpp)
+    { DK_SCOPE("ours: IngameGameThread"); IngameGameThread(); }  // Atrium 2026-11-02: in-game pause menu: pause/unpause, restarts, quit, stats (ui\ui_ingame.cpp)
+    { DK_SCOPE("ours: MusicGameThread"); MusicGameThread(); }   // Chorus 2026-11-02: menu music (ui\ui_music.cpp)
+    { DK_SCOPE("ours: ui::KeysGameThread"); ui::KeysGameThread(); }  // Keys 2026-11-02: LP2 key binds -> LP2's config, live map and save (ui\ui_keys.cpp)
+    { DK_SCOPE("ours: UiHudGameThread"); UiHudGameThread(); }     // Nameplates 2026-11-28: partners' line of sight for the HUD nameplates (ui\ui_hud.cpp)
+    { DK_SCOPE("ours: LPC.warp poll"); PollCommandFile(); }
+    { DK_SCOPE("ours: warp tick"); Tick(self); }
     Lp2LockSettle(lockSnap, "our frame work (warp hkAreaMove)");
-    oAreaMove(self, edx);
+    { DK_SCOPE("lp2: area update"); oAreaMove(self, edx); }  // DebugKit 2026-11-29: LP2's sPlanetArea update
 }
 
 // ---------------------------------------------------------------- level list

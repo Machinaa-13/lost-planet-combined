@@ -9,6 +9,7 @@
 //      Fullscreen: the game's exclusive mode; ResizeTarget gets RefreshRate 0 so DXGI picks a mode that exists
 //                  (the "Fatal error" was DXGI_ERROR_NOT_FOUND from ResizeTarget with a 48 Hz mode).
 #include "lpc.h"
+#include "dev/debugkit.h"  // DebugKit 2026-11-29
 #include <d3d11.h>
 #include <dxgi.h>
 #include "dev/rdoc.h"  // Rig 2026-11-24: RenderDoc in test copies
@@ -186,6 +187,7 @@ static HRESULT WINAPI hkD3D11CreateDeviceAndSwapChain(IDXGIAdapter* ad, D3D_DRIV
     if (SUCCEEDED(hr) && sc && *sc) {
         HookSwapChain(*sc);
         OverlayAttach(*sc);
+        SpikeAttachDevice(*sc);  // DebugKit 2026-11-29: D3D11 Create* counts / time for the spike watch ([Dev] SpikeWatch)
         IDXGIFactory* f = nullptr;
         if (SUCCEEDED((*sc)->GetParent(__uuidof(IDXGIFactory), (void**)&f)) && f) {
             if (g_cfg.mode != DisplayMode::Fullscreen)

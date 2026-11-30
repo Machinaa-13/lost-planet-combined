@@ -282,13 +282,17 @@ def run_one(path, copy, agent):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("target", help="a scenario .py or a folder of them (e.g. work\\scenarios\\suite)")
-    ap.add_argument("--copy", required=True)
+    ap.add_argument("--copy", required=False)
+    ap.add_argument("--list", action="store_true", help="print the selected scenario files (JSON) and exit: no copy "
+                    "is started, nothing runs (the merge train shards this list)")
     ap.add_argument("--agent", default="scenario")
     ap.add_argument("--only", help="comma list of file names (without .py) to run")
     ap.add_argument("--tags", help="comma list: run scenarios with one of these TAGS")
     ap.add_argument("--keep", action="store_true", help="leave a copy the runner started running")
     ap.add_argument("--json")
     a = ap.parse_args()
+    if not a.copy and not a.list:
+        ap.error("--copy is required (except with --list)")
     paths = find(a.target)
     if a.only:
         want = [x.strip() for x in a.only.split(",") if x.strip()]
@@ -308,6 +312,9 @@ def main():
         # Walker 2026-11-08: OPT_IN = True scenarios (long ones, e.g. the walking tests) run only when picked by
         # --tags or --only (the gate: --scenarios walk), never in a plain whole-suite run
         paths = [p for p in paths if not getattr(load(p), "OPT_IN", False)]
+    if a.list:   # Pipeline 2026-11-29: the train shards the selection itself (no copy started, nothing run)
+        print(json.dumps([os.path.basename(p) for p in paths]))
+        return 0
     if not paths:
         say("no scenarios")
         return 1
