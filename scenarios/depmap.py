@@ -50,7 +50,7 @@ BROAD_SHARE = 0.35            # a source linked to more than this share of the s
 SAMPLE_PER_STAGE = 1
 HARNESS = re.compile(r"^(scenarios/(lib|run)\.py|door/door\.py|merge/smoke\.py|gamecopy/[^/]+\.ps1|dll/build\.bat)$", re.I)
 NO_GAME = re.compile(r"^(notes/|tools/|lp1ref/|merge/|function-map/|ghidra|packs/|structure/|rebuild/tracker|"
-                     r"scenarios/(baselines|README)|gamecopy/(pool|ini_sync|warm)\.py|door/test_|.*\.md$)", re.I)
+                     r"scenarios/(baselines|README|depmap\.py)|gamecopy/(pool|ini_sync|warm)\.py|door/test_|.*\.md$)", re.I)
 DATA_EXT = r"(?:txt|ini|json|lmt|mod|arc|sbc|tex|xfs|efl|esl|osf|hkx|csv|bin|dat)"
 STR = re.compile(r'L?"((?:[^"\\\n]|\\.)*)"')
 
@@ -509,8 +509,8 @@ def main():
     ap.add_argument("--files", help="comma list instead of a git diff")
     ap.add_argument("--suite")
     ap.add_argument("--explain", action="store_true")
-    ap.add_argument("--budget", type=float, default=None, help="seconds of past median scenario time for the scored "
-                    "picks (changed scenarios, helper importers and strong links always run); default: no budget")
+    ap.add_argument("--budget", type=float, default=180.0, help="seconds of past median scenario time for the scored "
+                    "picks (changed scenarios, helper importers, core, sample always run); default 180 = the trains'; 1e9 = all")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     t0 = time.time()
