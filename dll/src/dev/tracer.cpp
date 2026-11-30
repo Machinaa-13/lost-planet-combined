@@ -253,7 +253,7 @@ std::string FrameName(DWORD a) {
 }
 
 // a data address in our modules: "dinput8.dll .data lp1_vsmove.obj g_turnUnit+0x0 (dinput8.dll+0x1A2B0)"
-std::string DataName(DWORD a, const char* section) {
+std::string DataName(DWORD a, const char* section, std::string* key = nullptr) {
     char b[400];
     std::string sym, obj;
     DWORD disp = 0;
@@ -283,6 +283,7 @@ std::string DataName(DWORD a, const char* section) {
             }
         }
     }
+    if (key) *key = std::string(ModName(a)) + " " + section + " " + obj + (obj.empty() ? "" : " ") + (sym.empty() ? "?" : sym);
     if (!sym.empty())
         _snprintf_s(b, _TRUNCATE, "%s %s %s%s%s+0x%X (%s+0x%X)", ModName(a), section, obj.c_str(), obj.empty() ? "" : " ", sym.c_str(),
                     (unsigned)disp, ModName(a), (unsigned)(a - ModBase(a)));
@@ -924,30 +925,41 @@ Json Sweep(bool heap, const std::string& why, bool log, bool heapAll = false) {
         return (a >= (DWORD)(uintptr_t)&g_se[0] && a < (DWORD)(uintptr_t)&g_se[kSeVoiceN]) ||
                (a >= (DWORD)(uintptr_t)&g_st[0] && a < (DWORD)(uintptr_t)&g_st[kStVoiceN]);
     };
+    struct Group { std::string first; int n = 0; std::map<std::string, int> cls; std::string offs; bool lu = false; };
+    std::vector<std::pair<std::string, Group>> groups;   // by holder symbol, in scan order
+    size_t inner = 0;
     for (size_t h = 0; h < hits.size(); h++) {
         DWORD holder = hits[h].first;
         const QuarantineBlock& B = blocks[hits[h].second];
         DWORD v = 0, magic = 0;
         Rd((void*)(uintptr_t)holder, &v);
-        if (h >= modHits && !heapAll && v != B.lo) { heapNoise++; continue; }   // heap words into the middle of a unit: mostly data
+        // a word into the middle of a freed unit is mostly data that happens to look like one (seen: ui_music's
+        // mt19937 state); a cached unit pointer points at the unit: only those, unless `all`
+        if (v != B.lo && !heapAll) { if (h >= modHits) heapNoise++; else inner++; continue; }
         if (Own(holder)) { ownSkipped++; continue; }   // our own voice table (owners are units)
         bool lu = Rd((void*)(uintptr_t)(holder + 12), &magic) && magic == LiveUnit::kMagic;
-        std::string where;
+        std::string where, key;
         if (h < modHits) {
             const char* sec = ".data";
             for (auto& r : regs) if (holder >= r.lo && holder < r.hi) sec = r.what;
-            where = DataName(holder, sec);
+            where = DataName(holder, sec, &key);
         } else {
             char b[96];
             _snprintf_s(b, _TRUNCATE, "process heap block at 0x%08X", (unsigned)holder);
-            where = b;
+            where = key = b;
         }
         char line[640];
         _snprintf_s(line, _TRUNCATE, "%s -> freed %s 0x%08X +0x%X (freed %.2f s ago)%s", where.c_str(), B.cls, (unsigned)B.lo,
                     (unsigned)(v - B.lo), B.freedAgo, lu ? " [LiveUnit: safe, get() is null]" : "");
-        bool fresh = g_loggedHolders.insert(where + "|" + B.cls).second;   // auto sweeps log a holder + class once
-        if (g_loggedHolders.size() > 4000) g_loggedHolders.clear();
-        if (log && (fresh || !autoSweep) && logged < 40) { Log("stale sweep: %s", line); logged++; }
+        size_t g = 0;
+        while (g < groups.size() && groups[g].first != key) g++;
+        if (g == groups.size()) { groups.push_back({key, Group()}); groups[g].second.first = line; }
+        Group& G = groups[g].second;
+        G.n++;
+        G.cls[B.cls]++;
+        G.lu |= lu;
+        size_t pp = where.rfind("+0x", where.find(" ("));
+        if (G.n <= 6 && pp != std::string::npos) G.offs += (G.offs.empty() ? "" : ", ") + where.substr(pp + 1, where.find(' ', pp) - pp - 1);
         Json e = Json::Object();
         e["holder"] = Hex(holder);
         e["where"] = where;
@@ -959,20 +971,35 @@ Json Sweep(bool heap, const std::string& why, bool log, bool heapAll = false) {
         e["heap"] = h >= modHits;
         e["text"] = line;
         if (shown < 200) list.push(e);
-        if (log && (fresh || !autoSweep) && evs++ < 32) {
-            Json ev = Json::Object();
-            ev["where"] = where; ev["class"] = B.cls; ev["holder"] = Hex(holder); ev["value"] = Hex(v); ev["liveunit"] = lu;
-            door::ProbeEvent("stale_pointer", ev);
-        }
         shown++;
     }
-    j["hits"] = (double)(hits.size() - heapNoise - ownSkipped);
+    for (auto& kv : groups) {   // one line per holder symbol; automatic sweeps log a symbol once per session
+        const Group& G = kv.second;
+        bool fresh = g_loggedHolders.insert(kv.first).second;
+        if (g_loggedHolders.size() > 4000) g_loggedHolders.clear();
+        if (!log || (!fresh && autoSweep) || logged >= 40) continue;
+        if (G.n == 1) Log("stale sweep: %s", G.first.c_str());
+        else {
+            std::string c;
+            for (auto& x : G.cls) c += (c.empty() ? "" : ", ") + x.first + (x.second > 1 ? " x" + std::to_string(x.second) : "");
+            Log("stale sweep: %s (%d pointers at %s%s) -> freed %s%s", kv.first.c_str(), G.n, G.offs.c_str(), G.n > 6 ? ", ..." : "",
+                c.c_str(), G.lu ? " [LiveUnit: safe]" : "");
+        }
+        logged++;
+        if (evs++ < 32) {
+            Json ev = Json::Object();
+            ev["where"] = kv.first; ev["pointers"] = G.n; ev["class"] = G.cls.begin()->first; ev["liveunit"] = G.lu;
+            door::ProbeEvent("stale_pointer", ev);
+        }
+    }
+    if (inner) j["inner_skipped"] = (double)inner;   // words into the middle of a freed unit (`quarantine sweep all` lists them)
+    j["hits"] = (double)(hits.size() - heapNoise - ownSkipped - inner);
     if (heap) j["heap_inner_skipped"] = (double)heapNoise;   // `quarantine sweep heap all` lists them too
     j["holders"] = list;
     j["ms"] = (Now() - t0) * 1000.0;
     if (log) Log("stale sweep (%s): %d held blocks, %.0f KB scanned%s in %.1f ms: %u pointer(s) into freed units%s", why.c_str(), n,
-                 scanned / 1024.0, heap ? " (with the heap)" : "", (Now() - t0) * 1000.0, (unsigned)(hits.size() - heapNoise - ownSkipped),
-                 autoSweep && shown > logged ? " (holders logged before not repeated: door quarantine sweep last)" : "");
+                 scanned / 1024.0, heap ? " (with the heap)" : "", (Now() - t0) * 1000.0, (unsigned)(hits.size() - heapNoise - ownSkipped - inner),
+                 autoSweep && (int)groups.size() > logged ? " (holders logged before not repeated: door quarantine sweep last)" : "");
     Json planted = Json::Object();
     planted["addr"] = Hex(g_tracerPlanted);
     unsigned char* g = g_tracerPlantedLive.get();
@@ -981,7 +1008,7 @@ Json Sweep(bool heap, const std::string& why, bool log, bool heapAll = false) {
     {
         std::lock_guard<std::mutex> l(g_sweepM);
         g_sweeps++;
-        g_sweepHits += (long)(hits.size() - heapNoise - ownSkipped);
+        g_sweepHits += (long)(hits.size() - heapNoise - ownSkipped - inner);
         j["id"] = (double)g_sweeps;
         g_lastSweep = j;
         g_recent.push_back(j);
@@ -1342,7 +1369,8 @@ Json StaleSweepCommand(const std::vector<std::string>& args) {   // args[0] == "
         return j;
     }
     bool heap = a1 == "heap" || a1 == "--heap";
-    return Sweep(heap, "door", true, heap && Lower(arg(2)) == "all");
+    bool all = a1 == "all" || Lower(arg(2)) == "all";   // also words pointing into the middle of a freed unit
+    return Sweep(heap, "door", true, all);
 }
 }  // namespace door
 
