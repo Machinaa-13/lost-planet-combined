@@ -148,12 +148,33 @@ class Run:
                 self.check(st)
                 self.stage(C, cues, R, c, st, p)
                 self.save()
+        if self.passes == 1:   # a stage whose short cue tour lost a cue the baseline always had: once more (the
+            # 11-30 test: s104 radio 58 missing in 1 of 3 runs, a tour-timing miss); only a cue lost in both counts
+            for st in self.recheck_stages(stages):
+                self.check(st)
+                self.log("%s: a baseline cue is missing: the stage once more" % st)
+                self.stage(C, cues, R, c, st, 2)
+                self.save()
         self.check("scenarios")
         if not a.no_scenarios:
             self.scenarios(c)
         self.res["crashes"] = [{"file": f, "head": h} for f, h in c.new_crashes()]
         self.res["seconds"] = round(time.time() - t0)
         self.save()
+
+    def recheck_stages(self, stages):
+        bdir = baseline_dir(self.a.baseline)
+        base = N.read_json(os.path.join(bdir, "result.json")) if bdir else None
+        out = []
+        for st in stages:
+            b = (base or {}).get("stages", {}).get(st)
+            d = self.res["stages"].get(st)
+            if not b or not d or not b["passes"]:
+                continue
+            always = set.intersection(*[set(x.get("cue_keys", [])) for x in b["passes"]])
+            if always - set(d["passes"][0].get("cue_keys", [])):
+                out.append(st)
+        return out
 
     def stage(self, C, cues, R, c, st, p):
         t0 = time.time()
@@ -346,19 +367,26 @@ def compare(res, bdir, R):
         if not b:
             continue
         now = d["passes"][0]
-        cats = set(now["cues"]) | set().union(*[set(x["cues"]) for x in b["passes"]])
+        nows = d["passes"]   # pass 2 = the recheck of a stage that lost a cue: something counts only in every pass
+        cats = set().union(*[set(x["cues"]) for x in nows]) | set().union(*[set(x["cues"]) for x in b["passes"]])
         for k in sorted(cats):
             vals = [x["cues"].get(k, 0) for x in b["passes"]]
-            lo, hi, v = min(vals), max(vals), now["cues"].get(k, 0)
-            tol = max(2, 0.25 * max(hi, v))
-            det["cues"]["%s %s" % (st, k)] = {"now": v, "base": vals}
-            if v < lo - tol or v > hi + tol:
-                flags.append("cues %s %s: %d now, baseline %s" % (st, k, v, "/".join(map(str, vals))))
+            lo, hi = min(vals), max(vals)
+            vs = [x["cues"].get(k, 0) for x in nows]
+            tol = max(2, 0.25 * max([hi] + vs))
+            det["cues"]["%s %s" % (st, k)] = {"now": vs, "base": vals}
+            if all(v < lo - tol or v > hi + tol for v in vs):
+                flags.append("cues %s %s: %s now, baseline %s" % (st, k, "/".join(map(str, vs)), "/".join(map(str, vals))))
         always = set.intersection(*[set(x.get("cue_keys", [])) for x in b["passes"]]) if b["passes"] else set()
-        lost = sorted(always - set(now.get("cue_keys", [])))
+        seen_now = set().union(*[set(x.get("cue_keys", [])) for x in nows])
+        lost = sorted(always - seen_now)
         new = sorted(set(now.get("cue_keys", [])) - set().union(*[set(x.get("cue_keys", [])) for x in b["passes"]]))
         if lost:
-            flags.append("cues %s: missing now (in every baseline pass): %s" % (st, ", ".join(lost[:10])))
+            flags.append("cues %s: missing now (in every baseline pass and in %d check pass(es)): %s" % (
+                st, len(nows), ", ".join(lost[:10])))
+        elif always - set(now.get("cue_keys", [])):
+            notes.append("cues %s: %s missing in the first pass, there in the recheck (tour timing)" % (
+                st, ", ".join(sorted(always - set(now.get("cue_keys", []))))))
         if new:
             notes.append("cues %s: new cue keys (not in the baseline): %s" % (st, ", ".join(new[:10])))
         bmax = max(x.get("log_errors", 0) for x in b["passes"])
