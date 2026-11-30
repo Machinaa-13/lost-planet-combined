@@ -14,7 +14,7 @@ import time
 
 NAME = "bug report key: screenshots with / without HUD, state, log, events, note box, rebind"
 NEEDS = "lp1 104"
-TAGS = ("report",)
+TAGS = ("report", "bugreport")  # "report" alone also picks the Action Report scenarios: "bugreport" = only this one
 
 
 def wait_saved(s, count, timeout=20.0):

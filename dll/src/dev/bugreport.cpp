@@ -132,7 +132,7 @@ void CopyFrame(IDXGISwapChain* sc, Shot* s) {
         D3D11_TEXTURE2D_DESC d;
         back->GetDesc(&d);
         if (!Readable(d.Format)) {
-            Log("report: back buffer format %u not supported", (unsigned)d.Format);
+            Log("bugreport: back buffer format %u not supported", (unsigned)d.Format);
         } else {
             src = back;
             src->AddRef();
@@ -190,10 +190,10 @@ bool PollReadback(IDXGISwapChain* sc, Job* j, double t0) {
                 s.px.resize(row * s.h);
                 for (UINT y = 0; y < s.h; y++) memcpy(s.px.data() + y * row, (const uint8_t*)m.pData + (size_t)y * m.RowPitch, row);
                 s.ok = true;
-            } catch (...) { s.px.clear(); s.px.shrink_to_fit(); Log("report: no memory for the %ux%u frame", s.w, s.h); }
+            } catch (...) { s.px.clear(); s.px.shrink_to_fit(); Log("bugreport: no memory for the %ux%u frame", s.w, s.h); }
             ctx->Unmap(s.st, 0);
         } else {
-            Log("report: reading the frame back failed (0x%08lX)", (unsigned long)hr);
+            Log("bugreport: reading the frame back failed (0x%08lX)", (unsigned long)hr);
         }
         s.st->Release();
         s.st = nullptr;
@@ -593,7 +593,7 @@ void Worker(Job* j) {
     HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     double w0 = NowMs();
     Json st;
-    try { st = Gather(); } catch (...) { st = Json::Object(); Log("report: reading the state raised an exception"); }
+    try { st = Gather(); } catch (...) { st = Json::Object(); Log("bugreport: reading the state raised an exception"); }
     std::string stage = StageTag(st);
     std::wstring root = g_gameDir + L"\\reports";
     CreateDirectoryW(root.c_str(), nullptr);
@@ -611,10 +611,10 @@ void Worker(Job* j) {
     WriteText(dir + L"\\events.jsonl", ev);
     CopyFileW((g_gameDir + L"\\LPC.ini").c_str(), (dir + L"\\settings.ini").c_str(), FALSE);
     WriteText(dir + L"\\report.txt", ReportText(j, st, folder, logLines, events, false));
-    Log("report: reports\\%s | %s (state %.0f ms)", folder.c_str(), stage.c_str(), NowMs() - w0);
+    Log("bugreport: reports\\%s | %s (state %.0f ms)", folder.c_str(), stage.c_str(), NowMs() - w0);
     bool pngs = false;
     if (WaitForSingleObject(j->pixels, 10000) != WAIT_OBJECT_0) {
-        Log("report: no frame read back within 10 s (game not presenting?): report without screenshots");
+        Log("bugreport: no frame read back within 10 s (game not presenting?): report without screenshots");
         WriteText(dir + L"\\report.txt", ReportText(j, st, folder, logLines, events, false));
         std::lock_guard<std::mutex> l(g_noteMx);
         if (g_noteJob == j) g_noteJob = nullptr;
@@ -625,7 +625,7 @@ void Worker(Job* j) {
     bool a = EncodePng(dir + L"\\shot_ui.png", j->shot[1]);
     bool b = EncodePng(dir + L"\\shot_game.png", j->shot[0]);
     pngs = a && b;
-    if (!pngs) Log("report: screenshot %s failed", !a ? "shot_ui.png" : "shot_game.png");
+    if (!pngs) Log("bugreport: screenshot %s failed", !a ? "shot_ui.png" : "shot_game.png");
     j->written = true;
     WriteText(dir + L"\\report.txt", ReportText(j, st, folder, logLines, events, pngs));
     bool noteOk = WaitForSingleObject(j->noteDone, 300000) == WAIT_OBJECT_0;
@@ -636,7 +636,7 @@ void Worker(Job* j) {
     if (j->noteSaved) WriteText(dir + L"\\note.txt", j->note + "\r\n");
     if (j->noteSaved || j->boxShown) WriteText(dir + L"\\report.txt", ReportText(j, st, folder, logLines, events, pngs));
     double secs = (NowMs() - j->t0) / 1000.0;
-    Log("report: saved reports\\%s (%s, note %s, render thread %.1f ms, worst frame %.1f ms)", folder.c_str(),
+    Log("bugreport: saved reports\\%s (%s, note %s, render thread %.1f ms, worst frame %.1f ms)", folder.c_str(),
         pngs ? "2 screenshots" : "screenshots missing", j->noteSaved ? ("\"" + j->note + "\"").c_str() : "none", j->renderMs, j->renderMax);
     UiNotify(pngs ? "Report saved" : "Report saved (no screenshots)", pngs ? UiNotifyKind::Done : UiNotifyKind::Error);
     {
@@ -680,7 +680,7 @@ void BugReportPresentBefore(IDXGISwapChain* sc) {
     if (!edge && !inj) return;
     if (g_rjob || g_busy || (!inj && GetTickCount64() < g_nextOk)) {  // (the 1 s pause after a report: real key bounces only)
         g_ignored++;
-        Log("report: key ignored (the last report is still being written)");
+        Log("bugreport: key ignored (the last report is still being written)");
         return;
     }
     t0 = NowMs();
@@ -698,7 +698,7 @@ void BugReportPresentBefore(IDXGISwapChain* sc) {
     try { CopyFrame(sc, &j->shot[0]); } catch (...) { j->shot[0].done = true; }
     g_rjob = j;
     g_wantUi = true;
-    Log("report: %s: capturing", inj ? (inj == 2 ? "door report now" : "door report key") : "report key");
+    Log("bugreport: %s: capturing", inj ? (inj == 2 ? "door report now" : "door report key") : "report key");
     std::thread(Worker, j).detach();
     double dt = NowMs() - t0;
     j->renderMs += dt;
@@ -746,8 +746,8 @@ void BugReportInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"Dev", L"Report", 1, ini.c_str()) != 0;
     g_key = GetPrivateProfileIntW(L"Dev", L"ReportKey", VK_F9, ini.c_str());
-    if (g_on) Log("report: bug report key %#x -> reports\\ (git %s)", g_key, LPC_GIT_SHA);
-    else Log("report: off ([Dev] Report=0)");
+    if (g_on) Log("bugreport: bug report key %#x -> reports\\ (git %s)", g_key, LPC_GIT_SHA);
+    else Log("bugreport: off ([Dev] Report=0)");
 }
 
 // ---------------------------------------------------------------- door: report [key] | type <text> | enter | esc | status | now [note]
@@ -782,7 +782,7 @@ Json BugReportCommand(const std::vector<std::string>& args, const std::string& a
         if (g_busy || g_inject) { j["ok"] = false; j["error"] = "a report is still being written"; return j; }
         if (sub == "now") { std::lock_guard<std::mutex> l(g_mx); g_injNote = rest; }
         g_inject = sub == "now" ? 2 : 1;
-        Log("report: door %s by %s", sub.c_str(), agent.c_str());
+        Log("bugreport: door %s by %s", sub.c_str(), agent.c_str());
         j["queued"] = true;
         j["note"] = "taken at the next Present; `report status` shows the folder when it is saved";
         return j;

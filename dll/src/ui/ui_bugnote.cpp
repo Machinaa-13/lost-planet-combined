@@ -51,7 +51,7 @@ void Close(bool saved) {
     }
     g_state = 2;
     g_closing = 0.f;
-    Log("report: note box %s%s%s", saved ? "saved" : "skipped", t.empty() ? "" : ": ", t.c_str());
+    Log("bugreport: note box %s%s%s", saved ? "saved" : "skipped", t.empty() ? "" : ": ", t.c_str());
     BugReportNoteDone(t, saved);
 }
 
@@ -123,7 +123,7 @@ bool BugNoteShow() {
     g_idle = g_blink = g_appear = g_backHeld = g_backRepeat = 0.f;
     BgCopySwallowKeys(true);
     g_state = 1;
-    Log("report: note box open");
+    Log("bugreport: note box open");
     return true;
 }
 
