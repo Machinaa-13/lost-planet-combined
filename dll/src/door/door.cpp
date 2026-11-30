@@ -695,8 +695,10 @@ void DoorInstall() {
 #endif
 }
 
+void ClockSafePoint();  // Turbo 2026-11-29: src\door\clock.cpp
 void DoorSafePoint() {
     if (!door::g_on) return;
+    ClockSafePoint();  // Turbo 2026-11-29: `time draw <k>` (src\door\clock.cpp); first, away from the others' lines
     double t0 = FtNowMs();  // Smooth 2026-11-06: safe-point time per frame (dev\frametimes.cpp)
     door::GateSafePoint();
     static int probe = GetPrivateProfileIntW(L"Smooth", L"Probe", 1, (g_gameDir + L"\\LPC.ini").c_str());  // Smooth 2026-11-06 bisect switch: [Smooth] Probe=0 = no unit scan / event polls

@@ -40,6 +40,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "gamecopy"))  # pool.py
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scenarios"))  # depmap.py
 import mergelib as ml  # noqa: E402
 import hooks  # noqa: E402
 
@@ -55,6 +56,10 @@ TRAILER = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 FLAKES = os.path.join(ml.SCRATCH, "flakes.json")      # scenarios that failed and then passed on a fresh copy
 CLAIMANT = "merge-train"                             # CLAIM.txt name on the copies a train uses
 SHARD_COPIES = ("LP2q",)                             # tried after --copy; then gamecopy\pool.py picks idle copies
+AUTO_BROAD = 20                                      # Turbo 2026-11-29: an explicit tag with more scenarios is "broad"
+AUTO_BUDGET = 180.0                                  # s of past median scenario time for auto's scored picks per smoke
+WARM_KEEP = ("LP2p", "LP2q")                         # Turbo 2026-11-29: reserved smoke copies left running (warm) after a train
+WARM_IDLE_MIN = 15.0                                 # warm copies idle this long are closed (warm.py reap) at a train's start / end
 STOP_SECONDS = 25.0                                  # a level stop's usual time (for the shard balance)
 BOOT_SECONDS = 45.0                                  # one copy start until gameplay (retries cost one each)
 
@@ -779,6 +784,10 @@ class Train:
             for x in (t or "").split(","):
                 if x.strip() and x.strip() not in tags:
                     tags.append(x.strip())
+        # Turbo 2026-11-29: `auto` is the trains' default (scenarios/depmap.py: what the members' diff can affect +
+        # the core); --no-auto = only the tags asked for, as before
+        if not getattr(self.a, "no_auto", False) and "auto" not in tags:
+            tags.append("auto")
         return ",".join(tags)
 
     def members_in(self, commit):
@@ -793,7 +802,7 @@ class Train:
         import smoke
         why = None
         claim = pool.read_claim(copy)
-        if run.get(copy):
+        if run.get(copy) and not self.warm_running(copy, run[copy]):
             why = "runs (pid %s)" % run[copy]
         elif claim and not claim.lower().startswith(CLAIMANT):
             why = "claimed: %s" % claim[:100]
@@ -806,7 +815,9 @@ class Train:
             elif copy not in self.claimed:
                 self.claimed.append(copy)   # our own stale claim: released at the end
         if why is None:
-            pre = smoke.Smoke(copy).preflight()
+            sm0 = smoke.Smoke(copy)
+            sm0.warm = bool(run.get(copy))   # Turbo: a warm copy passes the "already runs" check (its pid is recorded)
+            pre = sm0.preflight()
             if pre:
                 why = pre
         if why:
@@ -818,6 +829,35 @@ class Train:
             self.say("  shard copy game\\%s not used: %s" % (copy, why))
             return False
         return True
+
+    # -- warm copies (Turbo 2026-11-29, gamecopy/warm.py)
+    def warm_on(self):
+        return bool(getattr(self.a, "warm", False))   # opt-in (gate.py --warm) until it has run in a real train
+
+    def warm_running(self, copy, pids):
+        """The copy's game was started by warm.py (pid recorded in LPC.build.json): ours to reuse, not someone's."""
+        if not self.warm_on():
+            return False
+        import warm
+        return list(pids) == [warm.read_state(copy).get("pid")] and warm.read_state(copy).get("pid") is not None
+
+    def warm_fp(self, commit):
+        if not hasattr(self, "_fps"):
+            self._fps = {}
+        if commit not in self._fps:
+            import warm
+            self._fps[commit] = warm.fp_commit(self.a.wt, commit)
+        return self._fps[commit]
+
+    def warm_reap(self):
+        if not self.warm_on():
+            return
+        try:
+            import warm
+            for c in warm.reap(WARM_IDLE_MIN, log=lambda s: self.say("  " + s), copies=list(WARM_KEEP)):
+                self.say("  warm copy game\\%s closed (idle > %d min)" % (c, WARM_IDLE_MIN))
+        except Exception as e:  # noqa: BLE001
+            self.say("  WARN warm reap: %s" % e)
 
     def acquire_copies(self):
         """The train's smoke copies, once: --copy (required), then LP2q, then idle copies from gamecopy\\pool.py,
@@ -860,6 +900,16 @@ class Train:
 
     def release_copies(self):
         import pool
+        if self.warm_on():   # Turbo 2026-11-29: borrowed pool copies are closed; LP2p / LP2q stay warm, parked (~30 fps, paused)
+            import warm
+            for c in list(self.copies or []):
+                pids = warm.copy_pids(c)
+                if not pids or not self.warm_running(c, pids):
+                    continue
+                if c in WARM_KEEP:
+                    self.say("  game\\%s stays warm for the next train (%s)" % (c, warm.park(c)))
+                else:
+                    self.say("  game\\%s (pool copy) closed: %s" % (c, warm.stop(c, pid=pids[0])))
         for c in list(self.claimed):
             if c != self.a.copy and os.path.isdir(lpc_dir(c)):
                 try:   # a shard copy goes back to game\LP2's data (the next user of a pool copy expects that)
@@ -975,16 +1025,56 @@ class Train:
             shutil.rmtree(out)
         return fails
 
-    def scenario_list(self, tree, tags, stage):
+    def scenario_list(self, tree, tags, stage, commit=None):
         """The scenario files of the staged tree's suite that the tags pick (run.py --list; a tree whose run.py has no
-        --list yet is listed by this tool's own run.py)."""
-        import subprocess
+        --list yet is listed by this tool's own run.py). Tag `auto` (Turbo 2026-11-29): scenarios/depmap.py's pick
+        for commit's diff against main, with the explicit tags: a narrow tag (<= AUTO_BROAD scenarios) runs in full,
+        a broad one ('lp1', 's223', ...) only where the diff links its scenarios; the rest waits for the nightly run."""
         key = (tree, tags)
         if key in self.scen_lists:
             return self.scen_lists[key]
         if not tags:
             self.scen_lists[key] = []
             return []
+        tl = [t for t in tags.split(",") if t]
+        if "auto" in tl:
+            explicit = [t for t in tl if t != "auto"]
+            narrow, broad = [], []
+            for t in explicit:
+                fs = self._list_tags(tree, t, stage)
+                (broad if len(fs) > AUTO_BROAD else narrow).extend(f for f in fs if f not in narrow and f not in broad)
+            try:
+                import depmap
+                dm = depmap.DepMap(self.a.wt, os.path.join(stage, "scenarios", "suite"))
+                files, hunks = depmap.changed_files(self.a.wt, self.main, commit or "HEAD")
+                sel = dm.select(files, hunks, getattr(self.a, "auto_budget", AUTO_BUDGET), must=narrow, within=broad)
+            except Exception as e:  # noqa: BLE001  never let the picker break a train: the tags as before
+                self.say("  WARN scenarios auto failed (%s: %s): only the tags %s" % (type(e).__name__, e, explicit))
+                lst = narrow + [b for b in broad if b not in narrow]
+                self.scen_lists[key] = lst
+                return lst
+            lst = depmap.ordered(dm, sel)
+            for f in narrow:   # an explicit tag's scenario the depmap doesn't know (OPT_IN etc.): still runs
+                if f not in lst:
+                    lst.append(f)
+            self.say("  scenarios auto for %s: %d changed file(s) -> %d scenario(s), ~%d s by past medians (core %s; "
+                     "tags %s in full%s); %d linked but deferred to the nightly full run" % (
+                         (commit or "HEAD")[:7], sel["changed"], len(lst), sel["estimate_s"], ", ".join(sel["core"]) or "-",
+                         len(narrow), ", %d of %d broad-tag scenarios linked" % (
+                             len([b for b in broad if b in sel["pick"]]), len(broad)) if broad else "",
+                         len(sel["deferred"])))
+            for b in lst[:40]:
+                if b in sel["pick"]:
+                    self.say("    %-40s %s" % (b, sel["pick"][b][0][:110]))
+            self.auto_sel = {"commit": commit, "run": lst, "deferred": sel["deferred"], "unmapped": sel["unmapped"]}
+            self.scen_lists[key] = lst
+            return lst
+        lst = self._list_tags(tree, tags, stage)
+        self.scen_lists[key] = lst
+        return lst
+
+    def _list_tags(self, tree, tags, stage):
+        import subprocess
         suite = os.path.join(stage, "scenarios", "suite")
         mine = os.path.join(os.path.dirname(ml.HERE), "scenarios", "run.py")
         lst = None
@@ -999,7 +1089,6 @@ class Train:
                 lst = None
         if lst is None:
             raise Abort("couldn't list the scenarios of %s for tags %s" % (tree[:7], tags))
-        self.scen_lists[key] = lst
         return lst
 
     def smoke_fails(self, commit, kind="default", only=None):
@@ -1039,7 +1128,7 @@ class Train:
             return smoke.stage_scenarios(self.a.wt)
         if (tree, tags) not in self.scen_lists and tags:
             stage = staged()
-        scens = self.scenario_list(tree, tags, stage)
+        scens = self.scenario_list(tree, tags, stage, commit)
         if only is not None:
             force_all = "crash" in only
             if not force_all:
@@ -1074,9 +1163,19 @@ class Train:
             self.save_cache()
         return res
 
-    def _shard_smoke(self, copy, build, stops, files, stage, label):
+    def _shard_smoke(self, copy, build, stops, files, stage, label, commit=None, data=None, fresh=False):
         import smoke
         sm = smoke.Smoke(copy, build, True, ",".join(stops))
+        if commit and self.warm_on():   # Turbo 2026-11-29: reuse the copy if it already runs this build (warm.py)
+            import warm
+            pids = warm.copy_pids(copy)
+            if fresh:   # retries run on a freshly started copy on purpose (flake check): close a warm one first
+                if pids and self.warm_running(copy, pids):
+                    self.say("  game\\%s: fresh start for the retry: %s" % (copy, warm.stop(copy, pid=pids[0])))
+            else:
+                sm.warm = True
+                sm.warm_fp = self.warm_fp(commit)
+                sm.data_changed = bool(data) and warm.read_state(copy).get("data") != repr(data)
         sm.scenarios = label if files else None
         sm.scenario_files = list(files) or None
         sm.scenario_stage = stage
@@ -1140,13 +1239,19 @@ class Train:
                 if not st and not split[i]:
                     continue
                 jobs.append(self._shard_smoke(copies[i], build, st, split[i], stage,
-                                              "%s shard %d/%d" % (tags or "stops", i + 1, n)))
+                                              "%s shard %d/%d" % (tags or "stops", i + 1, n), commit, data))
             self.say("  smoke %s of %s on %d copy(ies) at once: %s" % (kind, commit[:7], len(jobs), "; ".join(
                 "%s: %d stop(s) + %d scenario(s)" % (sm.copy, len(sm.stops), len(sm.scenario_files or []))
                 for sm in jobs)))
             results = self._run_smokes(jobs)
             pend_stops, pend_scens = [], []
             for sm, rc in results:
+                if sm.warm and rc != 2:   # Turbo: the data set this warm copy now has (a change restarts it next time)
+                    try:
+                        import warm
+                        warm.touch(sm.copy, data=repr(data))
+                    except Exception:  # noqa: BLE001
+                        pass
                 jp = os.path.join(self.out, "smoke-%s-%s-%s.json" % (kind, tree[:7], sm.copy))
                 _write_json(jp, sm.res)
                 self.say(sm.summary())
@@ -1211,7 +1316,7 @@ class Train:
                 if not pick:
                     break
                 used.add(pick[0])
-                jobs.append(self._shard_smoke(pick[0], build, [], [f], stage, "retry %s" % f))
+                jobs.append(self._shard_smoke(pick[0], build, [], [f], stage, "retry %s" % f, commit, data, fresh=True))
                 queue.remove(f)
             if not jobs:
                 break
@@ -1559,6 +1664,7 @@ def _run(t):
         return 2
     for m in t.members:
         t.say("  %-20s %s  (%s %s)" % (m.branch, m.sha[:7], m.source, m.when))
+    t.warm_reap()   # Turbo 2026-11-29: warm copies nobody used for a while are closed first
     t.status()
     ml.check_stop("merging")
     import gate

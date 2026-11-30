@@ -83,13 +83,7 @@ BYTE* DtiOf(uintptr_t getDti) {   // Cine2 2026-11-08: the DTI a getDTI stub ret
     for (int i = 0; i < 6; i++) if (!Rd(c + i, &op[i])) return nullptr;
     return op[0] == 0xB8 && op[5] == 0xC3 && Rd(c + 1, &d) ? d : nullptr;
 }
-double NowS() {
-    static LARGE_INTEGER f;
-    if (!f.QuadPart) QueryPerformanceFrequency(&f);
-    LARGE_INTEGER c;
-    QueryPerformanceCounter(&c);
-    return (double)c.QuadPart / (double)f.QuadPart;
-}
+double NowS() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 bool NativeFile(const std::string& rel) {
     std::wstring w(rel.begin(), rel.end());
     DWORD a = GetFileAttributesW((g_gameDir + L"\\nativePC\\" + w).c_str());

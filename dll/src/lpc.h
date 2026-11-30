@@ -28,6 +28,11 @@ extern Config g_cfg;
 extern std::wstring g_gameDir;
 void ConfigLoad();
 
+// ---- door\clock.cpp (Turbo 2026-11-29): the clock our gameplay timers use. Wall seconds (QPC) normally; while the
+// door's test-only `time speed <x>` runs (fixed game step, 2-4x for fast tests) it follows game time instead, so the
+// LP1 mission runtime, squad, voice and T-ENG timers keep pace with the units. Monotonic, continuous across mode changes.
+extern "C" double LpcTestNow();
+
 // ---- hooks.cpp
 bool HookIat(HMODULE mod, const char* dll, const char* func, void* replacement, void** original);
 bool HookCode(void* target, void* detour, void** original, const char* what);

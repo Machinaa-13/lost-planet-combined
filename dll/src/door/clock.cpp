@@ -46,7 +46,8 @@ constexpr DWORD kFrameTimer = 0x0045BD50;  // sMain::vfunc_06 (thiscall, RET)
 constexpr DWORD kStopBits = 0x00854280;    // move-line stop bits from the stop levels (fastcall ecx = sPlanetMain, RET)
 constexpr DWORD kHavokStep = 0x00806740;   // sHavok::vfunc_06 (thiscall, RET)
 
-double g_idleRevert = 600.0;  // s without a door command from the agent that changed time ([Dev] DoorTimeIdle)
+double g_idleRevert = 600.0;
+float g_turboStep = 0.25f;  // Turbo 2026-11-29: `time speed` default fixed step ([Dev] TurboStep, time units per update)  // s without a door command from the agent that changed time ([Dev] DoorTimeIdle)
 
 // ---- state (written on the game thread; read from pipe threads)
 struct State {
@@ -66,7 +67,18 @@ struct State {
     volatile unsigned long long updates = 0;  // game updates that ran (not frozen)
     volatile unsigned long long frozenFrames = 0;
     volatile unsigned long long clampedFrames = 0;  // scaled deltas cut to stay under LP2's 2-frame clamp
-    std::string owner;                 // agent of the last time change
+    // Turbo 2026-11-29: `time speed <x>` = a fixed game step per update (fixedDt time units, default 0.25 = the
+    // 120 fps step) with the frame limiter at 119.88 x speed and no vsync: x times as fast where the PC keeps up, and
+    // every update the same size whatever the frame time (same simulation granularity at 1x and 3x).
+    volatile float speed = 0.f;        // 0 = off (normal frame timer)
+    volatile float fixedDt = 0.f;      // time units per update while speed is on
+    alignas(8) volatile double gameSec = 0;   // game seconds since the door opened (sum of applied deltas / mFps)
+    alignas(8) volatile double achieved = 0;  // game seconds per wall second over the last second
+    double achT0 = 0, achG0 = 0;
+    unsigned long long seed = 0;       // the last `time seed` (0 = none)
+    volatile int drawEvery = 1;        // `time draw <k>`: while speed is on, draw 1 frame of k (sRender skip flag)
+    unsigned long long drawCount = 0, skipped = 0;
+    std::string owner;                // agent of the last time change
     std::string pauseArea;             // CurrentArea() when paused
     volatile bool revertReq = false;   // release all / release time from the owner
     std::string revertWhy;
@@ -74,6 +86,31 @@ struct State {
     double lastIdleCheck = 0;
 };
 State g;
+
+// ---- the test clock (Turbo 2026-11-29): LpcTestNow() = raw QPC seconds until `time speed` first runs, then
+// base + (game seconds | wall seconds) since the last mode change, so it never jumps or runs backwards.
+SRWLOCK g_tcLock = SRWLOCK_INIT;
+double g_tcBase = 0, g_tcMarkWall = 0, g_tcMarkGame = 0;
+bool g_tcGame = false;
+double QpcNow() {
+    static LARGE_INTEGER f;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    LARGE_INTEGER c;
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / (double)f.QuadPart;
+}
+double TestClockLocked() { return g_tcBase + (g_tcGame ? g.gameSec - g_tcMarkGame : QpcNow() - g_tcMarkWall); }
+void TestClockMode(bool game) {  // game thread (a speed job's apply / undo / RevertAll)
+    AcquireSRWLockExclusive(&g_tcLock);
+    if (g_tcGame != game) {
+        g_tcBase = TestClockLocked();
+        g_tcMarkWall = QpcNow();
+        g_tcMarkGame = g.gameSec;
+        g_tcGame = game;
+    }
+    ReleaseSRWLockExclusive(&g_tcLock);
+}
+
 CRITICAL_SECTION g_cs;  // owner / pauseArea / revertWhy strings, agent last-seen, command ring
 bool g_csInit;
 std::map<std::string, double> g_seen;  // agent -> Now() of its last command
@@ -150,13 +187,25 @@ void Resume(const char* why) {  // game thread
     if (why) Log("time: resumed (%s)", why);
 }
 
+bool Changed() { return g.paused || g.scale != 1.f || g.uncapped || g.speed > 0.f; }
+
+void SpeedOff() {  // game thread
+    g.drawEvery = 1;
+    if (g.speed <= 0.f) return;
+    g.speed = 0.f;
+    g.fixedDt = 0.f;
+    if (!g.uncapped) SetInterval(false);
+    TestClockMode(false);
+}
+
 void RevertAll(const char* why) {  // game thread
-    bool any = g.paused || g.scale != 1.f || g.uncapped;
+    bool any = Changed();
     if (!any) return;
     Resume(nullptr);
     g.scale = 1.f;
+    SpeedOff();
     if (g.uncapped) { g.uncapped = false; SetInterval(false); }
-    Log("time: back to normal: pause off, scale 1, frame cap on (%s)", why);
+    Log("time: back to normal: pause off, scale 1, speed off, frame cap on (%s)", why);
 }
 
 // ---- hooks
@@ -166,6 +215,13 @@ void __fastcall hkFrameTimer(void* self, void* edx) {
         float mf;
         if (Rd(m + 0x3C, &mf) && mf < 9999.f) g.gameMaxFps = mf;
         Wr(m + 0x3C, 10000.f);  // the limiter waits until dt >= mFps / mMaxFps
+    } else if (g.speed > 0.f) {  // Turbo 2026-11-29: frames at (one fixed step) / speed of wall time, at most
+        float mf, fps = 29.97f;
+        Rd(m + 0x38, &fps);
+        float want = fps / (g.fixedDt > 0.f ? g.fixedDt : 0.25f) * g.speed;
+        if (want > 10000.f) want = 10000.f;
+        if (Rd(m + 0x3C, &mf) && mf < 9999.f && mf != want) g.gameMaxFps = mf;
+        Wr(m + 0x3C, want);
     }
     if (int cap = BgCopyYieldFps()) {  // Smooth 2026-11-06: a copy yields to Chris's game (bgcopy.cpp), uncapped too
         float mf;
@@ -184,7 +240,7 @@ void __fastcall hkFrameTimer(void* self, void* edx) {
         }
         if (now - g.lastIdleCheck > 1.0) {
             g.lastIdleCheck = now;
-            if (g.paused || g.scale != 1.f || g.uncapped) {
+            if (Changed()) {
                 Lock();
                 double seen = 0;
                 auto it = g_seen.find(g.owner);
@@ -204,7 +260,7 @@ void __fastcall hkFrameTimer(void* self, void* edx) {
                 else if (areaChanged) Resume("the area changed");
             }
         }
-        if (g.uncapped) SetInterval(true);
+        if (g.uncapped || g.speed > 0.f) SetInterval(true);
 
         float dt = 0.f;
         Rd(m + 0x68, &dt);
@@ -213,11 +269,13 @@ void __fastcall hkFrameTimer(void* self, void* edx) {
         if (g.paused) {
             if (g.stepLeft > 0) {
                 InterlockedDecrement(&g.stepLeft);
-                if (g.stepDt > 0.f) dt = g.stepDt; else dt *= g.scale;
+                if (g.stepDt > 0.f) dt = g.stepDt; else if (g.speed > 0.f) dt = g.fixedDt; else dt *= g.scale;
             } else {
                 frozen = true;
                 dt = 0.f;
             }
+        } else if (g.speed > 0.f) {
+            dt = g.fixedDt;   // Turbo 2026-11-29: the fixed step (whatever the frame took)
         } else if (g.scale != 1.f) {
             dt *= g.scale;
         }
@@ -235,6 +293,19 @@ void __fastcall hkFrameTimer(void* self, void* edx) {
         }
         if (dt != g.naturalDt) Wr(m + 0x68, dt);
         g.appliedDt = dt;
+        {   // Turbo 2026-11-29: game seconds (event `gt`, time.gameSeconds, the test clock)
+            float fps = 29.97f;
+            Rd(m + 0x38, &fps);
+            if (!(fps > 1.f && fps < 1000.f)) fps = 29.97f;
+            AcquireSRWLockExclusive(&g_tcLock);
+            g.gameSec = g.gameSec + dt / fps;
+            ReleaseSRWLockExclusive(&g_tcLock);
+            if (now - g.achT0 >= 1.0) {
+                if (g.achT0 > 0) g.achieved = (g.gameSec - g.achG0) / (now - g.achT0);
+                g.achT0 = now;
+                g.achG0 = g.gameSec;
+            }
+        }
         g.frozenNow = frozen;
         if (frozen) g.frozenFrames++;
         else g.updates++;
@@ -300,7 +371,19 @@ std::string Desc() {
     std::string s = g.paused ? (g.camLive ? "paused" : "paused all") : "running";
     s += " scale " + F(g.scale);
     s += g.uncapped ? " uncapped" : " capped";
+    if (g.speed > 0.f) s += " speed " + F(g.speed) + " (fixed step " + F(g.fixedDt) + ")";
     return s;
+}
+
+// Turbo 2026-11-29: `time draw <k>` while `time speed` runs: on k-1 of k frames set sRender +0x419014 (the game's own
+// per-frame "don't draw" word, recomputed every frame before our safe point; sRender::vfunc_06_buildFrame 0x0049A5B0
+// and the render thread 0x0049A010 both skip their work while it is set), so a GPU-bound copy simulates faster.
+void SkipDrawThisFrame() {
+    if (g.speed <= 0.f || g.drawEvery <= 1 || g.paused) return;
+    if ((g.drawCount++ % (unsigned)g.drawEvery) == 0) return;   // a drawn frame
+    uint8_t* r = G(kRenderG);
+    DWORD v = 0;
+    if (r && Rd(r + 0x419014, &v) && v == 0 && Wr(r + 0x419014, (DWORD)1)) g.skipped++;
 }
 
 // ---- the command ring
@@ -335,6 +418,14 @@ Json ClockRead() {
     j["safe_points_per_s"] = SafePointRate();
     j["natural_delta"] = (double)g.naturalDt;
     j["applied_delta"] = (double)g.appliedDt;
+    j["speed"] = (double)g.speed;                 // Turbo 2026-11-29: `time speed` (0 = off)
+    j["fixed_step"] = (double)g.fixedDt;
+    j["game_seconds"] = (double)g.gameSec;        // since the door opened (event `gt`)
+    j["achieved_speed"] = (double)g.achieved;     // game seconds per wall second, last second
+    j["test_clock"] = LpcTestNow();
+    j["draw_every"] = (double)g.drawEvery;
+    j["frames_not_drawn"] = (double)g.skipped;
+    if (g.seed) j["seed"] = (double)g.seed;
     uint8_t* m = G(kMainG);
     float f;
     DWORD u;
@@ -347,7 +438,7 @@ Json ClockRead() {
         bool p;
         if (Rd(m + 0x64, &p)) j["mt_debug_pause"] = p;             // sMain::mPause (MT's own; not used by us)
     }
-    if (g.uncapped) j["game_max_fps"] = (double)g.gameMaxFps;
+    if (g.uncapped || g.speed > 0.f) j["game_max_fps"] = (double)g.gameMaxFps;
     uint8_t* r = G(kRenderG);
     if (r && Rd(r + 0x418FEC, &u)) j["present_interval"] = (double)u;
     uint8_t* h = G(kHavokG);
@@ -366,6 +457,9 @@ extern "C" bool LpcClockField(const char* name, double* v) {  // fields.cpp: tim
     else if (!strcmp(name, "uncapped")) *v = g.uncapped ? 1 : 0;
     else if (!strcmp(name, "updates")) *v = (double)g.updates;
     else if (!strcmp(name, "stepLeft")) *v = (double)g.stepLeft;
+    else if (!strcmp(name, "speed")) *v = (double)g.speed;              // Turbo 2026-11-29
+    else if (!strcmp(name, "gameSeconds")) *v = (double)g.gameSec;      // Turbo 2026-11-29
+    else if (!strcmp(name, "achieved")) *v = (double)g.achieved;        // Turbo 2026-11-29
     else if (!strcmp(name, "frames")) {
         uint8_t* m = G(kMainG);
         DWORD u = 0;
@@ -384,7 +478,8 @@ Json ClockCommand(const std::vector<std::string>& args, const std::string& agent
     auto err = [](const std::string& e) { Json j = Json::Object(); j["ok"] = false; j["error"] = e; return j; };
     std::string sub = args.size() ? Lower(args[0]) : "";
     std::string a1 = args.size() > 1 ? Lower(args[1]) : "";
-    const char* usage = "time pause [all] | resume | step [N] [dt] | scale <0.05..8> | uncap on|off | read";
+    const char* usage = "time pause [all] | resume | step [N] [dt] | scale <0.05..8> | uncap on|off | "
+                        "speed <0.25..8> [step dt] | speed off | draw <1..8> | seed <n> | read";
     if (sub.empty() || sub == "read" || sub == "status") return ClockRead();
     std::string why;
     if (!EnsureHooks(&why)) return err(why);
@@ -488,6 +583,104 @@ Json ClockCommand(const std::vector<std::string>& args, const std::string& agent
         };
         return Submit(j);
     }
+    // Turbo 2026-11-29: `time speed <x> [step <dt>]` / `time speed off` (test copies: fast, fixed-step test runs;
+    // notes\door.md "Fast test loop"). Every update gets exactly dt time units (default 0.25 = the 120 fps step,
+    // [Dev] TurboStep), the frame limiter lets 119.88 x speed frames through, vsync off. A slower PC just gets less
+    // than x, never a different step. Our gameplay timers (LpcTestNow) follow game time while it runs.
+    if (sub == "speed") {
+        if (a1 == "off" || a1 == "0") {
+            j.target = "speed off";
+            j.apply = [own](Applied& ap, std::string*) -> Step {
+                float os = g.speed, od = g.fixedDt;
+                ap.oldv = Desc();
+                SpeedOff();
+                own();
+                ap.newv = Desc();
+                ap.undo = [os, od](std::string*) {
+                    if (os > 0.f) { g.fixedDt = od; g.speed = os; TestClockMode(true); }
+                    return true;
+                };
+                return Step::Done;
+            };
+            return Submit(j);
+        }
+        float x = (float)atof(a1.c_str());
+        if (!(x >= 0.25f && x <= 8.f)) return err("time speed <0.25..8> [step <dt>] | time speed off");
+        float dt = g_turboStep;
+        if (args.size() > 3 && Lower(args[2]) == "step") dt = (float)atof(args[3].c_str());
+        if (!(dt >= 0.05f && dt <= 1.f)) return err("time speed <x> step <dt>: 0.05 <= dt <= 1 time units (0.25 = 120 fps)");
+        j.target = "speed " + F(x) + " step " + F(dt);
+        j.apply = [x, dt, own](Applied& ap, std::string*) -> Step {
+            float os = g.speed, od = g.fixedDt;
+            ap.oldv = Desc();
+            g.fixedDt = dt;
+            g.speed = x;
+            TestClockMode(true);
+            own();
+            ap.newv = Desc();
+            ap.extra["note"] = "fixed step " + F(dt) + " time units per update, limiter " + F(119.88 * x * 0.25 / dt) +
+                               " fps; read time: achieved_speed";
+            ap.undo = [os, od](std::string*) {
+                if (os > 0.f) { g.fixedDt = od; g.speed = os; } else SpeedOff();
+                return true;
+            };
+            return Step::Done;
+        };
+        return Submit(j);
+    }
+    // Turbo 2026-11-29: `time draw <1..8>`: while `time speed` runs, draw only every k-th frame (a GPU-bound copy then
+    // simulates faster). 1 = every frame. Shots / views: set 1 first (and wait a few frames).
+    if (sub == "draw") {
+        int k = atoi(a1.c_str());
+        if (k < 1 || k > 8) return err("time draw <1..8> (1 = every frame; only while time speed runs)");
+        j.target = "draw " + a1;
+        j.apply = [k, own](Applied& ap, std::string* why) -> Step {
+            if (g.speed <= 0.f && k > 1) { *why = "time speed is off (time draw only works with it)"; return Step::Failed; }
+            int old = g.drawEvery;
+            ap.oldv = std::to_string(old);
+            g.drawEvery = k;
+            own();
+            ap.newv = std::to_string(k);
+            ap.undo = [old](std::string*) { g.drawEvery = old; return true; };
+            return Step::Done;
+        };
+        return Submit(j);
+    }
+    // Turbo 2026-11-29: `time seed <n>`: LP2's game random state (xorshift128 at sMain +0x147D0, gameRandom 0x007DD700
+    // and most of mt_rand_xorshift128's 247 callers) and our DLL's C rand() from n, on the game thread. Same seed +
+    // same fixed step = the same rolls in the same order (threads and wall-time code aside).
+    if (sub == "seed") {
+        if (a1.empty()) return err("time seed <n> (n >= 1)");
+        unsigned long long n = _strtoui64(a1.c_str(), nullptr, 0);
+        if (!n) return err("time seed <n> (n >= 1)");
+        j.target = "seed " + a1;
+        j.apply = [n, own](Applied& ap, std::string* why) -> Step {
+            uint8_t* m = G(kMainG);
+            if (!m) { *why = "no sMain"; return Step::Failed; }
+            DWORD st[4];
+            unsigned long long z = n;
+            for (int i = 0; i < 4; i++) {   // splitmix64: never an all-zero xorshift state
+                z += 0x9E3779B97F4A7C15ull;
+                unsigned long long r = z;
+                r = (r ^ (r >> 30)) * 0xBF58476D1CE4E5B9ull;
+                r = (r ^ (r >> 27)) * 0x94D049BB133111EBull;
+                st[i] = (DWORD)((r ^ (r >> 31)) | 1);
+            }
+            DWORD old[4] = {};
+            for (int i = 0; i < 4; i++) Rd(m + 0x147D0 + i * 4, &old[i]);
+            for (int i = 0; i < 4; i++) Wr(m + 0x147D0 + i * 4, st[i]);
+            srand((unsigned)n);
+            g.seed = n;
+            own();
+            char b[96];
+            _snprintf_s(b, _TRUNCATE, "%08X %08X %08X %08X", old[0], old[1], old[2], old[3]);
+            ap.oldv = b;
+            _snprintf_s(b, _TRUNCATE, "%08X %08X %08X %08X (seed %llu)", st[0], st[1], st[2], st[3], n);
+            ap.newv = b;
+            return Step::Done;   // not undoable: rolls were drawn from it
+        };
+        return Submit(j);
+    }
     // tests for the safety rules (in a test copy): `time test guard` notes a severe error (the error watch rolls the
     // newest change back, e.g. a pause); `time test crash --unsafe` faults on a new thread in 0.5 s (crash report +
     // minidump, the 50-command tail)
@@ -536,7 +729,7 @@ void ClockOnRelease(const std::string& agent, const std::string& area) {
     bool mine = !g.owner.empty() && g.owner == agent;
     if (mine) g.revertWhy = agent + " released " + a;
     Unlock();
-    if (mine && (g.paused || g.scale != 1.f || g.uncapped)) g.revertReq = true;
+    if (mine && Changed()) g.revertReq = true;
 }
 
 // ---- command ring (door.cpp HandleLine): every request, reads too
@@ -627,5 +820,23 @@ void ClockInstall() {  // door.cpp DoorInstall (door on only)
     g_hooked = ok;
     int idle = GetPrivateProfileIntW(L"Dev", L"DoorTimeIdle", 600, (g_gameDir + L"\\LPC.ini").c_str());
     g_idleRevert = idle >= 10 ? idle : 600;
-    Log("time: %s (door time pause|resume|step|scale|uncap)", ok ? "hooks in" : "ERROR: a hook failed");
+    {   // Turbo 2026-11-29
+        wchar_t b[32] = {};
+        GetPrivateProfileStringW(L"Dev", L"TurboStep", L"0.25", b, 32, (g_gameDir + L"\\LPC.ini").c_str());
+        float v = (float)_wtof(b);
+        if (v >= 0.05f && v <= 1.f) g_turboStep = v;
+    }
+    Log("time: %s (door time pause|resume|step|scale|uncap|speed|seed)", ok ? "hooks in" : "ERROR: a hook failed");
+}
+
+void ClockSafePoint() { door::SkipDrawThisFrame(); }   // Turbo 2026-11-29: door.cpp DoorSafePoint (game thread)
+
+// Turbo 2026-11-29: lpc.h. Raw QPC seconds (what our timers used before) until `time speed` runs; then it follows game
+// time while the speed mode is on and wall time again after, continuing from where it was.
+extern "C" double LpcTestNow() {
+    using namespace door;
+    AcquireSRWLockShared(&g_tcLock);
+    double v = TestClockLocked();
+    ReleaseSRWLockShared(&g_tcLock);
+    return v;
 }

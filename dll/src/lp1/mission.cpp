@@ -102,13 +102,7 @@ bool SafeOrWord(u8* p, unsigned clearMask) {  // p &= ~clearMask
     __try { *(unsigned*)p &= ~clearMask; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
-double Now() {
-    static LARGE_INTEGER f;
-    if (!f.QuadPart) QueryPerformanceFrequency(&f);
-    LARGE_INTEGER c;
-    QueryPerformanceCounter(&c);
-    return (double)c.QuadPart / (double)f.QuadPart;
-}
+double Now() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 
 // ---------------------------------------------------------------- data
 struct FlagRef { int ctrl = 0, kind = 0, no = 0; };

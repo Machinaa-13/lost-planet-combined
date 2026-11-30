@@ -15,6 +15,7 @@ NAME = "s223 split-up chain: Green Eye's script waits for its lunge, 13/13 4.4 s
 NEEDS = None
 TAGS = ("s223", "ak10_timing")
 XFAIL = None
+SPEED_OK = True   # Turbo 2026-11-29: times with event t (game seconds under run.py --speed) and s.sleep
 
 import re
 

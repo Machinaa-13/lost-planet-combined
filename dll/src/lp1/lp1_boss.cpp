@@ -175,13 +175,7 @@ void __fastcall hkRockSetup(BYTE* self, void* edx) {
     oRockSetup(self, edx);
 }
 
-double NowS() {
-    static LARGE_INTEGER f;
-    if (!f.QuadPart) QueryPerformanceFrequency(&f);
-    LARGE_INTEGER c;
-    QueryPerformanceCounter(&c);
-    return (double)c.QuadPart / (double)f.QuadPart;
-}
+double NowS() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 
 // ---- LP1's own death (Hive2 2026-11-24, [LP1Test] BossDeath=2, the default now)
 // Real LP1 (game\LP1r, work\scratch\hive2\lp1\): at life 0 uAk40 runs its death act (4, '@') (LP1 0x007A19E0 = LP2

@@ -81,13 +81,7 @@ template <class T> bool Rd(const void* p, T* out) {
     __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 u8* Ptr(DWORD a) { u8* p = nullptr; Rd((void*)a, &p); return p; }
-double Now() {
-    static LARGE_INTEGER f;
-    if (!f.QuadPart) QueryPerformanceFrequency(&f);
-    LARGE_INTEGER c;
-    QueryPerformanceCounter(&c);
-    return (double)c.QuadPart / (double)f.QuadPart;
-}
+double Now() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 bool NativeFile(const std::string& rel) {
     std::wstring w(rel.begin(), rel.end());
     DWORD a = GetFileAttributesW((g_gameDir + L"\\nativePC\\" + w).c_str());

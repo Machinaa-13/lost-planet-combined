@@ -29,13 +29,7 @@ BYTE** const kSound = (BYTE**)0x0185289C;    // sPlanet2Sound*
 constexpr uint32_t kVoices = 0x27020, kVoiceSize = 0x800, kVoiceCount = 0x3CEEC;
 bool g_on = false;
 
-double Now() {
-    static LARGE_INTEGER f;
-    if (!f.QuadPart) QueryPerformanceFrequency(&f);
-    LARGE_INTEGER c;
-    QueryPerformanceCounter(&c);
-    return (double)c.QuadPart / (double)f.QuadPart;
-}
+double Now() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 bool CopyPath(const BYTE* res, char* b) {
     __try { memcpy(b, res + 4, 64); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
