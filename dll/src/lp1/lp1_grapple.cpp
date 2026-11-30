@@ -40,13 +40,7 @@ std::vector<Lp1GrappleSpot> g_spots;
 std::deque<std::string> g_events;
 long g_aims, g_finds, g_partnerUps;
 
-double Now() {
-    static LARGE_INTEGER f;
-    if (!f.QuadPart) QueryPerformanceFrequency(&f);
-    LARGE_INTEGER c;
-    QueryPerformanceCounter(&c);
-    return double(c.QuadPart) / double(f.QuadPart);
-}
+double Now() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 template <class T> bool Rd(const void* p, T* out) {
     __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }

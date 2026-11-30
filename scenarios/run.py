@@ -236,7 +236,52 @@ def start_state(copy, agent):
     return out
 
 
-def run_one(path, copy, agent):
+LOG_TAG = re.compile(r"^\[[\d:.]+\]\s+([A-Za-z][A-Za-z0-9 _/.-]{1,30}?):\s")
+
+
+def log_size(copy):
+    try:
+        return os.path.getsize(os.path.join(lib.ROOT, "game", copy, "LPC.log"))
+    except OSError:
+        return 0
+
+
+def coverage(copy, agent, log0, seq0):
+    """Turbo 2026-11-29: what a scenario touched, for scenarios/depmap.py (gate --scenarios auto): the LPC.log line
+    tags written while it ran ("lp1 squad", "lp1 mission/doors", ...) and the door event kinds it caused."""
+    tags, kinds = {}, {}
+    try:
+        with open(os.path.join(lib.ROOT, "game", copy, "LPC.log"), "rb") as f:
+            f.seek(log0)
+            for l in f.read(16 << 20).decode("utf-8", "replace").splitlines():
+                m = LOG_TAG.match(l)
+                if not m:
+                    continue
+                t = m.group(1).strip().lower()
+                tags[t] = tags.get(t, 0) + 1
+                rest = l[m.end():]
+                m2 = re.match(r"([a-z][a-z0-9 _-]{1,24}):\s", rest)
+                if m2 and t in ("lp1 mission", "lp1"):
+                    t2 = t + "/" + m2.group(1).strip().lower()
+                    tags[t2] = tags.get(t2, 0) + 1
+    except OSError:
+        pass
+    try:
+        seq = seq0
+        for _ in range(50):
+            r = lib.door.call("events", "since", str(seq), "--limit", "2000", instance=copy, agent=agent)
+            ev = r.get("events") or []
+            for e in ev:
+                kinds[e.get("kind", "?")] = kinds.get(e.get("kind", "?"), 0) + 1
+            if not ev or not r.get("more"):
+                break
+            seq = ev[-1]["seq"] + 1
+    except Exception:  # noqa: BLE001
+        pass
+    return dict(sorted(tags.items(), key=lambda kv: -kv[1])[:80]), kinds
+
+
+def run_one(path, copy, agent, speed=1.0):
     m = load(path)
     name = getattr(m, "NAME", os.path.basename(path))
     xfail = getattr(m, "XFAIL", None)
@@ -244,9 +289,25 @@ def run_one(path, copy, agent):
     reset = reset_state(copy, agent)
     start = start_state(copy, agent)
     s = lib.S(copy, agent=agent, log=say)
+    log0 = log_size(copy)
+    try:
+        seq0 = s.event_seq()
+    except Exception:  # noqa: BLE001
+        seq0 = 0
+    # Turbo 2026-11-29: --speed x only for scenarios that say they keep their meaning in game time (SPEED_OK = True:
+    # they time things with events / s.sleep / s.sample / s.gnow, never time.time()); everything else at 1x
+    sp = speed if speed != 1.0 and getattr(m, "SPEED_OK", False) else 1.0
     t0 = time.time()
     err = None
     try:
+        if sp != 1.0:
+            r = s.call("time", "speed", "%g" % sp)
+            if r.get("ok"):
+                s.speed = sp
+                s.cleanups.insert(0, lambda: s.call("time", "speed", "off"))
+                say("    time speed %g (fixed step; SPEED_OK)" % sp)
+            else:
+                say("    time speed %g refused (%s): at 1x" % (sp, r.get("error")))
         needs = getattr(m, "NEEDS", None)
         if needs:
             s.warp(needs)
@@ -272,9 +333,12 @@ def run_one(path, copy, agent):
     else:
         verdict = "XPASS" if xfail else "PASS"
     nums = " ".join("%s=%s%s" % (k, v[0], v[1]) for k, v in s.numbers.items())
-    say("  %s %s (%.1f s) %s" % (verdict, name, time.time() - t0, nums))
+    secs = time.time() - t0
+    say("  %s %s (%.1f s%s) %s" % (verdict, name, secs, ", speed %g" % s.speed if s.speed != 1.0 else "", nums))
+    tags, kinds = coverage(copy, agent, log0, seq0)
     return {"scenario": os.path.basename(path), "name": name, "verdict": verdict, "error": err, "xfail": xfail,
-            "seconds": round(time.time() - t0, 1), "reset": reset, "start": start, "warps": list(getattr(s, "warps", [])),
+            "seconds": round(secs, 1), "speed": s.speed, "log_tags": tags, "event_kinds": kinds,
+            "reset": reset, "start": start, "warps": list(getattr(s, "warps", [])),
             "checks": [{"name": c[0], "ok": c[1], **{k: v for k, v in c[2].items()}} for c in s.checks],
             "numbers": {k: v[0] for k, v in s.numbers.items()}}
 
@@ -290,6 +354,8 @@ def main():
     ap.add_argument("--tags", help="comma list: run scenarios with one of these TAGS")
     ap.add_argument("--keep", action="store_true", help="leave a copy the runner started running")
     ap.add_argument("--json")
+    ap.add_argument("--speed", type=float, default=1.0, help="Turbo: run SPEED_OK scenarios under the door's `time "
+                    "speed x` (fixed game step; 2-4x where the PC keeps up); others at 1x")
     a = ap.parse_args()
     if not a.copy and not a.list:
         ap.error("--copy is required (except with --list)")
@@ -335,7 +401,7 @@ def main():
                 say("work\\STOP exists: stopping between scenarios")
                 res["stopped"] = True
                 break
-            res["results"].append(run_one(p, a.copy, a.agent))
+            res["results"].append(run_one(p, a.copy, a.agent, a.speed))
     finally:
         if pid and not a.keep:
             res["quit"] = quit_copy(a.copy, pid)

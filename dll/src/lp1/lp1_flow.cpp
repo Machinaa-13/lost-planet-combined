@@ -137,7 +137,7 @@ double g_restartLoad = 0;  // Flow3: Lp1MissionLoadedAt() when the restart was a
 std::string g_restartDemos;   // Flow3: the rows before the intermission ("d70000")
 int g_on = -1;
 
-double Now() { return GetTickCount64() / 1000.0; }
+double Now() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 
 void Enter(St s, const char* why) {
     static const char* const kName[] = {"idle", "demos", "intermission", "loading", "restart load"};

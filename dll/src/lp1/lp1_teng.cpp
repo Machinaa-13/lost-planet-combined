@@ -225,7 +225,7 @@ Energy_t oEnergy;
 int __fastcall hkEnergy(u8* u, void* edx, int a) {
     if (!IsLocal(u)) return oEnergy(u, edx, a);   // every unit comes through here: the cheap test first
     if (ULONGLONG at = g_startAt.load()) {   // Flow3: the start value once, after LP2's own update this frame
-        if (GetTickCount64() >= at) { int r = oEnergy(u, edx, a); ApplyStart(u); return r; }
+        if ((ULONGLONG)(LpcTestNow() * 1000.0) >= at) { int r = oEnergy(u, edx, a); ApplyStart(u); return r; }   // Turbo: test clock
     }
     TengMode m = TengModeNow();
     if (m == TengMode::Normal) return oEnergy(u, edx, a);
@@ -402,7 +402,7 @@ bool TengDoorGet(const char* name, double* v) {
 
 void Lp1TengStartValue(const char* why, double delay) {
     g_startWhy = why ? why : "?";
-    g_startAt = GetTickCount64() + (ULONGLONG)(delay * 1000.0);
+    g_startAt = (ULONGLONG)(LpcTestNow() * 1000.0) + (ULONGLONG)(delay * 1000.0);   // Turbo 2026-11-29: the test clock (lpc.h)
 }
 
 void Lp1TengInstall() {

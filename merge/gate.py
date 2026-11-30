@@ -50,6 +50,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -244,6 +245,20 @@ def checks(r, wt, hr, skip_branch=None, base=None):
             sm = smoke.Smoke(a.copy, builds[kind]["dir"], True, a.stops or smoke.DEFAULT_STOPS)
             sm.scenarios = a.scenarios
             sm.scenario_tree = wt  # the merge result's scenarios, not main's (Train 2026-11-24, Cine2's gate21)
+            if a.scenarios and "auto" in a.scenarios.split(","):   # Turbo 2026-11-29: depmap's pick for the diff
+                sys.path.insert(0, os.path.join(os.path.dirname(ml.HERE), "scenarios"))
+                import depmap
+                dm = depmap.DepMap(wt)
+                files, hunks = depmap.changed_files(wt, ml.MAIN_BRANCH, "HEAD")
+                tagged = [t for t in a.scenarios.split(",") if t and t != "auto"]
+                sel = dm.select(files, hunks, a.auto_budget)
+                sm.scenario_files = depmap.ordered(dm, sel)
+                if tagged:
+                    sm.scenario_files += [b for b in sorted(dm.tok) if b not in sm.scenario_files and re.search(
+                        r"^TAGS\s*=.*[\"'](%s)[\"']" % "|".join(map(re.escape, tagged)), dm.scen[b]["text"], re.M)]
+                sm.scenarios = "auto"
+                print("scenarios auto: %d changed file(s) -> %d scenario(s), ~%d s; %d deferred to the nightly run" % (
+                    sel["changed"], len(sm.scenario_files), sel["estimate_s"], len(sel["deferred"])))
             rc = sm.run()
             sm.res["events"] = sm.events
             jp = os.path.join(r.out, "smoke-%s.json" % kind)
@@ -492,7 +507,14 @@ def _args():
     ap.add_argument("--no-smoke", action="store_true")
     ap.add_argument("--smoke-split", action="store_true")
     ap.add_argument("--stops", default=None)
-    ap.add_argument("--scenarios", metavar="TAGS", help="smoke also runs Probe's scenario suite (e.g. quick)")
+    ap.add_argument("--scenarios", metavar="TAGS", help="smoke also runs Probe's scenario suite (e.g. quick). 'auto' "
+                    "(Turbo 2026-11-29; the trains' default): scenarios\\depmap.py picks what the diff can affect + "
+                    "the core; with tags: auto,crumble")
+    ap.add_argument("--no-auto", action="store_true", help="--train: only the tags asked for (no 'auto' picks)")
+    ap.add_argument("--auto-budget", type=float, default=180.0, help="'auto': seconds of past median scenario time "
+                    "for its scored picks (changed scenarios, helper importers, core and explicit tags always run)")
+    ap.add_argument("--cold", action="store_true", help="no warm copies: every smoke installs + starts its copy and "
+                    "quits it at the end (default: gamecopy\\warm.py reuses a copy that already runs the build)")
     ap.add_argument("--hud", action="store_true", help="also the HUD / menu screenshot check (smoke.py --hud)")
     ap.add_argument("--parallel-builds", action="store_true",
                     help="single run: build default and split at the same time (trains do by default)")

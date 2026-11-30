@@ -64,13 +64,7 @@ bool T(int kind, int no) { return Lp1MissionTest(kind, no); }
 void S(int kind, int no, const char* who) { if (!T(kind, no)) Lp1MissionFlag(kind, no, 1, who); }
 void C(int kind, int no, const char* who) { if (T(kind, no)) Lp1MissionFlag(kind, no, 0, who); }
 
-double Now() {
-    static LARGE_INTEGER f;
-    if (!f.QuadPart) QueryPerformanceFrequency(&f);
-    LARGE_INTEGER c;
-    QueryPerformanceCounter(&c);
-    return (double)c.QuadPart / (double)f.QuadPart;
-}
+double Now() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 
 // camera view vector z (target - position, normalised); false when there is no gameplay camera
 bool ViewZ(float* z) {

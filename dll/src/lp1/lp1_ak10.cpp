@@ -124,13 +124,7 @@ bool JointPos(u8* u, int id, float out[3]) {   // LP1 0x006A1BD0 (by joint id) -
     if (!Rd(u + 0x258, &remap) || !Rd(u + 0x254, &J) || !remap || !J || !Rd(remap + (id & 0xFF), &idx) || idx == 0xFF) return false;
     return Rd(J + idx * 0x90 + 0x80, &out[0]) && Rd(J + idx * 0x90 + 0x84, &out[1]) && Rd(J + idx * 0x90 + 0x88, &out[2]);
 }
-double Now() {
-    static LARGE_INTEGER f;
-    if (!f.QuadPart) QueryPerformanceFrequency(&f);
-    LARGE_INTEGER c;
-    QueryPerformanceCounter(&c);
-    return (double)c.QuadPart / (double)f.QuadPart;
-}
+double Now() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 
 // ---------------------------------------------------------------- data (lpc\s223\ak10\ak10_s223.json)
 struct Ins { DWORD addr; int op; DWORD a[3]; int n; int end; int open; };   // open: WEND -> its WHILE / UNTIL

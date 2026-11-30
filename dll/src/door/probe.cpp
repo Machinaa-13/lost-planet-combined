@@ -316,17 +316,21 @@ std::mutex g_em;
 std::deque<Json> g_ev;
 unsigned long long g_evSeq = 1;
 double g_t0;
+double g_gt0;   // Turbo 2026-11-29: time.gameSeconds when the door opened (events' gt counts from there)
 const size_t kEvMax = 16384;   // Sound 2026-11-24: was 4096 (a 7-min s223 tour with cue events dropped its first teleports)
 
 void Ev(const char* kind, Json data = Json::Object()) {
     if (!DoorEnabled()) return;
     double f = 0;
     LpcClockField("frames", &f);
+    double gt = 0;
+    LpcClockField("gameSeconds", &gt);   // Turbo 2026-11-29: game seconds (compare / timeline at `time speed` x)
     std::lock_guard<std::mutex> l(g_em);
     Json e = Json::Object();
     e["seq"] = g_evSeq++;
     e["t"] = R1((Now() - g_t0) * 100.0) / 100.0;
     e["f"] = f;
+    e["gt"] = R1((gt - g_gt0) * 100.0) / 100.0;
     e["kind"] = kind;
     for (auto& p : data.o) e.o.push_back(p);
     g_ev.push_back(e);
@@ -1321,7 +1325,7 @@ Json ProbeCommand(const std::string& cmd, const std::vector<std::string>& args, 
 
 void ProbeSafePoint() {
     static bool first = true;
-    if (first) { first = false; g_t0 = Now(); std::string w; TypesReady(&w); Ev("door_open"); }
+    if (first) { first = false; g_t0 = Now(); LpcClockField("gameSeconds", &g_gt0); std::string w; TypesReady(&w); Ev("door_open"); }
     double now = Now();
     if (now - g_lastScanT >= 1.0 / 60.0) {  // at most 60 scans a second
         g_lastScanT = now;
