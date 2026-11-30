@@ -68542,3 +68542,5 @@ address,kind,namespace,name,confidence,evidence
 0x004b86f0,function,sCollision,updateNodesJob,medium,"job: for each entry of list param, FUN_004b19d0 (node world matrices from owner vfunc 7) (Crash 2026-11-28)"
 0x00ce3fe0,function,,dropTeng,high,"LP1 0x00863900 (pos, amount, dir, count, life): count T-ENG pickups via 0x00ce3c70 (GreenEye2 2026-11-29)"
 0x00ce3c70,function,,spawnTengPickup,high,"uOm7000 from record 0x017D2A90 through cObjSetControl::spawnOm, +0xB74 = life (GreenEye2 2026-11-29)"
+0x00834890,function,sPlanet2Sound,playSeAt,medium,"Loop 2026-11-29: (res, request, owner, pos, unitKind): request offset by unit kind (0x0082BCD0), positional SE 0x00577060 (+ 0x008345C0); the MG shot helper 0x00CCF7D0 goes through it"
+0x00cd1f00,function,,mgShotSe,medium,"Loop 2026-11-29: the MG shot SE: request 2 (0x00834890 kind 2) when the owner is local / a test flag, else WP_10 24 / 29 / 34 (or 41 / 46 / 51 when owner +0xCD0 == 3 and +0xCE2 != 1) through 0x00CCF7D0"

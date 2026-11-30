@@ -32,6 +32,9 @@
 #include <string>
 #include <vector>
 
+void Lp1SoundLoopHold(const void* res, int req, int owner, bool on);   // lp1_soundloop.cpp (Loop 2026-11-29)
+void Lp1SoundLoopStopAll(const char* why);
+
 namespace {
 
 typedef unsigned char u8;
@@ -133,6 +136,7 @@ struct HumPlay {                              // one unit: its LP2 act / motion 
     int lp1 = -1; float frame = 0, prev = 0; bool real = false; double at = 0;
     double turnAt = -10;                      // the last script turn (LP1 never restarts a running act)
     float dropY = 0, lastY = 0; bool dropping = false;   // after a script ledge drop: wait for the landing
+    bool wire = false;                        // Loop 2026-11-29: WP_0000 14 (the wire's reel loop) plays for this unit
     unsigned seen = 0;
 };
 std::map<u8*, HumPlay> g_humPlay;
@@ -265,6 +269,29 @@ bool PlayAt(const std::string& bank, int req, const float* p) {
     __try { BYTE* s = *kSound; if (!s) return false; float q[4] = {p[0], p[1], p[2], 0.f}; SePlayAt(s, nullptr, r, req, -1, q, 0, 0); }
     __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_unitsfx.cpp PlayAt")) { return false; }
     g_plays++;
+    return true;
+}
+// Loop 2026-11-29: a looping LP1 request we must stop ourselves (LP1 stops it with 0x0068DBB0 (path, request, owner)):
+// played with our own owner (the unit), so the stop takes only that voice
+bool PlayOwned(const std::string& bank, int req, const float* p, int owner) {
+    if (bank.empty() || bank == "-") return false;
+    BYTE* r = BankRes(bank);
+    if (!r) return false;
+    Lp2LockSnap snap;
+    __try { BYTE* s = *kSound; if (!s) return false; float q[4] = {p[0], p[1], p[2], 0.f}; SePlayAt(s, nullptr, r, req, owner, q, 0, 0); }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_unitsfx.cpp PlayOwned")) { return false; }
+    g_plays++;
+    return true;
+}
+using SeStop_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, int flag);   // sSound::stopSe, RET 0x10
+const SeStop_t SeStop = (SeStop_t)0x005776E0;
+bool StopOwned(const std::string& bank, int req, int owner) {
+    auto it = g_banks.find(bank);
+    BYTE* r = it != g_banks.end() ? it->second.srq : nullptr;   // only a bank we still hold (no load from here)
+    if (!r) return false;
+    Lp2LockSnap snap;
+    __try { BYTE* s = *kSound; if (!s) return false; SeStop(s, nullptr, r, req, owner, 1); }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_unitsfx.cpp StopOwned")) { return false; }
     return true;
 }
 
@@ -403,7 +430,10 @@ void OnLoad(const char* stage) {
     Log("lp1 unitsfx: %s: debris contacts %s, Akrid part hits %zu classes, VS motion SEs %zu classes (%zu events)",   // Sound9
         g_stage.c_str(), g_havokBank.empty() ? "-" : g_havokBank.c_str(), g_akHit.size(), g_vs.size(), vev);
 }
+void WireStop(u8* human, HumPlay& H, const char* why);   // below (Loop)
 void OnUnload(const char*) {
+    for (auto& kv : g_humPlay) WireStop(kv.first, kv.second, "stage unload");   // Loop 2026-11-29: before the banks go
+    Lp1SoundLoopStopAll("stage unload");   // Loop 2026-11-29: any looping voice of our banks (old data, other modules)
     for (auto& h : g_held) if (!h.until) h.until = GetTickCount64() + 15000;   // Board3: after the stage's voices
     g_heldThisStage = false;
     if (!g_humMot.empty()) {
@@ -506,13 +536,40 @@ void MotionSe(u8* u, const AkClass& K) {
 // plays 12 when the anchor comes back while it was out (ours: the anchor's step 8, its return). LP2's uWp00 is a port
 // with the same steps; LP2's pull (0, 0x25) uHuman::vfunc_373 0x00C5C4C0 plays 0x4B (= LP1 0x9C, also at speed x 2)
 // and 0x4C (= 0x9D).
-void AnchorFrame(u8* human, char who, int mode, int step, int mot, bool motChanged) {
+// Loop 2026-11-29: WP_0000 14 is a looping wave (LP1 loop points 128..22273, the wire's reel). LP1 plays it attached
+// with the human as owner (0x0068D830) and stops it (0x0068DBB0(path, 14, human)) in every act that leaves the wire:
+// the anchor coming back (uHuman::vfunc_265 0x00835E60), vfunc_364 0x00834310, vfunc_453 0x00833060, vfunc_458
+// 0x008406A0, 0x00832BF0, 0x00834230. Ours played it with no owner and never stopped it: one more reel loop for ever
+// after every pull (Chris: looping audio while grappling, M0). Now it plays with the human as owner, is held while the
+// human stays in the pull act (0, 0x25), and is stopped when the human leaves that act, leaves the unit lines, or the
+// stage goes (WireStop).
+void WireStop(u8* human, HumPlay& H, const char* why) {
+    if (!H.wire) return;
+    H.wire = false;
+    auto it = g_banks.find(g_anchorBank);
+    if (it != g_banks.end() && it->second.srq) Lp1SoundLoopHold(it->second.srq, 14, (int)(uintptr_t)human, false);
+    StopOwned(g_anchorBank, 14, (int)(uintptr_t)human);
+    char k[48];
+    _snprintf_s(k, _TRUNCATE, "wire 14 stop (%s)", why);
+    if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+}
+void AnchorFrame(u8* human, HumPlay& H, char who, int mode, int step, int mot, bool motChanged) {
     if (g_anchorBank.empty()) return;
     float hp[3];
     if (!Rd(human + 0x30, &hp[0]) || !Rd(human + 0x34, &hp[1]) || !Rd(human + 0x38, &hp[2])) return;
-    if (motChanged && mode == 0 && step == 0x25 && (mot == 0x4B || mot == 0x4C)) {
+    if (H.wire && !(mode == 0 && step == 0x25)) WireStop(human, H, "act left");
+    if (motChanged && mode == 0 && step == 0x25 && mot == 0x4B) {
         float q[3] = {hp[0], hp[1] + 120.f, hp[2]};
-        if (PlayAt(g_anchorBank, mot == 0x4B ? 13 : 14, q)) g_wireN++;
+        if (PlayAt(g_anchorBank, 13, q)) g_wireN++;
+    }
+    if (motChanged && mode == 0 && step == 0x25 && mot == 0x4C && !H.wire) {
+        float q[3] = {hp[0], hp[1] + 120.f, hp[2]};
+        if (PlayOwned(g_anchorBank, 14, q, (int)(uintptr_t)human)) {
+            g_wireN++;
+            H.wire = true;
+            auto it = g_banks.find(g_anchorBank);
+            if (it != g_banks.end() && it->second.srq) Lp1SoundLoopHold(it->second.srq, 14, (int)(uintptr_t)human, true);
+        }
     }
     u8* w = nullptr;
     if (!Rd(human + 0x16A0, &w) || !w) return;
@@ -702,7 +759,7 @@ void HumanFrame(double now, float dt) {
             if (lp1 >= 0) HumBegin(u, H, lp1, real ? fr : start, real, now);
             H.mode = rno[0]; H.step = rno[1]; H.sub = rno[2]; H.mot = mot;
         }
-        AnchorFrame(u, who, rno[0], rno[1], mot, mc);   // Sound8: the grapple wire
+        AnchorFrame(u, H, who, rno[0], rno[1], mot, mc);   // Sound8: the grapple wire (Loop: + its reel loop's stop)
         if (H.dropping) {   // LP1: 0x318, then the fall (0, 0xA): 0x13 and on the floor 0x14 (s223 h22: all soft, LP1 tour)
             float y = 0;
             Rd(u + 0x34, &y);
@@ -720,7 +777,11 @@ void HumanFrame(double now, float dt) {
         else H.frame += dt * 30.f;
         HumFire(u, *K, H);
     });
-    for (auto it = g_humPlay.begin(); it != g_humPlay.end();) it = it->second.seen == g_tick ? std::next(it) : g_humPlay.erase(it);
+    for (auto it = g_humPlay.begin(); it != g_humPlay.end();) {
+        if (it->second.seen == g_tick) { ++it; continue; }
+        WireStop(it->first, it->second, "unit gone");   // Loop 2026-11-29 (the stop names only our owner value)
+        it = g_humPlay.erase(it);
+    }
     for (auto it = g_anchorSt.begin(); it != g_anchorSt.end();) it = it->second.seen == g_tick ? std::next(it) : g_anchorSt.erase(it);
 }
 

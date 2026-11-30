@@ -81,6 +81,8 @@ void __fastcall hkSePlay(BYTE* snd, void* edx, BYTE* res, int req, int owner, in
 using SePlayAt_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, const float* pos, int a5, int a6);
 SePlayAt_t oSePlayAt = nullptr;
 void __fastcall hkSePlayAt(BYTE* snd, void* edx, BYTE* res, int req, int owner, const float* pos, int a5, int a6) {
+    void Lp1SoundLoopNoteRequest(const void* res, int req);   // Loop 2026-11-29: lp1_soundloop.cpp (a fresh request of a bank)
+    if (res) Lp1SoundLoopNoteRequest(res, req);
     // Sound 2026-11-24: LP2 sounds LP1 replaces on its stages (not logged: lp1_objsfx.cpp: LP2's own uOm8601 request 80)
     bool Lp1ObjSfxSubst(const BYTE* res, int req, const float* pos);
     if (res && Lp1ObjSfxSubst(res, req, pos)) return;
@@ -245,4 +247,6 @@ void Lp1CueLogInstall() {
 // every game update (lp1_voice.cpp Lp1VoiceFrame)
 void Lp1CueLogFrame() {
     if (g_on && Lp1MissionOn()) { PollStreams(); PollSeVoices(); }
+    void Lp1SoundLoopFrame();   // Loop 2026-11-29: our LP1 SEs never outlive their wave (lp1_soundloop.cpp)
+    if (Lp1MissionOn()) Lp1SoundLoopFrame();
 }
