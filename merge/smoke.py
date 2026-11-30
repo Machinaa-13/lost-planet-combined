@@ -12,6 +12,7 @@
    then check: door status (errors in the last 60 s, game updates/s, render fps), no new file in crash\\, no new
    ERROR / MISMATCH / crash report line in LPC.log since the stop began, one `shot`
 5. quits the copy (WM_CLOSE, then taskkill if it hangs) and checks crash\\ once more
+Before 2 (Pipeline 2026-11-29): the copy's LPC.ini takes Chris's gameplay keys (gamecopy\\ini_sync.py; --no-sync-ini).
 Output: JSON (default work\\scratch\\merge\\smoke-<copy>-<time>.json) + a one-screen PASS/FAIL summary.
 Exit code: 0 all PASS, 1 a FAIL, 2 refused / couldn't start.
 """
@@ -276,6 +277,13 @@ class Smoke:
         self.copy, self.build, self.install, self.keep, self.settle = copy, build, install, keep, settle
         self.scenarios = None  # tags for Probe's scenario runner (work\scenarios), run after the stops
         self.scenario_tree = None  # checkout whose scenarios\ to run (the gate: its worktree = the merge result)
+        # Pipeline 2026-11-29: a train shard runs a given list of scenario files (run.py --only, in that order) from a
+        # suite staged once for all shards (stage_scenarios wipes the stage: parallel shards must not each stage it)
+        self.scenario_files = None
+        self.scenario_stage = None
+        self.sync_ini = True       # Pipeline 2026-11-29: Chris's gameplay keys into the copy first (gamecopy\ini_sync.py)
+        self.claimant = None       # install_build.ps1 -Claimant (a copy the train claimed with CLAIM.txt)
+        self.tag = ""              # line prefix when several smokes print at once (train shards)
         self.gdir = os.path.join(ml.GAME, copy)
         self.stops = [s.strip() for s in stops.split(",") if s.strip()]
         self.events = []
@@ -286,7 +294,7 @@ class Smoke:
         self.log_pos = 0
 
     def say(self, s):
-        line = "[%s] %s" % (datetime.datetime.now().strftime("%H:%M:%S"), s)
+        line = "[%s] %s%s" % (datetime.datetime.now().strftime("%H:%M:%S"), self.tag, s)
         print(line, flush=True)
         self.events.append(line)
 
@@ -394,7 +402,8 @@ class Smoke:
             return True
         r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                             os.path.join(ml.WORK, "gamecopy", "install_build.ps1"), "-Build", self.build, "-Copy",
-                            self.copy], capture_output=True, text=True, encoding="utf-8", errors="replace")
+                            self.copy] + (["-Claimant", self.claimant] if self.claimant else []),
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.say("install: %s" % (r.stdout.strip() or r.stderr.strip()))
         return r.returncode == 0
 
@@ -565,12 +574,32 @@ class Smoke:
             stop, r["verdict"], r["load_s"], _f(fps), _f(ups), ("; " + "; ".join(r["reasons"])) if r["reasons"] else ""))
         return r
 
+    def do_sync_ini(self):
+        """Pipeline 2026-11-29: the copy takes Chris's gameplay keys (gamecopy\\ini_sync.py; train 20261128-125115 lost
+        5 members to a smoke copy with [LP1Test] Effects=0). Never fails the smoke: a problem is logged."""
+        if not self.sync_ini:
+            return
+        try:
+            sys.path.insert(0, os.path.join(ml.WORK, "gamecopy"))
+            import ini_sync
+            ch = ini_sync.sync(self.copy, log=lambda s: None)
+            self.res["ini_sync"] = ["[%s] %s: %s -> %s" % c for c in ch]
+            if ch:
+                self.say("ini sync: %d key(s) set to Chris's (%s)" % (len(ch), ", ".join(
+                    "%s.%s=%s" % (s, k, "(removed)" if n is None else n) for s, k, _, n in ch)[:300]))
+        except Exception as e:  # noqa: BLE001
+            self.say("ini sync FAILED (smoke goes on with the copy's own ini): %s" % e)
+            self.res["ini_sync"] = "failed: %s" % e
+
     def run_scenarios(self, tags):
         """Probe's proposal (Probe.md, 2026-11-06): its runner attaches to the running copy (doesn't start / quit it).
         A smoke stop 'scenarios': FAIL when the runner exits != 0; its JSON path in the result."""
         r = {"stop": "scenarios", "verdict": "FAIL", "reasons": []}
         base = ml.WORK
-        if self.scenario_tree:
+        if self.scenario_stage:   # Pipeline 2026-11-29: staged once by the train for all its shards
+            base = self.scenario_stage
+            r["suite_from"] = self.scenario_tree
+        elif self.scenario_tree:
             # Train 2026-11-24 (lead: Cine2's gate21 ran main's suite, so its new demo_skip_warp.py "had no
             # scenarios"): the suite of the tree under test, staged next to the worktrees (see stage_scenarios)
             try:
@@ -586,8 +615,10 @@ class Smoke:
             return r
         out = os.path.join(ml.SCRATCH, "scenarios-%s-%s.json" % (self.copy, datetime.datetime.now().strftime("%H%M%S")))
         t0 = time.time()
-        p = subprocess.run([sys.executable, run, os.path.join(base, "scenarios", "suite"), "--copy", self.copy,
-                            "--tags", tags, "--json", out, "--agent", AGENT], capture_output=True, text=True, encoding="utf-8", errors="replace",
+        pick = ["--only", ",".join(os.path.splitext(f)[0] for f in self.scenario_files)] if self.scenario_files \
+            else ["--tags", tags]
+        p = subprocess.run([sys.executable, run, os.path.join(base, "scenarios", "suite"), "--copy", self.copy]
+                           + pick + ["--json", out, "--agent", AGENT], capture_output=True, text=True, encoding="utf-8", errors="replace",
                            cwd=base)
         last = [l for l in (p.stdout or "").splitlines() if l.strip()]
         r.update(json=out, load_s=round(time.time() - t0, 1), summary=last[-1] if last else "", exit=p.returncode)
@@ -596,6 +627,8 @@ class Smoke:
             with open(out, encoding="utf-8") as f:
                 rj = json.load(f)
             r["ran"] = [x.get("scenario") for x in rj.get("results", [])]
+            r["results"] = [{"scenario": x.get("scenario"), "verdict": x.get("verdict"), "seconds": x.get("seconds"),
+                             "name": x.get("name")} for x in rj.get("results", [])]
             r["failed"] = [{"scenario": x.get("scenario"), "verdict": x.get("verdict"), "name": x.get("name")}
                            for x in rj.get("results", []) if x.get("verdict") in ("FAIL", "ERROR")]
         except (OSError, ValueError):
@@ -750,6 +783,7 @@ class Smoke:
             self.say(why)
             self.res.update(verdict="REFUSED", reason=why)
             return 2
+        self.do_sync_ini()
         if not self.do_install():
             self.res.update(verdict="FAIL", reason="install failed")
             return 2
@@ -875,6 +909,7 @@ class Smoke:
             self.res["verdict"] = "REFUSED"
             self.res["reason"] = why
             return 2
+        self.do_sync_ini()
         if not self.do_install():
             self.res["verdict"] = "FAIL"
             self.res["reason"] = "install failed"
@@ -940,6 +975,8 @@ def main():
     ap.add_argument("--scenario-tree", metavar="CHECKOUT", help="--scenarios: run that checkout's suite (staged "
                     "next to the worktrees) instead of the main checkout's")
     ap.add_argument("--json")
+    ap.add_argument("--no-sync-ini", action="store_true", help="keep the copy's LPC.ini as it is (default: Chris's "
+                    "gameplay keys first, gamecopy\\ini_sync.py)")
     ap.add_argument("--hud", action="store_true", help="the HUD / menu screenshot check instead of the level stops")
     ap.add_argument("--res", default=HUD_RES, help="--hud resolutions, windowed (default %s)" % HUD_RES)
     ap.add_argument("--accept", action="store_true", help="--hud: these shots become the known-good images")
@@ -950,6 +987,7 @@ def main():
     sm = Smoke(a.copy, build, not a.no_install, a.stops, a.keep and not a.hud, a.settle)
     sm.scenarios = a.scenarios
     sm.scenario_tree = os.path.abspath(a.scenario_tree) if a.scenario_tree else None
+    sm.sync_ini = not a.no_sync_ini
     rc = sm.hud_run(a.res, a.accept, a.tol, a.hud_max) if a.hud else sm.run()
     sm.res["events"] = sm.events
     out = a.json or os.path.join(ml.SCRATCH, "%s-%s-%s.json" % ("hud" if a.hud else "smoke", a.copy,
