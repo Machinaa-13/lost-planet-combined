@@ -68,6 +68,49 @@ bool Online() {
     return Rd((void*)kNetwork, &net) && net && Rd(net + 0x20, &f) && (f & 2);
 }
 
+// Sound10 2026-11-29 (s223-AU03: LP1 2 SYSTEM_00 1 per tour around page 2, ours none): LP1's uIdExposition00 update
+// 0x009590D0 plays SYSTEM\SYSTEM_00 request 1 when the page is drawn (state 2), request 1 again when a close key is
+// taken (state 3), request 0 when pages 7 / 8 flip (playSeByName(bank, n, 0, 0, 1): 2D). Ours: LP1's own bank, 2D,
+// lpc\voice\SYSTEM_00 (work\lp1-port\lp1_doorsfx.py), through sSound's plain request 0x00577010 (RET 0x14).
+BYTE* g_sysBank = nullptr;
+bool g_sysTried = false;
+unsigned g_sysPlayed;
+std::atomic<bool> g_flipSe{false};
+// LP1 pauses the sounds (state 1, 0x00958000) and plays the page's click in the next state: LP2's pause
+// (uIdPdaGFx::pauseGame 0x00F29700 -> sSound::pauseAllSe) holds every SE voice playing when it comes, so a click queued
+// before it would wait for the unpause. The open click waits for the pause (sPlanet2Sound +0x42AB6 bit 0, set by
+// 0x0082B7C0) or 0.3 s at most (a co-op card doesn't pause: at once).
+bool g_openClick;
+double g_openClickAt;
+bool SePaused() { BYTE* snd = nullptr; BYTE b = 0; return Rd((void*)0x0185289C, &snd) && snd && Rd(snd + 0x42AB6, &b) && (b & 1); }
+void SysSe(int req) {
+    using GetResource_t = BYTE*(__fastcall*)(BYTE* self, void* edx, BYTE* dti, const char* path, uint32_t flags);
+    using SePlay_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, int a4, int a5);
+    BYTE* const kSreqDti = (BYTE*)0x018E19F0;   // rSoundRequest::DTI
+    BYTE* const kSpacDti = (BYTE*)0x018E241C;   // rSoundPackage::DTI
+    const char* path = "lpc\\voice\\SYSTEM_00";
+    if (!g_sysTried) {   // the package before the request (its loader asks the cache); LP2 makes a missing file fatal
+        g_sysTried = true;
+        auto have = [](const wchar_t* ext) {
+            DWORD a = GetFileAttributesW((g_gameDir + L"\\nativePC\\lpc\\voice\\SYSTEM_00" + ext).c_str());
+            return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+        };
+        if (have(L".spc") && have(L".srq")) {
+            Lp2LockSnap snap;
+            __try {
+                BYTE* sr = *(BYTE**)0x018D0CCC;   // g_sPlanetResource
+                if (sr && ((GetResource_t)0x0049FE10)(sr, nullptr, kSpacDti, path, 1))
+                    g_sysBank = ((GetResource_t)0x0049FE10)(sr, nullptr, kSreqDti, path, 1);   // held for the session
+            } __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_hints.cpp SysSe load")) { g_sysBank = nullptr; }
+        }
+        Log("lp1 hints: page sounds: bank %s %s", path, g_sysBank ? "ok" : "missing (work\\lp1-port\\lp1_doorsfx.py; relink the copy)");
+    }
+    if (!g_sysBank) return;
+    Lp2LockSnap snap;
+    __try { BYTE* snd = *(BYTE**)0x0185289C; if (snd) { ((SePlay_t)0x00577010)(snd, nullptr, g_sysBank, req, -1, 0, 0); g_sysPlayed++; } }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_hints.cpp SysSe")) {}
+}
+
 // ---------------------------------------------------------------- data (lpc\lp1_hints.json)
 bool g_on = true;
 bool g_loaded;
@@ -209,6 +252,7 @@ void Show(double now) {
     g_dismiss = false;
     g_shown++;
     if (g_cur.bit >= 0) MarkSeenLocal(g_cur.page);   // door tests (bit -1) don't count
+    g_openClick = true; g_openClickAt = now;   // Sound10: LP1 state 2 (the page drawn): SysSe(1) once paused (below)
     auto it = g_pages.find(g_cur.page);
     Lp1MissionLog("hints: LP1 hint page %d \"%s\" shown (%s)%s", g_cur.page, it != g_pages.end() ? it->second.title.c_str() : "?",
                   g_cur.why.c_str(), g_curCoop ? "; co-op: local card, the game keeps running, input stays with the game"
@@ -373,6 +417,11 @@ void Lp1HintsFrame(double now) {
     if (dt > 0.1f) dt = 0.1f;
     g_last = now;
     if (!g_on) return;
+    if (g_flipSe.exchange(false)) SysSe(0);   // Sound10 (Lp1HintFlip)
+    if (g_openClick && (g_curCoop || SePaused() || now - g_openClickAt >= 0.3 || g_state != Up)) {   // Sound10
+        g_openClick = false;
+        SysSe(1);
+    }
     std::string why;
     switch (g_state.load()) {
         case Idle:
@@ -396,6 +445,7 @@ void Lp1HintsFrame(double now) {
                 g_closeAt = now + 10.0 / 30.0;   // LP1 state 4: 10 frames more, then SYS_EXPOSITION_NOW clears
                 g_lastUpSeconds = now - g_upAt;
                 g_closed++;
+                SysSe(1);   // Sound10: LP1 state 3 (a close key taken)
                 Lp1MissionLog("hints: LP1 hint page %d closed by %s after %.1f s", g_page.load(), g_dismissHow.c_str(), now - g_upAt);
             }
             break;
@@ -450,6 +500,7 @@ bool Lp1HintFlip() {   // pages 7 <-> 8 (LP1: X / right click / the X key)
     std::lock_guard<std::recursive_mutex> l(g_lock);
     if (g_state != Up || (g_page != 7 && g_page != 8)) return false;
     g_page = g_page == 7 ? 8 : 7;
+    g_flipSe = true;   // Sound10: LP1 plays request 0 at the flip (played from Lp1HintsFrame, the game thread)
     return true;
 }
 

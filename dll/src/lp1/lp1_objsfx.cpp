@@ -91,13 +91,53 @@ template <class F> void EachUnit(F f) {   // sPlanetUnit move lines (as lp1_voic
 bool g_flag = false;
 struct Pending { double at; int req; float pos[3]; };
 std::vector<Pending> g_pending;
-void OnLoad(const char*) { g_pieces.clear(); g_pending.clear(); g_flag = Lp1MissionTest(13, 1); g_s104Up = true; }
+// Sound10 2026-11-29 (s104-AU06, Retour2's run4 tours): LP1's s104 props uOm860e (drums) sound by their state, not by
+// LP2's requests: knocked (routine 3, rno 0x0103xx) = OM_860E request 12 at the prop (LP1 tour: in the frame the 8
+// warehouse props go to 0x00010301); destroyed (routine 4: uOm860e::vfunc_63 0x008B7140 step 0) = WP_COMMON_00
+// request 12 at the prop (playSeByNameAt, owner the prop), with the blast effect. LP2's port asks its own OM_860E
+// request 1 / 2 at the kill instead (and nothing at the knock): those are dropped (Lp1ObjSfxSubst), these play.
+struct Prop { u8 routine = 0; bool seen = false; unsigned tick = 0; };
+std::map<u8*, Prop> g_props;
+unsigned g_propTick, g_propKnocks, g_propBlasts;
+BYTE* g_knockBank = nullptr;   // lpc\voice\sound\OM_860EP for the state-driven knock
+bool g_knockBankTried = false;
+BYTE* Bank3d(const char* path, BYTE** slot, bool* tried);    // below
+bool PlayRaw(BYTE* r, int req, const float* p);              // below
+void PropFrame() {
+    g_propTick++;
+    EachUnit([&](u8* u) {
+        DWORD t = 0, rno = 0;
+        if (!Rd(u + 0x1C, &t) || (t & 0xFFFFFF00) != 0x06860E00) return;   // uOm860e (LP1 type 06 86 0E xx)
+        if (!Rd(u + 0x18, &rno)) return;                                     // cUnit +0x18: 01, routine, step, -
+        u8 r = (u8)(rno >> 8);
+        Prop& P = g_props[u];
+        P.tick = g_propTick;
+        if (!P.seen) { P.seen = true; P.routine = r; return; }
+        if (r == P.routine) return;
+        P.routine = r;
+        float p[4] = {0, 0, 0, 0};
+        if (!Rd(u + 0x30, &p[0]) || !Rd(u + 0x34, &p[1]) || !Rd(u + 0x38, &p[2])) return;
+        if (r == 3) {
+            BYTE* b = Bank3d("lpc\\voice\\sound\\OM_860EP", &g_knockBank, &g_knockBankTried);
+            if (b && PlayRaw(b, 12, p)) g_propKnocks++;
+        } else if (r == 4) {
+            bool Lp1UnitSfxPlayBank(const char* name, int req, const float* pos);   // lp1_unitsfx.cpp (Sound10)
+            bool ok = Lp1UnitSfxPlayBank("WP_COMMON_00", 12, p);
+            if (ok) g_propBlasts++;
+            Log("lp1 objsfx: s104 uOm860e %p destroyed at %.0f %.0f %.0f: WP_COMMON_00 request 12 (LP1 0x008B7140) %s", u, p[0], p[1], p[2],
+                ok ? "played" : "NOT played (no lpc\\s104\\sound\\unit\\WP_COMMON_00: work\\lp1-port\\lp1_unitsfx.py)");
+        }
+    });
+    for (auto it = g_props.begin(); it != g_props.end();) it = it->second.tick == g_propTick ? std::next(it) : g_props.erase(it);
+}
+void OnLoad(const char*) { g_pieces.clear(); g_pending.clear(); g_props.clear(); g_flag = Lp1MissionTest(13, 1); g_s104Up = true; }
 // LP2's uOm8601 doesn't move the pieces where we can see it (they are drawn at the break, removed later), so the
 // sounds follow LP1's moments (LP1k s104 run3): the roof breaks = mission 13/1 (uAk00 state10 step 5, with SE
 // EF_AK00_TOJO 6): request 12 at each of group 42's pieces (all four in the same frame); they land 2.4 / 2.8 s later
 // (request 13 x2 on the floor under them; LP1 also knocks a floor piece then: request 12 once more at 2.3 s).
 void OnFrame(const char* stage, double now, float) {
     if (!g_on || !stage || strcmp(stage, "s104")) return;
+    PropFrame();   // Sound10 2026-11-29
     bool f = Lp1MissionTest(13, 1);
     if (f && !g_flag) {
         std::vector<std::array<float, 3>> roof;
@@ -127,7 +167,10 @@ void OnFrame(const char* stage, double now, float) {
         } else i++;
     }
 }
-void OnUnload(const char*) { g_pieces.clear(); g_pending.clear(); g_s104Up = false; }
+void OnUnload(const char*) {
+    if (g_propKnocks || g_propBlasts) Log("lp1 objsfx: s104 props: %u knocked (OM_860E 12), %u destroyed (WP_COMMON_00 12)", g_propKnocks, g_propBlasts);
+    g_pieces.clear(); g_pending.clear(); g_props.clear(); g_propKnocks = g_propBlasts = 0; g_s104Up = false;
+}
 const Lp1StageHook kHook = {"object sounds (Sound)", "s104", OnLoad, OnFrame, nullptr, OnUnload};
 
 // Sound4 2026-11-26: s111's water drips (work\lp1-port\lp1_drips.py: LP1's effect s11103 has 14 drop emitters; a drop
@@ -283,17 +326,12 @@ bool Lp1ObjSfxSubst(const BYTE* res, int req, const float* pos) {
     if (!CopyPath64(res, p)) return false;
     if (g_s104Up && req == 80 && _stricmp(p, "sound\\se\\om\\om_8601\\om_8601") == 0) return true;
     // Sound4 2026-11-26 (s104-AU06, run6 on main): s104's knocked props uOm860e exist in ours now (LP2's class); LP2's
-    // asks its bank sound\se\OM\OM_860E for request 1 when one is knocked (ours 709.0 / 711.3 s, 1 s before it goes)
-    // and 2 once; LP1's uOm860e (state 0x00010301 = knocked) plays only its OM_860E request 12 at the prop, nothing at
-    // the kill (0x00010401) or the removal. So on s104: LP2's 1 -> LP1's 12 at the same place, LP2's 2 dropped.
+    // asks its bank sound\se\OM\OM_860E for request 1 (and 2 once) ~1 s before a prop goes.
+    // Sound10 2026-11-29: those come at the KILL (rno 0x00010401, Retour2's tours: 1 s before the removal), not at the
+    // knock (0x00010301, where LP2's port plays nothing); LP1 plays OM_860E 12 at the knock and WP_COMMON_00 12 at the
+    // kill (uOm860e::vfunc_63 0x008B7140). Both are played by the prop's state now (PropFrame above); LP2's 1 / 2 go.
     if (g_s104Up && (req == 1 || req == 2) && _stricmp(p, "sound\\se\\om\\om_860e\\om_860e") == 0) {
-        BYTE* r = Bank3d("lpc\\voice\\sound\\OM_860EP", &g_knock, &g_knockTried);
-        if (!r) return false;   // no LP1 bank: LP2's sound stays
-        if (req == 1) {
-            float q[4] = {pos ? pos[0] : 0.f, pos ? pos[1] : 0.f, pos ? pos[2] : 0.f, 0.f};
-            PlayRaw(r, 12, q);
-            g_knocks++;
-        }
+        g_knocks++;   // (LP2 requests dropped)
         return true;
     }
     if (g_s111Up && req == 0 && _stricmp(p, "sound\\se\\om\\om_860f\\om_860f") == 0) {
