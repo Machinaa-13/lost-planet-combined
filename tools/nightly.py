@@ -1,40 +1,43 @@
 #!/usr/bin/env python3
-r"""The overnight run (Nightly, 2026-11-29): main's whole test picture while Chris's PC is free, and a morning report.
+r"""Idle-time test runner (Nightly, 2026-11-29): main's whole test picture, run in the daytime gaps when Chris isn't
+playing, in small resumable chunks, with a rolling report.
 
-    python work\tools\nightly.py run [--wait-chris] [--until 07:30] [--copies 3] [--max-games 3]
+(The first plan was an overnight run; Chris can't leave the PC on at night, so it works in idle gaps instead. The tool
+keeps its name.)
+
+    python work\tools\nightly.py run [--copies 2] [--max-games 2] [--quiet-min 5] [--until HH:MM] [--no-wait]
                                      [--parts suite,retry,tours,review,audit] [--stages s223,s104,s111] [--reps 2]
-                                     [--suite-only a,b | --suite-tags t] [--no-opt-in] [--commit SHA] [--night DATE]
-    python work\tools\nightly.py run --dry       one stage (s223), one tour per side, the quick scenarios + the s223
-                                                 cue tour, one LP2 copy + one LP1 copy (~25 min)
-    python work\tools\nightly.py report [--night DATE]   rebuild report.md / latest.md from what the night recorded
-    python work\tools\nightly.py status [--night DATE]   what is done, what is left
-Start it for the night from PowerShell (detached, hidden, low priority): work\tools\nightly.ps1 (notes\nightly.md).
+                                     [--suite-only a,b | --suite-tags t] [--no-opt-in] [--commit SHA] [--new]
+    python work\tools\nightly.py run --dry       short test: s223 only, one tour per side, a few scenarios, 1 LP2 + LP1
+    python work\tools\nightly.py report [--cycle ID]    rebuild the cycle's report.md, latest.md, today's daily summary
+    python work\tools\nightly.py status [--cycle ID]    what is done, what is left (+ the estimate)
+The lead starts it after an install (detached, hidden, low priority): work\tools\nightly.ps1 (notes\nightly.md).
 
-What a night does, on main's tip at the start (pinned for the whole night, also across a resume):
-  1. a clean tree of that commit (worktree D:\Lost Planet Combined\work-nightlyrun) and its default build (the merge
-     train's build of the same tree when it exists)
-  2. claims up to --copies LP2 test copies (Pipeline's gamecopy\pool.py; LPC.ini backed up, put back at the end),
-     installs the build (-Claimant Nightly), and one free LP1 copy (CLAIM.txt; LP1 only through compare.py ->
-     lp1door -> lp1safe). At most --max-games games at once (LP1 counts); one copy start at a time.
-  3. in parallel, one worker per copy pulling jobs from one queue (long jobs first):
-       - the scenario suite of that tree, every scenario incl. the opt-in long ones (cue tours audio_cues_*, walks,
-         crash_warploop, ...), in chunks of a few scenarios (run.py --only ... --keep on the copy's running game)
-       - Retour-style tours: compare.py --side ours (god only, the views files), --reps runs per stage, the copy
-         restarted before each run and set to the full look (FilterGamma / FilterSaturation 1 / 1)
-       - the matched views: review.py's ours capture at 2560x720, full look, LP1 = the reference shots (--lp1-views,
-         default work\scratch\retour\review = the 11-08 LP1 shots) -> review's analysis (FLIP, D, flags)
-     and the LP1 worker: compare.py --side lp1 for every (run, stage)
-  4. every scenario that FAILed / ERRORed runs once more on its own: passes then = FLAKY tonight
-  5. timeline.py + cues.py per tour run, a Sound-style cue run, then audit.py on tonight's runs (its own --out, no
-     notes summary, no inspector pages)
-  6. work\scratch\nightly\<date>\report.md + nightly.json and work\scratch\nightly\latest.md: new failures vs the
-     previous night, fixed, flaky (tonight and over the last nights), audit counts and their trend, top changes
-     (views, scenario numbers, cue counts), crash / hang reports, focus problems, time per part.
-Safety: never while Chris's game\LP2 runs: checked every 30 s; the moment it starts our child tools are killed and
-our copies closed (LP2 by pid, LP1 through lp1safe's STOP); --wait-chris then waits until it has been closed for
---quiet-min minutes and resumes (before --until), else the run ends (exit 4) and `run` again resumes it.
+A CYCLE = every job once on one commit (main's tip when the cycle started). `run`:
+  - resumes the current cycle (scratch\nightly\current.json) when main is still at its commit;
+  - starts a new cycle when main moved (the old one keeps its partial report) or with --new;
+  - says "nothing to do" when the cycle on main's tip is complete.
+It then works until the cycle is complete (exit 0), and only while Chris's game\LP2 is NOT running:
+  - checked every 10 s; the moment his game starts, our child tools are killed and our copies closed (LP2 by pid, LP1
+    through lp1safe's STOP) - within ~10-15 s; the job that was running is not marked done and runs again later;
+  - then it waits until his game has been closed for --quiet-min minutes (default 5) and carries on where it left off
+    (--no-wait: exit 4 instead; `run` again resumes). The PC switched off = the same: the next `run` resumes.
+Jobs (each ~3-15 min, one game per job; at most --max-games games at once, LP1 included; one start at a time):
+  - scenario shards of the cycle's tree: every scenario incl. the opt-in long ones (cue tours audio_cues_*, walks,
+    crash_warploop...), ~10 min of scenarios each (run.py --only ... --keep on the copy's running game)
+  - stage tours, Retour style: compare.py --side ours per (run, stage), god only, the views files, the copy started
+    fresh for each at the full look (1 / 1); and --side lp1 per (run, stage) on one LP1 copy (lp1door -> lp1safe)
+  - matched views per stage: review.py's ours capture at 2560x720, full look, vs the LP1 reference shots
+    (--lp1-views, default work\scratch\retour\review = the 11-08 LP1 shots) -> FLIP, D, flags
+  - when the first pass is done: every scenario that FAILed / ERRORed once more on its own (passes then = FLAKY)
+  - at the end (no game): audit.py on the cycle's tour runs, views and cue run (own --out, no notes summary)
+After EVERY job: timeline.py + cues.py for any tour pair now complete, then the rolling report:
+  work\scratch\nightly\<cycle>\report.md + nightly.json, work\scratch\nightly\latest.md (short) and
+  work\scratch\nightly\daily\<date>.md (what ran today, game time, interruptions, failures found, cycle progress).
+Against the previous complete cycle: new failures, fixed, flaky (this cycle and over the last cycles), audit counts and
+their trend, top changes (views, scenario numbers, cue counts), crash / hang reports, focus problems, time per part.
 work\STOP: stops between jobs (exit 3). A copy that comes to the front stops all further starts (exit 5).
-Everything runs at BELOW_NORMAL priority without windows. Resumable: work\scratch\nightly\<date>\progress.json.
+Everything runs at BELOW_NORMAL priority without windows. Resumable: work\scratch\nightly\<cycle>\progress.json.
 """
 import argparse
 import collections
@@ -45,7 +48,6 @@ import os
 import queue
 import re
 import shutil
-import subprocess
 import sys
 import threading
 import time
@@ -55,51 +57,84 @@ sys.path.insert(0, HERE)
 import nightlib as N  # noqa: E402
 
 RUN_TREE = os.path.join(N.ROOT, "work-nightlyrun")
+CURRENT = os.path.join(N.NIGHT_ROOT, "current.json")
+DAILY = os.path.join(N.NIGHT_ROOT, "daily")
 STAGES = ("s223", "s104", "s111")
 FULL_LOOK = [("LP1Look", "FilterGamma", "1"), ("LP1Look", "FilterSaturation", "1")]
 REVIEW_RES = "2560x720"
 LP1_VIEWS_REF = os.path.join(N.SCRATCH, "retour", "review")
 DEFAULT_EST = 60.0
-CHUNK_S, CHUNK_N = 420.0, 8
+CHUNK_S, CHUNK_N = 600.0, 10     # a scenario shard: ~10 min of scenarios
 MAX_RETRIES = 40
 FAILED = ("FAIL", "ERROR")
+TOUR_EST, VIEWS_EST = 240.0, 200.0
 
 
-def night_id(d=None):
-    if d:
-        return d
-    t = datetime.datetime.now()
-    if t.hour < 12:   # a night started before midnight and resumed after it stays one night
-        t -= datetime.timedelta(days=1)
-    return t.strftime("%Y-%m-%d")
+def cycle_dir(cid):
+    return os.path.join(N.NIGHT_ROOT, cid)
 
 
-def run_name(night):
-    return "night" + night.replace("-", "")
-
-
-def night_dir(night):
-    return os.path.join(N.NIGHT_ROOT, night)
+def run_name(cid):
+    """Parity / Sound run folder prefix of a cycle: idle<yyyymmdd><sha7>[dry]."""
+    return "idle" + re.sub(r"[^0-9a-z]", "", cid.lower())
 
 
 def py():
     return sys.executable
 
 
-# ================================================================ the night
-class Night:
-    def __init__(self, a):
-        self.a = a
-        self.night = night_id(a.night)
-        self.dir = night_dir(self.night)
+def pick_cycle(a):
+    """(cycle id, sha, why) or (None, sha, why) when there is nothing to do."""
+    sha = N.ml.rev(N.WORK, a.commit) if a.commit else N.main_tip()
+    if not sha:
+        raise SystemExit("no commit %s" % (a.commit or "main"))
+    if a.cycle:
+        return a.cycle, None, "named"
+    if a.dry:
+        return "%s-%s-dry" % (datetime.date.today().isoformat(), sha[:7]), sha, "dry run"
+    cur = N.read_json(CURRENT) or {}
+    if cur.get("id") and cur.get("sha") == sha and not a.new:
+        if cur.get("complete"):
+            return None, sha, "the cycle on %s (%s) is complete" % (sha[:7], cur["id"])
+        return cur["id"], sha, "resuming"
+    cid = "%s-%s" % (datetime.date.today().isoformat(), sha[:7])
+    n = 2
+    while os.path.exists(cycle_dir(cid)) and a.new:
+        cid = "%s-%s-%d" % (datetime.date.today().isoformat(), sha[:7], n)
+        n += 1
+    if cur.get("id") and cur.get("sha") != sha:
+        return cid, sha, "main moved %s -> %s: new cycle (%s keeps its partial report)" % (
+            cur.get("sha", "?")[:7], sha[:7], cur["id"])
+    return cid, sha, "new cycle"
+
+
+# ================================================================ a cycle
+class Cycle:
+    def __init__(self, a, cid, sha):
+        self.a, self.id = a, cid
+        self.dir = cycle_dir(cid)
         os.makedirs(self.dir, exist_ok=True)
         self.log = N.Log(os.path.join(self.dir, "nightly.log"))
         self.pfile = os.path.join(self.dir, "progress.json")
         self.lock = threading.RLock()
+        self.rlock = threading.Lock()
         self.p = N.read_json(self.pfile) or {}
+        if not self.p.get("sha"):
+            self.p = {"cycle": cid, "sha": sha, "started": N.now(),
+                      "subject": N.ml.git(N.WORK, "log", "-1", "--format=%s", sha).strip()[:200],
+                      "opts": {k: v for k, v in vars(a).items() if k not in ("cmd",)}, "jobs": {}, "results": {},
+                      "retries": {}, "interruptions": [], "times": {}, "crashes": [], "focus": [], "lp1_kills": [],
+                      "sessions": []}
+            self.save()
+        else:   # the plan of the first start stays; this start's waiting / deadline options count
+            keep = ("until", "no_wait", "quiet_min", "poll", "copy", "lp1")
+            for k, v in self.p.get("opts", {}).items():
+                if k not in keep and hasattr(a, k):
+                    setattr(a, k, v)
+        if not a.dry and not a.cycle:
+            N.write_json(CURRENT, {"id": cid, "sha": self.p["sha"], "started": self.p["started"], "complete": False})
         self.copies, self.lp1 = [], None
         self.watch = None
-        self.stop_reason = None
         self.focus_bad = False
 
     # -- progress
@@ -115,12 +150,25 @@ class Night:
             j = self.p.setdefault("jobs", {}).setdefault(jid, {})
             j.update(info)
             self.save()
+        if info.get("done"):
+            self.rolling()
 
     def add_time(self, part, secs):
         with self.lock:
             t = self.p.setdefault("times", {})
             t[part] = round(t.get(part, 0) + secs, 1)
             self.save()
+
+    def rolling(self):
+        """After every job: tour pairs that are complete get timeline / cues, then report.md, latest.md, daily."""
+        with self.rlock:
+            try:
+                self.post_tours()
+                build_report(self.id)
+                build_daily()
+            except Exception as e:  # noqa: BLE001 (a report problem never stops the tests)
+                import traceback
+                self.log("rolling report FAILED: %s\n%s" % (e, traceback.format_exc()))
 
     # -- go / no go
     def check(self, where=""):
@@ -137,7 +185,7 @@ class Night:
         if not self.a.until:
             return False
         h, m = [int(x) for x in self.a.until.split(":")]
-        start = datetime.datetime.fromisoformat(self.p.get("started", N.now()))
+        start = datetime.datetime.fromisoformat(self.session_start)
         dl = start.replace(hour=h, minute=m, second=0)
         if dl <= start:
             dl += datetime.timedelta(days=1)
@@ -145,27 +193,6 @@ class Night:
 
     # -- setup
     def setup(self):
-        a = self.a
-        if not self.p.get("sha") or a.fresh:
-            sha = N.ml.rev(N.WORK, a.commit) if a.commit else N.main_tip()
-            if not sha:
-                raise SystemExit("no commit %s" % (a.commit or "main"))
-            self.p = {"night": self.night, "sha": sha, "started": N.now(),
-                      "subject": N.ml.git(N.WORK, "log", "-1", "--format=%s", sha).strip()[:200],
-                      "opts": vars(a), "jobs": {}, "results": {}, "retries": {}, "interruptions": [], "times": {},
-                      "crashes": [], "focus": [], "lp1_kills": []}
-            self.save()
-        else:
-            self.log("resuming night %s on %s (%d jobs done)" % (self.night, self.p["sha"][:7], sum(
-                1 for j in self.p.get("jobs", {}).values() if j.get("done"))))
-            # the options of the first start stay (same plan); --until / --wait-chris of this start count
-            keep = ("until", "wait_chris", "quiet_min")
-            o = dict(self.p.get("opts", {}))
-            for k in keep:
-                o[k] = getattr(a, k)
-            for k, v in o.items():
-                if k not in keep and hasattr(a, k):
-                    setattr(a, k, v)
         sha = self.p["sha"]
         t = time.time()
         N.prepare_tree(RUN_TREE, sha, self.log)
@@ -178,7 +205,12 @@ class Night:
     def parts(self):
         return [x.strip() for x in self.a.parts.split(",") if x.strip()]
 
-    # -- the jobs
+    def reps(self):
+        return "abcdefgh"[:max(1, int(self.a.reps))]
+
+    def stages(self):
+        return [s.strip() for s in self.a.stages.split(",") if s.strip()]
+
     def plan_suite(self):
         if "chunks" in self.p:
             return
@@ -192,11 +224,10 @@ class Night:
             names = [n for n in names if want & set(self.scen[n]["tags"])]
         elif a.no_opt_in:
             names = [n for n in names if not self.scen[n]["opt_in"]]
-        est = self.est
         chunks, cur, cur_s = [], [], 0.0
         for n in names:
-            e = est.get(n, DEFAULT_EST)
-            if e >= CHUNK_S * 0.7:
+            e = self.est.get(n, DEFAULT_EST)
+            if e >= CHUNK_S * 0.6:
                 chunks.append(([n], e))
                 continue
             if cur and (cur_s + e > CHUNK_S or len(cur) >= CHUNK_N):
@@ -209,32 +240,53 @@ class Night:
         self.p["chunks"] = {"c%03d" % i: {"scen": c, "est": round(s)} for i, (c, s) in enumerate(chunks)}
         self.p["suite_est_s"] = round(sum(s for _, s in chunks))
         self.save()
-        self.log("suite: %d scenarios in %d chunks, ~%.0f min of game time" % (
+        self.log("suite: %d scenarios in %d shards, ~%.0f min of game time" % (
             len(names), len(chunks), self.p["suite_est_s"] / 60.0))
 
     def lp2_jobs(self):
-        """[(priority, id, fn)] for the LP2 workers: tours and the views first (long, one per copy), then the suite."""
+        """[(priority, id, fn)] for the LP2 workers: the stage tours and views first, then the shards."""
         jobs = []
         parts = self.parts()
         if "tours" in parts:
             for rep in self.reps():
-                jid = "tour:ours:%s" % rep
-                if not self.done(jid):
-                    jobs.append((0, jid, lambda c, rep=rep: self.tour_ours(c, rep)))
-        if "review" in parts and not self.done("review"):
-            jobs.append((1, "review", lambda c: self.review(c)))
+                for st in self.stages():
+                    jid = "tour:ours:%s:%s" % (rep, st)
+                    if not self.done(jid):
+                        jobs.append((0, jid, lambda c, rep=rep, st=st: self.tour_ours(c, rep, st)))
+        if "review" in parts:
+            for st in self.stages():
+                if not self.done("views:" + st):
+                    jobs.append((1, "views:" + st, lambda c, st=st: self.review(c, st)))
         if "suite" in parts:
             for cid, ch in sorted(self.p["chunks"].items(), key=lambda kv: -kv[1]["est"]):
-                jid = "suite:" + cid
-                if not self.done(jid):
-                    jobs.append((2, jid, lambda c, cid=cid: self.suite_chunk(c, cid)))
+                if not self.done("suite:" + cid):
+                    jobs.append((2, "suite:" + cid, lambda c, cid=cid: self.suite_chunk(c, cid)))
         return jobs
 
-    def reps(self):
-        return "abcdefgh"[:max(1, self.a.reps)]
+    def retry_jobs(self):
+        if "retry" not in self.parts() or "suite" not in self.parts():
+            return []
+        if any(not self.done("suite:" + c) for c in self.p.get("chunks", {})):
+            return []   # retries come after the whole first pass
+        fails = [n for n, r in sorted(self.p.get("results", {}).items()) if r.get("verdict") in FAILED]
+        return [(3, "retry:" + n, lambda c, n=n: self.suite_chunk(c, n, retry=True))
+                for n in fails[:MAX_RETRIES] if not self.done("retry:" + n)]
 
-    def stages(self):
-        return [s.strip() for s in self.a.stages.split(",") if s.strip()]
+    def lp1_jobs(self):
+        if "tours" not in self.parts():
+            return []
+        return [("tour:lp1:%s:%s" % (r, s), r, s) for r in self.reps() for s in self.stages()
+                if not self.done("tour:lp1:%s:%s" % (r, s))]
+
+    def remaining_est(self):
+        """Game seconds left: shards' estimates, tours, views, retries (rough)."""
+        s = sum(ch["est"] for cid, ch in self.p.get("chunks", {}).items() if not self.done("suite:" + cid))
+        if "tours" in self.parts():
+            s += TOUR_EST * sum(1 for r in self.reps() for st in self.stages() for side in ("ours", "lp1")
+                                if not self.done("tour:%s:%s:%s" % (side, r, st)))
+        if "review" in self.parts():
+            s += VIEWS_EST * sum(1 for st in self.stages() if not self.done("views:" + st))
+        return s
 
     # -- LP2 copy work
     def ensure_up(self, c, look=False):
@@ -248,15 +300,17 @@ class Night:
         if c.focus:
             self.focus_bad = True
             with self.lock:
-                self.p.setdefault("focus", []).extend("%s: %s" % (c.name, f) for f in c.focus)
+                self.p.setdefault("focus", []).extend("%s %s: %s" % (N.now(), c.name, f) for f in c.focus)
                 self.save()
             c.focus = []
             raise N.Interrupted("focus problem on %s" % c.name)
 
     def suite_chunk(self, c, cid, retry=False):
-        ch = self.p["chunks"][cid] if not retry else {"scen": [cid], "est": 0}
-        names = ch["scen"]
+        names = self.p["chunks"][cid]["scen"] if not retry else [cid]
         jid = ("retry:" if retry else "suite:") + cid
+        if c.looks:          # the last job left the copy at the full look: the suite runs with Chris's keys
+            c.stop()
+            c.looks = False
         self.ensure_up(c)
         sub = "retry" if retry else "suite"
         jpath = os.path.join(self.dir, sub, "%s.json" % cid)
@@ -273,7 +327,7 @@ class Night:
         res = (N.read_json(jpath) or {}).get("results")
         hung = res is None
         if hung:   # timed out or died: what the log says finished, the rest as ERROR
-            res = salvage(lpath, names, "chunk timed out after %.0f s (hang?)" % dt if rc is None else
+            res = salvage(lpath, names, "shard timed out after %.0f s (hang?)" % dt if rc is None else
                           "run.py ended without its JSON (exit %s)" % rc)
             self.log("%s: %s %s: no JSON (%s): %d verdicts from the log" % (c.name, sub, cid, rc, sum(
                 1 for r in res if not r.get("salvaged_missing"))))
@@ -281,15 +335,13 @@ class Night:
         with self.lock:
             store = self.p["retries" if retry else "results"]
             for r in res:
-                r["copy"] = c.name
-                r["chunk"] = cid
+                r["copy"], r["chunk"], r["at"] = c.name, cid, N.now()
                 store[r["scenario"].replace(".py", "")] = r
             self.save()
         self.note_crashes(c, jid)
         cnt = collections.Counter(r["verdict"] for r in res)
-        self.mark(jid, done=N.now(), copy=c.name, seconds=round(dt), rc=rc, json=jpath, hung=hung,
-                  counts=dict(cnt))
         self.add_time("retry" if retry else "suite", dt)
+        self.mark(jid, done=N.now(), copy=c.name, seconds=round(dt), rc=rc, json=jpath, hung=hung, counts=dict(cnt))
         self.log("%s: %s %s: %s (%.0f s)" % (c.name, sub, cid, " ".join("%s %d" % kv for kv in sorted(cnt.items())), dt))
 
     def note_crashes(self, c, where):
@@ -304,35 +356,31 @@ class Night:
                     self.log("%s: CRASH / HANG report %s during %s: %s" % (c.name, f, where, head[:200]))
             self.save()
 
-    def tour_ours(self, c, rep):
-        jid = "tour:ours:%s" % rep
-        run = os.path.join(N.SCRATCH, "parity", "%s_%s" % (run_name(self.night), rep))
-        todo = [st for st in self.stages() if not os.path.exists(os.path.join(run, st, "ours.json"))]
+    def run_dir(self, rep):
+        return os.path.join(N.SCRATCH, "parity", "%s_%s" % (run_name(self.id), rep))
+
+    def tour_ours(self, c, rep, st):
+        jid = "tour:ours:%s:%s" % (rep, st)
+        out = os.path.join(self.run_dir(rep), st)
+        os.makedirs(out, exist_ok=True)
         t0 = time.time()
-        if todo:
-            c.stop()           # Retour2: our copy restarted before each run (the hint bank keeps seen hints)
-            self.ensure_up(c, look=True)
-        for st in todo:
+        dt = 0
+        for attempt in (1, 2):
+            if os.path.exists(os.path.join(out, "ours.json")):
+                break
             self.check(jid)
-            out = os.path.join(run, st)
-            os.makedirs(out, exist_ok=True)
-            for attempt in (1, 2):
-                self.log("%s: tour ours run %s %s (try %d)" % (c.name, rep, st, attempt))
-                rc, dt = N.CHILDREN.run(self.compare_cmd(st, "ours", c.name, out), os.path.join(out, "ours.log"),
-                                        timeout=1500, env=self.compare_env(), cwd=RUN_TREE)
-                self.check(jid)
-                if os.path.exists(os.path.join(out, "ours.json")):
-                    break
-                self.note_crashes(c, "%s %s" % (jid, st))
-                c.stop()
-                self.ensure_up(c, look=True)
-            self.log("%s: tour ours %s %s: %s (%.0f s)" % (c.name, rep, st, "ok" if os.path.exists(
-                os.path.join(out, "ours.json")) else "NO ours.json", dt))
-        self.note_crashes(c, jid)
-        c.stop()
-        c.restore_ini()
-        self.mark(jid, done=N.now(), copy=c.name, run=run, seconds=round(time.time() - t0))
+            c.stop()           # Retour2: a freshly started copy for each tour (the hint bank keeps seen hints)
+            self.ensure_up(c, look=True)
+            c.looks = True
+            self.log("%s: tour ours run %s %s (try %d)" % (c.name, rep, st, attempt))
+            rc, dt = N.CHILDREN.run(self.compare_cmd(st, "ours", c.name, out), os.path.join(out, "ours.log"),
+                                    timeout=1500, env=self.compare_env(), cwd=RUN_TREE)
+            self.check(jid)
+            self.note_crashes(c, jid)
+        ok = os.path.exists(os.path.join(out, "ours.json"))
         self.add_time("tours (ours)", time.time() - t0)
+        self.mark(jid, done=N.now(), copy=c.name, ok=ok, seconds=round(time.time() - t0))
+        self.log("%s: tour ours %s %s: %s (%.0f s)" % (c.name, rep, st, "ok" if ok else "NO ours.json", dt))
 
     def compare_cmd(self, st, side, copy, out):
         return [py(), os.path.join(RUN_TREE, "lp1ref", "compare.py"), st, os.path.join(RUN_TREE, "lp1ref", "views",
@@ -346,17 +394,14 @@ class Night:
         e["LP1REF_BUILD"] = os.path.join(N.WORK, "lp1ref", "build")   # the lead's rig build (gitignored)
         return e
 
-    def review(self, c):
+    def review(self, c, st):
+        jid = "views:" + st
         t0 = time.time()
         out = os.path.join(self.dir, "review")
-        ref = self.a.lp1_views
-        for st in self.stages():   # LP1 side: the reference shots (paths rewritten to our copies)
-            d = os.path.join(out, st)
-            os.makedirs(d, exist_ok=True)
-            lj = N.read_json(os.path.join(ref, st, "lp1.json"))
-            if not lj:
-                self.log("review: no LP1 reference shots for %s in %s (views compared on ours only)" % (st, ref))
-                continue
+        d = os.path.join(out, st)
+        os.makedirs(d, exist_ok=True)
+        lj = N.read_json(os.path.join(self.a.lp1_views, st, "lp1.json"))   # LP1 side: the reference shots
+        if lj:
             for v, info in lj.get("views", {}).items():
                 src = info.get("img")
                 if src and os.path.exists(src):
@@ -365,41 +410,30 @@ class Night:
                         shutil.copyfile(src, dst)
                     info["img"] = dst
             N.write_json(os.path.join(d, "lp1.json"), lj)
+        else:
+            self.log("views: no LP1 reference shots for %s in %s (ours only)" % (st, self.a.lp1_views))
         c.stop()
         c.restore_ini()
         c.set_ini(FULL_LOOK)
-        cmd = [py(), os.path.abspath(__file__), "_review", "--copy", c.name, "--out", out, "--stages",
-               ",".join(self.stages())]
-        self.log("%s: matched views (review.py ours side at %s, full look)" % (c.name, REVIEW_RES))
-        rc, dt = N.CHILDREN.run(cmd, os.path.join(out, "review.log"), timeout=3600,
+        c.looks = True
+        cmd = [py(), os.path.abspath(__file__), "_review", "--copy", c.name, "--out", out, "--stages", st]
+        self.log("%s: matched views %s (review.py ours side at %s, full look)" % (c.name, st, REVIEW_RES))
+        rc, dt = N.CHILDREN.run(cmd, os.path.join(out, "review-%s.log" % st), timeout=1800,
                                 env=dict(os.environ, LPC_AGENT=N.AGENT), cwd=RUN_TREE)
-        self.check("review")
+        self.check(jid)
         c.stop()
         c.restore_ini()
-        self.note_crashes(c, "review")
-        ok = all(os.path.exists(os.path.join(out, st, "metrics.json")) for st in self.stages())
-        self.mark("review", done=N.now() if ok else None, copy=c.name, rc=rc, seconds=round(dt), out=out,
-                  tries=self.p.get("jobs", {}).get("review", {}).get("tries", 0) + 1)
-        if not ok and self.p["jobs"]["review"]["tries"] >= 2:
-            self.mark("review", done=N.now(), failed=True)
+        self.note_crashes(c, jid)
+        ok = os.path.exists(os.path.join(d, "metrics.json")) and os.path.exists(os.path.join(d, "ours.json"))
+        tries = self.p.get("jobs", {}).get(jid, {}).get("tries", 0) + 1
         self.add_time("views", time.time() - t0)
-        self.log("%s: matched views %s (%.0f s)" % (c.name, "done" if ok else "INCOMPLETE (rc %s)" % rc, dt))
+        self.mark(jid, done=N.now() if ok or tries >= 2 else None, failed=not ok, copy=c.name, rc=rc,
+                  seconds=round(dt), tries=tries)
+        self.log("%s: matched views %s %s (%.0f s)" % (c.name, st, "done" if ok else "INCOMPLETE (rc %s)" % rc, dt))
 
     # -- LP1 work
-    def lp1_jobs(self):
-        if "tours" not in self.parts() or not self.lp1:
-            return []
-        out = []
-        for rep in self.reps():
-            for st in self.stages():
-                jid = "tour:lp1:%s:%s" % (rep, st)
-                if not self.done(jid):
-                    out.append((jid, rep, st))
-        return out
-
     def tour_lp1(self, jid, rep, st):
-        run = os.path.join(N.SCRATCH, "parity", "%s_%s" % (run_name(self.night), rep))
-        out = os.path.join(run, st)
+        out = os.path.join(self.run_dir(rep), st)
         os.makedirs(out, exist_ok=True)
         t0 = time.time()
         for attempt in (1, 2, 3):
@@ -420,18 +454,17 @@ class Night:
                 child.start()
                 self.wait_lp1_door(child)
             child.join()
-            rc, dt = box.get("r", (None, 0))
             kills, _ = N.lp1safe_kills(self.lp1, n0)
             if kills:
                 with self.lock:
-                    self.p.setdefault("lp1_kills", []).extend("%s %s: %s" % (rep, st, k) for k in kills)
+                    self.p.setdefault("lp1_kills", []).extend("%s %s %s: %s" % (N.now(), rep, st, k) for k in kills)
                     self.save()
                 self.log("%s: lp1safe: %s" % (self.lp1, "; ".join(kills)[:300]))
             N.lp1_stop(self.lp1)
             self.check(jid)
         ok = os.path.exists(os.path.join(out, "lp1.json"))
-        self.mark(jid, done=N.now(), ok=ok, seconds=round(time.time() - t0))
         self.add_time("tours (LP1)", time.time() - t0)
+        self.mark(jid, done=N.now(), ok=ok, seconds=round(time.time() - t0))
         self.log("%s: tour LP1 %s %s: %s (%.0f s)" % (self.lp1, rep, st, "ok" if ok else "NO lp1.json", time.time() - t0))
 
     def wait_lp1_door(self, child, limit=120):
@@ -449,6 +482,13 @@ class Night:
         return False
 
     # -- workers
+    def interrupted(self):
+        if self.watch is not None and self.watch.hit.is_set():
+            return N.Interrupted("Chris's game started")
+        if N.stop_requested():
+            return N.Interrupted("work\\STOP")
+        return None
+
     def worker(self, c, q, errors):
         while True:
             try:
@@ -465,9 +505,10 @@ class Night:
             except N.Interrupted as e:
                 errors.append(e)
                 return
-            except Exception as e:  # noqa: BLE001 (one broken job must not end the night)
-                if self.watch.hit.is_set() or N.stop_requested():
-                    errors.append(N.Interrupted("Chris's game started" if self.watch.hit.is_set() else "work STOP"))
+            except Exception as e:  # noqa: BLE001 (one broken job must not end the cycle)
+                why = self.interrupted()
+                if why:
+                    errors.append(why)
                     return
                 import traceback
                 self.log("%s: job %s FAILED: %s\n%s" % (c.name, jid, e, traceback.format_exc()))
@@ -486,8 +527,12 @@ class Night:
         except N.Interrupted as e:
             errors.append(e)
         except Exception as e:  # noqa: BLE001
-            import traceback
-            self.log("LP1 worker FAILED: %s\n%s" % (e, traceback.format_exc()))
+            why = self.interrupted()
+            if why:
+                errors.append(why)
+            else:
+                import traceback
+                self.log("LP1 worker FAILED: %s\n%s" % (e, traceback.format_exc()))
         finally:
             N.lp1_stop(self.lp1)
             finished.set()
@@ -498,7 +543,7 @@ class Night:
             q.put((pri, "%04d %s" % (i, jid), fn))
         errors, threads = [], []
         lp1_done = threading.Event()
-        if lp1_jobs:
+        if lp1_jobs and self.lp1:
             t = threading.Thread(target=self.lp1_worker, args=(lp1_jobs, errors, lp1_done), daemon=True)
             t.start()
             threads.append(t)
@@ -510,12 +555,12 @@ class Night:
             t.start()
             threads.append(t)
             active.append(c)
-        extra_started = False
+        extra = False
         while any(t.is_alive() for t in threads):
             time.sleep(2)
             # the LP1 copy is done: its game slot can take one more LP2 worker
-            if lp1_jobs and lp1_done.is_set() and not extra_started and not q.empty() and not errors:
-                extra_started = True
+            if lp1_jobs and lp1_done.is_set() and not extra and not q.empty() and not errors:
+                extra = True
                 spare = [c for c in self.copies if c not in active]
                 if spare:
                     t = threading.Thread(target=self.worker, args=(spare[0], q, errors), daemon=True)
@@ -526,40 +571,39 @@ class Night:
         if errors:
             raise errors[0]
 
-    # -- after the games
+    # -- without games
     def post_tours(self):
+        """timeline.md + cues.md for every (run, stage) whose two sides exist and that has none yet; the first
+        complete run's cues -> the Sound-style run scratch\\sound\\<run name>\\<stage>\\ (audit's --sound-run)."""
         if "tours" not in self.parts():
             return
-        t0 = time.time()
-        rn = run_name(self.night)
-        first = None
+        rn = run_name(self.id)
         for rep in self.reps():
-            run = os.path.join(N.SCRATCH, "parity", "%s_%s" % (rn, rep))
             for st in self.stages():
-                d = os.path.join(run, st)
+                d = os.path.join(self.run_dir(rep), st)
                 if not (os.path.exists(os.path.join(d, "lp1.json")) and os.path.exists(os.path.join(d, "ours.json"))):
-                    self.log("tours: %s_%s %s: a side is missing" % (rn, rep, st))
                     continue
+                if os.path.exists(os.path.join(d, "cues.md")):
+                    continue
+                t0 = time.time()
                 for tool, args in (("timeline.py", ["--full", "--no-spawn", "--out", os.path.join(d, "timeline.md")]),
                                    ("cues.py", ["--out", os.path.join(d, "cues.md")])):
                     N.CHILDREN.run([py(), os.path.join(RUN_TREE, "lp1ref", tool), st, "--dir", d] + args,
                                    os.path.join(self.dir, "post.log"), timeout=600, cwd=RUN_TREE)
-                if first in (None, rep):
-                    first = rep
-                    snd = os.path.join(N.SCRATCH, "sound", rn, st)
+                snd = os.path.join(N.SCRATCH, "sound", rn, st)
+                if not os.path.exists(os.path.join(snd, "cues.md")):
                     os.makedirs(snd, exist_ok=True)
                     for f in ("cues.md", "ours.json"):
                         if os.path.exists(os.path.join(d, f)):
                             shutil.copyfile(os.path.join(d, f), os.path.join(snd, f))
-        self.mark("post:tours", done=N.now())
-        self.add_time("post", time.time() - t0)
+                self.add_time("post", time.time() - t0)
 
     def audit(self):
-        if "audit" not in self.parts():
+        if "audit" not in self.parts() or self.done("audit"):
             return
         t0 = time.time()
-        rn = run_name(self.night)
-        reps = [r for r in self.reps() if os.path.isdir(os.path.join(N.SCRATCH, "parity", "%s_%s" % (rn, r)))]
+        rn = run_name(self.id)
+        reps = [r for r in self.reps() if os.path.isdir(self.run_dir(r))]
         out = os.path.join(self.dir, "audit")
         cmd = [py(), os.path.join(RUN_TREE, "tools", "audit.py")] + self.stages() + [
             "--out", out, "--summary", "", "--no-page"]
@@ -572,66 +616,74 @@ class Night:
         lp = os.path.join(out, "audit.log")
         rc, dt = N.CHILDREN.run(cmd, lp, timeout=1800, cwd=RUN_TREE)
         counts = parse_audit(lp)
-        self.mark("audit", done=N.now(), rc=rc, counts=counts, seconds=round(dt), out=out)
         self.add_time("audit", time.time() - t0)
+        self.mark("audit", done=N.now(), rc=rc, counts=counts, seconds=round(dt), out=out)
         self.log("audit: %s" % json.dumps(counts))
 
-    # -- the whole run (one attempt; resumable)
-    def attempt(self):
+    # -- one session (until the cycle is complete or something interrupts; resumable)
+    def session(self):
         a = self.a
+        self.session_start = N.now()
+        with self.lock:
+            self.p.setdefault("sessions", []).append({"start": self.session_start})
+            self.save()
         self.setup()
         self.check("setup")
-        parts = self.parts()
-        if "suite" in parts:
+        if "suite" in self.parts():
             self.plan_suite()
-        jobs = self.lp2_jobs()
-        lp1_need = "tours" in parts and any(not self.done("tour:lp1:%s:%s" % (r, s)) for r in self.reps()
-                                            for s in self.stages())
-        if lp1_need:
-            old = self.p.get("lp1")
-            mine = old and N.CLAIMANT.lower() in (N.read_claim(old) or "").lower() and not N.copy_pids(old)
-            self.lp1 = old if mine else N.claim_lp1(self.log, "nightly %s" % self.night,
-                                                    prefer=(a.lp1,) if a.lp1 else ("LP1k",))
-            if not self.lp1:
-                self.log("no free LP1 copy: LP1 tour sides skipped tonight")
-            self.p["lp1"] = self.lp1
-            self.save()
-        lp1_jobs = self.lp1_jobs()
-        want = max(1, min(a.copies, a.max_games))
-        n_lp2 = want if not lp1_jobs else max(1, min(a.copies, a.max_games - 1))
-        if jobs:
-            self.copies = N.claim_copies(want, self.log, "nightly %s" % self.night,
-                                         prefer=tuple(x for x in (a.copy or "").split(",") if x))
-            if not self.copies:
-                raise RuntimeError("no free LP2 test copy")
-            for c in self.copies:
-                if not c.install(self.build):
-                    raise RuntimeError("install into game\\%s failed" % c.name)
-            self.p.setdefault("copies_used", [])
-            for c in self.copies:
-                if c.name not in self.p["copies_used"]:
-                    self.p["copies_used"].append(c.name)
-            self.save()
-        t0 = time.time()
-        self.log("night %s: %d LP2 job(s) on %d copy(ies) (%s), %d LP1 job(s) on %s" % (
-            self.night, len(jobs), min(n_lp2, len(self.copies)), ", ".join(c.name for c in self.copies),
-            len(lp1_jobs), self.lp1 or "-"))
-        self.run_queue(jobs, n_lp2, lp1_jobs)
-        # every first-run failure once more on its own
-        if "retry" in parts and "suite" in parts:
-            fails = [n for n, r in sorted(self.p.get("results", {}).items()) if r.get("verdict") in FAILED]
-            todo = [n for n in fails if not self.done("retry:" + n)][:MAX_RETRIES]
-            if todo:
-                self.log("retry: %d failed scenario(s) once more, each on its own" % len(todo))
-                rj = [(3, "retry:" + n, lambda c, n=n: self.suite_chunk(c, n, retry=True)) for n in todo]
-                self.run_queue(rj, len(self.copies), [])
-        self.add_time("games (wall)", time.time() - t0)
+        for round_ in ("first pass", "retries"):
+            jobs = self.lp2_jobs() if round_ == "first pass" else self.retry_jobs()
+            lp1_jobs = self.lp1_jobs() if round_ == "first pass" else []
+            if not jobs and not lp1_jobs:
+                continue
+            if lp1_jobs and not self.lp1:
+                old = self.p.get("lp1")
+                mine = old and N.CLAIMANT.lower() in (N.read_claim(old) or "").lower() and not N.copy_pids(old)
+                self.lp1 = old if mine else N.claim_lp1(self.log, "idle tests %s" % self.id,
+                                                        prefer=(a.lp1,) if a.lp1 else ("LP1k",))
+                if not self.lp1:
+                    self.log("no free LP1 copy: the LP1 tour sides wait for the next session")
+                with self.lock:
+                    self.p["lp1"] = self.lp1
+                    self.save()
+            lp1_on = bool(lp1_jobs and self.lp1)
+            want = max(1, min(a.copies, a.max_games))
+            n_lp2 = want if not lp1_on else max(1, min(a.copies, a.max_games - 1))
+            if jobs and len(self.copies) < want:
+                got = N.claim_copies(want - len(self.copies), self.log, "idle tests %s" % self.id,
+                                     prefer=tuple(x for x in (a.copy or "").split(",") if x),
+                                     exclude=tuple(c.name for c in self.copies))
+                for c in got:
+                    c.looks = False
+                    if not c.install(self.build):
+                        N.release_copy(c, self.log)
+                        continue
+                    self.copies.append(c)
+                    with self.lock:
+                        if c.name not in self.p.setdefault("copies_used", []):
+                            self.p["copies_used"].append(c.name)
+                        self.save()
+                if not self.copies:
+                    raise RuntimeError("no free LP2 test copy")
+            t0 = time.time()
+            self.log("%s: %s: %d LP2 job(s) on %d copy(ies) (%s), %d LP1 job(s) on %s; ~%.0f min of game time left" % (
+                self.id, round_, len(jobs), min(n_lp2, len(self.copies)), ", ".join(c.name for c in self.copies),
+                len(lp1_jobs) if lp1_on else 0, self.lp1 or "-", self.remaining_est() / 60.0))
+            self.run_queue(jobs, n_lp2, lp1_jobs if lp1_on else [])
+            self.add_time("games (wall)", time.time() - t0)
         self.close_games()
-        if not self.done("post:tours"):
-            self.post_tours()
+        if any(not self.done("tour:lp1:%s:%s" % (r, s)) for r in self.reps() for s in self.stages()) and \
+                "tours" in self.parts():
+            raise N.Interrupted("LP1 tour sides left (no free LP1 copy)")
+        self.post_tours()
         self.audit()
-        self.p["ended"] = N.now()
-        self.save()
+        with self.lock:
+            self.p["ended"] = N.now()
+            self.p["complete"] = True
+            self.save()
+        if not a.dry and not a.cycle:
+            N.write_json(CURRENT, {"id": self.id, "sha": self.p["sha"], "started": self.p["started"], "complete": True,
+                                   "ended": self.p["ended"]})
 
     def close_games(self):
         for c in self.copies:
@@ -644,8 +696,9 @@ class Night:
         if self.lp1:
             N.release_lp1(self.lp1, self.log)
             self.lp1 = None
-            self.p["lp1"] = None
-            self.save()
+            with self.lock:
+                self.p["lp1"] = None
+                self.save()
 
     def emergency_close(self):
         for c in list(self.copies):
@@ -699,7 +752,7 @@ def parse_audit(log_path):
     return out
 
 
-# ================================================================ the report
+# ================================================================ reports
 def final_verdicts(p):
     """{scenario: (verdict, first, retry)}: a failure that passed alone = FLAKY."""
     out = {}
@@ -714,14 +767,26 @@ def final_verdicts(p):
     return out
 
 
-def previous_nights(night, n=7):
+def all_cycles():
+    """[(started, id)] of every cycle folder with a progress.json, oldest first."""
     out = []
-    for d in sorted(glob.glob(os.path.join(N.NIGHT_ROOT, "20??-??-??")), reverse=True):
-        nm = os.path.basename(d)
-        if nm >= night:
+    for d in glob.glob(os.path.join(N.NIGHT_ROOT, "20??-??-??-*")):
+        p = N.read_json(os.path.join(d, "progress.json"))
+        if p and p.get("started"):
+            out.append((p["started"], os.path.basename(d)))
+    return sorted(out)
+
+
+def previous_cycles(cid, n=7):
+    """nightly.json of the complete cycles before this one, newest first (dry runs only compare with dry runs)."""
+    me = N.read_json(os.path.join(cycle_dir(cid), "progress.json")) or {}
+    dry = cid.endswith("-dry")
+    out = []
+    for started, other in reversed(all_cycles()):
+        if other == cid or started >= me.get("started", "9") or other.endswith("-dry") != dry:
             continue
-        j = N.read_json(os.path.join(d, "nightly.json"))
-        if j:
+        j = N.read_json(os.path.join(cycle_dir(other), "nightly.json"))
+        if j and j.get("complete"):
             out.append(j)
         if len(out) >= n:
             break
@@ -730,10 +795,11 @@ def previous_nights(night, n=7):
 
 def cue_totals(run_dir, stage):
     """{side: {category: count}} for one tour run of a stage (cues.py's reduction)."""
-    sys.path.insert(0, os.path.join(RUN_TREE, "lp1ref"))
+    if os.path.join(RUN_TREE, "lp1ref") not in sys.path:
+        sys.path.insert(0, os.path.join(RUN_TREE, "lp1ref"))
     try:
         import cues
-    except Exception:
+    except Exception:  # noqa: BLE001
         return {}
     res = {}
     for side, fn in (("lp1", "norm_lp1"), ("ours", "norm_ours")):
@@ -742,8 +808,7 @@ def cue_totals(run_dir, stage):
             continue
         try:
             norm = cues.stage_filter(getattr(cues, fn)(j.get("events", []), stage), stage)
-            c = collections.Counter(x[1] for x in cues.collapse(norm) if x[1] not in ("tp", "load"))
-            res[side] = dict(c)
+            res[side] = dict(collections.Counter(x[1] for x in cues.collapse(norm) if x[1] not in ("tp", "load")))
         except Exception as e:  # noqa: BLE001
             res[side] = {"error": str(e)[:100]}
     return res
@@ -753,46 +818,69 @@ def view_flips(review_dir, stages):
     out = {}
     for st in stages:
         m = N.read_json(os.path.join(review_dir, st, "metrics.json"))
-        if not m:
-            continue
-        out[st] = {v: {"flip": (x.get("flip") or {}).get("mean"), "score": x.get("score"),
-                       "flags": x.get("flags", [])} for v, x in m.get("views", {}).items()}
+        if m:
+            out[st] = {v: {"flip": (x.get("flip") or {}).get("mean"), "score": x.get("score"),
+                           "flags": x.get("flags", [])} for v, x in m.get("views", {}).items()}
     return out
 
 
-def build_report(night):
-    d = night_dir(night)
+def progress_line(p, cid):
+    jobs = p.get("jobs", {})
+    opts = p.get("opts", {})
+    stages = [s for s in (opts.get("stages") or ",".join(STAGES)).split(",") if s]
+    reps = "abcdefgh"[:max(1, int(opts.get("reps") or 2))]
+    parts = opts.get("parts") or "suite,retry,tours,review,audit"
+    total = done = 0
+    for c in p.get("chunks", {}):
+        total += 1
+        done += bool(jobs.get("suite:" + c, {}).get("done"))
+    if "tours" in parts:
+        for r in reps:
+            for s in stages:
+                for side in ("ours", "lp1"):
+                    total += 1
+                    done += bool(jobs.get("tour:%s:%s:%s" % (side, r, s), {}).get("done"))
+    if "review" in parts:
+        for s in stages:
+            total += 1
+            done += bool(jobs.get("views:" + s, {}).get("done"))
+    return "%d of %d jobs done%s" % (done, total, ", complete" if p.get("complete") else "")
+
+
+def build_report(cid):
+    d = cycle_dir(cid)
     p = N.read_json(os.path.join(d, "progress.json"))
     if not p:
-        raise SystemExit("no progress.json for night %s" % night)
+        raise SystemExit("no progress.json for cycle %s" % cid)
     opts = p.get("opts", {})
     stages = [s for s in (opts.get("stages") or ",".join(STAGES)).split(",") if s]
     reps = "abcdefgh"[:max(1, int(opts.get("reps") or 2))]
     fv = final_verdicts(p)
-    prev = previous_nights(night)
+    prev = previous_cycles(cid)
     last = prev[0] if prev else None
     last_v = {k: v[0] for k, v in (last or {}).get("scenarios", {}).items()}
-    rn = run_name(night)
+    rn = run_name(cid)
     views = view_flips(os.path.join(d, "review"), stages)
-    cues_now = {st: cue_totals(os.path.join(N.SCRATCH, "parity", "%s_%s" % (rn, reps[0])), st) for st in stages}
+    cue_rep = next((r for r in reps if os.path.isdir(os.path.join(N.SCRATCH, "parity", "%s_%s" % (rn, r)))), reps[0])
+    cues_now = {st: cue_totals(os.path.join(N.SCRATCH, "parity", "%s_%s" % (rn, cue_rep)), st) for st in stages}
     audit = p.get("jobs", {}).get("audit", {}).get("counts") or {}
+    prog = progress_line(p, cid)
     summary = {
-        "night": night, "sha": p.get("sha"), "subject": p.get("subject"), "started": p.get("started"),
-        "ended": p.get("ended"), "times": p.get("times", {}),
-        "scenarios": {n: [v, f, r, (p["results"][n].get("seconds"))] for n, (v, f, r) in fv.items()},
+        "cycle": cid, "sha": p.get("sha"), "subject": p.get("subject"), "started": p.get("started"),
+        "ended": p.get("ended"), "complete": bool(p.get("complete")), "times": p.get("times", {}),
+        "scenarios": {n: [v, f, r, p["results"][n].get("seconds")] for n, (v, f, r) in fv.items()},
         "numbers": {n: r.get("numbers", {}) for n, r in p.get("results", {}).items() if r.get("numbers")},
         "audit": audit, "views": views, "cues": cues_now, "crashes": p.get("crashes", []), "focus": p.get("focus", []),
         "lp1_kills": p.get("lp1_kills", []), "interruptions": p.get("interruptions", []),
-        "copies": p.get("copies_used", []), "lp1": p.get("lp1"),
+        "copies": p.get("copies_used", []), "progress": prog,
     }
     cnt = collections.Counter(v for v, _, _ in fv.values())
     bad_now = {n for n, (v, _, _) in fv.items() if v in FAILED}
     new_fail = sorted(n for n in bad_now if last and last_v.get(n) not in FAILED)
-    fixed = sorted(n for n, v in last_v.items() if v in FAILED and fv.get(n, ("?",))[0] not in FAILED and n in fv)
+    fixed = sorted(n for n, v in last_v.items() if v in FAILED and n in fv and fv[n][0] not in FAILED)
     still = sorted(n for n in bad_now if last and last_v.get(n) in FAILED)
     flaky_now = sorted(n for n, (v, _, _) in fv.items() if v == "FLAKY")
-    # flaky over nights: the verdict flipped between pass and fail at least twice in the last nights + tonight
-    hist = collections.defaultdict(list)
+    hist = collections.defaultdict(list)   # flaky over the cycles: pass <-> fail flips (+ flaky verdicts)
     for j in reversed(prev):
         for n, x in j.get("scenarios", {}).items():
             hist[n].append(x[0])
@@ -801,137 +889,119 @@ def build_report(night):
     flips = {}
     for n, h in hist.items():
         s = ["F" if v in FAILED else ("K" if v == "FLAKY" else "P") for v in h]
-        f = sum(1 for a_, b_ in zip(s, s[1:]) if a_ != b_) + s.count("K")
-        if f >= 2:
+        if sum(1 for x, y in zip(s, s[1:]) if x != y) + s.count("K") >= 2:
             flips[n] = "".join(s)
-    summary["flaky_over_nights"] = flips
-    L = []
+    summary["flaky_over_cycles"] = flips
     t = p.get("times", {})
-    wall = ""
-    try:
-        wall = "%.0f min" % ((datetime.datetime.fromisoformat(p["ended"]) - datetime.datetime.fromisoformat(
-            p["started"])).total_seconds() / 60)
-    except Exception:  # noqa: BLE001
-        wall = "not finished"
-    L.append("# Nightly %s: main %s" % (night, (p.get("sha") or "?")[:7]))
+    game_s = sum(v for k, v in t.items() if k not in ("games (wall)", "build", "post", "audit"))
+    L = ["# Idle-time tests, cycle %s: main %s (%s)" % (cid, (p.get("sha") or "?")[:7], prog)]
     L.append("")
-    L.append("%s. Started %s, ended %s (%s). Copies %s + LP1 %s." % (
-        p.get("subject", ""), p.get("started"), p.get("ended") or "-", wall, ", ".join(p.get("copies_used", [])) or "-",
-        p.get("lp1") or (opts.get("lp1") or "-")))
+    L.append("%s. Started %s%s. Sessions %d, game time so far %.0f min. Copies %s." % (
+        p.get("subject", ""), p.get("started"), ", complete %s" % p["ended"] if p.get("complete") else "",
+        len(p.get("sessions", [])), game_s / 60.0, ", ".join(p.get("copies_used", [])) or "-"))
     if p.get("interruptions"):
         L.append("")
-        L.append("Interruptions: " + "; ".join(p["interruptions"]))
+        L.append("Interruptions: " + "; ".join(p["interruptions"][-10:]))
     L.append("")
-    L.append("## Scenarios: %s" % ", ".join("%s %d" % kv for kv in sorted(cnt.items())))
+    L.append("## Scenarios so far: %s" % (", ".join("%s %d" % kv for kv in sorted(cnt.items())) or "none yet"))
     L.append("")
     if last:
-        L.append("Against the previous night (%s, main %s):" % (last.get("night"), (last.get("sha") or "?")[:7]))
+        L.append("Against the previous complete cycle (%s, main %s):" % (last.get("cycle"), (last.get("sha") or "?")[:7]))
         L.append("- **new failures (%d)**: %s" % (len(new_fail), ", ".join(new_fail) or "none"))
         L.append("- fixed (%d): %s" % (len(fixed), ", ".join(fixed) or "none"))
         L.append("- still failing (%d): %s" % (len(still), ", ".join(still) or "none"))
     else:
-        L.append("No previous night to compare with: failing now (%d): %s" % (len(bad_now), ", ".join(sorted(bad_now)) or "none"))
-    L.append("- flaky tonight (failed, then passed alone) (%d): %s" % (len(flaky_now), ", ".join(flaky_now) or "none"))
+        L.append("No complete cycle before this one: failing now (%d): %s" % (len(bad_now), ", ".join(sorted(bad_now)) or "none"))
+    L.append("- flaky in this cycle (failed, then passed alone) (%d): %s" % (len(flaky_now), ", ".join(flaky_now) or "none"))
     if flips:
-        L.append("- flaky over the nights (P pass / F fail / K flaky, oldest first): " + ", ".join(
+        L.append("- flaky over the cycles (P pass / F fail / K flaky, oldest first): " + ", ".join(
             "%s %s" % kv for kv in sorted(flips.items())))
     rows = [(n, v, f, r) for n, (v, f, r) in sorted(fv.items()) if v in FAILED + ("FLAKY", "XPASS")]
     if rows:
         L.append("")
-        L.append("| scenario | tonight | first / alone | why (first failing check or error) |")
+        L.append("| scenario | verdict | first / alone | why (first failing check or error) |")
         L.append("|---|---|---|---|")
         for n, v, f, r in rows:
             res = p["results"][n]
             why = res.get("error") or next(("%s %s" % (c.get("name"), {k: c[k] for k in list(c)[2:4]})
                                             for c in res.get("checks", []) if not c.get("ok")), "")
             L.append("| %s | %s | %s / %s | %s |" % (n, v, f, r or "-", str(why).replace("|", "/")[:160]))
-    # audit
     L.append("")
     L.append("## Audit (GAP / REMAP / NOISE / UNVERIFIED, checklist MATCH)")
     L.append("")
     if audit.get("stages"):
-        L.append("| night | main | GAP | REMAP | NOISE | UNVERIFIED | items | MATCH (flagged) |")
+        L.append("| cycle | main | GAP | REMAP | NOISE | UNVERIFIED | items | MATCH (flagged) |")
         L.append("|---|---|---|---|---|---|---|---|")
         for j in [summary] + prev[:6]:
             au = j.get("audit") or {}
             tt, cl = au.get("total") or {}, au.get("checklist") or {}
-            if not tt:
-                continue
-            L.append("| %s | %s | %s | %s | %s | %s | %s | %s (%s) |" % (
-                j["night"], (j.get("sha") or "?")[:7], tt.get("GAP"), tt.get("REMAP"), tt.get("NOISE"),
-                tt.get("UNVERIFIED"), tt.get("items"), cl.get("MATCH"), cl.get("flagged")))
+            if tt:
+                L.append("| %s | %s | %s | %s | %s | %s | %s | %s (%s) |" % (
+                    j["cycle"], (j.get("sha") or "?")[:7], tt.get("GAP"), tt.get("REMAP"), tt.get("NOISE"),
+                    tt.get("UNVERIFIED"), tt.get("items"), cl.get("MATCH"), cl.get("flagged")))
         L.append("")
-        L.append("Per stage tonight: " + "; ".join("%s GAP %d / UNVERIFIED %d" % (s, x.get("GAP", 0), x.get(
-            "UNVERIFIED", 0)) for s, x in sorted(audit["stages"].items())) + ". Details: `%s`" % os.path.join(
-            d, "audit", "checklist.md"))
+        L.append("Per stage: " + "; ".join("%s GAP %d / UNVERIFIED %d" % (s, x.get("GAP", 0), x.get("UNVERIFIED", 0))
+                                           for s, x in sorted(audit["stages"].items())) +
+                 ". Details: `%s`" % os.path.join(d, "audit", "checklist.md"))
     else:
-        L.append("not run")
-    # top changes
+        L.append("runs when the cycle's tours and views are done")
     L.append("")
-    L.append("## Top changes since the previous night")
+    L.append("## Top changes since the previous complete cycle")
     L.append("")
     ch = top_changes(summary, last)
-    L += ["- " + x for x in ch] if ch else ["- none measured" if last else "- (first night: nothing to compare)"]
-    # views
+    L += ["- " + x for x in ch] if ch else ["- none measured" if last else "- (no earlier cycle to compare with)"]
     if views:
         L.append("")
-        L.append("## Matched views (ours vs LP1, FLIP mean; flags)")
+        L.append("## Matched views (ours vs LP1, FLIP mean; highest review scores)")
         L.append("")
         for st, vs in views.items():
             fl = [x["flip"] for x in vs.values() if x.get("flip") is not None]
             worst = sorted(((x.get("score") or 0, v) for v, x in vs.items()), reverse=True)[:4]
-            L.append("- %s: %d views, mean FLIP %s; highest scores %s; `%s`" % (
+            L.append("- %s: %d views, mean FLIP %s; %s; `%s`" % (
                 st, len(vs), "%.3f" % (sum(fl) / len(fl)) if fl else "-",
                 ", ".join("%s %.1f" % (v, s) for s, v in worst), os.path.join(d, "review", st)))
-    # cues
     if any(cues_now.values()):
         L.append("")
-        L.append("## Tour cue counts (run %s_%s; LP1 / ours per category)" % (rn, reps[0]))
+        L.append("## Tour cue counts (run %s_%s; LP1 / ours per category)" % (rn, cue_rep))
         L.append("")
         for st, sides in cues_now.items():
-            if not sides:
-                continue
-            cats = sorted(set(sides.get("lp1", {})) | set(sides.get("ours", {})))
-            L.append("- %s: %s" % (st, ", ".join("%s %s / %s" % (k, sides.get("lp1", {}).get(k, 0),
-                                                                    sides.get("ours", {}).get(k, 0)) for k in cats)))
+            if sides:
+                cats = sorted(set(sides.get("lp1", {})) | set(sides.get("ours", {})))
+                L.append("- %s: %s" % (st, ", ".join("%s %s / %s" % (k, sides.get("lp1", {}).get(k, "-"),
+                                                                        sides.get("ours", {}).get(k, "-")) for k in cats)))
         L.append("")
         L.append("Timelines / cue diffs: `%s\\<stage>\\timeline.md`, `cues.md`" % os.path.join(
             N.SCRATCH, "parity", rn + "_<run>"))
-    # crashes
     L.append("")
     L.append("## Crash / hang reports, focus, LP1 watchdog")
     L.append("")
     if p.get("crashes"):
-        for x in p["crashes"]:
-            L.append("- %s `%s` during %s: %s" % (x["copy"], x["file"], x["where"], x["head"][:220]))
+        L += ["- %s `%s` during %s: %s" % (x["copy"], x["file"], x["where"], x["head"][:220]) for x in p["crashes"]]
     else:
         L.append("- no crash or hang report in our copies")
     L.append("- focus: " + ("; ".join(p["focus"]) if p.get("focus") else "no copy came to the front, all hidden"))
     L.append("- lp1safe: " + ("; ".join(p["lp1_kills"]) if p.get("lp1_kills") else "no kill"))
     hung = [j for j, x in p.get("jobs", {}).items() if x.get("hung")]
     if hung:
-        L.append("- chunks that ended without their JSON (timeout / game died): " + ", ".join(hung))
-    failed_jobs = ["%s (%s)" % (j, x.get("last_error", "")[:80]) for j, x in p.get("jobs", {}).items() if x.get("failed")]
-    if failed_jobs:
-        L.append("- jobs given up: " + "; ".join(failed_jobs))
-    # time
+        L.append("- shards that ended without their JSON (timeout / game died): " + ", ".join(hung))
+    gave_up = ["%s (%s)" % (j, x.get("last_error", "")[:80]) for j, x in p.get("jobs", {}).items() if x.get("failed")]
+    if gave_up:
+        L.append("- jobs given up: " + "; ".join(gave_up))
     L.append("")
     L.append("## Time")
     L.append("")
-    L.append("Wall %s. Per part (game-copy seconds, summed over copies): %s." % (wall, ", ".join(
-        "%s %.0f min" % (k, v / 60.0) for k, v in t.items())))
+    L.append("Per part (game-copy seconds, summed over copies): %s." % (", ".join(
+        "%s %.0f min" % (k, v / 60.0) for k, v in t.items()) or "-"))
     L.append("")
-    L.append("Files: `%s` (progress.json, nightly.log, suite\\*.json / .log, retry\\, review\\, audit\\)." % d)
-    rep = "\n".join(L) + "\n"
+    L.append("Files: `%s` (progress.json, nightly.log, suite\\, retry\\, review\\, audit\\)." % d)
     with open(os.path.join(d, "report.md"), "w", encoding="utf-8") as f:
-        f.write(rep)
+        f.write("\n".join(L) + "\n")
     N.write_json(os.path.join(d, "nightly.json"), summary)
-    # latest.md: the short version
-    S = ["# Nightly %s (main %s): %s" % (night, (p.get("sha") or "?")[:7], ", ".join(
-        "%s %d" % kv for kv in sorted(cnt.items())) or "no scenarios")]
-    S.append("")
+    # latest.md: the short version, rolling
+    S = ["# Idle-time tests: cycle %s, main %s: %s" % (cid, (p.get("sha") or "?")[:7], prog), ""]
+    S.append("Updated %s. Scenarios so far: %s." % (N.now(), ", ".join("%s %d" % kv for kv in sorted(cnt.items())) or "none"))
     if last:
-        S.append("- **new failures**: %s" % (", ".join(new_fail) or "none"))
+        S.append("- **new failures** (vs cycle %s): %s" % (last.get("cycle"), ", ".join(new_fail) or "none"))
         S.append("- fixed: %s" % (", ".join(fixed) or "none"))
     else:
         S.append("- failing: %s" % (", ".join(sorted(bad_now)) or "none"))
@@ -946,13 +1016,58 @@ def build_report(night):
     if p.get("focus"):
         S.append("- **FOCUS: a copy came to the front**: " + "; ".join(p["focus"]))
     if p.get("interruptions"):
-        S.append("- interrupted: " + "; ".join(p["interruptions"]))
-    S.append("- time: %s" % wall)
-    S.append("")
-    S.append("Full report: `%s`" % os.path.join(d, "report.md"))
-    with open(os.path.join(N.NIGHT_ROOT, "latest.md"), "w", encoding="utf-8") as f:
-        f.write("\n".join(S) + "\n")
+        S.append("- last interruption: %s" % p["interruptions"][-1])
+    S += ["", "Cycle report: `%s`; today: `%s`" % (os.path.join(d, "report.md"),
+                                                    os.path.join(DAILY, datetime.date.today().isoformat() + ".md"))]
+    if not cid.endswith("-dry") or (N.read_json(CURRENT) or {}).get("id") in (None, cid):   # a dry run never
+        # overwrites the real cycle's latest.md
+        with open(os.path.join(N.NIGHT_ROOT, "latest.md"), "w", encoding="utf-8") as f:
+            f.write("\n".join(S) + "\n")
     return os.path.join(d, "report.md")
+
+
+def build_daily(day=None):
+    """work\\scratch\\nightly\\daily\\<date>.md: what ran that day over every cycle (jobs, game time, failures found,
+    interruptions, crashes) and where the current cycle stands."""
+    day = day or datetime.date.today().isoformat()
+    L = ["# Idle-time tests on %s" % day, ""]
+    total_s, njobs, fails, crashes, intr = 0, 0, [], [], []
+    per = []
+    for _, cid in all_cycles():
+        p = N.read_json(os.path.join(cycle_dir(cid), "progress.json")) or {}
+        jobs = [(j, x) for j, x in p.get("jobs", {}).items() if str(x.get("done") or "").startswith(day)]
+        s = sum(x.get("seconds") or 0 for _, x in jobs)
+        f = sorted(n for n, r in p.get("results", {}).items() if str(r.get("at", "")).startswith(day)
+                   and r.get("verdict") in FAILED)
+        c = [x for x in p.get("crashes", []) if str(x.get("at", "")).startswith(day)]
+        i = [x for x in p.get("interruptions", []) if x.startswith(day)]
+        if not (jobs or c or i):
+            continue
+        total_s += s
+        njobs += len(jobs)
+        fails += ["%s (%s)" % (n, cid) for n in f]
+        crashes += ["%s %s (%s)" % (x["copy"], x["file"], cid) for x in c]
+        intr += i
+        kinds = collections.Counter(j.split(":")[0] for j, _ in jobs)
+        per.append("- cycle %s (main %s, %s): %d job(s) today (%s), %.0f min of game time" % (
+            cid, (p.get("sha") or "?")[:7], progress_line(p, cid), len(jobs),
+            ", ".join("%s %d" % kv for kv in sorted(kinds.items())), s / 60.0))
+    L.append("%d job(s), %.0f min of game time." % (njobs, total_s / 60.0))
+    L.append("")
+    L += per or ["- nothing ran"]
+    L.append("")
+    L.append("- failures found today: %s" % (", ".join(fails) or "none"))
+    L.append("- crash / hang reports: %s" % (", ".join(crashes) or "none"))
+    L.append("- interruptions (Chris's game, STOP, ...): %s" % ("; ".join(intr) or "none"))
+    cur = N.read_json(CURRENT)
+    if cur:
+        p = N.read_json(os.path.join(cycle_dir(cur["id"]), "progress.json")) or {}
+        L.append("")
+        L.append("Current cycle %s: %s. Report: `%s`" % (cur["id"], progress_line(p, cur["id"]),
+                                                       os.path.join(cycle_dir(cur["id"]), "report.md")))
+    os.makedirs(DAILY, exist_ok=True)
+    with open(os.path.join(DAILY, day + ".md"), "w", encoding="utf-8") as f:
+        f.write("\n".join(L) + "\n")
 
 
 def delta(a, b):
@@ -962,7 +1077,7 @@ def delta(a, b):
 
 
 def top_changes(now, last, n=12):
-    """The biggest measured moves since the last night: audit totals, views' FLIP, cue counts, scenario numbers."""
+    """The biggest measured moves since the last cycle: audit totals, views' FLIP, cue counts, scenario numbers."""
     if not last:
         return []
     out = []
@@ -994,7 +1109,7 @@ def top_changes(now, last, n=12):
     for sc, x in (now.get("scenarios") or {}).items():
         y = (last.get("scenarios") or {}).get(sc)
         if y and x[3] and y[3] and x[3] > 2 * y[3] + 60:
-            out.append((3.0, "scenario %s took %.0f s (last night %.0f s)" % (sc, x[3], y[3])))
+            out.append((3.0, "scenario %s took %.0f s (last cycle %.0f s)" % (sc, x[3], y[3])))
     out.sort(key=lambda t: -t[0])
     return [s for _, s in out[:n]]
 
@@ -1008,80 +1123,88 @@ def cmd_run(a):
     if a.dry:
         a.stages = a.stages if a.stages_given else "s223"
         a.reps = 1
-        a.copies = min(a.copies, 1) if not a.copies_given else a.copies
-        a.max_games = 2
+        a.copies = 1 if not a.copies_given else a.copies
         if not (a.suite_only or a.suite_tags):
             a.suite_only = "door_probe,move_run,post_tap,s111_chain,audio_cues_s223"
-        a.night = a.night or (night_id() + "-dry")
     N.low_priority()
-    nt = Night(a)
-    watch = N.ChrisWatch(nt.log, every=a.poll)
-    watch.on_hit.append(nt.emergency_close)
+    cid, sha, why = pick_cycle(a)
+    if not cid:
+        print("nightly.py: %s: nothing to do (--new runs it again)" % why)
+        return 0
+    cy = Cycle(a, cid, sha)
+    cy.log("cycle %s on %s: %s" % (cid, cy.p["sha"][:7], why))
+    watch = N.ChrisWatch(cy.log, every=a.poll)
+    watch.on_hit.append(cy.emergency_close)
     watch.start()
-    nt.watch = watch
+    cy.watch = watch
     rc = 0
     try:
         while True:
             if N.chris_running():
-                if not a.wait_chris:
-                    nt.log("Chris's game\\LP2 runs: not starting (use --wait-chris to wait)")
+                if a.no_wait:
+                    cy.log("Chris's game\\LP2 runs: not starting (--no-wait)")
                     return 4
-                if not wait_quiet(nt, a):
+                if not wait_idle(cy, a):
                     return 4
             watch.hit.clear()
             try:
-                nt.attempt()
+                cy.session()
+                cy.log("cycle %s complete" % cid)
                 break
             except N.Interrupted as e:
                 why = str(e)
-                nt.log("STOPPED: %s" % why)
-                nt.p.setdefault("interruptions", []).append("%s at %s" % (why, N.hm()))
-                nt.save()
-                nt.close_games()
-                if "Chris" in why and a.wait_chris and not nt.past_deadline():
-                    if wait_quiet(nt, a):
+                cy.log("STOPPED: %s" % why)
+                with cy.lock:
+                    cy.p.setdefault("interruptions", []).append("%s %s" % (N.now(), why))
+                    cy.save()
+                cy.close_games()
+                cy.rolling()
+                if ("Chris" in why or "no free LP1" in why) and not a.no_wait and not cy.past_deadline():
+                    if wait_idle(cy, a, lp1_retry="no free LP1" in why):
                         continue
                 rc = 3 if "STOP" in why else 5 if "focus" in why else 4
                 break
     finally:
         watch.quit.set()
         try:
-            nt.close_games()
+            cy.close_games()
         except Exception as e:  # noqa: BLE001
-            nt.log("close: %s" % e)
-        try:
-            path = build_report(nt.night)
-            nt.log("report: %s" % path)
-        except SystemExit as e:
-            nt.log("no report: %s" % e)
-        except Exception as e:  # noqa: BLE001
-            import traceback
-            nt.log("report FAILED: %s\n%s" % (e, traceback.format_exc()))
+            cy.log("close: %s" % e)
+        cy.rolling()
+        cy.log("report: %s; rolling: %s" % (os.path.join(cy.dir, "report.md"), os.path.join(N.NIGHT_ROOT, "latest.md")))
     return rc
 
 
-def wait_quiet(nt, a):
-    """Waits until Chris's game has been closed for --quiet-min minutes (polling every --poll s). False at the
-    deadline or on work\\STOP."""
-    nt.log("waiting: Chris's game\\LP2 runs; resuming after it has been closed for %d min" % a.quiet_min)
+def wait_idle(cy, a, lp1_retry=False):
+    """Waits until Chris's game has been closed for --quiet-min minutes (checked every --poll s). False at the
+    deadline or on work\\STOP. lp1_retry: no LP1 copy was free: try again in 15 min."""
+    if lp1_retry:
+        cy.log("waiting 15 min for a free LP1 copy")
+        t = time.time()
+        while time.time() - t < 900:
+            if N.stop_requested() or cy.past_deadline():
+                return False
+            time.sleep(a.poll)
+        return True
+    cy.log("idle wait: Chris's game\\LP2 runs; carrying on once it has been closed for %d min" % a.quiet_min)
     quiet_since = None
     while True:
-        if N.stop_requested() or nt.past_deadline():
-            nt.log("waiting ended: %s" % ("work\\STOP" if N.stop_requested() else "deadline"))
+        if N.stop_requested() or (a.until and cy.past_deadline()):
+            cy.log("idle wait ended: %s" % ("work\\STOP" if N.stop_requested() else "deadline"))
             return False
         if N.chris_running():
             quiet_since = None
         elif quiet_since is None:
             quiet_since = time.time()
         elif time.time() - quiet_since >= a.quiet_min * 60:
-            nt.log("Chris's game closed for %d min: resuming" % a.quiet_min)
+            cy.log("Chris's game closed for %d min: carrying on" % a.quiet_min)
             return True
         time.sleep(a.poll)
 
 
 def cmd_review(a):
-    """Internal (a child of `run`): review.py's ours capture + analysis into --out, our copy booted by review's own
-    OursSide (start_copy -Guard, off-screen) inside the nightly start lock."""
+    """Internal (a child of `run`): review.py's ours capture + analysis of one stage into --out, our copy booted by
+    review's own OursSide (start_copy -Guard, off-screen) inside the start lock."""
     N.low_priority()
     sys.path[:0] = [os.path.join(RUN_TREE, "lp1ref"), os.path.join(RUN_TREE, "merge"), os.path.join(RUN_TREE, "door")]
     os.environ["LPC_AGENT"] = N.AGENT
@@ -1091,7 +1214,7 @@ def cmd_review(a):
 
     class Ours(R.OursSide):
         def boot(self):
-            with N.start_lock("LP2 %s (review)" % self.copy):
+            with N.start_lock("LP2 %s (views)" % self.copy):
                 R.OursSide.boot(self)
             if self.sm and self.sm.pid:
                 N.low_priority(self.sm.pid)
@@ -1108,20 +1231,18 @@ def cmd_review(a):
 
 
 def cmd_status(a):
-    night = night_id(a.night)
-    p = N.read_json(os.path.join(night_dir(night), "progress.json"))
+    cid = a.cycle or (N.read_json(CURRENT) or {}).get("id")
+    p = N.read_json(os.path.join(cycle_dir(cid), "progress.json")) if cid else None
     if not p:
-        print("no night %s" % night)
+        print("no cycle yet" if not cid else "no cycle %s" % cid)
         return 1
+    print("cycle %s on %s (%s): %s" % (cid, p.get("sha", "?")[:7], p.get("subject", "")[:80], progress_line(p, cid)))
     jobs = p.get("jobs", {})
-    print("night %s on %s (%s), started %s, ended %s" % (night, p.get("sha", "?")[:7], p.get("subject", "")[:80],
-                                                       p.get("started"), p.get("ended") or "-"))
-    done = [j for j, x in jobs.items() if x.get("done")]
-    print("jobs done %d; suite chunks %d; results %d; retries %d" % (len(done), len(p.get("chunks", {})),
-                                                                     len(p.get("results", {})), len(p.get("retries", {}))))
     left = [c for c in p.get("chunks", {}) if not jobs.get("suite:" + c, {}).get("done")]
-    print("chunks left: %s" % (", ".join(left) or "none"))
-    print("interruptions: %s" % ("; ".join(p.get("interruptions", [])) or "none"))
+    print("started %s; sessions %d; scenario results %d, retries %d; shards left %d" % (
+        p.get("started"), len(p.get("sessions", [])), len(p.get("results", {})), len(p.get("retries", {})), len(left)))
+    print("interruptions: %s" % ("; ".join(p.get("interruptions", [])[-5:]) or "none"))
+    print("latest: %s" % os.path.join(N.NIGHT_ROOT, "latest.md"))
     return 0
 
 
@@ -1129,13 +1250,13 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd")
     r = sub.add_parser("run")
-    r.add_argument("--night", help="night id (default: today; before noon: yesterday's). Same id = resume")
+    r.add_argument("--cycle", help="work on this cycle id (default: the current one, or a new one when main moved)")
+    r.add_argument("--new", action="store_true", help="a new cycle even if the current one is on main's tip")
     r.add_argument("--commit", help="test this commit instead of main's tip")
-    r.add_argument("--fresh", action="store_true", help="start the night over (new sha, all jobs again)")
-    r.add_argument("--copies", type=int, default=3, help="LP2 test copies (default 3)")
+    r.add_argument("--copies", type=int, default=2, help="LP2 test copies (default 2)")
     r.add_argument("--copy", default="", help="preferred copies, comma list (pool.py still checks they're free)")
     r.add_argument("--lp1", default="", help="preferred LP1 copy (default LP1k)")
-    r.add_argument("--max-games", type=int, default=3, help="games running at once, LP1 included (default 3)")
+    r.add_argument("--max-games", type=int, default=2, help="games running at once, LP1 included (default 2)")
     r.add_argument("--parts", default="suite,retry,tours,review,audit")
     r.add_argument("--stages", default=",".join(STAGES))
     r.add_argument("--reps", type=int, default=2, help="tour runs per stage and side (default 2)")
@@ -1143,14 +1264,14 @@ def main(argv=None):
     r.add_argument("--suite-tags", help="comma list of tags")
     r.add_argument("--no-opt-in", action="store_true", help="leave the opt-in long scenarios out")
     r.add_argument("--lp1-views", default=LP1_VIEWS_REF, help="LP1 reference shots for the matched views")
-    r.add_argument("--wait-chris", action="store_true", help="when Chris's game runs: wait, resume when closed")
-    r.add_argument("--quiet-min", type=int, default=15, help="--wait-chris: minutes closed before resuming")
-    r.add_argument("--until", help="HH:MM: no new jobs after this time (report written)")
-    r.add_argument("--poll", type=float, default=30.0, help="seconds between Chris checks (default 30)")
-    r.add_argument("--dry", action="store_true", help="short test: one stage, one run per side, a few scenarios")
+    r.add_argument("--no-wait", action="store_true", help="when Chris's game runs: exit (4) instead of waiting")
+    r.add_argument("--quiet-min", type=int, default=5, help="minutes his game must be closed before carrying on")
+    r.add_argument("--until", help="HH:MM: no new jobs after this time (the report is written)")
+    r.add_argument("--poll", type=float, default=10.0, help="seconds between Chris checks (default 10)")
+    r.add_argument("--dry", action="store_true", help="short test: s223, one run per side, a few scenarios")
     for name in ("report", "status"):
         x = sub.add_parser(name)
-        x.add_argument("--night")
+        x.add_argument("--cycle")
     rv = sub.add_parser("_review")
     rv.add_argument("--copy", required=True)
     rv.add_argument("--out", required=True)
@@ -1162,7 +1283,11 @@ def main(argv=None):
         a.copies_given = "--copies" in raw
         return cmd_run(a)
     if a.cmd == "report":
-        print(build_report(night_id(a.night)))
+        cid = a.cycle or (N.read_json(CURRENT) or {}).get("id")
+        if not cid:
+            raise SystemExit("no cycle")
+        print(build_report(cid))
+        build_daily()
         return 0
     if a.cmd == "status":
         return cmd_status(a)

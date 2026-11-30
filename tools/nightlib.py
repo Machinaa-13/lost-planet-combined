@@ -145,7 +145,11 @@ def copy_pids(copy, listing=None):
 
 
 def chris_running(listing=None):
-    """Chris's own game\\LP2\\LP2DX11.exe (by path)."""
+    """Chris's own game\\LP2\\LP2DX11.exe (by path). Test hook: env LPC_FAKE_CHRIS=<file>: while that file exists it
+    counts as his game running (pid -1), to try the stop / wait / resume path without his game."""
+    fake = os.environ.get("LPC_FAKE_CHRIS")
+    if fake and os.path.exists(fake):
+        return [-1]
     return copy_pids("LP2", listing)
 
 
@@ -378,6 +382,7 @@ class Copy:
         self.crash0 = self.crash_files()
         self.focus = []      # focus / Alt+Tab problems seen after starts
         self.starts = 0
+        self.looks = False   # nightly.py: the running game was started at the full look (tours / views)
         if os.path.exists(self.bak):          # a run that died before putting the ini back
             shutil.copyfile(self.bak, self.ini)
         shutil.copyfile(self.ini, self.bak)
