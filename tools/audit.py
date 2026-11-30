@@ -999,6 +999,13 @@ def row_verdict(it, r):
     if own:
         it["owner"] = " / ".join(SUCCESSOR.get(o.strip(), o.strip()) for o in own.split("/") if o.strip())
     k = r["klass"]
+    if k in ("GAP-design", "MATCH-design") and it["src"] == "visual" and "FLAT_OVER_25PCT_OURS" in it.get("title", ""):
+        # Retour2 2026-11-29: a look decision (grade, exposure) can't explain a quarter of OUR frame flat black / white
+        # where LP1's isn't (s111 z_entry: a black slab in front of the camera was REMAPped by Lumen8's exposure row)
+        it["verdict"] = "GAP"
+        it["why"] = ("ours flat black / white over 25 %% of the frame where LP1 isn't: an object or geometry, not the "
+                     "grade (%s is a look decision)" % r["id"])
+        return
     if k in ("GAP-design", "MATCH-design"):
         it["verdict"] = "REMAP"
         it["why"] = "a design decision covers it: " + r["status"][:120]
