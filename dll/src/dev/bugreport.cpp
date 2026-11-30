@@ -509,8 +509,17 @@ std::string ReportText(const Job* j, const Json& st, const std::string& folder, 
         o += F("Act:        mActNo 0x%04X (mode 0x%02X, step 0x%02X), request %s, category %s; motion 0x%X frame %s\r\n", actNo,
                actNo & 0xFF, as ? (unsigned)as->n : 0u, aq ? F("0x%X", (unsigned)aq->n).c_str() : "?",
                ac ? ac->dump().c_str() : "?", mo ? ((unsigned)mo->n & 0xFFFF) : 0u, mf ? F("%.1f", mf->n).c_str() : "?");
-    } else {
-        o += "Player:     not in gameplay (" + (pl ? pl->str("why") : std::string("no read")) + ")\r\n";
+    } else {  // our pause menu and cut-scenes have no gameplay camera: your character from the party list
+        std::string why = pl ? pl->str("why") : std::string("no read");
+        bool have = false;
+        if (const Json* pa = st.get("party")) if (const Json* list = pa->get("party")) for (auto& e : list->a) {
+            double p[3];
+            if (!e.flag("you") || !Vec(e.get("pos"), p, 3)) continue;
+            o += F("Player:     %s at %.0f, %.0f, %.0f (cm; from the party list: %s)\r\n", e.str("class").c_str(), p[0], p[1], p[2], why.c_str());
+            have = true;
+            break;
+        }
+        if (!have) o += "Player:     " + why + "\r\n";
     }
     // camera
     double cp[3], ct[3];
@@ -546,6 +555,7 @@ std::string ReportText(const Job* j, const Json& st, const std::string& folder, 
         int n = 0;
         double me[3] = {};
         if (pl) Vec(pl->get("pos"), me, 3);
+        if (list) for (auto& e : list->a) if (e.flag("you")) Vec(e.get("pos"), me, 3);
         if (list) for (auto& e : list->a) {
             if (e.flag("you")) continue;
             double p[3] = {};

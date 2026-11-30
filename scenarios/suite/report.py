@@ -107,6 +107,12 @@ def run(s):
     s.write("ui.pause", 1, undo=False)
     s.cleanups.append(lambda: s.call("write", "ui.pause", "0"))
     s.sleep(1.0)
+    s.ok("report", "now", "paused")
+    st = wait_saved(s, n + 1)
+    n += 1
+    f = fields(st.get("last", ""))
+    s.check("in the pause menu: menu named, your position still there", "pause menu" in f.get("Menus", "") and " cm" in f.get("Player", ""),
+            menus=f.get("Menus"), player=f.get("Player"))
     s.write("ui.tab", 6, undo=False)
     s.sleep(0.5)
     s.write("keys.page", 1, undo=False)
