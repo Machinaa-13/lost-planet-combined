@@ -42,6 +42,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -159,6 +160,17 @@ def clash_with_main(new_sites, name):
                 clash.append("0x%08X: %s:%d (%s) also hooked at %s:%d (%s, main checkout)" % (
                     s["address"], s["file"], s["line"], name or s.get("owner"), m["file"], m["line"], m["owner"]))
     return clash
+
+
+def regress_lines(a, commit, label):
+    """--regress (Nightly 2026-11-29): the post-merge regression check, run by merge.ps1 right after its fast-forward
+    (a failed fast-forward throws first, so it never checks a main that didn't move)."""
+    if not getattr(a, "regress", False):
+        return []
+    tool = os.path.join(ml.WORK, "tools", "regress.py")
+    return ["# post-merge regression check (~10 min, one test copy, vs the accepted baseline; report: "
+            "work\\scratch\\regress\\latest.md; exit 1 = something got worse)",
+            "python \"%s\" check --commit %s --label %s --wait" % (tool, commit, re.sub(r"[^\w.-]", "_", label))]
 
 
 def chris_playing():
@@ -385,7 +397,7 @@ def branch_gate(a):
         "if ((git -C $w rev-parse %s) -ne \"%s\") { throw \"%s moved since the gate run: run gate.py %s again\" }" % (
             ml.MAIN_BRANCH, base, ml.MAIN_BRANCH, name),
         "git -C $w merge --ff-only %s" % merge,
-        "git -C $w log --oneline -%d" % min(ahead + 1, 8)])
+        "git -C $w log --oneline -%d" % min(ahead + 1, 8)] + regress_lines(a, merge, name))
     mp = os.path.join(r.out, "merge.ps1")
     with open(mp, "w", encoding="utf-8") as f:
         f.write(cmds + "\n")
@@ -508,6 +520,9 @@ def _args():
     tr.add_argument("--serial-builds", action="store_true", help="--train: default and split one after the other")
     tr.add_argument("--no-branch-scenarios", action="store_true", help="--train: don't add the members' queued "
                     "--scenarios tags to the smoke")
+    tr.add_argument("--regress", action="store_true", help="READY: merge.ps1 also runs work\\tools\\regress.py check "
+                    "on the new main right after the fast-forward (~10 min on one copy, against the accepted baseline; "
+                    "Nightly 2026-11-29). Off by default")
     tr.add_argument("--skip-if-in-train", action="store_true", help="single run: if a running train already holds "
                     "this branch's tip, say so and exit 0 instead of waiting for the lock")
     a = ap.parse_args()

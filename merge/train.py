@@ -899,6 +899,8 @@ class Train:
                   "again\" }" % (ml.MAIN_BRANCH, self.main, ml.MAIN_BRANCH),
                   "git -C $w merge --ff-only %s" % tip,
                   "git -C $w log --oneline --first-parent -%d" % (len(act) + 1)]
+        import gate
+        lines += gate.regress_lines(a, tip, "train-" + self.id)   # --regress (Nightly): the check after the ff
         # --data converters of the members (the train ran them into the smoke copy): for game\LP2 at install
         data = [{"branch": m.branch, "cmd": c,
                  "for_lp2": data_cmdline(c, os.path.join(ml.GAME, "LP2", "nativePC", "lpc")).replace(
