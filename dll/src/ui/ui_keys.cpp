@@ -28,6 +28,7 @@
 void ShotSetKey(int vk);
 void PhotoSetKey(int vk);
 void OverlaySetKey(int vk);
+void BugReportSetKey(int vk);  // Report 2026-11-29: dev\bugreport.cpp ([Dev] ReportKey, default F9)
 void TabReloadKeys();  // ui_tab.cpp: re-read [Controls] ScoreboardKey / ScoreboardPad
 
 namespace ui {
@@ -148,8 +149,8 @@ uint32_t KeyToCfg(int k) {
 }
 
 // ---------------------------------------------------------------- the actions
-enum Ours { ONone = -1, OSprint, OCrouch, OEmote, OScore, OShot, OPhoto, OOverlay, OFirstPerson, OCount };  // OFirstPerson: Visor 2026-11-05
-const int kOurDefault[OCount] = {VK_LSHIFT, 'C', VK_F1, VK_TAB, VK_F12, VK_F8, VK_F11, 'B'};
+enum Ours { ONone = -1, OSprint, OCrouch, OEmote, OScore, OShot, OPhoto, OOverlay, OFirstPerson, OReport, OCount };  // OFirstPerson: Visor 2026-11-05; OReport: Report 2026-11-29
+const int kOurDefault[OCount] = {VK_LSHIFT, 'C', VK_F1, VK_TAB, VK_F12, VK_F8, VK_F11, 'B', VK_F9};
 
 enum class RK { Header, Lp2, Ours, Reset };
 struct Row {
@@ -224,6 +225,8 @@ const Row kRows[] = {
     {RK::Ours, OScore, "SCOREBOARD & MAP", "", "Ours: hold for the scoreboard and map in gameplay (needs the new pause menu). "
                                               "Controller: hold BACK (CONTROLS page)."},
     {RK::Ours, OShot, "SCREENSHOT", "", "Ours: saves the game's frame to the shots folder."},
+    {RK::Ours, OReport, "BUG REPORT", "", "Ours: saves screenshots (with and without the HUD), where you are and what the game "
+                                          "is doing to the reports folder, with a one-line note. Report 2026-11-29."},
     {RK::Ours, OPhoto, "PHOTO MODE (DEV)", "", "Developer: free camera for photos ([Dev] Enabled=1)."},
     {RK::Ours, OOverlay, "DEVELOPER MENU (DEV)", "", "Developer: the F11 dev overlay ([Dev] Enabled=1)."},
     {RK::Reset, 0, "RESET TO DEFAULTS", "", "Every key back to LP2's and our defaults. Press twice."},
@@ -318,6 +321,7 @@ int ReadOurKey(int o) {
         case OPhoto: return IniInt(L"Dev", L"PhotoKey", VK_F8);
         case OOverlay: return IniInt(L"Dev", L"OverlayKey", VK_F11);
         case OFirstPerson: return feel::g_set.fpKey;  // Visor 2026-11-05
+        case OReport: return IniInt(L"Dev", L"ReportKey", VK_F9);  // Report 2026-11-29
     }
     return 0;
 }
@@ -333,9 +337,11 @@ void WriteOurKey(int o, int k) {
         case OPhoto: sprintf_s(b, "%d", k); IniWrite(L"Dev", L"PhotoKey", b); PhotoSetKey(k); break;
         case OOverlay: sprintf_s(b, "%d", k); IniWrite(L"Dev", L"OverlayKey", b); OverlaySetKey(k); break;
         case OFirstPerson: feel::g_set.fpKey = k; IniWrite(L"Controls", L"FirstPersonKey", IniName(k, false).c_str()); break;  // Visor 2026-11-05
+        case OReport: sprintf_s(b, "%d", k); IniWrite(L"Dev", L"ReportKey", b); BugReportSetKey(k); break;  // Report 2026-11-29
     }
     Log("keys: %s = %s (LPC.ini)", o == OSprint ? "SprintKey" : o == OCrouch ? "CrouchKey" : o == OEmote ? "EmoteWheelKey"
-        : o == OScore ? "ScoreboardKey" : o == OShot ? "ShotKey" : o == OPhoto ? "PhotoKey" : o == OFirstPerson ? "FirstPersonKey" : "OverlayKey", KeyDisplayName(k).c_str());
+        : o == OScore ? "ScoreboardKey" : o == OShot ? "ShotKey" : o == OPhoto ? "PhotoKey" : o == OFirstPerson ? "FirstPersonKey"
+        : o == OReport ? "ReportKey" : "OverlayKey", KeyDisplayName(k).c_str());
 }
 bool OurCanTake(int o, int k) {
     if (k == 0) return true;
@@ -359,7 +365,7 @@ bool SharedOk(const Row& a, const Row& b) {
     if ((a.kind == RK::Lp2 && a.id == 9) || (b.kind == RK::Lp2 && b.id == 9)) return feel::g_set.crouchKey != 0;  // LP2's crouch replaced
     if ((a.kind == RK::Lp2 && a.id == 44) || (b.kind == RK::Lp2 && b.id == 44)) return true;  // LP2's menu confirm (Enter)
     if ((a.kind == RK::Lp2 && a.id == 34) || (b.kind == RK::Lp2 && b.id == 34)) return false; // Esc stays LP2's menu
-    auto dev = [](const Row& r) { return r.kind == RK::Ours && (r.id == OPhoto || r.id == OOverlay || r.id == OShot); };
+    auto dev = [](const Row& r) { return r.kind == RK::Ours && (r.id == OPhoto || r.id == OOverlay || r.id == OShot || r.id == OReport); };  // Report 2026-11-29: + OReport
     if ((dev(a) && b.kind == RK::Lp2) || (dev(b) && a.kind == RK::Lp2)) return true;   // dev keys: LP2 still gets the key
     if ((is(a, RK::Ours, OEmote) && b.kind == RK::Lp2 && b.id >= 20 && b.id <= 27) ||
         (is(b, RK::Ours, OEmote) && a.kind == RK::Lp2 && a.id >= 20 && a.id <= 27)) return true;  // the wheel hides it from LP2

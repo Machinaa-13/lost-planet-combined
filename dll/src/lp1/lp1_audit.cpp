@@ -107,9 +107,23 @@ void __fastcall hkEntrance(u8* self) {
 }
 
 // ---------------------------------------------------------------- effects (lpc\fx\event\<stage>\fx.txt)
-struct Fx { std::string name, path; void* res = nullptr; };
+// Lumen9 2026-11-29 (s104-VI, Retour2 item 1: no snow under the broken skylight): LP1 keeps the uPlanetEffectEdit units
+// that FUN_0067C1C0 makes at the entrance alive (s10415's elements loop forever, LP1 +0x84 = 0: its GPU flakes keep
+// falling through the hole; real LP1 at z_roof_in: hiding the Edit units alone removes the snow column, core weather 0
+// there). s10422 / s10425 have finite loops and end by themselves. fx.txt
+// "set <efl> keep" = not killed after 12 s (lp1_audit.py EVENT_KEEP); [LP1Test] EntranceFxKeep=0 = the old 12 s rule.
+// LP2 ends such a unit by itself after a while (seen: the column gone ~60 s after the entrance; lp1_fx respawns its own
+// scenery sets the same way, "died" in fx status), so a kept set is spawned again (with LP1's 30-tick pre-warm) when its
+// unit is gone.
+struct Fx { std::string name, path; void* res = nullptr; bool keep = false; };
+int g_keep = 1;
 std::vector<Fx> g_fx;
-struct Live { u8* unit; double until; unsigned exits = AreaExitCount(); };   // Crash 2026-11-28: its area instance
+struct Live {
+    u8* unit; double until; unsigned exits = AreaExitCount();   // Crash 2026-11-28: its area instance
+    void* res = nullptr;      // Lumen9 2026-11-29: kept set (respawned when its unit ends); nullptr = one-shot
+    bool listCheck = false;   // the unit's effect list (+0xF0) read back as res at the spawn: also checked while alive
+    double retry = 0; int respawns = 0;
+};
 std::vector<Live> g_live;
 std::vector<void*> g_held;   // textures / anims the lists use (LP2 asks for them cache-only), kept while the stage is up
 
@@ -132,13 +146,13 @@ void* LoadRes(uintptr_t getDti, const std::string& path) {
     __try { return ((GetResource_t)kGetResource)(mgr, nullptr, dti, path.c_str(), 1); }
     __except (Lp2LockFault(GetExceptionCode(), lp2snap129, "lp1_audit.cpp:129")) { return nullptr; }
 }
-u8* SpawnAtOrigin(void* efl) {
+u8* SpawnAtOrigin(void* efl, float prewarm = 0.f) {   // Lumen9 2026-11-29: + prewarm ticks (lp1_fx's Spawn loop arg)
     void* mgr = nullptr;
     Rd((void*)kEffectMgr, &mgr);
     if (!mgr || !efl) return nullptr;
     float p[4] = {0, 0, 0, 0}, r[4] = {0, 0, 0, 0};
     Lp2LockSnap lp2snap137;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
-    __try { return ((Spawn_t)kSpawn)(mgr, efl, p, r, 0, 0.f); }
+    __try { return ((Spawn_t)kSpawn)(mgr, efl, p, r, 0, prewarm); }
     __except (Lp2LockFault(GetExceptionCode(), lp2snap137, "lp1_audit.cpp:137")) { return nullptr; }
 }
 bool UnitAlive(u8* unit) {
@@ -177,6 +191,7 @@ void LoadFx(const char* stage) {
             Fx x; x.path = b;
             const char* s = strrchr(b, '\\');
             x.name = s ? s + 1 : b;
+            x.keep = strstr(line + 4 + strlen(b), "keep") != nullptr;   // Lumen9 2026-11-29
             x.res = LoadRes(kEflGetDTI, x.path);
             g_fx.push_back(x);
         }
@@ -190,11 +205,37 @@ void PlayFx(const char* name, double now) {
     for (auto& x : g_fx) {
         if (x.name != name) continue;
         u8* u = x.res ? SpawnAtOrigin(x.res) : nullptr;
-        if (u) g_live.push_back({u, now + 12.0});
-        Lp1MissionLog("audit: LP1 effect %s %s", name, u ? "spawned" : "FAILED");
+        bool keep = x.keep && g_keep;   // Lumen9 2026-11-29: LP1's persistent sets stay until the stage unloads
+        if (u) {
+            Live l{u, keep ? 1e300 : now + 12.0};
+            if (keep) { l.res = x.res; void* lst = nullptr; l.listCheck = Rd(u + 0xF0, &lst) && lst == x.res; }
+            g_live.push_back(l);
+        }
+        Lp1MissionLog("audit: LP1 effect %s %s%s", name, u ? "spawned" : "FAILED", keep ? " (kept, as LP1)" : "");
         return;
     }
     Lp1MissionLog("audit: LP1 effect %s not converted / off", name);
+}
+// Lumen9 2026-11-29: a kept set's unit still ours (on the effect line and, when that read back at the spawn, still
+// running our list: a freed slot can be reused by another effect)
+bool KeptAlive(const Live& l) {
+    if (!UnitAlive(l.unit)) return false;
+    if (!l.listCheck) return true;
+    void* lst = nullptr;
+    return Rd(l.unit + 0xF0, &lst) && lst == l.res;
+}
+void KeepFrame(double now) {
+    for (auto& l : g_live) {
+        if (!l.res || l.exits != AreaExitCount() || now < l.retry || l.respawns >= 200 || KeptAlive(l)) continue;   // (cap: no runaway)
+        l.retry = now + 0.5;   // at most twice a second
+        u8* u = SpawnAtOrigin(l.res, 30.f);   // LP1's scenery pre-warm (ScrList mPara2 30 on s104)
+        if (!u) continue;
+        l.unit = u;
+        void* lst = nullptr;
+        l.listCheck = Rd(u + 0xF0, &lst) && lst == l.res;
+        if (++l.respawns <= 3 || l.respawns % 20 == 0)
+            Lp1MissionLog("audit: kept LP1 effect ended by itself: spawned again (%d)", l.respawns);
+    }
 }
 void Se(int req) {
     char c[64];
@@ -309,7 +350,9 @@ void OnFrame(const char* stage, double now, float) {
         default: break;
         }
     }
-    // 3. our effect units end after 12 s (LP1's one-shot sets; a looping element would otherwise stay)
+    // 3. our effect units end after 12 s (LP1's one-shot sets; a looping element would otherwise stay); kept sets
+    //    (LP1's persistent ones, "keep") are spawned again when LP2 ends their unit (Lumen9 2026-11-29)
+    KeepFrame(now);
     for (size_t i = 0; i < g_live.size();) {
         if (now >= g_live[i].until) { if (g_live[i].exits == AreaExitCount()) Kill(g_live[i].unit); g_live.erase(g_live.begin() + i); }
         else i++;
@@ -339,7 +382,8 @@ void Lp1AuditInstall() {
     g_fxOn = GetPrivateProfileIntW(L"LP1Test", L"EntranceFx", fx, ini.c_str());
     g_hideRoof = GetPrivateProfileIntW(L"LP1Test", L"RoofAkridHidden", 1, ini.c_str());   // Crumble 2026-11-24
     g_uak01 = GetPrivateProfileIntW(L"LP1Test", L"LP1Uak01Spawns", 1, ini.c_str());
+    g_keep = GetPrivateProfileIntW(L"LP1Test", L"EntranceFxKeep", 1, ini.c_str());   // Lumen9 2026-11-29
     if (g_on > 0) HookCode((void*)kEntrance, (void*)hkEntrance, (void**)&oEntrance, "uAk00 roof entrance 0x00A03B00 (LP1 s104, Audit)");
     if (g_on > 0 || g_uak01) Lp1MissionAddHook(&kHook);
-    Log("lp1 audit: [LP1Test] Entrances=%d, EntranceFx=%d, LP1Uak01Spawns=%d", g_on, g_fxOn, g_uak01);
+    Log("lp1 audit: [LP1Test] Entrances=%d, EntranceFx=%d, EntranceFxKeep=%d, LP1Uak01Spawns=%d", g_on, g_fxOn, g_keep, g_uak01);
 }

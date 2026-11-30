@@ -173,6 +173,8 @@ def norm_ours(ev, stage):
             elif bank.upper().startswith("SEQ_BGS") or "\\sound\\amb" in p:
                 if k == "cue_sev":   # the bed's voice (its package); the zone's request (amb.srq) says the same
                     key = ("amb", bank.upper())
+            elif k == "cue_se" and bank.upper() == "SYSTEM_00":
+                key = ("menu", "SYSTEM_00:%s" % req)   # Sound10: LP1's system sounds (lpc\voice\SYSTEM_00: hint pages)
             elif k == "cue_se" and not unit_bank(bank):
                 key = ("se", "%s:%s" % (bank.upper(), req))
             elif k == "cue_sev" and not p.startswith("lpc\\"):

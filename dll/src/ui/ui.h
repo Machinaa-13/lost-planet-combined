@@ -7,6 +7,7 @@
 //   overlay.cpp  UiAddFonts, UiVisible, UiDraw, UiCapturing, UiKeyboardState, UiMouseState, UiMouseEvent
 #pragma once
 #include <windows.h>
+#include <string>  // Report 2026-11-29: BugNoteText
 
 struct IDXGISwapChain;
 
@@ -46,6 +47,17 @@ void UiHudLifeChanged(void* unit, float before, float after);
 void UiHudGameThread();
 int UiHudPlates(int what);
 void UiHudRayTest();
+
+// Report 2026-11-29: the bug report's one-line note box (ui_bugnote.cpp; the report itself: dev\bugreport.cpp).
+// BugNoteShow opens it (false = no box possible: our UI is off or the F11 overlay is open); while it is up our UI
+// captures input, the game gets none and every other key read sees nothing (bgcopy.cpp swallows them).
+// Enter saves the line, Esc skips; BugReportNoteDone (dev\bugreport.h) gets the result. BugNoteDraw: overlay.cpp, after UiDraw.
+bool BugNoteShow();
+bool BugNoteVisible();                  // up, or its closing key still held
+void BugNoteDraw();
+bool BugNoteInject(const char* text, int action);  // door "report type|enter|esc": text appended / 1 Enter / 2 Esc
+std::string BugNoteText();              // what is typed so far
+int BugNoteState();                     // 0 closed, 1 open, 2 closing (waiting for the key to come up)
 
 // Menus 2026-11-28: door menu.* (ui_menu.cpp): injected test input for our menus and their state
 namespace ui {

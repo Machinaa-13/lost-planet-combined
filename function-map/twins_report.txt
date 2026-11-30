@@ -1,0 +1,44 @@
+LP1 functions 24056 (non-thunk 23840); pairs 10314: high 7197, medium 1496, low 1621; changed twins (high/medium) 1000
+LP1 coverage: high 29.9%, any band 42.9% (of all LP1 functions)
+by method: vtable 2530, dti 1772, bsim 1385, callgraph 1045, lib_bsim 1028, lib_unique_string 852, lib_callgraph 487, unique_string 217, lib_dataref 189, exact_bytes 135, lib_exact_bytes 130, bsim_class 125, vtgap 112, callgap 71, bsim_1v 41, lib_callgap 32, hand 31, lib_exact_mnemonic 26, exact_mnemonic 20, callgraph_1v 16, dataref 13, lib_vtable 13, lib_thunk 10, unique_string_1v 8, vtable_1v 6, exact_bytes_1v 3, thunk 3, lib_vtgap 3, callgap_1v 3, lib_hand 2, lib_vtgap_1v 2, lib_vtable_1v 1, vtgap_1v 1, dataref_1v 1, lib_exact_bytes_1v 1
+
+hand-found pairs (twin_hand.csv), judged on the run without hand seeds (match.py --no-hand): verdict per pair
+  exact  0x00863900 <-> 0x00CE3FE0  right  low callgraph  (GreenEye2, T-ENG pickups at a part break)
+  exact  0x00756480 <-> 0x00A2A8B0  right  low vtable  (Sound9, uAk09 part hit (LP2 uAk09::vfunc_178))
+  family 0x006906D0 <-> 0x00D57650  missed    (Sound9, uOm862e family damage (LP1 called from vfunc_29) vs LP2 uOm862e::vfunc_35 Havok contact)
+  exact  0x00667A40 <-> 0x0080E310  right  high callgraph  (Crumble, Havok body from link layout)
+  exact  0x00660ED0 <-> 0x00808880  right  medium lib_bsim  (Crumble, push a Havok body)
+  exact  0x006612A0 <-> 0x00808C50  right  low lib_callgraph  (Crumble, read a body's position + rotation)
+  exact  0x0079EB00 <-> 0x00A718E0  right  low dataref  (Hive, uAk40 ceiling phase (LP1 slot 61 = LP2 vfunc_94))
+  exact  0x006ECA20 <-> 0x0095DF80  missed    (Hive, cThinkEmAk40 slot 15 = LP2 vfunc_19)
+  exact  0x00699BA0 <-> 0x00875070  missed    (Script, sVibMgr pad request)
+  exact  0x00699EA0 <-> 0x008756B0  missed    (Script, sVibMgr camera shake request)
+  exact  0x006BBD20 <-> 0x008F6390  WRONG  low bsim  (Script3, camera behind the player)
+  exact  0x0087CF70 <-> 0x00D0CE60  right  high vtable  (Hatch, uOm8317 update (LP2 vfunc_53))
+  exact  0x006AC470 <-> 0x008D8F30  right  low callgraph  (End0, empty T-ENG throws the pilot out of the VS)
+  exact  0x007A19E0 <-> 0x00A721C0  right  low callgraph  (Hive, uAk40 act (4 @) death)
+  exact  0x008DF0A0 <-> 0x00D57B90  right  low bsim_class  (Sound4, uOm862e break (LP1 vfunc_63))
+  exact  0x009A4320 <-> 0x00F75140  missed    (VsMove, VS get-off allowed check (mayRideOff))
+  exact  0x0082AC30 <-> 0x00C37BA0  right  medium bsim  (Squad, uHm41 act mode 2 hand signals (vfunc_94))
+  exact  0x0043AFB0 <-> 0x004D2420  missed    (collision.md, sCollision::attrFilter)
+  exact  0x004E3500 <-> 0x005CD450  missed    (effects.md, particle point start)
+  exact  0x00702340 <-> 0x009A9D70  right  medium bsim_1v  (lp1.md, uCharacter::requestAction = LP2 vfunc_58_setActionRequest)
+  exact  0x00734C90 <-> 0x00A03B00  right  low callgraph  (lp1.md, uAk00 roof entrance (state10))
+  exact  0x007A3370 <-> 0x00A74450  right  high vtable  (lp1.md, uAk15 rock rain (LP1 slot 466 = LP2 vfunc_485))
+  exact  0x0076DE20 <-> 0x00A45310  missed    (lp1.md, ACT 0x102)
+  exact  0x0076DB70 <-> 0x00A44F90  right  low callgraph  (lp1.md, ACT 0x102 child)
+  exact  0x006D8E50 <-> 0x00928DE0  missed    (units-and-characters.md, cThinkPlHm::onFootStep = LP2 cThink::onFootStep)
+  exact  0x0070E4D0 <-> 0x009C3CA0  missed    (units-and-characters.md, uCharacterBase::updateEnergy)
+  exact  0x008394A0 <-> 0x00C4DB90  right  high vtable  (units-and-characters.md, VS get-off human act (LP2 uHuman::vfunc_602))
+  exact  0x0087B120 <-> 0x00D0C870  right  medium callgap  (weapons.md, spawnCartridge (LP2 adds an argument))
+  exact  0x007BB9F0 <-> 0x00B16320  right  medium bsim  (effects.md, Akrid glow table set)
+  exact  0x007BB950 <-> 0x00B16230  right  low bsim_class  (effects.md, uAkrid::vfunc_216 = LP2 vfunc_77)
+  exact  0x0047D020 <-> 0x00577010  missed    (sound-system.md, SE request)
+  exact  0x0047D070 <-> 0x00577060  missed    (sound-system.md, SE request at a position)
+  exact  0x0047D0A0 <-> 0x00577090  missed    (sound-system.md, SE request attached)
+  family 0x008DD3F0 <-> 0x00D56230  missed    (lp1-missions.md, uOm862e fall flag rule)
+  exact  0x00716950 <-> 0x009D4210  missed    (lp1-rules/damage.md, damage core (LP1 0x00716C4C / LP2 0x009D49F8 same distance falloff); LP2 uCharacterBase::vfunc_151_damageStateCore)
+exact hand pairs 33: right 19, wrong 1, missed 13 -> precision 95%, recall 58%
+  band high   right 4 wrong 0
+  band medium right 5 wrong 0
+  band low    right 10 wrong 1

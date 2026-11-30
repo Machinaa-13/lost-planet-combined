@@ -20,7 +20,10 @@ import lp1_voice as V
 
 BANKS = [("m00_s220", "OM\\OM_8317\\OM_8317", "OM_8317", 0x7317),
          ("m00_s220", "OM\\OM_8318\\OM_8318", "OM_8318", 0x7318),
-         ("m10_s110", "OM\\OM_8300\\OM_8300", "OM_8300", 0x7300)]   # Hive2 2026-11-24: s111 iris, request 12 as it shuts
+         ("m10_s110", "OM\\OM_8300\\OM_8300", "OM_8300", 0x7300),   # Hive2 2026-11-24: s111 iris, request 12 as it shuts
+         # Sound10 2026-11-29: LP1's system sounds, for the hint pages (uIdExposition00 0x009590D0: request 1 when a
+         # page is drawn and when it is closed, 0 when pages 7 / 8 flip; src\lp1\lp1_hints.cpp)
+         ("core_eng", "SYSTEM\\SYSTEM_00\\SYSTEM_00", "SYSTEM_00", 0x7000)]
 
 
 def main():
