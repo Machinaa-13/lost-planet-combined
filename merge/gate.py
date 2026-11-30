@@ -513,8 +513,9 @@ def _args():
     ap.add_argument("--no-auto", action="store_true", help="--train: only the tags asked for (no 'auto' picks)")
     ap.add_argument("--auto-budget", type=float, default=180.0, help="'auto': seconds of past median scenario time "
                     "for its scored picks (changed scenarios, helper importers, core and explicit tags always run)")
-    ap.add_argument("--cold", action="store_true", help="no warm copies: every smoke installs + starts its copy and "
-                    "quits it at the end (default: gamecopy\\warm.py reuses a copy that already runs the build)")
+    ap.add_argument("--warm", action="store_true", help="--train (Turbo 2026-11-30, opt-in until it has run in a real "
+                    "train): gamecopy\\warm.py reuses a smoke copy that already runs the build, swaps lpc_game.dll when "
+                    "only the module changed, and leaves LP2p / LP2q running (parked) for the next train")
     ap.add_argument("--hud", action="store_true", help="also the HUD / menu screenshot check (smoke.py --hud)")
     ap.add_argument("--parallel-builds", action="store_true",
                     help="single run: build default and split at the same time (trains do by default)")

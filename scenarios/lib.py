@@ -227,14 +227,32 @@ class S:
 
     # ---------------------------------------------------------------- time and sampling
     def sleep(self, s):
-        """s seconds of game time: wall time at 1x, s / speed under run.py --speed (Turbo 2026-11-29)"""
-        time.sleep(s / self.speed)
+        """s seconds of game time: wall time at 1x; under run.py --speed it waits on the game clock (time.gameSeconds),
+        so it is exact whatever speed the copy really reaches (Turbo 2026-11-29/30: s223 makes ~2x of a 3x ask)"""
+        if self.speed == 1.0:
+            time.sleep(s)
+            return
+        g0, w0 = self.gnow(), time.time()
+        while time.time() - w0 < 2.0 * s + 10.0:
+            left = s - (self.gnow() - g0)
+            if left <= 0:
+                return
+            time.sleep(min(0.05, max(0.005, left / (2.0 * self.speed))))
 
     def sample(self, fn, seconds, every=0.05):
-        """[(t, fn())] for `seconds` of game time (wall time at 1x; t in game seconds under --speed)"""
+        """[(t, fn())] for `seconds` of game time (wall time at 1x; t = game seconds on the game clock under --speed)"""
         out, t0 = [], time.time()
-        while (time.time() - t0) * self.speed < seconds:
-            out.append(((time.time() - t0) * self.speed, fn()))
+        if self.speed == 1.0:
+            while time.time() - t0 < seconds:
+                out.append((time.time() - t0, fn()))
+                time.sleep(every)
+            return out
+        g0 = self.gnow()
+        while time.time() - t0 < 2.0 * seconds + 10.0:
+            g = self.gnow() - g0
+            if g >= seconds:
+                break
+            out.append((g, fn()))
             time.sleep(every / self.speed)
         return out
 

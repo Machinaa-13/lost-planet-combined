@@ -123,8 +123,50 @@ def drain_ring(call, side, buf):
 class Ours:
     name = "ours"
 
-    def __init__(self, copy):
+    def __init__(self, copy, speed=1.0, seed=0):
         self.copy = copy
+        # Turbo 2026-11-29: --speed x: the tour runs under the door's test-only `time speed x` (fixed game step).
+        # Every wait is then on the game clock (gsleep), every event's t is its game time gt (wall time in wt), so the
+        # json reads like a 1x tour: timeline.py / cues.py / audit.py compare it with LP1 unchanged. A stage that
+        # doesn't reach 1.2x (s104: ~0.7x even on an idle PC) falls back to normal speed (still on the game clock).
+        self.speed, self.seed, self.achieved = speed, seed, None
+
+    def gnow(self):
+        return float(self.c("time").get("game_seconds", 0.0))
+
+    def gsleep(self, s):
+        if self.speed == 1.0:
+            time.sleep(s)
+            return
+        g0, w0 = self.gnow(), time.time()
+        while time.time() - w0 < 2.0 * s + 10.0:
+            left = s - (self.gnow() - g0)
+            if left <= 0:
+                break
+            time.sleep(min(0.05, max(0.005, left / 4.0)))
+        if self.achieved is None and s >= 2.0:   # the first real wait measures what this stage reaches (no extra time)
+            self.achieved = (self.gnow() - g0) / max(0.001, time.time() - w0)
+            if self.achieved < 1.2:
+                self.c("time", "speed", "off")
+                print("ours: time speed %s reaches only %.2fx here: normal speed from now on (waits stay on the "
+                      "game clock)" % (self.speed, self.achieved))
+            else:
+                print("ours: time speed %s: %.2fx" % (self.speed, self.achieved))
+
+    def start_speed(self):
+        """after the load: seed, then `time speed x` (the first wait of 2+ s measures what the stage reaches)"""
+        if self.seed:
+            self.c("time", "seed", self.seed)
+        if self.speed == 1.0:
+            return
+        r = self.c("time", "speed", self.speed)
+        if not r.get("ok"):
+            print("ours: time speed %s refused (%s): normal speed" % (self.speed, r.get("error")))
+            self.achieved = 1.0
+
+    def stop_speed(self):
+        if self.speed != 1.0:
+            self.c("time", "speed", "off")
 
     def c(self, *a, **k):
         return D.call(*[str(x) for x in a], instance=self.copy, agent=AGENT, **k)
@@ -168,6 +210,7 @@ class Ours:
                 break
             time.sleep(0.5)
         time.sleep(4.0)   # the mission runtime moves you to the checkpoint and checks again ~1.5 s later
+        self.start_speed()   # Turbo 2026-11-29 (no-op at 1x without --seed)
         self.c("cheat", "god", "on")
         self.c("cheat", "notarget", "off" if NO_NOTARGET else "on")
         self.c("write", "shot.hideParty", "0")   # partners are parked below (party off): no ghost glow on you
@@ -198,7 +241,7 @@ class Ours:
         try:
             if int(D.call("read", "lp1.hintState", instance=self.copy, agent=AGENT).get("value", 0)) == 2:
                 D.call("write", "lp1.hintClose", "1", instance=self.copy, agent=AGENT)
-                time.sleep(0.5)
+                self.gsleep(0.5)
         except Exception:
             pass
         self.c("teleport", *p[:3])
@@ -210,7 +253,7 @@ class Ours:
         try:
             if int(float(self.c("read", "lp1.hintState").get("value", 0))) == 2:
                 self.c("write", "lp1.hintClose", 1)
-                time.sleep(1.0)
+                self.gsleep(1.0)
                 return "closed our LP1 hint screen (lp1.hintClose)"
         except Exception:
             pass
@@ -252,9 +295,9 @@ class Ours:
     def view(self, name, pose, fov, outdir):
         self.c("freecam", "on")
         self.c("freecam", "pose", *pose, fov)
-        time.sleep(1.2)
+        self.gsleep(1.2)
         a = self.c("shot")
-        time.sleep(1.0)
+        self.gsleep(1.0)
         self.c("freecam", "off")
         dst = os.path.join(outdir, "%s_ours.png" % name)
         if a.get("ok"):
@@ -275,7 +318,7 @@ class Ours:
             e = math.degrees(math.atan2(target[0] - p[0], target[2] - p[2])) - cam_yaw()
             return (e + 180) % 360 - 180
         self.c("teleport", *start)
-        time.sleep(1.5)
+        self.gsleep(1.5)
         t0 = time.time()
         while time.time() - t0 < 6 and abs(err_to(pos())) > 6:
             self.c("write", "dev.turn", max(-240, min(240, -err_to(pos()) * 4.0)))
@@ -284,19 +327,20 @@ class Ours:
         best, p = 1e9, pos()
         self.c("write", "dev.keys", 1)
         try:
-            t0 = time.time()
-            while time.time() - t0 < seconds:
+            t0, g0 = time.time(), (self.gnow() if self.speed != 1.0 else 0.0)
+            el = lambda: (self.gnow() - g0) if self.speed != 1.0 else time.time() - t0  # noqa: E731 game s
+            while el() < seconds:
                 p = pos()
                 d = math.hypot(target[0] - p[0], target[2] - p[2])
                 best = min(best, d)
                 if d < 110:
                     break
                 self.c("write", "dev.turn", max(-180, min(180, -err_to(p) * 3.0)))
-                time.sleep(0.1)
+                time.sleep(0.1 / self.speed)
         finally:
             self.c("write", "dev.keys", 0)
             self.c("write", "dev.turn", 0)
-        return {"reached": best < 110, "closest_cm": round(best), "end": p, "seconds": round(time.time() - t0, 1)}
+        return {"reached": best < 110, "closest_cm": round(best), "end": p, "seconds": round(el(), 1)}
 
     def kill(self, args):
         if args[0] == "group":
@@ -311,9 +355,15 @@ class Ours:
 
     def events(self):
         self.drain()
-        return list(self.buf) + self.log_events()
+        ev = list(self.buf)
+        if self.speed != 1.0:   # Turbo: t = game time (gt), the wall time kept in wt
+            for e in ev:
+                if "gt" in e and "wt" not in e:
+                    e["wt"], e["t"] = e.get("t"), e["gt"]
+        return ev + self.log_events()
 
     def status(self):
+        self.stop_speed()
         return self.c("status")
 
 
@@ -423,6 +473,7 @@ class Lp1:
 
 def run_side(side, stage, steps, outdir, settle):
     t0 = time.time()
+    gsleep = getattr(side, "gsleep", time.sleep)   # Turbo: ours under --speed waits on the game clock
     side.load(stage)
     res = {"side": side.name, "stage": stage, "started": time.strftime("%Y-%m-%d %H:%M:%S"), "snaps": {}, "views": {},
            "steps": []}
@@ -433,20 +484,20 @@ def run_side(side, stage, steps, outdir, settle):
             raise RuntimeError("work\\STOP")
         if k == "goto":
             side.goto(st[1])
-            time.sleep(settle)
+            gsleep(settle)
             if hasattr(side, "recover"):
                 r = side.recover(stage)
                 if r:
                     res.setdefault("notes", []).append("after goto %s: %s" % (st[1], r))
         elif k == "wait":
-            time.sleep(st[1])
+            gsleep(st[1])
         elif k == "snap":
             res["snaps"][st[1]] = side.units(st[2])
         elif k == "view":
             res["views"][st[1]] = {"pose": st[2], "fov": st[3], "png": side.view(st[1], st[2], st[3], outdir)}
         elif k == "kill":
             side.kill(st[1])
-            time.sleep(settle)
+            gsleep(settle)
         elif k == "walk":
             try:
                 res.setdefault("walks", {})[st[1]] = dict(side.walk(st[2][:3], st[2][3:6], st[3]), start=st[2][:3], target=st[2][3:6])
@@ -461,6 +512,8 @@ def run_side(side, stage, steps, outdir, settle):
         res.setdefault("notes", []).append("events lost: %s" % side.lost)
         print("%s: WARNING events lost: %s" % (side.name, side.lost))
     res["seconds"] = round(time.time() - t0, 1)
+    if getattr(side, "speed", 1.0) != 1.0 or getattr(side, "seed", 0):   # Turbo 2026-11-29
+        res["speed"], res["achieved_speed"], res["seed"] = side.speed, side.achieved, side.seed
     with open(os.path.join(outdir, "%s.json" % side.name), "w") as f:
         json.dump(res, f, indent=1)
     print("%s: %d snaps, %d views, %d events in %.0f s" % (side.name, len(res["snaps"]), len(res["views"]),
@@ -677,6 +730,10 @@ def main():
     ap.add_argument("--lp1", default=os.environ.get("LP1_INSTANCE", "LP1run"),
                     help="LP1 copy to drive (LP1run, LP1b..: make_lp1_copy.ps1; Mirror 2026-11-07)")
     ap.add_argument("--settle", type=float, default=4.0)
+    ap.add_argument("--speed", type=float, default=1.0, help="ours side under the door's `time speed x` (test-only "
+                    "fixed game step; waits on the game clock, event times in game seconds; falls back to 1x on a stage "
+                    "that doesn't reach 1.2x). LP1's side always runs at 1x")
+    ap.add_argument("--seed", type=int, default=0, help="ours side: `time seed n` after the load (LP2's random state)")
     ap.add_argument("--no-notarget", action="store_true", help="god only: enemies target you and fight as in play")
     ap.add_argument("--keep-lp1", action="store_true", help="leave LP1 running afterwards (else stop + save restore)")
     ap.add_argument("--out", help="output folder (default work/scratch/compare/<stage>); for a fresh ours run next to an older LP1 run, copy its lp1.json in")
@@ -689,7 +746,7 @@ def main():
     os.makedirs(outdir, exist_ok=True)
     steps = parse_views(a.views, stage) if a.views else default_tour(stage)
     if a.side in ("both", "ours"):
-        run_side(Ours(a.copy), stage, steps, outdir, a.settle)
+        run_side(Ours(a.copy, a.speed, a.seed), stage, steps, outdir, a.settle)
     if a.side in ("both", "lp1"):
         try:
             run_side(Lp1(), stage, steps, outdir, a.settle)

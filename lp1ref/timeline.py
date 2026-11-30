@@ -156,9 +156,43 @@ RX = [
 ]
 
 
+def ours_clock_fn(events):
+    """Turbo 2026-11-29: wall -> door clock for ours_log lines. A tour run under `time speed` (compare.py --speed:
+    events carry "wt", t is game time) gets a piecewise-linear map through every line seen in both the ring and LPC.log
+    (the game clock runs at another rate than the wall clock there); a normal run the constant offset as before."""
+    if not any("wt" in e for e in events):
+        off = ours_clock(events)
+        return None if off is None else (lambda w: w + off)
+    ring = {}
+    for e in events:
+        if e["kind"] == "lp1_log" and "t" in e:
+            ring.setdefault(e["text"].strip(), e["t"])
+    pts = []
+    for e in events:
+        if e["kind"] != "ours_log":
+            continue
+        w = wall(e["text"])
+        txt = re.sub(r"^lp1 mission: ", "", strip_wall(e["text"])).strip()
+        if w is not None and txt in ring:
+            pts.append((w, ring[txt]))
+    pts = sorted(set(pts))
+    if len(pts) < 2:
+        off = ours_clock(events)
+        return None if off is None else (lambda w: w + off)
+
+    def f(w):
+        if w <= pts[0][0]:
+            return pts[0][1] + (w - pts[0][0])
+        for (w0, t0), (w1, t1) in zip(pts, pts[1:]):
+            if w <= w1:
+                return t0 + (t1 - t0) * ((w - w0) / (w1 - w0) if w1 > w0 else 0.0)
+        return pts[-1][1] + (w - pts[-1][0])
+    return f
+
+
 def norm_ours(ev, stage):
     out = []
-    off = ours_clock(ev)
+    clock = ours_clock_fn(ev)
     bgm = stage_music(stage)
     seen_txt = set()
     for e in ev:
@@ -166,9 +200,9 @@ def norm_ours(ev, stage):
         t = e.get("t")
         if k == "ours_log":
             w = wall(e["text"])
-            if w is None or off is None:
+            if w is None or clock is None:
                 continue
-            t = w + off
+            t = clock(w)
             txt = strip_wall(e["text"])
             txt = re.sub(r"^lp1 mission: ", "", txt).strip()
             # lines that also came through the door ring are taken from there

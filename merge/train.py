@@ -832,7 +832,7 @@ class Train:
 
     # -- warm copies (Turbo 2026-11-29, gamecopy/warm.py)
     def warm_on(self):
-        return not getattr(self.a, "cold", False)
+        return bool(getattr(self.a, "warm", False))   # opt-in (gate.py --warm) until it has run in a real train
 
     def warm_running(self, copy, pids):
         """The copy's game was started by warm.py (pid recorded in LPC.build.json): ours to reuse, not someone's."""
@@ -1043,10 +1043,16 @@ class Train:
             for t in explicit:
                 fs = self._list_tags(tree, t, stage)
                 (broad if len(fs) > AUTO_BROAD else narrow).extend(f for f in fs if f not in narrow and f not in broad)
-            import depmap
-            dm = depmap.DepMap(self.a.wt, os.path.join(stage, "scenarios", "suite"))
-            files, hunks = depmap.changed_files(self.a.wt, self.main, commit or "HEAD")
-            sel = dm.select(files, hunks, getattr(self.a, "auto_budget", AUTO_BUDGET), must=narrow, within=broad)
+            try:
+                import depmap
+                dm = depmap.DepMap(self.a.wt, os.path.join(stage, "scenarios", "suite"))
+                files, hunks = depmap.changed_files(self.a.wt, self.main, commit or "HEAD")
+                sel = dm.select(files, hunks, getattr(self.a, "auto_budget", AUTO_BUDGET), must=narrow, within=broad)
+            except Exception as e:  # noqa: BLE001  never let the picker break a train: the tags as before
+                self.say("  WARN scenarios auto failed (%s: %s): only the tags %s" % (type(e).__name__, e, explicit))
+                lst = narrow + [b for b in broad if b not in narrow]
+                self.scen_lists[key] = lst
+                return lst
             lst = depmap.ordered(dm, sel)
             for f in narrow:   # an explicit tag's scenario the depmap doesn't know (OPT_IN etc.): still runs
                 if f not in lst:
