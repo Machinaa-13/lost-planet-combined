@@ -33,7 +33,7 @@ void SpikeAttachDevice(IDXGISwapChain* sc);  // window.cpp: D3D11 Create* counte
 void DkNoteResource(const char* cls, const char* path, unsigned flags, double ms);  // lp1_redirect.cpp hkGetResource (outermost call)
 bool DkResourceTiming();                // lp1_redirect.cpp: time getResource at all (spike watch on)
 door::Json SpikeRead(int n);            // door: read spikes
-door::Json SpikeCommand(const std::vector<std::string>& args);  // door: spikes [read|test <ms>|reset]
+door::Json SpikeCommand(const std::vector<std::string>& args);  // door: spikes [read|test <ms>|reset|selftest [N]]
 void SpikeSafePoint();                  // dev\warp.cpp hkAreaMove: a queued forced spike (door spikes test <ms>)
 unsigned long long DkGameTid();         // the game thread (0 before the first area update)
 

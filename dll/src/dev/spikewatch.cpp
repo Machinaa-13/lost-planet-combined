@@ -120,16 +120,51 @@ int g_nSamp;
 std::string g_lockSeen[4];
 int g_lockCount[4], g_lockRounds;
 
-struct Target { DWORD tid; HANDLE h; const char* role; };
-
-HANDLE OpenT(DWORD tid) {
-    static std::unordered_map<DWORD, HANDLE> cache;   // sampler thread only
-    auto it = cache.find(tid);
-    if (it != cache.end()) return it->second;
-    HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid);
-    cache[tid] = h;
-    return h;
+// A thread sampled in one late frame (DebugKit2 2026-11-30, after LP2m's sampler crash). Opened fresh for that frame
+// and closed after it: never a cached handle (a thread id is reused by a new thread once the old one exits). Sampled
+// only while it is alive (exit code STILL_ACTIVE) and only inside its own stack: [low, base) from its TEB (NT_TIB
+// StackBase +4, DeallocationStack +0xE0C), so the stack copy never leaves the thread's stack.
+struct Target { DWORD tid; HANDLE h; const char* role; DWORD stackBase, stackLow; };
+typedef LONG(NTAPI* NtQIT_t)(HANDLE, int, PVOID, ULONG, PULONG);
+struct TBI { LONG ExitStatus; PVOID TebBaseAddress; DWORD pid, tid; ULONG_PTR Affinity; LONG Priority, BasePriority; };
+NtQIT_t NtQit() {
+    static NtQIT_t q = (NtQIT_t)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread");
+    return q;
 }
+bool Rpm(DWORD a, void* out, SIZE_T n) {   // never raises: a bad address just fails
+    SIZE_T got = 0;
+    return a && ReadProcessMemory(GetCurrentProcess(), (void*)(uintptr_t)a, out, n, &got) && got == n;
+}
+bool StackRange(HANDLE h, DWORD* base, DWORD* low) {
+    TBI tbi{};
+    NtQIT_t q = NtQit();
+    if (!q || q(h, 0, &tbi, sizeof(tbi), nullptr) < 0 || !tbi.TebBaseAddress) return false;
+    DWORD teb = (DWORD)(uintptr_t)tbi.TebBaseAddress, tib[3] = {}, dealloc = 0;
+    if (!Rpm(teb, tib, sizeof(tib))) return false;
+    Rpm(teb + 0xE0C, &dealloc, 4);
+    DWORD b = tib[1], lim = tib[2], lo = dealloc && dealloc < lim ? dealloc : lim;
+    if (!b || !lo || b <= lo || b - lo > 0x10000000) return false;   // not a plausible stack: don't sample it
+    *base = b;
+    *low = lo;
+    return true;
+}
+bool OpenTarget(DWORD tid, const char* role, Target* t) {
+    *t = {tid, nullptr, role, 0, 0};
+    if (!tid || tid == GetCurrentThreadId()) return false;
+    HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid);
+    if (!h) return false;
+    DWORD code = 0;
+    if (!GetExitCodeThread(h, &code) || code != STILL_ACTIVE || !StackRange(h, &t->stackBase, &t->stackLow)) {
+        CloseHandle(h);
+        return false;
+    }
+    t->h = h;
+    return true;
+}
+void CloseTargets(Target* t, int n) {
+    for (int i = 0; i < n; i++) if (t[i].h) { CloseHandle(t[i].h); t[i].h = nullptr; }
+}
+volatile LONG g_analyseFaults, g_samplerFaults;
 
 bool IsExecImage(DWORD a) {
     MEMORY_BASIC_INFORMATION mi;
@@ -146,12 +181,7 @@ constexpr int kWorkers = 8;
 DWORD g_workers[kWorkers];
 int g_nWorkers;
 double g_workersAt;
-typedef LONG(NTAPI* NtQIT_t)(HANDLE, int, PVOID, ULONG, PULONG);
-struct TBI { LONG ExitStatus; PVOID TebBaseAddress; DWORD pid, tid; ULONG_PTR Affinity; LONG Priority, BasePriority; };
-
 void DiscoverWorkers(DWORD gt, DWORD pt) {
-    static NtQIT_t q = (NtQIT_t)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread");
-    if (!q) return;
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
     if (snap == INVALID_HANDLE_VALUE) return;
     DWORD pid = GetCurrentProcessId(), me = GetCurrentThreadId();
@@ -159,55 +189,75 @@ void DiscoverWorkers(DWORD gt, DWORD pt) {
     THREADENTRY32 te{sizeof(te)};
     for (BOOL ok = Thread32First(snap, &te); ok && n < kWorkers; ok = Thread32Next(snap, &te)) {
         if (te.th32OwnerProcessID != pid || te.th32ThreadID == me || te.th32ThreadID == gt || te.th32ThreadID == pt) continue;
-        HANDLE h = OpenT(te.th32ThreadID);
-        TBI tbi{};
-        if (!h || q(h, 0, &tbi, sizeof(tbi), nullptr) < 0 || !tbi.TebBaseAddress) continue;
-        DWORD base = 0;
-        SIZE_T got = 0;
-        if (!ReadProcessMemory(GetCurrentProcess(), (BYTE*)tbi.TebBaseAddress + 4, &base, 4, &got) || !base) continue;
+        Target t;
+        if (!OpenTarget(te.th32ThreadID, "worker", &t)) continue;   // alive, with a plausible stack
         static DWORD top[1024];
-        if (!ReadProcessMemory(GetCurrentProcess(), (void*)(uintptr_t)(base - sizeof(top)), top, sizeof(top), &got)) continue;
-        for (int i = 0; i < 1024; i++)
-            if (top[i] > 0x0045C910 && top[i] < 0x0045C964) { g_workers[n++] = te.th32ThreadID; break; }
+        if (t.stackBase - t.stackLow >= sizeof(top) && Rpm(t.stackBase - sizeof(top), top, sizeof(top)))
+            for (int i = 0; i < 1024; i++)
+                if (top[i] > 0x0045C910 && top[i] < 0x0045C964) { g_workers[n++] = te.th32ThreadID; break; }
+        CloseTargets(&t, 1);
     }
     CloseHandle(snap);
     g_nWorkers = n;
 }
 
-void SampleOne(const Target& t, BYTE idx) {
-    if (!t.h || g_nSamp >= kMaxSamples) return;
-    CONTEXT c{};
-    c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
-    static DWORD stack[512];
-    SIZE_T got = 0;
-    if (SuspendThread(t.h) == (DWORD)-1) return;
-    BOOL okc = GetThreadContext(t.h, &c);
-    if (okc && !ReadProcessMemory(GetCurrentProcess(), (void*)(uintptr_t)c.Esp, stack, sizeof(stack), &got))
-        if (!ReadProcessMemory(GetCurrentProcess(), (void*)(uintptr_t)c.Esp, stack, 512, &got)) got = 0;
-    ResumeThread(t.h);
-    if (!okc) return;
-    // --- the thread runs again: analyse the copy
-    Sample& s = g_samp[g_nSamp++];
+// The return addresses of one sample, from a copy of the stack (pure: no shared state, no reads outside `st`).
+// LP2m 2026-11-30 14:48:05 crashed here: a thread had EBP = 0xFFFFFFFF, the old test "bp + 8 <= esp + words * 4"
+// wrapped around and stack[(bp - esp) / 4] read 0x2D9776C4. All bounds are offsets from esp now.
+void Analyse(DWORD eip, DWORD esp, DWORD ebp, const DWORD* st, DWORD words, BYTE idx, Sample& s) {
     s.thr = idx;
-    s.eip = c.Eip;
+    s.eip = eip;
     s.n = 0;
-    DWORD words = (DWORD)(got / 4);
-    DWORD bp = c.Ebp;
-    for (int i = 0; i < 6 && s.n < 6 && bp >= c.Esp && bp + 8 <= c.Esp + words * 4; i++) {  // EBP chain inside the copy
-        DWORD k = (bp - c.Esp) / 4;
-        DWORD next = stack[k], ret = stack[k + 1];
+    DWORD bp = ebp;
+    for (int i = 0; i < 6 && s.n < 6; i++) {   // EBP chain inside the copy
+        if (words < 2 || bp < esp) break;
+        DWORD off = bp - esp;                   // bp >= esp: no wrap
+        if ((off & 3) || off / 4 > words - 2) break;   // both words [k], [k + 1] inside the copy
+        DWORD k = off / 4;
+        DWORD next = st[k], ret = st[k + 1];
         if (!IsExecImage(ret)) break;
         s.chain[s.n++] = ret;
         if (next <= bp) break;
         bp = next;
     }
     for (DWORD k = 0; k < words && s.n < 6; k++) {  // FPO code: scan for return addresses into LP2 / our DLL
-        DWORD v = stack[k];
+        DWORD v = st[k];
         if (!DkInOurCode(v)) continue;
         bool dup = false;
         for (int j = 0; j < s.n; j++) dup |= s.chain[j] == v;
         if (!dup && DkAfterCall(v)) s.chain[s.n++] = v;
     }
+}
+
+// One sample of one thread into `s` (false: none taken). While the thread is suspended only GetThreadContext and one
+// ReadProcessMemory of its own stack run (they fail instead of raising; no lock, no allocation, no log), and the
+// __finally resumes it whatever happens. The analysis runs after the resume, guarded: a fault there drops the sample.
+bool SampleInto(const Target& t, BYTE idx, Sample& s, DWORD* buf /* 512 */) {
+    if (!t.h) return false;
+    CONTEXT c{};
+    c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+    SIZE_T got = 0;
+    BOOL okc = FALSE;
+    if (SuspendThread(t.h) == (DWORD)-1) return false;   // exited (or exiting): leave it alone
+    __try {
+        okc = GetThreadContext(t.h, &c);
+        if (okc && c.Esp >= t.stackLow && c.Esp < t.stackBase) {
+            SIZE_T len = t.stackBase - c.Esp;
+            if (len > 2048) len = 2048;
+            len &= ~(SIZE_T)3;
+            if (!ReadProcessMemory(GetCurrentProcess(), (void*)(uintptr_t)c.Esp, buf, len, &got)) got = 0;
+        }
+    } __finally {
+        ResumeThread(t.h);
+    }
+    if (!okc) return false;
+    __try {
+        Analyse(c.Eip, c.Esp, c.Ebp, buf, (DWORD)(got / 4), idx, s);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        InterlockedIncrement(&g_analyseFaults);
+        return false;
+    }
+    return true;
 }
 
 void WaitMs(HANDLE timer, int ms) {
@@ -526,6 +576,88 @@ door::Json SpikeJ(const SpikeRec& s) {
 }
 
 // ---------------------------------------------------------------- the sampler thread
+void SampleLateFrame(unsigned long long seq, HANDLE timer) {
+    // a late frame: sample it until it ends
+    // the sampled threads, opened fresh for this frame (alive, stack range from the TEB), closed at the end
+    Target tg[10];
+    int nt = 0;
+    DWORD gt = g_gameTid, pt = g_presentTid;
+    if (gt) nt += OpenTarget(gt, "game", &tg[nt]);
+    else if (pt) nt += OpenTarget(pt, "present", &tg[nt]);  // slot 0 = "game" in the blame (no game thread seen yet)
+    if (!nt) return;                                       // the game thread is gone: nothing to blame
+    if (pt && pt != gt && nt < 4) nt += OpenTarget(pt, "present", &tg[nt]);
+    double now = FtNowMs();
+    for (int i = 0; i < 2 && nt < 4; i++) {
+        DWORD t = g_ioTid[i];
+        if (t && now - g_ioSeen[i] < 10000 && t != gt && t != pt) nt += OpenTarget(t, "io", &tg[nt]);
+    }
+    if (!g_nWorkers && now - g_workersAt > 10000) { g_workersAt = now; DiscoverWorkers(gt, pt); }  // none known yet
+    for (int i = 0; i < g_nWorkers && nt < 10; i++) {
+        DWORD t = g_workers[i];
+        bool dup = false;
+        for (int k = 0; k < nt; k++) dup |= tg[k].tid == t;
+        if (!dup) nt += OpenTarget(t, "worker", &tg[nt]);
+    }
+    g_nSamp = 0;
+    FILETIME i0, k0, u0, i1, k1, u1;
+    BOOL haveCpu = GetSystemTimes(&i0, &k0, &u0);
+    double sampleT0 = FtNowMs();
+    g_lockRounds = 0;
+    for (int i = 0; i < 4; i++) { g_lockSeen[i].clear(); g_lockCount[i] = 0; }
+    int rounds = 0;
+    while ((unsigned long long)g_seq == seq && g_on) {
+        if (g_nSamp + nt <= kMaxSamples) {
+            static DWORD buf[512];
+            for (int i = 0; i < nt; i++)
+                if (g_nSamp < kMaxSamples && SampleInto(tg[i], (BYTE)i, g_samp[g_nSamp], buf)) g_nSamp++;
+            char lk[300] = "";
+            Lp2LockOwners(lk, sizeof(lk));   // after the resume: plain reads of LP2's three locks
+            g_lockRounds++;
+            if (lk[0] && strncmp(lk, "none", 4) != 0) {
+                // "sSound queue +0x3CEF0 owner 43872 depth 1, ...": keep the locks another thread owns (the
+                // game thread may be waiting for them), without the depth
+                for (char* seg = lk; seg && *seg;) {
+                    char* next = strstr(seg, ", ");
+                    if (next) { *next = 0; next += 2; }
+                    char* ow = strstr(seg, " owner ");
+                    DWORD owner = ow ? strtoul(ow + 7, nullptr, 10) : 0;
+                    char* dp = strstr(seg, " depth ");
+                    if (dp) *dp = 0;
+                    if (owner && owner != gt) {
+                        int k = 0;
+                        for (; k < 4 && !g_lockSeen[k].empty() && g_lockSeen[k] != seg; k++) {}
+                        if (k < 4) { if (g_lockSeen[k].empty()) g_lockSeen[k] = seg; g_lockCount[k]++; }
+                    }
+                    seg = next;
+                }
+            }
+        }
+        rounds++;
+        WaitMs(timer, rounds > 1500 ? 5 : g_everyMs);   // a very long frame (a load): fewer samples after 1.5 s
+    }
+    g_sampledFrames++;
+    g_sampledMs = FtNowMs() - sampleT0;
+    g_sysCpu = 0;
+    if (haveCpu && GetSystemTimes(&i1, &k1, &u1)) {   // kernel time includes idle
+        double idle = (double)(Ft(i1) - Ft(i0)), total = (double)(Ft(k1) - Ft(k0) + Ft(u1) - Ft(u0));
+        g_sysCpu = total > 0 ? 100.0 * (total - idle) / total : 0;
+    }
+    // the frame ended: its record (DkFrameBoundary wrote it before bumping g_seq)
+    const FrameRec& r = g_rec[seq & 7];
+    if (r.seq == seq && r.ms >= g_logMs) {
+        FrameRec copy = r;
+        Report(copy, tg, nt);
+    }
+    CloseTargets(tg, nt);
+}
+
+DWORD g_lastSamplerCode;
+int SamplerFilter(DWORD code) { g_lastSamplerCode = code; return EXCEPTION_EXECUTE_HANDLER; }
+bool SafeSampleLateFrame(unsigned long long seq, HANDLE timer) {   // no C++ objects here (__try)
+    __try { SampleLateFrame(seq, timer); return true; }
+    __except (SamplerFilter(GetExceptionCode())) { return false; }
+}
+
 DWORD WINAPI Sampler(void*) {
     // above the game's threads: with many copies on the CPU a normal-priority sampler got 14 samples in a 714 ms frame
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
@@ -544,72 +676,11 @@ DWORD WINAPI Sampler(void*) {
             else { g_workersAt = FtNowMs(); DiscoverWorkers(g_gameTid, g_presentTid); }
         }
         if ((unsigned long long)g_seq != seq || !st || FtNowMs() - st < g_sampleMs) continue;
-        // a late frame: sample it until it ends
-        Target tg[10];
-        int nt = 0;
-        DWORD gt = g_gameTid, pt = g_presentTid;
-        if (gt) tg[nt++] = {gt, OpenT(gt), "game"};
-        else if (pt) tg[nt++] = {pt, OpenT(pt), "present"};  // slot 0 = "game" in the blame (no game thread seen yet)
-        if (pt && pt != gt && nt < 4) tg[nt++] = {pt, OpenT(pt), "present"};
-        double now = FtNowMs();
-        for (int i = 0; i < 2 && nt < 4; i++) {
-            DWORD t = g_ioTid[i];
-            if (t && now - g_ioSeen[i] < 10000 && t != gt && t != pt && t != GetCurrentThreadId()) tg[nt++] = {t, OpenT(t), "io"};
-        }
-        if (!g_nWorkers && now - g_workersAt > 10000) { g_workersAt = now; DiscoverWorkers(gt, pt); }  // none known yet
-        for (int i = 0; i < g_nWorkers && nt < 10; i++) {
-            DWORD t = g_workers[i];
-            bool dup = false;
-            for (int k = 0; k < nt; k++) dup |= tg[k].tid == t;
-            if (!dup) tg[nt++] = {t, OpenT(t), "worker"};
-        }
-        g_nSamp = 0;
-        FILETIME i0, k0, u0, i1, k1, u1;
-        BOOL haveCpu = GetSystemTimes(&i0, &k0, &u0);
-        double sampleT0 = FtNowMs();
-        g_lockRounds = 0;
-        for (int i = 0; i < 4; i++) { g_lockSeen[i].clear(); g_lockCount[i] = 0; }
-        int rounds = 0;
-        while ((unsigned long long)g_seq == seq && g_on) {
-            if (g_nSamp + nt <= kMaxSamples) {
-                for (int i = 0; i < nt; i++) SampleOne(tg[i], (BYTE)i);
-                char lk[300] = "";
-                Lp2LockOwners(lk, sizeof(lk));   // after the resume: plain reads of LP2's three locks
-                g_lockRounds++;
-                if (lk[0] && strncmp(lk, "none", 4) != 0) {
-                    // "sSound queue +0x3CEF0 owner 43872 depth 1, ...": keep the locks another thread owns (the
-                    // game thread may be waiting for them), without the depth
-                    for (char* seg = lk; seg && *seg;) {
-                        char* next = strstr(seg, ", ");
-                        if (next) { *next = 0; next += 2; }
-                        char* ow = strstr(seg, " owner ");
-                        DWORD owner = ow ? strtoul(ow + 7, nullptr, 10) : 0;
-                        char* dp = strstr(seg, " depth ");
-                        if (dp) *dp = 0;
-                        if (owner && owner != gt) {
-                            int k = 0;
-                            for (; k < 4 && !g_lockSeen[k].empty() && g_lockSeen[k] != seg; k++) {}
-                            if (k < 4) { if (g_lockSeen[k].empty()) g_lockSeen[k] = seg; g_lockCount[k]++; }
-                        }
-                        seg = next;
-                    }
-                }
-            }
-            rounds++;
-            WaitMs(timer, rounds > 1500 ? 5 : g_everyMs);   // a very long frame (a load): fewer samples after 1.5 s
-        }
-        g_sampledFrames++;
-        g_sampledMs = FtNowMs() - sampleT0;
-        g_sysCpu = 0;
-        if (haveCpu && GetSystemTimes(&i1, &k1, &u1)) {   // kernel time includes idle
-            double idle = (double)(Ft(i1) - Ft(i0)), total = (double)(Ft(k1) - Ft(k0) + Ft(u1) - Ft(u0));
-            g_sysCpu = total > 0 ? 100.0 * (total - idle) / total : 0;
-        }
-        // the frame ended: its record (DkFrameBoundary wrote it before bumping g_seq)
-        const FrameRec& r = g_rec[seq & 7];
-        if (r.seq == seq && r.ms >= g_logMs) {
-            FrameRec copy = r;
-            Report(copy, tg, nt);
+        if (!SafeSampleLateFrame(seq, timer)) {
+            LONG n = InterlockedIncrement(&g_samplerFaults);
+            Log("spike watch: fault 0x%08lX in the sampler (frame %llu skipped, %ld so far)%s", g_lastSamplerCode, seq, n,
+                n >= 3 ? "; sampling stops (read spikes: sampler_faults)" : "");
+            if (n >= 3) for (;;) Sleep(INFINITE);   // the frame counters / scopes stay; no more stack sampling
         }
     }
 }
@@ -824,12 +895,107 @@ door::Json SpikeRead(int n) {
     o["frame_boundary_max_us"] = std::floor(g_fbMaxMs * 1000.0 * 10 + 0.5) / 10;
     o["scopes_registered"] = (long)g_nScopes;
     o["sampler_cpu_ms"] = std::floor(ThreadCpuMs(g_samplerThread) * 10 + 0.5) / 10;
+    o["sampler_faults"] = (long)g_samplerFaults;     // DebugKit2: faults caught around a sampled frame (3 = sampling stopped)
+    o["analyse_faults"] = (long)g_analyseFaults;     // samples dropped because their analysis faulted
     j["overhead"] = o;
+    return j;
+}
+
+// ---------------------------------------------------------------- self test (DebugKit2 2026-11-30)
+// The LP2m crash case on purpose: a thread spinning with EBP = 0xFFFFFFFF (and other bad frame pointers) is sampled
+// N times through the real SampleInto path; the sampler must take every sample without a fault. Then a thread that
+// exits while it is being sampled (handle opened, thread gone before the next round).
+namespace {
+volatile LONG g_stStop, g_stRunning;
+volatile DWORD g_stEbp;
+#pragma warning(push)
+#pragma warning(disable : 4731)  // EBP changed by inline asm: on purpose, restored before the function returns
+DWORD WINAPI EbpThread(void*) {
+    InterlockedExchange(&g_stRunning, 1);
+    __asm {
+        push ebp
+        mov ebp, g_stEbp
+    spin:
+        pause
+        cmp g_stStop, 0
+        je spin
+        pop ebp
+    }
+    return 0;
+}
+#pragma warning(pop)
+DWORD WINAPI ShortThread(void*) { Sleep(30); return 0; }
+}  // namespace
+
+door::Json SpikeSelfTest(int n) {
+    door::Json j = door::Json::Object();
+    j["ok"] = true;
+    door::Json cases = door::Json::Array();
+    static const DWORD ebps[] = {0xFFFFFFFFu, 0xFFFFFFF8u, 0xFFFFFFFCu, 0x00000000u, 0x7FFFFFFFu, 0x80000001u};
+    static DWORD buf[512];
+    bool all = true;
+    for (DWORD e : ebps) {
+        g_stStop = 0;
+        g_stRunning = 0;
+        g_stEbp = e;
+        DWORD tid = 0;
+        HANDLE th = CreateThread(nullptr, 64 * 1024, EbpThread, nullptr, 0, &tid);
+        for (int i = 0; i < 200 && !g_stRunning; i++) Sleep(1);
+        Sleep(2);
+        Target t;
+        int taken = 0, tried = 0;
+        LONG f0 = g_analyseFaults;
+        bool opened = OpenTarget(tid, "selftest", &t);
+        for (int i = 0; opened && i < n; i++) {
+            Sample s;
+            tried++;
+            if (SampleInto(t, 0, s, buf)) taken++;
+        }
+        CloseTargets(&t, 1);
+        InterlockedExchange(&g_stStop, 1);
+        if (th) { WaitForSingleObject(th, 2000); CloseHandle(th); }
+        door::Json c = door::Json::Object();
+        char h[16];
+        _snprintf_s(h, _TRUNCATE, "0x%08lX", e);
+        c["ebp"] = h;
+        c["opened"] = opened;
+        c["samples"] = taken;
+        c["of"] = tried;
+        c["analyse_faults"] = (long)(g_analyseFaults - f0);
+        bool ok = opened && taken == tried && g_analyseFaults == f0;
+        all &= ok;
+        c["ok"] = ok;
+        cases.push(c);
+    }
+    // a thread that exits between rounds: SuspendThread fails, no sample, no fault
+    {
+        DWORD tid = 0;
+        HANDLE th = CreateThread(nullptr, 64 * 1024, ShortThread, nullptr, 0, &tid);
+        Target t;
+        bool opened = OpenTarget(tid, "selftest", &t);
+        int taken = 0, tried = 0;
+        double t0 = FtNowMs();
+        while (opened && FtNowMs() - t0 < 120) { Sample s; tried++; if (SampleInto(t, 0, s, buf)) taken++; Sleep(1); }
+        CloseTargets(&t, 1);
+        if (th) { WaitForSingleObject(th, 2000); CloseHandle(th); }
+        door::Json c = door::Json::Object();
+        c["case"] = "thread exits while sampled";
+        c["opened"] = opened;
+        c["samples_while_alive"] = taken;
+        c["rounds"] = tried;
+        c["ok"] = opened && taken > 0 && taken < tried;
+        all &= opened;
+        cases.push(c);
+    }
+    j["cases"] = cases;
+    j["pass"] = all;
+    Log("spike watch: self test %s (bad frame pointers 0xFFFFFFFF ... sampled %d times each; an exiting thread)", all ? "PASS" : "FAIL", n);
     return j;
 }
 
 door::Json SpikeCommand(const std::vector<std::string>& args) {
     std::string sub = args.empty() ? "read" : args[0];
+    if (sub == "selftest") return SpikeSelfTest(args.size() > 1 ? atoi(args[1].c_str()) : 500);
     if (sub == "test") {
         int ms = args.size() > 1 ? atoi(args[1].c_str()) : 250;
         if (ms < 1 || ms > 5000) ms = 250;

@@ -693,7 +693,7 @@ door::Json DebugKitCommand(const std::string& cmd, const std::vector<std::string
         j["memory_watch"] = g_memOn;
         j["first_chance"] = g_fcOn;
         j["spike_watch"] = DkSpikeOn();
-        j["commands"] = "memory [log]; faults [test]; spikes [read N|test <ms>|reset]; netlog [status|on|off|tail N]; "
+        j["commands"] = "memory [log]; faults [test]; spikes [read N|test <ms>|reset|selftest [N]]; netlog [status|on|off|tail N]; "
                         "read memory|faults|spikes";
         return j;
     }

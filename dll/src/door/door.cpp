@@ -72,7 +72,7 @@ const char* kHelp =
     "vsmodel [status]|joints <unit addr|you>; "  // VsModel2 2026-11-26: LP1 VS models, joint dump  // Geo 2026-11-26: LP1 SceneBox effect colour per zone
     "time pause [all]|resume|step [N] [dt]|scale <0.05..8>|uncap on|off|read; "  // Clock 2026-11-06
     "read frametimes; frametimes reset; "  // Smooth 2026-11-06
-    "read memory|faults|spikes|netlog; memory [log]; faults [test]; spikes [read N|test <ms>|reset]; netlog [status|on|off|tail N]; debugkit; "  // DebugKit 2026-11-29
+    "read memory|faults|spikes|netlog; memory [log]; faults [test]; spikes [read N|test <ms>|reset|selftest [N]]; netlog [status|on|off|tail N]; debugkit; "  // DebugKit 2026-11-29
     "rdoc status|capture [name] [frames]; "  // Rig 2026-11-24 ([Dev] RenderDoc=1 copies)
     "read player.<field>|unit:<ref>.<field>|@g_<global>.<field>|@0xADDR:<Class>.<field> (-> follows pointers); fields-of <class|player|unit:ref> [filter]; "  // Probe 2026-11-06
     "units [--kind HVAOW|all] [--near M] [--class uEm*|uHuman] [--fields a,b] [--limit N] [--line N] [--dead]; events [since <seq>|seq] [--kind k1,k2*] [--match k=v] [--limit N]; probe status; "  // Probe 2026-11-06

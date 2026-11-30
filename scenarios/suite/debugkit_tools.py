@@ -85,6 +85,14 @@ def run(s):
     else:
         s.check("spike watch on in this copy ([Dev] SpikeWatch / NoActivate=1)", False)
 
+    # 3b. DebugKit2 2026-11-30: the sampler on threads with bad frame pointers (LP2m's crash: EBP = 0xFFFFFFFF) and on a
+    # thread that exits while it is sampled: every sample taken, no fault, the game goes on
+    if st.get("spike_watch"):
+        t = s.ok("spikes", "selftest", 300)
+        bad = [c for c in t.get("cases", []) if not c.get("ok")]
+        s.check("sampler self test: EBP 0xFFFFFFFF / 0xFFFFFFF8 / 0 ... and an exiting thread sampled without a fault",
+                t.get("pass") and not bad, bad=bad[:2])
+
     # 4. LP2 net log
     was = s.call("netlog").get("on")
     on = s.call("netlog", "on")
