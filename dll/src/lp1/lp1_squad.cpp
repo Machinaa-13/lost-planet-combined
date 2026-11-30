@@ -728,7 +728,13 @@ void VsFrame(Member& m, float dt, double now) {
 // 1.7 % of its life a round). LP2's uWp30 rounds take ~0.4 % of LP2's uAk09 (life 2000) each, so the same LP1 fight
 // lasted 18 s here. [LP1Test] SquadDamageScale (default 4.5) multiplies the life a squad target loses while the squad
 // is shooting at it (a member's round went out in the last 0.4 s); 1 = LP2's damage. Only targets of LP1 script fights.
-float g_dmgScale = 4.5f;
+// Squad10 2026-11-29: both off by default now (SquadDamageScale 1, SquadDamage 0). Since Tough / Tough5 (lp1_tough.cpp,
+// lp1_toughness.ini) every hit on an LP1-stage enemy is already LP1's / 10 on LP1's life / 10: uAk09 750, MG body 10
+// with LP1's distance falloff (5.3-7.1 at 18-30 m = LP1 58-75), the back weak spot x5 (29-35 = LP1 356-467). This
+// layer then turned every squad hit into 127 / 7500 of the life (a body hit 12.7 = LP1 127, twice LP1's 58-75 at
+// that range; weak spot rounds 3 x 12.7): the tutorial Akrid died 1.5-2x faster than in LP1 (LP1 hitlog, LP1x:
+// 53 hits, 12 weak = 5035 + 41 body = 2495, 5.5 s of fire). Kept as switches for old comparisons.
+float g_dmgScale = 1.f;
 std::map<u8*, float> g_tgtLife;
 // Squad4 2026-11-24: [LP1Test] SquadDamage=1 (default): a squad round that hits takes LP1's share of the target's life,
 // SquadRoundLp1 (127, LP1's round on its uAk09) / the class's LP1 life, of the unit's CURRENT max life (+0x18D4). So
@@ -736,7 +742,7 @@ std::map<u8*, float> g_tgtLife;
 // toughness table (lp1_tough.cpp) gives the unit: nothing stacks. A life drop while the squad fired counts as
 // round(drop / the smallest drop seen on that target) rounds (1..3: rounds landing in the same frame). Classes without
 // an LP1 life here keep SquadDamageScale. SquadDamage=0 = SquadDamageScale for all (Squad3's way).
-int g_dmgLp1 = 1;
+int g_dmgLp1 = 0;   // Squad10 2026-11-29: default 0 (see g_dmgScale)
 float g_roundLp1 = 127.f;
 std::map<u8*, float> g_tgtMinDrop;
 unsigned g_lp1Rounds;
