@@ -153,6 +153,10 @@ class Ours:
             else:
                 print("ours: time speed %s: %.2fx" % (self.speed, self.achieved))
 
+    def fast(self):
+        """time speed is on (asked, not fallen back)"""
+        return self.speed != 1.0 and (self.achieved is None or self.achieved >= 1.2)
+
     def start_speed(self):
         """after the load: seed, then `time speed x` (the first wait of 2+ s measures what the stage reaches)"""
         if self.seed:
@@ -492,7 +496,19 @@ def run_side(side, stage, steps, outdir, settle):
         elif k == "wait":
             gsleep(st[1])
         elif k == "snap":
-            res["snaps"][st[1]] = side.units(st[2])
+            if getattr(side, "fast", lambda: False)():
+                # Turbo 2026-11-30: a snapshot is door reads only (wall time). At 1x the game runs on through it; at
+                # speed it would run x times further: freeze it for the reads, then let exactly that much GAME time
+                # pass, so every step gets the game time it gets at 1x (s111 3x drifted 5 s median before).
+                side.c("time", "pause")
+                t1 = time.time()
+                try:
+                    res["snaps"][st[1]] = side.units(st[2])
+                finally:
+                    side.c("time", "resume")
+                gsleep(time.time() - t1)
+            else:
+                res["snaps"][st[1]] = side.units(st[2])
         elif k == "view":
             res["views"][st[1]] = {"pose": st[2], "fov": st[3], "png": side.view(st[1], st[2], st[3], outdir)}
         elif k == "kill":
