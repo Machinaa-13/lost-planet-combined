@@ -911,7 +911,8 @@ class Converter:
             warn = "; ".join(w for w in (warn or "").split("; ") if w and "drawn as sprites" not in w) or None
             el2 = L.Element([2, 1, ek, lk], [bytes(c), bytes(d), bytes(env) if ek else None, bytes(m)])
             return el2, warn
-        if t in (2, 14) and not force_sprite and size[0] >= QUAD_MAX_SIZE:   # Flake2 2026-11-06
+        # Cine9 2026-11-29: cv.keep_strobes (lp1_demo_fx: d22x06's lightning sets, hundreds of metres away) keeps them
+        if t in (2, 14) and not force_sprite and size[0] >= QUAD_MAX_SIZE and not getattr(self, "keep_strobes", False):   # Flake2 2026-11-06
             fi, _, ho, _, fo, _ = struct.unpack_from("<6H", env, 0) if ek else (0, 0, 0, 0, 0, 0)
             if fi + ho + fo < QUAD_MIN_LIFE:
                 return None, "type %d quad of size %.1f living %d ticks: a screen-filling strobe as a sprite (skipped)" % (t, size[0], fi + ho + fo)

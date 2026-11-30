@@ -51,6 +51,11 @@ SDL_HASH = 0xE51C20F4
 # Mission 1 (Cine 2026-11-03): Mission01 -> d11x00 -> InterMission02 (no demo at its start but InterMission01)
 MISSION0 = ["d22x06", "d22x00", "d22x01", "d22x02", "d70000", "d11x00"]
 FPS = 30.0
+# Cine9 2026-11-29 (Chris at 32:9, d22x06: "some artifacting in the back of the scene"): cuts whose LP1 set shows its
+# edges beyond 16:9 (d22x06 cut 1: the snowfield ends in a flat box on the right; cut 3, the city view: a blank snow
+# plane on the left, s221_B's coarse stretched mountain backs on the right; cut 4 is fine). demo.json "narrow_cuts":
+# lp1_demo.cpp draws them 16:9 with black side bars on wider screens ([LP1Test] DemoAspect=1 = every cut). LP1 is 16:9.
+NARROW_CUTS = {"d22x06": [1, 3]}
 
 # LP1 classes we keep and what LP2 calls them (fields keep their names: LP2's cUnit has LP1's as aliases)
 CLASS_MAP = {"sCamera": "sCamera", "uMotionCamera": "uEventMotionCamera", "uActorModel": "uActorModel",
@@ -1314,6 +1319,7 @@ def build(name, models_done):
               hide_scenery=bool(report["scenery"]) or any("model scr" in x for x in report["dropped"]),
               scenery=report["scenery"],
               own_filters=sorted({CLASS_MAP[s.cls(i)] for i in keep} & {"uDOFFilter", "uBloomFilter"}),   # Cine2 2026-11-08
+              narrow_cuts=NARROW_CUTS.get(name, []),   # Cine9 2026-11-29 (see NARROW_CUTS)
               fx_sets=sorted(fx_sets))   # own scenery, converted or not (d11x00 / d70000: s700): the stage's goes
     files[os.path.join(out_dir, "demo.json")] = json.dumps(js, indent=1).encode("utf-8")
     # Cine2 2026-11-08: for Flake4's effects converter: one LP1 set path per line -> lpc\fx\demo\<demo>\<set>.efl
