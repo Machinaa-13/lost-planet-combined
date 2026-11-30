@@ -5,6 +5,7 @@
 #include "../dev/freecam.h"  // free camera / photo-mode core (Lens, 2026-11-02)
 #include "../door/door.h"  // DoorEnabled (Keel, job 08)
 #include "MinHook.h"
+#include "../liveunit.h"
 #include <cstdio>
 #include <map>
 #include <string>
@@ -29,16 +30,18 @@ Info* Register(const Info& info) {
 }
 
 // ---------------------------------------------------------------- situations
-static void* volatile g_camera;  // uCtrlCamera seen by the camera update this frame
+// LiveUnit 2026-11-30: a LiveUnit. Camera() used to hand out the last camera after a stage change had freed it (until
+// the new area's first camera update); now null once it went (getQuick: area instance, vtable, alive flags).
+static LiveUnit g_camera;  // uCtrlCamera seen by the camera update this frame
 
 static volatile DWORD g_cameraTick;  // GetTickCount of the last camera update (dev door: is g_camera still live?)
-void NoteCamera(void* cam) { g_camera = cam; g_cameraTick = GetTickCount(); }
-void* Camera() { return g_camera; }
-void* CameraIfFresh() { return g_camera && GetTickCount() - g_cameraTick < 500 ? g_camera : nullptr; }
+void NoteCamera(void* cam) { g_camera.set(cam); g_cameraTick = GetTickCount(); }
+void* Camera() { return g_camera.getQuick(); }
+void* CameraIfFresh() { void* c = g_camera.getQuick(); return c && GetTickCount() - g_cameraTick < 500 ? c : nullptr; }
 
 // raw camera state for working out situations (logged by the camera sampler)
 void LogCameraState() {
-    auto cam = (uint8_t*)g_camera;
+    auto cam = (uint8_t*)g_camera.getQuick();
     if (!cam) return;
     __try {
         auto model = *(uint8_t**)(cam + 0x200);
@@ -51,7 +54,7 @@ void LogCameraState() {
 
 const char* Situation() {
     static char buf[32];
-    auto cam = (uint8_t*)g_camera;
+    auto cam = (uint8_t*)g_camera.getQuick();
     if (!cam) return "menu";
     __try {
         auto model = *(uint8_t**)(cam + 0x200);                          // uCtrlCamera::mpModel

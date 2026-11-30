@@ -166,6 +166,8 @@ void DiscoverWorkers(DWORD gt, DWORD pt) {
         SIZE_T got = 0;
         if (!ReadProcessMemory(GetCurrentProcess(), (BYTE*)tbi.TebBaseAddress + 4, &base, 4, &got) || !base) continue;
         static DWORD top[1024];
+        static bool ign = (TracerSweepIgnore(top, sizeof(top), "spikewatch worker stack copy"), true);   // LiveUnit 2026-11-30: copies, never kept pointers
+        (void)ign;
         if (!ReadProcessMemory(GetCurrentProcess(), (void*)(uintptr_t)(base - sizeof(top)), top, sizeof(top), &got)) continue;
         for (int i = 0; i < 1024; i++)
             if (top[i] > 0x0045C910 && top[i] < 0x0045C964) { g_workers[n++] = te.th32ThreadID; break; }
@@ -179,6 +181,8 @@ void SampleOne(const Target& t, BYTE idx) {
     CONTEXT c{};
     c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
     static DWORD stack[512];
+    static bool ign = (TracerSweepIgnore(stack, sizeof(stack), "spikewatch sampled stack copy"), true);   // LiveUnit 2026-11-30: copies, never kept pointers
+    (void)ign;
     SIZE_T got = 0;
     if (SuspendThread(t.h) == (DWORD)-1) return;
     BOOL okc = GetThreadContext(t.h, &c);

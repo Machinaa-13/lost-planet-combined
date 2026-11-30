@@ -20,11 +20,15 @@
 // game's value so 1.0 restores it. Following is untouched: the HumanBotCp plan (rThinkPlanAI) still weighs the
 // distance to you. Notes: notes\party.md "Engage range".
 #include "lpc.h"
+#include "liveunit.h"
 #include <cmath>
 
 static bool g_catchUp;
 static float g_catchUpDist = 4000.f;
-static BYTE* g_me;
+// LiveUnit 2026-11-30: g_me and the per-slot units below are LiveRefs (liveunit.h): null once their area instance ended,
+// so a new stage's partner that got an old one's address starts fresh (engage base, catch-up retry) instead of
+// inheriting the old slot's state
+static LiveRef g_me;
 static float g_engage = 1.6f;              // [Coop] PartnerEngageRange
 static float g_iniEngage = 1.6f;           // the value LPC.ini had when we last read it
 static void EngageFrame(double t);                           // your character, from the last camera update
@@ -35,7 +39,7 @@ static int g_trailHead, g_trailCount;
 static double g_lastSample;
 static float g_lastSampleY;
 
-struct Moved { BYTE* unit; double t; float to[3]; bool retried; };
+struct Moved { LiveRef unit; double t; float to[3]; bool retried; };
 static Moved g_moved[16];
 
 static double Now() {
@@ -175,7 +179,7 @@ void PartyFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main thread
 // ---------------------------------------------------------------- engage range
 // Each partner's cCharParam keeps the game's own values (base) and what we last wrote (applied). If the game
 // rewrites a value (a new unit at the same address, a respawn, an FSM "Char Param Set"), the new one becomes the base.
-struct EngageSlot { BYTE* unit; BYTE* cp; int base[2]; int applied[2]; };
+struct EngageSlot { LiveRef unit; LiveRef cp; int base[2]; int applied[2]; };
 static EngageSlot g_eng[16];
 static const int kEngOff[2] = {0x170, 0x178};   // mViewRange, mDetectionRange (s32, cm)
 static FILETIME g_iniTime;

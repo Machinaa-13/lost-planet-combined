@@ -354,8 +354,6 @@ struct Req { int what; std::string cls; float x, y, z; bool ahead; float metres;
 std::deque<Req> g_q;
 std::mutex g_qLock;
 std::string g_last;  // last result, for the overlay
-u8* g_lastUnit;
-u8* g_lastCtrl;
 
 bool Queue(const Req& r) {
     if (!g_on) { Log("spawn: refused (%s): dev tools off ([Dev] Enabled=1)", r.cls.c_str()); return false; }
@@ -451,8 +449,6 @@ bool SpawnUnitNow(const char* cls, float x, float y, float z, float yawDeg, int 
     if (what) *what = b;
     if (unitOut) *unitOut = unit;
     if (ctrlOut) *ctrlOut = ctrl;
-    g_lastUnit = unit;
-    g_lastCtrl = ctrl;
     Log("spawn: %s, unit %p ctrl %p", b, unit, ctrl);
     return true;
 }

@@ -83,6 +83,12 @@ void Lp1VoiceFrame();  // src\lp1\lp1_voice.cpp (Chime 2026-11-02): LP1 radio vo
 void Lp1SceneryMissionWords(const unsigned* words, int n);  // lp1_scenery.cpp: src\lp1\mission.cpp hands over its 16 mission words
 bool RedirectAlways(const char* cls, const char* path);  // lp1_redirect.cpp: [Redirect] Always has a line for this resource
 unsigned AreaExitCount();                     // dev\warp.cpp: campaign areas exited so far (aAreaEpisodeBase::vfunc_08)
+// LiveUnit 2026-11-30 (dev\warp.cpp, host side only): fn() runs on the game thread when a campaign area exits, before
+// LP2 frees the old area's units: forget raw unit pointers there (or keep them in a LiveUnit, liveunit.h). Static fn.
+void AreaExitAddHook(void (*fn)(), const char* name);
+// LiveUnit 2026-11-30 (dev\tracer.cpp, host side): the stale-pointer sweep leaves this data out (snapshots / RNG state
+// whose words only look like unit pointers; never pointers kept to use). Up to 32 ranges.
+void TracerSweepIgnore(const void* lo, unsigned bytes, const char* why);
 void LogGameState();  // called a few seconds after start from a worker thread
 void DevInstall();    // LPC.ini [Dev] Enabled=1: F5 fly, F6 speed (dev.cpp)
 bool DevEnabled();

@@ -25,6 +25,7 @@
 // Movement is the game's: root motion of the dash motion, scaled by the unit's delta time (frame-rate independent).
 // In a Vital Suit the camera follows the VS (category 02): no sprint. Everyone else (AI, puppets) is untouched.
 #include "feel.h"
+#include "../liveunit.h"
 #include "rules.h"  // Stride2 2026-11-05: movement host rules
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
@@ -71,7 +72,8 @@ static CamMotion_t oCamMotion;
 static void __fastcall hkCamMotion(BYTE* cam, void* edx, int motion, float blend, int a3, float speed, int attr);
 
 static bool g_on;
-static BYTE* g_model;               // your human (the camera's model, category 01), main thread
+// LiveUnit 2026-11-30: a LiveRef (liveunit.h): null once its area instance ended (a new stage's unit at its address is not yours)
+static LiveRef g_model;             // your human (the camera's model, category 01), main thread
 static volatile bool g_want;        // the sprint input is wanted this frame (main thread writes, unit thread reads)
 static volatile bool g_active;      // the running dash is ours (we said "pressed", or it ran while g_want)
 static const char* g_why = "";      // why not (diagnostics)
@@ -184,7 +186,7 @@ static bool Wanted(BYTE* m, BYTE* cam) {
 using Pressed_t = char(__fastcall*)(BYTE* think, void* edx);
 static Pressed_t oDashPressed;
 static long g_pressForced;
-static BYTE* g_loggedThink;
+static LiveRef g_loggedThink;   // LiveUnit 2026-11-30: LiveRef (compared only)
 static bool g_ownPress;
 static char __fastcall hkDashPressed(BYTE* think, void* edx) {
     char r = oDashPressed(think, edx);

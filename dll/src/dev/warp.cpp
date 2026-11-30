@@ -728,9 +728,21 @@ void PollCommandFile() {
     Log("warp: LPC.warp '%s': %s%s", cmd, ok ? "queued" : "refused: ", ok ? "" : why.c_str());
 }
 
+// LiveUnit 2026-11-30: area-exit hooks (AreaExitAddHook, lpc.h): our modules forget their raw unit pointers here, on
+// the game thread, before LP2 frees the old area's units (the tracer's stale-pointer sweep: notes\engine\areas-and-loading.md)
+struct ExitHook { void (*fn)(); const char* name; };
+ExitHook g_exitHooks[64];
+volatile LONG g_exitHookN;
+bool RunExitHook(const ExitHook& h) {   // our own code (no LP2 calls): a plain __try
+    __try { h.fn(); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
 void __fastcall hkAreaExit(BYTE* self, void* edx) {
     LONG n = InterlockedIncrement(&g_exits);
     if (g_state == WarpState::Loading) Log("warp: area exit %ld (old area going)", n);
+    for (LONG i = 0; i < g_exitHookN && i < 64; i++)
+        if (!RunExitHook(g_exitHooks[i])) Log("warp: ERROR area-exit hook '%s' faulted", g_exitHooks[i].name);
+    Log("warp: area exit %ld: %ld area-exit hook(s) ran (thread %lu)", n, (long)g_exitHookN, GetCurrentThreadId());
     oAreaExit(self, edx);
 }
 
@@ -927,6 +939,14 @@ void LoadPick(const std::vector<WarpLevel>& list) {
 
 // ================================================================ API
 unsigned AreaExitCount() { return (unsigned)g_exits; }  // lp1_area_script.cpp: re-decide per area instance
+
+void AreaExitAddHook(void (*fn)(), const char* name) {   // LiveUnit 2026-11-30 (install time, before gameplay)
+    if (!fn) return;
+    for (LONG i = 0; i < g_exitHookN; i++) if (g_exitHooks[i].fn == fn) return;
+    if (g_exitHookN >= 64) { Log("warp: ERROR too many area-exit hooks (%s)", name ? name : "?"); return; }
+    g_exitHooks[g_exitHookN] = {fn, name ? name : "?"};
+    InterlockedIncrement(&g_exitHookN);
+}
 
 const std::vector<WarpLevel>& WarpLevels(bool withTests) {
     EnterCriticalSection(&g_listLock);

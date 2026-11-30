@@ -66,6 +66,17 @@ using door::Json;
 volatile DWORD g_tracerPlanted = 0;
 LiveUnit g_tracerPlantedLive;
 
+// LiveUnit 2026-11-30: data the sweep leaves out (register snapshots of a fault, RNG state ...): words there are copies,
+// never pointers anyone keeps to use. Listed in the sweep's JSON as "ignored".
+struct SweepIgnore { DWORD lo, hi; const char* why; };
+SweepIgnore g_sweepIgnore[32];
+volatile LONG g_sweepIgnoreN;
+void TracerSweepIgnore(const void* lo, unsigned bytes, const char* why) {
+    LONG i = InterlockedIncrement(&g_sweepIgnoreN) - 1;
+    if (i >= 32) return;
+    g_sweepIgnore[i] = {(DWORD)(uintptr_t)lo, (DWORD)(uintptr_t)lo + bytes, why ? why : "?"};
+}
+
 namespace {
 
 typedef unsigned char u8;
@@ -836,6 +847,7 @@ Json g_lastSweep = Json::Object();
 std::vector<Json> g_recent;   // the last 8 sweeps (`quarantine sweep recent`)
 long g_sweeps, g_sweepHits;
 bool g_sweepHeap;
+bool g_sweepAll;   // LiveUnit 2026-11-30: automatic sweeps also list words into a freed unit's middle ([Dev] StaleSweepAll, door `quarantine sweep auto all`)
 
 struct Region { DWORD lo, hi; const char* what; };
 void ModuleRegions(DWORD base, std::vector<Region>* out) {
@@ -925,9 +937,15 @@ Json Sweep(bool heap, const std::string& why, bool log, bool heapAll = false) {
         return (a >= (DWORD)(uintptr_t)&g_se[0] && a < (DWORD)(uintptr_t)&g_se[kSeVoiceN]) ||
                (a >= (DWORD)(uintptr_t)&g_st[0] && a < (DWORD)(uintptr_t)&g_st[kStVoiceN]);
     };
+    auto Ignored = [](DWORD a) {
+        for (LONG i = 0; i < g_sweepIgnoreN && i < 32; i++)
+            if (a >= g_sweepIgnore[i].lo && a < g_sweepIgnore[i].hi) return true;
+        return false;
+    };
+    size_t ignored = 0;
     struct Group { std::string first; int n = 0; std::map<std::string, int> cls; std::string offs; bool lu = false; };
     std::vector<std::pair<std::string, Group>> groups;   // by holder symbol, in scan order
-    size_t inner = 0;
+    size_t inner = 0, liveUnits = 0;
     for (size_t h = 0; h < hits.size(); h++) {
         DWORD holder = hits[h].first;
         const QuarantineBlock& B = blocks[hits[h].second];
@@ -937,7 +955,9 @@ Json Sweep(bool heap, const std::string& why, bool log, bool heapAll = false) {
         // mt19937 state); a cached unit pointer points at the unit: only those, unless `all`
         if (v != B.lo && !heapAll) { if (h >= modHits) heapNoise++; else inner++; continue; }
         if (Own(holder)) { ownSkipped++; continue; }   // our own voice table (owners are units)
+        if (h < modHits && Ignored(holder)) { ignored++; continue; }   // LiveUnit 2026-11-30: TracerSweepIgnore data
         bool lu = Rd((void*)(uintptr_t)(holder + 12), &magic) && magic == LiveUnit::kMagic;
+        if (lu) liveUnits++;
         std::string where, key;
         if (h < modHits) {
             const char* sec = ".data";
@@ -993,12 +1013,17 @@ Json Sweep(bool heap, const std::string& why, bool log, bool heapAll = false) {
         }
     }
     if (inner) j["inner_skipped"] = (double)inner;   // words into the middle of a freed unit (`quarantine sweep all` lists them)
-    j["hits"] = (double)(hits.size() - heapNoise - ownSkipped - inner);
+    j["hits"] = (double)(hits.size() - heapNoise - ownSkipped - inner - ignored);
+    if (ignored) j["ignored"] = (double)ignored;
+    // LiveUnit 2026-11-30: raw = holders that are NOT a LiveUnit (the ones that matter; crash_warploop wants 0)
+    j["liveunits"] = (double)liveUnits;
+    j["raw"] = (double)(hits.size() - heapNoise - ownSkipped - inner - ignored - liveUnits);
+    j["all"] = heapAll;
     if (heap) j["heap_inner_skipped"] = (double)heapNoise;   // `quarantine sweep heap all` lists them too
     j["holders"] = list;
     j["ms"] = (Now() - t0) * 1000.0;
     if (log) Log("stale sweep (%s): %d held blocks, %.0f KB scanned%s in %.1f ms: %u pointer(s) into freed units%s", why.c_str(), n,
-                 scanned / 1024.0, heap ? " (with the heap)" : "", (Now() - t0) * 1000.0, (unsigned)(hits.size() - heapNoise - ownSkipped - inner),
+                 scanned / 1024.0, heap ? " (with the heap)" : "", (Now() - t0) * 1000.0, (unsigned)(hits.size() - heapNoise - ownSkipped - inner - ignored),
                  autoSweep && (int)groups.size() > logged ? " (holders logged before not repeated: door quarantine sweep last)" : "");
     Json planted = Json::Object();
     planted["addr"] = Hex(g_tracerPlanted);
@@ -1008,7 +1033,7 @@ Json Sweep(bool heap, const std::string& why, bool log, bool heapAll = false) {
     {
         std::lock_guard<std::mutex> l(g_sweepM);
         g_sweeps++;
-        g_sweepHits += (long)(hits.size() - heapNoise - ownSkipped - inner);
+        g_sweepHits += (long)(hits.size() - heapNoise - ownSkipped - inner - ignored);
         j["id"] = (double)g_sweeps;
         g_lastSweep = j;
         g_recent.push_back(j);
@@ -1047,7 +1072,7 @@ void SweepTick() {
         g_heldAtTrigger = held;
         char why[96];
         _snprintf_s(why, _TRUNCATE, "stage change: %s", CurrentArea());
-        Sweep(g_sweepHeap, why, true);
+        Sweep(g_sweepHeap, why, true, g_sweepAll);
     }
 }
 
@@ -1347,6 +1372,15 @@ Json StaleSweepCommand(const std::vector<std::string>& args) {   // args[0] == "
         j["count"] = (double)g_sweeps;
         return j;
     }
+    if (a1 == "auto") {   // LiveUnit 2026-11-30: `quarantine sweep auto all|plain`: whether automatic sweeps list inner words too
+        std::string a2 = Lower(arg(2));
+        if (a2 == "all") g_sweepAll = true;
+        else if (a2 == "plain" || a2 == "off") g_sweepAll = false;
+        Json j = Json::Object();
+        j["ok"] = true;
+        j["all"] = g_sweepAll;
+        return j;
+    }
     if (a1 == "unplant") { g_tracerPlanted = 0; g_tracerPlantedLive.clear(); Json j = Json::Object(); j["ok"] = true; return j; }
     if (a1 == "plant") {
         Json j = Json::Object();
@@ -1463,6 +1497,7 @@ void TracerInstall() {
     if (!g_snd.rec || !g_snd.side || !g_fx.rec || !g_fx.side) { Log("tracer: ERROR: out of memory"); return; }
     g_events = GetPrivateProfileIntW(L"Dev", L"TracerEvents", 0, ini.c_str()) != 0;
     g_sweepHeap = GetPrivateProfileIntW(L"Dev", L"StaleSweepHeap", 0, ini.c_str()) != 0;
+    g_sweepAll = GetPrivateProfileIntW(L"Dev", L"StaleSweepAll", 0, ini.c_str()) != 0;
     RefreshModules();
     g_lastExits = AreaExitCount();
     g_lastScenes = SceneSwitchCount();

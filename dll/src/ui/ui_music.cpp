@@ -356,6 +356,7 @@ bool g_installed;
 // ---------------------------------------------------------------- entry points (ui.h)
 void MusicInstall() {
     g_rng.seed((unsigned)(Now() * 1000003.0));
+    TracerSweepIgnore(&g_rng, sizeof(g_rng), "ui_music shuffle RNG state");   // LiveUnit 2026-11-30: its words only look like pointers
     LoadTracks();
     if (IniStr(L"Audio", L"MenuMusic", "").empty()) IniWrite(L"Audio", L"MenuMusic", "Random");  // visible in LPC.ini
     ReadSettings(true);

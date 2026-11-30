@@ -323,6 +323,13 @@ void OnFrame(const char*, double, float) {
             if ((w & (0x80000000u >> n)) && !SeenLocal(g_bitPage[n])) Queue(g_bitPage[n], n, "co-op: world hint 1/n set");
     }
 }
+// LiveUnit 2026-11-30: the VS you sat in goes with the area: forget it at the area exit (OnLoad's reset of the same three)
+void AreaExit() {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    g_lastMe = nullptr;
+    g_lastInVs = false;
+    g_vsPrimed = false;
+}
 void OnUnload(const char* stage) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     if (!g_queue.empty()) Lp1MissionLog("hints: %d LP1 hint page(s) still queued dropped (%s goes)", (int)g_queue.size(), stage ? stage : "?");
@@ -340,6 +347,7 @@ void Lp1HintsInstall() {
     if (g_on) Load();
     g_coopForce = GetPrivateProfileIntW(L"LP1Test", L"HintCoop", -1, (g_gameDir + L"\\LPC.ini").c_str());
     Lp1MissionAddHook(&kHook);
+    AreaExitAddHook(&AreaExit, "lp1_hints");   // LiveUnit 2026-11-30
     Log("lp1 hints: LP1 hint screens %s ([LP1Test] Hints)", g_on ? "on" : "off");
 }
 

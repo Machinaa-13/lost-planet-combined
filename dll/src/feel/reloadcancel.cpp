@@ -25,6 +25,7 @@
 // an action from the cancel set, end the reload the way LP2's own reload end does (above) and settle the magazine:
 // before ReloadCancelPoint of the reload motion the old magazine count comes back, after it the new one stays.
 #include "feel.h"
+#include "../liveunit.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <intrin.h>
@@ -67,8 +68,9 @@ struct Reload {
 static Reload g_r;
 static void ActiveStart(BYTE* u, BYTE* w);  // active reload (section 5)
 static bool g_activeDoorPress;  // rc.press 8: the reload input for the active reload (test input)
-static BYTE* g_me;            // your character (camera's unit, from ReloadCancelFrame)
-static BYTE* g_think;         // its brain (cached from the hooks)
+// LiveUnit 2026-11-30: a LiveRef (liveunit.h): null once its area instance ended (a new stage's unit at its address is not yours)
+static LiveRef g_me;          // your character (camera's unit, from ReloadCancelFrame)
+static LiveRef g_think;       // (LiveUnit 2026-11-30: LiveRef) its brain (cached from the hooks)
 
 static float Progress(BYTE* u) {
     BYTE* L4 = Layer(u, 4);
@@ -137,6 +139,7 @@ struct Mask {
     bool on = false;
     uint32_t status = 0;
     uint8_t req = 0;
+    uint8_t pad[3] = {};   // LiveUnit 2026-11-30: explicit, so a copy never carries stack residue (looked like a unit pointer to the sweep)
     float progress = -1.f;
 };
 static Mask Hide(BYTE* u) {
@@ -243,7 +246,7 @@ static char __fastcall hkJumpRoll(void* self, void* edx, BYTE* think, BYTE* u) {
 // ---- 3. the grapple (FUN_00923AF0(think, unit, slot, ?), RET 0x10; > 0 = fired). Slot 6 = the anchor.
 using Shoot_t = short(__fastcall*)(void* ecx, void* edx, BYTE* think, BYTE* u, unsigned slot, int a4);
 static Shoot_t oShoot;
-static void* g_shootEcx;  // the brain step context FUN_00928DE0 passes in ecx (reused by the mid-air grapple)
+static LiveRef g_shootEcx;  // (LiveUnit 2026-11-30: LiveRef, handed to LP2's shot) the brain step context FUN_00928DE0 passes in ecx (reused by the mid-air grapple)
 static short __fastcall hkShoot(void* ecx, void* edx, BYTE* think, BYTE* u, unsigned slot, int a4) {
     if ((slot & 0xFF) == 0 && GrappleShootState(u)) {  // Stride2 2026-11-03: [Feel] GrappleShoot (grapple.cpp)
         uint32_t* ev = (uint32_t*)(u + kEvents);
@@ -355,7 +358,7 @@ struct Active {
     bool pressWas = false;
 };
 static Active g_ar;
-static BYTE* g_bonusWp;       // the gun with the perfect-reload bonus
+static LiveRef g_bonusWp;     // the gun with the perfect-reload bonus (LiveUnit 2026-11-30: LiveRef, read each frame)
 static double g_bonusEnd;
 static short g_bonusMag;      // its magazine count (the bonus ends when it is empty or refilled)
 static double g_lastShotT;    // your bonus gun's magazine went down (you are firing it)
@@ -493,7 +496,11 @@ static void __fastcall hkEnd(BYTE* u, void* edx, uint32_t lo, uint32_t hi) {
 // frame, +0x3C4 PC-only pressed), and the command object (think +0x228, vtable +0x1C(id)) answers true for the
 // forced command ids (0 jump, 0x16 melee, 0x18 action / pick up, 0x19 gun swap); vfunc_74 "roll pressed" is forced
 // directly.
-using ThinkUpd_t = void(__fastcall*)(BYTE* think, void* edx, void* a1, BYTE* u);
+// LiveUnit 2026-11-30: it returns a bool in AL (0x0093C3D3 XOR AL,AL; its callers cThinkPlHm / cThinkPlVs::vfunc_07 use
+// it). The hook was void: the result reached the caller only while nothing after the original call touched EAX; a
+// function call there (LiveRef's area check) gave LP2 a false "update" and the player brain took no actions (no VS
+// boarding). The hook now returns what the original returned.
+using ThinkUpd_t = char(__fastcall*)(BYTE* think, void* edx, void* a1, BYTE* u);
 static ThinkUpd_t oThinkUpd;
 using Cmd_t = char(__fastcall*)(void* obj, void* edx, int id);
 static Cmd_t oCmd;
@@ -521,7 +528,7 @@ static char __fastcall hkCmd(void* obj, void* edx, int id) {
     if (g_forceCmd >= 0 && obj == g_myCmdObj && id == g_forceCmd) return 1;
     return oCmd(obj, edx, id);
 }
-static void __fastcall hkThinkUpd(BYTE* think, void* edx, void* a1, BYTE* u) {
+static char __fastcall hkThinkUpd(BYTE* think, void* edx, void* a1, BYTE* u) {
     if (u && u == g_me) {
         g_think = think;
         if (g_pressFrames > 0) {
@@ -545,7 +552,7 @@ static void __fastcall hkThinkUpd(BYTE* think, void* edx, void* a1, BYTE* u) {
             g_addHeld = g_addTrig = g_addPc = 0;
         }
     }
-    oThinkUpd(think, edx, a1, u);
+    char ret = oThinkUpd(think, edx, a1, u);
     if (u && u == g_me && g_ar.on && !g_ar.result && (Status(u) & kReloading)) {  // active reload: second press
         bool pressed = g_activeDoorPress;
         g_activeDoorPress = false;
@@ -561,6 +568,7 @@ static void __fastcall hkThinkUpd(BYTE* think, void* edx, void* a1, BYTE* u) {
         u[kReloadPhase] = 0;
         u[kReloadReq] |= 1;
     }
+    return ret;
 }
 static void StartPress(int what) {
     static const char* kName[] = {"", "gun swap", "T-ENG swap", "melee", "roll", "jump", "grapple", "reload", "reload again", "action / pick up"};

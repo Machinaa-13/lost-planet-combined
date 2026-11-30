@@ -10,12 +10,13 @@
 // The VS (Vital Suit) camera goes through the same uCtrlCamera: [Camera] FOVVitalSuit (Visor2 2026-11-06, ModeFov below).
 #include "lpc.h"
 #include "feel/feel.h"  // Visor 2026-11-05: [Camera] FOV mirrored for the first-person camera
+#include "liveunit.h"
 #include <cmath>
 
 using Blend_t = int(__fastcall*)(void* self, void* edx, BYTE* cam, float defaultFov);
 static Blend_t oBlend;
 static volatile LONG g_loggedOnce;
-static BYTE* g_lastCam;
+static LiveUnit g_lastCam;  // LiveUnit 2026-11-30: the camera we scaled; a new area's camera at its address is not it
 static float g_raw, g_scaled;  // the game's FOV and what we wrote over it, last frame
 
 // Visor2 2026-11-06: FOV per mode. The blend's ecx is uCtrlCamera + 0xDA4 (its ZoomControl; only caller: the update
@@ -96,12 +97,12 @@ static float ModeFov(void* self, float def, float raw, float* baseOut) {
 
 static int __fastcall hkBlend(void* self, void* edx, BYTE* cam, float def) {
     float* fov = cam ? (float*)(cam + 0x30) : nullptr;
-    if (fov && cam == g_lastCam && *fov == g_scaled) *fov = g_raw;  // our write is still there: undo it
+    if (fov && g_lastCam.is(cam) && *fov == g_scaled) *fov = g_raw;  // our write is still there: undo it
     // Visor2 2026-11-06: ViewControl::setParam (0x008E1750) starts each zoom blend from cam->mFov (ZoomControl +0x10
     // start, blend +0x14 current), and it runs outside this hook (aim, VS boarding), when mFov still holds our scaled
     // value: the game then blended from e.g. 70 instead of 45 (aiming flashed wider; boarding a VS at FOV 85 showed
     // 130 deg drifting down for 4.5 s). Put the game's own value back there too.
-    if (fov && cam == g_lastCam) {
+    if (fov && g_lastCam.is(cam)) {
         __try {
             float* z = (float*)((BYTE*)self + 0x10);
             if (z[0] == g_scaled) z[0] = g_raw;
@@ -121,11 +122,11 @@ static int __fastcall hkBlend(void* self, void* edx, BYTE* cam, float def) {
             float s = raw * (want / base);
             if (std::isfinite(s) && s < 170.f) {
                 *fov = s;
-                g_lastCam = cam; g_raw = raw; g_scaled = s;
+                g_lastCam.set(cam); g_raw = raw; g_scaled = s;
                 return r;
             }
         }
-        g_lastCam = nullptr;
+        g_lastCam.clear();
     }
     return r;
 }

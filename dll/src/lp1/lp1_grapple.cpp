@@ -267,6 +267,13 @@ void OnUnload(const char*) {
     g_stage.clear();
 }
 const Lp1StageHook kHook = {"grapple", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
+// LiveUnit 2026-11-30: forget the watched / climbing partners at the area exit (before LP2 frees them). They were only
+// cleared at the next OnLoad: a partner mid-climb over a stage change left an assist that a new stage's unit at the same
+// address would have continued (SetPosU on it).
+void AreaExit() {
+    for (auto& w : g_watch) w = Watch{};
+    for (auto& a : g_assist) a = Assist{};
+}
 
 }  // namespace
 
@@ -316,6 +323,7 @@ void Lp1GrappleInstall() {
     g_nav = GetPrivateProfileIntW(L"LP1Test", L"GrappleNav", 1, ini.c_str()) != 0;
     g_climbAssist = GetPrivateProfileIntW(L"LP1Test", L"PartnerClimbAssist", 1, ini.c_str());   // Squad8 2026-11-28
     Lp1MissionAddHook(&kHook);
+    AreaExitAddHook(&AreaExit, "lp1_grapple");   // LiveUnit 2026-11-30
     if (GetPrivateProfileIntW(L"LP1Test", L"GrappleLog", 1, ini.c_str()))
         HookCode((void*)0x00FB6F80, (void*)hkAimLink, (void**)&oAimLink, "partner anchor-link aim 0x00FB6F80 (log only)");
     Log("lp1 grapple: nav-mesh anchor links %s ([LP1Test] GrappleNav)", g_nav ? "on" : "off");

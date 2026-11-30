@@ -30,6 +30,7 @@
 #include "spawn.h"
 #include "shotcam.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "../liveunit.h"
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -183,12 +184,13 @@ std::vector<Parked> g_parked;
 bool g_partyOff;
 unsigned g_partyExits = ~0u;
 double g_loadedAt;
-u8* g_myHuman;      // the last on-foot character the camera followed (never parked)
+LiveUnit g_myHuman; // the last on-foot character the camera followed (never parked); LiveUnit 2026-11-30: not a new
+                    // stage's unit that got its address
 std::string g_partyLog;
 
 void ParkNew(u8* me) {
     EachOnLine(kLinePlChar, [&](u8* u) {
-        if (u == me || u == g_myHuman || !Alive(u)) return true;
+        if (u == me || g_myHuman.is(u) || !Alive(u)) return true;
         for (auto& p : g_parked) if (p.unit == u) return true;
         Parked p = {};
         p.unit = u;
@@ -339,7 +341,7 @@ unsigned g_heldExits;
 bool Hold(u8* me, bool on) {
     if (on) {
         if (!me) return false;
-        if (g_held && g_held != me) SetMove(g_held, true);
+        if (g_held && g_held != me && g_heldExits == AreaExitCount() && OnLine(kLinePlChar, g_held)) SetMove(g_held, true);   // LiveUnit 2026-11-30: as the release below
         g_held = me;
         g_heldExits = AreaExitCount();
         return SetMove(me, false);
@@ -442,7 +444,7 @@ void DevRoomFrame() {
     u8* me = (u8*)door::PlayerUnit();
     __try {
         u8 cat = 0;
-        if (me && Rd(me + 0x1F, &cat) && cat == 1) g_myHuman = me;
+        if (me && Rd(me + 0x1F, &cat) && cat == 1) g_myHuman.set(me);
         if (me) PartyFrameWork(me, now);
         RestoreFrame(me, now);
         WeatherFrame(now);

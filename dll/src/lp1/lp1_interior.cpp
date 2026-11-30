@@ -34,6 +34,7 @@
 //   by half"): the share of LP1's tone shift and colour change, for both modes; 1.0 = full LP1 (ShapeCurves).
 #include "../door/door_internal.h"
 #include "../lpc.h"
+#include "../liveunit.h"
 #include "lp1_demo.h"   // Cine2 2026-11-07: Lp1DemoLookName (an LP1 cut-scene's own grade while it plays)
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <algorithm>
@@ -98,7 +99,7 @@ float g_lp1Strength = 1.f;
 float g_fGamma = 0.75f, g_fSat = 0.5f;    // [LP1Look] FilterGamma / FilterSaturation (Chris 2026-11-07: half)
 volatile bool g_reshape;                 // a Settings row changed them
 bool g_ours;                             // the colour unit holds our values (not the scheduler's)
-uint8_t* g_tm;                           // uToneMapControl whose exposure we fixed
+LiveRef g_tm;                            // uToneMapControl whose exposure we fixed (LiveUnit 2026-11-30: LiveRef)
 int g_tmLine = -1;
 float g_tmOrig[2];                       // its own mMinLuminance / mMaxLuminance
 bool g_tmOurs;
@@ -127,7 +128,7 @@ float g_target = 0.f, g_w = 0.f, g_applied = 0.f;
 float g_cam[3];
 bool g_camOk;
 
-uint8_t* g_unit;                         // the uPlanetColorCorrectFilter we write
+LiveUnit g_unit;                         // the uPlanetColorCorrectFilter we write (LiveUnit 2026-11-30, see InteriorAreaExit)
 int g_line = -1;
 uint8_t g_base[kCurveBytes];             // the scheduler's curves (what weight 0 shows)
 uint8_t g_written[kCurveBytes];          // what we last wrote (a difference = the scheduler wrote: new base)
@@ -495,7 +496,7 @@ bool OnLine(uint8_t* want, int line) {
 }
 
 uint8_t* FindUnit() {
-    if (g_unit && g_line >= 0 && OnLine(g_unit, g_line)) return g_unit;
+    if (g_unit.getQuick() && g_line >= 0 && OnLine(g_unit.raw(), g_line)) return g_unit.raw();
     if (g_tick % 30) return nullptr;
     std::vector<std::pair<uint8_t*, int>> us;
     Lp1LightsFind("uPlanetColorCorrectFilter", us);
@@ -533,11 +534,11 @@ void LookWant(uint8_t* want, float w, float s) {
 void ApplyLook(uint8_t* u, float w) {   // Lumen3 2026-11-07
     __try {
         uint8_t* cur = u + kCurveR;
-        if (u != g_unit || !g_wrote || memcmp(cur, g_written, kCurveBytes)) {
-            if (u != g_unit || g_wrote) g_rebases++;
+        if (!g_unit.is(u) || !g_wrote || memcmp(cur, g_written, kCurveBytes)) {
+            if (!g_unit.is(u) || g_wrote) g_rebases++;
             memcpy(g_base, cur, kCurveBytes);
             memcpy(g_written, cur, kCurveBytes);
-            g_unit = u;
+            g_unit.set(u);
             g_wrote = true;
         }
         uint8_t want[kCurveBytes];
@@ -546,7 +547,7 @@ void ApplyLook(uint8_t* u, float w) {   // Lumen3 2026-11-07
         memcpy(g_written, want, kCurveBytes);
         g_ours = memcmp(want, g_base, kCurveBytes) != 0;
         g_applied = w;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { g_unit = nullptr; g_wrote = false; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g_unit.clear(); g_wrote = false; }
 }
 
 void ExposureWrite(bool on);
@@ -728,11 +729,11 @@ void LooksExtra(bool on) {
 void Apply(uint8_t* u, float a) {
     __try {
         uint8_t* cur = u + kCurveR;
-        if (u != g_unit || !g_wrote || memcmp(cur, g_written, kCurveBytes)) {   // new unit, or the scheduler wrote
-            if (u != g_unit || g_wrote) g_rebases++;
+        if (!g_unit.is(u) || !g_wrote || memcmp(cur, g_written, kCurveBytes)) {   // new unit, or the scheduler wrote
+            if (!g_unit.is(u) || g_wrote) g_rebases++;
             memcpy(g_base, cur, kCurveBytes);
             memcpy(g_written, cur, kCurveBytes);
-            g_unit = u;
+            g_unit.set(u);
             g_wrote = true;
         }
         uint8_t want[kCurveBytes];
@@ -756,12 +757,12 @@ void Apply(uint8_t* u, float a) {
         memcpy(g_written, want, kCurveBytes);
         g_ours = memcmp(want, g_base, kCurveBytes) != 0;   // Lumen3 2026-11-07
         g_applied = a;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { g_unit = nullptr; g_wrote = false; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g_unit.clear(); g_wrote = false; }
 }
 
 void RestoreBase() {   // put the scheduler's curves back before forgetting them (reload / stage change)
     __try {
-        if (g_unit && g_wrote && g_line >= 0 && OnLine(g_unit, g_line)) memcpy(g_unit + kCurveR, g_base, kCurveBytes);
+        if (g_unit.getQuick() && g_wrote && g_line >= 0 && OnLine(g_unit.raw(), g_line)) memcpy(g_unit.raw() + kCurveR, g_base, kCurveBytes);
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
@@ -873,7 +874,7 @@ bool DemoLookStep() {
 
 bool CurveText(int k, char* s, size_t n) {   // the live curve's y values (door status)
     __try {
-        const float* y = (const float*)(g_unit + kCurveR + 64 * k) + 8;
+        const float* y = (const float*)(g_unit.raw() + kCurveR + 64 * k) + 8;
         sprintf_s(s, n, "%c y %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f", "RGB"[k], y[0], y[1], y[2], y[3], y[4], y[5], y[6], y[7]);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -891,8 +892,23 @@ void Lp1LookFilterSet(int which, float v) {
     g_reshape = true;
 }
 
+// LiveUnit 2026-11-30: at the area exit (before LP2 frees the old area's units) forget the units we write: the colour
+// filter, the tone map, the sea and the owned light / bloom blocks. FindUnit used to take g_unit back while "something"
+// sat at that address on its old line, so after a same-stage reload (tables unchanged, no reset below) a new unit there
+// got the old area's base curves. Nothing is written back: the old area's units are going. g_unit is also a LiveUnit:
+// this frame runs during the old area's teardown too and can find the old filter again after the exit (FindUnit /
+// RestoreBase then need getQuick(): same area instance, vtable, alive flags; Apply compares with is()).
+static void InteriorAreaExit() {
+    g_unit.clear(); g_wrote = false; g_line = -1; g_ours = false;
+    g_tm = nullptr; g_tmOurs = false; g_tmLine = -1;
+    g_oceanUnit = nullptr; g_oceanMat = nullptr; g_oceanLine = -1;
+    g_owned.clear();
+}
+
 // game thread, every frame (dev\warp.cpp hkAreaMove, next to Lp1LightsFrame)
 void Lp1InteriorFrame() {
+    static bool hooked = (AreaExitAddHook(&InteriorAreaExit, "lp1_interior"), true);   // LiveUnit 2026-11-30
+    (void)hooked;
     g_tick++;
     std::string tables = Lp1TablesLoaded() ? Lp1CurrentTable() : std::string();
     if (tables != g_table || g_reload) {
@@ -903,14 +919,14 @@ void Lp1InteriorFrame() {
         ReadIni();
         Load(g_stage);
         Reshape();   // Lumen3 2026-11-07
-        g_unit = nullptr; g_wrote = false; g_line = -1; g_ours = false;
+        g_unit.clear(); g_wrote = false; g_line = -1; g_ours = false;
         g_w = g_target = g_applied = 0.f;
         g_oceanUnit = nullptr; g_oceanMat = nullptr; g_oceanLine = -1;   // Lumen8 2026-11-29
     }
     if (DemoLookStep()) return;   // Cine2 2026-11-07
     if (!g_d.have) { Exposure(false); LooksExtra(false); return; }
     const char* area = CurrentArea();
-    if (!area || _stricmp(area, "aArea_1_08")) { g_unit = nullptr; g_wrote = false; g_ours = false; g_tm = nullptr; g_tmOurs = false; g_owned.clear(); return; }
+    if (!area || _stricmp(area, "aArea_1_08")) { g_unit.clear(); g_wrote = false; g_ours = false; g_tm = nullptr; g_tmOurs = false; g_owned.clear(); return; }
     if ((g_tick % 600) == 0) { ReadIni(); Reshape(); }
     if (g_reshape) { g_reshape = false; Reshape(); }   // door "write ini:LP1Look.InteriorFilter 0" applies within 10 s
     const bool look = g_lp1 && g_look.have;   // Lumen3 2026-11-07: LP1's look everywhere
@@ -937,8 +953,8 @@ void Lp1InteriorFrame() {
     uint8_t* u = FindUnit();
     if (!u) return;
     if (look) { ApplyLook(u, (std::min)(1.5f, e * g_strength)); return; }   // Lumen3 2026-11-07: inside share x InteriorFilterStrength
-    if (a <= 0.f && (!g_wrote || u != g_unit || !g_ours)) {   // nothing of ours on it: leave it alone
-        if (u != g_unit) { g_unit = u; g_wrote = false; g_ours = false; }
+    if (a <= 0.f && (!g_wrote || !g_unit.is(u) || !g_ours)) {   // nothing of ours on it: leave it alone
+        if (!g_unit.is(u)) { g_unit.set(u); g_wrote = false; g_ours = false; }
         g_applied = 0.f;
         return;
     }
@@ -999,7 +1015,7 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
     j["grid"] = std::to_string(g_d.nx) + "x" + std::to_string(g_d.nz);
     if (g_camOk) { Json c = Json::Array(); for (float v : g_cam) c.push(Json(v)); j["camera"] = c; }
     char b[32];
-    sprintf_s(b, "0x%08X", (unsigned)(uintptr_t)g_unit);
+    sprintf_s(b, "0x%08X", (unsigned)(uintptr_t)g_unit.raw());
     j["unit"] = b;
     j["writes"] = g_writes;
     j["rebases"] = g_rebases;
@@ -1036,7 +1052,7 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
     }
     j["owned_blocks"] = (unsigned)g_owned.size();
     j["owned_writes"] = g_ownWrites;
-    if (g_unit) {
+    if (g_unit.raw()) {
         Json cs = Json::Array();
         char s[160];
         for (int k = 0; k < 3; k++)

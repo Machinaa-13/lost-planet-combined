@@ -24,6 +24,7 @@
 //    pressed and the aim has a grapple point in range, we make the same shot call LP2's on-foot step makes
 //    (FUN_00923AF0(think, unit, slot 6), through Snap's hook so a reload is cancelled as on the ground).
 #include "feel.h"
+#include "../liveunit.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstring>
@@ -71,8 +72,9 @@ static void PatchSites() {
 }
 
 // ---- chain
-static BYTE* g_me;
-static BYTE* g_think;          // your brain (from the brain frame hook)
+// LiveUnit 2026-11-30: a LiveRef (liveunit.h): null once its area instance ended (a new stage's unit at its address is not yours)
+static LiveRef g_me;
+static LiveRef g_think;        // (LiveUnit 2026-11-30: LiveRef) your brain (from the brain frame hook)
 static double g_aimUntil;      // round 6b: aiming on the wire until (fire held + 0.6 s)
 static double g_firedT, g_logT;
 static bool g_pressWas;

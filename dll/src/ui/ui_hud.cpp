@@ -32,6 +32,7 @@
 #include "enemy_names.h"     // Cine2 2026-11-06: EnemyDisplayName (the boss bar's name, Obit's table)
 #include "ui_obit.h"         // Obit 2026-11-06: who killed you (killer names in LP2's kill notices)
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "../liveunit.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -167,7 +168,9 @@ bool TapCopy(const char* path, const GVal* args, int n, Tap* t, char* key, GVal*
 }
 
 // class name of any Flash movie (getDTI = vtable slot 4; MtDTI name at +4), cached per pointer
-struct SeenMovie { void* p; char cls[40]; ULONGLONG drawTick; };
+// LiveUnit 2026-11-30: p is a LiveUnit: LP2 draws the closing UI (uIdGameClose, uMessage2 ...) AFTER the area exit, so the
+// exit's clear alone left entries for movies freed a moment later; is() = same address, area instance and vtable.
+struct SeenMovie { LiveUnit p; char cls[40]; ULONGLONG drawTick; };
 SeenMovie g_seen[96];
 SRWLOCK g_seenLock = SRWLOCK_INIT;
 bool DtiName(void* obj, char* out, int n) {
@@ -184,12 +187,12 @@ bool DtiName(void* obj, char* out, int n) {
 SeenMovie* Seen(void* movie, bool draw) {  // the entry for a movie (added on first sight)
     AcquireSRWLockExclusive(&g_seenLock);
     SeenMovie* e = nullptr;
-    for (auto& s : g_seen) if (s.p == movie) { e = &s; break; }
+    for (auto& s : g_seen) if (s.p.is(movie)) { e = &s; break; }
     if (!e) {
         SeenMovie* old = &g_seen[0];
         for (auto& s : g_seen) if (s.drawTick < old->drawTick) old = &s;  // reuse the least recently drawn slot
         e = old;
-        e->p = movie;
+        e->p.set(movie);
         e->drawTick = 0;
         if (!DtiName(movie, e->cls, sizeof(e->cls))) strcpy_s(e->cls, "?");
         if (g_tapLog) fprintf(g_tapLog, "%llu MOVIE %s %p\n", Now(), e->cls, movie);
@@ -671,8 +674,9 @@ bool IsEquipment(const Slot& sl) {  // grenades (models 0x15..0x23) and the T-EN
 
 // Weapon panel: only real guns, in a fixed place; equipment has its own fixed list (Chris: "equipment takes over the
 // main weapon spot"). With equipment in your hand the gun you'll go back to stays in the main spot.
+Slot g_lastGun;  // the gun shown last (kept while equipment is in hand); LiveUnit 2026-11-30: file scope (HudAreaExit)
 void DrawWeapons(const State& s, float dt) {
-    static Slot lastGun;  // the gun shown last (kept while equipment is in hand)
+    Slot& lastGun = g_lastGun;
     bool equipInHand = IsEquipment(s.right[0]) || s.aim == 5;
     const Slot* gunP = nullptr;
     const Slot* stowP = nullptr;
@@ -1496,7 +1500,7 @@ bool ClassDrawn(const char* cls, ULONGLONG within = 250) {  // LP2 drew (or aske
     ULONGLONG now = Now();
     AcquireSRWLockShared(&g_seenLock);
     for (auto& s : g_seen)
-        if (s.p && now - s.drawTick < within && !strcmp(s.cls, cls)) { on = true; break; }
+        if (s.p.raw() && now - s.drawTick < within && !strcmp(s.cls, cls)) { on = true; break; }
     ReleaseSRWLockShared(&g_seenLock);
     return on;
 }
@@ -2000,6 +2004,28 @@ void DrawDamageNumbers() {
         if (d.kill) HText(Font::Small, ImVec2(x, y + Px(2)), Alpha(kRed, a), "KILL", Px(2.f), 0.5f);
     }
 }
+
+// LiveUnit 2026-11-30: the HUD's tables are keyed by unit / movie pointers (only compared, apart from the cockpit and the
+// last gun, which are read). At the area exit (game thread = the Present thread, before LP2 frees the old area's units
+// and UI movies) they are emptied: a new stage's unit or movie at an old address would inherit the old class name (the
+// HudHide list), post state, damage number, nameplate fade or "same gun" check. The cockpit comes back with its first
+// update in the new area.
+void HudAreaExit() {
+    g_cockpit = nullptr;
+    AcquireSRWLockExclusive(&g_seenLock);
+    for (auto& e : g_seen) e = SeenMovie{};
+    ReleaseSRWLockExclusive(&g_seenLock);
+    for (auto& e : g_postSeen) e = PostSeen{};
+    g_postSeenN = 0;
+    AcquireSRWLockExclusive(&g_dmgLock);
+    for (auto& d : g_dmg) d = DmgNum{};
+    ReleaseSRWLockExclusive(&g_dmgLock);
+    for (auto& l : g_los) l = Los{};
+    for (auto& m : g_plateMem) m = PlateMem{};
+    g_lastGun = Slot{};
+    M.hand = nullptr;
+    M.equip = nullptr;
+}
 }  // namespace
 
 // AmmoHud 2026-11-28: door hud.handColor / hud.handCount: what LP2's weapon panel feed gives the hand slot (cockpit
@@ -2020,7 +2046,7 @@ const char* HudMovieClass(void* movie) {   // a non-cockpit Flash movie's class 
     static thread_local char cls[40];
     cls[0] = 0;
     AcquireSRWLockShared(&g_seenLock);
-    for (auto& e : g_seen) if (e.p == movie) { strcpy_s(cls, e.cls); break; }
+    for (auto& e : g_seen) if (e.p.is(movie)) { strcpy_s(cls, e.cls); break; }
     ReleaseSRWLockShared(&g_seenLock);
     return cls;
 }
@@ -2031,7 +2057,7 @@ int HudDrawnClasses(char* out, int n, unsigned long long within) {   // "cls cls
     std::string s;
     AcquireSRWLockShared(&g_seenLock);
     for (auto& e : g_seen)
-        if (e.p && now - e.drawTick < within && s.find(std::string(e.cls) + " ") == std::string::npos) { s += e.cls; s += " "; k++; }
+        if (e.p.raw() && now - e.drawTick < within && s.find(std::string(e.cls) + " ") == std::string::npos) { s += e.cls; s += " "; k++; }
     ReleaseSRWLockShared(&g_seenLock);
     strncpy_s(out, n, s.c_str(), _TRUNCATE);
     return k;
@@ -2088,6 +2114,7 @@ void HudReloadSettings() {
 }
 
 void HudInstall() {
+    AreaExitAddHook(&HudAreaExit, "ui_hud");   // LiveUnit 2026-11-30
     S.on = IniInt(L"UI", L"NewHud", 0) != 0;
     S.debug = IniInt(L"UI", L"HudDebug", 0) != 0;
     if (IniStr(L"UI", L"NewHud", "").empty()) IniWrite(L"UI", L"NewHud", "0");  // make the switch visible in LPC.ini

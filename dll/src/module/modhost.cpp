@@ -226,6 +226,7 @@ void ShotCamFrameC(void* c) { ShotCamFrame(c); }
 bool CheatGetC(const char* n) { return CheatGet(n); }
 const char* SymbolNearC(DWORD a, DWORD* o) { return SymbolNear(a, o); }
 bool RedirectAlwaysC(const char* c, const char* p) { return RedirectAlways(c, p); }
+unsigned AreaExitCountC() { return AreaExitCount(); }   // LiveUnit 2026-11-30: LiveUnit in the module (liveunit.h)
 feel::Settings* SharedSettingsC() { return &feel::g_set; }
 int StashC(const char* key, int* v, int set) {
     EnterCriticalSection(&g_lock);
@@ -254,6 +255,7 @@ const HSym kHostSyms[] = {
     {"Stash", (void*)&StashC},
     {"SymbolNear", (void*)&SymbolNearC},
     {"RedirectAlways", (void*)&RedirectAlwaysC},
+    {"AreaExitCount", (void*)&AreaExitCountC},
 };
 
 void* HostSym(const char* name) {

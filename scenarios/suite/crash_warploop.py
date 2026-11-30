@@ -62,6 +62,44 @@ class Loop:
     def __init__(self, s):
         self.s, self.n, self.boarded, self.bad, self.seen = s, 0, 0, [], 0
         self.crash0 = crash_files(s)
+        # LiveUnit 2026-11-30: the tracer's stale-pointer sweeps (automatic after each stage change, plus one
+        # `quarantine sweep all` per step): raw holders = pointers in our DLLs' data into a freed unit that are not a
+        # LiveUnit. Old builds (no "raw" field) are not judged.
+        self.sweep_id, self.sweeps, self.raw, self.lu, self.chance, self.holders = 0, 0, 0, 0, 0, {}
+        r = s.call("quarantine", "sweep", "recent")
+        for sw in r.get("sweeps", []) or []:
+            self.sweep_id = max(self.sweep_id, int(sw.get("id", 0) or 0))
+
+    def sweep_check(self, what):
+        s = self.s
+        got = []
+        r = s.call("quarantine", "sweep", "recent")
+        for sw in r.get("sweeps", []) or []:
+            if int(sw.get("id", 0) or 0) > self.sweep_id:
+                got.append(sw)
+        a = s.call("quarantine", "sweep", "all")
+        if a.get("ok") and a.get("quarantine_on"):
+            got.append(a)
+        for sw in got:
+            self.sweep_id = max(self.sweep_id, int(sw.get("id", 0) or 0))
+            if "raw" not in sw:
+                continue
+            self.sweeps += 1
+            for h in sw.get("holders", []) or []:
+                if h.get("heap"):
+                    continue
+                if h.get("liveunit"):
+                    self.lu += 1
+                    continue
+                off = int(h.get("offset", 0) or 0)
+                if off % 4:   # a word into a unit at an odd offset: data that looks like an address (a double, text)
+                    self.chance += 1
+                    continue
+                self.raw += 1
+                key = h.get("where", "?").split(" (")[0]
+                if key not in self.holders:
+                    self.holders[key] = "%s +0x%X (%s, %s)" % (h.get("class", "?"), int(h.get("offset", 0) or 0), what, sw.get("why", ""))
+                    s.log("       stale holder: %s -> freed %s" % (key, self.holders[key]))
 
     def step(self, what):
         s = self.s
@@ -76,6 +114,8 @@ class Loop:
         s.log("    %2d %-46s alive %s, stale writes %d (total %d), held %d, new crash %s" % (self.n, what, alive, len(fresh_hits), hits, int(q.get("held_total", 0) or 0), new))
         for h in fresh_hits:
             s.log("       " + h)
+        if alive:
+            self.sweep_check(what)
         if not alive or new or fresh_hits:
             self.bad.append((self.n, what, alive, len(fresh_hits), new, fresh_hits[:3]))
             self.crash0 |= set(new)
@@ -94,6 +134,8 @@ def run(s):
     if not hooked:
         s.log("    quarantine not available (%s): checking crashes and the door only" % q.get("error", "not hooked"))
     s.cleanups.append(lambda: s.call("quarantine", "off"))
+    if hooked and s.call("quarantine", "sweep", "auto", "all").get("ok"):   # LiveUnit: inner words too
+        s.cleanups.append(lambda: s.call("quarantine", "sweep", "auto", "plain"))
     s.call("cheat", "god", "on")
     s.call("cheat", "notarget", "on")
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
@@ -175,6 +217,13 @@ def run(s):
     if ok:
         ok = L.warp("lp1 111")
     s.number("stage_changes", L.n, "")
+    s.number("stale_sweeps", L.sweeps, "")
+    s.number("stale_holders_raw", L.raw, "")
+    s.number("stale_holders_liveunit", L.lu, "")
+    s.number("stale_words_unaligned", L.chance, "")   # `sweep all` words at an odd offset into a unit (not pointers)
+    if L.sweeps:
+        s.check("0 raw pointers into freed units in our DLLs after every stage change (tracer sweeps, LiveUnit = safe)",
+                L.raw == 0, holders=sorted(L.holders)[:20])
     s.number("vs_boarded", L.boarded, "")
     s.check("the VSs were boarded (the crash path ran)", L.boarded >= 8, boarded=L.boarded)
     s.check("about 30 stage changes ran", L.n >= 28, steps=L.n)

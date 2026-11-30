@@ -20,6 +20,7 @@
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <unordered_map>
 
@@ -305,7 +306,20 @@ std::string StatsPlayer() {
     return n;
 }
 
+// LiveUnit 2026-11-30: forget the slot units, the T-ENG unit and the unit table at the area exit (game thread, before LP2
+// frees the old area's units): a new stage's unit at an old address was taken for a squad unit (damage not counted), the
+// new character at the old one's address counted a "T-ENG rise" between the two, and a table entry could miss a death.
+static void StatsAreaExit() {
+    std::lock_guard<std::mutex> l(g_lock);
+    for (auto& u : g_slotUnit) u = nullptr;
+    g_slotCam = nullptr;
+    g_energyUnit = nullptr;
+    g_units.clear();
+}
+
 void StatsTick(bool paused) {
+    static bool hooked = (AreaExitAddHook(&StatsAreaExit, "ui_stats"), true);
+    (void)hooked;
     static double last;
     double t = Now();
     float dt = last > 0 ? (float)(t - last) : 0.f;
@@ -435,6 +449,10 @@ void StatsTick(bool paused) {
     };
     for (int i = 0; i < np; i++) visit(party[i], true);
     for (int i = 0; i < no; i++) visit(others[i], false);
+    // LiveUnit 2026-11-30: the line copies are this tick's scratch: don't leave unit pointers in them for the next stage
+    memset(party, 0, np * sizeof(UnitRec));
+    memset(others, 0, no * sizeof(UnitRec));
+    memset(recs, 0, nrec * sizeof(RecInfo));
     if (g_gen % 120 == 0)  // forget units that are gone
         for (auto it = g_units.begin(); it != g_units.end();) it = it->second.gen + 2 < g_gen ? g_units.erase(it) : std::next(it);
     UpdateChallenges();

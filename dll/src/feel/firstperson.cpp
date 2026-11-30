@@ -35,6 +35,7 @@
 //    (5 cm when looking up, against the stock clipping), FOV per mode in camera.cpp (FOV / FOVFirstPerson /
 //    FOVVitalSuit). Door: fp.eyeRel / fp.headRel / fp.near / fov.mode / fov.now.
 #include "feel.h"
+#include "../liveunit.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -68,12 +69,14 @@ using PartDraw_t = void(__fastcall*)(BYTE* self, void* edx, BYTE* ctx);
 static PartDraw_t oPartDraw;
 
 // ---- state (main thread unless noted)
-static BYTE* volatile g_hideFor;     // the human whose head we skip (read by the draw, any thread)
+// LiveUnit 2026-11-30: the unit caches below are LiveRefs (liveunit.h): null once their area instance ended, so a new
+// stage's unit at an old address is not "yours" (head hidden, fade written, view restored) before the next update
+static LiveRef g_hideFor;            // the human whose head we skip (read by the draw, any thread)
 static volatile bool g_hideBack;
 static volatile bool g_solid;        // FirstPersonBody: your parts and weapons drawn without the near-camera fade
 static float g_w;                    // blend weight 0 third .. 1 first
 static double g_lastT;
-static BYTE* g_model;                // the human of the last frame
+static LiveRef g_model;              // the human of the last frame
 static float g_rel[3];               // smoothed head offset from the unit position
 static bool g_relOk;
 // Visor2 2026-11-06: the steady eye. The head joint bobs and sways with every step of the run cycle; the eye now
@@ -89,11 +92,11 @@ static BYTE* g_headArr;
 static bool g_keyPrev;
 static const char* g_lastReason = "";
 // what we wrote over (restored before the next update)
-static BYTE* g_wroteView;
+static LiveRef g_wroteView;
 static float g_gPos[4], g_gUp[4], g_gTarget[4], g_gFov, g_gNear, g_oFov, g_oNear;
 static bool g_wroteFov, g_wroteNear;
 // the game's own camera steered to your eyes (ViewControl parameters; see the comment at hkViewParams)
-static BYTE* g_cam;                  // the gameplay uCtrlCamera of the last update
+static LiveRef g_cam;                // the gameplay uCtrlCamera of the last update
 static bool g_parFirst, g_parOn;
 static float g_parGame[7], g_parOurs[7];
 static float g_dX, g_dY;             // our change to CenterOfsX / CenterOfsY in effect (for the sight compensation)
@@ -425,7 +428,7 @@ void FirstPersonAfter(BYTE* cam) {
 }
 
 // ---- part draw (render / worker threads)
-struct PartKind { BYTE* part; BYTE* res; int kind; };  // kind: 0 other, 1 head, 2 backpack
+struct PartKind { LiveRef part; BYTE* res; int kind; };  // kind: 0 other, 1 head, 2 backpack
 static PartKind g_kinds[16];
 static volatile LONG g_kindNext;
 

@@ -30,6 +30,7 @@
 #include "../dev/warp.h"
 #include "../dev/frametimes.h"  // Smooth 2026-11-06: limiter wait per frame
 #include "../dev/bgcopy.h"      // Smooth 2026-11-06: BgCopyYieldFps
+#include "../liveunit.h"
 #include <cmath>
 #include <map>
 #include <memory>
@@ -250,7 +251,9 @@ void __fastcall hkFrameTimer(void* self, void* edx) {
 // controllers, uPlanetCamera on CHARACTER 23 with the Akrid), so a frozen frame runs just those two by hand, with their
 // unit delta time 0: the follow camera holds still, the free camera's pose (written in the uCtrlCamera update hook)
 // still applies, and the door's player / camera reads stay fresh.
-void* g_lastCtrl;
+// LiveUnit 2026-11-30: a LiveUnit. A freeze right after a stage change ran the OLD area's uCtrlCamera (its vtable slots
+// 6 / 8, i.e. LP2 code on a freed unit) when this frame's camera was not taken yet: get() is null once it went.
+LiveUnit g_lastCtrl;
 bool Active(uint8_t* u) { DWORD st = 0; return Rd(u + 4, &st) && (st & 7) == 2 && (st & 0x400); }
 void RunUnit(uint8_t* u, int slot) {
     using Fn = void(__thiscall*)(void*);
@@ -260,7 +263,7 @@ void RunUnit(uint8_t* u, int slot) {
     ((Fn)vt[slot])(u);
 }
 void RunCameraUnits() {
-    uint8_t* c = (uint8_t*)g_lastCtrl;
+    uint8_t* c = g_lastCtrl.get();
     if (!c || !Active(c)) return;
     uint8_t* pc = nullptr;
     Rd(c + 0x50, &pc);  // uControl::mpCam: the uPlanetCamera it drives
@@ -277,7 +280,7 @@ void __fastcall hkStopBits(void* self) {
             if (g.camLive) RunCameraUnits();
         } else {
             if (g.bitsOn) RestoreStopBits();
-            g_lastCtrl = CtrlCamera();  // fresh this frame (null outside gameplay)
+            g_lastCtrl.set(CtrlCamera());  // fresh this frame (null outside gameplay)
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }

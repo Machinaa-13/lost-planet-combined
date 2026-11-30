@@ -35,6 +35,7 @@
 // tests) | off (manual off) | tune <name> <value> | reload
 #include "../door/door_internal.h"
 #include "../lpc.h"
+#include "../liveunit.h"
 #include "lp1_demo.h"
 #include <cmath>
 #include <cstdio>
@@ -82,7 +83,10 @@ float g_frame = -1.f;
 Params g_last;
 bool g_applied = false;
 unsigned g_moves = 0, g_writes = 0;
-BYTE* g_unit = nullptr;
+// LiveUnit 2026-11-30: the uColorFog pointers below are LiveUnits: a new area's uColorFog can get the address of the
+// freed one (the area's render type in s_render, the "values went to" unit), so "the same unit" also means the same area
+// instance and vtable (LiveUnit::is reads only the live unit LP2 hands the hook). Status shows raw().
+LiveUnit g_unit;
 
 int IniInt(const wchar_t* key, int def) {
     return (int)GetPrivateProfileIntW(L"LP1Test", key, def, (g_gameDir + L"\\LPC.ini").c_str());
@@ -192,7 +196,7 @@ template <class T> void Put(BYTE* u, int off, T v) { *(T*)(u + off) = v; }
 // and never calls into lp1_demo (its lock) from a worker.
 bool g_use = false;
 Params g_next;
-BYTE* g_useUnit = nullptr;   // the uColorFog the current values went to; another one (a new area) gets nothing until
+LiveUnit g_useUnit;          // the uColorFog the current values went to; another one (a new area) gets nothing until
                              // the next Compute (Lp1DemoFrame runs on LP1 stage frames only)
 
 void ComputeLocked() {   // g_m held; lock order g_m -> lp1_demo's (Lp1DemoNow), never the other way round
@@ -213,7 +217,7 @@ void ComputeLocked() {   // g_m held; lock order g_m -> lp1_demo's (Lp1DemoNow),
     } else g_why = "[LP1Test] DemoFog=0";
     g_use = use;
     g_next = p;
-    g_useUnit = nullptr;
+    g_useUnit.clear();
 }
 void Compute() {
     std::lock_guard<std::mutex> l(g_m);
@@ -230,9 +234,9 @@ bool Peek(Params* p) {   // the draw: what the move used
 bool Decide(BYTE* self, Params* p) {   // our fog for this move? (any thread)
     std::lock_guard<std::mutex> l(g_m);
     g_moves++;
-    g_unit = self;
-    if (g_use && !g_useUnit) g_useUnit = self;
-    bool use = g_use && self == g_useUnit;
+    g_unit.set(self);
+    if (g_use && !g_useUnit.raw()) g_useUnit.set(self);
+    bool use = g_use && g_useUnit.is(self);
     g_applied = use;
     if (use) { *p = g_next; g_last = g_next; g_writes++; }
     return use;
@@ -240,7 +244,7 @@ bool Decide(BYTE* self, Params* p) {   // our fog for this move? (any thread)
 
 // our render type stays on the unit while we apply (the draws, vfunc_09 / vfunc_14, read +0x24 directly); the
 // area's own value comes back at the first move without our fog
-BYTE* s_unit = nullptr;
+LiveUnit s_unit;
 int s_render = -1;
 
 // The swapped source fields: uFog height block +0x80..+0xB0, uColorFog +0xD0..+0x104, curves +0x10C..+0x20C
@@ -305,14 +309,14 @@ void RestoreRender(BYTE* self) {
 // fog table texture from the curves when the colour type is 1 or the distance type 4, then the post pass if
 // mRenderType != 0) both see our fields
 void __fastcall hkMove(BYTE* self, void* edx) {
-    if (s_unit != self) { s_unit = self; s_render = -1; }
+    if (!s_unit.is(self)) { s_unit.set(self); s_render = -1; }
     Params p;
     if (!Decide(self, &p)) { RestoreRender(self); oMove(self, edx); return; }
     CallWith(self, edx, 0, false, p);
 }
 void __fastcall hkDraw(BYTE* self, void* edx, int ctx) {
     Params p;
-    if (self != s_unit || !Peek(&p)) { oDraw(self, edx, ctx); return; }
+    if (!s_unit.is(self) || !Peek(&p)) { oDraw(self, edx, ctx); return; }
     CallWith(self, edx, ctx, true, p);
 }
 
@@ -388,7 +392,7 @@ Json DemoFogCommand(const std::vector<std::string>& args, const std::string& age
     j["applied"] = g_applied;
     if (g_applied) j["params"] = ParamsJson(g_last);
     char b[32];
-    sprintf_s(b, "0x%08X", (unsigned)(uintptr_t)g_unit);
+    sprintf_s(b, "0x%08X", (unsigned)(uintptr_t)g_unit.raw());
     j["unit"] = b;
     j["moves"] = g_moves; j["writes"] = g_writes;
     Json t = Json::Array();

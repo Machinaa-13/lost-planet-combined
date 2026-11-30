@@ -22,6 +22,7 @@
 #include "lpc.h"
 #include "dev/cheats.h"
 #include "lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "liveunit.h"
 #include <cmath>
 
 static bool g_enabled;
@@ -29,7 +30,9 @@ static bool g_fly;
 static int g_speedLevel;              // 0..3 -> x1, x2, x4, x8
 static float g_flyPos[3];
 static float g_lastPos[3];
-static void* g_lastModel;
+// LiveUnit 2026-11-30: LiveRefs (liveunit.h): null once their area instance ended (god mode's abyss skip and the speed
+// scaling never apply to a new stage's unit that got the old one's address)
+static LiveRef g_lastModel;
 static LARGE_INTEGER g_lastTick, g_freq;
 static bool g_keyWas[256];
 
@@ -57,7 +60,7 @@ constexpr int kJump = 0x17BC;  // uCharacterBase::mJump (cJump, 52 bytes)
 constexpr int kJumpSpd = kJump + 0x08, kJumpFallTimer = kJump + 0x20, kJumpFallCont = kJump + 0x24,
               kJumpNoMove = kJump + 0x28, kJumpAbyss = kJump + 0x32;
 static BYTE* const kDtiCharacterBase = (BYTE*)0x0185C898;  // uCharacterBase's static MtDTI
-static BYTE* volatile g_flyChar;     // the flying character (uCharacterBase), null when fly is off
+static LiveRef g_flyChar;            // the flying character (uCharacterBase), null when fly is off
 static volatile LONG g_abyssSkips;   // abyss checks answered "no" for it (this fly session; LPC.log at fly off)
 static volatile LONG g_airResets;    // frames its fall timers were held at 0 (this fly session)
 static BYTE* s_checked;              // the model IsCharacterBase was last asked about, and its answer
