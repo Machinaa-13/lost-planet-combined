@@ -66,7 +66,8 @@ def main():
         HS.lp1_bank = lambda _arc, _name, s=spc, q=srq: (s, q)   # Hive2's builder, our LP1 path
         try:
             m = {}
-            p = HS.build_bank("voice", arc, name, out, m)
+            # Loop 2026-11-29: LP1's own loop points only (these are one-shots; a whole-wave loop never ended)
+            p = HS.build_bank("voice", arc, name, out, m, zone_loops=False)
         finally:
             HS.lp1_bank = old
         man["banks"][name] = dict(m.get("se_banks", {}).get(name, {}), lp1=path, arc=arcname, package=p)

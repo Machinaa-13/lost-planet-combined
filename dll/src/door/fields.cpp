@@ -24,6 +24,8 @@
 #include "../lp1/lp1_basemaps.h"
 #include "../lp1/lp1_pickuplook.h"
 namespace ui { bool HudAmmoDoorGet(const char* name, double* v); }   // AmmoHud 2026-11-28 (ui_hud.cpp: hud.hand*)
+bool Lp1SoundLoopDoorGet(const char* name, double* v);   // Loop 2026-11-29 (lp1\lp1_soundloop.cpp: soundloop.*)
+bool Lp1SoundLoopDoorSet(const char* name, double v);
 #include <cmath>
 #include <cstddef>
 
@@ -222,6 +224,14 @@ bool SetBg_selfTest(double v) { return BgCopyDoorSet("selfTest", v); }
 #define LKF(n) bool GetLk_##n(double* v) { return Lp2LockDoorGet(#n, v); }
 LKF(healed) LKF(faults) LKF(heldIdle)
 #undef LKF
+// Loop 2026-11-29: our LP1 SEs that play past their wave's end (src\lp1\lp1_soundloop.cpp; declared at the top)
+#define SLF(n) bool GetSl_##n(double* v) { return Lp1SoundLoopDoorGet(#n, v); }
+SLF(active) SLF(overruns) SLF(stopped) SLF(held) SLF(worst) SLF(guard)
+#undef SLF
+bool SetSl_guard(double v) { return Lp1SoundLoopDoorSet("guard", v); }
+bool GetSl_reset(double* v) { *v = 0; return true; }
+bool SetSl_reset(double v) { return Lp1SoundLoopDoorSet("reset", v); }
+bool SetSl_dump(double v) { return Lp1SoundLoopDoorSet("dump", v); }
 // Mouse 2026-11-07: the cursor owner (mouseclip.cpp)
 // Thermal 2026-11-24: THERMAL ENERGY host rule read-outs (src\lp1\lp1_teng.cpp)
 #define TENGF(n) bool GetTeng_##n(double* v) { return TengDoorGet("teng." #n, v); }
@@ -600,6 +610,14 @@ const Field kFields[] = {
     {"locks.healed", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: LP2 sound / resource locks a faulting guarded call left held and we gave back (each one would have frozen the game)", GetLk_healed, NoSet},
     {"locks.faults", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: exceptions caught in guarded LP2 sound / resource calls (lp1 voice / demo)", GetLk_faults, NoSet},
     {"locks.heldIdle", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: locks found still held by the game thread between frames (a leak from an unguarded path; LPC.log WARNING)", GetLk_heldIdle, NoSet},
+    {"soundloop.active", nullptr, 0, T::Fn, 0, 0, false, "sound", "Loop 2026-11-29: SE voices of our LP1 one-shot banks (lpc\\<stage>\\sound\\unit, lpc\\voice) playing now", GetSl_active, NoSet},
+    {"soundloop.overruns", nullptr, 0, T::Fn, 0, 0, false, "sound", "Loop 2026-11-29: voices of those banks that played 0.5 s past their wave's end without being held or asked again (door event sound_overrun); should stay 0", GetSl_overruns, NoSet},
+    {"soundloop.stopped", nullptr, 0, T::Fn, 0, 0, false, "sound", "Loop 2026-11-29: of those, stops the guard sent (sSound::stopSe)", GetSl_stopped, NoSet},
+    {"soundloop.held", nullptr, 0, T::Fn, 0, 0, false, "sound", "Loop 2026-11-29: loops we hold on purpose now (WP_0000 14 while a human is on the wire)", GetSl_held, NoSet},
+    {"soundloop.worst", nullptr, 0, T::Fn, 0, 0, false, "sound", "Loop 2026-11-29: the most seconds any voice played past its wave's end + 0.5 s (since start / reset)", GetSl_worst, NoSet},
+    {"soundloop.guard", nullptr, 0, T::Fn, 0, 1, true, "sound", "Loop 2026-11-29: 1 = overrunning voices are stopped ([LP1Test] SoundLoopGuard), 0 = watch only", GetSl_guard, SetSl_guard},
+    {"soundloop.reset", nullptr, 0, T::Fn, 1, 1, true, "sound", "Loop 2026-11-29: write 1 = overruns / stopped / worst back to 0", GetSl_reset, SetSl_reset},
+    {"soundloop.dump", nullptr, 0, T::Fn, 1, 1, true, "sound", "Loop 2026-11-29: write 1 = log every SE voice playing now (any bank) with request, owner and age (LPC.log lp1 soundloop: voice)", GetSl_reset, SetSl_dump},
     // Mouse 2026-11-07: the cursor owner (mouseclip.cpp, notes\engine\input.md "Cursor owner")
     {"input.confine", nullptr, 0, T::Fn, 0, 1, true, "input", "[Mouse] ConfineCursor: 1 = the cursor is confined to the game window while it is in front (live switch; not saved)", GetMc_confine, SetMc_confine},
     {"input.simulateActive", nullptr, 0, T::Fn, 0, 1, true, "input", "1 = run the clip logic as if this copy were in front, on a virtual clip (input.simClip*): never the real one, never the foreground", GetMc_simulateActive, SetMc_simulateActive},

@@ -81,7 +81,7 @@ def lp1_bank(arc, name):
     return spc, srq
 
 
-def build_bank(stage, arc, name, out, man):
+def build_bank(stage, arc, name, out, man, zone_loops=True):
     """LP1 SE package + request list -> lpc\\<stage>\\sound\\<name>.spc / .srq. Returns the LP2 path or None."""
     spc, srq = lp1_bank(arc, name)
     if spc is None or srq is None:
@@ -106,11 +106,14 @@ def build_bank(stage, arc, name, out, man):
     p2 = F.Spac()
     loops = 0
     # LP1 request kind 1 = a looping request: a wave without its own loop points loops whole (EF_HAMUSHI1 / 2)
+    # Loop 2026-11-29: kind 1 is LP1's ordinary "play" (every one-shot has it: footsteps, OM_860E 12, WP_0000 0 ...);
+    # LP1 loops a wave only by its own FWSE loop points. The whole-wave loop is kept for this file's own zone banks
+    # (zone_loops=True, Hive2's hive / s104 ambience zones); lp1_se3d.py's one-shot banks pass zone_loops=False.
     q1 = F.Sreq(srq)
     split_wave = {(pid, sno): wi for pid, sno, wi in splits}
     loop_waves = set()
     for r in q1.requests:
-        if r[8] == 1:
+        if zone_loops and r[8] == 1:
             wi = split_wave.get(struct.unpack_from("<HH", r, 0x1E))
             if wi is not None:
                 loop_waves.add(wi)
