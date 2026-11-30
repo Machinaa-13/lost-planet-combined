@@ -47,8 +47,9 @@ SePlay_t oSePlay = nullptr;
 std::mutex g_seLock;
 std::map<std::string, double> g_seLast;
 void __fastcall hkSePlay(BYTE* snd, void* edx, BYTE* res, int req, int owner, int a4, int a5) {
-    bool Lp1UnitSfxDrop(const BYTE* res);   // Sound6 2026-11-26: LP2 class banks LP1's motion SEs replace (lp1_unitsfx.cpp)
-    if (res && Lp1UnitSfxDrop(res)) return;
+    // Sound6 2026-11-26: LP2 class banks LP1's motion SEs replace (lp1_unitsfx.cpp); Sound10: + the request number
+    bool Lp1UnitSfxDropReq(const BYTE* res, int req, bool at);
+    if (res && Lp1UnitSfxDropReq(res, req, false)) return;
     if (g_on && Lp1MissionOn() && res) {
         std::string p = Path(res);
         char k[96];
@@ -80,8 +81,8 @@ void __fastcall hkSePlayAt(BYTE* snd, void* edx, BYTE* res, int req, int owner, 
     // Sound 2026-11-24: LP2 sounds LP1 replaces on its stages (not logged: lp1_objsfx.cpp: LP2's own uOm8601 request 80)
     bool Lp1ObjSfxSubst(const BYTE* res, int req, const float* pos);
     if (res && Lp1ObjSfxSubst(res, req, pos)) return;
-    bool Lp1UnitSfxDrop(const BYTE* res);   // Sound6 2026-11-26 (lp1_unitsfx.cpp)
-    if (res && Lp1UnitSfxDrop(res)) return;
+    bool Lp1UnitSfxDropReq(const BYTE* res, int req, bool at);   // Sound6 2026-11-26 (lp1_unitsfx.cpp); Sound10: + request
+    if (res && Lp1UnitSfxDropReq(res, req, true)) return;
     bool Lp1UnitSfxSubst(const BYTE* res, int req, const float* pos);   // Sound7 2026-11-26: LP2 requests LP1's replace (lp1_unitsfx.cpp)
     if (res && Lp1UnitSfxSubst(res, req, pos)) return;
     if (g_on && Lp1MissionOn() && res) {
@@ -234,8 +235,10 @@ void Lp1CueLogInstall() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"CueLog", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     // the positional request hook also carries lp1_objsfx.cpp's LP2-sound filter, so it goes in with CueLog=0 too
     bool at = HookCode((void*)0x00577060, (void*)hkSePlayAt, (void**)&oSePlayAt, "sSound SE request at a position 0x00577060 (cue log + LP1 object sounds, Sound)");
-    if (!g_on) { Log("lp1 cue log: off ([LP1Test] CueLog=0)"); return; }
-    bool ok = HookCode((void*)0x00577010, (void*)hkSePlay, (void**)&oSePlay, "sSound SE request 0x00577010 (cue log, Sound)") && at;
+    // Sound10 2026-11-29: the plain request hook carries lp1_unitsfx's LP2-bank drop too (player voice, HM_COMMON ...),
+    // so it goes in with CueLog=0 as well (hkSePlay logs only when g_on)
+    bool ok = HookCode((void*)0x00577010, (void*)hkSePlay, (void**)&oSePlay, "sSound SE request 0x00577010 (cue log + LP2 bank drops, Sound)") && at;
+    if (!g_on) { Log("lp1 cue log: off ([LP1Test] CueLog=0; the SE hooks stay for the LP2 bank drops%s)", ok ? "" : ", FAILED"); return; }
     Log("lp1 cue log: on (door events cue_se%s / cue_stream / cue_stream_end / cue_stream_level / cue_sev)", ok ? "" : " FAILED");
 }
 // every game update (lp1_voice.cpp Lp1VoiceFrame)

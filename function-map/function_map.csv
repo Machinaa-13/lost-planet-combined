@@ -27469,7 +27469,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00cca3b0,111,vfunc_608,uWp34,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uWp34 slot 608,Weapons,class uWp34
 0x00cca440,95,FUN_00cca440,,DEFAULT,0,6,3,0,,,game,default (no library evidence),Weapons,all 6 callers are Weapons
 0x00cca4a0,616,vfunc_03,uWpCategory,USER_DEFINED,0,5,2,1,Info:LPC MT DTI,uWpCategory | uWpCategory Param | mpNetUniqueId | mNetUniqueIdNum | mIsChangeTex | mResMan,game,MT vtable uWpCategory slot 3,Weapons,class uWpCategory
-0x00cca710,75,FUN_00cca710,,DEFAULT,0,10,2,0,,,game,default (no library evidence),Weapons,all 10 callers are Weapons
+0x00cca710,75,playSeAttached,uWp30,USER_DEFINED,0,10,2,0,,,game,default (no library evidence),Weapons,all 10 callers are Weapons
 0x00cca760,148,FUN_00cca760,,DEFAULT,0,83,1,0,,,game,default (no library evidence),,
 0x00cca800,233,uWp30,uWp30,USER_DEFINED,0,1,2,0,Info:LPC MT DTI,,game,MT DTI uWp30 ctor,Weapons,class uWp30
 0x00cca8f0,6,getDTI,uWp30,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uWp30 getdti,Weapons,class uWp30
@@ -27486,7 +27486,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ccb0d0,347,vfunc_462,uWp30,USER_DEFINED,0,0,5,1,Info:LPC MT DTI,,game,MT vtable uWp30 slot 462,Weapons,class uWp30
 0x00ccb230,548,vfunc_464,uWp30,USER_DEFINED,0,0,7,1,Info:LPC MT DTI,,game,MT vtable uWp30 slot 464,Weapons,class uWp30
 0x00ccb460,621,vfunc_402,uWp30,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uWp30 slot 402,Weapons,class uWp30
-0x00ccb6d0,143,FUN_00ccb6d0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
+0x00ccb6d0,143,fireLoopSe,uWp30,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
 0x00ccb780,214,FUN_00ccb780,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
 0x00ccb860,94,uWp31,uWp31,USER_DEFINED,0,1,2,0,Info:LPC MT DTI,,game,MT DTI uWp31 ctor,Weapons,class uWp31
 0x00ccb8c0,6,getDTI,uWp31,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uWp31 getdti,Weapons,class uWp31
@@ -27539,7 +27539,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ccf700,98,newInstance,uWp33::MyDTI,USER_DEFINED,0,0,3,0,Info:LPC MT DTI,,game,MT DTI uWp33 new_instance,Weapons,class uWp33::MyDTI
 0x00ccf770,34,newInstance,uWp34::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI uWp34 new_instance,Weapons,class uWp34::MyDTI
 0x00ccf7a0,35,dtor,uWpCategory,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uWpCategory slot 0,Weapons,class uWpCategory
-0x00ccf7d0,70,FUN_00ccf7d0,,DEFAULT,0,108,3,0,,,game,default (no library evidence),,
+0x00ccf7d0,70,playSeAtMuzzle,uWp30,USER_DEFINED,0,108,3,0,,,game,default (no library evidence),,
 0x00ccf820,87,dtor,uWp30,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uWp30 slot 0,Weapons,class uWp30
 0x00ccf880,309,FUN_00ccf880,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
 0x00ccf9c0,288,vfunc_431,uWp30,USER_DEFINED,0,0,4,1,Info:LPC MT DTI,,game,MT vtable uWp30 slot 431,Weapons,class uWp30
@@ -36660,7 +36660,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f50120,388,FUN_00f50120,,DEFAULT,0,3,7,0,,,game,default (no library evidence),,
 0x00f502b0,343,FUN_00f502b0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x00f50410,270,zoneStart,uSoundSeGenerator,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
-0x00f50520,229,FUN_00f50520,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
+0x00f50520,229,zoneLeave,uSoundSeGenerator,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x00f50610,208,vfunc_03,uSoundSeGenerator,USER_DEFINED,0,0,3,2,Info:LPC MT DTI,resource | mpSeGenerator | mPlPos | mPlAng,game,MT vtable uPlanet2SeGenerator slot 3,Sound,class uSoundSeGenerator
 0x00f506e0,780,FUN_00f506e0,,DEFAULT,0,1,8,0,,,game,default (no library evidence),,
 0x00f509f0,48,dtor,uSoundSeGenerator,USER_DEFINED,0,0,3,1,Info:LPC MT DTI,,game,MT vtable uSoundSeGenerator slot 0,Sound,class uSoundSeGenerator

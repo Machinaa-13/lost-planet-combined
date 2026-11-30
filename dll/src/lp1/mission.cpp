@@ -28,6 +28,7 @@
 #include "../dev/spawn.h"  // SpawnUnitNow: stand-in for broken boss classes
 #include "../door/json.h"
 #include "lp1_teng.h"   // Flow3: Lp1TengStartValue
+#include "lp1_rearm.h"   // Flow5: LP1's continue re-arm table (0x0065B050)
 #include "mission.h"
 #include "../dev/debugkit.h"  // DebugKit 2026-11-29: per-hook frame time for the spike watch
 #include "lp1_flow.h"   // Flow 2026-11-24
@@ -183,6 +184,10 @@ std::set<int> g_spawned, g_deleted, g_rearm;
 // 50 / 60 / 90 / 41 gone, 0x00402008 / 0x20 still set). Those groups are 'spent' here: Spawn() refuses them.
 std::set<int> g_spent;
 bool g_spentOn = true;   // [LP1Test] ContinueSpentGroups (0 = every group can wake again after a continue)
+// Flow5 2026-11-29: except the groups LP1's re-arm table (0x0065B050, lp1_rearm.cpp) clears again for a continue within
+// 5 m of its point (s111 h2: boss group 6; s105 h7: 11, 16; s123 h0: 20; s124 h5: 1, 40; later missions too).
+bool g_rearmOn = true;   // [LP1Test] ContinueRearm (0 = no exceptions: every group awake at the checkpoint stays spent)
+std::set<int> g_rearmedAtContinue;   // re-armed at the last continue (door mission status groups_rearmed)
 Checkpoint g_cp;
 struct Jump { bool active = false; std::string stage; float pos[3] = {}, angle = 0; bool hasPos = false; double at = 0; std::string why; } g_jump;
 double g_teleportAt;             // pending teleport (after a load / respawn) to g_tpPos
@@ -890,6 +895,24 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
         for (int g : g_cp.woken) if (g != 0) { g_spent.insert(g); list += " " + std::to_string(g); }
         if (!g_spent.empty()) Event("continue from %s: group(s)%s were awake at the checkpoint: LP1 doesn't make them again", g_cp.from.c_str(), list.c_str());
     }
+    // Flow5 2026-11-29: LP1 0x0065B050 right after loadContinue: a continue point within 5 m of the stage's table point
+    // clears the listed groups' enemy-set bits again, so their zones wake them once more (applied whether or not the
+    // group was awake at the checkpoint, as LP1 clears the bit either way)
+    g_rearmedAtContinue.clear();
+    g_rearmOn = GetPrivateProfileIntW(L"LP1Test", L"ContinueRearm", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;   // read per continue (scenario on / off halves)
+    if (retry && g_jump.active && g_cp.valid && g_cp.stage == stage && g_rearmOn) {
+        int gs[4];
+        float d = 0;
+        int n = Lp1ContinueRearm(stage.c_str(), g_cp.pos, gs, &d);
+        std::string list, was;
+        for (int i = 0; i < n; i++) {
+            g_rearmedAtContinue.insert(gs[i]);
+            list += " " + std::to_string(gs[i]);
+            if (g_spent.erase(gs[i])) was += " " + std::to_string(gs[i]);
+        }
+        if (n) Event("continue from %s (%.0f cm from LP1's re-arm point): group(s)%s re-armed (LP1 0x0065B050)%s%s", g_cp.from.c_str(), d,
+                     list.c_str(), was.empty() ? "" : "; were awake at the checkpoint:", was.c_str());
+    }
     g_dead = false;
     g_lastMe = nullptr;
     g_prefixUsed = g_prefixStage == stage;
@@ -1237,6 +1260,9 @@ Json Lp1MissionJson(const std::string& what) {
     Json spent = Json::Array();   // Flow4 2026-11-26: awake at the checkpoint of the last continue, not made again
     for (int g : g_spent) spent.push(Json(g));
     j["groups_spent"] = spent;
+    Json rearmed = Json::Array();   // Flow5 2026-11-29: re-armed by LP1's table at the last continue (0x0065B050)
+    for (int g : g_rearmedAtContinue) rearmed.push(Json(g));
+    j["groups_rearmed"] = rearmed;
     Json cp = Json::Object();
     cp["valid"] = g_cp.valid;
     if (g_cp.valid) {

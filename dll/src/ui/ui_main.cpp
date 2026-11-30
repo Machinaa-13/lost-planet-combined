@@ -103,10 +103,11 @@ bool UiVisible() {
     bool lc = Lp1ContinueVisible();  // Continue 2026-11-25: LP1's MISSION FAILED screen (ui_lp1continue.cpp)
     SetHideFlash(on || ig || tab || al || lc);
     bool ew = EmoteWheelVisible();  // Tailor 2026-11-02: the emote wheel takes the mouse while it is up
-    SetCapture(on || ig || ew || al || Lp1ContinueCapturing());  // Continue: from the death on (LP2's respawn press never reaches the game)
+    SetCapture(on || ig || ew || al || Lp1ContinueCapturing() || BugNoteVisible());  // Report 2026-11-29: + the bug report's note box. Continue: from the death on (LP2's respawn press never reaches the game)
     // with the new menus nothing needs the Windows arrow over the game window: our menus draw their own cursor (Chris
     // still saw it "in the back of the game" during gameplay, where LP2's sCursor re-shows it every frame)
     SystemCursorHidden(true);
+    if (BugNoteVisible()) return true;  // Report 2026-11-29: the note box (overlay.cpp draws it after UiDraw)
     return on || ig || tab || al || lc || Lp1ContinueCapturing() || Lp1HintCardVisible() || TabCardVisible() || EmoteEnabled() || IngameHintVisible() || MenuWantsFrame() || HudWantsFrame() || ReloadBarWanted();  // Snap: + active reload bar; Vista 2026-11-02: + the in-game HUD; Atrium: + hint cards
 }
 

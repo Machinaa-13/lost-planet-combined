@@ -92,18 +92,24 @@ GetAsyncKeyState_t oGetAsyncKeyState;
 GetKeyState_t oGetKeyState;
 GetKeyboardState_t oGetKeyboardState;
 
+// Report 2026-11-29: while the bug report's note box is up (ui\ui_bugnote.cpp) every key reads as "up" for the rest of
+// the process (sprint, first person, demo skip, F-keys ...); the box reads the real keys through BgCopyKeyRaw.
+std::atomic<bool> g_swallowKeys{false};
 SHORT WINAPI hkGetAsyncKeyState(int vk) {
     SHORT r = oGetAsyncKeyState(vk);
     if (r && BgInputGated()) { g_dropKeys++; return 0; }
+    if (r && g_swallowKeys) return 0;  // Report 2026-11-29
     return r;
 }
 SHORT WINAPI hkGetKeyState(int vk) {
     SHORT r = oGetKeyState(vk);
     if ((r & 0x8000) && BgInputGated()) { g_dropKeys++; return (SHORT)(r & 1); }  // keep the toggle bit (Caps Lock)
+    if ((r & 0x8000) && g_swallowKeys) return (SHORT)(r & 1);  // Report 2026-11-29
     return r;
 }
 BOOL WINAPI hkGetKeyboardState(PBYTE k) {
     BOOL ok = oGetKeyboardState(k);
+    if (ok && k && g_swallowKeys && !BgInputGated()) for (int i = 0; i < 256; i++) k[i] &= 0x01;  // Report 2026-11-29
     if (ok && k && BgInputGated()) {
         bool any = false;
         for (int i = 0; i < 256; i++) { any |= (k[i] & 0x80) != 0; k[i] &= 0x01; }
@@ -497,6 +503,18 @@ bool BgCopyFront() {
 // the window watch (NoActivate=0) there is no click tracking: in front = live, as before.
 bool BgInputGated() { return g_bgInput == 0 && !(BgCopyFront() && (g_armed || !g_oldProc)); }
 
+// Report 2026-11-29 (ui\ui_bugnote.cpp): swallow every key for the others while the note box types; the box's own reads
+// (real keys, never while gated: a background copy only gets the door's injected text)
+void BgCopySwallowKeys(bool on) { g_swallowKeys = on; }
+SHORT BgCopyKeyRaw(int vk) {
+    if (BgInputGated()) return 0;
+    return oGetAsyncKeyState ? oGetAsyncKeyState(vk) : GetAsyncKeyState(vk);
+}
+SHORT BgCopyKeyStateRaw(int vk) {
+    if (BgInputGated()) return 0;
+    return oGetKeyState ? oGetKeyState(vk) : GetKeyState(vk);
+}
+
 void BgCopyDeviceState(int kind, DWORD size, void* data) {
     if (!data || !BgInputGated()) {
         if (data && kind == 1) CatchUpCursor();  // sMouse's thread: the same one that calls ShowCursor
@@ -658,11 +676,13 @@ void BgCopyInstall() {
     Log("bgcopy: [Dev] BackgroundInput=%d NoActivate=%d NoActivateGuard=%d HideWindow=%d YieldFps=%d", g_bgInput, g_noActivate,
         g_guardSec, g_hide, g_noActivate ? g_yieldIni : 0);  // Smooth 2026-11-06: YieldFps
     HMODULE exe = GetModuleHandleW(nullptr);
-    if (g_bgInput == 0) {
+    {  // Report 2026-11-29: the key reads are hooked in every copy (pass-through unless gated or the note box is up)
         HMODULE u = GetModuleHandleW(L"user32.dll");
         HookCode((void*)GetProcAddress(u, "GetAsyncKeyState"), (void*)hkGetAsyncKeyState, (void**)&oGetAsyncKeyState, "user32!GetAsyncKeyState (bgcopy)");
         HookCode((void*)GetProcAddress(u, "GetKeyState"), (void*)hkGetKeyState, (void**)&oGetKeyState, "user32!GetKeyState (bgcopy)");
         HookCode((void*)GetProcAddress(u, "GetKeyboardState"), (void*)hkGetKeyboardState, (void**)&oGetKeyboardState, "user32!GetKeyboardState (bgcopy)");
+    }
+    if (g_bgInput == 0) {
         HookIat(exe, "USER32.dll", "ClipCursor", (void*)hkClipCursor, (void**)&oClipCursor);
         HookIat(exe, "USER32.dll", "SetCursorPos", (void*)hkSetCursorPos, (void**)&oSetCursorPos);
         HookIat(exe, "USER32.dll", "GetCursorPos", (void*)hkGetCursorPos, (void**)&oGetCursorPos);
