@@ -22,8 +22,13 @@ def run(s):
     s.ok("mission", "fire", "s0")  # wake the boss group first (as s111_chain.py does)
     s.wait_event("lp1_log", since=seq, timeout=5, text="*group 6 woken*")
     s.ok("mission", "kill", "boss")
-    c = s.wait_event("lp1_clear", since=seq, timeout=15)
+    # EndFlow 2026-11-30: since Hive2 (77ee8ad) uAk40 plays LP1's death act first (carcass, then actDie's request):
+    # the clear comes ~22 s after the kill (LP1 23 s), so 15 s timed out before it. Same fix as Flow3's intermission.py.
+    t_kill = time.time()
+    c = s.wait_event("lp1_clear", since=seq, timeout=50)
     s.check("lp1_clear event", c.get("ok"))
+    if c.get("ok"):
+        s.number("kill_to_clear_s", time.time() - t_kill, " s")
     # Flow 2026-11-24: LP1's flow: the report comes at the clear (LP1's result screen moment); Mission 1's closing
     # cut-scene (d11x00) and the InterMission screen follow NEXT LEVEL (scenario intermission.py checks them in detail)
     w = s.wait("ui.report", "==", 1, timeout=25)

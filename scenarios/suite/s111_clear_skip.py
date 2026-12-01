@@ -52,7 +52,7 @@ def run(s):
         if fight > 0:
             s.sleep(fight)
         s.ok("mission", "kill", "boss")
-        c = s.wait_event("lp1_clear", since=seq, timeout=15)
+        c = s.wait_event("lp1_clear", since=seq, timeout=50)   # EndFlow 2026-11-30: uAk40's LP1 death act first (~22 s)
         s.check("r%d lp1_clear" % rnd, c.get("ok"))
         # d11x00 starts (fade out 0.4 s), then wait for the frame
         t0 = time.time()
