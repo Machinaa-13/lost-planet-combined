@@ -82,7 +82,16 @@ class S:
         return self.player()["pos"]
 
     def teleport(self, x, y, z, settle=0.0):
-        self.ok("teleport", "%.1f" % x, "%.1f" % y, "%.1f" % z)
+        # Squad10 2026-11-30: the door finds "player" through the control camera only while it updated in the last
+        # 0.5 s (rb::CameraIfFresh); a frame stall on a busy PC (trains: several copies, CPU 100 %, 0.5-3 s spikes in
+        # LPC.log) refused teleports ("not available now (player)"). Retry for up to 5 s.
+        for i in range(21):
+            r = self.call("teleport", "%.1f" % x, "%.1f" % y, "%.1f" % z)
+            if r.get("ok") or "not available now" not in str(r.get("error", "")) or i == 20:
+                break
+            self.sleep(0.25)
+        if not r.get("ok"):
+            raise ScenarioError("teleport %.1f %.1f %.1f: %s" % (x, y, z, r.get("error", r)))
         if settle:
             self.sleep(settle)
 
