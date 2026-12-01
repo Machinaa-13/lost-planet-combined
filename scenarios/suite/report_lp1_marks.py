@@ -86,8 +86,12 @@ def run(s):
     s.ok("mission", "fire", "s0")
     s.wait_event("lp1_log", since=seq, timeout=5, text="*group 6 woken*")
     s.ok("mission", "kill", "boss")
-    c = s.wait_event("lp1_clear", since=seq, timeout=15)
+    # EndFlow 2026-11-30: uAk40's LP1 death act comes first since Hive2 (clear ~22 s after the kill, LP1 23 s)
+    t_kill = time.time()
+    c = s.wait_event("lp1_clear", since=seq, timeout=50)
     s.check("lp1_clear", c.get("ok"))
+    if c.get("ok"):
+        s.number("kill_to_clear_s", time.time() - t_kill, " s")
     w = s.wait("ui.report", "==", 1, timeout=30)   # Flow 2026-11-24: at the clear; d11x00 follows NEXT
     s.check("the report came up", w.get("met"))
     s.check("report: target marks 0x3E (EARTH)", s.read("ui.marks", 0) == 0x3E, marks=hex(int(s.read("ui.marks", 0))))
