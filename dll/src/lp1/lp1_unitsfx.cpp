@@ -819,7 +819,15 @@ void HumanFrame(double now, float dt) {
             H.lastY = y;
         }
         if (H.lp1 < 0) return;
-        if (H.real) { if ((mot >> 8) != 0xE) { H.lp1 = -1; return; } H.frame = fr; if (fr + 0.5f < H.prev) H.prev = -0.5f; }
+        // Sound11 2026-11-30: a motion played backwards (the leader's / members' 0x15 hold: 0x31C between frames 28 and 18
+        // at -0.2 speed, lp1_leadermot) only moves the frame back; LP1's event bits fire on a turn-on going forwards, so
+        // nothing plays then (was: every reversal re-fired 0x31C's frame-7 / 10 events: HM_4100 43 / 47 x2-3 LP1's).
+        // A jump back of more than 5 frames is a new start / a loop.
+        if (H.real) {
+            if ((mot >> 8) != 0xE) { H.lp1 = -1; return; }
+            H.frame = fr;
+            if (fr + 0.5f < H.prev) { if (H.prev - fr <= 5.f) { H.prev = fr; return; } H.prev = -0.5f; }
+        }
         else H.frame += dt * 30.f;
         HumFire(u, *K, H);
     });
@@ -857,10 +865,25 @@ void __fastcall hkHumHit(u8* self, void* edx, u8* hit, u8* att) {
         !Rd(node + 0x28, &p[2]) || !Rd(node + 0x58, &f) || !Rd(att + 0x1C, &at)) return;
     uint32_t f50 = 0;
     Rd(node + 0x50, &f50);
-    int req = (at >> 24) == 3 ? ((f & 0xB00) ? 6 : 5) : (f & 1) ? 0 : (f & 0x10) ? 1 : -1;
+    // an attack volume / shell (type 05xxxxxx, e.g. uShellEffectA3 of a uAk09 bite or uAk10's stomp) counts as its owner
+    // (LP2 +0xCFC, as LP2's own vfunc_184 reads it): LP1's tour gives the Akrid's 5 there (s223: 5 x3)
+    DWORD ot = at;
+    u8* own = nullptr;
+    if ((at >> 24) == 5 && Rd(att + 0xCFC, &own) && own) Rd(own + 0x1C, &ot);
+    // one sound per (human, attacker) per 0.5 s: LP2 reports a volume once per hit shape (3 in the same frame)
+    {
+        static std::map<std::pair<u8*, u8*>, double> last;
+        double t = (double)GetTickCount64() / 1000.0;
+        auto key = std::make_pair(self, own ? own : att);
+        auto it = last.find(key);
+        if (it != last.end() && t - it->second < 0.5) return;
+        if (last.size() > 256) last.clear();
+        last[key] = t;
+    }
+    int req = (ot >> 24) == 3 ? ((f & 0xB00) ? 6 : 5) : (f & 1) ? 0 : (f & 0x10) ? 1 : -1;
     if (g_humHitLogged < 16) {
         g_humHitLogged++;
-        Log("lp1 unitsfx: %c hit by type %08X, node attribute +0x58 %08X (+0x50 %08X) -> HM_COMMON_00 %d at %.0f %.0f %.0f", who, (unsigned)at, f, f50, req, p[0], p[1], p[2]);
+        Log("lp1 unitsfx: %c hit by type %08X (owner type %08X), node attribute +0x58 %08X (+0x50 %08X) -> HM_COMMON_00 %d at %.0f %.0f %.0f", who, (unsigned)at, (unsigned)ot, f, f50, req, p[0], p[1], p[2]);
     }
     if (req < 0) { g_humHitNone++; return; }
     if (PlayAt(K->se3, req, p)) g_humHits++;
