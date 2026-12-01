@@ -3,16 +3,16 @@ notes\door.md "Who started this (Tracer)").
 
 1. s104, you walk: door `who MT_FOOT_BOOTS:*` names our lp1_unitsfx.cpp (PlayAt, called from hkFootSe on LP2's foot
    contact) as the starter of an LP1 footstep, and the event sound_started carries that `by`.
-2. The same walk: LP2's own SEs (your costume's HM_2600_* body / leg banks from its motion SE table) are named as
-   started by LP2 code (an exe frame), not by our DLL.
+2. LP2's own sounds on an LP2 area (aArea_1_01: the area BGM stream, object / unit SEs) are named as started by LP2
+   code (an exe frame), not by our DLL. (LP1 stages drop most LP2 unit banks since Sound6 / Sound10.)
 3. Effects: the foot snow puffs are named as started by lp1_fx.cpp, LP2's effects by exe frames.
 4. Sweep: with the free quarantine on, a unit pointer planted in our DLL's .data (door `quarantine sweep plant`) is
    reported by the sweep the tracer runs after the next stage change (dinput8.dll .data g_tracerPlanted -> freed
    uVs05), and the LiveUnit planted next to it reports itself as safe (get() is null).
 5. watch --if / --stack: a recording of LP2's motion SE 0x00834760 keeps only the calls whose arg0 is an HM_ bank.
-Needs a test copy ([Dev] Door=1 + NoActivate=1: the tracer is hooked there) and the build's PDB next to the DLL
-(install_build.ps1 copies it)."""
-NAME = "who started it: LP1 footstep -> lp1_unitsfx, LP2 SE -> LP2 code, effects; the stale sweep flags a planted pointer"
+Needs a test copy ([Dev] Door=1 + NoActivate=1: the tracer is hooked there); our PDB is copied next to the DLL by
+install_build.ps1 or, failing that, by the tracer itself from the build folder named in the DLL."""
+NAME = "who started it: LP1 footstep -> lp1_unitsfx, LP2 sound -> LP2 code, effects; the stale sweep flags a planted pointer"
 NEEDS = None
 TAGS = ("tracer",)
 XFAIL = None
@@ -55,14 +55,23 @@ def run(s):
     ev = s.wait_event("sound_started", since=seq, timeout=5, by="*lp1_unitsfx*")
     s.check("event sound_started carries by = lp1_unitsfx", bool(ev.get("ok")), event=ev.get("event"))
 
-    last = s.call("who", "last", 100, "se").get("matches", [])
-    lp2 = [m for m in last if m.get("path", "").lower().startswith("sound\\se\\")]
+    # 2: LP2's own sounds on an LP2 area (LP1 stages drop most LP2 unit banks: Sound6 / Sound10)
+    seq0 = int((s.call("who", "last", 1).get("matches") or [{}])[0].get("seq", 0) or 0)
+    s.warp("lp2 1 1")
+    s.sleep(3.0)
+    walk(s, 2.0)
+    s.sleep(0.5)
+    lp2 = [m for m in s.call("who", "last", 100).get("matches", [])
+           if int(m.get("seq", 0) or 0) > seq0 and not m.get("path", "").lower().startswith("lpc")]
     lp2_by = sorted(set(m.get("by", "") for m in lp2))
-    s.log("    LP2 SE starts: %d (%s); by %s" % (len(lp2), sorted(set(m["path"].split("\\")[-1] for m in lp2))[:4], lp2_by[:3]))
-    s.number("lp2_se_seen", len(lp2))
-    s.check("LP2's own SEs (sound\\se\\...) were started during the walk", len(lp2) > 0)
-    s.check("who names LP2 code (an exe frame) as the starter of LP2's SEs, not our DLL",
+    s.log("    LP2 sound starts on aArea_1_01: %d (%s); by %s" % (
+        len(lp2), sorted(set(m["path"].split(chr(92))[-1] for m in lp2))[:4], lp2_by[:3]))
+    s.number("lp2_sounds_seen", len(lp2))
+    s.check("LP2's own sounds (SE or the area stream) were started on the LP2 area", len(lp2) > 0)
+    s.check("who names LP2 code (an exe frame) as the starter of LP2's sounds, not our DLL",
             bool(lp2) and all(b.startswith("0x") and "dinput8" not in b for b in lp2_by), by=lp2_by[:6])
+    s.warp("lp1 104")
+    s.sleep(2.0)
 
     # a voice playing now -> its starter (`who <voice address>` path through `who voices`)
     voices = s.call("who", "voices").get("voices", [])
@@ -91,7 +100,10 @@ def run(s):
             bool(w.get("ok")) and w.get("if") == "arg0~hm_" and matched <= calls and (matched == 0 or bool(first.get("stack"))),
             answer={k: w.get(k) for k in ("ok", "error", "calls", "matched", "if")})
 
-    # 4: the stale-pointer sweep
+    # 4: the stale-pointer sweep (on s104: its VS)
+    if (s.lp1_where()[0] or "") != "s104":
+        s.warp("lp1 104")
+        s.sleep(2.0)
     q = s.call("quarantine", "on")
     if not (q.get("ok") and q.get("hooked")):
         s.check("the free quarantine is available (test copy)", False, answer=q)
@@ -111,8 +123,8 @@ def run(s):
         sweeps = [w for w in s.call("quarantine", "sweep", "recent").get("sweeps", []) or []
                   if int(w.get("id", 0) or 0) > n0 and str(w.get("why", "")).startswith("stage change")]
         holders = [h for w in sweeps for h in (w.get("holders") or [])]
-        mine = [h for h in holders if "g_tracerPlanted+" in h.get("where", "")]
-        live = [h for h in holders if "g_tracerPlantedLive" in h.get("where", "")]
+        mine = [h for h in holders if h.get("holder") == p.get("holder")]   # the raw pointer's own address
+        live = [h for h in holders if h.get("liveunit") and h.get("value") == p.get("planted")]
         if mine:
             break
         s.sleep(0.5)
@@ -130,6 +142,8 @@ def run(s):
     s.check("the sweep names the planted raw pointer (dinput8.dll .data g_tracerPlanted -> the freed unit)",
             bool(mine) and mine[0].get("class") == p.get("class") and not mine[0].get("liveunit"),
             hit=mine[0].get("text") if mine else None)
+    s.check("the sweep names the holder by symbol (our PDB: g_tracerPlanted)", bool(mine) and "g_tracerPlanted" in mine[0].get("where", ""),
+            where=mine[0].get("where") if mine else None)
     s.check("the LiveUnit next to it is reported as safe and get() is null",
             bool(live) and live[0].get("liveunit") and (sw.get("planted") or {}).get("liveunit_get") is None,
             hit=live[0].get("text") if live else None, planted=sw.get("planted"))

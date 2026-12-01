@@ -164,10 +164,41 @@ std::string Narrow(const std::wstring& w) {
     WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, b, sizeof b, nullptr, nullptr);
     return b;
 }
+// Our PDB next to the game: the build's PDB path is in the image's CodeView record. When the game folder has no copy
+// of it, or an older / other-sized one, copy it there first (install_build.ps1 does that too, but an install through
+// another script, e.g. a train's, may not). The build folder's PDB is only read for the copy, never kept open.
+void PdbToGameDir(DWORD base) {
+    __try {
+        auto* nt = (IMAGE_NT_HEADERS*)((BYTE*)(uintptr_t)base + ((IMAGE_DOS_HEADER*)(uintptr_t)base)->e_lfanew);
+        IMAGE_DATA_DIRECTORY dd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
+        auto* d = (IMAGE_DEBUG_DIRECTORY*)((BYTE*)(uintptr_t)base + dd.VirtualAddress);
+        for (DWORD i = 0; dd.VirtualAddress && i < dd.Size / sizeof(IMAGE_DEBUG_DIRECTORY); i++) {
+            if (d[i].Type != IMAGE_DEBUG_TYPE_CODEVIEW || !d[i].AddressOfRawData) continue;
+            const BYTE* cv = (const BYTE*)(uintptr_t)base + d[i].AddressOfRawData;
+            if (memcmp(cv, "RSDS", 4)) continue;
+            const char* src = (const char*)cv + 24;   // RSDS, GUID (16), age (4), path
+            wchar_t ws[MAX_PATH], dst[MAX_PATH];
+            if (!MultiByteToWideChar(CP_UTF8, 0, src, -1, ws, MAX_PATH)) return;
+            const wchar_t* name = wcsrchr(ws, L'\\');
+            name = name ? name + 1 : ws;
+            swprintf_s(dst, L"%s\\%s", g_gameDir.c_str(), name);
+            if (!_wcsicmp(ws, dst)) return;
+            WIN32_FILE_ATTRIBUTE_DATA a{}, b{};
+            if (!GetFileAttributesExW(ws, GetFileExInfoStandard, &a)) return;   // build folder gone: keep what is here
+            bool have = GetFileAttributesExW(dst, GetFileExInfoStandard, &b) != 0;
+            if (have && a.nFileSizeLow == b.nFileSizeLow && a.nFileSizeHigh == b.nFileSizeHigh &&
+                CompareFileTime(&a.ftLastWriteTime, &b.ftLastWriteTime) <= 0) return;
+            BOOL ok = CopyFileW(ws, dst, FALSE);
+            Log("tracer: %s %ls -> game folder", ok ? "copied" : "could not copy", name);
+            return;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
 void SymLoadOne(DWORD lo, DWORD64* loaded) {   // under g_symM
     if (!lo || *loaded == lo) return;
     HANDLE proc = GetCurrentProcess();
     if (*loaded) SymUnloadModule64(proc, *loaded);
+    PdbToGameDir(lo);
     wchar_t path[MAX_PATH];
     GetModuleFileNameW((HMODULE)(uintptr_t)lo, path, MAX_PATH);
     auto* nt = (IMAGE_NT_HEADERS*)((BYTE*)(uintptr_t)lo + ((IMAGE_DOS_HEADER*)(uintptr_t)lo)->e_lfanew);
