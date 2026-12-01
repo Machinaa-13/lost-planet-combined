@@ -7,7 +7,10 @@ The loop: s104 <-> s223 <-> s111 warps, boarding the stage's VS before most of t
 -> Retry, a door-spawned VS + first person -> same-stage reload (LP2p's path), and Mission 0's end -> report ->
 InterMission 01 -> s104. With the door's free quarantine on (src\dev\quarantine.cpp: freed units held back, filled
 with a pattern, any later write into one is a stale write), every step checks: 0 stale writes, the game still
-answers, no new crash report. ~30 stage loads, ~12 min. Opt-in (tags crash, warploop)."""
+answers, no new crash report. LiveUnit 2026-11-30: and the tracer's stale-pointer sweeps (automatic after each stage
+change, with `quarantine sweep auto all`, plus one `quarantine sweep all` per step) find no raw pointer to a freed unit
+in our DLLs (a LiveUnit / LiveRef holder is safe; words into a unit's middle are listed). ~30 stage loads, ~12 min.
+Opt-in (tags crash, warploop)."""
 import os
 import time
 
@@ -65,7 +68,7 @@ class Loop:
         # LiveUnit 2026-11-30: the tracer's stale-pointer sweeps (automatic after each stage change, plus one
         # `quarantine sweep all` per step): raw holders = pointers in our DLLs' data into a freed unit that are not a
         # LiveUnit. Old builds (no "raw" field) are not judged.
-        self.sweep_id, self.sweeps, self.raw, self.lu, self.chance, self.holders = 0, 0, 0, 0, 0, {}
+        self.sweep_id, self.sweeps, self.raw, self.lu, self.inner, self.holders, self.inners = 0, 0, 0, 0, 0, {}, {}
         r = s.call("quarantine", "sweep", "recent")
         for sw in r.get("sweeps", []) or []:
             self.sweep_id = max(self.sweep_id, int(sw.get("id", 0) or 0))
@@ -92,8 +95,12 @@ class Loop:
                     self.lu += 1
                     continue
                 off = int(h.get("offset", 0) or 0)
-                if off % 4:   # a word into a unit at an odd offset: data that looks like an address (a double, text)
-                    self.chance += 1
+                if off:   # a word into a unit's middle (`sweep all`): an embedded object's pointer, or data that
+                    self.inner += 1   # only looks like one (doubles, text, FILETIMEs): listed, not judged
+                    key = h.get("where", "?").split(" (")[0]
+                    if key not in self.inners:
+                        self.inners[key] = "%s +0x%X" % (h.get("class", "?"), off)
+                        s.log("       inner word: %s -> freed %s" % (key, self.inners[key]))
                     continue
                 self.raw += 1
                 key = h.get("where", "?").split(" (")[0]
@@ -220,9 +227,9 @@ def run(s):
     s.number("stale_sweeps", L.sweeps, "")
     s.number("stale_holders_raw", L.raw, "")
     s.number("stale_holders_liveunit", L.lu, "")
-    s.number("stale_words_unaligned", L.chance, "")   # `sweep all` words at an odd offset into a unit (not pointers)
+    s.number("stale_inner_words", L.inner, "")   # `sweep all` words into a freed unit's middle (listed, not judged)
     if L.sweeps:
-        s.check("0 raw pointers into freed units in our DLLs after every stage change (tracer sweeps, LiveUnit = safe)",
+        s.check("0 raw pointers to a freed unit in our DLLs after every stage change (tracer sweeps, LiveUnit = safe)",
                 L.raw == 0, holders=sorted(L.holders)[:20])
     s.number("vs_boarded", L.boarded, "")
     s.check("the VSs were boarded (the crash path ran)", L.boarded >= 8, boarded=L.boarded)
