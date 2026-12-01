@@ -102,7 +102,16 @@ class S:
         return self.player()["pos"]
 
     def teleport(self, x, y, z, settle=0.0):
-        self.ok("teleport", "%.1f" % x, "%.1f" % y, "%.1f" % z)
+        # Squad10 2026-11-30: the door finds "player" through the control camera only while it updated in the last
+        # 0.5 s (rb::CameraIfFresh); a frame stall on a busy PC (trains: several copies, CPU 100 %, 0.5-3 s spikes in
+        # LPC.log) refused teleports ("not available now (player)"). Retry for up to 5 s.
+        for i in range(21):
+            r = self.call("teleport", "%.1f" % x, "%.1f" % y, "%.1f" % z)
+            if r.get("ok") or "not available now" not in str(r.get("error", "")) or i == 20:
+                break
+            self.sleep(0.25)
+        if not r.get("ok"):
+            raise ScenarioError("teleport %.1f %.1f %.1f: %s" % (x, y, z, r.get("error", r)))
         if settle:
             self.sleep(settle)
 
@@ -179,6 +188,13 @@ class S:
             if t.get("ok"):
                 self.sleep(2.0)
         return w
+
+    def settle(self, timeout=90.0):
+        """WarpSafe 2026-11-30: wait until LP2 has finished changing area (door.wait_settled: no switch pending, nothing
+        still loading, no warp queued / held / loading, for 0.5 s). Use it after anything that starts an area change
+        without a warp of ours (a chapter end's NEXT LEVEL, LP2's restart): the scene name moves to the new area at once,
+        the load goes on for 1-2 s. run.py calls it before every scenario."""
+        return door.wait_settled(timeout=timeout, instance=self.copy, agent=self.agent)
 
     def party(self, on):
         return self.call("party", "on" if on else "off")

@@ -48,8 +48,8 @@ def run(s):
     s.check("the squad fires at it (LP1: first round 5.8 s after the wake)", first_shot is not None and 2.0 <= first_shot <= 9.0,
             first=first_shot, want="2..9 s")
     s.check("at least 4 members fired (LP1: 6)", len(shooters) >= 4, members=shooters)
-    s.check("the squad kills it (LP1: 11.6 s after the wake; Mirror's run 11.9)", t_dead is not None and 8.0 <= t_dead - t_wake <= 17.0,
-            dead=(t_dead - t_wake) if t_dead else None, want="8..17 s")
+    s.check("the squad kills it (LP1: 9.8-19.0 s after the wake in 7 runs; Squad10 2026-11-29)", t_dead is not None and 8.0 <= t_dead - t_wake <= 20.0,
+            dead=(t_dead - t_wake) if t_dead else None, want="8..20 s")
     s.check("13/15 comes with its death, not before (LP1 cThinkEmAk09 reaction in the death frame)",
             t_15 is not None and t_dead is not None and abs(t_15 - t_dead) < 1.0, t15=t_15, dead=t_dead)
     s.check("the leader's 14/1 after 13/15 (LP1 4 s of script + its hint page: 5.2 s with the page closed at once)",

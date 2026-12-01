@@ -70,8 +70,10 @@ def rd(s, target, default):
     return retry(s.read, target, default)
 
 
-def chapter_end(s, area, next_area, want_scene, chapter):
-    """end `area` through LP2's goal vote, press NEXT LEVEL as soon as the report is up, follow to `want_scene`"""
+def chapter_end(s, area, next_area, want_scene, chapter, settle=True):
+    """end `area` through LP2's goal vote, press NEXT LEVEL as soon as the report is up, follow to `want_scene`.
+    settle (WarpSafe 2026-11-30): then wait until LP2 has finished loading it (the scene name changes as soon as the
+    switch runs, the area loads for 1-2 s more); a warp sent into that load died on rader_map_6_01 (EndFlow)."""
     tag = "1-%02d" % area
     s.warp("lp2 1 %d" % area)
     s.sleep(3.0)
@@ -112,6 +114,10 @@ def chapter_end(s, area, next_area, want_scene, chapter):
         s.number(tag.replace("-", "_") + "_next_s", time.time() - picked, " s")
         s.check(tag + ": moved on in < 12 s", time.time() - picked < 12, took=time.time() - picked)
     s.number(tag.replace("-", "_") + "_rank", rank)
+    if settle and picked:
+        w = s.settle()
+        s.check(tag + ": " + want_scene + " finished loading (LP2 settled)", w.get("ok"), waited=w.get("elapsed_s"),
+                error=w.get("error"), lp2=w.get("lp2"))
 
 
 def run(s):

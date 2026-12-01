@@ -77,7 +77,15 @@ def run(s):
     m = leader(s)
     s.check("start: the leader waits at the grapple foot in act (2, 0) (LP1's 0x31D loop)",
             m.get("actNo") == "0x0002" and bool(logs(s, seq0, "leader gesture (2, 0): the body runs it")), act=m.get("actNo"), pos=m.get("pos"))
-    s.teleport(17855, 90, -49192, settle=12.0)   # h2: grapple, walk to his spot above the lock
+    seq2 = s.event_seq()
+    t2 = time.time()
+    s.teleport(17855, 90, -49192, settle=0)      # h2: grapple, walk to his spot above the lock
+    # Squad10 2026-11-30: wait until he is at that spot (his walk legs done) before h3, as in LP1's tour. A fixed 12 s
+    # wall-clock settle failed whenever the PC stalled (train 20261130-151623; LP2w: a 2.95 s CPU stall left him on
+    # the walkway at h3, his run to the lock timed out after 10 s and h3 -> kneel read 11.9 s).
+    legs = wait_log(s, seq2, "walk in legs done", 40)
+    s.sleep(max(1.5, 12.0 - (time.time() - t2)))
+    s.check("h2: the leader reached his spot above the lock (walk legs done)", legs is not None, after=legs)
     seq = s.event_seq()
     t0 = time.time()
     s.teleport(17064, 1473, -50021)              # h3

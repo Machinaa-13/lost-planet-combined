@@ -35135,7 +35135,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ed6830,361,FUN_00ed6830,,DEFAULT,0,1,2,0,,_level0.mc_Target.setTargetVisible | _level0.mc_Target.setNoShotVisible,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ed69a0,6455,updateTarget,uIdCockpitGFx,USER_DEFINED,0,1,38,0,,_level0.mc_Target.setTargetVisible | _level0.mc_Target.setTargetTypeHM | _level0.mc_Target.setTargetStateHM | _level0.mc_Target.setTargetStateVS | _level0.mc_Target.setNoShotVisible | _level0.mc_Target.setMagazineVisible | _level0.mc_Target.setMagazineTypeHM | _level0.mc_Target.setMagazineValueHM | _level0.mc_Target.setMagazineColorHM,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ed8400,263,FUN_00ed8400,,DEFAULT,0,1,3,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00ed8510,1424,FUN_00ed8510,,DEFAULT,0,1,11,0,,rader_map_6_01 | rader_map_1_01 | flash\cockpit\radermap\%s | radermap\%s.swf | mcRader.loadMapMovie | _root.mcRader.raderMap.area._xscale | _root.mcRader.raderMap.area._yscale | mcRader.setMapAlpha | mcRader.setNoise | mcRader.setNoiseAlpha | _root.mcRader.setGameMode,scaleform,string: .swf,,
+0x00ed8510,1424,resetRadarMap,uIdCockpitGFx,USER_DEFINED,0,1,11,0,,rader_map_6_01 | rader_map_1_01 | flash\cockpit\radermap\%s | radermap\%s.swf | mcRader.loadMapMovie | _root.mcRader.raderMap.area._xscale | _root.mcRader.raderMap.area._yscale | mcRader.setMapAlpha | mcRader.setNoise | mcRader.setNoiseAlpha | _root.mcRader.setGameMode,scaleform,string: .swf,,
 0x00ed8aa0,1289,FUN_00ed8aa0,,DEFAULT,0,2,5,0,,,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
 0x00ed8fb0,1100,FUN_00ed8fb0,,DEFAULT,0,1,2,0,,,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
 0x00ed94b0,455,FUN_00ed94b0,,DEFAULT,0,1,3,0,,mcRader.setMapRotPos | rader_map_6_01 | mcRader.mc_NWSE.gotoAndStop | mcRader.mc_memori.gotoAndStop,scaleform,address region between scaleform functions 0x00ed8510 and 0x00edcdb0,,
@@ -35169,7 +35169,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00edd340,20,vfunc_31,uCtrlFlash,USER_DEFINED,0,0,0,5,Info:LPC MT DTI,,game,MT vtable uIdCockpitGFx slot 31,UI/Flash,class uCtrlFlash
 0x00edd360,6,getDTI,uIdCockpitGFx,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uIdCockpitGFx getdti,UI/Flash,class uIdCockpitGFx
 0x00edd370,125,FUN_00edd370,,DEFAULT,0,2,5,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
-0x00edd3f0,555,FUN_00edd3f0,,DEFAULT,0,1,25,0,,mc_cockpitLife.visibleTeamGauge | mc_cockpitLife.visibleFoxGauge,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
+0x00edd3f0,555,resetAll,uIdCockpitGFx,USER_DEFINED,0,1,25,0,,mc_cockpitLife.visibleTeamGauge | mc_cockpitLife.visibleFoxGauge,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00edd620,259,FUN_00edd620,,DEFAULT,0,2,5,0,,,game,default (no library evidence),,
 0x00edd730,6498,updateRadar,uIdCockpitGFx,USER_DEFINED,0,1,29,0,,_root.mcRader._xscale | _root.mcRader._x | _root.mcRader._y | rader_map_6_01 | rader_map_7_10 | der_map_7_10 | ader_map_7_10 | er_map_7_10,game,default (no library evidence),UI/Flash,string '_root.'
 0x00edf130,1693,drawRadarIcons,uIdCockpitGFx,USER_DEFINED,0,1,16,0,,rader_map_6_01,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash

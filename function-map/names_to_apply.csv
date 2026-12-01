@@ -102847,3 +102847,5 @@ address,kind,namespace,name,confidence,evidence
 0x00c68900,function,uHuman,vfunc_613_act3KnockDown,high,"Sound11 2026-11-30: twin of LP1 uHuman::act3KnockDown 0x0083A370: 0x30B / 0x30A (LP1 0x71 / 0x70), air 0x30E, down 0x30C / 0x30D (LP1 0x72 / 0x73)"
 0x00c50400,function,uHuman,vfunc_611_act3Flinch,high,Sound11 2026-11-30: twin of LP1 0x00839E70 (mode 3 default/1): layer 0 0x304 / 0x305 / 0x356 (LP1 0x68 / 0x69 / 0x168)
 0x00c53b90,function,uHuman,vfunc_649_act4Default,high,Sound11 2026-11-30: LP2 death default step: 0x312 / 0x326 crouched (LP1 0x0083C0A0 0x76 / 0x176)
+0x00ed8510,function,uIdCockpitGFx,resetRadarMap,high,"WarpSafe 2026-11-30: key = sGameManager mEpisodeNo<<8|mAreaNo looked up in g_radarMapTable 0x017E3D10 (0x18 per entry: u16 id, sx, sy, flag, name, angle); getResource(rFlashDef, flash\cockpit\radermap\%s, 1) then mcRader.loadMapMovie; the rader_map_6_01 fatal"
+0x00edd3f0,function,uIdCockpitGFx,resetAll,medium,"WarpSafe 2026-11-30: only caller uIdCockpitGFx::vfunc_06_update; resets team / fox gauges, radar (resetRadarMap) and ~10 other cockpit elements"
