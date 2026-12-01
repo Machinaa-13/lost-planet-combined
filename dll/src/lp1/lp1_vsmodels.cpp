@@ -121,6 +121,7 @@ bool __fastcall hk41(u8* self, void* edx) {
     bool did = g_swapped;
     if (g_swapped) { __try { *(void**)(g_holder + 0x18) = g_old; *(unsigned*)(g_holder + 0xC) = g_oldC; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
     g_swapped = false; g_cur = nullptr; g_curCls = -1;
+    g_holder = nullptr;   // LiveUnit 2026-11-30: only used inside this vfunc_41 call (the sweep found it holding a freed part)
     LONG n = did ? InterlockedIncrement(&g_cls[I].swaps) : 0;
     void* now = nullptr; Rd(self + 0xE0, (unsigned*)&now);
     if (!did || n <= 64)
