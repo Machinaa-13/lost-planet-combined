@@ -167,6 +167,10 @@ HUMAN_RULES = (
     ("H", 4, -1, -1, 0x30A, 0x70, 0), ("H", 4, -1, -1, 0x30B, 0x71, 0), ("H", 4, -1, -1, 0x30C, 0x72, 0), ("H", 4, -1, -1, 0x30D, 0x73, 0),
     # mode 0: get up 0x00830E60 (0x75, 0x74 after a side-1 knock-down) <-> 0x00C44660 (0x311 / 0x310 by mDownDir)
     ("H", 0, -1, -1, 0x311, 0x75, 0), ("H", 0, -1, -1, 0x310, 0x74, 0),
+    # roll (0, 0xD) 0x00830D20: 0x2A (5 / 148 at 1, 6 at 10, 149 at 16) <-> LP2's roll, motion 0xD (census; twin.py's
+    # 0x00C5C010 / 0xA9 is another act). Death by mission die = (4, 0x19) LP2 0x00C763D0 <-> LP1 (4, 0x11) 0x008424B0:
+    # a ragdoll, no motion, no SE in either game.
+    ("H", 0, 0xD, -1, -1, 0x2A, 0),
     # jump from standing (0, 3) 0x00830110: 0x12 from frame 6, air 0x13, landing 0xA8 (<= -40) / 0x14 <-> 0x00C42EF0:
     # take-off 6 (0xB in another branch), air 7 / 0x8C, landing 0x53 (<= -40) / 0xC (census, LP2t s104: 6, 7, 0x8C, 0xC)
     ("H", 0, 3, -1, -1, 0x12, 6), ("H", 0, 3, -1, 0x53, 0xA8, 0), ("H", 0, 3, -1, 0xC, 0x14, 0),

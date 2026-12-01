@@ -726,7 +726,9 @@ const Klass* HumKlass(u8* u, char* who) {
     DWORD vt = 0;
     Rd(u, &vt);
     auto it = g_classes.end();
-    if ((void*)u == Lp1MissionPlayer()) { it = g_classes.find("player"); *who = 'P'; }
+    // Sound11 2026-11-30: + any uHm22 (vtable 0x014E2B38, LP2's player class): the camera's unit (Lp1MissionPlayer) is not
+    // yours while you are dead (mode 4 acts went unsounded), and in co-op every player is Wayne on LP1 stages
+    if ((void*)u == Lp1MissionPlayer() || vt == 0x014E2B38) { it = g_classes.find("player"); *who = 'P'; }
     else if (IsSquadVt(vt)) { it = g_classes.find("uHm41"); *who = 'S'; }
     return it != g_classes.end() ? &it->second : nullptr;
 }
