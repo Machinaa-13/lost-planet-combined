@@ -423,6 +423,11 @@ void Scan() {
                         e.lifeOk = true;
                         float mx = 1.f;   // an object without a life (LP1: lifeMax 0) is never "killed" (LP1's door rule)
                         if (e.kind == 'O' && !RdT(s.a + 0x18D4, &mx)) mx = 0.f;
+                        // Squad10 2026-11-29: a unit leaving by its group's delete request (uCharacterBase
+                        // mIsDeleteUnitReq +0x1938, LP1's silent group delete) reads life 0 while it fades: LP1's door
+                        // sees those units go (units_cleared), not die; ours logged 24-25 "kills" at s223's 13/10
+                        uint8_t leaving = 0;
+                        if (e.kind != 'O' && RdT(s.a + 0x1938, &leaving) && leaving) mx = 0.f;
                         if (was && f <= 0 && !e.dead && mx > 0.f) {
                             e.dead = true;
                             Json j = UnitJ(e);

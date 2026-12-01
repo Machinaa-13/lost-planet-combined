@@ -321,7 +321,19 @@ bool PartUnit(u8* u);
 // after the hit (the hit itself, its knock, stays). [LP1Test] SquadGuard=1.
 bool g_squadGuard = true;
 long g_squadGuarded;
+// Squad10 2026-11-29 (parity s223-EN14, Retour2 item 9): a unit whose group the stage script deleted is gone in LP1 at
+// once (LP1 "cleared" 0.0-0.1 s after 13/10), ours fades out for 1 s (uCharacterBase mIsDeleteUnitReq +0x1938, LP2
+// 0x009BBBD0) and could still be hit: at 13/10 group 50 / 90 (the old squad) are deleted, group 100's Green Eye wakes
+// next to them and its body contact killed 1-3 of the fading soldiers in 2 of 4 Retour2 runs (uHm41 deaths 5 / 3, LP1 2).
+// A leaving unit takes no damage. [LP1Test] LeavingGuard=1.
+bool g_leavingGuard = true;
+long g_leavingGuarded;
+bool Leaving(u8* self) {
+    u8 req = 0, cat = 0;
+    return g_lp1Stage && g_leavingGuard && Rd(self + 0x1F, &cat) && cat >= 1 && cat <= 3 && Rd(self + 0x1938, &req) && req;
+}
 bool SquadGuarded(u8* self) {
+    if (Leaving(self)) { g_leavingGuarded++; return true; }
     if (!g_lp1Stage || !g_squadGuard) return false;
     u8 cat = 0, cs = 0;
     if (!Rd(self + 0x1F, &cat) || cat != 1 || !Rd(self + 0xCD0, &cs) || cs == 3) return false;
@@ -902,6 +914,7 @@ void Lp1ToughInstall() {
     // Tough3 2026-11-25: LP1's grenade throw for you on LP1 stages (hkShell52 above)
     g_throwOn = GetPrivateProfileIntW(L"LP1Test", L"GrenadeThrow", 1, ini.c_str()) != 0;
     g_squadGuard = GetPrivateProfileIntW(L"LP1Test", L"SquadGuard", 1, ini.c_str()) != 0;   // Tough4
+    g_leavingGuard = GetPrivateProfileIntW(L"LP1Test", L"LeavingGuard", 1, ini.c_str()) != 0;   // Squad10
     g_falloffOn = GetPrivateProfileIntW(L"LP1Test", L"Falloff", 1, ini.c_str()) != 0;   // Tough5: LP1's distance falloff
     g_geLookOn = GetPrivateProfileIntW(L"LP1Test", L"GreenEyeLook", 1, ini.c_str()) != 0;   // Tough5: LP1's part-break look / stages
     {
@@ -1049,7 +1062,7 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
     // Tough4: Green Eye parts
     j["part_rules"] = (double)g_parts.size(); j["part_hits"] = (double)g_partHits; j["parts_broken"] = (double)g_partBroken;
     j["armour_hits"] = (double)g_armourHits; j["melee_blocked"] = (double)g_meleeBlocked; j["part_held"] = (double)g_partHeld;
-    j["squad_guard"] = g_squadGuard; j["squad_guarded"] = (double)g_squadGuarded;
+    j["squad_guard"] = g_squadGuard; j["squad_guarded"] = (double)g_squadGuarded; j["leaving_guard"] = g_leavingGuard; j["leaving_guarded"] = (double)g_leavingGuarded;   // Squad10
     j["ge_look"] = g_geLookOn; j["ge_swaps"] = (double)g_geSwaps; j["ge_gated"] = (double)g_geGated;   // Tough5
     j["ge_stage1"] = (double)g_geStage1; j["ge_stage2"] = (double)g_geStage2;
     {

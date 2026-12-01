@@ -48,5 +48,5 @@ def run(s):
     # LP1: at the spot when the squad is quick (LP1x 9.8 s, LP1i 11.6 s); after ~10 s it leaves it (LP1i act 0x601) and
     # Retour's LP1 tours saw it die at (16514, 68, -53038) / (16545, 64, -52969) / (17143, 56, -52267) / (16876, 72, -50767)
     s.number("death_z", pos[2] if pos else 0, " cm")   # LP1 -53038..-50708; ours leaves the spot for you, LP1 for a squad member (open)
-    s.check("killed 6..17 s after the wake (LP1 9.8 / 11.6 s; Retour's LP1 tours 11.0-15.8)", 6.0 <= dead - wake <= 17.0,
+    s.check("killed 6..20 s after the wake (LP1 9.8-19.0 s in 7 runs; Squad10 2026-11-29)", 6.0 <= dead - wake <= 20.0,
             dead=round(dead - wake, 1))
