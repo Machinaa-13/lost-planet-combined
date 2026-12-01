@@ -61,6 +61,8 @@ def call(cmd, *args, instance=None, agent=None, timeout=60.0, **opts):
 # ---------------------------------------------------------------- wait (Clock 2026-11-06)
 WAIT_HELP = """door.py wait <target> <op> <value> [--timeout s] [--every ms]
 door.py wait load [--timeout s]        area loaded and your character live (after a warp)
+door.py wait settled [--timeout s]     LP2 is not changing area (no switch pending, nothing still loading, no warp
+                                       queued / held / loading) for 0.5 s (WarpSafe 2026-11-30)
 door.py wait frames N [--timeout s]    N more rendered game frames (time.frames; counts while paused too)
 door.py wait updates N [--timeout s]   N more game updates that ran (time.updates; not while paused)
 door.py wait event <kind> [--match k=v]... [--since seq] [--timeout s]   an event in the door's ring (Probe 2026-11-06):
@@ -178,7 +180,7 @@ def wait_load(timeout=60.0, every=0.1, instance=None, agent=None, settle=0.5):
             return {"ok": False, "met": False, "error": "warp failed: " + str(w.get("text")), "warp": w,
                     "elapsed_s": round(time.time() - t0, 3)}
         good = False
-        if state in ("done", "idle"):
+        if state in ("done", "idle") and not w.get("lp2busy"):   # WarpSafe: and LP2 itself isn't changing area
             p = call("read", "player", instance=instance, agent=agent)
             last = {"warp": state, "scene": w.get("scene"), "player": p.get("available"), "pos": p.get("pos")}
             good = bool(p.get("available"))
@@ -195,6 +197,43 @@ def wait_load(timeout=60.0, every=0.1, instance=None, agent=None, settle=0.5):
             good_since = None
         if now - t0 >= timeout:
             r = {"ok": False, "met": False, "error": "timeout", "elapsed_s": round(now - t0, 3), "polls": polls}
+            r.update(last)
+            return r
+        time.sleep(every)
+
+
+def wait_settled(timeout=90.0, every=0.1, instance=None, agent=None, settle=0.5):
+    """WarpSafe 2026-11-30: LP2 has finished changing area: no scene switch pending, nothing on sPlanetArea's stack
+    still loading (warp status lp2busy false) and no warp queued / held / loading, for `settle` seconds. A chapter end
+    (NEXT LEVEL), a restart or a warp leaves the scene name on the new area while it still loads for 1-2 s; a warp sent
+    then died on LP2's fatal (rader_map_6_01, EndFlow 2026-11-30). The DLL holds such a warp itself now; this lets a
+    scenario leave the game settled. Builds without lp2busy: the warp state only."""
+    t0 = time.time()
+    polls = 0
+    good_since = None
+    last = {}
+    while True:
+        w = call("warp", "status", instance=instance, agent=agent)
+        polls += 1
+        state = w.get("state")
+        if "lp2busy" in w:   # LP2's own scene stack (a warp's "loading" also covers an opening cutscene: not a change)
+            busy = bool(w.get("lp2busy")) or bool(w.get("held")) or bool(w.get("queued"))
+        else:                # an older build: the warp state only
+            busy = state in ("loading", "menus")
+        last = {"warp": state, "lp2busy": w.get("lp2busy"), "lp2": w.get("lp2"), "scene": w.get("scene"),
+                "text": w.get("text")}
+        now = time.time()
+        if not busy:
+            good_since = good_since or now
+            if now - good_since >= settle:
+                r = {"ok": True, "met": True, "elapsed_s": round(now - t0 - settle, 3), "polls": polls}
+                r.update(last)
+                return r
+        else:
+            good_since = None
+        if now - t0 >= timeout:
+            r = {"ok": False, "met": False, "error": "LP2 still changing area after %.0f s" % timeout,
+                 "elapsed_s": round(now - t0, 3), "polls": polls}
             r.update(last)
             return r
         time.sleep(every)
@@ -218,6 +257,8 @@ def wait_main(args, instance=None, agent=None):
         return {"ok": False, "error": "usage", "usage": WAIT_HELP}
     if rest[0] == "load":
         return wait_load(timeout or 60.0, every, instance=instance, agent=agent)
+    if rest[0] == "settled":
+        return wait_settled(timeout or 90.0, every, instance=instance, agent=agent)
     if rest[0] == "event" and len(rest) >= 2:  # Probe 2026-11-06: wait event <kind> [--match k=v ...] [--since seq]
         kind, match, since, j = rest[1], {}, None, 2
         while j < len(rest):

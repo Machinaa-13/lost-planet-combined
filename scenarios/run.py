@@ -167,6 +167,23 @@ def find(target):
     return [target]
 
 
+def settle_first(copy, agent):
+    """WarpSafe 2026-11-30: a scenario starts only once LP2 has finished changing area. report_lp2_next ended with
+    1-07 still loading, and the next scenario's `warp lp1 111` 1.4 s later died on LP2's fatal (rader_map_6_01). The
+    DLL holds such warps itself now; this also covers reads / teleports the next scenario makes before its warp.
+    One line only when it had to wait; never fails the run."""
+    try:
+        w = lib.door.wait_settled(timeout=90.0, instance=copy, agent=agent)
+    except ConnectionError as e:
+        say("    settle: door: %s" % e)
+        return {"error": str(e)}
+    if not w.get("ok"):
+        say("    settle: %s (%s, scene %s)" % (w.get("error"), w.get("lp2") or w.get("text"), w.get("scene")))
+    elif w.get("elapsed_s", 0) > 0.2:
+        say("    settle: LP2 was still changing area: waited %.1f s (scene %s)" % (w["elapsed_s"], w.get("scene")))
+    return {"ok": w.get("ok"), "waited_s": w.get("elapsed_s")}
+
+
 def reset_state(copy, agent):
     """Safety 2026-11-26: every scenario starts with god off, notarget off, party on. Scenarios that turn these on
     without a cleanup (s223_doors, s223_ending, nest_counts...) used to leak them into the next one (god on made
@@ -286,6 +303,7 @@ def run_one(path, copy, agent, speed=1.0):
     name = getattr(m, "NAME", os.path.basename(path))
     xfail = getattr(m, "XFAIL", None)
     say("- %s (%s)%s" % (name, os.path.basename(path), " [known: %s]" % xfail if xfail else ""))
+    settled = settle_first(copy, agent)
     reset = reset_state(copy, agent)
     start = start_state(copy, agent)
     s = lib.S(copy, agent=agent, log=say)
@@ -338,7 +356,7 @@ def run_one(path, copy, agent, speed=1.0):
     tags, kinds = coverage(copy, agent, log0, seq0)
     return {"scenario": os.path.basename(path), "name": name, "verdict": verdict, "error": err, "xfail": xfail,
             "seconds": round(secs, 1), "speed": s.speed, "log_tags": tags, "event_kinds": kinds,
-            "reset": reset, "start": start, "warps": list(getattr(s, "warps", [])),
+            "settle": settled, "reset": reset, "start": start, "warps": list(getattr(s, "warps", [])),
             "checks": [{"name": c[0], "ok": c[1], **{k: v for k, v in c[2].items()}} for c in s.checks],
             "numbers": {k: v[0] for k, v in s.numbers.items()}}
 

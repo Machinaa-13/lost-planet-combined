@@ -400,6 +400,12 @@ Json Handle(const Json& req) {
             j["state"] = names[(int)s];
             j["text"] = t;
             j["scene"] = CurrentScene();
+            WarpLp2Info l2 = WarpLp2();  // WarpSafe 2026-11-30: LP2 changing area -> warps are held (door.py wait settled)
+            j["lp2busy"] = l2.busy || l2.settling;
+            j["lp2"] = l2.why;
+            j["held"] = l2.held;
+            j["queued"] = l2.queued;
+            if (l2.held) j["held_s"] = l2.heldSeconds;
             return j;
         }
         if (sub == "levels") {
