@@ -31,17 +31,20 @@ Info* Register(const Info& info) {
 
 // ---------------------------------------------------------------- situations
 // LiveUnit 2026-11-30: a LiveUnit. Camera() used to hand out the last camera after a stage change had freed it (until
-// the new area's first camera update); now null once it went (getQuick: area instance, vtable, alive flags).
+// the new area's first camera update); now null once its area instance ended or its vtable changed. Not getQuick():
+// the camera's own state bits (+4 & 7) are not "1 or 2" in every phase (the player read went null in s104 after a
+// same-stage start).
 static LiveUnit g_camera;  // uCtrlCamera seen by the camera update this frame
+static uint8_t* LiveCamera() { uint8_t* c = g_camera.raw(); return c && g_camera.is(c) ? c : nullptr; }
 
 static volatile DWORD g_cameraTick;  // GetTickCount of the last camera update (dev door: is g_camera still live?)
 void NoteCamera(void* cam) { g_camera.set(cam); g_cameraTick = GetTickCount(); }
-void* Camera() { return g_camera.getQuick(); }
-void* CameraIfFresh() { void* c = g_camera.getQuick(); return c && GetTickCount() - g_cameraTick < 500 ? c : nullptr; }
+void* Camera() { return LiveCamera(); }
+void* CameraIfFresh() { void* c = LiveCamera(); return c && GetTickCount() - g_cameraTick < 500 ? c : nullptr; }
 
 // raw camera state for working out situations (logged by the camera sampler)
 void LogCameraState() {
-    auto cam = (uint8_t*)g_camera.getQuick();
+    auto cam = LiveCamera();
     if (!cam) return;
     __try {
         auto model = *(uint8_t**)(cam + 0x200);
@@ -54,7 +57,7 @@ void LogCameraState() {
 
 const char* Situation() {
     static char buf[32];
-    auto cam = (uint8_t*)g_camera.getQuick();
+    auto cam = LiveCamera();
     if (!cam) return "menu";
     __try {
         auto model = *(uint8_t**)(cam + 0x200);                          // uCtrlCamera::mpModel
