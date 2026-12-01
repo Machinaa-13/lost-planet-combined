@@ -441,11 +441,14 @@ static void ActiveFrame(BYTE* u) {  // camera update
 // uCharacterBase::vfunc_151 (0x009D4210, __thiscall(this; a, hit, b, c), RET 0x10): the damage core. hit +0x180 is
 // the attacker (+0x184 its kind: 0 or 2). With the perfect-reload bonus on, damage from your bonus gun (the attacker
 // is the gun, you, or a shell while you are firing it) is raised by 15 % after the game applied it.
-using Damage_t = void(__fastcall*)(BYTE* self, void* edx, void* a, BYTE* hit, void* b, void* c);
+// It returns a float in ST0 (uAkC0::vfunc_151 0x00ABAE19: FLDZ; RET 0x10 before jumping here): the detour returns the
+// original's value. (Fix2 2026-11-30: it was void, so ST0 held whatever our own GetLife call left, and the x87 stack
+// was off by one after every hit.)
+using Damage_t = float(__fastcall*)(BYTE* self, void* edx, void* a, BYTE* hit, void* b, void* c);
 static Damage_t oDamage;
 using GetLife_t = float(__thiscall*)(BYTE*);
 using SetLife_t = void(__thiscall*)(BYTE*, float);
-static void __fastcall hkDamage(BYTE* self, void* edx, void* a, BYTE* hit, void* b, void* c) {
+static float __fastcall hkDamage(BYTE* self, void* edx, void* a, BYTE* hit, void* b, void* c) {
     BYTE* att = nullptr;
     float before = -1.f;
     bool bonus = g_bonusWp && g_me && self != g_me && hit;
@@ -456,15 +459,15 @@ static void __fastcall hkDamage(BYTE* self, void* edx, void* a, BYTE* hit, void*
             before = ((GetLife_t)0x009B6F80)(self);
         } __except (Lp2LockFault(GetExceptionCode(), lp2snap449, "reloadcancel.cpp:449")) { bonus = false; }
     }
-    oDamage(self, edx, a, hit, b, c);
-    if (!bonus || !att || before <= 0.f) return;
+    float r = oDamage(self, edx, a, hit, b, c);
+    if (!bonus || !att || before <= 0.f) return r;
     Lp2LockSnap lp2snap456;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         uint8_t cat = att[0x1F];
         bool mine = att == g_bonusWp || att == g_me || (cat == 5 && Now() - g_lastShotT < 0.5);
-        if (!mine) return;
+        if (!mine) return r;
         float after = ((GetLife_t)0x009B6F80)(self);
-        if (after <= 0.f || after >= before) return;
+        if (after <= 0.f || after >= before) return r;
         float extra = (before - after) * (kBonus - 1.f);
         ((SetLife_t)0x009B6FA0)(self, after - extra > 0.f ? after - extra : 0.f);
         if (g_set.diagnostics) {
@@ -475,6 +478,7 @@ static void __fastcall hkDamage(BYTE* self, void* edx, void* a, BYTE* hit, void*
             }
         }
     } __except (Lp2LockFault(GetExceptionCode(), lp2snap456, "reloadcancel.cpp:456")) {}
+    return r;
 }
 
 // diagnostics: who ends the reload (uCharacter::vfunc_69 0x008CD260 = vtable +0x114, __thiscall(lo, hi), RET 8)
