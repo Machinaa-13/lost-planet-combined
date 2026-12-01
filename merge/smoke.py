@@ -33,6 +33,7 @@ import mergelib as ml  # noqa: E402
 
 sys.path.insert(0, os.path.join(ml.WORK, "door"))
 import door  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(ml.HERE), "gamecopy"))   # Turbo 2026-11-29: warm.py (this tree's)
 
 AGENT = "merge"
 DEFAULT_STOPS = "lp1 223,lp1 104,lp1 111,dev,lp2 1 1"
@@ -284,6 +285,12 @@ class Smoke:
         self.sync_ini = True       # Pipeline 2026-11-29: Chris's gameplay keys into the copy first (gamecopy\ini_sync.py)
         self.claimant = None       # install_build.ps1 -Claimant (a copy the train claimed with CLAIM.txt)
         self.tag = ""              # line prefix when several smokes print at once (train shards)
+        # Turbo 2026-11-29: warm copies (gamecopy\warm.py). warm = reuse the copy when it already runs this build
+        # (same host + module fingerprints, warm_fp), swap only lpc_game.dll when just the module differs, restart
+        # otherwise; and leave it running at the end (warm.py reap closes idle ones). data_changed: restart anyway.
+        self.warm = False
+        self.warm_fp = None
+        self.data_changed = False
         self.gdir = os.path.join(ml.GAME, copy)
         self.stops = [s.strip() for s in stops.split(",") if s.strip()]
         self.events = []
@@ -370,8 +377,14 @@ class Smoke:
         if not os.path.exists(os.path.join(self.gdir, "LP2DX11.exe")):
             return "refused: game\\%s not found" % self.copy
         pids = copy_pids(self.copy)
-        if pids:
+        if pids and not self.warm:
             return "refused: game\\%s\\LP2DX11.exe already runs (pid %s)" % (self.copy, pids)
+        if pids and self.warm:   # Turbo 2026-11-29: only a game warm.py started (its recorded pid) is reused
+            import warm as W
+            st = W.read_state(self.copy)
+            if pids != [st.get("pid")]:
+                return "refused: game\\%s\\LP2DX11.exe runs (pid %s) but warm.py didn't start it (recorded %s)" % (
+                    self.copy, pids, st.get("pid"))
         ini = os.path.join(self.gdir, "LPC.ini")
         txt = open(ini, encoding="utf-8", errors="replace").read() if os.path.exists(ini) else ""
         sect = None
@@ -888,15 +901,17 @@ class Smoke:
             for h in windows_of(self.pid):
                 u32.PostMessageW(h, msg, wp, 0)
             t1 = time.time()
-            while time.time() - t1 < 10 and alive(self.pid):
-                time.sleep(0.5)
+            # Turbo 2026-11-29: was 10 s each; LP2 has never quit from WM_CLOSE / SC_CLOSE (every smoke 11-24..11-29
+            # waited the full 20 s, then taskkill). 1 s each keeps the try and saves ~18 s per smoke / shard / retry.
+            while time.time() - t1 < 1.0 and alive(self.pid):
+                time.sleep(0.25)
             if not alive(self.pid):
                 how = "%s: exited in %.1f s" % (what, time.time() - t)
                 break
         if how is None:
             subprocess.run(["taskkill", "/PID", str(self.pid), "/F"], capture_output=True)
             time.sleep(2)
-            how = "WM_CLOSE / SC_CLOSE ignored for 20 s (LP2 has no clean quit from outside at HEAD): taskkill /F"
+            how = "WM_CLOSE / SC_CLOSE ignored for 2 s (LP2 has no clean quit from outside at HEAD): taskkill /F"
         if self.watch:
             self.watch.stop = True
         return how
@@ -910,6 +925,8 @@ class Smoke:
             self.res["reason"] = why
             return 2
         self.do_sync_ini()
+        if self.warm and self.build and self.warm_fp:
+            return self.run_warm(t0)
         if not self.do_install():
             self.res["verdict"] = "FAIL"
             self.res["reason"] = "install failed"
@@ -937,6 +954,56 @@ class Smoke:
         if self.res["crash_files_at_end"] and ok:
             self.res["exit_crash"] = True
             ok = False
+        self.res["verdict"] = "PASS" if ok else "FAIL"
+        return 0 if ok else 1
+
+    def run_warm(self, t0):
+        """Turbo 2026-11-29: the warm path of run(): warm.ensure (reuse / module swap / restart), the stops and
+        scenarios, then the copy stays running (no quit: its next smoke can reuse it)."""
+        import warm as W
+        self.crash0 = self.crash_files()
+        try:
+            self.guard_pos = os.path.getsize(os.path.join(self.gdir, "focus-guard.log"))
+        except OSError:
+            self.guard_pos = 0
+        self.res["launcher"] = "start_copy.ps1 (warm.py)"
+        how, dt, pid = W.ensure(self.copy, self.build, self.warm_fp, self.claimant, log=self.say,
+                                data_changed=self.data_changed)
+        self.res["warm"] = {"how": how, "s": round(dt, 1)}
+        if how.startswith("failed") or not pid:
+            self.res["reason"] = "warm start: %s" % how
+            self.res["crash_files"] = sorted(self.crash_files() - self.crash0)
+            self.res["seconds"] = round(time.time() - t0, 1)
+            return 2
+        self.pid = pid
+        self.launched = True
+        self.res["pid"] = pid
+        self.res["boot_s"] = round(dt, 1)
+        self.new_log_lines()
+        try:
+            for st in self.stops:
+                if not alive(self.pid):
+                    self.res["stops"].append({"stop": st, "verdict": "FAIL", "reasons": ["not run: the game had ended"]})
+                    continue
+                self.res["stops"].append(self.run_stop(st))
+            if self.scenarios and alive(self.pid):
+                self.res["stops"].append(self.run_scenarios(self.scenarios))
+        finally:
+            if alive(self.pid):
+                self.call("release", "all")   # nothing of ours left claimed / paused / fast for the next user
+                W.after_use(self.copy, self.pid)
+                self.res["quit"] = "left running (warm: the next smoke of this build reuses it; warm.py reap closes it)"
+            else:
+                self.res["quit"] = "the game had ended"
+            self.say("quit: %s" % self.res["quit"])
+            self.res["crash_files_at_end"] = sorted(self.crash_files() - self.crash0)
+            self.res["seconds"] = round(time.time() - t0, 1)
+        ok = bool(self.res["stops"]) and all(s["verdict"] == "PASS" for s in self.res["stops"])
+        if self.res["crash_files_at_end"] and ok:
+            self.res["exit_crash"] = True
+            ok = False
+        if not ok and alive(self.pid):   # a failed smoke leaves no warm copy behind: the next one starts clean
+            self.say("warm: failed smoke: closing the copy (%s)" % W.stop(self.copy, log=self.say, pid=self.pid))
         self.res["verdict"] = "PASS" if ok else "FAIL"
         return 0 if ok else 1
 
@@ -970,6 +1037,11 @@ def main():
     ap.add_argument("--stops", default=DEFAULT_STOPS)
     ap.add_argument("--settle", type=float, default=4.0, help="seconds after a load before the checks")
     ap.add_argument("--keep", action="store_true", help="leave the copy running at the end")
+    ap.add_argument("--claimant", help="install_build.ps1 -Claimant <Name> (a copy you claimed with CLAIM.txt)")
+    ap.add_argument("--warm", action="store_true", help="Turbo: reuse the copy if it already runs this build (warm.py; "
+                    "--build needed), swap lpc_game.dll if only the module differs, leave it running at the end")
+    ap.add_argument("--warm-src", metavar="CHECKOUT", help="--warm: checkout whose dll\\ the build came from (default: "
+                    "the build folder's own checkout)")
     ap.add_argument("--scenarios", metavar="TAGS", help="after the stops: Probe's scenario suite with these tags "
                     "(e.g. quick), as one more stop")
     ap.add_argument("--scenario-tree", metavar="CHECKOUT", help="--scenarios: run that checkout's suite (staged "
@@ -988,6 +1060,11 @@ def main():
     sm.scenarios = a.scenarios
     sm.scenario_tree = os.path.abspath(a.scenario_tree) if a.scenario_tree else None
     sm.sync_ini = not a.no_sync_ini
+    sm.claimant = a.claimant   # Turbo 2026-11-29: install_build.ps1 -Claimant (a copy you claimed)
+    if a.warm and build:   # Turbo 2026-11-29
+        import warm as W
+        sm.warm = True
+        sm.warm_fp = W.fp_tree(a.warm_src or build)
     rc = sm.hud_run(a.res, a.accept, a.tol, a.hud_max) if a.hud else sm.run()
     sm.res["events"] = sm.events
     out = a.json or os.path.join(ml.SCRATCH, "%s-%s-%s.json" % ("hud" if a.hud else "smoke", a.copy,

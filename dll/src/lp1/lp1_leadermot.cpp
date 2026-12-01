@@ -51,7 +51,7 @@ struct G {
 std::map<u8*, G> g_g;            // per leader body
 std::map<u8*, bool> g_bank;      // bodies we hung our list on (true) / failed (false)
 unsigned g_hookCalls = 0, g_ours = 0;
-double Now() { static LARGE_INTEGER f = {}; if (!f.QuadPart) QueryPerformanceFrequency(&f); LARGE_INTEGER c; QueryPerformanceCounter(&c); return (double)c.QuadPart / f.QuadPart; }
+double Now() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 // game time (s): sPlanetMain (0x018D08AC) +0x14804 = the frames' summed delta time (29.97 per s; stops while the game or
 // the door's time is paused), as lp1_sqgrapple.cpp; -1 when unreadable. For the log: LP1's act lengths in game seconds.
 double GameNow() { u8* m = nullptr; float t = 0.f; return Rd((void*)0x018D08AC, &m) && m && Rd(m + 0x14804, &t) && t > 0.f ? t / 29.97 : -1.0; }

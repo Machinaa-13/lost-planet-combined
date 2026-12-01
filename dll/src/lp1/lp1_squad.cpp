@@ -247,7 +247,7 @@ void Event(const char* fmt, ...) {
     if (g_events.size() > 30) g_events.erase(g_events.begin());
 }
 
-double WallNow() { static LARGE_INTEGER f = {}; if (!f.QuadPart) QueryPerformanceFrequency(&f); LARGE_INTEGER c; QueryPerformanceCounter(&c); return (double)c.QuadPart / f.QuadPart; }
+double WallNow() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 // Squad6 2026-11-26: the squad's clock is game time, advanced only in OnFrame (mission.cpp skips the stage hooks while a
 // hint page holds the game, LP1's SYS_EXPOSITION_NOW). On wall time a page read for 4 s+ came back with every moving
 // member "stuck" since before the page (2.5 s without progress) and the out-of-view fallback could put them at their

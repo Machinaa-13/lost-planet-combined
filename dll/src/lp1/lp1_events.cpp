@@ -47,13 +47,7 @@ template <class T> bool Rd(const void* p, T* out) {
 bool WrVec(u8* p, const float v[3]) { __try { memcpy(p, v, 12); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 bool WrQuat(u8* p, const float q[4]) { __try { memcpy(p, q, 16); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 
-double Now() {
-    static LARGE_INTEGER f;
-    if (!f.QuadPart) QueryPerformanceFrequency(&f);
-    LARGE_INTEGER c;
-    QueryPerformanceCounter(&c);
-    return (double)c.QuadPart / (double)f.QuadPart;
-}
+double Now() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 // Squad6 2026-11-26: the NPC brains' clock is game time. LP1 pauses sUnit lines 0..24 (the squad's thinks too) while a
 // hint page is up (SYS_EXPOSITION_NOW), so the leader's WAITT 0x78 between 13/15 and 14/1 (0x00C71C0C) does not run
 // on under the T-ENG page. Ours used wall time (QPC): a page read for 3 s let 14/1 fire at the close. g_npcClock only

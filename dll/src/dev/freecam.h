@@ -23,3 +23,8 @@ void FreeCamSetFar(float farPlane);          // > 0: far plane while on (restore
 // camera update hook (rebuild.cpp hkUpdate): Before runs before the game's code, After right after it
 void FreeCamBefore(void* ctrlCamera);
 void FreeCamAfter(void* ctrlCamera);
+// Crumble6 2026-11-29: the camera shake (uCtrlCamera::vfunc_06 -> 0x008F3BD0) runs after the update and scales the
+// quake by |camera - pivot| / PosDist: a free camera 160 m from your character shook +-4 m and went under the floor
+// (s111 "black slab", parity s111-VI21). The hook (rebuild.cpp) calls this after the shake: the pose again while on.
+void FreeCamQuakeAfter(void* ctrlCamera);
+unsigned FreeCamQuakesHeld();                // frames the free camera undid a shake (door `freecam read` quakeHeld)

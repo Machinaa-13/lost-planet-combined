@@ -1,0 +1,36 @@
+lp1_addr,lp2_addr,kind,source,what
+0x00863900,0x00CE3FE0,exact,GreenEye2,T-ENG pickups at a part break
+0x00756480,0x00A2A8B0,exact,Sound9,uAk09 part hit (LP2 uAk09::vfunc_178)
+0x006906D0,0x00D57650,family,Sound9,uOm862e family damage (LP1 called from vfunc_29) vs LP2 uOm862e::vfunc_35 Havok contact
+0x00667A40,0x0080E310,exact,Crumble,Havok body from link layout
+0x00660ED0,0x00808880,exact,Crumble,push a Havok body
+0x006612A0,0x00808C50,exact,Crumble,read a body's position + rotation
+0x0079EB00,0x00A718E0,exact,Hive,uAk40 ceiling phase (LP1 slot 61 = LP2 vfunc_94)
+0x006ECA20,0x0095DF80,exact,Hive,cThinkEmAk40 slot 15 = LP2 vfunc_19
+0x00699BA0,0x00875070,exact,Script,sVibMgr pad request
+0x00699EA0,0x008756B0,exact,Script,sVibMgr camera shake request
+0x006BBD20,0x008F6390,exact,Script3,camera behind the player
+0x0087CF70,0x00D0CE60,exact,Hatch,uOm8317 update (LP2 vfunc_53)
+0x006AC470,0x008D8F30,exact,End0,empty T-ENG throws the pilot out of the VS
+0x007A19E0,0x00A721C0,exact,Hive,uAk40 act (4 @) death
+0x008DF0A0,0x00D57B90,exact,Sound4,uOm862e break (LP1 vfunc_63)
+0x009A4320,0x00F75140,exact,VsMove,VS get-off allowed check (mayRideOff)
+0x0082AC30,0x00C37BA0,exact,Squad,uHm41 act mode 2 hand signals (vfunc_94)
+0x0043AFB0,0x004D2420,exact,collision.md,sCollision::attrFilter
+0x004E3500,0x005CD450,exact,effects.md,particle point start
+0x00702340,0x009A9D70,exact,lp1.md,uCharacter::requestAction = LP2 vfunc_58_setActionRequest
+0x00734C90,0x00A03B00,exact,lp1.md,uAk00 roof entrance (state10)
+0x007A3370,0x00A74450,exact,lp1.md,uAk15 rock rain (LP1 slot 466 = LP2 vfunc_485)
+0x0076DE20,0x00A45310,exact,lp1.md,ACT 0x102
+0x0076DB70,0x00A44F90,exact,lp1.md,ACT 0x102 child
+0x006D8E50,0x00928DE0,exact,units-and-characters.md,cThinkPlHm::onFootStep = LP2 cThink::onFootStep
+0x0070E4D0,0x009C3CA0,exact,units-and-characters.md,uCharacterBase::updateEnergy
+0x008394A0,0x00C4DB90,exact,units-and-characters.md,VS get-off human act (LP2 uHuman::vfunc_602)
+0x0087B120,0x00D0C870,exact,weapons.md,spawnCartridge (LP2 adds an argument)
+0x007BB9F0,0x00B16320,exact,effects.md,Akrid glow table set
+0x007BB950,0x00B16230,exact,effects.md,uAkrid::vfunc_216 = LP2 vfunc_77
+0x0047D020,0x00577010,exact,sound-system.md,SE request
+0x0047D070,0x00577060,exact,sound-system.md,SE request at a position
+0x0047D0A0,0x00577090,exact,sound-system.md,SE request attached
+0x008DD3F0,0x00D56230,family,lp1-missions.md,uOm862e fall flag rule
+0x00716950,0x009D4210,exact,lp1-rules/damage.md,damage core (LP1 0x00716C4C / LP2 0x009D49F8 same distance falloff); LP2 uCharacterBase::vfunc_151_damageStateCore

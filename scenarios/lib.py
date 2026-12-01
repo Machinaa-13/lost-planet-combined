@@ -37,13 +37,33 @@ class S:
         self.undo_ids = []    # door change ids to undo at the end (s.write(..., keep=False))
         self.cleanups = []    # callables run at the end
         self.warps = []       # Runner 2026-11-28: what each LP1 warp was ("lp1 223: on s223 at checkpoint h31 -> mission start")
+        # Turbo 2026-11-29: run.py --speed x runs a SPEED_OK scenario under the door's `time speed x` (fixed game step,
+        # x times as fast where the PC keeps up). Then s.sleep / s.sample count GAME seconds, and every event's "t"
+        # is its game time ("gt"; the wall time stays in "wt"), so the scenario's numbers mean the same at 1x and 3x.
+        self.speed = 1.0
 
     # ---------------------------------------------------------------- door
     def call(self, cmd, *args, **opts):
         try:
-            return door.call(cmd, *[str(a) for a in args], instance=self.copy, agent=self.agent, **opts)
+            r = door.call(cmd, *[str(a) for a in args], instance=self.copy, agent=self.agent, **opts)
         except ConnectionError as e:
             raise ScenarioError("door: %s" % e)
+        if cmd == "events" and self.speed != 1.0 and isinstance(r, dict):   # Turbo: game time
+            self._gt(r.get("events"))
+        return r
+
+    def _gt(self, evs):
+        """Turbo 2026-11-29: under --speed, an event's t = its game time gt (wall time kept as wt)."""
+        for e in evs or []:
+            if isinstance(e, dict) and "gt" in e and "wt" not in e:
+                e["wt"] = e.get("t")
+                e["t"] = e["gt"]
+        return evs
+
+    def gnow(self):
+        """game seconds since the door opened (time.gameSeconds; Turbo 2026-11-29) - the clock to time things with
+        when the scenario may run under --speed"""
+        return float(self.read("time.gameSeconds"))
 
     def ok(self, cmd, *args, **opts):
         """call, and raise if the answer isn't ok"""
@@ -190,10 +210,14 @@ class S:
         return door.event_seq(self.copy, self.agent)
 
     def wait_event(self, kind, since=None, timeout=30.0, **match):
-        return door.wait_event(kind, match or None, since=since, timeout=timeout, instance=self.copy, agent=self.agent)
+        r = door.wait_event(kind, match or None, since=since, timeout=timeout, instance=self.copy, agent=self.agent)
+        if self.speed != 1.0 and isinstance(r, dict) and isinstance(r.get("event"), dict):
+            self._gt([r["event"]])
+        return r
 
     def events(self, since, kind=None):
-        return door.events(since, kind, instance=self.copy, agent=self.agent).get("events", [])
+        return self._gt(door.events(since, kind, instance=self.copy, agent=self.agent).get("events", [])) \
+            if self.speed != 1.0 else door.events(since, kind, instance=self.copy, agent=self.agent).get("events", [])
 
     def snap(self, name, *targets):
         return door.snap(name, list(targets), instance=self.copy, agent=self.agent)
@@ -203,14 +227,33 @@ class S:
 
     # ---------------------------------------------------------------- time and sampling
     def sleep(self, s):
-        time.sleep(s)
+        """s seconds of game time: wall time at 1x; under run.py --speed it waits on the game clock (time.gameSeconds),
+        so it is exact whatever speed the copy really reaches (Turbo 2026-11-29/30: s223 makes ~2x of a 3x ask)"""
+        if self.speed == 1.0:
+            time.sleep(s)
+            return
+        g0, w0 = self.gnow(), time.time()
+        while time.time() - w0 < 2.0 * s + 10.0:
+            left = s - (self.gnow() - g0)
+            if left <= 0:
+                return
+            time.sleep(min(0.05, max(0.005, left / (2.0 * self.speed))))
 
     def sample(self, fn, seconds, every=0.05):
-        """[(t, fn())] for `seconds` of wall time"""
+        """[(t, fn())] for `seconds` of game time (wall time at 1x; t = game seconds on the game clock under --speed)"""
         out, t0 = [], time.time()
-        while time.time() - t0 < seconds:
-            out.append((time.time() - t0, fn()))
-            time.sleep(every)
+        if self.speed == 1.0:
+            while time.time() - t0 < seconds:
+                out.append((time.time() - t0, fn()))
+                time.sleep(every)
+            return out
+        g0 = self.gnow()
+        while time.time() - t0 < 2.0 * seconds + 10.0:
+            g = self.gnow() - g0
+            if g >= seconds:
+                break
+            out.append((g, fn()))
+            time.sleep(every / self.speed)
         return out
 
     # ---------------------------------------------------------------- results

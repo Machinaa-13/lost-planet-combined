@@ -26,6 +26,7 @@
 #include "lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime (radio subtitles, clear panel, F11 section)
 #include "dev/bgcopy.h"  // Gate 2026-11-06: background copies read no input
 #include "dev/frametimes.h"  // Smooth 2026-11-06: frame-time recorder
+#include "dev/bugreport.h"  // Report 2026-11-29: bug report key (F9)
 
 static std::atomic<bool> g_open;
 static int g_overlayKey = VK_F11;  // [Dev] OverlayKey (Chris, 2026-11-01: the whole dev menu on F11)
@@ -318,6 +319,7 @@ static void Panel() {
 
     QuickStartPanel();
     Lp1MissionPanel();  // Forge 2026-11-02: LP1 mission runtime
+    { void RewindPanelHost(); RewindPanelHost(); }  // Rewind: save-states / history / time (door/rewind.cpp)
     CampaignPanel();
     { void TracerPanel(); TracerPanel(); }  // Tracer 2026-11-29: Sounds & effects (src\dev\tracer.cpp)
 
@@ -438,6 +440,7 @@ static void Frame(IDXGISwapChain* sc) {
     if (ui) UiDraw(sc);  // LPC UI
     if (mission) Lp1MissionDraw();  // Forge 2026-11-02 (src\lp1\mission.cpp)
     if (g_open) Panel();
+    BugNoteDraw();  // Report 2026-11-29: the bug report's note box, over everything (ui\ui_bugnote.cpp)
     ImGui::Render();
 
     ID3D11Texture2D* back = nullptr;
@@ -463,11 +466,13 @@ static HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* sc, UINT sync, UINT f
     FrameTimesPresentBegin();  // Smooth 2026-11-06: frame boundary for the frame-time recorder (dev\frametimes.cpp)
     double t0 = FtNowMs();     // Smooth 2026-11-06
     ShotPresent(sc);  // before the overlay draws, so it isn't in the picture
+    BugReportPresentBefore(sc);  // Report 2026-11-29: bug report key, the game's frame (before our UI)
     if (!failed) {
         __try { Frame(sc); }
         __except (EXCEPTION_EXECUTE_HANDLER) { failed = true; g_open = false; Log("overlay: disabled after an exception"); }
     }
     ShotAfterOverlay(sc);  // Vista 2026-11-02: LPC.shotui = screenshot with our UI
+    BugReportPresentAfter(sc);  // Report 2026-11-29: the full frame (with our HUD / menus), then the note box
     double t1 = FtNowMs();                  // Smooth 2026-11-06
     FrameTimesAdd(FT_OVERLAY, t1 - t0);     // Smooth 2026-11-06: our shot / overlay / UI work in Present
     HRESULT hr = oPresent(sc, sync, flags);

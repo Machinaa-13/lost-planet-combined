@@ -26,6 +26,13 @@ GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
 EVENT_SETS = {   # stage -> LP1 effect sets spawned by unit code at their own world positions
     "s104": ["s10425", "s10415", "s10422"],
 }
+# Lumen9 2026-11-29: sets LP1 keeps after the entrance ("set <efl> keep": lp1_audit.cpp doesn't end them after 12 s).
+# Real LP1 (LP1r, s104 z_roof_in after the roof Akrid's entrance): the snow falling through the broken skylight is
+# the uPlanetEffectEdit units FUN_0067C1C0 made at the entrance (hidden alone: the column is gone; core weather 0
+# there, the skylight's light shaft is a scenery set). s10415's four elements have LP1 loop count 0 (+0x84 = emit
+# forever: the haze, the floor quad, the GPU flakes); s10422 (loops 1..30, the glass burst) and s10425 (loops 2, the
+# roof thumps' dust) end by themselves, as their converted LP2 blocks (+0xAC loops) do.
+EVENT_KEEP = {"s104": {"s10415"}}
 SE_BANKS = [("s104", B.join(("EF", "EF_AK00_TOJO", "EF_AK00_TOJO")), "EF_AK00_TOJO"),
             # Akfix 2026-11-24: s223's tutorial Akrid entrance (LP1 uAk09::vfunc_52 0x00754930; lp1_akfix.cpp plays request 0)
             ("s223", B.join(("EF", "EF_AK09_TOJO", "EF_AK09_TOJO")), "EF_AK09_TOJO")]
@@ -63,7 +70,7 @@ def convert_event_sets(stage, out, dry=False):
         if els and not dry:
             cv.write(rel + ".efl", L.build(F.draw_order(els)))
         if els:
-            body.append("set " + rel)
+            body.append("set " + rel + (" keep" if short in EVENT_KEEP.get(stage, ()) else ""))   # Lumen9 2026-11-29
         rep[short] = dict(instances=len(s.instances), elements=len(els), skipped=skipped)
         print("%s %s: instances %d -> elements %d, skipped %s" % (stage, short, len(s.instances), len(els), skipped or "-"))
     lines += ["res %s %s" % r for r in cv.resources] + body

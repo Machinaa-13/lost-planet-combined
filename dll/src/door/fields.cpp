@@ -191,6 +191,7 @@ bool GetUiCapturing(double* v) { *v = UiCapturing() ? 1 : 0; return true; }   //
 extern "C" bool LpcClockField(const char* name, double* v);  // Clock 2026-11-06 (C linkage: this is the anonymous namespace)
 #define CLOCKF(n) bool GetTm_##n(double* v) { return LpcClockField(#n, v); }            // Clock 2026-11-06
 CLOCKF(paused) CLOCKF(scale) CLOCKF(uncapped) CLOCKF(updates) CLOCKF(stepLeft) CLOCKF(frames) CLOCKF(gameTime)  // Clock
+CLOCKF(speed) CLOCKF(gameSeconds) CLOCKF(achieved)  // Turbo 2026-11-29: time speed
 #undef CLOCKF                                                                           // Clock 2026-11-06
 // partner engage range (party.cpp, Squad 2026-11-02)
 bool GetEngage(double* v) { *v = PartyEngageGet(); return true; }
@@ -283,6 +284,9 @@ const Field kFields[] = {
     {"time.stepLeft", nullptr, 0, T::Fn, 0, 0, false, "time", "updates a running `time step` still has to run", GetTm_stepLeft, NoSet},
     {"time.frames", nullptr, 0, T::Fn, 0, 0, false, "time", "sPlanetMain mSystemTimer +0x14800: frames since start (+1 every frame, frozen too)", GetTm_frames, NoSet},
     {"time.gameTime", nullptr, 0, T::Fn, 0, 0, false, "time", "sPlanetMain mSystemTimerVF +0x14804: sum of mTrueDeltaTime (time units, 29.97 per s)", GetTm_gameTime, NoSet},
+    {"time.speed", nullptr, 0, T::Fn, 0, 0, false, "time", "door time speed: fixed-step fast test mode (0 = off; Turbo)", GetTm_speed, NoSet},
+    {"time.gameSeconds", nullptr, 0, T::Fn, 0, 0, false, "time", "game seconds since the door opened (sum of applied deltas / mFps; event gt; Turbo)", GetTm_gameSeconds, NoSet},
+    {"time.achieved", nullptr, 0, T::Fn, 0, 0, false, "time", "game seconds per wall second over the last second (Turbo)", GetTm_achieved, NoSet},
     {"pad.lastInputPc", "pad", 0xB2C, T::U8, 0, 0, false, "input", "sPlanetPad: the last input came from keyboard / mouse"},
     {"game.progress", "gm", 0xF4, T::U32, 0, 0, false, "level", "sGameManager mCampaignProgressNo (furthest chapter index)"},
     // our live settings (LPC.ini values in memory; not saved: write ini:Section.Key to keep them)
@@ -570,7 +574,7 @@ const Field kFields[] = {
     // Keys 2026-11-02: settings pages + KEYBINDS (ui\ui_keys.cpp). Key ids: VK code, 1 / 2 / 4 = left / right / middle
     // mouse, 5 / 6 = Mouse 4 / 5, 256 / 257 = wheel up / down, 0 = none
     {"keys.page", nullptr, 0, T::Fn, 0, 6, true, "ui", "settings page: 0 controls 1 keybinds 2 camera 3 gameplay 4 hud 5 audio 6 display", GetKy_page, SetKy_page},
-    {"keys.idx", nullptr, 0, T::Fn, 0, 106, true, "ui", "action for keys.row / keys.cfg / keys.live / keys.ed: LP2 config entry 0..44, or 100 + ours (0 sprint 1 crouch 2 emote wheel 3 scoreboard 4 screenshot 5 photo 6 dev menu)", GetKy_idx, SetKy_idx},
+    {"keys.idx", nullptr, 0, T::Fn, 0, 108, true, "ui", "action for keys.row / keys.cfg / keys.live / keys.ed: LP2 config entry 0..44, or 100 + ours (0 sprint 1 crouch 2 emote wheel 3 scoreboard 4 screenshot 5 photo 6 dev menu 7 first person 8 bug report; Report 2026-11-29: was 0..106)", GetKy_idx, SetKy_idx},
     {"keys.row", nullptr, 0, T::Fn, 1, 1, true, "ui", "write 1 = start rebinding the keys.idx action (KEYBINDS page showing); read = row being rebound (-1 none)", GetKy_row, SetKy_row},
     {"keys.next", nullptr, 0, T::Fn, 1, 257, true, "ui", "test input during a rebind: the next key pressed (key id; 27 = Esc cancels, 8 = Backspace unbinds)", GetKy_row, SetKy_next},
     {"keys.cfg", nullptr, 0, T::Fn, 0, 0, false, "ui", "LP2's key config for keys.idx (sInfoManager +0x68 + 4 idx), as a key id", GetKy_cfg, NoSet},

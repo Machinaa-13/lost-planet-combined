@@ -50,6 +50,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -169,6 +170,17 @@ def clash_with_main(new_sites, name):
     return clash
 
 
+def regress_lines(a, commit, label):
+    """--regress (Nightly 2026-11-29): the post-merge regression check, run by merge.ps1 right after its fast-forward
+    (a failed fast-forward throws first, so it never checks a main that didn't move)."""
+    if not getattr(a, "regress", False):
+        return []
+    tool = os.path.join(ml.WORK, "tools", "regress.py")
+    return ["# post-merge regression check (~10 min, one test copy, vs the accepted baseline; report: "
+            "work\\scratch\\regress\\latest.md; exit 1 = something got worse)",
+            "python \"%s\" check --commit %s --label %s --wait" % (tool, commit, re.sub(r"[^\w.-]", "_", label))]
+
+
 def chris_playing():
     """Chris's copy game\\LP2 running: no smoke (lead 2026-11-06: a gate smoke while he played slowed his game)."""
     try:
@@ -244,6 +256,20 @@ def checks(r, wt, hr, skip_branch=None, base=None):
             sm = smoke.Smoke(a.copy, builds[kind]["dir"], True, a.stops or smoke.DEFAULT_STOPS)
             sm.scenarios = a.scenarios
             sm.scenario_tree = wt  # the merge result's scenarios, not main's (Train 2026-11-24, Cine2's gate21)
+            if a.scenarios and "auto" in a.scenarios.split(","):   # Turbo 2026-11-29: depmap's pick for the diff
+                sys.path.insert(0, os.path.join(os.path.dirname(ml.HERE), "scenarios"))
+                import depmap
+                dm = depmap.DepMap(wt)
+                files, hunks = depmap.changed_files(wt, ml.MAIN_BRANCH, "HEAD")
+                tagged = [t for t in a.scenarios.split(",") if t and t != "auto"]
+                sel = dm.select(files, hunks, a.auto_budget)
+                sm.scenario_files = depmap.ordered(dm, sel)
+                if tagged:
+                    sm.scenario_files += [b for b in sorted(dm.tok) if b not in sm.scenario_files and re.search(
+                        r"^TAGS\s*=.*[\"'](%s)[\"']" % "|".join(map(re.escape, tagged)), dm.scen[b]["text"], re.M)]
+                sm.scenarios = "auto"
+                print("scenarios auto: %d changed file(s) -> %d scenario(s), ~%d s; %d deferred to the nightly run" % (
+                    sel["changed"], len(sm.scenario_files), sel["estimate_s"], len(sel["deferred"])))
             rc = sm.run()
             sm.res["events"] = sm.events
             jp = os.path.join(r.out, "smoke-%s.json" % kind)
@@ -393,7 +419,7 @@ def branch_gate(a):
         "if ((git -C $w rev-parse %s) -ne \"%s\") { throw \"%s moved since the gate run: run gate.py %s again\" }" % (
             ml.MAIN_BRANCH, base, ml.MAIN_BRANCH, name),
         "git -C $w merge --ff-only %s" % merge,
-        "git -C $w log --oneline -%d" % min(ahead + 1, 8)])
+        "git -C $w log --oneline -%d" % min(ahead + 1, 8)] + regress_lines(a, merge, name))
     mp = os.path.join(r.out, "merge.ps1")
     with open(mp, "w", encoding="utf-8") as f:
         f.write(cmds + "\n")
@@ -492,7 +518,15 @@ def _args():
     ap.add_argument("--no-smoke", action="store_true")
     ap.add_argument("--smoke-split", action="store_true")
     ap.add_argument("--stops", default=None)
-    ap.add_argument("--scenarios", metavar="TAGS", help="smoke also runs Probe's scenario suite (e.g. quick)")
+    ap.add_argument("--scenarios", metavar="TAGS", help="smoke also runs Probe's scenario suite (e.g. quick). 'auto' "
+                    "(Turbo 2026-11-29; the trains' default): scenarios\\depmap.py picks what the diff can affect + "
+                    "the core; with tags: auto,crumble")
+    ap.add_argument("--no-auto", action="store_true", help="--train: only the tags asked for (no 'auto' picks)")
+    ap.add_argument("--auto-budget", type=float, default=180.0, help="'auto': seconds of past median scenario time "
+                    "for its scored picks (changed scenarios, helper importers, core and explicit tags always run)")
+    ap.add_argument("--warm", action="store_true", help="--train (Turbo 2026-11-30, opt-in until it has run in a real "
+                    "train): gamecopy\\warm.py reuses a smoke copy that already runs the build, swaps lpc_game.dll when "
+                    "only the module changed, and leaves LP2p / LP2q running (parked) for the next train")
     ap.add_argument("--hud", action="store_true", help="also the HUD / menu screenshot check (smoke.py --hud)")
     ap.add_argument("--parallel-builds", action="store_true",
                     help="single run: build default and split at the same time (trains do by default)")
@@ -528,6 +562,9 @@ def _args():
     tr.add_argument("--serial-builds", action="store_true", help="--train: default and split one after the other")
     tr.add_argument("--no-branch-scenarios", action="store_true", help="--train: don't add the members' queued "
                     "--scenarios tags to the smoke")
+    tr.add_argument("--regress", action="store_true", help="READY: merge.ps1 also runs work\\tools\\regress.py check "
+                    "on the new main right after the fast-forward (~10 min on one copy, against the accepted baseline; "
+                    "Nightly 2026-11-29). Off by default")
     tr.add_argument("--skip-if-in-train", action="store_true", help="single run: if a running train already holds "
                     "this branch's tip, say so and exit 0 instead of waiting for the lock")
     a = ap.parse_args()

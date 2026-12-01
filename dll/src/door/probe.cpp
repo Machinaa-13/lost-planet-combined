@@ -316,17 +316,21 @@ std::mutex g_em;
 std::deque<Json> g_ev;
 unsigned long long g_evSeq = 1;
 double g_t0;
+double g_gt0;   // Turbo 2026-11-29: time.gameSeconds when the door opened (events' gt counts from there)
 const size_t kEvMax = 16384;   // Sound 2026-11-24: was 4096 (a 7-min s223 tour with cue events dropped its first teleports)
 
 void Ev(const char* kind, Json data = Json::Object()) {
     if (!DoorEnabled()) return;
     double f = 0;
     LpcClockField("frames", &f);
+    double gt = 0;
+    LpcClockField("gameSeconds", &gt);   // Turbo 2026-11-29: game seconds (compare / timeline at `time speed` x)
     std::lock_guard<std::mutex> l(g_em);
     Json e = Json::Object();
     e["seq"] = g_evSeq++;
     e["t"] = R1((Now() - g_t0) * 100.0) / 100.0;
     e["f"] = f;
+    e["gt"] = R1((gt - g_gt0) * 100.0) / 100.0;
     e["kind"] = kind;
     for (auto& p : data.o) e.o.push_back(p);
     g_ev.push_back(e);
@@ -1335,7 +1339,7 @@ Json ProbeCommand(const std::string& cmd, const std::vector<std::string>& args, 
 
 void ProbeSafePoint() {
     static bool first = true;
-    if (first) { first = false; g_t0 = Now(); std::string w; TypesReady(&w); Ev("door_open"); }
+    if (first) { first = false; g_t0 = Now(); LpcClockField("gameSeconds", &g_gt0); std::string w; TypesReady(&w); Ev("door_open"); }
     double now = Now();
     if (now - g_lastScanT >= 1.0 / 60.0) {  // at most 60 scans a second
         g_lastScanT = now;
@@ -1354,6 +1358,45 @@ void ProbeNoteLog(const char* line) {
 }
 // Sound 2026-11-24: other modules' door events (lp1\lp1_cuelog.cpp: cue_se / cue_stream ...; lp1_voice.cpp: lp1_audio)
 void ProbeEvent(const char* kind, const Json& data) { Ev(kind, data); }
+// Report 2026-11-29: the bug report's events.jsonl (src\dev\bugreport.cpp): the last `seconds` of the ring, one JSON line
+// each, oldest first, at most maxN (the newest kept); *n = how many
+std::string ProbeEventsRecent(double seconds, int maxN, int* n) {
+    std::lock_guard<std::mutex> l(g_em);
+    double from = (Now() - g_t0) - seconds;
+    std::vector<const Json*> pick;
+    for (auto it = g_ev.rbegin(); it != g_ev.rend() && (int)pick.size() < maxN; ++it) {
+        if (it->num("t") < from) break;
+        pick.push_back(&*it);
+    }
+    std::string out;
+    for (auto it = pick.rbegin(); it != pick.rend(); ++it) { out += (*it)->dump(); out += "\n"; }
+    if (n) *n = (int)pick.size();
+    return out;
+}
+
+// Rewind 2026-11-30 (src\door\rewind.cpp): what a unit is (vtable -> LPC.types; no game code) and its door ref.
+// kind: H V A W S O E C or '-'; isChar: has uCharacterBase's life (+0x18D8) / motion layers.
+bool ProbeUnitInfo(const void* u, char* kind, bool* isChar, std::string* cls) {
+    std::string why;
+    if (!TypesReady(&why)) return false;
+    int c = ClassOfObject((const uint8_t*)u);
+    if (c < 0) return false;
+    char k = KindOf(c);
+    if (kind) *kind = k;
+    if (isChar) *isChar = k == 'O' || (g_t.idCharBase >= 0 && IsA(c, g_t.idCharBase) && (k == 'H' || k == 'V' || k == 'A'));
+    if (cls) *cls = g_t.c[c].name;
+    return true;
+}
+uint32_t ProbeSerialOf(const void* u) {  // 0 = not seen by the unit scan yet
+    std::lock_guard<std::mutex> l(g_um);
+    auto it = g_units.find((uint8_t*)u);
+    return it == g_units.end() ? 0 : it->second.serial;
+}
+bool ProbeUnitAddr(const std::string& ref, uint8_t** addr, std::string* why) {
+    int cls = -1;
+    uint32_t serial = 0;
+    return UnitByRef(ref, addr, &cls, &serial, why);
+}
 
 }  // namespace door
 
