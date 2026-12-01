@@ -53,7 +53,7 @@ def run(s):
     s.check("squad fire is held to LP1's 0.109 s gun cycle (fire calls held back > 0)", sq.get("fireCycle", 0) > 0.1 and skips > 0,
             fireCycle=sq.get("fireCycle"), skips=skips)
     s.check("first damage 4..8 s after the wake (LP1 5.9 s)", first is not None and 4.0 <= first <= 8.0, first=first)
-    s.check("killed 8..17 s after the wake (LP1 9.8-15.8 s)", 8.0 <= dead - wake <= 17.0, dead=round(dead - wake, 1))
+    s.check("killed 8..20 s after the wake (LP1 9.8-19.0 s, 7 runs; Squad10 2026-11-29)", 8.0 <= dead - wake <= 20.0, dead=round(dead - wake, 1))
     ev = s.call("events", "since", str(seq), "--match", "text=*left its hold*", "--limit", "4000").get("events", [])
     picks = [e.get("text", "") for e in ev]
     if picks:   # it outlived its hold (LP1i 10.0 s): LP1's re-pick

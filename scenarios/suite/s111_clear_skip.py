@@ -1,7 +1,9 @@
 """Cine2 2026-11-06 (Chris 19:24: crash skipping d11x00 with [LP1Test] Effects=1; results music over the cut-scene).
-s111 with LP1 effects on: boss kill -> lp1_clear -> d11x00 plays -> skip at a frame (943 = Chris's, then random ones)
--> the game lives on (door answers, no new crash report), effects whose parent died under the frozen world are detached
-(lp1 demo "parent ... is gone"), LP1's results theme is NOT requested before the Action Report and IS right after it.
+EndFlow 2026-11-30: today's order (Flow 2026-11-24, LP1 measured in LP1s: the result screen 0.2 s after the clear, then
+A -> d11x00 -> InterMission02). s111 with LP1 effects on: boss kill -> uAk40's LP1 death act -> lp1_clear (~22 s) ->
+the Action Report at once, LP1's results theme with it and NOT before -> NEXT LEVEL -> d11x00 plays -> skip at a frame
+(943 = Chris's) -> the game lives on (door answers, no new crash report), effects whose parent died under the frozen
+world are detached (lp1 demo "parent ... is gone"), the InterMission screen for Mission 2 still comes up.
 Frames: env CINE2_FRAMES=<frame> (default 943; one per run, a fresh game each); CINE2_FIGHT=<s> lets the boss fight first.
 Each round reloads s111."""
 import glob
@@ -52,37 +54,48 @@ def run(s):
         if fight > 0:
             s.sleep(fight)
         s.ok("mission", "kill", "boss")
-        c = s.wait_event("lp1_clear", since=seq, timeout=15)
+        # EndFlow 2026-11-30: uAk40's LP1 death act comes first since Hive2 (clear ~22 s after the kill, LP1 23.3 s)
+        c = s.wait_event("lp1_clear", since=seq, timeout=50)
         s.check("r%d lp1_clear" % rnd, c.get("ok"))
+        # the report comes at the clear (LP1's result screen moment); d11x00 waits for NEXT LEVEL
+        t0 = time.time()
+        w = s.wait("ui.report", "==", 1, timeout=10)
+        s.check("r%d the report came up at the clear (< 2 s)" % rnd, w.get("met") and time.time() - t0 < 2.0,
+                took=round(time.time() - t0, 2))
+        d = s.call("mission", "demo", "status")
+        s.check("r%d no closing demo before the report" % rnd, d.get("state") != "playing", demo=d.get("demo"), state=d.get("state"))
+        s.sleep(2.0)   # an LP1 report takes input after 1.5 s
+        text = _log_tail(logp, start)
+        a, b = text.find("action report up"), text.find("cue results")
+        s.check("r%d results theme not before the report" % rnd, b < 0 or a >= 0 and b > a,
+                where=text[b - 200:b + 60] if b >= 0 and not (a >= 0 and b > a) else "")
+        s.check("r%d results theme with the report" % rnd, a >= 0 and b > a, report_at=a, results_at=b)
+        s.cleanups.append(lambda: s.call("write", "ui.intermission", 0))
+        s.ok("write", "ui.reportaction", 1)   # NEXT LEVEL -> d11x00
         # d11x00 starts (fade out 0.4 s), then wait for the frame
         t0 = time.time()
-        frame = -1
+        frame, name = -1, ""
         while time.time() - t0 < 120:
             d = s.call("mission", "demo", "status")
             if d.get("state") == "playing":
-                frame = d.get("frame", -1)
+                frame, name = d.get("frame", -1), d.get("demo") or name
                 if frame >= target:
                     break
             elif d.get("state") == "idle" and time.time() - t0 > 10:
                 break
             s.sleep(0.05 if frame > target - 40 else 0.5)
+        s.check("r%d NEXT LEVEL plays d11x00" % rnd, name == "d11x00", demo=name)
         s.check("r%d d11x00 reached frame %d" % (rnd, target), frame >= target, frame=frame)
         s.ok("mission", "demo", "skip")
         s.number("r%d_skip_frame" % rnd, frame)
-        s.sleep(5.0)   # Ending 0.15 s -> world back -> boss death act -> carcass; Chris crashed within the second
+        s.sleep(5.0)   # Ending 0.15 s -> world back under black -> InterMission; Chris crashed within the second
         alive = s.call("mission", "demo", "status")
-        s.check("r%d game alive 5 s after the skip" % rnd, alive.get("ok") is not False and alive.get("state") in ("idle", "fade in"),
+        s.check("r%d game alive 5 s after the skip" % rnd, alive.get("ok") is not False and alive.get("state") in ("idle", "fade in", "hold black"),
                 state=alive.get("state"), orphans=alive.get("orphans_fixed"))
         s.check("r%d no new crash report" % rnd, set(glob.glob(os.path.join(game, "crash", "*.txt"))) == crashes0)
+        w = s.wait("ui.intermission", "==", 2, timeout=20)
+        s.check("r%d InterMission 02 comes up after the skip" % rnd, w.get("met"), took=w.get("elapsed_s"))
         text = _log_tail(logp, start)
-        s.check("r%d results theme not before the report" % rnd, "cue results" not in text,
-                where=text[text.find("cue results") - 200:text.find("cue results") + 60] if "cue results" in text else "")
-        w = s.wait("ui.report", "==", 1, timeout=30)
-        s.check("r%d the report came up" % rnd, w.get("met"), took=w.get("elapsed_s"))
-        s.sleep(2.0)
-        text = _log_tail(logp, start)
-        a, b = text.find("action report up"), text.find("cue results")
-        s.check("r%d results theme with the report" % rnd, a >= 0 and b > a, report_at=a, results_at=b)
         for ln in text.splitlines():
             if "lp1 demo:" in ln and ("is gone" in ln or "gone under the demo" in ln or "had a parent" in ln):
                 s.log("   " + ln.strip())

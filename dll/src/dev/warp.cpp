@@ -78,6 +78,16 @@ bool g_bootDone;        // the title is up (profile load finished) or a campaign
 bool g_directAnyScene;  // [Debug] DirectAnyScene
 double g_titleFirst;    // when aTitle was first seen (0 = not yet)
 double g_heldSince;     // when the waiting direct was first held (0 = none held)
+// WarpSafe 2026-11-30: a request taken while LP2 is changing area (Lp2ChangingArea) waits until LP2 has been settled for
+// kSettleSeconds (held, logged "warp: held ..."); [Debug] WarpAnyTime=1 = the old behaviour (to provoke the fatal).
+constexpr double kSettleSeconds = 0.5;
+constexpr double kHoldMaxSeconds = 120.0;
+bool g_held;            // the queued request is held for LP2's area change
+double g_heldAt;
+bool g_lp2Busy;         // this frame: LP2 is changing area
+double g_settledSince;  // since when LP2 has not been changing area (0 = it is now)
+std::string g_lp2Why;   // what LP2 is doing (under g_lock)
+bool g_warpAnyTime;     // [Debug] WarpAnyTime
 WarpLevel g_req;      // the queued request
 WarpLevel g_target;   // what we're loading / last loaded
 bool g_haveLast;
@@ -184,6 +194,34 @@ bool TopAreaReady(BYTE* pa, const char* want) {
 
 bool SwitchPending(BYTE* pa) {  // a scene switch is requested and hasn't run yet (sArea +0x3828)
     __try { return *(void**)(pa + 0x3828) != nullptr; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+// WarpSafe 2026-11-30: is LP2 in the middle of changing area? sArea::vfunc_06 0x004A1F10 polls every stack entry whose
+// +0x20 ("started") is still 0 through its ready check (vtable +0x14) and starts it (+0x18) once ready; the switch
+// requested in +0x3828 runs only after the top entry has started. So LP2 is changing area while +0x3828 is set or an
+// entry of mpArea[] (+0x382C, mAreaPt entries at +0x3824) hasn't started.
+// A requestArea in that window is unsafe: 0x0083C6D0 sets sGameManager mEpisodeNo / mAreaNo to the NEW area at once,
+// and the area still loading builds its cockpit HUD with them when it starts (uIdCockpitGFx radar set-up 0x00ED8510:
+// area key -> radar table 0x017E3D10 -> "flash\cockpit\radermap\<name>" requested from file). 1-08's map is
+// rader_map_6_01, which exists only inside aArea_1_08.arc / aArea_1_14.arc, so a warp to an LP1 stage while 1-07 loaded
+// died on LP2's fatal "Failed open file ... rader_map_6_01.arc" (EndFlow, LP2f 2026-11-30). Our LP1 table switch would
+// also redirect the old area's remaining loads. `why` gets a short reason. Returns 0 settled, 1 busy, -1 unreadable.
+int Lp2ChangingArea(BYTE* pa, char* why, size_t whySize) {
+    Lp2LockSnap lp2snap;
+    __try {
+        if (*(void**)(pa + 0x3828)) { strcpy_s(why, whySize, "a scene switch is pending"); return 1; }
+        unsigned n = *(unsigned*)(pa + 0x3824);
+        if (n > 8) return -1;
+        for (unsigned i = 0; i < n; i++) {
+            BYTE* e = *(BYTE**)(pa + 0x382C + i * 4);
+            if (!e || *(e + 0x20)) continue;
+            BYTE* dti = ((BYTE*(__thiscall*)(void*))(*(void***)e)[4])(e);  // vtable slot 4 = getDTI
+            const char* name = dti ? *(const char**)(dti + 4) : nullptr;
+            sprintf_s(why, whySize, "%s is still loading", name ? name : "a scene");
+            return 1;
+        }
+        return 0;
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap, "warp.cpp:Lp2ChangingArea")) { return -1; }
 }
 
 bool CallRequestArea(BYTE* planetArea, int ep, int ch) {
@@ -530,7 +568,13 @@ void Tick(BYTE* planetArea) {
     double now = Now();
     std::string scene = CurrentScene();
     if (scene != g_lastScene) { g_lastScene = scene; g_sceneSince = now; }
+    char busyWhy[128] = "";
+    int busy = Lp2ChangingArea(planetArea, busyWhy, sizeof(busyWhy));  // WarpSafe 2026-11-30
     EnterCriticalSection(&g_lock);
+    g_lp2Busy = busy == 1;
+    if (g_lp2Busy) { g_settledSince = 0; g_lp2Why = busyWhy; }
+    else if (!g_settledSince) g_settledSince = now;
+    bool settling = g_lp2Busy || now - g_settledSince < kSettleSeconds;
     ProfileTick(planetArea, now, scene);  // Relay 2026-11-02
     AlertWatch(now, scene);
     if (!g_bootDone) {
@@ -548,7 +592,23 @@ void Tick(BYTE* planetArea) {
             Log("warp: %s held: the game is still starting (scene %s); it runs once the title is up", g_req.label.c_str(),
                 scene.empty() ? "(start-up)" : scene.c_str());
         }
+    } else if (g_have && settling && !g_warpAnyTime) {
+        // WarpSafe 2026-11-30: LP2 is changing area (a chapter end's NEXT LEVEL, a restart, our own previous warp):
+        // a requestArea now would load the new area's numbers into the one still loading (Lp2ChangingArea). Hold it.
+        if (!g_held) {
+            g_held = true;
+            g_heldAt = now;
+            SetState(WarpState::Loading, "held: LP2 is still changing area (" + g_lp2Why + " in " + scene + "): " +
+                                             g_req.label + " runs when it is done");
+        } else if (now - g_heldAt > kHoldMaxSeconds) {
+            g_have = g_held = false;
+            SetState(WarpState::Failed, "failed: LP2 was still changing area after 120 s (" + g_lp2Why + "): " + g_req.label + " dropped");
+        }
     } else if (g_have) {
+        if (g_held) {
+            Log("warp: LP2 settled after %.1f s (scene %s): %s runs now", now - g_heldAt, scene.c_str(), g_req.label.c_str());
+            g_held = false;
+        }
         g_heldSince = 0;
         g_have = false;
         WarpLevel l = g_req;
@@ -659,13 +719,13 @@ void Tick(BYTE* planetArea) {
         } else if (!g_sawMacro && now - g_since > 10.0) {
             SetState(WarpState::Failed, "failed: the menu macro didn't start (game window in the background?)");
         }
-    } else if (g_state == WarpState::Loading) {
+    } else if (g_state == WarpState::Loading && !g_held) {  // WarpSafe: a held request is not loading yet
         const char* want = AreaName(FindArea(g_target.episode, g_target.chapter));
         // the old area really went (a reload of the same area included); from the results / title screens there is
         // no campaign area to exit, so only the new area's readiness counts
         bool exited = g_exits != g_exitsAtRequest || !g_fromArea;
         bool pending = SwitchPending(planetArea);
-        if (!exited && !pending && now - g_since > 0.5 && g_retries < 3) {
+        if (!exited && !pending && now - g_since > 0.5 && g_retries < 3 && !g_lp2Busy) {  // never ask mid-change
             // something replaced our request before the switch ran (an area script starting an event, say): ask again
             g_retries++;
             Log("warp: the switch didn't happen (scene %s), requesting again (%d)", scene.c_str(), g_retries);
@@ -1053,6 +1113,7 @@ WarpState WarpStatus(std::string* text) {
 void WarpCancel() {
     EnterCriticalSection(&g_lock);
     g_have = false;
+    g_held = false;  // WarpSafe
     if (g_state == WarpState::Menus && g_titleMode == TitleMode::Direct) g_backToTitle = true;  // Relay: see Tick
     else if (g_state == WarpState::Menus) QuickStartRequest(false);
     g_titleMode = TitleMode::None;
@@ -1107,6 +1168,20 @@ void WarpProfileLoad() {  // Relay 2026-11-02
     LeaveCriticalSection(&g_lock);
 }
 WarpProfile WarpProfileState() { return g_profile; }
+
+WarpLp2Info WarpLp2() {  // WarpSafe 2026-11-30
+    WarpLp2Info r;
+    double now = Now();
+    EnterCriticalSection(&g_lock);
+    r.busy = g_lp2Busy;
+    r.settling = !g_lp2Busy && now - g_settledSince < kSettleSeconds;
+    r.held = g_held;
+    r.queued = g_have;
+    r.heldSeconds = g_held ? now - g_heldAt : 0;
+    r.why = g_lp2Busy ? g_lp2Why : r.settling ? "settling after " + g_lp2Why : "settled";
+    LeaveCriticalSection(&g_lock);
+    return r;
+}
 bool WarpQuiet() { return g_quiet || g_hideAlert; }
 
 void WarpInstall() {
@@ -1114,6 +1189,8 @@ void WarpInstall() {
     InitializeCriticalSection(&g_listLock);
     g_directAnyScene = GetPrivateProfileIntW(L"Debug", L"DirectAnyScene", 0, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     if (g_directAnyScene) Log("warp: [Debug] DirectAnyScene=1: LPC.warp 'direct' runs in any scene, even before the title");
+    g_warpAnyTime = GetPrivateProfileIntW(L"Debug", L"WarpAnyTime", 0, (g_gameDir + L"\\LPC.ini").c_str()) != 0;  // WarpSafe
+    if (g_warpAnyTime) Log("warp: [Debug] WarpAnyTime=1: warps are NOT held while LP2 changes area (LP2's fatal on purpose)");
     HookCode((void*)0x0083C610, (void*)hkAreaMove, (void**)&oAreaMove, "sPlanetArea update 0x0083C610 (warp)");
     HookCode((void*)0x0087C340, (void*)hkAreaExit, (void**)&oAreaExit, "aAreaEpisodeBase exit 0x0087C340 (warp)");
     HookCode((void*)0x00864DC0, (void*)hkStorageReset, (void**)&oStorageReset, "save-data reset 0x00864DC0 (warp: keep the profile at the title)");  // Relay

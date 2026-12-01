@@ -33,6 +33,12 @@ bool WarpCanStart(std::string* why = nullptr);     // would a warp be accepted r
 enum class WarpState { Idle, Menus, Loading, Done, Failed };  // Menus = quick-start macro driving LP2's menus
 WarpState WarpStatus(std::string* text = nullptr);
 void WarpCancel();                                 // drops a queued request / stops the menu macro
+// WarpSafe 2026-11-30: LP2 changing area (a scene switch pending, or a scene on sPlanetArea's stack still loading:
+// a chapter end's NEXT LEVEL, a restart, a warp). A request taken then is held (state Loading, text "held: ...") and
+// runs once LP2 has been settled for 0.5 s: a requestArea mid-change gave the loading area the new area's numbers
+// (LP2's fatal "Failed open file ... rader_map_6_01.arc", notes\warp.md "Warp waits for LP2's area changes").
+struct WarpLp2Info { bool busy = false, settling = false, held = false, queued = false; double heldSeconds = 0; std::string why; };
+WarpLp2Info WarpLp2();
 const std::vector<WarpLevel>& WarpLevels(bool withTests = false);  // stages.txt (LP2 prologue + LP1) then LP2 chapters
 
 // ---- start options (Relay 2026-11-02): applied to the next request made from the title screen

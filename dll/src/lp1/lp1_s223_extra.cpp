@@ -382,6 +382,19 @@ bool CondExtra(const Lp1NpcCondCtx& c, unsigned cond, unsigned arg, bool* r) {
         Fight& f = g_fight[c.record];
         float range = f.range > 0.f ? f.range : 3000.f;
         bool none = Nearest(c.pos, range) == nullptr;
+        // Squad10 2026-11-29 (parity s223-SQ04 / SQ14): LP1's bit 21 is the end of the unit's path move (LP1 FUN_007d9410
+        // state 3: within 400 cm of its goal +0x1160, or no path). In the fight loops (C72B48 / C72E10) the goal is the
+        // target (cmd 0x6000000E every frame), so the advance phase (REGRND 5 = 60..120 frames, run / walk, the 6-round
+        // burst at reg 5 60..40) runs its course unless the member gets within 4 m of the Akrid or there is none (60 m).
+        // The old reading ("no enemy within 30 m") broke that phase at once while the tutorial Akrid held 30 m north:
+        // every member went straight to the 10-round stand bursts, 3-4 at once from 5.8 s (LP1: 1-2 at a time, after a
+        // 6-round burst on the move), and it died in 9.3-10.6 s (LP1 11.8-19.0); no one advanced north (Squad9's open
+        // "LP1's fight ends further north"). [LP1Test] SquadFightAdvance=1 (0 = the old reading).
+        static int advance = GetPrivateProfileIntW(L"LP1Test", L"SquadFightAdvance", 1, Ini().c_str());
+        if (advance && c.unit) {
+            const Hostile* h = Nearest(c.pos, 6000.f);
+            none = !h || D3(c.pos, h->pos) < 400.f;
+        }
         bool capped = f.since && Now() - f.since > 90.0;
         if (capped && !none) Lp1MissionLog("s223 extra: npc r%d fight loop ended by the 90 s cap (enemy still within %.0f cm)", c.record, range);
         *r = none || capped;
