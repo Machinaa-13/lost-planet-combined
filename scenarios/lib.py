@@ -189,6 +189,13 @@ class S:
                 self.sleep(2.0)
         return w
 
+    def settle(self, timeout=90.0):
+        """WarpSafe 2026-11-30: wait until LP2 has finished changing area (door.wait_settled: no switch pending, nothing
+        still loading, no warp queued / held / loading, for 0.5 s). Use it after anything that starts an area change
+        without a warp of ours (a chapter end's NEXT LEVEL, LP2's restart): the scene name moves to the new area at once,
+        the load goes on for 1-2 s. run.py calls it before every scenario."""
+        return door.wait_settled(timeout=timeout, instance=self.copy, agent=self.agent)
+
     def party(self, on):
         return self.call("party", "on" if on else "off")
 
