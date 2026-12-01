@@ -182,6 +182,18 @@ void OnFrame(const char*, double now, float) {
 
 const Lp1StageHook kHook = {"squad aim (Gait)", nullptr, OnLoad, OnFrame, nullptr, nullptr};
 
+// LiveUnit 2026-11-30: at the area exit (before LP2 frees the old area's units) the idle list is emptied: hkThink07
+// writes the aim into a unit that matches it, and a new stage's squad member could get the same address before OnLoad
+// ran. The unit -> controller / last-write maps go too (only compared, refilled by the next scan).
+void AreaExit() {
+    InterlockedExchange(&g_idleN, 0);
+    for (auto& u : g_idleUnits) u = nullptr;
+    std::lock_guard<std::mutex> l(g_lock);
+    g_ctrl.clear();
+    g_mine.clear();
+    g_lastScan = 0;
+}
+
 }  // namespace
 
 std::string Lp1NpcAimStatus() {
@@ -197,6 +209,7 @@ void Lp1NpcAimInstall() {
     g_idle = GetPrivateProfileIntW(L"LP1Test", L"NpcIdleAim", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;   // Squad8 2026-11-28
     if (!g_on) { Log("lp1 npcaim: off ([LP1Test] NpcAim=0)"); return; }
     Lp1MissionAddHook(&kHook);
+    AreaExitAddHook(&AreaExit, "lp1_npcaim");   // LiveUnit 2026-11-30
     if (g_idle) HookCode((void*)0x009706E0, (void*)hkThink07, (void**)&oThink07, "cThinkEmHm40::vfunc_07 0x009706E0 (squad idle aim, Squad8)");
     Log("lp1 npcaim: on (squad members driven by our code aim where they go; idle ones ahead: %d)", g_idle ? 1 : 0);
 }

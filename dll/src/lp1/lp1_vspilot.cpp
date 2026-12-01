@@ -378,6 +378,12 @@ void OnFrame(const char*, double now, float) {
     }
 }
 const Lp1StageHook kHook = {"vs pilot: the pilot climbing in, LP1's parked VS pose (Board2)", nullptr, OnLoad, OnFrame, nullptr, nullptr};
+// LiveUnit 2026-11-30: at the area exit (before LP2 frees the old area's units) the motion-SE tracks and the pending
+// motion swaps (an LP2 playMotion call on each next frame) are dropped, as OnLoad does for the pending ones.
+void AreaExit() {
+    for (auto& p : g_pending) p.store(nullptr);
+    for (auto& t : g_seTrack) t = SeTrack{};
+}
 }  // namespace
 
 void Lp1VsPilotInstall() {
@@ -397,6 +403,7 @@ void Lp1VsPilotInstall() {
         HookCode((void*)0x00939A30, (void*)hkThink63, (void**)&oThink63, "cThinkPlayer::vfunc_63 0x00939A30 (ride-off without a co-op wait, Board3)");
     }
     Lp1MissionAddHook(&kHook);
+    AreaExitAddHook(&AreaExit, "lp1_vspilot");   // LiveUnit 2026-11-30
     Log("lp1 vs pilot: pilot %s ([LP1Test] VsPilotLp1=%d), parked pose %s ([LP1Test] VsParkPoseLp1=%d)", g_pilot ? "on" : "off", g_pilot,
         g_park ? "on" : "off", g_park);
     Log("lp1 vs exit: %s ([LP1Test] VsExitLp1=%d)", g_exit ? "on" : "off", g_exit);

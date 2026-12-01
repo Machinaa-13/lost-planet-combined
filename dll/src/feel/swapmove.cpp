@@ -8,6 +8,7 @@
 // Step 2 (later): play the swap on the upper-body motion layer like a reload, so the legs keep running too.
 // Keyboard only for now: a controller's left stick isn't read here yet.
 #include "feel.h"
+#include "../liveunit.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <intrin.h>
@@ -15,7 +16,8 @@
 namespace feel {
 
 static bool g_on;
-static BYTE* g_model;
+// LiveUnit 2026-11-30: a LiveRef (liveunit.h): null once its area instance ended (a new stage's unit at its address is not yours)
+static LiveRef g_model;
 static float g_lastPos[3];
 static float g_vel[2];       // cm per second, x / z
 static double g_lastT;
@@ -73,7 +75,7 @@ static StartSwap_t oStartSwap;
 // Not replicated from the brain (both cases): the 0x40010009 notification after attaching (FUN_01002d70; maybe HUD or
 // network sync of the hand weapon: check in co-op) and case 5's think vfunc +0x19C on the old gun.
 static BYTE* g_swapUnit;
-static BYTE* g_think;         // your character's cThink, cached from the brain's calls (hanging swap below)
+static LiveRef g_think;       // (LiveUnit 2026-11-30: LiveRef; LP2 is called through it) your character's cThink, cached from the brain's calls (hanging swap below)
 static int g_swapPhase;      // 0 none, 1 putting away, 2 drawing
 static bool g_swapTeng;      // the running swap is a T-ENG swap (slot 1)
 static bool g_inAir;         // set while hkActGate lets a swap through without the "free to act" bit (mid-jump)
@@ -446,7 +448,7 @@ static void HangSwapFrame(BYTE* m) {
     bool gun = false, teng = false;
     Lp2LockSnap lp2snap341;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
-        void** vt = *(void***)g_think;
+        void** vt = *(void***)(BYTE*)g_think;
         gun = ((Pressed_t)vt[0xD8 / 4])(g_think, m) != 0;
         teng = ((Pressed_t)vt[0xDC / 4])(g_think, m) != 0;
     } __except (Lp2LockFault(GetExceptionCode(), lp2snap341, "swapmove.cpp:341")) { g_think = nullptr; return; }
@@ -479,7 +481,7 @@ static void SprintSwapFrame(BYTE* m) {
     bool gun = false, teng = false;
     Lp2LockSnap lp2snap373;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
-        void** vt = *(void***)g_think;
+        void** vt = *(void***)(BYTE*)g_think;
         gun = ((Pressed_t)vt[0xD8 / 4])(g_think, m) != 0;
         teng = ((Pressed_t)vt[0xDC / 4])(g_think, m) != 0;
     } __except (Lp2LockFault(GetExceptionCode(), lp2snap373, "swapmove.cpp:373")) { g_think = nullptr; return; }

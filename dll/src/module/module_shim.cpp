@@ -42,6 +42,9 @@ bool RedirectAlways(const char* cls, const char* path) {
     HOSTFN("RedirectAlways", bool(__cdecl*)(const char*, const char*));
     return f && f(cls, path);
 }
+// LiveUnit 2026-11-30: campaign areas exited so far (dev\warp.cpp), for LiveUnit (liveunit.h) in module files. 0 before
+// the host is known: a LiveUnit then never goes stale by area, its vtable / flags / move-line checks still apply.
+unsigned AreaExitCount() { HOSTFN("AreaExitCount", unsigned(__cdecl*)()); return f ? f() : 0; }
 
 // host features the camera update (rebuild.cpp) drives
 void CheatsFrame(void* c) { HOSTFN("CheatsFrame", void(__cdecl*)(void*)); if (f) f(c); }

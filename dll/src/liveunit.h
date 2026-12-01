@@ -9,9 +9,14 @@
 //   g_vs.getQuick()                // the same without walking the move lines (area instance + vtable + flags):
 //                                  // for per-frame checks of many units; get() before a write after a long gap
 //   g_vs.raw()                     // the old address for log lines only; never write through it
+//   g_vs.is(u)                     // (LiveUnit 2026-11-30) u, a unit LP2 just handed you (a hook's self, this frame's
+//                                  // player), is the one set() took: same address, same area instance, same vtable.
+//                                  // Reads only u, never the held pointer: for "is this still my unit?" identity tests.
 //
 // Host side (src\*.cpp, src\lp1, src\dev, src\door, src\ui): AreaExitCount() lives in dev\warp.cpp. The hot-swappable
-// module (rebuild\, game\, feel\, dev.cpp, party.cpp) has no AreaExitCount forward yet: ask the lead before using it there.
+// module (rebuild\, game\, feel\, dev.cpp, party.cpp) gets it through module\module_shim.cpp (LiveUnit 2026-11-30).
+// Host code that runs on the game thread can also clear its raw pointers when an area exits, BEFORE LP2 frees the old
+// area's units: AreaExitAddHook(fn, name) (lpc.h, dev\warp.cpp).
 // The stale-pointer sweep (door `quarantine sweep`, dev\tracer.cpp) reports a LiveUnit holding a freed unit as "LiveUnit
 // (safe: get() is null)" instead of as a raw stale pointer, by the magic word after the fields.
 #pragma once
@@ -24,14 +29,15 @@ class LiveUnit {
 public:
     static const DWORD kMagic = 0x55564C4C;   // 'LLVU' after the fields: the sweep recognises a LiveUnit
     LiveUnit() = default;
-    explicit LiveUnit(void* u) { set(u); }
-    void set(void* u) {
+    explicit LiveUnit(const void* u) { set(u); }
+    void set(const void* u) {
         p_ = (unsigned char*)u;
         exits_ = AreaExitCount();
         vt_ = 0;
+        magic_ = kMagic;   // LiveUnit 2026-11-30: also after a memset of the struct that holds it
         if (p_ && !Read(p_, &vt_)) p_ = nullptr;
     }
-    void clear() { p_ = nullptr; vt_ = 0; }
+    void clear() { p_ = nullptr; vt_ = 0; magic_ = kMagic; }
     // the unit, or null once it is not the same live unit any more
     unsigned char* get() const { return getQuick() && OnLines(p_) ? p_ : nullptr; }
     unsigned char* getQuick() const {
@@ -42,6 +48,11 @@ public:
         return (fl == 1 || fl == 2) ? p_ : nullptr;
     }
     unsigned char* raw() const { return p_; }
+    bool is(const void* u) const {
+        if (!p_ || p_ != u || AreaExitCount() != exits_) return false;
+        DWORD vt = 0;
+        return Read(u, &vt) && vt == vt_;
+    }
     bool sameArea() const { return p_ && AreaExitCount() == exits_; }
     unsigned exits() const { return exits_; }
     explicit operator bool() const { return get() != nullptr; }
@@ -71,4 +82,22 @@ private:
     unsigned exits_ = 0;
     DWORD vt_ = 0;
     DWORD magic_ = kMagic;
+};
+
+// LiveRef (LiveUnit 2026-11-30): a drop-in for a raw "which unit is mine" pointer that a hook only COMPARES with the unit
+// LP2 hands it, or passes on, and that is refreshed every frame (your character, the VS you drive, the camera):
+//   static LiveRef g_me;   g_me = m;   if (u == g_me) ...   if (g_me && ...) ...
+// It reads as null once its area instance ended (AreaExitCount; no memory read), so a new stage's unit that got the old
+// one's address is not "mine" before the next refresh; the sweep sees a LiveUnit. Writing / calling LP2 through it is
+// still the caller's business: for that use LiveUnit::get() (unit().get()).
+class LiveRef {
+public:
+    LiveRef() = default;
+    LiveRef(const void* u) { u_.set(u); }
+    LiveRef& operator=(const void* u) { u_.set(u); return *this; }
+    operator unsigned char*() const { return u_.sameArea() ? u_.raw() : nullptr; }
+    LiveUnit& unit() { return u_; }
+    const LiveUnit& unit() const { return u_; }
+private:
+    LiveUnit u_;
 };

@@ -335,6 +335,13 @@ void OnUnload2(const char* stage) {
     g_c = Carry();
     OnUnload(stage);
 }
+// LiveUnit 2026-11-30: the area exit comes before LP2 frees the old area's units; onUnload only in the next stage's first
+// mission frame. Forget the VS here (TurnLeave: the exit count already moved, so nothing is written back into it, as
+// before; g_c.unit was only ever compared with this frame's player, never written through).
+void AreaExit() {
+    TurnLeave();
+    g_c = Carry();
+}
 const Lp1StageHook kHook = {"vs move: LP1 VS walk / turn / take-off (Pace, VsMove)", nullptr, OnLoad, OnFrame, nullptr, OnUnload2};
 }  // namespace
 
@@ -393,5 +400,6 @@ void Lp1VsMoveInstall() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"VsMoveLp1", 1, (g_gameDir + L"\\LPC.ini").c_str());
     ReadIni();   // VsMove2: the VS movement preset + the dev overrides (VsTurnLp1 ... VsLandLp1, [Feel] VsStickLp1)
     Lp1MissionAddHook(&kHook);
+    AreaExitAddHook(&AreaExit, "lp1_vsmove");   // LiveUnit 2026-11-30
     Log("lp1 vs move: %s ([LP1Test] VsMoveLp1=%d): on LP1 stages the VS walks without LP2's area 1-08 prologue walk; VS rules %s", g_on ? "on" : "off", g_on, PresetName());
 }

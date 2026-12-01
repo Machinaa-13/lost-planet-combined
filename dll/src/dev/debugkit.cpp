@@ -601,6 +601,7 @@ void DebugKitInstall() {
     if (g_fcPerSecond < 1) g_fcPerSecond = 1;
     bool crt = IniInt(L"CrtHooks", 1) != 0;
     g_wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    TracerSweepIgnore(g_sites, sizeof(g_sites), "debugkit fault records (register / stack snapshots)");   // LiveUnit 2026-11-30
     if (g_fcOn) g_veh = AddVectoredExceptionHandler(0, FirstChance);  // last in the list: memwatch / sprint go first
     if (crt) CrtHooksInstall();
     if (g_memOn) {

@@ -196,7 +196,6 @@ int g_settleTries;
 float g_tpPos[3], g_tpAngle;
 bool g_tpHasAngle;
 bool g_dead;
-u8* g_lastMe;
 int g_deaths, g_respawns;
 std::deque<Subtitle> g_subs;
 Subtitle g_cur;
@@ -914,7 +913,6 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
                      list.c_str(), was.empty() ? "" : "; were awake at the checkpoint:", was.c_str());
     }
     g_dead = false;
-    g_lastMe = nullptr;
     g_prefixUsed = g_prefixStage == stage;
     Event("stage %s loaded: %zu trigger zones, %zu spawn zones, %zu bosses, %zu messages; AreaSet %s", stage.c_str(), g_st.hit.size(),
           g_st.set.size(), g_st.bosses.size(), g_st.msgs.size(), g_prefixUsed ? "ours (LP2's inert)" : "LP2's ALSO ACTIVE (mission table not in front: warp reload)");
@@ -1125,7 +1123,6 @@ void Lp1MissionFrame() {
             }
         }
     }
-    g_lastMe = me;
     if (g_teleportAt && now >= g_teleportAt) {
         g_teleportAt = 0;
         if (Teleport(g_tpPos, g_tpHasAngle, g_tpAngle)) {

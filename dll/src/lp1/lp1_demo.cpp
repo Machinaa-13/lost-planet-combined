@@ -15,6 +15,7 @@
 //   Resources are loaded before the start (getResource flag 1): textures first (LP2 models ask for theirs cache-only),
 //   then models / motions / the camera list; the scheduler's own lookups (flag 1, 0x00556BF0) then hit the cache.
 #include "../lpc.h"
+#include "../liveunit.h"
 #include "../door/door_internal.h"
 #include "../dev/warp.h"      // Cine2 2026-11-24: WarpStatus (a skip during a stage change drops the demo)
 #include "../dev/shotcam.h"   // g_shotCam.hideHud: skip LP2's Flash draws (HUD) while a demo plays
@@ -335,8 +336,11 @@ double g_t0 = 0, g_stT = 0;      // start / state change (s)
 float g_frame = 0;
 float g_black = 0;               // our full-screen black (0..1)
 int g_subIdx = -1;
-BYTE* g_sched = nullptr;
-BYTE* g_savedCam = nullptr;
+// LiveUnit 2026-11-30: the scheduler unit and the saved viewport camera are LiveUnits. Their "still there" tests were
+// "on a move line" only; after a stage change a NEW unit at the old address passed them (Drop gave the world back to it,
+// EndScheduler killed it / put it back as the viewport camera). Now they also need the same area instance (sameArea()).
+LiveUnit g_sched;
+LiveUnit g_savedCam;
 BYTE* g_strq = nullptr;
 std::vector<BYTE*> g_res;
 std::vector<Hidden> g_hidden;
@@ -528,8 +532,8 @@ bool StartScheduler(std::string* why) {
     }
     Note("%s: %d resources loaded, %d missing, %.2f s", g_demo.name.c_str(), ok, miss, NowS() - t0);
     BYTE** vc = ViewportCamera();
-    g_savedCam = nullptr;
-    if (vc) Rd(vc, &g_savedCam);
+    g_savedCam.clear();
+    { BYTE* c = nullptr; if (vc && Rd(vc, &c)) g_savedCam.set(c); }
     {   // the timeline itself first: a load failure is told apart from a scheduler failure
         BYTE* r = LoadRes(kDtiScheduler, g_demo.sdl.c_str());
         BYTE* data = nullptr;
@@ -537,15 +541,15 @@ bool StartScheduler(std::string* why) {
         Note("timeline %s: resource %p, data %p", g_demo.sdl.c_str(), r, data);
         if (r) g_res.push_back(r);
     }
-    g_sched = SafePlay(g_demo.sdl.c_str());
-    if (!g_sched) { *why = "LP2 didn't start the scheduler (" + g_demo.sdl + ")"; return false; }
+    g_sched.set(SafePlay(g_demo.sdl.c_str()));
+    if (!g_sched.raw()) { *why = "LP2 didn't start the scheduler (" + g_demo.sdl + ")"; return false; }
     if (!g_demo.stq.empty() && NativeFile(g_demo.stq + ".stq")) {
         g_strq = LoadRes(kDtiStrq, g_demo.stq.c_str());
         bool s = g_strq && SafeStream(g_strq, g_demo.play);
         Note("soundtrack %s request %d: %s", g_demo.stq.c_str(), g_demo.play, s ? "playing" : "FAILED");
     }
-    Note("%s: scheduler unit %p on line %d, %d frames; viewport camera was %p", g_demo.name.c_str(), g_sched, kSchedLine,
-         g_demo.frames, g_savedCam);
+    Note("%s: scheduler unit %p on line %d, %d frames; viewport camera was %p", g_demo.name.c_str(), g_sched.raw(), kSchedLine,
+         g_demo.frames, g_savedCam.raw());
     return true;
 }
 
@@ -553,22 +557,22 @@ void EndScheduler(const char* why) {
     BYTE** vc = ViewportCamera();
     BYTE* now = nullptr;
     if (vc) Rd(vc, &now);
-    bool schedLive = OnLine(g_sched, kSchedLine);
+    bool schedLive = g_sched.sameArea() && OnLine(g_sched.raw(), kSchedLine);
     // camera back before the event camera dies with the scheduler, but only the area's own (still live) camera and
     // only over the demo's: after an area reload the saved one is freed and the new area has set its own (Ak10's
     // crashes 2026-11-03: sCamera::vfunc_06 called a freed camera)
     // Cine2 2026-11-24: not when the viewport camera is already 0: the area is being torn down (a skip racing a warp
     // put the old area's camera back and the next sPlanetMain frame crashed, LP2r 20261124-181804)
-    bool restore = vc && now && g_savedCam && now != g_savedCam && schedLive && OnLine(g_savedCam, -1);
-    if (restore) Wr(vc, g_savedCam);
-    else if (now != g_savedCam) Note("camera left as it is (%p): saved %p %s, scheduler %s", now, g_savedCam,
-                                     g_savedCam && OnLine(g_savedCam, -1) ? "live" : "gone", schedLive ? "live" : "gone");
+    bool restore = vc && now && g_savedCam.raw() && now != g_savedCam.raw() && schedLive && g_savedCam.sameArea() && OnLine(g_savedCam.raw(), -1);
+    if (restore) Wr(vc, g_savedCam.raw());
+    else if (now != g_savedCam.raw()) Note("camera left as it is (%p): saved %p %s, scheduler %s", now, g_savedCam.raw(),
+                                     g_savedCam.sameArea() && OnLine(g_savedCam.raw(), -1) ? "live" : "gone", schedLive ? "live" : "gone");
     if (g_strq && g_skipped) Lp1MusicStopOwn(g_strq);   // Cine2 2026-11-08: was SafeStream(stop): its "any request" stop took the stage music too
     if (schedLive) RememberUnits();   // Cine2 2026-11-06: the scheduler's own units (they die with it)
-    if (schedLive) SafeKill(g_sched);
+    if (schedLive) SafeKill(g_sched.raw());
     Note("%s %s at frame %.0f / %d (%.1f s); camera %p -> %p", g_demo.name.c_str(), why, g_frame, g_demo.frames,
-         NowS() - g_t0, now, g_savedCam);
-    g_sched = nullptr;
+         NowS() - g_t0, now, g_savedCam.raw());
+    g_sched.clear();
 }
 
 // The area went away under the demo (warp, restart, death reload, quit to title): forget the scheduler, the saved
@@ -582,13 +586,13 @@ void Drop(const char* why) {
     // then the scheduler, the area's camera and our frozen units are all still there and are given back as at a
     // normal end. When the area is already gone (warp: the runtime sees the new stage after the old area went),
     // everything is only forgotten. EndScheduler / ShowWorld touch nothing that isn't on a move line.
-    bool areaLive = g_savedCam && OnLine(g_savedCam, -1);   // the area's own camera = the area is still there
-    if (g_sched && !(g_debug & 4)) EndScheduler("stopped");
+    bool areaLive = g_savedCam.sameArea() && OnLine(g_savedCam.raw(), -1);   // the area's own camera = the area is still there
+    if (g_sched.raw() && !(g_debug & 4)) EndScheduler("stopped");
     if (areaLive) ShowWorld();
     else if (!g_hidden.empty()) Note("%zu hidden units forgotten (their area is gone)", g_hidden.size());
     g_shadowOff.clear();   // Cine2 2026-11-08 (ShowWorld gave them back, or they went with their area)
-    g_sched = nullptr;
-    g_savedCam = nullptr;
+    g_sched.clear();
+    g_savedCam.clear();
     g_hidden.clear();
     g_known.clear();   // Cine2 2026-11-06
     g_hiddenLines.clear();
@@ -611,13 +615,13 @@ void Drop(const char* why) {
 // ---------------------------------------------------------------- the frame (game thread, mission frame)
 void Step(float dt) {
     std::lock_guard<std::mutex> l(g_m);
-    if (!g_pending.empty() && !g_sched && NowS() - g_pendingAt > 1.0) {
+    if (!g_pending.empty() && !g_sched.raw() && NowS() - g_pendingAt > 1.0) {
         Note("%zu references of the dropped demo released", g_pending.size());
         for (BYTE* r : g_pending) SafeRelease(r);
         g_pending.clear();
     }
     if (g_stale) { g_stale = false; Drop("left the game scene"); return; }
-    if (g_sched && g_st == St::Playing && !OnLine(g_sched, kSchedLine)) { Drop("scheduler unit gone: area reloaded"); return; }
+    if (g_sched.raw() && g_st == St::Playing && !(g_sched.sameArea() && OnLine(g_sched.raw(), kSchedLine))) { Drop("scheduler unit gone: area reloaded"); return; }
     double t = NowS() - g_stT;
     switch (g_st) {
     case St::Idle:
@@ -654,8 +658,8 @@ void Step(float dt) {
     case St::Playing: {
         // the timeline starts black (its own fade filter): ours goes away under it
         g_black = (float)std::fmax(0.0, 1.0 - t / 0.25);
-        if (!UnitAlive(g_sched)) { Note("scheduler unit dying"); g_frame = (float)g_demo.frames; EndScheduler("gone"); SetState(St::Ending); return; }
-        g_frame = SchedFrame(g_sched);
+        if (!UnitAlive(g_sched.raw())) { Note("scheduler unit dying"); g_frame = (float)g_demo.frames; EndScheduler("gone"); SetState(St::Ending); return; }
+        g_frame = SchedFrame(g_sched.raw());
         bool skip = g_skipOn && SkipPressed();
         if (skip && !g_skipHeld && t > 0.5) {
             g_skipHeld = skip;
@@ -816,7 +820,7 @@ void DemoGpuUnits() {
     {
         std::lock_guard<std::mutex> l(g_m);
         int cnt = 0; BYTE* tab = nullptr;
-        if (g_sched && g_st == St::Playing && Rd(g_sched + 0x24, &cnt) && Rd(g_sched + 0x38, &tab) && tab && cnt > 0) {
+        if (g_sched.raw() && g_st == St::Playing && Rd(g_sched.raw() + 0x24, &cnt) && Rd(g_sched.raw() + 0x38, &tab) && tab && cnt > 0) {
             name = g_demo.name;
             for (int i = 0; i < cnt && i < 4096 && n < 128; i++) {
                 uint8_t kind = 0; BYTE* u = nullptr;
@@ -908,9 +912,9 @@ const char* Lp1DemoLookName() {   // Cine2 2026-11-07 (game thread)
 
 bool Lp1DemoNow(char* name, size_t n, float* frame) {   // Fog 2026-11-24 (game thread): lp1_demofog.cpp
     std::lock_guard<std::mutex> l(g_m);
-    if (g_stale || g_st != St::Playing || !g_sched) return false;
+    if (g_stale || g_st != St::Playing || !g_sched.raw()) return false;
     strncpy_s(name, n, g_demo.name.c_str(), _TRUNCATE);
-    *frame = SchedFrame(g_sched);
+    *frame = SchedFrame(g_sched.raw());
     return *frame >= 0.f;
 }
 
@@ -999,19 +1003,19 @@ Json Lp1DemoJson() {
     j["seconds"] = g_st == St::Playing ? NowS() - g_t0 : 0.0;
     j["subtitle"] = g_subIdx >= 0 && g_subIdx < (int)g_demo.subs.size() ? g_demo.subs[g_subIdx].text : std::string();
     char b[32];
-    _snprintf_s(b, _TRUNCATE, "%p", g_sched); j["scheduler"] = b;
+    _snprintf_s(b, _TRUNCATE, "%p", g_sched.raw()); j["scheduler"] = b;
     BYTE** vc = ViewportCamera();
     BYTE* cam = nullptr;
     if (vc) Rd(vc, &cam);
     _snprintf_s(b, _TRUNCATE, "%p", cam); j["viewport_camera"] = b;
-    _snprintf_s(b, _TRUNCATE, "%p", g_savedCam); j["saved_camera"] = b;
+    _snprintf_s(b, _TRUNCATE, "%p", g_savedCam.raw()); j["saved_camera"] = b;
     // the scheduler's units (debug): slot table +0x38 (0x34 each: +0 record, +4 kind byte, +8 unit), count +0x24
     Json us = Json::Array();
-    if (g_sched && UnitAlive(g_sched)) {
+    if (g_sched.raw() && UnitAlive(g_sched.raw())) {
         uint32_t n = 0;
         BYTE* tab = nullptr;
-        Rd(g_sched + 0x24, &n);
-        Rd(g_sched + 0x38, &tab);
+        Rd(g_sched.raw() + 0x24, &n);
+        Rd(g_sched.raw() + 0x38, &tab);
         for (uint32_t i = 0; tab && i < n && i < 256; i++) {
             BYTE* rec = nullptr; u8 kind = 0; BYTE* u = nullptr;
             Rd(tab + 0x34 * i, &rec); Rd(tab + 0x34 * i + 4, &kind); Rd(tab + 0x34 * i + 8, &u);

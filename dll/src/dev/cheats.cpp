@@ -25,6 +25,7 @@
 // mpTarget themselves (listed in the engine note). LP1 uAk10 (lp1_ak10.cpp) is scripted: its attack shells are skipped
 // while notarget is on (marked edit there).
 #include "lpc.h"
+#include "liveunit.h"
 #include "cheats.h"
 #include "photo.h"
 #include <cstring>  // Ghost 2026-11-06: memcpy (notarget)
@@ -42,10 +43,12 @@ const GetLife_t GetLife = (GetLife_t)0x009B6F80;
 SetLife_t oSetLife;
 
 volatile bool g_god, g_energy;
-BYTE* g_cam;    // the unit the camera follows (last update)
-BYTE* g_human;  // the last on-foot character (category byte +0x1F != 2)
+// LiveUnit 2026-11-30: both LiveUnits. After a stage change a new unit (an enemy) can get your old character's address;
+// Mine() then took it for yours (god mode / notarget on it). is() = same address, same area instance, same vtable.
+LiveUnit g_cam;    // the unit the camera follows (last update)
+LiveUnit g_human;  // the last on-foot character (category byte +0x1F != 2)
 
-bool Mine(BYTE* s) { return s && (s == g_cam || s == g_human); }
+bool Mine(BYTE* s) { return s && (g_cam.is(s) || g_human.is(s)); }
 
 volatile bool g_dev;       // dev tools on (cheats usable); the hook may also be installed for the HUD alone
 volatile bool g_statsLife; // Atrium 2026-11-02: [UI] NewPause: damage dealt per player (ui_stats.cpp)
@@ -198,7 +201,7 @@ volatile LONG g_ntScrubbed;
 void NoTargetScrub() {
     static int tick;
     if (!g_notarget || ++tick % 10) return;
-    BYTE* me = g_cam;
+    BYTE* me = g_cam.getQuick();
     if (!me) return;
     __try {
         BYTE team = me[0xCE2];
@@ -262,10 +265,10 @@ void CheatsFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main threa
     __try {
         BYTE* m = *(BYTE**)((BYTE*)ctrlCamera + kCamModel);
         // g_human is only compared in the setter hook, never written through: it may be gone after leaving a VS
-        if (m != g_cam) { g_cam = m; if (!m) g_human = nullptr; else if (m[0x1F] != 2) g_human = m; }
-        if (g_god || g_energy) Refill(g_cam);
+        if (!g_cam.is(m)) { g_cam.set(m); if (!m) g_human.clear(); else if (m[0x1F] != 2) g_human.set(m); }
+        if (g_god || g_energy) Refill(m);
         NoTargetScrub();  // Ghost 2026-11-06
-    } __except (EXCEPTION_EXECUTE_HANDLER) { g_cam = g_human = nullptr; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g_cam.clear(); g_human.clear(); }
 }
 
 bool CheatSet(const char* name, bool on) {

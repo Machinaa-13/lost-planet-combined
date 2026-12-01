@@ -17,6 +17,7 @@
 #include "ui_internal.h"
 #include "ui_custom.h"
 #include "../rebuild/rebuild.h"
+#include "../liveunit.h"
 #include <cstdio>
 #include <map>
 #include <mutex>
@@ -95,7 +96,7 @@ bool Tracked(uint32_t id) {  // hand weapons and grenades (not the anchor uWp00 
     return (id >> 24) == 4 && m != 0x00 && m != 0x0A;
 }
 
-BYTE* g_body;
+LiveUnit g_body;   // LiveUnit 2026-11-30: only compared with this frame's body (is(): also a new area instance = fresh)
 bool g_dead, g_applied, g_force;
 int g_wait;
 std::set<BYTE*> g_given;     // weapon units we created this session (they don't count as found, even picked up again)
@@ -163,9 +164,9 @@ void LoadoutGameThread() {
     if (!me) return;  // not in gameplay, in a VS, or paused (the camera stops): nothing changes
     static long lastSwitch = -1;
     long sw = SceneSwitchCount();  // every level load / checkpoint restart switches the scene; body pointers get reused
-    bool fresh = me != g_body || sw != lastSwitch;
+    bool fresh = !g_body.is(me) || sw != lastSwitch;
     lastSwitch = sw;
-    if (fresh) { g_body = me; g_applied = false; g_wait = 45; g_dead = false; g_seenUnits.clear(); }
+    if (fresh) { g_body.set(me); g_applied = false; g_wait = 45; g_dead = false; g_seenUnits.clear(); }
     // found: weapons that come into your hands: the level's spawn weapons (unless we gave that type: a checkpoint
     // reload restores our gifts in new units) and every pickup later on this body
     for (int s : {0, 1, 4, 7}) {

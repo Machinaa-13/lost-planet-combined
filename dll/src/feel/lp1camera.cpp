@@ -35,6 +35,7 @@
 // widening), divided by the zoom: LP2's zoom ratio (ZoomControl +0x14 against the normal FOV), with LP2's first aim
 // step (45 -> 28) made LP1's 2x. Put back before the next update (same pattern as first person / the free camera).
 #include "feel.h"
+#include "../liveunit.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstring>
@@ -75,14 +76,16 @@ static const char* ClassName(BYTE* obj) {  // getDTI = vtable slot 4; MtDTI name
     } __except (Lp2LockFault(GetExceptionCode(), lp2snap69, "lp1camera.cpp:69")) { return nullptr; }
 }
 
-static BYTE* g_lcCam;            // the camera hkUpdate runs (ours)
+// LiveUnit 2026-11-30: LiveRefs (liveunit.h): null once their area instance ended. A new stage's camera that got the old
+// one's address was taken for the old one (no reset; RestoreFov wrote into the old view).
+static LiveRef g_lcCam;          // the camera hkUpdate runs (ours)
 static bool g_parOn;             // our parameters are in mParamNow
 static float g_parGame[7], g_parOurs[7];
 static bool g_limOn;
 static float g_limGame[2];
-static BYTE* g_fovView;          // the uPlanetCamera we wrote mFov into
+static LiveRef g_fovView;        // the uPlanetCamera we wrote mFov into
 static float g_fovGame, g_fovOurs;
-static BYTE* g_viewModel;        // last followed model looked up
+static LiveRef g_viewModel;      // last followed model looked up
 static const Lp1View* g_viewRow;
 static void* g_viewVt;
 

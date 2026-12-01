@@ -344,6 +344,7 @@ void SwapBack() {
     if (!g_swapped) return;
     __try { *(void**)(g_swapHolder + 0x18) = g_swapOld; *(unsigned*)(g_swapHolder + 0xC) = g_swapOldC; } __except (EXCEPTION_EXECUTE_HANDLER) {}
     g_swapped = false;
+    g_swapHolder = nullptr;   // LiveUnit 2026-11-30: only used inside one vfunc_41 call; don't keep it past it
 }
 int* __cdecl hkCreateVs(u8* rec) {
     if (g_vs08 < 3 || !IsSquadVs08(rec) || !Lp1StageNow() || !IsS223()) return oCreateVs(rec);
@@ -401,6 +402,15 @@ void __fastcall hkVs52(u8* self, void* edx) {
 }
 void VsLoad(const char*) { g_vsUnit = nullptr; g_vsTries = 0; g_wpLogged = 0; }
 void VsUnload(const char*) { g_vsUnit = nullptr; g_vsTries = 0; g_markUnit = nullptr; InterlockedExchange(&g_heldN, 0); }
+// LiveUnit 2026-11-30: the same at the area exit, before LP2 frees the old area's units (VsUnload runs only in the next
+// stage's first mission frame). The held-weapon list is only compared in the uWp08 draw, g_vsUnit / g_markUnit only
+// compared, but a new stage's unit at the same address would match them.
+void AreaExit() {
+    InterlockedExchange(&g_heldN, 0);
+    for (auto& w : g_heldWp) w = nullptr;
+    g_vsUnit = nullptr;
+    g_markUnit = nullptr;
+}
 const Lp1StageHook kVsHook = {"squadlook", nullptr, VsLoad, VsFrame, nullptr, VsUnload};
 
 }  // namespace
@@ -419,6 +429,7 @@ void Lp1SquadLookInstall() {
     g_leaderWire = GetPrivateProfileIntW(L"LP1Test", L"Lp1LeaderWire", 2, ini.c_str());
     if (g_leaderWire == 2) Log("lp1 squadlook: uHm04 update -> uHm41's (wire stuck bit): %s", PatchLeaderUpdate() ? "ok" : "FAILED (exe differs)");   // default off: see the note above
     Lp1MissionAddHook(&kVsHook);
+    AreaExitAddHook(&AreaExit, "lp1_squadlook");   // LiveUnit 2026-11-30
     if (g_vs08 >= 3 || g_vs00 || Lp1VsModelsWanted()) {   // VsModel2: lp1_vsmodels.cpp uses the model step hook too
         HookCode((void*)0x00F81FD0, (void*)hkCreateVs, (void**)&oCreateVs, "createVsWithArms 0x00F81FD0 (LP1 uVs08 model, Squad4)");
         HookCode((void*)0x00F8F380, (void*)hkApplyModel, (void**)&oApplyModel, "class model step 0x00F8F380 (LP1 uVs08 model, Squad4)");

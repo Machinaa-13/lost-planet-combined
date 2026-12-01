@@ -2,6 +2,7 @@
 // Door: lights units <class>      live units of a class (address, move line) for raw reads / writes
 #include "../door/door_internal.h"
 #include "../lpc.h"
+#include "../liveunit.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <string>
 #include <vector>
@@ -41,7 +42,8 @@ void Lp1LightsFind(const char* cls, std::vector<std::pair<uint8_t*, int>>& out) 
 // own middle grey (from its Filter scheduler), so 1.0 = the look matched to real LP1, 1.2 = 20 % brighter.
 namespace {
 float g_bright = -1.f;           // < 0: not read yet
-uint8_t* g_tm;                   // the uToneMapControl we last saw
+LiveRef g_tm;                    // the uToneMapControl we last saw (LiveUnit 2026-11-30: LiveRef, only compared: a new
+                                 // area's tone map at the old address re-takes its base)
 float g_base, g_written;         // its data middle grey, and what we wrote
 unsigned g_tick;
 

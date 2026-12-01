@@ -192,6 +192,8 @@ void DiscoverWorkers(DWORD gt, DWORD pt) {
         Target t;
         if (!OpenTarget(te.th32ThreadID, "worker", &t)) continue;   // alive, with a plausible stack
         static DWORD top[1024];
+        static bool ign = (TracerSweepIgnore(top, sizeof(top), "spikewatch worker stack copy"), true);   // LiveUnit 2026-11-30: copies, never kept pointers
+        (void)ign;
         if (t.stackBase - t.stackLow >= sizeof(top) && Rpm(t.stackBase - sizeof(top), top, sizeof(top)))
             for (int i = 0; i < 1024; i++)
                 if (top[i] > 0x0045C910 && top[i] < 0x0045C964) { g_workers[n++] = te.th32ThreadID; break; }
@@ -608,6 +610,8 @@ void SampleLateFrame(unsigned long long seq, HANDLE timer) {
     while ((unsigned long long)g_seq == seq && g_on) {
         if (g_nSamp + nt <= kMaxSamples) {
             static DWORD buf[512];
+            static bool ign = (TracerSweepIgnore(buf, sizeof(buf), "spikewatch sampled stack copy"), true);   // LiveUnit 2026-11-30: copies, never kept pointers
+            (void)ign;
             for (int i = 0; i < nt; i++)
                 if (g_nSamp < kMaxSamples && SampleInto(tg[i], (BYTE)i, g_samp[g_nSamp], buf)) g_nSamp++;
             char lk[300] = "";

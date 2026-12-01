@@ -1551,6 +1551,13 @@ void OnUnload(const char*) {
 
 const Lp1StageHook kHook = {"uAk10 (Ak10)", "s223", OnLoad, OnFrame, nullptr, OnUnload};
 
+// LiveUnit 2026-11-30: forget the uAk10 units (and their controllers / paused brains) at the area exit, before LP2 frees
+// them: OnUnload runs only in the next stage's first mission frame, and the door's strike reads g_u[0] at any time.
+void AreaExit() {
+    if (!g_count.load()) return;
+    OnUnload(nullptr);
+}
+
 }  // namespace
 
 // Crumble2 2026-11-26: is `data` one of our LP1 Green Eye attack data blocks (an LP2 shell's +0xD54)? Then *mask = its
@@ -1602,6 +1609,7 @@ void Lp1Ak10Install() {
     g_se = GetPrivateProfileIntW(L"LP1Test", L"Ak10Se", 1, ini.c_str()) != 0;
     g_clear = GetPrivateProfileIntW(L"LP1Test", L"Ak10Clear", 1, ini.c_str()) != 0;
     Lp1MissionAddHook(&kHook);
+    AreaExitAddHook(&AreaExit, "lp1_ak10");   // LiveUnit 2026-11-30
     if (!g_on) { Log("lp1 ak10: off ([LP1Test] Ak10=0): s223 uses the timed 13/13 stand-in"); return; }
     g_patched = PatchVtable();
     Log("lp1 ak10: on (host uAk20 vtable %s; log %d, brain pause %d)", g_patched ? "patched: slots 8 13 26 53 92-96 178" : "NOT patched", g_log, g_pause);
