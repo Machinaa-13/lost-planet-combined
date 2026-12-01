@@ -15,6 +15,7 @@
 //   - culling / LOD / fog follow the camera we write; the far plane is the game's unless FreeCamSetFar is used
 //   - the HUD (Flash) keeps drawing: hide it separately (door shot.hideHud, dev\shotcam.cpp)
 #include "../lpc.h"
+#include "../liveunit.h"
 #include "freecam.h"
 
 static SRWLOCK g_lock = SRWLOCK_INIT;
@@ -25,10 +26,11 @@ static FreeCamPose g_game;        // the game's camera, captured each frame afte
 static volatile LONG g_haveGame;
 
 // FOV restore state (game thread only)
-static uint8_t* g_fovCam;
+// LiveUnit 2026-11-30: LiveRefs (liveunit.h): only compared with this frame's view; null once their area went
+static LiveRef g_fovCam;
 static float g_fovGame, g_fovOurs;
 // far plane restore state (game thread only)
-static uint8_t* g_farCam;
+static LiveRef g_farCam;
 static float g_farOld;
 
 void FreeCamSet(bool on) { InterlockedExchange(&g_on, on ? 1 : 0); }
