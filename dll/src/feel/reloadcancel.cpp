@@ -438,12 +438,15 @@ static void ActiveFrame(BYTE* u) {  // camera update
     g_set.arBonusLeft = g_bonusWp ? (float)(g_bonusEnd - Now()) : 0.f;
 }
 
-// uCharacterBase::vfunc_151 (0x009D4210, __thiscall(this; a, hit, b, c), RET 0x10): the damage core. hit +0x180 is
-// the attacker (+0x184 its kind: 0 or 2). With the perfect-reload bonus on, damage from your bonus gun (the attacker
-// is the gun, you, or a shell while you are firing it) is raised by 15 % after the game applied it.
+// uCharacterBase::vfunc_151 (0x009D4210, __thiscall(this; a, hit, attacker, c), RET 0x10): the damage core; it returns
+// the damage it applied. With the perfect-reload bonus on, damage from your bonus gun (the attacker is the gun, you, or
+// a shell (category 5) whose mpHitParent +0xCFC is the gun or you, while you are firing it) is raised by 15 % after the
+// game applied it. (Fix2 2026-11-30: the attacker is the 3rd argument, as lp1_odds.cpp reads it; this hook read
+// hit +0x180, a category-0 unit, so the bonus never applied since 2026-11-02. LP2 1-3, MG on a pirate: one call per
+// shell returns 20.00 with life -20, the others 0.00.)
 // It returns a float in ST0 (uAkC0::vfunc_151 0x00ABAE19: FLDZ; RET 0x10 before jumping here): the detour returns the
-// original's value. (Fix2 2026-11-30: it was void, so ST0 held whatever our own GetLife call left, and the x87 stack
-// was off by one after every hit.)
+// original's value (callers such as uCharacterBase::vfunc_71 0x009D70A0 pass it on as the damage done). Fix2
+// 2026-11-30: it was void, so LP2 read whatever our code left in ST0 (the original's value only by luck of codegen).
 using Damage_t = float(__fastcall*)(BYTE* self, void* edx, void* a, BYTE* hit, void* b, void* c);
 static Damage_t oDamage;
 using GetLife_t = float(__thiscall*)(BYTE*);
@@ -455,7 +458,7 @@ static float __fastcall hkDamage(BYTE* self, void* edx, void* a, BYTE* hit, void
     if (bonus) {
         Lp2LockSnap lp2snap449;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
         __try {
-            att = *(BYTE**)(hit + 0x180);
+            att = (BYTE*)b;
             before = ((GetLife_t)0x009B6F80)(self);
         } __except (Lp2LockFault(GetExceptionCode(), lp2snap449, "reloadcancel.cpp:449")) { bonus = false; }
     }
@@ -464,7 +467,10 @@ static float __fastcall hkDamage(BYTE* self, void* edx, void* a, BYTE* hit, void
     Lp2LockSnap lp2snap456;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         uint8_t cat = att[0x1F];
-        bool mine = att == g_bonusWp || att == g_me || (cat == 5 && Now() - g_lastShotT < 0.5);
+        BYTE* from = cat == 5 ? *(BYTE**)(att + 0xCFC) : nullptr;   // a shell's mpHitParent
+        bool firing = Now() - g_lastShotT < 0.5;
+        bool mine = att == g_bonusWp || att == g_me ||
+                    (cat == 5 && (from == g_bonusWp || ((from == g_me || !from) && firing)));
         if (!mine) return r;
         float after = ((GetLife_t)0x009B6F80)(self);
         if (after <= 0.f || after >= before) return r;

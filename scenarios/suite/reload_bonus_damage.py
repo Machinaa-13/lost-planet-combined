@@ -1,9 +1,9 @@
 """Fix2 2026-11-30: the perfect-reload damage bonus (feel\\reloadcancel.cpp hkDamage over the damage core
-uCharacterBase::vfunc_151 0x009D4210) on an LP2 chapter. The core returns a float in ST0 (uAkC0::vfunc_151: FLDZ;
+uCharacterBase::vfunc_151 0x009D4210) on an LP2 chapter (1-3: its pirate class uHmA0 is loaded there, 1-1 has none). The core returns a float in ST0 (uAkC0::vfunc_151: FLDZ;
 RET 0x10; uCharacterBase::vfunc_71 0x009D70A0 uses it); the detour was void and now returns the original's value.
 Checks: a perfect active reload (door rc.press 7, then rc.press 8 inside the perfect zone) -> your hits on a pirate
 log "feel: perfect-reload bonus: a + b damage" with b = 15 % of a, the pirate loses life, and plain hits (no bonus)
-still take life. LP2 1-1, a spawned uHmA0 6 m ahead (god / notarget on, party off)."""
+still take life. LP2 1-3, a spawned uHmA0 6 m ahead (god / notarget on, party off)."""
 import os
 import re
 import sys
@@ -11,8 +11,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _aim  # noqa: E402
 
-NAME = "perfect-reload bonus: +15 % damage through the damage-core hook, plain hits unchanged (LP2 1-1)"
-NEEDS = "lp2 1 1"
+NAME = "perfect-reload bonus: +15 % damage through the damage-core hook, plain hits unchanged (LP2 1-3)"
+NEEDS = "lp2 1 3"
 TAGS = ("reload", "damage", "feel")
 XFAIL = None
 
@@ -100,7 +100,9 @@ def run(s):
     s.check("a pirate spawned ahead", ref is not None, spawn=r)
     if not ref:
         return
-    s.write("unit:%s.mLife" % ref, 100000, unsafe=True, undo=False)   # it must live through every burst
+    for f in ("mLifeMax", "mLife"):   # it must live through every burst
+        s.call("write", "unit:%s.%s" % (ref, f), 100000, unsafe=True)
+    s.log("    pirate %s life %s" % (ref, life(s, ref)[0]))
     # plain hits first: no bonus line, life goes down
     n0 = _size(log)
     l0, l1 = fire_at(s, ref, 1.0)
