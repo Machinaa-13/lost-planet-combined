@@ -139,6 +139,45 @@ HUMAN_RULES = (
     ("H", 0, 0x11, -1, 0, 0xC, 0), ("H", 0, 0x11, -1, 1, 0xD, 0), ("H", 0, 0x11, -1, 2, 0xE, 0), ("H", 0, 0x11, -1, 3, 0xF, 0),
     ("H", 0, 0x28, -1, 9, 0xA8, 0), ("H", 0, 0x28, -1, 0xC, 0x18, 0), ("H", 0, 0x26, -1, -1, 0xA6, 0),
     ("P", 0, 0x45, -1, -1, 0xA9, 0), ("S", 0, 0x45, -1, -1, 0x318, 0),
+) + (
+    # Sound11 2026-11-30: Wayne's damage, knock-down, death, get-up and other voiced acts (HM_0000's grunts 32 / 35 / 27 /
+    # 36 / 28 / 29 / 4 / 5 / 6 ..., body falls 156..159). LP1's act functions (uHm00 vtable 0x00BA1360) <-> their LP2
+    # twins (twin.py; LP2's player uHm22 0x014E2B38), motion by motion in branch order (direction >= 90 deg, crouched,
+    # knock-down side +0xD87 / LP2 mDownDir). LP2 renumbered the damage / death steps (its mode-3 case 5 runs LP1's step
+    # 4, ...), so these rules key on LP2's motion in any step of the mode (step -1); LP2's 0x3NN reaction motions belong
+    # to one reaction each. You and the squad ("H": uHm41 / uHm04 run the same LP2 damage / death functions, uHm22's slots
+    # 611..664 but uHm41's 660; LP1's uHm41 the same as uHuman but its death steps 0xE / 0x10); the squad's bank-3 hand
+    # signals are act mode 2 (uHm41::vfunc_94), which the DLL keeps apart.
+    # mode 3 (damage; LP1 dispatcher 0x00839D10, LP2 uHuman::vfunc_95 0x00C685E0)
+    ("H", 3, -1, -1, 0x304, 0x68, 0), ("H", 3, -1, -1, 0x305, 0x69, 0), ("H", 3, -1, -1, 0x356, 0x168, 0),   # flinch: LP1
+    ("H", 3, -1, -1, 0x306, 0x6B, 0), ("H", 3, -1, -1, 0x307, 0x6A, 0),   # step 1 0x00839E70 / 6 0x0083A9B0 <-> 0x00C50400 / 0x00C50EA0
+    ("H", 3, -1, -1, 0x35F, 0x68, 0),                                      # step 0xE 0x0083B240 <-> 0x00C517C0 (one motion in LP2)
+    ("H", 3, -1, -1, 0x300, 0x64, 0), ("H", 3, -1, -1, 0x301, 0x65, 0), ("H", 3, -1, -1, 0x328, 0x164, 0),   # step 2 / 7
+    ("H", 3, -1, -1, 0x30A, 0x70, 0), ("H", 3, -1, -1, 0x30B, 0x71, 0),   # knock-down 0x0083A370 <-> 0x00C68900: blown back
+    ("H", 3, -1, -1, 0x30C, 0x72, 0), ("H", 3, -1, -1, 0x30D, 0x73, 0),   # ... and down (side 0 / 1), also step 5 / 0xC
+    ("H", 3, -1, -1, 0x35E, 0x72, 0), ("H", 3, -1, -1, 0x35D, 0x73, 0),   # LP2-only knock-down 0x00C691E0 (GUESS: LP1's down)
+    ("H", 3, -1, -1, 0x322, 0x172, 0),                                     # step 4 0x0083A6B0 <-> 0x00C50B40
+    ("H", 3, -1, -1, 0x315, 0x79, 0), ("H", 3, -1, -1, 0x317, 0x7C, 0),   # step 0xB 0x0083AE10 <-> 0x00C513B0 (by direction)
+    ("H", 3, -1, -1, 0x319, 0x7E, 0), ("H", 3, -1, -1, 0x318, 0x7D, 0),
+    ("H", 3, -1, -1, 0x31B, 0x20, 0), ("H", 3, -1, -1, 0x31C, 0x81, 0),   # step 0xD 0x0083B0E0 <-> 0x00C515A0
+    ("H", 3, -1, -1, 0x309, 0x86, 0),                                      # step 8 0x0083B3F0 <-> 0x00C51CB0 (0x327 = 0x186: no SE)
+    # mode 4 (death; LP1 0x0083BD10, LP2 uHuman::vfunc_96 0x00C75E80): default 0x0083C0A0 0x76 / crouched 0x176 <->
+    # 0x00C53B90 0x312 / 0x326; step 5 / 0xA (0x0083C160 / 0x0083C310 <-> 0x00C53C90 / 0x00C53E70) = the knock-down's
+    ("H", 4, -1, -1, 0x312, 0x76, 0), ("H", 4, -1, -1, 0x326, 0x176, 0),
+    ("H", 4, -1, -1, 0x30A, 0x70, 0), ("H", 4, -1, -1, 0x30B, 0x71, 0), ("H", 4, -1, -1, 0x30C, 0x72, 0), ("H", 4, -1, -1, 0x30D, 0x73, 0),
+    # mode 0: get up 0x00830E60 (0x75, 0x74 after a side-1 knock-down) <-> 0x00C44660 (0x311 / 0x310 by mDownDir)
+    ("H", 0, -1, -1, 0x311, 0x75, 0), ("H", 0, -1, -1, 0x310, 0x74, 0),
+    # roll (0, 0xD) 0x00830D20: 0x2A (5 / 148 at 1, 6 at 10, 149 at 16) <-> LP2's roll, motion 0xD (census; twin.py's
+    # 0x00C5C010 / 0xA9 is another act). Death by mission die = (4, 0x19) LP2 0x00C763D0 <-> LP1 (4, 0x11) 0x008424B0:
+    # a ragdoll, no motion, no SE in either game.
+    ("H", 0, 0xD, -1, -1, 0x2A, 0),
+    # jump from standing (0, 3) 0x00830110: 0x12 from frame 6, air 0x13, landing 0xA8 (<= -40) / 0x14 <-> 0x00C42EF0:
+    # take-off 6 (0xB in another branch), air 7 / 0x8C, landing 0x53 (<= -40) / 0xC (census, LP2t s104: 6, 7, 0x8C, 0xC)
+    ("H", 0, 3, -1, -1, 0x12, 6), ("H", 0, 3, -1, 0x53, 0xA8, 0), ("H", 0, 3, -1, 0xC, 0x14, 0),
+    # melee, mode 1 steps 0x10..0x13 (LP2 kept the numbers; census: rc.press 3 = (1, 0x10) -> (1, 0x11), LP2 motion 0x143):
+    # LP1 0x008364B0 / 0x00836610 0x88 (0x188 crouched: no SE), the second from frame 1 (a running 0x88 goes on);
+    # 0x008366C0 / 0x00836830 0x7B (0x17B)
+    ("P", 1, 0x10, -1, -1, 0x88, 0), ("P", 1, 0x11, -1, -1, 0x88, 1), ("P", 1, 0x12, -1, -1, 0x7B, 0), ("P", 1, 0x13, -1, -1, 0x7B, 1),
 )
 
 
@@ -566,6 +605,18 @@ def build_stage(stage, out, man):
     if STAGE_VS.get(stage):
         # LP2's VS computer voice (VS_VO_MALE_A01 / VS_VO_FEMALE_A01 at boarding / get-off): LP1 has no VS voice bank
         lines.append("vsvoice sound" + B + "se" + B + "vs_voice" + B)
+        # Sound11 2026-11-30: a VS hit. LP1 uVitalSuit::vfunc_164 0x007CB0E0 (the hit reaction) plays slot 3 VS_COMMON
+        # 0x4B when the hit doesn't get through (the class's slot 196 test fails; not for the +0xBEC bit-30 / node 0x2000
+        # case, nor with +0xD90 bit 4 / 5 or slot 205), or 0x19 (+ VS\VS07\VS_0700 0x71: no such bank in M0 / M1) when
+        # slot 310 says 1 (a part breaks); else nothing. LP2's twin uVitalSuit::vfunc_178 0x00B1EC00 keeps the same
+        # branches (its hit effect kinds 0xF / 0x11 / 0x13 / 0x2A) and plays nothing; LP2's own VS hit sounds come from
+        # slot 184 (uVitalSuit::vfunc_184: VS_COMMON 150 / 153 / 155 ..., door who) with LP2's numbering. On LP1 stages
+        # LP2's VS_COMMON goes (LP1 has none of those: the 450 / 453 at boarding, the knocked-down human's 164 ...) and
+        # the DLL plays LP1's by the effect kind LP2's reaction chose.
+        vc = bank(B.join(("VS_COMMON", "VS_COMMON")))
+        if vc != "-":
+            lines.append("vshit %s %d %d" % (vc, 0x4B, 0x19))
+        lines.append("dropprefix " + B.join(("sound", "se", "vs_common", "")))
     for cls in STAGE_VS.get(stage, ()):
         tw, rel, (arc2, rel2), se0, lp2bank = VS_CLASSES[cls]
         d = find_lmt(src, rel)

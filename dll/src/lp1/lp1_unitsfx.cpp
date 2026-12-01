@@ -148,6 +148,7 @@ struct HumPlay {                              // one unit: its LP2 act / motion 
 std::map<u8*, HumPlay> g_humPlay;
 std::map<std::string, unsigned> g_humActs;    // census "who mode step sub mot" -> count (logged at the unload)
 unsigned g_humSeN, g_humStarts;
+unsigned g_humHits, g_humHitNone, g_humHitLogged, g_healSe;   // Sound11 2026-11-30: HM_COMMON_00 hit / heal SEs
 double g_humNow;                              // the last frame's time (mission clock)
 // Sound8 2026-11-28: the grapple wire / bullet hits (below)
 std::string g_anchorBank;
@@ -173,6 +174,9 @@ std::map<int, VsCls> g_vs;                    // our VS type word >> 16 -> LP1 c
 std::map<u8*, UnitMot> g_vsMot;
 unsigned g_vsSe, g_vsDropped;
 std::string g_vsVoice;                        // vsvoice <path prefix> (lower case): LP2's VS voice, dropped for VS
+std::string g_vsHitBank;                      // Sound11 2026-11-30: vshit <BANK> <request> <part-break request> (LP1 VS_COMMON)
+int g_vsHitPlain = -1, g_vsHitCrit = -1;
+unsigned g_vsHits, g_vsHitSe;
 std::string g_seTrace;                        // [LP1Test] SeTrace=<path part>: log who asks LP2 for it (research)
 std::map<std::string, unsigned> g_traceSeen;
 
@@ -320,6 +324,7 @@ void OnLoad(const char* stage) {
         g_hkContacts = g_hkSounded = g_hkWorld = g_hkNoMat = g_hkLogged = 0;
         g_akHit.clear(); g_akHits = 0; memset(g_akHitShape, 0, sizeof g_akHitShape);
         g_vs.clear(); g_vsMot.clear(); g_vsSe = g_vsDropped = 0; g_vsVoice.clear();
+        g_vsHitBank.clear(); g_vsHitPlain = g_vsHitCrit = -1; g_vsHits = g_vsHitSe = 0;   // Sound11
     }
     g_stage = stage ? stage : "";
     g_steps = g_squadSteps = g_noMat = g_culled = g_plays = 0;
@@ -337,6 +342,7 @@ void OnLoad(const char* stage) {
             int t = 0, m = 0, x = 0, y = 0, z = 0, w2 = 0;
             AkHitRow H;
             if (sscanf_s(line, "havok %63s", a, 64) == 1) { g_havokBank = a; continue; }
+            if (sscanf_s(line, "vshit %63s %d %d", a, 64, &x, &y) == 3) { g_vsHitBank = a; g_vsHitPlain = x; g_vsHitCrit = y; continue; }   // Sound11
             if (sscanf_s(line, "vsvoice %255s", b, 256) == 1) {
                 g_vsVoice = b;
                 for (auto& ch : g_vsVoice) ch = (char)tolower((unsigned char)ch);
@@ -476,6 +482,8 @@ void OnUnload(const char*) {
         g_humStarts, g_humSeN, g_wireN, g_impacts, g_impactNoMat, g_unitHits);
     Log("lp1 unitsfx: anchor hits (material request 6) %u, %u without an LP1 material within 50 cm", g_anchorHits, g_anchorNoMat);   // Sound10
     g_anchorHits = g_anchorNoMat = 0;
+    Log("lp1 unitsfx: human hits HM_COMMON_00 %u (%u hits LP1's rule leaves silent), heal starts %u", g_humHits, g_humHitNone, g_healSe);   // Sound11
+    g_humHits = g_humHitNone = g_humHitLogged = g_healSe = 0;
     g_humSe.clear(); g_amot.clear(); g_humPlay.clear(); g_anchorBank.clear(); g_impactCommon.clear(); g_anchorSt.clear();
     Log("lp1 unitsfx: VS steps %u, Akrid deaths %u, LP2 requests replaced %u", g_vsSteps, g_deaths, g_substN);
     Log("lp1 unitsfx: debris contacts %u (%u sounded, %u on the ground, %u without an LP1 material); Akrid part hits %u "
@@ -485,6 +493,8 @@ void OnUnload(const char*) {
     g_havokBank.clear(); g_hkQ.clear();
     ReleaseSRWLockExclusive(&g_hkLock);
     g_akHit.clear(); g_vs.clear(); g_vsMot.clear(); g_vsVoice.clear();
+    Log("lp1 unitsfx: VS hits %u, LP1 VS_COMMON hit SEs %u", g_vsHits, g_vsHitSe);   // Sound11
+    g_vsHitBank.clear(); g_vsHits = g_vsHitSe = 0;
     g_deaths = g_substN = 0;
     g_vsSteps = 0;
     Log("lp1 unitsfx: unloaded (%u steps, %u squad, %u without a material, %u culled, %u SE requests; %u Akrid motion SEs, %u LP2 SEs dropped)",
@@ -716,7 +726,9 @@ const Klass* HumKlass(u8* u, char* who) {
     DWORD vt = 0;
     Rd(u, &vt);
     auto it = g_classes.end();
-    if ((void*)u == Lp1MissionPlayer()) { it = g_classes.find("player"); *who = 'P'; }
+    // Sound11 2026-11-30: + any uHm22 (vtable 0x014E2B38, LP2's player class): the camera's unit (Lp1MissionPlayer) is not
+    // yours while you are dead (mode 4 acts went unsounded), and in co-op every player is Wayne on LP1 stages
+    if ((void*)u == Lp1MissionPlayer() || vt == 0x014E2B38) { it = g_classes.find("player"); *who = 'P'; }
     else if (IsSquadVt(vt)) { it = g_classes.find("uHm41"); *who = 'S'; }
     return it != g_classes.end() ? &it->second : nullptr;
 }
@@ -744,11 +756,14 @@ void HumFire(u8* u, const Klass& K, HumPlay& H) {
     H.prev = H.frame;
     if (H.frame >= (float)it->second.frames) H.lp1 = -1;     // the LP1 motion is over
 }
-// a rule with an LP2 motion fires when that motion starts inside the act; one without (-1) when the act starts
+// a rule with an LP2 motion fires when that motion starts inside the act; one without (-1) when the act starts.
+// Sound11 2026-11-30: step -1 = any step of that mode (LP2's damage / death motions 0x3NN are its own per reaction, while
+// LP2 renumbered the steps: its mode-3 case 5 runs LP1's step 4 ...; such rules always name an LP2 motion)
 int HumRule(char who, int mode, int step, int sub, int mot, bool actChanged, bool motChanged, float* start) {
     int best = -1;
     for (const AmRule& r : g_amot) {
-        if (r.mode != mode || r.step != step || (r.who != 'H' && r.who != who) || (r.sub >= 0 && r.sub != sub)) continue;
+        if (r.mode != mode || (r.step >= 0 && r.step != step) || (r.who != 'H' && r.who != who) || (r.sub >= 0 && r.sub != sub)) continue;
+        if (r.step < 0 && r.lp2 < 0) continue;
         if (r.lp2 >= 0 && r.lp2 == mot && motChanged) { *start = r.start; return r.lp1; }
         if (r.lp2 < 0 && actChanged) { *start = r.start; best = r.lp1; }
     }
@@ -774,7 +789,8 @@ void HumanFrame(double now, float dt) {
             float start = 0.f;
             bool real = false;
             if ((mot >> 8) == 0xE && who == 'S') { lp1 = (mot & 0xFF) == 4 ? 4 : 0x300 | (mot & 0xFF); real = true; }   // the leader's LP1 bank
-            else if ((mot >> 8) == 3 && who == 'S' && mc) lp1 = mot;                     // mode-2 port: LP1's numbers
+            else if ((mot >> 8) == 3 && who == 'S' && mc && rno[0] == 2) lp1 = mot;      // mode-2 port: LP1's numbers
+                                                     // (Sound11: mode 2 only; bank 3 in modes 3 / 4 = LP2's damage motions)
             else lp1 = HumRule(who, rno[0], rno[1], rno[2], mot, act, mc, &start);
             // LP1's stand (0, 0) uHuman::vfunc_330 0x0082F220, local player only: when the turn in place (layer-0 motion 1 /
             // 2) stops or turns back, 0xB0 / 0xB1 (the stop). LP2's stand 0x00C41DF0 has no stop motion; its turns in
@@ -803,7 +819,15 @@ void HumanFrame(double now, float dt) {
             H.lastY = y;
         }
         if (H.lp1 < 0) return;
-        if (H.real) { if ((mot >> 8) != 0xE) { H.lp1 = -1; return; } H.frame = fr; if (fr + 0.5f < H.prev) H.prev = -0.5f; }
+        // Sound11 2026-11-30: a motion played backwards (the leader's / members' 0x15 hold: 0x31C between frames 28 and 18
+        // at -0.2 speed, lp1_leadermot) only moves the frame back; LP1's event bits fire on a turn-on going forwards, so
+        // nothing plays then (was: every reversal re-fired 0x31C's frame-7 / 10 events: HM_4100 43 / 47 x2-3 LP1's).
+        // A jump back of more than 5 frames is a new start / a loop.
+        if (H.real) {
+            if ((mot >> 8) != 0xE) { H.lp1 = -1; return; }
+            H.frame = fr;
+            if (fr + 0.5f < H.prev) { if (H.prev - fr <= 5.f) { H.prev = fr; return; } H.prev = -0.5f; }
+        }
         else H.frame += dt * 30.f;
         HumFire(u, *K, H);
     });
@@ -813,6 +837,59 @@ void HumanFrame(double now, float dt) {
         it = g_humPlay.erase(it);
     }
     for (auto it = g_anchorSt.begin(); it != g_anchorSt.end();) it = it->second.seen == g_tick ? std::next(it) : g_anchorSt.erase(it);
+}
+
+// ---------------------------------------------------------------- Sound11 2026-11-30: a human hit (HM_COMMON_00 0 / 1 / 5 / 6)
+// LP1 uCharacter::vfunc_186 0x00701360 (a hit lands on a unit) calls slot 168 (hit, attacker); for humans that is
+// uHuman::vfunc_168 0x00842330: with hit +0x94 == 1 and its node (+0x90; point +0x20, attribute flags +0x50), slot 3
+// (HM_COMMON_00) at the hit point (0x0068D550, owner the human): request 5 / 6 (flags & 0xB00) when the attacker is a
+// uCharacter of category +0xB85 == 3 (an Akrid), else 0 (flags & 1), 1 (flags & 0x10), 0 when the human's +0xD90 bit
+// 5 is set, else nothing. LP2's twin caller 0x009B6930 (same guards; hit +0x184 / node +0x180, the node's words at the
+// same offsets but LP1's +0x50 attribute = LP2's +0x58, as in the VS twins below) calls slot 184 uHuman::vfunc_184 0x00C53070 (thiscall hit, attacker; RET 8), which plays LP2's own
+// HM_COMMON (dropped on LP1 stages, Sound10). Hooked: after it, LP1's request by LP1's rule (Akrid = type word >> 24
+// == 3; the +0xD90 bit-5 case is left out: its LP2 field is unknown).
+using HumHit_t = void(__fastcall*)(u8* self, void* edx, u8* hit, u8* att);
+HumHit_t oHumHit = nullptr;
+void __fastcall hkHumHit(u8* self, void* edx, u8* hit, u8* att) {
+    oHumHit(self, edx, hit, att);
+    if (!g_on || g_stage.empty() || !self || !hit || !att) return;
+    char who = 0;
+    const Klass* K = HumKlass(self, &who);
+    if (!K || K->se3.empty() || K->se3 == "-") return;
+    int st = 0;
+    u8* node = nullptr;
+    float p[3];
+    uint32_t f = 0;
+    DWORD at = 0;
+    if (!Rd(hit + 0x184, &st) || st != 1 || !Rd(hit + 0x180, &node) || !node || !Rd(node + 0x20, &p[0]) || !Rd(node + 0x24, &p[1]) ||
+        !Rd(node + 0x28, &p[2]) || !Rd(node + 0x58, &f) || !Rd(att + 0x1C, &at)) return;
+    uint32_t f50 = 0;
+    Rd(node + 0x50, &f50);
+    // an attack volume / shell (type 05xxxxxx, e.g. uShellEffectA3 of a uAk09 bite or uAk10's stomp) counts as its owner
+    // (LP2 +0xCFC, as LP2's own vfunc_184 reads it): LP1's tour gives the Akrid's 5 there (s223: 5 x3)
+    DWORD ot = at;
+    u8* own = nullptr;
+    if ((at >> 24) == 5 && Rd(att + 0xCFC, &own) && own) Rd(own + 0x1C, &ot);
+    // one sound per (human, attacker) per 0.5 s: LP2 reports a volume once per hit shape (3 in the same frame)
+    {
+        static std::map<std::pair<u8*, u8*>, double> last;
+        double t = (double)GetTickCount64() / 1000.0;
+        auto key = std::make_pair(self, own ? own : att);
+        auto it = last.find(key);
+        if (it != last.end() && t - it->second < 0.5) return;
+        if (last.size() > 256) last.clear();
+        last[key] = t;
+    }
+    int req = (ot >> 24) == 3 ? ((f & 0xB00) ? 6 : 5) : (f & 1) ? 0 : (f & 0x10) ? 1 : -1;
+    if (g_humHitLogged < 16) {
+        g_humHitLogged++;
+        Log("lp1 unitsfx: %c hit by type %08X (owner type %08X), node attribute +0x58 %08X (+0x50 %08X) -> HM_COMMON_00 %d at %.0f %.0f %.0f", who, (unsigned)at, (unsigned)ot, f, f50, req, p[0], p[1], p[2]);
+    }
+    if (req < 0) { g_humHitNone++; return; }
+    if (PlayAt(K->se3, req, p)) g_humHits++;
+    char k[48];
+    _snprintf_s(k, _TRUNCATE, "%c hit -> HM_COMMON_00 %d", who, req);
+    if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
 }
 
 // ---------------------------------------------------------------- Sound9 2026-11-29: debris contacts (s104 MT_HAVOK_ROCK)
@@ -927,6 +1004,51 @@ void __fastcall hkAkHit(u8* self, void* edx, u8* hit) {
     }
     oAkHit(self, edx, hit);
     if (req >= 0 && PlayAt(bank, req, p)) { g_akHits++; g_akHitShape[cls]++; }
+}
+
+// ---------------------------------------------------------------- Sound11 2026-11-30: VS hits (LP1 VS_COMMON 0x4B / 0x19)
+// LP1 uVitalSuit::vfunc_164 0x007CB0E0 (a VS's hit reaction; vfunc_166 0x007CB320 the same for its other caller): the
+// hit shape (0x009B2CE0); none when +0xBEC bit 30 is set without bit 13 or the node's attribute +0x50 has 0x2000 (effect
+// kind 2); else the class's slot 196 test (attribute, shape) false = the hit doesn't get through (kind 2, "pass") ->
+// +0xD90 bit 5 / bit 4 (kind 1) or slot 205 (kind 1) take the pass away; slot 310 (shape) == 1 = a part breaks (kind
+// 0x1C) -> VS_COMMON 0x19 (and VS\VS07\VS_0700 0x71 by name: not loaded in M0 / M1); else a pass -> VS_COMMON 0x4B
+// (FUN_007c38b0, attached to the VS). LP2's twin uVitalSuit::vfunc_178 0x00B1EC00 (thiscall hit, RET 4; hit +0x184 /
+// node +0x180, attribute +0x58, status +0xCC0 for LP1's +0xBEC, mUCharFlag0 for +0xD90, slots 209 / 214 / 302) keeps
+// every branch and ends in its hit effect 0x009D2AF0 (thiscall unit, shape, kind, flag; RET 0xC) with kind 0xF (pass,
+// or the early case), 0x11, 0x13, a class kind from slot 177, or 0x2A after a part break. Hooked both: inside the VS
+// reaction the effect's kind is captured; 0x2A -> LP1's 0x19, 0xF without the early case -> 0x4B, at the hit point.
+using VsHit_t = void(__fastcall*)(u8* self, void* edx, u8* hit);
+VsHit_t oVsHit = nullptr;
+using HitFx_t = void(__fastcall*)(u8* self, void* edx, int shape, int kind, int flag);
+HitFx_t oHitFx = nullptr;
+thread_local u8* t_vsHitUnit = nullptr;
+thread_local int t_vsHitKind = -1;
+void __fastcall hkHitFx(u8* self, void* edx, int shape, int kind, int flag) {
+    if (t_vsHitUnit && self == t_vsHitUnit) t_vsHitKind = kind;
+    oHitFx(self, edx, shape, kind, flag);
+}
+void __fastcall hkVsHit(u8* self, void* edx, u8* hit) {
+    if (!g_on || g_stage.empty() || g_vsHitBank.empty() || !self || !hit) { oVsHit(self, edx, hit); return; }
+    int st = 0;
+    u8* node = nullptr;
+    float p[3] = {0, 0, 0};
+    uint32_t attr = 0, status = 0;
+    bool have = Rd(hit + 0x184, &st) && st == 1 && Rd(hit + 0x180, &node) && node && Rd(node + 0x58, &attr) &&
+                Rd(node + 0x20, &p[0]) && Rd(node + 0x24, &p[1]) && Rd(node + 0x28, &p[2]) && Rd(self + 0xCC0, &status);
+    bool early = !have || (!(status & 0x2000) && (status & 0x40000000)) || (attr & 0x2000);
+    u8* prevU = t_vsHitUnit;
+    int prevK = t_vsHitKind;
+    t_vsHitUnit = self; t_vsHitKind = -1;
+    oVsHit(self, edx, hit);
+    int kind = t_vsHitKind;
+    t_vsHitUnit = prevU; t_vsHitKind = prevK;
+    if (!have || kind < 0) return;
+    g_vsHits++;
+    int req = kind == 0x2A ? g_vsHitCrit : (kind == 0xF && !early) ? g_vsHitPlain : -1;
+    if (req >= 0 && PlayAt(g_vsHitBank, req, p)) g_vsHitSe++;
+    char k[48];
+    _snprintf_s(k, _TRUNCATE, "VS hit kind %X%s -> VS_COMMON %d", kind, early ? " (early)" : "", req);
+    if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
 }
 
 // ---------------------------------------------------------------- Sound9 2026-11-29: VS motion SEs
@@ -1298,6 +1420,22 @@ void Lp1UnitSfxSquadAct(int handle, unsigned act, const float* target) {
     HumBegin(u, H, lp1, 0.f, false, now);
 }
 
+// Sound11 2026-11-30: the heal starts (LP2's heal machine, its begin 0x00C76D60 = port of LP1 uHm::healBegin 0x0083D340;
+// lp1_teng.cpp's hook calls this after it). LP1's begin spawns the heal effects 0x5000006 / 0x5000005 and plays slot 3
+// (HM_COMMON_00) request 0x20 at the human (0x0068D550, owner the human), once while its effect flag +0x1140 bit 8 is
+// off (the heal's glow). Ours: at each heal begin of you / a squad member on an LP1 stage.
+void Lp1UnitSfxHealBegin(void* unit) {
+    if (!g_on || g_stage.empty() || !unit) return;
+    char who = 0;
+    const Klass* K = HumKlass((u8*)unit, &who);
+    float p[3];
+    if (!K || !Rd((u8*)unit + 0x30, &p[0]) || !Rd((u8*)unit + 0x34, &p[1]) || !Rd((u8*)unit + 0x38, &p[2])) return;
+    if (PlayAt(K->se3, 0x20, p)) g_healSe++;
+    char k[48];
+    _snprintf_s(k, _TRUNCATE, "%c heal begin -> HM_COMMON_00 32", who);
+    if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+}
+
 // GreenEye 2026-11-28: one of an LP1 Akrid's own SE slots (0 = its class bank, 3 = AK_COMMON_00; unitsfx.txt "akrid"
 // rows) at a position: lp1_greeneye.cpp's part-break SE (LP1 0x00781460: uAk10 slot 0 request 0x35 at the shape).
 // Game thread. false = UnitSfx off, the class has no row here, or the bank is missing.
@@ -1329,6 +1467,11 @@ void Lp1UnitSfxInstall() {
     bool ah = HookCode((void*)0x00A2A8B0, (void*)hkAkHit, (void**)&oAkHit, "uAk09::vfunc_178 0x00A2A8B0 (LP1 Akrid part-hit SEs, Sound9)");
     Log("lp1 unitsfx: LP1 debris contact SEs %s, Akrid part hits %s, VS motion SEs on%s", hc ? "on" : "NOT HOOKED", ah ? "on" : "NOT HOOKED",
         at ? "" : " (LP2's VS bank NOT dropped)");
+    bool hh = HookCode((void*)0x00C53070, (void*)hkHumHit, (void**)&oHumHit, "uHuman::vfunc_184 0x00C53070 (LP1 HM_COMMON_00 hit SEs on humans, Sound11)");
+    Log("lp1 unitsfx: LP1 human hit SEs (HM_COMMON_00 0 / 1 / 5 / 6) %s", hh ? "on" : "NOT HOOKED");
+    bool vf = HookCode((void*)0x009D2AF0, (void*)hkHitFx, (void**)&oHitFx, "hit effect 0x009D2AF0 (kind capture for LP1 VS hit SEs, Sound11)");
+    bool vh = vf && HookCode((void*)0x00B1EC00, (void*)hkVsHit, (void**)&oVsHit, "uVitalSuit::vfunc_178 0x00B1EC00 (LP1 VS_COMMON hit SEs, Sound11)");
+    Log("lp1 unitsfx: LP1 VS hit SEs (VS_COMMON 0x4B / 0x19) %s", vh ? "on" : "NOT HOOKED");
     {
         wchar_t w[128] = {0};
         GetPrivateProfileStringW(L"LP1Test", L"SeTrace", L"", w, 128, ini.c_str());
