@@ -28,22 +28,30 @@ def run(s):
     s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
     s.cleanups.append(lambda: s.call("freecam", "off"))
     us = s.call("lights", "units", "uSpotLight").get("units", [])
-    s.check("one uSpotLight (LP1's hangar light)", len(us) == 1, units=us)
-    if us:
-        a = us[0].split()[0]
-        cone = s.call("read", "@%s:uSpotLight.mCone" % a).get("value")
-        grp = s.call("read", "@%s:uSpotLight.mGroup" % a).get("value")
-        s.check("spot light has LP1's cone 62.6 and group 0x2000", cone is not None and abs(cone - 62.58) < 0.1 and grp == 0x2000,
-                cone=cone, group=grp)
-    s.teleport(16880, 0, -54580, settle=2.0)
-    s.sleep(0.5)
-    k_in, st_in = _scale(s)
-    s.number("shadow_scale_capsule", k_in if k_in is not None else -1)
-    s.check("in the corridor capsule the character lights are dimmed (scale <= 0.3; LP1 1 - 0.9)", k_in is not None and k_in <= 0.3, status=st_in)
-    s.teleport(16900, -44, -53500, settle=2.0)
-    s.sleep(0.5)
-    k_out, st_out = _scale(s)
-    s.check("in the open hall no shadow (scale >= 0.95)", k_out is not None and k_out >= 0.95, status=st_out)
+    _, st0 = _scale(s)
+    env_data = bool(us) or " 0 shadow lights" not in st0
+    s.number("env_data_installed", 1 if env_data else 0)
+    if not env_data:   # env_mod's s223 run is a manual install step (merge trains don't run it): lamp check only
+        s.check("env_mod s223 data not installed here (no uSpotLight, no shadowlights.txt): spot / shadow checks skipped", True,
+                status=st0)
+    else:
+        s.check("one uSpotLight (LP1's hangar light)", len(us) == 1, units=us)
+        if us and env_data:
+            a = us[0].split()[0]
+            cone = s.call("read", "@%s:uSpotLight.mCone" % a).get("value")
+            grp = s.call("read", "@%s:uSpotLight.mGroup" % a).get("value")
+            s.check("spot light has LP1's cone 62.6 and group 0x2000", cone is not None and abs(cone - 62.58) < 0.1 and grp == 0x2000,
+                    cone=cone, group=grp)
+    if env_data:
+        s.teleport(16880, 0, -54580, settle=2.0)
+        s.sleep(0.5)
+        k_in, st_in = _scale(s)
+        s.number("shadow_scale_capsule", k_in if k_in is not None else -1)
+        s.check("in the corridor capsule the character lights are dimmed (scale <= 0.3; LP1 1 - 0.9)", k_in is not None and k_in <= 0.3, status=st_in)
+        s.teleport(16900, -44, -53500, settle=2.0)
+        s.sleep(0.5)
+        k_out, st_out = _scale(s)
+        s.check("in the open hall no shadow (scale >= 0.95)", k_out is not None and k_out >= 0.95, status=st_out)
     s.teleport(11400, 900, -60630, settle=2.0)
     s.ok("freecam", "on")
     s.ok("freecam", "pose", 11400, 1000, -60630, 6500, 2700, -60630, 50)
