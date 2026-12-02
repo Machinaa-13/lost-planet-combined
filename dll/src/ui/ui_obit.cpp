@@ -253,10 +253,18 @@ bool ObitRewriteNotice(const char* html, char* out, size_t cap) {
             const char* lab = nullptr;
             for (const char* g : labels)
                 if (g && g[0] && (at = s.find(g)) != std::string::npos) { lab = g; break; }
-            if (!lab) return false;
-            std::string esc;
-            HtmlEscape(o.killer, esc);
-            s.replace(at, strlen(lab), esc);
+            if (!lab) {
+                // Fix2 2026-11-30: LP2 found no attacker it can label (an object: s111's falling rock fragments uOm8634,
+                // category 6) and posted its "You committed suicide" line, which we left as it was. Its death line has
+                // a second line ("Battle Gauge: -500"); a one-line notice (Respawn in ...) is not this death's: leave it
+                // and let ObitFrame post ours if LP2 posts nothing else.
+                if (!strchr(html, '\n')) { o.noticed = false; return false; }
+                s = OurNotice(o, html);
+            } else {
+                std::string esc;
+                HtmlEscape(o.killer, esc);
+                s.replace(at, strlen(lab), esc);
+            }
         } else if (o.kind == kPlayer) {
             return false;       // LP2 already names the player
         } else {
