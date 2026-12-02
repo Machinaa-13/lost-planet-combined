@@ -641,6 +641,9 @@ OM_STAGES = {"s104"}
 # Skipped (old matte floor) while the cube file doesn't exist. --no-mirror-floors turns it off.
 MIRROR_FLOOR_STAGES = {"s223"}
 MIRROR_GAIN = float(os.environ.get("LPC_MIRROR_GAIN", "4.0"))   # 1 / 6 / 4 tried; 4 with the 256 / gamma 1.8 cube
+# Cine9 2026-12-02: per mirror target (d22x00's s222 corridor floor, mirror512_AM: gain 4 drew the floor 3x LP1's
+# brightness at f6938; the slanted walls b / d keep 4). LPC_MIRROR_GAIN_FLOOR222 overrides it for tests.
+MIRROR_GAIN_TARGET = {"mirror512_AM": float(os.environ.get("LPC_MIRROR_GAIN_FLOOR222", "1.0"))}
 
 
 def mirror_floor_materials(mdl, rep, stage, root):
@@ -669,7 +672,7 @@ def mirror_floor_materials(mdl, rep, stage, root):
                 f = struct.unpack("<f", struct.pack("<I", lp1w[20 + c]))[0]
                 if 0.05 < f < 8.0:
                     w[20 + c] = struct.unpack("<I", struct.pack("<f", 1.2 * f))[0]
-        w[19] = struct.unpack("<I", struct.pack("<f", MIRROR_GAIN))[0]   # fEnvMapPower
+        w[19] = struct.unpack("<I", struct.pack("<f", MIRROR_GAIN_TARGET.get(rt, MIRROR_GAIN)))[0]   # fEnvMapPower
         done.append((i, rt, cube))
     return done
 
