@@ -194,7 +194,7 @@ void IntermissionFrame(ImDrawList* dl, float W, float H, float dt, const InputFr
     bool hov = in.showCursor && in.mouseX >= b0.x && in.mouseX < b1.x && in.mouseY >= b0.y && in.mouseY < b1.y;
     bool press = (nav & NavAccept) || (armed && in.click);
     if (!g_all) {
-        if (press) { g_all = true; InputReset(); }
+        if (press) { g_all = true; InputReset(); Lp1IntermissionSkip(); }   // Sound12: LP1's sounds follow (lp1_flow.cpp)
     } else {
         float ba = fminf(1.f, a), sel = 1.f;
         dl->AddRectFilled(b0, b1, Alpha(IM_COL32(255, 122, 26, hov ? 95 : 75), ba * sel));
@@ -233,7 +233,7 @@ bool IntermissionDoorSet(const char* what, double v) {
     std::string w = what;
     if (w == "up") return Lp1IntermissionTest((int)v);
     if (w == "start") { if (!Lp1IntermissionNow().up) return false; g_all = true; Lp1IntermissionStart("door"); return true; }
-    if (w == "showall") { g_all = true; return true; }
+    if (w == "showall") { if (!g_all) Lp1IntermissionSkip(); g_all = true; return true; }
     return false;
 }
 
