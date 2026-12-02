@@ -474,6 +474,8 @@ class Converter:
         return (cx, min(ys), cz), r, 0.0, max(ys) - min(ys)
 
     def texture(self, path):
+        if path and getattr(self, "tex_lit", None) and path in self.tex_lit:   # Lumen10 2026-12-02: footprints
+            return self.texture_print_lit(path, self.tex_lit[path])
         lp2 = PREFIX + path
         if path and path not in self.done_files:
             self.done_files.add(path)
@@ -489,6 +491,52 @@ class Converter:
                 self.write(lp2 + ".tex", data)
                 self.resources.append(("rTexture", lp2))
         return lp2 if path else ""
+
+    def texture_print_lit(self, path, pm_path):
+        """Lumen10 2026-12-02: LP1 lights its footprints (hm__10 / hm__51, lp0100_BM print cells) through the _PM map
+        (tangent-space normal in RGB, depth in alpha) with the scene's lights; LP2's oriented quad is unlit, so the
+        prints were a flat grey that barely showed on the snow. This bakes the relief: each print texel x
+        (hemisphere(N) + sun x max(0, N.L)) / the same for a flat texel, with s104's LP1 light balance (hemisphere ~0.5,
+        sun 1.0 at 38 degrees elevation; LP1's real direction turns with the print, a fixed one from the toe-left side
+        here). Flat snow keeps its colour; the print's walls facing away go darker, the lit rims brighter. One mip
+        (the prints are small on screen). PRINT_LIT=0 = the plain texture."""
+        lp2 = PREFIX + path + "_lit"
+        key = path + "|lit"
+        if key in self.done_files:
+            return lp2
+        self.done_files.add(key)
+        import lp1_texdec as TD
+        d, pm = self.find(T_TEX, path), self.find(T_TEX, pm_path)
+        if d is None or pm is None:
+            self.report["warnings"].append("print lighting: texture not found (%s / %s)" % (path, pm_path))
+            return self.texture(path) if path not in self.tex_lit else (PREFIX + path)
+        w, h = struct.unpack_from("<HH", d, 12)
+        o = struct.unpack_from("<I", d, 0x28)[0]
+        bm = bytearray(TD.decode("DXT5", w, h, d[o:o + w * h]))
+        pw, ph = struct.unpack_from("<HH", pm, 12)
+        po = struct.unpack_from("<I", pm, 0x28)[0]
+        el_, az = math.radians(PRINT_SUN_ELEV), math.radians(PRINT_SUN_AZ)
+        Lx, Ly, Lz = math.cos(el_) * math.cos(az), math.cos(el_) * math.sin(az), math.sin(el_)
+        flat = PRINT_HEMI + PRINT_SUN * Lz
+        x0, x1, y0, y1 = PRINT_CELLS
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                q = po + 4 * ((y * ph // h) * pw + x * pw // w)
+                bb, gg, rr = pm[q], pm[q + 1], pm[q + 2]          # A8R8G8B8 stored B G R A
+                nx, ny, nz = rr / 127.5 - 1.0, gg / 127.5 - 1.0, bb / 127.5 - 1.0
+                L_ = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+                nx, ny, nz = nx / L_, ny / L_, nz / L_
+                sh = PRINT_HEMI * (0.5 + 0.5 * nz) + PRINT_SUN * max(0.0, nx * Lx + ny * Ly + nz * Lz)
+                f = max(0.5, min(1.3, sh / flat))
+                i = 4 * (y * w + x)
+                for c in range(3):
+                    bm[i + c] = min(255, int(bm[i + c] * f + 0.5))
+        body = TD.encode_dxt5(w, h, bytes(bm))
+        hdr = bytearray(b"TEX" + bytes(1)) + struct.pack("<IIIII", 0x87, 2 | (1 << 4) | (1 << 9) | (w << 17), h | (1 << 13),
+                                                         lp1_tex.FMT_DXT5_COLOUR, 0x18)
+        self.write(lp2 + ".tex", bytes(hdr) + body)
+        self.resources.append(("rTexture", lp2))
+        return lp2
 
     def texture_white(self, path):
         """Flake4 2026-11-08: the texture with every DXT5 block's colour set to white (alpha kept): LP1 elements drawn
@@ -639,7 +687,7 @@ class Converter:
             # LP1 renderFlags 0x400 = technique bit 1 with a normal-map cell (lp2000 row 2); drawn as colour it is a
             # rainbow ribbon. REFRACT_WHITE draws it as colour x the cell's alpha instead (texture_white)
             return None, "type 1 trail with LP1's refraction technique (renderFlags 0x400)"
-        if t == 1 and trails_lp2 and not force_sprite and el.b[el.o + 0xB1] not in ((0, 1) if PT.TRAIL1 else (0,)):   # Flake4 2026-11-08 (Puff 2026-11-24: mode 1)
+        if t == 1 and trails_lp2 and not force_sprite and el.b[el.o + 0xB1] not in ((0,) + ((1,) if PT.TRAIL1 else ()) + ((2,) if PT.TRAIL2 else ())):   # Flake4 2026-11-08 (Puff 2026-11-24: mode 1; Lumen10 2026-12-02: mode 2 = LP2 history mode 2)
             # LP1 build modes 1 (a fixed polyline from the element's points, 0x004E3730) and 2 (0x004E3920) differ from
             # LP2's modes of the same number (LP2 mode 1 reads a 0x6C-byte parameter block at draw +0x1B0 and crashed
             # in 0x005CD6E0 with our empty one); only mode 0 (the same code in both games) is ported
@@ -1011,8 +1059,8 @@ def draw_order(els, core=False, key_base=None):
     tiers = len(sizes)
     if not core and key_base is not None:
         order = sorted(range(n), key=lambda i: (-size(els[i]), i))
-        if n > SCENERY_KEY_SLOT:
-            print("  warning: %d elements > SCENERY_KEY_SLOT %d (keys spill into the next set's band)" % (n, SCENERY_KEY_SLOT))
+        if n > SCENERY_KEY_SLOT:   # Lumen10 2026-12-02: s22304 has 69 with its mode-2 lamp glows: share keys, stay in the band
+            print("  note: %d elements > SCENERY_KEY_SLOT %d: keys shared within the set's band" % (n, SCENERY_KEY_SLOT))
         for rank, i in enumerate(order):
             el = els[i]
             if not el.blocks[1] or len(el.blocks[1]) < 0x18 or el.kinds[1] == 10:   # Puff 2026-11-24: not lights
@@ -1022,7 +1070,7 @@ def draw_order(els, core=False, key_base=None):
             if f04 & 1:
                 continue
             L.setf(d, 0x004, "I", (f04 & ~0x80000000) | 2)
-            L.setf(d, 0x010, "H", key_base + n - 1 - rank)
+            L.setf(d, 0x010, "H", key_base + (n - 1 - rank) * min(n, SCENERY_KEY_SLOT) // n)
             L.setf(d, 0x014, "f", 0.0)
             el.blocks[1] = bytes(d)
         return els
@@ -1369,6 +1417,11 @@ QUAD_SCALE = float(os.environ.get("LP1FX_QUAD_SCALE", "1"))   # SnowFeel2: LP1 h
 # SnowFeel2 2026-11-28: LP1 lights its footprints with the _PM normal map; LP2's quad is unlit. LP1's own colour (182, 186,
 # 189) is kept ("0"); LP1FX_PRINT_TINT=r,g,b overrides it (test knob: e.g. darker / bluer if they read too faint).
 PRINT_TINT = os.environ.get("LP1FX_PRINT_TINT", "0")
+# Lumen10 2026-12-02: footprint relief from LP1's lp0100_PM (Converter.texture_print_lit)
+PRINT_LIT = os.environ.get("LP1FX_PRINT_LIT", "1") != "0"
+PRINT_CELLS = (0, 256, 512, 896)          # lp0100_BM texels of the six print cells (x0, x1, y0, y1)
+PRINT_SUN_ELEV, PRINT_SUN_AZ = 38.0, 225.0
+PRINT_HEMI, PRINT_SUN = 0.5, 1.0
 
 
 def quad_lp2(el2, lp1el, tint=None):
@@ -1412,6 +1465,7 @@ def convert_unit_sets(out, log=print):
     cv.arcs = [mtlib.Arc(os.path.join(SRC1, "core.arc"))]
     cv.unit_sets = True   # no blanket near fade (NEAR_FADE_ALL) for puffs at the player's feet
     for arc, esl, name, mat, grp in UNIT_SETS:
+        cv.tex_lit = {"effect" + B + "lp01" + B + "lp0100_BM": "effect" + B + "lp01" + B + "lp0100_PM"}             if name.startswith("print") and PRINT_LIT else None   # Lumen10 2026-12-02
         d = cv.find(T_ESL, esl)
         s = Lp1Set(esl, d)
         els = []
