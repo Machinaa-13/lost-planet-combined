@@ -15,6 +15,8 @@ void Lp1Ak10Install();                                       // Lp1MissionInstal
 std::string Lp1Ak10Prefix(const std::string& stage, bool squadOn);
 // true while the real uAk10 runs in this s223 load (its LP1 script sets 13/13): stage_s223.cpp's stand-in stays off
 bool Lp1Ak10Active();
+// Hive4 2026-12-02: the Green Eye hosts this frame (game thread; lp1_ak10fx.cpp's feet / beams), up to max; count
+int Lp1Ak10Units(void** out, int max);
 // Crumble2 2026-11-26: data = one of our LP1 Green Eye attack data blocks? *mask = its LP1 target word (bit 31 = it
 // damages a structure)
 bool Lp1Ak10DataMask(const void* data, unsigned* mask);

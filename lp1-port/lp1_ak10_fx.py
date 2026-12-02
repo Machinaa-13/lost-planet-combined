@@ -54,6 +54,10 @@ BREAKS = 0x00CA6C00                  # 12 records x 0x20
 PATH_TABLES = {0: (0x00C69820, 0x14D), 5: (0x00C6A7B0, 0x1B7)}   # 0x00679640 (kind -> table, count)
 CASE_BYTES = 0x0067E3F0              # 0x0067DFB0: case = byte[id - 1]
 CASE_BASE = {0x13: 0x81, 0x14: 0x83, 0x15: 0x85, 0x16: 0x87, 0x17: 0x8A, 0x18: 0x8E, 0x2E: None}   # group = id - base
+# Hive4 2026-12-02: uAk10::setup 0x0077D990 spawns these at once with their keep masks (Ak10 had taken them for "16 SE loops")
+STAGE0 = [(0x0500005B, 0x2), (0x0500005C, 0x40), (0x0500005D, 0x80), (0x0500005E, 0x100), (0x0500005F, 0x200),
+          (0x05000060, 0x4), (0x05000061, 0x8), (0x05000062, 0x10), (0x05000063, 0x20), (0x0500006A, 0x4000),
+          (0x05000069, 0x800000)]
 STAGE1 = [(0x05000065, 0x400), (0x05000066, 0x800), (0x05000067, 0x1000), (0x05000068, 0x2000)]
 STAGE2 = [(0x05000064, 0x1000000), (0x89, 0)]
 SE_BREAK = 0x35                      # SE slot 0 (AK_1000) request, 0x00781460
@@ -74,6 +78,10 @@ def effect_path(pe, eid):
 
 def effect_group(pe, eid):
     if eid >> 24 == 5:                  # 0x0067C1C0: 0x05000064..68 -> id - 0x0500005A
+        if 0x0500005B <= eid <= 0x05000063:   # Hive4 2026-12-02: the set-up's sac glows (same switch): id - 0x0500005B
+            return eid - 0x0500005B
+        if eid in (0x05000069, 0x0500006A):   # Hive4: ak1006 (same switch): id - 0x05000069
+            return eid - 0x05000069
         if not 0x05000064 <= eid <= 0x05000068:
             raise SystemExit("kind-5 effect 0x%08X: group rule not read" % eid)
         return eid - 0x0500005A
@@ -210,11 +218,11 @@ def convert(out, dry=False, log=print):
 
     lines = ["# Green Eye weak-point effects (work\\lp1-port\\lp1_ak10_fx.py, GreenEye 2026-11-28). Generated from LP1's files.",
              "# break <part> <shape> <wait LP1 frames> <effect now> <effect later> <keep mask of later>",
-             "# stage <1|2> <effect> <keep mask> (0 = no mask: the effect runs to its end)",
+             "# stage <0|1|2> <effect> <keep mask> (0 = no mask: the effect runs to its end); stage 0 = uAk10::setup (Hive4)",
              "# se break <AK_1000 request>"]
     for r in recs:
         lines.append("break %d 0x%02X %d %s %s 0x%08X" % (r["part"], r["shape"], r["wait"], want(r["now"]), want(r["later"], r["mask"]), r["mask"]))
-    for st, lst in ((1, STAGE1), (2, STAGE2)):
+    for st, lst in ((0, STAGE0), (1, STAGE1), (2, STAGE2)):   # Hive4: + stage 0 = the set-up
         for eid, m in lst:
             lines.append("stage %d %s 0x%08X" % (st, want(eid, m), m))
     lines.append("se break %d" % SE_BREAK)
@@ -284,12 +292,114 @@ def convert(out, dry=False, log=print):
     return rep
 
 
+# ------------------------------------------------------------------ Hive4 2026-12-02: the Green Eye's moves (s223-EN04 / EN05)
+# What LP1's uAk10 spawns while it moves (notes\engine\lp1.md "Green Eye beam, stomp / foot effects, turn (Hive4)"):
+#   stomp   actStomp 0x00775BA0 event bit 0: kind-4 0x04000069 (0x0067ECE0, all groups) at the root, dir = the unit's forward
+#   rear    actRear 0x00775D40 event bit 0: kind-4 0x04000103 at the root (same rule)
+#   foot    FootEffectControl::update 0x0077D2D0 (20 per unit, uAk10 +0x2D60 + i x 0x50): kind-4 0x0400006A at the plant point,
+#           dir up, + AK_1000 request FOOT_SE[mSeIndex] (0x00B7B9F4; 0x00B7BA1C while unit +0x1148 bit 26) at that point
+#   muzzle  spawnBeam 0x00776320: kind-2 0x0200004A (0x0067BE40) on the unit (its instances sit on joint 50)
+#   beam    uShellEffectA0 (0x00914AD0 / init 0x00914730) on joint 0x32 + (0, -340, 362): mode 4 (act 0x17) group 1,
+#           mode 5 (acts 0x13 / 0x14) group 0 of effect\sl_AK\ak1010; ground hits (vfunc_40 0x00914E40) group 10
+# The DLL side is work\dll\src\lp1\lp1_ak10fx.cpp; this writes lpc\fx\ak10\moves\*.efl + ak10_moves.txt.
+KIND_TABLES = {2: (0x00C69E70, 0x7D), 4: (0x00C6A1B8, 0x17B)}   # 0x00679640
+FOOT_SE = (0x00B7B9F4, 0x00B7BA1C)                              # 20 x u32 each (FootEffectControl mSeIndex -> request)
+BEAM_JOINT, BEAM_OFS = 0x32, (0.0, -340.0, 362.0)               # spawnBeam 0x00776320
+MOVES = [  # (name, effect id, group, attached: instances on their own joints (world_pos False) / at the spawn point)
+    ("stomp", 0x04000069, -1, False),
+    ("rear", 0x04000103, -1, False),
+    ("foot", 0x0400006A, -1, False),
+    ("muzzle", 0x0200004A, -1, True),
+    # the beam's elements follow the effect unit (not a joint): the DLL parents the unit to joint 50 and turns it to the
+    # aim every frame (LP1 sets the shell's direction +0x30 from the aim); joint-bound elements would ignore that turn
+    ("beam4", None, 1, "unit"),    # effect\sl_AK\ak1010 group 1 (uShellEffectA0 mode 4)
+    ("beam5", None, 0, "unit"),    # group 0 (mode 5)
+    ("beamhit", None, 10, False),  # group 10 (the ground hit, 0x008FF7B0 ... 10)
+]
+BEAM_SET = "effect" + B + "sl_AK" + B + "ak1010"
+
+
+def kind_path(pe, eid):
+    k, i = eid >> 24, eid & 0xFFFFFF
+    t, n = KIND_TABLES[k] if k in KIND_TABLES else PATH_TABLES[k]
+    if i >= n:
+        raise SystemExit("effect id 0x%08X past its table" % eid)
+    return cstr(pe, struct.unpack("<I", pe.raw(t + 4 * i, 4))[0])
+
+
+def convert_moves(out, dry=False, log=print):
+    import lp1_effects as X, lp2_efl as L2
+    pe = mtlib.PE(mtlib.LP1_EXE)
+    cv = X.Converter(ARC, out, log)
+    cv.unit_sets = True
+    cv.element_joints = True
+    cv.type6_sprites = True
+    lines = ["# Green Eye moves (work" + B + "lp1-port" + B + "lp1_ak10_fx.py convert_moves, Hive4 2026-12-02). Generated from LP1's files.",
+             "# fx <name> <effect list | -> <LP1 set> <group>   (stomp / rear / foot at a point; muzzle / beam4 / beam5 on the unit)",
+             "# footse <20 AK_1000 requests by mSeIndex>  /  footse2 <the same while unit +0x1148 bit 26>",
+             "# beam <joint id> <offset x y z>"]
+    rep = {}
+    files = {}
+    for name, eid, group, attached in MOVES:
+        path = kind_path(pe, eid) if eid else BEAM_SET
+        d = cv.find(X.T_ESL, path)
+        if d is None:
+            raise SystemExit("%s not in %s.arc" % (path, ARC))
+        s = X.Lp1Set(path, d)
+        els, skipped = [], {}
+        for inst in s.instances:
+            if not (inst["group"] < 0 or group < 0 or inst["group"] == group):
+                continue
+            inst = dict(inst)
+            if attached == "unit":   # follow the effect unit (posMode 0) and its rotation; no joint of the owner
+                inst["joint"] = -1
+                el2, why = cv.element(inst, s.elements[inst["elem"]], world_pos=False)
+            elif attached:
+                inst["joint"] = inst["joint"] if inst["joint"] >= 0 else 0
+                el2, why = cv.element(inst, s.elements[inst["elem"]], world_pos=False)
+            else:
+                el2, why = cv.element(inst, s.elements[inst["elem"]])
+            if el2 is None:
+                skipped[why] = skipped.get(why, 0) + 1
+                continue
+            blk = bytearray(el2.blocks[0])
+            L2.setf(blk, 0, "I", 0xFFFFFFFF)
+            if attached is True:
+                L2.setf(blk, 0x03C, "i", inst["joint"] & 0xFF)
+            if attached == "unit" and s.elements[inst["elem"]].type != 15:
+                # LP1's beam emits as long as the shell lives (the act's keep bit 1); the converter's finite emit cycles
+                # (1..3 x (1 + 5 frames)) ended it within half a second: forever (0) here, the DLL ends the unit.
+                # Its point lights (type 15) keep their cycles (forever lit the whole hall white)
+                L2.setf(blk, 0x0AC, "HH", 0, 0)
+            el2.blocks[0] = bytes(blk)
+            els += X.split_big(el2)
+        rel = B.join(("lpc", "fx", "ak10", "moves", name + ".efl"))
+        if els:
+            files[rel] = L2.build(X.draw_order(els))
+        lines.append("fx %s %s %s %d" % (name, rel[:-4] if els else "-", path, group))
+        rep[name] = dict(source=path, id="0x%08X" % eid if eid else None, group=group, elements=len(els), skipped=skipped)
+        log("move %s (%s group %d): %d elements, skipped %s" % (name, path, group, len(els), skipped))
+    for k, a in zip(("footse", "footse2"), FOOT_SE):
+        lines.append(k + " " + " ".join(str(v) for v in struct.unpack("<20I", pe.raw(a, 80))))
+    lines.append("beam %d %.1f %.1f %.1f" % ((BEAM_JOINT,) + BEAM_OFS))
+    lines += ["res %s %s" % r for r in cv.resources]
+    if dry:
+        print("\n".join(lines))
+        return rep
+    for rel, data in files.items():
+        cv.write(rel, data)
+    cv.write(B.join(("lpc", "fx", "ak10", "ak10_moves.txt")), ("\r\n".join(lines) + "\r\n").encode())
+    cv.write(B.join(("lpc", "fx", "ak10", "ak10_moves.json")), json.dumps(rep, indent=1).encode())
+    return rep
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=GAME_LPC)
     ap.add_argument("--dry", action="store_true")
     a = ap.parse_args()
     convert(a.out, a.dry)
+    convert_moves(a.out, a.dry)   # Hive4 2026-12-02
 
 
 if __name__ == "__main__":

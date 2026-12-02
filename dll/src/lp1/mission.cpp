@@ -623,8 +623,13 @@ void ZoneMessage(const Zone& z) {
     if (g_st.suppressed.count(z.msgNo)) { Event("%s: message %d left to the radio list (LP1 deferMessage)", z.Name().c_str(), z.msgNo); return; }   // Stage2 2026-11-07
     Show(z.msgKind, z.msgNo, z.Name().c_str());
 }
-bool RadioStep(const Radio& r, float dt) {  // LP1 radioMessage 0x009CDBB0
+// Sound12 2026-12-02 (s111 message 50: LP1 10.40 s after the load in 18 LP1 tours, ours 10.03): LP1's countdown runs only
+// from cMissionBase::play 0x009CE6C0's radio part, which a stage's first 32 frames don't reach (LP1 sets the request at
+// the load and needs 280 + 32 frames). Ours runs no radio list entry in the stage's first 32 / 30 s.
+constexpr double kRadioHoldAfterLoad = 32.0 / 30.0;
+bool RadioStep(const Radio& r, float dt, bool hold) {  // LP1 radioMessage 0x009CDBB0
     unsigned& w = g_flags.mission[8];
+    if (hold) return false;
     if ((w & Bit(r.done)) || !(w & Bit(r.req))) return false;
     int doneBit = r.done, msg = r.msg;
     if (r.delay > 0.f) {
@@ -1178,7 +1183,7 @@ void Lp1MissionFrame() {
         bool shown = false;
         for (auto& r : g_st.radio) {
             if (shown && !r.always) continue;
-            if (RadioStep(r, dt)) { shown = true; if (r.sets >= 0) g_flags.mission[8] |= Bit(r.sets); }
+            if (RadioStep(r, dt, now - g_loadedAt < kRadioHoldAfterLoad)) { shown = true; if (r.sets >= 0) g_flags.mission[8] |= Bit(r.sets); }
         }
     }
     EachHook(g_st.name, [&](const Lp1StageHook* h) {

@@ -386,6 +386,10 @@ const Lp1StageHook kHook = {"hints: LP1 hint setters (data post 1/0, VS ride 1/n
 }  // namespace
 
 // ---------------------------------------------------------------- game thread
+// Sound12 2026-12-02: one request of LP1's SYSTEM_00 bank (lpc\voice\SYSTEM_00, 2D; LP1 playSeByName(SYSTEM_00, req, 0,
+// 0, 1)): lp1_flow.cpp's InterMission screen sounds. Game thread.
+void Lp1SysSe(int req) { SysSe(req); }
+
 void Lp1HintsInstall() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"Hints", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     if (g_on) Load();

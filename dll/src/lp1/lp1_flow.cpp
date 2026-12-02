@@ -14,6 +14,8 @@
 
 bool Lp1TablesLoaded();   // lp1_redirect.cpp: an LP1 stage's tables are loaded (true during its area set-up)
 
+void Lp1SysSe(int req);   // lp1_hints.cpp (Sound12: SYSTEM_00, game thread)
+
 namespace {
 
 using u8 = uint8_t;
@@ -139,6 +141,7 @@ int g_on = -1;
 
 double Now() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 
+void ImSeBuild(double t0);   // Sound12 (below)
 void Enter(St s, const char* why) {
     static const char* const kName[] = {"idle", "demos", "intermission", "loading", "restart load"};
     Log("lp1 flow: %s -> %s (%s; mission %d, intermission %d)", kName[(int)g_st], kName[(int)s], why, g_mission, g_imMission);
@@ -147,6 +150,7 @@ void Enter(St s, const char* why) {
     if (s == St::Intermission) {
         g_imUp = g_t0;
         g_startReq = false;
+        ImSeBuild(g_t0);   // Sound12: LP1's screen sounds
         // LP1's InterMission archive brings BGM00001 (its title / menu theme) and plays it under the screen: the stage
         // music fades first (0.5 s), the theme starts after it (a fade also takes streams started while it runs)
         Lp1MusicFade(0.5f);
@@ -155,6 +159,57 @@ void Enter(St s, const char* why) {
 }
 
 bool HasIntermission(int mission) { return mission >= 1 && mission <= 11; }
+
+// ---------------------------------------------------------------- Sound12 2026-12-02: the InterMission screen's sounds
+// LP1 uIdInterMission00 (update vfunc_17 0x0095BFA0 -> 0x0095BC80 / 0x0095B780; all playSeByName(SYSTEM\SYSTEM_00, req,
+// 0, 0, 1), 2D): the lines slide in (state 3 0x0095B880) 25; 16 frames later the mission number 28; per rundown block
+// (objectives, destination, other: 0x0095BAB0) its mark 26, its heading 26, after 8 frames its lines 27 each (4 frames
+// apart; a press shows the block's rest with one 27); 24 frames after the last block 28 with "A : Start Mission";
+// START (0x0095B780) 9 and the music fades over 30 frames. Times below are LP1's, measured from the InterMission01 row
+// in 7 LP1 tours (work\scratch\parity\run3_retour_*, run4_retour2_*: 25 at 1.55 s, 28 2.18, 26 2.72 / 3.00, 27 3.27 /
+// 3.56, 26 4.38 / 4.66, 27 4.93, 26 5.61 / 5.89, 27 6.16 / 6.45, 28 7.40; +-0.01 s). How many lines click per block
+// comes from LP1's message check 0x00670FA0 on sMessage slot 0 (not the PDA text: Mission 1 clicks 2 / 1 / 2 of its
+// 4 / 1 / 4 lines); only Mission 1's is measured, the other missions use the same counts (GUESS).
+struct ImSe { double at; int req; bool skippable; };
+std::vector<ImSe> g_imSe;
+size_t g_imSeNext = 0;
+std::atomic<bool> g_imSkip{false};
+unsigned g_imSePlayed = 0;
+void ImSeBuild(double t0) {
+    static const int kLines[3] = {2, 1, 2};               // Mission 1 (LP1 tours); GUESS for the others
+    static const double kGapAfter[3] = {0.82, 0.68, 0.95}; // a block's last sound -> the next block's mark / the final 28
+    g_imSe.clear(); g_imSeNext = 0; g_imSkip = false;
+    g_imSe.push_back({t0 + 1.55, 25, false});
+    g_imSe.push_back({t0 + 2.18, 28, false});
+    double s = t0 + 2.72;
+    for (int i = 0; i < 3; i++) {
+        g_imSe.push_back({s, 26, true});
+        g_imSe.push_back({s + 0.28, 26, true});
+        double end = s + 0.28;
+        for (int k = 0; k < kLines[i]; k++) { end = s + 0.55 + 0.285 * k; g_imSe.push_back({end, 27, true}); }
+        s = end + kGapAfter[i];
+    }
+    g_imSe.push_back({s, 28, false});   // the last block's gap leads to the final 28
+}
+void ImSeTick(double now) {
+    if (g_imSkip.exchange(false) && g_imSeNext < g_imSe.size()) {   // ours shows all the text at once: one 27 now, the
+        bool any = false;                                          // final 28 LP1's 0.95 s later, the rest dropped
+        for (size_t i = g_imSeNext; i < g_imSe.size(); i++) if (g_imSe[i].skippable) any = true;
+        if (any) {
+            std::vector<ImSe> rest;
+            for (size_t i = g_imSeNext; i < g_imSe.size(); i++) if (!g_imSe[i].skippable && g_imSe[i].req != 28) rest.push_back(g_imSe[i]);
+            rest.push_back({now, 27, false});
+            rest.push_back({now + 0.95, 28, false});
+            g_imSe = rest; g_imSeNext = 0;
+            Log("lp1 flow: intermission text shown at once: SYSTEM_00 27 now, 28 in 0.95 s");
+        }
+    }
+    while (g_imSeNext < g_imSe.size() && now >= g_imSe[g_imSeNext].at) {
+        Lp1SysSe(g_imSe[g_imSeNext].req);
+        g_imSePlayed++;
+        g_imSeNext++;
+    }
+}
 
 }  // namespace
 
@@ -218,17 +273,22 @@ void Lp1FlowFrame() {
         break;
     case St::Intermission:
         if (g_cueAt && now >= g_cueAt) { g_cueAt = 0; Lp1AudioCue("intermission"); }
+        ImSeTick(now);   // Sound12
         if (g_startReq.exchange(false)) {
+            g_imSe.clear(); g_imSeNext = 0;
+            Lp1SysSe(9);     // Sound12: LP1 0x0095B780: START = SYSTEM_00 9 (and the music fade below)
+            Log("lp1 flow: START: SYSTEM_00 9 (%u screen sounds before it)", g_imSePlayed);
+            g_imSePlayed = 0;
             if (g_test) { Log("lp1 flow: test intermission closed by START"); g_st = St::Idle; break; }
             if (g_restart) {   // Flow3: a restart loaded the mission's first stage before the rows: just play
-                Lp1MusicFade(2.f);
+                Lp1MusicFade(1.f);   // Sound12: LP1 0x0095B780 fadeBgm(-1, 0, 30 frames)
                 g_restart = false;
                 Log("lp1 flow: START MISSION after the restart rows: %s (already in) plays", stage.c_str());
                 g_st = St::Idle;
                 break;
             }
             std::string why;
-            Lp1MusicFade(2.f);
+            Lp1MusicFade(1.f);   // Sound12: LP1 0x0095B780 fadeBgm(-1, 0, 30 frames) (was 2 s)
             if (Lp1MissionNextNow(&why)) Enter(St::Loading, "START MISSION");
             else { Log("lp1 flow: START MISSION: %s: screen closed", why.c_str()); g_st = St::Idle; }
         }
@@ -259,6 +319,8 @@ Lp1Intermission Lp1IntermissionNow() {
     r.starting = g_st == St::Loading;
     return r;
 }
+
+void Lp1IntermissionSkip() { g_imSkip = true; }   // Sound12 (ui_intermission.cpp: the text shown at once)
 
 void Lp1IntermissionStart(const char* who) {
     std::lock_guard<std::mutex> l(g_m);
