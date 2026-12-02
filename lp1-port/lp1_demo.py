@@ -56,6 +56,13 @@ FPS = 30.0
 # plane on the left, s221_B's coarse stretched mountain backs on the right; cut 4 is fine). demo.json "narrow_cuts":
 # lp1_demo.cpp draws them 16:9 with black side bars on wider screens ([LP1Test] DemoAspect=1 = every cut). LP1 is 16:9.
 NARROW_CUTS = {"d22x06": [1, 3]}
+# Cine9 2026-12-02 (m01-CS07, d22x00's archive footage sepia / teal instead of LP1's grey): LP1 draws a picture plane
+# (priority 10) AFTER its level correct (5) and before the colour-space / TV / HSV filters (32 / 40 / 50); LP2's
+# filters keep the order they were created in by mPriority, and our LP1 grade is the area's uPlanetColorCorrectFilter
+# (26000): at 10 the photos went through d22x00's red-crushing grade first and LP1's colour-space turn then made them
+# teal. 26001 = right after our grade (lp1_demopost.cpp draws the colour-space / TV / HSV passes at Present, after
+# everything). None = LP1's 10 (the old files). Changing a live unit's mPriority does not re-sort it.
+PICTURE_PRIORITY = None if os.environ.get("LP1DEMO_PICTURE_PRIO", "26001") == "lp1" else int(os.environ.get("LP1DEMO_PICTURE_PRIO", "26001"))
 
 # LP1 classes we keep and what LP2 calls them (fields keep their names: LP2's cUnit has LP1's as aliases)
 CLASS_MAP = {"sCamera": "sCamera", "uMotionCamera": "uEventMotionCamera", "uActorModel": "uActorModel",
@@ -915,7 +922,7 @@ def build(name, models_done):
         # LP1's draw priority (10: under the TV noise 40 / colour filters), only fades go on top of everything (30000)
         tv, _ = s.field(i, "mpTexture") if c == "uImagePlaneFilter" else (None, None)
         picture = bool(tv and any(isinstance(v, tuple) and src.get(v[1], b"TEX\0") is not None for v in tv))
-        if picture:
+        if picture and PICTURE_PRIORITY is None:
             drops = drops - {"mPriority"}
         recs = []
         for j in s.children(i):
@@ -940,6 +947,8 @@ def build(name, models_done):
                 recs.append((j, None))
         for ex in EXTRA_FIELDS.get(c, []):
             if picture and ex[0] == "mPriority":
+                if PICTURE_PRIORITY is not None:   # Cine9 2026-12-02
+                    recs.append((("mPriority", 0x00010606, struct.pack("<i", PICTURE_PRIORITY)), None))
                 continue
             recs.append((ex, None))
         if c in EFFECT_CLASSES and DEMO_FX:
