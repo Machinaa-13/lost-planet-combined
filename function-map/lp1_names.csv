@@ -1012,3 +1012,7 @@ address,kind,namespace,name,confidence,evidence
 0x007C3910,function,uVitalSuit,seHitBreak,high,"Sound11 2026-11-30: slot 3 (VS_COMMON) request 0x19 + VS\VS07\VS_0700 0x71 by name (0x0068D830)"
 0x0083C0A0,function,uHuman,act4Default,high,"Sound11 2026-11-30: death default / step 7: motion 0x76 (0x176 crouched), blend 5; LP2 0x00C53B90 0x312 / 0x326"
 0x0083C230,function,uHuman,act4Step6,medium,"Sound11 2026-11-30: death step 6: 0x6C / 0x6D by direction (0x007008F0); no LP2 twin"
+0x0065F5F0,function,sHavok,contactPointProcess,medium,"Crumble7 2026-12-02: second contact-listener callback (like contactPointAdded 0x0065F1B0): only when either body moves > sqrt(2) cm/s; ORs the side flags (1 / 2 = that side is the stage mesh, shape type 0x18) into the pair +0x14, counts +0x10"
+0x0065EFF0,function,sHavok,dispatchContacts,medium,"Crumble7 2026-12-02: walks the contact pairs (+0x3000B0, 0x80 bytes, count +0x3040B0) and calls each unit's vfunc_29 (vtable +0x74) with the pair"
+0x008DEF10,function,uOm862e,spawnPiece,medium,"Crumble7 2026-12-02: makes one uOm8634 piece from record 0x00CB3E60 at a point with a kind (userData), copies the rock's velocity +0xC40 and spin +0x17D0; called per piece by the break 0x008DF0A0"
+0x0084F0F0,function,uWp03,fire,medium,"Crumble7 2026-12-02: Energy Gun shot (vfunc_347): charge level +0x193A < 2 -> shell kinds 0 / 1 / 2 (player / net / team 3), == 2 -> 3 / 4 / 5 (charged); a locked target +0x19A4 (unit), shell via 0x0090BE30, effect 0x2000042 / 0x2000043 (sl_WP wp0300..0302), SE slot bank SWP0300"
