@@ -1037,3 +1037,12 @@ address,kind,namespace,name,confidence,evidence
 0x0065EFF0,function,sHavok,dispatchContacts,medium,"Crumble7 2026-12-02: walks the contact pairs (+0x3000B0, 0x80 bytes, count +0x3040B0) and calls each unit's vfunc_29 (vtable +0x74) with the pair"
 0x008DEF10,function,uOm862e,spawnPiece,medium,"Crumble7 2026-12-02: makes one uOm8634 piece from record 0x00CB3E60 at a point with a kind (userData), copies the rock's velocity +0xC40 and spin +0x17D0; called per piece by the break 0x008DF0A0"
 0x0084F0F0,function,uWp03,fire,medium,"Crumble7 2026-12-02: Energy Gun shot (vfunc_347): charge level +0x193A < 2 -> shell kinds 0 / 1 / 2 (player / net / team 3), == 2 -> 3 / 4 / 5 (charged); a locked target +0x19A4 (unit), shell via 0x0090BE30, effect 0x2000042 / 0x2000043 (sl_WP wp0300..0302), SE slot bank SWP0300"
+0x0091D360,function,uShellModel01,havokContact,high,"Sound12 2026-12-02: grenade contact: first MT_HAVOK_WP_08xx 15 by kind (+0x1760) with a mass volume; later 0x00690AF0; contact material 0xFF / 0xFE -> act (0, 4)"
+0x009227B0,function,uShellModel01,explode,high,"Sound12 2026-12-02: vfunc_340: blast effects 0x3000012 / 0x3000013, WP_COMMON_00 10 (11 with argument 1) attached, EF_WATER 0x19 / 0x16 on water, camera shake"
+0x00690AF0,function,,contactMaterialSe,high,"Sound12 2026-12-02: a later Havok contact: none with steps 1..5; speed class 0 / 1 / 2 (1000 / 1500 cm/s); per side 0x0068E930(side material, class << 8, 1 - (m + 1) / (m |v| + 1))"
+0x0068E930,function,,playMaterialSe,high,"Sound12 2026-12-02: (owner; material, code, volume, pos): code byte 0 / 2 = stage material table 0x00CD31B0, 1 = foot table 0x00C70170; request = code byte 1; volume type 4 sub 3"
+0x0091DB50,function,uShellModel01,loadResources,high,"Sound12 2026-12-02: model sh14, WP_0814 slot 0, WP_COMMON_00 slot 3, MT_HAVOK_WP_0814 material slot, LinkCollision ShMod01_Heavy"
+0x00851290,function,uWp08,seDraw,high,Sound12 2026-12-02: vfunc_354: WP_0801 / 0808 / 0814 / 080B / 0816 request 5 by kind 0 / 1 / 4 / 5 / 7 at the grenade
+0x006D7410,function,,thinkPlayerMove,medium,"Sound12 2026-12-02: player think: (2, 0x11..0x14) by pad bits; stick >= 12000 (15000 crouched) with +0xBEC bit 15 -> act (0, 0x50); else (0, 1) / (0, 2)"
+0x00830BD0,function,uHuman,act0Step50,high,"Sound12 2026-12-02: slot 440 = mode 0 step 0x50: move type 3, motion 0x7F"
+0x00830C70,function,uHuman,act0Step51,high,"Sound12 2026-12-02: slot 441 = mode 0 step 0x51: move type 0xC, motion 0x80"

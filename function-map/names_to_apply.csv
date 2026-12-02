@@ -102855,3 +102855,6 @@ address,kind,namespace,name,confidence,evidence
 0x00577110,function,sSound,seParamVolume,high,"Sound12 2026-12-02: as 0x00577190, sub 1: voice +0x78 = v (dB -> linear when the flag is set)"
 0x0057d910,function,sSound,applySeParam,high,"Sound12 2026-12-02: type-5 parameter subs: 0 position, 1 volume set, 2 volume x, 3 base volume x, 4..6 +0x84, 7..9 +0x8C ..."
 0x00b67ef0,function,uVs04,seArmorHit,medium,"Sound12 2026-12-02: vfunc_745 (twin of LP1 uVitalSuit slot 585): class bank request 0x7D at joint 0x37; thiscall (point), RET 4"
+0x00df52c0,function,uShell01,havokContact,high,"Sound12 2026-12-02: vfunc_35, thiscall (contact, a2) RET 8: contact count +0x14F0; SH_COMMON 299 + n bounce SE by shell type"
+0x00dfabd0,function,uShell01,explode,high,"Sound12 2026-12-02: vfunc_111, thiscall (char) RET 4: the blast (effect hit_sh01_*_explosion0); 0 from vfunc_109 (timer), 1 from vfunc_110"
+0x01613e78,label,uShell01H,vftable,high,Sound12 2026-12-02: the hand grenade shell (LP1 uWp08 grenades made as uWp15)
