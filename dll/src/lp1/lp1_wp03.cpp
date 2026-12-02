@@ -491,6 +491,31 @@ int __fastcall hkShellUpd(u8* sh, void* edx) {
     return r;
 }
 
+// ---- its name: LP2's battle-message weapon name (uBattleMessage::formatLine -> 0x008B0570, stdcall (char* out, int id),
+// RET 8: MsgCommon group 0x16 entry id, "UNKNOWN WEAPON" above 0xC9) has no entry for uWp03, so the pickup notice
+// said "Equipped / UNKNOWN WEAPON" (and our HUD learned that as the gun's name). LP1's HUD calls it "Energy Gun", as
+// LP2's own MsgCommon entry 3 of that group (LP2's homing machine gun of the same name): on LP1 stages, while you
+// carry a uWp03, an unknown id is shown as entry 3.
+using WpName_t = int(__stdcall*)(char* out, int id);
+WpName_t oWpName = nullptr;
+volatile long g_named = 0;
+bool CarryWp03() {
+    u8* me = nullptr;
+    if (!Rd((void*)0x01852068, &me) || !me) return false;   // LP2's local player unit (lp1_teng.cpp)
+    for (int i = 0; i < 8; i++) {
+        u8* w = nullptr;
+        if (Rd(me + kHand + 4 * i, &w) && IsWp03(w)) return true;
+    }
+    return false;
+}
+int __stdcall hkWpName(char* out, int id) {
+    if (g_on && id > 0xC9 && Lp1BossStageUp() && CarryWp03()) {
+        InterlockedIncrement(&g_named);
+        return oWpName(out, 3);
+    }
+    return oWpName(out, id);
+}
+
 double g_ruleAt = 0;
 void OnFrame(const char*, double now, float) {
     SweepCharges();
@@ -543,6 +568,7 @@ bool Lp1Wp03DoorGet(const char* name, double* v) {
     if (!strcmp(name, "fx")) { *v = (double)g_fx; return true; }
     if (!strcmp(name, "se")) { *v = (double)g_se; return true; }
     if (!strcmp(name, "lp2fx")) { *v = (double)g_lp2fx; return true; }
+    if (!strcmp(name, "named")) { *v = (double)g_named; return true; }
     return false;
 }
 
@@ -563,6 +589,7 @@ void Lp1Wp03Install() {
             HookCode((void*)kProvB, (void*)hkProvB, (void**)&oProvB, "effect provider request 0x00847270 (LP1 energy gun effects / SEs, Wp03)");
             HookCode((void*)0x00E002C0, (void*)hkShellUpd, (void**)&oShellUpd, "uShell04::vfunc_53 0x00E002C0 (LP1 energy shell trail, Wp03)");
         }
+        HookCode((void*)0x008B0570, (void*)hkWpName, (void**)&oWpName, "battle message weapon name 0x008B0570 (Energy Gun, Wp03)");
     }
     Lp1MissionAddHook(&kHook);
     Log("lp1 wp03: [LP1Test] EnergyGun=%d (%s), spawnWp patch %s", g_on,
