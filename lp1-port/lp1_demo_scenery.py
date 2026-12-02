@@ -18,6 +18,7 @@ sys.path.insert(0, HERE)
 import mtlib, lp1_tex, lp1_mod, stage_mod, lp1_demo
 
 B = "\\"
+MIRROR_SETS = os.environ.get("LP1DEMO_MIRRORS", "1") == "1"   # Cine9 2026-12-02: 0 = matte mirror materials (old)
 
 
 def main(argv):
@@ -95,6 +96,21 @@ def main(argv):
                 baked += 1
             mdl.tex_raw = None
             data = mdl.encode()
+        # Cine9 2026-12-02 (m01-CS12): a demo set's mirror materials (LP1 _AM = a uMirror target, d22x00's s222 corridor:
+        # mirror512 / b / c / d) get the cube lp1_mirror.py captured at that mirror (lpc\scr\stage2\<set>\lpc_<rt>_CM),
+        # LP1's fresnel words and fEnvMapPower, as stage_mod does for s223's floors; skipped while no cube exists.
+        st = path.split(B)[2] if path.lower().startswith("scr" + B + "stage") and path.count(B) >= 3 else None
+        if st and MIRROR_SETS and "--no-mirrors" not in argv:
+            mats1 = lp1_mod.lp1_materials(lp1_mod.lp1_geo.Lp1Model(e.data))
+            for mr in rep["materials"]:
+                mr["lp1_raw"] = mats1[mr["lp1"]]["raw"]
+            mf = stage_mod.mirror_floor_materials(mdl, rep, st.lower(), root)
+            for mr in rep["materials"]:
+                mr.pop("lp1_raw", None)
+            if mf:
+                mdl.tex_raw = None
+                data = mdl.encode()
+                print("   mirrors: %d materials (%s)" % (len(mf), ", ".join(sorted({rt for _, rt, _ in mf}))))
         stage_mod.write(os.path.join(root, "lpc", path + ".mod"), data)
         print("%s: %s.mod (%d textures, %d lightmaps baked, %d materials, %d meshes) -> game\\%s" % (
             demo, "lpc" + B + path, n, baked, len(rep["materials"]), len(rep["meshes"]), copy))
