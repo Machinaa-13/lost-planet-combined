@@ -178,6 +178,27 @@ HUMAN_RULES = (
     # LP1 0x008364B0 / 0x00836610 0x88 (0x188 crouched: no SE), the second from frame 1 (a running 0x88 goes on);
     # 0x008366C0 / 0x00836830 0x7B (0x17B)
     ("P", 1, 0x10, -1, -1, 0x88, 0), ("P", 1, 0x11, -1, -1, 0x88, 1), ("P", 1, 0x12, -1, -1, 0x7B, 0), ("P", 1, 0x13, -1, -1, 0x7B, 1),
+) + (
+    # Sound12 2026-12-02: the grenade throw. LP1 mode 1 step 1 0x00836130 (the grenade uWp08 in the hand: +0xDB4 class
+    # 8) plays 0x40 (0x140 crouched; kind 7: 0x5B / 0x15B) from frame 0, step 2 0x008362A0 (the release: uWp08 slot 351
+    # sets the throw, grenade count -1) only restarts it from frame 10 when it isn't running any more. LP2 kept the act
+    # numbers: census LP2o (door dev.fire 2): (1, 1) and (1, 2) with motion 0x14B, crouched 0x1DC. The hand clicks 39 / 38
+    # at frames 2 / 7 (joint 13), 151 at 11, voice 67 / 44 at 26 / 29: that is the throw, not a reload (disproved).
+    ("H", 1, 1, -1, 0x14B, 0x40, 0), ("H", 1, 1, -1, 0x1DC, 0x140, 0),
+    # The wire (census LP2o, s223): the pull (0, 0x25) LP1 0x0083EEF0 0x9B (hand 40 at 1, voice 0 at 11) <-> LP2
+    # 0x00C5C4C0 motion 0x4A (then 0x4B / 0x4C = LP1 0x9C / 0x9D: no events); the climb over the rim after it (0, 0x28)
+    # lands with LP2's 0x53 = LP1's hard landing 0xA8 (as in (0, 3)).
+    ("H", 0, 0x25, -1, 0x4A, 0x9B, 0), ("H", 0, 0x28, -1, 0x53, 0xA8, 0),
+    # The other wire acts, by their high-band twins (twins.csv; one motion each side), not seen in a census yet: slot 360
+    # 0x00832540 0x90 <-> 0x00C71F00 0x90; 455 0x00833D30 0xA1 <-> 0x00C46130 0x8B; 366 0x00834630 0xA4 <-> 0x00C73710
+    # 0x51. Mode 0 only. Left out (low / medium band twins): 362 0xA1 <-> 0xA1, 359 0xA5 <-> 0xA5, 459..461 0x9E <-> 0x4D.
+    ("H", 0, -1, -1, 0x90, 0x90, 0), ("H", 0, -1, -1, 0x8B, 0xA1, 0), ("H", 0, -1, -1, 0x51, 0xA4, 0),
+    # Pick-ups and hand-item acts, mode 2 (LP1 dispatcher uHuman::vfunc_61 0x00837D30: step 0 0x00837F00 0xD0, 3
+    # vfunc_492 0x47, 4 0x008382C0 0x5A, 5 / 6 0xCE, 7 / 9 0xC4, 0xC vfunc_501 0x5C) <-> their twins 0x00C4C760 0x149,
+    # 0x00C4CA10 0x147, 0x00C4CB00 0x148, 0x00C4CC20 / 0x00C4CD30 0x230, 0x00C4CE00 / 0x00C4D000 0x22F, 0x00C622E0 0x22B.
+    # You only (the squad's mode 2 = its hand signals, bank 3).
+    ("P", 2, -1, -1, 0x149, 0xD0, 0), ("P", 2, -1, -1, 0x147, 0x47, 0), ("P", 2, -1, -1, 0x148, 0x5A, 0),
+    ("P", 2, -1, -1, 0x230, 0xCE, 0), ("P", 2, -1, -1, 0x22F, 0xC4, 0), ("P", 2, -1, -1, 0x22B, 0x5C, 0),
 )
 
 
@@ -567,6 +588,11 @@ def build_stage(stage, out, man):
         # WP_0100 1, above): on LP1 stages they go (the DLL applies "subst" rows to attached requests too)
         for r in (1, 21, 22, 23, 26, 27, 28, 31, 32, 33, 38, 39, 40, 43, 44, 45, 48, 49, 50):
             lines.append("subst %s %d - -1 - -1" % (lp2, r))
+        # Sound12 2026-12-02: the reload. LP1 uWeapon::vfunc_341 0x008430A0 (reload start) -> vfunc_352 0x00850390: the
+        # gun's slot-0 bank (WP_0100) request 5 at the gun, 6 while the owner hangs on the wire (+0xD90 bit 29; the
+        # DLL's reload hook makes the 5 a 6). LP2's reload start uWeapon::vfunc_344 0x00C77C10 asks its MG's own
+        # uWp30::vfunc_468 0x00CD0D80 for WP_10 11 at the gun (door who, LP2o): LP1's request instead.
+        lines.append("subst %s 11 %s 5 - -1" % (lp2, g0))
     # Sound10 2026-11-29: LP2's own player / human banks (parity m01-AU09: LP1 none): the player voice
     # (sound\se\PL_VOICE\EPn\..., every LP2 character's), the costume foley (sound\se\HM\HM_2600\BODY_A / LEG_A, ...)
     # and LP2's human common bank (sound\se\HM_COMMON). LP1's Wayne / squad / leader play only their LP1 banks
@@ -615,7 +641,16 @@ def build_stage(stage, out, man):
         # the DLL plays LP1's by the effect kind LP2's reaction chose.
         vc = bank(B.join(("VS_COMMON", "VS_COMMON")))
         if vc != "-":
-            lines.append("vshit %s %d %d" % (vc, 0x4B, 0x19))
+            # Sound12 2026-12-02: the disassembly of 0x007CB0E0 / 0x007CB320 (Ghidra's decompile drops three stack
+            # flags as "unreachable"): +0xD90 bit 4 -> 0x1A, bit 5 -> 0x1B, a hit that gets through -> 0x19, slot 205
+            # -> 0x55 instead (columns 4..7: through, bit 4, bit 5, slot 205)
+            lines.append("vshit %s %d %d %d %d %d %d" % (vc, 0x4B, 0x19, 0x19, 0x1A, 0x1B, 0x55))
+            # the death acts (mode 4; LP1 vfunc_494 / 495: 0x54 at the start, vfunc_498: 0x53 for 150 frames) and a hit
+            # on an attribute-0x2000 node (uVitalSuit::vfunc_177 0x007CCF10 -> slot 585 0x007C41F0: 0x59). The other
+            # VS_COMMON code requests: 0x18 = the zoom toggle in a VS (0x006C2220 -> slot 252; no LP2 twin), 0x2D / 0x2F =
+            # a part blown off (uVs04::vfunc_151 0x007EB5B0 and kin; no LP2 twin); 0x80..0x82 are motions, not SEs.
+            lines.append("vsdie %s %d %d" % (vc, 0x54, 0x53))
+            lines.append("vsarmor %s %d" % (vc, 0x59))
         lines.append("dropprefix " + B.join(("sound", "se", "vs_common", "")))
     for cls in STAGE_VS.get(stage, ()):
         tw, rel, (arc2, rel2), se0, lp2bank = VS_CLASSES[cls]
