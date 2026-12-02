@@ -134,7 +134,7 @@ EXTRA_FIELDS["uRadialBlurFilter"] = [("mMode", 0x00010606, struct.pack("<i", 3))
 # Cine9 2026-12-02 (Chris: "Yes, like LP1": cut-scenes get LP1's demo motion blur, [Feel] MotionBlur=0 stays for
 # gameplay): LP1's uMotionBlurFilter -> LP2's uEventMotionBlurFilter (LP2 events' own class; same camera / stretch blur
 # fields: LP1 mSBLimit = LP2 mOBLimit, mSamplingLevel = mSampleLevel; LP1 mDisableCamera 0 in every M0/M1 demo =
-# mCameraBlur 1). feellur.cpp lets it draw while an LP1 demo plays (lp1_demopost.cpp Lp1DemoBlurAllowed).
+# mCameraBlur 1). feel\blur.cpp lets it draw while an LP1 demo plays (lp1_demopost.cpp Lp1DemoBlurAllowed).
 # LP1DEMO_MOTIONBLUR=0 = not converted (the old files).
 if os.environ.get("LP1DEMO_MOTIONBLUR", "1") == "1":
     CLASS_MAP["uMotionBlurFilter"] = "uEventMotionBlurFilter"

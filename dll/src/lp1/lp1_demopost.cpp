@@ -180,7 +180,7 @@ void TvTick(const float* v) {
     g_shock[3] = g_shockRow;
 }
 
-// LP1's systemilter\VolumeNoise: 32^3 texels in 0..1 (mean 0.4996), sampled linear / wrap. Ours: hashed lattice
+// LP1's system\filter\VolumeNoise: 32^3 texels in 0..1 (mean 0.4996), sampled linear / wrap. Ours: hashed lattice
 // values in 0..1 with the same layout (the pattern is noise in LP1 too).
 float Lattice(int x, int y, int z) {
     unsigned h = (unsigned)(x & 31) * 73856093u ^ (unsigned)(y & 31) * 19349663u ^ (unsigned)(z & 31) * 83492791u;
@@ -678,7 +678,7 @@ void Lp1DemoPostPresent(IDXGISwapChain* sc) {   // overlay.cpp hkPresent, before
 }
 
 // Cine9 2026-12-02 (Chris: "Yes, like LP1"): LP1's demo motion blur (converted to uEventMotionBlurFilter by lp1_demo.py)
-// draws in LP1 cut-scenes although [Feel] MotionBlur=0 skips every motion blur (feellur.cpp asks here). Gameplay
+// draws in LP1 cut-scenes although [Feel] MotionBlur=0 skips every motion blur (feel\blur.cpp asks here). Gameplay
 // (uInGameMotionBlurFilter) and LP2's own cut-scenes stay off. [LP1Test] DemoMotionBlur=0 = off in LP1 demos too.
 constexpr uintptr_t kEventMotionBlurVtable = 0x01387BD4;   // uEventMotionBlurFilter (dti_classes.csv)
 // lp1_interior.cpp: true while this demo's LP1 level correct is drawn here (the area's colour correct then carries only
