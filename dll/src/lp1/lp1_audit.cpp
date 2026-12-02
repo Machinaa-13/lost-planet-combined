@@ -68,15 +68,55 @@ volatile LONG g_calls, g_steps;
 // Crumble 2026-11-24: the roof Akrid's draw mask while it is hidden (LP1: not drawn until step 5)
 struct SavedMask { u8* unit; DWORD m[2]; };
 SavedMask g_mask[4];
+u8* g_through[4];                     // Crumble7 2026-12-02: roof Akrids past step 5 (drawn from then on)
+SRWLOCK g_maskLock = SRWLOCK_INIT;    // hkEntrance (unit update) and OnFrame both use g_mask
 void HideRoofAkrid(u8* self, bool hide) {
+    AcquireSRWLockExclusive(&g_maskLock);
     SavedMask* e = nullptr;
     for (auto& x : g_mask) if (x.unit == self) e = &x;
     if (hide) {
-        if (!e) for (auto& x : g_mask) if (!x.unit) { e = &x; e->unit = self; Rd(self + 0x158, &e->m[0]); Rd(self + 0x15C, &e->m[1]); break; }
+        DWORD m0 = 0, m1 = 0;
+        // Crumble7: save only a real mask (a unit still setting up has 0: hiding it would give back 0 at step 5)
+        if (!e && Rd(self + 0x158, &m0) && Rd(self + 0x15C, &m1) && (m0 | m1))
+            for (auto& x : g_mask) if (!x.unit) { e = &x; e->unit = self; e->m[0] = m0; e->m[1] = m1; break; }
         if (e) { __try { *(DWORD*)(self + 0x158) = 0; *(DWORD*)(self + 0x15C) = 0; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
-    } else if (e) {
-        __try { *(DWORD*)(self + 0x158) = e->m[0]; *(DWORD*)(self + 0x15C) = e->m[1]; } __except (EXCEPTION_EXECUTE_HANDLER) {}
-        e->unit = nullptr;
+    } else {
+        if (e) {
+            __try { *(DWORD*)(self + 0x158) = e->m[0]; *(DWORD*)(self + 0x15C) = e->m[1]; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+            e->unit = nullptr;
+        }
+        bool known = false;
+        for (auto& t : g_through) if (t == self) known = true;
+        if (!known) for (auto& t : g_through) if (!t) { t = self; break; }
+    }
+    ReleaseSRWLockExclusive(&g_maskLock);
+}
+bool RoofAkridThrough(u8* u) {
+    AcquireSRWLockShared(&g_maskLock);
+    bool r = false;
+    for (auto& t : g_through) if (t == u) r = true;
+    ReleaseSRWLockShared(&g_maskLock);
+    return r;
+}
+// Crumble7 2026-12-02 (crumble_s104_roof flake "not drawn on the glass before it breaks through"): the hook above runs
+// only in state 10, so between the wake and LP2's switch to act 0x10 the Akrid was drawn on the glass (crumble6
+// scen6_2: drawn 0.1 / 0.4 s after the wake). LP1 never draws it before step 5 (game\LP1o rec_roof: uAk00 from its
+// first frame at 0.34 s flags 0x002, draw bit 0x800 only at 4.63 s = step 5). So from the frame it exists: every
+// uAk00 variant 5 (type 0x03000005, the s104 roof Akrid) still on the roof and not yet through step 5 is hidden here.
+constexpr uintptr_t kPlanetUnit = 0x018D0CD0;
+constexpr int kAkrLine = 23;   // the Akrid move line (door `units` line 23)
+void HideRoofAkridsOnFrame() {
+    u8* su = nullptr;
+    if (!Rd((void*)kPlanetUnit, &su) || !su) return;
+    u8* u = nullptr;
+    Rd(su + 0x20 + kAkrLine * 0x18 + 0xC, &u);
+    for (int guard = 0; u && guard < 4096; guard++) {
+        DWORD type = 0, f = 0;
+        float y = 0;
+        if (Rd(u + 0x1C, &type) && type == 0x03000005u && Rd(u + 4, &f) && ((f & 7) == 1 || (f & 7) == 2) &&
+            Rd(u + 0x34, &y) && y > -15600.f && !RoofAkridThrough(u))
+            HideRoofAkrid(u, true);
+        if (!Rd(u + 0xC, &u)) break;
     }
 }
 
@@ -289,6 +329,10 @@ unsigned* Lp2Word(int kind) {
 
 void OnLoad(const char* stage) {
     SetUak01Gate(true);
+    AcquireSRWLockExclusive(&g_maskLock);   // Crumble7 2026-12-02: a retry's new roof Akrid may reuse a past pointer
+    for (auto& x : g_mask) x.unit = nullptr;
+    for (auto& t : g_through) t = nullptr;
+    ReleaseSRWLockExclusive(&g_maskLock);
     if (g_on <= 0) return;
     for (auto& l : g_live) if (l.exits == AreaExitCount()) Kill(l.unit);   // Crash 2026-11-28: after a stage change the slot may hold a new effect
     g_live.clear();
@@ -316,6 +360,7 @@ void OnLoad(const char* stage) {
 void OnFrame(const char* stage, double now, float) {
     SetUak01Gate(true);
     if (g_on <= 0) return;
+    if (g_hideRoof && !strcmp(stage, "s104")) HideRoofAkridsOnFrame();   // Crumble7 2026-12-02
     // 1. LP2 word rising edges -> our flags
     for (int i = 0; i < (int)(sizeof kMirrors / sizeof kMirrors[0]); i++) {
         const WordMirror& m = kMirrors[i];
@@ -360,7 +405,10 @@ void OnFrame(const char* stage, double now, float) {
 }
 
 void OnUnload(const char*) {
+    AcquireSRWLockExclusive(&g_maskLock);
     for (auto& x : g_mask) x.unit = nullptr;   // Crumble 2026-11-24
+    for (auto& t : g_through) t = nullptr;     // Crumble7 2026-12-02
+    ReleaseSRWLockExclusive(&g_maskLock);
     SetUak01Gate(false);
     for (auto& l : g_live) if (l.exits == AreaExitCount()) Kill(l.unit);   // Crash 2026-11-28: after a stage change the slot may hold a new effect
     g_live.clear();
