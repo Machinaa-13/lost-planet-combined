@@ -105,11 +105,24 @@ def effects(out, dry, log):
             inst["joint"] = inst["joint"] if inst["joint"] >= 0 else 0
             lel = s.elements[inst["elem"]]
             if lel.type == 1 and lel.b[lel.o + 0xB1] == 0 and lel.f(0x78, "I") & 1:
-                # wp0302's ribbon (render flag 1): LP2's trail draws its LP1 strip cells as a rainbow band arching
-                # over the player (LP2b 2026-12-02 shot); LP1's frame shows none of it at that moment (LP1b)
-                skipped["type 1 ribbon, render flag 1 (drawn as a rainbow band in LP2)"] = skipped.get("type 1 ribbon, render flag 1 (drawn as a rainbow band in LP2)", 0) + 1
-                continue
-            el2, why = cv.element(inst, lel, world_pos=False)
+                # wp0302's ribbon (render flag 1, one point, 7 segments, lp8000's lightning cells): as LP2's trail it
+                # stretched the whole lp8000 atlas (fire balls, bolts, the red / blue streaks) along the ribbon: a
+                # rainbow band arching over the player (LP2b 2026-12-02). Drawn the GreenEye2 way instead: a sprite
+                # of its own cell sequence, head width as the size (the lightning flash at the muzzle, as LP1b's frame).
+                import copy
+                bb = bytearray(lel.b)
+                bb[lel.o + 0xB1] = 2
+                lel = copy.copy(lel)
+                lel.b = bytes(bb)
+                old = getattr(cv, "trail_mode2_sprites", False)
+                cv.trail_mode2_sprites = True
+                try:
+                    el2, why = cv.element(inst, lel, world_pos=False)
+                finally:
+                    cv.trail_mode2_sprites = old
+                rep.setdefault("ribbon_as_sprite", []).append(name)
+            else:
+                el2, why = cv.element(inst, lel, world_pos=False)
             if el2 is None:
                 skipped[why] = skipped.get(why, 0) + 1
                 continue

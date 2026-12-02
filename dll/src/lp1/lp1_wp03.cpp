@@ -223,11 +223,17 @@ bool IsWp03(u8* w) {
     return w && Rd(w, &vt) && vt == kVtWp03 && Rd(w + 4, &st) && ((st & 7) == 1 || (st & 7) == 2);
 }
 
+void PinArchive();   // below
+
+void SweepCharges();   // below
+
 void __fastcall hkPick(u8* think, void* edx, u8* unit) {
     oPick(think, edx, unit);
     if (!g_on || !unit) return;
+    SweepCharges();   // every frame, also in LP2 chapters (the mission frame runs on LP1 stages only)
     u8 cat = 0; u8* w = nullptr; u8* par = nullptr; float range = 0.f; void** vt = nullptr;
     if (!Rd(unit + kCat, &cat) || cat != 1 || !Rd(unit + kHand, &w) || !IsWp03(w)) return;
+    PinArchive();
     if (!Rd(w + kParam, &par) || !par || !Rd(par + 0x1C, &range) || !(range > 0.f) || !Rd(think, &vt) || !vt) return;
     Search_t search = (Search_t)vt[155];
     Lp2LockSnap snap;
@@ -313,6 +319,7 @@ using SePlayAt_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, i
 using SeStop_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, int flag);
 BYTE* g_bankWp = nullptr;   // our own references (getResource), kept for the session
 BYTE* g_bankSh = nullptr;
+BYTE* g_bankWater = nullptr;   // LP1's EF_WATER (lp1_se3d.py: lpc\voice\sound\EF_WATERP)
 bool g_banksTried = false;
 
 bool NativeFile(const std::string& rel) {
@@ -329,11 +336,29 @@ BYTE* LoadBank(const char* path) {
     if (!NativeFile(std::string(path) + ".spc") || !NativeFile(std::string(path) + ".srq") || !RawGet(kSpacDti, path)) return nullptr;
     return RawGet(kSreqDti, path);
 }
+// ---- carried across stages (Chris 2026-12-02: "i want guns to carry over, especially if were doing loadouts too";
+// LP2 keeps a picked-up gun in your loadout record, LP1 would not). Only s111's unit archive has uWp03's files, so at
+// the next stage (s104 ...) LP2's respawn made no gun: slot 0 empty, the record lost it. Once anyone holds a uWp03 we
+// keep our own reference to LP2's arcLp2Xml\autoArc\uWp03 archive (model, collision, vibration, provider: 150 KB)
+// for the rest of the session, as LP2 keeps its resident classes (the ScrList mType 39 handler loads archives the
+// same way: getResource(rArchive, path, 1)).
+BYTE* const kArchiveDti = (BYTE*)0x018E1030;   // rArchive::DTI
+BYTE* g_pin = nullptr;
+bool g_pinTried = false;
+BYTE* RawGet(BYTE* dti, const char* path);
+void PinArchive() {
+    if (g_pinTried) return;
+    g_pinTried = true;
+    g_pin = RawGet(kArchiveDti, "arcLp2Xml\\autoArc\\uWp03");
+    Log("lp1 wp03: arcLp2Xml\\autoArc\\uWp03 kept resident (carried to other stages): %s", g_pin ? "ok" : "FAILED");
+}
+
 void Banks() {
     if (g_banksTried) return;
     g_banksTried = true;
     g_bankWp = LoadBank("lpc\\voice\\sound\\WP_0300P");
     g_bankSh = LoadBank("lpc\\voice\\sound\\SH_0403P");
+    g_bankWater = LoadBank("lpc\\voice\\sound\\EF_WATERP");
     Log("lp1 wp03: SE banks WP_0300P %s, SH_0403P %s", g_bankWp ? "ok" : "missing (lp1_wp03.py)", g_bankSh ? "ok" : "missing (lp1_wp03.py)");
 }
 void PlaySe(BYTE* bank, int req, const void* owner, const float* p) {
@@ -417,11 +442,11 @@ void SweepCharges() {
 bool Ours(u8* unit, bool* shell) {
     uintptr_t vt = 0;
     if (!g_on || !g_look || !unit || !Rd(unit, &vt)) return false;
-    if (vt == kVtWp03) { *shell = false; return Lp1BossStageUp(); }
+    if (vt == kVtWp03) { *shell = false; return true; }   // only LP1 stages place it; carried into an LP2 chapter it keeps LP1's look
     if (vt == kVtShell04) {
         u8 t = 0xFF;
         *shell = true;
-        return Rd(unit + kShellType, &t) && t <= 5 && Lp1BossStageUp();
+        return Rd(unit + kShellType, &t) && t <= 5;   // rows 0..5 = uWp03's shots (LP2's own plasma gun uses 6..)
     }
     return false;
 }
@@ -447,6 +472,13 @@ void OnGun(u8* w, int idx, int sub) {
         PlaySe(g_bankWp, sub ? 1 : 0, w, p);
     }                                          // 0x42: LP2's extra muzzle effect, nothing in LP1
 }
+volatile long g_water = 0;
+bool InWater(const float* p) {
+    float q[4] = {p[0], p[1], p[2], 0.f};
+    Lp2LockSnap snap;
+    __try { return ((char(__stdcall*)(float*))0x007FCDE0)(q) != 0; }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_wp03.cpp:InWater")) { return false; }
+}
 void OnShell(u8* sh, int idx, const float* info) {
     Banks();
     u8 t = 0;
@@ -464,6 +496,9 @@ void OnShell(u8* sh, int idx, const float* info) {
         float p[3] = {info[0], info[1], info[2]};
         SpawnAt(lv2 ? FX_HIT2 : FX_HIT1, sh, p, nullptr);
         PlaySe(g_bankSh, lv2 ? 1 : 0, sh, p);
+        // LP1 vfunc_42 / 43: a hit in water (pointInWater 0x00657E20) also plays EF_WATER 0x1C. Ours asks LP2's own
+        // water test (0x007FCDE0, stdcall (pos), RET 4: under the area's water surface), the one uShell04 uses itself
+        if (InWater(p)) { PlaySe(g_bankWater, 0x1C, sh, p); InterlockedIncrement(&g_water); }
         u8* tgt = nullptr;
         Rd(sh + 0x1194, &tgt);  // uCharacter mpTarget[0] (vfunc_99: the lock target it homes on)
         Lp1MissionLog("wp03: level-%d shell hit at (%.0f, %.0f, %.0f), %s (homing on %p)", lv2 ? 2 : 1, p[0], p[1], p[2],
@@ -524,7 +559,7 @@ bool CarryWp03() {
     return false;
 }
 int __stdcall hkWpName(char* out, int id) {
-    if (g_on && id > 0xC9 && Lp1BossStageUp() && CarryWp03()) {
+    if (g_on && id > 0xC9 && CarryWp03()) {
         InterlockedIncrement(&g_named);
         return oWpName(out, 3);
     }
@@ -584,6 +619,8 @@ bool Lp1Wp03DoorGet(const char* name, double* v) {
     if (!strcmp(name, "se")) { *v = (double)g_se; return true; }
     if (!strcmp(name, "lp2fx")) { *v = (double)g_lp2fx; return true; }
     if (!strcmp(name, "named")) { *v = (double)g_named; return true; }
+    if (!strcmp(name, "pinned")) { *v = g_pin ? 1 : 0; return true; }
+    if (!strcmp(name, "water")) { *v = (double)g_water; return true; }
     return false;
 }
 
