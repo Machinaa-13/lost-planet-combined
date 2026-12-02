@@ -6,7 +6,8 @@ uWp03 (Capcom's port of LP1's gun) with LP1's data and rules. Picked up, charged
 4. the shot: a level-2 shell homes onto the nest and takes 75 (LP1 750 / 10), a level-1 shell 20 (LP1 200 / 10),
    each shot costs T-ENG 3 / 0.5 (LP1 12 / 2 at its 120 Hz step); LP1's effects and SEs are made instead of LP2's;
    with no T-ENG the release shoots nothing (LP1);
-5. kill: level-2 shots until the nest (LP1 1500 -> ours 150 solo) is dead: 2 shots, as in LP1.
+5. kill: level-2 shots until the nest (LP1 1500 -> ours 150 solo) is dead: 2 shots, as in LP1;
+6. carried to s104 (picked-up guns carry over: Chris) it is still in your hand and charges / fires there.
 Needs the converted data: python lp1-port/lp1_osf.py s111 (the uWp03 pickup + its archive) and
 python lp1-port/lp1_wp03.py (textures, effects, SEs)."""
 NAME = "s111 energy gun: LP2's uWp03 with LP1's charge, lock-on, homing shell, damage, T-ENG cost, effects"
@@ -172,3 +173,23 @@ def run(s):
     s.number("kill_shots", shots)
     s.check("one more level-2 shot kills the nest (150 = 20 + 75 + 75: LP1's hits to kill)", shots == 1 and (left or 0) <= 0,
             shots=shots, life=left)
+
+    # 6. carried on (Chris 2026-12-02: picked-up guns carry over, as LP2 keeps them): to s104 and it still works there
+    s.warp("lp1 104")
+    s.ok("cheat", "god", "on")
+    s.ok("cheat", "notarget", "on")
+    h = s.read("@player+0x1688:u32") or 0
+    vt = s.call("read", "@0x%08X:u32" % h, unsafe=True).get("value") if h else 0
+    s.check("s104: the energy gun is still in your hand (its archive kept resident)", vt == VT_WP03 and s.read("lp1.wp03Pinned") == 1,
+            hand=hex(h), vtable=hex(vt or 0), pinned=s.read("lp1.wp03Pinned"))
+    if vt == VT_WP03:
+        f0, x0, e0 = s.read("lp1.wp03Fires"), s.read("lp1.wp03Fx"), s.read("@player+0x18E4:f32")
+        s.write("dev.fire", 1, undo=False)
+        time.sleep(2.4)
+        lvl = s.call("read", "@0x%08X:u8" % (h + 0x2116), unsafe=True).get("value")
+        s.write("dev.fire", 0, undo=False)
+        time.sleep(1.0)
+        s.check("s104: it charges to level 2, fires, costs 3 T-ENG, LP1's effects",
+                lvl == 2 and s.read("lp1.wp03Fires") == f0 + 1 and s.read("lp1.wp03Fx") - x0 >= 3 and
+                2.8 < (e0 or 0) - (s.read("@player+0x18E4:f32") or 0) < 3.3,
+                level=lvl, shots=s.read("lp1.wp03Fires") - f0, fx=s.read("lp1.wp03Fx") - x0)

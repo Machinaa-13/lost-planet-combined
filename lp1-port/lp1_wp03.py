@@ -10,6 +10,7 @@ in git, never over a Capcom file) under <out>:
   fx\wp03\<set>_g<group>.efl    LP1's effect sets of the gun and its shell as LP2 effect lists, wp03_fx.txt (res lines)
   voice\sound\WP_0300P.*        LP1's banks WP\WP_0300 (the gun) and SH\SH_0403 (the shell) as positional LP2 banks
   voice\sound\SH_0403P.*        (lp1_se3d.py's / lp1_hivesound.py's builder)
+  wp03\water.txt                LP1's OceanWater plane per stage (the shell's water-hit SE; env_mod.lp1_ocean)
 The DLL side is work\dll\src\lp1\lp1_wp03.cpp.
 
 What LP1 does (own reads of LostPlanetDX10; notes\engine\weapons.md "LP1's Energy Gun (Wp03)"):
@@ -180,6 +181,22 @@ def sounds(out, dry, log):
     return man
 
 
+def water(out, dry, log):
+    """LP1's water for the shell's EF_WATER 0x1C (uShellEffect04 vfunc_42 / 43 -> pointInWater 0x00657E20 -> the
+    stage's OceanWater): per stage the OceanWater rectangle and height (env_mod.lp1_ocean, Lumen's reader) ->
+    wp03\\water.txt "water <stage> x0 z0 x1 z1 y"."""
+    import env_mod, qa_inventory
+    lines = ["# LP1 OceanWater planes per stage (work\\lp1-port\\lp1_wp03.py, Wp03 2026-12-02): water <stage> x0 z0 x1 z1 y"]
+    for st, _ in qa_inventory.stage_list():
+        o = env_mod.lp1_ocean(st)
+        if o:
+            lines.append("water %s %.0f %.0f %.0f %.0f %.1f" % (st, o["x0"], o["z0"], o["x1"], o["z1"], o["y"]))
+    log("water planes: %d stages" % (len(lines) - 1))
+    if not dry:
+        write(out, B.join(("wp03", "water.txt")), ("\r\n".join(lines) + "\r\n").encode())
+    return lines
+
+
 def write(out, rel, data):
     path = os.path.join(out, *rel.split(B))
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -193,7 +210,7 @@ def main():
     ap.add_argument("--out", default=GAME_LPC)
     ap.add_argument("--dry", action="store_true")
     a = ap.parse_args()
-    for step in (textures, effects, sounds):
+    for step in (textures, effects, sounds, water):
         if os.path.exists(STOP):
             print("work\\STOP: stopping before", step.__name__)
             return

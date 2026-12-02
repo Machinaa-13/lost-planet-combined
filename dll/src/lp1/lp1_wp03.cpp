@@ -403,7 +403,7 @@ void* SpawnAt(int which, u8* around, const float* pos, const float* quat) {
 }
 
 struct Charge { LiveUnit wp; LiveUnit fx[2]; bool se10 = false, se12 = false; };
-struct Trail { LiveUnit shell; LiveUnit fx; };
+struct Trail { LiveUnit shell; LiveUnit fx; int water = -1; };   // water: -1 unknown, 0 above, 1 in
 std::vector<Charge> g_charges;   // game thread only (provider calls, fire, the mission frame)
 std::vector<Trail> g_trails;
 
@@ -473,10 +473,41 @@ void OnGun(u8* w, int idx, int sub) {
     }                                          // 0x42: LP2's extra muzzle effect, nothing in LP1
 }
 volatile long g_water = 0;
+// LP1's water: pointInWater asks the stage's OceanWater (s104 / s131 at y -21000, s102 / s105 / s106 at -18000, s141):
+// lpc\wp03\water.txt (lp1_wp03.py) = its rectangle and height per stage; a point under it is in water. LP2's own water
+// test (below) covers LP2's areas (it reports nothing on LP1 stages: 1-08 has no water).
+struct Water { char stage[8]; float x0, z0, x1, z1, y; };
+std::vector<Water> g_waters;
+bool g_watersRead = false;
+bool Lp1InWater(const float* p, float* surface = nullptr) {
+    if (!g_watersRead) {
+        g_watersRead = true;
+        std::wstring f = g_gameDir + L"\\nativePC\\lpc\\wp03\\water.txt";
+        if (FILE* fh = _wfopen(f.c_str(), L"rb")) {
+            char line[256];
+            Water w = {};
+            while (fgets(line, sizeof line, fh))
+                if (sscanf_s(line, "water %7s %f %f %f %f %f", w.stage, (unsigned)sizeof w.stage, &w.x0, &w.z0, &w.x1, &w.z1, &w.y) == 6)
+                    g_waters.push_back(w);
+            fclose(fh);
+        }
+    }
+    std::string st = Lp1MissionStage();
+    for (const Water& w : g_waters)
+        if (st == w.stage && p[0] >= w.x0 && p[0] <= w.x1 && p[2] >= w.z0 && p[2] <= w.z1) {
+            if (surface) *surface = w.y;
+            if (p[1] <= w.y) return true;
+        }
+    return false;
+}
 bool InWater(const float* p) {
+    if (Lp1InWater(p)) return true;
     float q[4] = {p[0], p[1], p[2], 0.f};
     Lp2LockSnap snap;
-    __try { return ((char(__stdcall*)(float*))0x007FCDE0)(q) != 0; }
+    __try {   // thiscall on g_sGameManager (0x018520C0): uShell04::vfunc_94 loads ECX from it before the call
+        void* gm = *(void**)0x018520C0;
+        return gm && ((char(__fastcall*)(void*, void*, float*))0x007FCDE0)(gm, nullptr, q) != 0;
+    }
     __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_wp03.cpp:InWater")) { return false; }
 }
 void OnShell(u8* sh, int idx, const float* info) {
@@ -497,7 +528,8 @@ void OnShell(u8* sh, int idx, const float* info) {
         SpawnAt(lv2 ? FX_HIT2 : FX_HIT1, sh, p, nullptr);
         PlaySe(g_bankSh, lv2 ? 1 : 0, sh, p);
         // LP1 vfunc_42 / 43: a hit in water (pointInWater 0x00657E20) also plays EF_WATER 0x1C. Ours asks LP2's own
-        // water test (0x007FCDE0, stdcall (pos), RET 4: under the area's water surface), the one uShell04 uses itself
+        // water test (0x007FCDE0, thiscall on g_sGameManager (pos), RET 4: under the area's water surface), the one
+        // uShell04 uses itself
         if (InWater(p)) { PlaySe(g_bankWater, 0x1C, sh, p); InterlockedIncrement(&g_water); }
         u8* tgt = nullptr;
         Rd(sh + 0x1194, &tgt);  // uCharacter mpTarget[0] (vfunc_99: the lock target it homes on)
@@ -535,6 +567,22 @@ int __fastcall hkShellUpd(u8* sh, void* edx) {
             if (t.shell.is(sh)) {
                 if (u8* f = t.fx.getQuick()) {
                     __try { memcpy(f + 0x30, sh + 0x30, 12); memcpy(f + 0x40, sh + 0x40, 16); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+                }
+                // LP1 vfunc_44: a shell crossing the water surface plays EF_WATER 0x14 at the surface + 20 and 0x1F at
+                // the surface - 20 (and a splash effect, kind 9 through 0x0090B0B0: not made)
+                float p[3] = {}, y = 0.f;
+                if (Pos(sh, p)) {
+                    float surf = -1e30f;
+                    int in = Lp1InWater(p, &surf) ? 1 : 0;
+                    if (t.water == 0 && in == 1 && surf > -1e29f) {
+                        float a[3] = {p[0], surf + 20.f, p[2]}, b[3] = {p[0], surf - 20.f, p[2]};
+                        Banks();
+                        PlaySe(g_bankWater, 0x14, sh, a);
+                        PlaySe(g_bankWater, 0x1F, sh, b);
+                        InterlockedIncrement(&g_water);
+                    }
+                    t.water = in;
+                    (void)y;
                 }
                 break;
             }
