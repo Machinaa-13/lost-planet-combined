@@ -354,6 +354,8 @@ TRAILS_AS_SPRITES = False   # Flake2 2026-11-06: LP1 type 1 trails (ribbons) are
 #   mode parameters (modes 1..6). s111's waterfalls (s11106) and drips (s11103) are LP1 mode-0 trails.
 # LP1FX_TRAILS=0 = the old behaviour (trails skipped).
 TRAILS_LP2 = os.environ.get("LP1FX_TRAILS", "1") != "0"
+TYPE13_TRAIL = os.environ.get("LP1FX_TYPE13", "1") != "0"
+GLARE_CONE_SKIP = os.environ.get("LP1FX_GLARE_CONE", "1") != "0"   # Lumen10 2026-12-02 (type 14 view cone)   # Lumen10 2026-12-02: LP1 type 13 drawn as its type-1 trail
 TRAIL_BLOCK = 0x1C0
 REFRACT_WHITE = os.environ.get("LP1FX_REFRACT", "white") == "white"
 REFRACT_ALPHA = float(os.environ.get("LP1FX_REFRACT_ALPHA", "0.25"))
@@ -678,6 +680,15 @@ class Converter:
         ray = t == 6 and trail_sprite
         if trail_sprite:
             t = 1
+        if t == 14 and GLARE_CONE_SKIP and not force_sprite and 0.0 < el.f(0x170, "f") < math.pi:
+            # Lumen10 2026-12-02: LP1 type 14 = type 2 + a 0x10 glare block at +0x170 (view cone, distance, occlusion):
+            # alpha x (1 - 2 acos(view . quad axis) / cone), nothing past it. s223's 44 lamp quads (s22301 / s22304)
+            # have cone 1.71 rad: seen from the corridors (90 degrees off their axis) LP1 draws nothing, ours drew them
+            # as always-on sprites = the big white glows over v06 / v07 (real LP1: a thin lamp line). LP2's sprites
+            # have no such fade, so they are left out (LP1FX_GLARE_CONE=0 = drawn as before).
+            return None, "type 14 glare quad with LP1's view-cone fade (%.0f degrees): not drawn" % math.degrees(el.f(0x170, "f"))
+        if t == 13 and TYPE13_TRAIL and not force_sprite:   # Lumen10 2026-12-02: LP1 type 13 = type 1 + a 0x20 glare block (init / tick are
+            t = 1                      # type 1's, Puff2): its trail as type 1 (the glare-pass halo: lp1_demo_fx GLARE_HALO)
         trails_lp2 = TRAILS_LP2 and not trail_sprite
         if t not in (0, 9, 1, 2, 12, 14) + PT.TYPES and not force_sprite:   # Puff 2026-11-24: + PT.TYPES
             return None, "type %d" % t
@@ -956,6 +967,12 @@ class Converter:
                 d, c, why = PT.trail_mode1(self, inst, el, d, c)
                 if d is None:
                     return None, why
+            elif b[o + 0xB1] == 2:   # Lumen10 2026-12-02: a static lamp beam (see PT.trail_mode2_fixed)
+                r2 = PT.trail_mode2_fixed(self, inst, el, d, c, bytes(m) if m else None)
+                if r2 is not None:
+                    d, c, why = r2
+                    if d is None:
+                        return None, why
             warn = "; ".join(w for w in (warn or "").split("; ") if w and "drawn as sprites" not in w) or None
             el2 = L.Element([2, 1, ek, lk], [bytes(c), bytes(d), bytes(env) if ek else None, bytes(m)])
             return el2, warn
