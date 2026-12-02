@@ -169,6 +169,23 @@ def run(s):
         ok = ok and L.warp("lp1 111")
         if ok and r % 2 == 1:
             L.boarded += board(s, "uVs04")
+    # 1b. Fix2 2026-12-02: LP1 -> LP2 chapter -> LP1. An LP2 chapter now unloads the LP1 stage (lp1\mission.cpp: the
+    # stages' onUnload hooks run on the LP2 chapter, after its load): out of a boarded VS into LP2 1-3, then back
+    for back in ("lp1 223", "lp1 111"):
+        if not ok:
+            break
+        ok = L.warp("lp1 104")
+        if ok:
+            L.boarded += board(s, "uVs05")
+        if ok:
+            seq = s.event_seq()
+            s.warp("lp2 1 3", timeout=120)
+            s.settle()
+            ev = s.wait_event("lp1_stage_unloaded", since=seq, timeout=15)
+            s.check("LP2 1-3 unloaded the LP1 stage (%s leg)" % back, ev.get("met"), ev=ev.get("event"))
+            s.sleep(2.0)
+            ok = L.step("warp lp2 1 3 (LP1 stage unloaded there)")
+        ok = ok and L.warp(back)
     # 2. a death in the VS -> MISSION FAILED -> Retry (the same stage reloads with you out of it)
     if ok:
         s.ini("LP1Test.Lp1Continue", 1)
