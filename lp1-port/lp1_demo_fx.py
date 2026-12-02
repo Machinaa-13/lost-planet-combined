@@ -155,6 +155,15 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                 # the element gets a soft additive glow sprite at the same place (lp8100's round cell, GLARE_SEQ) of
                 # 4 x its head width (GLARE_K: cm -> m) in the element's colour, alpha x GLARE_ALPHA (d22x00 f1331 visor lamps).
                 lp1e = s.elements[inst["elem"]]
+                # Lumen10 2026-12-02: a type-13 lamp trail that emits forever (cycles / pause 0) holds like Cine9's
+                # held_static lamps (its LP1 fade 'hold 2 + out 2' blinked the 07_h visor halo, demo_visor_glow)
+                if lp1e.type == 13 and el2.kinds[1] == 1 and el2.blocks[2] and len(el2.blocks[2]) >= 0x10 and \
+                        struct.unpack_from("<H", el2.blocks[0], 0xAC)[0] == 0 and struct.unpack_from("<H", el2.blocks[0], 0xB4)[0] == 0:
+                    env3 = bytearray(el2.blocks[2])
+                    L.setf(env3, 0x004, "HH", 0xFFFF, 0)
+                    env3[0xE] &= 0xFE
+                    el2.blocks[2] = bytes(env3)
+                    rep["held_static"] = rep.get("held_static", 0) + 1
                 if GLARE_HALO and lp1e.type == 13 and lp1e.b[lp1e.o + 0x158]:
                     v = struct.unpack_from("<I", el2.blocks[1], 0x48)[0]
                     col = bytes(((v >> 16) & 255, (v >> 8) & 255, v & 255, min(255, int(((v >> 24) & 255) * GLARE_ALPHA))))

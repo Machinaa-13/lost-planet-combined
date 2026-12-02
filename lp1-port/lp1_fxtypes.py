@@ -468,6 +468,9 @@ def trail_mode2_fixed(cv, inst, el, d, c, m):
     with p0 folded into the emitter is the particle: a zero-length ribbon. For a static particle the result is the
     fixed polyline lamp -> lamp + p0, i.e. LP2 history mode 1 with the points (p0, 0) on the instance position.
     Returns (d, c, why) or None when the particle moves (then LP2's own mode 2 is used)."""
+    # cut-scene sets keep LP2's own mode 2 (Cine9 checked the d22x06 bolt that way; LP1FX_TRAIL2_FIXED=0 = never here)
+    if os.environ.get("LP1FX_TRAIL2_FIXED", "1") == "0" or getattr(cv, "demo_sets", False):
+        return None
     if m and len(m) >= 0x48:
         sp = struct.unpack_from("<2f", m, 0x28); gr = struct.unpack_from("<2f", m, 0x30); ac = struct.unpack_from("<2f", m, 0x40)
         if any(abs(v) > 1e-4 for v in sp + gr + ac):
