@@ -4,12 +4,15 @@ r"""Map111 2026-12-02 (s111 map 1:1, batch 1): two things a player saw everywher
    lightmapped floor to black. lp1_stageshadow.cpp clears its move + draw bits on [LP1Look] NoStageShadow stages (s111).
 2. The iris uOm8300 membranes: LP1 lights them (petals near white, warm orange between); our flat-lightmapped stand-ins
    were a dull orange smudge. lp1_doors.py GLOW_MODELS bakes LP1's look into om8300_BM (mean luma ~73 -> ~165).
-Data: python lp1-port/lp1_doors.py s111 (after env_mod, the usual order)."""
+3. The eggs uOm860f: LP1 lights them gold all over (its _TM is a light map over the albedo); LP2's om860f came out
+   dark red with an orange rim. lp1_boss.py bakes BM x (kd + kt x TM) + a warm term into lpc\boss\om860f_BM-00 and
+   redirects the egg's _BM / _MM there (s111's stage table, lpc\boss\redirect_s111.txt): mean luma ~79 -> ~140.
+Data: python lp1-port/lp1_doors.py s111 (after env_mod, the usual order); python lp1-port/lp1_boss.py."""
 import os
 import struct
 import sys
 
-NAME = "s111: no cast shadows on the hive floor (LP1), iris membranes lit as LP1"
+NAME = "s111: no cast shadows on the hive floor (LP1), iris membranes and eggs lit as LP1"
 NEEDS = "lp1 111"
 TAGS = ("lp1", "map111", "hivelook")
 XFAIL = None
@@ -19,13 +22,13 @@ WORK = os.path.dirname(os.path.dirname(HERE))
 ROOT = os.path.dirname(WORK)
 
 
-def bm_luma(path):
+def bm_luma(path, fmt=23):
     sys.path.insert(0, os.path.join(WORK, "lp1-port"))
     import lp1_texdec
     d = open(path, "rb").read()
     a, b, c, f = struct.unpack_from("<IIII", d, 4)
     w, h = (b >> 17) & 0x1FFF, c & 0x1FFF
-    px = lp1_texdec.decode(23, w, h, d[struct.unpack_from("<I", d, 0x14)[0]:])
+    px = lp1_texdec.decode(fmt, w, h, d[struct.unpack_from("<I", d, 0x14)[0]:])
     n = len(px) // 28
     return sum(px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11 for i in range(0, n * 28, 28)) / n
 
@@ -51,3 +54,9 @@ def run(s):
     lum = bm_luma(os.path.join(lpc, "model", "om", "om8300", "om8300_BM.tex"))
     s.number("om8300_BM mean luma", round(lum, 1), "(LP1's raw base map 73; lit bake ~165)")
     s.check("the iris base map carries LP1's lit look (GLOW_MODELS bake)", lum > 130, luma=round(lum, 1), want="> 130")
+    red = open(os.path.join(lpc, "boss", "redirect_s111.txt"), encoding="utf-8", errors="replace").read()
+    s.check("s111's stage table sends the eggs' _BM / _MM to the LP1-lit bake",
+            "om860f_BM-00\tlpc\\boss\\om860f_BM-00" in red and "om860f_MM-00" in red)
+    egg = bm_luma(os.path.join(lpc, "boss", "om860f_BM-00.tex"), fmt=19)
+    s.number("egg _BM mean luma", round(egg, 1), "(LP2's om860f 79; LP1-lit bake ~140)")
+    s.check("the egg base map carries LP1's lit look", egg > 115, luma=round(egg, 1), want="> 115")

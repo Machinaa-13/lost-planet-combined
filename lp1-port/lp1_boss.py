@@ -38,13 +38,23 @@ def P(*parts):
 
 
 ROCK = P("model", "om", "om862e")
+EGG = P("model", "om", "om860f")
+# Map111 2026-12-02 (parity s111-VI04 / OB04, eggs): LP1 draws an object's _TM as a LIGHT MAP over the albedo
+# (colour = BM x (lights + TM x material +0x50 0.6); GreenEye2: "LP1 TM = light map x albedo", LP2 adds it as a glow),
+# so LP1's eggs are lit gold all over (top brightest), LP2's om860f (same BM / TM, LP2's MM a 16 px white dummy) comes
+# out dark red in the middle with an orange rim (work\scratch\map111\ab\eggs.jpg). The _BM is baked as
+# BM x (kd + kt x TM) + add x (0.4 + 0.6 TM) and LP1's own _MM (specular mask) replaces LP2's
+# dummy. Fitted on LP1r's route views r16 / w4 (egg mean RGB LP1 192 / 135 / 71, LP2 107 / 44 / 10, now 166 / 98 / 26).
+BAKE = {"egg": dict(tm=P("model", "om", "om860f", "om860f_TM-00"), kd=1.2, kt=1.4, add=(40, 80, 64))}
 AK15 = P("model", "ak", "ak15")
 # table -> (what, switch, [(texture path the LP2 model names, LP1 texture to use or None = the same path)])
 GROUPS = {
     "redirect_s111.txt": ("s111: uAk40's rock rain (uOm862e userData[3] 1 -> LP1's om8633 skin) and its fragments",
                           "BossLp1Rocks=1",
                           [(P(ROCK, "om862e-00_BM"), P(ROCK, "om8633_BM-00")), (P(ROCK, "om862e-00_NM"), None),
-                           (P(ROCK, "om862e-00_MM"), None), (P(ROCK, "om8633_BM-00"), None)]),
+                           (P(ROCK, "om862e-00_MM"), None), (P(ROCK, "om8633_BM-00"), None),
+                           # Map111 2026-12-02: the eggs uOm860f (LP2's own class + model, BAKE below)
+                           (P(EGG, "om860f_BM-00"), "bake:egg"), (P(EGG, "om860f_MM-00"), None)]),
     "redirect_lp1_skin.txt": ("uAk40 (model ak15) and its ice carcass uOm4023: LP1's skin", "BossLp1Skin=1 (default 0)",
                               [(P(AK15, "ak15_BM-00"), None), (P(AK15, "ak15_NM-00"), None),
                                (P(AK15, "ak15_MM-00"), None), (P(AK15, "ak15_TM-00"), None)]),
@@ -57,6 +67,25 @@ def lp1_tex(arc, path):
         if e.type == T_TEX1 and e.name.lower() == path.lower():
             return e.data
     return None
+
+
+def bake_tm(bm_tex, tm_tex, b):
+    """Map111 2026-12-02: LP2 TEX _BM (BC1) x (kd + kt x _TM grey) -> a BC1 LP2 TEX with mips (see BAKE)."""
+    import struct, lp1_texdec, dev_room
+    def dec(t):
+        a, bb, c, f = struct.unpack_from("<IIII", t, 4)
+        w, h = (bb >> 17) & 0x1FFF, c & 0x1FFF
+        return w, h, lp1_texdec.decode(19 if f in (19, 25) else 23, w, h, t[struct.unpack_from("<I", t, 0x14)[0]:])
+    w, h, bm = dec(bm_tex)
+    tw, th, tm = dec(tm_tex)
+    def px(x, y):
+        o = (y * w + x) * 4
+        to = ((y * th // h) * tw + x * tw // w) * 4
+        t = (tm[to] + tm[to + 1] + tm[to + 2]) / 765.0
+        k = b["kd"] + b["kt"] * t
+        add = b.get("add", (0, 0, 0))   # LP1's warm specular / blue hemisphere: the egg's highlights are gold, not red
+        return tuple(max(0, min(255, int(bm[o + i] * k + add[i] * (0.4 + 0.6 * t) + 0.5))) for i in range(3))
+    return dev_room.tex_bc1(w, h, px, fmt=19, group=1)
 
 
 def write(path, data, dry):
@@ -72,7 +101,14 @@ def write(path, data, dry):
 
 
 def build(native, dry=False):
-    out = os.path.join(native, "lpc", "boss")
+    # Map111 2026-12-02: --out may also name an lpc folder itself (the merge train's --out <copy>\nativePC\lpc-train-data,
+    # install.py's lpc): then files go to <out>\boss\..., else to <out>\lpc\boss\... as before
+    if os.path.basename(os.path.normpath(native)).lower().startswith("lpc"):
+        lpc_root = native
+        join = lambda rel: os.path.join(lpc_root, rel[4:] if rel.lower().startswith("lpc" + B) else rel)
+    else:
+        join = lambda rel: os.path.join(native, rel)
+    out = join(P("lpc", "boss"))
     rep = dict(tables={}, textures={})
     for table, (what, switch, paths) in GROUPS.items():
         if os.path.exists(STOP):
@@ -82,6 +118,9 @@ def build(native, dry=False):
                  "# src\\lp1\\lp1_boss.cpp ([LP1Test] %s): LP1 stages only. Generated from the player's own LP1 files:" % switch,
                  "# never commit."]
         for p, use in paths:
+            bake = None
+            if use and use.startswith("bake:"):   # Map111 2026-12-02
+                bake, use = BAKE[use[5:]], None
             src_path = use or p
             src = lp1_tex(ARC1, src_path)
             if src is None:
@@ -89,8 +128,11 @@ def build(native, dry=False):
                 continue
             base = src_path.split(B)[-1]
             data, note = A.convert_texture(src, base)
+            if bake:   # Map111 2026-12-02
+                data = bake_tm(data, A.convert_texture(lp1_tex(ARC1, bake["tm"]), bake["tm"].split(B)[-1])[0], bake)
+                note = note + ["baked BM x (%g + %g x TM) + %s" % (bake["kd"], bake["kt"], bake.get("add"))]
             ours = P("lpc", "boss", base)
-            changed = write(os.path.join(native, ours + ".tex"), data, dry)
+            changed = write(join(ours + ".tex"), data, dry)
             lp2 = p
             for k, v in LP2_CASE.items():
                 if lp2.lower().startswith(k.lower()):
