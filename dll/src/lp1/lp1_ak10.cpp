@@ -386,6 +386,7 @@ struct Unit {
     // Hive4 2026-12-02: turn re-pose check (joint 0 world before the switch; updates left to log), beam / foot state
     int turnCheck = 0;
     float turnW0[3] = {};
+    int stagNear = 0;                 // Hive4 round 2: updates until the near stagger ring (2 = set with the lunge volume)
     int beamMode = -1;                // LP1 uShellEffectA0 mode of the running beam (4 / 5), -1 = none
     float beamT = 0.f, beamArm = 0.f; // LP1 frames since the beam started / since its hit volume was last armed
     long beamHits = 0;
@@ -585,7 +586,7 @@ void BodyContact(Unit& s, float dt60) {
     const float every = g_d.K("contact_every", 15.f);
     if (s.contactT < every) return;
     float dx = p[0] - s.contactPos[0], dz = p[2] - s.contactPos[2];
-    float speed = sqrtf(dx * dx + dz * dz) / (s.contactT / 60.f);   // cm per s over the window
+    float speed = sqrtf(dx * dx + dz * dz) / (s.contactT / (30.f * g_d.K("lp1_frame_scale", 1.f)));   // cm per s over the window (Hive4: frames at 30 / s)
     s.contactT = 0.f;
     memcpy(s.contactPos, p, sizeof(p));
     if (speed < g_d.K("contact_min_speed", 50.f)) return;
@@ -708,7 +709,11 @@ void FootShapes(Unit& s, unsigned ev, unsigned prev) {
 void Lunge(Unit& s) {
     float p[3] = {};
     JointPos(s.unit, 9, p);
-    Attack(s, "lunge (joint 9)", 0x00CA4288, p, p, 9, 0, g_d.K("lunge_radius", 2250.f));
+    // Hive4 round 2: free-running LP1h (no frame stepping; work\scratch\hive4\reach\free.jsonl): the volume comes 8 motion
+    // frames in (root z ~ -58600); 17.5 m beside the path (x 16196): staggered at 0.30 s, dead at 0.38 s; 20 / 22.5 m
+    // beside (x 16446 / 16696, 20.2 / 22.7 m from joint 9): staggered at 0.29 s, alive. Akfix's 2250 was fitted on
+    // frame-stepped trials (the volume 4 frames early). Lethal reach between 17.8 and 20.2 m: 1900.
+    Attack(s, "lunge (joint 9)", 0x00CA4288, p, p, 9, 0, g_d.K("lunge_radius", 1900.f));
 }
 // Tough4 2026-11-26: LP1's lunge stagger. Real LP1 (LP1h, hitlog, fresh s223, group 10; work\scratch\tough4 files
 // lp1_stagger_*.json): beyond the lethal ~22.5 m the same volume (0x00CA4288, data radius 4500) still hits everyone
@@ -716,18 +721,18 @@ void Lunge(Unit& s) {
 // (23 LP1 frames; the lethal hits come at 8). 30 m beside / 40 m ahead: staggered; 60 m ahead: nothing. Ours spawns
 // the lethal part only (radius 2250), so this is a second volume at joint 9 with LP1's stomp data (0x00CA4188: damage
 // 0, no lethal mark; ours' reaction = LP2's stagger (3, 0x13)), radius [consts] lunge_stagger_radius (4500), at
-// lunge_stagger_frame (23) LP1 frames into the act. Host rule [Rules] EnemyHitReactions: LP1 (default) / LP2 (none).
+// lunge_stagger_frame (11.5 LP1 +0x68 frames = 0.38 s; Hive4: was 23 at the old 60 / s) into the act. Host rule [Rules] EnemyHitReactions: LP1 (default) / LP2 (none).
 bool HitReactionsLp1() {
     std::string v = HostRule("EnemyHitReactions");
     return !(v == "LP2" || v == "lp2");
 }
 long g_staggers;
-void LungeStagger(Unit& s) {
+void LungeStagger(Unit& s, float radius = -1.f) {
     if (!HitReactionsLp1()) { DLog("ak10 #%d: lunge stagger skipped (host rule EnemyHitReactions=LP2)", s.id); return; }
     float p[3] = {};
     JointPos(s.unit, 9, p);
-    Attack(s, "lunge stagger (joint 9)", 0x00CA4188, p, p, 9, 0, g_d.K("lunge_stagger_radius", 4500.f));
-    g_staggers++;
+    Attack(s, radius > 0.f ? "lunge stagger near (joint 9)" : "lunge stagger (joint 9)", 0x00CA4188, p, p, 9, 0, radius > 0.f ? radius : g_d.K("lunge_stagger_radius", 4500.f));
+    if (radius <= 0.f) g_staggers++;   // the far ring (Tough4's count); the near one is extra
 }
 // stomp events: LP1 FUN_007740D0(pos, 40 frames, 200, pad 30000 / 10000) = camera shake + pad vibration at the joint
 // Hive4 2026-12-02 (s223-EN05): then the kind-4 effect by id with the unit's forward (0x0067ECE0): 0x04000069 ak1022
@@ -905,11 +910,15 @@ void StepAct(Unit& s, float dt) {
     // lunge's 8-frame timer ran out after 16 updates, 4 motion frames), LP2's unit dt (+0x14) counts 30 fps frames
     // (0.25 at 120 fps). Timers ported from LP1 therefore run on dt x 2 (Akfix 2026-11-24: the lunge volume came 4
     // motion frames / 10 m late, the catwalk hit twice as late).
-    const float dt60 = dt * g_d.K("lp1_frame_scale", 2.f);
+    // Hive4 round 2 (2026-12-02): measured in LP1h (120 fps, frida ak10_trace.py), +0x68 counts 30 per second: the
+    // lunge's 8-frame delay ran from motion frame 39.2 / 39.5 to 47.5 / 48.2 (0.27-0.30 s), 0x15 / 0x16's 15-frame
+    // wait 0.50 s, the 0x17 hold 6.0 s. Akfix's "16 updates" was on a 60-fps LP1 (= 0.27 s too); x2 made them 2x fast.
+    // [consts] lp1_frame_scale: 1 now (2 = the old rule).
+    const float dt60 = dt * g_d.K("lp1_frame_scale", 1.f);
     const float b20 = g_d.K("blend20", 20.f), b30 = g_d.K("blend30", 30.f), b15 = g_d.K("blend15", 15.f), b25 = g_d.K("blend25", 25.f);
     const float bt = g_d.K("blend_turn", 40.f);
     // Hive4 2026-12-02 (s223-EN04): the beam acts' +0x68 timers measured in real LP1 (LP1h, 120 updates / s, frida
-    // work	oolsridak10_trace.py): act 0x17's 180-frame hold 6.02 / 6.06 s, 0x14's 30-frame end wait 1.00 / 1.03 s:
+    // work\tools\frida\ak10_trace.py): act 0x17's 180-frame hold 6.02 / 6.06 s, 0x14's 30-frame end wait 1.00 / 1.03 s:
     // 30 per second = LP2's dt, not dt x 2 (ours ran the beams twice as fast). [consts] beam_frame_scale (default 1).
     const float dtB = dt * g_d.K("beam_frame_scale", 1.f);
     switch (s.mode) {
@@ -1037,12 +1046,15 @@ void StepAct(Unit& s, float dt) {
         case 0x18:   // 0x007785B0: the lunge (0x31 from frame 39, no blend); 8 frames in: attack shell at joint 9
             if (s.step == 0) {
                 Play(s, 0x31, 0.f, g_d.K("act18_start", 39.f), 4); s.busy = true; s.timer = g_d.K("attack_delay", 8.f); s.step = 1;
-                s.stagTimer = g_d.K("lunge_stagger_frame", 23.f);   // Tough4
+                s.stagTimer = g_d.K("lunge_stagger_frame", 11.5f);   // Tough4: LP1 0.38 s into the act (Hive4: 11.5 frames at 30 / s, was 23 at 60)
             }
             else if (s.step == 1) {
                 s.timer -= dt60;
-                if (s.timer <= 0.f) { Lunge(s); s.step = 2; }
+                if (s.timer <= 0.f) { Lunge(s); s.step = 2; s.stagNear = 2; }
             }
+            // Hive4 round 2: LP1h free-running staggers you 20 / 22.5 m beside at the volume's frame (0.29 s): a near ring
+            // one update after the lethal volume (so the lethal one is never the "same owner's next volume" LP2 ignores)
+            if (s.stagNear > 0 && --s.stagNear == 0) LungeStagger(s, g_d.K("lunge_stagger_near_radius", 2800.f));
             if (s.stagTimer >= 0.f && s.step >= 1) {   // Tough4: LP1's stagger ring
                 s.stagTimer -= dt60;
                 if (s.stagTimer <= 0.f && s.step >= 2) { s.stagTimer = -1.f; LungeStagger(s); }
@@ -1326,7 +1338,7 @@ void Step(Unit& s) {
     }
     StepAct(s, dt);
     if (s.dying) { g_steps++; return; }   // GreenEye2: dead: no body contact / foot attacks; the carcass owns +0x19..+0x1B
-    if (g_stage == "s223") BodyContact(s, dt * g_d.K("lp1_frame_scale", 2.f));
+    if (g_stage == "s223") BodyContact(s, dt * g_d.K("lp1_frame_scale", 1.f));
     FootShapes(s, ev, evWas);   // Crumble2 2026-11-26
     Wr<u8>(u + 0x19, (u8)s.mode); Wr<u8>(u + 0x1A, (u8)s.act); Wr<u8>(u + 0x1B, (u8)s.step);
     g_steps++;

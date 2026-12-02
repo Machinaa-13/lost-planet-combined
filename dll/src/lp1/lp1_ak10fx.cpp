@@ -43,6 +43,7 @@
 bool Lp1FxLoadResList(const char* rel);                         // lp1_fx.cpp
 bool Lp1FxSpawnUnit(const char* efl, const float pos[3], float yaw);
 void* Lp1FxSpawnOn(const char* efl, void* parent, int joint);
+void* Lp1FxSpawnFree(const char* efl, const float pos[3]);
 bool Lp1FxUnitLive(void* u);
 void Lp1FxEnd(void* u);
 bool Lp1UnitSfxPlayClass(void* unit, int slot, int req, const float* pos);   // lp1_unitsfx.cpp
@@ -118,19 +119,23 @@ void Push(const Req& r) {
 }
 
 // ---------------------------------------------------------------- counters / state
-long g_stomps, g_rears, g_muzzles, g_beams, g_beamEnds, g_beamFrames, g_feet, g_footSeOk, g_footSeFail, g_spawnFail;
+double g_frameNow;   // OnFrame's clock (the same as Beam::since)
+long g_groundHits, g_stomps, g_rears, g_muzzles, g_beams, g_beamEnds, g_beamFrames, g_feet, g_footSeOk, g_footSeFail, g_spawnFail;
 std::string g_last;
 struct Beam {
     LiveUnit owner;
     void* fx = nullptr;
+    void* muzzle = nullptr;   // the ak1009 flash on joint 50: turned to the beam too (its axis-6 elements fly along mDir)
     unsigned fxExits = 0;
     int mode = 0;
     float aim[3] = {}, origin[3] = {}, dir[3] = {};
     bool rayOk = false;
     double since = 0;
+    bool landed = false;      // Hive4 round 2: the stream reached the ground (LP1 +0x1A1): no more ground hits
 };
 std::mutex g_beamLock;                  // g_beams (Lp1Ak10FxBeamRay reads it from the unit step)
 std::map<u8*, Beam> g_beam;
+std::map<u8*, void*> g_muzzle;          // the last flash per unit (this area instance; checked with Lp1FxUnitLive)
 struct FootState { float old[3] = {}; float timer = 0.f; bool ground = false, init = false; };
 struct UnitFeet { LiveUnit unit; FootState f[20]; long plants = 0; };
 std::map<u8*, UnitFeet> g_feetState;
@@ -202,22 +207,32 @@ void QuatFromZ(const float v[3], float q[4]) {
     const float n = sqrtf(q[0] * q[0] + q[1] * q[1] + q[3] * q[3]);
     for (int i = 0; i < 4; i++) q[i] /= n;
 }
-bool Inverse3(const float m[4][3], float inv[3][3]) {
-    const float a = m[0][0], b = m[0][1], c = m[0][2], d = m[1][0], e = m[1][1], f = m[1][2], g = m[2][0], h = m[2][1], i = m[2][2];
-    const float det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-    if (fabsf(det) < 1e-9f) return false;
-    const float k = 1.f / det;
-    inv[0][0] = (e * i - f * h) * k; inv[0][1] = (c * h - b * i) * k; inv[0][2] = (b * f - c * e) * k;
-    inv[1][0] = (f * g - d * i) * k; inv[1][1] = (a * i - c * g) * k; inv[1][2] = (c * d - a * f) * k;
-    inv[2][0] = (d * h - e * g) * k; inv[2][1] = (b * g - a * h) * k; inv[2][2] = (a * e - b * d) * k;
-    return true;
-}
 using SetDir_t = void(__fastcall*)(u8* fx, void* edx, const float* dir);   // uEffect::set_mDir 0x005A5410 (thiscall, RET 4)
 bool SetDir(u8* fx, const float d[3]) {
     __declspec(align(16)) float v[4] = {d[0], d[1], d[2], 0.f};
     Lp2LockSnap snap;
     __try { ((SetDir_t)0x005A5410)(fx, nullptr, v); return true; }
     __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_ak10fx.cpp SetDir")) { return false; }
+}
+// Hive4 round 2: LP1 uShellEffectA0::vfunc_40 (modes 4..7) every 20 ticks until +0x1A1: a ray down at the stream's head
+// (node 0) within +-20 cm of the owner's height; a hit -> its own list's group 10 there (dir = the beam's, flat) + two
+// kind-6 shells 10 m beside (0x0091B120, not ported). vfunc_41 (modes 4 / 6) sets +0x1A1 when a ray ahead of the head
+// hits geometry. LP1h: mode 4 lands 1.36 / 1.42 s in (the head on the floor ~37 m out), mode 5 never reaches the floor.
+// Ours: the head = origin + dir x the stream's length (70 t + t^2 / 2, 30 ticks a second); when it crosses the owner's
+// height -> `beamhit` there once.
+void GroundHit(u8* u, Beam& b, const float o[3], const float d[3], double now) {
+    if (b.landed || d[1] > -0.01f) return;
+    float oy = 0.f;
+    if (!Rd(u + 0x34, &oy)) return;
+    const float t = (float)(now - b.since) * 30.f;
+    float len = 70.f * t + 0.5f * t * t;
+    if (len > 15600.f) len = 15600.f;
+    const float need = (oy - o[1]) / d[1];   // distance along the beam to the owner's height
+    if (need <= 0.f || len < need) return;
+    b.landed = true;
+    const float q[3] = {o[0] + d[0] * need, oy, o[2] + d[2] * need};
+    const char* e = Efl("beamhit");
+    if (g_fxOn && e) { if (!Lp1FxSpawnUnit(e, q, atan2f(d[0], d[2]))) g_spawnFail++; else g_groundHits++; }
 }
 void BeamFrame(u8* u, Beam& b) {
     float m[4][3];
@@ -232,23 +247,20 @@ void BeamFrame(u8* u, Beam& b) {
         std::lock_guard<std::mutex> l(g_beamLock);
         memcpy(b.origin, o, sizeof(o)); memcpy(b.dir, d, sizeof(d)); b.rayOk = true;
     }
+    if (b.mode == 4) GroundHit(u, b, o, d, g_frameNow);
     if (!b.fx || !Lp1FxUnitLive(b.fx)) return;
-    // the direction in the joint's frame (row vectors: world = local x M, so local = world x M^-1)
-    float inv[3][3];
-    if (!Inverse3(m, inv)) return;
-    float l[3];
-    for (int c = 0; c < 3; c++) l[c] = d[0] * inv[0][c] + d[1] * inv[1][c] + d[2] * inv[2][c];
-    const float ln = sqrtf(l[0] * l[0] + l[1] * l[1] + l[2] * l[2]);
-    if (ln < 1e-6f) return;
-    for (int c = 0; c < 3; c++) l[c] /= ln;
+    // Hive4 round 2: the effect unit is free (not parented: a unit on joint 50 took the joint's scale and its stream all
+    // but vanished): world position = the origin, every frame, as LP1's shell does (+0x40 from the joint each update)
     u8* fx = (u8*)b.fx;
-    for (int i = 0; i < 3; i++) Wr(fx + 0x30 + 4 * i, g_beamOfs[i]);
+    for (int i = 0; i < 3; i++) Wr(fx + 0x30 + 4 * i, o[i]);
     // LP1's shell keeps its direction in the effect's mDir (+0x50), which the axis-6 instances emit along. LP2's uEffect
     // has the same (mDir +0x170, uEffect::set_mDir 0x005A5410: world direction, turned into the parent joint's space,
     // also sets the unit's rotation); the converted elements emit along it (the default mDir is up: the stream rose)
+    auto mz = g_muzzle.find(u);
+    if (mz != g_muzzle.end() && mz->second && Lp1FxUnitLive(mz->second)) SetDir((u8*)mz->second, d);
     if (!SetDir(fx, d)) {
         float q[4];
-        QuatFromZ(l, q);
+        QuatFromZ(d, q);
         for (int i = 0; i < 4; i++) Wr(fx + 0x40 + 4 * i, q[i]);
     }
     g_beamFrames++;
@@ -269,15 +281,16 @@ void OnLoad(const char* stage) {
     LoadData();
     g_resLoaded = false;
     { std::lock_guard<std::mutex> l(g_lock); g_q.clear(); }
-    { std::lock_guard<std::mutex> l(g_beamLock); g_beam.clear(); }
+    { std::lock_guard<std::mutex> l(g_beamLock); g_beam.clear(); g_muzzle.clear(); }
     g_feetState.clear();
     if (g_data) Lp1MissionLog("ak10fx: %s: Green Eye move effects loaded (%zu sets, foot SE %d..%d)", g_stage.c_str(), g_efl.size(), g_footSe[0], g_footSe[19]);
 }
 void OnUnload(const char*) {
-    { std::lock_guard<std::mutex> l(g_beamLock); g_beam.clear(); }   // the effect units go with the area
+    { std::lock_guard<std::mutex> l(g_beamLock); g_beam.clear(); g_muzzle.clear(); }   // the effect units go with the area
     g_feetState.clear();
 }
 void OnFrame(const char*, double now, float dt) {
+    g_frameNow = now;
     if (!g_data) return;
     void* units[4] = {};
     const int n = Lp1Ak10Units(units, 4);
@@ -297,7 +310,9 @@ void OnFrame(const char*, double now, float dt) {
             (r.kind == 0 ? g_stomps : g_rears)++;
         } else if (r.kind == 2) {
             const char* e = Efl("muzzle");
-            if (g_fxOn && e && !Lp1FxSpawnOn(e, r.unit, 0)) g_spawnFail++;
+            void* mz = (g_fxOn && e) ? Lp1FxSpawnOn(e, r.unit, 0) : nullptr;
+            if (g_fxOn && e && !mz) g_spawnFail++;
+            if (mz) { std::lock_guard<std::mutex> l(g_beamLock); g_muzzle[r.unit] = mz; }
             g_muzzles++;
         } else if (r.kind == 3) {
             std::lock_guard<std::mutex> l(g_beamLock);
@@ -309,7 +324,9 @@ void OnFrame(const char*, double now, float dt) {
                 b.mode = r.mode;
                 const char* e = Efl(r.mode == 4 ? "beam4" : "beam5");
                 if (g_fxOn && e) {
-                    b.fx = Lp1FxSpawnOn(e, r.unit, g_beamJoint);
+                    float o[3] = {r.a[0], r.a[1], r.a[2]}, m[4][3];
+                    if (JointMatrix(r.unit, g_beamJoint, m)) Xform(m, g_beamOfs, o);
+                    b.fx = Lp1FxSpawnFree(e, o);
                     b.fxExits = exits;
                     if (!b.fx) g_spawnFail++;
                 }
@@ -394,7 +411,7 @@ Json Ak10FxStatus() {
     j["stomps"] = (double)g_stomps; j["rears"] = (double)g_rears; j["muzzles"] = (double)g_muzzles;
     j["beams"] = (double)g_beams; j["beam_ends"] = (double)g_beamEnds; j["beam_frames"] = (double)g_beamFrames;
     j["foot_plants"] = (double)g_feet; j["foot_se"] = (double)g_footSeOk; j["foot_se_failed"] = (double)g_footSeFail;
-    j["spawn_failed"] = (double)g_spawnFail; j["last"] = g_last;
+    j["spawn_failed"] = (double)g_spawnFail; j["ground_hits"] = (double)g_groundHits; j["last"] = g_last;
     Json bs = Json::Array();
     {
         std::lock_guard<std::mutex> l(g_beamLock);
