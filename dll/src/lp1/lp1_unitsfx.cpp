@@ -177,6 +177,20 @@ std::string g_vsVoice;                        // vsvoice <path prefix> (lower ca
 std::string g_vsHitBank;                      // Sound11 2026-11-30: vshit <BANK> <request> <part-break request> (LP1 VS_COMMON)
 int g_vsHitPlain = -1, g_vsHitCrit = -1;
 unsigned g_vsHits, g_vsHitSe;
+// Sound12 2026-12-02: the rest of LP1's VS_COMMON code SEs. vshit's optional columns 4..6 = a hit that gets through
+// (0x19), +0xD90 bit 4 (0x1A), bit 5 (0x1B), slot 205 (0x55); "vsdie <BANK> <death> <death loop>" (0x54 / 0x53);
+// "vsarmor <BANK> <req>" (0x59, slot 585)
+int g_vsHitThrough = -1, g_vsHitB4 = -1, g_vsHitB5 = -1, g_vsHitSpecial = -1;
+std::string g_vsDieBank, g_vsArmorBank;
+int g_vsDie = -1, g_vsDieLoop = -1, g_vsArmor = -1;
+struct VsLife { int mode = -1, step = -1; double loopUntil = 0; unsigned seen = 0; };
+std::map<u8*, VsLife> g_vsLife;
+unsigned g_vsDieSe, g_vsArmorSe;
+// Sound12 2026-12-02: reloads (LP1 uWeapon::vfunc_341 0x008430A0 -> vfunc_352 0x00850390: the weapon's slot-0 bank
+// request 5, 6 while its owner hangs on the wire (+0xD90 bit 29))
+thread_local bool t_inReload = false, t_reloadWire = false;
+unsigned g_reloads, g_reloadWire;
+bool g_actLog = false;                        // [LP1Test] ActLog=1: every act / motion change of your character (research)
 std::string g_seTrace;                        // [LP1Test] SeTrace=<path part>: log who asks LP2 for it (research)
 std::map<std::string, unsigned> g_traceSeen;
 
@@ -325,6 +339,9 @@ void OnLoad(const char* stage) {
         g_akHit.clear(); g_akHits = 0; memset(g_akHitShape, 0, sizeof g_akHitShape);
         g_vs.clear(); g_vsMot.clear(); g_vsSe = g_vsDropped = 0; g_vsVoice.clear();
         g_vsHitBank.clear(); g_vsHitPlain = g_vsHitCrit = -1; g_vsHits = g_vsHitSe = 0;   // Sound11
+        g_vsHitThrough = g_vsHitB4 = g_vsHitB5 = g_vsHitSpecial = -1;                    // Sound12
+        g_vsDieBank.clear(); g_vsArmorBank.clear(); g_vsDie = g_vsDieLoop = g_vsArmor = -1; g_vsLife.clear();
+        g_vsDieSe = g_vsArmorSe = g_reloads = g_reloadWire = 0;
     }
     g_stage = stage ? stage : "";
     g_steps = g_squadSteps = g_noMat = g_culled = g_plays = 0;
@@ -342,7 +359,16 @@ void OnLoad(const char* stage) {
             int t = 0, m = 0, x = 0, y = 0, z = 0, w2 = 0;
             AkHitRow H;
             if (sscanf_s(line, "havok %63s", a, 64) == 1) { g_havokBank = a; continue; }
-            if (sscanf_s(line, "vshit %63s %d %d", a, 64, &x, &y) == 3) { g_vsHitBank = a; g_vsHitPlain = x; g_vsHitCrit = y; continue; }   // Sound11
+            {   // Sound11; Sound12 2026-12-02: + optional through / bit 4 / bit 5 / slot 205 requests
+                int r4 = -1, r5 = -1, r6 = -1, r7 = -1;
+                if (sscanf_s(line, "vshit %63s %d %d %d %d %d %d", a, 64, &x, &y, &r4, &r5, &r6, &r7) >= 3) {
+                    g_vsHitBank = a; g_vsHitPlain = x; g_vsHitCrit = y;
+                    g_vsHitThrough = r4; g_vsHitB4 = r5; g_vsHitB5 = r6; g_vsHitSpecial = r7;
+                    continue;
+                }
+                if (sscanf_s(line, "vsdie %63s %d %d", a, 64, &x, &y) == 3) { g_vsDieBank = a; g_vsDie = x; g_vsDieLoop = y; continue; }   // Sound12
+                if (sscanf_s(line, "vsarmor %63s %d", a, 64, &x) == 2) { g_vsArmorBank = a; g_vsArmor = x; continue; }                    // Sound12
+            }
             if (sscanf_s(line, "vsvoice %255s", b, 256) == 1) {
                 g_vsVoice = b;
                 for (auto& ch : g_vsVoice) ch = (char)tolower((unsigned char)ch);
@@ -455,6 +481,13 @@ void OnLoad(const char* stage) {
 void WireStop(u8* human, HumPlay& H, const char* why);   // below (Loop)
 void OnUnload(const char*) {
     for (auto& kv : g_humPlay) WireStop(kv.first, kv.second, "stage unload");   // Loop 2026-11-29: before the banks go
+    for (auto& kv : g_vsLife)   // Sound12: a VS death loop (VS_COMMON 0x53) still held
+        if (kv.second.loopUntil > 0) {
+            if (BYTE* r = BankRes(g_vsDieBank)) Lp1SoundLoopHold(r, g_vsDieLoop, (int)(intptr_t)kv.first, false);
+            StopOwned(g_vsDieBank, g_vsDieLoop, (int)(intptr_t)kv.first);
+            kv.second.loopUntil = 0;
+        }
+    g_vsLife.clear();
     Lp1SoundLoopStopAll("stage unload");   // Loop 2026-11-29: any looping voice of our banks (old data, other modules)
     for (auto& h : g_held) if (!h.until) h.until = GetTickCount64() + 15000;   // Board3: after the stage's voices
     g_heldThisStage = false;
@@ -494,7 +527,10 @@ void OnUnload(const char*) {
     ReleaseSRWLockExclusive(&g_hkLock);
     g_akHit.clear(); g_vs.clear(); g_vsMot.clear(); g_vsVoice.clear();
     Log("lp1 unitsfx: VS hits %u, LP1 VS_COMMON hit SEs %u", g_vsHits, g_vsHitSe);   // Sound11
+    Log("lp1 unitsfx: VS deaths sounded %u, VS armour hits (VS_COMMON 0x59) %u; reloads %u (%u on the wire)",   // Sound12
+        g_vsDieSe, g_vsArmorSe, g_reloads, g_reloadWire);
     g_vsHitBank.clear(); g_vsHits = g_vsHitSe = 0;
+    g_vsDieBank.clear(); g_vsArmorBank.clear(); g_vsDieSe = g_vsArmorSe = g_reloads = g_reloadWire = 0;
     g_deaths = g_substN = 0;
     g_vsSteps = 0;
     Log("lp1 unitsfx: unloaded (%u steps, %u squad, %u without a material, %u culled, %u SE requests; %u Akrid motion SEs, %u LP2 SEs dropped)",
@@ -802,6 +838,7 @@ void HumanFrame(double now, float dt) {
             char k[48];
             _snprintf_s(k, _TRUNCATE, "%c %d %X %d %X -> %X", who, rno[0], rno[1], rno[2], mot, lp1 < 0 ? 0xFFFF : lp1);
             if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+            if (g_actLog && who == 'P') Log("lp1 unitsfx: act %s (frame %.1f)", k, fr);   // Sound12 ([LP1Test] ActLog)
             if (lp1 >= 0) HumBegin(u, H, lp1, real ? fr : start, real, now);
             H.mode = rno[0]; H.step = rno[1]; H.sub = rno[2]; H.mot = mot;
         }
@@ -1023,9 +1060,30 @@ using HitFx_t = void(__fastcall*)(u8* self, void* edx, int shape, int kind, int 
 HitFx_t oHitFx = nullptr;
 thread_local u8* t_vsHitUnit = nullptr;
 thread_local int t_vsHitKind = -1;
+thread_local int t_vsHitShape = -1;
 void __fastcall hkHitFx(u8* self, void* edx, int shape, int kind, int flag) {
-    if (t_vsHitUnit && self == t_vsHitUnit) t_vsHitKind = kind;
+    if (t_vsHitUnit && self == t_vsHitUnit) { t_vsHitKind = kind; t_vsHitShape = shape; }
     oHitFx(self, edx, shape, kind, flag);
+}
+// Sound12 2026-12-02: the whole LP1 rule (disassembly of 0x007CB0E0 / 0x007CB320; Ghidra's decompile drops the stack
+// flags at +0x14..+0x17 as "unreachable", which hid 0x19 / 0x1A / 0x1B / 0x55): after the early case (no SE) and the
+// slot 196 test (gets through or not), +0xD90 bit 5 -> 0x1B, else bit 4 -> 0x1A, else a hit that gets through -> 0x19;
+// slot 205 true -> 0x55 instead of all of them; a part break (slot 310) -> 0x19 (0x55 with slot 205); a hit that doesn't
+// get through, none of the above -> 0x4B. LP2's twin keeps the branches: kind 0x13 = bit 4 / 5 (LP2 mUCharFlag0 +0xD7C),
+// 0x11 = through, 0xF = not through (or the early case), 0x2A = part; slot 214 (+0x358, LP1's 205) replaces the kind by
+// the class kind of slot 177 (pure). Slot 214 itself is asked again here (its only side effect: +0x2561 = the same byte
+// again for the same shape; thiscall (shape), RET 4).
+bool VsSpecialShape(u8* vs, int shape) {
+    if (shape < 0) return false;
+    void** vt = nullptr;
+    if (!Rd(vs, &vt) || !vt) return false;
+    void* fn = nullptr;
+    if (!Rd((u8*)vt + 0x358, &fn) || !fn || (uintptr_t)fn < 0x00401000 || (uintptr_t)fn >= 0x01300000) return false;
+    char r = 0;
+    Lp2LockSnap snap;
+    __try { r = ((char(__fastcall*)(u8*, void*, int))fn)(vs, nullptr, shape); }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_unitsfx.cpp VsSpecialShape")) { return false; }
+    return r != 0;
 }
 void __fastcall hkVsHit(u8* self, void* edx, u8* hit) {
     if (!g_on || g_stage.empty() || g_vsHitBank.empty() || !self || !hit) { oVsHit(self, edx, hit); return; }
@@ -1037,14 +1095,25 @@ void __fastcall hkVsHit(u8* self, void* edx, u8* hit) {
                 Rd(node + 0x20, &p[0]) && Rd(node + 0x24, &p[1]) && Rd(node + 0x28, &p[2]) && Rd(self + 0xCC0, &status);
     bool early = !have || (!(status & 0x2000) && (status & 0x40000000)) || (attr & 0x2000);
     u8* prevU = t_vsHitUnit;
-    int prevK = t_vsHitKind;
-    t_vsHitUnit = self; t_vsHitKind = -1;
+    int prevK = t_vsHitKind, prevS = t_vsHitShape;
+    t_vsHitUnit = self; t_vsHitKind = -1; t_vsHitShape = -1;
     oVsHit(self, edx, hit);
-    int kind = t_vsHitKind;
-    t_vsHitUnit = prevU; t_vsHitKind = prevK;
+    int kind = t_vsHitKind, shape = t_vsHitShape;
+    t_vsHitUnit = prevU; t_vsHitKind = prevK; t_vsHitShape = prevS;
     if (!have || kind < 0) return;
     g_vsHits++;
-    int req = kind == 0x2A ? g_vsHitCrit : (kind == 0xF && !early) ? g_vsHitPlain : -1;
+    int req = -1;
+    if (!early) {   // Sound12 2026-12-02: LP1's whole rule (above)
+        uint32_t f0 = 0;
+        Rd(self + 0xD7C, &f0);   // mUCharFlag0 = LP1 +0xD90
+        bool special = g_vsHitSpecial >= 0 && VsSpecialShape(self, shape);
+        if (special) req = g_vsHitSpecial;
+        else if (kind == 0x2A) req = g_vsHitCrit;
+        else if (kind == 0x13 && (f0 & 0x20)) req = g_vsHitB5;
+        else if (kind == 0x13 && (f0 & 0x10)) req = g_vsHitB4;
+        else if (kind == 0x11) req = g_vsHitThrough;
+        else if (kind == 0xF) req = g_vsHitPlain;
+    }
     if (req >= 0 && PlayAt(g_vsHitBank, req, p)) g_vsHitSe++;
     char k[48];
     _snprintf_s(k, _TRUNCATE, "VS hit kind %X%s -> VS_COMMON %d", kind, early ? " (early)" : "", req);
@@ -1086,6 +1155,56 @@ void VsMotionSe(u8* u, const VsCls& V) {
             { p[0] = j[0]; p[1] = j[1]; p[2] = j[2]; }
         if (PlayAt(V.se0, e.req, p)) g_vsSe++;
     }
+}
+// Sound12 2026-12-02: a VS's death acts (LP1 uVitalSuit::vfunc_63 0x007CB550, mode 4): steps 0 / 1 / 3 / 5 vfunc_494
+// 0x007C0EB0 and step 2 vfunc_495 0x007C1280 play VS_COMMON 0x54 at the VS when the act starts (0x0068D550; vfunc_494
+// adds 0x53 first for the VS types 0x33 / 0x41: none in M0-M2); step 0x11 vfunc_498 0x007CB630 plays 0x53 and stops it
+// (0x0068C080 by slot) when its 150-frame timer runs out; steps 7 / 0xB play nothing. LP2's dispatcher uVitalSuit::vfunc_96
+// 0x00B36770 renumbered the steps: 0 / 1 / 3 / 0x20 / 0x22 -> slot 644 (LP1 494), 2 -> 646 (= LP1 495, twin), 6 -> 645
+// (LP1 496), 0x19 -> 651 (= LP1 498, twin); its own VS_COMMON 0x67 at the act start is dropped (dropprefix vs_common).
+void VsDeathFrame(u8* u, double now) {
+    if (g_vsDieBank.empty()) return;
+    u8 mode = 0, step = 0;
+    if (!Rd(u + 0x19, &mode) || !Rd(u + 0x1A, &step)) return;
+    VsLife& L = g_vsLife[u];
+    L.seen = g_tick;
+    bool changed = L.mode != mode || L.step != step;
+    float p[3];
+    bool havePos = Rd(u + 0x30, &p[0]) && Rd(u + 0x34, &p[1]) && Rd(u + 0x38, &p[2]);
+    if (changed && mode == 4 && L.mode != -1 && havePos) {
+        bool die = step == 0 || step == 1 || step == 2 || step == 3 || step == 0x20 || step == 0x22;
+        if (die && g_vsDie >= 0 && PlayAt(g_vsDieBank, g_vsDie, p)) g_vsDieSe++;
+        if (step == 0x19 && g_vsDieLoop >= 0 && PlayOwned(g_vsDieBank, g_vsDieLoop, p, (int)(intptr_t)u)) {
+            if (BYTE* r = BankRes(g_vsDieBank)) Lp1SoundLoopHold(r, g_vsDieLoop, (int)(intptr_t)u, true);
+            L.loopUntil = now + 150.0 / 30.0;
+            g_vsDieSe++;
+        }
+        char k[48];
+        _snprintf_s(k, _TRUNCATE, "VS death step %X", step);
+        if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+    }
+    if (L.loopUntil > 0 && (now >= L.loopUntil || mode != 4)) {
+        if (BYTE* r = BankRes(g_vsDieBank)) Lp1SoundLoopHold(r, g_vsDieLoop, (int)(intptr_t)u, false);
+        StopOwned(g_vsDieBank, g_vsDieLoop, (int)(intptr_t)u);
+        L.loopUntil = 0;
+    }
+    L.mode = mode; L.step = step;
+}
+// Sound12 2026-12-02: LP1 uVitalSuit::vfunc_177 0x007CCF10 (a hit on a node with attribute 0x2000, mode test, the
+// hit's +0x94 0 / 2) calls slot 585 0x007C41F0 = VS_COMMON 0x59 at the hit point. Its twin LP2 uVs04::vfunc_745
+// 0x00B67EF0 (thiscall (point), RET 4) plays LP2's class bank request 0x7D (dropped for VS on LP1 stages): hooked.
+using VsArmor_t = void(__fastcall*)(u8* self, void* edx, float* pt);
+VsArmor_t oVsArmor = nullptr;
+void __fastcall hkVsArmor(u8* self, void* edx, float* pt) {
+    oVsArmor(self, edx, pt);
+    if (!g_on || g_stage.empty() || g_vsArmorBank.empty() || g_vsArmor < 0 || !self) return;
+    float p[3];
+    bool ok = pt && Rd(pt, &p[0]) && Rd(pt + 1, &p[1]) && Rd(pt + 2, &p[2]) && p[0] == p[0] && fabsf(p[0]) < 1e6f && fabsf(p[1]) < 1e6f;
+    float u[3];
+    if (Rd(self + 0x30, &u[0]) && Rd(self + 0x34, &u[1]) && Rd(self + 0x38, &u[2])) {
+        if (!ok || fabsf(p[0] - u[0]) + fabsf(p[1] - u[1]) + fabsf(p[2] - u[2]) > 3000.f) { p[0] = u[0]; p[1] = u[1] + 200.f; p[2] = u[2]; }
+    } else if (!ok) return;
+    if (PlayAt(g_vsArmorBank, g_vsArmor, p)) g_vsArmorSe++;
 }
 bool VsDrop(const BYTE* res, void* unit) {
     if (g_vs.empty() || !unit) return false;
@@ -1148,9 +1267,17 @@ void OnFrame(const char*, double now, float dt) {
             DWORD t = 0;
             if (!Rd(u + 0x1C, &t) || (t >> 24) != 2) return;
             auto v = g_vs.find((int)(t >> 16));
-            if (v != g_vs.end()) VsMotionSe(u, v->second);
+            if (v != g_vs.end()) { VsMotionSe(u, v->second); VsDeathFrame(u, now); }   // Sound12: + death SEs
         });
         for (auto it = g_vsMot.begin(); it != g_vsMot.end();) it = it->second.seen == g_tick ? std::next(it) : g_vsMot.erase(it);
+        for (auto it = g_vsLife.begin(); it != g_vsLife.end();) {   // Sound12: a VS gone while its death loop played
+            if (it->second.seen == g_tick) { ++it; continue; }
+            if (it->second.loopUntil > 0) {
+                if (BYTE* r = BankRes(g_vsDieBank)) Lp1SoundLoopHold(r, g_vsDieLoop, (int)(intptr_t)it->first, false);
+                StopOwned(g_vsDieBank, g_vsDieLoop, (int)(intptr_t)it->first);
+            }
+            it = g_vsLife.erase(it);
+        }
     }
     if (g_on && !g_akType.empty()) {
         g_tick++;
@@ -1324,6 +1451,24 @@ void __fastcall hkSeAttach(BYTE* snd, void* edx, BYTE* res, int req, int owner, 
 
 }  // namespace
 
+// Sound12 2026-12-02: the reload. LP1 uWeapon::vfunc_341 0x008430A0 (the reload starts: timer from the weapon data
+// +0x36, state 2) calls slot 352 0x00850390: the weapon's slot-0 bank (MG uWp01: WP_0100) request 5 attached to the
+// weapon, 6 when its owner (+0x19A4) has +0xD90 bit 29 (set by the wire-hang acts uHm::actWireHang 0x00824330 /
+// 0x00834040). LP2's twin uWeapon::vfunc_344 0x00C77C10 (thiscall, plain RET) asks the class's own reload SE inside it
+// (MG uWp30::vfunc_468 0x00CD0D80: WP_10 11 at the gun): a "subst" row turns that into LP1's request 5; this hook says
+// whether the owner (LP2 +0x2194 = LP1 +0x19A4) hangs on the wire (LP2 mUCharFlag0 +0xD7C bit 29, set the same way by
+// LP2's twin 0x00C464A0) so that 5 becomes 6.
+using Reload_t = void(__fastcall*)(u8* self, void* edx);
+static Reload_t oReload = nullptr;
+static void __fastcall hkReload(u8* self, void* edx) {
+    bool prevIn = t_inReload, prevW = t_reloadWire;
+    u8* owner = nullptr;
+    uint32_t f0 = 0;
+    t_inReload = g_on && !g_stage.empty();
+    t_reloadWire = t_inReload && self && Rd(self + 0x2194, &owner) && owner && Rd(owner + 0xD7C, &f0) && (f0 & 0x20000000);
+    oReload(self, edx);
+    t_inReload = prevIn; t_reloadWire = prevW;
+}
 bool Lp1UnitSfxDrop(const BYTE* res) {
     if (g_on && res) SeTrace(res, -1, nullptr, " plain");   // Sound9 (research): lp1_cuelog's 0x00577010 / 0x00577060
     return DropRes(res);
@@ -1353,7 +1498,12 @@ bool Lp1UnitSfxSubst(const BYTE* res, int req, const float* pos) {
         if (S.req != req || S.lp2 != p) continue;
         float q[3] = {0, 0, 0};
         if (pos) { Rd(pos, &q[0]); Rd(pos + 1, &q[1]); Rd(pos + 2, &q[2]); }
-        if (S.r1 >= 0) PlayAt(S.b1, S.r1, q);
+        int r1 = S.r1;
+        if (t_inReload && r1 == 5) {   // Sound12 2026-12-02: LP1 uWeapon::vfunc_352 0x00850390: 5, or 6 on the wire
+            g_reloads++;
+            if (t_reloadWire) { r1 = 6; g_reloadWire++; }
+        }
+        if (r1 >= 0) PlayAt(S.b1, r1, q);
         if (S.r2 >= 0) PlayAt(S.b2, S.r2, q);
         g_substN++;
         return true;
@@ -1471,7 +1621,12 @@ void Lp1UnitSfxInstall() {
     Log("lp1 unitsfx: LP1 human hit SEs (HM_COMMON_00 0 / 1 / 5 / 6) %s", hh ? "on" : "NOT HOOKED");
     bool vf = HookCode((void*)0x009D2AF0, (void*)hkHitFx, (void**)&oHitFx, "hit effect 0x009D2AF0 (kind capture for LP1 VS hit SEs, Sound11)");
     bool vh = vf && HookCode((void*)0x00B1EC00, (void*)hkVsHit, (void**)&oVsHit, "uVitalSuit::vfunc_178 0x00B1EC00 (LP1 VS_COMMON hit SEs, Sound11)");
-    Log("lp1 unitsfx: LP1 VS hit SEs (VS_COMMON 0x4B / 0x19) %s", vh ? "on" : "NOT HOOKED");
+    Log("lp1 unitsfx: LP1 VS hit SEs (VS_COMMON 0x4B / 0x19 / 0x1A / 0x1B / 0x55) %s", vh ? "on" : "NOT HOOKED");
+    // Sound12 2026-12-02: reloads (LP1 WP_0100 5 / 6), VS armour hits (VS_COMMON 0x59)
+    bool rl = HookCode((void*)0x00C77C10, (void*)hkReload, (void**)&oReload, "uWeapon::vfunc_344 0x00C77C10 (LP1 reload SE 5 / 6 on the wire, Sound12)");
+    bool va = HookCode((void*)0x00B67EF0, (void*)hkVsArmor, (void**)&oVsArmor, "uVs04::vfunc_745 0x00B67EF0 (LP1 VS_COMMON 0x59, Sound12)");
+    Log("lp1 unitsfx: LP1 reload SEs %s, VS armour hit SE %s", rl ? "on" : "NOT HOOKED", va ? "on" : "NOT HOOKED");
+    g_actLog = GetPrivateProfileIntW(L"LP1Test", L"ActLog", 0, ini.c_str()) != 0;   // Sound12 (research)
     {
         wchar_t w[128] = {0};
         GetPrivateProfileStringW(L"LP1Test", L"SeTrace", L"", w, 128, ini.c_str());

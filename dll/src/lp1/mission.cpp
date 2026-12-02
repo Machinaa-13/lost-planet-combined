@@ -623,8 +623,13 @@ void ZoneMessage(const Zone& z) {
     if (g_st.suppressed.count(z.msgNo)) { Event("%s: message %d left to the radio list (LP1 deferMessage)", z.Name().c_str(), z.msgNo); return; }   // Stage2 2026-11-07
     Show(z.msgKind, z.msgNo, z.Name().c_str());
 }
-bool RadioStep(const Radio& r, float dt) {  // LP1 radioMessage 0x009CDBB0
+// Sound12 2026-12-02 (s111 message 50: LP1 10.40 s after the load in 18 LP1 tours, ours 10.03): LP1's countdown runs only
+// from cMissionBase::play 0x009CE6C0's radio part, which a stage's first 32 frames don't reach (LP1 sets the request at
+// the load and needs 280 + 32 frames). Ours runs no radio list entry in the stage's first 32 / 30 s.
+constexpr double kRadioHoldAfterLoad = 32.0 / 30.0;
+bool RadioStep(const Radio& r, float dt, bool hold) {  // LP1 radioMessage 0x009CDBB0
     unsigned& w = g_flags.mission[8];
+    if (hold) return false;
     if ((w & Bit(r.done)) || !(w & Bit(r.req))) return false;
     int doneBit = r.done, msg = r.msg;
     if (r.delay > 0.f) {
@@ -990,6 +995,7 @@ void Lp1MissionInstall() {
     Lp1VoiceInstall();     // Chime 2026-11-02: LP1 radio voices + audio cues (lp1_voice.cpp), [LP1Test] Voices
     Lp1DemoInstall();      // Cine 2026-11-03: LP1 cut-scenes (lp1_demo.cpp), [LP1Test] Demos
     Lp1DemoFogInstall();   // Fog 2026-11-24: LP1 cut-scene fog on uColorFog (lp1_demofog.cpp), [LP1Test] DemoFog
+    { void Lp1DemoPostInstall(); Lp1DemoPostInstall(); }   // Cine9 2026-12-02: LP1 cut-scene post filters at Present (lp1_demopost.cpp), [LP1Test] DemoPost
     Lp1Ak10Install();      // Ak10 2026-11-03: LP1 uAk10 (Green Eye) in s223 (lp1_ak10.cpp), [LP1Test] Ak10
     Lp1FxInstall();        // Flake 2026-11-04: LP1 effects (lp1_fx.cpp), [LP1Test] Effects
     { void Lp1VsModelsInstall(); Lp1VsModelsInstall(); }   // VsModel2 2026-11-26: LP1 models for uVs04 / uVs05 / uVsE3 (lp1_vsmodels.cpp), [LP1Test] Lp1VsModels
@@ -1176,7 +1182,7 @@ void Lp1MissionFrame() {
         bool shown = false;
         for (auto& r : g_st.radio) {
             if (shown && !r.always) continue;
-            if (RadioStep(r, dt)) { shown = true; if (r.sets >= 0) g_flags.mission[8] |= Bit(r.sets); }
+            if (RadioStep(r, dt, now - g_loadedAt < kRadioHoldAfterLoad)) { shown = true; if (r.sets >= 0) g_flags.mission[8] |= Bit(r.sets); }
         }
     }
     EachHook(g_st.name, [&](const Lp1StageHook* h) {
