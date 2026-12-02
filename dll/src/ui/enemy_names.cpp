@@ -36,6 +36,8 @@ const Row kBuiltIn[] = {
     {0, "uAk10", "Green Eye"},
     {1, "uAk20", "Green Eye"},          // s223: LP1's uAk10 runs on an LP2 uAk20 body
     {1, "uOm862e", "Falling Rock"},     // s111: the boss's rock rain (uAk15 code under uAk40)
+    {1, "uOm8633", "Falling Rock"},     // Fix2 2026-11-30: uOm862e's children (LP2 dti: 0x06863300 / 0x06863400): the tan
+    {1, "uOm8634", "Falling Rock"},     //   rain rock and its fragments; an s111 death by a fragment read "Enemy Akrid"
     {1, "Human", "Snow Pirate"},        // LP1 Missions: the enemy humans are snow pirates (uHm43 ...)
     {2, "Human.Ep1", "Jungle Pirate"},  // LP2 Episode 1 (Amaruba jungle)
 };
@@ -150,7 +152,12 @@ bool MsgCopy(const char* table, int id, char* out, size_t cap) {  // LP2's messa
 }  // namespace
 
 bool EnemyNamesLp1Context() {
-    return !Lp1MissionStage().empty() || (Lp1TablesLoaded() && Episode() == 1);  // LP1 stages borrow aArea_1_08
+    // LP1 stages borrow aArea_1_08. Fix2 2026-11-30: Lp1MissionStage() keeps the last LP1 stage while an LP2 chapter
+    // runs (the mission frame only looks at aArea_1_08, so nothing unloads it until you come back), so after s223 ->
+    // LP2 1-3 a 1-3 pirate was "Killed by Snow Pirate". Only the borrowed scene counts.
+    const char* sc = CurrentScene();
+    if (!sc || strcmp(sc, "aArea_1_08") != 0) return false;
+    return !Lp1MissionStage().empty() || (Lp1TablesLoaded() && Episode() == 1);
 }
 
 void EnemyNamesReload() {
