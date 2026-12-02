@@ -1032,6 +1032,7 @@ void Lp1MissionInstall() {
     { void Lp1LedgeInstall(); Lp1LedgeInstall(); }       // Ledge 2026-11-24: ledge rappel, the wire catches the rim (lp1_ledge.cpp), [LP1Test] LedgeRim
     { void Lp1VsBoardInstall(); Lp1VsBoardInstall(); }   // Board 2026-11-25: LP1's VS entry (follow camera, gate / hint after the ride-in), [LP1Test] VsBoardLp1
     { void Lp1LeaderMotInstall(); Lp1LeaderMotInstall(); }   // Leader 2026-11-26: the s223 leader's LP1 gestures (lp1_leadermot.cpp), [LP1Test] LeaderGestures
+    { void Lp1WadeInstall(); Lp1WadeInstall(); }   // Crumble7 2026-12-02: LP1 deep-snow wading (lp1_wade.cpp), [LP1Test] DeepSnowWade
     { void Lp1VsPilotInstall(); Lp1VsPilotInstall(); }   // Board2 2026-11-26: LP1's pilot climbing into the VS, LP1's parked VS pose (lp1_vspilot.cpp), [LP1Test] VsPilotLp1 / VsParkPoseLp1
     { void Lp1CasingsInstall(); Lp1CasingsInstall(); }   // Gloss 2026-11-24: LP1 cartridge cases uOm8201 (lp1_casings.cpp), [LP1Test] Lp1Casings
     { void Lp1MoveInstall(); Lp1MoveInstall(); }         // Ledge 2026-11-24: LP1 slopes / wire rules (lp1_move.cpp), [LP1Test] Lp1Move, [Rules] Movement
