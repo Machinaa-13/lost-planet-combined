@@ -392,6 +392,13 @@ void RoofPiece() {
     // falling roof pieces (uOm8601 vfunc_92 0x00D2CBD0: vtable +0xE8 setActionRequest(3, 0)): its Havok fall / break
     using ReqAct_t = void(__thiscall*)(void*, int, int);
     bool ok = true;
+    // Crumble7 2026-12-02: the cause of crumble_s104_roof's "never got before its act 3" flake. The piece's brain
+    // (cThinkOm8601::vfunc_07 0x00D2C8C0) requests act (0, 0) every frame unless mStatus (+0xCC0) has 0x100; when it ran
+    // after our request and before the act switch, our (3, 0) was overwritten (memwatch on +0xB7C: the brain's (0, 0)
+    // write, rno stayed 1; seen in 2 of 3 runs after a warp from s111, where the unit order differs). LP2's own
+    // vfunc_92 sets mStatus 0x100 before its (3, 0) for the same reason: do as it does.
+    DWORD status = 0;
+    if (Rd(best + 0xCC0, &status)) Wr(best + 0xCC0, status | 0x100u);
     Lp2LockSnap lp2snap373;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { ((ReqAct_t)(*(void***)best)[0xE8 / 4])(best, 3, 0); } __except (Lp2LockFault(GetExceptionCode(), lp2snap373, "lp1_crumble.cpp:373")) { ok = false; }
     // Crumble2 2026-11-26: LP1 kills it there (life 100 -> 0, unit_killed in every tour, then rno 0x00010301): its life
