@@ -18,12 +18,27 @@
 // plus autoArc\uWp03.arc (model wp03, collision, vibration wp_Energy, effect provider wp03). LP2 itself never places
 // it: cObjSetControl::spawnWp 0x00F82BD0 rewrites the record's model byte 3 / 6 -> 0x14 (uWp14) before it spawns it.
 //
-// Ours: the converter (lp1_osf.py) places LP1's uWp03 pickup as uWp03 and puts uWp03.arc into the stage's unit archive;
-// here spawnWp's index table (0x00F82C9C + model - 1: 0..4 = the five remaps, 5 = keep) keeps model 3. LP2 places no
-// model 3 / 6 record anywhere (all 243 of its ObjSets), so the patch changes nothing outside LP1 stages.
-// [LP1Test] EnergyGun = 1 (default) LP2's uWp03; 0 = the stand-in: model 3 (and 6) become uWp34 (resident), never
-// uWp14 (not loaded on LP1 stages: its resource check would wait forever, the uWp05 hang).
-// Door: lp1.wp03 (status), notes\engine\weapons.md "LP1's Energy Gun (Wp03)", notes\lp1-rules\damage.md.
+// But LP2's data for it is empty or retuned: the weapon param rows (life 0: it died on its first update), the lock-on
+// score tables, its name, and its own effect provider names effects LP2 doesn't ship; LP2's lock picker has no model-3
+// case; its fire has no T-ENG rule; it plays no SE.
+//
+// Ours, on LP1 stages (everything below is LP2's own uWp03 / uShell04 code running, with LP1's data and rules added):
+// - placement: lp1_osf.py places LP1's uWp03 pickup as uWp03 and puts uWp03.arc into the stage's unit archive; here
+//   spawnWp's index table (0x00F82C9C + model - 1: 0..4 = the five remaps, 5 = keep) keeps model 3. LP2 places no
+//   model 3 / 6 record anywhere (all 243 of its ObjSets), so the patch changes nothing in LP2's chapters.
+// - data: LP1's weapon param rows, lock score tables and shot rows written into LP2's (WriteTables).
+// - lock-on: LP1's search after LP2's picker (hkPick); the shell homes on unit +0x16C0 / +0x16C4 (LP2's fire copies
+//   them into the holder's lock list, as LP1).
+// - shot: no T-ENG = no shot; cost 0.5 / 3 (hkFire).
+// - look and sound: LP1's sets / SEs at LP2's provider requests (hkProvA / hkProvB), the trail on the shell
+//   (hkShellUpd); LP1's full-size textures through lpc\wp03\redirect_wp03.txt (Lp1Wp03Tables); name "Energy Gun".
+// - pickup look: LP2's (Chris's rule: ground weapons keep LP2's pickup presentation).
+// Switches: [LP1Test] EnergyGun = 1 (default) LP2's uWp03 with LP1's rules; 0 = the stand-in: model 3 (and 6) become
+// uWp34 (resident), never uWp14 (not loaded on LP1 stages: its resource check would wait forever, the uWp05 hang).
+// [LP1Test] EnergyGunLook = 1 (default) LP1's effects / SEs / textures, 0 = LP2's. Host rule ARSENAL "LP2 only" = the
+// stand-in too (an LP1 weapon). Door: lp1.wp03* fields. Notes: notes\engine\weapons.md "LP1's Energy Gun (Wp03)",
+// notes\lp1-rules\damage.md "Energy gun (uWp03)", notes\lp1-missions.md "LP1's Energy Gun in s111 (Wp03)".
+// Scenario: scenarios\suite\s111_energy_gun.py (tag energygun).
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_wp03.h"

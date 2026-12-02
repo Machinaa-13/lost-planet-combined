@@ -11,7 +11,7 @@ Needs the converted data: python lp1-port/lp1_osf.py s111 (the uWp03 pickup + it
 python lp1-port/lp1_wp03.py (textures, effects, SEs)."""
 NAME = "s111 energy gun: LP2's uWp03 with LP1's charge, lock-on, homing shell, damage, T-ENG cost, effects"
 NEEDS = None
-TAGS = ("energygun",)
+TAGS = ("s111", "energygun")
 XFAIL = None
 
 import os
@@ -121,7 +121,13 @@ def run(s):
     ref = n["ref"]
 
     # 2.-4. a level-1 shot (0.4 s) and a level-2 shot (2.4 s)
-    lv1 = charge_fire(s, 0.4, ref)
+    misses1 = 0
+    for _ in range(3):   # a Trilid crossing the shell's way takes the hit (LP1 the same; 15:08 a level-1 shell hit 3.5 m short)
+        lv1 = charge_fire(s, 0.4, ref)
+        if lv1[3] > 0:
+            break
+        misses1 += 1
+    s.number("lv1_misses", misses1)
     s.number("lv1_damage", lv1[3])
     s.number("lv1_teng", round(lv1[2], 2))
     s.check("level-1 shot: level 1, locked on the nest, 20 damage (LP1 200)", lv1[0] == 1 and lv1[1] == int(n["addr"], 16) and abs(lv1[3] - 20) < 0.5,
