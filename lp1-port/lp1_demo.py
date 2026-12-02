@@ -140,6 +140,18 @@ if os.environ.get("LP1DEMO_MOTIONBLUR", "1") == "1":
     CLASS_MAP["uMotionBlurFilter"] = "uEventMotionBlurFilter"
     DROP_FIELDS["uMotionBlurFilter"] = {"mPass", "mPriority", "mTransMode", "mDisableCamera"}
     EXTRA_FIELDS["uMotionBlurFilter"] = [("mCameraBlur", 0x00010309, struct.pack("<B", 1))]
+# Cine9 2026-12-02 (lead: port d22x01's volume-noise filter): LP1's uVolumeNoiseFilter (d22x01: green noise haze,
+# mColor (0.24, 0.34, 0.30, 0.5 / 0.7), mTexScale 0.4, depth centre 0.5) -> LP2's own uVolumeNoiseFilter (same fields,
+# it draws: 0x0046B650). LP1 draws it at priority 9, after its level correct (5): ours after our grade (the area's
+# colour correct, 26000) and the picture planes (26001). mEaseCurve is a vec4 in LP1, an easecurve in LP2: left at
+# LP2's default; LP1's stencil fields have no LP2 match. LP1DEMO_VOLNOISE=1 = converted.
+# Tested 2026-12-02 (LP2r, d22x01 f560 paused, hideclass on / off): LP2's unit gets the texture and mColor but its
+# draw changes no pixel (not traced; 0x0046B650 returns early when draw context +0x178 is null): off by default.
+if os.environ.get("LP1DEMO_VOLNOISE", "0") == "1":
+    CLASS_MAP["uVolumeNoiseFilter"] = "uVolumeNoiseFilter"
+    DROP_FIELDS["uVolumeNoiseFilter"] = {"mPass", "mPriority", "mTransMode", "mStencilFunc", "mStencilRef", "mEaseCurve",
+                                         "mDeltaTime"}
+    EXTRA_FIELDS["uVolumeNoiseFilter"] = [("mPriority", 0x00010606, struct.pack("<i", 26002))]
 SPLIT_FX_JOINTS = os.environ.get("LP1FX_SPLIT_JOINTS", "1") == "1"   # Cine2 2026-11-24 (0 = the 11-24 majority joint)
 # Cine3 2026-11-24: the instance group per set key (records) and per group key (actor emitters); 0 = Cine2's one group
 # per record (its last mGroupNo), emitters all instances
@@ -620,7 +632,10 @@ def build(name, models_done):
     src = Source(name)
     sdl_path = "event" + B + name + B + name
     s = Sdl9(src.get(sdl_path, b"SDL\0"))
-    colour_space = any(s.cls(i) == "uColorSpaceFilter" for i in s.objects())   # Cine2 2026-11-24 (see map_res)
+    # Cine9 2026-12-02: LP1's colour-space filter itself runs at Present now (lp1_demopost.cpp): the stills stay in
+    # LP1's sepia (graying them here too turned them cyan under the colour-space turn). LP1DEMO_GREY_STILLS=1 = old.
+    colour_space = (os.environ.get("LP1DEMO_GREY_STILLS", "0") == "1"
+                    and any(s.cls(i) == "uColorSpaceFilter" for i in s.objects()))   # Cine2 2026-11-24 (see map_res)
     out_dir = os.path.join(OUT, name)
     rel = REL + name + B
     files, report = {}, dict(name=name, source=os.path.basename(src.path), frames=s.frames, objects=[], dropped=[],
@@ -791,6 +806,8 @@ def build(name, models_done):
             return cls, "white16x16_OM"            # LP2's own white texture (its fades use it)
         if cls == "rTexture" and obj_cls == "uTVNoiseFilter":
             return cls, path                        # Cine2 2026-11-07: LP2 ships the same system\filter\TVNoise
+        if cls == "rTexture" and obj_cls == "uVolumeNoiseFilter":
+            return cls, path                        # Cine9 2026-12-02: LP2 ships system\FILTER\VolumeNoise too
         return None
 
     cur_part = [0]       # which part of a split model the object record being written gets
