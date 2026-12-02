@@ -357,6 +357,10 @@ TRAILS_LP2 = os.environ.get("LP1FX_TRAILS", "1") != "0"
 TRAIL_BLOCK = 0x1C0
 REFRACT_WHITE = os.environ.get("LP1FX_REFRACT", "white") == "white"
 REFRACT_ALPHA = float(os.environ.get("LP1FX_REFRACT_ALPHA", "0.25"))
+# Map111 2026-12-02 (s111 route tour vs LP1r, work\scratch\map111\ab\mist2.jpg): s111's waterfall bodies (s11106 refraction
+# trails) at 0.25 were bright white columns; LP1's are faint see-through streaks. 0.1 matches by eye at r02 / r03 / r22 /
+# r24. Per stage; LP1FX_REFRACT_ALPHA (env) still overrides every stage.
+REFRACT_ALPHA_STAGE = {} if os.environ.get("LP1FX_REFRACT_ALPHA") else {"s111": 0.1}
 
 
 def trail_block(d, b, o):
@@ -798,7 +802,7 @@ class Converter:
         if refract:   # a see-through shimmer in LP1, not an opaque sheet: alpha and brightness scaled (by eye vs LP1)
             for q in (0x048, 0x04C):
                 col = struct.unpack_from("<I", d, q)[0]
-                L.setf(d, q, "I", (col & 0xFFFFFF) | int((col >> 24) * REFRACT_ALPHA) << 24)
+                L.setf(d, q, "I", (col & 0xFFFFFF) | int((col >> 24) * REFRACT_ALPHA_STAGE.get(self.stage, REFRACT_ALPHA)) << 24)
             L.setf(d, 0x018, "ff", 1.0, 0.0)
         L.setf(d, 0x0B0, "s64", "")
         L.setf(d, 0x0F0, "s64", "")
