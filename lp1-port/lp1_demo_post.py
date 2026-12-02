@@ -16,7 +16,8 @@ frame at Present, in LP1's priority order:
   uRadialBlurFilter   mean of mSamples taps from the centre (start + width x i / (n - 1)), bright pass, over the frame
   uFeedbackBlurFilter lerp(frame, mean of 16 radial taps of the LAST output, mAlpha) (LP1 0x00592900)
 Lines (a line holds from its frame; lerp 1 = toward the next line of its kind, LP1's key flag; on = Trans):
-  prio <kind> <index> <LP1 mPriority>
+  prio <kind> <index> <LP1 mPriority>   (kind lc = the demo's uLevelCorrectFilter: passes LP1 draws before it are
+                                         left out, since ours run after our grade; d22x06's HSV 20 < 32)
   cs <frame> <lerp> <on> ax ay az sx sy sz
   tv <frame> <lerp> <on> power croma scaleY scaleCrCb size alpha hsync vsync shockFreq shockDetail hBlank vBlank
      blank blankSpeed blankAlpha blankSize randomUV
@@ -61,6 +62,13 @@ def post_keys(name):
     lines, count = [], {}
     for i in s.objects():
         c = s.cls(i)
+        if c == "uLevelCorrectFilter" and "lc" not in count:
+            # the grade's own priority: a pass LP1 draws BEFORE it (d22x06's HSV 20 < level correct 32) can't be
+            # drawn at Present after our grade; the DLL leaves those out
+            pv, _ = s.field(i, "mPriority")
+            count["lc"] = 1
+            lines.append("prio lc 0 %d" % (int(pv[0]) if pv else 5))
+            continue
         if c not in FIELDS:
             continue
         kind, fields = FIELDS[c]

@@ -25,6 +25,8 @@
 //     the frame; mReset = alpha 0 for that tick.
 // The accumulating / random parts (feedback history, noise offsets, shocks) advance once per demo frame (1/30 s, LP1's
 // timeline rate), so the look doesn't depend on our frame rate; paused = frozen.
+// A pass LP1 draws before its level correct (its priority below the demo's uLevelCorrectFilter: d22x06's HSV 20 < 32)
+// is left out: ours all run after our grade (the area's colour correct), which made d22x06 bluish-grey -> grey.
 //
 // Data: nativePC\lpc\demo\<demo>\lp1_post.txt (work\lp1-port\lp1_demo_post.py; line formats there). No file = nothing.
 // LPC.ini [LP1Test] DemoPost=1 (0 = off: LP2's own TV noise / radial blur draw as before), DemoPostTV / DemoPostHSV /
@@ -54,7 +56,7 @@ constexpr int kMaxV = 17;
 
 struct Key { float f; int lerp; int on; float v[kMaxV]; };
 struct Filter { Kind kind; int idx; int prio; std::vector<Key> keys; };
-struct DemoPost { bool loaded = false; std::vector<Filter> filters; };
+struct DemoPost { bool loaded = false; int lcPrio = -1; std::vector<Filter> filters; };   // lcPrio: LP1 level correct (our grade)
 
 // one pass to draw at the next Present (game thread fills, Present thread draws)
 struct Pass {
@@ -103,8 +105,10 @@ void Load(const std::string& demo, DemoPost& d) {
         for (int i = 0; i < kKinds; i++) if (!strcmp(kind, kKindName[i])) k = i;
         if (!strcmp(kind, "prio")) {
             char kn[8] = {}; int idx = 0, pr = 0;
-            if (sscanf_s(line, "prio %7s %d %d", kn, (unsigned)sizeof kn, &idx, &pr) == 3)
+            if (sscanf_s(line, "prio %7s %d %d", kn, (unsigned)sizeof kn, &idx, &pr) == 3) {
+                if (!strcmp(kn, "lc")) d.lcPrio = pr;
                 for (int i = 0; i < kKinds; i++) if (!strcmp(kn, kKindName[i])) get(i, idx).prio = pr;
+            }
             continue;
         }
         if (k < 0) continue;
@@ -185,6 +189,9 @@ void Compute() {
         if (f.kind == kTV) g_tvSkip = g_passOn[kTV] != 0;      // LP2's TV draw goes for the whole demo (half height)
         if (f.kind == kRB) g_rbSkip = g_passOn[kRB] != 0;
         Key k;
+        // LP1 draws this one before its level correct (d22x06's HSV 20 < 32): ours would come after our grade, the
+        // wrong order (measured: d22x06 f265 blue - red 14.6 -> 5.3, LP1 21.5), so it is left out
+        if (d.lcPrio >= 0 && f.prio < d.lcPrio) continue;
         if (!g_passOn[f.kind] || !Eval(f.keys, fr, &k) || !k.on) continue;
         if (f.kind == kTV && step) TvTick(k.v);
         Pass p{f.kind, f.idx, f.prio, {}};
