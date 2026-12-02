@@ -319,7 +319,10 @@ void __fastcall hkApply(BYTE* snd) {
     SetSystem(snd, nullptr, m[4], 0);
     SetEvent(snd, nullptr, m[5], 0);
     g_voiceSe = mute ? 0.f : base[0] * voice;
-    bool lp1Stage = !menu && !Lp1MissionStage().empty();   // Sound 2026-11-24
+    // Fix2 2026-12-02: Lp1MissionStage() keeps the last LP1 stage while an LP2 chapter runs (lp1\mission.cpp only looks
+    // at aArea_1_08), so the LP1 gains stayed on in LP2 1-3 after s223. LP1 stages borrow aArea_1_08: only that scene.
+    const char* scene = CurrentScene();
+    bool lp1Stage = !menu && !Lp1MissionStage().empty() && scene && strcmp(scene, "aArea_1_08") == 0;   // Sound 2026-11-24
     g_lp1Gain = lp1Stage ? powf(10.f, g_lp1Db / 20.f) : 1.f;
     g_lp1AmbGain = lp1Stage ? powf(10.f, g_lp1AmbDb / 20.f) : 1.f;
     g_lp1MusicGain = lp1Stage && g_matrixHooked ? powf(10.f, g_lp1MusicDb / 20.f) : 1.f;   // Sound4 2026-11-26

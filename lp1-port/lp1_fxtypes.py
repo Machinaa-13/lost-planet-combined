@@ -37,12 +37,8 @@ ON = os.environ.get("LP1FX_PUFF", "1") != "0"
 MODELS = ON and os.environ.get("LP1FX_MODELS", "1") != "0"
 LIGHTS = ON and os.environ.get("LP1FX_LIGHTS", "1") != "0"
 TRAIL1 = ON and os.environ.get("LP1FX_TRAIL1", "1") != "0"
-# Lumen10 2026-12-02: LP1 trail build mode 2 (init 0x004E3920, tick 0x004E99D0) = LP2 history mode 2 (init 0x005CDD90,
-# tick 0x005E5EB0), the same algorithm: the history follows the particle and each frame point i of n is
-# lerp(history i, target, (i / (n - 1))^2) with the target = the emit point (instance offset x emitter matrix), so the
-# ribbon runs from the particle back to where it was emitted (lamp glows / beams, the hive glow, light shafts). LP2
-# reads two floats at draw +0x1B0 (base, rand) as a max length; 0 = none, as LP1. LP1FX_TRAIL2=0 = skipped as before.
-TRAIL2 = ON and os.environ.get("LP1FX_TRAIL2", "1") != "0"
+# Lumen10 2026-12-02: trail build mode 2 is switched by lp1_effects.TRAIL2 (LP1FX_TRAIL2 demo | all | 0, Cine9's flag);
+# static mode-2 elements with element point 0 != 0 go through trail_mode2_fixed below.
 MESHES = ON and os.environ.get("LP1FX_MESHES", "1") != "0"
 TYPES = tuple(t for t, on in ((5, MODELS), (15, LIGHTS), (10, MESHES)) if on)
 LIGHT_SCALE = float(os.environ.get("LP1FX_LIGHT_SCALE", "1.0"))   # brightness multiplier for converted lights (A/B)

@@ -126,6 +126,16 @@ def setup(s):
         s.ok("give", "rifle")
         s.sleep(1.0)
     s.check("a second gun stowed (slot 7) for the swap", slot(s, 7) != 0, slot7=hex(slot(s, 7)))
+    # Fix2 2026-11-30: the T-ENG legs swap the equipment slot 1 (grenade) with LP2's T-ENG Supplier (slot 5). Test copies
+    # take Chris's [Rules] TEngSupplier=Off (ini_sync, Pipeline 2026-11-29): no supplier, so LP2's equipment switch has
+    # nothing to switch to (cThink::startWeaponSwap refuses an empty slot; teng_supplier.cpp) and the leg "fails" although
+    # the game is right. Turn the host rule On for this run (undone at the end; given into slot 5 mid-game).
+    s.ini("Rules.TEngSupplier", "On")
+    t0 = time.time()
+    while time.time() - t0 < 6.0 and s.read("teng.supplierSlot", -9) < 0:
+        s.sleep(0.25)
+    s.check("a T-ENG Supplier carried for the T-ENG swap ([Rules] TEngSupplier On)",
+            s.read("teng.supplierSlot", -9) >= 0, slot=s.read("teng.supplierSlot", -9))
     return s.pos()
 
 

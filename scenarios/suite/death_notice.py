@@ -30,6 +30,11 @@ TAGS = ("hud", "notice")
 CASES = [x.strip() for x in os.environ.get("DEATH_CASES", "s104,s111,s223,lp2,fall").split(",") if x.strip()]
 GENERIC = ("Enemy Akrid", "Enemy VS", "Enemy Soldier")
 
+def kill(s, u):
+    """life 0 for a unit from `units` (Fix2 2026-11-30: the old s.call("write", ..., "--unsafe") sent "--unsafe" as a
+    positional argument, the door refused every write, and nothing was ever killed; door.call takes unsafe=True)"""
+    s.call("write", "unit:%s.mLife" % u["ref"], "0", unsafe=True)
+
 
 def _tail(path, n0):
     try:
@@ -47,7 +52,7 @@ def _size(path):
         return 0
 
 
-def die(s, tag, want, setup, timeout=60.0, during=None, known_gap=None):
+def die(s, tag, want, setup, timeout=60.0, during=None, known_gap=None, poll=1.0):
     """setup() puts you next to the killer; life 1; wait for the death (during() each second while waiting); check the
     obit line + the notice"""
     game = os.path.join(r"D:\Lost Planet Combined\game", s.copy)
@@ -60,7 +65,7 @@ def die(s, tag, want, setup, timeout=60.0, during=None, known_gap=None):
     s.write("player.mLife", 1, unsafe=True, undo=False)
     t0, ev = time.time(), {}
     while time.time() - t0 < timeout:
-        ev = s.wait_event("player_died", since=seq, timeout=1.0)
+        ev = s.wait_event("player_died", since=seq, timeout=poll)
         if ev.get("met"):
             break
         if during:
@@ -101,15 +106,24 @@ def case_s104(s):
 
 def case_s111(s):
     s.warp("lp1 111")
-    def setup():
-        s.teleport(-925, 600, -28500, settle=2.0)   # the hive floor under the boss's ceiling
-        s.ok("mission", "fire", "s0")               # group 6: uAk40
-        s.sleep(2)
-    def only_the_boss():   # the nest pods' Trilid swarm (uAk01) would get you first: keep it off you
-        for u in s.units("--kind", "A", "--near", "25", "--limit", "40"):
+    def only_the_boss():
+        # Fix2 2026-11-30: the hive's swarm (uAk01 Trilid from the nest pods uAk0D / uAk0E, uAk0B Sepia) targets you
+        # from all over the room (notarget.py: 39 of them at once), so killing only those within 25 m once a second
+        # let a Trilid kill you first in every run since the scenario was written ("Killed by Trilid": right, but not
+        # the boss case). The nests go first (no new swarm), then every other Akrid on the stage, 4x a second.
+        for u in s.units("--kind", "A", "--limit", "0"):
             if u["class"] not in ("uAk40",) and (u.get("life") or 0) > 0:
-                s.call("write", "unit:%s.mLife" % u["ref"], "0", "--unsafe")
-    die(s, "s111", r"Giant Dongo|Falling Rock", setup, timeout=150, during=only_the_boss)
+                kill(s, u)
+    def setup():
+        # Fix2 2026-11-30: (-925, 600, -28500) is not the arena: you fall to y -1730 under it, 38 m below the floor the
+        # boss crawls / drops on (y ~1600-2200), so it could never reach you. The arena spot hive2_boss_lp1.py wakes it
+        # from (its zone s0): its first drop lands on you ~5 s after the wake.
+        s.teleport(874, 1579, -32286, settle=0.5)
+        s.call("mission", "fire", "s0")             # group 6: uAk40 (already woken by the zone: harmless)
+        for _ in range(8):                          # the nests' last swarm dies with them
+            only_the_boss()
+            s.sleep(0.25)
+    die(s, "s111", r"Giant Dongo|Falling Rock", setup, timeout=150, during=only_the_boss, poll=0.25)
 
 
 def case_s223(s):
@@ -136,18 +150,40 @@ def case_s223(s):
 def case_lp2(s):
     s.warp("lp2 1 3")
     s.sleep(3)
-    def setup():
+    st = {"hs": [], "i": 0, "t": 0.0}
+    def no_vs():
+        # Fix2 2026-11-30: 1-3's pirates ride VSs (uVsEa) too; one of them shot you first in most runs ("Killed by
+        # Enemy VS": LP2's own label for an unnamed VS, right, but not the case on foot), or nobody fired in 60 s.
+        # Every VS but yours goes (life 0), so the killer is a pirate on foot.
+        for u in s.units("--kind", "V", "--limit", "0"):
+            if not u.get("you") and (u.get("life") or 0) > 0:
+                kill(s, u)
+    def hostile_humans():
         us = s.units("--kind", "H", "--raw", "--limit", "0")
         me = next(u for u in us if u.get("you"))
         mt = s.read("@%d:u8" % (int(me["addr"], 16) + 0xCE2), default=-1)
-        hs = [u for u in us if not u.get("you") and s.read("@%d:u8" % (int(u["addr"], 16) + 0xCE2), default=-1) not in (mt, -1)]
-        for e in hs[:6]:   # next to a pirate standing on ground (one 4 m off was over a drop: you fell off the map)
+        return [u for u in us if not u.get("you") and (u.get("life") or 1) > 0 and
+                s.read("@%d:u8" % (int(u["addr"], 16) + 0xCE2), default=-1) not in (mt, -1)]
+    def next_to_pirate():
+        while st["i"] < min(len(st["hs"]), 8):   # next to a pirate on ground (one 4 m off was over a drop: a fall)
+            e = st["hs"][st["i"]]
+            st["i"] += 1
             x, y, z = e["pos"]
-            s.teleport(x + 150, y + 30, z, settle=1.5)
+            s.teleport(x + 150, y + 30, z, settle=1.0)
             if abs(s.pos()[1] - y) < 300:
                 s.log("    hostile human %s %s at %s" % (e["ref"], e["class"], e["pos"]))
-                return
-    die(s, "lp2 1-3", r"Jungle Pirate", setup)
+                st["t"] = time.time()
+                return True
+        return False
+    def setup():
+        no_vs()
+        st["hs"], st["i"] = hostile_humans(), 0
+        next_to_pirate()
+    def during():
+        no_vs()
+        if time.time() - st["t"] > 20:   # this one isn't firing: the next pirate
+            next_to_pirate()
+    die(s, "lp2 1-3", r"Jungle Pirate", setup, timeout=90, during=during)
 
 
 def case_fall(s):
