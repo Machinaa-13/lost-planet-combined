@@ -93,7 +93,15 @@ class S:
         return self.write("ini:" + key, value)
 
     def player(self):
-        r = self.call("read", "player")
+        # Fix2 2026-11-30: the door's player comes from the gameplay camera, which is missing for single frames now and
+        # then (Rewind: 120-fps copies, event cameras; roll_feel_lp1 died on one right after a teleport). Retry up to
+        # 3 s before calling it gone, as teleport() does.
+        t0 = time.time()
+        while True:
+            r = self.call("read", "player")
+            if r.get("available") or time.time() - t0 > 3.0:
+                break
+            time.sleep(0.1)
         if not r.get("available"):
             raise ScenarioError("no player: %s" % r.get("why"))
         return r

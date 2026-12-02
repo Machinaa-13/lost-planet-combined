@@ -324,31 +324,41 @@ void __fastcall hkRockBreak(u8* self, void* edx) {
 // contact callback, same sHavok contact buffer as Sound9's rocks: +0x18 Havok steps since the listener's last contact,
 // +0x30 / +0x40 the two bodies' velocities, cm/s): when +0x18 > 4 and (act mode != 4 or the timer +0xB9C >= 20) it spawns
 // the contact effect; when also +0x18 > 10 (a new contact) and |vA| + |vB| > 200 it plays slot 0 (OM_860E) request 13
-// at the prop (0x0068D550, positional, owner the prop) and scales its volume by the masses (0x0068BF40; not done here:
-// LP2's request has no per-call volume). LP2's twin uOm860e::vfunc_35 0x00D40140 (thiscall prop, contact, sHavok +0x3C;
-// RET 8; mode +0x19, timer +0xB80) plays nothing: hooked. The callback runs inside the Havok step: queued, played by
-// PropFrame (s104, game thread).
+// at the prop (0x0068D550, positional, owner the prop) and scales its volume by the masses (0x0068BF40). LP2's twin
+// uOm860e::vfunc_35 0x00D40140 (thiscall prop, contact, sHavok +0x3C; RET 8; mode +0x19, timer +0xB80) plays nothing:
+// hooked. The callback runs inside the Havok step: queued, played by PropFrame (s104, game thread).
+// Sound12 2026-12-02: the volume. LP1 0x0068BF40 -> 0x0047D160 (SE parameter type 4 sub 3, the request just played by
+// that owner) with s = ((1 - (mB + 1) / (mB |vB| + 1)) + (1 - (mA + 1) / (mA |vA| + 1))) / 2, mA / mB = contact +0x24 /
+// +0x28, vA / vB = +0x30 / +0x40 (cm/s; a static body has mass 0, its half is 0: a drum on the floor plays at about half
+// volume). Ours: the request played with the prop as owner, then LP2's SE parameter type 5 sub 2 (0x00577190: thiscall
+// sSound (res, request, owner, float, byte, dB flag 0), RET 0x18; the voice's +0x78 volume x the value, applied in
+// order by the SE queue, 0x0057D910) with the same s.
 namespace {
 using DrumContact_t = void(__fastcall*)(u8* self, void* edx, u8* c, int a2);
 DrumContact_t oDrumContact = nullptr;
 SRWLOCK g_drumLock = SRWLOCK_INIT;
-std::vector<std::array<float, 3>> g_drumQ;
+struct DrumHit { float p[3]; int owner; float scale; };
+std::vector<DrumHit> g_drumQ;
 unsigned g_drumContacts, g_drumHits;
+float g_drumScaleMin = 1.f, g_drumScaleMax = 0.f;
 void __fastcall hkDrumContact(u8* self, void* edx, u8* c, int a2) {
     if (g_on && g_s104Up && self && c) {
         uint32_t steps = 0;
         DWORD t = 0;
         u8 mode = 0;
-        float tm = 0, v[6] = {0, 0, 0, 0, 0, 0}, p[3];
+        float tm = 0, v[6] = {0, 0, 0, 0, 0, 0}, p[3], mA = 0, mB = 0;
         bool ok = Rd(c + 0x18, &steps) && Rd(self + 0x1C, &t) && (t & 0xFFFFFF00) == 0x06860E00 && Rd(self + 0x19, &mode) &&
-                  Rd(self + 0xB80, &tm);
+                  Rd(self + 0xB80, &tm) && Rd(c + 0x24, &mA) && Rd(c + 0x28, &mB);
         for (int i = 0; ok && i < 3; i++) ok = Rd(c + 0x30 + 4 * i, &v[i]) && Rd(c + 0x40 + 4 * i, &v[3 + i]) && Rd(self + 0x30 + 4 * i, &p[i]);
         if (ok) {
             InterlockedIncrement((LONG*)&g_drumContacts);
             float sA = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), sB = sqrtf(v[3] * v[3] + v[4] * v[4] + v[5] * v[5]);
             if (steps > 10 && (mode != 4 || tm >= 20.f) && sA + sB > 200.f && p[0] == p[0]) {
+                float s = ((1.f - (mB + 1.f) / (mB * sB + 1.f)) + (1.f - (mA + 1.f) / (mA * sA + 1.f))) * 0.5f;   // Sound12
+                if (!(s == s)) s = 1.f;
+                s = s < 0.f ? 0.f : s > 1.f ? 1.f : s;
                 AcquireSRWLockExclusive(&g_drumLock);
-                if (g_drumQ.size() < 64) g_drumQ.push_back({p[0], p[1], p[2]});
+                if (g_drumQ.size() < 64) g_drumQ.push_back({{p[0], p[1], p[2]}, (int)(intptr_t)self, s});
                 ReleaseSRWLockExclusive(&g_drumLock);
             }
         }
@@ -356,25 +366,47 @@ void __fastcall hkDrumContact(u8* self, void* edx, u8* c, int a2) {
     oDrumContact(self, edx, c, a2);
 }
 }  // namespace
+namespace {
+bool DrumPlay(BYTE* b, const float* p, int owner, float scale) {   // Sound12: request 13 with the prop as owner, then x scale
+    using SeScale_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, float v, int a5, int isDb);
+    const SeScale_t SeScale = (SeScale_t)0x00577190;   // sSound SE parameter type 5 sub 2 (volume x v), RET 0x18
+    Lp2LockSnap snap;
+    __try {
+        BYTE* s = *kSound;
+        if (!s) return false;
+        SePlayAt(s, nullptr, b, 13, owner, p, 0, 0);
+        SeScale(s, nullptr, b, 13, owner, scale, 0, 0);
+        return true;
+    } __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_objsfx.cpp drum contact")) { return false; }
+}
+}  // namespace
 void Lp1ObjSfxDrumFlush() {   // PropFrame (s104, game thread)
-    std::vector<std::array<float, 3>> q;
+    std::vector<DrumHit> q;
     AcquireSRWLockExclusive(&g_drumLock);
     q.swap(g_drumQ);
     ReleaseSRWLockExclusive(&g_drumLock);
     if (q.empty()) return;
     BYTE* b = Bank3d("lpc\\voice\\sound\\OM_860EP", &g_knockBank, &g_knockBankTried);
     for (auto& e : q) {
-        float p[4] = {e[0], e[1], e[2], 0.f};
-        if (b && PlayRaw(b, 13, p)) g_drumHits++;
-        if (g_drumHits <= 12) Log("lp1 objsfx: s104 uOm860e Havok contact at %.0f %.0f %.0f: OM_860E request 13 (LP1 0x008B6F40) %s", e[0], e[1], e[2], b ? "played" : "NOT played (no lpc\\voice\\sound\\OM_860EP)");
+        float p[4] = {e.p[0], e.p[1], e.p[2], 0.f};
+        bool played = b && DrumPlay(b, p, e.owner, e.scale);
+        if (played) {
+            g_drumHits++;
+            if (e.scale < g_drumScaleMin) g_drumScaleMin = e.scale;
+            if (e.scale > g_drumScaleMax) g_drumScaleMax = e.scale;
+        }
+        if (g_drumHits <= 12) Log("lp1 objsfx: s104 uOm860e Havok contact at %.0f %.0f %.0f: OM_860E request 13 x %.2f (LP1 0x008B6F40 / 0x0068BF40) %s",
+                                  e.p[0], e.p[1], e.p[2], e.scale, b ? "played" : "NOT played (no lpc\\voice\\sound\\OM_860EP)");
     }
 }
 void Lp1ObjSfxDrumLog() {     // OnUnload (s104)
     AcquireSRWLockExclusive(&g_drumLock);
     g_drumQ.clear();
     ReleaseSRWLockExclusive(&g_drumLock);
-    if (g_drumContacts || g_drumHits) Log("lp1 objsfx: s104 drum Havok contacts %u, OM_860E 13 played %u", g_drumContacts, g_drumHits);
+    if (g_drumContacts || g_drumHits) Log("lp1 objsfx: s104 drum Havok contacts %u, OM_860E 13 played %u (volume x %.2f .. %.2f)", g_drumContacts, g_drumHits,
+                                          g_drumHits ? g_drumScaleMin : 0.f, g_drumHits ? g_drumScaleMax : 0.f);
     g_drumContacts = g_drumHits = 0;
+    g_drumScaleMin = 1.f; g_drumScaleMax = 0.f;
 }
 
 void Lp1ObjSfxInstallRocks() {
