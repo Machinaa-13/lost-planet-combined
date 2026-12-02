@@ -51,6 +51,7 @@
 std::string Lp1CharsTables();      // lead 2026-11-02: src\lp1\lp1_chars.cpp (LP1 character tables, CHARACTERS rule)
 std::string Lp1AkridTables();      // Kin2 2026-11-07: src\lp1\lp1_akrid.cpp (LP1 Akrid models: lpc\akrid\)
 std::string Lp1BossTables();       // Hive2 2026-11-24: src\lp1\lp1_boss.cpp (LP1 rock-rain textures: lpc\boss\)
+std::string Lp1Wp03Tables();       // Wp03 2026-12-02: src\lp1\lp1_wp03.cpp (LP1 energy gun textures: lpc\wp03\)
 std::string Lp1BossStageTable(const std::string& tables);   // Hive2 2026-11-24: src\lp1\lp1_boss.cpp
 
 namespace {
@@ -308,6 +309,8 @@ void Lp1RedirectInstall() {
         if (!ak.empty()) ch += (ch.empty() ? "" : ";") + ak;
         std::string boss = Lp1BossTables();   // Hive2 2026-11-24: LP1 rock-rain / boss textures (src\lp1\lp1_boss.cpp)
         if (!boss.empty()) ch += (ch.empty() ? "" : ";") + boss;
+        std::string wp03 = Lp1Wp03Tables();   // Wp03 2026-12-02: LP1 energy gun textures (src\lp1\lp1_wp03.cpp)
+        if (!wp03.empty()) ch += (ch.empty() ? "" : ";") + wp03;
         for (auto& t : SplitList(ch, ';'))
             if (Lower(g_extraTables).find(Lower(t)) == std::string::npos) g_extraTables += (g_extraTables.empty() ? "" : ";") + t;
     }
