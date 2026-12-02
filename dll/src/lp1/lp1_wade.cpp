@@ -11,8 +11,8 @@
 // (direction, layer).
 //
 // Ours: LP1's 30 deep-snow motions (bank 0 + bank 2), retargeted onto LP2's skeleton like the leader's
-// (lp1-port\lp1_wademot.py -> lpc\motion\lp1_hm00_wade.lmt), hang on the player's uModel as bank 0xD (LP1 0x0NN /
-// 0x2NN = our 0xDNN). Both functions are hooked for the player only. While he stands on LP1 deep snow (lp1_fx's
+// (lp1-port\lp1_wademot.py -> lpc\motion\lp1_hm00_wade.lmt), hang on the player's uModel as bank 0xC (LP1 0x0NN /
+// 0x2NN = our 0xCNN). Both functions are hooked for the player only. While he stands on LP1 deep snow (lp1_fx's
 // snow.bin: material 1 under him) and is not crouched (mStatus 0x200): before LP2's function the layers we replaced
 // get LP2's id back (so it sees its own motion and only sets the weights), after it every layer holding a mapped LP2 id
 // gets ours: replayed with LP2's own arguments when LP2 just switched it (blend 10, the frame LP2 gave it, mBaseMotSpd),
@@ -38,7 +38,7 @@ template <class T> bool Wr(void* p, T v) {
 }
 
 constexpr const char* kPath = "lpc\\motion\\lp1_hm00_wade";   // lp1_wademot.py
-constexpr int kBank = 0xD;
+constexpr int kBank = 0xC;   // 0xD = lp1_vspilot.cpp (VS climb / get-off, same body), 0xE = the leader
 constexpr int kBankOff = 0xAD4 + kBank * 4;                     // uModel motion banks +0xAD4[16]
 constexpr int kLayer = 0x2A0, kLayerSize = 0x100;               // uModel layers: +4 motion no (u16), +0x18 frame
 constexpr int kStatus = 0xCC0, kBaseSpd = 0xD4C;
@@ -58,7 +58,7 @@ using Play_t = void(__fastcall*)(u8* self, void* edx, int layer, int motion, flo
 Loco_t oWalk, oRun;
 
 int g_on = 1;
-std::map<unsigned, unsigned> g_mapWalk, g_mapRun;   // LP2 id -> our 0xDNN
+std::map<unsigned, unsigned> g_mapWalk, g_mapRun;   // LP2 id -> our 0xCNN
 volatile u8* g_player;           // written on the game thread (OnFrame)
 volatile LONG g_deep;            // the player stands on LP1 deep snow
 u8* g_hungOn;                    // the body our bank hangs on

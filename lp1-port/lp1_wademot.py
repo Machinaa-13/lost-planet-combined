@@ -12,7 +12,7 @@ design with its own ids (walk 0x014D6088, run 0x014D6408: uHuman::vfunc_429 / 43
     LP1 run    8  FE/FF  2D0..2D9       deep 1D..1F  F8/F9  2B4..2BD
 (0xNN = bank 0 hm00_motion, 0x2NN = bank 2 hm00_02.) This writes ONE LP2 LMT with the deep-snow motions at slots
 1A..1F / F6..F9 (bank 0) and AA..BD (bank 2): the DLL (src\\lp1\\lp1_wade.cpp) hangs it on the player's uModel as
-bank 0xD, so LP1 0x0NN / 0x2NN = our 0xDNN. Bones / retarget: as lp1_leadermot.py (LP1's human ids 0..20 -> LP2's
+bank 0xC, so LP1 0x0NN / 0x2NN = our 0xCNN. Bones / retarget: as lp1_leadermot.py (LP1's human ids 0..20 -> LP2's
 0, 2..21; the IK end goals and FK offsets moved from Wayne's LP1 bind (core.arc model\\hm\\hm00\\hm00) onto LP2's
 skeleton, which Wayne's mesh is bound to (lp1_char.py "wayne")).
 """

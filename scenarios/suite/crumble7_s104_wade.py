@@ -1,14 +1,14 @@
 r"""Crumble7 2026-12-02 (m01-PF08): LP1's deep-snow wading. LP1 swaps every human's walk / run blend tables on deep snow
 (walk 0x00BA0810, run 0x00BA0A10; uHuman::vfunc_437 0x0082FF20): the forward run is bank 0 motion 0x1D + 0xF8 + 0x2B4 +
-0x2B6. Ours (lp1_wade.cpp + lp1_wademot.py's lpc\motion\lp1_hm00_wade.lmt as the player's bank 0xD): running forward
-at the s104 start (LP1 deep snow) plays 0xD1D / 0xDF8 / 0xDB4 / 0xDB6; on the hard ground of the warehouse LP2's own
+0x2B6. Ours (lp1_wade.cpp + lp1_wademot.py's lpc\motion\lp1_hm00_wade.lmt as the player's bank 0xC): running forward
+at the s104 start (LP1 deep snow) plays 0xC1D / 0xCF8 / 0xCB4 / 0xCB6; on the hard ground of the warehouse LP2's own
 run comes back."""
 import time
 NAME = "s104: LP1's deep-snow wading run on deep snow, LP2's run elsewhere"
 NEEDS = "lp1 104"
 TAGS = ("lp1", "crumble7", "wade", "movement")
 XFAIL = None
-DEEP_RUN_FWD = [0xD1D, 0xDF8, 0xDB4, 0xDB6]
+DEEP_RUN_FWD = [0xC1D, 0xCF8, 0xCB4, 0xCB6]
 
 
 def layers(s, at):
@@ -45,8 +45,8 @@ def run(s):
         return seen
 
     deep = run_at(1850, -17400, 7405)            # the s104 start: LP1 deep snow (snow.bin material 1)
-    s.check("on deep snow the run is LP1's wading run (forward row: 0xD1D 0xDF8 0xDB4 0xDB6)",
+    s.check("on deep snow the run is LP1's wading run (forward row: 0xC1D 0xCF8 0xCB4 0xCB6)",
             any(l == DEEP_RUN_FWD for l in deep), seen=[[hex(v) if v else v for v in l] for l in deep[-3:]])
     hard = run_at(-14437, -17140, -9693)         # inside the warehouse (concrete)
-    s.check("off deep snow LP2's own run (no bank-0xD motion)", all(not any(v and (v >> 8) == 0xD for v in l) for l in hard[2:]),
+    s.check("off deep snow LP2's own run (no bank-0xC motion)", all(not any(v and (v >> 8) == 0xC for v in l) for l in hard[2:]),
             seen=[[hex(v) if v else v for v in l] for l in hard[-3:]])
