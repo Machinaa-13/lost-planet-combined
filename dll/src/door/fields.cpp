@@ -179,6 +179,7 @@ bool GetLp1Wp03Dry(double* v) { return Lp1Wp03DoorGet("dry", v); }
 bool GetLp1Wp03Costs(double* v) { return Lp1Wp03DoorGet("costs", v); }
 bool GetLp1Wp03LastCost(double* v) { return Lp1Wp03DoorGet("lastCost", v); }
 bool GetLp1Wp03Fx(double* v) { return Lp1Wp03DoorGet("fx", v); }
+bool GetLp1Wp03Lp1Gun(double* v) { return Lp1Wp03DoorGet("lp1gun", v); }
 bool GetLp1Wp03Se(double* v) { return Lp1Wp03DoorGet("se", v); }
 bool GetLp1Wp03Lp2Fx(double* v) { return Lp1Wp03DoorGet("lp2fx", v); }
 bool GetHudHandColor(double* v) { return ui::HudAmmoDoorGet("handColor", v); }   // AmmoHud 2026-11-28
@@ -545,6 +546,7 @@ const Field kFields[] = {
     {"lp1.wp03Dry", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "energy gun releases with no T-ENG (LP1: no shot) since the start", GetLp1Wp03Dry, NoSet},
     {"lp1.wp03Costs", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "energy gun shots that cost T-ENG (LP1: 2 / 12) since the start", GetLp1Wp03Costs, NoSet},
     {"lp1.wp03LastCost", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "T-ENG the last energy gun shot cost", GetLp1Wp03LastCost, NoSet},
+    {"lp1.wp03Lp1Gun", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the next LP1 stage load places LP1's energy gun as uWp03; 0 = as LP2's plasma gun uWp34 (EnergyGun=0 or ARSENAL LP2 only)", GetLp1Wp03Lp1Gun, NoSet},
     {"lp1.wp03Fx", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 energy gun effects made (charge, shot, shell trail, hit) since the start", GetLp1Wp03Fx, NoSet},
     {"lp1.wp03Se", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 energy gun SEs played (WP_0300 / SH_0403) since the start", GetLp1Wp03Se, NoSet},
     {"lp1.wp03Lp2Fx", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP2 effect requests of uWp03 / uShell04 replaced by LP1's since the start", GetLp1Wp03Lp2Fx, NoSet},

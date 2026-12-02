@@ -27,6 +27,7 @@
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_wp03.h"
+#include "lp1_teng.h"   // HostRule (the ARSENAL host rule)
 #include "../lp2_locks.h"
 #include "../liveunit.h"
 #include <vector>
@@ -79,14 +80,28 @@ constexpr uintptr_t kIdxModel3 = 0x00F82C9C + 2;   // model 3 -> case 2 (0x14)
 constexpr uintptr_t kImm14 = 0x00F82C55;           // MOV byte ptr [ESI+0x1A],0x14 (C6 46 1A 14): the immediate
 constexpr uintptr_t kJmpTab = 0x00F82C84;
 
-bool PatchSpawnWp() {
+// lp1gun: model 3 stays (LP2's uWp03); else model 3 (and 6) become 0x34 = LP2's plasma gun uWp34 (resident), never
+// uWp14 (not loaded on LP1 stages: its resource check would wait forever, the uWp05 hang)
+bool g_lp1gun = true;
+bool PatchSpawnWp(bool lp1gun) {
     uintptr_t keep = 0;
     if (!Rd((void*)(kJmpTab + 5 * 4), &keep) || keep != 0x00F82C62) {
         Log("lp1 wp03: spawnWp jump table case 5 = %08X, not 00F82C62 (another exe?): no patch", (unsigned)keep);
         return false;
     }
-    if (g_on) return PatchByte(kIdxModel3, 2, 2, 5, "spawnWp model 3 index (keep uWp03)");
-    return PatchByte(kImm14, 0x14, 0x14, 0x34, "spawnWp 3 / 6 -> 0x34 (energy gun stand-in uWp34)");
+    bool ok = PatchByte(kIdxModel3, 2, 5, lp1gun ? 5 : 2, "spawnWp model 3 index") &&
+              PatchByte(kImm14, 0x14, 0x34, lp1gun ? 0x14 : 0x34, "spawnWp 3 / 6 -> 0x14 immediate");
+    if (ok) g_lp1gun = lp1gun;
+    return ok;
+}
+// The ARSENAL host rule (Modifiers: Full / LP1 only / LP2 only; [Rules] Arsenal, a co-op guest gets the host's): the
+// energy gun is an LP1 weapon, so "LP2 only" places LP2's plasma gun uWp34 instead (the closest LP2 weapon, the old
+// stand-in). Read at install and once a second on LP1 stages: it applies to the pickups the next stage load makes.
+bool WantLp1Gun() {
+    if (!g_on) return false;
+    std::string v = HostRule("Arsenal");
+    for (auto& c : v) c = (char)tolower((unsigned char)c);
+    return v.find("lp2") == std::string::npos;
 }
 
 // ---- LP2's uWp03 data that LP2's global_prop files never fill (all zero: the weapon's life 0 = it dies on its first
@@ -434,6 +449,10 @@ void OnShell(u8* sh, int idx, const float* info) {
         float p[3] = {info[0], info[1], info[2]};
         SpawnAt(lv2 ? FX_HIT2 : FX_HIT1, sh, p, nullptr);
         PlaySe(g_bankSh, lv2 ? 1 : 0, sh, p);
+        u8* tgt = nullptr;
+        Rd(sh + 0x1194, &tgt);  // uCharacter mpTarget[0] (vfunc_99: the lock target it homes on)
+        Lp1MissionLog("wp03: level-%d shell hit at (%.0f, %.0f, %.0f), %s (homing on %p)", lv2 ? 2 : 1, p[0], p[1], p[2],
+                      idx == 0x48 || idx == 0x49 ? "surface or unit" : "?", tgt);
     }
 }
 
@@ -472,7 +491,16 @@ int __fastcall hkShellUpd(u8* sh, void* edx) {
     return r;
 }
 
-void OnFrame(const char*, double, float) { SweepCharges(); }
+double g_ruleAt = 0;
+void OnFrame(const char*, double now, float) {
+    SweepCharges();
+    if (now - g_ruleAt >= 1.0 || now < g_ruleAt) {
+        g_ruleAt = now;
+        bool want = WantLp1Gun();
+        if (want != g_lp1gun && PatchSpawnWp(want))
+            Lp1MissionLog("wp03: ARSENAL rule -> energy gun pickups from the next stage load: %s", want ? "LP1's (uWp03)" : "LP2's plasma gun (uWp34)");
+    }
+}
 void OnUnload(const char*) {
     for (Charge& c : g_charges) EndCharge(c);
     g_charges.clear();
@@ -482,7 +510,7 @@ void OnUnload(const char*) {
 void OnLoad(const char* stage) {
     g_tables = WriteTables();
     Lp1MissionLog("wp03: %s: energy gun %s (spawnWp patch %s, LP1 tables %s); so far %ld lock-ons, %ld shots, %ld dry",
-                  stage, g_on ? "LP2's uWp03 with LP1's rules" : "stand-in uWp34", g_patched ? "on" : "FAILED",
+                  stage, g_lp1gun ? "LP2's uWp03 with LP1's rules" : "stand-in uWp34 (EnergyGun=0 or ARSENAL LP2 only)", g_patched ? "on" : "FAILED",
                   g_tables ? "written" : "FAILED", g_locks, g_fires, g_dry);
 }
 const Lp1StageHook kHook = {"wp03", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
@@ -505,6 +533,7 @@ std::string Lp1Wp03Tables() {
 bool Lp1Wp03DoorGet(const char* name, double* v) {
     if (!strcmp(name, "on")) { *v = g_on; return true; }
     if (!strcmp(name, "patched")) { *v = g_patched ? 1 : 0; return true; }
+    if (!strcmp(name, "lp1gun")) { *v = g_lp1gun ? 1 : 0; return true; }
     if (!strcmp(name, "tables")) { *v = g_tables ? 1 : 0; return true; }
     if (!strcmp(name, "locks")) { *v = (double)g_locks; return true; }
     if (!strcmp(name, "fires")) { *v = (double)g_fires; return true; }
@@ -523,7 +552,7 @@ void Lp1Wp03Install() {
     done = true;
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"EnergyGun", 1, ini.c_str());
-    g_patched = PatchSpawnWp();
+    g_patched = PatchSpawnWp(WantLp1Gun());
     if (g_on) {
         g_tables = WriteTables();
         HookCode((void*)kPick, (void*)hkPick, (void**)&oPick, "cThinkPlayer::vfunc_48 0x0093F730 (LP1 energy gun lock-on, Wp03)");
