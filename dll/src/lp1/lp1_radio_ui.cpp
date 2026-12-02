@@ -21,6 +21,9 @@
 #include "lp1_radio_ui.h"
 #include "imgui.h"
 #include "../ui/ui_internal.h"  // the LPC UI fonts (ui::GetFont), when [UI] NewMenus loaded them
+#include "../ui/ui.h"           // HudFeel 2026-12-02: BugNoteVisible
+#include "../ui/ui_ingame.h"    // HudFeel 2026-12-02: pause menu / Tab / Action Report / alerts (Lp1RadioCovered)
+#include "../ui/ui_custom.h"    // HudFeel 2026-12-02: CustomInRoom
 #include <cfloat>
 #include <cmath>
 
@@ -114,4 +117,16 @@ void Lp1RadioDraw(const std::string& text, int speaker) {
     ImVec2 tp(floorf(a.x + pad), floorf(a.y + pad + ls));
     dl->AddText(body, fs, ImVec2(tp.x + 1, tp.y + 1), IM_COL32(0, 0, 0, 170), text.c_str(), nullptr, W * 0.6f);
     dl->AddText(body, fs, tp, ice, text.c_str(), nullptr, W * 0.6f);
+}
+
+bool Lp1RadioCovered() {
+    return IngameVisible() || TabVisible() || ReportVisible() || IngameAlertVisible() || Lp1ContinueVisible() ||
+           Lp1HintCardModal() || BugNoteVisible() || CustomInRoom();
+}
+
+bool Lp1RadioHeld() {
+    __try {
+        const unsigned char* m = *(const unsigned char* const*)0x018D08AC;   // g_sMain (sPlanetMain)
+        return m && (*(const DWORD*)(m + 0x14594) & 0x1000) != 0;            // STA_PAUSE_NOW
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
