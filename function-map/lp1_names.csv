@@ -1012,3 +1012,7 @@ address,kind,namespace,name,confidence,evidence
 0x007C3910,function,uVitalSuit,seHitBreak,high,"Sound11 2026-11-30: slot 3 (VS_COMMON) request 0x19 + VS\VS07\VS_0700 0x71 by name (0x0068D830)"
 0x0083C0A0,function,uHuman,act4Default,high,"Sound11 2026-11-30: death default / step 7: motion 0x76 (0x176 crouched), blend 5; LP2 0x00C53B90 0x312 / 0x326"
 0x0083C230,function,uHuman,act4Step6,medium,"Sound11 2026-11-30: death step 6: 0x6C / 0x6D by direction (0x007008F0); no LP2 twin"
+0x0044D590,function,,objectLightSetup,medium,"Lumen10 2026-12-02: per-object light list: shadow lights (sLight +0x2024 count, +0x1020 list) give max(intensity x vfunc_13 falloff) per group bit at the object box centre; each light then x (1 - that max over its group bits)"
+0x004E99D0,function,uEffectEdit,trailTickMode2,high,"Lumen10 2026-12-02: type-1 history build mode 2 per tick: history shifts, point i = lerp(history i, target, (i/(n-1))^2), target = emitter matrix x stored spawn offset (without element point 0); LP2 twin 0x005E5EB0"
+0x004E71A0,function,uEffectEdit,trailParticleUpdate,medium,"Lumen10 2026-12-02: type 1 / 6 / 13 particle update; history build switch on element +0xB1 (0 0x004E9800, 1 0x004E3B90, 2 0x004E99D0)"
+0x0062F7B0,function,uCuboidShadowLight,falloff,high,"Lumen10 2026-12-02: vfunc_13: |box-local coords| per axis, (1 - k (|u| - mDecayStart)) per axis x mIntensity"
