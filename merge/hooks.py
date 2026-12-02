@@ -58,12 +58,21 @@ def strip_comments_keep_layout(t):
             j = n if j < 0 else j + 2
             out.append(re.sub(r"[^\n]", " ", t[i:j]))
             i = j
+        elif c == '"' and i > 0 and t[i - 1] == "R" and "(" in t[i + 1:i + 18]:
+            # lead 2026-12-02: raw string R"delim( ... )delim" (Cine9's HLSL in lp1_demopost.cpp): blank it, keep its
+            # newlines (before, it was read as ordinary strings and the line count drifted -> IndexError in cond_of)
+            k = t.index("(", i + 1)
+            end = t.find(")" + t[i + 1:k] + '"', k)
+            j = n if end < 0 else end + (k - i) + 1
+            out.append('"' + re.sub(r"[^\n]", " ", t[i + 1:j - 1]) + ('"' if j - i >= 2 else ""))
+            i = j
         elif c in "\"'":
             j = i + 1
             while j < n and t[j] != c:
                 j += 2 if t[j] == "\\" else 1
             j = min(j + 1, n)
-            out.append(c + " " * (j - i - 2) + (c if j - i >= 2 else ""))
+            # newlines kept (an unterminated literal must not eat the line structure)
+            out.append(c + re.sub(r"[^\n]", " ", t[i + 1:j - 1]) + (c if j - i >= 2 else ""))
             i = j
         else:
             out.append(c)
