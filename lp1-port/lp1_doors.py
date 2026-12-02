@@ -159,6 +159,62 @@ PROPS.update({
     "uOm863f": "hatch: 1.6 m glass hatch (shatters on mission [6] 0x20000000)",
 })
 MODEL_PATH = {"uOm8637": "scr\\stage2\\s223\\om8637"}   # Props2 2026-11-08: model not under model\om\<cls>
+
+# Map111 2026-12-02 (parity s111-OB07): LP1 objects that LP1 LIGHTS (units under the stage's unit point lights, with
+# specular masked by the _MM) but that we draw as flat-lightmapped scenery stand-ins. s111's iris uOm8300: in real LP1
+# (LP1r, route tour 2026-12-02: work\scratch\map111\ab\w4.jpg, om8300_tex.jpg) the closed membrane glows near white
+# where its _MM has the petals (the shutter blades) and warm orange between them; ours drew _BM x the 0.55 grey
+# lightmap: a dull orange smudge. The look is baked into the model's _BM (rgb = BM x kd + MM x ks x tint, alpha kept
+# for the alpha test) and the model's flat lightmap gets lm instead of --lm-grey. Fitted against LP1r's views
+# w1 / w3 / w4 / r16 (A/B in LP2c, work\scratch\map111\ab\).
+GLOW_MODELS = {
+    "om8300": dict(kd=1.35, ks=1.25, tint=(1.0, 0.93, 0.74), lm=1.0),
+}
+
+
+def glow_bm(bm_tex, mm_tex, kd, ks, tint):
+    """LP2 TEX v0x87 _BM (BC3) + its _MM (BC1) -> the same _BM with the LP1 lit look baked in (see GLOW_MODELS).
+    All mips rebuilt from the new top level (2x2 averages, down to 32 px as LP2's chains)."""
+    import lp1_texdec
+    a, b, c, fmt = struct.unpack_from("<IIII", bm_tex, 4)
+    w, h, nm = (b >> 17) & 0x1FFF, c & 0x1FFF, (b >> 4) & 31
+    if fmt in (19, 25):
+        raise ValueError("glow_bm: BC1 base maps not supported (om8300's is BC3)")
+    bm = lp1_texdec.decode(23, w, h, bm_tex[struct.unpack_from("<I", bm_tex, 0x14)[0]:])
+    a2, b2, c2, f2 = struct.unpack_from("<IIII", mm_tex, 4)
+    mw, mh = (b2 >> 17) & 0x1FFF, c2 & 0x1FFF
+    mm = lp1_texdec.decode(19 if f2 in (19, 25) else 23, mw, mh, mm_tex[struct.unpack_from("<I", mm_tex, 0x14)[0]:])
+    px = bytearray(w * h * 4)
+    for y in range(h):
+        my = min(mh - 1, y * mh // h)
+        for x in range(w):
+            o, mo = (y * w + x) * 4, (my * mw + min(mw - 1, x * mw // w)) * 4
+            m = (mm[mo] + mm[mo + 1] + mm[mo + 2]) / 765.0
+            for k in range(3):
+                px[o + k] = max(0, min(255, int(bm[o + k] * kd + 255.0 * m * ks * tint[k] + 0.5)))
+            px[o + 3] = bm[o + 3]
+    levels, lw, lh, cur = [], w, h, px
+    while True:
+        levels.append(lp1_texdec.encode_dxt5(lw, lh, bytes(cur)))
+        if len(levels) >= nm or lw <= 32 or lh <= 32:
+            break
+        nw, nh = lw // 2, lh // 2
+        nx = bytearray(nw * nh * 4)
+        for y in range(nh):
+            for x in range(nw):
+                for k in range(4):
+                    i0 = ((2 * y) * lw + 2 * x) * 4 + k
+                    i1 = i0 + lw * 4
+                    nx[(y * nw + x) * 4 + k] = (cur[i0] + cur[i0 + 4] + cur[i1] + cur[i1 + 4] + 2) // 4
+        cur, lw, lh = nx, nw, nh
+    n = len(levels)
+    hdr = bm_tex[:8] + struct.pack("<I", (b & ~(31 << 4)) | (n << 4)) + bm_tex[12:20]
+    start = len(hdr) + 4 * n
+    table, body = bytearray(), bytearray()
+    for lv in levels:
+        table += struct.pack("<I", start + len(body))
+        body += lv
+    return hdr + bytes(table) + bytes(body)
 # LP1 life (mLife read in LP1: s104 uOm8653 500, s223 uOm8604 100) and how each class breaks; se = LP1 SE bank of the
 # object (work\lp1-port\lp1_voice.py SE_BANKS, Props2) and request; fx = an LP2 effect that is always resident
 # (arcXmlTmpPC\aPowerOn): LP1's own break effects (0x124, 0xCA...) go through LP1's effect provider.
@@ -693,8 +749,9 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
             black_mm = (scr + "\\lpc_black_MM") if scr else None
             data, mrep = convert_model(e.data, "lpc\\", lm, cm, flat_nm, black_mm)
             write(os.path.join(nat, mpath + ".mod"), data, dry)
-            write(os.path.join(nat, lm + ".tex"), grey_lm_tex(lm_grey), dry)
+            write(os.path.join(nat, lm + ".tex"), grey_lm_tex(GLOW_MODELS.get(mname, {}).get("lm", lm_grey)), dry)   # Map111 2026-12-02
             rep["files"] += [mpath + ".mod", lm + ".tex"]
+            conv = {}
             for t in mrep["textures"]:
                 if not t.startswith("lpc\\model\\") and not props2_texture_wanted(t, nat):   # Props2 2026-11-08
                     continue
@@ -709,8 +766,13 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
                     tdata, how = fix_format(tdata, "NM" if tag == 1 else "MM")
                     if how:
                         mrep.setdefault("texture_formats_fixed", []).append("%s %s" % (t.split(B)[-1], how))
+                conv[tag] = (t, tdata)   # Map111 2026-12-02: GLOW_MODELS bake below
                 write(os.path.join(nat, t + ".tex"), tdata, dry)
                 rep["files"].append(t + ".tex")
+            g = GLOW_MODELS.get(mname)
+            if g and 0 in conv and 2 in conv:   # Map111 2026-12-02: LP1's lit look baked into the _BM
+                write(os.path.join(nat, conv[0][0] + ".tex"), glow_bm(conv[0][1], conv[2][1], g["kd"], g["ks"], g["tint"]), dry)
+                mrep["glow"] = dict(g, tint=list(g["tint"]))
             ob = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
             box = oba_box(ob.data) if ob else None
             mb = mrep["bounds"]

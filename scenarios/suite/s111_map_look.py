@@ -1,0 +1,53 @@
+r"""Map111 2026-12-02 (s111 map 1:1, batch 1): two things a player saw everywhere in the hive that real LP1 doesn't have.
+1. Hard black unit shadows on the hive floor (Trilids, spiders, the boss over the chamber): LP1 s111 shows no cast
+   shadows (LP1r route tour); ours had LP2's light-space shadow (aArea_1_08's uInGameLightSpaceShadow) darken LP1's
+   lightmapped floor to black. lp1_stageshadow.cpp clears its move + draw bits on [LP1Look] NoStageShadow stages (s111).
+2. The iris uOm8300 membranes: LP1 lights them (petals near white, warm orange between); our flat-lightmapped stand-ins
+   were a dull orange smudge. lp1_doors.py GLOW_MODELS bakes LP1's look into om8300_BM (mean luma ~73 -> ~165).
+Data: python lp1-port/lp1_doors.py s111 (after env_mod, the usual order)."""
+import os
+import struct
+import sys
+
+NAME = "s111: no cast shadows on the hive floor (LP1), iris membranes lit as LP1"
+NEEDS = "lp1 111"
+TAGS = ("lp1", "map111", "hivelook")
+XFAIL = None
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = os.path.dirname(os.path.dirname(HERE))
+ROOT = os.path.dirname(WORK)
+
+
+def bm_luma(path):
+    sys.path.insert(0, os.path.join(WORK, "lp1-port"))
+    import lp1_texdec
+    d = open(path, "rb").read()
+    a, b, c, f = struct.unpack_from("<IIII", d, 4)
+    w, h = (b >> 17) & 0x1FFF, c & 0x1FFF
+    px = lp1_texdec.decode(23, w, h, d[struct.unpack_from("<I", d, 0x14)[0]:])
+    n = len(px) // 28
+    return sum(px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11 for i in range(0, n * 28, 28)) / n
+
+
+def run(s):
+    s.ok("cheat", "god", "on"); s.cleanups.append(lambda: s.call("cheat", "god", "off"))
+    s.sleep(2.0)
+    flags = None
+    for _ in range(30):
+        u = s.ok("units", "--kind", "all", "--class", "uInGameLightSpaceShadow", "--fields", "mFlags").get("units", [])
+        flags = [x.get("fields", {}).get("mFlags") for x in u]
+        if flags and all(f is not None and not (int(f) & 0xC00) for f in flags):
+            break
+        s.sleep(0.5)
+    s.check("the stage's light-space shadow is off on s111 (LP1: no cast shadows in the hive)",
+            bool(flags) and all(f is not None and not (int(f) & 0xC00) for f in flags), flags=flags)
+    ini = s.read("ini:LP1Look.NoStageShadow")
+    s.number("NoStageShadow", ini if ini is not None else "(default s111)")
+    lpc = os.path.join(ROOT, "game", s.copy, "nativePC", "lpc")
+    doors = open(os.path.join(lpc, "s111", "doors.txt"), encoding="utf-8", errors="replace").read()
+    s.check("both s111 irises are doors (Om[0] closed membrane, Om[1] the entrance flipbook)",
+            doors.count("cls=uOm8300") == 2 and "anim=" in doors)
+    lum = bm_luma(os.path.join(lpc, "model", "om", "om8300", "om8300_BM.tex"))
+    s.number("om8300_BM mean luma", round(lum, 1), "(LP1's raw base map 73; lit bake ~165)")
+    s.check("the iris base map carries LP1's lit look (GLOW_MODELS bake)", lum > 130, luma=round(lum, 1), want="> 130")
