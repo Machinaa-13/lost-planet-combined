@@ -30,6 +30,12 @@ def run(s):
     s.warp("lp1 104")
     s.ok("cheat", "god", "on")
     s.ok("cheat", "notarget", "on")
+    # Fix2 2026-12-02: LP1 / 10 is the SOLO life. Test copies take Chris's [Rules] Lp1Partners=On (ini_sync), so the 3 AI
+    # partners count in the co-op health factor (lp1_tough.cpp: 1 + 0.5 x (0 + 0.5 x 3) = x1.75: uAk09 1312, not 750).
+    # Force the solo factor as s223_ak10_weakspot does, and give the copy's own rule back afterwards.
+    s.cleanups.append(lambda: s.call("mission", "tough", "auto"))
+    s.ok("mission", "tough", "humans", "1", "bots", "0")
+    s.sleep(1.5)   # the factor is applied in the mission frame (living enemies keep their life fraction)
     st = s.call("mission", "tough")
     if not st.get("ttk"):
         s.check("lpc/lp1_toughness.ini installed (python lp1-port/lp1_toughness.py)", False, status=st)
