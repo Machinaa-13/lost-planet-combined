@@ -199,6 +199,11 @@ HUMAN_RULES = (
     # You only (the squad's mode 2 = its hand signals, bank 3).
     ("P", 2, -1, -1, 0x149, 0xD0, 0), ("P", 2, -1, -1, 0x147, 0x47, 0), ("P", 2, -1, -1, 0x148, 0x5A, 0),
     ("P", 2, -1, -1, 0x230, 0xCE, 0), ("P", 2, -1, -1, 0x22F, 0xC4, 0), ("P", 2, -1, -1, 0x22B, 0x5C, 0),
+    # Sound12 round 2: LP1's mode-0 dispatcher 0x0083E560 (jump table 0x0083EB68 / 0x0083EAB4): step 0x50 = slot 440
+    # 0x00830BD0 motion 0x7F (move type 3), 0x51 = slot 441 0x00830C70 motion 0x80 (move type 0xC); the player's think
+    # 0x006D7410 asks (0, 0x50) when the stick is pushed with status +0xBEC bit 15. LP2's twins 0x00C43820 / 0x00C438F0
+    # play one motion, 0x35F, for both (LP2's mode-3 flinch uses 0x35F too: those rules need mode 3): keyed on the act.
+    ("H", 0, 0x50, -1, 0x35F, 0x7F, 0), ("H", 0, 0x51, -1, 0x35F, 0x80, 0),
 )
 
 
@@ -588,17 +593,40 @@ def build_stage(stage, out, man):
         # WP_0100 1, above): on LP1 stages they go (the DLL applies "subst" rows to attached requests too)
         for r in (1, 21, 22, 23, 26, 27, 28, 31, 32, 33, 38, 39, 40, 43, 44, 45, 48, 49, 50):
             lines.append("subst %s %d - -1 - -1" % (lp2, r))
+        # Sound12 2026-12-02 (round 2): LP1's hand grenade (uWp08 kind 0 -> uShellModel01H, model sh14; class loader
+        # 0x0091DB50: WP_0814 slot 0, WP_COMMON_00 slot 3, material 0x1C = MT_HAVOK_WP_0814). Its Havok contact
+        # (uShellModel01::vfunc_29 0x0091D360): the first one MT_HAVOK_WP_0814 15 at the point (volume x 1 - (mA + mB + 1) /
+        # (|vB| mB + |vA| mA + 1)), every later one (contact steps 0 or >= 6; 0x00690AF0) its own material bank request
+        # 0 / 1 / 2 by speed (< 1000, >= 1000, >= 1500 with 2+ points) and the other side's stage material bank the
+        # same request (MT_SNOW 0 in LP1's grenade test, play\run1); the explosion (vfunc_340 0x009227B0) WP_COMMON_00
+        # 10 attached (11 for its param 1). Ours: LP2's grenade shell uShell01H (vtable 0x01613E78): contact uShell01::
+        # vfunc_35 0x00DF52C0, explosion vfunc_111 0x00DFABD0 (param 0 from the timer path vfunc_109, 1 from vfunc_110);
+        # its own SH_COMMON sounds (launch-and-blast 50 / 55, tail 65, bounces 300..305) go with the SH_COMMON drop below.
+        hv = bank(B.join(("MT", "MT_HAVOK_WP_0814", "MT_HAVOK_WP_0814")))
+        if hv != "-":
+            lines.append("grenade 01613E78 %s 15 %s 10 11" % (hv, g3))
         # Sound12 2026-12-02: the reload. LP1 uWeapon::vfunc_341 0x008430A0 (reload start) -> vfunc_352 0x00850390: the
         # gun's slot-0 bank (WP_0100) request 5 at the gun, 6 while the owner hangs on the wire (+0xD90 bit 29; the
         # DLL's reload hook makes the 5 a 6). LP2's reload start uWeapon::vfunc_344 0x00C77C10 asks its MG's own
         # uWp30::vfunc_468 0x00CD0D80 for WP_10 11 at the gun (door who, LP2o): LP1's request instead.
         lines.append("subst %s 11 %s 5 - -1" % (lp2, g0))
+        # Sound12 round 2: a weapon going into the hand (LP1 0x00716790 -> the weapon's slot 354 0x00858C80 = slot-0
+        # request 8; the grenade uWp08::vfunc_354 0x00851290 = WP_0801 5 for kind 0) at a pick-up or a swap. LP2's: the
+        # MG's draw WP_10 12 (uWp30::vfunc_489) and pick-up WP_10 13 (uWp30::vfunc_475), the grenade's pick-up WP_15 1
+        # (uWp08::vfunc_362) (door who, LP2o).
+        lines.append("subst %s 12 %s 8 - -1" % (lp2, g0))
+        lines.append("subst %s 13 %s 8 - -1" % (lp2, g0))
+        gp = bank(B.join(("WP", "WP_0801", "WP_0801")))
+        lines.append("subst %s 1 %s 5 - -1" % (B.join(("sound", "se", "wp", "wp_15", "wp_15")), gp if gp != "-" else "-"))
     # Sound10 2026-11-29: LP2's own player / human banks (parity m01-AU09: LP1 none): the player voice
     # (sound\se\PL_VOICE\EPn\..., every LP2 character's), the costume foley (sound\se\HM\HM_2600\BODY_A / LEG_A, ...)
     # and LP2's human common bank (sound\se\HM_COMMON). LP1's Wayne / squad / leader play only their LP1 banks
     # (HM_0000 / HM_4100, HM_COMMON_00, MT_FOOT_*: rows above), so on LP1 stages LP2's are dropped (the DLL matches the
     # request's path prefix: plain, positional and attached requests).
-    for pre in (("sound", "se", "pl_voice", ""), ("sound", "se", "hm", ""), ("sound", "se", "hm_common", "")):
+    # Sound12 2026-12-02: + LP2's shell common bank (sound\se\SH_COMMON: grenade launch / blast / bounce, ...): LP1's
+    # shells play their own banks (WP_COMMON_00, MT_HAVOK_WP_08xx, the stage materials)
+    for pre in (("sound", "se", "pl_voice", ""), ("sound", "se", "hm", ""), ("sound", "se", "hm_common", ""),
+                ("sound", "se", "sh_common", "")):
         lines.append("dropprefix " + B.join(pre))
     # Sound8 2026-11-28: the grapple wire (every human's anchor uWp00: slot 0 WP_0000, loader 0x00848B40)
     lines.append("anchor %s" % bank(B.join(("WP", "WP_0000", "WP_0000"))))
