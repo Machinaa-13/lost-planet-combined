@@ -186,7 +186,15 @@ def run(s):
             ok = L.step("death in the VS -> Retry")
     # 3. LP2p's path: a door-spawned VS, first person, boarded, then the same stage reloaded
     if ok:
-        p = s.pos()
+        p = None
+        for _ in range(21):   # LiveUnit 2026-11-30: a frame stall on a busy PC (trains) hides the player for a moment
+            pl = s.call("read", "player")
+            if pl.get("available") and pl.get("pos"):
+                p = pl["pos"]
+                break
+            s.sleep(0.25)
+        if p is None:
+            p = s.pos()
         s.write("feel.firstPerson", 1)
         s.call("spawn", "uVs05", p[0] - 400, p[1], p[2] + 100)
         s.sleep(1.0)

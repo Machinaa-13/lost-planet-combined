@@ -305,6 +305,7 @@ void __fastcall hkHealDelay(u8* u) {
 }
 void __fastcall hkHealBegin(u8* u) {
     oHealBegin(u);
+    { void Lp1UnitSfxHealBegin(void*); Lp1UnitSfxHealBegin(u); }   // Sound11: LP1's heal-start SE (HM_COMMON_00 32, lp1_unitsfx.cpp)
     if (Lp1Heal(u)) { Wr(u + kHealTimer, kHealEvery); T(u).healAcc = 0.f; g_st.heals++; }
 }
 void __fastcall hkHealEnd(u8* u) {

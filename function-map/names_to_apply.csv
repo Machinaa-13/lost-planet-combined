@@ -102834,5 +102834,18 @@ address,kind,namespace,name,confidence,evidence
 0x00ccb6d0,function,uWp30,fireLoopSe,medium,"Sound10 2026-11-29: (mode 0..5): the machine gun's continuous-fire loops, three layers attached to the shooter: 21 / 26 / 31 .. 23 / 28 / 33 (modes 0..2), 38 / 43 / 48 .. 40 / 45 / 50 (modes 3..5, the squad's); called by uWp30::vfunc_450"
 0x00cca710,function,uWp30,playSeAttached,medium,Sound10 2026-11-29: thiscall (request): the weapon's slot-0 bank request attached to its owner (0x00834B30); owner +0x1F == 1 -> joint 10 else 0xFF
 0x00ccf7d0,function,uWp30,playSeAtMuzzle,medium,Sound10 2026-11-29: (request): the weapon's slot-0 bank request at the muzzle point (0x00CCA760) through sPlanet2Sound::playSeAt 0x00834890
+0x00c53070,function,uHuman,vfunc_184_hitSe,high,"Sound11 2026-11-30: twin of LP1 uHuman::vfunc_168 0x00842330 (thiscall hit, attacker; RET 8); called by 0x009B6930 via +0x2E0; plays LP2's HM_COMMON by attacker type"
+0x009b6930,function,uCharacterBase,onHitLanded,high,"Sound11 2026-11-30: twin of LP1 uCharacter::vfunc_186 0x00701360 (same guards, hit +0x184 / node +0x180): reaction slot 178 (+0x2C8) or 180, then hit sound slot 184 (+0x2E0)"
+0x00b1ec00,function,uVitalSuit,vfunc_178_hitReaction,high,"Sound11 2026-11-30: twin of LP1 uVitalSuit::vfunc_164 0x007CB0E0 (thiscall hit, RET 4); effect kinds 0xF pass / 0x11 / 0x13 / 0x2A part break via 0x009D2AF0; node attribute +0x58"
+0x00b3ee40,function,uVitalSuit,vfunc_184_hitSe,high,Sound11 2026-11-30: LP2's VS hit sounds VS_COMMON 150 / 153 / 155 (door who: via FUN_00b39dc0 / FUN_00b39c40); called by 0x009B6930 +0x2E0
+0x009d2af0,function,uCharacterBase,hitEffect,high,"Sound11 2026-11-30: thiscall (unit, shape, kind, flag), RET 0xC, -> 0x009C2EE0; twin role of LP1 0x007016A0"
+0x00d40140,function,uOm860e,vfunc_35_havokContact,high,"Sound11 2026-11-30: twin of LP1 uOm860e::vfunc_29 0x008B6F40 (thiscall contact, sHavok +0x3C; RET 8); plays nothing in LP2"
+0x00c685e0,function,uHuman,vfunc_95_actMode3,high,"Sound11 2026-11-30: act mode 3 (damage) dispatcher, step -> slot (case 3 613, 4 615, 5 614 = LP1 step 4, 6 616, 7 617, 8 618, 0x11 620, 0x13 621, 0x14 622, 0x1E 634 ...)"
+0x00c75e80,function,uHuman,vfunc_96_actMode4,high,"Sound11 2026-11-30: act mode 4 (death) dispatcher (default 649, 6 650, 0x11 655 ...)"
+0x00c44660,function,uHuman,vfunc_353_getUp,high,"Sound11 2026-11-30: twin of LP1 0x00830E60 (0, 0x12): motion 0x311 / 0x310 by mDownDir (LP1 0x75 / 0x74)"
+0x00c691e0,function,uHuman,vfunc_634_act3KnockDownLp2,medium,"Sound11 2026-11-30: LP2-only knock-down (mode 3 case 0x1E; uAk09 bites, census): 0x30B / 0x30A, air 0x30E, down 0x35E / 0x35D by mDownDir"
+0x00c68900,function,uHuman,vfunc_613_act3KnockDown,high,"Sound11 2026-11-30: twin of LP1 uHuman::act3KnockDown 0x0083A370: 0x30B / 0x30A (LP1 0x71 / 0x70), air 0x30E, down 0x30C / 0x30D (LP1 0x72 / 0x73)"
+0x00c50400,function,uHuman,vfunc_611_act3Flinch,high,Sound11 2026-11-30: twin of LP1 0x00839E70 (mode 3 default/1): layer 0 0x304 / 0x305 / 0x356 (LP1 0x68 / 0x69 / 0x168)
+0x00c53b90,function,uHuman,vfunc_649_act4Default,high,Sound11 2026-11-30: LP2 death default step: 0x312 / 0x326 crouched (LP1 0x0083C0A0 0x76 / 0x176)
 0x00ed8510,function,uIdCockpitGFx,resetRadarMap,high,"WarpSafe 2026-11-30: key = sGameManager mEpisodeNo<<8|mAreaNo looked up in g_radarMapTable 0x017E3D10 (0x18 per entry: u16 id, sx, sy, flag, name, angle); getResource(rFlashDef, flash\cockpit\radermap\%s, 1) then mcRader.loadMapMovie; the rader_map_6_01 fatal"
 0x00edd3f0,function,uIdCockpitGFx,resetAll,medium,"WarpSafe 2026-11-30: only caller uIdCockpitGFx::vfunc_06_update; resets team / fox gauges, radar (resetRadarMap) and ~10 other cockpit elements"
