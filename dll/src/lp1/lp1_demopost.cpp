@@ -50,13 +50,13 @@ using door::Json;
 
 namespace {
 
-enum Kind { kCS, kTV, kHSV, kRB, kFB, kKinds };
-const char* kKindName[kKinds] = {"cs", "tv", "hsv", "rb", "fb"};
+enum Kind { kCS, kTV, kHSV, kRB, kFB, kLC, kHZ, kKinds };   // kLC: LP1's level correct (only demos with a pass before it)
+const char* kKindName[kKinds] = {"cs", "tv", "hsv", "rb", "fb", "lcg", "hz"};
 constexpr int kMaxV = 17;
 
 struct Key { float f; int lerp; int on; float v[kMaxV]; };
 struct Filter { Kind kind; int idx; int prio; std::vector<Key> keys; };
-struct DemoPost { bool loaded = false; int lcPrio = -1; std::vector<Filter> filters; };   // lcPrio: LP1 level correct (our grade)
+struct DemoPost { bool loaded = false, ownsGrade = false; int lcPrio = -1; std::vector<Filter> filters; };   // lcPrio: LP1 level correct (our grade)
 
 // one pass to draw at the next Present (game thread fills, Present thread draws)
 struct Pass {
@@ -67,18 +67,24 @@ struct Pass {
 std::mutex g_m;
 std::map<std::string, DemoPost> g_demos;
 int g_on = 1;
-int g_passOn[kKinds] = {1, 1, 1, 1, 1};
+int g_passOn[kKinds] = {1, 1, 1, 1, 1, 1, 1};
 std::vector<Pass> g_passes;        // under g_m
 std::string g_demo;                // under g_m
 float g_frame = -1.f;
 int g_tick = -1;                   // demo frame of the last random / feedback step
 float g_noiseOfs[2], g_shock[4];   // TV: random noise offset, shock (hsync, vsync, detail, row v)
+float g_blankPos = -1e9f;          // TV blank scan: band bottom, LP1 pixels from the bottom (720 high), -1e9 = not started
+float g_hazeOfs[3], g_hazeShift[2];// haze: noise offset (LP1 +0x20, wraps in -1..1), this tick's uv shift
 int g_shockLeft = 0;
 float g_shockAmp[2], g_shockRow;
 bool g_fbStep[4];                  // feedback: advance the history this Present (a new demo frame)
 bool g_tvSkip = false, g_rbSkip = false;   // LP2's own uTVNoiseFilter / uRadialBlurFilter draws skipped now
 unsigned g_draws = 0, g_presents = 0, g_lp2TvSkipped = 0, g_lp2RbSkipped = 0;
 std::string g_err;
+bool g_ownsGrade = false;         // this demo's level correct runs here (lp1_interior.cpp leaves only the pre curve)
+bool g_demoNow = false;           // an LP1 demo plays (game thread, under g_m), whatever DemoPost says
+int g_mblur = 1;                   // [LP1Test] DemoMotionBlur
+unsigned g_mblurDraws = 0;
 
 int IniInt(const wchar_t* key, int def) {
     return (int)GetPrivateProfileIntW(L"LP1Test", key, def, (g_gameDir + L"\\LPC.ini").c_str());
@@ -106,7 +112,7 @@ void Load(const std::string& demo, DemoPost& d) {
         if (!strcmp(kind, "prio")) {
             char kn[8] = {}; int idx = 0, pr = 0;
             if (sscanf_s(line, "prio %7s %d %d", kn, (unsigned)sizeof kn, &idx, &pr) == 3) {
-                if (!strcmp(kn, "lc")) d.lcPrio = pr;
+                if (!strcmp(kn, "lc")) { d.lcPrio = pr; get(kLC, 0).prio = pr; }
                 for (int i = 0; i < kKinds; i++) if (!strcmp(kn, kKindName[i])) get(i, idx).prio = pr;
             }
             continue;
@@ -116,7 +122,10 @@ void Load(const std::string& demo, DemoPost& d) {
         int idx = 0, used = 0;
         if (k == kRB || k == kFB) { if (sscanf_s(s, "%d%n", &idx, &used) != 1) continue; s += used; }
         Key key{};
-        if (sscanf_s(s, "%f %d %d%n", &key.f, &key.lerp, &key.on, &used) != 3) continue;
+        if (k == kLC) {   // lcg <frame> <lerp> 15 values (always on)
+            key.on = 1;
+            if (sscanf_s(s, "%f %d%n", &key.f, &key.lerp, &used) != 2) continue;
+        } else if (sscanf_s(s, "%f %d %d%n", &key.f, &key.lerp, &key.on, &used) != 3) continue;
         s += used;
         int n = 0;
         while (n < kMaxV && sscanf_s(s, "%f%n", &key.v[n], &used) == 1) { s += used; n++; }
@@ -124,6 +133,9 @@ void Load(const std::string& demo, DemoPost& d) {
         if (fl.keys.empty() || key.f >= fl.keys.back().f) fl.keys.push_back(key);
     }
     fclose(f);
+    d.filters.erase(std::remove_if(d.filters.begin(), d.filters.end(), [](const Filter& x) { return x.keys.empty(); }),
+                    d.filters.end());
+    for (auto& x : d.filters) if (x.kind == kLC) d.ownsGrade = true;
     std::stable_sort(d.filters.begin(), d.filters.end(), [](const Filter& a, const Filter& b) { return a.prio < b.prio; });
     Log("lp1 demopost: %s: %zu filters", demo.c_str(), d.filters.size());
 }
@@ -168,18 +180,55 @@ void TvTick(const float* v) {
     g_shock[3] = g_shockRow;
 }
 
+// LP1's systemilter\VolumeNoise: 32^3 texels in 0..1 (mean 0.4996), sampled linear / wrap. Ours: hashed lattice
+// values in 0..1 with the same layout (the pattern is noise in LP1 too).
+float Lattice(int x, int y, int z) {
+    unsigned h = (unsigned)(x & 31) * 73856093u ^ (unsigned)(y & 31) * 19349663u ^ (unsigned)(z & 31) * 83492791u;
+    h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+    return (h & 0xFFFFFF) / 16777216.f;
+}
+float VolNoise(float u, float v, float w) {   // texture coordinates (1 = 32 texels), trilinear, wrapping
+    float x = u * 32.f - 0.5f, y = v * 32.f - 0.5f, z = w * 32.f - 0.5f;
+    int x0 = (int)floorf(x), y0 = (int)floorf(y), z0 = (int)floorf(z);
+    float fx = x - x0, fy = y - y0, fz = z - z0, r = 0.f;
+    for (int k = 0; k < 8; k++) {
+        int dx = k & 1, dy = (k >> 1) & 1, dz = k >> 2;
+        r += Lattice(x0 + dx, y0 + dy, z0 + dz) * (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * (dz ? fz : 1 - fz);
+    }
+    return r;
+}
+// LP1 uHazeFilter::update 0x0059B6E0: offset += mDirection x mSpeed x dt (dt 1 a 30 fps tick; the camera-move term x
+// mMoveScale is 0 in d22x00), each component wrapped to -1..1. The shader (XfFilter 0x9938) offsets the frame by
+// (fbm(view ray x texScale + offset), fbm(... + offset + 0.5)) x 2 - 1, x the haze mask (NullWhite: 1), x mHazeScale;
+// fbm = 4 octaves 0.5 / 0.25 / 0.125 / 0.0625 at 1 / 2 / 4 / 8 x the ray. d22x00 keys mNoiseTexScale 0: every octave
+// at the same point, one shift for the whole frame (the archive film's weave).
+void HazeTick(const float* v) {
+    for (int c = 0; c < 3; c++) {
+        g_hazeOfs[c] += v[2 + c] * v[5];
+        if (g_hazeOfs[c] > 1.f) g_hazeOfs[c] = -1.f;
+        if (g_hazeOfs[c] < -1.f) g_hazeOfs[c] = 1.f;
+    }
+    float a = 0.9375f * VolNoise(g_hazeOfs[0], g_hazeOfs[1], g_hazeOfs[2]);
+    float b = 0.9375f * VolNoise(g_hazeOfs[0] + 0.5f, g_hazeOfs[1] + 0.5f, g_hazeOfs[2] + 0.5f);
+    g_hazeShift[0] = (a * 2.f - 1.f) * v[1];
+    g_hazeShift[1] = (b * 2.f - 1.f) * v[1];
+}
+
 // game thread (Lp1DemoFrame): the passes for the frames drawn until the next call
 void Compute() {
     char name[64] = {};
     float fr = -1.f;
     bool playing = Lp1DemoNow(name, sizeof name, &fr);
     std::lock_guard<std::mutex> l(g_m);
+    g_demoNow = playing;
     g_passes.clear();
     g_tvSkip = g_rbSkip = false;
+    g_ownsGrade = false;
     if (!g_on || !playing) { g_demo.clear(); g_frame = -1.f; g_tick = -1; return; }
     DemoPost& d = g_demos[name];
     if (!d.loaded) Load(name, d);
     if (g_demo != name) { g_demo = name; g_tick = -1; }
+    g_ownsGrade = d.ownsGrade && g_passOn[kLC];
     g_frame = fr;
     int tick = (int)floorf(fr);
     bool step = tick != g_tick;
@@ -191,9 +240,20 @@ void Compute() {
         Key k;
         // LP1 draws this one before its level correct (d22x06's HSV 20 < 32): ours would come after our grade, the
         // wrong order (measured: d22x06 f265 blue - red 14.6 -> 5.3, LP1 21.5), so it is left out
-        if (d.lcPrio >= 0 && f.prio < d.lcPrio) continue;
+        if (!d.ownsGrade && d.lcPrio >= 0 && f.prio < d.lcPrio) continue;
         if (!g_passOn[f.kind] || !Eval(f.keys, fr, &k) || !k.on) continue;
-        if (f.kind == kTV && step) TvTick(k.v);
+        if (f.kind == kTV && step) {
+            TvTick(k.v);
+            // blank scan (LP1 uTVNoiseFilter 0x00587630 / 0x00587AC0 second draw): a black band mBlankSize px high (LP1
+            // pixels, 720 high), alpha ramping 0 -> mBlankAlpha -> 0, its bottom mBlankSpeed px lower each update
+            // (LP1 copies run 120 updates a second: 4 per demo tick), back to the top below -mBlankSize
+            if (k.v[12] != 0.f) {
+                if (g_blankPos < -1e8f) g_blankPos = 720.f;
+                g_blankPos -= 4.f * k.v[13];
+                if (g_blankPos <= -k.v[15]) g_blankPos = 720.f;
+            }
+        }
+        if (f.kind == kHZ && step) HazeTick(k.v);
         Pass p{f.kind, f.idx, f.prio, {}};
         memcpy(p.v, k.v, sizeof p.v);
         g_passes.push_back(p);
@@ -237,7 +297,14 @@ float4 ps_tv(VO i) : SV_Target {
     float Cb = dot(c, float3(-0.169, -0.331, 0.5)) + p0.y * nc.x * k;
     float Cr = dot(c, float3(0.5, -0.419, -0.081)) + p0.y * nc.y * k;
     float3 o = float3(Y + 1.402 * Cr, Y - 0.344 * Cb - 0.714 * Cr, Y + 1.772 * Cb);
-    return float4(o * (1 - (1 - mask) * p1.w), 1);
+    o *= 1 - (1 - mask) * p1.w;
+    float yb = 1 - i.uv.y, half_ = max(p5.y, 1e-5);   // blank scan band (from the bottom)
+    float g = saturate(1 - abs(yb - (p5.x + half_)) / half_);
+    return float4(o * (1 - g * p5.z), 1);
+}
+// LP1 XfFilter 0x9938 (haze) with mNoiseTexScale 0 / a NullWhite mask: the frame shifted by p0.xy
+float4 ps_hz(VO i) : SV_Target {
+    return float4(tScene.Sample(sPoint, i.uv + p0.xy).rgb, 1);
 }
 // LP1 XfFilter 0x3e39c (HSV). p0.xyz = (hue / 360, saturation, value) shift
 float4 ps_hsv(VO i) : SV_Target {
@@ -272,6 +339,16 @@ float4 ps_rb(VO i) : SV_Target {
         acc += max(tScene.Sample(sLinear, p0.zw + d * s).rgb - p1.x, 0);
     }
     return float4(acc / n * p2.rgb, 1);
+}
+// LP1 FilterColorCorrect (uLevelCorrectFilter 0x00582CF0): p0..p4 = inBlack, inWhite, gamma, outBlack, outWhite (0..1)
+float4 ps_lc(VO i) : SV_Target {
+    float4 c = tScene.Sample(sPoint, i.uv);
+    float3 d = p1.rgb - p0.rgb;
+    d = sign(d) * max(abs(d), 1e-6) + (d == 0) * 1e-6;
+    float3 t = saturate((c.rgb - p0.rgb) / d * (p4.rgb - p3.rgb) + p3.rgb);
+    float3 o = pow(max(t, 1e-6), 1 / max(p2.rgb, 1e-4));
+    o = t > 0 ? o : 0;
+    return float4(o, c.a);
 }
 // LP1 XfFilter 0x1e5a4: p0 = (start, width, centre xy), p1.x = alpha, p2 = colour; tAux = the last output
 float4 ps_fb(VO i) : SV_Target {
@@ -333,7 +410,7 @@ bool Init(IDXGISwapChain* sc) {
     ID3DBlob* b = Compile("vs", "vs_4_0");
     if (!b || FAILED(g.dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &g.vs))) { if (b) b->Release(); return false; }
     b->Release();
-    const char* ps[kKinds] = {"ps_cs", "ps_tv", "ps_hsv", "ps_rb", "ps_fb"};
+    const char* ps[kKinds] = {"ps_cs", "ps_tv", "ps_hsv", "ps_rb", "ps_fb", "ps_lc", "ps_hz"};
     for (int i = 0; i < kKinds; i++) {
         b = Compile(ps[i], "ps_4_0");
         if (!b || FAILED(g.dev->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &g.ps[i]))) { if (b) b->Release(); return false; }
@@ -468,6 +545,11 @@ void Params(const Pass& p, float c[6][4], UINT w, UINT h) {
         c[1][0] = g_noiseOfs[0]; c[1][1] = g_noiseOfs[1]; c[1][2] = v[4] < 1.f ? 1.f : v[4]; c[1][3] = v[5];
         c[2][0] = g_shock[0]; c[2][1] = g_shock[1]; c[2][2] = g_shock[2]; c[2][3] = g_shock[3];
         c[3][0] = v[10] + 1.f; c[3][1] = v[11] + 1.f; c[3][2] = w / 256.f; c[3][3] = h / 256.f;
+        // blank band: bottom and half height as screen fractions from the bottom (LP1 720-pixel units), alpha
+        c[5][0] = v[12] != 0.f ? g_blankPos / 720.f : -10.f; c[5][1] = v[15] * 0.5f / 720.f; c[5][2] = v[14] / 255.f;
+        break;
+    case kHZ:
+        c[0][0] = g_hazeShift[0]; c[0][1] = g_hazeShift[1];
         break;
     case kHSV:
         c[0][0] = v[0] / 360.f; c[0][1] = v[1]; c[0][2] = v[2];
@@ -481,6 +563,9 @@ void Params(const Pass& p, float c[6][4], UINT w, UINT h) {
         c[0][0] = v[0] + v[1]; c[0][1] = 0.f; c[0][2] = v[2]; c[0][3] = v[3];
         c[1][0] = v[5] != 0.f ? 0.f : v[4];
         c[2][0] = c[2][1] = c[2][2] = c[2][3] = 1.f;
+        break;
+    case kLC:   // lcg: inBlack rgb, inWhite rgb, gamma rgb, outBlack rgb, outWhite rgb (LP1 units 0..255; gamma as is)
+        for (int r = 0; r < 5; r++) for (int k = 0; k < 3; k++) c[r][k] = r == 2 ? v[r * 3 + k] : v[r * 3 + k] / 255.f;
         break;
     default: break;
     }
@@ -592,9 +677,27 @@ void Lp1DemoPostPresent(IDXGISwapChain* sc) {   // overlay.cpp hkPresent, before
     DrawGuarded(sc, passes.data(), (int)passes.size(), fbStep);
 }
 
+// Cine9 2026-12-02 (Chris: "Yes, like LP1"): LP1's demo motion blur (converted to uEventMotionBlurFilter by lp1_demo.py)
+// draws in LP1 cut-scenes although [Feel] MotionBlur=0 skips every motion blur (feellur.cpp asks here). Gameplay
+// (uInGameMotionBlurFilter) and LP2's own cut-scenes stay off. [LP1Test] DemoMotionBlur=0 = off in LP1 demos too.
+constexpr uintptr_t kEventMotionBlurVtable = 0x01387BD4;   // uEventMotionBlurFilter (dti_classes.csv)
+// lp1_interior.cpp: true while this demo's LP1 level correct is drawn here (the area's colour correct then carries only
+// the "pre" curve: our raw picture -> LP1's picture before its grade)
+bool Lp1DemoPostOwnsGrade() { std::lock_guard<std::mutex> l(g_m); return g_on && g_ownsGrade; }
+
+bool Lp1DemoBlurAllowed(void* self) {
+    if (!self || *(uintptr_t*)self != kEventMotionBlurVtable) return false;
+    std::lock_guard<std::mutex> l(g_m);
+    if (!g_mblur || !g_demoNow) return false;
+    g_mblurDraws++;
+    return true;
+}
+
 void Lp1DemoPostInstall() {
     g_on = IniInt(L"DemoPost", 1);
-    const wchar_t* keys[kKinds] = {L"DemoPostCS", L"DemoPostTV", L"DemoPostHSV", L"DemoPostRB", L"DemoPostFB"};
+    g_mblur = IniInt(L"DemoMotionBlur", 1);
+    const wchar_t* keys[kKinds] = {L"DemoPostCS", L"DemoPostTV", L"DemoPostHSV", L"DemoPostRB", L"DemoPostFB", L"DemoPostLC",
+                                   L"DemoPostHZ"};
     for (int i = 0; i < kKinds; i++) g_passOn[i] = IniInt(keys[i], 1);
     HookCode((void*)kTvDraw, (void*)hkTv, (void**)&oTv, "uTVNoiseFilter::vfunc_09 0x004677E0 (LP1 demo post)");
     HookCode((void*)kRbDraw, (void*)hkRb, (void**)&oRb, "uRadialBlurFilter::vfunc_09 0x0046C5C0 (LP1 demo post)");
@@ -614,6 +717,7 @@ Json DemoPostCommand(const std::vector<std::string>& args, const std::string& ag
         int v = atoi(arg(2).c_str());
         bool ok = false;
         if (n == "on") { g_on = v; ok = true; }
+        if (n == "mblur") { g_mblur = v; ok = true; }
         for (int i = 0; i < kKinds; i++) if (n == kKindName[i]) { g_passOn[i] = v; ok = true; }
         if (!ok) { j["ok"] = false; j["error"] = "demopost tune <on|cs|tv|hsv|rb|fb> <0|1>"; return j; }
         Log("lp1 demopost: %s %s = %d", agent.c_str(), n.c_str(), v);
@@ -642,6 +746,8 @@ Json DemoPostCommand(const std::vector<std::string>& args, const std::string& ag
     j["lp2_tv_skip"] = g_tvSkip; j["lp2_rb_skip"] = g_rbSkip;
     j["lp2_tv_skipped"] = g_lp2TvSkipped; j["lp2_rb_skipped"] = g_lp2RbSkipped;
     j["draws"] = g_draws; j["presents"] = g_presents;
+    j["owns_grade"] = g_ownsGrade;
+    j["demo_now"] = g_demoNow; j["motion_blur"] = g_mblur; j["motion_blur_draws"] = g_mblurDraws;
     j["gpu_ready"] = g.dev != nullptr; j["gpu_failed"] = g.failed;
     j["size"] = std::to_string(g.w) + "x" + std::to_string(g.h);
     j["error"] = g_err;

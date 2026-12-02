@@ -131,6 +131,15 @@ DROP_FIELDS.update({"uRadialBlurFilter": {"mPass", "mPriority", "mTransMode", "m
 # neither and drew nothing in LP2 (mColor 0)
 EXTRA_FIELDS["uRadialBlurFilter"] = [("mMode", 0x00010606, struct.pack("<i", 3)),
                                      ("mColor", 0x00011507, struct.pack("<4f", 1.0, 1.0, 1.0, 1.0))]
+# Cine9 2026-12-02 (Chris: "Yes, like LP1": cut-scenes get LP1's demo motion blur, [Feel] MotionBlur=0 stays for
+# gameplay): LP1's uMotionBlurFilter -> LP2's uEventMotionBlurFilter (LP2 events' own class; same camera / stretch blur
+# fields: LP1 mSBLimit = LP2 mOBLimit, mSamplingLevel = mSampleLevel; LP1 mDisableCamera 0 in every M0/M1 demo =
+# mCameraBlur 1). feellur.cpp lets it draw while an LP1 demo plays (lp1_demopost.cpp Lp1DemoBlurAllowed).
+# LP1DEMO_MOTIONBLUR=0 = not converted (the old files).
+if os.environ.get("LP1DEMO_MOTIONBLUR", "1") == "1":
+    CLASS_MAP["uMotionBlurFilter"] = "uEventMotionBlurFilter"
+    DROP_FIELDS["uMotionBlurFilter"] = {"mPass", "mPriority", "mTransMode", "mDisableCamera"}
+    EXTRA_FIELDS["uMotionBlurFilter"] = [("mCameraBlur", 0x00010309, struct.pack("<B", 1))]
 SPLIT_FX_JOINTS = os.environ.get("LP1FX_SPLIT_JOINTS", "1") == "1"   # Cine2 2026-11-24 (0 = the 11-24 majority joint)
 # Cine3 2026-11-24: the instance group per set key (records) and per group key (actor emitters); 0 = Cine2's one group
 # per record (its last mGroupNo), emitters all instances
@@ -139,7 +148,8 @@ SPLIT_JNT_RECORDS = os.environ.get("LP1FX_SPLIT_JNT_RECORDS", "1") == "1"   # Ci
 TRANS_SETS = os.environ.get("LP1FX_TRANS_SETS", "0") == "1"   # Cine3 2026-11-24: 1 = an effect record's set is off while its Trans is 0 (test: LP2 already hides a Trans-0 effect unit, d22x01 f843 eye glow; it keeps simulating it)
 KEEP_FIELDS = {"uEffectEdit": {"mpSetDataList"}, "uEffectGenerator": {"mpSetDataList"}}   # despite DROP_FIELDS["*"]
 KEEP_ONLY = {"uToneMapFilter": {"Move", "Trans", "Fix", "mBloomThreshold", "mBloomOffset", "mBloomColor"}}
-RENAME = {("uToneMapFilter", "mBloomThreshold"): "mBloomThrethold", ("uToneMapFilter", "mBloomOffset"): "mBloomDispersion",
+RENAME = {("uMotionBlurFilter", "mSBLimit"): "mOBLimit", ("uMotionBlurFilter", "mSamplingLevel"): "mSampleLevel",   # Cine9 2026-12-02
+          ("uToneMapFilter", "mBloomThreshold"): "mBloomThrethold", ("uToneMapFilter", "mBloomOffset"): "mBloomDispersion",
           ("uEffectEdit", "mpSetDataList"): "mpEffectList", ("uEffectEdit", "mpModel"): "mpParent",
           ("uEffectEdit", "mJntNo"): "mParentNo", ("uEffectEdit", "mOffsetVec"): "mOfs",
           ("uEffectGenerator", "mpSetDataList"): "mpEffectList", ("uEffectGenerator", "mpModel"): "mpParent",
