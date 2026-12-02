@@ -49,4 +49,5 @@ struct Lp1Intermission {
 };
 Lp1Intermission Lp1IntermissionNow();
 void Lp1IntermissionStart(const char* who);   // START MISSION picked (UI thread or door): the game thread loads it
+void Lp1IntermissionSkip();                   // Sound12 2026-12-02: the text was shown at once (its sounds: one 27, then 28)
 bool Lp1IntermissionTest(int mission);        // door test: show the screen for a mission now (0 = close it)
