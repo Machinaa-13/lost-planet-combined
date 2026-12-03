@@ -688,7 +688,8 @@ class Converter:
             # rainbow ribbon. REFRACT_WHITE draws it as colour x the cell's alpha instead (texture_white)
             return None, "type 1 trail with LP1's refraction technique (renderFlags 0x400)"
         modes = ((0, 1) if PT.TRAIL1 else (0,)) + \
-            ((2,) if TRAIL2 == "all" or (TRAIL2 == "demo" and getattr(self, "demo_sets", False)) else ())   # Cine9 2026-12-02
+            ((2,) if TRAIL2 == "all" or (TRAIL2 == "demo" and (getattr(self, "demo_sets", False) or
+                                                     getattr(self, "trail2_sets", False))) else ())   # Cine9 2026-12-02; Fx4: + trail2_sets (lp1_fxtwin.py bullet-hit sparks)
         if t == 1 and trails_lp2 and not force_sprite and el.b[el.o + 0xB1] not in modes:   # Flake4 2026-11-08 (Puff 2026-11-24: mode 1)
             # LP1 build modes 1 (a fixed polyline from the element's points, 0x004E3730) and 2 (0x004E3920) differ from
             # LP2's modes of the same number (LP2 mode 1 reads a 0x6C-byte parameter block at draw +0x1B0 and crashed
@@ -844,7 +845,8 @@ class Converter:
         L.setf(d, 0x058, "f", frame_speed)
         L.setf(d, 0x05C, "f", 0.0)
         refract = t == 1 and el.f(0x78, "I") & 0x400   # Flake4 2026-11-08: see texture_white
-        sqc = (SRCCOLOR == "all" or (SRCCOLOR == "demo" and getattr(self, "demo_sets", False))) and not refract and \
+        sqc = (SRCCOLOR == "all" or (SRCCOLOR == "demo" and getattr(self, "demo_sets", False)) or
+               getattr(self, "srccolor_sq", False)) and not refract and \
             b[o + 0xAC] + 1 == D3D_SRCCOLOR and b[o + 0xAD] + 1 == D3D_ONE and b[o + 0xAE] + 1 != 3 and t not in PT.TYPES   # Cine9 2026-12-02
         L.setf(d, 0x070, "s64", (self.texture_white if refract else self.texture_sq if sqc and SRCCOLOR_TEX else self.texture)(el.textures[0]) if el.textures and t not in PT.TYPES else "")   # Puff 2026-11-24: not for 5 / 15
         if sqc:   # Cine9 2026-12-02: LP1 SRC_COLOR / ONE with the square baked in (see SRCCOLOR)

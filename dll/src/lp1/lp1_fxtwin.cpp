@@ -119,7 +119,10 @@ bool ReqEfl(u8* prov, unsigned idx, int sub, char* out, size_t n, int* groups) {
 enum Mode { M_MUZZLE, M_AT, M_ON, M_DROP };
 struct Foot { std::string cls, lp1; int g = -1, mat = 0; unsigned n = 0, none = 0, fails = 0; };
 std::vector<Foot> g_feet;   // twin.txt "foot <class> <LP1 set> [g=<n>] [mat=<arg>]": an Akrid's foot plant
-struct Rule { std::string lp2, cls, lp1; Mode mode = M_AT; int g = -1, g2 = -1, mat = -1, idx = -1, gi = -1; bool ok = false; unsigned hits = 0, fails = 0, none = 0; };
+// hit=unit / hit=scene (Fx4): LP1 makes different sets for a shell hitting a unit (uShellEffect00::vfunc_42: sh0001
+// group 0) and the scene (vfunc_43: sh0003 group 1, the surface's material variant, along the surface normal); LP2 asks
+// the same list from both, uShell00::vfunc_93 0x00DEB4B0 (unit) and vfunc_94 0x00DEC8A0 (scene, hooked below)
+struct Rule { std::string lp2, cls, lp1; Mode mode = M_AT; int g = -1, g2 = -1, mat = -1, idx = -1, gi = -1, hit = -1; bool ok = false; unsigned hits = 0, fails = 0, none = 0; };
 std::vector<Rule> g_rules;
 bool g_rulesRead = false, g_resLoaded = false;
 int g_on = 1;
@@ -164,6 +167,7 @@ void ReadRules() {
         if (const char* m = strstr(line, " mat=")) r.mat = atoi(m + 5);
         if (const char* m = strstr(line, " idx=")) r.idx = (int)strtol(m + 5, nullptr, 0);
         if (const char* m = strstr(line, " gi=")) r.gi = (int)strtol(m + 4, nullptr, 0);
+        if (const char* m = strstr(line, " hit=")) r.hit = strncmp(m + 5, "scene", 5) == 0 ? 1 : 0;
         g_rules.push_back(r);
     }
     fclose(f);
@@ -351,7 +355,7 @@ void Enqueue(Pending& p) {
     else InterlockedIncrement(&g_queueLost);
     ReleaseSRWLockExclusive(&g_pendLock);
 }
-bool Twin(const Rule& r, u8* owner, float* info, unsigned idx, bool main) {
+bool Twin(const Rule& r, u8* owner, float* info, unsigned idx, bool main, const float* normal = nullptr) {
     if (r.mode == M_DROP) { InterlockedIncrement(&g_dropped); return true; }
     if (!r.ok) return false;   // its LP1 file is not installed: LP2's effect
     float pos[3] = {}, dir[3] = {0, 0, 1};
@@ -364,6 +368,7 @@ bool Twin(const Rule& r, u8* owner, float* info, unsigned idx, bool main) {
         if (!IsUnit(parent)) parent = nullptr;   // info +0x5C is not always a unit
         uint32_t jw = 0xFFFFFFFF; Rd(info + 0xB, &jw); if (jw < 256) joint = (int)jw;   // info +0x2C: parent joint (-1: none)
     }
+    if (normal) for (int k = 0; k < 3; k++) dir[k] = normal[k];   // a scene hit: LP1 points the set along the surface normal
     if (main) return Do(r, owner, parent, pos, dir, joint, idx);
     Pending p;
     p.rule = (int)(&r - g_rules.data()); p.idx = idx; p.joint = joint; p.t = door::Now();
@@ -416,6 +421,34 @@ bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int jo
     return false;   // the LP1 file is missing: LP2's effect rather than nothing
 }
 
+// Fx4: uShell00::vfunc_94 0x00DEC8A0 = a shell hits the scene (thiscall (pos, normal, attribute, material, hit record),
+// RET 0x14; LP2's twin of LP1 uShellEffect00::vfunc_43, called from FUN_00e4b790 when the hit record +0x3D5 is set, else
+// vfunc_93 = a unit). Its effect requests (0x00843C40 on this thread, inside the call) are the scene hits; the normal
+// is kept for the LP1 set's direction.
+struct SceneHit { int depth = 0; float n[3] = {0, 1, 0}; bool hasN = false; };
+thread_local SceneHit t_scene;
+volatile LONG g_sceneHits = 0, g_sceneNoNormal = 0;
+float g_lastScene[6] = {};   // door fxtwin status: the last scene hit's position + normal
+constexpr uintptr_t kShellHitScene = 0x00DEC8A0;
+using ShellHitScene_t = void(__fastcall*)(u8* self, void* edx, float* pos, float* nrm, unsigned attr, unsigned mat, void* rec);
+ShellHitScene_t oShellHitScene = nullptr;
+void __fastcall hkShellHitScene(u8* self, void* edx, float* pos, float* nrm, unsigned attr, unsigned mat, void* rec) {
+    SceneHit saved = t_scene;
+    t_scene.depth = saved.depth + 1;
+    float n[3];
+    t_scene.hasN = nrm && Rd(nrm, &n[0]) && Rd(nrm + 1, &n[1]) && Rd(nrm + 2, &n[2]) && std::isfinite(n[0]) && std::isfinite(n[1]) && std::isfinite(n[2]);
+    if (t_scene.hasN) {
+        float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        t_scene.hasN = l > 0.5f && l < 1.5f;
+        if (t_scene.hasN) for (int k = 0; k < 3; k++) t_scene.n[k] = n[k] / l;
+    }
+    if (!g_stage.empty()) { InterlockedIncrement(&g_sceneHits); if (!t_scene.hasN) InterlockedIncrement(&g_sceneNoNormal); }
+    if (pos) { Rd(pos, &g_lastScene[0]); Rd(pos + 1, &g_lastScene[1]); Rd(pos + 2, &g_lastScene[2]); }
+    for (int k = 0; k < 3; k++) g_lastScene[3 + k] = t_scene.n[k];
+    oShellHitScene(self, edx, pos, nrm, attr, mat, rec);
+    t_scene = saved;
+}
+
 void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag) {
     if (g_stage.empty() || !prov || (idx & 0xFFFF) == 0xFFFF) { oReq(mgr, edx, owner, prov, idx, sub, info, flag); return; }
     InterlockedIncrement(&g_reqs);
@@ -431,8 +464,9 @@ void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, i
         for (Rule& r : g_rules) {
             if ((r.lp2 != lp2 && r.lp2 != "*") || (r.cls != "*" && _stricmp(r.cls.c_str(), cls) != 0)) continue;
             if (r.idx >= 0 && (unsigned)r.idx != (idx & 0xFFFF)) continue;
+            if (r.hit >= 0 && r.hit != (t_scene.depth > 0 ? 1 : 0)) continue;
             if (!main) InterlockedIncrement(&g_offThread);
-            done = Twin(r, owner, info, idx, main) || done;
+            done = Twin(r, owner, info, idx, main, r.hit == 1 && t_scene.hasN ? t_scene.n : nullptr) || done;
         }
     }
     {
@@ -637,7 +671,8 @@ void Lp1FxTwinInstall() {
     ReadIni();
     Lp1MissionAddHook(&kHook);
     bool ok = HookCode((void*)kReq, (void*)hkReq, (void**)&oReq, "LP2 effect request 0x00843C40 (LP1 unit / weapon effects, Fx3)");
-    Log("lp1 fxtwin: %s ([LP1Test] FxTwin=%d)", ok ? "hooked" : "NOT hooked", g_on);
+    bool sh = HookCode((void*)kShellHitScene, (void*)hkShellHitScene, (void**)&oShellHitScene, "uShell00::vfunc_94 0x00DEC8A0 (shell hits the scene: LP1 sh0003 by material, Fx4)");
+    Log("lp1 fxtwin: %s, scene hits %s ([LP1Test] FxTwin=%d)", ok ? "hooked" : "NOT hooked", sh ? "hooked" : "NOT hooked", g_on);
 }
 
 namespace door {
@@ -685,12 +720,16 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
         float p[3] = {};
         if (me) { Rd((u8*)me + 0x30, &p[0]); Rd((u8*)me + 0x34, &p[1]); Rd((u8*)me + 0x38, &p[2]); }
         float d[3] = {0, 1, 0};
+        if (args.size() >= 5) for (int k = 0; k < 3; k++) p[k] = (float)atof(args[2 + k].c_str());   // Fx4: test <efl> [x y z [dx dy dz]]
+        if (args.size() >= 8) for (int k = 0; k < 3; k++) d[k] = (float)atof(args[5 + k].c_str());
         j["spawned"] = me && SpawnAt("lpc\\fx\\twin\\" + args[1], (u8*)me, p, d) != nullptr;
     } else if (sub != "status") {
-        j["ok"] = false; j["error"] = "fxtwin [status] | census [reset] | reload | on | off | test <lp1 efl>"; return j;
+        j["ok"] = false; j["error"] = "fxtwin [status] | census [reset] | reload | on | off | test <lp1 efl> [x y z [dx dy dz]]"; return j;
     }
     j["enabled"] = g_on; j["stage"] = Json(g_stage); j["requests"] = (double)g_reqs; j["twinned"] = (double)g_twinned;
     j["dropped"] = (double)g_dropped; j["off_thread"] = (double)g_offThread;
+    j["scene_hits"] = (double)g_sceneHits; j["scene_no_normal"] = (double)g_sceneNoNormal;
+    { Json ls = Json::Array(); for (float v : g_lastScene) ls.push(Json((double)v)); j["scene_last"] = ls; }
     j["queued"] = (double)g_queued; j["queue_lost"] = (double)g_queueLost; j["children"] = (double)g_children.size(); j["orphans_ended"] = (double)g_orphans;
     Json rs = Json::Array();
     for (Rule& r : g_rules) {

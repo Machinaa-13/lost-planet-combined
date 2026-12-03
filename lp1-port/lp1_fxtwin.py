@@ -40,7 +40,13 @@ TWINS = [
     ("sht_wp01_and_machinegun_muzl", "*", "drop", "-", [], "", "LP1 makes one set per shot (wp0100)"),
     # bullet hits the scene: uShellEffect00::vfunc_42 0x00908880 -> 0x0067EAA0(0x3000019 / 0x300001A, hit, dir)
     # -> sh0001 group 0, material -1 (2 instances); water 0x3000044 / 45 (no water on M0 / M1)
-    ("grn_sh0000_and_masgun", "*", "at", "sh0001", [0], "g=0", "uShellEffect00::vfunc_42 0x00908880"),
+    ("grn_sh0000_and_masgun", "*", "at", "sh0001", [0], "g=0 hit=unit", "uShellEffect00::vfunc_42 0x00908880 (unit hit)"),
+    # Fx4: a hit on the SCENE (LP1 uShellEffect::vfunc_41 0x00905B50: hit record +0x3CD = stage ray hit and no unit ->
+    # slot +0xAC = uShellEffect00::vfunc_43 0x00908D70, with the surface normal +0x390 and the triangle's material
+    # +0x3AC) -> 0x0067ECE0(0x40000D0 (sh0003) / 0x40000CE (sh0002, attribute bit 0; same instances), material): switch
+    # byte 0x1B = group 1, variant materialVariant(m, 0): spark streaks (type-1 trails) + puffs per surface. LP2 asks the
+    # same list from uShell00::vfunc_94 0x00DEC8A0 (scene; lp1_fxtwin.cpp hooks it for the normal) and vfunc_93 (unit)
+    ("grn_sh0000_and_masgun", "*", "at", "sh0003", [1], "g=1 mat=0 hit=scene", "uShellEffect00::vfunc_43 0x00908D70 (scene hit)"),
     # --- Akrid weak-point bursts: 0x007BB320 -> 0x0067E620(kind, ..., T-ENG amount + byte): ids 0x1E + 4 x kind + size
     # (size 0..3 by amount <= 100 / < 200 / < 300 / more); kind 2 = ak__0a / 0b / 0c / 0d (XS / S / M / L), at the hit
     # shape's joint, direction = -(shape normal); 0x007BB450 (uAk09 core: 0x27 ak__0b, 0x28 ak__0c with shape flag 0x70)
@@ -117,6 +123,9 @@ TWINS = [
     ("*", "uOm862e", "drop", "-", [], "idx=7", "LP1: om__0030..32 / om863301 from the contact (DUST)"),
 ]
 
+# Fx4: sets converted with LP1's spark look (build-mode-2 trails, SRC_COLOR / ONE squared; see convert)
+SPARK_SETS = {"sh0001", "sh0003"}
+
 # Akrid foot plants (lp1_fxtwin.cpp chains LP2's foot contact, uCharacterBase::vfunc_332, per class): LP1 motion foot
 # event -> 0x00715A80 -> id from the class's vfunc_225 -> 0x0067ECE0(id, floor material) -> variant (material, 0)
 # (LP2 class, LP1 set, group, LP1 source)
@@ -155,6 +164,10 @@ def convert(out, log=print):
                      "twin %s %s %s %s  # %s" % (lp2, cls, mode, lp1, src))
         if mode == "drop":
             continue
+        # Fx4: the bullet-hit sets keep LP1's look: build-mode-2 spark trails (Cine9's port) and SRC_COLOR / ONE
+        # with the square baked in (Cine9's texture_sq) instead of LP2's pale index 2
+        cv.trail2_sets = lp1 in SPARK_SETS and os.environ.get("LP1FXTWIN_TRAIL2", "1") != "0"
+        cv.srccolor_sq = lp1 in SPARK_SETS and os.environ.get("LP1FXTWIN_SQ", "1") != "0"
         esl = "effect" + B + "sl_" + lp1[:2].upper() + B + lp1
         d = cv.find(X.T_ESL, esl)
         if not d:
@@ -188,6 +201,7 @@ def convert(out, log=print):
                 continue
             cv.write(X.PREFIX + "twin" + B + name + ".efl", L.build(X.draw_order(els)))
             log("twin %-14s %s group %s material %s: %d elements" % (name, esl, g, v, len(els)))
+    cv.trail2_sets = cv.srccolor_sq = False
     rules.append("# foot <LP2 class> <LP1 set> [g=<n>] mat=0: an Akrid's foot plant, variant by LP1's floor material")
     for cls, lp1, g, src in FEET:
         esl = "effect" + B + "sl_AK" + B + lp1
