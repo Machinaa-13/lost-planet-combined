@@ -28,6 +28,7 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
 Json LightsCommand(const std::vector<std::string>& args, const std::string& agent);  // Lumen2 2026-11-03: src\lp1\lp1_lights.cpp
 Json InteriorCommand(const std::vector<std::string>& args, const std::string& agent);  // Lumen3 2026-11-06: src\lp1\lp1_interior.cpp
 Json DemoFogCommand(const std::vector<std::string>& args, const std::string& agent);  // Fog 2026-11-24: src\lp1\lp1_demofog.cpp
+Json DemoPostCommand(const std::vector<std::string>& args, const std::string& agent);  // Cine9 2026-12-02: src\lp1\lp1_demopost.cpp
 Json FxCommand(const std::vector<std::string>& args, const std::string& agent);  // Flake 2026-11-04: src\lp1\lp1_fx.cpp
 Json ZoneColorCommand(const std::vector<std::string>& args, const std::string& agent);
 Json SnowFeelCommand(const std::vector<std::string>& args, const std::string& agent);  // SnowFeel 2026-11-28: src\lp1\lp1_snowfeel.cpp
@@ -323,6 +324,7 @@ Json Handle(const Json& req) {
     if (cmd == "zonecolor") return ZoneColorCommand(args, agent);  // Geo 2026-11-26: LP1 zone effect colour (src\lp1\lp1_zonecolor.cpp)
     if (cmd == "lights") return LightsCommand(args, agent);  // Lumen2 2026-11-03: LP1 look (src\lp1\lp1_lights.cpp)
     if (cmd == "demofog") return DemoFogCommand(args, agent);  // Fog 2026-11-24: LP1 cut-scene fog (src\lp1\lp1_demofog.cpp)
+    if (cmd == "demopost") return DemoPostCommand(args, agent);  // Cine9 2026-12-02: LP1 cut-scene post filters (src\lp1\lp1_demopost.cpp)
     if (cmd == "interior") return InteriorCommand(args, agent);  // Lumen3 2026-11-06: LP1 filter inside (src\lp1\lp1_interior.cpp)
     if (cmd == "mission") return MissionCommand(args, agent);  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission_door.cpp)
     if (cmd == "dev" || cmd == "party") return DevRoomCommand(cmd, args, agent);  // Lab 2026-11-03: src\dev\devroom.cpp
