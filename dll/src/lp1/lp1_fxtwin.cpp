@@ -117,6 +117,8 @@ struct Rule { std::string lp2, cls, lp1; Mode mode = M_AT; int g = -1, g2 = -1, 
 std::vector<Rule> g_rules;
 bool g_rulesRead = false, g_resLoaded = false;
 int g_on = 1;
+int g_offSteps = 1;   // [LP1Test] FxOffscreenSteps (below)
+extern int g_offMask;
 std::string g_stage;
 DWORD g_mainThread = 0;
 volatile LONG g_reqs = 0, g_twinned = 0, g_dropped = 0, g_offThread = 0;
@@ -124,6 +126,10 @@ volatile LONG g_reqs = 0, g_twinned = 0, g_dropped = 0, g_offThread = 0;
 void ReadIni() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"FxTwin", 1, ini.c_str());
+    g_offSteps = GetPrivateProfileIntW(L"LP1Test", L"FxOffscreenSteps", 1, ini.c_str());
+    wchar_t mb[32] = {};
+    GetPrivateProfileStringW(L"LP1Test", L"FxOffscreenStepsMask", L"0x800", mb, 32, ini.c_str());
+    g_offMask = (int)wcstol(mb, nullptr, 0) & 0x4800;
 }
 void ReadRules() {
     g_rules.clear();
@@ -536,12 +542,45 @@ void DustNow(int kind, u8* self, float p[3]) {
     if (SpawnAt(e, self, p, up)) InterlockedIncrement(&g_dust);
 }
 
+// ---- steps of units off screen (Squad12's finding). LP2's per-frame uCharacterBase::vfunc_51 0x009D2050 runs the foot
+// test (vtable +0x3B0 = slot 236, between 0x009C6CB0 / 0x009C8200) only for a live unit whose cUnit +4 has both 0x800
+// (drawn) and 0x4000 (in view this frame): an Akrid or squad member off screen makes no foot contact, so no footstep
+// SE (lp1_unitsfx), no step puff (lp1_snowfeel) and no foot set (above). LP1 asks every unit's steps. On LP1 stages the
+// test's mask (AND EAX, 0x4800 / CMP EAX, 0x4800 at 0x009D2069 / 0x009D206E) becomes 0x800: every live, drawn unit,
+// in view or not (units hidden with the draw bit stay silent). One byte each (atomic), put back when the stage goes.
+// [LP1Test] FxOffscreenSteps=1 (0 = LP2's rule), FxOffscreenStepsMask=0x800 (0 = every live unit, also undrawn ones).
+int g_offMask = 0x800;
+u8 g_offByte = 0x48;   // the mask's second byte in the code now (0x48 = LP2's 0x4800)
+bool g_offPatched = false;
+bool PatchByte(uintptr_t at, u8 value) {
+    u8 cur = 0;
+    if (!Rd((void*)at, &cur)) return false;
+    if (cur == value) return true;
+    if (cur != 0x48 && cur != 0x08 && cur != 0x00) { Log("lp1 fxtwin: 0x%08X is 0x%02X (not LP2's 0x48): off-screen steps not patched", (unsigned)at, cur); return false; }
+    DWORD old = 0;
+    if (!VirtualProtect((void*)at, 1, PAGE_EXECUTE_READWRITE, &old)) return false;
+    *(volatile u8*)at = value;
+    VirtualProtect((void*)at, 1, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), (void*)at, 1);
+    return true;
+}
+void OffscreenSteps(bool on) {
+    u8 to = on ? (u8)((g_offMask >> 8) & 0x48) : 0x48;
+    if (to == g_offByte) { g_offPatched = to != 0x48; return; }
+    bool a = PatchByte(0x009D206B, to), b = a && PatchByte(0x009D2070, to);
+    if (a && !b) PatchByte(0x009D206B, g_offByte);
+    if (a && b) g_offByte = to;
+    g_offPatched = g_offByte != 0x48;
+    Log("lp1 fxtwin: steps of off-screen units %s (uCharacterBase::vfunc_51 mask 0x%X)", g_offPatched ? "on" : "off", (unsigned)g_offByte << 8);
+}
+
 void OnLoad(const char* stage) {
     ReadIni();
     g_stage = stage ? stage : "";
     g_mainThread = GetCurrentThreadId();
     ReadRules();
     g_files.clear();
+    OffscreenSteps(g_offSteps > 0);
     bool fl = LoadFloor(g_stage);
     g_resLoaded = false;   // lp1_fx keeps loaded res lists; this only re-asks once per stage
     for (Rule& r : g_rules) {
@@ -579,6 +618,7 @@ void OnUnload(const char*) {
         Log("lp1 fxtwin: %s unloaded: %ld requests, %ld twinned (%u ok / %u failed), %ld dropped, %ld off-thread", g_stage.c_str(), g_reqs, g_twinned, h, f, g_dropped, g_offThread);
     }
     g_stage.clear();
+    OffscreenSteps(false);
     g_children.clear();   // the area frees its units itself
     AcquireSRWLockExclusive(&g_pendLock); g_pending.clear(); ReleaseSRWLockExclusive(&g_pendLock);
 }
@@ -601,6 +641,11 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
     j["ok"] = true;
     if (sub == "on" || sub == "off") g_on = sub == "on" ? 1 : 0;
     else if (sub == "reload") { ReadIni(); g_rulesRead = false; }
+    else if (sub == "steps" && args.size() > 1) {   // steps on | off | <mask: 0x800 drawn units, 0 every live unit>
+        std::string v = door::Lower(args[1]);
+        if (v != "on" && v != "off" && v != "1" && v != "0") g_offMask = (int)strtol(v.c_str(), nullptr, 0) & 0x4800;
+        OffscreenSteps(!g_stage.empty() && v != "off" && v != "0");
+    }
     else if (sub == "census") {
         bool reset = args.size() > 1 && door::Lower(args[1]) == "reset";
         std::vector<std::pair<std::string, Seen>> v;
@@ -653,7 +698,7 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
         _snprintf_s(b, _TRUNCATE, "foot %s -> %s (%u ok, %u failed, %u nothing for the floor)", ft.cls.c_str(), ft.lp1.c_str(), ft.n, ft.fails, ft.none);
         fs.push(Json(std::string(b)));
     }
-    j["feet"] = fs; j["dust_contacts"] = (double)g_dustSeen; j["dust"] = (double)g_dust; j["dust_none"] = (double)g_dustNone; j["foot_calls"] = (double)g_footCalls; j["foot_vtables"] = (double)g_footOrig.size();
+    j["feet"] = fs; j["dust_contacts"] = (double)g_dustSeen; j["dust"] = (double)g_dust; j["dust_none"] = (double)g_dustNone; j["offscreen_steps"] = g_offPatched; j["offscreen_mask"] = (double)((unsigned)g_offByte << 8); j["foot_calls"] = (double)g_footCalls; j["foot_vtables"] = (double)g_footOrig.size();
     return j;
 }
 }  // namespace door
