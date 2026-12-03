@@ -212,6 +212,11 @@ struct Member {
     bool vsMoving = false;
     double vsLegAt = 0;
     float slide = 0.f;                       // Squad5 2026-11-25: walk speed (cm/s) we move it at ourselves (0 = its acts move it)
+    // Squad12 2026-12-02: the squad VS's LP1 fight after 13/26 (VsFightFrame)
+    bool vf = false;                         // started
+    int vfStep = 0, vfPhase = 0, vfRounds = 0; // program step, phase in it, uVs04's strafe rounds left
+    double vfUntil = 0, vfLog = 0;
+    unsigned vfShots = 0;
     double stuckSince = 0;                   // Squad3 2026-11-24: blocked since (the fallback)
     bool holdAfterJump = false;              // Squad9 2026-11-29: a script jump from Hold: hold where it lands
     double settleUntil = 0;                  // Squad3 2026-11-24: stopping after a move, brain back after
@@ -677,6 +682,107 @@ const VsRoute kVsRoutes[] = {
     {7, {{689.f, 1722.f, -53411.f}, false}, {{{670.f, 67.f, -50647.f}, true}, {{3184.f, 56.f, -51500.f}, false}}, 0.f, 150.f, 10.f},  // uVs04
 };
 int g_vsRoute = 1;   // [LP1Test] SquadVsRoute
+// Squad12 2026-12-02 (parity s223-SQ13): the squad VS's own fight after 13/26 (LP1 work\scratch\squad3\vs_scripts.txt;
+// points: cThinkNpcVs08::vfunc_22 0x006E2930 constants; same teleport tour LP1x / ours, work\scratch\squad12\end_tour1\).
+// LP1 uVs08 (0x00C74F60): search + pick the Akrid in target slot 3, then per step: move target = point[reg1] (cmd 0xB),
+// ACTW 0x1B00 (dash there), hold reg2 frames (C74C90: firing slots 0 + 1 aimed +500 cm unless cond 3; C74C30: not),
+// ACT 0x8400, then stand reg2' frames (C74DB0 firing / C74DEC not). Intro 4, 8, 6, 7, 4, then 5, 6, 5, 4 forever. LP1x:
+// dashes across the hall x 539..4611 every 3-6 s. LP1 uVs04 (0x00C74A30): pick, fire, 30 frames walking back from the
+// target (cThink cmd 0x60000002 0x800 = 180 deg off the line to it), then 2-4 rounds of (fire, 10 frames back, fire,
+// 10 frames to the side 90 / 270 deg at random), ACT 0xB00; forever. LP1x: walks in an ~8 m patch facing Green Eye.
+// Ours handed both back to LP2's VS brain: uVs04 stood, uVs08 stood 15 s then went off west.
+int g_vsFight = -1;   // [LP1Test] SquadVsFight
+void StartMove(Member& m, const float goal[3], bool run);
+struct VfStep { int pt; int hold; bool holdFire; int stand; bool standFire; };
+const float kVs08Pts[9][3] = {{254, 1721, -53100}, {1500, 69, -49606}, {2510, 63, -49235}, {2600, 63, -52000},
+                              {100, 90, -48800}, {3000, 90, -48800}, {5500, 90, -48800}, {1800, 56, -50000}, {4000, 56, -50000}};
+const VfStep kVs08Intro[] = {{4, 40, false, 10, false}, {8, 40, false, 5, true}, {6, 50, false, 120, true}, {7, 60, true, 50, false},
+                             {4, 40, false, 10, true}};
+const VfStep kVs08Loop[] = {{5, 40, true, 90, true}, {6, 50, true, 90, true}, {5, 40, true, 60, true}, {4, 60, true, 90, true}};
+void VsFire(Member& m, u8* tgt) {   // LP1 C74BE0: aim +500 cm, fire slot 0, aim +500 cm, fire slot 1 (the gun's own cycle gates it)
+    float t[3];
+    if (!tgt || !Pos(tgt, t) || !m.pausedThink) return;
+    float aim[4] = {t[0], t[1] + 500.f, t[2], 0.f};
+    for (int i = 0; i < 4; i++) Wr(m.unit + 0x1600 + i * 4, aim[i]);
+    for (int s = 0; s < 2; s++) for (int i = 0; i < 4; i++) Wr(m.unit + 0x1480 + s * 0x10 + i * 4, aim[i]);
+    for (int s = 0; s < 2; s++) {
+        unsigned char before = 0, after = 0;
+        Rd(m.unit + 0x1643, &before);
+        if (SafeFire(m.pausedThink, m.unit, s)) { Rd(m.unit + 0x1643, &after); if ((after & ~before) & (1 << s)) m.vfShots++; }
+    }
+}
+// one frame of the fight; true = it owns the VS this frame
+bool VsFightFrame(Member& m, float dt, double now) {
+    if (g_vsFight < 0) g_vsFight = GetPrivateProfileIntW(L"LP1Test", L"SquadVsFight", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    if (!g_vsFight || (m.recordId != 5 && m.recordId != 7)) return false;
+    float p[3];
+    if (!Pos(m.unit, p)) return false;
+    u8* tgt = FindAkrid(p, 10000.f);
+    if (!m.vf) {
+        m.vf = true; m.vfStep = 0; m.vfPhase = 0; m.vfUntil = 0; m.vsMoving = false;
+        PauseBrain(m);
+        WeaponTick(m.unit);
+        Event("VS #%d (LP1 %s): 13/26: LP1's fight program starts (target %p)", m.recordId, m.recordId == 5 ? "uVs08" : "uVs04", tgt);
+    }
+    if (!m.driving) PauseBrain(m);
+    WeaponTick(m.unit);
+    float t[3] = {};
+    bool hasT = tgt && Pos(tgt, t);
+    float toT = hasT ? atan2f(t[0] - p[0], t[2] - p[2]) * 180.f / kPi : YawOf(m.unit);
+    if (m.recordId == 5) {   // uVs08: dash / hold / stand over its points
+        const int nIntro = (int)(sizeof(kVs08Intro) / sizeof(kVs08Intro[0])), nLoop = (int)(sizeof(kVs08Loop) / sizeof(kVs08Loop[0]));
+        const VfStep& st = m.vfStep < nIntro ? kVs08Intro[m.vfStep] : kVs08Loop[(m.vfStep - nIntro) % nLoop];
+        if (m.vfPhase == 0) {   // ACTW 0x1B00: the dash
+            if (!m.vsMoving) {
+                m.slide = 900.f; m.straight = m.kinematic = true; m.kinSet = false; m.arriveR = 150.f;
+                StartMove(m, kVs08Pts[st.pt], true);
+                m.pathTried = false; m.vsMoving = true; m.vfUntil = now + 6.0;
+            }
+            int r = DriveStep(m, dt, now);
+            if (r == 1 || r == 2 || now > m.vfUntil) {
+                m.vsMoving = false; m.straight = m.kinematic = false; m.arriveR = 0.f; m.slide = 0.f;
+                SafeReq(m.unit, 0, 0);
+                m.vfPhase = 1; m.vfUntil = now + st.hold / 30.0;
+            }
+        } else {
+            TurnToward(m, toT, dt, 180.f);
+            bool fire = m.vfPhase == 1 ? st.holdFire : st.standFire;
+            if (fire && hasT) VsFire(m, tgt);
+            if (now >= m.vfUntil) {
+                if (m.vfPhase == 1) { m.vfPhase = 2; m.vfUntil = now + st.stand / 30.0; }   // ACT 0x8400, then stand
+                else { m.vfPhase = 0; m.vfStep++; }
+            }
+        }
+    } else {   // uVs04: strafe segments facing the target
+        // phase 0 = 30 frames back; then rounds: 1 = 10 back, 2 = 10 to the side; 3 = end (ACT 0xB00) -> 0
+        if (now >= m.vfUntil) {
+            if (m.vfPhase == 0 && m.vfUntil > 0) { m.vfPhase = 1; m.vfRounds = 2 + rand() % 3; }
+            else if (m.vfPhase == 1) m.vfPhase = 2;
+            else if (m.vfPhase == 2) { m.vfPhase = --m.vfRounds > 0 ? 1 : 3; }
+            else if (m.vfPhase == 3) m.vfPhase = 0;
+            float seg = m.vfPhase == 0 ? 1.0f : m.vfPhase == 3 ? 0.5f : 0.333f;
+            m.vfUntil = now + seg;
+            float dir = toT + 180.f;   // 0x800: away from the target
+            if (m.vfPhase == 2) dir = toT + ((rand() & 1) ? 90.f : 270.f);
+            if (m.vfPhase == 3) { m.vsMoving = false; SafeReq(m.unit, 0, 0); }
+            else {
+                float r = dir * kPi / 180.f, d = 150.f * seg;
+                float g[3] = {p[0] + sinf(r) * d, p[1], p[2] + cosf(r) * d};
+                m.slide = 150.f; m.straight = m.kinematic = true; m.kinSet = false; m.arriveR = 20.f;
+                StartMove(m, g, false);
+                m.pathTried = false; m.vsMoving = true;
+            }
+            if (hasT) VsFire(m, tgt);   // C74990 at each segment's start
+        }
+        if (m.vsMoving) { int r = DriveStep(m, dt, now); if (r == 1 || r == 2) m.vsMoving = false; }
+        TurnToward(m, toT, dt, 180.f);
+    }
+    if (now - m.vfLog > 10.0) {
+        m.vfLog = now;
+        Event("VS #%d fight: step %d phase %d at %.0f %.0f %.0f, %u shots", m.recordId, m.vfStep, m.vfPhase, p[0], p[1], p[2], m.vfShots);
+    }
+    return true;
+}
 void StartMove(Member& m, const float goal[3], bool run);
 void VsFrame(Member& m, float dt, double now) {
     if (!g_vsRoute || g_stage != "s223") return;
@@ -701,6 +807,7 @@ void VsFrame(Member& m, float dt, double now) {
         Event("VS #%d (LP1 %s) %s to %.0f %.0f %.0f (LP1 cThinkNpcVs script, %s)", m.recordId, m.recordId == 5 ? "uVs08" : "uVs04",
               l.run ? "runs" : "walks", l.p[0], l.p[1], l.p[2], m.vsLeg == 1 ? "13/21" : "13/8: moving to intercept");
     }
+    if (m.vsLeg >= 2 && Lp1MissionTest(13, 26) && VsFightFrame(m, dt, now)) return;   // Squad12 2026-12-02: LP1's fight after 13/26
     if (!m.vsMoving) return;
     int s = DriveStep(m, dt, now);
     // blocked (often by the other VS on the same way): keep at it for up to 25 s per leg, planning again each time
