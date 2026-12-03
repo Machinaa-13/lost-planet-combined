@@ -17956,7 +17956,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009c88d0,82,FUN_009c88d0,,DEFAULT,0,188,2,0,,,game,default (no library evidence),,
 0x009c8930,5113,FUN_009c8930,,DEFAULT,0,12,0,0,,,game,default (no library evidence),,
 0x009c9d40,395,FUN_009c9d40,,DEFAULT,0,1,7,0,,uCharacterBase::execAreaOverMove | %s() : mpParent is not NULL. DTI = %s ,game,default (no library evidence),,
-0x009c9ed0,761,FUN_009c9ed0,,DEFAULT,0,19,1,0,,,game,default (no library evidence),,
+0x009c9ed0,761,freezeStep,uCharacterBase,USER_DEFINED,0,19,1,0,,,game,default (no library evidence),,
 0x009ca1d0,1285,vfunc_321,uCharacterBase,USER_DEFINED,0,1,10,886,Info:LPC MT DTI,,game,MT vtable uEventModel slot 321,Enemy,all 1 callers are Enemy
 0x009ca7a0,761,vfunc_322,uCharacterBase,USER_DEFINED,0,0,2,886,Info:LPC MT DTI,,game,MT vtable uEventModel slot 322,,
 0x009caba0,393,FUN_009caba0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
@@ -19550,7 +19550,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00a6e170,166,vfunc_52,uAk40,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uAk40 slot 52,Enemy,class uAk40
 0x00a6e220,103,vfunc_53,uAk40,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,,game,MT vtable uAk40 slot 53,Enemy,class uAk40
 0x00a6e290,162,actDie,uAk40,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
-0x00a6e340,155,FUN_00a6e340,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00a6e340,155,armDeathFreeze,uAk40,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a6e3e0,95,vfunc_165,uAk40,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT vtable uAk40 slot 165,Enemy,class uAk40
 0x00a6e440,148,FUN_00a6e440,,DEFAULT,0,1,8,0,,ak15 | model\ak\ak15\ak95 | motion\ak\ak15\ak15 | collision\ak\ak15\ak15,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a6e4e0,81,vfunc_41,uAk95,USER_DEFINED,0,0,5,1,Info:LPC MT DTI,,game,MT vtable uAk95 slot 41,Enemy,class uAk95
