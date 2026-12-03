@@ -122,7 +122,7 @@ def main():
     left = [f for f in os.listdir([d for d in [os.path.join(out, x) for x in os.listdir(out)] if os.path.isdir(d)][0])
             if not f.endswith(".done")]
     print("left in queue:", left)
-    assert set(fails) == {"scen:h.py"}, fails
+    assert set(fails) - t.main_fails == {"scen:h.py"}, fails   # k.py counts as main's (check_smoke subtracts it)
     assert any(f == "e.py" for f, _, _ in t.flaky)
     assert t.quarantine_hits == ["m.py"]
     assert "scen:k.py" in t.main_fails and seen["k.py"] == 1, (t.main_fails, seen)
