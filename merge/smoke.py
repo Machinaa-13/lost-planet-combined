@@ -449,6 +449,7 @@ class Smoke:
                 m = re.search(r"started pid (\d+)", l)
                 if m:
                     self.pid = int(m.group(1))
+                    t0 = time.time()   # Pipeline2: a wait for a copy slot (pool.py slot) doesn't eat the start-up timeouts
                     break
             if not self.pid:
                 pr.wait()

@@ -10,6 +10,9 @@ import csv, os, struct, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.dirname(HERE)
 ROOT = os.path.dirname(WORK)
+# Pipeline2 2026-12-02: inputs a converter needs that aren't in git (captures, hand-made files): the merge train and the
+# lead's install run converters from CLEAN checkouts (empty scratch\), so they go here, one folder for every checkout
+SHARED_INPUTS = os.path.join(ROOT, "shared-inputs")
 LP1_EXE = os.path.join(ROOT, "source-files", "LP1", "LostPlanetDX10.exe")
 LP2_EXE = os.path.join(ROOT, "source-files", "LP2", "LP2DX11.exe.unpacked.exe")
 
