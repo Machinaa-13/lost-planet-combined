@@ -1,7 +1,8 @@
 r"""Lumen12 2026-12-02 (s111-VI23): our Akrid on LP1 stages lit like LP1's, not near-black silhouettes.
 - lp1_akspec.py's table is loaded on the LP1 stage (LPC.log "extra table lpc\akrid\redirect_lp1_akspec.txt"), and with
-  uAk01 spiders alive no material with LP2's own ak01 words (fresnel -0.01 / bias 1.36 / power 50 / env 0.4: no
-  specular, no reflection) is left in memory (read-only scan of the copy's process).
+  uAk01 spiders alive only aArea_1_08.arc's own copy of LP2's ak01 materials (fresnel -0.01 / bias 1.36 / power 50 /
+  env 0.4: no specular, no reflection) is left in memory (2; 4 without the table) and LP1's neutral cube is referenced
+  (read-only scans of the copy's process).
 - env_mod's lights: a specular-only 0x2000 sun (uLight +0x2C = -1: b 0) with LP1's s111 attr-8 sun colour x 0.5 / 2
   (1.25, 0.99, 0.75) (by ratio: lp1_shadowlights dims it near the shadow lights), OBJ_Light diffuse only (+0x2C = 1: b 2), and no light left in LP2's human rig group 0x12000.
 Data: lp1_akspec.py (train --data), env_mod.py --stage s111 --area aArea_1_08 (manual)."""
@@ -66,10 +67,16 @@ def run(s):
     s.number("uAk01", n01)
     s.check("uAk01 spiders are alive", n01 > 0)
     pid = (s.call("status") or {}).get("pid")
+    # LP2's ak01 has 2 materials with these words; aArea_1_08.arc carries its own copy of the model (loaded with the
+    # area: 2 hits) and the units' copy came from uAk01.arc (2 more, measured 4 before lp1_akspec): with the table the
+    # units draw lpc\akrid\spec\ak01 (LP1's words + the cube), so only the area archive's 2 are left
     hits = _scan(int(pid), struct.pack("<4f", -0.01, 1.36, 50.0, 0.4)) if pid else None
+    cube = _scan(int(pid), b"lpc\\akrid\\spec\\lp1_env_CM") if pid else None
     s.number("lp2_ak01_materials", -1 if hits is None else len(hits))
-    s.check("no material with LP2's own ak01 words left (LP1's sheen words instead)", hits == [], hits=hits and
-            ["0x%08X" % a for a in hits[:4]])
+    s.number("cube_refs", -1 if cube is None else len(cube))
+    s.check("the spiders' ak01 is lp1_akspec's (only the area archive's own 2 LP2 ak01 materials left)",
+            hits is not None and len(hits) <= 2, hits=hits and ["0x%08X" % a for a in hits[:6]])
+    s.check("LP1's neutral reflection cube is referenced by the loaded Akrid models", bool(cube), refs=cube and len(cube))
     # the light half is env_mod's (a --manual install step): judged only once this copy's s111 env data has it
     rep = os.path.join(ROOT, "game", s.copy, "nativePC", "lpc", "s111", "env", "env_report.json")
     try:
