@@ -1001,6 +1001,7 @@ void Lp1MissionInstall() {
     { void Lp1VsModelsInstall(); Lp1VsModelsInstall(); }   // VsModel2 2026-11-26: LP1 models for uVs04 / uVs05 / uVsE3 (lp1_vsmodels.cpp), [LP1Test] Lp1VsModels
     { void Lp1ZoneColorInstall(); Lp1ZoneColorInstall(); }   // Geo 2026-11-26: LP1 SceneBox effect colour per zone (lp1_zonecolor.cpp), [LP1Test] ZoneEffectColor
     { void Lp1SnowFeelInstall(); Lp1SnowFeelInstall(); }   // SnowFeel 2026-11-28: snow on Wayne + kicked-up snow (lp1_snowfeel.cpp), [LP1Test] SnowFeel
+    { void Lp1FxTwinInstall(); Lp1FxTwinInstall(); }   // Fx3 2026-12-02: LP1 unit / weapon effect sets at LP2's effect requests (lp1_fxtwin.cpp), [LP1Test] FxTwin
     ProbeLp1Install();     // Probe 2026-11-06: door event ring hook (door/probe.cpp)
     Lp1AuditInstall();     // Audit 2026-11-06: s104 roof Akrid SE / effects / flags (lp1_audit.cpp), [LP1Test] Entrances
     Lp1MatchInstall();     // Match 2026-11-07: LP1 difficulty sets userData[15] (lp1_match.cpp), [LP1Test] DifficultySets

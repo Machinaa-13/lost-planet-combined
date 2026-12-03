@@ -1,0 +1,198 @@
+"""LP1's own effect sets for LP2's unit / weapon / shell / pickup effect requests on LP1 stages (Fx3, 2026-12-02).
+
+    python lp1-port/lp1_fxtwin.py --out <game copy>\\nativePC\\lpc        (the train / install add --out themselves)
+
+Writes (new files only, generated, not in git):
+  lpc\\fx\\twin\\<set>[_g<n>].efl  LP1's set with the instances LP1's buildInstances (0x004D7EB0) keeps for that moment:
+                                 groupNo -1 or n, materialNo -1 (every creator below passes material -1)
+  lpc\\fx\\twin\\twin_fx.txt        their textures / anims / models ("res" lines, loaded once by lp1_fx.cpp)
+  lpc\\fx\\twin\\twin.txt           the rules for dll\\src\\lp1\\lp1_fxtwin.cpp:
+                                 twin <LP2 effect list> <owner class|*> <mode> <LP1 file> [g=<n>] [g2=<n>]
+lp1_fxtwin.cpp hooks LP2's one effect request FUN_00843c40 (all provider requests, shell hits ...) and, on LP1 stages,
+makes the LP1 set of a rule instead of LP2's list (names compared by the list's last path part, lower case). The LP1
+moments, groups and placements come from LP1's own creators (addresses = LP1, read with ask.py lp1):
+  sPlanetEffect::create 0x0067B140 (res, pos, dir, parent, joint, ..., group, material, ...); per-kind creators
+  0x0067DFB0 (kind 0), 0x0067BE40 (2), 0x0067EAA0 (3), 0x0067ECE0 (4), 0x0067C1C0 (5); id -> path FUN_00679640
+  (tables 0x00C69820 + kind); each creator's switch on the id sets the group (+50 only online: cd3000+0xCC24 bit 1).
+"""
+import argparse
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import mtlib  # noqa: E402
+import lp1_effects as X  # noqa: E402
+import lp2_efl as L  # noqa: E402
+
+B = chr(92)
+GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
+ARCS = ["core.arc", "m00_s220.arc", "m10_s100.arc", "m10_s110.arc"]   # sl_WP / SH / OM / HM in core, sl_AK per mission
+
+# (LP2 effect list, LP2 owner class, mode, LP1 set, LP1 groups to write, rule options, LP1 source)
+# mode: muzzle = on the weapon at its muzzle joint (g = held by you, g2 = by anyone else); at = world effect at the
+# request's position, +Z along its direction; on = on the request's parent / owner; drop = LP2's not made, nothing instead.
+TWINS = [
+    # --- machine gun (LP2 uWp30 = LP1's uWp01). Shot: uWp01::vfunc_348 0x0084D820 -> 0x0067BE40(0x200003E, 0, 0, weapon,
+    # joint +0x1924, 0, holder +0xD86 != 1) -> wp0100 group 0 for you, group 50 (+0x32) for another holder
+    ("sht_wp01_and_masgun", "*", "muzzle", "wp0100", [0, 50], "g=0 g2=50", "uWp01::vfunc_348 0x0084D820"),
+    ("sht_wp01_and_masgun_pc", "*", "muzzle", "wp0100", [0, 50], "g=0 g2=50", "uWp01::vfunc_348 0x0084D820"),
+    ("sht_wp01_and_machinegun_muzl", "*", "drop", "-", [], "", "LP1 makes one set per shot (wp0100)"),
+    # bullet hits the scene: uShellEffect00::vfunc_42 0x00908880 -> 0x0067EAA0(0x3000019 / 0x300001A, hit, dir)
+    # -> sh0001 group 0, material -1 (2 instances); water 0x3000044 / 45 (no water on M0 / M1)
+    ("grn_sh0000_and_masgun", "*", "at", "sh0001", [0], "g=0", "uShellEffect00::vfunc_42 0x00908880"),
+    # --- Akrid weak-point bursts: 0x007BB320 -> 0x0067E620(kind, ..., T-ENG amount + byte): ids 0x1E + 4 x kind + size
+    # (size 0..3 by amount <= 100 / < 200 / < 300 / more); kind 2 = ak__0a / 0b / 0c / 0d (XS / S / M / L), at the hit
+    # shape's joint, direction = -(shape normal); 0x007BB450 (uAk09 core: 0x27 ak__0b, 0x28 ak__0c with shape flag 0x70)
+    ("dmg_ak0a_and_coreburstxs", "*", "at", "ak__0a", [], "", "0x0067E620 kind 2 size 0 (0x26)"),
+    ("dmg_ak0b_and_corebursts", "*", "at", "ak__0b", [], "", "0x0067E620 kind 2 size 1 (0x27) / 0x007BB450"),
+    ("dmg_ak0c_and_coreburstm", "*", "at", "ak__0c", [], "", "0x0067E620 kind 2 size 2 (0x28)"),
+    ("dmg_ak0d_and_coreburstl", "*", "at", "ak__0d", [], "", "0x0067E620 kind 2 size 3 (0x29)"),
+    # --- uAk01 (swarm): set-up uAk01::vfunc_52 0x00736C70 -> 0x0067C1C0(0x500000D, 0, 0, unit, 0, 2): ak0101 on the unit
+    ("act_ak01_gak_taillight", "uAk01", "on", "ak0101", [], "", "uAk01::vfunc_52 0x00736C70"),
+    # --- uAk09: hit reaction ak0900 (kind 0 0x73 / 0x74: group 1 / 0; group 0 adds the third instance); the roll's
+    # ground dust uAk09::vfunc_458 0x007578D0 -> 0x0067ECE0(0x4000065, floor material) -> ak0902 variant (material, 0)
+    ("dmg_ak09_gak_damage", "uAk09", "at", "ak0900", [0], "g=0", "uAk09 hit (kind 0 0x73 / 0x74)"),
+    ("grn_ak09_gak_rollattack", "uAk09", "at", "ak0902", [], "mat=0", "uAk09::vfunc_458 0x007578D0"),
+    # --- thermal energy pickups uOm7000: appear uOm7000::vfunc_53 0x00871D90 -> 0x0067C1C0(0x50000F6 + size) on the
+    # pickup: om700005 group = size (amount +0x1824 < 0.18 / 0.36 / 0.5 / more); taken (cThinkOm7000::vfunc_07 ->
+    # 0x00872ED0) 0x50000FA + size: om700006 group = size. LP2 asks index 0x10 + size (Ewaiting) / 0x14 + size (fusing).
+    ("act_om7000_ikd_ewaiting", "uOm7000", "on", "om700005", [0, 1, 2, 3], "gi=0x10", "uOm7000::vfunc_53 0x00871D90"),
+    ("act_om7000_ikd_fusing", "uOm7000", "at", "om700006", [0, 1, 2, 3], "gi=0x14", "0x00872ED0 (cThinkOm7000::vfunc_07)"),
+    # pickup gone (time out): uOm7000::vfunc_59 0x00875A60 -> 0x008755D0 -> 0x0067C1C0(0x5000090 / 91 / 92, at the
+    # pickup) by amount +0xBA4 (< 51 / 51..100 / > 100): om700002 / 003 / 004 (group -1); LP2 asks Edeath 0xD / 0xE / 0xF
+    ("act_om7000_ikd_edeath", "uOm7000", "at", "om700002", [], "idx=0xD", "0x008755D0 (uOm7000::vfunc_59), small"),
+    ("act_om7000_ikd_edeath", "uOm7000", "at", "om700003", [], "idx=0xE", "0x008755D0 (uOm7000::vfunc_59), middle"),
+    ("act_om7000_ikd_edeath", "uOm7000", "at", "om700004", [], "idx=0xF", "0x008755D0 (uOm7000::vfunc_59), large"),
+    # --- humans: a hit (LP1 kind 0 0x1C, switch case 0) = hm__04 + its em__ companion (em__01; em__00 for 0x009ACC40 units)
+    ("dmg_hm___ikd_chakudandmg", "*", "at", "hm__04", [], "", "0x0067DFB0(0x1C) case 0"),
+    ("dmg_hm___ikd_chakudandmg", "*", "at", "em__01", [], "", "0x0067DFB0 case 0 companion"),
+    # steps / landings: LP1's hm__00 / 50 / 01 / 02 / 05 / 03 already come from lp1_snowfeel.cpp (SnowFeel), per floor
+    # variant (none on a variant without instances): LP2's own walk dust is not made on LP1 stages
+    ("grn_hm00_and_walketc", "*", "drop", "-", [], "", "lp1_snowfeel.cpp makes LP1's hm__ sets"),
+    # anchor (grapple) shot: uHuman::vfunc_464 0x00834800 -> 0x0067C1C0(0x5000003, 0, 0, human): hm__30 on the human;
+    # anchor hits the ground: 0x0067ECE0(0x40000CC, material) -> wp0000 group 1 (only -1 instances), variant (m, 0)
+    ("act_hm___ikd_anchorshot", "*", "on", "hm__30", [], "", "uHuman::vfunc_464 0x00834800"),
+    ("grn_wp00_ikd_anchor_chikei", "*", "at", "wp0000", [], "mat=0 idx=2", "0x0067ECE0(0x40000CC) at the anchor"),
+    ("grn_wp00_ikd_anchor_chikei", "*", "drop", "-", [], "idx=0x40", "LP2's second copy on the anchor"),
+    # --- VS feet: 0x0067ECE0(0x4000000, material): vs__00 group 0 (50 online), variant (m, 1)
+    ("grn_vs___ikd_walk_and_ashi", "*", "at", "vs__00", [0], "g=0 mat=1", "0x0067ECE0(0x4000000) case 0"),
+    ("grn_vs___ikd_walk_and_ashi_pc", "*", "at", "vs__00", [0], "g=0 mat=1", "0x0067ECE0(0x4000000) case 0"),
+    # uAk09 ground impact: uAk09::vfunc_460 0x00757C30 (+ quake) -> 0x0067ECE0(0x4000066, its floor material +0xFFC)
+    # -> ak0904 (case 0x1D: group 1, no group-1 instances), variant (m, 0); appearing from the snow: 0x007551D0 (from
+    # uAk09::vfunc_464 / vfunc_59) -> ak0905 on the unit + 0x4000060 ak0909 at the point (both case 6: group -1)
+    ("grn_ak09_gak_secchi", "uAk09", "at", "ak0904", [], "mat=0", "uAk09::vfunc_460 0x00757C30"),
+    ("grn_ak09_gak_apear_dash", "uAk09", "at", "ak0909", [], "", "0x007551D0 (uAk09 appear)"),
+    # uAk0B (s104) coming out: uAk0B::vfunc_61 0x0076CDA0 -> 0x007681A0 -> 0x0067C1C0(0x5000058, unit pos, dir): ak0b11
+    ("act_ak0b_gak_gene_appear", "uAk0B", "at", "ak0b11", [], "", "0x007681A0 (uAk0B::vfunc_61)"),
+    # LP2's Akrid step dust: LP1's Akrid feet are the FEET lines below (classes with a FEET line only)
+    ("grn_ak___ikd_stepbig", "uAk09", "drop", "-", [], "", "LP1: the class's foot set (FEET)"),
+    ("grn_ak___ikd_stepbig", "uAk00", "drop", "-", [], "", "LP1: the class's foot set (FEET)"),
+    ("grn_ak___gak_walk", "uAk09", "drop", "-", [], "", "LP1: the class's foot set (FEET)"),
+    ("grn_ak___gak_walk", "uAk00", "drop", "-", [], "", "LP1: the class's foot set (FEET)"),
+    ("grn_ak___gak_walk", "uAk0B", "drop", "-", [], "", "LP1: the class's foot set (FEET)"),
+]
+
+# Akrid foot plants (lp1_fxtwin.cpp chains LP2's foot contact, uCharacterBase::vfunc_332, per class): LP1 motion foot
+# event -> 0x00715A80 -> id from the class's vfunc_225 -> 0x0067ECE0(id, floor material) -> variant (material, 0)
+# (LP2 class, LP1 set, group, LP1 source)
+FEET = [
+    ("uAk00", "ak0001", None, "uAk00::vfunc_225 0x007262C0: 0x400003B / 3C (switch case 6: group -1)"),
+    ("uAk09", "ak0907", 0, "uAk09::vfunc_225 0x00754840: 0x4000062 (switch case 0x1A: group 0)"),
+    ("uAk0B", "ak__10", None, "uAkrid::vfunc_225 0x007BA8E0: 0x4000033 (+0x1310 == 0; case 6), no variants"),
+]
+
+
+def lp1_arcs():
+    out = []
+    for n in ARCS:
+        p = os.path.join(X.SRC1, n)
+        if os.path.exists(p):
+            out.append(mtlib.Arc(p))
+    return out
+
+
+def convert(out, log=print):
+    cv = X.Converter("s223", out, log)
+    cv.arcs = lp1_arcs() + cv.arcs
+    cv.unit_sets = True        # no blanket near fade for effects at units (as lp1_effects.convert_unit_sets)
+    written, missing = set(), []
+    rules = ["# LP1 effect twins for LP2's effect requests on LP1 stages (lp1_fxtwin.py, Fx3). Generated; do not edit.",
+             "# twin <LP2 effect list> <owner class|*> <mode> <LP1 file> [g=<n>] [g2=<n>]"]
+    for lp2, cls, mode, lp1, groups, opts, src in TWINS:
+        rules.append("twin %s %s %s %s %s  # %s" % (lp2, cls, mode, lp1, opts, src) if opts else
+                     "twin %s %s %s %s  # %s" % (lp2, cls, mode, lp1, src))
+        if mode == "drop":
+            continue
+        esl = "effect" + B + "sl_" + lp1[:2].upper() + B + lp1
+        d = cv.find(X.T_ESL, esl)
+        if not d:
+            missing.append(esl)
+            log("twin %-34s LP1 %s: NOT FOUND in %s" % (lp2, esl, ", ".join(ARCS)))
+            continue
+        s = X.Lp1Set(esl, d)
+        variants = [None]
+        if " mat=" in " " + opts:   # LP1 passes a material: one file per variant the set has (materialNo -1 or v)
+            variants = sorted({i["material"] for i in s.instances if i["material"] >= 0})
+        for g in (groups or [None]):
+          for v in variants:
+            name = (lp1 if g is None else "%s_g%d" % (lp1, g)) + ("" if v is None else "_v%d" % v)
+            if name in written:
+                continue
+            els = []
+            for inst in s.instances:
+                if inst["material"] != -1 and inst["material"] != v:
+                    continue
+                if g is not None and inst["group"] not in (-1, g):
+                    continue
+                if g is None and inst["group"] != -1:
+                    continue
+                el2, why = cv.element(inst, s.elements[inst["elem"]])
+                if el2:
+                    blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF); el2.blocks[0] = bytes(blk)
+                    els.append(el2)
+            written.add(name)
+            if not els:
+                log("twin %-14s %s group %s material %s: no elements (not written)" % (name, esl, g, v))
+                continue
+            cv.write(X.PREFIX + "twin" + B + name + ".efl", L.build(X.draw_order(els)))
+            log("twin %-14s %s group %s material %s: %d elements" % (name, esl, g, v, len(els)))
+    rules.append("# foot <LP2 class> <LP1 set> [g=<n>] mat=0: an Akrid's foot plant, variant by LP1's floor material")
+    for cls, lp1, g, src in FEET:
+        esl = "effect" + B + "sl_AK" + B + lp1
+        d = cv.find(X.T_ESL, esl)
+        if not d:
+            missing.append(esl)
+            continue
+        s = X.Lp1Set(esl, d)
+        vs = sorted({i["material"] for i in s.instances if i["material"] >= 0})
+        rules.append("foot %s %s%s mat=%d  # %s" % (cls, lp1, "" if g is None else " g=%d" % g, 0 if vs else -1, src))
+        for v in (vs or [-1]):
+            name = (lp1 if g is None else "%s_g%d" % (lp1, g)) + ("_v%d" % v if v >= 0 else "")
+            els = []
+            for inst in s.instances:
+                if inst["material"] not in (-1, v) or inst["group"] not in (-1,) + ((g,) if g is not None else ()):
+                    continue
+                el2, why = cv.element(inst, s.elements[inst["elem"]])
+                if el2:
+                    blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF); el2.blocks[0] = bytes(blk)
+                    els.append(el2)
+            if els:
+                cv.write(X.PREFIX + "twin" + B + name + ".efl", L.build(X.draw_order(els)))
+                log("foot %-14s %s material %s: %d elements" % (name, esl, v, len(els)))
+    cv.write(X.PREFIX + "twin" + B + "twin_fx.txt", (chr(10).join("res %s %s" % r for r in cv.resources) + chr(10)).encode())
+    cv.write(X.PREFIX + "twin" + B + "twin.txt", (chr(10).join(rules) + chr(10)).encode())
+    if missing:
+        log("missing LP1 sets: %s" % ", ".join(missing))
+    return written
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--out", default=GAME_LPC, help="lpc folder (default game\\LP2\\nativePC\\lpc)")
+    a = ap.parse_args()
+    convert(a.out)
+
+
+if __name__ == "__main__":
+    main()

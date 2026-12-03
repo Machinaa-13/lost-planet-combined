@@ -1,0 +1,633 @@
+// LP1's own effect sets at LP2's effect moments on LP1 stages (Fx3, 2026-12-02). Write-ups: notes\engine\effects.md
+// "LP1 unit / weapon effects at LP2's provider requests (Fx3)", notes\lp1-rules\effects.md section 8.
+//
+// On LP1 stages LP1 creates its own sets for every unit / weapon / shell moment (sPlanetEffect::create 0x0067B140 and
+// its per-kind creators; MissionDiff counted them per tour), where ours still played LP2's effect lists (efl_WP / SH /
+// AK / HM ...). LP2 makes those effects in ONE place: FUN_00843c40 (thiscall effect manager; owner unit, provider table,
+// index, group, info, flag; RET 0x18), reached from the provider requests 0x00847050 / 0x00847270 (1,100+ callers) and
+// directly from uShell00::vfunc_93 / 94 (bullet hits), cArea::vfunc_12 and ~20 others. The provider table is the owner's
+// rEffectProvider half (+0xDC: indexes < 0x40, +0xE0: 0x40..0xFF minus 0x40); its table at +0x64: +8 count, +0x14 entries; entry + 4 =
+// { +4 group count, +0x10 groups }; group + 4 / + 8 = the two effect lists (rEffectList, path at +4).
+// info: +0 position, +0x10 direction, +0x24 / +0x4C flags, +0x28 scale, +0x58 move line, +0x5C parent unit.
+//
+// Here: every request on an LP1 stage is looked up by the LP2 effect list it would make (last part of the path) and the
+// owner's class in lpc\fx\twin\twin.txt (work\lp1-port\lp1_fxtwin.py, from LP1's own creators; the rules are listed
+// there with their LP1 code). A matching rule makes LP1's converted set instead (lpc\fx\twin\<set>[_g<n>].efl) and LP2's
+// is not made; requests without a rule run as before. Modes:
+//   muzzle  on the owner (a weapon) at its muzzle joint (LP2 uWeapon mMuzzleJntNo +0x2102), group g when the holder is
+//           your character, else group g2 (LP1 uWp01::vfunc_348: 0x200003E, group 0 / 50 by holder +0xD86)
+//   at      a world effect at the request's position, its +Z turned to the request's direction (LP1 effects keep a
+//           direction vector, default (0, 0, 1): ctor 0x004D6A60 +0x30)
+//   on      on the request's parent unit (info +0x5C) or the owner, joint 0
+//   drop    LP2's effect is not made and nothing replaces it (LP1 makes none at that moment)
+// Every unit spawned here goes to Lp1FxDepthOffsetUnit (Crumble7: LP1's frames, no LP2 depth shift) when it exists.
+// [LP1Test] FxTwin=1 (0 = LP2's effects everywhere, census still counts). Door: fxtwin [status] | census [reset] |
+// reload | on | off | test <lp1 efl> (spawn at you).
+#include "../door/door_internal.h"
+#include "../lpc.h"
+#include "mission.h"
+#include "../lp2_locks.h"
+#include "../liveunit.h"
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <algorithm>
+#include <map>
+#include <string>
+#include <vector>
+
+using door::Json;
+
+bool Lp1FxSpawnUnit(const char* efl, const float pos[3], float yaw);   // lp1_fx.cpp
+void* Lp1FxSpawnOn(const char* efl, void* parent, int joint);          // lp1_fx.cpp
+bool Lp1FxLoadResList(const char* rel);                                // lp1_fx.cpp
+void Lp1FxEnd(void* u);                                                // lp1_fx.cpp
+void Lp1FxDepthOffsetUnit(void* unit);                                 // lp1_fx.cpp (Crumble7): no LP2 depth shift
+// until Crumble7's Lp1FxDepthOffsetUnit is in the tree the linker takes this empty one (weak symbol)
+void Fx3NoDepthOffset(void*) {}
+#pragma comment(linker, "/alternatename:?Lp1FxDepthOffsetUnit@@YAXPAX@Z=?Fx3NoDepthOffset@@YAXPAX@Z")
+
+namespace {
+
+typedef unsigned char u8;
+constexpr uintptr_t kReq = 0x00843C40;
+constexpr int kMuzzleJnt = 0x2102;   // LP2 uWeapon mMuzzleJntNo (byte)
+using Req_t = void(__fastcall*)(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag);
+Req_t oReq = nullptr;
+
+template <class T> bool Rd(const void* p, T* out) {
+    __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+template <class T> bool Wr(void* p, T v) {
+    __try { *(T*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool RdPath(const void* res, char* b, size_t n) {   // MT resource path at +4
+    __try {
+        const char* s = (const char*)res + 4;
+        size_t i = 0;
+        for (; i + 1 < n && s[i]; i++) { if ((unsigned char)s[i] < 0x20 || (unsigned char)s[i] > 0x7E) { b[0] = 0; return false; } b[i] = s[i]; }
+        b[i] = 0;
+        return i > 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { b[0] = 0; return false; }
+}
+const char* ClassOf(u8* obj) {   // getDTI = vtable slot 4; MtDTI name at +4
+    if (!obj) return "-";
+    Lp2LockSnap snap;
+    __try {
+        using GetDTI_t = u8*(__fastcall*)(void*, void*);
+        u8* dti = ((GetDTI_t)(*(void***)obj)[4])(obj, nullptr);
+        return dti ? *(const char**)(dti + 4) : "?";
+    } __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_fxtwin.cpp:ClassOf")) { return "?"; }
+}
+const std::string kTwinDir = "lpc\\fx\\twin\\";
+std::string LowerS(std::string s) { for (char& c : s) c = (char)tolower((unsigned char)c); return s; }
+std::string LastPart(const char* p) { const char* s = strrchr(p, '\\'); return LowerS(s ? s + 1 : p); }
+
+// ---- the provider entry a request reads (as FUN_00843c40: FUN_00841410 / FUN_00FC7810)
+// returns the effect list path of group `sub` (or the first group when sub = -1), slot A
+bool ReqEfl(u8* prov, unsigned idx, int sub, char* out, size_t n, int* groups) {
+    out[0] = 0;
+    *groups = 0;
+    unsigned i = idx & 0xFFFF;
+    if (i >= 0x40) { if (i - 0x40 > 0xBF) return false; i -= 0x40; }
+    unsigned cnt = 0; u8* arr = nullptr; u8* e = nullptr;
+    if (!prov) return false;
+    prov += 0x64;   // FUN_00843c40: ESI = provider + 0x64 (its "== -100" test), then FUN_00FC7810 on it
+    if (!Rd(prov + 8, &cnt) || i >= cnt || !Rd(prov + 0x14, &arr) || !arr || !Rd(arr + 4 * i, &e) || !e) return false;
+    u8* entry = e + 4;
+    unsigned gc = 0; u8* gl = nullptr;
+    if (!Rd(entry + 4, &gc) || !Rd(entry + 0x10, &gl) || !gl || gc > 256) return false;
+    *groups = (int)gc;
+    unsigned g0 = sub < 0 ? 0 : (unsigned)sub;
+    for (unsigned g = g0; g < gc; g++) {
+        u8* ge = nullptr; u8* res = nullptr;
+        if (!Rd(gl + 4 * g, &ge) || !ge || ge == (u8*)(intptr_t)-0x10) { if (sub >= 0) return false; continue; }
+        if (Rd(ge + 4, &res) && res && RdPath(res, out, n)) return true;
+        if (sub >= 0) return false;
+    }
+    return false;
+}
+
+// ---- rules (lpc\fx\twin\twin.txt)
+enum Mode { M_MUZZLE, M_AT, M_ON, M_DROP };
+struct Foot { std::string cls, lp1; int g = -1, mat = 0; unsigned n = 0, none = 0, fails = 0; };
+std::vector<Foot> g_feet;   // twin.txt "foot <class> <LP1 set> [g=<n>] [mat=<arg>]": an Akrid's foot plant
+struct Rule { std::string lp2, cls, lp1; Mode mode = M_AT; int g = -1, g2 = -1, mat = -1, idx = -1, gi = -1; bool ok = false; unsigned hits = 0, fails = 0, none = 0; };
+std::vector<Rule> g_rules;
+bool g_rulesRead = false, g_resLoaded = false;
+int g_on = 1;
+std::string g_stage;
+DWORD g_mainThread = 0;
+volatile LONG g_reqs = 0, g_twinned = 0, g_dropped = 0, g_offThread = 0;
+
+void ReadIni() {
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    g_on = GetPrivateProfileIntW(L"LP1Test", L"FxTwin", 1, ini.c_str());
+}
+void ReadRules() {
+    g_rules.clear();
+    g_rulesRead = true;
+    FILE* f = _wfopen((g_gameDir + L"\\nativePC\\lpc\\fx\\twin\\twin.txt").c_str(), L"rb");
+    if (!f) { Log("lp1 fxtwin: lpc\\fx\\twin\\twin.txt missing (python lp1-port/lp1_fxtwin.py): LP2's effects stay"); return; }
+    char line[512];
+    g_feet.clear();
+    while (fgets(line, sizeof line, f)) {
+        char lp2[128], cls[64], mode[16], lp1[160] = "-";
+        if (sscanf_s(line, "foot %63s %159s", cls, (unsigned)sizeof cls, lp1, (unsigned)sizeof lp1) == 2) {
+            Foot ft; ft.cls = cls; ft.lp1 = lp1;
+            if (const char* g = strstr(line, " g=")) ft.g = atoi(g + 3);
+            if (const char* m = strstr(line, " mat=")) ft.mat = atoi(m + 5);
+            g_feet.push_back(ft);
+            continue;
+        }
+        int n = sscanf_s(line, "twin %127s %63s %15s %159s", lp2, (unsigned)sizeof lp2, cls, (unsigned)sizeof cls, mode, (unsigned)sizeof mode, lp1, (unsigned)sizeof lp1);
+        if (n < 3) continue;
+        Rule r;
+        r.lp2 = LowerS(lp2); r.cls = cls; r.lp1 = lp1;
+        std::string m = mode;
+        r.mode = m == "muzzle" ? M_MUZZLE : m == "on" ? M_ON : m == "drop" ? M_DROP : M_AT;
+        if (const char* g = strstr(line, " g=")) r.g = atoi(g + 3);
+        if (const char* g = strstr(line, " g2=")) r.g2 = atoi(g + 4);
+        if (const char* m = strstr(line, " mat=")) r.mat = atoi(m + 5);
+        if (const char* m = strstr(line, " idx=")) r.idx = (int)strtol(m + 5, nullptr, 0);
+        if (const char* m = strstr(line, " gi=")) r.gi = (int)strtol(m + 4, nullptr, 0);
+        g_rules.push_back(r);
+    }
+    fclose(f);
+    Log("lp1 fxtwin: %zu rules (lpc\\fx\\twin\\twin.txt)", g_rules.size());
+}
+
+// ---- census (door fxtwin census): what LP2 asks for on LP1 stages, by owner class + index + group + LP2 list
+struct Seen { unsigned n = 0, twinned = 0; float info[0x68 / 4] = {}; std::string parent; double last = 0; };
+std::map<std::string, Seen> g_census;
+SRWLOCK g_lock = SRWLOCK_INIT;
+
+// ---- spawning
+void Quat(const float d[3], float q[4]) {   // rotation (0, 0, 1) -> d (shortest arc)
+    float L = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    q[0] = q[1] = q[2] = 0.f; q[3] = 1.f;
+    if (L < 1e-4f) return;
+    float x = d[0] / L, y = d[1] / L, z = d[2] / L;
+    if (z < -0.9999f) { q[0] = 0.f; q[1] = 1.f; q[2] = 0.f; q[3] = 0.f; return; }   // 180 degrees about y
+    // axis = (0,0,1) x d = (-y, x, 0), w = 1 + z, normalised
+    float qx = -y, qy = x, qw = 1.f + z, s = sqrtf(qx * qx + qy * qy + qw * qw);
+    q[0] = qx / s; q[1] = qy / s; q[2] = 0.f; q[3] = qw / s;
+}
+void Own(void* fx) { if (fx) Lp1FxDepthOffsetUnit(fx); }
+// Parented sets must not outlive their parent (an effect whose uCoord parent +0x24 was freed crashes at its next move:
+// Cine2's frozen effects): every set spawned on a unit is kept here and ended when the parent is gone (mission frame,
+// and right before each new spawn). LiveUnit: never a raw pointer across frames (Tracer).
+struct Child { LiveUnit fx, parent; };
+std::vector<Child> g_children;
+volatile LONG g_orphans = 0;
+void Sweep() {
+    for (size_t i = 0; i < g_children.size();) {
+        Child& c = g_children[i];
+        u8* f = c.fx.getQuick();
+        if (!f) { g_children[i] = g_children.back(); g_children.pop_back(); continue; }
+        if (!c.parent.getQuick()) {
+            Wr<void*>(f + 0x24, nullptr);
+            Lp1FxEnd(f);
+            InterlockedIncrement(&g_orphans);
+            g_children[i] = g_children.back(); g_children.pop_back();
+            continue;
+        }
+        i++;
+    }
+}
+void Keep(void* fx, u8* parent) {
+    if (!fx || !parent) return;
+    if (g_children.size() >= 1024) Sweep();
+    Child c;
+    c.fx.set(fx); c.parent.set(parent);
+    g_children.push_back(c);
+}
+void* SpawnOn(const std::string& efl, u8* parent, int joint) {
+    if (!g_resLoaded) { g_resLoaded = true; Lp1FxLoadResList("lpc\\fx\\twin\\twin_fx.txt"); }
+    void* fx = Lp1FxSpawnOn(efl.c_str(), parent, joint);
+    Own(fx);
+    Keep(fx, parent);
+    return fx;
+}
+void* SpawnAt(const std::string& efl, u8* around, const float* pos, const float* dir) {
+    void* fx = SpawnOn(efl, around, 0);
+    if (!fx) return nullptr;
+    if (!g_children.empty() && g_children.back().fx.raw() == fx) g_children.pop_back();   // a world effect: no parent
+    float q[4] = {0, 0, 0, 1};
+    if (dir) Quat(dir, q);
+    __try {
+        *(void**)((u8*)fx + 0x24) = nullptr;
+        float* p = (float*)((u8*)fx + 0x30); p[0] = pos[0]; p[1] = pos[1]; p[2] = pos[2];
+        float* r = (float*)((u8*)fx + 0x40); for (int i = 0; i < 4; i++) r[i] = q[i];
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return fx;
+}
+// ---- LP1's floor material at a point (lpc\<stage>\sound\floormat.bin, Sound5's LP1 Havok triangles + material byte;
+// the same file lp1_snowfeel / lp1_unitsfx read): the nearest triangle within 40 cm, as lp1_unitsfx's bullet hits
+struct Floor { float x0 = 0, z0 = 0, cell = 1; uint32_t nx = 0, nz = 0; std::vector<float> v; std::vector<uint32_t> t, start, ref; } g_floor;
+bool LoadFloor(const std::string& stage) {
+    g_floor = Floor();
+    FILE* f = _wfopen((g_gameDir + L"\\nativePC\\lpc\\" + std::wstring(stage.begin(), stage.end()) + L"\\sound\\floormat.bin").c_str(), L"rb");
+    if (!f) return false;
+    struct { char m[4]; uint32_t ver, nv, nt; float x0, z0, cell; uint32_t nx, nz; } h;
+    bool ok = fread(&h, sizeof h, 1, f) == 1 && !memcmp(h.m, "LPFM", 4) && h.ver == 1 && h.nx && h.nz &&
+              (uint64_t)h.nx * h.nz < 4000000 && h.nv < 4000000 && h.nt < 4000000;
+    if (ok) {
+        g_floor.x0 = h.x0; g_floor.z0 = h.z0; g_floor.cell = h.cell; g_floor.nx = h.nx; g_floor.nz = h.nz;
+        g_floor.v.resize((size_t)h.nv * 3); g_floor.t.resize((size_t)h.nt * 4); g_floor.start.resize((size_t)h.nx * h.nz + 1);
+        ok = fread(g_floor.v.data(), 4, g_floor.v.size(), f) == g_floor.v.size() &&
+             fread(g_floor.t.data(), 4, g_floor.t.size(), f) == g_floor.t.size() &&
+             fread(g_floor.start.data(), 4, g_floor.start.size(), f) == g_floor.start.size();
+        if (ok) { g_floor.ref.resize(g_floor.start.back()); ok = fread(g_floor.ref.data(), 4, g_floor.ref.size(), f) == g_floor.ref.size(); }
+        for (size_t i = 0; ok && i < g_floor.t.size(); i += 4) ok = g_floor.t[i] < h.nv && g_floor.t[i + 1] < h.nv && g_floor.t[i + 2] < h.nv;
+        for (size_t i = 0; ok && i < g_floor.ref.size(); i++) ok = g_floor.ref[i] < h.nt;
+    }
+    fclose(f);
+    if (!ok) g_floor = Floor();
+    return ok;
+}
+float Dot3(const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+float TriDist2(const float* q, const float* A, const float* Bv, const float* C) {   // Ericson's closest point on a triangle
+    float ab[3], ac[3], ap[3], bp[3], cq[3], cp[3];
+    for (int c = 0; c < 3; c++) { ab[c] = Bv[c] - A[c]; ac[c] = C[c] - A[c]; ap[c] = q[c] - A[c]; bp[c] = q[c] - Bv[c]; cq[c] = q[c] - C[c]; }
+    float d1 = Dot3(ab, ap), d2 = Dot3(ac, ap), d3 = Dot3(ab, bp), d4 = Dot3(ac, bp), d5 = Dot3(ab, cq), d6 = Dot3(ac, cq);
+    float va = d3 * d6 - d5 * d4, vb = d5 * d2 - d1 * d6, vc = d1 * d4 - d3 * d2;
+    if (d1 <= 0 && d2 <= 0) { for (int c = 0; c < 3; c++) cp[c] = A[c]; }
+    else if (d3 >= 0 && d4 <= d3) { for (int c = 0; c < 3; c++) cp[c] = Bv[c]; }
+    else if (vc <= 0 && d1 >= 0 && d3 <= 0) { float v = d1 / (d1 - d3); for (int c = 0; c < 3; c++) cp[c] = A[c] + v * ab[c]; }
+    else if (d6 >= 0 && d5 <= d6) { for (int c = 0; c < 3; c++) cp[c] = C[c]; }
+    else if (vb <= 0 && d2 >= 0 && d6 <= 0) { float w = d2 / (d2 - d6); for (int c = 0; c < 3; c++) cp[c] = A[c] + w * ac[c]; }
+    else if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) {
+        float w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        for (int c = 0; c < 3; c++) cp[c] = Bv[c] + w * (C[c] - Bv[c]);
+    } else {
+        float den = va + vb + vc;
+        if (fabsf(den) < 1e-12f) return 1e30f;
+        float v = vb / den, w = vc / den;
+        for (int c = 0; c < 3; c++) cp[c] = A[c] + ab[c] * v + ac[c] * w;
+    }
+    float e = 0;
+    for (int c = 0; c < 3; c++) e += (q[c] - cp[c]) * (q[c] - cp[c]);
+    return e;
+}
+int NearMaterial(const float* q, float maxD) {
+    const Floor& F = g_floor;
+    if (!F.nx) return -1;
+    int gx = (int)floorf((q[0] - F.x0) / F.cell), gz = (int)floorf((q[2] - F.z0) / F.cell);
+    float best = maxD * maxD;
+    int mat = -1;
+    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+        int x = gx + dx, z = gz + dz;
+        if (x < 0 || z < 0 || x >= (int)F.nx || z >= (int)F.nz) continue;
+        size_t k = (size_t)z * F.nx + x;
+        for (uint32_t i = F.start[k]; i < F.start[k + 1]; i++) {
+            const uint32_t* t = &F.t[(size_t)F.ref[i] * 4];
+            float e = TriDist2(q, &F.v[(size_t)t[0] * 3], &F.v[(size_t)t[1] * 3], &F.v[(size_t)t[2] * 3]);
+            if (e < best) { best = e; mat = (int)(t[3] & 0xFF); }
+        }
+    }
+    return mat;
+}
+int MaterialVariant(int m, int arg) {   // LP1 sPlanetEffect::materialVariant 0x0067B2E0 (arg 1: material 1 -> 100)
+    if (m < 0) return -1;
+    if (m == 0 || m == 8) return 0;
+    if (m == 1) return arg ? 100 : 0;
+    if (m == 2 || m == 4 || m == 5 || m == 0xF || m == 0x11 || m == 0x12 || m == 0x1F) return 2;
+    if (m == 3 || m == 0xB || m == 0xC || (m >= 0x14 && m <= 0x19) || (m >= 0x1B && m <= 0x1E) || m == 0x20 || m == 0x22 || m == 0x23) return 3;
+    if (m == 6 || m == 7) return 8;
+    if (m == 9 || m == 0xFF) return 5;
+    if (m == 10) return 12;
+    if (m == 0x13 || m == 0xFD) return 7;
+    if (m == 0x1A || m == 0x21) return 6;
+    if (m == 0x24) return 10;
+    if (m == 0x25) return 11;
+    if (m == 0x26) return 9;
+    if (m == 0x27) return 4;
+    return 1;
+}
+std::map<std::string, bool> g_files;   // lpc file there? (LP2's loader treats a missing file as fatal; no log spam)
+bool EflThere(const std::string& rel) {
+    auto it = g_files.find(rel);
+    if (it != g_files.end()) return it->second;
+    std::wstring w = g_gameDir + L"\\nativePC\\" + std::wstring(rel.begin(), rel.end()) + L".efl";
+    return g_files[rel] = GetFileAttributesW(w.c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+std::string WithGroup(const std::string& base, int g) {
+    if (g < 0) return base;
+    char b[16];
+    _snprintf_s(b, _TRUNCATE, "_g%d", g);
+    return base + b;
+}
+bool HeldByYou(u8* weapon) {
+    u8* holder = nullptr;
+    void* me = Lp1MissionPlayer();
+    return me && Rd(weapon + 0x24, &holder) && holder == me;
+}
+// true = handled (LP2's effect is not made)
+// LP2 asks for most unit / shell effects from its worker threads (the unit move jobs): only the game thread spawns
+// (lp1_fx's caches and LP2's VFR create are used from the mission frame only), so a request on another thread is
+// queued (LiveUnit owner / parent) and made at the next mission frame (<= one frame later; LP2's is not made).
+bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int joint, unsigned idx);
+struct Pending { int rule = -1, foot = -1; unsigned idx = 0; float pos[3] = {}, dir[3] = {0, 0, 1}; int joint = -1; LiveUnit owner, parent; bool hasParent = false; double t = 0; };
+std::vector<Pending> g_pending;
+SRWLOCK g_pendLock = SRWLOCK_INIT;
+volatile LONG g_queued = 0, g_queueLost = 0;
+void Enqueue(Pending& p) {
+    AcquireSRWLockExclusive(&g_pendLock);
+    if (g_pending.size() < 2048) { g_pending.push_back(p); InterlockedIncrement(&g_queued); }
+    else InterlockedIncrement(&g_queueLost);
+    ReleaseSRWLockExclusive(&g_pendLock);
+}
+bool Twin(const Rule& r, u8* owner, float* info, unsigned idx, bool main) {
+    if (r.mode == M_DROP) { InterlockedIncrement(&g_dropped); return true; }
+    if (!r.ok) return false;   // its LP1 file is not installed: LP2's effect
+    float pos[3] = {}, dir[3] = {0, 0, 1};
+    u8* parent = nullptr;
+    int joint = -1;
+    if (info) {
+        Rd(info + 0, &pos[0]); Rd(info + 1, &pos[1]); Rd(info + 2, &pos[2]);
+        Rd(info + 4, &dir[0]); Rd(info + 5, &dir[1]); Rd(info + 6, &dir[2]);
+        Rd((u8*)info + 0x5C, &parent);
+        uint32_t jw = 0xFFFFFFFF; Rd(info + 0xB, &jw); if (jw < 256) joint = (int)jw;   // info +0x2C: parent joint (-1: none)
+    }
+    if (main) return Do(r, owner, parent, pos, dir, joint, idx);
+    Pending p;
+    p.rule = (int)(&r - g_rules.data()); p.idx = idx; p.joint = joint; p.t = door::Now();
+    for (int k = 0; k < 3; k++) { p.pos[k] = pos[k]; p.dir[k] = dir[k]; }
+    p.owner.set(owner);
+    if (parent) { p.parent.set(parent); p.hasParent = true; }
+    Enqueue(p);
+    return true;
+}
+bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int joint, unsigned idx) {
+    std::string base = kTwinDir + r.lp1;
+    Rule rr = r;   // gi: LP2 picks the request index by size where LP1 picks the group (T-ENG: 4 sizes each)
+    if (r.gi >= 0) rr.g = rr.g2 = (int)(idx & 0xFFFF) - r.gi;
+    float world[3] = {pos[0], pos[1], pos[2]};   // a parented request's position is local to the parent's joint
+    if (parent) { Rd(parent + 0x30, &world[0]); Rd(parent + 0x34, &world[1]); Rd(parent + 0x38, &world[2]); }
+    std::string vsuf;
+    if (r.mat >= 0) {   // LP1 passes the hit / floor material: its variant's instances (lpc file _v<n>; none = LP1 makes nothing)
+        int m = NearMaterial(world, parent ? 150.f : 40.f);
+        int v = MaterialVariant(m < 0 ? 0 : m, r.mat);
+        char b[16];
+        _snprintf_s(b, _TRUNCATE, "_v%d", v);
+        vsuf = b;
+    }
+    Rule& w = const_cast<Rule&>(r);
+    std::string e;
+    if (r.mode == M_MUZZLE) e = WithGroup(base, HeldByYou(owner) ? rr.g : (rr.g2 >= 0 ? rr.g2 : rr.g)) + vsuf;
+    else e = WithGroup(base, rr.g) + vsuf;
+    if (!EflThere(e)) { w.none++; return vsuf.size() > 0; }   // a variant without instances: LP1 makes nothing
+    void* fx = nullptr;
+    if (r.mode == M_MUZZLE) {
+        u8 j = 1;
+        Rd(owner + kMuzzleJnt, &j);
+        fx = SpawnOn(e, owner, j);
+    } else if (r.mode == M_ON) {
+        fx = SpawnOn(e, parent ? parent : owner, joint < 0 ? 0 : joint);
+    } else if (parent) {   // as LP2 places its own: on the parent's joint, the position / direction local to it
+        fx = SpawnOn(e, parent, joint < 0 ? 0 : joint);
+        if (fx) {
+            float q[4];
+            Quat(dir, q);
+            for (int k = 0; k < 3; k++) Wr((u8*)fx + 0x30 + 4 * k, pos[k]);
+            for (int k = 0; k < 4; k++) Wr((u8*)fx + 0x40 + 4 * k, q[k]);
+        }
+    } else {
+        if (pos[0] == 0.f && pos[1] == 0.f && pos[2] == 0.f) { Rd(owner + 0x30, &pos[0]); Rd(owner + 0x34, &pos[1]); Rd(owner + 0x38, &pos[2]); }
+        fx = SpawnAt(e, owner, pos, dir);
+    }
+    if (fx) { w.hits++; InterlockedIncrement(&g_twinned); return true; }
+    w.fails++;
+    return false;   // the LP1 file is missing: LP2's effect rather than nothing
+}
+
+void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag) {
+    if (g_stage.empty() || !prov || (idx & 0xFFFF) == 0xFFFF) { oReq(mgr, edx, owner, prov, idx, sub, info, flag); return; }
+    InterlockedIncrement(&g_reqs);
+    char efl[160];
+    int groups = 0;
+    ReqEfl(prov, idx, sub, efl, sizeof efl, &groups);
+    const char* cls = ClassOf(owner);
+    std::string lp2 = efl[0] ? LastPart(efl) : std::string("?");
+    bool main = GetCurrentThreadId() == g_mainThread;
+    if (!g_rulesRead && main) ReadRules();
+    bool done = false;
+    if (g_on > 0 && efl[0]) {   // every matching rule (an LP1 moment can make two sets, e.g. a hit + its em__ glow)
+        for (Rule& r : g_rules) {
+            if (r.lp2 != lp2 || (r.cls != "*" && _stricmp(r.cls.c_str(), cls) != 0)) continue;
+            if (r.idx >= 0 && (unsigned)r.idx != (idx & 0xFFFF)) continue;
+            if (!main) InterlockedIncrement(&g_offThread);
+            done = Twin(r, owner, info, idx, main) || done;
+        }
+    }
+    {
+        char key[256];
+        _snprintf_s(key, _TRUNCATE, "%s|%X|%d|%s", cls, idx & 0xFFFF, sub, efl[0] ? efl : "?");
+        AcquireSRWLockExclusive(&g_lock);
+        Seen& s = g_census[key];
+        if (s.n++ == 0 && info) { for (int i = 0; i < 0x68 / 4; i++) Rd(info + i, &s.info[i]); u8* p = nullptr; Rd((u8*)info + 0x5C, &p); s.parent = p ? ClassOf(p) : "-"; }
+        if (done) s.twinned++;
+        s.last = door::Now();
+        ReleaseSRWLockExclusive(&g_lock);
+    }
+    if (!done) oReq(mgr, edx, owner, prov, idx, sub, info, flag);
+}
+
+// ---- Akrid foot plants. LP1: a motion's foot event -> 0x00715A80 -> effect id from the class's vfunc_225 (uAkrid
+// 0x007BA8E0: 0x4000033 / 34 = ak__10 / 11; uAk00 0x007262C0: 0x400003B / 3C = ak0001; uAk09 0x00754840: 0x4000062 =
+// ak0907 group 0) -> 0x0067ECE0(id, the floor's material): the set's variant materialVariant(m, 0). LP2 reports a foot
+// contact through uCharacterBase::vfunc_332 (0x009B7C40, thiscall (pos, joint, material), RET 0xC; Sound5 hooks the
+// function itself, lp1_snowfeel chains slot 332 of the humans' vtables): chained here per Akrid class vtable that has a
+// "foot" line, so every hook in the chain still runs.
+void FootNow(int fi, u8* self, float p[3]);
+using FootSe_t = void(__fastcall*)(u8* self, void* edx, const float* pos, int joint, int material);
+constexpr int kSlotFoot = 0x530;
+std::map<DWORD, FootSe_t> g_footOrig;
+std::map<DWORD, int> g_footRule;   // vtable -> g_feet index (-1 none)
+volatile LONG g_footCalls = 0;
+void __fastcall hkFoot(u8* self, void* edx, const float* pos, int joint, int material) {
+    DWORD vt = 0;
+    FootSe_t orig = nullptr;
+    int fi = -1;
+    if (Rd(self, &vt)) {
+        auto it = g_footOrig.find(vt); if (it != g_footOrig.end()) orig = it->second;
+        auto jt = g_footRule.find(vt); if (jt != g_footRule.end()) fi = jt->second;
+    }
+    if (orig) orig(self, edx, pos, joint, material);
+    InterlockedIncrement(&g_footCalls);
+    if (g_on <= 0 || g_stage.empty() || fi < 0 || fi >= (int)g_feet.size() || !pos) return;
+    float p[3], u[3];
+    if (!Rd(pos, &p[0]) || !Rd(pos + 1, &p[1]) || !Rd(pos + 2, &p[2])) return;
+    if (Rd(self + 0x30, &u[0]) && Rd(self + 0x34, &u[1]) && Rd(self + 0x38, &u[2]) && fabsf(u[1] - p[1]) < 200.f) p[1] = u[1];
+    if (GetCurrentThreadId() != g_mainThread) {
+        Pending q;
+        q.foot = fi; q.t = door::Now();
+        for (int k = 0; k < 3; k++) q.pos[k] = p[k];
+        q.owner.set(self);
+        Enqueue(q);
+        return;
+    }
+    FootNow(fi, self, p);
+}
+void FootNow(int fi, u8* self, float p[3]) {
+    Foot& ft = g_feet[fi];
+    int m = NearMaterial(p, 120.f);
+    char b[16];
+    _snprintf_s(b, _TRUNCATE, "_v%d", MaterialVariant(m < 0 ? 0 : m, ft.mat));
+    std::string e = WithGroup(kTwinDir + ft.lp1, ft.g) + (ft.mat >= 0 ? b : "");   // mat=-1: the set has no variants
+    if (!EflThere(e)) { ft.none++; return; }   // LP1's set has no instances for this floor: nothing
+    float up[3] = {0, 1, 0};
+    if (SpawnAt(e, self, p, up)) ft.n++; else ft.fails++;
+}
+void FootPatch(u8* u) {
+    DWORD vt = 0;
+    if (!Rd(u, &vt) || !vt || g_footRule.count(vt)) return;
+    const char* cls = ClassOf(u);
+    int fi = -1;
+    for (size_t i = 0; i < g_feet.size(); i++) if (_stricmp(g_feet[i].cls.c_str(), cls) == 0) fi = (int)i;
+    g_footRule[vt] = fi;
+    if (fi < 0 || g_footOrig.count(vt)) return;
+    FootSe_t* slot = (FootSe_t*)(vt + kSlotFoot);
+    FootSe_t cur = nullptr;
+    if (!Rd(slot, &cur) || !cur || cur == hkFoot) return;
+    DWORD old = 0;
+    if (!VirtualProtect(slot, 4, PAGE_EXECUTE_READWRITE, &old)) return;
+    g_footOrig[vt] = cur;
+    *slot = hkFoot;
+    VirtualProtect(slot, 4, old, &old);
+    Log("lp1 fxtwin: %s foot contact (vtable %08X slot 332 was %p) -> LP1 %s", cls, vt, (void*)cur, g_feet[fi].lp1.c_str());
+}
+void FootFrame() {   // Akrid line 23 (sPlanetUnit move lines +0x20, 0x18 each; first +0xC, next +0xC)
+    if (g_feet.empty()) return;
+    u8* su = nullptr; u8* u = nullptr;
+    if (!Rd((void*)0x018D0CD0, &su) || !su || !Rd(su + 0x20 + 23 * 0x18 + 0xC, &u)) return;
+    for (int n = 0; u && n < 4096; n++) {
+        FootPatch(u);
+        u8* next = nullptr;
+        if (!Rd(u + 0xC, &next)) break;
+        u = next;
+    }
+}
+
+void OnLoad(const char* stage) {
+    ReadIni();
+    g_stage = stage ? stage : "";
+    g_mainThread = GetCurrentThreadId();
+    ReadRules();
+    g_files.clear();
+    bool fl = LoadFloor(g_stage);
+    g_resLoaded = false;   // lp1_fx keeps loaded res lists; this only re-asks once per stage
+    for (Rule& r : g_rules) {
+        r.hits = r.fails = r.none = 0;
+        // installed? (variant rules: a missing variant = LP1 makes nothing, so only the converter's twin.txt counts)
+        int g = r.gi >= 0 ? 0 : r.g;
+        r.ok = r.mode == M_DROP || r.mat >= 0 || EflThere(WithGroup(kTwinDir + r.lp1, g));
+    }
+    g_footRule.clear();   // re-matched against this stage's foot lines (patched slots stay chained; no line = pass through)
+    Log("lp1 fxtwin: %s: LP1 unit / weapon effects %s (%zu rules, floor materials %s)", g_stage.c_str(), g_on > 0 ? "on" : "off", g_rules.size(), fl ? "floormat.bin" : "none");
+}
+void Drain() {
+    std::vector<Pending> v;
+    AcquireSRWLockExclusive(&g_pendLock);
+    v.swap(g_pending);
+    ReleaseSRWLockExclusive(&g_pendLock);
+    double now = door::Now();
+    for (Pending& p : v) {
+        if (now - p.t > 0.5) { InterlockedIncrement(&g_queueLost); continue; }   // the mission frame was paused (dead, teleport)
+        u8* owner = p.owner.getQuick();
+        if (!owner) continue;
+        if (p.foot >= 0) { if (p.foot < (int)g_feet.size()) FootNow(p.foot, owner, p.pos); continue; }
+        if (p.rule < 0 || p.rule >= (int)g_rules.size()) continue;
+        u8* parent = nullptr;
+        if (p.hasParent && !(parent = p.parent.getQuick())) continue;
+        Do(g_rules[p.rule], owner, parent, p.pos, p.dir, p.joint, p.idx);
+    }
+}
+void OnFrame(const char*, double, float) { g_mainThread = GetCurrentThreadId(); Sweep(); Drain(); FootFrame(); }
+void OnUnload(const char*) {
+    if (!g_stage.empty()) {
+        unsigned h = 0, f = 0;
+        for (Rule& r : g_rules) { h += r.hits; f += r.fails; }
+        Log("lp1 fxtwin: %s unloaded: %ld requests, %ld twinned (%u ok / %u failed), %ld dropped, %ld off-thread", g_stage.c_str(), g_reqs, g_twinned, h, f, g_dropped, g_offThread);
+    }
+    g_stage.clear();
+    g_children.clear();   // the area frees its units itself
+    AcquireSRWLockExclusive(&g_pendLock); g_pending.clear(); ReleaseSRWLockExclusive(&g_pendLock);
+}
+const Lp1StageHook kHook = {"effect twins (Fx3)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
+
+}  // namespace
+
+void Lp1FxTwinInstall() {
+    ReadIni();
+    Lp1MissionAddHook(&kHook);
+    bool ok = HookCode((void*)kReq, (void*)hkReq, (void**)&oReq, "LP2 effect request 0x00843C40 (LP1 unit / weapon effects, Fx3)");
+    Log("lp1 fxtwin: %s ([LP1Test] FxTwin=%d)", ok ? "hooked" : "NOT hooked", g_on);
+}
+
+namespace door {
+Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agent) {
+    (void)agent;
+    std::string sub = args.empty() ? "status" : door::Lower(args[0]);
+    Json j = Json::Object();
+    j["ok"] = true;
+    if (sub == "on" || sub == "off") g_on = sub == "on" ? 1 : 0;
+    else if (sub == "reload") { ReadIni(); g_rulesRead = false; }
+    else if (sub == "census") {
+        bool reset = args.size() > 1 && door::Lower(args[1]) == "reset";
+        std::vector<std::pair<std::string, Seen>> v;
+        AcquireSRWLockExclusive(&g_lock);
+        for (auto& kv : g_census) v.push_back(kv);
+        if (reset) g_census.clear();
+        ReleaseSRWLockExclusive(&g_lock);
+        std::sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.second.n > b.second.n; });
+        Json a = Json::Array();
+        for (auto& kv : v) {
+            Json e = Json::Object();
+            e["key"] = Json(kv.first); e["n"] = (double)kv.second.n; e["twinned"] = (double)kv.second.twinned;
+            e["parent"] = Json(kv.second.parent);
+            Json in = Json::Array();
+            for (int i = 0; i < 0x68 / 4; i++) {
+                float f = kv.second.info[i];
+                uint32_t u; memcpy(&u, &f, 4);
+                char b[32];
+                if (std::isfinite(f) && fabsf(f) < 1e7f && (fabsf(f) > 1e-6f || u == 0)) _snprintf_s(b, _TRUNCATE, "%.3g", f);
+                else _snprintf_s(b, _TRUNCATE, "0x%08X", u);
+                in.push(Json(std::string(b)));
+            }
+            e["info"] = in;
+            a.push(e);
+        }
+        j["census"] = a;
+        return j;
+    } else if (sub == "test" && args.size() > 1) {
+        void* me = Lp1MissionPlayer();
+        float p[3] = {};
+        if (me) { Rd((u8*)me + 0x30, &p[0]); Rd((u8*)me + 0x34, &p[1]); Rd((u8*)me + 0x38, &p[2]); }
+        float d[3] = {0, 1, 0};
+        j["spawned"] = me && SpawnAt("lpc\\fx\\twin\\" + args[1], (u8*)me, p, d) != nullptr;
+    } else if (sub != "status") {
+        j["ok"] = false; j["error"] = "fxtwin [status] | census [reset] | reload | on | off | test <lp1 efl>"; return j;
+    }
+    j["enabled"] = g_on; j["stage"] = Json(g_stage); j["requests"] = (double)g_reqs; j["twinned"] = (double)g_twinned;
+    j["dropped"] = (double)g_dropped; j["off_thread"] = (double)g_offThread;
+    j["queued"] = (double)g_queued; j["queue_lost"] = (double)g_queueLost; j["children"] = (double)g_children.size(); j["orphans_ended"] = (double)g_orphans;
+    Json rs = Json::Array();
+    for (Rule& r : g_rules) {
+        char b[320];
+        _snprintf_s(b, _TRUNCATE, "%s %s -> %s (%u ok, %u failed, %u nothing for the variant)", r.lp2.c_str(), r.cls.c_str(), r.lp1.c_str(), r.hits, r.fails, r.none);
+        rs.push(Json(std::string(b)));
+    }
+    j["rules"] = rs;
+    Json fs = Json::Array();
+    for (Foot& ft : g_feet) {
+        char b[200];
+        _snprintf_s(b, _TRUNCATE, "foot %s -> %s (%u ok, %u failed, %u nothing for the floor)", ft.cls.c_str(), ft.lp1.c_str(), ft.n, ft.fails, ft.none);
+        fs.push(Json(std::string(b)));
+    }
+    j["feet"] = fs; j["foot_calls"] = (double)g_footCalls; j["foot_vtables"] = (double)g_footOrig.size();
+    return j;
+}
+}  // namespace door

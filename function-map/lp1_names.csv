@@ -1058,3 +1058,11 @@ address,kind,namespace,name,confidence,evidence
 0x0065EFF0,function,sHavok,dispatchContacts,medium,"Crumble7 2026-12-02: walks the contact pairs (+0x3000B0, 0x80 bytes, count +0x3040B0) and calls each unit's vfunc_29 (vtable +0x74) with the pair"
 0x008DEF10,function,uOm862e,spawnPiece,medium,"Crumble7 2026-12-02: makes one uOm8634 piece from record 0x00CB3E60 at a point with a kind (userData), copies the rock's velocity +0xC40 and spin +0x17D0; called per piece by the break 0x008DF0A0"
 0x0084F0F0,function,uWp03,fire,medium,"Crumble7 2026-12-02: Energy Gun shot (vfunc_347): charge level +0x193A < 2 -> shell kinds 0 / 1 / 2 (player / net / team 3), == 2 -> 3 / 4 / 5 (charged); a locked target +0x19A4 (unit), shell via 0x0090BE30, effect 0x2000042 / 0x2000043 (sl_WP wp0300..0302), SE slot bank SWP0300"
+0x0067BE40,function,sPlanetEffect,createKind2,medium,"Fx3 2026-12-02: kind-2 ids (weapons: 0x200003E wp0100 ...) -> create(res, pos, dir, unit, joint, ..., group, -1); switch on the id sets the group; +50 when the 7th argument (another holder) is set"
+0x0067EAA0,function,sPlanetEffect,createKind3,medium,"Fx3 2026-12-02: kind-3 ids (shell hits 0x3000019 / 1A -> sh0001 group 0, water 0x3000044 / 45); group +50 only online (cd3000+0xCC24 bit 1)"
+0x007BB320,function,uAkrid,coreBurst,medium,"Fx3 2026-12-02: weak-point burst at the hit shape's joint, dir -(shape normal): 0x0067E620(kind, ..., T-ENG amount + byte)"
+0x0067E620,function,sPlanetEffect,coreBurstById,medium,Fx3 2026-12-02: id 0x1E + 4 x kind + size (size 0..3 by amount <= 100 / < 200 / < 300 / more): kind 2 = ak__0a / 0b / 0c / 0d (XS / S / M / L) -> 0x0067DFB0
+0x007BB450,function,uAkrid,coreBurstShape,medium,"Fx3 2026-12-02: uAk09 etc.: 0x0067DFB0(0x27 ak__0b, 0x28 ak__0c when shape +0x50 & 0x70) at the shape point, dir -(normal)"
+0x007197C0,function,uOm86XX,contactDustId,medium,"Fx3 2026-12-02: debris contact effect id: |v| + |w| <= 3 -> none; +0x2C 1 -> 0x40000B8 om__0031, 2 -> 0x40000B7 om__0030, else 0x40000B9 om__0032"
+0x00872ED0,function,uOm7000,takeStart,medium,Fx3 2026-12-02: from cThinkOm7000::vfunc_07: om700006 group by amount +0x1824 (< 0.18 / 0.36 / 0.5 / more: 0x50000FA..FD) on the pickup
+0x00756480,function,uAk09,partHit,low,Fx3 2026-12-02: uAk09 slot 164 (Sound9): shape 0 -> core burst 0x007BB450

@@ -10055,7 +10055,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x008408c0,2762,sPlanetConfig,sPlanetConfig,USER_DEFINED,0,2,8,0,Info:LPC MT DTI,HIGH | Direction | PartsChain | BloomFilter | DOFFilter | SwingGrass | EnvMap | FieldEffect | Physics | IKQuality | ScrollLOD | ObjectLOD | MotionBlurQuality | ShadowQuality | Dx11Feature | HIGHEST,game,MT DTI sPlanetConfig ctor,,
 0x00841390,35,dtor,sPlanetConfig,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable sPlanetConfig slot 0,,
 0x008413c0,34,newInstance,sPlanetConfig::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI sPlanetConfig new_instance,,
-0x00841410,33,FUN_00841410,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
+0x00841410,33,providerHalf,sPlanetEffect,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),,
 0x00841480,96,FUN_00841480,,DEFAULT,0,2,1,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
 0x008414e0,62,FUN_008414e0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x00841530,29,FUN_00841530,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
@@ -10107,7 +10107,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00843130,6,FUN_00843130,,DEFAULT,0,0,0,3,,,game,MT vtable sPlanetEffectVFR slot 40,,
 0x00843140,142,FUN_00843140,,DEFAULT,0,1,4,0,,,game,default (no library evidence),Mission logic (FSM),all 1 callers are Mission logic (FSM)
 0x008431d0,2656,vfunc_06,sPlanetEffectVFR,USER_DEFINED,0,0,7,1,Info:LPC MT DTI,ap0_moya,game,MT vtable sPlanetEffectVFR slot 6,Rendering,class sPlanetEffectVFR
-0x00843c40,5316,FUN_00843c40,,DEFAULT,0,24,37,0,,,game,default (no library evidence),,
+0x00843c40,5316,requestProviderEffect,sPlanetEffect,USER_DEFINED,0,24,37,0,,,game,default (no library evidence),,
 0x00845140,141,FUN_00845140,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x008451f0,146,FUN_008451f0,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x00845290,139,FUN_00845290,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
