@@ -630,7 +630,10 @@ NO_POINT_LIGHT_STAGES = {"s223", "s111"}
 # Lumen2 2026-11-03: stages whose LP1 _OM occlusion is baked into the lightmaps by default (--om). s104: real LP1 at 8
 # matched views is far darker inside (open hall grating, garage) than our unoccluded bake; with the _OM the interiors
 # match and the outdoor views match after the measured grade (env_mod LP1_LOOK_TUNE). --no-om turns it off.
-OM_STAGES = {"s104"}
+# Lumen15 2026-12-03: + s223 (every s223 material has an _OM, blend 0.65: Lumen13). It is the r08 / r09 "teal void"
+# (r08 top right LP1 (8, 21, 21), main (23, 54, 49), now (5, 24, 22)); s223's look refitted on --om shots in the same
+# change (lp1_look_fit.json s223, 64 views): route views closer (r01 12.9 -> 6.0, r03 10.7 -> 5.4, s0 15.7 -> 9.7 |dY|).
+OM_STAGES = {"s104", "s223"}
 
 # Lumen13 2026-12-02 (s104 garage ceiling lamps, Map104's garage_lamps.jpg: LP1 lamp with a large white halo and star
 # streaks, ceiling / pillar around it glowing; ours a white panel behind the grey grille, no halo). The lamp panels are
