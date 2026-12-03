@@ -103,8 +103,8 @@ def main():
     T.CLAIMANT = "merge-bench"
     T.SHARD_COPIES = ()
     T._queue_done = lambda branch: None
-    smoke.SCEN_STAGE = smoke.SCEN_STAGE + "-bench"
-    steps.STAGE = steps.STAGE + "-bench"
+    smoke.SCEN_STAGE = smoke.SCEN_STAGE + "-bench-" + a.mode   # two benches at once never share a stage
+    steps.STAGE = steps.STAGE + "-bench-" + a.mode
     pool.train_reserve = lambda *x, **k: None
     pool.train_release = lambda *x, **k: None
     commit = ml.rev(ml.WORK, a.commit)
