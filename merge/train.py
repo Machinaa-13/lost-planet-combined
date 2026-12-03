@@ -1534,8 +1534,16 @@ class Train:
                             copy, sm.res.get("reason") or sm.res.get("verdict")))
                         pend_stops = pend_stops + list(sm.stops)
                         return
-                    self._take_results(sm, ukey, first)
                     wedged = [s_.get("wedged") for s_ in sm.res.get("stops", []) if s_.get("wedged")]
+                    if wedged and sm.res.get("exit_crash") and all(
+                            "hang" in f for f in sm.res.get("crash_files_at_end") or []):
+                        # the hang report of the wedge itself: judged through the scenario that hung (it is retried
+                        # on a fresh copy; a second hang there counts), not as a crash of the whole tree
+                        sm.res["exit_crash"] = False
+                        self.warns.append("game\\%s hung after %s (%s): its hang report is judged through that "
+                                          "scenario's retry" % (copy, wedged[0].get("after"), ", ".join(
+                                              sm.res.get("crash_files_at_end") or [])))
+                    self._take_results(sm, ukey, first)
                 if wedged:
                     self.stats["wedged"] = self.stats.get("wedged", 0) + 1
                     self.say("  game\\%s WEDGED (%s): restarting it fresh for the rest of the queue" % (

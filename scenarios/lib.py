@@ -242,7 +242,7 @@ class S:
                 info["load_refused"] = str(r.get("error"))[:160]
         setup(self)
         info["s"] = round(time.time() - t0, 2)
-        if mode in ("cache", "check") and stamp:
+        if stamp:   # saved in every mode (cold too: run.py --start-mode check runs cold first, then from the save)
             r = self.call("state", "save", name)
             if r.get("ok"):
                 idx = _read_json(idx_p)

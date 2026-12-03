@@ -329,7 +329,11 @@ def run_one(path, copy, agent, speed=1.0):
             else:
                 say("    time speed %g refused (%s): at 1x" % (sp, r.get("error")))
         needs = getattr(m, "NEEDS", None)
-        if needs:
+        if needs and getattr(m, "START_STATE", False):
+            # Turbo2 2026-12-02: START_STATE = True: the NEEDS warp is a save-state start (lib.S.start): the first
+            # scenario on this game process with this NEEDS saves the state after the warp, later ones load it
+            s.start("needs " + needs, lambda s_: s_.warp(needs))
+        elif needs:
             s.warp(needs)
         m.run(s)
     except Exception as e:  # noqa: BLE001
@@ -608,7 +612,22 @@ def main():
                 if not todo:
                     break
                 p = todo.pop(0)
-            r = run_one(p, a.copy, a.agent, a.speed)
+            if a.start_mode == "check":   # Turbo2: once cold (saves the state), once from the state: same verdict?
+                os.environ["LPC_START_MODE"] = "cold"
+                rc_ = run_one(p, a.copy, a.agent, a.speed)
+                os.environ["LPC_START_MODE"] = "cache"
+                r = run_one(p, a.copy, a.agent, a.speed)
+                diff = {k: (rc_["numbers"].get(k), r["numbers"].get(k)) for k in set(rc_["numbers"]) | set(r["numbers"])
+                        if rc_["numbers"].get(k) != r["numbers"].get(k)}
+                same = rc_["verdict"] == r["verdict"] and [c["ok"] for c in rc_["checks"]] == [c["ok"] for c in r["checks"]]
+                r["startcheck"] = {"cold": rc_["verdict"], "cold_s": rc_["seconds"], "cached_s": r["seconds"],
+                                   "how": (r.get("start_state") or {}).get("how"), "same_checks": same,
+                                   "numbers_differ": diff}
+                say("  STARTCHECK %s: cold %s %.1f s / from state (%s) %s %.1f s: %s%s" % (
+                    r["scenario"], rc_["verdict"], rc_["seconds"], r["startcheck"]["how"], r["verdict"], r["seconds"],
+                    "same checks" if same else "CHECKS DIFFER", "; numbers differ: %s" % diff if diff else ""))
+            else:
+                r = run_one(p, a.copy, a.agent, a.speed)
             res["results"].append(r)
             history_add(a.copy, a.agent, r)
             if item:

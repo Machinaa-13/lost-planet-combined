@@ -48,13 +48,39 @@ def scenario_set(tid, sample, seed=7):
 
 
 def suspend(pid):
-    """NtSuspendProcess: the copy stops dead (game thread and door), as a hang does."""
-    h = ctypes.windll.kernel32.OpenProcess(0x0800, False, pid)   # PROCESS_SUSPEND_RESUME
-    if not h:
+    """A hung copy as LP2k was at 17:12 in train 20261202-154834: the GAME thread stops (no updates, warps never
+    finish), the door's pipe threads still answer. Suspends the process's main thread (its oldest thread)."""
+    import ctypes.wintypes as wt
+    k32 = ctypes.windll.kernel32
+
+    class TE(ctypes.Structure):
+        _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ThreadID", wt.DWORD),
+                    ("th32OwnerProcessID", wt.DWORD), ("tpBasePri", ctypes.c_long), ("tpDeltaPri", ctypes.c_long),
+                    ("dwFlags", wt.DWORD)]
+    snap = k32.CreateToolhelp32Snapshot(0x4, 0)   # TH32CS_SNAPTHREAD
+    te = TE()
+    te.dwSize = ctypes.sizeof(TE)
+    best = None
+    ok = k32.Thread32First(snap, ctypes.byref(te))
+    while ok:
+        if te.th32OwnerProcessID == pid:
+            h = k32.OpenThread(0x0040 | 0x0002, False, te.th32ThreadID)   # QUERY_INFORMATION | SUSPEND_RESUME
+            if h:
+                c, e, kk, u = wt.FILETIME(), wt.FILETIME(), wt.FILETIME(), wt.FILETIME()
+                if k32.GetThreadTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(kk), ctypes.byref(u)):
+                    t = (c.dwHighDateTime << 32) | c.dwLowDateTime
+                    if best is None or t < best[0]:
+                        best = (t, te.th32ThreadID)
+                k32.CloseHandle(h)
+        ok = k32.Thread32Next(snap, ctypes.byref(te))
+    k32.CloseHandle(snap)
+    if not best:
         return False
-    r = ctypes.windll.ntdll.NtSuspendProcess(h)
-    ctypes.windll.kernel32.CloseHandle(h)
-    return r == 0
+    h = k32.OpenThread(0x0002, False, best[1])
+    r = k32.SuspendThread(h) if h else -1
+    if h:
+        k32.CloseHandle(h)
+    return r != -1 and r != 0xFFFFFFFF
 
 
 def main():
