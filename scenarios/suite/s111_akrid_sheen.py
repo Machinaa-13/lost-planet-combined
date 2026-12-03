@@ -1,0 +1,91 @@
+r"""Lumen12 2026-12-02 (s111-VI23): our Akrid on LP1 stages lit like LP1's, not near-black silhouettes.
+- lp1_akspec.py's table is loaded on the LP1 stage (LPC.log "extra table lpc\akrid\redirect_lp1_akspec.txt"), and with
+  uAk01 spiders alive no material with LP2's own ak01 words (fresnel -0.01 / bias 1.36 / power 50 / env 0.4: no
+  specular, no reflection) is left in memory (read-only scan of the copy's process).
+- env_mod's lights: a specular-only 0x2000 sun (uLight +0x2C = -1: b 0) with LP1's s111 attr-8 sun colour x 0.5 / 2
+  (1.25, 0.99, 0.75) (by ratio: lp1_shadowlights dims it near the shadow lights), OBJ_Light diffuse only (+0x2C = 1: b 2), and no light left in LP2's human rig group 0x12000.
+Data: lp1_akspec.py (train --data), env_mod.py --stage s111 --area aArea_1_08 (manual)."""
+import ctypes
+import ctypes.wintypes as W
+import os
+import struct
+
+NAME = "s111 Akrid with LP1's sheen (LP1 material words + specular sun)"
+NEEDS = "lp1 111"
+TAGS = ("lp1", "s111", "look", "akspec")
+XFAIL = None
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+
+def _scan(pid, pat):
+    """addresses of `pat` in the process's committed readable memory (read only)"""
+    k = ctypes.windll.kernel32
+    h = k.OpenProcess(0x0410, False, pid)
+    if not h:
+        return None
+
+    class MBI(ctypes.Structure):
+        _fields_ = [("BaseAddress", ctypes.c_void_p), ("AllocationBase", ctypes.c_void_p), ("AllocationProtect", W.DWORD),
+                    ("RegionSize", ctypes.c_size_t), ("State", W.DWORD), ("Protect", W.DWORD), ("Type", W.DWORD)]
+    addr, hits, mbi = 0, [], MBI()
+    try:
+        while addr < 0xFFFF0000 and k.VirtualQueryEx(h, ctypes.c_void_p(addr), ctypes.byref(mbi), ctypes.sizeof(mbi)):
+            base, size = mbi.BaseAddress or 0, mbi.RegionSize
+            if mbi.State == 0x1000 and mbi.Protect & 0xEE and not mbi.Protect & 0x100:
+                buf = ctypes.create_string_buffer(size)
+                n = ctypes.c_size_t()
+                if k.ReadProcessMemory(h, ctypes.c_void_p(base), buf, size, ctypes.byref(n)):
+                    d = buf.raw[:n.value]
+                    i = d.find(pat)
+                    while i >= 0:
+                        hits.append(base + i)
+                        i = d.find(pat, i + 1)
+            addr = base + size
+    finally:
+        k.CloseHandle(h)
+    return hits
+
+
+def _f(s, addr):
+    v = s.read("@0x%08X:f32" % addr)
+    return v if isinstance(v, (int, float)) else None
+
+
+def run(s):
+    s.call("cheat", "god", "on")
+    s.call("cheat", "notarget", "on")
+    s.cleanups.append(lambda: s.call("cheat", "god", "off"))
+    s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
+    log = open(os.path.join(ROOT, "game", s.copy, "LPC.log"), "rb").read().decode("latin1")
+    s.check("lp1_akspec's table loaded on the LP1 stage", "redirect_lp1_akspec.txt" in log)
+    # spiders: go where they are (r10's bridge), let them load
+    s.teleport(-918, 1203, -26805, settle=3.0)
+    st = s.call("units", "--class", "uAk01", "--limit", "5")
+    n01 = len(st.get("units") or [])
+    s.number("uAk01", n01)
+    s.check("uAk01 spiders are alive", n01 > 0)
+    pid = (s.call("status") or {}).get("pid")
+    hits = _scan(int(pid), struct.pack("<4f", -0.01, 1.36, 50.0, 0.4)) if pid else None
+    s.number("lp2_ak01_materials", -1 if hits is None else len(hits))
+    s.check("no material with LP2's own ak01 words left (LP1's sheen words instead)", hits == [], hits=hits and
+            ["0x%08X" % a for a in hits[:4]])
+    us = s.call("lights", "units", "uInfiniteLight").get("units") or []
+    spec = diff = rig = 0
+    for line in us:
+        a = int(line.split()[0], 16)
+        g = s.read("@0x%08X:u32" % (a + 0x28))
+        b = _f(s, a + 0x2C)
+        c = [_f(s, a + 0x40 + 4 * i) for i in range(3)]
+        if g == 0x12000:
+            rig += 1
+        # colour: LP1's (5.0, 3.96, 3.0) x 0.5 / 2 = (1.25, 0.99, 0.75), x lp1_shadowlights' dim at run time: by ratio
+        if g == 0x2000 and b is not None and abs(b + 1.0) < 1e-3 and None not in c and c[2] > 0.05 and \
+                c[0] > 0.3 and abs(c[0] / c[2] - 5.0 / 3.0) < 0.1:
+            spec += 1
+        if g == 0x2000 and b is not None and abs(b - 1.0) < 1e-3:
+            diff += 1
+    s.number("spec_suns", spec)
+    s.check("a specular-only 0x2000 sun with LP1's attr-8 colour (OBJ_LightSpec)", spec >= 1, lights=len(us))
+    s.check("OBJ_Light is diffuse only (b 2)", diff >= 1)
+    s.check("no light left in LP2's human rig group 0x12000 (moved to 0x10000)", rig == 0, rig=rig)
