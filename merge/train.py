@@ -902,15 +902,18 @@ class Train:
         import pool
         a = self.a
         want = max(1, int(getattr(a, "shards", 1) or 1))
-        # Pipeline2 2026-12-02: the machine-wide copy budget (pool.py slot). No more shards than slots free now
-        # (teammates' running copies are never closed); the train then holds its slots until it ends, so teammates'
-        # new starts wait for it while its shards restart
+        # Pipeline2 2026-12-02: the machine-wide copy budget (pool.py slot). The train reserves its shards' slots for
+        # its whole run: teammates' NEW starts wait while it still needs them, its own starts go first. Running copies
+        # are never closed, so when the budget is full the shard starts wait for teammates' copies to end (median
+        # copy session 5 min, measured 2026-12-02); never more shards than the cap itself
         try:
             budget, sst = pool.train_budget([a.copy] + list(SHARD_COPIES))
-            if budget < want:
-                self.say("  copy budget: %d of %d slots free (%d running, cap %d from %s): %d shard(s) instead of %d" % (
-                    budget, sst["cap"], len(sst["running"]), sst["cap"], sst["cap_from"], budget, want))
-                want = budget
+            if sst["cap"] < want:
+                want = max(1, sst["cap"])
+            self.say("  copy budget: cap %d (%s), %d test copies running, %d slot(s) free for the train now%s" % (
+                sst["cap"], sst["cap_from"], len(sst["running"]), budget,
+                "" if budget >= want else ": its shard starts wait for teammates' copies to end (new teammate "
+                "starts wait for the train)"))
         except Exception as e:  # noqa: BLE001  (an old pool.py / no slots: shards as asked)
             self.say("  copy budget: not read (%s)" % e)
         run = pool.running()
