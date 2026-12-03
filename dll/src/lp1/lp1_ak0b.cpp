@@ -16,11 +16,13 @@
 //  3. Act (2, 8), the back-off: LP1 0x0076BA60 plays motion 1 at -2x or motion 2 at -4x speed (random), LP2's
 //     0x00A41AE0 motion 7 at 1x. Its first step is redone with LP1's motion. (Acts (1, 0..2), (2, 5), (2, 9) play the
 //     same motions in both; (2, 0) is a medium twin; mode 0 is uAkrid's in both.)
-// [LP1Test] Lp1Ak0BAi=0 by default: WORK IN PROGRESS. Measured 2026-12-02 (LP2c): on LP1 stages LP2's Sepia never runs
-// a cThinkScript at all (door watch: cThinkEmAk0B vfunc_134 / 137 and FUN_009361A0 0 calls in 4 s); its think drives
-// LP2's AI system instead: vfunc_142 0x0095ABE0 sets the condition / command callbacks (+0x224C 0x0095A8A0, +0x2250
-// 0x0095A910) and runs cThinkEnemy::vfunc_144 0x0098B7D0 (205 calls in 4 s). Next: find where LP2 picks that path
-// over the script path (vfunc_137) and send uAk0B on LP1 stages down the script path with LP1's tables (this file).
+// 4. LP2's AI system: cThinkEnemy::vfunc_133 0x00989B30 sends an Akrid's think to LP2's AI (mode 0x88, slot 142) when
+//    think +0x21F0 is set; LP2's Sepia never ran a script on LP1 stages (watched: slots 134 / 137 0 calls). The Sepia's
+//    think keeps the script path (flag cleared), so 1-3 engage.
+// Result (s104, same 60 s test, LP1n / ours before / ours now): act entries (0, 0) 52 / 11 / 15, (1, 0..2) 91 / 43 / 52,
+// (2, 8) 31 / 0 / 17, (0, 2) 24 / 74 / 7, (2, 9) 11 / 72 / 6, (1, 3..5) 0 / 40 / 0; AK_0B00 93: 44 / 21 / 53, 92: 56 /
+// 39 / 58, 105: 13 / 39 / 9, 100: 24 / 40 / 20. Left: LP1's (2, 5) wander (10) not seen yet.
+// [LP1Test] Lp1Ak0BAi=1 (0 = LP2's Sepia). Data: python lp1-port\lp1_ak0b_ai.py.
 #include "../lpc.h"
 #include "mission.h"
 #include "../lp2_locks.h"
@@ -37,15 +39,20 @@ namespace {
 using u8 = uint8_t;
 constexpr uintptr_t kRunScript = 0x00936090, kCondition = 0x00913C10, kBackOff = 0x00A41AE0;
 constexpr uintptr_t kLp2Main = 0x0177CF70, kLp2Pre = 0x0177D2A4, kLp2Tgt = 0x0177D2F8;
+constexpr uintptr_t kThinkTick = 0x00989B30;     // cThinkEnemy::vfunc_133 (thiscall think, a, unit; RET 8): picks the mode
+constexpr uintptr_t kVtThinkAk0B = 0x013E09C0;   // cThinkEmAk0B
 
 using Run_t = uint32_t(__fastcall*)(u8* ctx, void* edx, void* a, u8* unit, uintptr_t table);
 using Cond_t = uint32_t(__fastcall*)(u8* think, void* edx, u8* unit, uint32_t cond, uint32_t arg);
 using Act_t = void(__fastcall*)(u8* unit);
+using Tick_t = void(__fastcall*)(u8* think, void* edx, void* a, u8* unit);
+Tick_t oTick;
+volatile LONG g_scriptMode;
 using PlayMot_t = void(__fastcall*)(u8* self, void* edx, unsigned motion, float blend, float start, float speed, unsigned attr);
 Run_t oRun;
 Cond_t oCond;
 Act_t oBackOff;
-int g_on = 0;
+int g_on = 1;
 u8* volatile g_buf = nullptr;
 uintptr_t g_root[3];
 volatile LONG g_swaps, g_conds, g_backs;
@@ -101,6 +108,23 @@ bool LoadScript() {
     return true;
 }
 
+// LP2's cThinkEnemy::vfunc_133 sends an Akrid's think to LP2's AI system (mThinkMode +0x220 = 0x88 -> slot 142, the
+// cThinkEmAk0B callbacks 0x0095A8A0 / 0x0095A910) when the think's flag +0x21F0 is set; LP1 has no such path: its
+// cThinkEmAk0B always runs its script (modes 0x82..0x85 -> slots 134..137 -> FUN_00936090 with the tables). On LP1
+// stages the Sepia's think keeps the script path: flag cleared, an 0x88 mode put back to 0x85 (run the script).
+void __fastcall hkTick(u8* think, void* edx, void* a, u8* unit) {
+    uintptr_t vt = 0;
+    if (g_on > 0 && g_buf && think && Rd(think, &vt) && vt == kVtThinkAk0B && Lp1BossStageUp()) {
+        u8 flag = 0, mode = 0;
+        if (Rd(think + 0x21F0, &flag) && flag) { __try { think[0x21F0] = 0; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+        if (Rd(think + 0x220, &mode) && mode == 0x88) {
+            __try { think[0x220] = 0x85; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+            InterlockedIncrement(&g_scriptMode);
+        }
+    }
+    oTick(think, edx, a, unit);
+}
+
 uint32_t __fastcall hkRun(u8* ctx, void* edx, void* a, u8* unit, uintptr_t table) {
     if (g_on > 0 && g_buf && (table == kLp2Main || table == kLp2Pre || table == kLp2Tgt) && Lp1BossStageUp()) {
         table = table == kLp2Main ? g_root[0] : table == kLp2Pre ? g_root[1] : g_root[2];
@@ -138,8 +162,8 @@ void __fastcall hkBackOff(u8* u) {
 
 void OnLoad(const char* stage) {
     if (!g_loadTried) { g_loadTried = true; LoadScript(); }
-    Lp1MissionLog("ak0b: %s: LP1 Sepia script %s; script runs on it %ld, home-leash answers %ld, LP1 back-offs %ld",
-                  stage, g_buf ? "on" : "off", (long)g_swaps, (long)g_conds, (long)g_backs);
+    Lp1MissionLog("ak0b: %s: LP1 Sepia script %s; script runs on it %ld, home-leash answers %ld, LP1 back-offs %ld, AI-system turns sent back to the script %ld",
+                  stage, g_buf ? "on" : "off", (long)g_swaps, (long)g_conds, (long)g_backs, (long)g_scriptMode);
 }
 const Lp1StageHook kHook = {"ak0b: LP1's Sepia AI (Foes)", nullptr, OnLoad, nullptr, nullptr, nullptr};
 
@@ -150,9 +174,10 @@ void Lp1Ak0BInstall() {
     if (done) return;
     done = true;
     std::wstring ini = g_gameDir + L"\\LPC.ini";
-    g_on = GetPrivateProfileIntW(L"LP1Test", L"Lp1Ak0BAi", 0, ini.c_str());   // WIP: off until the FSM bypass (below)
+    g_on = GetPrivateProfileIntW(L"LP1Test", L"Lp1Ak0BAi", 1, ini.c_str());
     if (g_on > 0) {
         HookCode((void*)kRunScript, (void*)hkRun, (void**)&oRun, "think script runner 0x00936090 (LP1's Sepia script, Foes)");
+        HookCode((void*)kThinkTick, (void*)hkTick, (void**)&oTick, "cThinkEnemy::vfunc_133 0x00989B30 (Sepia keeps LP1's script path, Foes)");
         HookCode((void*)kCondition, (void*)hkCond, (void**)&oCond, "cThink::vfunc_30_condition 0x00913C10 (LP1 condition 0x60000060, Foes)");
         HookCode((void*)kBackOff, (void*)hkBackOff, (void**)&oBackOff, "uAk0B act (2, 8) 0x00A41AE0 (LP1's back-off motion, Foes)");
     }
