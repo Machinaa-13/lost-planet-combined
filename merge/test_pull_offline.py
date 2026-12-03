@@ -1,5 +1,5 @@
-"""Turbo2: offline test of train.run_pulled / retry_pulled with fake copies (no game; python workmerge	est_pull_offline.py): durations scaled 1/200,
-one copy wedges after its 3rd scenario, one scenario fails once (flake), one fails twice, one quarantined fails."""
+"""Turbo2: offline test of train.run_pulled / retry_pulled with fake copies, no game (python work/merge/test_pull_offline.py).
+Durations scaled 1/200; one copy wedges after its 3rd scenario, one scenario fails once (flake), one fails twice, one quarantined fails."""
 import argparse
 import os
 import sys
