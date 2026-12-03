@@ -1,6 +1,7 @@
 // Dev door: named fields (read / write with type and range checks), raw memory reads, LPC.ini values, composite reads
 // (scene, player, camera, fps, party, status) and the per-frame sanity check the rollback watch uses.
 // Offsets come from our structs (game\types.h, feel\feel.h) and the notes they cite; add new ones to kFields.
+namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet(const char* name, double v); }  // MenuTheme2 2026-12-03 (ui_theme.cpp: ui.theme*)
 #include "../lp1/lp1_teng.h"  // Thermal 2026-11-24: teng.* fields (TengDoorGet)
 #include "door_internal.h"
 #include "../lp2_locks.h"  // Hang 2026-11-25: locks.* fields
@@ -213,7 +214,6 @@ KEYSF(sel) KEYSF(step)   // Expo 2026-11-07
 MENUF(mx) MENUF(my) MENUF(click) MENUF(rclick) MENUF(wheel) MENUF(nav) MENUF(padNav) MENUF(changes) MENUF(editing) MENUF(hitList) MENUF(hitRow) MENUF(hitShown) MENUF(hitY) MENUF(hitX) MENUF(hitVX) MENUF(hitLX) MENUF(hitRX) MENUF(screen) MENUF(sel) MENUF(edit) MENUF(top) MENUF(value)
 #undef MENUF
 // menu themes (ui\ui_theme.cpp, MenuTheme2 2026-12-03)
-namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet(const char* name, double v); }  // MenuTheme2 2026-12-03 (ui_theme.cpp: ui.theme*)
 #define THEMEF(n) bool GetTh_##n(double* v) { return ui::ThemeDoorGet(#n, v); } bool SetTh_##n(double v) { return ui::ThemeDoorSet(#n, v); }
 THEMEF(theme) THEMEF(themeReload) THEMEF(drawHash) THEMEF(drawVerts) THEMEF(themeGame)
 #undef THEMEF
