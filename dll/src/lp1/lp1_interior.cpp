@@ -42,6 +42,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+bool Lp1DemoPostOwnsGrade();   // Cine9 2026-12-02: lp1_demopost.cpp (its level correct pass owns the demo grade)
 
 void Lp1LightsFind(const char* cls, std::vector<std::pair<uint8_t*, int>>& out);  // lp1_lights.cpp (Lumen2)
 
@@ -808,6 +809,7 @@ float PreEval(int c, float x) {
 // points at the input levels where LP1's output leaves 0 / reaches 1 (flat parts stay flat)
 void BuildLp1Grade(float fr) {
     float v[15] = {};
+    bool ownsLc = ::Lp1DemoPostOwnsGrade();
     if (!g_look.lc.empty()) LcAt(fr, v);
     memcpy(g_gradeLc, v, sizeof(v));
     g_gradeFrame = fr;
@@ -816,6 +818,15 @@ void BuildLp1Grade(float fr) {
         if (g_demoRaw) {
             for (int i = 0; i < 8; i++) xs[i] = i / 7.f;
             for (int i = 0; i < 8; i++) { g_look.sx[c][i] = xs[i]; g_look.sOut[c][i] = g_look.sIn[c][i] = xs[i]; }
+            continue;
+        }
+        if (ownsLc) {   // Cine9 2026-12-02: LP1's level correct runs at Present (lp1_demopost.cpp, after a pass LP1 draws
+                        // before it: d22x06's HSV); here only our raw picture -> LP1's picture before its grade
+            for (int i = 0; i < 8; i++) {
+                xs[i] = i / 7.f;
+                g_look.sx[c][i] = xs[i];
+                g_look.sOut[c][i] = g_look.sIn[c][i] = PreEval(c, xs[i]);
+            }
             continue;
         }
         float inB = v[c] / 255.f, d = (v[3 + c] - v[c]) / 255.f, oB = v[9 + c] / 255.f, oW = v[12 + c] / 255.f;

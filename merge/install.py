@@ -646,6 +646,7 @@ def _do(I, a, main, rec, steps, done_before, sc, smoke_why, left_out=()):
     else:
         I.stop_check("the smoke")
         import smoke
+        os.environ.setdefault("LPC_SLOT_PRIO", "train")   # Pipeline2: the lead's install smoke starts before teammates
         say("\n==== smoke game\\%s" % sc)
         sm = smoke.Smoke(sc, a.build_dir, True, a.stops)
         sm.scenarios = a.scenarios

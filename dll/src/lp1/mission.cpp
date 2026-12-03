@@ -996,6 +996,7 @@ void Lp1MissionInstall() {
     Lp1DemoInstall();      // Cine 2026-11-03: LP1 cut-scenes (lp1_demo.cpp), [LP1Test] Demos
     Lp1DemoFogInstall();   // Fog 2026-11-24: LP1 cut-scene fog on uColorFog (lp1_demofog.cpp), [LP1Test] DemoFog
     { void Lp1DemoPostInstall(); Lp1DemoPostInstall(); }   // Cine9 2026-12-02: LP1 cut-scene post filters at Present (lp1_demopost.cpp), [LP1Test] DemoPost
+    { void Lp1ClothInstall(); Lp1ClothInstall(); }   // Cine9 2026-12-02: LP1 cut-scene cloth (lp1_cloth.cpp), [LP1Test] DemoCloth
     Lp1Ak10Install();      // Ak10 2026-11-03: LP1 uAk10 (Green Eye) in s223 (lp1_ak10.cpp), [LP1Test] Ak10
     Lp1FxInstall();        // Flake 2026-11-04: LP1 effects (lp1_fx.cpp), [LP1Test] Effects
     { void Lp1VsModelsInstall(); Lp1VsModelsInstall(); }   // VsModel2 2026-11-26: LP1 models for uVs04 / uVs05 / uVsE3 (lp1_vsmodels.cpp), [LP1Test] Lp1VsModels
@@ -1038,6 +1039,7 @@ void Lp1MissionInstall() {
     { void Lp1LedgeInstall(); Lp1LedgeInstall(); }       // Ledge 2026-11-24: ledge rappel, the wire catches the rim (lp1_ledge.cpp), [LP1Test] LedgeRim
     { void Lp1VsBoardInstall(); Lp1VsBoardInstall(); }   // Board 2026-11-25: LP1's VS entry (follow camera, gate / hint after the ride-in), [LP1Test] VsBoardLp1
     { void Lp1LeaderMotInstall(); Lp1LeaderMotInstall(); }   // Leader 2026-11-26: the s223 leader's LP1 gestures (lp1_leadermot.cpp), [LP1Test] LeaderGestures
+    { void Lp1WadeInstall(); Lp1WadeInstall(); }   // Crumble7 2026-12-02: LP1 deep-snow wading (lp1_wade.cpp), [LP1Test] DeepSnowWade
     { void Lp1VsPilotInstall(); Lp1VsPilotInstall(); }   // Board2 2026-11-26: LP1's pilot climbing into the VS, LP1's parked VS pose (lp1_vspilot.cpp), [LP1Test] VsPilotLp1 / VsParkPoseLp1
     { void Lp1CasingsInstall(); Lp1CasingsInstall(); }   // Gloss 2026-11-24: LP1 cartridge cases uOm8201 (lp1_casings.cpp), [LP1Test] Lp1Casings
     { void Lp1MoveInstall(); Lp1MoveInstall(); }         // Ledge 2026-11-24: LP1 slopes / wire rules (lp1_move.cpp), [LP1Test] Lp1Move, [Rules] Movement

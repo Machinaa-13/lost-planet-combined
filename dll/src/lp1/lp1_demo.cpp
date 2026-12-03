@@ -833,7 +833,8 @@ void DemoGpuUnits() {
 }
 
 void Lp1DemoPostFrame();   // Cine9 2026-12-02: lp1_demopost.cpp (LP1 colour space / TV / HSV / radial / feedback passes)
-void Lp1DemoFrame(float dt) { Step(dt); DemoGpuUnits(); Lp1DemoFogFrame(); Lp1DemoPostFrame(); }   // Fog 2026-11-24: + the demo's LP1 fog (lp1_demofog.cpp)   // mission.cpp Lp1MissionFrame, every frame of a loaded LP1 stage
+void Lp1DemoClothFrame();  // Cine9 2026-12-02: lp1_cloth.cpp (LP1 cut-scene cloth chains)
+void Lp1DemoFrame(float dt) { Step(dt); DemoGpuUnits(); Lp1DemoFogFrame(); Lp1DemoPostFrame(); Lp1DemoClothFrame(); }   // Fog 2026-11-24: + the demo's LP1 fog (lp1_demofog.cpp)   // mission.cpp Lp1MissionFrame, every frame of a loaded LP1 stage
 
 bool Lp1DemoHas(const char* name) {
     std::string n = BaseName(name);

@@ -20,6 +20,10 @@ A train (holds the gate lock once):
      Before the smoke, the members' --data converters (--queue --data "<cmd>") run from the merge result with --out
      an empty folder of the smoke copy; their files are then copied into <copy>\\nativePC\\lpc (never through the
      copy's hard links into game\\LP2). A failing one drops its member at once. merge.ps1 lists them for game\\LP2.
+     Pipeline2 2026-12-02 (merge\\steps.py): the --manual steps run too, with the --data ones in install.py's order,
+     all from a clean full checkout of the merge result (<project>\\work-trainsteps, no scratch\\); manual ones in
+     merge\\stepbox.py's write sandbox straight into the primary smoke copy (copy-on-write for its hard links). A step
+     that fails drops its member (missing inputs named); one the sandbox can't run is flagged, the member stays.
      Smoke failures are judged per stop / per scenario: a prefix without a scenario can't fail it, and a scenario
      main itself fails is left out (WARN) instead of stopping the train.
   4. a failing check -> bisect over the chain's prefixes (each prefix = main + the first k members, already merged:
@@ -320,6 +324,18 @@ def queue_add(a):
             return 2
         manual.append(c.strip())
     notes = []
+    # Pipeline2 2026-12-02: what a --data / --manual step shows already now (its script in the branch, --out, inputs)
+    try:
+        import steps as stp
+        for kind, cmds in (("data", data), ("manual", manual)):
+            for c in cmds:
+                for lvl, txt in stp.queue_check(tip, c, kind):
+                    if lvl == "ERROR":
+                        print("gate.py --queue: NOT queued: --%s \"%s\": %s" % (kind, c, txt))
+                        return 2
+                    notes.append("--%s \"%s\": %s" % (kind, c, txt))
+    except Exception as e:  # noqa: BLE001  (a courtesy check never blocks the queue)
+        notes.append("(step check failed: %s)" % e)
     wt = ml.worktree_of(branch)
     if wt and os.path.isdir(wt):
         dirty = [l for l in ml.git(wt, "status", "--porcelain", "--untracked-files=no").splitlines() if l.strip()]
@@ -341,10 +357,29 @@ def queue_add(a):
         print("  data: %s --out <smoke copy>\\nativePC\\lpc   (run by the train before the smoke, from the merge "
               "result; the lead runs it into game\\LP2 at install)" % c)
     for c in manual:
-        print("  manual: %s   (NOT run by the train: the lead's install.py runs it into game\\LP2, in its place "
-              "in the install order)" % c)
+        print("  manual: %s   (the train runs it in its sandbox into the smoke copy, from a clean checkout of the "
+              "merge result, in install.py's order; the lead's install.py runs it into game\\LP2)" % c)
+    if data or manual:
+        print("  Inputs of these steps must be in git or in %s (the train and the install run them from a clean "
+              "checkout: an empty scratch\\)" % os.path.join(ml.ROOT, "shared-inputs"))
     for n in notes:
         print("NOTE " + n)
+    # Pipeline2 2026-12-02: other unmerged branches touching the same files / lines / hook addresses (merge\overlap.py)
+    try:
+        import overlap
+        ores = overlap.run(branch, with_hooks=True)
+        olines = overlap.lines(ores, branch)
+        if olines:
+            print("\nOverlaps with other unmerged branches (talk to them before the train; a CONFLICT drops the later "
+                  "one; python merge\\overlap.py --branch %s):" % branch)
+            for l in olines[:40]:
+                print("  " + l)
+            if len(olines) > 40:
+                print("  ... (%d more lines)" % (len(olines) - 40))
+        else:
+            print("No overlaps with other unmerged branches.")
+    except Exception as e:  # noqa: BLE001  (a courtesy check never blocks the queue)
+        print("(overlap check failed: %s)" % e)
     st = _read_json(STATUS)
     if st and _pid_alive(st.get("pid")):
         print("A train is running now (pid %s, started %s); this request goes into the next one." % (
@@ -466,7 +501,7 @@ class Member:
         self.name, self.branch, self.sha, self.source, self.when = name, branch, sha, source, when
         self.scenarios = scenarios or ""
         self.data = list(data or [])   # --data converter commands (queue); run before the smoke
-        self.manual = list(manual or [])   # --manual install steps (Pipeline 2026-11-29): listed, never run here
+        self.manual = list(manual or [])   # --manual install steps (Pipeline 2026-11-29); run in a sandbox (Pipeline2)
         self.status = "in"          # in / dropped / skipped
         self.reason = ""
         self.merge = None           # this member's merge commit in the current chain
@@ -867,6 +902,20 @@ class Train:
         import pool
         a = self.a
         want = max(1, int(getattr(a, "shards", 1) or 1))
+        # Pipeline2 2026-12-02: the machine-wide copy budget (pool.py slot). The train reserves its shards' slots for
+        # its whole run: teammates' NEW starts wait while it still needs them, its own starts go first. Running copies
+        # are never closed, so when the budget is full the shard starts wait for teammates' copies to end (median
+        # copy session 5 min, measured 2026-12-02); never more shards than the cap itself
+        try:
+            budget, sst = pool.train_budget([a.copy] + list(SHARD_COPIES))
+            if sst["cap"] < want:
+                want = max(1, sst["cap"])
+            self.say("  copy budget: cap %d (%s), %d test copies running, %d slot(s) free for the train now%s" % (
+                sst["cap"], sst["cap_from"], len(sst["running"]), budget,
+                "" if budget >= want else ": its shard starts wait for teammates' copies to end (new teammate "
+                "starts wait for the train)"))
+        except Exception as e:  # noqa: BLE001  (an old pool.py / no slots: shards as asked)
+            self.say("  copy budget: not read (%s)" % e)
         run = pool.running()
         copies = []
         self._take(a.copy, run, required=True)
@@ -894,12 +943,20 @@ class Train:
         self.copies = copies
         self.say("  smoke copies: %s (%d shard(s)%s)" % (", ".join("game\\" + c for c in copies), len(copies),
                                                         "" if len(copies) >= want else ", %d asked" % want))
+        try:   # Pipeline2: hold these slots for the train (released in release_copies or when this process ends)
+            pool.train_reserve(self.id, os.getpid(), copies, len(copies))
+        except Exception as e:  # noqa: BLE001
+            self.say("  copy budget: no reservation (%s)" % e)
         self.refresh_data()
         self.status()
         return list(copies)
 
     def release_copies(self):
         import pool
+        try:
+            pool.train_release(self.id)   # Pipeline2: the train's copy slots go back to everyone
+        except Exception:  # noqa: BLE001
+            pass
         if self.warm_on():   # Turbo 2026-11-29: borrowed pool copies are closed; LP2p / LP2q stay warm, parked (~30 fps, paused)
             import warm
             for c in list(self.copies or []):
@@ -959,71 +1016,149 @@ class Train:
                 c, prim, n, new, len(loc)))
 
     def run_data(self, commit, stage=None):
-        """The --data converter commands of the members in commit, from the merge result (staged at project depth,
-        like the scenarios), each with --out (see below), its files put into every smoke copy. Returns
-        {"data:<branch>": detail} of the ones that failed (that member's own fault: dropped without a bisect)."""
+        """The members' --data AND --manual install steps (Pipeline2 2026-12-02: merge\\steps.py), in install.py's
+        order, from a clean full checkout of commit (<project>\\work-trainsteps: no scratch\\), into the smoke copies.
+        --data: --out an empty folder of the copy, its files then put into every smoke copy (never through the copies'
+        hard links into game\\LP2). --manual (and install.py's auto steps): merge\\stepbox.py's write sandbox with --out
+        = the primary smoke copy (copy-on-write for its hard links; writes only there), its outputs then put into the
+        other copies. Returns {"data:<branch>": detail} of the steps that failed (that member's own fault: dropped
+        without a bisect). A step the sandbox can't run is flagged in the warnings, its member stays."""
         import subprocess
         import smoke
-        todo = [(m, c) for m in self.members_in(commit) for c in m.data]
-        if not todo:
+        import steps as stp
+        members = self.members_in(commit)
+        if not any(m.data or m.manual for m in members):
             return {}
         copies = self.acquire_copies()
         for cp in copies:
             if smoke.copy_pids(cp):
                 raise Abort("game\\%s runs: no --data run into it" % cp)
         import shutil
-        if stage is None:
+        prim = self.a.copy
+        man = _read_json(placed_path(prim), {}) or {}
+        # files this train placed for another prefix go back first: the steps of exactly these members run again
+        undo = [rel for rel, info in man.items() if info.get("train") == self.id]
+        for rel in undo:
+            for cp in copies:
+                try:
+                    link_from_lp2(cp, rel.replace("/", os.sep))
+                except OSError as e:
+                    self.say("  WARN couldn't put back game\\%s lpc\\%s: %s" % (cp, rel, e))
+            man.pop(rel, None)
+        if undo:
+            self.say("  %d file(s) this train placed for another prefix: back to game\\LP2's" % len(undo))
+        if getattr(self, "_steps_staged", None) != commit:
             self.checkout(commit)
-            stage = smoke.stage_scenarios(self.a.wt)
-        # A copy's nativePC\lpc files are HARD LINKS into game\LP2's (make_game_copy / relink.py): a converter
-        # writing one in place would change Chris's game. So each command writes into an empty folder of the copy,
-        # and its files are then put into lpc by copy + os.replace (a new file; game\LP2's stays as it was).
-        out = os.path.join(ml.GAME, self.a.copy, "nativePC", "lpc-train-data")
-        man = _read_json(placed_path(self.a.copy), {}) or {}
+            sdir = stp.stage_full(self.a.wt)
+            self._steps_staged = commit
+        else:
+            sdir = stp.STAGE
+        plan = stp.plan(members)
+        self.say("  install steps of %s: %d (%s), from the clean checkout %s" % (
+            commit[:7], len(plan), ", ".join("%s %s" % (s.kind, s.key) for s in plan)[:400], sdir))
+        out = os.path.join(ml.GAME, prim, "nativePC", "lpc-train-data")
         fails = {}
-        for i, (m, c) in enumerate(todo):
-            if os.path.isdir(out):
-                shutil.rmtree(out)
-            os.makedirs(out)
-            why = data_cmd_problem(c)
-            line = data_cmdline(c, out)
-            if why:
-                fails["data:" + m.branch] = "--data \"%s\": %s" % (c, why)
+        failed_br = set()
+        for i, s in enumerate(plan):
+            ml.check_stop("install step %d" % (i + 1))
+            brs = [b for b in s.branches if b not in failed_br] or s.branches
+            tag = "%s step %d/%d (%s)" % (s.kind, i + 1, len(plan), ", ".join(brs))
+            if all(b in failed_br for b in s.branches):
+                self.say("  %s: skipped (its member already failed a step)" % tag)
                 continue
-            t = time.time()
-            try:
-                r = subprocess.run(line, shell=True, cwd=stage, capture_output=True, text=True, encoding="utf-8",
-                                   errors="replace", timeout=1800, creationflags=0x08000000)  # CREATE_NO_WINDOW
-                rc, text = r.returncode, (r.stdout or "") + (r.stderr or "")
-                said = ([l for l in (r.stdout or "").splitlines() if l.strip()] or
-                        [l for l in (r.stderr or "").splitlines() if l.strip() and "Warning" not in l])
-            except subprocess.TimeoutExpired:
-                rc, text = -1, "timed out after 30 min"
-                said = [text]
-            lp = os.path.join(self.out, "data-%s-%d.log" % (m.branch.replace("/", "_"), i))
-            with open(lp, "w", encoding="utf-8") as f:
-                f.write(line + "\n\n" + text)
-            self.stats["data_runs"] = self.stats.get("data_runs", 0) + 1
-            self.say("  data (%s): %s -> exit %d in %.0f s (%s)" % (m.branch, line, rc, time.time() - t, lp))
-            if rc != 0:
-                last = said[-3:]   # its own last words (stdout), not Python warnings
-                fails["data:" + m.branch] = "--data \"%s\" failed (exit %d): %s" % (c, rc, " | ".join(last)[:300])
+            lp = os.path.join(self.out, "step-%02d-%s.log" % (i + 1, os.path.splitext(os.path.basename(s.script))[0]))
+            cmdtext = "python " + s.key
+            if s.kind == "data":
+                why = data_cmd_problem(cmdtext)
+                if why:
+                    for b in brs:
+                        fails["data:" + b] = "--data \"%s\": %s" % (cmdtext, why)
+                        failed_br.add(b)
+                    continue
+                if os.path.isdir(out):
+                    shutil.rmtree(out)
+                os.makedirs(out)
+                line = data_cmdline(cmdtext, out)
+                t = time.time()
+                try:
+                    r = subprocess.run(line, shell=True, cwd=sdir, capture_output=True, text=True, encoding="utf-8",
+                                       errors="replace", timeout=1800, creationflags=0x08000000)  # CREATE_NO_WINDOW
+                    rc, text = r.returncode, (r.stdout or "") + (r.stderr or "")
+                    said = ([l for l in (r.stdout or "").splitlines() if l.strip()] or
+                            [l for l in (r.stderr or "").splitlines() if l.strip() and "Warning" not in l])
+                except subprocess.TimeoutExpired:
+                    rc, text = -1, "timed out after 30 min"
+                    said = [text]
+                with open(lp, "w", encoding="utf-8") as f:
+                    f.write(line + "\n\n" + text)
+                self.stats["data_runs"] = self.stats.get("data_runs", 0) + 1
+                self.say("  %s: %s -> exit %d in %.0f s (%s)" % (tag, line, rc, time.time() - t, lp))
+                if rc != 0:
+                    last = said[-3:]   # its own last words (stdout), not Python warnings
+                    for b in brs:
+                        fails["data:" + b] = "--data \"%s\" failed (exit %d): %s" % (cmdtext, rc, " | ".join(last)[:300])
+                        failed_br.add(b)
+                    continue
+                placed = 0
+                for dp, _, fs in os.walk(out):
+                    for f in fs:
+                        src = os.path.join(dp, f)
+                        rel = os.path.relpath(src, out)
+                        for cp in copies:
+                            put_file(src, os.path.join(lpc_dir(cp), rel))
+                        man[rel.replace("\\", "/")] = {"branch": brs[0], "sha": self._sha_of(brs[0]), "train": self.id,
+                                                       "at": now(), "step": s.key}
+                        placed += 1
+                self.say("    %d file(s) put into %s" % (placed, ", ".join("game\\%s\\nativePC\\lpc" % cp for cp in copies)))
                 continue
-            placed = 0
-            for dp, _, fs in os.walk(out):
-                for f in fs:
-                    src = os.path.join(dp, f)
-                    rel = os.path.relpath(src, out)
-                    for cp in copies:
-                        put_file(src, os.path.join(lpc_dir(cp), rel))
-                    man[rel.replace("\\", "/")] = {"branch": m.branch, "sha": m.sha, "train": self.id, "at": now()}
-                    placed += 1
-            self.say("    %d file(s) put into %s" % (placed, ", ".join("game\\%s\\nativePC\\lpc" % cp for cp in copies)))
-            m.data_files = placed
-        _write_json(placed_path(self.a.copy), man)
+            # --manual / auto: in the sandbox, into the primary copy
+            rep = os.path.join(self.out, "step-%02d.box.json" % (i + 1))
+            res = stp.run_boxed(sdir, s.script, s.args, prim, lp, rep)
+            self.stats["manual_runs"] = self.stats.get("manual_runs", 0) + 1
+            why = stp.explain(res, sdir)
+            if res["lp2_changed"]:
+                raise Abort("game\\LP2's lpc changed while the sandboxed step '%s' ran (%s): stopped. Check game\\LP2 "
+                            "(install.py running at the same time?)" % (s.key, ", ".join(res["lp2_changed"][:5])))
+            if res["rc"] is None or (res["rc"] != 0 and stp.sandbox_limited(res)):
+                msg = "%s %s: NOT tested by the train (%s); the lead's install runs it" % (
+                    s.kind, s.key, "; ".join([res["text"].strip()[:200]] if res["rc"] is None else why)[:300])
+                self.say("  %s: FLAG %s" % (tag, msg))
+                self.warns.append("%s: %s" % (", ".join(brs), msg))
+                continue
+            self.say("  %s: python %s --out %s -> exit %d in %.0f s, %d output(s)%s (%s)" % (
+                tag, s.key, prim if res["style"] == "copy" else "game\\%s\\nativePC\\lpc" % prim, res["rc"],
+                res["seconds"], len(res["outputs"]), (", %d copy-on-write" % len(res["rep"].get("cow") or []))
+                if res["rep"].get("cow") else "", lp))
+            if res["rc"] != 0:
+                last = [l for l in res["text"].splitlines() if l.strip()][-2:]
+                for b in brs:
+                    fails["data:" + b] = "--%s \"%s\" failed (exit %s) in the clean checkout: %s" % (
+                        "manual" if s.kind == "manual" else "auto step", cmdtext, res["rc"],
+                        " | ".join(why + last)[:500])
+                    failed_br.add(b)
+                for w in why:
+                    self.say("    " + w)
+                continue
+            for w in why:
+                if not w.startswith("missing input"):   # optional files a step looks for are normal
+                    self.say("    NOTE " + w)
+            for rel in res["outputs"]:
+                src = os.path.join(lpc_dir(prim), rel)
+                for cp in copies[1:]:
+                    put_file(src, os.path.join(lpc_dir(cp), rel))
+                man[rel.replace("\\", "/")] = {"branch": brs[0], "sha": self._sha_of(brs[0]), "train": self.id,
+                                               "at": now(), "step": s.key, "manual": True}
+            if res["outputs"] and len(copies) > 1:
+                self.say("    %d output(s) also put into %s" % (len(res["outputs"]), ", ".join(
+                    "game\\%s" % cp for cp in copies[1:])))
+        _write_json(placed_path(prim), man)
         if os.path.isdir(out):
             shutil.rmtree(out)
         return fails
+
+    def _sha_of(self, branch):
+        m = next((x for x in self.members if x.branch == branch), None)
+        return m.sha if m else None
 
     def scenario_list(self, tree, tags, stage, commit=None):
         """The scenario files of the staged tree's suite that the tags pick (run.py --list; a tree whose run.py has no
@@ -1103,7 +1238,8 @@ class Train:
         import smoke
         tree = tree_of(commit)
         tags = self.scenario_tags()
-        data = "|".join("%s:%s" % (m.branch, c) for m in self.members_in(commit) for c in m.data)
+        data = "|".join(["%s:%s" % (m.branch, c) for m in self.members_in(commit) for c in m.data] +
+                        ["%s:manual:%s" % (m.branch, c) for m in self.members_in(commit) for c in m.manual])
         stops = [s.strip() for s in (self.a.stops or smoke.DEFAULT_STOPS).split(",") if s.strip()]
         key = ("smoke-%s|%s|%s|%s|%s" % (kind, self.a.copy, self.a.stops or smoke.DEFAULT_STOPS, tags, data), tree)
         if only is None:
@@ -1541,8 +1677,8 @@ class Train:
                       "#   cd \"%s\"" % ml.WORK] + ["#   %s    # %s" % (d["for_lp2"], d["branch"]) for d in data]
         manual = [{"branch": m.branch, "cmd": c} for m in act for c in m.manual]
         if manual:
-            lines += ["# manual install steps (--queue --manual; NOT run by the train): work\\merge\\install.py runs them "
-                      "into game\\LP2 in its order"] + ["#   %s    # %s" % (d["cmd"], d["branch"]) for d in manual]
+            lines += ["# manual install steps (--queue --manual; the train ran them into game\\%s in its sandbox, from a "
+                      "clean checkout): work\\merge\\install.py runs them into game\\LP2 in its order" % a.copy] + ["#   %s    # %s" % (d["cmd"], d["branch"]) for d in manual]
         lines += ["# then the install (build, DLL, data, relink, smoke): python \"%s\" --dry-run, then without "
                   "--dry-run" % os.path.join(ml.WORK, "merge", "install.py")]
         cmds = "\n".join(lines)

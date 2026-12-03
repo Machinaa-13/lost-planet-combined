@@ -14,6 +14,8 @@ frame at Present, in LP1's priority order:
   uTVNoiseFilter      YCbCr noise, scanlines (mask rows of mScanlineSize px, x (1 - alpha)), HSync shock
   uHSVFilter          h += hue / 360, s = sat(s + mShiftSaturation), v += mShiftValue (LP1 0x00581100)
   uRadialBlurFilter   mean of mSamples taps from the centre (start + width x i / (n - 1)), bright pass, over the frame
+  uHazeFilter         uv + (fbm(offset), fbm(offset + 0.5)) x 2 - 1) x mHazeScale; offset += mDirection x mSpeed a tick
+                      (LP1 0x0059B6E0 / 0x0059B8A0, PS 0x9938); d22x00 keys mNoiseTexScale 0: the whole frame weaves
   uFeedbackBlurFilter lerp(frame, mean of 16 radial taps of the LAST output, mAlpha) (LP1 0x00592900)
 Lines (a line holds from its frame; lerp 1 = toward the next line of its kind, LP1's key flag; on = Trans):
   prio <kind> <index> <LP1 mPriority>   (kind lc = the demo's uLevelCorrectFilter: passes LP1 draws before it are
@@ -24,6 +26,9 @@ Lines (a line holds from its frame; lerp 1 = toward the next line of its kind, L
   hsv <frame> <lerp> <on> hue sat value
   rb <index> <frame> <lerp> <on> samples start width cx cy threshold
   fb <index> <frame> <lerp> <on> start width cx cy alpha reset
+  hz <frame> <lerp> <on> noiseTexScale hazeScale dirx diry dirz speed moveScale   (uHazeFilter, d22x00's film weave)
+  lcg <frame> <lerp> inBlack rgb inWhite rgb gamma rgb outBlack rgb outWhite rgb   (LP1 units; only in a demo with a
+      pass before its level correct: the DLL then draws the level correct at Present, in LP1's order)
 """
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,12 +48,14 @@ FIELDS = {
     "uHSVFilter": ("hsv", [("mShiftHue", 0.0), ("mShiftSaturation", 0.0), ("mShiftValue", 0.0)]),
     "uRadialBlurFilter": ("rb", [("mSamples", 16), ("mBlurStart", 1.0), ("mBlurWidth", 0.0), ("mCenter", (0.5, 0.5, 0.0, 0.0)),
                                  ("mBrightThreshold", 0.0)]),
+    "uHazeFilter": ("hz", [("mNoiseTexScale", 0.0), ("mHazeScale", 0.0), ("mDirection", (0.0, -1.0, 0.0, 0.0)),
+                            ("mSpeed", 0.0), ("mMoveScale", 0.0)]),
     "uFeedbackBlurFilter": ("fb", [("mBlurStart", 1.0), ("mBlurWidth", 0.0), ("mCenter", (0.5, 0.5, 0.0, 0.0)),
                                    ("mAlpha", 0.0), ("mReset", 0)]),
 }
 INDEXED = {"rb", "fb"}            # a demo may have several (d22x01: two feedback blurs)
 DEFAULT_PRIO = {"rb": 4100}       # d22x00's RadialBlur_efc keys no mPriority (the other demos' radial blurs: 4100 / 16)
-VEC = {"mAngle": 3, "mScale": 3, "mCenter": 2}
+VEC = {"mAngle": 3, "mScale": 3, "mCenter": 2, "mDirection": 3}
 
 
 def fmt(v):
@@ -96,6 +103,16 @@ def post_keys(name):
             prev = (lerp, on, vals)
             head = "%s %d" % (kind, idx) if kind in INDEXED else kind
             lines.append("%s %d %d %d %s" % (head, f, 1 if lerp else 0, on, " ".join(fmt(x) for x in vals)))
+    # Cine9 2026-12-02: a pass LP1 draws BEFORE its level correct (d22x06: HSV 20 < 32) can only keep LP1's order if
+    # the level correct runs in our Present pass too: then the DLL leaves only the "pre" curve in the area's colour
+    # correct (lp1_interior.cpp) and draws LP1's level correct itself, keyed as lp1_look.txt's lc lines (lcg ...)
+    lc_prio = next((int(l.split()[3]) for l in lines if l.startswith("prio lc ")), None)
+    early = [l for l in lines if l.startswith("prio ") and not l.startswith("prio lc ") and lc_prio is not None
+             and int(l.split()[3]) < lc_prio]
+    if early:
+        import lp1_demo_grade
+        lc, _ = lp1_demo_grade.grade_keys(name)
+        lines += ["lcg" + l[2:] for l in lc]
     return lines, s.frames
 
 

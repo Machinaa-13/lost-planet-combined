@@ -19,7 +19,7 @@ parallax (one centre per mirror), moving things (characters, effects), and LP1's
 
     python lp1_mirror.py capture <copy> [--stage s223]       shoot the 6 faces of every mirror of the stage in a running
                                                              copy (door: free camera, fov 90, HUD / party / player hidden)
-                                                             -> work\scratch\mirror_faces\<stage>\<rt name>\px.png ...
+                                                             -> shared-inputs\mirror_faces\<stage>\<rt name>\px.png ...
     python lp1_mirror.py build [--stage s223] [--out <game>\nativePC\lpc] [--size 256] [--blur 0.6] [--gamma 1.8]
                                                              faces -> lpc\scr\stage2\<stage>\lpc_<rt name>_CM.tex
                                                              (BC3 cube, LP2 TEX v0x87 type 6, the stage's SH block)
@@ -39,7 +39,11 @@ sys.path.insert(0, HERE)
 import mtlib  # noqa: E402
 
 GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
-FACES_ROOT = os.path.join(mtlib.WORK, "scratch", "mirror_faces")
+# Pipeline2 2026-12-02: the captured faces are a non-git input: shared-inputs\mirror_faces (every checkout sees it; the
+# merge train / install run `build` from clean checkouts). The old scratch folder only when shared-inputs has none.
+FACES_ROOT = os.path.join(getattr(mtlib, "SHARED_INPUTS", os.path.join(mtlib.ROOT, "shared-inputs")), "mirror_faces")
+if not os.path.isdir(FACES_ROOT) and os.path.isdir(os.path.join(mtlib.WORK, "scratch", "mirror_faces")):
+    FACES_ROOT = os.path.join(mtlib.WORK, "scratch", "mirror_faces")
 
 # LP1's uMirror units (s223scr00: mPos, mRectSize, mFar 5000, mBlur (0.002, 0.0025), RT 512) and where we capture.
 # The cube centre is the mirror's own centre 15 cm above its plane (the floor points a player looks at; a cube has no

@@ -34,6 +34,7 @@
 #include <vector>
 
 bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up (aArea_1_08 + an LP1 table set)
+void Lp1FxDepthOffsetUnit(void* unit);   // lp1_fx.cpp (Crumble7 2026-12-02): LP1's sprite depth offset for our event units
 
 namespace {
 
@@ -116,6 +117,37 @@ void HideRoofAkridsOnFrame() {
         if (Rd(u + 0x1C, &type) && type == 0x03000005u && Rd(u + 4, &f) && ((f & 7) == 1 || (f & 7) == 2) &&
             Rd(u + 0x34, &y) && y > -15600.f && !RoofAkridThrough(u))
             HideRoofAkrid(u, true);
+        if (!Rd(u + 0xC, &u)) break;
+    }
+}
+
+// Map104 2026-12-02 (MissionDiff s104 step 14 / end, flag 13/2 early): after the landing LP1's roof Akrid stays in the
+// warehouse for the whole tour in all 6 LP1 references (x -14034..-12982, z -12905..-11532, it never passes the doors);
+// ours followed you out (s11 at -11609 -16763), roamed the slope and in one run fell out of the map at (-15276, -21348,
+// -15714), which ran its dtor (13/2, the s104 -> s111 flag) 80 s early. Not its walk mask (LP1t: 0x8F400 all along,
+// as LP1's Sepias that do pass the hall's 0x80080000 walls); LP1's way of keeping it in is not pinned (its think /
+// waypoints). Here: a landed variant-5 uAk00 is held inside the hall's box (LP1 ataris104 rays: inner walls x -15252 ..
+// -12634, z -13675 .. -9493, less 300 cm: every LP1 position seen is inside). [LP1Test] RoofAkridStay=1.
+int g_roofStay = 1;
+long g_roofHeld;
+constexpr float kHallX0 = -15252.f + 300.f, kHallX1 = -12634.f - 300.f, kHallZ0 = -13675.f + 300.f, kHallZ1 = -9493.f - 300.f;
+void HoldRoofAkridsOnFrame() {
+    u8* su = nullptr;
+    if (!Rd((void*)kPlanetUnit, &su) || !su) return;
+    u8* u = nullptr;
+    Rd(su + 0x20 + kAkrLine * 0x18 + 0xC, &u);
+    for (int guard = 0; u && guard < 4096; guard++) {
+        DWORD type = 0, f = 0;
+        float p[3];
+        if (Rd(u + 0x1C, &type) && type == 0x03000005u && Rd(u + 4, &f) && ((f & 7) == 1 || (f & 7) == 2) &&
+            Rd(u + 0x30, &p[0]) && Rd(u + 0x34, &p[1]) && Rd(u + 0x38, &p[2]) && p[1] < -16500.f && RoofAkridThrough(u)) {
+            float x = p[0] < kHallX0 ? kHallX0 : p[0] > kHallX1 ? kHallX1 : p[0];
+            float z = p[2] < kHallZ0 ? kHallZ0 : p[2] > kHallZ1 ? kHallZ1 : p[2];
+            if (x != p[0] || z != p[2]) {
+                __try { *(float*)(u + 0x30) = x; *(float*)(u + 0x38) = z; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+                g_roofHeld++;
+            }
+        }
         if (!Rd(u + 0xC, &u)) break;
     }
 }
@@ -242,9 +274,27 @@ void LoadFx(const char* stage) {
     Lp1MissionLog("audit: %s: %d / %zu LP1 event effect sets, %d / %d textures + anims loaded", stage, sets, g_fx.size(), ok, res);
 }
 void PlayFx(const char* name, double now) {
+    {   // Crumble7 2026-12-02: A/B test key, read at every event (edit LPC.ini while the game runs): sets not spawned
+        wchar_t skip[256] = L"";
+        GetPrivateProfileStringW(L"LP1Test", L"EntranceFxSkip", L"", skip, 256, (g_gameDir + L"\\LPC.ini").c_str());
+        std::wstring w(name, name + strlen(name));
+        if (skip[0] && wcsstr(skip, w.c_str())) { Lp1MissionLog("audit: LP1 effect %s skipped ([LP1Test] EntranceFxSkip, test)", name); return; }
+        // EntranceFxSwap=<set>=<efl path without .efl>: spawn that file instead (no pre-warm, as the event does)
+        char swap[256] = "";
+        GetPrivateProfileStringA("LP1Test", "EntranceFxSwap", "", swap, 256, std::string(g_gameDir.begin(), g_gameDir.end()).append("\\LPC.ini").c_str());
+        size_t nl = strlen(name);
+        if (!strncmp(swap, name, nl) && swap[nl] == '=') {
+            void* r = LoadRes(kEflGetDTI, swap + nl + 1);
+            u8* u = r ? SpawnAtOrigin(r) : nullptr;
+            if (u) { g_live.push_back(Live{u, now + 12.0}); Lp1FxDepthOffsetUnit(u); }
+            Lp1MissionLog("audit: LP1 effect %s swapped for %s: %s ([LP1Test] EntranceFxSwap, test)", name, swap + nl + 1, u ? "spawned" : "FAILED");
+            return;
+        }
+    }
     for (auto& x : g_fx) {
         if (x.name != name) continue;
         u8* u = x.res ? SpawnAtOrigin(x.res) : nullptr;
+        if (u) Lp1FxDepthOffsetUnit(u);   // Crumble7 2026-12-02: LP1's depth offset (else s10422's puffs come 10 m forward: the haze)
         bool keep = x.keep && g_keep;   // Lumen9 2026-11-29: LP1's persistent sets stay until the stage unloads
         if (u) {
             Live l{u, keep ? 1e300 : now + 12.0};
@@ -270,6 +320,7 @@ void KeepFrame(double now) {
         l.retry = now + 0.5;   // at most twice a second
         u8* u = SpawnAtOrigin(l.res, 30.f);   // LP1's scenery pre-warm (ScrList mPara2 30 on s104)
         if (!u) continue;
+        Lp1FxDepthOffsetUnit(u);   // Crumble7 2026-12-02
         l.unit = u;
         void* lst = nullptr;
         l.listCheck = Rd(u + 0xF0, &lst) && lst == l.res;
@@ -361,6 +412,7 @@ void OnFrame(const char* stage, double now, float) {
     SetUak01Gate(true);
     if (g_on <= 0) return;
     if (g_hideRoof && !strcmp(stage, "s104")) HideRoofAkridsOnFrame();   // Crumble7 2026-12-02
+    if (g_roofStay && !strcmp(stage, "s104")) HoldRoofAkridsOnFrame();   // Map104 2026-12-02
     // 1. LP2 word rising edges -> our flags
     for (int i = 0; i < (int)(sizeof kMirrors / sizeof kMirrors[0]); i++) {
         const WordMirror& m = kMirrors[i];
@@ -429,6 +481,7 @@ void Lp1AuditInstall() {
     int fx = GetPrivateProfileIntW(L"LP1Test", L"Effects", 1, ini.c_str());
     g_fxOn = GetPrivateProfileIntW(L"LP1Test", L"EntranceFx", fx, ini.c_str());
     g_hideRoof = GetPrivateProfileIntW(L"LP1Test", L"RoofAkridHidden", 1, ini.c_str());   // Crumble 2026-11-24
+    g_roofStay = GetPrivateProfileIntW(L"LP1Test", L"RoofAkridStay", 1, ini.c_str());   // Map104 2026-12-02
     g_uak01 = GetPrivateProfileIntW(L"LP1Test", L"LP1Uak01Spawns", 1, ini.c_str());
     g_keep = GetPrivateProfileIntW(L"LP1Test", L"EntranceFxKeep", 1, ini.c_str());   // Lumen9 2026-11-29
     if (g_on > 0) HookCode((void*)kEntrance, (void*)hkEntrance, (void**)&oEntrance, "uAk00 roof entrance 0x00A03B00 (LP1 s104, Audit)");
