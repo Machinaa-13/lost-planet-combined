@@ -355,6 +355,24 @@ TRAILS_AS_SPRITES = False   # Flake2 2026-11-06: LP1 type 1 trails (ribbons) are
 # LP1FX_TRAILS=0 = the old behaviour (trails skipped).
 TRAILS_LP2 = os.environ.get("LP1FX_TRAILS", "1") != "0"
 TRAIL_BLOCK = 0x1C0
+# Cine9 2026-12-02: LP1 trail build mode 2 (init 0x004E3920, per tick 0x004E99D0) = LP2 history mode 2 (init
+# 0x005CDD90, per tick 0x005E5EB0), the same code: the history shifts one point a tick from the particle, and each
+# point i is pulled toward an end point (the instance offset in emitter space, moved by the emitter matrix) by
+# (i / (n - 1))^2, the last point sits on it: a ribbon from the particle to the emitter. LP2 adds a 2-float block
+# at draw +0x1B0 (base, rand: a time the end point stays anchored; 0 = forever, as LP1) and a detach flag (2).
+# d22x06_50_s (lightning) is one: 2 points, head 150 m below the emitter, head width 100 m -> 10 cm tail, the
+# jagged bolt is the lp8100 texture cell. LP1FX_TRAIL2 = demo (default: cut-scene sets only, cv.demo_sets) | all
+# (stage sets too: s223 lamp glows, s111 hive, s123, ak1040) | 0 (skipped as before).
+TRAIL2 = os.environ.get("LP1FX_TRAIL2", "demo")
+# Cine9 2026-12-02 (d22x06 bolt colour): LP1 blend SRC_COLOR / ONE = out = src.rgb x src.rgb + dst (the element colour
+# x texture, squared: (255, 210, 192) x a white bolt cell -> orange-red, white where it clips). LP2 index 2 names the
+# same D3D blend, but our bolt came out pale pink-white. LP1FX_SRCCOLOR = demo (cut-scene sets) | all: such elements
+# get the square baked in: colour0 / colour1 rgb squared, the texture as a <tex>_SQ copy with every DXT5 colour
+# endpoint squared (texture_sq), and LP2 blend SRCCOLOR_BLEND (default 4 = ONE / ONE, LP2 BSBlendAdd: like LP1's
+# SRC_COLOR / ONE it ignores alpha). lp2 = LP2 index 2 as before.
+SRCCOLOR = os.environ.get("LP1FX_SRCCOLOR", "lp2")
+SRCCOLOR_BLEND = int(os.environ.get("LP1FX_SRCCOLOR_BLEND", "4"))
+SRCCOLOR_TEX = os.environ.get("LP1FX_SRCCOLOR_TEX", "1") == "1"   # 0 = colour squared only, the texture as is
 REFRACT_WHITE = os.environ.get("LP1FX_REFRACT", "white") == "white"
 REFRACT_ALPHA = float(os.environ.get("LP1FX_REFRACT_ALPHA", "0.25"))
 
@@ -518,6 +536,36 @@ class Converter:
             self.resources.append(("rTexture", lp2))
         return lp2 if path else ""
 
+    def texture_sq(self, path):
+        """Cine9 2026-12-02: the texture with every DXT5 colour endpoint squared (c x c / 255 per channel; the four
+        block colours are lerps of the endpoints, so close to squared too), alpha kept (see SRCCOLOR)."""
+        lp2 = PREFIX + path + "_SQ"
+        key = path + "|SQ"
+        if path and key not in self.done_files:
+            self.done_files.add(key)
+            d = self.find(T_TEX, path)
+            if d is None:
+                self.report["warnings"].append("texture not found: " + path)
+                return ""
+            data, _ = lp1_tex.convert(d, path)
+            data = bytearray(data[:7] + bytes([0]) + data[8:])
+            info = lp1_tex.parse_lp2(bytes(data))
+            if info["format"] != lp1_tex.FMT_DXT5_COLOUR:
+                self.report["warnings"].append("squared variant: %s is not DXT5 (format %d)" % (path, info["format"]))
+                return self.texture(path)
+            def sq565(c):
+                r, g, b = (c >> 11) & 31, (c >> 5) & 63, c & 31
+                return ((r * r + 15) // 31) << 11 | ((g * g + 31) // 63) << 5 | ((b * b + 15) // 31)
+            mips = (struct.unpack_from("<I", data, 8)[0] >> 4) & 0x1F
+            offs = list(struct.unpack_from("<%dI" % mips, data, 0x14)) + [len(data)]
+            for k in range(mips):
+                for q in range(offs[k], offs[k + 1] - 15, 16):
+                    c0, c1 = struct.unpack_from("<HH", data, q + 8)
+                    struct.pack_into("<HH", data, q + 8, sq565(c0), sq565(c1))
+            self.write(lp2 + ".tex", bytes(data))
+            self.resources.append(("rTexture", lp2))
+        return lp2 if path else ""
+
     FLARE_K = 3.0   # LP1 flare sub-sprites are screen-space (half ~ scale * rect / 2 px); as world sprites: x this
     # Tex 2026-11-08 (visual review P7: s104's warehouse lamps drawn as hard-edged blue slabs over the doorways; LP1
     # shows a small soft glow). Three things made the world-sprite flare wrong:
@@ -639,7 +687,9 @@ class Converter:
             # LP1 renderFlags 0x400 = technique bit 1 with a normal-map cell (lp2000 row 2); drawn as colour it is a
             # rainbow ribbon. REFRACT_WHITE draws it as colour x the cell's alpha instead (texture_white)
             return None, "type 1 trail with LP1's refraction technique (renderFlags 0x400)"
-        if t == 1 and trails_lp2 and not force_sprite and el.b[el.o + 0xB1] not in ((0, 1) if PT.TRAIL1 else (0,)):   # Flake4 2026-11-08 (Puff 2026-11-24: mode 1)
+        modes = ((0, 1) if PT.TRAIL1 else (0,)) + \
+            ((2,) if TRAIL2 == "all" or (TRAIL2 == "demo" and getattr(self, "demo_sets", False)) else ())   # Cine9 2026-12-02
+        if t == 1 and trails_lp2 and not force_sprite and el.b[el.o + 0xB1] not in modes:   # Flake4 2026-11-08 (Puff 2026-11-24: mode 1)
             # LP1 build modes 1 (a fixed polyline from the element's points, 0x004E3730) and 2 (0x004E3920) differ from
             # LP2's modes of the same number (LP2 mode 1 reads a 0x6C-byte parameter block at draw +0x1B0 and crashed
             # in 0x005CD6E0 with our empty one); only mode 0 (the same code in both games) is ported
@@ -794,7 +844,15 @@ class Converter:
         L.setf(d, 0x058, "f", frame_speed)
         L.setf(d, 0x05C, "f", 0.0)
         refract = t == 1 and el.f(0x78, "I") & 0x400   # Flake4 2026-11-08: see texture_white
-        L.setf(d, 0x070, "s64", (self.texture_white if refract else self.texture)(el.textures[0]) if el.textures and t not in PT.TYPES else "")   # Puff 2026-11-24: not for 5 / 15
+        sqc = (SRCCOLOR == "all" or (SRCCOLOR == "demo" and getattr(self, "demo_sets", False))) and not refract and \
+            b[o + 0xAC] + 1 == D3D_SRCCOLOR and b[o + 0xAD] + 1 == D3D_ONE and b[o + 0xAE] + 1 != 3 and t not in PT.TYPES   # Cine9 2026-12-02
+        L.setf(d, 0x070, "s64", (self.texture_white if refract else self.texture_sq if sqc and SRCCOLOR_TEX else self.texture)(el.textures[0]) if el.textures and t not in PT.TYPES else "")   # Puff 2026-11-24: not for 5 / 15
+        if sqc:   # Cine9 2026-12-02: LP1 SRC_COLOR / ONE with the square baked in (see SRCCOLOR)
+            d[0x12] = (d[0x12] & 0xF0) | SRCCOLOR_BLEND
+            for q in (0x048, 0x04C):
+                col = struct.unpack_from("<I", d, q)[0]
+                sq = [((col >> s) & 255) ** 2 // 255 for s in (0, 8, 16)]
+                L.setf(d, q, "I", sq[0] | sq[1] << 8 | sq[2] << 16 | (col & 0xFF000000))
         if refract:   # a see-through shimmer in LP1, not an opaque sheet: alpha and brightness scaled (by eye vs LP1)
             for q in (0x048, 0x04C):
                 col = struct.unpack_from("<I", d, q)[0]

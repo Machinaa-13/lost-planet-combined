@@ -99,7 +99,7 @@ struct Due { double t; u8* u; int part; unsigned exits = AreaExitCount(); };
 std::vector<Due> g_due;
 struct Live { u8* fx; u8* owner; DWORD mask; std::string efl; double t; unsigned exits = AreaExitCount(); };
 std::vector<Live> g_live;
-struct Ge { float glow[16][3] = {}; DWORD set = 0; DWORD bits = 0; float life = -1.f; int stage = 0; bool flagSet = false; };
+struct Ge { float glow[16][3] = {}; DWORD set = 0; DWORD bits = 0; float life = -1.f; int stage = 0; bool flagSet = false; bool setup = false; };   // Hive4: + setup
 std::unordered_map<u8*, Ge> g_ge;
 std::mutex g_geLock;                        // g_ge: game thread writes, the render thread's glow call reads
 std::set<unsigned> g_matsSeen;
@@ -247,7 +247,7 @@ void OnBreakNow(u8* u, int part) {
 }
 
 void OnStageNow(u8* u, int stage) {
-    g_stages++;
+    if (stage > 0) g_stages++;   // Hive4: stage 0 = the set-up's effects, not a stage change
     char what[32];
     sprintf_s(what, "stage %d", stage);
     for (const StageFx& s : g_stageFx)
@@ -313,6 +313,7 @@ void OnFrame(const char*, double now, float) {
     }
     // the Green Eyes on the Akrid line
     std::unordered_map<u8*, DWORD> bits;
+    std::vector<u8*> setup;   // Hive4 2026-12-02: Green Eyes seen for the first time: uAk10::setup's effects ("stage 0" lines)
     u8* su = nullptr;
     if (Rd((void*)kPlanetUnit, &su) && su) {
         u8* u = nullptr;
@@ -327,6 +328,7 @@ void OnFrame(const char*, double now, float) {
                 if (g_shapesOn) ShapeGate(u, s);
                 std::lock_guard<std::mutex> l(g_geLock);
                 Ge& g = g_ge[u];
+                if (!g.setup) { g.setup = true; setup.push_back(u); }
                 g.bits = bits[u]; g.stage = s.stage; g.life = mx > 0.f ? life / mx : -1.f;
                 if (alive) {   // LP1 vfunc_53: only the current stage's entries change; earlier ones keep their values
                     static const int outer[8] = {4, 5, 6, 7, 0, 1, 2, 3};
@@ -342,6 +344,10 @@ void OnFrame(const char*, double now, float) {
             u = next;
         }
     }
+    // Hive4 2026-12-02 (s223-EN06): uAk10::setup 0x0077D990 spawns 0x0500005B..63 (ak1004 groups 0..8, the sac glows) and
+    // 0x05000069 / 6A (ak1006 groups 0 / 1) with keep masks 2, 0x40..0x200, 4..0x20, 0x800000, 0x4000; Ak10 (2026-11-03)
+    // had read these ids as "16 body / crawl SE loops". They live while the keep bits match (the outer part still whole).
+    for (u8* u : setup) if (g_fxOn) OnStageNow(u, 0);
     {   // GreenEye2 2026-11-29: forget Green Eyes gone from the Akrid line (deleted / dead), so nothing uses their pointer
         std::lock_guard<std::mutex> l(g_geLock);
         for (auto it = g_ge.begin(); it != g_ge.end();) it = bits.count(it->first) ? std::next(it) : g_ge.erase(it);
