@@ -588,7 +588,9 @@ u8* FindAkrid(const float p[3], float within) {
 // 0x4800) and that the trooper can see (LP1 0x0070EA60 = LP2 uCharacterBase::canSee 0x009C4790, thiscall searcher,
 // (target, searcher +0xD7C bit 1, 0), RET 0xC). FindAkrid's nearest-within-60-m made every member pick the same Akrid,
 // seen or not (s223 group 30: ours 6 hits per Trilid kill, LP1 1.5; LP1 hitlog: all Trilid kills are squad rounds).
-int g_akridSight = 1;   // [LP1Test] SquadAkridSight (0 = FindAkrid's nearest within 60 m)
+// Default OFF: with it on, ours' s223 tours broke the tutorial flow in 3 of 5 runs (troopers saw no Akrid on screen:
+// 13/5 or the 14/x flags never set, group 30 never woke); LP1's tour camera / view bit need checking first (Foes2).
+int g_akridSight = 0;   // [LP1Test] SquadAkridSight (0 = FindAkrid's nearest within 60 m)
 using CanSee_t = uint8_t(__fastcall*)(u8* me, void* edx, u8* tgt, DWORD flag, DWORD mode);
 bool CanSee(u8* me, u8* tgt) {
     DWORD f = 0;

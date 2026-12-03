@@ -19,19 +19,26 @@
 //    step 6's requestAction plays AK_1500 0x55 and the dead call (slot 327 0x0079E7A0) AK_COMMON_00 0x1D (0x24). LP2
 //    plays its own (dropped AK_COMMON) or nothing. Ours: polled per frame from the act word (+0x18), played at the unit
 //    through lp1_unitsfx's class banks (uAk40 row: se0 AK_1500, se3 AK_COMMON_00). [LP1Test] Ak40Se=1.
-// Not ported (no LP1 effect table for kinds 7 / 8 / 0xA yet): dying effect 0x7000017 / 0x9000009, death step 3 effect
-// 0x7000030, dead effects 0x8000028 / 0x8000029 / 0xA000010 / 0xA000011.
+// 3. Code effects (Foes2, 2026-12-03): of LP1's dying / step-3 / dead effects (0x7000017 / 0x9000009, 0x7000030,
+//    0x8000028 / 29 / 0xA000010 / 11) only 0x7000030 = effect\sl_AK\ak15e1 group 1 exists in s111's pack (m10_s110);
+//    LP1 makes the others from sets that aren't loaded there, i.e. not at all. LP2 makes none. Ours: ak15e1 group 1
+//    (lp1-port\lp1_ak40_fx.py -> lpc\fx\ak40\) on the boss at the death act's step 3, as LP1's 0x007A19E0.
+//    [LP1Test] Ak40Fx=1.
 #include "../lpc.h"
 #include "mission.h"
 #include "../lp2_locks.h"
 #include <intrin.h>
+#include <cstdio>
 #include <cstring>
+#include <string>
 #include <unordered_map>
 
 #pragma intrinsic(_ReturnAddress)
 
 bool Lp1BossStageUp();                                                   // lp1_boss.cpp
 bool Lp1UnitSfxPlayClass(void* unit, int slot, int req, const float* pos);   // lp1_unitsfx.cpp (game thread)
+bool Lp1FxLoadResList(const char* rel);                                  // lp1_fx.cpp
+void* Lp1FxSpawnOn(const char* efl, void* parent, int joint);
 
 namespace {
 
@@ -45,7 +52,9 @@ constexpr int kLayers = 8;
 
 using FreezeStep_t = uint32_t(__fastcall*)(u8* unit);
 FreezeStep_t oFreezeStep;
-int g_keep = 1, g_se = 1;
+int g_keep = 1, g_se = 1, g_fx = 1;
+std::string g_fxStep3;           // Foes2: the effect list for the death act's step 3 ("" = none / not converted)
+long g_fxSpawned, g_fxFail;
 volatile LONG g_kept, g_keptCalls;
 long g_dying, g_dead, g_seFail;
 
@@ -88,7 +97,7 @@ void Play(u8* u, int slot, int req, const char* what, long* count) {
 }
 
 void OnFrame(const char*, double, float) {
-    if (g_se <= 0) return;
+    if (g_se <= 0 && g_fx <= 0) return;
     g_tick++;
     u8* su = nullptr;
     u8* u = nullptr;
@@ -105,9 +114,13 @@ void OnFrame(const char*, double, float) {
             uint32_t st = 0;
             Rd(u + 0xCC0, &st);   // LP1 +0xBEC (bit 6: in the air)
             bool air = (st >> 6) & 1;
-            if (was && m0 == 4 && a0 == '@' && r0 == 1 && m1 == 4 && a1 == '@' && r1 >= 2)
+            if (g_fx > 0 && !g_fxStep3.empty() && was && m0 == 4 && a0 == '@' && r0 < 3 && m1 == 4 && a1 == '@' && r1 == 3) {
+                if (Lp1FxSpawnOn(g_fxStep3.c_str(), u, 0)) g_fxSpawned++;
+                else if (++g_fxFail <= 3) Lp1MissionLog("ak40: death step 3 effect %s not spawned", g_fxStep3.c_str());
+            }
+            if (g_se > 0 && was && m0 == 4 && a0 == '@' && r0 == 1 && m1 == 4 && a1 == '@' && r1 >= 2)
                 Play(u, 3, air ? 0x23 : 0x1C, "dying (LP1 slot 326)", &g_dying);
-            if (was && m0 == 4 && a0 == '@' && m1 == 4 && a1 == 'A') {
+            if (g_se > 0 && was && m0 == 4 && a0 == '@' && m1 == 4 && a1 == 'A') {
                 Play(u, 0, 0x55, "death step 6 (LP1 0x007A19E0)", nullptr);
                 Play(u, 3, air ? 0x24 : 0x1D, "dead (LP1 slot 327)", &g_dead);
             }
@@ -119,10 +132,26 @@ void OnFrame(const char*, double, float) {
     for (auto it = g_seen.begin(); it != g_seen.end();) it = it->second.tick == g_tick ? std::next(it) : g_seen.erase(it);
 }
 
+void LoadFx() {   // Foes2: lpc\fx\ak40\ak40_fx.txt ("death3 <efl>" + res lines)
+    static bool tried;
+    if (tried) return;
+    tried = true;
+    const char* list = "lpc\\fx\\ak40\\ak40_fx.txt";
+    std::wstring file = g_gameDir + L"\\nativePC\\lpc\\fx\\ak40\\ak40_fx.txt";
+    FILE* f = _wfopen(file.c_str(), L"rb");
+    if (!f) { Log("lp1 ak40: %ls missing (python lp1-port\\lp1_ak40_fx.py): no LP1 death effect", file.c_str()); return; }
+    char line[512], a[64], b[260];
+    while (fgets(line, sizeof line, f))
+        if (sscanf_s(line, "%63s %259s", a, (unsigned)sizeof a, b, (unsigned)sizeof b) == 2 && !strcmp(a, "death3")) g_fxStep3 = b;
+    fclose(f);
+    Lp1FxLoadResList(list);
+}
+
 void OnLoad(const char* stage) {
     g_seen.clear();
-    Lp1MissionLog("ak40: %s: death-act motion kept %ld times (%ld calls), LP1 dying / dead sounds %ld / %ld so far", stage,
-                  (long)g_kept, (long)g_keptCalls, g_dying, g_dead);
+    if (g_fx > 0) LoadFx();
+    Lp1MissionLog("ak40: %s: death-act motion kept %ld times (%ld calls), LP1 dying / dead sounds %ld / %ld, death effects %ld so far", stage,
+                  (long)g_kept, (long)g_keptCalls, g_dying, g_dead, g_fxSpawned);
 }
 void OnUnload(const char*) { g_seen.clear(); }
 
@@ -137,6 +166,7 @@ void Lp1Ak40Install() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_keep = GetPrivateProfileIntW(L"LP1Test", L"Ak40MotionKeep", 1, ini.c_str());
     g_se = GetPrivateProfileIntW(L"LP1Test", L"Ak40Se", 1, ini.c_str());
+    g_fx = GetPrivateProfileIntW(L"LP1Test", L"Ak40Fx", 1, ini.c_str());
     if (g_keep > 0)
         HookCode((void*)kFreezeStep, (void*)hkFreezeStep, (void**)&oFreezeStep,
                  "freeze step 0x009C9ED0 (uAk40 death act keeps its motion as LP1 0x007031B0, Foes)");

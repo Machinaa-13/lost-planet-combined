@@ -32,6 +32,8 @@ def run(s):
         return
     A = int(b["addr"], 16)
     s.sleep(12)   # after the drop: on the ground (LP1's kill was at 22 s, on the ground)
+    s.call("who", "events", "on")   # Foes2: effect_spawned events (the death effect check)
+    s.cleanups.append(lambda: s.call("who", "events", "off"))
     seq = s.event_seq()
     s.ok("mission", "kill", "boss")
     tk = time.time()
@@ -57,7 +59,8 @@ def run(s):
             s2 is not None and s3 is not None and 2.8 <= s3 - s2 <= 4.5, s2=s2, s3=s3)
     if die is not None:
         s.number("kill_to_carcass_act", die, " s (LP1 21.9 / 19.3)")
-    s.check("(4, 'A') 16..26 s after the kill (LP1 21.9 / 19.3 s)", die is not None and 16 <= die <= 26, die=die)
+    # Foes2: LP1's own spread is 14.2 / 19.3 / 21.9 s (Foes' 3 LP1n runs: the flight home decides); was 16..26
+    s.check("(4, 'A') 13..26 s after the kill (LP1 14.2 / 19.3 / 21.9 s)", die is not None and 13 <= die <= 26, die=die)
     s.sleep(1.0)
     ev = s.call("events", "since", str(seq), "--kind", "cue_se", "--limit", "8000").get("events", [])
     akc = [e for e in ev if e.get("path", "").endswith("AK_COMMON_00")]
@@ -68,4 +71,9 @@ def run(s):
     s.check("AK_1500 0x55 at (4, 'A') (LP1 step 6)", any(e.get("request") == 0x55 for e in ak15))
     s.check("thrash motion sounds AK_1500 68 / 42 (LP1 at the kill)",
             any(e.get("request") == 68 for e in ak15) and any(e.get("request") == 42 for e in ak15))
+    # Foes2 2026-12-03: LP1's death-step-3 effect 0x7000030 (effect sl_AK ak15e1 group 1; data lp1-port/lp1_ak40_fx.py)
+    fx = s.call("events", "since", str(seq), "--kind", "effect_spawned", "--limit", "8000").get("events", [])
+    e1 = [e for e in fx if "ak15e1" in str(e.get("efl", "")) + str(e.get("path", ""))]
+    s.check("LP1's death step 3 effect ak15e1 group 1 once (LP1 0x007A19E0 step 3)", len(e1) == 1, n=len(e1),
+            names=sorted({str(e.get("efl") or e.get("path")) for e in fx})[:12])
     s.cleanups.append(lambda: s.call("mission", "close"))
