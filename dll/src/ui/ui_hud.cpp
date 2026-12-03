@@ -636,20 +636,20 @@ void DrawVitals(const State& s, float dt) {
     ImVec2 base(F.x0 + F.m, F.y1 - F.m);
     // T-ENG: bar + number, at the bottom
     float eFrac = s.energyMax > 0 ? s.energy / s.energyMax : 0.f;
-    ImU32 ec = s.energyState == 1 ? kRed : col::Orange;
+    ImU32 ec = s.energyState == 1 ? kRed : colHud::Orange;
     float ep = s.energyState == 1 ? Pulse(1.2f) : 1.f;
     Bar(ImVec2(base.x, base.y - he), w, he, eFrac, eFrac, ec, ec, ae * ep, 1);
     char et[48];
     sprintf_s(et, "%d", (int)s.energy);
     float ny = base.y - he - FontSize(Font::Item) - Px(6);
     HText(Font::Small, ImVec2(base.x, ny + FontSize(Font::Item) - FontSize(Font::Small) - Px(2)),
-          Alpha(s.energyState == 1 ? kRed : col::OrangeText, ae), s.energyState == 1 ? "T-ENG LOW" : "T-ENG", Px(1.5f));
-    HText(Font::Item, ImVec2(base.x + w, ny), Alpha(s.energyState == 2 ? col::Ice : col::OrangeText, ae), et, 0, 1.f);
+          Alpha(s.energyState == 1 ? kRed : colHud::OrangeText, ae), s.energyState == 1 ? "T-ENG LOW" : "T-ENG", Px(1.5f));
+    HText(Font::Item, ImVec2(base.x + w, ny), Alpha(s.energyState == 2 ? colHud::Ice : colHud::OrangeText, ae), et, 0, 1.f);
     // health
     float hy = ny - Px(10) - hh;
-    ImU32 hc = low ? kRed : col::Ice;
-    Bar(ImVec2(base.x, hy), w, hh, frac, M.lifeGhost, hc, col::Orange, av * (low ? Pulse(1.5f) : 1.f), s.vs ? 12 : 10);
-    HText(Font::Small, ImVec2(base.x, hy - FontSize(Font::Small) - Px(4)), Alpha(low ? kRed : col::Ice, av),
+    ImU32 hc = low ? kRed : colHud::Ice;
+    Bar(ImVec2(base.x, hy), w, hh, frac, M.lifeGhost, hc, colHud::Orange, av * (low ? Pulse(1.5f) : 1.f), s.vs ? 12 : 10);
+    HText(Font::Small, ImVec2(base.x, hy - FontSize(Font::Small) - Px(4)), Alpha(low ? kRed : colHud::Ice, av),
           s.vs ? "VITAL SUIT" : "HEALTH", Px(1.5f));
 }
 
@@ -744,22 +744,22 @@ void DrawWeapons(const State& s, float dt) {
                 for (int k = 0; k < 2; k++) {
                     ImVec2 c2(x - r - k * 2 * r, cy);
                     F.dl->AddCircle(ImVec2(c2.x + 1, c2.y + 1), r, Alpha(kShadow, a), 24, th);
-                    F.dl->AddCircle(c2, r, Alpha(col::Ice, a), 24, th);
+                    F.dl->AddCircle(c2, r, Alpha(colHud::Ice, a), 24, th);
                 }
             } else {
                 sprintf_s(num, "%d", count);
-                HText(Font::Title, ImVec2(x, ty2), Alpha(count == 0 ? kRed : col::Ice, a), num, 0, 1.f);
+                HText(Font::Title, ImVec2(x, ty2), Alpha(count == 0 ? kRed : colHud::Ice, a), num, 0, 1.f);
             }
             char lab[48];
             sprintf_s(lab, "%s  %s", side[i], sl.name);
             float ny = ty2 - FontSize(Font::Small) - Px(10);
-            HText(Font::Small, ImVec2(x, ny), Alpha(col::Ice, a), lab, Px(1.f), 1.f);
+            HText(Font::Small, ImVec2(x, ny), Alpha(colHud::Ice, a), lab, Px(1.f), 1.f);
             Tap g, gc;
             if (TapGet(gaugeKey[i], &g) && g.n) {
                 float fr = g.num[0] / 100.f;
                 bool hot = TapGet(colorKey[i], &gc) && gc.n && (((int)gc.num[0] >> 16) & 0xFF) > 200 && (((int)gc.num[0] >> 8) & 0xFF) < 120;
                 float bw = Px(150);
-                ImU32 bc = hot ? kRed : col::Orange;
+                ImU32 bc = hot ? kRed : colHud::Orange;
                 Bar(ImVec2(x - bw, ny + FontSize(Font::Small) + Px(2)), bw, Px(4), fr, fr, bc, bc, a, 1);
             }
         }
@@ -770,23 +770,23 @@ void DrawWeapons(const State& s, float dt) {
     if (h.has) {
         float a = ga;
         if (h.count < 0) strcpy_s(num, "--"); else sprintf_s(num, "%d", h.count);
-        ImU32 cc = h.count == 0 ? kRed : lowAmmo ? Alpha(kRed, Pulse(1.2f)) : col::Ice;
+        ImU32 cc = h.count == 0 ? kRed : lowAmmo ? Alpha(kRed, Pulse(1.2f)) : colHud::Ice;
         if (h.color == 6) {  // LP2's "unlimited" state (e.g. the 1-08 machine gun): an infinity sign
             float r = FontSize(Font::Title) * 0.22f, cy = ty + FontSize(Font::Title) * 0.55f, th = fmaxf(1.f, Px(3));
             for (int k = 0; k < 2; k++) {
                 ImVec2 cc2(rx - r - k * 2 * r, cy);
                 F.dl->AddCircle(ImVec2(cc2.x + 1, cc2.y + 1), r, Alpha(kShadow, a), 24, th);
-                F.dl->AddCircle(cc2, r, Alpha(col::Ice, a), 24, th);
+                F.dl->AddCircle(cc2, r, Alpha(colHud::Ice, a), 24, th);
             }
         } else
         HText(Font::Title, ImVec2(rx, ty), Alpha(cc, a), num, 0, 1.f);
         float sw = M.swapT < 0.35f ? M.swapT / 0.35f : 1.f;  // name slides in after a swap
         float ny = ty - FontSize(Font::Item) - Px(8);
-        HText(Font::Item, ImVec2(rx + (1.f - sw) * Px(30), ny), Alpha(col::Ice, a * sw), h.name, Px(1.f), 1.f);
+        HText(Font::Item, ImVec2(rx + (1.f - sw) * Px(30), ny), Alpha(colHud::Ice, a * sw), h.name, Px(1.f), 1.f);
         if (magOk) {
             float bw = Px(180), bh = Px(4);
             float frac = s.magPct / 100.f;
-            ImU32 mc = s.magColor >= 2 ? kRed : col::Orange;
+            ImU32 mc = s.magColor >= 2 ? kRed : colHud::Orange;
             Bar(ImVec2(rx - bw, ny + FontSize(Font::Item) + Px(1)), bw, bh, frac, frac, mc, mc, a, 1);
         }
     }
@@ -796,7 +796,7 @@ void DrawWeapons(const State& s, float dt) {
     if (stowP && stowP->unit) {
         const Slot& st = *stowP;
         if (st.count >= 0) sprintf_s(line, "%s  %d", st.name, st.count); else sprintf_s(line, "%s", st.name);
-        HText(Font::Small, ImVec2(rx, ly), Alpha(col::Ice, a * 0.9f), line, Px(1.f), 1.f);
+        HText(Font::Small, ImVec2(rx, ly), Alpha(colHud::Ice, a * 0.9f), line, Px(1.f), 1.f);
         ly += FontSize(Font::Small) + Px(2);
     }
     // equipment (LP2's left slots: 1 = the one in use, then the others): grenades, the T-ENG Supplier (shown as
@@ -823,9 +823,9 @@ void DrawWeapons(const State& s, float dt) {
         if (g.count > 0 || (!supplier && g.count == 0)) sprintf_s(line, "%s  x%d", nm, g.count);
         else sprintf_s(line, "%s", nm);
         bool cur = equipInHand ? (g.unit && g.unit == s.right[0].unit) || (s.aim == 5 && g.icon == 0x2C) : g.unit == s.left[0].unit;
-        ImU32 c = !supplier && g.count == 0 ? kRed : cur ? col::OrangeText : col::IceDim;
+        ImU32 c = !supplier && g.count == 0 ? kRed : cur ? colHud::OrangeText : colHud::IceDim;
         HText(Font::Small, ImVec2(rx - Px(230), ey), Alpha(c, a * (cur ? 1.f : 0.9f)), line, Px(1.f), 1.f);
-        if (cur) F.dl->AddRectFilled(ImVec2(rx - Px(226), ey + Px(3)), ImVec2(rx - Px(223), ey + FontSize(Font::Small) - Px(2)), Alpha(col::Orange, a));
+        if (cur) F.dl->AddRectFilled(ImVec2(rx - Px(226), ey + Px(3)), ImVec2(rx - Px(223), ey + FontSize(Font::Small) - Px(2)), Alpha(colHud::Orange, a));
         ey -= FontSize(Font::Small) + Px(3);
     }
 }
@@ -843,8 +843,8 @@ void DrawReticle(const State& s, float dt) {
     }
     // colour AND shape by what LP2 says the sight is on (never colour alone)
     static const ImU32 kAimCol[2][6] = {
-        {col::Ice, col::Ice, kRed, IM_COL32(60, 224, 208, 255), IM_COL32(74, 168, 255, 255), col::Orange},
-        {col::Ice, col::Ice, IM_COL32(230, 159, 0, 255), IM_COL32(240, 228, 66, 255), IM_COL32(86, 180, 233, 255), col::Orange}};
+        {colHud::Ice, colHud::Ice, kRed, IM_COL32(60, 224, 208, 255), IM_COL32(74, 168, 255, 255), colHud::Orange},
+        {colHud::Ice, colHud::Ice, IM_COL32(230, 159, 0, 255), IM_COL32(240, 228, 66, 255), IM_COL32(86, 180, 233, 255), colHud::Orange}};
     int aim = s.aim >= 1 && s.aim <= 5 ? s.aim : 1;
     ImU32 c = kAimCol[S.colorBlind ? 1 : 0][aim];
     float a = 0.95f;
@@ -918,7 +918,7 @@ void DrawReticle(const State& s, float dt) {
             F.dl->PathStroke(Alpha(kTrack, aa), 0, fmaxf(1.f, Px(3)));
             float fr = s.magPct / 100.f;
             F.dl->PathArcTo(ImVec2(cx + 0.5f, cy + 0.5f), R, a1 - (a1 - a0) * fr, a1, 24);
-            F.dl->PathStroke(Alpha(s.magColor >= 2 ? kRed : col::Orange, aa), 0, fmaxf(1.f, Px(3)));
+            F.dl->PathStroke(Alpha(s.magColor >= 2 ? kRed : colHud::Orange, aa), 0, fmaxf(1.f, Px(3)));
         }
     }
 }
@@ -994,14 +994,14 @@ float DrawBattleGauge(const State& s, float dt) {
     float x = F.x0 + F.m, y = F.y0 + F.m;
     float w = Px(260), h = Px(8);
     float flash = dropT < 1.2f ? (S.calm ? 1.f : 0.5f + 0.5f * cosf(dropT * 6.2831853f * 2.5f)) : 0.f;
-    ImU32 c = low ? kRed : col::Orange;
-    HText(Font::Small, ImVec2(x, y), low ? kRed : col::OrangeText, low ? "BATTLE GAUGE LOW" : "BATTLE GAUGE", Px(1.5f));
+    ImU32 c = low ? kRed : colHud::Orange;
+    HText(Font::Small, ImVec2(x, y), low ? kRed : colHud::OrangeText, low ? "BATTLE GAUGE LOW" : "BATTLE GAUGE", Px(1.5f));
     char v[16];
     sprintf_s(v, "%d", s.team);
-    HText(Font::Small, ImVec2(x + w, y), col::Ice, v, 0, 1.f);
+    HText(Font::Small, ImVec2(x + w, y), colHud::Ice, v, 0, 1.f);
     float by = y + FontSize(Font::Small) + Px(4);
     Bar(ImVec2(x, by), w, h, s.teamPct / 100.f, s.teamPct / 100.f, c, c, low ? Pulse(1.f) : 1.f, 1);
-    if (flash > 0.f) F.dl->AddRect(ImVec2(x - Px(3), by - Px(3)), ImVec2(x + w + Px(3), by + h + Px(3)), Alpha(col::Ice, flash), 0, 0, Px(2));
+    if (flash > 0.f) F.dl->AddRect(ImVec2(x - Px(3), by - Px(3)), ImVec2(x + w + Px(3), by + h + Px(3)), Alpha(colHud::Ice, flash), 0, 0, Px(2));
     return FontSize(Font::Small) + h + Px(22);
 }
 
@@ -1024,14 +1024,14 @@ void DrawPartners(const State& s, float dt, float top) {
         char d[32];
         if (p[i].dist < 2000.f) sprintf_s(d, "%.0f m", p[i].dist);
         else strcpy_s(d, "--");  // parked off the map (e.g. riding a scripted transport)
-        HText(Font::Small, ImVec2(x, y), Alpha(col::Ice, a), p[i].name, Px(1.f));
+        HText(Font::Small, ImVec2(x, y), Alpha(colHud::Ice, a), p[i].name, Px(1.f));
         SlotMark(ImVec2(x - Px(10), y + FontSize(Font::Small) * 0.55f), Px(4), SlotColor(p[i].idx), a);  // Nameplates 2026-11-28: same mark as the nameplate
-        HText(Font::Small, ImVec2(x + bw, y), Alpha(col::Ice, a), d, 0, 1.f);
+        HText(Font::Small, ImVec2(x + bw, y), Alpha(colHud::Ice, a), d, 0, 1.f);
         if (p[i].help) {
             float pa = Pulse(1.5f);
-            HText(Font::Small, ImVec2(x + bw + Px(12), y), Alpha(col::Orange, a * pa), p[i].life <= 0 ? "DOWN" : "HELP", Px(1.5f));
+            HText(Font::Small, ImVec2(x + bw + Px(12), y), Alpha(colHud::Orange, a * pa), p[i].life <= 0 ? "DOWN" : "HELP", Px(1.5f));
         }
-        ImU32 c = frac < 0.3f ? kRed : p[i].vs ? col::OrangeText : col::Ice;
+        ImU32 c = frac < 0.3f ? kRed : p[i].vs ? colHud::OrangeText : colHud::Ice;
         Bar(ImVec2(x, y + FontSize(Font::Small) + Px(3)), bw, bh, frac, frac, c, c, a, 5);
         y += row;
     }
@@ -1276,16 +1276,16 @@ void DrawNameplates(const State& s, float dt) {
         const Partner& q = *t.p;
         float mark = Px(5), gap = Px(7);
         SlotMark(ImVec2(t.x + mark, t.y + fs * 0.55f), mark, SlotColor(q.idx), t.a);
-        HText(Font::Small, ImVec2(t.x + mark * 2.f + gap, t.y), Alpha(col::Ice, t.a), q.name, Px(0.5f));
+        HText(Font::Small, ImVec2(t.x + mark * 2.f + gap, t.y), Alpha(colHud::Ice, t.a), q.name, Px(0.5f));
         float frac = q.life / q.lifeMax;
         float under = 1.f - t.occ;  // the bar and the help tag only with a clear view
         if (q.help && under > 0.05f) {
             float pa = Pulse(1.5f);
-            HText(Font::Small, ImVec2(t.x + t.w + Px(10), t.y), Alpha(col::Orange, t.a * under * pa), q.life <= 0.f ? "DOWN" : "HELP", Px(1.5f));
+            HText(Font::Small, ImVec2(t.x + t.w + Px(10), t.y), Alpha(colHud::Orange, t.a * under * pa), q.life <= 0.f ? "DOWN" : "HELP", Px(1.5f));
         }
         if ((frac < 0.995f || q.help) && under > 0.05f) {
             float bw = fmaxf(t.w, Px(60)), bx = t.x + (t.w - bw) * 0.5f;
-            ImU32 c = frac < 0.3f ? kRed : col::Ice;
+            ImU32 c = frac < 0.3f ? kRed : colHud::Ice;
             Bar(ImVec2(bx, t.y + fs + Px(3)), bw, fmaxf(2.f, Px(3)), frac, frac, c, c, t.a * under, 1);
         }
         drawn++;
@@ -1389,22 +1389,22 @@ void DrawCard(float x, float y, const std::vector<PromptText>& rows, float a, fl
     F.dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), Alpha(IM_COL32(6, 10, 16, 150), a), Px(3));
     if (!head.empty()) {  // the weapon this object gives you
         float tw = HTextW(head.c_str());
-        HText(Font::Small, ImVec2(x0 + pad, y0 + pad), Alpha(col::OrangeText, a), head.c_str(), Px(1.f));
+        HText(Font::Small, ImVec2(x0 + pad, y0 + pad), Alpha(colHud::OrangeText, a), head.c_str(), Px(1.f));
         if (gets->color == 6) {  // infinity sign after the name
             float r = FontSize(Font::Small) * 0.22f, cy = y0 + pad + FontSize(Font::Small) * 0.55f;
             for (int k = 0; k < 2; k++)
-                F.dl->AddCircle(ImVec2(x0 + pad + tw + Px(12) + r + k * 2 * r, cy), r, Alpha(col::OrangeText, a), 20, fmaxf(1.f, Px(1.5f)));
+                F.dl->AddCircle(ImVec2(x0 + pad + tw + Px(12) + r + k * 2 * r, cy), r, Alpha(colHud::OrangeText, a), 20, fmaxf(1.f, Px(1.5f)));
         }
         F.dl->AddRectFilled(ImVec2(x0 + pad, y0 + pad + FontSize(Font::Small) + Px(4)), ImVec2(x0 + w - pad, y0 + pad + FontSize(Font::Small) + Px(5)),
-                            Alpha(col::SteelEdge, a));
+                            Alpha(colHud::SteelEdge, a));
     }
     for (size_t i = 0; i < rows.size(); i++) {
         float ry = y0 + pad + headH + rowH * i;
         if (i == 0 && rows.size() > 1)  // the selected action
-            F.dl->AddRectFilled(ImVec2(x0, ry - Px(2)), ImVec2(x0 + Px(3), ry + kh + Px(2)), Alpha(col::Orange, a));
+            F.dl->AddRectFilled(ImVec2(x0, ry - Px(2)), ImVec2(x0 + Px(3), ry + kh + Px(2)), Alpha(colHud::Orange, a));
         ImVec2 k0(floorf(x0 + pad), floorf(ry)), k1(floorf(x0 + pad + kwMax), floorf(ry + kh));
         ImVec2 cc((k0.x + k1.x) * 0.5f, (k0.y + k1.y) * 0.5f);
-        ImU32 kc = Alpha(i == 0 ? col::Ice : col::IceDim, a);
+        ImU32 kc = Alpha(i == 0 ? colHud::Ice : colHud::IceDim, a);
         if (rows[i].pad) F.dl->AddCircle(cc, kh * 0.5f, kc, 24, fmaxf(1.f, Px(1.5f)));
         else F.dl->AddRect(k0, k1, kc, Px(2), 0, fmaxf(1.f, Px(1.5f)));
         HText(Font::Small, ImVec2(cc.x, k0.y + (kh - FontSize(Font::Small)) * 0.5f), kc, keys[i].c_str(), 0, 0.5f);
@@ -1412,10 +1412,10 @@ void DrawCard(float x, float y, const std::vector<PromptText>& rows, float a, fl
             // progress as a bar along the key box's bottom edge (inside the card; no floating ring)
             float fr = fminf(hold, 1.f);
             F.dl->AddRectFilled(ImVec2(k0.x, k1.y + Px(1)), ImVec2(k1.x, k1.y + Px(3)), Alpha(kTrack, a));
-            F.dl->AddRectFilled(ImVec2(k0.x, k1.y + Px(1)), ImVec2(k0.x + (k1.x - k0.x) * fr, k1.y + Px(3)), Alpha(col::Orange, a));
+            F.dl->AddRectFilled(ImVec2(k0.x, k1.y + Px(1)), ImVec2(k0.x + (k1.x - k0.x) * fr, k1.y + Px(3)), Alpha(colHud::Orange, a));
         }
         HText(Font::Small, ImVec2(k1.x + Px(10), k0.y + (kh - FontSize(Font::Small)) * 0.5f),
-              Alpha(i == 0 ? (rows[i].hold ? col::OrangeText : col::Ice) : col::IceDim, a), verbs[i].c_str(), Px(1.f));
+              Alpha(i == 0 ? (rows[i].hold ? colHud::OrangeText : colHud::Ice) : colHud::IceDim, a), verbs[i].c_str(), Px(1.f));
     }
 }
 
@@ -1485,7 +1485,7 @@ void DrawDataPosts() {
     float sz = Px(22), gap = Px(8), w = n * sz + (n - 1) * gap;
     float x = (F.x0 + F.x1) * 0.5f - w * 0.5f, y = F.y0 + F.m;
     for (int i = 0; i < n; i++) {
-        ImU32 c = st[i] == 1 ? IM_COL32(74, 168, 255, 255) : st[i] == 2 ? kRed : col::IceDim;
+        ImU32 c = st[i] == 1 ? IM_COL32(74, 168, 255, 255) : st[i] == 2 ? kRed : colHud::IceDim;
         ImVec2 a(floorf(x + i * (sz + gap)), floorf(y)), b(a.x + sz, a.y + sz);
         F.dl->AddRectFilled(a, b, Alpha(IM_COL32(6, 10, 16, 150), 1.f));
         F.dl->AddRect(a, b, c, 0, 0, fmaxf(1.f, Px(2)));
@@ -1571,14 +1571,14 @@ void DrawSubtitles(float dt) {
     F.dl->AddRectFilled(ImVec2(cx - blockW * 0.5f - pad, y - pad * 0.6f), ImVec2(cx + blockW * 0.5f + pad, y + blockH + pad * 0.6f),
                         Alpha(IM_COL32(6, 10, 16, 150), a), Px(3));
     if (!speaker.empty()) {
-        HText(Font::Small, ImVec2(cx, y), Alpha(col::Orange, a), speaker.c_str(), Px(1.5f), 0.5f);
+        HText(Font::Small, ImVec2(cx, y), Alpha(colHud::Orange, a), speaker.c_str(), Px(1.5f), 0.5f);
         y += sh;
     }
     for (auto& l : lines) {
         float w = width(l);
         ImVec2 p(floorf(cx - w * 0.5f), floorf(y));
         F.dl->AddText(font, size, ImVec2(p.x + 1, p.y + 1), Alpha(kShadow, a), l.c_str());
-        F.dl->AddText(font, size, p, Alpha(col::Ice, a), l.c_str());
+        F.dl->AddText(font, size, p, Alpha(colHud::Ice, a), l.c_str());
         y += lh;
     }
 }
@@ -1616,7 +1616,7 @@ void DrawToast() {
     for (auto& l : lines) w = fmaxf(w, TextWidth(Font::Small, l.c_str(), Px(1.f)));
     F.dl->AddRectFilled(ImVec2(cx - w * 0.5f - Px(10), y - Px(4)), ImVec2(cx + w * 0.5f + Px(10), y + lh * lines.size()),
                         Alpha(IM_COL32(6, 10, 16, 150), a), Px(3));
-    for (auto& l : lines) { HText(Font::Small, ImVec2(cx, y), Alpha(col::Ice, a), l.c_str(), Px(1.f), 0.5f); y += lh; }
+    for (auto& l : lines) { HText(Font::Small, ImVec2(cx, y), Alpha(colHud::Ice, a), l.c_str(), Px(1.f), 0.5f); y += lh; }
 }
 
 // ---------------------------------------------------------------- compass (replaces LP2's radar box)
@@ -1742,8 +1742,8 @@ float DrawCompass(const State& s) {
     };
     auto xOf = [&](float r) { return cx + r / span * w * 0.5f; };
     // base line + fade at the ends
-    F.dl->AddRectFilledMultiColor(ImVec2(x0, y + Px(14)), ImVec2(cx, y + Px(15)), Alpha(col::Ice, 0.f), Alpha(col::Ice, 0.5f), Alpha(col::Ice, 0.5f), Alpha(col::Ice, 0.f));
-    F.dl->AddRectFilledMultiColor(ImVec2(cx, y + Px(14)), ImVec2(x1, y + Px(15)), Alpha(col::Ice, 0.5f), Alpha(col::Ice, 0.f), Alpha(col::Ice, 0.f), Alpha(col::Ice, 0.5f));
+    F.dl->AddRectFilledMultiColor(ImVec2(x0, y + Px(14)), ImVec2(cx, y + Px(15)), Alpha(colHud::Ice, 0.f), Alpha(colHud::Ice, 0.5f), Alpha(colHud::Ice, 0.5f), Alpha(colHud::Ice, 0.f));
+    F.dl->AddRectFilledMultiColor(ImVec2(cx, y + Px(14)), ImVec2(x1, y + Px(15)), Alpha(colHud::Ice, 0.5f), Alpha(colHud::Ice, 0.f), Alpha(colHud::Ice, 0.f), Alpha(colHud::Ice, 0.5f));
     static const char* kCard[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
     for (int i = 0; i < 24; i++) {  // ticks every 15 degrees, letters every 45
         float heading = i * 15.f * 3.14159265f / 180.f;
@@ -1754,11 +1754,11 @@ float DrawCompass(const State& s) {
         float a = edge < 0.25f ? edge / 0.25f : 1.f;
         if (i % 3 == 0) {
             const char* lab = kCard[i / 3];
-            HText(i % 6 == 0 ? Font::Small : Font::Small, ImVec2(x, y - Px(4)), Alpha(i == 0 ? col::Orange : col::Ice, a), lab, 0, 0.5f);
-        } else F.dl->AddRectFilled(ImVec2(x, y + Px(8)), ImVec2(x + fmaxf(1.f, Px(1.5f)), y + Px(14)), Alpha(col::Ice, a * 0.8f));
+            HText(i % 6 == 0 ? Font::Small : Font::Small, ImVec2(x, y - Px(4)), Alpha(i == 0 ? colHud::Orange : colHud::Ice, a), lab, 0, 0.5f);
+        } else F.dl->AddRectFilled(ImVec2(x, y + Px(8)), ImVec2(x + fmaxf(1.f, Px(1.5f)), y + Px(14)), Alpha(colHud::Ice, a * 0.8f));
     }
     // centre mark
-    F.dl->AddTriangleFilled(ImVec2(cx - Px(5), y + Px(22)), ImVec2(cx + Px(5), y + Px(22)), ImVec2(cx, y + Px(16)), col::Orange);
+    F.dl->AddTriangleFilled(ImVec2(cx - Px(5), y + Px(22)), ImVec2(cx + Px(5), y + Px(22)), ImVec2(cx, y + Px(16)), colHud::Orange);
     // partners
     Partner p[16];
     int np = ReadPartners(s, p, 16);
@@ -1767,11 +1767,11 @@ float DrawCompass(const State& s) {
         float r = rel(p[i].yaw);
         if (fabsf(r) > span) r = r > 0 ? span : -span;  // off the strip: pinned to its end
         float x = xOf(r);
-        F.dl->AddCircleFilled(ImVec2(x, y + Px(26)), Px(4), p[i].help ? col::Orange : IM_COL32(74, 168, 255, 255));
+        F.dl->AddCircleFilled(ImVec2(x, y + Px(26)), Px(4), p[i].help ? colHud::Orange : IM_COL32(74, 168, 255, 255));
         if (p[i].dist > 30.f) {
             char d[16];
             sprintf_s(d, "%.0f", p[i].dist);
-            HText(Font::Small, ImVec2(x, y + Px(32)), col::Ice, d, 0, 0.5f);
+            HText(Font::Small, ImVec2(x, y + Px(32)), colHud::Ice, d, 0, 0.5f);
         }
     }
     // data posts: a square (grey neutral, blue ours, red enemy-held), its distance, a ring while it is being taken
@@ -1785,15 +1785,15 @@ float DrawCompass(const State& s) {
         float x = floorf(xOf(r)), sz = Px(5), yy = y + Px(26);
         // campaign: any owner is the squad (1-01 uses group 0, 1-08 group 1); versus: group 1 = ours (open: real team)
         bool ours = posts[i].group >= 0 && (campaign || posts[i].group == 1);
-        ImU32 c = posts[i].group < 0 ? col::Ice : ours ? IM_COL32(74, 168, 255, 255) : kRed;
+        ImU32 c = posts[i].group < 0 ? colHud::Ice : ours ? IM_COL32(74, 168, 255, 255) : kRed;
         // Brief 2026-11-08: capture glow: white-orange flash, expanding ring, then settles into the friendly blue
         {
             float gl = PostGlow(posts[i].unit, ours);
             if (gl > 0.f) {
                 float k = gl * gl;   // fast at first, then a slow settle
-                c = MixCol(IM_COL32(74, 168, 255, 255), MixCol(col::Orange, IM_COL32(255, 244, 228, 255), gl), k);
+                c = MixCol(IM_COL32(74, 168, 255, 255), MixCol(colHud::Orange, IM_COL32(255, 244, 228, 255), gl), k);
                 float ring = sz + Px(3) + (1.f - gl) * Px(14);
-                F.dl->AddCircleFilled(ImVec2(x, yy), sz + Px(6), Alpha(col::Orange, 0.35f * k), 20);
+                F.dl->AddCircleFilled(ImVec2(x, yy), sz + Px(6), Alpha(colHud::Orange, 0.35f * k), 20);
                 F.dl->AddCircle(ImVec2(x, yy), ring, Alpha(IM_COL32(255, 230, 200, 255), 0.9f * gl), 24, fmaxf(1.f, Px(2)));
             }
         }
@@ -1803,7 +1803,7 @@ float DrawCompass(const State& s) {
         if (posts[i].dest > posts[i].now + 0.5f || (posts[i].now > 0.f && posts[i].now < posts[i].dest)) {  // being taken
             float fr = posts[i].dest > 0.f ? posts[i].now / posts[i].dest : 0.f;
             F.dl->PathArcTo(ImVec2(x, yy), sz + Px(4), -1.5707963f, -1.5707963f + 6.2831853f * fr, 20);
-            F.dl->PathStroke(col::Orange, 0, fmaxf(1.f, Px(2)));
+            F.dl->PathStroke(colHud::Orange, 0, fmaxf(1.f, Px(2)));
         }
         if (posts[i].dist >= 10.f) {
             char d[16];
@@ -1815,7 +1815,7 @@ float DrawCompass(const State& s) {
                 if (fabsf(r2) > span) r2 = r2 > 0 ? span : -span;
                 if (posts[k].dist >= 10.f && fabsf(floorf(xOf(r2)) - x) < tw + Px(6)) { free = false; break; }
             }
-            if (free) HText(Font::Small, ImVec2(x, yy + sz + Px(3)), Alpha(col::Ice, pinned ? 0.6f : 1.f), d, 0, 0.5f);
+            if (free) HText(Font::Small, ImVec2(x, yy + sz + Px(3)), Alpha(colHud::Ice, pinned ? 0.6f : 1.f), d, 0, 0.5f);
         }
     }
     // Brief 2026-11-08: "DATA POST SECURED", small, under the compass, 2 s ([UI] ObjectiveNotice)
@@ -1899,19 +1899,19 @@ float DrawOneBossBar(float y, const char* label, float cur, float max, bool numb
     if (hold <= 0.f) ghost = Approach(ghost, frac, 2.5f, dt);
     float w = fminf(Px(640), (F.x1 - F.x0) * 0.6f), h = Px(8);
     float x = (F.x0 + F.x1) * 0.5f - w * 0.5f;
-    HText(Font::Small, ImVec2(x, y), col::Ice, label, Px(2.f));
+    HText(Font::Small, ImVec2(x, y), colHud::Ice, label, Px(2.f));
     if (number) {
         char a[24], b[24], t[64];
         Thousands(a, sizeof(a), (int)ceilf(cur));
         Thousands(b, sizeof(b), (int)ceilf(max));
         sprintf_s(t, "%s / %s", a, b);
-        HText(Font::Small, ImVec2(x + w, y), col::Ice, t, 0, 1.f);
+        HText(Font::Small, ImVec2(x + w, y), colHud::Ice, t, 0, 1.f);
     } else {
         char t[16];
         sprintf_s(t, "%d%%", (int)ceilf(frac * 100.f));
-        HText(Font::Small, ImVec2(x + w, y), col::Ice, t, 0, 1.f);
+        HText(Font::Small, ImVec2(x + w, y), colHud::Ice, t, 0, 1.f);
     }
-    Bar(ImVec2(x, y + FontSize(Font::Small) + Px(4)), w, h, frac, ghost, frac < 0.25f ? kRed : col::Orange, col::Ice, 1.f, 1);
+    Bar(ImVec2(x, y + FontSize(Font::Small) + Px(4)), w, h, frac, ghost, frac < 0.25f ? kRed : colHud::Orange, colHud::Ice, 1.f, 1);
     return FontSize(Font::Small) + h + Px(14);
 }
 BYTE* g_testBoss;  // HudDebug: a unit shown as the boss (LPC.hudtest "<unit> -1")
@@ -1999,7 +1999,7 @@ void DrawDamageNumbers() {
         char t[24];
         sprintf_s(t, "%d", (int)ceilf(d.amount));
         Font f = d.big ? Font::Item : Font::Small;
-        ImU32 c = d.big ? col::Orange : col::Ice;
+        ImU32 c = d.big ? colHud::Orange : colHud::Ice;
         HText(f, ImVec2(x, y - FontSize(f)), Alpha(c, a), t, 0, 0.5f);
         if (d.kill) HText(Font::Small, ImVec2(x, y + Px(2)), Alpha(kRed, a), "KILL", Px(2.f), 0.5f);
     }

@@ -29,6 +29,7 @@ void UiInstall() {
         if (DoorEnabled()) GameInstall();  // Lens 2026-11-02: the Flash-draw hook for door shot.hideHud (title hook checks g_enabled)
         return;
     }
+    ThemeInit();  // MenuTheme2 2026-12-03: menu theme ([UI] Theme)
     GameInit();
     GameInstall();
     EmoteInit();  // Tailor 2026-11-02: emote wheel ([UI] EmoteWheel)
@@ -150,6 +151,7 @@ static void UiDrawFrame(IDXGISwapChain* sc) {
         if (SUCCEEDED(sc->GetDevice(__uuidof(ID3D11Device), (void**)&dev))) { PicturesSetDevice(dev); dev->Release(); devSet = true; }
     }
     float W = (float)d.BufferDesc.Width, H = (float)d.BufferDesc.Height;
+    ThemeFrame(dt);  // MenuTheme2 2026-12-03: theme clocks, the second accent follows the game
     bool starting = StartStatus(nullptr) == StartState::Running;
     if (IntermissionVisible() && !IngameAlertVisible()) {  // Flow 2026-11-24: LP1's InterMission screen (it covers the stage)
         InputFrame in;

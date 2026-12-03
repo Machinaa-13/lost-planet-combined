@@ -202,7 +202,7 @@ void BugNoteDraw() {
     y += sm * 1.3f + fs * 0.25f;
     // the field
     ImVec2 fa(x0 + pad, y), fb(x1 - pad, y + fs * 1.6f);
-    dl->AddRectFilled(fa, fb, Alpha(IM_COL32(255, 122, 26, 34), a), H * 0.003f);
+    dl->AddRectFilled(fa, fb, Alpha(WithA(col::Orange, 34), a), H * 0.003f);
     dl->AddRect(fa, fb, Alpha(col::Orange, a), H * 0.003f, 0, fmaxf(1.f, H * 0.0014f));
     std::string t = BugNoteText();
     float maxW = (fb.x - fa.x) - fs;

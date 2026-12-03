@@ -171,7 +171,7 @@ void EmoteFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in
     }
     // draw
     float cx = W * 0.5f, cy = H * 0.5f;
-    dl->AddCircleFilled(ImVec2(cx, cy), r * 1.25f, IM_COL32(6, 10, 15, 150), 64);
+    dl->AddCircleFilled(ImVec2(cx, cy), r * 1.25f, WithA(col::Shade, 150), 64);
     dl->AddCircle(ImVec2(cx, cy), r * 1.25f, col::SteelEdge, 64, H * 0.002f);
     for (int i = 0; i < 8; i++) {
         float a0 = -3.14159265f / 2.f + i * 3.14159265f / 4.f;

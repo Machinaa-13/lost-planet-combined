@@ -83,9 +83,9 @@ void Background(ImDrawList* dl, float W, float H, float a) {
         dl->AddImage((ImTextureID)pic, ImVec2(x0, y0), ImVec2(x0 + pw, y0 + ph), ImVec2(0, 0), ImVec2(1, 1), Alpha(IM_COL32(255, 255, 255, 255), a));
     }
     // LP1 darkens the room and lays a fine grid over it
-    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 9, 13, (int)(150 * a)));
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), WithA(col::InterVeil, (int)(150 * a)));
     float step = H / 48.f;
-    ImU32 g = IM_COL32(140, 190, 200, (int)(16 * a));
+    ImU32 g = WithA(col::Grid, (int)(16 * a));
     for (float x = fmodf(W * 0.5f, step); x < W; x += step) dl->AddLine(ImVec2(x, 0), ImVec2(x, H), g);
     for (float y = 0; y < H; y += step) dl->AddLine(ImVec2(0, y), ImVec2(W, y), g);
 }
@@ -197,7 +197,7 @@ void IntermissionFrame(ImDrawList* dl, float W, float H, float dt, const InputFr
         if (press) { g_all = true; InputReset(); Lp1IntermissionSkip(); }   // Sound12: LP1's sounds follow (lp1_flow.cpp)
     } else {
         float ba = fminf(1.f, a), sel = 1.f;
-        dl->AddRectFilled(b0, b1, Alpha(IM_COL32(255, 122, 26, hov ? 95 : 75), ba * sel));
+        dl->AddRectFilled(b0, b1, Alpha(WithA(col::Orange, hov ? 95 : 75), ba * sel));
         dl->AddRect(b0, b1, Alpha(col::Orange, ba));
         dl->AddRectFilled(ImVec2(b0.x, b1.y - H * 0.004f), b1, Alpha(col::Orange, ba));
         const char* label = im.starting ? "LOADING MISSION..." : "START MISSION";

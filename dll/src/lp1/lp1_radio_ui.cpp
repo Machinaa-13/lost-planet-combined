@@ -90,7 +90,7 @@ void Lp1RadioDraw(const std::string& text, int speaker) {
     ImFont* font = ImGui::GetFont();
     float W = io.DisplaySize.x, H = io.DisplaySize.y;
     float scale = H / 1080.f;
-    const ImU32 orange = IM_COL32(255, 122, 26, 255), ice = IM_COL32(232, 242, 250, 255), steel = IM_COL32(14, 18, 24, 200);
+    const ImU32 orange = ui::col::Orange, ice = ui::col::RadioIce, steel = ui::col::RadioSteel;  // theme tokens (MenuTheme2)
     ImFont* body = ui::GetFont(ui::Font::Body);
     ImFont* small = ui::GetFont(ui::Font::Small);
     float fs = body == font ? 26.f * scale : ui::FontSize(ui::Font::Body);

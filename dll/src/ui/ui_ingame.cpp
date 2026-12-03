@@ -825,7 +825,7 @@ void StatsPanel(ImDrawList* dl, float x, float y, float w, float a) {
     float rh = L.H * 0.036f;
     for (int i = 0; i < 11; i++) {
         float ry = y + i * rh;
-        if (i % 2 == 0) dl->AddRectFilled(ImVec2(x - L.H * 0.008f, ry - L.H * 0.004f), ImVec2(x + w, ry + rh - L.H * 0.004f), Alpha(IM_COL32(255, 255, 255, 10), a));
+        if (i % 2 == 0) dl->AddRectFilled(ImVec2(x - L.H * 0.008f, ry - L.H * 0.004f), ImVec2(x + w, ry + rh - L.H * 0.004f), Alpha(WithA(col::Stripe, 10), a));
         Text(dl, Font::Small, ImVec2(x, ry), Alpha(r[i].label[0] == ' ' ? col::IceDim : col::Ice, a), r[i].label);
         RightText(dl, Font::Small, c1, ry, Alpha(col::Ice, a), r[i].v[0].c_str());
         if (both) RightText(dl, Font::Small, c2, ry, Alpha(col::IceDim, a), r[i].v[1].c_str());
@@ -862,7 +862,7 @@ void ScoreboardPanel(ImDrawList* dl, float x, float y, float w, float a) {
     for (auto& r : rows) {
         if (y > L.bottom - L.H * 0.14f) break;
         ImVec2 p0(x - L.H * 0.01f, y - L.H * 0.008f), p1(x + w, y + rh - L.H * 0.014f);
-        dl->AddRectFilled(p0, p1, Alpha(r.you ? IM_COL32(255, 122, 26, 55) : IM_COL32(20, 28, 38, 170), a));
+        dl->AddRectFilled(p0, p1, Alpha(r.you ? WithA(col::Orange, 55) : WithA(col::RowFill, 170), a));
         if (r.you) dl->AddRectFilled(ImVec2(p0.x - L.H * 0.005f, p0.y), ImVec2(p0.x, p1.y), Alpha(col::Orange, a));
         std::string n = r.name + (r.present ? "" : "  (left)");
         Text(dl, Font::Body, ImVec2(x, y), Alpha(r.you ? col::OrangeText : col::Ice, a), Fit(Font::Body, n, cK - x - w * 0.10f).c_str());
@@ -987,7 +987,7 @@ void ConfirmPanel(ImDrawList* dl, float x, float y, float w, float a, const Inpu
         bool hov = Inside(in, b0, b1);
         if (hov && in.mouseMoved) g_confirmSel = i;
         bool sel = g_confirmSel == i;
-        dl->AddRectFilled(b0, b1, Alpha(sel ? IM_COL32(255, 122, 26, 70) : IM_COL32(20, 28, 38, 200), a));
+        dl->AddRectFilled(b0, b1, Alpha(sel ? WithA(col::Orange, 70) : WithA(col::RowFill, 200), a));
         dl->AddRect(b0, b1, Alpha(sel ? col::Orange : col::SteelEdge, a));
         float tw = TextWidth(Font::Body, opts[i]);
         Text(dl, Font::Body, ImVec2(bx + (bw - tw) * 0.5f, y + (bh - FontSize(Font::Body)) * 0.5f), Alpha(sel ? col::OrangeText : col::Ice, a), opts[i]);
@@ -1051,7 +1051,7 @@ void FailFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in)
         if (in.held & (NavAccept | NavBack)) nav &= ~(NavAccept | NavBack);
         else g_failRelease = false;
     }
-    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(6, 8, 12, (int)(170 * a)));
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), WithA(col::PauseVeil, (int)(170 * a)));
     float cx = W * 0.5f, y = H * 0.30f;
     const char* head = "MISSION FAILED";
     float tr = FontSize(Font::Title) * 0.16f;
@@ -1081,7 +1081,7 @@ void FailFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in)
         if (hov && in.mouseMoved) g_failSel = i;
         if (hov && in.click) { g_failSel = i; accept = true; }
         bool sel = g_failSel == i, can = i == 2 || !online;
-        dl->AddRectFilled(b0, b1, Alpha(sel ? IM_COL32(255, 122, 26, 70) : IM_COL32(14, 20, 28, 210), a));
+        dl->AddRectFilled(b0, b1, Alpha(sel ? WithA(col::Orange, 70) : WithA(col::RowFillDark, 210), a));
         dl->AddRect(b0, b1, Alpha(sel ? col::Orange : col::SteelEdge, a));
         if (sel) dl->AddRectFilled(ImVec2(b0.x - H * 0.006f, b0.y), ImVec2(b0.x, b1.y), Alpha(col::Orange, a));
         float tw = TextWidth(Font::Body, kFailRow[i], FontSize(Font::Body) * 0.06f);
@@ -1126,13 +1126,13 @@ void IngameFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         else g_needRelease = false;
     }
     // veil over the paused scene (darker on the side the panels are on)
-    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, (int)(110 * a)));
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), WithA(col::Veil, (int)(110 * a)));
     float sh = L.wide ? (W - H * 16.f / 9.f) * 0.5f : W * 0.55f;
-    dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(sh, H), IM_COL32(6, 10, 15, (int)(150 * a)), IM_COL32(6, 10, 15, 0),
-                                IM_COL32(6, 10, 15, 0), IM_COL32(6, 10, 15, (int)(150 * a)));
+    dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(sh, H), WithA(col::Shade, (int)(150 * a)), WithA(col::Shade, 0),
+                                WithA(col::Shade, 0), WithA(col::Shade, (int)(150 * a)));
     if (L.wide)
-        dl->AddRectFilledMultiColor(ImVec2(W - sh, 0), ImVec2(W, H), IM_COL32(6, 10, 15, 0), IM_COL32(6, 10, 15, (int)(150 * a)),
-                                    IM_COL32(6, 10, 15, (int)(150 * a)), IM_COL32(6, 10, 15, 0));
+        dl->AddRectFilledMultiColor(ImVec2(W - sh, 0), ImVec2(W, H), WithA(col::Shade, 0), WithA(col::Shade, (int)(150 * a)),
+                                    WithA(col::Shade, (int)(150 * a)), WithA(col::Shade, 0));
 
     // left column: title and rows
     float x = L.colX;
@@ -1169,14 +1169,14 @@ void IngameFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     if (sel != g_sel) { g_sel = sel; g_scroll = 0; if (sel == RModifiers) PauseRulesOpen(); }
     if (hovRow >= 0 && hovRow != sel) {
         float hy = rowY(hovRow) - L.H * 0.008f;
-        dl->AddRectFilled(ImVec2(x - L.H * 0.014f, hy), ImVec2(x + L.colW, hy + rowH - L.H * 0.002f), Alpha(IM_COL32(255, 122, 26, 22), a));
+        SkinRowHover(dl, ImVec2(x - L.H * 0.014f, hy), ImVec2(x + L.colW, hy + rowH - L.H * 0.002f), a);
     }
     if (g_barY < 0.f) g_barY = rowY(sel);
-    g_barY = Approach(g_barY, rowY(sel), 22.f, dt);
+    g_barY = Approach(g_barY, rowY(sel), TN(NumBarSpeed), dt);
     {
         float y0b = g_barY - L.H * 0.008f, hb = rowH - L.H * 0.002f;
-        dl->AddRectFilled(ImVec2(x - L.H * 0.014f, y0b), ImVec2(x + L.colW, y0b + hb), Alpha(IM_COL32(255, 122, 26, g_focus ? 30 : 60), a));
-        dl->AddRectFilled(ImVec2(x - L.H * 0.02f, y0b), ImVec2(x - L.H * 0.014f, y0b + hb), Alpha(col::Orange, a));
+        SkinRowSel(dl, ImVec2(x - L.H * 0.014f, y0b), ImVec2(x + L.colW, y0b + hb), x - L.H * 0.02f, x - L.H * 0.014f,
+                   WithA(col::Orange, g_focus ? 30 : 60), a, !g_focus);
     }
     for (int i = 0; i < RCount; i++) {
         if (!shown(i)) continue;
@@ -1231,7 +1231,7 @@ void IngameFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         float s = H * 0.022f, mx = in.mouseX, my = in.mouseY;
         ImVec2 p[3] = {ImVec2(mx, my), ImVec2(mx, my + s), ImVec2(mx + s * 0.68f, my + s * 0.68f)};
         dl->AddTriangleFilled(p[0], p[1], p[2], col::Ice);
-        dl->AddTriangle(p[0], p[1], p[2], IM_COL32(10, 14, 20, 230), H * 0.0015f);
+        dl->AddTriangle(p[0], p[1], p[2], WithA(col::Outline, 230), H * 0.0015f);
     }
 }
 
@@ -1290,7 +1290,7 @@ int ConfirmBox(ImDrawList* dl, float W, float H, float a, float t, const std::st
     bool two = type == 1, none = type == 4;
     if (in.rclick) nav |= NavBack;
     if (t < 0.25f) nav = 0;  // the key that raised it (Alt+F4, Esc ...) is not an answer
-    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, (int)(150 * a)));
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), WithA(col::Veil, (int)(150 * a)));
     float pw = fminf(H * 0.78f, W * 0.9f), cx = W * 0.5f, pad = H * 0.035f;
     float wrap = pw - pad * 2.f;
     float th = GetFont(Font::Body)->CalcTextSizeA(FontSize(Font::Body), FLT_MAX, wrap, text.c_str()).y;
@@ -1337,7 +1337,7 @@ int ConfirmBox(ImDrawList* dl, float W, float H, float a, float t, const std::st
         if (hov && in.mouseMoved) *sel = i;
         if (hov && in.click) { *sel = i; pick = true; }
         bool on = (two ? *sel : 0) == i;
-        dl->AddRectFilled(b0, b1, Alpha(on ? IM_COL32(255, 122, 26, 70) : IM_COL32(14, 20, 28, 210), a));
+        dl->AddRectFilled(b0, b1, Alpha(on ? WithA(col::Orange, 70) : WithA(col::RowFillDark, 210), a));
         dl->AddRect(b0, b1, Alpha(on ? col::Orange : col::SteelEdge, a));
         if (on) dl->AddRectFilled(ImVec2(b0.x - H * 0.006f, b0.y), ImVec2(b0.x, b1.y), Alpha(col::Orange, a));
         float tr = FontSize(Font::Body) * 0.08f, tw = TextWidth(Font::Body, labels[i], tr);

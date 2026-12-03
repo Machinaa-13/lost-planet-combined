@@ -49,12 +49,12 @@ void Panel(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha) {
     dl->AddRectFilled(a, b, Alpha(col::Steel, alpha));
     dl->AddRect(a, b, Alpha(col::SteelEdge, alpha));
     // a thin orange tick on the top-left corner: the "floating panel" mark
-    float t = FontSize(Font::Small) * 0.12f;
-    dl->AddRectFilled(a, ImVec2(a.x + FontSize(Font::Small) * 2.2f, a.y + t), Alpha(col::Orange, alpha));
+    float t = FontSize(Font::Small) * TN(NumPanelTickH);
+    dl->AddRectFilled(a, ImVec2(a.x + FontSize(Font::Small) * TN(NumPanelTickW), a.y + t), Alpha(col::Orange, alpha));
 }
 
 void AccentLine(ImDrawList* dl, ImVec2 a, float w, float alpha) {
-    float t = FontSize(Font::Small) * 0.16f;
+    float t = FontSize(Font::Small) * TN(NumAccentH);
     dl->AddRectFilled(a, ImVec2(a.x + w, a.y + t), Alpha(col::Orange, alpha * 0.92f));
 }
 
@@ -63,9 +63,36 @@ void AccentLine(ImDrawList* dl, ImVec2 a, float w, float alpha) {
 ImU32 ValueBox(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha, bool editing, float H) {
     if (!editing) return Alpha(col::Orange, alpha * 0.55f);
     float r = H * 0.003f;
-    dl->AddRectFilled(a, b, Alpha(IM_COL32(255, 122, 26, 70), alpha), r);
+    dl->AddRectFilled(a, b, Alpha(WithA(col::Orange, 70), alpha), r);
     dl->AddRect(a, b, Alpha(col::Orange, alpha), r, 0, fmaxf(1.f, H * 0.0014f));
-    return Alpha(IM_COL32(255, 214, 170, 255), alpha);
+    return Alpha(col::OrangeLit, alpha);
+}
+
+// ---------------------------------------------------------------- skin (MenuTheme2 2026-12-03)
+// Halo: the code the screens had (moved, not changed). Lost Planet: ui_skin_lp.cpp (LpRowSel ...).
+void SkinRowSel(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float bx0, float bx1, ImU32 fill, float a, bool focus) {
+    if (ThemeLp()) { LpRowSel(dl, p0, p1, bx0, bx1, a, focus); return; }
+    dl->AddRectFilled(p0, p1, Alpha(fill, a));
+    if (bx1 > bx0) dl->AddRectFilled(ImVec2(bx0, p0.y), ImVec2(bx1, p1.y), Alpha(col::Orange, a));
+}
+
+void SkinRowHover(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float a) {
+    if (ThemeLp()) { LpRowHover(dl, p0, p1, a); return; }
+    dl->AddRectFilled(p0, p1, Alpha(WithA(col::Orange, 22), a));
+}
+
+void SkinListBar(ImDrawList* dl, float x, float y0, float w, float h, float H, float a) {
+    if (ThemeLp()) { LpRowSel(dl, ImVec2(x - H * 0.014f, y0), ImVec2(x + w, y0 + h), x - H * 0.02f, x - H * 0.014f, a, true); return; }
+    dl->AddRectFilled(ImVec2(x - H * 0.014f, y0), ImVec2(x + w, y0 + h), Alpha(WithA(col::Orange, 60), a));
+    dl->AddRectFilledMultiColor(ImVec2(x + w * 0.55f, y0), ImVec2(x + w, y0 + h), Alpha(WithA(col::Orange, 0), a),
+                                Alpha(WithA(col::Orange, 40), a), Alpha(WithA(col::Orange, 40), a),
+                                Alpha(WithA(col::Orange, 0), a));
+    dl->AddRectFilled(ImVec2(x - H * 0.02f, y0), ImVec2(x - H * 0.014f, y0 + h), Alpha(col::Orange, a));
+}
+
+void SkinKeycap(ImDrawList* dl, ImVec2 k0, ImVec2 k1, bool hov, float a, float H) {
+    if (ThemeLp()) { LpKeycap(dl, k0, k1, hov, a, H); return; }
+    dl->AddRect(k0, k1, Alpha(hov ? col::Orange : col::IceDim, a * 0.8f), H * 0.003f);
 }
 
 float Approach(float cur, float target, float speed, float dt) {
@@ -89,7 +116,8 @@ void UiAddFonts(float screenH) {
     std::string face;
     for (const char* f : faces)
         if (GetFileAttributesA((fonts + f).c_str()) != INVALID_FILE_ATTRIBUTES) { face = fonts + f; break; }
-    const float rel[4] = {0.040f, 0.031f, 0.0215f, 0.0175f};  // of the screen height (mockup proportions)
+    ThemeEnsureLoaded();  // MenuTheme2 2026-12-03: the sizes are theme numbers (fonts are built once, at start)
+    const float rel[4] = {TN(NumFontTitle), TN(NumFontItem), TN(NumFontBody), TN(NumFontSmall)};  // of the screen height
     for (int i = 0; i < 4; i++) {
         g_sizes[i] = floorf(screenH * rel[i]);
         ImFontConfig fc;

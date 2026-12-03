@@ -599,10 +599,9 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
         bool isSel = (active || used) && i == sel;
         if (isSel) {
             selView = v;
-            dl->AddRectFilled(p0, p1, Alpha(IM_COL32(255, 122, 26, 55), a));
-            dl->AddRectFilled(ImVec2(p0.x - H * 0.005f, p0.y), ImVec2(p0.x, p1.y), Alpha(col::Orange, a));
+            SkinRowSel(dl, p0, p1, p0.x - H * 0.005f, p0.x, WithA(col::Orange, 55), a);
         } else if (hov) {
-            dl->AddRectFilled(p0, p1, Alpha(IM_COL32(255, 122, 26, 22), a));   // hover glow
+            SkinRowHover(dl, p0, p1, a);   // hover glow
         }
         float ty2 = ry + (rowH - H * 0.006f - fs) * 0.5f - H * 0.002f;
         ImU32 lc = v.grey ? col::Muted : isSel ? col::OrangeText : col::Ice;
@@ -620,7 +619,7 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
             bool blinkOn = !v.blink || fmodf((float)ImGui::GetTime(), 0.8f) < 0.5f;
             if (val != "-" && !v.blink) {
                 ImVec2 k0(vx, ty2 - pad * 0.6f), k1(vx + vw + pad * 2.f, ty2 + fs + pad * 0.6f);
-                dl->AddRectFilled(k0, k1, Alpha(IM_COL32(20, 28, 38, 200), a), H * 0.003f);
+                dl->AddRectFilled(k0, k1, Alpha(WithA(col::RowFill, 200), a), H * 0.003f);
                 dl->AddRect(k0, k1, Alpha(v.warn ? col::Orange : isSel ? col::IceDim : col::SteelEdge, a), H * 0.003f);
             }
             if (blinkOn) Text(dl, rf, ImVec2(vx + pad, ty2), Alpha(v.blink ? col::Orange : v.grey ? col::Muted : v.warn ? col::OrangeText : col::Ice, a), val.c_str());

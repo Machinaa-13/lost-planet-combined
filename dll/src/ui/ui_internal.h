@@ -3,6 +3,7 @@
 #include "ui.h"
 #include "../lpc.h"
 #include "imgui.h"
+#include "ui_theme.h"  // MenuTheme2 2026-12-03: theme tokens, numbers, skin
 #include <string>
 #include <vector>
 struct ID3D11Device;
@@ -15,7 +16,56 @@ namespace ui {
 
 // ---------------------------------------------------------------- style (ui_style.cpp)
 // Lost Planet colours: thermal-energy orange highlight, dark steel panels, ice-white text.
+// MenuTheme2 2026-12-03: the colours come from the menu theme (ui_theme.h). Each name is a reference into the
+// theme's token table, so call sites read the current theme's value; the Halo theme has the old values.
 namespace col {
+inline const ImU32& Orange = g_tok[TokOrange];
+inline const ImU32& OrangeText = g_tok[TokOrangeText];
+inline const ImU32& Ice = g_tok[TokIce];
+inline const ImU32& IceDim = g_tok[TokIceDim];
+inline const ImU32& Muted = g_tok[TokMuted];
+inline const ImU32& Steel = g_tok[TokSteel];
+inline const ImU32& SteelEdge = g_tok[TokSteelEdge];
+inline const ImU32& OrangeLit = g_tok[TokOrangeLit];
+inline const ImU32& Veil = g_tok[TokVeil];
+inline const ImU32& Shade = g_tok[TokShade];
+inline const ImU32& PauseVeil = g_tok[TokPauseVeil];
+inline const ImU32& InterVeil = g_tok[TokInterVeil];
+inline const ImU32& BackdropBase = g_tok[TokBackdropBase];
+inline const ImU32& RowFill = g_tok[TokRowFill];
+inline const ImU32& RowFillDark = g_tok[TokRowFillDark];
+inline const ImU32& Outline = g_tok[TokOutline];
+inline const ImU32& Stripe = g_tok[TokStripe];
+inline const ImU32& Grid = g_tok[TokGrid];
+inline const ImU32& Danger = g_tok[TokDanger];
+inline const ImU32& DangerDot = g_tok[TokDangerDot];
+inline const ImU32& DangerText = g_tok[TokDangerText];
+inline const ImU32& DangerGauge = g_tok[TokDangerGauge];
+inline const ImU32& DangerReport = g_tok[TokDangerReport];
+inline const ImU32& Squad = g_tok[TokSquad];
+inline const ImU32& MapTint = g_tok[TokMapTint];
+inline const ImU32& MapTintTab = g_tok[TokMapTintTab];
+inline const ImU32& FailTint = g_tok[TokFailTint];
+inline const ImU32& FailGrid = g_tok[TokFailGrid];
+inline const ImU32& FailGlow = g_tok[TokFailGlow];
+inline const ImU32& FailLine = g_tok[TokFailLine];
+inline const ImU32& FailTitle = g_tok[TokFailTitle];
+inline const ImU32& RadioIce = g_tok[TokRadioIce];
+inline const ImU32& RadioSteel = g_tok[TokRadioSteel];
+inline const ImU32& ThermalCore = g_tok[TokThermalCore];
+inline const ImU32& ThermalDeep = g_tok[TokThermalDeep];
+inline const ImU32& Ember = g_tok[TokEmber];
+inline const ImU32& Glow = g_tok[TokGlow];
+inline const ImU32& SteelTop = g_tok[TokSteelTop];
+inline const ImU32& SteelBot = g_tok[TokSteelBot];
+inline const ImU32& EdgeHi = g_tok[TokEdgeHi];
+inline const ImU32& Acc2Lp1 = g_tok[TokAcc2Lp1];
+inline const ImU32& Acc2Lp2 = g_tok[TokAcc2Lp2];
+inline const ImU32& Ok = g_tok[TokOk];
+inline const ImU32& Acc2 = g_tok[TokAcc2];
+}  // namespace col
+// the gameplay HUD keeps its look in every theme (Chris 2026-12-03: menus + menu-like overlays only)
+namespace colHud {
 constexpr ImU32 Orange = IM_COL32(255, 122, 26, 255);
 constexpr ImU32 OrangeText = IM_COL32(255, 176, 112, 255);
 constexpr ImU32 Ice = IM_COL32(232, 240, 248, 255);
@@ -23,7 +73,8 @@ constexpr ImU32 IceDim = IM_COL32(176, 192, 206, 255);
 constexpr ImU32 Muted = IM_COL32(120, 136, 150, 255);
 constexpr ImU32 Steel = IM_COL32(9, 13, 19, 200);
 constexpr ImU32 SteelEdge = IM_COL32(70, 86, 102, 120);
-}  // namespace col
+}  // namespace colHud
+inline ImU32 WithA(ImU32 c, int a) { return (c & ~IM_COL32_A_MASK) | ((ImU32)(a & 255) << IM_COL32_A_SHIFT); }  // set the alpha byte
 
 ImU32 Alpha(ImU32 c, float a);  // multiply a colour's alpha
 enum class Font { Title, Item, Body, Small };
@@ -35,6 +86,18 @@ float TextWidth(Font f, const char* s, float tracking = 0.f);
 void Panel(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha);           // floating steel panel
 void AccentLine(ImDrawList* dl, ImVec2 a, float w, float alpha);        // orange line under headings
 float Approach(float cur, float target, float speed, float dt);         // exponential ease for transitions
+// MenuTheme2 2026-12-03: skin functions. Every theme draws the shared widgets through these; the Halo skin is the
+// code the screens had before themes, moved here unchanged (ui_style.cpp). The Lost Planet skin: ui_skin_lp.cpp.
+// A selected row: the fill p0..p1 and the solid edge bar bx0..bx1 at the same height (bx1 <= bx0: no bar).
+void SkinRowSel(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float bx0, float bx1, ImU32 fill, float a, bool focus = true);
+void SkinRowHover(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float a);     // the mouse over an unselected row
+// the big lists' bar (main menu, lobby): x..x+w at y0 (eased by the caller), height h; edge bar left of x
+void SkinListBar(ImDrawList* dl, float x, float y0, float w, float h, float H, float a);
+void SkinKeycap(ImDrawList* dl, ImVec2 k0, ImVec2 k1, bool hov, float a, float H);  // key hint caps
+// the Lost Planet skin's pieces (ui_skin_lp.cpp)
+void LpRowSel(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float bx0, float bx1, float a, bool focus);
+void LpRowHover(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float a);
+void LpKeycap(ImDrawList* dl, ImVec2 k0, ImVec2 k1, bool hov, float a, float H);
 
 // ---------------------------------------------------------------- input (ui_input.cpp)
 enum Nav : unsigned {
