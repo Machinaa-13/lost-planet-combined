@@ -18,8 +18,7 @@
 // +0xD84 bit 28), +0x60..+0x68 becomes LP1's scale x the material's file colour after LP2's own write. The file colour is
 // remembered per material the first time it is seen (before LP2's first write) and again whenever the slot holds
 // something other than the value written last (a material made anew). Left alone: the Green Eye and uAk40 (their own
-// LP1 rules in the vfunc_77 hook). Lumen12 2026-12-02: the nests uAk0D get it too now (with LP1's sheen, lp1_akspec,
-// Map111 drops its ak0d BM x TM bake: the missing light, not the TM, made them near black).
+// LP1 rules in the vfunc_77 hook) and the nests uAk0D (Map111 bakes their look into the stage table: no double apply).
 // [LP1Test] AkridGlowLp1=1 (0 = LP2's values). Counters: Lp1AkGlowWrites() / Lp1AkGlowMaterials().
 #include "../lpc.h"
 #include "mission.h"
@@ -59,7 +58,7 @@ void __fastcall hkV24(u8* self, void* edx, u8* mat) {
     DWORD flag2 = 0, type = 0;
     unsigned cls = 0;
     bool mine = g_on && mat && self && Rd(self + 0xD84, &flag2) && (flag2 & 0x10000000) && Rd(self + 0x1C, &type) &&
-                (type >> 24) == 3 && (cls = (type >> 16) & 0xFF) != 0x40 && Lp1BossStageUp();
+                (type >> 24) == 3 && (cls = (type >> 16) & 0xFF) != 0x40 && cls != 0x0D && Lp1BossStageUp();
     if (!mine) { oV24(self, edx, mat); return; }
     float cur[3] = {};
     DWORD w0 = 0;
