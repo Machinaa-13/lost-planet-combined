@@ -364,6 +364,22 @@ def queue_add(a):
               "checkout: an empty scratch\\)" % os.path.join(ml.ROOT, "shared-inputs"))
     for n in notes:
         print("NOTE " + n)
+    # Pipeline2 2026-12-02: other unmerged branches touching the same files / lines / hook addresses (merge\overlap.py)
+    try:
+        import overlap
+        ores = overlap.run(branch, with_hooks=True)
+        olines = overlap.lines(ores, branch)
+        if olines:
+            print("\nOverlaps with other unmerged branches (talk to them before the train; a CONFLICT drops the later "
+                  "one; python merge\\overlap.py --branch %s):" % branch)
+            for l in olines[:40]:
+                print("  " + l)
+            if len(olines) > 40:
+                print("  ... (%d more lines)" % (len(olines) - 40))
+        else:
+            print("No overlaps with other unmerged branches.")
+    except Exception as e:  # noqa: BLE001  (a courtesy check never blocks the queue)
+        print("(overlap check failed: %s)" % e)
     st = _read_json(STATUS)
     if st and _pid_alive(st.get("pid")):
         print("A train is running now (pid %s, started %s); this request goes into the next one." % (

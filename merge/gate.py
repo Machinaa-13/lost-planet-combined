@@ -45,6 +45,13 @@ Pipeline 2026-11-29 (notes\\merge-and-install.md):
       stops / scenarios and never repeats one already known for that tree
   gate.py --flakes                                                  the flaky scenarios
   python work\\merge\\install.py [--dry-run]                         the lead's one-command install into game\\LP2
+
+Pipeline2 2026-12-02 (notes\\tools\\):
+  gate.py <Name> --queue      also prints the overlaps of the branch with the other unmerged team branches (git conflict,
+                              same hook address, same lines, same file: merge\\overlap.py --branch <Name>), and checks
+                              its --data / --manual commands (script in the branch, --out)
+  --train                     runs the members' --manual steps too (merge\\steps.py: clean checkout, sandbox, install
+                              order); its smoke copies wait for / hold copy slots (gamecopy\\pool.py slot)
 """
 import argparse
 import datetime
