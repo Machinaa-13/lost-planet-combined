@@ -307,13 +307,13 @@ class Ours:
                 self.tour_notes.append("let go of the anchor wire before goto %s" % [round(x) for x in p[:3]])
         except Exception:   # noqa: BLE001
             pass
-        g0, why = self.gnow(), None
+        g0, w0, why = self.gnow(), time.time(), None
         while True:
             r = self.c("teleport", *p[:3])
             if r.get("ok", True) or "not available" not in str(r.get("error", "")):
                 break
             why = r.get("error")
-            if self.gnow() - g0 > 20.0:
+            if self.gnow() - g0 > 20.0 or time.time() - w0 > 60.0:   # game time; wall time if the game stopped
                 self.tour_notes.append("goto %s refused for 20 s (%s): step skipped" % ([round(x) for x in p[:3]], why))
                 return False
             self.gsleep(0.5)
