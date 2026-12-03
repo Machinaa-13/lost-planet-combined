@@ -528,7 +528,10 @@ def main():
     ap.add_argument("--light-copy", action="store_true", help="Turbo2: --pull on a light copy: only novisual items")
     ap.add_argument("--light", action="store_true", help="Turbo2: when the runner starts the copy itself: light mode "
                     "(640x360, [Dev] LightFps=60; gamecopy\\light.py), put back at the end")
-    ap.add_argument("--no-bail", action="store_true", help="Turbo2: keep going on a hung copy (default: when a "
+    ap.add_argument("--bail", action="store_true", help="Turbo2: stop on a hung copy (the train's --pull-queue passes "
+                    "it; default: go on, as before)")
+    ap.add_argument("--no-bail", action="store_true", help="Turbo2 (with --bail off this is the default): keep going on "
+                    "a hung copy. With --bail: when a "
                     "scenario fails with a settle / warp / door timeout and the copy has no game updates, stop: the "
                     "rest are NOTRUN, exit code 4)")
     ap.add_argument("--start-mode", choices=("cache", "cold", "check"), help="Turbo2: save-state starts (s.start): "
@@ -641,7 +644,7 @@ def main():
             history_add(a.copy, a.agent, r)
             if item:
                 q.done(item, r["verdict"])
-            if not a.no_bail and r["verdict"] in ("ERROR", "FAIL") and suspicious(r):
+            if a.bail and not a.no_bail and r["verdict"] in ("ERROR", "FAIL") and suspicious(r):
                 why = copy_health(a.copy, a.agent, hangs0)
                 if why:
                     res["wedged"] = {"after": r["scenario"], "why": why}

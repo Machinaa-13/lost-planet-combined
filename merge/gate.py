@@ -575,8 +575,9 @@ def _args():
     tr.add_argument("--skip-if-in-train", action="store_true", help="single run: if a running train already holds "
                     "this branch's tip, say so and exit 0 instead of waiting for the lock")
     t2 = ap.add_argument_group("faster trains (Turbo2 2026-12-02, notes\\tools\\turbo2.md)")
-    t2.add_argument("--static-shards", action="store_true", help="--train: Pipeline's fixed shards + retry batches "
-                    "(default now: one shared queue every copy pulls from, wedged copies restarted, retries pulled)")
+    t2.add_argument("--pull-queue", action="store_true", help="--train: one shared queue every copy pulls from, hung "
+                    "copies restarted, retries pulled (default until benched: Pipeline's fixed shards + retry batches)")
+    t2.add_argument("--static-shards", action="store_true", help=argparse.SUPPRESS)
     t2.add_argument("--light-shards", type=int, default=0, metavar="N", help="--train: N more copies in light mode "
                     "(640x360, [Dev] LightFps; gamecopy\\light.py) that take only novisual scenarios (within the slot cap)")
     t2.add_argument("--light-guess", action="store_true", help="--light-shards: also scenarios run.py guesses are "
@@ -585,10 +586,10 @@ def _args():
                     "report) block like any other (default: their failure is main's: WARN, no retry, no bisect)")
     t2.add_argument("--no-main-precheck", action="store_true", help="--train: no run of the tip's failed scenarios on "
                     "main before the bisect (default: once, in parallel; those failing on main too are left out)")
-    t2.add_argument("--no-quarantine", action="store_true", help="--train: quarantined scenarios (merge\\flaketrack.py) "
-                    "block like any other (default: their failure is a WARN)")
-    t2.add_argument("--full-stops", action="store_true", help="--train: all 5 level stops whatever changed (default: "
-                    "picked from the changed files; DLL-core changes still get all 5)")
+    t2.add_argument("--quarantine", action="store_true", help="--train: quarantined (flaky) scenarios (merge\\flaketrack.py) "
+                    "don't block: their failure is a WARN (default: they block like any other)")
+    t2.add_argument("--pick-stops", action="store_true", help="--train: level stops picked from the changed files "
+                    "(DLL-core changes still get all 5; default: all 5)")
     t2.add_argument("--speculate", action="store_true", help="the NEXT train, speculatively, while one runs: the queue "
                     "merged onto the running train's predicted result (main + its members), built and smoked on spare "
                     "copies; the real next train reuses what matches (same tree), a drop changes the tree and nothing "
@@ -597,7 +598,7 @@ def _args():
                     "running train to reach its retries / bisect before starting (0 = start now)")
     t2.add_argument("--speculate-next", action="store_true", help="--train: when this train reaches its retries, "
                     "start gate.py --speculate for the next one (detached; its log in the train folder)")
-    t2.add_argument("--no-unit-cache", action="store_true", help="--train: don't reuse passes from "
+    t2.add_argument("--unit-cache", action="store_true", help="--train: reuse passes from "
                     "scratch\\merge\\train\\unit-cache.json (a speculation's / an earlier run's of the same tree + data)")
     a = ap.parse_args()
     if a.speculate:

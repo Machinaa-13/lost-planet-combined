@@ -629,11 +629,11 @@ class Train:
         self.quarantine = set()
         self.known_main = {}     # Turbo2 2026-12-03: scenarios failing ON MAIN now (flaketrack.known_failing)
         self.main_checked = set()   # failure keys this train already ran on main (the pre-bisect check)
-        if not getattr(a, "no_quarantine", False) or not getattr(a, "no_known_main", False):
+        if getattr(a, "quarantine", False) or not getattr(a, "no_known_main", False):
             try:
                 import flaketrack
                 _st = flaketrack.update()
-                self.quarantine = flaketrack.quarantined(_st) if not getattr(a, "no_quarantine", False) else set()
+                self.quarantine = flaketrack.quarantined(_st) if getattr(a, "quarantine", False) else set()
                 if not getattr(a, "no_known_main", False):
                     self.known_main = flaketrack.known_failing(_st)
             except Exception as e:  # noqa: BLE001
@@ -1205,7 +1205,7 @@ class Train:
         import smoke
         if self.a.stops:
             return self.a.stops
-        if getattr(self.a, "full_stops", False):
+        if not getattr(self.a, "pick_stops", False):   # opt-in until benched (lead 2026-12-03)
             return smoke.DEFAULT_STOPS
         if not hasattr(self, "_stops"):
             act = self.active()
@@ -1360,7 +1360,7 @@ class Train:
         else:
             force_all = False
         ukey = lambda u: (kind, tree, data, u)  # noqa: E731
-        if not force_all and not getattr(self.a, "no_unit_cache", False):   # Turbo2: passes that outlive a train
+        if not force_all and getattr(self.a, "unit_cache", False):   # Turbo2: passes that outlive a train (opt-in)
             uc = unit_cache_get()
             reused = []
             for u in ["stop:" + s for s in stops] + ["scen:" + f for f in scens]:
@@ -1458,8 +1458,9 @@ class Train:
         return out
 
     def run_sharded(self, commit, kind, tree, data, stage, stops, scens, tags):
-        """Turbo2 2026-12-02: the shared-queue round (run_pulled) unless --static-shards (Pipeline's fixed shards)."""
-        if getattr(self.a, "static_shards", False):
+        """Turbo2 2026-12-02: --pull-queue = the shared-queue round (run_pulled); default (lead 2026-12-03, until the
+        bench proves it): Pipeline's fixed shards, with the known-failing-on-main rule."""
+        if not getattr(self.a, "pull_queue", False):
             return self.run_sharded_static(commit, kind, tree, data, stage, stops, scens, tags)
         return self.run_pulled(commit, kind, tree, data, stage, stops, scens, tags)
 
@@ -1478,7 +1479,8 @@ class Train:
                     # Turbo2: a light copy (LightFps 60) takes only scenarios their owners tagged `novisual`; the
                     # source-text guess (`--light-guess`) put s223_ge_moves on one, and its 15 cm joint check
                     # failed at 60 fps (15.6 cm; lightcheck 2026-12-02)
-                    out[x["file"]] = bool(x["visual"]) if getattr(self.a, "light_guess", False) else                         not x.get("tagged", False)
+                    guess = getattr(self.a, "light_guess", False)
+                    out[x["file"]] = bool(x["visual"]) if guess else not x.get("tagged", False)
             except Exception:  # noqa: BLE001  (an older run.py: no --classify)
                 pass
             self.scen_lists[key] = out
@@ -1876,7 +1878,9 @@ class Train:
                     ", ".join(self.bad_copies)))
         # retries: every failed scenario once more, each on a freshly started copy (another copy when there is one)
         failed = [f for f in scens if ukey("scen:" + f) in self.unit and not self.unit[ukey("scen:" + f)][0]]
-        if failed and not getattr(self.a, "no_retry", False):
+        failed = self.known_main_filter(failed, ukey)    # Turbo2 2026-12-03: main's failures: no retry
+        failed = self.quarantine_filter(failed, ukey)    # (empty unless --quarantine)
+        if failed and not getattr(self.a, "no_retry", False) and not getattr(self, "_main_check", False):
             self.retry(commit, kind, tree, data, stage, build, failed, first, ukey)
         self.stats["smokes"] += 1
         self.stats["smoke_s"] += time.time() - t0

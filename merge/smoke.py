@@ -681,8 +681,8 @@ class Smoke:
         t0 = time.time()
         pick = ["--only", ",".join(os.path.splitext(f)[0] for f in self.scenario_files)] if self.scenario_files \
             else ["--tags", tags]
-        if self.pull:   # Turbo2: the round's shared queue
-            pick = ["--pull", self.pull] + (["--light-copy"] if self.light else [])
+        if self.pull:   # Turbo2: the round's shared queue (and a hung copy stops its runner: the train restarts it)
+            pick = ["--pull", self.pull, "--bail"] + (["--light-copy"] if self.light else [])
         env = dict(os.environ)
         if self.run_context:
             env["LPC_RUN_CONTEXT"] = self.run_context

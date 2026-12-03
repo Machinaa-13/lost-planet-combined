@@ -114,10 +114,10 @@ def main():
     if not first:
         raise SystemExit("no idle copy")
     ns = argparse.Namespace(base=commit, wt=os.path.join(ml.SCRATCH, "wt-bench"), copy=first, shards=a.copies,
-                            shard_copies=None, light_shards=a.light_shards, static_shards=(a.mode == "static"),
-                            no_retry=a.no_retry, no_quarantine=False, warm=False, stops="lp1 223", full_stops=False,
+                            shard_copies=None, light_shards=a.light_shards, pull_queue=(a.mode == "pulled"), pick_stops=False,
+                            no_retry=a.no_retry, quarantine=(a.mode == "pulled"), warm=False, stops="lp1 223",
                             serial_builds=False, scenarios="", no_auto=True, no_branch_scenarios=True,
-                            no_unit_cache=True, speculate_next=False, queue_only=True)
+                            unit_cache=False, speculate_next=False, queue_only=True)
     class BenchTrain(T.SpecTrain):
         def status(self, stage=None):
             self.save()
