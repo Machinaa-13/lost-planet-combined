@@ -579,6 +579,8 @@ def _args():
                     "(default now: one shared queue every copy pulls from, wedged copies restarted, retries pulled)")
     t2.add_argument("--light-shards", type=int, default=0, metavar="N", help="--train: N more copies in light mode "
                     "(640x360, [Dev] LightFps; gamecopy\\light.py) that take only novisual scenarios (within the slot cap)")
+    t2.add_argument("--light-guess", action="store_true", help="--light-shards: also scenarios run.py guesses are "
+                    "non-visual (default: only those tagged novisual)")
     t2.add_argument("--no-quarantine", action="store_true", help="--train: quarantined scenarios (merge\\flaketrack.py) "
                     "block like any other (default: their failure is a WARN)")
     t2.add_argument("--full-stops", action="store_true", help="--train: all 5 level stops whatever changed (default: "

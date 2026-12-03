@@ -555,7 +555,7 @@ def main():
             out = []
             for p in paths:
                 try:
-                    out.append({"file": os.path.basename(p), "visual": is_visual(p)})
+                    out.append({"file": os.path.basename(p), "visual": is_visual(p), "tagged": "novisual" in set(getattr(load(p), "TAGS", ()) or ())})
                 except Exception:  # noqa: BLE001
                     out.append({"file": os.path.basename(p), "visual": True})
             print(json.dumps(out))

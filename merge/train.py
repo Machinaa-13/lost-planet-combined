@@ -1430,7 +1430,10 @@ class Train:
                                    capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=stage,
                                    creationflags=0x08000000)
                 for x in json.loads((r.stdout or "").strip().splitlines()[-1]):
-                    out[x["file"]] = bool(x["visual"])
+                    # Turbo2: a light copy (LightFps 60) takes only scenarios their owners tagged `novisual`; the
+                    # source-text guess (`--light-guess`) put s223_ge_moves on one, and its 15 cm joint check
+                    # failed at 60 fps (15.6 cm; lightcheck 2026-12-02)
+                    out[x["file"]] = bool(x["visual"]) if getattr(self.a, "light_guess", False) else                         not x.get("tagged", False)
             except Exception:  # noqa: BLE001  (an older run.py: no --classify)
                 pass
             self.scen_lists[key] = out
