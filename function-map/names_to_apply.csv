@@ -102864,7 +102864,16 @@ address,kind,namespace,name,confidence,evidence
 0x0057d910,function,sSound,applySeParam,high,"Sound12 2026-12-02: type-5 parameter subs: 0 position, 1 volume set, 2 volume x, 3 base volume x, 4..6 +0x84, 7..9 +0x8C ..."
 0x00b67ef0,function,uVs04,seArmorHit,medium,"Sound12 2026-12-02: vfunc_745 (twin of LP1 uVitalSuit slot 585): class bank request 0x7D at joint 0x37; thiscall (point), RET 4"
 0x005cdd90,function,uEffect,historyInitMode2,high,"Cine9 2026-12-02: type-1 history mode 2 init (initParticleType1 case 2): same as LP1 0x004E3920 + draw +0x1B0 (base, rand) -> particle +0x80 anchor time (0 = forever; flag +0x12 = 0/1, 2 = detached)"
-0x005e5eb0,function,uEffect,historyUpdateMode2,high,"Cine9 2026-12-02: type-1 history mode 2 per tick (0x005DD650 case 2): same as LP1 0x004E99D0 (quadratic pull of the history toward the end point x scale +0x140 through the matrix +0x80; flag 2 = plain history)"
+0x005e5eb0,function,uEffect,historyUpdateMode2,high,Cine9 2026-12-02: type-1 history mode 2 per tick (0x005DD650 case 2): same as LP1 0x004E99D0 (quadratic pull of the history toward the end point x scale +0x140 through the matrix +0x80; flag 2 = plain history)
 0x005dd650,function,uEffect,updateParticleType1,medium,"Cine9 2026-12-02: type-1 particle per-tick update; history mode switch at particle +0xE: 0 0x005E5950, 1 0x005E5B60, 2 0x005E5EB0, 3 0x005E6780, 4 0x005E6970, 5 sub-modes, 6 0x005E6CC0"
 0x0046c5c0,function,uRadialBlurFilter,draw,medium,"Cine9 2026-12-02: vfunc_09 (thiscall, 1 arg, RET 4); skipped by lp1_demopost.cpp while an LP1 demo's own radial blur pass draws"
 0x004677e0,function,uTVNoiseFilter,draw,medium,"Cine9 2026-12-02: vfunc_09 (thiscall, 1 arg, RET 4): mask UV = screen / TVMask size, scanline size / alpha in the block [6] / [7]; while on, the frame comes back at half height (row pairs equal); skipped by lp1_demopost.cpp during LP1 demos"
+0x00936090,function,cThinkScript,runTable,high,"Foes2 2026-12-03: twin of LP1 cThinkScript::run 0x006D05C0; thiscall (ctx; a, unit, table) RET 0xC; WAITT on mTrueDeltaTime"
+0x009361a0,function,cThinkScript,runTablePair,high,"Foes2 2026-12-03: twin of LP1 0x006D06F0: main table, then the pre table on ops 8 / 0x1F / 0x26 / 0x27 (both through 0x00936090)"
+0x00934f50,function,cThinkScript,evalCondition,high,Foes2 2026-12-03: 0x70000000.. register / random conditions here; < 0x70000000 -> think vtable +0x78 (slot 30)
+0x0090d6f0,function,cThink,targetWithin3D,high,"Foes2 2026-12-03: condition 0x6000001C (LP1 0x006C42C0): target within arg cm, 3D; stdcall (unit, dist) ECX = think"
+0x0090d870,function,cThink,targetWithinY,high,Foes2 2026-12-03: condition 0x6000001D (LP1 0x006C4350)
+0x00903de0,function,cThink,withinOfInitPos,high,Foes2 2026-12-03: condition 0x60000062 = LP1 0x60000060 (0x006C4B30): unit within arg cm of mInitPos +0xC50
+0x00959a60,function,cThinkEmAk0B,condTargetNear2,high,Foes2 2026-12-03: class condition 2: target within const + arg (models 0xB / 0x8B 700; LP1 0x006E6970 600)
+0x00959b60,function,cThinkEmAk0B,condTargetNear3,high,Foes2 2026-12-03: class condition 3 (0xB 900; LP1 0x006E6A90 750)
+0x00959c60,function,cThinkEmAk0B,condTargetNear4,high,Foes2 2026-12-03: class condition 4 (0xB 600; LP1 0x006E6B90 450)

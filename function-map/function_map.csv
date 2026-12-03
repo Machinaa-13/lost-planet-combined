@@ -13649,7 +13649,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00903d10,40,FUN_00903d10,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00903d40,40,FUN_00903d40,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00903d70,111,FUN_00903d70,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
-0x00903de0,160,FUN_00903de0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
+0x00903de0,160,withinOfInitPos,cThink,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),,
 0x00903e80,131,FUN_00903e80,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00903f10,1108,FUN_00903f10,,DEFAULT,0,1,4,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00904550,1328,FUN_00904550,,DEFAULT,0,1,2,0,,,game,default (no library evidence),AI,all 1 callers are AI
@@ -13710,9 +13710,9 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0090d3d0,416,FUN_0090d3d0,,DEFAULT,0,4,4,0,,,game,default (no library evidence),,
 0x0090d580,303,FUN_0090d580,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x0090d6b0,54,FUN_0090d6b0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
-0x0090d6f0,175,FUN_0090d6f0,,DEFAULT,0,6,1,0,,,game,default (no library evidence),,
+0x0090d6f0,175,targetWithin3D,cThink,USER_DEFINED,0,6,1,0,,,game,default (no library evidence),,
 0x0090d7a0,194,FUN_0090d7a0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
-0x0090d870,109,FUN_0090d870,,DEFAULT,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
+0x0090d870,109,targetWithinY,cThink,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x0090d8e0,140,targetWithinXZ,cThink,USER_DEFINED,0,4,1,0,,,game,default (no library evidence),,
 0x0090d970,122,FUN_0090d970,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
 0x0090d9f0,419,FUN_0090d9f0,,DEFAULT,0,2,1,0,,,game,default (no library evidence),,
@@ -14591,7 +14591,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00934b20,6,getDTI,cThinkScript,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI cThinkScript getdti,AI,class cThinkScript
 0x00934b30,984,vfunc_03,cThinkScript,USER_DEFINED,0,0,1,1,Info:LPC MT DTI,Base | mLastExecOp | mIsInterruptStop | mFree | mFreeIndex | mEndlessLoopCount | mEndlessLoopMax | Status Nest | Status | mNestNum | StatusNest,game,MT vtable cThinkScript slot 3,AI,class cThinkScript
 0x00934f10,63,FUN_00934f10,,DEFAULT,0,34,0,0,,,game,default (no library evidence),,
-0x00934f50,229,FUN_00934f50,,DEFAULT,0,1,7,0,,,game,default (no library evidence),,
+0x00934f50,229,evalCondition,cThinkScript,USER_DEFINED,0,1,7,0,,,game,default (no library evidence),,
 0x00935070,371,FUN_00935070,,DEFAULT,0,14,2,0,,,game,default (no library evidence),,
 0x00935230,75,FUN_00935230,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x00935280,80,FUN_00935280,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
@@ -14618,8 +14618,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00935f60,57,FUN_00935f60,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
 0x00935fa0,86,FUN_00935fa0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,
 0x00936000,83,FUN_00936000,,DEFAULT,0,1,12,0,,,game,default (no library evidence),,
-0x00936090,263,FUN_00936090,,DEFAULT,0,129,2,0,,,game,default (no library evidence),,
-0x009361a0,153,FUN_009361a0,,DEFAULT,0,24,3,0,,,game,default (no library evidence),Enemy,all 24 callers are Enemy
+0x00936090,263,runTable,cThinkScript,USER_DEFINED,0,129,2,0,,,game,default (no library evidence),,
+0x009361a0,153,runTablePair,cThinkScript,USER_DEFINED,0,24,3,0,,,game,default (no library evidence),Enemy,all 24 callers are Enemy
 0x00936270,9,FUN_00936270,,DEFAULT,0,137,0,0,,,game,default (no library evidence),,
 0x00936280,6,getDTI,cThinkVitalSuit,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI cThinkVitalSuit getdti,AI,class cThinkVitalSuit
 0x00936290,158,FUN_00936290,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
@@ -15546,9 +15546,9 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009598e0,29,vfunc_135,cThinkEmAk0B,USER_DEFINED,0,0,1,6,Info:LPC MT DTI,,game,MT vtable cThinkEmAk0B slot 135,Enemy,class cThinkEmAk0B
 0x00959900,196,vfunc_123,cThinkEmAk0B,USER_DEFINED,0,0,1,6,Info:LPC MT DTI,,game,MT vtable cThinkEmAk0B slot 123,Enemy,class cThinkEmAk0B
 0x009599d0,143,FUN_009599d0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
-0x00959a60,89,FUN_00959a60,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
-0x00959b60,89,FUN_00959b60,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
-0x00959c60,115,FUN_00959c60,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00959a60,89,condTargetNear2,cThinkEmAk0B,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00959b60,89,condTargetNear3,cThinkEmAk0B,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00959c60,115,condTargetNear4,cThinkEmAk0B,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00959d80,35,FUN_00959d80,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00959db0,35,FUN_00959db0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00959de0,25,FUN_00959de0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
