@@ -688,8 +688,7 @@ class Converter:
             # rainbow ribbon. REFRACT_WHITE draws it as colour x the cell's alpha instead (texture_white)
             return None, "type 1 trail with LP1's refraction technique (renderFlags 0x400)"
         modes = ((0, 1) if PT.TRAIL1 else (0,)) + \
-            ((2,) if TRAIL2 == "all" or (TRAIL2 == "demo" and (getattr(self, "demo_sets", False) or
-                                                     getattr(self, "trail2_sets", False))) else ())   # Cine9 2026-12-02; Fx4: + trail2_sets (lp1_fxtwin.py bullet-hit sparks)
+            ((2,) if TRAIL2 == "all" or (TRAIL2 == "demo" and getattr(self, "demo_sets", False)) else ())   # Cine9 2026-12-02
         if t == 1 and trails_lp2 and not force_sprite and el.b[el.o + 0xB1] not in modes:   # Flake4 2026-11-08 (Puff 2026-11-24: mode 1)
             # LP1 build modes 1 (a fixed polyline from the element's points, 0x004E3730) and 2 (0x004E3920) differ from
             # LP2's modes of the same number (LP2 mode 1 reads a 0x6C-byte parameter block at draw +0x1B0 and crashed

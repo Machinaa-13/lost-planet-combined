@@ -175,8 +175,10 @@ def convert(out, log=print):
     cv.unit_sets = True        # no blanket near fade for effects at units (as lp1_effects.convert_unit_sets)
     cv.type6_sprites = os.environ.get("LP1FXTWIN_TYPE6", "1") != "0"   # LP1 type-6 streaks (drool, sparks) as stretched sprites (GreenEye2's way)
     # Fx4: LP1 trail build mode 2 (Cine9's port) in every twin set: the bullet-hit sparks (sh0001 / sh0003), the Akrid
-    # snow sprays (uAk09 roll ak0902, uAk00 burst ak0015, boss contact ak1502) are mostly such ribbons
-    cv.trail2_sets = os.environ.get("LP1FXTWIN_TRAIL2", "1") != "0"
+    # snow sprays (uAk09 roll ak0902, uAk00 burst ak0015, boss contact ak1502) are mostly such ribbons. lp1_effects
+    # converts them for TRAIL2 == "all" (Lumen10 makes that its default); this converter asks for it either way
+    if os.environ.get("LP1FXTWIN_TRAIL2", "1") != "0":
+        X.TRAIL2 = "all"
     written, missing = set(), []
     rules = ["# LP1 effect twins for LP2's effect requests on LP1 stages (lp1_fxtwin.py, Fx3). Generated; do not edit.",
              "# twin <LP2 effect list> <owner class|*> <mode> <LP1 file> [g=<n>] [g2=<n>]"]
