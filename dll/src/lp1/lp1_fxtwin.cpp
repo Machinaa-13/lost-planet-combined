@@ -84,6 +84,12 @@ const std::string kTwinDir = "lpc\\fx\\twin\\";
 std::string LowerS(std::string s) { for (char& c : s) c = (char)tolower((unsigned char)c); return s; }
 std::string LastPart(const char* p) { const char* s = strrchr(p, '\\'); return LowerS(s ? s + 1 : p); }
 
+// heap objects are 4-aligned user-space addresses: skip the rest without touching it (no first-chance fault)
+bool Plausible(const void* p) { uintptr_t v = (uintptr_t)p; return v >= 0x10000 && v < 0x7FFF0000 && !(v & 3); }
+bool IsUnit(const void* p) {   // a unit: plausible, vtable inside LP2's image
+    DWORD vt = 0;
+    return Plausible(p) && Rd(p, &vt) && vt >= 0x00401000 && vt < 0x01A00000;
+}
 // ---- the provider entry a request reads (as FUN_00843c40: FUN_00841410 / FUN_00FC7810)
 // returns the effect list path of group `sub` (or the first group when sub = -1), slot A
 bool ReqEfl(u8* prov, unsigned idx, int sub, char* out, size_t n, int* groups) {
@@ -92,18 +98,18 @@ bool ReqEfl(u8* prov, unsigned idx, int sub, char* out, size_t n, int* groups) {
     unsigned i = idx & 0xFFFF;
     if (i >= 0x40) { if (i - 0x40 > 0xBF) return false; i -= 0x40; }
     unsigned cnt = 0; u8* arr = nullptr; u8* e = nullptr;
-    if (!prov) return false;
+    if (!Plausible(prov)) return false;
     prov += 0x64;   // FUN_00843c40: ESI = provider + 0x64 (its "== -100" test), then FUN_00FC7810 on it
-    if (!Rd(prov + 8, &cnt) || i >= cnt || !Rd(prov + 0x14, &arr) || !arr || !Rd(arr + 4 * i, &e) || !e) return false;
+    if (!Rd(prov + 8, &cnt) || i >= cnt || !Rd(prov + 0x14, &arr) || !Plausible(arr) || !Rd(arr + 4 * i, &e) || !Plausible(e)) return false;
     u8* entry = e + 4;
     unsigned gc = 0; u8* gl = nullptr;
-    if (!Rd(entry + 4, &gc) || !Rd(entry + 0x10, &gl) || !gl || gc > 256) return false;
+    if (!Rd(entry + 4, &gc) || !Rd(entry + 0x10, &gl) || !Plausible(gl) || gc > 256) return false;
     *groups = (int)gc;
     unsigned g0 = sub < 0 ? 0 : (unsigned)sub;
     for (unsigned g = g0; g < gc; g++) {
         u8* ge = nullptr; u8* res = nullptr;
-        if (!Rd(gl + 4 * g, &ge) || !ge || ge == (u8*)(intptr_t)-0x10) { if (sub >= 0) return false; continue; }
-        if (Rd(ge + 4, &res) && res && RdPath(res, out, n)) return true;
+        if (!Rd(gl + 4 * g, &ge) || !Plausible(ge)) { if (sub >= 0) return false; continue; }
+        if (Rd(ge + 4, &res) && Plausible(res) && RdPath(res, out, n)) return true;
         if (sub >= 0) return false;
     }
     return false;
@@ -355,6 +361,7 @@ bool Twin(const Rule& r, u8* owner, float* info, unsigned idx, bool main) {
         Rd(info + 0, &pos[0]); Rd(info + 1, &pos[1]); Rd(info + 2, &pos[2]);
         Rd(info + 4, &dir[0]); Rd(info + 5, &dir[1]); Rd(info + 6, &dir[2]);
         Rd((u8*)info + 0x5C, &parent);
+        if (!IsUnit(parent)) parent = nullptr;   // info +0x5C is not always a unit
         uint32_t jw = 0xFFFFFFFF; Rd(info + 0xB, &jw); if (jw < 256) joint = (int)jw;   // info +0x2C: parent joint (-1: none)
     }
     if (main) return Do(r, owner, parent, pos, dir, joint, idx);
@@ -433,7 +440,7 @@ void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, i
         _snprintf_s(key, _TRUNCATE, "%s|%X|%d|%s", cls, idx & 0xFFFF, sub, efl[0] ? efl : "?");
         AcquireSRWLockExclusive(&g_lock);
         Seen& s = g_census[key];
-        if (s.n++ == 0 && info) { for (int i = 0; i < 0x68 / 4; i++) Rd(info + i, &s.info[i]); u8* p = nullptr; Rd((u8*)info + 0x5C, &p); s.parent = p ? ClassOf(p) : "-"; }
+        if (s.n++ == 0 && info) { for (int i = 0; i < 0x68 / 4; i++) Rd(info + i, &s.info[i]); u8* p = nullptr; Rd((u8*)info + 0x5C, &p); s.parent = IsUnit(p) ? ClassOf(p) : "-"; }
         if (done) s.twinned++;
         s.last = door::Now();
         ReleaseSRWLockExclusive(&g_lock);
