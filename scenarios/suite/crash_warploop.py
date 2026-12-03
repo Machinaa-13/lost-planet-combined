@@ -186,6 +186,23 @@ def run(s):
             s.sleep(2.0)
             ok = L.step("warp lp2 1 3 (LP1 stage unloaded there)")
         ok = ok and L.warp(back)
+    # 1c. Crash4 2026-12-03: the SE hooks run on LP2's move workers. lp1_soundloop's request table was changed from
+    # several workers at once while the game thread searched / cleared it: the s111 hang of 2026-12-02 (a worker spinning
+    # in std::map, the game thread in sMain::parallelFor). 4 threads hammer it for 3 s on an LP1 stage: the game keeps
+    # answering and its frames keep coming (old builds: no soundloop.stress field, step skipped).
+    if ok and s.call("read", "soundloop.stressCalls").get("ok"):
+        f0 = s.read("time.frames", 0) or 0
+        w = s.call("write", "soundloop.stress", 3)
+        t0 = time.time()
+        while time.time() - t0 < 15 and s.read("soundloop.stress", 0) == 1:
+            s.sleep(0.5)
+        calls = s.read("soundloop.stressCalls", 0) or 0
+        f1 = s.read("time.frames", 0) or 0
+        s.number("soundloop_stress_calls", calls, "")
+        s.check("SE-hook worker race: 4 threads x 3 s of requests while the game thread searches (no hang, frames go on)",
+                bool(w.get("ok")) and calls > 10000 and s.read("soundloop.stress", 1) == 0 and (not f0 or f1 > f0),
+                calls=calls, frames=[f0, f1])
+        ok = L.step("SE-hook race stress (soundloop.stress 3)")
     # 2. a death in the VS -> MISSION FAILED -> Retry (the same stage reloads with you out of it)
     if ok:
         s.ini("LP1Test.Lp1Continue", 1)

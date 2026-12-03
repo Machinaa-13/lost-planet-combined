@@ -197,6 +197,9 @@ std::map<std::pair<const void*, int>, double> g_lastReq;   // our requests (Lp1S
 // inserts from several threads broke the tree and 5 workers spun in its lookup for ever (LP2f hang at the LP2 1-3
 // intro, crash61202-144621-hang.txt: hkSePlayAt -> Lp1SoundLoopNoteRequest -> map _Find_lower_bound).
 SRWLOCK g_reqLock = SRWLOCK_INIT;
+volatile LONG g_stressRunning, g_stressThreads;   // Crash4 2026-12-03: door soundloop.stress (Lp1SoundLoopStress below)
+volatile LONG64 g_stressCalls;
+volatile double g_stressUntil;
 unsigned g_active, g_overruns, g_stopped, g_logged, g_lp2Notes;
 // sounds meant to last (LP2 area ambience / SE generator zones, music-like beds): not noted
 bool Ambience(const std::string& p) {
@@ -358,10 +361,48 @@ bool Lp1SoundLoopDoorGet(const char* name, double* v) {
     else if (!strcmp(name, "held")) *v = (double)g_holds.size();
     else if (!strcmp(name, "worst")) *v = g_worstEver;
     else if (!strcmp(name, "guard")) *v = g_guard ? 1 : 0;
+    else if (!strcmp(name, "stress")) *v = g_stressRunning;            // Crash4: 1 while the stress threads run
+    else if (!strcmp(name, "stressCalls")) *v = (double)g_stressCalls;
+    else if (!strcmp(name, "lastReq")) { AcquireSRWLockShared(&g_reqLock); *v = (double)g_lastReq.size(); ReleaseSRWLockShared(&g_reqLock); }
     else return false;
     return true;
 }
+// Crash4 2026-12-03: regression for the worker race Fix2 locked (door `write soundloop.stress <seconds>`, scenario
+// crash_warploop): 4 threads note requests as fast as they can while the game thread's frame searches and clears the
+// table, as LP2's move workers do during s111's rock falls. Unlocked this broke the tree within a second (MissionDiff's
+// s111 hang 2026-12-02 17:48, LP2n: a worker spinning in std::map::operator[] under hkRockBreak -> hkSePlayAt).
+namespace {
+DWORD WINAPI StressThread(LPVOID p) {
+    unsigned seed = (unsigned)(uintptr_t)p * 2654435761u;
+    while (GetTickCount64() / 1000.0 < g_stressUntil) {   // wall clock (a paused / slowed game must not stretch it)
+        for (int i = 0; i < 256; i++) {
+            seed = seed * 1664525u + 1013904223u;
+            const void* res = (const void*)(uintptr_t)(0x7FF00000u + ((seed >> 8) % 3000u) * 16u);   // never a real request
+            Lp1SoundLoopNoteRequest(res, (int)(seed >> 28));
+        }
+        InterlockedAdd64(&g_stressCalls, 256);
+    }
+    if (InterlockedDecrement(&g_stressThreads) == 0) InterlockedExchange(&g_stressRunning, 0);
+    return 0;
+}
+}  // namespace
+bool Lp1SoundLoopStress(double seconds) {
+    if (g_stressRunning || seconds <= 0) return false;
+    if (seconds > 30) seconds = 30;
+    g_stressCalls = 0;
+    g_stressUntil = GetTickCount64() / 1000.0 + seconds;
+    InterlockedExchange(&g_stressRunning, 1);
+    InterlockedExchange(&g_stressThreads, 4);
+    for (int i = 0; i < 4; i++) {
+        HANDLE h = CreateThread(nullptr, 0, StressThread, (LPVOID)(uintptr_t)(i + 1), 0, nullptr);
+        if (h) CloseHandle(h);
+        else if (InterlockedDecrement(&g_stressThreads) == 0) InterlockedExchange(&g_stressRunning, 0);
+    }
+    Log("lp1 soundloop: stress test: 4 threads note requests for %.0f s (the game thread keeps searching / clearing)", seconds);
+    return true;
+}
 bool Lp1SoundLoopDoorSet(const char* name, double v) {
+    if (!strcmp(name, "stress")) return Lp1SoundLoopStress(v);
     if (!strcmp(name, "guard")) { g_guard = v != 0; Log("lp1 soundloop: guard %s (door)", g_guard ? "on" : "off (watch only)"); return true; }
     if (!strcmp(name, "reset")) { g_overruns = g_stopped = 0; g_worstEver = 0; g_logged = 0; return true; }
     if (!strcmp(name, "dump")) {   // every SE voice playing now (any bank) with its age: LPC.log "lp1 soundloop: voice ..."

@@ -38,6 +38,12 @@ bool Lp1UnitSfxSubst(const BYTE* res, int req, const float* pos);   // below (So
 
 namespace {
 
+// Crash4 2026-12-03: the SE hooks below (footsteps, attached / positional requests, hit SEs) run on LP2's move workers
+// too, several at once. What they change (BankRes's lazy load, the trace maps, hkHumHit's repeat filter) is changed
+// under this lock (lp1_soundloop.cpp's g_lastReq race hung the game: notes\engine\sound.md "SE hooks run on workers").
+SRWLOCK g_wkLock = SRWLOCK_INIT;
+struct WkLock { WkLock() { AcquireSRWLockExclusive(&g_wkLock); } ~WkLock() { ReleaseSRWLockExclusive(&g_wkLock); } };
+
 typedef unsigned char u8;
 BYTE** const kSound = (BYTE**)0x0185289C;            // sPlanet2Sound*
 BYTE** const kPlanetResource = (BYTE**)0x018D0CCC;   // g_sPlanetResource
@@ -195,6 +201,7 @@ std::string g_seTrace;                        // [LP1Test] SeTrace=<path part>: 
 std::map<std::string, unsigned> g_traceSeen;
 
 BYTE* BankRes(const std::string& name) {
+    WkLock l;   // Crash4: a first step on two workers at once would load (and leak) the bank twice
     auto it = g_banks.find(name);
     if (it == g_banks.end()) return nullptr;
     Bank& b = it->second;
@@ -910,6 +917,7 @@ void __fastcall hkHumHit(u8* self, void* edx, u8* hit, u8* att) {
     // one sound per (human, attacker) per 0.5 s: LP2 reports a volume once per hit shape (3 in the same frame)
     {
         static std::map<std::pair<u8*, u8*>, double> last;
+        WkLock l;   // Crash4: hits are reported on move workers too
         double t = (double)GetTickCount64() / 1000.0;
         auto key = std::make_pair(self, own ? own : att);
         auto it = last.find(key);
@@ -1252,7 +1260,7 @@ void SeTrace(const BYTE* res, int req, void* unit, const char* via) {
     std::string k = lp + "#" + std::to_string(req) + via;
     char b[16];
     for (int i = 1; i < n && i < 7; i++) { _snprintf_s(b, _TRUNCATE, " %08X", (unsigned)a[i]); k += b; }
-    if (g_traceSeen[k]++) return;
+    { WkLock l; if (g_traceSeen[k]++) return; }
     DWORD ty = 0;
     if (unit) Rd((const BYTE*)unit + 0x1C, &ty);
     Log("lp1 unitsfx: trace %s #%d unit %p type %08X:%s", p, req, unit, (unsigned)ty, k.c_str() + lp.size());
@@ -1418,7 +1426,9 @@ void TraceAkCommon(const char* path) {
         if (a < 0x00400000 || a > 0x01400000) continue;   // LP2's code only
         char b[16]; _snprintf_s(b, _TRUNCATE, " %08X", (unsigned)a); k += b;
     }
-    if (g_akcTrace[k]++ == 0) Log("lp1 unitsfx: AK_COMMON request from LP2:%s", k.c_str());
+    unsigned seen;
+    { WkLock l; seen = g_akcTrace[k]++; }
+    if (seen == 0) Log("lp1 unitsfx: AK_COMMON request from LP2:%s", k.c_str());
 }
 bool DropRes(const BYTE* res) {
     if (!g_on || !res) return false;

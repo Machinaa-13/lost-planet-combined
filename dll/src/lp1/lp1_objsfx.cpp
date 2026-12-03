@@ -284,6 +284,8 @@ BYTE* g_rock = nullptr;     // lpc\voice\sound\OM_8633P (Sound4)
 bool g_knockTried = false, g_rockTried = false;
 unsigned g_knocks, g_rocks;
 BYTE* Bank3d(const char* path, BYTE** slot, bool* tried) {
+    static SRWLOCK lk = SRWLOCK_INIT;   // Crash4 2026-12-03: hkRockBreak calls this on move workers (several at once)
+    struct L { L() { AcquireSRWLockExclusive(&lk); } ~L() { ReleaseSRWLockExclusive(&lk); } } l;
     if (!*slot && !*tried) {
         *tried = true;
         if (NativeFile(std::string(path) + ".spc") && NativeFile(std::string(path) + ".srq") && RawGet(kSpacDti, path))
@@ -433,9 +435,15 @@ bool Lp1ObjSfxSubst(const BYTE* res, int req, const float* pos) {
     }
     if (g_s111Up && req == 0 && _stricmp(p, "sound\\se\\om\\om_860f\\om_860f") == 0) {
         if (!g_nest) {
-            const char* path = "lpc\\voice\\sound\\OM_860FP";
-            if (NativeFile(std::string(path) + ".spc") && NativeFile(std::string(path) + ".srq") && RawGet(kSpacDti, path))
-                g_nest = RawGet(kSreqDti, path);
+            // Crash4 2026-12-03: this runs inside LP2's SE request, on move workers too: one loader at a time
+            static SRWLOCK lk = SRWLOCK_INIT;
+            AcquireSRWLockExclusive(&lk);
+            if (!g_nest) {
+                const char* path = "lpc\\voice\\sound\\OM_860FP";
+                if (NativeFile(std::string(path) + ".spc") && NativeFile(std::string(path) + ".srq") && RawGet(kSpacDti, path))
+                    g_nest = RawGet(kSreqDti, path);
+            }
+            ReleaseSRWLockExclusive(&lk);
             if (!g_nest) return false;   // no LP1 bank: LP2's sound stays
         }
         float q[4] = {pos ? pos[0] : 0.f, pos ? pos[1] : 0.f, pos ? pos[2] : 0.f, 0.f};

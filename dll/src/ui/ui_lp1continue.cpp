@@ -91,6 +91,7 @@ void Enter(Phase p, const char* why) {
     Log("lp1 continue: %s -> %s (%s)", kName[g_phase.load()], kName[p], why);
     g_phase = p;
     g_t0 = Now();
+    if (p != Dying) g_me = nullptr;   // Crash4: only the Dying phase reads it; no body pointer kept past it
 }
 const char* kRow[3] = {"RETRY", "RESTART", "QUIT"};
 const char* kHelp[3] = {"Restart the mission from a waypoint.", "Restart the mission from the beginning.", "Abort the mission."};
@@ -118,7 +119,9 @@ void Lp1ContinueGameThread() {
     }
     if (ph == Dying) {
         float life = 0.f;
-        if (!Eligible() || (Life(g_me, &life) && life > 0.f) || Lp1MissionLoadedAt() != g_loadId) { Enter(Idle, "alive again / another load"); return; }
+        // Crash4 2026-12-03: the load check first: after another load g_me is a freed body (the stale-pointer sweep's
+        // one raw holder in lp1_death_continue); its life getter must not run on it
+        if (!Eligible() || Lp1MissionLoadedAt() != g_loadId || (Life(g_me, &life) && life > 0.f)) { Enter(Idle, "alive again / another load"); return; }
         if (now - g_deathAt >= kScreenAfter && !Lp1DemoBusy()) {
             g_screenAt = now;
             g_uiT = 0.f;
