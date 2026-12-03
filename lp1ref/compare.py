@@ -274,7 +274,13 @@ class Ours:
         # close it as the LP1 side does (Final 2026-11-08), else every later teleport fails ("not available now")
         try:
             if int(float(D.call("read", "lp1.hintState", instance=self.copy, agent=AGENT).get("value", 0))) == 2:
+                # MissionDiff 2026-12-02: LP1's tour teleports with the page up and closes it only after the settle
+                # (Lp1.recover); closing here at once ran ours' paused world ~4 s ahead (s223's group 30 / 14/x -5 s).
+                # Hold it as long (wall time: the game is paused under the page)
+                time.sleep(getattr(self, "settle", 4.0))
                 D.call("write", "lp1.hintClose", "1", instance=self.copy, agent=AGENT)
+                self.tour_notes.append("held our LP1 hint page %.0f s before goto %s (as LP1's tour)" % (
+                    getattr(self, "settle", 4.0), [round(x) for x in p[:3]]))
                 self.gsleep(0.5)
         except Exception:
             pass
@@ -537,6 +543,7 @@ class Lp1:
 def run_side(side, stage, steps, outdir, settle):
     t0 = time.time()
     gsleep = getattr(side, "gsleep", time.sleep)   # Turbo: ours under --speed waits on the game clock
+    side.settle = settle   # MissionDiff 2026-12-02: ours holds an LP1 hint page as long as LP1's tour does
     side.load(stage)
     res = {"side": side.name, "stage": stage, "started": time.strftime("%Y-%m-%d %H:%M:%S"), "snaps": {}, "views": {},
            "steps": []}
