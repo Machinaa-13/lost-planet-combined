@@ -383,6 +383,13 @@ SRCCOLOR_BLEND = int(os.environ.get("LP1FX_SRCCOLOR_BLEND", "4"))
 SRCCOLOR_TEX = os.environ.get("LP1FX_SRCCOLOR_TEX", "1") == "1"   # 0 = colour squared only, the texture as is
 REFRACT_WHITE = os.environ.get("LP1FX_REFRACT", "white") == "white"
 REFRACT_ALPHA = float(os.environ.get("LP1FX_REFRACT_ALPHA", "0.25"))
+# Map111 2026-12-02 (s111 route tour vs LP1r, work\scratch\map111\ab\mist2.jpg): s111's waterfall bodies (s11106 refraction
+# trails) at 0.25 were bright white columns; LP1's are faint see-through streaks. 0.1 matches by eye at r02 / r03 / r22 /
+# r24. Per stage; LP1FX_REFRACT_ALPHA (env) still overrides every stage.
+REFRACT_ALPHA_STAGE = {} if os.environ.get("LP1FX_REFRACT_ALPHA") else {"s111": 0.1}
+# Map111 2026-12-02: s111's waterfall-base mist (s11106's type-0 sprites) is thinner than LP1's (r03 / r22 / r24):
+# their alpha x gain (LP1FX_MIST_GAIN overrides; 1 = off)
+MIST_GAIN = {("s111", "s11106"): float(os.environ.get("LP1FX_MIST_GAIN", "1.7"))}
 
 
 def trail_block(d, b, o):
@@ -928,7 +935,7 @@ class Converter:
         if refract:   # a see-through shimmer in LP1, not an opaque sheet: alpha and brightness scaled (by eye vs LP1)
             for q in (0x048, 0x04C):
                 col = struct.unpack_from("<I", d, q)[0]
-                L.setf(d, q, "I", (col & 0xFFFFFF) | int((col >> 24) * REFRACT_ALPHA) << 24)
+                L.setf(d, q, "I", (col & 0xFFFFFF) | int((col >> 24) * REFRACT_ALPHA_STAGE.get(self.stage, REFRACT_ALPHA)) << 24)
             L.setf(d, 0x018, "ff", 1.0, 0.0)
         L.setf(d, 0x0B0, "s64", "")
         L.setf(d, 0x0F0, "s64", "")
@@ -1360,6 +1367,13 @@ def convert_stage(stage, out, only=None, log=print):
                     made, why = cv.flare(inst, el), "type 7 flare: the sprites at the light only"
                 else:
                     el2, why = cv.element(inst, el)
+                    if el2 is not None and el.type == 0 and (stage, short) in MIST_GAIN:   # Map111 2026-12-02
+                        dd = bytearray(el2.blocks[1])
+                        for q in (0x048, 0x04C):
+                            col = struct.unpack_from("<I", dd, q)[0]
+                            a8 = min(255, int((col >> 24) * MIST_GAIN[(stage, short)] + 0.5))
+                            struct.pack_into("<I", dd, q, (col & 0xFFFFFF) | a8 << 24)
+                        el2.blocks[1] = bytes(dd)
                     made = [el2] if el2 else []
                 if not made:
                     skipped[why] = skipped.get(why, 0) + 1; continue

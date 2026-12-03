@@ -270,8 +270,16 @@ bool Lp1SetTable(const std::string& tables) {
     if (!fresh.empty()) {   // Hive2 2026-11-24: a stage's own extra table (src\lp1\lp1_boss.cpp: lpc\boss\redirect_<stage>.txt)
         std::string st = Lp1BossStageTable(tables);
         size_t keys = fresh.size();
-        if (!st.empty() && LoadTable(g_gameDir + L"\\nativePC\\" + std::wstring(st.begin(), st.end()), fresh))
-            Log("lp1: stage extra table %s (+%zu keys)", st.c_str(), fresh.size() - keys);
+        // Map111 2026-12-02: its lines go FIRST on a shared key (the most specific table wins): s111's nest bake
+        // overrides lpc\akrid\redirect_lp1_akrid.txt's self-line for lpc\akrid\ak0d_BM-00
+        Map extra;
+        if (!st.empty() && LoadTable(g_gameDir + L"\\nativePC\\" + std::wstring(st.begin(), st.end()), extra)) {
+            for (auto& kv : extra) {
+                auto& v = fresh[kv.first];
+                v.insert(v.begin(), kv.second.begin(), kv.second.end());
+            }
+            Log("lp1: stage extra table %s (+%zu keys, %zu lines first)", st.c_str(), fresh.size() - keys, extra.size());
+        }
     }
     AcquireSRWLockExclusive(&g_mapLock);
     g_map.swap(fresh);
