@@ -147,6 +147,7 @@ if os.environ.get("LP1DEMO_MOTIONBLUR", "1") == "1":
 # LP2's default; LP1's stencil fields have no LP2 match. LP1DEMO_VOLNOISE=1 = converted.
 # Tested 2026-12-02 (LP2r, d22x01 f560 paused, hideclass on / off): LP2's unit gets the texture and mColor but its
 # draw changes no pixel (not traced; 0x0046B650 returns early when draw context +0x178 is null): off by default.
+# Cine10 2026-12-03: drawn by our Present pass instead (lp1_demo_post.py vn lines, lp1_demopost.cpp): keep this off.
 if os.environ.get("LP1DEMO_VOLNOISE", "0") == "1":
     CLASS_MAP["uVolumeNoiseFilter"] = "uVolumeNoiseFilter"
     DROP_FIELDS["uVolumeNoiseFilter"] = {"mPass", "mPriority", "mTransMode", "mStencilFunc", "mStencilRef", "mEaseCurve",
