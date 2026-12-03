@@ -193,6 +193,10 @@ bool Held(const void* res, int req, int owner) {
 struct Track { BYTE* res = nullptr; int req = -1; int owner = 0; double age = 0; bool on = false; double stopAt = -1; bool over = false; double nextNote = 0; };
 Track g_tr[kSeVoiceCount];
 std::map<std::pair<const void*, int>, double> g_lastReq;   // our requests (Lp1SoundLoopNoteRequest): last request time
+// Fix2 2026-12-02: SE requests come from LP2's worker threads (unit updates in sMain::parallelFor, Scaleform): unlocked
+// inserts from several threads broke the tree and 5 workers spun in its lookup for ever (LP2f hang at the LP2 1-3
+// intro, crash61202-144621-hang.txt: hkSePlayAt -> Lp1SoundLoopNoteRequest -> map _Find_lower_bound).
+SRWLOCK g_reqLock = SRWLOCK_INIT;
 unsigned g_active, g_overruns, g_stopped, g_logged, g_lp2Notes;
 // sounds meant to last (LP2 area ambience / SE generator zones, music-like beds): not noted
 bool Ambience(const std::string& p) {
@@ -230,7 +234,11 @@ void Lp1SoundLoopHold(const void* res, int req, int owner, bool on) {
 }
 // lp1_cuelog.cpp's positional SE hook: one of our banks was requested (a new voice of it is not an overrun of the old)
 void Lp1SoundLoopNoteRequest(const void* res, int req) {
-    if (res && g_lastReq.size() < 4096) g_lastReq[{res, req}] = Now();
+    if (!res) return;
+    double now = Now();
+    AcquireSRWLockExclusive(&g_reqLock);
+    if (g_lastReq.size() < 4096) g_lastReq[{res, req}] = now;
+    ReleaseSRWLockExclusive(&g_reqLock);
 }
 
 void Lp1SoundLoopFrame() {
@@ -286,8 +294,12 @@ void Lp1SoundLoopFrame() {
         bool loops = r != B.req.end() ? r->second.loop : B.anyLoop;
         if (len <= 0.f) continue;
         double past = T.age - (len + 0.5);
+        double lastReq = -1.0;
+        AcquireSRWLockShared(&g_reqLock);
         auto lr = g_lastReq.find({res, req});
-        if (lr != g_lastReq.end() && now - lr->second < len + 0.5) continue;   // asked again: a newer voice of it
+        if (lr != g_lastReq.end()) lastReq = lr->second;
+        ReleaseSRWLockShared(&g_reqLock);
+        if (lastReq >= 0.0 && now - lastReq < len + 0.5) continue;   // asked again: a newer voice of it
         if (past <= 0 || Held(res, req, owner)) continue;
         if (past > worst) worst = past;
         if (!T.over) {
@@ -312,7 +324,9 @@ void Lp1SoundLoopFrame() {
     g_active = active;
     g_worst = worst;
     if (worst > g_worstEver) g_worstEver = worst;
+    AcquireSRWLockExclusive(&g_reqLock);
     if (g_lastReq.size() > 2048) g_lastReq.clear();
+    ReleaseSRWLockExclusive(&g_reqLock);
 }
 // stage going away (before lp1_unitsfx releases its banks): every looping voice of ours stops with it, held or not
 void Lp1SoundLoopStopAll(const char* why) {

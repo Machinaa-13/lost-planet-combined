@@ -1096,7 +1096,22 @@ void Lp1MissionFrame() {
     if (g_curUntil && now >= g_curUntil) { g_cur = Subtitle(); g_curUntil = 0; }
     if (!g_curUntil && !g_subs.empty()) { g_cur = g_subs.front(); g_subs.pop_front(); g_curUntil = now + g_cur.seconds; }
     if (!g_on) return;
-    if (strcmp(CurrentScene(), "aArea_1_08") != 0) return;
+    const char* scene = CurrentScene();
+    if (!scene || strcmp(scene, "aArea_1_08") != 0) {
+        // Fix2 2026-12-02: an LP2 chapter (another aArea_<ep>_<ch> scene) loaded after an LP1 stage: the LP1 stage is gone.
+        // Before, nothing unloaded it until you came back to aArea_1_08, so Lp1MissionStage() kept the old stage on LP2
+        // chapters (1-3 pirates named "Snow Pirate", LP1 audio gains on, ...) and the stages' onUnload hooks never ran.
+        // Now, once the chapter has finished loading (as an LP1 -> LP1 change unloads after the new stage is in), it is
+        // unloaded the same way: onUnload hooks, Lp1MissionStage() "" . Menus / the title / LP2's aEvent keep the stage
+        // (a main-menu continue or a cut-scene is not an LP2 chapter); the checkpoint and the mission flags stay, so a
+        // Restart from the checkpoint still works.
+        std::string ws2;
+        if (g_loaded && scene && !strncmp(scene, "aArea_", 6) && WarpStatus(&ws2) != WarpState::Loading) {
+            Event("LP2 chapter %s loaded: LP1 stage %s unloaded", scene, g_st.name.c_str());
+            OnStageLoaded(std::string(), AreaExitCount(), now);
+        }
+        return;
+    }
     std::string ws;
     if (WarpStatus(&ws) == WarpState::Loading) return;
     if (g_loaded) Lp1HintsFrame(now);   // Hint 2026-11-24: LP1's hint screen (lp1_hints.cpp); here: it must tick while the game is paused
