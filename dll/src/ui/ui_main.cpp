@@ -9,6 +9,7 @@
 #include "ui_intermission.h"  // Flow 2026-11-24: LP1's InterMission screen between missions
 #include <dxgi.h>
 #include <d3d11.h>
+#include <cmath>
 
 namespace ui {
 bool g_enabled;
@@ -111,8 +112,28 @@ bool UiVisible() {
     return on || ig || tab || al || lc || Lp1ContinueCapturing() || Lp1HintCardVisible() || TabCardVisible() || EmoteEnabled() || IngameHintVisible() || MenuWantsFrame() || HudWantsFrame() || ReloadBarWanted();  // Snap: + active reload bar; Vista 2026-11-02: + the in-game HUD; Atrium: + hint cards
 }
 
+static void UiDrawFrame(IDXGISwapChain* sc);
+// MenuTheme2 2026-12-03: door ui.drawHash = FNV-1a over every vertex our UI drew last frame (position at 1/16 px, uv,
+// colour). Two builds drawing the same screen with the same hash draw the same pixels (the theme refactor's proof).
+namespace ui { unsigned g_drawHash; int g_drawVerts; }
 void UiDraw(IDXGISwapChain* sc) {
     if (!g_enabled) return;
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    int v0 = dl->VtxBuffer.Size;
+    UiDrawFrame(sc);
+    unsigned h = 2166136261u;
+    for (int i = v0; i < dl->VtxBuffer.Size; i++) {
+        const ImDrawVert& v = dl->VtxBuffer[i];
+        int q[5] = {(int)lroundf(v.pos.x * 16.f), (int)lroundf(v.pos.y * 16.f), (int)lroundf(v.uv.x * 65536.f),
+                    (int)lroundf(v.uv.y * 65536.f), (int)v.col};
+        const unsigned char* p = (const unsigned char*)q;
+        for (int k = 0; k < (int)sizeof(q); k++) h = (h ^ p[k]) * 16777619u;
+    }
+    g_drawHash = h;
+    g_drawVerts = dl->VtxBuffer.Size - v0;
+}
+
+static void UiDrawFrame(IDXGISwapChain* sc) {
     static LARGE_INTEGER freq, last;
     if (!freq.QuadPart) { QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&last); }
     LARGE_INTEGER now;

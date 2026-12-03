@@ -24,6 +24,7 @@
 #include "../lp1/lp1_basemaps.h"
 #include "../lp1/lp1_pickuplook.h"
 namespace ui { bool HudAmmoDoorGet(const char* name, double* v); }   // AmmoHud 2026-11-28 (ui_hud.cpp: hud.hand*)
+namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet(const char* name, double v); }  // MenuTheme2 2026-12-03 (ui_theme.cpp: ui.theme*)
 bool Lp1SoundLoopDoorGet(const char* name, double* v);   // Loop 2026-11-29 (lp1\lp1_soundloop.cpp: soundloop.*)
 bool Lp1SoundLoopDoorSet(const char* name, double v);
 #include <cmath>
@@ -212,6 +213,10 @@ KEYSF(sel) KEYSF(step)   // Expo 2026-11-07
 #define MENUF(n) bool GetMn_##n(double* v) { return ui::MenuDoorGet(#n, v); } bool SetMn_##n(double v) { return ui::MenuDoorSet(#n, v); }
 MENUF(mx) MENUF(my) MENUF(click) MENUF(rclick) MENUF(wheel) MENUF(nav) MENUF(padNav) MENUF(changes) MENUF(editing) MENUF(hitList) MENUF(hitRow) MENUF(hitShown) MENUF(hitY) MENUF(hitX) MENUF(hitVX) MENUF(hitLX) MENUF(hitRX) MENUF(screen) MENUF(sel) MENUF(edit) MENUF(top) MENUF(value)
 #undef MENUF
+// menu themes (ui\ui_theme.cpp, MenuTheme2 2026-12-03)
+#define THEMEF(n) bool GetTh_##n(double* v) { return ui::ThemeDoorGet(#n, v); } bool SetTh_##n(double v) { return ui::ThemeDoorSet(#n, v); }
+THEMEF(theme) THEMEF(themeReload) THEMEF(drawHash) THEMEF(drawVerts) THEMEF(themeGame)
+#undef THEMEF
 // background copies (dev\bgcopy.cpp, Gate 2026-11-06)
 #define BGF(n) bool GetBg_##n(double* v) { return BgCopyDoorGet(#n, v); }
 BGF(gated) BGF(front) BGF(backgroundInput) BGF(noActivate) BGF(droppedMouse) BGF(droppedKeys) BGF(droppedPad)
@@ -461,6 +466,11 @@ const Field kFields[] = {
     {"menu.edit", nullptr, 0, T::Fn, 0, 0, false, "ui", "row being edited (click-to-edit), -1 none", GetMn_edit, NoSet},
     {"menu.top", nullptr, 0, T::Fn, 0, 0, false, "ui", "first row shown (modifiers, stage list)", GetMn_top, NoSet},
     {"menu.value", nullptr, 0, T::Fn, 0, 0, false, "ui", "the selected row's value index (modifiers: option; campaign: game / stage / difficulty)", GetMn_value, NoSet},
+    {"ui.theme", nullptr, 0, T::Fn, 0, 1, true, "ui", "menu theme: 0 Halo, 1 Lost Planet (write = switch live, not saved; the settings row saves [UI] Theme)", GetTh_theme, SetTh_theme},
+    {"ui.themeReload", nullptr, 0, T::Fn, 1, 1, true, "ui", "write 1 = reload the theme data (nativePC\\lpc\\ui\\themes\\<id>.theme overrides the built-in data)", GetTh_themeReload, SetTh_themeReload},
+    {"ui.themeGame", nullptr, 0, T::Fn, 0, 2, false, "ui", "the game the theme's second accent follows now (1 LP1 frost, 2 LP2 violet)", GetTh_themeGame, NoSet},
+    {"ui.drawHash", nullptr, 0, T::Fn, 0, 0, false, "ui", "FNV-1a of every vertex our UI drew last frame (position, uv, colour): same screen + same hash = same pixels", GetTh_drawHash, NoSet},
+    {"ui.drawVerts", nullptr, 0, T::Fn, 0, 0, false, "ui", "vertices our UI drew last frame", GetTh_drawVerts, NoSet},
     {"ui.tabmap", nullptr, 0, T::Fn, 0, 1, true, "ui", "hold-Tab scoreboard + map: 1 = as if Tab were held, 0 = released (read = on screen)", GetUiTabMap, SetUiTabMap},
     {"hud.plates", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: our partner nameplates drawn last frame (new HUD)", GetHudPlates, NoSet},
     {"hud.platesBehind", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: of those, behind a wall (LP2 sight ray from the camera)", GetHudPlatesBehind, NoSet},
