@@ -581,6 +581,10 @@ def _args():
                     "(640x360, [Dev] LightFps; gamecopy\\light.py) that take only novisual scenarios (within the slot cap)")
     t2.add_argument("--light-guess", action="store_true", help="--light-shards: also scenarios run.py guesses are "
                     "non-visual (default: only those tagged novisual)")
+    t2.add_argument("--no-known-main", action="store_true", help="--train: scenarios failing on main now (merge\\flaketrack.py "
+                    "report) block like any other (default: their failure is main's: WARN, no retry, no bisect)")
+    t2.add_argument("--no-main-precheck", action="store_true", help="--train: no run of the tip's failed scenarios on "
+                    "main before the bisect (default: once, in parallel; those failing on main too are left out)")
     t2.add_argument("--no-quarantine", action="store_true", help="--train: quarantined scenarios (merge\\flaketrack.py) "
                     "block like any other (default: their failure is a WARN)")
     t2.add_argument("--full-stops", action="store_true", help="--train: all 5 level stops whatever changed (default: "

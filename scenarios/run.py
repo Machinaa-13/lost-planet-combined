@@ -553,6 +553,9 @@ def main():
     if a.tags:
         want = set(x.strip() for x in a.tags.split(","))
         paths = [p for p in paths if want & set(getattr(load(p), "TAGS", ()))]
+        # Turbo2 2026-12-03: NIGHTLY_ONLY = True (lp1_look_match, 32 min) never comes in through a tag (smokes, gates,
+        # trains); --only names it, and the nightly runs it by name
+        paths = [p for p in paths if not getattr(load(p), "NIGHTLY_ONLY", False)]
     elif not a.only and not a.pull and os.path.isdir(a.target):
         # Walker 2026-11-08: OPT_IN = True scenarios (long ones, e.g. the walking tests) run only when picked by
         # --tags or --only (the gate: --scenarios walk), never in a plain whole-suite run

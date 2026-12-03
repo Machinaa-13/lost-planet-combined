@@ -627,10 +627,15 @@ class Train:
         self.quarantine_hits = []
         self._light = []
         self.quarantine = set()
-        if not getattr(a, "no_quarantine", False):
+        self.known_main = {}     # Turbo2 2026-12-03: scenarios failing ON MAIN now (flaketrack.known_failing)
+        self.main_checked = set()   # failure keys this train already ran on main (the pre-bisect check)
+        if not getattr(a, "no_quarantine", False) or not getattr(a, "no_known_main", False):
             try:
                 import flaketrack
-                self.quarantine = flaketrack.quarantined(flaketrack.update())
+                _st = flaketrack.update()
+                self.quarantine = flaketrack.quarantined(_st) if not getattr(a, "no_quarantine", False) else set()
+                if not getattr(a, "no_known_main", False):
+                    self.known_main = flaketrack.known_failing(_st)
             except Exception as e:  # noqa: BLE001
                 self.warns.append("flaketrack: %s" % e)
 
@@ -1049,6 +1054,23 @@ class Train:
         import steps as stp
         members = self.members_in(commit)
         if not any(m.data or m.manual for m in members):
+            # Turbo2 2026-12-03: a prefix without steps (main itself: the pre-check, the bisect's 'main alone') runs on
+            # game\LP2's data, not on what this train placed for its members
+            man = _read_json(placed_path(self.a.copy), {}) or {}
+            undo = [rel for rel, info in man.items() if info.get("train") == self.id]
+            if undo:
+                for cp in self.acquire_copies():
+                    for rel in undo:
+                        try:
+                            link_from_lp2(cp, rel.replace("/", os.sep))
+                        except OSError as e:
+                            self.say("  WARN couldn't put back game\\%s lpc\\%s: %s" % (cp, rel, e))
+                for rel in undo:
+                    man.pop(rel, None)
+                _write_json(placed_path(self.a.copy), man)
+                self._steps_staged = None
+                self.say("  %d file(s) this train placed for its members: back to game\\LP2's for %s" % (
+                    len(undo), commit[:7]))
             return {}
         copies = self.acquire_copies()
         for cp in copies:
@@ -1225,11 +1247,12 @@ class Train:
                 sel = dm.select(files, hunks, getattr(self.a, "auto_budget", AUTO_BUDGET), must=narrow, within=broad)
             except Exception as e:  # noqa: BLE001  never let the picker break a train: the tags as before
                 self.say("  WARN scenarios auto failed (%s: %s): only the tags %s" % (type(e).__name__, e, explicit))
-                lst = narrow + [b for b in broad if b not in narrow]
+                lst = self.nightly_filter(narrow + [b for b in broad if b not in narrow], stage)
                 self.scen_lists[key] = lst
                 return lst
             lst = depmap.ordered(dm, sel)
-            for f in narrow:   # an explicit tag's scenario the depmap doesn't know (OPT_IN etc.): still runs
+            lst = self.nightly_filter(lst, stage)
+            for f in self.nightly_filter(narrow, stage):   # an explicit tag's scenario the depmap doesn't know (OPT_IN etc.)
                 if f not in lst:
                     lst.append(f)
             self.say("  scenarios auto for %s: %d changed file(s) -> %d scenario(s), ~%d s by past medians (core %s; "
@@ -1244,9 +1267,24 @@ class Train:
             self.auto_sel = {"commit": commit, "run": lst, "deferred": sel["deferred"], "unmapped": sel["unmapped"]}
             self.scen_lists[key] = lst
             return lst
-        lst = self._list_tags(tree, tags, stage)
+        lst = self.nightly_filter(self._list_tags(tree, tags, stage), stage)
         self.scen_lists[key] = lst
         return lst
+
+    def nightly_filter(self, lst, stage):
+        """Turbo2 2026-12-03: scenarios with NIGHTLY_ONLY = True (lp1_look_match: 1,942 s) never run in a train smoke
+        (tags or auto); the nightly full run still runs them."""
+        out, skip = [], []
+        for f in lst:
+            try:
+                with open(os.path.join(stage, "scenarios", "suite", f), encoding="utf-8", errors="replace") as fh:
+                    txt = fh.read()
+            except OSError:
+                txt = ""
+            (skip if re.search(r"^NIGHTLY_ONLY\s*=\s*True", txt, re.M) else out).append(f)
+        if skip:
+            self.say("  nightly only (NIGHTLY_ONLY = True), not in this smoke: %s" % ", ".join(skip))
+        return out
 
     def _list_tags(self, tree, tags, stage):
         import subprocess
@@ -1307,6 +1345,13 @@ class Train:
             stage = staged()
         scens = self.scenario_list(tree, tags, stage, commit)
         if only is not None:
+            # Turbo2 2026-12-03: the failing scenarios run on main / a prefix whenever that tree HAS them, even when
+            # `auto` on its own (smaller) diff wouldn't pick them: main's empty diff picked nothing, so the pre-check
+            # (and a bisect prefix) would have "passed" a scenario it never ran
+            stage = stage or staged()
+            extra = [k[5:] for k in sorted(only) if k.startswith("scen:") and k[5:] not in scens and
+                     os.path.exists(os.path.join(stage, "scenarios", "suite", k[5:]))]
+            scens = list(scens) + extra
             force_all = "crash" in only
             if not force_all:
                 if "stop:scenarios" not in only:
@@ -1590,14 +1635,58 @@ class Train:
                         "branch's fault, nothing dropped" % (len(left()), len(pend_stops), ", ".join(self.bad_copies)))
         self.phase_mark(None)
         failed = [f for f in scens if ukey("scen:" + f) in self.unit and not self.unit[ukey("scen:" + f)][0]]
+        failed = self.known_main_filter(failed, ukey)
         failed = self.quarantine_filter(failed, ukey)
-        if failed and not getattr(self.a, "no_retry", False):
+        if failed and not getattr(self.a, "no_retry", False) and not getattr(self, "_main_check", False):
             self.retry_pulled(commit, kind, tree, data, stage, build, failed, first, ukey)
         self.stats["smokes"] += 1
         self.stats["smoke_s"] += time.time() - t0
 
     def light_copies(self):
         return list(getattr(self, "_light", []) or [])
+
+    def known_main_filter(self, failed, ukey):
+        """Turbo2 2026-12-03: a failed scenario that fails ON MAIN now (flaketrack: its latest result on a main tree
+        failed, or `flaketrack.py mainfail`) is main's failure, not the members': left out of the verdict (main_fails,
+        a WARN), no retry, no bisect. It blocks again once a run on main passes."""
+        if getattr(self, "_main_check", False):
+            return failed
+        keep = []
+        for f in failed:
+            info = (getattr(self, "known_main", {}) or {}).get(f)
+            if info:
+                self.main_fails.add("scen:" + f)
+                self.warns.append("%s fails on main too (since %s, %s): left out of this train's verdict (no retry, "
+                                  "no bisect; flaketrack.py report)" % (f, info.get("since"), info.get("ctx", "")[:80]))
+                self.say("  KNOWN FAILING ON MAIN %s: non-blocking (no retry, no bisect)" % f)
+            else:
+                keep.append(f)
+        return keep
+
+    def main_precheck(self, kind, keys):
+        """Turbo2 2026-12-03: before any bisect, the tip's failed scenarios run ONCE on main, in parallel on the train's
+        copies (main's build and main's data: the members' placed files go back first; no retry). Those that fail on
+        main too are main's (main_fails, WARN; flaketrack records them as failing on main). Returns the keys left."""
+        scen = frozenset(k for k in keys if k.startswith("scen:") and k not in self.main_checked)
+        if not scen:
+            return keys
+        self.main_checked |= scen
+        self.step("main pre-check: %d failed scenario(s) once on main %s before any bisect" % (len(scen), self.main[:7]))
+        self._main_check = True
+        try:
+            mk, _ = self.smoke_fails(self.main, kind, only=scen)
+        finally:
+            self._main_check = False
+        on_main = {k for k in mk if k in scen}
+        if on_main:
+            self.main_fails |= on_main
+            self.warns.append("main %s itself fails %s (pre-check): left out of this train's verdict" % (
+                self.main[:7], ", ".join(sorted(x[5:] for x in on_main))))
+            self.say("  main itself fails %s: non-blocking; %d failure(s) left for the bisect" % (
+                ", ".join(sorted(x[5:] for x in on_main)), len(set(keys) - on_main)))
+        else:
+            self.say("  all %d pass on main: the members' doing; bisecting" % len(scen))
+        return set(keys) - on_main
 
     def quarantine_filter(self, failed, ukey):
         """Turbo2: failed scenarios that merge\\flaketrack.py has quarantined don't block: ok with a WARN, no retry."""
@@ -1979,6 +2068,8 @@ class Train:
                             self.drop(m, dets["data:" + m.branch])
                     self.merge_from(first)
                     return False
+                if keys and not getattr(a, "no_main_precheck", False):
+                    keys = self.main_precheck(kind, keys)
                 ok = not keys
                 det = "smoke %s FAIL (%s)" % (kind, "; ".join(dets[k] for k in sorted(keys))[:600]) if keys else ""
                 # the bisect judges only the tip's failures, and a scenario a prefix doesn't have can't fail there

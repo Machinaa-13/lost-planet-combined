@@ -5,6 +5,8 @@ r"""Flake tracker: every scenario's pass / fail / retry history in one place (Tu
     python work\merge\flaketrack.py show <scenario>   one scenario's runs
     python work\merge\flaketrack.py quarantine <scenario> --why "..."   by hand (sticks until `release`)
     python work\merge\flaketrack.py release <scenario>                  back to blocking (also a hand override)
+    python work\merge\flaketrack.py mainfail <scenario> --why "..."     known to fail on main (non-blocking in trains
+                                                                       until a run on main passes)
 
 Sources (all read only; nothing is ever deleted, no test is ever removed):
   1. work\scratch\flaketrack\history.jsonl: one line per scenario result of EVERY run.py run (trains, smokes,
@@ -123,7 +125,7 @@ def owner_of(scen):
                 head = f.read(1500)
         except OSError:
             continue
-        m = re.search(r"\b([A-Z][A-Za-z]+[0-9]*)\s*(?:\([^)]*\))?,?\s+20\d\d-\d\d-\d\d", head)
+        m = re.search(r"\b([A-Z][A-Za-z]+[0-9]*)\s*(?:\((?!20\d\d)[^)]*\))?,?\s*\(?20\d\d-\d\d-\d\d", head)
         if m:
             return m.group(1)
     return "?"
@@ -183,12 +185,68 @@ def update(days=14, quiet=True):
         if scen not in st and o.get("set") == "quarantine":
             st[scen] = {"runs": 0, "fails": 0, "flaky_fails": 0, "hard_fail_groups": 0, "flake_rate": 0.0,
                         "clean_tail": 0, "quarantined": True, "why": "by hand: " + o.get("why", "")}
+    mf = main_failing(by, ov)
     res = {"updated": datetime.datetime.now().isoformat(timespec="seconds"), "days": days, "rows": len(rows),
            "rule": "quarantined when runs >= %d, flaky failures >= %d and rate >= %d %% (released after %d clean runs)" % (
-               MIN_RUNS, MIN_FLAKY, int(MIN_RATE * 100), RELEASE_CLEAN), "scenarios": st}
+               MIN_RUNS, MIN_FLAKY, int(MIN_RATE * 100), RELEASE_CLEAN), "scenarios": st, "main_failing": mf}
     _w(STATE, res)
     write_report(res)
     return res
+
+
+def main_trees(n=80):
+    """tree shas of main's last n first-parent commits (newest first): a result on one of them is a result ON MAIN
+    (a train's 'main alone' check, the main pre-check before a bisect, or a train tip that became main)"""
+    try:
+        return [t for t in ml.git(ml.WORK, "log", "--first-parent", "-n", str(n), "--format=%T",
+                                  "refs/heads/" + ml.MAIN_BRANCH).split() if t]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def main_failing(by, ov=None):
+    """Turbo2 2026-12-03 (lead: "known failing on main = non-blocking"): {scenario: {...}} for every scenario whose
+    LATEST result on a main tree failed. A train treats its failure as main's (WARN: no retry, no bisect) until a
+    result on a main tree passes again."""
+    trees = main_trees()
+    if not trees:
+        return {}
+
+    def on_main(g):
+        if not g.startswith("tree:"):
+            return None
+        pre = g[5:]
+        return next((t for t in trees if t.startswith(pre)), None)
+    out = {}
+    for scen, rs in by.items():
+        mine = [(r, on_main(r["g"])) for r in rs]
+        mine = [(r, t) for r, t in mine if t]
+        if not mine:
+            continue
+        last, t = mine[-1]
+        if last["v"] in BAD:
+            fails = [r for r, _ in mine if r["v"] in BAD]
+            out[scen] = {"since": fails[0]["at"], "last": last["at"], "tree": t[:12], "ctx": last["ctx"],
+                         "main_runs": len(mine), "main_fails": len(fails),
+                         "behind": trees.index(t)}   # 0 = main's newest tree
+    # by hand (`flaketrack.py mainfail <scenario> --why`): known to fail on main from elsewhere (a teammate's run on
+    # main, a stale fit); ends at the first result on a main tree after it that passes (or `release`)
+    for scen, o in (ov or {}).items():
+        if o.get("set") != "mainfail" or scen in out:
+            continue
+        later = [r for r in by.get(scen, []) if (r.get("at") or "") > o.get("at", "") and on_main(r["g"])]
+        if later and later[-1]["v"] in OK:
+            continue
+        out[scen] = {"since": o.get("at"), "last": later[-1]["at"] if later else o.get("at"), "tree": "(by hand)",
+                     "ctx": "by hand: " + o.get("why", ""), "main_runs": len(later),
+                     "main_fails": sum(1 for r in later if r["v"] in BAD), "behind": None}
+    return out
+
+
+def known_failing(state=None):
+    """{scenario: info} failing on main now (see main_failing; state.json from the last update)"""
+    st = state or _j(STATE, {}) or {}
+    return dict(st.get("main_failing") or {})
 
 
 def quarantined(state=None):
@@ -211,6 +269,11 @@ def write_report(res):
         lines.append("%-38s %-10s %5d %5d %6d %5.0f%% %5d  %s" % (
             k, owner_of(k), v["runs"], v["fails"], v["flaky_fails"], 100 * v["flake_rate"], v["hard_fail_groups"],
             "QUARANTINED (%s)" % v["why"] if v.get("quarantined") else "watch"))
+    mf = res.get("main_failing") or {}
+    lines += ["", "Failing ON MAIN now (non-blocking in trains until a run on main passes; %d):" % len(mf)]
+    for k, v in sorted(mf.items()):
+        lines.append("  %-38s %-10s since %s, last %s (main tree %s, %d of %d main run(s) failed)" % (
+            k, owner_of(k), v["since"], v["last"], v["tree"], v["main_fails"], v["main_runs"]))
     os.makedirs(DIR, exist_ok=True)
     with open(REPORT, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
@@ -219,13 +282,13 @@ def write_report(res):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=("update", "report", "show", "quarantine", "release"))
+    ap.add_argument("cmd", choices=("update", "report", "show", "quarantine", "release", "mainfail"))
     ap.add_argument("scenario", nargs="?")
     ap.add_argument("--why", default="")
     ap.add_argument("--days", type=int, default=14)
     ap.add_argument("--all", action="store_true")
     a = ap.parse_args()
-    if a.cmd in ("quarantine", "release"):
+    if a.cmd in ("quarantine", "release", "mainfail"):
         if not a.scenario:
             ap.error("which scenario?")
         sc = a.scenario if a.scenario.endswith(".py") else a.scenario + ".py"
@@ -251,8 +314,9 @@ def main():
                 print("  %-40s runs %3d fails %3d flaky %2d rate %.2f" % (k, v["runs"], v["fails"], v["flaky_fails"],
                                                                          v["flake_rate"]))
         return 0
-    print("%d scenarios, %d results, %d quarantined: %s" % (len(res["scenarios"]), res["rows"],
-                                                            len(quarantined(res)), ", ".join(sorted(quarantined(res)))))
+    print("%d scenarios, %d results, %d quarantined: %s; %d failing on main: %s" % (
+        len(res["scenarios"]), res["rows"], len(quarantined(res)), ", ".join(sorted(quarantined(res))),
+        len(known_failing(res)), ", ".join(sorted(known_failing(res)))))
     return 0
 
 
