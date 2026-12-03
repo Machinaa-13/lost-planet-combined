@@ -637,7 +637,7 @@ def interp(pts):
             return pts[0][1] + (x - pts[0][0])
         a, b = pts[0]
         for a1, b1 in pts[1:]:
-            if a1 > x:
+            if a1 > x + 0.15:   # our door posts a teleport's `change` a frame or two after what it set off (timeline.cut)
                 break
             a, b = a1, b1
         return b + (x - a)
@@ -1107,6 +1107,39 @@ def build_of(copy):
         return "build ?"
 
 
+def copy_resolution(copy):
+    try:
+        for l in open(os.path.join(ROOT, "game", copy, "LPC.ini"), encoding="utf-8", errors="replace"):
+            m = re.match(r"\s*Resolution\s*=\s*(\d+)\s*x\s*(\d+)", l, re.I)
+            if m:
+                return int(m.group(1)), int(m.group(2))
+    except OSError:
+        pass
+    return None
+
+
+def check_resolution(copy, refdir, any_res=False):
+    """Lumen12 2026-12-02: views shot at another aspect than the LP1 reference (a 2560x720 copy: 32:9) add ~+0.2 FLIP
+    to every view from the framing alone. The copy must render the reference's aspect (LP1 references: 1280x720; test
+    copies' 1600x900 is the same 16:9 and FLIP compares at LP1's size). Refuses otherwise (--any-res overrides)."""
+    pngs = sorted(glob.glob(os.path.join(refdir, "*_lp1.png")))
+    if not pngs:
+        return
+    try:
+        from PIL import Image
+        rw, rh = Image.open(pngs[0]).size
+    except Exception:   # noqa: BLE001
+        return
+    cr = copy_resolution(copy)
+    if not cr:
+        return
+    if abs(cr[0] / cr[1] - rw / rh) > 0.01 and not any_res:
+        raise SystemExit("game\\%s renders %dx%d (%.2f:1), the LP1 reference's views are %dx%d (%.2f:1): the views would "
+                         "differ by framing alone (~+0.2 FLIP). Set [Display] Resolution=1600x900 (16:9) in game\\%s\\LPC.ini "
+                         "and restart the copy, or run with --no-views (or --any-res to compare anyway)."
+                         % (copy, cr[0], cr[1], cr[0] / cr[1], rw, rh, rw / rh, copy))
+
+
 def run_stage(stage, args, outdir):
     sdir = os.path.join(outdir, stage)
     os.makedirs(sdir, exist_ok=True)
@@ -1149,6 +1182,8 @@ def run_stage(stage, args, outdir):
         ours_js = json.load(open(os.path.join(src, "ours.json")))
     else:
         ours_dir = sdir
+        if not args.no_views:
+            check_resolution(args.ours, refs[0], args.any_res)
         side = OursMD(args.ours, args.speed, args.seed, args.sample)
         if args.no_views:
             steps = [s for s in steps if s[0] != "view"]
@@ -1278,6 +1313,8 @@ def main():
     ap.add_argument("--partners", action="store_true", help="ours: keep the copy's co-op enemy-life factor ([Rules] "
                     "Lp1Partners); default = solo factor as LP1 (compare.py: `mission tough humans 1 bots 0`)")
     ap.add_argument("--no-views", action="store_true")
+    ap.add_argument("--any-res", action="store_true", help="shoot the views even when the copy's aspect differs from "
+                    "the LP1 reference's (by default: refused, the framing alone adds ~+0.2 FLIP)")
     ap.add_argument("--tol", type=float, default=2.0, help="timing tolerance (s)")
     ap.add_argument("--top", type=int, default=20)
     ap.add_argument("--out")
