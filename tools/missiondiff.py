@@ -85,6 +85,33 @@ WINDOW = {"scripted": 20.0, "other": 4.0}
 CLASS_REMAP = dict(C.CLASS_MAP)
 CLASS_REMAP.update({"uAk10": "uAk20", "uVs08": "uVs00"})
 OBJ_SE = re.compile(r"^(OM_|EF_|SE_)", re.I)
+# Known, decided differences (audit.py RULES / checklist rows): still listed, labelled, score x 0.2.
+# (category regex, class regex, key regex, stage or None, label)
+KNOWN = [
+    (r"^obj$", r"^uOm8606$", r".", None, "REMAP: LP1's invisible collision partner of the NEVEC structures; ours has "
+     "walk_props.sbc collision instead of a unit (audit RULES, s223-CO02 / OB03)"),
+    (r"^se$", r"", r"^(HM_2600|EP1_PL_VO|HM_COMMON:)", None, "REMAP: you play Wayne on LP2's uHm22 rig: LP2's player "
+     "banks (m01-PF06 / PF07 by design)"),
+    (r"^flag$", r"", r"^(13/15|13/5|1/1|2/1)=1$", "s223", "NOISE when TIMING: set in the tutorial Akrid's death frame; "
+     "when it dies follows the squad's fight (audit RULES, s223-FL06 / SQ04)"),
+    (r"^se$", r"", r"^(HM_0000|HM_COMMON_00):(156|157|158|27|32|35|66|5|6|21|33|41|42|50|107|128|100)$", None,
+     "NOISE when EXTRA: the tour's god differs: LP1's is the invincibility timer (hits don't land), ours keeps your "
+     "life only (cheats.cpp), so your hurt / knock-down sounds play in ours (Sound11's table)"),
+    (r"^voice$", r"", r"^9$", "s223", "NOISE: a tour artifact (LP1 drops message 9 when the tour teleports into h17; "
+     "s223-AU09)"),
+]
+
+
+def known(it):
+    for c, cl, k, st, label in KNOWN:
+        if re.search(c, it["cat"]) and re.search(cl, it.get("cls") or "") and re.search(k, it["key"]) \
+                and (st is None or st == it.get("stage")):
+            if label.startswith("NOISE when TIMING") and it["kind"] != "TIMING":
+                continue
+            if label.startswith("NOISE when EXTRA") and it["kind"] != "EXTRA":
+                continue
+            return label
+    return None
 
 
 def log(s):
@@ -325,8 +352,17 @@ class Lp1MD(C.Lp1):
         return super().status()
 
 
-def plan_from_ref(ref):
-    """the reference's exact steps (compare.run_side's res['steps'] + views)"""
+def plan_from_ref(ref, stage=None):
+    """the reference's exact steps: the stage's views file when its step list is the reference's (walk seconds, snap
+    radii are only there), else rebuilt from compare.run_side's res['steps'] + views + walks"""
+    vf = os.path.join(WORK, "lp1ref", "views", "%s.txt" % (stage or ref.get("stage", "")))
+    if os.path.exists(vf):
+        try:
+            vs = C.parse_views(vf, stage or ref["stage"])
+            if [(x[0], x[1] if x[0] != "goto" else [float(v) for v in x[1][:3]]) for x in vs] ==                     [(x[0], x[1] if x[0] != "goto" else [float(v) for v in x[1][:3]]) for x in ref["steps"]]:
+                return vs
+        except (ValueError, IndexError, KeyError):
+            pass
     steps = []
     for s in ref["steps"]:
         k = s[0]
@@ -342,6 +378,9 @@ def plan_from_ref(ref):
             steps.append(("snap", s[1], 0))
         elif k == "kill":
             steps.append(("kill", s[1]))
+        elif k == "walk" and s[1] in ref.get("walks", {}) and "start" in ref["walks"][s[1]]:
+            w = ref["walks"][s[1]]
+            steps.append(("walk", s[1], list(w["start"]) + list(w["target"]), max(12.0, float(w.get("seconds", 12)) + 2)))
         else:
             raise ValueError("reference step %s can't be replayed (use its views file)" % s)
     return steps
@@ -406,7 +445,8 @@ def bank_key(path, req):
     return b, "%s:%s" % (b, req if req is not None else "*")
 
 
-FX_STRIP = [re.compile(r"\.efl$"), re.compile(r"^ev_"), re.compile(r"_[gv]\d+$")]
+# ours' LP1 conversions: lpc\fx\unit\ev_<esl>_v<n> (event hits), lamp_<esl>_g<n> (door lamps), <esl>_g<n> (groups)
+FX_STRIP = [re.compile(r"\.efl$"), re.compile(r"^(ev|lamp)_"), re.compile(r"_[gv]\d+$")]
 
 
 def fx_key(p):
@@ -424,6 +464,15 @@ def fx_key(p):
         for rx in FX_STRIP:
             b = rx.sub("", b)
     return b
+
+
+def fx_family(key):
+    """LP2 effects by folder (lp2:efl_hm); LP1 effect sets by family: hm__50 / hm0000 -> hm, ak1001 -> ak10,
+    om831700 -> om83, s22301 -> s22, d22x01_09_h -> d22"""
+    if key.startswith("lp2:"):
+        return key.split("/")[0]
+    m = re.match(r"([a-z]+)(\d\d)?", key)
+    return (m.group(1) + (m.group(2) or "")) if m else key
 
 
 def ring_clock(marks, ring_tps):
@@ -487,7 +536,7 @@ def norm_side(js, side, stage, fx_lines=None):
         if t is None or t < t_load - 0.5 or (end is not None and t >= end):
             return
         recs.append((t, cat, cls, str(key), attrs))
-    started = defaultdict(int)
+    started, seen_amb = defaultdict(int), {}
     for t, c, key, e in (CU.norm_lp1(ev, stage) if side == "lp1" else CU.norm_ours(ev, stage)):
         if c == "music":
             started[str(key)] += 1
@@ -505,7 +554,14 @@ def norm_side(js, side, stage, fx_lines=None):
             if str(key).startswith("demo:") and t < t_start + 20:
                 continue   # the opening demos: both tours skip them, each its own way (LP1 flow rows, ours demo skip)
             add(t, c, "", key)
-        elif c in ("voice", "page", "click", "amb", "menu"):
+        elif c == "amb":
+            if not seen_amb.get(key):   # LP1 re-requests a SEQ_BGS bed every period, ours loops one wave (cues.py)
+                seen_amb[key] = 1
+                add(t, c, "", key)
+        elif c == "menu":
+            if t >= t_start - 0.5:   # LP1's references come in through the InterMission screen: not the stage's
+                add(t, c, "", key)
+        elif c in ("voice", "page", "click"):
             add(t, c, "", key)
     # ---------------- everything else
     msg_last = {}
@@ -587,7 +643,16 @@ def norm_side(js, side, stage, fx_lines=None):
                     add(tt, "act_mode", cls, "mode%d" % mode)
                 add(tt, "act", cls, "%d/%02X" % (mode, step))
     recs.sort(key=lambda r: r[0])
-    return recs, tps, t_start
+    # effects: the door's effect_spawned is one per path + starter per 0.25 s; LP1's tracer logs every create. Both
+    # sides are cut to one per name per 0.25 s so the counts compare (bursts, not particles)
+    last, out = {}, []
+    for r in recs:
+        if r[1] == "fx":
+            if r[0] - last.get(r[3], -1e9) < 0.25:
+                continue
+            last[r[3]] = r[0]
+        out.append(r)
+    return out, tps, t_start
 
 
 # =============================================================== alignment
@@ -792,18 +857,18 @@ def verdicts(per_ref, tol, quick):
             agree = has / R
             n = statistics.median([x for x in nl if x > 0])
             items.append(dict(base, kind="MISSING", agree=round(agree, 2),
-                              score=round(w * (1 + math.log2(1 + n)) * agree, 2),
+                              score=round(w * (1 + math.log2(1 + min(n, 30))) * agree, 2),
                               where=_where(prim, "miss"), detail="LP1 %s x (%s refs), ours never" % (_rng(nl), has)))
             continue
         if no > 0 and has < R:
             agree = (R - has) / R
             if has == 0:
-                items.append(dict(base, kind="EXTRA", agree=1.0, score=round(w * (1 + math.log2(1 + no)), 2),
+                items.append(dict(base, kind="EXTRA", agree=1.0, score=round(w * (1 + math.log2(1 + min(no, 30))), 2),
                                   where=_where(prim, "extra"), detail="ours %d x, LP1 never (%d refs)" % (no, R)))
                 continue
             if agree >= 0.5:   # LP1 itself does it only sometimes: a COUNT item at most, weighted by agreement
                 items.append(dict(base, kind="EXTRA", agree=round(agree, 2),
-                                  score=round(w * (1 + math.log2(1 + no)) * agree * 0.5, 2),
+                                  score=round(w * (1 + math.log2(1 + min(no, 30))) * agree * 0.5, 2),
                                   where=_where(prim, "extra"),
                                   detail="ours %d x; LP1 only in %d of %d refs (%s)" % (no, has, R, _rng(nl))))
                 continue
@@ -975,7 +1040,7 @@ def grouped(items):
         if it["cat"] == "se" and it["kind"] in ("MISSING", "EXTRA", "COUNT", "POSITIONAL"):
             groups[(it["stage"], it["kind"], "se", it["key"].split(":")[0])].append(it)
         elif it["cat"] == "fx" and it["kind"] in ("MISSING", "EXTRA", "COUNT"):
-            fam = it["key"].split("/")[0] if it["key"].startswith("lp2:") else "LP1 effects"
+            fam = fx_family(it["key"])
             groups[(it["stage"], it["kind"], "fx", fam)].append(it)
         elif it["cat"] in ("act", "act_mode") and it["kind"] in ("MISSING", "EXTRA", "COUNT"):
             groups[(it["stage"], it["kind"], "act", it["cls"])].append(it)
@@ -1097,7 +1162,7 @@ def run_stage(stage, args, outdir):
         os.makedirs(ref_new, exist_ok=True)
         if base:
             js0 = json.load(open(os.path.join(base[0], "lp1.json")))
-            steps, C.NO_NOTARGET = plan_from_ref(js0), not notarget_of(js0)
+            steps, C.NO_NOTARGET = plan_from_ref(js0, stage), not notarget_of(js0)
         else:
             steps = C.parse_views(os.path.join(WORK, "lp1ref", "views", "%s.txt" % stage), stage)
             C.NO_NOTARGET = True
@@ -1116,7 +1181,7 @@ def run_stage(stage, args, outdir):
     if not refs:
         raise SystemExit("%s: no LP1 reference (record one with --lp1-live LP1x, or name it with --lp1-ref)" % stage)
     ref_js = [json.load(open(os.path.join(r, "lp1.json"))) for r in refs]
-    steps = plan_from_ref(ref_js[0])
+    steps = plan_from_ref(ref_js[0], stage)
     C.NO_NOTARGET = not notarget_of(ref_js[0])
     # ---- ours
     if args.ours_json:
@@ -1201,9 +1266,23 @@ def run_stage(stage, args, outdir):
         items = [it for it in items if it not in dropped]
         notes.append("spawns not judged for classes ours makes at the load (dormant): %s" %
                      ", ".join(sorted({it["cls"] for it in dropped})))
+    # effects: LP1 names effect SETS (effect\sl_HM\hm__50), ours logs EFLs (LP2's own effect\efl_HM\..., our
+    # conversions lpc\fx\...). Only families both sides show are name-matched; the rest (LP1 sets ours replaces with
+    # LP2 effects, LP2-only effects) stay listed at a quarter of the score, so they don't bury the rest of the ranking
+    fam_l = {fx_family(k[2]) for st in per_ref for k, v in st.items() if k[0] == "fx" and v["n_lp1"]}
+    fam_o = {fx_family(k[2]) for st in per_ref for k, v in st.items() if k[0] == "fx" and v["n_ours"]}
+    for it in items:
+        if it["cat"] == "fx" and fx_family(it["key"]) not in (fam_l & fam_o):
+            it["score"] = round(it["score"] * 0.25, 2)
+            it["detail"] += " (family %s only on one side: not name-matched)" % fx_family(it["key"])
     rows = parity_rows(stage)
     for it in items:
         it["stage"] = stage
+        k = known(it)
+        if k:
+            it["known"] = k
+            it["detail"] += " [known: %s]" % k
+            it["score"] = round(it["score"] * 0.2, 2)
         if it.get("cls") and it["cls"] not in lp1_classes and it["kind"] == "EXTRA":
             it["detail"] += " (an LP2 class: LP1's stage has none)"
             it["score"] = round(it["score"] * 0.5, 2)

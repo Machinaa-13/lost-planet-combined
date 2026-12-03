@@ -8,6 +8,8 @@ All 9 LP1 effect creators end there (createById kind 4 0x0067ECE0, kind 2 0x0067
 callers 0x0067b140). Lines (one JSON object each):
   {"k": "fx", "w": <epoch s>, "path": "effect\\sl_SH\\sh0000", "caller": "0x0067f170", "pos": [x, y, z] | null}
   pos = the new effect's +0x30 read when create returns (null / zero when the creator places it later).
+Also sPlanetEffect::createScrSet 0x00679A70 (the stage's scenery sets, s22300 ...: they don't go through create):
+  {"k": "fx", ..., "scr": 1}.
 Rules (team brief): attach only to an LP1 test copy started through lp1safe (lp1door.start); never to game\LP2 or any
 LP2 copy. Stops at the copy's exit, after [seconds], or when work\STOP or <out>.stop exists.
 """
@@ -24,7 +26,9 @@ ROOT = r"D:\Lost Planet Combined"
 JS = r"""
 'use strict';
 function f3(p) { try { return [p.readFloat(), p.add(4).readFloat(), p.add(8).readFloat()]; } catch (e) { return null; } }
-function path(res) { try { const s = res.add(4).readCString(64); return (s && /^[\x20-\x7e]+$/.test(s)) ? s : null; }
+function path(res) {   // MT resource: path at +4, NUL-terminated (readCString(64) ran past the NUL: garbage)
+  try { let s = ''; for (let i = 0; i < 64; i++) { const c = res.add(4 + i).readU8(); if (c === 0) break;
+      if (c < 0x20 || c > 0x7e) return null; s += String.fromCharCode(c); } return s.length ? s : null; }
   catch (e) { return null; } }
 const buf = [];
 Interceptor.attach(ptr('0x0067B140'), {
@@ -36,6 +40,11 @@ Interceptor.attach(ptr('0x0067B140'), {
               pos: f3(r.add(0x30))});
     if (buf.length >= 64) send(buf.splice(0));
   } });
+// scenery effect sets (stage ScrList: s22300 ... dust, lamp glows) don't go through create:
+// sPlanetEffect::createScrSet 0x00679A70 (thiscall; arg 0 -> struct whose +0 is the set's path)
+Interceptor.attach(ptr('0x00679A70'), {
+  onEnter(a) { let p = null; try { p = path(a[0].readPointer().sub(4)); } catch (e) {}
+    buf.push({k: 'fx', w: Date.now() / 1000, path: p || 'scr?', caller: this.returnAddress.toString(), pos: null, scr: 1}); } });
 setInterval(function () { if (buf.length) send(buf.splice(0)); }, 250);
 send([{k: 'ready', w: Date.now() / 1000}]);
 """
