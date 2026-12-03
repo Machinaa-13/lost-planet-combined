@@ -125,7 +125,7 @@ TWINS = [
     ("*", "uOm862e", "drop", "-", [], "idx=7", "LP1: om__0030..32 / om863301 from the contact (DUST)"),
 ]
 
-# Fx4: sets converted with LP1's spark look (build-mode-2 trails, SRC_COLOR / ONE squared; see convert)
+# Fx4: sets converted with LP1's SRC_COLOR / ONE look (squared; see convert)
 SPARK_SETS = {"sh0001", "sh0003"}
 
 # Akrid foot plants (lp1_fxtwin.cpp chains LP2's foot contact, uCharacterBase::vfunc_332, per class): LP1 motion foot
@@ -174,6 +174,9 @@ def convert(out, log=print):
     cv.arcs = lp1_arcs() + cv.arcs
     cv.unit_sets = True        # no blanket near fade for effects at units (as lp1_effects.convert_unit_sets)
     cv.type6_sprites = os.environ.get("LP1FXTWIN_TYPE6", "1") != "0"   # LP1 type-6 streaks (drool, sparks) as stretched sprites (GreenEye2's way)
+    # Fx4: LP1 trail build mode 2 (Cine9's port) in every twin set: the bullet-hit sparks (sh0001 / sh0003), the Akrid
+    # snow sprays (uAk09 roll ak0902, uAk00 burst ak0015, boss contact ak1502) are mostly such ribbons
+    cv.trail2_sets = os.environ.get("LP1FXTWIN_TRAIL2", "1") != "0"
     written, missing = set(), []
     rules = ["# LP1 effect twins for LP2's effect requests on LP1 stages (lp1_fxtwin.py, Fx3). Generated; do not edit.",
              "# twin <LP2 effect list> <owner class|*> <mode> <LP1 file> [g=<n>] [g2=<n>]"]
@@ -182,9 +185,8 @@ def convert(out, log=print):
                      "twin %s %s %s %s  # %s" % (lp2, cls, mode, lp1, src))
         if mode == "drop":
             continue
-        # Fx4: the bullet-hit sets keep LP1's look: build-mode-2 spark trails (Cine9's port) and SRC_COLOR / ONE
-        # with the square baked in (Cine9's texture_sq) instead of LP2's pale index 2
-        cv.trail2_sets = lp1 in SPARK_SETS and os.environ.get("LP1FXTWIN_TRAIL2", "1") != "0"
+        # Fx4: the bullet-hit sets keep LP1's SRC_COLOR / ONE with the square baked in (Cine9's texture_sq) instead of
+        # LP2's pale index 2
         cv.srccolor_sq = lp1 in SPARK_SETS and os.environ.get("LP1FXTWIN_SQ", "1") != "0"
         esl = "effect" + B + "sl_" + lp1[:2].upper() + B + lp1
         d = cv.find(X.T_ESL, esl)
@@ -219,7 +221,7 @@ def convert(out, log=print):
                 continue
             cv.write(X.PREFIX + "twin" + B + name + ".efl", L.build(X.draw_order(els)))
             log("twin %-14s %s group %s material %s: %d elements" % (name, esl, g, v, len(els)))
-    cv.trail2_sets = cv.srccolor_sq = False
+    cv.srccolor_sq = False
     rules.append("# foot <LP2 class> <LP1 set> [g=<n>] mat=0: an Akrid's foot plant, variant by LP1's floor material")
     for cls, lp1, g, src in FEET:
         esl = "effect" + B + "sl_AK" + B + lp1
