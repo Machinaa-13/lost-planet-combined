@@ -210,6 +210,16 @@ class Ours:
         # factor gave every enemy x1.75 life (1 + 0.5 x 0.5 x 3 bots) although the tour parks the partners: fights
         # lasted longer and the 14/x split-up flags read ~5 s late against LP1. Tours run the solo factor (LP1 has no
         # partners); `auto` again at the end (status). --partners keeps the copy's factor.
+        # MissionDiff 2026-12-02 (Foes): copies left with the partners parked (`party off` from an earlier tool) loaded
+        # s223 with the squad stalled (no tutorial kill, group 30 never, 12 Trilids instead of ~30). The stage loads with
+        # the party as in play ("on"); the tour parks them after the load (below) and puts the copy back at the end.
+        try:
+            self.party0 = "off" if self.c("party", "status").get("off") else "on"
+        except Exception:   # noqa: BLE001
+            self.party0 = None
+        if self.party0 == "off":
+            self.c("party", "on")
+            self.tour_notes.append("the copy had the partners parked (party off): party on for the load")
         if not PARTNERS:
             r = self.c("mission", "tough", "humans", 1, "bots", 0)
             self.solo = bool(r.get("ok"))
@@ -433,6 +443,14 @@ class Ours:
         st = self.c("status")
         if getattr(self, "solo", False):   # MissionDiff 2026-12-02: the copy's own co-op factor again
             self.c("mission", "tough", "auto")
+        if getattr(self, "party0", None):   # MissionDiff 2026-12-02: the copy's party state as we found it
+            self.c("party", self.party0)
+        try:   # what this tour ran with: the report header shows it
+            self.tour_notes.append("ran with: enemy life %s, partners parked after the load, god %s, party back to %s" % (
+                "solo (humans 1 bots 0)" if getattr(self, "solo", False) else "the copy's co-op factor",
+                "lp1" if self.c("read", "cheat.godlp1").get("value") else "plain", self.party0 or "?"))
+        except Exception:   # noqa: BLE001
+            pass
         return st
 
 
