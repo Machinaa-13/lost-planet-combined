@@ -37,6 +37,7 @@
 bool Lp1TablesLoaded();   // lp1_redirect.cpp
 void Lp1Ak40Install();   // lp1_ak40.cpp (Foes)
 void Lp1AkDeathInstall(); // lp1_akdeath.cpp (Foes)
+void Lp1AkReactInstall(); // lp1_akreact.cpp (Foes)
 
 namespace {
 
@@ -582,6 +583,7 @@ void Lp1BossInstall() {
     if (!(g_dropEvery > 0.f && g_dropEvery < 600.f)) g_dropEvery = 3.6f;
     Lp1Ak40Install();                // Foes 2026-12-02: uAk40 whole-class pilot (lp1_ak40.cpp)
     Lp1AkDeathInstall();             // Foes 2026-12-02: LP1's Akrid ice-death arguments (lp1_akdeath.cpp)
+    Lp1AkReactInstall();             // Foes 2026-12-02: no Akrid reactions to Green Eye knocks (lp1_akreact.cpp)
     Lp1MissionAddHook(&kBossHook);   // Hive2 2026-11-24: always (the pre-wake hide runs from it too)
     if (g_deathFix || g_dropAssist) {
         HookCode((void*)0x00A747B0, (void*)hkAk40Act94, (void**)&oAk40Act94, "uAk40::vfunc_94 0x00A747B0 (LP1 boss death)");

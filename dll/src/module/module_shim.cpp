@@ -34,6 +34,12 @@ bool DoorEnabled() { HOSTFN("DoorEnabled", bool(__cdecl*)()); return f && f(); }
 const char* CurrentScene() { HOSTFN("CurrentScene", const char*(__cdecl*)()); return f ? f() : ""; }
 const char* CurrentArea() { HOSTFN("CurrentArea", const char*(__cdecl*)()); return f ? f() : ""; }
 
+// Foes 2026-12-02: swapmove.cpp's action-request veto lives in the host (lp1\lp1_akreact.cpp)
+bool HostSetActVeto(BYTE* u, int mode, int step, void* caller) {
+    HOSTFN("HostSetActVeto", bool(__cdecl*)(BYTE*, int, int, void*));
+    return f && f(u, mode, step, caller);
+}
+
 const char* SymbolNear(DWORD addr, DWORD* offset) {
     HOSTFN("SymbolNear", const char*(__cdecl*)(DWORD, DWORD*));
     return f ? f(addr, offset) : nullptr;
