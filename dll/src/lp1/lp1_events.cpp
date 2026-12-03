@@ -491,7 +491,12 @@ bool NpcCond(Npc& n, unsigned c, unsigned b, unsigned v) {
 
 // Leader 2026-11-26: a later act of the leader ends his LP1 gesture (LP1: the next requestAction replaces it)
 void NpcEndGesture(Npc& n, const char* nm) {
-    if (!n.virt && n.handle >= 0 && Lp1LeaderGestureStep(n.handle) >= 0) Lp1LeaderGestureEnd(n.handle, nm);   // Squad8: members too
+    if (n.virt || n.handle < 0) return;
+    if (Lp1LeaderGestureStep(n.handle) >= 0) Lp1LeaderGestureEnd(n.handle, nm);   // Squad8: members too
+    // Squad12 2026-12-02: the body may have left act mode 2 already (GestureStep forgot the step) while the squad driver
+    // still holds the gesture (brain paused, no drive, no turn): a member then stood through its turn act and lost the
+    // split-up (SquadHandSignals=2). End that too (a no-op when no gesture is on).
+    else Lp1SquadGesture(n.handle, false, nm);
 }
 void NpcMoveTo(Npc& n, bool run) {
     char nm[64];
@@ -744,9 +749,16 @@ bool NpcCmd(Npc& n, unsigned cmd, unsigned b) {
             Lp1UnitSfxSquadAct(n.handle, ((b & 0xFF) << 8) | 2, nullptr);
             // Squad8 2026-11-28: and LP1's hand-signal motion (lp1_leadermot.cpp StepMember: uHm41 0x0082AC30's steps
             // 0x10..0x16 on LP1's hm04 list); the script waits while 0x12 / 0x13 / 0x14 / 0x16 are busy, as for the leader
-            static int hs = GetPrivateProfileIntW(L"LP1Test", L"SquadHandSignals", 1, (g_gameDir + L"\\LPC.ini").c_str());
-            // 1 = the signals 0x11..0x16; 2 = also 0x10's random idle (it pauses the brain while it plays: s223_squad_no_teleport lost a member)
-            if (b >= (hs >= 2 ? 0x10u : 0x11u) && b <= 0x16 && hs && Lp1LeaderMotOn()) {
+            static int hs = GetPrivateProfileIntW(L"LP1Test", L"SquadHandSignals", 2, (g_gameDir + L"\\LPC.ini").c_str());
+            // 1 = the signals 0x11..0x16; 2 (default since Squad12) = also 0x10's random idle 0x310..0x314 (LP1 x shot: the two
+            // men at the lock door stand relaxed, gun low, in it). Squad8's "lost a member" with 2 = the two fixes below
+            // (gesture only on an awake body; NpcEndGesture ends a gesture whose step was already forgotten).
+            // Squad12 2026-12-02: only on an awake body. s223's members 1 / 2 say CMD B 0x10 from the load on (0x00C72338),
+            // before LP2 sets their units up; a gesture then paused the sleeping brain, the unit never set itself up (act
+            // 0xFFFF, not drawn: the two men at the lock door were missing) and the request repeated every 0.25 s.
+            Lp1SquadMember sm;
+            bool bodyUp = Lp1SquadGet(n.handle, &sm) && sm.awake && sm.alive;
+            if (bodyUp && b >= (hs >= 2 ? 0x10u : 0x11u) && b <= 0x16 && hs && Lp1LeaderMotOn()) {
                 bool busyKind = b == 0x12 || b == 0x13 || b == 0x14 || b == 0x16;
                 if (Lp1LeaderGestureStep(n.handle) == (int)b) { if (busyKind) NpcWaitGesture(n); }
                 else if (Lp1LeaderGesture(n.handle, (int)b, nullptr, nm)) {

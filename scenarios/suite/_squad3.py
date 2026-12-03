@@ -28,6 +28,14 @@ def start(s):
             break
         s.sleep(0.5)
     s.sleep(2.0)
+    # Squad12 2026-12-02: LP1's fights are SOLO. Copies take Chris's [Rules] Lp1Partners=On (ini_sync), so the co-op life
+    # factor counts 3 bots (x1.75: the tutorial Akrid died 19-21 s after its wake instead of LP1's 9.8-19.0) even with the
+    # party off. Force the solo factor (as m01_hits_to_kill / s223_ak10_weakspot do); the copy's own rule comes back after.
+    try:
+        s.call("mission", "tough", "humans", "1", "bots", "0")
+        s.cleanups.append(lambda: s.call("mission", "tough", "auto"))
+    except Exception:  # noqa  (builds without the toughness module)
+        pass
 
 
 class Flags:

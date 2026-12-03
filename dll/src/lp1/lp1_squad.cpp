@@ -1484,6 +1484,7 @@ bool Lp1SquadGesture(int h, bool on, const char* who) {
     if (on == m->gesture) return true;
     if (on) {
         if (m->anchoring) return false;
+        if (!Awake(*m)) return false;   // Squad12 2026-12-02: pausing a brain before LP2 set the unit up left it unset (act 0xFFFF, undrawn)
         PauseBrain(*m);
         m->gesture = true;
         m->path.clear();

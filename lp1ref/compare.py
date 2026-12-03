@@ -192,6 +192,13 @@ class Ours:
         seq = self.seq = self.c("events", "seq")["next"]   # events from before the warp on: the stage's own start
         self.buf, self.lost = [], None
         self.log0 = os.path.getsize(self.logpath()) if os.path.exists(self.logpath()) else 0
+        # Squad12 2026-12-02: a mission start, not LP1's checkpoint Retry. A plain warp to the LP1 stage the copy is already
+        # on reloads its checkpoint, and groups awake at that checkpoint are not made again (Runner 2026-11-28): a second
+        # s223 tour on the same copy had no group-100 squad at all.
+        try:
+            self.c("mission", "fresh")
+        except Exception:  # noqa  (builds without it)
+            pass
         a = self.c("warp", "lp1", stage[1:])
         if not a.get("ok"):
             raise RuntimeError("ours: warp: %s" % a)

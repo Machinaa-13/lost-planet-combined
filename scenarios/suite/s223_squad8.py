@@ -53,7 +53,9 @@ def run(s):
     ahead, total = 0, 0
     for _ in range(8):
         for m in Q.squad(s)["members"]:
-            if m["id"] in (1, 2, 3) and m.get("unit"):
+            # Squad12 2026-12-02: members 1 / 2 stand in LP1's (2, 0x10) idle motion now (brain paused, no aim layer):
+            # the idle-aim rule is for members whose brain runs (act mode != 2)
+            if m["id"] in (1, 2, 3) and m.get("unit") and not str(m.get("actNo", "")).endswith("02"):
                 v = s.read("@0x%s+0x1600:vec3" % m["unit"]) or [0, 0, 0]
                 y = math.radians(m["yaw"])
                 want = (m["pos"][0] + 1000 * math.sin(y), m["pos"][2] + 1000 * math.cos(y))
