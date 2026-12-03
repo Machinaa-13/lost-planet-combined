@@ -25,6 +25,7 @@
 #include "MinHook.h"
 #include <intrin.h>
 #include <map>
+bool Lp1DemoBlurAllowed(void* self);   // Cine9 2026-12-02: lp1\lp1_demopost.cpp (feel\blur.cpp through the shim)
 
 namespace {
 
@@ -216,6 +217,7 @@ namespace {
 void LogLine(const char* s) { Log("%s", s); }
 bool HostHookSlotC(void* t, void* d, void** o, const char* w) { return HostHookSlot(t, d, o, w); }
 bool OverlayOpenC() { return OverlayOpen(); }
+bool Lp1DemoBlurAllowedC(void* self) { return ::Lp1DemoBlurAllowed(self); }   // Cine9 2026-12-02: lp1\lp1_demopost.cpp
 bool DoorEnabledC() { return DoorEnabled(); }
 const char* CurrentSceneC() { return CurrentScene(); }
 const char* CurrentAreaC() { return CurrentArea(); }
@@ -244,6 +246,7 @@ const HSym kHostSyms[] = {
     {"LogLine", (void*)&LogLine},
     {"HostHookSlot", (void*)&HostHookSlotC},
     {"OverlayOpen", (void*)&OverlayOpenC},
+    {"Lp1DemoBlurAllowed", (void*)&Lp1DemoBlurAllowedC},   // Cine9 2026-12-02
     {"DoorEnabled", (void*)&DoorEnabledC},
     {"CurrentScene", (void*)&CurrentSceneC},
     {"CurrentArea", (void*)&CurrentAreaC},

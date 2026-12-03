@@ -9,14 +9,19 @@
 // without changing Config.ini (the PC SETTINGS menu would otherwise save it).
 #include "feel.h"
 
+bool Lp1DemoBlurAllowed(void* self);   // Cine9 2026-12-02: lp1\lp1_demopost.cpp (host; module_shim.cpp in the split build)
+
 namespace feel {
 
 using Draw_t = void(__fastcall*)(void*, void*, int);
 static Draw_t oDraw;
 static volatile LONG g_skipped;
 
+// Cine9 2026-12-02 (Chris: "Yes, like LP1"): LP1 cut-scenes keep LP1's own motion blur (their converted
+// uEventMotionBlurFilter, lp1_demo.py) with MotionBlur=0 too; MotionBlur=0 stays for gameplay (lp1\lp1_demopost.cpp)
+
 static void __fastcall hkDraw(void* self, void* edx, int arg) {
-    if (g_set.blurOff) {
+    if (g_set.blurOff && !::Lp1DemoBlurAllowed(self)) {
         if (InterlockedIncrement(&g_skipped) == 1) Log("feel: motion blur draw skipped (MotionBlur=0)");
         return;
     }
