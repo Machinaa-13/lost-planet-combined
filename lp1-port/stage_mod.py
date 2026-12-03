@@ -632,6 +632,15 @@ NO_POINT_LIGHT_STAGES = {"s223", "s111"}
 # match and the outdoor views match after the measured grade (env_mod LP1_LOOK_TUNE). --no-om turns it off.
 OM_STAGES = {"s104"}
 
+# Lumen13 2026-12-02 (s104 garage ceiling lamps, Map104's garage_lamps.jpg: LP1 lamp with a large white halo and star
+# streaks, ceiling / pillar around it glowing; ours a white panel behind the grey grille, no halo). The lamp panels are
+# uwamono6 mesh 43, material 22 = s104-05_BM + light_LM (drawn: RenderDoc eid 3671, fLightMapScale 1.2). LP1's halo is
+# its bloom (s104 threshold 0.8, soft knee); ours has the bloom off on s104 (filters off), and LP2's hard-knee bloom at
+# LP1's level (0.32 in LP2 units) blows the outside snow white (Map104, Lumen13). So the lamp lightmaps get a gain that
+# puts the panels far above the snow, and s104's look gets a bloom threshold between them (lp1_look.py LOOK_EXTRA):
+# only the lamps bloom. LPC_LAMP_GAIN=1 = off.
+LAMP_LM_GAIN = {st: {"light_lm": float(os.environ.get("LPC_LAMP_GAIN", "8.0"))} for st in ("s104",)}
+
 # Gloss 2026-11-24 (parity s223-VI03, WP-N): LP1's mirror floors. LP1 renders s223's two glossy floors with planar
 # uMirror render targets (their 40-byte stubs mirror512c_AM / mirror512s224a_AM sit in the floor materials' _AM slot)
 # and adds  mirror * mask * AO * (1 - saturate((1 - N.V)^5 * F.x + F.y)),  F = LP1 material +0x40 / +0x44. LP2's
@@ -1286,7 +1295,7 @@ def main():
         path = "lpc\\" + e.name
         data, rep = lp1_mod.convert(e.data, "lpc\\", flat_nm=flat_nm, black_mm=black_mm, black_cm=black_cm,
                                     lp1_consts=a.lp1_consts, lm_scale_mult=2.0 if a.lm_headroom else 1.0,
-                                    soft_alpha=soft_alpha, white_lm=white_lm,
+                                    soft_alpha=soft_alpha, white_lm=white_lm, lm_gain_by_tex=LAMP_LM_GAIN.get(a.stage.lower()),
                                     lp1_lod=("near" if not a.both_lods and e.name.lower() in LP1_NEAR_ONLY_MODELS else
                                              (not a.both_lods and e.name.lower() in LP1_LOD_MODELS) or None))
         mdl = lp1_mod.Lp2Model(data)
