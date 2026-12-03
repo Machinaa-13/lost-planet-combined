@@ -96,6 +96,8 @@ KNOWN = [
     (r"^se$", r"", r"^(HM_0000|HM_COMMON_00):(156|157|158|27|32|35|66|5|6|21|33|41|42|50|107|128|100)$", None,
      "NOISE when EXTRA: the tour's god differs: LP1's is the invincibility timer (hits don't land), ours keeps your "
      "life only (cheats.cpp), so your hurt / knock-down sounds play in ours (Sound11's table)"),
+    (r"^msg$", r"", r".", None, "NOISE when TIMING: LP1's lp1_msg is the request, ours' lp1_radio the line shown "
+     "(timeline.py): judge the voice line's timing instead"),
     (r"^voice$", r"", r"^9$", "s223", "NOISE: a tour artifact (LP1 drops message 9 when the tour teleports into h17; "
      "s223-AU09)"),
 ]
@@ -327,7 +329,16 @@ def notarget_of(ref):
 
 def record_side(side, stage, steps, outdir, settle, extra_name):
     """compare.run_side + the side's act samples and goto marks in <side>.json"""
-    res = C.run_side(side, stage, steps, outdir, settle)
+    try:
+        res = C.run_side(side, stage, steps, outdir, settle)
+    finally:   # Sound12 2026-12-02: never leave `who events` on in a copy (also when the tour fails)
+        if getattr(side, "name", "") == "ours":
+            if side.sampler:
+                side.sampler.stop()
+            try:
+                side.c("who", "events", "off")
+            except Exception:   # noqa: BLE001
+                pass
     p = os.path.join(outdir, "%s.json" % side.name)
     res = json.load(open(p))
     res["acts"] = side.sampler.out if side.sampler else []
@@ -573,6 +584,16 @@ def norm_side(js, side, stage, fx_lines=None):
                     add(tt, "act_mode", cls, "mode%d" % mode)
                 add(tt, "act", cls, "%d/%02X" % (mode, step))
     recs.sort(key=lambda r: r[0])
+    # Sound12 2026-12-02: every LP1 tour teleport makes Wayne land and turn in place (HM_0000 1 / 143, turn-stop 22 / 86 /
+    # 85 / 82 / 84, MT_FOOT_BOOTS 0 within 0.35 s); ours' door teleport does neither. SEs in the first 0.5 s after each
+    # teleport are left out on both sides (a tour artifact, not the game).
+    tp_t = sorted(t for t, _ in tps)
+    if tp_t:
+        import bisect
+        def after_tp(t):
+            i = bisect.bisect_right(tp_t, t) - 1
+            return i >= 0 and t - tp_t[i] < 0.5
+        recs = [r for r in recs if not (r[1] == "se" and after_tp(r[0]))]
     # effects: the door's effect_spawned is one per path + starter per 0.25 s; LP1's tracer logs every create. Both
     # sides are cut to one per name per 0.25 s so the counts compare (bursts, not particles)
     last, out = {}, []
@@ -606,15 +627,20 @@ def monotone(pairs):
 
 
 def interp(pts):
+    """ours time -> LP1 time: seconds after the last anchor (as timeline.py: "after arriving at the same spot"). Not a
+    stretch between anchors: the two tours wait different wall times between steps (LP1's loads, hint pages), and a
+    stretch moved s111's message 50 from +10.4 s to +6.3 s"""
     def f(x):
         if not pts:
             return x
         if x <= pts[0][0]:
             return pts[0][1] + (x - pts[0][0])
-        for (a0, b0), (a1, b1) in zip(pts, pts[1:]):
-            if x <= a1:
-                return b0 + (x - a0) * ((b1 - b0) / (a1 - a0) if a1 > a0 else 1.0)
-        return pts[-1][1] + (x - pts[-1][0])
+        a, b = pts[0]
+        for a1, b1 in pts[1:]:
+            if a1 > x:
+                break
+            a, b = a1, b1
+        return b + (x - a)
     return f
 
 

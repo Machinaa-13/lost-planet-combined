@@ -118,6 +118,14 @@ bool PathText(const char* b) {
         if (*q < 0x20 || *q > 0x7E) return false;
     return true;
 }
+// Sound12 / MissionDiff 2026-12-02: every game string the tracer puts into a door answer or event (paths read from
+// memory, caller names) goes through Clean: bytes outside printable ASCII become '?', so no answer is ever invalid UTF-8.
+std::string Clean(const char* b) {
+    std::string o(b ? b : "");
+    for (char& ch : o) if ((unsigned char)ch < 0x20 || (unsigned char)ch > 0x7E) ch = '?';
+    return o;
+}
+std::string Clean(const std::string& b) { return Clean(b.c_str()); }
 bool FxName(DWORD obj, char* b, size_t n) {
     b[0] = 0;
     DWORD e = 0;
@@ -859,10 +867,10 @@ void ProcessRing(Ring& ring, LONG* done, double minAge) {
         if (x.kind == kFx) {
             if (!EvAllowed(std::string("fx#") + s->efl + "#" + s->by, now)) continue;
             Json j = Json::Object();
-            j["efl"] = s->efl;
+            j["efl"] = Clean(s->efl);
             if (s->gone) j["gone"] = true;   // freed before its name could be read
             j["addr"] = Hex(x.obj);
-            j["by"] = s->by;
+            j["by"] = Clean(s->by);
             j["origin"] = (double)(i + 1);   // `who` seq of this start
             if (s->cls[0]) j["class"] = s->cls;
             door::ProbeEvent("effect_spawned", j);
@@ -871,13 +879,13 @@ void ProcessRing(Ring& ring, LONG* done, double minAge) {
             _snprintf_s(k, _TRUNCATE, "%s#%d#%s", x.path, x.req, s->by);
             if (!EvAllowed(k, now)) continue;
             Json j = Json::Object();
-            j["path"] = x.path;
-            j["bank"] = Bank(x.path);
+            j["path"] = Clean(x.path);
+            j["bank"] = Clean(Bank(x.path));
             j["request"] = x.req;
             j["owner"] = OwnerText(x.owner);
             j["sub"] = SubName(x);
             j["stream"] = x.kind == kStream;
-            j["by"] = s->by;
+            j["by"] = Clean(s->by);
             j["origin"] = (double)(i + 1);
             door::ProbeEvent("sound_started", j);
         }
@@ -1163,12 +1171,12 @@ Json RecJson(const Ring& ring, LONG i, const Rec& x, bool chain = true) {
             FxName(x.obj, b, sizeof b);
             efl = b;
         }
-        j["efl"] = efl;
+        j["efl"] = Clean(efl);
         if (s && s->cls[0]) j["class"] = s->cls;   // at 0.1 s; MtObject = destroyed by then
         std::string now2 = door::ProbeClassName((const void*)(uintptr_t)x.obj);
         if (!now2.empty()) j["class_now"] = now2 == "MtObject" ? std::string("(destroyed)") : now2;
     } else {
-        j["path"] = x.path;
+        j["path"] = Clean(x.path);
         j["request"] = x.req;
         j["owner"] = OwnerText(x.owner);
         j["sub"] = SubName(x);
@@ -1177,7 +1185,7 @@ Json RecJson(const Ring& ring, LONG i, const Rec& x, bool chain = true) {
         if (x.kind == kSe && x.sub == 2) j["attached_unit"] = Hex(x.pos[0]);
         if (s && s->boundSeq == i + 1) j["voice_bound"] = true;
     }
-    j["by"] = s && s->by[0] ? std::string(s->by) : ByOf(x);
+    j["by"] = Clean(s && s->by[0] ? std::string(s->by) : ByOf(x));
     if (chain) {
         Json c = Json::Array();
         bool valid[kChain] = {};
@@ -1212,7 +1220,7 @@ Json VoiceJson(int kind, int idx) {   // a voice slot now, with its starter
     if (!T.on) return j;
     char p[64] = "";
     RdPath((void*)(uintptr_t)T.res, p, sizeof p);
-    j["path"] = p;
+    j["path"] = Clean(p);
     j["request"] = T.req;
     j["owner"] = OwnerText(T.owner);
     j["age_s"] = (double)(int)((Now() - T.t0) * 100.0) / 100.0;

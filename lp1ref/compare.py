@@ -281,6 +281,16 @@ class Ours:
         # MissionDiff 2026-12-02: a refused teleport ("not available now": on the anchor wire after s223 h22, a hint
         # page, a demo) was skipped silently: the s1 step went missing and every later wake moved. Retried for up to
         # 20 s game time; each wait / skip is noted (json "notes").
+        # MissionDiff 2026-12-02: on the anchor wire (s223 h22's ledge rappel: uCharacter mStatus 0x800000) a teleport
+        # is applied but the wire keeps you and pulls you back under the anchor within ~2 s, so the next zones (h7: 13/5
+        # at the tutorial Akrid's death) were missed. Let go first, as a player does (the anchor key: rc.press 6).
+        try:
+            if int(float(self.c("read", "player.mStatus").get("value") or 0)) & 0x800000:
+                self.c("write", "rc.press", 6)
+                self.gsleep(1.0)
+                self.tour_notes.append("let go of the anchor wire before goto %s" % [round(x) for x in p[:3]])
+        except Exception:   # noqa: BLE001
+            pass
         g0, why = self.gnow(), None
         while True:
             r = self.c("teleport", *p[:3])
