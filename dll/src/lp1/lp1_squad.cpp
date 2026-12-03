@@ -415,7 +415,8 @@ bool Teleport(Member& m, const float to[3], float yawDeg);
 // Map223 2026-12-02 (Squad12 SQ23): a shut uOm8317 door between a member and its goal. LP1's group-100 route runners
 // stop at x 8216 in front of the mode-1 door (8125, 1857, -60641) once it has shut behind you and stay there (act
 // 0x1400); ours were blocked by it too, then the out-of-view fallback put them past it onto the top catwalks. A door is
-// shut when its base (unit y) is below the member's head height (raised doors hang 5 m up); "between" = the xz segment
+// shut when its base (unit y) is below the member's head height (raised doors hang 5 m up); s223's mode-1 doors only
+// (the scripted lock / street doors open on the squad's own script); "between" = the xz segment
 // member -> goal passes within 2.5 m of it. Our members also walked straight through a shut door (LP2's door collision
 // doesn't stop them; no "blocked"): a member that comes within 1.1 m of a shut door on its way stops there and holds
 // (LP1: x 8216, 0.9 m short of the door's centre). [LP1Test] SquadDoorHold=1 (0 = through it, as before).
@@ -429,6 +430,13 @@ bool ShutDoorBetween(const float p[3], const float to[3], float door[3], float w
             if (!Rd(u, &vt) || vt != 0x0156C2A8 || !Alive(u) || !Rd(u + 0x30, &d[0]) || !Rd(u + 0x34, &d[1]) || !Rd(u + 0x38, &d[2]))
                 return true;
             if (d[1] > p[1] + 200.f || d[1] < p[1] - 300.f) return true;   // raised (open) or on another floor
+            // only s223's four mode-1 doors (LP1 records: they hang 5 m up from the load and slam shut behind you; LP1's
+            // route runners wait at 8125's). The scripted doors (the walkway lock 14/0, the street door 14/1) open on the
+            // squad's own script: our members' scripted routes there are left as they were.
+            static const float kMode1[4][2] = {{6365, -55432}, {8125, -60641}, {6512, -60479}, {1085, -55435}};
+            bool mode1 = false;
+            for (auto& k : kMode1) if (fabsf(d[0] - k[0]) < 60.f && fabsf(d[2] - k[1]) < 60.f) mode1 = true;
+            if (!mode1) return true;
             float sx = to[0] - p[0], sz = to[2] - p[2], L2 = sx * sx + sz * sz;
             float t = L2 > 1.f ? ((d[0] - p[0]) * sx + (d[2] - p[2]) * sz) / L2 : 0.f;
             t = t < 0.f ? 0.f : t > 1.f ? 1.f : t;
@@ -447,11 +455,10 @@ bool Fallback(Member& m, const float to[3], double now, const char* why) {
     Pos(m.unit, p);
     float door[3];
     if (g_doorHold && !m.vs && ShutDoorBetween(p, to, door)) {   // Map223 2026-12-02: LP1 waits in front of a shut door
-        Event("member #%d stuck %.0f cm short (%s): a shut door at %.0f %.0f %.0f is in the way: holds here (LP1)", m.recordId,
-              Dist3(p, to), why, door[0], door[1], door[2]);
-        memcpy(m.goal, p, sizeof(p));
-        m.stuckSince = 0;
-        return true;
+        Event("member #%d stuck %.0f cm short (%s): a shut door at %.0f %.0f %.0f is in the way: no teleport (LP1 waits)",
+              m.recordId, Dist3(p, to), why, door[0], door[1], door[2]);
+        m.stuckSince = 0;   // no teleport through it; the goal stays (the door may open: it goes on then)
+        return false;
     }
     g_fallbacks++;
     Event("FALLBACK %u: %s #%d stuck %.1f s %.0f cm short (%s), out of view: put at %.0f %.0f %.0f", g_fallbacks,
@@ -1155,14 +1162,18 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
         float shut[3];
         const float* nextPt = m.pathI < m.path.size() ? m.path[m.pathI].p : m.goal;
         if (g_doorHold && !m.vs && (ShutDoorBetween(p, nextPt, shut, 110.f) || ShutDoorBetween(p, m.goal, shut, 110.f))) {   // Map223 2026-12-02: LP1 stops at a shut door
-            static std::map<int, double> s_doorLog;   // one line per member per 10 s (the script re-sends its goal)
+            // waits there, its goal kept: when the door opens (the street door at 14/1) it walks on
+            static std::map<int, double> s_doorLog;   // one line per member per 10 s
             double& last = s_doorLog[m.recordId];
             if (now - last > 10.0) {
                 last = now;
-                Event("member #%d at a shut door (%.0f %.0f %.0f) %.0f cm short of its goal: holds here (LP1)", m.recordId,
+                Event("member #%d at a shut door (%.0f %.0f %.0f) %.0f cm short of its goal: waits (LP1)", m.recordId,
                       shut[0], shut[1], shut[2], Dist3(p, m.goal));
             }
-            memcpy(m.goal, p, sizeof(p));
+            if (m.driving) SafeReq(m.unit, 0, 0);
+            m.lastProgress = 0;
+            m.stuckSince = 0;
+            break;
         }
         int r = DriveStep(m, dt, now);
         if ((r == 2 || r == 3) && WantsAnchor(m, p, m.goal, now) && TryAnchor(m, m.goal, now)) break;   // Squad2 2026-11-08: r 3 = at a spot
