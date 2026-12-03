@@ -109,6 +109,7 @@ static void Init() {
     LanguageInstall();
     SaveBackupInstall();  // before the game touches its save (savebak.cpp)
     WindowInstall();
+    { void MsgLoopInstall(); MsgLoopInstall(); }  // Crash4 2026-12-03: LP2's main loop never waits in GetMessageW ([Window] NonBlockingLoop, src/msgloop.cpp)
     MouseClipInstall();  // Mouse 2026-11-07: one owner of the cursor clip (before BgCopyInstall: bgcopy's hooks sit above ours)
     BgCopyInstall();  // Gate 2026-11-06: [Dev] BackgroundInput / NoActivate (after WindowInstall: chains its imports)
     CameraInstall();

@@ -26,6 +26,7 @@
 namespace ui { bool HudAmmoDoorGet(const char* name, double* v); }   // AmmoHud 2026-11-28 (ui_hud.cpp: hud.hand*)
 bool Lp1SoundLoopDoorGet(const char* name, double* v);   // Loop 2026-11-29 (lp1\lp1_soundloop.cpp: soundloop.*)
 bool Lp1SoundLoopDoorSet(const char* name, double v);
+bool MsgLoopDoorGet(const char* name, double* v);   // Crash4 2026-12-03: src\msgloop.cpp
 #include <cmath>
 #include <cstddef>
 
@@ -234,6 +235,9 @@ bool GetSl_reset(double* v) { *v = 0; return true; }
 bool SetSl_reset(double v) { return Lp1SoundLoopDoorSet("reset", v); }
 bool SetSl_dump(double v) { return Lp1SoundLoopDoorSet("dump", v); }
 bool SetSl_stress(double v) { return Lp1SoundLoopDoorSet("stress", v); }   // Crash4 2026-12-03
+#define MLF(n) bool GetMl_##n(double* v) { return MsgLoopDoorGet(#n, v); }
+MLF(patched) MLF(phantoms) MLF(messages)
+#undef MLF
 // Mouse 2026-11-07: the cursor owner (mouseclip.cpp)
 // Thermal 2026-11-24: THERMAL ENERGY host rule read-outs (src\lp1\lp1_teng.cpp)
 #define TENGF(n) bool GetTeng_##n(double* v) { return TengDoorGet("teng." #n, v); }
@@ -623,6 +627,9 @@ const Field kFields[] = {
     {"soundloop.guard", nullptr, 0, T::Fn, 0, 1, true, "sound", "Loop 2026-11-29: 1 = overrunning voices are stopped ([LP1Test] SoundLoopGuard), 0 = watch only", GetSl_guard, SetSl_guard},
     {"soundloop.reset", nullptr, 0, T::Fn, 1, 1, true, "sound", "Loop 2026-11-29: write 1 = overruns / stopped / worst back to 0", GetSl_reset, SetSl_reset},
     {"soundloop.dump", nullptr, 0, T::Fn, 1, 1, true, "sound", "Loop 2026-11-29: write 1 = log every SE voice playing now (any bank) with request, owner and age (LPC.log lp1 soundloop: voice)", GetSl_reset, SetSl_dump},
+    {"loop.patched", nullptr, 0, T::Fn, 0, 0, false, "time", "Crash4 2026-12-03: 1 = LP2's main loop never waits in GetMessageW (src\\msgloop.cpp, [Window] NonBlockingLoop)", GetMl_patched, NoSet},
+    {"loop.phantoms", nullptr, 0, T::Fn, 0, 0, false, "time", "Crash4 2026-12-03: messages PeekMessageW saw that the removing peek did not return (each one was a stall in LP2's own loop: the LP1 warp hangs)", GetMl_phantoms, NoSet},
+    {"loop.messages", nullptr, 0, T::Fn, 0, 0, false, "time", "Crash4 2026-12-03: window / thread messages the main loop handed out", GetMl_messages, NoSet},
     {"soundloop.stress", nullptr, 0, T::Fn, 0, 30, true, "sound", "Crash4 2026-12-03: write N = 4 threads note SE requests for N s while the game thread searches / clears (the worker race behind the s111 hang); reads 1 while they run", GetSl_stress, SetSl_stress},
     {"soundloop.stressCalls", nullptr, 0, T::Fn, 0, 0, false, "sound", "Crash4 2026-12-03: requests the last stress run noted", GetSl_stressCalls, NoSet},
     {"soundloop.lastReq", nullptr, 0, T::Fn, 0, 0, false, "sound", "Crash4 2026-12-03: entries in the request table (cleared above 2048)", GetSl_lastReq, NoSet},

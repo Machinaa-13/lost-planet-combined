@@ -112,6 +112,19 @@ class Loop:
         s = self.s
         self.n += 1
         alive = s.call("ping").get("ok", False)
+        # Crash4 2026-12-03: the door answers from its own thread even when the game thread is stuck (the LP1 warp
+        # hangs: LP2's loop waiting in GetMessageW): the game is alive only if its frames go on
+        if alive:
+            f0 = s.read("time.frames", None)
+            t0 = time.time()
+            while time.time() - t0 < 8:
+                s.sleep(0.5)
+                f1 = s.read("time.frames", None)
+                if f0 is None or f1 is None or f1 > f0:
+                    break
+            else:
+                alive = False
+                s.log("       no frame for 8 s after '%s' (frames stuck at %s; loop.phantoms %s)" % (what, f0, s.read("loop.phantoms", "?")))
         q = s.call("quarantine")
         new = sorted(crash_files(s) - self.crash0)
         hits = int(q.get("hits", 0) or 0) if q.get("ok") else 0
@@ -285,6 +298,7 @@ def run(s):
         s.number("heapguard_hits", hits, "")
         s.check("heap guard: no joint array / cEfcMotSync overwritten during the loop", hits == 0,
                 lines=(hg.get("lines") or [])[:4])
+    s.number("loop_phantoms", s.read("loop.phantoms", -1), "")   # Crash4: stalls LP2's own loop would have had
     s.number("vs_boarded", L.boarded, "")
     s.check("the VSs were boarded (the crash path ran)", L.boarded >= 8, boarded=L.boarded)
     s.check("about 30 stage changes ran", L.n >= 28, steps=L.n)
