@@ -67,12 +67,13 @@ constexpr uint32_t kMove = 0x400;                 // cUnit +4: moves (lp1_demo.c
 
 Roll_t oRoll;
 int g_models = 1, g_sizes = 1, g_nests = 1, g_ak0b = 0;
+float g_handover = 3.5f;          // Map104: [LP1Test] Lp1NestHandover (s after LP2's last act on the nest; 0 = off)
 float g_interval = 2.8f;
 volatile LONG g_fixed, g_rolled;
 long g_nestKids, g_batches, g_ak31Kids;
 
 struct V3 { float x, y, z; };
-struct Nest { double seen = -1, last = -1; bool batched = false; int burst = 0; };
+struct Nest { double seen = -1, last = -1, lp2Act = -1; bool batched = false; int burst = 0; };   // Map104: lp2Act
 std::unordered_map<u8*, Nest> g_nestState;
 
 template <class T> bool Rd(const void* p, T* out) {
@@ -166,7 +167,7 @@ void NestFrame(u8* u, uintptr_t vt, double now) {
         target = nullptr;
     }
     if (!Rd(u + 0x1194, &target) || target) return;                                    // LP2's think has it
-    if (((act >> 8) & 0xFFFF) != 0) return;                                            // busy: act / mode not 0 / 0
+    if (((act >> 8) & 0xFFFF) != 0) { n.lp2Act = now; return; }                        // busy: act / mode not 0 / 0
     u8 type = 0;
     Rd(u + 0x2350, &type);                                                             // mGeneratorType (both classes)
     // Akfix 2026-11-24: LP1's uAk0D think (cThinkEmAk0D 0x006E7400) asks for the batch (2, 0) only for types 1 / 2;
@@ -204,6 +205,12 @@ void NestFrame(u8* u, uintptr_t vt, double now) {
         return;
     }
     if (n.last >= 0 && now - n.last < g_interval) return;
+    // Map104 2026-12-02 (parity s104-TI07): LP2's own think now runs a uAk0E's child act (0x102: FUN_00A49520 ->
+    // generateChild) every ~3.03 s even without a target (LP2m, our tick set to 10 s: children at 3.17 / 6.20 / 9.22).
+    // Our tick on top made two at once (tour: 56.0 / 59.2 x2 / 62.2; LP2m 0.03 / 3.16 x2 / 6.13; LP1 one every 2.8 s).
+    // So while LP2's think is acting on the nest (any act within [LP1Test] Lp1NestHandover s, default 3.5) our tick
+    // stays out; the wake child (n.last < 0) and nests LP2 leaves alone are unchanged.
+    if (n.last >= 0 && n.lp2Act >= 0 && now - n.lp2Act < g_handover) return;
     if (n.last >= 0) {
         // After the first child, LP1 goes on without a target only for nests with userData[0] = 0, or while you are
         // within userData[0] cm (XZ) of the nest: s104 group 1 (ud0 0) fills to its 4, group 5 (ud0 10..18 m) stays at
@@ -426,6 +433,12 @@ void Lp1AkridInstall() {
     g_ak0b = GetPrivateProfileIntW(L"LP1Test", L"Lp1AkridAk0B", 0, ini.c_str());
     g_sizes = GetPrivateProfileIntW(L"LP1Test", L"Lp1AkridSizes", 1, ini.c_str());
     g_nests = GetPrivateProfileIntW(L"LP1Test", L"Lp1Nests", 1, ini.c_str());
+    {   // Map104 2026-12-02
+        wchar_t hv[32] = {0};
+        GetPrivateProfileStringW(L"LP1Test", L"Lp1NestHandover", L"3.5", hv, 32, ini.c_str());
+        g_handover = (float)_wtof(hv);
+        if (!(g_handover >= 0.f && g_handover < 60.f)) g_handover = 3.5f;
+    }
     g_iceLight = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceLight", 1, ini.c_str());   // Kin2 2026-11-07 (Chris: white Akrid)
     g_iceAlpha = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceAlpha", 128, ini.c_str());   // Kin2 2026-11-07: 255 = opaque (off)
     g_iceCore = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceCore", 1, ini.c_str());   // 1 glow by default (Chris 11-08: "glow less")       // Kin2 2026-11-07: T-ENG glows inside (0 = off)
