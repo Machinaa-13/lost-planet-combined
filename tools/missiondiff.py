@@ -175,16 +175,48 @@ class OursMD(C.Ours):
                 time.sleep(0.05)
         return [None] * len(paths)
 
+    def partner_units(self):
+        """our AI partners (LP1 has none): the units `party status` names (parked or not), re-read every 5 s.
+        Foes2 2026-12-03: the old rule "below y -9000 = parked" dropped every s104 / s111 unit (floors at -17000..-18000)"""
+        now = time.time()
+        if now - getattr(self, "_party_t", -1e9) > 5.0:
+            self._party_t, units = now, set()
+            try:
+                r = self.c("party", "status")
+                for key in ("parked", "party", "partners"):
+                    for x in r.get(key) or []:
+                        if isinstance(x, dict):
+                            for f in ("unit", "addr"):
+                                if x.get(f):
+                                    try:
+                                        units.add(int(str(x[f]), 16))
+                                    except ValueError:
+                                        pass
+            except Exception:   # noqa: BLE001
+                pass
+            self._party = units
+        return self._party
+
     def act_rows(self):
         r = self.c("units", "--kind", "HVA", "--limit", "0", "--raw")
-        # not you; not our AI partners parked ~200 m down by `party off` (LP1 has none)
+        partners = self.partner_units()
         us = [u for u in r.get("units", []) if u.get("addr") and not u.get("you")
-              and not (u.get("pos") and u["pos"][1] < -9000)]
+              and int(str(u["addr"]), 16) not in partners]
         vals = self.raw_reads(["@%s+0x18:u32" % u["addr"] for u in us])
         return [(u["ref"], u["class"], v, u.get("life")) for u, v in zip(us, vals)]
 
+    def fxtwin(self):
+        """Fx3 / Fx4's `fxtwin status` counters (when the build has them): every LP1 set our twin rules made, not rate
+        limited like the door's effect_spawned (one per name + starter per 0.25 s)"""
+        try:
+            r = self.c("fxtwin", "status")
+            return r if r.get("ok") and ("rules" in r or "feet" in r) else None
+        except Exception:   # noqa: BLE001
+            return None
+
     def load(self, stage):
         self.c("who", "events", "on")
+        self.fx_before = self.fxtwin()
         super().load(stage)
         self.sampler = Sampler(self, self.sample)
         self.sampler.start()
@@ -199,11 +231,33 @@ class OursMD(C.Ours):
     def status(self):
         if self.sampler:
             self.sampler.stop()
+        self.fx_after = self.fxtwin()
         try:
             self.c("who", "events", "off")
         except Exception:   # noqa: BLE001
             pass
         return super().status()
+
+
+FXTWIN_RX = re.compile(r"->\s*(\S+)\s*\((\d+) ok|^breath\s+(\S+)\s.*?\((\d+) ok")
+
+
+def fxtwin_counts(before, after):
+    """per LP1 set name (fx_key): sets our fxtwin rules made during the tour (after - before)"""
+    def tally(st):
+        out = Counter()
+        for line in (st or {}).get("rules", []) + (st or {}).get("feet", []):
+            m = FXTWIN_RX.search(str(line))
+            if m:
+                name, n = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+                k = fx_key(name)
+                if k:
+                    out[k] += int(n)
+        return out
+    if not after:
+        return {}
+    a, b = tally(after), tally(before)
+    return {k: v - b.get(k, 0) for k, v in a.items() if v - b.get(k, 0) > 0}
 
 
 class Lp1MD(C.Lp1):
@@ -344,6 +398,8 @@ def record_side(side, stage, steps, outdir, settle, extra_name):
     res["acts"] = side.sampler.out if side.sampler else []
     res["act_errors"] = side.sampler.errors if side.sampler else 0
     res["marks"] = side.marks
+    if getattr(side, "fx_after", None):   # Fx4 2026-12-03: unlimited per-set counts of ours' LP1 effects
+        res["fxtwin_counts"] = fxtwin_counts(getattr(side, "fx_before", None), side.fx_after)
     res["missiondiff"] = extra_name
     with open(p, "w") as f:
         json.dump(res, f, indent=1)
@@ -728,8 +784,10 @@ def remap_classes(lr, orr):
     return out
 
 
-def compare_ref(lp1, ours, quick=False):
-    """one LP1 reference vs ours -> {(cat, cls, key): stats}"""
+def compare_ref(lp1, ours, quick=False, fx_counts=None):
+    """one LP1 reference vs ours -> {(cat, cls, key): stats}. fx_counts = (ours fxtwin counts, LP1 raw creates): for
+    those effect names the counts are both sides' every create (Fx4: the door's effect_spawned is rate limited and misses
+    parented spawns: sh0003 / ak1502 read "never" while fxtwin counted 5 / 10)"""
     coarse, fine, pairs, ls, os_ = align(lp1, ours)
     lr = remap_classes(lp1[0], ours[0])
     orr = ours[0]
@@ -763,6 +821,16 @@ def compare_ref(lp1, ours, quick=False):
                     "extra_step": step_of(extra[0], ltp) if extra else None,
                     "pos_lp1": (sum(pos_a) / len(pos_a)) if pos_a else None,
                     "pos_ours": (sum(pos_b) / len(pos_b)) if pos_b else None}
+    if fx_counts and fx_counts[0]:
+        oc, lc = fx_counts
+        for k, n in oc.items():
+            key = ("fx", "", k)
+            st = out.setdefault(key, {"n_lp1": 0, "n_ours": 0, "matched": 0, "first_lp1": None, "first_ours": None,
+                                      "offset_med": None, "offset_first": None, "miss_t": [], "extra_t": [],
+                                      "miss_step": None, "extra_step": None, "pos_lp1": None, "pos_ours": None})
+            st["n_ours"] = n
+            st["n_lp1"] = lc.get(k, 0)
+            st["counted"] = "every create (ours fxtwin, LP1 Frida)"
     return out, {"steps_lp1": len(ls), "steps_ours": len(os_), "paired": len(pairs),
                  "duration_lp1": round(max((r[0] for r in lp1[0]), default=l0) - l0, 1),
                  "duration_ours": round(max((r[0] for r in ours[0]), default=o0) - o0, 1)}
@@ -1204,7 +1272,9 @@ def run_stage(stage, args, outdir):
         if r == refs[0]:
             fx_lines = fx
         lp1_n = norm_side(js, "lp1", stage, fx)
-        st, al = compare_ref(lp1_n, ours_n, args.speed != 1.0)
+        oc = ours_js.get("fxtwin_counts") or {}
+        lc = Counter(fx_key(x.get("path")) for x in fx if x.get("k") == "fx") if oc else {}
+        st, al = compare_ref(lp1_n, ours_n, args.speed != 1.0, (oc, lc) if (oc and fx) else None)
         # categories a reference doesn't record (fx / acts before missiondiff): leave them out of that reference
         if not fx:
             st = {k: v for k, v in st.items() if k[0] != "fx"}
@@ -1269,9 +1339,12 @@ def run_stage(stage, args, outdir):
         if it["cat"] == "fx" and fx_family(it["key"]) not in (fam_l & fam_o):
             it["score"] = round(it["score"] * 0.25, 2)
             it["detail"] += " (family %s only on one side: not name-matched)" % fx_family(it["key"])
+    oc = ours_js.get("fxtwin_counts") or {}
     rows = parity_rows(stage)
     for it in items:
         it["stage"] = stage
+        if it["cat"] == "fx" and it["key"] in oc and fx_lines:
+            it["detail"] += " (counts: every create, ours fxtwin / LP1 Frida)"
         k = known(it)
         if k:
             it["known"] = k
