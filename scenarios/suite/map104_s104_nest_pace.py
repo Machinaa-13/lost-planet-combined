@@ -30,3 +30,8 @@ def run(s):
     s.check("children came (8 = 2 nests x 4)", last == 8, steps=steps)
     s.check("never more than one per nest at a time (step of at most 2)", all(d <= 2 for _, d in steps), steps=steps)
     s.check("at least 3 separate ticks", len(steps) >= 3, steps=steps)
+    gaps = [round(b[0] - a[0], 2) for a, b in zip(steps, steps[1:])]
+    s.number("tick_gaps", str(gaps))
+    # LP1 2.8 / 2.8 / 2.8; ours 3.1 / 2.8 / 2.85 (the first tick waits for the nest's wake act to end)
+    s.check("LP1's 2.8 s between the later ticks (2.6..3.0; LP2's own think was 3.03)", all(2.6 <= g <= 3.0 for g in gaps[1:]), gaps=gaps)
+    s.check("first gap under 3.3 s", bool(gaps) and gaps[0] < 3.3, gaps=gaps)

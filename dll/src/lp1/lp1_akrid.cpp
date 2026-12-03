@@ -67,6 +67,10 @@ constexpr uint32_t kMove = 0x400;                 // cUnit +4: moves (lp1_demo.c
 
 Roll_t oRoll;
 int g_models = 1, g_sizes = 1, g_nests = 1, g_ak0b = 0;
+int g_ownTick = 1;                // Map104: [LP1Test] Lp1NestOwnTick (LP2's child act spawns nothing; our 2.8 s tick only)
+long g_lp2ChildActs;              // Map104: LP2 child acts (0x102 step 0) that spawned nothing
+using ChildAct_t = void(__fastcall*)(u8* unit);   // LP2 FUN_00A49520: uAk0E act 0x102 step 0 (plain RET)
+ChildAct_t oChildAct;
 float g_handover = 3.5f;          // Map104: [LP1Test] Lp1NestHandover (s after LP2's last act on the nest; 0 = off)
 float g_interval = 2.8f;
 volatile LONG g_fixed, g_rolled;
@@ -151,6 +155,24 @@ void Ak31Frame(u8* u, double now) {
     if (Rd(u + 0x2354, &after) && after > before) g_ak31Kids += after - before;
 }
 
+// Map104 2026-12-02 (parity s104-TI07, interval): LP2's own uAk0E think runs act 0x102 about every 3.03 s, LP1 one child
+// every 2.8 s. On LP1 stages a type-0 uAk0E's act 0x102 step 0 does what LP2's does on success (pulse motion 1, +0xCC0
+// |= 0x100, next step) without generateChild; the children come from NestFrame's 2.8 s tick alone.
+void __fastcall hkChildAct(u8* u) {
+    uintptr_t vt = 0; u8 type = 0xFF, step = 0xFF, d4 = 0;
+    if (g_nests > 0 && g_ownTick && Lp1BossStageUp() && Rd(u, &vt) && vt == kVtAk0E && Rd(u + 0x2350, &type) && type == 0 &&
+        Rd(u + 0x1B, &step) && step == 0 && Rd(u + 0x1E, &d4) && d4 != 0xD4) {
+        float speed = 1.f;
+        Rd(u + 0xD4C, &speed);
+        SafePlay(u, 1, 4.f, speed);
+        uint32_t st = 0;
+        if (Rd(u + 0xCC0, &st)) { __try { *(uint32_t*)(u + 0xCC0) = st | 0x100; *(u8*)(u + 0x1B) = 1; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+        g_lp2ChildActs++;
+        return;
+    }
+    oChildAct(u);
+}
+
 void NestFrame(u8* u, uintptr_t vt, double now) {
     uint32_t f = 0, d80 = 0, act = 0;
     u8* target = nullptr;
@@ -166,10 +188,14 @@ void NestFrame(u8* u, uintptr_t vt, double now) {
         __try { *(u8**)(u + 0x1194) = nullptr; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
         target = nullptr;
     }
-    if (!Rd(u + 0x1194, &target) || target) return;                                    // LP2's think has it
-    if (((act >> 8) & 0xFFFF) != 0) { n.lp2Act = now; return; }                        // busy: act / mode not 0 / 0
     u8 type = 0;
     Rd(u + 0x2350, &type);                                                             // mGeneratorType (both classes)
+    // Map104 2026-12-02: with LP1's own tick (hkChildAct) a type-0 uAk0E's children are ours, target or not (LP1: one
+    // every 2.8 s either way), and LP2's (now empty) child act 0x102 doesn't count as busy.
+    bool own = g_ownTick && vt == kVtAk0E && type == 0;
+    if (!Rd(u + 0x1194, &target) || (target && !own)) return;                         // LP2's think has it
+    bool childAct = own && ((act >> 8) & 0xFFFF) == 0x0102;
+    if (((act >> 8) & 0xFFFF) != 0 && !childAct) { n.lp2Act = now; return; }       // busy: act / mode not 0 / 0
     // Akfix 2026-11-24: LP1's uAk0D think (cThinkEmAk0D 0x006E7400) asks for the batch (2, 0) only for types 1 / 2;
     // a type-0 uAk0D runs act 0x102 (LP1 FUN_0076DE20 = LP2 FUN_00A45310): one child, then up to 4 per act, and the
     // think asks again. s223 group 30 (2 uAk0D, type 0), measured in Parity's LP1 run: one child per nest every
@@ -210,7 +236,7 @@ void NestFrame(u8* u, uintptr_t vt, double now) {
     // Our tick on top made two at once (tour: 56.0 / 59.2 x2 / 62.2; LP2m 0.03 / 3.16 x2 / 6.13; LP1 one every 2.8 s).
     // So while LP2's think is acting on the nest (any act within [LP1Test] Lp1NestHandover s, default 3.5) our tick
     // stays out; the wake child (n.last < 0) and nests LP2 leaves alone are unchanged.
-    if (n.last >= 0 && n.lp2Act >= 0 && now - n.lp2Act < g_handover) return;
+    if (!g_ownTick && n.last >= 0 && n.lp2Act >= 0 && now - n.lp2Act < g_handover) return;
     if (n.last >= 0) {
         // After the first child, LP1 goes on without a target only for nests with userData[0] = 0, or while you are
         // within userData[0] cm (XZ) of the nest: s104 group 1 (ud0 0) fills to its 4, group 5 (ud0 10..18 m) stays at
@@ -433,6 +459,7 @@ void Lp1AkridInstall() {
     g_ak0b = GetPrivateProfileIntW(L"LP1Test", L"Lp1AkridAk0B", 0, ini.c_str());
     g_sizes = GetPrivateProfileIntW(L"LP1Test", L"Lp1AkridSizes", 1, ini.c_str());
     g_nests = GetPrivateProfileIntW(L"LP1Test", L"Lp1Nests", 1, ini.c_str());
+    g_ownTick = GetPrivateProfileIntW(L"LP1Test", L"Lp1NestOwnTick", 1, ini.c_str());   // Map104 2026-12-02
     {   // Map104 2026-12-02
         wchar_t hv[32] = {0};
         GetPrivateProfileStringW(L"LP1Test", L"Lp1NestHandover", L"3.5", hv, 32, ini.c_str());
@@ -454,6 +481,8 @@ void Lp1AkridInstall() {
     g_trickleRest = (float)_wtof(iv);
     if (g_sizes > 0)
         HookCode((void*)kRoll, (void*)hkRoll, (void**)&oRoll, "Akrid size roll 0x00B15180 (uAk0B: LP1 never rolls, Kin2)");
+    if (g_nests > 0 && g_ownTick)   // Map104 2026-12-02
+        HookCode((void*)0x00A49520, (void*)hkChildAct, (void**)&oChildAct, "uAk0E child act 0x102 step 0 0x00A49520 (LP1's 2.8 s tick only, Map104)");
     Lp1MissionAddHook(&kHook);
     std::string t = Lp1AkridTables();
     Log("lp1 akrid: [LP1Test] Lp1AkridModels=%d Lp1AkridAk0B=%d (tables: %s) Lp1AkridSizes=%d Lp1Nests=%d interval %.1f s Lp1IceLight=%d Lp1IceAlpha=%d Lp1IceCore=%d",
