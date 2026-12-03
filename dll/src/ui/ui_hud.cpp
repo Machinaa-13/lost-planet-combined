@@ -72,7 +72,8 @@ struct HudSettings {
     int plates = 2;           // Nameplates 2026-11-28: [UI] PartnerNames 0 Off / 1 Aimed / 2 Always (names over partners)
     std::string hide;         // HudHide: other Flash movie classes our HUD replaces (",uBattleMessage,..." form)
     bool lp1Boss = true;      // HudFeel 2026-12-02: [UI] Lp1BossBar: LP1 stages draw LP1's boss gauge (bottom centre, yellow)
-    bool lp1BossName = true;  // [UI] Lp1BossName: the boss's name over it (LP1 shows none; Chris 2026-11-06 wanted the name)
+    bool lp1BossName = true;  // [UI] Lp1BossName: the boss's name over it (LP1 shows none; Chris 2026-11-06 / 2026-12-02: keep it)
+    bool lp1NoMessage2 = true;  // HudFeel 2026-12-02: [UI] Lp1HideMessage2: LP2's uMessage2 numbers ("+500" at a data post) not drawn on LP1 stages
 } S;
 
 enum Movie { MLife, MWeapon, MTarget, MScope, MScope2, MRader, MOther, MCampaign, MOnline, MArea3_1, MTrainScope,
@@ -1973,6 +1974,7 @@ float DrawLp1BossGauge(const char* name, float cur, float max, Lp1Gauge& g, floa
     if (name && name[0] && S.lp1BossName) HText(Font::Small, ImVec2(x, py0 - FontSize(Font::Small) - Px(4)), col::Ice, name, Px(2.f));
     return py0;
 }
+unsigned g_msg2Skipped;   // door hud.lp1Message2Skipped: uMessage2 draws left out on LP1 stages
 bool g_lp1BossShown;      // door hud.lp1Boss: LP1's gauge drawn last frame
 bool g_lp2BossSkipped;    // door hud.lp2BossSkipped: LP2's own boss / area gauge left out on an LP1 stage
 
@@ -2157,6 +2159,7 @@ void HudReloadSettings() {
     S.contrast = IniInt(L"UI", L"HudContrast", 0) != 0;
     S.lp1Boss = IniInt(L"UI", L"Lp1BossBar", 1) != 0;       // HudFeel 2026-12-02
     S.lp1BossName = IniInt(L"UI", L"Lp1BossName", 1) != 0;
+    S.lp1NoMessage2 = IniInt(L"UI", L"Lp1HideMessage2", 1) != 0;
     std::string r = IniStr(L"UI", L"HudReticle", "Cross");
     S.reticle = !_stricmp(r.c_str(), "Dot") ? 1 : !_stricmp(r.c_str(), "Circle") ? 2 : !_stricmp(r.c_str(), "Off") ? 3 : 0;
     S.calm = IniInt(L"UI", L"HudReduceFlashing", 0) != 0;
@@ -2250,6 +2253,10 @@ bool HudFlashDraw(void* movie) {  // ui_game.cpp's Flash draw hook: true = skip 
     int i = MovieIndex(movie);
     if (i < 0) {  // another movie: note it (class, last draw); hide the ones our HUD replaces ([UI] HudHide)
         SeenMovie* e = Seen(movie, true);
+        // HudFeel 2026-12-02 (m01-HU11): the white "+500" over you at a data post capture is LP2's uMessage2 (gone with
+        // HudHide=uMessage2, still there with uBattleMessage / uIdCutIn hidden; work\scratch\hudfeel\plus500_cmp.png);
+        // LP1 shows no number (T-ENG just counts up), so on LP1 stages it isn't drawn
+        if (S.on && S.lp1NoMessage2 && !strcmp(e->cls, "uMessage2") && EnemyNamesLp1Context()) { g_msg2Skipped++; return true; }
         if (!S.on || S.hide.empty()) return false;
         char name[44];
         sprintf_s(name, ",%s,", e->cls);
@@ -2398,6 +2405,7 @@ int UiHudPlates(int what) {
         case 6: return g_rayTest;
         case 7: return g_lp1BossShown && Now() - g_bossTick < 300;     // HudFeel 2026-12-02: LP1's boss gauge on screen
         case 8: return g_lp2BossSkipped && Now() - g_bossTick < 300;   // HudFeel: LP2's own gauge left out on an LP1 stage
+        case 9: return (int)g_msg2Skipped;                              // HudFeel: uMessage2 draws skipped on LP1 stages
         default: return 0;
     }
 }

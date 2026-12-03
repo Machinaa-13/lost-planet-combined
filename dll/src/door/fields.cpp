@@ -131,6 +131,7 @@ bool GetHudPlatesMode(double* v) { *v = UiHudPlates(5); return true; }
 bool GetHudRayTest(double* v) { *v = UiHudPlates(6); return true; }
 bool GetHudLp1Boss(double* v) { *v = UiHudPlates(7); return true; }   // HudFeel 2026-12-02
 bool GetHudLp2BossSkipped(double* v) { *v = UiHudPlates(8); return true; }
+bool GetHudLp1Msg2(double* v) { *v = UiHudPlates(9); return true; }   // HudFeel 2026-12-02
 bool SetHudRayTest(double v) { if (v) UiHudRayTest(); return true; }
 bool GetUiPostCard(double* v) { *v = TabCardVisible() ? 1 : 0; return true; }
 bool SetUiPostCard(double v) { return TabCardTest(v); }
@@ -472,6 +473,7 @@ const Field kFields[] = {
     {"hud.platesMode", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: [UI] PartnerNames 0 Off / 1 Aimed / 2 Always", GetHudPlatesMode, NoSet},
     {"hud.lp1Boss", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP1's boss gauge (bottom centre) drawn now (new HUD, LP1 stage)", GetHudLp1Boss, NoSet},
     {"hud.lp2BossSkipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP2's own boss / area gauge is up but left out (LP1 stage)", GetHudLp2BossSkipped, NoSet},
+    {"hud.lp1Message2Skipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP2 uMessage2 draws (the \"+500\" at a data post) left out on LP1 stages so far", GetHudLp1Msg2, NoSet},
     {"hud.rayTest", nullptr, 0, T::Fn, 0, 1, true, "ui", "Nameplates 2026-11-28: write 1 = one sight ray (the nameplates' wall test) from 1 m above you to 4 m below; read 1 blocked / 0 clear / -1 failed / -9 not run", GetHudRayTest, SetHudRayTest},
     {"ui.objective", nullptr, 0, T::Fn, -1, 69, true, "ui", "current objective: LP2 = its number (PDA +0x1BE4, MsgGJ 0x684+n, -1 none), LP1 = the current step row; write (LP2 test) = set the PDA number as LP2's radio window does (Brief 2026-11-07)", GetUiObjective, SetUiObjective},
     {"ui.objectiveSince", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "seconds since the current objective changed (-1 never; the UPDATED pulse shows for 8 s) (Brief 2026-11-07)", GetUiObjectiveSince, NoSet},
