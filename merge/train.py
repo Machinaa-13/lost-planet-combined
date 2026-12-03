@@ -622,6 +622,17 @@ class Train:
         self.flaky = []          # this train's flakes: (scenario, first copy, retry copy)
         self.durations = None
         self.stats.update(shard_runs=0, retries=0, flakes=0, units_cached=0)
+        # Turbo2 2026-12-02: exact phase times (trainstats.py), quarantined scenarios (flaketrack.py), light copies
+        self.phases = []
+        self.quarantine_hits = []
+        self._light = []
+        self.quarantine = set()
+        if not getattr(a, "no_quarantine", False):
+            try:
+                import flaketrack
+                self.quarantine = flaketrack.quarantined(flaketrack.update())
+            except Exception as e:  # noqa: BLE001
+                self.warns.append("flaketrack: %s" % e)
 
     # -- bookkeeping
     def say(self, s):
@@ -636,13 +647,18 @@ class Train:
             self.stage = stage
         _write_json(STATUS, {"pid": os.getpid(), "id": self.id, "started": datetime.datetime.fromtimestamp(
             self.t0).isoformat(timespec="seconds"), "stage": self.stage, "main": self.main,
-            "members": [{"name": m.name, "branch": m.branch, "sha": m.sha, "status": m.status} for m in self.members]})
+            "members": [{"name": m.name, "branch": m.branch, "sha": m.sha, "status": m.status} for m in self.members],
+            # Turbo2: what --speculate needs
+            "phase": (self.phases[-1]["name"] if getattr(self, "phases", None) and self.phases[-1].get("end") is None
+                      else None), "copies": self.copies, "tip": (self.active()[-1].merge if self.active() else None)})
         self.save()
 
     def save(self):
         res = {"id": self.id, "main": self.main, "verdict": self.verdict, "stage": self.stage, "copies": self.copies,
                "seconds": round(time.time() - self.t0, 1), "members": [m.d() for m in self.members],
-               "stats": self.stats, "warnings": self.warns, "args": {k: v for k, v in vars(self.a).items()}}
+               "stats": self.stats, "warnings": self.warns, "args": {k: v for k, v in vars(self.a).items()},
+               "phases": getattr(self, "phases", []), "quarantined": sorted(getattr(self, "quarantine", set())),
+               "quarantine_hits": getattr(self, "quarantine_hits", []), "light_copies": getattr(self, "_light", [])}
         if self.active():
             res["tip"] = self.active()[-1].merge
         _write_json(os.path.join(self.out, "train.json"), res)
@@ -651,6 +667,7 @@ class Train:
     def step(self, title):
         ml.check_stop(title)
         self.status(title)
+        self.phase_mark(title)
         self.say("\n==== %s" % title)
 
     # -- merging
@@ -902,6 +919,8 @@ class Train:
         import pool
         a = self.a
         want = max(1, int(getattr(a, "shards", 1) or 1))
+        nlight = max(0, int(getattr(a, "light_shards", 0) or 0))   # Turbo2: extra light copies (novisual only)
+        want += nlight
         # Pipeline2 2026-12-02: the machine-wide copy budget (pool.py slot). The train reserves its shards' slots for
         # its whole run: teammates' NEW starts wait while it still needs them, its own starts go first. Running copies
         # are never closed, so when the budget is full the shard starts wait for teammates' copies to end (median
@@ -941,6 +960,8 @@ class Train:
             if self._take(c, pool.running()):
                 copies.append(c)
         self.copies = copies
+        if nlight and len(copies) > 1:   # Turbo2: the last ones (never --copy, which runs the install steps)
+            self._light = copies[-min(nlight, len(copies) - 1):]
         self.say("  smoke copies: %s (%d shard(s)%s)" % (", ".join("game\\" + c for c in copies), len(copies),
                                                         "" if len(copies) >= want else ", %d asked" % want))
         try:   # Pipeline2: hold these slots for the train (released in release_copies or when this process ends)
@@ -1156,6 +1177,25 @@ class Train:
             shutil.rmtree(out)
         return fails
 
+    def stops_for(self, commit):
+        """Turbo2: --stops as given; --full-stops: all 5; else smoke.pick_stops on the TIP's diff against main (one
+        stop set for the whole train, so the bisect's prefixes run the same stops and reuse their results)."""
+        import smoke
+        if self.a.stops:
+            return self.a.stops
+        if getattr(self.a, "full_stops", False):
+            return smoke.DEFAULT_STOPS
+        if not hasattr(self, "_stops"):
+            act = self.active()
+            tip = act[-1].merge if act and act[-1].merge else commit
+            try:
+                files = ml.git(ml.WORK, "diff", "--name-only", "--no-renames", self.main, tip).splitlines()
+                self._stops, why = smoke.pick_stops(files)
+            except Exception as e:  # noqa: BLE001
+                self._stops, why = smoke.DEFAULT_STOPS, "couldn't read the diff (%s): all stops" % e
+            self.say("  level stops: %s (%s)" % (self._stops, why))
+        return self._stops
+
     def _sha_of(self, branch):
         m = next((x for x in self.members if x.branch == branch), None)
         return m.sha if m else None
@@ -1240,8 +1280,9 @@ class Train:
         tags = self.scenario_tags()
         data = "|".join(["%s:%s" % (m.branch, c) for m in self.members_in(commit) for c in m.data] +
                         ["%s:manual:%s" % (m.branch, c) for m in self.members_in(commit) for c in m.manual])
-        stops = [s.strip() for s in (self.a.stops or smoke.DEFAULT_STOPS).split(",") if s.strip()]
-        key = ("smoke-%s|%s|%s|%s|%s" % (kind, self.a.copy, self.a.stops or smoke.DEFAULT_STOPS, tags, data), tree)
+        stops_s = self.stops_for(commit)
+        stops = [s.strip() for s in stops_s.split(",") if s.strip()]
+        key = ("smoke-%s|%s|%s|%s|%s" % (kind, self.a.copy, stops_s, tags, data), tree)
         if only is None:
             if key in self.memo:
                 return self.memo[key]
@@ -1274,6 +1315,18 @@ class Train:
         else:
             force_all = False
         ukey = lambda u: (kind, tree, data, u)  # noqa: E731
+        if not force_all and not getattr(self.a, "no_unit_cache", False):   # Turbo2: passes that outlive a train
+            uc = unit_cache_get()
+            reused = []
+            for u in ["stop:" + s for s in stops] + ["scen:" + f for f in scens]:
+                k = ukey(u)
+                if k not in self.unit and unit_key(k) in uc:
+                    self.unit[k] = (True, "")
+                    reused.append("%s (%s)" % (u, uc[unit_key(k)].get("by")))
+            if reused:
+                self.stats["units_reused"] = self.stats.get("units_reused", 0) + len(reused)
+                self.say("  smoke %s of %s: %d pass(es) reused from unit-cache.json (same tree + data): %s" % (
+                    kind, tree[:7], len(reused), ", ".join(reused)[:400]))
         todo_stops = [s for s in stops if force_all or ukey("stop:" + s) not in self.unit]
         todo_scens = [f for f in scens if force_all or ukey("scen:" + f) not in self.unit]
         cached = len(stops) + len(scens) - len(todo_stops) - len(todo_scens)
@@ -1292,6 +1345,13 @@ class Train:
             r = self.unit.get(ukey(u))
             if r and not r[0]:
                 fails[u] = r[1]
+        try:   # Turbo2: this tree's passes for a later run (the next train after a speculation, a re-run)
+            unit_cache_put({unit_key(ukey(u)): (True, ("spec " if isinstance(self, SpecTrain) else "train ") + self.id)
+                            for u in ["stop:" + s for s in stops] + ["scen:" + f for f in scens]
+                            if self.unit.get(ukey(u)) and self.unit[ukey(u)][0] and u not in
+                            ["scen:" + q for q in self.quarantine_hits]})
+        except Exception as e:  # noqa: BLE001
+            self.say("  WARN unit-cache.json: %s" % e)
         res = (set(fails), fails)
         if only is None:
             self.memo[key] = res
@@ -1318,6 +1378,7 @@ class Train:
         sm.scenario_tree = self.a.wt
         sm.claimant = CLAIMANT
         sm.tag = "[%s] " % copy
+        sm.run_args = list(getattr(self, "run_args", []))   # Turbo2 (trainbench)
         return sm
 
     def _run_smokes(self, jobs):
@@ -1352,6 +1413,315 @@ class Train:
         return out
 
     def run_sharded(self, commit, kind, tree, data, stage, stops, scens, tags):
+        """Turbo2 2026-12-02: the shared-queue round (run_pulled) unless --static-shards (Pipeline's fixed shards)."""
+        if getattr(self.a, "static_shards", False):
+            return self.run_sharded_static(commit, kind, tree, data, stage, stops, scens, tags)
+        return self.run_pulled(commit, kind, tree, data, stage, stops, scens, tags)
+
+    def classify(self, stage, files):
+        """{file: visual?} of the staged suite (run.py --list --classify); everything visual when unknown"""
+        import subprocess
+        key = ("cls", stage)
+        if key not in self.scen_lists:
+            out = {}
+            try:
+                r = subprocess.run([sys.executable, os.path.join(stage, "scenarios", "run.py"),
+                                    os.path.join(stage, "scenarios", "suite"), "--list", "--classify"],
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=stage,
+                                   creationflags=0x08000000)
+                for x in json.loads((r.stdout or "").strip().splitlines()[-1]):
+                    out[x["file"]] = bool(x["visual"])
+            except Exception:  # noqa: BLE001  (an older run.py: no --classify)
+                pass
+            self.scen_lists[key] = out
+        cl = self.scen_lists[key]
+        return {f: cl.get(f, True) for f in files}
+
+    def run_pulled(self, commit, kind, tree, data, stage, stops, scens, tags):
+        """Turbo2 2026-12-02: one round = one shared queue folder (scenarios\\run.py --pull). Every copy of the train
+        starts once and pulls the next scenario when it is free, longest first (by past medians): no copy waits for a
+        slow shard any more (train 20261202-154834: 6,500 s of idle tails in its first round). Copy 0 does the level
+        stops first. A copy that wedges (run.py exit 4: a warp / settle timeout with no game updates) gives its
+        current scenario's result and is restarted fresh while the queue still has work; one that can't start is left
+        out and the others carry on. Light copies (--light-shards) start in light mode and take only novisual items.
+        Every failed scenario is then retried once on a freshly started copy (retry_pulled: no batches), except
+        quarantined ones (merge\\flaketrack.py): their failure is a WARN."""
+        import threading
+        build = self.build_dirs(tree)[kind]
+        if self.durations is None:
+            self.durations = scenario_durations()
+        t0 = time.time()
+        ukey = lambda u: (kind, tree, data, u)  # noqa: E731
+        first = {}
+        copies = self.acquire_copies()
+        if not copies:
+            raise Abort("no smoke copy could start (left out: %s)" % ", ".join(self.bad_copies))
+        self._rounds = getattr(self, "_rounds", 0) + 1
+        qdir = os.path.join(self.out, "q%02d-%s-%s" % (self._rounds, kind, tree[:7]))
+        import shutil
+        if os.path.isdir(qdir):
+            shutil.rmtree(qdir, ignore_errors=True)
+        os.makedirs(qdir)
+        vis = self.classify(stage, scens) if self.light_copies() else {f: True for f in scens}
+        order = sorted(scens, key=lambda f: -self.durations.get(f, 60.0))
+        for i, f in enumerate(order):
+            with open(os.path.join(qdir, "%04d_%s_%s.todo" % (i, "v" if vis.get(f, True) else "n", f)), "w") as fh:
+                fh.write(f)
+        lock = threading.Lock()
+        pend_stops = list(stops)
+        light = set(self.light_copies())
+        self.say("  smoke %s of %s: %d stop(s) + %d scenario(s) in one queue (%s; ~%d s by past medians) pulled by %d "
+                 "copies (%s)" % (kind, commit[:7], len(stops), len(scens), os.path.basename(qdir),
+                                  sum(self.durations.get(f, 60.0) for f in scens), len(copies), ", ".join(
+                                      c + (" light" if c in light else "") for c in copies)))
+        self.phase_mark("round %s %s: %d scenarios on %d copies" % (kind, tree[:7], len(scens), len(copies)))
+
+        def left():
+            try:
+                return [f for f in os.listdir(qdir) if f.endswith(".todo")]
+            except OSError:
+                return []
+
+        def worker(copy):
+            nonlocal pend_stops
+            starts = 0
+            while True:
+                with lock:
+                    st = pend_stops if copy not in light else []
+                    if st:
+                        pend_stops = []
+                todo = [f for f in left() if copy not in light or f.split("_", 2)[1] == "n"]
+                if not st and not todo:
+                    return
+                if starts >= 3:
+                    self.say("  game\\%s: started 3 times this round: leaving the rest to the other copies" % copy)
+                    with lock:
+                        pend_stops = pend_stops + st
+                    return
+                starts += 1
+                sm = self._shard_smoke(copy, build, st, [], stage, "%s pull %s" % (tags or "stops", os.path.basename(
+                    qdir)), commit, data, fresh=copy in light)
+                sm.pull = qdir
+                sm.light = copy in light
+                sm.scenarios = (tags or "queue") if (todo or not st) else None
+                sm.run_context = "train %s %s first" % (self.id, tree[:12])
+                try:
+                    rc = sm.run()
+                except Exception as e:  # noqa: BLE001
+                    rc = 2
+                    sm.res["reason"] = "smoke died: %s: %s" % (type(e).__name__, e)
+                    try:
+                        sm.quit()
+                    except Exception:  # noqa: BLE001
+                        pass
+                sm.res["events"] = sm.events
+                with lock:
+                    self.stats["shard_runs"] += 1
+                    _write_json(os.path.join(self.out, "smoke-%s-%s-%s%s.json" % (
+                        kind, tree[:7], copy, "" if starts == 1 else "-%d" % starts)), sm.res)
+                    self.say(sm.summary())
+                    if sm.warm and rc != 2:
+                        try:
+                            import warm
+                            warm.touch(sm.copy, data=repr(data))
+                        except Exception:  # noqa: BLE001
+                            pass
+                    if rc == 2:
+                        self.bad_copies.append(copy)
+                        self.warns.append("game\\%s couldn't run a smoke (%s): left out of this train" % (
+                            copy, sm.res.get("reason") or sm.res.get("verdict")))
+                        self.say("  game\\%s couldn't run (%s): left out; the queue goes on with the others" % (
+                            copy, sm.res.get("reason") or sm.res.get("verdict")))
+                        pend_stops = pend_stops + list(sm.stops)
+                        return
+                    self._take_results(sm, ukey, first)
+                    wedged = [s_.get("wedged") for s_ in sm.res.get("stops", []) if s_.get("wedged")]
+                if wedged:
+                    self.stats["wedged"] = self.stats.get("wedged", 0) + 1
+                    self.say("  game\\%s WEDGED (%s): restarting it fresh for the rest of the queue" % (
+                        copy, wedged[0].get("why")))
+                    continue
+                if not left():
+                    return
+                # the copy ended its run.py with items left (STOP, or it died): one more start if items remain
+
+        for rnd in range(3):
+            copies = self.acquire_copies()
+            if not copies:
+                raise Abort("smoke couldn't run on any copy (%s): not a branch's fault, nothing dropped" % (
+                    ", ".join(self.bad_copies)))
+            if not [c for c in copies if c not in light]:   # only light copies left: they take every item now
+                light.clear()
+                for f in left():
+                    if f.split("_", 2)[1] == "v":
+                        os.rename(os.path.join(qdir, f), os.path.join(qdir, f.replace("_v_", "_n_", 1)))
+            th = []
+            for c in copies:
+                t = threading.Thread(target=worker, args=(c,), daemon=True)
+                t.start()
+                th.append(t)
+                time.sleep(2.0)   # start_copy calls a few seconds apart
+            for t in th:
+                t.join()
+            ml.check_stop("smoke")
+            # items a copy took and never finished (run.py itself died mid-scenario): back into the queue
+            stuck = [f for f in os.listdir(qdir) if f.endswith(".run")]
+            for f in stuck:
+                os.rename(os.path.join(qdir, f), os.path.join(qdir, f.split(".")[0] + ".todo"))
+            if stuck:
+                self.say("  %d scenario(s) were taken by a copy that died: back into the queue" % len(stuck))
+            if not left() and not pend_stops:
+                break
+            self.say("  queue not empty after pass %d (%d item(s), %d stop(s)): once more" % (
+                rnd + 1, len(left()), len(pend_stops)))
+        if left() or pend_stops:
+            raise Abort("smoke round couldn't finish (%d scenario(s) / %d stop(s) left; copies left out: %s): not a "
+                        "branch's fault, nothing dropped" % (len(left()), len(pend_stops), ", ".join(self.bad_copies)))
+        self.phase_mark(None)
+        failed = [f for f in scens if ukey("scen:" + f) in self.unit and not self.unit[ukey("scen:" + f)][0]]
+        failed = self.quarantine_filter(failed, ukey)
+        if failed and not getattr(self.a, "no_retry", False):
+            self.retry_pulled(commit, kind, tree, data, stage, build, failed, first, ukey)
+        self.stats["smokes"] += 1
+        self.stats["smoke_s"] += time.time() - t0
+
+    def light_copies(self):
+        return list(getattr(self, "_light", []) or [])
+
+    def quarantine_filter(self, failed, ukey):
+        """Turbo2: failed scenarios that merge\\flaketrack.py has quarantined don't block: ok with a WARN, no retry."""
+        q = getattr(self, "quarantine", set())
+        keep = []
+        for f in failed:
+            if f in q:
+                det = self.unit[ukey("scen:" + f)][1]
+                self.unit[ukey("scen:" + f)] = (True, "")
+                self.quarantine_hits.append(f)
+                self.warns.append("quarantined %s failed (non-blocking; flaketrack.py report): %s" % (f, det[:200]))
+                self.say("  QUARANTINED %s failed: non-blocking (no retry; merge\\flaketrack.py report)" % f)
+            else:
+                keep.append(f)
+        return keep
+
+    def retry_pulled(self, commit, kind, tree, data, stage, build, failed, first, ukey):
+        """Turbo2: the failed scenarios once more, each on a freshly started copy, pulled by every copy of the train
+        (no batches: a copy that is done takes the next one at once; another copy than the one it failed on when
+        there is one). A pass then = a flake (flakes.json + flaketrack); a second failure counts."""
+        import threading
+        copies = self.acquire_copies()
+        light = set(self.light_copies())
+        vis = self.classify(stage, failed) if light else {f: True for f in failed}
+        queue = sorted(failed, key=lambda f: -self.durations.get(f, 60.0))
+        lock = threading.Lock()
+        self.say("  retry: %d failed scenario(s) once more, each on a fresh start, pulled by %d copies: %s" % (
+            len(failed), len(copies), ", ".join(failed)))
+        self.phase_mark("retries %s: %d" % (tree[:7], len(failed)))
+
+        def take(copy):
+            with lock:
+                ok = [f for f in queue if (copy not in light or not vis.get(f, True))]
+                pick = [f for f in ok if first.get(f, {}).get("copy") != copy] or (ok if len(copies) == 1 else [])
+                if not pick and ok and all(first.get(f, {}).get("copy") == copy for f in ok):
+                    # only this copy's own failures are left: take one if no other copy can (all busy is fine)
+                    others = [c for c in copies if c != copy and c not in self.bad_copies]
+                    pick = ok if not others else []
+                if not pick:
+                    return None
+                queue.remove(pick[0])
+                return pick[0]
+
+        def worker(copy):
+            idle = 0
+            while True:
+                f = take(copy)
+                if f is None:
+                    with lock:
+                        if not queue:
+                            return
+                    idle += 1
+                    if idle > 600:   # only items for another copy left for 10 min: take them anyway
+                        with lock:
+                            if queue:
+                                f = queue.pop(0)
+                    if f is None:
+                        time.sleep(1.0)
+                        continue
+                sm = self._shard_smoke(copy, build, [], [f], stage, "retry %s" % f, commit, data, fresh=True)
+                sm.light = copy in light
+                sm.run_context = "train %s %s retry" % (self.id, tree[:12])
+                try:
+                    rc = sm.run()
+                except Exception as e:  # noqa: BLE001
+                    rc = 2
+                    sm.res["reason"] = "smoke died: %s" % e
+                sm.res["events"] = sm.events
+                v = None
+                for st in sm.res.get("stops", []):
+                    for r in st.get("results") or []:
+                        if r.get("scenario") == f:
+                            v = r.get("verdict")
+                with lock:
+                    self.stats["retries"] += 1
+                    _write_json(os.path.join(self.out, "retry-%s-%s-%s.json" % (kind, tree[:7], os.path.splitext(f)[0])),
+                                sm.res)
+                    if rc == 2 or v is None:
+                        self.say("  retry %s on game\\%s: couldn't run (%s): the first result counts" % (
+                            f, copy, sm.res.get("reason") or sm.res.get("verdict")))
+                        if rc == 2:
+                            self.bad_copies.append(copy)
+                            return
+                        continue
+                    retry = {"verdict": v, "copy": copy}
+                    record_flake(self.id, tree, f, first.get(f, {}), retry)
+                    if v in ("PASS", "XPASS", "XFAIL"):
+                        self.unit[ukey("scen:" + f)] = (True, "")
+                        self.stats["flakes"] += 1
+                        self.flaky.append((f, first.get(f, {}).get("copy"), copy))
+                        self.say("  FLAKY %s: %s on game\\%s, %s on a fresh game\\%s -> counts as passed" % (
+                            f, first.get(f, {}).get("verdict"), first.get(f, {}).get("copy"), v, copy))
+                    else:
+                        old = self.unit[ukey("scen:" + f)][1]
+                        self.unit[ukey("scen:" + f)] = (False, old + "; again %s on a fresh game\\%s" % (v, copy))
+                        self.say("  retry %s: %s again on a fresh game\\%s -> counts" % (f, v, copy))
+
+        th = [threading.Thread(target=worker, args=(c,), daemon=True) for c in copies]
+        for t in th:
+            t.start()
+            time.sleep(2.0)
+        for t in th:
+            t.join()
+        self.phase_mark(None)
+
+    def phase_mark(self, name):
+        """Turbo2: exact phase times into train.json 'phases' (trainstats.py reads them): name = a new phase starts
+        (the open one ends), None = the open one ends."""
+        ph = self.__dict__.setdefault("phases", [])
+        now_t = time.time()
+        if ph and ph[-1].get("end") is None:
+            ph[-1]["end"] = round(now_t - self.t0, 1)
+            ph[-1]["s"] = round(ph[-1]["end"] - ph[-1]["start"], 1)
+        if name:
+            ph.append({"name": name, "start": round(now_t - self.t0, 1), "end": None})
+        if type(self) is Train and name and name.startswith("retries") and getattr(self.a, "speculate_next", False):
+            self.spawn_speculation()
+
+    def spawn_speculation(self):
+        """Turbo2: --speculate-next: when this train reaches its retries, start `gate.py --speculate` (detached, no
+        window) for the next train on spare copies. Once per train."""
+        if getattr(self, "_spec_spawned", False):
+            return
+        self._spec_spawned = True
+        import subprocess
+        try:
+            log = open(os.path.join(self.out, "speculate.log"), "w", encoding="utf-8")
+            subprocess.Popen([sys.executable, os.path.join(ml.HERE, "gate.py"), "--speculate"] +
+                             (["--queue-only"] if getattr(self.a, "queue_only", False) else []),
+                             stdout=log, stderr=subprocess.STDOUT, cwd=ml.WORK, creationflags=0x08000000)
+            self.say("  speculation for the next train started (speculate.log)")
+        except Exception as e:  # noqa: BLE001
+            self.say("  WARN speculation not started: %s" % e)
+
+    def run_sharded_static(self, commit, kind, tree, data, stage, stops, scens, tags):
         """Runs these level stops + scenarios of commit over the train's copies at once (shard 0 does the stops),
         retries every failed scenario once on a freshly started copy, records the results per stop / scenario in
         self.unit. A copy that can't start is left out and its share is run again on the others; when none can
@@ -1521,6 +1891,13 @@ class Train:
         for d in dirs[KEEP_BUILDS:]:
             shutil.rmtree(d, ignore_errors=True)
         keep = {os.path.basename(d) for d in dirs[:KEEP_BUILDS]}
+        disk = _read_json(CACHE, {}) or {}   # Turbo2: another process (a speculation) may have added trees
+        for t, v in disk.items():
+            if t not in self.cache:
+                self.cache[t] = v
+            else:
+                for k2, v2 in v.items():
+                    self.cache[t].setdefault(k2, v2)
         self.cache = {t: v for t, v in self.cache.items() if t[:12] in keep or t in self.cache_recent()}
         _write_json(CACHE, self.cache)
 
@@ -1764,6 +2141,176 @@ class Train:
 
 class Abort(Exception):
     pass
+
+
+# ---------------------------------------------------------------- Turbo2 2026-12-02: results that outlive a train
+UNIT_CACHE = os.path.join(TRAIN_DIR, "unit-cache.json")   # "kind|tree|data|unit" -> {ok, at, t, by}
+UNIT_TTL = 6 * 3600
+SPEC_STATUS = os.path.join(TRAIN_DIR, "spec-current.json")
+
+
+def unit_cache_get():
+    c = _read_json(UNIT_CACHE, {}) or {}
+    t = time.time()
+    return {k: v for k, v in c.items() if t - v.get("t", 0) < UNIT_TTL}
+
+
+def unit_cache_put(rows):
+    """rows: {key: (ok, by)}. Only passes are kept (a failure is always run again). Read-modify-write: a train and a
+    speculation may both write; the newest file wins per key."""
+    if not rows:
+        return
+    c = unit_cache_get()
+    t = time.time()
+    for k, (ok, by) in rows.items():
+        if ok:
+            c[k] = {"ok": True, "at": now(), "t": t, "by": by}
+    _write_json(UNIT_CACHE, c)
+
+
+def unit_key(u):
+    kind, tree, data, unit = u
+    return "%s|%s|%s|%s" % (kind, tree, data, unit)
+
+
+class SpecTrain(Train):
+    """Turbo2: the next train, run ahead on the running train's predicted result. Never the gate lock, never the
+    queue / gate.json / refs/gate-train / merge.ps1; its own worktree, scenario stage, steps stage, claim name
+    (merge-spec) and status file; no slot reservation (it is a guest: teammates' starts don't wait for it)."""
+
+    def status(self, stage=None):
+        if stage:
+            self.stage = stage
+        _write_json(SPEC_STATUS, {"pid": os.getpid(), "id": self.id, "stage": self.stage, "base": self.main,
+                                  "members": [{"name": m.name, "branch": m.branch, "sha": m.sha, "status": m.status}
+                                              for m in self.members]})
+        self.save()
+
+    def member_results(self, tip):
+        pass
+
+
+def _predicted_base(st, log):
+    """main + the running train's active members, merged in its order (git merge-tree + commit-tree, as the train
+    does): the same TREES the lead's fast-forward will give main, so the next train's merges give the same trees."""
+    base = st["main"]
+    for m in st.get("members", []):
+        if m.get("status") != "in":
+            continue
+        rc, out, err = ml.git_rc(ml.WORK, "merge-tree", "--write-tree", "--name-only", "--no-messages", base, m["sha"])
+        if rc != 0:
+            log("  predicted base: %s doesn't merge cleanly onto the chain (%s): no speculation" % (m["branch"],
+                                                                                                    (err or out)[:120]))
+            return None
+        tree = out.splitlines()[0].strip()
+        base = ml.git(ml.WORK, "commit-tree", tree, "-p", base, "-p", m["sha"], "-m",
+                      "speculative: %s onto the running train's chain" % m["branch"]).strip()
+    return base
+
+
+def run_speculative(a):
+    """gate.py --speculate (Turbo2 2026-12-02): see SpecTrain. Exit 0 = ran (its results are in unit-cache.json for
+    the next train), 2 = nothing to do / refused."""
+    import pool
+    import smoke
+    import steps
+    global CLAIMANT, SHARD_COPIES, _queue_done
+    sp = _read_json(SPEC_STATUS)
+    if sp and _pid_alive(sp.get("pid")) and sp.get("pid") != os.getpid():
+        print("gate.py --speculate: another speculation runs (pid %s)" % sp.get("pid"))
+        return 2
+    t_wait = time.time()
+    while True:
+        st = _read_json(STATUS)
+        if not st or not _pid_alive(st.get("pid")):
+            print("gate.py --speculate: no train is running: nothing to run ahead of (a plain --train is the same)")
+            return 2
+        ph = (st.get("phase") or "") + " " + (st.get("stage") or "")
+        if a.spec_wait <= 0 or "retr" in ph or "bisect" in ph or time.time() - t_wait > a.spec_wait:
+            break
+        time.sleep(20)
+    print("speculating on train %s (stage: %s)" % (st.get("id"), st.get("stage")), flush=True)
+    base = _predicted_base(st, print)
+    if not base:
+        return 2
+    ml.git(ml.WORK, "update-ref", "refs/gate-spec/base", base)   # keeps the synthetic commit alive while it's used
+    # isolation: this process's copies / folders / names
+    CLAIMANT = "merge-spec"
+    SHARD_COPIES = ()
+    _queue_done = lambda branch: None  # noqa: E731
+    smoke.SCEN_STAGE = smoke.SCEN_STAGE + "-spec"
+    steps.STAGE = steps.STAGE + "-spec"
+    pool.train_reserve = lambda *x, **k: None
+    pool.train_release = lambda *x, **k: None
+    a.wt = os.path.join(ml.SCRATCH, "wt-spec")
+    a.base = base
+    a.queue_only = True if a.queue_only is None else a.queue_only
+    running = {m["branch"] for m in st.get("members", [])}
+    try:
+        c = pool.claim(CLAIMANT, "speculative next train (Turbo2)",
+                       exclude=tuple(st.get("copies") or ()) + ("LP2p", "LP2q"))
+    except Exception as e:  # noqa: BLE001
+        print("gate.py --speculate: no copy (%s)" % e)
+        return 2
+    if not c:
+        print("gate.py --speculate: no idle copy in the pool")
+        return 2
+    a.copy = c
+    a.shard_copies = None
+    t = SpecTrain(a)
+    t.claimed.append(c)
+    import shutil
+    shutil.rmtree(t.out, ignore_errors=True)
+    t.out = os.path.join(TRAIN_DIR, "spec-" + t.id)
+    os.makedirs(t.out, exist_ok=True)
+    try:
+        t.step("1. members: the queue after train %s (predicted base %s = main %s + %d member(s))" % (
+            st.get("id"), base[:7], st["main"][:7], len([m for m in st["members"] if m.get("status") == "in"])))
+        t.members, skipped = pick_members(a, base)
+        t.members = [m for m in t.members if m.branch not in running or m.sha not in
+                     {x["sha"] for x in st["members"]}]
+        for s in skipped:
+            t.say("  not taken: " + s)
+        if not t.members:
+            t.say("nothing queued beyond the running train")
+            return 2
+        for m in t.members:
+            t.say("  %-20s %s" % (m.branch, m.sha[:7]))
+        import gate
+        gate.ensure_wt(a.wt, base)
+        t.step("2. merge onto the predicted base")
+        t.merge_from(0)
+        if not t.active():
+            t.say("every member conflicted")
+            return 2
+        tip = t.active()[-1].merge
+        t.step("3. build of the speculative tip %s" % tip[:7])
+        ok, det = t.check_build(tip)
+        if not ok:
+            t.say("build failed: %s (the real train will bisect it)" % det[:300])
+            return 0
+        if not a.no_smoke:
+            t.step("4. smoke of the speculative tip %s (results -> unit-cache.json)" % tip[:7])
+            keys, dets = t.smoke_fails(tip, "default")
+            t.say("speculative smoke: %d failure(s)%s" % (len(keys), ": " + "; ".join(
+                dets[k][:120] for k in sorted(keys))[:600] if keys else ""))
+        t.verdict = "SPECULATED"
+        t.save()
+        t.say("\n==== speculation %s done in %.0f s: %d unit result(s) cached for the next train (tree %s)" % (
+            t.id, time.time() - t.t0, sum(1 for k, v in t.unit.items() if v[0]), tree_of(tip)[:12]))
+        return 0
+    except Abort as e:
+        t.say("speculation stopped: %s" % e)
+        return 2
+    finally:
+        try:
+            t.release_copies()
+        except Exception as e:  # noqa: BLE001
+            print("WARN releasing: %s" % e)
+        try:
+            os.remove(SPEC_STATUS)
+        except OSError:
+            pass
 
 
 def run_train(a):

@@ -574,7 +574,28 @@ def _args():
                     "Nightly 2026-11-29). Off by default")
     tr.add_argument("--skip-if-in-train", action="store_true", help="single run: if a running train already holds "
                     "this branch's tip, say so and exit 0 instead of waiting for the lock")
+    t2 = ap.add_argument_group("faster trains (Turbo2 2026-12-02, notes\\tools\\turbo2.md)")
+    t2.add_argument("--static-shards", action="store_true", help="--train: Pipeline's fixed shards + retry batches "
+                    "(default now: one shared queue every copy pulls from, wedged copies restarted, retries pulled)")
+    t2.add_argument("--light-shards", type=int, default=0, metavar="N", help="--train: N more copies in light mode "
+                    "(640x360, [Dev] LightFps; gamecopy\\light.py) that take only novisual scenarios (within the slot cap)")
+    t2.add_argument("--no-quarantine", action="store_true", help="--train: quarantined scenarios (merge\\flaketrack.py) "
+                    "block like any other (default: their failure is a WARN)")
+    t2.add_argument("--full-stops", action="store_true", help="--train: all 5 level stops whatever changed (default: "
+                    "picked from the changed files; DLL-core changes still get all 5)")
+    t2.add_argument("--speculate", action="store_true", help="the NEXT train, speculatively, while one runs: the queue "
+                    "merged onto the running train's predicted result (main + its members), built and smoked on spare "
+                    "copies; the real next train reuses what matches (same tree), a drop changes the tree and nothing "
+                    "is reused. No lock, no queue / gate results written, never the running train's copies")
+    t2.add_argument("--spec-wait", type=float, default=0.0, metavar="S", help="--speculate: wait up to S s for the "
+                    "running train to reach its retries / bisect before starting (0 = start now)")
+    t2.add_argument("--speculate-next", action="store_true", help="--train: when this train reaches its retries, "
+                    "start gate.py --speculate for the next one (detached; its log in the train folder)")
+    t2.add_argument("--no-unit-cache", action="store_true", help="--train: don't reuse passes from "
+                    "scratch\\merge\\train\\unit-cache.json (a speculation's / an earlier run's of the same tree + data)")
     a = ap.parse_args()
+    if a.speculate:
+        a.train = list(a.train or [])
     if a.train is None and not a.queue_list and not a.flakes and not a.name and not a.branch:
         ap.error("give a teammate name or --branch team/<name> (or --train / --queue-list)")
     if a.train is not None and a.name:
@@ -586,6 +607,9 @@ def _args():
 
 
 def main(a):
+    if a.speculate:   # Turbo2: never takes the gate lock (see _locked_main), never writes the queue / gate results
+        import train
+        sys.exit(train.run_speculative(a))
     if a.train is not None:
         import train
         sys.exit(train.run_train(a))
@@ -632,6 +656,9 @@ def _locked_main():
         if a.queue_list:
             sys.exit(train.queue_list(a))
         sys.exit(train.queue_remove(a) if a.unqueue else train.queue_add(a))
+    if a.speculate:   # Turbo2: its own worktree / copies / folders; one speculation at a time (its own lock)
+        main(a)
+        return
     # lead 2026-11-06: one gate run at a time. Two runs at once (Results 18:11 + Visor2 18:12) shared the worktree and
     # overwrote each other's staged files, so a commit picked up another teammate's half-finished lines.
     lock = os.path.join(ml.SCRATCH, "gate.lock")
