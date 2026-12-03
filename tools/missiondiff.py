@@ -1249,6 +1249,8 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--settle", type=float, default=4.0)
     ap.add_argument("--sample", type=float, default=0.5, help="act sampling period (s)")
+    ap.add_argument("--partners", action="store_true", help="ours: keep the copy's co-op enemy-life factor ([Rules] "
+                    "Lp1Partners); default = solo factor as LP1 (compare.py: `mission tough humans 1 bots 0`)")
     ap.add_argument("--no-views", action="store_true")
     ap.add_argument("--tol", type=float, default=2.0, help="timing tolerance (s)")
     ap.add_argument("--top", type=int, default=20)
@@ -1256,6 +1258,7 @@ def main():
     a = ap.parse_args()
     if a.quick:
         a.speed, a.seed = 3.0, a.seed or 7
+    C.PARTNERS = a.partners
     stages = []
     for t in a.target.split(","):
         stages += TARGETS.get(t, [t])

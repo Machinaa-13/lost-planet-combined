@@ -326,6 +326,9 @@ def run_one(path, copy, agent, speed=1.0):
                 say("    time speed %g (fixed step; SPEED_OK)" % sp)
             else:
                 say("    time speed %g refused (%s): at 1x" % (sp, r.get("error")))
+        # MissionDiff 2026-12-02: the solo enemy-life factor unless the scenario says PARTNERS = True (lib.solo_factor)
+        if not getattr(m, "PARTNERS", False):
+            s.solo_factor()
         needs = getattr(m, "NEEDS", None)
         if needs:
             s.warp(needs)

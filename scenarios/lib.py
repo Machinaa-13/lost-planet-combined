@@ -291,6 +291,16 @@ class S:
                                     " ".join("%s=%s" % (k, _fmt(v)) for k, v in details.items())))
         return bool(cond)
 
+    def solo_factor(self):
+        """MissionDiff 2026-12-02 (lead): test copies take Chris's [Rules] Lp1Partners=On (ini_sync), so Akfix's co-op
+        factor gives LP1-stage enemies x1.75 life (3 bots) even with the partners parked: s223_akrid_entrance and
+        m01_hits_to_kill failed, squad timings drifted. run.py forces the solo factor (`mission tough humans 1 bots 0`)
+        before every scenario that doesn't say PARTNERS = True, and `auto` again at its end (last cleanup)."""
+        r = self.call("mission", "tough", "humans", 1, "bots", 0)
+        if r.get("ok"):
+            self.cleanups.insert(0, lambda: self.call("mission", "tough", "auto"))
+        return bool(r.get("ok"))
+
     def finish(self):
         for f in reversed(self.cleanups):
             try:

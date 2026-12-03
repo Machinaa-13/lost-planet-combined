@@ -43,6 +43,7 @@ import lp1door as L  # noqa: E402
 import door as D     # noqa: E402
 
 AGENT = os.environ.get("LPC_AGENT", "mirror")
+PARTNERS = False      # --partners: keep the co-op enemy-life factor of the copy's [Rules] Lp1Partners (MissionDiff)
 NO_NOTARGET = False   # --no-notarget: god only, so enemies fight (Green Eye's attacks, the squad's targets) (Parity)
 os.environ.setdefault("LPC_AGENT", AGENT)   # the LP1 door refuses changes from anyone but its claimer
 KINDS = "HVAOW"
@@ -205,6 +206,15 @@ class Ours:
                     self.c("mission", "flag", kind, n, 0)
         except Exception:   # noqa: BLE001  (an older DLL / no LP1 runtime)
             pass
+        # MissionDiff 2026-12-02 (lead): test copies take Chris's [Rules] Lp1Partners=On (ini_sync), so Akfix's co-op
+        # factor gave every enemy x1.75 life (1 + 0.5 x 0.5 x 3 bots) although the tour parks the partners: fights
+        # lasted longer and the 14/x split-up flags read ~5 s late against LP1. Tours run the solo factor (LP1 has no
+        # partners); `auto` again at the end (status). --partners keeps the copy's factor.
+        if not PARTNERS:
+            r = self.c("mission", "tough", "humans", 1, "bots", 0)
+            self.solo = bool(r.get("ok"))
+            if not self.solo:
+                self.tour_notes.append("solo enemy-life factor not set (%s)" % r.get("error"))
         seq = self.seq = self.c("events", "seq")["next"]   # events from before the warp on: the stage's own start
         self.buf, self.lost = [], None
         self.log0 = os.path.getsize(self.logpath()) if os.path.exists(self.logpath()) else 0
@@ -404,7 +414,10 @@ class Ours:
 
     def status(self):
         self.stop_speed()
-        return self.c("status")
+        st = self.c("status")
+        if getattr(self, "solo", False):   # MissionDiff 2026-12-02: the copy's own co-op factor again
+            self.c("mission", "tough", "auto")
+        return st
 
 
 class Lp1:
@@ -789,11 +802,14 @@ def main():
                     "that doesn't reach 1.2x). LP1's side always runs at 1x")
     ap.add_argument("--seed", type=int, default=0, help="ours side: `time seed n` after the load (LP2's random state)")
     ap.add_argument("--no-notarget", action="store_true", help="god only: enemies target you and fight as in play")
+    ap.add_argument("--partners", action="store_true", help="ours: keep the co-op enemy-life factor of the copy's "
+                    "[Rules] Lp1Partners (default: solo factor, `mission tough humans 1 bots 0`, as LP1 has no partners)")
     ap.add_argument("--keep-lp1", action="store_true", help="leave LP1 running afterwards (else stop + save restore)")
     ap.add_argument("--out", help="output folder (default work/scratch/compare/<stage>); for a fresh ours run next to an older LP1 run, copy its lp1.json in")
     a = ap.parse_args()
-    global NO_NOTARGET
+    global NO_NOTARGET, PARTNERS
     NO_NOTARGET = a.no_notarget
+    PARTNERS = a.partners
     L.set_instance(a.lp1)
     stage = L.norm_stage(a.stage)
     outdir = a.out or os.path.join(ROOT, "work", "scratch", "compare", stage)
