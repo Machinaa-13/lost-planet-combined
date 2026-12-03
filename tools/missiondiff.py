@@ -70,7 +70,6 @@ import cues as CU      # noqa: E402  (cues.py: audio normalisation)
 import timeline as T   # noqa: E402  (timeline.py: steps, pairing)
 import lp1door as L    # noqa: E402
 
-D_PIPE = "\\\\.\\pipe\\"
 
 SCRATCH = os.path.join(MAIN_WORK, "scratch")
 OUTROOT = os.path.join(SCRATCH, "missiondiff")
@@ -155,45 +154,16 @@ class Sampler(threading.Thread):
 
 
 class OursMD(C.Ours):
-    """compare.Ours + `who events on` (effect_spawned), the act sampler, goto marks on the game clock"""
+    """compare.Ours (which now does the second-tour mission fresh, hint flags, `cheat god lp1` and refused-teleport
+    retries itself) + `who events on` (effect_spawned), the act sampler, goto marks on the game clock"""
 
     def __init__(self, copy, speed=1.0, seed=0, sample=0.5):
         super().__init__(copy, speed, seed)
-        self.marks, self.sample, self.tour_notes = [], sample, []
+        self.marks, self.sample = [], sample
         self.sampler = None
 
     def clock(self):
         return self.gnow()
-
-    def c(self, *a, **k):
-        """door.call with a tolerant decode: `who events` (effect_spawned 'by' / 'efl') can carry bytes that are not
-        UTF-8 (seen 2026-12-02 on main a207d34: 0xE0 in an events answer), which door.py's json.loads refuses"""
-        req = {"cmd": str(a[0]), "args": [str(x) for x in a[1:]], "agent": C.AGENT}
-        path = D_PIPE + "lpc-door-" + self.copy
-        deadline = time.time() + 5
-        while True:
-            try:
-                f = open(path, "r+b", buffering=0)
-                break
-            except OSError:
-                if time.time() > deadline:
-                    raise ConnectionError("door %s not answering" % path)
-                time.sleep(0.05)
-        with f:
-            f.write((json.dumps(req) + "\n").encode("utf-8"))
-            buf = b""
-            while not buf.endswith(b"\n"):
-                chunk = f.read(65536)
-                if not chunk:
-                    break
-                buf += chunk
-        if not buf:
-            return {"ok": False, "error": "no answer"}
-        try:
-            return json.loads(buf.decode("utf-8"))
-        except UnicodeDecodeError:
-            self.bad_utf8 = getattr(self, "bad_utf8", 0) + 1
-            return json.loads(buf.decode("utf-8", "replace"))
 
     def raw_reads(self, paths):
         for attempt in range(20):
@@ -213,54 +183,16 @@ class OursMD(C.Ours):
 
     def load(self, stage):
         self.c("who", "events", "on")
-        # a plain warp to the LP1 stage you are on is LP1's checkpoint Retry (Runner: flags from the checkpoint, groups
-        # spent): the second s223 tour in a row started at h31 with half the zones gone. Mission start instead.
-        try:
-            st = self.c("mission", "status")
-            if (st.get("stage") or "") == stage:
-                self.c("mission", "fresh")
-                self.tour_notes.append("copy was on %s already (checkpoint %s): mission fresh before the warp" % (
-                    stage, (st.get("checkpoint") or {}).get("from") or "-"))
-        except Exception:   # noqa: BLE001
-            pass
-        # LP1's tutorial hint flags (global kinds 1 = wanted / 2 = seen) last the copy session: a second tour got no
-        # T-ENG page (1/1, 2/1 missing, s223-FL14). Cleared as a fresh profile, 1/n before 2/n (Runner's rule).
-        for kind in (1, 2):
-            for n in range(16):
-                try:
-                    self.c("mission", "flag", kind, n, 0)
-                except Exception:   # noqa: BLE001
-                    pass
         super().load(stage)
         self.sampler = Sampler(self, self.sample)
         self.sampler.start()
 
     def goto(self, p):
-        """compare.Ours.goto, but a refused teleport ("not available now": you hang on the anchor wire, a hint page,
-        a demo) is retried for up to 20 s game time instead of silently skipping the step: a skipped goto skipped the
-        s1 zone on 2026-12-02 (on the wire after h22) and every later wake followed from it. Each wait is noted."""
         self.marks.append(self.clock())
-        try:
-            if int(float(self.c("read", "lp1.hintState").get("value", 0))) == 2:
-                self.c("write", "lp1.hintClose", "1")
-                self.gsleep(0.5)
-        except Exception:   # noqa: BLE001
-            pass
-        g0, why = self.clock(), None
-        while True:
-            r = self.c("teleport", *p[:3])
-            if r.get("ok", True) or "not available" not in str(r.get("error", "")):
-                break
-            why = r.get("error")
-            if self.clock() - g0 > 20.0:
-                self.tour_notes.append("goto %s refused for 20 s (%s): step skipped" % (p[:3], why))
-                self.marks.pop()
-                return
-            self.gsleep(0.5)
-            self.recover(None)
-        if why:
-            self.tour_notes.append("goto %s waited %.1f s game time (%s)" % ([round(x) for x in p[:3]], self.clock() - g0, why))
-        self.marks[-1] = self.clock()
+        if super().goto(p) is False:   # refused for 20 s: no teleport in the ring for this mark
+            self.marks.pop()
+        else:
+            self.marks[-1] = self.clock()
 
     def status(self):
         if self.sampler:
@@ -401,10 +333,6 @@ def record_side(side, stage, steps, outdir, settle, extra_name):
     res["acts"] = side.sampler.out if side.sampler else []
     res["act_errors"] = side.sampler.errors if side.sampler else 0
     res["marks"] = side.marks
-    for n in getattr(side, "tour_notes", []):
-        res.setdefault("notes", []).append("tour: " + n)
-    if getattr(side, "bad_utf8", 0):
-        res.setdefault("notes", []).append("door answers with non-UTF-8 bytes: %d (decoded with replacement)" % side.bad_utf8)
     res["missiondiff"] = extra_name
     with open(p, "w") as f:
         json.dump(res, f, indent=1)
@@ -1204,7 +1132,7 @@ def run_stage(stage, args, outdir):
         ours_js["build"] = build_of(args.ours)
         json.dump(ours_js, open(os.path.join(sdir, "ours.json"), "w"), indent=1)
     if ours_js.get("notes"):
-        notes += ["ours: " + n for n in ours_js["notes"] if "lost" in n or n.startswith("tour:") or "UTF-8" in n]
+        notes += ["ours: " + n for n in ours_js["notes"] if "lost" in n or n.startswith("tour:")]
     # ---- normalise + compare against every reference
     fx_lines = []
     ours_n = norm_side(ours_js, "ours", stage)
