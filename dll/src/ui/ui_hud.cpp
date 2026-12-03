@@ -42,6 +42,7 @@
 #include <share.h>
 
 namespace ui {
+int HudDrawnClasses(char* out, int n, unsigned long long within);   // below (HudFeel 2026-12-02: data post log)
 
 namespace {
 
@@ -1821,7 +1822,16 @@ float DrawCompass(const State& s) {
         }
     }
     // Brief 2026-11-08: "DATA POST SECURED", small, under the compass, 2 s ([UI] ObjectiveNotice)
-    if (S.postNotice && g_postCaptureTick && Now() - g_postCaptureTick < 2000) {
+    // HudFeel 2026-12-02 (m01-HU11): not on LP1 stages: LP1 shows no capture text (measured in LP1h, s104's first post:
+    // the T-ENG number counts up, Luka's radio line comes, nothing else; work\scratch\hudfeel\lp1_post_after_sheet.png)
+    static ULONGLONG s_postLogged;   // which Flash movies LP2 draws 0.4 s after a capture (diagnostics, once per capture)
+    if (g_postCaptureTick && g_postCaptureTick != s_postLogged && Now() - g_postCaptureTick > 400) {
+        s_postLogged = g_postCaptureTick;
+        char cls[400];
+        HudDrawnClasses(cls, sizeof(cls), 300);
+        Log("hud: data post captured: Flash drawn now: %s", cls[0] ? cls : "(none)");
+    }
+    if (S.postNotice && g_postCaptureTick && Now() - g_postCaptureTick < 2000 && !EnemyNamesLp1Context()) {
         float t = (Now() - g_postCaptureTick) / 1000.f;
         float na = t < 0.2f ? t / 0.2f : t > 1.5f ? (2.f - t) / 0.5f : 1.f;
         HText(Font::Small, ImVec2(cx, y + Px(50)), Alpha(IM_COL32(150, 205, 255, 255), na * 0.9f), "DATA POST SECURED", Px(1.f), 0.5f);

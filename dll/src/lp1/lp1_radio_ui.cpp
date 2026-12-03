@@ -86,8 +86,89 @@ const char* Lp1RadioCaller(int speaker) {
     return kCallers[speaker];
 }
 
-void Lp1RadioDraw(const std::string& text, int speaker) {
+// HudFeel 2026-12-02 (m01-HU03): LP1's own radio window, measured in real LP1 (game\LP1h, s104 h1 radio 40 "Wayne, you
+// should be able to use that VS." and the data post's Luka line; shots work\scratch\hudfeel\lp1_call_frames.png,
+// game\LP1h\shots\hf_call_00..25.png every 0.13 s). In LP1's 1280x720 layout (we map it onto the middle 16:9):
+//  - text window x 424..856, y 572..676: dark steel (about (16,26,40) at 72 %), an orange band along the top (y 572..579,
+//    (193,115,19) fading inwards) and the bottom (668..675); text white, left at x 474, lines 23 px apart from y ~592;
+//  - name plate x 588..708, y 536..568 (same steel), the caller's name centred in white (sprite speaker + 6); a voice
+//    ring left of it, centre (567, 552), r 15: dark disc, white rim, an orange inner ring that pulses with the voice;
+//  - "CALL" bar x 570..709, y 347..373 (red, ~45 %), white tracked "CALL", in the middle of the screen: it blinks ~0.3 s
+//    on / 0.4 s off four times from ~0.3 s after the call opens, gone by ~2.9 s;
+//  - opening: the steel box fades in (~0.13 s), bands / plate / ring at ~0.26 s, the text all at once ~0.5 s later.
+// Only a new message (key) opens it again; its later pages swap the text in place. [LP1Test] RadioLook=1 (0 = our box).
+namespace {
+int g_look = -1;
+bool Lp1Look() {
+    if (g_look < 0) g_look = GetPrivateProfileIntW(L"LP1Test", L"RadioLook", 1, (g_gameDir + L"\LPC.ini").c_str()) != 0;
+    return g_look != 0;
+}
+std::string g_lastKey, g_lastText;
+double g_openT, g_lastSeenT;
+double NowS() { LARGE_INTEGER f, c; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c); return (double)c.QuadPart / (double)f.QuadPart; }
+ImU32 A(int r, int g, int b, float a) { int v = (int)(a * 255.f + 0.5f); return IM_COL32(r, g, b, v < 0 ? 0 : v > 255 ? 255 : v); }
+void DrawLp1Window(const std::string& text, int speaker, const std::string& key) {
+    double now = NowS();
+    if (key != g_lastKey || now - g_lastSeenT > 0.5) { g_openT = now; g_lastKey = key; }   // a new message (or after a gap)
+    g_lastSeenT = now;
+    float t = (float)(now - g_openT);
+    ImGuiIO& io = ImGui::GetIO();
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    float W = io.DisplaySize.x, H = io.DisplaySize.y;
+    float cw = H * 16.f / 9.f;
+    if (cw > W) cw = W;
+    float k = cw / 1280.f, ox = (W - cw) * 0.5f, oy = (H - cw * 9.f / 16.f) * 0.5f;
+    auto P = [&](float x, float y) { return ImVec2(floorf(ox + x * k + 0.5f), floorf(oy + y * k + 0.5f)); };
+    float boxA = t < 0.13f ? t / 0.13f : 1.f;
+    float partA = t < 0.2f ? 0.f : t < 0.3f ? (t - 0.2f) / 0.1f : 1.f;
+    // text window
+    dl->AddRectFilled(P(424, 572), P(856, 676), A(16, 26, 40, 0.72f * boxA));
+    for (int band = 0; band < 2; band++) {   // orange edge: bright at the outer edge, fading over 7 px
+        for (int i = 0; i < 7; i++) {
+            float y = band == 0 ? 572.f + i : 675.f - i;
+            float a = (i < 2 ? 1.f : 1.f - (i - 1) / 6.f) * partA;
+            dl->AddRectFilled(P(424, y), P(856, y + 1.f), A(193, 115, 19, a));
+        }
+    }
+    ImFont* body = ui::GetFont(ui::Font::Body);
+    float fs = 21.f * k;
+    if (t >= 0.45f && !text.empty()) {
+        ImVec2 tp = P(474, 588);
+        dl->AddText(body, fs, ImVec2(tp.x + 1, tp.y + 1), A(0, 0, 0, 0.55f), text.c_str(), nullptr, 372.f * k);
+        dl->AddText(body, fs, tp, IM_COL32(245, 245, 245, 255), text.c_str(), nullptr, 372.f * k);
+    }
+    const char* who = Lp1RadioCaller(speaker);
+    if (who && partA > 0.f) {
+        dl->AddRectFilled(P(588, 536), P(708, 568), A(16, 26, 40, 0.72f * partA), 2.f * k);
+        std::string name = who;   // LP1's plates: "Gale", "Luka", "Rick" (capital, then lower case)
+        for (size_t i = 1; i < name.size(); i++) if (name[i] >= 'A' && name[i] <= 'Z') name[i] = (char)(name[i] + 32);
+        float ns = 23.f * k;
+        ImVec2 sz = body->CalcTextSizeA(ns, FLT_MAX, 0.f, name.c_str());
+        ImVec2 c = P(648, 552);
+        dl->AddText(body, ns, ImVec2(floorf(c.x - sz.x * 0.5f), floorf(c.y - sz.y * 0.5f)), A(250, 250, 250, partA), name.c_str());
+        // voice ring
+        ImVec2 rc = P(567, 552);
+        dl->AddCircleFilled(rc, 15.f * k, A(8, 14, 20, 0.85f * partA), 24);
+        dl->AddCircle(rc, 14.f * k, A(235, 240, 245, 0.8f * partA), 24, fmaxf(1.f, 1.5f * k));
+        float pulse = 0.5f + 0.5f * sinf(t * 9.f);
+        dl->AddCircle(rc, (4.f + 5.f * pulse) * k, A(234, 170, 79, partA), 20, fmaxf(1.f, 2.2f * k));
+    }
+    // CALL: blinks 0.3 s on / 0.4 s off, four times from 0.3 s
+    float ct = t - 0.3f;
+    if (ct >= 0.f && ct < 2.8f && fmodf(ct, 0.7f) < 0.32f) {
+        dl->AddRectFilled(P(570, 347), P(709, 373), A(150, 38, 36, 0.48f), 2.f * k);
+        ImFont* sm = ui::GetFont(ui::Font::Small);
+        float cs = 22.f * k;
+        float w = Tracked(dl, sm, cs, ImVec2(0, 0), 0, "CALL", 3.f * k, false);
+        ImVec2 c = P(639.5f, 360);
+        Tracked(dl, sm, cs, ImVec2(c.x - w * 0.5f, c.y - cs * 0.55f), IM_COL32(250, 250, 250, 235), "CALL", 3.f * k, true);
+    }
+}
+}  // namespace
+
+void Lp1RadioDraw(const std::string& text, int speaker, const std::string& key) {
     if (text.empty()) return;
+    if (Lp1Look()) { DrawLp1Window(text, speaker, key); return; }
     ImGuiIO& io = ImGui::GetIO();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* font = ImGui::GetFont();

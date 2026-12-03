@@ -10,7 +10,7 @@ const char* Lp1RadioCaller(int speaker);
 
 // Draws the LP1 radio / zone message line (low centre, our HUD style) with the caller's name above the text
 // ("RADIO" when the speaker is unknown). ImGui foreground draw list; Present thread (Lp1MissionDraw).
-void Lp1RadioDraw(const std::string& text, int speaker);
+void Lp1RadioDraw(const std::string& text, int speaker, const std::string& key = std::string());   // HudFeel: key = message ("kind:no"), for LP1's open / CALL timing
 
 // HudFeel 2026-12-02 (m01-HU10): LP1's radio window is never seen over its pause / PDA, hint page, result or failure
 // screen (status +0x103B4 0x200000 freezes it under a hint page and a demo). True while one of our screens covers the
