@@ -39,4 +39,7 @@ def run(s):
         p = s.read("@0x%08X:vec3" % (arr + 0x80))
         glows.append(sum(1 for x in every if x.get("line") == 48 and math.dist(x["pos"], p[:3]) < 120))
     s.number("glows_per_frozen", glows)
-    s.check("3 T-ENG glows inside each frozen Akrid", glows and all(n >= 3 for n in glows), glows=glows)
+    # Foes 2026-12-02: the glow count is [LP1Test] Lp1IceCore (default 1 since Chris 11-08 "glow less"; was 3)
+    want = s.read("ini:LP1Test.Lp1IceCore")
+    want = int(want) if isinstance(want, (int, float)) or (isinstance(want, str) and want.strip().isdigit()) else 1
+    s.check("Lp1IceCore T-ENG glows inside each frozen Akrid", glows and all(n >= min(want, 4) for n in glows), glows=glows, want=want)

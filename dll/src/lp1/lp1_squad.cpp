@@ -1376,7 +1376,7 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
     g_defaultMode = !_wcsicmp(b, L"free") ? kLp1SquadFree : !_wcsicmp(b, L"follow") ? kLp1SquadFollow : kLp1SquadHold;
 }
 // Squad12 2026-12-02 (parity s223-SQ22): the squad braces from the Green Eye's stomp. Real LP1 (LP1x, Frida
-// work-Squad12	oolsrida\lp1_acttrace.py on s223's group-100 wake): the landing stomp's volume (data 0x00CA4188:
+// work-Squad12\tools\frida\lp1_acttrace.py on s223's group-100 wake): the landing stomp's volume (data 0x00CA4188:
 // kind 0x01000131, damage 3, radius +0x2C = 30000 cm) gives every thinking human its hit record (+0x10EC); each
 // troop's cThinkNpc::vfunc_11 0x006DFE70 sees it and cThink::vfunc_12 0x006C6C00 requests the reaction act (3, 0x0D)
 // (uHuman::vfunc_528 0x0083B0E0: turn along the push, from the Green Eye to the unit, play 0x20 / 0x81). All six
