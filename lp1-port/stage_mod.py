@@ -1067,8 +1067,14 @@ def bake_all(arc1, root, textures, a, man):
 # colour (s111's chamber lightmap is ~0.12 before x3.5: BC1 turned
 # (255, 243, 222) x 0.12 grey). The _OM term only with --om / OM_STAGES, as for the shared bake: s111 A/B (25 views,
 # fitted look, LP2m): without it mean |luma - LP1| 7.6, with it 9.2 (start tunnel darker, BC1 speckle in the chamber).
-LP1_MATERIAL_LM_STAGES = {"s111", "s223"}   # Lumen10 2026-12-02: s223-04 (start rooms, shutters) is 0.5 in LP1, the rest 1.0
+LP1_MATERIAL_LM_STAGES = set(os.environ.get("LPC_LP1MAT_STAGES", "s111,s223,s104").split(","))   # Lumen10 2026-12-02: s223-04 (start rooms, shutters) is 0.5 in LP1, the rest 1.0
                                             # (and one 0.8): a601's flat 1.2 made the start rooms 2x too bright vs the halls
+# Lumen15 2026-12-03: s104's garage materials (praking1-4, s104-33: LP1 x1.35; tanks / lamps x1.5) were 2x too dark
+# (r14 luma 28.7, LP1 38.9); the per-material bake fixes them (r14 39.1, r15 36 -> 50 (LP1 52)). s104's outdoor look
+# (lp1_look lp1grade) was fitted on a601's flat 1.0, and LP1's outdoor scales below 1 (s104-25 x0.68, turara x0.82,
+# 0.9s) made r12 / r42 darker than LP1 there: on s104 only materials with a scale above 1 get their own lightmap (the rest
+# keep the shared bake the look was fitted on).
+LP1_MATERIAL_LM_FLOOR = {"s104": 1.0}
 # Headroom cap: A/B in LP2m (fitted look, 12 views): 1.0 -> mean |luma - LP1| 7.0, 2.5 -> 7.6, 5.0 -> 7.4; above 1 the
 # chamber floor (0.12 x 3.5 = 0.42) is stored lower and BC1 paints green / purple blotches into it; the clipped core
 # texels (x3.5 up to 4.9) didn't make LP1's glowing ceiling patch any brighter either (bloom / effects). So 1.0 = off.
@@ -1124,6 +1130,8 @@ def lp1_material_lightmaps(e, mdl, rep, root, a, man):
         blend = f32(raw1[0x6C // 4]) if om else 0.0
         if not (0.01 < s < 50.0):
             s = 1.0
+        if s <= LP1_MATERIAL_LM_FLOOR.get(a.stage.lower(), -1.0):   # Lumen15 2026-12-03: keep the shared bake
+            continue
         key = (t, round(s, 4), om, round(blend, 4))
         if key not in done:
             src = open(info["src"], "rb").read()
