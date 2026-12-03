@@ -141,21 +141,22 @@ class Scan:
                 self.cache["base_sigs"] = sorted(self._base_sigs)
         return self._base_sigs
 
-    def info(self, br, tip):
+    def info(self, br, tip, hooks=None):
+        want_hooks = self.with_hooks if hooks is None else hooks
         c = self.cache["branches"].get(br)
-        if c and c.get("tip") == tip and (c.get("hooks") is not None or not self.with_hooks):
+        if c and c.get("tip") == tip and (c.get("hooks") is not None or not want_hooks):
             return c
         tree, conf = merged_tree(self.main, tip)
         h, added = hunks_of(self.main, tree) if tree else ({}, [])
         c = {"tip": tip, "tree": tree, "conflicts_main": conf, "hunks": h, "added": added, "hooks": None}
-        if self.with_hooks and tree and any(f.startswith("dll/") for f in h):
+        if want_hooks and tree and any(f.startswith("dll/") for f in h):
             try:
                 sigs = self.base_sigs()
                 c["hooks"] = hook_addrs(tree, sigs, self._fmap)
             except Exception as e:  # noqa: BLE001
                 c["hooks"] = {}
                 c["hook_error"] = str(e)
-        elif self.with_hooks:
+        elif want_hooks:
             c["hooks"] = {}
         self.cache["branches"][br] = c
         return c
@@ -211,7 +212,7 @@ def compare(sc, a, ia, b, ib):
             out.append(("CONFLICT", "git conflict in %s (the later one in a train is dropped: merge the other's "
                                     "branch first or split the change)" % ", ".join(conf)))
     if sc.with_hooks:
-        ha, hb = ia.get("hooks") or {}, ib.get("hooks") or {}
+        ha, hb = ia.get("hooks") or {}, ib.get("hooks") or {}   # None = not scanned (no hooks on the asked branch)
         for addr in sorted(set(ha) & set(hb)):
             out.append(("HOOK", "%s hooked by both: %s / %s" % (addr, ", ".join(ha[addr][:2]), ", ".join(hb[addr][:2]))))
     same, files_only = [], []
@@ -248,7 +249,14 @@ def run(branch=None, days=14, include_all=False, with_hooks=True):
             ahead = int(ml.git(ml.WORK, "rev-list", "--count", "%s..%s" % (sc.main, tip)).strip() or 0)
             if ahead:
                 brs.append((branch, tip, ahead, int(time.time())))
-    infos = {b: sc.info(b, tip) for b, tip, _, _ in brs}
+    # --branch: the other branches' hooks are scanned only when this one adds hooks (no HOOK pair is possible
+    # otherwise; keeps gate.py --queue quick after main moved)
+    others_hooks = None
+    if branch and with_hooks:
+        me = next((x for x in brs if x[0] == branch), None)
+        if me:
+            others_hooks = bool(sc.info(me[0], me[1], hooks=True).get("hooks"))
+    infos = {b: sc.info(b, tip, None if (not branch or b == branch) else others_hooks) for b, tip, _, _ in brs}
     meta = {b: {"tip": tip, "ahead": n, "last": datetime.datetime.fromtimestamp(t).strftime("%m-%d %H:%M")}
             for b, tip, n, t in brs}
     pairs = []
