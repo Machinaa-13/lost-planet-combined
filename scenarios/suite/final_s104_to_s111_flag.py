@@ -3,7 +3,7 @@ uAk00 variant 5) sets mission [5] 0x20000000 (13/2) in its dtor (0x00728F90), wh
 arriving in s111 after the roof Akrid woke, 13/2 is set; 13/6 is NOT set (it comes with the boss wake), so the iris still
 stands open."""
 NAME = "s104 -> s111: 13/2 at the arrival after the roof Akrid woke, 13/6 clear"
-TAGS = ("lp1", "mission", "s104", "s111")
+TAGS = ("lp1", "mission", "s104", "s111", "s111arrival")
 XFAIL = None
 
 

@@ -6,7 +6,7 @@ our copies are muted in the background, nothing is listened to."""
 import struct
 
 NAME = "s111: LP1 positional SE zones (EF_TAKI, EF_HAMUSHI1) play"
-TAGS = ("lp1", "audio", "s111")
+TAGS = ("lp1", "audio", "s111", "hivesound")
 XFAIL = None
 
 
