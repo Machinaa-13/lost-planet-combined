@@ -102855,3 +102855,5 @@ address,kind,namespace,name,confidence,evidence
 0x00577110,function,sSound,seParamVolume,high,"Sound12 2026-12-02: as 0x00577190, sub 1: voice +0x78 = v (dB -> linear when the flag is set)"
 0x0057d910,function,sSound,applySeParam,high,"Sound12 2026-12-02: type-5 parameter subs: 0 position, 1 volume set, 2 volume x, 3 base volume x, 4..6 +0x84, 7..9 +0x8C ..."
 0x00b67ef0,function,uVs04,seArmorHit,medium,"Sound12 2026-12-02: vfunc_745 (twin of LP1 uVitalSuit slot 585): class bank request 0x7D at joint 0x37; thiscall (point), RET 4"
+0x009b35f0,function,uCharacter,setOutlineByType,high,"Map223 2026-12-02: called from uCharacter::vfunc_05 and uWeapon::vfunc_53; writes +0xCEE mOutlineFilterUniqueId = FUN_007E5600(n) by type id (category 6 model byte 0x71 = data posts -> 3); seen in game: s223 uOm7100 id 193"
+0x007e5600,function,,outlineFilterId,high,"Map223 2026-12-02: returns n * 64 + 1 (outline style n -> mOutlineFilterUniqueId); callers set uCharacter +0xCEE"
