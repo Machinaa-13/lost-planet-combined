@@ -243,6 +243,7 @@ void RowLayers(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float a, float k, bool sele
 void SkinSetDevice(ID3D11Device* dev) {
     if (g_dev || g_failed || !dev) return;
     g_dev = dev;
+    ThemeFontsSetDevice(dev);
     g_dev->GetImmediateContext(&g_ctx);
     const int N = 64;
     static uint32_t px[N * N];
@@ -284,6 +285,7 @@ void SkinNoteInput(const InputFrame& in) {
 }
 
 void SkinMark(int kind) { g_kindNow |= kind; }
+bool SkinMenuFrame() { return g_kindNow != 0; }
 
 void SkinFrameBegin(ImDrawList* dl, float W, float H, float dt) {
     g_W = W; g_H = H;
@@ -326,10 +328,17 @@ void SkinUnderlay(ImDrawList* dl) {
         for (int i = 0; i < 3; i++) {
             float y = H * ly[i], x = ArcX(y);
             dl->AddCircleFilled(ImVec2(x, y), H * 0.0035f, IM_COL32(214, 224, 232, 140), 10);
-            float fs = FontSize(Font::Small) * 0.62f, tx = x + H * 0.008f;
-            float tw = GetFont(Font::Small)->CalcTextSizeA(fs, FLT_MAX, 0.f, lab[i]).x;
+            ImFont* lf = LpLabelFont();  // LP2's own cipher face for these labels when the player has it
+            if (!lf) lf = GetFont(Font::Small);
+            float fs = lf == GetFont(Font::Small) ? FontSize(Font::Small) * 0.62f : lf->FontSize, tx = x + H * 0.008f;
+            float tw = lf->CalcTextSizeA(fs, FLT_MAX, 0.f, lab[i]).x;
             if (tx + tw < H * 0.088f)
-                dl->AddText(GetFont(Font::Small), fs, ImVec2(floorf(tx), floorf(y - fs * 0.5f)), IM_COL32(200, 215, 225, 110), lab[i]);
+            {
+                bool own = lf->ContainerAtlas != ImGui::GetIO().Fonts;  // our own glyph texture
+                if (own) dl->PushTextureID(lf->ContainerAtlas->TexID);
+                dl->AddText(lf, fs, ImVec2(floorf(tx), floorf(y - fs * 0.5f)), IM_COL32(200, 215, 225, 110), lab[i]);
+                if (own) dl->PopTextureID();
+            }
         }
     }
 }

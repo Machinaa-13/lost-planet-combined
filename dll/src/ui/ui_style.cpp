@@ -17,10 +17,17 @@ ImU32 Alpha(ImU32 c, float a) {
 }
 
 ImFont* GetFont(Font f) { return g_fonts[(int)f] ? g_fonts[(int)f] : ImGui::GetFont(); }
+// MenuTheme2: Text / TextWidth draw titles and big items in the Lost Planet theme's display faces (menus only, never
+// the HUD). Those glyphs live in their own texture: Text pushes it around the draw. Direct AddText users keep Bahnschrift.
+static ImFont* DrawFont(Font f) {
+    if (ThemeLp())
+        if (ImFont* d = LpDisplayFont(f)) return d;
+    return GetFont(f);
+}
 float FontSize(Font f) { return g_sizes[(int)f] > 0.f ? g_sizes[(int)f] : ImGui::GetFontSize(); }
 
 float TextWidth(Font f, const char* s, float tracking) {
-    ImFont* font = GetFont(f);
+    ImFont* font = DrawFont(f);
     float size = FontSize(f);
     if (tracking == 0.f) return font->CalcTextSizeA(size, FLT_MAX, 0.f, s).x;
     float w = 0.f;
@@ -29,10 +36,17 @@ float TextWidth(Font f, const char* s, float tracking) {
 }
 
 float Text(ImDrawList* dl, Font f, ImVec2 pos, ImU32 c, const char* s, float tracking) {
-    ImFont* font = GetFont(f);
+    ImFont* font = DrawFont(f);
     float size = FontSize(f);
     pos.x = floorf(pos.x);
     pos.y = floorf(pos.y);
+    struct OwnTex {  // the theme's own glyph texture around this text
+        ImDrawList* dl; bool on;
+        OwnTex(ImDrawList* d, ImFont* fo) : dl(d), on(fo->ContainerAtlas && fo->ContainerAtlas != ImGui::GetIO().Fonts) {
+            if (on) dl->PushTextureID(fo->ContainerAtlas->TexID);
+        }
+        ~OwnTex() { if (on) dl->PopTextureID(); }
+    } own(dl, font);
     if (tracking == 0.f) {
         dl->AddText(font, size, pos, c, s);
         return font->CalcTextSizeA(size, FLT_MAX, 0.f, s).x;

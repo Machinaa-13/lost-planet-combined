@@ -206,6 +206,7 @@ bool ThemeDoorGet(const char* w, double* v) {
     if (!strcmp(w, "theme")) { *v = g_theme; return true; }
     if (!strcmp(w, "themeReload")) { *v = g_loads; return true; }
     if (!strcmp(w, "themeGame")) { *v = g_game; return true; }
+    if (ThemeFontDoorGet(w, v)) return true;
     return ThemeSoundDoorGet(w, v);
 }
 bool ThemeDoorSet(const char* w, double v) {

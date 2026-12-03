@@ -130,6 +130,12 @@ void SkinMark(int kind);                   // a screen of this kind is drawn thi
 void SkinFrameBegin(ImDrawList* dl, float W, float H, float dt);
 void SkinUnderlay(ImDrawList* dl);         // a screen, right after its backdrop / veil: grid and orbit arc
 void SkinFrameEnd(ImDrawList* dl, float W, float H);  // over everything: vignette, scanlines, letterbox bands
+bool SkinMenuFrame();                      // a menu-like screen draws this frame (not a HUD-only frame)
+// the Lost Planet theme's display fonts (ui_fontlp.cpp): LP2's 3rdPlanet / Signa from the player's install
+void ThemeFontsSetDevice(::ID3D11Device* dev);
+ImFont* LpDisplayFont(Font f);             // null = the normal font
+ImFont* LpLabelFont();                     // LP2's Signa (orbit labels), null if not there
+bool ThemeFontDoorGet(const char* w, double* v);
 
 // ---------------------------------------------------------------- input (ui_input.cpp)
 enum Nav : unsigned {
