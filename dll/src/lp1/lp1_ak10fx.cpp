@@ -152,6 +152,12 @@ void Xform(const float m[4][3], const float* l, float* w) {
 void Feet(u8* u, float secs) {
     UnitFeet& U = g_feetState[u];
     if (!U.unit.is(u)) { U = UnitFeet(); U.unit.set(u); }
+    // Foes 2026-12-02: LP1 makes a group's Green Eye at its wake; LP2 makes the hosts at the load, asleep. An asleep host
+    // (+0xD80 bit 21, as lp1_akrid.cpp's nests) has no feet in LP1: ours planted all of them and played AK_1000
+    // 180..184 once at the stage start (MissionDiff s223: an extra set at +0.6 s). Its feet start fresh at the wake, as
+    // a unit LP1 just made (first update: no plant; then the standing feet plant: LP1's wake set, +137.7 s).
+    DWORD d80 = 0;
+    if (Rd(u + 0xD80, &d80) && ((d80 >> 21) & 1)) { for (auto& s : U.f) s.init = false; return; }
     const float h = CheckHeight(g_stage);
     DWORD f1148 = 0;
     Rd(u + 0x1148, &f1148);   // LP1 +0x1148 bit 26 picks the second SE table (not seen set in s223)
