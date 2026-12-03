@@ -81,7 +81,10 @@ TWINS = [
     # uAk09 ground impact: uAk09::vfunc_460 0x00757C30 (+ quake) -> 0x0067ECE0(0x4000066, its floor material +0xFFC)
     # -> ak0904 (case 0x1D: group 1, no group-1 instances), variant (m, 0); appearing from the snow: 0x007551D0 (from
     # uAk09::vfunc_464 / vfunc_59) -> ak0905 on the unit + 0x4000060 ak0909 at the point (both case 6: group -1)
-    ("grn_ak09_gak_secchi", "uAk09", "at", "ak0904", [], "mat=0", "uAk09::vfunc_460 0x00757C30"),
+    # LP2's "secchi" is its per-step ground contact (83 per s104 tour; LP1's ak0904 impact 4-5): LP1's steps = FEET
+    ("grn_ak09_gak_secchi", "uAk09", "drop", "-", [], "", "LP1: uAk09's foot set ak0907 (FEET)"),
+    ("grn_ak09_gak_rolllanding", "uAk09", "at", "ak0904", [], "mat=0", "uAk09::vfunc_460 0x00757C30"),
+    ("grn_ak09_gak_rolllanding_pc", "uAk09", "at", "ak0904", [], "mat=0", "uAk09::vfunc_460 0x00757C30"),
     ("grn_ak09_gak_apear_dash", "uAk09", "at", "ak0909", [], "", "0x007551D0 (uAk09 appear)"),
     # uAk0B (s104) coming out: uAk0B::vfunc_61 0x0076CDA0 -> 0x007681A0 -> 0x0067C1C0(0x5000058, unit pos, dir): ak0b11
     ("act_ak0b_gak_gene_appear", "uAk0B", "at", "ak0b11", [], "", "0x007681A0 (uAk0B::vfunc_61)"),
@@ -99,6 +102,7 @@ TWINS = [
 FEET = [
     ("uAk00", "ak0001", None, "uAk00::vfunc_225 0x007262C0: 0x400003B / 3C (switch case 6: group -1)"),
     ("uAk09", "ak0907", 0, "uAk09::vfunc_225 0x00754840: 0x4000062 (switch case 0x1A: group 0)"),
+    ("uAk40", "ak1507", None, "uAk15 (LP2 uAk40)::vfunc_225 0x0079C9F0: 0x4000096 on foot joints 7 / 0xB / 0xF / 0x13 / 0x19 / 0x1D (case 0x28: group 0, no group-0 instances)"),
     ("uAk0B", "ak__10", None, "uAkrid::vfunc_225 0x007BA8E0: 0x4000033 (+0x1310 == 0; case 6), no variants"),
 ]
 
