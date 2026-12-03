@@ -52,6 +52,20 @@ MIRRORS = {
                                   centre=(16882.3, 86.0, -49194.5), floor_y=70.4,
                                   what="raised room floor (s223-00 material 48, s223_BM-11)"),
     },
+    # Cine9 2026-12-02 (m01-CS12, d22x00 cuts 7 / 9 / 31 / 64: LP1's corridor reflects its ceiling lights): the
+    # corridor is the demo's own set scr\stage2\s222\s222 (lp1_demo_scenery.py), its four mirrors are d22x00's uMirror
+    # records (mFar 5000, mBlur 0.002). Captured in our game during d22x00 (paused at f1598, s222 on screen, `interior
+    # raw on` so the cube holds the ungraded picture): capture <copy> --stage s222 --keep-time.
+    "s222": {
+        "mirror512_AM": dict(lp1_pos=(19142.3, -1000.0, -33097.5), rect=(2300, 20000), centre=(19142.3, -985.0, -33097.5),
+                             floor_y=-1000.0, what="corridor floor (wall_A / wall_B / wall_Gate)"),
+        "mirror512b_AM": dict(lp1_pos=(19176.3, -480.0, -22069.5), rect=(2350, 2300), centre=(19142.3, -600.0, -22069.5),
+                              floor_y=None, what="slanted corridor walls, far end (wall_Gate)"),
+        "mirror512d_AM": dict(lp1_pos=(19176.3, -506.0, -44076.5), rect=(2350, 2300), centre=(19142.3, -600.0, -44076.5),
+                              floor_y=None, what="slanted corridor walls, gate end (wall_Do)"),
+        "mirror512c_AM": dict(lp1_pos=(19142.3, 1.1, -34849.5), rect=(2300, 30500), centre=(19142.3, 16.0, -34849.5),
+                              floor_y=1.1, what="upper floors (ko-roomA / wall_Do / wall_Gate)"),
+    },
 }
 
 FACES = ("px", "nx", "py", "ny", "pz", "nz")   # D3D cube face order
@@ -68,7 +82,7 @@ def door(copy, *a):
         return {"raw": (r.stdout + r.stderr)[-400:]}
 
 
-def capture(copy, stage):
+def capture(copy, stage, keep_time=False):
     """Our game, not LP1: the floor isn't a mirror there yet (no recursion) and the light is ours. Camera looking
     along each world axis at fov 90 (vertical; 3D is Hor+), the centre square of the 16:9 shot. Faces are stored as
     shot (no flips); build() turns them into D3D's cube layout (measured seams: looking +z, -x is on the right)."""
@@ -77,7 +91,8 @@ def capture(copy, stage):
     door(copy, "write", "shot.hideHud", 1)
     door(copy, "write", "shot.hideParty", 1)
     door(copy, "hideclass", "cCustomParts::uCustomModel", "on")
-    door(copy, "time", "resume")
+    if not keep_time:   # Cine9 2026-12-02: --keep-time keeps a paused cut-scene paused (its set stays on screen)
+        door(copy, "time", "resume")
     door(copy, "freecam", "on")
     try:
         for rt, m in MIRRORS[stage].items():
@@ -188,9 +203,11 @@ def cube_path(stage, rt):
     return "lpc\\scr\\stage2\\%s\\lpc_%s_CM" % (stage, rt)
 
 
-def build(stage, out, size=256, blur=0.6, gamma=1.8):
+def build(stage, out, size=256, blur=0.6, gamma=1.8, sh_from_path=None):
     root = os.path.dirname(out)
-    sh_src = os.path.join(root, "lpc", "scr", "stage2", stage, "lpc_area_CM.tex")
+    sh_src = sh_from_path or os.path.join(root, "lpc", "scr", "stage2", stage, "lpc_area_CM.tex")
+    if not os.path.exists(sh_src) and stage == "s222":   # Cine9 2026-12-02: the demo set borrows s223's ambient
+        sh_src = os.path.join(root, "lpc", "scr", "stage2", "s223", "lpc_area_CM.tex")
     sh_from = open(sh_src, "rb").read() if os.path.exists(sh_src) else None
     rep = {}
     for rt in MIRRORS[stage]:
@@ -218,13 +235,15 @@ def main():
     ap.add_argument("--size", type=int, default=256)
     ap.add_argument("--blur", type=float, default=0.6)
     ap.add_argument("--gamma", type=float, default=1.8)
+    ap.add_argument("--keep-time", action="store_true", help="capture: don't resume the game (a paused cut-scene set)")
+    ap.add_argument("--sh-from", help="build: the cube whose SH block to use (default: the stage's lpc_area_CM; s222 has none: s223's)")
     a = ap.parse_args()
     if a.cmd == "capture":
         if not a.copy or a.copy == "LP2":
             sys.exit("capture needs a test copy (LP2b..LP2z), never Chris's game\\LP2")
-        print(json.dumps(capture(a.copy, a.stage), indent=1))
+        print(json.dumps(capture(a.copy, a.stage, a.keep_time), indent=1))
     else:
-        print(json.dumps(build(a.stage, a.out, a.size, a.blur, a.gamma), indent=1))
+        print(json.dumps(build(a.stage, a.out, a.size, a.blur, a.gamma, a.sh_from), indent=1))
 
 
 if __name__ == "__main__":

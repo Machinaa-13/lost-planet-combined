@@ -465,6 +465,7 @@ static HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* sc, UINT sync, UINT f
     if (flags & DXGI_PRESENT_TEST) return oPresent(sc, sync, flags);  // Smooth 2026-11-06 (same as before: nothing of ours runs)
     FrameTimesPresentBegin();  // Smooth 2026-11-06: frame boundary for the frame-time recorder (dev\frametimes.cpp)
     double t0 = FtNowMs();     // Smooth 2026-11-06
+    { void Lp1DemoPostPresent(IDXGISwapChain*); Lp1DemoPostPresent(sc); }  // Cine9 2026-12-02: LP1 cut-scene post filters (lp1\lp1_demopost.cpp), part of the game picture
     ShotPresent(sc);  // before the overlay draws, so it isn't in the picture
     BugReportPresentBefore(sc);  // Report 2026-11-29: bug report key, the game's frame (before our UI)
     if (!failed) {

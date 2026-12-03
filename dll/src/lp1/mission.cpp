@@ -995,6 +995,7 @@ void Lp1MissionInstall() {
     Lp1VoiceInstall();     // Chime 2026-11-02: LP1 radio voices + audio cues (lp1_voice.cpp), [LP1Test] Voices
     Lp1DemoInstall();      // Cine 2026-11-03: LP1 cut-scenes (lp1_demo.cpp), [LP1Test] Demos
     Lp1DemoFogInstall();   // Fog 2026-11-24: LP1 cut-scene fog on uColorFog (lp1_demofog.cpp), [LP1Test] DemoFog
+    { void Lp1DemoPostInstall(); Lp1DemoPostInstall(); }   // Cine9 2026-12-02: LP1 cut-scene post filters at Present (lp1_demopost.cpp), [LP1Test] DemoPost
     Lp1Ak10Install();      // Ak10 2026-11-03: LP1 uAk10 (Green Eye) in s223 (lp1_ak10.cpp), [LP1Test] Ak10
     Lp1FxInstall();        // Flake 2026-11-04: LP1 effects (lp1_fx.cpp), [LP1Test] Effects
     { void Lp1VsModelsInstall(); Lp1VsModelsInstall(); }   // VsModel2 2026-11-26: LP1 models for uVs04 / uVs05 / uVsE3 (lp1_vsmodels.cpp), [LP1Test] Lp1VsModels
