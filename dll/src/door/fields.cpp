@@ -78,6 +78,8 @@ bool SetFly(double v) { DevSetFly(v != 0); return true; }
 // cheats (dev\cheats.cpp, lead 2026-11-02): false when the dev tools are off
 bool GetGod(double* v) { *v = CheatGet("god") ? 1 : 0; return CheatsAvailable(); }
 bool SetGod(double v) { return CheatSet("god", v != 0); }
+bool GetGodLp1(double* v) { *v = CheatGet("godlp1") ? 1 : 0; return CheatsAvailable(); }   // MissionDiff 2026-12-02
+bool SetGodLp1(double v) { return CheatSet("godlp1", v != 0); }
 bool GetEnergy(double* v) { *v = CheatGet("energy") ? 1 : 0; return CheatsAvailable(); }
 bool SetEnergy(double v) { return CheatSet("energy", v != 0); }
 // Ghost 2026-11-06: notarget (enemies don't find / keep / aim at you) + how often it hid you
@@ -417,6 +419,7 @@ const Field kFields[] = {
     {"dev.fly", nullptr, 0, T::Fn, 0, 1, true, "player", "F5 fly on/off", GetFly, SetFly},
     {"dev.speed", nullptr, 0, T::Fn, 0, 3, true, "player", "F6 speed level 0..3 = x1/x2/x4/x8", GetSpeed, SetSpeed},
     {"cheat.god", nullptr, 0, T::Fn, 0, 1, true, "player", "god mode: your life never goes down", GetGod, SetGod},
+    {"cheat.godlp1", nullptr, 0, T::Fn, 0, 1, true, "player", "LP1's tour god: god + invulnerability timer held (hits don't land, no hit reactions); door `cheat god lp1`", GetGodLp1, SetGodLp1},  // MissionDiff 2026-12-02
     {"cheat.energy", nullptr, 0, T::Fn, 0, 1, true, "player", "infinite T-ENG: mEnergy kept at mEnergyMax", GetEnergy, SetEnergy},
     {"cheat.notarget", nullptr, 0, T::Fn, 0, 1, true, "player", "notarget: enemies' target searches and getTarget skip you (on foot and your VS)", GetNoTarget, SetNoTarget},  // Ghost 2026-11-06
     {"cheat.notargetHits", nullptr, 0, T::Fn, 0, 0, false, "player", "notarget: times an enemy search / target answer skipped you since the start", GetNoTargetHits, NoSet},  // Ghost 2026-11-06

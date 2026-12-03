@@ -38,11 +38,12 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(ROOT, "work", "door"))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "door"))   # this checkout's door.py (a worktree's, not main's)
 import lp1door as L  # noqa: E402
 import door as D     # noqa: E402
 
 AGENT = os.environ.get("LPC_AGENT", "mirror")
+PARTNERS = False      # --partners: keep the co-op enemy-life factor of the copy's [Rules] Lp1Partners (MissionDiff)
 NO_NOTARGET = False   # --no-notarget: god only, so enemies fight (Green Eye's attacks, the squad's targets) (Parity)
 os.environ.setdefault("LPC_AGENT", AGENT)   # the LP1 door refuses changes from anyone but its claimer
 KINDS = "HVAOW"
@@ -130,6 +131,7 @@ class Ours:
         # json reads like a 1x tour: timeline.py / cues.py / audit.py compare it with LP1 unchanged. A stage that
         # doesn't reach 1.2x (s104: ~0.7x even on an idle PC) falls back to normal speed (still on the game clock).
         self.speed, self.seed, self.achieved = speed, seed, None
+        self.tour_notes = []   # MissionDiff 2026-12-02: refused / delayed teleports, mission fresh (run_side -> notes)
 
     def gnow(self):
         return float(self.c("time").get("game_seconds", 0.0))
@@ -185,10 +187,44 @@ class Ours:
                 buf = b""
                 while buf.count(b"\n") < len(chunk):
                     buf += f.read(65536)
-                out += [json.loads(l).get("value") for l in buf.decode().splitlines() if l.strip()]
+                out += [json.loads(l).get("value") for l in buf.decode("utf-8", "replace").splitlines() if l.strip()]
         return out
 
     def load(self, stage):
+        # MissionDiff 2026-12-02: a second tour in one copy session. A plain warp to the LP1 stage you are on is LP1's
+        # checkpoint Retry (Runner: flags from the checkpoint, groups spent; the 2nd s223 tour started at h29): mission
+        # start instead. LP1's tutorial hint flags (global kinds 1 / 2) last the session (s223-FL14: no T-ENG page in a
+        # 2nd tour): cleared as a fresh profile, 1/n before 2/n.
+        try:
+            st = self.c("mission", "status")
+            if (st.get("stage") or "") == stage:
+                self.c("mission", "fresh")
+                self.tour_notes.append("copy was on %s already (checkpoint %s): mission fresh before the warp" % (
+                    stage, (st.get("checkpoint") or {}).get("from") or "-"))
+            for kind in (1, 2):
+                for n in range(16):
+                    self.c("mission", "flag", kind, n, 0)
+        except Exception:   # noqa: BLE001  (an older DLL / no LP1 runtime)
+            pass
+        # MissionDiff 2026-12-02 (lead): test copies take Chris's [Rules] Lp1Partners=On (ini_sync), so Akfix's co-op
+        # factor gave every enemy x1.75 life (1 + 0.5 x 0.5 x 3 bots) although the tour parks the partners: fights
+        # lasted longer and the 14/x split-up flags read ~5 s late against LP1. Tours run the solo factor (LP1 has no
+        # partners); `auto` again at the end (status). --partners keeps the copy's factor.
+        # MissionDiff 2026-12-02 (Foes): copies left with the partners parked (`party off` from an earlier tool) loaded
+        # s223 with the squad stalled (no tutorial kill, group 30 never, 12 Trilids instead of ~30). The stage loads with
+        # the party as in play ("on"); the tour parks them after the load (below) and puts the copy back at the end.
+        try:
+            self.party0 = "off" if self.c("party", "status").get("off") else "on"
+        except Exception:   # noqa: BLE001
+            self.party0 = None
+        if self.party0 == "off":
+            self.c("party", "on")
+            self.tour_notes.append("the copy had the partners parked (party off): party on for the load")
+        if not PARTNERS:
+            r = self.c("mission", "tough", "humans", 1, "bots", 0)
+            self.solo = bool(r.get("ok"))
+            if not self.solo:
+                self.tour_notes.append("solo enemy-life factor not set (%s)" % r.get("error"))
         seq = self.seq = self.c("events", "seq")["next"]   # events from before the warp on: the stage's own start
         self.buf, self.lost = [], None
         self.log0 = os.path.getsize(self.logpath()) if os.path.exists(self.logpath()) else 0
@@ -215,7 +251,11 @@ class Ours:
             time.sleep(0.5)
         time.sleep(4.0)   # the mission runtime moves you to the checkpoint and checks again ~1.5 s later
         self.start_speed()   # Turbo 2026-11-29 (no-op at 1x without --seed)
-        self.c("cheat", "god", "on")
+        # MissionDiff 2026-12-02: LP1's door god holds the invulnerability timer (hits don't land); ours' plain god only
+        # keeps the life, so hit reactions / knock-down / hurt SEs happened only in ours. `god lp1` = the same as LP1's.
+        if not self.c("cheat", "god", "lp1").get("ok"):
+            self.c("cheat", "god", "on")
+            self.tour_notes.append("this DLL has no `cheat god lp1`: plain god (your hits still land)")
         self.c("cheat", "notarget", "off" if NO_NOTARGET else "on")
         self.c("write", "shot.hideParty", "0")   # partners are parked below (party off): no ghost glow on you
         self.c("party", "off")   # LP1 has no partners: ours park them 200 m down, frozen (else they kill enemies)
@@ -243,12 +283,44 @@ class Ours:
         # Sound 2026-11-24: an LP1 hint page (Hint's lp1_hints.cpp, as LP1's uIdExposition00) holds the game until A;
         # close it as the LP1 side does (Final 2026-11-08), else every later teleport fails ("not available now")
         try:
-            if int(D.call("read", "lp1.hintState", instance=self.copy, agent=AGENT).get("value", 0)) == 2:
+            if int(float(D.call("read", "lp1.hintState", instance=self.copy, agent=AGENT).get("value", 0))) == 2:
+                # MissionDiff 2026-12-02: LP1's tour teleports with the page up and closes it only after the settle
+                # (Lp1.recover); closing here at once ran ours' paused world ~4 s ahead (s223's group 30 / 14/x -5 s).
+                # Hold it as long (wall time: the game is paused under the page)
+                time.sleep(getattr(self, "settle", 4.0))
                 D.call("write", "lp1.hintClose", "1", instance=self.copy, agent=AGENT)
+                self.tour_notes.append("held our LP1 hint page %.0f s before goto %s (as LP1's tour)" % (
+                    getattr(self, "settle", 4.0), [round(x) for x in p[:3]]))
                 self.gsleep(0.5)
         except Exception:
             pass
-        self.c("teleport", *p[:3])
+        # MissionDiff 2026-12-02: a refused teleport ("not available now": on the anchor wire after s223 h22, a hint
+        # page, a demo) was skipped silently: the s1 step went missing and every later wake moved. Retried for up to
+        # 20 s game time; each wait / skip is noted (json "notes").
+        # MissionDiff 2026-12-02: on the anchor wire (s223 h22's ledge rappel: uCharacter mStatus 0x800000) a teleport
+        # is applied but the wire keeps you and pulls you back under the anchor within ~2 s, so the next zones (h7: 13/5
+        # at the tutorial Akrid's death) were missed. Let go first, as a player does (the anchor key: rc.press 6).
+        try:
+            if int(float(self.c("read", "player.mStatus").get("value") or 0)) & 0x800000:
+                self.c("write", "rc.press", 6)
+                self.gsleep(1.0)
+                self.tour_notes.append("let go of the anchor wire before goto %s" % [round(x) for x in p[:3]])
+        except Exception:   # noqa: BLE001
+            pass
+        g0, w0, why = self.gnow(), time.time(), None
+        while True:
+            r = self.c("teleport", *p[:3])
+            if r.get("ok", True) or "not available" not in str(r.get("error", "")):
+                break
+            why = r.get("error")
+            if self.gnow() - g0 > 20.0 or time.time() - w0 > 60.0:   # game time; wall time if the game stopped
+                self.tour_notes.append("goto %s refused for 20 s (%s): step skipped" % ([round(x) for x in p[:3]], why))
+                return False
+            self.gsleep(0.5)
+            self.recover(None)
+        if why:
+            self.tour_notes.append("goto %s waited %.1f s game time (%s)" % ([round(x) for x in p[:3]], self.gnow() - g0, why))
+        return True
 
     def recover(self, stage):
         """Doors 2026-11-25: our LP1 hint screen (lp1_hints.cpp, since Hint 2026-11-24) holds the scripting like LP1's
@@ -368,7 +440,18 @@ class Ours:
 
     def status(self):
         self.stop_speed()
-        return self.c("status")
+        st = self.c("status")
+        if getattr(self, "solo", False):   # MissionDiff 2026-12-02: the copy's own co-op factor again
+            self.c("mission", "tough", "auto")
+        if getattr(self, "party0", None):   # MissionDiff 2026-12-02: the copy's party state as we found it
+            self.c("party", self.party0)
+        try:   # what this tour ran with: the report header shows it
+            self.tour_notes.append("ran with: enemy life %s, partners parked after the load, god %s, party back to %s" % (
+                "solo (humans 1 bots 0)" if getattr(self, "solo", False) else "the copy's co-op factor",
+                "lp1" if self.c("read", "cheat.godlp1").get("value") else "plain", self.party0 or "?"))
+        except Exception:   # noqa: BLE001
+            pass
+        return st
 
 
 class Lp1:
@@ -478,6 +561,7 @@ class Lp1:
 def run_side(side, stage, steps, outdir, settle):
     t0 = time.time()
     gsleep = getattr(side, "gsleep", time.sleep)   # Turbo: ours under --speed waits on the game clock
+    side.settle = settle   # MissionDiff 2026-12-02: ours holds an LP1 hint page as long as LP1's tour does
     side.load(stage)
     res = {"side": side.name, "stage": stage, "started": time.strftime("%Y-%m-%d %H:%M:%S"), "snaps": {}, "views": {},
            "steps": []}
@@ -524,6 +608,8 @@ def run_side(side, stage, steps, outdir, settle):
             side.drain()
     res["status"] = side.status()
     res["events"] = side.events()
+    for n in getattr(side, "tour_notes", []):   # MissionDiff 2026-12-02
+        res.setdefault("notes", []).append("tour: " + n)
     if getattr(side, "lost", None):
         res.setdefault("notes", []).append("events lost: %s" % side.lost)
         print("%s: WARNING events lost: %s" % (side.name, side.lost))
@@ -751,11 +837,14 @@ def main():
                     "that doesn't reach 1.2x). LP1's side always runs at 1x")
     ap.add_argument("--seed", type=int, default=0, help="ours side: `time seed n` after the load (LP2's random state)")
     ap.add_argument("--no-notarget", action="store_true", help="god only: enemies target you and fight as in play")
+    ap.add_argument("--partners", action="store_true", help="ours: keep the co-op enemy-life factor of the copy's "
+                    "[Rules] Lp1Partners (default: solo factor, `mission tough humans 1 bots 0`, as LP1 has no partners)")
     ap.add_argument("--keep-lp1", action="store_true", help="leave LP1 running afterwards (else stop + save restore)")
     ap.add_argument("--out", help="output folder (default work/scratch/compare/<stage>); for a fresh ours run next to an older LP1 run, copy its lp1.json in")
     a = ap.parse_args()
-    global NO_NOTARGET
+    global NO_NOTARGET, PARTNERS
     NO_NOTARGET = a.no_notarget
+    PARTNERS = a.partners
     L.set_instance(a.lp1)
     stage = L.norm_stage(a.stage)
     outdir = a.out or os.path.join(ROOT, "work", "scratch", "compare", stage)

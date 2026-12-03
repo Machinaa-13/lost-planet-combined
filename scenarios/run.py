@@ -326,6 +326,9 @@ def run_one(path, copy, agent, speed=1.0):
                 say("    time speed %g (fixed step; SPEED_OK)" % sp)
             else:
                 say("    time speed %g refused (%s): at 1x" % (sp, r.get("error")))
+        # MissionDiff 2026-12-02: the solo enemy-life factor unless the scenario says PARTNERS = True (lib.solo_factor)
+        if not getattr(m, "PARTNERS", False):
+            s.solo_factor()
         needs = getattr(m, "NEEDS", None)
         if needs:
             s.warp(needs)
@@ -340,6 +343,15 @@ def run_one(path, copy, agent, speed=1.0):
             s.finish()
         except Exception as e:  # noqa: BLE001
             say("    cleanup failed: %s" % e)
+        # MissionDiff 2026-12-02 (Foes): a scenario that parked the partners (`party off`) and didn't put them back left
+        # the copy so for the next tool (compare / missiondiff tours stalled on s223: no tutorial kill, group 30 never).
+        # reset_state made them "on" before the scenario: back to on after it, also when it failed.
+        try:
+            if s.call("party", "status").get("off"):
+                w = s.call("party", "on")
+                say("    restore: party on%s (the scenario left the partners parked)" % ("" if w.get("ok") else " FAILED"))
+        except Exception as e:  # noqa: BLE001
+            say("    restore: party status unreadable (%s)" % e)
     failed = [c for c in s.checks if not c[1]]
     if err:
         verdict = "ERROR"
