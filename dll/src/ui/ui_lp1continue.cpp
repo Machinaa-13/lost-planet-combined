@@ -244,11 +244,9 @@ void Lp1ContinueFrame(ImDrawList* dl, float W, float H, float dt, const InputFra
         if (hov && in.mouseMoved) sel = i;
         if (hov && in.click) { sel = i; accept = true; }
         bool s = sel == i;
-        dl->AddRectFilled(b0, b1, Alpha(s ? WithA(col::Orange, 70) : WithA(col::RowFillDark, 210), ma));
-        dl->AddRect(b0, b1, Alpha(s ? col::Orange : col::SteelEdge, ma));
-        if (s) dl->AddRectFilled(ImVec2(b0.x - H * 0.006f, b0.y), ImVec2(b0.x, b1.y), Alpha(col::Orange, ma));
+        SkinButton(dl, b0, b1, s ? WithA(col::Orange, 70) : WithA(col::RowFillDark, 210), s ? col::Orange : col::SteelEdge, ma, s, H * 0.006f);
         float tw = TextWidth(Font::Body, kRow[i], FontSize(Font::Body) * 0.06f);
-        Text(dl, Font::Body, ImVec2(cx - tw * 0.5f, b0.y + (bh - FontSize(Font::Body)) * 0.5f), Alpha(s ? col::OrangeText : col::Ice, ma),
+        Text(dl, Font::Body, ImVec2(cx - tw * 0.5f, b0.y + (bh - FontSize(Font::Body)) * 0.5f), Alpha(s ? col::SelText : col::Ice, ma),
              kRow[i], FontSize(Font::Body) * 0.06f);
     }
     g_sel = sel;

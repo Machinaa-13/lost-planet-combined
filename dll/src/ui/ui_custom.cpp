@@ -859,6 +859,7 @@ void CustomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     g_t += dt;
     float a = 1.f;
     if (!g_roomSession) dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), WithA(col::Veil, 110));  // calmer title video behind both panels
+    SkinUnderlay(dl);  // MenuTheme2
     Panel(dl, ImVec2(Y.lx - H * 0.02f, Y.top - H * 0.02f), ImVec2(Y.lx + Y.lw, Y.top + H * 0.148f), a);  // header + tabs
     // header
     float tr = FontSize(Font::Item) * 0.08f;
@@ -890,7 +891,7 @@ void CustomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         ImVec2 p0(tx - H * 0.006f, ty - H * 0.006f), p1(tx + w + H * 0.006f, ty + FontSize(Font::Body) * 1.25f);
         bool hov = Inside(in, p0, p1);
         bool sel = i == g_tab;
-        Text(dl, Font::Body, ImVec2(tx, ty), Alpha(sel ? col::OrangeText : hov ? col::Ice : col::IceDim, a), kTabName[i], FontSize(Font::Body) * 0.06f);
+        Text(dl, Font::Body, ImVec2(tx, ty), Alpha(sel ? col::SelText : hov ? col::Ice : col::IceDim, a), kTabName[i], FontSize(Font::Body) * 0.06f);
         if (sel) dl->AddRectFilled(ImVec2(tx, p1.y), ImVec2(tx + w, p1.y + H * 0.003f), Alpha(col::Orange, a));
         if (hov && in.click && !sel) { g_tab = i; g_focus = 0; g_barY = -1.f; g_entriesKey = -1; }
         tx += w + gap;
@@ -985,7 +986,7 @@ void CustomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         }
         Text(dl, Font::Body, ImVec2(Y.lx, ty2), Alpha(col::IceDim, a), Fit(Font::Body, rows[i].label, labelW - H * 0.01f).c_str());
         std::string v = Fit(Font::Body, RowValue(rows[i]), Y.lw - labelW - H * 0.02f);
-        Text(dl, Font::Body, ImVec2(Y.lx + labelW, ty2), Alpha(i == rsel ? col::OrangeText : col::Ice, a), v.c_str());
+        Text(dl, Font::Body, ImVec2(Y.lx + labelW, ty2), Alpha(i == rsel ? col::SelText : col::Ice, a), v.c_str());
     }
     // row help under the panel
     float hy = ry0 + rowsH + H * 0.04f;

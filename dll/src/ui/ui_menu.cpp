@@ -291,8 +291,9 @@ bool ListItem(ImDrawList* dl, const InputFrame& in, float x, float y, float w, c
     ImVec2 p0(x - L.H * 0.014f, y - L.H * 0.008f), p1(x + w, y + L.H * 0.05f);
     bool hov = Inside(in, p0, p1);
     if (hovered) *hovered = hov;
-    ImU32 c = !enabled ? Alpha(col::Muted, a) : sel ? Alpha(col::OrangeText, a) : Alpha(col::Ice, a * 0.92f);
-    Text(dl, Font::Item, ImVec2(x, y), c, text, FontSize(Font::Item) * 0.04f);
+    ImU32 c = !enabled ? Alpha(col::Muted, a) : sel ? Alpha(col::SelText, a) : Alpha(col::Ice, a * 0.92f);
+    float tw = Text(dl, Font::Item, ImVec2(x, y), c, text, FontSize(Font::Item) * 0.04f);
+    if (!enabled) SkinStrike(dl, ImVec2(x, y), tw, Font::Item, a);
     return hov && in.click;
 }
 
@@ -548,7 +549,7 @@ void StageList(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, floa
             while (s.size() > 4 && TextWidth(Font::Body, (s + "...").c_str()) > maxW) s.pop_back();
             s += "...";
         }
-        ImU32 c = l[i].locked ? col::Muted : sel ? col::OrangeText : col::Ice;
+        ImU32 c = l[i].locked ? col::Muted : sel ? col::SelText : col::Ice;
         Text(dl, Font::Body, ImVec2(x, y), Alpha(c, a), s.c_str());
         if (*tag) Text(dl, Font::Small, ImVec2(x + w - tagW, y + L.H * 0.004f), Alpha(!strcmp(tag, "LOADED") || tag == rk ? col::Orange : col::Muted, a), tag);  // Atlas3 2026-11-06: rank tag orange
     }
@@ -645,7 +646,7 @@ bool RulesList(ImDrawList* dl, const InputFrame& in, unsigned* navp, float a, fl
     for (int i = top; i < n && i < top + vis; i++) {
         float y = rowY(i);
         if (isHead(i)) {
-            Text(dl, Font::Small, ImVec2(x, y + H * 0.012f), Alpha(col::Orange, a), kRules[i].label, FontSize(Font::Small) * 0.12f);
+            Text(dl, Font::Small, ImVec2(x, y + H * 0.012f), Alpha(col::Heading, a), kRules[i].label, FontSize(Font::Small) * 0.12f);
             dl->AddLine(ImVec2(x, y + rowH - H * 0.008f), ImVec2(x + w, y + rowH - H * 0.008f), Alpha(col::IceDim, a * 0.4f));
             continue;
         }
@@ -656,19 +657,20 @@ bool RulesList(ImDrawList* dl, const InputFrame& in, unsigned* navp, float a, fl
         if (hov && !sel) SkinRowHover(dl, p0, p1, a);   // hover glow
         float ty = y + (rowH - H * 0.008f - fh) * 0.5f;
         if (i == kRuleN) {  // lobby: BACK
-            Text(dl, rf, ImVec2(x, ty), Alpha(sel ? col::OrangeText : col::Ice, a), "BACK", fh * 0.05f);
+            Text(dl, rf, ImVec2(x, ty), Alpha(sel ? col::SelText : col::Ice, a), "BACK", fh * 0.05f);
             HitRow(HitModifiers, i, p0.x, p0.y, p1.x, p1.y, 0, 0, -1, -1);
             if (hov && in.click) { g_modSel = i; g_modEdit = -1; accept = true; clickUsed = true; }
             continue;
         }
         const RuleDef& r = kRules[i];
         bool editing = g_modEdit == i;
-        ImU32 lc = !r.live ? col::Muted : sel ? col::OrangeText : col::Ice;
+        ImU32 lc = !r.live ? col::Muted : sel ? col::SelText : col::Ice;
         float right = x + w - H * 0.03f, aw = TextWidth(rf, ">");
         std::string v = r.live ? r.opts[value[i]] : std::string(r.opts[value[i]]) + "  (coming later)";
         v = Fit(rf, v, w * 0.45f);
         float vw = TextWidth(rf, v.c_str()), vx = right - aw * 2.f - vw;
-        Text(dl, rf, ImVec2(x, ty), Alpha(lc, a), Fit(rf, r.label, vx - x - H * 0.04f, fh * 0.05f).c_str(), fh * 0.05f);
+        float lw = Text(dl, rf, ImVec2(x, ty), Alpha(lc, a), Fit(rf, r.label, vx - x - H * 0.04f, fh * 0.05f).c_str(), fh * 0.05f);
+        if (!r.live) SkinStrike(dl, ImVec2(x, ty), lw, rf, a);  // MenuTheme2: LATER rows
         ImU32 ac = Alpha(col::Orange, a);
         if (sel && editable(i))
             ac = ValueBox(dl, ImVec2(vx - aw * 2.6f, y + H * 0.001f), ImVec2(right + aw * 1.6f, y + rowH - H * 0.007f), a, editing, H);
@@ -1236,6 +1238,7 @@ void MenuFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in)
     if (title || starting) {
         BackdropDraw(dl, W, H, starting ? 0.15f : 0.f);
         LeftShade(dl, a);
+        SkinUnderlay(dl);  // MenuTheme2: Lost Planet's orbit arc
         Logo(dl, a);
         if (starting) {
             StartingScreen(dl, in, nav, a, g_time);

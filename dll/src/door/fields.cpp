@@ -215,7 +215,7 @@ MENUF(mx) MENUF(my) MENUF(click) MENUF(rclick) MENUF(wheel) MENUF(nav) MENUF(pad
 #undef MENUF
 // menu themes (ui\ui_theme.cpp, MenuTheme2 2026-12-03)
 #define THEMEF(n) bool GetTh_##n(double* v) { return ui::ThemeDoorGet(#n, v); } bool SetTh_##n(double v) { return ui::ThemeDoorSet(#n, v); }
-THEMEF(theme) THEMEF(themeReload) THEMEF(drawHash) THEMEF(drawVerts) THEMEF(themeGame)
+THEMEF(theme) THEMEF(themeReload) THEMEF(drawHash) THEMEF(drawVerts) THEMEF(themeGame) THEMEF(sounds) THEMEF(soundLast) THEMEF(soundSource)
 #undef THEMEF
 // background copies (dev\bgcopy.cpp, Gate 2026-11-06)
 #define BGF(n) bool GetBg_##n(double* v) { return BgCopyDoorGet(#n, v); }
@@ -470,6 +470,9 @@ const Field kFields[] = {
     {"ui.themeReload", nullptr, 0, T::Fn, 1, 1, true, "ui", "write 1 = reload the theme data (nativePC\\lpc\\ui\\themes\\<id>.theme overrides the built-in data)", GetTh_themeReload, SetTh_themeReload},
     {"ui.themeGame", nullptr, 0, T::Fn, 0, 2, false, "ui", "the game the theme's second accent follows now (1 LP1 frost, 2 LP2 violet)", GetTh_themeGame, NoSet},
     {"ui.drawHash", nullptr, 0, T::Fn, 0, 0, false, "ui", "FNV-1a of every vertex our UI drew last frame (position, uv, colour): same screen + same hash = same pixels", GetTh_drawHash, NoSet},
+    {"ui.sounds", nullptr, 0, T::Fn, 0, 0, false, "ui", "menu sounds played (Lost Planet theme: move / decide / back / change)", GetTh_sounds, NoSet},
+    {"ui.soundLast", nullptr, 0, T::Fn, 0, 0, false, "ui", "the last menu sound: 0 move 1 decide 2 back 3 change, -1 none", GetTh_soundLast, NoSet},
+    {"ui.soundSource", nullptr, 0, T::Fn, 0, 0, false, "ui", "where it came from: 1 LP1's SYSTEM_00 bank, 2 LP2's Flash menu bank, 3 ours (synthesized), 0 none", GetTh_soundSource, NoSet},
     {"ui.drawVerts", nullptr, 0, T::Fn, 0, 0, false, "ui", "vertices our UI drew last frame", GetTh_drawVerts, NoSet},
     {"ui.tabmap", nullptr, 0, T::Fn, 0, 1, true, "ui", "hold-Tab scoreboard + map: 1 = as if Tab were held, 0 = released (read = on screen)", GetUiTabMap, SetUiTabMap},
     {"hud.plates", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: our partner nameplates drawn last frame (new HUD)", GetHudPlates, NoSet},

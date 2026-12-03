@@ -121,7 +121,10 @@ void UiDraw(IDXGISwapChain* sc) {
     if (!g_enabled) return;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     int v0 = dl->VtxBuffer.Size;
+    ImVec2 ds = ImGui::GetIO().DisplaySize;
+    SkinFrameBegin(dl, ds.x, ds.y, ImGui::GetIO().DeltaTime);  // MenuTheme2: the skin's per-frame state (draws nothing)
     UiDrawFrame(sc);
+    SkinFrameEnd(dl, ds.x, ds.y);  // Lost Planet: vignette, scanlines, letterbox bands over a full menu screen
     unsigned h = 2166136261u;
     for (int i = v0; i < dl->VtxBuffer.Size; i++) {
         const ImDrawVert& v = dl->VtxBuffer[i];
@@ -148,7 +151,7 @@ static void UiDrawFrame(IDXGISwapChain* sc) {
     static bool devSet;
     if (!devSet) {
         ID3D11Device* dev = nullptr;
-        if (SUCCEEDED(sc->GetDevice(__uuidof(ID3D11Device), (void**)&dev))) { PicturesSetDevice(dev); dev->Release(); devSet = true; }
+        if (SUCCEEDED(sc->GetDevice(__uuidof(ID3D11Device), (void**)&dev))) { PicturesSetDevice(dev); SkinSetDevice(dev); dev->Release(); devSet = true; }
     }
     float W = (float)d.BufferDesc.Width, H = (float)d.BufferDesc.Height;
     ThemeFrame(dt);  // MenuTheme2 2026-12-03: theme clocks, the second accent follows the game
@@ -156,6 +159,7 @@ static void UiDrawFrame(IDXGISwapChain* sc) {
     if (IntermissionVisible() && !IngameAlertVisible()) {  // Flow 2026-11-24: LP1's InterMission screen (it covers the stage)
         InputFrame in;
         if (!OverlayOpen()) InputBegin(W, H, dt, &in);
+        SkinMark(SkinFull);
         IntermissionFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
         if (MenuWantsFrame()) MenuFrame(ImGui::GetBackgroundDrawList(), W, H, dt, InputFrame());  // toasts (Saving...)
         return;
@@ -163,6 +167,7 @@ static void UiDrawFrame(IDXGISwapChain* sc) {
     if (ReportVisible() && !IngameAlertVisible()) {  // Atrium 2026-11-02: Action Report over LP2's (hidden) results flow
         InputFrame in;
         if (!OverlayOpen()) InputBegin(W, H, dt, &in);
+        SkinMark(SkinFull | SkinGrid);
         ReportFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
         if (MenuWantsFrame()) MenuFrame(ImGui::GetBackgroundDrawList(), W, H, dt, InputFrame());  // toasts (Saving...)
         return;
@@ -170,6 +175,7 @@ static void UiDrawFrame(IDXGISwapChain* sc) {
     if (IngameAlertVisible()) {  // Atrium 2026-11-02: LP2's alert box in our style, over anything (it holds the game)
         InputFrame in;
         if (!OverlayOpen()) InputBegin(W, H, dt, &in);
+        SkinMark(SkinGrid);
         IngameAlertFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
         return;
     }
@@ -188,12 +194,14 @@ static void UiDrawFrame(IDXGISwapChain* sc) {
     if (CustomInRoom()) {  // Tailor 2026-11-02: our loadout screen over LP2's customize room (the live soldier)
         InputFrame in;
         if (!OverlayOpen()) InputBegin(W, H, dt, &in);
+        SkinMark(SkinFull | SkinGrid);
         CustomRoomFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
         return;
     }
     if (!InTitle() && !starting && IngameVisible()) {  // Atrium 2026-11-02: in-game pause menu (no HUD under it)
         InputFrame in;
         if (!OverlayOpen()) InputBegin(W, H, dt, &in);
+        SkinMark(SkinFull | SkinGrid);
         IngameFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
         if (MenuWantsFrame()) MenuFrame(ImGui::GetBackgroundDrawList(), W, H, dt, InputFrame());  // toasts
         return;
@@ -233,5 +241,6 @@ static void UiDrawFrame(IDXGISwapChain* sc) {
                                                                  // (Relay: and while the profile loads at the title)
     InputFrame in;
     if (!OverlayOpen()) InputBegin(W, H, dt, &in);
+    SkinMark(SkinFull);
     MenuFrame(ImGui::GetBackgroundDrawList(), W, H, dt, in);
 }

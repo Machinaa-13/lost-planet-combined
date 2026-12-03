@@ -62,6 +62,9 @@ inline const ImU32& EdgeHi = g_tok[TokEdgeHi];
 inline const ImU32& Acc2Lp1 = g_tok[TokAcc2Lp1];
 inline const ImU32& Acc2Lp2 = g_tok[TokAcc2Lp2];
 inline const ImU32& Ok = g_tok[TokOk];
+inline const ImU32& SelText = g_tok[TokSelText];  // the selected row's label
+inline const ImU32& Heading = g_tok[TokHeading];  // section headings in lists (Lost Planet: the second accent)
+inline const ImU32& HeadingDim = g_tok[TokHeadingDim];
 inline const ImU32& Acc2 = g_tok[TokAcc2];
 }  // namespace col
 // the gameplay HUD keeps its look in every theme (Chris 2026-12-03: menus + menu-like overlays only)
@@ -95,9 +98,38 @@ void SkinRowHover(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float a);     // the mou
 void SkinListBar(ImDrawList* dl, float x, float y0, float w, float h, float H, float a);
 void SkinKeycap(ImDrawList* dl, ImVec2 k0, ImVec2 k1, bool hov, float a, float H);  // key hint caps
 // the Lost Planet skin's pieces (ui_skin_lp.cpp)
-void LpRowSel(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float bx0, float bx1, float a, bool focus);
+void LpRowSel(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float bx0, float bx1, float a, bool focus, bool big = false);
 void LpRowHover(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float a);
 void LpKeycap(ImDrawList* dl, ImVec2 k0, ImVec2 k1, bool hov, float a, float H);
+void LpPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha, bool focus);
+void LpAccentLine(ImDrawList* dl, ImVec2 a, float w, float alpha, float t);
+ImU32 LpValueBox(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha, bool editing, float H);
+void LpButton(ImDrawList* dl, ImVec2 b0, ImVec2 b1, float a, bool sel);
+void LpStrike(ImDrawList* dl, ImVec2 pos, float w, float fontSize, float a);
+// a panel that can have the focus (Lost Planet: its corner brackets light up); Panel() = no focus
+void PanelFocus(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha, bool focus);
+// a button plate: Halo = the fill, its 1 px edge and (sel, barW > 0) the solid bar left of it, as the screens drew them
+void SkinButton(ImDrawList* dl, ImVec2 b0, ImVec2 b1, ImU32 fill, ImU32 edge, float a, bool sel, float barW = 0.f);
+void SkinStrike(ImDrawList* dl, ImVec2 pos, float w, Font f, float a);   // disabled label (Lost Planet only)
+// a table row (scoreboards): Halo = the fill and, for your row, the solid bar barW left of it
+void SkinTableRow(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImU32 fill, float a, bool you, float barW);
+void LpTableRow(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float a, bool you);
+// per-frame skin state (ui_skin_lp.cpp): kinds of screen drawn this frame, the backdrop layers under / over them
+enum SkinKind { SkinFull = 1, SkinGrid = 2 };
+void SkinSetDevice(::ID3D11Device* dev);
+struct InputFrame;
+void SkinNoteInput(const InputFrame& in);  // InputBegin: press flash / cursor move clocks
+// menu sounds (ui_sound.cpp): Lost Planet theme only, from the game the menu is on (LP1 / LP2 bank, else ours)
+enum Snd { SndMove, SndDecide, SndBack, SndChange, SndCount };
+void UiSound(Snd s);
+void SkinSoundInput(const InputFrame& in);  // from SkinNoteInput
+void SkinSoundMouseOnRow();                  // the mouse is over a row (a click there = decide)
+void ThemeSoundGameThread();                 // MusicGameThread (game thread): plays what the UI asked for
+bool ThemeSoundDoorGet(const char* w, double* v);
+void SkinMark(int kind);                   // a screen of this kind is drawn this frame
+void SkinFrameBegin(ImDrawList* dl, float W, float H, float dt);
+void SkinUnderlay(ImDrawList* dl);         // a screen, right after its backdrop / veil: grid and orbit arc
+void SkinFrameEnd(ImDrawList* dl, float W, float H);  // over everything: vignette, scanlines, letterbox bands
 
 // ---------------------------------------------------------------- input (ui_input.cpp)
 enum Nav : unsigned {

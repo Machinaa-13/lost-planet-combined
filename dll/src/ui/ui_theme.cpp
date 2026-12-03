@@ -35,7 +35,7 @@ const char* kTokName[TokCount] = {
     "Squad", "MapTint", "MapTintTab", "FailTint", "FailGrid", "FailGlow", "FailLine", "FailTitle",
     "RadioIce", "RadioSteel",
     "ThermalCore", "ThermalDeep", "Ember", "Glow", "SteelTop", "SteelBot", "EdgeHi", "Acc2Lp1", "Acc2Lp2",
-    "Ok",
+    "Ok", "SelText", "Heading", "HeadingDim",
     "Acc2",
 };
 const char* kNumName[NumCount] = {
@@ -52,6 +52,7 @@ float g_clock;            // ThemeTime
 int g_reduceMotion = -1;  // [UI] ReduceMotion, read once (the settings row writes it through ThemeSetReduceMotion)
 int g_loads;              // door ui.themeReload counts
 ImU32 s_tok[TokCount];    // Load builds here, then copies in one go (the door switches themes from another thread)
+int s_alias[TokCount];    // Token=@Other: this token follows Other (resolved after the second accent); -1 none
 float s_num[NumCount];
 
 std::string Trim(std::string s) {
@@ -100,6 +101,13 @@ int Apply(const char* text) {
         if (!_stricmp(sec.c_str(), "Colours") || !_stricmp(sec.c_str(), "Colors")) {
             for (int i = 0; i < TokAcc2; i++)
                 if (!_stricmp(k.c_str(), kTokName[i])) {
+                    s_alias[i] = -1;
+                    if (v[0] == '@') {
+                        for (int j = 0; j < TokCount; j++)
+                            if (!_stricmp(v.c_str() + 1, kTokName[j])) s_alias[i] = j;
+                        keys++;
+                        break;
+                    }
                     unsigned long rgba = strtoul(v.c_str(), nullptr, 16);
                     if (v.size() == 6) rgba = (rgba << 8) | 0xFF;
                     s_tok[i] = IM_COL32((rgba >> 24) & 255, (rgba >> 16) & 255, (rgba >> 8) & 255, rgba & 255);
@@ -114,18 +122,24 @@ int Apply(const char* text) {
     return keys;
 }
 
-void ResolveAccent() { g_tok[TokAcc2] = g_tok[g_game == 1 ? TokAcc2Lp1 : TokAcc2Lp2]; }
+void Resolve(ImU32* t) {
+    t[TokAcc2] = t[g_game == 1 ? TokAcc2Lp1 : TokAcc2Lp2];
+    for (int i = 0; i < TokCount; i++)
+        if (s_alias[i] >= 0) t[i] = t[s_alias[i]];
+}
+void ResolveAccent() { Resolve(g_tok); }
 
 void Load() {
     memset(s_tok, 0, sizeof(s_tok));
     memset(s_num, 0, sizeof(s_num));
+    for (int i = 0; i < TokCount; i++) s_alias[i] = -1;
     std::string o = OverrideText(kThemes[0].id);
     int n = Apply(o.empty() ? kThemes[0].text : o.c_str());
     if (g_theme > 0) {
         o = OverrideText(kThemes[g_theme].id);
         n += Apply(o.empty() ? kThemes[g_theme].text : o.c_str());
     }
-    s_tok[TokAcc2] = s_tok[g_game == 1 ? TokAcc2Lp1 : TokAcc2Lp2];
+    Resolve(s_tok);
     memcpy(g_num, s_num, sizeof(g_num));
     memcpy(g_tok, s_tok, sizeof(g_tok));
     g_loads++;
@@ -172,6 +186,7 @@ void ThemeFrame(float dt) {
 }
 
 float ThemeTime() { return g_clock; }
+int ThemeGame() { return g_game; }
 
 bool ReduceMotion() {
     if (g_reduceMotion < 0) g_reduceMotion = IniInt(L"UI", L"ReduceMotion", 0) != 0;
@@ -191,7 +206,7 @@ bool ThemeDoorGet(const char* w, double* v) {
     if (!strcmp(w, "theme")) { *v = g_theme; return true; }
     if (!strcmp(w, "themeReload")) { *v = g_loads; return true; }
     if (!strcmp(w, "themeGame")) { *v = g_game; return true; }
-    return false;
+    return ThemeSoundDoorGet(w, v);
 }
 bool ThemeDoorSet(const char* w, double v) {
     if (!strcmp(w, "theme")) { ThemeSelect((int)v, false); return true; }

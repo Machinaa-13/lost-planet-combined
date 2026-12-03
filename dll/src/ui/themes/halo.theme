@@ -51,6 +51,9 @@ EdgeHi=6F7E8AFF
 Acc2Lp1=FF7A1AFF         ; second accent: Halo keeps orange for both games
 Acc2Lp2=FF7A1AFF
 Ok=6FCF8AFF
+SelText=FFB070FF         ; the selected row's label (= OrangeText)
+Heading=FF7A1AFF         ; section headings in the rule list
+HeadingDim=788896FF      ; section headings on the settings pages
 
 [Numbers]
 FontTitle=0.040

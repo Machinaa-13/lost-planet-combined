@@ -106,8 +106,11 @@ void Lp1RadioDraw(const std::string& text, int speaker) {
     if (labelW > inner) inner = labelW;
     float bw = inner + pad * 2, bh = ts.y + pad * 2 + ls + 4.f * scale;
     ImVec2 a(floorf(W * 0.5f - bw * 0.5f), floorf(H * 0.80f - bh * 0.5f)), b(a.x + bw, a.y + bh);
-    dl->AddRectFilled(a, b, steel, 6.f * scale);
-    dl->AddRectFilled(a, ImVec2(a.x + 4.f * scale, b.y), orange, 2.f);
+    if (ui::ThemeLp()) ui::PanelFocus(dl, a, b, 1.f, true);  // MenuTheme2: the Lost Planet theme's chamfered panel, brackets lit
+    else {
+        dl->AddRectFilled(a, b, steel, 6.f * scale);
+        dl->AddRectFilled(a, ImVec2(a.x + 4.f * scale, b.y), orange, 2.f);
+    }
     ImVec2 lp(a.x + pad, a.y + pad * 0.6f);
     if (who) SignalMark(dl, ImVec2(lp.x, lp.y + ls * 0.12f), ls * 0.72f, orange);
     Tracked(dl, small, ls, ImVec2(lp.x + markW, lp.y), orange, label, track, true);

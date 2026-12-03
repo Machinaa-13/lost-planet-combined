@@ -45,7 +45,13 @@ float Text(ImDrawList* dl, Font f, ImVec2 pos, ImU32 c, const char* s, float tra
     return pos.x - x0 - tracking;
 }
 
+void PanelFocus(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha, bool focus) {
+    if (ThemeLp()) { LpPanel(dl, a, b, alpha, focus); return; }
+    Panel(dl, a, b, alpha);
+}
+
 void Panel(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha) {
+    if (ThemeLp()) { LpPanel(dl, a, b, alpha, false); return; }
     dl->AddRectFilled(a, b, Alpha(col::Steel, alpha));
     dl->AddRect(a, b, Alpha(col::SteelEdge, alpha));
     // a thin orange tick on the top-left corner: the "floating panel" mark
@@ -55,12 +61,14 @@ void Panel(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha) {
 
 void AccentLine(ImDrawList* dl, ImVec2 a, float w, float alpha) {
     float t = FontSize(Font::Small) * TN(NumAccentH);
+    if (ThemeLp()) { LpAccentLine(dl, a, w, alpha, t); return; }
     dl->AddRectFilled(a, ImVec2(a.x + w, a.y + t), Alpha(col::Orange, alpha * 0.92f));
 }
 
 // Menus 2026-11-28: the value box of a "< value >" row. Editing: lit (orange fill, orange frame) and bright arrows;
 // selected but not editing: no box, the arrows dimmer (they still step once on a click).
 ImU32 ValueBox(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha, bool editing, float H) {
+    if (ThemeLp()) return LpValueBox(dl, a, b, alpha, editing, H);
     if (!editing) return Alpha(col::Orange, alpha * 0.55f);
     float r = H * 0.003f;
     dl->AddRectFilled(a, b, Alpha(WithA(col::Orange, 70), alpha), r);
@@ -82,12 +90,29 @@ void SkinRowHover(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float a) {
 }
 
 void SkinListBar(ImDrawList* dl, float x, float y0, float w, float h, float H, float a) {
-    if (ThemeLp()) { LpRowSel(dl, ImVec2(x - H * 0.014f, y0), ImVec2(x + w, y0 + h), x - H * 0.02f, x - H * 0.014f, a, true); return; }
+    if (ThemeLp()) { LpRowSel(dl, ImVec2(x - H * 0.014f, y0), ImVec2(x + w, y0 + h), x - H * 0.02f, x - H * 0.014f, a, true, true); return; }
     dl->AddRectFilled(ImVec2(x - H * 0.014f, y0), ImVec2(x + w, y0 + h), Alpha(WithA(col::Orange, 60), a));
     dl->AddRectFilledMultiColor(ImVec2(x + w * 0.55f, y0), ImVec2(x + w, y0 + h), Alpha(WithA(col::Orange, 0), a),
                                 Alpha(WithA(col::Orange, 40), a), Alpha(WithA(col::Orange, 40), a),
                                 Alpha(WithA(col::Orange, 0), a));
     dl->AddRectFilled(ImVec2(x - H * 0.02f, y0), ImVec2(x - H * 0.014f, y0 + h), Alpha(col::Orange, a));
+}
+
+void SkinButton(ImDrawList* dl, ImVec2 b0, ImVec2 b1, ImU32 fill, ImU32 edge, float a, bool sel, float barW) {
+    if (ThemeLp()) { LpButton(dl, b0, b1, a, sel); return; }
+    dl->AddRectFilled(b0, b1, Alpha(fill, a));
+    dl->AddRect(b0, b1, Alpha(edge, a));
+    if (sel && barW > 0.f) dl->AddRectFilled(ImVec2(b0.x - barW, b0.y), ImVec2(b0.x, b1.y), Alpha(col::Orange, a));
+}
+
+void SkinTableRow(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImU32 fill, float a, bool you, float barW) {
+    if (ThemeLp()) { LpTableRow(dl, p0, p1, a, you); return; }
+    dl->AddRectFilled(p0, p1, Alpha(fill, a));
+    if (you) dl->AddRectFilled(ImVec2(p0.x - barW, p0.y), ImVec2(p0.x, p1.y), Alpha(col::Orange, a));
+}
+
+void SkinStrike(ImDrawList* dl, ImVec2 pos, float w, Font f, float a) {
+    if (ThemeLp()) LpStrike(dl, pos, w, FontSize(f), a);
 }
 
 void SkinKeycap(ImDrawList* dl, ImVec2 k0, ImVec2 k1, bool hov, float a, float H) {

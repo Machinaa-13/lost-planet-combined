@@ -424,8 +424,7 @@ void ScoreColumn(ImDrawList* dl, float x, float y, float w, float bottom, float 
     for (auto& r : rows) {
         if (y > bottom - rh) break;
         ImVec2 p0(x - H * 0.008f, y - H * 0.006f), p1(x + w, y + rh - H * 0.012f);
-        dl->AddRectFilled(p0, p1, Alpha(r.you ? WithA(col::Orange, 55) : WithA(col::RowFill, 170), a));
-        if (r.you) dl->AddRectFilled(ImVec2(p0.x - H * 0.004f, p0.y), ImVec2(p0.x, p1.y), Alpha(col::Orange, a));
+        SkinTableRow(dl, p0, p1, r.you ? WithA(col::Orange, 55) : WithA(col::RowFill, 170), a, r.you, H * 0.004f);
         Text(dl, Font::Body, ImVec2(x, y), Alpha(r.you ? col::OrangeText : col::Ice, a), Fit(Font::Body, r.name, cK - x - w * 0.10f).c_str());
         char b[16];
         sprintf_s(b, "%d", r.kills); RText(dl, Font::Body, cK, y, Alpha(col::Ice, a), b);

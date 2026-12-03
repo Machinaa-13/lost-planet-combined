@@ -601,6 +601,7 @@ void ReportFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     bool armed = g_t >= (g_lp1 ? 1.5f : 0.4f);
     unsigned nav = armed ? in.nav : 0u;
     dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), WithA(col::Veil, (int)(205 * a)));  // LP2's results soldier stays faint
+    SkinUnderlay(dl);  // MenuTheme2
     float center = H * 16.f / 9.f, band = W > center + 2.f ? (W - center) * 0.5f : 0.f;
     bool wide = band >= H * 0.62f;
     float lx, lw, rx, rw, top = H * 0.17f, bottom = H * 0.80f;
@@ -632,8 +633,7 @@ void ReportFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         for (auto& p : rows) {
             if (y > bottom - rh) break;
             ImVec2 p0(x - H * 0.008f, y - H * 0.006f), p1(x + w, y + rh - H * 0.01f);
-            dl->AddRectFilled(p0, p1, Alpha(p.you ? WithA(col::Orange, 55) : WithA(col::RowFill, 170), a));
-            if (p.you) dl->AddRectFilled(ImVec2(p0.x - H * 0.004f, p0.y), ImVec2(p0.x, p1.y), Alpha(col::Orange, a));
+            SkinTableRow(dl, p0, p1, p.you ? WithA(col::Orange, 55) : WithA(col::RowFill, 170), a, p.you, H * 0.004f);
             Text(dl, Font::Body, ImVec2(x, y), Alpha(p.you ? col::OrangeText : col::Ice, a), FitS(Font::Body, p.name, cK - x - w * 0.1f).c_str());
             char b[24];
             sprintf_s(b, "%d", p.kills); RT(dl, Font::Body, cK, y, Alpha(col::Ice, a), b);
@@ -779,12 +779,11 @@ void ReportFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         if (hov && in.mouseMoved) g_sel = i;
         if (hov && in.click && armed) { g_sel = i; accept = true; }  // lead 2026-11-02: armed
         bool sel = g_sel == i;
-        dl->AddRectFilled(b0, b1, Alpha(sel ? WithA(col::Orange, 75) : WithA(col::RowFillDark, 220), a));
-        dl->AddRect(b0, b1, Alpha(sel ? col::Orange : col::SteelEdge, a));
-        if (i == 0) dl->AddRectFilled(ImVec2(b0.x, b1.y - H * 0.004f), ImVec2(b1.x, b1.y), Alpha(col::Orange, a));  // the default
+        SkinButton(dl, b0, b1, sel ? WithA(col::Orange, 75) : WithA(col::RowFillDark, 220), sel ? col::Orange : col::SteelEdge, a, sel);
+        if (i == 0 && !ThemeLp()) dl->AddRectFilled(ImVec2(b0.x, b1.y - H * 0.004f), ImVec2(b1.x, b1.y), Alpha(col::Orange, a));  // the default
         std::string t = FitS(Font::Body, kActs[i], bw - H * 0.02f);
         float tw = TextWidth(Font::Body, t.c_str());
-        Text(dl, Font::Body, ImVec2(x0 + (bw - tw) * 0.5f, by + (bh - FontSize(Font::Body)) * 0.5f), Alpha(sel ? col::OrangeText : col::Ice, a), t.c_str());
+        Text(dl, Font::Body, ImVec2(x0 + (bw - tw) * 0.5f, by + (bh - FontSize(Font::Body)) * 0.5f), Alpha(sel ? col::SelText : col::Ice, a), t.c_str());
     }
     if (accept) {
         if (g_sel == 1) { CustomOpen(); Log("report: change loadout"); }

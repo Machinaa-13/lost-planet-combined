@@ -18,7 +18,7 @@ enum Tok : int {
     TokRadioIce, TokRadioSteel,
     // Lost Planet skin tokens (in Halo they exist too, unused by its skin)
     TokThermalCore, TokThermalDeep, TokEmber, TokGlow, TokSteelTop, TokSteelBot, TokEdgeHi, TokAcc2Lp1, TokAcc2Lp2,
-    TokOk,
+    TokOk, TokSelText, TokHeading, TokHeadingDim,
     TokAcc2,  // resolved, not read from the file: Acc2Lp1 or Acc2Lp2 by the game the menu is on
     TokCount
 };
@@ -48,6 +48,7 @@ void ThemeInit();                   // UiInstall: reads [UI] Theme and the data
 void ThemeEnsureLoaded();           // UiAddFonts may run first: the font sizes are theme numbers
 void ThemeFrame(float dt);          // once per UI frame: clocks, the second accent follows the game
 float ThemeTime();                  // seconds, the shared clock of the skin's idle motion
+int ThemeGame();                    // the game the accent and the sounds follow now (1 LP1, 2 LP2)
 bool ReduceMotion();                // [UI] ReduceMotion (accessibility): no breathing / shimmer / ripples
 void ThemeSetReduceMotion(bool on); // the settings row
 inline float TN(Num n) { return g_num[n]; }

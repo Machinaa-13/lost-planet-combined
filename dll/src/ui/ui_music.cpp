@@ -369,6 +369,7 @@ void MusicInstall() {
 
 static void Tick();
 void MusicGameThread() {
+    ThemeSoundGameThread();  // MenuTheme2 2026-12-03: the Lost Planet theme's menu sounds (game thread)
     if (!g_installed) return;
     Tick();
     g_curRes = g_cur.res;

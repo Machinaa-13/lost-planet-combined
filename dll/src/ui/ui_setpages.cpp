@@ -310,6 +310,17 @@ const PRow kDisplay[] = {
                     "LP1: LP1's own menu videos, one after another. LP2: LP2's title video.", 0,
      V { Put(o, n, kVideo[Pick(IniStr(L"UI", L"TitleVideo", "Auto"), kVideo, 3)]); },
      S { IniWrite(L"UI", L"TitleVideo", kVideo[Cycle(Pick(IniStr(L"UI", L"TitleVideo", "Auto"), kVideo, 3), d, 3)]); }, nullptr},
+    // MenuTheme2 2026-12-03: the menu theme ([UI] Theme, ui_theme.cpp), applied at once (the menu around you is the
+    // preview); the gameplay HUD stays as it is in both
+    {"MENU THEME", "The look of the menus and their overlays (pause, dialogs, Action Report, radio window, hints). Halo: "
+                   "clean flat panels. Lost Planet: LP1's thermal steel on LP2's orbit, glowing buttons, accent per game. "
+                   "Applies now; the gameplay HUD stays as it is.", 0,
+     V { Put(o, n, ThemeName(ThemeIndex())); },
+     S { ThemeSelect((ThemeIndex() + (d < 0 ? ThemeCount() - 1 : 1)) % ThemeCount(), true); }, nullptr},
+    {"REDUCE MENU MOTION", "Accessibility: no breathing glow, shimmer or ripples in the menus, and the cursor jumps "
+                           "instead of sliding.", 0,
+     V { OnOff(o, n, ReduceMotion()); },
+     S { (void)d; ThemeSetReduceMotion(!ReduceMotion()); }, nullptr},
     {"NEW PAUSE MENU", "Our Start / pause menu in gameplay in place of LP2's PDA pages.", 1,
      V { OnOff(o, n, IniInt(L"UI", L"NewPause", 0) != 0); },
      S { (void)d; IniWrite(L"UI", L"NewPause", IniInt(L"UI", L"NewPause", 0) ? "0" : "1"); }, nullptr},
@@ -520,7 +531,7 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
         bool hov = p1.x > p0.x && Inside(in, p0, p1), sel = p == g_page;
         float vis = tw > 0.f ? fmaxf(0.f, fminf(tx + tw, s1) - fmaxf(tx, s0)) / tw : 1.f;  // cut at an end: fainter
         float ta = a * (vis >= 0.999f ? 1.f : 0.35f * vis);
-        Text(dl, tf, ImVec2(tx, ty), Alpha(sel ? col::OrangeText : hov ? col::Ice : col::IceDim, ta), kPages[p].name, tr);
+        Text(dl, tf, ImVec2(tx, ty), Alpha(sel ? col::SelText : hov ? col::Ice : col::IceDim, ta), kPages[p].name, tr);
         if (sel) dl->AddRectFilled(ImVec2(tx, ty + th * 1.25f), ImVec2(tx + tw, ty + th * 1.25f + H * 0.003f), Alpha(col::Orange, a));
         if (hov && in.click && !capturing && !sel) { g_page = p; used = true; }
         tx += tw + gap;
@@ -589,7 +600,7 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
         View(page, i, &v);
         float ry = y0 + (i - top) * rowH;
         if (v.header) {
-            Text(dl, Font::Small, ImVec2(x, ry + rowH - FontSize(Font::Small) * 1.35f), Alpha(col::Muted, a), v.label.c_str(), FontSize(Font::Small) * 0.12f);
+            Text(dl, Font::Small, ImVec2(x, ry + rowH - FontSize(Font::Small) * 1.35f), Alpha(col::HeadingDim, a), v.label.c_str(), FontSize(Font::Small) * 0.12f);
             dl->AddRectFilled(ImVec2(x, ry + rowH - H * 0.006f), ImVec2(x + w * 0.35f, ry + rowH - H * 0.0045f), Alpha(col::SteelEdge, a));
             continue;
         }
@@ -604,7 +615,7 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
             SkinRowHover(dl, p0, p1, a);   // hover glow
         }
         float ty2 = ry + (rowH - H * 0.006f - fs) * 0.5f - H * 0.002f;
-        ImU32 lc = v.grey ? col::Muted : isSel ? col::OrangeText : col::Ice;
+        ImU32 lc = v.grey ? col::Muted : isSel ? col::SelText : col::Ice;
         float aw = TextWidth(rf, ">");
         // value (and controller column)
         float vRight = right - col2;
@@ -645,7 +656,8 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
         std::string lab = v.label;
         while (lab.size() > 3 && TextWidth(rf, lab.c_str(), fs * 0.04f) > lmax) lab.pop_back();
         if (lab.size() < v.label.size()) lab += "...";
-        Text(dl, rf, ImVec2(x, ty2), Alpha(lc, a), lab.c_str(), fs * 0.04f);
+        float lw = Text(dl, rf, ImVec2(x, ty2), Alpha(lc, a), lab.c_str(), fs * 0.04f);
+        if (v.grey && !v.header) SkinStrike(dl, ImVec2(x, ty2), lw, rf, a);  // MenuTheme2: LATER rows
         if (hov && in.click) {
             clickUsed = true;
             sel = i;

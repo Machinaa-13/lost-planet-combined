@@ -185,7 +185,7 @@ void EmoteFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in
         float tw = TextWidth(Font::Body, t.c_str());
         float maxW = r * 0.95f;
         if (tw > maxW) { while (t.size() > 2 && TextWidth(Font::Body, (t + "...").c_str()) > maxW) t.pop_back(); t += "..."; tw = TextWidth(Font::Body, t.c_str()); }
-        Text(dl, Font::Body, ImVec2(sx - tw * 0.5f, sy - FontSize(Font::Body) * 0.5f), sel ? col::OrangeText : col::Ice, t.c_str());
+        Text(dl, Font::Body, ImVec2(sx - tw * 0.5f, sy - FontSize(Font::Body) * 0.5f), sel ? col::SelText : col::Ice, t.c_str());
         char n[4]; sprintf_s(n, "%d", i + 1);
         Text(dl, Font::Small, ImVec2(cx + cosf(a0) * r * 0.62f - TextWidth(Font::Small, n) * 0.5f, cy + sinf(a0) * r * 0.62f - FontSize(Font::Small) * 0.5f), col::Muted, n);
     }
