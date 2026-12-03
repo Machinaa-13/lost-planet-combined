@@ -116,7 +116,9 @@ TWINS = [
     # uAk01::vfunc_327 0x0073C720 -> 0x0067ECE0(0x400004C / 4D by +0xFF8 bit 0 (case 0x17: group = id - 0x400004C))
     ("dmg_ak0a_and_coreburstxs", "uAk01", "at", "ak0100", [], "", "0x00735B80 kind 0 0x38 (uAk01 death)"),
     ("dmg_ak0a_and_coreburstxs", "uAk01", "at", "em__01", [], "", "0x0067DFB0 case 0 companion"),
-    ("grn_ak01_gak_ice_death", "uAk01", "at", "ak01f1", [0, 1], "g=0", "uAk01::vfunc_327 0x0073C720 (0x400004C)"),
+    # Fx4: LP1 picks 0x400004C (group 0) when mScrAdj.mHitFlag (LP1 +0xFF8, LP2 +0xEB8) bit 0 is set, else 0x400004D
+    # (group 1, direction y = 0): gfloor = group g on the floor, g + 1 off it
+    ("grn_ak01_gak_ice_death", "uAk01", "at", "ak01f1", [0, 1], "g=0 gfloor", "uAk01::vfunc_327 0x0073C720 (0x400004C / 4D by mHitFlag bit 0)"),
     ("grn_ak01_gak_ice_death_pc", "uAk01", "drop", "-", [], "", "LP1 makes one set"),
     # debris (uOm862e family): LP2's twin of the contact rule asks its provider index 7 for kind-0 pieces; LP1's dust
     # comes from lp1_fxtwin.cpp's contact callback (DUST below) for every kind
@@ -134,6 +136,22 @@ FEET = [
     ("uAk09", "ak0907", 0, "uAk09::vfunc_225 0x00754840: 0x4000062 (switch case 0x1A: group 0)"),
     ("uAk40", "ak1507", None, "uAk15 (LP2 uAk40)::vfunc_225 0x0079C9F0: 0x4000096 on foot joints 7 / 0xB / 0xF / 0x13 / 0x19 / 0x1D (case 0x28: group 0, no group-0 instances)"),
     ("uAk0B", "ak__10", None, "uAkrid::vfunc_225 0x007BA8E0: 0x4000033 (+0x1310 == 0; case 6), no variants"),
+]
+
+# Fx4: an Akrid's ground-contact dust (lp1_fxtwin.cpp hooks LP2's twin of the timer, which LP2 runs but does not make
+# for uAk40: +0x13F0): LP1 uAk15::vfunc_458 0x0079DDB0 (LP2 uAk15::vfunc_470 0x00A6F7D0): every 5 ticks while
+# mScrAdj.mHitFlag & 0xF, 0x0067ECE0(0x4000093, floor material by a ray +-800 cm at mScrAdj.mHitPos) on the unit
+# (local 0, its facing): switch byte 0x1A = group 0, variant (m, 0) -> ak1502
+# (LP2 class, LP1 set, group, LP1 source)
+CONTACT = [
+    ("uAk40", "ak1502", 0, "uAk15::vfunc_458 0x0079DDB0 (0x4000093, case 0x1A: group 0)"),
+]
+# Fx4: breath (LP1 uHuman::vfunc_548 0x0083D160: every 60 ticks, outside the warm stages (0x0069DBA0), alive (slot 176),
+# +0xBEC bit 13 clear -> slot 547: uHm00::vfunc_547 0x00823090 = 0x0067C1C0(0x5000002, on Wayne): hm0000 group 0, one
+# instance on LP1 joint 10 (LP2 id 11, lp1_char's n + 1). lp1_fxtwin.cpp runs the timer for your character.
+# (LP1 set, group, LP2 joint id, ticks, LP1 source)
+BREATH = [
+    ("hm0000", 0, 11, 60, "uHuman::vfunc_548 0x0083D160 -> uHm00::vfunc_547 0x00823090 (0x5000002)"),
 ]
 
 # debris contact dust (lp1_fxtwin.cpp DustNow, called from lp1_unitsfx's uOm862e::vfunc_35 hook): LP1 uOm862e::vfunc_29
@@ -225,6 +243,50 @@ def convert(out, log=print):
             if els:
                 cv.write(X.PREFIX + "twin" + B + name + ".efl", L.build(X.draw_order(els)))
                 log("foot %-14s %s material %s: %d elements" % (name, esl, v, len(els)))
+    rules.append("# contact <LP2 class> <LP1 set> g=<n> mat=0: an Akrid's ground-contact dust every 5 ticks (Fx4)")
+    for cls, lp1, g, src in CONTACT:
+        esl = "effect" + B + "sl_AK" + B + lp1
+        d = cv.find(X.T_ESL, esl)
+        if not d:
+            missing.append(esl)
+            continue
+        s = X.Lp1Set(esl, d)
+        vs = sorted({i["material"] for i in s.instances if i["material"] >= 0})
+        rules.append("contact %s %s g=%d mat=%d  # %s" % (cls, lp1, g, 0 if vs else -1, src))
+        for v in (vs or [-1]):
+            name = "%s_g%d" % (lp1, g) + ("_v%d" % v if v >= 0 else "")
+            els = []
+            for inst in s.instances:
+                if inst["material"] not in (-1, v) or inst["group"] not in (-1, g):
+                    continue
+                el2, why = cv.element(inst, s.elements[inst["elem"]])
+                if el2:
+                    blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF); el2.blocks[0] = bytes(blk)
+                    els.append(el2)
+            if els:
+                cv.write(X.PREFIX + "twin" + B + name + ".efl", L.build(X.draw_order(els)))
+                log("contact %-14s %s material %s: %d elements" % (name, esl, v, len(els)))
+    rules.append("# breath <LP1 set> g=<n> joint=<LP2 joint id> every=<ticks>: your character's breath (Fx4)")
+    for lp1, g, joint, ticks, src in BREATH:
+        esl = "effect" + B + "sl_HM" + B + lp1
+        d = cv.find(X.T_ESL, esl)
+        if not d:
+            missing.append(esl)
+            continue
+        s = X.Lp1Set(esl, d)
+        els = []
+        for inst in s.instances:
+            if inst["group"] not in (-1, g) or inst["material"] != -1:
+                continue
+            el2, why = cv.element(inst, s.elements[inst["elem"]])
+            if el2:
+                blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF); el2.blocks[0] = bytes(blk)
+                els.append(el2)
+        if els:
+            name = "%s_g%d" % (lp1, g)
+            cv.write(X.PREFIX + "twin" + B + name + ".efl", L.build(X.draw_order(els)))
+            rules.append("breath %s g=%d joint=%d every=%d  # %s" % (lp1, g, joint, ticks, src))
+            log("breath %-14s %s: %d elements" % (name, esl, len(els)))
     for lp1 in DUST:
         esl = "effect" + B + "sl_OM" + B + lp1
         d = cv.find(X.T_ESL, esl)

@@ -53,6 +53,8 @@ namespace {
 typedef unsigned char u8;
 constexpr uintptr_t kReq = 0x00843C40;
 constexpr int kMuzzleJnt = 0x2102;   // LP2 uWeapon mMuzzleJntNo (byte)
+constexpr int kHitFlag = 0xEB8;      // LP2 uCharacter mScrAdj (+0xE00) .mHitFlag (+0xB8) = LP1 +0xFF8
+constexpr int kHitPos = 0xE50;       // mScrAdj.mHitPos (+0x50) = LP1 +0xFA0
 using Req_t = void(__fastcall*)(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag);
 Req_t oReq = nullptr;
 
@@ -122,11 +124,18 @@ std::vector<Foot> g_feet;   // twin.txt "foot <class> <LP1 set> [g=<n>] [mat=<ar
 // hit=unit / hit=scene (Fx4): LP1 makes different sets for a shell hitting a unit (uShellEffect00::vfunc_42: sh0001
 // group 0) and the scene (vfunc_43: sh0003 group 1, the surface's material variant, along the surface normal); LP2 asks
 // the same list from both, uShell00::vfunc_93 0x00DEB4B0 (unit) and vfunc_94 0x00DEC8A0 (scene, hooked below)
-struct Rule { std::string lp2, cls, lp1; Mode mode = M_AT; int g = -1, g2 = -1, mat = -1, idx = -1, gi = -1, hit = -1; bool ok = false; unsigned hits = 0, fails = 0, none = 0; };
+struct Rule { std::string lp2, cls, lp1; Mode mode = M_AT; int g = -1, g2 = -1, mat = -1, idx = -1, gi = -1, hit = -1; bool gfloor = false, ok = false; unsigned hits = 0, fails = 0, none = 0; };
+// Fx4: contact <class> <LP1 set> g= mat=: an Akrid's ground-contact dust (LP1 uAk15::vfunc_458; see hkContactDust)
+struct Contact { std::string cls, lp1; int g = 0, mat = 0; unsigned n = 0, none = 0, fails = 0; };
+std::vector<Contact> g_contacts;
+// Fx4: breath <LP1 set> g= joint= every=: your character's breath (LP1 uHuman::vfunc_548; see BreathFrame)
+struct Breath { std::string lp1; int g = 0, joint = 11, every = 60; unsigned n = 0, fails = 0; };
+std::vector<Breath> g_breath;
 std::vector<Rule> g_rules;
 bool g_rulesRead = false, g_resLoaded = false;
 int g_on = 1;
 int g_offSteps = 1;   // [LP1Test] FxOffscreenSteps (below)
+float g_footRange = 2500.f;   // [LP1Test] FxFootRange (Fx4, below; 0 = LP2's)
 extern int g_offMask;
 std::string g_stage;
 DWORD g_mainThread = 0;
@@ -139,6 +148,7 @@ void ReadIni() {
     wchar_t mb[32] = {};
     GetPrivateProfileStringW(L"LP1Test", L"FxOffscreenStepsMask", L"0x800", mb, 32, ini.c_str());
     g_offMask = (int)wcstol(mb, nullptr, 0) & 0x4800;
+    g_footRange = (float)GetPrivateProfileIntW(L"LP1Test", L"FxFootRange", 2500, ini.c_str());
 }
 void ReadRules() {
     g_rules.clear();
@@ -147,6 +157,8 @@ void ReadRules() {
     if (!f) { Log("lp1 fxtwin: lpc\\fx\\twin\\twin.txt missing (python lp1-port/lp1_fxtwin.py): LP2's effects stay"); return; }
     char line[512];
     g_feet.clear();
+    g_contacts.clear();
+    g_breath.clear();
     while (fgets(line, sizeof line, f)) {
         char lp2[128], cls[64], mode[16], lp1[160] = "-";
         if (sscanf_s(line, "foot %63s %159s", cls, (unsigned)sizeof cls, lp1, (unsigned)sizeof lp1) == 2) {
@@ -154,6 +166,21 @@ void ReadRules() {
             if (const char* g = strstr(line, " g=")) ft.g = atoi(g + 3);
             if (const char* m = strstr(line, " mat=")) ft.mat = atoi(m + 5);
             g_feet.push_back(ft);
+            continue;
+        }
+        if (sscanf_s(line, "contact %63s %159s", cls, (unsigned)sizeof cls, lp1, (unsigned)sizeof lp1) == 2) {
+            Contact c; c.cls = cls; c.lp1 = lp1;
+            if (const char* g = strstr(line, " g=")) c.g = atoi(g + 3);
+            if (const char* m = strstr(line, " mat=")) c.mat = atoi(m + 5);
+            g_contacts.push_back(c);
+            continue;
+        }
+        if (sscanf_s(line, "breath %159s", lp1, (unsigned)sizeof lp1) == 1 && strncmp(line, "breath ", 7) == 0) {
+            Breath b; b.lp1 = lp1;
+            if (const char* g = strstr(line, " g=")) b.g = atoi(g + 3);
+            if (const char* m = strstr(line, " joint=")) b.joint = atoi(m + 7);
+            if (const char* m = strstr(line, " every=")) { int e = atoi(m + 7); b.every = e < 10 ? 10 : e; }
+            g_breath.push_back(b);
             continue;
         }
         int n = sscanf_s(line, "twin %127s %63s %15s %159s", lp2, (unsigned)sizeof lp2, cls, (unsigned)sizeof cls, mode, (unsigned)sizeof mode, lp1, (unsigned)sizeof lp1);
@@ -168,6 +195,7 @@ void ReadRules() {
         if (const char* m = strstr(line, " idx=")) r.idx = (int)strtol(m + 5, nullptr, 0);
         if (const char* m = strstr(line, " gi=")) r.gi = (int)strtol(m + 4, nullptr, 0);
         if (const char* m = strstr(line, " hit=")) r.hit = strncmp(m + 5, "scene", 5) == 0 ? 1 : 0;
+        r.gfloor = strstr(line, " gfloor") != nullptr;
         g_rules.push_back(r);
     }
     fclose(f);
@@ -345,7 +373,7 @@ bool HeldByYou(u8* weapon) {
 // (lp1_fx's caches and LP2's VFR create are used from the mission frame only), so a request on another thread is
 // queued (LiveUnit owner / parent) and made at the next mission frame (<= one frame later; LP2's is not made).
 bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int joint, unsigned idx);
-struct Pending { int rule = -1, foot = -1, dust = -1; unsigned idx = 0; float pos[3] = {}, dir[3] = {0, 0, 1}; int joint = -1; LiveUnit owner, parent; bool hasParent = false; double t = 0; };
+struct Pending { int rule = -1, foot = -1, dust = -1, contact = -1; unsigned idx = 0; float pos[3] = {}, dir[3] = {0, 0, 1}; int joint = -1; LiveUnit owner, parent; bool hasParent = false; double t = 0; };
 std::vector<Pending> g_pending;
 SRWLOCK g_pendLock = SRWLOCK_INIT;
 volatile LONG g_queued = 0, g_queueLost = 0;
@@ -382,6 +410,10 @@ bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int jo
     std::string base = kTwinDir + r.lp1;
     Rule rr = r;   // gi: LP2 picks the request index by size where LP1 picks the group (T-ENG: 4 sizes each)
     if (r.gi >= 0) rr.g = rr.g2 = (int)(idx & 0xFFFF) - r.gi;
+    if (r.gfloor) {   // Fx4: LP1 picks group g with mScrAdj.mHitFlag (LP2 +0xEB8) bit 0 set, g + 1 without (uAk01 fall)
+        uint32_t hf = 0;
+        if (Rd(owner + kHitFlag, &hf) && !(hf & 1)) { rr.g++; rr.g2++; }
+    }
     float world[3] = {pos[0], pos[1], pos[2]};   // a parented request's position is local to the parent's joint
     if (parent) { Rd(parent + 0x30, &world[0]); Rd(parent + 0x34, &world[1]); Rd(parent + 0x38, &world[2]); }
     std::string vsuf;
@@ -547,6 +579,41 @@ void FootPatch(u8* u) {
     VirtualProtect(slot, 4, old, &old);
     Log("lp1 fxtwin: %s foot contact (vtable %08X slot 332 was %p) -> LP1 %s", cls, vt, (void*)cur, g_feet[fi].lp1.c_str());
 }
+// ---- Fx4: foot contacts up to LP1's range. LP1 uCharacter::footContacts 0x00715A80 skips a unit other than the local
+// player farther than 2500 cm x the camera factor (player +0x164 -> +0xA24, 1) from the camera point (0x00657060).
+// LP2's foot tests (uHuman::vfunc_236 0x00C76760, uCharacterBase::vfunc_236) stop at uCharacterBase mFootDispRange
+// (+0x1680; +0x1684 in battle mode) from the camera: 1200 cm for uHm41 (s223 squad) — members 12..25 m away walked
+// without a step (MissionDiff s223 MT_FOOT_HM41 ours 33 / 35 vs LP1 81 / 84, s223 tour). On LP1 stages every human /
+// Akrid character's range is raised to [LP1Test] FxFootRange (2500; 0 = LP2's) twice a second.
+std::map<DWORD, bool> g_footChar;   // vtable -> a uHm* / uAk* character (class name by getDTI, once per vtable)
+volatile LONG g_footRanged = 0;
+double g_footRangeAt = 0;
+void FootRangeFrame(double now) {
+    if (g_footRange <= 0.f || now - g_footRangeAt < 0.5) return;
+    g_footRangeAt = now;
+    u8* su = nullptr;
+    if (!Rd((void*)0x018D0CD0, &su) || !su) return;
+    for (int line = 0; line < 48; line++) {
+        u8* u = nullptr;
+        if (!Rd(su + 0x20 + line * 0x18 + 0xC, &u)) continue;
+        for (int n = 0; u && n < 4096; n++) {
+            DWORD vt = 0;
+            u8 kind = 0;
+            if (Rd(u, &vt) && vt && Rd(u + 0x1F, &kind) && (u8)(kind - 1) < 8) {
+                auto it = g_footChar.find(vt);
+                if (it == g_footChar.end()) {
+                    const char* cls = ClassOf(u);
+                    it = g_footChar.emplace(vt, (cls[0] == 'u' && cls[1] == 'H' && cls[2] == 'm') || (cls[0] == 'u' && cls[1] == 'A' && cls[2] == 'k')).first;
+                }
+                float r = 0;
+                if (it->second && Rd(u + 0x1680, &r) && r < g_footRange && r >= 0.f && Wr(u + 0x1680, g_footRange)) InterlockedIncrement(&g_footRanged);
+            }
+            u8* next = nullptr;
+            if (!Rd(u + 0xC, &next)) break;
+            u = next;
+        }
+    }
+}
 void FootFrame() {   // Akrid line 23 (sPlanetUnit move lines +0x20, 0x18 each; first +0xC, next +0xC)
     if (g_feet.empty()) return;
     u8* su = nullptr; u8* u = nullptr;
@@ -633,6 +700,76 @@ void OnLoad(const char* stage) {
     g_footRule.clear();   // re-matched against this stage's foot lines (patched slots stay chained; no line = pass through)
     Log("lp1 fxtwin: %s: LP1 unit / weapon effects %s (%zu rules, floor materials %s)", g_stage.c_str(), g_on > 0 ? "on" : "off", g_rules.size(), fl ? "floormat.bin" : "none");
 }
+// ---- Fx4: an Akrid's ground-contact dust. LP1 uAk15::vfunc_458 0x0079DDB0 (uAk40 = LP1 uAk15's subclass): every 5
+// ticks (timer +0xBA0) while mScrAdj.mHitFlag & 0xF, 0x0067ECE0(0x4000093, material of the floor under mScrAdj.mHitPos
+// (ray +-800 cm), on the unit at local 0 facing its forward axis): ak1502 group 0, variant (m, 0). LP2's twin
+// uAk15::vfunc_470 0x00A6F7D0 (thiscall, no args, RET; slot 470 of uAk15 / uAk40) runs the same timer (mFTimer1 +0xB84,
+// -= +0x14 the frame's ticks, reset to 5) and hit flags (& 0x800003BF) but asks its provider index 0x41 only when
+// +0x13F0 is 0, which uAk40's ctor sets to 1: no request to twin. Hooked here: when it fires for a class with a
+// "contact" line, LP1's set is made (queued: unit move jobs run on worker threads).
+void ContactNow(int ci, u8* self, float p[3]) {
+    Contact& c = g_contacts[ci];
+    int m = NearMaterial(p, 150.f);
+    char b[16];
+    _snprintf_s(b, _TRUNCATE, "_v%d", MaterialVariant(m < 0 ? 0 : m, c.mat));
+    std::string e = WithGroup(kTwinDir + c.lp1, c.g) + (c.mat >= 0 ? b : "");
+    if (!EflThere(e)) { c.none++; return; }
+    if (SpawnOn(e, self, 0)) c.n++; else c.fails++;
+}
+using Contact_t = void(__fastcall*)(u8* self, void* edx);
+Contact_t oContact = nullptr;
+constexpr uintptr_t kContact = 0x00A6F7D0;
+volatile LONG g_contactCalls = 0;
+void __fastcall hkContactDust(u8* self, void* edx) {
+    int ci = -1;
+    float t = 0, dt = 0;
+    uint32_t hf = 0;
+    bool fire = false;
+    if (g_on > 0 && !g_stage.empty() && !g_contacts.empty() && self) {
+        const char* cls = ClassOf(self);
+        for (size_t i = 0; i < g_contacts.size(); i++) if (_stricmp(g_contacts[i].cls.c_str(), cls) == 0) { ci = (int)i; break; }
+        // LP2's test, read before it runs: fires when timer - ticks <= 0 with a contact; LP1 tests mHitFlag & 0xF
+        if (ci >= 0 && Rd(self + 0xB84, &t) && Rd(self + 0x14, &dt) && Rd(self + kHitFlag, &hf))
+            fire = t - dt <= 0.f && (hf & 0x800003BF) && (hf & 0xF);
+    }
+    oContact(self, edx);
+    if (!fire) return;
+    InterlockedIncrement(&g_contactCalls);
+    Pending q;
+    q.contact = ci; q.t = door::Now();
+    if (!Rd(self + kHitPos, &q.pos[0]) || !Rd(self + kHitPos + 4, &q.pos[1]) || !Rd(self + kHitPos + 8, &q.pos[2])) return;
+    q.owner.set(self);
+    if (GetCurrentThreadId() == g_mainThread) ContactNow(ci, self, q.pos); else Enqueue(q);
+}
+
+// ---- Fx4: breath. LP1 uHuman::vfunc_548 0x0083D160: a timer +0x1AC0 += the frame's ticks; past 60: outside the warm
+// stages (0x0069DBA0: stage words 0x401..2, 0x411..3, 0x501..2), alive (slot 176 0x007039C0: not dead / dying / out) and
+// +0xBEC bit 13 clear -> slot 547 (uHm00::vfunc_547 0x00823090: 0x0067C1C0(0x5000002, on Wayne) = hm0000 group 0, one
+// puff on joint 10); timer back to 0. LP2 has no breath: ours runs the timer for your character on the mission frame
+// (game time; the mission frame stops while you are dead or teleporting). Not in a VS (your unit hidden).
+float g_breathT = 0;
+bool LifeOf(u8* u, float* out) {   // 0x009B6F80 (lp1_squad's GetLife), thiscall, float
+    using GetLife_t = float(__thiscall*)(u8*);
+    Lp2LockSnap snap;
+    __try { *out = ((GetLife_t)0x009B6F80)(u); return true; }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_fxtwin.cpp LifeOf")) { return false; }
+}
+void BreathFrame(float dt) {
+    if (g_breath.empty() || g_on <= 0) return;
+    g_breathT += dt * 30.f;
+    Breath& b = g_breath[0];
+    if (g_breathT <= (float)b.every) return;
+    g_breathT = 0;
+    u8* me = (u8*)Lp1MissionPlayer();
+    uint32_t st = 0;
+    if (!me || !Rd(me + 4, &st) || (st & 7) != 2 || !(st & 0x800)) return;   // live and drawn (hidden in a VS)
+    float life = 0;
+    if (!LifeOf(me, &life) || !(life > 0.f)) return;
+    std::string e = WithGroup(kTwinDir + b.lp1, b.g);
+    if (!EflThere(e)) return;
+    if (SpawnOn(e, me, b.joint)) b.n++; else b.fails++;
+}
+
 void Drain() {
     std::vector<Pending> v;
     AcquireSRWLockExclusive(&g_pendLock);
@@ -645,13 +782,14 @@ void Drain() {
         if (!owner) continue;
         if (p.foot >= 0) { if (p.foot < (int)g_feet.size()) FootNow(p.foot, owner, p.pos); continue; }
         if (p.dust >= 0) { DustNow(p.dust, owner, p.pos); continue; }
+        if (p.contact >= 0) { if (p.contact < (int)g_contacts.size()) ContactNow(p.contact, owner, p.pos); continue; }
         if (p.rule < 0 || p.rule >= (int)g_rules.size()) continue;
         u8* parent = nullptr;
         if (p.hasParent && !(parent = p.parent.getQuick())) continue;
         Do(g_rules[p.rule], owner, parent, p.pos, p.dir, p.joint, p.idx);
     }
 }
-void OnFrame(const char*, double, float) { g_mainThread = GetCurrentThreadId(); Sweep(); Drain(); FootFrame(); }
+void OnFrame(const char*, double now, float dt) { g_mainThread = GetCurrentThreadId(); Sweep(); Drain(); FootFrame(); BreathFrame(dt); FootRangeFrame(now); }
 void OnUnload(const char*) {
     if (!g_stage.empty()) {
         unsigned h = 0, f = 0;
@@ -671,6 +809,8 @@ void Lp1FxTwinInstall() {
     ReadIni();
     Lp1MissionAddHook(&kHook);
     bool ok = HookCode((void*)kReq, (void*)hkReq, (void**)&oReq, "LP2 effect request 0x00843C40 (LP1 unit / weapon effects, Fx3)");
+    bool cd = HookCode((void*)kContact, (void*)hkContactDust, (void**)&oContact, "uAk15::vfunc_470 0x00A6F7D0 (Akrid contact dust: LP1 ak1502 for uAk40, Fx4)");
+    if (!cd) Log("lp1 fxtwin: contact dust NOT hooked");
     bool sh = HookCode((void*)kShellHitScene, (void*)hkShellHitScene, (void**)&oShellHitScene, "uShell00::vfunc_94 0x00DEC8A0 (shell hits the scene: LP1 sh0003 by material, Fx4)");
     Log("lp1 fxtwin: %s, scene hits %s ([LP1Test] FxTwin=%d)", ok ? "hooked" : "NOT hooked", sh ? "hooked" : "NOT hooked", g_on);
 }
@@ -744,6 +884,18 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
         _snprintf_s(b, _TRUNCATE, "foot %s -> %s (%u ok, %u failed, %u nothing for the floor)", ft.cls.c_str(), ft.lp1.c_str(), ft.n, ft.fails, ft.none);
         fs.push(Json(std::string(b)));
     }
+    for (Contact& c : g_contacts) {
+        char b[200];
+        _snprintf_s(b, _TRUNCATE, "contact %s -> %s (%u ok, %u failed, %u nothing for the floor)", c.cls.c_str(), c.lp1.c_str(), c.n, c.fails, c.none);
+        fs.push(Json(std::string(b)));
+    }
+    for (Breath& br : g_breath) {
+        char b[200];
+        _snprintf_s(b, _TRUNCATE, "breath %s joint %d every %d (%u ok, %u failed)", br.lp1.c_str(), br.joint, br.every, br.n, br.fails);
+        fs.push(Json(std::string(b)));
+    }
+    j["contact_fired"] = (double)g_contactCalls;
+    j["foot_range"] = (double)g_footRange; j["foot_ranged"] = (double)g_footRanged;
     j["feet"] = fs; j["dust_contacts"] = (double)g_dustSeen; j["dust"] = (double)g_dust; j["dust_none"] = (double)g_dustNone; j["offscreen_steps"] = g_offPatched; j["offscreen_mask"] = (double)((unsigned)g_offByte << 8); j["foot_calls"] = (double)g_footCalls; j["foot_vtables"] = (double)g_footOrig.size();
     return j;
 }
