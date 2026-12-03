@@ -40,6 +40,16 @@ import mtlib  # noqa: E402
 
 GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
 FACES_ROOT = os.path.join(mtlib.WORK, "scratch", "mirror_faces")
+# Map223 2026-12-02: faces live in D:\Lost Planet Combined\shared-inputs\mirror_faces\<stage>\ (the train / install.py
+# run from clean checkouts; notes	ools	rain-steps.md); a stage found there is read and captured there.
+SHARED_FACES = os.path.join(mtlib.ROOT, "shared-inputs", "mirror_faces")
+# Map223 2026-12-02 (s223-VI03, review r04..r06): LP1's raised-room floor reflects the yellow stripes / red logo faintly;
+# our cube's colours came out much more saturated. Saturation of the cube's colours per stage (1 = as shot).
+SATURATION = {"s223": 0.35}
+
+
+def faces_root(stage):
+    return SHARED_FACES if os.path.isdir(os.path.join(SHARED_FACES, stage)) or stage == "s223" else FACES_ROOT
 
 # LP1's uMirror units (s223scr00: mPos, mRectSize, mFar 5000, mBlur (0.002, 0.0025), RT 512) and where we capture.
 # The cube centre is the mirror's own centre 15 cm above its plane (the floor points a player looks at; a cube has no
@@ -96,7 +106,7 @@ def capture(copy, stage, keep_time=False):
     door(copy, "freecam", "on")
     try:
         for rt, m in MIRRORS[stage].items():
-            d = os.path.join(FACES_ROOT, stage, rt)
+            d = os.path.join(faces_root(stage), stage, rt)
             os.makedirs(d, exist_ok=True)
             c = m["centre"]
             dirs = {"px": (1, 0, 0), "nx": (-1, 0, 0), "pz": (0, 0, 1), "nz": (0, 0, -1),
@@ -168,7 +178,7 @@ def oriented_faces(d):
             "py": f["py"][::-1, :], "ny": f["ny"][::-1, :]}
 
 
-def build_cube(d, sh_from, size=256, blur=0.6, gamma=1.8, down_rgb=None):
+def build_cube(d, sh_from, size=256, blur=0.6, gamma=1.8, down_rgb=None, sat=1.0):
     """Face shots (display colours) -> LP2 cube TEX. Colours go back to linear with gamma (the shader adds the cube
     to albedo x light before the tone map) and are stored as they are (alpha 1: rgb / a = rgb); the strength is
     the material's fEnvMapPower (stage_mod.MIRROR_GAIN). blur = Gaussian sigma in output texels (LP1's mBlur 0.002-0.0025 of its 512
@@ -183,6 +193,9 @@ def build_cube(d, sh_from, size=256, blur=0.6, gamma=1.8, down_rgb=None):
         if blur > 0:
             im = im.filter(ImageFilter.GaussianBlur(blur))
         a = (np.asarray(im).astype(np.float64) / 255.0) ** gamma
+        if sat != 1.0:   # Map223: towards the pixel's luminance (linear), keeping its brightness
+            y = (a[..., :3] @ np.array([0.2126, 0.7152, 0.0722]))[..., None]
+            a[..., :3] = y + (a[..., :3] - y) * sat
         out.append(a)
     sides = [out[FACES.index(n)][size // 2:] for n in ("px", "nx", "pz", "nz")]
     out[FACES.index("ny")][:] = np.mean([s.mean(axis=(0, 1)) for s in sides], axis=0) if down_rgb is None else down_rgb
@@ -203,7 +216,8 @@ def cube_path(stage, rt):
     return "lpc\\scr\\stage2\\%s\\lpc_%s_CM" % (stage, rt)
 
 
-def build(stage, out, size=256, blur=0.6, gamma=1.8, sh_from_path=None):
+def build(stage, out, size=256, blur=0.6, gamma=1.8, sh_from_path=None, sat=None):
+    sat = SATURATION.get(stage, 1.0) if sat is None else sat
     root = os.path.dirname(out)
     sh_src = sh_from_path or os.path.join(root, "lpc", "scr", "stage2", stage, "lpc_area_CM.tex")
     if not os.path.exists(sh_src) and stage == "s222":   # Cine9 2026-12-02: the demo set borrows s223's ambient
@@ -211,10 +225,10 @@ def build(stage, out, size=256, blur=0.6, gamma=1.8, sh_from_path=None):
     sh_from = open(sh_src, "rb").read() if os.path.exists(sh_src) else None
     rep = {}
     for rt in MIRRORS[stage]:
-        d = os.path.join(FACES_ROOT, stage, rt)
+        d = os.path.join(faces_root(stage), stage, rt)
         if not all(os.path.exists(os.path.join(d, n + ".png")) for n in FACES):
             raise RuntimeError("faces missing in %s (run: lp1_mirror.py capture <copy> --stage %s)" % (d, stage))
-        data, peak = build_cube(d, sh_from, size, blur, gamma)
+        data, peak = build_cube(d, sh_from, size, blur, gamma, sat=sat)
         dst = os.path.join(root, cube_path(stage, rt) + ".tex")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         tmp = dst + ".tmp"
@@ -222,7 +236,7 @@ def build(stage, out, size=256, blur=0.6, gamma=1.8, sh_from_path=None):
             f.write(data)
         os.replace(tmp, dst)      # never writes through a hard link into another copy
         rep[rt] = dict(file=cube_path(stage, rt) + ".tex", bytes=len(data), linear_peak=round(peak, 4), size=size,
-                       blur=blur, gamma=gamma)
+                       blur=blur, gamma=gamma, saturation=sat)
     return rep
 
 
@@ -236,6 +250,7 @@ def main():
     ap.add_argument("--blur", type=float, default=0.6)
     ap.add_argument("--gamma", type=float, default=1.8)
     ap.add_argument("--keep-time", action="store_true", help="capture: don't resume the game (a paused cut-scene set)")
+    ap.add_argument("--sat", type=float, default=None, help="build: colour saturation (default SATURATION[stage] or 1)")
     ap.add_argument("--sh-from", help="build: the cube whose SH block to use (default: the stage's lpc_area_CM; s222 has none: s223's)")
     a = ap.parse_args()
     if a.cmd == "capture":
@@ -243,7 +258,7 @@ def main():
             sys.exit("capture needs a test copy (LP2b..LP2z), never Chris's game\\LP2")
         print(json.dumps(capture(a.copy, a.stage, a.keep_time), indent=1))
     else:
-        print(json.dumps(build(a.stage, a.out, a.size, a.blur, a.gamma, a.sh_from), indent=1))
+        print(json.dumps(build(a.stage, a.out, a.size, a.blur, a.gamma, a.sh_from, a.sat), indent=1))
 
 
 if __name__ == "__main__":
