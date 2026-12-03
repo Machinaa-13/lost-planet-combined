@@ -143,6 +143,11 @@ def run(s):
     s.cleanups.append(lambda: s.call("quarantine", "off"))
     if hooked and s.call("quarantine", "sweep", "auto", "all").get("ok"):   # LiveUnit: inner words too
         s.cleanups.append(lambda: s.call("quarantine", "sweep", "auto", "plain"))
+    # Crash4 2026-12-03: the heap guard (src\dev\heapguard.cpp) checks every unit's joint array / cEfcMotSync for
+    # overwritten vtables (the 0x80808080 crashes of 12-02 / 12-03) while the loop runs
+    hg = s.call("heapguard", "on")
+    hg_on = bool(hg.get("ok") and hg.get("on"))
+    hg0 = int(hg.get("hits", 0) or 0) if hg_on else 0
     s.call("cheat", "god", "on")
     s.call("cheat", "notarget", "on")
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
@@ -273,6 +278,13 @@ def run(s):
     if L.sweeps:
         s.check("0 raw pointers to a freed unit in our DLLs after every stage change (tracer sweeps, LiveUnit = safe)",
                 L.raw == 0, holders=sorted(L.holders)[:20])
+    if hg_on:   # old builds: no heapguard command, not judged
+        hg = s.call("heapguard")
+        hits = int(hg.get("hits", 0) or 0) - hg0
+        s.number("heapguard_scans", int(hg.get("scans", 0) or 0), "")
+        s.number("heapguard_hits", hits, "")
+        s.check("heap guard: no joint array / cEfcMotSync overwritten during the loop", hits == 0,
+                lines=(hg.get("lines") or [])[:4])
     s.number("vs_boarded", L.boarded, "")
     s.check("the VSs were boarded (the crash path ran)", L.boarded >= 8, boarded=L.boarded)
     s.check("about 30 stage changes ran", L.n >= 28, steps=L.n)

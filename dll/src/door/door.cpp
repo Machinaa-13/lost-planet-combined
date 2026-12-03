@@ -36,6 +36,7 @@ Json VsModelCommand(const std::vector<std::string>& args, const std::string& age
 Json ClockCommand(const std::vector<std::string>& args, const std::string& agent, bool unsafe);  // Clock 2026-11-06: src\door\clock.cpp
 Json MemWatchCommand(const std::vector<std::string>& args);  // Crash 2026-11-28: src\door\memwatch.cpp (hardware data watchpoints)
 Json QuarantineCommand(const std::vector<std::string>& args);  // Crash 2026-11-28: src\dev\quarantine.cpp ([Dev] FreeQuarantine)
+Json HeapGuardCommand(const std::vector<std::string>& args);  // Crash4 2026-12-03: src\dev\heapguard.cpp ([Dev] HeapGuard)
 Json WhoCommand(const std::vector<std::string>& args);  // Tracer 2026-11-29: src\dev\tracer.cpp (who started a sound / effect)
 Json ClockRead();                                                                    // Clock 2026-11-06
 void ClockOnRelease(const std::string& agent, const std::string& area);             // Clock 2026-11-06
@@ -62,7 +63,7 @@ const char* kHelp =
     "read <field|@base+0xOFF:type|ini:Sec.Key|scene|player|camera|fps|party|status|fields|errors>; "
     "write <field|ini:Sec.Key|@addr> <value> [--unsafe]; teleport x y z; fly on|off; speed 0-3; cheat god|energy|notarget on|off; give <class|nick> [hand|ground]; spawn <class> [x y z] [manned] | list; freecam on|off|seed|pose px py pz tx ty tz [fov]|far N|read; "
     "warp lp1 <stage> | lp2 <ep> <ch> | table <file> | reload | cancel | status | levels; shot; "
-    "rebuild list | rebuild <name|group> on|off; watch <addr|name> <seconds> [args=N] [this=BYTES] [max=N]; watches; watch-stop <id>; memwatch <addr> [1|2|4] [w|rw] [seconds] | off; quarantine [on|off|sweep [heap|plant <ref>|unplant|last]]; "
+    "rebuild list | rebuild <name|group> on|off; watch <addr|name> <seconds> [args=N] [this=BYTES] [max=N]; watches; watch-stop <id>; memwatch <addr> [1|2|4] [w|rw] [seconds] | off; quarantine [on [all|units]|off|sweep [heap|plant <ref>|unplant|last]]; heapguard [on|off]; "
     "who <0xaddr|u<ref>|BANK:REQ|efl <text>|last [n] [se|stream|fx]|voices|stats|events on|off>; watch ... [--if argN=<v>|ecx=|edx=|argN~text] [--stack N]; "  // Tracer 2026-11-29
     "claim <area> [seconds]; release <area|all>; claims; log [n] [agent]; undo <id>; undo-last [agent]; "
     "reload-module [path]; module; errors; status; ping; "
@@ -538,6 +539,7 @@ Json Handle(const Json& req) {
         return r;
     }
     if (cmd == "quarantine") return QuarantineCommand(args);  // Crash 2026-11-28: freed units held back, stale writes logged
+    if (cmd == "heapguard") return HeapGuardCommand(args);  // Crash4 2026-12-03: live check for overwritten joint / cEfcMotSync vtables
     if (cmd == "who") return WhoCommand(args);  // Tracer 2026-11-29: who started a sound / effect (src\dev\tracer.cpp)
     if (cmd == "memwatch") return MemWatchCommand(args);  // Crash 2026-11-28: DR0..DR3 data watchpoints on every thread
     if (cmd == "watches") { Json j = Ok(); j["watches"] = WatchList(); return j; }
