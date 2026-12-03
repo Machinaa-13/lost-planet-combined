@@ -576,7 +576,15 @@ static void YieldCheck() {
                : "bgcopy: Chris's game is not running any more: frame cap back to normal (was %d fps)", g_yieldIni);
     InterlockedExchange(&g_yieldNow, on ? g_yieldIni : 0);
 }
-int BgCopyYieldFps() { return (int)g_yieldNow; }
+// Turbo2 2026-12-02: [Dev] LightFps = a frame cap that is always on in a test copy (gamecopy\light.py: copies that run
+// only `novisual` scenarios start at 640x360 and LightFps=60); the YieldFps cap above wins when it is lower. Copies only
+// (NoActivate=1): never in Chris's game.
+static int g_lightFps = 0;
+int BgCopyYieldFps() {
+    int y = (int)g_yieldNow;
+    if (g_lightFps > 0 && (y == 0 || g_lightFps < y)) return g_lightFps;
+    return y;
+}
 
 // Guard2 2026-11-24: the frame watchdog (see g_hangSec)
 void CrashHangReport(const char* detail);  // crash.cpp
@@ -669,12 +677,14 @@ void BgCopyInstall() {
     if (g_hangSec > 0) g_testHangSec = GetPrivateProfileIntW(L"Debug", L"TestHang", 0, ini.c_str());
     g_startMs = GetTickCount64();
     g_yieldIni = GetPrivateProfileIntW(L"Dev", L"YieldFps", 60, ini.c_str());  // Smooth 2026-11-06
+    g_lightFps = g_noActivate ? GetPrivateProfileIntW(L"Dev", L"LightFps", 0, ini.c_str()) : 0;  // Turbo2 2026-12-02 (light.py)
+    if (g_lightFps > 0 && g_lightFps < 20) g_lightFps = 20;
     {  // Smooth 2026-11-06
         std::string a(ini.begin(), ini.end());
         GetPrivateProfileStringA("Dev", "YieldMutex", "sPlanetMain", g_yieldMutex, sizeof(g_yieldMutex), a.c_str());
     }
-    Log("bgcopy: [Dev] BackgroundInput=%d NoActivate=%d NoActivateGuard=%d HideWindow=%d YieldFps=%d", g_bgInput, g_noActivate,
-        g_guardSec, g_hide, g_noActivate ? g_yieldIni : 0);  // Smooth 2026-11-06: YieldFps
+    Log("bgcopy: [Dev] BackgroundInput=%d NoActivate=%d NoActivateGuard=%d HideWindow=%d YieldFps=%d LightFps=%d", g_bgInput, g_noActivate,
+        g_guardSec, g_hide, g_noActivate ? g_yieldIni : 0, g_lightFps);  // Smooth 2026-11-06: YieldFps; Turbo2: LightFps
     HMODULE exe = GetModuleHandleW(nullptr);
     {  // Report 2026-11-29: the key reads are hooked in every copy (pass-through unless gated or the note box is up)
         HMODULE u = GetModuleHandleW(L"user32.dll");

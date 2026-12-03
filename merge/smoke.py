@@ -273,6 +273,49 @@ def stage_scenarios(checkout):
     return SCEN_STAGE
 
 
+CORE_RX = re.compile(r"^dll/(?!src/(lp1|ui|door)/)", re.I)   # DLL code outside the LP1 runtime / our UI = core: every stop
+LP1_STOPS = {"223": "lp1 223", "104": "lp1 104", "111": "lp1 111"}
+
+
+def pick_stops(files, default=DEFAULT_STOPS):
+    """Turbo2 2026-12-02: the level stops a change needs (train smokes; nightly and --full-stops keep all 5):
+      - any DLL file outside dll\\src\\lp1, ui and door (warp, hooks, crash, feel, cheats, headers, build.bat ...):
+        all stops
+      - dll\\src\\lp1\\ or lp1-port\\ files: the LP1 stops of the stages their names carry (stage_s111.cpp,
+        lp1_s223_extra.cpp; s223 / s104 / s111), every LP1 stop when a name carries none or another stage
+      - dll\\src\\ui\\: dev + lp2 1 1 (+ lp1 223); dll\\src\\door\\ (the dev door): dev (+ lp1 223)
+      - anything else (scenarios, notes, tools, merge): lp1 223 only (one load as a sanity check)
+    Returns (stops string, why)."""
+    allst = [s.strip() for s in default.split(",") if s.strip()]
+    files = [f.replace("\\", "/") for f in files if f]
+    core = [f for f in files if CORE_RX.match(f)]
+    if core:
+        return ",".join(allst), "DLL core changed (%s): all stops" % ", ".join(core[:3])
+    want, why = ["lp1 223"], []
+    for f in files:
+        low = f.lower()
+        if low.startswith("dll/src/lp1/") or low.startswith("lp1-port/"):
+            st = set(re.findall(r"s(\d{3})", os.path.basename(low)))
+            hit = [LP1_STOPS[s] for s in st if s in LP1_STOPS]
+            if not hit or len(hit) < len(st):
+                hit = list(LP1_STOPS.values())
+            for h in hit:
+                if h not in want:
+                    want.append(h)
+            why.append(os.path.basename(f))
+        elif low.startswith("dll/src/door/"):   # the dev door: the same on every stage: one LP1 stop + the dev room
+            if "dev" not in want:
+                want.append("dev")
+            why.append(os.path.basename(f))
+        elif low.startswith("dll/src/ui/"):
+            for h in ("dev", "lp2 1 1"):
+                if h not in want:
+                    want.append(h)
+            why.append(os.path.basename(f))
+    out = [s for s in allst if s in want] + [s for s in want if s not in allst]
+    return ",".join(out), ("from %s" % ", ".join(sorted(set(why))[:6]) if why else "no game code changed: lp1 223 only")
+
+
 class Smoke:
     def __init__(self, copy, build=None, install=True, stops=DEFAULT_STOPS, keep=False, settle=4.0):
         self.copy, self.build, self.install, self.keep, self.settle = copy, build, install, keep, settle
@@ -291,6 +334,13 @@ class Smoke:
         self.warm = False
         self.warm_fp = None
         self.data_changed = False
+        # Turbo2 2026-12-02: pull = a shared queue folder (run.py --pull) instead of scenario_files; light = start the
+        # copy in light mode (gamecopy\light.py: 640x360, [Dev] LightFps) and take only novisual items; run_context =
+        # env LPC_RUN_CONTEXT for run.py's history lines (merge\flaketrack.py)
+        self.pull = None
+        self.light = False
+        self.run_context = None
+        self.run_args = []         # Turbo2: more run.py arguments (trainbench: --no-bail for the old behaviour)
         self.gdir = os.path.join(ml.GAME, copy)
         self.stops = [s.strip() for s in stops.split(",") if s.strip()]
         self.events = []
@@ -631,9 +681,14 @@ class Smoke:
         t0 = time.time()
         pick = ["--only", ",".join(os.path.splitext(f)[0] for f in self.scenario_files)] if self.scenario_files \
             else ["--tags", tags]
+        if self.pull:   # Turbo2: the round's shared queue (and a hung copy stops its runner: the train restarts it)
+            pick = ["--pull", self.pull, "--bail"] + (["--light-copy"] if self.light else [])
+        env = dict(os.environ)
+        if self.run_context:
+            env["LPC_RUN_CONTEXT"] = self.run_context
         p = subprocess.run([sys.executable, run, os.path.join(base, "scenarios", "suite"), "--copy", self.copy]
-                           + pick + ["--json", out, "--agent", AGENT], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           cwd=base)
+                           + pick + list(self.run_args) + ["--json", out, "--agent", AGENT], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           cwd=base, env=env)
         last = [l for l in (p.stdout or "").splitlines() if l.strip()]
         r.update(json=out, load_s=round(time.time() - t0, 1), summary=last[-1] if last else "", exit=p.returncode)
         # per scenario (Train 2026-11-24: a train's bisect judges each failed scenario on its own)
@@ -645,11 +700,15 @@ class Smoke:
                              "name": x.get("name")} for x in rj.get("results", [])]
             r["failed"] = [{"scenario": x.get("scenario"), "verdict": x.get("verdict"), "name": x.get("name")}
                            for x in rj.get("results", []) if x.get("verdict") in ("FAIL", "ERROR")]
+            if rj.get("wedged"):   # Turbo2: run.py stopped on a hung copy (exit 4)
+                r["wedged"] = rj["wedged"]
         except (OSError, ValueError):
             if any(l.strip() == "no scenarios" for l in last):
                 r["no_scenarios"] = True
         if p.returncode != 0:
             r["reasons"].append("scenarios exit %d: %s" % (p.returncode, r["summary"][:200]))
+        if self.pull and r.get("ran") == []:   # Turbo2: the queue was empty by the time this copy got there
+            r["no_scenarios"] = True
         r["verdict"] = "PASS" if not r["reasons"] else "FAIL"
         self.say("scenarios (%s): %s, %s" % (tags, r["verdict"], r["summary"][:160]))
         return r
@@ -926,6 +985,13 @@ class Smoke:
             self.res["reason"] = why
             return 2
         self.do_sync_ini()
+        try:   # Turbo2 2026-12-02: light mode on for a light shard, off (the copy's own values back) for any other start
+            sys.path.insert(0, os.path.join(os.path.dirname(ml.HERE), "gamecopy"))
+            import light as _light
+            if self.light or _light.is_light(self.copy):
+                _light.ensure(self.copy, self.light, log=self.say)
+        except ImportError:
+            pass
         if self.warm and self.build and self.warm_fp:
             return self.run_warm(t0)
         if not self.do_install():
