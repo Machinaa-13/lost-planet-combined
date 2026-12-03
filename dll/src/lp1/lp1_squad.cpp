@@ -1166,9 +1166,23 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
             static std::map<int, double> s_doorLog;   // one line per member per 10 s
             double& last = s_doorLog[m.recordId];
             if (now - last > 10.0) {
+                bool first = last == 0 || now - last > 60.0;
                 last = now;
                 Event("member #%d at a shut door (%.0f %.0f %.0f) %.0f cm short of its goal: waits (LP1)", m.recordId,
                       shut[0], shut[1], shut[2], Dist3(p, m.goal));
+                // LP1's runners stand side by side in front of the door (z -60571 / -60634 / -60698: 64 cm apart);
+                // ours all reached the same funnel point. The 2nd / 3rd ... to arrive steps aside along the door,
+                // alternating sides, only out of your view (no visible jump).
+                static std::map<long long, int> s_atDoor;   // door (area instance, x, z) -> members that arrived
+                long long key = ((long long)AreaExitCount() << 40) ^ ((long long)(int)shut[0] << 20) ^ (long long)(int)shut[2];
+                int k = first ? s_atDoor[key]++ : -1;
+                float dx = shut[0] - p[0], dz = shut[2] - p[2], L = sqrtf(dx * dx + dz * dz);
+                if (k > 0 && L > 1.f && OutOfView(m.unit)) {
+                    float side = (k % 2 ? 1.f : -1.f) * 64.f * (float)((k + 1) / 2);
+                    float to[3] = {p[0] - dz / L * side, p[1], p[2] + dx / L * side};
+                    Teleport(m, to, YawOf(m.unit));
+                    Event("member #%d steps %.0f cm aside at the door (LP1's line-up)", m.recordId, side);
+                }
             }
             if (m.driving) SafeReq(m.unit, 0, 0);
             m.lastProgress = 0;
