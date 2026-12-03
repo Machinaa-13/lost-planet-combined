@@ -44,6 +44,15 @@ def ocean_base_tex(waves, deep, reflection, bright=1.0, contrast=0.6, light=(0.5
 # at 4x the wave map's resolution (the 4x octaves need it). Old bake: ocean_base_tex (LP1_OCEAN_LOOK=0 in stage_mod).
 OCEAN_VIEW_ELEV = 9.0
 OCEAN_SKY_TINT = (0.86, 0.97, 1.12)   # LP1's sky cube is blue-white where its reflection colour is grey (0.67 / 0.69 / 0.73)
+# Lumen14 2026-12-02: LP1's far sea is white. Real LP1 s104 r03 (40 m over the sea, looking along it; LP1t, the camera
+# weather, all effects and LP1's fog each switched off in the same paused frame): the sea 150-400 m out is (244, 251, 254)
+# with or without fog or weather (its fresnel reflection of the bright sky at a grazing view); ours (one bake for a 9 deg
+# view) stayed blue (149, 195, 229), so the teal icebergs stood out against blue water where LP1's sit in white. A static
+# base map can't follow the view angle, but the GPU's mip level follows the distance (a mip-colour test: s6's shore =
+# mip 0, r03's sea at 50 / 100 / 200 / 400 m = mips 1 / 2 / 3 / 4-5 at 1600x900): mip m is blended toward OCEAN_FAR_COLOUR
+# by OCEAN_FAR_W[m] (mip 0 unchanged = Lumen6's near sea). LPC_OCEAN_FAR=0 = off.
+OCEAN_FAR_COLOUR = (0.90, 0.96, 1.0)
+OCEAN_FAR_W = (0.0, 0.4, 0.7, 0.85, 0.95)
 
 
 def _tex_bgra_levels(levels, like):
@@ -115,8 +124,14 @@ def ocean_lp1_tex(waves, deep, reflection, bright=1.0, size=1024, elev=None, mip
     rgb = np.clip(np.stack(col, -1), 0, 1)
     levels = []
     cur = rgb
+    import os
+    far = os.environ.get("LPC_OCEAN_FAR", "1") != "0"
     for m in range(mips):
-        bgra = np.concatenate([cur[..., ::-1], np.ones(cur.shape[:2] + (1,), np.float32)], -1)
+        lv = cur
+        if far:
+            wm = OCEAN_FAR_W[min(m, len(OCEAN_FAR_W) - 1)]
+            lv = cur + (np.array(OCEAN_FAR_COLOUR, np.float32) - cur) * wm
+        bgra = np.concatenate([lv[..., ::-1], np.ones(cur.shape[:2] + (1,), np.float32)], -1)
         levels.append((bgra * 255 + 0.5).astype(np.uint8).tobytes())
         if cur.shape[0] <= 4:
             break
