@@ -570,6 +570,8 @@ def norm_side(js, side, stage, fx_lines=None):
         if t is None:
             continue
         if k == "lp1_flag":
+            if e["value"] == 0 and t < t_start + 1.0:
+                continue   # ours clears the mission words at the load (mission fresh / warp); LP1 logs no clears there
             add(t, "flag", "", "%d/%d=%d" % (e["fkind"], e["no"], e["value"]))
         elif k == "lp1_zone_fired" and side == "lp1":
             add(t, "zone", "", "h%d" % e["zone"])
@@ -891,9 +893,12 @@ def verdicts(per_ref, tol, quick):
             ttol = tol if cat in SCRIPTED else max(tol, 2.0)
             if len(offs) == R and all(abs(o) > ttol for o in offs) and (all(o > 0 for o in offs) or all(o < 0 for o in offs)):
                 med = statistics.median(offs)
-                items.append(dict(base, kind="TIMING", agree=1.0, score=round(w * 0.6 * min(4.0, abs(med) / ttol), 2),
+                items.append(dict(base, kind="TIMING", agree=1.0,
+                                  score=round(w * 0.6 * min(4.0, abs(med) / ttol) * (0.3 if quick else 1.0), 2),
                                   where={"lp1_s": prim.get("first_lp1"), "ours_s": prim.get("first_ours")},
-                                  detail="ours %+.1f s (refs %s)" % (med, ", ".join("%+.1f" % o for o in offs))))
+                                  detail="ours %+.1f s (refs %s)%s" % (med, ", ".join("%+.1f" % o for o in offs),
+                                                                       " (--quick: game time at speed 3, approximate; "
+                                                                       "confirm at 1x)" if quick else "")))
         if cat == "se" and prim.get("pos_lp1") is not None and prim.get("pos_ours") is not None:
             pa, pb = prim["pos_lp1"], prim["pos_ours"]
             if abs(pa - pb) >= 0.7:
