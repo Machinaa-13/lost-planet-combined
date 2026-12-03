@@ -19,7 +19,10 @@
 param([Parameter(Mandatory)][ValidatePattern('^LP2[b-z]$')][string]$Copy,
       [int]$GuardSeconds = 30, [switch]$Guard, [string]$Warp = '', [int]$WarpDelay = 10, [switch]$KeepRedirect,
       [int]$WatchPid = 0,   # internal: -WatchPid <pid> = only the watch loop (the -Guard background process)
-      [int]$MaxWait = 3600) # Pipeline 2026-11-29: s to wait while Chris plays and 2 test copies run (then exit 5)
+      [int]$MaxWait = 3600, # Pipeline 2026-11-29: s to wait while Chris plays and 2 test copies run (then exit 5)
+      # Pipeline2 2026-12-02: the machine-wide copy budget (gamecopy\pool.py slot; notes\tools\copy-slots.md).
+      # auto = train when the copy's CLAIM.txt is merge-train's (or $env:LPC_SLOT_PRIO=train), else team
+      [ValidateSet('auto', 'team', 'train')][string]$Priority = 'auto')
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $g = Join-Path $root "game\$Copy"
@@ -285,9 +288,27 @@ if ($Warp -match '^\s*direct\b' -and -not $KeepRedirect) {
     }
 }
 
+# Pipeline2 2026-12-02: the machine-wide copy budget. pool.py slot wait blocks until this copy may start: at most
+# SLOT_CAP (10) test copies at once (LP2 + LP1; 2 while Chris plays, as before), merge-train starts first, slots a
+# running train still needs are held for it. Prints its own "slot: ..." lines; exit 0 = go, 5 = no slot after -MaxWait.
+# Never closes anything. When Python can't run, the old wait below (only the while-Chris-plays cap) is used.
+$slotTicket = $false
+$slotRc = $null
+try {
+    $pyArgs = @((Join-Path $PSScriptRoot 'pool.py'), 'slot', 'wait', $Copy, '--max-wait', $MaxWait, '--owner', $PID)
+    if ($Priority -ne 'auto') { $pyArgs += @('--prio', $Priority) }
+    & python @pyArgs | ForEach-Object { Say "$_" }
+    $slotRc = $LASTEXITCODE
+} catch { $slotRc = $null; Say "slot: pool.py slot wait couldn't run ($($_.Exception.Message)): only the while-Chris-plays cap applies" }
+if ($slotRc -eq 5) { Say "refused: no copy slot after $MaxWait s (pool.py list shows the queue)"; exit 5 }
+if ($slotRc -eq 1) { Say "refused: the copy slot queue refused this start (see the slot line above)"; exit 1 }
+if ($slotRc -eq 0) { $slotTicket = $true }
+elseif ($null -ne $slotRc) { Say "slot: pool.py slot wait exit ${slotRc}: only the while-Chris-plays cap applies" }
+
 # Pipeline 2026-11-29: while Chris plays, at most $MaxCopiesWhileChris test copies run: wait for one to end
+# (Pipeline2: pool.py's slot wait already holds this cap; this loop is the fallback when it couldn't run)
 $waitT0 = Get-Date; $waitSaid = $false
-while ($true) {
+while (-not $slotTicket) {
     $s = CopyState
     if (-not $s.Chris.Count -or $s.Tests.Count -lt $MaxCopiesWhileChris) { break }
     $waited = [int]((Get-Date) - $waitT0).TotalSeconds
@@ -301,7 +322,8 @@ while ($true) {
 if ($waitSaid) { Say ("waited {0} s: starting now" -f [int]((Get-Date) - $waitT0).TotalSeconds) }
 
 $before = Fg
-$gamePid = [GateWin]::Start($exe, $g)
+try { $gamePid = [GateWin]::Start($exe, $g) }
+finally { if ($slotTicket) { try { & python (Join-Path $PSScriptRoot 'pool.py') slot done $Copy | Out-Null } catch {} } }  # Pipeline2: the running game counts from here on
 HoldProcess $gamePid
 Say ("started pid {0} (SW_SHOWNOACTIVATE); foreground before: pid {1} '{2}'" -f $gamePid, $before.Pid, $before.Title)
 
