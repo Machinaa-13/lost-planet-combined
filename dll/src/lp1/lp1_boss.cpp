@@ -35,9 +35,6 @@
 #include "../dev/cheats.h"   // VsMove2 2026-11-28: CheatGet("notarget")
 
 bool Lp1TablesLoaded();   // lp1_redirect.cpp
-void Lp1Ak40Install();   // lp1_ak40.cpp (Foes)
-void Lp1AkDeathInstall(); // lp1_akdeath.cpp (Foes)
-void Lp1AkReactInstall(); // lp1_akreact.cpp (Foes)
 
 namespace {
 
@@ -548,6 +545,9 @@ bool Lp1BossDying(void* unit) {
 long Lp1BossDeathsForced() { return g_deathsForced; }
 long Lp1BossRocksFixed() { return g_rocksFixed; }
 
+void Lp1Ak40Install();     // lp1_ak40.cpp (Foes)
+void Lp1AkDeathInstall();  // lp1_akdeath.cpp (Foes)
+void Lp1AkReactInstall();  // lp1_akreact.cpp (Foes)
 void Lp1BossInstall() {
     static bool done;
     if (done) return;
