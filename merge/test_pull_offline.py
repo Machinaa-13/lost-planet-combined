@@ -19,6 +19,7 @@ DUR = {"a.py": 500, "b.py": 400, "c.py": 300, "d.py": 200, "e.py": 150, "f.py": 
 FLAKE = {"e.py"}       # fails the first time
 HARD = {"h.py"}        # always fails
 QUAR = {"m.py"}        # quarantined, fails
+MAINF = {"k.py"}       # fails on main too (flaketrack.known_failing)
 lock = threading.Lock()
 seen = {}
 starts = {}
@@ -57,7 +58,7 @@ class FakeSmoke:
                 with lock:
                     seen[f] = seen.get(f, 0) + 1
                     k = seen[f]
-                v = "FAIL" if (f in HARD or f in QUAR or (f in FLAKE and k == 1)) else "PASS"
+                v = "FAIL" if (f in HARD or f in QUAR or f in MAINF or (f in FLAKE and k == 1)) else "PASS"
                 if self.copy == "C1" and n_start == 1 and done == 2:
                     v, wedged = "ERROR", {"after": f, "why": "no game updates (fake)"}
                 results.append({"scenario": f, "verdict": v, "seconds": DUR.get(f, 60)})
@@ -99,6 +100,7 @@ def main():
     shutil.rmtree(t.out, ignore_errors=True)
     t.out = out
     t.quarantine = set(QUAR)
+    t.known_main = {f: {"since": "test", "ctx": "test"} for f in MAINF}
     t.copies = ["C0", "C1", "C2"]
     t.acquire_copies = lambda: [c for c in t.copies if c not in t.bad_copies]
     t.durations = {f: float(d) for f, d in DUR.items()}
@@ -123,6 +125,7 @@ def main():
     assert set(fails) == {"scen:h.py"}, fails
     assert any(f == "e.py" for f, _, _ in t.flaky)
     assert t.quarantine_hits == ["m.py"]
+    assert "scen:k.py" in t.main_fails and seen["k.py"] == 1, (t.main_fails, seen)
     assert starts["C1"] == 2, starts
     assert not left
     print("OK")
