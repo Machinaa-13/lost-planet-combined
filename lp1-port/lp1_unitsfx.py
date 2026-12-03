@@ -207,6 +207,14 @@ HUMAN_RULES = (
 )
 
 
+# Sound12 round 3: (LP1 motion, frame, foot n) planted feet LP1 plays as steps (see "hfoot" below)
+# (LP1's landings also plant both feet, 1 and 0: LP2's own foot contacts give those already: LP2j who, a jump.)
+FOOT_PLANTS = ((0xB0, 10, 0), (0xB1, 4, 0))
+# LP1's run (act (0, 2)) vs walk (0, 1): the think 0x006D7410 runs at a stick >= 22000 of 32767; LP1's tours at W walk
+# 2.6..3.9 m/s with run steps (MT_FOOT_BOOTS 2 / 3). Ours (LP2 moves inside act (0, 0)): your speed >= 2.5 m/s.
+RUN_SPEED = 250
+
+
 def bank_name(path):
     return path.split(B)[-1].upper()
 
@@ -645,6 +653,16 @@ def build_stage(stage, out, man):
                     n += 1
     for r in HUMAN_RULES:
         lines.append("amot " + " ".join(str(x) for x in r))
+    # Sound12 round 3: LP1's foot plants that come with these motions (uCharacter::footContacts 0x00715A80 plays a step
+    # when a foot joint's planted flag turns on, from the motion's foot data, not from event bits): the step after a
+    # turn-in-place stop (LP2's turn in place plants no foot). Measured in LP1 references (work\scratch\missiondiff\lp1ref\s104,
+    # parity\run4_*): 0xB0 HM_0000 86/85 at frame 6 -> MT_FOOT_BOOTS 0 0.14 s later (frame ~10); 0xB1 86 at 1 -> 0 at
+    # ~4; landing 0x18 / 0xE5 HM_0000 1 + 143 at frame 1 -> MT_FOOT_BOOTS 1 and 0 at once. A foot request n plays with the
+    # floor material's 0x10 + n, as a footstep.
+    for mot, frame, n in FOOT_PLANTS:
+        lines.append("hfoot %d %d %d" % (mot, frame, n))
+    # LP1's +2 run variant (FUN_00690CF0 with the unit's act (0, 2)): your character at this speed or more (cm/s)
+    lines.append("runspeed %d" % RUN_SPEED)
     sm["human"] = dict(events=n, rules=len(HUMAN_RULES))
     # Sound9 2026-11-29: debris contacts (uOm862e family), Akrid part hits, VS motion SEs (see HAVOK_STAGES / AK_HITS /
     # VS_CLASSES above)

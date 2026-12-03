@@ -144,10 +144,17 @@ struct HumPlay {                              // one unit: its LP2 act / motion 
     float dropY = 0, lastY = 0; bool dropping = false;   // after a script ledge drop: wait for the landing
     bool wire = false;                        // Loop 2026-11-29: WP_0000 14 (the wire's reel loop) plays for this unit
     unsigned seen = 0;
+    float sx = 0, sz = 0; double st = 0; float speed = 0;   // Sound12 round 3: horizontal speed (cm/s, smoothed)
 };
+// Sound12 round 3: LP1's foot plants that no LP2 footstep event gives: "hfoot <LP1 motion> <frame> <n>" rows (a foot
+// request n + the floor material's 0x10 + n when that LP1 motion passes the frame); and the run variant (+2).
+struct FootEv { int frame, n; };
+std::map<int, std::vector<FootEv>> g_humFoot;
+volatile LONG g_playerRunning = 0;            // your character moves at LP1's run speed (hkFootSe reads it: any thread)
+float g_runSpeed = 250.f;                     // "runspeed <cm/s>" row
 std::map<u8*, HumPlay> g_humPlay;
 std::map<std::string, unsigned> g_humActs;    // census "who mode step sub mot" -> count (logged at the unload)
-unsigned g_humSeN, g_humStarts;
+unsigned g_humSeN, g_humStarts, g_humFootSe, g_runSteps;
 unsigned g_humHits, g_humHitNone, g_humHitLogged, g_healSe;   // Sound11 2026-11-30: HM_COMMON_00 hit / heal SEs
 double g_humNow;                              // the last frame's time (mission clock)
 // Sound8 2026-11-28: the grapple wire / bullet hits (below)
@@ -353,7 +360,7 @@ void OnLoad(const char* stage) {
     g_akType.clear(); g_akrid.clear(); g_drop.clear(); g_unitMot.clear(); g_death.clear(); g_akLife.clear(); g_subst.clear();
     g_motSe = g_dropped = 0;
     g_dropPrefix.clear(); g_droppedPrefix = 0;   // Sound10
-    g_humSe.clear(); g_amot.clear(); g_humPlay.clear(); g_humSeN = g_humStarts = 0;   // Sound8 2026-11-28
+    g_humSe.clear(); g_amot.clear(); g_humFoot.clear(); g_humPlay.clear(); g_humSeN = g_humStarts = 0;   // Sound8 2026-11-28
     g_anchorBank.clear(); g_impactCommon.clear(); g_anchorSt.clear(); g_wireN = g_impacts = g_impactNoMat = g_unitHits = 0;
     {   // Sound9 2026-11-29
         AcquireSRWLockExclusive(&g_hkLock);
@@ -475,6 +482,12 @@ void OnLoad(const char* stage) {
             {   // Sound8 2026-11-28: hmse <bank> <index> <frames> <frame> <slot> <req> <joint> <atpos>; amot <who> ...
                 int bk = 0, ix = 0, fs = 0;
                 HumEv h{};
+                {   // Sound12 round 3
+                    int fm = 0, ff = 0, fn = 0;
+                    float rs = 0;
+                    if (sscanf_s(line, "hfoot %d %d %d", &fm, &ff, &fn) == 3) { g_humFoot[fm].push_back({ff, fn}); continue; }
+                    if (sscanf_s(line, "runspeed %f", &rs) == 1) { g_runSpeed = rs; continue; }
+                }
                 if (sscanf_s(line, "hmse %d %d %d %d %d %d %d %d", &bk, &ix, &fs, &h.frame, &h.slot, &h.req, &h.joint, &h.atpos) == 8) {
                     HumMot& M = g_humSe[(bk << 8) | ix];
                     M.frames = fs;
@@ -547,11 +560,13 @@ void OnUnload(const char*) {
     }
     Log("lp1 unitsfx: human action sounds: %u LP1 motions started, %u SE requests; grapple wire %u; bullet hits %u (%u without an LP1 material), on units %u",
         g_humStarts, g_humSeN, g_wireN, g_impacts, g_impactNoMat, g_unitHits);
+    Log("lp1 unitsfx: foot plants of LP1 motions %u, your run steps (+2) %u", g_humFootSe, g_runSteps);   // Sound12 round 3
+    g_humFootSe = g_runSteps = 0;
     Log("lp1 unitsfx: anchor hits (material request 6) %u, %u without an LP1 material within 50 cm", g_anchorHits, g_anchorNoMat);   // Sound10
     g_anchorHits = g_anchorNoMat = 0;
     Log("lp1 unitsfx: human hits HM_COMMON_00 %u (%u hits LP1's rule leaves silent), heal starts %u", g_humHits, g_humHitNone, g_healSe);   // Sound11
     g_humHits = g_humHitNone = g_humHitLogged = g_healSe = 0;
-    g_humSe.clear(); g_amot.clear(); g_humPlay.clear(); g_anchorBank.clear(); g_impactCommon.clear(); g_anchorSt.clear();
+    g_humSe.clear(); g_amot.clear(); g_humFoot.clear(); g_humPlay.clear(); g_anchorBank.clear(); g_impactCommon.clear(); g_anchorSt.clear();
     Log("lp1 unitsfx: VS steps %u, Akrid deaths %u, LP2 requests replaced %u", g_vsSteps, g_deaths, g_substN);
     Log("lp1 unitsfx: debris contacts %u (%u sounded, %u on the ground, %u without an LP1 material); Akrid part hits %u "
         "(shape 0: %u, parts: %u, flagged parts: %u); VS motion SEs %u, LP2 VS motion SEs dropped %u",   // Sound9
@@ -809,16 +824,21 @@ const Klass* HumKlass(u8* u, char* who) {
 }
 void HumBegin(u8* u, HumPlay& H, int lp1, float start, bool real, double now) {
     if (H.lp1 == lp1) return;   // that LP1 motion still runs: LP1 never restarts a running act (vfunc_71 0x0070D4F0)
-    if (g_humSe.find(lp1) == g_humSe.end()) return;   // no SE events in it: an LP1 motion with sounds goes on (the drop's 0x318)
+    if (g_humSe.find(lp1) == g_humSe.end() && g_humFoot.find(lp1) == g_humFoot.end()) return;   // no SE events in it: an LP1 motion with sounds goes on (the drop's 0x318)
     H.lp1 = lp1; H.frame = start; H.prev = start - 0.5f; H.real = real; H.at = now;
     g_humStarts++;
 }
 void HumFire(u8* u, const Klass& K, HumPlay& H) {
-    auto it = g_humSe.find(H.lp1);
-    if (it == g_humSe.end()) { H.lp1 = -1; return; }
+    static const HumMot kNoSe{};
+    auto it0 = g_humSe.find(H.lp1);
+    auto fe = g_humFoot.find(H.lp1);   // Sound12 round 3: a motion may have foot plants only
+    if (it0 == g_humSe.end() && fe == g_humFoot.end()) { H.lp1 = -1; return; }
+    const HumMot& M = it0 != g_humSe.end() ? it0->second : kNoSe;
+    int frames = M.frames;
+    if (fe != g_humFoot.end()) for (const FootEv& f : fe->second) if (f.frame + 1 > frames) frames = f.frame + 1;
     float p0[3];
     if (!Rd(u + 0x30, &p0[0]) || !Rd(u + 0x34, &p0[1]) || !Rd(u + 0x38, &p0[2])) return;
-    for (const HumEv& e : it->second.ev) {
+    for (const HumEv& e : M.ev) {
         float f = (float)e.frame;
         if (!(f > H.prev && f <= H.frame)) continue;
         float p[3] = {p0[0], p0[1] + 100.f, p0[2]}, j[3];
@@ -828,8 +848,19 @@ void HumFire(u8* u, const Klass& K, HumPlay& H) {
         if (e.slot != 0 && e.slot != 3) continue;
         if (PlayAt(bank, e.req, p)) g_humSeN++;
     }
+    // Sound12 round 3: LP1's foot plants in this motion (measured: the step after a turn-in-place stop / a landing)
+    if (fe != g_humFoot.end())
+        for (const FootEv& f : fe->second) {
+            float fr = (float)f.frame;
+            if (!(fr > H.prev && fr <= H.frame)) continue;
+            float q[3] = {p0[0], p0[1], p0[2]};
+            PlayAt(K.foot, f.n, q);
+            int mat = FloorMaterial(q[0], q[1], q[2]);
+            if (mat >= 0 && !g_material[mat].empty()) PlayAt(g_material[mat], 0x10 + f.n, q);
+            g_humFootSe++;
+        }
     H.prev = H.frame;
-    if (H.frame >= (float)it->second.frames) H.lp1 = -1;     // the LP1 motion is over
+    if (H.frame >= (float)frames) H.lp1 = -1;     // the LP1 motion is over
 }
 // a rule with an LP2 motion fires when that motion starts inside the act; one without (-1) when the act starts.
 // Sound11 2026-11-30: step -1 = any step of that mode (LP2's damage / death motions 0x3NN are its own per reaction, while
@@ -858,6 +889,19 @@ void HumanFrame(double now, float dt) {
         Rd(u + 0x2B8, &fr);
         HumPlay& H = g_humPlay[u];
         H.seen = g_tick;
+        {   // Sound12 round 3: horizontal speed; your character's decides LP1's run variant of the footsteps
+            float x = 0, z = 0;
+            if (Rd(u + 0x30, &x) && Rd(u + 0x38, &z)) {
+                double dt = now - H.st;
+                if (H.st > 0 && dt > 0.001 && dt < 0.5) {
+                    float v = sqrtf((x - H.sx) * (x - H.sx) + (z - H.sz) * (z - H.sz)) / (float)dt;
+                    if (v > 2000.f) v = H.speed;   // a teleport
+                    H.speed += (v - H.speed) * 0.3f;
+                }
+                H.sx = x; H.sz = z; H.st = now;
+                if (who == 'P') InterlockedExchange(&g_playerRunning, H.speed >= g_runSpeed ? 1 : 0);
+            }
+        }
         bool act = H.mode != rno[0] || H.step != rno[1], sub = act || H.sub != rno[2], mc = H.mot != (int)mot;
         if (sub || mc) {
             int lp1 = -1;
@@ -1525,6 +1569,11 @@ void __fastcall hkFootSe(u8* self, void* edx, const float* pos, int joint, int m
     // squad or Wayne; s104: a few of Wayne's steps) while LP2's mRno is 1 / 0 / 2 for every unit walking normally,
     // so the bytes don't mean the same here: ours keeps LP1's usual 0 / 1 (open: which LP1 state that is).
     int n = joint == 4 ? 1 : 0;
+    // Sound12 round 3: LP1's +2 (FUN_00690CF0: uFighter::vfunc_382 0x00718BA0 = the unit's own act is (0, 2), LP1's
+    // run: the player's think 0x006D7410 asks (0, 2) for a stick >= 22000, (0, 1) below). LP2 runs every move inside
+    // act (0, 0) (motion 0x100), so ours takes the speed: your character at LP1's run speed or more (LP1 tours: W =
+    // 2.6..3.9 m/s, run steps 2 / 3; LP1's squad never logs 2 / 3: you only).
+    if (!squad && InterlockedCompareExchange(&g_playerRunning, 0, 0)) { n += 2; g_runSteps++; }
     g_steps++;
     if (squad) g_squadSteps++;
     PlayAt(k->foot, n, p);
