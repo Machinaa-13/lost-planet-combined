@@ -34,6 +34,7 @@
 #include <vector>
 
 bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up (aArea_1_08 + an LP1 table set)
+void Lp1FxDepthOffsetUnit(void* unit);   // lp1_fx.cpp (Crumble7 2026-12-02): LP1's sprite depth offset for our event units
 
 namespace {
 
@@ -242,9 +243,27 @@ void LoadFx(const char* stage) {
     Lp1MissionLog("audit: %s: %d / %zu LP1 event effect sets, %d / %d textures + anims loaded", stage, sets, g_fx.size(), ok, res);
 }
 void PlayFx(const char* name, double now) {
+    {   // Crumble7 2026-12-02: A/B test key, read at every event (edit LPC.ini while the game runs): sets not spawned
+        wchar_t skip[256] = L"";
+        GetPrivateProfileStringW(L"LP1Test", L"EntranceFxSkip", L"", skip, 256, (g_gameDir + L"\\LPC.ini").c_str());
+        std::wstring w(name, name + strlen(name));
+        if (skip[0] && wcsstr(skip, w.c_str())) { Lp1MissionLog("audit: LP1 effect %s skipped ([LP1Test] EntranceFxSkip, test)", name); return; }
+        // EntranceFxSwap=<set>=<efl path without .efl>: spawn that file instead (no pre-warm, as the event does)
+        char swap[256] = "";
+        GetPrivateProfileStringA("LP1Test", "EntranceFxSwap", "", swap, 256, std::string(g_gameDir.begin(), g_gameDir.end()).append("\\LPC.ini").c_str());
+        size_t nl = strlen(name);
+        if (!strncmp(swap, name, nl) && swap[nl] == '=') {
+            void* r = LoadRes(kEflGetDTI, swap + nl + 1);
+            u8* u = r ? SpawnAtOrigin(r) : nullptr;
+            if (u) { g_live.push_back(Live{u, now + 12.0}); Lp1FxDepthOffsetUnit(u); }
+            Lp1MissionLog("audit: LP1 effect %s swapped for %s: %s ([LP1Test] EntranceFxSwap, test)", name, swap + nl + 1, u ? "spawned" : "FAILED");
+            return;
+        }
+    }
     for (auto& x : g_fx) {
         if (x.name != name) continue;
         u8* u = x.res ? SpawnAtOrigin(x.res) : nullptr;
+        if (u) Lp1FxDepthOffsetUnit(u);   // Crumble7 2026-12-02: LP1's depth offset (else s10422's puffs come 10 m forward: the haze)
         bool keep = x.keep && g_keep;   // Lumen9 2026-11-29: LP1's persistent sets stay until the stage unloads
         if (u) {
             Live l{u, keep ? 1e300 : now + 12.0};
@@ -270,6 +289,7 @@ void KeepFrame(double now) {
         l.retry = now + 0.5;   // at most twice a second
         u8* u = SpawnAtOrigin(l.res, 30.f);   // LP1's scenery pre-warm (ScrList mPara2 30 on s104)
         if (!u) continue;
+        Lp1FxDepthOffsetUnit(u);   // Crumble7 2026-12-02
         l.unit = u;
         void* lst = nullptr;
         l.listCheck = Rd(u + 0xF0, &lst) && lst == l.res;

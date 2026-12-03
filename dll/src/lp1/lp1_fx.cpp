@@ -772,9 +772,31 @@ void CullFlags(size_t row, Set& s) {
     Log("lp1 fx indoor: %s: %d of %d elements emit outdoors (their sprites are faded out inside)", s.efl.c_str(), out, cnt);
 }
 
+// Crumble7 2026-12-02: LP1 effect units spawned by other files (lp1_audit's s104 roof entrance sets; Lp1FxDepthOffsetUnit)
+// are drawn without a depth shift (row -2). LP2's full shift moved s10422's big white puffs (bias -1000 cm, emitted 4 m
+// above the roof) 10 m toward the eye, in front of the roof beams: the white haze that hid the glass shards and the
+// Akrid. Flicker2's first-order rule (row >= 0) still moved them ~7 m at that distance (tested: haze in front). LP1's
+// frames (game\LP1o rec_roof shots, Parity roof_break) show them behind the beams; shift 0 gives that look.
+struct ExtraUnit { u8* unit; unsigned exits; };
+ExtraUnit g_extra[16];
+SRWLOCK g_extraLock = SRWLOCK_INIT;
+
 void BiasFrame() {   // Flicker2 2026-11-24: our LP1 units for the depth-offset rule (main thread, every mission frame)
     BiasUnit t[kTabUnits];
     int n = 0;
+    if (g_biasOn > 0) {   // Crumble7 2026-12-02: other files' LP1 units (row -2: no depth shift)
+        AcquireSRWLockExclusive(&g_extraLock);
+        for (auto& x : g_extra) {
+            if (!x.unit) continue;
+            if (x.exits != AreaExitCount() || !OnEffectLine(x.unit)) { x.unit = nullptr; continue; }
+            if (n >= kBiasUnits) continue;
+            __try {
+                u8* b = *(u8**)(x.unit + 0x1CC); unsigned c = *(uint16_t*)(x.unit + 0x1C0);
+                if (b && c) t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230, -2, false};
+            } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        }
+        ReleaseSRWLockExclusive(&g_extraLock);
+    }
     if (g_biasOn > 0 || g_gpuOn >= 0)   // Blizzard 2026-11-24: also for the GPU flake size rule
         for (size_t i = 0; i < g_sets.size() && n < kBiasUnits; i++) {
             Set& s = g_sets[i];
@@ -995,6 +1017,17 @@ const Lp1StageHook kHook = {"fx", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 
 }  // namespace
 
+// Crumble7 2026-12-02: an LP1 effect unit another file spawned (converted LP1 set): its sprites are drawn without LP2's
+// depth shift (see g_extra), until it leaves the effect line or the area ends. Game thread.
+void Lp1FxDepthOffsetUnit(void* unit) {
+    if (!unit) return;
+    AcquireSRWLockExclusive(&g_extraLock);
+    ExtraUnit* free = nullptr;
+    bool have = false;
+    for (auto& x : g_extra) { if (x.unit == unit) have = true; else if (!x.unit && !free) free = &x; }
+    if (!have && free) { free->unit = (u8*)unit; free->exits = AreaExitCount(); }
+    ReleaseSRWLockExclusive(&g_extraLock);
+}
 // lp1_weather.cpp: while converted LP1 effects run, 1-08's LP2 weather stays hidden (LP1 draws its own).
 bool Lp1FxOwnsWeather() { return g_active && g_enabled > 0; }
 // Flake3 2026-11-07: lp1_weather.cpp: LP1's ScrList for this stage has no core weather set (s121): LP1 has no falling snow
@@ -1353,6 +1386,7 @@ static void Lp1DepthOffset(uint32_t* recs, int n) {
             int nb;
             if (!(d > 0.f)) { nb = 0; InterlockedIncrement(&g_biasBehind); }
             else { float k = -b * kf; nb = -(int)(d * k / (d + k) + 0.5f); }
+            if (bu->row == -2) nb = 0;   // Crumble7 2026-12-02: event sets matched to LP1's frames (Lp1FxDepthOffsetUnit)
             for (int q = 0; q < 4; q++) *(int16_t*)(v + q * 0x20 + 0x14) = (int16_t)nb;
         }
         InterlockedIncrement(&g_biasFixed);
@@ -1756,6 +1790,10 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         j["freecam_weather"] = (double)g_freecamWeather;
         j["lp1_depth_offset"] = (double)g_biasOn; j["depth_offset_sprites"] = (double)InterlockedExchange(&g_biasFixed, 0);   // Flicker2 2026-11-24
         j["depth_offset_behind"] = (double)InterlockedExchange(&g_biasBehind, 0); j["depth_offset_noview"] = (double)InterlockedExchange(&g_biasNoView, 0);
+        {   // Crumble7 2026-12-02: other files' LP1 event units drawn without a depth shift (lp1_audit's s104 roof sets)
+            int ne = 0; AcquireSRWLockShared(&g_extraLock); for (auto& x : g_extra) ne += x.unit != nullptr; ReleaseSRWLockShared(&g_extraLock);
+            j["event_units_noshift"] = (double)ne;
+        }
         j["foot_puffs"] = (double)g_steps[0];
         j["foot_puffs_deep"] = (double)g_steps[1];
         float pp[3] = {0, 0, 0};

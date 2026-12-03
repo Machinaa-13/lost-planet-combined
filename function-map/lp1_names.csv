@@ -1065,3 +1065,5 @@ address,kind,namespace,name,confidence,evidence
 0x004C9A30,function,uCloth::Chain,apply,high,"Cine9 2026-12-02: each chain joint's world matrix turned (shortest arc) so its bone axis lies along its segment, scale kept"
 0x004C7B30,function,uCloth::Chain,ctor,high,"Cine9 2026-12-02: (index, rCloth chain record): +8 owner, +0xC id, +0x10 record"
 0x0048D980,function,rCloth,load,high,"Cine9 2026-12-02: 'CDF' v3: chain count, per chain (16-aligned) 6 bytes + 5 u32, joint ids, constraints 32 bytes (lp1-port\lp1_cloth.py parse_cdf)"
+0x0082FF20,function,uHuman,runMotions,high,"Crumble7 2026-12-02: vfunc_437, 4-layer run blend from 8 x 4 tables (direction from vtable +0x6C0, play +0x6BC); deep snow (+0xB8E bit 3) and not crouched -> 0x00BA0A10, else 0x00BA0910 / crouch 0x00BA0990; LP2 twin uHuman::vfunc_431_runMotions 0x00C426C0"
+0x00BA0A10,label,,deepSnowRunTable,high,"Crumble7 2026-12-02: 8 directions x 4 layers of motion numbers (1D..1F, F8 F9, 2B4..2BD); deep walk 0x00BA0810 (1A..1C, F6 F7, 2AA..2B3)"

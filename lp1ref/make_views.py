@@ -28,6 +28,17 @@ def view(name, p, back=(600, 500, 600)):
     return "view %s %s %s 50" % (name, f(eye), f([p[0], p[1] + 100, p[2]]))
 
 
+# Crumble7 2026-12-02: stand points that sit less than 1 m outside a zone that must not fire there. s223's set 5 / 9
+# and hit 29 stand 77 / 77 / 50 cm east of h0's edge (x 12400): in ours the player was pushed from there into h0 in
+# some tours (13/12 + the quake ~15 s early). Moved 4 m east, still inside their own zones; both sides use the file.
+STAND_MOVE = {"s223": {(12477, -54292): (12800.0, 102.1, -54292.2), (12450, -53769): (12800.0, 86.2, -53769.0)}}
+
+
+def stand_of(stage, z):
+    st = z.get("stand") or z["centre"]
+    return list(STAND_MOVE.get(stage, {}).get((round(st[0]), round(st[2])), st))
+
+
 def make(stage):
     mj = json.load(open(os.path.join(LPC, stage, "mission.json")))
     start = mj["start"]
@@ -48,13 +59,14 @@ def make(stage):
     while todo:
         k, z = min(todo, key=lambda t: math.dist(pos, t[1].get("stand") or t[1]["centre"]))
         todo.remove((k, z))
-        st = z.get("stand") or z["centre"]
+        st = stand_of(stage, z)
         pos = st
         what = ",".join(x for x in ("objset", "msg", "event", "flagop", "cont", "filter") if z.get(x))
         out.append("# %s %d: %s %s" % (k, z["index"], what, json.dumps(z.get("objset") or z.get("msg") or z.get("event") or z.get("flagop") or "")))
         out.append("goto %s" % f(st))
         if k == "set":
-            out += ["snap s%d" % z["index"], view("s%d" % z["index"], z["centre"])]
+            moved = st != list(z.get("stand") or z["centre"])
+            out += ["snap s%d" % z["index"], view("s%d" % z["index"], [st[0], z["centre"][1], st[2]] if moved else z["centre"])]
         elif "event" in z:
             out.append(view("h%d" % z["index"], z["centre"]))
     for b in mj.get("bosses", []):
