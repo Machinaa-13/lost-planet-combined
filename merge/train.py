@@ -1507,7 +1507,7 @@ class Train:
                 sm.pull = qdir
                 sm.light = copy in light
                 sm.scenarios = (tags or "queue") if (todo or not st) else None
-                sm.run_context = "train %s %s first" % (self.id, tree[:12])
+                sm.run_context = "%s %s %s first" % (getattr(self, "ctx_kind", "train"), self.id, tree[:12])
                 try:
                     rc = sm.run()
                 except Exception as e:  # noqa: BLE001
@@ -1659,7 +1659,7 @@ class Train:
                         continue
                 sm = self._shard_smoke(copy, build, [], [f], stage, "retry %s" % f, commit, data, fresh=True)
                 sm.light = copy in light
-                sm.run_context = "train %s %s retry" % (self.id, tree[:12])
+                sm.run_context = "%s %s %s retry" % (getattr(self, "ctx_kind", "train"), self.id, tree[:12])
                 try:
                     rc = sm.run()
                 except Exception as e:  # noqa: BLE001

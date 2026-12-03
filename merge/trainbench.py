@@ -122,6 +122,7 @@ def main():
         def status(self, stage=None):
             self.save()
     t = BenchTrain(ns)
+    t.ctx_kind = "bench"   # flaketrack.py leaves bench results out (a suspended copy is made to fail)
     if a.mode == "static":
         t.run_args = ["--no-bail"]   # the old runner: a hung copy's scenarios all time out one by one
     t.claimed.append(first)

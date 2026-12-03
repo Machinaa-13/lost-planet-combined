@@ -101,6 +101,8 @@ def runs_from_history(since):
                     continue
                 if h.get("verdict") not in OK + BAD or (h.get("at") or "") < since.isoformat():
                     continue
+                if (h.get("ctx") or "").startswith("bench "):
+                    continue   # trainbench.py: made-up hangs
                 if h.get("settle_ok") is False:
                     continue   # the copy was stuck before this scenario began
                 ctx = h.get("ctx") or ""
