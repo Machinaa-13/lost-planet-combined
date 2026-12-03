@@ -45,7 +45,12 @@ EGG = P("model", "om", "om860f")
 # out dark red in the middle with an orange rim (work\scratch\map111\ab\eggs.jpg). The _BM is baked as
 # BM x (kd + kt x TM) + add x (0.4 + 0.6 TM) and LP1's own _MM (specular mask) replaces LP2's
 # dummy. Fitted on LP1r's route views r16 / w4 (egg mean RGB LP1 192 / 135 / 71, LP2 107 / 44 / 10, now 166 / 98 / 26).
-BAKE = {"egg": dict(tm=P("model", "om", "om860f", "om860f_TM-00"), kd=1.2, kt=1.4, add=(40, 80, 64))}
+BAKE = {"egg": dict(tm=P("model", "om", "om860f", "om860f_TM-00"), kd=1.2, kt=1.4, add=(40, 80, 64)),
+        # Map111 2026-12-02 (parity s111-VI06, the bridge / chamber nests uAk0D = LP1's ak0d via lp1_akrid.py): LP1's
+        # deep red ring is ak0d_TM's vein glow as a light map over the albedo; ours was orange-brown and dim
+        # (work\scratch\map111\ab\nest.jpg). Same bake; LP1 source pack m10_s100 (lp1_akrid.ARC1).
+        "nest": dict(arc="m10_s100", bm=P("model", "ak", "ak0d", "ak0d_BM-00"), tm=P("model", "ak", "ak0d", "ak0d_TM-00"),
+                     kd=1.0, kt=1.6, mul=(1.0, 0.62, 0.55))}
 AK15 = P("model", "ak", "ak15")
 # table -> (what, switch, [(texture path the LP2 model names, LP1 texture to use or None = the same path)])
 GROUPS = {
@@ -54,7 +59,8 @@ GROUPS = {
                           [(P(ROCK, "om862e-00_BM"), P(ROCK, "om8633_BM-00")), (P(ROCK, "om862e-00_NM"), None),
                            (P(ROCK, "om862e-00_MM"), None), (P(ROCK, "om8633_BM-00"), None),
                            # Map111 2026-12-02: the eggs uOm860f (LP2's own class + model, BAKE below)
-                           (P(EGG, "om860f_BM-00"), "bake:egg"), (P(EGG, "om860f_MM-00"), None)]),
+                           (P(EGG, "om860f_BM-00"), "bake:egg"), (P(EGG, "om860f_MM-00"), None),
+                           (P("lpc", "akrid", "ak0d_BM-00"), "bake:nest")]),
     "redirect_lp1_skin.txt": ("uAk40 (model ak15) and its ice carcass uOm4023: LP1's skin", "BossLp1Skin=1 (default 0)",
                               [(P(AK15, "ak15_BM-00"), None), (P(AK15, "ak15_NM-00"), None),
                                (P(AK15, "ak15_MM-00"), None), (P(AK15, "ak15_TM-00"), None)]),
@@ -70,22 +76,55 @@ def lp1_tex(arc, path):
 
 
 def bake_tm(bm_tex, tm_tex, b):
-    """Map111 2026-12-02: LP2 TEX _BM (BC1) x (kd + kt x _TM grey) -> a BC1 LP2 TEX with mips (see BAKE)."""
+    """Map111 2026-12-02: LP2 TEX _BM x (kd + kt x _TM grey) x mul + add -> an LP2 TEX with mips (see BAKE). A BC1 base
+    map stays BC1; a BC3 one (alpha-tested hair / cut-outs, ak0d) stays BC3 with its alpha."""
     import struct, lp1_texdec, dev_room
     def dec(t):
         a, bb, c, f = struct.unpack_from("<IIII", t, 4)
         w, h = (bb >> 17) & 0x1FFF, c & 0x1FFF
-        return w, h, lp1_texdec.decode(19 if f in (19, 25) else 23, w, h, t[struct.unpack_from("<I", t, 0x14)[0]:])
-    w, h, bm = dec(bm_tex)
-    tw, th, tm = dec(tm_tex)
+        return w, h, f, lp1_texdec.decode(19 if f in (19, 25) else 23, w, h, t[struct.unpack_from("<I", t, 0x14)[0]:])
+    w, h, fmt, bm = dec(bm_tex)
+    tw, th, _, tm = dec(tm_tex)
+    add = b.get("add", (0, 0, 0))   # LP1's warm specular / blue hemisphere: the egg's highlights are gold, not red
+    mul = b.get("mul", (1.0, 1.0, 1.0))
+
     def px(x, y):
         o = (y * w + x) * 4
         to = ((y * th // h) * tw + x * tw // w) * 4
         t = (tm[to] + tm[to + 1] + tm[to + 2]) / 765.0
         k = b["kd"] + b["kt"] * t
-        add = b.get("add", (0, 0, 0))   # LP1's warm specular / blue hemisphere: the egg's highlights are gold, not red
-        return tuple(max(0, min(255, int(bm[o + i] * k + add[i] * (0.4 + 0.6 * t) + 0.5))) for i in range(3))
-    return dev_room.tex_bc1(w, h, px, fmt=19, group=1)
+        return tuple(max(0, min(255, int(bm[o + i] * k * mul[i] + add[i] * (0.4 + 0.6 * t) + 0.5))) for i in range(3))
+    if fmt in (19, 25):
+        return dev_room.tex_bc1(w, h, px, fmt=19, group=1)
+    cur = bytearray(w * h * 4)
+    for y in range(h):
+        for x in range(w):
+            o = (y * w + x) * 4
+            cur[o:o + 3] = bytes(px(x, y))
+            cur[o + 3] = bm[o + 3]
+    a0, b0, c0, f0 = struct.unpack_from("<IIII", bm_tex, 4)
+    nm = (b0 >> 4) & 31
+    levels, lw, lh = [], w, h
+    while True:
+        levels.append(lp1_texdec.encode_dxt5(lw, lh, bytes(cur)))
+        if len(levels) >= nm or lw <= 32 or lh <= 32:
+            break
+        nw, nh = lw // 2, lh // 2
+        nx = bytearray(nw * nh * 4)
+        for y in range(nh):
+            for x in range(nw):
+                for k in range(4):
+                    i0 = ((2 * y) * lw + 2 * x) * 4 + k
+                    i1 = i0 + lw * 4
+                    nx[(y * nw + x) * 4 + k] = (cur[i0] + cur[i0 + 4] + cur[i1] + cur[i1 + 4] + 2) // 4
+        cur, lw, lh = nx, nw, nh
+    hdr = bm_tex[:8] + struct.pack("<I", (b0 & ~(31 << 4)) | (len(levels) << 4)) + bm_tex[12:20]
+    start = len(hdr) + 4 * len(levels)
+    table, body = bytearray(), bytearray()
+    for lv in levels:
+        table += struct.pack("<I", start + len(body))
+        body += lv
+    return hdr + bytes(table) + bytes(body)
 
 
 def write(path, data, dry):
@@ -121,15 +160,15 @@ def build(native, dry=False):
             bake = None
             if use and use.startswith("bake:"):   # Map111 2026-12-02
                 bake, use = BAKE[use[5:]], None
-            src_path = use or p
-            src = lp1_tex(ARC1, src_path)
+            src_path = (bake or {}).get("bm") or use or p
+            src = lp1_tex((bake or {}).get("arc", ARC1), src_path)
             if src is None:
                 rep["textures"][p] = "missing in %s.arc" % ARC1
                 continue
             base = src_path.split(B)[-1]
             data, note = A.convert_texture(src, base)
             if bake:   # Map111 2026-12-02
-                data = bake_tm(data, A.convert_texture(lp1_tex(ARC1, bake["tm"]), bake["tm"].split(B)[-1])[0], bake)
+                data = bake_tm(data, A.convert_texture(lp1_tex(bake.get("arc", ARC1), bake["tm"]), bake["tm"].split(B)[-1])[0], bake)
                 note = note + ["baked BM x (%g + %g x TM) + %s" % (bake["kd"], bake["kt"], bake.get("add"))]
             ours = P("lpc", "boss", base)
             changed = write(join(ours + ".tex"), data, dry)

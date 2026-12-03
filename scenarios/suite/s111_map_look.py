@@ -57,6 +57,10 @@ def run(s):
     red = open(os.path.join(lpc, "boss", "redirect_s111.txt"), encoding="utf-8", errors="replace").read()
     s.check("s111's stage table sends the eggs' _BM / _MM to the LP1-lit bake",
             "om860f_BM-00\tlpc\\boss\\om860f_BM-00" in red and "om860f_MM-00" in red)
+    s.check("s111's stage table sends the nests' (uAk0D = LP1 ak0d) _BM to the LP1-lit bake",
+            "lpc\\akrid\\ak0d_BM-00\tlpc\\boss\\ak0d_BM-00" in red)
+    log = open(os.path.join(ROOT, "game", s.copy, "LPC.log"), encoding="utf-8", errors="replace").read()
+    s.check("the stage table's lines go first (they override the akrid table's self-line)", "lines first)" in log)
     egg = bm_luma(os.path.join(lpc, "boss", "om860f_BM-00.tex"), fmt=19)
     s.number("egg _BM mean luma", round(egg, 1), "(LP2's om860f 79; LP1-lit bake ~140)")
     s.check("the egg base map carries LP1's lit look", egg > 115, luma=round(egg, 1), want="> 115")
