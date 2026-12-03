@@ -435,19 +435,26 @@ def hang_files(copy):
 def copy_health(copy, agent, hangs0):
     """None when the copy plays, else why it doesn't (wedged / gone): door down, no game updates for 3 s, or a new
     hang / exception report since the run started with no updates now."""
-    ups = []
+    # game_updates_per_s is the rate the GAME thread last computed: it stays at ~120 when that thread stops. The age
+    # of the last safe point (door status last_safe_point_s, read on the door's own thread) is what shows a hang.
+    ages, ups = [], []
     for i in range(2):
         try:
             st = door.call("status", instance=copy, agent=agent, timeout=10)
         except Exception as e:  # noqa: BLE001
             return "door doesn't answer (%s)" % str(e)[:80]
+        age = st.get("last_safe_point_s")
+        ages.append(age)
         ups.append(st.get("game_updates_per_s") or 0)
-        if ups[-1] >= 1:
+        known = isinstance(age, (int, float)) and age >= 0
+        if (known and age < 15) or (not known and ups[-1] >= 1):
             return None
         if i == 0:
             time.sleep(3.0)
     new = sorted(hang_files(copy) - hangs0)
-    return "no game updates (%s/s twice, 3 s apart)%s" % (ups, "; new report(s): " + ", ".join(new[-3:]) if new else "")
+    return "no game update for %s s (door status, twice 3 s apart)%s" % (
+        ", ".join("%.0f" % a if isinstance(a, (int, float)) else "?" for a in ages),
+        "; new report(s): " + ", ".join(new[-3:]) if new else "")
 
 
 def suspicious(r):
