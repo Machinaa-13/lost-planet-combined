@@ -52,7 +52,10 @@ TWINS = [
     ("act_ak01_gak_taillight", "uAk01", "on", "ak0101", [], "", "uAk01::vfunc_52 0x00736C70"),
     # --- uAk09: hit reaction ak0900 (kind 0 0x73 / 0x74: group 1 / 0; group 0 adds the third instance); the roll's
     # ground dust uAk09::vfunc_458 0x007578D0 -> 0x0067ECE0(0x4000065, floor material) -> ak0902 variant (material, 0)
-    ("dmg_ak09_gak_damage", "uAk09", "at", "ak0900", [0], "g=0", "uAk09 hit (kind 0 0x73 / 0x74)"),
+    # uAk09 part hit (slot 164 0x00756480): shape 0 -> core burst 0x007BB450 (ak__0b / 0c); shapes 1..0x14 (and
+    # 0x15..0x18 unless +0x1148 & 0x20) -> 0x007016A0(0x73) = ak0900 group 1 (only its -1 instances) on the hit joint;
+    # 0x15..0x18 with the flag -> 0x74 = group 0. LP2's damage request does not say the shape: group 1 (the common case)
+    ("dmg_ak09_gak_damage", "uAk09", "at", "ak0900", [1], "g=1", "uAk09 slot 164 0x00756480 -> 0x007016A0(0x73)"),
     ("grn_ak09_gak_rollattack", "uAk09", "at", "ak0902", [], "mat=0", "uAk09::vfunc_458 0x007578D0"),
     # --- thermal energy pickups uOm7000: appear uOm7000::vfunc_53 0x00871D90 -> 0x0067C1C0(0x50000F6 + size) on the
     # pickup: om700005 group = size (amount +0x1824 < 0.18 / 0.36 / 0.5 / more); taken (cThinkOm7000::vfunc_07 ->
@@ -94,6 +97,24 @@ TWINS = [
     ("grn_ak___gak_walk", "uAk09", "drop", "-", [], "", "LP1: the class's foot set (FEET)"),
     ("grn_ak___gak_walk", "uAk00", "drop", "-", [], "", "LP1: the class's foot set (FEET)"),
     ("grn_ak___gak_walk", "uAk0B", "drop", "-", [], "", "LP1: the class's foot set (FEET)"),
+    # uAk00 bursting out of the snow: 0x00729F90 (from 0x0072A6E0 / A760 / A7E0) -> 0x0067ECE0(vfunc_456 = 0x4000044
+    # ak0015, ground material) and 0x0067ECE0(vfunc_461 = 0x4000045 ak0016, material) (both case 6: group -1, (m, 0))
+    ("grn_ak00_gak_dashingout", "uAk00", "at", "ak0015", [], "mat=0", "0x00729F90 (uAk00::vfunc_456)"),
+    ("grn_ak00_gak_dashingout", "uAk00", "at", "ak0016", [], "mat=0", "0x00729F90 (uAk00::vfunc_461)"),
+    ("grn_ak00_gak_dashingout_pc", "uAk00", "drop", "-", [], "", "LP1 makes the two sets once"),
+    # drool strands (type-6 streak sets): uAk00::vfunc_52 0x00733D30 set-up -> 0x0067C1C0(vfunc_455 = 0x500000C, 0, 0,
+    # unit, 0, 8): ak0020 (case: group 2, only -1 instances) on the unit; uAk0B: vfunc_456 = 0x5000119 ak0b13
+    ("act_ak00_gak_yodare", "uAk00", "on", "ak0020", [], "", "uAk00::vfunc_52 0x00733D30 (vfunc_455)"),
+    ("act_ak0b_gak_yodare", "uAk0B", "on", "ak0b13", [], "", "uAk0B::vfunc_456 0x00762C00"),
+    # uAk01 death: 0x00735B80 -> core burst (ak__0a, rule above) + kind 0 0x38 ak0100 (case 0: + em__01); its fall
+    # uAk01::vfunc_327 0x0073C720 -> 0x0067ECE0(0x400004C / 4D by +0xFF8 bit 0 (case 0x17: group = id - 0x400004C))
+    ("dmg_ak0a_and_coreburstxs", "uAk01", "at", "ak0100", [], "", "0x00735B80 kind 0 0x38 (uAk01 death)"),
+    ("dmg_ak0a_and_coreburstxs", "uAk01", "at", "em__01", [], "", "0x0067DFB0 case 0 companion"),
+    ("grn_ak01_gak_ice_death", "uAk01", "at", "ak01f1", [0, 1], "g=0", "uAk01::vfunc_327 0x0073C720 (0x400004C)"),
+    ("grn_ak01_gak_ice_death_pc", "uAk01", "drop", "-", [], "", "LP1 makes one set"),
+    # debris (uOm862e family): LP2's twin of the contact rule asks its provider index 7 for kind-0 pieces; LP1's dust
+    # comes from lp1_fxtwin.cpp's contact callback (DUST below) for every kind
+    ("*", "uOm862e", "drop", "-", [], "idx=7", "LP1: om__0030..32 / om863301 from the contact (DUST)"),
 ]
 
 # Akrid foot plants (lp1_fxtwin.cpp chains LP2's foot contact, uCharacterBase::vfunc_332, per class): LP1 motion foot
@@ -105,6 +126,11 @@ FEET = [
     ("uAk40", "ak1507", None, "uAk15 (LP2 uAk40)::vfunc_225 0x0079C9F0: 0x4000096 on foot joints 7 / 0xB / 0xF / 0x13 / 0x19 / 0x1D (case 0x28: group 0, no group-0 instances)"),
     ("uAk0B", "ak__10", None, "uAkrid::vfunc_225 0x007BA8E0: 0x4000033 (+0x1310 == 0; case 6), no variants"),
 ]
+
+# debris contact dust (lp1_fxtwin.cpp DustNow, called from lp1_unitsfx's uOm862e::vfunc_35 hook): LP1 uOm862e::vfunc_29
+# 0x008DD790 -> 0x0067ECE0(0x40000B7 / B8 / B9 by the piece's kind 0 / 1..4 / 5..8, material: case 6 = group -1,
+# variant (m, 0)); 0x40000C2 om863301 when the user word has 0x4000000 (case 0x49: no material instances)
+DUST = ["om__0030", "om__0031", "om__0032", "om863301"]
 
 
 def lp1_arcs():
@@ -120,6 +146,7 @@ def convert(out, log=print):
     cv = X.Converter("s223", out, log)
     cv.arcs = lp1_arcs() + cv.arcs
     cv.unit_sets = True        # no blanket near fade for effects at units (as lp1_effects.convert_unit_sets)
+    cv.type6_sprites = os.environ.get("LP1FXTWIN_TYPE6", "1") != "0"   # LP1 type-6 streaks (drool, sparks) as stretched sprites (GreenEye2's way)
     written, missing = set(), []
     rules = ["# LP1 effect twins for LP2's effect requests on LP1 stages (lp1_fxtwin.py, Fx3). Generated; do not edit.",
              "# twin <LP2 effect list> <owner class|*> <mode> <LP1 file> [g=<n>] [g2=<n>]"]
@@ -184,6 +211,27 @@ def convert(out, log=print):
             if els:
                 cv.write(X.PREFIX + "twin" + B + name + ".efl", L.build(X.draw_order(els)))
                 log("foot %-14s %s material %s: %d elements" % (name, esl, v, len(els)))
+    for lp1 in DUST:
+        esl = "effect" + B + "sl_OM" + B + lp1
+        d = cv.find(X.T_ESL, esl)
+        if not d:
+            missing.append(esl)
+            continue
+        s = X.Lp1Set(esl, d)
+        vs = sorted({i["material"] for i in s.instances if i["material"] >= 0})
+        for v in (vs or [-1]):
+            name = lp1 + ("_v%d" % v if v >= 0 else "")
+            els = []
+            for inst in s.instances:
+                if inst["material"] not in (-1, v) or inst["group"] != -1:
+                    continue
+                el2, why = cv.element(inst, s.elements[inst["elem"]])
+                if el2:
+                    blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF); el2.blocks[0] = bytes(blk)
+                    els.append(el2)
+            if els:
+                cv.write(X.PREFIX + "twin" + B + name + ".efl", L.build(X.draw_order(els)))
+                log("dust %-14s %s material %s: %d elements" % (name, esl, v, len(els)))
     cv.write(X.PREFIX + "twin" + B + "twin_fx.txt", (chr(10).join("res %s %s" % r for r in cv.resources) + chr(10)).encode())
     cv.write(X.PREFIX + "twin" + B + "twin.txt", (chr(10).join(rules) + chr(10)).encode())
     if missing:

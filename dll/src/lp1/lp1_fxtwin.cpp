@@ -329,7 +329,7 @@ bool HeldByYou(u8* weapon) {
 // (lp1_fx's caches and LP2's VFR create are used from the mission frame only), so a request on another thread is
 // queued (LiveUnit owner / parent) and made at the next mission frame (<= one frame later; LP2's is not made).
 bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int joint, unsigned idx);
-struct Pending { int rule = -1, foot = -1; unsigned idx = 0; float pos[3] = {}, dir[3] = {0, 0, 1}; int joint = -1; LiveUnit owner, parent; bool hasParent = false; double t = 0; };
+struct Pending { int rule = -1, foot = -1, dust = -1; unsigned idx = 0; float pos[3] = {}, dir[3] = {0, 0, 1}; int joint = -1; LiveUnit owner, parent; bool hasParent = false; double t = 0; };
 std::vector<Pending> g_pending;
 SRWLOCK g_pendLock = SRWLOCK_INIT;
 volatile LONG g_queued = 0, g_queueLost = 0;
@@ -416,7 +416,7 @@ void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, i
     bool done = false;
     if (g_on > 0 && efl[0]) {   // every matching rule (an LP1 moment can make two sets, e.g. a hit + its em__ glow)
         for (Rule& r : g_rules) {
-            if (r.lp2 != lp2 || (r.cls != "*" && _stricmp(r.cls.c_str(), cls) != 0)) continue;
+            if ((r.lp2 != lp2 && r.lp2 != "*") || (r.cls != "*" && _stricmp(r.cls.c_str(), cls) != 0)) continue;
             if (r.idx >= 0 && (unsigned)r.idx != (idx & 0xFFFF)) continue;
             if (!main) InterlockedIncrement(&g_offThread);
             done = Twin(r, owner, info, idx, main) || done;
@@ -442,6 +442,7 @@ void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, i
 // function itself, lp1_snowfeel chains slot 332 of the humans' vtables): chained here per Akrid class vtable that has a
 // "foot" line, so every hook in the chain still runs.
 void FootNow(int fi, u8* self, float p[3]);
+void DustNow(int kind, u8* self, float p[3]);
 using FootSe_t = void(__fastcall*)(u8* self, void* edx, const float* pos, int joint, int material);
 constexpr int kSlotFoot = 0x530;
 std::map<DWORD, FootSe_t> g_footOrig;
@@ -511,6 +512,30 @@ void FootFrame() {   // Akrid line 23 (sPlanetUnit move lines +0x20, 0x18 each; 
     }
 }
 
+// ---- debris contact dust (LP1 uOm862e::vfunc_29 0x008DD790; LP2's twin uOm862e::vfunc_35 0x00D57650 keeps the rule
+// but makes only a provider request for kind 0 and quakes for the rest). Called from lp1_unitsfx.cpp's hook on that
+// function (Sound9: one MinHook there), before LP2's own code, from inside the Havok step: queued to the mission frame.
+// Rule (both games): contact +0x18 (Havok steps since the last contact) > 4, the piece's life timer (LP1 +0xB9C, LP2
+// mFTimer0 +0xB80, 60 at birth, counts down) >= 20, contact +0x14 & 3 (a static side). The piece's kind = user word
+// (LP1 vfunc +0x14C(2), LP2 mUserWork_2 +0xB90) & 0xFF: 0 -> 0x40000B7 om__0030, 1..4 -> 0x40000B8 om__0031, 5..8 ->
+// 0x40000B9 om__0032 (case 6: group -1, materialVariant(the static side's material, 0)); bit 0x4000000 -> 0x40000C2
+// om863301 for 0..8. The static side's material: LP1's Havok triangle (floormat.bin at the contact point +0x70).
+volatile LONG g_dustSeen = 0, g_dust = 0, g_dustNone = 0;
+const char* const kDust[4] = {"om__0030", "om__0031", "om__0032", "om863301"};
+void DustNow(int kind, u8* self, float p[3]) {
+    if (kind < 0 || kind > 3) return;
+    std::string e = kTwinDir + kDust[kind];
+    if (kind < 3) {
+        int m = NearMaterial(p, 60.f);
+        char b[16];
+        _snprintf_s(b, _TRUNCATE, "_v%d", MaterialVariant(m < 0 ? 0 : m, 0));
+        e += b;
+    }
+    if (!EflThere(e)) { InterlockedIncrement(&g_dustNone); return; }
+    float up[3] = {0, 1, 0};
+    if (SpawnAt(e, self, p, up)) InterlockedIncrement(&g_dust);
+}
+
 void OnLoad(const char* stage) {
     ReadIni();
     g_stage = stage ? stage : "";
@@ -539,6 +564,7 @@ void Drain() {
         u8* owner = p.owner.getQuick();
         if (!owner) continue;
         if (p.foot >= 0) { if (p.foot < (int)g_feet.size()) FootNow(p.foot, owner, p.pos); continue; }
+        if (p.dust >= 0) { DustNow(p.dust, owner, p.pos); continue; }
         if (p.rule < 0 || p.rule >= (int)g_rules.size()) continue;
         u8* parent = nullptr;
         if (p.hasParent && !(parent = p.parent.getQuick())) continue;
@@ -627,7 +653,28 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
         _snprintf_s(b, _TRUNCATE, "foot %s -> %s (%u ok, %u failed, %u nothing for the floor)", ft.cls.c_str(), ft.lp1.c_str(), ft.n, ft.fails, ft.none);
         fs.push(Json(std::string(b)));
     }
-    j["feet"] = fs; j["foot_calls"] = (double)g_footCalls; j["foot_vtables"] = (double)g_footOrig.size();
+    j["feet"] = fs; j["dust_contacts"] = (double)g_dustSeen; j["dust"] = (double)g_dust; j["dust_none"] = (double)g_dustNone; j["foot_calls"] = (double)g_footCalls; j["foot_vtables"] = (double)g_footOrig.size();
     return j;
 }
 }  // namespace door
+
+// lp1_unitsfx.cpp (Sound9's hook on LP2's uOm862e::vfunc_35): a debris piece's Havok contact (see DustNow)
+extern "C" void Lp1FxTwinContact(void* unit, const void* contact) {
+    if (g_on <= 0 || g_stage.empty() || !unit || !contact) return;
+    const u8* c = (const u8*)contact;
+    u8* u = (u8*)unit;
+    uint32_t steps = 0, flags = 0, user = 0;
+    float life = 0, p[3];
+    if (!Rd(c + 0x18, &steps) || !Rd(c + 0x14, &flags) || !Rd(u + 0xB80, &life) || !Rd(u + 0xB90, &user)) return;
+    if (steps <= 4 || !(life >= 20.f) || !(flags & 3)) return;
+    if (!Rd(c + 0x70, &p[0]) || !Rd(c + 0x74, &p[1]) || !Rd(c + 0x78, &p[2])) return;
+    InterlockedIncrement(&g_dustSeen);
+    unsigned k = user & 0xFF;
+    if (k > 8) return;
+    int kind = (user & 0x4000000) ? 3 : k == 0 ? 0 : k <= 4 ? 1 : 2;
+    Pending q;
+    q.dust = kind; q.t = door::Now();
+    for (int i = 0; i < 3; i++) q.pos[i] = p[i];
+    q.owner.set(u);
+    Enqueue(q);
+}
