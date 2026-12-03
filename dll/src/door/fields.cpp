@@ -24,7 +24,6 @@
 #include "../lp1/lp1_basemaps.h"
 #include "../lp1/lp1_pickuplook.h"
 namespace ui { bool HudAmmoDoorGet(const char* name, double* v); }   // AmmoHud 2026-11-28 (ui_hud.cpp: hud.hand*)
-namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet(const char* name, double v); }  // MenuTheme2 2026-12-03 (ui_theme.cpp: ui.theme*)
 bool Lp1SoundLoopDoorGet(const char* name, double* v);   // Loop 2026-11-29 (lp1\lp1_soundloop.cpp: soundloop.*)
 bool Lp1SoundLoopDoorSet(const char* name, double v);
 #include <cmath>
@@ -214,6 +213,7 @@ KEYSF(sel) KEYSF(step)   // Expo 2026-11-07
 MENUF(mx) MENUF(my) MENUF(click) MENUF(rclick) MENUF(wheel) MENUF(nav) MENUF(padNav) MENUF(changes) MENUF(editing) MENUF(hitList) MENUF(hitRow) MENUF(hitShown) MENUF(hitY) MENUF(hitX) MENUF(hitVX) MENUF(hitLX) MENUF(hitRX) MENUF(screen) MENUF(sel) MENUF(edit) MENUF(top) MENUF(value)
 #undef MENUF
 // menu themes (ui\ui_theme.cpp, MenuTheme2 2026-12-03)
+namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet(const char* name, double v); }  // MenuTheme2 2026-12-03 (ui_theme.cpp: ui.theme*)
 #define THEMEF(n) bool GetTh_##n(double* v) { return ui::ThemeDoorGet(#n, v); } bool SetTh_##n(double v) { return ui::ThemeDoorSet(#n, v); }
 THEMEF(theme) THEMEF(themeReload) THEMEF(drawHash) THEMEF(drawVerts) THEMEF(themeGame)
 #undef THEMEF
