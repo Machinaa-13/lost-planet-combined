@@ -259,6 +259,16 @@ bool PlayRaw(BYTE* r, int req, const float* p) {
     __except (Lp2LockFault(GetExceptionCode(), lp2snap143, "lp1_objsfx.cpp:143")) { return false; }
 }
 }  // namespace
+// Map223 2026-12-02 (MissionDiff: LP1 plays s223's breakables positional, ours 2D): request `req` of the positional
+// bank lpcoice\sound\<name> (lp1_se3d.py, e.g. OM_8604P) at pos. Game thread. false = no such bank (caller falls back).
+bool Lp1ObjSfxPlay3d(const char* name, int req, const float* pos) {
+    static std::map<std::string, std::pair<BYTE*, bool>> banks;   // name -> (request resource, tried)
+    if (!name || !pos) return false;
+    auto& b = banks[name];
+    BYTE* r = Bank3d((std::string("lpc\\voice\\sound\\") + name).c_str(), &b.first, &b.second);
+    float p[4] = {pos[0], pos[1], pos[2], 0.f};
+    return r && PlayRaw(r, req, p);
+}
 bool Lp1ObjSfxTest(const char* bank, int req, float metres) {
     std::string path = std::string("lpc\\voice\\sound\\") + bank;
     if (!NativeFile(path + ".spc") || !NativeFile(path + ".srq") || !RawGet(kSpacDti, path.c_str())) return false;

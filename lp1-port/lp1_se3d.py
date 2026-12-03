@@ -29,7 +29,11 @@ BANKS = [("m00_s220", "OM\\OM_8317\\OM_8317", "OM_8317P"),   # s223 doors (motor
          # Sound4 2026-11-26: s111 the boss's rocks / pieces break (12, uOm862e::vfunc_63 0x008DF0A0 on stage 0x111);
          # s111 water drips (0, effect s11103's drops landing: uPlanetEffectField::vfunc_35 0x00901F90)
          ("m10_s110", "OM\\OM_8633\\OM_8633", "OM_8633P"),
-         ("s111", "EF\\EF_SUITEKI\\EF_SUITEKI", "EF_SUITEKIP")]
+         ("s111", "EF\\EF_SUITEKI\\EF_SUITEKI", "EF_SUITEKIP"),
+         # Map223 2026-12-02 (MissionDiff: LP1 plays them positional, ours 2D): s223's breakables (lp1_break.cpp)
+         ("m00_s220", "OM\\OM_8604\\OM_8604", "OM_8604P"),   # NEVEC structures (12 break)
+         ("m00_s220", "OM\\OM_863F\\OM_863F", "OM_863FP"),   # glass hatch (12 shatter)
+         ("m00_s220", "OM\\OM_8637\\OM_8637", "OM_8637P")]   # catwalk bridges (12 collapse)
 
 
 def find(arc, path):
