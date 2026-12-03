@@ -330,6 +330,11 @@ class Templates:
 # ------------------------------------------------------------------ element conversion
 # Tex 2026-11-08: lamp flares as small soft glows (Converter.FLARE_*); LP1FX_FLARE_TEX=0 = the earlier flares
 FLARE_TEX = os.environ.get("LP1FX_FLARE_TEX", "1") != "0"
+# Lumen11 2026-12-02: LP1's type-7 flares are screen-space (uEffectEdit draw case 7 0x004F5B00): every sub-sprite is
+# written (the ghosts too, tpos = their place on the line light -> mirrored point) with an fx.txt 'flare' line; lp1_fx.cpp
+# sizes / places / fades them per frame like LP1 ([LP1Test] FxFlareScreen). LP1FX_FLARE_SCREEN=0 = Tex's world sprites at
+# the light only.
+FLARE_SCREEN = os.environ.get("LP1FX_FLARE_SCREEN", "1") != "0"
 SOFT_PARTICLES = os.environ.get("LP1FX_SOFT", "1") != "0"   # test switch: LP1FX_SOFT=0 turns LP2's soft particles off
 TYPE9_SCALE = 2.0
 # Flake 2026-11-25: LP1 type-9 flakes get LP2's soft-particle byte (draw +0x38) so they fade where they meet geometry and
@@ -638,18 +643,25 @@ class Converter:
         for k in range(min(b[el.o + 0x100], el.f(0x9C, "I") // 0x20)):
             q = el.extra2 + 0x20 * k
             col, seq, scale, tpos = b[q:q + 4], b[q + 4], R(b, q + 8, "f"), R(b, q + 0xC, "f")
-            if tpos > 0.2 or scale <= 0:
+            if (tpos > 0.2 and not FLARE_SCREEN) or scale <= 0:
                 continue
             efa = self.efa(el.efa) if el.efa else None
+            streak = False
             if FLARE_TEX and efa and seq < len(efa.seqs) and efa.seqs[seq]:
                 rw, rh = efa.rects[efa.seqs[seq][0][0]][2:4]
-                if rh and rw / rh >= self.FLARE_MAX_ASPECT or rw and rh / rw >= self.FLARE_MAX_ASPECT:
+                streak = bool(rh and rw / rh >= self.FLARE_MAX_ASPECT or rw and rh / rw >= self.FLARE_MAX_ASPECT)
+                # Lumen11 2026-12-02: screen-space flares keep the streaks (LP1 draws them in pixels, nothing cuts them)
+                if not FLARE_SCREEN and (rh and rw / rh >= self.FLARE_MAX_ASPECT or rw and rh / rw >= self.FLARE_MAX_ASPECT):
                     self.report.setdefault("flare_streaks_dropped", 0)
                     self.report["flare_streaks_dropped"] += 1
                     continue
             k = self.FLARE_K_TEX if FLARE_TEX else self.FLARE_K
             e2, _ = self.element(inst, el, force_sprite=dict(colour=col, seq=seq, size=scale * k))
             if e2:
+                if FLARE_SCREEN:   # Lumen11 2026-12-02: el scale tpos fade (+0x114) edge (+0x104) occlusion (+0x118 ? +0x11C) light
+                    occ = el.f(0x11C, "f") if b[el.o + 0x118] else 0.0
+                    e2.lp1_flare = (scale, tpos, el.f(0x114, "f"), el.f(0x104, "f"), occ,
+                                    struct.unpack_from("<3f", e2.blocks[0], 0x30), int(streak))
                 out.append(e2)
         return out
 
@@ -1284,6 +1296,7 @@ def convert_stage(stage, out, only=None, log=print):
     lines = ["# lp1_fx list for %s (lp1_effects.py, Flake). Generated; do not edit." % stage,
              "# set <efl> <kind scenery|core> <cullDist cm, 0 = none> <prewarm ticks> <flags: 1 horizontal cull>",
              "# gpu <i,j,...>                           elements converted from LP1 type-9 GPU flakes (LP1's clip-space size)",
+             "# flare <el> <scale> <tpos> <fade cm> <edge cm> <occlusion cm> <x y z> <streak>  LP1 screen-space lens flare sub-sprite (Lumen11)",
              "# group <bit> <x> <y> <z> <radius>        scenery: elements of that group bit are near this point",
              "# tile <bit> <ox> <oy> <oz> <half>         core: tile offset in the camera-yaw frame, half size (zone test)",
              "# res <class> <path>                       loaded (flag 1) before any set is spawned",
@@ -1364,6 +1377,11 @@ def convert_stage(stage, out, only=None, log=print):
             gpu = [str(i) for i, e in enumerate(els) if getattr(e, "lp1_gpu", False)]   # Blizzard 2026-11-24
             if gpu:
                 body.append("gpu " + ",".join(gpu))
+            for i, e in enumerate(els):   # Lumen11 2026-12-02: LP1 screen-space flare sub-sprites (lp1_fx.cpp)
+                fl = getattr(e, "lp1_flare", None)
+                if fl:
+                    # el scale tpos fade edge occlusion x y z streak (lp1_fx.cpp hides ghosts / streaks when FxFlareScreen=0)
+                    body.append("flare %d %.4f %.4f %.1f %.1f %.1f %.1f %.1f %.1f %d" % ((i,) + tuple(fl[:5]) + tuple(fl[5]) + (fl[6],)))
         cv.report["sets"].append(dict(set=name, kind=kind, instances=len(s.instances), elements=len(els),
                                       skipped=skipped, notes=sorted(set(warns))))
         for k2, v2 in skipped.items():
