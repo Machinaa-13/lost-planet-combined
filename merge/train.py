@@ -867,6 +867,17 @@ class Train:
         import pool
         a = self.a
         want = max(1, int(getattr(a, "shards", 1) or 1))
+        # Pipeline2 2026-12-02: the machine-wide copy budget (pool.py slot). No more shards than slots free now
+        # (teammates' running copies are never closed); the train then holds its slots until it ends, so teammates'
+        # new starts wait for it while its shards restart
+        try:
+            budget, sst = pool.train_budget([a.copy] + list(SHARD_COPIES))
+            if budget < want:
+                self.say("  copy budget: %d of %d slots free (%d running, cap %d from %s): %d shard(s) instead of %d" % (
+                    budget, sst["cap"], len(sst["running"]), sst["cap"], sst["cap_from"], budget, want))
+                want = budget
+        except Exception as e:  # noqa: BLE001  (an old pool.py / no slots: shards as asked)
+            self.say("  copy budget: not read (%s)" % e)
         run = pool.running()
         copies = []
         self._take(a.copy, run, required=True)
@@ -894,12 +905,20 @@ class Train:
         self.copies = copies
         self.say("  smoke copies: %s (%d shard(s)%s)" % (", ".join("game\\" + c for c in copies), len(copies),
                                                         "" if len(copies) >= want else ", %d asked" % want))
+        try:   # Pipeline2: hold these slots for the train (released in release_copies or when this process ends)
+            pool.train_reserve(self.id, os.getpid(), copies, len(copies))
+        except Exception as e:  # noqa: BLE001
+            self.say("  copy budget: no reservation (%s)" % e)
         self.refresh_data()
         self.status()
         return list(copies)
 
     def release_copies(self):
         import pool
+        try:
+            pool.train_release(self.id)   # Pipeline2: the train's copy slots go back to everyone
+        except Exception:  # noqa: BLE001
+            pass
         if self.warm_on():   # Turbo 2026-11-29: borrowed pool copies are closed; LP2p / LP2q stay warm, parked (~30 fps, paused)
             import warm
             for c in list(self.copies or []):
