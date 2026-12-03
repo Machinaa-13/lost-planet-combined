@@ -308,6 +308,9 @@ def run_one(path, copy, agent, speed=1.0):
     reset = reset_state(copy, agent)
     start = start_state(copy, agent)
     s = lib.S(copy, agent=agent, log=say)
+    # Turbo2 2026-12-02: START_STATE = True: the NEEDS warp is a save-state start (lib.S.start, notes\tools\
+    # save-state-starts.md): the first scenario with this NEEDS on this game process saves, later ones load
+    s.needs_state = getattr(m, "NEEDS", None) if getattr(m, "START_STATE", False) else None
     log0 = log_size(copy)
     try:
         seq0 = s.event_seq()
@@ -329,11 +332,7 @@ def run_one(path, copy, agent, speed=1.0):
             else:
                 say("    time speed %g refused (%s): at 1x" % (sp, r.get("error")))
         needs = getattr(m, "NEEDS", None)
-        if needs and getattr(m, "START_STATE", False):
-            # Turbo2 2026-12-02: START_STATE = True: the NEEDS warp is a save-state start (lib.S.start): the first
-            # scenario on this game process with this NEEDS saves the state after the warp, later ones load it
-            s.start("needs " + needs, lambda s_: s_.warp(needs))
-        elif needs:
+        if needs:
             s.warp(needs)
         m.run(s)
     except Exception as e:  # noqa: BLE001

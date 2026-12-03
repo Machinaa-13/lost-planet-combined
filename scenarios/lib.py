@@ -157,6 +157,9 @@ class S:
                  d22x00; door 'mission demo nointro', one shot for this load), so a scenario starts in the same state
                  first after a copy start or after another s223 scenario. demos=True: they play as for a player.
         Each LP1 warp is logged ("warp lp1 223: on s223 at checkpoint h31 -> mission start") and kept in self.warps."""
+        if getattr(self, "needs_state", None) and self.needs_state == where:   # Turbo2: run.py START_STATE
+            self.needs_state = None
+            return self.start("needs " + where, lambda s_: s_.warp(where, timeout, fresh, demos))
         t_w0 = time.time()
         try:
             return self._warp(where, timeout, fresh, demos)
