@@ -2,7 +2,8 @@ r"""Foes2 2026-12-03 (parity s104-EN05 / m01-EN03): s104's Dongos (uAk09) and Se
 (lp1_akai.cpp, data lp1-port\lp1_akrid_ai.py). LP2's own Dongo script plays acts 0x96 / 0x97 / 0x98 (look up / down,
 no target) where LP1 idles (0, 0x90); LP1's never asks them. LP2's Sepia script asks LP1's walk end with LP2's moment
 condition: with LP1's raw number the Sepias stood in (2, 0) step 3 for good. Here: the tour route to group 2's Dongos,
-40 s standing there (god on, AI partners off: LP1 is solo); then 25 s by the group-5 nests for the Sepias."""
+40 s standing there (god on, AI partners off: LP1 is solo); first 25 s by the group-5 nests for the Sepias (the route
+to the Dongos deletes group 5)."""
 import collections
 import time
 
@@ -40,6 +41,14 @@ def run(s):
     s.party(False)
     s.cleanups.append(lambda: s.party(True))
     s.warp("lp1 104")
+    s.teleport(-5746.6, -17934.7, 2156.0, settle=0)
+    s.sleep(2)
+    s.teleport(-9800.0, -18275.0, 400.0, settle=0)
+    e, stuck = trace(s, ("uAk0B",), 25)
+    s.log("    uAk0B act entries: " + ", ".join("(%d, 0x%X) %d" % (k[1], k[2], v) for k, v in e.most_common(12)))
+    s.number("sepia_stuck_walks", stuck)
+    s.check("no Sepia stands in its walk's last step (2, 0) step 3 for 15 s", stuck == 0, n=stuck)
+    s.check("Sepias back off (2, 8) (LP1)", e[("uAk0B", 2, 8)] >= 1, n=e[("uAk0B", 2, 8)])
     for p in ROUTE:
         s.teleport(*p, settle=0)
         s.sleep(2)
@@ -50,11 +59,3 @@ def run(s):
     s.number("dongo_lp2_only_acts", lp2only)
     s.check("Dongos acted (LP1's idle (0, 0x90) seen)", e[("uAk09", 0, 0x90)] >= 1, n=e[("uAk09", 0, 0x90)])
     s.check("no LP2-only Dongo acts (0, 0x96 / 0x97 / 0x98) (LP1: never)", lp2only == 0, n=lp2only)
-    s.teleport(-5746.6, -17934.7, 2156.0, settle=0)
-    s.sleep(2)
-    s.teleport(-9800.0, -18275.0, 400.0, settle=0)
-    e, stuck = trace(s, ("uAk0B",), 25)
-    s.log("    uAk0B act entries: " + ", ".join("(%d, 0x%X) %d" % (k[1], k[2], v) for k, v in e.most_common(12)))
-    s.number("sepia_stuck_walks", stuck)
-    s.check("no Sepia stands in its walk's last step (2, 0) step 3 for 15 s", stuck == 0, n=stuck)
-    s.check("Sepias back off (2, 8) (LP1)", e[("uAk0B", 2, 8)] >= 1, n=e[("uAk0B", 2, 8)])
