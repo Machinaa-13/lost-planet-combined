@@ -583,6 +583,38 @@ u8* FindAkrid(const float p[3], float within) {
         });
     return best;
 }
+// Foes2 2026-12-03: LP1's own Akrid search for a trooper (cThink cmd 0x60000027 kind 3 = LP1 0x007110A0): the nearest
+// live Akrid with no distance cap that is drawn and in the camera's view (cUnit +4 bits 0x800 and 0x4000, LP2's same
+// 0x4800) and that the trooper can see (LP1 0x0070EA60 = LP2 uCharacterBase::canSee 0x009C4790, thiscall searcher,
+// (target, searcher +0xD7C bit 1, 0), RET 0xC). FindAkrid's nearest-within-60-m made every member pick the same Akrid,
+// seen or not (s223 group 30: ours 6 hits per Trilid kill, LP1 1.5; LP1 hitlog: all Trilid kills are squad rounds).
+int g_akridSight = 1;   // [LP1Test] SquadAkridSight (0 = FindAkrid's nearest within 60 m)
+using CanSee_t = uint8_t(__fastcall*)(u8* me, void* edx, u8* tgt, DWORD flag, DWORD mode);
+bool CanSee(u8* me, u8* tgt) {
+    DWORD f = 0;
+    Rd(me + 0xD7C, &f);
+    Lp2LockSnap snap;
+    __try { return ((CanSee_t)0x009C4790)(me, nullptr, tgt, (f >> 1) & 1, 0) != 0; }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_squad.cpp CanSee")) { return false; }
+}
+u8* FindAkridLp1(u8* me, const float p[3]) {
+    u8* best = nullptr;
+    float bd = 3.0e38f;
+    for (int line = 0; line < 48; line++)
+        EachOnLine(line, [&](u8* u) {
+            u8 cat = 0;
+            DWORD fl = 0;
+            float q[3];
+            if (u != me && Rd(u + 0x1F, &cat) && cat == 3 && Rd(u + 4, &fl) && (fl & 7) == 2 && (fl & 0x4800) == 0x4800 &&
+                AliveChar(u) && !Dormant(u) && Pos(u, q)) {
+                float d = Dist3(p, q);
+                if (d < bd && CanSee(me, u)) { bd = d; best = u; }
+            }
+            return true;
+        });
+    return best;
+}
+u8* SquadAkrid(u8* me, const float p[3]) { return g_akridSight ? FindAkridLp1(me, p) : FindAkrid(p, 6000.f); }
 bool FightActive(const Member& m, double now) { return m.fightTgt && now < m.fightUntil && AliveChar(m.fightTgt); }
 float g_fireCycle = 0.109f;   // Squad7 2026-11-28: [LP1Test] SquadFireCycle (s, game time; 0 = every fire call)
 // one frame of a member's fight; false = not fighting (the mode logic runs)
@@ -1541,14 +1573,14 @@ bool Lp1SquadHasTarget(int h, int kind) {
     Member* m = Fighter(h);
     float p[3];
     if (!m || kind != 3 || !Pos(m->unit, p)) return false;
-    return (m->fightTgt && AliveChar(m->fightTgt)) || FindAkrid(p, 6000.f) != nullptr;
+    return (m->fightTgt && AliveChar(m->fightTgt)) || SquadAkrid(m->unit, p) != nullptr;   // Foes2: LP1's search
 }
 bool Lp1SquadSelectTarget(int h, int kind, float pos[3]) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Member* m = Fighter(h);
     float p[3];
     if (!m || kind != 3 || !Pos(m->unit, p)) return false;
-    u8* t = FindAkrid(p, 6000.f);
+    u8* t = SquadAkrid(m->unit, p);   // Foes2 2026-12-03: LP1's search (on screen, seen)
     if (!t) return false;
     if (m->mode == kLp1SquadMove) { ResumeBrain(*m); m->mode = kLp1SquadHold; Pos(m->unit, m->goal); }
     m->fightTgt = t;
@@ -1647,6 +1679,7 @@ void Lp1SquadInstall() {
     g_followNear = IniF(L"SquadFollowNear", g_followNear);
     g_catchUp = IniF(L"SquadCatchUp", g_catchUp);
     g_aimCap = IniF(L"SquadAimCap", g_aimCap);   // Squad3 2026-11-24
+    g_akridSight = (int)IniF(L"SquadAkridSight", (float)g_akridSight);   // Foes2 2026-12-03
     g_dmgScale = IniF(L"SquadDamageScale", g_dmgScale);   // Squad3 2026-11-24
     g_dmgLp1 = (int)IniF(L"SquadDamage", (float)g_dmgLp1);   // Squad4 2026-11-24: LP1's rounds (see FightDamage)
     g_roundLp1 = IniF(L"SquadRoundLp1", g_roundLp1);
