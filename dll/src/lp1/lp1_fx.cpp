@@ -157,6 +157,25 @@ volatile LONG g_gpuScaled, g_gpuFadedNear; volatile float g_gpuLastK;
 // fx test hazenear <cm1> (0 = off), fx status haze_near_faded.
 float g_hazeNear0 = 256.f, g_hazeNear1 = 512.f;
 volatile LONG g_hazeFadedNear;
+// Lumen11 2026-12-02: LP1's type-7 lens flares are SCREEN-space (LP1 uEffectEdit draw case 7 0x004F5B00 -> 0x004D1500,
+// XfPrim screen VS: centre = the light's viewport pixel, corners = rect half x scale in viewport pixels, z 0 = never
+// depth-tested). Per sub-sprite: position = lerp(light px, mirrored px (W - x, H - y), tpos) (the ghosts); alpha x
+// (1 - distance / +0x114) (0 beyond) x edge fade (off-screen by e px: 1 - e / r, r = (W + H) / 2 / w x +0x104) x the
+// light's occlusion test (+0x118, a +0x11C cm sphere; ours: 5 segments to the light against the stage collision).
+// lp1_effects.py writes every sub-sprite (not only those at the light) with fx.txt 'flare' lines; here, per sprite at
+// submit time: the LP2 sprite size that gives LP1's pixel size at its view depth (LP2 halfH = size x rect_h / 2 cm,
+// LP1 halfH = scale x rect_h / 2 px; px -> cm = 2 d / (P11 x FxFlareRefHeight)), the ghost's world point at the
+// light's depth, the fades, and a depth bias that puts it 30 cm in front of the camera (no geometry cuts it, as in LP1).
+// s111's core haze and the s104 warehouse doorway glow are such flares. [LP1Test] FxFlareScreen=1 (0 = the world
+// sprites at the light as before, ghosts hidden), FxFlareRefHeight (LP1's viewport height the pixel sizes are measured
+// at). Door: fx test flare 0|1, fx test flareh <px>; fx status flares / flare_drawn / flare_hidden.
+struct Flare { int row, el; float scale, tpos, fade, edge, occ, pos[3]; int streak; };
+constexpr int kFlares = 512;
+Flare g_flares[kFlares]; volatile LONG g_flareN;
+int16_t g_flareOf[kBiasUnits][4096];        // [set][element] -> g_flares index, -1 = not a flare sub-sprite
+float g_flareVis[kFlares]; volatile LONG g_flareVisFrame[kFlares];
+int g_flareOn = -1; float g_flareRefH = 1440.f;
+volatile LONG g_flareDrawn, g_flareHidden;
 // Cine4 2026-11-25: LP1 cut-scenes (lp1_demo.cpp) draw their flakes from units LP2's scheduler spawns, not from our stage
 // sets, so the rule above didn't reach them (d22x06's snow). lp1_demo hands over its timeline's effect units every frame
 // (Lp1FxDemoUnits); the ones whose effect list has a line in lpc\fx\demo\<demo>\gpu.txt (lp1_demo_fx.py) join the table
@@ -542,6 +561,7 @@ bool WeatherAt(float x, float y, float z) { const Zone* q = ZoneFor(x, y, z, 2);
 void LoadList(const std::string& stage) {
     g_sets.clear();
     memset(g_gpuFlags, 0, sizeof g_gpuFlags);   // Blizzard 2026-11-24
+    memset(g_flareOf, 0xFF, sizeof g_flareOf); g_flareN = 0;   // Lumen11 2026-12-02
     g_res.clear();
     g_zones.clear();
     std::wstring file = g_gameDir + L"\\nativePC\\lpc\\fx\\" + std::wstring(stage.begin(), stage.end()) + L"\\fx.txt";
@@ -568,6 +588,15 @@ void LoadList(const std::string& stage) {
                 if (v >= 0 && v < 4096) g_gpuFlags[row][v] = 1;
                 q = *e == ',' ? e + 1 : e;
             }
+        } else if (!g_sets.empty() && !strncmp(line, "flare ", 6)) {   // Lumen11 2026-12-02: el scale tpos fade edge occ x y z streak
+            Flare fl{}; int e = -1;
+            size_t row = g_sets.size() - 1;
+            if (sscanf_s(line, "flare %d %f %f %f %f %f %f %f %f %d", &e, &fl.scale, &fl.tpos, &fl.fade, &fl.edge, &fl.occ,
+                         &fl.pos[0], &fl.pos[1], &fl.pos[2], &fl.streak) >= 9 && row < (size_t)kBiasUnits && e >= 0 && e < 4096 && g_flareN < kFlares) {
+                fl.row = (int)row; fl.el = e;
+                g_flares[g_flareN] = fl; g_flareVis[g_flareN] = 1.f; g_flareVisFrame[g_flareN] = -1;
+                g_flareOf[row][e] = (int16_t)g_flareN; g_flareN = g_flareN + 1;
+            }
         } else if (!g_sets.empty() && sscanf_s(line, "group %d %f %f %f %f", &bit, &g.x, &g.y, &g.z, &g.r) == 5) {
             if (bit >= 0 && bit < 32) { g_sets.back().groups.resize((std::max<size_t>)(g_sets.back().groups.size(), bit + 1)); g_sets.back().groups[bit] = g; }
         } else if (!g_sets.empty() && sscanf_s(line, "core_el %d %d %f %f %f", &bit, &on, &g.x, &g.y, &g.z) == 5) {
@@ -584,7 +613,8 @@ void LoadList(const std::string& stage) {
     fclose(f);
     g_nWeatherZones = 0;   // Flake3 2026-11-07
     for (const Zone& z : g_zones) g_nWeatherZones += (z.mask & 2) ? 1 : 0;
-    Log("lp1 fx: %s: %zu effect sets listed", stage.c_str(), g_sets.size());
+    Log("lp1 fx: %s: %zu effect sets listed, %ld lens flare sub-sprites (screen-space %s)", stage.c_str(), g_sets.size(),
+        g_flareN, g_flareOn > 0 ? "on" : "off");
 }
 
 bool SpawnSet(Set& s) {
@@ -772,10 +802,32 @@ void CullFlags(size_t row, Set& s) {
     Log("lp1 fx indoor: %s: %d of %d elements emit outdoors (their sprites are faded out inside)", s.efl.c_str(), out, cnt);
 }
 
+// Crumble7 2026-12-02: LP1 effect units spawned by other files (lp1_audit's s104 roof entrance sets; Lp1FxDepthOffsetUnit)
+// are drawn without a depth shift (row -2). LP2's full shift moved s10422's big white puffs (bias -1000 cm, emitted 4 m
+// above the roof) 10 m toward the eye, in front of the roof beams: the white haze that hid the glass shards and the
+// Akrid. Flicker2's first-order rule (row >= 0) still moved them ~7 m at that distance (tested: haze in front). LP1's
+// frames (game\LP1o rec_roof shots, Parity roof_break) show them behind the beams; shift 0 gives that look.
+struct ExtraUnit { u8* unit; unsigned exits; };
+ExtraUnit g_extra[16];
+SRWLOCK g_extraLock = SRWLOCK_INIT;
+
 void BiasFrame() {   // Flicker2 2026-11-24: our LP1 units for the depth-offset rule (main thread, every mission frame)
     BiasUnit t[kTabUnits];
     int n = 0;
-    if (g_biasOn > 0 || g_gpuOn >= 0)   // Blizzard 2026-11-24: also for the GPU flake size rule
+    if (g_biasOn > 0) {   // Crumble7 2026-12-02: other files' LP1 units (row -2: no depth shift)
+        AcquireSRWLockExclusive(&g_extraLock);
+        for (auto& x : g_extra) {
+            if (!x.unit) continue;
+            if (x.exits != AreaExitCount() || !OnEffectLine(x.unit)) { x.unit = nullptr; continue; }
+            if (n >= kBiasUnits) continue;
+            __try {
+                u8* b = *(u8**)(x.unit + 0x1CC); unsigned c = *(uint16_t*)(x.unit + 0x1C0);
+                if (b && c) t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230, -2, false};
+            } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        }
+        ReleaseSRWLockExclusive(&g_extraLock);
+    }
+    if (g_biasOn > 0 || g_gpuOn >= 0 || g_flareN > 0)   // Blizzard 2026-11-24: also for the GPU flake size rule; Lumen11: flares
         for (size_t i = 0; i < g_sets.size() && n < kBiasUnits; i++) {
             Set& s = g_sets[i];
             if (!s.unit || s.muted) continue;
@@ -995,6 +1047,17 @@ const Lp1StageHook kHook = {"fx", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 
 }  // namespace
 
+// Crumble7 2026-12-02: an LP1 effect unit another file spawned (converted LP1 set): its sprites are drawn without LP2's
+// depth shift (see g_extra), until it leaves the effect line or the area ends. Game thread.
+void Lp1FxDepthOffsetUnit(void* unit) {
+    if (!unit) return;
+    AcquireSRWLockExclusive(&g_extraLock);
+    ExtraUnit* free = nullptr;
+    bool have = false;
+    for (auto& x : g_extra) { if (x.unit == unit) have = true; else if (!x.unit && !free) free = &x; }
+    if (!have && free) { free->unit = (u8*)unit; free->exits = AreaExitCount(); }
+    ReleaseSRWLockExclusive(&g_extraLock);
+}
 // lp1_weather.cpp: while converted LP1 effects run, 1-08's LP2 weather stays hidden (LP1 draws its own).
 bool Lp1FxOwnsWeather() { return g_active && g_enabled > 0; }
 // Flake3 2026-11-07: lp1_weather.cpp: LP1's ScrList for this stage has no core weather set (s121): LP1 has no falling snow
@@ -1265,6 +1328,83 @@ static bool IndoorCull(uint32_t* recs, int n) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return drop;
 }
+// Lumen11 2026-12-02: the light's occlusion (LP1: a GPU test of a +0x11C cm sphere at the light): the share of 5 segments
+// camera -> light (centre and 4 points occ / 2 away across the view) that reach it without hitting the stage collision.
+// Once per flare per frame (the first worker to draw it).
+static float FlareVisibility(int fi, const Flare& f, const float* cp, const float* rx, const float* ux) {
+    LONG fr = (LONG)g_frame;
+    if (InterlockedExchange(&g_flareVisFrame[fi], fr) == fr) return g_flareVis[fi];
+    if (!ColLoaded() || f.occ <= 0.f) { g_flareVis[fi] = 1.f; return 1.f; }
+    float dir[3] = {f.pos[0] - cp[0], f.pos[1] - cp[1], f.pos[2] - cp[2]};
+    float len = sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+    if (len < 1.f) { g_flareVis[fi] = 1.f; return 1.f; }
+    float back = (std::min)(f.occ, len * 0.5f) / len;   // stop short of the light by the sphere's radius
+    int seen = 0;
+    for (int k = 0; k < 5; k++) {
+        float o = k == 0 ? 0.f : f.occ * 0.5f, sx = k == 1 ? o : k == 2 ? -o : 0.f, sy = k == 3 ? o : k == 4 ? -o : 0.f;
+        float b[3];
+        for (int a = 0; a < 3; a++) b[a] = f.pos[a] - dir[a] * back + rx[a] * sx + ux[a] * sy;
+        if (!SegHit(cp, b)) seen++;
+    }
+    g_flareVis[fi] = seen / 5.f;
+    return g_flareVis[fi];
+}
+// Lumen11 2026-12-02: one flare sub-sprite's records (see g_flares). vx = CBViewProjectionEx (fViewI at +16, fProj at +32).
+static void FlareRecords(uint32_t* recs, int n, int fi, const float* vx) {
+    const Flare& f = g_flares[fi];
+    const float* rx = vx + 16;        // fViewI rows: right, up, back (toward the viewer), position
+    const float* ux = vx + 16 + 4;
+    const float* ax = vx + 16 + 8;
+    const float* cp = vx + 16 + 12;
+    float p00 = vx[32], p11 = vx[32 + 5];
+    if (!(p00 > 0.01f && p11 > 0.01f)) return;
+    float H = g_flareRefH > 100.f ? g_flareRefH : 1440.f, W = H * p11 / p00;   // our aspect at LP1's pixel scale
+    float vis = -1.f;
+    for (int i = 0; i < n; i++) {
+        u8* v = (u8*)(uintptr_t)recs[i * 10 + 5];
+        if (!v || recs[i * 10 + 7] != 4) continue;
+        const float* p = (const float*)v;
+        float rel[3] = {p[0] - cp[0], p[1] - cp[1], p[2] - cp[2]};
+        float xc = rel[0] * rx[0] + rel[1] * rx[1] + rel[2] * rx[2];
+        float yc = rel[0] * ux[0] + rel[1] * ux[1] + rel[2] * ux[2];
+        float zb = rel[0] * ax[0] + rel[1] * ax[1] + rel[2] * ax[2];
+        float d = -zb, dist = sqrtf(rel[0] * rel[0] + rel[1] * rel[1] + rel[2] * rel[2]);
+        float k = 1.f;
+        if (d <= 1.f) k = 0.f;                                                  // the light is behind the camera
+        if (k > 0.f && f.fade > 0.f) k = dist < f.fade ? 1.f - dist / f.fade : 0.f;
+        if (k > 0.f) {   // edge fade (LP1 0x004F5B00): the light's pixel off the viewport by e -> 1 - e / r
+            float px = (p00 * xc / d + 1.f) * 0.5f * W, py = (1.f - p11 * yc / d) * 0.5f * H;
+            float ex = px < 0.f ? -px : px > W ? px - W : 0.f, ey = py < 0.f ? -py : py > H ? py - H : 0.f;
+            if (ex > 0.f || ey > 0.f) {
+                float r = (W + H) * 0.5f / d * f.edge;
+                if (ex > 0.f) k *= ex < r ? 1.f - ex / r : 0.f;
+                if (ey > 0.f) k *= ey < r ? 1.f - ey / r : 0.f;
+            }
+        }
+        if (k > 0.f) {
+            if (vis < 0.f) vis = FlareVisibility(fi, f, cp, rx, ux);
+            k *= vis;
+        }
+        unsigned keep = k <= 0.f ? 0u : k >= 1.f ? 256u : (unsigned)(k * 256.f);
+        for (int q = 0; q < 4; q++) v[q * 0x20 + 0xF] = (u8)((v[q * 0x20 + 0xF] * keep) >> 8);
+        if (!keep) { InterlockedIncrement(&g_flareHidden); continue; }
+        float size = f.scale * 2.f * d / (p11 * H);
+        int sz = (int)(size * 256.f + 0.5f) - 32768;
+        if (sz > 32767) sz = 32767;
+        int bias = -(int)(d - 30.f);
+        if (bias < -32767) bias = -32767;
+        if (bias > 0) bias = 0;
+        float s = 1.f - 2.f * f.tpos, np[3];   // the ghost: mirrored across the view centre at the light's depth
+        for (int a = 0; a < 3; a++) np[a] = cp[a] + rx[a] * xc * s + ux[a] * yc * s + ax[a] * zb;
+        for (int q = 0; q < 4; q++) {
+            float* vp = (float*)(v + q * 0x20);
+            if (f.tpos != 0.f) { vp[0] = np[0]; vp[1] = np[1]; vp[2] = np[2]; }
+            *(int16_t*)(v + q * 0x20 + 0x18) = (int16_t)sz;
+            *(int16_t*)(v + q * 0x20 + 0x14) = (int16_t)bias;
+        }
+        InterlockedIncrement(&g_flareDrawn);
+    }
+}
 // Flicker2 2026-11-24: LP1's depth offset per sprite (see g_biasTab). Vertex +0x14 = the s16 offset (negative = toward
 // the camera), the same in all 4 vertices of a sprite (all at its centre; the shader expands them).
 static void Lp1DepthOffset(uint32_t* recs, int n) {
@@ -1280,6 +1420,15 @@ static void Lp1DepthOffset(uint32_t* recs, int n) {
         const float* vx = prim ? (const float*)(*(uintptr_t*)(prim + 0xC14) & ~(uintptr_t)0xF) : nullptr;   // CBViewProjectionEx
         if (!vx) { InterlockedIncrement(&g_biasNoView); return; }
         unsigned el = (unsigned)((ip - bu->base) / 0x230);   // Blizzard 2026-11-24: LP1 GPU flake size (see g_gpuFlags)
+        int fi = bu->row >= 0 && bu->row < kBiasUnits && el < 4096 ? g_flareOf[bu->row][el] : -1;   // Lumen11 2026-12-02
+        if (fi >= 0 && fi < g_flareN) {
+            if (g_flareOn > 0) { FlareRecords(recs, n, fi, vx); return; }
+            if (g_flares[fi].tpos > 0.2f || g_flares[fi].streak)   // off: world sprites at the light as before; no ghosts / streaks
+                for (int i = 0; i < n; i++) {
+                    u8* v = (u8*)(uintptr_t)recs[i * 10 + 5];
+                    if (v && recs[i * 10 + 7] == 4) for (int q = 0; q < 4; q++) v[q * 0x20 + 0xF] = 0;
+                }
+        }
         const uint8_t* gf = bu->row < 0 ? nullptr : bu->row < kBiasUnits ? g_gpuFlags[bu->row]
                           : bu->row < kTabUnits ? g_demoGpu[bu->row - kBiasUnits] : nullptr;   // Cine4 2026-11-25: + demo rows
         if (g_gpuOn >= 0 && gf && el < 4096 && gf[el]) {
@@ -1353,6 +1502,7 @@ static void Lp1DepthOffset(uint32_t* recs, int n) {
             int nb;
             if (!(d > 0.f)) { nb = 0; InterlockedIncrement(&g_biasBehind); }
             else { float k = -b * kf; nb = -(int)(d * k / (d + k) + 0.5f); }
+            if (bu->row == -2) nb = 0;   // Crumble7 2026-12-02: event sets matched to LP1's frames (Lp1FxDepthOffsetUnit)
             for (int q = 0; q < 4; q++) *(int16_t*)(v + q * 0x20 + 0x14) = (int16_t)nb;
         }
         InterlockedIncrement(&g_biasFixed);
@@ -1523,6 +1673,9 @@ void Lp1FxInstall() {
         GetPrivateProfileStringW(L"LP1Test", L"FxHazeNear0", L"256", w, 32, ini.c_str()); g_hazeNear0 = (float)_wtof(w);   // Lumen6 2026-11-26
         GetPrivateProfileStringW(L"LP1Test", L"FxHazeNear1", L"512", w, 32, ini.c_str()); g_hazeNear1 = (float)_wtof(w);
         if (g_hazeNear1 > 0.f && g_hazeNear1 < g_hazeNear0 + 1.f) g_hazeNear1 = g_hazeNear0 + 1.f;
+        g_flareOn = GetPrivateProfileIntW(L"LP1Test", L"FxFlareScreen", 1, ini.c_str());   // Lumen11 2026-12-02
+        GetPrivateProfileStringW(L"LP1Test", L"FxFlareRefHeight", L"1440", w, 32, ini.c_str()); g_flareRefH = (float)_wtof(w);
+        if (!(g_flareRefH >= 240.f && g_flareRefH <= 8640.f)) g_flareRefH = 1440.f;
     }
     g_tlsPrim = TlsAlloc();
     Lp1MissionAddHook(&kHook);
@@ -1754,8 +1907,14 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         j["haze_near"] = (double)g_hazeNear1; j["haze_near_faded"] = (double)InterlockedExchange(&g_hazeFadedNear, 0);   // Lumen6 2026-11-26
         j["demo_gpu_units"] = (double)g_demoN; j["demo_gpu_lists"] = (double)g_demoGpuList.size();   // Cine4 2026-11-25
         j["freecam_weather"] = (double)g_freecamWeather;
+        j["flare_screen"] = (double)g_flareOn; j["flare_ref_height"] = (double)g_flareRefH; j["flares"] = (double)g_flareN;   // Lumen11 2026-12-02
+        j["flare_drawn"] = (double)InterlockedExchange(&g_flareDrawn, 0); j["flare_hidden"] = (double)InterlockedExchange(&g_flareHidden, 0);
         j["lp1_depth_offset"] = (double)g_biasOn; j["depth_offset_sprites"] = (double)InterlockedExchange(&g_biasFixed, 0);   // Flicker2 2026-11-24
         j["depth_offset_behind"] = (double)InterlockedExchange(&g_biasBehind, 0); j["depth_offset_noview"] = (double)InterlockedExchange(&g_biasNoView, 0);
+        {   // Crumble7 2026-12-02: other files' LP1 event units drawn without a depth shift (lp1_audit's s104 roof sets)
+            int ne = 0; AcquireSRWLockShared(&g_extraLock); for (auto& x : g_extra) ne += x.unit != nullptr; ReleaseSRWLockShared(&g_extraLock);
+            j["event_units_noshift"] = (double)ne;
+        }
         j["foot_puffs"] = (double)g_steps[0];
         j["foot_puffs_deep"] = (double)g_steps[1];
         float pp[3] = {0, 0, 0};
@@ -1849,6 +2008,8 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         else if (what == "opacity") g_flakeOpacity = v < 0 ? 0 : v > 100 ? 100 : v;   // Flake 2026-11-25: flake alpha %, 0 = none (scenario)
         else if (what == "lp1scale") { float f = (float)atof(arg(2).c_str()); if (f > 0.05f && f <= 4.f) g_flakeLp1 = f; }   // Lumen5 2026-11-26: LP1-mode flake scale (A/B)
         else if (what == "hazenear") { float f = (float)atof(arg(2).c_str()); g_hazeNear1 = f > 0.f ? (std::max)(f, g_hazeNear0 + 1.f) : 0.f; }   // Lumen6 2026-11-26: Small haze near fade (0 = off)
+        else if (what == "flare") g_flareOn = v != 0;   // Lumen11 2026-12-02: LP1 screen-space lens flares on / off
+        else if (what == "flareh") { float f = (float)atof(arg(2).c_str()); if (f >= 240.f && f <= 8640.f) g_flareRefH = f; }
         else if (what == "ray") g_tileRay = v != 0;   // Flake4 2026-11-08: LP1 camera ray for the core tiles
         else if (what == "rayzone") g_tileRayInZone = v != 0;   // Indoor 2026-11-28: LP1's no-zone rule on / off
         else if (what == "push") {   // fx test push <cm> <elements "0,3">

@@ -452,7 +452,7 @@
   },
   {
    "pos": [
-    12477.0,
+    12800.0,
     102.0,
     -54292.0
    ],
@@ -460,7 +460,7 @@
   },
   {
    "pos": [
-    12477.0,
+    12800.0,
     102.0,
     -54292.0
    ],
@@ -468,7 +468,7 @@
   },
   {
    "pos": [
-    12450.0,
+    12800.0,
     86.0,
     -53769.0
    ],
@@ -735,6 +735,7 @@
  },
  "notes": {
   "music BGM00007": "Sound6 2026-11-26: starts at the end of d22x01, which the tour skips (LP1: Esc through lp1door ~1.4 s after the teleport; ours: door 'mission demo skip' at once, 0.0-0.5 s): its time after the step is the driver's skip latency",
-  "ignore_steps 28": "Sound8 2026-11-28: the rule is LP1's now (lp1_voice.cpp: the radio window is frozen from a demo's request to the end of its fade back in, LP1 sPlanetMain +0x103B4 bit 0x200000 / uIdMessage00::vfunc_14). Whether the click 4 0.14 s after voice 6 plays depends only on when 13/13 requests d22x01 after the h14 teleport: LP1's tour 0.08 s (its step 27 lasted 4.30 s), ours 0.5 s (4.01 s steps; 13/12 -> 13/13 4.39 s LP1, 4.27-4.52 s ours). A tour-phase difference, kept ignored; voice 9 (under d22x01) is no longer ignored: ours stays silent as LP1"
+  "ignore_steps 28": "Sound8 2026-11-28: the rule is LP1's now (lp1_voice.cpp: the radio window is frozen from a demo's request to the end of its fade back in, LP1 sPlanetMain +0x103B4 bit 0x200000 / uIdMessage00::vfunc_14). Whether the click 4 0.14 s after voice 6 plays depends only on when 13/13 requests d22x01 after the h14 teleport: LP1's tour 0.08 s (its step 27 lasted 4.30 s), ours 0.5 s (4.01 s steps; 13/12 -> 13/13 4.39 s LP1, 4.27-4.52 s ours). A tour-phase difference, kept ignored; voice 9 (under d22x01) is no longer ignored: ours stays silent as LP1",
+  "steps 24-26": "Crumble7 2026-12-02: tour points 24 / 25 / 26 moved from x 12477 / 12477 / 12450 to 12800 (4 m out of h0: ours' player was pushed into h0 from there). Positions updated here; their cue lists stay empty, confirmed by a new real-LP1 tour on the new points (game\\LP1k, work/scratch/crumble7/lp1base_s223/lp1.json: steps 24-26 no cues). The rest of this curated run4 baseline is kept (that new run's hint-screen / voice-6 phase differs, see ignore_steps 17 / 28)."
  }
 }

@@ -1031,6 +1031,7 @@ void Lp1MissionInstall() {
     { void Lp1CueLogInstall(); Lp1CueLogInstall(); }     // Sound 2026-11-24: cue log door events (lp1_cuelog.cpp), [LP1Test] CueLog
     { void Lp1VsOnlyInstall(); Lp1VsOnlyInstall(); }     // End0: s223 after the gate, on foot with no T-ENG = death (lp1_vsonly.cpp), [LP1Test] VsOnlyRule
     { void Lp1AkfixInstall(); Lp1AkfixInstall(); }       // Akfix 2026-11-24: s223 tutorial Akrid entrance SE (lp1_akfix.cpp), [LP1Test] Ak09Tojo
+    { void Lp1AkGlowInstall(); Lp1AkGlowInstall(); }   // Lumen11 2026-12-02: LP1's Akrid glow-map scale on LP1 stages (lp1_akglow.cpp), [LP1Test] AkridGlowLp1
     { void Lp1Ak09RunInstall(); Lp1Ak09RunInstall(); }   // Squad6 2026-11-26: s223 tutorial Akrid entrance act (lp1_ak09run.cpp), [LP1Test] Ak09EntranceAct
     { void Lp1ToughInstall(); Lp1ToughInstall(); }       // Akfix 2026-11-24: LP1 time-to-kill + co-op health per unit, LP1 stages only (lp1_tough.cpp), [LP1Test] Toughness
     { void Lp1GreenEyeInstall(); Lp1GreenEyeInstall(); }   // GreenEye 2026-11-28: Green Eye break effects / SE / glow / shapes (lp1_greeneye.cpp), [LP1Test] GreenEyeFx / GreenEyeSe / GreenEyeGlow / GreenEyeShapes
@@ -1038,6 +1039,7 @@ void Lp1MissionInstall() {
     { void Lp1LedgeInstall(); Lp1LedgeInstall(); }       // Ledge 2026-11-24: ledge rappel, the wire catches the rim (lp1_ledge.cpp), [LP1Test] LedgeRim
     { void Lp1VsBoardInstall(); Lp1VsBoardInstall(); }   // Board 2026-11-25: LP1's VS entry (follow camera, gate / hint after the ride-in), [LP1Test] VsBoardLp1
     { void Lp1LeaderMotInstall(); Lp1LeaderMotInstall(); }   // Leader 2026-11-26: the s223 leader's LP1 gestures (lp1_leadermot.cpp), [LP1Test] LeaderGestures
+    { void Lp1WadeInstall(); Lp1WadeInstall(); }   // Crumble7 2026-12-02: LP1 deep-snow wading (lp1_wade.cpp), [LP1Test] DeepSnowWade
     { void Lp1VsPilotInstall(); Lp1VsPilotInstall(); }   // Board2 2026-11-26: LP1's pilot climbing into the VS, LP1's parked VS pose (lp1_vspilot.cpp), [LP1Test] VsPilotLp1 / VsParkPoseLp1
     { void Lp1CasingsInstall(); Lp1CasingsInstall(); }   // Gloss 2026-11-24: LP1 cartridge cases uOm8201 (lp1_casings.cpp), [LP1Test] Lp1Casings
     { void Lp1MoveInstall(); Lp1MoveInstall(); }         // Ledge 2026-11-24: LP1 slopes / wire rules (lp1_move.cpp), [LP1Test] Lp1Move, [Rules] Movement

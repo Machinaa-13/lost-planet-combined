@@ -45,6 +45,12 @@
 
 void Lp1LightsFind(const char* cls, std::vector<std::pair<uint8_t*, int>>& out);  // lp1_lights.cpp (Lumen2)
 
+// Lumen10 2026-12-02: LP1 shadow lights (lp1_shadowlights.cpp) dim the character lights by the player's position
+void Lp1ShadowLightsStage(const std::string& stage);
+bool Lp1ShadowLightsActive();
+void Lp1ShadowLightsUpdate();
+float Lp1ShadowLightsScale(uint32_t g);
+
 namespace {
 
 constexpr int kCurveR = 0x370;       // uColorCorrectFilter mToneCurveR / G +0x3B0 / B +0x3F0 (class_fields.csv)
@@ -686,21 +692,26 @@ void Ocean(bool on) {
 
 void LooksExtra(bool on) {
     if (!on && g_owned.empty()) return;
-    if (g_tick % 15) return;
+    const bool shadows = on && Lp1ShadowLightsActive();   // Lumen10 2026-12-02: every 2nd tick then (it moves with you)
+    if (g_tick % (shadows ? 2 : 15)) return;
+    if (shadows) Lp1ShadowLightsUpdate();
     for (auto& x : g_owned) x.seen = false;
     std::vector<std::pair<uint8_t*, int>> us;
-    bool lights = on && (g_look.charRig != 1.f || g_look.charStage != 1.f);
+    bool lights = on && (g_look.charRig != 1.f || g_look.charStage != 1.f || shadows);   // Lumen10: + shadows
     bool bloom = on && g_look.bloomThr > 0.f;
     if (lights) {
-        static const char* kCls[] = {"uInfiniteLight", "uHemiSphereLight", "uPointLight"};
-        for (int c = 0; c < 3; c++) {
+        static const char* kCls[] = {"uInfiniteLight", "uHemiSphereLight", "uPointLight", "uSpotLight"};   // Lumen10: + spot
+        for (int c = 0; c < 4; c++) {
             us.clear();
             Lp1LightsFind(kCls[c], us);
             for (auto& [u, line] : us) {
                 uint32_t g = 0;
                 if (!ReadU(u + 0x28, &g)) continue;                       // uLight mGroup
                 float k = (g & 0x210000) ? g_look.charRig : (g & 0x2000) ? g_look.charStage : 1.f;   // human rig / LP1's
-                if (k == 1.f) continue;
+                if (shadows) k *= Lp1ShadowLightsScale(g);   // Lumen10 2026-12-02
+                bool mine = false;
+                for (auto& x : g_owned) if (x.unit == u && x.off == 0x40) { mine = true; break; }
+                if (k == 1.f && !mine) continue;   // Lumen10: once owned, keep writing (back to x1 when out of shadow)
                 Own(u, line, 0x40, 3, 0, &k);                             // uLight mColor
                 if (c == 1) Own(u, line, 0x1A0, 3, 0, &k);                // uHemiSphereLight mRevColor
             }
@@ -916,6 +927,7 @@ void Lp1InteriorFrame() {
         g_reload = false;
         g_table = tables;
         g_stage = StageOf(tables);
+        Lp1ShadowLightsStage(g_stage);   // Lumen10 2026-12-02
         ReadIni();
         Load(g_stage);
         Reshape();   // Lumen3 2026-11-07
