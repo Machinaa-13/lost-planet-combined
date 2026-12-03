@@ -39,6 +39,7 @@
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include "lp1_teng.h"       // Tough4: HostRule (EnemyHitReactions)
 #include "lp1_greeneye.h"   // GreenEye2 2026-11-29: Lp1ToughGeState (death only at stage 2)
+#include "lp1_ak10fx.h"      // Hive4 2026-12-02: stomp / rear / beam / foot effects (s223-EN04 / EN05)
 #include <atomic>
 #include <cstdarg>
 #include <cmath>
@@ -78,6 +79,7 @@ bool g_on = true;
 bool g_log = true;
 bool g_pause = true;
 bool g_trace = false;      // Ak10Trace: position lines
+bool g_turnBlend = true;   // Hive4 2026-12-02: Ak10TurnBlend (s223-EN07): LP1's joint-0 re-pose + 20-frame blend after a turn
 
 // ---------------------------------------------------------------- safe access
 template <class T> bool Rd(const void* p, T* out) {
@@ -123,6 +125,47 @@ bool JointPos(u8* u, int id, float out[3]) {   // LP1 0x006A1BD0 (by joint id) -
     u8* remap = nullptr; u8* J = nullptr; u8 idx = 0xFF;
     if (!Rd(u + 0x258, &remap) || !Rd(u + 0x254, &J) || !remap || !J || !Rd(remap + (id & 0xFF), &idx) || idx == 0xFF) return false;
     return Rd(J + idx * 0x90 + 0x80, &out[0]) && Rd(J + idx * 0x90 + 0x84, &out[1]) && Rd(J + idx * 0x90 + 0x88, &out[2]);
+}
+// Hive4 2026-12-02 (s223-EN07): LP1 uAk10::actTurn 0x007824D0 step 4 after the root turned by `turn` (radians): joint 0's
+// local transform (joint +0x20 quaternion xyzw, +0x40 translation; LP1 0x005C20C0 reads, 0x005C2200 writes them; LP2's
+// twins 0x004E8610 / 0x004E8750 use the same fields) times the opposite yaw, all four rows (row vectors: world =
+// local x unit; the unit's new matrix = Ry(turn) x old, so local' = local x Ry(-turn) keeps joint 0's world pose).
+bool RePoseJoint0(u8* u, float turn) {
+    u8* remap = nullptr; u8* J = nullptr; u8 idx = 0xFF;
+    if (!Rd(u + 0x258, &remap) || !Rd(u + 0x254, &J) || !remap || !J || !Rd(remap, &idx) || idx == 0xFF) return false;
+    u8* j = J + idx * 0x90;
+    float q[4], t[3];
+    for (int i = 0; i < 4; i++) if (!Rd(j + 0x20 + 4 * i, &q[i])) return false;
+    for (int i = 0; i < 3; i++) if (!Rd(j + 0x40 + 4 * i, &t[i])) return false;
+    // quaternion -> rows (0x005C20C0)
+    const float x = q[0], y = q[1], z = q[2], w = q[3];
+    float m[3][3] = {{1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)},
+                     {2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)},
+                     {2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)}};
+    // x Ry(-turn): row (a, b, c) -> (a cos + c sin', b, -a sin' + c cos) with sin' = sin(-turn)
+    const float c = cosf(-turn), s = sinf(-turn);
+    auto rot = [&](float* r) { float a = r[0], cc = r[2]; r[0] = a * c + cc * s; r[2] = -a * s + cc * c; };
+    for (auto& r : m) rot(r);
+    rot(t);
+    // rows -> quaternion (0x005C2200)
+    float n[4];
+    const float tr = m[0][0] + m[1][1] + m[2][2];
+    if (tr > 0.f) {
+        float r = sqrtf(tr + 1.f), k = 0.5f / r;
+        n[3] = r * 0.5f; n[0] = (m[1][2] - m[2][1]) * k; n[1] = (m[2][0] - m[0][2]) * k; n[2] = (m[0][1] - m[1][0]) * k;
+    } else {
+        int i = m[1][1] > m[0][0] ? 1 : 0;
+        if (m[2][2] > m[i][i]) i = 2;
+        int jj = (i + 1) % 3, kk = (jj + 1) % 3;
+        float r = sqrtf(m[i][i] - m[jj][jj] - m[kk][kk] + 1.f), k = 0.5f / r;
+        n[i] = r * 0.5f;
+        n[3] = (m[jj][kk] - m[kk][jj]) * k;
+        n[jj] = (m[i][jj] + m[jj][i]) * k;
+        n[kk] = (m[i][kk] + m[kk][i]) * k;
+    }
+    for (int i = 0; i < 4; i++) if (!Wr(j + 0x20 + 4 * i, n[i])) return false;
+    for (int i = 0; i < 3; i++) if (!Wr(j + 0x40 + 4 * i, t[i])) return false;
+    return true;
 }
 double Now() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 
@@ -340,6 +383,12 @@ struct Unit {
     volatile LONG coreHit = 0;        // GreenEye2 test (door `mission ak10 core`): next step = the core's last hit
     long weakTotal = 0, armourTotal = 0;
     float absorbed = 0.f;
+    // Hive4 2026-12-02: turn re-pose check (joint 0 world before the switch; updates left to log), beam / foot state
+    int turnCheck = 0;
+    float turnW0[3] = {};
+    int beamMode = -1;                // LP1 uShellEffectA0 mode of the running beam (4 / 5), -1 = none
+    float beamT = 0.f, beamArm = 0.f; // LP1 frames since the beam started / since its hit volume was last armed
+    long beamHits = 0;
     // status
     double since = 0;
     bool killed = false;
@@ -684,17 +733,25 @@ void LungeStagger(Unit& s) {
 // Squad12 2026-12-02: LP1's stomp data (kind 0x01000131, radius 300 m) hits every thinking human: lp1_squad braces the squad
 std::atomic<unsigned> g_stompSeq{0};
 float g_stompPos[3];
+// Hive4 2026-12-02 (s223-EN05): then the kind-4 effect by id with the unit's forward (0x0067ECE0): 0x04000069 ak1022
+// for the stomp at the root, 0x04000103 ak1024 for the rear-up at joint 0 (lp1_ak10fx.cpp)
 void Stomp(Unit& s, int joint) {
     float p[3] = {};
     JointPos(s.unit, joint, p);
     Attack(s, "stomp", 0x00CA4188, p, p, 9, 0);
     g_stompPos[0] = p[0]; g_stompPos[1] = p[1]; g_stompPos[2] = p[2]; g_stompSeq++;   // Squad12 2026-12-02: the squad's brace (Lp1Ak10LastStomp)
     Defer(3, 40, 0, "");
+    float r[3] = {};
+    Rd(s.unit + 0x30, &r[0]); Rd(s.unit + 0x34, &r[1]); Rd(s.unit + 0x38, &r[2]);
+    Lp1Ak10FxAt(joint == 3 ? 0 : 1, s.unit, joint == 3 ? r : p, YawOf(s.unit));   // rear: joint 0's position (LP1h: y 361 as it came down)
 }
 
 // LP1 SE requests (0x0067ECE0 / 0x0067BE40 with category << 24 | request): uAk10's own bank AK_1000 below 0x100,
 // the Akrid common bank AK_COMMON_00 from 0x100 (lp1_ak10.py converts both into lpc\voice). 2D, on the game thread.
-bool g_se = true;   // [LP1Test] Ak10Se
+// Hive4 2026-12-02: these ids (0x4000069 / 0x4000103 / 0x200004A) are LP1 EFFECT ids (kind 4 / kind 2: ak1022 / ak1024 /
+// ak1009, lp1_ak10fx.cpp), not SE requests; LP1 plays no AK_1000 0x69 / 0x4A or AK_COMMON_00 3 at those moments (LP1h
+// trace). [LP1Test] Ak10Se=1 = Ak10's old 2D SEs (default 0 now).
+bool g_se = false;   // [LP1Test] Ak10Se
 bool g_clear = true;   // [LP1Test] Ak10Clear: cThinkEmAk10 cmd 0x10 = requestMissionClear (End0 2026-11-08)
 void Se(Unit& s, DWORD id) {
     if (!g_se) return;
@@ -703,6 +760,63 @@ void Se(Unit& s, DWORD id) {
     if (g_log) DLog("ak10 #%d: SE 0x%08lX", s.id, id);
 }
 
+// Hive4 2026-12-02 (s223-EN04): act 0x17's aim (LP1 uAk10::actBeam 0x00778160). Step 1 (t < 0): the unit's matrix x
+// (0, 200, 5000) (0x0074A1B0); step 2 (t = 1 - timer / 180): the unit's position + Ry(-t x 45 deg) x (0, 200, 5000)
+// (a quaternion about LP1's up 0x00CD2380 = (0, 1, 0) with half angle -t x pi / 8; the unit's own yaw is not in it).
+void Beam17Aim(Unit& s, float t) {
+    float p[3] = {};
+    Rd(s.unit + 0x30, &p[0]); Rd(s.unit + 0x34, &p[1]); Rd(s.unit + 0x38, &p[2]);
+    const float a = t < 0.f ? YawOf(s.unit) : -t * kPi * 0.25f;
+    s.aim[0] = p[0] + 5000.f * sinf(a); s.aim[1] = p[1] + 200.f; s.aim[2] = p[2] + 5000.f * cosf(a);
+}
+// Hive4 2026-12-02 (s223-EN04): the beam's hits. LP1's uShellEffectA0 (vfunc_40 0x00914E40) re-arms 20 hit nodes every
+// update along the particles of its type-8 element (0x00508560: their positions and sizes; ak1010's type 8 flies 70 cm
+// per tick, +1 per tick, for 120 ticks, path 180 m), with attack entry 0x00CB4E60 + mode x 0x28: mode 4 (0x17) 1000
+// (ours / 10 as every LP1 Akrid hit on you), mode 5 (0x13 / 0x14) 1000 with the lethal mark 0x10000000 (+ bit 31:
+// structures), target 0x10. Ours: one capsule (LP2 shell kind 0xD) from the beam's origin along its direction over the
+// stream's length, re-armed every beam_arm_frames LP1 frames. [consts] beam_radius4 / 5, beam_radius_scale (default
+// Ak10VolumeScale: LP1's volumes reach half their radius, Tough3), beam_arm_frames, beam_life. [LP1Test] Ak10BeamHits.
+__declspec(align(16)) unsigned char g_beamData[2][0x60];
+void BeamDataInit() {
+    for (int m = 0; m < 2; m++) {   // 0 = mode 4, 1 = mode 5 (LP1 0x00CB4F00 / 0x00CB4F28, 0x28 bytes each)
+        const DWORD w[8] = {m ? 1000u : 100u, 0x27101388, 1, 0x3F800000, 120, 0, m ? 0x90000000u : 0u, 0};
+        unsigned char* o = g_beamData[m];
+        memset(o, 0, 0x60);
+        memcpy(o, w, sizeof(w));
+        DWORD target = 0x10; memcpy(o + 0x28, &target, 4);
+        float one = 1.f, life = 8.f, r = 100.f;
+        memcpy(o + 0x30, &one, 4); memcpy(o + 0x34, &one, 4); memcpy(o + 0x40, &life, 4); memcpy(o + 0x44, &r, 4);
+    }
+}
+bool g_beamHits = true;   // [LP1Test] Ak10BeamHits
+void BeamHits(Unit& s) {
+    if (!g_beamHits || !g_shells || s.beamMode < 0 || CheatGet("notarget")) return;
+    float dt = 1.f;
+    Rd(s.unit + 0x14, &dt);
+    if (!(dt > 0.f) || dt > 4.f) dt = 1.f;
+    const float f60 = dt * g_d.K("beam_frame_scale", 1.f);   // LP1 effect ticks (30 per s, see dtB in StepAct)
+    s.beamT += f60;
+    s.beamArm += f60;
+    if (s.beamArm < g_d.K("beam_arm_frames", 8.f)) return;
+    s.beamArm = 0.f;
+    float o[3], d[3];
+    if (!Lp1Ak10FxBeamRay(s.unit, o, d)) return;
+    const float t = s.beamT < g_d.K("beam_life", 120.f) ? s.beamT : g_d.K("beam_life", 120.f);
+    float len = 70.f * t + 0.5f * t * t;   // the type-8 stream's head (speed 70, +1 per tick)
+    if (len > 18000.f) len = 18000.f;
+    // LP1h: mode 5's nodes reach ~150 m (no collision: motion kind 7), mode 4's stop where the stream meets the ground
+    // (kind 10), ~37-43 m = about the aim's distance; node radii 280..510 (mode 5) / 276..364 (mode 4) cm
+    if (s.beamMode == 4) {
+        const float ad = sqrtf((s.aim[0] - o[0]) * (s.aim[0] - o[0]) + (s.aim[1] - o[1]) * (s.aim[1] - o[1]) + (s.aim[2] - o[2]) * (s.aim[2] - o[2]));
+        if (len > ad) len = ad;
+    }
+    const float rad = (s.beamMode == 5 ? g_d.K("beam_radius5", 450.f) : g_d.K("beam_radius4", 330.f)) * g_d.K("beam_radius_scale", g_volumeScale);
+    const float e[3] = {o[0] + d[0] * len, o[1] + d[1] * len, o[2] + d[2] * len};
+    u8* sh = SpawnShellRaw(s.unit, o, e, g_beamData[s.beamMode == 5 ? 1 : 0], 0xD, 0, rad);
+    if (sh) { g_attackSeq++; s.beamHits++; }
+    if (g_log && (s.beamHits <= 2 || (s.beamHits % 50) == 0))
+        DLog("ak10 #%d: beam mode %d hit volume %ld: (%.0f, %.0f, %.0f) -> (%.0f, %.0f, %.0f), %.0f cm", s.id, s.beamMode, s.beamHits, o[0], o[1], o[2], e[0], e[1], e[2], len);
+}
 void PathSeg(Unit& s) {
     const auto& t = *s.path;
     float dx = t[s.pathIdx + 1][0] - t[s.pathIdx][0], dy = t[s.pathIdx + 1][1] - t[s.pathIdx][1], dz = t[s.pathIdx + 1][2] - t[s.pathIdx][2];
@@ -798,6 +912,10 @@ void StepAct(Unit& s, float dt) {
     const float dt60 = dt * g_d.K("lp1_frame_scale", 2.f);
     const float b20 = g_d.K("blend20", 20.f), b30 = g_d.K("blend30", 30.f), b15 = g_d.K("blend15", 15.f), b25 = g_d.K("blend25", 25.f);
     const float bt = g_d.K("blend_turn", 40.f);
+    // Hive4 2026-12-02 (s223-EN04): the beam acts' +0x68 timers measured in real LP1 (LP1h, 120 updates / s, frida
+    // work	oolsridak10_trace.py): act 0x17's 180-frame hold 6.02 / 6.06 s, 0x14's 30-frame end wait 1.00 / 1.03 s:
+    // 30 per second = LP2's dt, not dt x 2 (ours ran the beams twice as fast). [consts] beam_frame_scale (default 1).
+    const float dtB = dt * g_d.K("beam_frame_scale", 1.f);
     switch (s.mode) {
     case 4:   // GreenEye2 2026-11-29: LP1 uAk10::actMode4 0x00781AC0 (death)
         StepDeath(s, dt);
@@ -837,11 +955,12 @@ void StepAct(Unit& s, float dt) {
                 if (Finished(u)) {
                     Play(s, 0x39, b30, 0.f, 4);
                     Shell(s, s.act == 0x13 ? "beam 0x32 mode 5 (path 0x00CA6970)" : "beam 0x32 mode 5 (path 0x00CA6A00)", s.aim); Se(s, 0x200004A);
+                    Lp1Ak10FxMuzzle(u); Lp1Ak10FxBeam(u, 5, s.aim); s.beamMode = 5; s.beamT = s.beamArm = 0.f;   // Hive4 (s223-EN04): spawnBeam(5)
                     s.step = s.path ? 2 : 5;
                 }
                 return;
             case 2:
-                s.pathAlong += dt60 * s.pathSpeed;   // LP1 0x00776430: speed x +0x68
+                s.pathAlong += dtB * s.pathSpeed;   // LP1 0x00776430: speed x +0x68 (Hive4: 30 per s, see dtB)
                 while (s.pathAlong > s.pathSeg) {
                     s.pathAlong -= s.pathSeg;
                     s.pathIdx++;
@@ -849,15 +968,17 @@ void StepAct(Unit& s, float dt) {
                     PathSeg(s);
                 }
                 PathPoint(s);
+                if (s.beamMode >= 0) { Lp1Ak10FxBeam(u, s.beamMode, s.aim); BeamHits(s); }   // Hive4: the shell follows +0x2BB0
                 if (Finished(u)) Play(s, 0x39, 0.f, 0.f, 4);   // LP1 re-requests 0x39 every frame (0x00776100)
                 return;
             case 3: s.timer = g_d.K("blend30", 30.f); s.step = 4; // fall through
             case 4:
-                s.timer -= dt60;
+                s.timer -= dtB;
+                if (s.beamMode >= 0) { Lp1Ak10FxBeam(u, s.beamMode, s.aim); BeamHits(s); }   // Hive4
                 if (Finished(u)) Play(s, 0x39, 0.f, 0.f, 4);
                 if (s.timer <= 0.f) s.step = 5;
                 return;
-            case 5: Play(s, 0x3A, b15, 0.f, 4); s.step = 6; return;
+            case 5: Play(s, 0x3A, b15, 0.f, 4); s.step = 6; if (s.beamMode >= 0) { Lp1Ak10FxBeamEnd(u); s.beamMode = -1; } return;   // Hive4: aimHead stops: keep bit 1 off
             case 6: if (Finished(u)) { Play(s, 0, b20, 0.f, 0); EndBusy(s); s.step = 7; } return;
             }
             return;
@@ -895,11 +1016,23 @@ void StepAct(Unit& s, float dt) {
             switch (s.step) {
             case 0: Play(s, 0x38, b30, 0.f, 4); s.busy = true; s.step = 1; return;
             case 1:
-                if (Finished(u)) { Play(s, 0x39, b30, 0.f, 4); Shell(s, "beam 0x32 mode 4", nullptr); Se(s, 0x200004A); s.timer = g_d.K("act17_hold", 180.f); s.step = 2; }
+                if (Finished(u)) {
+                    Play(s, 0x39, b30, 0.f, 4); Shell(s, "beam 0x32 mode 4", nullptr); Se(s, 0x200004A); s.timer = g_d.K("act17_hold", 180.f); s.step = 2;
+                    // Hive4 2026-12-02 (s223-EN04): LP1 aims at the unit's matrix x (0, 200, 5000) (0x0074A1B0), then spawnBeam(4)
+                    Beam17Aim(s, -1.f);
+                    Lp1Ak10FxMuzzle(u); Lp1Ak10FxBeam(u, 4, s.aim); s.beamMode = 4; s.beamT = s.beamArm = 0.f;
+                }
                 return;
             case 2:
-                if (s.timer <= 0.f) { Play(s, 0x3A, b30, 0.f, 4); s.step = 3; return; }
-                s.timer -= dt60;   // LP1 0x00778160: the 180-frame hold counts +0x68
+                if (s.timer <= 0.f) {
+                    Play(s, 0x3A, b30, 0.f, 4); s.step = 3;
+                    if (s.beamMode >= 0) { Lp1Ak10FxBeamEnd(u); s.beamMode = -1; }   // Hive4: aimHead stops
+                    return;
+                }
+                s.timer -= dtB;   // LP1 0x00778160: the 180-frame hold counts +0x68 (Hive4: 30 per s, see dtB)
+                if (s.timer < 0.f) s.timer = 0.f;
+                Beam17Aim(s, 1.f - s.timer / g_d.K("act17_hold", 180.f));   // Hive4: the sweep (LP1 step 2)
+                if (s.beamMode >= 0) { Lp1Ak10FxBeam(u, s.beamMode, s.aim); BeamHits(s); }
                 if (Finished(u)) Play(s, 0x39, 0.f, 0.f, 4);
                 return;
             case 3: if (Finished(u)) { Play(s, 0, b30, 0.f, 0); EndBusy(s); s.step = 4; } return;
@@ -930,8 +1063,25 @@ void StepAct(Unit& s, float dt) {
             if (s.step == 0) { Play(s, mot, bt, (mot == 0xB || mot == 0xC) ? 1.f : 0.f, 4); s.busy = true; s.step = 3; }
             else if (s.step == 3 && Finished(u)) s.step = 4;
             else if (s.step == 4) {
-                SetYaw(u, YawOf(u) + (float)angle * (2.f * kPi / 4096.f));
-                Play(s, 0, 0.f, 0.f, 0);   // LP1 blends 20 frames and re-poses joint 0; the turned pose = idle turned
+                // Hive4 2026-12-02 (s223-EN07): LP1 step 4 turns the root (0x007007D0), re-poses joint 0 by the opposite
+                // turn (0x005C20C0 / 0x005C2200 = LP2 0x004E8610 / 0x004E8750: local = local x Ry((0x1000 - angle)
+                // x 2pi / 4096), all four rows) so the body stays where the turn motion left it, then idle with a
+                // 20-frame blend from that pose. [LP1Test] Ak10TurnBlend=0 = the old switch (no re-pose, blend 0).
+                const float before = YawOf(u);
+                SetYaw(u, before + (float)angle * (2.f * kPi / 4096.f));
+                if (g_turnBlend) {
+                    float w0[3] = {}, w1[3] = {};
+                    JointPos(u, 0, w0);
+                    bool ok = RePoseJoint0(u, (float)angle * (2.f * kPi / 4096.f));
+                    Play(s, 0, b20, 0.f, 0);   // LP1 FUN_005DC390(0, 0, 20.0, 0, speed, 0)
+                    JointPos(u, 0, w1);
+                    s.turnCheck = 2;   // log joint 0's world position after the next two updates (continuity)
+                    memcpy(s.turnW0, w0, sizeof(w0));
+                    if (g_log) DLog("ak10 #%d: turn 0x%03X done: yaw %.1f -> %.1f, joint 0 re-posed %s, idle blend %.0f; joint 0 world (%.0f, %.0f, %.0f)",
+                                    s.id, angle & 0xFFFF, before * 180.f / kPi, YawOf(u) * 180.f / kPi, ok ? "ok" : "FAILED", b20, w0[0], w0[1], w0[2]);
+                } else {
+                    Play(s, 0, 0.f, 0.f, 0);   // the old switch (Ak10 2026-11-03)
+                }
                 EndBusy(s); s.step = 5;
             }
         };
@@ -1171,6 +1321,13 @@ void Step(Unit& s) {
     const unsigned evWas = s.evPrev;
     s.evNew = ev & ~s.evPrev;
     s.evPrev = ev;
+    if (s.turnCheck > 0) {   // Hive4 2026-12-02 (s223-EN07): joint 0's world position after a turn's re-pose
+        float w[3] = {};
+        if (JointPos(u, 0, w) && g_log)
+            DLog("ak10 #%d: after the turn (+%d update): joint 0 world (%.0f, %.0f, %.0f), %.1f cm from before the switch", s.id, 3 - s.turnCheck,
+                 w[0], w[1], w[2], sqrtf((w[0] - s.turnW0[0]) * (w[0] - s.turnW0[0]) + (w[1] - s.turnW0[1]) * (w[1] - s.turnW0[1]) + (w[2] - s.turnW0[2]) * (w[2] - s.turnW0[2])));
+        s.turnCheck--;
+    }
     StepAct(s, dt);
     if (s.dying) { g_steps++; return; }   // GreenEye2: dead: no body contact / foot attacks; the carcass owns +0x19..+0x1B
     if (g_stage == "s223") BodyContact(s, dt * g_d.K("lp1_frame_scale", 2.f));
@@ -1596,6 +1753,14 @@ std::string Lp1Ak10Prefix(const std::string& stage, bool squadOn) {
 }
 
 bool Lp1Ak10Active() { return g_active.load() && g_count.load() > 0; }
+int Lp1Ak10Units(void** out, int max) {   // Hive4 2026-12-02
+    if (!g_active.load()) return 0;
+    int n = 0;
+    AcquireSRWLockShared(&g_uLock);
+    for (int i = 0; i < g_count.load() && i < 4 && n < max; i++) if (g_u[i].unit && !g_u[i].killed) out[n++] = g_u[i].unit;
+    ReleaseSRWLockShared(&g_uLock);
+    return n;
+}
 
 void Lp1Ak10Install() {
     static bool done;
@@ -1606,6 +1771,7 @@ void Lp1Ak10Install() {
     g_log = GetPrivateProfileIntW(L"LP1Test", L"Ak10Log", 1, ini.c_str()) != 0;
     g_pause = GetPrivateProfileIntW(L"LP1Test", L"Ak10Pause", 1, ini.c_str()) != 0;
     g_trace = GetPrivateProfileIntW(L"LP1Test", L"Ak10Trace", 0, ini.c_str()) != 0;
+    g_turnBlend = GetPrivateProfileIntW(L"LP1Test", L"Ak10TurnBlend", 1, ini.c_str()) != 0;   // Hive4 (s223-EN07)
     g_shells = GetPrivateProfileIntW(L"LP1Test", L"Ak10Shells", 1, ini.c_str()) != 0;
     g_contact = GetPrivateProfileIntW(L"LP1Test", L"Ak10Contact", 1, ini.c_str()) != 0;
     g_foot = GetPrivateProfileIntW(L"LP1Test", L"Ak10FootShapes", 1, ini.c_str()) != 0;   // Crumble2 2026-11-26
@@ -1615,11 +1781,14 @@ void Lp1Ak10Install() {
         GetPrivateProfileStringW(L"LP1Test", L"Ak10VolumeScale", L"0.5", b, 32, ini.c_str()); g_volumeScale = (float)_wtof(b);
     }
     BodyDataInit();
+    BeamDataInit();   // Hive4 2026-12-02
+    g_beamHits = GetPrivateProfileIntW(L"LP1Test", L"Ak10BeamHits", 1, ini.c_str()) != 0;
     g_armour = GetPrivateProfileIntW(L"LP1Test", L"Ak10Armour", 1, ini.c_str()) != 0;
     g_death = GetPrivateProfileIntW(L"LP1Test", L"GreenEyeDeath", 1, ini.c_str());   // GreenEye2 2026-11-29 (see DeathHere)
-    g_se = GetPrivateProfileIntW(L"LP1Test", L"Ak10Se", 1, ini.c_str()) != 0;
+    g_se = GetPrivateProfileIntW(L"LP1Test", L"Ak10Se", 0, ini.c_str()) != 0;   // Hive4 2026-12-02: default 0 (effects, not SEs)
     g_clear = GetPrivateProfileIntW(L"LP1Test", L"Ak10Clear", 1, ini.c_str()) != 0;
     Lp1MissionAddHook(&kHook);
+    Lp1Ak10FxInstall();   // Hive4 2026-12-02: stomp / rear / beam / foot effects + foot SE (lp1_ak10fx.cpp)
     AreaExitAddHook(&AreaExit, "lp1_ak10");   // LiveUnit 2026-11-30
     if (!g_on) { Log("lp1 ak10: off ([LP1Test] Ak10=0): s223 uses the timed 13/13 stand-in"); return; }
     g_patched = PatchVtable();
@@ -1663,6 +1832,7 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
     }
     j["contact_scale"] = g_contactScale; j["volume_scale"] = g_volumeScale;
     if (args.size() >= 3 && _stricmp(args[1].c_str(), "death") == 0) g_death = atoi(args[2].c_str());   // GreenEye2 test switch
+    if (args.size() >= 2 && _stricmp(args[1].c_str(), "fx") == 0) return Ak10FxStatus();   // Hive4 2026-12-02 (lp1_ak10fx.cpp)
     j["deaths"] = (double)g_deaths; j["death_mode"] = (double)g_death; j["death_here"] = DeathHere();   // GreenEye2
     j["lunge_staggers"] = (double)g_staggers; j["hit_reactions"] = HitReactionsLp1() ? "LP1" : "LP2";   // Tough4
     {
