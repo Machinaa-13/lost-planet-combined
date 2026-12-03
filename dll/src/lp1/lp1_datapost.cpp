@@ -6,7 +6,8 @@
 // 0x0671xxxx (uOm71xx: data posts) outline style 3 (+0xCEE mOutlineFilterUniqueId = FUN_007E5600(3) = 3 * 64 + 1 = 193).
 // The uCharacter ctor 0x009AB1F0 leaves the id at -1 (= no outline). On LP1 stages each mission frame puts uOm71xx
 // units back to -1 (+0xCEE, and +0xCE6 Org, so FUN_009ADF20's clear rule can't bring 193 back). LP2 chapters keep it.
-// [LP1Test] Lp1DataPostOutline=0 (1 = keep LP2's outline).
+// [LP1Test] Lp1DataPostOutline=0 (1 = keep LP2's outline). [Feel] ObjectiveMarkers=1 (the V1 "objective markers" Modern
+// feel toggle; default 0 = LP1) also keeps it: the outline is LP2's objective marker. Both read at every LP1 stage load.
 //
 // Not done (Map223.md): LP1's post also glows amber (lit cap and panels: LP1's om7100xx effects, sl_OM om710001..13);
 // ours keeps LP2's blue lamp effect. The textures are not it: LP1's om7100 BM / MM average the same as LP2's
@@ -51,8 +52,14 @@ void OnFrame(const char*, double, float) {
         }
     }
 }
+void ReadIni() {
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    g_outline = GetPrivateProfileIntW(L"LP1Test", L"Lp1DataPostOutline", 0, ini.c_str()) ||
+                GetPrivateProfileIntW(L"Feel", L"ObjectiveMarkers", 0, ini.c_str());
+}
+void OnLoad(const char*) { ReadIni(); }
 void OnUnload(const char*) { g_logged = false; }
-const Lp1StageHook kHook = {"map223: LP1 data posts", nullptr, nullptr, OnFrame, nullptr, OnUnload};
+const Lp1StageHook kHook = {"map223: LP1 data posts", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 
 }  // namespace
 
