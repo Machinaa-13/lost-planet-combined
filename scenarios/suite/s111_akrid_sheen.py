@@ -70,6 +70,15 @@ def run(s):
     s.number("lp2_ak01_materials", -1 if hits is None else len(hits))
     s.check("no material with LP2's own ak01 words left (LP1's sheen words instead)", hits == [], hits=hits and
             ["0x%08X" % a for a in hits[:4]])
+    # the light half is env_mod's (a --manual install step): judged only once this copy's s111 env data has it
+    rep = os.path.join(ROOT, "game", s.copy, "nativePC", "lpc", "s111", "env", "env_report.json")
+    try:
+        env_new = "OBJ_LightSpec" in open(rep, "rb").read().decode("latin1")
+    except OSError:
+        env_new = False
+    s.number("env_mod_spec_sun_data", int(env_new))
+    if not env_new:
+        return   # (env_mod.py --stage s111 --area aArea_1_08 not installed in this copy yet: light checks skipped)
     us = s.call("lights", "units", "uInfiniteLight").get("units") or []
     spec = diff = rig = 0
     for line in us:
