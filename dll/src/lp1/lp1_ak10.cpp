@@ -38,6 +38,7 @@
 #include "../dev/cheats.h"  // Ghost 2026-11-06: notarget
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include "lp1_teng.h"       // Tough4: HostRule (EnemyHitReactions)
+void Lp1AkridKnockVolume(double seconds);   // lp1_akreact.cpp (Foes)
 #include "lp1_greeneye.h"   // GreenEye2 2026-11-29: Lp1ToughGeState (death only at stage 2)
 #include "lp1_ak10fx.h"      // Hive4 2026-12-02: stomp / rear / beam / foot effects (s223-EN04 / EN05)
 #include <atomic>
@@ -511,6 +512,7 @@ void Attack(Unit& s, const char* what, DWORD lp1Data, const float* from, const f
          s.id, what, lp1Data, kind, radius < 0.f ? "data" : std::to_string((int)radius).c_str(), from[0], from[1], from[2], to[0], to[1], to[2],
          r[0], r[1], r[2], DistToPlayer(s.unit) / 100.f, sh ? "LP2 shell 0x05A30000" : (g_shells ? "spawn FAILED" : "off (Ak10Shells=0)"), sh);
     if (sh) g_attackSeq++;
+    if (sh && lp1Data == 0x00CA4188) Lp1AkridKnockVolume(1.0);   // Foes 2026-12-02: LP1's Akrid don't react to it (lp1_akreact.cpp)
 }
 // test volumes (door "mission ak10 strike <kind> <p7> <radius|-1> <dx> <dy> <dz> [data]"): owned by the first
 // Green Eye host, centred on you + (dx, dy, dz) cm, LP1 data 0x00CA4288 (lunge) unless given. Game thread (OnFrame).
@@ -1599,6 +1601,7 @@ void DoStrike(const StrikeReq& r) {
     UnitLife(me, &life);
     u8* sh = SpawnShellRaw(owner, at, at, d, r.kind, r.p7, r.radius);
     if (sh) g_attackSeq++;
+    if (sh && r.data == 0x00CA4188) Lp1AkridKnockVolume(1.0);   // Foes 2026-12-02: as Attack()
     char b[240];
     _snprintf_s(b, _TRUNCATE, "ak10: test strike kind %d p7 %d radius %.0f data 0x%08lX at you + (%.0f, %.0f, %.0f): shell %p, your life %.0f",
                 r.kind, r.p7, r.radius, r.data, r.off[0], r.off[1], r.off[2], sh, life);

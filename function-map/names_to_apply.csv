@@ -102882,8 +102882,25 @@ address,kind,namespace,name,confidence,evidence
 0x00df52c0,function,uShell01,havokContact,high,"Sound12 2026-12-02: vfunc_35, thiscall (contact, a2) RET 8: contact count +0x14F0; SH_COMMON 299 + n bounce SE by shell type"
 0x00dfabd0,function,uShell01,explode,high,"Sound12 2026-12-02: vfunc_111, thiscall (char) RET 4: the blast (effect hit_sh01_*_explosion0); 0 from vfunc_109 (timer), 1 from vfunc_110"
 0x01613e78,label,uShell01H,vftable,high,Sound12 2026-12-02: the hand grenade shell (LP1 uWp08 grenades made as uWp15)
+0x009c9ed0,function,uCharacterBase,freezeStep,medium,"Foes 2026-12-02: twin of LP1 0x007031B0; counts the freeze work (+0x1D88) timer +0x64 by unit dt; at 0 (and +0x80 == 0) zeroes the 8 motion-layer speeds +0x2C8 + 0x100 i, vfunc_69(4, 0), +0xCC0 |= 8; kind 1 ramps the speeds down; door memwatch on uAk40 +0x2C8"
+0x00a6e340,function,uAk40,armDeathFreeze,medium,"Foes 2026-12-02: twin of LP1 0x0079F500: dying call (vtable +0x50C), status bit 4, freeze work +0x44 1200 / +0x64 +0x68 210 / +0x40 +0x48 +0x6C 0; called by uAk40's death act steps 1 / 2"
+0x00c77c10,function,uWeapon,reloadBegin,high,"Sound12 2026-12-02: vfunc_344 (twin of LP1 0x008430A0): mReloadTimer from data +0x36, slot 0x624/0x640/0x5A0/0x5BC; MG uWp30::vfunc_468 asks WP_10 11 inside it; thiscall, plain RET"
+0x00cd0d80,function,uWp30,seReload,medium,"Sound12 2026-12-02: vfunc_468: WP_10 request 11 at the gun (sPlanet2Sound::playSeAt), called from uWeapon::vfunc_344"
+0x00577190,function,sSound,seParamScale,high,"Sound12 2026-12-02: thiscall (res, req, owner, float v, byte, dB flag) RET 0x18 -> queueSe type 5 sub 2: voice +0x78 volume x v (0x0057D910)"
+0x00577110,function,sSound,seParamVolume,high,"Sound12 2026-12-02: as 0x00577190, sub 1: voice +0x78 = v (dB -> linear when the flag is set)"
+0x0057d910,function,sSound,applySeParam,high,"Sound12 2026-12-02: type-5 parameter subs: 0 position, 1 volume set, 2 volume x, 3 base volume x, 4..6 +0x84, 7..9 +0x8C ..."
+0x00b67ef0,function,uVs04,seArmorHit,medium,"Sound12 2026-12-02: vfunc_745 (twin of LP1 uVitalSuit slot 585): class bank request 0x7D at joint 0x37; thiscall (point), RET 4"
 0x005cdd90,function,uEffect,historyInitMode2,high,"Cine9 2026-12-02: type-1 history mode 2 init (initParticleType1 case 2): same as LP1 0x004E3920 + draw +0x1B0 (base, rand) -> particle +0x80 anchor time (0 = forever; flag +0x12 = 0/1, 2 = detached)"
-0x005e5eb0,function,uEffect,historyUpdateMode2,high,"Cine9 2026-12-02: type-1 history mode 2 per tick (0x005DD650 case 2): same as LP1 0x004E99D0 (quadratic pull of the history toward the end point x scale +0x140 through the matrix +0x80; flag 2 = plain history)"
+0x005e5eb0,function,uEffect,historyUpdateMode2,high,Cine9 2026-12-02: type-1 history mode 2 per tick (0x005DD650 case 2): same as LP1 0x004E99D0 (quadratic pull of the history toward the end point x scale +0x140 through the matrix +0x80; flag 2 = plain history)
 0x005dd650,function,uEffect,updateParticleType1,medium,"Cine9 2026-12-02: type-1 particle per-tick update; history mode switch at particle +0xE: 0 0x005E5950, 1 0x005E5B60, 2 0x005E5EB0, 3 0x005E6780, 4 0x005E6970, 5 sub-modes, 6 0x005E6CC0"
 0x0046c5c0,function,uRadialBlurFilter,draw,medium,"Cine9 2026-12-02: vfunc_09 (thiscall, 1 arg, RET 4); skipped by lp1_demopost.cpp while an LP1 demo's own radial blur pass draws"
 0x004677e0,function,uTVNoiseFilter,draw,medium,"Cine9 2026-12-02: vfunc_09 (thiscall, 1 arg, RET 4): mask UV = screen / TVMask size, scanline size / alpha in the block [6] / [7]; while on, the frame comes back at half height (row pairs equal); skipped by lp1_demopost.cpp during LP1 demos"
+0x00936090,function,cThinkScript,runTable,high,"Foes2 2026-12-03: twin of LP1 cThinkScript::run 0x006D05C0; thiscall (ctx; a, unit, table) RET 0xC; WAITT on mTrueDeltaTime"
+0x009361a0,function,cThinkScript,runTablePair,high,"Foes2 2026-12-03: twin of LP1 0x006D06F0: main table, then the pre table on ops 8 / 0x1F / 0x26 / 0x27 (both through 0x00936090)"
+0x00934f50,function,cThinkScript,evalCondition,high,Foes2 2026-12-03: 0x70000000.. register / random conditions here; < 0x70000000 -> think vtable +0x78 (slot 30)
+0x0090d6f0,function,cThink,targetWithin3D,high,"Foes2 2026-12-03: condition 0x6000001C (LP1 0x006C42C0): target within arg cm, 3D; stdcall (unit, dist) ECX = think"
+0x0090d870,function,cThink,targetWithinY,high,Foes2 2026-12-03: condition 0x6000001D (LP1 0x006C4350)
+0x00903de0,function,cThink,withinOfInitPos,high,Foes2 2026-12-03: condition 0x60000062 = LP1 0x60000060 (0x006C4B30): unit within arg cm of mInitPos +0xC50
+0x00959a60,function,cThinkEmAk0B,condTargetNear2,high,Foes2 2026-12-03: class condition 2: target within const + arg (models 0xB / 0x8B 700; LP1 0x006E6970 600)
+0x00959b60,function,cThinkEmAk0B,condTargetNear3,high,Foes2 2026-12-03: class condition 3 (0xB 900; LP1 0x006E6A90 750)
+0x00959c60,function,cThinkEmAk0B,condTargetNear4,high,Foes2 2026-12-03: class condition 4 (0xB 600; LP1 0x006E6B90 450)

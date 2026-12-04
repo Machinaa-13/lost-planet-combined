@@ -99,9 +99,18 @@ struct Json {
             break;
         }
     }
+    // length of a valid UTF-8 sequence at v[i], else 0 (MissionDiff 2026-12-02)
+    static size_t utf8len(const std::string& v, size_t i) {
+        unsigned char c = (unsigned char)v[i];
+        size_t n = (c >= 0xF0 && c <= 0xF4) ? 4 : (c >= 0xE0 && c <= 0xEF) ? 3 : (c >= 0xC2 && c <= 0xDF) ? 2 : 0;
+        if (!n || i + n > v.size()) return 0;
+        for (size_t k = 1; k < n; k++) if (((unsigned char)v[i + k] & 0xC0) != 0x80) return 0;
+        return n;
+    }
     static void quote(std::string& out, const std::string& v) {
         out += '"';
-        for (unsigned char c : v) {
+        for (size_t i = 0; i < v.size(); i++) {
+            unsigned char c = (unsigned char)v[i];
             switch (c) {
             case '"': out += "\\\""; break;
             case '\\': out += "\\\\"; break;
@@ -110,7 +119,11 @@ struct Json {
             case '\t': out += "\\t"; break;
             default:
                 if (c < 0x20) { char b[8]; _snprintf_s(b, _TRUNCATE, "\\u%04x", c); out += b; }
-                else out += (char)c;
+                else if (c < 0x80) out += (char)c;
+                else if (size_t n = utf8len(v, i)) { out.append(v, i, n); i += n - 1; }
+                // MissionDiff 2026-12-02 (Sound12): a byte that is not valid UTF-8 (a game string read from freed
+                // memory) made the whole door answer unreadable (json.loads): it becomes U+FFFD
+                else out += "\\ufffd";
             }
         }
         out += '"';

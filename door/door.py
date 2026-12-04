@@ -55,7 +55,17 @@ def call(cmd, *args, instance=None, agent=None, timeout=60.0, **opts):
             if not chunk:
                 break
             buf += chunk
-    return json.loads(buf.decode("utf-8")) if buf else {"ok": False, "error": "no answer"}
+    return decode_answer(buf) if buf else {"ok": False, "error": "no answer"}
+
+
+def decode_answer(buf):
+    """one answer line -> dict. Event text can carry bytes that are not UTF-8 (a game string read from memory: the
+    tracer's effect names before MissionDiff 2026-12-02): such bytes become U+FFFD instead of failing the whole answer
+    (a tour's event drain used to die on one bad byte)"""
+    try:
+        return json.loads(buf.decode("utf-8"))
+    except UnicodeDecodeError:
+        return json.loads(buf.decode("utf-8", "replace"))
 
 
 # ---------------------------------------------------------------- wait (Clock 2026-11-06)
