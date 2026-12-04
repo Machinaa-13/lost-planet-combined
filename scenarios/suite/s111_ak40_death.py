@@ -76,4 +76,20 @@ def run(s):
     e1 = [e for e in fx if "ak15e1" in str(e.get("efl", "")) + str(e.get("path", ""))]
     s.check("LP1's death step 3 effect ak15e1 group 1 once (LP1 0x007A19E0 step 3)", len(e1) == 1, n=len(e1),
             names=sorted({str(e.get("efl") or e.get("path")) for e in fx})[:12])
+    # Foes3 2026-12-04: the ice carcass uOm4023 with LP1's ice values (LP1n read: mIceTransparency 0.3, mNormalWrap 2.8;
+    # LP2's own 0.7 / 1.0 drew it opaque chalk white). lp1_ak40.cpp CarcassLook.
+    c, t1 = None, time.time()
+    while time.time() - t1 < 8 and not c:
+        cc = s.units("--class", "uOm4023", "--raw", "--kind", "all")
+        c = cc[0] if cc else None
+        s.sleep(0.2)
+    s.check("ice carcass uOm4023 made", c is not None)
+    if c:
+        ca = int(c["addr"], 16)
+        s.sleep(0.5)
+        fw = s.read("@0x%X:u32" % (ca + 0x1D88)) or 0
+        tr = s.read("@0x%X:f32" % (fw + 0x6C)) if fw else None
+        nw = s.read("@0x%X:f32" % (ca + 0x1EE8))
+        s.check("carcass ice transparency 0.3 (LP1 mIceTransparency; LP2 0.7)", tr is not None and abs(tr - 0.3) < 0.01, value=tr)
+        s.check("carcass normal wrap 2.8 (LP1 mNormalWrap; LP2 1.0)", nw is not None and abs(nw - 2.8) < 0.01, value=nw)
     s.cleanups.append(lambda: s.call("mission", "close"))
