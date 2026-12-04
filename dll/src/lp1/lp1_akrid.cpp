@@ -447,6 +447,16 @@ std::string Lp1AkridTables() {
     if (GetPrivateProfileIntW(L"LP1Test", L"Lp1AkridModels", 1, ini.c_str()) && TableExists(nests)) out = nests;
     if (GetPrivateProfileIntW(L"LP1Test", L"Lp1AkridAk0B", 0, ini.c_str()) && TableExists(ak0b))
         out += (out.empty() ? "" : ";") + std::string(ak0b);
+    // Lumen12 2026-12-02: LP1's Akrid sheen (lp1_akspec.py: LP1's specular / fresnel / reflection words + LP1's
+    // neutral reflection cube in LP2's own Akrid models; LP2's fresnel bias >= 1 drew no specular at all). The nest
+    // table (ak65 -> the LP1 nest with the cube) goes FIRST, only with the LP1 nests on, so it wins on that key.
+    const char* spec = "lpc\\akrid\\redirect_lp1_akspec.txt";
+    const char* specNest = "lpc\\akrid\\redirect_lp1_akspec_nest.txt";
+    if (GetPrivateProfileIntW(L"LP1Look", L"AkridLp1Spec", 1, ini.c_str())) {
+        if (TableExists(spec)) out += (out.empty() ? "" : ";") + std::string(spec);
+        if (GetPrivateProfileIntW(L"LP1Test", L"Lp1AkridModels", 1, ini.c_str()) && TableExists(specNest))
+            out = std::string(specNest) + ";" + out;
+    }
     return out;
 }
 

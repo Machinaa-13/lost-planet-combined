@@ -27,6 +27,11 @@ HOLD_TO_SET_END = os.environ.get("LP1FX_HOLD", "1") == "1"   # Cine2 2026-11-24 
 OFFSET_JOINTS = os.environ.get("LP1FX_OFFSET_JOINTS", "d22x00_07_h,d22x00_41_h")
 # Cine9 2026-11-29: steady lamps (see held_static); LP1FX_HOLD_STATIC=0 = the old blinking envelope
 HOLD_STATIC = os.environ.get("LP1FX_HOLD_STATIC", "1") == "1"
+# Lumen10 2026-12-02: glare halo for LP1 type-13 elements in the glare pass (see the element loop)
+GLARE_HALO = os.environ.get("LP1FX_GLARE_HALO", "1") == "1"
+GLARE_K = float(os.environ.get("LP1FX_GLARE_K", "0.04"))   # head width (cm) -> sprite size (m) x 4: f1331 checked
+GLARE_ALPHA = float(os.environ.get("LP1FX_GLARE_ALPHA", "2.0"))
+GLARE_SEQ = int(os.environ.get("LP1FX_GLARE_SEQ", "11"))
 # Cine9 2026-11-29: d22x06's lightning (efc-kaminari records, 6 strikes in the city view f607-804) = big type-2 sky-flash
 # quads living 4-6 ticks, glow sprites, a 605 m warm point light (LP1 f642: it lights the far mountains tan too) and in
 # 50_s the bolt itself (a type-1 trail, build mode 2, head 100 m: not ported). lp1_effects drops the quads as
@@ -150,6 +155,33 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                     els.append(e3)
                     kept.append((k_inst, e3))
                     by_joint.setdefault(max(joints[k_inst], 0), []).append(e3)
+                # Lumen10 2026-12-02 (visor glare): LP1 type 13 with its occlusion byte (+0x158) also goes into LP1's glare
+                # pass (global +0x8A34), which spreads it into a soft halo before the tone map; LP2 has no such pass, so
+                # the element gets a soft additive glow sprite at the same place (lp8100's round cell, GLARE_SEQ) of
+                # 4 x its head width (GLARE_K: cm -> m) in the element's colour, alpha x GLARE_ALPHA (d22x00 f1331 visor lamps).
+                lp1e = s.elements[inst["elem"]]
+                # Lumen10 2026-12-02: a type-13 lamp trail that emits forever (cycles / pause 0) holds like Cine9's
+                # held_static lamps (its LP1 fade 'hold 2 + out 2' blinked the 07_h visor halo, demo_visor_glow)
+                if lp1e.type == 13 and el2.kinds[1] == 1 and el2.blocks[2] and len(el2.blocks[2]) >= 0x10 and \
+                        struct.unpack_from("<H", el2.blocks[0], 0xAC)[0] == 0 and struct.unpack_from("<H", el2.blocks[0], 0xB4)[0] == 0:
+                    env3 = bytearray(el2.blocks[2])
+                    L.setf(env3, 0x004, "HH", 0xFFFF, 0)
+                    env3[0xE] &= 0xFE
+                    el2.blocks[2] = bytes(env3)
+                    rep["held_static"] = rep.get("held_static", 0) + 1
+                if GLARE_HALO and lp1e.type == 13 and lp1e.b[lp1e.o + 0x158]:
+                    v = struct.unpack_from("<I", el2.blocks[1], 0x48)[0]
+                    col = bytes(((v >> 16) & 255, (v >> 8) & 255, v & 255, min(255, int(((v >> 24) & 255) * GLARE_ALPHA))))
+                    hw = lp1e.f(0x130, "f")
+                    try:
+                        e4, _ = cv.element(inst, lp1e, world_pos=False, force_sprite=dict(colour=col, seq=GLARE_SEQ, size=hw * GLARE_K))
+                    except Exception as ex:   # noqa: BLE001
+                        e4 = None; why["glare halo: %s" % ex] = why.get("glare halo: %s" % ex, 0) + 1
+                    if e4:
+                        blk4 = bytearray(e4.blocks[0]); L.setf(blk4, 0, "I", 0xFFFFFFFF); e4.blocks[0] = bytes(blk4)
+                        els.append(e4); kept.append((k_inst, e4))
+                        by_joint.setdefault(max(joints[k_inst], 0), []).append(e4)
+                        rep["glare_halos"] = rep.get("glare_halos", 0) + 1
             else:
                 why[w] = why.get(w, 0) + 1
         base = esl.split(B)[-1]

@@ -365,6 +365,11 @@ class Templates:
 # ------------------------------------------------------------------ element conversion
 # Tex 2026-11-08: lamp flares as small soft glows (Converter.FLARE_*); LP1FX_FLARE_TEX=0 = the earlier flares
 FLARE_TEX = os.environ.get("LP1FX_FLARE_TEX", "1") != "0"
+# Lumen11 2026-12-02: LP1's type-7 flares are screen-space (uEffectEdit draw case 7 0x004F5B00): every sub-sprite is
+# written (the ghosts too, tpos = their place on the line light -> mirrored point) with an fx.txt 'flare' line; lp1_fx.cpp
+# sizes / places / fades them per frame like LP1 ([LP1Test] FxFlareScreen). LP1FX_FLARE_SCREEN=0 = Tex's world sprites at
+# the light only.
+FLARE_SCREEN = os.environ.get("LP1FX_FLARE_SCREEN", "1") != "0"
 SOFT_PARTICLES = os.environ.get("LP1FX_SOFT", "1") != "0"   # test switch: LP1FX_SOFT=0 turns LP2's soft particles off
 TYPE9_SCALE = 2.0
 # Flake 2026-11-25: LP1 type-9 flakes get LP2's soft-particle byte (draw +0x38) so they fade where they meet geometry and
@@ -389,6 +394,8 @@ TRAILS_AS_SPRITES = False   # Flake2 2026-11-06: LP1 type 1 trails (ribbons) are
 #   mode parameters (modes 1..6). s111's waterfalls (s11106) and drips (s11103) are LP1 mode-0 trails.
 # LP1FX_TRAILS=0 = the old behaviour (trails skipped).
 TRAILS_LP2 = os.environ.get("LP1FX_TRAILS", "1") != "0"
+TYPE13_TRAIL = os.environ.get("LP1FX_TYPE13", "1") != "0"
+GLARE_CONE_SKIP = os.environ.get("LP1FX_GLARE_CONE", "1") != "0"   # Lumen10 2026-12-02 (type 14 view cone)   # Lumen10 2026-12-02: LP1 type 13 drawn as its type-1 trail
 TRAIL_BLOCK = 0x1C0
 # Cine9 2026-12-02: LP1 trail build mode 2 (init 0x004E3920, per tick 0x004E99D0) = LP2 history mode 2 (init
 # 0x005CDD90, per tick 0x005E5EB0), the same code: the history shifts one point a tick from the particle, and each
@@ -398,7 +405,8 @@ TRAIL_BLOCK = 0x1C0
 # d22x06_50_s (lightning) is one: 2 points, head 150 m below the emitter, head width 100 m -> 10 cm tail, the
 # jagged bolt is the lp8100 texture cell. LP1FX_TRAIL2 = demo (default: cut-scene sets only, cv.demo_sets) | all
 # (stage sets too: s223 lamp glows, s111 hive, s123, ak1040) | 0 (skipped as before).
-TRAIL2 = os.environ.get("LP1FX_TRAIL2", "demo")
+# Lumen10 2026-12-02: default all (s223 / s111 stage sets checked in game; static beams: lp1_fxtypes.trail_mode2_fixed)
+TRAIL2 = os.environ.get("LP1FX_TRAIL2", "all")
 # Cine9 2026-12-02 (d22x06 bolt colour): LP1 blend SRC_COLOR / ONE = out = src.rgb x src.rgb + dst (the element colour
 # x texture, squared: (255, 210, 192) x a white bolt cell -> orange-red, white where it clips). LP2 index 2 names the
 # same D3D blend, but our bolt came out pale pink-white. LP1FX_SRCCOLOR = demo (cut-scene sets) | all: such elements
@@ -527,6 +535,8 @@ class Converter:
         return (cx, min(ys), cz), r, 0.0, max(ys) - min(ys)
 
     def texture(self, path):
+        if path and getattr(self, "tex_lit", None) and path in self.tex_lit:   # Lumen10 2026-12-02: footprints
+            return self.texture_print_lit(path, self.tex_lit[path])
         lp2 = PREFIX + path
         if path and path not in self.done_files:
             self.done_files.add(path)
@@ -542,6 +552,52 @@ class Converter:
                 self.write(lp2 + ".tex", data)
                 self.resources.append(("rTexture", lp2))
         return lp2 if path else ""
+
+    def texture_print_lit(self, path, pm_path):
+        """Lumen10 2026-12-02: LP1 lights its footprints (hm__10 / hm__51, lp0100_BM print cells) through the _PM map
+        (tangent-space normal in RGB, depth in alpha) with the scene's lights; LP2's oriented quad is unlit, so the
+        prints were a flat grey that barely showed on the snow. This bakes the relief: each print texel x
+        (hemisphere(N) + sun x max(0, N.L)) / the same for a flat texel, with s104's LP1 light balance (hemisphere ~0.5,
+        sun 1.0 at 38 degrees elevation; LP1's real direction turns with the print, a fixed one from the toe-left side
+        here). Flat snow keeps its colour; the print's walls facing away go darker, the lit rims brighter. One mip
+        (the prints are small on screen). PRINT_LIT=0 = the plain texture."""
+        lp2 = PREFIX + path + "_lit"
+        key = path + "|lit"
+        if key in self.done_files:
+            return lp2
+        self.done_files.add(key)
+        import lp1_texdec as TD
+        d, pm = self.find(T_TEX, path), self.find(T_TEX, pm_path)
+        if d is None or pm is None:
+            self.report["warnings"].append("print lighting: texture not found (%s / %s)" % (path, pm_path))
+            return self.texture(path) if path not in self.tex_lit else (PREFIX + path)
+        w, h = struct.unpack_from("<HH", d, 12)
+        o = struct.unpack_from("<I", d, 0x28)[0]
+        bm = bytearray(TD.decode("DXT5", w, h, d[o:o + w * h]))
+        pw, ph = struct.unpack_from("<HH", pm, 12)
+        po = struct.unpack_from("<I", pm, 0x28)[0]
+        el_, az = math.radians(PRINT_SUN_ELEV), math.radians(PRINT_SUN_AZ)
+        Lx, Ly, Lz = math.cos(el_) * math.cos(az), math.cos(el_) * math.sin(az), math.sin(el_)
+        flat = PRINT_HEMI + PRINT_SUN * Lz
+        x0, x1, y0, y1 = PRINT_CELLS
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                q = po + 4 * ((y * ph // h) * pw + x * pw // w)
+                bb, gg, rr = pm[q], pm[q + 1], pm[q + 2]          # A8R8G8B8 stored B G R A
+                nx, ny, nz = rr / 127.5 - 1.0, gg / 127.5 - 1.0, bb / 127.5 - 1.0
+                L_ = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+                nx, ny, nz = nx / L_, ny / L_, nz / L_
+                sh = PRINT_HEMI * (0.5 + 0.5 * nz) + PRINT_SUN * max(0.0, nx * Lx + ny * Ly + nz * Lz)
+                f = max(0.5, min(1.3, sh / flat))
+                i = 4 * (y * w + x)
+                for c in range(3):
+                    bm[i + c] = min(255, int(bm[i + c] * f + 0.5))
+        body = TD.encode_dxt5(w, h, bytes(bm))
+        hdr = bytearray(b"TEX" + bytes(1)) + struct.pack("<IIIII", 0x87, 2 | (1 << 4) | (1 << 9) | (w << 17), h | (1 << 13),
+                                                         lp1_tex.FMT_DXT5_COLOUR, 0x18)
+        self.write(lp2 + ".tex", bytes(hdr) + body)
+        self.resources.append(("rTexture", lp2))
+        return lp2
 
     def texture_white(self, path):
         """Flake4 2026-11-08: the texture with every DXT5 block's colour set to white (alpha kept): LP1 elements drawn
@@ -622,18 +678,25 @@ class Converter:
         for k in range(min(b[el.o + 0x100], el.f(0x9C, "I") // 0x20)):
             q = el.extra2 + 0x20 * k
             col, seq, scale, tpos = b[q:q + 4], b[q + 4], R(b, q + 8, "f"), R(b, q + 0xC, "f")
-            if tpos > 0.2 or scale <= 0:
+            if (tpos > 0.2 and not FLARE_SCREEN) or scale <= 0:
                 continue
             efa = self.efa(el.efa) if el.efa else None
+            streak = False
             if FLARE_TEX and efa and seq < len(efa.seqs) and efa.seqs[seq]:
                 rw, rh = efa.rects[efa.seqs[seq][0][0]][2:4]
-                if rh and rw / rh >= self.FLARE_MAX_ASPECT or rw and rh / rw >= self.FLARE_MAX_ASPECT:
+                streak = bool(rh and rw / rh >= self.FLARE_MAX_ASPECT or rw and rh / rw >= self.FLARE_MAX_ASPECT)
+                # Lumen11 2026-12-02: screen-space flares keep the streaks (LP1 draws them in pixels, nothing cuts them)
+                if not FLARE_SCREEN and (rh and rw / rh >= self.FLARE_MAX_ASPECT or rw and rh / rw >= self.FLARE_MAX_ASPECT):
                     self.report.setdefault("flare_streaks_dropped", 0)
                     self.report["flare_streaks_dropped"] += 1
                     continue
             k = self.FLARE_K_TEX if FLARE_TEX else self.FLARE_K
             e2, _ = self.element(inst, el, force_sprite=dict(colour=col, seq=seq, size=scale * k))
             if e2:
+                if FLARE_SCREEN:   # Lumen11 2026-12-02: el scale tpos fade (+0x114) edge (+0x104) occlusion (+0x118 ? +0x11C) light
+                    occ = el.f(0x11C, "f") if b[el.o + 0x118] else 0.0
+                    e2.lp1_flare = (scale, tpos, el.f(0x114, "f"), el.f(0x104, "f"), occ,
+                                    struct.unpack_from("<3f", e2.blocks[0], 0x30), int(streak))
                 out.append(e2)
         return out
 
@@ -715,6 +778,15 @@ class Converter:
         ray = t == 6 and trail_sprite
         if trail_sprite:
             t = 1
+        if t == 14 and GLARE_CONE_SKIP and not force_sprite and 0.0 < el.f(0x170, "f") < math.pi:
+            # Lumen10 2026-12-02: LP1 type 14 = type 2 + a 0x10 glare block at +0x170 (view cone, distance, occlusion):
+            # alpha x (1 - 2 acos(view . quad axis) / cone), nothing past it. s223's 44 lamp quads (s22301 / s22304)
+            # have cone 1.71 rad: seen from the corridors (90 degrees off their axis) LP1 draws nothing, ours drew them
+            # as always-on sprites = the big white glows over v06 / v07 (real LP1: a thin lamp line). LP2's sprites
+            # have no such fade, so they are left out (LP1FX_GLARE_CONE=0 = drawn as before).
+            return None, "type 14 glare quad with LP1's view-cone fade (%.0f degrees): not drawn" % math.degrees(el.f(0x170, "f"))
+        if t == 13 and TYPE13_TRAIL and not force_sprite:   # Lumen10 2026-12-02: LP1 type 13 = type 1 + a 0x20 glare block (init / tick are
+            t = 1                      # type 1's, Puff2): its trail as type 1 (the glare-pass halo: lp1_demo_fx GLARE_HALO)
         trails_lp2 = TRAILS_LP2 and not trail_sprite
         if t not in (0, 9, 1, 2, 12, 14) + PT.TYPES and not force_sprite:   # Puff 2026-11-24: + PT.TYPES
             return None, "type %d" % t
@@ -725,7 +797,7 @@ class Converter:
             # rainbow ribbon. REFRACT_WHITE draws it as colour x the cell's alpha instead (texture_white)
             return None, "type 1 trail with LP1's refraction technique (renderFlags 0x400)"
         modes = ((0, 1) if PT.TRAIL1 else (0,)) + \
-            ((2,) if TRAIL2 == "all" or (TRAIL2 == "demo" and getattr(self, "demo_sets", False)) else ())   # Cine9 2026-12-02
+            ((2,) if TRAIL2 == "all" or (TRAIL2 == "demo" and getattr(self, "demo_sets", False)) else ())   # Cine9 2026-12-02 (Lumen10: default all)
         if t == 1 and trails_lp2 and not force_sprite and el.b[el.o + 0xB1] not in modes:   # Flake4 2026-11-08 (Puff 2026-11-24: mode 1)
             # LP1 build modes 1 (a fixed polyline from the element's points, 0x004E3730) and 2 (0x004E3920) differ from
             # LP2's modes of the same number (LP2 mode 1 reads a 0x6C-byte parameter block at draw +0x1B0 and crashed
@@ -1003,6 +1075,12 @@ class Converter:
                 d, c, why = PT.trail_mode1(self, inst, el, d, c)
                 if d is None:
                     return None, why
+            elif b[o + 0xB1] == 2:   # Lumen10 2026-12-02: a static lamp beam (see PT.trail_mode2_fixed)
+                r2 = PT.trail_mode2_fixed(self, inst, el, d, c, bytes(m) if m else None)
+                if r2 is not None:
+                    d, c, why = r2
+                    if d is None:
+                        return None, why
             warn = "; ".join(w for w in (warn or "").split("; ") if w and "drawn as sprites" not in w) or None
             el2 = L.Element([2, 1, ek, lk], [bytes(c), bytes(d), bytes(env) if ek else None, bytes(m)])
             return el2, warn
@@ -1106,8 +1184,8 @@ def draw_order(els, core=False, key_base=None):
     tiers = len(sizes)
     if not core and key_base is not None:
         order = sorted(range(n), key=lambda i: (-size(els[i]), i))
-        if n > SCENERY_KEY_SLOT:
-            print("  warning: %d elements > SCENERY_KEY_SLOT %d (keys spill into the next set's band)" % (n, SCENERY_KEY_SLOT))
+        if n > SCENERY_KEY_SLOT:   # Lumen10 2026-12-02: s22304 has 69 with its mode-2 lamp glows: share keys, stay in the band
+            print("  note: %d elements > SCENERY_KEY_SLOT %d: keys shared within the set's band" % (n, SCENERY_KEY_SLOT))
         for rank, i in enumerate(order):
             el = els[i]
             if not el.blocks[1] or len(el.blocks[1]) < 0x18 or el.kinds[1] == 10:   # Puff 2026-11-24: not lights
@@ -1117,7 +1195,7 @@ def draw_order(els, core=False, key_base=None):
             if f04 & 1:
                 continue
             L.setf(d, 0x004, "I", (f04 & ~0x80000000) | 2)
-            L.setf(d, 0x010, "H", key_base + n - 1 - rank)
+            L.setf(d, 0x010, "H", key_base + (n - 1 - rank) * min(n, SCENERY_KEY_SLOT) // n)
             L.setf(d, 0x014, "f", 0.0)
             el.blocks[1] = bytes(d)
         return els
@@ -1255,6 +1333,7 @@ def convert_stage(stage, out, only=None, log=print):
     lines = ["# lp1_fx list for %s (lp1_effects.py, Flake). Generated; do not edit." % stage,
              "# set <efl> <kind scenery|core> <cullDist cm, 0 = none> <prewarm ticks> <flags: 1 horizontal cull>",
              "# gpu <i,j,...>                           elements converted from LP1 type-9 GPU flakes (LP1's clip-space size)",
+             "# flare <el> <scale> <tpos> <fade cm> <edge cm> <occlusion cm> <x y z> <streak>  LP1 screen-space lens flare sub-sprite (Lumen11)",
              "# group <bit> <x> <y> <z> <radius>        scenery: elements of that group bit are near this point",
              "# tile <bit> <ox> <oy> <oz> <half>         core: tile offset in the camera-yaw frame, half size (zone test)",
              "# res <class> <path>                       loaded (flag 1) before any set is spawned",
@@ -1335,6 +1414,11 @@ def convert_stage(stage, out, only=None, log=print):
             gpu = [str(i) for i, e in enumerate(els) if getattr(e, "lp1_gpu", False)]   # Blizzard 2026-11-24
             if gpu:
                 body.append("gpu " + ",".join(gpu))
+            for i, e in enumerate(els):   # Lumen11 2026-12-02: LP1 screen-space flare sub-sprites (lp1_fx.cpp)
+                fl = getattr(e, "lp1_flare", None)
+                if fl:
+                    # el scale tpos fade edge occlusion x y z streak (lp1_fx.cpp hides ghosts / streaks when FxFlareScreen=0)
+                    body.append("flare %d %.4f %.4f %.1f %.1f %.1f %.1f %.1f %.1f %d" % ((i,) + tuple(fl[:5]) + tuple(fl[5]) + (fl[6],)))
         cv.report["sets"].append(dict(set=name, kind=kind, instances=len(s.instances), elements=len(els),
                                       skipped=skipped, notes=sorted(set(warns))))
         for k2, v2 in skipped.items():
@@ -1464,6 +1548,11 @@ QUAD_SCALE = float(os.environ.get("LP1FX_QUAD_SCALE", "1"))   # SnowFeel2: LP1 h
 # SnowFeel2 2026-11-28: LP1 lights its footprints with the _PM normal map; LP2's quad is unlit. LP1's own colour (182, 186,
 # 189) is kept ("0"); LP1FX_PRINT_TINT=r,g,b overrides it (test knob: e.g. darker / bluer if they read too faint).
 PRINT_TINT = os.environ.get("LP1FX_PRINT_TINT", "0")
+# Lumen10 2026-12-02: footprint relief from LP1's lp0100_PM (Converter.texture_print_lit)
+PRINT_LIT = os.environ.get("LP1FX_PRINT_LIT", "1") != "0"
+PRINT_CELLS = (0, 256, 512, 896)          # lp0100_BM texels of the six print cells (x0, x1, y0, y1)
+PRINT_SUN_ELEV, PRINT_SUN_AZ = 38.0, 225.0
+PRINT_HEMI, PRINT_SUN = 0.5, 1.0
 
 
 def quad_lp2(el2, lp1el, tint=None):
@@ -1507,6 +1596,7 @@ def convert_unit_sets(out, log=print):
     cv.arcs = [mtlib.Arc(os.path.join(SRC1, "core.arc"))]
     cv.unit_sets = True   # no blanket near fade (NEAR_FADE_ALL) for puffs at the player's feet
     for arc, esl, name, mat, grp in UNIT_SETS:
+        cv.tex_lit = {"effect" + B + "lp01" + B + "lp0100_BM": "effect" + B + "lp01" + B + "lp0100_PM"}             if name.startswith("print") and PRINT_LIT else None   # Lumen10 2026-12-02
         d = cv.find(T_ESL, esl)
         s = Lp1Set(esl, d)
         els = []

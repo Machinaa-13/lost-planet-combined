@@ -37,6 +37,10 @@ SRC2 = os.path.join(mtlib.ROOT, "source-files", "LP2")
 GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
 # Object light gain on LP1 stages (OBJ_Light sun + 0x2000 hemisphere): see --light-scale in main()
 LIGHT_SCALE = 0.5
+# Lumen12 2026-12-02: LP1's attr-8 specular sun as its own specular-only object light (OBJ_LightSpec) and LP2's human rig
+# light 0x12000 kept off non-human units (0x10000: humans still match it). LPC_SPEC_SUN=0 / LPC_RIG_OFF_UNITS=0 = before.
+SPEC_SUN = os.environ.get("LPC_SPEC_SUN", "1") != "0"
+RIG_OFF_UNITS = os.environ.get("LPC_RIG_OFF_UNITS", "1") != "0"
 
 
 # ------------------------------------------------------------------ LP1 SDL v9 reader with key evaluation
@@ -232,6 +236,18 @@ def lp1_env(stage, frame=None):
     tot = [sum(val(s["mColor"])[i] * dif(s) for s in objs) for i in range(3)]
     out["sun"] = dict(color=tot + [0.0], dir=list(val(sun["mDir"])), diffuse=1.0, group=val(sun["mGroup"])[0],
                       summed=len(objs))
+    # Lumen12 2026-12-02: LP1's per-object light set-up (0x0044D590) takes a light by its mAttr bits: 2 = projected into
+    # the object's SH at its full colour (diffuse only, mDiffuseFactor unused), 8 = one of the 4 per-pixel lights:
+    # diffuse colour x mDiffuseFactor, SPECULAR the full colour (XfMaterialStandard: pow(N.H, power) x MM x fresnel).
+    # LP1's 0x2000 suns: an attr-2 diffuse sun plus a strong attr-8 specular sun (s111 (5.0, 3.96, 3.0) x 0.05, s104
+    # (10, 9.9, 9) x 0.05, s102 (8, 9.6, 10) x 0.02). The diffuse sum above stays; the attr-8 suns' full colours are the
+    # specular part (patch_light: a second, specular-only object light).
+    attr = lambda s: int(val(s["mAttr"])[0]) if "mAttr" in s else 2
+    spec = [s for s in objs if attr(s) & 8 and val(s["mGroup"])[0] & 0x2000]
+    if spec:
+        top = max(spec, key=lum)
+        out["sun"]["spec"] = dict(color=[sum(val(s["mColor"])[i] for s in spec) for i in range(3)] + [0.0],
+                                  dir=list(val(top["mDir"])), n=len(spec))
     sh = O.get("Shadow")
     if sh:
         out["shadow"] = dict(dir=list(val(sh["mInfiniteLightDir"])), view_distance=val(sh["mShadowViewDistance"])[0])
@@ -290,7 +306,12 @@ def lp1_stage_lights(stage, frame=0):
     Capsule / point *shadow* lights and spot lights are not converted."""
     mis = stage_mission(stage)
     arc = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
-    out = dict(points=[], effect_hemi=None)
+    out = dict(points=[], effect_hemi=None, spots=[], shadows=[])
+    # Lumen10 2026-12-02: also LP1's uSpotLight (characters only, group 0x2000: s223's hangar light) and the shadow
+    # lights (uPoint / uCapsule / uCuboidShadowLight: LP1 0x0044D590 dims every light of the shadow's group bits on an
+    # object by intensity x falloff at the object's centre; written to shadowlights.txt for lp1_shadowlights.cpp)
+    SHADOW = {mtlib.lp1_type_id(c): c for c in ("uPointShadowLight", "uCapsuleShadowLight", "uCuboidShadowLight",
+                                                "uSpotShadowLight")}
     for e in arc.entries:
         if e.type != mtlib.lp1_type_id("rScheduler"):
             continue
@@ -303,6 +324,12 @@ def lp1_stage_lights(stage, frame=0):
                     cur = {} if r[3] == mtlib.lp1_type_id("uPointLight") else None
                     if cur is not None:
                         out["points"].append(cur)
+                    elif r[3] == mtlib.lp1_type_id("uSpotLight"):   # Lumen10 2026-12-02
+                        cur = {}
+                        out["spots"].append(cur)
+                    elif r[3] in SHADOW:   # Lumen10 2026-12-02
+                        cur = {"class": SHADOW[r[3]]}
+                        out["shadows"].append(cur)
                 elif cur is not None and r[0] not in (1, 3):
                     v = s9.value(r, frame)
                     if v is not None:
@@ -315,7 +342,69 @@ def lp1_stage_lights(stage, frame=0):
                 out["effect_hemi"] = dict(color=list(s9.value(h["mColor"], frame)), rev=list(s9.value(h["mRevColor"], frame)),
                                           group=s9.value(h["mGroup"], frame)[0])
     out["points"] = [p for p in out["points"] if "mPos" in p and "mColor" in p]
+    out["spots"] = [p for p in out["spots"] if "mPos" in p and "mColor" in p]   # Lumen10 2026-12-02
     return out
+
+
+# Lumen10 2026-12-02 (s223-VI06): LP1's spot lights as LP2 uSpotLight objects. No LP2 Light scheduler has one, so the
+# object is the 4-10 uPointLight template with uSpotLight's class ID, keeping the shared fields (mGroup / mAttr / mColor
+# / mBalance / ShadowGroup0 / 1 / mPos / mStart / mEnd; uSpotLight's property table has the same names) and adding
+# mDir / mTargetPos (cloned vector records) and mCone / mSpread (cloned floats). LP2's cone math (uSpotLight 0x00533DE0)
+# = LP1's: half angle mCone / 2 degrees, full inside (mCone - mSpread) / 2. LP1 lights per object, LP2 per pixel.
+SPOT_LIGHT_STAGES = {"s223"}
+
+
+def spot_light_items(spots, pos_base, scale=1.0):
+    tpl, oi, fields = point_light_template()
+    by = {tpl.name(tpl.recs[f]): f for f in fields}
+    items = []
+    for p in spots:
+        pos = pos_base + len(items)
+        items.append(dict(foreign=(tpl, oi), cls=mtlib.type_id("uSpotLight"), name="SpotLight"))
+        def fld(src, val, name=None):
+            it = dict(foreign=(tpl, by[src]), owner_pos=pos, val=val)
+            if name:
+                it["name"] = name
+            items.append(it)
+        fld("mGroup", struct.pack("<I", int(p.get("mGroup", (0x2000,))[0]) & 0xFFFFFFFF))
+        fld("mAttr", struct.pack("<I", int(p.get("mAttr", (0x48,))[0]) & 0xFFFFFFFF))
+        c = p["mColor"]
+        fld("mColor", f4(c[0] * scale, c[1] * scale, c[2] * scale, 0.0))
+        fld("mBalance", struct.pack("<f", 0.0))
+        fld("ShadowGroup0", tpl.blocks[tpl.recs[by["ShadowGroup0"]][5]])
+        fld("ShadowGroup1", tpl.blocks[tpl.recs[by["ShadowGroup1"]][5]])
+        fld("mPos", f4(*p["mPos"][:3], 0.0))
+        d = unit(p.get("mDir", (0.0, -1.0, 0.0)))
+        fld("mPos", f4(d[0], d[1], d[2], 0.0), "mDir")
+        t = p.get("mTargetPos", p["mPos"])
+        fld("mPos", f4(t[0], t[1], t[2], 0.0), "mTargetPos")
+        fld("mStart", struct.pack("<f", p.get("mStart", (100.0,))[0]))
+        fld("mEnd", struct.pack("<f", p.get("mEnd", (3000.0,))[0]))
+        fld("mStart", struct.pack("<f", p.get("mCone", (30.0,))[0]), "mCone")
+        fld("mStart", struct.pack("<f", p.get("mSpread", (10.0,))[0]), "mSpread")
+    return items
+
+
+def shadow_lights_txt(shadows, scale=1.0):
+    """Lumen10 2026-12-02: lpc/<stage>/env/shadowlights.txt for lp1_shadowlights.cpp, one light a line:
+    point <group> <intensity> x y z start end | capsule <group> <intensity> ax ay az bx by bz start end |
+    cuboid <group> <intensity> cx cy cz yaw top bottom front back left right dx dy dz (mDecayStart)"""
+    out = ["# LP1 shadow lights (env_mod.py, Lumen10): a light of these group bits on an object near one is dimmed by"
+           " intensity x falloff (LP1 0x0044D590, falloff = the light's vfunc_13)"]
+    for p in shadows:
+        g, k = int(p.get("mGroup", (0x2000,))[0]) & 0xFFFFFFFF, p.get("mIntensity", (1.0,))[0] * scale
+        if p["class"] == "uPointShadowLight":
+            out.append("point %d %g %g %g %g %g %g" % ((g, k) + tuple(p["mPos"][:3]) + (p["mStart"][0], p["mEnd"][0])))
+        elif p["class"] == "uCapsuleShadowLight":
+            out.append("capsule %d %g %g %g %g %g %g %g %g %g" % ((g, k) + tuple(p["mPosA"][:3]) + tuple(p["mPosB"][:3]) +
+                                                              (p["mStart"][0], p["mEnd"][0])))
+        elif p["class"] == "uCuboidShadowLight":
+            ds = p.get("mDecayStart", (0.8, 0.8, 0.8, 0))
+            out.append("cuboid %d %g %g %g %g %g %g %g %g %g %g %g %g %g %g" % (
+                (g, k) + tuple(p["mCenter"][:3]) + (p.get("mAngle", (0, 0, 0, 0))[1],) +
+                tuple(p[f][0] for f in ("mTopFace", "mBottomFace", "mFrontFace", "mBackFace", "mLeftFace", "mRightFace")) +
+                tuple(ds[:3])))
+    return "\n".join(out) + "\n"
 
 
 def point_light_template():
@@ -335,6 +424,7 @@ def point_light_template():
 # lights anyway, Horizon). On these stages the lights also get 0x2000: the s111 eggs at s0 +17 % (120 / 51 / 18 ->
 # 140 / 60 / 22), the VSs and Wayne in the chamber lit the same way. Checked against LP1 on s111 only.
 UNIT_POINT_LIGHT_STAGES = {"s111"}
+SPOT_LIGHTS = os.environ.get("LPC_SPOT_LIGHTS", "1") != "0"   # Lumen10 2026-12-02: 0 = no uSpotLight (A/B)
 
 
 def point_light_items(points, pos_base, scale=1.0, unit_bit=False):
@@ -364,7 +454,7 @@ def point_light_items(points, pos_base, scale=1.0, unit_bit=False):
     return items
 
 
-def patch_light(d, env, scale, points=(), point_scale=1.0, unit_bit=False):
+def patch_light(d, env, scale, points=(), point_scale=1.0, unit_bit=False, spots=()):
     s = stage_mod.Sdl(d)
     setval, log = {}, []
     sun = find(s, "OBJ_Light", "uInfiniteLight")
@@ -388,14 +478,46 @@ def patch_light(d, env, scale, points=(), point_scale=1.0, unit_bit=False):
     src = next(f for oi, name, fields in s.objects() for f in fields if s.name(s.recs[f]) == "mDiffuseFactor")
     keep = []
     sun_fields = [f for oi, n, fields in s.objects() if oi == sun for f in fields]
+    # Lumen12 2026-12-02 (SPEC_SUN): LP2's light shader splits a light by its diffuse factor b (uLight +0x2C + 1):
+    # diffuse colour x b, specular colour x (2 - b). LP1's attr-2 suns are diffuse only (b 2, colour / 2) and its
+    # attr-8 suns are a second light (lp1_env "spec"); without it LP1's warm specular sun was lost on every unit.
+    sp = env["sun"].get("spec") if SPEC_SUN else None
+    sun_diffuse = env["sun"]["diffuse"]
+    if sp:
+        sun_diffuse = 2.0
+        setval[find(s, "OBJ_Light", "uInfiniteLight", "mColor")] = f4(*[x / 2.0 for x in c], 0.0)
+        log.append("sun OBJ_Light: diffuse only (factor 2, colour / 2): LP1's attr-2 sun(s) light units through the SH")
     for i in range(s.n):
         keep.append(i)
         if i == sun_fields[-1]:
-            keep.append(dict(src=src, owner=sun, val=struct.pack("<f", env["sun"]["diffuse"])))
+            keep.append(dict(src=src, owner=sun, val=struct.pack("<f", sun_diffuse)))
+    if sp:   # the specular sun: a copy of OBJ_Light (same fields) + mDiffuseFactor 0 (specular only, colour / 2)
+        pos = len(keep)
+        keep.append(dict(foreign=(s, sun), name="OBJ_LightSpec"))
+        cs = [x * scale / 2.0 for x in sp["color"][:3]]
+        for f in sun_fields:
+            nm = s.name(s.recs[f])
+            v = {"mColor": f4(*cs, 0.0), "mDir": f4(*unit(sp["dir"]))}.get(nm)
+            keep.append(dict(foreign=(s, f), owner_pos=pos, **({"val": v} if v else {})))
+        keep.append(dict(foreign=(s, src), owner_pos=pos, val=struct.pack("<f", 0.0)))
+        log.append("specular sun OBJ_LightSpec (LP1's attr-8 0x2000 sun%s, specular only): colour %s dir %s" % (
+            "s" if sp["n"] > 1 else "", [round(x * 2, 3) for x in cs], [round(x, 3) for x in unit(sp["dir"])]))
+    if RIG_OFF_UNITS:   # Lumen12: LP2's human rig light 0x12000 (specular only) also hit Akrid / VSs / objects
+        for oi, name, fields in s.objects():
+            if name != "HM_Light":
+                continue
+            g = next((f for f in fields if s.name(s.recs[f]) == "mGroup"), None)
+            if g is not None and struct.unpack("<I", s.blocks[s.recs[g][5]][:4])[0] == 0x12000:
+                setval[g] = struct.pack("<I", 0x10000)
+                log.append("human rig light HM_Light 0x12000 -> 0x10000 (humans keep it; Akrid / VSs / objects with "
+                           "LP2's 0x2000 bit no longer get LP2's rig, LP1 has none)")
     if points:
         keep += point_light_items(points, len(keep), point_scale, unit_bit)
         log.append("point lights: %d from LP1 (uPointLight objects copied from 4-10's Light scheduler), colour x %g%s" % (
             len(points), point_scale, ", group 2 also lights units (0x2000)" if unit_bit else ""))
+    if spots:   # Lumen10 2026-12-02
+        keep += spot_light_items(spots, len(keep), scale)
+        log.append("spot lights: %d from LP1 (uSpotLight made from the uPointLight template), colour x %g" % (len(spots), scale))
     return s.encode(keep, setval=setval), log
 
 
@@ -880,7 +1002,12 @@ def main():
     rep["lp1_stage_lights"] = dict(points=len(sl["points"]), effect_hemi=sl["effect_hemi"])
     data, log = patch_light(lt.data, env, a.light_scale, [] if a.no_point_lights else sl["points"],
                             a.light_scale if a.point_light_scale is None else a.point_light_scale,
-                            a.stage in UNIT_POINT_LIGHT_STAGES)
+                            a.stage in UNIT_POINT_LIGHT_STAGES,
+                            sl["spots"] if a.stage in SPOT_LIGHT_STAGES and SPOT_LIGHTS else ())   # Lumen10 2026-12-02
+    rep["lp1_stage_lights"].update(spots=len(sl["spots"]), shadows=len(sl["shadows"]))
+    if sl["shadows"]:   # Lumen10 2026-12-02: lp1_shadowlights.cpp reads it
+        stage_mod.write(os.path.join(a.out, a.stage, "env", "shadowlights.txt"), shadow_lights_txt(sl["shadows"]).encode("ascii"))
+        rep["files"].append("lpc\\%s\\env\\shadowlights.txt" % a.stage)
     outs.append((lt.name, "lpc\\%s\\env\\Light_%s" % (a.stage, a.area), data)); rep["log"] += log
     ft = tpl("Filter", "Filter_windows")
     if a.filters == "auto":   # Lumen2 2026-11-03: LP1's measured look where it was checked against real LP1
