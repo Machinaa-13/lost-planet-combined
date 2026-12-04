@@ -305,10 +305,9 @@ def check_inputs(a):
     for n in ("LP2DX11.exe", os.path.join("nativePC", "arcXmlTmpPC", "aPowerOn.arc")):
         if not os.path.exists(os.path.join(a.lp2, n)):
             miss.append(os.path.join(a.lp2, n))
-    for t in (os.path.join(ROOT, "tools", "xfs", "xfs8.py"), os.path.join(ROOT, "tools", "osf", "osf.py"),
-              os.path.join(ROOT, "tools", "osf", "osf_classes.csv")):
-        if not os.path.exists(t):
-            miss.append(t + "  (our XFS / OSF library: ship <root>\\tools\\xfs and <root>\\tools\\osf with the scripts)")
+    for sub, f in (("xfs", "xfs8.py"), ("osf", "osf.py"), ("osf", "osf_classes.csv")):
+        if not any(os.path.exists(os.path.join(d, sub, f)) for d in (os.path.join(ROOT, "tools"), WORK)):
+            miss.append(os.path.join(WORK, sub, f) + "  (our XFS / OSF library, in git as work\\%s)" % sub)
     def has(mod):       # as the steps run (python -E: user site-packages count, PYTHON* variables don't)
         return subprocess.run([sys.executable, "-E", "-c", "import " + mod], capture_output=True,
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode == 0
@@ -378,6 +377,8 @@ def run_step(argv):
     path, _, fn = target.partition(":")
     script = os.path.join(WORK, path.replace("/", os.sep) + ("" if path.endswith(".py") else ".py"))
     sys.path.insert(0, os.path.dirname(script))
+    # the converters put <root>\tools\xfs / osf first on sys.path; in a kit without them, git's copies serve
+    sys.path += [os.path.join(WORK, "xfs"), os.path.join(WORK, "osf")]
     lpc_sandbox.install(cfg)
     sys.argv = [script] + argv[1:]
     if fn:
