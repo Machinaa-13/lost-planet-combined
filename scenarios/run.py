@@ -462,7 +462,64 @@ def suspicious(r):
     err = (r.get("error") or "").lower()
     st = r.get("settle") or {}
     return st.get("ok") is False or ("timeout" in err) or err.startswith("scenarioerror: door:") or \
-        "door doesn't answer" in err
+        "door doesn't answer" in err or "safe point" in err or "still changing area" in err
+
+
+def warp_stuck(copy, agent):
+    """Turbo2 2026-12-03: a warp that can't run because LP2 never finishes a scene switch (bench LP2l 16:35: 'warp:
+    loading s223' with the game at 119 fps, then every warp 'held: a scene switch is pending' and dropped after
+    120 s). Returns the door's text when the warp state is held / loading with LP2 busy, else None."""
+    try:
+        w = door.call("warp", "status", instance=copy, agent=agent, timeout=10)
+    except Exception:  # noqa: BLE001
+        return None
+    if w.get("state") == "loading" and (w.get("held") or w.get("lp2busy")):
+        return str(w.get("text") or w.get("lp2") or "held")[:160]
+    if w.get("state") == "failed" and "still changing area" in str(w.get("text")):   # dropped after 120 s held
+        return str(w.get("text"))[:160]
+    return None
+
+
+class Watchdog:
+    """Turbo2 2026-12-03 (--bail): checks the copy every 15 s WHILE a scenario runs. No game update for 60 s, or a
+    warp held by an LP2 scene switch that doesn't move for 180 s = the copy is stuck: the scenario's result is written
+    as ERROR ('copy hung during it'), the queue item marked, the JSON written, and the runner exits 4 at once (the
+    scenario itself could wait out its own timeouts for many minutes: audio_cues_s104 took 1,019 s on a hung copy)."""
+
+    def __init__(self, copy, agent, finish):
+        import threading
+        self.copy, self.agent, self.finish = copy, agent, finish
+        self.cur = None          # (scenario file, queue item, t0)
+        self.stop = False
+        self.held_since, self.held_text = None, None
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        while not self.stop:
+            time.sleep(15)
+            cur = self.cur
+            if not cur:
+                self.held_since = None
+                continue
+            why = None
+            try:
+                st = door.call("status", instance=self.copy, agent=self.agent, timeout=10)
+                age = st.get("last_safe_point_s")
+                if isinstance(age, (int, float)) and age > 60:
+                    why = "no game update for %.0f s" % age
+            except Exception as e:  # noqa: BLE001
+                why = "door doesn't answer (%s)" % str(e)[:60]
+            if not why:
+                ws = warp_stuck(self.copy, self.agent)
+                if ws:
+                    if self.held_since is None:
+                        self.held_since = time.time()
+                    elif time.time() - self.held_since > 180:
+                        why = "warps held for %.0f s: %s" % (time.time() - self.held_since, ws)
+                else:
+                    self.held_since = None
+            if why and self.cur is cur:
+                self.finish(cur, why)
 
 
 class PullQueue:
@@ -599,6 +656,32 @@ def main():
     else:
         say("using the running game\\%s (left running)" % a.copy)
     hangs0 = hang_files(a.copy)
+    out = a.json or os.path.join(WORK, "scratch", "scenarios", "run-%s-%s.json" % (
+        a.copy, datetime.datetime.now().strftime("%Y%m%d-%H%M%S")))
+    wd = None
+    if a.bail and not a.no_bail:
+        def hung(cur, why):   # the watchdog: write what we have and leave now (the train restarts the copy)
+            f, item, t0 = cur
+            say("  COPY HUNG during %s: %s -> stopping this copy" % (f, why))
+            r = {"scenario": f, "name": f, "verdict": "ERROR", "error": "copy hung during it: " + why,
+                 "seconds": round(time.time() - t0, 1), "checks": [], "numbers": {}, "settle": {"ok": True}}
+            res["results"].append(r)
+            history_add(a.copy, a.agent, r)
+            if item:
+                q.done(item, "ERROR")
+            res["wedged"] = {"after": f, "why": why, "during": True}
+            res["counts"] = {}
+            for x in res["results"]:
+                res["counts"][x["verdict"]] = res["counts"].get(x["verdict"], 0) + 1
+            res["verdict"] = "FAIL"
+            try:
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                with open(out, "w", encoding="utf-8") as fh:
+                    json.dump(res, fh, indent=1)
+            finally:
+                os._exit(4)
+        wd = Watchdog(a.copy, a.agent, hung)
+    bad_run = 0   # suspicious failures in a row
     bypath = {os.path.basename(p): p for p in (paths if q else [])}
     if q and not bypath:
         bypath = {os.path.basename(p): p for p in find(a.target)}
@@ -639,13 +722,25 @@ def main():
                     r["scenario"], rc_["verdict"], rc_["seconds"], r["startcheck"]["how"], r["verdict"], r["seconds"],
                     "same checks" if same else "CHECKS DIFFER", "; numbers differ: %s" % diff if diff else ""))
             else:
+                if wd:
+                    wd.cur = (os.path.basename(p), item, time.time())
                 r = run_one(p, a.copy, a.agent, a.speed)
+                if wd:
+                    wd.cur = None
             res["results"].append(r)
             history_add(a.copy, a.agent, r)
             if item:
                 q.done(item, r["verdict"])
-            if a.bail and not a.no_bail and r["verdict"] in ("ERROR", "FAIL") and suspicious(r):
+            sus = r["verdict"] in ("ERROR", "FAIL") and suspicious(r)
+            bad_run = bad_run + 1 if sus else 0
+            if a.bail and not a.no_bail and sus:
                 why = copy_health(a.copy, a.agent, hangs0)
+                if not why:
+                    ws = warp_stuck(a.copy, a.agent)
+                    if ws:
+                        why = "warps held by LP2 (%s)" % ws
+                    elif bad_run >= 2:
+                        why = "%d scenarios in a row failed on settle / warp / door timeouts" % bad_run
                 if why:
                     res["wedged"] = {"after": r["scenario"], "why": why}
                     say("  COPY WEDGED after %s: %s -> stopping this copy%s" % (
@@ -671,8 +766,8 @@ def main():
     res["counts"] = counts
     bad = counts.get("FAIL", 0) + counts.get("ERROR", 0) + counts.get("NOTRUN", 0)
     res["verdict"] = "FAIL" if bad else "PASS"
-    out = a.json or os.path.join(WORK, "scratch", "scenarios", "run-%s-%s.json" % (
-        a.copy, datetime.datetime.now().strftime("%Y%m%d-%H%M%S")))
+    if wd:
+        wd.stop = True
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         json.dump(res, f, indent=1)
