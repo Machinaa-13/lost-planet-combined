@@ -1067,3 +1067,12 @@ address,kind,namespace,name,confidence,evidence
 0x0048D980,function,rCloth,load,high,"Cine9 2026-12-02: 'CDF' v3: chain count, per chain (16-aligned) 6 bytes + 5 u32, joint ids, constraints 32 bytes (lp1-port\lp1_cloth.py parse_cdf)"
 0x0082FF20,function,uHuman,runMotions,high,"Crumble7 2026-12-02: vfunc_437, 4-layer run blend from 8 x 4 tables (direction from vtable +0x6C0, play +0x6BC); deep snow (+0xB8E bit 3) and not crouched -> 0x00BA0A10, else 0x00BA0910 / crouch 0x00BA0990; LP2 twin uHuman::vfunc_431_runMotions 0x00C426C0"
 0x00BA0A10,label,,deepSnowRunTable,high,"Crumble7 2026-12-02: 8 directions x 4 layers of motion numbers (1D..1F, F8 F9, 2B4..2BD); deep walk 0x00BA0810 (1A..1C, F6 F7, 2AA..2B3)"
+0x0091D360,function,uShellModel01,havokContact,high,"Sound12 2026-12-02: grenade contact: first MT_HAVOK_WP_08xx 15 by kind (+0x1760) with a mass volume; later 0x00690AF0; contact material 0xFF / 0xFE -> act (0, 4)"
+0x009227B0,function,uShellModel01,explode,high,"Sound12 2026-12-02: vfunc_340: blast effects 0x3000012 / 0x3000013, WP_COMMON_00 10 (11 with argument 1) attached, EF_WATER 0x19 / 0x16 on water, camera shake"
+0x00690AF0,function,,contactMaterialSe,high,"Sound12 2026-12-02: a later Havok contact: none with steps 1..5; speed class 0 / 1 / 2 (1000 / 1500 cm/s); per side 0x0068E930(side material, class << 8, 1 - (m + 1) / (m |v| + 1))"
+0x0068E930,function,,playMaterialSe,high,"Sound12 2026-12-02: (owner; material, code, volume, pos): code byte 0 / 2 = stage material table 0x00CD31B0, 1 = foot table 0x00C70170; request = code byte 1; volume type 4 sub 3"
+0x0091DB50,function,uShellModel01,loadResources,high,"Sound12 2026-12-02: model sh14, WP_0814 slot 0, WP_COMMON_00 slot 3, MT_HAVOK_WP_0814 material slot, LinkCollision ShMod01_Heavy"
+0x00851290,function,uWp08,seDraw,high,Sound12 2026-12-02: vfunc_354: WP_0801 / 0808 / 0814 / 080B / 0816 request 5 by kind 0 / 1 / 4 / 5 / 7 at the grenade
+0x006D7410,function,,thinkPlayerMove,medium,"Sound12 2026-12-02: player think: (2, 0x11..0x14) by pad bits; stick >= 12000 (15000 crouched) with +0xBEC bit 15 -> act (0, 0x50); else (0, 1) / (0, 2)"
+0x00830BD0,function,uHuman,act0Step50,high,"Sound12 2026-12-02: slot 440 = mode 0 step 0x50: move type 3, motion 0x7F"
+0x00830C70,function,uHuman,act0Step51,high,"Sound12 2026-12-02: slot 441 = mode 0 step 0x51: move type 0xC, motion 0x80"

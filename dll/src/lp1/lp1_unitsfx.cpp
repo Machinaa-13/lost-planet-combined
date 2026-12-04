@@ -150,10 +150,17 @@ struct HumPlay {                              // one unit: its LP2 act / motion 
     float dropY = 0, lastY = 0; bool dropping = false;   // after a script ledge drop: wait for the landing
     bool wire = false;                        // Loop 2026-11-29: WP_0000 14 (the wire's reel loop) plays for this unit
     unsigned seen = 0;
+    float sx = 0, sz = 0; double st = 0; float speed = 0;   // Sound12 round 3: horizontal speed (cm/s, smoothed)
 };
+// Sound12 round 3: LP1's foot plants that no LP2 footstep event gives: "hfoot <LP1 motion> <frame> <n>" rows (a foot
+// request n + the floor material's 0x10 + n when that LP1 motion passes the frame); and the run variant (+2).
+struct FootEv { int frame, n; };
+std::map<int, std::vector<FootEv>> g_humFoot;
+volatile LONG g_playerRunning = 0;            // your character moves at LP1's run speed (hkFootSe reads it: any thread)
+float g_runSpeed = 250.f;                     // "runspeed <cm/s>" row
 std::map<u8*, HumPlay> g_humPlay;
 std::map<std::string, unsigned> g_humActs;    // census "who mode step sub mot" -> count (logged at the unload)
-unsigned g_humSeN, g_humStarts;
+unsigned g_humSeN, g_humStarts, g_humFootSe, g_runSteps;
 unsigned g_humHits, g_humHitNone, g_humHitLogged, g_healSe;   // Sound11 2026-11-30: HM_COMMON_00 hit / heal SEs
 double g_humNow;                              // the last frame's time (mission clock)
 // Sound8 2026-11-28: the grapple wire / bullet hits (below)
@@ -168,7 +175,7 @@ unsigned g_impacts, g_impactNoMat, g_unitHits;
 double g_lastSummary;
 // Sound9 2026-11-29: debris contacts (MT_HAVOK_ROCK), Akrid part hits (AK_COMMON_00 0 / 13 / 14), VS motion SEs (below)
 std::string g_havokBank;
-struct HkQ { std::string bank; int req; float p[3]; };
+struct HkQ { std::string bank; int req; float p[3]; int owner = -1; float scale = 1.f; };   // Sound12: + owner / volume
 std::vector<HkQ> g_hkQ;                       // contacts come from inside the Havok step: played at the next frame
 SRWLOCK g_hkLock = SRWLOCK_INIT;
 unsigned g_hkContacts, g_hkSounded, g_hkWorld, g_hkNoMat, g_hkLogged;
@@ -196,6 +203,12 @@ unsigned g_vsDieSe, g_vsArmorSe;
 // request 5, 6 while its owner hangs on the wire (+0xD90 bit 29))
 thread_local bool t_inReload = false, t_reloadWire = false;
 unsigned g_reloads, g_reloadWire;
+// Sound12 round 2: LP1's hand grenade (row "grenade", hooks below)
+struct GrenadeRow { DWORD vt = 0; std::string havok, boom; int first = -1, r0 = -1, r1 = -1; };
+GrenadeRow g_gren;
+SRWLOCK g_grenLock = SRWLOCK_INIT;
+std::map<u8*, ULONGLONG> g_grenFirst;          // shells whose first contact sounded (key only: never dereferenced)
+unsigned g_grenContacts, g_grenFirstSe, g_grenBounceSe, g_grenBlasts;
 bool g_actLog = false;                        // [LP1Test] ActLog=1: every act / motion change of your character (research)
 std::string g_seTrace;                        // [LP1Test] SeTrace=<path part>: log who asks LP2 for it (research)
 std::map<std::string, unsigned> g_traceSeen;
@@ -318,6 +331,24 @@ bool PlayOwned(const std::string& bank, int req, const float* p, int owner) {
 }
 using SeStop_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, int flag);   // sSound::stopSe, RET 0x10
 const SeStop_t SeStop = (SeStop_t)0x005776E0;
+// Sound12 2026-12-02: a request with LP1's volume factor: played with our owner, then LP2's SE parameter type 5 sub 2
+// (0x00577190, thiscall sSound (res, request, owner, float, byte, dB flag), RET 0x18: the voice's volume x v)
+bool PlayScaled(const std::string& bank, int req, const float* p, int owner, float scale) {
+    if (bank.empty() || bank == "-") return false;
+    BYTE* r = BankRes(bank);
+    if (!r) return false;
+    using SeScale_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, float v, int a5, int isDb);
+    Lp2LockSnap snap;
+    __try {
+        BYTE* s = *kSound;
+        if (!s) return false;
+        float q[4] = {p[0], p[1], p[2], 0.f};
+        SePlayAt(s, nullptr, r, req, owner, q, 0, 0);
+        ((SeScale_t)0x00577190)(s, nullptr, r, req, owner, scale, 0, 0);
+    } __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_unitsfx.cpp PlayScaled")) { return false; }
+    g_plays++;
+    return true;
+}
 bool StopOwned(const std::string& bank, int req, int owner) {
     auto it = g_banks.find(bank);
     BYTE* r = it != g_banks.end() ? it->second.srq : nullptr;   // only a bank we still hold (no load from here)
@@ -336,7 +367,7 @@ void OnLoad(const char* stage) {
     g_akType.clear(); g_akrid.clear(); g_drop.clear(); g_unitMot.clear(); g_death.clear(); g_akLife.clear(); g_subst.clear();
     g_motSe = g_dropped = 0;
     g_dropPrefix.clear(); g_droppedPrefix = 0;   // Sound10
-    g_humSe.clear(); g_amot.clear(); g_humPlay.clear(); g_humSeN = g_humStarts = 0;   // Sound8 2026-11-28
+    g_humSe.clear(); g_amot.clear(); g_humFoot.clear(); g_humPlay.clear(); g_humSeN = g_humStarts = 0;   // Sound8 2026-11-28
     g_anchorBank.clear(); g_impactCommon.clear(); g_anchorSt.clear(); g_wireN = g_impacts = g_impactNoMat = g_unitHits = 0;
     {   // Sound9 2026-11-29
         AcquireSRWLockExclusive(&g_hkLock);
@@ -375,6 +406,16 @@ void OnLoad(const char* stage) {
                 }
                 if (sscanf_s(line, "vsdie %63s %d %d", a, 64, &x, &y) == 3) { g_vsDieBank = a; g_vsDie = x; g_vsDieLoop = y; continue; }   // Sound12
                 if (sscanf_s(line, "vsarmor %63s %d", a, 64, &x) == 2) { g_vsArmorBank = a; g_vsArmor = x; continue; }                    // Sound12
+                {   // Sound12 round 2: grenade <vtable> <MT_HAVOK bank> <first req> <blast bank> <req> <req arg 1>
+                    unsigned vt = 0;
+                    int f1 = -1, q0 = -1, q1 = -1;
+                    if (sscanf_s(line, "grenade %x %63s %d %63s %d %d", &vt, a, 64, &f1, c, 64, &q0, &q1) == 6) {
+                        AcquireSRWLockExclusive(&g_grenLock);
+                        g_gren.vt = vt; g_gren.havok = a; g_gren.first = f1; g_gren.boom = c; g_gren.r0 = q0; g_gren.r1 = q1;
+                        ReleaseSRWLockExclusive(&g_grenLock);
+                        continue;
+                    }
+                }
             }
             if (sscanf_s(line, "vsvoice %255s", b, 256) == 1) {
                 g_vsVoice = b;
@@ -448,6 +489,12 @@ void OnLoad(const char* stage) {
             {   // Sound8 2026-11-28: hmse <bank> <index> <frames> <frame> <slot> <req> <joint> <atpos>; amot <who> ...
                 int bk = 0, ix = 0, fs = 0;
                 HumEv h{};
+                {   // Sound12 round 3
+                    int fm = 0, ff = 0, fn = 0;
+                    float rs = 0;
+                    if (sscanf_s(line, "hfoot %d %d %d", &fm, &ff, &fn) == 3) { g_humFoot[fm].push_back({ff, fn}); continue; }
+                    if (sscanf_s(line, "runspeed %f", &rs) == 1) { g_runSpeed = rs; continue; }
+                }
                 if (sscanf_s(line, "hmse %d %d %d %d %d %d %d %d", &bk, &ix, &fs, &h.frame, &h.slot, &h.req, &h.joint, &h.atpos) == 8) {
                     HumMot& M = g_humSe[(bk << 8) | ix];
                     M.frames = fs;
@@ -520,11 +567,13 @@ void OnUnload(const char*) {
     }
     Log("lp1 unitsfx: human action sounds: %u LP1 motions started, %u SE requests; grapple wire %u; bullet hits %u (%u without an LP1 material), on units %u",
         g_humStarts, g_humSeN, g_wireN, g_impacts, g_impactNoMat, g_unitHits);
+    Log("lp1 unitsfx: foot plants of LP1 motions %u, your run steps (+2) %u", g_humFootSe, g_runSteps);   // Sound12 round 3
+    g_humFootSe = g_runSteps = 0;
     Log("lp1 unitsfx: anchor hits (material request 6) %u, %u without an LP1 material within 50 cm", g_anchorHits, g_anchorNoMat);   // Sound10
     g_anchorHits = g_anchorNoMat = 0;
     Log("lp1 unitsfx: human hits HM_COMMON_00 %u (%u hits LP1's rule leaves silent), heal starts %u", g_humHits, g_humHitNone, g_healSe);   // Sound11
     g_humHits = g_humHitNone = g_humHitLogged = g_healSe = 0;
-    g_humSe.clear(); g_amot.clear(); g_humPlay.clear(); g_anchorBank.clear(); g_impactCommon.clear(); g_anchorSt.clear();
+    g_humSe.clear(); g_amot.clear(); g_humFoot.clear(); g_humPlay.clear(); g_anchorBank.clear(); g_impactCommon.clear(); g_anchorSt.clear();
     Log("lp1 unitsfx: VS steps %u, Akrid deaths %u, LP2 requests replaced %u", g_vsSteps, g_deaths, g_substN);
     Log("lp1 unitsfx: debris contacts %u (%u sounded, %u on the ground, %u without an LP1 material); Akrid part hits %u "
         "(shape 0: %u, parts: %u, flagged parts: %u); VS motion SEs %u, LP2 VS motion SEs dropped %u",   // Sound9
@@ -538,6 +587,11 @@ void OnUnload(const char*) {
         g_vsDieSe, g_vsArmorSe, g_reloads, g_reloadWire);
     g_vsHitBank.clear(); g_vsHits = g_vsHitSe = 0;
     g_vsDieBank.clear(); g_vsArmorBank.clear(); g_vsDieSe = g_vsArmorSe = g_reloads = g_reloadWire = 0;
+    Log("lp1 unitsfx: grenade contacts %u (first %u, later %u sounded), blasts %u", g_grenContacts, g_grenFirstSe, g_grenBounceSe, g_grenBlasts);   // Sound12
+    AcquireSRWLockExclusive(&g_grenLock);
+    g_gren = GrenadeRow(); g_grenFirst.clear();
+    ReleaseSRWLockExclusive(&g_grenLock);
+    g_grenContacts = g_grenFirstSe = g_grenBounceSe = g_grenBlasts = 0;
     g_deaths = g_substN = 0;
     g_vsSteps = 0;
     Log("lp1 unitsfx: unloaded (%u steps, %u squad, %u without a material, %u culled, %u SE requests; %u Akrid motion SEs, %u LP2 SEs dropped)",
@@ -777,16 +831,21 @@ const Klass* HumKlass(u8* u, char* who) {
 }
 void HumBegin(u8* u, HumPlay& H, int lp1, float start, bool real, double now) {
     if (H.lp1 == lp1) return;   // that LP1 motion still runs: LP1 never restarts a running act (vfunc_71 0x0070D4F0)
-    if (g_humSe.find(lp1) == g_humSe.end()) return;   // no SE events in it: an LP1 motion with sounds goes on (the drop's 0x318)
+    if (g_humSe.find(lp1) == g_humSe.end() && g_humFoot.find(lp1) == g_humFoot.end()) return;   // no SE events in it: an LP1 motion with sounds goes on (the drop's 0x318)
     H.lp1 = lp1; H.frame = start; H.prev = start - 0.5f; H.real = real; H.at = now;
     g_humStarts++;
 }
 void HumFire(u8* u, const Klass& K, HumPlay& H) {
-    auto it = g_humSe.find(H.lp1);
-    if (it == g_humSe.end()) { H.lp1 = -1; return; }
+    static const HumMot kNoSe{};
+    auto it0 = g_humSe.find(H.lp1);
+    auto fe = g_humFoot.find(H.lp1);   // Sound12 round 3: a motion may have foot plants only
+    if (it0 == g_humSe.end() && fe == g_humFoot.end()) { H.lp1 = -1; return; }
+    const HumMot& M = it0 != g_humSe.end() ? it0->second : kNoSe;
+    int frames = M.frames;
+    if (fe != g_humFoot.end()) for (const FootEv& f : fe->second) if (f.frame + 1 > frames) frames = f.frame + 1;
     float p0[3];
     if (!Rd(u + 0x30, &p0[0]) || !Rd(u + 0x34, &p0[1]) || !Rd(u + 0x38, &p0[2])) return;
-    for (const HumEv& e : it->second.ev) {
+    for (const HumEv& e : M.ev) {
         float f = (float)e.frame;
         if (!(f > H.prev && f <= H.frame)) continue;
         float p[3] = {p0[0], p0[1] + 100.f, p0[2]}, j[3];
@@ -796,8 +855,19 @@ void HumFire(u8* u, const Klass& K, HumPlay& H) {
         if (e.slot != 0 && e.slot != 3) continue;
         if (PlayAt(bank, e.req, p)) g_humSeN++;
     }
+    // Sound12 round 3: LP1's foot plants in this motion (measured: the step after a turn-in-place stop / a landing)
+    if (fe != g_humFoot.end())
+        for (const FootEv& f : fe->second) {
+            float fr = (float)f.frame;
+            if (!(fr > H.prev && fr <= H.frame)) continue;
+            float q[3] = {p0[0], p0[1], p0[2]};
+            PlayAt(K.foot, f.n, q);
+            int mat = FloorMaterial(q[0], q[1], q[2]);
+            if (mat >= 0 && !g_material[mat].empty()) PlayAt(g_material[mat], 0x10 + f.n, q);
+            g_humFootSe++;
+        }
     H.prev = H.frame;
-    if (H.frame >= (float)it->second.frames) H.lp1 = -1;     // the LP1 motion is over
+    if (H.frame >= (float)frames) H.lp1 = -1;     // the LP1 motion is over
 }
 // a rule with an LP2 motion fires when that motion starts inside the act; one without (-1) when the act starts.
 // Sound11 2026-11-30: step -1 = any step of that mode (LP2's damage / death motions 0x3NN are its own per reaction, while
@@ -826,6 +896,19 @@ void HumanFrame(double now, float dt) {
         Rd(u + 0x2B8, &fr);
         HumPlay& H = g_humPlay[u];
         H.seen = g_tick;
+        {   // Sound12 round 3: horizontal speed; your character's decides LP1's run variant of the footsteps
+            float x = 0, z = 0;
+            if (Rd(u + 0x30, &x) && Rd(u + 0x38, &z)) {
+                double dt = now - H.st;
+                if (H.st > 0 && dt > 0.001 && dt < 0.5) {
+                    float v = sqrtf((x - H.sx) * (x - H.sx) + (z - H.sz) * (z - H.sz)) / (float)dt;
+                    if (v > 2000.f) v = H.speed;   // a teleport
+                    H.speed += (v - H.speed) * 0.3f;
+                }
+                H.sx = x; H.sz = z; H.st = now;
+                if (who == 'P') InterlockedExchange(&g_playerRunning, H.speed >= g_runSpeed ? 1 : 0);
+            }
+        }
         bool act = H.mode != rno[0] || H.step != rno[1], sub = act || H.sub != rno[2], mc = H.mot != (int)mot;
         if (sub || mc) {
             int lp1 = -1;
@@ -1002,12 +1085,109 @@ void __fastcall hkOmContact(u8* self, void* edx, u8* c, int a2) {
     }
     oOmContact(self, edx, c, a2);
 }
+bool PlayScaled(const std::string& bank, int req, const float* p, int owner, float scale);   // below (Sound12)
 void FlushContacts() {
     std::vector<HkQ> q;
     AcquireSRWLockExclusive(&g_hkLock);
     q.swap(g_hkQ);
     ReleaseSRWLockExclusive(&g_hkLock);
-    for (const HkQ& e : q) PlayAt(e.bank, e.req, e.p);
+    for (const HkQ& e : q) {
+        if (e.scale >= 0.999f || e.owner == -1) PlayAt(e.bank, e.req, e.p);
+        else if (e.scale > 0.001f) PlayScaled(e.bank, e.req, e.p, e.owner, e.scale);   // Sound12: LP1's volume factor
+    }
+}
+
+// ---------------------------------------------------------------- Sound12 2026-12-02 (round 2): LP1's hand grenade
+// LP1 uShellModel01H (uWp08 kind 0; model sh14, WP_0814 / WP_COMMON_00, material 0x1C = MT_HAVOK_WP_0814): its Havok
+// contact uShellModel01::vfunc_29 0x0091D360: the first contact plays MT_HAVOK_WP_0814 15 at the point (0x0068D9F0, volume
+// 1 - (mA + mB + 1) / (|vB| mB + |vA| mA + 1)); every later one goes to 0x00690AF0: none while the contact's steps are 1..5;
+// speed class n = 0 (|vA| + |vB| < 1000), 1, 2 (>= 1500 with 2+ points); its own material bank request n and the other
+// side's stage material bank request n (0x0068E930: volume 1 - (m + 1) / (m |v| + 1) per side). The explosion
+// uShellModel01::vfunc_340 0x009227B0: WP_COMMON_00 10 attached (11 with its argument 1), + water / quake extras. LP1's
+// grenade test (work\scratch\play\run1\lp1_weapon_test.json): throw 39 / 38 / 151 / 67 / 44, +0.87 s MT_HAVOK_WP_0814 15,
+// +1.40 s MT_HAVOK_WP_0814 0 + MT_SNOW 0, WP_COMMON_00 10. Ours: LP2's grenade shell is uShell01H (vtable 0x01613E78);
+// its contact is uShell01::vfunc_35 0x00DF52C0 (thiscall (contact, a2), RET 8; LP1's contact layout), its explosion
+// vfunc_111 0x00DFABD0 (thiscall (char), RET 4: 0 from the timer path vfunc_109, 1 from vfunc_110). Its own SH_COMMON
+// sounds are dropped (dropprefix sound\se\sh_common\). Data row: grenade <vtable> <MT_HAVOK bank> <first req> <blast
+// bank> <req> <req for argument 1>. Both hooks run inside LP2's unit / Havok update: queued (g_hkQ), played next frame.
+bool GrenadeOn(u8* self) {
+    DWORD vt = 0;
+    AcquireSRWLockShared(&g_grenLock);
+    bool on = g_on && g_gren.vt && !g_gren.havok.empty() && self && Rd(self, &vt) && vt == g_gren.vt;
+    ReleaseSRWLockShared(&g_grenLock);
+    return on;
+}
+void QueueScaled(const std::string& bank, int req, const float* p, int owner, float scale) {
+    AcquireSRWLockExclusive(&g_hkLock);
+    if (g_hkQ.size() < 256) { HkQ e{bank, req, {p[0], p[1], p[2]}}; e.owner = owner; e.scale = scale; g_hkQ.push_back(e); }
+    ReleaseSRWLockExclusive(&g_hkLock);
+}
+float SideVol(float m, float v) { float s = 1.f - (m + 1.f) / (m * v + 1.f); return s < 0.f ? 0.f : s > 1.f ? 1.f : s; }
+void GrenadeContact(u8* self, u8* c) {
+    uint32_t cnt = 0, flags = 0, steps = 0;
+    float mA = 0, mB = 0, vA[3] = {0, 0, 0}, vB[3] = {0, 0, 0}, p[3];
+    if (!Rd(c + 0x10, &cnt) || !Rd(c + 0x14, &flags) || !Rd(c + 0x18, &steps) || !Rd(c + 0x24, &mA) || !Rd(c + 0x28, &mB)) return;
+    for (int i = 0; i < 3; i++) if (!Rd(c + 0x30 + 4 * i, &vA[i]) || !Rd(c + 0x40 + 4 * i, &vB[i]) || !Rd(c + 0x70 + 4 * i, &p[i])) return;
+    if (!(p[0] == p[0])) return;
+    InterlockedIncrement((LONG*)&g_grenContacts);
+    float sA = Len3(vA), sB = Len3(vB);
+    GrenadeRow G;
+    AcquireSRWLockShared(&g_grenLock);
+    G = g_gren;
+    ReleaseSRWLockShared(&g_grenLock);
+    int owner = (int)(intptr_t)self;
+    bool first;
+    AcquireSRWLockExclusive(&g_grenLock);
+    first = g_grenFirst.find(self) == g_grenFirst.end();
+    if (first) {
+        ULONGLONG now = GetTickCount64();
+        if (g_grenFirst.size() > 64)
+            for (auto it = g_grenFirst.begin(); it != g_grenFirst.end();) it = now - it->second > 60000 ? g_grenFirst.erase(it) : std::next(it);
+        g_grenFirst[self] = now;
+    }
+    ReleaseSRWLockExclusive(&g_grenLock);
+    if (first) {
+        float s = 1.f - (mA + mB + 1.f) / (sB * mB + sA * mA + 1.f);
+        s = s < 0.f ? 0.f : s > 1.f ? 1.f : s;
+        if (G.first >= 0) { QueueScaled(G.havok, G.first, p, owner, s); InterlockedIncrement((LONG*)&g_grenFirstSe); }
+        return;
+    }
+    if (steps != 0 && steps < 6) return;
+    float sum = sA + sB;
+    int n = cnt < 2 ? (sum >= 1000.f ? 1 : 0) : (sum >= 1500.f ? 2 : sum >= 1000.f ? 1 : 0);
+    // the shell is the side with a mass and a speed; the other side (a static floor: no mass) gets its stage material
+    bool aIsShell = mA > 0.f && !(flags & 1);
+    float mOwn = aIsShell ? mA : mB, vOwn = aIsShell ? sA : sB, mOther = aIsShell ? mB : mA, vOther = aIsShell ? sB : sA;
+    QueueScaled(G.havok, n, p, owner, SideVol(mOwn, vOwn));
+    InterlockedIncrement((LONG*)&g_grenBounceSe);
+    int mat = NearMaterial(p, 100.f);
+    if (mat >= 0 && mat < 256 && !g_material[mat].empty()) QueueScaled(g_material[mat], n, p, owner, SideVol(mOther, vOther));
+}
+using ShellContact_t = void(__fastcall*)(u8* self, void* edx, u8* c, int a2);
+ShellContact_t oShellContact = nullptr;
+void __fastcall hkShellContact(u8* self, void* edx, u8* c, int a2) {
+    if (c && GrenadeOn(self)) GrenadeContact(self, c);
+    oShellContact(self, edx, c, a2);
+}
+using ShellBlast_t = void(__fastcall*)(u8* self, void* edx, int arg);
+ShellBlast_t oShellBlast = nullptr;
+void __fastcall hkShellBlast(u8* self, void* edx, int arg) {
+    bool on = GrenadeOn(self);
+    float p[3] = {0, 0, 0};
+    bool pos = on && Rd(self + 0x30, &p[0]) && Rd(self + 0x34, &p[1]) && Rd(self + 0x38, &p[2]);
+    oShellBlast(self, edx, arg);
+    if (on) {   // the next grenade may get this address again: its first contact is a first one
+        AcquireSRWLockExclusive(&g_grenLock);
+        g_grenFirst.erase(self);
+        ReleaseSRWLockExclusive(&g_grenLock);
+    }
+    if (!pos) return;
+    GrenadeRow G;
+    AcquireSRWLockShared(&g_grenLock);
+    G = g_gren;
+    ReleaseSRWLockShared(&g_grenLock);
+    int req = (arg & 0xFF) == 1 ? G.r1 : G.r0;
+    if (req >= 0 && !G.boom.empty()) { QueueSe(G.boom, req, p); InterlockedIncrement((LONG*)&g_grenBlasts); }
 }
 
 // ---------------------------------------------------------------- Sound9 2026-11-29: Akrid part hits (AK_COMMON_00 0 / 13 / 14)
@@ -1191,7 +1371,7 @@ void VsDeathFrame(u8* u, double now) {
         _snprintf_s(k, _TRUNCATE, "VS death step %X", step);
         if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
     }
-    if (L.loopUntil > 0 && (now >= L.loopUntil || mode != 4)) {
+    if (L.loopUntil > 0 && now >= L.loopUntil) {   // LP1 stops it by its 150-frame timer only (LP2o: the act moves on to mode 0xA first)
         if (BYTE* r = BankRes(g_vsDieBank)) Lp1SoundLoopHold(r, g_vsDieLoop, (int)(intptr_t)u, false);
         StopOwned(g_vsDieBank, g_vsDieLoop, (int)(intptr_t)u);
         L.loopUntil = 0;
@@ -1397,6 +1577,11 @@ void __fastcall hkFootSe(u8* self, void* edx, const float* pos, int joint, int m
     // squad or Wayne; s104: a few of Wayne's steps) while LP2's mRno is 1 / 0 / 2 for every unit walking normally,
     // so the bytes don't mean the same here: ours keeps LP1's usual 0 / 1 (open: which LP1 state that is).
     int n = joint == 4 ? 1 : 0;
+    // Sound12 round 3: LP1's +2 (FUN_00690CF0: uFighter::vfunc_382 0x00718BA0 = the unit's own act is (0, 2), LP1's
+    // run: the player's think 0x006D7410 asks (0, 2) for a stick >= 22000, (0, 1) below). LP2 runs every move inside
+    // act (0, 0) (motion 0x100), so ours takes the speed: your character at LP1's run speed or more (LP1 tours: W =
+    // 2.6..3.9 m/s, run steps 2 / 3; LP1's squad never logs 2 / 3: you only).
+    if (!squad && InterlockedCompareExchange(&g_playerRunning, 0, 0)) { n += 2; g_runSteps++; }
     g_steps++;
     if (squad) g_squadSteps++;
     PlayAt(k->foot, n, p);
@@ -1637,6 +1822,9 @@ void Lp1UnitSfxInstall() {
     bool va = HookCode((void*)0x00B67EF0, (void*)hkVsArmor, (void**)&oVsArmor, "uVs04::vfunc_745 0x00B67EF0 (LP1 VS_COMMON 0x59, Sound12)");
     Log("lp1 unitsfx: LP1 reload SEs %s, VS armour hit SE %s", rl ? "on" : "NOT HOOKED", va ? "on" : "NOT HOOKED");
     g_actLog = GetPrivateProfileIntW(L"LP1Test", L"ActLog", 0, ini.c_str()) != 0;   // Sound12 (research)
+    bool gc = HookCode((void*)0x00DF52C0, (void*)hkShellContact, (void**)&oShellContact, "uShell01::vfunc_35 0x00DF52C0 (LP1 grenade contact SEs, Sound12)");
+    bool gb = HookCode((void*)0x00DFABD0, (void*)hkShellBlast, (void**)&oShellBlast, "uShell01::vfunc_111 0x00DFABD0 (LP1 grenade blast SE, Sound12)");
+    Log("lp1 unitsfx: LP1 grenade sounds: contacts %s, blast %s", gc ? "on" : "NOT HOOKED", gb ? "on" : "NOT HOOKED");
     {
         wchar_t w[128] = {0};
         GetPrivateProfileStringW(L"LP1Test", L"SeTrace", L"", w, 128, ini.c_str());
