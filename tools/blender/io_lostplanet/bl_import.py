@@ -301,7 +301,7 @@ def add_weights(ob, verts, joint_names):
     for i, v in enumerate(verts):
         acc = {}
         for j, w in v.get("skin", []):
-            if w > 0:
+            if 0 < w < 1e30:
                 acc[j] = acc.get(j, 0.0) + w
         for j, w in acc.items():
             batches.setdefault((j, w), []).append(i)

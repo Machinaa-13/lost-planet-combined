@@ -413,10 +413,14 @@ def build(model, prims, qmode="keep"):
             nb.furthest = furthest.get(i, 0.0)
         out.bones.append(nb)
     if model.bones:
-        rm = bytearray(b"\xff" * 256)
-        for i, b in enumerate(model.bones):
-            rm[b.id] = i
-        out.remap = bytes(rm) if bytes(rm) != bytes(model.remap)[:256] or len(model.remap) != 256 else model.remap
+        # keep the stored id -> index table: Capcom's leaves some bones out (vs41: 0xFF where a bone has that ID)
+        if len(model.remap) == 256 and (model.data or bytes(model.remap) != b"\xff" * 256):
+            out.remap = bytes(model.remap)
+        else:
+            rm = bytearray(b"\xff" * 256)
+            for i, b in enumerate(model.bones):
+                rm[b.id] = i
+            out.remap = bytes(rm)
     # groups: keep stored records; recompute the sphere of groups whose meshes changed
     gids = []
     for g in model.groups:

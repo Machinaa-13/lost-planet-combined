@@ -469,7 +469,11 @@ def export_model(coll, opts, report):
         rm = bytearray(b"\xff" * 256)
         for i, b in enumerate(bones):
             rm[b.id] = i
-        model.remap = _unhex(info["remap"]) if info and info.get("remap") and len(bones) == len(info["bones"]) else bytes(rm)
+        if info and info.get("remap"):
+            rm = bytearray(_unhex(info["remap"]))      # the stored table, plus the bones the export added
+            for i, b in enumerate(bones[len(info["bones"]):], len(info["bones"])):
+                rm[b.id] = i
+        model.remap = bytes(rm)
     model.textures, model.tex_raw = textures, tex_raw
     model.materials = words_all
     if info:

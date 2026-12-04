@@ -86,8 +86,17 @@ def _clamp(v, lo, hi):
     return lo if v < lo else hi if v > hi else v
 
 
+def _r(x):
+    """round() that survives NaN / inf (written as 0 / the clamp limit)"""
+    if x != x:
+        return 0
+    if x in (float("inf"), float("-inf")):
+        return 1 << 30 if x > 0 else -(1 << 30)
+    return int(round(x))
+
+
 def u8_biased(x):
-    return _clamp(int(round(x * 127.0 + 127.0)), 0, 254)
+    return _clamp(_r((x * 127.0 + 127.0)), 0, 254)
 
 
 SIZE = {1: 4, 2: 2, 3: 2, 5: 2, 8: 1, 9: 1, 10: 1}
@@ -186,7 +195,7 @@ class Layout:
             elif typ == 3:
                 js += list(struct.unpack_from("<%dH" % cnt, raw, off))
             elif typ == 2:
-                js += [int(round(_h2f(h))) for h in struct.unpack_from("<%dH" % cnt, raw, off)]
+                js += [_r((_h2f(h))) for h in struct.unpack_from("<%dH" % cnt, raw, off)]
             else:
                 raise ValueError("joint type %d" % typ)
         ws = []
@@ -220,6 +229,8 @@ class Layout:
         def same(key, a, b):
             if a is None or b is None:
                 return False
+            if any(x != x for x in a) or any(y != y for y in b):    # NaN (a few f16 uvs / weights in the files)
+                return all((x != x) == (y != y) and (x != x or abs(x - y) <= t[key]) for x, y in zip(a, b))
             if key == "pos":     # float32 in Blender, scaled: allow a few ulps of big scenery coordinates
                 return all(abs(x - y) <= t[key] + 1e-6 * abs(x) for x, y in zip(a, b))
             return all(abs(x - y) <= t[key] for x, y in zip(a, b))
@@ -229,7 +240,7 @@ class Layout:
         p = v["pos"]
         if not (old and same("pos", old["pos"], p)):
             if typ == 5:
-                struct.pack_into("<3h", out, off, *(_clamp(int(round((p[a] - qmin[a]) / qscale * 32767.0)), 0, 32767)
+                struct.pack_into("<3h", out, off, *(_clamp(_r(((p[a] - qmin[a]) / qscale * 32767.0)), 0, 32767)
                                                   for a in range(3)))
             else:
                 struct.pack_into("<3f", out, off, *p)
@@ -298,7 +309,7 @@ class Layout:
         if not self.weights:
             return
         if self.u8_weights:
-            q = [int(round(w * 255)) for w in ws[:self.nweight]]
+            q = [_r((w * 255)) for w in ws[:self.nweight]]
             q[0] += 255 - sum(q)
             vals = [x / 255.0 for x in q]
         else:
@@ -309,11 +320,11 @@ class Layout:
             part = vals[k:k + cnt]
             k += cnt
             if typ == 5:
-                qs = [_clamp(int(round(x * 32767)), 0, 32767) for x in part]
+                qs = [_clamp(_r((x * 32767)), 0, 32767) for x in part]
                 struct.pack_into("<%dh" % cnt, out, off, *qs)
                 acc += sum(x / 32767.0 for x in qs)
             elif typ == 10:
-                out[off:off + cnt] = bytes(_clamp(int(round(x * 255)), 0, 255) for x in part)
+                out[off:off + cnt] = bytes(_clamp(_r((x * 255)), 0, 255) for x in part)
             elif typ == 2:
                 hs = [_f2h(x) for x in part]
                 struct.pack_into("<%dH" % cnt, out, off, *hs)
@@ -323,14 +334,14 @@ class Layout:
 def same_skin(a, b, tol):
     da, db = {}, {}
     for j, w in a:
-        if w > tol:
+        if tol < w < 1e30:        # inf / NaN weights (garbage in a few files) can't be in Blender: not compared
             da[j] = da.get(j, 0.0) + w
     for j, w in b:
-        if w > tol:
+        if tol < w < 1e30:
             db[j] = db.get(j, 0.0) + w
     if set(da) != set(db):
         return False
-    return all(abs(da[j] - db[j]) <= tol for j in da)
+    return all(da[j] == db[j] or abs(da[j] - db[j]) <= tol for j in da)   # == : inf weights in a few files
 
 
 def _unit(n):
