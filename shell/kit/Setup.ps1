@@ -260,7 +260,7 @@ if (Test-Path (Join-Path $Game "xlive_dummy.dll")) { Say "  note: xlive_dummy.dl
 Mark "files"
 # DirectX 9/10 pieces LP2 needs (fresh Windows installs lack them)
 $sys = if ([Environment]::Is64BitOperatingSystem) { Join-Path $env:windir "SysWOW64" } else { Join-Path $env:windir "System32" }
-$missing = @("D3DCompiler_42.dll", "XINPUT1_3.dll", "d3dx9_42.dll") | Where-Object { -not (Test-Path (Join-Path $sys $_)) }
+$missing = @("D3DCompiler_42.dll", "XINPUT1_3.dll") | Where-Object { -not (Test-Path (Join-Path $sys $_)) }
 if ($missing) {
     Say ("The DirectX June 2010 runtime is missing ({0})." -f ($missing -join ", ")) "Yellow"
     $dx = Join-Path $Game "directx_Jun2010\DXSETUP.exe"

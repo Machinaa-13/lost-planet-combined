@@ -55,7 +55,8 @@ names anything missing). Don't start the game through Steam: that starts your no
 - **Controls:** keyboard + mouse (LP2's bindings, rebindable in SETTINGS > KEYBINDS) or a pad. **Esc** = pause menu
   (restart checkpoint / mission, settings, quit). **F1** = emote wheel. Settings (resolution, FOV, mouse, audio, rules)
   are in SETTINGS; the rest is in `game\LPC.ini`.
-- The LP2 save for this build lives in `Documents\CAPCOM\LOST PLANET 2\LPC\` (a separate profile; your normal save
+- The very first start creates this build's own LP2 save by itself (LP2's "Save new game?" is answered Yes; the
+  corner says "Profile loaded"). The LP2 save for this build lives in `Documents\CAPCOM\LOST PLANET 2\LPC\` (a separate profile; your normal save
   folder is not used). Our DLL keeps rolling backups of that whole Documents folder in `game\save-backups\`.
 
 ## Known limits
