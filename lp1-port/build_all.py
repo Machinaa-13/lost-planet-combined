@@ -3,7 +3,7 @@ with one command (BuildAll, 2026-12-04). Notes: notes\\shell.md "build_all". Pyt
 
   python lp1-port\\build_all.py --lp1 <LP1 install> --lp2 <LP2 game folder> --out <game folder>\\nativePC\\lpc
                                [--stages all|m0m1] [--resume] [--work <dir>] [--inputs <dir>]
-  options: --only osf,walk / --skip demo   step names (--list shows them)     --dry-run   the plan, nothing runs
+  options: --only osf,walk (redone) / --skip demo   step names (--list shows them)   --dry-run   the plan only
            --compare <lpc>   after the build (or alone with --compare-only): file-by-file hash compare of --out
                              against <lpc>; report in <work>\\compare.txt / .json
            --fresh           empty --out and the work folder first (a non-empty --out is refused without --resume)
@@ -94,6 +94,8 @@ STEPS = [
     ("stages", "once", "lp1-port/batch_mod:write_stage_list", [], None, "stages.txt (Warp's / the menu's stage list)"),
     ("mission", "stage", "lp1-port/lp1_mission.py", lambda s: [s], None,
      "mission.json, mission\\AreaSet_none.asl (+ .sbc), redirect_mission_<s>"),
+    # --- characters before the squad: lp1_squad points the leader at lpc\char\hm44 only when it exists
+    ("char", "once", "lp1-port/lp1_char.py", ["build"], None, "LP1 character models on LP2's skeleton"),
     # --- after env (env_mod rewrites redirect_env_full_<s>.txt; doors append to it)
     ("doors", "set", "lp1-port/lp1_doors.py", lambda ss: ss, DOOR_STAGES,
      "LP1-only doors / objects as scenery stand-ins, flipbooks (lp1_iris), doors.txt"),
@@ -151,8 +153,7 @@ STEPS = [
      "s222 mirror cubes (OPTIONAL: needs --inputs mirror_faces)"),
     ("mirror_s223", "once", "lp1-port/lp1_mirror.py", ["build", "--stage", "s223"], ["s223"],
      "s223 mirror cubes (OPTIONAL: needs --inputs mirror_faces)"),
-    # --- characters, then cut-scenes (install.py ranks 70..75)
-    ("char", "once", "lp1-port/lp1_char.py", ["build"], None, "LP1 character models on LP2's skeleton"),
+    # --- cut-scenes (install.py ranks 70..75)
     ("demo_scenery_d22x00", "once", "lp1-port/lp1_demo_scenery.py", ["d22x00", "--force"], ["s223"], "d22x00 set"),
     ("demo_scenery_d11x00", "once", "lp1-port/lp1_demo_scenery.py", ["d11x00"], M0M1, "d11x00 set (s700)"),
     ("demo_scenery_d70000", "once", "lp1-port/lp1_demo_scenery.py", ["d70000"], M0M1, "d70000 set (s700)"),
@@ -662,7 +663,7 @@ def main():
     failed, warned, ran = [], [], 0
     for i, (name, st, cmd) in enumerate(steps):
         key = "%s|%s" % (name, st)
-        if prog.get(key, {}).get("rc") == 0:
+        if prog.get(key, {}).get("rc") == 0 and name not in a.only:     # --only = redo those steps
             continue
         sf = stop_file(a)
         if sf:
