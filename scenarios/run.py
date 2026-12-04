@@ -303,10 +303,14 @@ def run_one(path, copy, agent, speed=1.0):
     name = getattr(m, "NAME", os.path.basename(path))
     xfail = getattr(m, "XFAIL", None)
     say("- %s (%s)%s" % (name, os.path.basename(path), " [known: %s]" % xfail if xfail else ""))
+    t_pre = time.time()
     settled = settle_first(copy, agent)
     reset = reset_state(copy, agent)
     start = start_state(copy, agent)
     s = lib.S(copy, agent=agent, log=say)
+    # Turbo2 2026-12-02: START_STATE = True: the NEEDS warp is a save-state start (lib.S.start, notes\tools\
+    # save-state-starts.md): the first scenario with this NEEDS on this game process saves, later ones load
+    s.needs_state = getattr(m, "NEEDS", None) if getattr(m, "START_STATE", False) else None
     log0 = log_size(copy)
     try:
         seq0 = s.event_seq()
@@ -318,6 +322,7 @@ def run_one(path, copy, agent, speed=1.0):
     t0 = time.time()
     err = None
     try:
+        s.phase0 = {"settle_s": settled.get("waited_s") or 0.0, "pre_s": round(time.time() - t_pre, 2)}
         if sp != 1.0:
             r = s.call("time", "speed", "%g" % sp)
             if r.get("ok"):
@@ -353,12 +358,154 @@ def run_one(path, copy, agent, speed=1.0):
     nums = " ".join("%s=%s%s" % (k, v[0], v[1]) for k, v in s.numbers.items())
     secs = time.time() - t0
     say("  %s %s (%.1f s%s) %s" % (verdict, name, secs, ", speed %g" % s.speed if s.speed != 1.0 else "", nums))
+    t_cov = time.time()
     tags, kinds = coverage(copy, agent, log0, seq0)
+    # Turbo2 2026-12-02: where the time went (work\merge\trainstats.py, notes\tools\turbo2.md): the runner's own
+    # settle / reset / start reads before the scenario, its warps (stage loads + LP1 checkpoint settle), its own start
+    # state (s.start: cold setup or a save-state load), the rest of the scenario, the coverage read after it
+    st_info = getattr(s, "start_info", None)
+    phases = {"pre_s": getattr(s, "phase0", {}).get("pre_s"), "settle_s": settled.get("waited_s"),
+              "warp_s": round(s.warp_s, 2), "start_s": (st_info or {}).get("s"),
+              "body_s": round(max(0.0, secs - s.warp_s), 2), "coverage_s": round(time.time() - t_cov, 2)}
     return {"scenario": os.path.basename(path), "name": name, "verdict": verdict, "error": err, "xfail": xfail,
             "seconds": round(secs, 1), "speed": s.speed, "log_tags": tags, "event_kinds": kinds,
+            "phases": phases, "warp_times": s.warp_times, "start_state": st_info,
             "settle": settled, "reset": reset, "start": start, "warps": list(getattr(s, "warps", [])),
             "checks": [{"name": c[0], "ok": c[1], **{k: v for k, v in c[2].items()}} for c in s.checks],
             "numbers": {k: v[0] for k, v in s.numbers.items()}}
+
+
+# ---------------------------------------------------------------- Turbo2 2026-12-02
+HISTORY = os.path.join(ROOT, "work", "scratch", "flaketrack", "history.jsonl")   # every result of every run (flaketrack.py)
+VISUAL_RX = re.compile(r"""s\.shot\(|"shot"|\.png|imgdiff|compare\.py|look_|_look|exposure|grade|colou?r|bright|"""
+                       r"""luma|pixel|haze|fog|glow|lamp|light|halo|sky|bloom|filter|render|tour""", re.I)
+
+
+def is_visual(path, m=None):
+    """Turbo2: may this scenario run on a light copy (640x360, LightFps)? Tag `novisual` = yes, tag `visual` = no;
+    otherwise no when its source mentions shots / images / looks / lights (VISUAL_RX), else yes."""
+    m = m or load(path)
+    tags = set(getattr(m, "TAGS", ()) or ())
+    if "novisual" in tags:
+        return False
+    if "visual" in tags:
+        return True
+    try:
+        src = open(path, encoding="utf-8", errors="replace").read()
+    except OSError:
+        return True
+    return bool(VISUAL_RX.search(src))
+
+
+def build_stamp(copy):
+    """dinput8.dll + lpc_game.dll size/mtime of the copy: which build a result belongs to (flaketrack.py groups by it)"""
+    parts = []
+    for f in ("dinput8.dll", "lpc_game.dll"):
+        try:
+            st = os.stat(os.path.join(ROOT, "game", copy, f))
+            parts.append("%x-%x" % (int(st.st_mtime), st.st_size))
+        except OSError:
+            pass
+    return "/".join(parts) or "?"
+
+
+def history_add(copy, agent, r):
+    """one line per result into work\\scratch\\flaketrack\\history.jsonl (append; never fails the run). Context from
+    env LPC_RUN_CONTEXT (the train sets 'train <id> <tree> first|retry'), else 'agent <name>'."""
+    try:
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        line = json.dumps({"at": datetime.datetime.now().isoformat(timespec="seconds"), "scenario": r.get("scenario"),
+                           "verdict": r.get("verdict"), "seconds": r.get("seconds"), "copy": copy, "agent": agent,
+                           "ctx": os.environ.get("LPC_RUN_CONTEXT") or "agent %s" % agent, "build": build_stamp(copy),
+                           "error": (r.get("error") or "")[:160], "settle_ok": (r.get("settle") or {}).get("ok"),
+                           "failed_checks": [c.get("name") for c in r.get("checks", []) if not c.get("ok")][:5]})
+        with open(HISTORY, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def hang_files(copy):
+    try:
+        return {f for f in os.listdir(os.path.join(ROOT, "game", copy, "crash")) if "hang" in f or "exception" in f}
+    except OSError:
+        return set()
+
+
+def copy_health(copy, agent, hangs0):
+    """None when the copy plays, else why it doesn't (wedged / gone): door down, no game updates for 3 s, or a new
+    hang / exception report since the run started with no updates now."""
+    # game_updates_per_s is the rate the GAME thread last computed: it stays at ~120 when that thread stops. The age
+    # of the last safe point (door status last_safe_point_s, read on the door's own thread) is what shows a hang.
+    ages, ups = [], []
+    for i in range(2):
+        try:
+            st = door.call("status", instance=copy, agent=agent, timeout=10)
+        except Exception as e:  # noqa: BLE001
+            return "door doesn't answer (%s)" % str(e)[:80]
+        age = st.get("last_safe_point_s")
+        ages.append(age)
+        ups.append(st.get("game_updates_per_s") or 0)
+        known = isinstance(age, (int, float)) and age >= 0
+        if (known and age < 15) or (not known and ups[-1] >= 1):
+            return None
+        if i == 0:
+            time.sleep(3.0)
+    new = sorted(hang_files(copy) - hangs0)
+    return "no game update for %s s (door status, twice 3 s apart)%s" % (
+        ", ".join("%.0f" % a if isinstance(a, (int, float)) else "?" for a in ages),
+        "; new report(s): " + ", ".join(new[-3:]) if new else "")
+
+
+def suspicious(r):
+    """a result that looks like the copy, not the scenario, broke: a failed settle, or a door / warp / load timeout"""
+    err = (r.get("error") or "").lower()
+    st = r.get("settle") or {}
+    return st.get("ok") is False or ("timeout" in err) or err.startswith("scenarioerror: door:") or \
+        "door doesn't answer" in err
+
+
+class PullQueue:
+    """Turbo2: a folder of scenario items every copy of a train round pulls from (one shared queue instead of fixed
+    shards: the copy that finishes first takes the next one, longest first). Item files: <prio>_<v|n>_<scenario>.todo;
+    taking one = an atomic rename to .<copy>.run (two copies can't both get it); then .done. 'n' items (novisual) may
+    run on a light copy; a light copy takes only those, a full copy takes 'v' first, then 'n'."""
+
+    def __init__(self, d, copy, light=False):
+        self.d, self.copy, self.light = d, copy, light
+
+    def take(self):
+        try:
+            todo = sorted(f for f in os.listdir(self.d) if f.endswith(".todo"))
+        except OSError:
+            return None
+        if self.light:
+            todo = [f for f in todo if f.split("_", 2)[1] == "n"]
+        else:
+            todo = sorted(todo, key=lambda f: (f.split("_", 2)[1] != "v", f))
+        for f in todo:
+            src = os.path.join(self.d, f)
+            dst = src[:-5] + "." + self.copy + ".run"
+            try:
+                os.rename(src, dst)
+            except OSError:
+                continue   # another copy took it
+            return dst, f.split("_", 2)[2][:-5]
+        return None
+
+    def done(self, item, verdict):
+        try:
+            os.rename(item, item[:-4] + ".%s.done" % verdict)
+        except OSError:
+            pass
+
+    def give_back(self, item):
+        """a scenario this copy took but couldn't run (it wedged first): back into the queue for another copy"""
+        try:
+            base = os.path.basename(item).split(".")[0]
+            os.rename(item, os.path.join(self.d, base + ".todo"))
+        except OSError:
+            pass
 
 
 def main():
@@ -367,6 +514,8 @@ def main():
     ap.add_argument("--copy", required=False)
     ap.add_argument("--list", action="store_true", help="print the selected scenario files (JSON) and exit: no copy "
                     "is started, nothing runs (the merge train shards this list)")
+    ap.add_argument("--classify", action="store_true", help="Turbo2: with --list, [{file, visual}] (visual = needs a "
+                    "full-size copy; tag novisual / visual overrides the guess)")
     ap.add_argument("--agent", default="scenario")
     ap.add_argument("--only", help="comma list of file names (without .py) to run")
     ap.add_argument("--tags", help="comma list: run scenarios with one of these TAGS")
@@ -374,9 +523,24 @@ def main():
     ap.add_argument("--json")
     ap.add_argument("--speed", type=float, default=1.0, help="Turbo: run SPEED_OK scenarios under the door's `time "
                     "speed x` (fixed game step; 2-4x where the PC keeps up); others at 1x")
+    ap.add_argument("--pull", metavar="DIR", help="Turbo2: take scenarios from a shared queue folder (the train's "
+                    "rounds: every copy pulls the next one when it is free) instead of a fixed list")
+    ap.add_argument("--light-copy", action="store_true", help="Turbo2: --pull on a light copy: only novisual items")
+    ap.add_argument("--light", action="store_true", help="Turbo2: when the runner starts the copy itself: light mode "
+                    "(640x360, [Dev] LightFps=60; gamecopy\\light.py), put back at the end")
+    ap.add_argument("--bail", action="store_true", help="Turbo2: stop on a hung copy (the train's --pull-queue passes "
+                    "it; default: go on, as before)")
+    ap.add_argument("--no-bail", action="store_true", help="Turbo2 (with --bail off this is the default): keep going on "
+                    "a hung copy. With --bail: when a "
+                    "scenario fails with a settle / warp / door timeout and the copy has no game updates, stop: the "
+                    "rest are NOTRUN, exit code 4)")
+    ap.add_argument("--start-mode", choices=("cache", "cold", "check"), help="Turbo2: save-state starts (s.start): "
+                    "cache (default) / cold (always the slow setup) / check")
     a = ap.parse_args()
     if not a.copy and not a.list:
         ap.error("--copy is required (except with --list)")
+    if a.start_mode:
+        os.environ["LPC_START_MODE"] = a.start_mode
     paths = find(a.target)
     if a.only:
         want = [x.strip() for x in a.only.split(",") if x.strip()]
@@ -392,50 +556,131 @@ def main():
     if a.tags:
         want = set(x.strip() for x in a.tags.split(","))
         paths = [p for p in paths if want & set(getattr(load(p), "TAGS", ()))]
-    elif not a.only and os.path.isdir(a.target):
+        # Turbo2 2026-12-03: NIGHTLY_ONLY = True (lp1_look_match, 32 min) never comes in through a tag (smokes, gates,
+        # trains); --only names it, and the nightly runs it by name
+        paths = [p for p in paths if not getattr(load(p), "NIGHTLY_ONLY", False)]
+    elif not a.only and not a.pull and os.path.isdir(a.target):
         # Walker 2026-11-08: OPT_IN = True scenarios (long ones, e.g. the walking tests) run only when picked by
         # --tags or --only (the gate: --scenarios walk), never in a plain whole-suite run
         paths = [p for p in paths if not getattr(load(p), "OPT_IN", False)]
     if a.list:   # Pipeline 2026-11-29: the train shards the selection itself (no copy started, nothing run)
-        print(json.dumps([os.path.basename(p) for p in paths]))
+        if a.classify:
+            out = []
+            for p in paths:
+                try:
+                    out.append({"file": os.path.basename(p), "visual": is_visual(p), "tagged": "novisual" in set(getattr(load(p), "TAGS", ()) or ())})
+                except Exception:  # noqa: BLE001
+                    out.append({"file": os.path.basename(p), "visual": True})
+            print(json.dumps(out))
+        else:
+            print(json.dumps([os.path.basename(p) for p in paths]))
         return 0
-    if not paths:
+    q = PullQueue(a.pull, a.copy, a.light_copy) if a.pull else None
+    if not paths and not q:
         say("no scenarios")
         return 1
     res = {"copy": a.copy, "started": datetime.datetime.now().isoformat(timespec="seconds"), "results": []}
+    if q:
+        res["pull"] = a.pull
     pid = None
     if not door_up(a.copy):
         try:
-            say("starting game\\%s" % a.copy)
+            say("starting game\\%s%s" % (a.copy, " (light mode)" if a.light else ""))
+            try:
+                sys.path.insert(0, os.path.join(WORK, "gamecopy"))
+                import light as L
+                L.ensure(a.copy, a.light, log=lambda x: say("  " + x))
+            except ImportError:
+                pass
             pid = start_copy(a.copy)
         except Exception as e:  # noqa: BLE001
             say("could not start: %s" % e)
             return 2
     else:
         say("using the running game\\%s (left running)" % a.copy)
+    hangs0 = hang_files(a.copy)
+    bypath = {os.path.basename(p): p for p in (paths if q else [])}
+    if q and not bypath:
+        bypath = {os.path.basename(p): p for p in find(a.target)}
     try:
-        for p in paths:
+        todo = list(paths) if not q else None
+        while True:
             if os.path.exists(os.path.join(WORK, "STOP")):
                 say("work\\STOP exists: stopping between scenarios")
                 res["stopped"] = True
                 break
-            res["results"].append(run_one(p, a.copy, a.agent, a.speed))
+            item = None
+            if q:
+                t = q.take()
+                if not t:
+                    break
+                item, f = t
+                p = bypath.get(f)
+                if not p:
+                    q.done(item, "MISSING")
+                    say("- %s: not in this suite (skipped)" % f)
+                    continue
+            else:
+                if not todo:
+                    break
+                p = todo.pop(0)
+            if a.start_mode == "check":   # Turbo2: once cold (saves the state), once from the state: same verdict?
+                os.environ["LPC_START_MODE"] = "cold"
+                rc_ = run_one(p, a.copy, a.agent, a.speed)
+                os.environ["LPC_START_MODE"] = "cache"
+                r = run_one(p, a.copy, a.agent, a.speed)
+                diff = {k: (rc_["numbers"].get(k), r["numbers"].get(k)) for k in set(rc_["numbers"]) | set(r["numbers"])
+                        if rc_["numbers"].get(k) != r["numbers"].get(k)}
+                same = rc_["verdict"] == r["verdict"] and [c["ok"] for c in rc_["checks"]] == [c["ok"] for c in r["checks"]]
+                r["startcheck"] = {"cold": rc_["verdict"], "cold_s": rc_["seconds"], "cached_s": r["seconds"],
+                                   "how": (r.get("start_state") or {}).get("how"), "same_checks": same,
+                                   "numbers_differ": diff}
+                say("  STARTCHECK %s: cold %s %.1f s / from state (%s) %s %.1f s: %s%s" % (
+                    r["scenario"], rc_["verdict"], rc_["seconds"], r["startcheck"]["how"], r["verdict"], r["seconds"],
+                    "same checks" if same else "CHECKS DIFFER", "; numbers differ: %s" % diff if diff else ""))
+            else:
+                r = run_one(p, a.copy, a.agent, a.speed)
+            res["results"].append(r)
+            history_add(a.copy, a.agent, r)
+            if item:
+                q.done(item, r["verdict"])
+            if a.bail and not a.no_bail and r["verdict"] in ("ERROR", "FAIL") and suspicious(r):
+                why = copy_health(a.copy, a.agent, hangs0)
+                if why:
+                    res["wedged"] = {"after": r["scenario"], "why": why}
+                    say("  COPY WEDGED after %s: %s -> stopping this copy%s" % (
+                        r["scenario"], why, "" if q else "; the rest are NOTRUN"))
+                    for p2 in (todo or []):
+                        res["results"].append({"scenario": os.path.basename(p2), "name": os.path.basename(p2),
+                                               "verdict": "NOTRUN", "error": "copy wedged before it: " + why,
+                                               "seconds": 0, "checks": [], "numbers": {}})
+                    break
     finally:
         if pid and not a.keep:
             res["quit"] = quit_copy(a.copy, pid)
             say("quit game\\%s: %s" % (a.copy, res["quit"]))
+        if pid and a.light:
+            try:
+                import light as L
+                L.ensure(a.copy, False, log=lambda x: say("  " + x))
+            except ImportError:
+                pass
     counts = {}
     for r in res["results"]:
         counts[r["verdict"]] = counts.get(r["verdict"], 0) + 1
     res["counts"] = counts
-    bad = counts.get("FAIL", 0) + counts.get("ERROR", 0)
+    bad = counts.get("FAIL", 0) + counts.get("ERROR", 0) + counts.get("NOTRUN", 0)
     res["verdict"] = "FAIL" if bad else "PASS"
     out = a.json or os.path.join(WORK, "scratch", "scenarios", "run-%s-%s.json" % (
         a.copy, datetime.datetime.now().strftime("%Y%m%d-%H%M%S")))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         json.dump(res, f, indent=1)
+    if q and not res["results"]:
+        say("no scenarios (the queue was empty)")
     say("\n%s: %s  (%s)" % (res["verdict"], " ".join("%s %d" % kv for kv in sorted(counts.items())), out))
+    if res.get("wedged"):
+        return 4
     return 1 if bad else 0
 
 

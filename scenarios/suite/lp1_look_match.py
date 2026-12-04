@@ -16,6 +16,9 @@ import json, os, sys
 NAME = "LP1 look matches real LP1 (matched views, s223 / s104 / s111 ...)"
 NEEDS = None
 TAGS = ("lp1", "render", "look", "slow")
+# Turbo2 2026-12-03 (lead): 1,942 s in train 20261202-154834 (and 1,924 s again as its retry): nightly full runs only,
+# never in a train smoke (merge/train.py nightly_filter); run it yourself with run.py --only lp1_look_match
+NIGHTLY_ONLY = True
 XFAIL = None
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))

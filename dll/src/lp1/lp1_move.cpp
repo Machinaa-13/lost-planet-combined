@@ -10,6 +10,12 @@
 //    the push was a pure push along a ground face's normal (face up to 45 degrees, LP1's slope limit), the horizontal
 //    part of the push is taken back and the push becomes vertical (|A| / n.y): you end on the face, a full step on.
 //    Downhill was the same in both games already.
+// 1b. Standing still on a slope (Map104 2026-12-02, parity s104-CO07). Real LP1 (LP1t, s104 slopes of 18-24 deg,
+//    10 s idle) stays put to the 0.1 cm; ours crept downhill 2.3 cm/s (a straight line, y going down with it: not the
+//    push-out, whose idle push is vertical already, so rule 1 doesn't see it). While you stand (act 0) on the ground
+//    the horizontal position is held at the spot where you stopped; a step of more than 1 cm in one frame (a push,
+//    a knock, a teleport) or any other act takes a new spot. Height stays LP2's (it follows the ground under you).
+//    Sloped ground only (the push-out plane's n.y 0.707..0.995): flat floors never crept, and a lift's floor is flat.
 // 2. On the anchor wire (LP1 uHuman::vfunc_53 0x0083DF00 / act 0x44 0x008344B0):
 //    - LP1 resets the wire length every frame to the rope's real length, so reeling up (0x43) only reaches its 50 cm
 //      minimum (and the climb over, 0x49) when your hand can really get there. Under the rim of s223's h22 shaft it
@@ -61,6 +67,11 @@ bool g_rule = true;               // [Rules] Movement != LP2
 double g_ruleAt = -10;
 float g_lastPos[3] = {1e9f, 0, 0};
 unsigned g_slopeFrames, g_slopeSkipWall, g_wireHold, g_wireCap, g_wireBent;
+unsigned g_idleHeld;              // Map104: frames an idle creep was taken back (1b)
+float g_idleSpot[3] = {0, 0, 0};  // where you stopped (x, z used)
+float g_idlePrev[3] = {0, 0, 0};
+bool g_idleHave = false;
+float g_idleLast = 0;             // cm taken back in the last held frame
 float g_lastReal = 0;
 float g_lastGain = 0;
 
@@ -118,6 +129,29 @@ void Slope(u8* me, int act) {
     g_lastGain = sqrtf(C[0] * C[0] + C[2] * C[2]);
 }
 
+// 1b. standing still: LP1 doesn't creep downhill
+void Idle(u8* me, int act) {
+    int fall = 0;
+    float p[3];
+    if (act != 0x00 || !Rd(me + kFallState, &fall) || fall != 1) { g_idleHave = false; return; }
+    for (int i = 0; i < 3; i++) if (!Rd(me + 0x30 + i * 4, &p[i])) { g_idleHave = false; return; }
+    float sx = p[0] - g_idlePrev[0], sz = p[2] - g_idlePrev[2];
+    if (!g_idleHave || sx * sx + sz * sz > 1.f) {   // just stopped, or pushed / knocked / teleported: a new spot
+        for (int i = 0; i < 3; i++) g_idleSpot[i] = g_idlePrev[i] = p[i];
+        g_idleHave = true;
+        return;
+    }
+    float dx = g_idleSpot[0] - p[0], dz = g_idleSpot[2] - p[2], ny = 1.f;
+    Rd(me + kHitPlane + 4, &ny);   // sloped ground only (flat floors don't creep; a slow lift's floor is flat)
+    if (dx * dx + dz * dz > 1e-6f && ny >= kCos45 && ny < 0.995f) {
+        Wr(me + 0x30, g_idleSpot[0]);
+        Wr(me + 0x38, g_idleSpot[2]);
+        g_idleHeld++;
+        g_idleLast = sqrtf(dx * dx + dz * dz);
+    }
+    g_idlePrev[0] = g_idleSpot[0]; g_idlePrev[1] = p[1]; g_idlePrev[2] = g_idleSpot[2];
+}
+
 // 2. the wire: LP1's real-length rule while reeling up, LP1's 1200 cm while reeling out
 void Wire(u8* me, int act) {
     if (act != 0x42 && act != 0x43 && act != 0x44) return;
@@ -162,6 +196,7 @@ void Frame(double now) {
     if (!me || !Rd(me + 0x18, &rno) || ((rno >> 8) & 0xFF) != 0) return;
     int act = (rno >> 16) & 0xFF;
     Slope(me, act);
+    Idle(me, act);   // Map104 2026-12-02
     Wire(me, act);
 }
 
@@ -173,11 +208,12 @@ void Lp1MoveFrame(double now) { Frame(now); }
 
 std::string Lp1MoveStatus() {
     std::lock_guard<std::mutex> l(g_lock);
-    char b[400];
+    char b[480];
     _snprintf_s(b, _TRUNCATE, "lp1 move %s, rule %s: %u slope frames made LP1-like (last +%.2f cm), %u skipped at a wall; "
+                "standing: %u frames held at the spot (last %.3f cm); "
                 "wire: %u frames held at the real length (0x43; %u bent over a rim, last %.1f cm), %u capped at 1200 cm (0x44)",
                 g_on ? "on" : "off", g_rule ? "LP1 feel (Movement Hybrid / LP1)" : "off (Movement LP2)", g_slopeFrames,
-                g_lastGain, g_slopeSkipWall, g_wireHold, g_wireBent, g_lastReal, g_wireCap);
+                g_lastGain, g_slopeSkipWall, g_idleHeld, g_idleLast, g_wireHold, g_wireBent, g_lastReal, g_wireCap);
     return b;
 }
 

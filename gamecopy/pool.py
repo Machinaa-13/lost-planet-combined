@@ -445,6 +445,23 @@ def _order(t):
     return (PRIO_RANK.get(t.get("prio"), 1), t.get("t", 0.0))
 
 
+LIGHT_WEIGHT = 0.6   # Turbo2 2026-12-02: a light copy (gamecopy\light.py, LightFps=60) costs ~0.5 (s223) - 0.9 (s104) of a
+                     # normal copy's CPU (copycost.py: 78 vs 160 % of a core in s223, 135 vs 151 % in s104; GPU 3-8 %)
+
+
+def slot_weight(copy):
+    """Turbo2: what one running / starting copy counts against the cap: LIGHT_WEIGHT while it is in light mode with a
+    frame cap (LPC.light.json present and [Dev] LightFps > 0 in its LPC.ini), else 1."""
+    try:
+        if not os.path.exists(os.path.join(GAME, copy, "LPC.light.json")):
+            return 1.0
+        with open(os.path.join(GAME, copy, "LPC.ini"), encoding="utf-8", errors="replace") as f:
+            m = re.search(r"^\s*LightFps\s*=\s*(\d+)", f.read(), re.M | re.I)
+        return LIGHT_WEIGHT if m and int(m.group(1)) > 0 else 1.0
+    except (OSError, ValueError):
+        return 1.0
+
+
 def slot_decide(st, copy):
     """(may start now, why) for the waiting ticket of copy in state st."""
     me = next((t for t in st["tickets"] if t.get("copy") == copy), None)
@@ -453,7 +470,8 @@ def slot_decide(st, copy):
     run = st["running"]
     waiting = sorted((t for t in st["tickets"] if t.get("state") == "waiting"), key=_order)
     pending = [t for t in st["tickets"] if t.get("state") == "granted" and t.get("copy") not in run]
-    used = len(run) + len(pending)
+    # Turbo2: light copies count LIGHT_WEIGHT (a whole slot before)
+    used = round(sum(slot_weight(c) for c in run) + sum(slot_weight(t.get("copy")) for t in pending), 2)
     need = 0
     tr = st.get("train")
     if tr:
@@ -463,9 +481,9 @@ def slot_decide(st, copy):
     ahead = [t for t in waiting if _order(t) < _order(me) and t.get("copy") != copy]
     held = need if me.get("prio") != "train" else 0
     free = st["cap"] - used - held - len(ahead)
-    why = "%d/%d running or starting%s%s" % (used, st["cap"], (", %d held for train %s" % (held, tr.get("id")))
+    why = "%g/%d running or starting%s%s" % (used, st["cap"], (", %d held for train %s" % (held, tr.get("id")))
                                              if held else "", (", %d waiting ahead" % len(ahead)) if ahead else "")
-    return free > 0, why
+    return free >= slot_weight(copy) - 1e-6, why
 
 
 def slot_wait(copy, prio=None, who=None, max_wait=3600.0, owner=None, poll=2.0, say=print):

@@ -59,6 +59,7 @@ struct Set {
     u8* unit = nullptr;
     unsigned bits = ~0u;
     int tries = 0, deaths = 0;   // spawns / units that ended on their own (fx status)
+    bool ended = false;          // Map104: ended by itself in this area instance (not an area exit): LP1 has it once
     unsigned retryAt = 0;
     std::vector<int> coreEl;                 // core: element index -> tile
     std::vector<float> local;                // core: each element instance's emitter offset (x, y, z), read at spawn
@@ -401,6 +402,8 @@ int g_enabled = -1;      // [LP1Test] Effects
 bool g_active = false;   // a stage with converted effects is loaded and on
 unsigned g_frame = 0;
 float g_wind[3];         // LP1 zone wind at the camera
+int g_keepSets = -1;   // Map104 2026-12-02: [LP1Test] FxKeepSets (scenery set units kept out of range, as LP1)
+static void KeepSetsIni() { g_keepSets = GetPrivateProfileIntW(L"LP1Test", L"FxKeepSets", 1, (g_gameDir + L"\\LPC.ini").c_str()); }
 bool g_noWind, g_holdEmitters, g_noInstWrite;   // g_noInstWrite: door "fx test inst 0" (A/B of the instance position writes)
 volatile unsigned g_coreTileBits, g_missionFrames;   // fx stats columns: tiles on, mission frames so far   // door "fx test wind 0" / "fx test hold 1" (flicker diagnosis)
 
@@ -480,6 +483,13 @@ bool UnitAlive(u8* unit) {  // ours, of this area instance, and still on its mov
     auto it = g_spawnExits.find(unit);
     if (it == g_spawnExits.end() || it->second != AreaExitCount()) return false;
     return OnEffectLine(unit);
+}
+
+// Map104 2026-12-02: the unit was spawned in this area instance (so it ended by itself, not with an area exit)
+bool EndedHere(u8* unit) {
+    SpawnExitsSync();
+    auto it = g_spawnExits.find(unit);
+    return it != g_spawnExits.end() && it->second == AreaExitCount();
 }
 
 bool OnEffectLine(u8* unit) {
@@ -693,9 +703,10 @@ unsigned WantBits(const Set& s, const float cam[3], const float yaw[2]) {
 }
 
 void FrameSet(Set& s, const float cam[3], const float yaw[2], double now) {
+    if (g_keepSets < 0) KeepSetsIni();
     if (s.muted) { if (s.unit) { Kill(s.unit); s.unit = nullptr; } return; }
     unsigned want = WantBits(s, cam, yaw);
-    if (s.unit && !UnitAlive(s.unit)) { s.unit = nullptr; s.deaths++; }
+    if (s.unit && !UnitAlive(s.unit)) { if (EndedHere(s.unit)) s.ended = true; s.unit = nullptr; s.deaths++; }
     if (s.core) {
         // tiles switch on at once and off only after 0.5 s (no flicker at zone edges); the unit itself always stays
         // (no active element would end it), an off tile's emitters are parked far below the stage instead
@@ -762,12 +773,22 @@ void FrameSet(Set& s, const float cam[3], const float yaw[2], double now) {
         g_coreTileBits = on;
         if (s.bits != ~0u) { *(unsigned*)(s.unit + kOffGroup) = ~0u; s.bits = ~0u; }
     } else {
-        if (!want) {                          // nothing in range: no unit
+        if (!want) {                          // nothing in range
+            // Map104 2026-12-02 (MissionDiff: s10414 created 16x, s10411 7x ... in one s104 tour; LP1 once each):
+            // LP1's createScrSet (0x00679A70) makes the set's unit once at the load and its groups only switch with the
+            // cull range. So the unit stays and its groups go off. A set whose elements run out (s10414: loop counts
+            // 30..50, it ends by itself) is not made again either: LP1 has it once. [LP1Test] FxKeepSets=1 (0 = kill out
+            // of range and spawn again on every entry, the old way).
+            if (s.unit && g_keepSets) {
+                if (s.bits != 0) { *(unsigned*)(s.unit + kOffGroup) = 0; s.bits = 0; }
+                return;
+            }
             if (s.unit) { Kill(s.unit); s.unit = nullptr; }
             s.bits = 0;
             return;
         }
         if (!s.unit) {
+            if (g_keepSets && s.ended) return;   // Map104: ended by itself: LP1 makes a scenery set once
             if (g_frame < s.retryAt) return;
             s.retryAt = g_frame + 30;         // at most twice a second
             if (!SpawnSet(s)) return;

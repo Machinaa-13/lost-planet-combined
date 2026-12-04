@@ -6,7 +6,7 @@ feedback blur.
 Checks: demopost lists cs / tv / hsv at f806 and LP2's TV draw is skipped; the shot's row means repeat with a 6-row
 period (dark third / light third contrast >= 15 %), and the photo is near grey (mean saturation low); at d22x01 f839 a
 feedback pass is active.
-Data: lp1_demo_post.py (lp1_post.txt per demo), lp1_demo.py build d22x00 d70000 (picture planes after the grade)."""
+Data: lp1_demo_post.py (lp1_post.txt per demo), lp1_demo.py build (picture planes after the grade, motion blur)."""
 import time
 
 NAME = "LP1 cut-scene post filters: d22x00 archive footage B/W + scanlines, d22x01 feedback blur"
@@ -58,7 +58,7 @@ def run(s):
     s.number("frame", fr)
     st = s.call("demopost")
     kinds = [a.get("kind") for a in st.get("active", [])]
-    s.check("demopost active at d22x00 f806: cs, tv, hsv", all(k in kinds for k in ("cs", "tv", "hsv")), kinds=kinds,
+    s.check("demopost active at d22x00 f806: cs, tv, hsv, hz (film weave)", all(k in kinds for k in ("cs", "tv", "hsv", "hz")), kinds=kinds,
             error=st.get("error"))
     s.check("LP2's own TV noise draw skipped for the demo", bool(st.get("lp2_tv_skip")))
     im = _open(s.shot())
@@ -83,3 +83,15 @@ def run(s):
     st = s.call("demopost")
     kinds = [a.get("kind") for a in st.get("active", [])]
     s.check("d22x01 f839: feedback blur active", "fb" in kinds, kinds=kinds, frame=fr)
+    # Cine9 round 2: LP1's demo motion blur draws in LP1 cut-scenes with [Feel] MotionBlur=0 (d22x01 666..801)
+    s.check("LP1 demo motion blur drew (uEventMotionBlurFilter, d22x01 f666-801)", (st.get("motion_blur_draws") or 0) > 0,
+            draws=st.get("motion_blur_draws"))
+    s.call("time", "resume")
+    s.call("mission", "demo", "skip")
+    # d22x06's HSV (LP1 priority 20) runs before its level correct (32): both drawn at Present, the area's colour
+    # correct keeps only the pre curve
+    fr = _play_to(s, "d22x06", 265)
+    st = s.call("demopost")
+    kinds = [a.get("kind") for a in st.get("active", [])]
+    s.check("d22x06 f265: HSV then LP1's level correct at Present (owns the grade)", bool(st.get("owns_grade"))
+            and kinds[:2] == ["hsv", "lcg"], kinds=kinds, owns=st.get("owns_grade"), frame=fr)

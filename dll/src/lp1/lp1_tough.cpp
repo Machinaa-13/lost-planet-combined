@@ -129,6 +129,12 @@ long g_blastHits, g_meleeHits;
 // curve. Put back as soon as the core returns (slot-151 wrapper). [LP1Test] Falloff=1; door `mission tough falloff`.
 std::map<std::string, float> g_falloff;
 bool g_falloffOn = true;
+// Map104 2026-12-02: LP1's Akrid bite numbers on objects too ([LP1Test] ObjMelee). Real LP1 (LP1t, s104 parking lot,
+// hitlog): a uAk0B bite does 120 to a drum (life 200: two bites, then its 700 blast). Ours: LP2's bite 45 on our /10
+// lives (drum 20, car 40) broke a drum or a car with one bite. Objects (category 6) now get the [Melee] factor of the
+// attacker as humans do (uAk0B 0.26667: 45 -> 12 = LP1's 120 / 10).
+bool g_objMelee = true;
+long g_objMeleeHits;
 long g_falloffHits;
 std::map<std::pair<uintptr_t, float>, u8*> g_falloffData;   // (LP2 data, LP1 k) -> our copy (kept for the session)
 thread_local u8* t_foShell;       // the shell whose +0xD54 was swapped in this core call (0 = none)
@@ -484,7 +490,8 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
     bool tracked = g_units.find(self) != g_units.end();   // an LP1-stage enemy we track
     u8 cat = 0;
     bool human = !tracked && Rd(self + 0x1F, &cat) && cat == 1;   // you / partners / squad (LP1 Akrid attacks)
-    if (!tracked && !human) return out;
+    bool object = !tracked && !human && g_objMelee && cat == 6;   // Map104: drums, cars, roof pieces ... (melee rules only)
+    if (!tracked && !human && !object) return out;
     u8* a = t_att151;   // what hit (shell / weapon / unit), from the slot-151 wrapper
     std::string att = ObjClass(a);
     u8* root = a;   // a shell's owner (+0xCFC mpHitParent) / a weapon's holder (+0x24), as lp1_odds resolves it
@@ -563,7 +570,7 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
         }
         if (m == g_melee.end()) m = g_melee.find(att);
         if (m == g_melee.end() && !rootCls.empty()) m = g_melee.find(rootCls);
-        if (m != g_melee.end()) { res = m->second < 0.f ? 0.f : out * m->second; g_meleeHits++; rule = "melee " + m->first; }
+        if (m != g_melee.end()) { res = m->second < 0.f ? 0.f : out * m->second; g_meleeHits++; rule = "melee " + m->first; if (object) g_objMeleeHits++; }
         if (SquadGuarded(self)) { res = 0.f; g_squadGuarded++; rule = "squad guard (13/10 clear)"; }   // Tough4
     }
     // Tough5: LP1's distance falloff k for this shot (see g_falloff); LP2's own falloff runs after this virtual returns
@@ -812,7 +819,7 @@ void OnFrame(const char* stage, double now, float) {
         Rd(su + 0x20 + line * 0x18 + 0xC, &u);
         for (int guard = 0; u && guard < 4000; guard++) {
             u8 cat = 0;
-            if (Enemy(u) || (Rd(u + 0x1F, &cat) && cat == 1)) Wrap151(u);   // Tough2: attacker capture
+            if (Enemy(u) || (Rd(u + 0x1F, &cat) && (cat == 1 || (g_objMelee && cat == 6)))) Wrap151(u);   // Tough2: attacker capture (Map104: objects too)
             if (g_mgScale > 0.f && g_mgScale != 1.f) { DWORD ty = 0; if (Rd(u + 0x1C, &ty) && ty == 0x04300000) MgRate(u); }   // Tough3
             if (Enemy(u)) {
                 auto it = g_units.find(u);
@@ -916,6 +923,7 @@ void Lp1ToughInstall() {
     g_squadGuard = GetPrivateProfileIntW(L"LP1Test", L"SquadGuard", 1, ini.c_str()) != 0;   // Tough4
     g_leavingGuard = GetPrivateProfileIntW(L"LP1Test", L"LeavingGuard", 1, ini.c_str()) != 0;   // Squad10
     g_falloffOn = GetPrivateProfileIntW(L"LP1Test", L"Falloff", 1, ini.c_str()) != 0;   // Tough5: LP1's distance falloff
+    g_objMelee = GetPrivateProfileIntW(L"LP1Test", L"ObjMelee", 1, ini.c_str()) != 0;   // Map104 2026-12-02
     g_geLookOn = GetPrivateProfileIntW(L"LP1Test", L"GreenEyeLook", 1, ini.c_str()) != 0;   // Tough5: LP1's part-break look / stages
     {
         wchar_t b[32];
@@ -1058,6 +1066,7 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
     j["weak"] = w;
     j["weak_hits"] = (double)g_weakHits;
     j["blast_hits"] = (double)g_blastHits; j["melee_hits"] = (double)g_meleeHits;   // Tough2
+    j["object_melee_hits"] = (double)g_objMeleeHits; j["object_melee"] = g_objMelee;   // Map104
     j["blast_rules"] = (double)g_blast.size(); j["melee_rules"] = (double)g_melee.size();
     // Tough4: Green Eye parts
     j["part_rules"] = (double)g_parts.size(); j["part_hits"] = (double)g_partHits; j["parts_broken"] = (double)g_partBroken;

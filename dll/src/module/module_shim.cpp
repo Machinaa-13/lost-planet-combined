@@ -30,6 +30,7 @@ bool HookCode(void* target, void* detour, void** original, const char* what) {
 }
 
 bool OverlayOpen() { HOSTFN("OverlayOpen", bool(__cdecl*)()); return f && f(); }
+bool Lp1DemoBlurAllowed(void* self) { HOSTFN("Lp1DemoBlurAllowed", bool(__cdecl*)(void*)); return f && f(self); }   // Cine9 2026-12-02
 bool DoorEnabled() { HOSTFN("DoorEnabled", bool(__cdecl*)()); return f && f(); }
 const char* CurrentScene() { HOSTFN("CurrentScene", const char*(__cdecl*)()); return f ? f() : ""; }
 const char* CurrentArea() { HOSTFN("CurrentArea", const char*(__cdecl*)()); return f ? f() : ""; }
