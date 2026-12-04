@@ -41,6 +41,11 @@ class S:
         # x times as fast where the PC keeps up). Then s.sleep / s.sample count GAME seconds, and every event's "t"
         # is its game time ("gt"; the wall time stays in "wt"), so the scenario's numbers mean the same at 1x and 3x.
         self.speed = 1.0
+        # Turbo2 2026-12-02: wall seconds spent in warps (stage loads + the LP1 checkpoint settle), for run.py's
+        # per-scenario phases (where scenario time goes: loading vs the test itself)
+        self.warp_s = 0.0
+        self.warp_times = []  # [(where, seconds)]
+        self.start_info = None  # Turbo2: what s.start() did (cold / loaded from a save-state)
 
     # ---------------------------------------------------------------- door
     def call(self, cmd, *args, **opts):
@@ -152,6 +157,18 @@ class S:
                  d22x00; door 'mission demo nointro', one shot for this load), so a scenario starts in the same state
                  first after a copy start or after another s223 scenario. demos=True: they play as for a player.
         Each LP1 warp is logged ("warp lp1 223: on s223 at checkpoint h31 -> mission start") and kept in self.warps."""
+        if getattr(self, "needs_state", None) and self.needs_state == where:   # Turbo2: run.py START_STATE
+            self.needs_state = None
+            return self.start("needs " + where, lambda s_: s_.warp(where, timeout, fresh, demos))
+        t_w0 = time.time()
+        try:
+            return self._warp(where, timeout, fresh, demos)
+        finally:
+            dt = time.time() - t_w0
+            self.warp_s += dt
+            self.warp_times.append((where, round(dt, 2)))
+
+    def _warp(self, where, timeout, fresh, demos):
         p = where.split()
         a = ["dev"] + p[1:] if p[0] == "dev" else p
         lp1 = p[0] == "lp1" and len(p) >= 2
@@ -196,6 +213,51 @@ class S:
             if t.get("ok"):
                 self.sleep(2.0)
         return w
+
+    def start(self, key, setup, settle=1.0):
+        """Turbo2 2026-12-02: a declared start state (save-state start). setup(s) brings the game there the slow way
+        (warp, mission fresh, walk to the spot ...). The first scenario that starts here on this copy's game saves it
+        (door `state save start_<key>`, Rewind); a later scenario with the same key loads it (`state load`) instead
+        of running setup again - while the copy still runs the same game process, the same lpc_game.dll and the same
+        area instance (Rewind's states never survive a stage change: a load after one is refused -> setup runs cold).
+        Index: game\\<copy>\\LPC.startstates.json (pid + module stamp per key). run.py --start-mode cold (env
+        LPC_START_MODE=cold) always runs setup; `check` runs the scenario cold, then again from the state, and
+        compares (scenarios\\startcheck.py). Use it only where the scenario's checks don't depend on what a state load
+        leaves out (notes\\door.md "Rewind": AI brains, mission.cpp's woken-group set / radio timers, break states)."""
+        mode = os.environ.get("LPC_START_MODE", "cache")
+        name = "start_" + "".join(c if c.isalnum() else "_" for c in key)[:40]
+        idx_p = os.path.join(ROOT, "game", self.copy, "LPC.startstates.json")
+        stamp = _game_stamp(self.copy)
+        t0 = time.time()
+        info = {"key": key, "how": "cold", "stamp": stamp}
+        if mode == "cache" and stamp:
+            ent = _read_json(idx_p).get(key)
+            if ent and ent.get("stamp") == stamp:
+                r = self.call("state", "load", name)
+                if r.get("ok"):
+                    self.sleep(settle)
+                    info.update(how="loaded", s=round(time.time() - t0, 2), saved_s=ent.get("setup_s"),
+                                answer={k: r.get(k) for k in ("units", "killed", "recreated", "hash") if k in r})
+                    self.start_info = info
+                    self.log("    start %s: loaded save-state %s (%.1f s; cold setup took %.1f s)" % (
+                        key, name, info["s"], ent.get("setup_s") or 0))
+                    return info
+                info["load_refused"] = str(r.get("error"))[:160]
+        setup(self)
+        info["s"] = round(time.time() - t0, 2)
+        if stamp:   # saved in every mode (cold too: run.py --start-mode check runs cold first, then from the save)
+            r = self.call("state", "save", name)
+            if r.get("ok"):
+                idx = _read_json(idx_p)
+                idx[key] = {"stamp": stamp, "name": name, "setup_s": info["s"], "at": time.strftime("%H:%M:%S"),
+                            "units": r.get("units")}
+                _write_json(idx_p, idx)
+                info["saved"] = name
+        self.start_info = info
+        self.log("    start %s: cold setup %.1f s%s%s" % (key, info["s"], ", saved as %s" % name if info.get("saved")
+                                                       else "", " (load refused: %s)" % info["load_refused"]
+                                                       if info.get("load_refused") else ""))
+        return info
 
     def settle(self, timeout=90.0):
         """WarpSafe 2026-11-30: wait until LP2 has finished changing area (door.wait_settled: no switch pending, nothing
@@ -311,6 +373,53 @@ class S:
             if not r.get("ok"):
                 self.log("    undo #%s: %s" % (cid, r.get("error")))
         self.undo_ids = []
+
+
+def _read_json(p):
+    import json
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_json(p, d):
+    import json
+    tmp = p + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, indent=1)
+        os.replace(tmp, p)
+    except OSError:
+        pass
+
+
+def _game_stamp(copy):
+    """Turbo2: which game process + code a copy runs now: 'pid:<n> mod:<lpc_game.dll mtime> dll:<dinput8 mtime>'
+    (a save-state lives in that process only; a module swap or restart makes it a new stamp). None if unknown."""
+    try:
+        st = door.call("status", instance=copy, agent="scenario")
+    except ConnectionError:
+        return None
+    pid = st.get("pid")
+    g = os.path.join(ROOT, "game", copy)
+    parts = ["pid:%s" % pid if pid else "pid:?"]
+    for f in ("lpc_game.dll", "dinput8.dll"):
+        try:
+            parts.append("%s:%d" % (f, int(os.path.getmtime(os.path.join(g, f)))))
+        except OSError:
+            pass
+    if not pid:   # door status without a pid (older build): the process list
+        try:
+            import subprocess
+            out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq LP2DX11.exe", "/FO", "CSV", "/NH"],
+                                 capture_output=True, text=True).stdout
+            parts[0] = "procs:%d" % len(out.splitlines())
+        except OSError:
+            return None
+    return " ".join(parts)
 
 
 def _fmt(v):
