@@ -15,7 +15,7 @@ This is the **dev build**: our developer tools are on (fly, level loader, overla
 - **Lost Planet 2** (Steam, the normal DX11 version) and **Lost Planet: Extreme Condition** (Steam), installed.
 - About **25 GB free** on the drive you install to (a copy of LP2, about 13 GB, plus about 4 GB of converted LP1 content).
 - About **45-90 minutes** for the first setup (mostly the LP1 conversion; the PC can be used meanwhile).
-- An internet connection once, if setup has to download Steamless (see below).
+- No internet connection is needed.
 
 ## Setup
 
@@ -25,10 +25,10 @@ This is the **dev build**: our developer tools are on (fly, level loader, overla
    1. finds your Steam installs of both games (or asks for the folders);
    2. **copies** your Lost Planet 2 folder to `<install folder>\game` (your Steam folder is only read);
    3. unwraps the copy's `LP2DX11.exe` with **Steamless** (removes Steam's DRM wrapper so our code can attach; the
-      original is kept as `LP2DX11.original.exe`) and sets its 4 GB memory flag. Steamless is open source by atom0s
-      and not part of this kit: setup asks to download the official release from
-      https://github.com/atom0s/Steamless/releases (about 600 KB) and checks its files. If you prefer, download it
-      yourself and run `Setup.bat -Steamless C:\path\to\Steamless.CLI.exe`;
+      original is kept as `LP2DX11.original.exe`) and sets its 4 GB memory flag. **Steamless** is by atom0s
+      (https://github.com/atom0s/Steamless, licence CC BY-NC-ND 4.0); this kit includes the unmodified v3.1.0.5
+      release in `Steamless\`, and setup checks its files before using it. To use your own copy instead:
+      `Setup.bat -Steamless C:\path\to\Steamless.CLI.exe`;
    4. puts our files into the copy (`dinput8.dll`, `xlive.dll`, `LPC.ini`, ...);
    5. converts the LP1 stages from your Lost Planet 1 files into the copy (the long step);
    6. creates a **Lost Planet Combined** shortcut on your desktop.
@@ -89,4 +89,4 @@ run it with the kit's own `python\python.exe`). Turn the tools off in `game\LPC.
 Delete the install folder and the desktop shortcut. Your Steam games were never changed. Optional:
 `Documents\CAPCOM\LOST PLANET 2\LPC\` is this build's save.
 
-Third-party parts and licences: `LICENSES\`.
+Third-party parts (Python, numpy, Pillow, Steamless by atom0s) and their licences: `LICENSES\THIRD-PARTY.txt`.

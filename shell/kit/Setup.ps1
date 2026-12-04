@@ -138,8 +138,8 @@ if ($Target -match '\\steamapps\\') { Fail "The install folder is inside a Steam
 
 # ================================================================ 1. find the games
 Step 1 "find Lost Planet 2 and Lost Planet 1"
-if (-not $LP2) { $LP2 = $script:State.lp2 }
-if (-not $LP1) { $LP1 = $script:State.lp1 }
+if (-not $LP2) { $LP2 = $script:State.lp2Path }
+if (-not $LP1) { $LP1 = $script:State.lp1Path }
 if (-not $LP2) { $LP2 = Find-Game "LP2DX11.exe" @("Lost Planet 2") }
 if (-not $LP1) { $LP1 = Find-Game "LostPlanetDX10.exe" @("lost planet extreme condition", "Lost Planet Extreme Condition") }
 if (-not $LP2) {
@@ -163,8 +163,8 @@ if (-not $SkipLp1) {
     if (-not (Test-Path (Join-Path $LP1 "nativePC"))) { Fail "$LP1 has no nativePC folder (the game data)." "Verify the game files in Steam." }
     Say "Lost Planet 1: $LP1" "Green"
 }
-$script:State | Add-Member -NotePropertyName lp2 -NotePropertyValue $LP2 -Force
-$script:State | Add-Member -NotePropertyName lp1 -NotePropertyValue $LP1 -Force
+$script:State | Add-Member -NotePropertyName lp2Path -NotePropertyValue $LP2 -Force
+$script:State | Add-Member -NotePropertyName lp1Path -NotePropertyValue $LP1 -Force
 $script:State | ConvertTo-Json | Set-Content -Path $script:StateFile -Encoding UTF8
 
 # ================================================================ 2. copy LP2
@@ -201,7 +201,7 @@ else {
     if (-not $cli -and $KitCfg.steamless.download) {
         $url = $KitCfg.steamless.url
         Say "Steamless (open source, by atom0s; licence CC BY-NC-ND 4.0) removes Steam's wrapper from YOUR copy of LP2DX11.exe."
-        Say "It is not part of this kit. Setup can download the official release:"
+        Say "The kit's Steamless folder is missing. Setup can download the official release:"
         Say "  $url ($($KitCfg.steamless.size_kb) KB)"
         if (-not (Ask "Download Steamless now?" $true)) {
             Fail "Steamless is needed." ("Download it yourself from {0}, unzip it, then run: Setup.bat -Steamless <folder>\Steamless.CLI.exe" -f $KitCfg.steamless.page)

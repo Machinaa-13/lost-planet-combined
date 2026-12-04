@@ -30,7 +30,7 @@ STEAMLESS = {"version": "v3.1.0.5", "page": "https://github.com/atom0s/Steamless
              "url": "https://github.com/atom0s/Steamless/releases/download/v3.1.0.5/Steamless.v3.1.0.5.-.by.atom0s.zip",
              "size_kb": 597}
 # work\ folders (git-tracked files) the LP1 build needs; BuildAll's build_all.py can list more in lp1-port\kit_files.txt
-WORK_DIRS = ["lp1-port", "motion", "py", "structure/lp1", "door"]
+WORK_DIRS = ["lp1-port", "motion", "menu-music", "ui-assets", "structure", "xfs", "osf", "py", "door"]
 TOOLS_FILES = ["xfs/xfs8.py", "xfs/xfs_convert.py", "osf/osf.py", "osf/osf_classes.csv"]
 # GUARD: nothing that looks like game content may enter the kit
 BAD_EXT = {".arc", ".tex", ".mod", ".lmt", ".sbc", ".xfs", ".osf", ".wmv", ".xwb", ".xsb", ".xgs", ".sngw", ".spac",
@@ -90,10 +90,12 @@ def main():
                                                           "python-3.12.10-embed-amd64.zip"))
     ap.add_argument("--site", default=os.path.join(os.environ.get("APPDATA", ""), "Python", "Python312", "site-packages"))
     ap.add_argument("--steamless", default=os.path.join(ROOT, "tools", "Steamless"))
-    ap.add_argument("--bundle-steamless", action="store_true")
+    ap.add_argument("--no-steamless", action="store_true",
+                    help="leave Steamless out (setup then downloads it after asking). Default: bundled (Chris 2026-12-04)")
     ap.add_argument("--no-download", action="store_true", help="kit.json: setup never downloads Steamless (asks for it)")
     ap.add_argument("--build-script", default=r"work\lp1-port\build_all.py")
-    ap.add_argument("--build-args", default='["--lp1", "{lp1}", "--lp2", "{lp2}", "--out", "{out}"]',
+    ap.add_argument("--converters", default=WORK, help="the work tree whose git-tracked converters go in (default: this one)")
+    ap.add_argument("--build-args", default='["--lp1", "{lp1}", "--lp2", "{lp2}", "--out", "{out}", "--resume"]',
                     help="JSON list; {lp1} {lp2} {out} {setup} are filled in by setup")
     ap.add_argument("--extra", nargs="*", default=[], help="more work-relative paths (git-tracked files)")
     a = ap.parse_args()
@@ -160,17 +162,19 @@ def main():
     # converters (git-tracked files of this worktree) + tools\xfs, tools\osf
     lpc = os.path.join(out, "lpc")
     n = 0
-    listed = os.path.join(WORK, "lp1-port", "kit_files.txt")
+    cw = os.path.abspath(a.converters)
+    listed = os.path.join(cw, "lp1-port", "kit_files.txt")
     extra = list(a.extra)
     if os.path.exists(listed):
         extra += [l.strip() for l in open(listed) if l.strip() and not l.startswith("#")]
     for sub in WORK_DIRS + extra:
-        for f in git_files(WORK, sub):
-            copy(os.path.join(WORK, f), os.path.join(lpc, "work", f))
+        for f in git_files(cw, sub):
+            copy(os.path.join(cw, f), os.path.join(lpc, "work", f))
             n += 1
-    for f in TOOLS_FILES:
-        copy(os.path.join(ROOT, "tools", f), os.path.join(lpc, "tools", f))
-        n += 1
+    if not os.path.exists(os.path.join(lpc, "work", "xfs", "xfs8.py")):   # older trees: xfs / osf only in <root>	ools
+        for f in TOOLS_FILES:
+            copy(os.path.join(ROOT, "tools", f), os.path.join(lpc, "tools", f))
+            n += 1
 
     # Steamless: hashes of the official release's files for setup's check; the files only with --bundle-steamless
     sh = {}
@@ -180,8 +184,9 @@ def main():
             if rel.lower() == "steamless.cli.exe" or (rel.lower().startswith("plugins") and f.lower().endswith(".dll")
                                                        and "example" not in f.lower()):
                 sh[rel] = sha256(os.path.join(d, f)).upper()
-    if a.bundle_steamless:
-        shutil.copytree(a.steamless, os.path.join(out, "Steamless"), ignore=shutil.ignore_patterns("ExamplePlugin*"))
+    if not a.no_steamless:   # unmodified release files (CC BY-NC-ND 4.0) + its licence notice next to them
+        shutil.copytree(a.steamless, os.path.join(out, "Steamless"))
+        copy(os.path.join(kit, "steamless-LICENSE.txt"), os.path.join(out, "Steamless", "LICENSE.txt"))
     cfg = {"steamless": dict(STEAMLESS, download=not a.no_download, sha256=sh),
            "build": {"script": a.build_script, "args": json.loads(a.build_args)}}
     with open(os.path.join(out, "setup", "kit.json"), "w") as f:
@@ -197,19 +202,27 @@ def main():
                 for f in files:
                     if "licen" in d.lower() or f.upper().startswith(("LICENSE", "COPYING")):
                         copy(os.path.join(d, f), os.path.join(lic, name.split("-")[0] + "-" + f))
-    with open(os.path.join(lic, "THIRD-PARTY.md"), "w", newline="\r\n") as f:
-        f.write("# Third-party software in this kit\n\n"
-                "- Python 3.12.10 embeddable package (python.org), PSF License: Python-LICENSE.txt\n"
-                "- numpy (BSD-3-Clause, with bundled OpenBLAS etc.): numpy-*.txt\n"
-                "- Pillow (MIT-CMU): pillow-*.txt\n"
-                + ("- Steamless by atom0s, CC BY-NC-ND 4.0, unmodified: https://github.com/atom0s/Steamless\n"
-                   if a.bundle_steamless else
+    if not a.no_steamless:
+        copy(os.path.join(kit, "steamless-LICENSE.txt"), os.path.join(lic, "Steamless-LICENSE.txt"))
+    with open(os.path.join(lic, "THIRD-PARTY.txt"), "w", newline="\r\n") as f:
+        f.write("Third-party software in this kit\n================================\n\n"
+                "- Python 3.12.10 embeddable package, https://www.python.org (folder python\\).\n"
+                "  PSF License Agreement: Python-LICENSE.txt\n"
+                "- numpy 2.5.4, https://numpy.org (python\\Lib\\site-packages\\numpy). BSD-3-Clause; the libraries the\n"
+                "  wheel bundles (OpenBLAS etc.) are listed in the numpy-*.txt files\n"
+                "- Pillow 13.0.0, https://python-pillow.github.io (python\\Lib\\site-packages\\PIL). MIT-CMU: pillow-*.txt\n"
+                + ("- Steamless v3.1.0.5 by atom0s, https://github.com/atom0s/Steamless (folder Steamless\\), included\n"
+                   "  unmodified. Licence: Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International\n"
+                   "  (http://creativecommons.org/licenses/by-nc-nd/4.0/), see Steamless-LICENSE.txt. Setup uses it to\n"
+                   "  remove the SteamStub wrapper from YOUR OWN copy of LP2DX11.exe. Thanks to atom0s.\n"
+                   if not a.no_steamless else
                    "- Steamless (atom0s, CC BY-NC-ND 4.0) is NOT included; setup downloads the official release from "
                    "https://github.com/atom0s/Steamless/releases after asking you.\n")
                 + "\nEverything else is Lost Planet Combined's own code. No Capcom file is in this kit: setup reads them "
                   "from your own Steam installs.\n")
 
     sha = subprocess.run(["git", "-C", WORK, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    csha = subprocess.run(["git", "-C", cw, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     dirty = subprocess.run(["git", "-C", WORK, "status", "--porcelain", "--untracked-files=no"], capture_output=True,
                            text=True).stdout.strip()
     bad = guard(out)
@@ -223,8 +236,9 @@ def main():
     total = sum(s for _, s in files)
     with open(os.path.join(out, "KIT.txt"), "w", newline="\r\n") as f:
         f.write("Lost Planet Combined tester kit\nbuilt %s from %s%s (work tree %s)\n%d files, %.1f MB\n"
-                "dinput8.dll sha256 %s\nxlive.dll sha256 %s\n" % (
+                "converters from %s (%s)\ndinput8.dll sha256 %s\nxlive.dll sha256 %s\n" % (
                     time.strftime("%Y-%m-%d %H:%M"), sha, " +dirty" if dirty else "", WORK, len(files), total / 1e6,
+                    csha, cw,
                     sha256(os.path.join(gf, "dinput8.dll")), sha256(os.path.join(gf, "xlive.dll"))))
     print("kit: %s  %d files, %.1f MB, %d converter files, %.0f s" % (out, len(files), total / 1e6, n, time.time() - t0))
     if a.zip:
