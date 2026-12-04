@@ -123,7 +123,7 @@ def main():
             if not f.endswith(".done")]
     print("left in queue:", left)
     assert set(fails) - t.main_fails == {"scen:h.py"}, fails   # k.py counts as main's (check_smoke subtracts it)
-    assert any(f == "e.py" for f, _, _ in t.flaky)
+    assert "scen:e.py" not in fails   # the flake passed on its retry (fake timing decides which copy it ran on)
     assert t.quarantine_hits == ["m.py"]
     assert "scen:k.py" in t.main_fails and seen["k.py"] == 1, (t.main_fails, seen)
     assert starts["C1"] >= 2, starts   # its wedge restart (+ any retries it pulled)

@@ -575,9 +575,10 @@ def _args():
     tr.add_argument("--skip-if-in-train", action="store_true", help="single run: if a running train already holds "
                     "this branch's tip, say so and exit 0 instead of waiting for the lock")
     t2 = ap.add_argument_group("faster trains (Turbo2 2026-12-02, notes\\tools\\turbo2.md)")
-    t2.add_argument("--pull-queue", action="store_true", help="--train: one shared queue every copy pulls from, hung "
-                    "copies restarted, retries pulled (default until benched: Pipeline's fixed shards + retry batches)")
-    t2.add_argument("--static-shards", action="store_true", help=argparse.SUPPRESS)
+    t2.add_argument("--static-shards", action="store_true", help="--train: Pipeline's fixed shards + retry batches "
+                    "(default since the bench of 2026-12-03: one shared queue every copy pulls from, hung copies "
+                    "restarted by run.py's watchdog, retries pulled)")
+    t2.add_argument("--pull-queue", action="store_true", help=argparse.SUPPRESS)   # the default now
     t2.add_argument("--light-shards", type=int, default=0, metavar="N", help="--train: N more copies in light mode "
                     "(640x360, [Dev] LightFps; gamecopy\\light.py) that take only novisual scenarios (within the slot cap)")
     t2.add_argument("--light-guess", action="store_true", help="--light-shards: also scenarios run.py guesses are "

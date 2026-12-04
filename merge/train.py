@@ -1458,9 +1458,10 @@ class Train:
         return out
 
     def run_sharded(self, commit, kind, tree, data, stage, stops, scens, tags):
-        """Turbo2 2026-12-02: --pull-queue = the shared-queue round (run_pulled); default (lead 2026-12-03, until the
-        bench proves it): Pipeline's fixed shards, with the known-failing-on-main rule."""
-        if not getattr(self.a, "pull_queue", False):
+        """Turbo2: the shared-queue round (run_pulled), the default since the bench of 2026-12-03 (30 scenarios, 2
+        copies, a hung copy: 1,812 s vs the fixed shards' 3,594 s round alone); --static-shards = Pipeline's fixed
+        shards."""
+        if getattr(self.a, "static_shards", False) and not getattr(self.a, "pull_queue", False):
             return self.run_sharded_static(commit, kind, tree, data, stage, stops, scens, tags)
         return self.run_pulled(commit, kind, tree, data, stage, stops, scens, tags)
 
