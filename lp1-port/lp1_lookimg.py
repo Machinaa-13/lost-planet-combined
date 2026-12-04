@@ -10,9 +10,12 @@ CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scratch"
 def _png(d):
     i, idat = 8, []
     while i < len(d):
+        if i + 8 > len(d):   # Lumen10 2026-12-02: a shot still being written ("unpack requires a buffer of 8 bytes")
+            raise ValueError("truncated PNG (%d bytes, no IEND)" % len(d))
         n, t = struct.unpack(">I4s", d[i:i + 8]); c = d[i + 8:i + 8 + n]; i += 12 + n
         if t == b"IHDR": w, h, bd, ct = struct.unpack(">IIBB", c[:10])
         elif t == b"IDAT": idat.append(c)
+        elif t == b"IEND": break
     bpp = {2: 3, 6: 4}[ct]
     raw = zlib.decompress(b"".join(idat))
     stride = w * bpp

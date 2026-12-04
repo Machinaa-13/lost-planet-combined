@@ -37,6 +37,8 @@ ON = os.environ.get("LP1FX_PUFF", "1") != "0"
 MODELS = ON and os.environ.get("LP1FX_MODELS", "1") != "0"
 LIGHTS = ON and os.environ.get("LP1FX_LIGHTS", "1") != "0"
 TRAIL1 = ON and os.environ.get("LP1FX_TRAIL1", "1") != "0"
+# Lumen10 2026-12-02: trail build mode 2 is switched by lp1_effects.TRAIL2 (LP1FX_TRAIL2 demo | all | 0, Cine9's flag);
+# static mode-2 elements with element point 0 != 0 go through trail_mode2_fixed below.
 MESHES = ON and os.environ.get("LP1FX_MESHES", "1") != "0"
 TYPES = tuple(t for t, on in ((5, MODELS), (15, LIGHTS), (10, MESHES)) if on)
 LIGHT_SCALE = float(os.environ.get("LP1FX_LIGHT_SCALE", "1.0"))   # brightness multiplier for converted lights (A/B)
@@ -456,6 +458,31 @@ def trail_mode1(cv, inst, el, d, c):
     ip = inst["pos"]
     L.setf(c, 0x030, "3f", ip[0] + off[0], ip[1] + off[1], ip[2] + off[2])
     return bytes(t), bytes(c), None
+
+
+def trail_mode2_fixed(cv, inst, el, d, c, m):
+    """Lumen10 2026-12-02: LP1 build mode 2 with element point 0 != 0 on a particle that doesn't move (s223's lamp
+    glows: p0 (0, -120, 0), the hangar beams (0, -465, +-211)). LP1 spawns the particle at M(p0 + s) but keeps the
+    target at M(s) (0x004DA4A0 passes the shape sample without p0 to 0x004E3920), so the ribbon is a fixed beam from
+    the lamp along p0. LP2's mode 2 takes the target from the spawn point itself (0x005BA250 -> 0x005C2180), which
+    with p0 folded into the emitter is the particle: a zero-length ribbon. For a static particle the result is the
+    fixed polyline lamp -> lamp + p0, i.e. LP2 history mode 1 with the points (p0, 0) on the instance position.
+    Returns (d, c, why) or None when the particle moves (then LP2's own mode 2 is used)."""
+    # cut-scene sets keep LP2's own mode 2 (Cine9 checked the d22x06 bolt that way; LP1FX_TRAIL2_FIXED=0 = never here)
+    if os.environ.get("LP1FX_TRAIL2_FIXED", "1") == "0" or getattr(cv, "demo_sets", False):
+        return None
+    if m and len(m) >= 0x48:
+        sp = struct.unpack_from("<2f", m, 0x28); gr = struct.unpack_from("<2f", m, 0x30); ac = struct.unpack_from("<2f", m, 0x40)
+        if any(abs(v) > 1e-4 for v in sp + gr + ac):
+            return None
+    p0 = el.points[0] if el.points else (0.0, 0.0, 0.0)
+    if max(abs(v) for v in p0) < 1.0:
+        return None
+
+    class _E:   # el with the beam's two points (head = the particle, tail = the instance origin)
+        pass
+    e2 = _E(); e2.points = [tuple(p0), (0.0, 0.0, 0.0)]; e2.b, e2.o, e2.f = el.b, el.o, el.f
+    return trail_mode1(cv, inst, e2, d, c)
 
 
 # ------------------------------------------------------------------ self-check
