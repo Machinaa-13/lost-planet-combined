@@ -309,15 +309,13 @@ def check_inputs(a):
               os.path.join(ROOT, "tools", "osf", "osf_classes.csv")):
         if not os.path.exists(t):
             miss.append(t + "  (our XFS / OSF library: ship <root>\\tools\\xfs and <root>\\tools\\osf with the scripts)")
-    try:
-        import numpy  # noqa: F401
-    except ImportError:
+    def has(mod):       # as the steps run (python -E: user site-packages count, PYTHON* variables don't)
+        return subprocess.run([sys.executable, "-E", "-c", "import " + mod], capture_output=True,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).returncode == 0
+    if not has("numpy"):
         miss.append("Python package numpy (pip install numpy): the Havok floor (lp1_mopp) and the light bakes need it")
-    if a.inputs:
-        try:
-            import PIL  # noqa: F401
-        except ImportError:
-            warn.append("Python package Pillow missing: the mirror-floor steps will be skipped")
+    if a.inputs and not has("PIL"):
+        warn.append("Python package Pillow missing: the mirror-floor steps will be skipped")
     return miss, warn
 
 
