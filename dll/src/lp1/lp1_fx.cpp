@@ -813,7 +813,9 @@ void CullFlags(size_t row, Set& s) {
     if (d && d->nx) __try {
         u8* body = *(u8**)((u8*)s.res + 0x64);
         cnt = (int)*(unsigned*)((u8*)s.res + 0x6C);
-        for (int i = 0; body && i < cnt && i < kCullEls; i++) {
+        // Lumen17 2026-12-04: set flag 2 (fx.txt, lp1_effects.py: every element motion kind 0) = nothing drifts in from
+        // outside: never culled (s10400's garage lamp glows sit at the ceiling; half-weight cells faded them out)
+        for (int i = 0; body && i < cnt && i < kCullEls && !(s.flags & 2); i++) {
             const float* q = (const float*)(body + (*(uint32_t*)(body + i * 16) >> 8) + 0x30);
             g_cullFlags[row][i] = s.core || IndoorAt(*d, q[0], q[1], q[2]) < 0.5f;
             out += g_cullFlags[row][i];

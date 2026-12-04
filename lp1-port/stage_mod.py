@@ -642,7 +642,11 @@ OM_STAGES = {"s104", "s223"}
 # LP1's level (0.32 in LP2 units) blows the outside snow white (Map104, Lumen13). So the lamp lightmaps get a gain that
 # puts the panels far above the snow, and s104's look gets a bloom threshold between them (lp1_look.py LOOK_EXTRA):
 # only the lamps bloom. LPC_LAMP_GAIN=1 = off.
-LAMP_LM_GAIN = {st: {"light_lm": float(os.environ.get("LPC_LAMP_GAIN", "8.0"))} for st in ("s104",)}
+# Lumen17 2026-12-04: the halo was never LP1's bloom (real LP1 LP1t: the tone-map bloom adds +0.06 levels in the garage;
+# the halo, streaks and pillar light are effect set s10400, one field per lamp, now converted at the lamps by
+# lp1_effects). With s10400 hidden LP1's lamp is a plain grey-white grille, so the gain is off (x1); LPC_LAMP_GAIN=8 =
+# Lumen13's stopgap.
+LAMP_LM_GAIN = {st: {"light_lm": float(os.environ.get("LPC_LAMP_GAIN", "1.0"))} for st in ("s104",)}
 
 # Gloss 2026-11-24 (parity s223-VI03, WP-N): LP1's mirror floors. LP1 renders s223's two glossy floors with planar
 # uMirror render targets (their 40-byte stubs mirror512c_AM / mirror512s224a_AM sit in the floor materials' _AM slot)
