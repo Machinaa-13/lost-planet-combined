@@ -6,6 +6,7 @@
 #include "lp1_voice.h"
 #include "lp1_flow.h"
 #include "../dev/warp.h"   // Warp2 2026-12-03: WarpRequests (a warp the flow didn't make ends it)
+#include "../ui/ui_ingame.h"   // Warp2: ReportLp1ClearHandled
 #include <atomic>
 #include <intrin.h>
 #include <cstdint>
@@ -278,6 +279,7 @@ void Lp1FlowFrame() {
         g_imSe.clear(); g_imSeNext = 0;
         g_st = St::Idle;
         g_restart = g_test = false;
+        ReportLp1ClearHandled();   // the cleared stage is still in for a frame or two: no second report over the warp
         return;
     }
     switch (g_st) {
@@ -372,6 +374,7 @@ bool Lp1IntermissionTest(int mission) {
             g_st = St::Idle;
             g_restart = false;
             Lp1MusicFade(1.f);
+            ReportLp1ClearHandled();   // the stage stays cleared: no second report for it
             Log("lp1 flow: InterMission screen %d closed by the door (no START: no load, the stage plays on)", g_imMission);
         }
         return true;

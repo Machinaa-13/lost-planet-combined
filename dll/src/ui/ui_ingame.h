@@ -44,6 +44,7 @@ bool IngameAlertDoor(const char* what, double v);
 // Action Report after a mission / chapter (ui_report.cpp; under [UI] NewPause)
 void ReportInstall();
 bool ReportVisible();
+void ReportLp1ClearHandled();  // Warp2: LP1's flow ended a clear without a load: don't reopen for it (game thread)
 void ReportGameThread();       // IngameGameThread
 bool ReportDoor(const char* what, double v);
 bool ReportDoorGet(const char* what, double* v);  // Results 2026-11-06: "rank" (0 S .. 4 D, -1), "state" (results flow)

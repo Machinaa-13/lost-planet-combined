@@ -333,6 +333,7 @@ def run(s):
                         s.read("ui.intermission", 0) == 0 and not s.call("warp", "status").get("paused"),
                         ui_intermission=s.read("ui.intermission", 0), paused=s.call("warp", "status").get("paused"))
                 ok = L.warp("lp1 223")
+                s.check("no Action Report over s223 after the s111 clear's screen was closed", not s.read("ui.report", 0))
             else:
                 s.check("s111 end: the Action Report came up", False)
     # 5. one more stage change after it all (a stale write shows at the NEXT teardown too)

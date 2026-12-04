@@ -14,7 +14,7 @@ The loop (WARP2_ROUNDS rounds, default 3), every warp must FINISH (door warp sta
      -> warp lp1 223  (odd rounds: the warp straight under the InterMission screen, no clean-up)
   c. s111 under LP2's own pause (door `dev time pause`) -> warp lp1 223 (the watchdog ends the pause after 2 s)
   d. s111 with our pause menu open (door ui.pause 1) -> warp lp1 223 (ui_ingame lets go of the pause for the switch)
-After each: LP2 not paused, LP1's flow idle, `warp status` stuck 0. Before the fix the first b. never finished (and
+After each: LP2 not paused, LP1's flow idle, no Action Report up, `warp status` stuck 0. Before the fix the first b. never finished (and
 nothing after it did). Opt-in (tags warp, warploop, warpstuck); ~3 min a round."""
 import os
 import time
@@ -67,6 +67,11 @@ class Loop:
         self.times.append(dt)
         if (st.get("paused") and not paused_ok) or flow == 1:
             self.bad.append((self.n, what, "arrived paused / flow still busy", info))
+        s.sleep(0.5)   # the old stage's cleared state: the Action Report must not come back over the new stage
+        rep = s.read("ui.report", 0)
+        if rep:
+            s.log("       the Action Report is up after the warp")
+            self.bad.append((self.n, what, "Action Report up after the warp", info))
         skip_demos(s)
         return True
 
