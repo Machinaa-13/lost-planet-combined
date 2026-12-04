@@ -68556,7 +68556,7 @@ address,kind,namespace,name,confidence,evidence
 0x005778f0,function,sSound,requestStream,high,"thiscall (rSoundStreamRequest*, request, owner, 0, 0), RET 0x14: queueStream type 1 sub 0; title / area BGM / jukebox (notes\engine\sound.md; Tracer 2026-11-29)"
 0x00577060,function,sSound,requestSeAt,high,"thiscall (rSoundRequest*, request, owner, const float pos[4], a, b), RET 0x18: queueSe type 1 sub 1 (notes\engine\sound.md 'SE at a position'; Tracer 2026-11-29)"
 0x00577090,function,sSound,requestSeAttached,high,"thiscall (rSoundRequest*, request, owner, unit, joint, a, b), RET 0x1C: queueSe type 1 sub 2, unit + joint in the 16-byte position (Tracer 2026-11-29)"
-0x00ddfb80,function,uPlanetEffectVFR,uPlanetEffectVFR2,high,"calls uEffect::uEffect then writes vtable 0x01609BB8 (uPlanetEffectVFR); 9 callers incl. sPlanetEffectVFR::createEffect; the uEffect ctor's only caller in live s104 traces (Tracer 2026-11-29)"
+0x00ddfb80,function,uPlanetEffectVFR,uPlanetEffectVFR2,high,calls uEffect::uEffect then writes vtable 0x01609BB8 (uPlanetEffectVFR); 9 callers incl. sPlanetEffectVFR::createEffect; the uEffect ctor's only caller in live s104 traces (Tracer 2026-11-29)
 address,kind,namespace,name,confidence,evidence
 0x004010d0,function,cSystem,getDTI,high,"mov eax, &cSystem::DTI; ret"
 0x00401500,function,sNetworkLibraryXbox,vfunc_22,high,vtable slot 22 of sNetworkLibraryXbox
@@ -102849,6 +102849,30 @@ address,kind,namespace,name,confidence,evidence
 0x00c53b90,function,uHuman,vfunc_649_act4Default,high,Sound11 2026-11-30: LP2 death default step: 0x312 / 0x326 crouched (LP1 0x0083C0A0 0x76 / 0x176)
 0x00ed8510,function,uIdCockpitGFx,resetRadarMap,high,"WarpSafe 2026-11-30: key = sGameManager mEpisodeNo<<8|mAreaNo looked up in g_radarMapTable 0x017E3D10 (0x18 per entry: u16 id, sx, sy, flag, name, angle); getResource(rFlashDef, flash\cockpit\radermap\%s, 1) then mcRader.loadMapMovie; the rader_map_6_01 fatal"
 0x00edd3f0,function,uIdCockpitGFx,resetAll,medium,"WarpSafe 2026-11-30: only caller uIdCockpitGFx::vfunc_06_update; resets team / fox gauges, radar (resetRadarMap) and ~10 other cockpit elements"
+0x00c77c10,function,uWeapon,reloadBegin,high,"Sound12 2026-12-02: vfunc_344 (twin of LP1 0x008430A0): mReloadTimer from data +0x36, slot 0x624/0x640/0x5A0/0x5BC; MG uWp30::vfunc_468 asks WP_10 11 inside it; thiscall, plain RET"
+0x00cd0d80,function,uWp30,seReload,medium,"Sound12 2026-12-02: vfunc_468: WP_10 request 11 at the gun (sPlanet2Sound::playSeAt), called from uWeapon::vfunc_344"
+0x00577190,function,sSound,seParamScale,high,"Sound12 2026-12-02: thiscall (res, req, owner, float v, byte, dB flag) RET 0x18 -> queueSe type 5 sub 2: voice +0x78 volume x v (0x0057D910)"
+0x00577110,function,sSound,seParamVolume,high,"Sound12 2026-12-02: as 0x00577190, sub 1: voice +0x78 = v (dB -> linear when the flag is set)"
+0x0057d910,function,sSound,applySeParam,high,"Sound12 2026-12-02: type-5 parameter subs: 0 position, 1 volume set, 2 volume x, 3 base volume x, 4..6 +0x84, 7..9 +0x8C ..."
+0x00b67ef0,function,uVs04,seArmorHit,medium,"Sound12 2026-12-02: vfunc_745 (twin of LP1 uVitalSuit slot 585): class bank request 0x7D at joint 0x37; thiscall (point), RET 4"
+0x00c8dd70,function,uWp03,vfunc_356_fire,high,"Wp03 2026-12-02: vfunc_356 = LP1 uWp03::fire 0x0084F0F0 (Capcom's LP2 port): shell uShell04 via 0x00E02120 (row = level x 3 low byte), effects through the provider (0x41 / 0x42), no T-ENG check or cost (lp1_wp03.cpp adds LP1's)"
+0x00c8dcb0,function,uWp03,vfunc_341_chargeStart,high,"Wp03 2026-12-02: vfunc_341 = LP1 0x0084EA80: mFTimer1 1, charge level 0, provider effect 0x40 sub 0, synchro |= 2"
+0x00c97640,function,uWp03,vfunc_342_charging,high,"Wp03 2026-12-02: vfunc_342 = LP1 0x0084EB60: timer += mTrueDeltaTime up to 90, level 2 from 60, provider effect 0x40 sub 1 at level 2"
+0x00c9e580,function,uWp03,vfunc_343_afterShot,high,Wp03 2026-12-02: vfunc_343 = LP1 0x0084F070
+0x00e01840,function,uShell04,vfunc_99_setup,high,Wp03 2026-12-02: vfunc_99 = LP1 uShellEffect04 0x0090B9F0; rows 'Shell04HitParamTbl[WP03_BULLET_LV1..LV2_EN]' 0x01896D28 (0x68 each) from global_prop_SH; trail provider effect 0x46 / 0x47
+0x00e002c0,function,uShell04,vfunc_53_update,high,"Wp03 2026-12-02: vfunc_53 = LP1 0x0090B110 (homing: row +0x58 turn, +0x5C cone, +0x60 re-aim)"
+0x00e012f0,function,uShell04,vfunc_93_hitSurface,high,Wp03 2026-12-02: vfunc_93 (RET 0x10): provider effect 0x48 / 0x49 by row
+0x00e01540,function,uShell04,vfunc_94_hitUnit,high,Wp03 2026-12-02: vfunc_94 (RET 0x14): provider effect 0x48 / 0x49 by row (idx 3 on a guarded unit)
+0x00e02120,function,uShell04,construct,high,Wp03 2026-12-02: uShell04 ctor with the shot arguments = LP1 0x0090BE30
+0x0093f730,function,cThinkPlayer,vfunc_48_pickAimTarget,high,Wp03 2026-12-02: vfunc_48 (RET 4) = LP1 cThinkPlayer slot 56 0x006D4420 without LP1's model-3 (energy gun) case
+0x0093f680,function,cThinkPlayer,vfunc_155_lockOnSearch,high,"Wp03 2026-12-02: vfunc_155 (unit, weapon, range; RET 0xC) = LP1 slot 58: sets unit and weapon +0x16C0 / +0x16C4"
+0x0093d820,function,cThinkPlayer,lockOnSearchOffline,high,"Wp03 2026-12-02: = LP1 slot 60 0x006D4E40 (team 3, range, cone weapon vfunc +0x5F0, tables weapon +0x2188 / +0x218C, ray mask 0x60000)"
+0x00c78960,function,uWeapon,vfunc_418_energyCost,high,Wp03 2026-12-02: vfunc_418 (holder) = LP1 vfunc_376: T-ENG per shot by model / charge level; no model-3 case
+0x00c79db0,function,uWeapon,vfunc_413_overheat,medium,Wp03 2026-12-02: vfunc_413: adds heat by model / charge level to mOverHeatGauge
+0x018802e0,label,,g_wp03Param,high,Wp03 2026-12-02: uWp03 weapon param rows (3 x 0x54); LP2's global_prop_WP has no Wp03Param: all zero (life 0) until lp1_wp03.cpp writes LP1's
+0x0188704c,label,,g_wp03LockDist,high,"Wp03 2026-12-02: uWp03 lock-on distance scores (weapon +0x2188), zero in LP2"
+0x01881738,label,,g_wp03LockAngle,high,"Wp03 2026-12-02: uWp03 lock-on angle scores (weapon +0x218C), zero in LP2"
+0x01896d28,label,,g_shell04WP03Rows,high,"Wp03 2026-12-02: Shell04HitParamTbl[WP03_BULLET_LV1] (6 rows x 0x68 for uWp03, then WP14 KIND4 rows)"
 0x00c77c10,function,uWeapon,reloadBegin,high,"Sound12 2026-12-02: vfunc_344 (twin of LP1 0x008430A0): mReloadTimer from data +0x36, slot 0x624/0x640/0x5A0/0x5BC; MG uWp30::vfunc_468 asks WP_10 11 inside it; thiscall, plain RET"
 0x00cd0d80,function,uWp30,seReload,medium,"Sound12 2026-12-02: vfunc_468: WP_10 request 11 at the gun (sPlanet2Sound::playSeAt), called from uWeapon::vfunc_344"
 0x00577190,function,sSound,seParamScale,high,"Sound12 2026-12-02: thiscall (res, req, owner, float v, byte, dB flag) RET 0x18 -> queueSe type 5 sub 2: voice +0x78 volume x v (0x0057D910)"

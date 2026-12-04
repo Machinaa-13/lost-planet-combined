@@ -21,6 +21,7 @@
 #include "../lp1/lp1_squaddrop.h"    // Drops 2026-11-26: squad weapon drops rule (lp1.squaddrops*)
 #include "../teng_supplier.h"         // Supplier 2026-11-26: T-ENG SUPPLIER rule (teng.supplier*)
 #include "../lp1/lp1_pickups.h"     // Pickup 2026-11-26: LP1 pickup rules (lp1.pickup*)
+#include "../lp1/lp1_wp03.h"        // Wp03 2026-12-02: LP1's energy gun (lp1.wp03*)
 #include "../lp1/lp1_basemaps.h"
 #include "../lp1/lp1_pickuplook.h"
 namespace ui { bool HudAmmoDoorGet(const char* name, double* v); }   // AmmoHud 2026-11-28 (ui_hud.cpp: hud.hand*)
@@ -170,6 +171,20 @@ bool GetLp1BasemapSwaps(double* v) { return Lp1BaseMapsDoorGet("swaps", v); }
 bool GetLp1BasemapUnits(double* v) { return Lp1BaseMapsDoorGet("units", v); }
 bool GetLp1PickupSolid(double* v) { return Lp1PickupLookDoorGet("solid", v); }
 bool GetLp1PickupHud(double* v) { return Lp1PickupsDoorGet("hudPatched", v); }   // AmmoHud 2026-11-28
+bool GetLp1Wp03On(double* v) { return Lp1Wp03DoorGet("on", v); }
+bool GetLp1Wp03Patched(double* v) { return Lp1Wp03DoorGet("patched", v); }
+bool GetLp1Wp03Tables(double* v) { return Lp1Wp03DoorGet("tables", v); }
+bool GetLp1Wp03Locks(double* v) { return Lp1Wp03DoorGet("locks", v); }
+bool GetLp1Wp03Fires(double* v) { return Lp1Wp03DoorGet("fires", v); }
+bool GetLp1Wp03Dry(double* v) { return Lp1Wp03DoorGet("dry", v); }
+bool GetLp1Wp03Costs(double* v) { return Lp1Wp03DoorGet("costs", v); }
+bool GetLp1Wp03LastCost(double* v) { return Lp1Wp03DoorGet("lastCost", v); }
+bool GetLp1Wp03Fx(double* v) { return Lp1Wp03DoorGet("fx", v); }
+bool GetLp1Wp03Lp1Gun(double* v) { return Lp1Wp03DoorGet("lp1gun", v); }
+bool GetLp1Wp03Pinned(double* v) { return Lp1Wp03DoorGet("pinned", v); }
+bool GetLp1Wp03Water(double* v) { return Lp1Wp03DoorGet("water", v); }
+bool GetLp1Wp03Se(double* v) { return Lp1Wp03DoorGet("se", v); }
+bool GetLp1Wp03Lp2Fx(double* v) { return Lp1Wp03DoorGet("lp2fx", v); }
 bool GetHudHandColor(double* v) { return ui::HudAmmoDoorGet("handColor", v); }   // AmmoHud 2026-11-28
 bool GetHudHandCount(double* v) { return ui::HudAmmoDoorGet("handCount", v); }
 bool GetLp1FlowBusy(double* v) { *v = Lp1FlowBusy() ? 1 : 0; return true; }
@@ -530,6 +545,20 @@ const Field kFields[] = {
     {"lp1.basemapUnits", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "units of this LP1 stage matched to a basemaps.txt line in the last scan", GetLp1BasemapUnits, NoSet},
     {"lp1.pickupSolid", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "draws of target marks (and ground weapons with [LP1Test] PickupSolid=1) made solid on LP1 stages (LP2 fades them near the camera) since the start", GetLp1PickupSolid, NoSet},
     {"lp1.pickupHud", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the HUD's 1_08 infinity sign is off for the MG (LP1 stage up; lp1_pickups.cpp)", GetLp1PickupHud, NoSet},
+    {"lp1.wp03", nullptr, 0, T::Fn, 0, 1, false, "lp1", "[LP1Test] EnergyGun: 1 = LP1's energy gun pickups are LP2's own uWp03 (Capcom's port), 0 = stand-in uWp34 (lp1_wp03.cpp)", GetLp1Wp03On, NoSet},
+    {"lp1.wp03Patched", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = spawnWp's model-3 patch is in (lp1_wp03.cpp)", GetLp1Wp03Patched, NoSet},
+    {"lp1.wp03Tables", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = LP1's energy gun tables are in LP2's uWp03 / uShell04 data (lp1_wp03.cpp)", GetLp1Wp03Tables, NoSet},
+    {"lp1.wp03Locks", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "energy gun lock-ons (new target picked by LP1's search) since the start", GetLp1Wp03Locks, NoSet},
+    {"lp1.wp03Fires", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "energy gun shots (uWp03 fire) since the start", GetLp1Wp03Fires, NoSet},
+    {"lp1.wp03Dry", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "energy gun releases with no T-ENG (LP1: no shot) since the start", GetLp1Wp03Dry, NoSet},
+    {"lp1.wp03Costs", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "energy gun shots that cost T-ENG (LP1: 2 / 12) since the start", GetLp1Wp03Costs, NoSet},
+    {"lp1.wp03LastCost", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "T-ENG the last energy gun shot cost", GetLp1Wp03LastCost, NoSet},
+    {"lp1.wp03Pinned", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = uWp03's archive is kept resident (a carried energy gun survives stage changes)", GetLp1Wp03Pinned, NoSet},
+    {"lp1.wp03Water", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "energy gun shell hits in water (EF_WATER 0x1C) since the start", GetLp1Wp03Water, NoSet},
+    {"lp1.wp03Lp1Gun", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the next LP1 stage load places LP1's energy gun as uWp03; 0 = as LP2's plasma gun uWp34 (EnergyGun=0 or ARSENAL LP2 only)", GetLp1Wp03Lp1Gun, NoSet},
+    {"lp1.wp03Fx", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 energy gun effects made (charge, shot, shell trail, hit) since the start", GetLp1Wp03Fx, NoSet},
+    {"lp1.wp03Se", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 energy gun SEs played (WP_0300 / SH_0403) since the start", GetLp1Wp03Se, NoSet},
+    {"lp1.wp03Lp2Fx", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP2 effect requests of uWp03 / uShell04 replaced by LP1's since the start", GetLp1Wp03Lp2Fx, NoSet},
     {"hud.handColor", nullptr, 0, T::Fn, 0, 255, false, "ui", "the hand weapon slot colour LP2's weapon panel feed gives the HUDs (cockpit +0x97; 6 = unlimited: infinity sign)", GetHudHandColor, NoSet},
     {"hud.handCount", nullptr, 0, T::Fn, -1, 1e6, false, "ui", "the hand weapon rounds both HUDs show (cockpit +0xA0)", GetHudHandCount, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},

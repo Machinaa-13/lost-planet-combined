@@ -364,6 +364,7 @@ const char* WeaponName(BYTE* w) {
         case 0x12: case 0x32: return "RIFLE";
         case 0x13: case 0x33: return "ROCKET LAUNCHER";
         case 0x14: case 0x34: return "PLASMA GUN";
+        case 0x03: return "ENERGY GUN";   // Wp03 2026-12-02: LP1's energy gun (LP2's uWp03 on LP1 stages)
         case 0x0A: return "T-ENG";
         default: break;
     }

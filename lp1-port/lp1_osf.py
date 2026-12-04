@@ -71,10 +71,15 @@ REMAP = {"uWp05": "uWp31"}
 # 06 Plasma Gun. See notes\engine\weapons.md "LP1 weapons in LP2".
 PICKUP_REMAP = {"uWp01": "uWp30",   # Machine Gun -> LP2 machine gun: same weapon
                 "uWp02": "uWp32",   # Rifle -> LP2 rifle: same weapon
-                "uWp03": "uWp34",   # Energy Gun -> LP2 plasma gun: stand-in (LP2 has no energy gun), needs a port
+                # uWp03 Energy Gun: NOT remapped any more (Wp03 2026-12-02). LP2's exe still has Capcom's own port of
+                # LP1's energy gun (class uWp03 + homing shell uShell04; autoArc uWp03.arc: model, collision,
+                # vibration, effect provider). LP2's spawnWp remap 3 -> 0x14 is patched out by lp1\lp1_wp03.cpp.
+                # --energy-gun-standin puts the old uWp34 stand-in back.
                 "uWp04": "uWp33",   # Rocket Launcher -> LP2 rocket launcher: same weapon
                 "uWp06": "uWp34"}   # Plasma Gun -> LP2 plasma gun: same weapon
 REMAP_USERDATA_ZERO = {"uWp30", "uWp31", "uWp32", "uWp33", "uWp34"}   # LP2's own pickups of these use userData 0
+ENERGY_GUN_STANDIN = {"uWp03": "uWp34"}   # --energy-gun-standin (the stand-in before Wp03 2026-12-02)
+ENERGY_STANDIN = False
 
 
 # ------------------------------------------------------------------ LP1 OSF
@@ -759,7 +764,8 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
                     k, len(extra), sorted({r["group"] for r in extra})))
     # remaps (unit class and the weapons Hm/VS hold)
     remap = {qa_inventory_id(a): qa_inventory_id(b) for a, b in (remap_extra or REMAP).items()}
-    pickup_remap = {} if remap_extra else {qa_inventory_id(a): qa_inventory_id(b) for a, b in PICKUP_REMAP.items()}
+    pr = dict(PICKUP_REMAP, **(ENERGY_GUN_STANDIN if ENERGY_STANDIN else {}))
+    pickup_remap = {} if remap_extra else {qa_inventory_id(a): qa_inventory_id(b) for a, b in pr.items()}
     remapped = collections.Counter()
     for k in KINDS:
         for r in picked[k] + (lp1["Hm"] if k == "Hm" else []):
@@ -968,8 +974,12 @@ def main():
                     help="don't lower objects / pickups in a lowered deep-snow drift (lp1_deepsnow.object_sink)")
     ap.add_argument("--no-car-settle", action="store_true",   # SnowCover2 2026-11-28
                     help="leave wrecks at their LP1 record (LP1 settles them onto the walk surface)")
+    ap.add_argument("--energy-gun-standin", action="store_true",   # Wp03 2026-12-02
+                    help="place LP1's energy gun pickups as LP2's plasma gun uWp34 (the stand-in before Wp03's port)")
     a = ap.parse_args()
     stages = a.stages or [s for s, _ in qa_inventory.stage_list()]
+    global ENERGY_STANDIN
+    ENERGY_STANDIN = a.energy_gun_standin
     summary = {}
     global LIFT_MODE, OSF_ONLY, DIG_PILES, PACK_OVERLAP, GROUP_WHOLE, SNOW_SINK, CAR_SETTLE
     GROUP_WHOLE = not a.no_group_whole   # Kin2 2026-11-07
