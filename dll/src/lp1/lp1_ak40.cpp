@@ -62,9 +62,37 @@ template <class T> bool Rd(const void* p, T* out) {
     __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
+// Foes3 2026-12-04 (parity s111-EN04, the carcass shard look: LP1 pale glassy see-through, ours opaque chalk white).
+// LP1n read of the uOm4023 carcass (work\scratch\foes3\carc_lp1.json): mIceTransparency 0.3, mNormalWrap 2.8, fresnel
+// 0 / 0, specular power 70, env map power 2.5, normal bias 0. Ours' (LP2's own class, same freeze code): the same fresnel /
+// specular / env map / bias, but freeze work mTransparency 0.7 and mNormalWrap 1.0. The two freeze steps differ only in
+// the end value: LP1 0x007031B0 ramps mIceTransparency 0 -> 0.3 (1.0 with +0xBEC bit 6), LP2 0x009C9ED0 ramps 0 -> 0.7
+// and ends at 0.7 (0.85 with +0xCC0 bit 6). LP1's 2.8 comes from the class's freeze-init virtual (0x00703020 reads
+// mNormalWrap from vtable +0x488); LP2's uOm4023 gives 1.0. On LP1 stages the carcass gets LP1's two values after every
+// freeze step. [LP1Test] Ak40CarcassLook=1.
+constexpr uintptr_t kOm4023Vtable = 0x01559880;
+int g_carcLook = 1;
+volatile LONG g_carcFixed;
+void CarcassLook(u8* self) {
+    u8* fw = nullptr;
+    float tm = 0.f, tmax = 0.f;
+    uint32_t st = 0, kind = 0;
+    if (!Rd(self + 0x1D88, &fw) || !fw || !Rd(fw + 4, &kind) || kind != 0 || !Rd(fw + 0x64, &tm) || !Rd(fw + 0x68, &tmax)) return;
+    Rd(self + 0xCC0, &st);
+    const float top = (st & 0x40) ? 1.f : 0.3f;
+    float v = tm <= 0.f || tmax <= 0.f ? top : (1.f - tm / tmax) * top;
+    __try { *(float*)(fw + 0x6C) = v; *(float*)(self + 0x1EE8) = 2.8f; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    InterlockedIncrement(&g_carcFixed);
+}
+
 uint32_t __fastcall hkFreezeStep(u8* self) {
     uintptr_t ret = (uintptr_t)_ReturnAddress();
     uintptr_t vt = 0;
+    if (g_carcLook > 0 && Rd(self, &vt) && vt == kOm4023Vtable && Lp1BossStageUp()) {
+        uint32_t r = oFreezeStep(self);
+        CarcassLook(self);
+        return r;
+    }
     if (g_keep <= 0 || ret < kDeathAct || ret >= kDeathActEnd || !Rd(self, &vt) || vt != kAk40Vtable || !Lp1BossStageUp())
         return oFreezeStep(self);
     float sp[kLayers];
@@ -150,8 +178,8 @@ void LoadFx() {   // Foes2: lpc\fx\ak40\ak40_fx.txt ("death3 <efl>" + res lines)
 void OnLoad(const char* stage) {
     g_seen.clear();
     if (g_fx > 0) LoadFx();
-    Lp1MissionLog("ak40: %s: death-act motion kept %ld times (%ld calls), LP1 dying / dead sounds %ld / %ld, death effects %ld so far", stage,
-                  (long)g_kept, (long)g_keptCalls, g_dying, g_dead, g_fxSpawned);
+    Lp1MissionLog("ak40: %s: death-act motion kept %ld times (%ld calls), LP1 dying / dead sounds %ld / %ld, death effects %ld, carcass LP1 look %ld so far", stage,
+                  (long)g_kept, (long)g_keptCalls, g_dying, g_dead, g_fxSpawned, (long)g_carcFixed);
 }
 void OnUnload(const char*) { g_seen.clear(); }
 
@@ -167,7 +195,8 @@ void Lp1Ak40Install() {
     g_keep = GetPrivateProfileIntW(L"LP1Test", L"Ak40MotionKeep", 1, ini.c_str());
     g_se = GetPrivateProfileIntW(L"LP1Test", L"Ak40Se", 1, ini.c_str());
     g_fx = GetPrivateProfileIntW(L"LP1Test", L"Ak40Fx", 1, ini.c_str());
-    if (g_keep > 0)
+    g_carcLook = GetPrivateProfileIntW(L"LP1Test", L"Ak40CarcassLook", 1, ini.c_str());   // Foes3 2026-12-04
+    if (g_keep > 0 || g_carcLook > 0)
         HookCode((void*)kFreezeStep, (void*)hkFreezeStep, (void**)&oFreezeStep,
                  "freeze step 0x009C9ED0 (uAk40 death act keeps its motion as LP1 0x007031B0, Foes)");
     Lp1MissionAddHook(&kHook);

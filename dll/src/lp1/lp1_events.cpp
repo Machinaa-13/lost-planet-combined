@@ -480,6 +480,9 @@ bool NpcCond(Npc& n, unsigned c, unsigned b, unsigned v) {
         NpcPos(n, x.pos);
         Lp1SquadMember m;
         if (!n.virt && n.handle >= 0 && Lp1SquadGet(n.handle, &m) && m.present) { x.unit = m.unit; x.yaw = m.yaw; x.hasYaw = true; }
+        // Foes3 2026-12-04: think +0x38 = the member's cmd 0x60000025 pick (LP1 0x006C5570), not the nearest enemy
+        static int thinkTgt = GetPrivateProfileIntW(L"LP1Test", L"SquadThinkTarget", 1, (g_gameDir + L"\\LPC.ini").c_str());
+        if (thinkTgt && x.unit) { x.thinkKnown = true; x.hasThink = Lp1SquadThinkTarget(n.handle, x.think); }
         memcpy(x.move, n.target, 12);
         memcpy(x.look, n.look, 12);
         x.regs = n.regs;

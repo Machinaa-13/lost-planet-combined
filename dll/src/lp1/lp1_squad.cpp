@@ -27,6 +27,7 @@
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include "lp1_leadermot.h"  // Leader 2026-11-26: the leader's LP1 gestures (door "squad gesture")
 #include "lp1_demo.h"       // Squad7 2026-11-28: the squad driver waits while an LP1 cut-scene plays
+#include "../liveunit.h"     // Foes3 2026-12-04: the think target (LP1 think +0x38)
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -207,6 +208,13 @@ struct Member {
     bool pathTried = false;
     int replans = 0;
     double lastShotAt = 0;                   // Squad3 2026-11-24: its last shot that went out (damage scale)
+    double knockUntil = 0;                   // Foes3 2026-12-04: a VS hit reaction (Lp1SquadVsKnock) runs until then
+    float knockDir[2] = {};                  // its push direction (x, z) and speed (cm/s, decays)
+    float knockSpeed = 0.f;
+    LiveUnit thinkTgt;                       // Foes3 2026-12-04: LP1 think +0x38 (cmd 0x60000025 sets it; it lasts until it dies)
+    u8* velTgt = nullptr;                    // Foes3: the fight target's last position / time (its velocity, shot log, lead)
+    float velPos[3] = {}, tgtVel[3] = {};
+    double velAt = 0;
     double jumpUntil = 0;                    // Squad3 2026-11-24: an LP1 ACT 0x0400 jump under way: the driver only steers
     int vsLeg = 0;                           // Squad3 2026-11-24: the squad VS's LP1 route (VsFrame)
     bool vsMoving = false;
@@ -244,6 +252,11 @@ std::string g_stage, g_prefixStage;
 bool g_active;                 // the squad ObjSet was loaded for this stage
 double g_lastScan;
 std::vector<std::string> g_events;  // last few, for the door
+// Foes3 2026-12-04: every squad round that left a gun (door "mission squad shots [since N]"): who, at what, from where,
+// the aim point and the target's velocity, to pair with lp1_tough's dmglog (s223 Trilid kills, parity s223-EN16)
+struct ShotRec { unsigned seq; double t; int id; DWORD cls; float from[3], tgt[3], vel[3], aim[3]; char unit[12]; };
+std::vector<ShotRec> g_shotLog;
+unsigned g_shotSeq;
 
 void Event(const char* fmt, ...) {
     char b[400];
@@ -599,6 +612,7 @@ u8* FindAkrid(const float p[3], float within) {
 // seen or not (s223 group 30: ours 6 hits per Trilid kill, LP1 1.5; LP1 hitlog: all Trilid kills are squad rounds).
 // Default OFF: with it on, ours' s223 tours broke the tutorial flow in 3 of 5 runs (troopers saw no Akrid on screen:
 // 13/5 or the 14/x flags never set, group 30 never woke); LP1's tour camera / view bit need checking first (Foes2).
+float g_knockSpeed = 1900.f, g_knockDecay = 1.4f, g_knockSeconds = 2.0f;   // Foes3: [LP1Test] SquadVsKnockSpeed / Decay / Seconds
 int g_akridSight = 0;   // [LP1Test] SquadAkridSight (0 = FindAkrid's nearest within 60 m)
 using CanSee_t = uint8_t(__fastcall*)(u8* me, void* edx, u8* tgt, DWORD flag, DWORD mode);
 bool CanSee(u8* me, u8* tgt) {
@@ -645,6 +659,13 @@ bool FightFrame(Member& m, float dt, double now) {
     float p[3], t[3];
     if (!Pos(m.unit, p) || !Pos(m.fightTgt, t)) return false;
     PauseBrain(m);   // LP2's brain held the target and never fired; it would also rewrite the aim every frame
+    if (m.velTgt != m.fightTgt || now - m.velAt > 0.5) {
+        m.velTgt = m.fightTgt; memcpy(m.velPos, t, 12); m.velAt = now; memset(m.tgtVel, 0, 12);
+    } else if (now - m.velAt >= 0.03) {
+        float k = (float)(1.0 / (now - m.velAt));
+        for (int i = 0; i < 3; i++) m.tgtVel[i] = (t[i] - m.velPos[i]) * k;
+        memcpy(m.velPos, t, 12); m.velAt = now;
+    }
     if (!m.fightLogged) {
         m.fightLogged = true;
         DWORD cls = 0;
@@ -682,7 +703,16 @@ bool FightFrame(Member& m, float dt, double now) {
         if (g_fireCycle > 0.f && m.lastShotAt && now - m.lastShotAt < g_fireCycle - 0.004) { m.fireSkips++; m.fireSlot = -1; return true; }
         if (m.pausedThink && SafeFire(m.pausedThink, m.unit, m.fireSlot)) {
             Rd(m.unit + 0x1643, &after);
-            if (after & (1 << (m.fireSlot & 7))) { m.shots++; m.lastShotAt = now; }
+            if (after & (1 << (m.fireSlot & 7))) {
+                m.shots++; m.lastShotAt = now;
+                ShotRec r = {};
+                r.seq = ++g_shotSeq; r.t = now; r.id = m.recordId;
+                Rd(m.fightTgt + 0x1C, &r.cls);
+                memcpy(r.from, p, 12); memcpy(r.tgt, t, 12); memcpy(r.vel, m.tgtVel, 12); memcpy(r.aim, aim, 12);
+                _snprintf_s(r.unit, _TRUNCATE, "%p", m.fightTgt);
+                g_shotLog.push_back(r);
+                if (g_shotLog.size() > 4000) g_shotLog.erase(g_shotLog.begin(), g_shotLog.begin() + 1000);
+            }
         }
         m.fireSlot = -1;
     }
@@ -751,6 +781,13 @@ bool VsFightFrame(Member& m, float dt, double now) {
     if (!g_vsFight || (m.recordId != 5 && m.recordId != 7)) return false;
     float p[3];
     if (!Pos(m.unit, p)) return false;
+    if (now < m.knockUntil) {   // Foes3: LP1's (3, 3) push after a heavy hit; the fight program waits for it
+        float sp = m.knockSpeed * dt;
+        m.knockSpeed *= expf(-dt * g_knockDecay);
+        if (sp > 0.f) { Wr(m.unit + 0x30, p[0] + m.knockDir[0] * sp); Wr(m.unit + 0x38, p[2] + m.knockDir[1] * sp); }
+        m.vsMoving = false;
+        return true;
+    }
     u8* tgt = FindAkrid(p, 10000.f);
     if (!m.vf) {
         m.vf = true; m.vfStep = 0; m.vfPhase = 0; m.vfUntil = 0; m.vsMoving = false;
@@ -1762,8 +1799,43 @@ bool Lp1SquadSelectTarget(int h, int kind, float pos[3]) {
     if (!t) return false;
     if (m->mode == kLp1SquadMove) { ResumeBrain(*m); m->mode = kLp1SquadHold; Pos(m->unit, m->goal); }
     m->fightTgt = t;
+    m->thinkTgt.set(t);
     m->fightUntil = Now() + 1.0;
     if (pos) Pos(t, pos);
+    return true;
+}
+// Foes3 2026-12-04 (s223 Trilid kills, parity s223-EN16): LP1's cThink conditions 0x6000001C / 1E / 1F test think +0x38,
+// the unit cmd 0x60000025 (LP1 0x006C5570) put there, not the nearest enemy (Script3's reading: Nearest 60 m). LP1n
+// (Frida lp1_shottrace + hitlog, Foes3 run md_a): after its Trilid dies the fight loop 0x00C73580 finds +0x38 empty,
+// so "IF 6000001C 1388 BREAK" doesn't break: the member stands, fires its 4 rounds and picks the next Akrid ~3.3 s later.
+// Ours broke out to the patrol walk (another Trilid was within 50 m) and fought again ~6 s later. [LP1Test] SquadThinkTarget=1.
+bool Lp1SquadThinkTarget(int h, float pos[3]) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Member* m = g_active ? At(h) : nullptr;
+    if (!m) return false;
+    u8* t = m->thinkTgt.getQuick();
+    if (!t || !AliveChar(t)) { m->thinkTgt.clear(); return false; }
+    return Pos(t, pos);
+}
+// Foes3 2026-12-04 (parity s223-SQ23): LP1n, s223 ending tour (work\scratch\foes3\end_b_lp1_vs.json, sampled every
+// 0.15 s after 13/26): the Green Eye's foot shape hit (3500, entry 6) puts the squad uVs04 into act (3, 3) and it goes
+// 17 m away from the Green Eye in ~2 s (3179 -51217 -> 3384 -49944), then its fight program goes on. LP2's uVs04 has
+// the same act (3, 3), but asked for by us (no hit record) it slides ~3.7 m: so the act plays and we push the body away
+// from the hit at [LP1Test] SquadVsKnockSpeed (1900 cm/s) decaying by SquadVsKnockDecay (1.4 / s): ~13 m in 2 s (LP1 12.9 m in the 2 s sampled, 16.5 m by the next 3 s snapshot).
+bool Lp1SquadVsKnock(int h, const float from[3]) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Member* m = g_active ? At(h) : nullptr;
+    float p[3];
+    if (!m || !m->vs || !Present(*m) || !Pos(m->unit, p) || g_knockSpeed <= 0.f) return false;
+    float dx = p[0] - from[0], dz = p[2] - from[2], d = sqrtf(dx * dx + dz * dz);
+    if (d < 1.f) { dx = 0.f; dz = 1.f; d = 1.f; }
+    m->knockDir[0] = dx / d; m->knockDir[1] = dz / d;
+    m->knockSpeed = g_knockSpeed;
+    m->knockUntil = Now() + g_knockSeconds;
+    SafeEuler(m->unit, atan2f(-dx, -dz));   // facing the hit: (3, 3) throws it backwards
+    SafeReq(m->unit, 3, 3);
+    Event("VS #%d: knocked by a hit from %.0f %.0f %.0f: LP1's act (3, 3), pushed away for %.1f s", m->recordId, from[0], from[1],
+          from[2], g_knockSeconds);
     return true;
 }
 bool Lp1SquadAimAt(int h, float up, float aim[3]) {
@@ -1857,7 +1929,10 @@ void Lp1SquadInstall() {
     g_followNear = IniF(L"SquadFollowNear", g_followNear);
     g_catchUp = IniF(L"SquadCatchUp", g_catchUp);
     g_aimCap = IniF(L"SquadAimCap", g_aimCap);   // Squad3 2026-11-24
-    g_akridSight = (int)IniF(L"SquadAkridSight", (float)g_akridSight);   // Foes2 2026-12-03
+    g_akridSight = (int)IniF(L"SquadAkridSight", (float)g_akridSight);
+    g_knockSpeed = IniF(L"SquadVsKnockSpeed", g_knockSpeed);   // Foes3 2026-12-04
+    g_knockDecay = IniF(L"SquadVsKnockDecay", g_knockDecay);
+    g_knockSeconds = IniF(L"SquadVsKnockSeconds", g_knockSeconds);   // Foes2 2026-12-03
     g_dmgScale = IniF(L"SquadDamageScale", g_dmgScale);   // Squad3 2026-11-24
     g_dmgLp1 = (int)IniF(L"SquadDamage", (float)g_dmgLp1);   // Squad4 2026-11-24: LP1's rounds (see FightDamage)
     g_roundLp1 = IniF(L"SquadRoundLp1", g_roundLp1);
@@ -1933,6 +2008,28 @@ Json Lp1SquadJson() {
     Json ev = Json::Array();
     for (auto& e : g_events) ev.a.push_back(Json(e));
     o["events"] = ev;
+    return o;
+}
+
+// Foes3 2026-12-04: door "mission squad shots [since N]": the squad's rounds after shot N (oldest first, at most 500)
+Json Lp1SquadShotsJson(unsigned since) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Json o = Json::Object();
+    o["ok"] = true;
+    o["next"] = (double)g_shotSeq;
+    Json arr = Json::Array();
+    auto v3 = [](const float* f) { Json a = Json::Array(); for (int i = 0; i < 3; i++) a.a.push_back(Json((double)(int)f[i])); return a; };
+    for (auto& r : g_shotLog) {
+        if (r.seq <= since) continue;
+        if (arr.a.size() >= 500) break;
+        Json e = Json::Object();
+        char b[16];
+        e["seq"] = (double)r.seq; e["t"] = r.t; e["id"] = r.id;
+        _snprintf_s(b, _TRUNCATE, "0x%08X", r.cls); e["cls"] = b;
+        e["unit"] = r.unit; e["from"] = v3(r.from); e["tgt"] = v3(r.tgt); e["vel"] = v3(r.vel); e["aim"] = v3(r.aim);
+        arr.a.push_back(e);
+    }
+    o["shots"] = arr;
     return o;
 }
 
