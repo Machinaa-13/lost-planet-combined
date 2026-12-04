@@ -1,0 +1,726 @@
+"""Rebuild ALL of nativePC\\lpc (every generated LP1 / LPC file the game loads) from a player's own LP1 + LP2 installs,
+with one command (BuildAll, 2026-12-04). Notes: notes\\shell.md "build_all". Python 3.10+ and numpy (Pillow optional).
+
+  python lp1-port\\build_all.py --lp1 <LP1 install> --lp2 <LP2 game folder> --out <game folder>\\nativePC\\lpc
+                               [--stages all|m0m1] [--resume] [--work <dir>] [--inputs <dir>]
+  options: --only osf,walk / --skip demo   step names (--list shows them)     --dry-run   the plan, nothing runs
+           --compare <lpc>   after the build (or alone with --compare-only): file-by-file hash compare of --out
+                             against <lpc>; report in <work>\\compare.txt / .json
+           --fresh           empty --out and the work folder first (a non-empty --out is refused without --resume)
+
+--lp1   an LP1 install (LostPlanetDX10.exe + nativePC\\ZZPack1, ZZPack2, message, movie), or a flat folder like
+        source-files\\LP1 (stage / mission packs + core*.arc + the exe + message\\; no cut-scenes, no menu videos then)
+--lp2   the LP2 game folder (LP2DX11.exe, wrapped or unwrapped, + nativePC\\). Only read.
+--out   where the files go: <game folder>\\nativePC\\lpc. Never Chris's game\\LP2 (refused).
+--work  scratch for this build (default: <out>\\..\\..\\lpc_build): LP2 archives unpacked here (lp2src\\), the
+        converters' caches (side\\), logs\\, progress.json. Delete it after a good build if you need the space.
+--inputs  optional non-game inputs (the dev team's shared-inputs layout: mirror_faces\\<stage>\\...). Without it
+        the steps that need one are skipped with a warning (see INPUT-FREE FALLBACKS below).
+
+How it works. Every converter runs unchanged in its own Python process under lpc_sandbox.py, which maps the paths the
+converters were written against onto the given folders:
+  <root>\\game\\LP2\\nativePC\\lpc  -> --out          <root>\\game\\LP2    -> --lp2
+  <root>\\source-files\\LP2       -> <work>\\lp2src  (the LP2 archives the converters read, copied from --lp2 and
+                                     unpacked the way ARCtool does: <entry path>.<type id hex>)
+  <root>\\source-files\\LP1 / game\\LP1ref -> --lp1   D:\\Steam\\...\\Lost Planet 2 / lost planet extreme condition
+                                     -> --lp2 / --lp1 (any other Steam path is refused)
+  work\\scratch (the converters' dev caches) -> <work>\\side;  shared-inputs -> --inputs (or nothing)
+  anything else under <root>\\game or <root>\\source-files: denied (looks missing; reported per step)
+Writes go only to --out and --work. <root> = the folder above this checkout's work folder; nothing there needs to
+exist except <root>\\tools\\xfs and <root>\\tools\\osf (our XFS / OSF libraries).
+
+Resumable: <work>\\progress.json, one entry per (step, stage); --resume skips entries that finished OK. Between two
+entries it stops cleanly (exit 3) when a STOP file exists: <work>\\STOP, or work\\STOP of this checkout / the project.
+Exit code: 0 all OK, 1 some steps failed (listed at the end; warnings = optional steps), 2 bad arguments / inputs,
+3 stopped.
+
+INPUT-FREE FALLBACKS (inputs the dev build had that a tester does not):
+  mirror floors s222 / s223  lp1_mirror.py build needs room captures from our running game (shared-inputs\\
+                             mirror_faces); without --inputs the floors stay matte (LP2's template cube): skipped
+  crumble motion             lp1_crumble.py uses LP1 recordings (lp1-port\\crumble_data, git-ignored) when present,
+                             else its deterministic APPROXIMATE break (the normal tester path)
+  LP1 chapter pictures       chapter_pictures.py takes LP1 title-movie frames from work\\scratch\\thermal\\ref (dev
+                             only); without them LP1 stages show the menu placeholder (LP2 pictures are made)
+"""
+import argparse, hashlib, json, os, re, shutil, struct, subprocess, sys, time, zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = os.path.dirname(HERE)                  # this checkout's work folder
+ROOT = os.path.dirname(WORK)                  # what the converters call mtlib.ROOT
+GAME_LPC = os.path.join(ROOT, "game", "LP2", "nativePC", "lpc")     # the path the converters compute (virtual)
+GAME_NAT = os.path.join(ROOT, "game", "LP2", "nativePC")
+
+# LP1 campaign order (convert_all.ORDER: work\structure\lp1\mission_tables.csv), s223 last
+ORDER = ("104 111 102 105 106 121 124 123 131 201 202 204 205 211 112 113 221 222 224 132 151 141 "
+         "401 402 501 502 413 411 412 601 602 603 611 612 621 622 223").split()
+ALL = ["s" + s for s in ORDER]
+M0M1 = ["s104", "s111", "s223"]
+# per-stage extras the dev game has for Missions 0-3 only (doors, effects, LP1 look / interiors): the same set here
+MIS03 = ["s102", "s104", "s105", "s106", "s111", "s121", "s123", "s124", "s223"]   # = lp1_look_fit.json's stages
+DOOR_STAGES = ["s102", "s104", "s111", "s123", "s124", "s223"]
+SQUAD = ["s223"]
+AREA = "aArea_1_08"
+LPC = GAME_LPC        # shorthand for converters whose --out is required: pass the virtual path, the sandbox maps it
+
+
+def P(*a):
+    return os.path.join(*a)
+
+
+# ------------------------------------------------------------------ the steps
+# (name, scope, script (relative to the work folder) or "module:function", args, stages, why)
+#   scope "stage": once per stage (args = function of the stage); "set": once for the given stages (args gets the
+#   list); "once": once. stages: None = every selected stage, else that list (intersected with the selection).
+#   Order = install.py's ranks (stage_mod/build_stage -> env_mod -> lp1_doors -> others -> lp1_char -> demos -> fx)
+#   inside convert_all.py's per-stage chain (osf -> walk -> scenery -> walk2 -> env -> sound -> stages -> mission).
+def _stage_args(flag):
+    return lambda ss: [flag] + ss
+
+
+STEPS = [
+    # --- per stage: the walk / scenery / environment / sound / mission chain (convert_all.py)
+    ("osf", "stage", "lp1-port/lp1_osf.py", lambda s: [s, "--probe", "all"], None,
+     "objects / enemies: ObjSet_lp1.osf, AreaSet_lp1.asl, lp1_units.arc, objset_manifest.json, probe\\"),
+    ("walk", "stage", "lp1-port/build_stage.py", lambda s: ["--stage", s], None,
+     "textures, SBC collision, Havok floor (LP1 MOPP), nav mesh, ScrList / InitPos, walk tables"),
+    ("scenery", "stage", "lp1-port/stage_mod.py", lambda s: ["--stage", s, "--area", AREA], None,
+     "scenery MOD, baked lightmaps (point lights, deep snow, LOD cull), Scr scheduler, visible tables"),
+    ("walk2", "stage", "lp1-port/build_stage.py", lambda s: ["--stage", s], None,
+     "again: copies scenery's visible table into the walk+visible tables"),
+    ("env", "stage", "lp1-port/env_mod.py", lambda s: ["--stage", s, "--area", AREA], None,
+     "fog / lights / weather schedulers, redirect_env*_<s>.txt (the tables Warp loads)"),
+    ("sound", "stage", "lp1-port/lp1_sound.py", lambda s: [s, "--force"], None,
+     "music, ambience, seg zones, reverb, redirect_sound_<s>"),
+    ("stages", "once", "lp1-port/batch_mod:write_stage_list", [], None, "stages.txt (Warp's / the menu's stage list)"),
+    ("mission", "stage", "lp1-port/lp1_mission.py", lambda s: [s], None,
+     "mission.json, mission\\AreaSet_none.asl (+ .sbc), redirect_mission_<s>"),
+    # --- after env (env_mod rewrites redirect_env_full_<s>.txt; doors append to it)
+    ("doors", "set", "lp1-port/lp1_doors.py", lambda ss: ss, DOOR_STAGES,
+     "LP1-only doors / objects as scenery stand-ins, flipbooks (lp1_iris), doors.txt"),
+    # --- the rest (install.py rank 50), in dependency order
+    ("squad", "set", "lp1-port/lp1_squad.py", lambda ss: ss, SQUAD, "Wayne's squad (uCtrlNpc humans)"),
+    ("grapple", "stage", "lp1-port/lp1_grapple.py", lambda s: [s], SQUAD, "grapple links in the nav mesh"),
+    ("squadnav", "stage", "lp1-port/lp1_squadnav.py", lambda s: [s], SQUAD, "the squad's walk graph (reads grapple)"),
+    ("events", "once", "lp1-port/lp1_events.py", [], None, "lp1_events.json (real-time events, NPC scripts)"),
+    ("voice", "once", "lp1-port/lp1_voice.py", ["--force"], None, "radio voices, SE banks, cues (needs sound, mission)"),
+    ("ak10_model", "once", "lp1-port/lp1_ak10_model.py", ["build"], ["s223"], "uAk10 (Green Eye) model + motions"),
+    ("ak10", "once", "lp1-port/lp1_ak10.py", [], ["s223"], "s223 uAk10 ObjSets (needs squad, osf, ak10_model)"),
+    ("ak10_foot", "once", "lp1-port/lp1_ak10_foot.py", [], ["s223"], "the Green Eye's foot shapes"),
+    ("crumble", "set", "lp1-port/lp1_crumble.py", lambda ss: ["all"] + ss, ["s223", "s104"],
+     "break / collapse flipbooks + effects (reads doors.txt)"),
+    ("crumble_live", "set", "lp1-port/lp1_crumble.py", lambda ss: ["live"] + ss, ["s223"], "live-Havok link pieces"),
+    ("hazard", "set", "lp1-port/lp1_hazard.py", lambda ss: ss, ["s124"], "invisible damage zones"),
+    ("spin", "set", "lp1-port/lp1_spin.py", lambda ss: ss, ["s123"], "windmill rotor flipbooks"),
+    ("interior", "set", "lp1-port/lp1_interior.py", _stage_args("--stage"), MIS03, "interior grids / filters"),
+    ("look", "set", "lp1-port/lp1_look.py", _stage_args("--stage"), MIS03, "LP1 look curves per stage"),
+    ("unitsfx", "set", "lp1-port/lp1_unitsfx.py", lambda ss: ss, M0M1, "unit sounds: footsteps, class banks"),
+    ("doorsfx", "once", "lp1-port/lp1_doorsfx.py", [], ["s223"], "s223 door SE banks"),
+    ("drips", "once", "lp1-port/lp1_drips.py", [], ["s111"], "s111 water drips as sound emitters"),
+    ("se3d", "once", "lp1-port/lp1_se3d.py", [], M0M1, "positional SE banks"),
+    ("audit", "once", "lp1-port/lp1_audit.py", [], ["s104"], "s104 roof Akrid entrance effects + SE bank"),
+    ("wp03", "once", "lp1-port/lp1_wp03.py", [], None, "LP1 Energy Gun textures / effects / sounds"),
+    ("casing", "once", "lp1-port/lp1_casing.py", [], None, "cartridge-case models"),
+    ("toughness", "once", "lp1-port/lp1_toughness.py", [], None, "enemy toughness table"),
+    ("marks", "once", "lp1-port/lp1_marks.py", [], None, "target marks + mission rank data"),
+    ("objectives", "once", "lp1-port/lp1_objectives.py", [], None, "objectives for the Tab / Start screens"),
+    ("hints", "once", "lp1-port/lp1_hints.py", [], None, "LP1 hint screens"),
+    ("intermission", "once", "lp1-port/lp1_intermission.py", [], None, "InterMission picture"),
+    ("enemy_names", "once", "lp1-port/lp1_enemy_names.py", [], None, "enemy display names"),
+    ("vs08", "once", "lp1-port/lp1_vs08.py", [], None, "the squad leader's VS (uVs08 on uVs00)"),
+    ("vs00", "once", "lp1-port/lp1_vs08.py", ["--model", "vs00"], None, "LP1's own vs00"),
+    ("vs05", "once", "lp1-port/lp1_vs08.py", ["--model", "vs05"], None, "LP1's uVs05"),
+    ("vs04", "once", "lp1-port/lp1_vs08.py", ["--model", "vs04"], None, "LP1's uVs04"),
+    ("vse3", "once", "lp1-port/lp1_vs08.py", ["--model", "vse3"], None, "LP1's uVsE3"),
+    ("vsboard", "once", "lp1-port/lp1_vsboard.py", ["--out", LPC], None, "VS entry motions"),
+    ("wademot", "once", "lp1-port/lp1_wademot.py", [], None, "Wayne's deep-snow walk motions"),
+    ("leadermot", "once", "lp1-port/lp1_leadermot.py", [], ["s223"], "the squad leader's gestures"),
+    ("basemaps", "once", "lp1-port/lp1_basemaps.py", ["--out", LPC], None, "per-placement base maps"),
+    ("boss", "once", "lp1-port/lp1_boss.py", [], ["s111"], "s111 boss arena rocks / skins"),
+    ("akrid", "once", "lp1-port/lp1_akrid.py", ["build"], None, "LP1's own Akrid looks"),
+    ("snowmound", "once", "lp1-port/snow_mound.py", [], None, "snow-coloured dig mounds"),
+    ("objfmt", "once", "lp1-port/qa_objfmt.py", [], None, "unit textures LP2's object shader can draw"),
+    ("objmask", "once", "lp1-port/qa_objmask.py", [], None, "LP1's real object mask textures"),
+    ("devroom", "once", "lp1-port/dev_room.py", [], None, "the dev room (our own test level)"),
+    ("upperbody", "once", "motion/upper_body.py", [], None, "upper-body swap motions + redirect_motion.txt"),
+    ("menumusic", "once", "menu-music/menu_music.py", ["--lp1", P(ROOT, "game", "LP1ref")], None, "menu music pool"),
+    ("radarmaps", "once", "ui-assets/radar_maps.py", [], None, "hold-Tab map pictures"),
+    ("missionmap", "once", "ui-assets/mission_map.py", [], None, "campaign world map"),
+    ("chapters", "once", "ui-assets/chapter_pictures.py", [], None, "chapter pictures (needs stages.txt)"),
+    ("movies", "once", ":copy_movies", [], None, "LP1 menu videos titlemenu1-3.wmv (plain copy)"),
+    ("mirror_s222", "once", "lp1-port/lp1_mirror.py", ["build", "--stage", "s222"], ["s222"],
+     "s222 mirror cubes (OPTIONAL: needs --inputs mirror_faces)"),
+    ("mirror_s223", "once", "lp1-port/lp1_mirror.py", ["build", "--stage", "s223"], ["s223"],
+     "s223 mirror cubes (OPTIONAL: needs --inputs mirror_faces)"),
+    # --- characters, then cut-scenes (install.py ranks 70..75)
+    ("char", "once", "lp1-port/lp1_char.py", ["build"], None, "LP1 character models on LP2's skeleton"),
+    ("demo_scenery_d22x00", "once", "lp1-port/lp1_demo_scenery.py", ["d22x00", "--force"], ["s223"], "d22x00 set"),
+    ("demo_scenery_d11x00", "once", "lp1-port/lp1_demo_scenery.py", ["d11x00"], M0M1, "d11x00 set (s700)"),
+    ("demo_scenery_d70000", "once", "lp1-port/lp1_demo_scenery.py", ["d70000"], M0M1, "d70000 set (s700)"),
+    ("demo", "once", "lp1-port/lp1_demo.py", ["build"], M0M1, "Missions 0/1 cut-scenes (writes fx_sets.txt)"),
+    ("demo_fx", "once", "lp1-port/lp1_demo_fx.py", [], M0M1, "cut-scene effect lists"),
+    ("demo2", "once", "lp1-port/lp1_demo.py", ["build"], M0M1, "again: writes the effect records"),
+    ("demo_fog", "once", "lp1-port/lp1_demo_fog.py", [], M0M1, "cut-scene fog keys"),
+    ("demo_post", "once", "lp1-port/lp1_demo_post.py", [], M0M1, "cut-scene post filters"),
+    ("cloth", "once", "lp1-port/lp1_cloth.py", [], M0M1, "cut-scene cloth"),
+    # --- effects last (install.py ranks 80..82)
+    ("effects", "set", "lp1-port/lp1_effects.py", lambda ss: ["--stage", ",".join(ss)], MIS03,
+     "stage effect sets -> lpc\\fx\\<stage>"),
+    ("event_fx", "once", "lp1-port/lp1_event_fx.py", [], None, "real-time event effect table"),
+    ("ak10_fx", "once", "lp1-port/lp1_ak10_fx.py", [], ["s223"], "Green Eye weak-point effects"),
+    ("doorlamps", "once", "lp1-port/lp1_doorlamps.py", [], ["s223"], "s223 door warning lamps"),
+]
+STEP_NAMES = [s[0] for s in STEPS]
+OPTIONAL = {"mirror_s222", "mirror_s223", "movies"}   # a failure is a warning (inputs a tester may not have)
+
+# ------------------------------------------------------------------ LP2 archives the converters read (source-files\LP2)
+# relative path under source-files\LP2 -> relative path under <LP2 game folder>; X = also unpacked ARCtool-style
+LP2_VARIABLE = ["1_%02d" % i for i in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14)] + \
+    ["2_%02d" % i for i in (1, 2, 3, 4, 10, 11, 12, 13, 14, 18)] + ["3_%02d" % i for i in range(1, 6)] + \
+    ["4_%02d" % i for i in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13)] + ["5_%02d" % i for i in range(1, 6)] + \
+    ["6_%02d" % i for i in range(1, 29)]
+LP2_SRC = [("aArea_%s_v.arc" % a, P("nativePC", "arcXmlTmpPC", "variable", "aArea_%s_v.arc" % a), True)
+           for a in LP2_VARIABLE] + [
+    (P("arcXmlTmpPC", "aArea_%s.arc" % a), P("nativePC", "arcXmlTmpPC", "aArea_%s.arc" % a), a != "1_08")
+    for a in ("1_01", "1_02", "1_08", "4_08", "4_10", "6_19")] + [
+    (P("autoArc", "aArea_1_01.arc"), P("nativePC", "arcLp2Xml", "autoArc", "aArea_1_01.arc"), True)] + [
+    (P("nativePC", "arcLp2Xml", "autoArc", n), P("nativePC", "arcLp2Xml", "autoArc", n), False)
+    for n in ("aArea_1_01_scr.arc", "aArea_1_08.arc", "aArea_1_08_scr.arc")] + [
+    (P("sa", "DX11", "Lost2", "Game", "Episode_1", *r, "package.arc"),
+     P("nativePC", "sa", "DX11", "Lost2", "Game", "Episode_1", *r, "package.arc"), False)
+    for r in (("Area_1_01", "Event"), ("Area_1_01",), ("Area_1_08",), ("Area_1_14",), ("CampaignResult",), ())]
+
+
+def arctool_extract(arc_path, out_dir):
+    """Unpack an MT .arc the way ARCtool does (what source-files\\LP2 holds): <entry name>.<type id %08X>, data
+    inflated only when the stored size differs from the real size. Empty archives give nothing. Returns file count."""
+    d = open(arc_path, "rb").read()
+    n = struct.unpack_from("<H", d, 6)[0] if len(d) >= 8 else 0
+    cnt = 0
+    for i in range(n):
+        o = 8 + 0x50 * i
+        name = d[o:o + 64].split(b"\0")[0].decode("latin1")
+        typ, cs, sz, off = struct.unpack_from("<IIII", d, o + 64)
+        ds = sz & 0x1FFFFFFF
+        raw = d[off:off + cs]
+        data = zlib.decompress(raw) if cs != ds else raw
+        p = os.path.join(out_dir, name.replace("/", "\\") + ".%08X" % typ)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(p + ".tmp", p)
+        cnt += 1
+    return cnt
+
+
+def prepare_lp2src(a, say):
+    """<work>\\lp2src = the virtual source-files\\LP2 (copies + ARCtool-style unpacks of the player's LP2)."""
+    dst = os.path.join(a.work, "lp2src")
+    mark = os.path.join(dst, "lp2src.done.json")
+    want = {"lp2": os.path.normcase(a.lp2), "files": len(LP2_SRC), "v": 1}
+    try:
+        if json.load(open(mark, encoding="utf-8")) == want:
+            say("lp2src: already unpacked (%s)" % dst)
+            return 0
+    except (OSError, ValueError):
+        pass
+    t0 = time.time()
+    nfiles = 0
+    for rel, src_rel, unpack in LP2_SRC:
+        src = os.path.join(a.lp2, src_rel)
+        out = os.path.join(dst, rel)
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        shutil.copyfile(src, out + ".tmp")
+        os.replace(out + ".tmp", out)
+        if unpack:
+            nfiles += arctool_extract(out, out[:-4])
+    exe = os.path.join(a.lp2, "LP2DX11.exe")
+    shutil.copyfile(exe, os.path.join(dst, "LP2DX11.exe.unpacked.exe"))   # lp1_osf reads only .rdata / .data
+    json.dump(want, open(mark, "w", encoding="utf-8"))
+    say("lp2src: %d archives copied, %d files unpacked in %.0f s (%s)" % (len(LP2_SRC), nfiles, time.time() - t0, dst))
+    return 0
+
+
+# ------------------------------------------------------------------ inputs
+def lp1_layout(root):
+    """('flat', dir) for a source-files style folder, ('install', root, nativePC) for an LP1 install."""
+    root = os.path.abspath(root)
+    if os.path.exists(os.path.join(root, "s223.arc")):
+        return ("flat", root)
+    for b in (root, os.path.dirname(root)):
+        nat = os.path.join(b, "nativePC")
+        if os.path.isdir(os.path.join(nat, "ZZPack1")):
+            return ("install", b, nat)
+    return None
+
+
+def lp1_flat_view(root, nat):
+    """The flat LP1 folder the converters were written against (= source-files\\LP1: every stage and mission pack of
+    ZZPack1, core / core_eng / d71003 of ZZPack2, the exe, message\\) as {name: real path} (convert_all.py's view:
+    other archives change what some converters scan)."""
+    out = {}
+    z1 = os.path.join(nat, "ZZPack1")
+    for n in sorted(os.listdir(z1)) if os.path.isdir(z1) else []:
+        if re.fullmatch(r"(s\d{3}|m[0-9a-b]0_s\d{3}(boss)?)\.arc", n, re.I):
+            out[n] = os.path.join(z1, n)
+    for n in ("core.arc", "core_eng.arc", "d71003.arc"):
+        out[n] = os.path.join(nat, "ZZPack2", n)
+    out["LostPlanetDX10.exe"] = os.path.join(root, "LostPlanetDX10.exe")
+    out["message"] = os.path.join(nat, "message")
+    return out
+
+
+LP1_NEED = ["s%s.arc" % s for s in ORDER] + ["m00_s220.arc", "m10_s100.arc", "m10_s110.arc", "core.arc",
+                                             "core_eng.arc", "LostPlanetDX10.exe"]
+LP1_OPTIONAL = ["d22x06.arc", "d22x00.arc", "d22x01.arc", "d22x02.arc", "d70000.arc", "d11x00.arc",
+                "InterMission.arc", "StaffRoll.arc"]
+
+
+def check_inputs(a):
+    """Name exactly what is missing. Returns (blocking problems, warnings)."""
+    miss, warn = [], []
+    lay = a.lay
+    if lay is None:
+        return ["--lp1 %s: not an LP1 install (no nativePC\\ZZPack1) and not a flat folder (no s223.arc)" % a.lp1], warn
+    if lay[0] == "flat":
+        miss += [os.path.join(lay[1], n) for n in LP1_NEED if not os.path.exists(os.path.join(lay[1], n))]
+        if not os.path.isdir(os.path.join(lay[1], "message", "mes_usa")):
+            miss.append(os.path.join(lay[1], "message", "mes_usa"))
+        warn.append("--lp1 is a flat folder: no cut-scenes (ZZPack2\\dNNxNN.arc), no menu videos, no InterMission / "
+                    "staff-roll music; use the LP1 install folder for a full build")
+    else:
+        root, nat = lay[1], lay[2]
+        for n in LP1_NEED:
+            p = os.path.join(root, n) if n.endswith(".exe") else os.path.join(
+                nat, "ZZPack2" if n.startswith("core") else "ZZPack1", n)
+            if not os.path.exists(p):
+                miss.append(p)
+        if not os.path.isdir(os.path.join(nat, "message", "mes_usa")):
+            miss.append(os.path.join(nat, "message", "mes_usa"))
+        for n in LP1_OPTIONAL:
+            if not os.path.exists(os.path.join(nat, "ZZPack2", n)):
+                warn.append("LP1 %s missing: the steps that use it will fail or skip" % os.path.join(nat, "ZZPack2", n))
+    for rel, src_rel, _ in LP2_SRC:
+        if not os.path.exists(os.path.join(a.lp2, src_rel)):
+            miss.append(os.path.join(a.lp2, src_rel))
+    for n in ("LP2DX11.exe", os.path.join("nativePC", "arcXmlTmpPC", "aPowerOn.arc")):
+        if not os.path.exists(os.path.join(a.lp2, n)):
+            miss.append(os.path.join(a.lp2, n))
+    for t in (os.path.join(ROOT, "tools", "xfs", "xfs8.py"), os.path.join(ROOT, "tools", "osf", "osf.py"),
+              os.path.join(ROOT, "tools", "osf", "osf_classes.csv")):
+        if not os.path.exists(t):
+            miss.append(t + "  (our XFS / OSF library: ship <root>\\tools\\xfs and <root>\\tools\\osf with the scripts)")
+    try:
+        import numpy  # noqa: F401
+    except ImportError:
+        miss.append("Python package numpy (pip install numpy): the Havok floor (lp1_mopp) and the light bakes need it")
+    if a.inputs:
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            warn.append("Python package Pillow missing: the mirror-floor steps will be skipped")
+    return miss, warn
+
+
+def sandbox_cfg(a, step, stage):
+    lay = a.lay
+    deny = a.work.rstrip("\\") + "_denied"          # never exists, outside every writable folder
+    rules = [
+        dict(kind="lpc", **{"from": GAME_LPC, "to": a.out}),
+        dict(kind="lp2", **{"from": P(ROOT, "game", "LP2"), "to": a.lp2}),
+        dict(kind="deny", **{"from": P(ROOT, "game"), "to": P(deny, "game")}),
+        dict(kind="lp2src", **{"from": P(ROOT, "source-files", "LP2"), "to": P(a.work, "lp2src")}),
+        dict(kind="deny", **{"from": P(ROOT, "source-files"), "to": P(deny, "source-files")}),
+        dict(kind="scratch", **{"from": P(WORK, "scratch"), "to": P(a.work, "side")}),
+        dict(kind="shared", **{"from": P(ROOT, "shared-inputs"), "to": a.inputs or P(deny, "shared-inputs")}),
+        dict(kind="steam", **{"from": r"D:\Steam\steamapps\common\Lost Planet 2", "to": a.lp2}),
+        dict(kind="block", **{"from": r"D:\Steam"}),
+    ]
+    if os.path.normcase(P(ROOT, "work")) != os.path.normcase(WORK):
+        rules.append(dict(kind="scratch", **{"from": P(ROOT, "work", "scratch"), "to": P(a.work, "side")}))
+    vflat = None
+    if lay[0] == "flat":
+        flat = lay[1]
+        rules += [dict(kind="lp1src", **{"from": P(ROOT, "source-files", "LP1"), "to": flat}),
+                  dict(kind="lp1ref", **{"from": P(ROOT, "game", "LP1ref", "nativePC", "ZZPack1"), "to": flat}),
+                  dict(kind="lp1ref", **{"from": P(ROOT, "game", "LP1ref", "nativePC", "ZZPack2"), "to": flat}),
+                  dict(kind="lp1ref", **{"from": P(ROOT, "game", "LP1ref", "nativePC", "message"),
+                                         "to": P(flat, "message")}),
+                  dict(kind="lp1ref", **{"from": P(ROOT, "game", "LP1ref", "LostPlanetDX10.exe"),
+                                         "to": P(flat, "LostPlanetDX10.exe")}),
+                  dict(kind="lp1ref", **{"from": P(ROOT, "game", "LP1ref"), "to": P(deny, "LP1")})]
+        lp1_root = flat
+    else:
+        root, nat = lay[1], lay[2]
+        rules.append(dict(kind="vflat", **{"from": P(ROOT, "source-files", "LP1")}))
+        vflat = dict(root=root, dirs=[], extra=lp1_flat_view(root, nat))
+        rules.append(dict(kind="lp1ref", **{"from": P(ROOT, "game", "LP1ref"), "to": root}))
+        lp1_root = root
+    rules.append(dict(kind="steam", **{"from": r"D:\Steam\steamapps\common\lost planet extreme condition",
+                                       "to": lp1_root}))
+    # the real folders map to themselves (they may lie under a mapped prefix, e.g. a test build in work\scratch)
+    rules.append(dict(kind="work", **{"from": WORK, "to": WORK}))     # records what a step reads of the scripts
+    for real in (a.out, a.work, a.lp1, a.lp2, a.inputs):
+        if real:
+            rules.append(dict(kind="keep", **{"from": real, "to": real}))
+    rep = os.path.join(a.work, "logs", step, (stage or "all") + ".sandbox.json")
+    return dict(rules=rules, vflat=vflat, write_ok=[a.out, a.work], live_lpc=None, report=rep, out=a.out)
+
+
+# ------------------------------------------------------------------ the step process
+def run_step(argv):
+    """python -E build_all.py --_step <script|module:function> <args...> (env LPC_SANDBOX)"""
+    cfg = json.loads(os.environ["LPC_SANDBOX"])
+    sys.path.insert(0, HERE)
+    import lpc_sandbox
+    target = argv[0]
+    if target.startswith(":"):                    # build_all's own steps
+        lpc_sandbox.install(cfg)
+        r = globals()[target[1:]](cfg, argv[1:])
+        sys.exit(r or 0)
+    path, _, fn = target.partition(":")
+    script = os.path.join(WORK, path.replace("/", os.sep) + ("" if path.endswith(".py") else ".py"))
+    sys.path.insert(0, os.path.dirname(script))
+    lpc_sandbox.install(cfg)
+    sys.argv = [script] + argv[1:]
+    if fn:
+        m = __import__(os.path.splitext(os.path.basename(script))[0])
+        r = getattr(m, fn)()
+        print("%s() -> %r" % (fn, r))
+        sys.exit(0)
+    import runpy
+    try:
+        runpy.run_path(script, run_name="__main__")
+        r = 0
+    except SystemExit as e:
+        r = e.code
+    if r is None:
+        r = 0
+    if not isinstance(r, int):
+        print(r, file=sys.stderr)
+        r = 1
+    sys.exit(r)
+
+
+def copy_movies(cfg, args):
+    """The LP1 menu videos, unchanged (Reel: notes\\new-ui.md 'Title video per game')."""
+    src = os.path.join(ROOT, "game", "LP1ref", "nativePC", "movie")      # -> the LP1 install (sandbox)
+    dst = os.path.join(GAME_LPC, "movie")
+    os.makedirs(dst, exist_ok=True)
+    n = 0
+    for f in ("titlemenu1.wmv", "titlemenu2.wmv", "titlemenu3.wmv"):
+        s = os.path.join(src, f)
+        if not os.path.exists(s):
+            print("missing %s (the menu shows LP2's title video for LP1)" % f)
+            continue
+        shutil.copyfile(s, os.path.join(dst, f + ".tmp"))
+        os.replace(os.path.join(dst, f + ".tmp"), os.path.join(dst, f))
+        n += 1
+    print("%d menu videos copied" % n)
+    return 0 if n == 3 else 1
+
+
+# ------------------------------------------------------------------ plan / progress
+def plan(a):
+    sel = [s for s in ALL if s in a.stages]
+    out = []
+    for name, scope, script, args, stages, why in STEPS:
+        if a.only and name not in a.only or name in a.skip:
+            continue
+        ss = sel if stages is None else [s for s in sel if s in stages]
+        if stages is not None and not ss:
+            continue
+        if scope == "stage":
+            out += [(name, s, [script] + args(s)) for s in ss]
+        elif scope == "set":
+            out.append((name, ",".join(ss), [script] + args(ss)))
+        else:
+            out.append((name, "", [script] + list(args)))
+    return out
+
+
+def stop_file(a):
+    for p in (os.path.join(a.work, "STOP"), os.path.join(WORK, "STOP"), os.path.join(ROOT, "work", "STOP")):
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def load_json(p, default):
+    try:
+        return json.load(open(p, encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def save_json(p, d):
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=1)
+    os.replace(tmp, p)
+
+
+# ------------------------------------------------------------------ compare
+VOLATILE = {"time", "built", "date", "started", "done", "finished", "stamp", "timestamp", "elapsed", "when", "generated",
+            "generated_at", "seconds", "stage_seconds", "env_seconds", "build_seconds"}
+
+
+def _vfree(o):
+    if isinstance(o, dict):
+        return {k: _vfree(v) for k, v in o.items() if k.lower() not in VOLATILE}
+    if isinstance(o, list):
+        return [_vfree(v) for v in o]
+    return o
+
+
+def md5(p):
+    h = hashlib.md5()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def producers(work):
+    """{rel path lower: ["step stage", ...]} from the steps' sandbox reports (every file a step wrote under --out)."""
+    out = {}
+    logs = os.path.join(work, "logs")
+    for step in sorted(os.listdir(logs)) if os.path.isdir(logs) else []:
+        for f in sorted(os.listdir(os.path.join(logs, step))):
+            if f.endswith(".sandbox.json"):
+                for w in load_json(os.path.join(logs, step, f), {}).get("writes", []):
+                    out.setdefault(w.lower(), []).append("%s %s" % (step, f[:-len(".sandbox.json")]))
+    return out
+
+
+def compare(new, live, report_dir):
+    """File-by-file hash compare. Classes: identical / volatile (JSON equal without run-time keys) / different /
+    missing (only in live) / extra (only in new)."""
+    t0 = time.time()
+
+    def walk(r):
+        d = {}
+        for dp, _, fs in os.walk(r):
+            for f in fs:
+                if f.endswith(".tmp"):
+                    continue
+                p = os.path.join(dp, f)
+                d[os.path.relpath(p, r).lower()] = os.path.relpath(p, r)
+        return d
+    A, B = walk(new), walk(live)
+    res = {"identical": [], "volatile": [], "different": [], "missing": [], "extra": []}
+    for k, rel in sorted(A.items()):
+        if k not in B:
+            res["extra"].append(rel)
+            continue
+        p, q = os.path.join(new, rel), os.path.join(live, B[k])
+        if os.path.getsize(p) == os.path.getsize(q) and md5(p) == md5(q):
+            res["identical"].append(rel)
+            continue
+        kind = "different"
+        if rel.lower().endswith(".json"):
+            try:
+                if _vfree(json.load(open(p, encoding="utf-8"))) == _vfree(json.load(open(q, encoding="utf-8"))):
+                    kind = "volatile"
+            except (ValueError, UnicodeDecodeError):
+                pass
+        res[kind].append(rel)
+    res["missing"] = sorted(B[k] for k in B if k not in A)
+    summ = {k: len(v) for k, v in res.items()}
+    res["summary"] = summ
+    res["seconds"] = round(time.time() - t0, 1)
+    os.makedirs(report_dir, exist_ok=True)
+    save_json(os.path.join(report_dir, "compare.json"), res)
+    lines = ["new %s vs %s: %s" % (new, live, summ)]
+    for k in ("different", "missing", "extra", "volatile"):
+        c = {}
+        for r in res[k]:
+            pat = re.sub(r"s\d{3}", "sNNN", r)
+            pat = re.sub(r"\\[^\\]*$", lambda m: "\\*" + os.path.splitext(m.group(0))[1], pat) if "\\" in pat else pat
+            c[pat] = c.get(pat, 0) + 1
+        lines.append("\n== %s (%d), by pattern" % (k, len(res[k])))
+        lines += ["%6d  %s" % (n, p) for p, n in sorted(c.items())]
+    prod = producers(report_dir)
+    res["producers"] = {r: prod.get(r.lower(), []) for k in ("different", "extra", "volatile") for r in res[k]}
+    save_json(os.path.join(report_dir, "compare.json"), res)
+    for k in ("different", "missing", "extra"):
+        lines.append("\n== %s (%d), files (with the step that wrote them)" % (k, len(res[k])))
+        lines += ["%s  [%s]" % (r, ", ".join(prod.get(r.lower(), []))) for r in res[k]]
+    with open(os.path.join(report_dir, "compare.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    return summ
+
+
+# ------------------------------------------------------------------ main
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--_step":
+        return run_step(sys.argv[2:])
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--lp1", required=False)
+    ap.add_argument("--lp2", required=False)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--stages", default="all", help="all | m0m1 | a comma list (s104,s111)")
+    ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--fresh", action="store_true")
+    ap.add_argument("--work", default=None)
+    ap.add_argument("--inputs", default=None)
+    ap.add_argument("--only", default="")
+    ap.add_argument("--skip", default="")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--list", action="store_true")
+    ap.add_argument("--compare", default=None)
+    ap.add_argument("--compare-only", action="store_true")
+    a = ap.parse_args()
+    a.out = os.path.abspath(a.out)
+    a.work = os.path.abspath(a.work or os.path.join(os.path.dirname(os.path.dirname(a.out)), "lpc_build"))
+    a.only = [s for s in a.only.split(",") if s]
+    a.skip = [s for s in a.skip.split(",") if s]
+    for s in a.only + a.skip:
+        if s not in STEP_NAMES:
+            print("unknown step %s (steps: %s)" % (s, " ".join(STEP_NAMES)))
+            return 2
+    if a.stages == "all":
+        a.stages = list(ALL)
+    elif a.stages == "m0m1":
+        a.stages = list(M0M1)
+    else:
+        a.stages = ["s" + s.strip().lstrip("sS") for s in a.stages.split(",") if s.strip()]
+        bad = [s for s in a.stages if s not in ALL]
+        if bad:
+            print("unknown stage(s) %s" % " ".join(bad))
+            return 2
+    if a.list:
+        for name, scope, script, args, stages, why in STEPS:
+            print("%-20s %-5s %-34s %s%s" % (name, scope, script, why, "" if stages is None else
+                                            "  [stages: %s]" % " ".join(stages)))
+        return 0
+    if os.path.basename(a.out).lower() != "lpc" or os.path.basename(os.path.dirname(a.out)).lower() != "nativepc":
+        print("--out must be <game folder>\\nativePC\\lpc (got %s)" % a.out)
+        return 2
+    if os.path.normcase(a.out) == os.path.normcase(GAME_LPC) or \
+            os.path.normcase(a.out) == os.path.normcase(os.path.join(os.path.dirname(WORK), "game", "LP2", "nativePC", "lpc")):
+        print("refusing --out %s: that is Chris's game (build into a fresh folder)" % a.out)
+        return 2
+    os.makedirs(a.work, exist_ok=True)
+    say_log = os.path.join(a.work, "build_all.log")
+
+    def say(s):
+        line = time.strftime("%H:%M:%S ") + s
+        print(line, flush=True)
+        with open(say_log, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    if a.compare_only:
+        if not a.compare:
+            print("--compare-only needs --compare <lpc>")
+            return 2
+        summ = compare(a.out, os.path.abspath(a.compare), a.work)
+        say("compare: %s (report %s)" % (summ, os.path.join(a.work, "compare.txt")))
+        return 0
+    if not a.lp1 or not a.lp2:
+        print("--lp1 and --lp2 are required")
+        return 2
+    a.lp1, a.lp2 = os.path.abspath(a.lp1), os.path.abspath(a.lp2)
+    a.inputs = os.path.abspath(a.inputs) if a.inputs else None
+    for p in (a.lp1, a.lp2, a.out):
+        if "\\steam\\" in p.lower() + "\\":
+            print("refusing %s: copy the game folders out of Steam first (copy, never move)" % p)
+            return 2
+    a.lay = lp1_layout(a.lp1)
+    miss, warn = check_inputs(a)
+    for w in warn:
+        say("WARNING " + w)
+    if miss:
+        say("missing (nothing was built):\n  " + "\n  ".join(miss))
+        return 2
+    prog_path = os.path.join(a.work, "progress.json")
+    if a.fresh:
+        for p in (a.out, a.work):
+            if os.path.isdir(p) and p != a.work:
+                shutil.rmtree(p)
+        for f in ("progress.json",):
+            if os.path.exists(os.path.join(a.work, f)):
+                os.remove(os.path.join(a.work, f))
+        for d in ("side", "logs"):
+            shutil.rmtree(os.path.join(a.work, d), ignore_errors=True)
+    if os.path.isdir(a.out) and os.listdir(a.out) and not a.resume and not a.dry_run:
+        print("--out %s is not empty: --resume to go on with an earlier build, --fresh to start over" % a.out)
+        return 2
+    prog = load_json(prog_path, {}) if a.resume else {}
+    steps = plan(a)
+    if a.dry_run:
+        say("plan: LP1 %s (%s), LP2 %s -> %s, work %s, %d entries" % (a.lp1, a.lay[0], a.lp2, a.out, a.work, len(steps)))
+        for name, st, cmd in steps:
+            done = prog.get("%s|%s" % (name, st), {}).get("rc") == 0
+            print("  %-8s %-20s %-10s %s" % ("done" if done else "pending", name, st or "-", " ".join(cmd)))
+        return 0
+    os.makedirs(a.out, exist_ok=True)
+    t_all = time.time()
+    say("build_all: LP1 %s (%s), LP2 %s -> %s; %d stages, %d entries; work %s" % (
+        a.lp1, a.lay[0], a.lp2, a.out, len(a.stages), len(steps), a.work))
+    if prog.get("prepare|", {}).get("rc") != 0:
+        prepare_lp2src(a, say)
+        prog["prepare|"] = dict(rc=0, finished=time.strftime("%Y-%m-%d %H:%M:%S"))
+        save_json(prog_path, prog)
+    failed, warned, ran = [], [], 0
+    for i, (name, st, cmd) in enumerate(steps):
+        key = "%s|%s" % (name, st)
+        if prog.get(key, {}).get("rc") == 0:
+            continue
+        sf = stop_file(a)
+        if sf:
+            say("STOP file %s: stopping before %s %s (run again with --resume to go on)" % (sf, name, st))
+            return 3
+        if name.startswith("mirror_") and not (a.inputs and os.path.isdir(
+                os.path.join(a.inputs, "mirror_faces", cmd[-1]))):
+            prog[key] = dict(rc=0, skipped="no mirror_faces input", finished=time.strftime("%Y-%m-%d %H:%M:%S"))
+            save_json(prog_path, prog)
+            warned.append("%s: skipped (no --inputs mirror_faces\\%s): matte floors" % (key, cmd[-1]))
+            say("[%3d/%d] %-20s %-10s skipped: no mirror_faces input (floors stay matte)" % (i + 1, len(steps), name, st))
+            continue
+        t0 = time.time()
+        ldir = os.path.join(a.work, "logs", name)
+        os.makedirs(ldir, exist_ok=True)
+        tag = st.replace(",", "_") or "all"
+        env = dict(os.environ, LPC_SANDBOX=json.dumps(sandbox_cfg(a, name, tag)), PYTHONIOENCODING="utf-8",
+                   PYTHONUTF8="1")
+        env.pop("PYTHONPATH", None)
+        # -E: no PYTHON* variables from the user's shell; not -I: numpy is often a --user install (user site)
+        p = subprocess.run([sys.executable, "-E", "-X", "utf8", os.path.abspath(__file__), "--_step"] + cmd, cwd=HERE, env=env,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        rc = p.returncode
+        lp = os.path.join(ldir, tag + ".log")
+        with open(lp, "w", encoding="utf-8") as f:
+            f.write("$ %s\n%s\n--- stderr\n%s" % (" ".join(cmd), p.stdout, p.stderr))
+        sec = round(time.time() - t0, 1)
+        rep = load_json(os.path.join(ldir, tag + ".sandbox.json"), {})
+        notes = []
+        if rep.get("missing_inputs"):
+            notes.append("%d missing inputs" % len(rep["missing_inputs"]))
+        if rep.get("denied"):
+            notes.append("%d denied paths" % len(rep["denied"]))
+        if rep.get("outside_writes"):
+            notes.append("%d refused writes" % len(rep["outside_writes"]))
+        prog[key] = dict(rc=rc, seconds=sec, finished=time.strftime("%Y-%m-%d %H:%M:%S"), log=lp)
+        save_json(prog_path, prog)
+        ran += 1
+        tail = (p.stderr.strip() or p.stdout.strip()).splitlines()[-1:] if rc else []
+        status = "ok" if rc == 0 else ("WARN rc %d" % rc if name in OPTIONAL else "FAILED rc %d" % rc)
+        say("[%3d/%d] %-20s %-10s %7.1f s  %s%s%s" % (i + 1, len(steps), name, st or "-", sec, status,
+                                                   (" (" + ", ".join(notes) + ")") if notes else "",
+                                                   (": " + tail[0][:160]) if tail else ""))
+        if rc:
+            (warned if name in OPTIONAL else failed).append("%s (rc %d, log %s)" % (key, rc, lp))
+    say("build_all done in %.0f s: %d entries run, %d failed, %d warnings" % (time.time() - t_all, ran, len(failed),
+                                                                           len(warned)))
+    for f in failed:
+        say("  FAILED  " + f)
+    for w in warned:
+        say("  WARNING " + w)
+    if a.compare:
+        summ = compare(a.out, os.path.abspath(a.compare), a.work)
+        say("compare: %s (report %s)" % (summ, os.path.join(a.work, "compare.txt")))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
