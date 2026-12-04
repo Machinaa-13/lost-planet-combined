@@ -1,0 +1,92 @@
+# Lost Planet Combined - tester kit (dev build)
+
+A private fan project: both Lost Planet campaigns in one game, on Lost Planet 2's engine. Lost Planet 1's stages run
+inside LP2 with our own code, with modern PC settings (any resolution incl. 32:9, FOV, mouse feel, new menus).
+
+**This kit is private. Please don't pass it on.** It contains only our own code (DLLs, setup, converters, tools).
+It contains **no game files**: setup builds everything from **your own** Steam copies of both games, in a separate folder.
+Your Steam installs are only read, never changed, and your normal LP2 save is not touched.
+
+This is the **dev build**: our developer tools are on (fly, level loader, overlay, dev door). See `docs\dev-keys.md`.
+
+## What you need
+
+- Windows 10 or 11, 64-bit.
+- **Lost Planet 2** (Steam, the normal DX11 version) and **Lost Planet: Extreme Condition** (Steam), installed.
+- About **25 GB free** on the drive you install to (a copy of LP2, about 13 GB, plus about 4 GB of converted LP1 content).
+- About **45-90 minutes** for the first setup (mostly the LP1 conversion; the PC can be used meanwhile).
+- An internet connection once, if setup has to download Steamless (see below).
+
+## Setup
+
+1. Unzip the kit anywhere (not inside a Steam folder), e.g. `D:\LPC-kit`.
+2. Double-click **`Setup.bat`**. It asks for an install folder (Enter = `LostPlanetCombined-Game` next to the kit).
+3. It then, by itself:
+   1. finds your Steam installs of both games (or asks for the folders);
+   2. **copies** your Lost Planet 2 folder to `<install folder>\game` (your Steam folder is only read);
+   3. unwraps the copy's `LP2DX11.exe` with **Steamless** (removes Steam's DRM wrapper so our code can attach; the
+      original is kept as `LP2DX11.original.exe`) and sets its 4 GB memory flag. Steamless is open source by atom0s
+      and not part of this kit: setup asks to download the official release from
+      https://github.com/atom0s/Steamless/releases (about 600 KB) and checks its files. If you prefer, download it
+      yourself and run `Setup.bat -Steamless C:\path\to\Steamless.CLI.exe`;
+   4. puts our files into the copy (`dinput8.dll`, `xlive.dll`, `LPC.ini`, ...);
+   5. converts the LP1 stages from your Lost Planet 1 files into the copy (the long step);
+   6. creates a **Lost Planet Combined** shortcut on your desktop.
+4. If anything stops it, the message says what is missing and what to do. **Run `Setup.bat` again to continue**: finished
+   steps are skipped and the LP1 conversion resumes where it stopped. Log: `<install folder>\setup\setup.log`.
+
+Options: `Setup.bat -Target D:\Games\LPC -LP2 "<LP2 folder>" -LP1 "<LP1 folder>" -Yes` (no questions),
+`-Redo lp1` (do one step again: copy, unwrap, files, lp1, finish), `-SkipLp1` (LP2 only).
+Stop cleanly between steps: create an empty file `<install folder>\setup\STOP`.
+
+It runs in its own folder, so it doesn't clash with other mods (e.g. Recolonised with its own xlive / dinput8): those
+stay in your Steam folder and are not copied over ours. If your Steam LP2 folder has another `dinput8.dll` / `xlive.dll`,
+the copy keeps it renamed as `*.not-lpc`.
+
+## Playing
+
+Start the **Lost Planet Combined** shortcut (or `<install folder>\LostPlanetCombined.exe`; it checks the folder first and
+names anything missing). Don't start the game through Steam: that starts your normal LP2.
+
+- Our main menu comes up (no press-start screen). **Campaign**: switch the game with **< LOST PLANET >** (left / right),
+  pick a **STAGE**, then **START**. LP1 = all 37 stages of Lost Planet 1, LP2 = its chapters.
+- Everything is offline / single player with AI partners in this build.
+- The F11 overlay's **Load a level** jumps to any stage in 1-2 s from gameplay (dev build).
+- **Controls:** keyboard + mouse (LP2's bindings, rebindable in SETTINGS > KEYBINDS) or a pad. **Esc** = pause menu
+  (restart checkpoint / mission, settings, quit). **F1** = emote wheel. Settings (resolution, FOV, mouse, audio, rules)
+  are in SETTINGS; the rest is in `game\LPC.ini`.
+- The LP2 save for this build lives in `Documents\CAPCOM\LOST PLANET 2\LPC\` (a separate profile; your normal save
+  folder is not used). Our DLL keeps rolling backups of that whole Documents folder in `game\save-backups\`.
+
+## Known limits
+
+- **Co-op is not ready** in this build (offline only). Steam lobbies / invites come later.
+- **LP1 Missions 0 and 1** (s223, s104, s111) are the most complete (scripting, squad, doors, boss, cut-scenes).
+  **Stages past Mission 1 are rough**: they load and play, but scripting, events, lighting and some enemies are not
+  finished; expect missing or wrong things there, and some crashes.
+- **Menu theme:** only the Halo-style menus are in this build; the "Lost Planet" menu theme (SETTINGS > DISPLAY >
+  MENU THEME) is still being built and not included.
+- First start after setup takes a bit longer (shader cache). Fullscreen (exclusive) mode can crash on Alt+Tab with some
+  monitors: the default borderless window is safer.
+
+## Feedback (very welcome)
+
+- Press **F9** in the game: it saves a bug report (two screenshots, where you are, what's on screen, the log) to
+  `game\reports\<date-time>\` and opens a note box for a line of text. Zip that folder and send it to us.
+- Crashes write `game\crash\<time>.txt` (+ a dump): send that, plus `game\LPC.log`.
+- Screenshots: **F12** -> `game\shots\`.
+- Setup problems: `<install folder>\setup\setup.log`.
+
+## Dev tools
+
+`docs\dev-keys.md` (F5 fly, F6 speed, F11 overlay, F12, LPC.warp, quick start), `docs\warp.md` (level loading),
+`docs\door.md` (the dev door: a local-only pipe for scripts to read / change the running game; client `dev\door.py`,
+run it with the kit's own `python\python.exe`). Turn the tools off in `game\LPC.ini` `[Dev]` (`Enabled`, `Overlay`,
+`Door` = 0).
+
+## Uninstall
+
+Delete the install folder and the desktop shortcut. Your Steam games were never changed. Optional:
+`Documents\CAPCOM\LOST PLANET 2\LPC\` is this build's save.
+
+Third-party parts and licences: `LICENSES\`.

@@ -129,8 +129,7 @@ void CheckOurFiles() {
                                                  L"(dev PC: powershell work\\gamecopy\\install_build.ps1 -Build <build> -Copy <copy>).", true},
         {L"LPC.sym", nullptr, L"It comes with dinput8.dll (function names for crash reports; dev PC: work\\dll\\install.bat).", false},
         {L"xlive.dll", "LPC xlive.dll", L"It comes with Lost Planet Combined (our network layer; dev PC: work\\xlive\\install.bat).", true},
-        {L"xlive_dummy.dll", nullptr, L"Our xlive.dll forwards to it (the community xlive replacement, renamed). "
-                                      L"Dev PC: work\\xlive\\install.bat renames the old xlive.dll to xlive_dummy.dll.", true},
+        // Kit 2026-12-04: no xlive_dummy.dll check any more: our xlive.dll answers offline by itself without it
     };
     for (auto& f : files) {
         std::wstring p = g_gameDir + L"\\" + f.name;
