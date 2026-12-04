@@ -62,6 +62,11 @@ def convert_demo(demo, game, log=print, lpc_out=None):
     cv.arcs = [mtlib.Arc(p) for p in D.demo_arcs(demo)]
     cv.light_group = D.lp2_light_group   # Puff 2026-11-24: LP1 type-15 lights light the demo's (shifted) groups
     cv.demo_sets = True                  # Cine6 2026-11-26: LP1 speed curves (lp1_effects SPEED_CURVE "demo")
+    # Cine10 2026-12-03: LP1 type 6 (a ribbon along a generated straight path: rays / streaks) as GreenEye2's stretched
+    # type-1 sprites (lp1_effects type6_sprites) instead of skipped: d22x01_06_a's Green Eye burst (f300-340), d22x00 /
+    # d22x02 Akrid sets (29 elements). Tried at d22x01 f305 / f334: adds thin streaks, not LP1's grainy spray; off by
+    # default until judged (LP1FX_DEMO_TYPE6=1 = on)
+    cv.type6_sprites = os.environ.get("LP1FX_DEMO_TYPE6", "0") == "1"
     # Puff 2026-11-24: per-element joints (ESL instance +0x0C -> element common +0x3C) only for the sets of actor
     # mEffectEmitter groups (lp1_demo.py fx_emitter_sets.txt: d22x02's VS thruster jets sat inside the body without them);
     # records (uEffectEdit) get Cine2's per-joint copies instead (+0x3C there lost d22x01's joint-50 breath).

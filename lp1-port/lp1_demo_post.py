@@ -17,6 +17,10 @@ frame at Present, in LP1's priority order:
   uHazeFilter         uv + (fbm(offset), fbm(offset + 0.5)) x 2 - 1) x mHazeScale; offset += mDirection x mSpeed a tick
                       (LP1 0x0059B6E0 / 0x0059B8A0, PS 0x9938); d22x00 keys mNoiseTexScale 0: the whole frame weaves
   uFeedbackBlurFilter lerp(frame, mean of 16 radial taps of the LAST output, mAlpha) (LP1 0x00592900)
+  uVolumeNoiseFilter  lerp(frame, mColor.rgb, max(fbm(view ray x mTexScale + offset) + mBias, 0) x ease(depth) x
+                      mColor.a); offset += mDirection x mSpeed a tick (+ eye move x mMoveScale / 1280), wrapped to +-1;
+                      ease = Bezier(0, e.x, e.y, 1) of the hardware depth around mDepthCenter (LP1 0x0058BFF0 /
+                      0x0058D020, PS 0x79e0; Cine10)
 Lines (a line holds from its frame; lerp 1 = toward the next line of its kind, LP1's key flag; on = Trans):
   prio <kind> <index> <LP1 mPriority>   (kind lc = the demo's uLevelCorrectFilter: passes LP1 draws before it are
                                          left out, since ours run after our grade; d22x06's HSV 20 < 32)
@@ -27,6 +31,7 @@ Lines (a line holds from its frame; lerp 1 = toward the next line of its kind, L
   rb <index> <frame> <lerp> <on> samples start width cx cy threshold
   fb <index> <frame> <lerp> <on> start width cx cy alpha reset
   hz <frame> <lerp> <on> noiseTexScale hazeScale dirx diry dirz speed moveScale   (uHazeFilter, d22x00's film weave)
+  vn <frame> <lerp> <on> r g b a texScale bias easeX easeY depthCenter dirx diry dirz speed moveScale   (d22x01)
   lcg <frame> <lerp> inBlack rgb inWhite rgb gamma rgb outBlack rgb outWhite rgb   (LP1 units; only in a demo with a
       pass before its level correct: the DLL then draws the level correct at Present, in LP1's order)
 """
@@ -52,10 +57,14 @@ FIELDS = {
                             ("mSpeed", 0.0), ("mMoveScale", 0.0)]),
     "uFeedbackBlurFilter": ("fb", [("mBlurStart", 1.0), ("mBlurWidth", 0.0), ("mCenter", (0.5, 0.5, 0.0, 0.0)),
                                    ("mAlpha", 0.0), ("mReset", 0)]),
+    # Cine10 2026-12-03: d22x01's green noise haze (LP1 0x0058BFF0 / update 0x0058D020, PS 0x79e0)
+    "uVolumeNoiseFilter": ("vn", [("mColor", (1.0, 1.0, 1.0, 0.0)), ("mTexScale", 1.0), ("mBias", 0.0),
+                                  ("mEaseCurve", (1.0, 1.0, 0.0, 0.0)), ("mDepthCenter", 0.5),
+                                  ("mDirection", (0.0, 0.0, 1.0, 0.0)), ("mSpeed", 0.0), ("mMoveScale", 0.0)]),
 }
 INDEXED = {"rb", "fb"}            # a demo may have several (d22x01: two feedback blurs)
 DEFAULT_PRIO = {"rb": 4100}       # d22x00's RadialBlur_efc keys no mPriority (the other demos' radial blurs: 4100 / 16)
-VEC = {"mAngle": 3, "mScale": 3, "mCenter": 2, "mDirection": 3}
+VEC = {"mAngle": 3, "mScale": 3, "mCenter": 2, "mDirection": 3, "mColor": 4, "mEaseCurve": 2}
 
 
 def fmt(v):
