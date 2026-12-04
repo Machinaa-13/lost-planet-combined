@@ -103,6 +103,36 @@ bool RdPath(const void* res, char* b, size_t n) {   // MT resource path at +4
         return i > 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) { b[0] = 0; return false; }
 }
+// MissionDiff 2026-12-02: the name of an effect LP2 had already freed (pooled event / provider effects of
+// FUN_00843c40) was read from reused memory: garbage, sometimes not UTF-8, which broke whole door `events` answers.
+// Only a live effect's name is read (cUnit alive flags +4 & 7 = 1 / 2, as LiveUnit), and only printable text is kept.
+bool FxAlive(DWORD obj) {
+    DWORD fl = 0;
+    if (!obj || !Rd((const void*)(uintptr_t)(obj + 4), &fl)) return false;
+    fl &= 7;
+    return fl == 1 || fl == 2;
+}
+bool PathText(const char* b) {
+    if (!b[0]) return false;
+    for (const unsigned char* q = (const unsigned char*)b; *q; q++)
+        if (*q < 0x20 || *q > 0x7E) return false;
+    return true;
+}
+// Sound12 / MissionDiff 2026-12-02: every game string the tracer puts into a door answer or event (paths read from
+// memory, caller names) goes through Clean: bytes outside printable ASCII become '?', so no answer is ever invalid UTF-8.
+std::string Clean(const char* b) {
+    std::string o(b ? b : "");
+    for (char& ch : o) if ((unsigned char)ch < 0x20 || (unsigned char)ch > 0x7E) ch = '?';
+    return o;
+}
+std::string Clean(const std::string& b) { return Clean(b.c_str()); }
+bool FxName(DWORD obj, char* b, size_t n) {
+    b[0] = 0;
+    DWORD e = 0;
+    if (!FxAlive(obj) || !Rd((const void*)(uintptr_t)(obj + 0xF0), &e) || !e) return false;
+    if (!RdPath((const void*)(uintptr_t)e, b, n) || !PathText(b)) { b[0] = 0; return false; }
+    return true;
+}
 std::string Hex(DWORD v) { char b[16]; _snprintf_s(b, _TRUNCATE, "0x%08X", (unsigned)v); return b; }
 
 // ---------------------------------------------------------------- our modules, stack scan
@@ -357,6 +387,7 @@ struct Side {               // filled later (helper thread / game thread), keyed
     char efl[96];           // effects: the EFL path (0.1 s after the ctor)
     char cls[40];           // effects: the class then (MtObject = already destroyed)
     DWORD vt;               // effects: the vtable then (the final class)
+    bool gone;              // effects: already freed / not alive when the name was read (no name then)
     volatile LONG boundSeq; // game thread: the voice this request was bound to
 };
 struct Ring {
@@ -806,13 +837,13 @@ void FillSide(Ring& ring, LONG i, const Rec& x) {
     std::string by = ByOf(x);
     strncpy_s(s->by, by.c_str(), _TRUNCATE);
     if (x.kind == kFx) {
-        DWORD efl = 0, vt = 0;
-        s->efl[0] = 0;
-        if (Rd((void*)(uintptr_t)(x.obj + 0xF0), &efl) && efl) RdPath((void*)(uintptr_t)efl, s->efl, sizeof s->efl);
-        Rd((void*)(uintptr_t)x.obj, &vt);
-        s->vt = vt;
+        DWORD vt = 0;
         std::string c = door::ProbeClassName((const void*)(uintptr_t)x.obj);
         strncpy_s(s->cls, c.c_str(), _TRUNCATE);
+        s->gone = c == "MtObject" || !FxName(x.obj, s->efl, sizeof s->efl);
+        if (s->gone) s->efl[0] = 0;
+        Rd((void*)(uintptr_t)x.obj, &vt);
+        s->vt = vt;
     }
     MemoryBarrier();
     s->seq = i + 1;
@@ -836,9 +867,10 @@ void ProcessRing(Ring& ring, LONG* done, double minAge) {
         if (x.kind == kFx) {
             if (!EvAllowed(std::string("fx#") + s->efl + "#" + s->by, now)) continue;
             Json j = Json::Object();
-            j["efl"] = s->efl;
+            j["efl"] = Clean(s->efl);
+            if (s->gone) j["gone"] = true;   // freed before its name could be read
             j["addr"] = Hex(x.obj);
-            j["by"] = s->by;
+            j["by"] = Clean(s->by);
             j["origin"] = (double)(i + 1);   // `who` seq of this start
             if (s->cls[0]) j["class"] = s->cls;
             door::ProbeEvent("effect_spawned", j);
@@ -847,13 +879,13 @@ void ProcessRing(Ring& ring, LONG* done, double minAge) {
             _snprintf_s(k, _TRUNCATE, "%s#%d#%s", x.path, x.req, s->by);
             if (!EvAllowed(k, now)) continue;
             Json j = Json::Object();
-            j["path"] = x.path;
-            j["bank"] = Bank(x.path);
+            j["path"] = Clean(x.path);
+            j["bank"] = Clean(Bank(x.path));
             j["request"] = x.req;
             j["owner"] = OwnerText(x.owner);
             j["sub"] = SubName(x);
             j["stream"] = x.kind == kStream;
-            j["by"] = s->by;
+            j["by"] = Clean(s->by);
             j["origin"] = (double)(i + 1);
             door::ProbeEvent("sound_started", j);
         }
@@ -1135,16 +1167,16 @@ Json RecJson(const Ring& ring, LONG i, const Rec& x, bool chain = true) {
         j["addr"] = Hex(x.obj);
         std::string efl = s ? s->efl : "";
         if (!s) {   // not processed yet
-            DWORD e = 0; char b[96] = "";
-            if (Rd((void*)(uintptr_t)(x.obj + 0xF0), &e) && e) RdPath((void*)(uintptr_t)e, b, sizeof b);
+            char b[96] = "";
+            FxName(x.obj, b, sizeof b);
             efl = b;
         }
-        j["efl"] = efl;
+        j["efl"] = Clean(efl);
         if (s && s->cls[0]) j["class"] = s->cls;   // at 0.1 s; MtObject = destroyed by then
         std::string now2 = door::ProbeClassName((const void*)(uintptr_t)x.obj);
         if (!now2.empty()) j["class_now"] = now2 == "MtObject" ? std::string("(destroyed)") : now2;
     } else {
-        j["path"] = x.path;
+        j["path"] = Clean(x.path);
         j["request"] = x.req;
         j["owner"] = OwnerText(x.owner);
         j["sub"] = SubName(x);
@@ -1153,7 +1185,7 @@ Json RecJson(const Ring& ring, LONG i, const Rec& x, bool chain = true) {
         if (x.kind == kSe && x.sub == 2) j["attached_unit"] = Hex(x.pos[0]);
         if (s && s->boundSeq == i + 1) j["voice_bound"] = true;
     }
-    j["by"] = s && s->by[0] ? std::string(s->by) : ByOf(x);
+    j["by"] = Clean(s && s->by[0] ? std::string(s->by) : ByOf(x));
     if (chain) {
         Json c = Json::Array();
         bool valid[kChain] = {};
@@ -1188,7 +1220,7 @@ Json VoiceJson(int kind, int idx) {   // a voice slot now, with its starter
     if (!T.on) return j;
     char p[64] = "";
     RdPath((void*)(uintptr_t)T.res, p, sizeof p);
-    j["path"] = p;
+    j["path"] = Clean(p);
     j["request"] = T.req;
     j["owner"] = OwnerText(T.owner);
     j["age_s"] = (double)(int)((Now() - T.t0) * 100.0) / 100.0;
