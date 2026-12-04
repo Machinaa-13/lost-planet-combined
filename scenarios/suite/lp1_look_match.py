@@ -35,9 +35,14 @@ def shoot(s, I, ref):
         s.ok("freecam", "pose", *[round(x) for x in r["pose"][:6]], r["pose"][6] if len(r["pose"]) > 6 else 50)
         s.sleep(2.5)
         f = s.shot()
-        for _ in range(40):   # the shot is written a moment later (file names are per second: views >= 2.5 s apart)
-            if os.path.exists(f) and os.path.getsize(f) > 0:
-                break
+        for _ in range(200):   # the shot is written a moment later (file names are per second: views >= 2.5 s apart)
+            # Lumen10 2026-12-02: wait for the whole PNG (IEND at the end), not just a non-empty file: a half-written
+            # 5120 x 1440 shot made lp1_lookimg fail with "unpack requires a buffer of 8 bytes"
+            if os.path.exists(f) and os.path.getsize(f) > 12:
+                with open(f, "rb") as fh:
+                    fh.seek(-12, 2)
+                    if fh.read(12)[4:8] == b"IEND" or not f.lower().endswith(".png"):
+                        break
             s.sleep(0.1)
         s.sleep(0.3)
         out[v] = I.metrics(I.small(f))

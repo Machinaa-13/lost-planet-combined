@@ -104,7 +104,12 @@ Json LightsCommand(const std::vector<std::string>& args, const std::string& agen
         j["units"] = a;
         return j;
     }
-    Json e = Json::Object(); e["ok"] = false; e["error"] = "lights units <class>";
+    if (sub == "shadows") {   // Lumen10 2026-12-02: LP1 shadow lights (lp1_shadowlights.cpp)
+        std::string Lp1ShadowLightsStatus();
+        Json j = Json::Object(); j["ok"] = true; j["status"] = Lp1ShadowLightsStatus();
+        return j;
+    }
+    Json e = Json::Object(); e["ok"] = false; e["error"] = "lights units <class> | shadows";
     return e;
 }
 

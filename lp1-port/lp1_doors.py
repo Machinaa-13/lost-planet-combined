@@ -159,6 +159,62 @@ PROPS.update({
     "uOm863f": "hatch: 1.6 m glass hatch (shatters on mission [6] 0x20000000)",
 })
 MODEL_PATH = {"uOm8637": "scr\\stage2\\s223\\om8637"}   # Props2 2026-11-08: model not under model\om\<cls>
+
+# Map111 2026-12-02 (parity s111-OB07): LP1 objects that LP1 LIGHTS (units under the stage's unit point lights, with
+# specular masked by the _MM) but that we draw as flat-lightmapped scenery stand-ins. s111's iris uOm8300: in real LP1
+# (LP1r, route tour 2026-12-02: work\scratch\map111\ab\w4.jpg, om8300_tex.jpg) the closed membrane glows near white
+# where its _MM has the petals (the shutter blades) and warm orange between them; ours drew _BM x the 0.55 grey
+# lightmap: a dull orange smudge. The look is baked into the model's _BM (rgb = BM x kd + MM x ks x tint, alpha kept
+# for the alpha test) and the model's flat lightmap gets lm instead of --lm-grey. Fitted against LP1r's views
+# w1 / w3 / w4 / r16 (A/B in LP2c, work\scratch\map111\ab\).
+GLOW_MODELS = {
+    "om8300": dict(kd=1.35, ks=1.25, tint=(1.0, 0.93, 0.74), lm=1.0),
+}
+
+
+def glow_bm(bm_tex, mm_tex, kd, ks, tint):
+    """LP2 TEX v0x87 _BM (BC3) + its _MM (BC1) -> the same _BM with the LP1 lit look baked in (see GLOW_MODELS).
+    All mips rebuilt from the new top level (2x2 averages, down to 32 px as LP2's chains)."""
+    import lp1_texdec
+    a, b, c, fmt = struct.unpack_from("<IIII", bm_tex, 4)
+    w, h, nm = (b >> 17) & 0x1FFF, c & 0x1FFF, (b >> 4) & 31
+    if fmt in (19, 25):
+        raise ValueError("glow_bm: BC1 base maps not supported (om8300's is BC3)")
+    bm = lp1_texdec.decode(23, w, h, bm_tex[struct.unpack_from("<I", bm_tex, 0x14)[0]:])
+    a2, b2, c2, f2 = struct.unpack_from("<IIII", mm_tex, 4)
+    mw, mh = (b2 >> 17) & 0x1FFF, c2 & 0x1FFF
+    mm = lp1_texdec.decode(19 if f2 in (19, 25) else 23, mw, mh, mm_tex[struct.unpack_from("<I", mm_tex, 0x14)[0]:])
+    px = bytearray(w * h * 4)
+    for y in range(h):
+        my = min(mh - 1, y * mh // h)
+        for x in range(w):
+            o, mo = (y * w + x) * 4, (my * mw + min(mw - 1, x * mw // w)) * 4
+            m = (mm[mo] + mm[mo + 1] + mm[mo + 2]) / 765.0
+            for k in range(3):
+                px[o + k] = max(0, min(255, int(bm[o + k] * kd + 255.0 * m * ks * tint[k] + 0.5)))
+            px[o + 3] = bm[o + 3]
+    levels, lw, lh, cur = [], w, h, px
+    while True:
+        levels.append(lp1_texdec.encode_dxt5(lw, lh, bytes(cur)))
+        if len(levels) >= nm or lw <= 32 or lh <= 32:
+            break
+        nw, nh = lw // 2, lh // 2
+        nx = bytearray(nw * nh * 4)
+        for y in range(nh):
+            for x in range(nw):
+                for k in range(4):
+                    i0 = ((2 * y) * lw + 2 * x) * 4 + k
+                    i1 = i0 + lw * 4
+                    nx[(y * nw + x) * 4 + k] = (cur[i0] + cur[i0 + 4] + cur[i1] + cur[i1 + 4] + 2) // 4
+        cur, lw, lh = nx, nw, nh
+    n = len(levels)
+    hdr = bm_tex[:8] + struct.pack("<I", (b & ~(31 << 4)) | (n << 4)) + bm_tex[12:20]
+    start = len(hdr) + 4 * n
+    table, body = bytearray(), bytearray()
+    for lv in levels:
+        table += struct.pack("<I", start + len(body))
+        body += lv
+    return hdr + bytes(table) + bytes(body)
 # LP1 life (mLife read in LP1: s104 uOm8653 500, s223 uOm8604 100) and how each class breaks; se = LP1 SE bank of the
 # object (work\lp1-port\lp1_voice.py SE_BANKS, Props2) and request; fx = an LP2 effect that is always resident
 # (arcXmlTmpPC\aPowerOn): LP1's own break effects (0x124, 0xCA...) go through LP1's effect provider.
@@ -423,7 +479,167 @@ def grey_lm_tex(grey):
     return stage_mod.tex_solid(19, 1, struct.pack("<HHI", col, col, 0))
 
 
-def convert_model(lp1_data, tex_prefix, lm_path, cm_path, flat_nm, black_mm, pose=None):
+# Lumen13 2026-12-02: LP1 objects are LIT units, not lightmapped (LP1 0x0044D590 per-object light set-up): the s223 NEVEC
+# structures (uOm8604) are dark on the sides and white on the tops in real LP1 (the hangar spot light, 7-8.6 x, and the
+# 0x2000 sun from above; there is no 0x2000 hemisphere in s223), while our flat 0.55 lightmap drew them as an evenly lit
+# window block (v08 / v09 / v10). These classes get LP1's object lighting baked per vertex: each vertex's lightmap UV
+# points into a 1-D brightness ramp (lpc_door_LMramp, BGRA so dark values keep their precision), so the GPU's linear
+# filter interpolates the brightness across each triangle (Gouraud). Lights: the stage's LP1 light schedulers, every
+# light whose mGroup has bit 0x2000 (the objects' group). mAttr bit 2 = into the object's SH at the object's centre (L2
+# irradiance of a directional light: c (0.25 + 0.5 x + 0.3125 (3x^2 - 1) / 2), x = N.L; point lights attenuated at the
+# centre: full inside mStart, 0 at mEnd); bit 8 = per-pixel (evaluated per vertex here): colour.rgb x colour.w (the
+# diffuse factor) x N.L, spot cone full inside (cone - spread) / 2, 0 at cone / 2, distance linear mStart..mEnd.
+# LPC_PROP_LIT = comma list of classes (default uOm8604; 0 = none = the flat grey lightmap as before),
+# LPC_PROP_LIGHT_GAIN scales the result (calibrated against LP1 v08 / v09 / v10).
+LIT_PROPS = set(x for x in os.environ.get("LPC_PROP_LIT", "uOm8604").split(",") if x and x != "0")
+PROP_LIGHT_GAIN = float(os.environ.get("LPC_PROP_LIGHT_GAIN", "1.0"))
+PROP_SH_L2 = os.environ.get("LPC_PROP_SH", "l1") == "l2"   # L1 (LP2's CBAmbient layout: one float4 per channel) fits LP1 v08
+PROP_PIX_GAIN = float(os.environ.get("LPC_PROP_PIX_GAIN", "1.0"))   # per-pixel (attr 8) lights only (test knob)
+PROP_LM_RANGE = 4.0          # ramp texel 255 = this brightness (material lightmap scale)
+PROP_RAMP_W = 256
+# LP1's units and objects take light groups 0x2000 (sun, point lights, the hangar spot) + 2 (the scenery hemisphere and the
+# specular sun with its small diffuse part): mLightGroup 0x2002 on every LP1 VS and human (lp1-rules\vs.md); objects
+# assumed the same (GUESS; it gives LP1's teal-grey sides in v08 / v09). LPC_PROP_GROUP overrides it.
+LP1_OBJ_GROUP = int(os.environ.get("LPC_PROP_GROUP", "0x2000"), 0)
+LP1_OBJ_HEMI_GROUP = int(os.environ.get("LPC_PROP_HEMI_GROUP", "0x2"), 0)   # hemispheres only from these bits
+PROP_RAMP_H = 32
+
+
+def lp1_obj_lights(stage, group=LP1_OBJ_GROUP):
+    """LP1 lights of the stage's schedulers whose mGroup shares a bit with `group`: list of dicts (cls, attr, colour (4),
+    diffuse, dir, pos, start, end, cone, spread, rev, name)."""
+    import env_mod
+    out = []
+    a = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    for e in a.entries:
+        if e.type != mtlib.lp1_type_id("rScheduler"):
+            continue
+        try:
+            s = env_mod.Sdl9(e.data)
+        except ValueError:
+            continue
+        for k, f in s.objects().items():
+            cls = k.split("#")[0]
+            if cls not in ("InfiniteLight", "PointLight", "SpotLight", "HemiSphereLight"):
+                continue
+            v = {n: s.value(r, 0) for n, r in f.items()}
+            g = (v.get("mGroup") or (0,))[0]
+            if not (g & group or (cls == "HemiSphereLight" and g & LP1_OBJ_HEMI_GROUP)):
+                continue
+            col = v.get("mColor") or (0, 0, 0, 1)
+            dfac = v["mDiffuseFactor"][0] if v.get("mDiffuseFactor") else (col[3] if len(col) > 3 else 1.0)
+            out.append(dict(cls=cls, attr=(v.get("mAttr") or (2,))[0], colour=col, diffuse=dfac,
+                            dir=(v.get("mDir") or (0, -1, 0))[:3], pos=(v.get("mPos") or (0, 0, 0))[:3],
+                            start=(v.get("mStart") or (0.0,))[0], end=(v.get("mEnd") or (0.0,))[0],
+                            cone=(v.get("mCone") or (0.0,))[0], spread=(v.get("mSpread") or (0.0,))[0],
+                            rev=v.get("mRevColor") or (0, 0, 0, 0), name="%s %s" % (e.name.split(B)[-1], k)))
+    return out
+
+
+def _nrm(v):
+    ln = math.sqrt(sum(c * c for c in v)) or 1.0
+    return tuple(c / ln for c in v)
+
+
+def _dist_att(d, start, end):
+    if end <= 0:
+        return 1.0
+    if start >= end:
+        return 1.0 if d <= end else 0.0
+    return 1.0 if d <= start else 0.0 if d >= end else (end - d) / (end - start)
+
+
+def obj_light_fn(lights, centre):
+    """f(world pos, world normal) -> (ambient rgb, direct rgb): LP1 diffuse light of an object whose box centre is
+    `centre`. Ambient = the SH part (attr 2: suns, point lights at the centre, hemispheres), direct = the per-pixel
+    lights (attr 8). Infinite lights: mDir toward the light (fitted: v08's lit tops); spot mDir lamp -> target."""
+    sh, hemi = [], []
+    for L in lights:
+        c = L["colour"]
+        if L["cls"] == "HemiSphereLight" and L["attr"] & 2:
+            hemi.append((c, L["rev"], _nrm(L["dir"])))
+        elif L["attr"] & 2 and L["cls"] == "InfiniteLight":
+            sh.append((c[:3], _nrm(L["dir"])))   # suns: mDir points TOWARD the light (s223's 0x2000 sun y +0.97: tops lit, as LP1's v08)
+        elif L["attr"] & 2 and L["cls"] in ("PointLight", "SpotLight"):
+            d = [L["pos"][i] - centre[i] for i in range(3)]
+            att = _dist_att(math.sqrt(sum(x * x for x in d)), L["start"], L["end"])
+            if att > 0:
+                sh.append((tuple(x * att for x in c[:3]), _nrm(d)))
+    pix = [L for L in lights if L["attr"] & 8 and not L["attr"] & 2]
+
+    def f(p, n):
+        amb, dirc = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]
+        for c, l in sh:
+            x = sum(n[i] * l[i] for i in range(3))
+            k = max(0.0, 0.25 + 0.5 * x + (0.3125 * (1.5 * x * x - 0.5) if PROP_SH_L2 else 0.0))
+            for i in range(3):
+                amb[i] += c[i] * k
+        for c, rv, l in hemi:
+            t = 0.5 + 0.5 * sum(n[i] * l[i] for i in range(3))
+            for i in range(3):
+                amb[i] += rv[i] + (c[i] - rv[i]) * t
+        for L in pix:
+            c = L["colour"]
+            if L["cls"] == "InfiniteLight":
+                l, att = _nrm(L["dir"]), 1.0   # as the SH suns (GUESS: no attr-8 0x2000 sun in s223)
+            else:
+                d = [L["pos"][i] - p[i] for i in range(3)]
+                dist = math.sqrt(sum(x * x for x in d)) or 1.0
+                l = tuple(x / dist for x in d)
+                att = _dist_att(dist, L["start"], L["end"])
+                if L["cls"] == "SpotLight" and L["cone"] > 0:
+                    ang = math.degrees(math.acos(max(-1.0, min(1.0, -sum(l[i] * _nrm(L["dir"])[i] for i in range(3))))))
+                    full, zero = (L["cone"] - L["spread"]) / 2.0, L["cone"] / 2.0
+                    att *= 1.0 if ang <= full else 0.0 if ang >= zero else (zero - ang) / max(1e-6, zero - full)
+            x = max(0.0, sum(n[i] * l[i] for i in range(3)))
+            for i in range(3):
+                dirc[i] += c[i] * L["diffuse"] * x * att * PROP_PIX_GAIN
+        return tuple(a * PROP_LIGHT_GAIN for a in amb), tuple(a * PROP_LIGHT_GAIN for a in dirc)
+    return f
+
+
+def light_tints(lights):
+    """(ambient hue, direct hue) of the class's lights, each normalised to a channel mean of 1 (the ramp's rows)."""
+    def hue(ls, key):
+        s = [0.0, 0.0, 0.0]
+        for L in ls:
+            for i in range(3):
+                s[i] += key(L)[i]
+        m = sum(s) / 3.0
+        return tuple(x / m for x in s) if m > 0 else (1.0, 1.0, 1.0)
+    amb = [L for L in lights if L["attr"] & 2]
+    pix = [L for L in lights if L["attr"] & 8 and not L["attr"] & 2]
+    return (hue(amb, lambda L: [L["colour"][i] + (L["rev"][i] if L["cls"] == "HemiSphereLight" else 0) for i in range(3)]),
+            hue(pix, lambda L: [L["colour"][i] * L["diffuse"] for i in range(3)]))
+
+
+def ramp_lm_tex(tints, rng=PROP_LM_RANGE, w=PROP_RAMP_W, h=PROP_RAMP_H):
+    """W x H LP2 texture, format 39 (B8G8R8A8, one mip): texel (u, v) = brightness u / (W - 1) x rng in the hue
+    lerp(ambient, direct, v / (H - 1)), stored / rng (the material's lightmap scale is rng)."""
+    hdr = b"TEX\0" + struct.pack("<I", 0x87 | (1 << 24))
+    hdr += struct.pack("<I", 2 | (1 << 4) | (1 << 9) | (w << 17)) + struct.pack("<I", h | (1 << 13))
+    hdr += struct.pack("<I", lp1_tex.FMT_BGRA8) + struct.pack("<I", 0x18)
+    body = bytearray()
+    ta, td = tints
+    for j in range(h):
+        t = j / (h - 1.0)
+        tint = [ta[i] + (td[i] - ta[i]) * t for i in range(3)]
+        for i in range(w):
+            v = i / (w - 1.0)
+            r, g, b = (max(0, min(255, round(255 * v * c))) for c in tint)
+            body += bytes((b, g, r, 255))
+    return hdr + bytes(body)
+
+
+def ramp_uv(amb, dirc, rng=PROP_LM_RANGE, w=PROP_RAMP_W, h=PROP_RAMP_H):
+    """Lightmap (u, v) that reads amb + dirc from ramp_lm_tex (texel centres): u = mean brightness, v = direct share."""
+    tot = (sum(amb) + sum(dirc)) / 3.0
+    v = max(0.0, min(1.0, tot / rng))
+    share = (sum(dirc) / 3.0) / tot if tot > 1e-6 else 0.0
+    return (0.5 + v * (w - 1)) / w, (0.5 + share * (h - 1)) / h
+
+
+def convert_model(lp1_data, tex_prefix, lm_path, cm_path, flat_nm, black_mm, pose=None, lm_scale=1.0):
     """LP1 object MOD (skinned v0x99, any bone count) -> LP2 static MOD v0xC5 in the bind pose (model space), one
     lightmap-template material per LP1 material (BM / NM / MM from LP1, LM = lm_path, CM = cm_path)."""
     skin = Lp1ObjSkin(lp1_data)
@@ -447,8 +663,8 @@ def convert_model(lp1_data, tex_prefix, lm_path, cm_path, flat_nm, black_mm, pos
         if w1[0] & 0x100:            # LP1 alpha test (om8300's shutter, om8318's NEVEC decal): LP2's alpha-test template
             tf, tb, _, _, ttail = lp1_mod.TEMPLATES["lightmap_test"]
             w = [(tf & ~lp1_mod.RENDER_STATE_BITS) | (w1[0] & lp1_mod.RENDER_STATE_BITS), tb, 0] + [0] * 9 + list(ttail)
-        for c in range(3):           # lightmap scale 1.0 (the template's 1.2 would brighten it)
-            w[20 + c] = struct.unpack("<I", struct.pack("<f", 1.0))[0]
+        for c in range(3):           # lightmap scale 1.0 (the template's 1.2 would brighten it); lit props: the ramp's range
+            w[20 + c] = struct.unpack("<I", struct.pack("<f", lm_scale))[0]
         use = {lp1_mod.SLOT_BM: names[0], lp1_mod.SLOT_NM: names[1] or flat_nm, lp1_mod.SLOT_MM: names[2] or black_mm,
                lp1_mod.SLOT_LM: lm_path, lp1_mod.SLOT_CM: cm_path}
         for slot, p in use.items():
@@ -613,10 +829,12 @@ def lp1_matrix(pos, ang):
             float(pos[0]), float(pos[1]), float(pos[2]), 1.0]
 
 
-def bake(model_data, m):
+def bake(model_data, m, light=None):
     """The local-space LP2 door model moved into world space. Found in game: a scenery uScr with a non-identity
     transform draws nothing (LP2's lightmap scenery shader takes positions as world positions), so each door gets its
-    own model at its LP1 place and our uScr stays at the origin."""
+    own model at its LP1 place and our uScr stays at the origin.
+    light (Lumen13): (centre -> f(pos, normal) -> rgb) for LIT_PROPS: each vertex's lightmap UV is set to its LP1 light
+    on the ramp (ramp_u)."""
     mdl = lp1_mod.Lp2Model(model_data)
     vb = bytearray(mdl.vb)
     stride = 28
@@ -630,6 +848,12 @@ def bake(model_data, m):
             n = [(b - 127) / 127 for b in vb[o + off:o + off + 3]]
             r = [n[0] * m[c] + n[1] * m[4 + c] + n[2] * m[8 + c] for c in range(3)]
             vb[o + off:o + off + 3] = bytes(max(0, min(254, round(c * 127 + 127))) for c in r)
+    if light is not None:
+        mn, mx, _ = lp1_mod.model_bounds(allp)
+        f = light(tuple((mn[i] + mx[i]) / 2.0 for i in range(3)))
+        for k, o in enumerate(range(0, len(vb), stride)):
+            n = _nrm([(b - 127) / 127 for b in vb[o + 12:o + 15]])
+            struct.pack_into("<ee", vb, o + 24, *ramp_uv(*f(allp[k], n)))
     mdl.vb = bytes(vb)
     mdl.boxes = []
     for me in mdl.meshes:
@@ -667,6 +891,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
     packs, recs = lp1_records(stage)
     scr = stage_scr_dir(stage)
     rep = dict(stage=stage, packs=packs, doors=[], left_out=[], files=[])
+    obj_lights = lp1_obj_lights(stage) if LIT_PROPS else []   # Lumen13 2026-12-02 (LIT_PROPS)
     lines = ["# LP1 doors of %s (work\\lp1-port\\lp1_doors.py, Hatch). Read by work\\dll\\src\\lp1\\lp1_doors.cpp." % stage,
              "# door <n> kind=<flag|near|vsgate|lift|sink> cls= rec=Om[i] model=<world-space model> pos=x,y,z ang=ax,ay,az (deg) box=min,max (model space) mat=<3x4 rotation rows, model -> world, without pos> ...",
              "# mirror <kind> <no>: an LP1 flag bit our runtime copies into LP2's own flag word (LP2-native uOm8317 doors)"]
@@ -693,8 +918,16 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
             black_mm = (scr + "\\lpc_black_MM") if scr else None
             data, mrep = convert_model(e.data, "lpc\\", lm, cm, flat_nm, black_mm)
             write(os.path.join(nat, mpath + ".mod"), data, dry)
-            write(os.path.join(nat, lm + ".tex"), grey_lm_tex(lm_grey), dry)
+            write(os.path.join(nat, lm + ".tex"), grey_lm_tex(GLOW_MODELS.get(mname, {}).get("lm", lm_grey)), dry)   # Map111 2026-12-02
+            if cls in LIT_PROPS and obj_lights:   # Lumen13 2026-12-02: LP1's object lighting baked per vertex (LIT_PROPS)
+                lmr = "lpc\\doors\\%s\\lpc_door_LMramp_%s" % (mname, stage)
+                data, _ = convert_model(e.data, "lpc\\", lmr, cm, flat_nm, black_mm, lm_scale=PROP_LM_RANGE)
+                write(os.path.join(nat, lmr + ".tex"), ramp_lm_tex(light_tints(obj_lights)), dry)
+                rep["files"].append(lmr + ".tex")
+                mrep["lit"] = dict(ramp=lmr, lights=[L["name"] for L in obj_lights], gain=PROP_LIGHT_GAIN,
+                                   range=PROP_LM_RANGE)
             rep["files"] += [mpath + ".mod", lm + ".tex"]
+            conv = {}
             for t in mrep["textures"]:
                 if not t.startswith("lpc\\model\\") and not props2_texture_wanted(t, nat):   # Props2 2026-11-08
                     continue
@@ -709,8 +942,13 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
                     tdata, how = fix_format(tdata, "NM" if tag == 1 else "MM")
                     if how:
                         mrep.setdefault("texture_formats_fixed", []).append("%s %s" % (t.split(B)[-1], how))
+                conv[tag] = (t, tdata)   # Map111 2026-12-02: GLOW_MODELS bake below
                 write(os.path.join(nat, t + ".tex"), tdata, dry)
                 rep["files"].append(t + ".tex")
+            g = GLOW_MODELS.get(mname)
+            if g and 0 in conv and 2 in conv:   # Map111 2026-12-02: LP1's lit look baked into the _BM
+                write(os.path.join(nat, conv[0][0] + ".tex"), glow_bm(conv[0][1], conv[2][1], g["kd"], g["ks"], g["tint"]), dry)
+                mrep["glow"] = dict(g, tint=list(g["tint"]))
             ob = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
             box = oba_box(ob.data) if ob else None
             mb = mrep["bounds"]
@@ -738,7 +976,8 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
                 walk_boxes.append((n, oba_box(ob2.data), mat))
                 extra = dict(extra, walkslot=WALK_SLOT)
         wpath = B.join(("lpc", stage, "doors", "door%d_%s" % (n, mname)))       # this door's model, baked into world space
-        write(os.path.join(nat, wpath + ".mod"), bake(local, mat), dry)
+        lit_fn = (lambda c: obj_light_fn(obj_lights, c)) if cls in LIT_PROPS and obj_lights else None   # Lumen13
+        write(os.path.join(nat, wpath + ".mod"), bake(local, mat, lit_fn), dry)
         rep["files"].append(wpath + ".mod")
         extra = hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry)   # Hive2 2026-11-24
         f = lambda v: ",".join("%.1f" % x for x in v)

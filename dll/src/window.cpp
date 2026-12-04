@@ -170,6 +170,7 @@ static void HookSwapChain(IDXGISwapChain* sc) {
     HookCode(vt[14], (void*)hkResizeTarget, (void**)&oResizeTarget, "IDXGISwapChain::ResizeTarget");
 }
 
+void Hdr16AttachDevice(IDXGISwapChain* sc);   // hdr16.cpp (Lumen15)
 static HRESULT WINAPI hkD3D11CreateDeviceAndSwapChain(IDXGIAdapter* ad, D3D_DRIVER_TYPE dt, HMODULE sw, UINT flags,
         const D3D_FEATURE_LEVEL* fl, UINT nfl, UINT sdk, const DXGI_SWAP_CHAIN_DESC* desc, IDXGISwapChain** sc,
         ID3D11Device** dev, D3D_FEATURE_LEVEL* got, ID3D11DeviceContext** ctx) {
@@ -187,6 +188,7 @@ static HRESULT WINAPI hkD3D11CreateDeviceAndSwapChain(IDXGIAdapter* ad, D3D_DRIV
     if (SUCCEEDED(hr) && sc && *sc) {
         HookSwapChain(*sc);
         OverlayAttach(*sc);
+        Hdr16AttachDevice(*sc);  // Lumen15 2026-12-03: HDR scene targets 16-bit float (hdr16.cpp, [Display] HdrFloat16)
         SpikeAttachDevice(*sc);  // DebugKit 2026-11-29: D3D11 Create* counts / time for the spike watch ([Dev] SpikeWatch)
         IDXGIFactory* f = nullptr;
         if (SUCCEEDED((*sc)->GetParent(__uuidof(IDXGIFactory), (void**)&f)) && f) {

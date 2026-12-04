@@ -26,6 +26,8 @@
 #include "../lp1/lp1_pickuplook.h"
 namespace ui { bool HudAmmoDoorGet(const char* name, double* v); }   // AmmoHud 2026-11-28 (ui_hud.cpp: hud.hand*)
 bool Lp1SoundLoopDoorGet(const char* name, double* v);   // Loop 2026-11-29 (lp1\lp1_soundloop.cpp: soundloop.*)
+bool D3dHooksDoorGet(const char* name, double* v);   // Lumen16 2026-12-03 (d3d11hooks.cpp: d3d.*)
+bool Hdr16DoorGet(const char* name, double* v);      // Lumen16 2026-12-03 (hdr16.cpp: hdr16.*)
 bool Lp1SoundLoopDoorSet(const char* name, double v);
 bool MsgLoopDoorGet(const char* name, double* v);   // Crash4 2026-12-03: src\msgloop.cpp
 #include <cmath>
@@ -237,6 +239,13 @@ BGF(yieldFps) BGF(chrisRunning)  // Smooth 2026-11-06
 BGF(hidden) BGF(raisesBlocked) BGF(hangReports)  // Guard2 2026-11-24
 bool SetBg_selfTest(double v) { return BgCopyDoorSet("selfTest", v); }
 #undef BGF
+// Lumen16 2026-12-03: shared D3D11 device hooks (src\d3d11hooks.cpp) and hdr16's format rewrite (src\hdr16.cpp)
+#define D3F(n) bool GetD3_##n(double* v) { return D3dHooksDoorGet(#n, v); }
+D3F(hooked) D3F(hookFailed) D3F(tex2dLayers) D3F(srvLayers)
+#undef D3F
+#define H16F(n) bool GetH16_##n(double* v) { return Hdr16DoorGet(#n, v); }
+H16F(on) H16F(textures) H16F(views)
+#undef H16F
 // Hang 2026-11-25: LP2 locks left held by a fault in a guarded sound / resource call (src\lp2_locks.cpp)
 #define LKF(n) bool GetLk_##n(double* v) { return Lp2LockDoorGet(#n, v); }
 LKF(healed) LKF(faults) LKF(heldIdle)
@@ -645,6 +654,13 @@ const Field kFields[] = {
     {"input.hidden", nullptr, 0, T::Fn, 0, 0, false, "input", "Guard2 2026-11-24: 1 = the window is a tool window that never activates ([Dev] HideWindow=1): not in Alt+Tab / taskbar, kept at the bottom of the z-order", GetBg_hidden, NoSet},
     {"input.raisesBlocked", nullptr, 0, T::Fn, 0, 0, false, "input", "Guard2 2026-11-24: z-order changes of the window that were sent to the bottom instead (HideWindow=1)", GetBg_raisesBlocked, NoSet},
     {"input.hangReports", nullptr, 0, T::Fn, 0, 0, false, "input", "Guard2 2026-11-24: hang reports written (no frame for [Dev] HangReport s: crash\\<time>-hang.txt + .dmp)", GetBg_hangReports, NoSet},
+    {"d3d.hooked", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen16 2026-12-03: ID3D11Device methods hooked by d3d11hooks.cpp (one MinHook each; hdr16 / spike watch add layers)", GetD3_hooked, NoSet},
+    {"d3d.hookFailed", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen16 2026-12-03: device methods whose hook failed (LPC.log ERROR; their layers stay idle); should be 0", GetD3_hookFailed, NoSet},
+    {"d3d.tex2dLayers", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen16 2026-12-03: layers on CreateTexture2D (hdr16 + spike watch = 2)", GetD3_tex2dLayers, NoSet},
+    {"d3d.srvLayers", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen16 2026-12-03: layers on CreateShaderResourceView (hdr16 + spike watch = 2)", GetD3_srvLayers, NoSet},
+    {"hdr16.on", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen15 2026-12-03: 1 = [Display] HdrFloat16 layers are in (R11G11B10_FLOAT scene targets become R16G16B16A16_FLOAT)", GetH16_on, NoSet},
+    {"hdr16.textures", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen15 2026-12-03: textures created as R16G16B16A16_FLOAT instead of R11G11B10_FLOAT", GetH16_textures, NoSet},
+    {"hdr16.views", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen15 2026-12-03: SRV / RTV / UAV descs moved to R16G16B16A16_FLOAT with their texture", GetH16_views, NoSet},
     {"locks.healed", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: LP2 sound / resource locks a faulting guarded call left held and we gave back (each one would have frozen the game)", GetLk_healed, NoSet},
     {"locks.faults", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: exceptions caught in guarded LP2 sound / resource calls (lp1 voice / demo)", GetLk_faults, NoSet},
     {"locks.heldIdle", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: locks found still held by the game thread between frames (a leak from an unguarded path; LPC.log WARNING)", GetLk_heldIdle, NoSet},

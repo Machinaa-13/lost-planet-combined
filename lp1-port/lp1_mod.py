@@ -438,7 +438,8 @@ def lp1_sky_materials(m, mats1):
 
 
 def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=None, black_cm=None, lp1_consts=False,
-            lm_scale_mult=1.0, soft_alpha=None, white_lm=None, lp1_lod=None, am_uv_stream2=None):  # Blend 2026-11-07
+            lm_scale_mult=1.0, soft_alpha=None, white_lm=None, lp1_lod=None, am_uv_stream2=None,  # Blend 2026-11-07
+            lm_gain_by_tex=None):   # Lumen13 2026-12-02: {LP1 lightmap basename (lower): extra material lightmap gain}
     """LP1 MOD v0x99 bytes -> (LP2 MOD v0xC5 bytes, report dict). Texture paths get `prefix` in front of LP1's paths
     (so they resolve to the converted loose .tex files). flat_nm / black_mm: paths of neutral textures used when an
     LP1 material has no normal / mask map but the LP2 template expects one.
@@ -491,6 +492,12 @@ def convert(lp1_data, prefix="lpc\\", only_meshes=None, flat_nm=None, black_mm=N
                 [struct.unpack("<f", struct.pack("<I", w[20 + c]))[0] for c in range(3)]
             for c in range(3):
                 w[20 + c] = struct.unpack("<I", struct.pack("<f", sc[c] * lm_scale_mult))[0]
+        if kind != "unlit" and lm_gain_by_tex and names[SLOT_LM]:   # Lumen13 2026-12-02 (stage_mod.LAMP_LM_GAIN)
+            g = lm_gain_by_tex.get(names[SLOT_LM].replace(chr(92), "/").split("/")[-1].lower())
+            if g:
+                for c in range(3):
+                    w[20 + c] = struct.unpack("<I", struct.pack("<f", struct.unpack("<f", struct.pack("<I", w[20 + c]))[0] * g))[0]
+                rep["dropped"]["lamp lightmap %s x%g (LAMP_LM_GAIN)" % (names[SLOT_LM].replace(chr(92), "/").split("/")[-1], g)] += 1
         if kind == "unlit":
             use = {SLOT_BM: names[SLOT_BM]}
         else:

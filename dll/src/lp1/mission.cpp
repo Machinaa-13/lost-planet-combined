@@ -1014,6 +1014,7 @@ void Lp1MissionInstall() {
     { void Lp1CrumbleInstall(); Lp1CrumbleInstall(); }   // Crumble 2026-11-24: LP1 break / collapse sequences (lp1_crumble.cpp), [LP1Test] Crumble
     { void Lp1ObjDmgInstall(); Lp1ObjDmgInstall(); }   // Crumble6 2026-11-29: object hit log (lp1_objdmg.cpp), [LP1Test] ObjDmgLog
     { void Lp1LostInstall(); Lp1LostInstall(); }       // Crumble6 2026-11-30: LP1 lost-target rule (lp1_lost.cpp), [LP1Test] Lp1LostTarget
+    { void Lp1StageShadowInstall(); Lp1StageShadowInstall(); }   // Map111 2026-12-02: no stage shadow on s111 (lp1_stageshadow.cpp), [LP1Look] NoStageShadow
     { void Lp1OddsInstall(); Lp1OddsInstall(); }     // Odds 2026-11-08: windmill rotors, damage zones, Green Eye damage, deaths watch (lp1_odds.cpp)
     { void Lp1HintsInstall(); Lp1HintsInstall(); }   // Hint 2026-11-24: LP1 hint screens drawn + paused (lp1_hints.cpp), [LP1Test] Hints
     { void Lp1FinalInstall(); Lp1FinalInstall(); }   // Final 2026-11-08: audit fixes: LP1 hint flags, s111 13/6 at the boss wake, s104 13/2 / roof pieces (lp1_final.cpp), [LP1Test] FinalFixes
@@ -1033,6 +1034,7 @@ void Lp1MissionInstall() {
     { void Lp1CueLogInstall(); Lp1CueLogInstall(); }     // Sound 2026-11-24: cue log door events (lp1_cuelog.cpp), [LP1Test] CueLog
     { void Lp1VsOnlyInstall(); Lp1VsOnlyInstall(); }     // End0: s223 after the gate, on foot with no T-ENG = death (lp1_vsonly.cpp), [LP1Test] VsOnlyRule
     { void Lp1AkfixInstall(); Lp1AkfixInstall(); }       // Akfix 2026-11-24: s223 tutorial Akrid entrance SE (lp1_akfix.cpp), [LP1Test] Ak09Tojo
+    { void Lp1AkGlowInstall(); Lp1AkGlowInstall(); }   // Lumen11 2026-12-02: LP1's Akrid glow-map scale on LP1 stages (lp1_akglow.cpp), [LP1Test] AkridGlowLp1
     { void Lp1Ak09RunInstall(); Lp1Ak09RunInstall(); }   // Squad6 2026-11-26: s223 tutorial Akrid entrance act (lp1_ak09run.cpp), [LP1Test] Ak09EntranceAct
     { void Lp1ToughInstall(); Lp1ToughInstall(); }       // Akfix 2026-11-24: LP1 time-to-kill + co-op health per unit, LP1 stages only (lp1_tough.cpp), [LP1Test] Toughness
     { void Lp1GreenEyeInstall(); Lp1GreenEyeInstall(); }   // GreenEye 2026-11-28: Green Eye break effects / SE / glow / shapes (lp1_greeneye.cpp), [LP1Test] GreenEyeFx / GreenEyeSe / GreenEyeGlow / GreenEyeShapes

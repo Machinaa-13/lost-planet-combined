@@ -55,7 +55,11 @@ LOOK_EXTRA = {
     "s223": dict(charlight=(0.3, 1.0)),
     # Lumen4 2026-11-24: Mission 1 the same way: LP1's player is a dark silhouette in s104's blizzard and s111's caves,
     #   ours at rig 1 was lit pale (s111 start 2.4 x LP1's mean luma, 0.9 x at 0.3; crops scratch\lumen4\crops104 / 111)
-    "s104": dict(charlight=(0.3, 1.0)),
+    # Lumen13 2026-12-02: s104's garage lamps bloom as LP1's (LP1 s104 bloom threshold 0.8, soft knee: big white halos
+    #   with streaks around each ceiling lamp). LP2's hard knee at LP1's level (0.32 here) blows the outside snow white,
+    #   so: the lamp lightmaps x8 (stage_mod.LAMP_LM_GAIN) and threshold 1.0 with colour 3: only the lamps pass it
+    #   (r14 |dY| 13.0 -> 11.3, r16 16.2 -> ~17; outside start / z_roof_top +1.8 / 0.0 luma). LP1's halo is still wider.
+    "s104": dict(charlight=(0.3, 1.0), bloom=(1.0, 3.0, 3.0, 3.0)),
     "s111": dict(bloom=(0.8, 1.2, 1.2, 1.2), charlight=(0.3, 1.0)),
 }
 
