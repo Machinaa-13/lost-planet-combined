@@ -519,6 +519,11 @@ void LogGuide(BYTE* pa) {
 // and stays busy until it is acknowledged; the title macro's Enter did that. During a direct start we acknowledge
 // OK-only notices the way a press does: the pad's decide trigger bit (sPlanetPad +0x7B8 bit 0x10000000, which the
 // alert screen reads) for one frame. Questions (other types) are never answered: the 20 s fallback handles them.
+int NewSaveYes() {   // Kit 2026-12-04: [UI] NewSaveYes (default 1); outside AnswerOkAlert's __try (C2712)
+    static int v = -1;
+    if (v < 0) v = GetPrivateProfileIntW(L"UI", L"NewSaveYes", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    return v;
+}
 void AnswerOkAlert(double now) {
     static double upSince;
     static int lastId = -2;
@@ -529,10 +534,17 @@ void AnswerOkAlert(double now) {
         int id = *(int*)(info + 0x9F30), type = *(int*)(info + 0x9F34);
         if (!info[0x9F40]) { lastId = -2; return; }
         if (id != lastId) { lastId = id; upSince = now; Log("warp: aGuide alert id 0x%X type %d", id, type); return; }
-        if (type != 2 || now - upSince < 0.3) return;
+        // Kit 2026-12-04: a new profile (a tester's first start: no save yet) gets LP2's question 0x2D "Save new game?"
+        // (type 1). Unanswered, the profile never loads and the box later shows over gameplay. Decide = its default
+        // button, Yes: the save is created as a press would. [UI] NewSaveYes=0 leaves the question to the player.
+        bool newSave = type == 1 && id == 0x2D && NewSaveYes();
+        if ((type != 2 && !newSave) || now - upSince < 0.3) return;
         *(unsigned*)(pad + 0x7B8) |= 0x10000000;
         static double lastLog;
-        if (now - lastLog > 1.0) { lastLog = now; Log("warp: acknowledged OK-only alert id 0x%X (decide pressed for it)", id); }
+        if (now - lastLog > 1.0) {
+            lastLog = now;
+            Log("warp: %s alert id 0x%X (decide pressed for it)", newSave ? "answered Yes to the new-save" : "acknowledged OK-only", id);
+        }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
