@@ -147,6 +147,10 @@ void HangBank(u8* u) {
 LONG g_lastDeep = -1;
 void OnLoad(const char*) { g_player = nullptr; g_deep = 0; g_hungOn = nullptr; g_bankOk = false; g_lastDeep = -1; memset(g_lay, 0, sizeof g_lay); }
 void OnUnload(const char*) { OnLoad(nullptr); }
+// Warp2 2026-12-03: the player / bank body pointers go when an area exits, BEFORE LP2 frees the old area's units
+// (OnLoad / OnUnload run only after the next stage's load: crash_warploop's sweep found g_hungOn / g_player pointing at
+// the freed uHm22). The next OnFrame hangs the bank on the new body again (HangBank: g_hungOn != the new player).
+void AreaExit() { OnLoad(nullptr); }
 void OnFrame(const char*, double, float) {
     if (!g_on) return;
     u8* p = (u8*)Lp1MissionPlayer();
@@ -174,5 +178,6 @@ void Lp1WadeInstall() {
     bool a = HookCode((void*)0x00C423D0, (void*)hkWalk, (void**)&oWalk, "uHuman::vfunc_429_walkMotions 0x00C423D0 (LP1 deep-snow wading, Crumble7)");
     bool b = HookCode((void*)0x00C426C0, (void*)hkRun, (void**)&oRun, "uHuman::vfunc_431_runMotions 0x00C426C0 (LP1 deep-snow wading, Crumble7)");
     Lp1MissionAddHook(&kHook);
+    AreaExitAddHook(&AreaExit, "lp1_wade");   // Warp2 2026-12-03
     Log("lp1 wade: %s ([LP1Test] DeepSnowWade=1; %s.lmt as the player's bank 0x%X)", a && b ? "on" : "NOT HOOKED", kPath, kBank);
 }

@@ -28,6 +28,10 @@ def run(s):
     s.ok("write", "ui.intermission", 2)
     r = s.wait("lp1.hintState", "==", 0, timeout=4)
     s.check("InterMission opening releases the page", r.get("ok"))
-    s.sleep(0.5)
-    s.check("no hint pause left behind", s.read("ui.paused") == 0)
+    # Warp2 2026-12-03: the InterMission screen holds the pause itself (by design since Continue 2026-11-25: no stage
+    # play under it), so "no pause left behind" is checked once it is closed again: then nothing may still hold it
+    s.check("the InterMission screen holds the game while up", s.read("ui.paused") == 1)
     s.ok("write", "ui.intermission", 0)
+    s.sleep(0.5)
+    s.check("no hint pause left behind (InterMission closed: the game runs)", s.read("ui.paused") == 0 and s.read("lp1.hintState") == 0,
+            paused=s.read("ui.paused"), hint=s.read("lp1.hintState"))
