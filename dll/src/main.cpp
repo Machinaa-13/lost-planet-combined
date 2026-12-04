@@ -109,6 +109,7 @@ static void Init() {
     LanguageInstall();
     SaveBackupInstall();  // before the game touches its save (savebak.cpp)
     WindowInstall();
+    { void MsgLoopInstall(); MsgLoopInstall(); }  // Crash4 2026-12-03: LP2's main loop never waits in GetMessageW ([Window] NonBlockingLoop, src/msgloop.cpp)
     MouseClipInstall();  // Mouse 2026-11-07: one owner of the cursor clip (before BgCopyInstall: bgcopy's hooks sit above ours)
     BgCopyInstall();  // Gate 2026-11-06: [Dev] BackgroundInput / NoActivate (after WindowInstall: chains its imports)
     CameraInstall();
@@ -123,6 +124,7 @@ static void Init() {
     QuickStartInstall();  // LPC.ini [Dev] QuickStart: play the menu path into a level (src/dev)
     DoorInstall();     // dev door ([Dev] Door=1): local control pipe for agents (src/door, notes\door.md)  (before the hooks that ask DoorEnabled)
     { void QuarantineInstall(); QuarantineInstall(); }  // Crash 2026-11-28: [Dev] FreeQuarantine (src/dev/quarantine.cpp): use-after-free finder
+    { void HeapGuardInstall(); HeapGuardInstall(); }  // Crash4 2026-12-03: [Dev] HeapGuard (src/dev/heapguard.cpp): overwritten joint / cEfcMotSync vtables caught live
     { void TracerInstall(); TracerInstall(); }  // Tracer 2026-11-29: who started a sound / effect, stale-pointer sweep (src/dev/tracer.cpp; test copies)
     WarpInstall();        // Warp: load a level now (F11 picker, overlay "Load now", API for the main menu) (src/dev)
 #ifdef LPC_SPLIT_HOST

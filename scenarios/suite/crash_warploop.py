@@ -112,6 +112,19 @@ class Loop:
         s = self.s
         self.n += 1
         alive = s.call("ping").get("ok", False)
+        # Crash4 2026-12-03: the door answers from its own thread even when the game thread is stuck (the LP1 warp
+        # hangs: LP2's loop waiting in GetMessageW): the game is alive only if its frames go on
+        if alive:
+            f0 = s.read("time.frames", None)
+            t0 = time.time()
+            while time.time() - t0 < 8:
+                s.sleep(0.5)
+                f1 = s.read("time.frames", None)
+                if f0 is None or f1 is None or f1 > f0:
+                    break
+            else:
+                alive = False
+                s.log("       no frame for 8 s after '%s' (frames stuck at %s; loop.phantoms %s)" % (what, f0, s.read("loop.phantoms", "?")))
         q = s.call("quarantine")
         new = sorted(crash_files(s) - self.crash0)
         hits = int(q.get("hits", 0) or 0) if q.get("ok") else 0
@@ -143,6 +156,11 @@ def run(s):
     s.cleanups.append(lambda: s.call("quarantine", "off"))
     if hooked and s.call("quarantine", "sweep", "auto", "all").get("ok"):   # LiveUnit: inner words too
         s.cleanups.append(lambda: s.call("quarantine", "sweep", "auto", "plain"))
+    # Crash4 2026-12-03: the heap guard (src\dev\heapguard.cpp) checks every unit's joint array / cEfcMotSync for
+    # overwritten vtables (the 0x80808080 crashes of 12-02 / 12-03) while the loop runs
+    hg = s.call("heapguard", "on")
+    hg_on = bool(hg.get("ok") and hg.get("on"))
+    hg0 = int(hg.get("hits", 0) or 0) if hg_on else 0
     s.call("cheat", "god", "on")
     s.call("cheat", "notarget", "on")
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
@@ -169,6 +187,40 @@ def run(s):
         ok = ok and L.warp("lp1 111")
         if ok and r % 2 == 1:
             L.boarded += board(s, "uVs04")
+    # 1b. Fix2 2026-12-02: LP1 -> LP2 chapter -> LP1. An LP2 chapter now unloads the LP1 stage (lp1\mission.cpp: the
+    # stages' onUnload hooks run on the LP2 chapter, after its load): out of a boarded VS into LP2 1-3, then back
+    for back in ("lp1 223", "lp1 111"):
+        if not ok:
+            break
+        ok = L.warp("lp1 104")
+        if ok:
+            L.boarded += board(s, "uVs05")
+        if ok:
+            seq = s.event_seq()
+            s.warp("lp2 1 3", timeout=120)
+            s.settle()
+            ev = s.wait_event("lp1_stage_unloaded", since=seq, timeout=15)
+            s.check("LP2 1-3 unloaded the LP1 stage (%s leg)" % back, ev.get("met"), ev=ev.get("event"))
+            s.sleep(2.0)
+            ok = L.step("warp lp2 1 3 (LP1 stage unloaded there)")
+        ok = ok and L.warp(back)
+    # 1c. Crash4 2026-12-03: the SE hooks run on LP2's move workers. lp1_soundloop's request table was changed from
+    # several workers at once while the game thread searched / cleared it: the s111 hang of 2026-12-02 (a worker spinning
+    # in std::map, the game thread in sMain::parallelFor). 4 threads hammer it for 3 s on an LP1 stage: the game keeps
+    # answering and its frames keep coming (old builds: no soundloop.stress field, step skipped).
+    if ok and s.call("read", "soundloop.stressCalls").get("ok"):
+        f0 = s.read("time.frames", 0) or 0
+        w = s.call("write", "soundloop.stress", 3)
+        t0 = time.time()
+        while time.time() - t0 < 15 and s.read("soundloop.stress", 0) == 1:
+            s.sleep(0.5)
+        calls = s.read("soundloop.stressCalls", 0) or 0
+        f1 = s.read("time.frames", 0) or 0
+        s.number("soundloop_stress_calls", calls, "")
+        s.check("SE-hook worker race: 4 threads x 3 s of requests while the game thread searches (no hang, frames go on)",
+                bool(w.get("ok")) and calls > 10000 and s.read("soundloop.stress", 1) == 0 and (not f0 or f1 > f0),
+                calls=calls, frames=[f0, f1])
+        ok = L.step("SE-hook race stress (soundloop.stress 3)")
     # 2. a death in the VS -> MISSION FAILED -> Retry (the same stage reloads with you out of it)
     if ok:
         s.ini("LP1Test.Lp1Continue", 1)
@@ -239,6 +291,14 @@ def run(s):
     if L.sweeps:
         s.check("0 raw pointers to a freed unit in our DLLs after every stage change (tracer sweeps, LiveUnit = safe)",
                 L.raw == 0, holders=sorted(L.holders)[:20])
+    if hg_on:   # old builds: no heapguard command, not judged
+        hg = s.call("heapguard")
+        hits = int(hg.get("hits", 0) or 0) - hg0
+        s.number("heapguard_scans", int(hg.get("scans", 0) or 0), "")
+        s.number("heapguard_hits", hits, "")
+        s.check("heap guard: no joint array / cEfcMotSync overwritten during the loop", hits == 0,
+                lines=(hg.get("lines") or [])[:4])
+    s.number("loop_phantoms", s.read("loop.phantoms", -1), "")   # Crash4: stalls LP2's own loop would have had
     s.number("vs_boarded", L.boarded, "")
     s.check("the VSs were boarded (the crash path ran)", L.boarded >= 8, boarded=L.boarded)
     s.check("about 30 stage changes ran", L.n >= 28, steps=L.n)
