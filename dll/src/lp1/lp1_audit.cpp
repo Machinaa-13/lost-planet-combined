@@ -27,6 +27,7 @@
 #include "mission.h"
 #include "lp1_voice.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "../liveunit.h"   // Fix2 2026-12-02: the roof Akrid lists hold LiveUnits
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -67,35 +68,39 @@ std::vector<Step> g_q;
 volatile LONG g_calls, g_steps;
 
 // Crumble 2026-11-24: the roof Akrid's draw mask while it is hidden (LP1: not drawn until step 5)
-struct SavedMask { u8* unit; DWORD m[2]; };
+// Fix2 2026-12-02: LiveUnits, not raw pointers: these were cleared only in OnUnload, which runs ~2 s into the next stage,
+// so crash_warploop's sweep found g_mask holding the freed s104 roof uAk00 at the stage change. A LiveUnit from another
+// area instance never matches a new unit at the same address (the retry reuse Crumble7 guarded against) and counts as a
+// free slot. Writes still go only through `self` (the live unit LP2 hands the hook).
+struct SavedMask { LiveUnit unit; DWORD m[2]; };
 SavedMask g_mask[4];
-u8* g_through[4];                     // Crumble7 2026-12-02: roof Akrids past step 5 (drawn from then on)
+LiveUnit g_through[4];                // Crumble7 2026-12-02: roof Akrids past step 5 (drawn from then on)
 SRWLOCK g_maskLock = SRWLOCK_INIT;    // hkEntrance (unit update) and OnFrame both use g_mask
 void HideRoofAkrid(u8* self, bool hide) {
     AcquireSRWLockExclusive(&g_maskLock);
     SavedMask* e = nullptr;
-    for (auto& x : g_mask) if (x.unit == self) e = &x;
+    for (auto& x : g_mask) if (x.unit.is(self)) e = &x;
     if (hide) {
         DWORD m0 = 0, m1 = 0;
         // Crumble7: save only a real mask (a unit still setting up has 0: hiding it would give back 0 at step 5)
         if (!e && Rd(self + 0x158, &m0) && Rd(self + 0x15C, &m1) && (m0 | m1))
-            for (auto& x : g_mask) if (!x.unit) { e = &x; e->unit = self; e->m[0] = m0; e->m[1] = m1; break; }
+            for (auto& x : g_mask) if (!x.unit.sameArea()) { e = &x; e->unit.set(self); e->m[0] = m0; e->m[1] = m1; break; }
         if (e) { __try { *(DWORD*)(self + 0x158) = 0; *(DWORD*)(self + 0x15C) = 0; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
     } else {
         if (e) {
             __try { *(DWORD*)(self + 0x158) = e->m[0]; *(DWORD*)(self + 0x15C) = e->m[1]; } __except (EXCEPTION_EXECUTE_HANDLER) {}
-            e->unit = nullptr;
+            e->unit.clear();
         }
         bool known = false;
-        for (auto& t : g_through) if (t == self) known = true;
-        if (!known) for (auto& t : g_through) if (!t) { t = self; break; }
+        for (auto& t : g_through) if (t.is(self)) known = true;
+        if (!known) for (auto& t : g_through) if (!t.sameArea()) { t.set(self); break; }
     }
     ReleaseSRWLockExclusive(&g_maskLock);
 }
 bool RoofAkridThrough(u8* u) {
     AcquireSRWLockShared(&g_maskLock);
     bool r = false;
-    for (auto& t : g_through) if (t == u) r = true;
+    for (auto& t : g_through) if (t.is(u)) r = true;
     ReleaseSRWLockShared(&g_maskLock);
     return r;
 }
@@ -381,8 +386,8 @@ unsigned* Lp2Word(int kind) {
 void OnLoad(const char* stage) {
     SetUak01Gate(true);
     AcquireSRWLockExclusive(&g_maskLock);   // Crumble7 2026-12-02: a retry's new roof Akrid may reuse a past pointer
-    for (auto& x : g_mask) x.unit = nullptr;
-    for (auto& t : g_through) t = nullptr;
+    for (auto& x : g_mask) x.unit.clear();
+    for (auto& t : g_through) t.clear();
     ReleaseSRWLockExclusive(&g_maskLock);
     if (g_on <= 0) return;
     for (auto& l : g_live) if (l.exits == AreaExitCount()) Kill(l.unit);   // Crash 2026-11-28: after a stage change the slot may hold a new effect
@@ -458,8 +463,8 @@ void OnFrame(const char* stage, double now, float) {
 
 void OnUnload(const char*) {
     AcquireSRWLockExclusive(&g_maskLock);
-    for (auto& x : g_mask) x.unit = nullptr;   // Crumble 2026-11-24
-    for (auto& t : g_through) t = nullptr;     // Crumble7 2026-12-02
+    for (auto& x : g_mask) x.unit.clear();   // Crumble 2026-11-24
+    for (auto& t : g_through) t.clear();     // Crumble7 2026-12-02
     ReleaseSRWLockExclusive(&g_maskLock);
     SetUak01Gate(false);
     for (auto& l : g_live) if (l.exits == AreaExitCount()) Kill(l.unit);   // Crash 2026-11-28: after a stage change the slot may hold a new effect

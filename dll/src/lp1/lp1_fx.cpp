@@ -1015,6 +1015,7 @@ void OnUnload(const char*) {
     g_active = false;
     g_cullTabN[0] = g_cullTabN[1] = 0;   // Flake3 2026-11-07: the units are going away
     g_biasTabN[0] = g_biasTabN[1] = 0;   // Flicker2 2026-11-24
+    g_stage.clear();   // Fix2 2026-12-02: the stage is gone (an LP2 chapter unloads it now too): `fx status` said s104 in LP2 1-3
 }
 
 

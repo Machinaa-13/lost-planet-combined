@@ -9,6 +9,8 @@ zones and groups after it are undone), no countdown, nothing moves behind the sc
   s223: checkpoint h31 (fired by the door) -> 13/30 -> die at the start: Retry puts you at h31's continue point
         (407, 2197, -55358), 13/23 (set by h31) kept, 13/30 cleared."""
 import math
+import re
+import time
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 from _flow import skip_demos  # Flow3 2026-11-25
@@ -119,6 +121,47 @@ def run(s):
 # fire again (s104's h1 radio 40 after each of 6 continues, s111's radio 50 after each of 3, 10.4 s after the arrival);
 # Akrid come back as their zones wake the groups again. Ours: Retry reloads the stage (Lp1MissionRestartNow), the zones
 # are new (unfired), the radio done bits come from the checkpoint's flag snapshot.
+def group_classes(s, g):
+    """alive units of LP1 group g by class (unit +0xCD1 = the group byte, as mission status counts them)"""
+    out = {}
+    for u in s.units("--kind", "all", "--raw", "--limit", "0"):
+        if u.get("you") or (u.get("life") is not None and u["life"] <= 0):
+            continue
+        if not re.match(r"^u(Ak|Hm|Vs)[0-9A-F]{2}$", u["class"]):   # enemies only (effects / parts can carry the byte)
+            continue
+        if s.read("@%d:u8" % (int(u["addr"], 16) + 0xCD1), default=-1) == g:
+            out[u["class"]] = out.get(u["class"], 0) + 1
+    return out
+
+
+def watch_group(s, g, seconds=6.0, every=0.75):
+    t0, samples = time.time(), []
+    while time.time() - t0 < seconds:
+        samples.append(group_classes(s, g))
+        s.sleep(every)
+    return samples
+
+
+def group_rule(samples):
+    """Fix2 2026-12-02: s104 group 41 is 1 uAk00 + 2 uAk0E nests, placed at the wake; the nests then make Sepias
+    (uAk0B) in waves (+2 at ~1.1 s, ~3.4 s, ~6.8 s). The old check compared one count 1.5 s after the wake (5 or 6 by
+    the nests' timing). Placed = classes whose count never changes after they appear; spawned = classes that grow."""
+    seen = [x for x in samples if x]
+    if not seen:
+        return {}, set()
+    classes = set(k for x in seen for k in x)
+    placed = {}
+    spawned = set()
+    for c in classes:
+        vals = [x.get(c, 0) for x in seen]
+        first = next(i for i, v in enumerate(vals) if v)
+        if len(set(vals[first:])) == 1:
+            placed[c] = vals[first]
+        elif max(vals) > vals[first]:
+            spawned.add(c)
+    return placed, spawned
+
+
 def alive(s, g):
     return s.ok("mission", "status")["group_units"].get(str(g), {}).get("alive", 0)
 
@@ -140,7 +183,9 @@ def rebuild(s):
     e = s.wait_event("lp1_log", since=seq, timeout=8, text="*zone h1 fired*")
     s.check("s104: h1 (radio 40) fires at the first visit", e.get("ok"))
     s.ok("mission", "fire", "s7")
-    s.sleep(1.5)
+    placed0, spawned0 = group_rule(watch_group(s, 41))
+    s.log("    group 41 at the first wake: placed %s, made by them %s" % (placed0, sorted(spawned0)))
+    s.check("s104: s7 wakes group 41's placed members", bool(placed0), placed=placed0)
     g41 = alive(s, 41)
     s.ok("mission", "kill", 41)
     s.sleep(2.0)
@@ -158,9 +203,15 @@ def rebuild(s):
         e = s.wait_event("lp1_log", since=seq, timeout=8, text="*zone h1 fired*")
         s.check("s104 retry %d: h1 (radio 40) fires again" % (n + 1), e.get("ok"))
         s.ok("mission", "fire", "s7")
-        s.sleep(1.5)
-        back = alive(s, 41)
-        s.check("s104 retry %d: group 41's Akrid are back when s7 wakes it (%d alive)" % (n + 1, back), back >= g41, back=back, first=g41)
+        samples = watch_group(s, 41)
+        placed, spawned = group_rule(samples)
+        seen = set(k for x in samples for k in x)
+        # LP1: a continue makes the stage anew and the zone wakes the group's whole placed set again; its nests then
+        # make their Akrid again (Fix2 2026-12-02: was `alive 1.5 s after s7 >= the first count`, 5 or 6 by timing)
+        s.check("s104 retry %d: group 41's placed Akrid are all back when s7 wakes it" % (n + 1), placed == placed0,
+                placed=placed, first=placed0)
+        s.check("s104 retry %d: its nests make their Akrid again" % (n + 1), spawned0 <= seen, made=sorted(spawned0),
+                seen=sorted(seen))
         s.ok("mission", "kill", 41)
         s.sleep(1.0)
     # s111: radio 50 after the arrival, again after a Retry

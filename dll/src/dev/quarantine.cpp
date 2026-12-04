@@ -12,6 +12,7 @@
 #include "../lpc.h"
 #include "../door/door_internal.h"
 #include "../door/door.h"
+#include "warp.h"   // Crash4: WarpStatus
 #include <cstdio>
 #include <deque>
 #include <mutex>
@@ -28,10 +29,14 @@ constexpr DWORD kObjAlloc = 0x0184FBDC;     // MtHeapAllocator* the units' delet
 constexpr DWORD kPlanetUnit = 0x018D0CD0;   // sPlanetUnit*: lines at +0x20, 0x18 each, head +0xC, next +0xC
 constexpr DWORD kPattern = 0xFEEEFEEE;
 constexpr size_t kMaxBytes = 48u << 20;     // held at most (older blocks are given back early)
+constexpr size_t kMaxBytesAll = 24u << 20;  // Crash4: with every block held (quarantine on all). LP2's object heap is a fixed arena: 160 MB held starved it (setModel got a null block at a Retry, LP2w 14:39:54)
 
 using Free_t = void(__fastcall*)(void* self, void* edx, void* ptr);
 Free_t oFree;
 bool g_on;
+volatile bool g_loading;      // Crash4: a warp / stage load is running (WarpStatus), polled by the helper
+volatile double g_exitAt;     // Crash4: when the last area change was seen
+bool g_all;   // Crash4 2026-12-03: hold every freed block (door `quarantine on all`, [Dev] FreeQuarantineAll=1), not only units
 double g_hold = 8.0;
 
 struct Held { u8* p; size_t n; double t; std::string cls; bool hit; u8* next; };   // next: the next block's header
@@ -140,9 +145,23 @@ void __fastcall hkFree(void* self, void* edx, void* ptr) {
     {
         std::lock_guard<std::mutex> l(g_cl);
         auto it = g_classAt.find((DWORD)(uintptr_t)p);
-        if (it == g_classAt.end()) { oFree(self, edx, ptr); return; }   // not a unit we saw: straight back
-        cls = it->second;
-        g_classAt.erase(it);
+        if (it != g_classAt.end()) { cls = it->second; g_classAt.erase(it); }
+    }
+    if (cls.empty()) {
+        // Crash4 2026-12-03: `quarantine on all` holds every block of this allocator, not only units: joint arrays,
+        // motion / effect buffers, cEfcMotSync ... (the 0x80808080 crashes were writes into such blocks). Named by the
+        // vtable words at +0 / +0x10 (an MtObject, or a new[] array with its count first), resolved offline
+        // (function-map dti_vtables.csv); never by calling into the freed object.
+        // all: blocks up to 64 KB, and none from 2 s before to 6 s after an area change (LP2's object heap is a fixed
+        // arena: held blocks during a load starved it, setModel got a null block at an LP1 Retry, LP2w 14:39 / 14:46)
+        if (!g_all || (size_t)(nextHdr - p) > 0x10000 || g_loading || Now() - g_exitAt < 6.0) { oFree(self, edx, ptr); return; }
+        DWORD v0 = 0, v1 = 0;
+        Rd(p, &v0); Rd(p + 0x10, &v1);
+        char b[64];
+        if (v0 >= 0x01300000 && v0 < 0x01800000) snprintf(b, sizeof b, "block vt %08X", (unsigned)v0);
+        else if (v1 >= 0x01300000 && v1 < 0x01800000) snprintf(b, sizeof b, "array vt %08X x%u", (unsigned)v1, (unsigned)v0);
+        else snprintf(b, sizeof b, "data");
+        cls = b;
     }
     if (!Fill(p, n)) { oFree(self, edx, ptr); return; }
     std::lock_guard<std::mutex> l(g_l);
@@ -150,7 +169,7 @@ void __fastcall hkFree(void* self, void* edx, void* ptr) {
     g_held.push_back({p, n, now, cls, false, nextHdr});
     g_bytes += n;
     g_heldN++;
-    while (!g_held.empty() && (now - g_held.front().t > g_hold || g_bytes > kMaxBytes)) {
+    while (!g_held.empty() && (now - g_held.front().t > g_hold || g_bytes > (g_all ? kMaxBytesAll : kMaxBytes))) {
         ReleaseOne(g_held.front());
         g_held.pop_front();
     }
@@ -158,8 +177,12 @@ void __fastcall hkFree(void* self, void* edx, void* ptr) {
 
 DWORD WINAPI Helper(void*) {
     double nextScan = 0;
+    unsigned exits = AreaExitCount();
     while (true) {
         double now = Now();
+        unsigned ex = AreaExitCount();   // Crash4: area changes / loads (no non-unit blocks held around them)
+        if (ex != exits) { exits = ex; g_exitAt = now; }
+        g_loading = WarpStatus() == WarpState::Loading;
         if (g_on && now >= nextScan) { ScanUnits(); nextScan = now + 0.25; }
         std::vector<std::pair<u8*, std::string>> arm;
         if (g_on) {
@@ -186,7 +209,7 @@ DWORD WINAPI Helper(void*) {
             snprintf(b, sizeof b, "0x%X", (unsigned)(uintptr_t)a.first);
             door::MemWatchCommand({b, "4", "w", "20"});
         }
-        Sleep(100);
+        Sleep(g_all ? 250 : 100);   // Crash4: every block held = up to 160 MB to look at (the release check sees the rest)
     }
     return 0;
 }
@@ -196,6 +219,7 @@ DWORD WINAPI Helper(void*) {
 void QuarantineInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"Dev", L"FreeQuarantine", 0, ini.c_str()) != 0;
+    g_all = GetPrivateProfileIntW(L"Dev", L"FreeQuarantineAll", 0, ini.c_str()) != 0;   // Crash4
     wchar_t b[32];
     GetPrivateProfileStringW(L"Dev", L"FreeQuarantineSeconds", L"8", b, 32, ini.c_str());
     g_hold = _wtof(b) > 0.5 ? _wtof(b) : 8.0;
@@ -234,10 +258,11 @@ Json QuarantineCommand(const std::vector<std::string>& args) {
     std::string a = args.empty() ? "" : door::Lower(args[0]);
     if (a == "sweep") return StaleSweepCommand(args);   // Tracer 2026-11-29
     if (a == "off") g_on = false;
-    else if (a == "on" && oFree) g_on = true;
+    else if (a == "on" && oFree) { g_on = true; if (args.size() > 1) g_all = door::Lower(args[1]) == "all"; }   // Crash4: on all = every block, on units = units only, plain on keeps the mode ([Dev] FreeQuarantineAll)
     j["ok"] = true;
     j["on"] = g_on;
     j["hooked"] = oFree != nullptr;
+    j["all"] = g_all;
     std::lock_guard<std::mutex> l(g_l);
     j["held_now"] = (double)g_held.size();
     j["held_bytes"] = (double)g_bytes;
