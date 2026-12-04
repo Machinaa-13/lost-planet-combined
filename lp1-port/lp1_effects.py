@@ -395,6 +395,11 @@ MIST_GAIN = {("s111", "s11106"): float(os.environ.get("LP1FX_MIST_GAIN", "1.7"))
 # correct, ours after our grade): the sprites' brightness (draw +0x18; alpha changed nothing on these additive sprites)
 # x gain, by measurement (LP1FX_LAMP_GAIN overrides; 1 = off)
 BRIGHT_GAIN = {("s104", "s10400"): float(os.environ.get("LP1FX_LAMP_GAIN", "1.3"))}
+# Lumen17 2026-12-04: s104's core00 GPU flakes (type 9) read fainter than LP1's at the same resolution and size (real LP1
+# LP1t 1600x900 at s1 / s4 / s2: flake top-hat height +42 / +40 / +33 levels over the snow, ours +32 / +33 / +30). Their
+# brightness (draw +0x18) x gain per stage (LP1FX_FLAKE_BRIGHT overrides; 1 = off). x1.4 gave +40 / +44 / +42 (mean 41.8
+# vs LP1 38.8, ours 33.0 at x1): 1.25. Size in LP1 mode already matches LP1 at 1600x900 (blob area p90 19-21 vs 22-35).
+FLAKE_BRIGHT = {"s104": float(os.environ.get("LP1FX_FLAKE_BRIGHT", "1.25"))}
 # Lumen17 2026-12-04: generator sets (ESL +0x0E != 0: the ScrList row makes a uPlanetEffectFieldGenerator, LP1
 # 0x00679A70 / 0x009023A0) have their instances at (0, 0, 0); LP1 spawns one uPlanetEffectField per emitter point. For
 # s10400 (the garage ceiling lamps' halo, streak sprites and the light cone under each lamp) the 13 fields read live in
@@ -1390,6 +1395,11 @@ def convert_stage(stage, out, only=None, log=print):
                     # emitter to camera + yaw(offset) every frame, so the particles stay where they were emitted
                     # (LP1: particles are world-space after spawn; posMode 0 glued them to the camera)
                     el2, why = cv.element(i2, s.elements[inst["elem"]], world_pos=True)
+                    if el2 is not None and s.elements[inst["elem"]].type == 9 and FLAKE_BRIGHT.get(stage, 1.0) != 1.0:
+                        dd = bytearray(el2.blocks[1])   # Lumen17 2026-12-04: GPU flakes' brightness (see FLAKE_BRIGHT)
+                        b0, b1 = struct.unpack_from("<ff", dd, 0x018)
+                        struct.pack_into("<ff", dd, 0x018, b0 * FLAKE_BRIGHT[stage], b1 * FLAKE_BRIGHT[stage])
+                        el2.blocks[1] = bytes(dd)
                     if el2 is None:
                         skipped[why] = skipped.get(why, 0) + 1; continue
                     blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 1 << k); el2.blocks[0] = bytes(blk)
