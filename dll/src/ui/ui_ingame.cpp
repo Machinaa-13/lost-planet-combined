@@ -1479,6 +1479,7 @@ void IngameGameThread() {
         if (pend && !s_lifted) Log("ingame: pause not held: LP2 has a scene switch pending (it runs only unpaused): %s", g_pauseWhy.c_str());
         s_lifted = pend;
         if (pend) want = false;
+        if (pend && g_open) { g_open = false; g_wantPause = false; Log("ingame: pause menu closed: the area it paused is being switched"); }
     }
     if (want && !g_paused && !Online() && InGameplay()) {
         if (CallSafe(0x00F29700)) { g_paused = true; Log("ingame: game paused (0x00F29700)"); }

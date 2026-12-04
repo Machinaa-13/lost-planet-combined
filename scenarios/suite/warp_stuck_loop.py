@@ -13,6 +13,7 @@ The loop (WARP2_ROUNDS rounds, default 3), every warp must FINISH (door warp sta
   b. s111 clear -> report NEXT -> d11x00 skipped -> InterMission 02 up -> `ui.intermission 0` (the bench's clean-up)
      -> warp lp1 223  (odd rounds: the warp straight under the InterMission screen, no clean-up)
   c. s111 under LP2's own pause (door `dev time pause`) -> warp lp1 223 (the watchdog ends the pause after 2 s)
+  d. s111 with our pause menu open (door ui.pause 1) -> warp lp1 223 (ui_ingame lets go of the pause for the switch)
 After each: LP2 not paused, LP1's flow idle, `warp status` stuck 0. Before the fix the first b. never finished (and
 nothing after it did). Opt-in (tags warp, warploop, warpstuck); ~3 min a round."""
 import os
@@ -42,7 +43,7 @@ class Loop:
     def __init__(self, s):
         self.s, self.n, self.bad, self.times, self.stuck = s, 0, [], [], False
 
-    def warp(self, where, what):
+    def warp(self, where, what, paused_ok=False):
         s = self.s
         self.n += 1
         t0 = time.time()
@@ -64,7 +65,7 @@ class Loop:
             self.stuck = True
             return False
         self.times.append(dt)
-        if st.get("paused") or flow == 1:
+        if (st.get("paused") and not paused_ok) or flow == 1:
             self.bad.append((self.n, what, "arrived paused / flow still busy", info))
         skip_demos(s)
         return True
@@ -101,9 +102,9 @@ class Loop:
 
 def run(s):
     rounds = int(os.environ.get("WARP2_ROUNDS", "3"))
-    # WARP2_LEGS: which legs and in which order (default "a,b,c"; "b_up" = b with the screen still up, "b_closed" = b
+    # WARP2_LEGS: which legs and in which order (default "a,b,c,d"; "b_up" = b with the screen still up, "b_closed" = b
     # closed by the door; plain "b" alternates by round). A stuck build only runs its first stuck leg, so pick one.
-    order = [x.strip() for x in os.environ.get("WARP2_LEGS", "a,b,c").split(",") if x.strip()]
+    order = [x.strip() for x in os.environ.get("WARP2_LEGS", "a,b,c,d").split(",") if x.strip()]
     s.call("cheat", "god", "on")
     s.call("cheat", "notarget", "on")
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
@@ -112,7 +113,7 @@ def run(s):
     s.party(False)
     s.cleanups.append(lambda: s.party(True))
     L = Loop(s)
-    legs = {"plain": [0, 0], "im_closed": [0, 0], "im_up": [0, 0], "paused": [0, 0]}   # [finished, tried]
+    legs = {"plain": [0, 0], "im_closed": [0, 0], "im_up": [0, 0], "paused": [0, 0], "menu": [0, 0]}   # [finished, tried]
 
     def leg(name, ok):
         legs[name][1] += 1
@@ -144,6 +145,12 @@ def run(s):
                 s.log("       dev time pause -> %s; LP2 paused %s" % ("ok" if p.get("ok") else p.get("error"),
                                                                    s.call("warp", "status").get("paused")))
                 leg("paused", L.warp("lp1 223", "s111 under LP2's pause -> s223"))
+            elif lg == "d" and L.warp("lp1 111", "warp lp1 111 (for the pause menu)"):   # d. our pause menu open
+                s.write("ui.pause", 1)
+                s.sleep(1.0)
+                s.log("       ui.pause 1; LP2 paused %s" % s.call("warp", "status").get("paused"))
+                leg("menu", L.warp("lp1 223", "s111 with our pause menu open -> s223", paused_ok=True))   # the menu is still up there
+                s.write("ui.pause", 0)
 
     tried = sum(v[1] for v in legs.values())
     done = sum(v[0] for v in legs.values())
@@ -156,7 +163,8 @@ def run(s):
     if L.times:
         s.number("warp_s_max", max(L.times), "s")
         s.number("warp_s_median", sorted(L.times)[len(L.times) // 2], "s")
-    s.check("the bench's path ran (InterMission 02 after s111's clear, then a warp)", legs["im_closed"][1] + legs["im_up"][1] >= 1,
-            legs=legs)
+    if any(x.startswith("b") for x in order):
+        s.check("the bench's path ran (InterMission 02 after s111's clear, then a warp)", legs["im_closed"][1] + legs["im_up"][1] >= 1,
+                legs=legs)
     s.check("every s111 -> s223 warp finished in %.0f s, none arrived paused / with LP1's flow still busy" % LIMIT,
             not L.bad and done == tried, bad=L.bad[:4], legs=legs)
