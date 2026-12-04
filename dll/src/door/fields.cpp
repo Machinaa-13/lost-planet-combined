@@ -505,7 +505,7 @@ const Field kFields[] = {
     {"ui.capturing", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = our UI takes the keyboard / mouse / pad from the game now (menus, solo LP1 hint pages)", GetUiCapturing, NoSet},
     {"lp1.humans", nullptr, 0, T::Fn, 0, 16, false, "lp1", "human players (sGameManager mPlayerNum - sNetRuleMediator aiSlot)", GetLp1HintHumans, NoSet},
     // Flow 2026-11-24: LP1's InterMission screen, the flow between missions, the LP1 AI partners host rule
-    {"ui.intermission", nullptr, 0, T::Fn, 0, 11, true, "ui", "LP1 InterMission screen: read = mission shown (0 = not up); write N = show mission N's (test, no mission behind it), 0 = close the test one (Flow 2026-11-24)", GetUiIm, SetUiIm},
+    {"ui.intermission", nullptr, 0, T::Fn, 0, 11, true, "ui", "LP1 InterMission screen: read = mission shown (0 = not up); write N = show mission N's (test, no mission behind it), 0 = close it (the test one, or a real one without START: no load, the stage plays on; Warp2 2026-12-03) (Flow 2026-11-24)", GetUiIm, SetUiIm},
     {"ui.intermissiontyped", nullptr, 0, T::Fn, 1, 1, true, "ui", "1 = the briefing text is all on screen; write 1 = show all now (as the first press)", GetUiImTyped, SetUiImShowAll},
     {"ui.intermissionsince", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "seconds the InterMission screen has been up (-1 not up)", GetUiImSince, NoSet},
     {"ui.intermissionlast", nullptr, 0, T::Fn, 0, 11, false, "ui", "the last mission whose InterMission screen showed (0 none yet)", GetUiImLast, NoSet},

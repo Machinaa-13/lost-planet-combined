@@ -411,6 +411,11 @@ Json Handle(const Json& req) {
             j["held"] = l2.held;
             j["queued"] = l2.queued;
             if (l2.held) j["held_s"] = l2.heldSeconds;
+            j["pending_s"] = l2.pendingSeconds;   // Warp2 2026-12-03: sArea +0x3828 set this long without the switch running
+            j["stuck"] = l2.stuck;                // watchdog checks that found it stuck (0 = fine)
+            j["stuck_total"] = l2.stuckTotal;     // all stuck checks since the start
+            j["pause_rescues"] = l2.pauseRescues; // pending switches the watchdog freed from a pause (not ours: ours is never held over one)
+            j["paused"] = l2.paused;              // LP2's pause (STA_PAUSE_NOW): sArea's update and so the switch wait for it
             return j;
         }
         if (sub == "levels") {

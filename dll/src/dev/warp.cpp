@@ -88,6 +88,18 @@ bool g_lp2Busy;         // this frame: LP2 is changing area
 double g_settledSince;  // since when LP2 has not been changing area (0 = it is now)
 std::string g_lp2Why;   // what LP2 is doing (under g_lock)
 bool g_warpAnyTime;     // [Debug] WarpAnyTime
+// Warp2 2026-12-03: the stuck-switch watchdog. A requested switch (+0x3828) runs at the end of sArea's next update,
+// i.e. within a frame or two, or after the top scene has started (a load: a few s, LP1 stages < 10 s). One pending for
+// kStuckSeconds is stuck: logged loudly with the scene stack and the pause state, then recovered (see StuckCheck).
+double g_stuckSeconds = 30.0;   // [Debug] WarpStuckSeconds
+constexpr double kPauseGrace = 2.0;   // a pending switch behind LP2's pause is resumed after this (s)
+double g_pendSince;             // since when +0x3828 has been set without a switch (0 = not pending)
+double g_stuckNextAt;           // next watchdog check
+int g_stuckN;                   // checks that found it stuck since the last switch ran
+int g_stuckTotal;               // all such checks since the start (door warp status stuck_total)
+int g_pauseRescues;             // pending switches the watchdog freed from LP2's pause (door pause_rescues)
+bool g_pausedNow;               // STA_PAUSE_NOW this frame
+volatile LONG g_requests;       // accepted requests (WarpRequests)
 WarpLevel g_req;      // the queued request
 WarpLevel g_target;   // what we're loading / last loaded
 bool g_haveLast;
@@ -229,6 +241,129 @@ bool CallRequestArea(BYTE* planetArea, int ep, int ch) {
         RequestArea(planetArea, (unsigned)ep, (unsigned)ch);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+// ---------------------------------------------------------------- Warp2 2026-12-03: stuck scene switch watchdog
+// sPlanetArea::vfunc_06 0x0083C610 calls sArea::vfunc_06 0x004A1F10 (which polls / starts the stack entries and, at
+// its end, runs the switch in +0x3828 once the top entry has started) ONLY while sPlanetMain mStatusFlag (+0x14594) has
+// no 0x1000 (STA_PAUSE_NOW); paused, it only calls each aAreaEpisodeBase's vtable +0x2C. So a requested switch waits
+// for (a) the pause to end, or (b) the top entry's ready check (vtable +0x14) to pass. On 2026-12-03 (Turbo2's bench,
+// LP2l) LP1's InterMission screen kept our pause on (ui_ingame.cpp) after a door `ui.intermission 0` that closed
+// nothing, and `warp lp1 223` from s111 sat "loading" for ever at 119 fps; every later warp was held 120 s and dropped.
+constexpr DWORD kStaPauseNow = 0x1000;
+bool LoadPaused() {   // STA_PAUSE_NOW
+    __try {
+        BYTE* m = *(BYTE**)0x018D08AC;   // g_sMain (sPlanetMain)
+        return m && (*(DWORD*)(m + 0x14594) & kStaPauseNow);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+// the stack as plain data (no C++ objects under __try), then as text
+struct StackRead { const char* req = nullptr; bool reqSet = false; unsigned n = 0; const char* name[8] = {}; bool started[8] = {}; bool fault = false; };
+void ReadStack(BYTE* pa, StackRead* r) {
+    Lp2LockSnap lp2snap;
+    __try {
+        BYTE* dti = *(BYTE**)(pa + 0x3828);
+        r->reqSet = dti != nullptr;
+        r->req = dti ? *(const char**)(dti + 4) : nullptr;
+        r->n = *(unsigned*)(pa + 0x3824);
+        if (r->n > 8) return;
+        for (unsigned i = 0; i < r->n; i++) {
+            BYTE* e = *(BYTE**)(pa + 0x382C + i * 4);
+            if (!e) continue;
+            BYTE* d = ((BYTE*(__thiscall*)(void*))(*(void***)e)[4])(e);  // vtable slot 4 = getDTI
+            r->name[i] = d ? *(const char**)(d + 4) : nullptr;
+            r->started[i] = *(e + 0x20) != 0;
+        }
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snap, "warp.cpp:ReadStack")) { r->fault = true; }
+}
+// "aArea_1_08 started, aEvent NOT started (loading)", the requested DTI and whether the top entry has started
+std::string SceneStack(BYTE* pa, std::string* req, bool* topStarted) {
+    StackRead r;
+    ReadStack(pa, &r);
+    *req = r.req ? r.req : (r.reqSet ? "?" : "(none)");
+    *topStarted = r.n == 0;   // 0x004A1F10: an empty stack switches at once
+    if (r.n > 8) return "(unreadable: mAreaPt " + std::to_string(r.n) + ")";
+    std::string out;
+    for (unsigned i = 0; i < r.n; i++) {
+        if (i == r.n - 1) *topStarted = r.started[i];
+        out += (out.empty() ? "" : ", ") + std::string(r.name[i] ? r.name[i] : "?") + (r.started[i] ? " started" : " NOT started (loading)");
+    }
+    if (r.n == 0) out = "(empty)";
+    if (r.fault) out += " (fault reading the stack)";
+    return out;
+}
+bool CallUnpause() { __try { ((void(__cdecl*)())0x00F299D0)(); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+
+// Game thread, every frame, outside g_lock. Returns true when the in-flight warp should fail now (pending 2x the limit).
+bool StuckCheck(BYTE* pa, double now) {
+    bool pend = SwitchPending(pa);
+    g_pausedNow = LoadPaused();
+    if (!pend) {
+        if (g_pendSince && g_stuckN)
+            Log("warp: watchdog: the stuck scene switch ran after %.1f s pending (%d check(s))", now - g_pendSince, g_stuckN);
+        g_pendSince = g_stuckNextAt = 0;
+        g_stuckN = 0;
+        return false;
+    }
+    if (!g_pendSince) { g_pendSince = now; g_stuckNextAt = now + g_stuckSeconds; }
+    // the known cause first, without waiting for the loud check: a switch can't run under LP2's pause. Ours is lifted
+    // by ui_ingame while a switch is pending; anything else that holds it (LP2's PDA, the door's `dev time pause`, a
+    // screen of ours that missed the rule) is ended after kPauseGrace, as LP2's own pause-menu restart unpauses.
+    static double s_pausedPendSince;
+    if (!g_pausedNow) s_pausedPendSince = 0;
+    else if (!s_pausedPendSince) s_pausedPendSince = now;
+    else if (now - s_pausedPendSince >= kPauseGrace) {
+        s_pausedPendSince = 0;
+        g_pauseRescues++;
+        std::string req, st;
+        bool topStarted = false;
+        st = SceneStack(pa, &req, &topStarted);
+        Log("warp: watchdog: the scene switch to %s has waited %.1f s behind LP2's pause (STA_PAUSE_NOW; sPlanetArea "
+            "skips sArea's update while paused); ours: %s; stack [%s]: resuming", req.c_str(), now - g_pendSince,
+            IngamePauseWhy().c_str(), st.c_str());
+        bool ours = IngameForceResume("warp watchdog: a scene switch is pending behind the pause");
+        if (LoadPaused()) { CallUnpause(); Log("warp: watchdog: LP2's unpause 0x00F299D0 called (the pause was %s)", ours ? "ours and LP2's" : "not ours"); }
+        g_pausedNow = LoadPaused();
+    }
+    if (now < g_stuckNextAt) return false;
+    g_stuckNextAt = now + g_stuckSeconds;
+    g_stuckN++;
+    g_stuckTotal++;
+    std::string req, st;
+    bool topStarted = false;
+    st = SceneStack(pa, &req, &topStarted);
+    std::string warpText;
+    WarpStatus(&warpText);
+    Log("warp: WARNING STUCK: LP2's scene switch to %s has been pending %.1f s (check %d): scene stack [%s]; LP2 pause "
+        "(STA_PAUSE_NOW) %s%s; ours: %s; warp '%s'", req.c_str(), now - g_pendSince, g_stuckN, st.c_str(),
+        g_pausedNow ? "ON" : "off", g_pausedNow ? " (sPlanetArea skips sArea's update while paused: the switch can't run)" : "",
+        IngamePauseWhy().c_str(), warpText.c_str());
+    if (g_pausedNow) {
+        // recovery: end the pause. Ours first (ui_ingame keeps it off while a switch is pending), then LP2's own
+        // (the PDA, the door's `dev time pause`), so the switch runs in the next update.
+        bool ours = IngameForceResume("warp watchdog: a scene switch is stuck behind the pause");
+        if (LoadPaused()) {
+            CallUnpause();
+            Log("warp: watchdog: recovery: LP2's unpause 0x00F299D0 called (the pause was %s)", ours ? "ours and LP2's" : "not ours");
+        } else Log("warp: watchdog: recovery: our pause lifted (ui_ingame); the switch runs in the next sArea update");
+        return false;
+    }
+    if (topStarted) {
+        // not paused and the top entry has started: sArea's update would have run the switch. Nothing we know of
+        // does this; ask again once (the game's own restart path) and let the second check decide.
+        if (g_stuckN == 1) {
+            EnterCriticalSection(&g_lock);
+            bool loading = g_state == WarpState::Loading && !g_held;
+            WarpLevel t = g_target;
+            LeaveCriticalSection(&g_lock);
+            if (loading) { Log("warp: watchdog: recovery: requestArea(%d, %d) again", t.episode, t.chapter); CallRequestArea(pa, t.episode, t.chapter); }
+        }
+    } else {
+        Log("warp: watchdog: the top scene never finished loading (its ready check fails): nothing to resume; a warp in "
+            "flight fails at %.0f s", 2 * g_stuckSeconds);
+    }
+    return g_stuckN >= 2;
 }
 
 // ---------------------------------------------------------------- direct start from the title (Relay 2026-11-02)
@@ -570,7 +705,16 @@ void Tick(BYTE* planetArea) {
     if (scene != g_lastScene) { g_lastScene = scene; g_sceneSince = now; }
     char busyWhy[128] = "";
     int busy = Lp2ChangingArea(planetArea, busyWhy, sizeof(busyWhy));  // WarpSafe 2026-11-30
+    bool stuckFail = StuckCheck(planetArea, now);  // Warp2 2026-12-03
     EnterCriticalSection(&g_lock);
+    if (stuckFail) {
+        // Warp2: a switch pending 2x the watchdog's limit that its recovery couldn't free: the warp in flight (or a
+        // held one) fails now with the reason, instead of "loading" for 300 s / held for 120 s
+        char buf[200];
+        sprintf_s(buf, "the scene switch has been stuck for %.0f s (watchdog: see 'WARNING STUCK' in LPC.log)", now - g_pendSince);
+        if (g_state == WarpState::Loading && !g_held) SetState(WarpState::Failed, std::string("failed: ") + buf + ": " + g_target.label);
+        else if (g_held) { g_have = g_held = false; SetState(WarpState::Failed, std::string("failed: ") + buf + ": " + g_req.label + " dropped"); }
+    }
     g_lp2Busy = busy == 1;
     if (g_lp2Busy) { g_settledSince = 0; g_lp2Why = busyWhy; }
     else if (!g_settledSince) g_settledSince = now;
@@ -782,6 +926,7 @@ void PollCommandFile() {
         EnterCriticalSection(&g_lock);
         g_req = l;
         g_have = g_force = ok = true;
+        InterlockedIncrement(&g_requests);   // Warp2
         LeaveCriticalSection(&g_lock);
     }
     else why = "unknown command";
@@ -1034,6 +1179,7 @@ bool WarpTo(const WarpLevel& level, std::string* why) {
     g_req = level;
     g_have = true;
     g_text = "queued: " + level.label;
+    InterlockedIncrement(&g_requests);   // Warp2
     LeaveCriticalSection(&g_lock);
     Log("warp: request %s (ep %d ch %d, table '%s') in scene %s", level.label.c_str(), level.episode, level.chapter,
         level.table.c_str(), CurrentScene());
@@ -1179,9 +1325,19 @@ WarpLp2Info WarpLp2() {  // WarpSafe 2026-11-30
     r.queued = g_have;
     r.heldSeconds = g_held ? now - g_heldAt : 0;
     r.why = g_lp2Busy ? g_lp2Why : r.settling ? "settling after " + g_lp2Why : "settled";
+    r.paused = g_pausedNow;                                   // Warp2 2026-12-03
+    r.pendingSeconds = g_pendSince ? now - g_pendSince : 0;
+    r.stuck = g_stuckN;
+    r.stuckTotal = g_stuckTotal;
+    r.pauseRescues = g_pauseRescues;
     LeaveCriticalSection(&g_lock);
     return r;
 }
+bool WarpSwitchPending() {   // Warp2 2026-12-03 (any thread: one pointer read)
+    BYTE* pa = *g_ppPlanetArea;
+    return pa && SwitchPending(pa);
+}
+unsigned WarpRequests() { return (unsigned)g_requests; }
 bool WarpQuiet() { return g_quiet || g_hideAlert; }
 
 void WarpInstall() {
@@ -1191,6 +1347,10 @@ void WarpInstall() {
     if (g_directAnyScene) Log("warp: [Debug] DirectAnyScene=1: LPC.warp 'direct' runs in any scene, even before the title");
     g_warpAnyTime = GetPrivateProfileIntW(L"Debug", L"WarpAnyTime", 0, (g_gameDir + L"\\LPC.ini").c_str()) != 0;  // WarpSafe
     if (g_warpAnyTime) Log("warp: [Debug] WarpAnyTime=1: warps are NOT held while LP2 changes area (LP2's fatal on purpose)");
+    {   // Warp2 2026-12-03: the stuck-switch watchdog's limit (s)
+        int st = GetPrivateProfileIntW(L"Debug", L"WarpStuckSeconds", 30, (g_gameDir + L"\\LPC.ini").c_str());
+        g_stuckSeconds = st >= 5 ? (double)st : 30.0;
+    }
     HookCode((void*)0x0083C610, (void*)hkAreaMove, (void**)&oAreaMove, "sPlanetArea update 0x0083C610 (warp)");
     HookCode((void*)0x0087C340, (void*)hkAreaExit, (void**)&oAreaExit, "aAreaEpisodeBase exit 0x0087C340 (warp)");
     HookCode((void*)0x00864DC0, (void*)hkStorageReset, (void**)&oStorageReset, "save-data reset 0x00864DC0 (warp: keep the profile at the title)");  // Relay

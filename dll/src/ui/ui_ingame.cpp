@@ -47,6 +47,7 @@ std::atomic<bool> g_wantPause;      // the game should be paused (applied on the
 std::atomic<bool> g_closing;        // closed, but the key that closed it is still held (keep it from the game)
 std::atomic<int> g_action;          // 2 restart checkpoint, 3 restart mission, 4 quit (game thread)
 bool g_paused;                      // game thread: we called the pause
+std::string g_pauseWhy;             // Warp2 2026-12-03: game thread: who wants it this frame ("" = nobody)
 bool g_needRelease;                 // ignore Accept / Back until they are let go (the key that opened us)
 float g_appear;
 
@@ -1405,6 +1406,18 @@ void IngameInstall() {
 }
 
 bool IngameEnabled() { return g_np; }
+// Warp2 2026-12-03 (game thread): the warp watchdog (dev\warp.cpp StuckCheck) found a scene switch stuck behind LP2's
+// pause: drop ours now. IngameGameThread keeps it off while the switch is pending (WarpSwitchPending).
+bool IngameForceResume(const char* why) {
+    if (!g_paused) return false;
+    CallSafe(0x00F299D0);
+    g_paused = false;
+    Log("ingame: game resumed (0x00F299D0) by force: %s (wanted by: %s)", why ? why : "?", g_pauseWhy.empty() ? "nobody" : g_pauseWhy.c_str());
+    return true;
+}
+std::string IngamePauseWhy() {
+    return std::string(g_paused ? "paused" : "not paused") + (g_pauseWhy.empty() ? "" : " (wanted by: " + g_pauseWhy + ")");
+}
 void IngameRequestAction(int a) { if (a >= 2 && a <= 4) g_action = a; }
 std::string IngameObjectiveLine() {
     { ObjectiveView ov = ObjectiveNow(); if (ov.valid && !ov.current.empty()) return ov.current; }  // Brief 2026-11-07
@@ -1451,9 +1464,22 @@ void IngameGameThread() {
     // pause / unpause: LP2's own calls (offline only; the pause itself checks the network flag too)
     bool want = g_wantPause && g_open;
     if (g_action != 0) want = false;
-    if (Lp1HintWantsPause()) want = true;   // LP1's hint screen is up (lp1_hints.cpp): LP1 pauses the game for it
-    if (Lp1ContinueWantsPause()) want = true;
-    { Lp1Intermission im = Lp1IntermissionNow(); if (im.up && !im.starting) want = true; }   // Continue 2026-11-25 (s223-FL18): no stage play under the InterMission screen; START unpauses before the load   // Continue 2026-11-25: LP1's MISSION FAILED holds the stage (and LP2's respawn timer)
+    g_pauseWhy = want ? "pause menu" : "";   // Warp2 2026-12-03: who wants the pause (the warp watchdog logs it)
+    auto why = [](const char* w) { g_pauseWhy += (g_pauseWhy.empty() ? "" : ", "); g_pauseWhy += w; };
+    if (Lp1HintWantsPause()) { want = true; why("LP1 hint screen"); }   // LP1's hint screen is up (lp1_hints.cpp): LP1 pauses the game for it
+    if (Lp1ContinueWantsPause()) { want = true; why("LP1 MISSION FAILED screen"); }
+    { Lp1Intermission im = Lp1IntermissionNow(); if (im.up && !im.starting) { want = true; why("LP1 InterMission screen"); } }   // Continue 2026-11-25 (s223-FL18): no stage play under the InterMission screen; START unpauses before the load   // Continue 2026-11-25: LP1's MISSION FAILED holds the stage (and LP2's respawn timer)
+    // Warp2 2026-12-03: never hold the pause over a requested scene switch. sPlanetArea's update skips sArea's (where
+    // the switch runs) while STA_PAUSE_NOW is set, so a warp / restart / NEXT LEVEL under any of the screens above sat
+    // "loading" for ever (Turbo2's bench: the InterMission screen's pause after s111's clear, then `warp lp1 223`).
+    // The new area starts unpaused; a screen that still wants the pause gets it back once the switch has run.
+    {
+        static bool s_lifted;
+        bool pend = want && WarpSwitchPending();
+        if (pend && !s_lifted) Log("ingame: pause not held: LP2 has a scene switch pending (it runs only unpaused): %s", g_pauseWhy.c_str());
+        s_lifted = pend;
+        if (pend) want = false;
+    }
     if (want && !g_paused && !Online() && InGameplay()) {
         if (CallSafe(0x00F29700)) { g_paused = true; Log("ingame: game paused (0x00F29700)"); }
     } else if (!want && g_paused) {

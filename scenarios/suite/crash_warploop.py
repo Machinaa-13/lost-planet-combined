@@ -64,6 +64,9 @@ def board(s, cls, pick=lambda u: True):
 class Loop:
     def __init__(self, s):
         self.s, self.n, self.boarded, self.bad, self.seen = s, 0, 0, [], 0
+        self.never, self.stuck, self.rescues = 0, 0, 0   # Warp2: warps that never finished; watchdog stuck checks / pause rescues in this run
+        st = s.call("warp", "status")
+        self.stuck0, self.rescues0 = int(st.get("stuck_total", 0) or 0), int(st.get("pause_rescues", 0) or 0)
         self.crash0 = crash_files(s)
         # LiveUnit 2026-11-30: the tracer's stale-pointer sweeps (automatic after each stage change, plus one
         # `quarantine sweep all` per step): raw holders = pointers in our DLLs' data into a freed unit that are not a
@@ -142,9 +145,34 @@ class Loop:
         return alive and not new
 
     def warp(self, where, fresh=True):
-        self.s.warp(where, fresh=fresh, timeout=90)
+        # Warp2 2026-12-03: a warp that never finishes (LP2's scene switch pending for ever: the InterMission screen's
+        # pause over `warp lp1 223`, Turbo2's bench) is a failed step with the reason, not a scenario ERROR
+        what = "warp " + where + (" (fresh)" if fresh else " (retry)")
+        if not self.finish_warp(where, what, fresh):
+            return False
         skip(self.s)
-        return self.step("warp " + where + (" (fresh)" if fresh else " (retry)"))
+        return self.step(what)
+
+    def finish_warp(self, where, what, fresh=True, timeout=90):
+        s = self.s
+        t0 = time.time()
+        try:
+            s.warp(where, fresh=fresh, timeout=timeout)
+            err = None
+        except Exception as e:
+            err = str(e)[:160]
+        st = s.call("warp", "status")
+        self.stuck = max(self.stuck, int(st.get("stuck_total", st.get("stuck", 0)) or 0) - self.stuck0)
+        self.rescues = int(st.get("pause_rescues", 0) or 0) - self.rescues0
+        if err is None:
+            return True
+        self.n += 1
+        info = "state %s, LP2 switch pending %.1f s, paused %s, watchdog stuck %s, '%s'" % (
+            st.get("state"), float(st.get("pending_s", 0) or 0), st.get("paused"), st.get("stuck"), str(st.get("text"))[:100])
+        s.log("    %2d %-46s NEVER FINISHED after %.0f s: %s (%s)" % (self.n, what, time.time() - t0, err, info))
+        self.bad.append((self.n, what, "warp never finished", err, info))
+        self.never += 1
+        return False
 
 
 def run(s):
@@ -280,6 +308,33 @@ def run(s):
                 ok = L.step("Mission 0 end -> InterMission -> s104")
             else:
                 s.check("Mission 0 end: the Action Report came up", False)
+    # 4b. Warp2 2026-12-03 (Turbo2's bench, LP2l): s111's clear -> report NEXT -> d11x00 -> InterMission 02, closed by
+    # `ui.intermission 0` (s111_clear_skip's clean-up) and then `warp lp1 223`: the warp sat "loading" for ever under
+    # the screen's pause. Now the door closes the real screen, a warp ends LP1's flow, our pause is never held over a
+    # pending switch and the warp watchdog ends any other pause after 2 s.
+    if ok:
+        ok = L.warp("lp1 111")
+        if ok:
+            s.call("mission", "clear")
+            if s.wait("ui.report", "==", 1, timeout=15).get("met"):
+                s.sleep(2.0)
+                s.call("write", "ui.reportaction", 1)
+                t0 = time.time()
+                while time.time() - t0 < 60 and s.read("ui.intermission", 0) != 2:
+                    d = s.call("mission", "demo", "status")
+                    if d.get("state") == "playing":
+                        s.call("mission", "demo", "skip")
+                    s.sleep(0.5)
+                up = s.read("ui.intermission", 0)
+                s.check("s111 end -> InterMission 02 up", up == 2, ui_intermission=up)
+                s.call("write", "ui.intermission", 0)
+                s.sleep(0.5)
+                s.check("door ui.intermission 0 closes the real InterMission screen (and its pause)",
+                        s.read("ui.intermission", 0) == 0 and not s.call("warp", "status").get("paused"),
+                        ui_intermission=s.read("ui.intermission", 0), paused=s.call("warp", "status").get("paused"))
+                ok = L.warp("lp1 223")
+            else:
+                s.check("s111 end: the Action Report came up", False)
     # 5. one more stage change after it all (a stale write shows at the NEXT teardown too)
     if ok:
         ok = L.warp("lp1 111")
@@ -300,6 +355,11 @@ def run(s):
                 lines=(hg.get("lines") or [])[:4])
     s.number("loop_phantoms", s.read("loop.phantoms", -1), "")   # Crash4: stalls LP2's own loop would have had
     s.number("vs_boarded", L.boarded, "")
+    s.number("warps_never_finished", L.never, "")   # Warp2
+    s.number("warp_watchdog_stuck", L.stuck, "")
+    s.number("warp_pause_rescues", L.rescues, "")   # a pause (not ours) the watchdog ended under a pending switch
+    s.check("every warp finished (no scene switch pending for ever; warp watchdog never found one stuck)",
+            L.never == 0 and L.stuck == 0, never=L.never, stuck=L.stuck)
     s.check("the VSs were boarded (the crash path ran)", L.boarded >= 8, boarded=L.boarded)
     s.check("about 30 stage changes ran", L.n >= 28, steps=L.n)
     s.check("no stale write into a freed unit, no crash, the game answers after every stage change", not L.bad and ok,
