@@ -1166,6 +1166,16 @@ void* Lp1FxSpawnOn(const char* efl, void* parent, int joint) {
     g_evSpawned++;
     return u;
 }
+// Hive4 2026-12-02: an LP1 unit effect at a world position, not parented (lp1_ak10fx.cpp's beam: a parented unit took
+// the owner joint's scale and its particle stream all but vanished); the caller moves / turns it every frame.
+void* Lp1FxSpawnFree(const char* efl, const float pos[3]) {
+    if (!efl || !*efl || g_enabled <= 0) return nullptr;
+    void*& res = g_evEfl[efl];
+    if (!res) res = LoadEfl(efl);
+    u8* u = res ? Spawn(res, pos, 0) : nullptr;
+    if (u) g_evSpawned++; else g_evFailed++;
+    return u;
+}
 bool Lp1FxUnitLive(void* u) { return UnitAlive((u8*)u); }
 void Lp1FxEnd(void* u) { Kill((u8*)u); }
 
