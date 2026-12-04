@@ -523,6 +523,10 @@ void WatchZones(double now) {
         MusicZone& z = g_zones[i];
         bool in = InZone(z, p);
         if (in && !z.inside) {
+            // Map223 2026-12-02 (MissionDiff: BGM00006 started twice at the s223 start, LP1 once after d22x00): no
+            // start while a cut-scene is pending / playing or before the mission runtime has set the stage up (the
+            // opening is decided in the stage hooks' load); the zone stays armed and starts its track after
+            if (Lp1DemoBusy() || Lp1MissionStage() != g_stage) continue;
             z.inside = true;
             BYTE* res = StageStrq();
             if (res && !StreamPlaying(res, z.request)) {
@@ -746,6 +750,32 @@ void InitOnce() {
 // run in the background, so for loopback recordings we keep the level the game would have in front.
 // Volume 2026-11-07: the hook itself is in ui\ui_volume.cpp now (with [Audio] MasterVolume / MuteWhenUnfocused).
 
+// Map223 2026-12-02: LP2's BGM seg zone start (uSoundSeGenerator::zoneStart -> 0x0082BFF0, thiscall (res, request,
+// owner, a4, a5), RET 0x14, sound / game thread) asked for the stage track at every s223 load; the opening demo then
+// stopped it (OpeningHush) and LP1's own zone logic (WatchZones) started it again after the demo: two starts where LP1
+// has one. On LP1 stages this module's WatchZones starts the stage track (LP1's music zones), so LP2's zone request for
+// lpc\<stage>\sound\bgm is dropped while the stage is new (until our set-up ran, then 2 s: LP2's zone start came 0.5..2 s after it) or a cut-scene is
+// pending / playing. [LP1Test] DropZoneMusic=1 (0 = LP2's zone request as before).
+using ZoneStream_t = void(__fastcall*)(BYTE* self, void* edx, BYTE* res, int req, int owner, int a4, int a5);
+ZoneStream_t oZoneStream = nullptr;
+volatile bool g_demoBusyCached = false;   // Lp1DemoBusy() as of the last voice frame (game thread)
+int g_dropZoneMusic = 1;
+volatile long g_zoneDrops = 0;
+bool StagePath(BYTE* res) {   // lpc\sNNN\sound\bgm (the LP1 stage STRQs of lp1_sound.py)
+    char p[68] = {};
+    __try { strncpy(p, (const char*)(res + 4), sizeof(p) - 1); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    return _strnicmp(p, "lpc\\s", 5) == 0 && strlen(p) == 18 && _stricmp(p + 8, "\\sound\\bgm") == 0;
+}
+void __fastcall hkZoneStream(BYTE* self, void* edx, BYTE* res, int req, int owner, int a4, int a5) {
+    if (g_dropZoneMusic && res && StagePath(res) &&
+        (AreaExitCount() != g_exits || Now() - g_stageT0 < 2.0 || g_demoBusyCached)) {   // no lp1_demo lock here: any thread
+        long n = InterlockedIncrement(&g_zoneDrops);
+        if (n <= 20) Log("lp1 voice: LP2 zone music request %d dropped (new stage / cut-scene: LP1 starts its track itself)", req);
+        return;
+    }
+    oZoneStream(self, edx, res, req, owner, a4, a5);
+}
+
 const Lp1StageHook kHook = {"voices + audio cues (Chime)", nullptr, nullptr, nullptr, nullptr,
                             [](const char*) { StopLine(); g_items.clear(); g_queueEnd = 0; }};
 
@@ -756,6 +786,10 @@ void Lp1VoiceInstall() {
     InitOnce();
     Lp1MissionAddHook(&kHook);
     Log("lp1 voice: %s ([LP1Test] Voices; door 'mission audio')", g_on ? "ON" : "off");
+    g_dropZoneMusic = GetPrivateProfileIntW(L"LP1Test", L"DropZoneMusic", 1, (g_gameDir + L"\\LPC.ini").c_str());   // Map223 2026-12-02
+    if (g_on && g_dropZoneMusic)
+        HookCode((void*)0x0082BFF0, (void*)hkZoneStream, (void**)&oZoneStream,
+                 "FUN_0082BFF0 BGM seg zone stream request (LP1 stages: LP1 starts its own track, Map223)");
     // Volume 2026-11-07: [Dev] AudioInBackground moved into ui\ui_volume.cpp's hook on the same function (master
     // volume, mute when unfocused); two hooks on 0x00575CF0 can't both go in
 }
@@ -798,6 +832,7 @@ void Lp1VoiceFrame() {
     Tick(now);
     Lp2LockCheckIdle("lp1 voice frame");   // Hang 2026-11-25: a lock leaked by an unguarded path shows in LPC.log
     FadeTick(now);
+    g_demoBusyCached = Lp1DemoBusy();   // Map223 2026-12-02: for hkZoneStream (sound thread)
     OpeningHush();
     WatchZones(now);
     WatchBossAndClear(now);

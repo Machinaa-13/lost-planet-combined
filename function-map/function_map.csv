@@ -8829,7 +8829,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007e5040,6,getDTI,sGameManager::cOptCamoUnion,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI sGameManager::cOptCamoUnion getdti,,
 0x007e5050,993,FUN_007e5050,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Sound,all 1 callers are Sound
 0x007e5480,381,FUN_007e5480,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
-0x007e5600,16,FUN_007e5600,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
+0x007e5600,16,outlineFilterId,,USER_DEFINED,0,3,0,0,,,game,default (no library evidence),,
 0x007e5610,44,FUN_007e5610,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
 0x007e5640,44,FUN_007e5640,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
 0x007e5670,44,FUN_007e5670,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
@@ -17615,7 +17615,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009b2ca0,1286,findNearestAkrid,,USER_DEFINED,0,2,6,0,,,game,default (no library evidence),,
 0x009b31b0,645,findNearestVs,,USER_DEFINED,0,2,4,0,,,game,default (no library evidence),,
 0x009b3440,418,FUN_009b3440,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
-0x009b35f0,155,FUN_009b35f0,,DEFAULT,0,2,3,0,,,game,default (no library evidence),,
+0x009b35f0,155,setOutlineByType,uCharacter,USER_DEFINED,0,2,3,0,,,game,default (no library evidence),,
 0x009b3690,527,vfunc_05,uCharacter,USER_DEFINED,0,2,3,2,Info:LPC MT DTI,,game,MT vtable uCharacter slot 5,,
 0x009b38c0,179,vfunc_06,uCharacter,USER_DEFINED,0,1,6,1,Info:LPC MT DTI,,game,MT vtable uCharacter slot 6,Weapons,all 1 callers are Weapons
 0x009b3980,622,vfunc_07,uCharacter,USER_DEFINED,0,1,6,98,Info:LPC MT DTI,,game,MT vtable uCharacter slot 7,,

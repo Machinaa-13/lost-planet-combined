@@ -274,7 +274,10 @@ void Break(Obj& o, const char* why, bool quiet = false) {
         std::string bank = o.se, req = "12";
         size_t colon = bank.find(':');
         if (colon != std::string::npos) { req = bank.substr(colon + 1); bank = bank.substr(0, colon); }
-        se = Lp1AudioCue(("se " + bank + " " + req).c_str());
+        // Map223 2026-12-02: LP1 plays these at the object (OM_8604 / 863F / 8637, MissionDiff "LP1 positional, ours
+        // 2D"): the positional bank of lp1_se3d.py at the object's centre; the 2D cue when that bank isn't there
+        bool Lp1ObjSfxPlay3d(const char* name, int req, const float* pos);   // lp1_objsfx.cpp
+        se = Lp1ObjSfxPlay3d((bank + "P").c_str(), atoi(req.c_str()), c) || Lp1AudioCue(("se " + bank + " " + req).c_str());
     }
     // Crumble 2026-11-24: LP1's own break (pieces flying as recorded in LP1, LP1's effects) when lp1_crumble has a
     // sequence for this door; it hides the door itself at LP1's removal time

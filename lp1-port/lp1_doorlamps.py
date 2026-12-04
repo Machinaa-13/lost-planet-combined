@@ -28,6 +28,7 @@ import lp2_efl as L  # noqa: E402
 B = chr(92)
 SETS = [("om831700", 0), ("om831700", 1), ("om831701", 0), ("om831701", 1)]
 ARC = "m00_s220"      # LP1 Mission 0's pack (s223's doors)
+HOLD = os.environ.get("LP1FX_LAMP_HOLD", "1") != "0"   # Map223 2026-12-02: steady lamps, one effect per door state
 
 
 def build(lpc, log=print):
@@ -57,7 +58,19 @@ def build(lpc, log=print):
             if el2:
                 blk = bytearray(el2.blocks[0])
                 L.setf(blk, 0, "I", 0xFFFFFFFF)   # as lp1_demo_fx.py: the element runs for any group of the list
+                if HOLD:
+                    # Map223 2026-12-02 (MissionDiff: ~420 lamp sets per tour, LP1 3): LP1 makes a synchro effect once and
+                    # it lives while the door's bit is set; ours ended every ~0.33 s (finite emit cycles) and was spawned
+                    # again. Emit forever (cycles / pause 0) with Cine9's steady-lamp envelope (hold 0xFFFF ticks, hold
+                    # flag off): one effect per door state; lp1_doorlamps.cpp still kills it when the bit clears.
+                    L.setf(blk, 0xAC, "HH", 0, 0)
+                    L.setf(blk, 0xB4, "HH", 0, 0)
                 el2.blocks[0] = bytes(blk)
+                if HOLD and el2.blocks[2] and len(el2.blocks[2]) >= 0x10 and el2.kinds[2] in (1, 2):
+                    env2 = bytearray(el2.blocks[2])
+                    L.setf(env2, 0x004, "HH", 0xFFFF, 0)
+                    env2[0xE] &= 0xFE
+                    el2.blocks[2] = bytes(env2)
                 els.append(el2)
             else:
                 why[w] = why.get(w, 0) + 1

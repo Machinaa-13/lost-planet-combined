@@ -163,6 +163,8 @@ void OnFrame(const char*, double, float) {
     (void)any;
 }
 void OnUnload(const char*) {
+    if (g_spawned) Lp1MissionLog("hive2: door lamps: %d effect(s) spawned this stage", g_spawned);   // Map223 2026-12-02: LP1 makes one per door state
+    g_spawned = 0;
     g_live.clear();   // the area's units (and our effects) are gone with it
 }
 const Lp1StageHook kHook = {"hive2: LP1 door lamps", nullptr, nullptr, OnFrame, nullptr, OnUnload};
