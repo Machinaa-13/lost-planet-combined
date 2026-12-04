@@ -17,6 +17,8 @@ void IngameInstall();          // UiInstall: reads [UI] NewPause, hooks the PDA 
 bool IngameEnabled();          // [UI] NewPause
 bool IngameVisible();          // our pause menu is up (or closing: input still held)
 void IngameGameThread();       // dev\warp.cpp hkAreaMove (game thread)
+bool IngameForceResume(const char* why);  // Warp2 2026-12-03: drop our pause now (warp watchdog; game thread); false = it wasn't ours
+std::string IngamePauseWhy();  // Warp2: "paused (wanted by: LP1 InterMission screen)" for the watchdog's log (game thread)
 bool IngameHintVisible();      // a hint card is on screen (LP2's message posts, [UI] NewHints)
 struct ImDrawList;
 void IngameHintFrame(ImDrawList* dl, float w, float h, float dt);  // ui_main.cpp UiDraw (no input capture)
@@ -42,6 +44,7 @@ bool IngameAlertDoor(const char* what, double v);
 // Action Report after a mission / chapter (ui_report.cpp; under [UI] NewPause)
 void ReportInstall();
 bool ReportVisible();
+void ReportLp1ClearHandled();  // Warp2: LP1's flow ended a clear without a load: don't reopen for it (game thread)
 void ReportGameThread();       // IngameGameThread
 bool ReportDoor(const char* what, double v);
 bool ReportDoorGet(const char* what, double* v);  // Results 2026-11-06: "rank" (0 S .. 4 D, -1), "state" (results flow)

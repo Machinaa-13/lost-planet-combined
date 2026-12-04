@@ -5,6 +5,8 @@
 #include "lp1_demo.h"
 #include "lp1_voice.h"
 #include "lp1_flow.h"
+#include "../dev/warp.h"   // Warp2 2026-12-03: WarpRequests (a warp the flow didn't make ends it)
+#include "../ui/ui_ingame.h"   // Warp2: ReportLp1ClearHandled
 #include <atomic>
 #include <intrin.h>
 #include <cstdint>
@@ -138,6 +140,7 @@ bool g_restart = false;    // Flow3: a mission restart: the stage is in already,
 double g_restartLoad = 0;  // Flow3: Lp1MissionLoadedAt() when the restart was asked (a new value = its load)
 std::string g_restartDemos;   // Flow3: the rows before the intermission ("d70000")
 int g_on = -1;
+unsigned g_warps = 0;      // Warp2 2026-12-03: WarpRequests() when the state began (a new one = a warp from elsewhere)
 
 double Now() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 
@@ -147,6 +150,7 @@ void Enter(St s, const char* why) {
     Log("lp1 flow: %s -> %s (%s; mission %d, intermission %d)", kName[(int)g_st], kName[(int)s], why, g_mission, g_imMission);
     g_st = s;
     g_t0 = Now();
+    g_warps = WarpRequests();   // Warp2: the flow's own loads (START, restart) are counted before this
     if (s == St::Intermission) {
         g_imUp = g_t0;
         g_startReq = false;
@@ -265,6 +269,19 @@ void Lp1FlowFrame() {
     const char* scene = CurrentScene();
     if (scene && !strcmp(scene, "aTitle")) { Log("lp1 flow: title is up: flow reset"); g_st = St::Idle; g_restart = false; return; }
     std::string stage = Lp1MissionStage();
+    // Warp2 2026-12-03: a warp the flow didn't ask for (the door, a scenario, our menus) ends the closing demos / the
+    // InterMission screen: the screen's pause (ui_ingame.cpp) must not stay over the warp's load, and the old mission's
+    // intermission must not come up over the new stage. Turbo2's bench: s111 clear -> InterMission 02 -> `warp lp1 223`.
+    if ((g_st == St::Demos || g_st == St::Intermission) && WarpRequests() != g_warps) {
+        Log("lp1 flow: a warp took over (%s, mission %d, intermission %d): flow ended, the screen closed",
+            g_st == St::Demos ? "closing demos" : "InterMission screen", g_mission, g_imMission);
+        if (g_st == St::Intermission) Lp1MusicFade(1.f);   // its theme (BGM00001) goes as at START
+        g_imSe.clear(); g_imSeNext = 0;
+        g_st = St::Idle;
+        g_restart = g_test = false;
+        ReportLp1ClearHandled();   // the cleared stage is still in for a frame or two: no second report over the warp
+        return;
+    }
     switch (g_st) {
     case St::Demos:
         if (in > 1.0 && !Lp1DemoBusy()) Enter(HasIntermission(g_imMission) ? St::Intermission : St::Loading, "closing demos done");
@@ -347,7 +364,21 @@ bool Lp1FlowRestartMission(int mission) {
 
 bool Lp1IntermissionTest(int mission) {
     std::lock_guard<std::mutex> l(g_m);
-    if (mission <= 0) { if (g_test) { g_st = St::Idle; g_test = false; Log("lp1 flow: test intermission closed"); } return true; }
+    if (mission <= 0) {
+        if (g_test) { g_st = St::Idle; g_test = false; Log("lp1 flow: test intermission closed"); }
+        else if (g_st == St::Intermission) {
+            // Warp2 2026-12-03: door `ui.intermission 0` used to answer "applied" and leave a real screen up (and the
+            // game paused under it): s111_clear_skip's and crash_warploop's clean-ups. Now it closes it: no START, no
+            // load; the cleared stage stays and plays on unpaused.
+            g_imSe.clear(); g_imSeNext = 0;
+            g_st = St::Idle;
+            g_restart = false;
+            Lp1MusicFade(1.f);
+            ReportLp1ClearHandled();   // the stage stays cleared: no second report for it
+            Log("lp1 flow: InterMission screen %d closed by the door (no START: no load, the stage plays on)", g_imMission);
+        }
+        return true;
+    }
     if (!HasIntermission(mission) || g_st != St::Idle) return false;
     g_test = true;
     g_mission = mission - 1;

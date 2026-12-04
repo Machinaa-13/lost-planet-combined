@@ -37,8 +37,17 @@ void WarpCancel();                                 // drops a queued request / s
 // a chapter end's NEXT LEVEL, a restart, a warp). A request taken then is held (state Loading, text "held: ...") and
 // runs once LP2 has been settled for 0.5 s: a requestArea mid-change gave the loading area the new area's numbers
 // (LP2's fatal "Failed open file ... rader_map_6_01.arc", notes\warp.md "Warp waits for LP2's area changes").
-struct WarpLp2Info { bool busy = false, settling = false, held = false, queued = false; double heldSeconds = 0; std::string why; };
+// Warp2 2026-12-03: pendingSeconds = how long sArea +0x3828 (the requested switch) has been set without running;
+// stuck = how many times the watchdog found it pending past [Debug] WarpStuckSeconds (30 s) since the last switch ran;
+// paused = LP2's pause (sPlanetMain mStatusFlag 0x1000 STA_PAUSE_NOW) is on now; stuckTotal / pauseRescues = since the
+// start: stuck checks, and pending switches freed from a pause (2 s grace).
+struct WarpLp2Info { bool busy = false, settling = false, held = false, queued = false, paused = false; double heldSeconds = 0, pendingSeconds = 0; int stuck = 0, stuckTotal = 0, pauseRescues = 0; std::string why; };
 WarpLp2Info WarpLp2();
+// Warp2 2026-12-03: a scene switch is requested (sArea +0x3828) and hasn't run yet. LP2 runs it only inside sArea's
+// update, which sPlanetArea::vfunc_06 0x0083C610 SKIPS while STA_PAUSE_NOW is set: a pause held over a pending switch
+// never ends the switch (the 2026-12-03 "warp never finishes" bug). ui_ingame.cpp lifts its pause while this is true.
+bool WarpSwitchPending();
+unsigned WarpRequests();   // Warp2: every accepted warp request counts one (lp1_flow: a warp it didn't make ends it)
 const std::vector<WarpLevel>& WarpLevels(bool withTests = false);  // stages.txt (LP2 prologue + LP1) then LP2 chapters
 
 // ---- start options (Relay 2026-11-02): applied to the next request made from the title screen

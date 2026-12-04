@@ -426,6 +426,13 @@ void ReportInstall() {  // [UI] ActionReport (default 1): 0 = LP2's own results 
     Log("report: action report %s ([UI] ActionReport)", g_on ? "on" : "off (LP2's results screens)");
 }
 bool ReportVisible() { return g_on && g_enabled && g_up; }
+// Warp2 2026-12-03 (game thread): LP1's flow ended a clear without loading the next mission (door `ui.intermission 0`
+// on a real screen, or a warp took over): the stage still reads "cleared", so without this the report reopened 0.2 s
+// later and stayed up over whatever came next (its NEXT then acted as an LP1 NEXT on an LP2 chapter end).
+void ReportLp1ClearHandled() {
+    g_wasCleared = true;
+    clearTick = 0;
+}
 
 void ReportGameThread() {  // dev\warp.cpp hkAreaMove via IngameGameThread
     if (!g_on) return;
