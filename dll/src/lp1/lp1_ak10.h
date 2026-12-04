@@ -20,5 +20,7 @@ int Lp1Ak10Units(void** out, int max);
 // Crumble2 2026-11-26: data = one of our LP1 Green Eye attack data blocks? *mask = its LP1 target word (bit 31 = it
 // damages a structure)
 bool Lp1Ak10DataMask(const void* data, unsigned* mask);
+// Squad12 2026-12-02: the Green Eye's stomp / landing volume (LP1 data 0x00CA4188): count so far and where the last was
+bool Lp1Ak10LastStomp(unsigned* seq, float pos[3]);
 
 namespace door { struct Json; Json Ak10Command(const std::vector<std::string>& args, const std::string& agent); }

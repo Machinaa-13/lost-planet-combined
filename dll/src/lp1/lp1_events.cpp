@@ -387,6 +387,7 @@ struct Npc {
     bool hasHome = false, wanderOn = false, wanderMoving = false;
     double wanderSince = 0;
     double turnBusyUntil = 0;    // Squad9 2026-11-29: LP1's act 0x1100 (turn to the move target) is busy until then
+    int patrol = 0;              // Squad12 2026-12-02: a member's CMD B 5 / 6 walk / run under way (0 = none)
 };
 std::vector<Npc> g_npcs;
 std::string g_npcStage;
@@ -491,7 +492,12 @@ bool NpcCond(Npc& n, unsigned c, unsigned b, unsigned v) {
 
 // Leader 2026-11-26: a later act of the leader ends his LP1 gesture (LP1: the next requestAction replaces it)
 void NpcEndGesture(Npc& n, const char* nm) {
-    if (!n.virt && n.handle >= 0 && Lp1LeaderGestureStep(n.handle) >= 0) Lp1LeaderGestureEnd(n.handle, nm);   // Squad8: members too
+    if (n.virt || n.handle < 0) return;
+    if (Lp1LeaderGestureStep(n.handle) >= 0) Lp1LeaderGestureEnd(n.handle, nm);   // Squad8: members too
+    // Squad12 2026-12-02: the body may have left act mode 2 already (GestureStep forgot the step) while the squad driver
+    // still holds the gesture (brain paused, no drive, no turn): a member then stood through its turn act and lost the
+    // split-up (SquadHandSignals=2). End that too (a no-op when no gesture is on).
+    else Lp1SquadGesture(n.handle, false, nm);
 }
 void NpcMoveTo(Npc& n, bool run) {
     char nm[64];
@@ -740,13 +746,33 @@ bool NpcCmd(Npc& n, unsigned cmd, unsigned b) {
     case 8: if ((t = Tab("npc_look8", b))) memcpy(n.look, t->data(), 12); return false;  // Script3 2026-11-03: LP1 0x00C72180 table
     case 0xB: if (n.leader && g_npcStage == "s223") return LeaderAct(n, b, nm);   // Gait 2026-11-08: requestAction(2, b)
         if (!n.virt && n.handle >= 0) {   // Sound8 2026-11-28: a member's act (2, b): LP1 uHm41 0x0082AC30's motion sounds
+            if (Lp1SquadBracing(n.handle)) return true;   // Squad12 2026-12-02: the stomp's brace runs: LP1's request waits (no motion, no sound)
+            // Squad12 2026-12-02: CMD B 5 / 6 = LP1 uHm41 act (2, 5) walk / (2, 6) run to the move target. The patrol until
+            // 13/1 (0x00C73378) says it every frame for 5 s (walk) or 2 s (run) after picking a point [0x1E..0x22], then ACT 0
+            // (stand). Ours ignored both: after the split-up the members stood still (MissionDiff: squad footsteps ~1/3 of
+            // LP1's, none after ~90 s; LP1 walks on to ~140 s). Start the move once; the ACT 0 that follows stops it.
+            if ((b == 5 || b == 6) && !n.leader) {
+                static int pat = GetPrivateProfileIntW(L"LP1Test", L"SquadPatrolWalk", 1, (g_gameDir + L"\\LPC.ini").c_str());
+                if (pat && n.patrol != (int)b && Lp1SquadMoveTo(n.handle, n.target, b == 6, nm)) {
+                    n.patrol = (int)b;
+                    Note("%s: patrol %s to %.0f %.0f %.0f (LP1 act (2, %d))", nm, b == 6 ? "run" : "walk", n.target[0], n.target[1], n.target[2], b);
+                }
+                return true;
+            }
             void Lp1UnitSfxSquadAct(int handle, unsigned act, const float* target);
             Lp1UnitSfxSquadAct(n.handle, ((b & 0xFF) << 8) | 2, nullptr);
             // Squad8 2026-11-28: and LP1's hand-signal motion (lp1_leadermot.cpp StepMember: uHm41 0x0082AC30's steps
             // 0x10..0x16 on LP1's hm04 list); the script waits while 0x12 / 0x13 / 0x14 / 0x16 are busy, as for the leader
-            static int hs = GetPrivateProfileIntW(L"LP1Test", L"SquadHandSignals", 1, (g_gameDir + L"\\LPC.ini").c_str());
-            // 1 = the signals 0x11..0x16; 2 = also 0x10's random idle (it pauses the brain while it plays: s223_squad_no_teleport lost a member)
-            if (b >= (hs >= 2 ? 0x10u : 0x11u) && b <= 0x16 && hs && Lp1LeaderMotOn()) {
+            static int hs = GetPrivateProfileIntW(L"LP1Test", L"SquadHandSignals", 2, (g_gameDir + L"\\LPC.ini").c_str());
+            // 1 = the signals 0x11..0x16; 2 (default since Squad12) = also 0x10's random idle 0x310..0x314 (LP1 x shot: the two
+            // men at the lock door stand relaxed, gun low, in it). Squad8's "lost a member" with 2 = the two fixes below
+            // (gesture only on an awake body; NpcEndGesture ends a gesture whose step was already forgotten).
+            // Squad12 2026-12-02: only on an awake body. s223's members 1 / 2 say CMD B 0x10 from the load on (0x00C72338),
+            // before LP2 sets their units up; a gesture then paused the sleeping brain, the unit never set itself up (act
+            // 0xFFFF, not drawn: the two men at the lock door were missing) and the request repeated every 0.25 s.
+            Lp1SquadMember sm;
+            bool bodyUp = Lp1SquadGet(n.handle, &sm) && sm.awake && sm.alive;
+            if (bodyUp && b >= (hs >= 2 ? 0x10u : 0x11u) && b <= 0x16 && hs && Lp1LeaderMotOn()) {
                 bool busyKind = b == 0x12 || b == 0x13 || b == 0x14 || b == 0x16;
                 if (Lp1LeaderGestureStep(n.handle) == (int)b) { if (busyKind) NpcWaitGesture(n); }
                 else if (Lp1LeaderGesture(n.handle, (int)b, nullptr, nm)) {
@@ -904,6 +930,10 @@ void NpcStep(Npc& n, float dt30) {
         case 9:                             // ACT (action request; one update). 0x25xx: the leader's climb / run to
             fr.pc++;                        // its move target (0x00C71938 ACT 2500/2600/2800): a blocking move here
             NpcEndGesture(n, nm);           // Leader 2026-11-26: a new act ends the leader's LP1 gesture (ACT 0 = stand)
+            if (n.patrol && !n.virt && n.handle >= 0) {   // Squad12 2026-12-02: the patrol leg's time is up (LP1: ACT 0 = stand)
+                n.patrol = 0;
+                if (a[0] == 0) Lp1SquadSetMode(n.handle, kLp1SquadHold, nm);
+            }
             if (!n.virt && n.handle >= 0) {   // Sound8 2026-11-28: the LP1 motion sounds of a turn / ledge drop (lp1_unitsfx.cpp)
                 void Lp1UnitSfxSquadAct(int handle, unsigned act, const float* target);
                 Lp1UnitSfxSquadAct(n.handle, a[0], Lp1SquadFighting(n.handle) ? nullptr : n.target);   // a fight's turn: to the target

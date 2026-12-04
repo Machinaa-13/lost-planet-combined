@@ -19,6 +19,7 @@
 #include "../door/json.h"
 #include "mission.h"
 #include "lp1_squad.h"
+#include "lp1_ak10.h"   // Squad12 2026-12-02: Lp1Ak10LastStomp
 #include "lp1_squadnav.h"  // Squad3 2026-11-24: walk paths for scripted moves
 #include "lp1_grapple.h"   // Squad2 2026-11-08: grapple spots (a goal up a ledge: run to the spot's foot, wire to its rim)
 #include "../ui/enemy_names.h"   // Squad4 2026-11-24: the target's class (LP1 life) for the squad's LP1 rounds
@@ -211,6 +212,11 @@ struct Member {
     bool vsMoving = false;
     double vsLegAt = 0;
     float slide = 0.f;                       // Squad5 2026-11-25: walk speed (cm/s) we move it at ourselves (0 = its acts move it)
+    // Squad12 2026-12-02: the squad VS's LP1 fight after 13/26 (VsFightFrame)
+    bool vf = false;                         // started
+    int vfStep = 0, vfPhase = 0, vfRounds = 0; // program step, phase in it, uVs04's strafe rounds left
+    double vfUntil = 0, vfLog = 0;
+    unsigned vfShots = 0;
     double stuckSince = 0;                   // Squad3 2026-11-24: blocked since (the fallback)
     bool holdAfterJump = false;              // Squad9 2026-11-29: a script jump from Hold: hold where it lands
     double settleUntil = 0;                  // Squad3 2026-11-24: stopping after a move, brain back after
@@ -228,6 +234,9 @@ struct Member {
     float kinPos[2] = {};
     bool kinSet = false;
     unsigned fireSkips = 0;                  // fire calls held back by LP1's gun cycle (SquadFireCycle)
+    bool bracing = false, braceFaced = false; // Squad12 2026-12-02: the brace from the Green Eye's stomp (StompBrace)
+    double braceAt = 0;
+    float braceYaw = 0.f;
 };
 std::recursive_mutex g_lock;
 std::vector<Member> g_m;
@@ -673,6 +682,107 @@ const VsRoute kVsRoutes[] = {
     {7, {{689.f, 1722.f, -53411.f}, false}, {{{670.f, 67.f, -50647.f}, true}, {{3184.f, 56.f, -51500.f}, false}}, 0.f, 150.f, 10.f},  // uVs04
 };
 int g_vsRoute = 1;   // [LP1Test] SquadVsRoute
+// Squad12 2026-12-02 (parity s223-SQ13): the squad VS's own fight after 13/26 (LP1 work\scratch\squad3\vs_scripts.txt;
+// points: cThinkNpcVs08::vfunc_22 0x006E2930 constants; same teleport tour LP1x / ours, work\scratch\squad12\end_tour1\).
+// LP1 uVs08 (0x00C74F60): search + pick the Akrid in target slot 3, then per step: move target = point[reg1] (cmd 0xB),
+// ACTW 0x1B00 (dash there), hold reg2 frames (C74C90: firing slots 0 + 1 aimed +500 cm unless cond 3; C74C30: not),
+// ACT 0x8400, then stand reg2' frames (C74DB0 firing / C74DEC not). Intro 4, 8, 6, 7, 4, then 5, 6, 5, 4 forever. LP1x:
+// dashes across the hall x 539..4611 every 3-6 s. LP1 uVs04 (0x00C74A30): pick, fire, 30 frames walking back from the
+// target (cThink cmd 0x60000002 0x800 = 180 deg off the line to it), then 2-4 rounds of (fire, 10 frames back, fire,
+// 10 frames to the side 90 / 270 deg at random), ACT 0xB00; forever. LP1x: walks in an ~8 m patch facing Green Eye.
+// Ours handed both back to LP2's VS brain: uVs04 stood, uVs08 stood 15 s then went off west.
+int g_vsFight = -1;   // [LP1Test] SquadVsFight
+void StartMove(Member& m, const float goal[3], bool run);
+struct VfStep { int pt; int hold; bool holdFire; int stand; bool standFire; };
+const float kVs08Pts[9][3] = {{254, 1721, -53100}, {1500, 69, -49606}, {2510, 63, -49235}, {2600, 63, -52000},
+                              {100, 90, -48800}, {3000, 90, -48800}, {5500, 90, -48800}, {1800, 56, -50000}, {4000, 56, -50000}};
+const VfStep kVs08Intro[] = {{4, 40, false, 10, false}, {8, 40, false, 5, true}, {6, 50, false, 120, true}, {7, 60, true, 50, false},
+                             {4, 40, false, 10, true}};
+const VfStep kVs08Loop[] = {{5, 40, true, 90, true}, {6, 50, true, 90, true}, {5, 40, true, 60, true}, {4, 60, true, 90, true}};
+void VsFire(Member& m, u8* tgt) {   // LP1 C74BE0: aim +500 cm, fire slot 0, aim +500 cm, fire slot 1 (the gun's own cycle gates it)
+    float t[3];
+    if (!tgt || !Pos(tgt, t) || !m.pausedThink) return;
+    float aim[4] = {t[0], t[1] + 500.f, t[2], 0.f};
+    for (int i = 0; i < 4; i++) Wr(m.unit + 0x1600 + i * 4, aim[i]);
+    for (int s = 0; s < 2; s++) for (int i = 0; i < 4; i++) Wr(m.unit + 0x1480 + s * 0x10 + i * 4, aim[i]);
+    for (int s = 0; s < 2; s++) {
+        unsigned char before = 0, after = 0;
+        Rd(m.unit + 0x1643, &before);
+        if (SafeFire(m.pausedThink, m.unit, s)) { Rd(m.unit + 0x1643, &after); if ((after & ~before) & (1 << s)) m.vfShots++; }
+    }
+}
+// one frame of the fight; true = it owns the VS this frame
+bool VsFightFrame(Member& m, float dt, double now) {
+    if (g_vsFight < 0) g_vsFight = GetPrivateProfileIntW(L"LP1Test", L"SquadVsFight", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    if (!g_vsFight || (m.recordId != 5 && m.recordId != 7)) return false;
+    float p[3];
+    if (!Pos(m.unit, p)) return false;
+    u8* tgt = FindAkrid(p, 10000.f);
+    if (!m.vf) {
+        m.vf = true; m.vfStep = 0; m.vfPhase = 0; m.vfUntil = 0; m.vsMoving = false;
+        PauseBrain(m);
+        WeaponTick(m.unit);
+        Event("VS #%d (LP1 %s): 13/26: LP1's fight program starts (target %p)", m.recordId, m.recordId == 5 ? "uVs08" : "uVs04", tgt);
+    }
+    if (!m.driving) PauseBrain(m);
+    WeaponTick(m.unit);
+    float t[3] = {};
+    bool hasT = tgt && Pos(tgt, t);
+    float toT = hasT ? atan2f(t[0] - p[0], t[2] - p[2]) * 180.f / kPi : YawOf(m.unit);
+    if (m.recordId == 5) {   // uVs08: dash / hold / stand over its points
+        const int nIntro = (int)(sizeof(kVs08Intro) / sizeof(kVs08Intro[0])), nLoop = (int)(sizeof(kVs08Loop) / sizeof(kVs08Loop[0]));
+        const VfStep& st = m.vfStep < nIntro ? kVs08Intro[m.vfStep] : kVs08Loop[(m.vfStep - nIntro) % nLoop];
+        if (m.vfPhase == 0) {   // ACTW 0x1B00: the dash
+            if (!m.vsMoving) {
+                m.slide = 900.f; m.straight = m.kinematic = true; m.kinSet = false; m.arriveR = 150.f;
+                StartMove(m, kVs08Pts[st.pt], true);
+                m.pathTried = false; m.vsMoving = true; m.vfUntil = now + 6.0;
+            }
+            int r = DriveStep(m, dt, now);
+            if (r == 1 || r == 2 || now > m.vfUntil) {
+                m.vsMoving = false; m.straight = m.kinematic = false; m.arriveR = 0.f; m.slide = 0.f;
+                SafeReq(m.unit, 0, 0);
+                m.vfPhase = 1; m.vfUntil = now + st.hold / 30.0;
+            }
+        } else {
+            TurnToward(m, toT, dt, 180.f);
+            bool fire = m.vfPhase == 1 ? st.holdFire : st.standFire;
+            if (fire && hasT) VsFire(m, tgt);
+            if (now >= m.vfUntil) {
+                if (m.vfPhase == 1) { m.vfPhase = 2; m.vfUntil = now + st.stand / 30.0; }   // ACT 0x8400, then stand
+                else { m.vfPhase = 0; m.vfStep++; }
+            }
+        }
+    } else {   // uVs04: strafe segments facing the target
+        // phase 0 = 30 frames back; then rounds: 1 = 10 back, 2 = 10 to the side; 3 = end (ACT 0xB00) -> 0
+        if (now >= m.vfUntil) {
+            if (m.vfPhase == 0 && m.vfUntil > 0) { m.vfPhase = 1; m.vfRounds = 2 + rand() % 3; }
+            else if (m.vfPhase == 1) m.vfPhase = 2;
+            else if (m.vfPhase == 2) { m.vfPhase = --m.vfRounds > 0 ? 1 : 3; }
+            else if (m.vfPhase == 3) m.vfPhase = 0;
+            float seg = m.vfPhase == 0 ? 1.0f : m.vfPhase == 3 ? 0.5f : 0.333f;
+            m.vfUntil = now + seg;
+            float dir = toT + 180.f;   // 0x800: away from the target
+            if (m.vfPhase == 2) dir = toT + ((rand() & 1) ? 90.f : 270.f);
+            if (m.vfPhase == 3) { m.vsMoving = false; SafeReq(m.unit, 0, 0); }
+            else {
+                float r = dir * kPi / 180.f, d = 150.f * seg;
+                float g[3] = {p[0] + sinf(r) * d, p[1], p[2] + cosf(r) * d};
+                m.slide = 150.f; m.straight = m.kinematic = true; m.kinSet = false; m.arriveR = 20.f;
+                StartMove(m, g, false);
+                m.pathTried = false; m.vsMoving = true;
+            }
+            if (hasT) VsFire(m, tgt);   // C74990 at each segment's start
+        }
+        if (m.vsMoving) { int r = DriveStep(m, dt, now); if (r == 1 || r == 2) m.vsMoving = false; }
+        TurnToward(m, toT, dt, 180.f);
+    }
+    if (now - m.vfLog > 10.0) {
+        m.vfLog = now;
+        Event("VS #%d fight: step %d phase %d at %.0f %.0f %.0f, %u shots", m.recordId, m.vfStep, m.vfPhase, p[0], p[1], p[2], m.vfShots);
+    }
+    return true;
+}
 void StartMove(Member& m, const float goal[3], bool run);
 void VsFrame(Member& m, float dt, double now) {
     if (!g_vsRoute || g_stage != "s223") return;
@@ -697,6 +807,7 @@ void VsFrame(Member& m, float dt, double now) {
         Event("VS #%d (LP1 %s) %s to %.0f %.0f %.0f (LP1 cThinkNpcVs script, %s)", m.recordId, m.recordId == 5 ? "uVs08" : "uVs04",
               l.run ? "runs" : "walks", l.p[0], l.p[1], l.p[2], m.vsLeg == 1 ? "13/21" : "13/8: moving to intercept");
     }
+    if (m.vsLeg >= 2 && Lp1MissionTest(13, 26) && VsFightFrame(m, dt, now)) return;   // Squad12 2026-12-02: LP1's fight after 13/26
     if (!m.vsMoving) return;
     int s = DriveStep(m, dt, now);
     // blocked (often by the other VS on the same way): keep at it for up to 25 s per leg, planning again each time
@@ -1068,6 +1179,7 @@ bool VsHoldFrame(Member& m) {
     return true;
 }
 
+bool BraceFrame(Member& m, double now);   // Squad12 2026-12-02 (below)
 void MemberFrame(Member& m, u8* me, float dt, double now) {
     if (!Present(m)) { m.driving = false; m.pausedThink = nullptr; return; }
     if (m.vs && VsHoldFrame(m)) return;   // Squad7 2026-11-28: LP1's 200 m set-up rule
@@ -1088,6 +1200,7 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     if (m.vs) { if (Awake(m)) VsFrame(m, dt, now); return; }   // Squad3 2026-11-24: the squad VS's LP1 route, else its brain
     if (!Awake(m)) return;
     if (m.driving) WeaponTick(m.unit);   // Squad3 2026-11-24: the paused brain's weapon tick
+    if (BraceFrame(m, now)) return;      // Squad12 2026-12-02: the stomp's brace plays
     if (m.gesture) return;               // Leader 2026-11-26: LP1's act (2, n) plays; no drive, no hold-return
     if (m.anchoring) {
         int r = AnchorStep(m, now);
@@ -1262,6 +1375,60 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
     GetPrivateProfileStringW(L"LP1Test", L"SquadMode", L"hold", b, 32, ini.c_str());
     g_defaultMode = !_wcsicmp(b, L"free") ? kLp1SquadFree : !_wcsicmp(b, L"follow") ? kLp1SquadFollow : kLp1SquadHold;
 }
+// Squad12 2026-12-02 (parity s223-SQ22): the squad braces from the Green Eye's stomp. Real LP1 (LP1x, Frida
+// work-Squad12\tools\frida\lp1_acttrace.py on s223's group-100 wake): the landing stomp's volume (data 0x00CA4188:
+// kind 0x01000131, damage 3, radius +0x2C = 30000 cm) gives every thinking human its hit record (+0x10EC); each
+// troop's cThinkNpc::vfunc_11 0x006DFE70 sees it and cThink::vfunc_12 0x006C6C00 requests the reaction act (3, 0x0D)
+// (uHuman::vfunc_528 0x0083B0E0: turn along the push, from the Green Eye to the unit, play 0x20 / 0x81). All six
+// group-100 uHm41 at 28-38 m (and you) in one frame ~4 s after the wake; member 2's "come here" stops ~3.4 s. Ours: the
+// same stomp (lp1_ak10.cpp Stomp) braces you (LP2's twin uHuman::vfunc_621 0x00C515A0 = LP2 act (3, 0x13), motion 0x31C)
+// but not the squad: our driver holds their brains paused. So here: every awake squad human within the volume's
+// 300 m gets LP2's (3, 0x13), faces along the push, and the driver / its gestures wait until the act is over.
+// [LP1Test] SquadStompBrace=1 (0 = off).
+int g_stompBrace = -1;
+unsigned g_stompSeen = 0, g_braces = 0;
+void StompBrace(double now) {
+    if (g_stompBrace < 0) g_stompBrace = GetPrivateProfileIntW(L"LP1Test", L"SquadStompBrace", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    unsigned seq = 0;
+    float sp[3] = {};
+    if (!Lp1Ak10LastStomp(&seq, sp) || seq == g_stompSeen) return;
+    g_stompSeen = seq;
+    if (!g_stompBrace) return;
+    for (auto& m : g_m) {
+        if (m.vs || !Present(m) || !Awake(m) || m.anchoring || m.bracing) continue;
+        float life = 1.f, p[3] = {};
+        if ((LifeOf(m, &life) && life <= 0.f) || !Pos(m.unit, p)) continue;
+        float dx = p[0] - sp[0], dy = p[1] - sp[1], dz = p[2] - sp[2];
+        if (dx * dx + dy * dy + dz * dz > 30000.f * 30000.f) continue;   // LP1 data +0x2C
+        if (!SafeReq(m.unit, 3, 0x13)) continue;
+        m.bracing = true;
+        m.braceFaced = false;
+        m.braceAt = now;
+        m.braceYaw = atan2f(dx, dz) * 180.f / kPi;   // along the push (LP1: the unit turns to its pos + the hit's direction)
+        g_braces++;
+        Event("member #%d braces from the Green Eye's stomp %.0f m away (LP1 act (3, 0x0D) = LP2 (3, 0x13))", m.recordId,
+              sqrtf(dx * dx + dy * dy + dz * dz) / 100.f);
+    }
+}
+// true while the brace runs: no drive, no hold-return, no gesture (MemberFrame returns)
+float IniF(const wchar_t* key, float def);   // below
+bool BraceFrame(Member& m, double now) {
+    if (!m.bracing) return false;
+    unsigned short act = 0;
+    Rd(m.unit + 0xB78, &act);
+    bool in = act == 0x1303;
+    if (in && !m.braceFaced) { m.braceFaced = SafeEuler(m.unit, m.braceYaw * kPi / 180.f); }
+    // LP2 ends its brace when the brain sees motion 0x31C end (a member with a running brain: 1.89 s); ours are paused,
+    // so the act is ended here after that time (LP1: member 2's wave stops ~3.4 s = one 1.33 s cycle + ~2 s of brace)
+    static float braceSec = IniF(L"SquadStompBraceSeconds", 1.9f);
+    if (in && now - m.braceAt >= braceSec) { SafeReq(m.unit, 0, 0); in = false; }
+    if ((!in && now - m.braceAt > 0.3) || now - m.braceAt > 6.0) {
+        m.bracing = false;
+        Event("member #%d brace over after %.2f s", m.recordId, now - m.braceAt);
+        return false;
+    }
+    return true;
+}
 void OnLoad(const char* stage) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     for (auto& m : g_m) m.driving = false;
@@ -1278,6 +1445,7 @@ void OnLoad(const char* stage) {
     g_trailCount = g_trailHead = g_steady = 0;
     g_tgtLife.clear();   // Squad3 2026-11-24
     g_tpFallback = g_jumps = g_paths = g_fallbacks = 0;
+    Lp1Ak10LastStomp(&g_stompSeen, nullptr);   // Squad12 2026-12-02: only stomps of this load
     // Squad7 2026-11-28: the squad VS's 200 m hold starts at the load (before the opening cut-scenes freeze the world and
     // before its first frames could set it up); the first frame releases it if you are already near
     Scan();
@@ -1309,6 +1477,7 @@ void OnFrame(const char*, double now, float dt) {
     else for (auto& m : g_m) if (m.unit && !Alive(m.unit)) { Scan(); break; }
     u8* me = Me();
     if (me) SampleTrail(me, now);
+    StompBrace(now);   // Squad12 2026-12-02
     for (auto& m : g_m) MemberFrame(m, me, dt, now);
     FightDamage(now);   // Squad3 2026-11-24
 }
@@ -1477,6 +1646,12 @@ bool Lp1SquadSetMode(int h, int mode, const char* who) {
 }
 // Leader 2026-11-26: an LP1 gesture (the leader's act (2, n), lp1_leadermot.cpp) owns the body: brain paused, no drive.
 // Off: stand (act 0), the brain back, hold where it is now.
+// Squad12 2026-12-02: a member's stomp brace (3, 0x13) is playing (lp1_events.cpp holds its gestures back meanwhile)
+bool Lp1SquadBracing(int h) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Member* m = g_active ? At(h) : nullptr;
+    return m && m->bracing;
+}
 bool Lp1SquadGesture(int h, bool on, const char* who) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Member* m = g_active ? At(h) : nullptr;
@@ -1484,6 +1659,7 @@ bool Lp1SquadGesture(int h, bool on, const char* who) {
     if (on == m->gesture) return true;
     if (on) {
         if (m->anchoring) return false;
+        if (!Awake(*m)) return false;   // Squad12 2026-12-02: pausing a brain before LP2 set the unit up left it unset (act 0xFFFF, undrawn)
         PauseBrain(*m);
         m->gesture = true;
         m->path.clear();
@@ -1674,7 +1850,7 @@ Json Lp1SquadJson() {
     o["brainsHandedOut"] = (int)g_subs;
     o["nav"] = Lp1SquadNavStatus();   // Squad3 2026-11-24
     o["teleportsOurs"] = (int)g_tpFallback; o["jumps"] = (int)g_jumps; o["paths"] = (int)g_paths;
-    o["stuckTeleport"] = g_stuckTp; o["damageScale"] = g_dmgScale; o["damageLp1"] = g_dmgLp1; o["lp1Rounds"] = (int)g_lp1Rounds; o["fallbacks"] = (int)g_fallbacks;
+    o["stuckTeleport"] = g_stuckTp; o["damageScale"] = g_dmgScale; o["damageLp1"] = g_dmgLp1; o["lp1Rounds"] = (int)g_lp1Rounds; o["fallbacks"] = (int)g_fallbacks; o["stompBraces"] = (int)g_braces;   // Squad12 2026-12-02
     o["fireCycle"] = g_fireCycle; o["vsRange"] = g_vsRange; o["vsHolds"] = (int)g_vsHolds; o["vsReleases"] = (int)g_vsReleases;   // Squad7 2026-11-28
     o["demoWait"] = g_demoWait; o["demoFrames"] = (int)g_demoFrames;
     Json arr = Json::Array();

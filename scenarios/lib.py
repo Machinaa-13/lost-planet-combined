@@ -302,8 +302,17 @@ class S:
         return r
 
     def events(self, since, kind=None):
-        return self._gt(door.events(since, kind, instance=self.copy, agent=self.agent).get("events", [])) \
-            if self.speed != 1.0 else door.events(since, kind, instance=self.copy, agent=self.agent).get("events", [])
+        # Squad13 2026-12-03: with `since` the door returns at most 200 events per call (oldest first, "more" / "next");
+        # read every page. Only the first 200 came back before: s223_ge_moves lost its turn lines (logged after 200
+        # earlier lp1_log lines once the squad patrols / braces logged more) and failed the train.
+        r = door.events(since, kind, instance=self.copy, agent=self.agent)
+        ev = list(r.get("events", []))
+        pages = 0
+        while since is not None and r.get("more") and r.get("next") is not None and pages < 200:
+            pages += 1
+            r = door.events(r["next"], kind, instance=self.copy, agent=self.agent)
+            ev += r.get("events", [])
+        return self._gt(ev) if self.speed != 1.0 else ev
 
     def snap(self, name, *targets):
         return door.snap(name, list(targets), instance=self.copy, agent=self.agent)

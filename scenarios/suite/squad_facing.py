@@ -44,16 +44,18 @@ def run(s):
         elif d.get("state") in (None, "idle"):
             break
         s.sleep(0.5)
-    s.ok("mission", "squad", "wake", "#2")
+    # Squad12 2026-12-02: member #3, not #2: #2's LP1 script now holds it in its (2, 0x10) idle at the lock door every frame
+    # (SquadHandSignals=2) and takes it back from a door move; #3's script only says ACT 0 there
+    s.ok("mission", "squad", "wake", "#3")
     s.sleep(1.0)
-    m = member(s, 2)
-    s.check("member #2 is there and awake", m.get("present") and m.get("awake"), m=m.get("pos"))
+    m = member(s, 3)
+    s.check("member #3 is there and awake", m.get("present") and m.get("awake"), m=m.get("pos"))
     if not m.get("awake"):
         return
     # Squad3 2026-11-24: member #2 spawns between the closed lock door (z -50290) and a wall 1.1 m north of it: the run
     # north was into that wall (it only passed through the stuck teleport, off by default now). Put it on the long
     # straight walkway south of the door (the player's h4..h9 tour line) and run 9 m south and back there.
-    s.ok("mission", "squad", "tp", "#2", "17448", "1490", "-51200", "180")
+    s.ok("mission", "squad", "tp", "#3", "17448", "1490", "-51200", "180")
     s.sleep(1.0)
     p0 = [17448.0, 1490.0, -51200.0]
     s.teleport(p0[0], p0[1] + 30, p0[2] + 400, settle=1.0)   # behind its run, on the same walkway
@@ -70,7 +72,7 @@ def run(s):
     bodies = []
     for leg, dz in ((1, -900.0), (2, 900.0)):   # run 9 m one way, then back (Squad3 2026-11-24: south first)
         goal = (p0[0], p0[1], p0[2] + dz if leg == 1 else p0[2])
-        s.ok("mission", "squad", "move", "#2", "%.0f" % goal[0], "%.0f" % goal[1], "%.0f" % goal[2])
+        s.ok("mission", "squad", "move", "#3", "%.0f" % goal[0], "%.0f" % goal[1], "%.0f" % goal[2])
         last = None
         for t, v in s.sample(lambda: s.call("units", "--kind", "H", "--class", "uHm41", "--near", "30", "--limit", "0",
                                             "--fields", "mQuat,mShootTargetPos").get("units", []), 3.5, every=0.15):

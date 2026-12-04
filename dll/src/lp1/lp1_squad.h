@@ -54,6 +54,7 @@ bool Lp1SquadTeleport(int handle, const float pos[3], float yawDeg, const char* 
 bool Lp1SquadDespawn(int handle, const char* who);                      // remove this member's unit
 bool Lp1SquadWake(int handle, const char* who);                         // wake its group (Lp1MissionWake)
 bool Lp1SquadGesture(int handle, bool on, const char* who);             // Leader 2026-11-26: an LP1 gesture owns the body (lp1_leadermot.cpp)
+bool Lp1SquadBracing(int handle);                                       // Squad12 2026-12-02: the Green Eye stomp's brace (3, 0x13) plays
 bool Lp1SquadGrappleTo(int handle, const float target[3], float aimUpCm, const char* who);   // Squad8 2026-11-28: LP1 ACT 0x2500: wire from here at target + aimUp, climb over where it hits; then Hold (Move until up)
 
 // ---- fights (Squad3 2026-11-24): LP1's squad fights are their think scripts (lp1_events.cpp runs them); these carry

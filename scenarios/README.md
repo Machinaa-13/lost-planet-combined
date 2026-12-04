@@ -53,6 +53,9 @@ LP1 stages also for the mission's checkpoint teleport + 2 s, else your teleport 
 `events(since)`, `snap(name, *targets)` / `diff(name, tol)`, `sample(fn, seconds)`, `number(name, v, unit)`,
 `check(name, cond, **details)`. Door features they use: `notes\door.md` ("Reads by field name ...", "Time control",
 "wait").
+`events(since, kind)` returns every matching event since `since` (Squad13 2026-12-03: it reads all of the door's
+200-event pages; before, only the first 200 came back, and a scenario reading late log lines after a busy stretch lost
+them: s223_ge_moves' Green Eye turn lines once the squad logged more, train 20261203-123409).
 
 ## LP1 warps: a mission start, never an inherited checkpoint (Runner, 2026-11-28)
 

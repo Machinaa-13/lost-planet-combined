@@ -93,6 +93,12 @@ def parse_views(path, stage):
             steps += default_tour(stage)
         elif c == "kill":
             steps.append(("kill", p[1:]))
+        elif c == "board":   # board [x y z]: board the VS there (default s223's bay uVs00) as a player would (Squad12 2026-12-02)
+            steps.append(("board", [float(v) for v in p[1:4]] if len(p) > 3 else None))
+        elif c == "hint":    # hint: close an LP1 hint page if one is up (Squad12)
+            steps.append(("hint", None))
+        elif c == "waitflag":   # waitflag <kind> <no> [timeout s]: wait until that mission flag is set (Squad12)
+            steps.append(("waitflag", [int(p[1], 0), int(p[2], 0), float(p[3]) if len(p) > 3 else 60.0]))
         elif c == "walk":   # walk <name> sx sy sz tx ty tz [seconds]: teleport to s, then run on foot to t (Mirror 2026-11-08)
             steps.append(("walk", p[1], [float(v) for v in p[2:8]], float(p[8]) if len(p) > 8 else 12.0))
         else:
@@ -192,6 +198,13 @@ class Ours:
         seq = self.seq = self.c("events", "seq")["next"]   # events from before the warp on: the stage's own start
         self.buf, self.lost = [], None
         self.log0 = os.path.getsize(self.logpath()) if os.path.exists(self.logpath()) else 0
+        # Squad12 2026-12-02: a mission start, not LP1's checkpoint Retry. A plain warp to the LP1 stage the copy is already
+        # on reloads its checkpoint, and groups awake at that checkpoint are not made again (Runner 2026-11-28): a second
+        # s223 tour on the same copy had no group-100 squad at all.
+        try:
+            self.c("mission", "fresh")
+        except Exception:  # noqa  (builds without it)
+            pass
         a = self.c("warp", "lp1", stage[1:])
         if not a.get("ok"):
             raise RuntimeError("ours: warp: %s" % a)
@@ -346,6 +359,49 @@ class Ours:
             self.c("write", "dev.turn", 0)
         return {"reached": best < 110, "closest_cm": round(best), "end": p, "seconds": round(el(), 1)}
 
+    # Squad12 2026-12-02: VS boarding and flag waits (s223's end: board -> gate 13/8 -> h23 13/19 -> 11/5 -> 13/26).
+    # Boarding as a keyboard player (End0): stand behind the VS (its ride point) and hold LP2's action key Q (dev.keys
+    # 128); the door's `mission board` alone can't (LP2's ride task waits for the controller's item post).
+    def board(self, at=None):
+        v = at or [715.0, 2198.0, -55034.0]
+        self.hint()
+        self.c("teleport", v[0], v[1] + 40, v[2] - 170)
+        self.gsleep(1.5)
+        got = False
+        self.c("write", "dev.keys", "128")
+        try:
+            t0 = time.time()
+            while time.time() - t0 < 6 and not got:
+                time.sleep(0.3)
+                try:
+                    got = str(self.c("read", "player").get("class", "")).startswith("uVs")
+                except Exception:  # noqa
+                    pass
+        finally:
+            self.c("write", "dev.keys", "0")
+        self.gsleep(1.0)
+        self.hint()
+        return {"ok": got}
+
+    def hint(self):
+        try:
+            if int(D.call("read", "lp1.hintState", instance=self.copy, agent=AGENT).get("value", 0)) == 2:
+                D.call("write", "lp1.hintClose", "1", instance=self.copy, agent=AGENT)
+                self.gsleep(0.5)
+        except Exception:  # noqa
+            pass
+
+    def waitflag(self, kind, no, timeout):
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            self.hint()
+            self.drain()
+            if any(e.get("kind") == "lp1_flag" and e.get("fkind") == kind and e.get("no") == no and e.get("value") == 1
+                   for e in self.buf):
+                return True
+            time.sleep(0.5)
+        return False
+
     def kill(self, args):
         if args[0] == "group":
             return self.c("mission", "kill", args[1])
@@ -460,6 +516,44 @@ class Lp1:
             L.call("hold", "0x11", 0)
         return {"reached": best < 110, "closest_cm": round(best), "end": p, "seconds": round(time.time() - t0, 1)}
 
+    # Squad12 2026-12-02: VS boarding as End0's lp1_board.py (stand 3 m beside the VS facing it, E), hint pages with Enter,
+    # flag waits on the door's events
+    def board(self, at=None):
+        L.guard()
+        L.call("energy", "on")   # End0: an empty T-ENG throws you out of the VS, and on foot after 13/8 you die at once
+        vs = [u for u in L.call("units", "--kind", "V", "--limit", "10").get("units", []) if u["class"] == "uVs00"]
+        p = list(at) if at else (vs[0]["pos"] if vs else [715.0, 2198.0, -55034.0])
+        for off in ((0, 300), (300, 0), (-300, 0), (0, -300)):
+            sx, sz = p[0] + off[0], p[2] + off[1]
+            face = math.degrees(math.atan2(p[0] - sx, p[2] - sz))
+            L.call("teleport", sx, p[1] + 20, sz, face)
+            time.sleep(0.6)
+            L.call("face", face, "reset")
+            for _ in range(6):
+                L.call("key", "0x12", 6)
+                time.sleep(0.7)
+                if str(L.status().get("player", {}).get("class", "")).startswith("uVs"):
+                    time.sleep(1.0)
+                    self.hint()
+                    return {"ok": True}
+        return {"ok": False}
+
+    def hint(self):
+        ln = [x for x in L.call("lines").get("lines", []) if x.get("line") == 3]
+        if ln and ln[0].get("paused"):
+            L.call("key", "0x1C", 6)
+            time.sleep(1.0)
+
+    def waitflag(self, kind, no, timeout):
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            self.hint()
+            ev = L.call("events", "since", self.seq, "--kind", "lp1_flag", "--limit", "5000").get("events", [])
+            if any(e.get("fkind") == kind and e.get("no") == no and e.get("value") == 1 for e in ev):
+                return True
+            time.sleep(0.5)
+        return False
+
     def kill(self, args):
         return L.call("kill", *args)
 
@@ -514,6 +608,15 @@ def run_side(side, stage, steps, outdir, settle):
         elif k == "kill":
             side.kill(st[1])
             gsleep(settle)
+        elif k == "board":   # Squad12 2026-12-02
+            res.setdefault("boards", []).append(side.board(st[1]))
+            gsleep(settle)
+        elif k == "hint":
+            side.hint()
+        elif k == "waitflag":
+            t1 = time.time()
+            ok = side.waitflag(*st[1])
+            res.setdefault("waitflags", []).append({"flag": st[1][:2], "ok": ok, "waited": round(time.time() - t1, 1)})
         elif k == "walk":
             try:
                 res.setdefault("walks", {})[st[1]] = dict(side.walk(st[2][:3], st[2][3:6], st[3]), start=st[2][:3], target=st[2][3:6])

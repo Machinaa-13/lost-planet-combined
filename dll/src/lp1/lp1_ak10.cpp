@@ -735,12 +735,16 @@ void LungeStagger(Unit& s, float radius = -1.f) {
     if (radius <= 0.f) g_staggers++;   // the far ring (Tough4's count); the near one is extra
 }
 // stomp events: LP1 FUN_007740D0(pos, 40 frames, 200, pad 30000 / 10000) = camera shake + pad vibration at the joint
+// Squad12 2026-12-02: LP1's stomp data (kind 0x01000131, radius 300 m) hits every thinking human: lp1_squad braces the squad
+std::atomic<unsigned> g_stompSeq{0};
+float g_stompPos[3];
 // Hive4 2026-12-02 (s223-EN05): then the kind-4 effect by id with the unit's forward (0x0067ECE0): 0x04000069 ak1022
 // for the stomp at the root, 0x04000103 ak1024 for the rear-up at joint 0 (lp1_ak10fx.cpp)
 void Stomp(Unit& s, int joint) {
     float p[3] = {};
     JointPos(s.unit, joint, p);
     Attack(s, "stomp", 0x00CA4188, p, p, 9, 0);
+    g_stompPos[0] = p[0]; g_stompPos[1] = p[1]; g_stompPos[2] = p[2]; g_stompSeq++;   // Squad12 2026-12-02: the squad's brace (Lp1Ak10LastStomp)
     Defer(3, 40, 0, "");
     float r[3] = {};
     Rd(s.unit + 0x30, &r[0]); Rd(s.unit + 0x34, &r[1]); Rd(s.unit + 0x38, &r[2]);
@@ -1728,6 +1732,13 @@ void AreaExit() {
 }
 
 }  // namespace
+
+// Squad12 2026-12-02: the Green Eye's stomp / landing volume (LP1 data 0x00CA4188) count and where it was (unit thread)
+bool Lp1Ak10LastStomp(unsigned* seq, float pos[3]) {
+    if (seq) *seq = g_stompSeq.load();
+    if (pos) { pos[0] = g_stompPos[0]; pos[1] = g_stompPos[1]; pos[2] = g_stompPos[2]; }
+    return g_stompSeq.load() != 0;
+}
 
 // Crumble2 2026-11-26: is `data` one of our LP1 Green Eye attack data blocks (an LP2 shell's +0xD54)? Then *mask = its
 // LP1 target word (LP1 +0x20 = LP2 +0x28): lp1_break gives a structure damage from it only with bit 31, as LP1.
