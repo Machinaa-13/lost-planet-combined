@@ -55,6 +55,9 @@ names anything missing). Don't start the game through Steam: that starts your no
 - **Controls:** keyboard + mouse (LP2's bindings, rebindable in SETTINGS > KEYBINDS) or a pad. **Esc** = pause menu
   (restart checkpoint / mission, settings, quit). **F1** = emote wheel. Settings (resolution, FOV, mouse, audio, rules)
   are in SETTINGS; the rest is in `game\LPC.ini`.
+- **Menu theme:** two looks for our menus: Halo-style (default) and **Lost Planet** (LP1/LP2-style panels, LP2's own
+  font and menu sounds, read from your LP2 install). Switch in **SETTINGS > DISPLAY > MENU THEME > Lost Planet**
+  (applies at once). The Lost Planet theme is new: tell us what looks off.
 - The very first start creates this build's own LP2 save by itself (LP2's "Save new game?" is answered Yes; the
   corner says "Profile loaded"). The LP2 save for this build lives in `Documents\CAPCOM\LOST PLANET 2\LPC\` (a separate profile; your normal save
   folder is not used). Our DLL keeps rolling backups of that whole Documents folder in `game\save-backups\`.
@@ -65,8 +68,6 @@ names anything missing). Don't start the game through Steam: that starts your no
 - **LP1 Missions 0 and 1** (s223, s104, s111) are the most complete (scripting, squad, doors, boss, cut-scenes).
   **Stages past Mission 1 are rough**: they load and play, but scripting, events, lighting and some enemies are not
   finished; expect missing or wrong things there, and some crashes.
-- **Menu theme:** only the Halo-style menus are in this build; the "Lost Planet" menu theme (SETTINGS > DISPLAY >
-  MENU THEME) is still being built and not included.
 - First start after setup takes a bit longer (shader cache). Fullscreen (exclusive) mode can crash on Alt+Tab with some
   monitors: the default borderless window is safer.
 
