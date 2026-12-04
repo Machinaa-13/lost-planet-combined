@@ -27,7 +27,7 @@ converters were written against onto the given folders:
   work\\scratch (the converters' dev caches) -> <work>\\side;  shared-inputs -> --inputs (or nothing)
   anything else under <root>\\game or <root>\\source-files: denied (looks missing; reported per step)
 Writes go only to --out and --work. <root> = the folder above this checkout's work folder; nothing there needs to
-exist except <root>\\tools\\xfs and <root>\\tools\\osf (our XFS / OSF libraries).
+exist (our XFS / OSF libraries come from <root>\\tools\\xfs|osf when there, else from git's work\\xfs, work\\osf).
 
 Resumable: <work>\\progress.json, one entry per (step, stage); --resume skips entries that finished OK. Between two
 entries it stops cleanly (exit 3) when a STOP file exists: <work>\\STOP, or work\\STOP of this checkout / the project.
