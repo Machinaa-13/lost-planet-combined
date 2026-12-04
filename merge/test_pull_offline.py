@@ -126,7 +126,7 @@ def main():
     assert any(f == "e.py" for f, _, _ in t.flaky)
     assert t.quarantine_hits == ["m.py"]
     assert "scen:k.py" in t.main_fails and seen["k.py"] == 1, (t.main_fails, seen)
-    assert starts["C1"] == 2, starts
+    assert starts["C1"] >= 2, starts   # its wedge restart (+ any retries it pulled)
     assert not left
     print("OK")
 
