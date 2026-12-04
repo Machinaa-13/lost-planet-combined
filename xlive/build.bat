@@ -15,10 +15,10 @@ set DEFS=/DNDEBUG /D_CRT_SECURE_NO_WARNINGS /D_WINSOCK_DEPRECATED_NO_WARNINGS
 set INC=/I src
 set LIBS=kernel32.lib user32.lib ws2_32.lib advapi32.lib
 if /i "%1"=="step1" (
-  set SRC=src\main.cpp src\log.cpp src\wrappers.cpp src\emu_stub.cpp
+  set SRC=src\main.cpp src\log.cpp src\wrappers.cpp src\builtin.cpp src\emu_stub.cpp
   set DEFS=%DEFS% /DLPC_STEP1
 ) else (
-  set SRC=src\main.cpp src\log.cpp src\wrappers.cpp src\emu_net.cpp src\emu_session.cpp src\platform_local.cpp src\platform_steam.cpp
+  set SRC=src\main.cpp src\log.cpp src\wrappers.cpp src\builtin.cpp src\emu_net.cpp src\emu_session.cpp src\platform_local.cpp src\platform_steam.cpp
   rem SDK as unpacked from Valve's zip (work\third_party\steamworks_sdk\sdk\...); gitignored, never committed
   if exist "..\third_party\steamworks_sdk\sdk\public\steam\steam_api_flat.h" (
     set DEFS=%DEFS% /DLPC_HAVE_STEAM

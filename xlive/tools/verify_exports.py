@@ -30,8 +30,8 @@ if set(ours) != set(dummy):
 for o, (r, fwd) in sorted(ours.items()):
     if o in gen_def.WRAP:
         if fwd: print("%d should be ours but forwards to %s" % (o, fwd)); bad += 1
-    elif fwd != "xlive_dummy.#%d" % o:
-        print("%d forwards to %s" % (o, fwd)); bad += 1
+    elif fwd:   # Kit 2026-12-04: forwarded ordinals are thunks inside our DLL now (it loads without the dummy)
+        print("%d is a loader forwarder to %s (expected a thunk)" % (o, fwd)); bad += 1
 mp = open(os.path.join(PROJ, "build", "xlive.map")).read() if os.path.exists(os.path.join(PROJ, "build", "xlive.map")) else ""
 sizes = {m.group(1): int(m.group(2)) for m in re.finditer(r"_lpc_(\w+)@(\d+)", mp)}
 for o in sorted(gen_def.WRAP):

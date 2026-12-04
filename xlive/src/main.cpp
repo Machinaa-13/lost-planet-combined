@@ -38,10 +38,23 @@ __declspec(naked) uint32_t __cdecl CallStd(void*, const uint32_t*, uint32_t) {
     }
 }
 
+// Kit 2026-12-04: without xlive_dummy.dll in the game folder (the tester kit never ships it: third-party, no licence)
+// every dummy ordinal is answered by our built-in offline layer (builtin.cpp). [Net] Dummy=0 forces that mode.
+void* BuiltinProc(int ord);
+void BuiltinSelfCheck();
 static BOOL CALLBACK LoadDummy(PINIT_ONCE, PVOID, PVOID*) {
-    g_dummy = GetModuleHandleW(L"xlive_dummy.dll");  // already loaded by the loader for our forwarders
-    if (!g_dummy) g_dummy = LoadLibraryW((g_gameDir + L"\\xlive_dummy.dll").c_str());
-    if (!g_dummy) Logf("ERROR: xlive_dummy.dll not found (error %lu). Run work\\xlive\\install.bat.", GetLastError());
+    std::wstring path = g_gameDir + L"\\xlive_dummy.dll";
+    bool allowed = GetPrivateProfileIntW(L"Net", L"Dummy", 1, (g_gameDir + L"\\LPCNet.ini").c_str()) != 0;
+    if (allowed && GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        g_dummy = GetModuleHandleW(L"xlive_dummy.dll");
+        if (!g_dummy) g_dummy = LoadLibraryW(path.c_str());
+        if (!g_dummy) Logf("ERROR: xlive_dummy.dll could not be loaded (error %lu): using the built-in offline layer", GetLastError());
+    }
+    if (!g_dummy) {
+        Logf("xlive_dummy.dll %s: the built-in offline layer answers its ordinals",
+             allowed ? "not in the game folder" : "off ([Net] Dummy=0)");
+        BuiltinSelfCheck();
+    }
     return TRUE;
 }
 
@@ -50,10 +63,17 @@ void* DummyProc(int ord) {
     if (ord <= 0 || ord >= 5400) return nullptr;
     if (cache[ord]) return cache[ord];
     InitOnceExecuteOnce(&g_dummyOnce, LoadDummy, nullptr, nullptr);
-    if (!g_dummy) return nullptr;
-    void* p = (void*)GetProcAddress(g_dummy, MAKEINTRESOURCEA(ord));
-    if (!p) Logf("ERROR: xlive_dummy.dll has no ordinal %d (%s)", ord, OrdName(ord));
+    void* p = g_dummy ? (void*)GetProcAddress(g_dummy, MAKEINTRESOURCEA(ord)) : BuiltinProc(ord);
+    if (!p) Logf("ERROR: %s has no ordinal %d (%s)", g_dummy ? "xlive_dummy.dll" : "the built-in layer", ord, OrdName(ord));
     cache[ord] = p;
+    return p;
+}
+
+// forwards.inc thunks: the first call of a forwarded ordinal resolves it here (dummy or built-in); later calls jump
+// straight to the cached target. Only EAX/ECX/EDX change, which a stdcall callee may clobber anyway.
+extern "C" void* __cdecl FwdResolve(int ord) {
+    void* p = DummyProc(ord);
+    if (!p) { Logf("FATAL: forwarded ordinal %d (%s) has no target", ord, OrdName(ord)); ExitProcess(0xC0000139); }
     return p;
 }
 
