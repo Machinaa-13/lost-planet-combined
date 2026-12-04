@@ -321,7 +321,7 @@ def build(model, prims, qmode="keep"):
     mn, mx = aabb(allp)
     old_q = model.quant() if model.bones and model.bones[0].inv else None
     qmin, S = old_q if old_q else (mn, max(max(b - a for a, b in zip(mn, mx)), 1.0))
-    eps = 1e-3
+    eps = 1e-3 + 4e-6 * (S + max(abs(x) for x in qmin))   # float32 in Blender: a few ulps of big models
     if skinned_any and (not old_q or qmode != "keep" or any(mn[a] < qmin[a] - eps or mx[a] > qmin[a] + S + eps
                                                              for a in range(3))):
         qmin, S = mn, max(max(b - a for a, b in zip(mn, mx)), 1.0)

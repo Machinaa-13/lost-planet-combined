@@ -1,12 +1,12 @@
 """Round trip INSIDE Blender (headless): import each model with the add-on, export it unchanged, compare.
 
   blender --background --factory-startup --python tests\\bl_roundtrip.py -- <.arc or .mod> [...] [--filter s]
-          [--out DIR] [--tex-dir DIR] [--limit N]
+          [--out DIR] [--tex-dir DIR] [--limit N] [--pattern REGEX (file names, when a path is a folder)]
 
 Per model: identical bytes / differences (first offset), and a structural compare of the decoded geometry when not
 identical. Writes the exported files to --out (scratch) for in-game checks. Never writes into the game folders.
 """
-import os, sys, time, traceback
+import os, re, sys, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -23,13 +23,20 @@ def args():
     paths = []
     i = 0
     while i < len(a):
-        if a[i] in ("--filter", "--out", "--tex-dir", "--limit"):
+        if a[i] in ("--filter", "--out", "--tex-dir", "--limit", "--pattern"):
             opt[a[i][2:]] = a[i + 1]
             i += 2
         else:
             paths.append(a[i])
             i += 1
-    return paths, opt
+    out = []
+    for p in paths:      # a folder = its .arc files (optionally --pattern regex on the file name)
+        if os.path.isdir(p):
+            rx = re.compile(opt.get("pattern", r".*\.arc$"), re.I)
+            out += [os.path.join(p, f) for f in sorted(os.listdir(p)) if f.lower().endswith(".arc") and rx.match(f)]
+        else:
+            out.append(p)
+    return out, opt
 
 
 def clear():
