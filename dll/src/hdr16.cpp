@@ -14,23 +14,14 @@
 // format. [Display] HdrFloat16=1 (default; 0 = LP2's own R11G11B10). Read at device creation (restart to change).
 // Memory: the scene / bloom targets take 8 bytes a pixel instead of 4 (5120x1440: ~30 MB more per full-size target).
 #include "lpc.h"
-#include "MinHook.h"
+#include "d3d11hooks.h"
 #include <d3d11.h>
 
+// Lumen16 2026-12-03: the hooks are layers in d3d11hooks.cpp (one MinHook per device method, shared with
+// dev\spikewatch.cpp's timing). These are REWRITE layers: they change the desc before the inner layers and D3D11 run.
 namespace {
-typedef HRESULT(STDMETHODCALLTYPE* CTex_t)(ID3D11Device*, const D3D11_TEXTURE2D_DESC*, const D3D11_SUBRESOURCE_DATA*,
-                                           ID3D11Texture2D**);
-typedef HRESULT(STDMETHODCALLTYPE* CSrv_t)(ID3D11Device*, ID3D11Resource*, const D3D11_SHADER_RESOURCE_VIEW_DESC*,
-                                           ID3D11ShaderResourceView**);
-typedef HRESULT(STDMETHODCALLTYPE* CUav_t)(ID3D11Device*, ID3D11Resource*, const D3D11_UNORDERED_ACCESS_VIEW_DESC*,
-                                           ID3D11UnorderedAccessView**);
-typedef HRESULT(STDMETHODCALLTYPE* CRtv_t)(ID3D11Device*, ID3D11Resource*, const D3D11_RENDER_TARGET_VIEW_DESC*,
-                                           ID3D11RenderTargetView**);
-CTex_t oCTex;
-CSrv_t oCSrv;
-CUav_t oCUav;
-CRtv_t oCRtv;
 volatile LONG g_converted, g_views;
+bool g_on;
 
 constexpr DXGI_FORMAT kFrom = DXGI_FORMAT_R11G11B10_FLOAT;
 constexpr DXGI_FORMAT kTo = DXGI_FORMAT_R16G16B16A16_FLOAT;
@@ -46,12 +37,12 @@ bool Promoted(ID3D11Resource* r) {
     return d.Format == kTo;
 }
 
-HRESULT STDMETHODCALLTYPE hkCTex(ID3D11Device* dev, const D3D11_TEXTURE2D_DESC* desc, const D3D11_SUBRESOURCE_DATA* init,
-                                 ID3D11Texture2D** out) {
+HRESULT LayerTex(const D3dCreateTexture2D::Next& next, ID3D11Device* dev, const D3D11_TEXTURE2D_DESC* desc,
+                 const D3D11_SUBRESOURCE_DATA* init, ID3D11Texture2D** out) {
     if (desc && desc->Format == kFrom && !desc->CPUAccessFlags && desc->Usage != D3D11_USAGE_STAGING && !init) {
         D3D11_TEXTURE2D_DESC d = *desc;
         d.Format = kTo;
-        HRESULT hr = oCTex(dev, &d, init, out);
+        HRESULT hr = next(dev, &d, init, out);
         if (SUCCEEDED(hr)) {
             LONG n = InterlockedIncrement(&g_converted);
             if (n <= 16)
@@ -60,46 +51,45 @@ HRESULT STDMETHODCALLTYPE hkCTex(ID3D11Device* dev, const D3D11_TEXTURE2D_DESC* 
         }
         Log("hdr16: %ux%u as R16G16B16A16_FLOAT failed 0x%08lX: LP2's R11G11B10 kept", d.Width, d.Height, hr);
     }
-    return oCTex(dev, desc, init, out);
+    return next(dev, desc, init, out);
 }
 
-HRESULT STDMETHODCALLTYPE hkCSrv(ID3D11Device* dev, ID3D11Resource* r, const D3D11_SHADER_RESOURCE_VIEW_DESC* desc,
-                                 ID3D11ShaderResourceView** out) {
+HRESULT LayerSrv(const D3dCreateSrv::Next& next, ID3D11Device* dev, ID3D11Resource* r,
+                 const D3D11_SHADER_RESOURCE_VIEW_DESC* desc, ID3D11ShaderResourceView** out) {
     if (desc && desc->Format == kFrom && Promoted(r)) {
         D3D11_SHADER_RESOURCE_VIEW_DESC d = *desc;
         d.Format = kTo;
         InterlockedIncrement(&g_views);
-        return oCSrv(dev, r, &d, out);
+        return next(dev, r, &d, out);
     }
-    return oCSrv(dev, r, desc, out);
+    return next(dev, r, desc, out);
 }
 
-HRESULT STDMETHODCALLTYPE hkCUav(ID3D11Device* dev, ID3D11Resource* r, const D3D11_UNORDERED_ACCESS_VIEW_DESC* desc,
-                                 ID3D11UnorderedAccessView** out) {
+HRESULT LayerUav(const D3dCreateUav::Next& next, ID3D11Device* dev, ID3D11Resource* r,
+                 const D3D11_UNORDERED_ACCESS_VIEW_DESC* desc, ID3D11UnorderedAccessView** out) {
     if (desc && desc->Format == kFrom && Promoted(r)) {
         D3D11_UNORDERED_ACCESS_VIEW_DESC d = *desc;
         d.Format = kTo;
         InterlockedIncrement(&g_views);
-        return oCUav(dev, r, &d, out);
+        return next(dev, r, &d, out);
     }
-    return oCUav(dev, r, desc, out);
+    return next(dev, r, desc, out);
 }
 
-HRESULT STDMETHODCALLTYPE hkCRtv(ID3D11Device* dev, ID3D11Resource* r, const D3D11_RENDER_TARGET_VIEW_DESC* desc,
-                                 ID3D11RenderTargetView** out) {
+HRESULT LayerRtv(const D3dCreateRtv::Next& next, ID3D11Device* dev, ID3D11Resource* r,
+                 const D3D11_RENDER_TARGET_VIEW_DESC* desc, ID3D11RenderTargetView** out) {
     if (desc && desc->Format == kFrom && Promoted(r)) {
         D3D11_RENDER_TARGET_VIEW_DESC d = *desc;
         d.Format = kTo;
         InterlockedIncrement(&g_views);
-        return oCRtv(dev, r, &d, out);
+        return next(dev, r, &d, out);
     }
-    return oCRtv(dev, r, desc, out);
+    return next(dev, r, desc, out);
 }
 }  // namespace
 
-// window.cpp calls this right after LP2's device exists (before LP2 creates its render targets). Hooks the device's
-// vtable entries before dev\spikewatch.cpp would (with [Dev] SpikeWatch=1 its CreateTexture2D / CreateShaderResourceView
-// counters then stay off: one MinHook per target).
+// window.cpp calls this right after LP2's device exists (before LP2 creates its render targets). Order against
+// SpikeAttachDevice doesn't matter: the layers are ordered by D3D_LAYER_* in d3d11hooks.
 void Hdr16AttachDevice(IDXGISwapChain* sc) {
     static bool done = false;
     if (done || !sc) return;
@@ -108,20 +98,25 @@ void Hdr16AttachDevice(IDXGISwapChain* sc) {
         Log("hdr16: off ([Display] HdrFloat16=0): LP2's R11G11B10_FLOAT scene targets");
         return;
     }
-    ID3D11Device* dev = nullptr;
-    if (FAILED(sc->GetDevice(__uuidof(ID3D11Device), (void**)&dev)) || !dev) {
-        Log("hdr16: no device");
-        return;
-    }
-    void** vt = *(void***)dev;
-    bool ok = HookCode(vt[5], (void*)hkCTex, (void**)&oCTex, "ID3D11Device::CreateTexture2D (hdr16)");
-    ok = HookCode(vt[7], (void*)hkCSrv, (void**)&oCSrv, "ID3D11Device::CreateShaderResourceView (hdr16)") && ok;
-    ok = HookCode(vt[8], (void*)hkCUav, (void**)&oCUav, "ID3D11Device::CreateUnorderedAccessView (hdr16)") && ok;
-    ok = HookCode(vt[9], (void*)hkCRtv, (void**)&oCRtv, "ID3D11Device::CreateRenderTargetView (hdr16)") && ok;
-    dev->Release();
+    bool ok = D3dCreateTexture2D::Add(D3D_LAYER_REWRITE, LayerTex, "hdr16");
+    ok = D3dCreateSrv::Add(D3D_LAYER_REWRITE, LayerSrv, "hdr16") && ok;
+    ok = D3dCreateUav::Add(D3D_LAYER_REWRITE, LayerUav, "hdr16") && ok;
+    ok = D3dCreateRtv::Add(D3D_LAYER_REWRITE, LayerRtv, "hdr16") && ok;
+    D3dHooksAttach(sc);
+    g_on = ok;
     Log("hdr16: %s ([Display] HdrFloat16=1: R11G11B10_FLOAT scene targets become R16G16B16A16_FLOAT)",
-        ok ? "on" : "WARNING: a device hook failed");
+        ok ? "on" : "WARNING: a d3d11 hooks layer could not be added");
 }
 
 // door / status: how many textures / views were changed so far
 long Hdr16Converted() { return g_converted; }
+
+// door fields hdr16.on / hdr16.textures / hdr16.views (fields.cpp)
+bool Hdr16DoorGet(const char* name, double* v) {
+    std::string n = name;
+    if (n == "on") *v = g_on ? 1 : 0;
+    else if (n == "textures") *v = g_converted;
+    else if (n == "views") *v = g_views;
+    else return false;
+    return true;
+}
