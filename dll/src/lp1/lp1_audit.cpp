@@ -133,6 +133,17 @@ void HideRoofAkridsOnFrame() {
 // as LP1's Sepias that do pass the hall's 0x80080000 walls); LP1's way of keeping it in is not pinned (its think /
 // waypoints). Here: a landed variant-5 uAk00 is held inside the hall's box (LP1 ataris104 rays: inner walls x -15252 ..
 // -12634, z -13675 .. -9493, less 300 cm: every LP1 position seen is inside). [LP1Test] RoofAkridStay=1.
+// Map223b 2026-12-04 (cause still open, box kept): measured in LP1t (work\scratch\map223b\lp1roof.py, same plan as ours:
+// landed, you 15 s at the south door s1, then s11 and down the route, 150 s): LP1's roof Akrid walks toward you
+// (mode 0 acts 1 / 2) and stops at (-13061, -12821), 14.3 m from its home (-13821, -17160, -11610) = its spawn x / z on
+// the hall floor, then stays within ~15 m of home (mode 2 acts 0x12 / 7 / 0xD + idle: the idle loop of LP1's uAk00
+// targeted think 0x00C76E18, "WHILE home within 1500 cm" = cond 0x60, 0x006C4B30). Its cCharParam = ours (view 6000,
+// detection 3000, territory 12000), so LP1's territory rule (cond 0x4000000A: home < 60 m, else cmd 0x12 + act 0x73
+// walk home; LP2's rewrite 0x01778220 dropped it) is not what holds it. Ours, box off: LP2's tables: wandered out north
+// (z -6627) without a target; LP1's tables (Foes2's lp1_akai): stays like LP1 while it doesn't see you, chases you out
+// the south door to (-9949, -17290) when it does, running LP2 act modes 1 / 3 (+0xB78 mode, +0xB79 act: (1, 2),
+// (1, 0x10), (3, 1)) that LP1 never entered. Next: who requests them (watch uCharacter::vfunc_58_setActionRequest
+// 0x009A9D70 on the split build; the single build hooks it).
 int g_roofStay = 1;
 long g_roofHeld;
 constexpr float kHallX0 = -15252.f + 300.f, kHallX1 = -12634.f - 300.f, kHallZ0 = -13675.f + 300.f, kHallZ1 = -9493.f - 300.f;
