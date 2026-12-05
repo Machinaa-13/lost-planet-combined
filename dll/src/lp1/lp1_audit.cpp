@@ -133,9 +133,7 @@ void HideRoofAkridsOnFrame() {
 // as LP1's Sepias that do pass the hall's 0x80080000 walls); LP1's way of keeping it in is not pinned (its think /
 // waypoints). Here: a landed variant-5 uAk00 is held inside the hall's box (LP1 ataris104 rays: inner walls x -15252 ..
 // -12634, z -13675 .. -9493, less 300 cm: every LP1 position seen is inside). [LP1Test] RoofAkridStay=1.
-// Roof104 2026-12-04 (Chris: "let the roof akrid wander"): default 0, it roams freely; RoofAkridNet below keeps it from
-// falling out of the map.
-int g_roofStay = 0;
+int g_roofStay = 1;
 long g_roofHeld;
 constexpr float kHallX0 = -15252.f + 300.f, kHallX1 = -12634.f - 300.f, kHallZ0 = -13675.f + 300.f, kHallZ1 = -9493.f - 300.f;
 void HoldRoofAkridsOnFrame() {
@@ -159,7 +157,9 @@ void HoldRoofAkridsOnFrame() {
     }
 }
 
-// Roof104 2026-12-04: the safety net (always on, also with RoofAkridStay=0). Why it fell (work\scratch\roof104\
+// Roof104 2026-12-04 (Chris: "let the roof akrid wander"): the hold above is off by default now ([LP1Test]
+// RoofAkridStay defaults to 0 in Lp1AuditInstall; 1 = the hall box again), so the roof Akrid roams freely.
+// The safety net (always on, also with RoofAkridStay=0). Why it fell (work\scratch\roof104\
 // column.py / grid.py / walls.py on lpc\s104\mission\ataris104.sbc): south-west of the hall the plateau ends at z ~-15300
 // (x < -13000) over the sea (LP1's OceanWater at y -21000; no floor under it, only the overhang at -11760). The edge is
 // closed only by LP1 0x80004000 walls (ours 0x40004000; (-17465,-15600) -> (-16468,-15590) -> (-15639,-15411) ->
