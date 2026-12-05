@@ -12,7 +12,11 @@ This is the **dev build**: our developer tools are on (fly, level loader, overla
 ## What you need
 
 - Windows 10 or 11, 64-bit.
-- **Lost Planet 2** (Steam, the normal DX11 version) and **Lost Planet: Extreme Condition** (Steam), installed.
+- **Lost Planet 2** (Steam, the normal DX11 version) and **Lost Planet: Extreme Condition**, installed.
+- Lost Planet 1 from **DVD or another retail store should work too** (untested: setup checks the files the conversion
+  needs and names any that are missing; it needs `LostPlanetDX10.exe`). **Lost Planet 2 needs the Steam version for now**:
+  setup stops with a clear message on any other version (please send us `setup\setup.log` then, it has what we need to
+  add support).
 - About **25 GB free** on the drive you install to (a copy of LP2, about 13 GB, plus about 6.5 GB of converted LP1 content and its build files).
 - About **1-2 hours** for the first setup (mostly the LP1 conversion; the PC can be used meanwhile).
 - No internet connection is needed.
@@ -20,9 +24,14 @@ This is the **dev build**: our developer tools are on (fly, level loader, overla
 ## Setup
 
 1. Unzip the kit anywhere (not inside a Steam folder), e.g. `D:\LPC-kit`.
-2. Double-click **`Setup.bat`**. It asks for an install folder (Enter = `LostPlanetCombined-Game` next to the kit).
+2. Double-click **`Setup.bat`**. It proposes an install folder (`LostPlanetCombined-Game` next to the kit): press
+   **Y** (or Enter) to use it, or **B** to browse to another one in a Windows folder window (pick an empty folder, or
+   a folder like `D:\Games` and setup makes `LostPlanetCombined-Game` inside it).
 3. It then, by itself:
-   1. finds your Steam installs of both games (or asks for the folders);
+   1. finds your Steam installs of both games and shows them: **Y** uses the one found, **B** opens a folder window to
+      pick another copy (e.g. a DVD install of LP1). If a game isn't found, the folder window opens by itself; pick
+      the game's main folder (LP2: the one with `LP2DX11.exe`; LP1: the one with `nativePC`). Cancel stops setup;
+      what you picked is remembered for the next run;
    2. **copies** your Lost Planet 2 folder to `<install folder>\game` (your Steam folder is only read);
    3. unwraps the copy's `LP2DX11.exe` with **Steamless** (removes Steam's DRM wrapper so our code can attach; the
       original is kept as `LP2DX11.original.exe`) and sets its 4 GB memory flag. **Steamless** is by atom0s
@@ -35,7 +44,7 @@ This is the **dev build**: our developer tools are on (fly, level loader, overla
 4. If anything stops it, the message says what is missing and what to do. **Run `Setup.bat` again to continue**: finished
    steps are skipped and the LP1 conversion resumes where it stopped. Log: `<install folder>\setup\setup.log`.
 
-Options: `Setup.bat -Target D:\Games\LPC -LP2 "<LP2 folder>" -LP1 "<LP1 folder>" -Yes` (no questions),
+Options: `Setup.bat -Target D:\Games\LPC -LP2 "<LP2 folder>" -LP1 "<LP1 folder>" -Yes` (no questions, no windows),
 `-Redo lp1` (do one step again: copy, unwrap, files, lp1, finish), `-SkipLp1` (LP2 only).
 Stop cleanly between steps: create an empty file `<install folder>\setup\STOP`.
 
@@ -64,6 +73,10 @@ names anything missing). Don't start the game through Steam: that starts your no
 
 ## Changes
 
+- 2026-12-04 (update): **Fixed: setup stopped at the LP1 step when Lost Planet 1 was installed in Steam (the first kit
+  always did).** Re-run `Setup.bat` with the same install folder; finished steps are skipped.
+- 2026-12-04 (update): setup now shows the game folders it found and lets you **browse** to another one (or to a DVD /
+  retail copy of LP1) and to the install folder in a Windows folder window.
 - 2026-12-04 (update): squad navigation in s223 fixed (Wayne's squad finds its way in Mission 0; the first kit's
   build failed that one step). **Already installed the first kit?** Unzip this one, run its `Setup.bat` and give it
   the same install folder (or `Setup.bat -Target <your install folder>`): finished steps are skipped, our DLLs are

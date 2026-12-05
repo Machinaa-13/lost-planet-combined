@@ -115,7 +115,7 @@ def main():
     # scripts, docs
     copy(os.path.join(kit, "Setup.bat"), os.path.join(out, "Setup.bat"))
     copy(os.path.join(kit, "README.md"), os.path.join(out, "README.md"))
-    for f in ("Setup.ps1", "prepare_exe.ps1"):
+    for f in ("Setup.ps1", "prepare_exe.ps1", "lp1_check.py"):
         copy(os.path.join(kit, f), os.path.join(out, "setup", f))
     copy(os.path.join(kit, "dev-keys.md"), os.path.join(out, "docs", "dev-keys.md"))
     for f in ("door.md", "warp.md"):

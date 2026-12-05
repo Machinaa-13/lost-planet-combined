@@ -2,7 +2,9 @@
 Lost Planet Combined - tester setup (Kit, 2026-12-04). Started by Setup.bat next to this kit.
 
 What it does, in order (each step is remembered; run it again to resume after a stop, a crash or a closed window):
-  1. find   your Steam installs of Lost Planet 2 and Lost Planet (Extreme Condition) (or the folders you pass)
+  1. find   your Steam installs of Lost Planet 2 and Lost Planet (Extreme Condition): you confirm each one or browse
+            to another folder (a Windows folder window; LP1 may also be a DVD/retail install). -LP2 / -LP1 / -Target /
+            -Yes skip every question and window (scripted runs).
   2. copy   the Lost Planet 2 folder to a NEW folder (<Target>\game). Your Steam folders are only read, never changed.
   3. unwrap the copy's LP2DX11.exe with Steamless (keeps LP2DX11.original.exe) and sets its 4 GB flag
   4. files  our DLLs and settings go into the copy
@@ -49,6 +51,126 @@ function Ask([string]$q, [bool]$default = $true) {
     return $a.Trim().ToLower().StartsWith("y")
 }
 function Full([string]$p) { return [IO.Path]::GetFullPath($p.Trim().Trim('"')) }
+
+# ---------------------------------------------------------------- folder picker (never with -Yes)
+# Windows' own folder dialog (IFileOpenDialog, the Explorer-style one; the old FolderBrowserDialog tree as fallback),
+# owned by an invisible topmost window so it opens in front of the console. Needs an STA thread: Setup.bat starts
+# PowerShell with -STA; when we are not STA, the dialog runs in its own STA runspace.
+$script:PickerCode = @'
+using System;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+public static class LpcPicker {
+    [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")] class FileOpenDialogCo {}
+    [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellItem {
+        void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+        void GetParent(out IShellItem ppsi);
+        void GetDisplayName(uint sigdn, [MarshalAs(UnmanagedType.LPWStr)] out string name);
+        void GetAttributes(uint mask, out uint attribs);
+        void Compare(IShellItem psi, uint hint, out int order);
+    }
+    [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IFileOpenDialog {
+        [PreserveSig] int Show(IntPtr owner);
+        void SetFileTypes(uint n, IntPtr specs);
+        void SetFileTypeIndex(uint i);
+        void GetFileTypeIndex(out uint i);
+        void Advise(IntPtr sink, out uint cookie);
+        void Unadvise(uint cookie);
+        void SetOptions(uint fos);
+        void GetOptions(out uint fos);
+        void SetDefaultFolder(IShellItem psi);
+        void SetFolder(IShellItem psi);
+        void GetFolder(out IShellItem psi);
+        void GetCurrentSelection(out IShellItem psi);
+        void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string name);
+        void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string name);
+        void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string title);
+        void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string label);
+        void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string label);
+        void GetResult(out IShellItem psi);
+    }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+    static extern void SHCreateItemFromParsingName(string path, IntPtr pbc, ref Guid riid, out IShellItem item);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    static Form Owner() {
+        Form f = new Form();
+        f.TopMost = true; f.ShowInTaskbar = false; f.FormBorderStyle = FormBorderStyle.None; f.Opacity = 0;
+        f.StartPosition = FormStartPosition.CenterScreen; f.Size = new System.Drawing.Size(1, 1);
+        f.Show(); f.Activate(); SetForegroundWindow(f.Handle);
+        return f;
+    }
+    // the chosen folder, "" on Cancel; throws when no dialog can be shown
+    public static string Pick(string title, string start, string ok) {
+        Form owner = Owner();
+        try {
+            try {
+                IFileOpenDialog d = (IFileOpenDialog)new FileOpenDialogCo();
+                d.SetOptions(0x20 | 0x40 | 0x800);            // FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST
+                d.SetTitle(title);
+                if (!string.IsNullOrEmpty(ok)) d.SetOkButtonLabel(ok);
+                if (!string.IsNullOrEmpty(start) && System.IO.Directory.Exists(start)) {
+                    Guid iid = typeof(IShellItem).GUID; IShellItem si;
+                    SHCreateItemFromParsingName(start, IntPtr.Zero, ref iid, out si);
+                    d.SetFolder(si);
+                }
+                int hr = d.Show(owner.Handle);
+                if (hr == unchecked((int)0x800704C7)) return "";   // ERROR_CANCELLED
+                if (hr != 0) Marshal.ThrowExceptionForHR(hr);
+                IShellItem r; d.GetResult(out r);
+                string path; r.GetDisplayName(0x80058000, out path); // SIGDN_FILESYSPATH
+                return path;
+            } catch (InvalidCastException) {
+            } catch (COMException) {
+            }
+            using (FolderBrowserDialog fb = new FolderBrowserDialog()) {
+                fb.Description = title; fb.ShowNewFolderButton = true;
+                if (!string.IsNullOrEmpty(start) && System.IO.Directory.Exists(start)) fb.SelectedPath = start;
+                return fb.ShowDialog(owner) == DialogResult.OK ? fb.SelectedPath : "";
+            }
+        } finally { owner.Close(); owner.Dispose(); }
+    }
+}
+'@
+$script:PickerReady = $false
+function Pick-Folder([string]$title, [string]$start, [string]$ok = "Select folder") {
+    # the chosen folder, $null on Cancel; falls back to a typed answer when no dialog can be shown
+    try {
+        if ([Threading.Thread]::CurrentThread.GetApartmentState() -eq "STA") {
+            if (-not $script:PickerReady) {
+                Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+                Add-Type -TypeDefinition $script:PickerCode -ReferencedAssemblies System.Windows.Forms, System.Drawing
+                $script:PickerReady = $true
+            }
+            $r = [LpcPicker]::Pick($title, $start, $ok)
+        } else {
+            $ps = [PowerShell]::Create()
+            $ps.Runspace = [RunspaceFactory]::CreateRunspace(); $ps.Runspace.ApartmentState = "STA"; $ps.Runspace.Open()
+            [void]$ps.AddScript({ param($code, $t, $s, $o)
+                Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+                Add-Type -TypeDefinition $code -ReferencedAssemblies System.Windows.Forms, System.Drawing
+                [LpcPicker]::Pick($t, $s, $o) }).AddArgument($script:PickerCode).AddArgument($title).AddArgument($start).AddArgument($ok)
+            $r = @($ps.Invoke())[0]
+            if ($ps.Streams.Error.Count) { throw $ps.Streams.Error[0].Exception }
+            $ps.Dispose()
+        }
+    } catch {
+        Say "(no folder dialog here: $($_.Exception.Message); type the folder instead)" "Yellow"
+        $r = Read-Host "$title (Enter = cancel)"
+    }
+    if ([string]::IsNullOrWhiteSpace($r)) { return $null }
+    return (Full $r)
+}
+function Use-Or-Browse([string]$what, [string]$path) {
+    # "Found X at Y. Use it? [Y]es / [B]rowse": $true = use it, $false = browse
+    while ($true) {
+        $a = Read-Host "$what`: $path. Use it? [Y]es / [B]rowse"
+        if ([string]::IsNullOrWhiteSpace($a) -or $a.Trim().ToLower().StartsWith("y")) { return $true }
+        if ($a.Trim().ToLower().StartsWith("b")) { return $false }
+    }
+}
 function Inside([string]$child, [string]$parent) {
     $c = (Full $child).TrimEnd('\') + '\'; $p = (Full $parent).TrimEnd('\') + '\'
     return $c.StartsWith($p, [StringComparison]::OrdinalIgnoreCase)
@@ -116,10 +238,18 @@ if (-not $Target) {
     $def = Join-Path (Split-Path $Kit -Parent) "LostPlanetCombined-Game"
     $prev = Join-Path $Kit "setup\last-target.txt"
     if (Test-Path $prev) { $def = (Get-Content $prev -Raw).Trim() }
-    if ($Yes) { $Target = $def }
+    if ($Yes -or (Use-Or-Browse "Install folder (about 25 GB; a new folder is made if needed)" $def)) { $Target = $def }
     else {
-        $a = Read-Host "Install folder (Enter = $def)"
-        $Target = if ([string]::IsNullOrWhiteSpace($a)) { $def } else { $a }
+        $start = Split-Path $def -Parent
+        while (-not $Target) {
+            $p = Pick-Folder "Select the install folder for Lost Planet Combined (new or empty, about 25 GB free)" $start
+            if (-not $p) { Fail "No install folder chosen." "Run Setup.bat again and pick (or accept) an install folder." }
+            if ($p -match '\steamapps(\|$)') { Say "That folder is inside a Steam library; pick one outside steamapps." "Yellow"; $start = $p; continue }
+            # a folder that already holds other things (e.g. D:\Games): put the install in a new subfolder
+            $items = @(Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue)
+            if ($items.Count -and -not (Test-Path (Join-Path $p "setup\progress.json"))) { $p = Join-Path $p "LostPlanetCombined-Game" }
+            $Target = $p
+        }
     }
 }
 $Target = Full $Target
@@ -138,30 +268,90 @@ if ($Target -match '\\steamapps\\') { Fail "The install folder is inside a Steam
 
 # ================================================================ 1. find the games
 Step 1 "find Lost Planet 2 and Lost Planet 1"
-if (-not $LP2) { $LP2 = $script:State.lp2Path }
-if (-not $LP1) { $LP1 = $script:State.lp1Path }
-if (-not $LP2) { $LP2 = Find-Game "LP2DX11.exe" @("Lost Planet 2") }
-if (-not $LP1) { $LP1 = Find-Game "LostPlanetDX10.exe" @("lost planet extreme condition", "Lost Planet Extreme Condition") }
-if (-not $LP2) {
-    if (-not $Yes) { $LP2 = Read-Host "Lost Planet 2 not found in your Steam libraries. Its folder (the one with LP2DX11.exe)" }
-    if (-not $LP2) { Fail "Lost Planet 2 (Steam) was not found." "Install Lost Planet 2 from Steam, or run Setup.bat again and type its folder." }
+$lp2Title = "Select your Lost Planet 2 folder (the one with LP2DX11.exe)"
+$lp1Title = "Select your Lost Planet: Extreme Condition folder (LostPlanetDX10.exe)"
+function Log-Only([string]$text) { if ($script:LogFile) { Add-Content -Path $script:LogFile -Value ("[{0}] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $text) } }
+function Lp1-Check([string]$folder) {
+    # the LP1 builder's own view of a folder (kit Python + setup\lp1_check.py): layout, missing files, version
+    $py = Join-Path $Kit "python\python.exe"
+    if (-not (Test-Path $py)) { Fail "The kit's Python is missing ($py)." "Unpack the whole kit zip again." }
+    $ErrorActionPreference = "Continue"
+    $out = & $py -I (Join-Path $PSScriptRoot "lp1_check.py") $folder 2>&1 | Out-String
+    $ErrorActionPreference = "Stop"
+    try { return ($out | ConvertFrom-Json) } catch { Fail "Checking the Lost Planet 1 folder failed: $out" "Send us $script:LogFile." }
 }
-if (-not $LP1 -and -not $SkipLp1) {
-    if (-not $Yes) { $LP1 = Read-Host "Lost Planet: Extreme Condition not found in your Steam libraries. Its folder (the one with LostPlanetDX10.exe)" }
-    if (-not $LP1) { Fail "Lost Planet: Extreme Condition (Steam) was not found." "Install it from Steam, or run Setup.bat again and type its folder." }
+function Choose-LP2([string]$found) {
+    if ($found) { if (Use-Or-Browse "Found Lost Planet 2 at" $found) { return $found } ; $start = $found }
+    else { Say "Lost Planet 2 was not found in your Steam libraries: pick its folder in the window that opens." "Yellow"; $start = $null }
+    while ($true) {
+        $p = Pick-Folder $lp2Title $start
+        if (-not $p) { Fail "No Lost Planet 2 folder chosen." "Install Lost Planet 2 (Steam version), or run Setup.bat again and pick its folder." }
+        if (Test-Path (Join-Path $p "LP2DX11.exe")) { return $p }
+        $other = @(Get-ChildItem -LiteralPath $p -Filter "LP2*.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+        if ($other.Count) { Say ("{0} has {1} but no LP2DX11.exe: the kit needs the DX11 Steam version of Lost Planet 2." -f $p, ($other -join ", ")) "Yellow" }
+        else { Say "LP2DX11.exe is not in $p. Pick the folder that contains LP2DX11.exe (and nativePC)." "Yellow" }
+        $start = $p
+    }
+}
+function Choose-LP1([string]$found) {
+    if ($found) { if (Use-Or-Browse "Found Lost Planet: Extreme Condition at" $found) { return $found } ; $start = $found }
+    else { Say "Lost Planet: Extreme Condition was not found in your Steam libraries: pick its folder (Steam, DVD or retail install) in the window that opens." "Yellow"; $start = $null }
+    while ($true) {
+        $p = Pick-Folder $lp1Title $start
+        if (-not $p) { Fail "No Lost Planet 1 folder chosen." "Install Lost Planet: Extreme Condition, or run Setup.bat again and pick its folder (or use -SkipLp1)." }
+        $c = Lp1-Check $p
+        if ($c.layout) { return $c.root }
+        Say "$p has no Lost Planet 1 game data (nativePC\ZZPack1). Pick the game's main folder, the one that contains nativePC." "Yellow"
+        $start = $p
+    }
+}
+
+# Lost Planet 2: -LP2, else the last run's choice, else Steam (confirm or browse), else browse
+if (-not $LP2) { $LP2 = $script:State.lp2Path }
+if (-not $LP2) {
+    $found = Find-Game "LP2DX11.exe" @("Lost Planet 2")
+    if ($Yes) { $LP2 = $found } else { $LP2 = Choose-LP2 $found }
+    if (-not $LP2) { Fail "Lost Planet 2 was not found." "Install Lost Planet 2 (Steam version), or run Setup.bat -LP2 <its folder>." }
 }
 $LP2 = Full $LP2
-if (-not (Test-Path (Join-Path $LP2 "LP2DX11.exe"))) { Fail "LP2DX11.exe is not in $LP2." "Point setup at the Lost Planet 2 folder that contains LP2DX11.exe." }
+$lp2Exe = Join-Path $LP2 "LP2DX11.exe"
+if (-not (Test-Path $lp2Exe)) { Fail "LP2DX11.exe is not in $LP2." "Point setup at the Lost Planet 2 folder that contains LP2DX11.exe." }
+$st = Exe-Stamp $lp2Exe
+$lp2Date = [DateTimeOffset]::FromUnixTimeSeconds($st.Timestamp).UtcDateTime.ToString("yyyy-MM-dd")
+Log-Only ("LP2 exe {0}: stamp 0x{1:X8} ({2}), {3} bytes, SHA-256 {4}" -f $lp2Exe, $st.Timestamp, $lp2Date, (Get-Item $lp2Exe).Length, (Get-FileHash $lp2Exe -Algorithm SHA256).Hash)
+if ($st.Timestamp -ne $kTimestamp) {
+    Fail ("This Lost Planet 2 version (stamp 0x{0:X8}, {1}) isn't supported yet; the kit currently needs the Steam version (0x{2:X8}, 2010-08-03)." -f $st.Timestamp, $lp2Date, $kTimestamp) "Use the Steam version of Lost Planet 2. To help us support yours, send us $script:LogFile (it has the exe's size and hash)."
+}
 if (-not (Test-Path (Join-Path $LP2 "nativePC"))) { Fail "$LP2 has no nativePC folder (the game data)." "Verify the game files in Steam (Properties > Installed Files > Verify)." }
-$st = Exe-Stamp (Join-Path $LP2 "LP2DX11.exe")
-if ($st.Timestamp -ne $kTimestamp) { Fail ("Your LP2DX11.exe is another build (stamp 0x{0:X8}); we support the Steam DX11 build 0x{1:X8} (2010-08-03)." -f $st.Timestamp, $kTimestamp) "Use the Steam version of Lost Planet 2." }
 if ((Inside $Target $LP2) -or (Inside $LP2 $Target)) { Fail "The install folder and the Lost Planet 2 folder overlap." "Pick an install folder outside $LP2." }
 Say "Lost Planet 2: $LP2" "Green"
+
+# Lost Planet 1: the same, identified by the data the LP1 builder needs (any install: Steam, DVD, retail)
 if (-not $SkipLp1) {
-    $LP1 = Full $LP1
-    if (-not (Test-Path (Join-Path $LP1 "LostPlanetDX10.exe"))) { Fail "LostPlanetDX10.exe is not in $LP1." "Point setup at the Lost Planet: Extreme Condition folder that contains LostPlanetDX10.exe." }
-    if (-not (Test-Path (Join-Path $LP1 "nativePC"))) { Fail "$LP1 has no nativePC folder (the game data)." "Verify the game files in Steam." }
-    Say "Lost Planet 1: $LP1" "Green"
+    if (-not $LP1) { $LP1 = $script:State.lp1Path }
+    if (-not $LP1) {
+        $found = Find-Game "LostPlanetDX10.exe" @("lost planet extreme condition", "Lost Planet Extreme Condition")
+        if ($Yes) { $LP1 = $found } else { $LP1 = Choose-LP1 $found }
+        if (-not $LP1) { Fail "Lost Planet: Extreme Condition was not found." "Install it, or run Setup.bat -LP1 <its folder> (or -SkipLp1)." }
+    }
+    $c = Lp1-Check (Full $LP1)
+    if ($c.error -and -not $c.layout) { Fail "$LP1 is not a Lost Planet 1 folder: $($c.error)." "Point setup at the Lost Planet: Extreme Condition folder that contains nativePC." }
+    $LP1 = $c.root
+    Log-Only ("LP1 {0}: layout {1}, version {2}, exes: {3}" -f $LP1, $c.layout, $c.version, ($c.exes -join ", "))
+    foreach ($f in $c.files.PSObject.Properties) {
+        $v = $f.Value; Log-Only ("  {0}: {1} bytes, SHA-256 {2}{3}" -f $v.path, $v.size, $v.sha256, $(if ($v.stamp) { ", stamp " + $v.stamp } else { "" }))
+    }
+    if ($c.missing.Count) {
+        Say "Your Lost Planet 1 folder lacks files the LP1 build needs:" "Red"
+        $shown = 0
+        foreach ($m in $c.missing) { if ($shown -lt 12) { Say "  missing: $m" "Red"; $shown++ } else { Log-Only "  missing: $m" } }
+        if ($c.missing.Count -gt 12) { Say ("  ... and {0} more (all listed in {1})" -f ($c.missing.Count - 12), $script:LogFile) "Red" }
+        $why = if (@($c.missing | Where-Object { $_ -like "*LostPlanetDX10.exe" }).Count) { " LostPlanetDX10.exe is needed too: the converters read LP1's tables from it (a DX9-only copy can't be converted yet)." } else { "" }
+        Fail "Lost Planet 1 files are missing ($($c.missing.Count))." ("Repair or reinstall Lost Planet: Extreme Condition (Steam: Verify), or pick a complete copy.$why Or run Setup.bat -SkipLp1 for Lost Planet 2 only.")
+    }
+    foreach ($m in $c.optional_missing) { Say "  note: $m is missing; the parts made from it (cut-scenes / music) will be left out" "Yellow" }
+    if ($c.version -ne "steam") { Say "Lost Planet 1 version: $($c.version). Only the Steam version is tested; the build is tried anyway (please send us the setup log)." "Yellow" }
+    Say "Lost Planet 1: $LP1 ($($c.version) version)" "Green"
 }
 $script:State | Add-Member -NotePropertyName lp2Path -NotePropertyValue $LP2 -Force
 $script:State | Add-Member -NotePropertyName lp1Path -NotePropertyValue $LP1 -Force
