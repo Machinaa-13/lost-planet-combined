@@ -149,7 +149,7 @@ def main():
                         continue
                     done[t.name.lower()] = rel
                     if not a.dry:
-                        p = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", rel + ".tex")
+                        p = os.path.join(a.out, "objfmt", t.name + ".tex")      # (was ROOT\game\LP2: ignored --out)
                         os.makedirs(os.path.dirname(p), exist_ok=True)
                         with open(p + ".tmp", "wb") as fh:
                             fh.write(transcode(t.data, new))

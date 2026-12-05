@@ -17,7 +17,7 @@ import mtlib, lp1_tex
 sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "osf")); import osf
 B = chr(92)
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
-STEAM2 = r"D:\Lost Planet Combined\game\LP2\nativePC"   # lead 2026-11-04: never read D:\Steam (house rule); the test install has the same files
+STEAM2 = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC")   # BuildAll 2026-12-04: was hard-coded D:\...; lead 2026-11-04: never read D:\Steam (house rule); the test install has the same files
 GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
 
 
@@ -125,7 +125,7 @@ def main():
                 data, info = lp1_tex.convert(l1[1], l1[0])
                 rel = "lpc" + B + "objmask" + B + e.name
                 if not a.dry:
-                    p = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", rel + ".tex")
+                    p = os.path.join(a.out, "objmask", e.name + ".tex")      # (was ROOT\game\LP2: ignored --out)
                     os.makedirs(os.path.dirname(p), exist_ok=True)
                     with open(p + ".tmp", "wb") as fh:
                         fh.write(data)

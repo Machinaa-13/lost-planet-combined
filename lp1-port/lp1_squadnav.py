@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lp1_lnv
 
-ROOT = r"D:\Lost Planet Combined"
+ROOT = os.path.dirname(os.path.dirname(HERE))     # BuildAll 2026-12-04: was a hard-coded D:\Lost Planet Combined (build_all's --out never reached it)
 GAME = os.path.join(ROOT, "game", "LP2")
 
 
