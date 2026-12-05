@@ -634,7 +634,10 @@ def compare(new, live, report_dir):
 # step before it and every step after it waits for it (a barrier), so a new converter is always safe.
 DEPS_FILE = os.path.join(HERE, "build_all_deps.json")
 # work\scratch files that are per-entry under build_all (see sandbox_cfg); make-deps lists any further candidate
-PRIVATE_SIDE = [P("lp1port-B", "bake_cache.json"), P("echo", "sound_progress.json"),
+# NOT stage_mod's lp1port-Bake_cache.json: a stage whose lightmaps go into another stage's folder (s124 -> s121,
+# s412 -> s411 ...) skips baking a file the earlier stage baked (its cache entry, with point lights, covers it);
+# with a private cache it re-baked it differently (BuildAll 2026-12-04, 85 files). The step graph orders scenery.
+PRIVATE_SIDE = [P("echo", "sound_progress.json"),
                 P("thermal", "osf_cache")]     # (lp1_osf: fp_<stage>.json of other stages, the bbox cache, summary)
 M0M1_LINE = "M0M1 READY"
 RAM_PER_JOB_GB = 1.5            # measured: see notes\shell.md "build_all" (peak working set per step)
