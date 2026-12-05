@@ -32,6 +32,7 @@ _orig = {}
 _cfg = None
 _rules = []           # (lower prefix, real prefix, target prefix, kind)
 _write_ok = []        # lower prefixes where writes are allowed
+_write_deny = []      # lower prefixes where writes are refused even inside _write_ok (build_all: --lp1)
 _report = dict(translated={}, live_only_inputs=[], blocked=[], outside_writes=[], needs_scratch_dirs=[])
 _live_only = set()
 _vflat = None         # virtual flat LP1 dir: (lower prefix, {lower name: real path}, [names])
@@ -99,7 +100,8 @@ def tr(p, write=False, record=False):
         chk = (out or full).lower()
         if _out_low and chk.startswith(_out_low + "\\") and not chk.endswith(".tmp"):
             _writes.add((out or full)[len(_out_low) + 1:])     # build_all: which step wrote which file
-        if not any(chk == w or chk.startswith(w + "\\") for w in _write_ok):
+        if any(chk == w or chk.startswith(w + "\\") for w in _write_deny) or \
+                not any(chk == w or chk.startswith(w + "\\") for w in _write_ok):
             _report["outside_writes"].append(out or full)
             raise PermissionError("lpc_sandbox: write outside the output tree / side scratch refused: %s" % (out or full))
     return out if out is not None else p
@@ -186,6 +188,7 @@ def install(cfg):
         _rules.append((_norm(r["from"]).lower(), _norm(r["from"]), _norm(r["to"]) if r.get("to") else "", r["kind"]))
     _rules.sort(key=lambda r: -len(r[0]))       # longest prefix first
     _write_ok.extend(_norm(w).lower() for w in cfg["write_ok"])
+    _write_deny.extend(_norm(w).lower() for w in cfg.get("write_deny", []))
     if cfg.get("vflat"):
         root = _norm(cfg["vflat"]["root"])
         names = {}

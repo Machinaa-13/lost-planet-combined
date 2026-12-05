@@ -23,7 +23,9 @@ converters were written against onto the given folders:
   <root>\\source-files\\LP2       -> <work>\\lp2src  (the LP2 archives the converters read, copied from --lp2 and
                                      unpacked the way ARCtool does: <entry path>.<type id hex>)
   <root>\\source-files\\LP1 / game\\LP1ref -> --lp1   D:\\Steam\\...\\Lost Planet 2 / lost planet extreme condition
-                                     -> --lp2 / --lp1 (any other Steam path is refused)
+                                     -> --lp2 / --lp1 (any other D:\\Steam path is refused)
+  --lp1 may be the LP1 folder in a Steam library: it is only read, and writes under it are refused. --lp2 and --out
+  must not lie in a steamapps folder (--out is written; --lp2 is the game folder it belongs to).
   work\\scratch (the converters' dev caches) -> <work>\\side;  shared-inputs -> --inputs (or nothing)
   anything else under <root>\\game or <root>\\source-files: denied (looks missing; reported per step)
 Writes go only to --out and --work. <root> = the folder above this checkout's work folder; nothing there needs to
@@ -47,6 +49,7 @@ import argparse, hashlib, json, os, re, shutil, struct, subprocess, sys, time, z
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.dirname(HERE)                  # this checkout's work folder
 ROOT = os.path.dirname(WORK)                  # what the converters call mtlib.ROOT
+DEV = r"D:\Lost Planet Combined"              # the dev PC's project folder (guards only)
 GAME_LPC = os.path.join(ROOT, "game", "LP2", "nativePC", "lpc")     # the path the converters compute (virtual)
 GAME_NAT = os.path.join(ROOT, "game", "LP2", "nativePC")
 
@@ -337,7 +340,7 @@ def sandbox_cfg(a, step, stage):
         dict(kind="steam", **{"from": r"D:\Steam\steamapps\common\Lost Planet 2", "to": a.lp2}),
         dict(kind="block", **{"from": r"D:\Steam"}),
     ]
-    dev = r"D:\Lost Planet Combined"      # the dev PC's project folder: a converter that hard-codes it (lp1_squadnav did)
+    dev = DEV      # the dev PC's project folder: a converter that hard-codes it (lp1_squadnav did)
     if os.path.normcase(ROOT) != os.path.normcase(dev):    # must never read Chris's files from a kit on this PC
         reals = [os.path.normcase(r) + "\\" for r in (a.out, a.work, a.lp1, a.lp2, a.inputs) if r]
         for sub in ("game", "source-files", "shared-inputs", P("work", "scratch")):
@@ -372,7 +375,8 @@ def sandbox_cfg(a, step, stage):
         if real:
             rules.append(dict(kind="keep", **{"from": real, "to": real}))
     rep = os.path.join(a.work, "logs", step, (stage or "all") + ".sandbox.json")
-    return dict(rules=rules, vflat=vflat, write_ok=[a.out, a.work], live_lpc=None, report=rep, out=a.out)
+    return dict(rules=rules, vflat=vflat, write_ok=[a.out, a.work], write_deny=[a.lp1], live_lpc=None, report=rep,
+                out=a.out)
 
 
 # ------------------------------------------------------------------ the step process
@@ -632,10 +636,23 @@ def main():
         return 2
     a.lp1, a.lp2 = os.path.abspath(a.lp1), os.path.abspath(a.lp2)
     a.inputs = os.path.abspath(a.inputs) if a.inputs else None
-    for p in (a.lp1, a.lp2, a.out):
-        if "\\steam\\" in p.lower() + "\\":
-            print("refusing %s: copy the game folders out of Steam first (copy, never move)" % p)
+    def under(p, d):
+        p, d = os.path.normcase(p).rstrip("\\") + "\\", os.path.normcase(d).rstrip("\\") + "\\"
+        return p.startswith(d)
+    for name, p in (("--lp2", a.lp2), ("--out", a.out)):      # written to (--lp2 = the game folder --out lies in)
+        if "\\steamapps\\" in os.path.normcase(p) + "\\":
+            print("refusing %s %s: it lies in a Steam library. Copy the LP2 folder out of Steam first "
+                  "(copy, never move) and build into the copy" % (name, p))
             return 2
+    if os.path.isdir(os.path.join(DEV, "game", "LP2")) and under(a.lp1, r"D:\Steam"):
+        print("refusing --lp1 %s: on the dev PC D:\\Steam stays untouched; use a copy (game\\LP1ref)" % a.lp1)
+        return 2
+    for p in (a.out, a.work):
+        if under(p, a.lp1) or under(a.lp1, p):
+            print("refusing: %s and --lp1 %s overlap (--lp1 is only read)" % (p, a.lp1))
+            return 2
+    if "\\steamapps\\" in os.path.normcase(a.lp1) + "\\":
+        say("LP1 is read from a Steam library (%s): only read, never written" % a.lp1)
     a.lay = lp1_layout(a.lp1)
     miss, warn = check_inputs(a)
     for w in warn:
