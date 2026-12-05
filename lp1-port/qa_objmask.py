@@ -125,7 +125,7 @@ def main():
                 data, info = lp1_tex.convert(l1[1], l1[0])
                 rel = "lpc" + B + "objmask" + B + e.name
                 if not a.dry:
-                    p = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", rel + ".tex")
+                    p = os.path.join(a.out, "objmask", e.name + ".tex")      # (was ROOT\game\LP2: ignored --out)
                     os.makedirs(os.path.dirname(p), exist_ok=True)
                     with open(p + ".tmp", "wb") as fh:
                         fh.write(data)
