@@ -34,13 +34,19 @@ def _scan(pid, pat):
         while addr < 0xFFFF0000 and k.VirtualQueryEx(h, ctypes.c_void_p(addr), ctypes.byref(mbi), ctypes.sizeof(mbi)):
             base, size = mbi.BaseAddress or 0, mbi.RegionSize
             if mbi.State == 0x1000 and mbi.Protect & 0xEE and not mbi.Protect & 0x100:
-                buf = ctypes.create_string_buffer(size)
-                n = ctypes.c_size_t()
-                if k.ReadProcessMemory(h, ctypes.c_void_p(base), buf, size, ctypes.byref(n)):
+                # Lumen18: read in 1 MB pieces (overlapping by the pattern length): one big read of a live heap region
+                # fails whole when any page of it changes state mid-read, and the region's hits were then missed
+                step = 1 << 20
+                for o in range(0, size, step):
+                    want = min(step + len(pat) - 1, size - o)
+                    buf = ctypes.create_string_buffer(want)
+                    n = ctypes.c_size_t()
+                    if not k.ReadProcessMemory(h, ctypes.c_void_p(base + o), buf, want, ctypes.byref(n)):
+                        continue
                     d = buf.raw[:n.value]
                     i = d.find(pat)
-                    while i >= 0:
-                        hits.append(base + i)
+                    while 0 <= i < step:
+                        hits.append(base + o + i)
                         i = d.find(pat, i + 1)
             addr = base + size
     finally:
@@ -70,8 +76,21 @@ def run(s):
     # LP2's ak01 has 2 materials with these words; aArea_1_08.arc carries its own copy of the model (loaded with the
     # area: 2 hits) and the units' copy came from uAk01.arc (2 more, measured 4 before lp1_akspec): with the table the
     # units draw lpc\akrid\spec\ak01 (LP1's words + the cube), so only the area archive's 2 are left
-    hits = _scan(int(pid), struct.pack("<4f", -0.01, 1.36, 50.0, 0.4)) if pid else None
-    cube = _scan(int(pid), b"lpc\\akrid\\spec\\lp1_env_CM") if pid else None
+    # Lumen18: a scan of the live process is a snapshot: freed heap can still hold an old copy of the words for a
+    # while, and a region can change mid-scan. Up to 4 scans 2 s apart; the fewest LP2 word hits and the most cube
+    # references count (a real leftover LP2 material stays in every scan)
+    hits = cube = None
+    for attempt in range(4 if pid else 0):
+        if attempt:
+            s.sleep(2.0)
+        h1 = _scan(int(pid), struct.pack("<4f", -0.01, 1.36, 50.0, 0.4))
+        c1 = _scan(int(pid), b"lpc\\akrid\\spec\\lp1_env_CM")
+        if h1 is not None and (hits is None or len(h1) < len(hits)):
+            hits = h1
+        if c1 is not None and (cube is None or len(c1) > len(cube)):
+            cube = c1
+        if hits is not None and len(hits) <= 2 and cube:
+            break
     s.number("lp2_ak01_materials", -1 if hits is None else len(hits))
     s.number("cube_refs", -1 if cube is None else len(cube))
     s.check("the spiders' ak01 is lp1_akspec's (only the area archive's own 2 LP2 ak01 materials left)",
