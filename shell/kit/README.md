@@ -111,4 +111,13 @@ run it with the kit's own `python\python.exe`). Turn the tools off in `game\LPC.
 Delete the install folder and the desktop shortcut. Your Steam games were never changed. Optional:
 `Documents\CAPCOM\LOST PLANET 2\LPC\` is this build's save.
 
-Third-party parts (Python, numpy, Pillow, Steamless by atom0s) and their licences: `LICENSES\THIRD-PARTY.txt`.
+## Credits
+
+Thanks to **Flawed Oberron**: our LP1 physics-floor converter adapts code from his lp2-mapedit (Havok packfile and MOPP
+tools), our light bake follows his approach, and our network log follows his xlive-steamworks-lp2 (built on sokie's
+xlive-steamworks). Both MIT. Also thanks to atom0s (Steamless), Tsuda Kageyu (MinHook) and Omar Cornut (Dear ImGui).
+
+## Third-party
+
+Third-party parts (Python, numpy, Pillow, Steamless, MinHook, Dear ImGui, code adapted from lp2-mapedit and
+xlive-steamworks-lp2) and their licences: `LICENSES\THIRD-PARTY.txt` and the licence texts next to it.

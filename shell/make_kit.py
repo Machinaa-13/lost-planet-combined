@@ -207,6 +207,10 @@ def main():
                         copy(os.path.join(d, f), os.path.join(lic, name.split("-")[0] + "-" + f))
     if not a.no_steamless:
         copy(os.path.join(kit, "steamless-LICENSE.txt"), os.path.join(lic, "Steamless-LICENSE.txt"))
+    # licence texts of code we ship compiled in or adapted (copies in shell\kit\licenses\, from work\dll\third_party
+    # and tools\lp2-mapedit, tools\xlive-steamworks-lp2: the LICENSE files only, nothing else from those repos)
+    for f in sorted(os.listdir(os.path.join(kit, "licenses"))):
+        copy(os.path.join(kit, "licenses", f), os.path.join(lic, f))
     with open(os.path.join(lic, "THIRD-PARTY.txt"), "w", newline="\r\n") as f:
         f.write("Third-party software in this kit\n================================\n\n"
                 "- Python 3.12.10 embeddable package, https://www.python.org (folder python\\).\n"
@@ -221,6 +225,23 @@ def main():
                    if not a.no_steamless else
                    "- Steamless (atom0s, CC BY-NC-ND 4.0) is NOT included; setup downloads the official release from "
                    "https://github.com/atom0s/Steamless/releases after asking you.\n")
+                + "- MinHook by Tsuda Kageyu (with HDE by Vyacheslav Patkov), https://github.com/TsudaKageyu/minhook.\n"
+                  "  BSD 2-Clause: MinHook-LICENSE.txt (covers both).\n"
+                  "  Compiled into game-files\\dinput8.dll (function hooks into the game).\n"
+                  "- Dear ImGui 1.91.9 by Omar Cornut, https://github.com/ocornut/imgui. MIT: DearImGui-LICENSE.txt (its\n"
+                  "  bundled stb_truetype / stb_rectpack / stb_textedit by Sean Barrett: public domain or MIT).\n"
+                  "  Compiled into game-files\\dinput8.dll (our menus, HUD and the developer overlay).\n"
+                  "- lp2-mapedit by FlawedOberron, https://github.com/FlawedOberron/lp2-mapedit. MIT: lp2-mapedit-LICENSE.txt.\n"
+                  "  lpc\\work\\lp1-port\\lp1_mopp.py adapts its Havok packfile and MOPP code (tools/hkpack.py,\n"
+                  "  tools/lp2mopp.py) to build the LP1 physics floors; our light bake follows its approach.\n"
+                  "  Only code is adapted; no file of that repository is included.\n"
+                  "- xlive-steamworks-lp2 by FlawedOberron, https://github.com/FlawedOberron/xlive-steamworks-lp2,\n"
+                  "  built on xlive-steamworks by sokie\n"
+                  "  (https://github.com/sokie/xlive-steamworks). MIT: xlive-steamworks-lp2-LICENSE.txt. Our network log\n"
+                  "  (game-files\\dinput8.dll, dev\\netlog.cpp; game-files\\xlive.dll, LPCNet.ini GameNetLog) is adapted from\n"
+                  "  its src/mods/gamelog.cpp; our crash / memory reporter takes ideas from its crashlog.cpp.\n"
+                  "- game-files\\xlive.dll is built against Valve's Steamworks SDK headers (a Steam backend that this kit\n"
+                  "  leaves off: LPCNet.ini Backend=Dummy). steam_api.dll is not included.\n"
                 + "\nEverything else is Lost Planet Combined's own code. No Capcom file is in this kit: setup reads them "
                   "from your own Steam installs.\n")
 
