@@ -133,7 +133,9 @@ void HideRoofAkridsOnFrame() {
 // as LP1's Sepias that do pass the hall's 0x80080000 walls); LP1's way of keeping it in is not pinned (its think /
 // waypoints). Here: a landed variant-5 uAk00 is held inside the hall's box (LP1 ataris104 rays: inner walls x -15252 ..
 // -12634, z -13675 .. -9493, less 300 cm: every LP1 position seen is inside). [LP1Test] RoofAkridStay=1.
-int g_roofStay = 1;
+// Roof104 2026-12-04 (Chris: "let the roof akrid wander"): default 0, it roams freely; RoofAkridNet below keeps it from
+// falling out of the map.
+int g_roofStay = 0;
 long g_roofHeld;
 constexpr float kHallX0 = -15252.f + 300.f, kHallX1 = -12634.f - 300.f, kHallZ0 = -13675.f + 300.f, kHallZ1 = -9493.f - 300.f;
 void HoldRoofAkridsOnFrame() {
@@ -151,6 +153,92 @@ void HoldRoofAkridsOnFrame() {
             if (x != p[0] || z != p[2]) {
                 __try { *(float*)(u + 0x30) = x; *(float*)(u + 0x38) = z; } __except (EXCEPTION_EXECUTE_HANDLER) {}
                 g_roofHeld++;
+            }
+        }
+        if (!Rd(u + 0xC, &u)) break;
+    }
+}
+
+// Roof104 2026-12-04: the safety net (always on, also with RoofAkridStay=0). Why it fell (work\scratch\roof104\
+// column.py / grid.py / walls.py on lpc\s104\mission\ataris104.sbc): south-west of the hall the plateau ends at z ~-15300
+// (x < -13000) over the sea (LP1's OceanWater at y -21000; no floor under it, only the overhang at -11760). The edge is
+// closed only by LP1 0x80004000 walls (ours 0x40004000; (-17465,-15600) -> (-16468,-15590) -> (-15639,-15411) ->
+// (-15198,-14676) -> (-15100,-14162), y -21752..-11924), a probe-only wall in LP1 that the Akrid's mask passes; the
+// 2026-12-02 fall at (-15276, -21348, -15714) is just past it, in the sea. So: while a landed roof Akrid (uAk00 v5, below
+// the roof) stands on the ground inside s104's walkable box, its position is kept; when it drops under the stage's
+// lowest walkable floor (nav mesh / walk triangles: -18470), leaves the walkable box, or is airborne for 4 s, it is put
+// back on the ground it stood on ~0.5-1 s earlier, its fall stopped. It never reaches the sea, so it never dies there
+// and its dtor can't set 13/2 early. [LP1Test] RoofAkridNet=1 (default; 0 = off, for tests only). Each rescue is a
+// mission log line (LPC.log, door events lp1_log): "audit: roof Akrid ... rescued to ...".
+int g_roofNet = 1;
+long g_roofRescues;
+constexpr float kS104FloorY = -18800.f;   // below every walkable floor of s104 (lowest -18470) and above the sea (-21000)
+constexpr float kS104X0 = -21695.f - 500.f, kS104X1 = 5632.f + 500.f;    // nav mesh x / z box + 5 m
+constexpr float kS104Z0 = -30460.f - 500.f, kS104Z1 = 12178.f + 500.f;
+constexpr float kRoofLanded = -16500.f;   // below the roof (-15140): it is down in the hall
+constexpr double kAirMax = 4.0;            // a jump / knock-back is < 2 s; LP2's own fall insurance waits 10 s
+constexpr int kJump = 0x17BC;              // uCharacterBase::mJump (cJump): Rno +4 (0/1 ground, 2 up, 3 down), mSpd +8,
+                                           // mFallTimer +0x20, mFallContinueTimer +0x24, mKeepFallNoMoveTimer +0x28, mPosYOld +0x2C
+struct RoofTrack {
+    LiveUnit unit;
+    float good[3], back[3], older[3];      // latest grounded position; the ones 0.5 / 1 s before it
+    bool have = false, haveBack = false;
+    double sampled = 0, airSince = -1;
+};
+RoofTrack g_track[4];
+bool InS104(const float* p) {
+    return p[1] >= kS104FloorY && p[0] >= kS104X0 && p[0] <= kS104X1 && p[2] >= kS104Z0 && p[2] <= kS104Z1;
+}
+void RoofNetOnFrame(double now) {
+    u8* su = nullptr;
+    if (!Rd((void*)kPlanetUnit, &su) || !su) return;
+    u8* u = nullptr;
+    Rd(su + 0x20 + kAkrLine * 0x18 + 0xC, &u);
+    for (int guard = 0; u && guard < 4096; guard++) {
+        DWORD type = 0, f = 0;
+        float p[3];
+        if (Rd(u + 0x1C, &type) && type == 0x03000005u && Rd(u + 4, &f) && ((f & 7) == 1 || (f & 7) == 2) &&
+            Rd(u + 0x30, &p[0]) && Rd(u + 0x34, &p[1]) && Rd(u + 0x38, &p[2])) {
+            RoofTrack* t = nullptr;
+            for (auto& x : g_track) if (x.unit.is(u)) t = &x;
+            int rno = -1;
+            Rd(u + kJump + 4, &rno);
+            bool ground = rno == 0 || rno == 1;
+            if (!t && ground && p[1] < kRoofLanded && InS104(p))   // landed: from now on it is watched
+                for (auto& x : g_track) if (!x.unit.sameArea()) { x = RoofTrack(); x.unit.set(u); t = &x; break; }
+            if (t) {
+                if (ground) t->airSince = -1; else if (t->airSince < 0) t->airSince = now;
+                bool air = t->airSince >= 0 && now - t->airSince > kAirMax;
+                if (InS104(p) && !air) {
+                    if (ground) {
+                        memcpy(t->good, p, sizeof t->good);
+                        if (!t->have || now - t->sampled >= 0.5) {   // a short history: the edge it walked off is not the spot to come back to
+                            if (t->have) { memcpy(t->older, t->back, sizeof t->older); t->haveBack = true; }
+                            memcpy(t->back, p, sizeof t->back);
+                            if (!t->have) memcpy(t->older, p, sizeof t->older);
+                            t->sampled = now;
+                        }
+                        t->have = true;
+                    }
+                } else if (t->have && g_roofNet) {
+                    const float* to = t->haveBack ? t->older : t->good;
+                    float np[3] = {to[0], to[1] + 30.f, to[2]};
+                    __try {
+                        *(float*)(u + 0x30) = np[0]; *(float*)(u + 0x34) = np[1]; *(float*)(u + 0x38) = np[2];
+                        *(float*)(u + kJump + 0x08) = 0.f;    // mSpd: the fall stops
+                        *(float*)(u + kJump + 0x20) = 0.f; *(float*)(u + kJump + 0x24) = 0.f; *(float*)(u + kJump + 0x28) = 0.f;
+                        *(float*)(u + kJump + 0x2C) = np[1];  // mPosYOld
+                    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+                    long n = InterlockedIncrement(&g_roofRescues);
+                    const char* why = p[1] < kS104FloorY ? "under the stage floor" : !InS104(p) ? "outside the walkable box" : "in the air 4 s";
+                    if (n <= 50 || n % 50 == 0)
+                        Lp1MissionLog("audit: roof Akrid %p %s at %.0f %.0f %.0f: rescued to %.0f %.0f %.0f (rescue %ld; RoofAkridNet)",
+                                      u, why, p[0], p[1], p[2], np[0], np[1], np[2], n);
+                    memcpy(t->good, to, sizeof t->good);
+                    memcpy(t->back, to, sizeof t->back);
+                    t->sampled = now;
+                    t->airSince = -1;
+                }
             }
         }
         if (!Rd(u + 0xC, &u)) break;
@@ -415,6 +503,7 @@ void OnLoad(const char* stage) {
 
 void OnFrame(const char* stage, double now, float) {
     SetUak01Gate(true);
+    if (!strcmp(stage, "s104")) RoofNetOnFrame(now);   // Roof104 2026-12-04: always on (also with Entrances=0)
     if (g_on <= 0) return;
     if (g_hideRoof && !strcmp(stage, "s104")) HideRoofAkridsOnFrame();   // Crumble7 2026-12-02
     if (g_roofStay && !strcmp(stage, "s104")) HoldRoofAkridsOnFrame();   // Map104 2026-12-02
@@ -486,10 +575,12 @@ void Lp1AuditInstall() {
     int fx = GetPrivateProfileIntW(L"LP1Test", L"Effects", 1, ini.c_str());
     g_fxOn = GetPrivateProfileIntW(L"LP1Test", L"EntranceFx", fx, ini.c_str());
     g_hideRoof = GetPrivateProfileIntW(L"LP1Test", L"RoofAkridHidden", 1, ini.c_str());   // Crumble 2026-11-24
-    g_roofStay = GetPrivateProfileIntW(L"LP1Test", L"RoofAkridStay", 1, ini.c_str());   // Map104 2026-12-02
+    g_roofStay = GetPrivateProfileIntW(L"LP1Test", L"RoofAkridStay", 0, ini.c_str());   // Map104 2026-12-02; Roof104 2026-12-04: default 0
+    g_roofNet = GetPrivateProfileIntW(L"LP1Test", L"RoofAkridNet", 1, ini.c_str());     // Roof104 2026-12-04
     g_uak01 = GetPrivateProfileIntW(L"LP1Test", L"LP1Uak01Spawns", 1, ini.c_str());
     g_keep = GetPrivateProfileIntW(L"LP1Test", L"EntranceFxKeep", 1, ini.c_str());   // Lumen9 2026-11-29
     if (g_on > 0) HookCode((void*)kEntrance, (void*)hkEntrance, (void**)&oEntrance, "uAk00 roof entrance 0x00A03B00 (LP1 s104, Audit)");
-    if (g_on > 0 || g_uak01) Lp1MissionAddHook(&kHook);
-    Log("lp1 audit: [LP1Test] Entrances=%d, EntranceFx=%d, EntranceFxKeep=%d, LP1Uak01Spawns=%d", g_on, g_fxOn, g_keep, g_uak01);
+    if (g_on > 0 || g_uak01 || g_roofNet) Lp1MissionAddHook(&kHook);
+    Log("lp1 audit: [LP1Test] Entrances=%d, EntranceFx=%d, EntranceFxKeep=%d, LP1Uak01Spawns=%d, RoofAkridStay=%d, RoofAkridNet=%d",
+        g_on, g_fxOn, g_keep, g_uak01, g_roofStay, g_roofNet);
 }
