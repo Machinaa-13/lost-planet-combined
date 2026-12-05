@@ -376,7 +376,7 @@ def sandbox_cfg(a, step, stage):
             rules.append(dict(kind="keep", **{"from": real, "to": real}))
     rep = os.path.join(a.work, "logs", step, (stage or "all") + ".sandbox.json")
     return dict(rules=rules, vflat=vflat, write_ok=[a.out, a.work], write_deny=[a.lp1], live_lpc=None, report=rep,
-                out=a.out)
+                out=a.out, side=os.path.join(a.work, "side"))
 
 
 # ------------------------------------------------------------------ the step process

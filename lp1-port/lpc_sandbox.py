@@ -40,6 +40,11 @@ _work_reads = set()   # build_all: files read under the scripts' own work folder
 _writes = set()       # build_all: files written under cfg["out"] (relative)
 _out_low = None
 _last_kind = None     # rule kind of the last translated path (build_all: missing inputs by kind)
+# build_all --jobs (BuildAll 2026-12-04): every path a step touches in the shared mutable trees (--out = "o:", the side
+# scratch = "s:"), relative + lower case -> modes: r read / stat / exists, w write / replace / remove, d directory
+# created (only when it did not exist), l directory listed. build_all derives the step order graph from these.
+_acc = {}
+_acc_roots = []       # (lower prefix, tag)
 INPUT_KINDS = ("lp1src", "vflat", "lp1ref", "lp2", "lp2src", "steam", "shared", "deny")
 
 
@@ -47,8 +52,22 @@ def _norm(p):
     return ntpath.normpath(ntpath.join(os.getcwd(), p)) if not ntpath.isabs(p) else ntpath.normpath(p)
 
 
-def tr(p, write=False, record=False):
-    """Translate one path (str / PathLike); ints (fds) and bytes pass unchanged."""
+def _acc_add(path, mode):
+    low = path.lower()
+    for pre, tag in _acc_roots:
+        if low.startswith(pre + "\\"):
+            k = tag + low[len(pre) + 1:]
+            m = _acc.get(k, "")
+            if mode not in m:
+                _acc[k] = m + mode
+            return
+        if low == pre:
+            return
+
+
+def tr(p, write=False, record=False, acc=None):
+    """Translate one path (str / PathLike); ints (fds) and bytes pass unchanged. acc: the access mode to record
+    (None = r / w from write, "" = none)."""
     if isinstance(p, int) or isinstance(p, bytes) or p is None:
         return p
     try:
@@ -104,6 +123,8 @@ def tr(p, write=False, record=False):
                 not any(chk == w or chk.startswith(w + "\\") for w in _write_ok):
             _report["outside_writes"].append(out or full)
             raise PermissionError("lpc_sandbox: write outside the output tree / side scratch refused: %s" % (out or full))
+    if _acc_roots and acc != "":
+        _acc_add(out or full, acc or ("w" if write else "r"))
     return out if out is not None else p
 
 
@@ -189,6 +210,9 @@ def install(cfg):
     _rules.sort(key=lambda r: -len(r[0]))       # longest prefix first
     _write_ok.extend(_norm(w).lower() for w in cfg["write_ok"])
     _write_deny.extend(_norm(w).lower() for w in cfg.get("write_deny", []))
+    for tag, root in (("o:", cfg.get("out")), ("s:", cfg.get("side"))):
+        if root:
+            _acc_roots.append((_norm(root).lower(), tag))
     if cfg.get("vflat"):
         root = _norm(cfg["vflat"]["root"])
         names = {}
@@ -230,13 +254,13 @@ def install(cfg):
     def p_listdir(path="."):
         if _is_vflat_dir(path):
             return list(_vflat[2])
-        return _orig["listdir"](tr(path))
+        return _orig["listdir"](tr(path, acc="l"))
 
     def p_scandir(path="."):
         if _is_vflat_dir(path):
             vdir = os.fspath(path)
             return _Scan([_Entry(vdir, n, _vflat[1][n.lower()]) for n in _vflat[2]])
-        return _orig["scandir"](tr(path))
+        return _orig["scandir"](tr(path, acc="l"))
 
     def p_isdir(path):
         if _is_vflat_dir(path):
@@ -254,8 +278,24 @@ def install(cfg):
     def p_rename(src, dst, *a, **k):
         return _orig["rename"](tr(src, True), tr(dst, True), *a, **k)
 
+    def _new_dirs(t):
+        d = t
+        while _acc_roots and d and not _orig["isdir"](d):
+            _acc_add(d, "d")
+            up = ntpath.dirname(d)
+            if up == d:
+                break
+            d = up
+
     def p_makedirs(name, mode=0o777, exist_ok=False):
-        return _orig["makedirs"](tr(name, True), mode, exist_ok)
+        t = tr(name, True, acc="")
+        _new_dirs(t)
+        return _orig["makedirs"](t, mode, exist_ok)
+
+    def p_mkdir(path, *a, **k):
+        t = tr(path, True, acc="")
+        _new_dirs(t)
+        return _orig["mkdir"](t, *a, **k)
 
     builtins.open = p_open
     io.open = p_open
@@ -268,7 +308,7 @@ def install(cfg):
     os.path.isdir = p_isdir
     os.listdir = p_listdir
     os.scandir = p_scandir
-    os.mkdir = one("mkdir", True)
+    os.mkdir = p_mkdir
     os.makedirs = p_makedirs
     os.remove = one("remove", True)
     os.unlink = one("unlink", True)
@@ -302,6 +342,8 @@ def _save_report():
         rep["outside_writes"] = sorted(set(rep["outside_writes"]))[:200]
         if _out_low:
             rep["writes"] = sorted(_writes)
+        if _acc_roots:
+            rep["acc"] = dict(sorted(_acc.items()))
         if _work_reads or any(r[3] == "work" for r in _rules):
             base = [r[1] for r in _rules if r[3] == "work"]
             rep["work_reads"] = sorted(_work_reads)
