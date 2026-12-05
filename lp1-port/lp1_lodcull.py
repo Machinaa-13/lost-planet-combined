@@ -49,6 +49,101 @@ def _samples(a, b, c):
     return out
 
 
+class NearPointsNp:
+    """= NearPoints (same answers, same npoints) with numpy (FastConv 2026-12-04: s104's lodcull was ~120 s of
+    per-point Python). Sample points: same float expression and Python rounding; cells from the unrounded point; a
+    query looks only at its own and the 26 neighbouring cells, as NearPoints.near does; squares through the C pow
+    (fastbc.ppow) as Python's ** 2 does."""
+    def __init__(self, tris, reach):
+        import numpy as np
+        self.np, self.reach = np, reach
+        T = np.array(tris, dtype=np.float64).reshape(-1, 3, 3)
+        a, b, c = T[:, 0], T[:, 1], T[:, 2]
+        e = np.maximum(np.maximum(np.sqrt(((a - b) ** 2).sum(1)), np.sqrt(((b - c) ** 2).sum(1))),
+                       np.sqrt(((c - a) ** 2).sum(1)))
+        n = np.minimum(64, np.maximum(1, np.ceil(e / SAMPLE))).astype(np.int64)
+        # math.dist can differ from the plain sqrt in the last bit: where that could move the ceil, ask math.dist
+        q = e / SAMPLE
+        risky = np.nonzero(np.abs(q - np.round(q)) < 1e-6)[0]
+        for t in risky:
+            A, B, C = (tuple(float(x) for x in v) for v in (a[t], b[t], c[t]))
+            ee = max(math.dist(A, B), math.dist(B, C), math.dist(C, A))
+            n[t] = min(64, max(1, int(math.ceil(ee / SAMPLE))))
+        pts = []
+        for nn in np.unique(n):
+            sel = np.nonzero(n == nn)[0]
+            ij = np.array([(i, j, nn - i - j) for i in range(nn + 1) for j in range(nn + 1 - i)], dtype=np.float64)
+            A, B, C = a[sel][:, None, :], b[sel][:, None, :], c[sel][:, None, :]
+            I, J, K = ij[None, :, 0:1], ij[None, :, 1:2], ij[None, :, 2:3]
+            pts.append(((A * I + B * J + C * K) / float(nn)).reshape(-1, 3))
+        P = np.concatenate(pts) if pts else np.zeros((0, 3))
+        cell = np.floor(P / reach).astype(np.int64)
+        rp = np.round(P).astype(np.int64)
+        u = np.unique(np.concatenate([cell, rp], axis=1), axis=0)
+        self.npoints = len(u)
+        self.cells = {}
+        if len(u):
+            keys, start = np.unique(u[:, :3], axis=0, return_index=True)
+            ends = list(start[1:]) + [len(u)]
+            for k, s0, s1 in zip(map(tuple, keys.tolist()), start, ends):
+                self.cells[k] = u[s0:s1, 3:].astype(np.float64)
+
+    def near_many(self, Q):
+        """Q (m, 3) float64 -> bool (m,): NearPoints.near for each row"""
+        np = self.np
+        Q = np.asarray(Q, dtype=np.float64)
+        r2 = self.reach * self.reach
+        qc = np.floor(Q / self.reach).astype(np.int64)
+        out = np.zeros(len(Q), dtype=bool)
+        if not len(Q):
+            return out
+        keys, inv = np.unique(qc, axis=0, return_inverse=True)
+        inv = inv.reshape(-1)
+        order = np.argsort(inv, kind="stable")
+        bounds = np.searchsorted(inv[order], np.arange(len(keys) + 1))
+        for ki, k in enumerate(keys.tolist()):
+            cand = [self.cells.get((k[0] + dx, k[1] + dy, k[2] + dz)) for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                    for dz in (-1, 0, 1)]
+            cand = [x for x in cand if x is not None]
+            if not cand:
+                continue
+            C = np.concatenate(cand)
+            # an existence test: nearest candidates (to the cell centre) first, a query is done at its first hit
+            cc = (np.array(k, dtype=np.float64) + 0.5) * self.reach
+            C = C[np.argsort(((C - cc) ** 2).sum(1), kind="stable")]
+            todo = order[bounds[ki]:bounds[ki + 1]]
+            c0, step = 0, 256
+            while len(todo) and c0 < len(C):
+                Cc = C[c0:c0 + step]
+                nq = max(1, 1000000 // len(Cc))
+                for s0 in range(0, len(todo), nq):
+                    q = todo[s0:s0 + nq]
+                    out[q] = self._hit(Cc, Q[q], r2)
+                todo = todo[~out[todo]]
+                c0 += step
+                step = min(step * 4, 16384)
+        return out
+
+    def _hit(self, C, Q, r2):
+        """any row of C within reach of each row of Q, as NearPoints.near computes it: ((dx ** 2 + dy ** 2) + dz ** 2)
+        <= r2 with the C pow. Plain products decide everything not within 1e-9 of r2; those few get the pow."""
+        np = self.np
+        D = C[None, :, :] - Q[:, None, :]
+        d = (D[:, :, 0] * D[:, :, 0] + D[:, :, 1] * D[:, :, 1]) + D[:, :, 2] * D[:, :, 2]
+        hit = (d < r2 * (1 - 1e-9)).any(axis=1)
+        bq, bc = np.nonzero(~hit[:, None] & (np.abs(d - r2) <= r2 * 1e-9))
+        if len(bq):
+            E = D[bq, bc]
+            ok = (ppow(E[:, 0]) + ppow(E[:, 1])) + ppow(E[:, 2]) <= r2
+            hit[bq[ok]] = True
+        return hit
+
+
+def ppow(x):
+    import fastbc
+    return fastbc.ppow(x, 2)
+
+
 class NearPoints:
     """3D hash of sample points of the near geometry: 'is any of it within reach of p?' (sample-based: a point can
     be up to ~SAMPLE/2 closer to the real surface than to the nearest sample, so this culls slightly less)"""
@@ -119,7 +214,12 @@ def cull_stage(stage, out_root, dry=False, reach=REACH):
         rep["skipped"] = "no far-LOD meshes"
         return rep
     near = [t for _, m, lods in models for me, l in zip(m.meshes, lods) if l != FAR for _, t in _tris(m, me)]
-    G = NearPoints(near, reach)
+    fast = os.environ.get("LPC_PURE_PYTHON") != "1"
+    try:
+        import numpy  # noqa: F401
+    except ImportError:
+        fast = False
+    G = (NearPointsNp if fast else NearPoints)(near, reach)
     rep["near_samples"] = G.npoints
     for p, m, lods in models:
         if FAR not in lods:
@@ -129,9 +229,19 @@ def cull_stage(stage, out_root, dry=False, reach=REACH):
         for me, l in zip(m.meshes, lods):
             if l != FAR:
                 continue
-            for t, (a, b, c) in _tris(m, me):
-                cen = tuple((a[k] + b[k] + c[k]) / 3.0 for k in range(3))
-                if all(G.near(q) for q in (cen, a, b, c)):
+            tl = _tris(m, me)
+            if fast and tl:     # the four points of every far triangle in one query
+                import numpy as np
+                Tr = np.array([t for _, t in tl], dtype=np.float64)                       # (n, 3, 3)
+                cen = ((Tr[:, 0] + Tr[:, 1]) + Tr[:, 2]) / 3.0
+                ok = G.near_many(np.concatenate([cen, Tr[:, 0], Tr[:, 1], Tr[:, 2]])).reshape(4, -1).all(axis=0)
+            for ti, (t, (a, b, c)) in enumerate(tl):
+                if fast:
+                    hit = bool(ok[ti])
+                else:
+                    cen = tuple((a[k] + b[k] + c[k]) / 3.0 for k in range(3))
+                    hit = all(G.near(q) for q in (cen, a, b, c))
+                if hit:
                     o = me["istart"] + t
                     idx[o + 1] = idx[o + 2] = idx[o]
                     culled += 1
