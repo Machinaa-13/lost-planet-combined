@@ -718,7 +718,7 @@ def plan_graph(steps, mode="auto"):
     mode: deps (build_all_deps.json; auto when it exists), chains (no file: each stage's own chain in order, stages
     side by side, every shared step a barrier), serial (the plan order, one at a time in effect)."""
     if mode == "auto":
-        mode = "deps" if os.path.exists(DEPS_FILE) else "chains"
+        mode = "deps" if os.path.exists(DEPS_FILE) else "serial"     # (chains only on request until proven)
     keys = [dkey(n, st) for n, st, _ in steps]
     if mode in ("chains", "serial"):
         waits = {}
@@ -1028,7 +1028,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=0, help="entries at a time (0 = min(cores-1, free RAM / %.1f GB, 8))"
                     % RAM_PER_JOB_GB)
     ap.add_argument("--graph", default="auto", choices=["auto", "deps", "chains", "serial"],
-                    help="step order graph (auto: build_all_deps.json when present, else chains)")
+                    help="step order graph (auto: build_all_deps.json when present, else serial)")
     ap.add_argument("--make-deps", action="store_true", help="dev: write build_all_deps.json from --work's reports")
     a = ap.parse_args()
     a.out = os.path.abspath(a.out)
