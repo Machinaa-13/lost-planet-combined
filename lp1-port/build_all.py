@@ -337,6 +337,10 @@ def sandbox_cfg(a, step, stage):
         dict(kind="steam", **{"from": r"D:\Steam\steamapps\common\Lost Planet 2", "to": a.lp2}),
         dict(kind="block", **{"from": r"D:\Steam"}),
     ]
+    dev = r"D:\Lost Planet Combined"      # the dev PC's project folder: a converter that hard-codes it (lp1_squadnav did)
+    if os.path.normcase(ROOT) != os.path.normcase(dev):    # must never read Chris's files from a kit on this PC
+        for sub in ("game", "source-files", "shared-inputs", P("work", "scratch")):
+            rules.append(dict(kind="deny", **{"from": P(dev, sub), "to": P(deny, "devpc", sub)}))
     if os.path.normcase(P(ROOT, "work")) != os.path.normcase(WORK):
         rules.append(dict(kind="scratch", **{"from": P(ROOT, "work", "scratch"), "to": P(a.work, "side")}))
     vflat = None
@@ -687,7 +691,8 @@ def main():
         tag = st.replace(",", "_") or "all"
         env = dict(os.environ, LPC_SANDBOX=json.dumps(sandbox_cfg(a, name, tag)), PYTHONIOENCODING="utf-8",
                    PYTHONUTF8="1")
-        env.pop("PYTHONPATH", None)
+        for k in [k for k in env if k.upper().startswith("LP1FX_")]:
+            env.pop(k)        # lp1_effects' A/B switches from a dev shell: never in a tester's build
         # -E: no PYTHON* variables from the user's shell; not -I: numpy is often a --user install (user site)
         p = subprocess.run([sys.executable, "-E", "-X", "utf8", os.path.abspath(__file__), "--_step"] + cmd, cwd=HERE, env=env,
                            capture_output=True, text=True, encoding="utf-8", errors="replace",
