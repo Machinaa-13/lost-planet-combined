@@ -129,7 +129,7 @@ static void Factor(ImDrawList* dl, float w) { dl->AddCallback(CbFactor, &w, size
 
 void BackdropDraw(ImDrawList* dl, float W, float H, float dim) {
     if (!g_ready) {
-        dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(6, 9, 13, 255));
+        dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), col::BackdropBase);
         return;
     }
     float aspect = (float)g_w / (float)g_h;
@@ -149,7 +149,7 @@ void BackdropDraw(ImDrawList* dl, float W, float H, float dim) {
             }
         dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
         // 2. veil
-        dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, 80));
+        dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), WithA(col::Veil, 80));
     }
     // 3. sharp video in the middle
     float x0 = (W - cw) * 0.5f;
@@ -158,13 +158,13 @@ void BackdropDraw(ImDrawList* dl, float W, float H, float dim) {
     dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
     if (sides) {  // 4. soft shadow over both seams
         float s = H * 0.06f;
-        ImU32 dark = IM_COL32(4, 7, 11, 130), clear = IM_COL32(4, 7, 11, 0);
+        ImU32 dark = WithA(col::Veil, 130), clear = WithA(col::Veil, 0);
         dl->AddRectFilledMultiColor(ImVec2(x0 - s, 0), ImVec2(x0, H), clear, dark, dark, clear);
         dl->AddRectFilledMultiColor(ImVec2(x0, 0), ImVec2(x0 + s, H), dark, clear, clear, dark);
         dl->AddRectFilledMultiColor(ImVec2(x0 + cw - s, 0), ImVec2(x0 + cw, H), clear, dark, dark, clear);
         dl->AddRectFilledMultiColor(ImVec2(x0 + cw, 0), ImVec2(x0 + cw + s, H), dark, clear, clear, dark);
     }
-    if (dim > 0.f) dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, (int)(255 * dim)));
+    if (dim > 0.f) dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), WithA(col::Veil, (int)(255 * dim)));
 }
 
 }  // namespace ui

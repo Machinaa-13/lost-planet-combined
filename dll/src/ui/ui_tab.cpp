@@ -387,7 +387,7 @@ void ScoreColumn(ImDrawList* dl, float x, float y, float w, float bottom, float 
     RText(dl, Font::Body, x + w, y, Alpha(col::IceDim, a), tm);
     y += H * 0.045f;
     if (sn.gauge >= 0) {  // Battle Gauge bar
-        Text(dl, Font::Small, ImVec2(x, y), Alpha(sn.gauge <= 25 ? IM_COL32(230, 70, 60, 255) : col::IceDim, a), "BATTLE GAUGE");
+        Text(dl, Font::Small, ImVec2(x, y), Alpha(sn.gauge <= 25 ? col::DangerGauge : col::IceDim, a), "BATTLE GAUGE");
         float bx = x + TextWidth(Font::Small, "BATTLE GAUGE") + H * 0.015f, bw = w - (bx - x) - H * 0.06f, by = y + FontSize(Font::Small) * 0.35f;
         dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + H * 0.008f), Alpha(col::SteelEdge, a));
         dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw * sn.gauge / 100.f, by + H * 0.008f), Alpha(col::Orange, a));
@@ -424,8 +424,7 @@ void ScoreColumn(ImDrawList* dl, float x, float y, float w, float bottom, float 
     for (auto& r : rows) {
         if (y > bottom - rh) break;
         ImVec2 p0(x - H * 0.008f, y - H * 0.006f), p1(x + w, y + rh - H * 0.012f);
-        dl->AddRectFilled(p0, p1, Alpha(r.you ? IM_COL32(255, 122, 26, 55) : IM_COL32(20, 28, 38, 170), a));
-        if (r.you) dl->AddRectFilled(ImVec2(p0.x - H * 0.004f, p0.y), ImVec2(p0.x, p1.y), Alpha(col::Orange, a));
+        SkinTableRow(dl, p0, p1, r.you ? WithA(col::Orange, 55) : WithA(col::RowFill, 170), a, r.you, H * 0.004f);
         Text(dl, Font::Body, ImVec2(x, y), Alpha(r.you ? col::OrangeText : col::Ice, a), Fit(Font::Body, r.name, cK - x - w * 0.10f).c_str());
         char b[16];
         sprintf_s(b, "%d", r.kills); RText(dl, Font::Body, cK, y, Alpha(col::Ice, a), b);
@@ -443,7 +442,7 @@ void Arrow(ImDrawList* dl, ImVec2 c, float fx, float fy, float s, ImU32 col) {
     ImVec2 tip(c.x + fx * s, c.y + fy * s), l0(c.x - fx * s * 0.6f - fy * s * 0.6f, c.y - fy * s * 0.6f + fx * s * 0.6f),
         r0(c.x - fx * s * 0.6f + fy * s * 0.6f, c.y - fy * s * 0.6f - fx * s * 0.6f);
     dl->AddTriangleFilled(tip, l0, r0, col);
-    dl->AddTriangle(tip, l0, r0, IM_COL32(10, 14, 20, 230), s * 0.18f);
+    dl->AddTriangle(tip, l0, r0, WithA(col::Outline, 230), s * 0.18f);
 }
 
 void MapColumn(ImDrawList* dl, float x, float y, float w, float bottom, float H, float a, const Snap& sn, int hiPost = -1,
@@ -452,7 +451,7 @@ void MapColumn(ImDrawList* dl, float x, float y, float w, float bottom, float H,
     y += H * (strcmp(title, "MAP") ? 0.085f : 0.07f);
     LoadTiles();
     float bx0 = x, by0 = y, bw = w, bh = bottom - y - H * 0.05f;
-    dl->AddRectFilled(ImVec2(bx0, by0), ImVec2(bx0 + bw, by0 + bh), Alpha(IM_COL32(4, 7, 11, 200), a));
+    dl->AddRectFilled(ImVec2(bx0, by0), ImVec2(bx0 + bw, by0 + bh), Alpha(WithA(col::Veil, 200), a));
     // bounds in clip coordinates: the map tile, or a box around the squad (LP1 stages / no map)
     const Tile* tile = nullptr;
     auto it = sn.movie.empty() ? g_tiles.end() : g_tiles.find(sn.movie);
@@ -477,7 +476,7 @@ void MapColumn(ImDrawList* dl, float x, float y, float w, float bottom, float H,
     if (tile) {
         if (ID3D11ShaderResourceView* pic = UiPicture("maps\\" + tile->png))
             dl->AddImage((ImTextureID)pic, ImVec2(ox, oy), ImVec2(ox + (cx1 - cx0) * s, oy + (cy1 - cy0) * s), ImVec2(0, 0),
-                         ImVec2(1, 1), Alpha(IM_COL32(200, 215, 225, 255), a));
+                         ImVec2(1, 1), Alpha(col::MapTintTab, a));
     } else {  // grid, 10 m
         float step = 1000.f * k * s;
         if (step > 4.f)
@@ -507,13 +506,13 @@ void MapColumn(ImDrawList* dl, float x, float y, float w, float bottom, float H,
                     Text(dl, Font::Small, ImVec2(p.x + ms * 1.8f, p.y - FontSize(Font::Small) * 0.55f), Alpha(col::OrangeText, a), nb);
                 }
             } else if (pass == 1 && (m.kind == 2 || m.kind == 3)) {
-                ImU32 c = IM_COL32(235, 70, 60, 255);
+                ImU32 c = col::Danger;
                 if (m.kind == 3) dl->AddRectFilled(ImVec2(p.x - ms, p.y - ms), ImVec2(p.x + ms, p.y + ms), Alpha(c, a));
                 else dl->AddCircleFilled(p, ms * 0.7f, Alpha(c, a));
             } else if ((pass == 2 && m.kind == 1) || (pass == 3 && m.kind == 0)) {
                 if (m.kind == 0) Arrow(dl, p, m.fx, m.fz, ms * 2.2f, Alpha(col::Orange, a));
                 else {
-                    dl->AddCircleFilled(p, ms * 0.9f, Alpha(IM_COL32(110, 190, 255, 255), a));
+                    dl->AddCircleFilled(p, ms * 0.9f, Alpha(col::Squad, a));
                     if (!m.name.empty()) Text(dl, Font::Small, ImVec2(p.x + ms * 1.4f, p.y - FontSize(Font::Small) * 0.55f), Alpha(col::IceDim, a), m.name.c_str());
                 }
             }
@@ -530,9 +529,9 @@ void MapColumn(ImDrawList* dl, float x, float y, float w, float bottom, float H,
     }
     // legend
     float ly = bottom - H * 0.035f, lx = x;
-    struct L { ImU32 c; const char* t; int shape; } leg[] = {{col::Orange, "You", 0}, {IM_COL32(110, 190, 255, 255), "Squad", 1},
-                                                            {col::Orange, "Data post", 2}, {IM_COL32(235, 70, 60, 255), "Enemy", 1},
-                                                            {IM_COL32(235, 70, 60, 255), "VS", 3}};
+    struct L { ImU32 c; const char* t; int shape; } leg[] = {{col::Orange, "You", 0}, {col::Squad, "Squad", 1},
+                                                            {col::Orange, "Data post", 2}, {col::Danger, "Enemy", 1},
+                                                            {col::Danger, "VS", 3}};
     for (auto& l : leg) {
         ImVec2 p(lx + ms, ly + FontSize(Font::Small) * 0.55f);
         if (l.shape == 0) Arrow(dl, p, 0, -1, ms * 1.4f, Alpha(l.c, a));
@@ -565,7 +564,7 @@ void TabFrame(ImDrawList* dl, float W, float H, float dt) {
         lx = x0; lw = ww * 0.44f;
         rx = x0 + ww * 0.48f; rw = ww * 0.52f;
     }
-    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, (int)(90 * a)));
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), WithA(col::Veil, (int)(90 * a)));
     float pad = H * 0.025f;
     Panel(dl, ImVec2(lx - pad, top - pad), ImVec2(lx + lw + pad, bottom + pad * 0.5f), a);
     Panel(dl, ImVec2(rx - pad, top - pad), ImVec2(rx + rw + pad, bottom + pad * 0.5f), a);

@@ -209,10 +209,10 @@ void Lp1ContinueFrame(ImDrawList* dl, float W, float H, float dt, const InputFra
     float t = g_uiT;
     float a0 = fminf(1.f, t / 0.15f);
     // LP1's look: the frozen view under a dark red tint and a fine grid, letterbox bars, a red line sweeping in
-    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(96, 10, 26, (int)(150 * a0)));
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), WithA(col::FailTint, (int)(150 * a0)));
     float cell = H / 34.f;
-    for (float x = fmodf(W * 0.5f, cell); x < W; x += cell) dl->AddLine(ImVec2(x, 0), ImVec2(x, H), IM_COL32(255, 150, 160, (int)(22 * a0)));
-    for (float y = fmodf(H * 0.5f, cell); y < H; y += cell) dl->AddLine(ImVec2(0, y), ImVec2(W, y), IM_COL32(255, 150, 160, (int)(22 * a0)));
+    for (float x = fmodf(W * 0.5f, cell); x < W; x += cell) dl->AddLine(ImVec2(x, 0), ImVec2(x, H), WithA(col::FailGrid, (int)(22 * a0)));
+    for (float y = fmodf(H * 0.5f, cell); y < H; y += cell) dl->AddLine(ImVec2(0, y), ImVec2(W, y), WithA(col::FailGrid, (int)(22 * a0)));
     float bar = H * 0.067f;
     dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(W, bar), IM_COL32(0, 0, 0, (int)(235 * a0)), IM_COL32(0, 0, 0, (int)(235 * a0)),
                                 IM_COL32(0, 0, 0, (int)(120 * a0)), IM_COL32(0, 0, 0, (int)(120 * a0)));
@@ -221,8 +221,8 @@ void Lp1ContinueFrame(ImDrawList* dl, float W, float H, float dt, const InputFra
     float cx = W * 0.5f, ly = H * 0.365f;
     float sweep = fminf(1.f, t / 0.5f);
     float lx = W * (1.f - (1.f - sweep) * (1.f - sweep));
-    dl->AddRectFilled(ImVec2(0, ly - H * 0.006f), ImVec2(lx, ly + H * 0.006f), IM_COL32(255, 40, 60, (int)(60 * a0)));
-    dl->AddRectFilled(ImVec2(0, ly - H * 0.0018f), ImVec2(lx, ly + H * 0.0018f), IM_COL32(255, 90, 100, (int)(235 * a0)));
+    dl->AddRectFilled(ImVec2(0, ly - H * 0.006f), ImVec2(lx, ly + H * 0.006f), WithA(col::FailGlow, (int)(60 * a0)));
+    dl->AddRectFilled(ImVec2(0, ly - H * 0.0018f), ImVec2(lx, ly + H * 0.0018f), WithA(col::FailLine, (int)(235 * a0)));
     // title on the line
     float ta = fminf(1.f, fmaxf(0.f, (t - kTitleAt) / 0.3f));
     const char* head = "MISSION FAILED";
@@ -230,7 +230,7 @@ void Lp1ContinueFrame(ImDrawList* dl, float W, float H, float dt, const InputFra
     float hw = TextWidth(Font::Title, head, tr);
     float hy = ly - FontSize(Font::Title) * 0.55f;
     dl->AddRectFilled(ImVec2(cx - hw * 0.5f - H * 0.02f, hy - H * 0.01f), ImVec2(cx + hw * 0.5f + H * 0.02f, hy + FontSize(Font::Title) * 1.1f),
-                      IM_COL32(40, 4, 12, (int)(150 * ta)));
+                      WithA(col::FailTitle, (int)(150 * ta)));
     Text(dl, Font::Title, ImVec2(cx - hw * 0.5f, hy), Alpha(col::Ice, ta), head, tr);
     // the menu
     float ma = fminf(1.f, fmaxf(0.f, (t - kMenuAt) / 0.3f));
@@ -247,11 +247,9 @@ void Lp1ContinueFrame(ImDrawList* dl, float W, float H, float dt, const InputFra
         if (hov && in.mouseMoved) sel = i;
         if (hov && in.click) { sel = i; accept = true; }
         bool s = sel == i;
-        dl->AddRectFilled(b0, b1, Alpha(s ? IM_COL32(255, 122, 26, 70) : IM_COL32(14, 20, 28, 210), ma));
-        dl->AddRect(b0, b1, Alpha(s ? col::Orange : col::SteelEdge, ma));
-        if (s) dl->AddRectFilled(ImVec2(b0.x - H * 0.006f, b0.y), ImVec2(b0.x, b1.y), Alpha(col::Orange, ma));
+        SkinButton(dl, b0, b1, s ? WithA(col::Orange, 70) : WithA(col::RowFillDark, 210), s ? col::Orange : col::SteelEdge, ma, s, H * 0.006f);
         float tw = TextWidth(Font::Body, kRow[i], FontSize(Font::Body) * 0.06f);
-        Text(dl, Font::Body, ImVec2(cx - tw * 0.5f, b0.y + (bh - FontSize(Font::Body)) * 0.5f), Alpha(s ? col::OrangeText : col::Ice, ma),
+        Text(dl, Font::Body, ImVec2(cx - tw * 0.5f, b0.y + (bh - FontSize(Font::Body)) * 0.5f), Alpha(s ? col::SelText : col::Ice, ma),
              kRow[i], FontSize(Font::Body) * 0.06f);
     }
     g_sel = sel;

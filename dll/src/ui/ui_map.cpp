@@ -164,7 +164,7 @@ float RankRow(ImDrawList* dl, ImVec2 pos, int ep, int focusPart, float box, floa
             int r = MapBestRank(ep, p);
             ImVec2 b0(x, pos.y), b1(x + box, pos.y + box);
             bool foc = p == focusPart;
-            dl->AddRectFilled(b0, b1, Alpha(foc ? IM_COL32(255, 122, 26, 70) : IM_COL32(20, 28, 38, 220), a));
+            dl->AddRectFilled(b0, b1, Alpha(foc ? WithA(col::Orange, 70) : WithA(col::RowFill, 220), a));
             dl->AddRect(b0, b1, Alpha(foc ? col::Orange : col::SteelEdge, a), 0.f, 0, foc ? box * 0.07f : box * 0.035f);
             const char* s = r ? MapRankLetter(r) : "-";
             Font f = box > FontSize(Font::Item) * 1.1f ? Font::Item : Font::Body;
@@ -206,7 +206,7 @@ MapResult DrawMissionMap(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const MapFocus& f
     ImVec2 m0(p0.x + pad, p0.y + pad + hdr), m1(p1.x - pad, p1.y - pad);
     float mw0 = m1.x - m0.x, mh0 = m1.y - m0.y;
     dl->PushClipRect(m0, m1, true);
-    dl->AddRectFilled(m0, m1, Alpha(IM_COL32(6, 10, 15, 235), a));
+    dl->AddRectFilled(m0, m1, Alpha(WithA(col::Shade, 235), a));
     ID3D11ShaderResourceView* pic = g_map.ok ? UiPicture("map\\lp2_worldmap.png") : nullptr;
     if (!pic) {
         const char* t = "MAP NOT BUILT YET  -  run work\\ui-assets\\mission_map.py";
@@ -232,14 +232,14 @@ MapResult DrawMissionMap(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const MapFocus& f
     if (pu > w) pu -= w;
     float x0 = cx - pu * mw;
     // map copies, steel tint (the png is grey); then veils: darker edges, dim top/bottom
-    ImU32 tint = Alpha(IM_COL32(96, 116, 138, 255), a);  // steel; the png is grey, its ice caps near white
+    ImU32 tint = Alpha(col::MapTint, a);  // steel; the png is grey, its ice caps near white
     for (int k = -2; k <= 2; k++) {
         float xa = x0 + k * period;
         if (xa > m1.x || xa + mw < m0.x) continue;
         dl->AddImage((ImTextureID)pic, ImVec2(xa, y0), ImVec2(xa + mw, y0 + mh), ImVec2(0, 0), ImVec2(1, 1), tint);
     }
     float vh = mh0 * 0.22f, vw = mw0 * 0.12f;
-    ImU32 dk = Alpha(IM_COL32(6, 10, 15, 200), a), cl = Alpha(IM_COL32(6, 10, 15, 0), a);
+    ImU32 dk = Alpha(WithA(col::Shade, 200), a), cl = Alpha(WithA(col::Shade, 0), a);
     dl->AddRectFilledMultiColor(m0, ImVec2(m1.x, m0.y + vh), dk, dk, cl, cl);
     dl->AddRectFilledMultiColor(ImVec2(m0.x, m1.y - vh), m1, cl, cl, dk, dk);
     dl->AddRectFilledMultiColor(m0, ImVec2(m0.x + vw, m1.y), dk, cl, cl, dk);
@@ -378,7 +378,7 @@ MapResult DrawMissionMap(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const MapFocus& f
         dl->AddCircleFilled(c, rr * 0.75f, Alpha(cleared ? col::Ice : col::IceDim, ma * (cleared ? 1.f : 0.7f)), 16);
         const Tag& tg = tags[ep];
         if (!tg.on) continue;
-        dl->AddRectFilled(ImVec2(tg.b.x0, tg.b.y0), ImVec2(tg.b.x1, tg.b.y1), Alpha(IM_COL32(9, 13, 19, 185), ma));
+        dl->AddRectFilled(ImVec2(tg.b.x0, tg.b.y0), ImVec2(tg.b.x1, tg.b.y1), Alpha(WithA(col::Steel, 185), ma));
         Text(dl, Font::Small, ImVec2(tg.b.x0 + fs * 0.25f, tg.b.y0 + fs * 0.1f),
              Alpha(hov ? col::Ice : cleared ? col::IceDim : col::Muted, ma), tg.t, fs * 0.06f);
     }
@@ -401,7 +401,7 @@ MapResult DrawMissionMap(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const MapFocus& f
         ImVec2 c0(card.x0, card.y0), c1(card.x1, card.y1);
         ImVec2 lp(fminf(fmaxf(c.x, c0.x), c1.x), fminf(fmaxf(c.y, c0.y), c1.y));
         dl->AddLine(c, lp, Alpha(col::Orange, a * 0.6f), 1.f);
-        dl->AddRectFilled(c0, c1, Alpha(IM_COL32(9, 13, 19, 228), a));
+        dl->AddRectFilled(c0, c1, Alpha(WithA(col::Steel, 228), a));
         dl->AddRect(c0, c1, Alpha(col::SteelEdge, a));
         dl->AddRectFilled(ImVec2(c0.x, c0.y), ImVec2(c0.x + H * 0.004f, c1.y), Alpha(col::Orange, a));  // orange edge
         float ty = c0.y + cpad, tx = c0.x + cpad;

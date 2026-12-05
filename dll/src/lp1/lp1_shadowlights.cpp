@@ -1,0 +1,150 @@
+// LP1 shadow lights on characters (Lumen10, 2026-12-02; parity s223-VI06). notes\engine\rendering.md
+// "LP1 shadow lights and the hangar spot light (Lumen10)", notes\lp1-rules\look.md section 8.
+//
+// LP1's per-object light setup (0x0044D590) first walks the stage's shadow lights (uPointShadowLight /
+// uCapsuleShadowLight / uCuboidShadowLight, toolPC\missionXX\sNNNobj): for every group bit of a shadow light it keeps the
+// max of intensity x falloff at the object's centre (vfunc_13: point 0x0062C3A0 / capsule 0x0062D420 = full inside
+// mStart, linear to 0 at mEnd from the point / segment; cuboid 0x0062F7B0 = inside the box, (1 - k (|u| - decay)) per
+// axis). Then every light of the object is multiplied by 1 - (that max over the light's own group bits). s223: a point
+// shadow light (intensity 1) by the start rooms and a capsule (0.9) along the 16530..17233 corridor make Wayne dark
+// there (real LP1, LP1r: cshad_wayne). LP2 has no shadow-light class and lights per group, not per object, so we take
+// the factor at the player's centre (pos + 90 cm) and dim the lights through lp1_interior.cpp's LooksExtra (the same
+// "own a light colour" path as the character-light scale). Everything in that group near the player is dimmed alike:
+// squad members elsewhere get the player's value (an approximation of LP1's per-object rule).
+// Data: lpc\<stage>\env\shadowlights.txt (env_mod.py). [LP1Look] ShadowLights=1 (0 = off). Door: lights shadows.
+#include "../door/door_internal.h"
+#include "../lpc.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+namespace {
+
+struct Shadow {
+    int kind;            // 0 point, 1 capsule, 2 cuboid
+    uint32_t group;
+    float k;             // mIntensity
+    float a[3], b[3];    // point: a; capsule: a..b; cuboid: a = centre
+    float start, end;
+    float yaw, top, bottom, front, back, left, right, decay[3];
+};
+std::vector<Shadow> g_sh;
+std::string g_stage;
+int g_on = -1;
+float g_last[32];        // the factor per group bit last computed (door)
+float g_pos[3];
+bool g_havePos;
+
+float Seg(const Shadow& s, const float* p) {
+    float d[3] = {p[0] - s.a[0], p[1] - s.a[1], p[2] - s.a[2]};
+    if (s.kind == 1) {
+        float ab[3] = {s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]};
+        float L = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+        if (L >= 0.001f) {
+            float t = (ab[0] * d[0] + ab[1] * d[1] + ab[2] * d[2]) / L;
+            t = t < 0.f ? 0.f : (t > 1.f ? 1.f : t);
+            for (int i = 0; i < 3; i++) d[i] -= ab[i] * t;
+        }
+    }
+    float r = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (r > s.end) return 0.f;
+    if (r < s.start) return s.k;
+    float f = 1.f - (r - s.start) / (s.end - s.start);
+    return s.k * (f < 0.f ? 0.f : (f > 1.f ? 1.f : f));
+}
+
+float Box(const Shadow& s, const float* p) {
+    float dx = p[0] - s.a[0], dy = p[1] - s.a[1], dz = p[2] - s.a[2];
+    float c = cosf(s.yaw), sn = sinf(s.yaw);
+    float lx = c * dx - sn * dz, lz = sn * dx + c * dz;   // into the box frame (rotation about y by -yaw)
+    // faces: x -left..+right, y -bottom..+top, z -back..+front -> unit box
+    float u[3] = {(2.f * lx - (s.right - s.left)) / (s.right + s.left),
+                  (2.f * dy - (s.top - s.bottom)) / (s.top + s.bottom),
+                  (2.f * lz - (s.front - s.back)) / (s.front + s.back)};
+    float v = s.k;
+    for (int i = 0; i < 3; i++) {
+        float a = fabsf(u[i]);
+        if (a >= 1.f) return 0.f;
+        float d = a - s.decay[i];
+        if (d > 0.f) v *= 1.f - d / (1.f - s.decay[i]);
+    }
+    return v;
+}
+
+void Load(const std::string& stage) {
+    g_sh.clear();
+    g_stage = stage;
+    if (stage.empty()) return;
+    std::wstring path = g_gameDir + L"\\nativePC\\lpc\\" + std::wstring(stage.begin(), stage.end()) + L"\\env\\shadowlights.txt";
+    FILE* f = _wfopen(path.c_str(), L"rb");
+    if (!f) return;
+    char ln[512];
+    while (fgets(ln, sizeof ln, f)) {
+        Shadow s = {};
+        char kind[16] = {};
+        unsigned g = 0;
+        if (sscanf(ln, "%15s %u %f", kind, &g, &s.k) != 3) continue;
+        const char* r = ln;
+        for (int sp = 0; sp < 3 && *r; r++) if (*r == ' ') sp++;
+        s.group = g;
+        if (!strcmp(kind, "point") && sscanf(r, "%f %f %f %f %f", &s.a[0], &s.a[1], &s.a[2], &s.start, &s.end) == 5) s.kind = 0;
+        else if (!strcmp(kind, "capsule") && sscanf(r, "%f %f %f %f %f %f %f %f", &s.a[0], &s.a[1], &s.a[2], &s.b[0], &s.b[1],
+                                                    &s.b[2], &s.start, &s.end) == 8) s.kind = 1;
+        else if (!strcmp(kind, "cuboid") && sscanf(r, "%f %f %f %f %f %f %f %f %f %f %f %f %f", &s.a[0], &s.a[1], &s.a[2], &s.yaw,
+                                                   &s.top, &s.bottom, &s.front, &s.back, &s.left, &s.right, &s.decay[0],
+                                                   &s.decay[1], &s.decay[2]) == 13) s.kind = 2;
+        else continue;
+        g_sh.push_back(s);
+    }
+    fclose(f);
+    Log("lp1 shadow lights: %s: %zu (lpc\\%s\\env\\shadowlights.txt)", stage.c_str(), g_sh.size(), stage.c_str());
+}
+
+bool ReadPos(float* p) {
+    uint8_t* u = (uint8_t*)door::PlayerUnit();
+    if (!u) return false;
+    __try { for (int i = 0; i < 3; i++) p[i] = *(float*)(u + 0x30 + 4 * i); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+}  // namespace
+
+// lp1_interior.cpp's StageOf result on a stage change (or "" off LP1 stages)
+void Lp1ShadowLightsStage(const std::string& stage) {
+    if (stage != g_stage) Load(stage);
+    if (g_on < 0) g_on = GetPrivateProfileIntW(L"LP1Look", L"ShadowLights", 1, (g_gameDir + L"\\LPC.ini").c_str());
+}
+bool Lp1ShadowLightsActive() { return g_on != 0 && !g_sh.empty(); }
+
+// once per LooksExtra pass: the player's centre
+void Lp1ShadowLightsUpdate() {
+    g_havePos = ReadPos(g_pos);
+    if (g_havePos) g_pos[1] += 90.f;
+    for (float& x : g_last) x = 0.f;
+    if (!g_havePos || !Lp1ShadowLightsActive()) return;
+    for (auto& s : g_sh) {
+        float v = s.kind == 2 ? Box(s, g_pos) : Seg(s, g_pos);
+        if (v <= 0.f) continue;
+        for (int b = 0; b < 32; b++)
+            if ((s.group >> b) & 1) g_last[b] = (std::max)(g_last[b], v);
+    }
+}
+
+// light multiplier for a light of group g: 1 - max over its bits
+float Lp1ShadowLightsScale(uint32_t g) {
+    if (!Lp1ShadowLightsActive()) return 1.f;
+    float m = 0.f;
+    for (int b = 0; b < 32; b++)
+        if ((g >> b) & 1) m = (std::max)(m, g_last[b]);
+    return 1.f - (m > 1.f ? 1.f : m);
+}
+
+std::string Lp1ShadowLightsStatus() {
+    char b[256];
+    snprintf(b, sizeof b, "stage %s, %zu shadow lights, %s; player centre %.0f %.0f %.0f; scale(0x2000) %.3f",
+             g_stage.c_str(), g_sh.size(), Lp1ShadowLightsActive() ? "on" : "off", g_pos[0], g_pos[1], g_pos[2],
+             Lp1ShadowLightsScale(0x2000));
+    return b;
+}

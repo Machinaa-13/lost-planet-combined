@@ -419,7 +419,9 @@ class Sdl:
                 # its name goes to the end of our string pool; a field's owner is given as an output position
                 other, ri = o["foreign"]
                 r = list(other.recs[ri])
-                r[2] = add(other.s(r[2]))
+                r[2] = add(o["name"].encode("latin1") if "name" in o else other.s(r[2]))   # Lumen10: name / class
+                if "cls" in o:                                                              # overrides (uSpotLight
+                    r[3] = o["cls"]                                                         # made from a uPointLight)
                 if r[0] not in (1, 2):
                     r[1] = o["owner_pos"]
                     nkey = r[0] >> 16
@@ -670,6 +672,8 @@ def mirror_floor_materials(mdl, rep, stage, root):
             # 1.2 stands for LP1's 1.0 (Lumen, lp1-look.md §3), so x 1.2.
             for c in range(3):
                 f = struct.unpack("<f", struct.pack("<I", lp1w[20 + c]))[0]
+                if stage in LP1_MATERIAL_LM_STAGES:   # Lumen10 2026-12-02: the per-material bake already holds LP1's scale
+                    f = 1.0
                 if 0.05 < f < 8.0:
                     w[20 + c] = struct.unpack("<I", struct.pack("<f", 1.2 * f))[0]
         w[19] = struct.unpack("<I", struct.pack("<f", MIRROR_GAIN_TARGET.get(rt, MIRROR_GAIN)))[0]   # fEnvMapPower
@@ -944,6 +948,7 @@ def bake_point_lights(a, root, model_paths, man):
     if occl:
         man["point_lights_baked"]["occluded"] = sorted(occl)
     cache_p = os.path.join(mtlib.WORK, "scratch", "lp1port-B", "bake_cache.json")
+    os.makedirs(os.path.dirname(cache_p), exist_ok=True)  # lead 2026-12-04: clean checkouts (train steps, build_all) have no scratch\
     cache = json.load(open(cache_p)) if os.path.exists(cache_p) else {}
     by_lm = {}
     for mp in model_paths:
@@ -1013,6 +1018,7 @@ def bake_all(arc1, root, textures, a, man):
     lp1_tex = {"lpc\\" + e.name: e.data for e in arc1.entries if e.type == mtlib.lp1_type_id("rTexture")}
     pairs = lightmap_om_pairs(arc1) if a.om else {}
     cache_p = os.path.join(mtlib.WORK, "scratch", "lp1port-B", "bake_cache.json")
+    os.makedirs(os.path.dirname(cache_p), exist_ok=True)  # lead 2026-12-04: see above
     cache = json.load(open(cache_p)) if os.path.exists(cache_p) else {}
     baked = {}
     for t in textures:
@@ -1054,7 +1060,8 @@ def bake_all(arc1, root, textures, a, man):
 # colour (s111's chamber lightmap is ~0.12 before x3.5: BC1 turned
 # (255, 243, 222) x 0.12 grey). The _OM term only with --om / OM_STAGES, as for the shared bake: s111 A/B (25 views,
 # fitted look, LP2m): without it mean |luma - LP1| 7.6, with it 9.2 (start tunnel darker, BC1 speckle in the chamber).
-LP1_MATERIAL_LM_STAGES = {"s111"}
+LP1_MATERIAL_LM_STAGES = {"s111", "s223"}   # Lumen10 2026-12-02: s223-04 (start rooms, shutters) is 0.5 in LP1, the rest 1.0
+                                            # (and one 0.8): a601's flat 1.2 made the start rooms 2x too bright vs the halls
 # Headroom cap: A/B in LP2m (fitted look, 12 views): 1.0 -> mean |luma - LP1| 7.0, 2.5 -> 7.6, 5.0 -> 7.4; above 1 the
 # chamber floor (0.12 x 3.5 = 0.42) is stored lower and BC1 paints green / purple blotches into it; the clipped core
 # texels (x3.5 up to 4.9) didn't make LP1's glowing ceiling patch any brighter either (bloom / effects). So 1.0 = off.

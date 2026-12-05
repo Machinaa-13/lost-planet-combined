@@ -1,0 +1,91 @@
+R"THEME(
+; Menu theme "Halo" (MenuTheme2 2026-12-03): the look our menus had before themes, value for value.
+; Every other theme starts from these values (Base=halo) and changes only what it lists.
+; Colours RRGGBBAA. Numbers: sizes as a part of the screen height unless noted.
+; Compiled into the DLL; a copy at <game>\nativePC\lpc\ui\themes\halo.theme overrides it (door: write ui.themeReload 1).
+[Theme]
+Name=Halo
+Skin=halo
+
+[Colours]
+Orange=FF7A1AFF          ; selection, rules, edges (thermal-energy orange)
+OrangeText=FFB070FF      ; selected text, values
+Ice=E8F0F8FF             ; text
+IceDim=B0C0CEFF
+Muted=788896FF
+Steel=090D13C8           ; panel fill
+SteelEdge=46566678       ; panel border
+OrangeLit=FFD6AAFF       ; value arrows while a value is edited
+Veil=04070BFF            ; dims over the game / video (alpha set by the screen)
+Shade=060A0FFF           ; side shades behind the lists
+PauseVeil=06080CFF
+InterVeil=04090DFF
+BackdropBase=06090DFF    ; under the title video before its first frame
+RowFill=141C26FF         ; unselected button / key cell
+RowFillDark=0E141CFF
+Outline=0A0E14FF         ; the mouse cursor's outline
+Stripe=FFFFFFFF          ; table zebra stripes (alpha set by the screen)
+Grid=8CBEC8FF            ; InterMission grid
+Danger=EB463CFF          ; map enemies
+DangerDot=E64632FF
+DangerText=FF9682FF
+DangerGauge=E6463CFF
+DangerReport=EB5046FF
+Squad=6EBEFFFF           ; map squad marks
+MapTint=60748AFF
+MapTintTab=C8D7E1FF
+FailTint=600A1AFF        ; LP1 MISSION FAILED
+FailGrid=FF96A0FF
+FailGlow=FF283CFF
+FailLine=FF5A64FF
+FailTitle=28040CFF
+RadioIce=E8F2FAFF        ; radio window
+RadioSteel=0E1218C8
+ThermalCore=FFE2B8FF
+ThermalDeep=B4500FFF
+Ember=5A2208FF
+Glow=FF7A1A9E
+SteelTop=1A2128D1
+SteelBot=0B0F13D1
+EdgeHi=6F7E8AFF
+Acc2Lp1=FF7A1AFF         ; second accent: Halo keeps orange for both games
+Acc2Lp2=FF7A1AFF
+Ok=6FCF8AFF
+SelText=FFB070FF         ; the selected row's label (= OrangeText)
+Heading=FF7A1AFF         ; section headings in the rule list
+HeadingDim=788896FF      ; section headings on the settings pages
+
+[Numbers]
+FontTitle=0.040
+FontItem=0.031
+FontBody=0.0215
+FontSmall=0.0175
+PanelTickW=2.2           ; of the Small font size
+PanelTickH=0.12
+AccentH=0.16
+BarSpeed=22
+Chamfer=0
+Brackets=0
+Bands=0
+GridCell=0.024
+GridAlpha=0
+ScanGap=3
+ScanAlpha=0
+Vignette=0
+OrbitX=-0.62
+OrbitY=0.52
+OrbitR=0.68
+RingSmall=0.034
+RingBig=0.054
+Breathe=2.4
+Arrows=3.15
+Shimmer=4.2
+RingSpin=9
+Ripple=1.6
+Slide=0.09
+Press=0.32
+TypeIn=0.032
+Enter=0.26
+Hover=0.11
+Glow=0
+)THEME"
