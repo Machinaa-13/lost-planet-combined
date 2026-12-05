@@ -135,8 +135,15 @@ def main():
     ap.add_argument("--only", default="")
     a = ap.parse_args()
     out = os.path.abspath(a.out)
-    if os.path.basename(out).lower() == "lpc":          # the train's lpc data folder
-        out = os.path.dirname(out)
+    # --out may name an lpc folder itself (install.py's game\LP2\nativePC\lpc, or the merge train's empty
+    # <copy>\nativePC\lpc-train-data whose files it then copies into the copy's lpc): files go to <out>\akrid\...;
+    # else --out is a nativePC folder: <out>\lpc\akrid\... (Lumen18 2026-12-04: only a folder named exactly "lpc"
+    # was recognised, so the train's lpc-train-data got an extra lpc\ level, the smoke copies got
+    # lpc\lpc\akrid\..., the DLL never loaded the table and s111_akrid_sheen failed)
+    lpc_mode = os.path.basename(os.path.normpath(out)).lower().startswith("lpc")
+
+    def dst(rel):
+        return os.path.join(out, rel[4:] if lpc_mode and rel.lower().startswith("lpc" + B) else rel)
     only = {x.strip().lower() for x in a.only.split(",") if x.strip()}
     m1, m2 = lp1_models(), lp2_models()
     lines = ["# LP1's Akrid sheen (lp1_akspec.py, Lumen12): LP2's Akrid models with LP1's specular / fresnel / reflection"
@@ -158,7 +165,7 @@ def main():
         d, log = patch(d2, words1)
         d = lp1_vs08.add_env_cube(d, CUBE)
         rel = SUB + key
-        st = write(os.path.join(out, rel + ".mod"), d, a.dry)
+        st = write(dst(rel + ".mod"), d, a.dry)
         print("%-6s %s -> %s.mod (%s): %s" % (key, name2, rel, st, "; ".join("m%d %s -> %s" % x for x in log[:3]) +
                                               (" ..." if len(log) > 3 else "")))
         lines.append("rModel\t%s\t%s" % (name2, rel))
@@ -171,13 +178,13 @@ def main():
         mod, _rep = lp1_akrid.convert_model(lp1_akrid.lp1_res(spec["lp1_model"], lp1_akrid.T_MOD1), lp1_akrid.PREFIX,
                                             spec.get("groups"))
         rel = SUB + "ak0d"
-        st = write(os.path.join(out, rel + ".mod"), lp1_vs08.add_env_cube(mod, CUBE), a.dry)
+        st = write(dst(rel + ".mod"), lp1_vs08.add_env_cube(mod, CUBE), a.dry)
         print("ak0d   %s (lp1_akrid's LP1 nest, textures lpc/akrid/ak0d_*) -> %s.mod (%s): + cube" % (spec["lp2_model"], rel, st))
         nest = [lines[0], "rModel" + chr(9) + "%s" % spec["lp2_model"] + chr(9) + rel]
-        print("table", TABLE_NEST, write(os.path.join(out, TABLE_NEST), (chr(10).join(nest) + chr(10)).encode("latin1"), a.dry))
+        print("table", TABLE_NEST, write(dst(TABLE_NEST), (chr(10).join(nest) + chr(10)).encode("latin1"), a.dry))
     cube = lp1_vs08.env_cube_tex(*lp1_vs08.ENV_CUBE[:3], scale=lp1_vs08.ENV_CUBE[3])
-    print("cube", CUBE + ".tex", write(os.path.join(out, CUBE + ".tex"), cube, a.dry))
-    print("table", TABLE, write(os.path.join(out, TABLE), ("\n".join(lines) + "\n").encode("latin1"), a.dry),
+    print("cube", CUBE + ".tex", write(dst(CUBE + ".tex"), cube, a.dry))
+    print("table", TABLE, write(dst(TABLE), ("\n".join(lines) + "\n").encode("latin1"), a.dry),
           "(%d models)" % n)
 
 
