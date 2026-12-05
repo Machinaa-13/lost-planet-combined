@@ -994,6 +994,43 @@ CRITICAL_SECTION g_listLock;
 bool g_built;
 std::vector<WarpLevel> g_levels, g_levelsTests;
 
+// Kit 2026-12-04: nativePC\lpc\ready.txt (warp.h "LP1 stages still converting")
+SRWLOCK g_readyLock = SRWLOCK_INIT;
+struct ReadyList { bool checked = false, exists = false, building = false; ULONGLONG at = 0; FILETIME wt{}; std::vector<int> ids; };
+ReadyList g_ready;
+
+void ReadyRefresh() {  // caller holds g_readyLock exclusive
+    ULONGLONG now = GetTickCount64();
+    if (g_ready.checked && now - g_ready.at < 1000) return;
+    g_ready.checked = true;
+    g_ready.at = now;
+    std::wstring p = g_gameDir + L"\\nativePC\\lpc\\ready.txt";
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &a)) {
+        if (g_ready.exists) Log("lp1: ready.txt gone: every LP1 stage counts as ready");
+        g_ready.exists = g_ready.building = false;
+        g_ready.ids.clear();
+        return;
+    }
+    if (g_ready.exists && CompareFileTime(&a.ftLastWriteTime, &g_ready.wt) == 0) return;
+    FILE* f = _wfopen(p.c_str(), L"rb");
+    if (!f) return;  // being replaced right now: keep what we had, look again in a second
+    std::vector<int> ids;
+    bool building = false;
+    char line[256];
+    while (fgets(line, sizeof(line), f)) {
+        if (line[0] == '#') { if (strstr(line, "building")) building = true; continue; }
+        if ((line[0] == 's' || line[0] == 'S') && isdigit((unsigned char)line[1])) ids.push_back(atoi(line + 1));
+    }
+    fclose(f);
+    g_ready.exists = true;
+    g_ready.wt = a.ftLastWriteTime;
+    if (ids.size() != g_ready.ids.size() || building != g_ready.building)
+        Log("lp1: ready.txt: %s, %u LP1 stages ready", building ? "still converting" : "done", (unsigned)ids.size());
+    g_ready.ids.swap(ids);
+    g_ready.building = building;
+}
+
 std::string GameDirA() {
     char buf[MAX_PATH];
     WideCharToMultiByte(CP_UTF8, 0, g_gameDir.c_str(), -1, buf, MAX_PATH, nullptr, nullptr);
@@ -1065,7 +1102,7 @@ void Build() {
                 if (!exists(f)) { missing = true; Log("warp: stages.txt: %s: table %s not found, row skipped", l.label.c_str(), f.c_str()); }
                 l.table += (l.table.empty() ? "lpc\\" : ";lpc\\") + f;
             }
-            if (missing) continue;
+            if (missing && !Lp1StagesBuilding()) continue;  // Kit 2026-12-04: still converting = listed, WarpTo refuses it
             if (!set.empty()) l.lp1Stage = StageFrom(l.label, set[0]);
             g_levels.push_back(l);
         }
@@ -1183,7 +1220,42 @@ bool WarpCanStart(std::string* why) {
     return false;
 }
 
+bool Lp1StageReady(int stage) {
+    AcquireSRWLockExclusive(&g_readyLock);
+    ReadyRefresh();
+    bool ok = !g_ready.exists;
+    for (int id : g_ready.ids) if (id == stage) ok = true;
+    ReleaseSRWLockExclusive(&g_readyLock);
+    return ok;
+}
+bool Lp1StagesBuilding() {
+    AcquireSRWLockExclusive(&g_readyLock);
+    ReadyRefresh();
+    bool b = g_ready.exists && g_ready.building;
+    ReleaseSRWLockExclusive(&g_readyLock);
+    return b;
+}
+bool Lp1ReadyListed() {
+    AcquireSRWLockExclusive(&g_readyLock);
+    ReadyRefresh();
+    bool b = g_ready.exists;
+    ReleaseSRWLockExclusive(&g_readyLock);
+    return b;
+}
+
 bool WarpTo(const WarpLevel& level, std::string* why) {
+    if (level.lp1Stage > 0 && !Lp1StageReady(level.lp1Stage)) {  // Kit 2026-12-04: its files aren't all there yet
+        bool building = Lp1StagesBuilding();
+        char b[200];
+        if (building) sprintf_s(b, "s%d is still being converted by setup; it can be played once that is done", level.lp1Stage);
+        else sprintf_s(b, "s%d wasn't converted (see the setup log); run Setup.bat again", level.lp1Stage);
+        if (why) *why = b;
+        char t[96];
+        sprintf_s(t, building ? "Stage s%d is still converting" : "Stage s%d isn't converted", level.lp1Stage);
+        UiNotify(t, UiNotifyKind::Error);
+        Log("warp: refused %s: %s", level.label.c_str(), b);
+        return false;
+    }
     if (FindArea(level.episode, level.chapter) < 0) { if (why) *why = "no such area"; return false; }
     if (!oAreaMove) { if (why) *why = "warp not installed"; return false; }
     if (!WarpCanStart(why)) return false;
