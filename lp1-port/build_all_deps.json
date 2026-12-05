@@ -1,0 +1,2262 @@
+{
+ "version": 1,
+ "made": "2026-12-04 19:45",
+ "units": 323,
+ "edges": 1838,
+ "order": [
+  "osf|s104",
+  "osf|s111",
+  "osf|s102",
+  "osf|s105",
+  "osf|s106",
+  "osf|s121",
+  "osf|s124",
+  "osf|s123",
+  "osf|s131",
+  "osf|s201",
+  "osf|s202",
+  "osf|s204",
+  "osf|s205",
+  "osf|s211",
+  "osf|s112",
+  "osf|s113",
+  "osf|s221",
+  "osf|s222",
+  "osf|s224",
+  "osf|s132",
+  "osf|s151",
+  "osf|s141",
+  "osf|s401",
+  "osf|s402",
+  "osf|s501",
+  "osf|s502",
+  "osf|s413",
+  "osf|s411",
+  "osf|s412",
+  "osf|s601",
+  "osf|s602",
+  "osf|s603",
+  "osf|s611",
+  "osf|s612",
+  "osf|s621",
+  "osf|s622",
+  "osf|s223",
+  "walk|s104",
+  "walk|s111",
+  "walk|s102",
+  "walk|s105",
+  "walk|s106",
+  "walk|s121",
+  "walk|s124",
+  "walk|s123",
+  "walk|s131",
+  "walk|s201",
+  "walk|s202",
+  "walk|s204",
+  "walk|s205",
+  "walk|s211",
+  "walk|s112",
+  "walk|s113",
+  "walk|s221",
+  "walk|s222",
+  "walk|s224",
+  "walk|s132",
+  "walk|s151",
+  "walk|s141",
+  "walk|s401",
+  "walk|s402",
+  "walk|s501",
+  "walk|s502",
+  "walk|s413",
+  "walk|s411",
+  "walk|s412",
+  "walk|s601",
+  "walk|s602",
+  "walk|s603",
+  "walk|s611",
+  "walk|s612",
+  "walk|s621",
+  "walk|s622",
+  "walk|s223",
+  "scenery|s104",
+  "scenery|s111",
+  "scenery|s102",
+  "scenery|s105",
+  "scenery|s106",
+  "scenery|s121",
+  "scenery|s124",
+  "scenery|s123",
+  "scenery|s131",
+  "scenery|s201",
+  "scenery|s202",
+  "scenery|s204",
+  "scenery|s205",
+  "scenery|s211",
+  "scenery|s112",
+  "scenery|s113",
+  "scenery|s221",
+  "scenery|s222",
+  "scenery|s224",
+  "scenery|s132",
+  "scenery|s151",
+  "scenery|s141",
+  "scenery|s401",
+  "scenery|s402",
+  "scenery|s501",
+  "scenery|s502",
+  "scenery|s413",
+  "scenery|s411",
+  "scenery|s412",
+  "scenery|s601",
+  "scenery|s602",
+  "scenery|s603",
+  "scenery|s611",
+  "scenery|s612",
+  "scenery|s621",
+  "scenery|s622",
+  "scenery|s223",
+  "walk2|s104",
+  "walk2|s111",
+  "walk2|s102",
+  "walk2|s105",
+  "walk2|s106",
+  "walk2|s121",
+  "walk2|s124",
+  "walk2|s123",
+  "walk2|s131",
+  "walk2|s201",
+  "walk2|s202",
+  "walk2|s204",
+  "walk2|s205",
+  "walk2|s211",
+  "walk2|s112",
+  "walk2|s113",
+  "walk2|s221",
+  "walk2|s222",
+  "walk2|s224",
+  "walk2|s132",
+  "walk2|s151",
+  "walk2|s141",
+  "walk2|s401",
+  "walk2|s402",
+  "walk2|s501",
+  "walk2|s502",
+  "walk2|s413",
+  "walk2|s411",
+  "walk2|s412",
+  "walk2|s601",
+  "walk2|s602",
+  "walk2|s603",
+  "walk2|s611",
+  "walk2|s612",
+  "walk2|s621",
+  "walk2|s622",
+  "walk2|s223",
+  "env|s104",
+  "env|s111",
+  "env|s102",
+  "env|s105",
+  "env|s106",
+  "env|s121",
+  "env|s124",
+  "env|s123",
+  "env|s131",
+  "env|s201",
+  "env|s202",
+  "env|s204",
+  "env|s205",
+  "env|s211",
+  "env|s112",
+  "env|s113",
+  "env|s221",
+  "env|s222",
+  "env|s224",
+  "env|s132",
+  "env|s151",
+  "env|s141",
+  "env|s401",
+  "env|s402",
+  "env|s501",
+  "env|s502",
+  "env|s413",
+  "env|s411",
+  "env|s412",
+  "env|s601",
+  "env|s602",
+  "env|s603",
+  "env|s611",
+  "env|s612",
+  "env|s621",
+  "env|s622",
+  "env|s223",
+  "sound|s104",
+  "sound|s111",
+  "sound|s102",
+  "sound|s105",
+  "sound|s106",
+  "sound|s121",
+  "sound|s124",
+  "sound|s123",
+  "sound|s131",
+  "sound|s201",
+  "sound|s202",
+  "sound|s204",
+  "sound|s205",
+  "sound|s211",
+  "sound|s112",
+  "sound|s113",
+  "sound|s221",
+  "sound|s222",
+  "sound|s224",
+  "sound|s132",
+  "sound|s151",
+  "sound|s141",
+  "sound|s401",
+  "sound|s402",
+  "sound|s501",
+  "sound|s502",
+  "sound|s413",
+  "sound|s411",
+  "sound|s412",
+  "sound|s601",
+  "sound|s602",
+  "sound|s603",
+  "sound|s611",
+  "sound|s612",
+  "sound|s621",
+  "sound|s622",
+  "sound|s223",
+  "stages",
+  "mission|s104",
+  "mission|s111",
+  "mission|s102",
+  "mission|s105",
+  "mission|s106",
+  "mission|s121",
+  "mission|s124",
+  "mission|s123",
+  "mission|s131",
+  "mission|s201",
+  "mission|s202",
+  "mission|s204",
+  "mission|s205",
+  "mission|s211",
+  "mission|s112",
+  "mission|s113",
+  "mission|s221",
+  "mission|s222",
+  "mission|s224",
+  "mission|s132",
+  "mission|s151",
+  "mission|s141",
+  "mission|s401",
+  "mission|s402",
+  "mission|s501",
+  "mission|s502",
+  "mission|s413",
+  "mission|s411",
+  "mission|s412",
+  "mission|s601",
+  "mission|s602",
+  "mission|s603",
+  "mission|s611",
+  "mission|s612",
+  "mission|s621",
+  "mission|s622",
+  "mission|s223",
+  "char",
+  "doors",
+  "squad",
+  "grapple|s223",
+  "squadnav|s223",
+  "events",
+  "voice",
+  "ak10_model",
+  "ak10",
+  "ak10_foot",
+  "crumble",
+  "crumble_live",
+  "hazard",
+  "spin",
+  "interior",
+  "look",
+  "unitsfx",
+  "doorsfx",
+  "drips",
+  "se3d",
+  "audit",
+  "wp03",
+  "casing",
+  "toughness",
+  "marks",
+  "objectives",
+  "hints",
+  "intermission",
+  "enemy_names",
+  "vs08",
+  "vs00",
+  "vs05",
+  "vs04",
+  "vse3",
+  "vsboard",
+  "wademot",
+  "leadermot",
+  "basemaps",
+  "boss",
+  "akrid",
+  "snowmound",
+  "objfmt",
+  "objmask",
+  "devroom",
+  "upperbody",
+  "menumusic",
+  "radarmaps",
+  "missionmap",
+  "chapters",
+  "movies",
+  "demo_scenery_d22x00",
+  "demo_scenery_d11x00",
+  "demo_scenery_d70000",
+  "demo",
+  "demo_fx",
+  "demo2",
+  "demo_fog",
+  "demo_post",
+  "cloth",
+  "doorlamps",
+  "effects",
+  "event_fx",
+  "ak10_fx"
+ ],
+ "pred": {
+  "osf|s104": [],
+  "osf|s111": [
+   "osf|s104"
+  ],
+  "osf|s102": [
+   "osf|s104"
+  ],
+  "osf|s105": [
+   "osf|s104"
+  ],
+  "osf|s106": [
+   "osf|s104"
+  ],
+  "osf|s121": [
+   "osf|s104"
+  ],
+  "osf|s124": [
+   "osf|s104"
+  ],
+  "osf|s123": [
+   "osf|s104"
+  ],
+  "osf|s131": [
+   "osf|s104"
+  ],
+  "osf|s201": [
+   "osf|s104"
+  ],
+  "osf|s202": [
+   "osf|s104"
+  ],
+  "osf|s204": [
+   "osf|s104"
+  ],
+  "osf|s205": [
+   "osf|s104"
+  ],
+  "osf|s211": [
+   "osf|s104"
+  ],
+  "osf|s112": [
+   "osf|s104"
+  ],
+  "osf|s113": [
+   "osf|s104"
+  ],
+  "osf|s221": [
+   "osf|s104"
+  ],
+  "osf|s222": [
+   "osf|s104"
+  ],
+  "osf|s224": [
+   "osf|s104"
+  ],
+  "osf|s132": [
+   "osf|s104"
+  ],
+  "osf|s151": [
+   "osf|s104"
+  ],
+  "osf|s141": [
+   "osf|s104"
+  ],
+  "osf|s401": [
+   "osf|s104"
+  ],
+  "osf|s402": [
+   "osf|s104"
+  ],
+  "osf|s501": [
+   "osf|s104"
+  ],
+  "osf|s502": [
+   "osf|s104"
+  ],
+  "osf|s413": [
+   "osf|s104"
+  ],
+  "osf|s411": [
+   "osf|s104"
+  ],
+  "osf|s412": [
+   "osf|s104"
+  ],
+  "osf|s601": [
+   "osf|s104"
+  ],
+  "osf|s602": [
+   "osf|s104"
+  ],
+  "osf|s603": [
+   "osf|s104"
+  ],
+  "osf|s611": [
+   "osf|s104"
+  ],
+  "osf|s612": [
+   "osf|s104"
+  ],
+  "osf|s621": [
+   "osf|s104"
+  ],
+  "osf|s622": [
+   "osf|s104"
+  ],
+  "osf|s223": [
+   "osf|s104"
+  ],
+  "walk|s104": [
+   "osf|s104"
+  ],
+  "walk|s111": [
+   "osf|s111",
+   "walk|s104"
+  ],
+  "walk|s102": [
+   "osf|s102",
+   "walk|s111"
+  ],
+  "walk|s105": [
+   "osf|s105",
+   "walk|s102"
+  ],
+  "walk|s106": [
+   "osf|s106",
+   "walk|s102"
+  ],
+  "walk|s121": [
+   "osf|s121",
+   "walk|s104"
+  ],
+  "walk|s124": [
+   "osf|s124",
+   "walk|s121"
+  ],
+  "walk|s123": [
+   "osf|s123",
+   "walk|s121"
+  ],
+  "walk|s131": [
+   "osf|s131",
+   "walk|s124",
+   "walk|s123"
+  ],
+  "walk|s201": [
+   "osf|s201",
+   "walk|s104"
+  ],
+  "walk|s202": [
+   "osf|s202",
+   "walk|s201"
+  ],
+  "walk|s204": [
+   "osf|s204",
+   "walk|s123",
+   "walk|s201"
+  ],
+  "walk|s205": [
+   "osf|s205",
+   "walk|s123",
+   "walk|s201"
+  ],
+  "walk|s211": [
+   "osf|s211",
+   "walk|s201"
+  ],
+  "walk|s112": [
+   "osf|s112",
+   "walk|s111"
+  ],
+  "walk|s113": [
+   "osf|s113",
+   "walk|s112"
+  ],
+  "walk|s221": [
+   "osf|s221",
+   "walk|s123",
+   "walk|s201"
+  ],
+  "walk|s222": [
+   "osf|s222",
+   "walk|s221"
+  ],
+  "walk|s224": [
+   "osf|s224",
+   "walk|s111",
+   "walk|s131",
+   "walk|s222"
+  ],
+  "walk|s132": [
+   "osf|s132",
+   "walk|s131"
+  ],
+  "walk|s151": [
+   "osf|s151",
+   "walk|s132"
+  ],
+  "walk|s141": [
+   "osf|s141",
+   "walk|s111"
+  ],
+  "walk|s401": [
+   "osf|s401",
+   "walk|s104"
+  ],
+  "walk|s402": [
+   "osf|s402",
+   "walk|s111",
+   "walk|s401"
+  ],
+  "walk|s501": [
+   "osf|s501",
+   "walk|s111",
+   "walk|s131",
+   "walk|s401"
+  ],
+  "walk|s502": [
+   "osf|s502",
+   "walk|s501"
+  ],
+  "walk|s413": [
+   "osf|s413",
+   "walk|s111",
+   "walk|s401"
+  ],
+  "walk|s411": [
+   "osf|s411",
+   "walk|s413"
+  ],
+  "walk|s412": [
+   "osf|s412",
+   "walk|s411"
+  ],
+  "walk|s601": [
+   "osf|s601",
+   "walk|s104"
+  ],
+  "walk|s602": [
+   "osf|s602",
+   "walk|s601"
+  ],
+  "walk|s603": [
+   "osf|s603",
+   "walk|s111",
+   "walk|s131",
+   "walk|s601"
+  ],
+  "walk|s611": [
+   "osf|s611",
+   "walk|s601"
+  ],
+  "walk|s612": [
+   "osf|s612",
+   "walk|s611"
+  ],
+  "walk|s621": [
+   "osf|s621",
+   "walk|s131",
+   "walk|s601"
+  ],
+  "walk|s622": [
+   "osf|s622",
+   "walk|s621"
+  ],
+  "walk|s223": [
+   "osf|s223",
+   "walk|s224"
+  ],
+  "scenery|s104": [
+   "walk|s104"
+  ],
+  "scenery|s111": [
+   "walk|s111",
+   "scenery|s104"
+  ],
+  "scenery|s102": [
+   "walk|s102",
+   "scenery|s111"
+  ],
+  "scenery|s105": [
+   "walk|s105",
+   "scenery|s102"
+  ],
+  "scenery|s106": [
+   "walk|s106",
+   "scenery|s105"
+  ],
+  "scenery|s121": [
+   "walk|s121",
+   "scenery|s106"
+  ],
+  "scenery|s124": [
+   "walk|s124",
+   "scenery|s121"
+  ],
+  "scenery|s123": [
+   "walk|s123",
+   "scenery|s124"
+  ],
+  "scenery|s131": [
+   "walk|s131",
+   "scenery|s123"
+  ],
+  "scenery|s201": [
+   "walk|s201",
+   "scenery|s131"
+  ],
+  "scenery|s202": [
+   "walk|s202",
+   "scenery|s201"
+  ],
+  "scenery|s204": [
+   "walk|s204",
+   "scenery|s202"
+  ],
+  "scenery|s205": [
+   "walk|s205",
+   "scenery|s204"
+  ],
+  "scenery|s211": [
+   "walk|s211",
+   "scenery|s205"
+  ],
+  "scenery|s112": [
+   "walk|s112",
+   "scenery|s211"
+  ],
+  "scenery|s113": [
+   "walk|s113",
+   "scenery|s112"
+  ],
+  "scenery|s221": [
+   "walk|s221",
+   "scenery|s113"
+  ],
+  "scenery|s222": [
+   "walk|s222",
+   "scenery|s221"
+  ],
+  "scenery|s224": [
+   "walk|s224",
+   "scenery|s222"
+  ],
+  "scenery|s132": [
+   "walk|s132",
+   "scenery|s224"
+  ],
+  "scenery|s151": [
+   "walk|s151",
+   "scenery|s132"
+  ],
+  "scenery|s141": [
+   "walk|s141",
+   "scenery|s151"
+  ],
+  "scenery|s401": [
+   "walk|s401",
+   "scenery|s141"
+  ],
+  "scenery|s402": [
+   "walk|s402",
+   "scenery|s401"
+  ],
+  "scenery|s501": [
+   "walk|s501",
+   "scenery|s402"
+  ],
+  "scenery|s502": [
+   "walk|s502",
+   "scenery|s501"
+  ],
+  "scenery|s413": [
+   "walk|s413",
+   "scenery|s502"
+  ],
+  "scenery|s411": [
+   "walk|s411",
+   "scenery|s413"
+  ],
+  "scenery|s412": [
+   "walk|s412",
+   "scenery|s411"
+  ],
+  "scenery|s601": [
+   "walk|s601",
+   "scenery|s412"
+  ],
+  "scenery|s602": [
+   "walk|s602",
+   "scenery|s601"
+  ],
+  "scenery|s603": [
+   "walk|s603",
+   "scenery|s602"
+  ],
+  "scenery|s611": [
+   "walk|s611",
+   "scenery|s603"
+  ],
+  "scenery|s612": [
+   "walk|s612",
+   "scenery|s611"
+  ],
+  "scenery|s621": [
+   "walk|s621",
+   "scenery|s612"
+  ],
+  "scenery|s622": [
+   "walk|s622",
+   "scenery|s621"
+  ],
+  "scenery|s223": [
+   "walk|s223",
+   "scenery|s622"
+  ],
+  "walk2|s104": [
+   "scenery|s104"
+  ],
+  "walk2|s111": [
+   "scenery|s111"
+  ],
+  "walk2|s102": [
+   "scenery|s102"
+  ],
+  "walk2|s105": [
+   "scenery|s105"
+  ],
+  "walk2|s106": [
+   "scenery|s106"
+  ],
+  "walk2|s121": [
+   "scenery|s121"
+  ],
+  "walk2|s124": [
+   "scenery|s124"
+  ],
+  "walk2|s123": [
+   "scenery|s123"
+  ],
+  "walk2|s131": [
+   "walk|s151",
+   "scenery|s131"
+  ],
+  "walk2|s201": [
+   "scenery|s201"
+  ],
+  "walk2|s202": [
+   "scenery|s202"
+  ],
+  "walk2|s204": [
+   "scenery|s204"
+  ],
+  "walk2|s205": [
+   "scenery|s205"
+  ],
+  "walk2|s211": [
+   "scenery|s211"
+  ],
+  "walk2|s112": [
+   "scenery|s112"
+  ],
+  "walk2|s113": [
+   "scenery|s113"
+  ],
+  "walk2|s221": [
+   "scenery|s221"
+  ],
+  "walk2|s222": [
+   "scenery|s222"
+  ],
+  "walk2|s224": [
+   "scenery|s224"
+  ],
+  "walk2|s132": [
+   "scenery|s132"
+  ],
+  "walk2|s151": [
+   "scenery|s151",
+   "walk2|s131"
+  ],
+  "walk2|s141": [
+   "scenery|s141"
+  ],
+  "walk2|s401": [
+   "scenery|s401"
+  ],
+  "walk2|s402": [
+   "scenery|s402"
+  ],
+  "walk2|s501": [
+   "scenery|s501"
+  ],
+  "walk2|s502": [
+   "scenery|s502"
+  ],
+  "walk2|s413": [
+   "scenery|s413"
+  ],
+  "walk2|s411": [
+   "scenery|s411"
+  ],
+  "walk2|s412": [
+   "scenery|s412"
+  ],
+  "walk2|s601": [
+   "scenery|s601"
+  ],
+  "walk2|s602": [
+   "scenery|s602"
+  ],
+  "walk2|s603": [
+   "scenery|s603"
+  ],
+  "walk2|s611": [
+   "scenery|s611"
+  ],
+  "walk2|s612": [
+   "scenery|s612"
+  ],
+  "walk2|s621": [
+   "scenery|s621"
+  ],
+  "walk2|s622": [
+   "scenery|s622"
+  ],
+  "walk2|s223": [
+   "scenery|s223"
+  ],
+  "env|s104": [
+   "walk2|s104"
+  ],
+  "env|s111": [
+   "walk2|s111"
+  ],
+  "env|s102": [
+   "walk2|s102"
+  ],
+  "env|s105": [
+   "walk2|s105"
+  ],
+  "env|s106": [
+   "walk2|s106"
+  ],
+  "env|s121": [
+   "walk2|s121"
+  ],
+  "env|s124": [
+   "walk2|s124"
+  ],
+  "env|s123": [
+   "walk2|s123"
+  ],
+  "env|s131": [
+   "walk2|s131"
+  ],
+  "env|s201": [
+   "walk2|s201"
+  ],
+  "env|s202": [
+   "walk2|s202"
+  ],
+  "env|s204": [
+   "walk2|s204"
+  ],
+  "env|s205": [
+   "walk2|s205"
+  ],
+  "env|s211": [
+   "walk2|s211"
+  ],
+  "env|s112": [
+   "walk2|s112"
+  ],
+  "env|s113": [
+   "walk2|s113"
+  ],
+  "env|s221": [
+   "walk2|s221"
+  ],
+  "env|s222": [
+   "walk2|s222"
+  ],
+  "env|s224": [
+   "walk2|s224"
+  ],
+  "env|s132": [
+   "scenery|s151",
+   "walk2|s132"
+  ],
+  "env|s151": [
+   "walk2|s151"
+  ],
+  "env|s141": [
+   "walk2|s141"
+  ],
+  "env|s401": [
+   "walk2|s401"
+  ],
+  "env|s402": [
+   "walk2|s402"
+  ],
+  "env|s501": [
+   "walk2|s501"
+  ],
+  "env|s502": [
+   "walk2|s502"
+  ],
+  "env|s413": [
+   "walk2|s413"
+  ],
+  "env|s411": [
+   "walk2|s411"
+  ],
+  "env|s412": [
+   "walk2|s412"
+  ],
+  "env|s601": [
+   "walk2|s601"
+  ],
+  "env|s602": [
+   "walk2|s602"
+  ],
+  "env|s603": [
+   "walk2|s603"
+  ],
+  "env|s611": [
+   "walk2|s611"
+  ],
+  "env|s612": [
+   "walk2|s612"
+  ],
+  "env|s621": [
+   "walk2|s621"
+  ],
+  "env|s622": [
+   "walk2|s622"
+  ],
+  "env|s223": [
+   "walk2|s223"
+  ],
+  "sound|s104": [
+   "walk|s104"
+  ],
+  "sound|s111": [
+   "osf|s111",
+   "sound|s104"
+  ],
+  "sound|s102": [
+   "osf|s102",
+   "sound|s104"
+  ],
+  "sound|s105": [
+   "osf|s105",
+   "sound|s104"
+  ],
+  "sound|s106": [
+   "osf|s106",
+   "sound|s104"
+  ],
+  "sound|s121": [
+   "osf|s121",
+   "sound|s104"
+  ],
+  "sound|s124": [
+   "osf|s124",
+   "sound|s104"
+  ],
+  "sound|s123": [
+   "osf|s123",
+   "sound|s104"
+  ],
+  "sound|s131": [
+   "osf|s131",
+   "sound|s104"
+  ],
+  "sound|s201": [
+   "osf|s201",
+   "sound|s104"
+  ],
+  "sound|s202": [
+   "osf|s202",
+   "sound|s104"
+  ],
+  "sound|s204": [
+   "osf|s204",
+   "sound|s104"
+  ],
+  "sound|s205": [
+   "osf|s205",
+   "sound|s104"
+  ],
+  "sound|s211": [
+   "osf|s211",
+   "sound|s104"
+  ],
+  "sound|s112": [
+   "osf|s112",
+   "sound|s104"
+  ],
+  "sound|s113": [
+   "osf|s113",
+   "sound|s104"
+  ],
+  "sound|s221": [
+   "osf|s221",
+   "sound|s104"
+  ],
+  "sound|s222": [
+   "osf|s222",
+   "sound|s104"
+  ],
+  "sound|s224": [
+   "osf|s224",
+   "sound|s104"
+  ],
+  "sound|s132": [
+   "osf|s132",
+   "sound|s104"
+  ],
+  "sound|s151": [
+   "osf|s151",
+   "sound|s104"
+  ],
+  "sound|s141": [
+   "osf|s141",
+   "sound|s104"
+  ],
+  "sound|s401": [
+   "osf|s401",
+   "sound|s104"
+  ],
+  "sound|s402": [
+   "osf|s402",
+   "sound|s104"
+  ],
+  "sound|s501": [
+   "osf|s501",
+   "sound|s104"
+  ],
+  "sound|s502": [
+   "osf|s502",
+   "sound|s104"
+  ],
+  "sound|s413": [
+   "osf|s413",
+   "sound|s104"
+  ],
+  "sound|s411": [
+   "osf|s411",
+   "sound|s104"
+  ],
+  "sound|s412": [
+   "osf|s412",
+   "sound|s104"
+  ],
+  "sound|s601": [
+   "osf|s601",
+   "sound|s104"
+  ],
+  "sound|s602": [
+   "osf|s602",
+   "sound|s104"
+  ],
+  "sound|s603": [
+   "osf|s603",
+   "sound|s104"
+  ],
+  "sound|s611": [
+   "osf|s611",
+   "sound|s104"
+  ],
+  "sound|s612": [
+   "osf|s612",
+   "sound|s104"
+  ],
+  "sound|s621": [
+   "osf|s621",
+   "sound|s104"
+  ],
+  "sound|s622": [
+   "osf|s622",
+   "sound|s104"
+  ],
+  "sound|s223": [
+   "osf|s223",
+   "sound|s104"
+  ],
+  "stages": [
+   "env|s104",
+   "env|s111",
+   "env|s102",
+   "env|s105",
+   "env|s106",
+   "env|s121",
+   "env|s124",
+   "env|s123",
+   "env|s131",
+   "env|s201",
+   "env|s202",
+   "env|s204",
+   "env|s205",
+   "env|s211",
+   "env|s112",
+   "env|s113",
+   "env|s221",
+   "env|s222",
+   "env|s224",
+   "env|s132",
+   "env|s151",
+   "env|s141",
+   "env|s401",
+   "env|s402",
+   "env|s501",
+   "env|s502",
+   "env|s413",
+   "env|s411",
+   "env|s412",
+   "env|s601",
+   "env|s602",
+   "env|s603",
+   "env|s611",
+   "env|s612",
+   "env|s621",
+   "env|s622",
+   "env|s223",
+   "sound|s111",
+   "sound|s102",
+   "sound|s105",
+   "sound|s106",
+   "sound|s121",
+   "sound|s124",
+   "sound|s123",
+   "sound|s131",
+   "sound|s201",
+   "sound|s202",
+   "sound|s204",
+   "sound|s205",
+   "sound|s211",
+   "sound|s112",
+   "sound|s113",
+   "sound|s221",
+   "sound|s222",
+   "sound|s224",
+   "sound|s132",
+   "sound|s151",
+   "sound|s141",
+   "sound|s401",
+   "sound|s402",
+   "sound|s501",
+   "sound|s502",
+   "sound|s413",
+   "sound|s411",
+   "sound|s412",
+   "sound|s601",
+   "sound|s602",
+   "sound|s603",
+   "sound|s611",
+   "sound|s612",
+   "sound|s621",
+   "sound|s622",
+   "sound|s223"
+  ],
+  "mission|s104": [
+   "walk|s104"
+  ],
+  "mission|s111": [
+   "osf|s111",
+   "walk|s104"
+  ],
+  "mission|s102": [
+   "osf|s102",
+   "walk|s104"
+  ],
+  "mission|s105": [
+   "osf|s105",
+   "walk|s104"
+  ],
+  "mission|s106": [
+   "osf|s106",
+   "walk|s104"
+  ],
+  "mission|s121": [
+   "osf|s121",
+   "walk|s104"
+  ],
+  "mission|s124": [
+   "osf|s124",
+   "walk|s104"
+  ],
+  "mission|s123": [
+   "osf|s123",
+   "walk|s104"
+  ],
+  "mission|s131": [
+   "osf|s131",
+   "walk|s104"
+  ],
+  "mission|s201": [
+   "osf|s201",
+   "walk|s104"
+  ],
+  "mission|s202": [
+   "osf|s202",
+   "walk|s104"
+  ],
+  "mission|s204": [
+   "osf|s204",
+   "walk|s104"
+  ],
+  "mission|s205": [
+   "osf|s205",
+   "walk|s104"
+  ],
+  "mission|s211": [
+   "osf|s211",
+   "walk|s104"
+  ],
+  "mission|s112": [
+   "osf|s112",
+   "walk|s104"
+  ],
+  "mission|s113": [
+   "osf|s113",
+   "walk|s104"
+  ],
+  "mission|s221": [
+   "osf|s221",
+   "walk|s104"
+  ],
+  "mission|s222": [
+   "osf|s222",
+   "walk|s104"
+  ],
+  "mission|s224": [
+   "osf|s224",
+   "walk|s104"
+  ],
+  "mission|s132": [
+   "osf|s132",
+   "walk|s104"
+  ],
+  "mission|s151": [
+   "osf|s151",
+   "walk|s104"
+  ],
+  "mission|s141": [
+   "osf|s141",
+   "walk|s104"
+  ],
+  "mission|s401": [
+   "osf|s401",
+   "walk|s104"
+  ],
+  "mission|s402": [
+   "osf|s402",
+   "walk|s104"
+  ],
+  "mission|s501": [
+   "osf|s501",
+   "walk|s104"
+  ],
+  "mission|s502": [
+   "osf|s502",
+   "walk|s104"
+  ],
+  "mission|s413": [
+   "osf|s413",
+   "walk|s104"
+  ],
+  "mission|s411": [
+   "osf|s411",
+   "walk|s104"
+  ],
+  "mission|s412": [
+   "osf|s412",
+   "walk|s104"
+  ],
+  "mission|s601": [
+   "osf|s601",
+   "walk|s104"
+  ],
+  "mission|s602": [
+   "osf|s602",
+   "walk|s104"
+  ],
+  "mission|s603": [
+   "osf|s603",
+   "walk|s104"
+  ],
+  "mission|s611": [
+   "osf|s611",
+   "walk|s104"
+  ],
+  "mission|s612": [
+   "osf|s612",
+   "walk|s104"
+  ],
+  "mission|s621": [
+   "osf|s621",
+   "walk|s104"
+  ],
+  "mission|s622": [
+   "osf|s622",
+   "walk|s104"
+  ],
+  "mission|s223": [
+   "osf|s223",
+   "walk|s104"
+  ],
+  "char": [
+   "osf|s104"
+  ],
+  "doors": [
+   "env|s223"
+  ],
+  "squad": [
+   "osf|s223",
+   "walk|s104",
+   "char"
+  ],
+  "grapple|s223": [
+   "walk2|s223",
+   "mission|s223"
+  ],
+  "squadnav|s223": [
+   "squad",
+   "grapple|s223"
+  ],
+  "events": [
+   "walk|s104"
+  ],
+  "voice": [
+   "stages",
+   "mission|s104",
+   "mission|s111",
+   "mission|s102",
+   "mission|s105",
+   "mission|s106",
+   "mission|s121",
+   "mission|s124",
+   "mission|s123",
+   "mission|s131",
+   "mission|s201",
+   "mission|s202",
+   "mission|s204",
+   "mission|s205",
+   "mission|s211",
+   "mission|s112",
+   "mission|s113",
+   "mission|s221",
+   "mission|s222",
+   "mission|s224",
+   "mission|s132",
+   "mission|s151",
+   "mission|s141",
+   "mission|s401",
+   "mission|s402",
+   "mission|s501",
+   "mission|s502",
+   "mission|s413",
+   "mission|s411",
+   "mission|s412",
+   "mission|s601",
+   "mission|s602",
+   "mission|s603",
+   "mission|s611",
+   "mission|s612",
+   "mission|s621",
+   "mission|s622",
+   "doors",
+   "squad",
+   "grapple|s223",
+   "events"
+  ],
+  "ak10_model": [
+   "voice"
+  ],
+  "ak10": [
+   "ak10_model"
+  ],
+  "ak10_foot": [
+   "ak10"
+  ],
+  "crumble": [
+   "voice"
+  ],
+  "crumble_live": [
+   "crumble"
+  ],
+  "hazard": [
+   "osf|s124"
+  ],
+  "spin": [
+   "doors"
+  ],
+  "interior": [
+   "env|s104",
+   "env|s111",
+   "env|s102",
+   "env|s105",
+   "env|s106",
+   "env|s121",
+   "env|s124",
+   "env|s123",
+   "env|s223"
+  ],
+  "look": [
+   "env|s104",
+   "env|s111",
+   "env|s102",
+   "env|s105",
+   "env|s106",
+   "env|s121",
+   "env|s124",
+   "env|s123",
+   "env|s223"
+  ],
+  "unitsfx": [
+   "voice"
+  ],
+  "doorsfx": [
+   "voice"
+  ],
+  "drips": [
+   "sound|s111"
+  ],
+  "se3d": [
+   "voice"
+  ],
+  "audit": [
+   "crumble"
+  ],
+  "wp03": [
+   "crumble",
+   "se3d"
+  ],
+  "casing": [
+   "walk|s124"
+  ],
+  "toughness": [
+   "voice"
+  ],
+  "marks": [
+   "voice"
+  ],
+  "objectives": [
+   "ak10",
+   "wp03",
+   "toughness",
+   "marks"
+  ],
+  "hints": [
+   "objectives"
+  ],
+  "intermission": [
+   "hints"
+  ],
+  "enemy_names": [
+   "objectives"
+  ],
+  "vs08": [
+   "objectives"
+  ],
+  "vs00": [
+   "vs08"
+  ],
+  "vs05": [
+   "vs08"
+  ],
+  "vs04": [
+   "vs08"
+  ],
+  "vse3": [
+   "vs08"
+  ],
+  "vsboard": [
+   "objectives"
+  ],
+  "wademot": [
+   "vsboard"
+  ],
+  "leadermot": [
+   "vsboard"
+  ],
+  "basemaps": [
+   "objectives"
+  ],
+  "boss": [
+   "objectives"
+  ],
+  "akrid": [
+   "objectives"
+  ],
+  "snowmound": [
+   "objectives"
+  ],
+  "objfmt": [
+   "hints",
+   "enemy_names",
+   "vs08",
+   "vsboard",
+   "basemaps",
+   "boss",
+   "akrid",
+   "snowmound"
+  ],
+  "objmask": [
+   "objfmt"
+  ],
+  "devroom": [
+   "objmask"
+  ],
+  "upperbody": [
+   "objmask"
+  ],
+  "menumusic": [
+   "objmask"
+  ],
+  "radarmaps": [
+   "hints"
+  ],
+  "missionmap": [
+   "hints"
+  ],
+  "chapters": [
+   "hints"
+  ],
+  "movies": [
+   "objmask"
+  ],
+  "demo_scenery_d22x00": [
+   "walk2|s221",
+   "walk2|s222",
+   "walk2|s224"
+  ],
+  "demo_scenery_d11x00": [
+   "scenery|s111"
+  ],
+  "demo_scenery_d70000": [
+   "scenery|s131",
+   "demo_scenery_d11x00"
+  ],
+  "demo": [
+   "objmask",
+   "demo_scenery_d22x00",
+   "demo_scenery_d11x00"
+  ],
+  "demo_fx": [
+   "audit",
+   "demo"
+  ],
+  "demo2": [
+   "demo_fx"
+  ],
+  "demo_fog": [
+   "demo2"
+  ],
+  "demo_post": [
+   "demo"
+  ],
+  "cloth": [
+   "demo"
+  ],
+  "doorlamps": [
+   "crumble"
+  ],
+  "effects": [
+   "demo_fx",
+   "doorlamps"
+  ],
+  "event_fx": [
+   "demo_fx",
+   "doorlamps"
+  ],
+  "ak10_fx": [
+   "effects",
+   "event_fx"
+  ]
+ },
+ "seconds": {
+  "osf|s104": 33.7,
+  "osf|s111": 6.0,
+  "osf|s102": 13.0,
+  "osf|s105": 11.6,
+  "osf|s106": 10.6,
+  "osf|s121": 8.8,
+  "osf|s124": 9.4,
+  "osf|s123": 6.6,
+  "osf|s131": 12.2,
+  "osf|s201": 12.6,
+  "osf|s202": 11.8,
+  "osf|s204": 11.6,
+  "osf|s205": 9.6,
+  "osf|s211": 4.8,
+  "osf|s112": 8.4,
+  "osf|s113": 7.0,
+  "osf|s221": 13.0,
+  "osf|s222": 6.8,
+  "osf|s224": 7.4,
+  "osf|s132": 10.0,
+  "osf|s151": 13.0,
+  "osf|s141": 9.8,
+  "osf|s401": 13.4,
+  "osf|s402": 13.0,
+  "osf|s501": 11.2,
+  "osf|s502": 9.8,
+  "osf|s413": 13.6,
+  "osf|s411": 11.6,
+  "osf|s412": 14.8,
+  "osf|s601": 13.2,
+  "osf|s602": 13.0,
+  "osf|s603": 12.4,
+  "osf|s611": 17.6,
+  "osf|s612": 17.0,
+  "osf|s621": 8.8,
+  "osf|s622": 5.8,
+  "osf|s223": 12.4,
+  "walk|s104": 11.0,
+  "walk|s111": 6.8,
+  "walk|s102": 11.4,
+  "walk|s105": 12.2,
+  "walk|s106": 12.0,
+  "walk|s121": 8.6,
+  "walk|s124": 13.4,
+  "walk|s123": 6.0,
+  "walk|s131": 17.8,
+  "walk|s201": 7.2,
+  "walk|s202": 6.8,
+  "walk|s204": 6.0,
+  "walk|s205": 5.0,
+  "walk|s211": 5.6,
+  "walk|s112": 4.4,
+  "walk|s113": 5.4,
+  "walk|s221": 7.8,
+  "walk|s222": 7.2,
+  "walk|s224": 9.8,
+  "walk|s132": 8.2,
+  "walk|s151": 10.2,
+  "walk|s141": 9.2,
+  "walk|s401": 12.6,
+  "walk|s402": 11.6,
+  "walk|s501": 8.8,
+  "walk|s502": 8.6,
+  "walk|s413": 10.0,
+  "walk|s411": 10.4,
+  "walk|s412": 16.6,
+  "walk|s601": 10.4,
+  "walk|s602": 12.0,
+  "walk|s603": 12.6,
+  "walk|s611": 8.6,
+  "walk|s612": 13.4,
+  "walk|s621": 9.0,
+  "walk|s622": 7.8,
+  "walk|s223": 8.2,
+  "scenery|s104": 231.3,
+  "scenery|s111": 54.1,
+  "scenery|s102": 24.7,
+  "scenery|s105": 52.1,
+  "scenery|s106": 81.6,
+  "scenery|s121": 84.0,
+  "scenery|s124": 52.9,
+  "scenery|s123": 23.5,
+  "scenery|s131": 70.6,
+  "scenery|s201": 35.3,
+  "scenery|s202": 38.7,
+  "scenery|s204": 20.0,
+  "scenery|s205": 15.4,
+  "scenery|s211": 7.8,
+  "scenery|s112": 17.4,
+  "scenery|s113": 28.7,
+  "scenery|s221": 48.3,
+  "scenery|s222": 20.4,
+  "scenery|s224": 26.3,
+  "scenery|s132": 35.3,
+  "scenery|s151": 9.2,
+  "scenery|s141": 62.7,
+  "scenery|s401": 150.8,
+  "scenery|s402": 185.4,
+  "scenery|s501": 82.0,
+  "scenery|s502": 79.4,
+  "scenery|s413": 265.3,
+  "scenery|s411": 258.5,
+  "scenery|s412": 133.2,
+  "scenery|s601": 156.7,
+  "scenery|s602": 43.3,
+  "scenery|s603": 42.5,
+  "scenery|s611": 54.7,
+  "scenery|s612": 35.5,
+  "scenery|s621": 168.2,
+  "scenery|s622": 164.6,
+  "scenery|s223": 146.7,
+  "walk2|s104": 13.0,
+  "walk2|s111": 6.2,
+  "walk2|s102": 13.2,
+  "walk2|s105": 16.0,
+  "walk2|s106": 15.2,
+  "walk2|s121": 10.8,
+  "walk2|s124": 15.6,
+  "walk2|s123": 7.0,
+  "walk2|s131": 19.6,
+  "walk2|s201": 8.4,
+  "walk2|s202": 8.6,
+  "walk2|s204": 7.4,
+  "walk2|s205": 6.0,
+  "walk2|s211": 6.6,
+  "walk2|s112": 5.2,
+  "walk2|s113": 6.6,
+  "walk2|s221": 10.6,
+  "walk2|s222": 7.6,
+  "walk2|s224": 10.8,
+  "walk2|s132": 11.0,
+  "walk2|s151": 10.0,
+  "walk2|s141": 12.2,
+  "walk2|s401": 17.0,
+  "walk2|s402": 13.8,
+  "walk2|s501": 11.2,
+  "walk2|s502": 8.8,
+  "walk2|s413": 13.2,
+  "walk2|s411": 13.4,
+  "walk2|s412": 15.4,
+  "walk2|s601": 9.0,
+  "walk2|s602": 11.0,
+  "walk2|s603": 10.6,
+  "walk2|s611": 7.2,
+  "walk2|s612": 11.0,
+  "walk2|s621": 8.8,
+  "walk2|s622": 7.8,
+  "walk2|s223": 8.6,
+  "env|s104": 5.8,
+  "env|s111": 3.0,
+  "env|s102": 6.2,
+  "env|s105": 6.6,
+  "env|s106": 7.4,
+  "env|s121": 6.2,
+  "env|s124": 10.0,
+  "env|s123": 4.4,
+  "env|s131": 11.6,
+  "env|s201": 5.4,
+  "env|s202": 7.6,
+  "env|s204": 5.4,
+  "env|s205": 3.8,
+  "env|s211": 3.4,
+  "env|s112": 6.6,
+  "env|s113": 3.6,
+  "env|s221": 6.8,
+  "env|s222": 6.4,
+  "env|s224": 9.2,
+  "env|s132": 7.4,
+  "env|s151": 9.7,
+  "env|s141": 7.2,
+  "env|s401": 7.1,
+  "env|s402": 8.1,
+  "env|s501": 6.2,
+  "env|s502": 5.0,
+  "env|s413": 6.4,
+  "env|s411": 9.6,
+  "env|s412": 24.7,
+  "env|s601": 11.2,
+  "env|s602": 8.8,
+  "env|s603": 8.2,
+  "env|s611": 7.6,
+  "env|s612": 12.2,
+  "env|s621": 6.8,
+  "env|s622": 5.2,
+  "env|s223": 9.8,
+  "sound|s104": 21.3,
+  "sound|s111": 17.4,
+  "sound|s102": 15.2,
+  "sound|s105": 15.2,
+  "sound|s106": 15.2,
+  "sound|s121": 15.2,
+  "sound|s124": 21.0,
+  "sound|s123": 12.4,
+  "sound|s131": 15.2,
+  "sound|s201": 14.4,
+  "sound|s202": 14.6,
+  "sound|s204": 16.8,
+  "sound|s205": 15.4,
+  "sound|s211": 14.6,
+  "sound|s112": 14.8,
+  "sound|s113": 15.8,
+  "sound|s221": 14.8,
+  "sound|s222": 13.2,
+  "sound|s224": 13.6,
+  "sound|s132": 15.0,
+  "sound|s151": 14.6,
+  "sound|s141": 16.8,
+  "sound|s401": 18.8,
+  "sound|s402": 16.6,
+  "sound|s501": 15.0,
+  "sound|s502": 14.8,
+  "sound|s413": 16.4,
+  "sound|s411": 13.6,
+  "sound|s412": 15.0,
+  "sound|s601": 14.2,
+  "sound|s602": 14.4,
+  "sound|s603": 14.2,
+  "sound|s611": 14.8,
+  "sound|s612": 14.8,
+  "sound|s621": 14.2,
+  "sound|s622": 14.0,
+  "sound|s223": 13.6,
+  "stages": 0.2,
+  "mission|s104": 7.6,
+  "mission|s111": 5.8,
+  "mission|s102": 11.2,
+  "mission|s105": 11.4,
+  "mission|s106": 11.4,
+  "mission|s121": 7.8,
+  "mission|s124": 10.4,
+  "mission|s123": 7.4,
+  "mission|s131": 12.2,
+  "mission|s201": 10.8,
+  "mission|s202": 10.8,
+  "mission|s204": 10.0,
+  "mission|s205": 9.6,
+  "mission|s211": 4.6,
+  "mission|s112": 7.0,
+  "mission|s113": 7.0,
+  "mission|s221": 11.6,
+  "mission|s222": 10.2,
+  "mission|s224": 12.8,
+  "mission|s132": 9.4,
+  "mission|s151": 10.6,
+  "mission|s141": 8.6,
+  "mission|s401": 11.2,
+  "mission|s402": 10.8,
+  "mission|s501": 8.2,
+  "mission|s502": 8.4,
+  "mission|s413": 10.2,
+  "mission|s411": 11.0,
+  "mission|s412": 14.0,
+  "mission|s601": 9.8,
+  "mission|s602": 9.4,
+  "mission|s603": 10.8,
+  "mission|s611": 10.4,
+  "mission|s612": 12.0,
+  "mission|s621": 6.8,
+  "mission|s622": 7.0,
+  "mission|s223": 9.2,
+  "char": 23.7,
+  "doors": 85.5,
+  "squad": 19.3,
+  "grapple|s223": 2.4,
+  "squadnav|s223": 27.5,
+  "events": 1.4,
+  "voice": 47.1,
+  "ak10_model": 56.3,
+  "ak10": 40.7,
+  "ak10_foot": 0.6,
+  "crumble": 934.9,
+  "crumble_live": 5.0,
+  "hazard": 1.6,
+  "spin": 7.8,
+  "interior": 26.5,
+  "look": 15.8,
+  "unitsfx": 363.5,
+  "doorsfx": 5.6,
+  "drips": 0.4,
+  "se3d": 11.0,
+  "audit": 9.8,
+  "wp03": 33.9,
+  "casing": 0.4,
+  "toughness": 0.2,
+  "marks": 0.6,
+  "objectives": 0.6,
+  "hints": 0.8,
+  "intermission": 1.0,
+  "enemy_names": 0.2,
+  "vs08": 1.4,
+  "vs00": 1.2,
+  "vs05": 0.8,
+  "vs04": 1.2,
+  "vse3": 0.6,
+  "vsboard": 2.0,
+  "wademot": 0.8,
+  "leadermot": 1.2,
+  "basemaps": 72.6,
+  "boss": 2.0,
+  "akrid": 3.8,
+  "snowmound": 0.6,
+  "objfmt": 3.0,
+  "objmask": 108.6,
+  "devroom": 5.2,
+  "upperbody": 5.4,
+  "menumusic": 2.2,
+  "radarmaps": 105.4,
+  "missionmap": 1.0,
+  "chapters": 8.6,
+  "movies": 1.8,
+  "demo_scenery_d22x00": 23.3,
+  "demo_scenery_d11x00": 13.8,
+  "demo_scenery_d70000": 0.6,
+  "demo": 40.1,
+  "demo_fx": 12.6,
+  "demo2": 39.7,
+  "demo_fog": 3.8,
+  "demo_post": 2.2,
+  "cloth": 2.0,
+  "doorlamps": 1.4,
+  "effects": 52.9,
+  "event_fx": 73.0,
+  "ak10_fx": 2.6
+ },
+ "peak_mb": {
+  "osf|s104": 294,
+  "osf|s111": 189,
+  "osf|s102": 338,
+  "osf|s105": 364,
+  "osf|s106": 367,
+  "osf|s121": 264,
+  "osf|s124": 316,
+  "osf|s123": 242,
+  "osf|s131": 402,
+  "osf|s201": 820,
+  "osf|s202": 729,
+  "osf|s204": 310,
+  "osf|s205": 299,
+  "osf|s211": 157,
+  "osf|s112": 225,
+  "osf|s113": 235,
+  "osf|s221": 383,
+  "osf|s222": 328,
+  "osf|s224": 406,
+  "osf|s132": 339,
+  "osf|s151": 390,
+  "osf|s141": 334,
+  "osf|s401": 427,
+  "osf|s402": 414,
+  "osf|s501": 336,
+  "osf|s502": 369,
+  "osf|s413": 397,
+  "osf|s411": 404,
+  "osf|s412": 379,
+  "osf|s601": 365,
+  "osf|s602": 382,
+  "osf|s603": 385,
+  "osf|s611": 378,
+  "osf|s612": 421,
+  "osf|s621": 285,
+  "osf|s622": 276,
+  "osf|s223": 354,
+  "walk|s104": 393,
+  "walk|s111": 223,
+  "walk|s102": 244,
+  "walk|s105": 318,
+  "walk|s106": 385,
+  "walk|s121": 278,
+  "walk|s124": 401,
+  "walk|s123": 236,
+  "walk|s131": 513,
+  "walk|s201": 250,
+  "walk|s202": 292,
+  "walk|s204": 230,
+  "walk|s205": 229,
+  "walk|s211": 202,
+  "walk|s112": 204,
+  "walk|s113": 233,
+  "walk|s221": 308,
+  "walk|s222": 259,
+  "walk|s224": 422,
+  "walk|s132": 313,
+  "walk|s151": 319,
+  "walk|s141": 392,
+  "walk|s401": 466,
+  "walk|s402": 424,
+  "walk|s501": 285,
+  "walk|s502": 296,
+  "walk|s413": 388,
+  "walk|s411": 444,
+  "walk|s412": 378,
+  "walk|s601": 307,
+  "walk|s602": 333,
+  "walk|s603": 359,
+  "walk|s611": 328,
+  "walk|s612": 460,
+  "walk|s621": 319,
+  "walk|s622": 354,
+  "walk|s223": 441,
+  "scenery|s104": 1074,
+  "scenery|s111": 295,
+  "scenery|s102": 525,
+  "scenery|s105": 542,
+  "scenery|s106": 600,
+  "scenery|s121": 468,
+  "scenery|s124": 498,
+  "scenery|s123": 371,
+  "scenery|s131": 564,
+  "scenery|s201": 437,
+  "scenery|s202": 475,
+  "scenery|s204": 416,
+  "scenery|s205": 414,
+  "scenery|s211": 246,
+  "scenery|s112": 321,
+  "scenery|s113": 375,
+  "scenery|s221": 540,
+  "scenery|s222": 473,
+  "scenery|s224": 654,
+  "scenery|s132": 465,
+  "scenery|s151": 503,
+  "scenery|s141": 534,
+  "scenery|s401": 683,
+  "scenery|s402": 672,
+  "scenery|s501": 476,
+  "scenery|s502": 498,
+  "scenery|s413": 646,
+  "scenery|s411": 673,
+  "scenery|s412": 742,
+  "scenery|s601": 561,
+  "scenery|s602": 583,
+  "scenery|s603": 560,
+  "scenery|s611": 577,
+  "scenery|s612": 695,
+  "scenery|s621": 751,
+  "scenery|s622": 470,
+  "scenery|s223": 611,
+  "walk2|s104": 392,
+  "walk2|s111": 223,
+  "walk2|s102": 244,
+  "walk2|s105": 319,
+  "walk2|s106": 386,
+  "walk2|s121": 278,
+  "walk2|s124": 402,
+  "walk2|s123": 235,
+  "walk2|s131": 514,
+  "walk2|s201": 250,
+  "walk2|s202": 292,
+  "walk2|s204": 229,
+  "walk2|s205": 228,
+  "walk2|s211": 201,
+  "walk2|s112": 204,
+  "walk2|s113": 233,
+  "walk2|s221": 308,
+  "walk2|s222": 259,
+  "walk2|s224": 421,
+  "walk2|s132": 314,
+  "walk2|s151": 319,
+  "walk2|s141": 392,
+  "walk2|s401": 465,
+  "walk2|s402": 421,
+  "walk2|s501": 283,
+  "walk2|s502": 296,
+  "walk2|s413": 387,
+  "walk2|s411": 444,
+  "walk2|s412": 378,
+  "walk2|s601": 307,
+  "walk2|s602": 332,
+  "walk2|s603": 359,
+  "walk2|s611": 327,
+  "walk2|s612": 458,
+  "walk2|s621": 318,
+  "walk2|s622": 353,
+  "walk2|s223": 441,
+  "env|s104": 243,
+  "env|s111": 176,
+  "env|s102": 291,
+  "env|s105": 314,
+  "env|s106": 344,
+  "env|s121": 245,
+  "env|s124": 291,
+  "env|s123": 231,
+  "env|s131": 336,
+  "env|s201": 286,
+  "env|s202": 306,
+  "env|s204": 287,
+  "env|s205": 284,
+  "env|s211": 146,
+  "env|s112": 210,
+  "env|s113": 222,
+  "env|s221": 346,
+  "env|s222": 324,
+  "env|s224": 396,
+  "env|s132": 288,
+  "env|s151": 330,
+  "env|s141": 316,
+  "env|s401": 388,
+  "env|s402": 373,
+  "env|s501": 292,
+  "env|s502": 297,
+  "env|s413": 356,
+  "env|s411": 386,
+  "env|s412": 361,
+  "env|s601": 343,
+  "env|s602": 337,
+  "env|s603": 353,
+  "env|s611": 359,
+  "env|s612": 402,
+  "env|s621": 271,
+  "env|s622": 269,
+  "env|s223": 343,
+  "sound|s104": 611,
+  "sound|s111": 559,
+  "sound|s102": 567,
+  "sound|s105": 590,
+  "sound|s106": 620,
+  "sound|s121": 581,
+  "sound|s124": 815,
+  "sound|s123": 566,
+  "sound|s131": 664,
+  "sound|s201": 571,
+  "sound|s202": 592,
+  "sound|s204": 572,
+  "sound|s205": 569,
+  "sound|s211": 550,
+  "sound|s112": 552,
+  "sound|s113": 563,
+  "sound|s221": 599,
+  "sound|s222": 577,
+  "sound|s224": 648,
+  "sound|s132": 594,
+  "sound|s151": 591,
+  "sound|s141": 620,
+  "sound|s401": 643,
+  "sound|s402": 629,
+  "sound|s501": 580,
+  "sound|s502": 586,
+  "sound|s413": 614,
+  "sound|s411": 645,
+  "sound|s412": 620,
+  "sound|s601": 596,
+  "sound|s602": 590,
+  "sound|s603": 605,
+  "sound|s611": 614,
+  "sound|s612": 657,
+  "sound|s621": 608,
+  "sound|s622": 606,
+  "sound|s223": 657,
+  "stages": 22,
+  "mission|s104": 303,
+  "mission|s111": 187,
+  "mission|s102": 312,
+  "mission|s105": 336,
+  "mission|s106": 365,
+  "mission|s121": 258,
+  "mission|s124": 339,
+  "mission|s123": 241,
+  "mission|s131": 465,
+  "mission|s201": 371,
+  "mission|s202": 372,
+  "mission|s204": 298,
+  "mission|s205": 298,
+  "mission|s211": 152,
+  "mission|s112": 221,
+  "mission|s113": 233,
+  "mission|s221": 381,
+  "mission|s222": 334,
+  "mission|s224": 405,
+  "mission|s132": 309,
+  "mission|s151": 355,
+  "mission|s141": 332,
+  "mission|s401": 409,
+  "mission|s402": 392,
+  "mission|s501": 311,
+  "mission|s502": 367,
+  "mission|s413": 375,
+  "mission|s411": 402,
+  "mission|s412": 375,
+  "mission|s601": 357,
+  "mission|s602": 355,
+  "mission|s603": 370,
+  "mission|s611": 366,
+  "mission|s612": 412,
+  "mission|s621": 286,
+  "mission|s622": 322,
+  "mission|s223": 404,
+  "char": 1388,
+  "doors": 243,
+  "squad": 353,
+  "grapple|s223": 254,
+  "squadnav|s223": 255,
+  "events": 209,
+  "voice": 332,
+  "ak10_model": 221,
+  "ak10": 236,
+  "ak10_foot": 208,
+  "crumble": 373,
+  "crumble_live": 312,
+  "hazard": 179,
+  "spin": 179,
+  "interior": 377,
+  "look": 345,
+  "unitsfx": 605,
+  "doorsfx": 199,
+  "drips": 103,
+  "se3d": 457,
+  "audit": 281,
+  "wp03": 369,
+  "casing": 146,
+  "toughness": 32,
+  "marks": 32,
+  "objectives": 36,
+  "hints": 157,
+  "intermission": 34,
+  "enemy_names": 32,
+  "vs08": 230,
+  "vs00": 205,
+  "vs05": 145,
+  "vs04": 167,
+  "vse3": 144,
+  "vsboard": 199,
+  "wademot": 262,
+  "leadermot": 204,
+  "basemaps": 263,
+  "boss": 132,
+  "akrid": 152,
+  "snowmound": 165,
+  "objfmt": 52,
+  "objmask": 290,
+  "devroom": 223,
+  "upperbody": 165,
+  "menumusic": 279,
+  "radarmaps": 106,
+  "missionmap": 35,
+  "chapters": 41,
+  "movies": 22,
+  "demo_scenery_d22x00": 296,
+  "demo_scenery_d11x00": 176,
+  "demo_scenery_d70000": 204,
+  "demo": 554,
+  "demo_fx": 632,
+  "demo2": 553,
+  "demo_fog": 285,
+  "demo_post": 285,
+  "cloth": 284,
+  "doorlamps": 438,
+  "effects": 485,
+  "event_fx": 563,
+  "ak10_fx": 393
+ }
+}
