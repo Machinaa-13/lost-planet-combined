@@ -459,9 +459,105 @@ if ($missing) {
     } else { Say "Install it later: run directx_Jun2010\DXSETUP.exe in $Game." "Yellow" }
 }
 
+# ================================================================ 6 (function). launcher + shortcut
+# Runs as soon as Missions 0 and 1 are converted (the rest keeps converting in this window), or after step 5.
+function Do-Finish {
+    Step 6 "launcher and shortcut"
+    foreach ($f in (Get-ChildItem (Join-Path $Kit "launcher") -File)) {
+        $dst = Join-Path $Target $f.Name
+        if ($f.Name -like "*.ini" -and (Test-Path $dst)) { continue }
+        Copy-Item $f.FullName $dst -Force
+    }
+    $launcher = Join-Path $Target "LostPlanetCombined.exe"
+    $p = Start-Process -FilePath $launcher -ArgumentList @("--check", "--game", "`"$Game`"") -WorkingDirectory $Target -Wait -PassThru
+    $problems = $p.ExitCode
+    $llog = Join-Path $Target "LostPlanetCombined.log"
+    if (Test-Path $llog) { Get-Content $llog | ForEach-Object { Say ("  " + $_) } }
+    if ($problems -ne 0) { Say "The launcher's check found $problems problem(s) (above). The game may not start until they are fixed." "Yellow" }
+    if (-not $NoShortcut) {
+        $ws = New-Object -ComObject WScript.Shell
+        foreach ($where in @([Environment]::GetFolderPath("Desktop"), $Target)) {
+            $lnk = $ws.CreateShortcut((Join-Path $where "Lost Planet Combined.lnk"))
+            $lnk.TargetPath = $launcher
+            $lnk.WorkingDirectory = $Target
+            $lnk.IconLocation = (Join-Path $Game "LP2DX11.exe") + ",0"
+            $lnk.Save()
+        }
+        Say "shortcut 'Lost Planet Combined' on your desktop and in $Target" "Green"
+    }
+    Mark "finish"
+}
+
+# ---------------------------------------------------------------- the LP1 builder, shown live in this window
+# build_all runs as a child process in this console (Ctrl+C / closing the window stop it too; Setup.bat resumes it).
+# Its output goes to files that this loop prints; when <work>\m0m1.ready appears (Missions 0 and 1 done), step 6 runs
+# and the user may play while the rest converts.
+$script:Played = $false
+function Tail-New($state) {
+    # print what the builder wrote since last time (whole lines only)
+    foreach ($k in "out", "err") {
+        $fs = $state[$k]
+        if (-not $fs) { continue }
+        $buf = New-Object byte[] 65536
+        $text = ""
+        while (($n = $fs.Read($buf, 0, $buf.Length)) -gt 0) { $text += [Text.Encoding]::UTF8.GetString($buf, 0, $n) }
+        if (-not $text) { continue }
+        $text = $state[$k + "Rest"] + $text
+        $lines = $text -split "`r?`n"
+        $state[$k + "Rest"] = $lines[-1]
+        if ($lines.Count -lt 2) { continue }
+        foreach ($l in $lines[0..($lines.Count - 2)]) {
+            if ($l -match '\[\s*(\d+)/(\d+)\]') { $state.done = [int]$Matches[1]; $state.total = [int]$Matches[2] }
+            Say ("  " + $l)
+        }
+    }
+}
+function Run-Builder([string]$py, [string[]]$pyArgs, [string]$work) {
+    $outF = Join-Path $SetupDir "build_all.out.txt"; $errF = Join-Path $SetupDir "build_all.err.txt"
+    Remove-Item $outF, $errF -ErrorAction SilentlyContinue
+    $env:PYTHONUNBUFFERED = "1"
+    $argLine = ($pyArgs | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join " "
+    $proc = Start-Process -FilePath $py -ArgumentList $argLine -NoNewWindow -PassThru -RedirectStandardOutput $outF -RedirectStandardError $errF
+    $null = $proc.Handle   # (PowerShell 5.1 forgets the exit code without this)
+    $state = @{ out = $null; err = $null; outRest = ""; errRest = ""; done = 0; total = 0 }
+    $t0 = Get-Date
+    $marker = Join-Path $work "m0m1.ready"
+    while ($true) {
+        foreach ($k in "out", "err") {
+            $f = if ($k -eq "out") { $outF } else { $errF }
+            if (-not $state[$k] -and (Test-Path $f)) { $state[$k] = [IO.File]::Open($f, "Open", "Read", "ReadWrite, Delete") }
+        }
+        Tail-New $state
+        if (-not $script:Played -and (Test-Path $marker)) {
+            $script:Played = $true
+            if ($script:FinishBefore) { Say "(launcher and shortcut already set up)" } else { Do-Finish }
+            $left = ""
+            if ($state.done -gt 0 -and $state.total -gt $state.done) {
+                $mins = [Math]::Ceiling(((Get-Date) - $t0).TotalMinutes / $state.done * ($state.total - $state.done))
+                $left = " (about $mins min)"
+            }
+            Say ""
+            Say "You can play Missions 0 and 1 now; the other stages keep converting in the background$left." "Green"
+            Say "Start the game with the 'Lost Planet Combined' shortcut (or $(Join-Path $Target 'LostPlanetCombined.exe')). Stages still converting are greyed out." "Green"
+            Say "Leave this window open, or close it and run Setup.bat later to finish." "Green"
+            Say ""
+        }
+        if ($proc.HasExited) { break }
+        Start-Sleep -Milliseconds 700
+    }
+    $proc.WaitForExit()
+    Tail-New $state
+    foreach ($k in "out", "err") {
+        if ($state[$k + "Rest"]) { Say ("  " + $state[$k + "Rest"]) }
+        if ($state[$k]) { $state[$k].Close() }
+    }
+    return $proc.ExitCode
+}
+
 # ================================================================ 5. LP1 content
 Check-Stop "lp1"
-Step 5 "build the LP1 content from your Lost Planet 1 files (1-2 hours)"
+Step 5 "build the LP1 content from your Lost Planet 1 files (Missions 0 and 1 first, then the rest)"
+$script:FinishBefore = Done "finish"
 if ($SkipLp1) { Say "skipped (-SkipLp1): only Lost Planet 2 will be playable" "Yellow" }
 elseif (Done "lp1") { Say "already done ($($script:State.lp1))" }
 else {
@@ -470,14 +566,11 @@ else {
     if (-not (Test-Path $py)) { Fail "The kit's Python is missing ($py)." "Unpack the whole kit zip again." }
     if (-not (Test-Path $tool)) { Fail "The kit's LP1 builder is missing ($tool)." "Unpack the whole kit zip again." }
     $out = Join-Path $Game "nativePC\lpc"
-    $pyArgs = @("-I", $tool) + @($KitCfg.build.args | ForEach-Object { $_.Replace("{lp1}", $LP1).Replace("{lp2}", $Game).Replace("{out}", $out).Replace("{setup}", $SetupDir) })
+    $work = Join-Path $Game "lpc_build"
+    $pyArgs = @("-I", "-u", $tool) + @($KitCfg.build.args | ForEach-Object { $_.Replace("{lp1}", $LP1).Replace("{lp2}", $Game).Replace("{out}", $out).Replace("{setup}", $SetupDir) })
     Say ("Running: python " + ($pyArgs -join " "))
     $t0 = Get-Date
-    $env:PYTHONUNBUFFERED = "1"
-    $ErrorActionPreference = "Continue"
-    & $py @pyArgs 2>&1 | ForEach-Object { Say ("  " + $_) }
-    $rc = $LASTEXITCODE
-    $ErrorActionPreference = "Stop"
+    $rc = Run-Builder $py $pyArgs $work
     if ($rc -eq 3) { Say "The LP1 builder stopped on request. Run Setup.bat again to continue." "Yellow"; exit 3 }
     if ($rc -eq 1 -and (Test-Path (Join-Path $out "stages.txt"))) {
         # some steps failed (listed above), the rest is built: playable, minus what those steps make
@@ -494,31 +587,13 @@ else {
 
 # ================================================================ 6. launcher + shortcut
 Check-Stop "finish"
-Step 6 "launcher and shortcut"
-foreach ($f in (Get-ChildItem (Join-Path $Kit "launcher") -File)) {
-    $dst = Join-Path $Target $f.Name
-    if ($f.Name -like "*.ini" -and (Test-Path $dst)) { continue }
-    Copy-Item $f.FullName $dst -Force
-}
+if ($script:Played) {
+    # step 6 ran while the build went on: check again now that everything is converted (no new shortcut needed)
+    $p = Start-Process -FilePath (Join-Path $Target "LostPlanetCombined.exe") -ArgumentList @("--check", "--game", "`"$Game`"") -WorkingDirectory $Target -Wait -PassThru
+    if ($p.ExitCode -ne 0) { Say "The launcher's check found $($p.ExitCode) problem(s): see $(Join-Path $Target 'LostPlanetCombined.log')." "Yellow" }
+} else { Do-Finish }
 $launcher = Join-Path $Target "LostPlanetCombined.exe"
-$p = Start-Process -FilePath $launcher -ArgumentList @("--check", "--game", "`"$Game`"") -WorkingDirectory $Target -Wait -PassThru
-$problems = $p.ExitCode
-$llog = Join-Path $Target "LostPlanetCombined.log"
-if (Test-Path $llog) { Get-Content $llog | ForEach-Object { Say ("  " + $_) } }
-if ($problems -ne 0) { Say "The launcher's check found $problems problem(s) (above). The game may not start until they are fixed." "Yellow" }
-if (-not $NoShortcut) {
-    $ws = New-Object -ComObject WScript.Shell
-    foreach ($where in @([Environment]::GetFolderPath("Desktop"), $Target)) {
-        $lnk = $ws.CreateShortcut((Join-Path $where "Lost Planet Combined.lnk"))
-        $lnk.TargetPath = $launcher
-        $lnk.WorkingDirectory = $Target
-        $lnk.IconLocation = (Join-Path $Game "LP2DX11.exe") + ",0"
-        $lnk.Save()
-    }
-    Say "shortcut 'Lost Planet Combined' on your desktop and in $Target" "Green"
-}
-Mark "finish"
 Say ""
-Say "Done. Start the game with the 'Lost Planet Combined' shortcut (or $launcher)." "Green"
+Say "Done. Every stage is converted. Start the game with the 'Lost Planet Combined' shortcut (or $launcher)." "Green"
 Say "Game folder: $Game   (README.md in the kit: how to play, dev keys, how to send feedback)"
 exit 0
