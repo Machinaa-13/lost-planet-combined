@@ -58,6 +58,8 @@ M0M1 = ["s104", "s111", "s223"]
 # per-stage extras the dev game has for Missions 0-3 only (doors, effects, LP1 look / interiors): the same set here
 MIS03 = ["s102", "s104", "s105", "s106", "s111", "s121", "s123", "s124", "s223"]   # = lp1_look_fit.json's stages
 DOOR_STAGES = ["s102", "s104", "s111", "s123", "s124", "s223"]
+# effects: Missions 2-3 first, then s223 s111 s104 (the order of the dev game's last runs: shared lists are last-wins)
+FX_STAGES = ["s102", "s105", "s106", "s121", "s123", "s124", "s223", "s111", "s104"]
 SQUAD = ["s223"]
 AREA = "aArea_1_08"
 LPC = GAME_LPC        # shorthand for converters whose --out is required: pass the virtual path, the sandbox maps it
@@ -115,7 +117,8 @@ STEPS = [
     ("spin", "set", "lp1-port/lp1_spin.py", lambda ss: ss, ["s123"], "windmill rotor flipbooks"),
     ("interior", "set", "lp1-port/lp1_interior.py", _stage_args("--stage"), MIS03, "interior grids / filters"),
     ("look", "set", "lp1-port/lp1_look.py", _stage_args("--stage"), MIS03, "LP1 look curves per stage"),
-    ("unitsfx", "set", "lp1-port/lp1_unitsfx.py", lambda ss: ss, M0M1, "unit sounds: footsteps, class banks"),
+    # (its default s223 s104 s111: a bank shared by stages is packed under the first stage that has it)
+    ("unitsfx", "once", "lp1-port/lp1_unitsfx.py", [], M0M1, "unit sounds: footsteps, class banks"),
     ("doorsfx", "once", "lp1-port/lp1_doorsfx.py", [], ["s223"], "s223 door SE banks"),
     ("drips", "once", "lp1-port/lp1_drips.py", [], ["s111"], "s111 water drips as sound emitters"),
     ("se3d", "once", "lp1-port/lp1_se3d.py", [], M0M1, "positional SE banks"),
@@ -166,7 +169,7 @@ STEPS = [
     ("cloth", "once", "lp1-port/lp1_cloth.py", [], M0M1, "cut-scene cloth"),
     # --- effects last (install.py ranks 80..82; lp1_doorlamps is rank 50 there)
     ("doorlamps", "once", "lp1-port/lp1_doorlamps.py", [], ["s223"], "s223 door warning lamps"),
-    ("effects", "set", "lp1-port/lp1_effects.py", lambda ss: ["--stage", ",".join(ss)], MIS03,
+    ("effects", "set", "lp1-port/lp1_effects.py", lambda ss: ["--stage", ",".join(ss)], FX_STAGES,
      "stage effect sets -> lpc\\fx\\<stage>"),
     ("event_fx", "once", "lp1-port/lp1_event_fx.py", [], None, "real-time event effect table"),
     ("ak10_fx", "once", "lp1-port/lp1_ak10_fx.py", [], ["s223"], "Green Eye weak-point effects"),
@@ -427,7 +430,8 @@ def plan(a):
     for name, scope, script, args, stages, why in STEPS:
         if a.only and name not in a.only or name in a.skip:
             continue
-        ss = sel if stages is None else [s for s in sel if s in stages]
+        # a step's own stage list keeps its order (lp1_crumble all s223 s104, the effects order); else campaign order
+        ss = sel if stages is None else [s for s in stages if s in sel]
         if stages is not None and not ss:
             continue
         if scope == "stage":
