@@ -427,6 +427,22 @@ def run_step(argv):
     sys.exit(r)
 
 
+def early_stages(cfg, args):
+    """Kit 2026-12-04: stages.txt with a row for every selected stage before their tables exist (the game reads it
+    once per launch and greys the rows ready.txt doesn't list yet). The 'stages' step rewrites it from what was built."""
+    sys.path.insert(0, HERE)
+    import batch_mod
+    tables = {os.path.normcase(os.path.join(batch_mod.LPC, batch_mod.full_table(s))) for s in args}
+    real = os.path.exists
+    os.path.exists = lambda p: (isinstance(p, (str, os.PathLike)) and os.path.normcase(os.fspath(p)) in tables) or real(p)
+    try:
+        n = batch_mod.write_stage_list()
+    finally:
+        os.path.exists = real
+    print("early stages.txt: %d rows" % n)
+    return 0
+
+
 def copy_movies(cfg, args):
     """The LP1 menu videos, unchanged (Reel: notes\\new-ui.md 'Title video per game')."""
     src = os.path.join(ROOT, "game", "LP1ref", "nativePC", "movie")      # -> the LP1 install (sandbox)
@@ -819,6 +835,12 @@ def run_plan(a, steps, prog, prog_path, say):
     prio = {i: (0 if i in m_need else 1, -chain[i], i) for i in range(n)}
     if a.jobs == 1:
         prio = {i: (i,) for i in range(n)}       # --jobs 1: exactly the sequential order
+    if "stages|" in keys and not ok(keys.index("stages|")):
+        r = start_entry(a, "early_stages", "", [":early_stages"] + list(a.stages))
+        r["p"].wait()
+        rc, sec, _, tail, lp, _ = finish_entry(a, r, "early_stages", "", [":early_stages"])
+        say("early stages.txt (every selected stage, greyed until ready.txt lists it): %s" % (
+            "ok" if rc == 0 else "FAILED rc %d %s (log %s)" % (rc, tail, lp)))
     ready_st = {s for s in a.stages if all(ok(i) for i in need[s])}
     write_ready(a, "building", ready_st)
     m_flag = os.path.join(a.work, "m0m1.ready")
