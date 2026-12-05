@@ -964,6 +964,7 @@ def bake_point_lights(a, root, model_paths, man):
     if occl:
         man["point_lights_baked"]["occluded"] = sorted(occl)
     cache_p = os.path.join(mtlib.WORK, "scratch", "lp1port-B", "bake_cache.json")
+    os.makedirs(os.path.dirname(cache_p), exist_ok=True)  # lead 2026-12-04: clean checkouts (train steps, build_all) have no scratch\
     cache = json.load(open(cache_p)) if os.path.exists(cache_p) else {}
     by_lm = {}
     for mp in model_paths:
@@ -1033,6 +1034,7 @@ def bake_all(arc1, root, textures, a, man):
     lp1_tex = {"lpc\\" + e.name: e.data for e in arc1.entries if e.type == mtlib.lp1_type_id("rTexture")}
     pairs = lightmap_om_pairs(arc1) if a.om else {}
     cache_p = os.path.join(mtlib.WORK, "scratch", "lp1port-B", "bake_cache.json")
+    os.makedirs(os.path.dirname(cache_p), exist_ok=True)  # lead 2026-12-04: see above
     cache = json.load(open(cache_p)) if os.path.exists(cache_p) else {}
     baked = {}
     for t in textures:
