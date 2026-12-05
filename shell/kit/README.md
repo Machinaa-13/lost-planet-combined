@@ -62,6 +62,13 @@ names anything missing). Don't start the game through Steam: that starts your no
   corner says "Profile loaded"). The LP2 save for this build lives in `Documents\CAPCOM\LOST PLANET 2\LPC\` (a separate profile; your normal save
   folder is not used). Our DLL keeps rolling backups of that whole Documents folder in `game\save-backups\`.
 
+## Changes
+
+- 2026-12-04 (update): squad navigation in s223 fixed (Wayne's squad finds its way in Mission 0; the first kit's
+  build failed that one step). **Already installed the first kit?** Unzip this one, run its `Setup.bat` and give it
+  the same install folder (or `Setup.bat -Target <your install folder>`): finished steps are skipped, our DLLs are
+  refreshed and only the missing step is built (a minute or so).
+
 ## Known limits
 
 - **Co-op is not ready** in this build (offline only). Steam lobbies / invites come later.
