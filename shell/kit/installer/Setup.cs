@@ -477,7 +477,7 @@ namespace Lpc.Installer
         DateTime copyT0;
         System.Threading.Timer copyTimer;
         readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer();
-        bool forceClose, inTray, trayTold;
+        bool forceClose, inTray, trayTold, closeAfterStop, stoppedSafely;
         string failWhat, failFix;
         int exitCode = int.MinValue;
         string uninstallMsg;
@@ -621,6 +621,7 @@ namespace Lpc.Installer
         readonly List<Font> retiredFonts = new List<Font>();
         public string TargetDir { get { return target; } }
         int Sc(float v) { return (int)Math.Round(v * S); }
+        Color FailColor { get { return stoppedSafely ? Theme.Warn : Theme.Bad; } }
 
         void ApplyScale(float s, bool place)
         {
@@ -713,6 +714,7 @@ namespace Lpc.Installer
             TextRenderer.DrawText(g, "LOST PLANET COMBINED", fTitle, new Point(tx - Sc(3), Sc(16)), Theme.Ice, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             string sub = mode == Mode.Setup ? "SETUP" : mode == Mode.Uninstalling ? "UNINSTALL" : "INSTALLING";
             if (mode == Mode.Done) sub = "INSTALLED";
+            if (mode == Mode.Failed) sub = "SETUP";
             TextRenderer.DrawText(g, Spaced(sub), fSub, new Point(tx, Sc(56)), Theme.OrangeText, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             using (var b = new SolidBrush(Theme.Orange)) g.FillRectangle(b, tx, Sc(76), Sc(56), Math.Max(2, Sc(3)));
             using (var pen = new Pen(Color.FromArgb(40, 50, 62))) g.DrawLine(pen, 0, p.Height - 1, p.Width, p.Height - 1);
@@ -809,7 +811,7 @@ namespace Lpc.Installer
                 else l1 = "Needs about 22 GB of free space.";
                 double copyMin = lp2 / (120.0 * 1024 * 1024) / 60.0;
                 if (done.Contains("copy")) copyMin = 0;
-                l2 = (copyMin > 0 ? "Takes " + Mins(copyMin) + " to copy, then " : "Takes ") + "about 1 to 2 hours to convert Lost Planet 1. Missions 0 and 1 are playable well before the end.";
+                l2 = (copyMin > 0 ? Mins(copyMin).Substring(0, 1).ToUpperInvariant() + Mins(copyMin).Substring(1) + " to copy, then " : "") + (copyMin > 0 ? "1" : "About 1") + " to 2 hours to convert Lost Planet 1; Missions 0 and 1 are playable early.";
             }
             TextRenderer.DrawText(g, l1, fBody, new Rectangle(0, 0, p.Width, Sc(20)), c1, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
             TextRenderer.DrawText(g, l2, fSmall, new Rectangle(0, Sc(22), p.Width, Sc(20)), Theme.Muted, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
@@ -840,7 +842,7 @@ namespace Lpc.Installer
         {
             if (mode == Mode.Uninstalling) return "Removing the install folder";
             if (mode == Mode.Done) return J.S(st, "state") == "partial" ? "Installed, with a few parts missing" : "Installed. Every stage is converted.";
-            if (mode == Mode.Failed) return "Setup stopped";
+            if (mode == Mode.Failed) return stoppedSafely ? "Stopped safely" : "Setup stopped";
             if (mode == Mode.Stopping) return "Stopping safely...";
             if (i < 0) return "Checking the folders";
             if (i >= 5) return "Finishing";
@@ -886,7 +888,7 @@ namespace Lpc.Installer
             double inner; int i = CurStep(out inner);
             string detail;
             string left = LeftText(i, out detail);
-            Color c = mode == Mode.Failed ? Theme.Bad : mode == Mode.Done ? Theme.Ok : Theme.Ice;
+            Color c = mode == Mode.Failed ? FailColor : mode == Mode.Done ? Theme.Ok : Theme.Ice;
             var lsz = left.Length > 0 ? TextRenderer.MeasureText(g, left, fBig, Size.Empty, TextFormatFlags.NoPadding) : Size.Empty;
             TextRenderer.DrawText(g, StageName(i), fStage, new Rectangle(0, 0, p.Width - lsz.Width - Sc(16), Sc(32)), c, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             if (left.Length > 0) TextRenderer.DrawText(g, left, fBig, new Point(p.Width - lsz.Width, Sc(4)), Theme.OrangeText, TextFormatFlags.NoPadding);
@@ -907,8 +909,8 @@ namespace Lpc.Installer
                 var fr = new RectangleF(r.X + 2, r.Y + 2, (float)((r.Width - 4) * f), r.Height - 4);
                 if (fr.Width > 2)
                 {
-                    Color c0 = mode == Mode.Failed ? Theme.Bad : mode == Mode.Done ? Theme.Ok : Theme.OrangeDark;
-                    Color c1 = mode == Mode.Failed ? Theme.Bad : mode == Mode.Done ? Theme.Ok : Theme.Orange;
+                    Color c0 = mode == Mode.Failed ? FailColor : mode == Mode.Done ? Theme.Ok : Theme.OrangeDark;
+                    Color c1 = mode == Mode.Failed ? FailColor : mode == Mode.Done ? Theme.Ok : Theme.Orange;
                     using (var b = new LinearGradientBrush(new RectangleF(fr.X, fr.Y, Math.Max(fr.Width, 1), fr.Height), c0, c1, 0f))
                     using (var path = Theme.Round(fr, Sc(2))) g.FillPath(b, path);
                 }
@@ -929,7 +931,7 @@ namespace Lpc.Installer
                 int kind;
                 bool doneStep = i < cur || cur >= 5 || (i == 4 && play && cur == 3);
                 if (doneStep) kind = 0;
-                else if (i == cur) kind = mode == Mode.Failed ? 1 : 3;
+                else if (i == cur) kind = mode == Mode.Failed && !stoppedSafely ? 1 : 3;
                 else kind = 4;
                 if (i == cur && kind == 3)
                     using (var b = new SolidBrush(Color.FromArgb(28, 36, 47))) g.FillRectangle(b, 0, y, p.Width, Sc(34));
@@ -951,7 +953,7 @@ namespace Lpc.Installer
             string t1 = null, t2 = null; Color accent = Theme.Orange;
             if (mode == Mode.Failed)
             {
-                t1 = failWhat ?? "Setup stopped."; t2 = failFix ?? ""; accent = Theme.Bad;
+                t1 = failWhat ?? "Setup stopped."; t2 = failFix ?? ""; accent = FailColor;
             }
             else if (mode == Mode.Uninstalling)
             {
@@ -982,7 +984,7 @@ namespace Lpc.Installer
                 using (var pen = new Pen(Color.FromArgb(50, 62, 76))) g.DrawPath(pen, path);
             }
             using (var b = new SolidBrush(accent)) g.FillRectangle(b, 0, 0, Sc(4), p.Height);
-            TextRenderer.DrawText(g, t1, fHead, new Rectangle(Sc(18), Sc(12), p.Width - Sc(30), Sc(40)), mode == Mode.Failed ? Theme.Bad : Theme.Ice, TextFormatFlags.NoPadding | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, t1, fHead, new Rectangle(Sc(18), Sc(12), p.Width - Sc(30), Sc(40)), mode == Mode.Failed ? FailColor : Theme.Ice, TextFormatFlags.NoPadding | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             var h1 = TextRenderer.MeasureText(g, t1, fHead, new Size(p.Width - Sc(30), Sc(40)), TextFormatFlags.NoPadding | TextFormatFlags.WordBreak).Height;
             TextRenderer.DrawText(g, t2 ?? "", fSmall, new Rectangle(Sc(18), Sc(16) + Math.Min(h1, Sc(40)), p.Width - Sc(30), p.Height - Sc(20) - Math.Min(h1, Sc(40))), Theme.IceDim, TextFormatFlags.NoPadding | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
@@ -1164,6 +1166,7 @@ namespace Lpc.Installer
             btnStop.Enabled = running;
             btnBack.Visible = mode == Mode.Failed || mode == Mode.Done;
             btnRetry.Visible = mode == Mode.Failed;
+            btnRetry.Text = stoppedSafely ? "&Continue" : "&Try again";
             btnPlay.Enabled = (mode == Mode.Running || mode == Mode.Done || mode == Mode.Stopping) && J.B(st, "play");
             if (mode == Mode.Done && J.B(st, "play")) btnPlay.Enabled = true;
             btnPlay.Visible = mode != Mode.Uninstalling;
@@ -1220,7 +1223,8 @@ namespace Lpc.Installer
             catch { return; }
             game = J.S(s, "game") ?? Path.Combine(target, "game");
             st = s;
-            runStart = DateTime.Now;
+            DateTime t0;
+            runStart = DateTime.TryParseExact(J.S(s, "started") ?? "", "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out t0) ? t0 : DateTime.Now;
             EnterRun(Mode.Running);
         }
 
@@ -1330,8 +1334,9 @@ namespace Lpc.Installer
             }
             else if (state == "stopped" || (wasStopping && exitCode == 3))
             {
-                if (wasStopping) { forceClose = true; Close(); return; }
-                Fail("Setup stopped on request.", "Install again (or reopen setup) to continue where it stopped.");
+                if (wasStopping && closeAfterStop) { forceClose = true; Close(); return; }
+                stoppedSafely = true;
+                Fail("Setup stopped safely. Nothing is lost.", "Press Continue (now, or the next time you open Setup) to pick up where it stopped.");
                 return;
             }
             else if (state == "failed")
@@ -1343,7 +1348,7 @@ namespace Lpc.Installer
             {
                 string last = "";
                 lock (outLock) for (int i = outLines.Count - 1; i >= 0 && last.Length == 0; i--) if (outLines[i].Trim().Length > 0) last = outLines[i].Trim();
-                if (wasStopping) { forceClose = true; Close(); return; }
+                if (wasStopping && closeAfterStop) { forceClose = true; Close(); return; }
                 Fail("Setup ended unexpectedly" + (exitCode != int.MinValue ? " (exit code " + exitCode + ")" : "") + (last.Length > 0 ? ": " + last : "."),
                      "Install again: setup continues where it stopped. If it happens again, send us the setup log (Open log).");
                 return;
@@ -1359,6 +1364,7 @@ namespace Lpc.Installer
         {
             poll.Stop();
             failWhat = what; failFix = fix;
+            if (!what.StartsWith("Setup stopped safely")) stoppedSafely = false;
             mode = Mode.Failed;
             pageSetup.Visible = false; pageRun.Visible = true;
             header.Invalidate();
@@ -1421,7 +1427,7 @@ namespace Lpc.Installer
                     (J.B(st, "play") ? "Missions 0 and 1 are ready to play. " : "") + "Setup can keep converting with this window tucked into the tray (next to the clock), or stop safely and continue the next time you open it.",
                     null,
                     "Keep converting in the tray", (Action)GoToTray, true,
-                    "Stop safely", (Action)delegate { StopSafely(); }, false,
+                    "Stop safely", (Action)delegate { closeAfterStop = true; StopSafely(); }, false,
                     "Cancel", (Action)delegate { }, false);
                 return;
             }
@@ -1445,7 +1451,7 @@ namespace Lpc.Installer
                 var menu = new ContextMenuStrip();
                 menu.Items.Add("Open setup", null, delegate { ShowFromTray(); });
                 menu.Items.Add("Play", null, delegate { Play(); });
-                menu.Items.Add("Stop safely and close", null, delegate { ShowFromTray(); StopSafely(); });
+                menu.Items.Add("Stop safely and close", null, delegate { ShowFromTray(); closeAfterStop = true; StopSafely(); });
                 tray.ContextMenuStrip = menu;
                 tray.DoubleClick += delegate { ShowFromTray(); };
                 tray.BalloonTipClicked += delegate { ShowFromTray(); };
@@ -1648,6 +1654,9 @@ namespace Lpc.Installer
                     case "shot": f.Shot(arg); Log("shot " + arg + " (mode " + f.ModeName + ", step " + f.StatusStep + ")"); Next(); return;
                     case "click": Log(c); f.Press(arg); Next(); return;
                     case "focus": f.FocusOn(arg); Next(); return;
+                    case "unlink":   // tests: remove a directory junction (never a real folder) to make a folder vanish
+                        if ((File.GetAttributes(arg) & FileAttributes.ReparsePoint) == 0) throw new Exception(arg + " is not a junction");
+                        Directory.Delete(arg, false); Log(c); Next(); return;
                     case "sleep": if ((DateTime.Now - waitStart).TotalSeconds >= double.Parse(arg, CultureInfo.InvariantCulture)) Next(); return;
                     case "exit": Log("exit"); Environment.Exit(0); return;
                     case "wait-detect": waitDone = !f.Detecting; break;

@@ -49,7 +49,7 @@ function Say([string]$text, [string]$color = "Gray") {
 
 # ---------------------------------------------------------------- status.json for the installer window
 # One small JSON file, rewritten whole (tmp + replace) so a reader never sees half of it.
-$script:SetupStatus = [ordered]@{ v = 1; pid = $PID; time = ""; step = "find"; stepNo = 1; title = ""; state = "running";
+$script:SetupStatus = [ordered]@{ v = 1; pid = $PID; time = ""; started = (Get-Date -Format "yyyy-MM-dd HH:mm:ss"); step = "find"; stepNo = 1; title = ""; state = "running";
                          copyTotal = 0; build = [ordered]@{ done = 0; total = 0; minLeft = -1; line = "" };
                          m0m1 = $false; play = $false; error = $null; log = ""; target = ""; game = "" }
 function Write-Status {
@@ -282,7 +282,9 @@ function Resolve-Target([string]$p) {
     # a picked folder that already holds other things (e.g. D:\Games): the install goes into a new subfolder
     if ((Split-Path $p -Leaf) -eq "LostPlanetCombined-Game") { return $p }
     $items = @(Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue)
-    if ($items.Count -and -not (Test-Path (Join-Path $p "setup\progress.json"))) { return (Join-Path $p "LostPlanetCombined-Game") }
+    # ours already: a previous run's progress, or at least its log (a first try that stopped in step 1)
+    $ours = (Test-Path (Join-Path $p "setup\progress.json")) -or (Test-Path (Join-Path $p "setup\setup.log"))
+    if ($items.Count -and -not $ours) { return (Join-Path $p "LostPlanetCombined-Game") }
     return $p
 }
 function Target-Problem([string]$t) {
