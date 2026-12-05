@@ -350,6 +350,12 @@ def sandbox_cfg(a, step, stage):
                 rules.append(dict(kind="deny", **{"from": P(dev, sub), "to": P(deny, "devpc", sub)}))
     if os.path.normcase(P(ROOT, "work")) != os.path.normcase(WORK):
         rules.append(dict(kind="scratch", **{"from": P(ROOT, "work", "scratch"), "to": P(a.work, "side")}))
+    # one-file caches every stage of a step reads and rewrites whole: each entry gets its own copy, so entries of
+    # different stages can run side by side (in a fresh build no entry reuses another stage's entries anyway)
+    for rel in PRIVATE_SIDE:
+        for base in {os.path.normcase(P(WORK, "scratch")), os.path.normcase(P(ROOT, "work", "scratch"))}:
+            rules.append(dict(kind="scratch", **{"from": P(base, rel),
+                                                 "to": P(a.work, "side", "private", "%s_%s" % (step, stage), rel)}))
     vflat = None
     if lay[0] == "flat":
         flat = lay[1]
@@ -600,6 +606,10 @@ def compare(new, live, report_dir):
 # that folder, a listing of a folder as a read of all its entries. A step missing from the file waits for every
 # step before it and every step after it waits for it (a barrier), so a new converter is always safe.
 DEPS_FILE = os.path.join(HERE, "build_all_deps.json")
+# work\scratch files that are per-entry under build_all (see sandbox_cfg); make-deps lists any further candidate
+PRIVATE_SIDE = [P("lp1port-B", "bake_cache.json"), P("echo", "sound_progress.json"),
+                P("thermal", "osf_cache", "lp1_model_bbox.json"), P("thermal", "osf_cache", "summary.json"),
+                P("thermal", "osf_cache", "summary_dry.json")]
 M0M1_LINE = "M0M1 READY"
 RAM_PER_JOB_GB = 1.5            # measured: see notes\shell.md "build_all" (peak working set per step)
 
@@ -651,6 +661,7 @@ def make_deps(a, say):
     """--make-deps: the step graph from <work>'s sandbox reports of a sequential run of every stage."""
     a.stages = list(ALL)
     order, units, secs, peaks = [], [], {}, {}
+    priv = {"s:" + r.lower() for r in PRIVATE_SIDE}
     prog = load_json(os.path.join(a.work, "progress.json"), {})
     for name, st, cmd in plan(a):
         tag = st.replace(",", "_") or "all"
@@ -663,11 +674,22 @@ def make_deps(a, say):
             say("make-deps: no access record for %s %s (left out: it becomes a barrier)" % (name, st))
             continue
         order.append(k)
-        units.append((k, rep["acc"]))
+        units.append((k, {x: m for x, m in rep["acc"].items() if x not in priv}))
         secs[k] = e.get("seconds", 0)
         if e.get("peak_mb"):
             peaks[k] = e["peak_mb"]
     edges = conflicts(units)
+    # candidates for PRIVATE_SIDE: side files that entries of one step for different stages all write
+    wr = {}
+    for k, acc in units:
+        if "|" in k:
+            for x, m in acc.items():
+                if x.startswith("s:") and ("w" in m) and not x.endswith(".tmp"):
+                    wr.setdefault(x, set()).add(k)
+    for x, ks in sorted(wr.items()):
+        if len({q.split("|")[1] for q in ks}) > 1:
+            say("make-deps: side file %s is written by %d stages' entries (%s): a PRIVATE_SIDE candidate" % (
+                x, len(ks), " ".join(sorted({q.split("|")[0] for q in ks}))))
     pred = {k: set() for k in order}
     for x, y in edges:
         pred[y].add(x)
