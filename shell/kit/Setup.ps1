@@ -244,7 +244,7 @@ if (-not $Target) {
         while (-not $Target) {
             $p = Pick-Folder "Select the install folder for Lost Planet Combined (new or empty, about 25 GB free)" $start
             if (-not $p) { Fail "No install folder chosen." "Run Setup.bat again and pick (or accept) an install folder." }
-            if ($p -match '\steamapps(\|$)') { Say "That folder is inside a Steam library; pick one outside steamapps." "Yellow"; $start = $p; continue }
+            if ($p -match '\\steamapps(\\|$)') { Say "That folder is inside a Steam library; pick one outside steamapps." "Yellow"; $start = $p; continue }
             # a folder that already holds other things (e.g. D:\Games): put the install in a new subfolder
             $items = @(Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue)
             if ($items.Count -and -not (Test-Path (Join-Path $p "setup\progress.json"))) { $p = Join-Path $p "LostPlanetCombined-Game" }
