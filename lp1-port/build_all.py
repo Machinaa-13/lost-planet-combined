@@ -178,6 +178,7 @@ STEPS = [
     ("ak10_fx", "once", "lp1-port/lp1_ak10_fx.py", [], ["s223"], "Green Eye weak-point effects"),
 ]
 STEP_NAMES = [s[0] for s in STEPS]
+SCOPE = {s[0]: s[1] for s in STEPS}
 OPTIONAL = {"mirror_s222", "mirror_s223", "movies"}   # a failure is a warning (inputs a tester may not have)
 
 # ------------------------------------------------------------------ LP2 archives the converters read (source-files\LP2)
@@ -403,8 +404,18 @@ def run_step(argv):
         print("%s() -> %r" % (fn, r))
         sys.exit(0)
     import runpy
+    prof = os.environ.get("LPC_PROFILE")      # dev: <dir> -> a cProfile dump per step (finding slow steps)
     try:
-        runpy.run_path(script, run_name="__main__")
+        if prof:
+            import cProfile
+            pr = cProfile.Profile()
+            try:
+                pr.runcall(runpy.run_path, script, run_name="__main__")
+            finally:
+                os.makedirs(prof, exist_ok=True)
+                pr.dump_stats(os.path.join(prof, os.path.basename(script) + ".prof"))
+        else:
+            runpy.run_path(script, run_name="__main__")
         r = 0
     except SystemExit as e:
         r = e.code
@@ -517,7 +528,7 @@ def compare(new, live, report_dir):
         d = {}
         for dp, _, fs in os.walk(r):
             for f in fs:
-                if f.endswith(".tmp"):
+                if f.endswith(".tmp") or (dp == r and f.lower() == "ready.txt"):
                     continue
                 p = os.path.join(dp, f)
                 d[os.path.relpath(p, r).lower()] = os.path.relpath(p, r)
@@ -566,6 +577,377 @@ def compare(new, live, report_dir):
     return summ
 
 
+# ------------------------------------------------------------------ parallel scheduler (--jobs)
+# The step graph: build_all_deps.json (made by --make-deps from a sequential run's sandbox reports: every access to
+# --out and the side scratch). B must wait for A (A before B in the sequential order) when they touch one path and
+# one of them writes it (read-after-write, write-after-read, write-after-write), a new folder counts as a write of
+# that folder, a listing of a folder as a read of all its entries. A step missing from the file waits for every
+# step before it and every step after it waits for it (a barrier), so a new converter is always safe.
+DEPS_FILE = os.path.join(HERE, "build_all_deps.json")
+M0M1_LINE = "M0M1 READY"
+RAM_PER_JOB_GB = 1.5            # measured: see notes\shell.md "build_all" (peak working set per step)
+
+
+def dkey(name, st):
+    return "%s|%s" % (name, st) if SCOPE.get(name) == "stage" else name
+
+
+def _acc_events(acc):
+    """{path: modes} -> [(key, mode)]. A file / folder: r read, w write (a new folder too; a write also reads the
+    parent folder: it needs it to exist). A folder's entry list 'D\\*': L listed, C an entry added / removed."""
+    ev = []
+    for k, m in acc.items():
+        par = k.rsplit("\\", 1)[0] if "\\" in k else k[:2]
+        if "w" in m or "d" in m:
+            ev += [(k, "w"), (par + "\\*", "C")]
+            if par != k:
+                ev.append((par, "r"))
+        elif "r" in m:
+            ev.append((k, "r"))
+        if "l" in m:
+            ev.append((k + "\\*", "L"))
+    return ev
+
+
+def conflicts(units):
+    """units: [(id, acc)] in the sequential order -> {(earlier id, later id)} that must keep their order.
+    Readers / writers: r-after-w, w-after-r, w-after-w. Folder entry lists: a listing and an entry change keep their
+    order (two entry changes don't: different files in one folder are independent)."""
+    last_w, readers, edges = {}, {}, set()
+    for uid, acc in units:
+        for k, m in _acc_events(acc):
+            m = {"L": "w", "C": "r"}.get(m, m)       # (for 'D\*' a listing orders against every change)
+            w = last_w.get(k)
+            if w is not None and w != uid:
+                edges.add((w, uid))
+            if m == "w":
+                for r in readers.get(k, ()):
+                    if r != uid:
+                        edges.add((r, uid))
+                readers[k] = set()
+                last_w[k] = uid
+            else:
+                readers.setdefault(k, set()).add(uid)
+    return edges
+
+
+def make_deps(a, say):
+    """--make-deps: the step graph from <work>'s sandbox reports of a sequential run of every stage."""
+    a.stages = list(ALL)
+    order, units, secs, peaks = [], [], {}, {}
+    prog = load_json(os.path.join(a.work, "progress.json"), {})
+    for name, st, cmd in plan(a):
+        tag = st.replace(",", "_") or "all"
+        rep = load_json(os.path.join(a.work, "logs", name, tag + ".sandbox.json"), None)
+        k = dkey(name, st)
+        e = prog.get("%s|%s" % (name, st), {})
+        if rep is None or "acc" not in rep:
+            if e.get("skipped"):
+                continue
+            say("make-deps: no access record for %s %s (left out: it becomes a barrier)" % (name, st))
+            continue
+        order.append(k)
+        units.append((k, rep["acc"]))
+        secs[k] = e.get("seconds", 0)
+        if e.get("peak_mb"):
+            peaks[k] = e["peak_mb"]
+    edges = conflicts(units)
+    pred = {k: set() for k in order}
+    for x, y in edges:
+        pred[y].add(x)
+    # transitive reduction (the file stays small; reachability is what counts)
+    idx = {k: i for i, k in enumerate(order)}
+    anc = {}
+    for k in order:
+        s = set()
+        for p in pred[k]:
+            s |= anc[p] | {p}
+        anc[k] = s
+    red = {}
+    for k in order:
+        ps = sorted(pred[k], key=idx.get)
+        red[k] = [p for p in ps if not any(p in anc[q] for q in ps if q != p)]
+    d = dict(version=1, made=time.strftime("%Y-%m-%d %H:%M"), units=len(order), edges=len(edges),
+             order=order, pred=red, seconds=secs, peak_mb=peaks)
+    save_json(DEPS_FILE, d)
+    say("make-deps: %d steps, %d conflicts -> %d edges after reduction: %s" % (
+        len(order), len(edges), sum(len(v) for v in red.values()), DEPS_FILE))
+    return 0
+
+
+def plan_graph(steps):
+    """For the plan's entries: {i: set(j < i)} the entries entry i waits for, + the deps file (or {})."""
+    deps = load_json(DEPS_FILE, {}) if os.path.exists(DEPS_FILE) else {}
+    pred = {k: set(v) for k, v in deps.get("pred", {}).items()}
+    anc = {}
+
+    def ancestors(k):
+        if k not in anc:
+            anc[k] = set()          # (no cycles: edges only go forward in the sequential order)
+            s = set()
+            for p in pred.get(k, ()):
+                s |= ancestors(p) | {p}
+            anc[k] = s
+        return anc[k]
+    keys = [dkey(n, st) for n, st, _ in steps]
+    waits = {}
+    barriers = [i for i, k in enumerate(keys) if k not in pred]
+    for i, k in enumerate(keys):
+        if k not in pred:
+            waits[i] = set(range(i))
+            continue
+        an = ancestors(k)
+        w = {j for j in range(i) if keys[j] in an}
+        w |= {j for j in barriers if j < i}
+        waits[i] = w
+    return waits, deps
+
+
+def closure(waits, seeds):
+    out, todo = set(), list(seeds)
+    while todo:
+        i = todo.pop()
+        if i in out:
+            continue
+        out.add(i)
+        todo += list(waits[i])
+    return out
+
+
+def mem_free_gb():
+    try:
+        import ctypes
+
+        class MS(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        m = MS()
+        m.dwLength = ctypes.sizeof(MS)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        return m.ullAvailPhys / 2 ** 30
+    except Exception:  # noqa
+        return 8.0
+
+
+def peak_mb(popen):
+    """Peak working set of a finished child (its handle is still open until the Popen object goes)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class PMC(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                        ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                        ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                        ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+        c = PMC()
+        c.cb = ctypes.sizeof(PMC)
+        if ctypes.windll.psapi.GetProcessMemoryInfo(wintypes.HANDLE(int(popen._handle)), ctypes.byref(c), c.cb):
+            return round(c.PeakWorkingSetSize / 2 ** 20)
+    except Exception:  # noqa
+        pass
+    return None
+
+
+def default_jobs():
+    cores = os.cpu_count() or 2
+    return max(1, min(cores - 1, int(mem_free_gb() / RAM_PER_JOB_GB), 8))
+
+
+def write_ready(a, header, ready):
+    """<out>\\ready.txt for the game / launcher (Kit): '# building' or '# done', then one complete stage per line."""
+    p = os.path.join(a.out, "ready.txt")
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\r\n") as f:
+        f.write("# %s\n" % header)
+        for s in ALL:
+            if s in ready:
+                f.write(s + "\n")
+    os.replace(tmp, p)
+
+
+def run_plan(a, steps, prog, prog_path, say):
+    """Run the plan's entries, up to a.jobs at a time, in the step graph's order. -> (failed, warned, ran, stopped)"""
+    waits, deps = plan_graph(steps)
+    n = len(steps)
+    keys = ["%s|%s" % (nm, st) for nm, st, _ in steps]
+
+    def ok(i):
+        e = prog.get(keys[i], {})
+        return e.get("rc") == 0 or (e.get("rc") is not None and steps[i][0] in OPTIONAL)
+    todo = [i for i in range(n) if not (prog.get(keys[i], {}).get("rc") == 0 and steps[i][0] not in a.only)]
+    finished = set(range(n)) - set(todo)          # done in an earlier run (or not asked for by --only)
+    # per stage: what must be complete (its own entries, the shared ones, and everything they wait for)
+    sel = set(a.stages)
+    seeds = {s: [] for s in a.stages}
+    for i, (nm, st, _) in enumerate(steps):
+        sc = SCOPE[nm]
+        ss = [st] if sc == "stage" else (st.split(",") if st else list(sel))
+        for s in ss:
+            if s in seeds:
+                seeds[s].append(i)
+    need = {s: closure(waits, v) for s, v in seeds.items()}
+    m0m1 = [s for s in M0M1 if s in sel]
+    m_need = set().union(*[need[s] for s in m0m1]) if m0m1 else set()
+    # priority: the M0/M1 set first, then the longest remaining chain (recorded seconds) first, then plan order
+    secs = deps.get("seconds", {})
+    dur = [secs.get(dkey(nm, st), 30.0) for nm, st, _ in steps]
+    succ = {i: [] for i in range(n)}
+    for i, w in waits.items():
+        for j in w:
+            succ[j].append(i)
+    chain = [0.0] * n
+    for i in reversed(range(n)):
+        chain[i] = dur[i] + max((chain[k] for k in succ[i]), default=0.0)
+    prio = {i: (0 if i in m_need else 1, -chain[i], i) for i in range(n)}
+    if a.jobs == 1:
+        prio = {i: (i,) for i in range(n)}       # --jobs 1: exactly the sequential order
+    ready_st = {s for s in a.stages if all(ok(i) for i in need[s])}
+    write_ready(a, "building", ready_st)
+    m_flag = os.path.join(a.work, "m0m1.ready")
+    m_done = bool(m0m1) and all(ok(i) for i in m_need)
+    if m_done:
+        open(m_flag, "w").write(time.strftime("%Y-%m-%d %H:%M:%S\n"))
+        say(M0M1_LINE + " (already built)")
+    say("jobs %d; %d of %d entries to run; the M0/M1 set is %d entries" % (a.jobs, len(todo), n, len(m_need)))
+    failed, warned, running, ran, stopped = [], [], {}, 0, None
+    pending = sorted(todo, key=prio.get)
+    while pending or running:
+        if not stopped:
+            sf = stop_file(a)
+            if sf:
+                stopped = sf
+                say("STOP file %s: starting nothing more; waiting for %d running entries" % (sf, len(running)))
+        while not stopped and pending and len(running) < a.jobs:
+            if running and mem_free_gb() < RAM_PER_JOB_GB:
+                break
+            pick = next((i for i in pending if waits[i] <= finished), None)
+            if pick is None:
+                break
+            pending.remove(pick)
+            name, st, cmd = steps[pick]
+            key = keys[pick]
+            if name.startswith("mirror_") and not (a.inputs and os.path.isdir(
+                    os.path.join(a.inputs, "mirror_faces", cmd[-1]))):
+                prog[key] = dict(rc=0, skipped="no mirror_faces input", finished=time.strftime("%Y-%m-%d %H:%M:%S"))
+                save_json(prog_path, prog)
+                warned.append("%s: skipped (no --inputs mirror_faces\\%s): matte floors" % (key, cmd[-1]))
+                say("[%3d/%d] %-20s %-10s skipped: no mirror_faces input (floors stay matte)" % (
+                    len(finished) + 1, n, name, st))
+                finished.add(pick)
+                continue
+            running[pick] = start_entry(a, name, st, cmd)
+        for i in list(running):
+            r = running[i]
+            if r["p"].poll() is None:
+                continue
+            del running[i]
+            name, st, cmd = steps[i]
+            rc, sec, notes, tail, lp, pk = finish_entry(a, r, name, st, cmd)
+            prog[keys[i]] = dict(rc=rc, seconds=sec, finished=time.strftime("%Y-%m-%d %H:%M:%S"), log=lp,
+                                 start=round(r["t0"], 1), end=round(time.time(), 1), peak_mb=pk)
+            save_json(prog_path, prog)
+            finished.add(i)
+            ran += 1
+            status = "ok" if rc == 0 else ("WARN rc %d" % rc if name in OPTIONAL else "FAILED rc %d" % rc)
+            say("[%3d/%d] %-20s %-10s %7.1f s  %s%s%s" % (len(finished), n, name, st or "-", sec, status,
+                                                       (" (" + ", ".join(notes) + ")") if notes else "",
+                                                       (": " + tail[0][:160]) if tail else ""))
+            if rc:
+                (warned if name in OPTIONAL else failed).append("%s (rc %d, log %s)" % (keys[i], rc, lp))
+            new = {s for s in a.stages if s not in ready_st and all(ok(j) for j in need[s])}
+            if new:
+                ready_st |= new
+                write_ready(a, "building", ready_st)
+                say("stage(s) complete: %s" % " ".join(s for s in ALL if s in new))
+            if not m_done and m0m1 and all(ok(j) for j in m_need):
+                m_done = True
+                open(m_flag, "w").write(time.strftime("%Y-%m-%d %H:%M:%S\n"))
+                say(M0M1_LINE + ": Missions 0 and 1 (%s) are playable; the rest keeps building" % " ".join(m0m1))
+        if running or (pending and not stopped):
+            time.sleep(0.2)
+        if stopped and not running:
+            break
+    if not stopped:
+        write_ready(a, "done", ready_st)
+    check_order(a, steps, keys, prog, say)
+    return failed, warned, ran, stopped
+
+
+def start_entry(a, name, st, cmd):
+    ldir = os.path.join(a.work, "logs", name)
+    os.makedirs(ldir, exist_ok=True)
+    tag = st.replace(",", "_") or "all"
+    env = dict(os.environ, LPC_SANDBOX=json.dumps(sandbox_cfg(a, name, tag)), PYTHONIOENCODING="utf-8",
+               PYTHONUTF8="1")
+    for k in [k for k in env if k.upper().startswith("LP1FX_")]:
+        env.pop(k)        # lp1_effects' A/B switches from a dev shell: never in a tester's build
+    fo = open(os.path.join(ldir, tag + ".stdout.tmp"), "w+", encoding="utf-8", errors="replace")
+    fe = open(os.path.join(ldir, tag + ".stderr.tmp"), "w+", encoding="utf-8", errors="replace")
+    # -E: no PYTHON* variables from the user's shell; not -I: numpy is often a --user install (user site)
+    p = subprocess.Popen([sys.executable, "-E", "-X", "utf8", os.path.abspath(__file__), "--_step"] + cmd, cwd=HERE,
+                         env=env, stdout=fo, stderr=fe, stdin=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return dict(p=p, t0=time.time(), fo=fo, fe=fe, ldir=ldir, tag=tag)
+
+
+def finish_entry(a, r, name, st, cmd):
+    p = r["p"]
+    rc = p.returncode
+    pk = peak_mb(p)
+    outs = []
+    for f in (r["fo"], r["fe"]):
+        f.flush()
+        f.seek(0)
+        outs.append(f.read())
+        f.close()
+        os.remove(f.name)
+    lp = os.path.join(r["ldir"], r["tag"] + ".log")
+    with open(lp, "w", encoding="utf-8") as f:
+        f.write("$ %s\n%s\n--- stderr\n%s" % (" ".join(cmd), outs[0], outs[1]))
+    sec = round(time.time() - r["t0"], 1)
+    rep = load_json(os.path.join(r["ldir"], r["tag"] + ".sandbox.json"), {})
+    notes = []
+    if rep.get("missing_inputs"):
+        notes.append("%d missing inputs" % len(rep["missing_inputs"]))
+    if rep.get("denied"):
+        notes.append("%d denied paths" % len(rep["denied"]))
+    if rep.get("outside_writes"):
+        notes.append("%d refused writes" % len(rep["outside_writes"]))
+    tail = (outs[1].strip() or outs[0].strip()).splitlines()[-1:] if rc else []
+    return rc, sec, notes, tail, lp, pk
+
+
+def check_order(a, steps, keys, prog, say):
+    """After a parallel run: two entries that touched one path (one writing) must not have overlapped in time or run
+    against the sequential order. Any such pair means the step graph missed something: warn (rebuild with --jobs 1
+    and run --make-deps to be safe)."""
+    units = []
+    for i, (name, st, _) in enumerate(steps):
+        e = prog.get(keys[i], {})
+        if "start" not in e:
+            continue
+        rep = load_json(os.path.join(a.work, "logs", name, (st.replace(",", "_") or "all") + ".sandbox.json"), {})
+        if "acc" in rep:
+            units.append((i, rep["acc"], e["start"], e["end"]))
+    bad = []
+    for x, y in conflicts([(u[0], u[1]) for u in units]):
+        ux = next(u for u in units if u[0] == x)
+        uy = next(u for u in units if u[0] == y)
+        if not ux[3] <= uy[2] + 0.05:
+            bad.append("%s / %s" % (keys[x], keys[y]))
+    if bad:
+        say("WARNING order: %d pair(s) of entries touched the same files without waiting for each other: %s" % (
+            len(bad), "; ".join(bad[:20])))
+    elif units:
+        say("order check: no two entries touched the same files out of order (%d entries)" % len(units))
+    return bad
+
+
 # ------------------------------------------------------------------ main
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--_step":
@@ -585,6 +967,9 @@ def main():
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--compare", default=None)
     ap.add_argument("--compare-only", action="store_true")
+    ap.add_argument("--jobs", type=int, default=0, help="entries at a time (0 = min(cores-1, free RAM / %.1f GB, 8))"
+                    % RAM_PER_JOB_GB)
+    ap.add_argument("--make-deps", action="store_true", help="dev: write build_all_deps.json from --work's reports")
     a = ap.parse_args()
     a.out = os.path.abspath(a.out)
     a.work = os.path.abspath(a.work or os.path.join(os.path.dirname(os.path.dirname(a.out)), "lpc_build"))
@@ -624,6 +1009,8 @@ def main():
         print(line, flush=True)
         with open(say_log, "a", encoding="utf-8") as f:
             f.write(line + "\n")
+    if a.make_deps:
+        return make_deps(a, say)
     if a.compare_only:
         if not a.compare:
             print("--compare-only needs --compare <lpc>")
@@ -665,7 +1052,7 @@ def main():
         for p in (a.out, a.work):
             if os.path.isdir(p) and p != a.work:
                 shutil.rmtree(p)
-        for f in ("progress.json",):
+        for f in ("progress.json", "m0m1.ready"):
             if os.path.exists(os.path.join(a.work, f)):
                 os.remove(os.path.join(a.work, f))
         for d in ("side", "logs"):
@@ -689,57 +1076,11 @@ def main():
         prepare_lp2src(a, say)
         prog["prepare|"] = dict(rc=0, finished=time.strftime("%Y-%m-%d %H:%M:%S"))
         save_json(prog_path, prog)
-    failed, warned, ran = [], [], 0
-    for i, (name, st, cmd) in enumerate(steps):
-        key = "%s|%s" % (name, st)
-        if prog.get(key, {}).get("rc") == 0 and name not in a.only:     # --only = redo those steps
-            continue
-        sf = stop_file(a)
-        if sf:
-            say("STOP file %s: stopping before %s %s (run again with --resume to go on)" % (sf, name, st))
-            return 3
-        if name.startswith("mirror_") and not (a.inputs and os.path.isdir(
-                os.path.join(a.inputs, "mirror_faces", cmd[-1]))):
-            prog[key] = dict(rc=0, skipped="no mirror_faces input", finished=time.strftime("%Y-%m-%d %H:%M:%S"))
-            save_json(prog_path, prog)
-            warned.append("%s: skipped (no --inputs mirror_faces\\%s): matte floors" % (key, cmd[-1]))
-            say("[%3d/%d] %-20s %-10s skipped: no mirror_faces input (floors stay matte)" % (i + 1, len(steps), name, st))
-            continue
-        t0 = time.time()
-        ldir = os.path.join(a.work, "logs", name)
-        os.makedirs(ldir, exist_ok=True)
-        tag = st.replace(",", "_") or "all"
-        env = dict(os.environ, LPC_SANDBOX=json.dumps(sandbox_cfg(a, name, tag)), PYTHONIOENCODING="utf-8",
-                   PYTHONUTF8="1")
-        for k in [k for k in env if k.upper().startswith("LP1FX_")]:
-            env.pop(k)        # lp1_effects' A/B switches from a dev shell: never in a tester's build
-        # -E: no PYTHON* variables from the user's shell; not -I: numpy is often a --user install (user site)
-        p = subprocess.run([sys.executable, "-E", "-X", "utf8", os.path.abspath(__file__), "--_step"] + cmd, cwd=HERE, env=env,
-                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        rc = p.returncode
-        lp = os.path.join(ldir, tag + ".log")
-        with open(lp, "w", encoding="utf-8") as f:
-            f.write("$ %s\n%s\n--- stderr\n%s" % (" ".join(cmd), p.stdout, p.stderr))
-        sec = round(time.time() - t0, 1)
-        rep = load_json(os.path.join(ldir, tag + ".sandbox.json"), {})
-        notes = []
-        if rep.get("missing_inputs"):
-            notes.append("%d missing inputs" % len(rep["missing_inputs"]))
-        if rep.get("denied"):
-            notes.append("%d denied paths" % len(rep["denied"]))
-        if rep.get("outside_writes"):
-            notes.append("%d refused writes" % len(rep["outside_writes"]))
-        prog[key] = dict(rc=rc, seconds=sec, finished=time.strftime("%Y-%m-%d %H:%M:%S"), log=lp)
-        save_json(prog_path, prog)
-        ran += 1
-        tail = (p.stderr.strip() or p.stdout.strip()).splitlines()[-1:] if rc else []
-        status = "ok" if rc == 0 else ("WARN rc %d" % rc if name in OPTIONAL else "FAILED rc %d" % rc)
-        say("[%3d/%d] %-20s %-10s %7.1f s  %s%s%s" % (i + 1, len(steps), name, st or "-", sec, status,
-                                                   (" (" + ", ".join(notes) + ")") if notes else "",
-                                                   (": " + tail[0][:160]) if tail else ""))
-        if rc:
-            (warned if name in OPTIONAL else failed).append("%s (rc %d, log %s)" % (key, rc, lp))
+    a.jobs = a.jobs if a.jobs > 0 else default_jobs()
+    failed, warned, ran, stopped = run_plan(a, steps, prog, prog_path, say)
+    if stopped:
+        say("stopped (STOP file %s) after %.0f s: run again with --resume to go on" % (stopped, time.time() - t_all))
+        return 3
     say("build_all done in %.0f s: %d entries run, %d failed, %d warnings" % (time.time() - t_all, ran, len(failed),
                                                                            len(warned)))
     for f in failed:

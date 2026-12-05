@@ -62,6 +62,9 @@ def _acc_add(path, mode):
                 _acc[k] = m + mode
             return
         if low == pre:
+            m = _acc.get(tag, "")
+            if mode not in m:
+                _acc[tag] = m + mode
             return
 
 
