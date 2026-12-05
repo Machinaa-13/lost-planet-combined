@@ -18,7 +18,8 @@ This is the **dev build**: our developer tools are on (fly, level loader, overla
   setup stops with a clear message on any other version (please send us `setup\setup.log` then, it has what we need to
   add support).
 - About **25 GB free** on the drive you install to (a copy of LP2, about 13 GB, plus about 6.5 GB of converted LP1 content and its build files).
-- About **1-2 hours** for the first setup (mostly the LP1 conversion; the PC can be used meanwhile).
+- About **1-2 hours** for the first setup (mostly the LP1 conversion; the PC can be used meanwhile). Missions 0 and 1
+  open as soon as they are converted; in this build that is near the end, a faster order comes with the next update.
 - No internet connection is needed.
 
 ## Setup
@@ -39,8 +40,11 @@ This is the **dev build**: our developer tools are on (fly, level loader, overla
       release in `Steamless\`, and setup checks its files before using it. To use your own copy instead:
       `Setup.bat -Steamless C:\path\to\Steamless.CLI.exe`;
    4. puts our files into the copy (`dinput8.dll`, `xlive.dll`, `LPC.ini`, ...);
-   5. converts the LP1 stages from your Lost Planet 1 files into the copy (the long step, 1-2 hours);
-   6. creates a **Lost Planet Combined** shortcut on your desktop.
+   5. converts the LP1 stages from your Lost Planet 1 files into the copy (the long step, shown live in the window);
+   6. as soon as Missions 0 and 1 are converted, creates a **Lost Planet Combined** shortcut on your desktop and says **you can play Missions 0 and 1 now**. The
+      other stages keep converting in the same window (its output stays visible); in the game they are greyed out
+      (CONVERTING...) until they're ready, and open by themselves when done. Leave the window open, or close it and
+      run `Setup.bat` later to finish (it goes on where it stopped).
 4. If anything stops it, the message says what is missing and what to do. **Run `Setup.bat` again to continue**: finished
    steps are skipped and the LP1 conversion resumes where it stopped. Log: `<install folder>\setup\setup.log`.
 
@@ -73,6 +77,9 @@ names anything missing). Don't start the game through Steam: that starts your no
 
 ## Changes
 
+- 2026-12-04 (update): setup shows the LP1 conversion live in its window. Stages not converted yet are greyed out in
+  the game (CONVERTING...) and can't be started; Missions 0 and 1 open as soon as they are converted (in this build
+  near the end of the conversion; a faster order that makes them playable much sooner comes with the next update).
 - 2026-12-04 (update): **Fixed: setup stopped at the LP1 step when Lost Planet 1 was installed in Steam (the first kit
   always did).** Re-run `Setup.bat` with the same install folder; finished steps are skipped.
 - 2026-12-04 (update): setup now shows the game folders it found and lets you **browse** to another one (or to a DVD /
