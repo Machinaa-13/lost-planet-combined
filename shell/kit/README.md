@@ -13,8 +13,8 @@ This is the **dev build**: our developer tools are on (fly, level loader, overla
 
 - Windows 10 or 11, 64-bit.
 - **Lost Planet 2** (Steam, the normal DX11 version) and **Lost Planet: Extreme Condition** (Steam), installed.
-- About **25 GB free** on the drive you install to (a copy of LP2, about 13 GB, plus about 4 GB of converted LP1 content).
-- About **45-90 minutes** for the first setup (mostly the LP1 conversion; the PC can be used meanwhile).
+- About **25 GB free** on the drive you install to (a copy of LP2, about 13 GB, plus about 6.5 GB of converted LP1 content and its build files).
+- About **1-2 hours** for the first setup (mostly the LP1 conversion; the PC can be used meanwhile).
 - No internet connection is needed.
 
 ## Setup
@@ -30,7 +30,7 @@ This is the **dev build**: our developer tools are on (fly, level loader, overla
       release in `Steamless\`, and setup checks its files before using it. To use your own copy instead:
       `Setup.bat -Steamless C:\path\to\Steamless.CLI.exe`;
    4. puts our files into the copy (`dinput8.dll`, `xlive.dll`, `LPC.ini`, ...);
-   5. converts the LP1 stages from your Lost Planet 1 files into the copy (the long step);
+   5. converts the LP1 stages from your Lost Planet 1 files into the copy (the long step, 1-2 hours);
    6. creates a **Lost Planet Combined** shortcut on your desktop.
 4. If anything stops it, the message says what is missing and what to do. **Run `Setup.bat` again to continue**: finished
    steps are skipped and the LP1 conversion resumes where it stopped. Log: `<install folder>\setup\setup.log`.

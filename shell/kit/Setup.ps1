@@ -6,7 +6,7 @@ What it does, in order (each step is remembered; run it again to resume after a 
   2. copy   the Lost Planet 2 folder to a NEW folder (<Target>\game). Your Steam folders are only read, never changed.
   3. unwrap the copy's LP2DX11.exe with Steamless (keeps LP2DX11.original.exe) and sets its 4 GB flag
   4. files  our DLLs and settings go into the copy
-  5. lp1    builds the LP1 content from YOUR Lost Planet 1 files into the copy (long: 30-60 min)
+  5. lp1    builds the LP1 content from YOUR Lost Planet 1 files into the copy (long: 1-2 hours)
   6. finish launcher + desktop shortcut
 
   powershell -ExecutionPolicy Bypass -File setup\Setup.ps1 [-Target <folder>] [-LP2 <folder>] [-LP1 <folder>]
@@ -176,7 +176,7 @@ else {
     $have = 0; if (Test-Path $Game) { $have = (Get-ChildItem $Game -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum }
     $drive = (Get-Item ([IO.Path]::GetPathRoot($Target))).PSDrive
     $free = (Get-PSDrive -Name $drive.Name).Free
-    $want = $need - $have + 6GB   # + LP1 content (~4 GB) and temp
+    $want = $need - $have + 8GB   # + LP1 content (5.7 GB) and its build folder (0.8 GB)
     Say ("Lost Planet 2 is {0:N1} GB; free on {1}: {2:N1} GB; this step and the LP1 step need about {3:N1} GB more." -f ($need / 1GB), $drive.Name, ($free / 1GB), ($want / 1GB))
     if ($free -lt $want) { Fail ("Not enough free space on drive {0}: (need {1:N1} GB, free {2:N1} GB)." -f $drive.Name, ($want / 1GB), ($free / 1GB)) "Free some space or pick another install folder (-Target)." }
     New-Item -ItemType Directory -Force $Game | Out-Null
@@ -271,7 +271,7 @@ if ($missing) {
 
 # ================================================================ 5. LP1 content
 Check-Stop "lp1"
-Step 5 "build the LP1 content from your Lost Planet 1 files (30-60 minutes)"
+Step 5 "build the LP1 content from your Lost Planet 1 files (1-2 hours)"
 if ($SkipLp1) { Say "skipped (-SkipLp1): only Lost Planet 2 will be playable" "Yellow" }
 elseif (Done "lp1") { Say "already done ($($script:State.lp1))" }
 else {
@@ -289,9 +289,17 @@ else {
     $rc = $LASTEXITCODE
     $ErrorActionPreference = "Stop"
     if ($rc -eq 3) { Say "The LP1 builder stopped on request. Run Setup.bat again to continue." "Yellow"; exit 3 }
-    if ($rc -ne 0) { Fail "Building the LP1 content failed (exit code $rc, see above and $script:LogFile)." "Send us the setup folder's setup.log. Running Setup.bat again resumes the build." }
-    Mark "lp1"
-    Say ("LP1 content built in {0:N0} min" -f ((Get-Date) - $t0).TotalMinutes) "Green"
+    if ($rc -eq 1 -and (Test-Path (Join-Path $out "stages.txt"))) {
+        # some steps failed (listed above), the rest is built: playable, minus what those steps make
+        Say "Some LP1 build steps failed (listed above). The game is playable; those parts are missing." "Yellow"
+        Say "Please send us $script:LogFile. Running Setup.bat again retries only the failed steps." "Yellow"
+        $script:Lp1Partial = $true
+    }
+    elseif ($rc -ne 0) { Fail "Building the LP1 content failed (exit code $rc, see above and $script:LogFile)." "Send us the setup folder's setup.log. Running Setup.bat again resumes the build." }
+    else {
+        Mark "lp1"
+        Say ("LP1 content built in {0:N0} min" -f ((Get-Date) - $t0).TotalMinutes) "Green"
+    }
 }
 
 # ================================================================ 6. launcher + shortcut
