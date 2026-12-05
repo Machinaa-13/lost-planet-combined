@@ -675,9 +675,23 @@ def make_deps(a, say):
     return 0
 
 
-def plan_graph(steps):
-    """For the plan's entries: {i: set(j < i)} the entries entry i waits for, + the deps file (or {})."""
-    deps = load_json(DEPS_FILE, {}) if os.path.exists(DEPS_FILE) else {}
+def plan_graph(steps, mode="auto"):
+    """For the plan's entries: {i: set(j < i)} the entries entry i waits for, + the deps file (or {}).
+    mode: deps (build_all_deps.json; auto when it exists), chains (no file: each stage's own chain in order, stages
+    side by side, every shared step a barrier), serial (the plan order, one at a time in effect)."""
+    if mode == "auto":
+        mode = "deps" if os.path.exists(DEPS_FILE) else "chains"
+    keys = [dkey(n, st) for n, st, _ in steps]
+    if mode in ("chains", "serial"):
+        waits = {}
+        for i, (nm, st, _) in enumerate(steps):
+            if mode == "chains" and SCOPE[nm] == "stage":
+                waits[i] = {j for j in range(i) if SCOPE[steps[j][0]] != "stage" or steps[j][1] == st}
+            else:
+                waits[i] = set(range(i))
+        return waits, {"mode": mode}
+    deps = load_json(DEPS_FILE, {})
+    deps["mode"] = mode
     pred = {k: set(v) for k, v in deps.get("pred", {}).items()}
     anc = {}
 
@@ -689,7 +703,6 @@ def plan_graph(steps):
                 s |= ancestors(p) | {p}
             anc[k] = s
         return anc[k]
-    keys = [dkey(n, st) for n, st, _ in steps]
     waits = {}
     barriers = [i for i, k in enumerate(keys) if k not in pred]
     for i, k in enumerate(keys):
@@ -772,7 +785,7 @@ def write_ready(a, header, ready):
 
 def run_plan(a, steps, prog, prog_path, say):
     """Run the plan's entries, up to a.jobs at a time, in the step graph's order. -> (failed, warned, ran, stopped)"""
-    waits, deps = plan_graph(steps)
+    waits, deps = plan_graph(steps, a.graph)
     n = len(steps)
     keys = ["%s|%s" % (nm, st) for nm, st, _ in steps]
 
@@ -813,7 +826,8 @@ def run_plan(a, steps, prog, prog_path, say):
     if m_done:
         open(m_flag, "w").write(time.strftime("%Y-%m-%d %H:%M:%S\n"))
         say(M0M1_LINE + " (already built)")
-    say("jobs %d; %d of %d entries to run; the M0/M1 set is %d entries" % (a.jobs, len(todo), n, len(m_need)))
+    say("jobs %d, step graph %s; %d of %d entries to run; the M0/M1 set is %d entries" % (
+        a.jobs, deps["mode"], len(todo), n, len(m_need)))
     failed, warned, running, ran, stopped = [], [], {}, 0, None
     pending = sorted(todo, key=prio.get)
     while pending or running:
@@ -969,6 +983,8 @@ def main():
     ap.add_argument("--compare-only", action="store_true")
     ap.add_argument("--jobs", type=int, default=0, help="entries at a time (0 = min(cores-1, free RAM / %.1f GB, 8))"
                     % RAM_PER_JOB_GB)
+    ap.add_argument("--graph", default="auto", choices=["auto", "deps", "chains", "serial"],
+                    help="step order graph (auto: build_all_deps.json when present, else chains)")
     ap.add_argument("--make-deps", action="store_true", help="dev: write build_all_deps.json from --work's reports")
     a = ap.parse_args()
     a.out = os.path.abspath(a.out)
