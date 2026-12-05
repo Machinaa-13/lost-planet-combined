@@ -107,8 +107,11 @@ def main():
     if os.path.isdir(out):
         if os.listdir(out) and not os.path.exists(os.path.join(out, "KIT.txt")):
             sys.exit("%s exists and is not a kit folder (no KIT.txt): not deleting it" % out)
-        shutil.rmtree(out)
-    os.makedirs(out)
+        # empty it but keep the folder itself (an Explorer window or a shell sitting in it would block removing it)
+        for n in os.listdir(out):
+            p = os.path.join(out, n)
+            shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+    os.makedirs(out, exist_ok=True)
     kit = os.path.join(HERE, "kit")
     t0 = time.time()
 
