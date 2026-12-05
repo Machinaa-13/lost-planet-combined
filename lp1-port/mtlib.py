@@ -5,7 +5,7 @@
 - Arc: read / write MT .arc (LP1 = v7, LP2 = v8; same 0x50-byte entry layout).
 - dti tables for both games, with resource extensions (class vtable slot 6 = mov eax, "ext"; ret).
 """
-import csv, os, struct, zlib
+import csv, functools, os, struct, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.dirname(HERE)
@@ -105,6 +105,7 @@ def _mt19937_first(seed):
     return y & 0xFFFFFFFF
 
 
+@functools.lru_cache(maxsize=None)   # FastConv 2026-12-04: pure, and 4.6 s of 37 x 4356 calls per stage_mod run
 def lp1_type_id(name):
     """LP1 (MT Framework 2006/07) type ID, LostPlanetDX10.exe 0x0063F5F0: for each character pair
     (c[i], c[i+1]) (the last pair uses the terminating 0), seed MT19937 with ((c[i]-0x20)<<6 | (c[i+1]-0x20))
