@@ -70,6 +70,8 @@ def scan(blobs):
         if kind != b"blob":
             continue
         ext = os.path.splitext(path)[1].lower()
+        if path == "merge/push_main.py":
+            continue  # this file names the patterns it looks for
         if path.startswith("lp1-port/crumble_data/") and ext == ".npz":
             pass  # known, already on GitHub (Chris knows; strip before inviting others)
         elif ext in BAD_EXT:
