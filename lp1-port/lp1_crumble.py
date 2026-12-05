@@ -132,7 +132,7 @@ def skinned_source(stage, cls):
     return data, vb, sk.wmat
 
 
-def bake_frames(local, vbones, bind, joints_seq, target, log=print, step=1):
+def _py_bake_frames(local, vbones, bind, joints_seq, target, log=print, step=1):
     """joints_seq: frames x joints x 16 (LP1 world matrices, recorded unit frame already replaced by the target's);
     returns encoded world-space models"""
     import numpy as np
@@ -173,6 +173,60 @@ def bake_frames(local, vbones, bind, joints_seq, target, log=print, step=1):
         allp = [tuple(p) for p in Pw]
         m2.boxes = [lp1_mod.bounds_record(allp[me["vstart"]:me["vstart"] + me["vcount"]]) for me in m2.meshes]
         mn, mx, sph = lp1_mod.model_bounds(allp)
+        m2.bmin, m2.bmax, m2.sphere = mn + (0.0,), mx + (0.0,), sph
+        m2.groups = [struct.pack("<I", struct.unpack_from("<I", g)[0]) + g[4:16] + struct.pack("<4f", *sph) for g in m2.groups]
+        out.append(m2.encode())
+    return out
+
+
+def bake_frames(local, vbones, bind, joints_seq, target, log=print, step=1):
+    """= _py_bake_frames, same bytes (FastConv 2026-12-04: the 3-operand einsums ran numpy's naive n x bones x 4 x 4
+    loop, 490 of crumble's 691 s; fastbc.skin_* repeat its sum order over each vertex's own bones only, and the
+    per-vertex pack / bounds loops are numpy). LPC_PURE_PYTHON=1 runs the old code."""
+    if os.environ.get("LPC_PURE_PYTHON") == "1":
+        return _py_bake_frames(local, vbones, bind, joints_seq, target, log, step)
+    import numpy as np
+    import lp1_mod, fastbc
+    mdl = lp1_mod.Lp2Model(local)
+    vb = bytearray(mdl.vb)
+    n = len(vb) // 28
+    if n != len(vbones):
+        raise ValueError("vertex count %d != %d" % (n, len(vbones)))
+    raw = np.frombuffer(bytes(vb[:28 * n]), dtype=np.uint8).reshape(n, 28)
+    tail = bytes(vb[28 * n:])
+    P = np.zeros((n, 4)); P[:, 3] = 1
+    P[:, :3] = raw[:, :12].copy().view("<f4").astype(np.float64)
+    N = np.zeros((n, 2, 3))
+    N[:, 0] = (raw[:, 12:15].astype(np.int64) - 127) / 127
+    N[:, 1] = (raw[:, 16:19].astype(np.int64) - 127) / 127
+    nb = len(bind)
+    W = np.zeros((n, nb))
+    for i, bl in enumerate(vbones):
+        tot = sum(w for _, w in bl) or 1
+        for b, w in bl:
+            W[i, b] += w / tot
+    bones, wts = fastbc.sparse_weights(W)
+    inv_bind = np.array([np.linalg.inv(np.array(m, dtype=np.float64).reshape(4, 4)) for m in bind])
+    out = []
+    for J in joints_seq[::step]:
+        J = np.asarray(J, dtype=np.float64).reshape(nb, 4, 4)
+        M = inv_bind @ J                                   # bone: bind model space -> world (row vectors)
+        Pw = fastbc.skin_points(bones, wts, P, M)[:, :3]
+        R3 = M[:, :3, :3]
+        Nw = fastbc.skin_normals(bones, wts, N, R3)
+        Nw /= np.maximum(np.linalg.norm(Nw, axis=2, keepdims=True), 1e-6)
+        if not np.isfinite(Pw).all() or (np.abs(Pw) > 3.4028234663852886e38).any():
+            raise OverflowError("float too large to pack with format f")
+        fa = np.array(raw)
+        fa[:, :12] = Pw.astype("<f4").view(np.uint8).reshape(n, 12)
+        q = np.clip(np.round(Nw * 127 + 127), 0, 254).astype(np.uint8)
+        fa[:, 12:15] = q[:, 0]
+        fa[:, 16:19] = q[:, 1]
+        m2 = lp1_mod.Lp2Model(local)
+        m2.vb = fa.tobytes() + tail
+        m2.boxes = [lp1_mod.bounds_record_from(fastbc.model_bounds(Pw[me["vstart"]:me["vstart"] + me["vcount"]]))
+                    for me in m2.meshes]
+        mn, mx, sph = fastbc.model_bounds(Pw)
         m2.bmin, m2.bmax, m2.sphere = mn + (0.0,), mx + (0.0,), sph
         m2.groups = [struct.pack("<I", struct.unpack_from("<I", g)[0]) + g[4:16] + struct.pack("<4f", *sph) for g in m2.groups]
         out.append(m2.encode())
