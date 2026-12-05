@@ -144,7 +144,8 @@ STEPS = [
     ("objmask", "once", "lp1-port/qa_objmask.py", [], None, "LP1's real object mask textures"),
     ("devroom", "once", "lp1-port/dev_room.py", [], None, "the dev room (our own test level)"),
     ("upperbody", "once", "motion/upper_body.py", [], None, "upper-body swap motions + redirect_motion.txt"),
-    ("menumusic", "once", "menu-music/menu_music.py", ["--lp1", P(ROOT, "game", "LP1ref")], None, "menu music pool"),
+    # (no --lp1: with it menu_music adds every unused LP1 music archive track (31 more); the dev game has none)
+    ("menumusic", "once", "menu-music/menu_music.py", [], None, "menu music pool"),
     ("radarmaps", "once", "ui-assets/radar_maps.py", [], None, "hold-Tab map pictures"),
     ("missionmap", "once", "ui-assets/mission_map.py", [], None, "campaign world map"),
     ("chapters", "once", "ui-assets/chapter_pictures.py", [], None, "chapter pictures (needs stages.txt)"),
@@ -163,12 +164,12 @@ STEPS = [
     ("demo_fog", "once", "lp1-port/lp1_demo_fog.py", [], M0M1, "cut-scene fog keys"),
     ("demo_post", "once", "lp1-port/lp1_demo_post.py", [], M0M1, "cut-scene post filters"),
     ("cloth", "once", "lp1-port/lp1_cloth.py", [], M0M1, "cut-scene cloth"),
-    # --- effects last (install.py ranks 80..82)
+    # --- effects last (install.py ranks 80..82; lp1_doorlamps is rank 50 there)
+    ("doorlamps", "once", "lp1-port/lp1_doorlamps.py", [], ["s223"], "s223 door warning lamps"),
     ("effects", "set", "lp1-port/lp1_effects.py", lambda ss: ["--stage", ",".join(ss)], MIS03,
      "stage effect sets -> lpc\\fx\\<stage>"),
     ("event_fx", "once", "lp1-port/lp1_event_fx.py", [], None, "real-time event effect table"),
     ("ak10_fx", "once", "lp1-port/lp1_ak10_fx.py", [], ["s223"], "Green Eye weak-point effects"),
-    ("doorlamps", "once", "lp1-port/lp1_doorlamps.py", [], ["s223"], "s223 door warning lamps"),
 ]
 STEP_NAMES = [s[0] for s in STEPS]
 OPTIONAL = {"mirror_s222", "mirror_s223", "movies"}   # a failure is a warning (inputs a tester may not have)
