@@ -121,7 +121,25 @@ def lp1_type_id(name):
 
 # ---------------------------------------------------------------- ARC
 class ArcEntry:
-    __slots__ = ("name", "type", "csize", "dsize", "flags", "offset", "data")
+    """FastConv 2026-12-04: an entry read from a file decompresses on its first .data access (most converters open
+    whole archives for a few entries: zlib was most of osf / sound / env / mission's time). Same bytes."""
+    __slots__ = ("name", "type", "csize", "dsize", "flags", "offset", "_data", "_raw")
+
+    def __init__(self):
+        self._data = None
+        self._raw = None
+
+    @property
+    def data(self):
+        if self._raw is not None:
+            raw, self._raw = self._raw, None
+            self._data = zlib.decompress(raw) if self.csize != self.dsize or raw[:1] == b"\x78" else raw
+        return self._data
+
+    @data.setter
+    def data(self, v):
+        self._raw = None
+        self._data = v
 
     def __repr__(self):
         return "<%s.%08X %d>" % (self.name, self.type, self.dsize)
@@ -147,8 +165,7 @@ class Arc:
             e.name = d[o:o + 64].split(b"\0")[0].decode("latin1")
             e.type, e.csize, sz, e.offset = struct.unpack_from("<IIII", d, o + 64)
             e.dsize, e.flags = sz & 0x1FFFFFFF, sz >> 29
-            raw = d[e.offset:e.offset + e.csize]
-            e.data = zlib.decompress(raw) if e.csize != e.dsize or raw[:1] == b"\x78" else raw
+            e._raw = d[e.offset:e.offset + e.csize]
             self.entries.append(e)
         return self
 
