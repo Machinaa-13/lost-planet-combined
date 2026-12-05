@@ -635,8 +635,7 @@ def compare(new, live, report_dir):
 DEPS_FILE = os.path.join(HERE, "build_all_deps.json")
 # work\scratch files that are per-entry under build_all (see sandbox_cfg); make-deps lists any further candidate
 PRIVATE_SIDE = [P("lp1port-B", "bake_cache.json"), P("echo", "sound_progress.json"),
-                P("thermal", "osf_cache", "lp1_model_bbox.json"), P("thermal", "osf_cache", "summary.json"),
-                P("thermal", "osf_cache", "summary_dry.json")]
+                P("thermal", "osf_cache")]     # (lp1_osf: fp_<stage>.json of other stages, the bbox cache, summary)
 M0M1_LINE = "M0M1 READY"
 RAM_PER_JOB_GB = 1.5            # measured: see notes\shell.md "build_all" (peak working set per step)
 
@@ -701,7 +700,8 @@ def make_deps(a, say):
             say("make-deps: no access record for %s %s (left out: it becomes a barrier)" % (name, st))
             continue
         order.append(k)
-        units.append((k, {x: m for x, m in rep["acc"].items() if x not in priv}))
+        units.append((k, {x: m for x, m in rep["acc"].items()
+                          if not any(x == q or x.startswith(q + "\\") for q in priv)}))
         secs[k] = e.get("seconds", 0)
         if e.get("peak_mb"):
             peaks[k] = e["peak_mb"]
@@ -848,30 +848,9 @@ def write_ready(a, header, ready):
     os.replace(tmp, p)
 
 
-def run_plan(a, steps, prog, prog_path, say):
-    """Run the plan's entries, up to a.jobs at a time, in the step graph's order. -> (failed, warned, ran, stopped)"""
-    waits, deps = plan_graph(steps, a.graph)
+def _prio(steps, waits, deps, first=()):
+    """(first set, longest remaining chain by recorded seconds, plan order) per entry."""
     n = len(steps)
-    keys = ["%s|%s" % (nm, st) for nm, st, _ in steps]
-
-    def ok(i):
-        e = prog.get(keys[i], {})
-        return e.get("rc") == 0 or (e.get("rc") is not None and steps[i][0] in OPTIONAL)
-    todo = [i for i in range(n) if not (prog.get(keys[i], {}).get("rc") == 0 and steps[i][0] not in a.only)]
-    finished = set(range(n)) - set(todo)          # done in an earlier run (or not asked for by --only)
-    # per stage: what must be complete (its own entries, the shared ones, and everything they wait for)
-    sel = set(a.stages)
-    seeds = {s: [] for s in a.stages}
-    for i, (nm, st, _) in enumerate(steps):
-        sc = SCOPE[nm]
-        ss = [st] if sc == "stage" else (st.split(",") if st else list(sel))
-        for s in ss:
-            if s in seeds:
-                seeds[s].append(i)
-    need = {s: closure(waits, v) for s, v in seeds.items()}
-    m0m1 = [s for s in M0M1 if s in sel]
-    m_need = set().union(*[need[s] for s in m0m1]) if m0m1 else set()
-    # priority: the M0/M1 set first, then the longest remaining chain (recorded seconds) first, then plan order
     secs = deps.get("seconds", {})
     dur = [secs.get(dkey(nm, st), 30.0) for nm, st, _ in steps]
     succ = {i: [] for i in range(n)}
@@ -881,24 +860,124 @@ def run_plan(a, steps, prog, prog_path, say):
     chain = [0.0] * n
     for i in reversed(range(n)):
         chain[i] = dur[i] + max((chain[k] for k in succ[i]), default=0.0)
-    prio = {i: (0 if i in m_need else 1, -chain[i], i) for i in range(n)}
-    if a.jobs == 1:
-        prio = {i: (i,) for i in range(n)}       # --jobs 1: exactly the sequential order
-    if "stages|" in keys and not ok(keys.index("stages|")):
+    return {i: (0 if i in first else 1, -chain[i], i) for i in range(n)}
+
+
+def stage_needs(steps, waits, stages):
+    """{stage: entries that must be complete for it}: its own entries, the shared ones, and what they wait for."""
+    seeds = {s: [] for s in stages}
+    for i, (nm, st, _) in enumerate(steps):
+        ss = [st] if SCOPE[nm] == "stage" else (st.split(",") if st else list(stages))
+        for s in ss:
+            if s in seeds:
+                seeds[s].append(i)
+    return {s: closure(waits, v) for s, v in seeds.items()}
+
+
+def run_plan(a, steps, prog, prog_path, say):
+    """Run the plan's entries, up to a.jobs at a time, in the step graph's order. -> (failed, warned, ran, stopped)
+
+    Two phases when the selection holds M0/M1 and more (and the graph is not serial): phase 1 builds exactly what
+    `--stages m0m1` builds (keys 'm0m1:<step>|<stage>' in progress.json), then M0M1 READY; phase 2 builds the full
+    plan, keeping each M0/M1 per-stage entry from phase 1 whose inputs phase 2 can't change (it waits, in the full
+    step graph, only for kept entries) and re-running everything else, so the end result is the full plan's."""
+    waits, deps = plan_graph(steps, a.graph)
+    mode = deps["mode"]
+    n = len(steps)
+    keys = ["%s|%s" % (nm, st) for nm, st, _ in steps]
+
+    def okk(k, name):
+        e = prog.get(k, {})
+        return e.get("rc") == 0 or (e.get("rc") is not None and name in OPTIONAL)
+    if "stages|" in keys and not okk("stages|", "stages"):
         r = start_entry(a, "early_stages", "", [":early_stages"] + list(a.stages))
         r["p"].wait()
         rc, sec, _, tail, lp, _ = finish_entry(a, r, "early_stages", "", [":early_stages"])
         say("early stages.txt (every selected stage, greyed until ready.txt lists it): %s" % (
             "ok" if rc == 0 else "FAILED rc %d %s (log %s)" % (rc, tail, lp)))
-    ready_st = {s for s in a.stages if all(ok(i) for i in need[s])}
-    write_ready(a, "building", ready_st)
+    sel = list(a.stages)
+    need = stage_needs(steps, waits, sel)
+    ready_st = {s for s in sel if all(okk(keys[i], steps[i][0]) for i in need[s])}
+    m0m1 = [s for s in M0M1 if s in sel]
     m_flag = os.path.join(a.work, "m0m1.ready")
-    m_done = bool(m0m1) and all(ok(i) for i in m_need)
-    if m_done:
-        open(m_flag, "w").write(time.strftime("%Y-%m-%d %H:%M:%S\n"))
-        say(M0M1_LINE + " (already built)")
-    say("jobs %d, step graph %s; %d of %d entries to run; the M0/M1 set is %d entries" % (
-        a.jobs, deps["mode"], len(todo), n, len(m_need)))
+    state = dict(m_done=False)
+
+    def m0m1_ready(text):
+        if not state["m_done"]:
+            state["m_done"] = True
+            with open(m_flag, "w") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S\n"))
+            say(M0M1_LINE + text)
+    two = bool(m0m1) and len(sel) > len(m0m1) and mode != "serial" and a.jobs > 1 and not a.only
+    failed, warned, ran = [], [], 0
+    if two:
+        a2 = argparse.Namespace(**vars(a))
+        a2.stages = list(m0m1)
+        stepsA = plan(a2)
+        keysA = ["m0m1:%s|%s" % (nm, st) for nm, st, _ in stepsA]
+        doneA = all(okk(k, s[0]) for k, s in zip(keysA, stepsA))
+        if not doneA:
+            wA, _ = plan_graph(stepsA, a.graph)
+            write_ready(a, "building", ready_st)
+            say("phase 1 of 2: Missions 0 and 1 (%s), %d entries, jobs %d, step graph %s" % (
+                " ".join(m0m1), len(stepsA), a.jobs, mode))
+            f1, w1, r1, stopped = schedule(a, stepsA, keysA, wA, _prio(stepsA, wA, deps), prog, prog_path, say)
+            failed += f1
+            warned += w1
+            ran += r1
+            if stopped:
+                return failed, warned, ran, stopped
+            doneA = all(okk(k, s[0]) for k, s in zip(keysA, stepsA))
+        if doneA:
+            ready_st |= set(m0m1)
+            write_ready(a, "building", ready_st)
+            m0m1_ready(": Missions 0 and 1 (%s) are playable; the rest keeps building" % " ".join(m0m1))
+            # keep the phase-1 entries the full plan would compute the same way
+            kept = set()
+            for i, (nm, st, _) in enumerate(steps):
+                if SCOPE[nm] == "stage" and st in m0m1 and okk("m0m1:" + keys[i], nm) and waits[i] <= kept:
+                    kept.add(i)
+                    if not okk(keys[i], nm):
+                        prog[keys[i]] = dict(prog["m0m1:" + keys[i]], kept="phase 1")
+            save_json(prog_path, prog)
+            a.low_prio = True          # the player may be in the game now: the rest yields the CPU to it
+            say("phase 2 of 2: the full plan; %d M0/M1 entries kept from phase 1, the rest runs at below-normal "
+                "priority" % len(kept))
+        else:
+            say("phase 1 had failures: no M0M1 READY; phase 2 builds the full plan")
+    elif m0m1 and all(okk(keys[i], steps[i][0]) for s in m0m1 for i in need[s]):
+        m0m1_ready(" (already built)")
+    m_need = set().union(*[need[s] for s in m0m1]) if m0m1 else set()
+    prio = _prio(steps, waits, deps, first=m_need)
+    if a.jobs == 1:
+        prio = {i: (i,) for i in range(n)}       # --jobs 1: exactly the sequential order
+    write_ready(a, "building", ready_st)
+
+    def on_done(i):
+        new = {s for s in sel if s not in ready_st and all(okk(keys[j], steps[j][0]) for j in need[s])}
+        if new:
+            ready_st.update(new)
+            write_ready(a, "building", ready_st)
+            say("stage(s) complete: %s" % " ".join(s for s in ALL if s in new))
+        if m0m1 and all(okk(keys[j], steps[j][0]) for j in m_need):
+            m0m1_ready(": Missions 0 and 1 (%s) are playable; the rest keeps building" % " ".join(m0m1))
+    say("jobs %d, step graph %s; the M0/M1 set is %d of %d entries" % (a.jobs, mode, len(m_need), n))
+    f2, w2, r2, stopped = schedule(a, steps, keys, waits, prio, prog, prog_path, say, on_done)
+    failed += f2
+    warned += w2
+    ran += r2
+    if not stopped:
+        write_ready(a, "done", ready_st)
+    check_order(a, steps, keys, prog, say)
+    return failed, warned, ran, stopped
+
+
+def schedule(a, steps, keys, waits, prio, prog, prog_path, say, on_done=None):
+    """Run steps[i] (progress key keys[i]) whose entry isn't ok yet (or is named by --only), a.jobs at a time; an
+    entry starts when every entry it waits for has finished (ok or not, as in a sequential run)."""
+    n = len(steps)
+    todo = [i for i in range(n) if not (prog.get(keys[i], {}).get("rc") == 0 and steps[i][0] not in a.only)]
+    finished = set(range(n)) - set(todo)
     failed, warned, running, ran, stopped = [], [], {}, 0, None
     pending = sorted(todo, key=prio.get)
     while pending or running:
@@ -944,22 +1023,12 @@ def run_plan(a, steps, prog, prog_path, say):
                                                        (": " + tail[0][:160]) if tail else ""))
             if rc:
                 (warned if name in OPTIONAL else failed).append("%s (rc %d, log %s)" % (keys[i], rc, lp))
-            new = {s for s in a.stages if s not in ready_st and all(ok(j) for j in need[s])}
-            if new:
-                ready_st |= new
-                write_ready(a, "building", ready_st)
-                say("stage(s) complete: %s" % " ".join(s for s in ALL if s in new))
-            if not m_done and m0m1 and all(ok(j) for j in m_need):
-                m_done = True
-                open(m_flag, "w").write(time.strftime("%Y-%m-%d %H:%M:%S\n"))
-                say(M0M1_LINE + ": Missions 0 and 1 (%s) are playable; the rest keeps building" % " ".join(m0m1))
+            if on_done:
+                on_done(i)
         if running or (pending and not stopped):
             time.sleep(0.2)
         if stopped and not running:
             break
-    if not stopped:
-        write_ready(a, "done", ready_st)
-    check_order(a, steps, keys, prog, say)
     return failed, warned, ran, stopped
 
 
@@ -974,9 +1043,11 @@ def start_entry(a, name, st, cmd):
     fo = open(os.path.join(ldir, tag + ".stdout.tmp"), "w+", encoding="utf-8", errors="replace")
     fe = open(os.path.join(ldir, tag + ".stderr.tmp"), "w+", encoding="utf-8", errors="replace")
     # -E: no PYTHON* variables from the user's shell; not -I: numpy is often a --user install (user site)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if getattr(a, "low_prio", False):
+        flags |= getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
     p = subprocess.Popen([sys.executable, "-E", "-X", "utf8", os.path.abspath(__file__), "--_step"] + cmd, cwd=HERE,
-                         env=env, stdout=fo, stderr=fe, stdin=subprocess.DEVNULL,
-                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                         env=env, stdout=fo, stderr=fe, stdin=subprocess.DEVNULL, creationflags=flags)
     return dict(p=p, t0=time.time(), fo=fo, fe=fe, ldir=ldir, tag=tag)
 
 
