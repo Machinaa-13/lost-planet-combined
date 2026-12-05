@@ -280,6 +280,17 @@ def install(cfg):
     os.path.getmtime = one("getmtime")
     os.path.getsize = one("getsize")
     shutil.os = os                      # (shutil looks os.* up at call time; kept explicit)
+    # Python 3.12's shutil.copy2 / copytree copy with _winapi.CopyFile2, which takes the raw paths and so bypassed
+    # every rule above (Kit 2026-12-04: lp1_effects' backup copy into work\scratch failed on a --resume rerun)
+    w = getattr(shutil, "_winapi", None)
+    if w is not None and hasattr(w, "CopyFile2"):
+        class _WinapiShim:
+            def __getattr__(self, n):
+                return getattr(w, n)
+
+            def CopyFile2(self, src, dst, flags, *a, **k):
+                return w.CopyFile2(tr(src), tr(dst, True), flags, *a, **k)
+        shutil._winapi = _WinapiShim()
     if cfg.get("report"):
         atexit.register(_save_report)
 
