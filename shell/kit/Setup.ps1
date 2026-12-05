@@ -556,7 +556,7 @@ function Run-Builder([string]$py, [string[]]$pyArgs, [string]$work) {
 
 # ================================================================ 5. LP1 content
 Check-Stop "lp1"
-Step 5 "build the LP1 content from your Lost Planet 1 files (Missions 0 and 1 first, then the rest)"
+Step 5 "build the LP1 content from your Lost Planet 1 files (1-2 hours; Missions 0 and 1 open as soon as they are converted)"
 $script:FinishBefore = Done "finish"
 if ($SkipLp1) { Say "skipped (-SkipLp1): only Lost Planet 2 will be playable" "Yellow" }
 elseif (Done "lp1") { Say "already done ($($script:State.lp1))" }
