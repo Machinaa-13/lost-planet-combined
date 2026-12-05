@@ -404,7 +404,7 @@ namespace Lpc.Installer
         }
         protected override void OnPaint(PaintEventArgs e)
         {
-            e.Graphics.Clear(Parent != null ? Parent.BackColor : Theme.BgBot);
+            e.Graphics.Clear(BackColor);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             if (Draw != null) Draw(e.Graphics, this);
@@ -1009,7 +1009,8 @@ namespace Lpc.Installer
             }
             LayoutOverlay();
             overlay.Visible = true; overlay.BringToFront();
-            if (ovButtons.Count > 0) ovButtons[0].Focus();
+            var def = ovButtons.Find(x => x.Primary) ?? (ovButtons.Count > 0 ? ovButtons[0] : null);   // Enter = the safe choice
+            if (def != null) def.Focus();
         }
         void HideOverlay() { overlay.Visible = false; ovCancel = null; }
         Rectangle OverlayBox() { int w = Sc(560), h = Sc(250); return new Rectangle((Width - w) / 2, (Height - h) / 2, w, h); }
@@ -1148,7 +1149,8 @@ namespace Lpc.Installer
             StartDetect();
         }
 
-        bool AllOk { get { return det != null && !detecting && rows[0].Ok && rows[1].Ok && rows[2].Ok; } }
+        // a row being typed into counts as not checked yet (Enter in a path field must re-check, not install)
+        bool AllOk { get { return det != null && !detecting && rows[0].Ok && rows[1].Ok && rows[2].Ok && !rows[0].Checking && !rows[1].Checking && !rows[2].Checking; } }
         bool Installed { get { var d = J.L(det, "target", "done"); return d.Contains("lp1") && d.Contains("finish"); } }
         bool CanPlay { get { return det != null && J.B(det, "target", "launcher") && (J.B(det, "target", "m0m1") || J.L(det, "target", "done").Contains("lp1")); } }
 
@@ -1511,7 +1513,7 @@ namespace Lpc.Installer
             if (why != null) { ShowOverlay("Can't uninstall", why + " Nothing was removed.", null, "OK", (Action)delegate { }, true); return; }
             double gb = J.D(det, "target", "haveBytes");
             ShowOverlay("Remove Lost Planet Combined?",
-                "This deletes " + target + (gb > 0 ? " (" + Gb(gb + 6.5 * 1024 * 1024 * 1024) + " or so)" : "") + ": the game copy, the converted Lost Planet 1 content and the setup log. Your Lost Planet 1 and 2 folders are not touched. This can't be undone.",
+                "This deletes " + target + (gb > 1e8 ? " (" + Gb(gb) + ")" : "") + ": the game copy, the converted Lost Planet 1 content and the setup log. Your Lost Planet 1 and 2 folders are not touched. This can't be undone.",
                 null, "Remove", (Action)Uninstall, false, "Cancel", (Action)delegate { }, true);
         }
         public void Uninstall()
@@ -1530,14 +1532,35 @@ namespace Lpc.Installer
                     // the desktop shortcut setup made, if it points into this folder
                     string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Lost Planet Combined.lnk");
                     if (File.Exists(lnk) && LinkPointsInto(lnk, t)) File.Delete(lnk);
-                    var files = new DirectoryInfo(t).GetFiles("*", SearchOption.AllDirectories);
-                    foreach (var f in files)
+                    // depth first; a junction / symbolic link is removed as a link and never entered, so nothing
+                    // outside the install folder can be touched
+                    var stack = new Stack<KeyValuePair<DirectoryInfo, bool>>();
+                    stack.Push(new KeyValuePair<DirectoryInfo, bool>(new DirectoryInfo(t), false));
+                    while (stack.Count > 0)
                     {
-                        if ((f.Attributes & FileAttributes.ReparsePoint) != 0) { }
-                        try { if ((f.Attributes & FileAttributes.ReadOnly) != 0) f.Attributes = FileAttributes.Normal; f.Delete(); } catch (Exception e) { if (err == null) err = f.FullName + ": " + e.Message; }
-                        if (++n % 200 == 0) { int k = n; BeginInvoke((Action)delegate { uninstallMsg = k + " of " + files.Length + " files removed"; stage.Invalidate(); }); }
+                        var top = stack.Pop();
+                        var d = top.Key;
+                        if (top.Value)   // children gone: the folder itself
+                        {
+                            try { d.Attributes = FileAttributes.Directory; d.Delete(false); } catch (Exception e) { if (err == null) err = d.FullName + ": " + e.Message; }
+                            continue;
+                        }
+                        stack.Push(new KeyValuePair<DirectoryInfo, bool>(d, true));
+                        foreach (var fi in d.EnumerateFileSystemInfos())
+                        {
+                            bool link = (fi.Attributes & FileAttributes.ReparsePoint) != 0;
+                            var sub = fi as DirectoryInfo;
+                            if (sub != null && !link) { stack.Push(new KeyValuePair<DirectoryInfo, bool>(sub, false)); continue; }
+                            try
+                            {
+                                if ((fi.Attributes & FileAttributes.ReadOnly) != 0) fi.Attributes &= ~FileAttributes.ReadOnly;
+                                if (sub != null) Directory.Delete(sub.FullName, false);   // the link only
+                                else fi.Delete();
+                            }
+                            catch (Exception e) { if (err == null) err = fi.FullName + ": " + e.Message; }
+                            if (++n % 250 == 0) { int k = n; BeginInvoke((Action)delegate { uninstallMsg = k + " files removed"; stage.Invalidate(); }); }
+                        }
                     }
-                    if (err == null) Directory.Delete(t, true);
                 }
                 catch (Exception e) { if (err == null) err = e.Message; }
                 BeginInvoke((Action)delegate { UninstallDone(err); });
@@ -1569,6 +1592,13 @@ namespace Lpc.Installer
             using (var b = new Bitmap(Width, Height))
             {
                 DrawToBitmap(b, new Rectangle(0, 0, Width, Height));
+                if (overlay.Visible)   // DrawToBitmap paints children in reverse z-order: put the dialog on top ourselves
+                    using (var ob = new Bitmap(overlay.Width, overlay.Height))
+                    using (var g = Graphics.FromImage(b))
+                    {
+                        overlay.DrawToBitmap(ob, new Rectangle(0, 0, ob.Width, ob.Height));
+                        g.DrawImage(ob, overlay.Left, overlay.Top);
+                    }
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
                 b.Save(path, ImageFormat.Png);
             }
