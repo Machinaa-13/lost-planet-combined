@@ -777,10 +777,10 @@ void CustomRoomFrame(ImDrawList* dl, float W, float H, float dt, const InputFram
     {  // the same frame as our title menu (ui_menu.cpp LeftShade / Logo / version), so the room reads as our menu
         float center = H * 16.f / 9.f, band = W > center + 2.f ? (W - center) * 0.5f : 0.f;
         float sw = band > 0.f ? band : W * 0.45f;
-        dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(sw, H), IM_COL32(6, 10, 15, 175), IM_COL32(6, 10, 15, 0),
-                                    IM_COL32(6, 10, 15, 0), IM_COL32(6, 10, 15, 175));
-        dl->AddRectFilledMultiColor(ImVec2(W - sw, 0), ImVec2(W, H), IM_COL32(6, 10, 15, 0), IM_COL32(6, 10, 15, 175),
-                                    IM_COL32(6, 10, 15, 175), IM_COL32(6, 10, 15, 0));
+        dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(sw, H), WithA(col::Shade, 175), WithA(col::Shade, 0),
+                                    WithA(col::Shade, 0), WithA(col::Shade, 175));
+        dl->AddRectFilledMultiColor(ImVec2(W - sw, 0), ImVec2(W, H), WithA(col::Shade, 0), WithA(col::Shade, 175),
+                                    WithA(col::Shade, 175), WithA(col::Shade, 0));
         float lx = H * 0.09f, y = H * 0.075f, tr = FontSize(Font::Title) * 0.06f;
         Text(dl, Font::Title, ImVec2(lx, y), col::Ice, "LOST PLANET", tr);
         Text(dl, Font::Title, ImVec2(lx + TextWidth(Font::Title, "LOST PLANET ", tr), y), col::OrangeText, "COMBINED", tr);
@@ -793,7 +793,7 @@ void CustomRoomFrame(ImDrawList* dl, float W, float H, float dt, const InputFram
         float s = H * 0.022f, x = in.mouseX, y = in.mouseY;
         ImVec2 p[3] = {ImVec2(x, y), ImVec2(x, y + s), ImVec2(x + s * 0.68f, y + s * 0.68f)};
         dl->AddTriangleFilled(p[0], p[1], p[2], col::Ice);
-        dl->AddTriangle(p[0], p[1], p[2], IM_COL32(10, 14, 20, 230), H * 0.0015f);
+        dl->AddTriangle(p[0], p[1], p[2], WithA(col::Outline, 230), H * 0.0015f);
     }
 }
 
@@ -858,7 +858,8 @@ void CustomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     Layout(W, H);
     g_t += dt;
     float a = 1.f;
-    if (!g_roomSession) dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, 110));  // calmer title video behind both panels
+    if (!g_roomSession) dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), WithA(col::Veil, 110));  // calmer title video behind both panels
+    SkinUnderlay(dl);  // MenuTheme2
     Panel(dl, ImVec2(Y.lx - H * 0.02f, Y.top - H * 0.02f), ImVec2(Y.lx + Y.lw, Y.top + H * 0.148f), a);  // header + tabs
     // header
     float tr = FontSize(Font::Item) * 0.08f;
@@ -890,7 +891,7 @@ void CustomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         ImVec2 p0(tx - H * 0.006f, ty - H * 0.006f), p1(tx + w + H * 0.006f, ty + FontSize(Font::Body) * 1.25f);
         bool hov = Inside(in, p0, p1);
         bool sel = i == g_tab;
-        Text(dl, Font::Body, ImVec2(tx, ty), Alpha(sel ? col::OrangeText : hov ? col::Ice : col::IceDim, a), kTabName[i], FontSize(Font::Body) * 0.06f);
+        Text(dl, Font::Body, ImVec2(tx, ty), Alpha(sel ? col::SelText : hov ? col::Ice : col::IceDim, a), kTabName[i], FontSize(Font::Body) * 0.06f);
         if (sel) dl->AddRectFilled(ImVec2(tx, p1.y), ImVec2(tx + w, p1.y + H * 0.003f), Alpha(col::Orange, a));
         if (hov && in.click && !sel) { g_tab = i; g_focus = 0; g_barY = -1.f; g_entriesKey = -1; }
         tx += w + gap;
@@ -958,10 +959,9 @@ void CustomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     Panel(dl, ImVec2(Y.lx - H * 0.02f, ry0 - H * 0.02f), ImVec2(Y.lx + Y.lw, ry0 + rowsH + H * 0.015f), a);
     float by = ry0 + rsel * Y.rowH;
     if (g_barY < 0.f) g_barY = by;
-    g_barY = Approach(g_barY, by, 22.f, dt);
-    dl->AddRectFilled(ImVec2(Y.lx - H * 0.012f, g_barY), ImVec2(Y.lx + Y.lw - H * 0.008f, g_barY + Y.rowH - H * 0.006f),
-                      Alpha(IM_COL32(255, 122, 26, g_focus == 0 ? 60 : 30), a));
-    dl->AddRectFilled(ImVec2(Y.lx - H * 0.02f, g_barY), ImVec2(Y.lx - H * 0.014f, g_barY + Y.rowH - H * 0.006f), Alpha(col::Orange, a));
+    g_barY = Approach(g_barY, by, TN(NumBarSpeed), dt);
+    SkinRowSel(dl, ImVec2(Y.lx - H * 0.012f, g_barY), ImVec2(Y.lx + Y.lw - H * 0.008f, g_barY + Y.rowH - H * 0.006f),
+               Y.lx - H * 0.02f, Y.lx - H * 0.014f, WithA(col::Orange, g_focus == 0 ? 60 : 30), a, g_focus == 0);
     float labelW = 0.f;
     for (auto& r : rows) labelW = fmaxf(labelW, TextWidth(Font::Body, r.label.c_str()));
     labelW = fminf(fmaxf(labelW + H * 0.03f, Y.lw * 0.30f), Y.lw * 0.58f);
@@ -972,7 +972,7 @@ void CustomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         bool hov = Inside(in, p0, p1);
         // Menus 2026-11-28 (Chris: "press to be in the menu, so if I hover over something else it doesn't switch my menus
         // on me"): hovering a row only glows; a click (or the keys) opens its choices on the right
-        if (hov && i != rsel) dl->AddRectFilled(p0, ImVec2(p1.x - H * 0.008f, p1.y - H * 0.006f), Alpha(IM_COL32(255, 122, 26, 22), a));
+        if (hov && i != rsel) SkinRowHover(dl, p0, ImVec2(p1.x - H * 0.008f, p1.y - H * 0.006f), a);
         if (hov && in.click) {
             Kind k = rows[i].kind;
             if (k == kSymbol || k == kNickShow || k == kCampaign || k == kPresetCopy) {  // toggles act on the click
@@ -986,7 +986,7 @@ void CustomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         }
         Text(dl, Font::Body, ImVec2(Y.lx, ty2), Alpha(col::IceDim, a), Fit(Font::Body, rows[i].label, labelW - H * 0.01f).c_str());
         std::string v = Fit(Font::Body, RowValue(rows[i]), Y.lw - labelW - H * 0.02f);
-        Text(dl, Font::Body, ImVec2(Y.lx + labelW, ty2), Alpha(i == rsel ? col::OrangeText : col::Ice, a), v.c_str());
+        Text(dl, Font::Body, ImVec2(Y.lx + labelW, ty2), Alpha(i == rsel ? col::SelText : col::Ice, a), v.c_str());
     }
     // row help under the panel
     float hy = ry0 + rowsH + H * 0.04f;
@@ -1040,7 +1040,7 @@ void CustomFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
                  Fit(Font::Small, e.text, rw - H * 0.03f).c_str(), FontSize(Font::Small) * 0.06f);
             continue;
         }
-        if (i == g_cur) dl->AddRectFilled(p0, p1, Alpha(IM_COL32(255, 122, 26, g_focus == 1 ? 60 : 25), a));
+        if (i == g_cur) SkinRowSel(dl, p0, p1, 0.f, 0.f, WithA(col::Orange, g_focus == 1 ? 60 : 25), a, g_focus == 1);
         float tyy = y + (ih - FontSize(Font::Body)) * 0.5f;
         if (e.current) dl->AddCircleFilled(ImVec2(rx + H * 0.004f, tyy + FontSize(Font::Body) * 0.55f), H * 0.0045f, Alpha(col::Orange, a));
         ImU32 c = !e.owned ? col::Muted : e.current ? col::OrangeText : col::Ice;

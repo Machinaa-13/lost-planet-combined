@@ -154,15 +154,15 @@ void Lp1HintFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& 
     const Lp1HintText& tx = Lp1HintStrings();
     bool kb = !in.pad;
     // the game dimmed (LP1: black at 0xB0 over the whole screen)
-    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(4, 7, 11, (int)((coop ? 70 : 176) * a)));  // co-op: you still see the fight
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), WithA(col::Veil, (int)((coop ? 70 : 176) * a)));  // co-op: you still see the fight
     // LP1's 1280 x 720 layout in the middle 16:9
     float s = fminf(W / 1280.f, H / 720.f), ox = (W - 1280.f * s) * 0.5f, oy = (H - 720.f * s) * 0.5f;
     auto P = [&](float x, float y) { return ImVec2(ox + x * s, oy + y * s + (1.f - a) * 12.f * s); };
     ImVec2 c0 = P(112, 78), c1 = P(1168, 652);
     Panel(dl, c0, c1, a);
     // title bar: orange strip as LP1's, the page title in ice white
-    dl->AddRectFilledMultiColor(P(112, 82), P(1168, 128), Alpha(IM_COL32(255, 122, 26, 150), a), Alpha(IM_COL32(255, 122, 26, 40), a),
-                                Alpha(IM_COL32(255, 122, 26, 40), a), Alpha(IM_COL32(255, 122, 26, 150), a));
+    dl->AddRectFilledMultiColor(P(112, 82), P(1168, 128), Alpha(WithA(col::Orange, 150), a), Alpha(WithA(col::Orange, 40), a),
+                                Alpha(WithA(col::Orange, 40), a), Alpha(WithA(col::Orange, 150), a));
     float tfs = FontSize(Font::Item);
     Text(dl, Font::Small, ImVec2(P(140, 0).x, P(0, 105).y - FontSize(Font::Small) * 0.5f), Alpha(col::Orange, a), "HINT",
          FontSize(Font::Small) * 0.2f);

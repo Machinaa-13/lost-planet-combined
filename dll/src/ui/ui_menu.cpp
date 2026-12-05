@@ -272,8 +272,8 @@ void Open(Screen s) {
 // ---------------------------------------------------------------- pieces
 void LeftShade(ImDrawList* dl, float a) {
     float w = L.band > 0.f ? L.band : L.W * 0.45f;
-    dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(w, L.H), IM_COL32(6, 10, 15, (int)(175 * a)),
-                                IM_COL32(6, 10, 15, 0), IM_COL32(6, 10, 15, 0), IM_COL32(6, 10, 15, (int)(175 * a)));
+    dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(w, L.H), WithA(col::Shade, (int)(175 * a)),
+                                WithA(col::Shade, 0), WithA(col::Shade, 0), WithA(col::Shade, (int)(175 * a)));
 }
 
 void Logo(ImDrawList* dl, float a) {
@@ -291,20 +291,17 @@ bool ListItem(ImDrawList* dl, const InputFrame& in, float x, float y, float w, c
     ImVec2 p0(x - L.H * 0.014f, y - L.H * 0.008f), p1(x + w, y + L.H * 0.05f);
     bool hov = Inside(in, p0, p1);
     if (hovered) *hovered = hov;
-    ImU32 c = !enabled ? Alpha(col::Muted, a) : sel ? Alpha(col::OrangeText, a) : Alpha(col::Ice, a * 0.92f);
-    Text(dl, Font::Item, ImVec2(x, y), c, text, FontSize(Font::Item) * 0.04f);
+    ImU32 c = !enabled ? Alpha(col::Muted, a) : sel ? Alpha(col::SelText, a) : Alpha(col::Ice, a * 0.92f);
+    float tw = Text(dl, Font::Item, ImVec2(x, y), c, text, FontSize(Font::Item) * 0.04f);
+    if (!enabled) SkinStrike(dl, ImVec2(x, y), tw, Font::Item, a);
     return hov && in.click;
 }
 
 void SelectionBar(ImDrawList* dl, float x, float y, float w, float a, float dt) {
     if (g_barY < 0.f) g_barY = y;
-    g_barY = Approach(g_barY, y, 22.f, dt);
+    g_barY = Approach(g_barY, y, TN(NumBarSpeed), dt);
     float y0 = g_barY - L.H * 0.008f, h = L.H * 0.05f;
-    dl->AddRectFilled(ImVec2(x - L.H * 0.014f, y0), ImVec2(x + w, y0 + h), Alpha(IM_COL32(255, 122, 26, 60), a));
-    dl->AddRectFilledMultiColor(ImVec2(x + w * 0.55f, y0), ImVec2(x + w, y0 + h), Alpha(IM_COL32(255, 122, 26, 0), a),
-                                Alpha(IM_COL32(255, 122, 26, 40), a), Alpha(IM_COL32(255, 122, 26, 40), a),
-                                Alpha(IM_COL32(255, 122, 26, 0), a));
-    dl->AddRectFilled(ImVec2(x - L.H * 0.02f, y0), ImVec2(x - L.H * 0.014f, y0 + h), Alpha(col::Orange, a));
+    SkinListBar(dl, x, y0, w, h, L.H, a);
 }
 
 std::string PlayerName() {
@@ -344,7 +341,7 @@ unsigned KeyHints(ImDrawList* dl, const InputFrame& in, const Hint* hints, int n
         ImVec2 k0(x, y - pad * 0.5f), k1(x + kw, y + fs + pad * 0.5f);
         float lw = TextWidth(Font::Small, hints[i].label);
         bool hov = hints[i].nav && Inside(in, k0, ImVec2(k1.x + pad * 2.f + lw, k1.y));
-        dl->AddRect(k0, k1, Alpha(hov ? col::Orange : col::IceDim, a * 0.8f), L.H * 0.003f);
+        SkinKeycap(dl, k0, k1, hov, a, L.H);
         Text(dl, Font::Small, ImVec2(x + pad, y), Alpha(col::Ice, a), key);
         Text(dl, Font::Small, ImVec2(k1.x + pad * 1.5f, y), Alpha(hov ? col::OrangeText : col::IceDim, a), hints[i].label);
         if (hov && in.click) nav |= hints[i].nav;
@@ -539,8 +536,7 @@ void StageList(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, floa
         if (hov && in.click) { g_listSel = i; choose = true; }
         bool sel = i == g_listSel;
         if (sel) {
-            dl->AddRectFilled(p0, p1, Alpha(IM_COL32(255, 122, 26, 60), a));
-            dl->AddRectFilled(ImVec2(p0.x - L.H * 0.006f, p0.y), ImVec2(p0.x, p1.y), Alpha(col::Orange, a));
+            SkinRowSel(dl, p0, p1, p0.x - L.H * 0.006f, p0.x, WithA(col::Orange, 60), a);
         }
         const char* tag = StageState(l[i]);
         char rk[8] = "";  // Atlas3 2026-11-06: the chapter's best rank as the row's tag
@@ -553,7 +549,7 @@ void StageList(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, floa
             while (s.size() > 4 && TextWidth(Font::Body, (s + "...").c_str()) > maxW) s.pop_back();
             s += "...";
         }
-        ImU32 c = l[i].locked ? col::Muted : sel ? col::OrangeText : col::Ice;
+        ImU32 c = l[i].locked ? col::Muted : sel ? col::SelText : col::Ice;
         Text(dl, Font::Body, ImVec2(x, y), Alpha(c, a), s.c_str());
         if (*tag) Text(dl, Font::Small, ImVec2(x + w - tagW, y + L.H * 0.004f), Alpha(!strcmp(tag, "LOADED") || tag == rk ? col::Orange : col::Muted, a), tag);  // Atlas3 2026-11-06: rank tag orange
     }
@@ -639,8 +635,7 @@ bool RulesList(ImDrawList* dl, const InputFrame& in, unsigned* navp, float a, fl
         if (lobby) SelectionBar(dl, x, rowY(g_modSel), w, a, dt);
         else {
             float sy = rowY(g_modSel) - H * 0.004f;
-            dl->AddRectFilled(ImVec2(x - H * 0.012f, sy), ImVec2(x + w, sy + rowH), Alpha(IM_COL32(255, 122, 26, 55), a));
-            dl->AddRectFilled(ImVec2(x - H * 0.017f, sy), ImVec2(x - H * 0.012f, sy + rowH), Alpha(col::Orange, a));
+            SkinRowSel(dl, ImVec2(x - H * 0.012f, sy), ImVec2(x + w, sy + rowH), x - H * 0.017f, x - H * 0.012f, WithA(col::Orange, 55), a);
         }
     }
     Font rf = lobby ? Font::Body : Font::Small;
@@ -651,7 +646,7 @@ bool RulesList(ImDrawList* dl, const InputFrame& in, unsigned* navp, float a, fl
     for (int i = top; i < n && i < top + vis; i++) {
         float y = rowY(i);
         if (isHead(i)) {
-            Text(dl, Font::Small, ImVec2(x, y + H * 0.012f), Alpha(col::Orange, a), kRules[i].label, FontSize(Font::Small) * 0.12f);
+            Text(dl, Font::Small, ImVec2(x, y + H * 0.012f), Alpha(col::Heading, a), kRules[i].label, FontSize(Font::Small) * 0.12f);
             dl->AddLine(ImVec2(x, y + rowH - H * 0.008f), ImVec2(x + w, y + rowH - H * 0.008f), Alpha(col::IceDim, a * 0.4f));
             continue;
         }
@@ -659,22 +654,23 @@ bool RulesList(ImDrawList* dl, const InputFrame& in, unsigned* navp, float a, fl
         ImVec2 p0(x - H * 0.014f, y - H * 0.004f), p1(x + w, y + rowH - H * 0.004f);
         bool hov = Inside(in, p0, p1);
         if (hov && in.mouseMoved && g_modEdit < 0) { g_modSel = i; used = true; }   // hover highlights (not while editing)
-        if (hov && !sel) dl->AddRectFilled(p0, p1, Alpha(IM_COL32(255, 122, 26, 22), a));   // hover glow
+        if (hov && !sel) SkinRowHover(dl, p0, p1, a);   // hover glow
         float ty = y + (rowH - H * 0.008f - fh) * 0.5f;
         if (i == kRuleN) {  // lobby: BACK
-            Text(dl, rf, ImVec2(x, ty), Alpha(sel ? col::OrangeText : col::Ice, a), "BACK", fh * 0.05f);
+            Text(dl, rf, ImVec2(x, ty), Alpha(sel ? col::SelText : col::Ice, a), "BACK", fh * 0.05f);
             HitRow(HitModifiers, i, p0.x, p0.y, p1.x, p1.y, 0, 0, -1, -1);
             if (hov && in.click) { g_modSel = i; g_modEdit = -1; accept = true; clickUsed = true; }
             continue;
         }
         const RuleDef& r = kRules[i];
         bool editing = g_modEdit == i;
-        ImU32 lc = !r.live ? col::Muted : sel ? col::OrangeText : col::Ice;
+        ImU32 lc = !r.live ? col::Muted : sel ? col::SelText : col::Ice;
         float right = x + w - H * 0.03f, aw = TextWidth(rf, ">");
         std::string v = r.live ? r.opts[value[i]] : std::string(r.opts[value[i]]) + "  (coming later)";
         v = Fit(rf, v, w * 0.45f);
         float vw = TextWidth(rf, v.c_str()), vx = right - aw * 2.f - vw;
-        Text(dl, rf, ImVec2(x, ty), Alpha(lc, a), Fit(rf, r.label, vx - x - H * 0.04f, fh * 0.05f).c_str(), fh * 0.05f);
+        float lw = Text(dl, rf, ImVec2(x, ty), Alpha(lc, a), Fit(rf, r.label, vx - x - H * 0.04f, fh * 0.05f).c_str(), fh * 0.05f);
+        if (!r.live) SkinStrike(dl, ImVec2(x, ty), lw, rf, a);  // MenuTheme2: LATER rows
         ImU32 ac = Alpha(col::Orange, a);
         if (sel && editable(i))
             ac = ValueBox(dl, ImVec2(vx - aw * 2.6f, y + H * 0.001f), ImVec2(right + aw * 1.6f, y + rowH - H * 0.007f), a, editing, H);
@@ -824,8 +820,7 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
         bool hov = false;
         bool sel = i == g_campSel;
         if (!sel && Inside(in, ImVec2(px - L.H * 0.014f, rowY[i] - L.H * 0.008f), ImVec2(px + w, rowY[i] + L.H * 0.05f)))
-            dl->AddRectFilled(ImVec2(px - L.H * 0.014f, rowY[i] - L.H * 0.008f), ImVec2(px + w, rowY[i] + L.H * 0.05f),
-                              Alpha(IM_COL32(255, 122, 26, 22), a));  // hover glow
+            SkinRowHover(dl, ImVec2(px - L.H * 0.014f, rowY[i] - L.H * 0.008f), ImVec2(px + w, rowY[i] + L.H * 0.05f), a);  // hover glow
         bool click = ListItem(dl, in, px, rowY[i], w, labels[i], sel, a, &hov, i != kStart || can);
         if (hov && in.mouseMoved && g_campEdit < 0) g_campSel = i;
         float lx1 = px + TextWidth(Font::Item, labels[i], FontSize(Font::Item) * 0.04f);
@@ -1110,10 +1105,10 @@ void CountdownScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a
     float frac = g_countdown - floorf(g_countdown);  // 1 -> 0 within each second
     if (g_countdown <= 0.f) frac = 0.f;
     // dim the middle a little so the number reads over any video frame
-    dl->AddRectFilledMultiColor(ImVec2(cx - L.H * 0.5f, cy - L.H * 0.25f), ImVec2(cx, cy + L.H * 0.25f), IM_COL32(6, 10, 15, 0),
-                                IM_COL32(6, 10, 15, (int)(120 * a)), IM_COL32(6, 10, 15, (int)(120 * a)), IM_COL32(6, 10, 15, 0));
-    dl->AddRectFilledMultiColor(ImVec2(cx, cy - L.H * 0.25f), ImVec2(cx + L.H * 0.5f, cy + L.H * 0.25f), IM_COL32(6, 10, 15, (int)(120 * a)),
-                                IM_COL32(6, 10, 15, 0), IM_COL32(6, 10, 15, 0), IM_COL32(6, 10, 15, (int)(120 * a)));
+    dl->AddRectFilledMultiColor(ImVec2(cx - L.H * 0.5f, cy - L.H * 0.25f), ImVec2(cx, cy + L.H * 0.25f), WithA(col::Shade, 0),
+                                WithA(col::Shade, (int)(120 * a)), WithA(col::Shade, (int)(120 * a)), WithA(col::Shade, 0));
+    dl->AddRectFilledMultiColor(ImVec2(cx, cy - L.H * 0.25f), ImVec2(cx + L.H * 0.5f, cy + L.H * 0.25f), WithA(col::Shade, (int)(120 * a)),
+                                WithA(col::Shade, 0), WithA(col::Shade, 0), WithA(col::Shade, (int)(120 * a)));
     const char* head = "STARTING IN";
     float tr = FontSize(Font::Item) * 0.18f;
     Text(dl, Font::Item, ImVec2(cx - TextWidth(Font::Item, head, tr) * 0.5f, cy - L.H * 0.17f), Alpha(col::Ice, a), head, tr);
@@ -1159,7 +1154,7 @@ void Cursor(ImDrawList* dl, const InputFrame& in) {
     float s = L.H * 0.022f, x = in.mouseX, y = in.mouseY;
     ImVec2 p[3] = {ImVec2(x, y), ImVec2(x, y + s), ImVec2(x + s * 0.68f, y + s * 0.68f)};
     dl->AddTriangleFilled(p[0], p[1], p[2], col::Ice);
-    dl->AddTriangle(p[0], p[1], p[2], IM_COL32(10, 14, 20, 230), L.H * 0.0015f);
+    dl->AddTriangle(p[0], p[1], p[2], WithA(col::Outline, 230), L.H * 0.0015f);
 }
 
 float g_time;
@@ -1199,9 +1194,9 @@ void NotifyDraw(ImDrawList* dl, float W, float H, float dt) {
         dl->PathLineTo(ImVec2(c.x + r, c.y - r * 0.7f));
         dl->PathStroke(Alpha(col::Orange, na), 0, H * 0.003f);
     } else {
-        dl->AddCircleFilled(c, r * 0.6f, Alpha(k == UiNotifyKind::Error ? IM_COL32(230, 70, 50, 255) : col::IceDim, na));
+        dl->AddCircleFilled(c, r * 0.6f, Alpha(k == UiNotifyKind::Error ? col::DangerDot : col::IceDim, na));
     }
-    Text(dl, Font::Small, ImVec2(x0 + pad * 2.f + icon, y0 + pad), Alpha(k == UiNotifyKind::Error ? IM_COL32(255, 150, 130, 255) : col::Ice, na), t.c_str());
+    Text(dl, Font::Small, ImVec2(x0 + pad * 2.f + icon, y0 + pad), Alpha(k == UiNotifyKind::Error ? col::DangerText : col::Ice, na), t.c_str());
 }
 
 void MenuFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in) {
@@ -1243,6 +1238,7 @@ void MenuFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in)
     if (title || starting) {
         BackdropDraw(dl, W, H, starting ? 0.15f : 0.f);
         LeftShade(dl, a);
+        SkinUnderlay(dl);  // MenuTheme2: Lost Planet's orbit arc
         Logo(dl, a);
         if (starting) {
             StartingScreen(dl, in, nav, a, g_time);
