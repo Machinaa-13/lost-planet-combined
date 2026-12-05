@@ -339,8 +339,11 @@ def sandbox_cfg(a, step, stage):
     ]
     dev = r"D:\Lost Planet Combined"      # the dev PC's project folder: a converter that hard-codes it (lp1_squadnav did)
     if os.path.normcase(ROOT) != os.path.normcase(dev):    # must never read Chris's files from a kit on this PC
+        reals = [os.path.normcase(r) + "\\" for r in (a.out, a.work, a.lp1, a.lp2, a.inputs) if r]
         for sub in ("game", "source-files", "shared-inputs", P("work", "scratch")):
-            rules.append(dict(kind="deny", **{"from": P(dev, sub), "to": P(deny, "devpc", sub)}))
+            d = os.path.normcase(P(dev, sub)) + "\\"
+            if not any(r.startswith(d) for r in reals):      # (a test build may itself lie in one of them)
+                rules.append(dict(kind="deny", **{"from": P(dev, sub), "to": P(deny, "devpc", sub)}))
     if os.path.normcase(P(ROOT, "work")) != os.path.normcase(WORK):
         rules.append(dict(kind="scratch", **{"from": P(ROOT, "work", "scratch"), "to": P(a.work, "side")}))
     vflat = None
