@@ -541,8 +541,18 @@ def producers(work):
     return out
 
 
+LPCBAKE_M = re.compile(rb"_lpcbake_m[0-9a-f]{6}", re.I)     # FastConv: stage_mod names s111 / s223 per-material
+                                                            # lightmaps by an md5 that includes a source file's mtime
+
+
+def _masked_md5(p):
+    with open(p, "rb") as f:
+        return hashlib.md5(LPCBAKE_M.sub(b"_lpcbake_mXXXXXX", f.read())).hexdigest()
+
+
 def compare(new, live, report_dir):
-    """File-by-file hash compare. Classes: identical / volatile (JSON equal without run-time keys) / different /
+    """File-by-file hash compare. Classes: identical / volatile (JSON equal without run-time keys) / masked (equal
+    once the mtime-dependent _lpcbake_m<6 hex> lightmap names are masked, in names and contents) / different /
     missing (only in live) / extra (only in new)."""
     t0 = time.time()
 
@@ -556,7 +566,7 @@ def compare(new, live, report_dir):
                 d[os.path.relpath(p, r).lower()] = os.path.relpath(p, r)
         return d
     A, B = walk(new), walk(live)
-    res = {"identical": [], "volatile": [], "different": [], "missing": [], "extra": []}
+    res = {"identical": [], "volatile": [], "masked": [], "different": [], "missing": [], "extra": []}
     for k, rel in sorted(A.items()):
         if k not in B:
             res["extra"].append(rel)
@@ -566,6 +576,9 @@ def compare(new, live, report_dir):
             res["identical"].append(rel)
             continue
         kind = "different"
+        if _masked_md5(p) == _masked_md5(q):
+            res["masked"].append(rel)
+            continue
         if rel.lower().endswith(".json"):
             try:
                 if _vfree(json.load(open(p, encoding="utf-8"))) == _vfree(json.load(open(q, encoding="utf-8"))):
@@ -574,13 +587,27 @@ def compare(new, live, report_dir):
                 pass
         res[kind].append(rel)
     res["missing"] = sorted(B[k] for k in B if k not in A)
+    # renamed lightmaps: match extra / missing files by masked name and masked contents
+    def grp(lst, root):
+        g = {}
+        for rel in lst:
+            mk = LPCBAKE_M.sub(b"_lpcbake_mXXXXXX", rel.lower().encode()).decode()
+            if mk != rel.lower():
+                g.setdefault(mk, []).append((_masked_md5(os.path.join(root, rel)), rel))
+        return g
+    gx, gm = grp(res["extra"], new), grp(res["missing"], live)
+    for mk in set(gx) & set(gm):
+        if sorted(h for h, _ in gx[mk]) == sorted(h for h, _ in gm[mk]):
+            res["masked"] += [r for _, r in gx[mk]]
+            res["extra"] = [r for r in res["extra"] if r not in {x for _, x in gx[mk]}]
+            res["missing"] = [r for r in res["missing"] if r not in {x for _, x in gm[mk]}]
     summ = {k: len(v) for k, v in res.items()}
     res["summary"] = summ
     res["seconds"] = round(time.time() - t0, 1)
     os.makedirs(report_dir, exist_ok=True)
     save_json(os.path.join(report_dir, "compare.json"), res)
     lines = ["new %s vs %s: %s" % (new, live, summ)]
-    for k in ("different", "missing", "extra", "volatile"):
+    for k in ("different", "missing", "extra", "volatile", "masked"):
         c = {}
         for r in res[k]:
             pat = re.sub(r"s\d{3}", "sNNN", r)
