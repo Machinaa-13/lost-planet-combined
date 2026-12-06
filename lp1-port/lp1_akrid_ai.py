@@ -1,8 +1,13 @@
 r"""LP1's Akrid AI scripts for LP2's script interpreter, every ported class in one file (Foes2, 2026-12-03; parity
 s104-EN08, m01-EN03). Python 3 stdlib only. Reads the player's own LP1 exe (source-files\LP1\LostPlanetDX10.exe, read
-only) and writes ONE new file, <out>\lpc\akrid\akrid_think.bin (default game\LP2\nativePC). Never touches Capcom's files.
+only) and writes ONE new file, lpc\akrid\akrid_think.bin (default game\LP2\nativePC\lpc). Never touches Capcom's files.
 
-    python lp1_akrid_ai.py [--out <game>\nativePC] [--dry] [--list]
+    python lp1_akrid_ai.py [--out <game>\nativePC\lpc] [--dry] [--list]
+
+--out is the lpc folder, as for the other converters: the merge train and install.py's test installs pass an empty
+folder that they copy into nativePC\lpc. A folder named nativePC, or a game folder (one with a nativePC subfolder), is
+still accepted. (Foes3 2026-12-05: --out used to mean nativePC, so the train's file landed in nativePC\lpc\lpc\akrid,
+the DLL found none, and s104_sepia_lp1_ai / s104_akrid_lp1_ai failed in every train.)
 
 Why: LP2's Akrid thinks run LP2's rewrites of LP1's cThinkScript bytecode (same format, lp1_events.py NPC_NAME).
 work\scratch\foes2\thinkcmp.py compares them table by table:
@@ -38,8 +43,8 @@ sys.path.insert(0, HERE)
 import mtlib  # noqa: E402
 import lp1_events as EV  # noqa: E402
 
-GAME2 = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC")
-OUT_NAME = os.path.join("lpc", "akrid", "akrid_think.bin")
+GAME2 = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
+OUT_NAME = os.path.join("akrid", "akrid_think.bin")
 
 # class id (the uAk number) -> [(what, LP2 table, LP1 table)]. LP1 tables from cThinkEm<class> slots 42 / 43 / 45
 # (models / variants as LP1 picks them), LP2's from the twin slots 134 / 135 / 137.
@@ -149,8 +154,13 @@ def build(pe, classes):
 
 
 def out_path(out):
-    if os.path.basename(os.path.normpath(out)).lower() != "nativepc":
-        out = os.path.join(out, "nativePC") if os.path.isdir(os.path.join(out, "nativePC")) else out
+    """<out>\\akrid\\akrid_think.bin for an lpc folder (train / install.py --out); a nativePC folder or a game folder
+    gets its lpc\\ added."""
+    out = os.path.normpath(out)
+    if os.path.basename(out).lower() == "nativepc":
+        out = os.path.join(out, "lpc")
+    elif os.path.isdir(os.path.join(out, "nativePC")):
+        out = os.path.join(out, "nativePC", "lpc")
     return os.path.join(out, OUT_NAME)
 
 
@@ -176,7 +186,7 @@ def write(out, dry=False, classes=None):
 
 def main():
     ap = argparse.ArgumentParser(description="LP1 Akrid AI scripts -> lpc\\akrid\\akrid_think.bin")
-    ap.add_argument("--out", default=GAME2, help="the game's nativePC folder (writes <out>\\lpc\\akrid\\akrid_think.bin)")
+    ap.add_argument("--out", default=GAME2, help="the game's nativePC\\lpc folder (writes <out>\\akrid\\akrid_think.bin)")
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--list", action="store_true", help="print the table pairs")
     a = ap.parse_args()

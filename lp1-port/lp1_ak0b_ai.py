@@ -2,7 +2,7 @@ r"""Kept for queued install steps (Foes, 2026-12-02): LP1's Sepia AI script is n
 lp1_akrid_ai.py (Foes2, 2026-12-03), which writes lpc\akrid\akrid_think.bin for every ported Akrid class (the old
 lpc\akrid\ak0b_think.bin is no longer read). Same arguments:
 
-    python lp1_ak0b_ai.py [--out <game>\nativePC] [--dry]
+    python lp1_ak0b_ai.py [--out <game>\nativePC\lpc] [--dry]
 """
 import argparse
 import os

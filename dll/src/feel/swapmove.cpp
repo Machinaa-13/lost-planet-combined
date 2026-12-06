@@ -293,7 +293,8 @@ static void SwapUpperFrame(BYTE* m) {  // camera update, main thread
 using SetAct_t = void(__fastcall*)(BYTE* self, void* edx, int mode, int step);
 static SetAct_t oSetAct58, oSetAct59;
 static void LogAct(const char* which, BYTE* s, int mode, int step, void* ret) {
-    if (s != g_model) return;
+    // Foes3 2026-12-05: the hooks are always in now (Foes' veto); the log stays diagnostics-only as before
+    if (!g_set.diagnostics || s != g_model) return;
     uint8_t m = mode & 0xFF, st = step & 0xFF;
     if (m == 2 || (m == 0 && s[0x19] == 2)) {  // into an action, or back to moving from one
         DWORD off = 0;
