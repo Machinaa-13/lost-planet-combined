@@ -967,7 +967,8 @@ class Converter:
         L.setf(d, 0x058, "f", frame_speed)
         L.setf(d, 0x05C, "f", 0.0)
         refract = t == 1 and el.f(0x78, "I") & 0x400   # Flake4 2026-11-08: see texture_white
-        sqc = (SRCCOLOR == "all" or (SRCCOLOR == "demo" and getattr(self, "demo_sets", False))) and not refract and \
+        sqc = (SRCCOLOR == "all" or (SRCCOLOR == "demo" and getattr(self, "demo_sets", False)) or
+               getattr(self, "srccolor_sq", False)) and not refract and \
             b[o + 0xAC] + 1 == D3D_SRCCOLOR and b[o + 0xAD] + 1 == D3D_ONE and b[o + 0xAE] + 1 != 3 and t not in PT.TYPES   # Cine9 2026-12-02
         L.setf(d, 0x070, "s64", (self.texture_white if refract else self.texture_sq if sqc and SRCCOLOR_TEX else self.texture)(el.textures[0]) if el.textures and t not in PT.TYPES else "")   # Puff 2026-11-24: not for 5 / 15
         if sqc:   # Cine9 2026-12-02: LP1 SRC_COLOR / ONE with the square baked in (see SRCCOLOR)
