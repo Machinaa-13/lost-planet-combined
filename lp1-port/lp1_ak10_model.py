@@ -267,9 +267,11 @@ def _q_err(a, b):
     return math.degrees(2 * math.acos(min(1.0, d)))
 
 
-def lp2_value(t, frame):
-    """LP2 track value at an integer frame (keys from lmt.Track.keys, linear / nlerp)."""
-    keys = t.keys()
+def lp2_value(t, frame, keys=None):
+    """LP2 track value at an integer frame (keys from lmt.Track.keys, linear / nlerp). keys: t.keys() if the caller
+    already has them (FastConv 2026-12-04: check_lmt decoded the whole track again for every frame)."""
+    if keys is None:
+        keys = t.keys()
     if t.comp in (1, 2):
         return keys[0][1]
     prev = keys[0]
@@ -308,8 +310,9 @@ def check_lmt(lp1_data, lp2_data=None, every=1):
             rot = t1.usage in (0, 3)
             if rot:
                 st["ref_rot_max_deg"] = max(st["ref_rot_max_deg"], _q_err(eval_lp1(t1, 0, m1.frames), t1.ref))
+            k2 = t2.keys()
             for f in range(0, m1.frames, every):
-                v1, v2 = eval_lp1(t1, f, m1.frames), lp2_value(t2, f)
+                v1, v2 = eval_lp1(t1, f, m1.frames), lp2_value(t2, f, k2)
                 if rot:
                     if abs(math.sqrt(sum(c * c for c in v1)) - 1) > 0.002:
                         st["unit_bad"] += 1

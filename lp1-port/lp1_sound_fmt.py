@@ -274,7 +274,80 @@ def _enc_block(x, ci):
 
 
 def msadpcm_encode(pcm, spb=128):
-    """int16 list (length a multiple of spb) -> MS-ADPCM mono bytes."""
+    """int16 list (length a multiple of spb) -> MS-ADPCM mono bytes. FastConv 2026-12-04: numpy over all blocks and
+    the 7 coefficient sets at once (_msadpcm_encode_np, the same bytes); LPC_PURE_PYTHON=1 or no numpy: the loop below."""
+    import os
+    if os.environ.get("LPC_PURE_PYTHON") != "1":
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            pass
+        else:
+            return _msadpcm_encode_np(pcm, spb)
+    return _py_msadpcm_encode(pcm, spb)
+
+
+_ORDER = (0, 1, 4, 5, 6, 3, 2)   # msadpcm_encode's try order: the first one with the smallest error wins
+
+
+def _msadpcm_encode_np(pcm, spb=128, chunk=32768):
+    """= _py_msadpcm_encode: per block, _enc_block for every coefficient set in _ORDER, the first smallest error
+    (the loop's strict < and its stop at error 0 pick the same one). Same integer steps: >> on int64 is the floor
+    shift, e / delta is the same double and np.rint rounds half to even like round()."""
+    import numpy as np
+    x = np.asarray(pcm, dtype=np.int64)
+    nb = (len(x) + spb - 1) // spb
+    if nb == 0:
+        return b""
+    if len(x) < nb * spb:
+        x = np.concatenate([x, np.zeros(nb * spb - len(x), np.int64)])
+    X = x.reshape(nb, spb)
+    C1 = np.array([_COEF[c][0] for c in _ORDER], np.int64)[None, :]
+    C2 = np.array([_COEF[c][1] for c in _ORDER], np.int64)[None, :]
+    ADAPT = np.array(_ADAPT, np.int64)
+    ba = 7 + (spb - 2) // 2
+    out = np.zeros((nb, ba), np.uint8)
+    for b0 in range(0, nb, chunk):
+        Xb = X[b0:b0 + chunk]
+        n = len(Xb)
+        s2 = np.repeat(Xb[:, 0:1], 7, axis=1)
+        s1 = np.repeat(Xb[:, 1:2], 7, axis=1)
+        d0 = np.abs(Xb[:, 2] - Xb[:, 1]) if spb > 2 else np.full(n, 16, np.int64)
+        delta0 = np.maximum(16, np.where(d0 != 0, (d0 * 4) // 3, 16))
+        delta = np.repeat(delta0[:, None], 7, axis=1)
+        err = np.zeros((n, 7), np.int64)
+        nib = np.zeros((spb - 2, n, 7), np.uint8)
+        for t in range(2, spb):
+            v = Xb[:, t:t + 1]
+            pred = (s1 * C1 + s2 * C2) >> 8
+            e = v - pred
+            q = np.rint(e / delta).astype(np.int64)
+            q = np.clip(q, -8, 7)
+            r = np.clip(pred + q * delta, -32768, 32767)
+            d = v - r
+            err += d * d
+            qn = q & 15
+            nib[t - 2] = qn
+            s2, s1 = s1, r
+            delta = np.maximum(16, (ADAPT[qn] * delta) >> 8)
+        best = np.argmin(err, axis=1)                       # first minimum = the loop's choice
+        rows = np.arange(n)
+        ci = np.array(_ORDER, np.int64)[best]
+        dl = delta0
+        if (dl > 0xFFFF).any() or (Xb[:, :2] < -32768).any() or (Xb[:, :2] > 32767).any():
+            raise struct.error("block header out of range (the pure-Python encoder fails the same way)")
+        o = out[b0:b0 + n]
+        o[:, 0] = ci
+        o[:, 1:3] = dl.astype("<u2").view(np.uint8).reshape(n, 2)
+        o[:, 3:5] = Xb[:, 1].astype("<i2").view(np.uint8).reshape(n, 2)
+        o[:, 5:7] = Xb[:, 0].astype("<i2").view(np.uint8).reshape(n, 2)
+        nb_ = nib[:, rows, best].T                          # (n, spb - 2)
+        o[:, 7:] = (nb_[:, 0::2] << 4) | nb_[:, 1::2]
+    return out.tobytes()
+
+
+def _py_msadpcm_encode(pcm, spb=128):
+    """int16 list (length a multiple of spb) -> MS-ADPCM mono bytes (the pure-Python reference)."""
     out = bytearray()
     for b in range(0, len(pcm), spb):
         x = list(pcm[b:b + spb]) + [0] * max(0, spb - len(pcm[b:b + spb]))

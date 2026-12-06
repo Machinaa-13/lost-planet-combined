@@ -70,6 +70,24 @@ def pack6_lp2(q, frames):
     return struct.pack("<Q", v | (min(255, frames) << 56))
 
 
+def _pack6_many(qs, ns):
+    """pack6_lp2 for a whole track with numpy (FastConv 2026-12-04: same bytes: rint = round() half-even, clamp, the
+    same bit layout); None = use pack6_lp2 (no numpy, LPC_PURE_PYTHON=1, or a non-finite value, where round() raises)"""
+    if os.environ.get("LPC_PURE_PYTHON") == "1" or not qs:
+        return None
+    try:
+        import numpy as np
+    except ImportError:
+        return None
+    A = np.array(qs, dtype=np.float64).reshape(len(qs), -1)
+    if A.shape[1] != 4 or not np.isfinite(A).all():
+        return None
+    iv = np.clip(np.rint(A[:, ::-1] * 4096.0), -8192, 8191).astype(np.int64)    # w, z, y, x
+    v = ((iv & 0x3FFF).astype(np.uint64) << (np.uint64(14) * np.arange(4, dtype=np.uint64))).sum(axis=1, dtype=np.uint64)
+    v |= np.minimum(255, np.array(ns, dtype=np.int64)).astype(np.uint64) << np.uint64(56)
+    return v.astype("<u8").tobytes()
+
+
 class Track28:
     __slots__ = ("comp", "usage", "jtype", "bone", "weight", "ref", "buf")
 
@@ -199,12 +217,20 @@ def convert_track(t, frames, bone_map=None, keep_ik=False):
     if t.comp == 6:
         ks = t.keys(frames)
         buf, prev = bytearray(), None
+        qs, ns = [], []
         for i, (f, q) in enumerate(ks):
             if prev is not None and sum(a * b for a, b in zip(prev, q)) < 0:   # keep neighbours in one hemisphere
                 q = tuple(-x for x in q)
             n = (ks[i + 1][0] - f) if i + 1 < len(ks) else 0
-            buf += pack6_lp2(q, n)
+            qs.append(q)
+            ns.append(n)
             prev = q
+        fast = _pack6_many(qs, ns)
+        if fast is not None:
+            buf = fast
+        else:
+            for q, n in zip(qs, ns):
+                buf += pack6_lp2(q, n)
         first = ks[0][1]
         return _track2(6, t.usage, jt, bone, t.weight, first, bytes(buf))
     if t.comp == 4:
