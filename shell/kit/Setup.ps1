@@ -42,9 +42,23 @@ $Kit = Split-Path $PSScriptRoot -Parent
 $KitCfg = Get-Content (Join-Path $PSScriptRoot "kit.json") -Raw | ConvertFrom-Json
 $kTimestamp = [uint32]0x4C57AB89
 
+# One log line. Opened with full sharing and retried: another program reading setup.log (the installer window, an
+# editor, a virus scanner, tail) must never make a log write fail; a line that still can't be written is dropped
+# (Kit 2026-12-05: Add-Content's GetContentWriterIOError ended a GUI test run at the end of the copy step).
+function Write-LogLine([string]$text) {
+    if (-not $script:LogFile) { return }
+    $b = [Text.Encoding]::Default.GetBytes(("[{0}] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $text) + "`r`n")
+    for ($i = 0; $i -lt 40; $i++) {
+        try {
+            $fs = New-Object IO.FileStream($script:LogFile, [IO.FileMode]::Append, [IO.FileAccess]::Write, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+            try { $fs.Write($b, 0, $b.Length) } finally { $fs.Dispose() }
+            return
+        } catch { Start-Sleep -Milliseconds 50 }
+    }
+}
 function Say([string]$text, [string]$color = "Gray") {
     Write-Host $text -ForegroundColor $color
-    if ($script:LogFile) { Add-Content -Path $script:LogFile -Value ("[{0}] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $text) }
+    Write-LogLine $text
 }
 
 # ---------------------------------------------------------------- status.json for the installer window
@@ -461,7 +475,7 @@ Say "Install folder: $Target"
 Step 1 "find Lost Planet 2 and Lost Planet 1"
 $lp2Title = "Select your Lost Planet 2 folder (the one with LP2DX11.exe)"
 $lp1Title = "Select your Lost Planet: Extreme Condition folder (LostPlanetDX10.exe)"
-function Log-Only([string]$text) { if ($script:LogFile) { Add-Content -Path $script:LogFile -Value ("[{0}] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $text) } }
+function Log-Only([string]$text) { Write-LogLine $text }
 function Choose-LP2([string]$found) {
     if ($found) { if (Use-Or-Browse "Found Lost Planet 2 at" $found) { return $found } ; $start = $found }
     else { Say "Lost Planet 2 was not found in your Steam libraries: pick its folder in the window that opens." "Yellow"; $start = $null }
