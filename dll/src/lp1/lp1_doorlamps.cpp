@@ -8,9 +8,16 @@
 // 0x0156C2A8) and bit, a set bit spawns our converted list (lpc\fx\unit\lamp_<set>_g<group>.efl, elements relative to the
 // emitter) at the door (position +0x30, rotation quaternion +0x40 copied to the effect unit each frame, so it rides
 // with a rising door), and a bit that stays clear for 3 frames kills it. [LP1Test] DoorLamps=1 (0 = off).
+//
+// Lock screens (Map223b 2026-12-04, parity s223-WC01): the open state's blue quad over the lock panel's screen. The panel
+// is LP1 level geometry, not the door; lp1_doorlamps.py finds each screen in the level mesh and writes
+// lpc\<stage>\lockscreens.txt (door record position, the door's open synchro bit, screen centre + yaw, list). While a
+// door's bit is set its screens' lists live at the screen (fixed in the world: never follow the door, which rises), killed
+// as the lamps are. [LP1Test] LockScreens=1 (0 = off; the converter's LP1FX_LOCKSCREENS=0 puts the quads back as sprites).
 #include "../lpc.h"
 #include "mission.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -47,6 +54,12 @@ std::vector<void*> g_res;
 struct Live { u8* fx = nullptr; int quiet = 0; unsigned exits = AreaExitCount(); };
 std::map<std::pair<u8*, int>, Live> g_live;   // (door, lamp index) -> effect unit
 int g_spawned, g_failed;
+
+struct Screen { float door[3]; int bit; float pos[3]; float yaw; std::string efl; };
+std::vector<Screen> g_screens;            // this stage's lock panel screens (lpc\<stage>\lockscreens.txt)
+std::map<std::string, void*> g_screenEfl; // list path -> resource (held for the session, as the lamp lists)
+int g_screensOn = 1, g_screenSpawned;
+constexpr int kScreenKey = 16;            // g_live key: lamp index 0..3, screens kScreenKey + n
 
 bool FileThere(const std::string& rel, const wchar_t* ext) {
     std::wstring w(rel.begin(), rel.end());
@@ -114,6 +127,59 @@ u8* FxSpawn(void* efl, u8* door) {
     return u;
 }
 
+void LoadScreens(const char* stage) {
+    g_screens.clear();
+    if (g_screensOn <= 0 || !stage || !*stage) return;
+    std::string st(stage);
+    std::wstring file = g_gameDir + L"\\nativePC\\lpc\\" + std::wstring(st.begin(), st.end()) + L"\\lockscreens.txt";
+    FILE* f = _wfopen(file.c_str(), L"rb");
+    if (!f) return;
+    char line[512], efl[300];
+    while (fgets(line, sizeof(line), f)) {
+        Screen s{};
+        if (sscanf_s(line, "screen %f %f %f %d %f %f %f %f %299s", &s.door[0], &s.door[1], &s.door[2], &s.bit, &s.pos[0],
+                     &s.pos[1], &s.pos[2], &s.yaw, efl, (unsigned)sizeof(efl)) == 9) {
+            s.efl = efl;
+            g_screens.push_back(s);
+        }
+    }
+    fclose(f);
+    Lp1MissionLog("map223b: %s: %d lock panel screen(s) (lpc\\%s\\lockscreens.txt; work\\lp1-port\\lp1_doorlamps.py)", stage,
+                  (int)g_screens.size(), stage);
+}
+void* ScreenList(const std::string& path) {
+    auto it = g_screenEfl.find(path);
+    if (it != g_screenEfl.end()) return it->second;
+    if (!g_loaded) LoadAll();   // the lists' textures / anims first (lamps_fx.txt)
+    void* r = LoadRes(kEflGetDTI, path);
+    g_screenEfl[path] = r;
+    if (!r) Lp1MissionLog("map223b: lock screen list %s didn't load", path.c_str());
+    return r;
+}
+void ScreenPlace(u8* fx, const Screen& s) {
+    // the list's quad stands upright facing z (its own +0x170 rotation); the unit turns it to the screen's yaw
+    const float q[4] = {0.f, sinf(s.yaw * 0.5f), 0.f, cosf(s.yaw * 0.5f)};
+    __try { memcpy(fx + 0x30, s.pos, 12); memcpy(fx + 0x40, q, 16); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+u8* ScreenSpawn(const Screen& s) {
+    void* mgr = nullptr;
+    void* efl = ScreenList(s.efl);
+    float p[4] = {s.pos[0], s.pos[1], s.pos[2], 0.f}, r[4] = {0.f, s.yaw, 0.f, 0.f};   // spawn euler (lp1_fx.cpp's footprints)
+    if (!efl || !Rd((void*)kEffectMgr, &mgr) || !mgr) return nullptr;
+    u8* u = nullptr;
+    Lp2LockSnap lp2snapScr;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
+    __try { u = ((Spawn_t)kSpawn)(mgr, efl, p, r, 0, 0.f); } __except (Lp2LockFault(GetExceptionCode(), lp2snapScr, "lp1_doorlamps.cpp:ScreenSpawn")) { u = nullptr; }
+    if (u) ScreenPlace(u, s);
+    return u;
+}
+// the screens of this door: its LP1 record position (x / z within 30 cm: a rising LP2 door moves its unit's y)
+bool ScreenOfDoor(const Screen& s, u8* door) {
+    float p[3];
+    if (!Rd(door + 0x30, &p[0]) || !Rd(door + 0x34, &p[1]) || !Rd(door + 0x38, &p[2])) return false;
+    float dx = p[0] - s.door[0], dz = p[2] - s.door[2];
+    return dx * dx + dz * dz < 30.f * 30.f && p[1] > s.door[1] - 100.f && p[1] < s.door[1] + 700.f;
+}
+
 template <class F> void EachDoor(F f) {
     u8* su = nullptr;
     if (!Rd((void*)kPlanetUnit, &su) || !su) return;
@@ -159,13 +225,40 @@ void OnFrame(const char*, double, float) {
                 else if (FxAlive(it->second.fx, it->second.exits)) FxFollow(it->second.fx, door);
             }
         }
+        for (size_t n = 0; n < g_screens.size(); n++) {
+            const Screen& s = g_screens[n];
+            if (!ScreenOfDoor(s, door)) continue;
+            auto key = std::make_pair(door, kScreenKey + (int)n);
+            auto it = g_live.find(key);
+            if (sync & s.bit) {
+                if (it == g_live.end() || !FxAlive(it->second.fx, it->second.exits)) {
+                    bool fresh = it == g_live.end();
+                    if (u8* fx = ScreenSpawn(s)) {
+                        g_live[key] = Live{fx, 0, AreaExitCount()};
+                        g_screenSpawned++;
+                        if (fresh) Lp1MissionLog("map223b: door %p lock screen %s on at (%.0f %.0f %.0f) (synchro bit %d)", door,
+                                                 s.efl.c_str() + 12, s.pos[0], s.pos[1], s.pos[2], s.bit);
+                    } else if (g_failed++ < 3) Lp1MissionLog("map223b: door %p lock screen %s didn't spawn", door, s.efl.c_str() + 12);
+                } else {
+                    it->second.quiet = 0;
+                    ScreenPlace(it->second.fx, s);
+                }
+            } else if (it != g_live.end()) {
+                if (++it->second.quiet >= 3) { FxKill(it->second.fx, it->second.exits); g_live.erase(it); Lp1MissionLog("map223b: door %p lock screen %s off", door, s.efl.c_str() + 12); }
+            }
+        }
     });
     (void)any;
 }
+void OnLoad(const char* stage) { LoadScreens(stage); }
 void OnUnload(const char*) {
+    if (g_spawned) Lp1MissionLog("hive2: door lamps: %d effect(s) spawned this stage", g_spawned);   // Map223 2026-12-02: LP1 makes one per door state
+    if (g_screenSpawned) Lp1MissionLog("map223b: lock screens: %d effect(s) spawned this stage", g_screenSpawned);
+    g_spawned = g_screenSpawned = 0;
+    g_screens.clear();
     g_live.clear();   // the area's units (and our effects) are gone with it
 }
-const Lp1StageHook kHook = {"hive2: LP1 door lamps", nullptr, nullptr, OnFrame, nullptr, OnUnload};
+const Lp1StageHook kHook = {"hive2: LP1 door lamps", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 
 }  // namespace
 
@@ -178,6 +271,8 @@ void Lp1DoorLampsInstall() {
     // light group 0x2000 (LP1's hemisphere x 1.5, env_mod.py), which washes their object shader out; LP2's character rig
     // 0x10000 instead, as Kin2's frozen Akrid (lp1_akrid.cpp). [LP1Test] DoorLight=1.
     g_light = GetPrivateProfileIntW(L"LP1Test", L"DoorLight", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    g_screensOn = GetPrivateProfileIntW(L"LP1Test", L"LockScreens", 1, (g_gameDir + L"\\LPC.ini").c_str());   // Map223b 2026-12-04
     Lp1MissionAddHook(&kHook);
-    Log("lp1 door lamps: %s ([LP1Test] DoorLamps; lpc\\fx\\unit\\lamp_*.efl from work\\lp1-port\\lp1_doorlamps.py)", g_on > 0 ? "on" : "off");
+    Log("lp1 door lamps: %s, lock screens %s ([LP1Test] DoorLamps / LockScreens; lpc\\fx\\unit\\lamp_*.efl, lockscreen_*.efl from "
+        "work\\lp1-port\\lp1_doorlamps.py)", g_on > 0 ? "on" : "off", g_screensOn > 0 ? "on" : "off");
 }

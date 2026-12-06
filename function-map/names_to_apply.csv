@@ -102882,6 +102882,8 @@ address,kind,namespace,name,confidence,evidence
 0x00df52c0,function,uShell01,havokContact,high,"Sound12 2026-12-02: vfunc_35, thiscall (contact, a2) RET 8: contact count +0x14F0; SH_COMMON 299 + n bounce SE by shell type"
 0x00dfabd0,function,uShell01,explode,high,"Sound12 2026-12-02: vfunc_111, thiscall (char) RET 4: the blast (effect hit_sh01_*_explosion0); 0 from vfunc_109 (timer), 1 from vfunc_110"
 0x01613e78,label,uShell01H,vftable,high,Sound12 2026-12-02: the hand grenade shell (LP1 uWp08 grenades made as uWp15)
+0x009b35f0,function,uCharacter,setOutlineByType,high,"Map223 2026-12-02: called from uCharacter::vfunc_05 and uWeapon::vfunc_53; writes +0xCEE mOutlineFilterUniqueId = FUN_007E5600(n) by type id (category 6 model byte 0x71 = data posts -> 3); seen in game: s223 uOm7100 id 193"
+0x007e5600,function,,outlineFilterId,high,"Map223 2026-12-02: returns n * 64 + 1 (outline style n -> mOutlineFilterUniqueId); callers set uCharacter +0xCEE"
 0x009c9ed0,function,uCharacterBase,freezeStep,medium,"Foes 2026-12-02: twin of LP1 0x007031B0; counts the freeze work (+0x1D88) timer +0x64 by unit dt; at 0 (and +0x80 == 0) zeroes the 8 motion-layer speeds +0x2C8 + 0x100 i, vfunc_69(4, 0), +0xCC0 |= 8; kind 1 ramps the speeds down; door memwatch on uAk40 +0x2C8"
 0x00a6e340,function,uAk40,armDeathFreeze,medium,"Foes 2026-12-02: twin of LP1 0x0079F500: dying call (vtable +0x50C), status bit 4, freeze work +0x44 1200 / +0x64 +0x68 210 / +0x40 +0x48 +0x6C 0; called by uAk40's death act steps 1 / 2"
 0x00c77c10,function,uWeapon,reloadBegin,high,"Sound12 2026-12-02: vfunc_344 (twin of LP1 0x008430A0): mReloadTimer from data +0x36, slot 0x624/0x640/0x5A0/0x5BC; MG uWp30::vfunc_468 asks WP_10 11 inside it; thiscall, plain RET"
