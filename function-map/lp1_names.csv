@@ -1107,3 +1107,16 @@ address,kind,namespace,name,confidence,evidence
 0x008444C0,function,uWeapon,lockCone,high,Wp03 2026-12-02: vfunc_367: param +0x20 deg (uWp03 12)
 0x00CB5D58,label,,g_energyShotTable,high,"Wp03 2026-12-02: uShellEffect04 rows (0x50): 0..2 level 1 (you / online / enemy) 200 / 80 / 80, 3..5 level 2 750 / 450 / 500; +0x28 life 180, +0x2C radius 15 / 35, +0x30 speed 80 / 60, +0x40 turn 60, +0x44 cone 90 / 120, +0x48 re-aim 3; rows 6..8 another weapon (SH_0406)"
 0x00CAFA28,label,,g_wp03Param,high,"Wp03 2026-12-02: uWp03 weapon param, 3 rows x 0x4C: name 'Energy-Gun', category 2, flags 0x09 (8 = lock-on), interval 10 / 13 / 24, range 8000, cone 12, life 100000, rounds -1 (none: T-ENG)"
+0x00596A90,function,uToneMapFilter,renderStar,high,"Lumen17 2026-12-04: DX HDRLighting RenderStar: bright pass (mStarThreshold +0x80 / offset +0x84), 8-sample passes x star lines (+0x1D8), chromatic colours +0x264.., merge 1/n"
+0x00595D00,function,uToneMapFilter,renderBloom,high,Lumen17 2026-12-04: bright pass (+0x40 / +0x44 / colour +0x50) -> BloomSrc +0x154 -> BloomTemp / BloomFinal (+0x15C / +0x158); called when flags +0x20 & 0x10 and BloomScale +0x1AC != 0
+0x005980C0,function,uToneMapFilter,renderGhost,medium,Lumen17 2026-12-04: called from vfunc_09 when flags & 0x20 and GhostScale +0x1B0 != 0 (GhostFinal +0x194)
+0x00595800,function,uToneMapFilter,brightPass,high,"Lumen17 2026-12-04: shared bright pass (target, tone-map bit, HSV bit, threshold, offset, colour); tone map applied only when Bloom/StarToneMap set"
+0x0059A540,function,uToneMapFilter,glareTypeDefault,high,Lumen17 2026-12-04: property GlareTypeDefault (type 0x18): setGlareType then flags |= 0x10/0x20/0x40/0x80 for non-zero Bloom/Ghost/Star/AftImg scales
+0x0059B3D0,function,uToneMapFilter,setGlareType,high,"Lumen17 2026-12-04: copies glare table row 0x00CD1778 + 0x30 x type into +0x1AC..+0x1D0 (DX GLAREDEF), then setStarType"
+0x0059ABF0,function,uToneMapFilter,setStarType,high,"Lumen17 2026-12-04: star type table 0x00CD1698 (0x20 rows: id, lines, passes, length, att x2, incl, rotation); chromatic colours (DX) at +0x264"
+0x0059A670,function,uToneMapFilter,releaseTargets,high,"Lumen17 2026-12-04: releases BrightPass/Bloom/Ghost/Star targets, clears flag 0x10000000 (setters call it when an Enable flag changes)"
+0x0059A7A0,function,uToneMapFilter,makeTargets,high,Lumen17 2026-12-04: named targets per filter ('%8x' + BrightPass / BloomSrc / BloomTemp / BloomFinal / GhostFinal / Star00..07 / StarFinal) sized +0x110..+0x12C
+0x0061D220,function,uScheduler,applyFrame,high,Lumen17 2026-12-04: walks the scheduler's tracks (0x34 each) and applies records 6..13 when the frame changed (FUN_0061C650)
+0x0061C650,function,uScheduler,applyRecord,high,Lumen17 2026-12-04: key lookup + per-type set: bool (9) set every frame change; type 0xD (prop type 0x18 functions) called
+0x00CD1778,label,,g_glareTypeTable,high,"Lumen17 2026-12-04: DX GLAREDEF rows (0x30): name, glare, bloom, ghost, ghost distortion, star, star type, incl, chromatic, aft sens / ratio / lum; type 1 = Camera"
+0x00CD1698,label,,g_starTypeTable,high,"Lumen17 2026-12-04: DX STARDEF rows (0x20): id, lines, passes, sample length, attenuation x2, inclination, rotation; 1 = Cross (4, 3, 1.0, 0.85)"

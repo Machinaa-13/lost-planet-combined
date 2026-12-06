@@ -383,6 +383,57 @@ SRCCOLOR_BLEND = int(os.environ.get("LP1FX_SRCCOLOR_BLEND", "4"))
 SRCCOLOR_TEX = os.environ.get("LP1FX_SRCCOLOR_TEX", "1") == "1"   # 0 = colour squared only, the texture as is
 REFRACT_WHITE = os.environ.get("LP1FX_REFRACT", "white") == "white"
 REFRACT_ALPHA = float(os.environ.get("LP1FX_REFRACT_ALPHA", "0.25"))
+# Map111 2026-12-02 (s111 route tour vs LP1r, work\scratch\map111\ab\mist2.jpg): s111's waterfall bodies (s11106 refraction
+# trails) at 0.25 were bright white columns; LP1's are faint see-through streaks. 0.1 matches by eye at r02 / r03 / r22 /
+# r24. Per stage; LP1FX_REFRACT_ALPHA (env) still overrides every stage.
+REFRACT_ALPHA_STAGE = {} if os.environ.get("LP1FX_REFRACT_ALPHA") else {"s111": 0.1}
+# Map111 2026-12-02: s111's waterfall-base mist (s11106's type-0 sprites) is thinner than LP1's (r03 / r22 / r24):
+# their alpha x gain (LP1FX_MIST_GAIN overrides; 1 = off)
+MIST_GAIN = {("s111", "s11106"): float(os.environ.get("LP1FX_MIST_GAIN", "1.7"))}
+# Lumen17 2026-12-04: s104's garage lamp glows (s10400, now at the lamps): their added light at r14 was 0.78 of LP1's
+# (s10400 alone hidden in both: mean +22.1 vs +28.3 levels, p90 73 vs 108; LP1 adds them before its convex level
+# correct, ours after our grade): the sprites' brightness (draw +0x18; alpha changed nothing on these additive sprites)
+# x gain, by measurement (LP1FX_LAMP_GAIN overrides; 1 = off)
+BRIGHT_GAIN = {("s104", "s10400"): float(os.environ.get("LP1FX_LAMP_GAIN", "1.3"))}
+# Lumen17 2026-12-04: s104's core00 GPU flakes (type 9) read fainter than LP1's at the same resolution and size (real LP1
+# LP1t 1600x900 at s1 / s4 / s2: flake top-hat height +42 / +40 / +33 levels over the snow, ours +32 / +33 / +30). Their
+# brightness (draw +0x18) x gain per stage (LP1FX_FLAKE_BRIGHT overrides; 1 = off). x1.4 gave +40 / +44 / +42 (mean 41.8
+# vs LP1 38.8, ours 33.0 at x1): 1.25. Size in LP1 mode already matches LP1 at 1600x900 (blob area p90 19-21 vs 22-35).
+FLAKE_BRIGHT = {"s104": float(os.environ.get("LP1FX_FLAKE_BRIGHT", "1.25"))}
+# Lumen17 2026-12-04: generator sets (ESL +0x0E != 0: the ScrList row makes a uPlanetEffectFieldGenerator, LP1
+# 0x00679A70 / 0x009023A0) have their instances at (0, 0, 0); LP1 spawns one uPlanetEffectField per emitter point. For
+# s10400 (the garage ceiling lamps' halo, streak sprites and the light cone under each lamp) the 13 fields read live in
+# real LP1 (LP1t, unit +0x40) sit on the 13 light_LM lamp panels of uwamono6 mesh 43: panel centre x / z within 7 cm,
+# y = the panels' top (-17899.3). We had them all at the world origin (nothing at the lamps). (model, mesh) per set;
+# LPC_GEN_POINTS=0 = the old placement.
+GENERATOR_POINTS = {("s104", "s10400"): ("uwamono6", 43)}
+
+
+def generator_points(stage, model, mesh):
+    """Centre x / z and top y of each lamp panel (vertex clusters 2 m apart) of an LP1 scenery mesh."""
+    import stage_mod, lp1_mod
+    arc1 = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
+    e = [e for e in arc1.entries if e.type == mtlib.lp1_type_id("rModel") and e.name.lower().endswith(B + model)]
+    if not e:
+        return []
+    m = lp1_mod.lp1_geo.Lp1Model(e[0].data)
+    me = m.meshes[mesh]
+    st = me["stride"] or 32
+    cl = []
+    for i in m.vertices(me):
+        p = struct.unpack_from("<3f", m.d, m.o_vb + st * i)
+        for c in cl:
+            if abs(c[0][0] - p[0]) < 200 and abs(c[0][2] - p[2]) < 200:
+                c[1].append(p)
+                break
+        else:
+            cl.append([p, [p]])
+    out = []
+    for _, q in cl:
+        mn = [min(v[k] for v in q) for k in range(3)]
+        mx = [max(v[k] for v in q) for k in range(3)]
+        out.append(((mn[0] + mx[0]) / 2, mx[1], (mn[2] + mx[2]) / 2))
+    return out
 
 
 def trail_block(d, b, o):
@@ -928,7 +979,7 @@ class Converter:
         if refract:   # a see-through shimmer in LP1, not an opaque sheet: alpha and brightness scaled (by eye vs LP1)
             for q in (0x048, 0x04C):
                 col = struct.unpack_from("<I", d, q)[0]
-                L.setf(d, q, "I", (col & 0xFFFFFF) | int((col >> 24) * REFRACT_ALPHA) << 24)
+                L.setf(d, q, "I", (col & 0xFFFFFF) | int((col >> 24) * REFRACT_ALPHA_STAGE.get(self.stage, REFRACT_ALPHA)) << 24)
             L.setf(d, 0x018, "ff", 1.0, 0.0)
         L.setf(d, 0x0B0, "s64", "")
         L.setf(d, 0x0F0, "s64", "")
@@ -1294,7 +1345,7 @@ def ground_map(stage, cell=200.0):
 def convert_stage(stage, out, only=None, log=print):
     cv = Converter(stage, out, log)
     lines = ["# lp1_fx list for %s (lp1_effects.py, Flake). Generated; do not edit." % stage,
-             "# set <efl> <kind scenery|core> <cullDist cm, 0 = none> <prewarm ticks> <flags: 1 horizontal cull>",
+             "# set <efl> <kind scenery|core> <cullDist cm, 0 = none> <prewarm ticks> <flags: 1 horizontal cull, 2 static (no indoor cull)>",
              "# gpu <i,j,...>                           elements converted from LP1 type-9 GPU flakes (LP1's clip-space size)",
              "# flare <el> <scale> <tpos> <fade cm> <edge cm> <occlusion cm> <x y z> <streak>  LP1 screen-space lens flare sub-sprite (Lumen11)",
              "# group <bit> <x> <y> <z> <radius>        scenery: elements of that group bit are near this point",
@@ -1315,6 +1366,12 @@ def convert_stage(stage, out, only=None, log=print):
             cv.report["warnings"].append("set not in the stage archive: " + name)
             continue
         s = Lp1Set(name, d)
+        gp = GENERATOR_POINTS.get((stage, short))
+        if d[0x0E] and gp and os.environ.get("LPC_GEN_POINTS", "1") != "0":   # Lumen17 2026-12-04: one field per point
+            pts = generator_points(stage, *gp)
+            s.instances = [dict(i, pos=(i["pos"][0] + p[0], i["pos"][1] + p[1], i["pos"][2] + p[2]))
+                           for p in pts for i in s.instances]
+            log("%s %s: generator set at %d emitter points (%s mesh %d)" % (stage, short, len(pts), gp[0], gp[1]))
         core = r["mType"] == 3
         els, skipped, warns = [], {}, []
         if core:
@@ -1338,6 +1395,11 @@ def convert_stage(stage, out, only=None, log=print):
                     # emitter to camera + yaw(offset) every frame, so the particles stay where they were emitted
                     # (LP1: particles are world-space after spawn; posMode 0 glued them to the camera)
                     el2, why = cv.element(i2, s.elements[inst["elem"]], world_pos=True)
+                    if el2 is not None and s.elements[inst["elem"]].type == 9 and FLAKE_BRIGHT.get(stage, 1.0) != 1.0:
+                        dd = bytearray(el2.blocks[1])   # Lumen17 2026-12-04: GPU flakes' brightness (see FLAKE_BRIGHT)
+                        b0, b1 = struct.unpack_from("<ff", dd, 0x018)
+                        struct.pack_into("<ff", dd, 0x018, b0 * FLAKE_BRIGHT[stage], b1 * FLAKE_BRIGHT[stage])
+                        el2.blocks[1] = bytes(dd)
                     if el2 is None:
                         skipped[why] = skipped.get(why, 0) + 1; continue
                     blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 1 << k); el2.blocks[0] = bytes(blk)
@@ -1360,6 +1422,18 @@ def convert_stage(stage, out, only=None, log=print):
                     made, why = cv.flare(inst, el), "type 7 flare: the sprites at the light only"
                 else:
                     el2, why = cv.element(inst, el)
+                    if el2 is not None and el.type == 0 and (stage, short) in MIST_GAIN:   # Map111 2026-12-02
+                        dd = bytearray(el2.blocks[1])
+                        for q in (0x048, 0x04C):
+                            col = struct.unpack_from("<I", dd, q)[0]
+                            a8 = min(255, int((col >> 24) * MIST_GAIN[(stage, short)] + 0.5))
+                            struct.pack_into("<I", dd, q, (col & 0xFFFFFF) | a8 << 24)
+                        el2.blocks[1] = bytes(dd)
+                    if el2 is not None and el.type == 0 and (stage, short) in BRIGHT_GAIN:   # Lumen17 2026-12-04
+                        dd = bytearray(el2.blocks[1])
+                        b0, b1 = struct.unpack_from("<ff", dd, 0x018)
+                        struct.pack_into("<ff", dd, 0x018, b0 * BRIGHT_GAIN[(stage, short)], b1 * BRIGHT_GAIN[(stage, short)])
+                        el2.blocks[1] = bytes(dd)
                     made = [el2] if el2 else []
                 if not made:
                     skipped[why] = skipped.get(why, 0) + 1; continue
@@ -1372,7 +1446,10 @@ def convert_stage(stage, out, only=None, log=print):
         rel = PREFIX + stage + B + short
         if els:
             cv.write(rel + ".efl", L.build(draw_order(els, kind == "core", None if kind == "core" else (BACKDROP_KEY_BASE if backdrop(els) else SCENERY_KEY_BASE) + SCENERY_KEY_SLOT * (scen_no - 1))))
-            body.append("set %s %s %.0f %d %d" % (rel, kind, cull, pre, int(r.get("mPara3") or 0) & 1))
+            # Lumen17 2026-12-04: flag 2 = every element has motion kind 0 (nothing moves, so nothing can drift in from
+            # outside): lp1_fx.cpp never indoor-culls it (s10400's garage lamp glows were faded out at the ceiling)
+            still = not core and all(s.elements[i["elem"]].mk == 0 for i in s.instances)
+            body.append("set %s %s %.0f %d %d" % (rel, kind, cull, pre, (int(r.get("mPara3") or 0) & 1) | (2 if still else 0)))
             body += extra
             gpu = [str(i) for i, e in enumerate(els) if getattr(e, "lp1_gpu", False)]   # Blizzard 2026-11-24
             if gpu:

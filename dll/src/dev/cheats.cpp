@@ -88,7 +88,8 @@ GetTarget_t oGetTarget;
 volatile bool g_notarget;
 volatile LONG g_ntSearch, g_ntTarget;  // filtered search results / getTarget answers since the start
 
-bool Hidden(BYTE* u) { return g_notarget && u && Mine(u); }
+__declspec(thread) bool t_ntBypass;   // Map111 2026-12-02: CheatNoTargetBypass (this thread only)
+bool Hidden(BYTE* u) { return g_notarget && !t_ntBypass && u && Mine(u); }
 BYTE* Filter(BYTE* r, float* dist) {
     if (!r || !Hidden(r)) return r;
     if (dist) *dist = 3.4028235e+38f;
@@ -175,12 +176,13 @@ DWORD __fastcall hkNearestPl(BYTE* t, void* e, BYTE* u, DWORD x) { return Guarde
 // unit +0xEB8 bit 0 is set (a hit, or lp1_boss.cpp's drop assist), step 3 takes the LOCAL player's unit
 // (0x00F87DF0 + playerControlledUnit) as mpTarget and drops onto it. With notarget on, step 2 runs with that bit
 // cleared: the boss keeps crawling (and its rock rain keeps falling at random points), it never drops onto you.
+// Map111 2026-12-02: except its ONE drop after the wake (LP1 drops it under notarget too: CheatNoTargetBypass).
 using Act_t = void(__fastcall*)(BYTE* self, void* edx);
 Act_t oAk40Ceiling;
 void __fastcall hkAk40Ceiling(BYTE* self, void* edx) {
     BYTE had = 0;
     bool held = false;
-    if (g_notarget) {
+    if (g_notarget && !t_ntBypass) {   // Map111 2026-12-02: lp1_boss.cpp's one LP1 drop under notarget passes
         __try {
             if (self[0x1B] == 2 && (self[0xEB8] & 1)) { had = 1; held = true; self[0xEB8] &= (BYTE)~1; }
         } __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -286,6 +288,8 @@ bool CheatSet(const char* name, bool on) {
     Log("cheats: %s %s", name, on ? "on" : "off");
     return true;
 }
+
+void CheatNoTargetBypass(bool on) { t_ntBypass = on; }
 
 bool CheatGet(const char* name) {
     if (!_stricmp(name, "god")) return g_god;
