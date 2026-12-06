@@ -37,6 +37,10 @@ SRC2 = os.path.join(mtlib.ROOT, "source-files", "LP2")
 GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
 # Object light gain on LP1 stages (OBJ_Light sun + 0x2000 hemisphere): see --light-scale in main()
 LIGHT_SCALE = 0.5
+# Lumen12 2026-12-02: LP1's attr-8 specular sun as its own specular-only object light (OBJ_LightSpec) and LP2's human rig
+# light 0x12000 kept off non-human units (0x10000: humans still match it). LPC_SPEC_SUN=0 / LPC_RIG_OFF_UNITS=0 = before.
+SPEC_SUN = os.environ.get("LPC_SPEC_SUN", "1") != "0"
+RIG_OFF_UNITS = os.environ.get("LPC_RIG_OFF_UNITS", "1") != "0"
 
 
 # ------------------------------------------------------------------ LP1 SDL v9 reader with key evaluation
@@ -232,6 +236,18 @@ def lp1_env(stage, frame=None):
     tot = [sum(val(s["mColor"])[i] * dif(s) for s in objs) for i in range(3)]
     out["sun"] = dict(color=tot + [0.0], dir=list(val(sun["mDir"])), diffuse=1.0, group=val(sun["mGroup"])[0],
                       summed=len(objs))
+    # Lumen12 2026-12-02: LP1's per-object light set-up (0x0044D590) takes a light by its mAttr bits: 2 = projected into
+    # the object's SH at its full colour (diffuse only, mDiffuseFactor unused), 8 = one of the 4 per-pixel lights:
+    # diffuse colour x mDiffuseFactor, SPECULAR the full colour (XfMaterialStandard: pow(N.H, power) x MM x fresnel).
+    # LP1's 0x2000 suns: an attr-2 diffuse sun plus a strong attr-8 specular sun (s111 (5.0, 3.96, 3.0) x 0.05, s104
+    # (10, 9.9, 9) x 0.05, s102 (8, 9.6, 10) x 0.02). The diffuse sum above stays; the attr-8 suns' full colours are the
+    # specular part (patch_light: a second, specular-only object light).
+    attr = lambda s: int(val(s["mAttr"])[0]) if "mAttr" in s else 2
+    spec = [s for s in objs if attr(s) & 8 and val(s["mGroup"])[0] & 0x2000]
+    if spec:
+        top = max(spec, key=lum)
+        out["sun"]["spec"] = dict(color=[sum(val(s["mColor"])[i] for s in spec) for i in range(3)] + [0.0],
+                                  dir=list(val(top["mDir"])), n=len(spec))
     sh = O.get("Shadow")
     if sh:
         out["shadow"] = dict(dir=list(val(sh["mInfiniteLightDir"])), view_distance=val(sh["mShadowViewDistance"])[0])
@@ -462,10 +478,39 @@ def patch_light(d, env, scale, points=(), point_scale=1.0, unit_bit=False, spots
     src = next(f for oi, name, fields in s.objects() for f in fields if s.name(s.recs[f]) == "mDiffuseFactor")
     keep = []
     sun_fields = [f for oi, n, fields in s.objects() if oi == sun for f in fields]
+    # Lumen12 2026-12-02 (SPEC_SUN): LP2's light shader splits a light by its diffuse factor b (uLight +0x2C + 1):
+    # diffuse colour x b, specular colour x (2 - b). LP1's attr-2 suns are diffuse only (b 2, colour / 2) and its
+    # attr-8 suns are a second light (lp1_env "spec"); without it LP1's warm specular sun was lost on every unit.
+    sp = env["sun"].get("spec") if SPEC_SUN else None
+    sun_diffuse = env["sun"]["diffuse"]
+    if sp:
+        sun_diffuse = 2.0
+        setval[find(s, "OBJ_Light", "uInfiniteLight", "mColor")] = f4(*[x / 2.0 for x in c], 0.0)
+        log.append("sun OBJ_Light: diffuse only (factor 2, colour / 2): LP1's attr-2 sun(s) light units through the SH")
     for i in range(s.n):
         keep.append(i)
         if i == sun_fields[-1]:
-            keep.append(dict(src=src, owner=sun, val=struct.pack("<f", env["sun"]["diffuse"])))
+            keep.append(dict(src=src, owner=sun, val=struct.pack("<f", sun_diffuse)))
+    if sp:   # the specular sun: a copy of OBJ_Light (same fields) + mDiffuseFactor 0 (specular only, colour / 2)
+        pos = len(keep)
+        keep.append(dict(foreign=(s, sun), name="OBJ_LightSpec"))
+        cs = [x * scale / 2.0 for x in sp["color"][:3]]
+        for f in sun_fields:
+            nm = s.name(s.recs[f])
+            v = {"mColor": f4(*cs, 0.0), "mDir": f4(*unit(sp["dir"]))}.get(nm)
+            keep.append(dict(foreign=(s, f), owner_pos=pos, **({"val": v} if v else {})))
+        keep.append(dict(foreign=(s, src), owner_pos=pos, val=struct.pack("<f", 0.0)))
+        log.append("specular sun OBJ_LightSpec (LP1's attr-8 0x2000 sun%s, specular only): colour %s dir %s" % (
+            "s" if sp["n"] > 1 else "", [round(x * 2, 3) for x in cs], [round(x, 3) for x in unit(sp["dir"])]))
+    if RIG_OFF_UNITS:   # Lumen12: LP2's human rig light 0x12000 (specular only) also hit Akrid / VSs / objects
+        for oi, name, fields in s.objects():
+            if name != "HM_Light":
+                continue
+            g = next((f for f in fields if s.name(s.recs[f]) == "mGroup"), None)
+            if g is not None and struct.unpack("<I", s.blocks[s.recs[g][5]][:4])[0] == 0x12000:
+                setval[g] = struct.pack("<I", 0x10000)
+                log.append("human rig light HM_Light 0x12000 -> 0x10000 (humans keep it; Akrid / VSs / objects with "
+                           "LP2's 0x2000 bit no longer get LP2's rig, LP1 has none)")
     if points:
         keep += point_light_items(points, len(keep), point_scale, unit_bit)
         log.append("point lights: %d from LP1 (uPointLight objects copied from 4-10's Light scheduler), colour x %g%s" % (

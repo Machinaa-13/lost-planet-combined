@@ -630,7 +630,23 @@ NO_POINT_LIGHT_STAGES = {"s223", "s111"}
 # Lumen2 2026-11-03: stages whose LP1 _OM occlusion is baked into the lightmaps by default (--om). s104: real LP1 at 8
 # matched views is far darker inside (open hall grating, garage) than our unoccluded bake; with the _OM the interiors
 # match and the outdoor views match after the measured grade (env_mod LP1_LOOK_TUNE). --no-om turns it off.
-OM_STAGES = {"s104"}
+# Lumen15 2026-12-03: + s223 (every s223 material has an _OM, blend 0.65: Lumen13). It is the r08 / r09 "teal void"
+# (r08 top right LP1 (8, 21, 21), main (23, 54, 49), now (5, 24, 22)); s223's look refitted on --om shots in the same
+# change (lp1_look_fit.json s223, 64 views): route views closer (r01 12.9 -> 6.0, r03 10.7 -> 5.4, s0 15.7 -> 9.7 |dY|).
+OM_STAGES = {"s104", "s223"}
+
+# Lumen13 2026-12-02 (s104 garage ceiling lamps, Map104's garage_lamps.jpg: LP1 lamp with a large white halo and star
+# streaks, ceiling / pillar around it glowing; ours a white panel behind the grey grille, no halo). The lamp panels are
+# uwamono6 mesh 43, material 22 = s104-05_BM + light_LM (drawn: RenderDoc eid 3671, fLightMapScale 1.2). LP1's halo is
+# its bloom (s104 threshold 0.8, soft knee); ours has the bloom off on s104 (filters off), and LP2's hard-knee bloom at
+# LP1's level (0.32 in LP2 units) blows the outside snow white (Map104, Lumen13). So the lamp lightmaps get a gain that
+# puts the panels far above the snow, and s104's look gets a bloom threshold between them (lp1_look.py LOOK_EXTRA):
+# only the lamps bloom. LPC_LAMP_GAIN=1 = off.
+# Lumen17 2026-12-04: the halo was never LP1's bloom (real LP1 LP1t: the tone-map bloom adds +0.06 levels in the garage;
+# the halo, streaks and pillar light are effect set s10400, one field per lamp, now converted at the lamps by
+# lp1_effects). With s10400 hidden LP1's lamp is a plain grey-white grille, so the gain is off (x1); LPC_LAMP_GAIN=8 =
+# Lumen13's stopgap.
+LAMP_LM_GAIN = {st: {"light_lm": float(os.environ.get("LPC_LAMP_GAIN", "1.0"))} for st in ("s104",)}
 
 # Gloss 2026-11-24 (parity s223-VI03, WP-N): LP1's mirror floors. LP1 renders s223's two glossy floors with planar
 # uMirror render targets (their 40-byte stubs mirror512c_AM / mirror512s224a_AM sit in the floor materials' _AM slot)
@@ -1060,8 +1076,14 @@ def bake_all(arc1, root, textures, a, man):
 # colour (s111's chamber lightmap is ~0.12 before x3.5: BC1 turned
 # (255, 243, 222) x 0.12 grey). The _OM term only with --om / OM_STAGES, as for the shared bake: s111 A/B (25 views,
 # fitted look, LP2m): without it mean |luma - LP1| 7.6, with it 9.2 (start tunnel darker, BC1 speckle in the chamber).
-LP1_MATERIAL_LM_STAGES = {"s111", "s223"}   # Lumen10 2026-12-02: s223-04 (start rooms, shutters) is 0.5 in LP1, the rest 1.0
+LP1_MATERIAL_LM_STAGES = set(os.environ.get("LPC_LP1MAT_STAGES", "s111,s223,s104").split(","))   # Lumen10 2026-12-02: s223-04 (start rooms, shutters) is 0.5 in LP1, the rest 1.0
                                             # (and one 0.8): a601's flat 1.2 made the start rooms 2x too bright vs the halls
+# Lumen15 2026-12-03: s104's garage materials (praking1-4, s104-33: LP1 x1.35; tanks / lamps x1.5) were 2x too dark
+# (r14 luma 28.7, LP1 38.9); the per-material bake fixes them (r14 39.1, r15 36 -> 50 (LP1 52)). s104's outdoor look
+# (lp1_look lp1grade) was fitted on a601's flat 1.0, and LP1's outdoor scales below 1 (s104-25 x0.68, turara x0.82,
+# 0.9s) made r12 / r42 darker than LP1 there: on s104 only materials with a scale above 1 get their own lightmap (the rest
+# keep the shared bake the look was fitted on).
+LP1_MATERIAL_LM_FLOOR = {"s104": 1.0}
 # Headroom cap: A/B in LP2m (fitted look, 12 views): 1.0 -> mean |luma - LP1| 7.0, 2.5 -> 7.6, 5.0 -> 7.4; above 1 the
 # chamber floor (0.12 x 3.5 = 0.42) is stored lower and BC1 paints green / purple blotches into it; the clipped core
 # texels (x3.5 up to 4.9) didn't make LP1's glowing ceiling patch any brighter either (bloom / effects). So 1.0 = off.
@@ -1117,6 +1139,8 @@ def lp1_material_lightmaps(e, mdl, rep, root, a, man):
         blend = f32(raw1[0x6C // 4]) if om else 0.0
         if not (0.01 < s < 50.0):
             s = 1.0
+        if s <= LP1_MATERIAL_LM_FLOOR.get(a.stage.lower(), -1.0):   # Lumen15 2026-12-03: keep the shared bake
+            continue
         key = (t, round(s, 4), om, round(blend, 4))
         if key not in done:
             src = open(info["src"], "rb").read()
@@ -1363,7 +1387,7 @@ def main():
         path = "lpc\\" + e.name
         data, rep = lp1_mod.convert(e.data, "lpc\\", flat_nm=flat_nm, black_mm=black_mm, black_cm=black_cm,
                                     lp1_consts=a.lp1_consts, lm_scale_mult=2.0 if a.lm_headroom else 1.0,
-                                    soft_alpha=soft_alpha, white_lm=white_lm,
+                                    soft_alpha=soft_alpha, white_lm=white_lm, lm_gain_by_tex=LAMP_LM_GAIN.get(a.stage.lower()),
                                     lp1_lod=("near" if not a.both_lods and e.name.lower() in LP1_NEAR_ONLY_MODELS else
                                              (not a.both_lods and e.name.lower() in LP1_LOD_MODELS) or None))
         mdl = lp1_mod.Lp2Model(data)

@@ -71,6 +71,15 @@ again). That made s223 scenarios fail by order (after one that left s223 at h31 
   each scenario's start (`start: s223, mission 0, checkpoint h31, 13 = 0x...`) and puts "start" and "warps" in the JSON.
 - `run.py --only a,b,c` runs in the order given (to replay an order that failed).
 
+## Solo enemy life by default (MissionDiff, 2026-12-02)
+
+Test copies take Chris's `[Rules] Lp1Partners=On` (gamecopy\ini_sync.py), so Akfix's co-op factor gave LP1-stage
+enemies x1.75 life (1 + 0.5 x 0.5 x 3 bots) even with the partners parked: s223_akrid_entrance, m01_hits_to_kill and
+squad timings failed or drifted. run.py now forces the solo factor (`mission tough humans 1 bots 0`, `lib.S.solo_factor`)
+before every scenario and sends `mission tough auto` as its last cleanup. A scenario that needs the copy's partner
+factor says `PARTNERS = True`. Scenarios that force their own factor (tough_coop_lp1_only, s223_ak10_weakspot, ...)
+keep doing so. compare.py / missiondiff.py tours do the same (`--partners` keeps the copy's factor).
+
 ## The suite (ported from teammates' scripts)
 
 | Scenario | From | Checks | Last result (LP2y) |

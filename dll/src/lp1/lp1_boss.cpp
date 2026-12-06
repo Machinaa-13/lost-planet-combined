@@ -32,6 +32,7 @@
 
 #include "mission.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+unsigned AreaExitCount();   // dev\warp.cpp (Map111 2026-12-02)
 #include "../dev/cheats.h"   // VsMove2 2026-11-28: CheatGet("notarget")
 
 bool Lp1TablesLoaded();   // lp1_redirect.cpp
@@ -311,7 +312,7 @@ void BossDeathCheck(BYTE* self) {
 // BossDropEvery seconds of crawling (default 3.6 s, LP1 measured by Hive2; was 12) sets bit 0 for that one call, so LP2's own drop runs.
 bool g_dropAssist = true;
 float g_dropEvery = 3.6f;   // Hive2 2026-11-24: LP1 measured 3.6 s of crawling before the first drop (was 12)
-struct Crawl { BYTE* unit; double since; float life; BYTE rno; };
+struct Crawl { BYTE* unit; double since; float life; BYTE rno; int drops; unsigned exits; };   // drops / exits: Map111 2026-12-02
 Crawl g_crawl[4];
 volatile LONG g_drops;
 volatile LONG g_dropLent;   // Board3: frames the drop bit was lent but the drop didn't start
@@ -319,8 +320,11 @@ volatile LONG g_dropLent;   // Board3: frames the drop bit was lent but the drop
 bool WantDrop(BYTE* self, const char** why) {
     if (!g_dropAssist || !Lp1StageUp()) return false;
     // VsMove2 2026-11-28: the dev cheat notarget (tests) keeps the boss off you too: the assist dropped it onto a VS
-    // under test every 3.6 s (vs_turn_carry's stop slide 96 cm in a train smoke, act 0x0103 knock)
-    if (CheatGet("notarget")) return false;
+    // under test every 3.6 s (vs_turn_carry's stop slide 96 cm in a train smoke, act 0x0103 knock).
+    // Map111 2026-12-02: but real LP1 drops it ONCE with its notarget on too (Board3, LP1u: 3.6 s into the crawl, then
+    // never back up): under notarget the timer drop runs once per boss unit (no hit drops, no repeats), so tours and
+    // tests see the boss on the floor after its wake as LP1's do.
+    const bool noTarget = CheatGet("notarget") != 0;
     DWORD vt = 0; float life = 0.f; BYTE grp = 0, act = 0, rno = 0;
     __try {
         vt = *(DWORD*)self;
@@ -334,13 +338,19 @@ bool WantDrop(BYTE* self, const char** why) {
     AcquireSRWLockExclusive(&g_deadLock);
     Crawl* e = nullptr;
     for (auto& c : g_crawl) if (c.unit == self) { e = &c; break; }
-    if (!e) for (auto& c : g_crawl) if (!c.unit) { e = &c; e->unit = self; e->rno = 0xFF; break; }
+    if (!e) for (auto& c : g_crawl) if (!c.unit) { e = &c; e->unit = self; e->rno = 0xFF; e->drops = 0; break; }
     // Hive2 2026-11-24: the slots were never freed: after 4 boss units (reloads / warps) no new one ever dropped
-    if (!e) { static unsigned rr; e = &g_crawl[rr++ % 4]; e->unit = self; e->rno = 0xFF; }
+    if (!e) { static unsigned rr; e = &g_crawl[rr++ % 4]; e->unit = self; e->rno = 0xFF; e->drops = 0; }
+    // Map111 2026-12-02: a boss of another area instance at a reused address is a new boss (its one notarget drop)
+    if (e && e->exits != AreaExitCount()) { e->exits = AreaExitCount(); e->drops = 0; e->rno = 0xFF; }
     if (e) {
         if (rno == 2 && e->rno != 2) { e->since = now; e->life = life; }   // a new crawl
+        if (e->rno == 3 && rno == 4 && ++e->drops == 1 && noTarget)       // Map111 2026-12-02: a drop started (step 3 -> 4: motion 0x45)
+            Log("lp1 boss: uAk40 %p dropped from the ceiling under notarget (LP1's one drop)", self);
         if (rno == 2) {
-            if (life < e->life - 0.5f) { go = true; *why = "hit"; }
+            if (noTarget) {   // Map111 2026-12-02: LP1's one drop under notarget
+                if (e->drops == 0 && now - e->since >= g_dropEvery) { go = true; *why = "timer (notarget: once)"; }
+            } else if (life < e->life - 0.5f) { go = true; *why = "hit"; }
             else if (now - e->since >= g_dropEvery) { go = true; *why = "timer"; }
             e->life = life;
         }
@@ -348,6 +358,15 @@ bool WantDrop(BYTE* self, const char** why) {
     }
     ReleaseSRWLockExclusive(&g_deadLock);
     return go;
+}
+
+// Map111 2026-12-02: this boss's one notarget drop hasn't started yet (WantDrop's slot)
+bool NoTargetDropOpen(BYTE* self) {
+    bool open = false;
+    AcquireSRWLockExclusive(&g_deadLock);
+    for (auto& c : g_crawl) if (c.unit == self) { open = c.drops == 0 && c.exits == AreaExitCount(); break; }
+    ReleaseSRWLockExclusive(&g_deadLock);
+    return open;
 }
 
 void __fastcall hkAk40Act94(BYTE* self, void* edx) {
@@ -362,7 +381,21 @@ void __fastcall hkAk40Act94(BYTE* self, void* edx) {
     if (WantDrop(self, &why)) {
         __try { had = (self[0xEB8] & 1) != 0; self[0xEB8] |= 1; forced = true; } __except (EXCEPTION_EXECUTE_HANDLER) {}
     }
+    // Map111 2026-12-02: LP1 drops the boss once under notarget too; LP2's step 3 drops only when
+    // cThink::findNearestPlayer finds you within 13 m (notarget answers "nobody"): for that first drop the boss's
+    // own searches see you (this call only; steps 2-3 of its ceiling act)
+    bool bypass = false;
+    __try { bypass = CheatGet("notarget") && self[0x19] == 2 && self[0x1A] == '@' && (self[0x1B] == 2 || self[0x1B] == 3) && NoTargetDropOpen(self); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { bypass = false; }
+    if (bypass) CheatNoTargetBypass(true);
     oAk40Act94(self, edx);
+    if (bypass) {
+        CheatNoTargetBypass(false);
+        // notarget still means nobody keeps you as a target: step 3 writes you into mpTarget[0] (+0x1194) every
+        // frame to move over you; it is cleared again after the call (the drop itself needs only the distance)
+        __try { if (*(BYTE**)(self + 0x1194) == (BYTE*)Lp1MissionPlayer()) *(BYTE**)(self + 0x1194) = nullptr; }
+        __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
     if (forced) {
         __try { if (!had) self[0xEB8] &= (BYTE)~1; } __except (EXCEPTION_EXECUTE_HANDLER) {}
         BYTE rno = 0;
@@ -545,6 +578,10 @@ bool Lp1BossDying(void* unit) {
 long Lp1BossDeathsForced() { return g_deathsForced; }
 long Lp1BossRocksFixed() { return g_rocksFixed; }
 
+void Lp1Ak40Install();     // lp1_ak40.cpp (Foes)
+void Lp1AkDeathInstall();  // lp1_akdeath.cpp (Foes)
+void Lp1AkReactInstall();  // lp1_akreact.cpp (Foes)
+void Lp1Ak0BInstall();     // lp1_ak0b.cpp (Foes)
 void Lp1BossInstall() {
     static bool done;
     if (done) return;
@@ -561,9 +598,11 @@ void Lp1BossInstall() {
     g_hideAsleep = GetPrivateProfileIntW(L"LP1Test", L"BossHideAsleep", 1, ini.c_str()) != 0;
     g_iceLight = GetPrivateProfileIntW(L"LP1Test", L"BossIceLight", 0, ini.c_str()) != 0;
     wchar_t w[32] = {};
-    GetPrivateProfileStringW(L"LP1Test", L"BossLandAfter", L"0.3", w, 32, ini.c_str());
+    GetPrivateProfileStringW(L"LP1Test", L"BossLandAfter", L"8", w, 32, ini.c_str());
     g_landAfter = (float)_wtof(w);
-    if (!(g_landAfter >= 0.f && g_landAfter < 30.f)) g_landAfter = 0.3f;
+    if (!(g_landAfter >= 0.f && g_landAfter < 30.f)) g_landAfter = 8.f;
+    // Foes 2026-12-02: 8 s = a fallback only. The "landing bit" is motion layer 0's "finished" state (LP1 +0x328 bit 0):
+    // with lp1_ak40.cpp keeping the death motion running, step 2 ends when motion 0x90 ends (LP1: 3.64 s), as LP1.
     GetPrivateProfileStringW(L"LP1Test", L"BossDeathMax", L"45", w, 32, ini.c_str());
     g_deathMax = (float)_wtof(w);
     if (!(g_deathMax > 1.f && g_deathMax < 600.f)) g_deathMax = 45.f;
@@ -576,6 +615,10 @@ void Lp1BossInstall() {
     GetPrivateProfileStringW(L"LP1Test", L"BossDropEvery", L"3.6", w, 32, ini.c_str());
     g_dropEvery = (float)_wtof(w);
     if (!(g_dropEvery > 0.f && g_dropEvery < 600.f)) g_dropEvery = 3.6f;
+    Lp1Ak40Install();                // Foes 2026-12-02: uAk40 whole-class pilot (lp1_ak40.cpp)
+    Lp1AkDeathInstall();             // Foes 2026-12-02: LP1's Akrid ice-death arguments (lp1_akdeath.cpp)
+    Lp1AkReactInstall();             // Foes 2026-12-02: no Akrid reactions to Green Eye knocks (lp1_akreact.cpp)
+    Lp1Ak0BInstall();                // Foes 2026-12-02: LP1's Sepia AI script (lp1_ak0b.cpp)
     Lp1MissionAddHook(&kBossHook);   // Hive2 2026-11-24: always (the pre-wake hide runs from it too)
     if (g_deathFix || g_dropAssist) {
         HookCode((void*)0x00A747B0, (void*)hkAk40Act94, (void**)&oAk40Act94, "uAk40::vfunc_94 0x00A747B0 (LP1 boss death)");

@@ -27,6 +27,8 @@ namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet
 #include "../lp1/lp1_pickuplook.h"
 namespace ui { bool HudAmmoDoorGet(const char* name, double* v); }   // AmmoHud 2026-11-28 (ui_hud.cpp: hud.hand*)
 bool Lp1SoundLoopDoorGet(const char* name, double* v);   // Loop 2026-11-29 (lp1\lp1_soundloop.cpp: soundloop.*)
+bool D3dHooksDoorGet(const char* name, double* v);   // Lumen16 2026-12-03 (d3d11hooks.cpp: d3d.*)
+bool Hdr16DoorGet(const char* name, double* v);      // Lumen16 2026-12-03 (hdr16.cpp: hdr16.*)
 bool Lp1SoundLoopDoorSet(const char* name, double v);
 bool MsgLoopDoorGet(const char* name, double* v);   // Crash4 2026-12-03: src\msgloop.cpp
 #include <cmath>
@@ -81,6 +83,8 @@ bool SetFly(double v) { DevSetFly(v != 0); return true; }
 // cheats (dev\cheats.cpp, lead 2026-11-02): false when the dev tools are off
 bool GetGod(double* v) { *v = CheatGet("god") ? 1 : 0; return CheatsAvailable(); }
 bool SetGod(double v) { return CheatSet("god", v != 0); }
+bool GetGodLp1(double* v) { *v = CheatGet("godlp1") ? 1 : 0; return CheatsAvailable(); }   // MissionDiff 2026-12-02
+bool SetGodLp1(double v) { return CheatSet("godlp1", v != 0); }
 bool GetEnergy(double* v) { *v = CheatGet("energy") ? 1 : 0; return CheatsAvailable(); }
 bool SetEnergy(double v) { return CheatSet("energy", v != 0); }
 // Ghost 2026-11-06: notarget (enemies don't find / keep / aim at you) + how often it hid you
@@ -132,6 +136,9 @@ bool GetHudLp2TagsShown(double* v) { *v = UiHudPlates(3); return true; }
 bool GetHudTeamRuleOff(double* v) { *v = UiHudPlates(4); return true; }
 bool GetHudPlatesMode(double* v) { *v = UiHudPlates(5); return true; }
 bool GetHudRayTest(double* v) { *v = UiHudPlates(6); return true; }
+bool GetHudLp1Boss(double* v) { *v = UiHudPlates(7); return true; }   // HudFeel 2026-12-02
+bool GetHudLp2BossSkipped(double* v) { *v = UiHudPlates(8); return true; }
+bool GetHudLp1Msg2(double* v) { *v = UiHudPlates(9); return true; }   // HudFeel 2026-12-02
 bool SetHudRayTest(double v) { if (v) UiHudRayTest(); return true; }
 bool GetUiPostCard(double* v) { *v = TabCardVisible() ? 1 : 0; return true; }
 bool SetUiPostCard(double v) { return TabCardTest(v); }
@@ -242,6 +249,13 @@ BGF(yieldFps) BGF(chrisRunning)  // Smooth 2026-11-06
 BGF(hidden) BGF(raisesBlocked) BGF(hangReports)  // Guard2 2026-11-24
 bool SetBg_selfTest(double v) { return BgCopyDoorSet("selfTest", v); }
 #undef BGF
+// Lumen16 2026-12-03: shared D3D11 device hooks (src\d3d11hooks.cpp) and hdr16's format rewrite (src\hdr16.cpp)
+#define D3F(n) bool GetD3_##n(double* v) { return D3dHooksDoorGet(#n, v); }
+D3F(hooked) D3F(hookFailed) D3F(tex2dLayers) D3F(srvLayers)
+#undef D3F
+#define H16F(n) bool GetH16_##n(double* v) { return Hdr16DoorGet(#n, v); }
+H16F(on) H16F(textures) H16F(views)
+#undef H16F
 // Hang 2026-11-25: LP2 locks left held by a fault in a guarded sound / resource call (src\lp2_locks.cpp)
 #define LKF(n) bool GetLk_##n(double* v) { return Lp2LockDoorGet(#n, v); }
 LKF(healed) LKF(faults) LKF(heldIdle)
@@ -442,6 +456,7 @@ const Field kFields[] = {
     {"dev.fly", nullptr, 0, T::Fn, 0, 1, true, "player", "F5 fly on/off", GetFly, SetFly},
     {"dev.speed", nullptr, 0, T::Fn, 0, 3, true, "player", "F6 speed level 0..3 = x1/x2/x4/x8", GetSpeed, SetSpeed},
     {"cheat.god", nullptr, 0, T::Fn, 0, 1, true, "player", "god mode: your life never goes down", GetGod, SetGod},
+    {"cheat.godlp1", nullptr, 0, T::Fn, 0, 1, true, "player", "LP1's tour god: god + invulnerability timer held (hits don't land, no hit reactions); door `cheat god lp1`", GetGodLp1, SetGodLp1},  // MissionDiff 2026-12-02
     {"cheat.energy", nullptr, 0, T::Fn, 0, 1, true, "player", "infinite T-ENG: mEnergy kept at mEnergyMax", GetEnergy, SetEnergy},
     {"cheat.notarget", nullptr, 0, T::Fn, 0, 1, true, "player", "notarget: enemies' target searches and getTarget skip you (on foot and your VS)", GetNoTarget, SetNoTarget},  // Ghost 2026-11-06
     {"cheat.notargetHits", nullptr, 0, T::Fn, 0, 0, false, "player", "notarget: times an enemy search / target answer skipped you since the start", GetNoTargetHits, NoSet},  // Ghost 2026-11-06
@@ -503,6 +518,9 @@ const Field kFields[] = {
     {"hud.lp2TagsShown", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: LP2 name tag calls passed to LP2 (new HUD off)", GetHudLp2TagsShown, NoSet},
     {"hud.teamRuleOff", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: 1 = LP2's area 1-08 name tag team rule is off (LP1 stage, new HUD off)", GetHudTeamRuleOff, NoSet},
     {"hud.platesMode", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: [UI] PartnerNames 0 Off / 1 Aimed / 2 Always", GetHudPlatesMode, NoSet},
+    {"hud.lp1Boss", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP1's boss gauge (bottom centre) drawn now (new HUD, LP1 stage)", GetHudLp1Boss, NoSet},
+    {"hud.lp2BossSkipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP2's own boss / area gauge is up but left out (LP1 stage)", GetHudLp2BossSkipped, NoSet},
+    {"hud.lp1Message2Skipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP2 uMessage2 draws (the \"+500\" at a data post) left out on LP1 stages so far", GetHudLp1Msg2, NoSet},
     {"hud.rayTest", nullptr, 0, T::Fn, 0, 1, true, "ui", "Nameplates 2026-11-28: write 1 = one sight ray (the nameplates' wall test) from 1 m above you to 4 m below; read 1 blocked / 0 clear / -1 failed / -9 not run", GetHudRayTest, SetHudRayTest},
     {"ui.objective", nullptr, 0, T::Fn, -1, 69, true, "ui", "current objective: LP2 = its number (PDA +0x1BE4, MsgGJ 0x684+n, -1 none), LP1 = the current step row; write (LP2 test) = set the PDA number as LP2's radio window does (Brief 2026-11-07)", GetUiObjective, SetUiObjective},
     {"ui.objectiveSince", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "seconds since the current objective changed (-1 never; the UPDATED pulse shows for 8 s) (Brief 2026-11-07)", GetUiObjectiveSince, NoSet},
@@ -660,6 +678,13 @@ const Field kFields[] = {
     {"input.hidden", nullptr, 0, T::Fn, 0, 0, false, "input", "Guard2 2026-11-24: 1 = the window is a tool window that never activates ([Dev] HideWindow=1): not in Alt+Tab / taskbar, kept at the bottom of the z-order", GetBg_hidden, NoSet},
     {"input.raisesBlocked", nullptr, 0, T::Fn, 0, 0, false, "input", "Guard2 2026-11-24: z-order changes of the window that were sent to the bottom instead (HideWindow=1)", GetBg_raisesBlocked, NoSet},
     {"input.hangReports", nullptr, 0, T::Fn, 0, 0, false, "input", "Guard2 2026-11-24: hang reports written (no frame for [Dev] HangReport s: crash\\<time>-hang.txt + .dmp)", GetBg_hangReports, NoSet},
+    {"d3d.hooked", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen16 2026-12-03: ID3D11Device methods hooked by d3d11hooks.cpp (one MinHook each; hdr16 / spike watch add layers)", GetD3_hooked, NoSet},
+    {"d3d.hookFailed", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen16 2026-12-03: device methods whose hook failed (LPC.log ERROR; their layers stay idle); should be 0", GetD3_hookFailed, NoSet},
+    {"d3d.tex2dLayers", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen16 2026-12-03: layers on CreateTexture2D (hdr16 + spike watch = 2)", GetD3_tex2dLayers, NoSet},
+    {"d3d.srvLayers", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen16 2026-12-03: layers on CreateShaderResourceView (hdr16 + spike watch = 2)", GetD3_srvLayers, NoSet},
+    {"hdr16.on", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen15 2026-12-03: 1 = [Display] HdrFloat16 layers are in (R11G11B10_FLOAT scene targets become R16G16B16A16_FLOAT)", GetH16_on, NoSet},
+    {"hdr16.textures", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen15 2026-12-03: textures created as R16G16B16A16_FLOAT instead of R11G11B10_FLOAT", GetH16_textures, NoSet},
+    {"hdr16.views", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen15 2026-12-03: SRV / RTV / UAV descs moved to R16G16B16A16_FLOAT with their texture", GetH16_views, NoSet},
     {"locks.healed", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: LP2 sound / resource locks a faulting guarded call left held and we gave back (each one would have frozen the game)", GetLk_healed, NoSet},
     {"locks.faults", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: exceptions caught in guarded LP2 sound / resource calls (lp1 voice / demo)", GetLk_faults, NoSet},
     {"locks.heldIdle", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: locks found still held by the game thread between frames (a leak from an unguarded path; LPC.log WARNING)", GetLk_heldIdle, NoSet},

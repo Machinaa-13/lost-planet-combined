@@ -33,6 +33,7 @@ Json ClothCommand(const std::vector<std::string>& args, const std::string& agent
 Json FxCommand(const std::vector<std::string>& args, const std::string& agent);  // Flake 2026-11-04: src\lp1\lp1_fx.cpp
 Json ZoneColorCommand(const std::vector<std::string>& args, const std::string& agent);
 Json SnowFeelCommand(const std::vector<std::string>& args, const std::string& agent);  // SnowFeel 2026-11-28: src\lp1\lp1_snowfeel.cpp
+Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agent);  // Fx3 2026-12-02: src\lp1\lp1_fxtwin.cpp
 Json VsModelCommand(const std::vector<std::string>& args, const std::string& agent);  // VsModel2 2026-11-26: src\lp1\lp1_vsmodels.cpp  // Geo 2026-11-26: src\lp1\lp1_zonecolor.cpp
 Json ClockCommand(const std::vector<std::string>& args, const std::string& agent, bool unsafe);  // Clock 2026-11-06: src\door\clock.cpp
 Json MemWatchCommand(const std::vector<std::string>& args);  // Crash 2026-11-28: src\door\memwatch.cpp (hardware data watchpoints)
@@ -203,9 +204,14 @@ Json Handle(const Json& req) {
         return submit(j);
     }
     if (cmd == "cheat") {  // cheat god|energy|notarget on|off (dev\cheats.cpp; notarget: Ghost 2026-11-06)
-        if (arg(0) != "god" && arg(0) != "energy" && arg(0) != "notarget") return Err("cheat god|energy|notarget on|off");
+        if (arg(0) != "god" && arg(0) != "energy" && arg(0) != "notarget") return Err("cheat god|energy|notarget on|off, cheat god lp1");
         Job j;
         std::string why;
+        // MissionDiff 2026-12-02: `cheat god lp1` = LP1's tour god (god + invulnerability timer: hits don't land)
+        if (arg(0) == "god" && Lower(arg(1)) == "lp1") {
+            if (!FieldWriteJob("cheat.godlp1", "1", false, j, &why)) return Err(why);
+            return submit(j);
+        }
         if (!FieldWriteJob("cheat." + arg(0), arg(1), false, j, &why)) return Err(why);
         return submit(j);
     }
@@ -323,6 +329,7 @@ Json Handle(const Json& req) {
     if (cmd == "fx") return FxCommand(args, agent);  // Flake 2026-11-04: LP1 effects (src\lp1\lp1_fx.cpp)
     if (cmd == "vsmodel") return VsModelCommand(args, agent);  // VsModel2 2026-11-26: LP1 VS models (src\lp1\lp1_vsmodels.cpp)
     if (cmd == "snowfeel") return SnowFeelCommand(args, agent);  // SnowFeel 2026-11-28: src\lp1\lp1_snowfeel.cpp
+    if (cmd == "fxtwin") return FxTwinCommand(args, agent);  // Fx3 2026-12-02: LP1 unit / weapon effects (src\lp1\lp1_fxtwin.cpp)
     if (cmd == "zonecolor") return ZoneColorCommand(args, agent);  // Geo 2026-11-26: LP1 zone effect colour (src\lp1\lp1_zonecolor.cpp)
     if (cmd == "lights") return LightsCommand(args, agent);  // Lumen2 2026-11-03: LP1 look (src\lp1\lp1_lights.cpp)
     if (cmd == "demofog") return DemoFogCommand(args, agent);  // Fog 2026-11-24: LP1 cut-scene fog (src\lp1\lp1_demofog.cpp)

@@ -64,6 +64,12 @@ bool Lp1SquadGrappleTo(int handle, const float target[3], float aimUpCm, const c
 // fired) and aims / fires / turns / advances only on these calls; it goes back to its mode 1 s after the last one.
 bool Lp1SquadHasTarget(int handle, int kind);                  // LP1 cond 0x60000034 n: a target of that kind (3 = Akrid) known
 bool Lp1SquadSelectTarget(int handle, int kind, float pos[3]); // LP1 cmd 0x60000025 n: pick it (nearest); pos = its position
+// Foes3 2026-12-04: LP1 think +0x38 = the unit cmd 0x60000025 put there, kept until it dies (conditions 0x6000001C /
+// 1E / 1F test it). false = none (never picked, or dead): pos untouched
+bool Lp1SquadThinkTarget(int handle, float pos[3]);
+// Foes3 2026-12-04: a squad VS hit hard (the Green Eye's foot shapes): LP1's hit reaction (3, 3) and its push away
+// from `from` (LP1n: 17 m in ~2 s); VsFightFrame waits for it
+bool Lp1SquadVsKnock(int handle, const float from[3]);
 bool Lp1SquadAimAt(int handle, float upCm, float aim[3]);      // LP1 NPC cmd 3 n: aim at the target + n cm (aim = that point)
 bool Lp1SquadFire(int handle, int slot);                       // LP1 cmd 0x60000021 n: fire weapon slot n this frame
 bool Lp1SquadAdvance(int handle, int how);                     // LP1 act 0x7800 (2 run) / 0x7200 (1 walk) on the target; 0 = stand
@@ -77,4 +83,5 @@ void Lp1SquadInstall();                                   // from Lp1MissionInst
 std::string Lp1SquadPrefix(const std::string& stage);     // from Lp1MissionPrefix: "lpc\redirect_squad_s223.txt" or ""
 namespace door { struct Json; }
 door::Json Lp1SquadJson();                                // door "mission squad" (any thread)
+door::Json Lp1SquadShotsJson(unsigned since);             // Foes3: door "mission squad shots [since N]" (any thread)
 bool Lp1SquadCommandNow(const std::string& line, std::string* what, std::string* why);  // door jobs (game thread)

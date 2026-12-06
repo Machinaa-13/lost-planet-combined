@@ -27,6 +27,7 @@
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include "lp1_leadermot.h"  // Leader 2026-11-26: the leader's LP1 gestures (door "squad gesture")
 #include "lp1_demo.h"       // Squad7 2026-11-28: the squad driver waits while an LP1 cut-scene plays
+#include "../liveunit.h"     // Foes3 2026-12-04: the think target (LP1 think +0x38)
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -207,6 +208,13 @@ struct Member {
     bool pathTried = false;
     int replans = 0;
     double lastShotAt = 0;                   // Squad3 2026-11-24: its last shot that went out (damage scale)
+    double knockUntil = 0;                   // Foes3 2026-12-04: a VS hit reaction (Lp1SquadVsKnock) runs until then
+    float knockDir[2] = {};                  // its push direction (x, z) and speed (cm/s, decays)
+    float knockSpeed = 0.f;
+    LiveUnit thinkTgt;                       // Foes3 2026-12-04: LP1 think +0x38 (cmd 0x60000025 sets it; it lasts until it dies)
+    u8* velTgt = nullptr;                    // Foes3: the fight target's last position / time (its velocity, shot log, lead)
+    float velPos[3] = {}, tgtVel[3] = {};
+    double velAt = 0;
     double jumpUntil = 0;                    // Squad3 2026-11-24: an LP1 ACT 0x0400 jump under way: the driver only steers
     int vsLeg = 0;                           // Squad3 2026-11-24: the squad VS's LP1 route (VsFrame)
     bool vsMoving = false;
@@ -244,6 +252,11 @@ std::string g_stage, g_prefixStage;
 bool g_active;                 // the squad ObjSet was loaded for this stage
 double g_lastScan;
 std::vector<std::string> g_events;  // last few, for the door
+// Foes3 2026-12-04: every squad round that left a gun (door "mission squad shots [since N]"): who, at what, from where,
+// the aim point and the target's velocity, to pair with lp1_tough's dmglog (s223 Trilid kills, parity s223-EN16)
+struct ShotRec { unsigned seq; double t; int id; DWORD cls; float from[3], tgt[3], vel[3], aim[3]; char unit[12]; };
+std::vector<ShotRec> g_shotLog;
+unsigned g_shotSeq;
 
 void Event(const char* fmt, ...) {
     char b[400];
@@ -421,10 +434,54 @@ bool OutOfView(u8* u) {
 }
 bool Teleport(Member& m, const float to[3], float yawDeg);
 // the last resort: stuck for SquadFallbackSeconds and out of your view -> put at `to`. true = done
+// Map223 2026-12-02 (Squad12 SQ23): a shut uOm8317 door between a member and its goal. LP1's group-100 route runners
+// stop at x 8216 in front of the mode-1 door (8125, 1857, -60641) once it has shut behind you and stay there (act
+// 0x1400); ours were blocked by it too, then the out-of-view fallback put them past it onto the top catwalks. A door is
+// shut when its base (unit y) is below the member's head height (raised doors hang 5 m up); s223's mode-1 doors only
+// (the scripted lock / street doors open on the squad's own script); "between" = the xz segment
+// member -> goal passes within 2.5 m of it. Our members also walked straight through a shut door (LP2's door collision
+// doesn't stop them; no "blocked"): a member that comes within 1.1 m of a shut door on its way stops there and holds
+// (LP1: x 8216, 0.9 m short of the door's centre). [LP1Test] SquadDoorHold=1 (0 = through it, as before).
+int g_doorHold = 1;
+bool ShutDoorBetween(const float p[3], const float to[3], float door[3], float within = 1e9f) {
+    bool hit = false;
+    for (int line = 0; line < 48 && !hit; line++)
+        EachOnLine(line, [&](u8* u) {
+            DWORD vt = 0;
+            float d[3];
+            if (!Rd(u, &vt) || vt != 0x0156C2A8 || !Alive(u) || !Rd(u + 0x30, &d[0]) || !Rd(u + 0x34, &d[1]) || !Rd(u + 0x38, &d[2]))
+                return true;
+            if (d[1] > p[1] + 200.f || d[1] < p[1] - 300.f) return true;   // raised (open) or on another floor
+            // only s223's four mode-1 doors (LP1 records: they hang 5 m up from the load and slam shut behind you; LP1's
+            // route runners wait at 8125's). The scripted doors (the walkway lock 14/0, the street door 14/1) open on the
+            // squad's own script: our members' scripted routes there are left as they were.
+            static const float kMode1[4][2] = {{6365, -55432}, {8125, -60641}, {6512, -60479}, {1085, -55435}};
+            bool mode1 = false;
+            for (auto& k : kMode1) if (fabsf(d[0] - k[0]) < 60.f && fabsf(d[2] - k[1]) < 60.f) mode1 = true;
+            if (!mode1) return true;
+            float sx = to[0] - p[0], sz = to[2] - p[2], L2 = sx * sx + sz * sz;
+            float t = L2 > 1.f ? ((d[0] - p[0]) * sx + (d[2] - p[2]) * sz) / L2 : 0.f;
+            t = t < 0.f ? 0.f : t > 1.f ? 1.f : t;
+            float qx = p[0] + sx * t - d[0], qz = p[2] + sz * t - d[2];
+            float mx = d[0] - p[0], mz = d[2] - p[2];
+            if (qx * qx + qz * qz < 250.f * 250.f && t > 0.f && mx * mx + mz * mz < within * within) {
+                memcpy(door, d, sizeof(d)); hit = true; return false;
+            }
+            return true;
+        });
+    return hit;
+}
 bool Fallback(Member& m, const float to[3], double now, const char* why) {
     if (g_stuckTp != 1 || !m.stuckSince || now - m.stuckSince < g_fallbackSec || !OutOfView(m.unit)) return false;
     float p[3] = {};
     Pos(m.unit, p);
+    float door[3];
+    if (g_doorHold && !m.vs && ShutDoorBetween(p, to, door)) {   // Map223 2026-12-02: LP1 waits in front of a shut door
+        Event("member #%d stuck %.0f cm short (%s): a shut door at %.0f %.0f %.0f is in the way: no teleport (LP1 waits)",
+              m.recordId, Dist3(p, to), why, door[0], door[1], door[2]);
+        m.stuckSince = 0;   // no teleport through it; the goal stays (the door may open: it goes on then)
+        return false;
+    }
     g_fallbacks++;
     Event("FALLBACK %u: %s #%d stuck %.1f s %.0f cm short (%s), out of view: put at %.0f %.0f %.0f", g_fallbacks,
           m.vs ? "VS" : "member", m.recordId, now - m.stuckSince, Dist3(p, to), why, to[0], to[1], to[2]);
@@ -592,6 +649,41 @@ u8* FindAkrid(const float p[3], float within) {
         });
     return best;
 }
+// Foes2 2026-12-03: LP1's own Akrid search for a trooper (cThink cmd 0x60000027 kind 3 = LP1 0x007110A0): the nearest
+// live Akrid with no distance cap that is drawn and in the camera's view (cUnit +4 bits 0x800 and 0x4000, LP2's same
+// 0x4800) and that the trooper can see (LP1 0x0070EA60 = LP2 uCharacterBase::canSee 0x009C4790, thiscall searcher,
+// (target, searcher +0xD7C bit 1, 0), RET 0xC). FindAkrid's nearest-within-60-m made every member pick the same Akrid,
+// seen or not (s223 group 30: ours 6 hits per Trilid kill, LP1 1.5; LP1 hitlog: all Trilid kills are squad rounds).
+// Default OFF: with it on, ours' s223 tours broke the tutorial flow in 3 of 5 runs (troopers saw no Akrid on screen:
+// 13/5 or the 14/x flags never set, group 30 never woke); LP1's tour camera / view bit need checking first (Foes2).
+float g_knockSpeed = 1900.f, g_knockDecay = 1.4f, g_knockSeconds = 2.0f;   // Foes3: [LP1Test] SquadVsKnockSpeed / Decay / Seconds
+int g_akridSight = 0;   // [LP1Test] SquadAkridSight (0 = FindAkrid's nearest within 60 m)
+using CanSee_t = uint8_t(__fastcall*)(u8* me, void* edx, u8* tgt, DWORD flag, DWORD mode);
+bool CanSee(u8* me, u8* tgt) {
+    DWORD f = 0;
+    Rd(me + 0xD7C, &f);
+    Lp2LockSnap snap;
+    __try { return ((CanSee_t)0x009C4790)(me, nullptr, tgt, (f >> 1) & 1, 0) != 0; }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_squad.cpp CanSee")) { return false; }
+}
+u8* FindAkridLp1(u8* me, const float p[3]) {
+    u8* best = nullptr;
+    float bd = 3.0e38f;
+    for (int line = 0; line < 48; line++)
+        EachOnLine(line, [&](u8* u) {
+            u8 cat = 0;
+            DWORD fl = 0;
+            float q[3];
+            if (u != me && Rd(u + 0x1F, &cat) && cat == 3 && Rd(u + 4, &fl) && (fl & 7) == 2 && (fl & 0x4800) == 0x4800 &&
+                AliveChar(u) && !Dormant(u) && Pos(u, q)) {
+                float d = Dist3(p, q);
+                if (d < bd && CanSee(me, u)) { bd = d; best = u; }
+            }
+            return true;
+        });
+    return best;
+}
+u8* SquadAkrid(u8* me, const float p[3]) { return g_akridSight ? FindAkridLp1(me, p) : FindAkrid(p, 6000.f); }
 bool FightActive(const Member& m, double now) { return m.fightTgt && now < m.fightUntil && AliveChar(m.fightTgt); }
 float g_fireCycle = 0.109f;   // Squad7 2026-11-28: [LP1Test] SquadFireCycle (s, game time; 0 = every fire call)
 // one frame of a member's fight; false = not fighting (the mode logic runs)
@@ -611,6 +703,13 @@ bool FightFrame(Member& m, float dt, double now) {
     float p[3], t[3];
     if (!Pos(m.unit, p) || !Pos(m.fightTgt, t)) return false;
     PauseBrain(m);   // LP2's brain held the target and never fired; it would also rewrite the aim every frame
+    if (m.velTgt != m.fightTgt || now - m.velAt > 0.5) {
+        m.velTgt = m.fightTgt; memcpy(m.velPos, t, 12); m.velAt = now; memset(m.tgtVel, 0, 12);
+    } else if (now - m.velAt >= 0.03) {
+        float k = (float)(1.0 / (now - m.velAt));
+        for (int i = 0; i < 3; i++) m.tgtVel[i] = (t[i] - m.velPos[i]) * k;
+        memcpy(m.velPos, t, 12); m.velAt = now;
+    }
     if (!m.fightLogged) {
         m.fightLogged = true;
         DWORD cls = 0;
@@ -648,7 +747,16 @@ bool FightFrame(Member& m, float dt, double now) {
         if (g_fireCycle > 0.f && m.lastShotAt && now - m.lastShotAt < g_fireCycle - 0.004) { m.fireSkips++; m.fireSlot = -1; return true; }
         if (m.pausedThink && SafeFire(m.pausedThink, m.unit, m.fireSlot)) {
             Rd(m.unit + 0x1643, &after);
-            if (after & (1 << (m.fireSlot & 7))) { m.shots++; m.lastShotAt = now; }
+            if (after & (1 << (m.fireSlot & 7))) {
+                m.shots++; m.lastShotAt = now;
+                ShotRec r = {};
+                r.seq = ++g_shotSeq; r.t = now; r.id = m.recordId;
+                Rd(m.fightTgt + 0x1C, &r.cls);
+                memcpy(r.from, p, 12); memcpy(r.tgt, t, 12); memcpy(r.vel, m.tgtVel, 12); memcpy(r.aim, aim, 12);
+                _snprintf_s(r.unit, _TRUNCATE, "%p", m.fightTgt);
+                g_shotLog.push_back(r);
+                if (g_shotLog.size() > 4000) g_shotLog.erase(g_shotLog.begin(), g_shotLog.begin() + 1000);
+            }
         }
         m.fireSlot = -1;
     }
@@ -717,6 +825,13 @@ bool VsFightFrame(Member& m, float dt, double now) {
     if (!g_vsFight || (m.recordId != 5 && m.recordId != 7)) return false;
     float p[3];
     if (!Pos(m.unit, p)) return false;
+    if (now < m.knockUntil) {   // Foes3: LP1's (3, 3) push after a heavy hit; the fight program waits for it
+        float sp = m.knockSpeed * dt;
+        m.knockSpeed *= expf(-dt * g_knockDecay);
+        if (sp > 0.f) { Wr(m.unit + 0x30, p[0] + m.knockDir[0] * sp); Wr(m.unit + 0x38, p[2] + m.knockDir[1] * sp); }
+        m.vsMoving = false;
+        return true;
+    }
     u8* tgt = FindAkrid(p, 10000.f);
     if (!m.vf) {
         m.vf = true; m.vfStep = 0; m.vfPhase = 0; m.vfUntil = 0; m.vsMoving = false;
@@ -1228,6 +1343,36 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     Pos(m.unit, p);
     switch (m.mode) {
     case kLp1SquadMove: {
+        float shut[3];
+        const float* nextPt = m.pathI < m.path.size() ? m.path[m.pathI].p : m.goal;
+        if (g_doorHold && !m.vs && (ShutDoorBetween(p, nextPt, shut, 110.f) || ShutDoorBetween(p, m.goal, shut, 110.f))) {   // Map223 2026-12-02: LP1 stops at a shut door
+            // waits there, its goal kept: when the door opens (the street door at 14/1) it walks on
+            static std::map<int, double> s_doorLog;   // one line per member per 10 s
+            double& last = s_doorLog[m.recordId];
+            if (now - last > 10.0) {
+                bool first = last == 0 || now - last > 60.0;
+                last = now;
+                Event("member #%d at a shut door (%.0f %.0f %.0f) %.0f cm short of its goal: waits (LP1)", m.recordId,
+                      shut[0], shut[1], shut[2], Dist3(p, m.goal));
+                // LP1's runners stand side by side in front of the door (z -60571 / -60634 / -60698: 64 cm apart);
+                // ours all reached the same funnel point. The 2nd / 3rd ... to arrive steps aside along the door,
+                // alternating sides, only out of your view (no visible jump).
+                static std::map<long long, int> s_atDoor;   // door (area instance, x, z) -> members that arrived
+                long long key = ((long long)AreaExitCount() << 40) ^ ((long long)(int)shut[0] << 20) ^ (long long)(int)shut[2];
+                int k = first ? s_atDoor[key]++ : -1;
+                float dx = shut[0] - p[0], dz = shut[2] - p[2], L = sqrtf(dx * dx + dz * dz);
+                if (k > 0 && L > 1.f && OutOfView(m.unit)) {
+                    float side = (k % 2 ? 1.f : -1.f) * 64.f * (float)((k + 1) / 2);
+                    float to[3] = {p[0] - dz / L * side, p[1], p[2] + dx / L * side};
+                    Teleport(m, to, YawOf(m.unit));
+                    Event("member #%d steps %.0f cm aside at the door (LP1's line-up)", m.recordId, side);
+                }
+            }
+            if (m.driving) SafeReq(m.unit, 0, 0);
+            m.lastProgress = 0;
+            m.stuckSince = 0;
+            break;
+        }
         int r = DriveStep(m, dt, now);
         if ((r == 2 || r == 3) && WantsAnchor(m, p, m.goal, now) && TryAnchor(m, m.goal, now)) break;   // Squad2 2026-11-08: r 3 = at a spot
         if (r == 2 && Fallback(m, m.goal, now, "scripted move")) r = 1;   // Squad3 2026-11-24: the last resort
@@ -1364,6 +1509,7 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
     g_side = GetPrivateProfileIntW(L"LP1Test", L"SquadSide", g_side, ini.c_str());
     g_drive = GetPrivateProfileIntW(L"LP1Test", L"SquadDrive", g_drive, ini.c_str());
     g_stuckTp = GetPrivateProfileIntW(L"LP1Test", L"SquadStuckTeleport", g_stuckTp, ini.c_str());
+    g_doorHold = GetPrivateProfileIntW(L"LP1Test", L"SquadDoorHold", 1, ini.c_str());   // Map223 2026-12-02
     g_sqGameClock = GetPrivateProfileIntW(L"LP1Test", L"SquadGameClock", 1, ini.c_str()) != 0;   // Squad6 2026-11-26
     g_nav = GetPrivateProfileIntW(L"LP1Test", L"SquadNav", g_nav, ini.c_str());   // Squad3 2026-11-24
     g_vsRoute = GetPrivateProfileIntW(L"LP1Test", L"SquadVsRoute", g_vsRoute, ini.c_str());   // Squad3 2026-11-24
@@ -1717,19 +1863,54 @@ bool Lp1SquadHasTarget(int h, int kind) {
     Member* m = Fighter(h);
     float p[3];
     if (!m || kind != 3 || !Pos(m->unit, p)) return false;
-    return (m->fightTgt && AliveChar(m->fightTgt)) || FindAkrid(p, 6000.f) != nullptr;
+    return (m->fightTgt && AliveChar(m->fightTgt)) || SquadAkrid(m->unit, p) != nullptr;   // Foes2: LP1's search
 }
 bool Lp1SquadSelectTarget(int h, int kind, float pos[3]) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Member* m = Fighter(h);
     float p[3];
     if (!m || kind != 3 || !Pos(m->unit, p)) return false;
-    u8* t = FindAkrid(p, 6000.f);
+    u8* t = SquadAkrid(m->unit, p);   // Foes2 2026-12-03: LP1's search (on screen, seen)
     if (!t) return false;
     if (m->mode == kLp1SquadMove) { ResumeBrain(*m); m->mode = kLp1SquadHold; Pos(m->unit, m->goal); }
     m->fightTgt = t;
+    m->thinkTgt.set(t);
     m->fightUntil = Now() + 1.0;
     if (pos) Pos(t, pos);
+    return true;
+}
+// Foes3 2026-12-04 (s223 Trilid kills, parity s223-EN16): LP1's cThink conditions 0x6000001C / 1E / 1F test think +0x38,
+// the unit cmd 0x60000025 (LP1 0x006C5570) put there, not the nearest enemy (Script3's reading: Nearest 60 m). LP1n
+// (Frida lp1_shottrace + hitlog, Foes3 run md_a): after its Trilid dies the fight loop 0x00C73580 finds +0x38 empty,
+// so "IF 6000001C 1388 BREAK" doesn't break: the member stands, fires its 4 rounds and picks the next Akrid ~3.3 s later.
+// Ours broke out to the patrol walk (another Trilid was within 50 m) and fought again ~6 s later. [LP1Test] SquadThinkTarget=1.
+bool Lp1SquadThinkTarget(int h, float pos[3]) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Member* m = g_active ? At(h) : nullptr;
+    if (!m) return false;
+    u8* t = m->thinkTgt.getQuick();
+    if (!t || !AliveChar(t)) { m->thinkTgt.clear(); return false; }
+    return Pos(t, pos);
+}
+// Foes3 2026-12-04 (parity s223-SQ23): LP1n, s223 ending tour (work\scratch\foes3\end_b_lp1_vs.json, sampled every
+// 0.15 s after 13/26): the Green Eye's foot shape hit (3500, entry 6) puts the squad uVs04 into act (3, 3) and it goes
+// 17 m away from the Green Eye in ~2 s (3179 -51217 -> 3384 -49944), then its fight program goes on. LP2's uVs04 has
+// the same act (3, 3), but asked for by us (no hit record) it slides ~3.7 m: so the act plays and we push the body away
+// from the hit at [LP1Test] SquadVsKnockSpeed (1900 cm/s) decaying by SquadVsKnockDecay (1.4 / s): ~13 m in 2 s (LP1 12.9 m in the 2 s sampled, 16.5 m by the next 3 s snapshot).
+bool Lp1SquadVsKnock(int h, const float from[3]) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Member* m = g_active ? At(h) : nullptr;
+    float p[3];
+    if (!m || !m->vs || !Present(*m) || !Pos(m->unit, p) || g_knockSpeed <= 0.f) return false;
+    float dx = p[0] - from[0], dz = p[2] - from[2], d = sqrtf(dx * dx + dz * dz);
+    if (d < 1.f) { dx = 0.f; dz = 1.f; d = 1.f; }
+    m->knockDir[0] = dx / d; m->knockDir[1] = dz / d;
+    m->knockSpeed = g_knockSpeed;
+    m->knockUntil = Now() + g_knockSeconds;
+    SafeEuler(m->unit, atan2f(-dx, -dz));   // facing the hit: (3, 3) throws it backwards
+    SafeReq(m->unit, 3, 3);
+    Event("VS #%d: knocked by a hit from %.0f %.0f %.0f: LP1's act (3, 3), pushed away for %.1f s", m->recordId, from[0], from[1],
+          from[2], g_knockSeconds);
     return true;
 }
 bool Lp1SquadAimAt(int h, float up, float aim[3]) {
@@ -1823,6 +2004,10 @@ void Lp1SquadInstall() {
     g_followNear = IniF(L"SquadFollowNear", g_followNear);
     g_catchUp = IniF(L"SquadCatchUp", g_catchUp);
     g_aimCap = IniF(L"SquadAimCap", g_aimCap);   // Squad3 2026-11-24
+    g_akridSight = (int)IniF(L"SquadAkridSight", (float)g_akridSight);
+    g_knockSpeed = IniF(L"SquadVsKnockSpeed", g_knockSpeed);   // Foes3 2026-12-04
+    g_knockDecay = IniF(L"SquadVsKnockDecay", g_knockDecay);
+    g_knockSeconds = IniF(L"SquadVsKnockSeconds", g_knockSeconds);   // Foes2 2026-12-03
     g_dmgScale = IniF(L"SquadDamageScale", g_dmgScale);   // Squad3 2026-11-24
     g_dmgLp1 = (int)IniF(L"SquadDamage", (float)g_dmgLp1);   // Squad4 2026-11-24: LP1's rounds (see FightDamage)
     g_roundLp1 = IniF(L"SquadRoundLp1", g_roundLp1);
@@ -1898,6 +2083,28 @@ Json Lp1SquadJson() {
     Json ev = Json::Array();
     for (auto& e : g_events) ev.a.push_back(Json(e));
     o["events"] = ev;
+    return o;
+}
+
+// Foes3 2026-12-04: door "mission squad shots [since N]": the squad's rounds after shot N (oldest first, at most 500)
+Json Lp1SquadShotsJson(unsigned since) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Json o = Json::Object();
+    o["ok"] = true;
+    o["next"] = (double)g_shotSeq;
+    Json arr = Json::Array();
+    auto v3 = [](const float* f) { Json a = Json::Array(); for (int i = 0; i < 3; i++) a.a.push_back(Json((double)(int)f[i])); return a; };
+    for (auto& r : g_shotLog) {
+        if (r.seq <= since) continue;
+        if (arr.a.size() >= 500) break;
+        Json e = Json::Object();
+        char b[16];
+        e["seq"] = (double)r.seq; e["t"] = r.t; e["id"] = r.id;
+        _snprintf_s(b, _TRUNCATE, "0x%08X", r.cls); e["cls"] = b;
+        e["unit"] = r.unit; e["from"] = v3(r.from); e["tgt"] = v3(r.tgt); e["vel"] = v3(r.vel); e["aim"] = v3(r.aim);
+        arr.a.push_back(e);
+    }
+    o["shots"] = arr;
     return o;
 }
 

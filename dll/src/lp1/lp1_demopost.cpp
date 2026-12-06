@@ -23,6 +23,10 @@
 //     width), mAlpha). LP1 sets only gXfBlurStart = mBlurStart + mBlurWidth here (gXfBlurWidth keeps the radial
 //     blur's last value, 0 after its key 0): one zoom step per tick. A filter not drawn the tick before starts from
 //     the frame; mReset = alpha 0 for that tick.
+//   VolumeNoise (Cine10 2026-12-03; LP1 0x0058BFF0 / update 0x0058D020, PS 0x79e0): d22x01's grey-green haze, lerp to
+//     mColor by fbm(view ray) x ease(depth) x alpha. The depth is LP2's scene depth target: LP2 unbinds it before
+//     Present and it has no shader-resource bind, so OMSetRenderTargets is watched while a vn pass is wanted and the
+//     last back-buffer-sized depth target is copied into a sampleable texture each Present (DepthSource).
 // The accumulating / random parts (feedback history, noise offsets, shocks) advance once per demo frame (1/30 s, LP1's
 // timeline rate), so the look doesn't depend on our frame rate; paused = frozen.
 // A pass LP1 draws before its level correct (its priority below the demo's uLevelCorrectFilter: d22x06's HSV 20 < 32)
@@ -30,7 +34,8 @@
 //
 // Data: nativePC\lpc\demo\<demo>\lp1_post.txt (work\lp1-port\lp1_demo_post.py; line formats there). No file = nothing.
 // LPC.ini [LP1Test] DemoPost=1 (0 = off: LP2's own TV noise / radial blur draw as before), DemoPostTV / DemoPostHSV /
-// DemoPostCS / DemoPostRB / DemoPostFB = 1 (each pass alone; door: demopost tune <pass> 0|1).
+// DemoPostCS / DemoPostRB / DemoPostFB / DemoPostHZ / DemoPostVN = 1 (each pass alone; door: demopost tune <pass> 0|1;
+// vn debug: demopost tune vndebug 1 draws the depth term, vnrev 1 reads LP2's depth as reversed Z).
 // Door: demopost [status] | tune <cs|tv|hsv|rb|fb|on> <0|1> | reload
 #include "../door/door_internal.h"
 #include "../lpc.h"
@@ -50,8 +55,8 @@ using door::Json;
 
 namespace {
 
-enum Kind { kCS, kTV, kHSV, kRB, kFB, kLC, kHZ, kKinds };   // kLC: LP1's level correct (only demos with a pass before it)
-const char* kKindName[kKinds] = {"cs", "tv", "hsv", "rb", "fb", "lcg", "hz"};
+enum Kind { kCS, kTV, kHSV, kRB, kFB, kLC, kHZ, kVN, kKinds };   // kLC: LP1's level correct (only demos with a pass before it)
+const char* kKindName[kKinds] = {"cs", "tv", "hsv", "rb", "fb", "lcg", "hz", "vn"};
 constexpr int kMaxV = 17;
 
 struct Key { float f; int lerp; int on; float v[kMaxV]; };
@@ -62,12 +67,13 @@ struct DemoPost { bool loaded = false, ownsGrade = false; int lcPrio = -1; std::
 struct Pass {
     Kind kind; int idx; int prio;
     float v[kMaxV];
+    float x[16];   // Cine10: per-pass extras (vn: noise offset xyz, camera right / up / back, near, far)
 };
 
 std::mutex g_m;
 std::map<std::string, DemoPost> g_demos;
 int g_on = 1;
-int g_passOn[kKinds] = {1, 1, 1, 1, 1, 1, 1};
+int g_passOn[kKinds] = {1, 1, 1, 1, 1, 1, 1, 1};
 std::vector<Pass> g_passes;        // under g_m
 std::string g_demo;                // under g_m
 float g_frame = -1.f;
@@ -214,6 +220,61 @@ void HazeTick(const float* v) {
     g_hazeShift[1] = (b * 2.f - 1.f) * v[1];
 }
 
+// Cine10 2026-12-03: LP1 uVolumeNoiseFilter (d22x01's green noise haze). Update uFilter::vfunc_06 0x0058D020: offset
+// (+0x30) += (eye - last eye) x 0.00078125 x mMoveScale x dt + mDirection x mSpeed x dt, each component wrapped to
+// -1..1 (> 1 -> -1, < -1 -> 1). Draw 0x0058BFF0 / PS 0x79e0: ray = ViewI (u, -v, -1) (uv 0..1 from the top left, not
+// centred); fbm = 0.5 / 0.25 / 0.125 / 0.0625 x VolumeNoise(ray x mTexScale x 1 / 2 / 4 / 8 + offset); amount =
+// max(fbm + mBias, 0) x ease(depth) x mColor.a; out = lerp(frame, mColor.rgb, amount). ease = Bezier(0, e.x, e.y, 1) at
+// t = 0.5 + 0.5 x (depth below mDepthCenter: -(c - d) / c, above: (d - c) / (1 - c)), d = the hardware depth (LP1's
+// noise fog PS 0xc010 reconstructs world positions from the same kind of texture through ViewProjI).
+float g_vnOfs[3], g_vnEye[3];
+bool g_vnEyeSet = false;
+float g_vnCam[12];                 // right, up, back (world), near, far, (unused)
+bool g_vnCamOk = false;
+int g_vnDebug = 0;                 // door demopost tune vndebug 1: draw LP1's depth term (grey) instead
+int g_vnRev = 0;                   // door demopost tune vnrev 1: LP2's depth read as reversed Z
+unsigned g_vnDepthSrc = 0;         // 0 none (ease = 1), 1 LP2's depth (standard), 2 (reversed): Present thread
+char g_vnDepthInfo[200] = "";      // what was bound at Present (door status; Present thread writes, a torn read is harmless)
+
+constexpr uintptr_t kSCamera = 0x018D0CDC;   // g_sCamera; viewport camera = *(sCamera + 0x34)
+bool ReadCamRaw(float* pos, float* up, float* tgt, float* nf) {   // no C++ objects (__try)
+    __try {
+        BYTE* s = *(BYTE**)kSCamera;
+        if (!s) return false;
+        BYTE* c = *(BYTE**)(s + 0x34);
+        if (!c) return false;
+        memcpy(pos, c + 0x40, 12); memcpy(up, c + 0x50, 12); memcpy(tgt, c + 0x60, 12);
+        nf[0] = *(float*)(c + 0x28); nf[1] = *(float*)(c + 0x24);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+void Norm(float* v) { float l = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); if (l > 1e-6f) { v[0] /= l; v[1] /= l; v[2] /= l; } }
+void Cross(const float* a, const float* b, float* o) {
+    o[0] = a[1] * b[2] - a[2] * b[1]; o[1] = a[2] * b[0] - a[0] * b[2]; o[2] = a[0] * b[1] - a[1] * b[0];
+}
+// the viewport camera's axes (MT is right-handed: the camera looks down -back), eye for LP1's move term
+bool VnCamera(float* eye) {
+    float pos[3], up[3], tgt[3], nf[2];
+    if (!ReadCamRaw(pos, up, tgt, nf)) return false;
+    float back[3] = {pos[0] - tgt[0], pos[1] - tgt[1], pos[2] - tgt[2]}, right[3], up2[3];
+    Norm(back); Cross(up, back, right); Norm(right); Cross(back, right, up2);
+    if (!(fabsf(right[0]) + fabsf(right[1]) + fabsf(right[2]) > 0.5f)) return false;
+    for (int i = 0; i < 3; i++) { g_vnCam[i] = right[i]; g_vnCam[3 + i] = up2[i]; g_vnCam[6 + i] = back[i]; eye[i] = pos[i]; }
+    g_vnCam[9] = nf[0] > 0.f ? nf[0] : 16.f; g_vnCam[10] = nf[1] > nf[0] ? nf[1] : 4000000.f;
+    return true;
+}
+void VnTick(const float* v) {   // v: r g b a texScale bias easeX easeY depthCenter dirx diry dirz speed moveScale
+    float eye[3];
+    bool cam = VnCamera(eye);
+    for (int c = 0; c < 3; c++) {
+        if (cam && g_vnEyeSet) g_vnOfs[c] += (eye[c] - g_vnEye[c]) * 0.00078125f * v[13];
+        g_vnOfs[c] += v[9 + c] * v[12];
+        if (g_vnOfs[c] > 1.f) g_vnOfs[c] = -1.f;
+        if (g_vnOfs[c] < -1.f) g_vnOfs[c] = 1.f;
+    }
+    if (cam) { memcpy(g_vnEye, eye, sizeof eye); g_vnEyeSet = true; }
+}
+
 // game thread (Lp1DemoFrame): the passes for the frames drawn until the next call
 void Compute() {
     char name[64] = {};
@@ -227,7 +288,7 @@ void Compute() {
     if (!g_on || !playing) { g_demo.clear(); g_frame = -1.f; g_tick = -1; return; }
     DemoPost& d = g_demos[name];
     if (!d.loaded) Load(name, d);
-    if (g_demo != name) { g_demo = name; g_tick = -1; }
+    if (g_demo != name) { g_demo = name; g_tick = -1; memset(g_vnOfs, 0, sizeof g_vnOfs); g_vnEyeSet = false; }
     g_ownsGrade = d.ownsGrade && g_passOn[kLC];
     g_frame = fr;
     int tick = (int)floorf(fr);
@@ -241,7 +302,9 @@ void Compute() {
         // LP1 draws this one before its level correct (d22x06's HSV 20 < 32): ours would come after our grade, the
         // wrong order (measured: d22x06 f265 blue - red 14.6 -> 5.3, LP1 21.5), so it is left out
         if (!d.ownsGrade && d.lcPrio >= 0 && f.prio < d.lcPrio) continue;
-        if (!g_passOn[f.kind] || !Eval(f.keys, fr, &k) || !k.on) continue;
+        if (!g_passOn[f.kind] || !Eval(f.keys, fr, &k)) continue;
+        if (f.kind == kVN && step) VnTick(k.v);   // Cine10: LP1's update runs while the filter moves, drawn or not
+        if (!k.on) continue;
         if (f.kind == kTV && step) {
             TvTick(k.v);
             // blank scan (LP1 uTVNoiseFilter 0x00587630 / 0x00587AC0 second draw): a black band mBlankSize px high (LP1
@@ -254,8 +317,15 @@ void Compute() {
             }
         }
         if (f.kind == kHZ && step) HazeTick(k.v);
-        Pass p{f.kind, f.idx, f.prio, {}};
+        Pass p{f.kind, f.idx, f.prio, {}, {}};
         memcpy(p.v, k.v, sizeof p.v);
+        if (f.kind == kVN) {   // Cine10: this frame's camera (it moves every frame, the offset once a tick)
+            float eye[3];
+            g_vnCamOk = VnCamera(eye);
+            if (!g_vnCamOk) continue;
+            memcpy(p.x, g_vnOfs, sizeof g_vnOfs);
+            memcpy(p.x + 3, g_vnCam, 11 * sizeof(float));
+        }
         g_passes.push_back(p);
     }
 }
@@ -358,6 +428,34 @@ float4 ps_fb(VO i) : SV_Target {
     float4 c = tScene.Sample(sPoint, i.uv);
     return float4(lerp(c.rgb, acc * 0.0625, p1.x), c.a);
 }
+// Cine10: LP1 XfFilter 0x79e0 (uVolumeNoiseFilter). p0 = colour, p1 = (offset xyz, texScale), p2 = (bias, ease xy, depth
+// centre), p3 / p4 / p5 = camera right / up / back (world) with w = near, far, depth mode (0 none: ease at depth 1;
+// 1 LP2 depth standard, 2 reversed); tVol = VolumeNoise 32^3 (linear, wrap), tDepth = LP2's scene depth
+Texture3D tVol : register(t2);
+Texture2D tDepth : register(t3);
+SamplerState sVol : register(s3);
+float4 ps_vn(VO i) : SV_Target {
+    float3 dir = i.uv.x * p3.xyz - i.uv.y * p4.xyz - p5.xyz;
+    float3 d = dir * p1.w;
+    float n = tVol.Sample(sVol, d + p1.xyz).x * 0.5 + tVol.Sample(sVol, d * 2 + p1.xyz).x * 0.25 +
+              tVol.Sample(sVol, d * 4 + p1.xyz).x * 0.125 + tVol.Sample(sVol, d * 8 + p1.xyz).x * 0.0625;
+    n = max(n + p2.x, 0);
+    float dl = 1;   // LP1's hardware depth of this pixel (no depth: far)
+    bool dbg = p5.w > 3.5;
+    float mode = dbg ? p5.w - 4 : p5.w;
+    if (mode > 0.5) {
+        float zb = tDepth.Sample(sPoint, i.uv).x, nr = p3.w, fr = p4.w;
+        float z = mode < 1.5 ? nr * fr / max(fr - zb * (fr - nr), 1e-3) : nr * fr / max(nr + zb * (fr - nr), 1e-3);
+        dl = saturate((1 - nr / max(z, nr)) * fr / (fr - nr));
+    }
+    float c = p2.w;
+    float s = dl < c ? clamp(-(c - dl) / max(c, 1e-4), -1, 0) : saturate((dl - c) / max(1 - c, 1e-4));
+    float t = 0.5 * s + 0.5;
+    float w = 3 * t * (1 - t) * (1 - t) * p2.y + 3 * t * t * (1 - t) * p2.z + t * t * t;
+    float4 f = tScene.Sample(sPoint, i.uv);
+    if (dbg) return float4(w, dl, saturate(log2(max(dl == 1 ? 1 : 1 / max(1 - dl, 1e-6), 1)) / 20), 1);   // r ease, g depth, b log
+    return float4(lerp(f.rgb, p0.rgb, n * w * p0.a), f.a);
+}
 )";
 
 struct Gpu {
@@ -366,12 +464,17 @@ struct Gpu {
     ID3D11VertexShader* vs = nullptr;
     ID3D11PixelShader* ps[kKinds] = {};
     ID3D11Buffer* cb = nullptr;
-    ID3D11SamplerState* smp[3] = {};
+    ID3D11SamplerState* smp[4] = {};
     ID3D11BlendState* blend = nullptr;
     ID3D11RasterizerState* rs = nullptr;
     ID3D11DepthStencilState* ds = nullptr;
     ID3D11Texture2D* noise = nullptr;
     ID3D11ShaderResourceView* noiseSrv = nullptr;
+    ID3D11Texture3D* vol = nullptr;          // Cine10: VolumeNoise 32^3 (uVolumeNoiseFilter)
+    ID3D11ShaderResourceView* volSrv = nullptr;
+    ID3D11Resource* depthRes = nullptr;      // Cine10: LP2's depth target seen at Present (not owned: compared only)
+    ID3D11ShaderResourceView* depthSrv = nullptr;
+    ID3D11Texture2D* depthCopy = nullptr;    // Cine10: sampleable copy of LP2's depth (its texture has no SRV bind)
     ID3D11Texture2D* tmp = nullptr;          // copy of the back buffer (the pass input)
     ID3D11ShaderResourceView* tmpSrv = nullptr;
     ID3D11Texture2D* fb[4] = {};             // feedback history per feedback filter
@@ -386,6 +489,7 @@ template <class T> void Rel(T*& p) { if (p) { p->Release(); p = nullptr; } }
 
 void FreeTargets() {
     Rel(g.tmpSrv); Rel(g.tmp);
+    Rel(g.depthSrv); Rel(g.depthCopy); g.depthRes = nullptr;
     for (int i = 0; i < 4; i++) { Rel(g.fbSrv[i]); Rel(g.fb[i]); g.fbDrawn[i] = 0; }
     g.w = g.h = 0;
 }
@@ -410,7 +514,7 @@ bool Init(IDXGISwapChain* sc) {
     ID3DBlob* b = Compile("vs", "vs_4_0");
     if (!b || FAILED(g.dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &g.vs))) { if (b) b->Release(); return false; }
     b->Release();
-    const char* ps[kKinds] = {"ps_cs", "ps_tv", "ps_hsv", "ps_rb", "ps_fb", "ps_lc", "ps_hz"};
+    const char* ps[kKinds] = {"ps_cs", "ps_tv", "ps_hsv", "ps_rb", "ps_fb", "ps_lc", "ps_hz", "ps_vn"};
     for (int i = 0; i < kKinds; i++) {
         b = Compile(ps[i], "ps_4_0");
         if (!b || FAILED(g.dev->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &g.ps[i]))) { if (b) b->Release(); return false; }
@@ -427,6 +531,8 @@ bool Init(IDXGISwapChain* sc) {
     g.dev->CreateSamplerState(&sd, &g.smp[1]);
     sd.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT; sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
     g.dev->CreateSamplerState(&sd, &g.smp[2]);
+    sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;   // Cine10: VolumeNoise (LP1's VolumeSampler: linear, wrap)
+    g.dev->CreateSamplerState(&sd, &g.smp[3]);
     D3D11_BLEND_DESC bl{};
     bl.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     g.dev->CreateBlendState(&bl, &g.blend);
@@ -451,7 +557,16 @@ bool Init(IDXGISwapChain* sc) {
     td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_IMMUTABLE; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
     D3D11_SUBRESOURCE_DATA sub{px.data(), 256 * 4, 0};
     if (FAILED(g.dev->CreateTexture2D(&td, &sub, &g.noise)) || FAILED(g.dev->CreateShaderResourceView(g.noise, nullptr, &g.noiseSrv))) return false;
-    if (!g.cb || !g.smp[0] || !g.smp[1] || !g.smp[2] || !g.blend || !g.rs || !g.ds) return false;
+    // Cine10: LP1's system\filter\VolumeNoise stand-in: the haze pass's hashed 32^3 lattice (values 0..1, mean ~0.5)
+    std::vector<unsigned char> vx(32 * 32 * 32);
+    for (int z = 0; z < 32; z++) for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++)
+        vx[(z * 32 + y) * 32 + x] = (unsigned char)(Lattice(x, y, z) * 255.f + 0.5f);
+    D3D11_TEXTURE3D_DESC t3{};
+    t3.Width = t3.Height = t3.Depth = 32; t3.MipLevels = 1; t3.Format = DXGI_FORMAT_R8_UNORM;
+    t3.Usage = D3D11_USAGE_IMMUTABLE; t3.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA s3{vx.data(), 32, 32 * 32};
+    if (FAILED(g.dev->CreateTexture3D(&t3, &s3, &g.vol)) || FAILED(g.dev->CreateShaderResourceView(g.vol, nullptr, &g.volSrv))) return false;
+    if (!g.cb || !g.smp[0] || !g.smp[1] || !g.smp[2] || !g.smp[3] || !g.blend || !g.rs || !g.ds) return false;
     g.failed = false;
     Log("lp1 demopost: shaders ready");
     return true;
@@ -488,7 +603,7 @@ struct Saved {
     ID3D11HullShader* hs = nullptr; ID3D11DomainShader* dsh = nullptr;
     ID3D11ClassInstance* vsi[256]; UINT nvsi = 256; ID3D11ClassInstance* psi[256]; UINT npsi = 256;
     ID3D11ClassInstance* gsi[256]; UINT ngsi = 256;
-    ID3D11ShaderResourceView* srv[2] = {}; ID3D11SamplerState* smp[3] = {}; ID3D11Buffer* cb = nullptr;
+    ID3D11ShaderResourceView* srv[4] = {}; ID3D11SamplerState* smp[4] = {}; ID3D11Buffer* cb = nullptr;
     ID3D11InputLayout* il = nullptr; D3D11_PRIMITIVE_TOPOLOGY topo = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
     void Take(ID3D11DeviceContext* c) {
         c->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, rtv, &dsv);
@@ -498,7 +613,7 @@ struct Saved {
         c->RSGetViewports(&nvp, vp);
         c->VSGetShader(&vs, vsi, &nvsi); c->PSGetShader(&ps, psi, &npsi); c->GSGetShader(&gs, gsi, &ngsi);
         c->HSGetShader(&hs, nullptr, nullptr); c->DSGetShader(&dsh, nullptr, nullptr);
-        c->PSGetShaderResources(0, 2, srv); c->PSGetSamplers(0, 3, smp); c->PSGetConstantBuffers(0, 1, &cb);
+        c->PSGetShaderResources(0, 4, srv); c->PSGetSamplers(0, 4, smp); c->PSGetConstantBuffers(0, 1, &cb);
         c->IAGetInputLayout(&il); c->IAGetPrimitiveTopology(&topo);
     }
     void Put(ID3D11DeviceContext* c) {
@@ -509,7 +624,7 @@ struct Saved {
         c->RSSetViewports(nvp, vp);
         c->VSSetShader(vs, vsi, nvsi); c->PSSetShader(ps, psi, npsi); c->GSSetShader(gs, gsi, ngsi);
         c->HSSetShader(hs, nullptr, 0); c->DSSetShader(dsh, nullptr, 0);
-        c->PSSetShaderResources(0, 2, srv); c->PSSetSamplers(0, 3, smp); c->PSSetConstantBuffers(0, 1, &cb);
+        c->PSSetShaderResources(0, 4, srv); c->PSSetSamplers(0, 4, smp); c->PSSetConstantBuffers(0, 1, &cb);
         c->IASetInputLayout(il); c->IASetPrimitiveTopology(topo);
         for (auto*& p : rtv) Rel(p);
         Rel(dsv); Rel(blend); Rel(ds); Rel(rs); Rel(vs); Rel(ps); Rel(gs); Rel(hs); Rel(dsh);
@@ -567,8 +682,120 @@ void Params(const Pass& p, float c[6][4], UINT w, UINT h) {
     case kLC:   // lcg: inBlack rgb, inWhite rgb, gamma rgb, outBlack rgb, outWhite rgb (LP1 units 0..255; gamma as is)
         for (int r = 0; r < 5; r++) for (int k = 0; k < 3; k++) c[r][k] = r == 2 ? v[r * 3 + k] : v[r * 3 + k] / 255.f;
         break;
+    case kVN:   // Cine10: r g b a texScale bias easeX easeY depthCenter ...; x = offset xyz, right, up, back, near, far
+        for (int k = 0; k < 4; k++) c[0][k] = v[k];
+        c[1][0] = p.x[0]; c[1][1] = p.x[1]; c[1][2] = p.x[2]; c[1][3] = v[4];
+        c[2][0] = v[5]; c[2][1] = v[6]; c[2][2] = v[7]; c[2][3] = v[8];
+        for (int k = 0; k < 3; k++) { c[3][k] = p.x[3 + k]; c[4][k] = p.x[6 + k]; c[5][k] = p.x[9 + k]; }
+        c[3][3] = p.x[12]; c[4][3] = p.x[13];
+        c[5][3] = (float)(g_vnDepthSrc ? (g_vnRev ? 2 : 1) : 0) + (g_vnDebug ? 4.f : 0.f);
+        break;
     default: break;
     }
+}
+
+// Cine10: LP2's scene depth at Present. The depth-stencil view still bound when Present comes (sv.dsv) is used if its
+// texture is the back buffer's size, single-sampled and was created with a shader-resource bind flag (typeless
+// formats get their depth view format). Its contents are LP2's last depth pass (door demopost: depth_info).
+DXGI_FORMAT DepthSrvFormat(DXGI_FORMAT f) {
+    switch (f) {
+    case DXGI_FORMAT_R24G8_TYPELESS: case DXGI_FORMAT_D24_UNORM_S8_UINT: return DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+    case DXGI_FORMAT_R32_TYPELESS: case DXGI_FORMAT_D32_FLOAT: return DXGI_FORMAT_R32_FLOAT;
+    case DXGI_FORMAT_R32G8X24_TYPELESS: case DXGI_FORMAT_D32_FLOAT_S8X24_UINT: return DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+    case DXGI_FORMAT_R16_TYPELESS: case DXGI_FORMAT_D16_UNORM: return DXGI_FORMAT_R16_UNORM;
+    default: return DXGI_FORMAT_UNKNOWN;
+    }
+}
+// LP2 unbinds its scene depth before Present ("no DSV bound at Present" in d22x01), so OMSetRenderTargets is watched
+// (hooked once the first vn pass draws): the last depth target LP2 binds whose texture is the back buffer's size and
+// single-sampled is kept (one reference) for the next Present. LP2's is R24G8_TYPELESS with bind 0x40 only (not
+// sampleable): DepthSource copies it into our own sampleable texture each Present.
+using OMSet_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*, ID3D11DepthStencilView*);
+OMSet_t oOMSet = nullptr;
+SRWLOCK g_depthLock = SRWLOCK_INIT;
+ID3D11Resource* g_depthSeen = nullptr;      // under g_depthLock, one reference
+volatile LONG g_bbW = 0, g_bbH = 0;          // back buffer size (DrawList)
+volatile LONG g_depthWatch = 0;              // 1 while a vn pass is wanted (the hook does nothing otherwise)
+unsigned g_depthBinds = 0, g_dsvBinds = 0;
+char g_dsvLast[160] = "";                    // the last depth target bound that did not qualify (door status)
+void STDMETHODCALLTYPE hkOMSet(ID3D11DeviceContext* self, UINT n, ID3D11RenderTargetView* const* rtv, ID3D11DepthStencilView* dsv) {
+    if (dsv && g_depthWatch) {
+        ID3D11Resource* r = nullptr;
+        dsv->GetResource(&r);
+        ID3D11Texture2D* t = nullptr;
+        if (r && SUCCEEDED(r->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&t)) && t) {
+            D3D11_TEXTURE2D_DESC d; t->GetDesc(&d);
+            if (d.SampleDesc.Count == 1 && (LONG)d.Width == g_bbW &&
+                (LONG)d.Height == g_bbH && DepthSrvFormat(d.Format) != DXGI_FORMAT_UNKNOWN) {
+                AcquireSRWLockExclusive(&g_depthLock);
+                if (g_depthSeen != r) { if (g_depthSeen) g_depthSeen->Release(); g_depthSeen = r; r->AddRef(); }
+                g_depthBinds++;
+                ReleaseSRWLockExclusive(&g_depthLock);
+            } else if (d.Width * d.Height >= 256u * 256u) {
+                _snprintf_s(g_dsvLast, _TRUNCATE, "%ux%u fmt %d bind 0x%X samples %u", d.Width, d.Height, (int)d.Format,
+                            d.BindFlags, d.SampleDesc.Count);
+            }
+            g_dsvBinds++;
+            t->Release();
+        }
+        if (r) r->Release();
+    }
+    oOMSet(self, n, rtv, dsv);
+}
+void HookOMSet() {
+    static bool tried = false;
+    if (tried || !g.ctx) return;
+    tried = true;
+    void* fn = (*(void***)g.ctx)[33];   // ID3D11DeviceContext::OMSetRenderTargets
+    if (!HookCode(fn, (void*)hkOMSet, (void**)&oOMSet, "ID3D11DeviceContext::OMSetRenderTargets (LP1 demo vn depth)"))
+        Log("lp1 demopost: OMSetRenderTargets hook failed (vn without depth)");
+}
+
+void DepthSource(ID3D11DepthStencilView* dsv, UINT w, UINT h) {
+    ID3D11Resource* r = nullptr;
+    InterlockedExchange(&g_bbW, (LONG)w); InterlockedExchange(&g_bbH, (LONG)h); InterlockedExchange(&g_depthWatch, 1);
+    HookOMSet();
+    AcquireSRWLockShared(&g_depthLock);
+    if (g_depthSeen) { r = g_depthSeen; r->AddRef(); }
+    ReleaseSRWLockShared(&g_depthLock);
+    if (!r && dsv) dsv->GetResource(&r);
+    if (!r) { g_vnDepthSrc = 0; strcpy_s(g_vnDepthInfo, "no depth target seen yet"); Rel(g.depthSrv); Rel(g.depthCopy); g.depthRes = nullptr; return; }
+    if (r == g.depthRes && g.depthSrv) {
+        // LP2's depth texture can't be sampled (bind 0x40 only): this frame's depth goes into our copy first
+        if (g.depthCopy) g.ctx->CopyResource(g.depthCopy, r);
+        g_vnDepthSrc = 1; r->Release(); return;
+    }
+    Rel(g.depthSrv); Rel(g.depthCopy); g.depthRes = r; g_vnDepthSrc = 0;
+    ID3D11Texture2D* t = nullptr;
+    char* b = g_vnDepthInfo;
+    if (SUCCEEDED(r->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&t)) && t) {
+        D3D11_TEXTURE2D_DESC d; t->GetDesc(&d);
+        _snprintf_s(b, sizeof g_vnDepthInfo, _TRUNCATE, "DSV %ux%u fmt %d bind 0x%X samples %u", d.Width, d.Height, (int)d.Format, d.BindFlags,
+                    d.SampleDesc.Count);
+        DXGI_FORMAT sf = DepthSrvFormat(d.Format);
+        if (d.SampleDesc.Count == 1 && d.Width == w && d.Height == h && sf != DXGI_FORMAT_UNKNOWN) {
+            D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
+            sd.Format = sf; sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D; sd.Texture2D.MipLevels = 1;
+            if (d.BindFlags & D3D11_BIND_SHADER_RESOURCE) {
+                if (SUCCEEDED(g.dev->CreateShaderResourceView(t, &sd, &g.depthSrv))) { g_vnDepthSrc = 1; strcat_s(g_vnDepthInfo, " -> SRV"); }
+            } else {
+                D3D11_TEXTURE2D_DESC cd = d;   // a sampleable copy (same typeless family; CopyResource each Present)
+                cd.MipLevels = 1; cd.ArraySize = 1; cd.Usage = D3D11_USAGE_DEFAULT; cd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+                cd.CPUAccessFlags = 0; cd.MiscFlags = 0;
+                cd.Format = sf == DXGI_FORMAT_R24_UNORM_X8_TYPELESS ? DXGI_FORMAT_R24G8_TYPELESS :
+                            sf == DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS ? DXGI_FORMAT_R32G8X24_TYPELESS :
+                            sf == DXGI_FORMAT_R32_FLOAT ? DXGI_FORMAT_R32_TYPELESS : DXGI_FORMAT_R16_TYPELESS;
+                if (SUCCEEDED(g.dev->CreateTexture2D(&cd, nullptr, &g.depthCopy)) &&
+                    SUCCEEDED(g.dev->CreateShaderResourceView(g.depthCopy, &sd, &g.depthSrv))) {
+                    g.ctx->CopyResource(g.depthCopy, r);
+                    g_vnDepthSrc = 1; strcat_s(g_vnDepthInfo, " -> copy + SRV");
+                } else { Rel(g.depthSrv); Rel(g.depthCopy); }
+            }
+        }
+        t->Release();
+    } else strcpy_s(g_vnDepthInfo, "DSV not a 2D texture");
+    Log("lp1 demopost: vn depth: %s%s", g_vnDepthInfo, g_vnDepthSrc ? "" : " (no depth: LP1's ease at depth 1)");
+    r->Release();
 }
 
 void DrawList(IDXGISwapChain* sc, const Pass* plist, int np, const bool* fbStep) {
@@ -590,8 +817,11 @@ void DrawList(IDXGISwapChain* sc, const Pass* plist, int np, const bool* fbStep)
     ID3D11DeviceContext* c = g.ctx;
     Saved sv;
     sv.Take(c);
-    ID3D11ShaderResourceView* nullSrv[2] = {};
-    c->PSSetShaderResources(0, 2, nullSrv);
+    bool vn = false;
+    for (int pi = 0; pi < np; pi++) if (plist[pi].kind == kVN) { DepthSource(sv.dsv, bd.Width, bd.Height); vn = true; break; }
+    if (!vn) InterlockedExchange(&g_depthWatch, 0);
+    ID3D11ShaderResourceView* nullSrv[4] = {};
+    c->PSSetShaderResources(0, 4, nullSrv);
     D3D11_VIEWPORT vp{0, 0, (float)bd.Width, (float)bd.Height, 0, 1};
     c->RSSetViewports(1, &vp);
     c->RSSetState(g.rs);
@@ -601,7 +831,7 @@ void DrawList(IDXGISwapChain* sc, const Pass* plist, int np, const bool* fbStep)
     c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     c->VSSetShader(g.vs, nullptr, 0);
     c->GSSetShader(nullptr, nullptr, 0); c->HSSetShader(nullptr, nullptr, 0); c->DSSetShader(nullptr, nullptr, 0);
-    c->PSSetSamplers(0, 3, g.smp);
+    c->PSSetSamplers(0, 4, g.smp);
     c->PSSetConstantBuffers(0, 1, &g.cb);
     for (int pi = 0; pi < np; pi++) {
         const Pass& p = plist[pi];
@@ -617,12 +847,14 @@ void DrawList(IDXGISwapChain* sc, const Pass* plist, int np, const bool* fbStep)
         if (FAILED(c->Map(g.cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) continue;
         memcpy(ms.pData, cb, sizeof cb);
         c->Unmap(g.cb, 0);
-        ID3D11ShaderResourceView* srv[2] = {g.tmpSrv, p.kind == kTV ? g.noiseSrv : fi >= 0 ? g.fbSrv[fi] : nullptr};
+        ID3D11ShaderResourceView* srv[4] = {g.tmpSrv, p.kind == kTV ? g.noiseSrv : fi >= 0 ? g.fbSrv[fi] : nullptr,
+                                            p.kind == kVN ? g.volSrv : nullptr,
+                                            p.kind == kVN && g_vnDepthSrc ? g.depthSrv : nullptr};
         c->OMSetRenderTargets(1, &rtv, nullptr);
-        c->PSSetShaderResources(0, 2, srv);
+        c->PSSetShaderResources(0, 4, srv);
         c->PSSetShader(g.ps[p.kind], nullptr, 0);
         c->Draw(3, 0);
-        c->PSSetShaderResources(0, 2, nullSrv);
+        c->PSSetShaderResources(0, 4, nullSrv);
         if (fi >= 0) {
             c->OMSetRenderTargets(0, nullptr, nullptr);
             if (fbStep[fi]) c->CopyResource(g.fb[fi], back);   // the history steps once per demo frame (LP1's tick)
@@ -669,7 +901,7 @@ void Lp1DemoPostPresent(IDXGISwapChain* sc) {   // overlay.cpp hkPresent, before
     {
         std::lock_guard<std::mutex> l(g_m);
         g_presents++;
-        if (!g_on || g_passes.empty()) return;
+        if (!g_on || g_passes.empty()) { InterlockedExchange(&g_depthWatch, 0); return; }
         passes = g_passes;
         memcpy(fbStep, g_fbStep, sizeof fbStep);
         for (auto& s : g_fbStep) s = false;
@@ -697,7 +929,7 @@ void Lp1DemoPostInstall() {
     g_on = IniInt(L"DemoPost", 1);
     g_mblur = IniInt(L"DemoMotionBlur", 1);
     const wchar_t* keys[kKinds] = {L"DemoPostCS", L"DemoPostTV", L"DemoPostHSV", L"DemoPostRB", L"DemoPostFB", L"DemoPostLC",
-                                   L"DemoPostHZ"};
+                                   L"DemoPostHZ", L"DemoPostVN"};
     for (int i = 0; i < kKinds; i++) g_passOn[i] = IniInt(keys[i], 1);
     HookCode((void*)kTvDraw, (void*)hkTv, (void**)&oTv, "uTVNoiseFilter::vfunc_09 0x004677E0 (LP1 demo post)");
     HookCode((void*)kRbDraw, (void*)hkRb, (void**)&oRb, "uRadialBlurFilter::vfunc_09 0x0046C5C0 (LP1 demo post)");
@@ -718,8 +950,10 @@ Json DemoPostCommand(const std::vector<std::string>& args, const std::string& ag
         bool ok = false;
         if (n == "on") { g_on = v; ok = true; }
         if (n == "mblur") { g_mblur = v; ok = true; }
+        if (n == "vndebug") { g_vnDebug = v; ok = true; }   // Cine10
+        if (n == "vnrev") { g_vnRev = v; ok = true; }
         for (int i = 0; i < kKinds; i++) if (n == kKindName[i]) { g_passOn[i] = v; ok = true; }
-        if (!ok) { j["ok"] = false; j["error"] = "demopost tune <on|cs|tv|hsv|rb|fb> <0|1>"; return j; }
+        if (!ok) { j["ok"] = false; j["error"] = "demopost tune <on|mblur|cs|tv|hsv|rb|fb|lcg|hz|vn> <0|1>"; return j; }
         Log("lp1 demopost: %s %s = %d", agent.c_str(), n.c_str(), v);
     } else if (sub == "reload") {
         g_demos.clear();
@@ -749,6 +983,10 @@ Json DemoPostCommand(const std::vector<std::string>& args, const std::string& ag
     j["owns_grade"] = g_ownsGrade;
     j["demo_now"] = g_demoNow; j["motion_blur"] = g_mblur; j["motion_blur_draws"] = g_mblurDraws;
     j["gpu_ready"] = g.dev != nullptr; j["gpu_failed"] = g.failed;
+    j["vn_depth_binds"] = (double)g_depthBinds; j["vn_dsv_binds"] = (double)g_dsvBinds;
+    j["vn_dsv_last_other"] = std::string(g_dsvLast); j["vn_debug"] = g_vnDebug;
+    j["vn_depth"] = (double)g_vnDepthSrc; j["vn_depth_info"] = std::string(g_vnDepthInfo); j["vn_camera_ok"] = g_vnCamOk;   // Cine10
+    Json vo = Json::Array(); for (float x : g_vnOfs) vo.push(Json(x)); j["vn_offset"] = vo;
     j["size"] = std::to_string(g.w) + "x" + std::to_string(g.h);
     j["error"] = g_err;
     return j;

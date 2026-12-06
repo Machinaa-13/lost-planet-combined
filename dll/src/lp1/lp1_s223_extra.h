@@ -32,6 +32,10 @@ struct Lp1NpcCondCtx {
     float move[3];         // LP1 unit +0xC80 (move target)
     float look[3];         // LP1 unit +0xD20 (look target)
     const float* regs;     // 16 think registers
+    // Foes3 2026-12-04: LP1 think +0x38 (cmd 0x60000025's pick, until it dies) for squad members; thinkKnown = use it
+    // for conditions 0x6000001C / 1E / 1F (else: the nearest enemy within 60 m, Script3's reading)
+    bool thinkKnown, hasThink;
+    float think[3];
 };
 bool Lp1NpcCondExtra(const Lp1NpcCondCtx& c, unsigned cond, unsigned arg, bool* result);
 

@@ -1018,7 +1018,7 @@ Json Lp1DemoJson() {
         BYTE* tab = nullptr;
         Rd(g_sched.raw() + 0x24, &n);
         Rd(g_sched.raw() + 0x38, &tab);
-        for (uint32_t i = 0; tab && i < n && i < 256; i++) {
+        for (uint32_t i = 0; tab && i < n && i < 8192; i++) {   // Cine10: was 256 (d22x00: 3016 slots, 331 units; its cloth actors sit past 256)
             BYTE* rec = nullptr; u8 kind = 0; BYTE* u = nullptr;
             Rd(tab + 0x34 * i, &rec); Rd(tab + 0x34 * i + 4, &kind); Rd(tab + 0x34 * i + 8, &u);
             if (!rec || kind != 2 || !u) continue;

@@ -1075,6 +1075,7 @@ void HavokContact(u8* self, u8* c) {
         else g_hkNoMat++;
     }
 }
+extern "C" void Lp1FxTwinContact(void* unit, const void* contact);   // Fx3 2026-12-02: lp1_fxtwin.cpp
 void __fastcall hkOmContact(u8* self, void* edx, u8* c, int a2) {
     if (g_on && c && self) {
         bool on = false;
@@ -1083,6 +1084,7 @@ void __fastcall hkOmContact(u8* self, void* edx, u8* c, int a2) {
         ReleaseSRWLockShared(&g_hkLock);
         if (on) HavokContact(self, c);
     }
+    if (c && self) Lp1FxTwinContact(self, c);   // Fx3 2026-12-02: LP1's debris contact dust (lp1_fxtwin.cpp)
     oOmContact(self, edx, c, a2);
 }
 bool PlayScaled(const std::string& bank, int req, const float* p, int owner, float scale);   // below (Sound12)

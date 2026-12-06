@@ -26,6 +26,7 @@
 #include "lp2_locks.h"
 #include "MinHook.h"
 #include <d3d11.h>
+#include "../d3d11hooks.h"  // Lumen16 2026-12-03: shared device hooks
 #include <tlhelp32.h>
 #include <algorithm>
 #include <deque>
@@ -729,32 +730,28 @@ void D3dAdd(int k, double ms) {
     InterlockedIncrement64(&g_cnt[C_D3D0 + 2 * k]);
     InterlockedExchangeAdd64(&g_cnt[C_D3D0 + 2 * k + 1], (LONG64)(ms * 1000));
 }
-using CBuf_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const D3D11_BUFFER_DESC*, const D3D11_SUBRESOURCE_DATA*, ID3D11Buffer**);
-using CTex_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const D3D11_TEXTURE2D_DESC*, const D3D11_SUBRESOURCE_DATA*, ID3D11Texture2D**);
-using CSrv_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, ID3D11Resource*, const D3D11_SHADER_RESOURCE_VIEW_DESC*, ID3D11ShaderResourceView**);
-using CIl_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const D3D11_INPUT_ELEMENT_DESC*, UINT, const void*, SIZE_T, ID3D11InputLayout**);
-using CSh_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*, void**);
-CBuf_t oCBuf; CTex_t oCTex; CSrv_t oCSrv; CIl_t oCIl; CSh_t oCVs, oCGs, oCPs;
-HRESULT STDMETHODCALLTYPE hkCBuf(ID3D11Device* d, const D3D11_BUFFER_DESC* a, const D3D11_SUBRESOURCE_DATA* b, ID3D11Buffer** c) {
-    double t = FtNowMs(); HRESULT r = oCBuf(d, a, b, c); D3dAdd(0, FtNowMs() - t); return r;
+// Lumen16 2026-12-03: MEASURE layers in d3d11hooks.cpp (one MinHook per device method, shared with hdr16.cpp's format
+// rewrite): they sit next to D3D11 and time only the real call, whatever outer layers changed or repeated.
+HRESULT SpCBuf(const D3dCreateBuffer::Next& next, ID3D11Device* d, const D3D11_BUFFER_DESC* a, const D3D11_SUBRESOURCE_DATA* b, ID3D11Buffer** c) {
+    double t = FtNowMs(); HRESULT r = next(d, a, b, c); D3dAdd(0, FtNowMs() - t); return r;
 }
-HRESULT STDMETHODCALLTYPE hkCTex(ID3D11Device* d, const D3D11_TEXTURE2D_DESC* a, const D3D11_SUBRESOURCE_DATA* b, ID3D11Texture2D** c) {
-    double t = FtNowMs(); HRESULT r = oCTex(d, a, b, c); D3dAdd(1, FtNowMs() - t); return r;
+HRESULT SpCTex(const D3dCreateTexture2D::Next& next, ID3D11Device* d, const D3D11_TEXTURE2D_DESC* a, const D3D11_SUBRESOURCE_DATA* b, ID3D11Texture2D** c) {
+    double t = FtNowMs(); HRESULT r = next(d, a, b, c); D3dAdd(1, FtNowMs() - t); return r;
 }
-HRESULT STDMETHODCALLTYPE hkCSrv(ID3D11Device* d, ID3D11Resource* a, const D3D11_SHADER_RESOURCE_VIEW_DESC* b, ID3D11ShaderResourceView** c) {
-    double t = FtNowMs(); HRESULT r = oCSrv(d, a, b, c); D3dAdd(2, FtNowMs() - t); return r;
+HRESULT SpCSrv(const D3dCreateSrv::Next& next, ID3D11Device* d, ID3D11Resource* a, const D3D11_SHADER_RESOURCE_VIEW_DESC* b, ID3D11ShaderResourceView** c) {
+    double t = FtNowMs(); HRESULT r = next(d, a, b, c); D3dAdd(2, FtNowMs() - t); return r;
 }
-HRESULT STDMETHODCALLTYPE hkCIl(ID3D11Device* d, const D3D11_INPUT_ELEMENT_DESC* a, UINT n, const void* bc, SIZE_T len, ID3D11InputLayout** o) {
-    double t = FtNowMs(); HRESULT r = oCIl(d, a, n, bc, len, o); D3dAdd(3, FtNowMs() - t); return r;
+HRESULT SpCIl(const D3dCreateInputLayout::Next& next, ID3D11Device* d, const D3D11_INPUT_ELEMENT_DESC* a, UINT n, const void* bc, SIZE_T len, ID3D11InputLayout** o) {
+    double t = FtNowMs(); HRESULT r = next(d, a, n, bc, len, o); D3dAdd(3, FtNowMs() - t); return r;
 }
-HRESULT STDMETHODCALLTYPE hkCVs(ID3D11Device* d, const void* a, SIZE_T b, ID3D11ClassLinkage* c, void** o) {
-    double t = FtNowMs(); HRESULT r = oCVs(d, a, b, c, o); D3dAdd(4, FtNowMs() - t); return r;
+HRESULT SpCVs(const D3dCreateVertexShader::Next& next, ID3D11Device* d, const void* a, SIZE_T b, ID3D11ClassLinkage* c, ID3D11VertexShader** o) {
+    double t = FtNowMs(); HRESULT r = next(d, a, b, c, o); D3dAdd(4, FtNowMs() - t); return r;
 }
-HRESULT STDMETHODCALLTYPE hkCGs(ID3D11Device* d, const void* a, SIZE_T b, ID3D11ClassLinkage* c, void** o) {
-    double t = FtNowMs(); HRESULT r = oCGs(d, a, b, c, o); D3dAdd(5, FtNowMs() - t); return r;
+HRESULT SpCGs(const D3dCreateGeometryShader::Next& next, ID3D11Device* d, const void* a, SIZE_T b, ID3D11ClassLinkage* c, ID3D11GeometryShader** o) {
+    double t = FtNowMs(); HRESULT r = next(d, a, b, c, o); D3dAdd(5, FtNowMs() - t); return r;
 }
-HRESULT STDMETHODCALLTYPE hkCPs(ID3D11Device* d, const void* a, SIZE_T b, ID3D11ClassLinkage* c, void** o) {
-    double t = FtNowMs(); HRESULT r = oCPs(d, a, b, c, o); D3dAdd(6, FtNowMs() - t); return r;
+HRESULT SpCPs(const D3dCreatePixelShader::Next& next, ID3D11Device* d, const void* a, SIZE_T b, ID3D11ClassLinkage* c, ID3D11PixelShader** o) {
+    double t = FtNowMs(); HRESULT r = next(d, a, b, c, o); D3dAdd(6, FtNowMs() - t); return r;
 }
 
 }  // namespace
@@ -1023,17 +1020,14 @@ door::Json SpikeCommand(const std::vector<std::string>& args) {
 
 void SpikeAttachDevice(IDXGISwapChain* sc) {
     if (!g_on || !sc) return;
-    ID3D11Device* dev = nullptr;
-    if (FAILED(((IDXGISwapChain*)sc)->GetDevice(__uuidof(ID3D11Device), (void**)&dev)) || !dev) return;
-    void** vt = *(void***)dev;
-    HookCode(vt[3], (void*)hkCBuf, (void**)&oCBuf, "ID3D11Device::CreateBuffer (spike watch)");
-    HookCode(vt[5], (void*)hkCTex, (void**)&oCTex, "ID3D11Device::CreateTexture2D (spike watch)");
-    HookCode(vt[7], (void*)hkCSrv, (void**)&oCSrv, "ID3D11Device::CreateShaderResourceView (spike watch)");
-    HookCode(vt[11], (void*)hkCIl, (void**)&oCIl, "ID3D11Device::CreateInputLayout (spike watch)");
-    HookCode(vt[12], (void*)hkCVs, (void**)&oCVs, "ID3D11Device::CreateVertexShader (spike watch)");
-    HookCode(vt[13], (void*)hkCGs, (void**)&oCGs, "ID3D11Device::CreateGeometryShader (spike watch)");
-    HookCode(vt[15], (void*)hkCPs, (void**)&oCPs, "ID3D11Device::CreatePixelShader (spike watch)");
-    dev->Release();
+    D3dCreateBuffer::Add(D3D_LAYER_MEASURE, SpCBuf, "spike watch");
+    D3dCreateTexture2D::Add(D3D_LAYER_MEASURE, SpCTex, "spike watch");
+    D3dCreateSrv::Add(D3D_LAYER_MEASURE, SpCSrv, "spike watch");
+    D3dCreateInputLayout::Add(D3D_LAYER_MEASURE, SpCIl, "spike watch");
+    D3dCreateVertexShader::Add(D3D_LAYER_MEASURE, SpCVs, "spike watch");
+    D3dCreateGeometryShader::Add(D3D_LAYER_MEASURE, SpCGs, "spike watch");
+    D3dCreatePixelShader::Add(D3D_LAYER_MEASURE, SpCPs, "spike watch");
+    D3dHooksAttach(sc);  // order against hdr16 doesn't matter: d3d11hooks orders the layers
 }
 
 void SpikeInstall() {

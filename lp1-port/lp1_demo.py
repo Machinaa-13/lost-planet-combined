@@ -147,6 +147,7 @@ if os.environ.get("LP1DEMO_MOTIONBLUR", "1") == "1":
 # LP2's default; LP1's stencil fields have no LP2 match. LP1DEMO_VOLNOISE=1 = converted.
 # Tested 2026-12-02 (LP2r, d22x01 f560 paused, hideclass on / off): LP2's unit gets the texture and mColor but its
 # draw changes no pixel (not traced; 0x0046B650 returns early when draw context +0x178 is null): off by default.
+# Cine10 2026-12-03: drawn by our Present pass instead (lp1_demo_post.py vn lines, lp1_demopost.cpp): keep this off.
 if os.environ.get("LP1DEMO_VOLNOISE", "0") == "1":
     CLASS_MAP["uVolumeNoiseFilter"] = "uVolumeNoiseFilter"
     DROP_FIELDS["uVolumeNoiseFilter"] = {"mPass", "mPriority", "mTransMode", "mStencilFunc", "mStencilRef", "mEaseCurve",
@@ -181,6 +182,24 @@ BLOOM_T_SCALE, BLOOM_T_ADD, BLOOM_GAIN = 1.0, 0.5, 1.0 / 3   # door tests: d11x0
 BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_BLOOM", "0,0.5").split(",")]
 DEMO_FX = True                   # False = no effect records (the old behaviour)
 DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as is (-1 = the old negation)
+# Cine11 2026-12-04 (Green Eye glossy silver in d22x01 / d22x02, LP1 matte olive): LP1 lights by mAttr (Lumen12, LP1
+# 0x0044D590): bit 2 = projected into the object's SH at full colour, DIFFUSE ONLY; bit 8 = per-pixel, diffuse x
+# mDiffuseFactor, SPECULAR the full colour. LP2's light: diffuse = colour x b, specular = colour x (2 - b), b = mBalance
+# + 1 (mDiffuseFactor setter stores v - 1). Copied as is, every attr-2 demo light (all of them but sp_Light /
+# eye_sp_Light) gave the full colour as specular too: d22x01's ak_front_Light (1.4, 1.6, 2.0) put a blue-white sheen
+# on the Green Eye that LP1 has none of (its group 8 has no attr-8 light), and sp_Light's specular came out x (2 - d).
+# Now: attr 8 -> colour x (1 + d) / 2, mDiffuseFactor 2d / (1 + d); attr 2 only -> colour / 2, mDiffuseFactor 2
+# (diffuse unchanged in both, specular as LP1). LP1DEMO_LIGHT_ATTR=0 = copied as is (the old files).
+LIGHT_ATTR = os.environ.get("LP1DEMO_LIGHT_ATTR", "1") == "1"
+# Cine11 2026-12-04: LP1's Akrid materials reflect sShader's XfEnvCube (d22x01 / d22x02 uEnvMap: the scene, re-rendered
+# at every cut around the camera target): a dull fog-grey sheen. Without a _CM slot LP2 bound its area cube and the
+# demo Green Eye came out chrome (sharp bright reflections; with the sheen words zeroed it is a matte dark brown). Demo
+# Akrid models (model\ak\...) get one uniform cube (lp1_vs08.env_cube_tex) in the scene's grey: r,g,b 0..255, scale.
+# 144,148,152 = about twice our raw d22x01 background (70, 73, 75 at f712): GE regions vs LP1 d22x01 f712 head
+# (35, 40, 42) / (44, 51, 49), f843 (39, 51, 48) / (43, 53, 45), d22x02 f341 (17, 26, 31) / (21, 32, 34); the scene
+# cube changes per cut in LP1, one colour can't follow it. LP1DEMO_AK_CUBE=0 = none (LP2's area cube).
+_akc = os.environ.get("LP1DEMO_AK_CUBE", "144,148,152,1.0")
+AK_CUBE = tuple(int(v) for v in _akc.split(",")[:3]) + (float(_akc.split(",")[3]),) if _akc != "0" else None
 
 _ids1 = None
 _core = None
@@ -563,6 +582,14 @@ def convert_model(src, path, out_dir, rel_dir):
             fl, bits = struct.unpack_from("<II", mod, omat + 0xA0 * k)
             if fl & 0xFF == 0x43:
                 struct.pack_into("<I", mod, omat + 0xA0 * k + 4, bits | 0x4400)
+        # Cine11 2026-12-04: test switch LP1DEMO_MATPATCH="ak10:17=1.0,19=0;hm00:..." (material float words per model)
+        for ent in filter(None, os.environ.get("LP1DEMO_MATPATCH", "").split(";")):
+            mn, ops = ent.split(":", 1)
+            if path.split(B)[-1].lower() == mn.lower():
+                for k in range(struct.unpack_from("<H", mod, 0x0A)[0]):
+                    for op in ops.split(","):
+                        wk, wv = op.split("=")
+                        struct.pack_into("<f", mod, omat + 0xA0 * k + 4 * int(wk), float(wv))
         mod = bytes(mod)
         probs = lp1_char.check(mod)
         if probs:
@@ -592,6 +619,11 @@ def convert_model(src, path, out_dir, rel_dir):
         elif tinfo.get("scale_lost"):
             tex = lp1_char.bake_colour_scale(tex, tinfo["scale"][:3])
         files[os.path.join(out_dir, base + ".tex")] = tex
+    if AK_CUBE and path.lower().startswith("model" + B + "ak"):   # Cine11 2026-12-04 (see AK_CUBE)
+        import lp1_vs08
+        cube_rel = rel_dir + B + "ak_env_CM"
+        mods = [lp1_vs08.add_env_cube(m, cube_rel) for m in mods]
+        files[os.path.join(out_dir, "ak_env_CM.tex")] = lp1_vs08.env_cube_tex(*AK_CUBE)
     return mods, files, dict(bone_ids=list(ref), vertices=verts, parts=len(mods))
 
 
@@ -978,6 +1010,17 @@ def build(name, models_done):
                     recs.append((("mPriority", 0x00010606, struct.pack("<i", PICTURE_PRIORITY)), None))
                 continue
             recs.append((ex, None))
+        if c == "uInfiniteLight" and LIGHT_ATTR:   # Cine11 2026-12-04 (see LIGHT_ATTR)
+            av, _ = s.field(i, "mAttr")
+            dv, _ = s.field(i, "mDiffuseFactor")
+            cv0, _ = s.field(i, "mColor")
+            a0 = av[0] if av else 0
+            if not dv and a0 & 8 and cv0:          # LP1's factor = the colour's w when no key sets it
+                d0 = cv0[0][3]
+                recs.append((("mDiffuseFactor", 0x00010C08, struct.pack("<f", 2.0 * d0 / (1.0 + d0))), None))
+            elif not a0 & 8 and a0 & 2:            # SH only: diffuse, no specular
+                recs = [(j, k) for j, k in recs if isinstance(j, tuple) or s.name(j) != "mDiffuseFactor"]
+                recs.append((("mDiffuseFactor", 0x00010C08, struct.pack("<f", 2.0)), None))
         if c in EFFECT_CLASSES and DEMO_FX:
             # An LP1 effect record attached to a model (mpModel) without mJntNo puts each set on the joint its ESL
             # instances name (instance +0x0C; -1 = none): Wayne's arm light (d11x00_armlight00) on joint 13, the
@@ -1105,6 +1148,27 @@ def build(name, models_done):
         elif t == 7 and oc in ("uInfiniteLight", "uHemiSphereLight") and nm in ("mColor", "mRevColor"):
             vals = b"".join(struct.pack("<4f", a * LIGHT_SCALE, b * LIGHT_SCALE, c * LIGHT_SCALE, LIGHT_ALPHA)
                             for a, b, c, d in s.values(j))
+            if oc == "uInfiniteLight" and nm == "mColor" and LIGHT_ATTR:   # Cine11 2026-12-04 (see LIGHT_ATTR)
+                obj = s.recs[j][1]
+                av, af = s.field(obj, "mAttr")
+                dv, df = s.field(obj, "mDiffuseFactor")
+                fr = [x & 0xFFFFFF for x in s.keys(j)] or [0]
+                out = []
+                for (a, b, c, d), f in zip(s.values(j), fr):
+                    at_ = at(av, af, f, 0)
+                    k = 1.0
+                    if at_ & 8:
+                        dd = at(dv, df, f, d) if dv else d
+                        k = (1.0 + dd) / 2.0
+                    elif at_ & 2:
+                        k = 0.5
+                    out.append(struct.pack("<4f", a * LIGHT_SCALE * k, b * LIGHT_SCALE * k, c * LIGHT_SCALE * k, LIGHT_ALPHA))
+                vals = b"".join(out)
+        elif t == 8 and oc == "uInfiniteLight" and nm == "mDiffuseFactor" and LIGHT_ATTR:   # Cine11 2026-12-04
+            av, af = s.field(s.recs[j][1], "mAttr")
+            fr = [x & 0xFFFFFF for x in s.keys(j)] or [0]
+            vals = struct.pack("<%df" % len(fr), *[(2.0 * v / (1.0 + v)) if at(av, af, f, 0) & 8 else v
+                                                   for v, f in zip(s.values(j), fr)])
         if oc == "uToneMapFilter" and nm in ("mBloomColor", "mBloomThreshold"):   # Cine2 2026-11-08
             obj = s.recs[j][1]
             fr = [x & 0xFFFFFF for x in s.keys(j)] or [0]

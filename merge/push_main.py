@@ -30,7 +30,7 @@ UNDEF_OK = re.compile(r"^(ghidra-scripts|ghidra-sync|py|structure|dll/tools|pack
 CODE_EXT = (".c", ".cpp", ".h", ".inc")
 RX = {
     "decompiled code": re.compile(rb"\b(?:undefined[1248]|FUN_00[0-9a-f]{6}\s*\([^)]*\)\s*\{)"),
-    "secret": re.compile(rb"(?i)(?:api[_-]?key|secret|password|passwd|token)\s*[=:]\s*[\"']?[A-Za-z0-9_\-/+]{16,}"),
+    "secret": re.compile(rb"(?i)(?:api[_-]?key|secret|password|passwd|(?<!publickey)token)\s*[=:]\s*[\"']?[A-Za-z0-9_\-/+]{16,}"),
     "GitHub token": re.compile(rb"gh[pousr]_[A-Za-z0-9]{30,}"),
     "private key": re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     "Halo content": re.compile(rb"(?i)\bbungie\b|salvation\.map|\.map\b[^\n]{0,40}halo|halo[^\n]{0,40}\.map\b"),

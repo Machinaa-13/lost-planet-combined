@@ -297,11 +297,18 @@ void WatchPosts() {   // uOm7100::captureUpdate 0x00878011
         int was = it == g_postGroup.end() ? (g_postsSeen ? -1 : grp) : it->second;
         g_postGroup[u] = grp;
         if (grp < 0 || was >= 0) continue;
-        int first = -1;
-        Rd(u + 0x20B4, &first);   // mFirstTouchPlayer: the player who took it (LP1 checks the local slot)
+        // HudFeel 2026-12-02: who captured it. uOm7100::vfunc_341 0x00D05630 (side byte, player index, 1) keeps the SIDE
+        // in mFirstTouchPlayer (+0x20B4) / mNowOccupiesGroup (+0x20AC) and the capturing PLAYER INDEX at +0x20B0. The old
+        // test compared mFirstTouchPlayer with the local index: a real solo capture is side 1 vs index 0, so every one
+        // was refused ("captured by player 1, not you (0): no hint here"; LP1h showed page 1 for the same capture). Only
+        // the door's ui.posttest (which passes the index as the side) ever passed it.
+        // Solo (one human; LP1 has no partners on its stages) an AI partner's capture counts as yours: our partners
+        // ([Rules] Lp1Partners) tap posts too and often finish them first (s104: "player 3"). Co-op: only your own.
+        int who = -1;
+        Rd(u + 0x20B0, &who);
         int me = LocalPlayerIndex();
-        if (first >= 0 && me >= 0 && first != me) {
-            Lp1MissionLog("hints: data post %d captured by player %d, not you (%d): no hint here", i + 1, first, me);
+        if (Coop() && who >= 0 && me >= 0 && who != me) {
+            Lp1MissionLog("hints: data post %d captured by player %d, not you (%d): no hint here", i + 1, who, me);
             continue;
         }
         int ud3 = 0;

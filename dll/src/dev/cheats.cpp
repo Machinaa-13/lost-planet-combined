@@ -7,7 +7,10 @@
 //     The value at +0x18D8 is stored XORed with a key at (*(BYTE**)0x01852850) + 0x1F58 (sNetRuleMediator), and the
 //     setter then calls the character's vfunc +0x230(life), so we always go through the game's own getter / setter.
 //   mEnergyMax +0x18E0, mEnergy +0x18E4 (plain f32): the thermal energy (T-ENG) gauge.
-//   (mMutekiTimer +0xD04 = the game's invulnerability timer; not used: it may change how hits look.)
+//   (mMutekiTimer +0xD04 = the game's invulnerability timer; plain god doesn't use it: it changes how hits look.)
+// MissionDiff 2026-12-02: `god lp1` (door `cheat god lp1`, field cheat.godlp1) = LP1's door god for LP1-vs-ours tours:
+//   god as above PLUS mMutekiTimer held >= 30 on your on-foot character every camera update, as LP1's lp1door holds
+//   its +0xBF4: hits don't land, so no hit reaction / knock-down / hurt SE that LP1's tour never has either.
 // God mode: the setter hook keeps your character's life from going down (a one-hit kill never lands), and the camera
 // update tops up the followed unit to mLifeMax. "Your character" for the hook = the unit the camera follows, plus the
 // last human you were on foot as, so the pilot is covered inside a Vital Suit too.
@@ -43,6 +46,8 @@ const GetLife_t GetLife = (GetLife_t)0x009B6F80;
 SetLife_t oSetLife;
 
 volatile bool g_god, g_energy;
+volatile bool g_godLp1;   // MissionDiff 2026-12-02: god + invulnerability timer (LP1's tour god)
+constexpr int kMutekiTimer = 0xD04;   // uCharacterBase mMutekiTimer (f32)
 // LiveUnit 2026-11-30: both LiveUnits. After a stage change a new unit (an enemy) can get your old character's address;
 // Mine() then took it for yours (god mode / notarget on it). is() = same address, same area instance, same vtable.
 LiveUnit g_cam;    // the unit the camera follows (last update)
@@ -74,6 +79,7 @@ void Refill(BYTE* s) {
         float max = *(float*)(s + kLifeMax);
         if (max > 0.f && GetLife(s) < max) oSetLife(s, nullptr, max);
     }
+    if (g_godLp1 && s[0x1F] != 2 && *(float*)(s + kMutekiTimer) < 30.f) *(float*)(s + kMutekiTimer) = 30.f;  // not a VS
     if (g_energy) {
         float max = *(float*)(s + kEnergyMax);
         if (max > 0.f && *(float*)(s + kEnergy) < max) *(float*)(s + kEnergy) = max;
@@ -88,7 +94,8 @@ GetTarget_t oGetTarget;
 volatile bool g_notarget;
 volatile LONG g_ntSearch, g_ntTarget;  // filtered search results / getTarget answers since the start
 
-bool Hidden(BYTE* u) { return g_notarget && u && Mine(u); }
+__declspec(thread) bool t_ntBypass;   // Map111 2026-12-02: CheatNoTargetBypass (this thread only)
+bool Hidden(BYTE* u) { return g_notarget && !t_ntBypass && u && Mine(u); }
 BYTE* Filter(BYTE* r, float* dist) {
     if (!r || !Hidden(r)) return r;
     if (dist) *dist = 3.4028235e+38f;
@@ -175,12 +182,13 @@ DWORD __fastcall hkNearestPl(BYTE* t, void* e, BYTE* u, DWORD x) { return Guarde
 // unit +0xEB8 bit 0 is set (a hit, or lp1_boss.cpp's drop assist), step 3 takes the LOCAL player's unit
 // (0x00F87DF0 + playerControlledUnit) as mpTarget and drops onto it. With notarget on, step 2 runs with that bit
 // cleared: the boss keeps crawling (and its rock rain keeps falling at random points), it never drops onto you.
+// Map111 2026-12-02: except its ONE drop after the wake (LP1 drops it under notarget too: CheatNoTargetBypass).
 using Act_t = void(__fastcall*)(BYTE* self, void* edx);
 Act_t oAk40Ceiling;
 void __fastcall hkAk40Ceiling(BYTE* self, void* edx) {
     BYTE had = 0;
     bool held = false;
-    if (g_notarget) {
+    if (g_notarget && !t_ntBypass) {   // Map111 2026-12-02: lp1_boss.cpp's one LP1 drop under notarget passes
         __try {
             if (self[0x1B] == 2 && (self[0xEB8] & 1)) { had = 1; held = true; self[0xEB8] &= (BYTE)~1; }
         } __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -267,13 +275,18 @@ void CheatsFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main threa
         // g_human is only compared in the setter hook, never written through: it may be gone after leaving a VS
         if (!g_cam.is(m)) { g_cam.set(m); if (!m) g_human.clear(); else if (m[0x1F] != 2) g_human.set(m); }
         if (g_god || g_energy) Refill(m);
+        if (g_godLp1) {   // also the pilot while you ride a VS (the camera follows the VS then)
+            BYTE* h = g_human.get();
+            if (h && h != m && *(float*)(h + kMutekiTimer) < 30.f) *(float*)(h + kMutekiTimer) = 30.f;
+        }
         NoTargetScrub();  // Ghost 2026-11-06
     } __except (EXCEPTION_EXECUTE_HANDLER) { g_cam.clear(); g_human.clear(); }
 }
 
 bool CheatSet(const char* name, bool on) {
     if (!oSetLife || !g_dev) return false;  // dev tools off
-    if (!_stricmp(name, "god")) g_god = on;
+    if (!_stricmp(name, "god")) { g_god = on; if (!on) g_godLp1 = false; }
+    else if (!_stricmp(name, "godlp1")) { g_godLp1 = on; if (on) g_god = true; }   // MissionDiff 2026-12-02
     else if (!_stricmp(name, "energy") || !_stricmp(name, "infinite-energy")) g_energy = on;
     else if (!_stricmp(name, "notarget")) {  // Ghost 2026-11-06
         if (!oGetTarget) return false;
@@ -287,8 +300,11 @@ bool CheatSet(const char* name, bool on) {
     return true;
 }
 
+void CheatNoTargetBypass(bool on) { t_ntBypass = on; }
+
 bool CheatGet(const char* name) {
     if (!_stricmp(name, "god")) return g_god;
+    if (!_stricmp(name, "godlp1")) return g_godLp1;   // MissionDiff 2026-12-02
     if (!_stricmp(name, "energy") || !_stricmp(name, "infinite-energy")) return g_energy;
     if (!_stricmp(name, "notarget")) return g_notarget;  // Ghost 2026-11-06
     return false;

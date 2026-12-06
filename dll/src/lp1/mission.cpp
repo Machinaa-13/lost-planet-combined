@@ -988,6 +988,7 @@ void Lp1MissionInstall() {
     Lp1GuardsInstall();    // Havok body guard for LP1 classes (uAk40)
     Lp1BossInstall();      // Hive 2026-11-02: the real uAk40 (lp1_boss.cpp)
     { void Lp1DoorLampsInstall(); Lp1DoorLampsInstall(); }   // Hive2 2026-11-24: LP1 door lamps (lp1_doorlamps.cpp), [LP1Test] DoorLamps
+    { void Lp1DataPostInstall(); Lp1DataPostInstall(); }   // Map223 2026-12-02: LP1 data posts without LP2's goal outline (lp1_datapost.cpp), [LP1Test] Lp1DataPostOutline
     Lp1SquadInstall();     // Squad1 2026-11-02: Wayne's squad, LP1 friendly NPCs (lp1_squad.cpp)
     Lp1DoorsInstall();     // Hatch 2026-11-02: LP1 doors uOm83xx + uOm8317 flag mirror (lp1_doors.cpp)
     Lp1EventsInstall();    // Script 2026-11-02: LP1 real-time events, s223 squad scripts, cScr223 (lp1_events.cpp)
@@ -1002,6 +1003,7 @@ void Lp1MissionInstall() {
     { void Lp1VsModelsInstall(); Lp1VsModelsInstall(); }   // VsModel2 2026-11-26: LP1 models for uVs04 / uVs05 / uVsE3 (lp1_vsmodels.cpp), [LP1Test] Lp1VsModels
     { void Lp1ZoneColorInstall(); Lp1ZoneColorInstall(); }   // Geo 2026-11-26: LP1 SceneBox effect colour per zone (lp1_zonecolor.cpp), [LP1Test] ZoneEffectColor
     { void Lp1SnowFeelInstall(); Lp1SnowFeelInstall(); }   // SnowFeel 2026-11-28: snow on Wayne + kicked-up snow (lp1_snowfeel.cpp), [LP1Test] SnowFeel
+    { void Lp1FxTwinInstall(); Lp1FxTwinInstall(); }   // Fx3 2026-12-02: LP1 unit / weapon effect sets at LP2's effect requests (lp1_fxtwin.cpp), [LP1Test] FxTwin
     ProbeLp1Install();     // Probe 2026-11-06: door event ring hook (door/probe.cpp)
     Lp1AuditInstall();     // Audit 2026-11-06: s104 roof Akrid SE / effects / flags (lp1_audit.cpp), [LP1Test] Entrances
     Lp1MatchInstall();     // Match 2026-11-07: LP1 difficulty sets userData[15] (lp1_match.cpp), [LP1Test] DifficultySets
@@ -1014,6 +1016,7 @@ void Lp1MissionInstall() {
     { void Lp1CrumbleInstall(); Lp1CrumbleInstall(); }   // Crumble 2026-11-24: LP1 break / collapse sequences (lp1_crumble.cpp), [LP1Test] Crumble
     { void Lp1ObjDmgInstall(); Lp1ObjDmgInstall(); }   // Crumble6 2026-11-29: object hit log (lp1_objdmg.cpp), [LP1Test] ObjDmgLog
     { void Lp1LostInstall(); Lp1LostInstall(); }       // Crumble6 2026-11-30: LP1 lost-target rule (lp1_lost.cpp), [LP1Test] Lp1LostTarget
+    { void Lp1StageShadowInstall(); Lp1StageShadowInstall(); }   // Map111 2026-12-02: no stage shadow on s111 (lp1_stageshadow.cpp), [LP1Look] NoStageShadow
     { void Lp1OddsInstall(); Lp1OddsInstall(); }     // Odds 2026-11-08: windmill rotors, damage zones, Green Eye damage, deaths watch (lp1_odds.cpp)
     { void Lp1HintsInstall(); Lp1HintsInstall(); }   // Hint 2026-11-24: LP1 hint screens drawn + paused (lp1_hints.cpp), [LP1Test] Hints
     { void Lp1FinalInstall(); Lp1FinalInstall(); }   // Final 2026-11-08: audit fixes: LP1 hint flags, s111 13/6 at the boss wake, s104 13/2 / roof pieces (lp1_final.cpp), [LP1Test] FinalFixes
@@ -1097,8 +1100,14 @@ void Lp1MissionFrame() {
     if (dt > 0.1f) dt = 0.1f;
     g_lastFrame = now;
     // subtitles run on wall time while the game updates
-    if (g_curUntil && now >= g_curUntil) { g_cur = Subtitle(); g_curUntil = 0; }
-    if (!g_curUntil && !g_subs.empty()) { g_cur = g_subs.front(); g_subs.pop_front(); g_curUntil = now + g_cur.seconds; }
+    // HudFeel 2026-12-02 (m01-HU10): ... but not while LP2 is paused (pause menu, solo hint page, MISSION FAILED): the
+    // line keeps its time and the queue waits, as LP1's message window is frozen (its voice is paused with LP2's sound)
+    static double s_subLast;
+    const bool subHeld = Lp1RadioHeld();
+    if (subHeld && g_curUntil && s_subLast && now > s_subLast && now - s_subLast < 1.0) g_curUntil += now - s_subLast;
+    s_subLast = now;
+    if (!subHeld && g_curUntil && now >= g_curUntil) { g_cur = Subtitle(); g_curUntil = 0; }
+    if (!subHeld && !g_curUntil && !g_subs.empty()) { g_cur = g_subs.front(); g_subs.pop_front(); g_curUntil = now + g_cur.seconds; }
     if (!g_on) return;
     const char* scene = CurrentScene();
     if (!scene || strcmp(scene, "aArea_1_08") != 0) {
@@ -1632,16 +1641,18 @@ void Lp1MissionDraw() {
     std::string text, panel;
     bool showPanel, armed = false;
     int speaker = -1;   // Callsign 2026-11-05: the caller (lp1_radio_ui.cpp)
+    std::string subKey;   // HudFeel 2026-12-02: which message (LP1's window opens / CALL per message)
+    const bool covered = Lp1RadioCovered();   // HudFeel 2026-12-02 (m01-HU10): no radio line / HUD prompt over our menus
     {
         std::lock_guard<std::recursive_mutex> l(g_lock);
         if (!g_on) return;
-        if (!g_panel) {   // Script3 2026-11-03: LP1 HUD prompt (lp1_s223_extra.cpp; atomic state, no lock)
+        if (!g_panel && !covered) {   // Script3 2026-11-03: LP1 HUD prompt (lp1_s223_extra.cpp; atomic state, no lock)
             ImDrawList* fg = ImGui::GetForegroundDrawList();   // Cine2 2026-11-08: faded out in cut-scenes
             int v0 = fg->VtxBuffer.Size;
             Lp1ExtraDraw();
             ui::CutsceneFadeVerts(fg, v0, ui::CutsceneHudAlpha());   // Cine2 2026-11-08
         }
-        if (g_curUntil) { text = g_cur.text; speaker = g_cur.speaker; }   // Callsign 2026-11-05: + speaker
+        if (g_curUntil && !covered) { text = g_cur.text; speaker = g_cur.speaker; subKey = g_cur.key; }   // Callsign 2026-11-05: + speaker
         showPanel = g_panel;
         panel = g_panelText;
         armed = Now() - g_clearedAt > 1.0;   // lead 2026-11-02: no Enter in the panel's first second
@@ -1652,7 +1663,7 @@ void Lp1MissionDraw() {
     float W = io.DisplaySize.x, H = io.DisplaySize.y;
     float scale = H / 1080.f;
     const ImU32 orange = IM_COL32(255, 122, 26, 255), ice = IM_COL32(232, 242, 250, 255);   // Callsign 2026-11-05: steel moved to lp1_radio_ui.cpp
-    if (!text.empty()) Lp1RadioDraw(text, speaker);   // Callsign 2026-11-05: the line with the caller's name (lp1_radio_ui.cpp)
+    if (!text.empty()) Lp1RadioDraw(text, speaker, subKey);   // Callsign 2026-11-05: the line with the caller's name (lp1_radio_ui.cpp)
     if (showPanel) {
         std::string title = panel, hint;
         size_t bar = panel.find('|');

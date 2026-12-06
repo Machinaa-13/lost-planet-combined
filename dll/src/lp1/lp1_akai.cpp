@@ -1,0 +1,184 @@
+// LP1's Akrid AI scripts on LP2's script interpreter, every ported class (Foes2, 2026-12-03; grew out of Foes'
+// Sepia port in lp1_ak0b.cpp). Notes: notes\engine\lp1.md "Akrid AI scripts: LP1's tables, LP2's renumbering (Foes2)",
+// lp1-rules\units.md, shared Foes2.md.
+//
+// LP2 still runs every Akrid think through cThinkScript bytecode with LP1's format, but its tables are LP2's rewrites:
+// uAk09 (Dongo) replaces LP1's idle with LP2-only acts 0x96 / 0x97 / 0x98, uAk00 measures XZ where LP1 measures 3D
+// and waits seconds where LP1 waits frames, uAk0B runs another script. work\lp1-port\lp1_akrid_ai.py copies LP1's
+// tables from the player's own LP1 exe into lpc\akrid\akrid_think.bin, renumbering the conditions / commands LP2
+// moved (LP1 condition 0x47 -> 0x48, 0x52..0x60 -> +2, commands 0x27 -> 0x28, 0x28..0x2E -> +2). Here, LP1 stages only:
+//  1. The script runner FUN_00936090 (thiscall ctx, a, unit, table; RET 0xC; every think and the two-table runner
+//     FUN_009361A0 go through it) gets LP1's function where LP2 passes a paired table (18 pairs: uAk09 4, uAk00 11,
+//     uAk0B 3).
+//  2. LP2's AI system: cThinkEnemy::vfunc_133 0x00989B30 sends an Akrid think to slot 142 (mode 0x88) when think
+//     +0x21F0 is set (cThinkEmAk89's ctor and cThinkEmAk0B::vfunc_134 set it); LP1 has only the script path. The
+//     ported classes' thinks keep it (flag cleared, 0x88 -> 0x85).
+//  3. Condition 0x60000060 = LP1's 0x6000005E (stage number == arg, LP1 0x006CAC10 case 0x5E): LP2 has no case for
+//     it (0). Answered from the loaded LP1 stage. (Foes' 0x60000060 "home leash" answer is gone: LP1's leash 0x60
+//     is LP2's 0x62 FUN_00903DE0 now that the converter renumbers it.)
+// [LP1Test] Lp1AkridAi=1 (0 = LP2's scripts everywhere); per class Lp1Ak09Ai / Lp1Ak00Ai / Lp1Ak0BAi (default 1).
+// Data: python lp1-port\lp1_akrid_ai.py.
+#include "../lpc.h"
+#include "mission.h"
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+bool Lp1BossStageUp();   // lp1_boss.cpp
+
+namespace {
+
+using u8 = uint8_t;
+constexpr uintptr_t kRunScript = 0x00936090, kCondition = 0x00913C10, kThinkTick = 0x00989B30;
+
+struct Vt { uintptr_t vt; int cls; };
+constexpr Vt kThinkVts[] = {{0x013DFC70, 0x09}, {0x013DFF00, 0x09}, {0x013DC5F8, 0x00}, {0x013E09C0, 0x0B}};
+
+using Run_t = uint32_t(__fastcall*)(u8* ctx, void* edx, void* a, u8* unit, uintptr_t table);
+using Cond_t = uint32_t(__fastcall*)(u8* think, void* edx, u8* unit, uint32_t cond, uint32_t arg);
+using Tick_t = void(__fastcall*)(u8* think, void* edx, void* a, u8* unit);
+Run_t oRun;
+Cond_t oCond;
+Tick_t oTick;
+
+int g_on = 1;
+bool g_cls[256];
+struct Pair { uintptr_t lp2; uintptr_t lp1; int cls; };
+std::vector<Pair> g_pairs;
+u8* g_buf;
+bool g_loadTried;
+volatile LONG g_swaps[256], g_turns[256], g_stageAnswers;
+volatile LONG g_stageNo = -1;   // LP1 stage number of the loaded stage (0x104 for s104), -1 = none
+
+template <class T> bool Rd(const void* p, T* out) {
+    __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+bool LoadScripts() {
+    std::wstring path = g_gameDir + L"\\nativePC\\lpc\\akrid\\akrid_think.bin";
+    FILE* f = _wfopen(path.c_str(), L"rb");
+    if (!f) { Log("lp1 akai: %ls missing (python lp1-port\\lp1_akrid_ai.py): LP2's Akrid scripts stay", path.c_str()); return false; }
+    std::vector<u8> b;
+    u8 tmp[4096];
+    size_t n;
+    while ((n = fread(tmp, 1, sizeof tmp, f)) > 0) b.insert(b.end(), tmp, tmp + n);
+    fclose(f);
+    auto u32 = [&](size_t o, uint32_t* v) { if (o + 4 > b.size()) return false; memcpy(v, &b[o], 4); return true; };
+    uint32_t ver = 0, np = 0, nrel = 0, size = 0;
+    if (b.size() < 12 || memcmp(b.data(), "AKAI", 4) || !u32(4, &ver) || ver != 1 || !u32(8, &np) || np > 256) {
+        Log("lp1 akai: %ls: bad header", path.c_str());
+        return false;
+    }
+    std::vector<uint32_t> pw(3 * np);
+    size_t o = 12;
+    for (uint32_t i = 0; i < 3 * np; i++) if (!u32(o + 4 * i, &pw[i])) return false;
+    o += 12 * np;
+    if (!u32(o, &nrel) || nrel > 100000) return false;
+    o += 4;
+    std::vector<uint32_t> rel(nrel);
+    for (uint32_t i = 0; i < nrel; i++) if (!u32(o + 4 * i, &rel[i])) return false;
+    o += 4 * nrel;
+    if (!u32(o, &size) || o + 4 + size != b.size()) { Log("lp1 akai: %ls: bad size", path.c_str()); return false; }
+    o += 4;
+    // never freed: LP2's interpreter keeps pointers into it in each think's script context
+    u8* buf = (u8*)VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!buf) return false;
+    memcpy(buf, &b[o], size);
+    for (uint32_t r : rel) {
+        uint32_t v;
+        if (r + 4 > size) { VirtualFree(buf, 0, MEM_RELEASE); return false; }
+        memcpy(&v, buf + r, 4);
+        if (v >= size) { VirtualFree(buf, 0, MEM_RELEASE); return false; }
+        uint32_t abs = (uint32_t)(uintptr_t)(buf + v);
+        memcpy(buf + r, &abs, 4);
+    }
+    for (uint32_t i = 0; i < np; i++) {
+        if (pw[3 * i + 1] >= size) { VirtualFree(buf, 0, MEM_RELEASE); return false; }
+        g_pairs.push_back({pw[3 * i], (uintptr_t)(buf + pw[3 * i + 1]), (int)(pw[3 * i + 2] & 0xFF)});
+    }
+    g_buf = buf;
+    Log("lp1 akai: LP1's Akrid scripts loaded: %u tables, %u bytes, %u calls relocated, at %p", np, size, nrel, buf);
+    return true;
+}
+
+int ThinkClass(u8* think) {
+    uintptr_t vt = 0;
+    if (!think || !Rd(think, &vt)) return -1;
+    for (const Vt& v : kThinkVts) if (v.vt == vt) return v.cls;
+    return -1;
+}
+
+// cThinkEnemy::vfunc_133 (thiscall think, a, unit; RET 8): picks the think mode. A ported class's think keeps
+// LP1's script path on LP1 stages (LP2's AI system, mode 0x88 / slot 142, has no LP1 counterpart).
+void __fastcall hkTick(u8* think, void* edx, void* a, u8* unit) {
+    if (g_on > 0 && g_buf && g_stageNo >= 0 && Lp1BossStageUp()) {
+        int c = ThinkClass(think);
+        if (c >= 0 && g_cls[c]) {
+            u8 flag = 0, mode = 0;
+            if (Rd(think + 0x21F0, &flag) && flag) { __try { think[0x21F0] = 0; } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+            if (Rd(think + 0x220, &mode) && mode == 0x88) {
+                __try { think[0x220] = 0x85; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+                InterlockedIncrement(&g_turns[c]);
+            }
+        }
+    }
+    oTick(think, edx, a, unit);
+}
+
+uint32_t __fastcall hkRun(u8* ctx, void* edx, void* a, u8* unit, uintptr_t table) {
+    if (g_on > 0 && g_buf && g_stageNo >= 0 && Lp1BossStageUp()) {
+        for (const Pair& p : g_pairs) {
+            if (p.lp2 == table) {
+                if (g_cls[p.cls]) { table = p.lp1; InterlockedIncrement(&g_swaps[p.cls]); }
+                break;
+            }
+        }
+    }
+    return oRun(ctx, edx, a, unit, table);
+}
+
+uint32_t __fastcall hkCond(u8* think, void* edx, u8* unit, uint32_t cond, uint32_t arg) {
+    if (cond == 0x60000060 && g_on > 0 && g_stageNo >= 0 && Lp1BossStageUp()) {   // LP1 0x5E: stage number == arg (LP2: no case)
+        InterlockedIncrement(&g_stageAnswers);
+        return (uint32_t)g_stageNo == (arg & 0xFFF) ? 1u : 0u;
+    }
+    return oCond(think, edx, unit, cond, arg);
+}
+
+void OnLoad(const char* stage) {
+    if (!g_loadTried) { g_loadTried = true; LoadScripts(); }
+    long no = -1;
+    if (stage && (stage[0] == 's' || stage[0] == 'S')) no = strtol(stage + 1, nullptr, 16);
+    InterlockedExchange(&g_stageNo, no);
+    Lp1MissionLog("akai: %s: LP1 Akrid scripts %s; table swaps uAk09 %ld / uAk00 %ld / uAk0B %ld, AI-system turns sent back "
+                  "uAk09 %ld / uAk00 %ld / uAk0B %ld, stage answers %ld",
+                  stage, g_buf ? "on" : "off", (long)g_swaps[9], (long)g_swaps[0], (long)g_swaps[0xB], (long)g_turns[9],
+                  (long)g_turns[0], (long)g_turns[0xB], (long)g_stageAnswers);
+}
+void OnUnload(const char*) { InterlockedExchange(&g_stageNo, -1); }
+const Lp1StageHook kHook = {"akai: LP1's Akrid AI scripts (Foes2)", nullptr, OnLoad, nullptr, nullptr, OnUnload};
+
+}  // namespace
+
+// For the door / scenarios: how often LP1's tables ran for a class (uAk number).
+long Lp1AkridAiSwaps(int cls) { return cls >= 0 && cls < 256 ? (long)g_swaps[cls] : 0; }
+
+void Lp1AkridAiInstall() {
+    static bool done;
+    if (done) return;
+    done = true;
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    g_on = GetPrivateProfileIntW(L"LP1Test", L"Lp1AkridAi", 1, ini.c_str());
+    g_cls[0x09] = GetPrivateProfileIntW(L"LP1Test", L"Lp1Ak09Ai", 1, ini.c_str()) > 0;
+    g_cls[0x00] = GetPrivateProfileIntW(L"LP1Test", L"Lp1Ak00Ai", 1, ini.c_str()) > 0;
+    g_cls[0x0B] = GetPrivateProfileIntW(L"LP1Test", L"Lp1Ak0BAi", 1, ini.c_str()) > 0;
+    if (g_on > 0) {
+        HookCode((void*)kRunScript, (void*)hkRun, (void**)&oRun, "think script runner 0x00936090 (LP1's Akrid scripts, Foes2)");
+        HookCode((void*)kThinkTick, (void*)hkTick, (void**)&oTick, "cThinkEnemy::vfunc_133 0x00989B30 (ported Akrid keep LP1's script path, Foes2)");
+        HookCode((void*)kCondition, (void*)hkCond, (void**)&oCond, "cThink::vfunc_30_condition 0x00913C10 (LP1 condition 0x5E, Foes2)");
+    }
+    Lp1MissionAddHook(&kHook);
+    Log("lp1 akai: [LP1Test] Lp1AkridAi=%d (uAk09 %d, uAk00 %d, uAk0B %d)", g_on, g_cls[9], g_cls[0], g_cls[0xB]);
+}
