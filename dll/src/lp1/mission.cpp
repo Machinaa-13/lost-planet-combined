@@ -1099,8 +1099,14 @@ void Lp1MissionFrame() {
     if (dt > 0.1f) dt = 0.1f;
     g_lastFrame = now;
     // subtitles run on wall time while the game updates
-    if (g_curUntil && now >= g_curUntil) { g_cur = Subtitle(); g_curUntil = 0; }
-    if (!g_curUntil && !g_subs.empty()) { g_cur = g_subs.front(); g_subs.pop_front(); g_curUntil = now + g_cur.seconds; }
+    // HudFeel 2026-12-02 (m01-HU10): ... but not while LP2 is paused (pause menu, solo hint page, MISSION FAILED): the
+    // line keeps its time and the queue waits, as LP1's message window is frozen (its voice is paused with LP2's sound)
+    static double s_subLast;
+    const bool subHeld = Lp1RadioHeld();
+    if (subHeld && g_curUntil && s_subLast && now > s_subLast && now - s_subLast < 1.0) g_curUntil += now - s_subLast;
+    s_subLast = now;
+    if (!subHeld && g_curUntil && now >= g_curUntil) { g_cur = Subtitle(); g_curUntil = 0; }
+    if (!subHeld && !g_curUntil && !g_subs.empty()) { g_cur = g_subs.front(); g_subs.pop_front(); g_curUntil = now + g_cur.seconds; }
     if (!g_on) return;
     const char* scene = CurrentScene();
     if (!scene || strcmp(scene, "aArea_1_08") != 0) {
@@ -1634,16 +1640,18 @@ void Lp1MissionDraw() {
     std::string text, panel;
     bool showPanel, armed = false;
     int speaker = -1;   // Callsign 2026-11-05: the caller (lp1_radio_ui.cpp)
+    std::string subKey;   // HudFeel 2026-12-02: which message (LP1's window opens / CALL per message)
+    const bool covered = Lp1RadioCovered();   // HudFeel 2026-12-02 (m01-HU10): no radio line / HUD prompt over our menus
     {
         std::lock_guard<std::recursive_mutex> l(g_lock);
         if (!g_on) return;
-        if (!g_panel) {   // Script3 2026-11-03: LP1 HUD prompt (lp1_s223_extra.cpp; atomic state, no lock)
+        if (!g_panel && !covered) {   // Script3 2026-11-03: LP1 HUD prompt (lp1_s223_extra.cpp; atomic state, no lock)
             ImDrawList* fg = ImGui::GetForegroundDrawList();   // Cine2 2026-11-08: faded out in cut-scenes
             int v0 = fg->VtxBuffer.Size;
             Lp1ExtraDraw();
             ui::CutsceneFadeVerts(fg, v0, ui::CutsceneHudAlpha());   // Cine2 2026-11-08
         }
-        if (g_curUntil) { text = g_cur.text; speaker = g_cur.speaker; }   // Callsign 2026-11-05: + speaker
+        if (g_curUntil && !covered) { text = g_cur.text; speaker = g_cur.speaker; subKey = g_cur.key; }   // Callsign 2026-11-05: + speaker
         showPanel = g_panel;
         panel = g_panelText;
         armed = Now() - g_clearedAt > 1.0;   // lead 2026-11-02: no Enter in the panel's first second
@@ -1654,7 +1662,7 @@ void Lp1MissionDraw() {
     float W = io.DisplaySize.x, H = io.DisplaySize.y;
     float scale = H / 1080.f;
     const ImU32 orange = IM_COL32(255, 122, 26, 255), ice = IM_COL32(232, 242, 250, 255);   // Callsign 2026-11-05: steel moved to lp1_radio_ui.cpp
-    if (!text.empty()) Lp1RadioDraw(text, speaker);   // Callsign 2026-11-05: the line with the caller's name (lp1_radio_ui.cpp)
+    if (!text.empty()) Lp1RadioDraw(text, speaker, subKey);   // Callsign 2026-11-05: the line with the caller's name (lp1_radio_ui.cpp)
     if (showPanel) {
         std::string title = panel, hint;
         size_t bar = panel.find('|');

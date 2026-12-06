@@ -42,6 +42,7 @@
 #include <share.h>
 
 namespace ui {
+int HudDrawnClasses(char* out, int n, unsigned long long within);   // below (HudFeel 2026-12-02: data post log)
 
 namespace {
 
@@ -70,6 +71,9 @@ struct HudSettings {
     float subSize = 1.f;      // HudSubtitleSize
     int plates = 2;           // Nameplates 2026-11-28: [UI] PartnerNames 0 Off / 1 Aimed / 2 Always (names over partners)
     std::string hide;         // HudHide: other Flash movie classes our HUD replaces (",uBattleMessage,..." form)
+    bool lp1Boss = true;      // HudFeel 2026-12-02: [UI] Lp1BossBar: LP1 stages draw LP1's boss gauge (bottom centre, yellow)
+    bool lp1BossName = true;  // [UI] Lp1BossName: the boss's name over it (LP1 shows none; Chris 2026-11-06 / 2026-12-02: keep it)
+    bool lp1NoMessage2 = true;  // HudFeel 2026-12-02: [UI] Lp1HideMessage2: LP2's uMessage2 numbers ("+500" at a data post) not drawn on LP1 stages
 } S;
 
 enum Movie { MLife, MWeapon, MTarget, MScope, MScope2, MRader, MOther, MCampaign, MOnline, MArea3_1, MTrainScope,
@@ -1820,7 +1824,16 @@ float DrawCompass(const State& s) {
         }
     }
     // Brief 2026-11-08: "DATA POST SECURED", small, under the compass, 2 s ([UI] ObjectiveNotice)
-    if (S.postNotice && g_postCaptureTick && Now() - g_postCaptureTick < 2000) {
+    // HudFeel 2026-12-02 (m01-HU11): not on LP1 stages: LP1 shows no capture text (measured in LP1h, s104's first post:
+    // the T-ENG number counts up, Luka's radio line comes, nothing else; work\scratch\hudfeel\lp1_post_after_sheet.png)
+    static ULONGLONG s_postLogged;   // which Flash movies LP2 draws 0.4 s after a capture (diagnostics, once per capture)
+    if (g_postCaptureTick && g_postCaptureTick != s_postLogged && Now() - g_postCaptureTick > 400) {
+        s_postLogged = g_postCaptureTick;
+        char cls[400];
+        HudDrawnClasses(cls, sizeof(cls), 300);
+        Log("hud: data post captured: Flash drawn now: %s", cls[0] ? cls : "(none)");
+    }
+    if (S.postNotice && g_postCaptureTick && Now() - g_postCaptureTick < 2000 && !EnemyNamesLp1Context()) {
         float t = (Now() - g_postCaptureTick) / 1000.f;
         float na = t < 0.2f ? t / 0.2f : t > 1.5f ? (2.f - t) / 0.5f : 1.f;
         HText(Font::Small, ImVec2(cx, y + Px(50)), Alpha(IM_COL32(150, 205, 255, 255), na * 0.9f), "DATA POST SECURED", Px(1.f), 0.5f);
@@ -1915,6 +1928,57 @@ float DrawOneBossBar(float y, const char* label, float cur, float max, bool numb
     Bar(ImVec2(x, y + FontSize(Font::Small) + Px(4)), w, h, frac, ghost, frac < 0.25f ? kRed : colHud::Orange, colHud::Ice, 1.f, 1);
     return FontSize(Font::Small) + h + Px(14);
 }
+// HudFeel 2026-12-02 (m01-HU07): LP1's boss gauge. LP1 (uIdCockpit00, layout parts 122_bosslife_waku /
+// 123_bosslife / 128_boss_life_damage, set up at 0x009547F0, drawn by 0x00950CE0): every frame a uCharacter whose
+// vtable +0x4C0 says "boss" (1) and +0x2C0 "not dead" registers itself (0x007039F0 from uCharacter::vfunc_43): uAk40
+// always (0x006A8C50 returns 1), uAk10 / Green Eye only on s224 once +0x2BF4 > 10 (uAk10::vfunc_304 0x007744B0), so
+// Mission 0 has none. The bar = life / max (+0x1218 / +0x1214), a damage trail that drains 1 px per 1/30 s, and a
+// shake of +-4 px for 20 frames (1/30 s) after a hit over 50 (0x00951280). Measured from LP1 shots at 1280x720
+// (game\LP1k\shots\boss_uAk40_lp1.png, LP1s play_s111_bossend_092.png): bottom centre, bar x 344..937 (46.4 % of
+// the width), y 655..671, yellow (247,194,35) at the top to (127,102,16) at the bottom, 2 px white end caps at
+// 342 / 938, on a dark plate 322..958 x 649..680; no name, no number; shown from the boss's creation (hive entry).
+// Trail colour not seen in any LP1 shot (GUESS: dim red).
+struct Lp1Gauge { float ghost = 1.f, shake = 0.f, last = -1.f; unsigned seed = 1; };
+float DrawLp1BossGauge(const char* name, float cur, float max, Lp1Gauge& g, float dt) {
+    float frac = max > 0.f ? cur / max : 0.f;
+    frac = frac < 0.f ? 0.f : frac > 1.f ? 1.f : frac;
+    if (g.last >= 0.f && g.last - cur > 50.f) g.shake = 20.f / 30.f;   // LP1: a hit over 50 shakes it for 20 frames
+    g.last = cur;
+    if (g.ghost < frac) g.ghost = frac;
+    float k = (F.x1 - F.x0) / 1280.f;   // LP1's 1280-wide layout over the middle 16:9
+    float y720 = F.H / 720.f;
+    float barW = 594.f * k, x = (F.x0 + F.x1) * 0.5f - barW * 0.5f;
+    g.ghost -= dt * 30.f / 594.f;      // 1 LP1 pixel per 1/30 s
+    if (g.ghost < frac) g.ghost = frac;
+    float sx = 0.f, sy = 0.f;
+    if (g.shake > 0.f && !S.calm) {
+        g.shake -= dt;
+        g.seed = g.seed * 1103515245u + 12345u; sx = (float)((int)((g.seed >> 16) & 7) - 4) * k;
+        g.seed = g.seed * 1103515245u + 12345u; sy = (float)((int)((g.seed >> 16) & 7) - 4) * y720;
+    }
+    float y0 = 655.f * y720 + sy, h = 16.f * y720;
+    x += sx;
+    ImDrawList* dl = F.dl;
+    // the plate (chamfered like LP1's weapon panels)
+    float px0 = x - 22.f * k, px1 = x + barW + 21.f * k, py0 = y0 - 6.f * y720, py1 = y0 + h + 9.f * y720, ch = 8.f * k;
+    ImVec2 plate[6] = {ImVec2(px0 + ch, py0), ImVec2(px1, py0), ImVec2(px1, py1 - ch), ImVec2(px1 - ch, py1), ImVec2(px0, py1),
+                       ImVec2(px0, py0 + ch)};
+    dl->AddConvexPolyFilled(plate, 6, IM_COL32(10, 8, 6, 120));
+    float fw = barW * frac, gw = barW * g.ghost;
+    if (gw > fw) dl->AddRectFilled(ImVec2(x + fw, y0), ImVec2(x + gw, y0 + h), IM_COL32(170, 52, 24, 220));
+    if (fw > 0.f)
+        dl->AddRectFilledMultiColor(ImVec2(x, y0), ImVec2(x + fw, y0 + h), IM_COL32(247, 194, 35, 255), IM_COL32(247, 194, 35, 255),
+                                    IM_COL32(127, 102, 16, 255), IM_COL32(127, 102, 16, 255));
+    float cap = fmaxf(1.f, floorf(2.f * k + 0.5f));
+    dl->AddRectFilled(ImVec2(x - cap, y0 - 1.f * y720), ImVec2(x, y0 + h + 1.f * y720), IM_COL32(252, 252, 252, 255));
+    dl->AddRectFilled(ImVec2(x + barW, y0 - 1.f * y720), ImVec2(x + barW + cap, y0 + h + 1.f * y720), IM_COL32(252, 252, 252, 255));
+    if (name && name[0] && S.lp1BossName) HText(Font::Small, ImVec2(x, py0 - FontSize(Font::Small) - Px(4)), col::Ice, name, Px(2.f));
+    return py0;
+}
+unsigned g_msg2Skipped;   // door hud.lp1Message2Skipped: uMessage2 draws left out on LP1 stages
+bool g_lp1BossShown;      // door hud.lp1Boss: LP1's gauge drawn last frame
+bool g_lp2BossSkipped;    // door hud.lp2BossSkipped: LP2's own boss / area gauge left out on an LP1 stage
+
 BYTE* g_testBoss;  // HudDebug: a unit shown as the boss (LPC.hudtest "<unit> -1")
 BYTE* CockpitBoss() {  // plain C under __try
     __try { return g_cockpit ? *(BYTE**)(g_cockpit.load() + 0x1CC8) : nullptr; } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
@@ -1929,6 +1993,28 @@ void DrawBoss(const State& s, float dt, float top) {
     bool lp2Gauge = TapNum("mc_BOSS.visibleBossGauge", 0, 0.f) > 0.5f;
     if (g_testBoss) { boss = g_testBoss; lp2Gauge = true; }  // HudDebug test hook
     float cur, max;
+    // HudFeel 2026-12-02 (m01-HU07): on an LP1 stage only LP1's bosses get a gauge (the mission runtime's list, LP1's
+    // rule: s111 uAk40; no Green Eye bar in Mission 0); LP2's own boss / area / ship gauges stay out
+    const bool lp1Stage = S.lp1Boss && !g_testBoss && EnemyNamesLp1Context();
+    g_lp2BossSkipped = lp1Stage && (lp2Gauge || TapNum("mc_LastBoss.visibleLastBossGauge", 0, 0.f) > 0.5f ||
+                                    TapNum("mc_SHIP.visibleShipGauge", 0, 0.f) > 0.5f);
+    g_lp1BossShown = false;
+    if (lp1Stage) {
+        static Lp1Gauge gauge;
+        static void* gaugeUnit;
+        void* units[3];
+        const char* names[3];
+        int n = Lp1MissionBosses(units, names, 3);
+        for (int i = 0; i < n && i < 1; i++)   // LP1's cockpit has one boss gauge
+            if (BossLife((BYTE*)units[i], &cur, &max) && cur > 0.f) {
+                if (gaugeUnit != units[i]) { gauge = Lp1Gauge(); gaugeUnit = units[i]; }
+                DrawLp1BossGauge(BossName((BYTE*)units[i], names[i]).c_str(), cur, max, gauge, dt);
+                g_lp1BossShown = true;
+            }
+        g_bossBottom = 0.f;   // the toasts stay at the top
+        g_bossTick = Now();
+        return;
+    }
     if (lp2Gauge && boss && BossLife(boss, &cur, &max)) {
         y += DrawOneBossBar(y, BossName(boss, nullptr).c_str(), cur, max, true, ghost[slot], hold[slot], dt); slot++;
     } else if (lp2Gauge) {  // area gauge (no unit): LP2's percent
@@ -2072,6 +2158,9 @@ void HudReloadSettings() {
     if (S.scale < 0.5f || S.scale > 2.5f) S.scale = 1.f;
     S.edge = !_stricmp(IniStr(L"UI", L"HudLayout", "Center").c_str(), "Edge");
     S.contrast = IniInt(L"UI", L"HudContrast", 0) != 0;
+    S.lp1Boss = IniInt(L"UI", L"Lp1BossBar", 1) != 0;       // HudFeel 2026-12-02
+    S.lp1BossName = IniInt(L"UI", L"Lp1BossName", 1) != 0;
+    S.lp1NoMessage2 = IniInt(L"UI", L"Lp1HideMessage2", 1) != 0;
     std::string r = IniStr(L"UI", L"HudReticle", "Cross");
     S.reticle = !_stricmp(r.c_str(), "Dot") ? 1 : !_stricmp(r.c_str(), "Circle") ? 2 : !_stricmp(r.c_str(), "Off") ? 3 : 0;
     S.calm = IniInt(L"UI", L"HudReduceFlashing", 0) != 0;
@@ -2165,6 +2254,10 @@ bool HudFlashDraw(void* movie) {  // ui_game.cpp's Flash draw hook: true = skip 
     int i = MovieIndex(movie);
     if (i < 0) {  // another movie: note it (class, last draw); hide the ones our HUD replaces ([UI] HudHide)
         SeenMovie* e = Seen(movie, true);
+        // HudFeel 2026-12-02 (m01-HU11): the white "+500" over you at a data post capture is LP2's uMessage2 (gone with
+        // HudHide=uMessage2, still there with uBattleMessage / uIdCutIn hidden; work\scratch\hudfeel\plus500_cmp.png);
+        // LP1 shows no number (T-ENG just counts up), so on LP1 stages it isn't drawn
+        if (S.on && S.lp1NoMessage2 && !strcmp(e->cls, "uMessage2") && EnemyNamesLp1Context()) { g_msg2Skipped++; return true; }
         if (!S.on || S.hide.empty()) return false;
         char name[44];
         sprintf_s(name, ",%s,", e->cls);
@@ -2311,6 +2404,9 @@ int UiHudPlates(int what) {
         case 4: return g_parityPatched;
         case 5: return S.plates;
         case 6: return g_rayTest;
+        case 7: return g_lp1BossShown && Now() - g_bossTick < 300;     // HudFeel 2026-12-02: LP1's boss gauge on screen
+        case 8: return g_lp2BossSkipped && Now() - g_bossTick < 300;   // HudFeel: LP2's own gauge left out on an LP1 stage
+        case 9: return (int)g_msg2Skipped;                              // HudFeel: uMessage2 draws skipped on LP1 stages
         default: return 0;
     }
 }
