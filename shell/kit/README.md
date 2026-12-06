@@ -8,6 +8,7 @@ It contains **no game files**: setup builds everything from **your own** Steam c
 Your Steam installs are only read, never changed, and your normal LP2 save is not touched.
 
 This is the **dev build**: our developer tools are on (fly, level loader, overlay, dev door). See `docs\dev-keys.md`.
+Game build: **main b34ee1e (2026-12-05 evening)**, the same build our developer plays.
 
 ## What you need
 
@@ -81,6 +82,10 @@ names anything missing). Don't start the game through Steam: that starts your no
 
 ## Changes
 
+- 2026-12-05 (evening): **newest game build** (LP1 Akrid AI and sheen, uAk40 death effect, hive and warehouse look,
+  data-post glow, unit effect twins and the rest of today's fixes). Setup converts six more
+  LP1 data parts. **Already installed the previous kit?** Unzip this one, run its `Setup.exe` (or `Setup.bat`) with the
+  same install folder: finished steps are skipped, our DLLs are refreshed and only the new parts are built.
 - 2026-12-05 (update): **Setup.exe**, a proper installer window (folders found / Browse, progress, PLAY as soon as
   Missions 0 and 1 are ready, Stop safely / continue later, Uninstall). `Setup.bat` still works the same way.
 - 2026-12-05 (update): **much faster setup**: the LP1 conversion runs up to 8 parts at once in a recorded safe order
