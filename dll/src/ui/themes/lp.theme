@@ -1,0 +1,61 @@
+R"THEME(
+; Menu theme "Lost Planet" (MenuTheme2 2026-12-03; design notes\menu-theme-lp.md section 4):
+; LP1's thermal hardware riding LP2's orbit. Our own drawing only: no Capcom art. Unset keys come from halo.theme.
+; Compiled into the DLL; a copy at <game>\nativePC\lpc\ui\themes\lp.theme overrides it (door: write ui.themeReload 1).
+[Theme]
+Name=Lost Planet
+Skin=lostplanet
+Base=halo
+
+[Colours]
+Orange=FF7A1AFF          ; thermal
+OrangeText=FFB347FF      ; thermalHot: selected text tint, value arrows
+OrangeLit=FFE2B8FF       ; thermalCore
+ThermalCore=FFE2B8FF
+ThermalDeep=B4500FFF     ; letterbox bands
+Ember=5A2208FF
+Glow=FF7A1A9E            ; text and frame bloom (0.62)
+Ice=E8F0F8FF
+IceDim=B0C0CEFF
+Muted=78889AFF
+Steel=12181DD1           ; flat panel fill (the middle of SteelTop..SteelBot)
+SteelTop=1A2128D1
+SteelBot=0B0F13D1
+SteelEdge=3A4650FF       ; panel border
+EdgeHi=6F7E8AFF          ; panel top highlight
+RowFill=161D25FF
+RowFillDark=10161CFF
+Acc2Lp1=7FD4FFFF         ; second accent on LP1: frost cyan
+Acc2Lp2=9B7BFFFF         ; on LP2: orbit violet
+Ok=6FCF8AFF
+SelText=FFF6ECFF         ; the selected label: white over the thermal glow
+Heading=@Acc2            ; section headings follow the second accent (frost / violet)
+HeadingDim=@Acc2
+
+[Numbers]
+Chamfer=0.016            ; 45 degree corner cuts
+Brackets=1               ; corner brackets on panels (lit on focus)
+Bands=0.036              ; thermal letterbox bands, top and bottom
+GridCell=0.024           ; blueprint grid cell
+GridAlpha=0.16
+ScanGap=3                ; scanlines: one 1 px line every N px
+ScanAlpha=0.028
+Vignette=0.35
+OrbitX=-0.85             ; orbit arc centre x, y and radius (of the height; x from the screen's left edge)
+OrbitY=0.52
+OrbitR=0.90
+RingSmall=0.034          ; thermal ring cursor, small lists / big lists
+RingBig=0.054
+Breathe=2.4              ; text glow breathing period (s), sine 70-100 %
+Arrows=3.15              ; value arrows: LP1's triangle wave, 48-100 %
+Shimmer=4.2              ; shimmer sweep period (1.3 s travel)
+RingSpin=9               ; inner arcs, seconds per turn
+Ripple=1.6
+Slide=0.09               ; cursor move, ease-out
+BarSpeed=33              ; the bar's ease: 95 % in ~90 ms
+Press=0.32               ; press flash
+TypeIn=0.032             ; rows typing in, apart
+Enter=0.26               ; header rule sweep
+Hover=0.11
+Glow=1
+)THEME"

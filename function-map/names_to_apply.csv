@@ -102890,6 +102890,9 @@ address,kind,namespace,name,confidence,evidence
 0x00577110,function,sSound,seParamVolume,high,"Sound12 2026-12-02: as 0x00577190, sub 1: voice +0x78 = v (dB -> linear when the flag is set)"
 0x0057d910,function,sSound,applySeParam,high,"Sound12 2026-12-02: type-5 parameter subs: 0 position, 1 volume set, 2 volume x, 3 base volume x, 4..6 +0x84, 7..9 +0x8C ..."
 0x00b67ef0,function,uVs04,seArmorHit,medium,"Sound12 2026-12-02: vfunc_745 (twin of LP1 uVitalSuit slot 585): class bank request 0x7D at joint 0x37; thiscall (point), RET 4"
+0x005cdd90,function,uEffect,historyInitMode2,high,"Lumen10 2026-12-02: type-1 history mode 2 init = LP1 0x004E3920 (history = particle position, target record at n x 0x30 = the emitter's spawn point / instance scale from 0x005BA250, +0x80 max length from draw +0x1B0 (base, rand))"
+0x005e5eb0,function,uEffect,historyTickMode2,high,"Lumen10 2026-12-02: type-1 history mode 2 per tick = LP1 0x004E99D0: point i = lerp(history i, target, (i/(n-1))^2); target byte +0x12 == 2 = plain history"
+0x005dd650,function,uEffect,tickType1,medium,Lumen10 2026-12-02: type-1 particle tick; history mode switch on particle +0xE (0..6)
 0x005cdd90,function,uEffect,historyInitMode2,high,"Cine9 2026-12-02: type-1 history mode 2 init (initParticleType1 case 2): same as LP1 0x004E3920 + draw +0x1B0 (base, rand) -> particle +0x80 anchor time (0 = forever; flag +0x12 = 0/1, 2 = detached)"
 0x005e5eb0,function,uEffect,historyUpdateMode2,high,Cine9 2026-12-02: type-1 history mode 2 per tick (0x005DD650 case 2): same as LP1 0x004E99D0 (quadratic pull of the history toward the end point x scale +0x140 through the matrix +0x80; flag 2 = plain history)
 0x005dd650,function,uEffect,updateParticleType1,medium,"Cine9 2026-12-02: type-1 particle per-tick update; history mode switch at particle +0xE: 0 0x005E5950, 1 0x005E5B60, 2 0x005E5EB0, 3 0x005E6780, 4 0x005E6970, 5 sub-modes, 6 0x005E6CC0"

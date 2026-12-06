@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lost Planet Theme Mock</title>
+<!-- MenuTheme 2026-12-03. Mock of OUR menus (Lost Planet Combined) in the proposed "Lost Planet" theme, next to the
+     current Halo-style theme. Everything is drawn with our own CSS / SVG; no Capcom image is embedded. The References
+     tab shows local LP1 / LP2 screenshots by relative path (lp1\..., lp2\...) when this file sits in
+     work\scratch\menutheme\ (those files never go into git); elsewhere they are simply hidden.
+     Keys: Up / Down (or W / S) move, Enter presses, Left / Right change a value, 1-9 / Tab switch screens, T theme, A aspect. -->
+<style>
+:root{
+  /* page chrome (outside the game screen) */
+  --page:#0b0d10; --page2:#14181d; --pageText:#c9d3dc; --pageDim:#7c8a97; --pageLine:#262d35;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);color:var(--pageText);font-family:"Bahnschrift","Segoe UI",system-ui,sans-serif}
+body{padding:12px 16px 40px}
+a{color:#ffb070}
+header.bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-bottom:10px}
+header.bar h1{font-size:18px;font-weight:600;letter-spacing:.06em;margin:0 12px 0 0;color:#e8f0f8}
+header.bar h1 b{color:#ff9a4a;font-weight:600}
+.grp{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.grp span.l{font-size:12px;color:var(--pageDim);margin-right:4px;letter-spacing:.08em;text-transform:uppercase}
+button.t{background:var(--page2);color:var(--pageText);border:1px solid var(--pageLine);padding:5px 10px;font:inherit;font-size:13px;cursor:pointer;border-radius:2px}
+button.t:hover{border-color:#5a6672}
+button.t.on{background:#3a2412;border-color:#ff7a1a;color:#ffd2ad}
+nav.tabs{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 10px}
+.note{font-size:13px;color:var(--pageDim);max-width:1100px;line-height:1.45;margin:8px 0}
+.wrap{width:100%;max-width:min(100%, calc((100vh - 150px) * 16 / 9));}
+.wrap.w329{max-width:100%}
+
+/* ================================================================ the game screen */
+.scr{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;container-type:size;background:#05070a;
+  font-family:"Bahnschrift","Segoe UI",sans-serif;color:var(--ice);user-select:none;cursor:default}
+.scr.w329{aspect-ratio:32/9}
+
+/* ---------------- theme tokens: Lost Planet (proposal) */
+.scr{
+  --thermal:#ff7a1a; --thermalHot:#ffb347; --thermalCore:#ffe2b8; --thermalDeep:#b4500f; --ember:#5a2208;
+  --glow:rgba(255,122,26,.62); --glowSoft:rgba(255,122,26,.22);
+  --ice:#e8f0f8; --iceDim:#b0c0ce; --muted:#78889a; --steelTop:#1a2128; --steelBot:#0b0f13; --steelA:.84;
+  --edge:#3a4650; --edgeHi:#6f7e8a; --gunTop:#5d666e; --gunBot:#2a3036;
+  --frost:#7fd4ff; --orbitViolet:#9b7bff; --danger:#e0302a; --ok:#6fcf8a;
+  --acc2:var(--frost);               /* follows the game switch: LP1 frost / LP2 orbit violet */
+  --display:"Bahnschrift Condensed","Bahnschrift SemiBold Condensed","Bahnschrift","Arial Narrow",sans-serif;
+  --body:"Bahnschrift","Segoe UI",sans-serif;
+  --stretchD:78%;
+  --breathe:2.4s; --arrowPeriod:3.15s; --ringSpin:9s; --shimmer:4.2s; --slide:90ms; --pressMs:320ms; --enterMs:260ms;
+}
+.scr[data-game="2"]{--acc2:var(--orbitViolet)}
+/* ---------------- theme tokens: Halo (ours today, from ui_style.cpp / ui_internal.h) */
+.scr.halo{
+  --thermalHot:#ffb070; --glow:transparent; --glowSoft:transparent; --steelTop:rgba(9,13,19,.78); --steelBot:rgba(9,13,19,.78);
+  --edge:rgba(70,86,102,.47); --display:"Bahnschrift","Segoe UI",sans-serif; --stretchD:100%; --acc2:#ff7a1a;
+}
+
+/* ---------------- backdrops (our own abstract scenes; the real menu plays the title video here) */
+.bg{position:absolute;inset:0;overflow:hidden}
+.bg.snow{background:
+   radial-gradient(120cqh 40cqh at 70% 105%, #e9f1f7 0 40%, transparent 60%),
+   linear-gradient(180deg,#3b4a5a 0%,#71879b 38%,#b9c8d4 58%,#dfe8ef 70%,#f2f6f9 100%)}
+.bg.snow::before{content:"";position:absolute;left:-5%;right:-5%;top:34%;height:30%;
+  background:linear-gradient(180deg,#5c6f80,#8fa3b3);clip-path:polygon(0 70%,8% 40%,15% 55%,24% 20%,33% 50%,41% 35%,52% 60%,60% 25%,69% 45%,78% 15%,88% 50%,100% 30%,100% 100%,0 100%);opacity:.85}
+.bg.snow::after{content:"";position:absolute;inset:-10%;opacity:.55;
+  background-image:radial-gradient(circle,#fff 0 .18cqh,transparent .25cqh),radial-gradient(circle,#fff 0 .12cqh,transparent .2cqh);
+  background-size:9cqh 9cqh,5cqh 5cqh;background-position:0 0,2cqh 3cqh;animation:snowfall 9s linear infinite}
+@keyframes snowfall{to{background-position:-9cqh 27cqh,-6cqh 23cqh}}
+.bg.jungle{background:
+   radial-gradient(60cqh 50cqh at 62% 40%, rgba(110,170,170,.35), transparent 70%),
+   radial-gradient(40cqh 60cqh at 20% 70%, rgba(30,60,50,.9), transparent 70%),
+   linear-gradient(180deg,#0d1a1f,#12262a 45%,#0a1512)}
+.bg.jungle::before{content:"";position:absolute;inset:0;opacity:.8;
+  background:
+   radial-gradient(14cqh 30cqh at 8% 80%, #08120e 60%, transparent 62%),
+   radial-gradient(20cqh 40cqh at 30% 95%, #0a1611 60%, transparent 62%),
+   radial-gradient(18cqh 28cqh at 82% 88%, #07100c 60%, transparent 62%),
+   linear-gradient(100deg,transparent 46%,rgba(8,16,14,.9) 47% 49%,transparent 50%),
+   linear-gradient(80deg,transparent 64%,rgba(8,16,14,.9) 65% 66.5%,transparent 67%)}
+.bg.base{background:linear-gradient(180deg,#14191e,#0b0e11)}
+.bg.facility{background:
+   repeating-linear-gradient(90deg,rgba(255,255,255,.03) 0 .2cqh,transparent .2cqh 14cqh),
+   linear-gradient(180deg,#2a3138,#1a1f24 55%,#2f363c 56%,#151a1e)}
+/* fill rule at 32:9: centred 16:9 "video", blurred copies in the side bands */
+.scr.w329 .bg .side{position:absolute;top:0;bottom:0;width:25%;backdrop-filter:blur(2.4cqh) brightness(.6);-webkit-backdrop-filter:blur(2.4cqh) brightness(.6)}
+.bg .side{display:none}.scr.w329 .bg .side{display:block}
+.bg .side.l{left:0}.bg .side.r{right:0}
+.shade{position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(90deg,rgba(6,10,15,.72) 0%,rgba(6,10,15,.35) 32%,rgba(6,10,15,0) 55%,rgba(6,10,15,.25) 100%)}
+
+/* ---------------- theme overlays (Lost Planet only) */
+.ov{position:absolute;inset:0;pointer-events:none}
+.ov.bands::before,.ov.bands::after{content:"";position:absolute;left:0;right:0;height:3.6cqh}
+.ov.bands::before{top:0;background:linear-gradient(180deg,var(--thermalDeep) 0%,var(--ember) 45%,rgba(40,16,6,.0) 100%);
+  box-shadow:inset 0 .25cqh 0 rgba(255,179,71,.35)}
+.ov.bands::after{bottom:0;background:linear-gradient(0deg,var(--thermalDeep) 0%,var(--ember) 45%,rgba(40,16,6,0) 100%)}
+.ov.grid{opacity:.0;background-image:linear-gradient(color-mix(in srgb,var(--acc2) 16%,transparent) 1px,transparent 1px),
+  linear-gradient(90deg,color-mix(in srgb,var(--acc2) 16%,transparent) 1px,transparent 1px);background-size:2.4cqh 2.4cqh}
+.ov.grid.on{opacity:.55}
+.ov.scan{background:repeating-linear-gradient(0deg,rgba(255,255,255,.028) 0 1px,transparent 1px 3px)}
+.ov.vig{background:radial-gradient(130cqh 90cqh at 50% 50%,transparent 55%,rgba(0,0,0,.45))}
+.halo .lpring,.halo .ov.bands,.halo .ov.scan,.halo .ov.grid,.halo .orbit,.halo .ringc{display:none}
+
+/* ---------------- text */
+.t-title{font-family:var(--display);font-stretch:var(--stretchD);font-size:4cqh;letter-spacing:.06em;font-weight:600}
+.t-item{font-family:var(--display);font-stretch:var(--stretchD);font-size:3.3cqh;letter-spacing:.05em;font-weight:600}
+.t-body{font-family:var(--body);font-size:2.15cqh}
+.t-small{font-family:var(--body);font-size:1.75cqh}
+.dim{color:var(--iceDim)}.mut{color:var(--muted)}.or{color:var(--thermalHot)}.ac2{color:var(--acc2)}
+
+/* logo */
+.logo{position:absolute;left:9cqh;top:6.5cqh;white-space:nowrap}
+.logo .w2{color:var(--thermalHot);text-shadow:0 0 1.2cqh var(--glow)}
+.logo .under{height:.42cqh;width:22cqh;margin-top:1cqh;background:linear-gradient(90deg,var(--thermalHot),var(--thermal) 40%,rgba(255,122,26,0));box-shadow:0 0 1.4cqh var(--glow)}
+.halo .logo .under{background:var(--thermal);box-shadow:none;width:22cqh;height:.5cqh}
+.logo .kick{font-size:1.4cqh;letter-spacing:.42em;color:var(--acc2);margin-bottom:.4cqh;opacity:.9}
+.halo .logo .kick{display:none}
+.subhead{position:absolute;left:9cqh;top:15.5cqh}
+
+/* header strip (Lost Planet): gunmetal bar + thermal ring emblem + glowing title + hot rule */
+.hstrip{position:absolute;left:0;right:0;top:4.6cqh;height:7.2cqh;display:flex;align-items:center;padding-left:6cqh;
+  background:linear-gradient(180deg,rgba(93,102,110,.55),rgba(42,48,54,.45) 55%,rgba(20,24,28,.0));pointer-events:none}
+.hstrip::after{content:"";position:absolute;left:0;right:0;bottom:0;height:.18cqh;
+  background:linear-gradient(90deg,transparent 2%,var(--thermal) 10%,rgba(255,122,26,.6) 55%,transparent 98%);box-shadow:0 0 1.2cqh var(--glow);
+  transform-origin:left;animation:sweep var(--enterMs) ease-out both}
+.hstrip .ttl{font-family:var(--display);font-stretch:var(--stretchD);font-size:4.2cqh;letter-spacing:.07em;font-weight:600;margin-left:1.4cqh;
+  background:linear-gradient(180deg,#fff 0%,#ffd6b0 45%,#ff9b45 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 .9cqh rgba(255,122,26,.55))}
+.hstrip .kick2{position:absolute;left:12.6cqh;top:.4cqh;font-size:1.3cqh;letter-spacing:.4em;color:var(--acc2)}
+.halo .hstrip{display:none}
+@keyframes sweep{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+/* ---------------- the orbit arc + thermal ring cursor (Lost Planet) */
+.orbit{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.orbit path.a{fill:none;stroke:rgba(214,224,232,.30);stroke-width:.16}
+.orbit path.b{fill:none;stroke:color-mix(in srgb,var(--acc2) 55%,transparent);stroke-width:.09;stroke-dasharray:.5 1.2}
+.orbit text{font-family:var(--body);font-size:1.15px;fill:rgba(200,215,225,.45);letter-spacing:.12px}
+.orbit circle.tick{fill:rgba(214,224,232,.55)}
+.ringc{position:absolute;width:5.4cqh;height:5.4cqh;margin:-2.7cqh 0 0 -2.7cqh;pointer-events:none;
+  transition:top var(--slide) cubic-bezier(.2,.8,.2,1),left var(--slide) cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 0 .7cqh var(--glow)) drop-shadow(0 0 1.6cqh rgba(255,122,26,.35))}
+.ringc svg{width:100%;height:100%;overflow:visible}
+.lpring .o{fill:none;stroke:var(--thermal);stroke-width:4}
+.lpring .tk{stroke:var(--thermalHot);stroke-width:3}
+.lpring .seg{fill:none;stroke:var(--thermalCore);stroke-width:6;stroke-linecap:round}
+.lpring .spin{animation:spin var(--ringSpin) linear infinite;transform-origin:0 0}
+.lpring .core{fill:var(--thermalCore);animation:corebreathe var(--breathe) ease-in-out infinite}
+.lpring .halo1{fill:none;stroke:var(--thermal);stroke-width:1.5;opacity:0;animation:ripple 1.6s ease-out infinite}
+.ringc.press{animation:ringpress var(--pressMs) ease-out}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes corebreathe{0%,100%{opacity:.7;r:8}50%{opacity:1;r:11}}
+@keyframes ripple{0%{r:20;opacity:.7}100%{r:58;opacity:0}}
+@keyframes ringpress{0%{transform:scale(1)}35%{transform:scale(1.28)}100%{transform:scale(1)}}
+
+/* ---------------- BUTTON / ROW: idle, hover, selected, pressed, disabled, editing */
+.list{position:absolute}
+.row{position:absolute;display:flex;align-items:center;white-space:nowrap;cursor:pointer}
+.row .lbl{position:relative;z-index:2;color:var(--iceDim);transition:color 120ms, text-shadow 160ms}
+.row .val{position:absolute;right:1.4cqh;z-index:2;display:flex;align-items:center;gap:1.2cqh;color:var(--iceDim)}
+.row .hl{position:absolute;inset:0;z-index:1;opacity:0;transition:opacity 110ms}
+/* the separator under every row: thin line with a notch step (LP2-like rhythm, our own) */
+.row .sep{position:absolute;left:0;right:0;bottom:-.35cqh;height:.35cqh;z-index:0;opacity:.55;
+  background:linear-gradient(90deg,rgba(214,224,232,.32) 0 70%,transparent 70% 71.2%,rgba(214,224,232,.14) 71.2% 100%) top/100% 1px no-repeat}
+.halo .row .sep{display:none}
+/* hover: light spills in */
+.row:hover .lbl,.row.hov .lbl{color:var(--ice)}
+.row:hover .hl,.row.hov .hl{opacity:.45}
+/* selected: thermal edge lines + inner glow + horizontal streak fading at both ends + breathing + shimmer */
+.row.sel .lbl{color:#fff;text-shadow:0 0 .5cqh rgba(255,150,70,.95),0 0 1.4cqh var(--glow);animation:txtbreathe var(--breathe) ease-in-out infinite}
+.row.sel .val{color:var(--ice)}
+.row.sel .hl{opacity:1}
+.hl{
+  background:
+    linear-gradient(180deg,rgba(255,122,26,.55) 0,rgba(255,122,26,.18) 26%,rgba(255,122,26,0) 46%,rgba(255,122,26,0) 54%,rgba(255,122,26,.18) 74%,rgba(255,122,26,.55) 100%),
+    linear-gradient(90deg,rgba(255,122,26,0) 0,rgba(255,122,26,.20) 18%,rgba(255,150,70,.24) 50%,rgba(255,122,26,.12) 82%,rgba(255,122,26,0) 100%);
+  box-shadow:inset 0 .16cqh 0 var(--thermal),inset 0 -.16cqh 0 var(--thermal),0 0 2.4cqh rgba(255,122,26,.20);
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 7%,#000 86%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 7%,#000 86%,transparent 100%)}
+.hl::before{content:"";position:absolute;inset:-60% 0;background:radial-gradient(60% 50% at 28% 50%,rgba(255,122,26,.30),transparent 70%);animation:glowbreathe var(--breathe) ease-in-out infinite}
+.hl::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 42%,rgba(255,232,205,.42) 50%,transparent 58%) no-repeat;
+  background-size:240% 100%;background-position:160% 0;animation:shimmer var(--shimmer) linear infinite}
+.row.press .hl{animation:pressflash var(--pressMs) ease-out}
+.row.press .lbl{animation:presstext var(--pressMs) ease-out}
+.row.dis{cursor:not-allowed}
+.row.dis .lbl{color:var(--muted);opacity:.6}
+.row.dis.sel .lbl{text-shadow:none;animation:none;color:var(--muted)}
+.row.dis.sel .hl{filter:saturate(.15) brightness(.7)}
+.row.dis .lbl::after{content:"";position:absolute;left:0;right:0;top:52%;height:1px;background:rgba(120,136,154,.6)}
+@keyframes txtbreathe{0%,100%{text-shadow:0 0 .4cqh rgba(255,150,70,.7),0 0 1cqh rgba(255,122,26,.35)}50%{text-shadow:0 0 .6cqh rgba(255,170,90,1),0 0 1.8cqh rgba(255,122,26,.75)}}
+@keyframes glowbreathe{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes shimmer{0%{background-position:160% 0}30%{background-position:-60% 0}100%{background-position:-60% 0}}
+@keyframes pressflash{0%{background-color:rgba(255,200,140,.75);filter:brightness(1.9)}100%{background-color:transparent;filter:none}}
+@keyframes presstext{0%{color:var(--thermalCore);letter-spacing:.09em}100%{}}
+/* value arrows: LP1's measured breathing (triangle wave, 3.15 s, 50 % -> 100 %) */
+.arr{display:inline-block;width:0;height:0;border-top:.8cqh solid transparent;border-bottom:.8cqh solid transparent;opacity:.5}
+.arr.l{border-right:1.2cqh solid var(--thermal)}.arr.r{border-left:1.2cqh solid var(--thermal)}
+.row.sel .arr{animation:arrows var(--arrowPeriod) linear infinite;filter:drop-shadow(0 0 .5cqh var(--glow))}
+.row:not(.sel) .arr{visibility:hidden}
+@keyframes arrows{0%,100%{opacity:1}50%{opacity:.48}}
+/* editing: corner brackets around the value, arrows hot */
+.row.edit .val{padding:.3cqh 1.2cqh;background:rgba(255,122,26,.16)}
+.row.edit .val::before,.row.edit .val::after{content:"";position:absolute;width:1.2cqh;height:1.2cqh;border:.2cqh solid var(--thermalHot);filter:drop-shadow(0 0 .4cqh var(--glow))}
+.row.edit .val::before{left:-.2cqh;top:-.2cqh;border-right:0;border-bottom:0}
+.row.edit .val::after{right:-.2cqh;bottom:-.2cqh;border-left:0;border-top:0}
+.row.edit .arr{animation:none;opacity:1}
+/* section heading inside lists */
+.row.head{cursor:default}.row.head .lbl{font-family:var(--body);font-size:1.55cqh;letter-spacing:.3em;color:var(--acc2);text-shadow:none!important;animation:none!important}
+.row.head .sep{opacity:.25}
+/* HALO skin of the same rows: flat orange fill + left bar, no glow, no motion but the bar slide */
+.halo .hl{-webkit-mask-image:none;mask-image:none;box-shadow:none;
+  background:linear-gradient(90deg,rgba(255,122,26,.24) 0 55%,rgba(255,122,26,.40) 100%)}
+.halo .hl::before{content:"";inset:0;width:.6cqh;left:-.6cqh;background:var(--thermal);animation:none;border-radius:0}
+.halo .hl::after{display:none}
+.halo .row.sel .lbl{color:var(--thermalHot);text-shadow:none;animation:none}
+.halo .row:hover .hl{opacity:.35}
+.halo .row.sel .arr{animation:none;filter:none;opacity:.9}
+
+/* ---------------- panels: chamfered steel, corner brackets that light up when the panel has focus */
+.pnl{position:absolute;padding:2.2cqh 2.4cqh;
+  background:linear-gradient(180deg,var(--steelTop),var(--steelBot));opacity:1;
+  clip-path:polygon(0 0,calc(100% - 1.6cqh) 0,100% 1.6cqh,100% 100%,1.6cqh 100%,0 calc(100% - 1.6cqh));
+  box-shadow:inset 0 1px 0 rgba(111,126,138,.55),inset 0 0 0 1px rgba(58,70,80,.9)}
+.pnl.glass{background:linear-gradient(180deg,rgba(26,33,40,.82),rgba(11,15,19,.78))}
+.pnl .br{position:absolute;width:2cqh;height:2cqh;border:.18cqh solid var(--edgeHi);opacity:.7;transition:border-color .2s, filter .2s}
+.pnl .br.tl{left:.5cqh;top:.5cqh;border-right:0;border-bottom:0}
+.pnl .br.br2{right:.5cqh;bottom:.5cqh;border-left:0;border-top:0}
+.pnl.focus .br{border-color:var(--thermalHot);opacity:1;filter:drop-shadow(0 0 .5cqh var(--glow))}
+.pnl .ph{font-family:var(--display);font-stretch:var(--stretchD);font-size:2.5cqh;letter-spacing:.12em;font-weight:600;display:flex;align-items:center;gap:1cqh}
+.pnl .ph::before{content:"";width:1.2cqh;height:1.2cqh;border:.22cqh solid var(--thermal);border-radius:50%;box-shadow:0 0 .6cqh var(--glow)}
+.pnl .rule{height:.18cqh;margin:1cqh 0 1.4cqh;background:linear-gradient(90deg,var(--thermal),rgba(255,122,26,.35) 40%,transparent);box-shadow:0 0 .8cqh var(--glowSoft)}
+.halo .pnl{clip-path:none;background:rgba(9,13,19,.78);box-shadow:inset 0 0 0 1px rgba(70,86,102,.47)}
+.halo .pnl .br{display:none}
+.halo .pnl::before{content:"";position:absolute;left:0;top:0;width:3.8cqh;height:.25cqh;background:var(--thermal)}
+.halo .pnl .ph::before{display:none}
+.halo .pnl .rule{width:12cqh;background:var(--thermal);box-shadow:none;height:.3cqh}
+
+/* key hints: chamfered keycaps */
+.hints{position:absolute;left:9cqh;top:91cqh;display:flex;gap:3.2cqh;align-items:center;font-size:1.75cqh}
+.hints .k{display:inline-block;padding:.25cqh .8cqh;margin-right:.9cqh;border:1px solid var(--iceDim);color:var(--ice);
+  clip-path:polygon(0 0,calc(100% - .6cqh) 0,100% .6cqh,100% 100%,.6cqh 100%,0 calc(100% - .6cqh))}
+.hints span.h{color:var(--iceDim);cursor:pointer}
+.hints span.h:hover{color:var(--thermalHot);text-shadow:0 0 .8cqh var(--glow)}
+.hints span.h:hover .k{border-color:var(--thermal);box-shadow:inset 0 0 1cqh rgba(255,122,26,.35)}
+.halo .hints .k{clip-path:none;border-radius:.3cqh}
+.ver{position:absolute;right:7cqh;top:93cqh;font-size:1.6cqh;color:var(--muted)}
+
+/* roster */
+.roster{right:7cqh;top:8cqh;width:56cqh;height:30cqh}
+.roster .p{display:flex;align-items:center;gap:1.2cqh;margin:.8cqh 0 1.6cqh}
+.dot{width:1.1cqh;height:1.1cqh;border-radius:50%;background:var(--thermal);box-shadow:0 0 .8cqh var(--glow)}
+.invite{color:var(--muted);padding-left:2.3cqh}
+.invite:hover{color:var(--iceDim);text-shadow:0 0 .8cqh var(--glowSoft)}
+
+/* sliders: segmented, LP1-like rhythm, our colours */
+.slider{display:inline-flex;gap:.25cqh;align-items:center}
+.slider i{display:block;width:.9cqh;height:1.6cqh;background:rgba(176,192,206,.18);transform:skewX(-18deg)}
+.slider i.f{background:linear-gradient(180deg,var(--thermalHot),var(--thermal));box-shadow:0 0 .5cqh var(--glowSoft)}
+.slider i.tip{background:var(--thermalCore);box-shadow:0 0 .9cqh var(--glow)}
+.halo .slider i{transform:none}.halo .slider i.f,.halo .slider i.tip{box-shadow:none}
+
+/* tabs strip (settings / loadout) */
+.tabs2{display:flex;gap:2.2cqh;align-items:center;font-family:var(--display);font-stretch:var(--stretchD);font-size:2cqh;letter-spacing:.1em}
+.tabs2 .tb{color:var(--muted);padding:.4cqh 0;cursor:pointer;position:relative}
+.tabs2 .tb:hover{color:var(--iceDim)}
+.tabs2 .tb.on{color:#fff;text-shadow:0 0 1cqh var(--glow)}
+.tabs2 .tb.on::after{content:"";position:absolute;left:-.4cqh;right:-.4cqh;bottom:-.3cqh;height:.25cqh;background:var(--thermal);box-shadow:0 0 .8cqh var(--glow)}
+.halo .tabs2 .tb.on{color:var(--thermalHot);text-shadow:none}.halo .tabs2 .tb.on::after{box-shadow:none}
+.search{display:flex;align-items:center;gap:1cqh;padding:.6cqh 1.2cqh;border:1px solid rgba(176,192,206,.35);font-size:1.8cqh;color:var(--iceDim);width:34cqh;
+  clip-path:polygon(0 0,calc(100% - .8cqh) 0,100% .8cqh,100% 100%,.8cqh 100%,0 calc(100% - .8cqh))}
+.search .cur{width:.15cqh;height:2cqh;background:var(--thermalHot);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* screen enter: panels unfold from their rule, rows type in (stagger) */
+.enter .stag{animation:typein .26s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 32ms + 60ms)}
+.enter .pnl{animation:unfold .2s ease-out both;animation-delay:calc(var(--i,0) * 45ms)}
+@keyframes typein{from{opacity:0;transform:translateX(-1.6cqh)}to{opacity:1;transform:none}}
+@keyframes unfold{from{opacity:0;transform:scaleY(.04)}60%{opacity:1}to{transform:none}}
+.halo.enter .stag{animation:typeinH .25s ease-out both;animation-delay:0ms}
+.halo.enter .pnl{animation:typeinH .25s ease-out both}
+@keyframes typeinH{from{opacity:0;transform:translateX(-4cqh)}to{opacity:1;transform:none}}
+
+/* misc widgets */
+.pic{width:100%;aspect-ratio:16/9;position:relative;overflow:hidden;background:linear-gradient(180deg,#2c343b,#1a2025 60%,#2a3036)}
+.pic::before{content:"";position:absolute;inset:18% 30% 0;background:repeating-linear-gradient(90deg,#3a434b 0 .3cqh,#2b3238 .3cqh 4cqh);opacity:.8}
+.pic::after{content:"";position:absolute;left:0;right:0;bottom:0;height:.3cqh;background:var(--thermal);box-shadow:0 0 1cqh var(--glow)}
+.rank{width:7cqh;height:8cqh;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-size:7cqh;font-weight:600;
+  border:.25cqh solid var(--thermal);color:#fff;text-shadow:0 0 1.4cqh var(--glow);box-shadow:0 0 1.6cqh var(--glowSoft),inset 0 0 1.6cqh rgba(255,122,26,.25)}
+table.sq{width:100%;border-collapse:collapse;font-size:1.75cqh}
+table.sq th{font-weight:400;color:var(--thermalHot);text-align:right;padding:.6cqh .6cqh;letter-spacing:.08em;font-size:1.45cqh}
+table.sq th:first-child,table.sq td:first-child{text-align:left}
+table.sq td{text-align:right;padding:.9cqh .6cqh;border-bottom:1px solid rgba(214,224,232,.12)}
+table.sq tr.me td{background:linear-gradient(90deg,rgba(255,122,26,.30),rgba(255,122,26,.08));box-shadow:inset 0 .14cqh 0 var(--thermal),inset 0 -.14cqh 0 var(--thermal)}
+.halo table.sq tr.me td{box-shadow:none;background:rgba(255,122,26,.25)}
+.btnrow{display:flex;gap:1cqh}
+.btn{flex:1;position:relative;text-align:center;padding:1.4cqh 0;font-family:var(--display);font-stretch:var(--stretchD);font-size:2cqh;letter-spacing:.1em;cursor:pointer;
+  background:linear-gradient(180deg,rgba(40,48,56,.85),rgba(16,20,24,.85));color:var(--iceDim);
+  clip-path:polygon(1.2cqh 0,100% 0,calc(100% - 1.2cqh) 100%,0 100%);box-shadow:inset 0 1px 0 rgba(111,126,138,.5)}
+.btn .hl{position:absolute;inset:0;opacity:0;transition:opacity .11s}
+.btn:hover{color:var(--ice)}.btn:hover .hl{opacity:.5}
+.btn.sel{color:#fff;text-shadow:0 0 .6cqh rgba(255,150,70,.95),0 0 1.4cqh var(--glow)}.btn.sel .hl{opacity:1}
+.btn.press .hl{animation:pressflash var(--pressMs) ease-out}
+.btn span{position:relative;z-index:2}
+.halo .btn{clip-path:none}.halo .btn.sel{color:var(--thermalHot);text-shadow:none}
+.toast{position:absolute;right:7cqh;bottom:9cqh;padding:1.2cqh 2cqh;font-size:1.8cqh;display:flex;gap:1.2cqh;align-items:center}
+.spinner{width:1.8cqh;height:1.8cqh;border-radius:50%;border:.25cqh solid rgba(255,122,26,.25);border-top-color:var(--thermalHot);animation:spin 0.9s linear infinite;box-shadow:0 0 .8cqh var(--glowSoft)}
+
+/* in-game HUD bits (ours, re-skinned) */
+.hud .lifebar{position:absolute;left:4cqh;bottom:9cqh;width:28cqh}
+.hud .gauge{height:1.1cqh;background:rgba(176,192,206,.18);transform:skewX(-20deg);position:relative;overflow:hidden}
+.hud .gauge i{position:absolute;left:0;top:0;bottom:0;width:72%;background:linear-gradient(90deg,var(--thermal),var(--thermalHot));box-shadow:0 0 1cqh var(--glow)}
+.hud .teng{display:flex;align-items:center;gap:1.2cqh;margin-top:1cqh;font-family:var(--display);font-size:3.2cqh;font-weight:600;color:var(--thermalHot);text-shadow:0 0 1cqh var(--glow)}
+.hud .teng .ringmini{width:3.8cqh;height:3.8cqh}
+.hud .wpn{position:absolute;right:4cqh;bottom:8cqh;text-align:right}
+.hud .wpn .n{font-family:var(--display);font-stretch:var(--stretchD);font-size:2.6cqh;letter-spacing:.1em;color:var(--iceDim)}
+.hud .wpn .a{font-family:var(--display);font-size:5cqh;font-weight:600;color:#fff;text-shadow:0 0 1cqh var(--glowSoft)}
+.hud .comp{position:absolute;left:50%;top:3.8cqh;transform:translateX(-50%);width:44cqh;height:3cqh;
+  background:linear-gradient(90deg,transparent,rgba(9,13,19,.55) 15% 85%,transparent);display:flex;justify-content:space-around;align-items:center;font-size:1.5cqh;color:var(--iceDim)}
+.hud .comp b{color:var(--thermalHot);text-shadow:0 0 .8cqh var(--glow)}
+.plate{position:absolute;font-size:1.5cqh;color:var(--ice);text-shadow:0 0 .4cqh #000}
+.plate::before{content:"\25C6";color:var(--acc2);margin-right:.5cqh}
+.radio{left:calc(50% - 4cqh);top:70cqh;width:40cqh;padding:1.2cqh 1.6cqh}
+.radio .who{display:flex;align-items:center;gap:.8cqh;font-size:1.5cqh;letter-spacing:.2em;color:var(--thermalHot)}
+.bars{display:flex;gap:.25cqh;align-items:flex-end;height:1.6cqh}
+.bars i{display:block;width:.35cqh;background:var(--thermalHot);animation:vu .5s ease-in-out infinite alternate}
+.bars i:nth-child(2){animation-delay:.15s}.bars i:nth-child(3){animation-delay:.3s}.bars i:nth-child(4){animation-delay:.08s}
+@keyframes vu{from{height:20%}to{height:100%}}
+.fail .line{position:absolute;left:0;right:0;top:41cqh;height:.35cqh;background:linear-gradient(90deg,transparent,#ff4a3a 15%,#ffd0c0 50%,#ff4a3a 85%,transparent);
+  box-shadow:0 0 2cqh rgba(255,60,40,.9),0 0 6cqh rgba(255,60,40,.5);transform-origin:center;animation:sweep .45s ease-out both}
+.fail .tint{position:absolute;inset:0;background:radial-gradient(120cqh 80cqh at 50% 45%,rgba(120,10,10,.35),rgba(60,0,0,.75))}
+.fail .ft{position:absolute;left:0;right:0;top:33cqh;text-align:center;font-family:var(--display);font-stretch:var(--stretchD);font-size:7.2cqh;font-weight:600;letter-spacing:.06em;
+  background:linear-gradient(180deg,#fff,#ffd6d0 55%,#ff8070);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 1.2cqh rgba(255,60,40,.8));animation:typein .4s .35s both}
+.halo .fail .ft{background:none;color:var(--ice);filter:none}
+
+/* references page */
+.refs{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px}
+.refs figure{margin:0;background:var(--page2);border:1px solid var(--pageLine);padding:6px}
+.refs img{width:100%;display:block}
+.refs figcaption{font-size:12px;color:var(--pageDim);padding:6px 2px 0;line-height:1.4}
+.timing{border-collapse:collapse;font-size:13px;margin:8px 0 16px}
+.timing td,.timing th{border:1px solid var(--pageLine);padding:4px 8px;text-align:left;vertical-align:top}
+.timing th{color:#ffb070;font-weight:500}
+.sw{display:inline-block;width:12px;height:12px;vertical-align:middle;border:1px solid #000;margin-right:4px}
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1>LOST PLANET <b>COMBINED</b> &middot; theme mock</h1>
+  <div class="grp"><span class="l">Theme</span><button class="t on" data-theme="lp">Lost Planet</button><button class="t" data-theme="halo">Halo (today)</button></div>
+  <div class="grp"><span class="l">Aspect</span><button class="t on" data-asp="169">16:9</button><button class="t" data-asp="329">32:9</button></div>
+  <div class="grp"><span class="l">Game</span><button class="t on" data-game="1">&lt; LOST PLANET &gt;</button><button class="t" data-game="2">&lt; LOST PLANET 2 &gt;</button></div>
+</header>
+<nav class="tabs" id="tabs"></nav>
+<div class="wrap" id="wrap"><div class="scr lp enter" id="scr" data-game="1"></div></div>
+<p class="note" id="note"></p>
+<div id="refs" style="display:none"></div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- state
+const S = {theme: "lp", asp: "169", game: 1, tab: "buttons", sel: {}, edit: -1, setPage: 0, loadTab: 0};
+const $ = (q, r = document) => r.querySelector(q);
+const scr = $("#scr");
+const ringSVG = (cls = "") => `<svg viewBox="-50 -50 100 100" class="lpring ${cls}" style="width:100%;height:100%;overflow:visible"><circle class="halo1" r="20"/><circle class="o" r="44"/>` +
+  [0, 60, 120, 180, 240, 300].map(a => `<line class="tk" x1="0" y1="-44" x2="0" y2="-36" transform="rotate(${a})"/>`).join("") +
+  `<g class="spin">` + [0, 120, 240].map(a => `<path class="seg" d="M 0 -27 A 27 27 0 0 1 23.4 13.5" transform="rotate(${a})" pathLength="1" stroke-dasharray=".62 .38"/>`).join("") +
+  `</g><circle class="core" r="9"/></svg>`;
+
+// ---------------------------------------------------------------- our real menu structure (labels from work\dll\src\ui\*.cpp)
+const MAIN = ["CAMPAIGN", "LOADOUT", "VERSUS", "SETTINGS", "QUIT"];
+const LOBBY = [["GAME", "game"], ["STAGE", "Mission 0: Prologue"], ["DIFFICULTY", "Normal"], ["MODIFIERS", ""], ["LOADOUT", ""], ["START", ""]];
+const RULES = [["H", "RULES"], ["CHANGE RULES MID-GAME", "Off"], ["BATTLE GAUGE", "Default"], ["FRIENDLY FIRE", "Blowback"], ["ARSENAL", "Full (coming later)", 1],
+  ["CHARACTERS", "Story characters"], ["LP1 AI PARTNERS", "On"], ["SQUAD WEAPON DROPS", "LP1"], ["T-ENG SUPPLIER", "Off"], ["LOADOUTS", "On"],
+  ["H", "MOVEMENT"], ["MOVEMENT", "Hybrid"], ["VS MOVEMENT", "Hybrid"], ["SPRINT", "On"], ["SWAP WHILE MOVING", "On"], ["ACTIVE RELOAD", "On"]];
+const RULE_HELP = {3: "LP2's own rule. Blowback (LP2's default): hits push allies but do no damage. Lethal: allies take damage."};
+const PAGES = ["CONTROLS", "KEYBINDS", "CAMERA", "GAMEPLAY", "HUD", "AUDIO", "DISPLAY"];
+const SETROWS = {
+  0: [["H", "MOUSE"], ["MOUSE SENSITIVITY", "1.00x"], ["AIM SENSITIVITY", "1.00x"], ["VITAL SUIT SENSITIVITY", "1.00x"], ["VERTICAL SENSITIVITY", "1.00x"],
+      ["INVERT MOUSE Y", "Off"], ["AIM SLOWS WITH ZOOM", "On"], ["RAW MOUSE INPUT", "On"], ["RETICLE", "Locked"], ["H", "MOVEMENT"], ["CROUCH", "Toggle"], ["EMOTE WHEEL", "Ours"],
+      ["H", "CONTROLLER"], ["SPRINT ON STICK CLICK", "On"], ["CONTROLLER BUTTON LAYOUT", "Later", 1]],
+  1: [["H", "ON FOOT"], ["MOVE FORWARD", "W   |   L-STICK"], ["MOVE BACK", "S   |   L-STICK"], ["MOVE LEFT", "A"], ["MOVE RIGHT", "D"], ["WALK", "H"], ["JUMP", "SPACE   |   A"], ["SPRINT", "L-SHIFT"], ["CROUCH", "C"], ["ROLL", "C"], ["VS DASH", "V"]],
+  2: [["H", "VIEW"], ["FIELD OF VIEW", "60"], ["FIELD OF VIEW IN A VITAL SUIT", "45"], ["MOTION BLUR", "Off"], ["QUICK TURN SPEED", "0.17 s"], ["CAMERA DISTANCE", "Later", 1], ["SHOULDER SWAP", "Later", 1], ["AUTO-CENTER", "Off"], ["FIRST PERSON", "Off"]],
+  3: [["H", "FEEL"], ["SWAP WHILE MOVING", "On"], ["SWAP IN THE AIR", "On"], ["RELOAD CANCEL", "On"], ["DAMAGE NUMBERS", "On"], ["PARTNER CATCH-UP", "On"]],
+  4: [["H", "HUD"], ["NEW HUD", "On"], ["RETICLE STYLE", "Cross"], ["KILLER NAMES", "On"], ["NAMEPLATES", "Partners"], ["HUD SCALE", "100 %"]],
+  5: [["H", "VOLUME"], ["MASTER", "s8"], ["MUSIC", "s5"], ["EFFECTS", "s10"], ["VOICES", "s10"], ["MENU MUSIC", "Random"], ["MUTE WHEN UNFOCUSED", "On"]],
+  6: [["H", "DISPLAY"], ["DISPLAY MODE", "Borderless"], ["RESOLUTION", "5120x1440"], ["MENU THEME", "theme"], ["NEW MENUS", "On"], ["MENU VIDEOS", "Per game"], ["SKIP INTROS", "On"], ["GRAPHICS QUALITY", "Later", 1], ["GAMMA", "1.00"]]};
+const SETHELP = {"MOUSE SENSITIVITY": "Camera turn per mouse count on foot, as a multiple of our default (0.05 degrees per count). Raw input: no acceleration, no dead zone. Applies now. Saved to LPC.ini.",
+  "MENU THEME": "Lost Planet: thermal glow, orbit cursor, LP-style frames and sounds. Halo: the clean flat look. Same menus, same keys; only the skin changes. Applies now.",
+  "MASTER": "Everything together. Applies now."};
+const PAUSE = ["RESUME", "OBJECTIVES", "CHALLENGES", "STATS", "SCOREBOARD", "HINTS", "SETTINGS", "MODIFIERS", "RESTART CHECKPOINT", "RESTART MISSION", "QUIT TO MENU"];
+const LOADTABS = ["PARTS", "WEAPONS", "EMOTES", "ABILITIES", "TITLE", "PRESETS"];
+const LOADROWS = [["Soldier", "Rounders"], ["Head", "Mercenary A  (colour 4)"], ["Torso", "Mercenary A  (colour 1)"], ["Backpack", "Mercenary A  (colour 1)"], ["Legs", "Mercenary A  (colour 1)"]];
+const FAIL = ["RETRY", "RESTART", "QUIT"];
+const REPORT_BTNS = ["NEXT LEVEL", "CHANGE LOADOUT", "RESTART MISSION", "QUIT TO MAIN MENU"];
+
+const TABS = [
+  ["buttons", "Buttons & glow"], ["main", "1 Main menu"], ["lobby", "2 Campaign lobby"], ["mods", "3 Modifiers"], ["settings", "4 Settings"],
+  ["loadout", "5 Loadout"], ["pause", "6 Pause"], ["inter", "7 InterMission"], ["report", "8 Action Report"], ["fail", "9 Mission failed"],
+  ["ingame", "HUD, hint, radio, data post"], ["dialogs", "Dialogs, bug note, toast"], ["refs", "References (LP1 / LP2)"]];
+const NOTES = {
+  buttons: "One row in every state, as the theme draws it. Selected = thermal edge lines with glow bleeding inward, a light streak that fades at both ends, the text breathing (2.4 s) and a shimmer sweep every 4.2 s; the value arrows breathe like LP1's (triangle wave, 3.15 s, measured). Click a row = press flash (0.32 s). The thermal ring rides the orbit arc to the selected row (90 ms) and spins (9 s per turn).",
+  main: "Main menu: logo top left, CAMPAIGN / LOADOUT / VERSUS / SETTINGS / QUIT on the orbit arc, Continue line, party roster top right, key hints bottom left. At 32:9 everything docks to the side bands and the middle stays on the video.",
+  lobby: "Campaign lobby: GAME < LOST PLANET > switches the accent (LP1 frost cyan / LP2 orbit violet) together with the video. Left / Right change a value; click a value row to edit it (corner brackets).",
+  mods: "Modifiers (host rules) list: section headings in the game accent, disabled rows struck through and hatched; the same rows as LP1's options lists but in our frame.",
+  settings: "Settings: tab strip with Q / E, the search field (V1 plan, not built yet), value rows, segmented sliders on AUDIO, help panel on the right. DISPLAY has the MENU THEME row that switches between the two themes.",
+  loadout: "Loadout & customization: same rows and tabs, chamfered panels, the soldier stands in the room (here a stand-in).",
+  pause: "Pause menu over gameplay: blueprint grid veil (LP1 pause), the page panel on the right.",
+  inter: "InterMission rundown (LP1 content in our frame): ring-bullet headings, the rows type in one after another as LP1's do.",
+  report: "Action Report: squad table, rank frame with glow, the four action buttons as chamfered plates.",
+  fail: "LP1 MISSION FAILED in the theme: red tint, the glowing red line sweeps out from the centre (0.45 s), the title follows (+0.35 s), then the three rows.",
+  ingame: "HUD bits we draw, the LP1 hint card, the radio window (speaker line with voice bars), data post card. HUD stays minimal; the theme only changes its colours, glow and gauge shapes.",
+  dialogs: "Shared confirm box, the bug-note box (F9) and the Saving... / Saved corner notification.",
+  refs: ""};
+
+// ---------------------------------------------------------------- helpers
+const st = (i) => `data-si="${i}"`;  // --i is set after render (an element may carry its own style)
+function hints(list) { return `<div class="hints stag" ${st(9)}>` + list.map(([k, l]) => `<span class="h"><span class="k">${k}</span>${l}</span>`).join("") + `</div>`; }
+const STD = [["ENTER", "Select"], ["ESC", "Back"], ["ARROWS", "Move / Change"], ["CLICK", "Edit value"]];
+function logo(sub) {
+  return `<div class="logo stag" ${st(0)}><div class="kick">${S.game == 1 ? "E.D.N. III  -  50 YEARS EARLIER" : "E.D.N. III  -  THAWED"}</div>` +
+    `<div class="t-title">LOST PLANET <span class="w2">COMBINED</span></div><div class="under"></div></div>` +
+    (sub ? `<div class="subhead t-title stag" ${st(1)} style="font-size:3.6cqh">${sub}</div>` : "");
+}
+function panel(x, inner, cls = "", style = "", i = 1) {
+  return `<div class="pnl ${cls}" style="${style};--i:${i}"><span class="br tl"></span><span class="br br2"></span>${inner}</div>`;
+}
+function roster(i = 2) {
+  return panel("", `<div class="ph t-body">PARTY&nbsp; 1 / 4</div><div class="rule"></div>` +
+    `<div class="p t-body"><span class="dot"></span>CK &nbsp;-&nbsp; Host</div><div class="invite t-body">Invite a friend...</div>` +
+    `<div class="t-small mut" style="position:absolute;bottom:2.4cqh">Steam lobby: coming with co-op</div>`, "roster glass", "right:7cqh;top:8cqh;width:56cqh;height:30cqh", i);
+}
+function val(v, row) {
+  if (v === "game") v = S.game == 1 ? "LOST PLANET" : "LOST PLANET 2";
+  if (v === "theme") v = S.theme === "lp" ? "Lost Planet" : "Halo";
+  if (/^s\d+$/.test(v)) { const n = +v.slice(1); return `<span class="slider">${Array.from({length: 10}, (_, k) => `<i class="${k < n - 1 ? "f" : k == n - 1 ? "tip" : ""}"></i>`).join("")}</span><span class="t-small" style="width:4cqh;text-align:right">${n * 10}</span>`; }
+  return `<span class="arr l"></span><span>${v}</span><span class="arr r"></span>`;
+}
+// orbit arc geometry, in cqh: circle centre (cx, cy), radius R. A row at height y sits at arcX(y) + gap.
+const ARC = {cx: -62, cy: 52, R: 68};
+const arcX = (y) => ARC.cx + Math.sqrt(Math.max(0, ARC.R * ARC.R - (y - ARC.cy) ** 2));
+function orbitSVG() {
+  const H = 100, W = S.asp === "329" ? 355.6 : 177.8;
+  let d = `M ${arcX(4).toFixed(2)} 4 A ${ARC.R} ${ARC.R} 0 0 1 ${arcX(96).toFixed(2)} 96`;
+  const R2 = ARC.R + 3.2, x2 = (y) => ARC.cx + Math.sqrt(R2 * R2 - (y - ARC.cy) ** 2);
+  let d2 = `M ${x2(10).toFixed(2)} 10 A ${R2} ${R2} 0 0 1 ${x2(92).toFixed(2)} 92`;
+  const marks = [[18, "T-ENG 1000"], [74, S.game == 1 ? "NEVEC 1.0" : "E.D.N. III"], [86, "SEC 4417"]];
+  return `<svg class="orbit" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMinYMin meet"><path class="a" d="${d}"/><path class="b" d="${d2}"/>` +
+    marks.map(([y, t]) => `<circle class="tick" cx="${arcX(y).toFixed(2)}" cy="${y}" r=".35"/><text x="${(arcX(y) + 1.2).toFixed(2)}" y="${y + .4}">${t}</text>`).join("") + `</svg>`;
+}
+// a list of rows riding the arc; returns html. rows: [label, value?, disabled?]; opts: y0, rowH, w, valW, key
+function list(key, rows, o) {
+  const sel = S.sel[key] ?? o.def ?? firstSel(rows);
+  let h = "";
+  rows.forEach((r, i) => {
+    const y = o.y0 + i * o.rowH;
+    // Lost Planet: the row's bar and separator start at the orbit arc; the text column stays straight (LP2 does the same)
+    const onArc = S.theme === "lp" && o.arc !== false;
+    const x = onArc ? arcX(y + o.rowH * .36) + 2.6 : o.x;
+    const pad = onArc ? (o.x + 1.4 - x) : 1.4;
+    const head = r[0] === "H";
+    const cls = ["row", "stag", head ? "head" : "", i === sel ? "sel" : "", r[2] ? "dis" : "", (key === S.editKey && i === S.edit) ? "edit" : ""].join(" ");
+    h += `<div class="${cls}" data-list="${key}" data-i="${i}" style="--i:${i + 2};left:${x}cqh;top:${y}cqh;width:${o.w + (o.x - x)}cqh;height:${o.rowH * (o.hf ?? .72)}cqh;padding-left:${pad}cqh">` +
+      `<div class="hl"></div><div class="sep"></div><span class="lbl ${o.font ?? "t-item"}">${head ? r[1] : r[0]}</span>` +
+      (!head && r[1] !== undefined && r[1] !== "" ? `<span class="val ${o.vfont ?? "t-body"}">${val(r[1])}</span>` : "") + `</div>`;
+  });
+  return h;
+}
+function firstSel(rows) { const i = rows.findIndex(r => r[0] !== "H"); return i < 0 ? 0 : i; }
+function bg(kind) { return `<div class="bg ${kind}"><div class="side l"></div><div class="side r"></div></div>`; }
+function overlays(grid) { return `<div class="ov vig"></div><div class="ov grid ${grid ? "on" : ""}"></div><div class="ov scan"></div><div class="ov bands"></div>`; }
+const menuBg = () => bg(S.game == 1 ? "snow" : "jungle") + `<div class="shade"></div>`;
+const ver = `<div class="ver">Lost Planet Combined 0.1.0</div>`;
+
+// ---------------------------------------------------------------- screens
+const SCREENS = {
+  buttons() {
+    const rows = [["IDLE", ""], ["HOVER (mouse over)", ""], ["SELECTED", "Normal"], ["PRESSED (click me)", ""], ["DISABLED", "Later", 1], ["EDITING VALUE", "1.00x"]];
+    S.sel.btn = S.sel.btn ?? 2; S.editKey = "btn"; S.edit = 5;
+    let h = menuBg() + overlays(false) + orbitSVG() + logo("BUTTONS & GLOW");
+    h += list("btn", rows, {y0: 28, rowH: 9, w: 62, x: 9, def: 2});
+    h += `<div class="ringc" id="ring"></div>`;
+    h += panel("", `<div class="ph t-body">WHAT MOVES</div><div class="rule"></div><div class="t-small dim" style="line-height:1.7">` +
+      `Text glow breathes <b class="or">2.4 s</b> (sine)<br>Value arrows breathe <b class="or">3.15 s</b> (LP1, triangle)<br>Shimmer sweep every <b class="or">4.2 s</b><br>` +
+      `Ring: spin <b class="or">9 s</b>, core <b class="or">2.4 s</b>, ripple <b class="or">1.6 s</b><br>Cursor slide <b class="or">90 ms</b>, hover fade <b class="or">110 ms</b><br>Press flash <b class="or">320 ms</b>, rows type in <b class="or">32 ms</b> apart<br>` +
+      `Screen in: rule sweeps <b class="or">260 ms</b>, panels unfold <b class="or">200 ms</b></div>`, "glass focus", "right:7cqh;top:28cqh;width:52cqh", 3);
+    // force "hover" look on row 1 for the static demo
+    return h + hints([["ENTER", "Press"], ["ARROWS", "Move"], ["T", "Theme"], ["A", "Aspect"]]) + ver;
+  },
+  main() {
+    let h = menuBg() + overlays(false) + orbitSVG() + logo();
+    h += list("main", MAIN.map(m => [m]), {y0: 30, rowH: 7.5, w: 54, x: 9});
+    h += `<div class="ringc" id="ring"></div>`;
+    h += `<div class="t-body dim stag" ${st(8)} style="position:absolute;left:9cqh;top:72cqh">Continue: &nbsp;${S.game == 1 ? "Lost Planet &nbsp;-&nbsp; Mission 0: Prologue - Metal facility (s223)" : "Lost Planet 2 &nbsp;-&nbsp; Episode 1 &nbsp;-&nbsp; Chapter 1"} &nbsp;-&nbsp; Normal</div>`;
+    return h + roster() + hints([["ENTER", "Select"], ["ARROWS", "Move"]]) + ver;
+  },
+  lobby() {
+    let h = menuBg() + overlays(false) + orbitSVG() + logo("CAMPAIGN");
+    const rows = LOBBY.map(r => r[0] === "STAGE" ? ["STAGE", S.game == 1 ? "Mission 0: Prologue" : "Episode 1 - Chapter 1"] : r);
+    h += list("lobby", rows.slice(0, 5), {y0: 30, rowH: 7.5, w: 64, x: 9, def: 0});
+    h += list("lobbyStart", [["START"]], {y0: 69, rowH: 7.5, w: 64, x: 9, def: -1});
+    h += `<div class="ringc" id="ring"></div>`;
+    h += `<div class="t-small mut stag" ${st(9)} style="position:absolute;left:9cqh;top:82cqh">Solo for now. Starts straight from here, no LP2 menus.</div>`;
+    h += roster(2) + panel("", `<div class="pic"></div><div class="t-small ac2" style="margin-top:1.6cqh;letter-spacing:.25em">${S.game == 1 ? "LOST PLANET" : "LOST PLANET 2"}</div>` +
+      `<div class="t-body" style="margin:1cqh 0">${S.game == 1 ? "Mission 0: Prologue - Metal facility (s223)" : "Episode 1 - Chapter 1: The jungle"}</div>` +
+      `<div class="t-small dim" style="letter-spacing:.15em">BEST RANK &nbsp;<b class="or">C</b></div><div class="t-small dim" style="margin-top:1.2cqh;line-height:1.5">LP1 s223 on LP2's aArea_1_08: walk + scenery + environment</div>`,
+      "glass", "right:7cqh;top:41cqh;width:56cqh;height:50cqh", 3);
+    return h + hints([...STD, ["TAB", "Map"]]) + ver;
+  },
+  mods() {
+    let h = menuBg() + overlays(false) + orbitSVG() + logo("CAMPAIGN");
+    h += `<div class="t-small ac2 stag" ${st(1)} style="position:absolute;left:9cqh;top:22.5cqh;letter-spacing:.3em">MODIFIERS &nbsp;-&nbsp; HOST RULES</div>`;
+    h += list("mods", RULES, {y0: 27, rowH: 3.75, w: 62, x: 9, font: "t-body", vfont: "t-small", gap: 6, def: 3, hf: .9});
+    h += `<div class="ringc small" id="ring"></div>`;
+    h += `<div class="t-small dim stag" ${st(12)} style="position:absolute;left:9cqh;top:88cqh;width:62cqh;line-height:1.4">${RULE_HELP[S.sel.mods ?? 3] ?? "Host rule: the whole party plays by it. Saved with the lobby."}</div>`;
+    return h + roster() + hints(STD).replace('top:91cqh', 'top:94cqh') + ver;
+  },
+  settings() {
+    let h = menuBg() + overlays(false) + orbitSVG() + logo("SETTINGS");
+    h += `<div class="stag" ${st(1)} style="position:absolute;left:9cqh;top:23cqh;display:flex;gap:2.4cqh;align-items:center">` +
+      `<div class="search"><span class="mut">&#9906;</span><span>Search settings</span><span class="cur"></span></div>` +
+      `<div class="tabs2"><span class="hints" style="position:static"><span class="k">Q</span></span>` + PAGES.map((p, i) => `<span class="tb ${i === S.setPage ? "on" : ""}" data-page="${i}">${p}</span>`).join("") +
+      `<span class="hints" style="position:static"><span class="k">E</span></span></div></div>`;
+    const rows = SETROWS[S.setPage];
+    h += list("set" + S.setPage, rows, {y0: 30, rowH: 4.1, w: 70, x: 9, font: "t-body", vfont: "t-small", gap: 6, hf: .9});
+    h += `<div class="ringc small" id="ring"></div>`;
+    const cur = rows[S.sel["set" + S.setPage] ?? firstSel(rows)] || ["", ""];
+    h += panel("", `<div class="ph t-body">${cur[0]}</div><div class="rule"></div><div class="t-small dim" style="line-height:1.55">${SETHELP[cur[0]] ?? "What this setting does, when it applies (now / next start) and where it is saved (LPC.ini)."}</div>`,
+      "glass focus", "right:7cqh;top:30cqh;width:56cqh;height:30cqh", 3);
+    return h + hints(STD) + ver;
+  },
+  loadout() {
+    let h = bg("base") + overlays(true) + logo();
+    h += panel("", `<div class="ph t-body">LOADOUT &amp; CUSTOMIZATION</div><div class="t-small mut" style="margin:.6cqh 0 1.6cqh">Credits 0</div>` +
+      `<div class="tabs2">` + LOADTABS.map((t, i) => `<span class="tb ${i === S.loadTab ? "on" : ""}" data-ltab="${i}">${t}</span>`).join("") + `</div>`, "glass", "left:6cqh;top:17cqh;width:62cqh;height:16cqh", 1);
+    h += panel("", "", "glass focus", "left:6cqh;top:35cqh;width:62cqh;height:30cqh", 2);
+    h += list("load", LOADROWS, {y0: 37, rowH: 5.2, w: 58, x: 8, font: "t-body", vfont: "t-small", arc: false});
+    h += `<div class="stag" ${st(6)} style="position:absolute;left:calc(50% - 10cqh);top:20cqh;width:20cqh;height:62cqh;background:radial-gradient(9cqh 30cqh at 50% 55%,#3a3f44,#15181b 70%,transparent 72%);opacity:.9"></div>` +
+      `<div style="position:absolute;left:calc(50% - 14cqh);top:80cqh;width:28cqh;height:3cqh;background:radial-gradient(closest-side,rgba(255,122,26,.45),transparent);filter:blur(.4cqh)"></div>`;
+    h += panel("", `<div class="ph t-body">SOLDIER</div><div class="rule"></div>` + ["Rounders", "Fight Junkies", "Snow Pirate Elites", "NEVEC Black Ops", "Femmes Fatales"].map((n, i) =>
+      `<div class="t-body ${i ? "dim" : "or"}" style="margin:1.2cqh 0">${i ? "" : "&#9670; "}${n}</div>`).join(""), "glass", "right:7cqh;top:17cqh;width:48cqh;height:66cqh", 3);
+    return h + hints([["Q/E", "Tabs"], ["ENTER", "Choose"], ["ESC", "Save &amp; exit"]]) + ver;
+  },
+  pause() {
+    let h = bg("snow") + `<div class="ov" style="background:rgba(8,12,16,.45)"></div>` + overlays(true);
+    h += `<div class="t-title stag" ${st(0)} style="position:absolute;left:9cqh;top:8cqh">PAUSED</div><div class="t-small mut stag" ${st(1)} style="position:absolute;left:9cqh;top:14cqh">Solo: the game is paused</div>`;
+    h += list("pause", PAUSE.map(p => [p]), {y0: 19, rowH: 5.2, w: 36, x: 7, font: "t-body", gap: 4.5, def: 1, hf: .8});
+    h += `<div class="ringc small" id="ring"></div>`;
+    h += panel("", `<div class="ph t-body">OBJECTIVES</div><div class="rule"></div><div class="t-small or" style="letter-spacing:.15em">LOST PLANET &nbsp;-&nbsp; A WORLD OF ICE</div>` +
+      `<div class="t-small mut">Stage s104 &nbsp;-&nbsp; mission 1</div><div class="t-small ac2" style="margin-top:2cqh;letter-spacing:.2em">BRIEFING</div>` +
+      `<div class="t-small dim" style="line-height:1.5">MISSION 01 &nbsp;-&nbsp; A World of Ice. Make your way past the scattered ruins and into the Akrid hive...</div>` +
+      `<div class="t-small ac2" style="margin-top:2cqh;letter-spacing:.2em">CURRENT OBJECTIVE</div><div class="t-body" style="text-shadow:0 0 1cqh var(--glowSoft)">Make your way through the frozen city</div>`,
+      "glass focus", "left:48cqh;top:8cqh;width:min(110cqh, calc(100cqw - 56cqh));height:78cqh", 2);
+    return h + hints([["ENTER", "Select"], ["ESC", "Resume"], ["ARROWS", "Move"]]);
+  },
+  inter() {
+    let h = bg("facility") + overlays(true) + `<div class="hstrip"><span style="width:4.6cqh;height:4.6cqh;display:inline-block">${ringSVG()}</span><span class="kick2">LOST PLANET &nbsp;-&nbsp; BRIEFING</span><span class="ttl">INTERMISSION</span></div>`;
+    h += `<div class="halo-only t-title" style="position:absolute;left:9cqh;top:6cqh">INTERMISSION</div>`;
+    const blocks = [["Mission Objectives", "Clear out the Crimson Pirate Fortress. It lies in the heart of Akrid territory, so the pirates have likely built the fortress in a hard-to-reach location."], ["Destination", "Pirate Fortress"], ["Other", "Proceed through the Akrid infested area to find the snow pirates."]];
+    h += panel("", `<div class="ph t-item" style="font-size:3cqh">MISSION 02 &nbsp;<span class="t-body dim">Stronghold Assault</span></div><div class="rule"></div>` +
+      blocks.map(([a, b], i) => `<div class="stag" ${st(i * 2 + 3)}><div class="t-body or" style="margin-top:1.6cqh;display:flex;gap:1cqh;align-items:center"><span style="width:2cqh;height:2cqh;display:inline-block">${ringSVG()}</span>${a}</div><div class="t-body dim" style="padding-left:3cqh;line-height:1.45">${b}</div></div>`).join(""),
+      "glass focus", "left:calc(50% - 50cqh);top:20cqh;width:100cqh;height:56cqh", 1);
+    return h + `<div class="hints" style="left:calc(50% - 50cqh);top:80cqh"><span class="h"><span class="k">ENTER</span>Show all</span></div>`;
+  },
+  report() {
+    let h = bg("snow") + `<div class="ov" style="background:rgba(8,12,16,.6)"></div>` + overlays(true);
+    h += `<div class="t-title stag" ${st(0)} style="position:absolute;left:5cqh;top:4cqh">ACTION REPORT</div><div class="t-small or stag" ${st(1)} style="position:absolute;left:5cqh;top:9.6cqh;letter-spacing:.15em">LOST PLANET &nbsp;-&nbsp; MISSION COMPLETE &nbsp;-&nbsp; Mission01 &nbsp;-&nbsp; stage s104</div>`;
+    const sq = [["CK", "Untouchable"], ["RED x4", "Untouchable"], ["Death Summer", "Untouchable"], ["Mr baykal", "Untouchable"]];
+    h += panel("", `<div class="ph t-body">SQUAD</div><div class="rule"></div><table class="sq"><tr><th>PLAYER</th><th>KILLS</th><th>DEATHS</th><th>DAMAGE</th><th>ACCURACY</th><th>SCORE</th></tr>` +
+      sq.map(([n, t], i) => `<tr class="${i ? "" : "me"} stag" ${st(i + 3)}><td>${n}<div class="t-small or" style="font-size:1.3cqh">${t}</div></td><td>0</td><td>0</td><td>0</td><td>-</td><td>0</td></tr>`).join("") + `</table>`,
+      "glass", "left:5cqh;top:14cqh;width:calc(55% - 6cqh);height:58cqh", 1);
+    h += panel("", `<div class="ph t-body">MISSION</div><div class="rule"></div><div style="display:flex;justify-content:space-between"><div class="t-small dim" style="line-height:1.8">RANK &nbsp;<span class="mut">Lost Planet Combined</span><br><span class="t-body" style="color:#fff">Score 500</span><br>C rank at 777<br><br><span class="or">TARGET MARKS</span> 0 / 5</div><div class="rank">D</div></div>` +
+      `<div class="t-small dim" style="margin-top:3cqh;line-height:1.8">Time 1:17<br>Your kills 0<br>Your deaths 0<br>Data posts 0<br>Battle Gauge at the end <span class="or">50%</span></div>`,
+      "glass focus", "right:5cqh;top:14cqh;width:calc(45% - 6cqh);height:58cqh", 2);
+    h += `<div class="btnrow stag" ${st(8)} style="position:absolute;left:5cqh;right:5cqh;top:76cqh">` + REPORT_BTNS.map((b, i) => `<div class="btn ${i === (S.sel.rep ?? 0) ? "sel" : ""}" data-list="rep" data-i="${i}"><div class="hl"></div><span>${b}</span></div>`).join("") + `</div>`;
+    return h + hints([["ENTER", "Select"], ["ARROWS", "Move"]]).replace("left:9cqh", "left:5cqh");
+  },
+  fail() {
+    let h = bg("snow") + `<div class="fail"><div class="tint"></div></div>` + overlays(true) + `<div class="fail"><div class="line"></div><div class="ft">MISSION FAILED</div></div>`;
+    h += list("fail", FAIL.map(f => [f]), {y0: 48, rowH: 6, w: 40, x: 0, arc: false});
+    h = h.replace(/left:0cqh/g, "left:calc(50% - 20cqh)");
+    h += panel("", `<div class="t-body dim" style="text-align:center">${["Restart the mission from a waypoint.", "Restart the mission from the beginning.", "Abort the mission."][S.sel.fail ?? 0]}</div>`, "glass", "left:calc(50% - 30cqh);top:70cqh;width:60cqh", 5);
+    return h;
+  },
+  ingame() {
+    let h = bg("snow") + overlays(false).replace('class="ov bands"', 'class="ov"');
+    h += `<div class="hud"><div class="comp stag" ${st(0)}><span>NW</span><b>N</b><span>NE</span><span class="ac2">&#9670; 288</span><span>E</span></div>` +
+      `<div class="lifebar stag" ${st(1)}><div class="t-small dim" style="letter-spacing:.2em">HEALTH</div><div class="gauge"><i></i></div>` +
+      `<div class="teng"><span class="ringmini">${ringSVG()}</span>1000<span class="t-small dim" style="font-weight:400;letter-spacing:.2em">T-ENG</span></div></div>` +
+      `<div class="wpn stag" ${st(2)}><div class="n">MACHINE GUN</div><div class="a">350</div><div class="t-small dim" style="letter-spacing:.2em">GRENADE x4</div></div></div>`;
+    h += `<div class="plate" style="left:40%;top:34%">Death Summer</div><div class="plate" style="left:58%;top:30%">RED x4</div>`;
+    h += panel("", `<div class="t-small or" style="letter-spacing:.25em">HINT</div><div class="t-body" style="margin:.6cqh 0">Harmonizer and Health Restoration</div><div class="t-small dim" style="line-height:1.45">The Harmonizer is a device worn by Snow Pirates that gives the wearer powerful regenerative abilities.</div><div class="t-small mut" style="margin-top:1cqh">BACKSPACE hide &nbsp;-&nbsp; all hints: Start menu &gt; HINTS</div>`,
+      "glass", "left:4cqh;top:30cqh;width:46cqh", 3);
+    h += panel("", `<div class="who"><span style="width:2.2cqh;height:2.2cqh;display:inline-block">${ringSVG()}</span>LUKA <span class="bars"><i></i><i></i><i></i><i></i></span></div><div class="t-body" style="margin-top:.8cqh;line-height:1.4">There should be a data post in the vicinity. If you find it, be sure to activate it.</div>`,
+      "glass radio", "", 4);
+    h += panel("", `<div class="ph t-body">DATA POST 2 ACTIVATED <span class="t-small or" style="margin-left:auto">BATTLE GAUGE 50%</span></div><div class="rule"></div><div class="t-small dim">Respawn point set. The area map is on your radar now.</div>` +
+      `<div style="height:22cqh;margin-top:1.4cqh;background-image:linear-gradient(color-mix(in srgb,var(--acc2) 18%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--acc2) 18%,transparent) 1px,transparent 1px);background-size:2cqh 2cqh;position:relative"><span class="dot" style="position:absolute;left:46%;top:48%"></span></div>`,
+      "glass focus", "right:4cqh;top:18cqh;width:62cqh", 5);
+    return h;
+  },
+  dialogs() {
+    let h = bg("snow") + `<div class="ov" style="background:rgba(8,12,16,.55)"></div>` + overlays(true);
+    h += panel("", `<div class="t-body" style="text-align:center;margin-bottom:2.2cqh">Do you want to quit the game?</div>` +
+      `<div class="btnrow" style="flex-direction:column;gap:1cqh">` + ["YES", "NO"].map((b, i) => `<div class="btn ${i === (S.sel.dlg ?? 1) ? "sel" : ""}" data-list="dlg" data-i="${i}"><div class="hl"></div><span>${b}</span></div>`).join("") + `</div>` +
+      `<div class="t-small mut" style="text-align:center;margin-top:1.6cqh">ENTER Select &nbsp; ESC Back</div>`, "glass focus", "left:calc(50% - 26cqh);top:24cqh;width:52cqh", 1);
+    h += panel("", `<div class="t-small or" style="letter-spacing:.2em">BUG REPORT <span class="dim" style="letter-spacing:0">&nbsp;Screenshots and game state captured. Add a note (optional):</span></div>` +
+      `<div class="search" style="width:100%;margin:1cqh 0"><span style="color:var(--ice)">Menu theme test note</span><span class="cur"></span></div><div class="t-small mut">ENTER save &nbsp; ESC skip the note &nbsp;&nbsp;&nbsp; the game keeps running</div>`,
+      "glass", "left:calc(50% - 40cqh);top:62cqh;width:80cqh", 2);
+    h += panel("", `<span class="spinner"></span><span>Saving...</span>`, "glass toast", "", 3);
+    return h;
+  }
+};
+
+// ---------------------------------------------------------------- references tab (local files only)
+function refsHtml() {
+  const L = [
+    ["lp1/03_main_menu.png", "LP1 main menu: orange letterbox bands, gunmetal header with the segmented ring, stencil labels, selected block = orange edge lines with inward glow."],
+    ["lp1/06_game_settings.png", "LP1 Game Settings: selected row = orange gradient bar + ring; value arrows breathe (3.15 s); green segmented sliders; callout lines."],
+    ["lp1/09_pause.png", "LP1 pause: blueprint grid veil, tapered red-orange light streak on the selected item, ring flashes orange / white every 0.53 s."],
+    ["lp1/07_pc_settings.png", "LP1 PC Settings: tabs (active white + ring), cyan section headings."],
+    ["lp1/10_results.png", "LP1 results: rows type in one by one; 'A: Next Mission' blinks."],
+    ["lp1/existing/cont_s223_004.2.png", "LP1 MISSION FAILED: red tint, glowing red line, ring cursor (Continue's capture)."],
+    ["lp1/existing/flow_m0_05_InterMission01_2.png", "LP1 InterMission (Flow's capture): ring bullets, orange heading glow."],
+    ["lp1/existing/hint_page1.png", "LP1 hint page (Hint's capture): header strip with ring and glow fading right."],
+    ["lp1/01_title.png", "LP1 title: lens flare logo, ring cursor beside START."],
+    ["lp1/main_down2_strip.jpg", "LP1 main menu, Down pressed (0.13 s per frame): the highlight jumps in under one frame step; no slide."],
+    ["lp1/ring_strip.jpg", "LP1 ring cursor, frames 0.17 s apart."],
+    ["lp2/01_title.png", "LP2 title: items on an orbit arc, radial lens cursor, orbit lines with data labels."],
+    ["lp2/02_pcsettings_crop.png", "LP2 PC Settings: violet orb on the arc, violet bloom under the selected row, chrome title text, notched separators."],
+    ["lp2/pcset_sheet.jpg", "LP2 PC Settings opening (frames 0 / 0.2 / 0.4 / 0.67 / 1.0 s + final): orb first, arc draws, rule and help bar slide in (~1.2 s)."],
+    ["lp2/11_alert.png", "LP2 in-game alert: full-width scanline band with white rules."],
+    ["lp2/10_hud.png", "LP2 HUD: cyan/teal glow, T-ENG ring."],
+    ["ours/01_main.png", "Ours today (Halo style), main menu at 1920x1080."],
+    ["ours/21_main_329.png", "Ours today at 32:9 (2560x720)."],
+    ["ours/11_pause_t0.png", "Ours today: pause menu."],
+    ["ours/18_action_report.png", "Ours today: Action Report."]];
+  return `<p class="note">Local reference captures (work\\scratch\\menutheme\\, never in git; images hidden if the files are not next to this page). Measured timings and colours:</p>
+  <table class="timing"><tr><th>What</th><th>LP1</th><th>LP2</th><th>Ours today</th><th>Lost Planet theme</th></tr>
+  <tr><td>Selection move</td><td>instant (&lt; 0.13 s sample)</td><td>orb slides along the arc (not captured: Flash cursor not drivable by the door)</td><td>bar eases, Approach 22/s (~95 % in 0.14 s)</td><td>ring + bar 90 ms ease-out, streak afterimage</td></tr>
+  <tr><td>Idle highlight</td><td>static bar; value arrows breathe 3.15 s triangle 48-100 %; pause ring flashes orange/white 0.53 s</td><td>static orb + glow (&lt; 0.5/255 change over 14 s)</td><td>static</td><td>text glow 2.4 s sine; arrows 3.15 s; shimmer 4.2 s; ring spin 9 s</td></tr>
+  <tr><td>Screen in</td><td>header + rows; result rows type in</td><td>orb, arc draws, rule, rows, help bar: ~1.2 s</td><td>slide 4 % H, Approach 12/s; fade 5/s</td><td>rule sweep 260 ms, panels unfold 200 ms, rows 32 ms apart</td></tr>
+  <tr><td>Highlight colour</td><td><span class="sw" style="background:#954b0a"></span>#954B0A edge, <span class="sw" style="background:#ad5e19"></span>#AD5E19 bands</td><td><span class="sw" style="background:#7840f8"></span>#7840F8 orb/line, <span class="sw" style="background:#603098"></span>#603098 bloom</td><td><span class="sw" style="background:#ff7a1a"></span>#FF7A1A flat</td><td><span class="sw" style="background:#ff7a1a"></span>#FF7A1A + <span class="sw" style="background:#ffb347"></span>#FFB347 hot + <span class="sw" style="background:#ffe2b8"></span>#FFE2B8 core</td></tr>
+  <tr><td>Type</td><td>condensed metal stencil (images), sans body (bitmap font)</td><td>"LostPlanet2 Signa", Continuum, Alps Condensed (GFx library)</td><td>Bahnschrift</td><td>Bahnschrift Condensed display + Bahnschrift body (or the player's own LP fonts)</td></tr></table>
+  <div class="refs">` + L.map(([src, cap]) => `<figure><img src="${src}" alt="" onerror="this.parentNode.style.display='none'"><figcaption>${src}: ${cap}</figcaption></figure>`).join("") + `</div>`;
+}
+
+// ---------------------------------------------------------------- render + input
+function placeRing() {
+  const ring = $("#ring", scr); if (!ring) return;
+  const sel = scr.querySelector(".row.sel:not(.head)");
+  if (!sel) { ring.style.display = "none"; return; }
+  ring.style.display = "";
+  const r = scr.getBoundingClientRect(), b = sel.getBoundingClientRect(), H = r.height / 100;
+  const cy = (b.top - r.top + b.height / 2) / H;
+  const small = ring.classList.contains("small");
+  ring.style.width = ring.style.height = (small ? 3.4 : 5.4) + "cqh";
+  ring.style.margin = (small ? -1.7 : -2.7) + "cqh 0 0 " + (small ? -1.7 : -2.7) + "cqh";
+  ring.style.top = cy + "cqh";
+  // on the orbit arc when the list rides it, else just left of the row
+  const onArc = S.theme === "lp" && !["loadout", "fail"].includes(S.tab);
+  ring.style.left = (onArc ? Math.max(2.4, arcX(cy)) : (b.left - r.left) / H - (small ? 2.2 : 3.2)) + "cqh";
+}
+function render(enter = true) {
+  scr.className = "scr " + (S.theme === "lp" ? "lp" : "halo") + (S.asp === "329" ? " w329" : "") + (enter ? " enter" : "");
+  scr.dataset.game = S.game;
+  $("#wrap").className = "wrap" + (S.asp === "329" ? " w329" : "");
+  const refs = S.tab === "refs";
+  $("#refs").style.display = refs ? "" : "none"; $("#wrap").style.display = refs ? "none" : "";
+  $("#note").textContent = NOTES[S.tab] || "";
+  if (refs) { $("#refs").innerHTML = refsHtml(); return; }
+  scr.innerHTML = SCREENS[S.tab]();
+  scr.querySelectorAll("[data-si]").forEach(e => e.style.setProperty("--i", e.dataset.si));
+  scr.querySelectorAll(".halo-only").forEach(e => e.style.display = S.theme === "halo" ? "" : "none");
+  if (S.tab === "buttons") { const r1 = scr.querySelector('.row[data-i="1"]'); r1 && r1.classList.add("hov"); }
+  const ring = $("#ring", scr); if (ring) ring.innerHTML = ringSVG();
+  if (ring && ["mods", "settings", "pause"].includes(S.tab)) ring.classList.add("small");
+  requestAnimationFrame(placeRing);
+  if (enter) setTimeout(() => scr.classList.remove("enter"), 900);
+}
+function tabsBar() {
+  $("#tabs").innerHTML = TABS.map(([k, l]) => `<button class="t ${k === S.tab ? "on" : ""}" data-tab="${k}">${l}</button>`).join("");
+}
+function activeList() {
+  const r = scr.querySelector(".row.sel, .btn.sel");
+  if (r) return r.dataset.list;
+  const any = scr.querySelector(".row:not(.head), .btn"); return any ? any.dataset.list : null;
+}
+function rowsOf(key) { return [...scr.querySelectorAll(`[data-list="${key}"]`)]; }
+function select(key, i, enter = false) {
+  const rows = rowsOf(key); if (!rows.length) return;
+  if (rows[i] && rows[i].classList.contains("head")) return;
+  // the lobby's START row is its own list: moving between them
+  scr.querySelectorAll(".row.sel, .btn.sel").forEach(e => { e.classList.remove("sel"); if (e.dataset.list !== key) S.sel[e.dataset.list] = -1; });
+  S.sel[key] = i; rows[i] && rows[i].classList.add("sel");
+  if (["mods", "settings", "fail"].includes(S.tab)) { render(false); return; }
+  placeRing();
+}
+function move(d) {
+  let key = activeList(); if (!key) return;
+  if (S.tab === "lobby") {  // GAME..LOADOUT then START
+    const all = [...rowsOf("lobby"), ...rowsOf("lobbyStart")];
+    let cur = all.findIndex(e => e.classList.contains("sel")); cur = (cur + d + all.length) % all.length;
+    const el = all[cur]; select(el.dataset.list, +el.dataset.i); return;
+  }
+  const rows = rowsOf(key); let i = rows.findIndex(e => e.classList.contains("sel"));
+  for (let n = 0; n < rows.length; n++) { i = (i + d + rows.length) % rows.length; if (!rows[i].classList.contains("head")) break; }
+  select(key, i);
+}
+function press(el) {
+  if (!el || el.classList.contains("dis") || el.classList.contains("head")) return;
+  el.classList.remove("press"); void el.offsetWidth; el.classList.add("press");
+  const ring = $("#ring", scr); if (ring) { ring.classList.remove("press"); void ring.offsetWidth; ring.classList.add("press"); }
+  if (S.tab === "lobby" && el.querySelector(".lbl").textContent === "GAME") { S.game = S.game == 1 ? 2 : 1; syncButtons(); setTimeout(() => render(false), 200); }
+  if (S.tab === "settings" && el.querySelector(".lbl").textContent === "MENU THEME") { S.theme = S.theme === "lp" ? "halo" : "lp"; syncButtons(); setTimeout(() => render(true), 200); }
+}
+function syncButtons() {
+  document.querySelectorAll("[data-theme]").forEach(b => b.classList.toggle("on", b.dataset.theme === S.theme));
+  document.querySelectorAll("[data-asp]").forEach(b => b.classList.toggle("on", b.dataset.asp === S.asp));
+  document.querySelectorAll("[data-game]").forEach(b => { if (b.tagName === "BUTTON") b.classList.toggle("on", +b.dataset.game === S.game); });
+}
+document.addEventListener("click", e => {
+  const t = e.target.closest("button.t");
+  if (t) {
+    if (t.dataset.tab) { S.tab = t.dataset.tab; tabsBar(); }
+    if (t.dataset.theme) S.theme = t.dataset.theme;
+    if (t.dataset.asp) S.asp = t.dataset.asp;
+    if (t.dataset.game) S.game = +t.dataset.game;
+    syncButtons(); render(true); return;
+  }
+  const pg = e.target.closest("[data-page]"); if (pg) { S.setPage = +pg.dataset.page; render(false); return; }
+  const lt = e.target.closest("[data-ltab]"); if (lt) { S.loadTab = +lt.dataset.ltab; render(false); return; }
+  const r = e.target.closest(".row[data-list], .btn[data-list]");
+  if (r && !r.classList.contains("head")) { if (!r.classList.contains("sel")) select(r.dataset.list, +r.dataset.i); const n = scr.querySelector(`[data-list="${r.dataset.list}"][data-i="${r.dataset.i}"]`); press(n); }
+});
+scr.addEventListener("mouseover", e => {
+  // hover only glows (our rule since 2026-11-28: hover never switches a page); the main lists follow the mouse
+  const r = e.target.closest(".row[data-list]"); if (!r || r.classList.contains("head") || r.classList.contains("sel")) return;
+  if (["main", "lobby"].includes(S.tab)) select(r.dataset.list, +r.dataset.i);
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowDown" || e.key === "s") { move(1); e.preventDefault(); }
+  else if (e.key === "ArrowUp" || e.key === "w") { move(-1); e.preventDefault(); }
+  else if (e.key === "Enter" || e.key === " ") { press(scr.querySelector(".row.sel, .btn.sel")); e.preventDefault(); }
+  else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    if (S.tab === "report" || S.tab === "dialogs") { move(e.key === "ArrowLeft" ? -1 : 1); e.preventDefault(); return; }
+    const sel = scr.querySelector(".row.sel"); if (sel) { sel.querySelectorAll(".arr").forEach(a => { a.style.animation = "none"; a.style.opacity = 1; setTimeout(() => { a.style.animation = ""; a.style.opacity = ""; }, 160); }); }
+  }
+  else if (e.key === "t" || e.key === "T") { S.theme = S.theme === "lp" ? "halo" : "lp"; syncButtons(); render(true); }
+  else if (e.key === "a" || e.key === "A") { S.asp = S.asp === "169" ? "329" : "169"; syncButtons(); render(true); }
+  else if (e.key === "Tab") { const i = TABS.findIndex(t => t[0] === S.tab); S.tab = TABS[(i + (e.shiftKey ? -1 : 1) + TABS.length) % TABS.length][0]; tabsBar(); render(true); e.preventDefault(); }
+  else if (/^[1-9]$/.test(e.key)) { S.tab = TABS[+e.key][0]; tabsBar(); render(true); }
+  else if (e.key === "q" || e.key === "e") { if (S.tab === "settings") { S.setPage = (S.setPage + (e.key === "e" ? 1 : 6)) % 7; render(false); } if (S.tab === "loadout") { S.loadTab = (S.loadTab + (e.key === "e" ? 1 : 5)) % 6; render(false); } }
+});
+window.addEventListener("resize", () => placeRing());
+tabsBar(); render(true);
+</script>
+</body>
+</html>

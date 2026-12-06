@@ -251,6 +251,7 @@ void InputBegin(float w, float h, float dt, InputFrame* out) {
     f.pad = g_lastPad;
     f.showCursor = g_idleCursor < 4.f && !f.pad;  // hide after 4 s without mouse use, or when a pad is used
     if (BugNoteVisible()) { f.nav = f.held = 0; f.click = f.rclick = f.mouseMoved = false; f.wheel = 0.f; }  // Report 2026-11-29: the note box owns the input
+    SkinNoteInput(f);  // MenuTheme2 2026-12-03: the skin's press flash / cursor clocks, menu sounds
     *out = f;
 }
 
