@@ -8,6 +8,7 @@
 // Step 2 (later): play the swap on the upper-body motion layer like a reload, so the legs keep running too.
 // Keyboard only for now: a controller's left stick isn't read here yet.
 #include "feel.h"
+bool HostSetActVeto(BYTE* unit, int mode, int step, void* caller);   // Foes 2026-12-02: lp1_akreact.cpp (host)
 #include "../liveunit.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
@@ -292,7 +293,8 @@ static void SwapUpperFrame(BYTE* m) {  // camera update, main thread
 using SetAct_t = void(__fastcall*)(BYTE* self, void* edx, int mode, int step);
 static SetAct_t oSetAct58, oSetAct59;
 static void LogAct(const char* which, BYTE* s, int mode, int step, void* ret) {
-    if (s != g_model) return;
+    // Foes3 2026-12-05: the hooks are always in now (Foes' veto); the log stays diagnostics-only as before
+    if (!g_set.diagnostics || s != g_model) return;
     uint8_t m = mode & 0xFF, st = step & 0xFF;
     if (m == 2 || (m == 0 && s[0x19] == 2)) {  // into an action, or back to moving from one
         DWORD off = 0;
@@ -300,11 +302,17 @@ static void LogAct(const char* which, BYTE* s, int mode, int step, void* ret) {
         Log("feel: %s(%u, %#x) from %p %s+%#lx (now %02X%02X)", which, m, st, ret, sym ? sym : "?", off, s[0x1A], s[0x19]);
     }
 }
+// Foes 2026-12-02: the host may veto an action request here (this is the DLL's one hook on vfunc_58 / 59; don't
+// MinHook it again): HostSetActVeto (lp1\lp1_akreact.cpp, host side; module_shim.cpp forwards it in the split
+// build) true = the request is dropped. Any thread.
+static bool ActVetoed(BYTE* s, int mode, int step, void* ret) { return HostSetActVeto(s, mode, step, ret); }
 static void __fastcall hkSetAct58(BYTE* s, void* edx, int mode, int step) {
+    if (ActVetoed(s, mode, step, _ReturnAddress())) return;
     LogAct("setAct58", s, mode, step, _ReturnAddress());
     oSetAct58(s, edx, mode, step);
 }
 static void __fastcall hkSetAct59(BYTE* s, void* edx, int mode, int step) {
+    if (ActVetoed(s, mode, step, _ReturnAddress())) return;
     LogAct("setAct59", s, mode, step, _ReturnAddress());
     oSetAct59(s, edx, mode, step);
 }
@@ -515,7 +523,7 @@ void SwapMoveInstall() {
         HookCode((void*)0x00901C60, (void*)hkReq60, (void**)&oReq60, "cThink request action 0x00901C60");
         HookCode((void*)0x00901CC0, (void*)hkReq0C0, (void**)&oReq0C0, "cThink request action 2 0x00901CC0");
     }
-    if (g_set.diagnostics) {
+    {   // Foes 2026-12-02: always in (was diagnostics only): the action-request veto (HostSetActVeto) needs it
         HookCode((void*)0x009A9D70, (void*)hkSetAct58, (void**)&oSetAct58, "uCharacter::vfunc_58 set action 0x009A9D70");
         HookCode((void*)0x009A9DB0, (void*)hkSetAct59, (void**)&oSetAct59, "uCharacter::vfunc_59 set action 0x009A9DB0");
     }

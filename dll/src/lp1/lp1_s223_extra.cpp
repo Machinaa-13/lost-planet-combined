@@ -421,12 +421,14 @@ bool CondExtra(const Lp1NpcCondCtx& c, unsigned cond, unsigned arg, bool* r) {
     case 11: *r = c.pos[2] >= -55388.f; return true;   // 0x00B65D28
     case 12: *r = c.pos[0] >= 16540.f; return true;    // 0x00B65D24
     case 13: *r = PlayerPos(me) && me[0] < c.pos[0] + 200.f; return true;
-    case 0x6000001C: case 0x6000001E: case 0x6000001F: {   // the brain's target (think +0x38): the nearest enemy (60 m)
-        const Hostile* h = Nearest(c.pos, 6000.f);
-        if (!h) { *r = false; return true; }
-        if (cond == 0x6000001C) *r = D3(c.pos, h->pos) < (float)arg;
-        else if (cond == 0x6000001E) *r = D2(c.pos, h->pos) < (float)arg;
-        else *r = c.hasYaw && YawAngle(c.yaw, c.pos, h->pos) <= (int)(short)arg;
+    case 0x6000001C: case 0x6000001E: case 0x6000001F: {   // the brain's target (think +0x38): cmd 0x60000025's pick (Foes3); else the nearest enemy (60 m)
+        const Hostile* h = c.thinkKnown ? nullptr : Nearest(c.pos, 6000.f);
+        if (c.thinkKnown && !c.hasThink) { *r = false; return true; }   // Foes3: think +0x38 empty (its Akrid died)
+        if (!c.thinkKnown && !h) { *r = false; return true; }
+        const float* tp = c.thinkKnown ? c.think : h->pos;
+        if (cond == 0x6000001C) *r = D3(c.pos, tp) < (float)arg;
+        else if (cond == 0x6000001E) *r = D2(c.pos, tp) < (float)arg;
+        else *r = c.hasYaw && YawAngle(c.yaw, c.pos, tp) <= (int)(short)arg;
         return true;
     }
     case 0x60000020: {   // pitch of the move target direction < b (FUN_006C8BA0)

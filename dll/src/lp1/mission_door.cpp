@@ -217,6 +217,8 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
         };
     } else if (sub == "squad") {   // Squad1 2026-11-02: mission squad [move|face|mode|tp|despawn|wake <h3|#id|m2|all> ...] (lp1_squad.cpp)
         if (args.size() < 2) return Lp1SquadJson();
+        if (Lower(args[1]) == "shots")   // Foes3 2026-12-04: the squad's rounds (mission squad shots [since N])
+            return Lp1SquadShotsJson(args.size() > 3 ? (unsigned)strtoul(args[3].c_str(), nullptr, 10) : 0u);
         std::string line;
         for (size_t i = 1; i < args.size(); i++) { if (i > 1) line += " "; line += args[i]; }
         j.area = "lp1:squad";

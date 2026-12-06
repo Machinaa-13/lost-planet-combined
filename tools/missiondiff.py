@@ -70,7 +70,6 @@ import cues as CU      # noqa: E402  (cues.py: audio normalisation)
 import timeline as T   # noqa: E402  (timeline.py: steps, pairing)
 import lp1door as L    # noqa: E402
 
-D_PIPE = "\\\\.\\pipe\\"
 
 SCRATCH = os.path.join(MAIN_WORK, "scratch")
 OUTROOT = os.path.join(SCRATCH, "missiondiff")
@@ -97,6 +96,8 @@ KNOWN = [
     (r"^se$", r"", r"^(HM_0000|HM_COMMON_00):(156|157|158|27|32|35|66|5|6|21|33|41|42|50|107|128|100)$", None,
      "NOISE when EXTRA: the tour's god differs: LP1's is the invincibility timer (hits don't land), ours keeps your "
      "life only (cheats.cpp), so your hurt / knock-down sounds play in ours (Sound11's table)"),
+    (r"^msg$", r"", r".", None, "NOISE when TIMING: LP1's lp1_msg is the request, ours' lp1_radio the line shown "
+     "(timeline.py): judge the voice line's timing instead"),
     (r"^voice$", r"", r"^9$", "s223", "NOISE: a tour artifact (LP1 drops message 9 when the tour teleports into h17; "
      "s223-AU09)"),
 ]
@@ -155,45 +156,16 @@ class Sampler(threading.Thread):
 
 
 class OursMD(C.Ours):
-    """compare.Ours + `who events on` (effect_spawned), the act sampler, goto marks on the game clock"""
+    """compare.Ours (which now does the second-tour mission fresh, hint flags, `cheat god lp1` and refused-teleport
+    retries itself) + `who events on` (effect_spawned), the act sampler, goto marks on the game clock"""
 
     def __init__(self, copy, speed=1.0, seed=0, sample=0.5):
         super().__init__(copy, speed, seed)
-        self.marks, self.sample, self.tour_notes = [], sample, []
+        self.marks, self.sample = [], sample
         self.sampler = None
 
     def clock(self):
         return self.gnow()
-
-    def c(self, *a, **k):
-        """door.call with a tolerant decode: `who events` (effect_spawned 'by' / 'efl') can carry bytes that are not
-        UTF-8 (seen 2026-12-02 on main a207d34: 0xE0 in an events answer), which door.py's json.loads refuses"""
-        req = {"cmd": str(a[0]), "args": [str(x) for x in a[1:]], "agent": C.AGENT}
-        path = D_PIPE + "lpc-door-" + self.copy
-        deadline = time.time() + 5
-        while True:
-            try:
-                f = open(path, "r+b", buffering=0)
-                break
-            except OSError:
-                if time.time() > deadline:
-                    raise ConnectionError("door %s not answering" % path)
-                time.sleep(0.05)
-        with f:
-            f.write((json.dumps(req) + "\n").encode("utf-8"))
-            buf = b""
-            while not buf.endswith(b"\n"):
-                chunk = f.read(65536)
-                if not chunk:
-                    break
-                buf += chunk
-        if not buf:
-            return {"ok": False, "error": "no answer"}
-        try:
-            return json.loads(buf.decode("utf-8"))
-        except UnicodeDecodeError:
-            self.bad_utf8 = getattr(self, "bad_utf8", 0) + 1
-            return json.loads(buf.decode("utf-8", "replace"))
 
     def raw_reads(self, paths):
         for attempt in range(20):
@@ -213,54 +185,16 @@ class OursMD(C.Ours):
 
     def load(self, stage):
         self.c("who", "events", "on")
-        # a plain warp to the LP1 stage you are on is LP1's checkpoint Retry (Runner: flags from the checkpoint, groups
-        # spent): the second s223 tour in a row started at h31 with half the zones gone. Mission start instead.
-        try:
-            st = self.c("mission", "status")
-            if (st.get("stage") or "") == stage:
-                self.c("mission", "fresh")
-                self.tour_notes.append("copy was on %s already (checkpoint %s): mission fresh before the warp" % (
-                    stage, (st.get("checkpoint") or {}).get("from") or "-"))
-        except Exception:   # noqa: BLE001
-            pass
-        # LP1's tutorial hint flags (global kinds 1 = wanted / 2 = seen) last the copy session: a second tour got no
-        # T-ENG page (1/1, 2/1 missing, s223-FL14). Cleared as a fresh profile, 1/n before 2/n (Runner's rule).
-        for kind in (1, 2):
-            for n in range(16):
-                try:
-                    self.c("mission", "flag", kind, n, 0)
-                except Exception:   # noqa: BLE001
-                    pass
         super().load(stage)
         self.sampler = Sampler(self, self.sample)
         self.sampler.start()
 
     def goto(self, p):
-        """compare.Ours.goto, but a refused teleport ("not available now": you hang on the anchor wire, a hint page,
-        a demo) is retried for up to 20 s game time instead of silently skipping the step: a skipped goto skipped the
-        s1 zone on 2026-12-02 (on the wire after h22) and every later wake followed from it. Each wait is noted."""
         self.marks.append(self.clock())
-        try:
-            if int(float(self.c("read", "lp1.hintState").get("value", 0))) == 2:
-                self.c("write", "lp1.hintClose", "1")
-                self.gsleep(0.5)
-        except Exception:   # noqa: BLE001
-            pass
-        g0, why = self.clock(), None
-        while True:
-            r = self.c("teleport", *p[:3])
-            if r.get("ok", True) or "not available" not in str(r.get("error", "")):
-                break
-            why = r.get("error")
-            if self.clock() - g0 > 20.0:
-                self.tour_notes.append("goto %s refused for 20 s (%s): step skipped" % (p[:3], why))
-                self.marks.pop()
-                return
-            self.gsleep(0.5)
-            self.recover(None)
-        if why:
-            self.tour_notes.append("goto %s waited %.1f s game time (%s)" % ([round(x) for x in p[:3]], self.clock() - g0, why))
-        self.marks[-1] = self.clock()
+        if super().goto(p) is False:   # refused for 20 s: no teleport in the ring for this mark
+            self.marks.pop()
+        else:
+            self.marks[-1] = self.clock()
 
     def status(self):
         if self.sampler:
@@ -395,16 +329,21 @@ def notarget_of(ref):
 
 def record_side(side, stage, steps, outdir, settle, extra_name):
     """compare.run_side + the side's act samples and goto marks in <side>.json"""
-    res = C.run_side(side, stage, steps, outdir, settle)
+    try:
+        res = C.run_side(side, stage, steps, outdir, settle)
+    finally:   # Sound12 2026-12-02: never leave `who events` on in a copy (also when the tour fails)
+        if getattr(side, "name", "") == "ours":
+            if side.sampler:
+                side.sampler.stop()
+            try:
+                side.c("who", "events", "off")
+            except Exception:   # noqa: BLE001
+                pass
     p = os.path.join(outdir, "%s.json" % side.name)
     res = json.load(open(p))
     res["acts"] = side.sampler.out if side.sampler else []
     res["act_errors"] = side.sampler.errors if side.sampler else 0
     res["marks"] = side.marks
-    for n in getattr(side, "tour_notes", []):
-        res.setdefault("notes", []).append("tour: " + n)
-    if getattr(side, "bad_utf8", 0):
-        res.setdefault("notes", []).append("door answers with non-UTF-8 bytes: %d (decoded with replacement)" % side.bad_utf8)
     res["missiondiff"] = extra_name
     with open(p, "w") as f:
         json.dump(res, f, indent=1)
@@ -645,6 +584,16 @@ def norm_side(js, side, stage, fx_lines=None):
                     add(tt, "act_mode", cls, "mode%d" % mode)
                 add(tt, "act", cls, "%d/%02X" % (mode, step))
     recs.sort(key=lambda r: r[0])
+    # Sound12 2026-12-02: every LP1 tour teleport makes Wayne land and turn in place (HM_0000 1 / 143, turn-stop 22 / 86 /
+    # 85 / 82 / 84, MT_FOOT_BOOTS 0 within 0.35 s); ours' door teleport does neither. SEs in the first 0.5 s after each
+    # teleport are left out on both sides (a tour artifact, not the game).
+    tp_t = sorted(t for t, _ in tps)
+    if tp_t:
+        import bisect
+        def after_tp(t):
+            i = bisect.bisect_right(tp_t, t) - 1
+            return i >= 0 and t - tp_t[i] < 0.5
+        recs = [r for r in recs if not (r[1] == "se" and after_tp(r[0]))]
     # effects: the door's effect_spawned is one per path + starter per 0.25 s; LP1's tracer logs every create. Both
     # sides are cut to one per name per 0.25 s so the counts compare (bursts, not particles)
     last, out = {}, []
@@ -678,15 +627,20 @@ def monotone(pairs):
 
 
 def interp(pts):
+    """ours time -> LP1 time: seconds after the last anchor (as timeline.py: "after arriving at the same spot"). Not a
+    stretch between anchors: the two tours wait different wall times between steps (LP1's loads, hint pages), and a
+    stretch moved s111's message 50 from +10.4 s to +6.3 s"""
     def f(x):
         if not pts:
             return x
         if x <= pts[0][0]:
             return pts[0][1] + (x - pts[0][0])
-        for (a0, b0), (a1, b1) in zip(pts, pts[1:]):
-            if x <= a1:
-                return b0 + (x - a0) * ((b1 - b0) / (a1 - a0) if a1 > a0 else 1.0)
-        return pts[-1][1] + (x - pts[-1][0])
+        a, b = pts[0]
+        for a1, b1 in pts[1:]:
+            if a1 > x + 0.15:   # our door posts a teleport's `change` a frame or two after what it set off (timeline.cut)
+                break
+            a, b = a1, b1
+        return b + (x - a)
     return f
 
 
@@ -1153,6 +1107,39 @@ def build_of(copy):
         return "build ?"
 
 
+def copy_resolution(copy):
+    try:
+        for l in open(os.path.join(ROOT, "game", copy, "LPC.ini"), encoding="utf-8", errors="replace"):
+            m = re.match(r"\s*Resolution\s*=\s*(\d+)\s*x\s*(\d+)", l, re.I)
+            if m:
+                return int(m.group(1)), int(m.group(2))
+    except OSError:
+        pass
+    return None
+
+
+def check_resolution(copy, refdir, any_res=False):
+    """Lumen12 2026-12-02: views shot at another aspect than the LP1 reference (a 2560x720 copy: 32:9) add ~+0.2 FLIP
+    to every view from the framing alone. The copy must render the reference's aspect (LP1 references: 1280x720; test
+    copies' 1600x900 is the same 16:9 and FLIP compares at LP1's size). Refuses otherwise (--any-res overrides)."""
+    pngs = sorted(glob.glob(os.path.join(refdir, "*_lp1.png")))
+    if not pngs:
+        return
+    try:
+        from PIL import Image
+        rw, rh = Image.open(pngs[0]).size
+    except Exception:   # noqa: BLE001
+        return
+    cr = copy_resolution(copy)
+    if not cr:
+        return
+    if abs(cr[0] / cr[1] - rw / rh) > 0.01 and not any_res:
+        raise SystemExit("game\\%s renders %dx%d (%.2f:1), the LP1 reference's views are %dx%d (%.2f:1): the views would "
+                         "differ by framing alone (~+0.2 FLIP). Set [Display] Resolution=1600x900 (16:9) in game\\%s\\LPC.ini "
+                         "and restart the copy, or run with --no-views (or --any-res to compare anyway)."
+                         % (copy, cr[0], cr[1], cr[0] / cr[1], rw, rh, rw / rh, copy))
+
+
 def run_stage(stage, args, outdir):
     sdir = os.path.join(outdir, stage)
     os.makedirs(sdir, exist_ok=True)
@@ -1195,6 +1182,8 @@ def run_stage(stage, args, outdir):
         ours_js = json.load(open(os.path.join(src, "ours.json")))
     else:
         ours_dir = sdir
+        if not args.no_views:
+            check_resolution(args.ours, refs[0], args.any_res)
         side = OursMD(args.ours, args.speed, args.seed, args.sample)
         if args.no_views:
             steps = [s for s in steps if s[0] != "view"]
@@ -1204,7 +1193,7 @@ def run_stage(stage, args, outdir):
         ours_js["build"] = build_of(args.ours)
         json.dump(ours_js, open(os.path.join(sdir, "ours.json"), "w"), indent=1)
     if ours_js.get("notes"):
-        notes += ["ours: " + n for n in ours_js["notes"] if "lost" in n or n.startswith("tour:") or "UTF-8" in n]
+        notes += ["ours: " + n for n in ours_js["notes"] if "lost" in n or n.startswith("tour:")]
     # ---- normalise + compare against every reference
     fx_lines = []
     ours_n = norm_side(ours_js, "ours", stage)
@@ -1321,13 +1310,18 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--settle", type=float, default=4.0)
     ap.add_argument("--sample", type=float, default=0.5, help="act sampling period (s)")
+    ap.add_argument("--partners", action="store_true", help="ours: keep the copy's co-op enemy-life factor ([Rules] "
+                    "Lp1Partners); default = solo factor as LP1 (compare.py: `mission tough humans 1 bots 0`)")
     ap.add_argument("--no-views", action="store_true")
+    ap.add_argument("--any-res", action="store_true", help="shoot the views even when the copy's aspect differs from "
+                    "the LP1 reference's (by default: refused, the framing alone adds ~+0.2 FLIP)")
     ap.add_argument("--tol", type=float, default=2.0, help="timing tolerance (s)")
     ap.add_argument("--top", type=int, default=20)
     ap.add_argument("--out")
     a = ap.parse_args()
     if a.quick:
         a.speed, a.seed = 3.0, a.seed or 7
+    C.PARTNERS = a.partners
     stages = []
     for t in a.target.split(","):
         stages += TARGETS.get(t, [t])

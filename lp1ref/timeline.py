@@ -102,6 +102,10 @@ def ours_clock(events):
 
 def norm_lp1(ev, stage):
     out = []
+    # MissionDiff 2026-12-02 (Map104): lp1_se is only LP1's playSeByName (once a second per name); every SE request
+    # goes through the sSound request hooks (lp1_se_req: s104's roof entrance EF_AK00_TOJO 2 / 6 come only there), so
+    # when a run has them they are the LP1 side's SEs (as cues.py does)
+    has_req = any(e.get("kind") == "lp1_se_req" for e in ev)
     for e in ev:
         k, t = e["kind"], e.get("t")
         if t is None:
@@ -119,8 +123,12 @@ def norm_lp1(ev, stage):
             key = ("zone", "h" + str(e["zone"]))   # AreaHit zones (slot = the stage part, not hit / set)
         elif k == "lp1_music":
             key = ("music", e["bgm"])
-        elif k == "lp1_se":
+        elif k == "lp1_se" and not has_req:
             key = ("se", "%s:%s" % (e["se"].split("\\")[-1], e.get("request")))
+        elif k == "lp1_se_req":
+            bank = (e.get("path") or "").split("\\")[-1]
+            if bank.upper().startswith(("EF_", "OM_", "SYSTEM_00")):   # the categories ours' RX logs (scripted / menu)
+                key = ("se", "%s:%s" % (bank, e.get("request")))
         elif k == "unit_spawned":
             key = ("spawn", e.get("class", "?"))
         elif k == "unit_killed":

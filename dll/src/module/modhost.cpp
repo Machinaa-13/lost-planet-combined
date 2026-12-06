@@ -211,6 +211,7 @@ bool ModuleFaultRecover(EXCEPTION_POINTERS* ep) {
     return true;
 }
 
+bool HostSetActVeto(BYTE* unit, int mode, int step, void* caller);   // lp1_akreact.cpp (Foes)
 // ================================================================ host symbols for the module
 namespace {
 
@@ -229,7 +230,8 @@ void ShotCamFrameC(void* c) { ShotCamFrame(c); }
 bool CheatGetC(const char* n) { return CheatGet(n); }
 const char* SymbolNearC(DWORD a, DWORD* o) { return SymbolNear(a, o); }
 bool RedirectAlwaysC(const char* c, const char* p) { return RedirectAlways(c, p); }
-unsigned AreaExitCountC() { return AreaExitCount(); }   // LiveUnit 2026-11-30: LiveUnit in the module (liveunit.h)
+unsigned AreaExitCountC() { return AreaExitCount(); }
+bool HostSetActVetoC(BYTE* u, int m, int st, void* c) { return HostSetActVeto(u, m, st, c); }   // Foes 2026-12-02   // LiveUnit 2026-11-30: LiveUnit in the module (liveunit.h)
 feel::Settings* SharedSettingsC() { return &feel::g_set; }
 int StashC(const char* key, int* v, int set) {
     EnterCriticalSection(&g_lock);
@@ -261,6 +263,7 @@ const HSym kHostSyms[] = {
     {"SymbolNear", (void*)&SymbolNearC},
     {"RedirectAlways", (void*)&RedirectAlwaysC},
     {"AreaExitCount", (void*)&AreaExitCountC},
+    {"HostSetActVeto", (void*)&HostSetActVetoC},   // Foes 2026-12-02 (swapmove.cpp -> lp1_akreact.cpp)
 };
 
 void* HostSym(const char* name) {

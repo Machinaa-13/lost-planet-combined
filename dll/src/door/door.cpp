@@ -204,9 +204,14 @@ Json Handle(const Json& req) {
         return submit(j);
     }
     if (cmd == "cheat") {  // cheat god|energy|notarget on|off (dev\cheats.cpp; notarget: Ghost 2026-11-06)
-        if (arg(0) != "god" && arg(0) != "energy" && arg(0) != "notarget") return Err("cheat god|energy|notarget on|off");
+        if (arg(0) != "god" && arg(0) != "energy" && arg(0) != "notarget") return Err("cheat god|energy|notarget on|off, cheat god lp1");
         Job j;
         std::string why;
+        // MissionDiff 2026-12-02: `cheat god lp1` = LP1's tour god (god + invulnerability timer: hits don't land)
+        if (arg(0) == "god" && Lower(arg(1)) == "lp1") {
+            if (!FieldWriteJob("cheat.godlp1", "1", false, j, &why)) return Err(why);
+            return submit(j);
+        }
         if (!FieldWriteJob("cheat." + arg(0), arg(1), false, j, &why)) return Err(why);
         return submit(j);
     }

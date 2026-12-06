@@ -38,8 +38,10 @@
 #include "../dev/cheats.h"  // Ghost 2026-11-06: notarget
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include "lp1_teng.h"       // Tough4: HostRule (EnemyHitReactions)
+void Lp1AkridKnockVolume(double seconds);   // lp1_akreact.cpp (Foes)
 #include "lp1_greeneye.h"   // GreenEye2 2026-11-29: Lp1ToughGeState (death only at stage 2)
 #include "lp1_ak10fx.h"      // Hive4 2026-12-02: stomp / rear / beam / foot effects (s223-EN04 / EN05)
+#include "lp1_squad.h"        // Foes3 2026-12-04: the squad uVs04 takes the foot shapes' hits (VsFootHits)
 #include <atomic>
 #include <cstdarg>
 #include <cmath>
@@ -511,6 +513,7 @@ void Attack(Unit& s, const char* what, DWORD lp1Data, const float* from, const f
          s.id, what, lp1Data, kind, radius < 0.f ? "data" : std::to_string((int)radius).c_str(), from[0], from[1], from[2], to[0], to[1], to[2],
          r[0], r[1], r[2], DistToPlayer(s.unit) / 100.f, sh ? "LP2 shell 0x05A30000" : (g_shells ? "spawn FAILED" : "off (Ak10Shells=0)"), sh);
     if (sh) g_attackSeq++;
+    if (sh && lp1Data == 0x00CA4188) Lp1AkridKnockVolume(1.0);   // Foes 2026-12-02: LP1's Akrid don't react to it (lp1_akreact.cpp)
 }
 // test volumes (door "mission ak10 strike <kind> <p7> <radius|-1> <dx> <dy> <dz> [data]"): owned by the first
 // Green Eye host, centred on you + (dx, dy, dz) cm, LP1 data 0x00CA4288 (lunge) unless given. Game thread (OnFrame).
@@ -624,6 +627,65 @@ std::mutex g_footLock;
 std::deque<FootHit> g_footQ;
 bool g_foot = true;   // [LP1Test] Ak10FootShapes
 long g_footTests = 0, g_footQueued = 0;
+// Foes3 2026-12-04 (parity s223-SQ23): LP1's foot shapes hit units too. LP1n hitlog, s223 ending tour (Squad12's
+// views s223_end.txt, work\scratch\foes3\end_a): at the VS fight's start (13/26) the squad uVs04 (life 6000) takes 3500 from
+// the Green Eye itself, attack data 0x0DAC / flags 0x10000020 / target 0x80000010 = foot entry 6 (the joint-9 group,
+// kind 1), and in Squad12's tour a second hit killed it ~18 s in; ours left the foot shapes to the structures only, so
+// its uVs04 never lost life. LP1's rule (damage.md "Target words"): the hit counts when the entry's target word shares a
+// bit with the class mask; uVs00 / uVs04 / uVs05 0x08013A74. LP1 uVs08 took 0 from entry 7 (target 0x10): not ported for it.
+// Ours: each armed foot shape is tested against the squad uVs04 (record 7) as LP1's VS capsule (radius 150 cm, root to
+// 3 m up), once per LP1 hit id, LP1 damage / 10 (ours' VS lives are LP1 / 10). [LP1Test] Ak10VsFootHits=1.
+bool g_vsFoot = true;
+DWORD g_vsFootMask = 0x08013A74u;   // LP1 uVs04's class mask (record +0x0C)
+long g_vsFootHits = 0;
+std::map<unsigned, int> g_vsFootKeys;   // LP1 hit id -> VS record it already hit
+float SegSegDist(const float* p1, const float* q1, const float* p2, const float* q2) {
+    float d1[3], d2[3], r[3];
+    for (int i = 0; i < 3; i++) { d1[i] = q1[i] - p1[i]; d2[i] = q2[i] - p2[i]; r[i] = p1[i] - p2[i]; }
+    auto dot = [](const float* a, const float* c) { return a[0] * c[0] + a[1] * c[1] + a[2] * c[2]; };
+    float a = dot(d1, d1), e = dot(d2, d2), f = dot(d2, r), s = 0.f, t = 0.f;
+    auto cl = [](float v) { return v < 0.f ? 0.f : v > 1.f ? 1.f : v; };
+    if (a <= 1e-6f && e <= 1e-6f) { s = t = 0.f; }
+    else if (a <= 1e-6f) { s = 0.f; t = cl(f / e); }
+    else {
+        float c = dot(d1, r);
+        if (e <= 1e-6f) { t = 0.f; s = cl(-c / a); }
+        else {
+            float bb = dot(d1, d2), den = a * e - bb * bb;
+            s = den > 1e-6f ? cl((bb * f - c * e) / den) : 0.f;
+            t = (bb * s + f) / e;
+            if (t < 0.f) { t = 0.f; s = cl(-c / a); } else if (t > 1.f) { t = 1.f; s = cl((bb - c) / a); }
+        }
+    }
+    float x[3];
+    for (int i = 0; i < 3; i++) x[i] = (p1[i] + d1[i] * s) - (p2[i] + d2[i] * t);
+    return sqrtf(dot(x, x));
+}
+bool SafeSetLife(u8* u, float v) {   // uCharacterBase::setLife 0x009B6FA0 (thiscall, float, RET 4)
+    Lp2LockSnap snap;
+    __try { ((void(__fastcall*)(u8*, void*, float))0x009B6FA0)(u, nullptr, v); return true; }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_ak10.cpp SafeSetLife")) { return false; }
+}
+void VsFootHits(const FootHit& h) {
+    if (!g_vsFoot || !(h.mask & g_vsFootMask)) return;
+    for (int i = 0, n = Lp1SquadCount(); i < n; i++) {
+        Lp1SquadMember m;
+        if (!Lp1SquadGet(i, &m) || !m.vs || m.recordId != 7 || !m.present || !m.alive || !m.unit) continue;
+        auto k = g_vsFootKeys.find(h.key);
+        if (k != g_vsFootKeys.end() && k->second == m.recordId) continue;
+        float a[3] = {m.pos[0], m.pos[1], m.pos[2]}, c[3] = {m.pos[0], m.pos[1] + 300.f, m.pos[2]};
+        float d = SegSegDist(h.a, h.b, a, c);
+        if (d > h.r + 150.f) continue;
+        g_vsFootKeys[h.key] = m.recordId;
+        if (g_vsFootKeys.size() > 512) g_vsFootKeys.erase(g_vsFootKeys.begin());
+        float life = m.life, dmg = (float)h.dmg / 10.f, left = life - dmg > 0.f ? life - dmg : 0.f;
+        if (!SafeSetLife((u8*)m.unit, left)) continue;
+        g_vsFootHits++;
+        if (left > 0.f) Lp1SquadVsKnock(i, h.a);   // LP1's (3, 3) push away from the hit
+        DLog("ak10 #%d: foot shape 0x%02X (entry %d, LP1 %lu) hits the squad uVs04 %.0f cm from its capsule: life %.0f -> %.0f (LP1 / 10)",
+             h.id, h.shape, h.entry, h.dmg, d, life, left);
+    }
+}
 std::atomic<unsigned> g_footSeq{1};
 int FootEntry(int kind, int shape, bool s223, unsigned motion) {
     const bool b = shape == 0x27 || shape == 0x29 || shape == 0x3E;   // the joint-9 group
@@ -694,7 +756,7 @@ void FootShapes(Unit& s, unsigned ev, unsigned prev) {
     for (int i = 0; i < nf; i++) {
         if (!s.footOn[i] || s.footEntry[i] < 0 || s.footEntry[i] >= (int)g_d.entries.size()) continue;
         const std::vector<DWORD>& en = g_d.entries[s.footEntry[i]];
-        if (!(en[8] & 0x80000000u)) continue;   // can't damage a structure (LP1: 0 from such hits)
+        if (!(en[8] & (0x80000000u | g_vsFootMask))) continue;   // neither a structure (bit 31) nor the squad uVs04 (Foes3) takes it
         Data::Foot g = FootGeom(g_d.foot[i]);
         FootHit h = {};
         if (!JointXform(s.unit, g.j0, g.p0, h.a)) continue;
@@ -1599,6 +1661,7 @@ void DoStrike(const StrikeReq& r) {
     UnitLife(me, &life);
     u8* sh = SpawnShellRaw(owner, at, at, d, r.kind, r.p7, r.radius);
     if (sh) g_attackSeq++;
+    if (sh && r.data == 0x00CA4188) Lp1AkridKnockVolume(1.0);   // Foes 2026-12-02: as Attack()
     char b[240];
     _snprintf_s(b, _TRUNCATE, "ak10: test strike kind %d p7 %d radius %.0f data 0x%08lX at you + (%.0f, %.0f, %.0f): shell %p, your life %.0f",
                 r.kind, r.p7, r.radius, r.data, r.off[0], r.off[1], r.off[2], sh, life);
@@ -1629,7 +1692,8 @@ void OnFrame(const char*, double, float) {
         for (auto& h : q) {
             char w[128];
             _snprintf_s(w, _TRUNCATE, "the Green Eye #%d (LP1 hit shape 0x%02X, attack kind %d, entry %d: %lu)", h.id, h.shape, h.kind, h.entry, h.dmg);
-            Lp1BreakShape(h.a, h.b, h.r, (float)h.dmg, h.mask, h.key, w);
+            if (h.mask & 0x80000000u) Lp1BreakShape(h.a, h.b, h.r, (float)h.dmg, h.mask, h.key, w);
+            VsFootHits(h);   // Foes3
             g_footTests++;
         }
     }
@@ -1787,6 +1851,7 @@ void Lp1Ak10Install() {
     g_shells = GetPrivateProfileIntW(L"LP1Test", L"Ak10Shells", 1, ini.c_str()) != 0;
     g_contact = GetPrivateProfileIntW(L"LP1Test", L"Ak10Contact", 1, ini.c_str()) != 0;
     g_foot = GetPrivateProfileIntW(L"LP1Test", L"Ak10FootShapes", 1, ini.c_str()) != 0;   // Crumble2 2026-11-26
+    g_vsFoot = GetPrivateProfileIntW(L"LP1Test", L"Ak10VsFootHits", 1, ini.c_str()) != 0;   // Foes3 2026-12-04
     {   // Tough3 2026-11-25: LP1's reach (half radius) for the body shapes and the catwalk hits
         wchar_t b[32];
         GetPrivateProfileStringW(L"LP1Test", L"Ak10ContactScale", L"0.5", b, 32, ini.c_str()); g_contactScale = (float)_wtof(b);
@@ -1817,6 +1882,7 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
     j["stage"] = g_stage;
     j["steps"] = (double)g_steps.load();
     j["set_13_13"] = g_set1313;
+    j["foot_tests"] = (double)g_footTests; j["vs_foot_hits"] = (double)g_vsFootHits;   // Foes3
     if (args.size() >= 2 && _stricmp(args[1].c_str(), "strike") == 0) {   // test only (see StrikeReq)
         StrikeReq r = {9, 0, -1.f, {0.f, 100.f, 0.f}, 0x00CA4288};
         if (args.size() > 2) r.kind = atoi(args[2].c_str());
