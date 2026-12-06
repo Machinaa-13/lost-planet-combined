@@ -18,6 +18,7 @@ import mtlib
 import lp1_demo as D
 import lp1_effects as X
 import lp2_efl as L
+import lp1_ak10_fx as AK   # Cine11 2026-12-04: GreenEye2's strip placement (DEMO_STRIPS)
 
 B = chr(92)
 HOLD_TO_SET_END = os.environ.get("LP1FX_HOLD", "1") == "1"   # Cine2 2026-11-24 (0 = particles end with LP2's emitter)
@@ -37,6 +38,14 @@ GLARE_SEQ = int(os.environ.get("LP1FX_GLARE_SEQ", "11"))
 # 50_s the bolt itself (a type-1 trail, build mode 2, head 100 m: not ported). lp1_effects drops the quads as
 # "screen-filling strobes" (Flake2, gameplay sets near the camera); here they are hundreds of metres away, so these sets
 # keep them (comma list of set names; "0" = none). The bolt stays missing until trail mode 2 (0x004E3920) is ported.
+# Cine11 2026-12-04 (m01-CS14): the Green Eye's demo sets emit from LP1's skinned strip effect\em_AK\em_ak1000 like its
+# gameplay sets (GreenEye2, lp1_ak10_fx.strip_place): d22x01_02_a / d22x02_031's sac halo elements on lines 34..42 sat
+# at the record's joint (52, the head) instead of on the sacs. Same rule here: main joint of the line (+0x3C), the
+# line's bind-pose centre, a box over its extent. The demo ak10 keeps LP1's joint IDs (lp1_demo.convert_model).
+# LP1FX_DEMO_STRIPS=0 = the old placement.
+DEMO_STRIPS = os.environ.get("LP1FX_DEMO_STRIPS", "1") == "1"
+STRIP_OWNERS = {"effect" + B + "em_ak" + B + "em_ak1000"}
+DEMO_BRIGHT = float(os.environ.get("LP1FX_DEMO_BRIGHT", "1.0"))   # Cine11 2026-12-04: test scale of demo sprite brightness
 STROBE_SETS = os.environ.get("LP1FX_STROBE_SETS", "d22x06_50_s,d22x06_51_s,d22x06_52_s")
 
 
@@ -67,6 +76,11 @@ def convert_demo(demo, game, log=print, lpc_out=None):
     cv.arcs = [mtlib.Arc(p) for p in D.demo_arcs(demo)]
     cv.light_group = D.lp2_light_group   # Puff 2026-11-24: LP1 type-15 lights light the demo's (shifted) groups
     cv.demo_sets = True                  # Cine6 2026-11-26: LP1 speed curves (lp1_effects SPEED_CURVE "demo")
+    # Cine10 2026-12-03: LP1 type 6 (a ribbon along a generated straight path: rays / streaks) as GreenEye2's stretched
+    # type-1 sprites (lp1_effects type6_sprites) instead of skipped: d22x01_06_a's Green Eye burst (f300-340), d22x00 /
+    # d22x02 Akrid sets (29 elements). Tried at d22x01 f305 / f334: adds thin streaks, not LP1's grainy spray; off by
+    # default until judged (LP1FX_DEMO_TYPE6=1 = on)
+    cv.type6_sprites = os.environ.get("LP1FX_DEMO_TYPE6", "0") == "1"
     # Puff 2026-11-24: per-element joints (ESL instance +0x0C -> element common +0x3C) only for the sets of actor
     # mEffectEmitter groups (lp1_demo.py fx_emitter_sets.txt: d22x02's VS thruster jets sat inside the body without them);
     # records (uEffectEdit) get Cine2's per-joint copies instead (+0x3C there lost d22x01's joint-50 breath).
@@ -78,6 +92,7 @@ def convert_demo(demo, game, log=print, lpc_out=None):
     if os.path.exists(core):
         cv.arcs.append(mtlib.Arc(core))
     rep = dict(demo=demo, sets={}, missing=[])
+    strips, strip_bind = {}, [None]   # Cine11 2026-12-04 (DEMO_STRIPS)
     gpu = []             # Cine4 2026-11-25: "<efl> i,j": elements converted from LP1 type-9 GPU flakes, per written file
 
     def put(name, lst):  # one demo .efl (+ its gpu line: lp1_fx sizes these flakes by [Display] WeatherParticles)
@@ -108,7 +123,11 @@ def convert_demo(demo, game, log=print, lpc_out=None):
         by_joint = {}                    # Cine2 2026-11-24: kept elements per joint group (see groups.json below)
         set_ej = cv.element_joints
         oj_set = OFFSET_JOINTS == "1" or (OFFSET_JOINTS != "0" and esl.split(B)[-1].lower() in OFFSET_JOINTS.lower().split(","))
+        drop_test = {int(x) for e in os.environ.get("LP1FX_DEMO_DROP", "").split(";") if e.split(":")[0].lower() == esl.split(B)[-1].lower()
+                     for x in e.split(":")[1].split(",")}   # Cine11 2026-12-04: test switch "set:i,j;set2:k" (instances left out)
         for k_inst, inst in enumerate(s.instances):
+            if k_inst in drop_test:
+                continue
             # Cine4 2026-11-25: a record's per-joint copy only moves the unit to the joint; LP2 doesn't turn the
             # instance offset by the joint's rotation (d22x00_07_h's visor lamps at (+-4.2, 5.2, 14) on joint 10 sat
             # behind the head). LP1FX_OFFSET_JOINTS=1: instances on a joint WITH an offset get element +0x3C (the
@@ -119,8 +138,23 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                 el2, w = cv.element(inst, s.elements[inst["elem"]], world_pos=False)
             except Exception as ex:      # noqa: BLE001 - one odd element must not stop the set
                 el2, w = None, "error: %s" % ex
+            if el2 and DEMO_BRIGHT != 1.0 and el2.kinds[1] == 0 and el2.blocks[1] and len(el2.blocks[1]) > 0x20:
+                db = bytearray(el2.blocks[1])   # Cine11 2026-12-04 (see DEMO_BRIGHT)
+                b0, b1 = struct.unpack_from("<ff", db, 0x18)
+                L.setf(db, 0x018, "ff", b0 * DEMO_BRIGHT, b1 * DEMO_BRIGHT)
+                el2.blocks[1] = bytes(db)
             if el2:
                 blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF)
+                if DEMO_STRIPS:   # Cine11 2026-12-04 (see DEMO_STRIPS)
+                    lel = s.elements[inst["elem"]]
+                    sp = lel.b[lel.o + 0x30:lel.o + 0x70].split(b"\0")[0].decode("latin1").lower()
+                    if sp in STRIP_OWNERS and lel.b[lel.o + 0x72] & 0x40:
+                        if sp not in strips:
+                            strips[sp] = AK.strip_lines(cv, sp)
+                        if strip_bind[0] is None:
+                            strip_bind[0] = AK.bind_positions()
+                        if AK.strip_place(blk, lel, strips, strip_bind[0]) is not None:
+                            rep["strip_placed"] = rep.get("strip_placed", 0) + 1
                 env = el2.blocks[2]
                 if (HOLD_TO_SET_END and joints[k_inst] >= 0 and env and struct.unpack_from("<H", env, 0xE)[0] & 1
                         and struct.unpack_from("<H", blk, 0xAC)[0]):

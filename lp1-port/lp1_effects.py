@@ -76,6 +76,41 @@ def pass_order(cv):
     return PASS_ORDER == "all" or (PASS_ORDER == "demo" and getattr(cv, "demo_sets", False))
 
 
+# Cine10 2026-12-03: LP1 renderFlags 0x20 = a fixed sort key. LP1 0x004F1A40 (from the sprite drawer 0x004F1BB0) returns
+# element +0x76 as the key instead of the view depth (0x00449010: view z x a camera scale, clamped to 0xFFE); 0xFFF sorts
+# behind everything. d22x06's sky clouds (30_s, 4 elements) are 0xFFF: in LP1 they are always drawn before the lightning
+# bolt (50_s, depth-sorted, 126 km away); the sky-flash quads (51_s / 52_s, key 0) after everything. LP2 clamps a
+# computed key to 32765 cm (327 m), so the bolt and the clouds 72-177 km away had equal keys and were drawn in no fixed
+# order: the bolt showed in some runs only, under a cloud (pale lavender, soft) in others. Ours: LP2 fixed key (flags04
+# bit 1, u16 draw +0x10): 0xFFF -> 32766 (LP2's own backdrops use 32761-32766), else k / 4095 x 32766 = 8 cm a unit
+# (keeps LP1's order; LP1's depth scale, camera-ish object +0x2A90 -> +0x1F0, is not decoded: d22x02_191's smoke layers,
+# keys 40..1100 for 5..207 m, suggest 10-20 cm a unit: GUESS for keys other than 0 / 0xFFF). Six demos: d22x06 18
+# elements, d22x02 72, others 0. "demo" (default) = cut-scene sets, "all", "0" = off.
+FIXED_SORT = os.environ.get("LP1FX_FIXED_SORT", "demo")
+
+
+def fixed_sort_on(cv):
+    return FIXED_SORT == "all" or (FIXED_SORT == "demo" and getattr(cv, "demo_sets", False))
+
+
+def fixed_sort(el2, el):
+    """Cine10: LP1 renderFlags 0x20 -> LP2 fixed sort key (see FIXED_SORT)."""
+    b, o = el.b, el.o
+    if not struct.unpack_from("<I", b, o + 0x78)[0] & 0x20 or el2.kinds[1] == 10 or not el2.blocks[1] \
+            or len(el2.blocks[1]) < 0x18:
+        return False
+    k = struct.unpack_from("<H", b, o + 0x76)[0] & 0xFFF
+    key = 32766 if k >= 0xFFF else min(32765, int(round(k * 32766.0 / 4095.0)))
+    d = bytearray(el2.blocks[1])
+    f04 = struct.unpack_from("<I", d, 0x04)[0]
+    L.setf(d, 0x004, "I", (f04 & ~0x80000001) | 2)
+    L.setf(d, 0x010, "H", key)
+    L.setf(d, 0x014, "f", 0.0)
+    el2.blocks[1] = bytes(d)
+    el2.lp1_fixed_key = key
+    return True
+
+
 def curves_on(cv):
     """Cine6 2026-11-26: LP1 key curves (speed 13, type-5 scale 6) for this converter's sets (SPEED_CURVE)"""
     return SPEED_CURVE == "all" or (SPEED_CURVE == "demo" and getattr(cv, "demo_sets", False))
@@ -721,6 +756,8 @@ class Converter:
         el2, warn = self._element(inst, el, world_pos, force_sprite)
         if el2 is not None and pass_order(self):
             el2.lp1_layer = el.b[el.o + 3]   # Cine7 2026-11-26: LP1 draw pass (draw_order)
+        if el2 is not None and fixed_sort_on(self):
+            fixed_sort(el2, el)              # Cine10 2026-12-03 (see FIXED_SORT)
         return el2, warn
 
     SHAPE_SLICES = 6
