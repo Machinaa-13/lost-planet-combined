@@ -1,0 +1,5 @@
+# Extra work\ folders (work-relative, one per line) that make_kit (team/kit) copies on top of its WORK_DIRS:
+#   lp1-port motion menu-music ui-assets structure xfs osf py door
+# build_all needs nothing beyond those (BuildAll 2026-12-04: the steps' sandbox reports record every work\ file read
+# and module imported; all of them lie in lp1-port\, structure\lp1\, xfs\, osf\). Not needed by build_all:
+# lp1-port\crumble_data (git-ignored LP1 recordings; lp1_crumble falls back without them), shared-inputs (mirror faces).

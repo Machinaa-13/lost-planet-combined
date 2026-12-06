@@ -12,6 +12,7 @@
 #include "ui_custom.h"  // Tailor 2026-11-02: LOADOUT & CUSTOMIZATION screen
 #include "ui_setpages.h"  // Keys 2026-11-02: settings pages + keybinds
 #include "ui_map.h"  // Atlas3 2026-11-06: mission map (Campaign MAP view, ranks in the list)
+#include "../dev/warp.h"  // Kit 2026-12-04: Lp1StagesBuilding (CONVERTING... tag)
 #include "../feel/feel.h"
 #include "../lp1/lp1_teng.h"  // Menus 2026-11-28: HostRule (the pause menu's MODIFIERS page, guests read the host's)
 #include <cmath>
@@ -442,6 +443,7 @@ void BuildLists() {
 
 const char* StageState(const StageEntry& e) {
     if (e.locked) return "LOCKED";
+    if (!Lp1EntryReady(e)) return Lp1StagesBuilding() ? "CONVERTING..." : "NOT BUILT";  // Kit 2026-12-04
     return "";
 }
 
@@ -549,7 +551,7 @@ void StageList(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, floa
             while (s.size() > 4 && TextWidth(Font::Body, (s + "...").c_str()) > maxW) s.pop_back();
             s += "...";
         }
-        ImU32 c = l[i].locked ? col::Muted : sel ? col::SelText : col::Ice;
+        ImU32 c = l[i].locked || !Lp1EntryReady(l[i]) ? col::Muted : sel ? col::SelText : col::Ice;  // Kit 2026-12-04: converting = greyed
         Text(dl, Font::Body, ImVec2(x, y), Alpha(c, a), s.c_str());
         if (*tag) Text(dl, Font::Small, ImVec2(x + w - tagW, y + L.H * 0.004f), Alpha(!strcmp(tag, "LOADED") || tag == rk ? col::Orange : col::Muted, a), tag);  // Atlas3 2026-11-06: rank tag orange
     }

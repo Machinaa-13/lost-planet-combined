@@ -76,6 +76,17 @@ unsigned CampaignProgress() {
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 
+bool Lp1EntryReady(const StageEntry& st) {
+    if (st.game != 1) return true;
+    int n = 0;
+    if (st.stageId.size() > 1 && isdigit((unsigned char)st.stageId[1])) n = atoi(st.stageId.c_str() + 1);
+    else {  // "..._s104.txt"
+        size_t p = st.lp1Table.rfind("_s");
+        if (p != std::string::npos && p + 2 < st.lp1Table.size() && isdigit((unsigned char)st.lp1Table[p + 2])) n = atoi(st.lp1Table.c_str() + p + 2);
+    }
+    return n <= 0 || Lp1StageReady(n);
+}
+
 void BuildStageLists(std::vector<StageEntry>* lp1, std::vector<StageEntry>* lp2) {
     lp1->clear();
     lp2->clear();
@@ -97,7 +108,8 @@ void BuildStageLists(std::vector<StageEntry>* lp1, std::vector<StageEntry>* lp2)
             e.detail = t2 == std::string::npos ? "" : s.substr(t2 + 1);
             if (table.empty()) continue;  // "LP2 - Prologue": that one is in the LP2 list
             e.lp1Table = FileName(table);
-            if (GetFileAttributesA((std::string(dir) + e.lp1Table).c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+            // Kit 2026-12-04: while setup still converts, a stage without its table yet stays listed (CONVERTING...)
+            if (GetFileAttributesA((std::string(dir) + e.lp1Table).c_str()) == INVALID_FILE_ATTRIBUTES && !Lp1StagesBuilding()) continue;
             if (e.label.rfind("LP1 - ", 0) == 0) e.label = e.label.substr(6);
             e.episode = 1;
             e.area = 8;  // every LP1 stage borrows aArea_1_08 for now ([LP1Test] RedirectScene)
@@ -187,6 +199,11 @@ static ULONGLONG g_startTick;
 
 bool StartCampaign(const StageEntry& st, int difficulty, bool pad, std::string* why) {
     if (st.locked) { *why = "Not unlocked yet: reach this chapter in the campaign first."; return false; }
+    if (st.game == 1 && !Lp1EntryReady(st)) {  // Kit 2026-12-04
+        *why = Lp1StagesBuilding() ? "Still converting: setup is building this stage; it unlocks by itself when done."
+                                   : "Not converted: run Setup.bat again (the setup log names what failed).";
+        return false;
+    }
     WarpStartOptions o;  // Relay 2026-11-02
     o.difficulty = WarpDifficultyFromMenu(difficulty);
     o.pad = pad ? 0 : 1;

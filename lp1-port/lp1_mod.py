@@ -210,7 +210,12 @@ def bounds_record(P):
     """0x90-byte per-mesh bounds: joint 0xFF, sphere (AABB centre + farthest vertex), AABB, and an axis-aligned OBB
     (identity rotation, AABB centre, half extents). Capcom's tool fits a rotated OBB; an axis-aligned one is a valid,
     slightly looser box (the sphere and AABB match the tool exactly)."""
-    mn, mx, sph = model_bounds(P)
+    return bounds_record_from(model_bounds(P))
+
+
+def bounds_record_from(bounds):
+    """bounds_record from model_bounds' (mn, mx, sphere) (FastConv: callers with numpy bounds)"""
+    mn, mx, sph = bounds
     c = sph[:3]
     ext = tuple((b - a) / 2 for a, b in zip(mn, mx))
     out = struct.pack("<I12x", 0xFF) + struct.pack("<4f", *sph) + struct.pack("<4f", *(mn + (0.0,)))

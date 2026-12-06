@@ -114,7 +114,7 @@ def _dxt1_encode(px):
     return struct.pack("<HHI", c0, c1, bits)
 
 
-def decode_grey(lp2_tex):
+def _py_decode_grey(lp2_tex):
     """Top mip of an LP2 BC1/BC3 texture -> (w, h, red channel 0-255 row by row). For LP1's _OM occlusion maps."""
     a, b, c, fmt = struct.unpack_from("<IIII", lp2_tex, 4)
     w, h = (b >> 17) & 0x1FFF, c & 0x1FFF
@@ -150,7 +150,7 @@ POINT_LIGHT_OCCLUDE = {}
 POINT_LIGHT_FALLOFF_DEFAULT = POINT_LIGHT_FALLOFF = 2.0   # (1 - (d - start) / (end - start)) ** this; LP1's own curve isn't traced (1.0 washed s111 out)
 
 
-def point_light_adds(lm_size, tris, lights, dilate=2):
+def _py_point_light_adds(lm_size, tris, lights, dilate=2):
     """Horizon (2026-11-02, s111's hive core): LP1's point lights as a lightmap add. LP1's XfMaterialStandard adds
     the dynamic lights to the lightmap term (lp1-look.md §1: light = LM... + dynamicLights * AO); LP2's lightmapped
     scenery shader takes no point lights (an in-game test with every mGroup changed nothing), so they are baked.
@@ -207,7 +207,7 @@ def point_light_adds(lm_size, tris, lights, dilate=2):
     return add
 
 
-def bake_lightmap(lp2_tex, scale, om=None, om_blend=0.9, add=None):
+def _py_bake_lightmap(lp2_tex, scale, om=None, om_blend=0.9, add=None):
     """Converted LP1 lightmap (LP2 TEX, format 32 = BC3) -> LP2 DXT1 lightmap (format 19) with rgb * a * scale baked.
     Job 06: some LP1 lightmaps are DXT1 (s106: LP2 format 19/25, no alpha); those get rgb * scale.
     om = (w, h, grey) of the paired LP1 _OM occlusion map (material slot 8): LP1's XfMaterialStandard multiplies the
@@ -258,7 +258,7 @@ def bake_lightmap(lp2_tex, scale, om=None, om_blend=0.9, add=None):
     return bytes(hdr + table + body)
 
 
-def max_alpha(lp2_tex):
+def _py_max_alpha(lp2_tex):
     """Largest decoded alpha of a BC3 LP2 texture's top mip (Horizon: HQ sky normalisation)."""
     b = struct.unpack_from("<I", lp2_tex, 8)[0]
     c = struct.unpack_from("<I", lp2_tex, 12)[0]
@@ -725,7 +725,7 @@ def black_cube_tex(size=8):
     return hdr + b"".join(struct.pack("<I", start + len(face) * i) for i in range(6)) + face * 6
 
 
-def bgra_to_bc1(tex):
+def _py_bgra_to_bc1(tex):
     """LP2 TEX format 39 (B8G8R8A8, from LP1 A8R8G8B8) -> format 19 (BC1), every mip, same header otherwise."""
     a, b, c, fmt = struct.unpack_from("<IIII", tex, 4)
     mips, faces, w, h = (b >> 4) & 31, (b >> 9) & 0xFF, (b >> 17) & 0x1FFF, c & 0x1FFF
@@ -811,7 +811,7 @@ def fog_sky_tex(colour):
     return tex_solid(19, 1, struct.pack("<HHI", c, c, 0))
 
 
-def alpha_profile(lp2_tex):
+def _py_alpha_profile(lp2_tex):
     """(soft, opaque) shares of an LP2 BC3 texture's top-mip alpha (soft = 16..239); None for BC1."""
     import lp1_tex
     h = lp1_tex.parse_lp2(lp2_tex)
@@ -828,7 +828,7 @@ def alpha_profile(lp2_tex):
     return soft / tot, opaque / tot
 
 
-def alpha_am_tex(lp2_tex):
+def _py_alpha_am_tex(lp2_tex):
     """BC3 base map -> LP2 alpha-mask layer texture (format 25 BC1, group 1 like LP2's _AM): grey = base map alpha."""
     import lp1_tex
     h = lp1_tex.parse_lp2(lp2_tex)
@@ -1090,7 +1090,7 @@ LP1_MATERIAL_LM_FLOOR = {"s104": 1.0}
 LP1_MATERIAL_LM_HEADROOM_MAX = 1.0
 
 
-def _lm_peak(src, scale, om, blend, q=0.999):
+def _py_lm_peak(src, scale, om, blend, q=0.999):
     """q-quantile of rgb * a * scale * occ over the top mip of a converted LP1 lightmap (BC3 / BC1)"""
     a, b, c, fmt = struct.unpack_from("<IIII", src, 4)
     w, h = (b >> 17) & 0x1FFF, c & 0x1FFF
@@ -1173,6 +1173,81 @@ def lp1_material_lightmaps(e, mdl, rep, root, a, man):
     # lightmaps no material uses any more stay listed (harmless); the model's texture table only gains entries
     mdl.tex_raw = None
     return mdl.encode()
+
+
+# ------------------------------------------------------------------ numpy fast paths (FastConv 2026-12-04)
+# The pure-Python pixel loops above stay as the reference (_py_*); with numpy (build_all needs it anyway) the names
+# below run fastbc.py's versions, which give the same bytes (fastbc_check.py compares them). s413's scenery: 302 s ->
+# see notes\shell.md "build_all". LPC_PURE_PYTHON=1 forces the reference code.
+try:
+    if os.environ.get("LPC_PURE_PYTHON") == "1":
+        raise ImportError("LPC_PURE_PYTHON=1")
+    import fastbc
+except ImportError:
+    fastbc = None
+
+
+def _np_alpha_profile(lp2_tex):
+    import lp1_tex
+    h = lp1_tex.parse_lp2(lp2_tex)
+    if h["format"] in (19, 20, 25, 26, 30, 41):
+        return None
+    off = struct.unpack_from("<I", lp2_tex, 0x14)[0]
+    soft, opaque, tot = fastbc.alpha_profile_counts(lp2_tex, off, max(1, h["w"] // 4) * max(1, h["h"] // 4))
+    return soft / tot, opaque / tot
+
+
+def _np_alpha_am_tex(lp2_tex):
+    import lp1_tex
+    h = lp1_tex.parse_lp2(lp2_tex)
+    w, hh = h["w"], h["h"]
+    off = struct.unpack_from("<I", lp2_tex, 0x14)[0]
+    body = fastbc.alpha_am_body(lp2_tex, off, max(1, w // 4) * max(1, hh // 4))
+    hdr = b"TEX\0" + struct.pack("<I", 0x87 | (1 << 24))
+    hdr += struct.pack("<I", 2 | (1 << 4) | (1 << 9) | (w << 17)) + struct.pack("<I", hh | (1 << 13)) + struct.pack("<I", 25)
+    return hdr + struct.pack("<I", len(hdr) + 4) + bytes(body)
+
+
+def _np_bgra_to_bc1(tex):
+    a, b, c, fmt = struct.unpack_from("<IIII", tex, 4)
+    mips, faces, w, h = (b >> 4) & 31, (b >> 9) & 0xFF, (b >> 17) & 0x1FFF, c & 0x1FFF
+    assert fmt == 39 and faces == 1 and (b & 15) == 2
+    offs = struct.unpack_from("<%dI" % mips, tex, 0x14)
+    levels = [fastbc.bgra_level_to_bc1(tex, offs[m], max(1, w >> m), max(1, h >> m)) for m in range(mips)]
+    hdr = bytearray(tex[:0x14])
+    struct.pack_into("<I", hdr, 0x10, 19)
+    start = 0x14 + 4 * mips
+    table, body = bytearray(), bytearray()
+    for lv in levels:
+        table += struct.pack("<I", start + len(body))
+        body += lv
+    return bytes(hdr + table + body)
+
+
+def _np_point_light_adds(lm_size, tris, lights, dilate=2):
+    """the same {texel: [r, g, b]} dict as _py_point_light_adds (insertion order aside, which nothing reads)"""
+    import numpy as np
+    av, am = fastbc.point_light_adds(lm_size, np.array([t[0] for t in tris], dtype=np.float64).reshape(-1, 3, 3),
+                                     np.array([t[1] for t in tris], dtype=np.float64).reshape(-1, 3, 3),
+                                     np.array([t[2] for t in tris], dtype=np.float64).reshape(-1, 3, 2),
+                                     lights, POINT_LIGHT_FALLOFF, dilate)
+    k = np.nonzero(am)[0]
+    return dict(zip(k.tolist(), av[k].tolist()))
+
+
+if fastbc is not None:
+    decode_grey = fastbc.decode_grey
+    bake_lightmap = fastbc.bake_lightmap
+    max_alpha = fastbc.max_alpha
+    _lm_peak = fastbc.lm_peak
+    alpha_profile = _np_alpha_profile
+    alpha_am_tex = _np_alpha_am_tex
+    bgra_to_bc1 = _np_bgra_to_bc1
+    point_light_adds = _np_point_light_adds
+else:
+    decode_grey, bake_lightmap, max_alpha, _lm_peak = _py_decode_grey, _py_bake_lightmap, _py_max_alpha, _py_lm_peak
+    alpha_profile, alpha_am_tex, bgra_to_bc1 = _py_alpha_profile, _py_alpha_am_tex, _py_bgra_to_bc1
+    point_light_adds = _py_point_light_adds
 
 
 # ------------------------------------------------------------------ main

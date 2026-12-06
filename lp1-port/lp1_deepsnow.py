@@ -58,6 +58,25 @@ RAMP = 40.0             # weight fades to 0 over this much beyond the band (cm)
 MIN_MOVE = 0.5          # vertices that would move less than this stay (cm)
 
 
+def _numpy():
+    """FastConv 2026-12-04: numpy for the batch paths below (same values); None = the loops only (LPC_PURE_PYTHON=1)"""
+    if os.environ.get("LPC_PURE_PYTHON") == "1":
+        return None
+    try:
+        import numpy
+        return numpy
+    except ImportError:
+        return None
+
+
+_NP = _numpy()
+
+
+def _key2(a, b):
+    """two int64 arrays -> one int64 key (|a|, |b| < 2**31)"""
+    return a * (1 << 32) + (b + (1 << 31))
+
+
 def tamas(stage):
     a = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
     for e in a.entries:
@@ -74,6 +93,7 @@ class Grid:
     """x/z grid of triangles (y at a point by barycentric interpolation)."""
     def __init__(self, tris):
         self.tris, self.cells = tris, {}
+        self._hc, self._T, self._ck = {}, None, None   # FastConv: heights memo, numpy triangles, sorted cell keys
         for i, (a, b, c) in enumerate(tris):
             x0, x1 = min(a[0], b[0], c[0]), max(a[0], b[0], c[0])
             z0, z1 = min(a[2], b[2], c[2]), max(a[2], b[2], c[2])
@@ -82,6 +102,9 @@ class Grid:
                     self.cells.setdefault((gx, gz), []).append(i)
 
     def heights(self, x, z):
+        v = self._hc.get((x, z))
+        if v is not None:
+            return list(v)
         out = []
         for i in self.cells.get((int(math.floor(x / CELL)), int(math.floor(z / CELL))), ()):
             a, b, c = self.tris[i]
@@ -93,6 +116,84 @@ class Grid:
             v = (v0[0] * v2[1] - v2[0] * v0[1]) / den
             if u >= -1e-4 and v >= -1e-4 and u + v <= 1 + 1e-4:
                 out.append(a[1] + u * (c[1] - a[1]) + v * (b[1] - a[1]))
+        return out
+
+    def prefetch(self, X, Z):
+        """FastConv 2026-12-04: heights() of many points at once (numpy), kept for the calls that follow"""
+        if _NP is None or not len(X):
+            return
+        np = _NP
+        X, Z = np.asarray(X, np.float64), np.asarray(Z, np.float64)
+        st, H = self.heights_many(X, Z)
+        H = H.tolist()
+        hc = self._hc
+        for n, (x, z) in enumerate(zip(X.tolist(), Z.tolist())):
+            hc[(x, z)] = H[st[n]:st[n + 1]]
+
+    def heights_many(self, X, Z):
+        """heights() for many points: (start, H), point n's heights H[start[n]:start[n + 1]] in heights()' order"""
+        np = _NP
+        n = len(X)
+        if self._T is None:
+            self._T = np.array(self.tris, dtype=np.float64).reshape(-1, 3, 3)
+        T = self._T
+        gx = np.floor(X / CELL).astype(np.int64)
+        gz = np.floor(Z / CELL).astype(np.int64)
+        uk, inv = np.unique(_key2(gx, gz), return_inverse=True)
+        inv = inv.reshape(-1)
+        order = np.argsort(inv, kind="stable")
+        bounds = np.searchsorted(inv[order], np.arange(len(uk) + 1))
+        pts, hs = [], []
+        with np.errstate(all="ignore"):
+            for ci, c in enumerate(uk.tolist()):
+                lst = self.cells.get((c >> 32, (c & 0xFFFFFFFF) - (1 << 31)))
+                if not lst:
+                    continue
+                ti = np.array(lst, dtype=np.int64)
+                a, b, cc = T[ti, 0], T[ti, 1], T[ti, 2]
+                v00, v01 = cc[:, 0] - a[:, 0], cc[:, 2] - a[:, 2]
+                v10, v11 = b[:, 0] - a[:, 0], b[:, 2] - a[:, 2]
+                den = v00 * v11 - v10 * v01
+                dy1, dy2 = cc[:, 1] - a[:, 1], b[:, 1] - a[:, 1]
+                pi_all = order[bounds[ci]:bounds[ci + 1]]
+                step = max(1, 4000000 // len(ti))
+                for s0 in range(0, len(pi_all), step):
+                    pi = pi_all[s0:s0 + step]
+                    v20 = X[pi][:, None] - a[:, 0]
+                    v21 = Z[pi][:, None] - a[:, 2]
+                    u = (v20 * v11 - v10 * v21) / den
+                    v = (v00 * v21 - v20 * v01) / den
+                    ok = ~(np.abs(den) < 1e-9) & (u >= -1e-4) & (v >= -1e-4) & (u + v <= 1 + 1e-4)
+                    r, t = np.nonzero(ok)
+                    if len(r):
+                        pts.append(pi[r])
+                        hs.append((a[t, 1] + u[r, t] * dy1[t]) + v[r, t] * dy2[t])
+        if pts:
+            P, H = np.concatenate(pts), np.concatenate(hs)
+            o = np.argsort(P, kind="stable")
+            P, H = P[o], H[o]
+        else:
+            P, H = np.zeros(0, np.int64), np.zeros(0)
+        st = np.zeros(n + 1, np.int64)
+        st[1:] = np.cumsum(np.bincount(P, minlength=n))
+        return st.tolist(), H
+
+    def near_many(self, X, Z, r):
+        """near() for many points (bool array)"""
+        np = _NP
+        if self._ck is None:
+            self._ck = np.sort(np.array([_key2(np.int64(a), np.int64(b)) for a, b in self.cells], dtype=np.int64))
+        gx0, gx1 = np.floor((X - r) / CELL).astype(np.int64), np.floor((X + r) / CELL).astype(np.int64)
+        gz0, gz1 = np.floor((Z - r) / CELL).astype(np.int64), np.floor((Z + r) / CELL).astype(np.int64)
+        out = np.zeros(len(X), dtype=bool)
+        if not len(X) or not len(self._ck):
+            return out
+        for a in range(int((gx1 - gx0).max()) + 1):
+            for b in range(int((gz1 - gz0).max()) + 1):
+                ok = (gx0 + a <= gx1) & (gz0 + b <= gz1)
+                k = _key2(gx0 + a, gz0 + b)
+                i = np.minimum(np.searchsorted(self._ck, k), len(self._ck) - 1)
+                out |= ok & (self._ck[i] == k)
         return out
 
     def near(self, x, z, r):
@@ -109,6 +210,7 @@ class DropField:
     def __init__(self, gd, gf, max_drop, radius=RADIUS):
         self.gd, self.gf, self.max_drop, self.radius = gd, gf, max_drop, radius
         self.cache = {}
+        self._dc, self._dm, self._dm_rims = {}, {}, None   # FastConv: _drop / drop memos (drop's for one rims value)
         r = int(math.ceil(radius / LATTICE))
         s2 = 2.0 * (radius / 2.0) ** 2
         self.offs = [(i, j, math.exp(-((i * LATTICE) ** 2 + (j * LATTICE) ** 2) / s2))
@@ -128,14 +230,106 @@ class DropField:
         v = self.cache.get(k)
         if v is None:
             x, z = i * LATTICE, j * LATTICE
-            fl = self.gf.heights(x, z)
-            dp = self.gd.heights(x, z)
-            v = []
-            for f in sorted(set(round(h, 1) for h in fl)):
-                below = [h for h in dp if h <= f + 2.0]
-                v.append((f, self.depth(f - max(below)) if below else 0.0))
+            v = self._entries(self.gf.heights(x, z), self.gd.heights(x, z))
             self.cache[k] = v
         return v
+
+    def _entries(self, fl, dp):
+        v = []
+        for f in sorted(set(round(h, 1) for h in fl)):
+            below = [h for h in dp if h <= f + 2.0]
+            v.append((f, self.depth(f - max(below)) if below else 0.0))
+        return v
+
+    def prefetch(self, pts):
+        """FastConv 2026-12-04: _drop() of many (x, y, z) at once (numpy, same values), kept for the calls that
+        follow"""
+        if _NP is None:
+            return
+        dc = self._dc
+        todo = list({p: 0 for p in pts if p not in dc})
+        if not todo:
+            return
+        np = _NP
+        A = np.array(todo, dtype=np.float64).reshape(-1, 3)
+        for p, d in zip(todo, self._drop_many(A[:, 0], A[:, 1], A[:, 2]).tolist()):
+            dc[p] = d
+
+    def _drop_many(self, X, Y, Z):
+        np = _NP
+        out = np.zeros(len(X))
+        idx = np.nonzero(self.gf.near_many(X, Z, self.radius))[0]
+        if not len(idx):
+            return out
+        x, y, z = X[idx], Y[idx], Z[idx]
+        ci = np.rint(x / LATTICE).astype(np.int64)
+        cj = np.rint(z / LATTICE).astype(np.int64)
+        s2 = 2.0 * (self.radius / 2.0) ** 2
+        r2 = (self.radius + LATTICE) ** 2
+        per = []
+        for di, dj, _ in self.offs:
+            i, j = ci + di, cj + dj
+            dx, dz = i.astype(np.float64) * LATTICE - x, j.astype(np.float64) * LATTICE - z
+            q = dx * dx + dz * dz
+            m = np.nonzero(~(q > r2))[0]
+            per.append((m, q[m], _key2(i[m], j[m])))
+        uk = np.unique(np.concatenate([k for _, _, k in per]))
+        miss = [(c >> 32, (c & 0xFFFFFFFF) - (1 << 31)) for c in uk.tolist()]
+        miss = [k for k in miss if k not in self.cache]
+        if miss:   # the lattice entries point() would make, heights in one batch
+            LX = np.array([k[0] for k in miss], dtype=np.float64) * LATTICE
+            LZ = np.array([k[1] for k in miss], dtype=np.float64) * LATTICE
+            sf, Hf = self.gf.heights_many(LX, LZ)
+            sd, Hd = self.gd.heights_many(LX, LZ)
+            Hf, Hd = Hf.tolist(), Hd.tolist()
+            for n, k in enumerate(miss):
+                self.cache[k] = self._entries(Hf[sf[n]:sf[n + 1]], Hd[sd[n]:sd[n + 1]])
+        ents = [self.cache[(c >> 32, (c & 0xFFFFFFFF) - (1 << 31))] for c in uk.tolist()]
+        K = max(1, max(len(e) for e in ents))
+        F = np.full((len(uk), K), np.inf)
+        D = np.zeros((len(uk), K))
+        cnt = np.array([len(e) for e in ents], dtype=np.int64)
+        for n, e in enumerate(ents):
+            for t, (f, dd) in enumerate(e):
+                F[n, t], D[n, t] = f, dd
+        # pass 1 without exp: a point all of whose terms are 0 (g = 0 at the rim, no drift entry, weight 0) gets 0.0
+        act = np.zeros(len(idx), dtype=bool)
+        terms = []
+        for m, q, k in per:
+            ki = np.searchsorted(uk, k)
+            ym = y[m]
+            sel = np.argmin(np.abs(F[ki] - ym[:, None]), axis=1) if len(m) else np.zeros(0, np.int64)
+            f, dd = F[ki, sel], D[ki, sel]
+            with np.errstate(all="ignore"):
+                wv = self._weight_many(ym - f)
+            w1 = 1.0 - q / r2
+            ok = (cnt[ki] > 0) & (dd != 0)
+            act[m[ok & (wv != 0) & (w1 > 0.0)]] = True
+            terms.append((m, q, w1, dd, wv, ok))
+        # pass 2: the sums in offs order (math.exp as the loop), only for the points with a nonzero term
+        sw = np.zeros(len(idx))
+        acc = np.zeros(len(idx))
+        for m, q, w1, dd, wv, ok in terms:
+            a = act[m]
+            m, q, w1, dd, wv, ok = m[a], q[a], w1[a], dd[a], wv[a], ok[a]
+            if not len(m):
+                continue
+            ex = np.array([math.exp(t) for t in (-q / s2).tolist()])
+            g = ex * np.where(w1 > 0.0, w1, 0.0)
+            sw[m] += g
+            with np.errstate(all="ignore"):
+                acc[m] += np.where(ok, (g * dd) * wv, 0.0)
+        with np.errstate(all="ignore"):
+            out[idx] = np.where(act & (sw != 0), acc / sw, 0.0)
+        return out
+
+    @staticmethod
+    def _weight_many(d):
+        np = _NP
+        hi = 1.0 - (d - BAND_HI) / RAMP
+        lo = 1.0 - (BAND_LO - d) / RAMP
+        w = np.where(d > BAND_HI, np.where(hi > 0.0, hi, 0.0), np.where(lo > 0.0, lo, 0.0))
+        return np.where((BAND_LO <= d) & (d <= BAND_HI), 1.0, w)
 
     @staticmethod
     def weight(d):
@@ -148,9 +342,16 @@ class DropField:
     rims = None   # Lumen4 2026-11-24: Grid-like dict of rim points (x, z, allowed drop), see find_rims
 
     def drop(self, x, y, z):
+        if self._dm_rims is not self.rims:
+            self._dm, self._dm_rims = {}, self.rims
+        k = (x, y, z)
+        d = self._dm.get(k)
+        if d is not None:
+            return d
         d = self._drop(x, y, z)
         if self.rims and d > 0.0:
             d = min(d, self.cap(x, z, d))
+        self._dm[k] = d
         return d
 
     def cap(self, x, z, d):
@@ -168,6 +369,9 @@ class DropField:
         return best
 
     def _drop(self, x, y, z):
+        d = self._dc.get((x, y, z))
+        if d is not None:
+            return d
         if not self.gf.near(x, z, self.radius):
             return 0.0
         ci, cj = int(round(x / LATTICE)), int(round(z / LATTICE))
@@ -281,6 +485,24 @@ def lower_model(m, mode, field, gd, gf, max_drop):
     """returns (moved vertex count, max drop, torn-triangle count after) and updates m in place"""
     vb = bytearray(m.vb)
     moved, seen, maxd = {}, set(), 0.0
+    if mode != "snap" and _NP is not None:   # FastConv 2026-12-04: the drops below in two numpy batches
+        pts, st16, sn = [], [], set()
+        for me in m.meshes:
+            st, base = me["stride"], me.get("voff", 0)
+            for k in range(me["vstart"], me["vstart"] + me["vcount"]):
+                o = base + k * st
+                if o in sn or o + 12 > len(vb):
+                    continue
+                sn.add(o)
+                pts.append(struct.unpack_from("<3f", vb, o))
+                st16.append(st >= 16)
+        field.prefetch(pts)
+        e = 25.0
+        nb = []
+        for (x, y, z), s16 in zip(pts, st16):
+            if s16 and field.drop(x, y, z) >= MIN_MOVE:
+                nb += [(x + e, y, z), (x - e, y, z), (x, y, z + e), (x, y, z - e)]
+        field.prefetch(nb)
     for me in m.meshes:
         st, base = me["stride"], me.get("voff", 0)
         for k in range(me["vstart"], me["vstart"] + me["vcount"]):
@@ -381,6 +603,27 @@ def find_rims(models, field, gf):
     snow surface there"""
     import lp1_mod as L
     rims, seen = {}, set()
+    if _NP is not None:   # FastConv 2026-12-04: the heights and drops below in numpy batches
+        cand = []
+        for m in models:
+            for me in m.meshes:
+                if me["vfmt"] not in (L.VF_LM, L.VF_LM_AM):
+                    continue
+                for k in range(me["vstart"], me["vstart"] + me["vcount"]):
+                    o = me.get("voff", 0) + k * me["stride"]
+                    if o + 12 > len(m.vb):
+                        continue
+                    if me["stride"] >= 16 and (m.vb[o + 13] - 127) / 127.0 < RIM_NY:
+                        continue
+                    cand.append(struct.unpack_from("<3f", m.vb, o))
+        gf.prefetch([c[0] for c in cand], [c[2] for c in cand])
+        pts = []
+        for x, y, z in cand:
+            fs = [f for f in gf.heights(x, z) if RIM_LO <= y - f <= RIM_HI]
+            if fs:
+                f = min(fs, key=lambda h: abs(y - h))
+                pts += [(x, y, z), (x, f, z)]
+        field.prefetch(pts)
     for m in models:
         for me in m.meshes:
             if me["vfmt"] not in (L.VF_LM, L.VF_LM_AM):
@@ -438,6 +681,90 @@ def _lm_texels(m, vb_old, gf, lm_slot):
 
 
 def _uncovered(tris, size, field, gf):
+    """(texels uncovered by the drop, texels covered by these triangles), top-mip indices (FastConv 2026-12-04: numpy,
+    same sets; LPC_PURE_PYTHON=1 = _py_uncovered)"""
+    if _NP is None:
+        return _py_uncovered(tris, size, field, gf)
+    np = _NP
+    w, h = size
+    hit, cov = set(), set()
+    if not tris:
+        return hit, cov
+    # per triangle: the same scalars as the loop (bounding box, den), in Python
+    keep, TB = [], []
+    for n, tri in enumerate(tris):
+        xs = [v[1][0] * w - 0.5 for v in tri]
+        ys_ = [v[1][1] * h - 0.5 for v in tri]
+        x0, x1 = max(0, int(min(xs))), min(w - 1, int(max(xs)) + 1)
+        y0, y1 = max(0, int(min(ys_))), min(h - 1, int(max(ys_)) + 1)
+        den = (ys_[1] - ys_[2]) * (xs[0] - xs[2]) + (xs[2] - xs[1]) * (ys_[0] - ys_[2])
+        if abs(den) < 1e-9 or (x1 - x0 + 1) * (y1 - y0 + 1) > 1000000 or x1 < x0 or y1 < y0:
+            continue
+        keep.append(n)
+        TB.append((x0, x1, y0, y1, den) + tuple(xs) + tuple(ys_) + tuple(tri[0][0]) + tuple(tri[1][0]) +
+                  tuple(tri[2][0]) + (tri[0][2], tri[1][2], tri[2][2]))
+    if not keep:
+        return hit, cov
+    TB = np.array(TB, dtype=np.float64)
+    x0, x1, y0, y1 = (TB[:, c].astype(np.int64) for c in range(4))
+    den = TB[:, 4]
+    XS, YS, P, NY = TB[:, 5:8], TB[:, 8:11], TB[:, 11:20].reshape(-1, 3, 3), TB[:, 20:23]
+    wx = x1 - x0 + 1
+    cnt = wx * (y1 - y0 + 1)
+    K, PX, PY, PZ, NYS = [], [], [], [], []
+    t0 = 0
+    while t0 < len(keep):   # triangles in order, texels row by row as the loop does
+        t1, tot = t0, 0
+        while t1 < len(keep) and (t1 == t0 or tot + cnt[t1] <= 4000000):
+            tot += cnt[t1]
+            t1 += 1
+        sl = slice(t0, t1)
+        c = cnt[sl]
+        t = np.repeat(np.arange(t0, t1), c)
+        loc = np.arange(len(t)) - np.repeat(np.cumsum(c) - c, c)
+        xx = (x0[t] + loc % wx[t]).astype(np.float64)
+        yy = (y0[t] + loc // wx[t]).astype(np.float64)
+        xs0, xs1, xs2 = XS[t, 0], XS[t, 1], XS[t, 2]
+        ys0, ys1, ys2 = YS[t, 0], YS[t, 1], YS[t, 2]
+        b0 = ((ys1 - ys2) * (xx - xs2) + (xs2 - xs1) * (yy - ys2)) / den[t]
+        b1 = ((ys2 - ys0) * (xx - xs2) + (xs0 - xs2) * (yy - ys2)) / den[t]
+        b2 = 1.0 - b0 - b1
+        ok = ~((b0 < -0.02) | (b1 < -0.02) | (b2 < -0.02))
+        t, b0, b1, b2, xx, yy = t[ok], b0[ok], b1[ok], b2[ok], xx[ok], yy[ok]
+        K.append(yy.astype(np.int64) * w + xx.astype(np.int64))
+        PX.append((b0 * P[t, 0, 0] + b1 * P[t, 1, 0]) + b2 * P[t, 2, 0])
+        PY.append((b0 * P[t, 0, 1] + b1 * P[t, 1, 1]) + b2 * P[t, 2, 1])
+        PZ.append((b0 * P[t, 0, 2] + b1 * P[t, 1, 2]) + b2 * P[t, 2, 2])
+        NYS.append((b0 * NY[t, 0] + b1 * NY[t, 1]) + b2 * NY[t, 2])
+        t0 = t1
+    K, PX, PY, PZ, NYS = (np.concatenate(a) for a in (K, PX, PY, PZ, NYS))
+    cov = set(K.tolist())
+    # the fluff faces above each point: f = the lowest one from BURIED to REACH above it
+    st, H = gf.heights_many(PX, PZ)
+    st = np.array(st, dtype=np.int64)
+    pt = np.repeat(np.arange(len(PX)), np.diff(st))
+    py = PY[pt]
+    ok = (py < H - BURIED) & (H - py <= REACH)
+    pt, H = pt[ok], H[ok]
+    if not len(pt):
+        return hit, cov
+    o = np.lexsort((np.arange(len(pt)), H, pt))   # per point: smallest height, first one on ties (= min())
+    pt, H = pt[o], H[o]
+    first = np.ones(len(pt), dtype=bool)
+    first[1:] = pt[1:] != pt[:-1]
+    pt, f = pt[first], H[first]
+    px, pz = PX[pt], PZ[pt]
+    pl, fl, zl = px.tolist(), f.tolist(), pz.tolist()
+    field.prefetch(list(zip(pl, fl, zl)))
+    dr = np.array([field.drop(a, b, c) for a, b, c in zip(pl, fl, zl)], dtype=np.float64)
+    snow = f - dr
+    ny, pyy = NYS[pt], PY[pt]
+    sel = (ny > snow + 1.0) | (ny < pyy - 2.0)
+    hit = set(K[pt[sel]].tolist())
+    return hit, cov
+
+
+def _py_uncovered(tris, size, field, gf):
     """(texels uncovered by the drop, texels covered by these triangles), top-mip indices"""
     w, h = size
     hit, cov = set(), set()
@@ -476,6 +803,71 @@ def _uncovered(tris, size, field, gf):
 
 
 def fill_lightmap(tex, hit):
+    """see _py_fill_lightmap (FastConv 2026-12-04: numpy, same bytes; LPC_PURE_PYTHON=1 = the loop version)"""
+    if os.environ.get("LPC_PURE_PYTHON") == "1":
+        return _py_fill_lightmap(tex, hit)
+    try:
+        import numpy as np, fastbc
+    except ImportError:
+        return _py_fill_lightmap(tex, hit)
+    a, b, c, fmt = struct.unpack_from("<IIII", tex, 4)
+    mips, w, h = (b >> 4) & 31, (b >> 17) & 0x1FFF, c & 0x1FFF
+    assert fmt in (19, 25), fmt
+    offs = struct.unpack_from("<%dI" % mips, tex, 0x14)
+    bw, bh = max(1, (w + 3) // 4), max(1, (h + 3) // 4)
+    rgb, _ = fastbc.decode_bc1(tex, bw * bh, offs[0])
+    full = rgb.reshape(bh, bw, 4, 4, 3).transpose(0, 2, 1, 3, 4).reshape(bh * 4, bw * 4, 3)
+    img = np.zeros((h, w, 3), np.int64)
+    img[:min(h, bh * 4), :min(w, bw * 4)] = full[:h, :w]
+    img = img.reshape(-1, 3)
+    hk = np.fromiter(hit, dtype=np.int64, count=len(hit)) if hit else np.zeros(0, np.int64)
+    todo = np.zeros(w * h, bool)
+    todo[hk[img[hk].sum(axis=1) < 3 * DARK]] = True
+    nhit = int(todo.sum())
+    for _ in range(FILL_PASSES):
+        k = np.nonzero(todo)[0]
+        if not len(k):
+            break
+        x, y = k % w, k // w
+        acc = np.zeros((len(k), 3), np.int64)
+        n = np.zeros(len(k), np.int64)
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            xx, yy = x + dx, y + dy
+            q = yy * w + xx
+            ok = (xx >= 0) & (xx < w) & (yy >= 0) & (yy < h)
+            ok[ok] = ~todo[q[ok]]
+            acc[ok] += img[q[ok]]
+            n += ok
+        d = n > 0
+        img[k[d]] = acc[d] // n[d][:, None]
+        todo[k[d]] = False
+    levels = []
+    cur, cw, ch = img.reshape(h, w, 3), w, h
+    for m in range(mips):
+        if m:
+            nw, nh = max(1, cw // 2), max(1, ch // 2)
+            yy = np.arange(nh)[:, None]
+            xx = np.arange(nw)[None, :]
+            s_ = np.zeros((nh, nw, 3), np.int64)
+            for j in (0, 1):
+                for i in (0, 1):
+                    s_ += cur[np.minimum(ch - 1, 2 * yy + j), np.minimum(cw - 1, 2 * xx + i)]
+            cur, cw, ch = s_ // 4, nw, nh
+        nbh, nbw = max(1, (ch + 3) // 4), max(1, (cw + 3) // 4)
+        ys = np.minimum(ch - 1, np.arange(nbh * 4))
+        xs = np.minimum(cw - 1, np.arange(nbw * 4))
+        g = cur[ys][:, xs].reshape(nbh, 4, nbw, 4, 3).transpose(0, 2, 1, 3, 4).reshape(nbh * nbw, 16, 3)
+        levels.append(fastbc.encode_bc1(g))
+    hdr = bytearray(tex[:0x14])
+    start = 0x14 + 4 * mips
+    table, body = bytearray(), bytearray()
+    for lv in levels:
+        table += struct.pack("<I", start + len(body))
+        body += lv
+    return bytes(hdr + table + body), nhit - int(todo.sum())
+
+
+def _py_fill_lightmap(tex, hit):
     """LP2 BC1 lightmap (format 19 / 25) with the texels in `hit` (top-mip indices) filled from their unfilled
     neighbours (repeated 4-neighbour averaging); the lower mips are rebuilt from the top. Returns (bytes, filled)."""
     import stage_mod as S

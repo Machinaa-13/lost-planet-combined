@@ -519,6 +519,11 @@ void LogGuide(BYTE* pa) {
 // and stays busy until it is acknowledged; the title macro's Enter did that. During a direct start we acknowledge
 // OK-only notices the way a press does: the pad's decide trigger bit (sPlanetPad +0x7B8 bit 0x10000000, which the
 // alert screen reads) for one frame. Questions (other types) are never answered: the 20 s fallback handles them.
+int NewSaveYes() {   // Kit 2026-12-04: [UI] NewSaveYes (default 1); outside AnswerOkAlert's __try (C2712)
+    static int v = -1;
+    if (v < 0) v = GetPrivateProfileIntW(L"UI", L"NewSaveYes", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    return v;
+}
 void AnswerOkAlert(double now) {
     static double upSince;
     static int lastId = -2;
@@ -529,10 +534,17 @@ void AnswerOkAlert(double now) {
         int id = *(int*)(info + 0x9F30), type = *(int*)(info + 0x9F34);
         if (!info[0x9F40]) { lastId = -2; return; }
         if (id != lastId) { lastId = id; upSince = now; Log("warp: aGuide alert id 0x%X type %d", id, type); return; }
-        if (type != 2 || now - upSince < 0.3) return;
+        // Kit 2026-12-04: a new profile (a tester's first start: no save yet) gets LP2's question 0x2D "Save new game?"
+        // (type 1). Unanswered, the profile never loads and the box later shows over gameplay. Decide = its default
+        // button, Yes: the save is created as a press would. [UI] NewSaveYes=0 leaves the question to the player.
+        bool newSave = type == 1 && id == 0x2D && NewSaveYes();
+        if ((type != 2 && !newSave) || now - upSince < 0.3) return;
         *(unsigned*)(pad + 0x7B8) |= 0x10000000;
         static double lastLog;
-        if (now - lastLog > 1.0) { lastLog = now; Log("warp: acknowledged OK-only alert id 0x%X (decide pressed for it)", id); }
+        if (now - lastLog > 1.0) {
+            lastLog = now;
+            Log("warp: %s alert id 0x%X (decide pressed for it)", newSave ? "answered Yes to the new-save" : "acknowledged OK-only", id);
+        }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
@@ -982,6 +994,43 @@ CRITICAL_SECTION g_listLock;
 bool g_built;
 std::vector<WarpLevel> g_levels, g_levelsTests;
 
+// Kit 2026-12-04: nativePC\lpc\ready.txt (warp.h "LP1 stages still converting")
+SRWLOCK g_readyLock = SRWLOCK_INIT;
+struct ReadyList { bool checked = false, exists = false, building = false; ULONGLONG at = 0; FILETIME wt{}; std::vector<int> ids; };
+ReadyList g_ready;
+
+void ReadyRefresh() {  // caller holds g_readyLock exclusive
+    ULONGLONG now = GetTickCount64();
+    if (g_ready.checked && now - g_ready.at < 1000) return;
+    g_ready.checked = true;
+    g_ready.at = now;
+    std::wstring p = g_gameDir + L"\\nativePC\\lpc\\ready.txt";
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &a)) {
+        if (g_ready.exists) Log("lp1: ready.txt gone: every LP1 stage counts as ready");
+        g_ready.exists = g_ready.building = false;
+        g_ready.ids.clear();
+        return;
+    }
+    if (g_ready.exists && CompareFileTime(&a.ftLastWriteTime, &g_ready.wt) == 0) return;
+    FILE* f = _wfopen(p.c_str(), L"rb");
+    if (!f) return;  // being replaced right now: keep what we had, look again in a second
+    std::vector<int> ids;
+    bool building = false;
+    char line[256];
+    while (fgets(line, sizeof(line), f)) {
+        if (line[0] == '#') { if (strstr(line, "building")) building = true; continue; }
+        if ((line[0] == 's' || line[0] == 'S') && isdigit((unsigned char)line[1])) ids.push_back(atoi(line + 1));
+    }
+    fclose(f);
+    g_ready.exists = true;
+    g_ready.wt = a.ftLastWriteTime;
+    if (ids.size() != g_ready.ids.size() || building != g_ready.building)
+        Log("lp1: ready.txt: %s, %u LP1 stages ready", building ? "still converting" : "done", (unsigned)ids.size());
+    g_ready.ids.swap(ids);
+    g_ready.building = building;
+}
+
 std::string GameDirA() {
     char buf[MAX_PATH];
     WideCharToMultiByte(CP_UTF8, 0, g_gameDir.c_str(), -1, buf, MAX_PATH, nullptr, nullptr);
@@ -1053,7 +1102,7 @@ void Build() {
                 if (!exists(f)) { missing = true; Log("warp: stages.txt: %s: table %s not found, row skipped", l.label.c_str(), f.c_str()); }
                 l.table += (l.table.empty() ? "lpc\\" : ";lpc\\") + f;
             }
-            if (missing) continue;
+            if (missing && !Lp1StagesBuilding()) continue;  // Kit 2026-12-04: still converting = listed, WarpTo refuses it
             if (!set.empty()) l.lp1Stage = StageFrom(l.label, set[0]);
             g_levels.push_back(l);
         }
@@ -1171,7 +1220,42 @@ bool WarpCanStart(std::string* why) {
     return false;
 }
 
+bool Lp1StageReady(int stage) {
+    AcquireSRWLockExclusive(&g_readyLock);
+    ReadyRefresh();
+    bool ok = !g_ready.exists;
+    for (int id : g_ready.ids) if (id == stage) ok = true;
+    ReleaseSRWLockExclusive(&g_readyLock);
+    return ok;
+}
+bool Lp1StagesBuilding() {
+    AcquireSRWLockExclusive(&g_readyLock);
+    ReadyRefresh();
+    bool b = g_ready.exists && g_ready.building;
+    ReleaseSRWLockExclusive(&g_readyLock);
+    return b;
+}
+bool Lp1ReadyListed() {
+    AcquireSRWLockExclusive(&g_readyLock);
+    ReadyRefresh();
+    bool b = g_ready.exists;
+    ReleaseSRWLockExclusive(&g_readyLock);
+    return b;
+}
+
 bool WarpTo(const WarpLevel& level, std::string* why) {
+    if (level.lp1Stage > 0 && !Lp1StageReady(level.lp1Stage)) {  // Kit 2026-12-04: its files aren't all there yet
+        bool building = Lp1StagesBuilding();
+        char b[200];
+        if (building) sprintf_s(b, "s%d is still being converted by setup; it can be played once that is done", level.lp1Stage);
+        else sprintf_s(b, "s%d wasn't converted (see the setup log); run Setup.bat again", level.lp1Stage);
+        if (why) *why = b;
+        char t[96];
+        sprintf_s(t, building ? "Stage s%d is still converting" : "Stage s%d isn't converted", level.lp1Stage);
+        UiNotify(t, UiNotifyKind::Error);
+        Log("warp: refused %s: %s", level.label.c_str(), b);
+        return false;
+    }
     if (FindArea(level.episode, level.chapter) < 0) { if (why) *why = "no such area"; return false; }
     if (!oAreaMove) { if (why) *why = "warp not installed"; return false; }
     if (!WarpCanStart(why)) return false;

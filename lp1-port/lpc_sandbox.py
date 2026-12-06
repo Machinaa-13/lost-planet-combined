@@ -32,17 +32,45 @@ _orig = {}
 _cfg = None
 _rules = []           # (lower prefix, real prefix, target prefix, kind)
 _write_ok = []        # lower prefixes where writes are allowed
+_write_deny = []      # lower prefixes where writes are refused even inside _write_ok (build_all: --lp1)
 _report = dict(translated={}, live_only_inputs=[], blocked=[], outside_writes=[], needs_scratch_dirs=[])
 _live_only = set()
 _vflat = None         # virtual flat LP1 dir: (lower prefix, {lower name: real path}, [names])
+_work_reads = set()   # build_all: files read under the scripts' own work folder (kind "work")
+_writes = set()       # build_all: files written under cfg["out"] (relative)
+_out_low = None
+_last_kind = None     # rule kind of the last translated path (build_all: missing inputs by kind)
+# build_all --jobs (BuildAll 2026-12-04): every path a step touches in the shared mutable trees (--out = "o:", the side
+# scratch = "s:"), relative + lower case -> modes: r read / stat / exists, w write / replace / remove, d directory
+# created (only when it did not exist), l directory listed. build_all derives the step order graph from these.
+_acc = {}
+_acc_roots = []       # (lower prefix, tag)
+INPUT_KINDS = ("lp1src", "vflat", "lp1ref", "lp2", "lp2src", "steam", "shared", "deny")
 
 
 def _norm(p):
     return ntpath.normpath(ntpath.join(os.getcwd(), p)) if not ntpath.isabs(p) else ntpath.normpath(p)
 
 
-def tr(p, write=False, record=False):
-    """Translate one path (str / PathLike); ints (fds) and bytes pass unchanged."""
+def _acc_add(path, mode):
+    low = path.lower()
+    for pre, tag in _acc_roots:
+        if low.startswith(pre + "\\"):
+            k = tag + low[len(pre) + 1:]
+            m = _acc.get(k, "")
+            if mode not in m:
+                _acc[k] = m + mode
+            return
+        if low == pre:
+            m = _acc.get(tag, "")
+            if mode not in m:
+                _acc[tag] = m + mode
+            return
+
+
+def tr(p, write=False, record=False, acc=None):
+    """Translate one path (str / PathLike); ints (fds) and bytes pass unchanged. acc: the access mode to record
+    (None = r / w from write, "" = none)."""
     if isinstance(p, int) or isinstance(p, bytes) or p is None:
         return p
     try:
@@ -62,10 +90,18 @@ def tr(p, write=False, record=False):
             rest = full[len(pre):]
             if kind == "vflat":
                 out = _vflat_path(rest)
-            elif kind == "keep":
+            elif kind in ("keep", "work"):
                 out = full
+                if kind == "work" and not write and len(_work_reads) < 5000:
+                    _work_reads.add(full)     # build_all: which files of the scripts' folder a step reads
             else:
                 out = tgt + rest
+            if kind == "deny":
+                # build_all (BuildAll 2026-12-04): a dev-only place a tester doesn't have (game\<copies>, the rest of
+                # source-files ...): shown as a missing folder, writes refused; every path tried is reported
+                d = _report.setdefault("denied", [])
+                if len(d) < 300 and full not in d:
+                    d.append(full)
             _report["translated"][kind] = _report["translated"].get(kind, 0) + 1
             if kind == "lpc" and record and _cfg.get("live_lpc") and not _orig["exists"](out):
                 live = _cfg["live_lpc"] + full[len(pre):]
@@ -73,6 +109,8 @@ def tr(p, write=False, record=False):
                     _live_only.add(live.lower())
                     _report["live_only_inputs"].append(full[len(pre):].lstrip("\\"))
             break
+    global _last_kind
+    _last_kind = kind if out is not None else None
     if write and out is not None and kind == "scratch":
         d = ntpath.dirname(out)
         if not _orig["isdir"](d):
@@ -82,9 +120,14 @@ def tr(p, write=False, record=False):
             _orig["makedirs"](d, 0o777, True)
     if write:
         chk = (out or full).lower()
-        if not any(chk == w or chk.startswith(w + "\\") for w in _write_ok):
+        if _out_low and chk.startswith(_out_low + "\\") and not chk.endswith(".tmp"):
+            _writes.add((out or full)[len(_out_low) + 1:])     # build_all: which step wrote which file
+        if any(chk == w or chk.startswith(w + "\\") for w in _write_deny) or \
+                not any(chk == w or chk.startswith(w + "\\") for w in _write_ok):
             _report["outside_writes"].append(out or full)
             raise PermissionError("lpc_sandbox: write outside the output tree / side scratch refused: %s" % (out or full))
+    if _acc_roots and acc != "":
+        _acc_add(out or full, acc or ("w" if write else "r"))
     return out if out is not None else p
 
 
@@ -156,8 +199,9 @@ def _writing_mode(mode):
 
 def install(cfg):
     """Patch the file-system entry points. cfg: dict from convert_all.py (see module doc)."""
-    global _cfg, _vflat
+    global _cfg, _vflat, _out_low
     _cfg = cfg
+    _out_low = _norm(cfg["out"]).lower() if cfg.get("out") else None
     for k, v in dict(open=builtins.open, os_open=os.open, stat=os.stat, lstat=os.lstat, exists=os.path.exists,
                      lexists=os.path.lexists, isfile=os.path.isfile, isdir=os.path.isdir, listdir=os.listdir,
                      scandir=os.scandir, mkdir=os.mkdir, makedirs=os.makedirs, remove=os.remove, unlink=os.unlink,
@@ -168,6 +212,10 @@ def install(cfg):
         _rules.append((_norm(r["from"]).lower(), _norm(r["from"]), _norm(r["to"]) if r.get("to") else "", r["kind"]))
     _rules.sort(key=lambda r: -len(r[0]))       # longest prefix first
     _write_ok.extend(_norm(w).lower() for w in cfg["write_ok"])
+    _write_deny.extend(_norm(w).lower() for w in cfg.get("write_deny", []))
+    for tag, root in (("o:", cfg.get("out")), ("s:", cfg.get("side"))):
+        if root:
+            _acc_roots.append((_norm(root).lower(), tag))
     if cfg.get("vflat"):
         root = _norm(cfg["vflat"]["root"])
         names = {}
@@ -182,7 +230,17 @@ def install(cfg):
 
     def p_open(file, mode="r", *a, **k):
         w = _writing_mode(mode)
-        return _orig["open"](tr(file, w, record=not w), mode, *a, **k)
+        t = tr(file, w, record=not w)
+        try:
+            return _orig["open"](t, mode, *a, **k)
+        except FileNotFoundError:
+            # an input the given LP1 / LP2 folders don't have (build_all reports them; the converter decides)
+            if not w and _last_kind in INPUT_KINDS:
+                m = _report.setdefault("missing_inputs", [])
+                s = "%s: %s" % (_last_kind, os.fspath(file))
+                if len(m) < 300 and s not in m:
+                    m.append(s)
+            raise
 
     def p_os_open(path, flags, *a, **k):
         w = bool(flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC))
@@ -199,13 +257,13 @@ def install(cfg):
     def p_listdir(path="."):
         if _is_vflat_dir(path):
             return list(_vflat[2])
-        return _orig["listdir"](tr(path))
+        return _orig["listdir"](tr(path, acc="l"))
 
     def p_scandir(path="."):
         if _is_vflat_dir(path):
             vdir = os.fspath(path)
             return _Scan([_Entry(vdir, n, _vflat[1][n.lower()]) for n in _vflat[2]])
-        return _orig["scandir"](tr(path))
+        return _orig["scandir"](tr(path, acc="l"))
 
     def p_isdir(path):
         if _is_vflat_dir(path):
@@ -223,8 +281,24 @@ def install(cfg):
     def p_rename(src, dst, *a, **k):
         return _orig["rename"](tr(src, True), tr(dst, True), *a, **k)
 
+    def _new_dirs(t):
+        d = t
+        while _acc_roots and d and not _orig["isdir"](d):
+            _acc_add(d, "d")
+            up = ntpath.dirname(d)
+            if up == d:
+                break
+            d = up
+
     def p_makedirs(name, mode=0o777, exist_ok=False):
-        return _orig["makedirs"](tr(name, True), mode, exist_ok)
+        t = tr(name, True, acc="")
+        _new_dirs(t)
+        return _orig["makedirs"](t, mode, exist_ok)
+
+    def p_mkdir(path, *a, **k):
+        t = tr(path, True, acc="")
+        _new_dirs(t)
+        return _orig["mkdir"](t, *a, **k)
 
     builtins.open = p_open
     io.open = p_open
@@ -237,7 +311,7 @@ def install(cfg):
     os.path.isdir = p_isdir
     os.listdir = p_listdir
     os.scandir = p_scandir
-    os.mkdir = one("mkdir", True)
+    os.mkdir = p_mkdir
     os.makedirs = p_makedirs
     os.remove = one("remove", True)
     os.unlink = one("unlink", True)
@@ -249,6 +323,17 @@ def install(cfg):
     os.path.getmtime = one("getmtime")
     os.path.getsize = one("getsize")
     shutil.os = os                      # (shutil looks os.* up at call time; kept explicit)
+    # Python 3.12's shutil.copy2 / copytree copy with _winapi.CopyFile2, which takes the raw paths and so bypassed
+    # every rule above (Kit 2026-12-04: lp1_effects' backup copy into work\scratch failed on a --resume rerun)
+    w = getattr(shutil, "_winapi", None)
+    if w is not None and hasattr(w, "CopyFile2"):
+        class _WinapiShim:
+            def __getattr__(self, n):
+                return getattr(w, n)
+
+            def CopyFile2(self, src, dst, flags, *a, **k):
+                return w.CopyFile2(tr(src), tr(dst, True), flags, *a, **k)
+        shutil._winapi = _WinapiShim()
     if cfg.get("report"):
         atexit.register(_save_report)
 
@@ -258,6 +343,16 @@ def _save_report():
         rep = dict(_report)
         rep["live_only_inputs"] = sorted(set(rep["live_only_inputs"]))[:500]
         rep["outside_writes"] = sorted(set(rep["outside_writes"]))[:200]
+        if _out_low:
+            rep["writes"] = sorted(_writes)
+        if _acc_roots:
+            rep["acc"] = dict(sorted(_acc.items()))
+        if _work_reads or any(r[3] == "work" for r in _rules):
+            base = [r[1] for r in _rules if r[3] == "work"]
+            rep["work_reads"] = sorted(_work_reads)
+            rep["work_modules"] = sorted({m.__file__ for m in list(sys.modules.values())
+                                         if getattr(m, "__file__", None) and base and
+                                         m.__file__.lower().startswith(ntpath.dirname(base[0]).lower() + "\\")})
         with _orig["open"](_cfg["report"], "w", encoding="utf-8") as f:
             json.dump(rep, f, indent=1)
     except Exception as e:  # noqa

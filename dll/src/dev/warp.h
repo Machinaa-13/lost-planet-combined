@@ -50,6 +50,14 @@ bool WarpSwitchPending();
 unsigned WarpRequests();   // Warp2: every accepted warp request counts one (lp1_flow: a warp it didn't make ends it)
 const std::vector<WarpLevel>& WarpLevels(bool withTests = false);  // stages.txt (LP2 prologue + LP1) then LP2 chapters
 
+// ---- LP1 stages still converting (Kit 2026-12-04). The tester kit's setup lets people play Missions 0/1 while
+// build_all converts the rest; it keeps nativePC\lpc\ready.txt: a "# building" or "# done" header, then one sNNN per
+// stage whose files are complete. Without ready.txt (dev game, older builds) every stage is ready. Read at most once a
+// second (by its write time), any thread. WarpTo refuses an LP1 stage that isn't ready (with a corner notice).
+bool Lp1StageReady(int stage);   // 104 = s104
+bool Lp1StagesBuilding();        // ready.txt exists and says "# building"
+bool Lp1ReadyListed();           // ready.txt exists (a kit build)
+
 // ---- start options (Relay 2026-11-02): applied to the next request made from the title screen
 // difficulty: LP2's own value (3 Easy, 0 Normal, 1 Hard, 2 Extreme; -1 = leave as is). It goes to the three places the
 //   game keeps it (sNetRuleMediator +0x76, sGameManager +0x25C, cInfoGame mDifficulty = sInfoManager +0x5E0, the one

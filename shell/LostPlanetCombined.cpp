@@ -21,7 +21,9 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <tlhelp32.h>
+#include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cwchar>
 #include <string>
 #include <vector>
@@ -129,8 +131,7 @@ void CheckOurFiles() {
                                                  L"(dev PC: powershell work\\gamecopy\\install_build.ps1 -Build <build> -Copy <copy>).", true},
         {L"LPC.sym", nullptr, L"It comes with dinput8.dll (function names for crash reports; dev PC: work\\dll\\install.bat).", false},
         {L"xlive.dll", "LPC xlive.dll", L"It comes with Lost Planet Combined (our network layer; dev PC: work\\xlive\\install.bat).", true},
-        {L"xlive_dummy.dll", nullptr, L"Our xlive.dll forwards to it (the community xlive replacement, renamed). "
-                                      L"Dev PC: work\\xlive\\install.bat renames the old xlive.dll to xlive_dummy.dll.", true},
+        // Kit 2026-12-04: no xlive_dummy.dll check any more: our xlive.dll answers offline by itself without it
     };
     for (auto& f : files) {
         std::wstring p = g_gameDir + L"\\" + f.name;
@@ -225,13 +226,41 @@ void CheckFolders() {
             L"for now, set LP1=0 in LostPlanetCombined.ini.");
     // the LP1 stage list names its tables: check them too (a half-converted lpc folder)
     if (g_lp1 && lp1Missing.empty()) {
+        // Kit 2026-12-04: the kit's setup lets people play while the LP1 build goes on; build_all keeps
+        // nativePC\lpc\ready.txt ("# building" / "# done", then one sNNN per finished stage). Stages not listed there
+        // yet are skipped here (the game greys them out); no ready.txt = check every row, as before.
+        std::vector<int> ready;
+        bool haveReady = false, building = false;
+        if (FILE* r = _wfopen((g_gameDir + L"\\nativePC\\lpc\\ready.txt").c_str(), L"rb")) {
+            haveReady = true;
+            char l[256];
+            while (fgets(l, sizeof(l), r)) {
+                if (l[0] == '#') { if (strstr(l, "building")) building = true; continue; }
+                if ((l[0] == 's' || l[0] == 'S') && isdigit((unsigned char)l[1])) ready.push_back(atoi(l + 1));
+            }
+            fclose(r);
+        }
+        auto stageOf = [](const char* s) {  // "(s104)" in the label, else "_s104" in a table name
+            const char* p = strstr(s, "(s");
+            if (p && isdigit((unsigned char)p[2])) return atoi(p + 2);
+            for (p = strstr(s, "_s"); p; p = strstr(p + 1, "_s"))
+                if (isdigit((unsigned char)p[2])) return atoi(p + 2);
+            return 0;
+        };
         FILE* f = _wfopen((g_gameDir + L"\\nativePC\\lpc\\stages.txt").c_str(), L"rb");
         std::vector<std::wstring> tables;
+        int waiting = 0;
         if (f) {
             char line[2048];
             while (fgets(line, sizeof(line), f)) {
                 char* tab = strchr(line, '\t');
                 if (!tab) continue;
+                if (haveReady) {
+                    int st = stageOf(line);
+                    bool ok = st == 0;
+                    for (int x : ready) if (x == st) ok = true;
+                    if (!ok) { waiting++; continue; }
+                }
                 char* end = strchr(tab + 1, '\t');
                 std::string set(tab + 1, end ? end : tab + 1 + strlen(tab + 1));
                 for (size_t a = 0, b; a < set.size(); a = b + 1) {
@@ -249,6 +278,13 @@ void CheckFolders() {
         if (!tables.empty())
             Add(L"Some Lost Planet 1 stages are only half set up (" + std::to_wstring(tables.size()) + L" tables missing):" + join(tables),
                 L"Those stages won't load; the others work. Dev PC: run the stage converters in work\\lp1-port again.", false);
+        if (waiting && building)
+            Add(L"Setup is still converting " + std::to_wstring(waiting) + L" Lost Planet 1 stage(s).",
+                L"Nothing to do: they become playable by themselves when setup's window says it is done (or run Setup.bat "
+                L"again to finish).", false);
+        else if (waiting)
+            Add(L"" + std::to_wstring(waiting) + L" Lost Planet 1 stage(s) weren't converted.",
+                L"Run Setup.bat again: it builds only what is missing (its setup.log names what failed).", false);
     }
 }
 

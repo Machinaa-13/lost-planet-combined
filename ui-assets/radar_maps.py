@@ -92,6 +92,78 @@ def bc1_decode(d, off, w, h):
     return px
 
 
+def _np_blocks(d, off, w, h, bs):
+    import numpy as np
+    bw, bh = (w + 3) // 4, (h + 3) // 4
+    return np, bw, bh, np.frombuffer(d, dtype=np.uint8, count=bw * bh * bs, offset=off).reshape(bw * bh, bs)
+
+
+def _np_pal(np, a, three):
+    """palette (n, 4, 4) rgba of BC colour halves a (n, 8); three: BC1's 3-colour mode (c0 <= c1)"""
+    c0 = a[:, 0].astype(np.int64) | (a[:, 1].astype(np.int64) << 8)
+    c1 = a[:, 2].astype(np.int64) | (a[:, 3].astype(np.int64) << 8)
+    c565 = lambda c: np.stack([((c >> 11) & 31) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31], -1)
+    p0, p1 = c565(c0), c565(c1)
+    p2, p3 = (2 * p0 + p1) // 3, (p0 + 2 * p1) // 3
+    a255 = np.full((len(a), 1), 255, np.int64)
+    pal = np.stack([np.concatenate([p, a255], 1) for p in (p0, p1, p2, p3)], 1)
+    if three:
+        m = (c0 <= c1)
+        pal[m, 2, :3] = (p0[m] + p1[m]) // 2
+        pal[m, 3] = 0
+    bits = a[:, 4:8].copy().view("<u4").reshape(-1).astype(np.int64)
+    idx = (bits[:, None] >> (2 * np.arange(16))) & 3
+    return np.take_along_axis(pal, idx[:, :, None], axis=1)          # (n, 16, 4)
+
+
+def _np_unblock(np, px, w, h, bw, bh):
+    g = px.reshape(bh, bw, 4, 4, 4).transpose(0, 2, 1, 3, 4).reshape(bh * 4, bw * 4, 4)[:h, :w]
+    return bytearray(np.ascontiguousarray(g, dtype=np.uint8).tobytes())
+
+
+def bc3_decode_np(d, off, w, h):
+    """= bc3_decode (FastConv 2026-12-04: numpy, same bytes)"""
+    np, bw, bh, a = _np_blocks(d, off, w, h, 16)
+    px = _np_pal(np, a[:, 8:16], False)
+    a0, a1 = a[:, 0].astype(np.int64)[:, None], a[:, 1].astype(np.int64)[:, None]
+    i7, i5 = np.arange(1, 7), np.arange(1, 5)
+    n = len(a)
+    lut = np.where(a0 > a1, np.concatenate([a0, a1, ((7 - i7) * a0 + i7 * a1) // 7], 1),
+                   np.concatenate([a0, a1, ((5 - i5) * a0 + i5 * a1) // 5, np.zeros((n, 1), np.int64),
+                                   np.full((n, 1), 255, np.int64)], 1))
+    ab = np.zeros(n, np.int64)
+    for k in range(6):
+        ab |= a[:, 2 + k].astype(np.int64) << (8 * k)
+    px[:, :, 3] = np.take_along_axis(lut, (ab[:, None] >> (3 * np.arange(16))) & 7, axis=1)
+    return _np_unblock(np, px, w, h, bw, bh)
+
+
+def bc1_decode_np(d, off, w, h):
+    """= bc1_decode (numpy, same bytes)"""
+    np, bw, bh, a = _np_blocks(d, off, w, h, 8)
+    return _np_unblock(np, _np_pal(np, a, True), w, h, bw, bh)
+
+
+def ycbcr_np(px):
+    """= tex_rgba's format-42 loop (numpy, same bytes)"""
+    import numpy as np
+    a = np.frombuffer(bytes(px), dtype=np.uint8).reshape(-1, 4).astype(np.int64)
+    cr, lum, cb = a[:, 0] - 128, a[:, 3], a[:, 2] - 128
+    cl = lambda v: np.where(v < 0, 0, np.where(v > 255, 255, np.trunc(np.clip(v, 0, 255)))).astype(np.uint8)
+    out = np.stack([cl(lum + 1.402 * cr), cl(lum - 0.344 * cb - 0.714 * cr), cl(lum + 1.772 * cb),
+                    np.full(len(a), 255, np.uint8)], 1)
+    return bytearray(out.tobytes())
+
+
+try:   # FastConv 2026-12-04: numpy when there is one (build_all / the kit); the loops above otherwise
+    if os.environ.get("LPC_PURE_PYTHON") == "1":
+        raise ImportError
+    import numpy  # noqa: F401
+    _FAST = True
+except ImportError:
+    _FAST = False
+
+
 def tex_rgba(tex):
     a, b, fmt = struct.unpack_from("<III", tex, 8)
     w, h = (a >> 17) & 0x1FFF, b & 0x1FFF
@@ -99,9 +171,11 @@ def tex_rgba(tex):
     if fmt not in (42, 23, 21, 19, 20):
         raise ValueError("texture format %d not handled" % fmt)
     if len(tex) - off < w * h:  # half a byte per pixel: BC1 (DXT1); seen as format 21
-        px = bc1_decode(tex, off, w, h)
+        px = (bc1_decode_np if _FAST else bc1_decode)(tex, off, w, h)
         return w, h, px
-    px = bc3_decode(tex, off, w, h)
+    px = (bc3_decode_np if _FAST else bc3_decode)(tex, off, w, h)
+    if fmt == 42 and _FAST:
+        return w, h, ycbcr_np(px)
     if fmt == 42:
         cl = lambda v: 0 if v < 0 else 255 if v > 255 else int(v)
         for i in range(0, len(px), 4):

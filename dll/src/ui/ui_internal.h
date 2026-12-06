@@ -209,6 +209,8 @@ struct StageEntry {
     bool locked = false;
 };
 void BuildStageLists(std::vector<StageEntry>* lp1, std::vector<StageEntry>* lp2);
+// Kit 2026-12-04: false while setup still converts this LP1 stage (nativePC\lpc\ready.txt; dev\warp.h); LP2 = true
+bool Lp1EntryReady(const StageEntry& st);
 // ui_pictures.cpp: chapter preview pictures (lpc\ui\chapters\<key>.png), null when there is none
 void PicturesSetDevice(::ID3D11Device* dev);
 ::ID3D11ShaderResourceView* ChapterPicture(const StageEntry& st);

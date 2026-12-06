@@ -91,12 +91,29 @@ def stage_hits(stage, entries):
     V = c.verts
     tris = [(fi, V[f[0]], V[f[1]], V[f[2]]) for fi, f in enumerate(c.faces) if c.parts[c.face_part[fi]]["part_id"] == -1]
     out = []
+    # FastConv 2026-12-04: the box test below as one numpy test per entry (the same comparisons; the triangles that
+    # pass are tested in the same order by the same code). LPC_PURE_PYTHON=1 = the loop over every triangle.
+    box = None
+    if tris and os.environ.get("LPC_PURE_PYTHON") != "1":
+        try:
+            import numpy as np
+            P = np.array([t[1:] for t in tris], dtype=np.float64)
+            if np.isfinite(P).all():
+                box = (np, P.min(axis=1), P.max(axis=1))
+        except ImportError:
+            pass
     for e in entries:
         A, Bp = e["start"], e["end"]
         d = [Bp[i] - A[i] for i in range(3)]
         lo = [min(A[i], Bp[i]) for i in range(3)]; hi = [max(A[i], Bp[i]) for i in range(3)]
         best = None
-        for fi, p0, p1, p2 in tris:
+        cand = tris
+        if box is not None:
+            np, mn, mx = box
+            keep = ~((mx[:, 0] < lo[0]) | (mn[:, 0] > hi[0]) | (mx[:, 2] < lo[2]) | (mn[:, 2] > hi[2]) |
+                     (mx[:, 1] < lo[1]) | (mn[:, 1] > hi[1]))
+            cand = [tris[k] for k in np.nonzero(keep)[0].tolist()]
+        for fi, p0, p1, p2 in cand:
             if max(p0[0], p1[0], p2[0]) < lo[0] or min(p0[0], p1[0], p2[0]) > hi[0] or \
                max(p0[2], p1[2], p2[2]) < lo[2] or min(p0[2], p1[2], p2[2]) > hi[2] or \
                max(p0[1], p1[1], p2[1]) < lo[1] or min(p0[1], p1[1], p2[1]) > hi[1]:
