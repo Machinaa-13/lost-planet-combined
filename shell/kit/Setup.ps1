@@ -8,7 +8,7 @@ What it does, in order (each step is remembered; run it again to resume after a 
   2. copy   the Lost Planet 2 folder to a NEW folder (<Target>\game). Your Steam folders are only read, never changed.
   3. unwrap the copy's LP2DX11.exe with Steamless (keeps LP2DX11.original.exe) and sets its 4 GB flag
   4. files  our DLLs and settings go into the copy
-  5. lp1    builds the LP1 content from YOUR Lost Planet 1 files into the copy (long: 1-2 hours)
+  5. lp1    builds the LP1 content from YOUR Lost Planet 1 files into the copy (the long step: about 15-45 min, Missions 0 and 1 after 5-10)
   6. finish launcher + desktop shortcut
 
   powershell -ExecutionPolicy Bypass -File setup\Setup.ps1 [-Target <folder>] [-LP2 <folder>] [-LP1 <folder>]
@@ -770,7 +770,7 @@ function Run-Builder([string]$py, [string[]]$pyArgs, [string]$work) {
 
 # ================================================================ 5. LP1 content
 Check-Stop "lp1"
-Step 5 "build the LP1 content from your Lost Planet 1 files (1-2 hours; Missions 0 and 1 open as soon as they are converted)"
+Step 5 "build the LP1 content from your Lost Planet 1 files (about 15-45 min; Missions 0 and 1 open as soon as they are converted, after 5-10 min)"
 $script:FinishBefore = Done "finish"
 if ($SkipLp1) { Say "skipped (-SkipLp1): only Lost Planet 2 will be playable" "Yellow" }
 elseif (Done "lp1") { Say "already done ($($script:State.lp1))"; $script:SetupStatus.m0m1 = $true; Write-Status }

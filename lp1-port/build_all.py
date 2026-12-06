@@ -892,12 +892,14 @@ def run_plan(a, steps, prog, prog_path, say):
     def okk(k, name):
         e = prog.get(k, {})
         return e.get("rc") == 0 or (e.get("rc") is not None and name in OPTIONAL)
-    if "stages|" in keys and not okk("stages|", "stages"):
-        r = start_entry(a, "early_stages", "", [":early_stages"] + list(a.stages))
-        r["p"].wait()
-        rc, sec, _, tail, lp, _ = finish_entry(a, r, "early_stages", "", [":early_stages"])
-        say("early stages.txt (every selected stage, greyed until ready.txt lists it): %s" % (
-            "ok" if rc == 0 else "FAILED rc %d %s (log %s)" % (rc, tail, lp)))
+    def early_list():
+        if "stages|" in keys and not okk("stages|", "stages"):
+            r = start_entry(a, "early_stages", "", [":early_stages"] + list(a.stages))
+            r["p"].wait()
+            rc, sec, _, tail, lp, _ = finish_entry(a, r, "early_stages", "", [":early_stages"])
+            say("early stages.txt (every selected stage, greyed until ready.txt lists it): %s" % (
+                "ok" if rc == 0 else "FAILED rc %d %s (log %s)" % (rc, tail, lp)))
+    early_list()
     sel = list(a.stages)
     need = stage_needs(steps, waits, sel)
     ready_st = {s for s in sel if all(okk(keys[i], steps[i][0]) for i in need[s])}
@@ -931,6 +933,9 @@ def run_plan(a, steps, prog, prog_path, say):
             if stopped:
                 return failed, warned, ran, stopped
             doneA = all(okk(k, s[0]) for k, s in zip(keysA, stepsA))
+            # Kit 2026-12-05: phase 1's own 'stages' step rewrote stages.txt with the M0/M1 rows only; give the game
+            # every selected row again (greyed until ready.txt lists it) before m0m1.ready lets the player in
+            early_list()
         if doneA:
             ready_st |= set(m0m1)
             write_ready(a, "building", ready_st)
