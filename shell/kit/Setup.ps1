@@ -15,6 +15,15 @@ What it does, in order (each step is remembered; run it again to resume after a 
              [-Steamless <Steamless.CLI.exe>] [-Yes] [-NoShortcut] [-SkipLp1] [-Redo <step>]
 
 Stop cleanly between two steps: create the file <Target>\setup\STOP (or press Ctrl+C; the step in progress resumes).
+During step 5 the STOP file is passed on to the LP1 builder (<game>\lpc_build\STOP): it stops between two entries.
+
+For the installer window (Setup.exe, shell\kit\installer\):
+  -Detect   checks the three folders with the same rules as step 1 (Steam libraries, LP2 exe / version / nativePC,
+            lp1_check.py, install folder, free space, what a previous run finished), prints ONE JSON object and exits 0.
+            Uses -LP2 / -LP1 / -Target when given. Writes nothing, never opens a window. -NoSteam: don't look in Steam.
+  status    every run writes <Target>\setup\status.json (atomically) on each step, builder progress line, stop, failure
+            and the end: {v, pid, time, step, stepNo, title, state, copyTotal, build{done,total,minLeft,line}, m0m1,
+            play, error{what,fix}, log, target, game}. state = running | done | partial | stopped | failed.
 #>
 param(
     [string]$Target,
@@ -24,7 +33,9 @@ param(
     [switch]$Yes,          # answer every question with the default (no prompts)
     [switch]$NoShortcut,
     [switch]$SkipLp1,
-    [string]$Redo          # forget one step and do it again: copy, unwrap, files, lp1, finish
+    [string]$Redo,         # forget one step and do it again: copy, unwrap, files, lp1, finish
+    [switch]$Detect,       # print the folder checks as JSON and exit (installer window)
+    [switch]$NoSteam       # -Detect / step 1: don't search the Steam libraries (tests)
 )
 $ErrorActionPreference = "Stop"
 $Kit = Split-Path $PSScriptRoot -Parent
@@ -35,12 +46,49 @@ function Say([string]$text, [string]$color = "Gray") {
     Write-Host $text -ForegroundColor $color
     if ($script:LogFile) { Add-Content -Path $script:LogFile -Value ("[{0}] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $text) }
 }
-function Step([string]$n, [string]$text) { Say ""; Say ("== Step {0}: {1}" -f $n, $text) "Cyan" }
+
+# ---------------------------------------------------------------- status.json for the installer window
+# One small JSON file, rewritten whole (tmp + replace) so a reader never sees half of it.
+$script:SetupStatus = [ordered]@{ v = 1; pid = $PID; time = ""; started = (Get-Date -Format "yyyy-MM-dd HH:mm:ss"); step = "find"; stepNo = 1; title = ""; state = "running";
+                         copyTotal = 0; build = [ordered]@{ done = 0; total = 0; minLeft = -1; line = "" };
+                         m0m1 = $false; play = $false; error = $null; log = ""; target = ""; game = "" }
+function Write-Status {
+    if (-not $script:SetupDirReady) { return }
+    $script:SetupStatus.time = (Get-Date -Format "yyyy-MM-dd HH:mm:ss")
+    $p = Join-Path $SetupDir "status.json"; $tmp = "$p.tmp"
+    $json = $script:SetupStatus | ConvertTo-Json -Depth 4 -Compress
+    for ($i = 0; $i -lt 5; $i++) {
+        try {
+            [IO.File]::WriteAllText($tmp, $json, (New-Object Text.UTF8Encoding $false))
+            if (Test-Path $p) { [IO.File]::Replace($tmp, $p, [NullString]::Value) } else { [IO.File]::Move($tmp, $p) }
+            return
+        } catch { Start-Sleep -Milliseconds 50 }
+    }
+}
+$script:StepIds = @{ "1" = "find"; "2" = "copy"; "3" = "unwrap"; "4" = "files"; "5" = "lp1"; "6" = "finish" }
+function Step([string]$n, [string]$text) {
+    Say ""; Say ("== Step {0}: {1}" -f $n, $text) "Cyan"
+    # step 6 can run in the middle of step 5 (Missions 0/1 ready): the window keeps showing step 5 then
+    if (-not ($n -eq "6" -and $script:SetupStatus.step -eq "lp1")) { $script:SetupStatus.step = $script:StepIds[$n]; $script:SetupStatus.stepNo = [int]$n; $script:SetupStatus.title = $text }
+    Write-Status
+}
 function Fail([string]$what, [string]$fix) {
     Say ""; Say "SETUP STOPPED: $what" "Red"
     if ($fix) { Say "What to do: $fix" "Yellow" }
     Say "Run Setup.bat again afterwards: finished steps are skipped." "Yellow"
     if ($script:LogFile) { Say "Log: $script:LogFile" }
+    $script:SetupStatus.state = "failed"; $script:SetupStatus.error = [ordered]@{ what = $what; fix = $fix }; Write-Status
+    exit 1
+}
+# anything unexpected (a PowerShell error) still ends with a plain-words status for the window
+trap {
+    if ($Detect) { [Console]::Out.WriteLine((@{ error = "$($_.Exception.Message)" } | ConvertTo-Json -Compress)); exit 0 }
+    $msg = $_.Exception.Message
+    Say ""; Say "SETUP STOPPED: unexpected error: $msg" "Red"
+    Say ("  at " + $_.InvocationInfo.PositionMessage) "DarkGray"
+    $script:SetupStatus.state = "failed"
+    $script:SetupStatus.error = [ordered]@{ what = "Setup hit an unexpected error: $msg"; fix = "Run setup again (it continues where it stopped). If it happens again, send us the setup log." }
+    Write-Status
     exit 1
 }
 function Ask([string]$q, [bool]$default = $true) {
@@ -208,6 +256,7 @@ function Steam-Libraries {
     return @($libs | Where-Object { $_ -and (Test-Path (Join-Path $_ "steamapps\common")) } | ForEach-Object { Full $_ } | Select-Object -Unique)
 }
 function Find-Game([string]$exeName, [string[]]$preferred) {
+    if ($NoSteam) { return $null }
     $hits = @()
     foreach ($lib in (Steam-Libraries)) {
         foreach ($d in (Get-ChildItem (Join-Path $lib "steamapps\common") -Directory -ErrorAction SilentlyContinue)) {
@@ -219,6 +268,95 @@ function Find-Game([string]$exeName, [string[]]$preferred) {
     return $best
 }
 
+# ---------------------------------------------------------------- the rules for the three folders
+# Step 1 and -Detect (the installer window) both use these: one place for every check. A problem is
+# {what, fix} in plain words, $null = fine.
+function Problem([string]$what, [string]$fix) { return [pscustomobject]@{ what = $what; fix = $fix } }
+function Default-Target {
+    $def = Join-Path (Split-Path $Kit -Parent) "LostPlanetCombined-Game"
+    $prev = Join-Path $Kit "setup\last-target.txt"
+    if (Test-Path $prev) { $t = (Get-Content $prev -Raw).Trim(); if ($t) { $def = $t } }
+    return $def
+}
+function Resolve-Target([string]$p) {
+    # a picked folder that already holds other things (e.g. D:\Games): the install goes into a new subfolder
+    if ((Split-Path $p -Leaf) -eq "LostPlanetCombined-Game") { return $p }
+    $items = @(Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue)
+    # ours already: a previous run's progress, or at least its log (a first try that stopped in step 1)
+    $ours = (Test-Path (Join-Path $p "setup\progress.json")) -or (Test-Path (Join-Path $p "setup\setup.log"))
+    if ($items.Count -and -not $ours) { return (Join-Path $p "LostPlanetCombined-Game") }
+    return $p
+}
+function Target-Problem([string]$t) {
+    if ($t -match '\\steamapps(\\|$)') { return (Problem "This folder is inside a Steam library." "Pick a folder outside steamapps, e.g. D:\LostPlanetCombined-Game.") }
+    $root = [IO.Path]::GetPathRoot($t)
+    if (-not $root -or -not (Test-Path -LiteralPath $root)) { return (Problem "The drive $root doesn't exist." "Pick a folder on one of your drives.") }
+    if (Test-Path -LiteralPath $t -PathType Leaf) { return (Problem "This is a file, not a folder." "Pick a folder.") }
+    foreach ($sys in @($env:windir, $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+        if ($sys -and (Inside $t $sys)) { return (Problem "Windows protects this folder (only admins may write there)." "Pick a folder of your own, e.g. D:\Games\LostPlanetCombined.") }
+    }
+    return $null
+}
+function Lp2-Problem([string]$p) {
+    if (-not $p) { return (Problem "Lost Planet 2 was not found in your Steam libraries." "Click Browse and pick the Lost Planet 2 folder (the one with LP2DX11.exe).") }
+    if (-not (Test-Path -LiteralPath $p -PathType Container)) { return (Problem "This folder doesn't exist." "Click Browse and pick the Lost Planet 2 folder.") }
+    $exe = Join-Path $p "LP2DX11.exe"
+    if (-not (Test-Path -LiteralPath $exe)) {
+        $other = @(Get-ChildItem -LiteralPath $p -Filter "LP2*.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+        if ($other.Count) { return (Problem ("This folder has {0} but no LP2DX11.exe." -f ($other -join ", ")) "The kit needs the DX11 Steam version of Lost Planet 2.") }
+        return (Problem "This folder has no LP2DX11.exe." "Pick the folder that contains LP2DX11.exe and nativePC (Steam: right-click Lost Planet 2 > Manage > Browse local files).")
+    }
+    $st = Exe-Stamp $exe
+    if ($st.Timestamp -ne $kTimestamp) {
+        $d = [DateTimeOffset]::FromUnixTimeSeconds($st.Timestamp).UtcDateTime.ToString("yyyy-MM-dd")
+        return (Problem ("This Lost Planet 2 version (stamp 0x{0:X8}, {1}) isn't supported yet; the kit needs the Steam version (0x{2:X8}, 2010-08-03)." -f $st.Timestamp, $d, $kTimestamp) "Use the Steam version of Lost Planet 2. To help us support yours, send us the setup log (it has the exe's size and hash).")
+    }
+    if (-not (Test-Path (Join-Path $p "nativePC"))) { return (Problem "This folder has no nativePC folder (the game data)." "Verify the game files in Steam (Properties > Installed Files > Verify).") }
+    return $null
+}
+function Overlap-Problem([string]$t, [string]$lp2) {
+    if ($t -and $lp2 -and ((Inside $t $lp2) -or (Inside $lp2 $t))) { return (Problem "The install folder and the Lost Planet 2 folder overlap." "Pick an install folder outside $lp2.") }
+    return $null
+}
+function Lp1-Check([string]$folder) {
+    # the LP1 builder's own view of a folder (kit Python + setup\lp1_check.py): layout, missing files, version
+    $py = Join-Path $Kit "python\python.exe"
+    if (-not (Test-Path $py)) {
+        if ($Detect) { return [pscustomobject]@{ error = "the kit's Python is missing ($py)"; layout = $null; missing = @() } }
+        Fail "The kit's Python is missing ($py)." "Unpack the whole kit zip again."
+    }
+    $eap = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+    $out = & $py -I -B (Join-Path $PSScriptRoot "lp1_check.py") $folder 2>&1 | Out-String
+    $ErrorActionPreference = $eap
+    try { return ($out | ConvertFrom-Json) } catch {
+        if ($Detect) { return [pscustomobject]@{ error = "checking the folder failed: $out"; layout = $null; missing = @() } }
+        Fail "Checking the Lost Planet 1 folder failed: $out" "Send us $script:LogFile."
+    }
+}
+function Lp1-Problem($c) {
+    # $c = Lp1-Check's result
+    if (-not $c) { return (Problem "Lost Planet: Extreme Condition was not found in your Steam libraries." "Click Browse and pick its folder (Steam, DVD or retail install; the one that contains nativePC).") }
+    if (-not $c.layout) {
+        if ($c.error -and $c.error -notlike "no nativePC*") { return (Problem "Checking this folder failed: $($c.error)." "Unpack the whole kit zip again; if that doesn't help, send us the setup log.") }
+        return (Problem "This folder has no Lost Planet 1 game data (nativePC\ZZPack1)." "Pick the game's main folder, the one that contains nativePC.")
+    }
+    $miss = @($c.missing)
+    if ($miss.Count) {
+        $why = if (@($miss | Where-Object { $_ -like "*LostPlanetDX10.exe" }).Count) { " LostPlanetDX10.exe is needed too: the converters read LP1's tables from it (a DX9-only copy can't be converted yet)." } else { "" }
+        return (Problem ("{0} Lost Planet 1 file(s) are missing, e.g. {1}." -f $miss.Count, (Split-Path $miss[0] -Leaf)) ("Repair or reinstall Lost Planet: Extreme Condition (Steam: Verify), or pick a complete copy.$why"))
+    }
+    return $null
+}
+function Space-Info([string]$t, [string]$lp2) {
+    # bytes: LP2 to copy (minus what a previous run copied) + 8 GB for the LP1 content (5.7 GB) and its build folder
+    $need = 0; if ($lp2 -and (Test-Path -LiteralPath $lp2)) { $need = (Get-ChildItem -LiteralPath $lp2 -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum }
+    $g = Join-Path $t "game"
+    $have = 0; if (Test-Path -LiteralPath $g) { $have = (Get-ChildItem -LiteralPath $g -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum }
+    $free = -1; $drive = [IO.Path]::GetPathRoot($t)
+    try { $free = (New-Object IO.DriveInfo $drive).AvailableFreeSpace } catch {}
+    return [pscustomobject]@{ lp2 = [double]$need; have = [double]$have; want = [double]([Math]::Max([double]0, [double]$need - [double]$have) + 8GB); free = [double]$free; drive = $drive.TrimEnd('\') }
+}
+
 # ---------------------------------------------------------------- progress
 function Load-State { if (Test-Path $script:StateFile) { return (Get-Content $script:StateFile -Raw | ConvertFrom-Json) } ; return [pscustomobject]@{} }
 function Done([string]$step) { return [bool]($script:State.PSObject.Properties.Name -contains $step -and $script:State.$step) }
@@ -227,7 +365,61 @@ function Mark([string]$step) {
     $script:State | ConvertTo-Json | Set-Content -Path $script:StateFile -Encoding UTF8
 }
 function Check-Stop([string]$before) {
-    if (Test-Path $script:StopFile) { Say "STOP file found ($script:StopFile): stopping before '$before'. Delete it and run Setup.bat to go on." "Yellow"; exit 3 }
+    if (Test-Path $script:StopFile) {
+        Say "STOP file found ($script:StopFile): stopping before '$before'. Delete it and run Setup.bat to go on." "Yellow"
+        $script:SetupStatus.state = "stopped"; Write-Status
+        exit 3
+    }
+}
+
+# ================================================================ -Detect: the folder checks as JSON (installer window)
+if ($Detect) {
+    $t = if ($Target) { Resolve-Target (Full $Target) } else { Default-Target }
+    $t = Full $t
+    $prevState = $null
+    $pj = Join-Path $t "setup\progress.json"
+    if (Test-Path $pj) { try { $prevState = Get-Content $pj -Raw | ConvertFrom-Json } catch {} }
+    $r = [ordered]@{ kit = $Kit; lp2 = $null; lp1 = $null; target = $null }
+    # Lost Planet 2: -LP2, else the previous run's choice, else Steam
+    $p2 = $LP2; $auto = $false
+    if (-not $p2 -and $prevState -and $prevState.lp2Path) { $p2 = $prevState.lp2Path }
+    if (-not $p2) { $p2 = Find-Game "LP2DX11.exe" @("Lost Planet 2"); $auto = [bool]$p2 }
+    if ($p2) { $p2 = Full $p2 }
+    $pr = Lp2-Problem $p2
+    $r.lp2 = [ordered]@{ path = $p2; found = $auto; ok = (-not $pr); problem = $pr.what; fix = $pr.fix }
+    # Lost Planet 1
+    $p1 = $LP1; $auto = $false
+    if (-not $p1 -and $prevState -and $prevState.lp1Path) { $p1 = $prevState.lp1Path }
+    if (-not $p1) { $p1 = Find-Game "LostPlanetDX10.exe" @("lost planet extreme condition", "Lost Planet Extreme Condition"); $auto = [bool]$p1 }
+    $c = $null
+    if ($p1) {
+        $p1 = Full $p1
+        if (Test-Path -LiteralPath $p1 -PathType Container) { $c = Lp1-Check $p1 }
+        else { $c = [pscustomobject]@{ layout = $null; error = "no nativePC"; missing = @() } }
+    }
+    $pr = Lp1-Problem $c
+    $root = if ($c -and $c.root) { $c.root } else { $p1 }
+    $r.lp1 = [ordered]@{ path = $root; found = $auto; ok = (-not $pr); problem = $pr.what; fix = $pr.fix;
+                         version = $(if ($c) { $c.version } else { $null }); optionalMissing = @($(if ($c) { $c.optional_missing } else { @() })) }
+    # install folder
+    $pr = Target-Problem $t
+    if (-not $pr) { $pr = Overlap-Problem $t $(if ($r.lp2.ok) { $p2 } else { $null }) }
+    if (-not $pr -and $p1 -and ((Inside $t $p1) -or (Inside $p1 $t))) { $pr = Problem "The install folder and the Lost Planet 1 folder overlap." "Pick an install folder outside $p1." }
+    $done = @()
+    if ($prevState) { foreach ($s in "copy", "unwrap", "files", "lp1", "finish") { if ($prevState.PSObject.Properties.Name -contains $s -and $prevState.$s) { $done += $s } } }
+    $sp = Space-Info $t $(if ($r.lp2.ok) { $p2 } else { $null })
+    if (-not $pr -and $r.lp2.ok -and -not ($done -contains "copy") -and $sp.free -ge 0 -and $sp.free -lt $sp.want) {
+        $pr = Problem ("Not enough free space on {0} (needs {1:N1} GB, {2:N1} GB free)." -f $sp.drive, ($sp.want / 1GB), ($sp.free / 1GB)) "Free some space or pick a folder on another drive."
+    }
+    $r.target = [ordered]@{ path = $t; ok = (-not $pr); problem = $pr.what; fix = $pr.fix; exists = (Test-Path -LiteralPath $t);
+                            resume = [bool]$prevState; done = $done;
+                            m0m1 = (Test-Path (Join-Path $t "game\lpc_build\m0m1.ready")); launcher = (Test-Path (Join-Path $t "LostPlanetCombined.exe"));
+                            lp2Bytes = $sp.lp2; haveBytes = $sp.have; needBytes = $sp.want; freeBytes = $sp.free; drive = $sp.drive;
+                            cores = [Environment]::ProcessorCount }
+    # ASCII only (\uXXXX), so any console code page carries non-English folder names intact
+    $j = [regex]::Replace(($r | ConvertTo-Json -Depth 5 -Compress), '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
+    [Console]::Out.WriteLine($j)
+    exit 0
 }
 
 # ================================================================ 0. where
@@ -235,51 +427,41 @@ Write-Host ""
 Write-Host "Lost Planet Combined - tester setup" -ForegroundColor White
 Write-Host "Builds a separate, playable copy from YOUR OWN Steam games. Your Steam folders are never changed." -ForegroundColor Gray
 if (-not $Target) {
-    $def = Join-Path (Split-Path $Kit -Parent) "LostPlanetCombined-Game"
-    $prev = Join-Path $Kit "setup\last-target.txt"
-    if (Test-Path $prev) { $def = (Get-Content $prev -Raw).Trim() }
+    $def = Default-Target
     if ($Yes -or (Use-Or-Browse "Install folder (about 25 GB; a new folder is made if needed)" $def)) { $Target = $def }
     else {
         $start = Split-Path $def -Parent
         while (-not $Target) {
             $p = Pick-Folder "Select the install folder for Lost Planet Combined (new or empty, about 25 GB free)" $start
             if (-not $p) { Fail "No install folder chosen." "Run Setup.bat again and pick (or accept) an install folder." }
-            if ($p -match '\\steamapps(\\|$)') { Say "That folder is inside a Steam library; pick one outside steamapps." "Yellow"; $start = $p; continue }
-            # a folder that already holds other things (e.g. D:\Games): put the install in a new subfolder
-            $items = @(Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue)
-            if ($items.Count -and -not (Test-Path (Join-Path $p "setup\progress.json"))) { $p = Join-Path $p "LostPlanetCombined-Game" }
-            $Target = $p
+            $pr = Target-Problem $p
+            if ($pr) { Say "$p`: $($pr.what) $($pr.fix)" "Yellow"; $start = $p; continue }
+            $Target = Resolve-Target $p
         }
     }
 }
 $Target = Full $Target
 $Game = Join-Path $Target "game"
 $SetupDir = Join-Path $Target "setup"
+$pr = Target-Problem $Target
+if ($pr) { Fail "Install folder $Target`: $($pr.what)" $pr.fix }
 New-Item -ItemType Directory -Force $SetupDir | Out-Null
+$script:SetupDirReady = $true
 Set-Content -Path (Join-Path $Kit "setup\last-target.txt") -Value $Target -ErrorAction SilentlyContinue
 $script:LogFile = Join-Path $SetupDir "setup.log"
 $script:StateFile = Join-Path $SetupDir "progress.json"
 $script:StopFile = Join-Path $SetupDir "STOP"
+$script:SetupStatus.log = $script:LogFile; $script:SetupStatus.target = $Target; $script:SetupStatus.game = $Game
 $script:State = Load-State
 if ($Redo) { $script:State.PSObject.Properties.Remove($Redo.ToLower()); $script:State | ConvertTo-Json | Set-Content $script:StateFile -Encoding UTF8 }
 Say "Kit: $Kit"
 Say "Install folder: $Target"
-if ($Target -match '\\steamapps\\') { Fail "The install folder is inside a Steam library ($Target)." "Pick a folder outside steamapps, e.g. D:\LostPlanetCombined-Game." }
 
 # ================================================================ 1. find the games
 Step 1 "find Lost Planet 2 and Lost Planet 1"
 $lp2Title = "Select your Lost Planet 2 folder (the one with LP2DX11.exe)"
 $lp1Title = "Select your Lost Planet: Extreme Condition folder (LostPlanetDX10.exe)"
 function Log-Only([string]$text) { if ($script:LogFile) { Add-Content -Path $script:LogFile -Value ("[{0}] {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $text) } }
-function Lp1-Check([string]$folder) {
-    # the LP1 builder's own view of a folder (kit Python + setup\lp1_check.py): layout, missing files, version
-    $py = Join-Path $Kit "python\python.exe"
-    if (-not (Test-Path $py)) { Fail "The kit's Python is missing ($py)." "Unpack the whole kit zip again." }
-    $ErrorActionPreference = "Continue"
-    $out = & $py -I (Join-Path $PSScriptRoot "lp1_check.py") $folder 2>&1 | Out-String
-    $ErrorActionPreference = "Stop"
-    try { return ($out | ConvertFrom-Json) } catch { Fail "Checking the Lost Planet 1 folder failed: $out" "Send us $script:LogFile." }
-}
 function Choose-LP2([string]$found) {
     if ($found) { if (Use-Or-Browse "Found Lost Planet 2 at" $found) { return $found } ; $start = $found }
     else { Say "Lost Planet 2 was not found in your Steam libraries: pick its folder in the window that opens." "Yellow"; $start = $null }
@@ -287,9 +469,8 @@ function Choose-LP2([string]$found) {
         $p = Pick-Folder $lp2Title $start
         if (-not $p) { Fail "No Lost Planet 2 folder chosen." "Install Lost Planet 2 (Steam version), or run Setup.bat again and pick its folder." }
         if (Test-Path (Join-Path $p "LP2DX11.exe")) { return $p }
-        $other = @(Get-ChildItem -LiteralPath $p -Filter "LP2*.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
-        if ($other.Count) { Say ("{0} has {1} but no LP2DX11.exe: the kit needs the DX11 Steam version of Lost Planet 2." -f $p, ($other -join ", ")) "Yellow" }
-        else { Say "LP2DX11.exe is not in $p. Pick the folder that contains LP2DX11.exe (and nativePC)." "Yellow" }
+        $pr = Lp2-Problem $p
+        Say "$p`: $($pr.what) $($pr.fix)" "Yellow"
         $start = $p
     }
 }
@@ -301,7 +482,8 @@ function Choose-LP1([string]$found) {
         if (-not $p) { Fail "No Lost Planet 1 folder chosen." "Install Lost Planet: Extreme Condition, or run Setup.bat again and pick its folder (or use -SkipLp1)." }
         $c = Lp1-Check $p
         if ($c.layout) { return $c.root }
-        Say "$p has no Lost Planet 1 game data (nativePC\ZZPack1). Pick the game's main folder, the one that contains nativePC." "Yellow"
+        $pr = Lp1-Problem $c
+        Say "$p`: $($pr.what) $($pr.fix)" "Yellow"
         $start = $p
     }
 }
@@ -315,15 +497,15 @@ if (-not $LP2) {
 }
 $LP2 = Full $LP2
 $lp2Exe = Join-Path $LP2 "LP2DX11.exe"
-if (-not (Test-Path $lp2Exe)) { Fail "LP2DX11.exe is not in $LP2." "Point setup at the Lost Planet 2 folder that contains LP2DX11.exe." }
-$st = Exe-Stamp $lp2Exe
-$lp2Date = [DateTimeOffset]::FromUnixTimeSeconds($st.Timestamp).UtcDateTime.ToString("yyyy-MM-dd")
-Log-Only ("LP2 exe {0}: stamp 0x{1:X8} ({2}), {3} bytes, SHA-256 {4}" -f $lp2Exe, $st.Timestamp, $lp2Date, (Get-Item $lp2Exe).Length, (Get-FileHash $lp2Exe -Algorithm SHA256).Hash)
-if ($st.Timestamp -ne $kTimestamp) {
-    Fail ("This Lost Planet 2 version (stamp 0x{0:X8}, {1}) isn't supported yet; the kit currently needs the Steam version (0x{2:X8}, 2010-08-03)." -f $st.Timestamp, $lp2Date, $kTimestamp) "Use the Steam version of Lost Planet 2. To help us support yours, send us $script:LogFile (it has the exe's size and hash)."
+if (Test-Path $lp2Exe) {
+    $st = Exe-Stamp $lp2Exe
+    $lp2Date = [DateTimeOffset]::FromUnixTimeSeconds($st.Timestamp).UtcDateTime.ToString("yyyy-MM-dd")
+    Log-Only ("LP2 exe {0}: stamp 0x{1:X8} ({2}), {3} bytes, SHA-256 {4}" -f $lp2Exe, $st.Timestamp, $lp2Date, (Get-Item $lp2Exe).Length, (Get-FileHash $lp2Exe -Algorithm SHA256).Hash)
 }
-if (-not (Test-Path (Join-Path $LP2 "nativePC"))) { Fail "$LP2 has no nativePC folder (the game data)." "Verify the game files in Steam (Properties > Installed Files > Verify)." }
-if ((Inside $Target $LP2) -or (Inside $LP2 $Target)) { Fail "The install folder and the Lost Planet 2 folder overlap." "Pick an install folder outside $LP2." }
+$pr = Lp2-Problem $LP2
+if ($pr) { Fail "Lost Planet 2 folder $LP2`: $($pr.what)" $pr.fix }
+$pr = Overlap-Problem $Target $LP2
+if ($pr) { Fail $pr.what $pr.fix }
 Say "Lost Planet 2: $LP2" "Green"
 
 # Lost Planet 1: the same, identified by the data the LP1 builder needs (any install: Steam, DVD, retail)
@@ -335,7 +517,7 @@ if (-not $SkipLp1) {
         if (-not $LP1) { Fail "Lost Planet: Extreme Condition was not found." "Install it, or run Setup.bat -LP1 <its folder> (or -SkipLp1)." }
     }
     $c = Lp1-Check (Full $LP1)
-    if ($c.error -and -not $c.layout) { Fail "$LP1 is not a Lost Planet 1 folder: $($c.error)." "Point setup at the Lost Planet: Extreme Condition folder that contains nativePC." }
+    if (-not $c.layout) { $pr = Lp1-Problem $c; Fail "Lost Planet 1 folder $LP1`: $($pr.what)" $pr.fix }
     $LP1 = $c.root
     Log-Only ("LP1 {0}: layout {1}, version {2}, exes: {3}" -f $LP1, $c.layout, $c.version, ($c.exes -join ", "))
     foreach ($f in $c.files.PSObject.Properties) {
@@ -362,13 +544,11 @@ Check-Stop "copy"
 Step 2 "copy Lost Planet 2 to $Game"
 if (Done "copy") { Say "already done ($($script:State.copy))" }
 else {
-    $need = (Get-ChildItem $LP2 -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
-    $have = 0; if (Test-Path $Game) { $have = (Get-ChildItem $Game -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum }
-    $drive = (Get-Item ([IO.Path]::GetPathRoot($Target))).PSDrive
-    $free = (Get-PSDrive -Name $drive.Name).Free
-    $want = $need - $have + 8GB   # + LP1 content (5.7 GB) and its build folder (0.8 GB)
-    Say ("Lost Planet 2 is {0:N1} GB; free on {1}: {2:N1} GB; this step and the LP1 step need about {3:N1} GB more." -f ($need / 1GB), $drive.Name, ($free / 1GB), ($want / 1GB))
-    if ($free -lt $want) { Fail ("Not enough free space on drive {0}: (need {1:N1} GB, free {2:N1} GB)." -f $drive.Name, ($want / 1GB), ($free / 1GB)) "Free some space or pick another install folder (-Target)." }
+    $sp = Space-Info $Target $LP2   # LP2 + 8 GB for the LP1 content (5.7 GB) and its build folder (0.8 GB)
+    $need = $sp.lp2; $free = $sp.free; $want = $sp.want
+    $script:SetupStatus.copyTotal = $need; Write-Status
+    Say ("Lost Planet 2 is {0:N1} GB; free on {1}: {2:N1} GB; this step and the LP1 step need about {3:N1} GB more." -f ($need / 1GB), $sp.drive, ($free / 1GB), ($want / 1GB))
+    if ($free -ge 0 -and $free -lt $want) { Fail ("Not enough free space on drive {0} (need {1:N1} GB, free {2:N1} GB)." -f $sp.drive, ($want / 1GB), ($free / 1GB)) "Free some space or pick another install folder." }
     New-Item -ItemType Directory -Force $Game | Out-Null
     Say "Copying (robocopy; your Steam folder is only read). This takes a few minutes..."
     & robocopy.exe $LP2 $Game /E /COPY:DAT /DCOPY:T /R:2 /W:2 /XJ /NFL /NDL /NP /NJH /MT:8 | ForEach-Object { if ($_.Trim()) { Say ("  " + $_.Trim()) } }
@@ -486,6 +666,7 @@ function Do-Finish {
         Say "shortcut 'Lost Planet Combined' on your desktop and in $Target" "Green"
     }
     Mark "finish"
+    $script:SetupStatus.play = $true; Write-Status
 }
 
 # ---------------------------------------------------------------- the LP1 builder, shown live in this window
@@ -507,22 +688,40 @@ function Tail-New($state) {
         $state[$k + "Rest"] = $lines[-1]
         if ($lines.Count -lt 2) { continue }
         foreach ($l in $lines[0..($lines.Count - 2)]) {
-            if ($l -match '\[\s*(\d+)/(\d+)\]') { $state.done = [int]$Matches[1]; $state.total = [int]$Matches[2] }
+            if ($l -match '\[\s*(\d+)/(\d+)\]') {
+                $state.done = [int]$Matches[1]; $state.total = [int]$Matches[2]
+                # minutes left from the rate seen in THIS run (a resumed run starts at k > 0)
+                if ($null -eq $state.k0) { $state.k0 = $state.done; $state.t0 = Get-Date }
+                $b = $script:SetupStatus.build; $b.done = $state.done; $b.total = $state.total; $b.line = $l.Trim()
+                $k = $state.done - $state.k0
+                if ($k -ge 3) { $b.minLeft = [int][Math]::Ceiling(((Get-Date) - $state.t0).TotalMinutes / $k * ($state.total - $state.done)) }
+                $state.dirty = $true
+            }
             Say ("  " + $l)
         }
     }
+    if ($state.dirty) { $state.dirty = $false; Write-Status }
 }
 function Run-Builder([string]$py, [string[]]$pyArgs, [string]$work) {
     $outF = Join-Path $SetupDir "build_all.out.txt"; $errF = Join-Path $SetupDir "build_all.err.txt"
     Remove-Item $outF, $errF -ErrorAction SilentlyContinue
+    # a STOP left by the last stop (passed on from setup's STOP file below) would stop this run at once
+    if (-not (Test-Path $script:StopFile)) { Remove-Item (Join-Path $work "STOP") -ErrorAction SilentlyContinue }
     $env:PYTHONUNBUFFERED = "1"
     $argLine = ($pyArgs | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join " "
     $proc = Start-Process -FilePath $py -ArgumentList $argLine -NoNewWindow -PassThru -RedirectStandardOutput $outF -RedirectStandardError $errF
     $null = $proc.Handle   # (PowerShell 5.1 forgets the exit code without this)
-    $state = @{ out = $null; err = $null; outRest = ""; errRest = ""; done = 0; total = 0 }
+    $state = @{ out = $null; err = $null; outRest = ""; errRest = ""; done = 0; total = 0; k0 = $null; t0 = $null; dirty = $false }
     $t0 = Get-Date
     $marker = Join-Path $work "m0m1.ready"
+    $workStop = Join-Path $work "STOP"
     while ($true) {
+        # setup's STOP file stops the builder too (between two entries; it exits 3)
+        if ((Test-Path $script:StopFile) -and -not (Test-Path $workStop)) {
+            Say "STOP file found: the LP1 builder finishes the entries it is running, then stops." "Yellow"
+            New-Item -ItemType Directory -Force $work | Out-Null
+            Set-Content -Path $workStop -Value "from setup's STOP file"
+        }
         foreach ($k in "out", "err") {
             $f = if ($k -eq "out") { $outF } else { $errF }
             if (-not $state[$k] -and (Test-Path $f)) { $state[$k] = [IO.File]::Open($f, "Open", "Read", "ReadWrite, Delete") }
@@ -541,6 +740,7 @@ function Run-Builder([string]$py, [string[]]$pyArgs, [string]$work) {
             Say "Start the game with the 'Lost Planet Combined' shortcut (or $(Join-Path $Target 'LostPlanetCombined.exe')). Stages still converting are greyed out." "Green"
             Say "Leave this window open, or close it and run Setup.bat later to finish." "Green"
             Say ""
+            $script:SetupStatus.m0m1 = $true; $script:SetupStatus.play = $true; Write-Status
         }
         if ($proc.HasExited) { break }
         Start-Sleep -Milliseconds 700
@@ -559,7 +759,7 @@ Check-Stop "lp1"
 Step 5 "build the LP1 content from your Lost Planet 1 files (1-2 hours; Missions 0 and 1 open as soon as they are converted)"
 $script:FinishBefore = Done "finish"
 if ($SkipLp1) { Say "skipped (-SkipLp1): only Lost Planet 2 will be playable" "Yellow" }
-elseif (Done "lp1") { Say "already done ($($script:State.lp1))" }
+elseif (Done "lp1") { Say "already done ($($script:State.lp1))"; $script:SetupStatus.m0m1 = $true; Write-Status }
 else {
     $py = Join-Path $Kit "python\python.exe"
     $tool = Join-Path $Kit ("lpc\" + $KitCfg.build.script)
@@ -571,7 +771,7 @@ else {
     Say ("Running: python " + ($pyArgs -join " "))
     $t0 = Get-Date
     $rc = Run-Builder $py $pyArgs $work
-    if ($rc -eq 3) { Say "The LP1 builder stopped on request. Run Setup.bat again to continue." "Yellow"; exit 3 }
+    if ($rc -eq 3) { Say "The LP1 builder stopped on request. Run Setup.bat again to continue." "Yellow"; $script:SetupStatus.state = "stopped"; Write-Status; exit 3 }
     if ($rc -eq 1 -and (Test-Path (Join-Path $out "stages.txt"))) {
         # some steps failed (listed above), the rest is built: playable, minus what those steps make
         Say "Some LP1 build steps failed (listed above). The game is playable; those parts are missing." "Yellow"
@@ -596,4 +796,11 @@ $launcher = Join-Path $Target "LostPlanetCombined.exe"
 Say ""
 Say "Done. Every stage is converted. Start the game with the 'Lost Planet Combined' shortcut (or $launcher)." "Green"
 Say "Game folder: $Game   (README.md in the kit: how to play, dev keys, how to send feedback)"
+$script:SetupStatus.step = "done"; $script:SetupStatus.stepNo = 7; $script:SetupStatus.play = $true
+if (-not $SkipLp1) { $script:SetupStatus.m0m1 = $true }
+if ($script:Lp1Partial) {
+    $script:SetupStatus.state = "partial"
+    $script:SetupStatus.error = [ordered]@{ what = "Some Lost Planet 1 build steps failed. The game is playable; the parts those steps make are missing."; fix = "Run setup again: it retries only the failed steps. If they fail again, send us the setup log." }
+} else { $script:SetupStatus.state = "done" }
+Write-Status
 exit 0

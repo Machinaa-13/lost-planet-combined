@@ -5,6 +5,7 @@
 
 What goes in (notes\\shell.md "Tester kit"):
   Setup.bat, README.md                       shell\\kit\\ (setup\\Setup.ps1, prepare_exe.ps1, kit.json)
+  Setup.exe                                  shell\\kit\\installer\\ (the installer window, built here by its build.bat)
   game-files\\  dinput8.dll LPC.sym LPC.types xlive.dll LPC.ini LPCNet.ini   our DLL build (dev tools on), our xlive.dll
   launcher\\    LostPlanetCombined.exe + .ini (GameDir=game) + required.txt
   python\\      python.org's embeddable Python 3.12.10 (amd64, SHA-256 checked) + numpy, Pillow from this PC's Python 3.12
@@ -39,7 +40,7 @@ BAD_EXT = {".arc", ".tex", ".mod", ".lmt", ".sbc", ".xfs", ".osf", ".wmv", ".xwb
 BAD_NAMES = {"lp2dx11.exe", "lp2dx9.exe", "lostplanetdx10.exe", "lostplanetdx9.exe", "xlive_dummy.dll", "xlive.pdb",
              "steam_api.dll", "launcher.exe", "lp2dx11.original.exe"}
 BAD_DIRS = {"nativepc", "scratch", "crumble_data", "__pycache__", "tests"}
-OK_EXE = {"python.exe", "pythonw.exe", "lostplanetcombined.exe", "steamless.exe", "steamless.cli.exe"}
+OK_EXE = {"python.exe", "pythonw.exe", "lostplanetcombined.exe", "steamless.exe", "steamless.cli.exe", "setup.exe"}
 
 
 def sha256(p):
@@ -86,6 +87,8 @@ def main():
     ap.add_argument("--dll", default=os.path.join(WORK, "dll", "build"))
     ap.add_argument("--xlive", default=os.path.join(WORK, "xlive", "build"))
     ap.add_argument("--launcher", default=os.path.join(HERE, "LostPlanetCombined.exe"))
+    ap.add_argument("--no-installer", action="store_true",
+                    help="leave Setup.exe (the installer window) out; Setup.bat stays either way")
     ap.add_argument("--python-zip", default=os.path.join(MAIN_ROOT, "work", "scratch", "kit", "dl", "python",
                                                           "python-3.12.10-embed-amd64.zip"))
     ap.add_argument("--site", default=os.path.join(os.environ.get("APPDATA", ""), "Python", "Python312", "site-packages"))
@@ -117,6 +120,12 @@ def main():
 
     # scripts, docs
     copy(os.path.join(kit, "Setup.bat"), os.path.join(out, "Setup.bat"))
+    if not a.no_installer:   # the installer window (shell\kit\installer, built with Windows' own csc.exe)
+        inst = os.path.join(kit, "installer")
+        r = subprocess.run(["cmd", "/c", os.path.join(inst, "build.bat")], capture_output=True, text=True)
+        if r.returncode != 0 or not os.path.exists(os.path.join(inst, "Setup.exe")):
+            sys.exit("installer build failed: " + r.stdout + r.stderr)
+        copy(os.path.join(inst, "Setup.exe"), os.path.join(out, "Setup.exe"))
     copy(os.path.join(kit, "README.md"), os.path.join(out, "README.md"))
     for f in ("Setup.ps1", "prepare_exe.ps1", "lp1_check.py"):
         copy(os.path.join(kit, f), os.path.join(out, "setup", f))
