@@ -156,6 +156,7 @@ bool Finite4(const float* v) { return std::isfinite(v[0]) && std::isfinite(v[1])
 
 // uOm862e::vfunc_52 0x00D56A50 (thiscall, no args, plain RET): the rock's set-up; also runs for its fragments
 // (uOm8633 / uOm8634 inherit it). Unit +0x30 position (cm), +0x40 rotation quaternion (x, y, z, w).
+extern "C" void Lp1FxTwinRockSetup(void* unit);   // Parity6 2026-12-06: lp1_fxtwin.cpp (LP1 om863300 at the set-up)
 void __fastcall hkRockSetup(BYTE* self, void* edx) {
     if (g_rockFix && Lp1StageUp()) {
         __try {
@@ -174,6 +175,7 @@ void __fastcall hkRockSetup(BYTE* self, void* edx) {
         } __except (EXCEPTION_EXECUTE_HANDLER) {}
     }
     oRockSetup(self, edx);
+    if (Lp1StageUp()) Lp1FxTwinRockSetup(self);   // LP1 0x008DE050: om863300 for a user word with 0x4000000
 }
 
 double NowS() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
