@@ -1038,6 +1038,7 @@ void Lp1MissionInstall() {
     { void Lp1AkfixInstall(); Lp1AkfixInstall(); }       // Akfix 2026-11-24: s223 tutorial Akrid entrance SE (lp1_akfix.cpp), [LP1Test] Ak09Tojo
     { void Lp1AkGlowInstall(); Lp1AkGlowInstall(); }   // Lumen11 2026-12-02: LP1's Akrid glow-map scale on LP1 stages (lp1_akglow.cpp), [LP1Test] AkridGlowLp1
     { void Lp1Ak09RunInstall(); Lp1Ak09RunInstall(); }   // Squad6 2026-11-26: s223 tutorial Akrid entrance act (lp1_ak09run.cpp), [LP1Test] Ak09EntranceAct
+    { void Lp1HitSideInstall(); Lp1HitSideInstall(); }   // Roof105 2026-12-06: LP1's same-side contact rule, Akrid volumes never touch Akrid (lp1_hitside.cpp), [LP1Test] Lp1HitSide
     { void Lp1ToughInstall(); Lp1ToughInstall(); }       // Akfix 2026-11-24: LP1 time-to-kill + co-op health per unit, LP1 stages only (lp1_tough.cpp), [LP1Test] Toughness
     { void Lp1GreenEyeInstall(); Lp1GreenEyeInstall(); }   // GreenEye 2026-11-28: Green Eye break effects / SE / glow / shapes (lp1_greeneye.cpp), [LP1Test] GreenEyeFx / GreenEyeSe / GreenEyeGlow / GreenEyeShapes
     { void Lp1TengInstall(); Lp1TengInstall(); }         // Thermal: THERMAL ENERGY host rule, LP1 drain / heal / empty gauge (lp1_teng.cpp), [Rules] ThermalEnergy

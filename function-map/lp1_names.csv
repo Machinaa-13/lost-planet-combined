@@ -1205,3 +1205,12 @@ address,kind,namespace,name,confidence,evidence
 0x00950CE0,function,uIdCockpit00,drawBossGauge,high,"HudFeel 2026-12-02: boss gauge per frame: hidden unless +0x70F9 == 1 and +0x71FC = unit; bar = life +0x1218 / max +0x1214, damage trail drains 1 px per frame scale, +-4 px shake while +0x71F8 > 0; clears the registration (called from vfunc_17)"
 0x007039F0,function,uCharacter,registerBossGauge,high,"HudFeel 2026-12-02: if vtable +0x4C0 (isBoss) == 1 and +0x2C0 == 0: local player's cockpit +0x70F9 = 1, +0x71FC = this; called 12x from uCharacter::vfunc_43"
 0x00951280,function,uIdCockpit00,bossGaugeHit,high,"HudFeel 2026-12-02: damage > 50 -> +0x71F8 = 20.0 (gauge shake frames); callers 0x006ED580, 0x00703A40"
+0x009B5490,function,sHit,pairTest,high,Roof105 2026-12-06: may two hit nodes touch? asks both nodes' side (0x009B4510); attacker node flags (+0x60) lack 0x2 and sides equal -> side 1 same root owner (0x009B4570) / side 3 same kind (0x009B4660) = no contact
+0x009B4510,function,sHit,nodeSide,high,"Roof105: a hit node's side = its owner's team (uCharacter +0xD86, uShellEffect +0x130 copied from the creating unit)"
+0x009B4570,function,sHit,sameRootOwner,high,Roof105: side-1 rule: both nodes' root owners equal -> no contact
+0x009B4660,function,sHit,sameSideKind,high,"Roof105: side-3 rule: root owners' kinds (0x007046E0) equal, or a human (1) and a VS (2) -> no contact"
+0x007046E0,function,uCharacter,getKind,high,"Roof105: unit kind for the side-3 rule: category +0xB85; Akrid models 0x12 / 0x20 / 0x21 / 0x30 -> 2 (VS), 0x31 -> 6"
+0x009B3B10,function,sHit,dispatchContact,medium,Roof105: hit dispatch per accepted node pair (calls the receive slots)
+0x009B5AA0,function,sHit,contactLoop,medium,"Roof105: walks node pairs, pair test 0x009B5490 before each contact"
+0x009B35C0,function,sHit,acceptContact,medium,Roof105: records an accepted contact pair
+0x00916970,function,uShellEffectA3,vfunc_39_spawnFollowUp,medium,Roof105: spawns the follow-up volume (data 0x00CB6728) and copies its side +0x130 into it
