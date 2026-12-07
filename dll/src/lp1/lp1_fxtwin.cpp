@@ -136,6 +136,9 @@ bool g_rulesRead = false, g_resLoaded = false;
 int g_on = 1;
 int g_offSteps = 1;   // [LP1Test] FxOffscreenSteps (below)
 float g_footRange = 2500.f;   // [LP1Test] FxFootRange (Fx4, below; 0 = LP2's)
+int g_parentFix = 1;   // [LP1Test] FxParentFix (Fx5: SpawnOn writes the whole mParentNo)
+int g_footLP1 = 1;   // [LP1Test] FxFootLP1 (Fx5: LP1's foot rule, hk236)
+float g_footSettle = 0.1f;   // [LP1Test] FxFootSettle (s)
 extern int g_offMask;
 std::string g_stage;
 DWORD g_mainThread = 0;
@@ -149,6 +152,11 @@ void ReadIni() {
     GetPrivateProfileStringW(L"LP1Test", L"FxOffscreenStepsMask", L"0x800", mb, 32, ini.c_str());
     g_offMask = (int)wcstol(mb, nullptr, 0) & 0x4800;
     g_footRange = (float)GetPrivateProfileIntW(L"LP1Test", L"FxFootRange", 2500, ini.c_str());
+    g_footLP1 = GetPrivateProfileIntW(L"LP1Test", L"FxFootLP1", 1, ini.c_str());   // Fx5: LP1's foot rule (hk236)
+    g_parentFix = GetPrivateProfileIntW(L"LP1Test", L"FxParentFix", 1, ini.c_str());   // Fx5: breath on the head joint
+    wchar_t sb[32] = {};
+    GetPrivateProfileStringW(L"LP1Test", L"FxFootSettle", L"0.1", sb, 32, ini.c_str());
+    g_footSettle = (float)_wtof(sb);
 }
 void ReadRules() {
     g_rules.clear();
@@ -250,6 +258,10 @@ void Keep(void* fx, u8* parent) {
 void* SpawnOn(const std::string& efl, u8* parent, int joint) {
     if (!g_resLoaded) { g_resLoaded = true; Lp1FxLoadResList("lpc\\fx\\twin\\twin_fx.txt"); }
     void* fx = Lp1FxSpawnOn(efl.c_str(), parent, joint);
+    // Fx5: uCoord mParentNo (+0x28) is an s32 and a new effect unit has -1 there; Lp1FxSpawnOn writes only its low byte,
+    // so joint 11 became 0xFFFFFF0B (-245) and LP2 put the puff at the unit's origin = your feet (Chris 2026-12-06: "the
+    // snow breath ... is under his legs"). Joint 0 stays as it was (the unit itself, what the joint-0 callers expect).
+    if (fx && joint > 0 && g_parentFix > 0) Wr((u8*)fx + 0x28, (int32_t)joint);
     Own(fx);
     Keep(fx, parent);
     return fx;
@@ -373,7 +385,7 @@ bool HeldByYou(u8* weapon) {
 // (lp1_fx's caches and LP2's VFR create are used from the mission frame only), so a request on another thread is
 // queued (LiveUnit owner / parent) and made at the next mission frame (<= one frame later; LP2's is not made).
 bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int joint, unsigned idx);
-struct Pending { int rule = -1, foot = -1, dust = -1, contact = -1; unsigned idx = 0; float pos[3] = {}, dir[3] = {0, 0, 1}; int joint = -1; LiveUnit owner, parent; bool hasParent = false; double t = 0; };
+struct Pending { int rule = -1, foot = -1, footLP1 = 0, dust = -1, contact = -1; float down = 0; unsigned idx = 0; float pos[3] = {}, dir[3] = {0, 0, 1}; int joint = -1; LiveUnit owner, parent; bool hasParent = false; double t = 0; };
 std::vector<Pending> g_pending;
 SRWLOCK g_pendLock = SRWLOCK_INIT;
 volatile LONG g_queued = 0, g_queueLost = 0;
@@ -527,6 +539,193 @@ constexpr int kSlotFoot = 0x530;
 std::map<DWORD, FootSe_t> g_footOrig;
 std::map<DWORD, int> g_footRule;   // vtable -> g_feet index (-1 none)
 volatile LONG g_footCalls = 0;
+// Fx5 (test): every foot contact of a class with a foot line by joint / act / camera distance (door fxtwin feetlog)
+bool g_footLogOn = false;   // door fxtwin feetlog on
+thread_local bool t_in236 = false;   // inside uCharacterBase::vfunc_236 (LP1 footContacts' twin)
+std::map<std::string, unsigned> g_footLog;
+SRWLOCK g_footLogLock = SRWLOCK_INIT;
+std::vector<std::string> g_footSeq;   // Fx5 test: foot transitions in order
+std::map<uint64_t, double> g_footLast;   // (unit, joint) -> last transition time (door clock)
+bool CameraPoint(float c[3]) {   // [0x01852070] +0x50 -> uCamera, mCameraPos +0x40
+    u8* a = nullptr; u8* cam = nullptr;
+    return Rd((void*)0x01852070, &a) && Plausible(a) && Rd(a + 0x50, &cam) && Plausible(cam) && Rd(cam + 0x40, &c[0]) && Rd(cam + 0x44, &c[1]) && Rd(cam + 0x48, &c[2]);
+}
+void FootLog(u8* self, int joint, const float* pos) {
+    unsigned short act = 0;
+    Rd(self + 0xB78, &act);
+    float c[3], p[3];
+    int d = -1;
+    if (pos && CameraPoint(c) && Rd(pos, &p[0]) && Rd(pos + 1, &p[1]) && Rd(pos + 2, &p[2]))
+        d = (int)(sqrtf((p[0] - c[0]) * (p[0] - c[0]) + (p[1] - c[1]) * (p[1] - c[1]) + (p[2] - c[2]) * (p[2] - c[2])) / 500.f) * 5;
+    uint32_t st = 0;
+    Rd(self + 0xCC0, &st);   // uCharacterBase mStatus (LP1 +0xBEC; bit 13 = LP1's Akrid foot gate)
+    char k[160];
+    _snprintf_s(k, _TRUNCATE, "%s j%d a%d,%d d%d s%d %s", ClassOf(self), joint, act & 0xFF, act >> 8, d, (st >> 13) & 1, t_in236 ? "fc" : "other");
+    AcquireSRWLockExclusive(&g_footLogLock);
+    g_footLog[k]++;
+    ReleaseSRWLockExclusive(&g_footLogLock);
+}
+// ---- Fx5: LP1's foot rule for an Akrid with a foot line. LP2's uCharacterBase::vfunc_236 0x009D2FD0 is LP1's
+// uCharacter::footContacts 0x00715A80 (same event list: count +0x19EC, joints +0x19F0, the joint flags stored at the IK
+// callback +0x1A08; joints +0x254 by the id map +0x258, 0x90 each, flags +4, world translation +0x80), but:
+//  - LP2's "down" bit (joint +4 bit 2, set by the IK callback uCharacterBase::vfunc_22 0x009C51E0 against the waist
+//    plane) flickers: uModel::vfunc_14 0x004EAE60 moves mWaistAdjust +0x278 by mWaistAdjustSpeed (2) per frame toward a
+//    target from mBasePlane, and at LP2's ~70 fps the target swaps every frame (7.3 <-> 9.3 cm), so a foot near the plane
+//    lands / lifts every frame. Real LP1 (lp1_foottrace, the mound uAk00 70 s): 52 / 71 landings, 2 of them down for
+//    < 0.1 s; ours: 184..271 landings, about 60 % of them down < 0.1 s. A transition counts here only after the new
+//    state held [LP1Test] FxFootSettle seconds (0.1: LP1's own transitions keep 65 of 71; ours 77 of 272).
+//  - LP1 plants on a landing only when its ray hits (0x0070FB00: 50 up, 15 + heel x 1.25 + 1 down; LP2 asks 150) and
+//    makes the same set on a lift when the floor's raw material is 0 (0x00702660); LP2 has no lift branch.
+// So with [LP1Test] FxFootLP1=1 (default) the unit's slot-332 contacts make nothing (hkFoot) and the confirmed
+// transitions make LP1's plant / lift puff on our LP1 floor (FootLP1Now). The test log (door fxtwin feetlog on) counts
+// the raw transitions too.
+using V236_t = void(__fastcall*)(u8* self, void* edx);
+V236_t o236 = nullptr;
+thread_local bool t_rule236 = false;   // inside vfunc_236 of a unit under LP1's foot rule: hkFoot makes nothing
+struct FootRec { bool S = false, raw = false; double rawT = 0; float pos[3] = {}; };
+std::map<uint64_t, FootRec> g_footRec;   // (unit << 8) | joint
+SRWLOCK g_footRecLock = SRWLOCK_INIT;
+volatile LONG g_ftRaw = 0, g_ftLand = 0, g_ftLift = 0, g_ftMiss = 0, g_ftNot0 = 0;
+bool VertHit(const float* q, float up, float down, float hit[3], int* mat) {   // our LP1 floor, straight down
+    const Floor& F = g_floor;
+    if (!F.nx) return false;
+    int gx = (int)floorf((q[0] - F.x0) / F.cell), gz = (int)floorf((q[2] - F.z0) / F.cell);
+    float top = q[1] + up, bot = q[1] - down, best = -1e30f;
+    int m = -1;
+    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+        int x = gx + dx, z = gz + dz;
+        if (x < 0 || z < 0 || x >= (int)F.nx || z >= (int)F.nz) continue;
+        size_t k = (size_t)z * F.nx + x;
+        for (uint32_t i = F.start[k]; i < F.start[k + 1]; i++) {
+            const uint32_t* t = &F.t[(size_t)F.ref[i] * 4];
+            const float* A = &F.v[(size_t)t[0] * 3]; const float* B = &F.v[(size_t)t[1] * 3]; const float* C = &F.v[(size_t)t[2] * 3];
+            float d = (B[2] - C[2]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[2] - C[2]);
+            if (fabsf(d) < 1e-6f) continue;   // a wall
+            float l1 = ((B[2] - C[2]) * (q[0] - C[0]) + (C[0] - B[0]) * (q[2] - C[2])) / d;
+            float l2 = ((C[2] - A[2]) * (q[0] - C[0]) + (A[0] - C[0]) * (q[2] - C[2])) / d;
+            float l3 = 1.f - l1 - l2;
+            if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
+            float y = l1 * A[1] + l2 * B[1] + l3 * C[1];
+            if (y <= top && y >= bot && y > best) { best = y; m = (int)(t[3] & 0xFF); }
+        }
+    }
+    if (m < 0) return false;
+    hit[0] = q[0]; hit[1] = best; hit[2] = q[2];
+    *mat = m;
+    return true;
+}
+void FootLP1Now(int fi, u8* self, const float foot[3], bool lift, float down) {
+    float hit[3];
+    int m = -1;
+    bool ok = VertHit(foot, 50.f, down, hit, &m);
+    if (g_footLogOn) {   // test log: the floor's material / how far below the foot it is
+        float h2[3]; int m2 = -1;
+        char k[64];
+        if (VertHit(foot, 300.f, 1000.f, h2, &m2)) _snprintf_s(k, _TRUNCATE, "M %s m%d dy%d", lift ? "lift" : "land", m2, (int)floorf((foot[1] - h2[1]) / 25.f) * 25);
+        else _snprintf_s(k, _TRUNCATE, "M %s nofloor", lift ? "lift" : "land");
+        AcquireSRWLockExclusive(&g_footLogLock); g_footLog[k]++; ReleaseSRWLockExclusive(&g_footLogLock);
+    }
+    if (!ok) { InterlockedIncrement(&g_ftMiss); return; }
+    if (lift && m != 0) { InterlockedIncrement(&g_ftNot0); return; }   // LP1 0x00702660: raw material 0 only
+    FootNow(fi, self, hit);
+}
+void __fastcall hk236(u8* self, void* edx) {
+    DWORD vt = 0;
+    int fi = -1;
+    if (Rd(self, &vt)) { auto it = g_footRule.find(vt); if (it != g_footRule.end()) fi = it->second; }
+    struct Ev { uint32_t j; bool st, now; float pos[3]; };
+    Ev ev[6];
+    uint32_t n = 0;
+    if (fi >= 0) {
+        uint32_t c = 0; u8* remap = nullptr; u8* J = nullptr;
+        if (Rd(self + 0x19EC, &c) && c > 0 && c <= 6 && Rd(self + 0x258, &remap) && Rd(self + 0x254, &J) && remap && J)
+            for (uint32_t i = 0; i < c; i++) {
+                uint32_t j = 0, st = 0; u8 idx = 0xFF, now = 0;
+                if (!Rd(self + 0x19F0 + 4 * i, &j) || !Rd(self + 0x1A08 + 4 * i, &st) || !Rd(remap + (j & 0xFF), &idx) || idx == 0xFF || !Rd(J + idx * 0x90 + 4, &now)) continue;
+                Ev& e = ev[n];
+                e.j = j & 0xFF; e.st = (st & 2) != 0; e.now = (now & 2) != 0;
+                if (!Rd(J + idx * 0x90 + 0x80, &e.pos[0]) || !Rd(J + idx * 0x90 + 0x84, &e.pos[1]) || !Rd(J + idx * 0x90 + 0x88, &e.pos[2])) continue;
+                n++;
+            }
+    }
+    bool rule = g_footLP1 > 0 && g_on > 0 && !g_stage.empty() && fi >= 0 && fi < (int)g_feet.size();
+    t_in236 = true; t_rule236 = rule;
+    o236(self, edx);
+    t_in236 = false; t_rule236 = false;
+    if (fi < 0) return;
+    uint32_t left = 1;
+    bool done = n > 0 && Rd(self + 0x19EC, &left) && left == 0;   // LP2's range / jump gates passed: the events were used
+    double t = door::Now();
+    if (g_footLogOn && done) {
+        AcquireSRWLockExclusive(&g_footLogLock);
+        for (uint32_t i = 0; i < n; i++) {
+            if (ev[i].st == ev[i].now) continue;
+            char k[96];
+            _snprintf_s(k, _TRUNCATE, "T %s j%u %s", ClassOf(self), ev[i].j, ev[i].now ? "land" : "lift");
+            g_footLog[k]++;
+            uint64_t key = ((uint64_t)(uintptr_t)self << 8) | ev[i].j;
+            auto lt = g_footLast.find(key);
+            if (lt != g_footLast.end()) {
+                double dt = t - lt->second;
+                const char* bin = dt < 0.1 ? "<0.1" : dt < 0.25 ? "<0.25" : dt < 0.5 ? "<0.5" : dt < 1 ? "<1" : dt < 2 ? "<2" : ">=2";
+                _snprintf_s(k, _TRUNCATE, "D %s %s_after %s", ClassOf(self), ev[i].now ? "land" : "lift", bin);
+                g_footLog[k]++;
+            }
+            g_footLast[key] = t;
+            if (g_footSeq.size() < 6000) {   // (time, unit, joint, L/l, foot y - unit y, mWaistAdjust)
+                float uy = 0, wa = 0;
+                Rd(self + 0x34, &uy); Rd(self + 0x278, &wa);
+                _snprintf_s(k, _TRUNCATE, "%.3f %p %u %s %.1f %.1f", t, self, ev[i].j, ev[i].now ? "L" : "l", ev[i].pos[1] - uy, wa);
+                g_footSeq.push_back(k);
+            }
+        }
+        ReleaseSRWLockExclusive(&g_footLogLock);
+    }
+    if (!rule) return;
+    struct Out { bool lift; float pos[3]; };
+    Out out[8];
+    int no = 0;
+    uint64_t base = (uint64_t)(uintptr_t)self << 8;
+    AcquireSRWLockExclusive(&g_footRecLock);
+    if (done)
+        for (uint32_t i = 0; i < n; i++) {
+            auto ins = g_footRec.try_emplace(base | ev[i].j);
+            FootRec& r = ins.first->second;
+            if (ins.second) { r.S = r.raw = ev[i].st; r.rawT = t; }
+            if (ev[i].now != r.raw) { r.raw = ev[i].now; r.rawT = t; for (int k = 0; k < 3; k++) r.pos[k] = ev[i].pos[k]; InterlockedIncrement(&g_ftRaw); }
+        }
+    for (auto it = g_footRec.lower_bound(base); it != g_footRec.end() && (it->first >> 8) == (uint64_t)(uintptr_t)self; ++it) {
+        FootRec& r = it->second;
+        if (r.raw == r.S || t - r.rawT < g_footSettle) continue;
+        r.S = r.raw;
+        if (no >= 8) continue;
+        out[no].lift = !r.S;
+        for (int k = 0; k < 3; k++) out[no].pos[k] = r.pos[k];
+        // a landing: the foot where it is now (settled); LP2's raw landing comes while the foot is still coming down
+        // (the waist plane swaps every frame), ~25 cm higher than LP1's at its landing frame
+        u8* remap = nullptr; u8* J = nullptr; u8 idx = 0xFF;
+        if (r.S && Rd(self + 0x258, &remap) && Rd(self + 0x254, &J) && remap && J && Rd(remap + (it->first & 0xFF), &idx) && idx != 0xFF) {
+            float q[3];
+            if (Rd(J + idx * 0x90 + 0x80, &q[0]) && Rd(J + idx * 0x90 + 0x84, &q[1]) && Rd(J + idx * 0x90 + 0x88, &q[2]))
+                for (int k = 0; k < 3; k++) out[no].pos[k] = q[k];
+        }
+        no++;
+    }
+    ReleaseSRWLockExclusive(&g_footRecLock);
+    if (!no) return;
+    float heel = 0;
+    Rd(self + 0x28C, &heel);   // uModel mHeelHeight (LP1 +0x30C): LP1's ray reaches 15 + heel x 1.25 + 1 below the foot
+    float down = 15.f + heel * 1.25f + 1.f;
+    for (int i = 0; i < no; i++) {
+        InterlockedIncrement(out[i].lift ? &g_ftLift : &g_ftLand);
+        if (GetCurrentThreadId() == g_mainThread) { FootLP1Now(fi, self, out[i].pos, out[i].lift, down); continue; }
+        Pending q;
+        q.foot = fi; q.footLP1 = out[i].lift ? 2 : 1; q.down = down; q.t = door::Now();
+        for (int k = 0; k < 3; k++) q.pos[k] = out[i].pos[k];
+        q.owner.set(self);
+        Enqueue(q);
+    }
+}
 void __fastcall hkFoot(u8* self, void* edx, const float* pos, int joint, int material) {
     DWORD vt = 0;
     FootSe_t orig = nullptr;
@@ -537,6 +736,8 @@ void __fastcall hkFoot(u8* self, void* edx, const float* pos, int joint, int mat
     }
     if (orig) orig(self, edx, pos, joint, material);
     InterlockedIncrement(&g_footCalls);
+    if (g_footLogOn && fi >= 0) FootLog(self, joint, pos);
+    if (t_rule236) return;   // Fx5: LP1's foot rule makes this unit's plants (hk236)
     if (g_on <= 0 || g_stage.empty() || fi < 0 || fi >= (int)g_feet.size() || !pos) return;
     float p[3], u[3];
     if (!Rd(pos, &p[0]) || !Rd(pos + 1, &p[1]) || !Rd(pos + 2, &p[2])) return;
@@ -676,10 +877,16 @@ void OffscreenSteps(bool on) {
     u8 to = on ? (u8)((g_offMask >> 8) & 0x48) : 0x48;
     if (to == g_offByte) { g_offPatched = to != 0x48; return; }
     bool a = PatchByte(0x009D206B, to), b = a && PatchByte(0x009D2070, to);
+    // Fx5: the IK callback uCharacterBase::vfunc_22 0x009C51E0 (every Akrid's and human's, uAk13 aside) records the
+    // foot events only under the same test (AND / CMP EAX, 0x4800 at 0x009C5204 / 0x009C5209): with vfunc_51's alone
+    // an off-view unit ran the foot test on an empty event list. Same mask here.
+    bool c = b && PatchByte(0x009C5206, to), d = c && PatchByte(0x009C520B, to);
+    if (c && !d) PatchByte(0x009C5206, g_offByte);
+    if (b && !d) { PatchByte(0x009D206B, g_offByte); PatchByte(0x009D2070, g_offByte); }
     if (a && !b) PatchByte(0x009D206B, g_offByte);
-    if (a && b) g_offByte = to;
+    if (a && b && d) g_offByte = to;
     g_offPatched = g_offByte != 0x48;
-    Log("lp1 fxtwin: steps of off-screen units %s (uCharacterBase::vfunc_51 mask 0x%X)", g_offPatched ? "on" : "off", (unsigned)g_offByte << 8);
+    Log("lp1 fxtwin: steps of off-screen units %s (uCharacterBase::vfunc_51 / vfunc_22 mask 0x%X)", g_offPatched ? "on" : "off", (unsigned)g_offByte << 8);
 }
 
 void OnLoad(const char* stage) {
@@ -690,6 +897,7 @@ void OnLoad(const char* stage) {
     g_files.clear();
     OffscreenSteps(g_offSteps > 0);
     bool fl = LoadFloor(g_stage);
+    AcquireSRWLockExclusive(&g_footRecLock); g_footRec.clear(); ReleaseSRWLockExclusive(&g_footRecLock);
     g_resLoaded = false;   // lp1_fx keeps loaded res lists; this only re-asks once per stage
     for (Rule& r : g_rules) {
         r.hits = r.fails = r.none = 0;
@@ -754,7 +962,28 @@ bool LifeOf(u8* u, float* out) {   // 0x009B6F80 (lp1_squad's GetLife), thiscall
     __try { *out = ((GetLife_t)0x009B6F80)(u); return true; }
     __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_fxtwin.cpp LifeOf")) { return false; }
 }
+LiveUnit g_breathFx;   // Fx5: the last breath puff, measured a few frames after its spawn (door fxtwin: breath_last)
+int g_breathAge = -1;
+float g_breathLast[9] = {};   // the puff's world position (mWmat +0xD0), the head joint's, the unit's
+int g_breathParentNo = 0;
+bool JointWorld(u8* u, int id, float out[3]) {   // a joint by its ID (id map +0x258 -> joints +0x254, 0x90 each)
+    u8* remap = nullptr; u8* J = nullptr; u8 idx = 0xFF;
+    return Rd(u + 0x258, &remap) && Rd(u + 0x254, &J) && remap && J && id >= 0 && id < 256 && Rd(remap + id, &idx) && idx != 0xFF &&
+           Rd(J + idx * 0x90 + 0x80, &out[0]) && Rd(J + idx * 0x90 + 0x84, &out[1]) && Rd(J + idx * 0x90 + 0x88, &out[2]);
+}
+void BreathMeasure() {
+    if (g_breathAge < 0 || ++g_breathAge < 3) return;
+    g_breathAge = -1;
+    u8* fx = g_breathFx.getQuick();
+    u8* me = (u8*)Lp1MissionPlayer();
+    if (!fx || !me || g_breath.empty()) return;
+    Rd(fx + 0x28, &g_breathParentNo);
+    Rd(fx + 0xD0, &g_breathLast[0]); Rd(fx + 0xD4, &g_breathLast[1]); Rd(fx + 0xD8, &g_breathLast[2]);
+    JointWorld(me, g_breath[0].joint, &g_breathLast[3]);
+    Rd(me + 0x30, &g_breathLast[6]); Rd(me + 0x34, &g_breathLast[7]); Rd(me + 0x38, &g_breathLast[8]);
+}
 void BreathFrame(float dt) {
+    BreathMeasure();
     if (g_breath.empty() || g_on <= 0) return;
     g_breathT += dt * 30.f;
     Breath& b = g_breath[0];
@@ -767,7 +996,7 @@ void BreathFrame(float dt) {
     if (!LifeOf(me, &life) || !(life > 0.f)) return;
     std::string e = WithGroup(kTwinDir + b.lp1, b.g);
     if (!EflThere(e)) return;
-    if (SpawnOn(e, me, b.joint)) b.n++; else b.fails++;
+    if (void* fx = SpawnOn(e, me, b.joint)) { b.n++; g_breathFx.set(fx); g_breathAge = 0; } else b.fails++;
 }
 
 void Drain() {
@@ -780,7 +1009,10 @@ void Drain() {
         if (now - p.t > 0.5) { InterlockedIncrement(&g_queueLost); continue; }   // the mission frame was paused (dead, teleport)
         u8* owner = p.owner.getQuick();
         if (!owner) continue;
-        if (p.foot >= 0) { if (p.foot < (int)g_feet.size()) FootNow(p.foot, owner, p.pos); continue; }
+        if (p.foot >= 0) {
+            if (p.foot < (int)g_feet.size()) { if (p.footLP1) FootLP1Now(p.foot, owner, p.pos, p.footLP1 == 2, p.down); else FootNow(p.foot, owner, p.pos); }
+            continue;
+        }
         if (p.dust >= 0) { DustNow(p.dust, owner, p.pos); continue; }
         if (p.contact >= 0) { if (p.contact < (int)g_contacts.size()) ContactNow(p.contact, owner, p.pos); continue; }
         if (p.rule < 0 || p.rule >= (int)g_rules.size()) continue;
@@ -811,6 +1043,7 @@ void Lp1FxTwinInstall() {
     bool ok = HookCode((void*)kReq, (void*)hkReq, (void**)&oReq, "LP2 effect request 0x00843C40 (LP1 unit / weapon effects, Fx3)");
     bool cd = HookCode((void*)kContact, (void*)hkContactDust, (void**)&oContact, "uAk15::vfunc_470 0x00A6F7D0 (Akrid contact dust: LP1 ak1502 for uAk40, Fx4)");
     if (!cd) Log("lp1 fxtwin: contact dust NOT hooked");
+    HookCode((void*)0x009D2FD0, (void*)hk236, (void**)&o236, "uCharacterBase::vfunc_236 0x009D2FD0 (foot contacts: LP1's foot rule, Fx5)");
     bool sh = HookCode((void*)kShellHitScene, (void*)hkShellHitScene, (void**)&oShellHitScene, "uShell00::vfunc_94 0x00DEC8A0 (shell hits the scene: LP1 sh0003 by material, Fx4)");
     Log("lp1 fxtwin: %s, scene hits %s ([LP1Test] FxTwin=%d)", ok ? "hooked" : "NOT hooked", sh ? "hooked" : "NOT hooked", g_on);
 }
@@ -855,6 +1088,40 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
         }
         j["census"] = a;
         return j;
+    } else if (sub == "joints") {   // Fx5: your character's joints: index, id (by the id map +0x258), height above the unit
+        u8* me = (u8*)Lp1MissionPlayer();
+        u8* remap = nullptr; u8* J = nullptr; uint32_t nj = 0;
+        Json a = Json::Array();
+        float uy = 0;
+        if (me && Rd(me + 0x258, &remap) && Rd(me + 0x254, &J) && remap && J && Rd(me + 0x34, &uy)) {
+            Rd(me + 0x250, &nj);
+            j["count_250"] = (double)nj;
+            for (int id = 0; id < 256; id++) {
+                u8 idx = 0xFF;
+                if (!Rd(remap + id, &idx) || idx == 0xFF) continue;
+                float p[3];
+                if (!Rd(J + idx * 0x90 + 0x80, &p[0]) || !Rd(J + idx * 0x90 + 0x84, &p[1]) || !Rd(J + idx * 0x90 + 0x88, &p[2])) continue;
+                u8 b6 = 0; Rd(J + idx * 0x90 + 6, &b6);
+                u8 b7 = 0; Rd(J + idx * 0x90 + 7, &b7);
+                char s[96];
+                _snprintf_s(s, _TRUNCATE, "id %d idx %d (+6 %d +7 %d) dy %.1f", id, idx, b6, b7, p[1] - uy);
+                a.push(Json(std::string(s)));
+            }
+        }
+        j["joints"] = a;
+    } else if (sub == "feetlog") {   // Fx5: foot contacts by class / joint / act / camera distance (m, 5 m bins)
+        bool reset = args.size() > 1 && door::Lower(args[1]) == "reset";
+        if (args.size() > 1 && (door::Lower(args[1]) == "on" || door::Lower(args[1]) == "off")) g_footLogOn = door::Lower(args[1]) == "on";
+        Json a = Json::Object();
+        AcquireSRWLockExclusive(&g_footLogLock);
+        for (auto& kv : g_footLog) a[kv.first] = (double)kv.second;
+        Json sq = Json::Array();
+        for (auto& s : g_footSeq) sq.push(Json(s));
+        if (reset) { g_footLog.clear(); g_footSeq.clear(); g_footLast.clear(); }
+        ReleaseSRWLockExclusive(&g_footLogLock);
+        j["feetlog"] = a;
+        j["seq"] = sq;
+        return j;
     } else if (sub == "test" && args.size() > 1) {
         void* me = Lp1MissionPlayer();
         float p[3] = {};
@@ -896,7 +1163,7 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
     }
     j["contact_fired"] = (double)g_contactCalls;
     j["foot_range"] = (double)g_footRange; j["foot_ranged"] = (double)g_footRanged;
-    j["feet"] = fs; j["dust_contacts"] = (double)g_dustSeen; j["dust"] = (double)g_dust; j["dust_none"] = (double)g_dustNone; j["rock_setups"] = (double)g_rockSetups; j["rock_fx"] = (double)g_rockFx; j["offscreen_steps"] = g_offPatched; j["offscreen_mask"] = (double)((unsigned)g_offByte << 8); j["foot_calls"] = (double)g_footCalls; j["foot_vtables"] = (double)g_footOrig.size();
+    j["feet"] = fs; j["dust_contacts"] = (double)g_dustSeen; j["dust"] = (double)g_dust; j["dust_none"] = (double)g_dustNone; j["rock_setups"] = (double)g_rockSetups; j["rock_fx"] = (double)g_rockFx; j["offscreen_steps"] = g_offPatched; j["offscreen_mask"] = (double)((unsigned)g_offByte << 8); j["foot_calls"] = (double)g_footCalls; { Json bl = Json::Array(); for (float v : g_breathLast) bl.push(Json((double)v)); j["breath_last"] = bl; j["breath_parent_no"] = (double)g_breathParentNo; j["parent_fix"] = g_parentFix > 0; } j["foot_lp1"] = g_footLP1 > 0; j["foot_settle"] = (double)g_footSettle; j["foot_raw"] = (double)g_ftRaw; j["foot_lands"] = (double)g_ftLand; j["foot_lifts"] = (double)g_ftLift; j["foot_ray_miss"] = (double)g_ftMiss; j["foot_lift_not0"] = (double)g_ftNot0; j["foot_vtables"] = (double)g_footOrig.size();
     return j;
 }
 }  // namespace door
