@@ -458,7 +458,23 @@ def fx_key(p):
     for _ in range(2):
         for rx in FX_STRIP:
             b = rx.sub("", b)
+    # Parity6 2026-12-06: ours' converted sets saved under our own names get LP1's set name back, so they are counted
+    # against LP1's creates instead of showing as "LP1 never" + "ours never" (lp1_effects.py UNIT_KINDS / UNIT_SETS,
+    # lp1_ak10_fx.py MOVES)
+    folder = "\\".join(x.lower() for x in parts[:-1])
+    if folder.endswith("fx\\unit"):
+        m = re.match(r"(foot|squad|jump|land|roll|down|printsq|print)(_(l|r|snow|deepsnow))?$", b)
+        if m:
+            return FX_UNIT_ALIAS[m.group(1)]
+    elif folder.endswith("fx\\ak10\\moves") and b in FX_AK10_ALIAS:
+        return FX_AK10_ALIAS[b]
     return b
+
+
+FX_UNIT_ALIAS = {"foot": "hm__00", "squad": "hm__50", "jump": "hm__01", "land": "hm__02", "roll": "hm__05",
+                 "down": "hm__03", "print": "hm__10", "printsq": "hm__51"}
+FX_AK10_ALIAS = {"stomp": "ak1022", "rear": "ak1024", "foot": "ak1001", "muzzle": "ak1009", "beam4": "ak1010",
+                 "beam5": "ak1010", "beamhit": "ak1010"}
 
 
 def fx_family(key):
