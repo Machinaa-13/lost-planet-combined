@@ -519,33 +519,33 @@
   ],
   "inside": [
    [
-    0.00392,
-    0.01023,
-    0.0549,
-    0.18824,
-    0.47686,
-    0.8634,
-    1.0,
+    0.0,
+    0.01495,
+    0.05414,
+    0.16596,
+    0.36356,
+    0.65949,
+    0.95436,
     1.0
    ],
    [
-    0.00784,
-    0.02824,
-    0.09804,
-    0.26667,
-    0.52667,
-    0.91065,
-    1.0,
+    0.0,
+    0.03236,
+    0.09607,
+    0.23742,
+    0.44676,
+    0.71895,
+    0.96131,
     1.0
    ],
    [
-    0.00784,
-    0.03608,
-    0.12549,
-    0.30588,
-    0.55804,
-    0.93039,
-    1.0,
+    0.0,
+    0.04363,
+    0.11951,
+    0.2699,
+    0.48352,
+    0.74797,
+    0.9525,
     1.0
    ]
   ],
@@ -590,14 +590,14 @@
    0.18187644238750786
   ],
   "w_in": [
-   0.010252,
-   0.079438,
-   0.333936,
-   0.335824,
-   0.128757,
-   0.078498,
-   0.028954,
-   0.00434
+   0.00319,
+   0.100097,
+   0.409578,
+   0.336021,
+   0.089226,
+   0.042681,
+   0.017207,
+   0.001999
   ],
   "shape": [
    0.75,
@@ -1660,7 +1660,25 @@
    ],
    "note": "Lumen7 2026-11-28: outside = LP1's own s100env uLevelCorrectFilter (m10_s100: inWhite 150, outWhite 180, gamma 0.5 / 0.6 / 0.65) over a pre curve: CDF per channel of our identity-look picture (fixed exposure 2.0, LP1 material fog min(t, 0.7) x 1) onto LP1's picture before its level correct, 22 views (6 scene-only pairs s4 / s1 / s8 x 2 yaws with the weather hidden in both + the outdoor review views); above x 0.5 it rises linearly to 0.79 at 1 (at least +0.03 per channel) (LP1 clips at 0.833: our lit slopes, s12 / s7, come out flatter and brighter than LP1's and would clip). The 'out' CDF curves above are unused. Lumen9 2026-11-29: pre curve refitted on shots with LP1's adaptation ON (identity curves + the adapt line at strength 1), 15 outdoor review views vs the 11-08 LP1 shots, top cap x0 0.6 cap 0.83."
   },
-  "adapt_fit": "Lumen9 2026-11-29: pre / inside fitted on identity shots with LP1's adaptation at strength 1 (work/scratch/lumen9/rv_IA, fit9.py --cap 0.6,0.83); ADAPT_STRENGTH s104 = 1"
+  "adapt_fit": "Lumen9 2026-11-29: pre / inside fitted on identity shots with LP1's adaptation at strength 1 (work/scratch/lumen9/rv_IA, fit9.py --cap 0.6,0.83); ADAPT_STRENGTH s104 = 1",
+  "inside_fit": {
+   "method": "paired",
+   "by": "Lumen19 2026-12-06",
+   "views": [
+    "r14",
+    "r15",
+    "r17",
+    "s10",
+    "a_door",
+    "a_warehouse_in",
+    "a_roof_in",
+    "look_px",
+    "look_mx",
+    "look_mz",
+    "look_pz"
+   ],
+   "note": "paired pixels, same pose and game state (player inside the warehouse, shutter closed, time paused), LP1 and ours with effects off; ours = identity curves + LP1's adapt line, 1-08's fog colour ramp removed (env_mod LP1_FOG_FLAT_COLOR); per channel the per-bin median of LP1 over ours' value, least squares at the x points, pixels off by > 0.12 dropped (the roof Akrid / squad in one side only); work\\scratch\\lumen19\\tools\\fitpair.py"
+  }
  },
  "s111": {
   "xs": [
