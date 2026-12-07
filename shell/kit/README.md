@@ -21,8 +21,9 @@ Game build: **main b34ee1e (2026-12-05 evening)**, the same build our developer 
 - About **25 GB free** on the drive you install to (a copy of LP2, about 13 GB, plus about 6.5 GB of converted LP1 content and its build files).
 - About **15-45 minutes** for the first setup (mostly the LP1 conversion; the PC can be used meanwhile). **Missions 0
   and 1 are playable after about 5-10 minutes**, the rest converts while you play. Measured on our PC (8 parallel
-  jobs, fake Steam folders on the same drive, two runs): "You can play" **4.5-5.5 min** after setup started,
-  everything done after **12-13 min**. A PC with fewer cores or a slower disk takes longer; the window shows the minutes left.
+  jobs, fake Steam folders on the same drive; this build, 2026-12-06): "You can play" **3 min 43 s** after setup
+  started, everything done after **11 min 7 s** (the previous kit: 4.5-5.5 / 12-13 min). A PC with fewer cores or a
+  slower disk takes longer; the window shows the minutes left.
 - No internet connection is needed.
 
 ## Setup
