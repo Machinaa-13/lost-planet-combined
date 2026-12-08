@@ -593,7 +593,12 @@ LP1_FOG_STAGES = {"s104"}
 # colour is flat. Measured in the s104 warehouse looking out of the doorway (a_roof_in, identity look, effects off): ramp
 # (50, 56, 62), flat 1 (73, 81, 91), LP1 (nofx) far brighter / whiter; the doorway was "the outside 3x darker from inside"
 # (Lumen17). LP1_FOG_FLAT_COLOR=0 keeps the ramp.
+# Stages that get the flat colour: every LP1_FOG_STAGES stage, plus these (1-08's eased distance curve kept, colour
+# flat). s223 (Lumen19 2026-12-08): the stairwell s7 at its gameplay pose went -9.7 -> -0.9 luma vs LP1, but the old
+# look drew the route views ~+8 brighter with it; the look is refitted on flat-fog identity shots in the same change
+# (lp1_look_fit.json s223: route + v01..v10 mean block |dY| 14.3 ramp -> 13.3 flat + refit).
 LP1_FOG_FLAT_COLOR = os.environ.get("LP1_FOG_FLAT_COLOR", "1") != "0"
+FOG_FLAT_COLOR_STAGES = {"s223"}
 LP1_FOG_OLD = os.environ.get("LP1_FOG_OLD") == "1"
 LP1_FOG_GAIN = 2.0 if LP1_FOG_OLD else float(os.environ.get("LP1_FOG_GAIN", "1.0"))
 LP1_LOOK_EXPOSURE = 2.48
@@ -674,7 +679,7 @@ def lp1_look_curve(lv, c):
     return LP1_LOOK_XS, ys
 
 
-def patch_filter(d, env, filters="off", midgray=None, lum=None, lp1_fog=False):
+def patch_filter(d, env, filters="off", midgray=None, lum=None, lp1_fog=False, flat_fog_color=None):
     """Fog (all SceneBox layouts) plus the post filters. filters: "off" (Chris, 2026-11-01: "just remove filters"):
     every filter in 1-08's Filter scheduler neutral: colour correctors' mEnable 0, tone curves and tone-map adjust
     curve identity, bloom threshold 1000, depth-of-field blur limits 0; the tone-mapping operator itself stays (LP2
@@ -767,12 +772,15 @@ def patch_filter(d, env, filters="off", midgray=None, lum=None, lp1_fog=False):
         for i, r in enumerate(s.recs):
             if s.name(r) == "mDistanceCurve":
                 setval[i] = cv
-            elif LP1_FOG_FLAT_COLOR and s.name(r) in ("mRCurve", "mGCurve", "mBCurve"):   # Lumen19 2026-12-06
-                setval[i] = curve_val([0.0, 1.0], [1.0, 1.0])
-        if LP1_FOG_FLAT_COLOR:
-            log.append("LP1 fog: colour curves flat 1 (1-08's ramp from black removed)")
         log.append("LP1 fog: distance curve %s (LP1's clamp(t, 0, density); the table fog ignores the density), colour x%.1f" % (
             ("min(t / %.2f, 1)" if LP1_FOG_OLD else "min(t, %.2f)") % D, fog_gain))
+    if flat_fog_color is None:
+        flat_fog_color = lp1_fog
+    if flat_fog_color and LP1_FOG_FLAT_COLOR and filters != "lp1":   # Lumen19 2026-12-06 (see LP1_FOG_FLAT_COLOR)
+        for i, r in enumerate(s.recs):
+            if s.name(r) in ("mRCurve", "mGCurve", "mBCurve"):
+                setval[i] = curve_val([0.0, 1.0], [1.0, 1.0])
+        log.append("fog colour curves flat 1 (1-08's ramp from black removed; LP1's fog colour is flat)")
     fc = [x * fog_gain for x in fc[:3]] + [fc[3]]
     n = 0
     for i, r in enumerate(s.recs):
@@ -1034,7 +1042,8 @@ def main():
     if fix.get("midgray") and a.midgray is None:
         midgray = fix["midgray"]
     data, log = patch_filter(ft.data, env, filters=a.filters, midgray=midgray, lum=fix.get("lum"),
-                             lp1_fog=a.stage in LP1_FOG_STAGES if a.lp1_fog is None else a.lp1_fog)
+                             lp1_fog=a.stage in LP1_FOG_STAGES if a.lp1_fog is None else a.lp1_fog,
+                             flat_fog_color=a.stage in LP1_FOG_STAGES | FOG_FLAT_COLOR_STAGES)
     outs.append((ft.name, "lpc\\%s\\env\\Filter_%s" % (a.stage, a.area), data)); rep["log"] += log
     et = tpl("Effect", "Efc_360")
     data, log = patch_effect(et.data, drop_weather=not weather, effect_hemi=sl["effect_hemi"], drop_rt_demo=a.drop_rt_demo)
