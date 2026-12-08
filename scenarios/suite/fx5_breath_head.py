@@ -12,7 +12,7 @@ import math
 
 NAME = "breath puff on the head joint (not at the feet), s223 + s104"
 NEEDS = None
-TAGS = ("lp1", "fx", "fx5", "s223", "s104")
+TAGS = ("lp1", "fx", "fx5", "breath", "s223", "s104")
 XFAIL = None
 
 
