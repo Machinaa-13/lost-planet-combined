@@ -6,7 +6,10 @@ LP1 (ask.py lp1): uOm862e set-up 0x008DE050 makes 0x0067C1C0(0x500010D = om86330
 MissionDiff s111 (main b34ee1e, work\scratch\missiondiff\s223+s104+s111\20261206-163431): LP1 om863300 10-13 per
 tour, om861001 1-4; ours never. Fix: lp1_fxtwin.cpp Lp1FxTwinRockSetup (called from lp1_boss.cpp's set-up hook) + the
 eggburst twin rule (lp1-port\lp1_fxtwin.py)."""
+import os
 import time
+
+from lib import ROOT
 
 NAME = "s111: LP1's rock-rain set-up effect om863300 per rain rock / piece, LP1's egg burst om861001"
 NEEDS = None
@@ -15,6 +18,12 @@ XFAIL = None
 
 
 def run(s):
+    # the sets come from the converter (gate: --data "python lp1-port/lp1_fxtwin.py"); without them the DLL makes nothing
+    twin = os.path.join(ROOT, "game", s.copy, "nativePC", "lpc", "fx", "twin")
+    have = {f: os.path.exists(os.path.join(twin, f)) for f in ("om863300.efl", "om861001.efl")}
+    rules = open(os.path.join(twin, "twin.txt"), encoding="utf-8", errors="replace").read() if os.path.exists(os.path.join(twin, "twin.txt")) else ""
+    s.check("lp1_fxtwin.py's output installed (om863300 / om861001 sets, the eggburst rule)",
+            all(have.values()) and "dmg_om8611_and_eggburst" in rules, files=have, twin=twin)
     s.call("cheat", "god", "on")
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
     s.write("cheat.notarget", 0)
