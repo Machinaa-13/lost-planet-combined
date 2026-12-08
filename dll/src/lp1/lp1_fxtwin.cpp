@@ -136,6 +136,7 @@ bool g_rulesRead = false, g_resLoaded = false;
 int g_on = 1;
 int g_offSteps = 1;   // [LP1Test] FxOffscreenSteps (below)
 float g_footRange = 2500.f;   // [LP1Test] FxFootRange (Fx4, below; 0 = LP2's)
+int g_parentFix = 1;   // [LP1Test] FxParentFix (Fx5: SpawnOn writes the whole mParentNo)
 extern int g_offMask;
 std::string g_stage;
 DWORD g_mainThread = 0;
@@ -149,6 +150,7 @@ void ReadIni() {
     GetPrivateProfileStringW(L"LP1Test", L"FxOffscreenStepsMask", L"0x800", mb, 32, ini.c_str());
     g_offMask = (int)wcstol(mb, nullptr, 0) & 0x4800;
     g_footRange = (float)GetPrivateProfileIntW(L"LP1Test", L"FxFootRange", 2500, ini.c_str());
+    g_parentFix = GetPrivateProfileIntW(L"LP1Test", L"FxParentFix", 1, ini.c_str());   // Fx5: breath on the head joint
 }
 void ReadRules() {
     g_rules.clear();
@@ -250,6 +252,10 @@ void Keep(void* fx, u8* parent) {
 void* SpawnOn(const std::string& efl, u8* parent, int joint) {
     if (!g_resLoaded) { g_resLoaded = true; Lp1FxLoadResList("lpc\\fx\\twin\\twin_fx.txt"); }
     void* fx = Lp1FxSpawnOn(efl.c_str(), parent, joint);
+    // Fx5: uCoord mParentNo (+0x28) is an s32 and a new effect unit has -1 there; Lp1FxSpawnOn writes only its low byte,
+    // so joint 11 became 0xFFFFFF0B (-245) and LP2 put the puff at the unit's origin = your feet (Chris 2026-12-06: "the
+    // snow breath ... is under his legs"). Joint 0 stays as it was (the unit itself, what the joint-0 callers expect).
+    if (fx && joint > 0 && g_parentFix > 0) Wr((u8*)fx + 0x28, (int32_t)joint);
     Own(fx);
     Keep(fx, parent);
     return fx;
@@ -754,7 +760,28 @@ bool LifeOf(u8* u, float* out) {   // 0x009B6F80 (lp1_squad's GetLife), thiscall
     __try { *out = ((GetLife_t)0x009B6F80)(u); return true; }
     __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_fxtwin.cpp LifeOf")) { return false; }
 }
+LiveUnit g_breathFx;   // Fx5: the last breath puff, measured a few frames after its spawn (door fxtwin: breath_last)
+int g_breathAge = -1;
+float g_breathLast[9] = {};   // the puff's world position (mWmat +0xD0), the head joint's, the unit's
+int g_breathParentNo = 0;
+bool JointWorld(u8* u, int id, float out[3]) {   // a joint by its ID (id map +0x258 -> joints +0x254, 0x90 each)
+    u8* remap = nullptr; u8* J = nullptr; u8 idx = 0xFF;
+    return Rd(u + 0x258, &remap) && Rd(u + 0x254, &J) && remap && J && id >= 0 && id < 256 && Rd(remap + id, &idx) && idx != 0xFF &&
+           Rd(J + idx * 0x90 + 0x80, &out[0]) && Rd(J + idx * 0x90 + 0x84, &out[1]) && Rd(J + idx * 0x90 + 0x88, &out[2]);
+}
+void BreathMeasure() {
+    if (g_breathAge < 0 || ++g_breathAge < 3) return;
+    g_breathAge = -1;
+    u8* fx = g_breathFx.getQuick();
+    u8* me = (u8*)Lp1MissionPlayer();
+    if (!fx || !me || g_breath.empty()) return;
+    Rd(fx + 0x28, &g_breathParentNo);
+    Rd(fx + 0xD0, &g_breathLast[0]); Rd(fx + 0xD4, &g_breathLast[1]); Rd(fx + 0xD8, &g_breathLast[2]);
+    JointWorld(me, g_breath[0].joint, &g_breathLast[3]);
+    Rd(me + 0x30, &g_breathLast[6]); Rd(me + 0x34, &g_breathLast[7]); Rd(me + 0x38, &g_breathLast[8]);
+}
 void BreathFrame(float dt) {
+    BreathMeasure();
     if (g_breath.empty() || g_on <= 0) return;
     g_breathT += dt * 30.f;
     Breath& b = g_breath[0];
@@ -767,7 +794,7 @@ void BreathFrame(float dt) {
     if (!LifeOf(me, &life) || !(life > 0.f)) return;
     std::string e = WithGroup(kTwinDir + b.lp1, b.g);
     if (!EflThere(e)) return;
-    if (SpawnOn(e, me, b.joint)) b.n++; else b.fails++;
+    if (void* fx = SpawnOn(e, me, b.joint)) { b.n++; g_breathFx.set(fx); g_breathAge = 0; } else b.fails++;
 }
 
 void Drain() {
@@ -896,7 +923,7 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
     }
     j["contact_fired"] = (double)g_contactCalls;
     j["foot_range"] = (double)g_footRange; j["foot_ranged"] = (double)g_footRanged;
-    j["feet"] = fs; j["dust_contacts"] = (double)g_dustSeen; j["dust"] = (double)g_dust; j["dust_none"] = (double)g_dustNone; j["rock_setups"] = (double)g_rockSetups; j["rock_fx"] = (double)g_rockFx; j["offscreen_steps"] = g_offPatched; j["offscreen_mask"] = (double)((unsigned)g_offByte << 8); j["foot_calls"] = (double)g_footCalls; j["foot_vtables"] = (double)g_footOrig.size();
+    j["feet"] = fs; j["dust_contacts"] = (double)g_dustSeen; j["dust"] = (double)g_dust; j["dust_none"] = (double)g_dustNone; j["rock_setups"] = (double)g_rockSetups; j["rock_fx"] = (double)g_rockFx; j["offscreen_steps"] = g_offPatched; j["offscreen_mask"] = (double)((unsigned)g_offByte << 8); j["foot_calls"] = (double)g_footCalls; { Json bl = Json::Array(); for (float v : g_breathLast) bl.push(Json((double)v)); j["breath_last"] = bl; j["breath_parent_no"] = (double)g_breathParentNo; j["parent_fix"] = g_parentFix > 0; } j["foot_vtables"] = (double)g_footOrig.size();
     return j;
 }
 }  // namespace door
