@@ -318,13 +318,22 @@ const char* VariantName(int v, char* buf, size_t n) {
     return buf;
 }
 unsigned g_prints = 0, g_downs = 0, g_otherFloor = 0;
+unsigned g_sqSteps = 0, g_sqFx = 0;   // Fx5: the squad's (not your) steps and their effects (door snowfeel status)
 std::map<int, unsigned> g_rawSeen;   // LP1 raw floor material per step (door status)
+std::map<void*, unsigned> g_sqUnit;   // Fx5: squad steps per unit (door status "squad_units")
+std::map<std::string, unsigned> g_sets;   // Fx5: effects made per LP1 set name (door status "sets"; MissionDiff census)
+const char* Lp1SetOf(const char* kind) {   // our kind -> LP1's set (lp1_effects.py SnowFeel table)
+    static const char* m[][2] = {{"foot", "hm__00"}, {"squad", "hm__50"}, {"jump", "hm__01"}, {"land", "hm__02"},
+                                 {"roll", "hm__05"}, {"down", "hm__03"}};
+    for (auto& e : m) if (!strcmp(kind, e[0])) return e[1];
+    return kind;
+}
 void SpawnAt(const char* kind, int variant, const float p[3], float yaw, int n) {
     if (variant < 0) return;
     char efl[96], vb[8];
     _snprintf_s(efl, _TRUNCATE, "lpc\\fx\\unit\\%s_%s", kind, VariantName(variant, vb, sizeof vb));
     for (int k = 0; k < n; k++) {
-        if (Lp1FxSpawnUnit(efl, p, yaw)) g_stepFx++;
+        if (Lp1FxSpawnUnit(efl, p, yaw)) { g_stepFx++; g_sets[Lp1SetOf(kind)]++; }
         else g_spawnFail++;
     }
 }
@@ -345,7 +354,9 @@ void __fastcall hkFoot(u8* self, void* edx, const float* pos, int joint, int mat
                 float yaw = Yaw(self);
                 // LP1: 0x007025B0 + uHuman::vfunc_221 = 2 spawns, + 0x00702660 on raw material 0
                 int n = g_stepSpawns ? g_stepSpawns : (g.raw == 0 ? 3 : 2);
+                unsigned before = g_stepFx;
                 SpawnAt(you ? "foot" : "squad", g.variant, p, yaw, n);
+                if (!you) { g_sqSteps++; g_sqFx += g_stepFx - before; g_sqUnit[(void*)self]++; }
                 if (g.variant != 0 && g.variant != 100) g_otherFloor++;
                 // createFootMark 0x0067D9E0 -> uPlanetEffectMark (hm__10 / hm__51): materialVariant(material, 1); the sets
                 // only have variant 0 (ordinary snow). Real LP1 (LP1r, s104 start, deep snow): no prints, only the lumps.
@@ -359,7 +370,7 @@ void __fastcall hkFoot(u8* self, void* edx, const float* pos, int joint, int mat
                     float q[3] = {p[0], (std::max)(g.y, u[1] - 5.f) + 1.f + lift, p[2]};
                     char efl[64];
                     _snprintf_s(efl, _TRUNCATE, "lpc\\fx\\unit\\%s_%s", you ? "print" : "printsq", (right != g_printsSwap) ? "r" : "l");
-                    if (Lp1FxSpawnUnit(efl, q, yaw)) g_prints++; else g_spawnFail++;
+                    if (Lp1FxSpawnUnit(efl, q, yaw)) { g_prints++; g_sets[you ? "hm__10" : "hm__51"]++; } else g_spawnFail++;
                 }
             }
         }
@@ -439,8 +450,9 @@ void OnLoad(const char* stage) {
     g_stageNo = (g_stage.size() == 4 && g_stage[0] == 's') ? (int)strtoul(g_stage.c_str() + 1, nullptr, 16) : 0;
     g_cover.clear(); g_kick.clear();
     g_steps = g_stepFx = g_jumps = g_lands = g_rolls = g_spawnFail = g_layerWrites = 0;
+    g_sqSteps = g_sqFx = 0;
     g_prints = g_downs = g_otherFloor = 0;
-    g_rawSeen.clear();
+    g_rawSeen.clear(); g_sets.clear(); g_sqUnit.clear();
     bool fl = LoadFloor(g_stage);   // SnowFeel2: LP1 floor materials (else snow.bin)
     Log("lp1 snowfeel: %s floor materials: %s", g_stage.c_str(), fl ? "floormat.bin" : "none (snow.bin only)");
     g_loaded = g_on;
@@ -510,8 +522,11 @@ Json SnowFeelCommand(const std::vector<std::string>& args, const std::string& ag
     if (!g_cover.empty()) j["counter"] = (double)g_cover.begin()->second.counter;
     j["steps"] = (double)g_steps; j["step_effects"] = (double)g_stepFx; j["spawn_failed"] = (double)g_spawnFail;
     j["jumps"] = (double)g_jumps; j["landings"] = (double)g_lands; j["rolls"] = (double)g_rolls;
+    j["squad_steps"] = (double)g_sqSteps; j["squad_step_effects"] = (double)g_sqFx;
     j["prints"] = (double)g_prints; j["knockdowns"] = (double)g_downs; j["other_floor_steps"] = (double)g_otherFloor;
     { Json fm = Json::Object(); for (auto& kv : g_rawSeen) { char b[16]; _snprintf_s(b, _TRUNCATE, "%d", kv.first); fm[b] = (double)kv.second; } j["step_floor_materials"] = fm; }
+    { Json ss = Json::Object(); for (auto& kv : g_sets) ss[kv.first.c_str()] = (double)kv.second; j["sets"] = ss; }
+    { Json su = Json::Object(); for (auto& kv : g_sqUnit) { char b[24]; _snprintf_s(b, _TRUNCATE, "%p", kv.first); su[b] = (double)kv.second; } j["squad_units"] = su; }
     j["floor_file"] = g_floor.nx != 0; j["prints_on"] = g_printsOn;
     j["layer_writes"] = (double)g_layerWrites; j["vtables"] = (double)g_vtOrig.size();
     return j;
