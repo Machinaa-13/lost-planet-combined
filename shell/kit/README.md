@@ -8,6 +8,7 @@ It contains **no game files**: setup builds everything from **your own** Steam c
 Your Steam installs are only read, never changed, and your normal LP2 save is not touched.
 
 This is the **dev build**: our developer tools are on (fly, level loader, overlay, dev door). See `docs\dev-keys.md`.
+Game build: **main b34ee1e (2026-12-05 evening)**, the same build our developer plays.
 
 ## What you need
 
@@ -18,21 +19,24 @@ This is the **dev build**: our developer tools are on (fly, level loader, overla
   setup stops with a clear message on any other version (please send us `setup\setup.log` then, it has what we need to
   add support).
 - About **25 GB free** on the drive you install to (a copy of LP2, about 13 GB, plus about 6.5 GB of converted LP1 content and its build files).
-- About **1-2 hours** for the first setup (mostly the LP1 conversion; the PC can be used meanwhile). Missions 0 and 1
-  open as soon as they are converted; in this build that is near the end, a faster order comes with the next update.
+- About **15-45 minutes** for the first setup (mostly the LP1 conversion; the PC can be used meanwhile). **Missions 0
+  and 1 are playable after about 5-10 minutes**, the rest converts while you play. Measured on our PC (8 parallel
+  jobs, fake Steam folders on the same drive; this build, 2026-12-06): "You can play" **3 min 43 s** after setup
+  started, everything done after **11 min 7 s** (the previous kit: 4.5-5.5 / 12-13 min). A PC with fewer cores or a
+  slower disk takes longer; the window shows the minutes left.
 - No internet connection is needed.
 
 ## Setup
 
 1. Unzip the kit anywhere (not inside a Steam folder), e.g. `D:\LPC-kit`.
-2. Double-click **`Setup.bat`**. It proposes an install folder (`LostPlanetCombined-Game` next to the kit): press
-   **Y** (or Enter) to use it, or **B** to browse to another one in a Windows folder window (pick an empty folder, or
-   a folder like `D:\Games` and setup makes `LostPlanetCombined-Game` inside it).
+2. Double-click **`Setup.exe`** (`Setup.bat` does the same in a console window). The window shows the Lost Planet 2
+   and Lost Planet 1 folders it found and an install folder (`LostPlanetCombined-Game` next to the kit), each with a
+   green tick or a plain-words problem. **Browse...** picks another folder (e.g. a DVD install of LP1: the game's main
+   folder, LP2 = the one with `LP2DX11.exe`, LP1 = the one with `nativePC`; for the install folder an empty folder, or
+   a folder like `D:\Games` and setup makes `LostPlanetCombined-Game` inside it). Then press **INSTALL**.
+   (In `Setup.bat`: **Y** / Enter uses what was found, **B** opens a folder window.)
 3. It then, by itself:
-   1. finds your Steam installs of both games and shows them: **Y** uses the one found, **B** opens a folder window to
-      pick another copy (e.g. a DVD install of LP1). If a game isn't found, the folder window opens by itself; pick
-      the game's main folder (LP2: the one with `LP2DX11.exe`; LP1: the one with `nativePC`). Cancel stops setup;
-      what you picked is remembered for the next run;
+   1. checks both games (what you picked is remembered for the next run);
    2. **copies** your Lost Planet 2 folder to `<install folder>\game` (your Steam folder is only read);
    3. unwraps the copy's `LP2DX11.exe` with **Steamless** (removes Steam's DRM wrapper so our code can attach; the
       original is kept as `LP2DX11.original.exe`) and sets its 4 GB memory flag. **Steamless** is by atom0s
@@ -41,11 +45,13 @@ This is the **dev build**: our developer tools are on (fly, level loader, overla
       `Setup.bat -Steamless C:\path\to\Steamless.CLI.exe`;
    4. puts our files into the copy (`dinput8.dll`, `xlive.dll`, `LPC.ini`, ...);
    5. converts the LP1 stages from your Lost Planet 1 files into the copy (the long step, shown live in the window);
-   6. as soon as Missions 0 and 1 are converted, creates a **Lost Planet Combined** shortcut on your desktop and says **you can play Missions 0 and 1 now**. The
-      other stages keep converting in the same window (its output stays visible); in the game they are greyed out
-      (CONVERTING...) until they're ready, and open by themselves when done. Leave the window open, or close it and
-      run `Setup.bat` later to finish (it goes on where it stopped).
-4. If anything stops it, the message says what is missing and what to do. **Run `Setup.bat` again to continue**: finished
+   6. as soon as Missions 0 and 1 are converted, creates a **Lost Planet Combined** shortcut on your desktop, lights
+      the **PLAY** button and says **you can play Missions 0 and 1 now**. The other stages keep converting; in the game
+      they are greyed out (CONVERTING...) until they're ready, and open by themselves when done. Leave the window
+      open, or close it: it asks whether to keep converting in the tray or stop safely. Start `Setup.exe` again later
+      to finish (it goes on where it stopped).
+4. If anything stops it, the window says what is missing and what to do (**Open log** shows the details). **Start
+   `Setup.exe` again to continue**: finished
    steps are skipped and the LP1 conversion resumes where it stopped. Log: `<install folder>\setup\setup.log`.
 
 Options: `Setup.bat -Target D:\Games\LPC -LP2 "<LP2 folder>" -LP1 "<LP1 folder>" -Yes` (no questions, no windows),
@@ -77,6 +83,14 @@ names anything missing). Don't start the game through Steam: that starts your no
 
 ## Changes
 
+- 2026-12-05 (evening): **newest game build** (LP1 Akrid AI and sheen, uAk40 death effect, hive and warehouse look,
+  data-post glow, unit effect twins and the rest of today's fixes). Setup converts six more
+  LP1 data parts. **Already installed the previous kit?** Unzip this one, run its `Setup.exe` (or `Setup.bat`) with the
+  same install folder: finished steps are skipped, our DLLs are refreshed and only the new parts are built.
+- 2026-12-05 (update): **Setup.exe**, a proper installer window (folders found / Browse, progress, PLAY as soon as
+  Missions 0 and 1 are ready, Stop safely / continue later, Uninstall). `Setup.bat` still works the same way.
+- 2026-12-05 (update): **much faster setup**: the LP1 conversion runs up to 8 parts at once in a recorded safe order
+  and its heavy steps are 4x faster. Missions 0 and 1 are playable after about 5 minutes (was: near the end, 1-2 hours).
 - 2026-12-04 (update): setup shows the LP1 conversion live in its window. Stages not converted yet are greyed out in
   the game (CONVERTING...) and can't be started; Missions 0 and 1 open as soon as they are converted (in this build
   near the end of the conversion; a faster order that makes them playable much sooner comes with the next update).
@@ -115,7 +129,8 @@ run it with the kit's own `python\python.exe`). Turn the tools off in `game\LPC.
 
 ## Uninstall
 
-Delete the install folder and the desktop shortcut. Your Steam games were never changed. Optional:
+Start `Setup.exe`, pick the install folder and press **Uninstall** (or delete the install folder and the desktop
+shortcut yourself). Your Steam games were never changed. Optional:
 `Documents\CAPCOM\LOST PLANET 2\LPC\` is this build's save.
 
 ## Credits

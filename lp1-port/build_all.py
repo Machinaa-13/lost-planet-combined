@@ -145,6 +145,14 @@ STEPS = [
     ("basemaps", "once", "lp1-port/lp1_basemaps.py", ["--out", LPC], None, "per-placement base maps"),
     ("boss", "once", "lp1-port/lp1_boss.py", [], ["s111"], "s111 boss arena rocks / skins"),
     ("akrid", "once", "lp1-port/lp1_akrid.py", ["build"], None, "LP1's own Akrid looks"),
+    # Kit2 2026-12-05: data steps main's install runs (install.log 20261205-175818) that the kit had no step for;
+    # install.py rank 50 in its order (akspec, fxtwin, postfx, ak0b_ai, akrid_ai; ak40_fx is rank 82: last). No --out:
+    # each defaults to game\\LP2\\nativePC(\\lpc), which the sandbox maps to --out.
+    ("akspec", "once", "lp1-port/lp1_akspec.py", [], None, "LP1 Akrid sheen: spec cube + redirect table"),
+    ("fxtwin", "once", "lp1-port/lp1_fxtwin.py", [], None, "LP1 unit effect twins (lpc\\fx\\twin)"),
+    ("postfx", "once", "lp1-port/lp1_postfx.py", [], None, "LP1 data post idle glow (lpc\\fx\\unit)"),
+    ("ak0b_ai", "once", "lp1-port/lp1_ak0b_ai.py", [], None, "LP1 Akrid AI incl. uAk0b (akrid_think.bin)"),
+    ("akrid_ai", "once", "lp1-port/lp1_akrid_ai.py", [], None, "LP1 Akrid AI scripts (akrid_think.bin)"),
     ("snowmound", "once", "lp1-port/snow_mound.py", [], None, "snow-coloured dig mounds"),
     ("objfmt", "once", "lp1-port/qa_objfmt.py", [], None, "unit textures LP2's object shader can draw"),
     ("objmask", "once", "lp1-port/qa_objmask.py", [], None, "LP1's real object mask textures"),
@@ -176,6 +184,7 @@ STEPS = [
      "stage effect sets -> lpc\\fx\\<stage>"),
     ("event_fx", "once", "lp1-port/lp1_event_fx.py", [], None, "real-time event effect table"),
     ("ak10_fx", "once", "lp1-port/lp1_ak10_fx.py", [], ["s223"], "Green Eye weak-point effects"),
+    ("ak40_fx", "once", "lp1-port/lp1_ak40_fx.py", [], None, "LP1 uAk40 death effect (lpc\\fx\\ak40)"),
 ]
 STEP_NAMES = [s[0] for s in STEPS]
 SCOPE = {s[0]: s[1] for s in STEPS}
@@ -892,12 +901,14 @@ def run_plan(a, steps, prog, prog_path, say):
     def okk(k, name):
         e = prog.get(k, {})
         return e.get("rc") == 0 or (e.get("rc") is not None and name in OPTIONAL)
-    if "stages|" in keys and not okk("stages|", "stages"):
-        r = start_entry(a, "early_stages", "", [":early_stages"] + list(a.stages))
-        r["p"].wait()
-        rc, sec, _, tail, lp, _ = finish_entry(a, r, "early_stages", "", [":early_stages"])
-        say("early stages.txt (every selected stage, greyed until ready.txt lists it): %s" % (
-            "ok" if rc == 0 else "FAILED rc %d %s (log %s)" % (rc, tail, lp)))
+    def early_list():
+        if "stages|" in keys and not okk("stages|", "stages"):
+            r = start_entry(a, "early_stages", "", [":early_stages"] + list(a.stages))
+            r["p"].wait()
+            rc, sec, _, tail, lp, _ = finish_entry(a, r, "early_stages", "", [":early_stages"])
+            say("early stages.txt (every selected stage, greyed until ready.txt lists it): %s" % (
+                "ok" if rc == 0 else "FAILED rc %d %s (log %s)" % (rc, tail, lp)))
+    early_list()
     sel = list(a.stages)
     need = stage_needs(steps, waits, sel)
     ready_st = {s for s in sel if all(okk(keys[i], steps[i][0]) for i in need[s])}
@@ -931,6 +942,9 @@ def run_plan(a, steps, prog, prog_path, say):
             if stopped:
                 return failed, warned, ran, stopped
             doneA = all(okk(k, s[0]) for k, s in zip(keysA, stepsA))
+            # Kit 2026-12-05: phase 1's own 'stages' step rewrote stages.txt with the M0/M1 rows only; give the game
+            # every selected row again (greyed until ready.txt lists it) before m0m1.ready lets the player in
+            early_list()
         if doneA:
             ready_st |= set(m0m1)
             write_ready(a, "building", ready_st)

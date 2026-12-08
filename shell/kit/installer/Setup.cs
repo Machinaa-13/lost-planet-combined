@@ -811,7 +811,7 @@ namespace Lpc.Installer
                 else l1 = "Needs about 22 GB of free space.";
                 double copyMin = lp2 / (120.0 * 1024 * 1024) / 60.0;
                 if (done.Contains("copy")) copyMin = 0;
-                l2 = (copyMin > 0 ? Mins(copyMin).Substring(0, 1).ToUpperInvariant() + Mins(copyMin).Substring(1) + " to copy, then " : "") + (copyMin > 0 ? "1" : "About 1") + " to 2 hours to convert Lost Planet 1; Missions 0 and 1 are playable early.";
+                l2 = (copyMin > 0 ? Mins(copyMin).Substring(0, 1).ToUpperInvariant() + Mins(copyMin).Substring(1) + " to copy, then " : "") + (copyMin > 0 ? "15" : "About 15") + " to 45 min to convert Lost Planet 1; Missions 0 and 1 are playable after 5 to 10.";
             }
             TextRenderer.DrawText(g, l1, fBody, new Rectangle(0, 0, p.Width, Sc(20)), c1, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
             TextRenderer.DrawText(g, l2, fSmall, new Rectangle(0, Sc(22), p.Width, Sc(20)), Theme.Muted, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
@@ -942,7 +942,7 @@ namespace Lpc.Installer
                 var nsz = TextRenderer.MeasureText(g, StepNames[i], fBody, Size.Empty, TextFormatFlags.NoPadding);
                 TextRenderer.DrawText(g, StepNames[i], fBody, new Point(Sc(42), y + Sc(7)), c, TextFormatFlags.NoPadding);
                 string hint = StepHints[i];
-                if (i == 3 && kind == 4) hint = "about 1 to 2 hours; " + hint;
+                if (i == 3 && kind == 4) hint = "about 15 to 45 min; " + hint;
                 if (i == 4 && play && cur == 3) hint = "done early: you can play while the rest converts";
                 TextRenderer.DrawText(g, hint, fSmall, new Rectangle(Sc(42) + nsz.Width + Sc(12), y + Sc(9), p.Width - nsz.Width - Sc(60), Sc(20)), Theme.Muted, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
             }
