@@ -71,7 +71,7 @@ struct HudSettings {
     float subSize = 1.f;      // HudSubtitleSize
     int plates = 2;           // Nameplates 2026-11-28: [UI] PartnerNames 0 Off / 1 Aimed / 2 Always (names over partners)
     std::string hide;         // HudHide: other Flash movie classes our HUD replaces (",uBattleMessage,..." form)
-    bool lp1Boss = true;      // HudFeel 2026-12-02: [UI] Lp1BossBar: LP1 stages draw LP1's boss gauge (bottom centre, yellow)
+    bool lp1Boss = false;     // HudFeel 2026-12-02: [UI] Lp1BossBar: LP1 stages draw LP1's boss gauge (bottom centre, yellow); off by default (Chris 2026-12-06: our own boss bar on LP1 stages too)
     bool lp1BossName = true;  // [UI] Lp1BossName: the boss's name over it (LP1 shows none; Chris 2026-11-06 / 2026-12-02: keep it)
     bool lp1NoMessage2 = true;  // HudFeel 2026-12-02: [UI] Lp1HideMessage2: LP2's uMessage2 numbers ("+500" at a data post) not drawn on LP1 stages
 } S;
@@ -2158,7 +2158,7 @@ void HudReloadSettings() {
     if (S.scale < 0.5f || S.scale > 2.5f) S.scale = 1.f;
     S.edge = !_stricmp(IniStr(L"UI", L"HudLayout", "Center").c_str(), "Edge");
     S.contrast = IniInt(L"UI", L"HudContrast", 0) != 0;
-    S.lp1Boss = IniInt(L"UI", L"Lp1BossBar", 1) != 0;       // HudFeel 2026-12-02
+    S.lp1Boss = IniInt(L"UI", L"Lp1BossBar", 0) != 0;       // HudFeel 2026-12-02; default 0 (Chris 2026-12-06)
     S.lp1BossName = IniInt(L"UI", L"Lp1BossName", 1) != 0;
     S.lp1NoMessage2 = IniInt(L"UI", L"Lp1HideMessage2", 1) != 0;
     std::string r = IniStr(L"UI", L"HudReticle", "Cross");
