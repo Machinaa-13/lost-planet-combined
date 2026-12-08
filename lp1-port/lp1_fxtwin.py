@@ -123,6 +123,9 @@ TWINS = [
     # debris (uOm862e family): LP2's twin of the contact rule asks its provider index 7 for kind-0 pieces; LP1's dust
     # comes from lp1_fxtwin.cpp's contact callback (DUST below) for every kind
     ("*", "uOm862e", "drop", "-", [], "idx=7", "LP1: om__0030..32 / om863301 from the contact (DUST)"),
+    # Parity6 2026-12-06: s111 egg burst. LP1 uOm860f::vfunc_63 0x008C3B20 -> 0x0067DFB0(0xC6 = om861001, 0, 0, egg)
+    # (kind 0, on the unit) for LP2's dmg_om8611_and_eggburst (census: uOm860f index 0x41)
+    ("dmg_om8611_and_eggburst", "uOm860f", "on", "om861001", [], "", "uOm860f::vfunc_63 0x008C3B20 (0x0067DFB0 0xC6)"),
 ]
 
 # Fx4: sets converted with LP1's SRC_COLOR / ONE look (squared; see convert)
@@ -157,7 +160,8 @@ BREATH = [
 # debris contact dust (lp1_fxtwin.cpp DustNow, called from lp1_unitsfx's uOm862e::vfunc_35 hook): LP1 uOm862e::vfunc_29
 # 0x008DD790 -> 0x0067ECE0(0x40000B7 / B8 / B9 by the piece's kind 0 / 1..4 / 5..8, material: case 6 = group -1,
 # variant (m, 0)); 0x40000C2 om863301 when the user word has 0x4000000 (case 0x49: no material instances)
-DUST = ["om__0030", "om__0031", "om__0032", "om863301"]
+DUST = ["om__0030", "om__0031", "om__0032", "om863301",
+        "om863300"]   # Parity6 2026-12-06: uOm862e set-up 0x008DE050, user word & 0x4000000 -> 0x0067C1C0(0x500010D) (Lp1FxTwinRockSetup)
 
 
 def lp1_arcs():

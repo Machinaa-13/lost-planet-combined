@@ -634,10 +634,10 @@ void FootFrame() {   // Akrid line 23 (sPlanetUnit move lines +0x20, 0x18 each; 
 // (LP1 vfunc +0x14C(2), LP2 mUserWork_2 +0xB90) & 0xFF: 0 -> 0x40000B7 om__0030, 1..4 -> 0x40000B8 om__0031, 5..8 ->
 // 0x40000B9 om__0032 (case 6: group -1, materialVariant(the static side's material, 0)); bit 0x4000000 -> 0x40000C2
 // om863301 for 0..8. The static side's material: LP1's Havok triangle (floormat.bin at the contact point +0x70).
-volatile LONG g_dustSeen = 0, g_dust = 0, g_dustNone = 0;
-const char* const kDust[4] = {"om__0030", "om__0031", "om__0032", "om863301"};
+volatile LONG g_dustSeen = 0, g_dust = 0, g_dustNone = 0, g_rockSetups = 0, g_rockFx = 0;
+const char* const kDust[5] = {"om__0030", "om__0031", "om__0032", "om863301", "om863300"};   // [4]: Lp1FxTwinRockSetup
 void DustNow(int kind, u8* self, float p[3]) {
-    if (kind < 0 || kind > 3) return;
+    if (kind < 0 || kind > 4) return;
     std::string e = kTwinDir + kDust[kind];
     if (kind < 3) {
         int m = NearMaterial(p, 60.f);
@@ -647,7 +647,7 @@ void DustNow(int kind, u8* self, float p[3]) {
     }
     if (!EflThere(e)) { InterlockedIncrement(&g_dustNone); return; }
     float up[3] = {0, 1, 0};
-    if (SpawnAt(e, self, p, up)) InterlockedIncrement(&g_dust);
+    if (SpawnAt(e, self, p, up)) { InterlockedIncrement(&g_dust); if (kind == 4) InterlockedIncrement(&g_rockFx); }
 }
 
 // ---- steps of units off screen (Squad12's finding). LP2's per-frame uCharacterBase::vfunc_51 0x009D2050 runs the foot
@@ -896,7 +896,7 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
     }
     j["contact_fired"] = (double)g_contactCalls;
     j["foot_range"] = (double)g_footRange; j["foot_ranged"] = (double)g_footRanged;
-    j["feet"] = fs; j["dust_contacts"] = (double)g_dustSeen; j["dust"] = (double)g_dust; j["dust_none"] = (double)g_dustNone; j["offscreen_steps"] = g_offPatched; j["offscreen_mask"] = (double)((unsigned)g_offByte << 8); j["foot_calls"] = (double)g_footCalls; j["foot_vtables"] = (double)g_footOrig.size();
+    j["feet"] = fs; j["dust_contacts"] = (double)g_dustSeen; j["dust"] = (double)g_dust; j["dust_none"] = (double)g_dustNone; j["rock_setups"] = (double)g_rockSetups; j["rock_fx"] = (double)g_rockFx; j["offscreen_steps"] = g_offPatched; j["offscreen_mask"] = (double)((unsigned)g_offByte << 8); j["foot_calls"] = (double)g_footCalls; j["foot_vtables"] = (double)g_footOrig.size();
     return j;
 }
 }  // namespace door
@@ -917,6 +917,25 @@ extern "C" void Lp1FxTwinContact(void* unit, const void* contact) {
     int kind = (user & 0x4000000) ? 3 : k == 0 ? 0 : k <= 4 ? 1 : 2;
     Pending q;
     q.dust = kind; q.t = door::Now();
+    for (int i = 0; i < 3; i++) q.pos[i] = p[i];
+    q.owner.set(u);
+    Enqueue(q);
+}
+
+// Parity6 2026-12-06: LP1 uOm862e set-up 0x008DE050 (LP2 twin uOm862e::vfunc_52 0x00D56A50, hooked by lp1_boss.cpp):
+// a rock / piece whose user word (LP1 vfunc +0x14C(2), LP2 mUserWork_2 +0xB90) has 0x4000000 (s111's rain rocks
+// 0x8E00000k and their pieces 0x0600000k) gets 0x0067C1C0(0x500010D = `om863300`, its position, no parent) after the
+// set-up. LP2 makes nothing there (fxtwin census: no request). LP1 s111 tours: 10-13 per boss crawl; ours 0 before.
+extern "C" void Lp1FxTwinRockSetup(void* unit) {
+    if (g_on <= 0 || g_stage.empty() || !unit) return;
+    u8* u = (u8*)unit;
+    uint32_t user = 0;
+    float p[3];
+    if (!Rd(u + 0xB90, &user) || !(user & 0x4000000)) return;
+    if (!Rd(u + 0x30, &p[0]) || !Rd(u + 0x34, &p[1]) || !Rd(u + 0x38, &p[2])) return;
+    InterlockedIncrement(&g_rockSetups);
+    Pending q;
+    q.dust = 4; q.t = door::Now();
     for (int i = 0; i < 3; i++) q.pos[i] = p[i];
     q.owner.set(u);
     Enqueue(q);

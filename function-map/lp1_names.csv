@@ -1214,3 +1214,7 @@ address,kind,namespace,name,confidence,evidence
 0x009B5AA0,function,sHit,contactLoop,medium,"Roof105: walks node pairs, pair test 0x009B5490 before each contact"
 0x009B35C0,function,sHit,acceptContact,medium,Roof105: records an accepted contact pair
 0x00916970,function,uShellEffectA3,vfunc_39_spawnFollowUp,medium,Roof105: spawns the follow-up volume (data 0x00CB6728) and copies its side +0x130 into it
+0x008DE050,function,uOm862e,vfunc_52_setup,high,"Parity6 2026-12-06: rock / piece set-up (vtable data refs 0x00BF66D0 / 0x00BF6D78 / 0x00BF72A0 = uOm862e / uOm8633 / uOm8634); user word (vfunc 0x14C(2)) bit 0x4000000 -> 0x0067C1C0(0x500010D = om863300) at +0x30, +0xBEC |= 0x80000000, +0xD86 = 3; LP2 twin 0x00D56A50"
+0x008C3B20,function,uOm860f,vfunc_63_break,high,"Parity6 2026-12-06: egg break: 0x0067DFB0(0xC6 = sl_OM\om861001, kind 0, on the egg) (LP2 asks dmg_om8611_and_eggburst)"
+0x008C3A10,function,uOm860f,vfunc_52_setup,high,"Parity6 2026-12-06: egg set-up: 0x0067C1C0(0x500010A = sl_OM\om861002, on the egg)"
+0x00713030,function,uCharacter,onMagmaFloor,medium,"Parity6 2026-12-06: only for +0xD86 1..3; ray down from +0x30 (stage 0x402 test first) -> material 0x13 (magma) -> true and the hit point into the player +0x1850; when true footContacts 0x00715A80 makes the magma set 0x4000164 / 168 + MT_MAGMA SE (player / VS) instead of the foot set"
