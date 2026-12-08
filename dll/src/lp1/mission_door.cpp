@@ -38,6 +38,7 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string& agent
 Json GreenEyeCommand(const std::vector<std::string>& args, const std::string& agent);  // GreenEye 2026-11-28 (lp1_greeneye.cpp)
 Json ObjDmgCommand(const std::vector<std::string>& args, const std::string& agent);  // Crumble6 2026-11-29 (lp1_objdmg.cpp)
 Json LostCommand(const std::vector<std::string>& args, const std::string& agent);  // Crumble6 2026-11-30 (lp1_lost.cpp)
+Json HitSideCommand(const std::vector<std::string>& args, const std::string& agent);  // Roof105 2026-12-06 (lp1_hitside.cpp)
 
 Json MissionCommand(const std::vector<std::string>& args, const std::string& agent) {
     auto arg = [&](size_t i) { return i < args.size() ? args[i] : std::string(); };
@@ -52,6 +53,7 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
     if (sub == "break") return BreakCommand(args, agent); // Props2 2026-11-08: LP1 breakables (lp1_break.cpp)
     if (sub == "objdmg") return ObjDmgCommand(args, agent); // Crumble6 2026-11-29: object hit log (lp1_objdmg.cpp)
     if (sub == "lost") return LostCommand(args, agent);     // Crumble6 2026-11-30: LP1 lost-target rule (lp1_lost.cpp)
+    if (sub == "hitside") return HitSideCommand(args, agent);   // Roof105 2026-12-06: LP1 same-side contacts (lp1_hitside.cpp)
     if (sub == "odds") return Lp1OddsCommand(args);              // Odds 2026-11-08: rotors, damage gates, deaths (lp1_odds.cpp)
     if (sub == "ledge") {   // Ledge 2026-11-24: ledge rappel rim status (lp1_ledge.cpp)
         Json r = Json::Object();

@@ -102913,3 +102913,4 @@ address,kind,namespace,name,confidence,evidence
 0x00959a60,function,cThinkEmAk0B,condTargetNear2,high,Foes2 2026-12-03: class condition 2: target within const + arg (models 0xB / 0x8B 700; LP1 0x006E6970 600)
 0x00959b60,function,cThinkEmAk0B,condTargetNear3,high,Foes2 2026-12-03: class condition 3 (0xB 900; LP1 0x006E6A90 750)
 0x00959c60,function,cThinkEmAk0B,condTargetNear4,high,Foes2 2026-12-03: class condition 4 (0xB 600; LP1 0x006E6B90 450)
+0x009d70a0,function,uCharacterBase,vfunc_71_hitReceive,high,"Roof105 2026-12-06: the hit receive for a contact: thiscall (this; own hit node, hit info, attacker unit), RET 0xC; calls slot 151 (+0x25C, damage entry, core 0x009D4210) then +0x260 / +0x2FC (reactions); no LP1-style side pair test (LP1 0x009B5490); hooked by lp1_hitside.cpp"

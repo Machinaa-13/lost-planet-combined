@@ -17970,7 +17970,7 @@ uCtrlCamera,0x008f82e0,uCtrlCamera::vfunc_06_frameUpdate,971,0,37,logic,todo,,,C
 ,0x009d6970,uCharacterBase::applyDamage,923,2,16,logic,capcom,,,AI,
 ,0x009d6d10,uCharacterBase::vfunc_242,119,6,1,logic,capcom,,,Enemy,
 ,0x009d6d90,FUN_009d6d90,763,1,8,logic,capcom,,,untagged,
-,0x009d70a0,uCharacterBase::vfunc_71,2137,32,19,logic,capcom,,,Characters (shared),
+,0x009d70a0,uCharacterBase::vfunc_71_hitReceive,2137,32,19,logic,capcom,,,Characters (shared),
 ,0x009d7900,uPlanetGrassWindPoint::getDTI,6,0,0,trivial,capcom,,,Rendering,
 ,0x009d7910,uPlanetGrassWindPoint::dtor,41,0,2,trivial,capcom,,,Rendering,
 ,0x009d7940,FUN_009d7940,41,1,0,logic,capcom,,,untagged,

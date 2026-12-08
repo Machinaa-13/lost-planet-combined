@@ -18005,7 +18005,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009d6970,923,applyDamage,uCharacterBase,USER_DEFINED,0,2,16,0,,,game,default (no library evidence),AI,all 2 callers are AI
 0x009d6d10,119,vfunc_242,uCharacterBase,USER_DEFINED,0,6,1,856,Info:LPC MT DTI,,game,MT vtable uEventModel slot 242,Enemy,all 6 callers are Enemy
 0x009d6d90,763,FUN_009d6d90,,DEFAULT,0,1,8,0,,,game,default (no library evidence),,
-0x009d70a0,2137,vfunc_71,uCharacterBase,USER_DEFINED,0,32,19,641,Info:LPC MT DTI,nkEmVs97,game,MT vtable uEventModel slot 71,,
+0x009d70a0,2137,vfunc_71_hitReceive,uCharacterBase,USER_DEFINED,0,32,19,641,Info:LPC MT DTI,nkEmVs97,game,MT vtable uEventModel slot 71,,
 0x009d7900,6,getDTI,uPlanetGrassWindPoint,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uPlanetGrassWindPoint getdti,Rendering,class uPlanetGrassWindPoint
 0x009d7910,41,dtor,uPlanetGrassWindPoint,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT vtable uPlanetGrassWindPoint slot 0,Rendering,class uPlanetGrassWindPoint
 0x009d7940,41,FUN_009d7940,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
