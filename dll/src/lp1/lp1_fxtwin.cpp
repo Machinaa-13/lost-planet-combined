@@ -119,7 +119,7 @@ bool ReqEfl(u8* prov, unsigned idx, int sub, char* out, size_t n, int* groups) {
 
 // ---- rules (lpc\fx\twin\twin.txt)
 enum Mode { M_MUZZLE, M_AT, M_ON, M_DROP };
-struct Foot { std::string cls, lp1; int g = -1, mat = 0; unsigned n = 0, none = 0, fails = 0; };
+struct Foot { std::string cls, lp1; int g = -1, mat = 0; float settle = -1.f; int ray = 1; unsigned n = 0, none = 0, fails = 0; };   // Fx5: settle= (s, -1 = [LP1Test] FxFootSettle), ray=lp1|lp2 (landing test) | main (2: LP2's own contacts, no hk236 rule)
 std::vector<Foot> g_feet;   // twin.txt "foot <class> <LP1 set> [g=<n>] [mat=<arg>]": an Akrid's foot plant
 // hit=unit / hit=scene (Fx4): LP1 makes different sets for a shell hitting a unit (uShellEffect00::vfunc_42: sh0001
 // group 0) and the scene (vfunc_43: sh0003 group 1, the surface's material variant, along the surface normal); LP2 asks
@@ -173,6 +173,8 @@ void ReadRules() {
             Foot ft; ft.cls = cls; ft.lp1 = lp1;
             if (const char* g = strstr(line, " g=")) ft.g = atoi(g + 3);
             if (const char* m = strstr(line, " mat=")) ft.mat = atoi(m + 5);
+            if (const char* m = strstr(line, " settle=")) ft.settle = (float)atof(m + 8);
+            if (const char* m = strstr(line, " ray=")) ft.ray = strncmp(m + 5, "lp2", 3) == 0 ? 0 : strncmp(m + 5, "main", 4) == 0 ? 2 : 1;
             g_feet.push_back(ft);
             continue;
         }
@@ -582,7 +584,10 @@ void FootLog(u8* self, int joint, const float* pos) {
 using V236_t = void(__fastcall*)(u8* self, void* edx);
 V236_t o236 = nullptr;
 thread_local bool t_rule236 = false;   // inside vfunc_236 of a unit under LP1's foot rule: hkFoot makes nothing
-struct FootRec { bool S = false, raw = false; double rawT = 0; float pos[3] = {}; };
+struct FootRec { bool S = false, raw = false, contact = false; double rawT = 0; float pos[3] = {}, cpos[3] = {}; };
+struct Contact236 { int joint; float pos[3]; };
+thread_local Contact236 t_contacts[8];   // LP2's slot-332 contacts during this vfunc_236 call (hkFoot)
+thread_local int t_ncontacts = 0;
 std::map<uint64_t, FootRec> g_footRec;   // (unit << 8) | joint
 SRWLOCK g_footRecLock = SRWLOCK_INIT;
 volatile LONG g_ftRaw = 0, g_ftLand = 0, g_ftLift = 0, g_ftMiss = 0, g_ftNot0 = 0;
@@ -648,8 +653,8 @@ void __fastcall hk236(u8* self, void* edx) {
                 n++;
             }
     }
-    bool rule = g_footLP1 > 0 && g_on > 0 && !g_stage.empty() && fi >= 0 && fi < (int)g_feet.size();
-    t_in236 = true; t_rule236 = rule;
+    bool rule = g_footLP1 > 0 && g_on > 0 && !g_stage.empty() && fi >= 0 && fi < (int)g_feet.size() && g_feet[fi].ray != 2;   // ray=main: hkFoot makes the plants as before Fx5
+    t_in236 = true; t_rule236 = rule; t_ncontacts = 0;
     o236(self, edx);
     t_in236 = false; t_rule236 = false;
     if (fi < 0) return;
@@ -682,7 +687,9 @@ void __fastcall hk236(u8* self, void* edx) {
         ReleaseSRWLockExclusive(&g_footLogLock);
     }
     if (!rule) return;
-    struct Out { bool lift; float pos[3]; };
+    const Foot& ft = g_feet[fi];
+    float settle = ft.settle >= 0.f ? ft.settle : g_footSettle;
+    struct Out { bool lift, lp2; float pos[3]; };
     Out out[8];
     int no = 0;
     uint64_t base = (uint64_t)(uintptr_t)self << 8;
@@ -692,15 +699,29 @@ void __fastcall hk236(u8* self, void* edx) {
             auto ins = g_footRec.try_emplace(base | ev[i].j);
             FootRec& r = ins.first->second;
             if (ins.second) { r.S = r.raw = ev[i].st; r.rawT = t; }
-            if (ev[i].now != r.raw) { r.raw = ev[i].now; r.rawT = t; for (int k = 0; k < 3; k++) r.pos[k] = ev[i].pos[k]; InterlockedIncrement(&g_ftRaw); }
+            if (ev[i].now != r.raw) {
+                r.raw = ev[i].now; r.rawT = t; for (int k = 0; k < 3; k++) r.pos[k] = ev[i].pos[k]; InterlockedIncrement(&g_ftRaw);
+                r.contact = false;
+                for (int c = 0; c < t_ncontacts; c++)   // LP2's contact for this landing (its ray, 50 up / 150 down)
+                    if (t_contacts[c].joint == (int)ev[i].j) { r.contact = true; for (int k = 0; k < 3; k++) r.cpos[k] = t_contacts[c].pos[k]; }
+            }
         }
     for (auto it = g_footRec.lower_bound(base); it != g_footRec.end() && (it->first >> 8) == (uint64_t)(uintptr_t)self; ++it) {
         FootRec& r = it->second;
-        if (r.raw == r.S || t - r.rawT < g_footSettle) continue;
+        if (r.raw == r.S || t - r.rawT < settle) continue;
         r.S = r.raw;
         if (no >= 8) continue;
         out[no].lift = !r.S;
         for (int k = 0; k < 3; k++) out[no].pos[k] = r.pos[k];
+        if (r.S && !ft.ray) {   // ray=lp2: the plant where LP2's own landing test put the contact (none: no plant)
+            if (!r.contact) { InterlockedIncrement(&g_ftMiss); continue; }
+            for (int k = 0; k < 3; k++) out[no].pos[k] = r.cpos[k];
+            out[no].lift = false;
+            out[no].lp2 = true;
+            no++;
+            continue;
+        }
+        out[no].lp2 = false;
         // a landing: the foot where it is now (settled); LP2's raw landing comes while the foot is still coming down
         // (the waist plane swaps every frame), ~25 cm higher than LP1's at its landing frame
         u8* remap = nullptr; u8* J = nullptr; u8 idx = 0xFF;
@@ -718,13 +739,54 @@ void __fastcall hk236(u8* self, void* edx) {
     float down = 15.f + heel * 1.25f + 1.f;
     for (int i = 0; i < no; i++) {
         InterlockedIncrement(out[i].lift ? &g_ftLift : &g_ftLand);
-        if (GetCurrentThreadId() == g_mainThread) { FootLP1Now(fi, self, out[i].pos, out[i].lift, down); continue; }
+        if (out[i].lp2) {   // as hkFoot did: the contact's height snapped to the unit's when within 2 m (Fx3)
+            float u[3];
+            if (Rd(self + 0x30, &u[0]) && Rd(self + 0x34, &u[1]) && Rd(self + 0x38, &u[2]) && fabsf(u[1] - out[i].pos[1]) < 200.f) out[i].pos[1] = u[1];
+        }
+        // a lift rays from the foot as far as LP2's landing test does for ray=lp2 (150), LP1's reach for ray=lp1
+        float d = out[i].lift && !ft.ray ? 150.f : down;
+        if (GetCurrentThreadId() == g_mainThread) {
+            if (out[i].lp2) FootNow(fi, self, out[i].pos); else FootLP1Now(fi, self, out[i].pos, out[i].lift, d);
+            continue;
+        }
         Pending q;
-        q.foot = fi; q.footLP1 = out[i].lift ? 2 : 1; q.down = down; q.t = door::Now();
+        q.foot = fi; q.footLP1 = out[i].lp2 ? 0 : out[i].lift ? 2 : 1; q.down = d; q.t = door::Now();
         for (int k = 0; k < 3; k++) q.pos[k] = out[i].pos[k];
         q.owner.set(self);
         Enqueue(q);
     }
+}
+// Fx5 (test, door fxtwin feetlog on): LP2's human foot contacts (uHuman::vfunc_236 0x00C76760) are a per-foot timer
+// machine, not the IK event list; this counts what the event list (+0x19EC, filled by the shared IK callback) would
+// give LP1's rule for the same humans: "H <class> cnt<n>" per call, "H <class> land" per down 0 -> 1 between calls.
+V236_t oH236 = nullptr;
+std::map<uint64_t, bool> g_hLast;
+void __fastcall hkH236(u8* self, void* edx) {
+    if (g_footLogOn && g_on > 0 && !g_stage.empty()) {
+        uint32_t c = 0; u8* remap = nullptr; u8* J = nullptr;
+        if (Rd(self + 0x19EC, &c) && Rd(self + 0x258, &remap) && Rd(self + 0x254, &J) && remap && J) {
+            char k[96];
+            const char* cls = ClassOf(self);
+            AcquireSRWLockExclusive(&g_footLogLock);
+            _snprintf_s(k, _TRUNCATE, "H %s cnt%u", cls, c > 6 ? 7 : c);
+            g_footLog[k]++;
+            for (uint32_t i = 0; i < c && i < 6; i++) {
+                uint32_t j = 0; u8 idx = 0xFF, now = 0;
+                if (!Rd(self + 0x19F0 + 4 * i, &j) || !Rd(remap + (j & 0xFF), &idx) || idx == 0xFF || !Rd(J + idx * 0x90 + 4, &now)) continue;
+                uint64_t key = ((uint64_t)(uintptr_t)self << 8) | (j & 0xFF);
+                bool d = (now & 2) != 0;
+                auto it = g_hLast.find(key);
+                if (it != g_hLast.end() && it->second != d) {
+                    _snprintf_s(k, _TRUNCATE, "H %s j%u %s", cls, j & 0xFF, d ? "land" : "lift");
+                    g_footLog[k]++;
+                    if (d) { _snprintf_s(k, _TRUNCATE, "HU %p %s land", self, cls); g_footLog[k]++; }
+                }
+                g_hLast[key] = d;
+            }
+            ReleaseSRWLockExclusive(&g_footLogLock);
+        }
+    }
+    oH236(self, edx);
 }
 void __fastcall hkFoot(u8* self, void* edx, const float* pos, int joint, int material) {
     DWORD vt = 0;
@@ -737,7 +799,15 @@ void __fastcall hkFoot(u8* self, void* edx, const float* pos, int joint, int mat
     if (orig) orig(self, edx, pos, joint, material);
     InterlockedIncrement(&g_footCalls);
     if (g_footLogOn && fi >= 0) FootLog(self, joint, pos);
-    if (t_rule236) return;   // Fx5: LP1's foot rule makes this unit's plants (hk236)
+    if (t_rule236) {   // Fx5: LP1's foot rule makes this unit's plants (hk236); keep LP2's contact point for it
+        float p[3];
+        if (pos && t_ncontacts < 8 && Rd(pos, &p[0]) && Rd(pos + 1, &p[1]) && Rd(pos + 2, &p[2])) {
+            t_contacts[t_ncontacts].joint = joint & 0xFF;
+            for (int k = 0; k < 3; k++) t_contacts[t_ncontacts].pos[k] = p[k];
+            t_ncontacts++;
+        }
+        return;
+    }
     if (g_on <= 0 || g_stage.empty() || fi < 0 || fi >= (int)g_feet.size() || !pos) return;
     float p[3], u[3];
     if (!Rd(pos, &p[0]) || !Rd(pos + 1, &p[1]) || !Rd(pos + 2, &p[2])) return;
@@ -1044,6 +1114,7 @@ void Lp1FxTwinInstall() {
     bool cd = HookCode((void*)kContact, (void*)hkContactDust, (void**)&oContact, "uAk15::vfunc_470 0x00A6F7D0 (Akrid contact dust: LP1 ak1502 for uAk40, Fx4)");
     if (!cd) Log("lp1 fxtwin: contact dust NOT hooked");
     HookCode((void*)0x009D2FD0, (void*)hk236, (void**)&o236, "uCharacterBase::vfunc_236 0x009D2FD0 (foot contacts: LP1's foot rule, Fx5)");
+    HookCode((void*)0x00C76760, (void*)hkH236, (void**)&oH236, "uHuman::vfunc_236 0x00C76760 (human foot contacts: Fx5 test count)");
     bool sh = HookCode((void*)kShellHitScene, (void*)hkShellHitScene, (void**)&oShellHitScene, "uShell00::vfunc_94 0x00DEC8A0 (shell hits the scene: LP1 sh0003 by material, Fx4)");
     Log("lp1 fxtwin: %s, scene hits %s ([LP1Test] FxTwin=%d)", ok ? "hooked" : "NOT hooked", sh ? "hooked" : "NOT hooked", g_on);
 }
@@ -1148,7 +1219,7 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
     Json fs = Json::Array();
     for (Foot& ft : g_feet) {
         char b[200];
-        _snprintf_s(b, _TRUNCATE, "foot %s -> %s (%u ok, %u failed, %u nothing for the floor)", ft.cls.c_str(), ft.lp1.c_str(), ft.n, ft.fails, ft.none);
+        _snprintf_s(b, _TRUNCATE, "foot %s -> %s (%u ok, %u failed, %u nothing for the floor) settle %.2f ray %s", ft.cls.c_str(), ft.lp1.c_str(), ft.n, ft.fails, ft.none, ft.settle >= 0.f ? ft.settle : g_footSettle, ft.ray == 2 ? "main" : ft.ray ? "lp1" : "lp2");
         fs.push(Json(std::string(b)));
     }
     for (Contact& c : g_contacts) {

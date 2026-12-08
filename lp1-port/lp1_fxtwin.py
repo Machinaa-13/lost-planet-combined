@@ -140,6 +140,16 @@ FEET = [
     ("uAk40", "ak1507", None, "uAk15 (LP2 uAk40)::vfunc_225 0x0079C9F0: 0x4000096 on foot joints 7 / 0xB / 0xF / 0x13 / 0x19 / 0x1D (case 0x28: group 0, no group-0 instances)"),
     ("uAk0B", "ak__10", None, "uAkrid::vfunc_225 0x007BA8E0: 0x4000033 (+0x1310 == 0; case 6), no variants"),
 ]
+# Fx5: how lp1_fxtwin.cpp (hk236 on LP2's twin of LP1's footContacts) judges a class's landings. settle = seconds a
+# landing / lift must hold (LP2's down bit flickers every frame: mWaistAdjust swaps at ~70 fps); ray = lp1: LP1's own
+# floor test from the foot (50 up, 15 + heel x 1.25 + 1 down) decides the plant, lp2: LP2's contact (50 / 150) does,
+# main: no hk236 rule, LP2's own landing contacts make the plants (hkFoot, as before Fx5; no lift sets).
+# Measured: the s104 mound uAk00 70 s beside you, real LP1 43 / 61 / 54 plants -> settle 0.1 + lp1 = 46..63
+# (fx5_ak00_feet). uAk09 (LP1 vtable 0x00B74710, s104 live trace 2026-12-08): LP1 1289 plants -> 646 ak0907 in 35 s
+# at 125 fps, but only 225 of them hold >= 0.1 s: the rest is LP1's own IK down bit flickering every frame (more at
+# higher fps), half culled by LP1's effect budget 0x0067E760; ours (LP2's landings) 142..209 = LP1's held plants.
+FOOT_RULE = {"uAk00": (0.1, "lp1")}
+FOOT_RULE_DEFAULT = (0.0, "main")   # LP2's own landing contacts (as before Fx5): LP1's extra uAk09 plants are its IK bit flickering at frame rate
 
 # Fx4: an Akrid's ground-contact dust (lp1_fxtwin.cpp hooks LP2's twin of the timer, which LP2 runs but does not make
 # for uAk40: +0x13F0): LP1 uAk15::vfunc_458 0x0079DDB0 (LP2 uAk15::vfunc_470 0x00A6F7D0): every 5 ticks while
@@ -237,7 +247,9 @@ def convert(out, log=print):
             continue
         s = X.Lp1Set(esl, d)
         vs = sorted({i["material"] for i in s.instances if i["material"] >= 0})
-        rules.append("foot %s %s%s mat=%d  # %s" % (cls, lp1, "" if g is None else " g=%d" % g, 0 if vs else -1, src))
+        settle, ray = FOOT_RULE.get(cls, FOOT_RULE_DEFAULT)
+        rules.append("foot %s %s%s mat=%d settle=%g ray=%s  # %s" % (cls, lp1, "" if g is None else " g=%d" % g,
+                                                                      0 if vs else -1, settle, ray, src))
         for v in (vs or [-1]):
             name = (lp1 if g is None else "%s_g%d" % (lp1, g)) + ("_v%d" % v if v >= 0 else "")
             els = []

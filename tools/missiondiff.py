@@ -205,18 +205,27 @@ class OursMD(C.Ours):
         vals = self.raw_reads(["@%s+0x18:u32" % u["addr"] for u in us])
         return [(u["ref"], u["class"], v, u.get("life")) for u, v in zip(us, vals)]
 
-    def fxtwin(self):
+    def fxtwin(self, snow=True):
         """Fx3 / Fx4's `fxtwin status` counters (when the build has them): every LP1 set our twin rules made, not rate
         limited like the door's effect_spawned (one per name + starter per 0.25 s)"""
         try:
             r = self.c("fxtwin", "status")
-            return r if r.get("ok") and ("rules" in r or "feet" in r) else None
+            r = r if r.get("ok") and ("rules" in r or "feet" in r) else None
         except Exception:   # noqa: BLE001
-            return None
+            r = None
+        try:   # (snow=False before the load: SnowFeel resets its counters at every stage load) Fx5 2026-12-08: SnowFeel's steps / jumps / prints per LP1 set (hm__00 / 50 / 01 / 02 / 05 / 03 / 10 / 51)
+            sf = self.c("snowfeel", "status") if snow else {}
+            sets = sf.get("sets") if sf.get("ok") else None
+            if sets:
+                r = r or {"ok": True, "rules": []}
+                r["rules"] = list(r.get("rules", [])) + ["snowfeel -> %s (%d ok)" % (k, int(n)) for k, n in sets.items()]
+        except Exception:   # noqa: BLE001
+            pass
+        return r
 
     def load(self, stage):
         self.c("who", "events", "on")
-        self.fx_before = self.fxtwin()
+        self.fx_before = self.fxtwin(snow=False)
         super().load(stage)
         self.sampler = Sampler(self, self.sample)
         self.sampler.start()
