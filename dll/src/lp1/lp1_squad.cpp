@@ -175,6 +175,8 @@ struct Member {
     float faceYaw = 0.f;
     bool facing = false;
     float faceRate = 360.f;    // Squad9 2026-11-29: deg/s of the facing turn (Lp1SquadTurn: LP1's act 0x1100 time)
+    bool turnAct = false;      // Squad7 2026-12-09: LP2's own turn act (0, 0x11) plays the turn (TurnActFrame)
+    double turnActAt = 0, turnActUntil = 0;
     bool sided = false, logged = false;
     double lastProgress = 0, busyUntil = 0, lastCatchUp = 0;
     int stuckCount = 0, slot = 0;
@@ -287,6 +289,8 @@ double WallNow() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; ga
 // goals at once; fight / advance windows ran out under the page too. [LP1Test] SquadGameClock=1 (0 = wall time).
 double g_sqClock = 1000.0;   // never 0: several fields use 0 = unset
 bool g_sqGameClock = true;
+int g_turnMotion = 1;        // Squad7 2026-12-09: [LP1Test] SquadTurnMotion (Lp1SquadTurn plays LP2's turn act)
+unsigned g_turnMotions = 0, g_turnMotionEnds = 0;
 int g_footWait = 16;         // Squad7 2026-12-08: [LP1Test] SquadFootWait (GaitFrame; round 3: default 16, was 0)
 unsigned g_footCaps = 0;
 double Now() { return g_sqGameClock ? g_sqClock : WallNow(); }
@@ -1456,6 +1460,7 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     }
     case kLp1SquadHold: {
         if (m.driving && now < m.settleUntil) break;   // Squad3 2026-11-24: settling after a move
+        if (m.turnAct) break;   // Squad7 2026-12-09: LP2's turn act is playing (TurnActFrame)
         if (m.holdAfterJump) {   // Squad9 2026-11-29: a script jump (LP1 ACTW 0x400) from here: no drive back to the
             if (now < m.jumpUntil) break;   // take-off while in the air; then this is the hold point
             m.holdAfterJump = false;
@@ -1538,7 +1543,19 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     }
     // Squad9 2026-11-29: also while still driving in Hold (the 0.6 s settle after an arrival): LP1's turn before the
     // next leg starts right at the arrival (Lp1SquadTurn)
-    if (m.facing && (!m.driving || m.mode == kLp1SquadHold)) {
+    if (m.turnAct) {   // Squad7 2026-12-09: LP2's turn act (Lp1SquadTurn): over when its motion ends, a new act came or late
+        unsigned short act = 0;
+        DWORD st = 0;
+        Rd(m.unit + 0xB78, &act);
+        Rd(m.unit + 0xCC0, &st);
+        bool started = now - m.turnActAt > 0.15;
+        if (now > m.turnActUntil || m.mode != kLp1SquadHold || (started && (((act >> 8) & 0xFF) != 0x11 || !(st & 0x100)))) {
+            m.turnAct = false;
+            g_turnMotionEnds++;
+            if (((act >> 8) & 0xFF) == 0x11 && m.driving) SafeReq(m.unit, 0, 0);   // back to stand
+        }
+    }
+    if (m.facing && !m.turnAct && (!m.driving || m.mode == kLp1SquadHold)) {
         TurnToward(m, m.faceYaw, dt, m.faceRate);
         float d = m.faceYaw - YawOf(m.unit);
         while (d > 180.f) d -= 360.f;
@@ -1559,6 +1576,7 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
     g_doorHold = GetPrivateProfileIntW(L"LP1Test", L"SquadDoorHold", 1, ini.c_str());   // Map223 2026-12-02
     g_sqGameClock = GetPrivateProfileIntW(L"LP1Test", L"SquadGameClock", 1, ini.c_str()) != 0;   // Squad6 2026-11-26
     g_footWait = GetPrivateProfileIntW(L"LP1Test", L"SquadFootWait", 16, ini.c_str());   // Squad7 2026-12-08 (GaitFrame)
+    g_turnMotion = GetPrivateProfileIntW(L"LP1Test", L"SquadTurnMotion", 1, ini.c_str());   // Squad7 2026-12-09
     g_nav = GetPrivateProfileIntW(L"LP1Test", L"SquadNav", g_nav, ini.c_str());   // Squad3 2026-11-24
     g_vsRoute = GetPrivateProfileIntW(L"LP1Test", L"SquadVsRoute", g_vsRoute, ini.c_str());   // Squad3 2026-11-24
     g_anchor = GetPrivateProfileIntW(L"LP1Test", L"SquadGrapple", g_anchor, ini.c_str());
@@ -1720,7 +1738,7 @@ void OnLoad(const char* stage) {
     Lp1SquadNavLoad(g_nav ? g_stage.c_str() : "");   // Squad3 2026-11-24
     g_trailCount = g_trailHead = g_steady = 0;
     g_tgtLife.clear();   // Squad3 2026-11-24
-    g_tpFallback = g_jumps = g_paths = g_fallbacks = g_turnActs = 0;
+    g_tpFallback = g_jumps = g_paths = g_fallbacks = g_turnActs = g_turnMotions = g_turnMotionEnds = 0;
     Lp1Ak10LastStomp(&g_stompSeen, nullptr);   // Squad12 2026-12-02: only stomps of this load
     // Squad7 2026-11-28: the squad VS's 200 m hold starts at the load (before the opening cut-scenes freeze the world and
     // before its first frames could set it up); the first frame releases it if you are already near
@@ -1914,7 +1932,23 @@ bool Lp1SquadTurn(int h, float yawDeg, float seconds, const char* who) {
     m->faceYaw = yawDeg;
     m->facing = true;
     m->faceRate = seconds > 0.05f ? (fabsf(e) / (seconds * 0.8f) > 90.f ? fabsf(e) / (seconds * 0.8f) : 90.f) : 720.f;   // done a little before the time
-    Event("%s: member #%d turns %.0f deg to %.0f in %.2f s (LP1 act 0x1100)", Who(who), m->recordId, e, yawDeg, seconds);
+    // Squad7 2026-12-09: LP1's ACT 0x1100 is uHuman's turn act (LP1 0x00830F20: motions 0xC / 0xD up to 0x500 of 0x10000
+    // of a turn, else 0xE / 0xF, feet stepping); LP2 kept it as act (0, 0x11) = uHuman::vfunc_354 0x00C44740: it turns to
+    // mTargetPos[0] (+0x1480) with LP2's motions 0 / 1 (small, left / right) or 2 / 3 (large), sets busy (+0xCC0 0x100)
+    // until the motion ends. Ours set the heading (TurnToward): a body that rotated on the spot without a step. Now a
+    // driven member plays that act ([LP1Test] SquadTurnMotion=1); TurnActFrame ends it and TurnToward does the rest.
+    float p[3];
+    if (g_turnMotion && m->driving && !m->turnAct && fabsf(e) >= 5.f && Pos(m->unit, p)) {
+        float r = yawDeg * 3.14159265f / 180.f, t[4] = {p[0] + sinf(r) * 1000.f, p[1], p[2] + cosf(r) * 1000.f, 0.f};
+        for (int i = 0; i < 4; i++) Wr(m->unit + 0x1480 + 4 * i, t[i]);
+        if (SafeReq(m->unit, 0, 0x11)) {
+            m->turnAct = true;
+            m->turnActAt = Now();
+            m->turnActUntil = m->turnActAt + (seconds > 0.4f ? seconds : 0.4f) + 0.8;
+            g_turnMotions++;
+        }
+    }
+    Event("%s: member #%d turns %.0f deg to %.0f in %.2f s (LP1 act 0x1100%s)", Who(who), m->recordId, e, yawDeg, seconds, m->turnAct ? ", LP2 turn motion" : "");
     g_turnActs++;   // Squad7 round 3: door "mission squad" turnActs
     return true;
 }
@@ -2173,7 +2207,7 @@ Json Lp1SquadJson() {
     o["drive"] = g_drive;
     o["brainsHandedOut"] = (int)g_subs;
     o["nav"] = Lp1SquadNavStatus();   // Squad3 2026-11-24
-    o["teleportsOurs"] = (int)g_tpFallback; o["jumps"] = (int)g_jumps; o["turnActs"] = (int)g_turnActs; o["paths"] = (int)g_paths;
+    o["teleportsOurs"] = (int)g_tpFallback; o["jumps"] = (int)g_jumps; o["turnActs"] = (int)g_turnActs; o["turnMotions"] = (int)g_turnMotions; o["turnMotionEnds"] = (int)g_turnMotionEnds; o["paths"] = (int)g_paths;
     o["stuckTeleport"] = g_stuckTp; o["damageScale"] = g_dmgScale; o["damageLp1"] = g_dmgLp1; o["lp1Rounds"] = (int)g_lp1Rounds; o["fallbacks"] = (int)g_fallbacks; o["stompBraces"] = (int)g_braces;   // Squad12 2026-12-02
     o["stompBracesVs"] = (int)g_vsBraces;   // End9 2026-12-08
     o["fireCycle"] = g_fireCycle; o["vsRange"] = g_vsRange; o["vsHolds"] = (int)g_vsHolds; o["vsReleases"] = (int)g_vsReleases;   // Squad7 2026-11-28
