@@ -367,7 +367,6 @@ def fall_series(box, sign, fps, height=700.0):
 
 def bake(stages, out_root, all8604=False, log=print):
     import numpy as np
-    nat = os.path.dirname(out_root)
     for stage in stages:
         doors = door_lines(out_root, stage)
         lines = ["# LP1 break sequences of %s (work\\lp1-port\\lp1_crumble.py, Crumble). Read by work\\dll\\src\\lp1\\lp1_crumble.cpp." % stage,
@@ -413,7 +412,7 @@ def bake(stages, out_root, all8604=False, log=print):
                 frames = bake_frames(local, vbones, bind, Jt, U, log)
                 rel = B.join(("lpc", stage, "crumble", "d%d%s_" % (d["n"], tag)))
                 for k, data in enumerate(frames):
-                    write(os.path.join(nat, rel + "%03d.mod" % k), data)
+                    write(_lpc(out_root, rel + "%03d.mod" % k), data)
                 size = sum(len(x) for x in frames)
                 hold = spec.get("lie", 0.0) - (len(frames) - 1) / fps if "lie" in spec else 0.0
                 lines.append("seq %d cls=%s frames=%s%%03d nframes=%d fps=%g hold=%.3f fade=%.3f fx=%s%s" % (
@@ -464,6 +463,16 @@ def fx(out_root, log=print):
                                                      "".join("set lpc\\crumble\\%s\n" % m for m in made)).encode())
 
 
+def _lpc(out_root, rel):
+    r"""Break1 2026-12-09: where an in-game path lpc\<x> goes under --out (the output root IS lpc\). Was
+    os.path.join(dirname(out_root), rel): with --out <copy>\nativePC\lpc-train-data (the merge train) the models and
+    link layouts went into the copy's own nativePC\lpc and only live.txt reached the train's other copies."""
+    parts = rel.split(B)
+    if parts and parts[0].lower() == "lpc":
+        parts = parts[1:]
+    return os.path.join(out_root, *parts)
+
+
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path) and open(path, "rb").read() == data:
@@ -490,7 +499,6 @@ def links(out_root, stages=("s223",), log=print):
     import lp1_doors as D, lp1_xfs
     sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
     import xfs8
-    nat = os.path.dirname(out_root)
     lp1_id = mtlib.lp1_type_id("rHavokLinkCollisionLayout")
     rep = {}
     for stage in stages:
@@ -510,7 +518,7 @@ def links(out_root, stages=("s223",), log=print):
                         # Crumble5: three-digit file numbers (the DLL reads <m>_%03d; LP1's bridge layout is om8637_00)
                         num = int(nm.split("_")[-1]) if nm != m else 0
                         rel = B.join(("lpc", "crumble", "link", m, "%s_%03d" % (m, num)))
-                        write(os.path.join(nat, rel + ".hlc"), d2)
+                        write(_lpc(out_root, rel + ".hlc"), d2)
                         got.append((num, len(shapes), sum(s["p->mWeight"] for s in shapes)))
             got.sort()
             if not got and cls in rep:
@@ -572,7 +580,6 @@ class _StageSource:
 
 def live_models(out_root, stage="s223", log=print):
     import lp1_demo, lp1_doors as D
-    nat = os.path.dirname(out_root)
     srcs = {}          # Break1 2026-12-09: each class from its own stage's packs (LIVE[cls]["stage"], default s223)
     rep = {}
     orig = lp1_demo.far_lod_meshes
@@ -591,12 +598,12 @@ def live_models(out_root, stage="s223", log=print):
             mi for mi, me in enumerate(skin.meshes) if not keep(me["group"])}
         try:
             rel = B.join(("lpc", "crumble", "live", m))
-            mods, texs, mrep = lp1_demo.convert_model(src, path, os.path.join(nat, rel), rel)
+            mods, texs, mrep = lp1_demo.convert_model(src, path, _lpc(out_root, rel), rel)
         finally:
             lp1_demo.far_lod_meshes = orig
         if len(mods) != 1:
             raise ValueError("%s: %d model parts (expected 1)" % (cls, len(mods)))
-        write(os.path.join(nat, rel, m + ".mod"), mods[0])
+        write(_lpc(out_root, rel + B + m + ".mod"), mods[0])
         for fn, data in texs.items():
             write(fn, data)
         rep[cls] = dict(model=rel + B + m, vertices=mrep["vertices"], bones=len(mrep["bone_ids"]),
@@ -611,8 +618,8 @@ def live_models(out_root, stage="s223", log=print):
         got = rep.get(cls)
         if not got:
             continue
-        ids = sorted(int(f.split("_")[-1].split(".")[0]) for f in os.listdir(os.path.join(nat, "lpc", "crumble", "link", m))
-                     if f.endswith(".hlc")) if os.path.isdir(os.path.join(nat, "lpc", "crumble", "link", m)) else []
+        ids = sorted(int(f.split("_")[-1].split(".")[0]) for f in os.listdir(_lpc(out_root, B.join(("lpc", "crumble", "link", m))))
+                     if f.endswith(".hlc")) if os.path.isdir(_lpc(out_root, B.join(("lpc", "crumble", "link", m)))) else []
         if not ids:
             log("%s: no link layouts (run lp1_crumble.py links first)" % cls)
             continue
