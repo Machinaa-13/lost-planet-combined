@@ -195,6 +195,7 @@ std::wstring Dir() { return g_gameDir + L"\\nativePC\\lpc\\construct"; }
 std::wstring FileOf(const std::string& name) { return Dir() + L"\\" + std::wstring(name.begin(), name.end()) + L".json"; }
 std::string Narrow(const std::wstring& w) { char b[MAX_PATH * 2]; WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, b, sizeof(b), nullptr, nullptr); return b; }
 
+bool Taken(const Item& i, u8* u);   // Forge4: a weapon in someone's hands (below)
 door::Json ItemJson(const Item& i, bool live) {
     door::Json j = door::Json::Object();
     j["id"] = i.id;
@@ -214,7 +215,7 @@ door::Json ItemJson(const Item& i, bool live) {
         j["live"] = IsLive(i);
         if (!i.why.empty()) j["why"] = i.why;
         if (g_mode == Mode::Edit) j["occluded"] = i.occluded;
-        if (i.type == T::Weapon && i.cls.compare(0, 3, "uWp") == 0) { u8* u = i.unit.getQuick(); short r = 0; if (u && Rd(u + 0x20FE, &r)) j["rounds"] = (int)r; }
+        if (i.type == T::Weapon && i.cls.compare(0, 3, "uWp") == 0) { u8* u = i.unit.getQuick(); short r = 0; if (u && Rd(u + 0x20FE, &r)) j["rounds"] = (int)r; if (u && Taken(i, u)) j["held"] = true; }
         if (i.type == T::Spawner && g_mode == Mode::Play) { int n = i.unit.getQuick() ? 1 : 0; for (auto& m : i.more) n += m.first.getQuick() ? 1 : 0; j["alive"] = n; }
     }
     return j;
@@ -306,6 +307,7 @@ void DropUnit(Item& i, LiveUnit& U, LiveUnit& C) {
     if (!u) return;
     if (u == Me()) return;                          // you are driving it: leave it
     if (i.type == T::Weapon) {                     // picked up and carried away: it's yours now
+        if (Taken(i, u)) return;                   // Forge4: in someone's hands, even on its spot
         float p[3];
         if (UnitPos(u, p) && fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 300.f) return;
     }
@@ -364,11 +366,16 @@ void SpawnLive(Item& i) {
 // weapons with a set amount (Forge3): uWeapon +0x20FE mBulletMax = all rounds carried, magazine included; +0x20FC
 // mBulletNum = the magazine (notes\engine\weapons.md). Kept while the pickup lies on its spot (the pickup may set its
 // own numbers in its first updates); once taken it's the player's.
+// Forge4: a weapon somebody carries has its owner at uWeapon +0x2194 (null while it lies on the ground)
+bool Taken(const Item& i, u8* u) {
+    u8* owner = nullptr;
+    return u && i.type == T::Weapon && i.cls.compare(0, 3, "uWp") == 0 && Rd(u + 0x2194, &owner) && owner;
+}
 void KeepAmmo(Item& i) {
     if (i.type != T::Weapon || i.ammo <= 0 || i.cls.compare(0, 3, "uWp") != 0) return;
     u8* u = i.unit.getQuick();
     float p[3];
-    if (!u || !UnitPos(u, p) || fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 150.f) return;
+    if (!u || Taken(i, u) || !UnitPos(u, p) || fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 150.f) return;
     short total = (short)(std::min)(i.ammo, 9999), mag = 0, cur = 0;
     if (!Rd(u + 0x20FE, &cur) || !Rd(u + 0x20FC, &mag)) return;
     if (cur != total) Wr(u + 0x20FE, total);
@@ -392,7 +399,7 @@ void RespawnTick() {
         } else {
             u8* u = i.unit.getQuick();
             float p[3];
-            gone = !u || (UnitPos(u, p) && (fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 300.f || fabsf(p[1] - i.pos[1]) > 600.f));
+            gone = !u || Taken(i, u) || (UnitPos(u, p) && (fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 300.f || fabsf(p[1] - i.pos[1]) > 600.f));
         }
         if (!gone) { i.goneAt = 0; continue; }
         if (i.goneAt == 0) { i.goneAt = now; continue; }
@@ -409,6 +416,7 @@ void Resync(bool killSpawners) {
     for (auto& i : g_items) {
         if (i.type == T::Spawner && killSpawners) { Despawn(i); continue; }
         u8* u = i.unit.get();
+        if (u && Taken(i, u)) { i.unit.clear(); i.ctrl.clear(); u = nullptr; }   // Forge4: in someone's hands: theirs now
         if (u && i.type != T::Spawn) {
             float p[3];
             bool moved = UnitPos(u, p) && (fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 300.f || fabsf(p[1] - i.pos[1]) > 600.f);
@@ -793,6 +801,74 @@ void TeleportMe(const float pos[3], float yaw) {
     DevTeleported(p);
 }
 
+// Forge4: AI partners come along to the play-test start. On Epitaph the area's start drops them into the lift shaft
+// (y -539, no way out on the nav), and LP2's follow needs a path: after a play-test teleport (or the bake's reload,
+// which makes new partners at the area start) they stayed ~34 m away; party.cpp's catch-up only acts beyond 40 m and
+// out of view. Each partner further than 8 m goes 2.5 m behind the start, 1.5 m apart, on the floor under that spot
+// (Havok ray + pieces) when nothing stands between it and you; else onto the start itself (0.6 m steps apart).
+// Offline only (online, the other characters may be people). Frozen partners (door 'party off') stay parked.
+// [Construct] GatherPartners=1 (default).
+bool g_gather = true;
+int g_gathered;   // partners the last play-test start moved (door status)
+bool NetOnline() {
+    u8* net = nullptr;
+    DWORD f = 0;
+    return Rd((void*)0x01852144, &net) && net && Rd(net + 0x20, &f) && (f & 2);
+}
+bool ClearBetween(const float a[3], const float b[3]) {   // Havok + pieces, chest height
+    float from[3] = {a[0], a[1] + 100.f, a[2]}, to[3] = {b[0], b[1] + 100.f, b[2]}, out[4];
+    if (RayHit(from, to, out)) return false;
+    float d[3] = {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
+    float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (len < 1.f) return true;
+    for (auto& k : d) k /= len;
+    for (auto& q : g_items) {
+        float t;
+        if (q.type == T::Piece && PieceRay(q, from, d, len, &t)) return false;
+    }
+    return true;
+}
+bool FloorUnder(const float at[3], float topY, float* y) {   // the highest floor under (x, z) between topY and 3 m below
+    float from[3] = {at[0], topY, at[2]}, to[3] = {at[0], topY - 450.f, at[2]}, out[4];
+    float best = -1e30f;
+    if (RayHit(from, to, out)) best = out[1];
+    const float down[3] = {0.f, -1.f, 0.f};
+    for (auto& q : g_items) {
+        float t;
+        if (q.type == T::Piece && PieceRay(q, from, down, 450.f, &t)) best = (std::max)(best, topY - t);
+    }
+    if (best < -1e29f) return false;
+    *y = best;
+    return true;
+}
+int GatherPartners(const float at[3], float yaw) {
+    if (!g_gather || NetOnline()) return 0;
+    u8* me = Me();
+    float fx = sinf(yaw * kDeg), fz = cosf(yaw * kDeg);   // facing (yaw 0 = +z)
+    int n = 0, onStart = 0;
+    for (auto& h : SpawnHumans()) {
+        u8* u = (u8*)h.unit;
+        if (h.line != 13 || u == me) continue;
+        DWORD f = 0;
+        if (!Rd(u + 4, &f) || !(f & 0x400)) continue;   // frozen (party off)
+        float dx = h.pos[0] - at[0], dy = h.pos[1] - at[1], dz = h.pos[2] - at[2];
+        if (dx * dx + dy * dy + dz * dz < 800.f * 800.f) continue;
+        float side = 150.f * (n - 1);
+        float to[3] = {at[0] - fx * 250.f + fz * side, at[1], at[2] - fz * 250.f - fx * side};
+        float fy;
+        if (ClearBetween(at, to) && FloorUnder(to, at[1] + 150.f, &fy) && fabsf(fy - at[1]) < 150.f) {
+            to[1] = fy + 20.f;
+        } else {
+            to[0] = at[0] + fz * 60.f * (onStart + 1); to[1] = at[1] + 20.f; to[2] = at[2] - fx * 60.f * (onStart + 1);
+            onStart++;
+        }
+        Wr(u + 0x30, to[0]); Wr(u + 0x34, to[1]); Wr(u + 0x38, to[2]);
+        Log("construct: partner %p %.0f m away -> (%.0f, %.0f, %.0f)", u, sqrtf(dx * dx + dy * dy + dz * dz) / 100.f, to[0], to[1], to[2]);
+        n++;
+    }
+    return n;
+}
+
 // where play-test starts: the given spawn; from Edit the player spawn nearest the cursor, else the cursor itself; from
 // elsewhere the first spawn by order (1, 2, ... then unordered), else where you stand
 struct Start { unsigned spawn = 0; bool atCursor = false; float pos[3] = {}; float yaw = 0; };
@@ -915,9 +991,11 @@ bool EnterPlayAt(const Start& s, std::string* where) {
     char b[128];
     if (sp) {
         TeleportMe(sp->pos, sp->yaw);
+        g_gathered = GatherPartners(sp->pos, sp->yaw);
         _snprintf_s(b, _TRUNCATE, "player spawn #%u", sp->id);
     } else if (s.atCursor) {
         TeleportMe(s.pos, s.yaw);
+        g_gathered = GatherPartners(s.pos, s.yaw);
         _snprintf_s(b, _TRUNCATE, "the cursor (no player spawn placed)");
     } else {
         _snprintf_s(b, _TRUNCATE, "where you stood");
@@ -1367,6 +1445,7 @@ void ConstructInstall() {
     g_reach = 100.f * GetPrivateProfileIntW(L"Construct", L"ReachMetres", 300, ini.c_str());
     g_autoLoad = GetPrivateProfileIntW(L"Construct", L"AutoLoad", 0, ini.c_str()) != 0;
     g_autoBake = GetPrivateProfileIntW(L"Construct", L"AutoBake", 1, ini.c_str()) != 0;
+    g_gather = GetPrivateProfileIntW(L"Construct", L"GatherPartners", 1, ini.c_str()) != 0;
     QueryPerformanceFrequency(&g_qf);
     if (!g_enabled) return;   // the settings are read anyway: door "construct enable" (dev builds) turns it on later
     ConstructKitInit();
@@ -1710,6 +1789,7 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             if (!s.bakeErr.empty()) bk["error"] = s.bakeErr;
             bk["where"] = BakeWhere();
             j["bake"] = bk;
+            j["gathered"] = g_gathered;   // Forge4: partners the last play-test start brought along
         }
         j["budget"] = b;
         j["toast"] = s.toast;
