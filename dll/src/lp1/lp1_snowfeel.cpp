@@ -120,12 +120,12 @@ void ReadIni() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"SnowFeel", 1, ini.c_str()) != 0;
     g_coverOn = GetPrivateProfileIntW(L"LP1Test", L"SnowCover", 1, ini.c_str()) != 0;
+    g_leaderSteps = GetPrivateProfileIntW(L"LP1Test", L"SnowLeaderSteps", 1, ini.c_str()) != 0;   // Squad7 2026-12-08
+    g_countEmpty = GetPrivateProfileIntW(L"LP1Test", L"SnowCountEmpty", 1, ini.c_str()) != 0;   // Squad7 2026-12-08 (SpawnAt)
     g_kickOn = GetPrivateProfileIntW(L"LP1Test", L"SnowKick", 1, ini.c_str()) != 0;
     g_stepSpawns = GetPrivateProfileIntW(L"LP1Test", L"SnowStepSpawns", 0, ini.c_str());
     g_printsOn = GetPrivateProfileIntW(L"LP1Test", L"SnowPrints", 1, ini.c_str()) != 0;
     g_printsSwap = GetPrivateProfileIntW(L"LP1Test", L"SnowPrintsSwap", 0, ini.c_str()) != 0;
-    g_leaderSteps = GetPrivateProfileIntW(L"LP1Test", L"SnowLeaderSteps", 1, ini.c_str()) != 0;   // Squad7 2026-12-08
-    g_countEmpty = GetPrivateProfileIntW(L"LP1Test", L"SnowCountEmpty", 1, ini.c_str()) != 0;   // Squad7 2026-12-08 (SpawnAt)
     if (g_stepSpawns < 0 || g_stepSpawns > 8) g_stepSpawns = 0;
 }
 
@@ -465,9 +465,11 @@ void KickUnit(u8* u, double now) {
 }
 void KickFrame(double now) {
     EachOnLine(kLineParty, [&](u8* u) { PatchVtable(u); KickUnit(u, now); });
-    EachOnLine(kLineChar, [&](u8* u) { DWORD vt = 0; if (Rd(u, &vt) && (vt == kVtHm41 || (vt == kVtHm04 && g_leaderSteps))) { PatchVtable(u); KickUnit(u, now); } });
+    EachOnLine(kLineChar, [&](u8* u) { DWORD vt = 0; if (Rd(u, &vt) && vt == kVtHm41) { PatchVtable(u); KickUnit(u, now); } });
     if (g_kick.size() > 64)
         for (auto it = g_kick.begin(); it != g_kick.end();) it = now - it->second.seen > 5.0 ? g_kick.erase(it) : std::next(it);
+    // Squad7 2026-12-08 (parity s223-SQ24): s223's leader is an LP2 uHm04 (kVtHm04); LP1 kicks up snow at his plants too
+    if (g_leaderSteps) EachOnLine(kLineChar, [&](u8* u) { DWORD vt = 0; if (Rd(u, &vt) && vt == kVtHm04) { PatchVtable(u); KickUnit(u, now); } });
 }
 
 void OnLoad(const char* stage) {
@@ -475,11 +477,11 @@ void OnLoad(const char* stage) {
     g_stage = stage ? stage : "";
     g_stageNo = (g_stage.size() == 4 && g_stage[0] == 's') ? (int)strtoul(g_stage.c_str() + 1, nullptr, 16) : 0;
     g_cover.clear(); g_kick.clear();
+    g_emptyFx = g_sqEmpty = 0; g_sqJoint.clear(); g_matPair.clear();   // Squad7 2026-12-08
     g_steps = g_stepFx = g_jumps = g_lands = g_rolls = g_spawnFail = g_layerWrites = 0;
     g_sqSteps = g_sqFx = 0;
-    g_emptyFx = g_sqEmpty = 0;   // Squad7 2026-12-08
     g_prints = g_downs = g_otherFloor = 0;
-    g_rawSeen.clear(); g_sets.clear(); g_sqUnit.clear(); g_sqJoint.clear(); g_matPair.clear();
+    g_rawSeen.clear(); g_sets.clear(); g_sqUnit.clear();
     bool fl = LoadFloor(g_stage);   // SnowFeel2: LP1 floor materials (else snow.bin)
     Log("lp1 snowfeel: %s floor materials: %s", g_stage.c_str(), fl ? "floormat.bin" : "none (snow.bin only)");
     g_loaded = g_on;
@@ -551,12 +553,12 @@ Json SnowFeelCommand(const std::vector<std::string>& args, const std::string& ag
     j["jumps"] = (double)g_jumps; j["landings"] = (double)g_lands; j["rolls"] = (double)g_rolls;
     j["squad_steps"] = (double)g_sqSteps; j["squad_step_effects"] = (double)g_sqFx;
     j["empty_creates"] = (double)g_emptyFx; j["squad_empty_steps"] = (double)g_sqEmpty; j["count_empty"] = g_countEmpty;   // Squad7 2026-12-08
+    { Json sj = Json::Object(); for (auto& kv : g_sqJoint) { char b[32]; _snprintf_s(b, _TRUNCATE, "%p:%d", kv.first.first, kv.first.second); sj[b] = (double)kv.second; } j["squad_joints"] = sj; }
+    { Json mp = Json::Object(); for (auto& kv : g_matPair) { char k[32]; _snprintf_s(k, _TRUNCATE, "%d/%d", kv.first.first, kv.first.second); mp[k] = (double)kv.second; } j["step_mat_pairs"] = mp; }   // Squad7 2026-12-08
     j["prints"] = (double)g_prints; j["knockdowns"] = (double)g_downs; j["other_floor_steps"] = (double)g_otherFloor;
     { Json fm = Json::Object(); for (auto& kv : g_rawSeen) { char b[16]; _snprintf_s(b, _TRUNCATE, "%d", kv.first); fm[b] = (double)kv.second; } j["step_floor_materials"] = fm; }
     { Json ss = Json::Object(); for (auto& kv : g_sets) ss[kv.first.c_str()] = (double)kv.second; j["sets"] = ss; }
     { Json su = Json::Object(); for (auto& kv : g_sqUnit) { char b[24]; _snprintf_s(b, _TRUNCATE, "%p", kv.first); su[b] = (double)kv.second; } j["squad_units"] = su; }
-    { Json sj = Json::Object(); for (auto& kv : g_sqJoint) { char b[32]; _snprintf_s(b, _TRUNCATE, "%p:%d", kv.first.first, kv.first.second); sj[b] = (double)kv.second; } j["squad_joints"] = sj; }
-    { Json mp = Json::Object(); for (auto& kv : g_matPair) { char k[32]; _snprintf_s(k, _TRUNCATE, "%d/%d", kv.first.first, kv.first.second); mp[k] = (double)kv.second; } j["step_mat_pairs"] = mp; }   // Squad7 2026-12-08
     j["floor_file"] = g_floor.nx != 0; j["prints_on"] = g_printsOn;
     j["layer_writes"] = (double)g_layerWrites; j["vtables"] = (double)g_vtOrig.size();
     return j;
