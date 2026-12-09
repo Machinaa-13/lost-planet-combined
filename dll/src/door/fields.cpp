@@ -22,6 +22,7 @@ namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet
 #include "../lp1/lp1_squaddrop.h"    // Drops 2026-11-26: squad weapon drops rule (lp1.squaddrops*)
 #include "../teng_supplier.h"         // Supplier 2026-11-26: T-ENG SUPPLIER rule (teng.supplier*)
 #include "../lp1/lp1_pickups.h"     // Pickup 2026-11-26: LP1 pickup rules (lp1.pickup*)
+#include "../lp1/lp1_loadout.h"     // Loadout1 2026-12-08: LP1 start loadout (lp1.loadout*)
 #include "../lp1/lp1_wp03.h"        // Wp03 2026-12-02: LP1's energy gun (lp1.wp03*)
 #include "../lp1/lp1_basemaps.h"
 #include "../lp1/lp1_pickuplook.h"
@@ -173,6 +174,9 @@ bool SetTengSupplier(double v) { ui::IniWrite(L"Rules", L"TEngSupplier", v != 0 
 SUPPLIERF(supplier) SUPPLIERF(supplierSlot) SUPPLIERF(supplierBlocked) SUPPLIERF(supplierRemoved) SUPPLIERF(supplierGiven)
 SUPPLIERF(supplierRetired) SUPPLIERF(supplierPending)
 bool GetLp1PickupMg(double* v) { return Lp1PickupsDoorGet("mgRounds", v); }
+#define LOADOUTF(n) bool GetLp1Loadout_##n(double* v) { return Lp1LoadoutDoorGet(#n, v); }   // Loadout1 2026-12-08
+LOADOUTF(rule) LOADOUTF(applied) LOADOUTF(applies) LOADOUTF(pending)
+bool SetLp1LoadoutRule(double v) { ui::IniWrite(L"Rules", L"Loadout", v != 0 ? "Game" : "Custom"); return true; }
 bool GetLp1PickupOffers(double* v) { return Lp1PickupsDoorGet("offers", v); }
 bool GetLp1PickupGrenades(double* v) { return Lp1PickupsDoorGet("grenades", v); }
 bool GetLp1BasemapSwaps(double* v) { return Lp1BaseMapsDoorGet("swaps", v); }
@@ -571,6 +575,11 @@ const Field kFields[] = {
     {"teng.supplierRemoved", nullptr, 0, T::Fn, 0, 1e6, false, "player", "suppliers taken from you mid-game (rule turned Off)", GetSup_supplierRemoved, NoSet},
     {"teng.supplierGiven", nullptr, 0, T::Fn, 0, 1e6, false, "player", "suppliers given back (rule turned On: at once or at a respawn)", GetSup_supplierGiven, NoSet},
     {"teng.supplierPending", nullptr, 0, T::Fn, 0, 1, false, "player", "1 = a rule change waits to be applied to you (supplier in your hand, not standing, or not in gameplay)", GetSup_supplierPending, NoSet},
+    // Loadout1 2026-12-08: LP1's start loadout on LP1 stages (lp1\lp1_loadout.cpp)
+    {"lp1.loadoutRule", nullptr, 0, T::Fn, 0, 1, true, "lp1", "host rule [Rules] Loadout: 1 Game (default: LP1 stages give LP1's start set at a mission start / Retry, carried across stages) / 0 Custom (LP2's spawn + LOADOUTS picks)", GetLp1Loadout_rule, SetLp1LoadoutRule},
+    {"lp1.loadoutApplied", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "LP1 loadouts applied to you since this LP1 stage loaded (0 = LP2's spawn as it is)", GetLp1Loadout_applied, NoSet},
+    {"lp1.loadoutApplies", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 loadouts applied since the start", GetLp1Loadout_applies, NoSet},
+    {"lp1.loadoutPending", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = this load's LP1 loadout waits for your body to stand", GetLp1Loadout_pending, NoSet},
     {"lp1.pickupMgRounds", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "MG rounds taken off what players carry on LP1 stages (aArea_1_08 kept them: endless MG) since the start", GetLp1PickupMg, NoSet},
     {"lp1.pickupOffers", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "same-weapon pickup tests answered yes by LP1's rule (carried < max) on LP1 stages since the start", GetLp1PickupOffers, NoSet},
     {"lp1.pickupGrenades", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "uWp08 grenade pickups made as uWp15 on LP1 stages since the start", GetLp1PickupGrenades, NoSet},

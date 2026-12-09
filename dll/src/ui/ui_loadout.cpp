@@ -18,6 +18,7 @@
 #include "ui_custom.h"
 #include "../rebuild/rebuild.h"
 #include "../liveunit.h"
+#include "../lp1/lp1_loadout.h"   // Loadout1 2026-12-08: LP1 stages give LP1's start set ([Rules] Loadout=Game)
 #include <cstdio>
 #include <map>
 #include <mutex>
@@ -194,6 +195,7 @@ void LoadoutGameThread() {
     g_force = false;
     int rule = Rule();
     if (rule == 0 && !forced) { Log("loadout: host rule Loadouts=Off: the level's spawn weapons"); return; }
+    if (!forced && Lp1LoadoutOwnsSpawn()) { Log("loadout: LP1 stage, [Rules] Loadout=Game: LP1's own start set (lp1_loadout.cpp), no picks"); return; }   // Loadout1 2026-12-08
     Apply(me, forced ? "door" : "spawn", rule == 0 ? 1 : rule);
 }
 

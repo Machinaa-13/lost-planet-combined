@@ -1,0 +1,407 @@
+// LP1's start loadout and its carry rules on LP1 stages (Loadout1, 2026-12-08; parity m01-PF15; Chris 12-08: "LP1
+// missions start with what the game gives", a loadout modifier may change it later). Notes: notes\engine\weapons.md
+// "LP1 start loadout (Loadout1)", notes\lp1-rules\ui-hud.md section 10.
+//
+// LP1 (LostPlanetDX10.exe 1.004) keeps your weapons in the per-player record cPlayer::PlInfo (body, 8 weapon type ids,
+// 8 magazines, 8 round counts, life / T-ENG):
+//  - cMissionBase::start 0x009CF8F0 resets it (0x009AC4B0): MG uWp01, hand grenades uWp08 variant 4, anchor uWp00,
+//    and the "new" byte, so the first build gives each weapon its parameter row's start count (FUN_008430F0: MG 300,
+//    grenades 10). createStage 0x009ADAA0 then applies the stage's own changes (0x009AC740, not on a continue):
+//    s223 (Mission 0) has no grenades; s222 / s224 / s621 / s622 start in a VS.
+//  - every stage end stores your character back into it (cStageBase::vfunc_07 -> 0x009AC500): the next stage of the
+//    mission starts with what you carried;
+//  - MISSION FAILED > Retry starts the mission object again (cMissionBase::start resets the record) and rebuilds you
+//    new: the mission's start set with full start counts and the stage's changes, whatever you carried at the
+//    checkpoint or at the death (T-ENG 1000 the same way). The continue snapshot (continue point 0x00669430 ->
+//    0x009A7000, restored by 0x00668370 / 0x00668410 -> 0x009A3880 when the mission object's +0x30 says "continue")
+//    is the saved game's (title Continue), not Retry's: CODE, not measured.
+// Real LP1 (game\LP1o, work\scratch\loadout1\lp1\m0.json / all_all.json): s223 start MG 300 (magazine 50) + anchor, no
+// grenades; s104 start MG 300, grenades 10, anchor; s104 -> s111 keeps yours (155 / 4); Retry after spending (s223 at
+// h31 with 200 then 77; s104 at h7; s111 at h2 with 99 / 3 then 40 / 1): MG 300, grenades 10 (s223: none) every time.
+//
+// LP2 keeps its own record (sGameManager mpPlayer[n]; uCtrlPlayer::spawnBody 0x008FB130 builds the body from it) and
+// stores the live body back into it at every area change, so on LP1 stages ours carried everything everywhere: the
+// rounds of the last life at a mission start and at a Retry (before, LP2r: s223 start MG 350 + uWp15 325 / 325).
+//
+// Ours ([Rules] Loadout = Game, default; host rule, a co-op guest gets the host's): LP1's rules on top of LP2's spawn,
+// a few frames after your body stands (mission.cpp tells the load kind, Lp1MissionLoadKind):
+//  - mission start: LP1's start set from lpc\lp1_loadout.ini (work\lp1-port\lp1_loadout.py reads it from LP1's code /
+//    parameter rows; built-in copy below when the file is missing), as LP2 twins (uWp01 -> uWp30, uWp08 -> uWp15),
+//    with the stage's changes (s223: no grenades). VS starts (s222 / s224 / s621 / s622) give the pilot's set on foot
+//    (logged; the VS start itself is not done here);
+//  - Retry (and a checkpoint restart / reload of the stage): the same, LP1's start set with the stage's changes;
+//  - arrival from another stage of the mission: what you carried (LP2 carries it already; a slot the stage clears is
+//    cleared).
+// Slot 5 (LP2's T-ENG Supplier) is left to [Rules] TEngSupplier (teng_supplier.cpp). Weapons the target set doesn't
+// have are taken out of their slot (dropWeapon's detach without the drop), missing ones made with createUnitById and
+// attached quietly (resident classes only, as ui_loadout.cpp), rounds written to the weapon (+0x20FC magazine,
+// +0x20FE carried). [Rules] Loadout = Custom: none of this (LP2's spawn, and ui_loadout.cpp's picks, as before).
+// Door: lp1.loadoutRule, lp1.loadoutApplied (this load), lp1.loadoutApplies (since start), lp1.loadoutPending.
+// LPC.log lines "lp1 loadout: ...".
+#include "../lpc.h"
+#include "mission.h"
+#include "lp1_loadout.h"
+#include "lp1_teng.h"
+#include "../lp2_locks.h"
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <string>
+
+namespace {
+
+typedef unsigned char u8;
+constexpr DWORD kCreate = 0x009AB870;     // createUnitById (cdecl: cat, model, sub, variant, kind, reg, netIdx, 0)
+constexpr DWORD kAttach = 0x009D3F80;     // attachWeaponToSlot, thiscall on the body (weapon, slot, quiet), RET 0xC
+constexpr DWORD kClearSlot = 0x009B3E60;  // the body's joint records of a weapon slot, thiscall (slot), RET 4
+constexpr DWORD kGetLife = 0x009B6F80;    // uCharacterBase mLife getter (XOR-stored), thiscall
+constexpr int kWp = 0x1688;               // uCharacterBase mpWp[8]
+constexpr int kSlotByte = 0x164D;         // per-slot byte dropWeapon clears first
+constexpr int kTypeId = 0x1C;             // unit type id (category << 24 | model << 16 | sub << 8 | variant)
+constexpr int kMag = 0x20FC, kCarried = 0x20FE;   // uWeapon mBulletNum / mBulletMax (s16)
+constexpr int kParam = 0x2184;            // uWeapon parameter row (+0x32 magazine, +0x34 maximum, < 0 infinite)
+constexpr int kMode = 0xB78;              // body mode (0 = standing / moving)
+constexpr int kSupplier = 5;              // LP2's T-ENG Supplier slot: [Rules] TEngSupplier's
+
+using Create_t = u8*(__cdecl*)(int cat, int model, int sub, int sub2, int kind, int reg, int netIdx, int zero);
+using Attach_t = void(__thiscall*)(u8* body, u8* weapon, int slot, char quiet);
+using Slot_t = void(__thiscall*)(u8* body, int slot);
+using Vf1_t = void(__thiscall*)(u8* self, int a);
+using Vf0_t = void(__thiscall*)(u8* self);
+using GetLife_t = float(__thiscall*)(u8* self);
+
+template <class T> bool Rd(const void* p, T* out) {
+    __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+template <class T> bool Wr(void* p, T v) {
+    __try { *(T*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+struct Slot { DWORD id = 0; short mag = -1, carried = -1; };
+struct Set { Slot s[8]; bool valid = false; };
+
+// ---------------------------------------------------------------- data (lpc\lp1_loadout.ini)
+struct Row { DWORD twin; int rounds, mag; };
+std::map<DWORD, Row> g_rows;                       // LP1 type id -> LP2 twin + start rounds / magazine
+DWORD g_start[8];                                  // [Start] SlotN (LP1 type ids)
+std::map<std::string, std::map<std::string, DWORD>> g_stage;   // "s223" -> {"Slot1": 0, "Body": ...}
+bool g_data;
+const char* g_dataFrom = "built-in";
+
+void BuiltIn() {   // = lp1_loadout.py's output for LP1 1.004 (used when lpc\lp1_loadout.ini is missing)
+    DWORD st[8] = {0x04010000, 0x04080004, 0, 0, 0, 0, 0x04000000, 0};
+    memcpy(g_start, st, sizeof st);
+    g_rows[0x04000000] = {0x04000000, -1, -1};
+    g_rows[0x04010000] = {0x04300000, 300, 50};
+    g_rows[0x04080000] = {0x04150000, 10, 10};
+    g_rows[0x04080004] = {0x04150000, 10, 10};
+    g_rows[0x04410000] = {0x04410000, -1, -1};
+    g_stage["s223"]["Slot1"] = 0;
+    for (const char* s : {"s222", "s224"}) {
+        auto& m = g_stage[s];
+        m["Body"] = 0x02080000; m["Vs"] = 0x01000000;
+        for (int i = 0; i < 8; i++) { char k[16]; sprintf_s(k, "Slot%d", i); m[k] = 0; sprintf_s(k, "VsSlot%d", i); m[k] = 0; }
+        m["Slot0"] = m["Slot1"] = 0x04410000; m["VsSlot0"] = 0x04010000; m["VsSlot1"] = 0x04080000; m["VsSlot6"] = 0x04000000;
+    }
+    for (const char* s : {"s621", "s622"}) {
+        auto& m = g_stage[s];
+        m["Body"] = 0x02070000; m["Vs"] = 0x01000000;
+        for (int i = 0; i < 8; i++) { char k[16]; sprintf_s(k, "Slot%d", i); m[k] = 0; sprintf_s(k, "VsSlot%d", i); m[k] = 0; }
+        m["VsSlot0"] = 0x04010000; m["VsSlot1"] = 0x04080000; m["VsSlot6"] = 0x04000000;
+    }
+}
+
+void LoadData() {
+    if (g_data) return;
+    g_data = true;
+    std::wstring p = g_gameDir + L"\\nativePC\\lpc\\lp1_loadout.ini";
+    if (GetFileAttributesW(p.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        BuiltIn();
+        Log("lp1 loadout: lpc\\lp1_loadout.ini missing: LP1 1.004's set built in (run work\\lp1-port\\lp1_loadout.py)");
+        return;
+    }
+    g_dataFrom = "lpc\\lp1_loadout.ini";
+    auto hex = [](const wchar_t* s) { return (DWORD)wcstoul(s, nullptr, 16); };
+    for (int i = 0; i < 8; i++) {
+        wchar_t k[16], v[32];
+        swprintf_s(k, L"Slot%d", i);
+        GetPrivateProfileStringW(L"Start", k, L"0", v, 32, p.c_str());
+        g_start[i] = hex(v);
+    }
+    static wchar_t buf[32768];
+    DWORD n = GetPrivateProfileSectionW(L"Weapons", buf, 32768, p.c_str());
+    for (wchar_t* q = buf; q < buf + n && *q; q += wcslen(q) + 1) {
+        const wchar_t* eq = wcschr(q, L'=');
+        if (*q == L';' || !eq) continue;
+        DWORD id = hex(q), twin = 0;
+        int r = -1, m = -1, mx = -1;
+        if (swscanf_s(eq + 1, L"%x,%d,%d,%d", &twin, &r, &m, &mx) >= 3) g_rows[id] = {twin, r, m};
+    }
+    n = GetPrivateProfileSectionNamesW(buf, 32768, p.c_str());
+    for (wchar_t* q = buf; q < buf + n && *q; q += wcslen(q) + 1) {
+        if (wcsncmp(q, L"Stage ", 6)) continue;
+        char stage[16] = {};
+        WideCharToMultiByte(CP_ACP, 0, q + 6, -1, stage, 15, nullptr, nullptr);
+        static wchar_t sec[8192];
+        DWORD m = GetPrivateProfileSectionW(q, sec, 8192, p.c_str());
+        for (wchar_t* e = sec; e < sec + m && *e; e += wcslen(e) + 1) {
+            const wchar_t* eq = wcschr(e, L'=');
+            if (*e == L';' || !eq) continue;
+            char key[32] = {};
+            WideCharToMultiByte(CP_ACP, 0, e, (int)(eq - e), key, 31, nullptr, nullptr);
+            g_stage[stage][key] = hex(eq + 1);
+        }
+    }
+    Log("lp1 loadout: %s: start %08X %08X .. slot 6 %08X, %zu weapon rows, %zu stages with their own set", g_dataFrom, g_start[0],
+        g_start[1], g_start[6], g_rows.size(), g_stage.size());
+}
+
+// LP1's set for a stage start (mission start / arrival: the stage's changes applied to `base`, LP1 type ids)
+void StageChanges(const std::string& stage, DWORD lp1[8], const char** note) {
+    auto it = g_stage.find(stage);
+    if (it == g_stage.end()) return;
+    const auto& m = it->second;
+    auto body = m.find("Body");
+    bool vs = body != m.end() && (body->second >> 24) == 2;
+    for (int i = 0; i < 8; i++) {
+        char k[16];
+        sprintf_s(k, vs ? "VsSlot%d" : "Slot%d", i);   // a VS start: the pilot's set (on foot here)
+        auto f = m.find(k);
+        if (f != m.end()) lp1[i] = f->second;
+    }
+    if (vs) *note = " (LP1 starts this stage in a VS: the pilot's set on foot; the VS start isn't done here)";
+}
+
+Set FromLp1(const DWORD lp1[8]) {
+    Set t;
+    t.valid = true;
+    for (int i = 0; i < 8; i++) {
+        if (!lp1[i]) continue;
+        auto r = g_rows.find(lp1[i]);
+        if (r == g_rows.end()) r = g_rows.find(lp1[i] & 0xFFFFFF00);   // another variant: the class row
+        if (r == g_rows.end()) { Log("lp1 loadout: LP1 type %08X (slot %d) has no LP2 twin: left out", lp1[i], i); continue; }
+        t.s[i].id = r->second.twin;
+        t.s[i].carried = (short)r->second.rounds;
+        t.s[i].mag = (short)r->second.mag;
+    }
+    return t;
+}
+
+// ---------------------------------------------------------------- the body
+u8* Body() {   // your character on foot, alive
+    u8* me = (u8*)Lp1MissionPlayer();
+    u8 cat = 0;
+    if (!me || !Rd(me + 0x1F, &cat) || cat != 1) return nullptr;
+    float life = 0;
+    Lp2LockSnap snap;
+    __try { life = ((GetLife_t)kGetLife)(me); } __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_loadout.cpp:Body")) { return nullptr; }
+    return life > 0.f ? me : nullptr;
+}
+u8* SlotW(u8* body, int i) { u8* w = nullptr; Rd(body + kWp + 4 * i, &w); return w; }
+DWORD IdOf(u8* w) { DWORD id = 0; if (w) Rd(w + kTypeId, &id); return id; }
+
+Set ReadSet(u8* body) {
+    Set t;
+    t.valid = true;
+    for (int i = 0; i < 8; i++) {
+        if (i == kSupplier) continue;
+        u8* w = SlotW(body, i);
+        if (!w) continue;
+        t.s[i].id = IdOf(w);
+        Rd(w + kMag, &t.s[i].mag);
+        Rd(w + kCarried, &t.s[i].carried);
+    }
+    return t;
+}
+
+std::string Show(const Set& t) {
+    std::string o;
+    char b[64];
+    for (int i = 0; i < 8; i++) {
+        if (!t.s[i].id) continue;
+        if (t.s[i].carried >= 0) sprintf_s(b, " %d:%08X %d/%d", i, t.s[i].id, t.s[i].mag, t.s[i].carried);
+        else sprintf_s(b, " %d:%08X", i, t.s[i].id);
+        o += b;
+    }
+    return o.empty() ? " (none)" : o;
+}
+
+bool Givable(DWORD id) {   // resident weapon classes (g_residentUnitClasses 0x017315B8): every LP1 stage can make them
+    int m = (id >> 16) & 0xFF;
+    return (id >> 24) == 4 && ((m >= 0x30 && m <= 0x34) || (m >= 0x15 && m <= 0x19) || m == 0x08 || m == 0x0A ||
+                               m == 0x0C || m == 0x40 || m == 0x41 || m == 0x43 || m == 0x44);
+}
+
+// dropWeapon's detach (0x009C1550, first part) without the drop, then the unit is removed (teng_supplier.cpp's way)
+bool TakeOut(u8* body, int slot) {
+    u8* w = SlotW(body, slot);
+    if (!w) return false;
+    Lp2LockSnap snap;
+    __try {
+        body[kSlotByte + slot] = 0;
+        ((Vf1_t)(*(void***)w)[0x60C / 4])(w, 0);
+        ((Slot_t)kClearSlot)(body, slot);
+        *(u8**)(body + kWp + 4 * slot) = nullptr;
+        *(u8**)(w + 0x24) = nullptr;   // uCoord mpParent / mParentNo, as equipWeapon leaves a free weapon
+        *(int*)(w + 0x28) = -1;
+        ((Vf0_t)(*(void***)w)[0x30 / 4])(w);   // remove (cUnit vtable +0x30)
+    } __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_loadout.cpp:TakeOut")) { return false; }
+    return true;
+}
+
+u8* Give(u8* body, DWORD id, int slot) {
+    Lp2LockSnap snap;
+    u8* w = nullptr;
+    __try {
+        w = ((Create_t)kCreate)(4, (id >> 16) & 0xFF, (id >> 8) & 0xFF, id & 0xFF, body[0xCD0], 1, -1, 0);
+        if (w) ((Attach_t)kAttach)(body, w, slot, 1);   // quiet: no pick-up message
+    } __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_loadout.cpp:Give")) { return nullptr; }
+    return w && SlotW(body, slot) == w ? w : nullptr;
+}
+
+void Rounds(u8* w, const Slot& s) {
+    if (s.carried < 0) return;   // no count (anchor, VS gun)
+    short carried = s.carried, mag = s.mag < 0 ? s.carried : s.mag;
+    u8* par = nullptr;
+    short mx = -1;
+    if (Rd(w + kParam, &par) && par && Rd(par + 0x34, &mx) && mx >= 0 && carried > mx) carried = mx;
+    if (mag > carried) mag = carried;
+    Wr(w + kCarried, carried);
+    Wr(w + kMag, mag);
+}
+
+// ---------------------------------------------------------------- state
+Set g_target;            // what this load's apply gives
+Set g_live;              // what you carried at the last mission frame (alive, on foot)
+bool g_pending;
+double g_loadAt;
+int g_kind;
+std::string g_why;
+long g_appliedNow, g_applies;
+
+bool g_ruleGame = true;
+double g_ruleAt = -1e9;
+bool RuleGame() {   // [Rules] Loadout (host rule), read at most once a second (LPC.ini on disk)
+    double now = LpcTestNow();
+    if (now - g_ruleAt >= 1.0 || now < g_ruleAt) {
+        g_ruleAt = now;
+        std::string v = HostRule("Loadout");
+        g_ruleGame = _stricmp(v.c_str(), "Custom") != 0;
+    }
+    return g_ruleGame;
+}
+
+void Apply(u8* body) {
+    std::string log;
+    char b[160];
+    int changed = 0;
+    for (int i = 0; i < 8; i++) {
+        if (i == kSupplier) continue;
+        const Slot& want = g_target.s[i];
+        u8* w = SlotW(body, i);
+        DWORD have = IdOf(w);
+        if (!want.id) {
+            if (w) {
+                bool ok = TakeOut(body, i);
+                sprintf_s(b, " slot %d %08X taken out%s;", i, have, ok ? "" : " (FAILED)");
+                log += b; changed++;
+            }
+            continue;
+        }
+        if (w && (have >> 16) == (want.id >> 16)) {   // same category and model: the rounds
+            short m0 = -1, c0 = -1;
+            Rd(w + kMag, &m0); Rd(w + kCarried, &c0);
+            Rounds(w, want);
+            short m1 = -1, c1 = -1;
+            Rd(w + kMag, &m1); Rd(w + kCarried, &c1);
+            if (m0 != m1 || c0 != c1) { sprintf_s(b, " slot %d %08X %d/%d -> %d/%d;", i, have, m0, c0, m1, c1); log += b; changed++; }
+            continue;
+        }
+        if (!Givable(want.id)) { sprintf_s(b, " slot %d %08X not given (class not resident);", i, want.id); log += b; continue; }
+        if (w) TakeOut(body, i);
+        u8* nw = Give(body, want.id, i);
+        if (nw) Rounds(nw, want);
+        sprintf_s(b, " slot %d %08X -> %08X%s;", i, have, want.id, nw ? "" : " (FAILED)");
+        log += b; changed++;
+    }
+    g_appliedNow++;
+    g_applies++;
+    Log("lp1 loadout: %s:%s:%s", g_why.c_str(), Show(g_target).c_str(), changed ? log.c_str() : " already so");
+    Lp1MissionLog("loadout (%s):%s", g_why.c_str(), Show(g_target).c_str());
+}
+
+void OnLoad(const char* stage) {
+    LoadData();
+    g_appliedNow = 0;
+    g_pending = false;
+    g_kind = Lp1MissionLoadKind();
+    g_loadAt = LpcTestNow();
+    g_ruleAt = -1e9;   // the rule as it is now
+    if (!RuleGame()) {
+        g_live.valid = false;
+        Log("lp1 loadout: [Rules] Loadout=Custom: %s keeps LP2's spawn (and the LOADOUTS picks)", stage);
+        return;
+    }
+    if (g_kind == 1 || g_kind == 3) {   // mission start / Retry: LP1 resets the record and builds you new
+        const char* note = "";
+        DWORD lp1[8];
+        memcpy(lp1, g_start, sizeof lp1);
+        StageChanges(stage, lp1, &note);
+        g_target = FromLp1(lp1);
+        g_why = std::string(g_kind == 1 ? "mission start " : "retry ") + stage + note;
+    } else if (g_kind == 2 && g_live.valid) {   // arrival: what you carried, minus a slot the stage clears
+        g_target = g_live;
+        auto it = g_stage.find(stage);
+        if (it != g_stage.end()) {
+            auto body = it->second.find("Body");
+            if (body == it->second.end() || (body->second >> 24) != 2) {   // (a VS start isn't done here)
+                for (auto& kv : it->second) {
+                    int n = -1;
+                    if (sscanf_s(kv.first.c_str(), "Slot%d", &n) == 1 && n >= 0 && n < 8 && !kv.second) g_target.s[n] = Slot();
+                }
+            }
+        }
+        g_why = std::string("arrival in ") + stage + " (what you carried)";
+    } else {
+        Log("lp1 loadout: %s loaded (kind %d): LP2's spawn as it is", stage, g_kind);
+        return;
+    }
+    g_pending = true;
+}
+
+void OnFrame(const char*, double, float) {
+    if (!RuleGame()) { g_pending = false; return; }
+    u8* body = Body();
+    if (!body) return;
+    if (g_pending) {
+        u8 mode = 0xFF;
+        if (LpcTestNow() - g_loadAt < 1.0 || !Rd(body + kMode, &mode) || mode != 0) return;   // LP2's spawn / teleport first
+        g_pending = false;
+        Apply(body);
+    }
+    g_live = ReadSet(body);   // LP1 stores your character into the record at the stage end (cStageBase::vfunc_07)
+}
+
+const Lp1StageHook kHook = {"loadout", nullptr, OnLoad, OnFrame, nullptr, nullptr};
+
+}  // namespace
+
+bool Lp1LoadoutOwnsSpawn() { return !Lp1MissionStage().empty() && RuleGame(); }
+
+bool Lp1LoadoutDoorGet(const char* name, double* v) {
+    if (!strcmp(name, "rule")) { *v = RuleGame() ? 1 : 0; return true; }
+    if (!strcmp(name, "applied")) { *v = (double)g_appliedNow; return true; }
+    if (!strcmp(name, "applies")) { *v = (double)g_applies; return true; }
+    if (!strcmp(name, "pending")) { *v = g_pending ? 1 : 0; return true; }
+    return false;
+}
+
+void Lp1LoadoutInstall() {
+    static bool done;
+    if (done) return;
+    done = true;
+    Lp1MissionAddHook(&kHook);
+    Log("lp1 loadout: installed ([Rules] Loadout = %s): LP1's start set at a mission start / Retry on LP1 stages, carried across stages",
+        RuleGame() ? "Game" : "Custom");
+}

@@ -129,6 +129,7 @@ STEPS = [
     ("wp03", "once", "lp1-port/lp1_wp03.py", [], None, "LP1 Energy Gun textures / effects / sounds"),
     ("casing", "once", "lp1-port/lp1_casing.py", [], None, "cartridge-case models"),
     ("toughness", "once", "lp1-port/lp1_toughness.py", [], None, "enemy toughness table"),
+    ("loadout", "once", "lp1-port/lp1_loadout.py", [], None, "LP1's start loadout per mission / stage (Loadout1)"),
     ("marks", "once", "lp1-port/lp1_marks.py", [], None, "target marks + mission rank data"),
     ("objectives", "once", "lp1-port/lp1_objectives.py", [], None, "objectives for the Tab / Start screens"),
     ("hints", "once", "lp1-port/lp1_hints.py", [], None, "LP1 hint screens"),
