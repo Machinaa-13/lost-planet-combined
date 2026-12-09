@@ -388,6 +388,7 @@ struct Npc {
     double wanderSince = 0;
     double turnBusyUntil = 0;    // Squad9 2026-11-29: LP1's act 0x1100 (turn to the move target) is busy until then
     int patrol = 0;              // Squad12 2026-12-02: a member's CMD B 5 / 6 walk / run under way (0 = none)
+    bool routeWalk = false;      // Squad7 2026-12-08: the leader's C716E8 route walk was taken (LeaderRouteMasks)
 };
 std::vector<Npc> g_npcs;
 std::string g_npcStage;
@@ -461,7 +462,35 @@ bool NpcCond(Npc& n, unsigned c, unsigned b, unsigned v) {
             return true;   // the loop goes round again once the walk is over (waitKind 2)
         }
         return false;
+    case 6: {   // Squad7 2026-12-08 (parity s223-TI02): the s223 leader's route walk 0x00C716E8 (reg 1 = a route mask)
+        // LP1 C716E8: IF cond 6 (reg 1) { CMD C 1; UNTIL 0x60000000 { CMD 4 0; ACT 0x7200 / 0x7800 } } ELSE { ACT 0;
+        // WAITF 20 }. Real LP1 (Leader's game\LP1p trace, work\scratch\leader\ltour_start_lp1.json): at 13/3 (mask
+        // 0x40000) he runs (0x7800) the same frame, 4.8 m to the lock in 1.32 s, turns (0x1100, 0.58 s) and kneels (2, 1)
+        // 1.90 s after h3; after 14/0 (mask 0x80000) he stands 0.66 s (the ELSE) before his run to the hatch. Ours read
+        // cond 6 as the fight loops' "enemy within reg b" (2.6 km here, nobody awake): the ELSE every time, so the lock
+        // run started 0.67 s late and 14/0 came 5.7 s after h3 (LP1 5.06-5.08 in 26 refs). For the masks LP1 walks
+        // (`[LP1Test] LeaderRouteMasks`, hex, comma list; default 0x40000) the walk is taken; the run itself stays the
+        // (2, n) acts' (LeaderAct), so the UNTIL ends at once (routeWalk).
+        float f = b < 16 ? n.regs[b] : 0.f;
+        if (n.leader && g_npcStage == "s223" && f >= 65536.f) {
+            static std::vector<unsigned> masks;
+            static bool read = false;
+            if (!read) {
+                read = true;
+                wchar_t w[128] = {};
+                GetPrivateProfileStringW(L"LP1Test", L"LeaderRouteMasks", L"0x40000", w, 128, (g_gameDir + L"\\LPC.ini").c_str());
+                for (wchar_t* p = w; *p;) { wchar_t* e = nullptr; unsigned long mv = wcstoul(p, &e, 16); if (e == p) break; if (mv) masks.push_back((unsigned)mv); p = e; while (*p == L',' || *p == L' ') p++; }
+            }
+            unsigned m = (unsigned)f;
+            bool walk = false;
+            for (unsigned x : masks) if (x == m) walk = true;
+            if (walk) { n.routeWalk = true; char nm[64]; NpcName(n, nm, sizeof(nm)); Note("%s: route walk 0x%X taken (LP1 C716E8: no 20-frame stand)", nm, m); }
+            return walk;
+        }
+        goto other;
+    }
     case 0x60000000:   // Squad6 2026-11-26: the leader's watch round ends on arrival / blocked / 12 s (see LeaderWatchCmd)
+        if (n.leader && n.routeWalk) { n.routeWalk = false; return true; }   // Squad7 2026-12-08: see case 6
         if (n.leader && n.wanderOn) {
             Lp1SquadMember m;
             bool got = !n.virt && n.handle >= 0 && Lp1SquadGet(n.handle, &m) && m.present;
