@@ -9345,7 +9345,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0080e0a0,231,FUN_0080e0a0,,DEFAULT,0,4,4,0,,,game,default (no library evidence),,
 0x0080e190,379,createWorld,sHavok,USER_DEFINED,0,3,14,0,,,game,default (no library evidence),,
 0x0080e310,231,bodyFromLinkLayoutLocked,sHavok,USER_DEFINED,0,49,4,0,,,game,default (no library evidence),,
-0x0080e400,99,FUN_0080e400,,DEFAULT,0,15,3,0,,,game,default (no library evidence),,
+0x0080e400,99,createShapeLocked,sHavok,USER_DEFINED,0,15,3,0,,,game,default (no library evidence),,
 0x0080e470,72,FUN_0080e470,,DEFAULT,0,2,0,0,,,game,default (no library evidence),UI/Flash,all 2 callers are UI/Flash
 0x0080e4e0,1245,FUN_0080e4e0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x0080e9c0,67,FUN_0080e9c0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Save,all 1 callers are Save

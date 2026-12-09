@@ -9472,7 +9472,7 @@ uCtrlCamera,0x008f82e0,uCtrlCamera::vfunc_06_frameUpdate,971,0,37,logic,todo,,,C
 ,0x0080e0a0,FUN_0080e0a0,231,4,4,logic,capcom,,,Physics (Havok glue),
 ,0x0080e190,sHavok::createWorld,379,3,14,logic,capcom,,,Physics (Havok glue),
 ,0x0080e310,sHavok::bodyFromLinkLayoutLocked,231,49,4,logic,capcom,,,Physics (Havok glue),
-,0x0080e400,FUN_0080e400,99,15,3,logic,capcom,,,Physics (Havok glue),
+,0x0080e400,sHavok::createShapeLocked,99,15,3,logic,capcom,,,Physics (Havok glue),
 ,0x0080e470,FUN_0080e470,72,2,0,logic,capcom,,,UI/Flash,
 ,0x0080e4e0,FUN_0080e4e0,1245,1,0,logic,capcom,,,untagged,
 ,0x0080e9c0,FUN_0080e9c0,67,1,2,logic,capcom,,,Save,
