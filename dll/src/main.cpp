@@ -133,7 +133,6 @@ static void Init() {
     FeelInstall();     // mouse/camera feel: raw mouse, locked reticle, blur off, quick-turn (src/feel)
     DevInstall();      // before rb::InstallAll, which hooks the camera update the dev tools run in
 #endif
-    { void ConstructInstall(); ConstructInstall(); }  // Forge1 2026-12-08: [Construct] Enabled=1, map editing mode (src/dev/construct.cpp)
     SpawnInstall();    // Armory 2026-11-02: [Dev] spawn weapons / VS / enemies (src/dev/spawn.cpp)
     CheatsInstall();   // [Dev] God / InfiniteEnergy, same camera update (src/dev/cheats.cpp)
     PhotoInstall();    // F11 Photo / [Dev] PhotoKey: free camera, hide HUD / weather / squad (src/dev/photo.cpp)
@@ -143,6 +142,7 @@ static void Init() {
     ShotInstall();     // F12 screenshot (drawn from the overlay's Present hook)
     BugReportInstall();  // Report 2026-11-29: [Dev] ReportKey (F9) bug report -> reports\ (dev\bugreport.cpp)
     UiInstall();       // LPC UI: our front-end menus over the title scene, [UI] NewMenus (src/ui)
+    { void ConstructInstall(); ConstructInstall(); }  // Forge1 2026-12-08: [Construct] Enabled=1, map editing mode (src/dev/construct.cpp)
     ExposureInstall();  // Expo 2026-11-07: [Display] Exposure / Gamma, Settings > DISPLAY (src/exposure.cpp)
 #ifndef LPC_SPLIT_HOST
     rb::InstallAll();  // rebuilt game functions (LPC.ini [Rebuild])

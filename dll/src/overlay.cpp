@@ -314,7 +314,6 @@ static void Panel() {
         SpawnPanel();  // Armory 2026-11-02: give weapon / spawn VS or enemy (dev\spawn.cpp)
     }
     PhotoPanel();  // dev\photo.cpp
-    ConstructPanel();  // Forge1 2026-12-08: dev/construct.cpp
 
     ImGui::SeparatorText("Camera");
     ImGui::SliderFloat("FOV", &g_cfg.fov, 0.f, 110.f, g_cfg.fov <= 0.f ? "game default" : "%.0f");
@@ -324,6 +323,7 @@ static void Panel() {
         WritePrivateProfileStringW(L"Camera", L"FOV", v, (g_gameDir + L"\\LPC.ini").c_str());
     }
 
+    ConstructPanel();  // Forge1 2026-12-08: dev/construct.cpp
     QuickStartPanel();
     Lp1MissionPanel();  // Forge 2026-11-02: LP1 mission runtime
     { void RewindPanelHost(); RewindPanelHost(); }  // Rewind: save-states / history / time (door/rewind.cpp)
