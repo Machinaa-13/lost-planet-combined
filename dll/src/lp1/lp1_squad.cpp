@@ -1937,6 +1937,18 @@ bool Lp1SquadBracing(int h) {
     Member* m = g_active ? At(h) : nullptr;
     return m && m->bracing;
 }
+// VsDetail2 2026-12-09 (s223_ai_grapple failed every time since Squad12's f0f25a22): s223's script says CMD B 0x10 (the
+// idle hand signal (2, 0x10), act 0x1002) to members 1 / 2 every 0.25 s while they wait at the lock door, and the gesture
+// came back each time a mode / move ended it. With [LP1Test] SquadHandSignals=2 (default) it took a member the door or
+// SquadMode had put in Follow (brain paused, no drive: it never went to the grapple spot), and during a wire it was
+// requested although Lp1SquadGesture refused it (anchoring): the body flipped 0x2500 / 0x1002 every frame and never rose
+// (4.0 s -> "grapple failed", catch-up teleport). A member on its wire, or a non-leader in Follow (ours; LP1 has no
+// Follow), takes no LP1 gesture: Lp1LeaderGesture asks this first and requests nothing.
+bool Lp1SquadGestureBlocked(int h) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Member* m = g_active ? At(h) : nullptr;
+    return m && Present(*m) && !m->vs && (m->anchoring || (!m->leader && m->mode == kLp1SquadFollow));
+}
 bool Lp1SquadGesture(int h, bool on, const char* who) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Member* m = g_active ? At(h) : nullptr;
