@@ -9,7 +9,7 @@ step 2 ended by Hive2's 0.3 s landing lend, 13 s to the carcass, none of the thr
 import time
 
 NAME = "s111: uAk40 death act as LP1 (thrash motion plays, step 2 on the motion's end, LP1's dying / dead sounds)"
-TAGS = ("lp1", "s111", "boss", "ak40")
+TAGS = ("lp1", "s111", "boss", "ak40", "deadlook")
 XFAIL = None
 
 
@@ -92,4 +92,14 @@ def run(s):
         nw = s.read("@0x%X:f32" % (ca + 0x1EE8))
         s.check("carcass ice transparency 0.3 (LP1 mIceTransparency; LP2 0.7)", tr is not None and abs(tr - 0.3) < 0.01, value=tr)
         s.check("carcass normal wrap 2.8 (LP1 mNormalWrap; LP2 1.0)", nw is not None and abs(nw - 2.8) < 0.01, value=nw)
+        # Dead1 2026-12-09: the freeze work's colour (+0x70..0x78) 1 / 1 / 1 (LP2's 0.41 / 0.41 / 0.46 = the silver look;
+        # same-pose shots: LP1 luma 188, ours 134 grey -> 194 pale white). [LP1Test] Ak40CarcassWhite.
+        cc3 = [s.read("@0x%X:f32" % (fw + o)) if fw else None for o in (0x70, 0x74, 0x78)]
+        want = s.read("ini:LP1Test.Ak40CarcassWhite")
+        try:
+            want = float(want) if want not in (None, "") else 1.0
+        except (TypeError, ValueError):
+            want = 1.0
+        s.check("carcass ice colour %.2f (not LP2's grey-blue 0.41 / 0.41 / 0.46)" % want,
+                want <= 0 or all(v is not None and abs(v - want) < 0.01 for v in cc3), value=cc3)
     s.cleanups.append(lambda: s.call("mission", "close"))

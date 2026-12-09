@@ -6,7 +6,7 @@ T-energy inside"): the ice is see-through (mUCharFlag2 +0xD84 bit 0x20000000, mM
 T-ENG pickup glow (act_om7000_ikd_Ewaiting x3) sits in the body like LP1's core."""
 NAME = "s102: frozen Akrid lit by LP2's character rig (not white)"
 NEEDS = None
-TAGS = ("lp1", "s102", "akrid")
+TAGS = ("lp1", "s102", "akrid", "deadlook")
 XFAIL = None
 
 
@@ -43,3 +43,17 @@ def run(s):
     want = s.read("ini:LP1Test.Lp1IceCore")
     want = int(want) if isinstance(want, (int, float)) or (isinstance(want, str) and want.strip().isdigit()) else 1
     s.check("Lp1IceCore T-ENG glows inside each frozen Akrid", glows and all(n >= min(want, 4) for n in glows), glows=glows, want=want)
+    # Dead1 2026-12-09 (P3): LP1's own T-ENG pickup glow (twin set om700005_g0) instead of LP2's big one, and the freeze
+    # work's mTransparency held at 0.5 after the freeze (LP2 0.7 = less see-through than LP1). lp1_akrid.cpp IceFrame.
+    tr = []
+    for a, g in frozen:
+        fw = s.read("@%s+0x1D88:u32" % a) or 0
+        tr.append(round(s.read("@0x%08X:f32" % (fw + 0x6C)) or 0, 3) if fw else None)
+    wt = s.read("ini:LP1Test.Lp1IceTransp")
+    try:
+        wt = float(wt) if wt not in (None, "") else 0.5
+    except (TypeError, ValueError):
+        wt = 0.5
+    s.number("ice_transparency", tr)
+    s.check("frozen Akrid ice transparency %.2f (LP2's 0.7 too opaque)" % wt,
+            wt < 0 or all(v is not None and abs(v - wt) < 0.01 for v in tr), got=tr)
