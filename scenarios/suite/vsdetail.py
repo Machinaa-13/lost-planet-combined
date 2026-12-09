@@ -25,6 +25,28 @@ HM41_TABLE = 0x014D7548
 EAST = (-640, 1580, -31330, 90)
 
 
+def settle_player(s, seconds=12.0):
+    """Train fix 2026-12-09 (train 20261209-103551, LP2t / LP2p: "teleport ...: not available now (player)"): on a fresh
+    copy the first boarding brings LP1's VS hint page 3 ("GTF-11", after LP1's delay), which holds the game until A; the
+    door finds the player through the control camera, fresh only while it updates, so every teleport was refused. Wait
+    out LP1's delay, close the page when it is up, and go on once the player reads 4 times in a row with no page."""
+    t0 = time.time()
+    calm = 0
+    while time.time() - t0 < seconds:
+        st = s.call("read", "lp1.hintState").get("value")
+        if st == 2:
+            s.call("write", "lp1.hintClose", 1)
+            calm = 0
+        elif st in (1, 3):
+            calm = 0
+        else:
+            calm = calm + 1 if s.call("read", "player.pos").get("ok") else 0
+            if calm >= 4:
+                return True
+        time.sleep(0.25)
+    return False
+
+
 def joint_world(s, unit, jid):
     r = s.call("vsmodel", "joints", "0x%X" % unit)
     for e in r.get("joints", []):
@@ -74,6 +96,7 @@ def exit_height(s):
     if not hb:
         return
     s.sleep(1.5)
+    settle_player(s)
     s.write("dev.keys", 128)
     t0 = time.time()
     first = None
@@ -107,6 +130,7 @@ def east_hold(s):
     if not hb:
         return
     s.sleep(1.0)
+    s.check("s111: the game runs on in the VS (hint pages closed)", settle_player(s))
     x, y, z, yaw = EAST
     for _ in range(2):
         s.teleport(x, y, z, settle=0.8)
