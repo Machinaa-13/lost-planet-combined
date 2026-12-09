@@ -1,6 +1,10 @@
 r"""Construct's play-test bake (Forge2, 2026-12-08; notes\construct.md "Building blocks").
 
+python lp1-port\construct_bake.py --job <job.json>       (Forge3: what the DLL runs on entering play-test)
 python lp1-port\construct_bake.py --copy LP2d [--no-reload] [--slope 50]
+
+--job: the DLL writes {native, map, tables, items, slope} and waits for <job>.result.json ({ok, hkx, stem, table,
+pieces, seconds} or {ok: false, error}); it reloads the area itself. --copy (door mode) is the by-hand way.
 
 Reads the running copy's layout through the door (construct status / list), then writes under
 <copy>\nativePC\lpc\construct\bake\:
