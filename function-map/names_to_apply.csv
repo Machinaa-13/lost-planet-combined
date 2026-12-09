@@ -102937,3 +102937,4 @@ address,kind,namespace,name,confidence,evidence
 0x007e1000,function,sGameManager,isDeadUnitId,high,tests bit id in +0x5D00; notes\engine\lp1.md group delete (Regress1)
 0x00916c20,function,,killUnitByDeadId,high,"setLife 0 when mUCharFlag2 bit 20, then cHitUniqueID hit via 0x009136C0; only caller uCtrlEnemy::vfunc_16; seen zeroing deleted units' life (Regress1)"
 0x009a83a0,function,uCharacter,getUnitId,high,"returns +0x115E (| 0x2000 weapons, | 0x1000 objects when arg != 0); notes\engine\lp1.md (Regress1)"
+0x0080e400,function,sHavok,createShapeLocked,high,"Break1 2026-12-09: thiscall (layout, euler*, params*) RET 0xC: sHavok lock (+4 when +0x1C or 0x018DE3A5), +0x6911 = 1, sHavok::createShape 0x0080D260; LP1 twin 0x00667B10 (callgraph 0.94); 15 callers (uOm8654 / uOm8655 / uOm8682 ...)"
