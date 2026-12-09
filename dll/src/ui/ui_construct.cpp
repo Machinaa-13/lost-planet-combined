@@ -71,9 +71,11 @@ void Line3(ImDrawList* dl, const View& v, const float a[3], const float b[3], Im
 }
 
 void Marker(ImDrawList* dl, const View& v, float H, int t, const std::string& label, unsigned id, const float pos[3], float yaw,
-            bool hover, bool ghost, bool live, bool failed, bool locked) {
+            bool hover, bool ghost, bool live, bool failed, bool locked, bool occluded = false) {
     ImU32 c = KindCol(t, locked);
     if (ghost) c = Alpha(c, 0.5f);
+    bool faint = occluded && !hover && !ghost;   // Forge3: behind a wall or a piece: faint, no name
+    if (faint) c = Alpha(c, 0.28f);
     ImU32 edge = hover ? col::Orange : c;
     float th = fmaxf(1.f, H * 0.0016f);
     float rad = t == kConVs ? 250.f : t == kConObject ? 120.f : 60.f;
@@ -102,9 +104,9 @@ void Marker(ImDrawList* dl, const View& v, float H, int t, const std::string& la
     float s = fmaxf(H * 0.005f, fminf(H * 0.013f, H * 8.f / fmaxf(depth, 1.f)));
     if (t == kConSpawn) dl->AddTriangleFilled(ImVec2(sp.x, sp.y + s), ImVec2(sp.x - s, sp.y - s), ImVec2(sp.x + s, sp.y - s), c);
     else if (t == kConSpawner) dl->AddQuadFilled(ImVec2(sp.x, sp.y - s), ImVec2(sp.x + s, sp.y), ImVec2(sp.x, sp.y + s), ImVec2(sp.x - s, sp.y), c);
-    else dl->AddCircleFilled(sp, s * 0.6f, live || ghost ? c : col::Danger);
+    else dl->AddCircleFilled(sp, s * 0.6f, live || ghost ? c : (faint ? Alpha(col::Danger, 0.28f) : col::Danger));
     if (hover) dl->AddCircle(sp, s * 1.9f, col::Orange, 0, th * 1.5f);
-    if (depth < 9000.f || hover) {
+    if ((depth < 9000.f && !faint) || hover) {
         char b[96];
         if (id) _snprintf_s(b, _TRUNCATE, "%s  #%u%s%s", label.c_str(), id, locked ? "  LOCKED" : "", failed ? "  NOT SPAWNED" : "");
         else _snprintf_s(b, _TRUNCATE, "%s", label.c_str());
@@ -128,11 +130,11 @@ void PieceBox(ImDrawList* dl, const View& v, float H, const float pos[3], float 
 }
 // pieces: the box, then the usual marker standing on its top
 void PieceMarker(ImDrawList* dl, const View& v, float H, const std::string& label, unsigned id, const float pos[3], float yaw, const float size[3],
-                 bool hover, bool ghost, bool live, bool failed, bool locked) {
+                 bool hover, bool ghost, bool live, bool failed, bool locked, bool occluded = false) {
     ImU32 c = hover ? col::Orange : KindCol(kConPiece, locked);
-    PieceBox(dl, v, H, pos, yaw, size, ghost ? Alpha(c, 0.5f) : Alpha(c, live ? 0.55f : 1.f));
+    PieceBox(dl, v, H, pos, yaw, size, ghost ? Alpha(c, 0.5f) : Alpha(c, occluded && !hover ? 0.18f : live ? 0.55f : 1.f));
     float top[3] = {pos[0], pos[1] + size[1], pos[2]};
-    Marker(dl, v, H, kConPiece, label, id, top, yaw, hover, ghost, live, failed, locked);
+    Marker(dl, v, H, kConPiece, label, id, top, yaw, hover, ghost, live, failed, locked, occluded);
 }
 
 // key hint: a keycap with its key, then what it does; returns the advance
@@ -248,6 +250,157 @@ void Library(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0
     dl->AddTriangle(m, ImVec2(m.x, m.y + cs * 1.4f), ImVec2(m.x + cs, m.y + cs), col::Steel, 1.f);
 }
 
+// ---------------------------------------------------------------- item settings (Forge3; left band, E on an item)
+// One row per setting of the item's kind; Up / Down pick a row, Left / Right (or the wheel, or a click on the value's
+// left / right half) change it. Each change is one undoable edit on the game thread (ConstructSetProp).
+const float kRespawnSteps[] = {0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180};
+const int kAmmoSteps[] = {0, 25, 50, 100, 150, 200, 300, 500, 999};
+int g_propSel;
+unsigned g_propItem;
+float g_propAppear;
+
+template <class V, size_t N> int StepIndex(const V (&steps)[N], V cur) {
+    int best = 0;
+    for (int k = 0; k < (int)N; k++) if (fabsf((float)steps[k] - (float)cur) < fabsf((float)steps[best] - (float)cur)) best = k;
+    return best;
+}
+
+void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, float dt) {
+    ConstructLibInput in;
+    unsigned id = ConstructPropsItem();
+    if (!id) { g_propAppear = 0.f; g_propItem = 0; return; }
+    ConstructPropsTake(&in);
+    const ConstructItemView* it = nullptr;
+    for (auto& i : v.items) if (i.id == id) it = &i;
+    if (!it) { ConstructPropsClose(); return; }
+    if (g_propItem != id) { g_propItem = id; g_propSel = 0; }
+    g_propAppear = ReduceMotion() ? 1.f : Approach(g_propAppear, 1.f, 14.f, dt);
+    float a = g_propAppear;
+    // the rows of this kind: field, name, value text, and what Left / Right set
+    struct Row { int field; const char* name; std::string val; float dec, inc; bool can; };
+    std::vector<Row> rows;
+    char b[64];
+    auto respawnRow = [&]() {
+        int k = StepIndex(kRespawnSteps, it->respawn);
+        if (it->respawn <= 0) _snprintf_s(b, _TRUNCATE, "never"); else _snprintf_s(b, _TRUNCATE, "%.0f s", it->respawn);
+        rows.push_back({kPropRespawn, it->type == kConSpawner ? "RESPAWN (EACH)" : "RESPAWN", b, kRespawnSteps[(std::max)(0, k - 1)],
+                        kRespawnSteps[(std::min)((int)(sizeof(kRespawnSteps) / sizeof(float)) - 1, k + 1)], true});
+    };
+    switch (it->type) {
+    case kConSpawn:
+        rows.push_back({kPropTeam, "TEAM", it->team ? std::to_string(it->team) : "any", (float)(std::max)(0, it->team - 1), (float)(std::min)(4, it->team + 1), true});
+        rows.push_back({kPropOrder, "START ORDER", it->order ? std::to_string(it->order) : "-", (float)(std::max)(0, it->order - 1), (float)(std::min)(16, it->order + 1), true});
+        break;
+    case kConWeapon: {
+        int k = StepIndex(kAmmoSteps, it->ammo);
+        rows.push_back({kPropAmmo, "AMMO", it->ammo ? std::to_string(it->ammo) + " rounds" : "the weapon's own", (float)kAmmoSteps[(std::max)(0, k - 1)],
+                        (float)kAmmoSteps[(std::min)((int)(sizeof(kAmmoSteps) / sizeof(int)) - 1, k + 1)], true});
+        respawnRow();
+        break;
+    }
+    case kConVs: case kConObject: respawnRow(); break;
+    case kConSpawner: {
+        std::vector<int> types;
+        int at = -1;
+        for (int k = 0; k < (int)v.palette.size(); k++)
+            if (v.palette[k].type == kConSpawner) { if (v.palette[k].cls == it->cls) at = (int)types.size(); types.push_back(k); }
+        if (!types.empty()) {
+            int n = (int)types.size(), c = at < 0 ? 0 : at;
+            rows.push_back({kPropType, "TYPE", it->label, (float)types[(c - 1 + n) % n], (float)types[(c + 1) % n], n > 1});
+        }
+        rows.push_back({kPropCount, "ALIVE AT ONCE", std::to_string(it->count), (float)(std::max)(1, it->count - 1), (float)(std::min)(8, it->count + 1), true});
+        respawnRow();
+        break;
+    }
+    default: break;
+    }
+    _snprintf_s(b, _TRUNCATE, "%.0f deg", it->yaw);
+    rows.push_back({kPropYaw, "FACING", b, it->yaw - 15.f, it->yaw + 15.f, true});
+    rows.push_back({kPropLock, "LOCKED", it->locked ? "yes" : "no", 0.f, 1.f, true});
+    int n = (int)rows.size();
+    if (in.up) g_propSel = (g_propSel + n - 1) % n;
+    if (in.down) g_propSel = (g_propSel + 1) % n;
+    g_propSel = (std::max)(0, (std::min)(n - 1, g_propSel));
+    // geometry: the left side band at 32:9, else over the view (as the library)
+    float fs = FontSize(Font::Body), sm = FontSize(Font::Small), pad = H * 0.02f;
+    float pw = H * 0.40f, rowH = fs * 1.6f;
+    float x0 = cx0 >= pw + H * 0.06f ? cx0 - pw - H * 0.03f : H * 0.03f, x1 = x0 + pw;
+    float y0 = H * 0.10f, y1 = y0 + pad * 2.f + sm * 2.2f + fs * 1.6f + rowH * n + sm * 2.4f;
+    PanelFocus(dl, ImVec2(x0, y0), ImVec2(x1, y1), a, true);
+    float y = y0 + pad;
+    Text(dl, Font::Small, ImVec2(x0 + pad, y), Alpha(col::Heading, a), "SETTINGS", sm * 0.12f);
+    _snprintf_s(b, _TRUNCATE, "#%u", it->id);
+    Text(dl, Font::Small, ImVec2(x1 - pad - TextWidth(Font::Small, b), y), Alpha(col::OrangeText, a), b);
+    y += sm * 1.4f;
+    AccentLine(dl, ImVec2(x0 + pad, y), pw - pad * 2.f, a);
+    y += sm * 0.8f;
+    Text(dl, Font::Body, ImVec2(x0 + pad, y), Alpha(col::Ice, a), it->type == kConSpawn ? "Player spawn" : it->label.c_str());
+    y += fs * 1.6f;
+    float vx = x0 + pw * 0.48f;
+    for (int r = 0; r < n; r++) {
+        ImVec2 p0(x0 + pad, y + r * rowH), p1(x1 - pad, y + (r + 1) * rowH - H * 0.003f);
+        bool hov = in.mx >= p0.x && in.mx < p1.x && in.my >= p0.y && in.my < p1.y;
+        int dir = 0;
+        if (hov && in.click) { g_propSel = r; if (in.mx >= vx) dir = in.mx >= (vx + p1.x) * 0.5f ? 1 : -1; }
+        if (r == g_propSel) {
+            SkinRowSel(dl, p0, p1, 0.f, 0.f, WithA(col::Orange, 60), a, true);
+            if (in.left) dir = -1;
+            if (in.right) dir = 1;
+            if (in.wheel) dir = in.wheel > 0 ? 1 : -1;
+        } else if (hov) SkinRowHover(dl, p0, p1, a);
+        const Row& row = rows[r];
+        bool sel = r == g_propSel;
+        float ty = p0.y + (rowH - sm) * 0.5f;
+        Text(dl, Font::Small, ImVec2(p0.x + sm * 0.4f, ty), Alpha(sel ? col::SelText : col::IceDim, a), row.name, sm * 0.06f);
+        ImU32 vc = !row.can ? col::Muted : sel ? col::SelText : col::Ice;
+        float vw = TextWidth(Font::Small, row.val.c_str()), mid = (vx + p1.x) * 0.5f;
+        Text(dl, Font::Small, ImVec2(mid - vw * 0.5f, ty), Alpha(vc, a), row.val.c_str());
+        if (sel && row.can) {   // chevrons
+            float cy = p0.y + rowH * 0.5f, cs = sm * 0.32f;
+            dl->AddTriangleFilled(ImVec2(vx + cs * 0.4f, cy), ImVec2(vx + cs * 1.4f, cy - cs), ImVec2(vx + cs * 1.4f, cy + cs), Alpha(col::Orange, a));
+            dl->AddTriangleFilled(ImVec2(p1.x - cs * 0.4f, cy), ImVec2(p1.x - cs * 1.4f, cy - cs), ImVec2(p1.x - cs * 1.4f, cy + cs), Alpha(col::Orange, a));
+        }
+        if (dir && row.can) {
+            float nv = dir < 0 ? row.dec : row.inc;
+            if (row.field == kPropLock) nv = it->locked ? 0.f : 1.f;
+            ConstructSetProp(it->id, row.field, nv);
+        }
+    }
+    float hy = y1 - pad - sm * 1.2f, hx = x0 + pad;
+    hx += Hint(dl, hx, hy, H, "< >", "change");
+    hx += Hint(dl, hx, hy, H, "ESC", "close");
+    if (in.back) ConstructPropsClose();
+    ImVec2 m(in.mx, in.my);   // our cursor
+    float cs = H * 0.016f;
+    dl->AddTriangleFilled(m, ImVec2(m.x, m.y + cs * 1.4f), ImVec2(m.x + cs, m.y + cs), col::Ice);
+    dl->AddTriangle(m, ImVec2(m.x, m.y + cs * 1.4f), ImVec2(m.x + cs, m.y + cs), col::Steel, 1.f);
+    (void)W;
+}
+
+// ---------------------------------------------------------------- the play-test bake's note (Forge3)
+// while the nav is built (seconds) and the area reloads with it: a small panel, top centre. ReduceMotion: no sweep.
+float g_bakeSweep;
+void BakeNote(ImDrawList* dl, const ConstructView& v, float W, float H, float dt) {
+    if (!v.bake) { g_bakeSweep = 0.f; return; }
+    float fs = FontSize(Font::Body), sm = FontSize(Font::Small);
+    const char* head = v.bake == 1 ? "BUILDING NAV" : "LOADING THE AREA";
+    char line[96];
+    if (v.bake == 1) _snprintf_s(line, _TRUNCATE, "AI paths over and around %d block%s   %.0f s", v.bakePieces, v.bakePieces == 1 ? "" : "s", v.bakeSeconds);
+    else _snprintf_s(line, _TRUNCATE, "with the new paths");
+    float w = fmaxf(TextWidth(Font::Body, line), TextWidth(Font::Small, head, sm * 0.12f)) + fs * 2.f;
+    float x0 = W * 0.5f - w * 0.5f, y0 = H * 0.16f, x1 = x0 + w, y1 = y0 + sm * 1.4f + fs * 1.5f + sm * 1.6f;
+    Panel(dl, ImVec2(x0, y0), ImVec2(x1, y1), 1.f);
+    Text(dl, Font::Small, ImVec2(x0 + fs, y0 + sm * 0.5f), col::Heading, head, sm * 0.12f);
+    Text(dl, Font::Body, ImVec2(x0 + fs, y0 + sm * 1.6f), col::Ice, line);
+    float by = y1 - sm * 0.8f, bx0 = x0 + fs, bx1 = x1 - fs, th = fmaxf(2.f, H * 0.003f);
+    dl->AddLine(ImVec2(bx0, by), ImVec2(bx1, by), WithA(col::Orange, 50), th);
+    if (!ReduceMotion()) {   // an even sweep: the bake gives no progress
+        g_bakeSweep = fmodf(g_bakeSweep + dt * 0.6f, 1.f);
+        float sw = (bx1 - bx0) * 0.25f, sx = bx0 + (bx1 - bx0 + sw) * g_bakeSweep - sw;
+        dl->AddLine(ImVec2(fmaxf(bx0, sx), by), ImVec2(fminf(bx1, sx + sw), by), col::Orange, th);
+    }
+}
+
 LARGE_INTEGER g_qf, g_qlast;
 
 }  // namespace
@@ -275,8 +428,9 @@ void ConstructUiDraw() {
         Panel(dl, ImVec2(p.x - fs * 0.9f, p.y - fs * 0.45f), ImVec2(p.x + w + fs * 0.9f, p.y + fs * 1.45f), a);
         Text(dl, Font::Body, p, Alpha(col::Ice, a), s);
     };
+    BakeNote(dl, v, W, H, dt);
     if (v.mode != 1) {   // play / off: only the messages
-        if (toast) banner(v.toast.c_str(), H * 0.12f, fminf(1.f, (float)(3.0 - v.toastAge) * 2.f));
+        if (toast && !v.bake) banner(v.toast.c_str(), H * 0.12f, fminf(1.f, (float)(3.0 - v.toastAge) * 2.f));
         return;
     }
     View view;
@@ -303,7 +457,7 @@ void ConstructUiDraw() {
                 PieceMarker(dl, view, H, i.label, i.id, i.pos, i.yaw, i.size, false, true, i.live, i.failed, i.locked);
                 PieceMarker(dl, view, H, i.label, i.id, v.ghost, v.ghostYaw, i.size, true, false, true, false, false);
             } else {
-                PieceMarker(dl, view, H, i.label, i.id, i.pos, i.yaw, i.size, i.id == v.hover, false, i.live, i.failed, i.locked);
+                PieceMarker(dl, view, H, i.label, i.id, i.pos, i.yaw, i.size, i.id == v.hover, false, i.live, i.failed, i.locked, i.occluded);
             }
         } else if (i.id == v.grab) {
             Marker(dl, view, H, i.type, i.label, i.id, i.pos, i.yaw, false, true, i.live, i.failed, i.locked);
@@ -311,13 +465,12 @@ void ConstructUiDraw() {
             float a[3] = {i.pos[0], i.pos[1] + 30.f, i.pos[2]}, b[3] = {v.ghost[0], v.ghost[1] + 30.f, v.ghost[2]};
             Line3(dl, view, a, b, Alpha(col::Orange, 0.6f), 1.5f);
         } else {
-            Marker(dl, view, H, i.type, i.label, i.id, i.pos, i.yaw, i.id == v.hover, false, i.live, i.failed, i.locked);
+            Marker(dl, view, H, i.type, i.label, i.id, i.pos, i.yaw, i.id == v.hover, false, i.live, i.failed, i.locked, i.occluded);
         }
     }
     const ConstructPalView* placing = v.palette.empty() ? nullptr : &v.palette[(std::min)(v.pal, (int)v.palette.size() - 1)];
     if (!v.grab && !v.hover && placing) {   // what a click would place, where
-        float yaw = atan2f(v.fwd[0], v.fwd[2]) / kDeg + (placing->type == kConSpawn || placing->type == kConPiece ? 0.f : 180.f);
-        if (v.rot > 0 && !v.noSnap) yaw = floorf(yaw / v.rot + 0.5f) * v.rot;
+        float yaw = v.placeYaw;   // the game thread's: facing + magnets
         if (placing->type == kConPiece) PieceMarker(dl, view, H, placing->label, 0, v.place, yaw, placing->size, false, true, true, false, false);
         else Marker(dl, view, H, placing->type, placing->type == kConSpawn ? std::string("Player spawn") : placing->label, 0, v.place, yaw, false, true, true, false, false);
     }
@@ -339,7 +492,7 @@ void ConstructUiDraw() {
     float px0 = W - cx1 >= pw + H * 0.06f ? cx1 + H * 0.03f : W - pw - H * 0.03f;
     float py0 = H * 0.10f;
     float lineH = sm * 1.45f;
-    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * 11.f;
+    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * 12.f;
     Panel(dl, ImVec2(px0, py0), ImVec2(px0 + pw, py1), 1.f);
     float y = py0 + pad, x = px0 + pad;
     Text(dl, Font::Small, ImVec2(x, y), col::Heading, "CONSTRUCT", sm * 0.12f);
@@ -358,7 +511,7 @@ void ConstructUiDraw() {
     row("PLACING", placing ? (placing->type == kConSpawn ? std::string("Player spawn") : placing->label) : "-", col::SelText);
     char sn[96];
     if (v.noSnap) _snprintf_s(sn, _TRUNCATE, "off (Alt)");
-    else _snprintf_s(sn, _TRUNCATE, "%s  /  %.0f deg", v.grid > 0 ? (std::to_string((int)v.grid) + " cm").c_str() : "no grid", v.rot);
+    else _snprintf_s(sn, _TRUNCATE, "%s  /  %.0f deg%s", v.grid > 0 ? (std::to_string((int)v.grid) + " cm").c_str() : "no grid", v.rot, v.magnet ? "  MAGNET" : "");
     row("SNAP", sn, col::Ice);
     row("PLACE ON", v.free ? "carry, " + std::to_string((int)(v.hold / 100.f)) + " m ahead" : "surfaces", col::Ice);
     int total = (int)v.items.size();
@@ -369,6 +522,7 @@ void ConstructUiDraw() {
     row("WEAPONS", count(counts[kConWeapon], 0), col::Ice);
     row("OBJECTS", count(counts[kConObject], 0), col::Ice);
     row("BLOCKS", count(counts[kConPiece], v.maxPieces), counts[kConPiece] >= v.maxPieces ? col::DangerText : col::Ice);
+    row("AI PATHS", v.bake ? std::string("building...") : v.nav, v.nav == "rebuilt when you play" ? col::OrangeText : v.nav == "up to date" ? col::Ice : col::Muted);
 
     // key hints along the bottom of the centre 16:9
     float hy = H - H * 0.05f, hx = cx0 + H * 0.04f;
@@ -387,6 +541,7 @@ void ConstructUiDraw() {
         hx += Hint(dl, hx, hy, H, "CTRL+D", "duplicate");
         hx += Hint(dl, hx, hy, H, "DEL", "delete");
         hx += Hint(dl, hx, hy, H, "L", hov->locked ? "unlock" : "lock");
+        hx += Hint(dl, hx, hy, H, "E", "settings");
     } else {
         hx += Hint(dl, hx, hy, H, "LMB", "place");
         hx += Hint(dl, hx, hy, H, "TAB", "library");
@@ -398,5 +553,6 @@ void ConstructUiDraw() {
     hx += Hint(dl, hx, hy, H, "CTRL+S", "save");
     Hint(dl, hx, hy, H, play, "play");
     (void)fs;
+    Props(dl, v, W, H, cx0, dt);
     Library(dl, v, W, H, cx0, dt);
 }
