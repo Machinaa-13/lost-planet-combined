@@ -8,6 +8,7 @@
 #include "ui_cutscene.h"   // Cine2 2026-11-08: HUD hidden in cut-scenes
 #include "ui_intermission.h"  // Flow 2026-11-24: LP1's InterMission screen between missions
 #include <dxgi.h>
+#include "../dev/construct.h"  // Forge1 2026-12-08
 #include <d3d11.h>
 #include <cmath>
 
@@ -215,7 +216,7 @@ static void UiDrawFrame(IDXGISwapChain* sc) {
             int from = g_hudSubsEnd >= v0 ? g_hudSubsEnd : v0;   // HudFrame's subtitle lines stay
             CutsceneFadeVerts(dl, from, a); } } cutFade{cutDl, cutV0, cutA};
         if (TabVisible()) TabFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Atrium 2026-11-02: Tab overlay instead of the HUD
-        else HudFrame(ImGui::GetBackgroundDrawList(), W, H, dt);
+        else if (!ConstructCapturing()) HudFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Forge1 2026-12-08: no HUD in Construct edit mode
         IngameHintFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Atrium 2026-11-02: hint cards (message posts)
         TabCardFrame(ImGui::GetBackgroundDrawList(), W, H, dt);     // Atrium 2026-11-02: "data post activated" map card
         ReloadBarFrame(ImGui::GetBackgroundDrawList(), W, H, dt);  // Snap 2026-11-02: active reload bar (ui_reload.cpp)

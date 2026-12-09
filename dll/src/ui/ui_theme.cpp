@@ -36,6 +36,7 @@ const char* kTokName[TokCount] = {
     "RadioIce", "RadioSteel",
     "ThermalCore", "ThermalDeep", "Ember", "Glow", "SteelTop", "SteelBot", "EdgeHi", "Acc2Lp1", "Acc2Lp2",
     "Ok", "SelText", "Heading", "HeadingDim",
+    "ConSpawn", "ConWeapon", "ConVs", "ConObject", "ConSpawner", "ConLocked",
     "Acc2",
 };
 const char* kNumName[NumCount] = {
