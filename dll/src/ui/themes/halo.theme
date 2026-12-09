@@ -61,6 +61,8 @@ ConObject=96E68CFF       ; objects
 ConSpawner=FF5046FF      ; enemy spawners
 ConLocked=8C96A0FF       ; locked items
 ConPiece=E6C38CFF        ; building blocks (sand: the concrete pieces' outline)
+ConZone=FF3C3CFF         ; kill zones (Forge4)
+ConTeleport=B48CFFFF     ; teleporters (Forge4)
 
 [Numbers]
 FontTitle=0.040

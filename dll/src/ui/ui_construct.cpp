@@ -19,7 +19,7 @@ namespace {
 using namespace ui;
 
 constexpr float kPi = 3.14159265f, kDeg = kPi / 180.f;
-const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f};
+const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f, 0.f, 60.f};   // Forge4: + zones, teleporters
 
 ImU32 KindCol(int t, bool locked) {
     if (locked) return col::ConLocked;
@@ -29,6 +29,8 @@ ImU32 KindCol(int t, bool locked) {
     case kConVs: return col::ConVs;
     case kConObject: return col::ConObject;
     case kConPiece: return col::ConPiece;
+    case kConZone: return col::ConZone;
+    case kConTeleport: return col::ConTeleport;
     default: return col::ConSpawner;
     }
 }
@@ -78,7 +80,7 @@ void Marker(ImDrawList* dl, const View& v, float H, int t, const std::string& la
     if (faint) c = Alpha(c, 0.28f);
     ImU32 edge = hover ? col::Orange : c;
     float th = fmaxf(1.f, H * 0.0016f);
-    float rad = t == kConVs ? 250.f : t == kConObject ? 120.f : 60.f;
+    float rad = t == kConVs ? 250.f : t == kConObject ? 120.f : t == kConTeleport ? 100.f : 60.f;
     float prev[3] = {};
     for (int k = 0; k <= 20; k++) {   // footprint ring on the ground
         float a = k * 2.f * kPi / 20.f;
@@ -130,11 +132,11 @@ void PieceBox(ImDrawList* dl, const View& v, float H, const float pos[3], float 
 }
 // pieces: the box, then the usual marker standing on its top
 void PieceMarker(ImDrawList* dl, const View& v, float H, const std::string& label, unsigned id, const float pos[3], float yaw, const float size[3],
-                 bool hover, bool ghost, bool live, bool failed, bool locked, bool occluded = false) {
-    ImU32 c = hover ? col::Orange : KindCol(kConPiece, locked);
+                 bool hover, bool ghost, bool live, bool failed, bool locked, bool occluded = false, int kind = kConPiece) {   // Forge4: kind (kill zones too)
+    ImU32 c = hover ? col::Orange : KindCol(kind, locked);
     PieceBox(dl, v, H, pos, yaw, size, ghost ? Alpha(c, 0.5f) : Alpha(c, occluded && !hover ? 0.18f : live ? 0.55f : 1.f));
     float top[3] = {pos[0], pos[1] + size[1], pos[2]};
-    Marker(dl, v, H, kConPiece, label, id, top, yaw, hover, ghost, live, failed, locked, occluded);
+    Marker(dl, v, H, kind, label, id, top, yaw, hover, ghost, live, failed, locked, occluded);
 }
 
 // key hint: a keycap with its key, then what it does; returns the advance
@@ -299,6 +301,19 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
         break;
     }
     case kConVs: case kConObject: respawnRow(); break;
+    case kConZone: {   // Forge4: the box (50 cm steps) and hard / soft
+        static const char* dims[3] = {"WIDTH", "HEIGHT", "DEPTH"};
+        static const int fields[3] = {kPropWidth, kPropHeight, kPropDepth};
+        rows.push_back({kPropSoft, "KILLS", it->soft ? "after 10 s inside" : "at once", 0.f, 1.f, true});
+        for (int k : {0, 2, 1}) {
+            _snprintf_s(b, _TRUNCATE, "%.1f m", it->size[k] / 100.f);
+            rows.push_back({fields[k], dims[k], b, (std::max)(50.f, it->size[k] - 50.f), (std::min)(20000.f, it->size[k] + 50.f), true});
+        }
+        break;
+    }
+    case kConTeleport:
+        rows.push_back({kPropChannel, "CHANNEL", std::to_string(it->channel), (float)(std::max)(1, it->channel - 1), (float)(std::min)(9, it->channel + 1), true});
+        break;
     case kConSpawner: {
         std::vector<int> types;
         int at = -1;
@@ -363,6 +378,7 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
         if (dir && row.can) {
             float nv = dir < 0 ? row.dec : row.inc;
             if (row.field == kPropLock) nv = it->locked ? 0.f : 1.f;
+            if (row.field == kPropSoft) nv = it->soft ? 0.f : 1.f;
             ConstructSetProp(it->id, row.field, nv);
         }
     }
@@ -452,12 +468,13 @@ void ConstructUiDraw() {
     for (auto& i : v.items) {
         counts[i.type]++;
         if (i.id == v.hover) hov = &i;
-        if (i.type == kConPiece) {
+        if (i.type == kConPiece || i.type == kConZone) {
+            std::string lb = i.type == kConZone ? std::string(i.soft ? "Soft kill zone" : "Kill zone") : i.label;
             if (i.id == v.grab) {
-                PieceMarker(dl, view, H, i.label, i.id, i.pos, i.yaw, i.size, false, true, i.live, i.failed, i.locked);
-                PieceMarker(dl, view, H, i.label, i.id, v.ghost, v.ghostYaw, i.size, true, false, true, false, false);
+                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, false, true, i.live, i.failed, i.locked, false, i.type);
+                PieceMarker(dl, view, H, lb, i.id, v.ghost, v.ghostYaw, i.size, true, false, true, false, false, false, i.type);
             } else {
-                PieceMarker(dl, view, H, i.label, i.id, i.pos, i.yaw, i.size, i.id == v.hover, false, i.live, i.failed, i.locked, i.occluded);
+                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, i.id == v.hover, false, i.live, i.failed, i.locked, i.occluded, i.type);
             }
         } else if (i.id == v.grab) {
             Marker(dl, view, H, i.type, i.label, i.id, i.pos, i.yaw, false, true, i.live, i.failed, i.locked);
@@ -465,13 +482,15 @@ void ConstructUiDraw() {
             float a[3] = {i.pos[0], i.pos[1] + 30.f, i.pos[2]}, b[3] = {v.ghost[0], v.ghost[1] + 30.f, v.ghost[2]};
             Line3(dl, view, a, b, Alpha(col::Orange, 0.6f), 1.5f);
         } else {
-            Marker(dl, view, H, i.type, i.label, i.id, i.pos, i.yaw, i.id == v.hover, false, i.live, i.failed, i.locked, i.occluded);
+            std::string lb = i.type == kConTeleport ? "Teleporter " + std::to_string(i.channel) : i.label;
+            Marker(dl, view, H, i.type, lb, i.id, i.pos, i.yaw, i.id == v.hover, false, i.live, i.failed, i.locked, i.occluded);
         }
     }
     const ConstructPalView* placing = v.palette.empty() ? nullptr : &v.palette[(std::min)(v.pal, (int)v.palette.size() - 1)];
     if (!v.grab && !v.hover && placing) {   // what a click would place, where
         float yaw = v.placeYaw;   // the game thread's: facing + magnets
-        if (placing->type == kConPiece) PieceMarker(dl, view, H, placing->label, 0, v.place, yaw, placing->size, false, true, true, false, false);
+        if (placing->type == kConPiece || placing->type == kConZone)
+            PieceMarker(dl, view, H, placing->label, 0, v.place, yaw, placing->size, false, true, true, false, false, false, placing->type);
         else Marker(dl, view, H, placing->type, placing->type == kConSpawn ? std::string("Player spawn") : placing->label, 0, v.place, yaw, false, true, true, false, false);
     }
     ImVec2 c(W * 0.5f, H * 0.5f);   // reticle

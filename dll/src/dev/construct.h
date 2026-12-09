@@ -26,14 +26,16 @@ void ConstructUiDraw();          // ui\ui_construct.cpp, inside the overlay's Im
 void ConstructPanel();           // F11 overlay section (debug readout)
 
 // ---- what the UI draws (Present thread)
-enum ConstructType { kConSpawn, kConWeapon, kConVs, kConObject, kConSpawner, kConPiece, kConTypes };
+enum ConstructType { kConSpawn, kConWeapon, kConVs, kConObject, kConSpawner, kConPiece, kConZone, kConTeleport, kConTypes };   // Forge4: zones, teleporters
 struct ConstructItemView {
     unsigned id; int type; std::string cls; float pos[3]; float yaw; bool live, failed, locked; std::string label; float size[3] = {};
     int team = 0, order = 0, ammo = 0, count = 1; float respawn = 0;   // Forge3: the item's settings (properties panel)
     bool occluded = false;                                            // Forge3: its marker is behind a wall / piece
+    bool soft = false; int channel = 1;                               // Forge4: kill zones (size = the box), teleporters
 };
 // Forge3: the properties panel's fields (ConstructSetProp)
-enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCount, kPropType, kPropLock, kPropYaw };
+enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCount, kPropType, kPropLock, kPropYaw,
+                     kPropWidth, kPropDepth, kPropHeight, kPropSoft, kPropChannel };   // Forge4: zones, teleporters
 struct ConstructPalView { int type; std::string cls, label; float size[3] = {}; };   // size: building blocks (cm)
 struct ConstructView {
     int mode = 0;                // 0 off, 1 edit, 2 play
