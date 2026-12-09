@@ -73,7 +73,7 @@ float g_fallbackSec = 4.f;  // SquadFallbackSeconds
 unsigned g_fallbacks;       // fallback teleports this stage (door: mission squad "fallbacks"; each one logged)
                            // (Squad3 2026-11-24: default 0: LP1 never does that; moves follow walk paths, a blocked one plans
                            // again twice, then the member holds where it is)
-unsigned g_tpFallback, g_jumps, g_paths;   // Squad3 2026-11-24: our fallback teleports (stuck / failed grapple / catch-up), jumps, paths
+unsigned g_tpFallback, g_jumps, g_paths, g_turnActs;   // Squad3 2026-11-24: our fallback teleports (stuck / failed grapple / catch-up), jumps, paths
 int g_jumpAct = 4;         // Squad3 2026-11-24: SquadJumpAct: LP2's jump act (0, 4) for LP1's act 0x0400
 int g_nav = 1;             // Squad3 2026-11-24: SquadNav: scripted moves follow walk paths (lpc\<stage>\squad\nav.txt)
 volatile LONG g_subs;      // brains handed out
@@ -253,6 +253,9 @@ struct Member {
     bool gaitSet = false;
     float footT[2] = {};                     // LP2 uHuman foot timers last frame (+0x2528, GaitFrame)
     unsigned feet[2] = {};                   // contacts per foot
+    // Squad7 round 3 (2026-12-08): LP1's patrol gaits (2, 5) / (2, 6) at their own speed: mBaseMotSpd (+0xD4C) while
+    // this move lasts (Lp1SquadMotionScale; StartMove resets it, MotFrame writes it)
+    float motSpd = 1.f, motNow = 1.f;
 };
 std::recursive_mutex g_lock;
 std::vector<Member> g_m;
@@ -284,7 +287,7 @@ double WallNow() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; ga
 // goals at once; fight / advance windows ran out under the page too. [LP1Test] SquadGameClock=1 (0 = wall time).
 double g_sqClock = 1000.0;   // never 0: several fields use 0 = unset
 bool g_sqGameClock = true;
-int g_footWait = 0;          // Squad7 2026-12-08: [LP1Test] SquadFootWait (GaitFrame)
+int g_footWait = 16;         // Squad7 2026-12-08: [LP1Test] SquadFootWait (GaitFrame; round 3: default 16, was 0)
 unsigned g_footCaps = 0;
 double Now() { return g_sqGameClock ? g_sqClock : WallNow(); }
 
@@ -1245,6 +1248,7 @@ bool CatchUpSpot(const float mp[3], double now, int skip, float out[3]) {
     return false;
 }
 void StartMove(Member& m, const float goal[3], bool run) {
+    m.motSpd = 1.f;   // Squad7 round 3: a new move plays at LP2's speed unless Lp1SquadMotionScale says otherwise
     m.fightTgt = nullptr;   // Squad3 2026-11-24: a scripted move ends a fight (LP1's fight loops end before their moves)
     m.lp1Shot = false;      // Squad8 2026-11-28
     m.holdAfterJump = false;   // Squad9 2026-11-29
@@ -1554,7 +1558,7 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
     g_stuckTp = GetPrivateProfileIntW(L"LP1Test", L"SquadStuckTeleport", g_stuckTp, ini.c_str());
     g_doorHold = GetPrivateProfileIntW(L"LP1Test", L"SquadDoorHold", 1, ini.c_str());   // Map223 2026-12-02
     g_sqGameClock = GetPrivateProfileIntW(L"LP1Test", L"SquadGameClock", 1, ini.c_str()) != 0;   // Squad6 2026-11-26
-    g_footWait = GetPrivateProfileIntW(L"LP1Test", L"SquadFootWait", 0, ini.c_str());   // Squad7 2026-12-08 (GaitFrame)
+    g_footWait = GetPrivateProfileIntW(L"LP1Test", L"SquadFootWait", 16, ini.c_str());   // Squad7 2026-12-08 (GaitFrame)
     g_nav = GetPrivateProfileIntW(L"LP1Test", L"SquadNav", g_nav, ini.c_str());   // Squad3 2026-11-24
     g_vsRoute = GetPrivateProfileIntW(L"LP1Test", L"SquadVsRoute", g_vsRoute, ini.c_str());   // Squad3 2026-11-24
     g_anchor = GetPrivateProfileIntW(L"LP1Test", L"SquadGrapple", g_anchor, ini.c_str());
@@ -1691,6 +1695,16 @@ void GaitFrame(Member& m, float dt) {
     }
 }
 
+// Squad7 round 3 (2026-12-08): the member's motion speed while a scaled move lasts (LP1's patrol run (2, 6) goes
+// 5.19 m/s, its walk (2, 5) 1.34 m/s; ours ran / walked them at LP2's 3.7 / 1.7 m/s). uCharacterBase mBaseMotSpd
+// +0xD4C plays the motions (and their root motion, steps) faster / slower; 1 again when the move ends. LP2 writes it
+// back to 1 itself (read back 1 within 0.3 s of a single write), so it is written every frame of the move.
+void MotFrame(Member& m) {
+    float want = (m.mode == kLp1SquadMove && Awake(m) && !m.vs) ? m.motSpd : 1.f;
+    if (want == 1.f && m.motNow == 1.f) return;   // LP2 sets it back to 1 on its own (each action): write it every frame
+    if (Wr(m.unit + 0xD4C, want)) m.motNow = want;
+}
+
 void OnLoad(const char* stage) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     for (auto& m : g_m) m.driving = false;
@@ -1706,7 +1720,7 @@ void OnLoad(const char* stage) {
     Lp1SquadNavLoad(g_nav ? g_stage.c_str() : "");   // Squad3 2026-11-24
     g_trailCount = g_trailHead = g_steady = 0;
     g_tgtLife.clear();   // Squad3 2026-11-24
-    g_tpFallback = g_jumps = g_paths = g_fallbacks = 0;
+    g_tpFallback = g_jumps = g_paths = g_fallbacks = g_turnActs = 0;
     Lp1Ak10LastStomp(&g_stompSeen, nullptr);   // Squad12 2026-12-02: only stomps of this load
     // Squad7 2026-11-28: the squad VS's 200 m hold starts at the load (before the opening cut-scenes freeze the world and
     // before its first frames could set it up); the first frame releases it if you are already near
@@ -1740,7 +1754,7 @@ void OnFrame(const char*, double now, float dt) {
     u8* me = Me();
     if (me) SampleTrail(me, now);
     StompBrace(now);   // Squad12 2026-12-02
-    for (auto& m : g_m) { MemberFrame(m, me, dt, now); GaitFrame(m, dt); }
+    for (auto& m : g_m) { MemberFrame(m, me, dt, now); GaitFrame(m, dt); MotFrame(m); }
     FightDamage(now);   // Squad3 2026-11-24
 }
 void OnUnload(const char*) {
@@ -1807,6 +1821,14 @@ bool Lp1SquadMoveTo(int h, const float pos[3], bool run, const char* who) {
     m->pathTried = false;   // Squad3 2026-11-24: plan anew
     m->replans = 0;
     Event("%s: member #%d %s to %.0f %.0f %.0f", Who(who), m->recordId, run ? "runs" : "walks", pos[0], pos[1], pos[2]);
+    return true;
+}
+// Squad7 round 3 (2026-12-08): the motion speed of the move just started (MotFrame; 1 = LP2's)
+bool Lp1SquadMotionScale(int h, float scale) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Member* m = g_active ? At(h) : nullptr;
+    if (!m || m->vs || m->mode != kLp1SquadMove || !(scale > 0.2f && scale < 3.f)) return false;
+    m->motSpd = scale;
     return true;
 }
 // Squad8 2026-11-28: LP1's ACT 0x2500 (cThinkNpc, after ACT 0x1100 turned it to its move target): the wire goes out from
@@ -1893,6 +1915,7 @@ bool Lp1SquadTurn(int h, float yawDeg, float seconds, const char* who) {
     m->facing = true;
     m->faceRate = seconds > 0.05f ? (fabsf(e) / (seconds * 0.8f) > 90.f ? fabsf(e) / (seconds * 0.8f) : 90.f) : 720.f;   // done a little before the time
     Event("%s: member #%d turns %.0f deg to %.0f in %.2f s (LP1 act 0x1100)", Who(who), m->recordId, e, yawDeg, seconds);
+    g_turnActs++;   // Squad7 round 3: door "mission squad" turnActs
     return true;
 }
 bool Lp1SquadSetMode(int h, int mode, const char* who) {
@@ -2150,7 +2173,7 @@ Json Lp1SquadJson() {
     o["drive"] = g_drive;
     o["brainsHandedOut"] = (int)g_subs;
     o["nav"] = Lp1SquadNavStatus();   // Squad3 2026-11-24
-    o["teleportsOurs"] = (int)g_tpFallback; o["jumps"] = (int)g_jumps; o["paths"] = (int)g_paths;
+    o["teleportsOurs"] = (int)g_tpFallback; o["jumps"] = (int)g_jumps; o["turnActs"] = (int)g_turnActs; o["paths"] = (int)g_paths;
     o["stuckTeleport"] = g_stuckTp; o["damageScale"] = g_dmgScale; o["damageLp1"] = g_dmgLp1; o["lp1Rounds"] = (int)g_lp1Rounds; o["fallbacks"] = (int)g_fallbacks; o["stompBraces"] = (int)g_braces;   // Squad12 2026-12-02
     o["stompBracesVs"] = (int)g_vsBraces;   // End9 2026-12-08
     o["fireCycle"] = g_fireCycle; o["vsRange"] = g_vsRange; o["vsHolds"] = (int)g_vsHolds; o["vsReleases"] = (int)g_vsReleases;   // Squad7 2026-11-28
@@ -2162,7 +2185,7 @@ Json Lp1SquadJson() {
         Json r = Json::Object();
         r["h"] = i; r["id"] = m.recordId;
         if (m.vs) { r["vsLeg"] = m.vsLeg; r["vsMoving"] = m.vsMoving; r["vs"] = true; r["pilotId"] = m.pilotId; char pb[24]; _snprintf_s(pb, _TRUNCATE, "%p", m.pilot); r["pilot"] = pb; } r["group"] = m.group; r["member"] = m.member; r["leader"] = m.leader;
-        r["present"] = Present(m); r["awake"] = Awake(m); r["mode"] = ModeName(m.mode); r["driving"] = m.driving; r["anchoring"] = m.anchoring;
+        r["present"] = Present(m); r["awake"] = Awake(m); r["mode"] = ModeName(m.mode); r["driving"] = m.driving; r["anchoring"] = m.anchoring; r["motSpd"] = m.motNow;   /* Squad7 round 3 */
         r["path"] = (int)m.path.size(); r["pathI"] = (int)m.pathI;
         r["fighting"] = FightActive(m, Now()); r["fires"] = (int)m.fires; r["shots"] = (int)m.shots;   // Squad3 2026-11-24
         r["fireSkips"] = (int)m.fireSkips;   // Squad7 2026-11-28
