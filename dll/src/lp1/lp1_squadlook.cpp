@@ -214,7 +214,44 @@ void LeaderWire() {
     }
 }
 
+// ---------------------------------------------------------------- the leader's gun in the right hand (VsDetail 2026-12-09, s223-SQ05)
+// Chris (Mission 0): Gale's gun "looks messed up". It hung on his LEFT wrist: equipWeapon 0x009D21E0 takes the joint ID
+// per slot from the table at human +0x16A8 (a pointer, set by the class's newInstance), and uHm04's (0x014D7518,
+// uHm04::MyDTI::newInstance) is in LP1's joint numbering: slot 0 (gun) 19, slot 1 (grenade) 20, slot 6 (anchor) 20,
+// slot 7 (stowed) 28. LP1 (LP1p s223, own read): the leader's uWp01 hangs at his ID 19 = LP1's right weapon hand, the
+// grenade and anchor at 20 = left hand. Our leader wears LP1's hm44 on LP2's skeleton (lp1_char.py), where 19 is the
+// left wrist, 20 / 21 the right / left weapon hands, 28 a right-hand finger, 100 the back. So on LP1 stages his table
+// pointer becomes uHm41's (0x014D7548: 20, 25, -, -, -, -, 21, 100; the squad members' own, same skeleton) and the
+// weapons already hanging on him move to their slot's joint. Measured at (2, 0) (gunpose.py): ours' joint 20 frame is
+// LP1's joint 19 frame within 0.5 deg in the body frame, and LP2's wp10 and LP1's wp01 share the grip origin, so the gun
+// now sits in his right hand as LP1's does. [LP1Test] Lp1LeaderGunJoint=1 (0 = LP2's uHm04 table, the left wrist).
+int g_leaderGunJoint = 1;
+long g_leaderGunFixes = 0;
+const unsigned kHm04AttachTable = 0x014D7518, kHm41AttachTable = 0x014D7548;
+void LeaderGunJoint() {
+    if (!g_leaderGunJoint) return;
+    for (int h = 0, n = Lp1SquadCount(); h < n; h++) {
+        Lp1SquadMember m{};
+        unsigned tbl = 0;
+        if (!Lp1SquadGet(h, &m) || m.vs || !m.present || !m.unit) continue;
+        u8* u = (u8*)m.unit;
+        if (!RdU(u + 0x16A8, &tbl) || tbl != kHm04AttachTable) continue;   // once per unit (then it holds uHm41's)
+        __try {
+            *(unsigned*)(u + 0x16A8) = kHm41AttachTable;
+            const unsigned short* t = (const unsigned short*)(uintptr_t)kHm41AttachTable;
+            for (int s = 0; s < 8; s++) {
+                u8* w = *(u8**)(u + 0x1688 + 4 * s);
+                if (!w || *(u8**)(w + 0x24) != u || t[s] == 0xFFFF) continue;
+                *(unsigned*)(w + 0x28) = t[s];
+            }
+            long k = ++g_leaderGunFixes;
+            if (k <= 4) Lp1MissionLog("squadlook: leader %p: weapon joints from uHm41's table (gun 19 -> 20 = right hand, as LP1's ID 19)", u);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+}
+
 void VsFrame(const char*, double, float) {
+    LeaderGunJoint();   // VsDetail 2026-12-09
     LeaderWire();
     HeldGrenades();   // Squad8 2026-11-28
     if (!g_vs08 || g_vs08 >= 3 || g_vsTries > 3) return;
@@ -427,6 +464,7 @@ void Lp1SquadLookInstall() {
     g_vs00 = GetPrivateProfileIntW(L"LP1Test", L"Lp1Vs00Model", 1, ini.c_str());
     g_vsLight = GetPrivateProfileIntW(L"LP1Test", L"Lp1VsLightGroup", 1, ini.c_str());
     g_leaderWire = GetPrivateProfileIntW(L"LP1Test", L"Lp1LeaderWire", 2, ini.c_str());
+    g_leaderGunJoint = GetPrivateProfileIntW(L"LP1Test", L"Lp1LeaderGunJoint", 1, ini.c_str());   // VsDetail 2026-12-09
     if (g_leaderWire == 2) Log("lp1 squadlook: uHm04 update -> uHm41's (wire stuck bit): %s", PatchLeaderUpdate() ? "ok" : "FAILED (exe differs)");   // default off: see the note above
     Lp1MissionAddHook(&kVsHook);
     AreaExitAddHook(&AreaExit, "lp1_squadlook");   // LiveUnit 2026-11-30
