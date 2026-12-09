@@ -446,10 +446,10 @@ static void Frame(IDXGISwapChain* sc) {
 
     ImGui_ImplDX11_NewFrame();
     ImGui::NewFrame();
+    if (construct) ConstructUiDraw();  // Forge1 2026-12-08 (foreground draw list: over the game and our menus, under the bug note)
     if (ui) UiDraw(sc);  // LPC UI
     if (mission) Lp1MissionDraw();  // Forge 2026-11-02 (src\lp1\mission.cpp)
     if (g_open) Panel();
-    if (construct) ConstructUiDraw();  // Forge1 2026-12-08 (foreground draw list: on top of the game and our menus, under the bug note)
     BugNoteDraw();  // Report 2026-11-29: the bug report's note box, over everything (ui\ui_bugnote.cpp)
     ImGui::Render();
 
