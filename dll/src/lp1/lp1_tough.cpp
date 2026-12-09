@@ -686,12 +686,44 @@ void AdjustThrow(u8* self) {
 float g_mgScale = 0.818f;
 long g_mgShots;
 std::unordered_map<u8*, float> g_mgLast;
+// Regress1 2026-12-08 (m01-PF14, notes\engine\weapons.md): LP2 counts the interval down by the unit's frame step
+// (+0x14, 1/30 s units) and already carries the overshoot: the new interval is 4.0 + (last - dt), last - dt <= 0. The
+// plain x0.818 also scaled that overshoot, so the mean gap was 3.27 + 0.18 x dt / 2: measured 3.31 units (0.110 s) at
+// step 0.25 up to 3.40 (0.113 s) at step 1.0. MgRateCarry=1: only the 4.0 is scaled (nv = v x 0.818 + 0.182 x over),
+// so the mean gap is 3.27 units = 0.109 s at any frame rate. 0 = the plain scale.
+int g_mgCarry = 1;
+long g_mgCarried;
+// the gap between shots in time units (sum of +0x14 since the last shot; LP1 3.27 = 0.109 s), frame-rate independent:
+// door `mission tough` mg_gap_units (mean of the last 32 gaps), mg_gaps
+struct MgAcc { float acc = 0.f; bool armed = false; };
+std::unordered_map<u8*, MgAcc> g_mgAcc;
+float g_mgGap[32];
+long g_mgGapN;
 void MgRate(u8* w) {
     float v = 0.f;
     if (!Rd(w + 0x2104, &v) || !std::isfinite(v)) return;
     auto it = g_mgLast.find(w);
     float last = it == g_mgLast.end() ? v : it->second;
-    if (v > last + 1.f && v > 1.f && v < 30.f) { v *= g_mgScale; Wr<float>(w + 0x2104, v); g_mgShots++; }
+    float dt = 0.f;
+    if (!Rd(w + 0x14, &dt) || !(dt > 0.f && dt < 8.f)) dt = 0.f;
+    MgAcc& A = g_mgAcc[w];
+    A.acc += dt;
+    if (v > last + 1.f && v > 1.f && v < 30.f) {
+        if (A.armed && A.acc < 30.f) g_mgGap[(g_mgGapN++) & 31] = A.acc;   // a shot in a burst: its gap
+        A.armed = true;
+        A.acc = 0.f;
+        float nv = v * g_mgScale;
+        if (g_mgCarry > 0 && dt > 0.f) {
+            // where the countdown went on the frame it fired (<= 0): last - dt (LP2 counts down, then tests)
+            const float over = last <= 0.f ? last : last - dt;
+            if (over <= 0.f && over > -8.f && over > -v) { nv += (1.f - g_mgScale) * over; if (over < 0.f) g_mgCarried++; }
+            if (nv < 0.01f) nv = 0.01f;
+        }
+        v = nv;
+        Wr<float>(w + 0x2104, v);
+        g_mgShots++;
+    }
+    if (A.acc > 30.f) A.armed = false;   // the trigger was let go: the next shot starts a new burst
     g_mgLast[w] = v;
 }
 void __fastcall hkShell52(u8* self, void* edx) {
@@ -759,6 +791,7 @@ void OnUnload(const char*) {
     g_stage.clear();
     g_lastLife.clear();
     g_mgLast.clear();   // Tough3
+    g_mgAcc.clear();   // Regress1
     g_lp1Stage = false;
     g_pin = nullptr;
 }
@@ -930,6 +963,7 @@ void Lp1ToughInstall() {
         GetPrivateProfileStringW(L"LP1Test", L"GrenadeLift", L"0.145", b, 32, ini.c_str()); g_throwLift = (float)_wtof(b);
         GetPrivateProfileStringW(L"LP1Test", L"GrenadeFuse", L"60", b, 32, ini.c_str()); g_throwFuse = (float)_wtof(b);
         GetPrivateProfileStringW(L"LP1Test", L"MgRateScale", L"0.818", b, 32, ini.c_str()); g_mgScale = (float)_wtof(b);
+        g_mgCarry = GetPrivateProfileIntW(L"LP1Test", L"MgRateCarry", 1, ini.c_str());   // Regress1 2026-12-08
     }
     if (g_throwOn) HookCode((void*)0x00DF11A0, (void*)hkShell52, (void**)&oShell52, "uShell01::vfunc_52 0x00DF11A0 (LP1 grenade throw, Tough3)");
     Log("lp1 tough: [LP1Test] Toughness=%d (LP1 stages only: lpc\\lp1_toughness.ini + co-op health per unit)", g_on);
@@ -1020,7 +1054,12 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
         j["ok"] = true; j["on"] = g_throwOn; j["hooked"] = oShell52 != nullptr; j["lift"] = g_throwLift; j["fuse"] = g_throwFuse;
         j["throws"] = (double)g_throws; j["seen"] = (double)g_throwsSeen; j["last_in"] = a; j["last_out"] = b; j["last_cam"] = f;
         j["mg_scale"] = g_mgScale; j["mg_shots"] = (double)g_mgShots;   // Tough3: MG rate
+        j["mg_carry"] = g_mgCarry; j["mg_carried"] = (double)g_mgCarried;   // Regress1 2026-12-08
+        { const long n = g_mgGapN < 32 ? g_mgGapN : 32; double sum = 0; for (long i = 0; i < n; i++) sum += g_mgGap[i];
+          j["mg_gaps"] = (double)g_mgGapN; j["mg_gap_units"] = n ? sum / n : 0.0; }
         if (args.size() > 3 && args[2] == "mg") { g_mgScale = (float)atof(args[3].c_str()); j["mg_scale"] = g_mgScale; }
+        if (args.size() > 3 && args[2] == "mgcarry") { g_mgCarry = atoi(args[3].c_str()); j["mg_carry"] = g_mgCarry; }   // Regress1
+        if (args.size() > 2 && args[2] == "mgreset") { g_mgGapN = 0; j["mg_gaps"] = 0.0; j["mg_gap_units"] = 0.0; }   // Regress1
         j["last_fuse_in"] = g_lastThrow.fuseIn; j["last_fuse_out"] = g_lastThrow.fuseOut; j["last_type"] = (double)g_lastThrow.type;
         return j;
     }
