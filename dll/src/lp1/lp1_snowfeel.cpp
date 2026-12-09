@@ -107,6 +107,9 @@ float g_rate = 10.f;           // LP1: one counter step per 10 ticks
 int g_forceCover = -1;         // door: fixed counter (-1 = LP1's rule)
 bool g_ikOn = true;            // Steps3: LP1's IK foot rule for your steps ([LP1Test] SnowIkFeet)
 float g_ikSettle = 0.03f;       // Steps3: an IK edge counts after holding this long ([LP1Test] SnowIkSettle, s)
+bool g_ikLog = false;           // Steps3: door snowfeel ik log on: every plant / lift / landing as a mission log line
+double g_tpAt = -1e9;          // Steps3: when you last moved > 150 cm in one frame (teleport / warp)
+float g_hspeed = 0.f;          // Steps3: your horizontal speed over the last 0.1 s (cm/s)
 float g_ikLate = 0.6f;          // Steps3: a plant whose ray misses waits this long for the floor ([LP1Test] SnowIkLate, s)
 std::string g_stage;
 int g_stageNo = 0;             // 0x104 for s104
@@ -537,12 +540,20 @@ void IkSpawnFrame() {   // main thread: the confirmed edges -> LP1's plant (2) /
     if (u8* me = (u8*)Lp1MissionPlayer()) {
         float u[3];
         if (Pos(me, u)) {
-            static std::vector<std::pair<double, float>> ys;
-            ys.push_back({now, u[1]});
-            while (ys.size() > 2 && now - ys[1].first > 0.1) ys.erase(ys.begin());
+            struct P { double t; float x, y, z; };
+            static std::vector<P> ys;
+            if (!ys.empty()) {
+                const P& l = ys.back();
+                float dx = u[0] - l.x, dy = u[1] - l.y, dz = u[2] - l.z;
+                if (dx * dx + dy * dy + dz * dz > 150.f * 150.f) { g_tpAt = now; ys.clear(); }
+            }
+            ys.push_back({now, u[0], u[1], u[2]});
+            while (ys.size() > 2 && now - ys[1].t > 0.1) ys.erase(ys.begin());
             float lo = u[1], hi = u[1];
-            for (auto& e : ys) { lo = (std::min)(lo, e.second); hi = (std::max)(hi, e.second); }
-            still = now - ys.front().first >= 0.1 && hi - lo < 1.f;
+            for (auto& e : ys) { lo = (std::min)(lo, e.y); hi = (std::max)(hi, e.y); }
+            still = now - ys.front().t >= 0.1 && hi - lo < 1.f;
+            double span = now - ys.front().t;
+            g_hspeed = span > 0.02 ? (float)(sqrtf((u[0] - ys.front().x) * (u[0] - ys.front().x) + (u[2] - ys.front().z) * (u[2] - ys.front().z)) / span) : 0.f;
         }
     }
     for (IkOut& o : g_ikPend) {   // a plant that came while you were still dropping: the foot rides with you
@@ -598,9 +609,11 @@ void IkSpawnFrame() {   // main thread: the confirmed edges -> LP1's plant (2) /
             if (g.raw != 0) { g_ikNot0++; continue; }   // LP1 0x00702660: raw material 0 only
             g_ikLifts++;
             SpawnAt("foot", g.variant, p, yaw, 1);
+            if (g_ikLog) Lp1MissionLog("snowfeel ik: lift mat %d tp+%.2f speed %.0f", g.raw, now - g_tpAt, g_hspeed);
             continue;
         }
         g_ikPlants++;
+        if (g_ikLog) Lp1MissionLog("snowfeel ik: plant mat %d tp+%.2f speed %.0f%s%s", g.raw, now - g_tpAt, g_hspeed, o.due ? " late" : "", still ? " still" : "");
         g_steps++;
         g_rawSeen[g.raw]++;
         SpawnAt("foot", g.variant, p, yaw, g_stepSpawns ? g_stepSpawns : 2);
@@ -633,10 +646,12 @@ void KickUnit(u8* u, double now) {
         if (mode == 0 && (step == 3 || step == 4) && !(pmode == 0 && (pstep == 3 || pstep == 4))) {   // take-off
             g_jumps++;
             SpawnAt("jump", g.variant, p, yaw, 1, g.lp1v);
+            if (g_ikLog && (void*)u == Lp1MissionPlayer()) Lp1MissionLog("snowfeel ik: take-off act %04X tp+%.2f", act, now - g_tpAt);
         }
         if (Airborne(k.act) && !Airborne(act)) {   // landing (LP1: jump act step 2, on the ground)
             g_lands++;
             SpawnAt("land", g.variant, p, yaw, 1, g.lp1v);
+            if (g_ikLog && (void*)u == Lp1MissionPlayer()) Lp1MissionLog("snowfeel ik: landing act %04X tp+%.2f", act, now - g_tpAt);
         }
         if (mode == 0 && (step == 0x0D || step == 0x51) && !(pmode == 0 && pstep == step)) k.rollAt = now + 15.0 / 30.0 * 41.0 / 44.0;
         // any damage act (mode 3; LP2's knock-down is (3, 0x11), Ak10's lunge): armed until the act ends
@@ -748,6 +763,7 @@ Json SnowFeelCommand(const std::vector<std::string>& args, const std::string& ag
         if (v == "on" || v == "1") g_ikOn = true;
         else if (v == "off" || v == "0") g_ikOn = false;
         else if (v == "settle" && args.size() > 2) { float s = (float)atof(args[2].c_str()); if (s >= 0.f && s < 2.f) g_ikSettle = s; }
+        else if (v == "log" && args.size() > 2) g_ikLog = door::Lower(args[2]) == "on";
         else if (v == "late" && args.size() > 2) { float s = (float)atof(args[2].c_str()); if (s >= 0.f && s < 5.f) g_ikLate = s; }
         else if (v == "reset") {
             AcquireSRWLockExclusive(&g_ikLock);
@@ -783,7 +799,7 @@ Json SnowFeelCommand(const std::vector<std::string>& args, const std::string& ag
     j["layer_writes"] = (double)g_layerWrites; j["vtables"] = (double)g_vtOrig.size();
     // Steps3: your IK foot rule (ik_raw = IK edges seen, plants / lifts = confirmed and spawned, lp2_contacts_you = LP2's
     // timer contacts for you while the rule runs: sound only)
-    j["ik_on"] = g_ikOn; j["ik_settle"] = (double)g_ikSettle; j["ik_late"] = (double)g_ikLate; j["ik_vtables"] = (double)g_vt236.size();
+    j["ik_on"] = g_ikOn; j["ik_settle"] = (double)g_ikSettle; j["ik_late"] = (double)g_ikLate; j["ik_log"] = g_ikLog; j["ik_vtables"] = (double)g_vt236.size();
     j["ik_calls"] = (double)g_ikCalls; j["ik_raw"] = (double)g_ikRaw; j["ik_plants"] = (double)g_ikPlants; j["ik_lifts"] = (double)g_ikLifts;
     j["ik_miss"] = (double)g_ikMiss; j["ik_lift_not0"] = (double)g_ikNot0; j["lp2_contacts_you"] = (double)g_youLp2;
     { Json Lp1TengLandStatus(); j["teng_landing"] = Lp1TengLandStatus(); }   // Steps3: lp1_tengland.cpp (T-ENG pickup landings)
